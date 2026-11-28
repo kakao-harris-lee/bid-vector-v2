@@ -18,8 +18,9 @@
 #    열고 임시 볼륨에 복사한다. 원본은 6G 수집의 유일한 사본이고 이 slice 는 그것을 바꾸지 않는다.
 #
 # ② **사본 postgres 는 --internal 네트워크에 있고 포트를 공개하지 않는다.** 그래서 조달청 호출이
-#    일어날 수 없다 — 네트워크에 외부로 나가는 길이 없다(구조). 더해 **서비스 키 env 를 주지 않는다**
-#    (승격·스냅숏 러너는 KONEPS 를 부르지 않으므로 그 설정을 요구하지도 않는다 — 두 겹).
+#    일어날 수 없다 — 그 네트워크에 **인터넷으로 나가는 길이 없다**(구조). 더해 **서비스 키 env 를
+#    주지 않는다**(승격·스냅숏 러너는 KONEPS 를 부르지 않으므로 그 설정을 요구하지도 않는다 — 두 겹).
+#    **host 의 로컬 프로세스에 대한 보호는 아니다**(cr L-8) — 그 축은 uid 가 진다.
 #
 # ③ **6G 실행 상태 디렉터리의 원본을 러너에 붙이지 않는다.** 러너는 그 디렉터리에 **쓴다**
 #    (SnapshotExtractionRunner KDoc 「실행 상태 디렉터리는 읽기 전용이 아니다(D-6G-71)」 — 자물쇠를
@@ -36,6 +37,10 @@
 set -o errexit
 set -o nounset
 set -o pipefail
+# **명령 치환·프로세스 치환 안으로 errexit 를 물린다**(vr M-1 · cr L-1). 없으면 `$(…)` 안의
+# 파이프라인에서 bash 가 errexit 를 끄고, 운영 질의가 실패해도 그룹이 계속 돌아 **빈 결과가 「0」으로
+# 읽힌다** — 겹침 가드가 그 자리에서 공허하게 통과했다.
+shopt -s inherit_errexit
 
 REPO_ROOT="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -55,6 +60,10 @@ STAGED_RUN_STATE="${WORK}/runstate/m6-6g"
 OUT_FULL="${WORK}/out-full"
 OUT_SUBSET="${WORK}/out-subset"
 LOGS="${WORK}/logs"
+# 6G 실행 상태 **원본**의 지문 기준선 — `status` 가 「원본이 바뀌었는가」를 이것과 견준다(cr M-7).
+RUN_STATE_BASELINE="${WORK}/runstate-src.sha256"
+# 등식 2 가 **전부 섰다**는 표식 — `prod-import` 가 이것을 요구한다(cr M-1).
+COMPARE_OK="${WORK}/compare.ok"
 
 # 사본 DB 의 이름들 — dev 볼륨이 들고 온 값과 같아야 한다(사본이므로 바꿀 수 없다)
 FULL_DB="bidvector"
@@ -80,6 +89,20 @@ ASSUME_YES=0
 # 이 slice 의 범위 밖이라 고치지 않고, **필요한 힙을 재어 적는다** — 운영 승격도 같은 값을 쓴다.
 HEAP="${M16_16A0_HEAP:-12g}"
 
+# **컨테이너 메모리 한도 — 힙보다 커야 한다**(vr B-1 = cr H-1, 실측).
+# 운영 승격은 `docker compose run` 으로 **app 서비스 정의에서** 일회 컨테이너를 만들고 그 정의의
+# `mem_limit` 을 그대로 물려받는다(실측: 운영 app 컨테이너의 cgroup 한도 2 GiB). `-Xmx12g` 를 줘도
+# cgroup 이 그 한도에서 **커널 SIGKILL** 로 죽이며 그것은 Java `OutOfMemoryError` 가 아니라 137 이라
+# `-XX:+ExitOnOutOfMemoryError` 도 발화하지 못한다. 그래서 **그 한 호출에만** 한도를 올린다 —
+# host 셸 env 가 compose 의 `--env-file` 보간을 이기므로 release 태그를 넘기는 그 자리에 한 칸 더 둔다.
+# **예행도 같은 한도 아래에서 돈다**(`_run_app` 의 `--memory`): 예행이 잰 모양과 운영이 도는 모양이
+# 같아야 한다는 것이 이 slice 의 전제이고, 앞 판은 예행에 한도가 **없어** 그 축을 재지 못했다.
+# 값은 힙 + JVM 부대 비용(메타스페이스·코드 캐시·GC·스택·네이티브 버퍼)이다.
+PROMOTE_MEM="${M16_16A0_PROMOTE_MEM:-14g}"
+
+# `cleanup-work` 가 운영 백업을 지우려면 이 플래그가 있어야 한다(cr L-3).
+ALLOW_BACKUP_DELETE=0
+
 _die() {
   echo "sample-import-6g: $1" >&2
   exit "${2:-4}"
@@ -87,7 +110,11 @@ _die() {
 
 _usage() {
   cat >&2 <<'USAGE'
-사용법: tools/sample-import-6g.sh <단계> [--yes]
+사용법: tools/sample-import-6g.sh <단계> [--yes] [--heap <크기>] [--promote-mem <크기>]
+
+  --yes               확인을 묻지 않는다(비대화)
+  --heap <크기>       승격·스냅숏 JVM 의 -Xmx (기본 12g — 6G 규모에서 6g 는 OOM 이다)
+  --promote-mem <크기> 컨테이너 메모리 한도 (기본 14g — 힙보다 커야 한다. 운영 일회 호출도 같은 값)
 
 읽기 전용
   status            지금까지의 자리와 수를 낸다 — 아무것도 만들지 않는다
@@ -106,15 +133,15 @@ _usage() {
   snapshot-subset   부분집합 사본에서 스냅숏 추출 예행
   compare           등식 1·2 를 잰다
 
-운영(이번 턴에 돌리지 않는다 — 운영자 지시 뒤)
-  prod-backup       tools/db-backup.sh 로 반입 직전 백업
-  prod-import       부분집합 DB → 운영 DB 로 같은 COPY
-  prod-promote      운영 스택에서 승격 일회 러너
-  prod-verify       등식 3·4
+운영(운영자 지시 뒤 · **반입 트리의 사본으로** 돌린다: /srv/bidvector-v2/tools/…)
+  prod-backup       tools/db-backup.sh 로 반입 직전 백업(신선도까지 본다)
+  prod-import       부분집합 DB → 운영 DB (compare 통과 표식 · 백업 · 잠금 둘을 요구한다)
+  prod-promote      운영 스택에서 승격 일회 러너(반입 완결을 세고 멱등을 가드한다)
+  prod-verify       등식 3·4 — 어긋나면 비-0
 
 정리
   cleanup           임시 컨테이너·볼륨·네트워크를 지운다(작업 디렉터리는 남긴다)
-  cleanup-work      작업 디렉터리까지 지운다
+  cleanup-work      작업 디렉터리까지 지운다 [--delete-prod-backup 이 있어야 백업을 지운다]
 USAGE
   exit 2
 }
@@ -131,32 +158,77 @@ _confirm() {
 
 # 작업 디렉터리는 **status 가 아닌 단계만** 만든다(status 는 읽기 전용이다). 로그 리다이렉션이
 # 디렉터리보다 먼저 열리므로 단계 안이 아니라 분기 자리에서 만든다.
-_ensure_work() { mkdir -p "$LOGS" "$OUT_FULL" "$OUT_SUBSET"; }
+# mode 700 — 이 자리가 운영 DB 전체 덤프와 마스킹 전 스냅숏 행을 담는다(cr L-7). 조상
+# (`~/.local`)이 700 이라 오늘 노출은 없으나, 이 자리만 이웃과 mode 가 다를 이유가 없다.
+_ensure_work() {
+  mkdir -p "$LOGS" "$OUT_FULL" "$OUT_SUBSET"
+  chmod 700 "$WORK"
+}
 
 _have_container() { [ -n "$(docker ps -aq --filter "name=^$1\$" 2>/dev/null)" ]; }
 _running_container() { [ -n "$(docker ps -q --filter "name=^$1\$" 2>/dev/null)" ]; }
 _have_volume() { docker volume inspect "$1" >/dev/null 2>&1; }
 _have_network() { docker network inspect "$1" >/dev/null 2>&1; }
 
-_release_tag() {
+# **상태를 돌려주고 호출자가 죽는다**(cr L-1). 이 함수는 `$(…)` 안에서 불리므로 안의 `_die` 는
+# 서브셸만 죽였고, `||` 의 왼쪽에 있으면 errexit 가 억제되어 함수가 **계속 돌아** 빈 태그로
+# `bidvector/app:` 를 걸었다. 지금은 사유를 `_RELEASE_TAG_ERR` 에 담고 비-0 을 돌려준다.
+_RELEASE_TAG=""
+_RELEASE_TAG_ERR=""
+_release_tag_ok() {
   local tag
+  _RELEASE_TAG=""
+  _RELEASE_TAG_ERR=""
   tag="$(cat /var/lib/bidvector-v2/current 2>/dev/null || true)"
-  [ -n "$tag" ] || _die "release 태그를 읽지 못했다(/var/lib/bidvector-v2/current)" 3
+  if [ -z "$tag" ]; then
+    _RELEASE_TAG_ERR="release 태그를 읽지 못했다(/var/lib/bidvector-v2/current)"
+    return 1
+  fi
   case "$tag" in
     rel-*) ;;
-    *) _die "release 태그의 꼴이 아니다" 3 ;;
+    *)
+      _RELEASE_TAG_ERR="release 태그의 꼴이 아니다"
+      return 1
+      ;;
   esac
-  docker image inspect "bidvector/app:${tag}" >/dev/null 2>&1 \
-    || _die "release app 이미지가 host 에 없다 — 이 단계는 이미지를 내려받지 않는다(--pull never 규율)" 3
-  printf '%s' "$tag"
+  if ! docker image inspect "bidvector/app:${tag}" >/dev/null 2>&1; then
+    _RELEASE_TAG_ERR="release app 이미지가 host 에 없다 — 이 단계는 이미지를 내려받지 않는다(--pull never 규율)"
+    return 1
+  fi
+  _RELEASE_TAG="$tag"
+}
+
+# busybox·postgres 도 **내려받지 않는다**(cr L-9). 앞 판은 release 이미지에만 `--pull never` 를 걸어,
+# 차가운 host 에서 이 셋이 조용히 레지스트리로 나갔다 — 운영자가 로컬 작업이라 믿는 단계에서.
+_require_image() {
+  docker image inspect "$1" >/dev/null 2>&1 \
+    || _die "이미지가 host 에 없다: $1 — 이 스크립트는 내려받지 않는다. 'docker pull $1' 을 먼저 돌린 뒤 다시" 3
+}
+
+# `<수>g`·`<수>m` 을 MB 로 — 문턱을 상수로 두지 않기 위해서다(cr M-5 = vr M-3).
+_mem_mb() {
+  local v="$1"
+  case "$v" in
+    *g | *G) echo $(( ${v%[gG]} * 1024 )) ;;
+    *m | *M) echo "${v%[mM]}" ;;
+    *) _die "메모리 값의 꼴을 모른다(<수>g 또는 <수>m): ${v}" 2 ;;
+  esac
 }
 
 # 무거운 docker 작업 앞의 host 점검(전역 CLAUDE.md 규율) — 수집·평가 타이머 창도 함께 본다.
+#
+# **문턱은 상수가 아니라 이 run 이 요구하는 한도의 함수다**(cr M-5 = vr M-3). 앞 판은 6 GB 상수였고
+# 그 아래에서 12 GiB 힙을 띄웠다 — 이 host 의 기록된 사고가 「earlyoom 이 java 를 먼저 죽인다」이고
+# 전역 규율이 그 사유로 있다. 인자 `need_mem` 이 있으면 그 값 + 여유를 요구한다.
 _host_ready() {
-  local avail swapfree hhmm
+  local need="${1:-}" avail swapfree hhmm floor=6000
   avail="$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
   swapfree="$(awk '/^SwapFree:/ {print int($2/1024)}' /proc/meminfo)"
-  [ "${avail:-0}" -ge 6000 ] || _die "available 메모리가 6GB 미만이다(${avail}MB) — 기다린 뒤 다시" 3
+  if [ -n "$need" ]; then
+    floor=$(( $(_mem_mb "$need") + 2048 ))
+  fi
+  [ "${avail:-0}" -ge "$floor" ] \
+    || _die "available 메모리가 ${floor}MB 미만이다(${avail}MB) — 이 단계는 컨테이너 한도 ${need:-없음} 를 쓴다. 기다린 뒤 다시" 3
   [ "${swapfree:-0}" -ge 2000 ] || _die "swap 여유가 2GB 미만이다(${swapfree}MB) — 기다린 뒤 다시" 3
   hhmm="$(date '+%H%M')"
   # 운영 타이머 창 — 그 사이에 docker 부하를 올리지 않는다(수집 07:10 · 훑기 07:30 ·
@@ -188,7 +260,8 @@ _run_app() {
   local name="$1" host="$2" db="$3" user="$4" out="$5"
   shift 5
   local rel
-  rel="$(_release_tag)"
+  _release_tag_ok || _die "$_RELEASE_TAG_ERR" 3
+  rel="$_RELEASE_TAG"
   _have_container "$name" && docker rm -f "$name" >/dev/null
   mkdir -p "$out" "$LOGS"
   # --user: 붙이는 host 디렉터리의 소유자로 돈다. 이미지 기본 사용자(10001)로 돌면 그 자리에 쓸 수
@@ -196,6 +269,7 @@ _run_app() {
   docker run --rm --name "$name" \
     --pull never \
     --network "$NET" \
+    --memory "$PROMOTE_MEM" \
     --user "$(id -u):$(id -g)" \
     -v "${STAGED_RUN_STATE}:${RUN_STATE_SRC}" \
     -v "${out}:${out}" \
@@ -225,12 +299,25 @@ step_status() {
   printf '부분집합 postgres %s: %s\n' "$PG_SUBSET" "$(_running_container "$PG_SUBSET" && echo 기동 || { _have_container "$PG_SUBSET" && echo 정지 || echo 없음; })"
   printf '작업 디렉터리 %s: %s\n' "$WORK" "$([ -d "$WORK" ] && echo 있음 || echo 없음)"
   printf '실행 상태 사본 %s: %s\n' "$STAGED_RUN_STATE" "$([ -d "$STAGED_RUN_STATE" ] && echo 있음 || echo 없음)"
-  if [ -d "$STAGED_RUN_STATE" ] && [ -d "$RUN_STATE_SRC" ]; then
-    echo "== 실행 상태 원본 대조(세 파일의 sha256) =="
+  # **원본의 검출기는 기준선과의 대조다**(cr M-7) — 사본과의 대조가 아니다. 러너는 사본에 쓰므로
+  # 사본과의 차이는 첫 승격 뒤 정상 상태가 되고, 그 출력은 원본에 대해 아무것도 말하지 않는다.
+  if [ -f "$RUN_STATE_BASELINE" ]; then
+    echo "== 6G 실행 상태 원본 ↔ 착수 기준선 =="
+    if ( cd "$RUN_STATE_SRC" && sha256sum --quiet -c "$RUN_STATE_BASELINE" >/dev/null 2>&1 ); then
+      echo "원본: 기준선과 같다(네 파일 + 자물쇠)"
+    else
+      echo "원본: **기준선과 다르다** — 아래가 어긋난 파일이다" >&2
+      ( cd "$RUN_STATE_SRC" && sha256sum --quiet -c "$RUN_STATE_BASELINE" 2>&1 | command grep -v ': OK$' ) || true
+    fi
+  else
+    echo "== 6G 실행 상태 원본: 기준선이 없다(runstate-stage 가 먼저다) =="
+  fi
+  if [ -d "$STAGED_RUN_STATE" ]; then
+    echo "== 실행 상태 사본의 장부 네 파일 ↔ 원본(사본은 러너가 쓴다 — 다름이 정상일 수 있다) =="
     local f a b
     for f in sample-list.tsv attempts.jsonl state.json sample-scope.json; do
-      a="$(sha256sum "${RUN_STATE_SRC}/${f}" 2>/dev/null | cut -d' ' -f1)"
-      b="$(sha256sum "${STAGED_RUN_STATE}/${f}" 2>/dev/null | cut -d' ' -f1)"
+      a="$(sha256sum "${RUN_STATE_SRC}/${f}" 2>/dev/null | cut -d' ' -f1 || true)"
+      b="$(sha256sum "${STAGED_RUN_STATE}/${f}" 2>/dev/null | cut -d' ' -f1 || true)"
       printf '%-20s %s\n' "$f" "$([ -n "$a" ] && [ "$a" = "$b" ] && echo 같음 || echo 다름)"
     done
   fi
@@ -253,11 +340,23 @@ step_status() {
 
 # --- 단계: 사본 준비 ---------------------------------------------------------
 
+# 사본이 **끝났는가**를 가리는 표식 — 볼륨의 존재가 아니다(cr M-6). 볼륨은 복사 **전에** 생기므로,
+# 복사 도중 끊긴 뒤의 다음 실행이 「이미 있다」고 말하고 `copy-up` 이 **찢어진 PGDATA 위에** postgres
+# 를 띄웠다. 그 반쪽은 보통보다 아프다: 부분집합은 전수 사본에서 적재되므로 행이 빠진 전수 사본은
+# 등식 2a 의 **양변을 함께** 작게 만들고, 그 등식은 구조적으로 그것을 볼 수 없다.
+# 표식은 busybox 스크립트의 **마지막 동작**으로 쓴다.
+COPY_DONE_MARK="m16-16a0-copy-complete"
+
 step_copy_prepare() {
   _have_volume "$DEV_VOLUME" || _die "dev 원본 볼륨이 없다: ${DEV_VOLUME}" 3
+  _require_image "$BUSYBOX_IMAGE"
   if _have_volume "$VOL_FULL"; then
-    echo "copy-prepare: 전수 사본 볼륨이 이미 있다 — 아무것도 하지 않았다(다시 뜨려면 cleanup 뒤에)"
-    return 0
+    if docker run --rm --pull never --network none -v "${VOL_FULL}:/dst:ro" "$BUSYBOX_IMAGE" \
+      test -f "/dst/${COPY_DONE_MARK}" 2>/dev/null; then
+      echo "copy-prepare: 전수 사본이 이미 완료 표식을 들고 있다 — 아무것도 하지 않았다"
+      return 0
+    fi
+    _die "전수 사본 볼륨이 있는데 완료 표식이 없다 — 끊긴 사본이다. 'cleanup' 으로 지운 뒤 다시(그 위에 postgres 를 띄우면 안 된다)" 3
   fi
   _host_ready
   _confirm "dev 원본 볼륨을 읽기 전용으로 열어 임시 볼륨(${VOL_FULL})에 3.8GB 를 복사한다"
@@ -266,13 +365,14 @@ step_copy_prepare() {
   # postmaster.pid/opts 는 사본에서 지운다(죽은 기동의 흔적이고, 사본의 첫 기동이 복구로 지나간다).
   # pg_hba 를 trust 로 바꾸는 것은 **사본뿐**이다: dev 자격 값을 이 slice 가 다루지 않기 위해서다
   # (내부 네트워크 · 포트 비공개라 접근 경로가 네트워크 안의 컨테이너로 닫힌다).
-  docker run --rm --network none \
-    -v "${DEV_VOLUME}:/src:ro" -v "${VOL_FULL}:/dst" "$BUSYBOX_IMAGE" sh -eu -c '
+  docker run --rm --pull never --network none \
+    -v "${DEV_VOLUME}:/src:ro" -v "${VOL_FULL}:/dst" -e "MARK=${COPY_DONE_MARK}" "$BUSYBOX_IMAGE" sh -eu -c '
       cp -a /src/. /dst/
       rm -f /dst/postmaster.pid /dst/postmaster.opts
       printf "%s\n" "local all all trust" "host all all all trust" > /dst/pg_hba.conf
       chown -R 999:999 /dst
       chmod 700 /dst
+      : > "/dst/${MARK}"
     ' || _die "사본 복사가 실패했다 — 임시 볼륨을 지우고 다시(cleanup)" 4
   echo "copy-prepare: 전수 사본 볼륨을 만들었다 — 원본은 읽기 전용으로만 열렸다"
 }
@@ -284,7 +384,10 @@ step_copy_up() {
     echo "copy-up: 사본 postgres 가 이미 돌고 있다"
   else
     _have_container "$PG_FULL" && docker rm -f "$PG_FULL" >/dev/null
-    # 포트를 공개하지 않는다 · 내부 네트워크다 — 밖에서 닿는 길이 없다.
+    # 포트를 공개하지 않는다 · `--internal` 이라 **저장소 밖(인터넷)으로 나가는 길이 없다**.
+    # **host 의 로컬 프로세스는 막지 않는다**(cr L-8 — 주장을 그 폭으로 좁힌다): bridge 주소가
+    # 그 서브넷 안이라 host 에서 5432 에 닿을 수 있고, 사본의 `pg_hba` 는 `trust` 다. 실제 보호는
+    # 「이 자리의 모든 것이 dev 볼륨을 이미 소유한 uid 로 돈다」는 쪽이다.
     docker run -d --name "$PG_FULL" --network "$NET" \
       -v "${VOL_FULL}:/var/lib/postgresql/data" "$PG_IMAGE" >/dev/null
   fi
@@ -301,7 +404,7 @@ step_copy_migrate() {
     echo "copy-migrate: 이미 판 30 이다 — 아무것도 하지 않았다"
     return 0
   fi
-  _host_ready
+  _host_ready "$PROMOTE_MEM"
   _confirm "사본을 판 ${before} 에서 release 이미지의 Flyway 로 올린다(사본만 바뀐다)"
   # **러너 모드를 주지 않는다** — 그러면 ApplicationRunner 가 없어 컨텍스트가 뜨고 곧 닫힌다.
   # Flyway 는 DataSource 빈 생성의 부수효과로 돌므로(PersistenceWiring) 그 기동 하나가 migration 이다.
@@ -319,14 +422,22 @@ step_runstate_stage() {
   [ -d "$RUN_STATE_SRC" ] || _die "6G 실행 상태 원본이 없다: ${RUN_STATE_SRC}" 3
   [ -f "${RUN_STATE_SRC}/state.json" ] || _die "실행 상태 원본에 장부가 없다 — 자리를 잘못 댔다" 3
   mkdir -p "$(dirname "$STAGED_RUN_STATE")"
-  if [ -d "$STAGED_RUN_STATE" ]; then
-    echo "runstate-stage: 실행 상태 사본이 이미 있다 — 아무것도 하지 않았다"
+  if [ -f "$RUN_STATE_BASELINE" ]; then
+    echo "runstate-stage: 실행 상태 사본이 이미 완료 표식(기준선)을 들고 있다 — 아무것도 하지 않았다"
   else
+    # 끊긴 사본 위에 덧쓰지 않는다(cr M-6 과 같은 축) — 기준선이 없으면 사본을 다시 뜬다.
+    rm -rf "$STAGED_RUN_STATE"
     # **원본은 읽기만** 한다. 러너는 이 디렉터리에 쓰므로(머리말 ③) 원본을 붙이지 않는다.
     cp -a "$RUN_STATE_SRC" "$STAGED_RUN_STATE" \
       || _die "실행 상태 사본을 뜨지 못했다" 4
     # 남은 자물쇠 파일은 사본에서 지운다 — 장부 대상 집합에서 빠지는 이름이라 거부를 만들지 않는다.
     rm -f "${STAGED_RUN_STATE}/run.lock"
+    # **원본의 지문을 기준선으로 남긴다**(cr M-7). `status` 가 원본 ↔ 사본을 견주던 동안 그 출력은
+    # 첫 승격 뒤 「다름」이 정상이 되어 **원본의 검출기이기를 그만뒀다**(러너는 사본에 쓴다). 기준선이
+    # 있으면 원본 ↔ 기준선이 그 자리를 영구히 진다. 이 파일을 쓰는 것이 사본 완료 표식이기도 하다.
+    ( cd "$RUN_STATE_SRC" && sha256sum -- * ) >"${RUN_STATE_BASELINE}.staged" \
+      || _die "실행 상태 원본의 지문을 뜨지 못했다" 4
+    mv "${RUN_STATE_BASELINE}.staged" "$RUN_STATE_BASELINE"
   fi
   # **자리 표식 대조** — 장부의 directory_id 는 realpath 문자열의 sha256 이다. 컨테이너 안에서 이
   # 사본이 붙는 경로가 원본과 같으므로 그 값이 맞아야 한다. 맞지 않으면 러너가 기동에서 거부한다.
@@ -344,7 +455,7 @@ _promote_on() {
   local label="$1" host="$2" db="$3" user="$4" out="$5"
   _running_container "$host" || _die "${label} postgres 가 돌고 있지 않다" 3
   [ -d "$STAGED_RUN_STATE" ] || _die "실행 상태 사본이 없다 — runstate-stage 가 먼저다" 3
-  _host_ready
+  _host_ready "$PROMOTE_MEM"
   _confirm "${label} 사본에서 승격 러너를 돌린다(사본 DB 에 opening_result 를 쓴다)"
   # reference-date: 보존 정책이 1년으로 해소되는 시대의 날짜여야 원문의 적재 시각이 승격의 읽기 창
   # 안에 든다(2026-11-05 개정 — 그 앞 날짜를 주면 90일로 해소된다). 오늘 날짜를 쓴다.
@@ -363,7 +474,7 @@ _snapshot_on() {
   local label="$1" host="$2" db="$3" user="$4" out="$5"
   _running_container "$host" || _die "${label} postgres 가 돌고 있지 않다" 3
   [ -d "$STAGED_RUN_STATE" ] || _die "실행 상태 사본이 없다 — runstate-stage 가 먼저다" 3
-  _host_ready
+  _host_ready "$PROMOTE_MEM"
   _confirm "${label} 사본에서 스냅숏 추출을 돌린다(DB 는 읽기만 · 산출은 ${out})"
   _run_app "m16-16a0-app-snapshot-${label}" "$host" "$db" "$user" "$out" \
     --bidvector.snapshot-extract.mode=once \
@@ -408,7 +519,9 @@ step_subset_migrate() {
     echo "subset-migrate: 이미 판 30 이다 — 아무것도 하지 않았다"
     return 0
   fi
-  _host_ready
+  _host_ready "$PROMOTE_MEM"
+  # 다른 단계와 같은 꼴로 확인을 받는다(vr L-3 — 이 단계만 빠져 있었다).
+  _confirm "부분집합 DB 를 판 ${before} 에서 판 30 으로 올린다(사본만 바뀐다)"
   _run_app "m16-16a0-app-subset-migrate" "$PG_SUBSET" "$SUBSET_DB" "$SUBSET_USER" "$OUT_SUBSET" \
     >"${LOGS}/subset-migrate.log" 2>&1 || _die "부분집합 migration 이 실패했다 — ${LOGS}/subset-migrate.log" 4
   local after
@@ -432,24 +545,37 @@ step_subset_migrate() {
 #    → ⓒ 가 들이는 notice 행의 부모 원문도 필요하다(ⓐ 가 이미 덮지만 등식으로 확인한다).
 #
 # 표본 해시는 실행 상태의 sample-list.tsv 다 — DB 가 아니라 그 파일이 표본의 정본이다(D-6G-39).
-# 해시 식은 Kotlin NoticeKeyHash.of 의 것을 SQL 로 옮긴 것이고, 24,000/24,000 일치가 그 양성 대조다.
-_SUBSET_KEY_SQL="encode(sha256(convert_to(upper(regexp_replace(btrim(payload_fields->>'bidNtceNo'),'\\s+',' ','g'))||'/'||btrim(payload_fields->>'bidNtceOrd'),'UTF8')),'hex')"
+#
+# **해시 식은 Kotlin `NoticeNumber.canonicalOf` 를 축어로 옮긴 것이다**(vr L-1 정정). 앞 판은
+# 「옮긴 것」이라 적고 두 자리가 달랐다 — 공백 런을 `' '` 로 바꿨는데 Kotlin 은 `'-'` 이고,
+# `upper()` 는 로케일을 보는데 Kotlin 은 **ASCII `a`~`z` 만** 올린다. 지금은 `translate` 로 ASCII 만
+# 올리고 `'-'` 로 바꾸며, `btrim` 도 공백류 전부를 깎는다(Kotlin `trim()` 과 같은 폭).
+# 이 자료에서 두 식이 다른 키를 내는 행은 **0** 이고(전수 4,314,305 행 실측) 표본 양성 대조도
+# 24,000/24,000 그대로다 — 즉 이 정정은 반입 집합을 바꾸지 않는다.
+_CANON_SQL_PREFIX="regexp_replace(translate(btrim("
+_CANON_SQL_SUFFIX=", E' \\t\\n\\r\\f\\v'), 'abcdefghijklmnopqrstuvwxyz', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'), '[[:space:]]+', '-', 'g')"
+_SUBSET_KEY_SQL="encode(sha256(convert_to(${_CANON_SQL_PREFIX}payload_fields->>'bidNtceNo'${_CANON_SQL_SUFFIX}||'/'||btrim(payload_fields->>'bidNtceOrd'),'UTF8')),'hex')"
+# `notice` 쪽 값은 **이미 canonical** 이다(적재가 `NoticeNumber.of` 를 지났다) — 다시 정규화하지 않는다.
 _SUBSET_NOTICE_KEY_SQL="encode(sha256(convert_to(notice_number||'/'||notice_round,'UTF8')),'hex')"
 
 _subset_define() {
+  # **표본 크기는 그 파일이 말한다**(cr L-10) — 상수 24000 을 두 자리에 적지 않는다.
+  local want n
+  want="$(command grep -c '' "${STAGED_RUN_STATE}/sample-list.tsv")"
+  [ "${want:-0}" -gt 0 ] || _die "확정 표본 파일이 비었다 — 실행 상태 사본을 본다" 3
   # 표본 해시를 전수 사본에 올린다(임시 표) — 멱등이다.
   _psql_full -q <<SQL
 CREATE TABLE IF NOT EXISTS m16_16a0_sample_key (key_hash text PRIMARY KEY);
 SQL
-  if [ "$(_psql_full -At -c 'select count(*) from m16_16a0_sample_key')" != "24000" ]; then
+  if [ "$(_psql_full -At -c 'select count(*) from m16_16a0_sample_key')" != "$want" ]; then
     _psql_full -q -c 'TRUNCATE m16_16a0_sample_key'
     cut -f1 "${STAGED_RUN_STATE}/sample-list.tsv" \
       | _psql_full -q -c "COPY m16_16a0_sample_key (key_hash) FROM STDIN" \
       || _die "표본 해시를 올리지 못했다" 4
   fi
-  local n
   n="$(_psql_full -At -c 'select count(*) from m16_16a0_sample_key')"
-  [ "$n" = "24000" ] || _die "표본 해시 수가 24000 이 아니다(${n}) — 실행 상태 사본을 본다" 3
+  [ "$n" = "$want" ] \
+    || _die "올린 표본 해시 수가 파일의 줄 수와 다르다(${n} ≠ ${want}) — 중복 키이거나 사본이 잘렸다" 3
   # 유도된 집합을 **표로 굳힌다**(위 ⓐ~ⓓ). 질의를 두 자리에 적지 않기 위해서다 — 반입도 대조도
   # 이 표를 읽는다.
   _psql_full -q <<SQL
@@ -493,24 +619,74 @@ step_subset_load() {
   echo "subset-load: 유도된 집합 — 원문 ${n_obs} 행 · notice ${n_notice} 행"
   # **순서가 FK 다**: raw_observation → notice. provenance_authority 는 마이그레이션(V2)이 심으므로
   # 옮기지 않는다. collection_run·notice_audit 는 계약의 범위 밖이다.
-  # binary COPY — 두 DB 가 같은 판이라 열 순서·타입이 같고, 텍스트 인코딩을 지나지 않아 바이트가 보존된다.
   # 접속 사용자가 표 소유자라 append-only 트리거가 inserted_at 을 덮지 않는다(D-16A0-3).
-  _copy_binary _psql_full "SELECT r.* FROM raw_observation r JOIN m16_16a0_obs_key k USING (observation_key)" raw_observation _psql_subset \
-    || _die "원문 COPY 가 실패했다" 4
-  _copy_binary _psql_full "SELECT n.* FROM notice n JOIN m16_16a0_notice_key k USING (notice_number, notice_round)" notice _psql_subset \
-    || _die "notice COPY 가 실패했다" 4
+  _copy_table _psql_full "SELECT r.* FROM raw_observation r JOIN m16_16a0_obs_key k USING (observation_key)" \
+    "$n_obs" raw_observation _psql_subset "$PG_SUBSET" "subset-raw"
+  _copy_table _psql_full "SELECT n.* FROM notice n JOIN m16_16a0_notice_key k USING (notice_number, notice_round)" \
+    "$n_notice" notice _psql_subset "$PG_SUBSET" "subset-notice"
   echo "subset-load: 끝 — 원문 $(_psql_subset -At -c 'select count(*) from raw_observation') 행 · notice $(_psql_subset -At -c 'select count(*) from notice') 행"
 }
 
-# 한 표를 binary COPY 로 옮긴다 — **전송 수단은 이 함수 하나**다. 예행(전수 사본 → 부분집합)과
-# 운영 반입(부분집합 → 운영)이 **같은 함수**를 쓴다: 예행이 잰 것과 운영이 하는 것이 같아야 한다.
+# 한 표를 옮긴다 — **전송 수단은 이 함수 하나**다. 예행(전수 사본 → 부분집합)과 운영 반입(부분집합 →
+# 운영)이 **같은 함수**를 쓴다: 예행이 잰 것과 운영이 하는 것이 같아야 한다.
 #
-# binary 를 쓰는 이유: 두 DB 가 같은 판이라 열 순서·타입이 같고, 텍스트 인코딩·따옴표 escape 를
-# 지나지 않아 jsonb·text 의 바이트가 보존된다.
-_copy_binary() {
-  local source="$1" query="$2" table="$3" sink="$4"
-  "$source" -At -c "COPY (${query}) TO STDOUT (FORMAT binary)" \
-    | "$sink" -q -c "COPY ${table} FROM STDIN (FORMAT binary)"
+# **파이프로 직접 흘리지 않는다**(vr H-2, 실측으로 확인했다). 원천 psql 이 스트리밍 **도중** 실패하면
+# 그 출력은 **행 경계에서** 끊기고(트레일러 없음), 싱크의 binary `COPY FROM STDIN` 은 그 EOF 를
+# **정상 종료로 받아 부분을 커밋한다**: 10,000 행 가운데 4,999 행이 커밋됐고 `pipefail` 이 rc 1 을
+# 주었지만 **행은 이미 들어가 있었다**. `raw_observation` 은 append-only 라 그 행을 지울 수도 없다.
+# (바이트 중간에서 끊긴 스트림은 서버가 `unexpected EOF` 로 거부한다 — 그 경우만 안전했던 것이고,
+# 행 경계에서 끊기는 것이 바로 원천 실패의 모양이다.)
+#
+# 그래서 세 겹을 둔다.
+#   ① **덤프를 파일로 받는다** — 평범한 명령이라 종료 코드가 신뢰된다(파이프가 아니다).
+#   ② **트레일러를 본다** — binary COPY 의 끝 두 바이트는 `ffff` 다. 없으면 끊긴 덤프다.
+#   ③ **한 트랜잭션 안에서 계수를 대조한 뒤 커밋한다** — staging 표에 적재하고 원천에서 미리 센 수와
+#      같을 때만 본 표로 `INSERT`. 다르면 `RAISE` 로 트랜잭션 전체가 롤백된다.
+# 음성 대조 둘을 버릴 postgres 에서 쟀다: 바이트 절단 → `unexpected EOF` · 커밋 0 / 행 경계 절단
+# (트레일러 없음, 바이트 온전 — H-2 의 그 모양) → 계수 대조가 `4999 <> 10000` 으로 거부 · 커밋 0.
+#
+# staging 은 `CREATE TEMP TABLE … (LIKE <표>)` 라 **열 목록을 손으로 적지 않는다**(vr L-3) — 판이
+# 어긋나면 `INSERT … SELECT` 가 그 자리에서 실패한다.
+_copy_table() {
+  local source="$1" query="$2" expected="$3" table="$4" sink="$5" sink_container="$6" label="$7"
+  local dump="${WORK}/transfer-${label}.bin" script="${WORK}/transfer-${label}.sql"
+  local in_container_dump="/tmp/m16-16a0-${label}.bin" in_container_script="/tmp/m16-16a0-${label}.sql"
+
+  # ① 덤프 — 리다이렉션이라 종료 코드가 이 명령 자신의 것이다.
+  "$source" -At -c "COPY (${query}) TO STDOUT (FORMAT binary)" >"$dump" \
+    || _die "[${label}] 원천 덤프가 실패했다 — 싱크에는 아무것도 보내지 않았다" 4
+
+  # ② 트레일러.
+  local trailer
+  trailer="$(tail -c 2 "$dump" | xxd -p)"
+  [ "$trailer" = "ffff" ] \
+    || _die "[${label}] 덤프가 binary COPY 트레일러로 끝나지 않는다(끝 2바이트 ${trailer}) — 끊긴 덤프다. 싱크에는 아무것도 보내지 않았다" 4
+
+  # ③ 한 트랜잭션: staging 적재 → 계수 대조 → 본 표 INSERT.
+  cat >"$script" <<SQL
+CREATE TEMP TABLE m16_stage (LIKE ${table});
+\\copy m16_stage from '${in_container_dump}' (format binary)
+DO \$m16\$
+BEGIN
+  IF (SELECT count(*) FROM m16_stage) <> ${expected} THEN
+    RAISE EXCEPTION '적재 행 수가 원천 계수와 다르다: % <> ${expected}', (SELECT count(*) FROM m16_stage);
+  END IF;
+END
+\$m16\$;
+INSERT INTO ${table} SELECT * FROM m16_stage;
+SQL
+  docker cp "$dump" "${sink_container}:${in_container_dump}" >/dev/null \
+    || _die "[${label}] 덤프를 싱크 컨테이너로 넣지 못했다" 4
+  docker cp "$script" "${sink_container}:${in_container_script}" >/dev/null \
+    || _die "[${label}] 적재 스크립트를 싱크 컨테이너로 넣지 못했다" 4
+  local rc=0
+  "$sink" -1 -q -f "$in_container_script" || rc=$?
+  # 덤프는 싱크 컨테이너에 남기지 않는다(마스킹 전 PII 를 담는다).
+  docker exec "$sink_container" rm -f "$in_container_dump" "$in_container_script" >/dev/null 2>&1 || true
+  [ "$rc" -eq 0 ] \
+    || _die "[${label}] 적재가 실패했다(rc ${rc}) — 한 트랜잭션이라 그 표에는 아무것도 커밋되지 않았다" 4
+  rm -f "$dump" "$script"
+  echo "transfer[${label}]: ${expected} 행 — 트레일러 확인 · 계수 대조 뒤 커밋"
 }
 
 # --- 단계: 대조 -------------------------------------------------------------
@@ -538,24 +714,46 @@ SELECT 'opening_reserve_price ' || count(*) || ' ' || coalesce(md5(string_agg(h,
 SQL
 }
 
-# 음성 대조 — 첫 행의 참가업체 수만 1 올린 **읽기** 투영의 해시다. 표를 바꾸지 않는다(가드 트리거와
-# 싸우지 않는다). 이 값이 baseline 과 같으면 위 등식은 아무것도 재지 않는다.
+# 음성 대조 — **표마다** 첫 행의 한 칸을 **바꿔치운** 읽기 투영의 해시다. 표를 바꾸지 않는다(가드
+# 트리거와 싸우지 않는다). 이 값이 baseline 과 같으면 위 등식은 아무것도 재지 않는다.
+#
+# **두 표를 다 덮는다**(cr M-2 의 유효한 나머지) — 앞 판은 `opening_result` 만 재고 등식 2a 의 더 큰
+# 쪽인 `opening_reserve_price`(188,775 행)에는 대조가 아예 없었다.
+#
+# **더하기가 아니라 바꿔치우기다.** `jsonb_set` 으로 **실재하는 열의 값**을 바꾼다 — 없는 키를 더하는
+# 변이는 「키를 더하면 달라진다」만 보이고 등식이 존재하는 사유(「값이 달라지면 달라진다」)를 재지
+# 않는다. 고른 칸은 둘 다 `revision`(두 표에 실재하고 전 행이 1 이다 — NULL 분기가 없다).
+# (cr M-2 는 `participant_count` 가 `opening_result` 에 **없다**고 적었는데 그것은 거짓이다 — V4 가
+# 더했고 24,000 행 전부 채워져 있다. 그래도 `revision` 이 두 표에 공통이라 그쪽을 쓴다.)
 _canonical_digest_mutated() {
   local sink="$1"
   "$sink" -At <<SQL
 WITH base AS (SELECT notice_number, notice_round, ${_CANONICAL_ROW_JSON} AS j FROM opening_result o),
      mutated AS (
        SELECT md5((CASE WHEN row_number() OVER (ORDER BY notice_number, notice_round) = 1
-                        THEN j || jsonb_build_object('participant_count', coalesce((j->>'participant_count')::int, 0) + 1)
+                        THEN jsonb_set(j, '{revision}', to_jsonb((j->>'revision')::bigint + 1))
                         ELSE j END)::text) AS h
          FROM base)
-SELECT 'opening_result ' || count(*) || ' ' || md5(string_agg(h, E'\n' ORDER BY h)) FROM mutated;
+SELECT 'opening_result ' || count(*) || ' ' || md5(string_agg(h, E'\n' ORDER BY h)) FROM mutated
+UNION ALL
+SELECT 'opening_reserve_price ' || count(*) || ' ' || md5(string_agg(h, E'\n' ORDER BY h)) FROM (
+  SELECT md5((CASE WHEN row_number() OVER (ORDER BY notice_number, notice_round, reserve_price_sequence) = 1
+                   THEN jsonb_set(j, '{revision}', to_jsonb((j->>'revision')::bigint + 1))
+                   ELSE j END)::text) AS h
+    FROM (SELECT notice_number, notice_round, reserve_price_sequence,
+                 to_jsonb(o) - 'created_at' - 'updated_at' AS j
+            FROM opening_reserve_price o) b) s2;
 SQL
 }
 
+# **등식이 깨지면 비-0 으로 돌아오고 표식을 지운다**(cr M-1). 앞 판은 stderr 에 한 줄 찍고 0 으로
+# 끝났고, `prod-import` 는 `compare` 가 돌았는지도 무엇을 말했는지도 보지 않았다 — runbook 이 유일한
+# 하드 스톱으로 세운 「등식 2 가 깨지면 멈춘다」가 **사람이 읽어야만** 섰다.
 step_compare() {
   _running_container "$PG_FULL" || _die "전수 사본이 돌고 있지 않다" 3
   _running_container "$PG_SUBSET" || _die "부분집합 사본이 돌고 있지 않다" 3
+  rm -f "$COMPARE_OK"
+  local failures=0
   echo "== 등식 1 — 예행 승격의 산출 =="
   _psql_full -c "select 'full' side, 'opening_result' t, count(*) from opening_result union all select 'full','opening_reserve_price',count(*) from opening_reserve_price"
   _psql_subset -c "select 'subset' side, 'opening_result' t, count(*) from opening_result union all select 'subset','opening_reserve_price',count(*) from opening_reserve_price"
@@ -568,81 +766,219 @@ step_compare() {
     echo "등식 2a: 같다"
   else
     echo "등식 2a: **다르다** — 부분집합 규칙을 넓힌다(보고서에 사유를 적는다)" >&2
+    failures=$(( failures + 1 ))
   fi
-  echo "-- 음성 대조(한 행의 한 칸만 바꾼 투영) --"
+  echo "-- 음성 대조(표마다 한 행의 개정 번호를 바꿔치운 투영) --"
   local m
   m="$(_canonical_digest_mutated _psql_subset)"
-  printf 'mutated: %s\n' "$m"
-  if [ "$m" = "$(_canonical_digest_mutated _psql_subset)" ] && [ "$m" != "$(printf '%s' "$b" | head -1)" ]; then
-    echo "음성 대조: 해시가 달라진다 — 등식 2a 는 공허하지 않다"
+  printf 'mutated:\n%s\n' "$m"
+  if [ "$m" != "$b" ]; then
+    echo "음성 대조: 두 표의 해시가 달라진다 — 등식 2a 는 공허하지 않다"
   else
     echo "음성 대조: **같다** — 등식 2a 가 아무것도 재지 않는다(술어를 고친다)" >&2
+    failures=$(( failures + 1 ))
   fi
   echo "== 등식 2b — 스냅숏 산출 checksum =="
-  local f
+  local f fa fb
   for f in rows.jsonl sample-list.tsv; do
-    printf '%-16s full=%s subset=%s\n' "$f" \
-      "$(sha256sum "${OUT_FULL}/${f}" 2>/dev/null | cut -c1-16)" \
-      "$(sha256sum "${OUT_SUBSET}/${f}" 2>/dev/null | cut -c1-16)"
+    fa="$(sha256sum "${OUT_FULL}/${f}" 2>/dev/null | cut -d' ' -f1 || true)"
+    fb="$(sha256sum "${OUT_SUBSET}/${f}" 2>/dev/null | cut -d' ' -f1 || true)"
+    printf '%-16s full=%s subset=%s\n' "$f" "${fa:0:16}" "${fb:0:16}"
+    if [ -z "$fa" ] || [ "$fa" != "$fb" ]; then
+      echo "등식 2b(${f}): **다르다 또는 없다**" >&2
+      failures=$(( failures + 1 ))
+    fi
   done
   # manifest 는 snapshot_id 를 싣고 그 값이 label 마다 다르므로 **그 칸을 뺀 나머지**를 비교한다.
-  for f in manifest.json; do
-    printf '%-16s full=%s subset=%s (snapshot id 칸 제외)\n' "$f" \
-      "$(python3 -I -c 'import json,sys,hashlib; d=json.load(open(sys.argv[1])); d.pop("snapshot_id",None); print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16])' "${OUT_FULL}/${f}" 2>/dev/null)" \
-      "$(python3 -I -c 'import json,sys,hashlib; d=json.load(open(sys.argv[1])); d.pop("snapshot_id",None); print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest()[:16])' "${OUT_SUBSET}/${f}" 2>/dev/null)"
-  done
+  fa="$(_manifest_digest "${OUT_FULL}/manifest.json")"
+  fb="$(_manifest_digest "${OUT_SUBSET}/manifest.json")"
+  printf '%-16s full=%s subset=%s (snapshot id 칸 제외)\n' manifest.json "${fa:0:16}" "${fb:0:16}"
+  if [ -z "$fa" ] || [ "$fa" != "$fb" ]; then
+    echo "등식 2b(manifest.json): **다르다 또는 없다**" >&2
+    failures=$(( failures + 1 ))
+  fi
   echo "== 정의상 달라지는 칸 =="
-  echo "promote outsideSample · maskedRows · expiredRows / snapshot outsideSample — 표 전체를 세는 칸이다(부분집합에는 표본 밖 행이 없다)"
+  echo "promote groupsRead·outsideSample·maskedRows·expiredRows / snapshot outsideSample — 표 전체를 세는 칸이다(부분집합에는 표본 밖 행이 없다)"
+  if [ "$failures" -eq 0 ]; then
+    printf 'compare ok %s\n' "$(date -Is)" >"$COMPARE_OK"
+    echo "compare: 등식 1·2 와 음성 대조가 모두 섰다 — ${COMPARE_OK} 를 썼다(prod-import 가 이것을 요구한다)"
+  else
+    echo "compare: **${failures} 건이 서지 않았다** — ${COMPARE_OK} 를 쓰지 않았다(prod-import 가 거부한다)" >&2
+    exit 4
+  fi
 }
 
-# --- 단계: 운영(이번 턴에 돌리지 않는다) -------------------------------------
+_manifest_digest() {
+  [ -f "$1" ] || return 0
+  python3 -I -c 'import json,sys,hashlib
+d=json.load(open(sys.argv[1])); d.pop("snapshot_id",None)
+print(hashlib.sha256(json.dumps(d,sort_keys=True,ensure_ascii=False).encode()).hexdigest())' "$1"
+}
+
+# --- 단계: 운영 -------------------------------------------------------------
+#
+# **운영 쓰기 단계는 전부 `tools/prod-env.sh` 를 지난다**(계약 갱신 ① · cr H-2·H-3 = vr H-3).
+# `docker/compose.prod.yaml` 머리말이 그 규율을 명시한다 — 「직접 부르지 않는다 — 호출의 단일 출처는
+# `tools/prod-env.sh` 의 `BIDVECTOR_PROD_COMPOSE` 이고, 반입·되돌림·헬스 스크립트가 모두 그것을
+# 지난다」. 앞 판은 compose 호출을 손으로 짜고 그 일곱(JVM 옵션 검사 · 잠금 둘 · 설정 표면 · 잔존 ·
+# 신호 trap) **가운데 하나도** 하지 않았다.
+#
+# 가장 아픈 것이 **잠금**이었다. `systemctl is-active` 는 한 순간의 사진이고, 네 unit 은 전부
+# `Type=oneshot RemainAfterExit=no` 라 **도는 동안 `activating`** 이다(실측) — `= active` 와만 비교한
+# 술어는 정확히 막아야 할 순간에 통과했다. 지금은 ⓐ `inactive`·`failed` 만 통과시키고(그 밖 전부 거부)
+# ⓑ **잠금이 정본**이다: `_prod_project_lock` 을 쥐면 수집·평가 타이머가 발화해도 그쪽이 경합으로
+# 미룬다(그 래퍼들이 같은 잠금을 같은 순서로 잡는다).
+#
+# **반입과 승격 사이에 잠금을 놓는다 — 그리고 그 틈을 가드로 닫는다.** 둘을 한 단계로 묶지 않은 사유
+# 셋: ① 이 slice 의 주된 안전 성질은 「한 번에 한 단계 · 사람이 결과를 읽는다」이고, 가장 위험한 두
+# 쓰기를 한 단계로 묶으면 그 성질이 사라진다 ② 두 단계에 걸쳐 flock 을 쥐려면 배경 보유 프로세스가
+# 필요하고, 그것은 주인 없는 고아 잠금이라는 새 실패 모양을 만든다 ③ 틈은 **막는 것보다 재는 것**이
+# 쉽다 — `prod-promote` 가 「반입 집합의 키가 운영에 전부 있는가」를 세므로, 그 사이에 무엇이
+# 끼어들었어도 반입이 온전한지는 판정된다. 그 계수는 **반입 키의 존재**를 세고 표 전체 행 수를 세지
+# 않으므로, 틈 사이에 수집이 돌아 행이 늘어도 거짓 거부가 나지 않는다.
 
 PROD_PG="bidvector-v2-prod-postgres-1"
 PROD_DIR="/srv/bidvector-v2"
 PROD_ENV="/etc/bidvector-v2/prod.env"
-PROD_STATE="/var/lib/bidvector-v2/current"
+PROD_STATE_DIR="/var/lib/bidvector-v2"
+PROD_STATE="${PROD_STATE_DIR}/current"
 BACKUP_DIR="${WORK}/prod-backup"
 BEFORE_FILE="${WORK}/prod-before.txt"
 
-# 운영 접속 이름 — **compose 가 해석한 값**에서 읽고 **찍지 않는다**(계약 위협 모델). env 파일을
-# 직접 읽지 않는다.
-_prod_names() {
-  [ -r "$PROD_STATE" ] || _die "운영 release 상태 파일을 읽을 수 없다" 3
-  ( cd "$PROD_DIR" && BIDVECTOR_RELEASE_TAG="$(cat "$PROD_STATE")" docker compose \
-      -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml \
-      --env-file "$PROD_ENV" config --format json 2>/dev/null ) \
-    | python3 -I -c 'import json,sys; c=json.load(sys.stdin); e=c["services"]["postgres"]["environment"]; print(e["POSTGRES_USER"]); print(e["POSTGRES_DB"])' \
-    || _die "운영 compose 를 해석하지 못했다" 3
+# 경합(미룸)은 4, 전제 실패는 3 — 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다(형제 래퍼 선례).
+_prod_lock_rc() { [ -n "${_PROD_LOCK_BUSY:-}" ] && echo 4 || echo 3; }
+
+# 운영 쓰기 단계의 공통 preflight — 기존 래퍼와 **같은 순서**다(prod-evaluation-commit.sh 선례).
+# `BIDVECTOR_PROD_COMPOSE` 를 세우고 프로젝트 이름·잠금·설정 표면·잔존까지 본 뒤 돌아온다.
+# 성공하면 `PROD_COMPOSE` 배열과 `PROD_PROJ` 가 선다.
+_prod_preflight() {
+  local what="$1"
+  # shellcheck source=tools/prod-env.sh
+  . "${REPO_ROOT}/tools/prod-env.sh"
+  # **이 스크립트는 반입 트리의 사본으로 돌아야 한다.** `prod-env.sh` 의 compose 파일 목록은
+  # **상대 경로**이고 그 뿌리는 자기 위치에서 나온다 — 개발 트리에서 부르면 **개발 트리의 compose
+  # 파일**로 운영 스택을 조립한다. 형제 래퍼들이 모두 반입 트리의 사본으로 돌기 때문에 그 함정이
+  # 지금까지 없었다. 그래서 자리를 단언하고, 그 트리가 이 release 를 만든 커밋인지까지 본다.
+  [ "${BIDVECTOR_PROD_REPO_ROOT:-}" = "$PROD_DIR" ] \
+    || _die "운영 단계는 반입 트리의 사본으로 돌려야 한다 — 지금 뿌리는 '${BIDVECTOR_PROD_REPO_ROOT:-?}' 이고 반입 트리는 '${PROD_DIR}' 다. 이 slice 가 머지·반입된 뒤 '${PROD_DIR}/tools/sample-import-6g.sh ${what}…' 로 돌린다(예행 단계는 어느 트리에서나 돈다)" 3
+  [ -r "$PROD_STATE" ] || _die "운영 release 상태 파일을 읽을 수 없다: ${PROD_STATE}" 3
+  PROD_REL="$(cat "$PROD_STATE")"
+  _prod_valid_tag "$PROD_REL" || _die "반입 기록이 release 태그 모양이 아니다(${PROD_STATE})" 3
+  local man="${PROD_STATE_DIR}/releases/${PROD_REL}.manifest"
+  [ -r "$man" ] || _die "release manifest 가 없다: ${PROD_REL}(${man})" 3
+  # 형제 래퍼와 같은 둘 — 이미지 ID 와 「반입 트리 == 그 release 의 커밋」.
+  _prod_images_match "$man" "$PROD_REL" || _die "${_PROD_IMAGE_ERR} — ${what}하지 않는다" 3
+  _prod_git_sha_match "$man" || _die "${_PROD_GIT_SHA_ERR} — ${what}하지 않는다" 3
+
+  # 금지 JVM 옵션 — 술어는 기존 래퍼와 **같은 것**이다.
+  _prod_jvm_env_log_free || _die "${_PROD_HTTPCLIENT_LOG_ERR}" 3
+
+  # **잠금 둘을 같은 순서로**(프로젝트 → 이 slice 의 자리). 기다리지 않으므로 교착이 없다.
+  # 경합은 4(미룸), 전제 실패는 3 — 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다.
+  _prod_project_lock "$BIDVECTOR_PROD_PROJECT" || _die "$_PROD_LOCK_ERR" "$(_prod_lock_rc)"
+  mkdir -p "$WORK"
+  _prod_lock "${WORK}/.import.lock" "6G 표본 반입" || _die "$_PROD_LOCK_ERR" "$(_prod_lock_rc)"
+
+  PROD_COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$PROD_ENV")
+  export BIDVECTOR_RELEASE_TAG="$PROD_REL"
+  local cfg
+  cfg="$("${PROD_COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
+  _prod_config_surface_ok "$cfg" || _die "${_PROD_SURFACE_ERR} — ${what}하지 않는다" 3
+  PROD_PROJ="$(printf '%s' "$cfg" | jq -r .name)"
+  [ -n "$PROD_PROJ" ] && [ "$PROD_PROJ" != null ] || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
+  [ "$PROD_PROJ" = "$BIDVECTOR_PROD_PROJECT" ] \
+    || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROD_PROJ} ≠ ${BIDVECTOR_PROD_PROJECT}" 3
+  _prod_oneoff_residue "$PROD_PROJ" || _die "${_PROD_ONEOFF_ERR}" 3
+
+  # 접속 이름 둘 — 해석된 compose 에서 읽고 **값은 찍지 않는다**. env 파일을 직접 읽지 않는다.
+  { read -r PROD_USER; read -r PROD_DB; } < <(printf '%s' "$cfg" | python3 -I -c 'import json,sys
+e=json.load(sys.stdin)["services"]["postgres"]["environment"]
+print(e["POSTGRES_USER"]); print(e["POSTGRES_DB"])') || true
+  [ -n "${PROD_USER:-}" ] && [ -n "${PROD_DB:-}" ] || _die "운영 접속 이름을 읽지 못했다" 3
+
+  _prod_timers_idle
+  _running_container "$PROD_PG" || _die "운영 postgres 가 돌고 있지 않다" 3
 }
 
 _psql_prod() {
-  local user db
-  { read -r user; read -r db; } < <(_prod_names)
-  [ -n "$user" ] && [ -n "$db" ] || _die "운영 접속 이름을 읽지 못했다" 3
-  docker exec -i "$PROD_PG" psql -v ON_ERROR_STOP=1 -U "$user" -d "$db" "$@"
+  [ -n "${PROD_USER:-}" ] && [ -n "${PROD_DB:-}" ] || _die "운영 접속 이름이 서지 않았다 — preflight 가 먼저다" 3
+  docker exec -i "$PROD_PG" psql -v ON_ERROR_STOP=1 -U "$PROD_USER" -d "$PROD_DB" "$@"
 }
 
-# 운영 타이머가 모두 멈춰 있어야 반입을 시작한다(D-16A0-4). unit 이름은 host 의 것이고 sudo 가
-# 필요 없는 조회다.
+# **`inactive`·`failed` 만 통과시킨다**(vr H-3). 네 unit 은 `Type=oneshot` 이라 도는 동안
+# `activating` 이고, 앞 판의 `= active` 비교는 그 상태를 보지 못했다. 허용을 열거하면 systemd 가
+# 어떤 이름을 쓰든 「돌고 있다」가 거부로 떨어진다. **다만 정본은 잠금이다** — 이 사진은 사람이 읽는
+# 진단이고, 창 안에서 타이머가 발화하는 것을 막는 것은 `_prod_project_lock` 이다.
 _prod_timers_idle() {
-  local u
+  local u state
   for u in bidvector-collection bidvector-evaluation-commit bidvector-notification-sweep bidvector-notification-relay; do
-    [ "$(systemctl is-active "${u}.service" 2>/dev/null || true)" = active ] \
-      && _die "운영 unit ${u} 가 돌고 있다 — 끝난 뒤에 다시" 3
+    state="$(systemctl is-active "${u}.service" 2>/dev/null || true)"
+    case "$state" in
+      inactive | failed) ;;
+      *) _die "운영 unit ${u} 가 멈춘 상태가 아니다(is-active=${state:-읽지 못했다}) — 끝난 뒤에 다시" 3 ;;
+    esac
   done
-  return 0
+}
+
+# 신호 trap — 일회 컨테이너를 치우고 **운영 쓰기가 있었을 수 있다**고 말한다(cr H-3).
+_prod_on_signal() {
+  local sig="$1"
+  trap - TERM INT HUP
+  [ -n "${PROD_ONEOFF:-}" ] && docker rm -f "$PROD_ONEOFF" >/dev/null 2>&1 || true
+  echo "sample-import-6g: ${sig} 로 끝났다 — 일회 컨테이너 ${PROD_ONEOFF:-없음} 를 치웠다. **운영 DB 쓰기가 일어났을 수 있다**: prod-verify 로 상태를 재고, 반쪽이면 rollback.md 의 백업 복원으로 간다" >&2
+  kill -s "$sig" $$
+}
+_prod_trap_install() {
+  trap '_prod_on_signal TERM' TERM
+  trap '_prod_on_signal INT' INT
+  trap '_prod_on_signal HUP' HUP
 }
 
 step_prod_backup() {
+  _prod_preflight "백업"
   mkdir -p "$(dirname "$BACKUP_DIR")"
   if [ -f "${BACKUP_DIR}/manifest.json" ]; then
-    echo "prod-backup: 백업이 이미 있다(${BACKUP_DIR}) — 아무것도 하지 않았다"
+    _prod_backup_fresh_or_die
+    echo "prod-backup: 백업이 이미 있고 신선하다(${BACKUP_DIR}) — 아무것도 하지 않았다"
     return 0
+  fi
+  # **비었지 않은데 manifest 가 없다** = 반쯤 실패한 백업이다(cr L-4). `db-backup.sh` 는 비어 있지
+  # 않은 출력 디렉터리를 거절하므로, 그 사실을 말하지 않으면 모든 재시도가 영구히 죽는다.
+  if [ -d "$BACKUP_DIR" ] && [ -n "$(ls -A "$BACKUP_DIR" 2>/dev/null || true)" ]; then
+    _die "백업 디렉터리가 비었지 않은데 manifest 가 없다(${BACKUP_DIR}) — 반쯤 실패한 백업이다. 그 안을 보고 지운 뒤 다시(db-backup.sh 는 비어 있지 않은 자리를 거절한다)" 3
   fi
   _confirm "운영 DB 를 백업한다(tools/db-backup.sh · 산출 ${BACKUP_DIR})"
   "${REPO_ROOT}/tools/db-backup.sh" "$PROD_PG" "$BACKUP_DIR" \
     || _die "백업이 실패했다 — 반입을 시작하지 않는다" 4
+  chmod 700 "$BACKUP_DIR"
   echo "prod-backup: 끝 — 이 백업이 반입의 되돌림 원천이다(rollback.md)"
+}
+
+# **백업의 신선도**(vr M-2). 앞 판은 manifest 의 **존재**만 봤다 — 반입이 한 번 거부된 뒤 다음날
+# 재시도하면 그 사이의 수집분이 백업 밖이고, 복원은 그것을 잃는다. 술어는 manifest 가 적은 표별 행
+# 수와 **지금 운영의 행 수**가 반입 대상 두 표에서 같은가다(수집이 돌았으면 늘어나 있다).
+#
+# **술어는 백업 자신의 측정을 되읽는다 — 둘째 구현을 두지 않는다.** manifest 의
+# `measurements.tables.<표>` 는 행 수와 **내용 해시**를 함께 담으므로(`db-backup.sh` 의 `_tables_json`),
+# 행 수만 보는 것보다 세다: 행 수가 같은 채 내용이 바뀐 경우도 잡는다. 반입 **전**에만 부르므로 그
+# 해시는 운영 두 표의 작은 상태에서 계산된다.
+_prod_backup_fresh_or_die() {
+  local man="${BACKUP_DIR}/manifest.json" t want_rows want_sha have
+  [ -r "$man" ] || _die "백업 manifest 를 읽을 수 없다: ${man}" 3
+  for t in raw_observation notice; do
+    want_rows="$(python3 -I -c 'import json,sys
+m=json.load(open(sys.argv[1]))["measurements"]["tables"].get(sys.argv[2])
+print(m["rows"] if m else "?")' "$man" "$t" 2>/dev/null || echo '?')"
+    want_sha="$(python3 -I -c 'import json,sys
+m=json.load(open(sys.argv[1]))["measurements"]["tables"].get(sys.argv[2])
+print(m["contentSha256"] if m else "?")' "$man" "$t" 2>/dev/null || echo '?')"
+    [ "$want_rows" != "?" ] && [ "$want_sha" != "?" ] \
+      || _die "백업 manifest 에서 ${t} 의 측정을 읽지 못했다 — 신선도를 판정할 수 없다" 3
+    # 식은 `db-backup.sh` 의 것과 같다 — 같은 수를 두 방법으로 세지 않는다.
+    have="$(_psql_prod -At -c "select count(*)::text || '|' || coalesce(encode(sha256(convert_to(string_agg(r::text, chr(10) order by r::text), 'UTF8')), 'hex'), 'empty') from public.${t} r")"
+    [ "${want_rows}|${want_sha}" = "$have" ] \
+      || _die "백업이 낡았다 — ${t} 가 백업 당시 ${want_rows} 행이고 지금과 행 수 또는 내용이 다르다. 그 차이는 복원이 잃는 행이다. 백업 디렉터리를 치우고 prod-backup 을 다시 돌린 뒤 반입한다" 3
+  done
 }
 
 # 운영 반입 — **부분집합 DB 가 원천이다**(예행에서 등식 2 를 지난 그 바이트). 전수 사본을 다시 읽지
@@ -651,46 +987,77 @@ step_prod_backup() {
 # canonical 표(opening_result·opening_reserve_price)는 **옮기지 않는다** — 승격은 운영에서 돈다
 # (D-16A0-1). provenance_authority 는 마이그레이션(V2)이 심으므로 옮기지 않는다.
 step_prod_import() {
-  _running_container "$PROD_PG" || _die "운영 postgres 가 돌고 있지 않다" 3
   _running_container "$PG_SUBSET" || _die "부분집합 사본이 돌고 있지 않다 — 반입 원천이 없다" 3
+  # **등식 2 가 섰다는 표식을 요구한다**(cr M-1) — runbook 의 하드 스톱을 코드가 집행한다.
+  [ -f "$COMPARE_OK" ] \
+    || _die "등식 2 통과 표식이 없다(${COMPARE_OK}) — 'compare' 를 돌려 등식 1·2 와 음성 대조가 모두 서는 것을 확인한 뒤에 반입한다(D-16A0-2)" 3
+  _prod_preflight "반입"
   [ -f "${BACKUP_DIR}/manifest.json" ] || _die "반입 직전 백업이 없다 — prod-backup 이 먼저다(D-16A0-4)" 3
+  _prod_backup_fresh_or_die
   [ "$(_psql_prod -At -c 'select coalesce(max(version::numeric)::text,$$none$$) from flyway_schema_history where version is not null')" = "30" ] \
     || _die "운영 판이 30 이 아니다 — 반입을 시작하지 않는다" 3
-  _prod_timers_idle
+  # **`inserted_at` 보존의 전제를 스스로 단언한다**(vr M-4 · 팀장 지시). 접속 role 이 표 소유자의
+  # 권한을 쓸 수 없으면 append-only 트리거가 적재 시각을 `now()` 로 덮고 D-16A0-3 이 조용히 깨진다.
+  [ "$(_psql_prod -At -c "select pg_has_role(current_user, (select relowner from pg_class where oid='raw_observation'::regclass), 'USAGE')")" = "t" ] \
+    || _die "운영 접속 role 이 raw_observation 의 소유자 권한을 갖지 않는다 — 그러면 append-only 트리거가 inserted_at 을 now() 로 덮어 D-16A0-3 이 깨진다. 반입하지 않는다" 3
+
+  # **이미 반입됐으면 아무것도 하지 않는다**(vr L-3 — runbook 의 「모든 단계 멱등」을 이 단계도 지킨다).
+  # 앞 판은 겹침 거부 exit 3 으로 떨어져 「이미 됨」과 「막혔다」가 같은 값이었다.
+  local w_obs w_notice h_obs h_notice
+  read -r w_obs w_notice h_obs h_notice < <(_prod_import_counts)
+  if [ "$h_obs" = "$w_obs" ] && [ "$h_notice" = "$w_notice" ]; then
+    echo "prod-import: 반입 집합이 이미 운영에 전부 있다(원문 ${h_obs} · 공고 ${h_notice}) — 아무것도 하지 않았다. 다음은 prod-promote"
+    return 0
+  fi
+  if [ "${h_obs:-0}" != "0" ] || [ "${h_notice:-0}" != "0" ]; then
+    _die "반입이 반쯤 들어가 있다(원문 ${h_obs}/${w_obs} · 공고 ${h_notice}/${w_notice}) — 원문 표는 append-only 라 지울 수 없다. rollback.md §2 의 백업 복원으로 간다" 3
+  fi
+
+  # **반입 집합에 열린 공고가 있는가**(vr H-1 · 계약 갱신 ①). 표본 24,000 의 마감은 전부 과거지만
+  # 반입 집합에는 「같은 번호 다른 차수」로 들어온 **열린 공고가 있다**(실측 1 건). 넣는 것이 계약의
+  # 결정이고, 그 수와 키를 **반입 전에 원천에서** 세어 적는다 — 등식 4a 가 그 수를 쓴다.
   _host_ready
-  # **겹침을 반입 시점에 다시 센다.** 조사 때 0 이었다는 것은 그때의 사실이다 — 0 이 아니면 PK
-  # 충돌로 COPY 가 중간에 죽고 반쪽이 남는다.
+  local open_cnt
+  open_cnt="$(_psql_subset -At -c 'select count(*) from notice where deadline_at > now()')"
+  echo "prod-import: 반입 집합 안의 열린 공고 ${open_cnt} 건 — 반입 뒤 평가 후보가 그만큼 는다(계약 갱신 ①)"
+
+  # 겹침 — **운영 질의가 실패하면 거부로 떨어진다**(vr M-1). `inherit_errexit` 가 명령 치환 안의
+  # 실패를 전파하고, 계수가 숫자가 아니면 그 자리에서 죽는다.
   local dup_obs dup_notice
   dup_obs="$(_prod_overlap_obs)"
   dup_notice="$(_prod_overlap_notice)"
+  case "$dup_obs" in '' | *[!0-9]*) _die "원문 키 겹침을 세지 못했다(값 '${dup_obs}') — 판정 불가, 반입하지 않는다" 3 ;; esac
+  case "$dup_notice" in '' | *[!0-9]*) _die "공고 키 겹침을 세지 못했다(값 '${dup_notice}') — 판정 불가, 반입하지 않는다" 3 ;; esac
   [ "$dup_obs" = "0" ] || _die "원문 키가 운영과 ${dup_obs} 건 겹친다 — 반입하지 않는다" 3
   [ "$dup_notice" = "0" ] || _die "공고 키가 운영과 ${dup_notice} 건 겹친다 — 반입하지 않는다" 3
-  # 등식 4 의 **반입 전 값**을 남긴다 — 뒤에서 같은 질의로 다시 잰다.
-  _prod_before_snapshot >"$BEFORE_FILE"
+
+  # 등식 4 의 **반입 전 값**을 남긴다 — 기준 시각 하나로 재고 그 시각을 함께 적는다(vr H-4).
+  _prod_before_snapshot "$open_cnt" >"$BEFORE_FILE"
   echo "prod-import: 반입 전 값을 ${BEFORE_FILE} 에 적었다"
-  _confirm "부분집합 DB 의 원문·공고를 운영 DB 로 COPY 한다(운영 DB 쓰기다)"
-  # 한 표씩, FK 순서로. 한 표의 COPY 는 한 트랜잭션이라 **표 단위로 전부 또는 전무**다 —
-  # 중간에 죽으면 그 표는 반입 전 상태이고, 앞 표는 들어간 채다(그 상태의 처분은 rollback.md).
-  _copy_binary _psql_subset "SELECT * FROM raw_observation" raw_observation _psql_prod \
-    || _die "원문 COPY 가 실패했다 — rollback.md 의 백업 복원 절차로 간다" 4
-  _copy_binary _psql_subset "SELECT * FROM notice" notice _psql_prod \
-    || _die "공고 COPY 가 실패했다 — 원문은 들어간 채다. rollback.md 로 간다" 4
+  _prod_trap_install
+  _confirm "부분집합 DB 의 원문·공고를 운영 DB 로 옮긴다(운영 DB 쓰기다)"
+  local n_obs n_notice
+  n_obs="$(_psql_subset -At -c 'select count(*) from raw_observation')"
+  n_notice="$(_psql_subset -At -c 'select count(*) from notice')"
+  # FK 순서. 전송 수단은 예행과 **같은 함수**다(계수 대조 뒤에만 커밋한다).
+  _copy_table _psql_subset "SELECT * FROM raw_observation" "$n_obs" raw_observation _psql_prod "$PROD_PG" "prod-raw"
+  _copy_table _psql_subset "SELECT * FROM notice" "$n_notice" notice _psql_prod "$PROD_PG" "prod-notice"
   echo "prod-import: 끝 — 다음은 prod-promote"
 }
 
 # 겹침은 **운영의 키를 부분집합 DB 로 가져와** 센다(그 반대가 아니다). 운영 쪽은 SELECT 뿐이고,
-# 임시 표가 생기는 자리는 버릴 사본이다. 운영 키는 작다(반입 전 1,660 행 규모).
+# 임시 표가 생기는 자리는 버릴 사본이다.
 #
 # psql 이 **stdin 에서 스크립트를 읽는** 꼴이라 COPY FROM STDIN 이 뒤따르는 줄을 먹는다 —
 # 한 세션 안이어야 임시 표가 다음 문장까지 산다.
 _prod_overlap_count() {
-  local decl="$1" join="$2" select="$3"
+  local decl="$1" from="$2" select="$3" join="$4"
   {
     printf 'CREATE TEMP TABLE k(%s);\n' "$decl"
     printf 'COPY k FROM STDIN;\n'
-    _psql_prod -At -c "SELECT ${select} FROM ${join}"
+    _psql_prod -At -c "SELECT ${select} FROM ${from}"
     printf '\\.\n'
-    printf 'SELECT count(*) FROM %s;\n' "$4"
+    printf 'SELECT count(*) FROM %s;\n' "$join"
   } | _psql_subset -At | tail -1
 }
 
@@ -705,43 +1072,65 @@ _prod_overlap_notice() {
     "notice n JOIN k USING (notice_number, notice_round)"
 }
 
-# 등식 4 의 양변이 읽는 **한 질의 묶음** — 두 자리에 적지 않는다. 평가 후보 수와 **운영 원래 행의
-# 내용 해시**다(반입이 기존 행을 건드리지 않았음을 보이는 축).
+# 등식 4·3 의 양변이 읽는 **한 질의 묶음** — 두 자리에 적지 않는다.
+#
+# **기준 시각을 고정해 적는다**(vr H-4). 앞 판은 후보 수를 반입 전과 검증 때 각각 `now()` 로 재서,
+# 그 사이에 마감이 지난 공고만큼 **거짓 불일치**가 났다. 지금은 이 함수가 기준 시각을 한 번 정해
+# 줄로 적고 `prod-verify` 가 **그 시각으로** 다시 센다.
+#
+# `opening_result` 의 반입 전 수도 함께 적는다 — 등식 3 은 운영 전체가 아니라 **차분**으로 본다
+# (반입 전에 canonical 행이 있으면 전체 비교는 거짓 불일치다).
 _prod_before_snapshot() {
-  _psql_prod -At <<'SQL'
-SELECT 'candidates ' || count(*) FROM notice WHERE deadline_at > now();
+  local open_cnt="$1" at
+  at="$(_psql_prod -At -c 'select now()')"
+  printf 'at %s\n' "$at"
+  printf 'import_open %s\n' "$open_cnt"
+  _psql_prod -At <<SQL
+SELECT 'candidates ' || count(*) FROM notice WHERE deadline_at > '${at}'::timestamptz;
+SELECT 'opening_result ' || count(*) FROM opening_result;
+SELECT 'opening_reserve_price ' || count(*) FROM opening_reserve_price;
 SELECT 'prod_notice ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
-  FROM (SELECT md5((to_jsonb(o) - 'created_at' - 'updated_at')::text) AS h FROM notice o) s;
+  FROM (SELECT md5(o::text) AS h FROM notice o) s;
 SELECT 'prod_raw ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
   FROM (SELECT md5(o::text) AS h FROM raw_observation o) s;
 SQL
 }
 
 step_prod_promote() {
-  _running_container "$PROD_PG" || _die "운영 postgres 가 돌고 있지 않다" 3
   [ -d "$STAGED_RUN_STATE" ] || _die "실행 상태 사본이 없다 — runstate-stage 가 먼저다" 3
-  [ "$(_psql_prod -At -c 'select count(*) from raw_observation')" -gt 1660 ] \
-    || _die "운영에 반입된 원문이 보이지 않는다 — prod-import 가 먼저다" 3
-  _prod_timers_idle
-  _host_ready
+  _running_container "$PG_SUBSET" || _die "부분집합 사본이 돌고 있지 않다 — 반입 완결을 셀 수 없다" 3
+  _prod_preflight "승격"
+  # **이미 승격됐으면 거부한다**(cr H-4) — 이 단계만 멱등이 아니었다.
+  local already
+  already="$(_psql_prod -At -c 'select count(*) from opening_result')"
+  [ "${already:-0}" -eq 0 ] \
+    || _die "운영 opening_result 에 이미 ${already} 행이 있다 — 이 단계는 다시 돌지 않는다(승격을 또 거는 것이 무해한지는 러너 내부가 정하고, 이 단계가 그것에 기대지 않는다). 상태는 prod-verify 로 잰다" 3
+  # **반입이 완결됐는가** — 표 전체 행 수가 아니라 **반입 키의 존재**를 센다. 그래서 반입과 승격
+  # 사이에 수집이 돌아 행이 늘어도 거짓 거부가 나지 않고, 「notice COPY 가 죽고 원문만 들어간」
+  # 상태는 잡힌다(앞 판의 `> 1660` 문턱은 그 상태를 통과시켰고, 1660 은 애초에 다른 표의 수였다).
+  _prod_import_complete_or_die
+  _host_ready "$PROMOTE_MEM"
   _confirm "운영 스택에서 승격 일회 러너를 돌린다(운영 DB 에 opening_result 를 쓴다)"
-  local rel oneoff ref rc
-  rel="$(cat "$PROD_STATE")"
-  oneoff="bidvector-v2-prod-app-run-promote"
+  local ref rc
   ref="$(date '+%Y-%m-%d')"
-  [ -z "$(docker ps -aq --filter "name=^${oneoff}\$" 2>/dev/null)" ] \
-    || _die "일회 컨테이너 이름 ${oneoff} 가 이미 쓰이고 있다 — 치운 뒤 다시" 3
-  # 운영 래퍼와 같은 모양(tools/prod-collection.sh): 같은 compose 파일 셋 · 같은 env 파일 ·
-  # release 태그는 상태 파일에서 · --pull never · 일회 이름 고정 · 웹 표면 끔.
-  # **서비스 키 env 를 주지 않는다** — 승격은 조달청을 부르지 않는다.
-  # **실행 상태는 사본을 원본 경로에 붙인다**(머리말 ③) — 6G 판정의 정본을 러너에 열지 않는다.
-  # --user: 붙인 host 디렉터리의 소유자로 돈다(이미지 기본 10001 로는 그 자리에 쓸 수 없고 chown 은
-  # sudo 를 요구한다). 알려진 제한.
+  PROD_ONEOFF="${PROD_PROJ}-app-run-promote"
+  # 이름이 **돌고 있는가**를 가른다(cr H-3) — 존재만 보면 「아직 도는 컨테이너」를 말하지 못한다.
+  if _running_container "$PROD_ONEOFF"; then
+    _die "일회 컨테이너 ${PROD_ONEOFF} 가 **아직 돌고 있다** — 그 run 이 끝나기를 기다린다(운영 DB 에 쓰는 중일 수 있다)" 3
+  fi
+  _have_container "$PROD_ONEOFF" \
+    && _die "일회 컨테이너 이름 ${PROD_ONEOFF} 가 멈춘 채 남아 있다 — 'docker rm ${PROD_ONEOFF}' 로 치운 뒤 다시" 3
+  _prod_trap_install
+  # `BIDVECTOR_APP_MEM_LIMIT` — **이 한 호출에만** 한도를 올린다(vr B-1 = cr H-1). host 셸 env 가
+  # compose 의 `--env-file` 보간을 이기므로 release 태그를 넘기는 그 자리에 한 칸 더 둔다.
+  # **서비스 키 env 를 주지 않는다** — 승격은 조달청을 부르지 않는다(수집 래퍼와 다른 점).
+  # **실행 상태는 사본을 원본 경로에 붙인다** — 6G 판정의 정본을 러너에 열지 않는다.
+  # `--user`: 붙인 host 디렉터리의 소유자로 돈다. 이미지 기본 사용자(10001)로는 그 자리에 쓸 수 없고
+  # `chown` 은 sudo 를, ACL 은 이 host 에 없는 `setfacl` 을 요구한다(둘 다 실측) — 알려진 제한.
   rc=0
-  ( cd "$PROD_DIR" && BIDVECTOR_RELEASE_TAG="$rel" docker compose \
-      -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml \
-      --env-file "$PROD_ENV" \
-      run --rm --no-deps --pull never --name "$oneoff" \
+  ( cd "$PROD_DIR" \
+    && BIDVECTOR_RELEASE_TAG="$PROD_REL" BIDVECTOR_APP_MEM_LIMIT="$PROMOTE_MEM" \
+      "${PROD_COMPOSE[@]}" run --rm --no-deps --pull never --name "$PROD_ONEOFF" \
       --user "$(id -u):$(id -g)" \
       -v "${STAGED_RUN_STATE}:${RUN_STATE_SRC}" \
       -e SPRING_MAIN_WEB_APPLICATION_TYPE=none \
@@ -750,42 +1139,157 @@ step_prod_promote() {
       --bidvector.opening-promote.mode=once \
       --bidvector.opening-promote.run-state-dir="$RUN_STATE_SRC" \
       --bidvector.opening-promote.reference-date="$ref" ) 2>&1 | tee "${LOGS}/prod-promote.log" || rc=$?
+  trap - TERM INT HUP
+  # **종료 코드를 열거로 닫는다**(cr L-6 · prod-collection.sh 선례). 러너의 다섯과 그 밖을 가르고,
+  # 128+n 은 「쓰기가 있었을 수 있다」를 말한다.
   case "$rc" in
     0) ;;
-    2) _die "승격이 INCOMPLETE(2)로 끝났다 — 끝 줄을 읽고 보고한다" 4 ;;
-    3) _die "승격이 ALREADY_RUNNING(3)으로 끝났다 — 다른 프로세스가 실행 상태를 쥐고 있다(쓰기 0)" 4 ;;
-    4) _die "승격이 UNLOCKABLE(4)로 끝났다 — 실행 상태 사본의 경로·권한을 본다(쓰기 0)" 4 ;;
-    *) _die "승격이 예상 밖의 종료 코드 ${rc} 를 냈다" 4 ;;
+    2) _die "승격이 INCOMPLETE(2)로 끝났다 — 끝 줄을 읽고 보고한다. 일부가 승격됐을 수 있다(prod-verify 로 잰다)" 5 ;;
+    3) _die "승격이 ALREADY_RUNNING(3)으로 끝났다 — 다른 프로세스가 실행 상태를 쥐고 있다. 쓰기 0" 6 ;;
+    4) _die "승격이 UNLOCKABLE(4)로 끝났다 — 실행 상태 사본의 경로·권한을 본다. 쓰기 0" 7 ;;
+    137 | 143) _die "일회 컨테이너가 신호로 죽었다(${rc}) — 137 이면 cgroup OOM 이 가장 흔하다(--promote-mem 를 올린다). **운영 DB 쓰기가 일어났을 수 있다**: prod-verify 로 잰다" 8 ;;
+    *) _die "승격이 예상 밖의 종료 코드 ${rc} 를 냈다 — docker 자신의 실패(125·126·127)이거나 러너의 새 코드다. **운영 DB 쓰기 여부는 prod-verify 로 잰다**" 9 ;;
   esac
-  grep -oE 'opening-promote (finished|skipped).*' "${LOGS}/prod-promote.log" | tail -1 \
-    || _die "승격 끝 줄을 찾지 못했다" 4
+  command grep -oE 'opening-promote (finished|skipped).*' "${LOGS}/prod-promote.log" | tail -1 \
+    || _die "승격 끝 줄을 찾지 못했다 — ${LOGS}/prod-promote.log" 4
 }
 
+# 반입 상태를 센다 — **반입 키가 운영에 몇 개 있는가**다(표 전체 행 수가 아니다). 그래서 반입과
+# 승격 사이에 수집이 돌아 행이 늘어도 거짓 판정이 나지 않고, 「공고가 빠진 반쪽」은 잡힌다.
+# 키 목록은 원천(부분집합)에서 오고, 세는 자리는 운영의 TEMP 표다(세션 한정, 사용자 표 무변경).
+# `want_obs want_notice have_obs have_notice` 네 수를 한 줄로 돌려준다.
+_prod_import_counts() {
+  local want_obs want_notice have_obs have_notice
+  want_obs="$(_psql_subset -At -c 'select count(*) from raw_observation')"
+  want_notice="$(_psql_subset -At -c 'select count(*) from notice')"
+  have_obs="$({
+    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\nCOPY k FROM STDIN;\n'
+    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
+    printf '\\.\nSELECT count(*) FROM raw_observation r JOIN k USING (observation_key);\n'
+  } | _psql_prod -At | tail -1)"
+  have_notice="$({
+    printf 'CREATE TEMP TABLE k(notice_number text, notice_round text);\nCOPY k FROM STDIN;\n'
+    _psql_subset -At -c "SELECT notice_number || E'\t' || notice_round FROM notice"
+    printf '\\.\nSELECT count(*) FROM notice n JOIN k USING (notice_number, notice_round);\n'
+  } | _psql_prod -At | tail -1)"
+  local n
+  for n in "$want_obs" "$want_notice" "$have_obs" "$have_notice"; do
+    case "$n" in '' | *[!0-9]*) _die "반입 상태를 세지 못했다(값 '${n}') — 판정 불가" 3 ;; esac
+  done
+  printf '%s %s %s %s\n' "$want_obs" "$want_notice" "$have_obs" "$have_notice"
+}
+
+_prod_import_complete_or_die() {
+  local want_obs want_notice have_obs have_notice
+  read -r want_obs want_notice have_obs have_notice < <(_prod_import_counts)
+  [ "$have_obs" = "$want_obs" ] \
+    || _die "반입이 완결되지 않았다 — 원문 키 ${have_obs}/${want_obs} 만 운영에 있다. prod-import 를 마친 뒤 승격한다" 3
+  [ "$have_notice" = "$want_notice" ] \
+    || _die "반입이 완결되지 않았다 — 공고 키 ${have_notice}/${want_notice} 만 운영에 있다(원문만 들어간 상태일 수 있다). rollback.md 로 간다" 3
+  echo "prod-promote: 반입 완결 확인 — 원문 ${have_obs} · 공고 ${have_notice} 키가 운영에 있다"
+}
+
+# **어긋나면 비-0 으로 돌아온다**(vr H-4 = cr H-5). 앞 판은 어떤 불일치에도 0 이었다.
 step_prod_verify() {
-  _running_container "$PROD_PG" || _die "운영 postgres 가 돌고 있지 않다" 3
-  [ -f "$BEFORE_FILE" ] || _die "반입 전 값이 없다 — 등식 4 를 잴 수 없다" 3
-  echo "== 등식 3 — 운영 == 예행(부분집합) =="
-  local p s
-  p="$(_canonical_digest _psql_prod)"
-  s="$(_canonical_digest _psql_subset)"
-  printf 'prod:\n%s\nsubset:\n%s\n' "$p" "$s"
-  [ "$p" = "$s" ] && echo "등식 3: 같다" || echo "등식 3: **다르다** — 보고한다" >&2
-  echo "== 등식 4 — 운영 무해성 =="
-  local before after
+  _running_container "$PG_SUBSET" || _die "부분집합 사본이 돌고 있지 않다 — 등식 3 의 상대가 없다" 3
+  [ -f "$BEFORE_FILE" ] || _die "반입 전 값이 없다(${BEFORE_FILE}) — 등식 3·4 를 잴 수 없다" 3
+  _prod_preflight "검증"
+  local before failures=0
   before="$(cat "$BEFORE_FILE")"
-  after="$(_prod_before_snapshot)"
-  # 후보 수는 같아야 하고(반입분의 마감은 전부 과거다) 운영 **원래** 행의 해시는 변하지 않아야 한다.
-  # 반입분이 더해졌으므로 prod_notice·prod_raw 의 **계수는 커진다** — 그래서 두 축을 따로 본다:
-  # 후보 수는 등식, 원래 행의 해시는 반입분을 뺀 집합에서 다시 잰다(아래 질의가 그 뺀 집합이다).
-  printf 'before:\n%s\nafter:\n%s\n' "$before" "$after"
-  local cb ca
-  cb="$(printf '%s\n' "$before" | awk '/^candidates /{print $2}')"
-  ca="$(printf '%s\n' "$after" | awk '/^candidates /{print $2}')"
-  [ "$cb" = "$ca" ] && echo "등식 4a 후보 수: 같다(${cb})" || echo "등식 4a 후보 수: **다르다**(${cb} → ${ca})" >&2
-  echo "-- 4b 운영 원래 행의 보존: 반입 집합을 뺀 뒤의 해시 --"
-  _prod_original_digest
-  echo "-- 4c 공개 health --"
-  "${REPO_ROOT}/tools/prod-health.sh" --public || echo "prod-health: 실패 — 보고한다" >&2
+  local at before_open before_cand before_or before_orp before_notice_h before_raw_h
+  at="$(printf '%s\n' "$before" | awk '/^at /{sub(/^at /,""); print}')"
+  before_open="$(printf '%s\n' "$before" | awk '/^import_open /{print $2}')"
+  before_cand="$(printf '%s\n' "$before" | awk '/^candidates /{print $2}')"
+  before_or="$(printf '%s\n' "$before" | awk '/^opening_result /{print $2}')"
+  before_orp="$(printf '%s\n' "$before" | awk '/^opening_reserve_price /{print $2}')"
+  before_notice_h="$(printf '%s\n' "$before" | awk '/^prod_notice /{print $3}')"
+  before_raw_h="$(printf '%s\n' "$before" | awk '/^prod_raw /{print $3}')"
+  [ -n "$at" ] && [ -n "$before_cand" ] && [ -n "$before_or" ] && [ -n "$before_notice_h" ] \
+    || _die "반입 전 값을 읽지 못했다 — ${BEFORE_FILE} 가 손상됐다" 3
+
+  echo "== 등식 3 — 운영의 **차분** == 예행(부분집합) =="
+  local p s
+  p="$(_canonical_digest_delta "$before_or" "$before_orp")"
+  s="$(_canonical_digest _psql_subset)"
+  printf 'prod(차분):\n%s\nsubset:\n%s\n' "$p" "$s"
+  if [ "$p" = "$s" ]; then echo "등식 3: 같다"; else
+    echo "등식 3: **다르다**" >&2
+    failures=$(( failures + 1 ))
+  fi
+
+  echo "== 등식 4a — 후보 수(반입 전 + 반입 집합의 열린 공고) =="
+  local after_cand expect_cand
+  after_cand="$(_psql_prod -At -c "select count(*) from notice where deadline_at > '${at}'::timestamptz")"
+  expect_cand=$(( before_cand + before_open ))
+  printf '기준 시각 %s · 반입 전 %s + 반입 집합의 열린 공고 %s = %s · 반입 뒤 %s\n' \
+    "$at" "$before_cand" "$before_open" "$expect_cand" "$after_cand"
+  if [ "$after_cand" = "$expect_cand" ]; then echo "등식 4a: 같다"; else
+    echo "등식 4a: **다르다**" >&2
+    failures=$(( failures + 1 ))
+  fi
+
+  echo "== 등식 4b — 운영 **원래 행**의 내용이 바뀌지 않았다 =="
+  # **적재·갱신 시각을 빼지 않는다**(cr M-3) — 같은 DB 의 같은 행을 전후로 견주므로 바뀌지 않은 행은
+  # 그 시각도 그대로다. 빼면 「기존 행의 시각만 바뀌는 변경」이 안 보이고 그것이 4b 가 이름으로 내건
+  # 피해 부류다. 두 반쪽을 같은 세기(`md5(행 전체)`)로 잰다.
+  local after_pair
+  after_pair="$(_prod_original_digest)"
+  printf '%s\n' "$after_pair"
+  local after_notice_h after_raw_h
+  after_notice_h="$(printf '%s\n' "$after_pair" | awk '/^prod_notice /{print $3}')"
+  after_raw_h="$(printf '%s\n' "$after_pair" | awk '/^prod_raw /{print $3}')"
+  if [ -n "$after_notice_h" ] && [ "$after_notice_h" = "$before_notice_h" ]; then
+    echo "등식 4b(공고): 같다"
+  else
+    echo "등식 4b(공고): **다르다**(반입 전 ${before_notice_h} · 지금 ${after_notice_h:-읽지 못했다})" >&2
+    failures=$(( failures + 1 ))
+  fi
+  if [ -n "$after_raw_h" ] && [ "$after_raw_h" = "$before_raw_h" ]; then
+    echo "등식 4b(원문): 같다"
+  else
+    echo "등식 4b(원문): **다르다**(반입 전 ${before_raw_h} · 지금 ${after_raw_h:-읽지 못했다})" >&2
+    failures=$(( failures + 1 ))
+  fi
+
+  echo "== 4d — 반입한 원문의 적재 시각이 보존됐다(D-16A0-3) =="
+  # vr M-4. 소유자 권한 전제가 깨지면 트리거가 `now()` 로 덮으므로 이 등식이 그것을 잡는다.
+  local want_ins have_ins
+  want_ins="$(_psql_subset -At -c "select min(inserted_at)||'|'||max(inserted_at)||'|'||count(*) from raw_observation")"
+  have_ins="$({
+    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\nCOPY k FROM STDIN;\n'
+    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
+    printf "\\\\.\nSELECT min(r.inserted_at)||'|'||max(r.inserted_at)||'|'||count(*) FROM raw_observation r JOIN k USING (observation_key);\n"
+  } | _psql_prod -At | tail -1)"
+  printf '부분집합 %s\n운영(반입 키) %s\n' "$want_ins" "$have_ins"
+  if [ "$want_ins" = "$have_ins" ]; then echo "4d: 같다"; else
+    echo "4d: **다르다** — 적재 시각이 덮였거나 반입이 불완전하다" >&2
+    failures=$(( failures + 1 ))
+  fi
+
+  echo "== 4c — 공개 health =="
+  # `--env-file` 이 **필수 인자**다(cr H-5) — 없으면 그 스크립트가 항상 사용법(2)으로 죽어
+  # 이 단계가 **언제나** 「실패」를 찍었다.
+  if "${REPO_ROOT}/tools/prod-health.sh" --env-file "$PROD_ENV" --public; then
+    echo "4c: OK"
+  else
+    echo "4c: **prod-health 가 비-0 이다**" >&2
+    failures=$(( failures + 1 ))
+  fi
+
+  [ "$failures" -eq 0 ] || _die "완료 기준 ${failures} 건이 서지 않았다 — 위 줄을 읽고 보고한다" 4
+  echo "prod-verify: 등식 3·4 가 모두 섰다"
+}
+
+# 운영의 canonical 행을 **차분**으로 센다 — 반입 전 수를 빼서 이 승격이 만든 집합만 본다.
+# 반입 전 수가 0 이면 전체가 곧 차분이다(오늘 운영이 그렇다). 0 이 아니면 집합 자체는 가를 수 없으므로
+# **그 사실을 말하고 거부한다** — 조용히 전체를 비교해 거짓 불일치를 내지 않는다.
+_canonical_digest_delta() {
+  local before_or="$1" before_orp="$2"
+  if [ "${before_or:-0}" != "0" ] || [ "${before_orp:-0}" != "0" ]; then
+    echo "등식 3 을 차분으로 잴 수 없다 — 반입 전 운영에 canonical 행이 있었다(opening_result ${before_or} · opening_reserve_price ${before_orp}). 그 집합과 이 승격의 산출을 가르는 축이 없다" >&2
+    return 1
+  fi
+  _canonical_digest _psql_prod
 }
 
 # 운영에 **원래 있던** 행만의 해시 — 반입한 키를 뺀 집합이다. 반입 전 값(prod-before.txt 의
@@ -804,7 +1308,7 @@ SELECT 'prod_raw ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER 
   FROM (SELECT md5(o::text) AS h FROM raw_observation o
          WHERE NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key)) s;
 SELECT 'prod_notice ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
-  FROM (SELECT md5((to_jsonb(o) - 'created_at' - 'updated_at')::text) AS h FROM notice o
+  FROM (SELECT md5(o::text) AS h FROM notice o
          WHERE NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key)) s;
 SQL
   } | _psql_prod -At
@@ -823,8 +1327,17 @@ step_cleanup() {
   echo "cleanup: dev 원본 볼륨과 6G 실행 상태 원본은 건드리지 않았다"
 }
 
+# **운영 백업이 있으면 추가 플래그 없이는 거절한다**(cr L-3). 그 프롬프트는 운영 되돌림의 유일한
+# 원천을 파괴하기 전에 사람이 읽는 마지막 글인데, 앞 판의 문면은 백업을 말하지 않았다.
 step_cleanup_work() {
-  _confirm "작업 디렉터리(${WORK})를 지운다 — 예행 산출과 로그가 사라진다"
+  if [ -f "${BACKUP_DIR}/manifest.json" ] && [ "${ALLOW_BACKUP_DELETE}" -ne 1 ]; then
+    _die "작업 디렉터리에 **운영 DB 백업**이 있다(${BACKUP_DIR}) — 그것이 반입의 유일한 되돌림 원천이다(rollback.md §2). 되돌릴 필요가 없다고 판단했으면 '--delete-prod-backup' 을 함께 준다" 3
+  fi
+  if [ -f "${BACKUP_DIR}/manifest.json" ]; then
+    _confirm "작업 디렉터리(${WORK})를 지운다 — 예행 산출·로그와 **운영 DB 백업(되돌림의 유일한 원천)**이 함께 사라진다"
+  else
+    _confirm "작업 디렉터리(${WORK})를 지운다 — 예행 산출과 로그가 사라진다(운영 백업은 없다)"
+  fi
   rm -rf "$WORK"
   echo "cleanup-work: 끝"
 }
@@ -842,6 +1355,12 @@ while [ $# -gt 0 ]; do
       [ $# -ge 1 ] || _usage
       HEAP="$1"
       ;;
+    --promote-mem)
+      shift
+      [ $# -ge 1 ] || _usage
+      PROMOTE_MEM="$1"
+      ;;
+    --delete-prod-backup) ALLOW_BACKUP_DELETE=1 ;;
     *) _usage ;;
   esac
   shift
