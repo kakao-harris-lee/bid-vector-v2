@@ -1,0 +1,97 @@
+# M16/16A0 — 되돌림
+
+> 축이 **둘**이다. 저장소는 경로 한정 복원이고, 운영 DB 는 반입 직전 백업의 복원이다.
+> 둘은 독립이다 — 저장소를 되돌려도 운영 DB 는 그대로이고 그 반대도 같다.
+
+## 1. 저장소 — 경로 한정 복원
+
+착수 base: `a4097afecbfa99ef6e524fb325681afcfb9aa92e`.
+
+**실측 HEAD: `64b6b8c81f5d6b7a8b1ab8abc3f6fd11de26042e`** (이 slice 의 마지막 산출물 커밋).
+
+복원 목록은 `git diff --name-status <base>..HEAD` 의 **기계 산출**이고 라운드마다 다시 산출한다.
+실측 시점의 산출은 여섯이고 **그 여섯이 in_scope 경로의 변경 전부**다(둘이 같은 집합이라 혼입 0).
+
+### 원천에 있던 파일 둘 — 경로 한정 restore
+
+```
+git restore --source=a4097afecbfa99ef6e524fb325681afcfb9aa92e --staged --worktree -- \
+  docs/discovery/capability-map.md milestone-16.md
+```
+
+### 원천에 없던 파일 — 전부 삭제
+
+이 slice 가 base..HEAD 에서 더한 파일은 **전부 `reports/evidence/m16/16a0/` 아래이거나 이 slice 가
+처음 만든 두 파일**이다(`tools/sample-import-6g.sh` · `docs/runbook/m16-6g-sample-import.md`).
+전칭식으로 적는다 — 열거하면 다음 라운드가 더하는 파일이 조용히 빠진다.
+
+```
+git rm -f -- tools/sample-import-6g.sh docs/runbook/m16-6g-sample-import.md
+git rm -r -f -- reports/evidence/m16/16a0/
+```
+
+`reports/evidence/m16/` 디렉터리 자체가 원천에 **없다** — 그 디렉터리가 사라지는 것이 복원이다.
+
+### 실측 (버릴 clone · 실측 HEAD 에서)
+
+| 축 | 결과 |
+|---|---|
+| ① 명령 종료 코드 | `restore` 0 · `git rm` 0 |
+| ② D/M 수 | **D 4 · M 2** (신설 넷 삭제 · 원천 둘 복원) |
+| ③ `git diff --name-only <base>` | **빈 출력 — 트리가 base 와 동일하다** |
+| 내 표지 0 | capability-map 의 `OPEN-16A0-` **0** · milestone-16 의 예행 문단 머리 **0** · 신설 파일 잔존 **0** |
+| 남의 표지 보존 | capability-map 의 `OPEN-M15-SIGNUP-HARDENING` **1** · milestone-16 의 16A0 계약 절 **1** |
+
+**④ compile · ⑤ test · ⑥ 게이트는 트리 동일성으로 갈음한다.** ③ 이 빈 출력이므로 복원된 트리는
+base 와 **바이트로 같고**, base 는 main 에 병합된 커밋이다(PR #212). 「HEAD 가 초록이다」로 갈음하지
+않는다 — 갈음의 근거는 트리 동일성 하나다.
+
+보강 측정(갈음이 섰더라도 적어 둔다): 이 slice 가 더한 두 파일 이름은 **어느 게이트 입력에도 없다**
+(test·build-logic·정책 파일 전수 검색 0건). `tools/` 를 보는 test 둘은 특정 스크립트를 KDoc 산문으로
+인용할 뿐 디렉터리를 훑지 않는다. 비밀값 패턴 게이트의 스캔 루트에는 이 slice 의 evidence 둘이
+들어가고, 그 통과는 acceptance job 이 든다.
+
+### 검증자가 보는 술어
+
+실측 HEAD 와 판정 SHA 는 **영원히 다르다**(evidence 커밋이 언제나 뒤에 온다). 볼 것은
+「그 사이에 되돌림 대상이 움직였는가」다.
+
+```
+git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 복원 목록의 경로들>
+git rev-list --merges <실측 HEAD>..<판정 SHA>
+```
+
+앞이 빈 출력이고 뒤도 빈 출력이면 유효하다. 앞에서 **경로가 나오더라도, 나온 경로가 전부 착수
+base 에 없던 신설 파일이면** 유효하다(2026-11-11 예외) — 이 문서 자신이 그 경우다. 열거와 원천 부재
+확인은 검증자가 한다.
+
+## 2. 운영 DB — 반입 직전 백업의 복원
+
+**이번 턴에는 운영 DB 쓰기가 0 이므로 되돌릴 것이 없다.** 아래는 운영 반입을 돌린 뒤의 경로다.
+
+| 단계가 남긴 상태 | 되돌림 |
+|---|---|
+| `prod-backup` 만 돌았다 | 되돌릴 것이 없다(운영 DB 무변경). 산출은 `cleanup-work` 가 지운다 |
+| `prod-import` 가 원문 COPY 중에 죽었다 | 그 표는 **반입 전 상태**다(한 표의 `COPY` 는 한 트랜잭션이다). 되돌릴 것이 없다 |
+| `prod-import` 가 원문은 넣고 공고에서 죽었다 | 원문만 들어간 채다 — **백업 복원**으로 간다 |
+| `prod-import` 가 끝났다 | **백업 복원**으로 간다 |
+| `prod-promote` 가 돌았다 | 같다 — canonical 행까지 백업 복원이 걷는다 |
+
+복원 절차는 `tools/db-restore.sh` 이고 등식의 재료는 `prod-backup` 이 남긴 `manifest.json` 이다
+(`--compare` 가 같은 스크립트로 복원본에서 다시 재어 키 단위로 맞춘다). 백업 자리는
+`~/.local/bid-vector-m16-16a0/prod-backup/` 다.
+
+**이 복원이 되돌리지 않는 것**(계약 위협 모델 「방어하지 않는 것」): 백업 시점 **뒤에** 운영이 수집한
+행이다. 복원은 그 행도 함께 걷어 가고, 되찾는 길은 다시 수집하는 것뿐이다. 그래서 반입은 수집
+타이머가 `inactive` 인 창에서만 돌고(`prod-import` 가 그것을 단언한다) 복원 결정은 그 손실을 알고
+내린다.
+
+**선택지 하나 더 — 경로 한정 삭제는 쓰지 않는다.** 반입한 키만 지우는 `DELETE` 는 `raw_observation`
+의 append-only 트리거가 **조건 없이 거부**한다(V18 ①). 그 표를 지우는 길은 백업 복원뿐이고, 그것이
+이 축의 유일한 되돌림이다.
+
+## 3. 임시 자원
+
+예행이 만든 것은 이름에 `m16-16a0` 이 든 컨테이너·볼륨·네트워크와 작업 디렉터리
+(`~/.local/bid-vector-m16-16a0/`)뿐이다. `cleanup` 과 `cleanup-work` 가 지운다. dev 원본 볼륨과 6G
+실행 상태 원본은 두 단계 모두 건드리지 않는다.
