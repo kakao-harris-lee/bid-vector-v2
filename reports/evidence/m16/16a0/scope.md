@@ -119,3 +119,16 @@ code-reviewer `request_changes` high 5)이 **한 번도 돌지 않은 운영 단
   **예행도 같은 한도 아래에서 다시 잰다** — 예행이 잰 모양과 운영이 도는 모양이 같아야 한다.
 - **D-16A0-4 의 「규율을 따른다」는 `tools/prod-env.sh` 를 지나는 것으로 읽는다** — 잠금 둘 · 설정 표면 검사 ·
   일회 컨테이너 잔존 · 신호 trap. 반입(`COPY`)도 운영 쓰기이므로 같은 잠금 안에서 돈다.
+
+**② 수정 라운드 1 뒤의 갱신(2026-11-29, 세션 모델).**
+
+- **완료 기준 4 의 health 문면을 고친다** — 「`prod-health.sh --public` 이 OK 다」는 필수 인자를 빠뜨렸다.
+  맞는 꼴은 `prod-health.sh --env-file <운영 env> --public` 이다(인자 없이는 rc 2 — 구현 레인 실측).
+- **승격 일회 컨테이너는 `--user <host uid>` 로 돈다(승인).** 붙이는 실행 상태 사본에 쓰려면 소유자여야 하고
+  대안 둘(`chown` 은 sudo · `setfacl` 없음)이 막혔다. 그 컨테이너가 닿는 운영 자원은 DB 뿐이고 그 권한은
+  uid 가 아니라 접속 자격이 정한다 — uid 가 바뀌어 넓어지는 권한이 없다.
+- **운영 단계는 머지 → release 반입 뒤 `/srv` 의 사본으로만 돈다.** `tools/prod-env.sh` 의 compose 목록이
+  상대 경로라 개발 트리에서 부르면 개발 트리의 compose 로 운영 스택을 조립한다 — 단계가 「트리 == release
+  커밋」을 단언해 개발 트리에서는 rc 3 으로 선다. 그래서 이 slice 의 종결은 **두 걸음**이다: ⓐ 이 PR 의
+  머지(스크립트·예행 — verifier ready · code-reviewer approve) ⓑ 반입 뒤 운영 실행과 등식 3·4(결과는
+  PR 코멘트와 `milestone-16.md` 에). 운영 preflight 사슬의 첫 실행이 곧 그 사슬의 첫 측정이다.
