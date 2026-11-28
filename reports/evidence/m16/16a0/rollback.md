@@ -7,10 +7,10 @@
 
 착수 base: `a4097afecbfa99ef6e524fb325681afcfb9aa92e`.
 
-**실측 HEAD: `64b6b8c81f5d6b7a8b1ab8abc3f6fd11de26042e`** (이 slice 의 마지막 산출물 커밋).
+**실측 HEAD: `8d75f59ada51f1c9f76b0f00e3b95cfaf3490e72`** (이 slice 의 마지막 산출물 커밋).
 
 복원 목록은 `git diff --name-status <base>..HEAD` 의 **기계 산출**이고 라운드마다 다시 산출한다.
-실측 시점의 산출은 여섯이고 **그 여섯이 in_scope 경로의 변경 전부**다(둘이 같은 집합이라 혼입 0).
+실측 시점의 산출은 일곱이고 **in_scope 경로를 뺀 차집합이 빈 출력**이다(혼입 0).
 
 ### 원천에 있던 파일 둘 — 경로 한정 restore
 
@@ -36,10 +36,10 @@ git rm -r -f -- reports/evidence/m16/16a0/
 
 | 축 | 결과 |
 |---|---|
-| ① 명령 종료 코드 | `restore` 0 · `git rm` 0 |
-| ② D/M 수 | **D 4 · M 2** (신설 넷 삭제 · 원천 둘 복원) |
+| ① 명령 종료 코드 | `restore` 0 · `git rm`(신설 둘) 0 · `git rm -r`(evidence) 0 |
+| ② D/M 수 | **D 5 · M 2** (신설 다섯 삭제 · 원천 둘 복원) |
 | ③ `git diff --name-only <base>` | **빈 출력 — 트리가 base 와 동일하다** |
-| 내 표지 0 | capability-map 의 `OPEN-16A0-` **0** · milestone-16 의 예행 문단 머리 **0** · 신설 파일 잔존 **0** |
+| 내 표지 0 | capability-map 의 `OPEN-16A0-` **0** · milestone-16 의 두 문단 머리 **0·0** · 신설 파일 잔존 **0** |
 | 남의 표지 보존 | capability-map 의 `OPEN-M15-SIGNUP-HARDENING` **1** · milestone-16 의 16A0 계약 절 **1** |
 
 **④ compile · ⑤ test · ⑥ 게이트는 트리 동일성으로 갈음한다.** ③ 이 빈 출력이므로 복원된 트리는
