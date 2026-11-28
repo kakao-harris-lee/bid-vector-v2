@@ -7,7 +7,7 @@
 
 착수 base: `a4097afecbfa99ef6e524fb325681afcfb9aa92e`.
 
-**실측 HEAD: `296657b9da2d0c1e1e19c8c5d8c276478384bec2`** (이 slice 의 마지막 산출물 커밋).
+**실측 HEAD: `3e0e16703fdd6de3129db456260633b67d45811e`** (이 slice 의 마지막 산출물 커밋).
 
 복원 목록은 `git diff --name-status <base>..HEAD` 의 **기계 산출**이고 라운드마다 다시 산출한다.
 실측 시점의 산출은 일곱이고 **in_scope 경로를 뺀 차집합이 빈 출력**이다(혼입 0).
