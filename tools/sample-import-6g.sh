@@ -111,10 +111,15 @@ ALLOW_BACKUP_DELETE=0
 IMPORT_RAW_DONE=0
 _die() {
   echo "sample-import-6g: $1" >&2
-  if [ "${IMPORT_RAW_DONE}" -eq 1 ]; then
-    echo "sample-import-6g: **원문 표는 이미 운영에 들어갔다**(append-only — 지울 수 없다). 백업을 지우지 말 것 — 그 백업이 유일한 되돌림 원천이다(rollback.md §2)." >&2
-  fi
   exit "${2:-4}"
+}
+
+# **경고를 EXIT 한 자리로 모은다**(cr R3-5 · vr R3-L2). `_die` 안에만 두었던 동안 ⓐ 신호 경로와
+# ⓑ `inherit_errexit` 로 맨 `exit 1` 이 되는 대입 자리가 그 경고를 내지 않았다 — 원문이 이미 들어간
+# 상태에서 침묵이다. 성공(0)에는 찍지 않는다.
+_import_warn() {
+  [ "${IMPORT_RAW_DONE}" -eq 1 ] || return 0
+  echo "sample-import-6g: **원문 표는 이미 운영에 들어갔다**(append-only — 지울 수 없다). 백업을 지우지 말 것 — 그 백업이 유일한 되돌림 원천이다(rollback.md §2)." >&2
 }
 
 _usage() {
@@ -231,7 +236,9 @@ _mem_mb() {
 # 그 아래에서 12 GiB 힙을 띄웠다 — 이 host 의 기록된 사고가 「earlyoom 이 java 를 먼저 죽인다」이고
 # 전역 규율이 그 사유로 있다. 인자 `need_mem` 이 있으면 그 값 + 여유를 요구한다.
 _host_ready() {
-  local need="${1:-}" avail swapfree hhmm floor=6000
+  # `prod-run` 이 맨 앞에서 가장 엄한 전제를 이미 쟀다 — 하위 단계는 재평가하지 않는다(cr R3-1).
+  [ "${PROD_RUN_PRECHECKED:-0}" -eq 1 ] && return 0
+  local need="${1:-}" minutes="${2:-0}" avail swapfree floor=6000 i probe
   avail="$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
   swapfree="$(awk '/^SwapFree:/ {print int($2/1024)}' /proc/meminfo)"
   if [ -n "$need" ]; then
@@ -240,12 +247,17 @@ _host_ready() {
   [ "${avail:-0}" -ge "$floor" ] \
     || _die "available 메모리가 ${floor}MB 미만이다(${avail}MB) — 이 단계는 컨테이너 한도 ${need:-없음} 를 쓴다. 기다린 뒤 다시" 3
   [ "${swapfree:-0}" -ge 2000 ] || _die "swap 여유가 2GB 미만이다(${swapfree}MB) — 기다린 뒤 다시" 3
-  hhmm="$(date '+%H%M')"
   # 운영 타이머 창 — 그 사이에 docker 부하를 올리지 않는다(수집 07:10 · 훑기 07:30 ·
   # 평가 커밋 07:35 · relay 07:40 과 그 13 시 짝).
-  if { [ "$hhmm" -ge 710 ] && [ "$hhmm" -le 745 ]; } || { [ "$hhmm" -ge 1310 ] && [ "$hhmm" -le 1345 ]; }; then
-    _die "운영 타이머 창(07:10~07:45 · 13:10~13:45 KST) 안이다 — 창 밖에서 다시" 3
-  fi
+  #
+  # **합산 소요만큼 앞을 본다**(cr R3-1 ⓑ). 시작 시각만 보던 동안 06:55 에 시작한 `prod-run` 이
+  # 커밋을 끝낸 뒤 07:10 에 걸렸다. `minutes` 가 0 이면 시작 시각만 본다(개별 단계).
+  for i in $(seq 0 "$minutes"); do
+    probe="$(date -d "+${i} minutes" '+%H%M')"
+    if { [ "$probe" -ge 710 ] && [ "$probe" -le 745 ]; } || { [ "$probe" -ge 1310 ] && [ "$probe" -le 1345 ]; }; then
+      _die "앞으로 ${minutes} 분 안에 운영 타이머 창(07:10~07:45 · 13:10~13:45 KST)이 든다(+${i} 분 = ${probe}) — 창 밖에서 다시" 3
+    fi
+  done
 }
 
 _psql_full() { docker exec -i "$PG_FULL" psql -v ON_ERROR_STOP=1 -U "$FULL_USER" -d "$FULL_DB" "$@"; }
@@ -655,7 +667,15 @@ _transfer_cleanup() {
   TRANSFER_HOST_FILES=()
   TRANSFER_IN_CONTAINER=()
 }
-trap _transfer_cleanup EXIT
+# 한 자리에서 둘을 한다 — 덤프 정리와 「원문은 이미 들어갔다」 경고. `_die`·errexit·신호가 모두 여기를
+# 지난다(신호 trap 도 이 함수를 부른 뒤 자기 신호로 죽는다).
+_on_exit() {
+  local rc=$?
+  _transfer_cleanup
+  [ "$rc" -ne 0 ] && _import_warn
+  return "$rc"
+}
+trap _on_exit EXIT
 
 # 한 표를 옮긴다 — **전송 수단은 이 함수 하나**다. 예행(전수 사본 → 부분집합)과 운영 반입(부분집합 →
 # 운영)이 **같은 함수**를 쓴다: 예행이 잰 것과 운영이 하는 것이 같아야 한다.
@@ -910,6 +930,13 @@ PROD_STATE_DIR="/var/lib/bidvector-v2"
 PROD_STATE="${PROD_STATE_DIR}/current"
 BACKUP_DIR="${WORK}/prod-backup"
 BEFORE_FILE="${WORK}/prod-before.txt"
+# 반입 전 **원래 공고**의 키별 해시 — 4b 를 행 단위로 판정하는 자리다.
+BEFORE_NOTICE_FILE="${WORK}/prod-before-notice.tsv"
+# **반입이 시작됐다는 영속 표식**(vr R3-H1 = cr R3-4). 앞 판은 그 사실을 **부분집합 사본이 떠 있는가**
+# 로 알아봤고, 사본은 재부팅·docker 재시작·`cleanup` 으로 사라진다 — 그러면 백업 신선도 검사로 떨어져
+# 반입이 끝난 상태에서 **「백업을 치우고 다시」**가 다시 났다(실측). 표식은 `$WORK` 에 남으므로 사본의
+# 생존과 무관하다. 첫 `_copy_table`(= 원문 커밋) **앞에** 쓴다.
+IMPORT_STARTED_MARK="${WORK}/prod-import-started"
 
 # 경합(미룸)은 4, 전제 실패는 3 — 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다(형제 래퍼 선례).
 _prod_lock_rc() { [ -n "${_PROD_LOCK_BUSY:-}" ] && echo 4 || echo 3; }
@@ -1010,15 +1037,27 @@ _psql_prod() {
 # `activating` 이고, 앞 판의 `= active` 비교는 그 상태를 보지 못했다. 허용을 열거하면 systemd 가
 # 어떤 이름을 쓰든 「돌고 있다」가 거부로 떨어진다. **다만 정본은 잠금이다** — 이 사진은 사람이 읽는
 # 진단이고, 창 안에서 타이머가 발화하는 것을 막는 것은 `_prod_project_lock` 이다.
+#
+# **잠금을 쥔 뒤에는 경고다 — 정지가 아니다**(cr R3-1 ⓒ = vr R3-L1). 이 사진이 보는 `activating` 유닛은
+# 우리가 쥔 프로젝트 잠금 때문에 **아무것도 못 하고 경합 4 로 미뤄질** 유닛이다(그 래퍼가 같은 잠금을
+# 같은 순서로 잡는다). 그런데 앞 판은 그 「진단」이 hard `_die` 라서, 반입을 커밋한 뒤 승격 앞에서
+# `prod-run` 을 끊고 운영자를 재개 경로로 밀어냈다 — `prod-run` 이 없애려던 틈을 스스로 만드는 길이다.
+# 겹침을 실제로 막는 것은 잠금이고, 그 획득이 이 사진보다 앞선다.
 _prod_timers_idle() {
-  local u state
+  local u state bad=""
   for u in bidvector-collection bidvector-evaluation-commit bidvector-notification-sweep bidvector-notification-relay; do
     state="$(systemctl is-active "${u}.service" 2>/dev/null || true)"
     case "$state" in
       inactive | failed) ;;
-      *) _die "운영 unit ${u} 가 멈춘 상태가 아니다(is-active=${state:-읽지 못했다}) — 끝난 뒤에 다시" 3 ;;
+      *) bad="${bad} ${u}=${state:-읽지못했다}" ;;
     esac
   done
+  [ -z "$bad" ] && return 0
+  if [ "${PROD_LOCKS_HELD:-0}" -eq 1 ]; then
+    echo "sample-import-6g: **경고** — 멈춘 상태가 아닌 운영 unit 이 있다(${bad# }). 잠금을 이미 쥐었으므로 그 래퍼는 경합(4)으로 미뤄진다 — 진행한다" >&2
+    return 0
+  fi
+  _die "운영 unit 이 멈춘 상태가 아니다(${bad# }) — 끝난 뒤에 다시" 3
 }
 
 # 신호 trap — 일회 컨테이너를 치우고 **운영 쓰기가 있었을 수 있다**고 말한다(cr H-3).
@@ -1029,6 +1068,7 @@ _prod_on_signal() {
   # **마스킹 전 덤프를 신호 경로에서도 지운다**(cr N-2) — host 와 싱크 컨테이너 둘 다.
   _transfer_cleanup
   echo "sample-import-6g: ${sig} 로 끝났다 — 일회 컨테이너 ${PROD_ONEOFF:-없음} 와 전송 덤프를 치웠다. **운영 DB 쓰기가 일어났을 수 있다**: prod-verify 로 상태를 재고, 반쪽이면 rollback.md 의 백업 복원으로 간다" >&2
+  _import_warn
   kill -s "$sig" $$
 }
 _prod_trap_install() {
@@ -1041,18 +1081,28 @@ step_prod_backup() {
   _prod_preflight "백업"
   mkdir -p "$(dirname "$BACKUP_DIR")"
   if [ -f "${BACKUP_DIR}/manifest.json" ]; then
-    # **반입이 시작된 뒤에는 신선도를 묻지 않는다**(vr R2-H1 과 같은 순서). 그 백업은 반입 전 상태를
-    # 담은 **되돌림 원천**이고, 「낡았다」로 읽어 지우라고 말하면 그 원천이 사라진다.
+    # **반입이 시작된 뒤에는 신선도를 묻지 않는다**(vr R2-H1 · R3-H1). 그 백업은 반입 전 상태를 담은
+    # **되돌림 원천**이고, 「낡았다」로 읽어 지우라고 말하면 그 원천이 사라진다.
+    #
+    # 판정은 **셋을 차례로** 본다 — 사본의 생존에 기대지 않는다(R3-H1 의 우회가 그것이었다).
+    # ① 영속 표식이 있으면 반입이 시작됐다 ② 사본이 떠 있으면 실제 계수로 본다 ③ 사본이 없어 **셀 수
+    # 없으면** 신선도로 가지 않는다 — 셀 수 없는 것과 「반입 0」은 다르고, 뒤의 처방(백업을 지운다)은
+    # 돌이킬 수 없다.
+    if [ -f "$IMPORT_STARTED_MARK" ]; then
+      echo "prod-backup: 백업이 있고 **반입이 시작된 표식**이 있다(${IMPORT_STARTED_MARK}) — 이 백업이 반입 전 상태를 담은 유일한 되돌림 원천이다. **지우지 않는다.** 아무것도 하지 않았다"
+      return 0
+    fi
     if _running_container "$PG_SUBSET"; then
       _prod_import_counts
       if [ "${IMP_HAVE_OBS:-0}" != "0" ] || [ "${IMP_HAVE_NOTICE:-0}" != "0" ]; then
         echo "prod-backup: 백업이 있고 **반입이 이미 시작됐다**(원문 ${IMP_HAVE_OBS}/${IMP_WANT_OBS} · 공고 ${IMP_HAVE_NOTICE}/${IMP_WANT_NOTICE}) — 이 백업이 반입 전 상태를 담은 유일한 되돌림 원천이다. **지우지 않는다.** 아무것도 하지 않았다"
         return 0
       fi
+      _prod_backup_fresh_or_die
+      echo "prod-backup: 백업이 이미 있고 신선하다(${BACKUP_DIR}) — 아무것도 하지 않았다"
+      return 0
     fi
-    _prod_backup_fresh_or_die
-    echo "prod-backup: 백업이 이미 있고 신선하다(${BACKUP_DIR}) — 아무것도 하지 않았다"
-    return 0
+    _die "백업이 있는데 **반입 상태를 셀 수 없다** — 부분집합 사본이 돌고 있지 않아 반입 키를 대조할 수 없다(${PG_SUBSET}). 이 백업이 반입 전 상태를 담은 되돌림 원천일 수 있으므로 **지우지 않는다**. 사본을 띄운 뒤(subset-up) 다시 돌려 상태를 보거나, 반입이 끝났다면 prod-verify 로 잰다" 3
   fi
   # **비었지 않은데 manifest 가 없다** = 반쯤 실패한 백업이다(cr L-4). `db-backup.sh` 는 비어 있지
   # 않은 출력 디렉터리를 거절하므로, 그 사실을 말하지 않으면 모든 재시도가 영구히 죽는다.
@@ -1077,6 +1127,10 @@ step_prod_backup() {
 _prod_backup_fresh_or_die() {
   local man="${BACKUP_DIR}/manifest.json" t want_rows want_sha have
   [ -r "$man" ] || _die "백업 manifest 를 읽을 수 없다: ${man}" 3
+  # **마지막 겹**(vr R3-H1) — 이 함수의 처방은 「백업을 치우고 다시」이고 그것은 되돌릴 수 없다.
+  # 반입이 시작됐다면 그 처방이 틀렸으므로, 호출자의 순서에 기대지 않고 여기서도 막는다.
+  [ -f "$IMPORT_STARTED_MARK" ] \
+    && _die "반입이 시작된 표식이 있다(${IMPORT_STARTED_MARK}) — 백업 신선도를 묻지 않는다. 이 백업은 반입 전 상태를 담은 되돌림 원천이다. **지우지 않는다**" 3
   for t in raw_observation notice; do
     want_rows="$(python3 -I -c 'import json,sys
 m=json.load(open(sys.argv[1]))["measurements"]["tables"].get(sys.argv[2])
@@ -1157,6 +1211,9 @@ step_prod_import() {
   echo "prod-import: 반입 전 값을 ${BEFORE_FILE} 에 적었다"
   _prod_trap_install
   _confirm "부분집합 DB 의 원문·공고를 운영 DB 로 옮긴다(운영 DB 쓰기다)"
+  # **영속 표식을 첫 쓰기 앞에 남긴다**(vr R3-H1). 이 뒤의 어떤 경로에서도 백업 삭제를 권하지 않게
+  # 하는 근거이고, 부분집합 사본의 생존과 무관하다.
+  printf 'import started %s\n' "$(date -Is)" >"$IMPORT_STARTED_MARK"
   # FK 순서. 전송 수단은 예행과 **같은 함수**다(계수 대조 뒤에만 커밋한다).
   _copy_table subset "SELECT * FROM raw_observation" "$w_obs" raw_observation prod "prod-raw"
   # 원문이 들어간 뒤의 실패 문면은 **그 사실을 말해야 한다**(vr R2-H1) — 말하지 않으면 재실행을 부른다.
@@ -1204,6 +1261,12 @@ _prod_before_snapshot() {
   local at="$1" open_cnt="$2"
   printf 'at %s\n' "$at"
   printf 'import_open %s\n' "$open_cnt"
+  # **원래 공고의 키별 해시**를 따로 남긴다(vr R3-M1·M2 = cr R3-2·R3-3). 4b 공고를 **행 단위**로
+  # 판정하는 근거다: 키가 사라졌는가 · 그 행이 `at` 뒤에 갱신됐는가 · 갱신되지 않았는데 내용이
+  # 달라졌는가를 가르려면 집계 해시 하나로는 안 된다. 운영 공고는 반입 전 1,660 행 규모라 작다.
+  _psql_prod -At -F $'\t' -c "SELECT notice_number, notice_round, md5(o::text) FROM notice o" \
+    >"$BEFORE_NOTICE_FILE"
+  printf 'before_notice_rows %s\n' "$(command grep -c '' "$BEFORE_NOTICE_FILE")"
   _psql_prod -At <<SQL
 SELECT 'candidates ' || count(*) FROM notice WHERE deadline_at > '${at}'::timestamptz;
 SELECT 'opening_result ' || count(*) FROM opening_result;
@@ -1314,134 +1377,197 @@ _prod_import_complete_or_die() {
   echo "prod-promote: 반입 완결 확인 — 원문 ${have_obs} · 공고 ${have_notice} 키가 운영에 있다"
 }
 
-# **어긋나면 비-0 으로 돌아온다**(vr H-4 = cr H-5). 앞 판은 어떤 불일치에도 0 이었다.
+# **판정은 축이 아니라 행 단위다**(vr R3-M1·M2 = cr R3-2·R3-3). 앞 판은 틈이 하나라도 있으면 그 축을
+# 통째로 「판정 불가」로 접었고, 그래서 ⓐ 원문의 진짜 변조가 틈 한 행에 가려지고 ⓑ 수집의 재관측
+# (UPDATE)이 공고 축을 거짓으로 붉히고 ⓒ 원래 후보의 소실이 틈 후보에 상쇄됐다. 지금은 원문은
+# 적재 시각으로 원래 집합을 고정하고(append-only 라 정확하다), 공고는 키마다 가르고, 후보는 원래
+# 집합과 반입 집합을 따로 센다 — **진짜 불일치가 틈에 가려지지 않는다.**
+#
+# **어긋나면 4 · 틈만 있으면 5 · 둘 다 없으면 0.** 진짜 불일치가 하나라도 있으면 4 가 이긴다.
 step_prod_verify() {
   _running_container "$PG_SUBSET" || _die "부분집합 사본이 돌고 있지 않다 — 등식 3 의 상대가 없다" 3
   [ -f "$BEFORE_FILE" ] || _die "반입 전 값이 없다(${BEFORE_FILE}) — 등식 3·4 를 잴 수 없다" 3
+  [ -f "$BEFORE_NOTICE_FILE" ] || _die "반입 전 공고 해시 목록이 없다(${BEFORE_NOTICE_FILE}) — 4b 를 행 단위로 잴 수 없다" 3
   _prod_preflight "검증"
-  local before failures=0 undecidable=0
+  local before
   before="$(cat "$BEFORE_FILE")"
-  local at before_open before_cand before_or before_orp before_notice_h before_raw_h
+  local at before_open before_cand before_or before_orp before_raw_h before_notice_rows
   at="$(printf '%s\n' "$before" | awk '/^at /{sub(/^at /,""); print}')"
   before_open="$(printf '%s\n' "$before" | awk '/^import_open /{print $2}')"
   before_cand="$(printf '%s\n' "$before" | awk '/^candidates /{print $2}')"
   before_or="$(printf '%s\n' "$before" | awk '/^opening_result /{print $2}')"
   before_orp="$(printf '%s\n' "$before" | awk '/^opening_reserve_price /{print $2}')"
-  before_notice_h="$(printf '%s\n' "$before" | awk '/^prod_notice /{print $3}')"
-  before_raw_h="$(printf '%s\n' "$before" | awk '/^prod_raw /{print $3}')"
-  [ -n "$at" ] && [ -n "$before_cand" ] && [ -n "$before_or" ] && [ -n "$before_notice_h" ] \
+  # **계수와 해시를 함께** 비교한다 — 측정 쪽(`prod_raw_original`)이 둘을 함께 내므로 해시만 뽑으면
+  # 영원히 불일치다(실측으로 잡았다). 함께 보는 것이 더 세기도 하다(행 수 변화도 잡는다).
+  before_raw_h="$(printf '%s\n' "$before" | awk '/^prod_raw /{print $2" "$3}')"
+  before_notice_rows="$(printf '%s\n' "$before" | awk '/^before_notice_rows /{print $2}')"
+  [ -n "$at" ] && [ -n "$before_cand" ] && [ -n "$before_or" ] && [ -n "$before_raw_h" ] \
     || _die "반입 전 값을 읽지 못했다 — ${BEFORE_FILE} 가 손상됐다" 3
+  [ "$(command grep -c '' "$BEFORE_NOTICE_FILE")" = "$before_notice_rows" ] \
+    || _die "반입 전 공고 해시 목록의 줄 수가 기록과 다르다 — ${BEFORE_NOTICE_FILE} 가 손상됐다" 3
 
-  # **먼저 틈을 센다**(vr R2-M1 = cr N-1). 반입 전 스냅숏 이후 수집이 들여온 행은 반입 키에도 없고
-  # 반입 전 기록에도 없으므로 4b 의 「원래 행」 쪽에 더해지고 4a 의 후보에도 든다 — 그러면 4a·4b 가
-  # **거짓으로 붉는다.** 그 거짓은 `rollback.md` §2 가 백업 복원을 가리키는 피해 부류와 문면이 같아
-  # **파괴적 처방을 가리킨다.** 그래서 두 원인을 가른다: 이 수가 0 이 아니면 4a·4b 는 「다르다」가
-  # 아니라 **「판정 불가」**이고 그 문면은 복원을 가리키지 않는다.
-  #
-  # 정상 경로(`prod-run`)는 한 프로세스가 잠금을 쥔 채 세 단계를 돌아 이 틈이 아예 없다 — 이 계수는
-  # **개별 단계로 재개한 경우**를 위한 둘째 겹이다.
-  local gap_raw gap_notice
-  gap_raw="$(_prod_gap_count raw_observation inserted_at "$at")"
-  gap_notice="$(_prod_gap_count notice created_at "$at")"
-  case "$gap_raw" in '' | *[!0-9]*) _die "틈 계수를 세지 못했다(원문 '${gap_raw}')" 3 ;; esac
-  case "$gap_notice" in '' | *[!0-9]*) _die "틈 계수를 세지 못했다(공고 '${gap_notice}')" 3 ;; esac
-  if [ "$gap_raw" != "0" ] || [ "$gap_notice" != "0" ]; then
-    undecidable=1
-    echo "== 틈 — 반입 전 기준 시각 ${at} 뒤에 들어온 비반입 행이 있다(원문 ${gap_raw} · 공고 ${gap_notice}) =="
-    echo "   그 사이에 수집이 돌았다. 4a·4b 는 **판정 불가**다 — 백업 복원이 필요하다는 뜻이 **아니다**."
-    echo "   정상 경로는 prod-run(한 잠금 안에서 import → promote → verify)이고 그때는 이 틈이 없다."
-  fi
+  local mismatch=0 gap=0
 
   echo "== 등식 3 — 운영의 **차분** == 예행(부분집합) =="
   local p s
-  # **거부도 끝까지 간다**(vr R2-L2 = cr N-3). 앞 판은 `p="$(…)"` 대입에서 errexit 가 떠 4a~4d 와
-  # 종합 코드를 건너뛰고 맨 exit 1 이었다.
   p="$(_canonical_digest_delta "$before_or" "$before_orp")" || p=""
   if [ -z "$p" ]; then
-    echo "등식 3: **판정 불가** — 반입 전 운영에 canonical 행이 있었다(opening_result ${before_or} · opening_reserve_price ${before_orp}). 그 집합과 이 승격의 산출을 가르는 축이 없다" >&2
-    undecidable=1
+    echo "등식 3: **판정 불가** — 반입 전 운영에 canonical 행이 있었다(opening_result ${before_or} · opening_reserve_price ${before_orp})" >&2
+    gap=$(( gap + 1 ))
   else
     s="$(_canonical_digest subset)"
     printf 'prod(차분):\n%s\nsubset:\n%s\n' "$p" "$s"
     if [ "$p" = "$s" ]; then echo "등식 3: 같다"; else
       echo "등식 3: **다르다**" >&2
-      failures=$(( failures + 1 ))
+      mismatch=$(( mismatch + 1 ))
     fi
   fi
 
-  echo "== 등식 4a — 후보 수(반입 전 + 반입 집합의 열린 공고) =="
-  local after_cand expect_cand
-  after_cand="$(_psql_prod -At -c "select count(*) from notice where deadline_at > '${at}'::timestamptz")"
-  expect_cand=$(( before_cand + before_open ))
-  printf '기준 시각 %s · 반입 전 %s + 반입 집합의 열린 공고 %s = %s · 반입 뒤 %s\n' \
-    "$at" "$before_cand" "$before_open" "$expect_cand" "$after_cand"
-  if [ "$after_cand" = "$expect_cand" ]; then
-    echo "등식 4a: 같다"
-  elif [ "$undecidable" -eq 1 ] && [ "$gap_notice" != "0" ]; then
-    echo "등식 4a: **판정 불가** — 틈 사이에 들어온 공고 ${gap_notice} 건이 이 차이를 설명한다(복원이 아니다)" >&2
+  # **한 세션에서 한 번에 잰다**(cr R3-6). 앞 판은 3.15M 키를 네 세션에 밀어넣어 왕복이 넷이고 실패
+  # 기회도 넷이었다. 지금은 반입 키와 반입 전 공고 해시를 한 번 올리고 질의 여섯을 함께 돈다.
+  local m
+  m="$(_prod_verify_measure "$at")" \
+    || _die "검증 질의가 실패했다 — 판정 불가(아무것도 바꾸지 않았다)" 3
+  printf '%s\n' "$m"
+
+  local raw_h raw_gap notice_missing notice_changed notice_gap_update notice_gap_insert
+  local cand_original cand_imported ins_prod ins_subset
+  raw_h="$(_m_val "$m" prod_raw_original)"
+  raw_gap="$(_m_val "$m" prod_raw_gap)"
+  notice_missing="$(_m_val "$m" notice_missing)"
+  notice_changed="$(_m_val "$m" notice_changed)"
+  notice_gap_update="$(_m_val "$m" notice_gap_update)"
+  notice_gap_insert="$(_m_val "$m" notice_gap_insert)"
+  cand_original="$(_m_val "$m" cand_original)"
+  cand_imported="$(_m_val "$m" cand_imported)"
+  ins_prod="$(_m_val "$m" imported_inserted_at)"
+  ins_subset="$(_psql_subset -At -c "select min(inserted_at)||'|'||max(inserted_at)||'|'||count(*) from raw_observation")"
+
+  echo "== 등식 4b(원문) — 기준 시각 시점의 원래 행 집합 =="
+  # **원문은 append-only** 라 「기준 시각 시점의 원래 행」이 `inserted_at <= at` AND 반입 키 밖으로 **언제든
+  # 정확히 재구성된다**(vr R3-M1 ⓐ). 그래서 이 축은 **틈과 무관하게 판정한다** — 틈 행은
+  # `inserted_at > at` 이라 애초에 들어오지 않는다. 앞 판은 틈이 있으면 이 축을 통째로 「판정 불가」로
+  # 접었고, 그것은 가려질 이유가 없는 마스킹이었다.
+  if [ "$raw_h" = "$before_raw_h" ]; then
+    echo "등식 4b(원문): 같다 (틈 원문 ${raw_gap} 행은 집합 밖이다)"
   else
-    echo "등식 4a: **다르다**" >&2
-    failures=$(( failures + 1 ))
+    echo "등식 4b(원문): **다르다**(반입 전 ${before_raw_h} · 지금 ${raw_h}) — 틈과 무관한 판정이다" >&2
+    mismatch=$(( mismatch + 1 ))
   fi
 
-  echo "== 등식 4b — 운영 **원래 행**의 내용이 바뀌지 않았다 =="
-  # **적재·갱신 시각을 빼지 않는다**(cr M-3) — 같은 DB 의 같은 행을 전후로 견주므로 바뀌지 않은 행은
-  # 그 시각도 그대로다. 두 반쪽을 같은 세기(`md5(행 전체)`)로 잰다.
-  local after_pair after_notice_h after_raw_h
-  after_pair="$(_prod_original_digest)"
-  printf '%s\n' "$after_pair"
-  after_notice_h="$(printf '%s\n' "$after_pair" | awk '/^prod_notice /{print $3}')"
-  after_raw_h="$(printf '%s\n' "$after_pair" | awk '/^prod_raw /{print $3}')"
-  _verify_hash "공고" "$before_notice_h" "$after_notice_h" "$gap_notice"
-  _verify_hash "원문" "$before_raw_h" "$after_raw_h" "$gap_raw"
+  echo "== 등식 4b(공고) — **키마다** 판정 =="
+  # 공고는 UPDATE 가 있는 표다(수집의 재관측이 `revision`·`updated_at` 을 올린다). 그래서 축이 아니라
+  # **행**으로 가른다(vr R3-M2 = cr R3-2).
+  #   · 키가 사라졌다 → 불일치(이 slice 는 DELETE 를 하지 않는다)
+  #   · 있고 `updated_at <= at` 인데 해시가 다르다 → 불일치
+  #   · `updated_at > at` → 「틈 사이 갱신」으로 세고 **그 행만** 판정에서 뺀다
+  # **그 뺌이 무엇을 포기하는지 적는다**: 수집의 재관측과 「그 사이의 다른 갱신」을 구별할 수 없다.
+  printf '  사라진 키 %s · 갱신 없이 내용이 다른 키 %s · 틈 사이 갱신 %s · 틈 사이 삽입 %s\n' \
+    "$notice_missing" "$notice_changed" "$notice_gap_update" "$notice_gap_insert"
+  if [ "$notice_missing" != "0" ]; then
+    echo "등식 4b(공고): **다르다** — 반입 전 공고 ${notice_missing} 키가 사라졌다" >&2
+    mismatch=$(( mismatch + 1 ))
+  fi
+  if [ "$notice_changed" != "0" ]; then
+    echo "등식 4b(공고): **다르다** — ${notice_changed} 키가 기준 시각 뒤 갱신 없이 내용이 달라졌다" >&2
+    mismatch=$(( mismatch + 1 ))
+  fi
+  if [ "$notice_missing" = "0" ] && [ "$notice_changed" = "0" ]; then
+    echo "등식 4b(공고): 같다 — 판정한 키 $(( before_notice_rows - notice_gap_update )) / ${before_notice_rows}"
+  fi
+  if [ "$notice_gap_update" != "0" ]; then
+    echo "  틈 사이 갱신 ${notice_gap_update} 키는 판정에서 뺐다 — 수집의 재관측과 다른 갱신을 구별할 수 없다(사람이 읽는다)" >&2
+    gap=$(( gap + 1 ))
+  fi
+  [ "$notice_gap_insert" = "0" ] || gap=$(( gap + 1 ))
+  [ "$raw_gap" = "0" ] || gap=$(( gap + 1 ))
+
+  echo "== 등식 4a — 후보 수(원래 집합과 반입 집합을 따로) =="
+  # **두 등식으로 가른다**(vr R3-M1 ⓒ). 하나로 합치면 「원래 후보 하나가 사라지고 틈 후보가 하나
+  # 들어온」 상태가 순 0 이라 「같다」로 보인다.
+  printf '  원래(created_at <= at) %s / 반입 전 기록 %s · 반입 집합 %s / 원천 기록 %s\n' \
+    "$cand_original" "$before_cand" "$cand_imported" "$before_open"
+  if [ "$cand_original" = "$before_cand" ]; then echo "등식 4a(원래): 같다"; else
+    echo "등식 4a(원래): **다르다** — 틈 삽입과 무관한 판정이다" >&2
+    mismatch=$(( mismatch + 1 ))
+  fi
+  if [ "$cand_imported" = "$before_open" ]; then echo "등식 4a(반입): 같다"; else
+    echo "등식 4a(반입): **다르다**" >&2
+    mismatch=$(( mismatch + 1 ))
+  fi
 
   echo "== 4d — 반입한 원문의 적재 시각이 보존됐다(D-16A0-3) =="
-  local want_ins have_ins
-  want_ins="$(_psql_subset -At -c "select min(inserted_at)||'|'||max(inserted_at)||'|'||count(*) from raw_observation")"
-  have_ins="$({
-    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\nCOPY k FROM STDIN;\n'
-    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
-    printf "\\\\.\nSELECT min(r.inserted_at)||'|'||max(r.inserted_at)||'|'||count(*) FROM raw_observation r JOIN k USING (observation_key);\n"
-  } | _psql_prod -At | tail -1)"
-  printf '부분집합 %s\n운영(반입 키) %s\n' "$want_ins" "$have_ins"
-  if [ "$want_ins" = "$have_ins" ]; then echo "4d: 같다"; else
+  printf '  부분집합 %s · 운영(반입 키) %s\n' "$ins_subset" "$ins_prod"
+  if [ "$ins_subset" = "$ins_prod" ]; then echo "4d: 같다"; else
     echo "4d: **다르다** — 적재 시각이 덮였거나 반입이 불완전하다" >&2
-    failures=$(( failures + 1 ))
+    mismatch=$(( mismatch + 1 ))
   fi
 
   echo "== 4c — 공개 health =="
-  # `--env-file` 이 **필수 인자**다(cr H-5) — 없으면 그 스크립트가 항상 사용법(2)으로 죽어
-  # 이 단계가 **언제나** 「실패」를 찍었다.
   if "${REPO_ROOT}/tools/prod-health.sh" --env-file "$PROD_ENV" --public; then
     echo "4c: OK"
   else
     echo "4c: **prod-health 가 비-0 이다**" >&2
-    failures=$(( failures + 1 ))
+    mismatch=$(( mismatch + 1 ))
   fi
 
-  # **종합 코드 — 두 원인을 가른다.** 진짜 불일치(4)와 판정 불가(5)가 같은 값이면 운영자가 거짓
-  # 양성에 파괴적 처방을 쓸 수 있다.
-  if [ "$failures" -ne 0 ]; then
-    _die "완료 기준 ${failures} 건이 **어긋났다** — 위 줄을 읽고 보고한다(판정 불가 ${undecidable} 건은 별도)" 4
+  # **진짜 불일치가 하나라도 있으면 4 가 이긴다.** 틈이 그것을 가리지 않는다.
+  if [ "$mismatch" -ne 0 ]; then
+    _die "완료 기준 ${mismatch} 건이 **어긋났다** — 위 줄을 읽고 보고한다(틈으로 판정에서 뺀 축 ${gap} 건은 별도)" 4
   fi
-  if [ "$undecidable" -ne 0 ]; then
-    _die "완료 기준에 **판정 불가**가 있다 — 틈 사이에 수집이 돌았거나 반입 전 canonical 행이 있었다. **백업 복원이 필요하다는 뜻이 아니다**: prod-run 으로 한 잠금 안에서 다시 재거나, 그 사이 상태를 사람이 읽고 판단한다" 5
+  if [ "$gap" -ne 0 ]; then
+    _die "불일치는 **0** 이고 틈으로 판정에서 뺀 축이 ${gap} 건이다 — 그 행들은 반입 전 기록에도, 반입 키에도 없다(틈 사이 수집). **백업 복원이 필요하다는 뜻이 아니다**: 그 수를 사람이 읽고 판단하거나, 그 행의 출처를 확인한 뒤 'prod-verify' 를 다시 돌린다(prod-run 은 승격 가드에 막힌다)" 5
   fi
   echo "prod-verify: 등식 3·4 가 모두 섰다"
 }
 
-# 4b 의 한 반쪽 — 틈이 있으면 「다르다」가 아니라 「판정 불가」다.
-_verify_hash() {
-  local what="$1" before="$2" after="$3" gap="$4"
-  if [ -n "$after" ] && [ "$after" = "$before" ]; then
-    echo "등식 4b(${what}): 같다"
-  elif [ "${gap:-0}" != "0" ]; then
-    echo "등식 4b(${what}): **판정 불가** — 틈 사이에 들어온 ${gap} 행이 「원래 행」 쪽에 섞였다(복원이 아니다)" >&2
-    undecidable=1
-  else
-    echo "등식 4b(${what}): **다르다**(반입 전 ${before} · 지금 ${after:-읽지 못했다})" >&2
-    failures=$(( failures + 1 ))
-  fi
+# `<이름> <값…>` 줄에서 값을 뽑는다 — 측정과 판정을 가르는 자리다.
+_m_val() {
+  printf '%s\n' "$1" | awk -v k="$2" '$1==k {sub("^"k" ",""); print; exit}'
+}
+
+# **한 세션 · 한 번의 키 전송**(cr R3-6). 반입 키와 반입 전 공고 해시를 올린 뒤 질의 여섯을 돈다.
+# 운영 쪽 쓰기는 TEMP 표 둘뿐이고 세션이 끝나면 사라진다.
+_prod_verify_measure() {
+  local at="$1"
+  {
+    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\n'
+    printf 'COPY k FROM STDIN;\n'
+    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
+    printf '\\.\n'
+    printf 'CREATE TEMP TABLE nb(notice_number text, notice_round text, h text, PRIMARY KEY(notice_number, notice_round));\n'
+    printf 'COPY nb FROM STDIN;\n'
+    cat "$BEFORE_NOTICE_FILE"
+    printf '\\.\n'
+    cat <<SQL
+SELECT 'prod_raw_original ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
+  FROM (SELECT md5(o::text) AS h FROM raw_observation o
+         WHERE o.inserted_at <= '${at}'::timestamptz
+           AND NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key)) s;
+SELECT 'prod_raw_gap ' || count(*) FROM raw_observation o
+ WHERE o.inserted_at > '${at}'::timestamptz
+   AND NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key);
+SELECT 'notice_missing ' || count(*) FROM nb
+ WHERE NOT EXISTS (SELECT 1 FROM notice n WHERE n.notice_number = nb.notice_number AND n.notice_round = nb.notice_round);
+SELECT 'notice_changed ' || count(*) FROM nb
+  JOIN notice n ON n.notice_number = nb.notice_number AND n.notice_round = nb.notice_round
+ WHERE n.updated_at <= '${at}'::timestamptz AND md5(n::text) <> nb.h;
+SELECT 'notice_gap_update ' || count(*) FROM nb
+  JOIN notice n ON n.notice_number = nb.notice_number AND n.notice_round = nb.notice_round
+ WHERE n.updated_at > '${at}'::timestamptz;
+SELECT 'notice_gap_insert ' || count(*) FROM notice n
+ WHERE n.created_at > '${at}'::timestamptz
+   AND NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = n.observation_key);
+SELECT 'cand_original ' || count(*) FROM notice n
+ WHERE n.created_at <= '${at}'::timestamptz AND n.deadline_at > '${at}'::timestamptz
+   AND NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = n.observation_key);
+SELECT 'cand_imported ' || count(*) FROM notice n
+ WHERE n.deadline_at > '${at}'::timestamptz
+   AND EXISTS (SELECT 1 FROM k WHERE k.observation_key = n.observation_key);
+SELECT 'imported_inserted_at ' || coalesce(min(r.inserted_at)::text, 'none') || '|' || coalesce(max(r.inserted_at)::text, 'none') || '|' || count(*)
+  FROM raw_observation r JOIN k USING (observation_key);
+SQL
+  } | _psql_prod -At
 }
 
 # **운영 실행의 정상 경로**(vr R2-M1 = cr N-1 ⓐ). 한 프로세스가 프로젝트 잠금을 쥔 채
@@ -1450,33 +1576,32 @@ _verify_hash() {
 # 검증이 같은 창 안에서 선다.
 #
 # **고아 잠금 걱정이 서지 않는 이유**: flock 은 **이 프로세스의 fd** 가 쥐므로 프로세스가 죽으면
-# 커널이 놓는다. 앞 라운드에 「두 단계에 걸쳐 쥐려면 배경 보유 프로세스가 필요하다」고 적은 것은
-# 사람이 두 명령을 따로 치는 모양을 전제한 것이고, 한 프로세스 안에서는 그 전제가 없다.
+# 커널이 놓는다. 세 단계가 각자 `_prod_preflight` 를 부르지만 잠금은 `_prod_acquire_locks` 의 표식이
+# **한 번만** 쥐게 한다 — 같은 파일을 다시 열어 `flock` 하면 같은 프로세스에서도 거부되기 때문이다(실측).
 #
-# 개별 단계는 **재개용**으로 남는다 — 중간에 멈춘 뒤 사람이 상태를 읽고 이어 돌 때 쓴다. 그때는 틈이
-# 생길 수 있고 `prod-verify` 의 틈 계수가 그것을 「판정 불가」로 가른다(둘째 겹).
+# 개별 단계는 **재개용**으로 남는다. 그때는 단계 사이에 수집이 들 수 있고 `prod-verify` 가 그것을
+# **행 단위로** 가른다(판정 불가는 그 행만 빼고, 진짜 불일치는 가리지 않는다).
 #
-# 세 단계가 각자 `_prod_preflight` 를 부르지만 잠금은 `_prod_acquire_locks` 의 표식이 **한 번만**
-# 쥐게 한다 — 같은 파일을 다시 열어 `flock` 하면 같은 프로세스에서도 거부되기 때문이다(실측).
+# **가장 엄한 전제를 맨 앞에서 한 번 잰다**(cr R3-1 = vr R3-L1). 앞 판은 세 단계를 그냥 차례로 불렀고
+# 하위 단계가 각자 자기 전제를 다시 봤다 — 그래서 ⓐ 메모리 문턱이 import(6 GB)와 promote(한도+2 GB)로
+# 달라 **3.15M 행을 커밋한 뒤** 더 엄한 문턱에서 죽을 수 있었고 ⓑ 창 가드가 단계마다 재평가되어
+# 06:55 에 시작한 run 이 커밋 뒤 07:10 에 걸렸다. 중단되면 운영자는 재개 경로로 밀려나고 그 경로가
+# 바로 틈이 생기는 자리다 — 즉 `prod-run` 이 없애려던 틈을 스스로 다시 만들었다.
+#
+# 표식은 잠금 표식과 같은 패턴으로 **최상위에서 0 으로 초기화**되므로 밖에서 주입할 수 없다.
+PROD_RUN_PRECHECKED=0
+# 세 단계 합산 소요의 상한(분) — 실측(전송 ≈3분 · 승격 ≈3분 · 검증 수분)에 여유를 둔 값이다.
+PROD_RUN_MINUTES=25
+
 step_prod_run() {
   echo "prod-run: 정상 경로 — 한 잠금 안에서 import → promote → verify 를 차례로 돈다"
+  # 맨 앞에서 한 번: **승격의** 메모리 문턱 + 합산 소요만큼의 창 여유.
+  _host_ready "$PROMOTE_MEM" "$PROD_RUN_MINUTES"
+  PROD_RUN_PRECHECKED=1
   step_prod_import
   step_prod_promote
   step_prod_verify
   echo "prod-run: 셋이 모두 끝났다"
-}
-
-# 틈의 계수 — **반입 키에도 없고 반입 전 기준 시각보다 뒤에 들어온** 행이다. 그 둘을 함께 요구하므로
-# 반입분(키에 있다)도, 반입 전 원래 행(시각이 앞이다)도 세지 않는다.
-_prod_gap_count() {
-  local table="$1" ts_col="$2" at="$3"
-  {
-    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\nCOPY k FROM STDIN;\n'
-    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
-    printf '\\.\n'
-    printf "SELECT count(*) FROM %s o WHERE o.%s > '%s'::timestamptz AND NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key);\n" \
-      "$table" "$ts_col" "$at"
-  } | _psql_prod -At | tail -1
 }
 
 # 운영의 canonical 행을 **차분**으로 센다 — 반입 전 수를 빼서 이 승격이 만든 집합만 본다.
@@ -1491,27 +1616,6 @@ _canonical_digest_delta() {
   _canonical_digest prod
 }
 
-# 운영에 **원래 있던** 행만의 해시 — 반입한 키를 뺀 집합이다. 반입 전 값(prod-before.txt 의
-# prod_raw·prod_notice)과 같아야 한다: 반입 전에는 원래 행이 전부였으므로 그 값이 곧 원래 행의 해시다.
-#
-# 반입 키를 운영 쪽 **TEMP 표**로 보낸다 — 세션이 끊기면 사라지고 사용자 표를 건드리지 않는다.
-# 그 집합이 커서(수백만 키) 반대 방향(운영 행을 사본으로)으로는 잴 수 없다.
-_prod_original_digest() {
-  {
-    printf 'CREATE TEMP TABLE k(observation_key text PRIMARY KEY);\n'
-    printf 'COPY k FROM STDIN;\n'
-    _psql_subset -At -c 'SELECT observation_key FROM raw_observation'
-    printf '\\.\n'
-    cat <<'SQL'
-SELECT 'prod_raw ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
-  FROM (SELECT md5(o::text) AS h FROM raw_observation o
-         WHERE NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key)) s;
-SELECT 'prod_notice ' || count(*) || ' ' || coalesce(md5(string_agg(h, E'\n' ORDER BY h)), 'empty')
-  FROM (SELECT md5(o::text) AS h FROM notice o
-         WHERE NOT EXISTS (SELECT 1 FROM k WHERE k.observation_key = o.observation_key)) s;
-SQL
-  } | _psql_prod -At
-}
 
 # --- 단계: 정리 -------------------------------------------------------------
 
