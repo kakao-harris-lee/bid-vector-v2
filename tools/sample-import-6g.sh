@@ -1089,7 +1089,7 @@ step_prod_backup() {
     # 없으면** 신선도로 가지 않는다 — 셀 수 없는 것과 「반입 0」은 다르고, 뒤의 처방(백업을 지운다)은
     # 돌이킬 수 없다.
     if [ -f "$IMPORT_STARTED_MARK" ]; then
-      echo "prod-backup: 백업이 있고 **반입이 시작된 표식**이 있다(${IMPORT_STARTED_MARK}) — 이 백업이 반입 전 상태를 담은 유일한 되돌림 원천이다. **지우지 않는다.** 아무것도 하지 않았다"
+      echo "prod-backup: 백업이 있고 **반입이 시작된 표식**이 있다(${IMPORT_STARTED_MARK}) — 이 백업이 반입 전 상태를 담은 유일한 되돌림 원천이다. **지우지 않는다.** 아무것도 하지 않았다. 표식만 남고 **반입 키가 0** 인 경우(전송이 커밋 0 으로 실패했거나 쓰기 전에 죽었다)에는 status 로 그 0 을 확인한 뒤 표식 파일을 지우고 다시 돌린다 — runbook 「표식만 남았을 때」"
       return 0
     fi
     if _running_container "$PG_SUBSET"; then
@@ -1130,7 +1130,7 @@ _prod_backup_fresh_or_die() {
   # **마지막 겹**(vr R3-H1) — 이 함수의 처방은 「백업을 치우고 다시」이고 그것은 되돌릴 수 없다.
   # 반입이 시작됐다면 그 처방이 틀렸으므로, 호출자의 순서에 기대지 않고 여기서도 막는다.
   [ -f "$IMPORT_STARTED_MARK" ] \
-    && _die "반입이 시작된 표식이 있다(${IMPORT_STARTED_MARK}) — 백업 신선도를 묻지 않는다. 이 백업은 반입 전 상태를 담은 되돌림 원천이다. **지우지 않는다**" 3
+    && _die "반입이 시작된 표식이 있다(${IMPORT_STARTED_MARK}) — 백업 신선도를 묻지 않는다. 이 백업은 반입 전 상태를 담은 되돌림 원천이다. **지우지 않는다**. 표식만 남고 **반입 키가 0** 이면(전송이 커밋 0 으로 실패했거나 쓰기 전에 죽었다) status 로 그 0 을 확인한 뒤 표식 파일을 지우고 다시 돌린다 — runbook 「표식만 남았을 때」" 3
   for t in raw_observation notice; do
     want_rows="$(python3 -I -c 'import json,sys
 m=json.load(open(sys.argv[1]))["measurements"]["tables"].get(sys.argv[2])
@@ -1424,7 +1424,7 @@ step_prod_verify() {
   fi
 
   # **한 세션에서 한 번에 잰다**(cr R3-6). 앞 판은 3.15M 키를 네 세션에 밀어넣어 왕복이 넷이고 실패
-  # 기회도 넷이었다. 지금은 반입 키와 반입 전 공고 해시를 한 번 올리고 질의 여섯을 함께 돈다.
+  # 기회도 넷이었다. 지금은 반입 키와 반입 전 공고 해시를 한 번 올리고 질의 아홉을 함께 돈다.
   local m
   m="$(_prod_verify_measure "$at")" \
     || _die "검증 질의가 실패했다 — 판정 불가(아무것도 바꾸지 않았다)" 3
@@ -1526,7 +1526,7 @@ _m_val() {
   printf '%s\n' "$1" | awk -v k="$2" '$1==k {sub("^"k" ",""); print; exit}'
 }
 
-# **한 세션 · 한 번의 키 전송**(cr R3-6). 반입 키와 반입 전 공고 해시를 올린 뒤 질의 여섯을 돈다.
+# **한 세션 · 한 번의 키 전송**(cr R3-6). 반입 키와 반입 전 공고 해시를 올린 뒤 질의 아홉을 돈다.
 # 운영 쪽 쓰기는 TEMP 표 둘뿐이고 세션이 끝나면 사라진다.
 _prod_verify_measure() {
   local at="$1"
