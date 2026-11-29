@@ -3,7 +3,7 @@
 ```
 base:      79873c55293121c85e1503d3f00e2942cba43457
 공유 원천:  82408c2cc7c72ea01c9d6fc9a634a8fc5298569a   # milestone-16.md **한 파일만** 이 커밋에서 복원한다
-실측 HEAD:  b11c01de2e5836cccdb0957ad98fd51c6516759f   # 이 slice 의 마지막 산출물 커밋
+실측 HEAD:  2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4   # 이 slice 의 마지막 산출물 커밋
 ```
 
 **range revert 가 아니라 in_scope 경로 한정 복원이다.** 이 slice 의 커밋 집합은 range 가 아니라
@@ -47,7 +47,7 @@ git restore --source=82408c2cc7c72ea01c9d6fc9a634a8fc5298569a --staged --worktre
 ## 2. 복원 목록은 기계 산출이다
 
 ```bash
-git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..b11c01de2e5836cccdb0957ad98fd51c6516759f
+git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4
 ```
 
 그 출력의 경로 **전부**가 위 두 pathspec 에 덮이는지 본다(선언에만 있는 경로는 무해하고, **산출에만
@@ -55,13 +55,18 @@ git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..b11c01de2e5836c
 
 ## 3. 실측 (버릴 clone · 2026-11-29)
 
-실측 clone 은 `git clone --local` 로 뜨고 `b11c01de2` 를 체크아웃한 뒤 위 두 명령을 돌렸다. 공유 트리는
+실측 clone 은 `git clone --local` 로 뜨고 `2d6f4056f` 를 체크아웃한 뒤 위 두 명령을 돌렸다. 공유 트리는
 건드리지 않았다.
+
+**이 자리에서 두 번 쟀다.** 첫 실측은 `b11c01de2`(그때의 마지막 산출물 커밋)에서 돌았고, 그 뒤 전건
+`check` 가 잡은 detekt·ktlint 를 고치는 커밋 둘이 **base 에 이미 있는 파일**
+(`JdbcOpeningRawAxisSource.kt`)을 다시 만졌다 — 그러면 앞 실측은 되돌림 대상이 움직인 뒤의 것이라
+무효다(§4 의 술어가 그것을 잡는다). 아래 표는 **재실측**이다.
 
 | 걸음 | 결과 |
 |---|---|
 | ① 명령 종료 | 두 `restore` 모두 `0` |
-| ② D/M 계수 | `D` 4 · `M` 18 (22 = 기계 산출의 경로 수와 같다) |
+| ② D/M 계수 | `D` 6 · `M` 18 (24 = 기계 산출의 경로 수와 같다) |
 | ③ 트리 동일성 | `git diff --quiet <base> -- <in_scope>` **빈 diff** · `git diff --quiet <공유 원천> -- milestone-16.md` **빈 diff** |
 | ③ 내 표지 0 | 복원된 `milestone-16.md` 에서 16A 결과 문단의 표지 줄 **0** |
 | ③ 남의 표지 보존 | 같은 파일에서 16A0 종결 문단의 표지 줄 **1** |
@@ -79,8 +84,8 @@ git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..b11c01de2e5836c
 되돌림 대상이 움직였는가**다.
 
 ```bash
-git diff --name-only b11c01de2e5836cccdb0957ad98fd51c6516759f..<판정 SHA> -- <위 두 pathspec>
-git rev-list --merges b11c01de2e5836cccdb0957ad98fd51c6516759f..<판정 SHA>
+git diff --name-only 2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4..<판정 SHA> -- <위 두 pathspec>
+git rev-list --merges 2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4..<판정 SHA>
 ```
 
 빈 출력이면 유효하다. **한 줄이라도 나오면, 나온 경로가 전부 `reports/evidence/m16/16a/` 아래의

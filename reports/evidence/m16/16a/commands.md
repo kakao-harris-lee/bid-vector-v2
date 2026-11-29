@@ -183,6 +183,31 @@ argv** 로 잰다.
 2. **차단과 쿼터가 같은 종료 코드** — 러너를 바꾸지 않고 닫았다. 가를 수 있는 자리가 멈춤 줄 하나이고,
    래퍼가 그것을 읽어 `8` 로 낸다. 문면 의존이므로 가드가 그 어휘를 러너 소스와 대조한다(§4).
 
+## 6.5 전건 `check` 가 잡은 둘
+
+전건을 마지막 HEAD 에서 돌려 **두 자리**가 나왔고 둘 다 고쳤다. 기록하는 이유는 하나가 **이 slice 의
+산출물이 아니고 다시 생길 수 있기** 때문이다.
+
+1. **`:adapters:detekt` 3 건**(이 slice 의 것) — 식별 걸음의 판독 루프가 `continue` 둘로 갈래를 흩었고
+   (`LoopWithTooManyJumpStatements`) JDBC 자리 인자 둘이 수로 박혀 있었다(`MagicNumber`). 세 갈래를 한
+   `when` 으로 모으고 자리 인자 넷에 이름을 줬다 — 거동 무변경이고, 이름은 **배열 둘이 맞바뀌어 꽂히는
+   편집**(그 run 은 쌍 비교가 아무것도 맞추지 못해 조용히 0 행을 읽는다)을 읽는 사람에게 보이게 한다.
+
+2. **`:adapters:ktlintMainSourceSetCheck`**(이 slice 의 것 · **둘째 라운드**) — 위 ①의 `when` 이 두 ktlint
+   규칙과 어긋났고(`when-entry-bracing`·`blank-line-between-when-conditions`), `ktlintFormat` 이 맞춘 꼴이
+   `else -> { Unit }` 가 되자 **`allWarningsAsErrors` 가 「쓰이지 않는 식」으로 거부**했다 — 두 lint
+   가족과 컴파일러가 서로 다른 것을 요구하는 자리다. 그 갈래를 **빈 블록 + 사유 주석**으로 뒀다.
+   **배운 순서**: 그 파일이 닿는 게이트(adapters 의 ktlint·detekt·size·unusedImport·sourceLanguage·
+   typeShape·cpd·표적 test, 그 뒤 전 모듈 ktlint·detekt)를 **전건 앞에** 돌리면 한 번에 받는다 —
+   40 분 전건을 두 번 태운 뒤에 그렇게 했다.
+
+3. **`:app:sourceLanguageGate`**(이 slice 의 것이 **아니다**) — 이 세션의 OMC 훅 층이
+   `app/src/main/kotlin/bidvector/app/.omc/state/sessions/<세션>/` 에 advisory 스로틀 상태 342 바이트를
+   썼다. 그 자리는 `.gitignore` 아래라 **`git status` 는 깨끗한데** 이 게이트는 파일 시스템을 훑으므로
+   보았다(「게이트는 추적 전엔 눈이 없다」의 **반대쪽** 꼴이다 — 추적되지 않아도 보는 게이트가 있다).
+   치웠고, Kotlin 모듈 **열셋의 `src` 트리 전부**를 `kt`·`kts`·`md`·`resources` 밖의 파일로 다시 훑어
+   비었음을 확인했다. **다시 생길 수 있다** — 전건을 돌리기 전에 그 훑기를 한 번 하는 것이 값싸다.
+
 ## 7. 알려진 제한
 
 1. **밀림.** 전수 캠페인은 한 주를 4~6 일에 받고 새 성숙 주는 7 일마다 온다 — 틀이 큰 주가 이어지면
