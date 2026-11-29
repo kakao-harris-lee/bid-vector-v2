@@ -456,7 +456,15 @@ describe('러너 계수 등식', () => {
     expect(expectation.promotion.groupsRead).toBe(sampled.length);
     // **표본 밖 갈래는 구조적으로 0** 이고, 그래서 항등식이 `읽은 묶음 == 승격` 으로 좁아진다.
     expect(expectation.promotion.outsideSample, '질의가 표본 밖을 읽지 않으므로 그 갈래에 셀 것이 없다').toBe(0);
-    expect(expectation.promotion.promoted + expectation.promotion.outsideSample).toBe(sampled.length);
+    // 앞 판의 셋째 줄은 `promoted + outsideSample == sampled.length` 라는 **합의 꼴**이었다 — 바로 위에서
+    // `outsideSample` 을 0 으로 못박았으므로 그 합은 `promoted == sampled.length` 와 같고, 합의 꼴은 있지도
+    // 않은 교차 대조를 암시한다(vr r2 G4). 같은 내용을 **직접** 적는다.
+    //
+    // 이 묶음의 세 단언이 재는 것은 「기대가 **설계에서** 유도된다」다 — 기대 함수의 내부가 아니라 설계의
+    // `promoted` 표지에서 같은 규칙을 **다른 코드 경로로** 다시 세운다. 그래서 기대를 `withAxis` 전부로
+    // 되돌리는 편집(CI 를 붉게 만든 그 꼴)이 여기서 선다. 러너 실측과의 대조는 여정이
+    // `assertRunnerCounts` 로 한다.
+    expect(expectation.promotion.promoted).toBe(sampled.length);
     // **비공허 대조** — 설계에 표본 **밖** 공고가 실제로 있다(그러지 않으면 위 0 이 「밖이 없어서 0」과
     // 구별되지 않는다). 그 공고들이 읽히지 않는 것이 이 등식의 내용이다.
     expect(
