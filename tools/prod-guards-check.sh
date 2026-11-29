@@ -1955,6 +1955,42 @@ for _um in 0000 0077 0022; do
   fi
 done
 unset _um _pm _lm
+
+# ── gid 등식 — 공유 술어가 개찰 갈래에서도 선다(라벨까지) ──────────────────────
+# 완료 기준 1 의 「15V 술어 재사용 — **운영 gid 구성 포함**」. 공고 갈래가 같은 축을 이미 재지만 그것은
+# **같은 코드의 다른 호출**이고, 이 갈래가 재는 것은 ⓐ 그 호출이 실제로 걸리는가 ⓑ **라벨이 갈래마다
+# 다른가**다. ⓑ 가 없으면 공유 술어가 라벨을 받지 않고 한 갈래의 문면을 둘에 쓰는 변이가 초록이다 —
+# 그러면 개찰 갈래의 처방이 운영자에게 엉뚱한 자리(달 디렉터리)를 가리킨다.
+_op_gid_reject() { # <이름> <어느 층> <기대 문면>
+  local name="$1" which="$2" want="$3"
+  _op_reset
+  install -d -m 2700 "$OP_BRANCH"
+  install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+  chgrp "$COL_ALT_GID" "$which"
+  _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+  _expect_rc 3 "개찰수집 — gid 불일치 ${name}: 수집하지 않는다"
+  _expect_text "$want" "개찰수집 — gid 불일치 ${name}: 그 문면이 group 등식 축의 것이다"
+  _expect_no_log ' run --rm' "개찰수집 — gid 불일치 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+_op_gid_reject '조상' "$OP_BRANCH" '갈래 디렉터리의 group 이 실행 상태 root 의 group 과 다르다'
+_op_gid_reject '잎' "$OP_BRANCH/$OP_FIRST_WEEK" '주 디렉터리의 group 이 실행 상태 root 의 group 과 다르다'
+_expect_no_text '달 디렉터리의 group' "개찰수집 — 잎 문면이 **이 갈래의 라벨**을 쓴다(공고 갈래의 「달」이 아니다)"
+# **기준값이 `id -g` 가 아니라 root 의 gid 임을 가른다**(공고 갈래의 같은 축과 같은 사유) — root 를 보조
+# group 으로 세우면 두 층이 그 gid 를 물려받고, 기준값을 `id -g` 로 바꾸는 변이는 불일치로 선다.
+_op_reset
+chgrp "$COL_ALT_GID" "$RSROOT"
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 0 "개찰수집 — root 의 gid 가 호출자 primary 와 다를 때도 수집한다(기준값은 root 의 gid 다)"
+_op_alt_leaf="$(stat -c '%g' "$OP_BRANCH/$OP_FIRST_WEEK" 2>/dev/null || true)"
+if [ "$_op_alt_leaf" = "$COL_ALT_GID" ]; then
+  _ok "개찰수집 — 두 층이 root 의 보조 group(${COL_ALT_GID})을 물려받았다 — 「id -g」 로는 설명되지 않는 값이다"
+else
+  _bad "개찰수집 — 주 디렉터리의 gid 가 ${_op_alt_leaf:-?} 로 root 의 ${COL_ALT_GID} 와 다르다(커널 상속이 서지 않았다)"
+fi
+unset _op_alt_leaf
+chgrp "$(id -g)" "$RSROOT"
+_op_reset
+
 # 거절·미룬 run 은 자리를 남기지 않는다 — 공고 갈래와 같은 전칭이다.
 _op_no_residue() { # <이름> <기대 종료 코드> <env…>
   local name="$1" want="$2"; shift 2
