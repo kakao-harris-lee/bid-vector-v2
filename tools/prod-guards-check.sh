@@ -1790,12 +1790,18 @@ OP_COL_ARGS=("${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FI
 OP_MEMINFO_OK="$T/meminfo-ok"
 OP_MEMINFO_LOWMEM="$T/meminfo-lowmem"
 OP_MEMINFO_LOWSWAP="$T/meminfo-lowswap"
+# **여유분 자체를 재는 값**(변이 실측): 위 둘은 문턱의 **방향**만 재어 `여유분 = 0` 변이가 초록이었다.
+# 5120MB 는 한도 4096 **보다 크고** 문턱 6144 **보다 작다** — 그 한 점이 「여유 2048 이 실제로 더해진다」를
+# 재고, 여유분을 줄이는 변이에서 붉는다.
+OP_MEMINFO_TIGHT="$T/meminfo-tight"
 # 꼴은 `/proc/meminfo` 의 그 두 줄이다(값은 지어낸 것). 넉넉 = 한도 4g + 여유 2g 를 크게 넘는다.
 printf 'MemAvailable:   33554432 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_OK"
 # **모자란 쪽의 값은 두 문턱 사이다** — 3072MB 는 `--promote-mem 4g`(문턱 6144)에는 모자라고
 # `512m`(문턱 2560)에는 넉넉하다. 그 한 값이 아래 음성과 「문턱이 한도의 함수」 양성을 **둘 다** 든다.
 printf 'MemAvailable:    3145728 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_LOWMEM"
-printf 'MemAvailable:   33554432 kB\nSwapFree:         524288 kB\n' > "$OP_MEMINFO_LOWSWAP"
+# swap 쪽도 **문턱 미만이지만 0 이 아닌** 값이다 — `최소 = 0` 변이에서 붉는다.
+printf 'MemAvailable:   33554432 kB\nSwapFree:        1048576 kB\n' > "$OP_MEMINFO_LOWSWAP"
+printf 'MemAvailable:    5242880 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_TIGHT"
 export BIDVECTOR_MEMINFO="$OP_MEMINFO_OK"
 OP_PROM_BASE=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
 OP_PROM_ARGS=("${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
@@ -2256,6 +2262,9 @@ _op_mem_reject() { # <이름> <가짜 meminfo> <기대 문면>
 _op_mem_reject 'available 부족' "$OP_MEMINFO_LOWMEM" 'available 메모리가'
 _op_mem_reject 'swap 여유 부족' "$OP_MEMINFO_LOWSWAP" 'swap 여유가'
 _op_mem_reject '읽을 수 없는 자리' "$T/meminfo-nonexistent" '메모리 정보를 읽지 못했다'
+# **여유분이 실제로 더해진다** — available(5120) > 한도(4096) 인데 문턱(6144)에 못 미쳐 거절이다.
+# 여유분을 줄이는 변이는 이 한 점에서만 붉는다(위 둘은 방향만 재므로 초록이었다 — 변이로 쟀다).
+_op_mem_reject '한도보다는 크고 여유 포함 문턱보다는 작다' "$OP_MEMINFO_TIGHT" 'available 메모리가'
 # **문턱이 한도의 함수임을 잰다** — 같은 가짜에서 한도를 키우면 거절로 바뀐다(상수가 아니다).
 : > "$SHIM_LOG"; RUN_RC=0
 BIDVECTOR_MEMINFO="$OP_MEMINFO_LOWMEM" ./tools/prod-opening-promote.sh "${OP_PROM_BASE[@]}" \
