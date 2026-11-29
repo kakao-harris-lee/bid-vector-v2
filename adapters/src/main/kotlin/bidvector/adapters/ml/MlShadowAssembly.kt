@@ -43,8 +43,10 @@ fun openMlShadow(
             clock = clock,
         )
     // 소요를 재는 시계는 **주입된 시계**다 — test 가 소요를 고정값으로 잴 수 있어야 한다.
-    val recording = ShadowRecordingMlAnalysis(stage, JdbcMlShadowRecordStore(dataSource), clock)
-    return MlShadowHandle(recording, channel)
+    val store = JdbcMlShadowRecordStore(dataSource)
+    val recording = ShadowRecordingMlAnalysis(stage, store, clock)
+    // 손잡이가 저장소도 쥐는 이유는 계수 하나뿐이다(버린 쓰기 수 — `MlShadowHandle.counts` KDoc).
+    return MlShadowHandle(recording, store, channel)
 }
 
 /**

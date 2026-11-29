@@ -33,6 +33,13 @@ data class MlShadowCounts(
     val baseAmountAbsent: Int = 0,
     val probeFailed: Int = 0,
     val recordFailed: Int = 0,
+    /**
+     * `ON CONFLICT … DO NOTHING` 이 **버린** 쓰기의 수(r2 vr R2-F4 · cr A2-L1). 결말 계수에는
+     * 더해졌지만 행이 늘지 않은 횟수다 — 이 칸이 없으면 끝 줄의 계수 합과 표의 행 수가 **조용히**
+     * 어긋난다. 이 칸을 채우는 것은 래퍼가 아니라 **손잡이**다(저장소가 아는 사실이고, port 의
+     * 반환으로 올리면 우회 ⓐ 의 구조적 차단이 약해진다 — `JdbcMlShadowRecordStore.dropped` KDoc).
+     */
+    val recordDuplicate: Int = 0,
     val elapsedMillisTotal: Long = 0,
 )
 

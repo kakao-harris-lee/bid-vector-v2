@@ -14,6 +14,7 @@ import bidvector.workflow.prediction.UnmeasurableReason
 import java.math.BigDecimal
 import java.sql.PreparedStatement
 import java.sql.Types
+import java.util.concurrent.atomic.AtomicInteger
 import javax.sql.DataSource
 
 /**
@@ -39,16 +40,34 @@ import javax.sql.DataSource
 class JdbcMlShadowRecordStore(
     private val dataSource: DataSource,
 ) : MlShadowRecordPort {
+    /**
+     * `DO NOTHING` 이 **버린** 쓰기의 수(r2 vr R2-F4 · cr A2-L1). 「조용히 지나간다」는 멱등의
+     * 성질이지만 **아무 데도 남지 않으면** run 끝 줄의 결말 계수와 표의 행 수가 조용히 어긋난다 —
+     * D-16C-5 의 「다만 조용히 사라지지 않게」가 닿는 자리다.
+     *
+     * **왜 port 의 반환으로 올리지 않는가**: [MlShadowRecordPort] 가 `Unit` 을 내는 것이 우회 ⓐ 의
+     * 구조적 차단이다(기록 결과가 판정으로 흐를 자리가 **타입에 없다**). 반환을 만들면 그 차단이
+     * 「아무도 쓰지 않는다」라는 검사 의존 성질로 약해진다 — r1 이 그 부류의 처방을 걷은 라운드다.
+     * 그래서 수는 **읽기 전용 접근자**로만 나가고, 손잡이가 그것을 끝 줄 계수에 합친다.
+     */
+    private val dropped = AtomicInteger(0)
+
     override fun record(record: MlShadowRecord) {
         dataSource.connection.use { connection ->
             connection.prepareStatement(INSERT_SHADOW_RECORD).use { statement ->
                 statement.bindKeys(record)
                 statement.bindOutcome(record.outcome)
                 statement.setLong(ELAPSED_MILLIS, record.elapsed.toMillis())
-                statement.executeUpdate()
+                // `DO NOTHING` 이 걸리면 영향 행이 0 이다 — 예외가 아니라 이 수가 그 사실을 든다.
+                if (statement.executeUpdate() == 0) {
+                    dropped.incrementAndGet()
+                }
             }
         }
     }
+
+    /** 버린 쓰기의 누적 수 — 손잡이가 끝 줄로 나른다. */
+    fun droppedDuplicates(): Int = dropped.get()
 }
 
 private fun PreparedStatement.bindKeys(record: MlShadowRecord) {

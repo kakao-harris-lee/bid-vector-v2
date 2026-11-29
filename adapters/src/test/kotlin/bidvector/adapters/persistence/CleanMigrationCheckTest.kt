@@ -130,9 +130,9 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
             // elapsed_millis) + release 공백 넷 + **짝 넷**(예측 값 존재 · 비-예측 전부 NULL ·
             // 결말↔사유 어휘 · 계수 둘이 함께). 짝이 넷인 것이 이 표의 요점이다 — 하나로 합치면
             // 그 긴 식 안에서 한 항을 지워도 제약 수가 그대로다.
-            // **r1 cr B-M1 이 둘을 더했다**: 기초금액의 통화·과세 어휘(금액 자체에는 제약을 두지 않는다 —
-            // 음수는 `BaseAmount.init` 이 이미 막고 그 값은 그 타입을 지나서 온다).
-            "ml_shadow_prediction" to 22,
+            // **r1 cr B-M1 이 둘을 더했다**: 기초금액의 통화·과세 어휘. **r2 cr B2-L1 이 셋째**를 더했다 —
+            // 금액의 하한(`uncertainty_sample_size` 와 같은 처분으로 값 타입 불변식을 미러한다).
+            "ml_shadow_prediction" to 23,
         )
 
     @Test

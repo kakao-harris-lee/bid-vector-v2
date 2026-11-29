@@ -25,6 +25,7 @@ import io.grpc.ManagedChannel
  */
 class MlShadowHandle internal constructor(
     private val recording: ShadowRecordingMlAnalysis,
+    private val store: JdbcMlShadowRecordStore,
     private val channel: ManagedChannel,
 ) : AutoCloseable {
     /**
@@ -33,8 +34,15 @@ class MlShadowHandle internal constructor(
      */
     val analysis: MlAnalysisPort get() = recording
 
-    /** run 의 끝 줄이 읽는 스냅숏(D-16C-5) — 값이라 밖에서 계수를 고칠 수 없다. */
-    fun counts(): MlShadowCounts = recording.counts()
+    /**
+     * run 의 끝 줄이 읽는 스냅숏(D-16C-5) — 값이라 밖에서 계수를 고칠 수 없다.
+     *
+     * **두 출처를 여기서 합친다**(r2 vr R2-F4 · cr A2-L1): 결말·실패 계수는 래퍼가 알고, `DO
+     * NOTHING` 이 버린 쓰기의 수는 **저장소만** 안다. 그 수를 기록 port 의 반환으로 올리지 않는
+     * 이유는 우회 ⓐ 다 — `Unit` 반환이 「기록 결과가 판정으로 흐를 자리가 타입에 없다」를 진다.
+     * 합치는 자리를 손잡이로 둔 덕에 그 성질이 그대로 남고, 끝 줄은 한 값만 읽는다.
+     */
+    fun counts(): MlShadowCounts = recording.counts().copy(recordDuplicate = store.droppedDuplicates())
 
     override fun close() {
         channel.shutdownNow()

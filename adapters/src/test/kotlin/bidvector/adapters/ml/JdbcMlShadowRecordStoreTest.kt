@@ -157,6 +157,25 @@ class JdbcMlShadowRecordStoreTest : PersistenceTestSupport() {
     }
 
     /**
+     * **새 어휘 둘도 같은 등식을 받는다**(r2 cr B2-M1). 매퍼가 이 두 칸만 `.name` 을 쓰는데
+     * (persistence 관례 — V1 `notice` 의 세 칸과 같은 꼴) 소진 `when` 이 없으므로 **enum 이 늘거나
+     * 이름이 바뀌는 날 컴파일이 멈추지 않는다**. 그때 CHECK 가 쓰기를 거부하고 래퍼가 접어 그 행만
+     * 조용히 사라진다. 이 두 줄이 그 공백을 메운다 — 컴파일 대신 **test 가** 결정을 강제한다.
+     *
+     * 왼쪽은 enum 전수이고 오른쪽은 DB 의 CHECK 어휘다. 저장을 지나지 않는 이유: 이 두 칸은
+     * `PREDICTED` 행에서만 채워지고 열거 전수를 한 run 에 저장할 수 없다(짝 CHECK 가 막는다).
+     */
+    @Test
+    fun `기초금액 통화 어휘는 DB CHECK 와 enum 전수가 같다`() {
+        Currency.entries.map { it.name }.toSet() shouldBe checkVocabulary("base_amount_currency")
+    }
+
+    @Test
+    fun `기초금액 과세 어휘는 DB CHECK 와 enum 전수가 같다`() {
+        VatTreatment.entries.map { it.name }.toSet() shouldBe checkVocabulary("base_amount_vat")
+    }
+
+    /**
      * **멱등이다**(r1 cr A-L4) — 같은 (run, 계정, 공고)의 둘째 쓰기는 **첫 행을 남기고** 조용히
      * 지나간다(`ON CONFLICT … DO NOTHING`). 앞 판은 평범한 INSERT 라 그 둘째가 예외가 되어 호출자의
      * `recordFailed` 로만 남았다 — 「멱등」이라고 적은 표가 중복 평가에서 행을 잃는 자리였다.
@@ -171,6 +190,31 @@ class JdbcMlShadowRecordStoreTest : PersistenceTestSupport() {
         // 첫 답이 남는다 — 둘째가 덮지 않는다.
         row["outcome"] shouldBe "PREDICTED"
         row["elapsed_millis"] shouldBe 11L
+    }
+
+    /**
+     * **버린 쓰기가 계수에 남는다**(r2 vr R2-F4 · cr A2-L1). 위 test 는 「행이 늘지 않는다」만
+     * 재는데, 그것만으로는 **아무 데도 남지 않는** 쓰기와 구별되지 않는다 — 결말 계수는 올랐고
+     * 행은 없는 상태가 조용히 성립한다. 이 수가 그 차이를 든다.
+     *
+     * 저장소 **하나**를 쓴다(계수가 인스턴스에 산다 — 위 test 처럼 매번 `store()` 를 새로 지으면
+     * 그 수가 0 으로 돌아간다. 출하 경로는 조립이 한 벌을 쥐므로 그쪽이 실제 꼴이다).
+     */
+    @Test
+    fun `DO NOTHING 이 버린 쓰기가 계수로 남는다`() {
+        val account = testAccount()
+        val store = store()
+
+        store.droppedDuplicates() shouldBe 0
+        store.record(recordOf(account, predictedOutcome()))
+        // 첫 쓰기는 버려지지 않는다 — 이 줄이 「언제나 1」과 가른다(음성 대조).
+        store.droppedDuplicates() shouldBe 0
+        store.record(recordOf(account, PricePathOutcome.BaseAmountAbsent))
+        store.droppedDuplicates() shouldBe 1
+
+        // 다른 키의 쓰기는 다시 0 쪽이다 — 수가 모든 쓰기를 세는 것이 아니다.
+        store.record(recordOf(account, predictedOutcome(), number = "20260101999"))
+        store.droppedDuplicates() shouldBe 1
     }
 
     @Test

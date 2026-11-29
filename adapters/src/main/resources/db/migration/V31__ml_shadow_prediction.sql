@@ -92,7 +92,10 @@ CREATE TABLE ml_shadow_prediction (
     -- 율만 적으면 16F 가 「율 대 율」 말고 금액·구간별 오차를 볼 수 없다.
     -- 이름·자료형은 V1 `notice` 의 기초금액 세 칸 관례를 그대로 따른다(같은 값의 다른 표기를 만들지
     -- 않는다). 값은 이미 손에 있다 — 예측에 쓴 그 금액이고 새 조회가 없다.
-    base_amount_won NUMERIC(20, 0),
+    -- **하한을 미러한다**(r2 cr B2-L1) — `uncertainty_sample_size` 와 같은 처분이다. 그 값도 타입을
+    -- 지나서 오지만(`Uncertainty.init`) 하한을 뒀고, 여기만 빼면 같은 파일 안에서 같은 물음에 다른
+    -- 답이 둘 남는다. 상류는 `BaseAmount.init` 의 `requireNonNegative` 다.
+    base_amount_won NUMERIC(20, 0) CHECK (base_amount_won IS NULL OR base_amount_won >= 0),
     base_amount_currency TEXT CHECK (base_amount_currency IN ('KRW')),
     base_amount_vat TEXT CHECK (base_amount_vat IN ('INCLUSIVE', 'EXCLUSIVE', 'UNKNOWN')),
 

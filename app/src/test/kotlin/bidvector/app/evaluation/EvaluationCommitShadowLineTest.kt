@@ -41,6 +41,7 @@ class EvaluationCommitShadowLineTest {
                 baseAmountAbsent = 0,
                 probeFailed = 4,
                 recordFailed = 5,
+                recordDuplicate = 6,
                 elapsedMillisTotal = 1234,
             )
 
@@ -54,7 +55,48 @@ class EvaluationCommitShadowLineTest {
         (finishedAt in 0 until log.written.indexOf(shadowLines.single())) shouldBe true
         shadowLines.single() shouldBe
             "evaluation-commit shadow attempted=7 predicted=2 unmeasurable=3 unavailable=1 " +
-            "samplesUnavailable=1 baseAmountAbsent=0 probeFailed=4 recordFailed=5 elapsedMillis=1234"
+            "samplesUnavailable=1 baseAmountAbsent=0 probeFailed=4 recordFailed=5 " +
+            "recordDuplicate=6 elapsedMillis=1234"
+    }
+
+    /**
+     * 끝 줄의 칸과 계수의 칸이 **짝으로** 붙어 있는가 — 값을 전부 다르게 주고 각 칸이 자기 수를
+     * 들었는지 센다. 위 등식 하나로는 두 칸이 **바뀌어 꽂혀도** 값이 같은 판에서 조용하다
+     * (r2 cr A2-L1 이 칸을 더해 칸 수가 아홉이 된 자리라 이 비공허성이 값싸다).
+     */
+    @Test
+    fun `끝 줄의 칸 아홉이 각자 자기 계수를 든다`() {
+        val log = RecordingCommitLog()
+        val counts =
+            MlShadowCounts(
+                attempted = 11,
+                predicted = 12,
+                unmeasurable = 13,
+                unavailable = 14,
+                samplesUnavailable = 15,
+                baseAmountAbsent = 16,
+                probeFailed = 17,
+                recordFailed = 18,
+                recordDuplicate = 19,
+                elapsedMillisTotal = 20,
+            )
+
+        runnerFor(healthyRuns(accounts = 1), log, noopTermination(), shadowCounts = { counts })
+            .run(DefaultApplicationArguments())
+
+        val line = log.written.single { it.contains("shadow") }
+        listOf(
+            "attempted=11",
+            "predicted=12",
+            "unmeasurable=13",
+            "unavailable=14",
+            "samplesUnavailable=15",
+            "baseAmountAbsent=16",
+            "probeFailed=17",
+            "recordFailed=18",
+            "recordDuplicate=19",
+            "elapsedMillis=20",
+        ).forEach { pair -> line shouldContain pair }
     }
 
     /**
