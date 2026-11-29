@@ -359,21 +359,23 @@ PROBE_ROWS_AFTER=('(1,a)' '(36,v)' '(3,c)' '(3,c)' '(2,B)' '(5,e)' '(6,f)')
 # 꼴의 정의를 **셸 도구로만** 접는다. ① 행 `::text` 를 sha256 hex ② hex 앞 두 자로 묶고 묶음 안을
 # 바이트 순으로 정렬해 개행으로 이어 sha256 ③ `묶음 행수 묶음지문` 줄을 묶음 키 순으로 이어 sha256.
 # 정렬은 `LC_ALL=C` 로 — SQL 쪽 `collate "C"` 와 같은 기준이다.
+# `sha256sum` 의 출력에서 hex 만 떼는 것은 셸 확장으로 한다 — 이 파일에 새 외부 도구를 들이지 않는다.
+_sha256_hex() { local out; out="$(printf '%s' "$1" | sha256sum)"; printf '%s' "${out%% *}"; }
+
 _golden_table_digest() { # <행 ::text>…
-  local r h key n bh prev outer=""
+  local r h key n prev outer=""
   declare -A buckets=()
   for r in "$@"; do
-    h="$(printf '%s' "$r" | sha256sum | cut -d' ' -f1)"
+    h="$(_sha256_hex "$r")"
     key="${h:0:2}"
     prev="${buckets[$key]-}"
     buckets[$key]="${prev:+$prev$'\n'}$h"
   done
   while IFS= read -r key; do
     n="$(printf '%s\n' "${buckets[$key]}" | wc -l)"
-    bh="$(printf '%s' "$(printf '%s\n' "${buckets[$key]}" | LC_ALL=C sort)" | sha256sum | cut -d' ' -f1)"
-    outer="${outer:+$outer$'\n'}${key} ${n} ${bh}"
+    outer="${outer:+$outer$'\n'}${key} ${n} $(_sha256_hex "$(printf '%s\n' "${buckets[$key]}" | LC_ALL=C sort)")"
   done < <(printf '%s\n' "${!buckets[@]}" | LC_ALL=C sort)
-  printf '%s' "$outer" | sha256sum | cut -d' ' -f1
+  _sha256_hex "$outer"
 }
 digest_form="$(jq -r 'if (.digestForms | type) == "object" then (.digestForms.tableContent // "없음") else "없음" end' \
   "$WORK/backup/manifest.json")" || _die "백업 manifest 에서 지문 꼴을 읽지 못했다" 1
