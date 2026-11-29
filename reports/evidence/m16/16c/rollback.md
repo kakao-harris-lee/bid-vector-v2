@@ -1,16 +1,20 @@
 # M16 / 16C — 되돌림
 
-복원 원천: `79873c55293121c85e1503d3f00e2942cba43457` (계약의 base SHA · main, PR #213 머지 커밋)
-실측 HEAD: `41fb9178d8458428be6ebb4ec62f0254456700ac`  ← **마지막 산출물 커밋**(evidence 커밋은 그 뒤에 온다)
+복원 원천: `625d7f037e4e51f430cfb405f4dbd2949c6bbfe1` (main, PR #215(16A1) 머지 커밋 — 이 레인이 들였다)
+실측 HEAD: `c628d48e0e535775cb28e0861f2cb6cb50766103`  ← **그 병합 커밋**(= 마지막 산출물 커밋 · evidence 커밋은 그 뒤에 온다)
+
+**원천이 착수 base 가 아니다.** 수정 라운드 1 안에서 main `625d7f037` 을 이 레인에 들였고, 그
+커밋은 같은 공유 파일 넷을 만진 **16A1 의 산출물**을 담고 있다. 착수 base 에서 복원하면 내 것과
+함께 **남의 것까지 지운다** — 그래서 원천은 병합된 그 커밋이다(공유 파일 규율).
 
 **원천을 `origin/main` 으로 쓰지 않는다** — 그 이름은 움직인다. 고정 SHA 하나이고, 그 SHA 에 이
-slice 의 산출물이 **없다**(첫 산출물 커밋이 그 뒤에 온다). 머지 뒤에 되돌릴 일이 생기면 그때는 이
-절차가 아니라 **PR revert** 다.
+slice 의 산출물이 **없다**(⓪ 으로 실측: 첫 산출물 커밋이 그 SHA 의 조상이 아니다). 머지 뒤에
+되돌릴 일이 생기면 그때는 이 절차가 아니라 **PR revert** 다.
 
 ## 코드
 
 ```
-git restore --source=79873c55293121c85e1503d3f00e2942cba43457 --staged --worktree -- \
+git restore --source=625d7f037e4e51f430cfb405f4dbd2949c6bbfe1 --staged --worktree -- \
   workflow/src/main/kotlin/bidvector/workflow/evaluation/ \
   workflow/src/test/kotlin/bidvector/workflow/evaluation/ \
   workflow/src/main/kotlin/bidvector/workflow/prediction/ \
@@ -40,19 +44,26 @@ git restore --source=79873c55293121c85e1503d3f00e2942cba43457 --staged --worktre
 **되돌림 목록은 기계가 낸다** — 라운드마다 다시 산출한다:
 
 ```
-git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..<HEAD> -- <위 경로들>
+git diff --name-status 625d7f037e4e51f430cfb405f4dbd2949c6bbfe1..<HEAD> -- <위 경로들>
 ```
 
 ## 실측 (버릴 clone, 실측 HEAD)
 
 | 축 | 결과 |
 |---|---|
+| ⓪ 원천 전제 | 첫 산출물 커밋 미포함 OK (`git merge-base --is-ancestor` 가 거짓) |
 | ① 되돌림 대상 계수 | 전체 54 · A 23 · M 31 · D 0 |
+| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 27 · 다름 4 · 양쪽에 없음(내 신설) 23 → 센 기준은 **새 원천**이다. 다른 넷은 공유 파일(`config/quality/architecture-policy.properties` · `config/quality/gate-tests.properties` · `docs/discovery/capability-map.md` · `milestone-16.md`)이고, 그래서 ①④ 의 기준이 **새 원천**이다 |
 | ② `git restore` 종료 코드 | 0 |
 | ③ 신설 파일 잔존 | restore 뒤 미추적 **0 건** — **`restore` 가 추가 파일까지 지운다**(`--staged --worktree` 가 그 경로를 원천과 같게 만든다). `git clean` 이 지울 것이 남지 않는다 |
-| ④ 트리 동일성 | base 와 다른 경로 0 건 · 경로별 불일치 0 건 |
+| ④ 트리 동일성 | 원천과 다른 경로 0 건 · 경로별 불일치 0 건 |
 | ⑤ 내 표지 0 | ml_shadow_prediction → 0 파일 · PricePathStage → 0 파일 · MlShadowHandle → 0 파일 · openMlShadow → 0 파일 · ShadowRecordingMlAnalysis → 0 파일 · OpeningResultReader → 0 파일 · JdbcOpeningResultReader → 0 파일 |
-| ⑥ 남의 표지 보존 | V30 파일 present · V 마이그레이션 파일 수 28 · notification_inbox 보존 규칙 1 회 · gate-tests 등재 줄 수 590 |
+| ⑥ 남의 표지 보존 | V30 파일 present · V 마이그레이션 파일 수 28 · notification_inbox 보존 규칙 1 회 · gate-tests 등재 줄 수 596 |
+| ⑥b **16A1 의 표지 보존** | AwardMethodLookup → 1 파일 · DetailSkipTally → 1 파일 · OpeningInstitutionalPrefilterTest → 1 파일 · award-method-prefilter → 4 파일 · award-method-prefilter.properties present |
+
+⑥b 가 이 라운드의 새 축이다 — 복원이 **같은 경로를 만진 남의 산출물을 지우지 않는가**. 「내 표지
+0」만 세면 그 질문에 답하지 못한다(원천을 착수 base 로 두면 ⑤ 는 그대로 0 이고 ⑥b 가 0 이 된다 —
+그것이 공유 파일 규율이 막는 사고다).
 
 ⑥ 의 마이그레이션 수가 **복원이 V31 을 지웠다는 증거**다 — 같은 셈이 실측 HEAD 에서는 29 이고
 복원 뒤에는 그보다 하나 적다(수 둘을 같은 명령으로 세어 비교했다 · 「내 것만 사라지고 남의 것은
