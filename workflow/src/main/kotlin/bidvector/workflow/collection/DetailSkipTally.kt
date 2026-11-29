@@ -5,6 +5,7 @@ import bidvector.procurement.CollectionReferenceDate
 import bidvector.procurement.CollectionRunMeta
 import bidvector.procurement.CollectionRunStore
 import bidvector.procurement.DetailFetchSkipReason
+import bidvector.procurement.InstitutionalExclusion
 import bidvector.procurement.SourceEndpoint
 import java.time.Instant
 
@@ -19,6 +20,17 @@ import java.time.Instant
 data class DetailSkipCounts(
     val ageGate: Int,
     val recheckGate: Int,
+    /**
+     * 제도 사유로 **부르지 않은 호출 수**(M16/16A1) — 축 단위다. 회계 열이 답하는 물음(「이번 스윕이
+     * 부르지 않은 호출이 몇인가」)의 단위가 그것이므로 형제 둘과 같은 칸에 실린다.
+     */
+    val institutionalAxes: Int = 0,
+    /**
+     * 제도 사유로 상세를 **한 축도 부르지 않은 공고 수**, 사유별(M16/16A1 D-16A1-2) — 「표본 = 사전
+     * 제외 + 상세 + 미시도」가 닫히는 축은 공고 단위이고 호출 단위가 아니다. 공고 하나가 축 셋·넷을
+     * 건너뛰므로 두 수는 같을 수 없다 — 한 칸으로 접으면 폭포가 닫히지 않는다.
+     */
+    val institutionalNotices: Map<InstitutionalExclusion, Int> = emptyMap(),
 )
 
 /**
@@ -32,20 +44,46 @@ internal class DetailSkipTally {
     private val byAxis = mutableMapOf<SourceEndpoint, Int>()
     private var ageGate = 0
     private var recheckGate = 0
+    private var institutionalAxes = 0
+    private val institutionalNotices = mutableMapOf<InstitutionalExclusion, Int>()
 
+    /**
+     * 축 하나의 건너뜀 — 공고 단위로 **한 번만** 세야 하는 사유는 돌려준다. 두 계수가 한 판독에서
+     * 나오므로 사유를 다시 꺼내는 다운캐스트가 없고, 소진 `when` 이 사유가 늘면 이 자리를 가리킨다.
+     */
     fun record(
         endpoint: SourceEndpoint,
         reason: DetailFetchSkipReason,
-    ) {
-        when (reason) {
-            DetailFetchSkipReason.AlreadyHeld -> return
-            is DetailFetchSkipReason.AgeGateNotPassed -> ageGate++
-            is DetailFetchSkipReason.RecheckGateNotPassed -> recheckGate++
-        }
+    ): InstitutionalExclusion? {
+        val institutional =
+            when (reason) {
+                DetailFetchSkipReason.AlreadyHeld -> return null
+                is DetailFetchSkipReason.InstitutionallyExcluded -> {
+                    institutionalAxes++
+                    reason.exclusion
+                }
+
+                is DetailFetchSkipReason.AgeGateNotPassed -> {
+                    ageGate++
+                    null
+                }
+
+                is DetailFetchSkipReason.RecheckGateNotPassed -> {
+                    recheckGate++
+                    null
+                }
+            }
         byAxis[endpoint] = (byAxis[endpoint] ?: 0) + 1
+        return institutional
     }
 
-    fun counts(): DetailSkipCounts = DetailSkipCounts(ageGate, recheckGate)
+    /** 공고 하나를 사유에 센다 — 부르는 쪽이 공고마다 한 번만 부른다. */
+    fun recordNotice(exclusion: InstitutionalExclusion) {
+        institutionalNotices[exclusion] = (institutionalNotices[exclusion] ?: 0) + 1
+    }
+
+    fun counts(): DetailSkipCounts =
+        DetailSkipCounts(ageGate, recheckGate, institutionalAxes, institutionalNotices.toMap())
 
     /**
      * 축마다 한 줄 — 건너뜀은 **호출이 아니므로** 받은 항목도 걸은 쪽도 0 이다. 줄 자체가 0 이면 적지

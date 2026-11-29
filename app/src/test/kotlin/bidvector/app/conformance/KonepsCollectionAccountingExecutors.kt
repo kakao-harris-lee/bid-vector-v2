@@ -1,9 +1,13 @@
 package bidvector.app.conformance
 
+import bidvector.procurement.AwardMethodAxis
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectionAccounting
 import bidvector.procurement.CollectionDropReason
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
+import bidvector.procurement.InstitutionalAxis
+import bidvector.procurement.KONEPS_AWARD_METHOD_PREFILTER
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.decideDetailFetch
@@ -16,6 +20,13 @@ import java.time.Instant
  * (D-6G2d-8 ⓒ). 값은 `DetailFetchGates` 가 요구하는 최소 유효값 위의 아무 값이면 된다.
  */
 private const val CONFORMANCE_AXIS_RETRY_LIMIT = 3
+
+/**
+ * 같은 이유로 제도 거르기 축도 이 vector 들의 축이 아니다(M16/16A1) — 「묻지 않았다」로 두면 019~027 이
+ * 재는 전이가 그대로다. 그 거동은 `AwardMethodPrefilterTest`·개찰 수집 test 가 잰다.
+ */
+private val CONFORMANCE_NOT_CONSULTED =
+    InstitutionalAxis(AwardMethodAxis.NotConsulted, BusinessDivision.CONSTRUCTION)
 
 /**
  * 잔여 일괄 ② — `koneps-collection` 의 회계·조회 가치·resultCode 축(019~027).
@@ -43,6 +54,9 @@ private fun detailFetchReasonToken(decision: DetailFetchDecision): String? =
                 is bidvector.procurement.DetailFetchSkipReason.AlreadyHeld -> "AlreadyHeld"
                 is bidvector.procurement.DetailFetchSkipReason.AgeGateNotPassed -> "AgeGateNotPassed"
                 is bidvector.procurement.DetailFetchSkipReason.RecheckGateNotPassed -> "RecheckGateNotPassed"
+                // M16/16A1 — 이 vector 들은 제도 축을 묻지 않으므로 이 갈래로 오지 않는다. 소진
+                // `when` 이라 사유가 늘면 컴파일이 이 자리를 가리킨다 — 어휘를 적어 두는 것이 그 뜻이다.
+                is bidvector.procurement.DetailFetchSkipReason.InstitutionallyExcluded -> "InstitutionallyExcluded"
             }
         }
     }
@@ -160,6 +174,7 @@ private fun case024(input: JsonNode): Map<String, Any?> {
             policy.path("ageGateHours").asLong(),
             policy.path("recheckGateHours").asLong(),
             axisRetryLimit = CONFORMANCE_AXIS_RETRY_LIMIT,
+            awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER,
         )
     val notice = input.path("notice")
     val noticeId = noticeIdFrom(notice)
@@ -172,6 +187,7 @@ private fun case024(input: JsonNode): Map<String, Any?> {
             lastCheckedAt = null,
             now = Instant.parse(input.path("now").asString()),
             gates = gates,
+            institutionalAxis = CONFORMANCE_NOT_CONSULTED,
         )
     return mapOf(
         "decision" to detailFetchDecisionToken(decision),
@@ -188,6 +204,7 @@ private fun case025(input: JsonNode): Map<String, Any?> {
             policy.path("ageGateHours").asLong(),
             policy.path("recheckGateHours").asLong(),
             axisRetryLimit = CONFORMANCE_AXIS_RETRY_LIMIT,
+            awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER,
         )
     val notice = input.path("notice")
     val noticeId = noticeIdFrom(notice)
@@ -197,7 +214,16 @@ private fun case025(input: JsonNode): Map<String, Any?> {
     val sweepResults =
         input.path("sweeps").values().map { sweep ->
             val now = Instant.parse(sweep.path("now").asString())
-            val decision = decideDetailFetch(noticeId, CONFORMANCE_KEY_HASH, false, openedAt, lastCheckedAt, now, gates)
+            val decision = decideDetailFetch(
+                    noticeId,
+                    CONFORMANCE_KEY_HASH,
+                    false,
+                    openedAt,
+                    lastCheckedAt,
+                    now,
+                    gates,
+                    CONFORMANCE_NOT_CONSULTED,
+                )
             val isFetch = decision is DetailFetchDecision.Fetch
             if (isFetch) {
                 totalFetch++

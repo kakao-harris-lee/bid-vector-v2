@@ -3,6 +3,7 @@ package bidvector.app.wiring
 import bidvector.adapters.koneps.KonepsSourceConfig
 import bidvector.adapters.koneps.ServiceKey
 import bidvector.adapters.koneps.konepsOpeningResultSourceByNoticeDate
+import bidvector.adapters.persistence.JdbcAwardMethodSource
 import bidvector.adapters.persistence.JdbcCollectedAxisStore
 import bidvector.adapters.persistence.JdbcCollectionRunStore
 import bidvector.adapters.persistence.JdbcRawObservationStore
@@ -21,6 +22,7 @@ import bidvector.procurement.CallBudgetLedger
 import bidvector.procurement.CollectedAxisStore
 import bidvector.procurement.CollectionReferenceDate
 import bidvector.procurement.OpeningResultSourcePort
+import bidvector.workflow.collection.AwardMethodLookup
 import bidvector.workflow.collection.CollectOpeningResultsUseCase
 import bidvector.workflow.collection.CollectionRange
 import bidvector.workflow.collection.CollectionSourceName
@@ -163,6 +165,24 @@ open class OpeningCollectionWiring {
         return OpeningCollectionSources(sources)
     }
 
+    /**
+     * 상세 전 제도 거르기(M16/16A1 D-16A1-4) — **켜짐·꺼짐이 타입이다.** 꺼진 쪽은 포트를 쥐지 않으므로
+     * 「꺼졌는데 DB 를 읽는다」가 생길 자리가 없고, 술어가 어느 공고도 거르지 않아 거동이 지금과 같다.
+     */
+    @Bean
+    open fun awardMethodLookup(
+        dataSource: DataSource,
+        range: CollectionRange,
+        properties: OpeningCollectionProperties,
+    ): AwardMethodLookup =
+        if (properties.detailPrefilter) {
+            AwardMethodLookup.Enabled(
+                JdbcAwardMethodSource(dataSource, collectionPolicyAt(CollectionReferenceDate(range.to))),
+            )
+        } else {
+            AwardMethodLookup.Disabled
+        }
+
     @Bean
     open fun collectOpeningResultsUseCase(
         dataSource: DataSource,
@@ -172,6 +192,7 @@ open class OpeningCollectionWiring {
         runState: RunStateDirectory,
         release: ReleaseIdentifier,
         clock: Clock,
+        awardMethods: AwardMethodLookup,
     ): CollectOpeningResultsUseCase {
         val policy = collectionPolicyAt(CollectionReferenceDate(range.to))
         return CollectOpeningResultsUseCase(
@@ -184,6 +205,7 @@ open class OpeningCollectionWiring {
             sampleList = runState.sampleList,
             attempts = runState.attempts,
             clock = clock,
+            awardMethods = awardMethods,
         )
     }
 

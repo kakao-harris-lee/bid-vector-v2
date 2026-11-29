@@ -44,6 +44,12 @@ internal class MockOpeningKonepsHttp(
     private val failOpeningCompleteSecondPageOnce: Boolean = false,
     /** 쪽 크기 판(D-6G2f-3) — 기본은 요청의 `numOfRows` 를 **무시하는** 기존 판이다. */
     private val paging: MockPagingMode = MockPagingMode(),
+    /**
+     * 공고 목록 행의 낙찰방법명을 **순번마다** 바꾼다(M16/16A1) — 비어 있으면 전 공고가
+     * [DEFAULT_AWARD_METHOD_NAME] 다(기존 판 그대로). 사전 거르기를 재는 판만 넣는다: 기존 판들의
+     * 골든·계수는 이 값에 달려 있으므로 **기본을 바꾸지 않는다**.
+     */
+    private val awardMethodNames: Map<Int, String> = emptyMap(),
 ) : AutoCloseable {
     private val secondPageFailurePending = AtomicBoolean(failOpeningCompleteSecondPageOnce)
     private val throttled = CopyOnWriteArrayList<String>()
@@ -298,7 +304,7 @@ internal class MockOpeningKonepsHttp(
         "bidNtceNm" to "합성 공고 $index",
         "sucsfbidLwltRate" to "87.745",
         "sucsfbidMthdCd" to "낙030001",
-        "sucsfbidMthdNm" to "적격심사제",
+        "sucsfbidMthdNm" to (awardMethodNames[index] ?: DEFAULT_AWARD_METHOD_NAME),
         "sucsfbidMthdAppStd" to "조달청 기준",
         "pubPrcrmntClsfcNo" to "81112200",
         "dminsttCd" to "6110000",
@@ -439,6 +445,12 @@ private fun newNonce(): String =
         .toString()
         .take(NONCE_LENGTH)
         .uppercase()
+
+/**
+ * 기존 판 전부가 쓰는 낙찰방법명 — 적격심사 계열이라 사전 거르기 술어에 **걸리지 않는다**. 골든과
+ * 계수가 이 값에 달려 있으므로 거르기를 재는 판만 순번별로 덮는다(M16/16A1).
+ */
+internal const val DEFAULT_AWARD_METHOD_NAME = "적격심사제"
 
 private const val NONCE_LENGTH = 8
 

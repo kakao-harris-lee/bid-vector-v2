@@ -11,8 +11,21 @@ import java.time.Instant
 private const val TEST_KEY_HASH = "69319a9b03a9d88f35d363e669aff8ee6d36d64973c678594b5ab57b077bb7a6"
 
 private val NOTICE_ID = NoticeId(NoticeNumber.of("20260101001"), NoticeRound.of("000"))
-private val GATES = DetailFetchGates(ageGateHours = 24, recheckGateHours = 48, axisRetryLimit = 3)
+private val GATES =
+    DetailFetchGates(
+        ageGateHours = 24,
+        recheckGateHours = 48,
+        axisRetryLimit = 3,
+        awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER,
+    )
 private val OPENED_AT = Instant.parse("2026-09-01T00:00:00Z")
+
+/** 이 test 들의 축은 창 둘이다 — 제도 거르기는 「묻지 않았다」로 두어 기존 전이가 그대로 재진다. */
+private val NOT_CONSULTED = InstitutionalAxis(AwardMethodAxis.NotConsulted, BusinessDivision.CONSTRUCTION)
+
+/** 걸리는 축 — 공사 공고의 방법명이 소액수의견적이다. */
+private val SMALL_SUM_AXIS =
+    InstitutionalAxis(AwardMethodAxis.Named("소액수의견적"), BusinessDivision.CONSTRUCTION)
 
 /** ⑪ COL-03 — 「무엇을 언제 조회할 가치가 있는가」라는 순수 술어. */
 class DetailFetchTest {
@@ -27,16 +40,62 @@ class DetailFetchTest {
                 lastCheckedAt = null,
                 now = OPENED_AT,
                 gates = GATES,
+                institutionalAxis = NOT_CONSULTED,
             )
 
         decision shouldBe DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
+    }
+
+    /**
+     * M16/16A1 계약 갱신 ① — **「이미 받음」이 제도 사유보다 먼저다.** 이미 받은 축은 백오프가 아니라
+     * 이어 돌기의 정상 결론이고 회계가 세지 않는다. 거르기를 앞에 두면 그 축들이 거르기 계수로 들어와
+     * 계수가 **수집 이력에 따라** 달라진다.
+     */
+    @Test
+    fun `이미 받은 축은 제도 사유보다 먼저 AlreadyHeld 다`() {
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, true, OPENED_AT, null, OPENED_AT, GATES, SMALL_SUM_AXIS)
+
+        decision shouldBe DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
+    }
+
+    /**
+     * M16/16A1 계약 갱신 ① — **제도 사유가 두 창보다 먼저다.** 창은 「아직 부를 때가 아니다」라는 일시적
+     * 사실이고 제도 사유는 영구적이다. 창이 먼저 발화하면 영구 사실이 일시 사유로 계수되어, 운영자가
+     * 「기다리면 받는다」로 읽는다.
+     */
+    @Test
+    fun `제도 사유는 age-gate 미만이어도 InstitutionallyExcluded 다`() {
+        val now = OPENED_AT.plus(Duration.ofHours(1))
+
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, now, GATES, SMALL_SUM_AXIS)
+
+        decision shouldBe
+            DetailFetchDecision.Skip(
+                DetailFetchSkipReason.InstitutionallyExcluded(InstitutionalExclusion.SMALL_SUM_QUOTE),
+            )
+    }
+
+    @Test
+    fun `제도 사유는 recheck-gate 미만이어도 InstitutionallyExcluded 다`() {
+        val lastChecked = OPENED_AT.plus(Duration.ofHours(30))
+        val now = lastChecked.plus(Duration.ofHours(10))
+
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, SMALL_SUM_AXIS)
+
+        decision shouldBe
+            DetailFetchDecision.Skip(
+                DetailFetchSkipReason.InstitutionallyExcluded(InstitutionalExclusion.SMALL_SUM_QUOTE),
+            )
     }
 
     @Test
     fun `age-gate 미만 경과는 AgeGateNotPassed 로 건너뛴다`() {
         val now = OPENED_AT.plus(Duration.ofHours(23))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, now, GATES)
+        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, now, GATES, NOT_CONSULTED)
 
         decision.shouldBeInstanceOf<DetailFetchDecision.Skip>()
         decision.reason.shouldBeInstanceOf<DetailFetchSkipReason.AgeGateNotPassed>()
@@ -46,7 +105,7 @@ class DetailFetchTest {
     fun `age-gate 를 넘긴 뒤 정확히 Fetch 다`() {
         val now = OPENED_AT.plus(Duration.ofHours(24))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, now, GATES)
+        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, now, GATES, NOT_CONSULTED)
 
         decision shouldBe DetailFetchDecision.Fetch(NOTICE_ID, TEST_KEY_HASH)
     }
@@ -56,7 +115,7 @@ class DetailFetchTest {
         val lastChecked = OPENED_AT.plus(Duration.ofHours(30))
         val now = lastChecked.plus(Duration.ofHours(10))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES)
+        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
 
         decision.shouldBeInstanceOf<DetailFetchDecision.Skip>()
         decision.reason.shouldBeInstanceOf<DetailFetchSkipReason.RecheckGateNotPassed>()
@@ -67,14 +126,14 @@ class DetailFetchTest {
         val lastChecked = OPENED_AT.plus(Duration.ofHours(30))
         val now = lastChecked.plus(Duration.ofHours(48))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES)
+        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
 
         decision shouldBe DetailFetchDecision.Fetch(NOTICE_ID, TEST_KEY_HASH)
     }
 
     @Test
     fun `Fetch 는 internal 생성자다 — 이 술어 밖에서 조립할 수 없다(우회 8, 컴파일 시점 확인은 procurement 모듈 밖 test 몫)`() {
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, null, null, OPENED_AT, GATES)
+        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, null, null, OPENED_AT, GATES, NOT_CONSULTED)
 
         decision shouldBe DetailFetchDecision.Fetch(NOTICE_ID, TEST_KEY_HASH)
     }
@@ -82,7 +141,7 @@ class DetailFetchTest {
     @Test
     fun `DetailFetchGates 는 음수 시간을 거부한다`() {
         io.kotest.assertions.throwables.shouldThrow<IllegalArgumentException> {
-            DetailFetchGates(ageGateHours = -1, recheckGateHours = 0, axisRetryLimit = 3)
+            DetailFetchGates(-1, 0, axisRetryLimit = 3, awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER)
         }
     }
 
@@ -94,7 +153,7 @@ class DetailFetchTest {
     @Test
     fun `DetailFetchGates 는 재호출 상한 0 을 거부한다 — 정책이 서는 시점에`() {
         io.kotest.assertions.throwables.shouldThrow<IllegalArgumentException> {
-            DetailFetchGates(ageGateHours = 24, recheckGateHours = 48, axisRetryLimit = 0)
+            DetailFetchGates(24, 48, axisRetryLimit = 0, awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER)
         }
     }
 }

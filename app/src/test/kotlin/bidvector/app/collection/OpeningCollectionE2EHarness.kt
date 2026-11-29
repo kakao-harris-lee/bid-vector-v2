@@ -135,6 +135,8 @@ internal class OpeningCollectionE2EHarness {
         paging: MockPagingMode = MockPagingMode(),
         reuseRunState: Boolean = false,
         now: Instant? = null,
+        /** 공고 목록 행의 낙찰방법명을 순번마다 바꾼다(M16/16A1) — 사전 거르기를 재는 판만 넣는다. */
+        awardMethodNames: Map<Int, String> = emptyMap(),
         inspect: (ApplicationContext) -> Unit = {},
     ): Pair<List<Int>, MockOpeningKonepsHttp> {
         logs.list.clear()
@@ -154,7 +156,14 @@ internal class OpeningCollectionE2EHarness {
             E2E_FIXED_NOW.set(now)
             if (!reuseRunState) freshRunStateDir()
             val started =
-                mockFor(nonce, throttleOnce, openingCompletePageSize, failOpeningCompleteSecondPageOnce, paging)
+                mockFor(
+                    nonce,
+                    throttleOnce,
+                    openingCompletePageSize,
+                    failOpeningCompleteSecondPageOnce,
+                    paging,
+                    awardMethodNames,
+                )
             mock = started
             context = bootContext(started, extra)
             inspect(context)
@@ -190,6 +199,7 @@ internal class OpeningCollectionE2EHarness {
         openingCompletePageSize: Int,
         failOpeningCompleteSecondPageOnce: Boolean,
         paging: MockPagingMode,
+        awardMethodNames: Map<Int, String>,
     ) = MockOpeningKonepsHttp(
         noticesPerSlot = NOTICES_PER_SLOT,
         bidderName = BIDDER_NAME,
@@ -198,6 +208,7 @@ internal class OpeningCollectionE2EHarness {
         openingCompletePageSize = openingCompletePageSize,
         failOpeningCompleteSecondPageOnce = failOpeningCompleteSecondPageOnce,
         paging = paging,
+        awardMethodNames = awardMethodNames,
     )
 
     /** 기동 속성의 바탕 — test 가 `extra` 로 덮어쓴다. */
