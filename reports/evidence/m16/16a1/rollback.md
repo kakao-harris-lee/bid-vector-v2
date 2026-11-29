@@ -23,15 +23,15 @@ bidvector.opening-collection.detail-prefilter=false   (또는 그 인자를 빼�
 
 착수 base: `79873c55293121c85e1503d3f00e2942cba43457`(main, PR #213 머지 커밋).
 
-**실측 HEAD: `9d8f16918d5e13c6f414f6b85b6698b3849b16e5`** (이 slice 의 마지막 산출물 커밋).
+**실측 HEAD: `9abdc1e5bd50edf5303df6d6a9df7c6d4d4a5fe2`** (이 slice 의 마지막 산출물 커밋 · 수정 라운드 1 뒤).
 
 복원 목록은 `git diff --name-status <base>..HEAD` 의 **기계 산출**이고 라운드마다 다시 산출한다.
-실측 시점의 산출은 **34**(A 10 · M 24)이고, in_scope 문면을 뺀 차집합은 **한 줄**이다 —
+실측 시점의 산출은 **41**(A 14 · M 27)이고, in_scope 문면을 뺀 차집합은 **한 줄**이다 —
 `app/src/test/kotlin/bidvector/archfixture/violating/app/RogueDetailFetchCaller.kt`. 그 한 줄의 사유는
 `commands.md` §8 이 든다(조회 가치 술어의 서명이 늘어 위반 표본이 컴파일되지 않으면 architecture
 게이트의 음성 대조가 서지 않는다). 그 밖의 혼입은 **0** 이다.
 
-### 원천에 있던 파일 24 — 경로 한정 restore
+### 원천에 있던 파일 27 — 경로 한정 restore
 
 ```
 BASE=79873c55293121c85e1503d3f00e2942cba43457
@@ -40,8 +40,9 @@ git restore --source=$BASE --staged --worktree -- $(git diff --name-only --diff-
 
 목록을 손으로 적지 않는다 — 다음 라운드가 만지는 파일이 조용히 빠진다.
 
-**공유 파일 둘**: `config/quality/gate-tests.properties` 와 `config/quality/architecture-policy.properties`
-는 다른 레인도 만진다. **머지 뒤**에 되돌릴
+**공유 파일 다섯**: `config/quality/gate-tests.properties` · `config/quality/architecture-policy.properties` ·
+`docs/discovery/capability-map.md` · `docs/runbook/m6-6g-real-collection.md` · `milestone-16.md` 는 다른
+레인도 만진다(뒤 셋은 수정 라운드 1 에서 들어왔다 — 이 PR 이 #214 보다 먼저 머지된다는 팀장 지시). **머지 뒤**에 되돌릴
 때는 이 파일만 base 가 아니라 **병합된 main 커밋 SHA(고정값 — 움직이는 `origin/main` 이 아니다)** 에서
 복원한다. 전제는 그 SHA 에 이 slice 가 없다는 것이다. base 에서 복원하면 그 사이 머지된 16A 의 등재
 줄까지 함께 지운다. 머지 전이면 base 가 맞다(그 시점의 base 에는 두 레인의 줄이 모두 없다).
@@ -65,10 +66,10 @@ slice 가 처음 만든 소스(거르기 배선 · 포트 구현 · 새 test 들
 | 축 | 결과 |
 |---|---|
 | ① 명령 종료 코드 | `restore` **0** · `git rm`(신설 소스) **0** · `git rm -r`(evidence) **0** |
-| ② D/M 수 | **D 10 · M 24** (신설 열 삭제 · 원천 스물넷 복원) |
+| ② D/M 수 | **D 14 · M 27** (신설 열넷 삭제 · 원천 스물일곱 복원) |
 | ③ `git diff --name-only <base>` | **빈 출력(0 줄) — 트리가 base 와 동일하다** |
-| 내 표지 0 | 술어 파일의 제도 거르기 어휘 **17 → 0** · 게이트 장부의 새 test 등재 **5 → 0** · architecture 정책의 새 등재 **8 → 0** · 신설 파일 잔존 **0** · `16a1/` 디렉터리 **0** |
-| 남의 표지 보존 | 게이트 장부의 16A0 등재 **1** · architecture 정책의 개찰 배선 행 **9** · `reports/evidence/m16/16a0/` **보존** |
+| 내 표지 0 | 술어 파일의 제도 거르기 어휘 **17 → 0** · 게이트 장부의 새 test 등재 **6 → 0** · architecture 정책의 새 등재 **8 → 0** · corpus 파일 **1 → 0** · capability-map 의 `OPEN-16A1-` **6 → 0** · runbook 의 새 키 **1 → 0** · `milestone-16.md` 의 `16A1` **4 → 0** · 신설 파일 잔존 **0** · `16a1/` 디렉터리 **0** |
+| 남의 표지 보존 | 게이트 장부의 16A0 등재 **1** · architecture 정책의 개찰 배선 행 **9** · capability-map 의 `OPEN-16A0-` **3** · `reports/evidence/m16/16a0/` **보존** |
 
 **④ compile · ⑤ test · ⑥ 게이트는 트리 동일성으로 갈음한다.** ③ 이 빈 출력이므로 복원된 트리는
 base 와 **바이트로 같고**, base 는 main 에 병합된 커밋이다(PR #213). 「HEAD 가 초록이다」로 갈음하지
