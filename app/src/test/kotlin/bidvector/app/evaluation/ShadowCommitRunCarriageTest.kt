@@ -3,7 +3,6 @@ package bidvector.app.evaluation
 import bidvector.adapters.evaluation.EvaluationCommitRuns
 import bidvector.adapters.ml.MlShadowHandle
 import bidvector.adapters.ml.openMlShadow
-import bidvector.adapters.notificationinbox.JdbcNotificationAudience
 import bidvector.adapters.notificationinbox.JdbcNotificationInbox
 import bidvector.app.wiring.EvaluationCommitProperties
 import bidvector.app.wiring.EvaluationCommitWiring

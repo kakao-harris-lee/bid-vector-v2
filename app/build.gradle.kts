@@ -109,25 +109,6 @@ dependencies {
 // — Gradle 은 같은 스크립트 안 `dependencies {}` 를 여러 번 받아 누적 적용한다(내용 변경
 // 없음, 크기 축 회피만).
 dependencies {
-    // M16/16C(계약 갱신 ③) — **gRPC 소켓 전송 구현**. `adapters` 가 grpc 좌표를
-    // `implementation` 으로 물어 app 런타임에 **API·stub 은 흐르지만 전송 구현은 흐르지 않았다**
-    // (그 좌표는 adapters 의 test 의존에만 있었다). 지금까지 production 에 채널을 여는 자리가
-    // **0** 이어서 닿지 않은 구멍이고, shadow 가 그 자리를 처음 만든다 — 없으면
-    // `ManagedChannelBuilder.forTarget` 이 빈 생성 시점에 provider 부재로 죽는다.
-    //
-    // `runtimeOnly` 다: app 의 **컴파일** classpath 에 `io.grpc` 를 들이지 않는다(조립 근이
-    // 채널 타입을 쥐지 않는 것이 16C 의 설계 — 손잡이가 `adapters.ml` 안에 있다). 그래서 이 한
-    // 줄은 의존 게이트·전송 표면 등재를 움직이지 않고 **배포물에만** 더해진다.
-    // **BOM 을 함께 건다**(r1 cr A-L5) — 이 좌표는 카탈로그에 버전 없이 등재돼 있고, 앞 판은
-    // `adapters` 의 BOM 제약이 런타임 classpath 로 전파되는 것에 기댔다. 즉 **출하 이미지에 들어가는
-    // 전송 구현의 버전이 다른 모듈의 선언에 달려 있었다**. `platform` 은 제약만 더하고 클래스를
-    // 들이지 않으므로 「조립 근의 컴파일 classpath 에 `io.grpc` 를 넣지 않는다」는 설계와 어긋나지 않는다.
-    runtimeOnly(platform(libs.grpc.bom))
-    runtimeOnly(libs.grpc.netty.shaded)
-    // 조립이 채널을 실제로 여는 자리를 test 가 재려면 같은 구현이 test 런타임에도 있어야 한다.
-    testRuntimeOnly(platform(libs.grpc.bom))
-    testRuntimeOnly(libs.grpc.netty.shaded)
-
     // 위반 fixture 전용 — 금지 가족을 실제로 컴파일해야 게이트가 그것을 잡는지 잴 수 있다.
     testImplementation(libs.jakarta.persistence)
     testImplementation(libs.jakarta.jms)
@@ -315,4 +296,24 @@ val compatibilitySmoke =
 
 tasks.named("check") {
     dependsOn(compatibilitySmoke)
+}
+
+// M16/16C(계약 갱신 ③) — **gRPC 소켓 전송 구현**. `adapters` 가 grpc 좌표를 `implementation` 으로 물어
+// app 런타임에 **API·stub 은 흐르지만 전송 구현은 흐르지 않았다**(그 좌표는 adapters 의 test 의존에만
+// 있었다). production 에 채널을 여는 자리가 **0** 이어서 닿지 않은 구멍이고 shadow 가 그 자리를 처음
+// 만든다 — 없으면 `ManagedChannelBuilder.forTarget` 이 빈 생성 시점에 provider 부재로 죽는다.
+//
+// `runtimeOnly` 인 이유: app 의 **컴파일** classpath 에 `io.grpc` 를 들이지 않는다(조립 근이 채널 타입을
+// 쥐지 않는 것이 16C 의 설계 — 손잡이가 `adapters.ml` 안에 있다). 그래서 의존 게이트·전송 표면 등재를
+// 움직이지 않고 **배포물에만** 더해진다. **BOM 을 함께 거는 이유**(r1 cr A-L5): 이 좌표는 카탈로그에
+// 버전 없이 등재돼 있어 앞 판은 **출하 이미지에 들어가는 전송 구현의 버전이 다른 모듈의 선언**에 달려
+// 있었다. `platform` 은 제약만 더하고 클래스를 들이지 않으므로 위 설계와 어긋나지 않는다.
+//
+// 블록을 가른 이유는 위 두 블록과 같다 — sizeGate 의 함수 50 줄 축이 `.kts` 람다도 잰다.
+dependencies {
+    runtimeOnly(platform(libs.grpc.bom))
+    runtimeOnly(libs.grpc.netty.shaded)
+    // 조립이 채널을 실제로 여는 자리를 test 가 재려면 같은 구현이 test 런타임에도 있어야 한다.
+    testRuntimeOnly(platform(libs.grpc.bom))
+    testRuntimeOnly(libs.grpc.netty.shaded)
 }

@@ -74,7 +74,6 @@ class JdbcOpeningResultRepository(
             statement.executeBatch()
         }
     }
-
 }
 
 /** 복원의 한 자리([selectOpeningResult])가 쓰는 예비가 묶음 조회 — 자리를 그 함수 옆으로 옮겼다. */

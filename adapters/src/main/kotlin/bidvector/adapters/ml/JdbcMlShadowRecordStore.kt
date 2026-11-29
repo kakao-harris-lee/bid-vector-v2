@@ -1,6 +1,8 @@
 package bidvector.adapters.ml
 
 import bidvector.decision.MlUnavailableReason
+import bidvector.sharedkernel.BaseAmount
+import bidvector.sharedkernel.export
 import bidvector.workflow.evaluation.MlShadowRecord
 import bidvector.workflow.evaluation.MlShadowRecordPort
 import bidvector.workflow.evaluation.PricePathOutcome
@@ -8,8 +10,6 @@ import bidvector.workflow.evaluation.SampleTally
 import bidvector.workflow.prediction.BidPredictionOutcome
 import bidvector.workflow.prediction.IntervalSource
 import bidvector.workflow.prediction.ReleaseKind
-import bidvector.sharedkernel.BaseAmount
-import bidvector.sharedkernel.export
 import bidvector.workflow.prediction.UnmeasurableReason
 import java.math.BigDecimal
 import java.sql.PreparedStatement
