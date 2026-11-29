@@ -1,6 +1,7 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.ml.MlShadowHandle
+import bidvector.adapters.ml.UnavailableMlAnalysis
 import bidvector.workflow.strategy.Clock
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -19,10 +20,10 @@ import javax.sql.DataSource
  * `EvaluationCommitWiringTest` 의 부팅 관용구를 그대로 쓴다(사본이 아니라 같은 꼴) — `DataSource`
  * 는 **연결하지 않는** `PGSimpleDataSource` 다. 이 축이 재는 것은 빈의 존재이고 질의가 아니다.
  *
- * **켜짐의 happy path 는 여기서 재지 않는다** — 채널을 실제로 짓는 자리이고 그 전송 구현
- * (`grpc-netty-shaded`)이 app 모듈의 classpath 에 없다. 그 의존의 처분은 계약 밖이라 보고 대상이고
- * (`reports/evidence/m16/16c/commands.md` 「알려진 제한」), 켜짐의 거동 증인은 adapters 쪽
- * (`ShadowRecordingMlAnalysisTest` · `JdbcMlShadowRecordStoreTest`)이 든다.
+ * **켜짐의 조립도 여기서 잰다**(계약 갱신 ③ 이 전송 구현을 들인 뒤) — 손잡이 빈이 선다. 채널은
+ * 게으르게 연결하므로 서빙 없는 주소로도 서고, 이 자리가 재는 것은 연결이 아니라 조립이다. 켜짐의
+ * **거동** 증인은 adapters 쪽(`ShadowRecordingMlAnalysisTest`·`JdbcMlShadowRecordStoreTest`)과
+ * 운반 쪽(`ShadowCommitRunCarriageTest`)이 든다.
  */
 class MlShadowWiringTest {
     @Test
@@ -77,6 +78,21 @@ class MlShadowWiringTest {
         withBoot("bidvector.ml.shadow.enabled=true", "bidvector.ml.shadow.address=  ") { _, failure ->
             causeMessages(failure) shouldContain "bidvector.ml.shadow.address"
         }
+    }
+
+    /**
+     * **안쪽과 판정 경로의 빈이 같은 선택인가**(r1 cr A-M1). 래퍼가 안쪽을 인자로 받지 않는 것은
+     * 우회 ⓑ 의 처방이고 옳다 — 다만 그 선택(`ShadowRecordingMlAnalysis` 안의 자리지킴)과 이 빈의
+     * 선택이 **같은 타입**이라는 사실이 어디서도 측정되지 않았다. 16F 뒤에 누가 이 빈을 실 분석으로
+     * 바꾸면 HTTP 경로는 새 분석을, shadow 가 켜진 커밋 run 은 **조용히 자리지킴**을 쓴다 — D-16C-1 의
+     * 뜻이 그날 「판정이 옛 답으로 고정된다」로 바뀌는데 붉어지는 자리가 없었다.
+     *
+     * 이 줄이 깨지는 날 **shadow 의 안쪽 고정을 다시 결정해야 한다**. 그 결정을 강제하는 것이 이
+     * test 의 일이고, 래퍼 쪽의 값 등식(`ShadowRecordingMlAnalysisTest`)이 나머지 절반을 잰다.
+     */
+    @Test
+    fun `판정 경로가 받는 빈은 shadow 가 안쪽으로 고정한 그 타입이다`() {
+        EvaluationWiring().mlAnalysisPort()::class shouldBe UnavailableMlAnalysis::class
     }
 
     private fun <T> withBoot(

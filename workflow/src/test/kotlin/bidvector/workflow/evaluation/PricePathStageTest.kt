@@ -41,16 +41,37 @@ import java.time.LocalDate
 class PricePathStageTest {
     private val category = BusinessCategory(CategoryCode.of("A01"), null)
 
+    /**
+     * (D-4B6B-4 · `PricePathOutcome.BaseAmountAbsent` KDoc) — **조회 호출이 0 이다.** 결말만 재면
+     * 조회를 기초금액 확인 **앞**으로 옮기는 변이가 초록이다(r1 vr F7 의 M5a 실측). shadow 는 모든
+     * 후보를 probe 하므로 그 회귀는 기초금액 없는 후보마다 DB 조회를 하나씩 더한다.
+     */
     @Test
-    fun `기초금액이 없으면 표본 조회도 예측도 하지 않는다`() {
+    fun `기초금액이 없으면 표본 조회도 예측도 하지 않는다 — 호출 0`() {
         val samples = FakeCompetitionSamplePort()
         val prediction = FakeBidPredictionPort { predicted() }
 
         val outcome = probe(samples, prediction, notice = testNotice())
 
         outcome shouldBe PricePathOutcome.BaseAmountAbsent
-        samples.queriesSeen.shouldBeEmpty()
+        // 두 축을 **호출 수**로 잰다(목록이 비었다는 것보다 좁은 주장이다 — 호출 자체가 없다).
+        samples.queriesSeen.size shouldBe 0
         prediction.callCount shouldBe 0
+    }
+
+    /**
+     * 비공허성 — 같은 fake 로 **조회가 일어나는** 판을 함께 잰다. 위 「0」이 「fake 가 셈을 못
+     * 한다」와 구별되지 않으면 그 단언은 아무것도 말하지 않는다.
+     */
+    @Test
+    fun `공종이 있고 기초금액이 있으면 조회가 한 번 일어난다 — 위 0 의 통제군`() {
+        val samples = FakeCompetitionSamplePort()
+        val prediction = FakeBidPredictionPort { predicted() }
+
+        probe(samples, prediction, notice = noticeWithCategory())
+
+        samples.queriesSeen.size shouldBe 1
+        prediction.callCount shouldBe 1
     }
 
     @Test

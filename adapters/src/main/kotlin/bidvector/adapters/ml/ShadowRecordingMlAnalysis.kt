@@ -13,6 +13,7 @@ import bidvector.workflow.event.CorrelationId
 import bidvector.workflow.strategy.Clock
 import java.time.Duration
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -80,16 +81,15 @@ internal class ShadowRecordingMlAnalysis(
     private val runId = MlShadowRunId(UUID.randomUUID().toString())
 
     /**
-     * 갱신은 **순차적**이다 — 평가 커밋은 `runBlocking` 의 이벤트 루프 하나에서 후보를 하나씩
-     * 돌고(별도 dispatcher 를 쓰는 자리가 없다) 계정 순회도 순차다. 그래서 읽기-수정-쓰기의
-     * 원자성이 필요하지 않다. `@Volatile` 은 **가시성**만을 위한 것이다: run 의 끝 줄을 쓰는
-     * 스레드가 마지막 갱신을 한 스레드와 다를 수 있다.
+     * **원자 갱신**이다(r1 cr A-L1). 앞 판은 `@Volatile var` + `copy` 였고 순차성을 **다른 모듈**
+     * (러너가 후보를 한 줄로 돈다)의 성질로 정당화했다. 그 성질은 이 파일 옆에서 강제되지 않으므로,
+     * 언젠가 후보 순회를 팬아웃하면 증가가 조용히 사라진다 — 계수가 **작아지는** 방향이고 그것은
+     * 이 타입의 존재 이유(「조용히 사라지지 않게」)의 반대다. 비용은 사실상 0 이다.
      */
-    @Volatile
-    private var counts = MlShadowCounts()
+    private val counts = AtomicReference(MlShadowCounts())
 
     /** run 의 끝 줄이 읽는 스냅숏 — 읽기 전용 값이라 밖에서 계수를 고칠 수 없다. */
-    fun counts(): MlShadowCounts = counts
+    fun counts(): MlShadowCounts = counts.get()
 
     override suspend fun analyze(
         account: AccountId,
@@ -123,11 +123,11 @@ internal class ShadowRecordingMlAnalysis(
             } catch (
                 @Suppress("SwallowedException") failure: Exception,
             ) {
-                counts = counts.copy(attempted = counts.attempted + 1, probeFailed = counts.probeFailed + 1)
+                counts.updateAndGet { it.copy(attempted = it.attempted + 1, probeFailed = it.probeFailed + 1) }
                 return
             }
         val elapsed = Duration.between(startedAt, clock.now())
-        counts = counts.noting(outcome, elapsed)
+        counts.updateAndGet { it.noting(outcome, elapsed) }
         writeRecord(MlShadowRecord(runId, account, notice.id, correlationId, outcome, elapsed))
     }
 
@@ -141,7 +141,7 @@ internal class ShadowRecordingMlAnalysis(
         } catch (
             @Suppress("SwallowedException") failure: Exception,
         ) {
-            counts = counts.copy(recordFailed = counts.recordFailed + 1)
+            counts.updateAndGet { it.copy(recordFailed = it.recordFailed + 1) }
         }
     }
 }

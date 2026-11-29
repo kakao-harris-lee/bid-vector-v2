@@ -118,8 +118,14 @@ dependencies {
     // `runtimeOnly` 다: app 의 **컴파일** classpath 에 `io.grpc` 를 들이지 않는다(조립 근이
     // 채널 타입을 쥐지 않는 것이 16C 의 설계 — 손잡이가 `adapters.ml` 안에 있다). 그래서 이 한
     // 줄은 의존 게이트·전송 표면 등재를 움직이지 않고 **배포물에만** 더해진다.
+    // **BOM 을 함께 건다**(r1 cr A-L5) — 이 좌표는 카탈로그에 버전 없이 등재돼 있고, 앞 판은
+    // `adapters` 의 BOM 제약이 런타임 classpath 로 전파되는 것에 기댔다. 즉 **출하 이미지에 들어가는
+    // 전송 구현의 버전이 다른 모듈의 선언에 달려 있었다**. `platform` 은 제약만 더하고 클래스를
+    // 들이지 않으므로 「조립 근의 컴파일 classpath 에 `io.grpc` 를 넣지 않는다」는 설계와 어긋나지 않는다.
+    runtimeOnly(platform(libs.grpc.bom))
     runtimeOnly(libs.grpc.netty.shaded)
     // 조립이 채널을 실제로 여는 자리를 test 가 재려면 같은 구현이 test 런타임에도 있어야 한다.
+    testRuntimeOnly(platform(libs.grpc.bom))
     testRuntimeOnly(libs.grpc.netty.shaded)
 
     // 위반 fixture 전용 — 금지 가족을 실제로 컴파일해야 게이트가 그것을 잡는지 잴 수 있다.
