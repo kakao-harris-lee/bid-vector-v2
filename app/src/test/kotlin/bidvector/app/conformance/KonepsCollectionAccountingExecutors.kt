@@ -52,8 +52,11 @@ private fun detailFetchReasonToken(decision: DetailFetchDecision): String? =
         is DetailFetchDecision.Skip -> {
             when (decision.reason) {
                 is bidvector.procurement.DetailFetchSkipReason.AlreadyHeld -> "AlreadyHeld"
+
                 is bidvector.procurement.DetailFetchSkipReason.AgeGateNotPassed -> "AgeGateNotPassed"
+
                 is bidvector.procurement.DetailFetchSkipReason.RecheckGateNotPassed -> "RecheckGateNotPassed"
+
                 // M16/16A1 — 이 vector 들은 제도 축을 묻지 않으므로 이 갈래로 오지 않는다. 소진
                 // `when` 이라 사유가 늘면 컴파일이 이 자리를 가리킨다 — 어휘를 적어 두는 것이 그 뜻이다.
                 is bidvector.procurement.DetailFetchSkipReason.InstitutionallyExcluded -> "InstitutionallyExcluded"
@@ -214,7 +217,8 @@ private fun case025(input: JsonNode): Map<String, Any?> {
     val sweepResults =
         input.path("sweeps").values().map { sweep ->
             val now = Instant.parse(sweep.path("now").asString())
-            val decision = decideDetailFetch(
+            val decision =
+                decideDetailFetch(
                     noticeId,
                     CONFORMANCE_KEY_HASH,
                     false,

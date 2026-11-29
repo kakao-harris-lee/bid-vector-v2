@@ -59,9 +59,13 @@ class AwardMethodPrefilterParityTest {
 
     private fun renderedScope(rule: AwardMethodRule): List<String> =
         when (val scope = rule.scope) {
-            AwardMethodRuleScope.EveryDivision -> listOf(EVERY_DIVISION)
-            is AwardMethodRuleScope.OnlyDivisions ->
+            AwardMethodRuleScope.EveryDivision -> {
+                listOf(EVERY_DIVISION)
+            }
+
+            is AwardMethodRuleScope.OnlyDivisions -> {
                 BusinessDivision.entries.filter { it in scope.divisions }.map { it.name }
+            }
         }
 
     private fun fileOrder(): List<String> = properties().getValue("$PREFIX$ORDER_KEY").split(",")

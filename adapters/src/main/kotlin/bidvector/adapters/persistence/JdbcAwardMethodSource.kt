@@ -45,10 +45,17 @@ class JdbcAwardMethodSource(
         if (noticeIds.isEmpty()) return emptyMap()
         val wanted = noticeIds.associateBy { it.number.value to it.round.value }
         return dataSource.connection.use { connection ->
-            val latest = connection.prepareStatement(NOTICE_LIST_IDENTITY_SQL).use { statement ->
-                statement.setString(1, SourceEndpoint.NOTICE_LIST.name)
-                statement.executeQuery().use { rows -> latestWalkRows(rows, wanted) }
-            }
+            // **커서로 흘린다**(형제 어댑터 둘과 같은 이유) — Postgres 드라이버는 autoCommit 이 켜진
+            // 채로는 `fetchSize` 를 무시하고 결과 집합을 통째로 받는다. 공고 목록 축의 행 수는 표본
+            // 크기로 묶이지 않으므로(수집을 켠 날부터의 전 공고) 그 통째 수신이 자란다. 읽기만 하므로
+            // 커밋하지 않는다(커넥션이 닫히며 롤백된다).
+            connection.autoCommit = false
+            val latest =
+                connection.prepareStatement(NOTICE_LIST_IDENTITY_SQL).use { statement ->
+                    statement.fetchSize = NOTICE_LIST_FETCH_SIZE
+                    statement.setString(1, SourceEndpoint.NOTICE_LIST.name)
+                    statement.executeQuery().use { rows -> latestWalkRows(rows, wanted) }
+                }
             if (latest.isEmpty()) {
                 emptyMap()
             } else {
@@ -61,9 +68,10 @@ class JdbcAwardMethodSource(
     }
 
     /**
-     * 공고마다 **가장 늦은 걷기**의 관측 키 하나. 같은 `observed_at` 이 둘이면 뒤에 온 것을 쓰지 않고
-     * 앞에 선 것을 지킨다 — 한 걷기의 목록 응답에 같은 공고가 두 행으로 오는 일은 실측에 없고, 생겼을
-     * 때 **어느 쪽을 쓰는가가 질의 순서에 달리면** 두 실행의 답이 갈린다(결정적이어야 한다).
+     * 공고마다 **가장 늦은 걷기**의 관측 키 하나. 같은 `observed_at` 이 둘이면 **관측 키가 작은 것**을
+     * 쓴다 — 질의에 `ORDER BY` 가 없으므로 「먼저 본 것」으로 가르면 두 실행의 답이 행 순서에 달린다.
+     * 한 걷기의 목록 응답에 같은 공고가 두 행으로 오는 일은 실측에 없지만, 생기는 날 조용히 갈리는
+     * 자리를 열어 두지 않는다.
      */
     private fun latestWalkRows(
         rows: ResultSet,
@@ -73,10 +81,9 @@ class JdbcAwardMethodSource(
         while (rows.next()) {
             val noticeId = matchedNoticeId(rows, wanted) ?: continue
             val observedAt = rows.getTimestamp("observed_at").toInstant()
+            val candidate = LatestWalk(rows.getString("observation_key"), noticeId, observedAt)
             val held = byNotice[noticeId]
-            if (held == null || observedAt > held.observedAt) {
-                byNotice[noticeId] = LatestWalk(rows.getString("observation_key"), noticeId, observedAt)
-            }
+            if (held == null || candidate.winsOver(held)) byNotice[noticeId] = candidate
         }
         return byNotice.values.associateBy { it.observationKey }
     }
@@ -120,6 +127,11 @@ private class LatestWalk(
     val observedAt: Instant,
 )
 
+/** 늦은 걷기가 이긴다. 같은 시각이면 관측 키로 가른다 — 답이 질의 순서에 달리지 않는다. */
+private fun LatestWalk.winsOver(held: LatestWalk): Boolean =
+    observedAt > held.observedAt ||
+        (observedAt == held.observedAt && observationKey < held.observationKey)
+
 /**
  * 식별자 질의 — **가벼운 칸만**. 원문 객체를 여기서 펴지 않는 이유는 공고 목록 축의 행 수가 표본
  * 크기로 묶이지 않기 때문이다. 키 이름의 출처는 필드 계약이다(이 문이 스스로 짓지 않는다).
@@ -134,6 +146,9 @@ private val NOTICE_LIST_IDENTITY_SQL =
      WHERE source_endpoint = ?
        AND payload_fields ->> '${jsonbKeyOf(NOTICE_NUMBER_RAW_KEY)}' IS NOT NULL
     """
+
+/** 식별자 질의의 쪽 크기 — 형제 어댑터 둘과 같은 값이다(커서 한 왕복에 받는 행 수). */
+private const val NOTICE_LIST_FETCH_SIZE = 500
 
 /** 원문 질의 — 가려진 관측 키만. 행 수가 표본 크기로 묶인다. */
 private val NOTICE_LIST_PAYLOAD_SQL =

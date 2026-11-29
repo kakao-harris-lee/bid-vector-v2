@@ -81,10 +81,7 @@ data class OpeningCollectionReport(
     val halted: OpeningCollectionHalt?,
     /** 조회 가치 술어가 **부르지 않기로 한** 축의 사유별 수(M6/G1-C03) — 회계의 한 칸이 잃는 사유다. */
     val skipped: DetailSkipCounts,
-    /**
-     * 이번 실행이 제도 축을 **물었는가**(M16/16A1) — 「꺼져서 거른 것이 0」과 「물었는데 0」을 가른다.
-     * 계수만 싣고 이 칸을 빼면 끝 줄이 그 둘을 같은 모양으로 말한다.
-     */
+    /** 이번 실행이 제도 축을 **물었는가**(M16/16A1) — 「꺼져서 0」과 「물었는데 0」을 가른다. */
     val prefilter: InstitutionalPrefilterState,
 )
 
@@ -163,11 +160,7 @@ class CollectOpeningResultsUseCase(
     sampleList: SampleListLedger,
     private val attempts: AttemptLedger,
     private val clock: Clock,
-    /**
-     * 상세 전 제도 거르기(M16/16A1 D-16A1-1) — **기본은 [AwardMethodLookup.Disabled] 가 아니다**:
-     * 기본값을 두지 않아 배선이 둘 중 하나를 고르게 한다. 꺼짐을 고른 실행은 포트를 부르지 않고 어느
-     * 공고도 거르지 않으므로 거동이 지금과 같다(그 「같음」을 E2E 가 계수로 잰다).
-     */
+    /** 상세 전 제도 거르기(M16/16A1 D-16A1-1) — **기본값이 없다**: 배선이 [AwardMethodLookup] 둘 중 하나를 고른다. */
     private val awardMethods: AwardMethodLookup,
 ) {
     private val framer = OpeningSampleFramer(rawObservations, runs, policyFor, clock)
@@ -233,8 +226,7 @@ class CollectOpeningResultsUseCase(
         val byKey = framing.candidates.associateBy { it.candidate.key }
         val ids = sample.selected.map { byKey.getValue(it).id }
         val resumption = resumptionOf(ids)
-        // **표본 전체를 한 번 묻는다** — 공고마다 묻으면 왕복이 표본 크기만큼 늘고, 묻는 값은 공고
-        // 시점의 것이라 한 실행 안에서 변하지 않는다. 꺼진 실행은 이 줄에서 아무것도 부르지 않는다.
+        // **표본 전체를 한 번 묻는다** — 공고마다 묻으면 왕복이 표본 크기만큼 늘고, 값은 공고 시점의 것이다.
         val institutional = awardMethods.resolve(ids)
         var detailCalls = 0
         for ((index, key) in sample.selected.withIndex()) {
@@ -305,8 +297,7 @@ class CollectOpeningResultsUseCase(
     ): DetailStep {
         var calls = 0
         var settledAny = settledBefore
-        // 제도 사유는 공고 단위로 **한 번** 센다(축 단위 수는 건너뜀 회계가 따로 든다). 루프 안에서
-        // 알게 된 즉시 세므로 멈춘 실행도 그 수를 싣는다.
+        // 제도 사유는 공고 단위로 **한 번** 센다 — 알게 된 즉시 세므로 멈춘 실행도 그 수를 싣는다.
         var countedExclusion: InstitutionalExclusion? = null
         for (axis in detailAxesFor(picked.source.division)) {
             // 네 결과를 전수 분기한다 — `else` 가 없으므로 술어에 결과가 하나 늘면 컴파일이 여기를

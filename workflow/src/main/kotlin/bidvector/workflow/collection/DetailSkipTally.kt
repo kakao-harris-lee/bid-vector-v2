@@ -57,7 +57,10 @@ internal class DetailSkipTally {
     ): InstitutionalExclusion? {
         val institutional =
             when (reason) {
-                DetailFetchSkipReason.AlreadyHeld -> return null
+                DetailFetchSkipReason.AlreadyHeld -> {
+                    return null
+                }
+
                 is DetailFetchSkipReason.InstitutionallyExcluded -> {
                     institutionalAxes++
                     reason.exclusion

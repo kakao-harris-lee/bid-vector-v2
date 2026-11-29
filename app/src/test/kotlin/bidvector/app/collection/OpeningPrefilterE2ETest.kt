@@ -197,7 +197,6 @@ private val TODAY: LocalDate = LocalDate.now(OPENING_DATE_ZONE)
  */
 private const val NONCE_PREFIX = "PREFILTER"
 
-
 /** 이 판은 상한을 재지 않는다 — 세 번 기동해도 남는 값. */
 private const val CALL_CAP = "10000"
 

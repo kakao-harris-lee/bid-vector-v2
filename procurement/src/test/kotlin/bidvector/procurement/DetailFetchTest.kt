@@ -115,7 +115,8 @@ class DetailFetchTest {
         val lastChecked = OPENED_AT.plus(Duration.ofHours(30))
         val now = lastChecked.plus(Duration.ofHours(10))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
 
         decision.shouldBeInstanceOf<DetailFetchDecision.Skip>()
         decision.reason.shouldBeInstanceOf<DetailFetchSkipReason.RecheckGateNotPassed>()
@@ -126,7 +127,8 @@ class DetailFetchTest {
         val lastChecked = OPENED_AT.plus(Duration.ofHours(30))
         val now = lastChecked.plus(Duration.ofHours(48))
 
-        val decision = decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, lastChecked, now, GATES, NOT_CONSULTED)
 
         decision shouldBe DetailFetchDecision.Fetch(NOTICE_ID, TEST_KEY_HASH)
     }
