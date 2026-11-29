@@ -2322,6 +2322,37 @@ _expect_rc 0 "개찰승격 — 같은 가짜(available 3072MB)에서 한도를 5
 _op_reset
 install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
 
+# ── 일회 run 의 `-e` **키 집합** 등식(cr r1 B-M1) ──────────────────────────────
+# `_prod_config_surface_ok` 는 `docker compose config` 출력만 보고 `run -e` 는 그 밖이다 — 그래서
+# 승격이 연 `JDK_JAVA_OPTIONS` 통로는 **어느 키 집합 등식에도 보이지 않았다.** 오늘은 값의 꼴이
+# `_mem_mb` 로 묶여 `-D` 를 끼울 글자가 없지만(가드가 그 거절을 전건으로 잰다) 닫힘이 **국소적이고
+# 열거**다. `-v` 를 계수로 잰 그 자리와 같은 꼴로 **집합**을 못박는다 — 새 `-e` 가 생기면 여기서 선다.
+# **자기 run 을 먼저 돌린다** — 앞 절의 로그를 읽으면 그 절이 쓴 인자를 재게 된다(실측: 앞 절의 마지막
+# run 은 `--heap 256m` 이라 아래 힙 단언이 엉뚱한 값을 찾았다).
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 0 "개찰승격 — -e 키 집합을 재기 전 양성 run 이 선다"
+
+_op_run_env_keys() { # <SHIM_LOG 에서 일회 run 줄의 `-e` 키 집합>
+  grep -E '^docker compose .* run --rm ' "$SHIM_LOG" \
+    | tr ' ' '\n' | grep -A1 -x -- '-e' | grep -v -x -- '-e' | grep -v '^--$' \
+    | sed 's/=.*//' | LC_ALL=C sort -u | tr '\n' ' '
+}
+_op_run_env_set_check() { # <라벨> <기대 키 집합(정렬·공백 구분)>
+  local label="$1" want="$2" got
+  got="$(_op_run_env_keys)"
+  if [ "$got" = "$want" ]; then
+    _ok "${label} — 일회 run 의 -e 키 집합이 기대와 **정확히** 같다(${got}) — 새 통로가 생기면 여기서 선다"
+  else
+    _bad "${label} — 일회 run 의 -e 키 집합이 다르다: 받은 것 [${got}] · 기대 [${want}]. 새 -e 는 compose config 출력 밖이라 표면 등식이 보지 못한다 — 그 키가 무엇을 여는지 보고 이 기대를 갱신한다"
+  fi
+}
+_op_run_env_set_check 개찰승격 'JDK_JAVA_OPTIONS SPRING_MAIN_WEB_APPLICATION_TYPE '
+# **값의 꼴도 그 자리에서** — 힙만 싣고 그 밖의 JVM 옵션 조각이 없다.
+_expect_log '-e JDK_JAVA_OPTIONS=-Xmx3g' "개찰승격 — JVM 옵션 통로가 싣는 것은 힙 하나다"
+_expect_no_log '-e JDK_JAVA_OPTIONS=[^ ]*-D' "개찰승격 — 그 통로에 -D 시스템 속성이 없다(그 한 조각이 요청 URL 을 stderr 로 찍고 서비스 키는 질의 문자열에 실린다)"
+
 # **승격 표식은 「수집 완결 + 러너 0」 둘이 함께 선 뒤에만 선다.**
 _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 표식 yes|no> <승격 표식 기대 yes|no>
   local rrc="$1" want="$2" complete="$3" expect="$4"
@@ -2360,7 +2391,7 @@ install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK" "$OP_BRANCH/$OP_W42"
 : > "$SHIM_LOG"; RUN_RC=0
 SHIM_RUN_RC=0 ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
 _expect_rc 0 "개찰승격 — 첫 주가 끝났으면 둘째 주를 승격한다"
-_expect_log -- "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰승격 — 붙임이 **둘째 주**의 자리다"
+_expect_log "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰승격 — 붙임이 **둘째 주**의 자리다"
 if [ ! -e "$OP_BRANCH/${OP_W42}.promoted" ]; then
   _ok "개찰승격 — 둘째 주가 **수집 중**이므로 승격 표식이 서지 않는다 — 완결 판독이 「고른 주」의 것이다(첫 주 표식으로 바꾸는 변이가 여기서 붉는다)"
 else

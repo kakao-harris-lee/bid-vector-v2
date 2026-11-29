@@ -148,7 +148,14 @@ BIDVECTOR_PROD_SERVICE_ENV_KEYS=(
 )
 
 # app 의 JVM 옵션 문자열 — **허용 형태 하나**다(거부 목록이 아니다). runbook 「메모리」 표가 쓰는
-# 그 형태이고, 그 밖의 무엇도 받지 않는다. 자유 문자열인 이 키가 운영 app 의 유일한 옵션 통로다.
+# 그 형태이고, 그 밖의 무엇도 받지 않는다.
+#
+# **「유일한 통로」가 아니다**(cr r1 B-M1 — 전칭을 사실에 맞게 고쳤다). 이 키는 **해석된 compose 가
+# 나르는** 통로이고 `_prod_config_surface_ok` 가 그것을 키 집합 등식으로 닫는다. 그런데 일회 run 은
+# `docker compose run -e …` 로 **그 밖의 통로**를 열 수 있고 `config` 출력에는 보이지 않는다 — 개찰
+# 승격 래퍼가 `-e JDK_JAVA_OPTIONS=-Xmx<크기>` 로 그 자리를 쓴다. 그 통로를 닫는 것은 이 함수가 아니라
+# **일회 run 의 `-e` 키 집합 등식**(`tools/prod-guards-check.sh`)과 그 값의 꼴 검사(`_mem_mb`)다.
+# 상시 서비스의 통로는 여전히 이 키 하나다.
 _prod_jvm_options_ok() {
   [[ "${1:-}" =~ ^-XX:MaxRAMPercentage=([0-9]{1,2}|100)(\.[0-9]+)?$ ]]
 }
