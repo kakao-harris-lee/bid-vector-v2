@@ -1,8 +1,8 @@
 package bidvector.app.evaluation
 
 import bidvector.adapters.evaluation.EvaluationCommitRuns
-import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.adapters.ml.MlShadowCounts
+import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
 import bidvector.app.http.TestStrategyRepository
