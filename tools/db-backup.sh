@@ -322,6 +322,12 @@ EOF
   printf '%s' "$raw" | jq -c 'map_values({rows, contentDigest})'
 }
 
+# 표 측정은 **먼저 받는다.** `_tables_json` 의 상한 단언은 psql 의 오류가 아니라 이 스크립트가
+# 내리는 결정이고, 그 결정이 아래 `--argjson` 자리에서 터지면 사유가 jq 의 「invalid JSON text」
+# 로 번역된다(함수 안의 `exit` 는 명령 치환의 서브셸만 끝낸다). 먼저 받으면 덤프 앞에서 서므로
+# 반쯤 실패한 산출물도 남지 않는다. 나머지 측정은 실패하면 psql 이 제 사유를 먼저 찍는다.
+TABLES_JSON="$(_tables_json)" || _die "표 측정이 섰다 — 위 사유" 1
+
 docker exec "$CONTAINER" pg_dumpall -U "$SUPERUSER" --roles-only --no-role-passwords \
   > "$OUT/roles.sql" || _die "역할 덤프 실패" 1
 docker exec "$CONTAINER" pg_dump -U "$SUPERUSER" -d "$DATABASE" --format=custom \
@@ -337,7 +343,7 @@ jq -n \
   --arg dumpSha "$(sha256sum "$OUT/db.dump" | cut -d' ' -f1)" \
   --argjson database_props "$(_psql "$Q_DATABASE")" \
   --argjson flywayHistory "$(_flyway_json)" \
-  --argjson tables "$(_tables_json)" \
+  --argjson tables "$TABLES_JSON" \
   --argjson columns "$(_psql "$Q_COLUMNS")" \
   --argjson sequences "$(_psql "$Q_SEQUENCES")" \
   --argjson roles "$(_psql "$Q_ROLES")" \
