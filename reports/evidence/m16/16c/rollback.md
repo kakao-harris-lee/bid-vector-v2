@@ -1,7 +1,7 @@
 # M16 / 16C — 되돌림
 
 복원 원천: `625d7f037e4e51f430cfb405f4dbd2949c6bbfe1` (main, PR #215(16A1) 머지 커밋 — 이 레인이 들였다)
-실측 HEAD: `c628d48e0e535775cb28e0861f2cb6cb50766103`  ← **그 병합 커밋**(= 마지막 산출물 커밋 · evidence 커밋은 그 뒤에 온다)
+실측 HEAD: `792b821a8d4c2db4ff4fbea2f6e85d592b4557ae`  ← **마지막 산출물 커밋**(r2 수정 뒤 · evidence 커밋은 그 뒤에 온다)
 
 **원천이 착수 base 가 아니다.** 수정 라운드 1 안에서 main `625d7f037` 을 이 레인에 들였고, 그
 커밋은 같은 공유 파일 넷을 만진 **16A1 의 산출물**을 담고 있다. 착수 base 에서 복원하면 내 것과
@@ -52,8 +52,8 @@ git diff --name-status 625d7f037e4e51f430cfb405f4dbd2949c6bbfe1..<HEAD> -- <위 
 | 축 | 결과 |
 |---|---|
 | ⓪ 원천 전제 | 첫 산출물 커밋 미포함 OK (`git merge-base --is-ancestor` 가 거짓) |
-| ① 되돌림 대상 계수 | 전체 54 · A 23 · M 31 · D 0 |
-| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 27 · 다름 4 · 양쪽에 없음(내 신설) 23 → 센 기준은 **새 원천**이다. 다른 넷은 공유 파일(`config/quality/architecture-policy.properties` · `config/quality/gate-tests.properties` · `docs/discovery/capability-map.md` · `milestone-16.md`)이고, 그래서 ①④ 의 기준이 **새 원천**이다 |
+| ① 되돌림 대상 계수 | 전체 55 · A 23 · M 32 · D 0 |
+| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 28 · 다름 4 · 양쪽에 없음(내 신설) 23 → 센 기준은 **새 원천**이다. 다른 넷은 공유 파일(`config/quality/architecture-policy.properties` · `config/quality/gate-tests.properties` · `docs/discovery/capability-map.md` · `milestone-16.md`)이고, 그래서 ①④ 의 기준이 **새 원천**이다 |
 | ② `git restore` 종료 코드 | 0 |
 | ③ 신설 파일 잔존 | restore 뒤 미추적 **0 건** — **`restore` 가 추가 파일까지 지운다**(`--staged --worktree` 가 그 경로를 원천과 같게 만든다). `git clean` 이 지울 것이 남지 않는다 |
 | ④ 트리 동일성 | 원천과 다른 경로 0 건 · 경로별 불일치 0 건 |
