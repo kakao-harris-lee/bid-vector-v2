@@ -42,17 +42,31 @@ class WalkSelectionParityTest : SnapshotSourceTestBase() {
     }
 
     /**
-     * 같은 `observed_at` 이 둘이면 **먼저 적재된 행**이다. `inserted_at` 은 `default now()` 라 적재
-     * 순서가 곧 그 순서이고, 두 행을 그 순서로 넣어 어느 쪽이 이기는지 본다. 앞 판의 어댑터는 여기서
-     * 관측 키로 갈라 조립과 다른 답을 낼 수 있었다.
+     * 같은 `observed_at` 이 둘이면 **먼저 적재된 행**이다(`inserted_at` 이 `default now()` 라 적재
+     * 순서가 곧 그 순서다). 앞 판의 어댑터는 여기서 **관측 키**로 갈라 조립과 다른 답을 낼 수 있었다.
+     *
+     * **이 판이 그 둘을 가르는지 test 가 스스로 단언한다.** 관측 키는 내용 해시라 두 행의 키 순서가
+     * 적재 순서와 **같을 수도** 있고, 그러면 앞 판의 가름으로도 같은 답이 나와 이 test 가 공허해진다
+     * (음성 대조가 초록이었던 첫 판이 정확히 그 자리였다). 그래서 먼저 적재한 행의 키가 **최소가
+     * 아님**을 단언한다 — 아니면 이 fixture 를 고쳐야 한다는 뜻이고, 그 사실이 여기서 붉게 선다.
      */
     @Test
-    fun `동시각이면 두 선택기가 먼저 적재된 행을 고른다`() {
+    fun `동시각이면 두 선택기가 먼저 적재된 행을 고른다 — 관측 키로는 갈리는 fixture 다`() {
         val number = syntheticNumbers(2..2).single()
-        seedNotice(number, lateObservedAt = observedAt)
+        // 적재 순서를 **키 순서와 어긋나게** 잡는다 — 그러지 않으면 두 규칙이 같은 답을 내고 이 test 가
+        // 아무것도 가르지 않는다(실측: 반대 순서에서 그랬다).
+        val first = noticeListObservation(number, LATE_METHOD, observedAt)
+        val second = noticeListObservation(number, EARLY_METHOD, observedAt)
+        val firstKey = appendRawObservation(first)
+        val secondKey = appendRawObservation(second)
+        persistCanonical(number, first)
+        serviceAxes.forEach { axis -> appendRawObservation(detailObservation(number, axis)) }
 
-        snapshotMethodNameOf(number) shouldBe EARLY_METHOD
-        adapterMethodNameOf(number) shouldBe EARLY_METHOD
+        // 전제: 관측 키로 가르면 **뒤에 적재된 행**이 이긴다 — 두 규칙의 답이 갈리는 fixture 다.
+        (secondKey.value < firstKey.value) shouldBe true
+
+        snapshotMethodNameOf(number) shouldBe LATE_METHOD
+        adapterMethodNameOf(number) shouldBe LATE_METHOD
     }
 
     /** 조립이 읽은 값과 어댑터가 읽은 값이 **같다**는 것이 이 test 의 축이다 — 둘을 직접 맞댄다. */
