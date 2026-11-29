@@ -148,6 +148,13 @@ cat > "$T/bin/docker" <<'SHIM'
 #!/usr/bin/env bash
 # 가짜 docker — argv 를 기록하고 fixture 로 답한다(tools/prod-guards-check.sh 전용).
 printf 'docker %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
+# **argv 를 한 항목에 한 줄로도 적는다**(vr r2 G1). 위 줄은 `$*` 라 항목을 공백으로 이어 붙이므로
+# 「한 항목 안의 공백」과 「항목 경계」를 가르지 못한다 — 그 줄로 세운 `-e` 값 단언은 **접두 일치**이고,
+# 값 뒤에 다른 JVM 옵션이 붙는 꼴(`-Xmx3g -XX:…`·`-Xmx3g -D…`)이 조용히 통과했다(실측). 이 자리는
+# 경계를 보존해 **값 전체 등식**을 세운다. 위 줄은 그대로 둔다(그 줄에 `$` 앵커 단언이 있다).
+if [ -n "${SHIM_ARGV_LOG:-}" ]; then
+  { printf '== call ==\n'; printf '%s\n' "$@"; } >> "$SHIM_ARGV_LOG"
+fi
 # **메모리 한도 덮기가 「그 호출에만」인가**(M16/16A · vr r1 F6) — 그 env 가 **설정된 채로** 불린 호출만
 # 따로 적는다. argv 줄은 건드리지 않는다(그 줄에는 `$` 앵커 단언이 있다).
 [ -z "${BIDVECTOR_APP_MEM_LIMIT:-}" ] || printf 'docker-memlimit-set %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
@@ -290,6 +297,9 @@ export PATH="$T/bin:$PATH"
 export SHIM_REAL_FLOCK="$REAL_FLOCK" SHIM_FLOCK_RC="" SHIM_REAL_DOCKER="$REAL_DOCKER"
 
 SHIM_LOG="$T/shim.log"
+# 항목 경계를 보존한 argv 기록(vr r2 G1) — `-e` 값의 **전체 등식**이 사는 자리다.
+SHIM_ARGV_LOG="$T/shim-argv.log"
+export SHIM_ARGV_LOG
 export SHIM_LOG SHIM_STATE="$T/state" SHIM_GIT_EXPECT_C="$REPO_ROOT"
 export SHIM_GIT_HEAD="$REL_SHA" SHIM_GIT_DIRTY="" SHIM_GIT_STATUS_RC=0
 export SHIM_PS_FILE="" SHIM_PS_RC=0 SHIM_PS_NAME_HIT="" SHIM_CONFIG_FILE="" SHIM_IMAGE_IDS_OK=1
@@ -1817,8 +1827,10 @@ printf 'MemAvailable:   33554432 kB\nSwapFree:        1048576 kB\n' > "$OP_MEMIN
 printf 'MemAvailable:    5242880 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_TIGHT"
 export BIDVECTOR_MEMINFO="$OP_MEMINFO_OK"
 OP_PROM_BASE=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
+# 힙은 **한 자리**에서 온다 — `-e` 값 등식의 기대가 같은 값을 쓰므로(vr r2 G1) 손으로 두 번 적지 않는다.
+OP_PROM_HEAP=3g
 OP_PROM_ARGS=("${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
-  --maturity-lag "$OP_L" --promote-mem 4g --heap 3g)
+  --maturity-lag "$OP_L" --promote-mem 4g --heap "$OP_PROM_HEAP")
 
 _op_reset() { rm -rf "${OP_BRANCH:?}"; }
 _koneps_env
@@ -2284,7 +2296,9 @@ _op_reject ./tools/prod-opening-promote.sh '한도 ≤ 힙' \
   "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
   --promote-mem 3g --heap 3g
 _expect_text '보다 크지 않다' "개찰승격 — 그 문면이 cgroup SIGKILL(137) 축을 말한다"
-for _m in 3 3gb x 0g; do
+# 마지막 값은 **`-D` 조각을 힙 자리에 끼운 꼴**이다(cr r2 A-R2-6) — 그 글자가 들어오면 `_mem_mb` 가
+# **run 앞에서** 끊는다는 양성이고, `-e` 값 등식의 음성(「통로에 `-D` 가 없다」)이 공허하지 않은 사유다.
+for _m in 3 3gb x 0g '1g -Djdk.httpclient.HttpClient.log=all'; do
   _op_reject ./tools/prod-opening-promote.sh "--promote-mem ${_m}" \
     "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
     --promote-mem "$_m" --heap 1g
@@ -2365,6 +2379,7 @@ install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
 # run 은 `--heap 256m` 이라 아래 힙 단언이 엉뚱한 값을 찾았다).
 _op_reset
 install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+: > "$SHIM_ARGV_LOG"
 _run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
 _expect_rc 0 "개찰승격 — -e 키 집합을 재기 전 양성 run 이 선다"
 
@@ -2383,9 +2398,30 @@ _op_run_env_set_check() { # <라벨> <기대 키 집합(정렬·공백 구분)>
   fi
 }
 _op_run_env_set_check 개찰승격 'JDK_JAVA_OPTIONS SPRING_MAIN_WEB_APPLICATION_TYPE '
-# **값의 꼴도 그 자리에서** — 힙만 싣고 그 밖의 JVM 옵션 조각이 없다.
-_expect_log '-e JDK_JAVA_OPTIONS=-Xmx3g' "개찰승격 — JVM 옵션 통로가 싣는 것은 힙 하나다"
-_expect_no_log '-e JDK_JAVA_OPTIONS=[^ ]*-D' "개찰승격 — 그 통로에 -D 시스템 속성이 없다(그 한 조각이 요청 URL 을 stderr 로 찍고 서비스 키는 질의 문자열에 실린다)"
+
+# **값도 집합 등식이다**(vr r2 G1 · cr r2 A-R2-6). 앞 판의 두 단언은 `$*` 줄을 읽어
+# ⓐ `-e JDK_JAVA_OPTIONS=-Xmx3g` **접두 일치**(뒤에 무엇이 붙어도 맞는다)와 ⓑ `[^ ]*-D` **공백 앞까지**
+# 만 보는 음성이었다 — 그래서 `-Xmx3g -XX:MaxRAMPercentage=90` 과 `-Xmx3g -Djdk.httpclient…` 가 **둘 다
+# 초록**이었다(실측). 값은 한 argv 항목이므로 항목 경계를 보존한 기록에서 **전체**를 꺼내 집합으로 잰다.
+_op_run_env_values() { # 일회 run 호출들이 실은 `-e` 값의 전체 집합(한 줄에 한 값)
+  awk 'BEGIN { RS = "== call ==\n" }
+    {
+      n = split($0, L, "\n"); isrun = 0
+      for (i = 1; i <= n; i++) if (L[i] == "run") isrun = 1
+      if (!isrun) next
+      for (i = 1; i < n; i++) if (L[i] == "-e") print L[i + 1]
+    }' "$SHIM_ARGV_LOG" | LC_ALL=C sort -u
+}
+_op_run_env_value_check() { # <라벨> <기대 값 집합(줄 단위·정렬)>
+  local label="$1" want="$2" got
+  got="$(_op_run_env_values)"
+  if [ "$got" = "$want" ]; then
+    _ok "${label} — 일회 run 의 -e **값** 집합이 기대와 정확히 같다($(printf '%s' "$got" | tr '\n' '·')) — 값 뒤에 조각이 붙는 꼴이 여기서 선다(접두 일치가 아니다)"
+  else
+    _bad "${label} — 일회 run 의 -e 값 집합이 다르다: 받은 것 [$(printf '%s' "$got" | tr '\n' '·')] · 기대 [$(printf '%s' "$want" | tr '\n' '·')]. JVM 옵션 통로에 조각이 붙으면(-D 한 개가 요청 URL 을 stderr 로 찍고 서비스 키는 질의 문자열에 실린다) 여기서 선다"
+  fi
+}
+_op_run_env_value_check 개찰승격 "$(printf 'JDK_JAVA_OPTIONS=-Xmx%s\nSPRING_MAIN_WEB_APPLICATION_TYPE=none' "$OP_PROM_HEAP")"
 
 # **승격 표식은 「수집 완결 + 러너 0」 둘이 함께 선 뒤에만 선다.**
 _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 표식 yes|no> <승격 표식 기대 yes|no>
