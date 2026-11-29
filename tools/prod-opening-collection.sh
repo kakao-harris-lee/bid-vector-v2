@@ -44,12 +44,14 @@
 #   6 러너 `UNLOCKABLE`(옛 4) — 자물쇠를 걸 수 없다. 경로·권한을 고친다
 #   7 **모르는 코드** — 러너의 다섯 밖
 #   8 **원천이 차단했다**(401·403) — 자격·등록이 바뀌어야 풀린다. **경보**
+#   9 **총 상한을 소진했다**(`budgetLimit=TOTAL`) — 날이 바뀌어도 풀리지 않는 **영구 정지**. **경보**
 #
-# **`8` 이 있는 사유**: `openingExitCodeOf` 는 멈춤의 **사유를 보지 않는다** — 쿼터 소진(스스로 풀린다)과
+# **`8`·`9` 가 있는 사유**: `openingExitCodeOf` 는 멈춤의 **사유를 보지 않는다** — 쿼터 소진(스스로 풀린다)과
 # `AccessBlocked`(사람이 당장 봐야 한다)와 예산 소진이 모두 `2` 다. 경보는 종료 코드로만 갈라지므로
 # (§9.5) 그 겹침은 차단을 **매일의 정상 결말에 숨긴다**. 가를 수 있는 자리는 러너의 멈춤 줄 하나이고,
-# 그 어휘(`truncation=AccessBlocked`)가 러너 소스에 있다는 것은 `tools/prod-guards-check.sh` 가 등식으로
-# 잰다 — 러너가 그 문면을 바꾸면 가드가 붉다.
+# 그 어휘(`truncation=AccessBlocked`·`budgetLimit=TOTAL`)가 러너 소스에 있다는 것은
+# `tools/prod-guards-check.sh` 가 등식으로 잰다 — 러너가 그 문면을 바꾸면 가드가 붉다. **그 줄을 읽는
+# 앵커가 실제 출력 꼴에 맞는지도 가드가 잰다**(접두가 붙은 줄을 양성 대조에 넣는다 — vr r1 F1).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -328,10 +330,41 @@ _opening_mark_complete() {
   _opening_cleanup
 }
 
-# **차단은 멈춤 줄에서만 보인다**(머리말의 `8`). 어휘는 러너의 `TruncationCause` 열거값이고 `data object`
-# 라 `toString()` 이 안정이다. 가드가 「그 어휘가 러너 소스에 있다」를 등식으로 잰다.
-_opening_access_blocked() {
-  command grep -qE '^opening-collection halted .*truncation=AccessBlocked' "$RUN_LOG"
+# **멈춤 줄은 접두가 붙어서 온다**(vr r1 F1 — 내 결함이었다). 러너는 그 줄을
+# `CollectionLog { logger.info(it) }` 로 내고 이 저장소에는 logback 설정도 `logging.pattern` 도 없어
+# **Spring Boot 기본 콘솔 패턴**이 앞에 붙는다. 실측한 운영 줄의 꼴:
+#
+#     <ISO 시각>  INFO <pid> --- [<스레드>] <로거>  : opening-collection halted budgetLimit=…
+#
+# 그래서 앞 판의 줄 머리 앵커(`^opening-collection halted`)는 **운영에서 한 줄도 맞추지 못했고**, 차단된
+# run 이 `2` 로 나가 `SuccessExitStatus=2 4` 안에서 **경보가 영원히 울리지 않았다** — D-16A-7 보강이
+# 막으려던 바로 그 꼴이 그대로 남아 있었다.
+#
+# 앵커를 **메시지 경계**에 건다: 줄 머리이거나 접두의 `: ` 뒤다. 접두가 없는 꼴(패턴이 바뀌는 날)도
+# 그대로 받는다. 맨 부분 문자열로 열지 않는 이유는 음성 대조를 살리기 위해서다 — 마침 줄에 같은 어휘가
+# 섞여도 그 줄은 `halted` 를 담지 않으므로 맞지 않는다(가드가 그 꼴을 잰다).
+_OPENING_MSG_ANCHOR='(^|: )'
+
+# <멈춤 칸 정규식> → 그 사유로 멈춘 줄이 있는가. 멈춤 사유는 **예산이거나 원천의 거절**이고 한 run 에
+# 한 줄이다(`OpeningCollectionHalt` 가 둘을 함께 싣지 못한다).
+_opening_halted_with() {
+  command grep -qE "${_OPENING_MSG_ANCHOR}opening-collection halted .*${1}" "$RUN_LOG"
+}
+
+# 어휘는 러너의 `TruncationCause` 열거값이고 `data object` 라 `toString()` 이 안정이다. 가드가 「그 어휘가
+# 러너 소스에 있다」를 등식으로 잰다.
+_opening_access_blocked() { _opening_halted_with 'truncation=AccessBlocked'; }
+
+# **총 상한 소진은 영구 정지다**(vr r1 F7). `--calls-total` 은 그 디렉터리 생애의 누적이고 다음 run 의
+# 예산은 **같은 원장에서 seed** 되므로, 한 번 닿으면 매 run 이 즉시 멈춰 `2` 로 끝난다 — 주가 끝나지도,
+# 다음 주로 가지도 않고, `2` 는 정상 결말이라 **경보가 없다.** 사람이 runbook 의 증상 표를 읽어야 보였다.
+# 어휘는 `BudgetLimit` 열거의 `TOTAL` 이고 하루 상한(`DAILY`)과 **갈린다** — 그쪽은 매일의 정상이다.
+_opening_total_budget_exhausted() { _opening_halted_with 'budgetLimit=TOTAL'; }
+
+_opening_exit_total_exhausted() {
+  echo "opening-collection: 러너가 INCOMPLETE 로 끝났고 멈춤 사유가 **총 상한 소진**(budgetLimit=TOTAL)이다 — 하루 상한과 달리 날이 바뀌어도 풀리지 않는다. 이 주 디렉터리의 누적 호출이 --calls-total 에 닿았고 다음 run 의 예산은 **같은 원장에서 seed** 되므로 매 run 이 즉시 멈춘다(주가 끝나지도, 다음 주로 가지도 않는다). 그 주의 틀이 처방보다 크거나 상한이 작다 — runbook §15.9 가 처방을 든다. 래퍼가 **9** 로 낸다(그 값만 경보 대상이다)" >&2
+  _opening_cleanup
+  exit 9
 }
 
 _opening_exit_blocked() {
@@ -356,14 +389,14 @@ _opening_report_unlockable() {
 }
 
 _opening_report_unknown() {
-  echo "opening-collection: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 래퍼가 5·6·8 을 쓰므로 그대로 통과시키지 않는다. docker run 자신의 실패(125·126·127) · **일회 컨테이너가** 신호로 죽어 돌아온 128+n(137·143 — TimeoutStartSec 에 걸린 run 이 그 꼴이다) · 러너에 새로 생긴 코드가 여기 온다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §15 의 표)" >&2
+  echo "opening-collection: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 래퍼가 5·6·8·9 를 쓰므로 그대로 통과시키지 않는다. docker run 자신의 실패(125·126·127) · **일회 컨테이너가** 신호로 죽어 돌아온 128+n(137·143 — TimeoutStartSec 에 걸린 run 이 그 꼴이다) · 러너에 새로 생긴 코드가 여기 온다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §15 의 표)" >&2
   _opening_cleanup
 }
 
 case "$rc" in
   0) _opening_mark_complete; exit "$rc" ;;
   1) _opening_cleanup; exit "$rc" ;;
-  2) if _opening_access_blocked; then _opening_exit_blocked; fi; _opening_report_incomplete; exit "$rc" ;;
+  2) if _opening_access_blocked; then _opening_exit_blocked; fi; if _opening_total_budget_exhausted; then _opening_exit_total_exhausted; fi; _opening_report_incomplete; exit "$rc" ;;
   3) _opening_report_already_running; exit 5 ;;
   4) _opening_report_unlockable; exit 6 ;;
   *) _opening_report_unknown "$rc"; exit 7 ;;
