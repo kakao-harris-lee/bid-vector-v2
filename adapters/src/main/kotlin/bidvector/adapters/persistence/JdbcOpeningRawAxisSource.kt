@@ -164,12 +164,20 @@ private fun sampleIdentitiesOf(
         // 표본 밖은 아무것도 하지 않고, 표본 안은 **원문 글자**를 다음 걸음의 인자로 모은다(정규화한
         // 값으로 되묻으면 그 칸과 맞지 않는다).
         when {
-            id == null -> unkeyed += rows.getInt("row_count")
+            id == null -> {
+                unkeyed += rows.getInt("row_count")
+            }
+
             inSample(id) -> {
                 numbers += requireNotNull(rawNumber)
                 rounds += requireNotNull(rawRound)
             }
-            else -> Unit
+
+            else -> {
+                // 표본 밖 — 아무것도 하지 않는다. 쌍을 모으지 않으므로 그 공고의 행은 다음 걸음의
+                // 질의에 들지 않는다. **갈래를 비워 두지 않고 이름을 주는 자리**다(`Unit` 을 적으면
+                // 쓰이지 않는 식이라 `-Werror` 가 거부한다 — 실측).
+            }
         }
     }
     return IdentifiedSample(RawNoticeIds(numbers, rounds), unkeyed)
