@@ -673,3 +673,232 @@ _prod_second_env_ok() {
   _PROD_SECOND_ENV_ABS="$abs"
   return 0
 }
+
+# ── 실행 상태 자리 — 두 수집 갈래가 함께 쓰는 술어 ─────────────────────────────
+# M15/15U·15V 가 `tools/prod-collection.sh` 안에 세운 것을 M16/16A 가 여기로 뽑았다. 사유는 이 파일의
+# 머리말 그대로다 — **사본 둘은 한쪽만 고쳐지는 날이 온다**(`_prod_second_env_ok` 를 relay 와 공유한
+# 그 사유). 개찰 갈래가 글자 그대로 같은 것을 요구하므로, 뽑지 않으면 사본이 셋이 된다.
+#
+# **갈래마다 다른 것은 이름과 runbook 자리뿐이다.** 모양(두 층 · 모드 · setgid · gid 등식 · 심링크 ·
+# 저장소 밖 · `:` 금지)은 같다. 그 둘을 전역으로 받는 이유는 이 파일의 기존 관례와 같다
+# (`BIDVECTOR_SECOND_ENV_REQUIRED_PROPS` — 호출자가 자기 축을 선언하고 술어는 그것을 읽는다).
+#
+# 거절은 **`return 1` + `_PROD_RUN_STATE_ERR`** 다(이 파일의 다른 술어와 같은 꼴). 종료 코드를 정하는
+# 것은 호출자다 — 래퍼마다 전제 실패의 수가 자기 표에서 온다.
+_PROD_RUN_STATE_BRANCH_LABEL="실행 상태 갈래 디렉터리"
+_PROD_RUN_STATE_LEAF_LABEL="잎 디렉터리"
+# 처방 문면이 가리키는 runbook 자리 — 선행 단계(소유·권한을 세우는 한 번)와 인자 축이 다른 절이다.
+_PROD_RUN_STATE_RUNBOOK_SETUP="runbook §14.1"
+_PROD_RUN_STATE_RUNBOOK_ARG="runbook §14 ①"
+_PROD_RUN_STATE_ERR=""
+_PROD_RUN_STATE_ABS=""
+_PROD_RUN_STATE_GID=""
+_PROD_RUN_STATE_DIR=""
+
+# **저장소 포함 판정은 실경로 대 실경로다**(M15/15U r1 — cr medium · vr M1). `BIDVECTOR_PROD_REPO_ROOT`
+# 는 `pwd` 가 심링크를 유지하는 **논리** 경로이고 비교 대상은 `readlink -f` 로 **해석된** 경로다. 둘을
+# 그대로 맞대면 심링크된 저장소 경로로 래퍼를 부르는 배치에서 저장소 **안**을 가리키는 자리가 통과한다
+# (실측: 논리 비교 MISSED · 실경로 비교 CAUGHT). runbook 은 `WorkingDirectory=<저장소>` 가 심링크인
+# 배치를 배제하지 않는다. 그래서 **비교만** 양쪽에 건다 — 어느 쪽에 걸려도 거절이다(겹 둘).
+_PROD_REPO_ROOT_REAL="$(readlink -f "$BIDVECTOR_PROD_REPO_ROOT" 2>/dev/null || printf '%s' "$BIDVECTOR_PROD_REPO_ROOT")"
+
+# <실경로> <무엇> <원문 경로> → 저장소 안이면 거절. 실험 입력은 커밋되지 않는다.
+# 러너도 같은 판단을 하지만(`requireOutsideRepository`) **이 배치에서는 아무것도 보지 못한다**(vr L5):
+# 컨테이너가 받는 경로는 고정이고 그 안에 저장소 표식이 없으므로, host 쪽 실경로가 저장소 안이어도
+# 러너 쪽 가드는 통과한다. **그래서 이 래퍼가 유일한 겹이다.**
+_prod_run_state_outside_repository() {
+  local abs="$1" what="$2" raw="$3" root
+  for root in "$BIDVECTOR_PROD_REPO_ROOT" "$_PROD_REPO_ROOT_REAL"; do
+    case "$abs/" in
+      "$root"/*)
+        _PROD_RUN_STATE_ERR="${what} 가 저장소 안이다(${raw} → ${abs}) — 실험 입력은 커밋되지 않는다. 저장소 밖의 자리를 준다(${_PROD_RUN_STATE_RUNBOOK_ARG})"
+        return 1 ;;
+    esac
+  done
+  return 0
+}
+
+# <경로> <무엇> → 그 자리가 심링크면 거절.
+# **두 층 가운데 어느 것도 심링크여서는 안 된다**(M15/15U r1 — vr M1 의 배치가 바로 그 꼴이다: root 는
+# 저장소 밖인데 갈래 디렉터리가 저장소 안을 가리키는 심링크였다). 이 자리를 만드는 것은 래퍼이고
+# 운영자가 여기에 링크를 둘 이유가 없으므로, 받지 않는 쪽이 설명이 하나다.
+#
+# **mode 술어로는 이것을 가를 수 없다**(15U r1 실측): GNU `stat` 은 기본이 `lstat` 이라 심링크 자리에서
+# **링크 자신의 mode(777)** 를 낸다. 그래서 앞 판은 심링크를 **우연히** setgid 축에서 막았고, 문면은
+# 운영자에게 엉뚱한 자리(setgid)를 가리켰다. 우연을 의도로 바꾸는 것이 이 검사다.
+_prod_run_state_not_symlink() {
+  [ ! -L "$1" ] || {
+    _PROD_RUN_STATE_ERR="${2} 가 심링크다(${1} → $(readlink "$1" 2>/dev/null || echo '?')) — 이 두 층은 래퍼가 만드는 자리이고 링크를 받지 않는다(링크 하나로 붙임의 원천이 저장소 안이나 root 밖으로 간다). 그 링크를 걷고 실제 디렉터리를 둔다(${_PROD_RUN_STATE_RUNBOOK_ARG})"
+    return 1
+  }
+  return 0
+}
+
+_prod_run_state_mode() { stat -c '%a' "$1" 2>/dev/null || true; }
+
+# <경로> <무엇> — 그 자리의 gid 가 root 의 gid 와 같은가(D-15V-3).
+_prod_run_state_gid_matches_root() {
+  local g
+  g="$(stat -c '%g' "$1" 2>/dev/null || true)"
+  [ -n "$g" ] || { _PROD_RUN_STATE_ERR="${2}의 group 을 읽지 못했다: ${1}"; return 1; }
+  [ "$g" = "$_PROD_RUN_STATE_GID" ] || {
+    _PROD_RUN_STATE_ERR="${2}의 group 이 실행 상태 root 의 group 과 다르다(${1} gid=${g} ≠ root gid=${_PROD_RUN_STATE_GID}) — 컨테이너는 그 group 으로 원장에 쓴다. 틀린 group 으로 이미 만들어진 자리는 **비트를 다시 세워도 고쳐지지 않는다**(러너가 기동에서 죽고 종료는 1 이다). 'sudo chgrp -R ${_PROD_RUN_STATE_GID} ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  return 0
+}
+
+# ── 실행 상태 root — 붙임의 원천을 묶는다(인자 검사) ──────────────────────────
+# `run -v <원천>:<대상>` 의 원천은 **이 root 아래 래퍼가 지은 한 경로**뿐이고, 대상은 래퍼가 박은 고정
+# 경로다. 그래서 인자가 할 수 있는 것은 root 를 고르는 것까지다 — 아래가 그 범위를 닫는다.
+# **디렉터리를 만들지 않는다** — 만드는 것은 [_prod_run_state_prepare] 이고 자리는 전제 검사 **뒤**다
+# (M15/15U r1, cr medium): 거절되는 run 과 **미룬 run** 도 운영자의 root 아래에 자리를 남기지 않는다.
+_prod_run_state_root_ok() {
+  local raw="$1" mode
+  case "$raw" in
+    /*) ;;
+    *) _PROD_RUN_STATE_ERR="--run-state-root 는 절대 경로다(상대 경로는 부른 자리에 따라 다른 자리를 가리킨다): ${raw}"; return 1 ;;
+  esac
+  # **`:` 는 붙임 문법이다** — root 에 그 글자가 있으면 `-v` 인자가 둘째 붙임이나 `:ro` 같은 옵션을
+  # 실어 붙임의 **뜻**을 바꿀 수 있다. `_prod_config_surface_ok` 는 `config` 출력을 보므로 이 자리를
+  # 보지 못한다(그 사실이 이 거절의 사유다 — 「경계로 처리」가 아니라 여기서 닫는다).
+  case "$raw" in
+    *:*) _PROD_RUN_STATE_ERR="--run-state-root 에 ':' 가 있다 — 그 글자는 docker 의 붙임 문법이라 둘째 붙임·옵션을 만들 수 있다. ':' 없는 자리에 둔다: ${raw}"; return 1 ;;
+  esac
+  # **만들지 않는다** — 경로를 잘못 대면 상한 회계가 0 에서 다시 서고(러너도 같은 사유로 디렉터리를
+  # 만들지 않는다) 운영자는 그것을 알 길이 없다. 소유·권한을 세우는 것은 운영자의 한 번이다.
+  [ -d "$raw" ] || {
+    _PROD_RUN_STATE_ERR="실행 상태 root 가 없거나 디렉터리가 아니다: ${raw} — 만들지 않는다(경로를 잘못 대면 상한 회계가 0 에서 다시 선다). ${_PROD_RUN_STATE_RUNBOOK_ARG} 이 그 자리를 만든다"
+    return 1
+  }
+  _PROD_RUN_STATE_ABS="$(readlink -f "$raw" 2>/dev/null || true)"
+  [ -n "$_PROD_RUN_STATE_ABS" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 절대 경로를 구하지 못했다: ${raw}"; return 1; }
+  _prod_run_state_outside_repository "$_PROD_RUN_STATE_ABS" "실행 상태 root" "${raw}" || return 1
+  case "$_PROD_RUN_STATE_ABS" in
+    *:*) _PROD_RUN_STATE_ERR="실행 상태 root 의 실경로에 ':' 가 있다 — 붙임 문법이라 받지 않는다: ${_PROD_RUN_STATE_ABS}"; return 1 ;;
+  esac
+  # **root 도 술어 안이다**(M15/15V D-15V-1 · cr M-1 · vr L-h). 앞 판은 root 에 대해 `-d`·실경로·`:`·
+  # 저장소 포함만 보고 **mode 를 한 번도 읽지 않았다.** 그런데 한 층 아래에는 같은 비트 셋을 재고 그
+  # 사유를 「그 비트가 group 을 아래로 잇는다」·「쓸 수 있으면 아래 층을 바꿔칠 수 있다」로 적었다 —
+  # 두 논증이 **한 층 위에 그대로** 선다.
+  #
+  # **왜 이것이 거동 축인가**(실측): root 에 setgid 가 없으면 아래 두 층의 group 이 **래퍼의 gid** 로
+  # 박히고, 컨테이너(그 이미지의 gid)는 소유자도 group 도 아니라 other(0)로 떨어져 **원장에 쓰지 못하고**
+  # 러너가 기동에서 죽는다 — 그 종료는 `1` 이라 러너의 「예외」와 섞인다.
+  #
+  # **「정확히 2700」으로 조이지 않는다**(과잉 금지) — 필요한 것은 비트 **셋**이고, 운영자가 group
+  # 읽기를 여는 것까지 막을 근거가 없다.
+  mode="$(_prod_run_state_mode "$_PROD_RUN_STATE_ABS")"
+  [ -n "$mode" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 권한을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
+  [ "$(( 8#${mode} & 8#2000 ))" -eq $(( 8#2000 )) ] || {
+    _PROD_RUN_STATE_ERR="실행 상태 root 에 setgid 가 없다(${raw} mode=${mode}) — 그 비트가 group 을 아래 두 층으로 잇는다. 없으면 두 층이 이 래퍼의 group 으로 생겨 컨테이너가 원장에 쓰지 못하고 러너가 기동에서 죽는다(종료 1 — 전제 실패와 섞인다). ${_PROD_RUN_STATE_RUNBOOK_SETUP} 의 'sudo install -d -m 2700 -o \"\$USER\" -g <이미지 gid>' 로 다시 만든다"
+    return 1
+  }
+  [ "$(( 8#${mode: -3} & 8#020 ))" -eq 0 ] || {
+    _PROD_RUN_STATE_ERR="실행 상태 root 에 group 쓰기가 열려 있다(${raw} mode=${mode}) — 이 자리에 쓸 수 있으면 갈래 디렉터리를 **바꿔칠 수 있고** 그 순간 호출 상한 회계가 0 에서 다시 선다. group 쓰기가 필요한 자리는 **${_PROD_RUN_STATE_LEAF_LABEL} 하나**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  [ "$(( 8#${mode: -3} & 8#002 ))" -eq 0 ] || {
+    _PROD_RUN_STATE_ERR="실행 상태 root 에 other 쓰기가 열려 있다(${raw} mode=${mode}) — 위와 같은 바꿔치기를 누구에게나 허락한다. 'sudo chmod 2700 ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  # **root 의 gid 는 아래 두 층의 기대값이다**(D-15V-3). 운영자가 선행 단계에서 정한 값이고 `stat` 으로
+  # 권한 없이 읽힌다 — 그 값과 두 층의 gid 가 같은지를 생성 뒤에 **등식으로** 잰다(비트의 유무가 아니라
+  # 결과를 본다). 「그 gid 가 app 이미지의 gid 인가」는 이미지 조회가 필요해 OPEN 으로 남는다.
+  _PROD_RUN_STATE_GID="$(stat -c '%g' "$_PROD_RUN_STATE_ABS" 2>/dev/null || true)"
+  [ -n "$_PROD_RUN_STATE_GID" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 group 을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
+  return 0
+}
+
+# ── 두 층을 만든다 — **전제를 다 지난 뒤에** 부른다 ────────────────────────────
+# <갈래 디렉터리 이름> <잎 디렉터리 이름> → `_PROD_RUN_STATE_DIR` 에 잎의 **실경로**를 둔다.
+#
+# **두 층을 각각 명시적으로 만든다.** `mkdir -p -m <mode>` 의 `-m` 은 **마지막 디렉터리에만** 적용되고
+# 중간 디렉터리는 **호출자 umask** 로 만들어진다(실측: umask 0022 → 2755 · 0077 → 2700 · **0000 → 2777**).
+# 마지막 꼴이 이 축의 사고다 — 갈래 디렉터리에 other 쓰기가 열리면 **다른 host 계정이 잎을 바꿔칠 수
+# 있고**(지운 뒤 새로 만든다) 그 순간 호출 상한 회계가 0 에서 다시 선다.
+#
+# **`-m` 을 쓰지 않는다 — umask 를 좁힌 부속 셸에서 `mkdir` 한 번씩**(M15/15V D-15V-2). 사유는 **문면과
+# 현물을 하나로** 맞추는 것이다. GNU `mkdir -m` 은 `mkdir(2)` 가 요청 모양에 닿지 못한 자리에 **chmod 를
+# 한 번 더** 치는데, 커널은 **group 의 비구성원**이 치는 chmod 에서 `S_ISGID` 를 지운다. 운영 구성
+# (root 의 group 에 사람이 없다)에서 래퍼 사용자는 바로 그 비구성원이므로 `-m 2770` 으로 만든 잎이
+# `770` 이 됐다(실측). 지금은 `mkdir(2)` 의 상속에만 기대어 두 구성 모두에서 `2700`/`2770` 이 나온다.
+#
+# **모드가 층마다 다른 사유는 실측이다.** 컨테이너는 host 쪽 **조상**을 지나지 않는다 — bind 붙임은
+# 데몬(root)이 붙임 시점에 경로를 풀고, 컨테이너 안에서는 붙임 자리부터 권한이 재어진다(실측: 조상이
+# 2700 이어도 uid 가 다르고 **gid 만 같은** 컨테이너가 잎에 쓴다 · 음성 대조로 잎이 2700 이면 같은
+# 호출이 실패한다). 그래서 **group 쓰기가 필요한 자리는 잎 하나**다. 조상은 `2700`, 잎은 `2770` 이다.
+_prod_run_state_prepare() {
+  local branch_name="$1" leaf_name="$2" parent leaf mode real
+  parent="${_PROD_RUN_STATE_ABS}/${branch_name}"
+  leaf="${parent}/${leaf_name}"
+  _prod_run_state_not_symlink "$parent" "$_PROD_RUN_STATE_BRANCH_LABEL" || return 1
+  # `umask 077` 이면 `mkdir(2)` 가 `0700` 을 내고 부모의 setgid·group 이 커널 상속으로 붙어 `2700` 이
+  # 된다 — chmod 가 없으므로 비구성원에게서도 그 비트가 떨어지지 않는다.
+  ( umask 077 && mkdir -p "$parent" ) || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_BRANCH_LABEL}를 만들지 못했다: ${parent} — root 의 소유·권한을 본다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  _prod_run_state_not_symlink "$parent" "$_PROD_RUN_STATE_BRANCH_LABEL" || return 1
+  mode="$(_prod_run_state_mode "$parent")"
+  [ -n "$mode" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_BRANCH_LABEL}의 권한을 읽지 못했다: ${parent}"; return 1; }
+  # **사정거리**: 위 생성이 부모의 비트를 상속하고 root 의 setgid 는 인자 검사가 이미 요구하므로, **새로
+  # 만든 경우 이 술어는 늘 참**이다(공허하다). 하중을 받는 것은 **이미 있는 자리**다 — 운영자가 손으로
+  # 만들었거나 옛 run 이 남긴 조상. 그 경우의 group 은 비트가 아니라 아래 등식이 잡는다.
+  [ "$(( 8#${mode} & 8#2000 ))" -eq $(( 8#2000 )) ] || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_BRANCH_LABEL}에 setgid 가 없다(${parent} mode=${mode}) — 그 비트가 group 을 ${_PROD_RUN_STATE_LEAF_LABEL}로 잇는다. 없으면 다음 자리가 이 래퍼의 group 으로 생겨 컨테이너가 원장에 쓰지 못한다. 'sudo chmod 2700 ${parent}' 뒤에 다시 — **sudo 가 필요하다**: 이 자리의 group 에 속하지 않은 소유자가 치는 chmod 는 커널이 setgid 를 지운다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  [ "$(( 8#${mode: -3} & 8#020 ))" -eq 0 ] || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_BRANCH_LABEL}에 group 쓰기가 열려 있다(${parent} mode=${mode}) — 이 자리에 쓸 수 있으면 ${_PROD_RUN_STATE_LEAF_LABEL}를 **바꿔칠 수 있고** 그 순간 호출 상한 회계가 0 에서 다시 선다. group 쓰기가 필요한 자리는 **${_PROD_RUN_STATE_LEAF_LABEL} 하나**다. 'sudo chmod 2700 ${parent}' 뒤에 다시(setgid 를 함께 되세우려면 sudo 가 필요하다)"
+    return 1
+  }
+  [ "$(( 8#${mode: -3} & 8#007 ))" -eq 0 ] || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_BRANCH_LABEL}가 other 에 열려 있다(${parent} mode=${mode}) — 위와 같은 바꿔치기를 누구에게나 허락한다. 'sudo chmod 2700 ${parent}' 뒤에 다시"
+    return 1
+  }
+  _prod_run_state_gid_matches_root "$parent" "$_PROD_RUN_STATE_BRANCH_LABEL" || return 1
+  _prod_run_state_not_symlink "$leaf" "$_PROD_RUN_STATE_LEAF_LABEL" || return 1
+  # `umask 007` — `mkdir(2)` 가 `0770` 을 내고 부모의 setgid·group 이 붙어 `2770` 이 된다(chmod 없음).
+  ( umask 007 && mkdir -p "$leaf" ) || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}를 만들지 못했다: ${leaf} — 갈래 디렉터리의 소유·권한을 본다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  _prod_run_state_not_symlink "$leaf" "$_PROD_RUN_STATE_LEAF_LABEL" || return 1
+  mode="$(_prod_run_state_mode "$leaf")"
+  [ -n "$mode" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 권한을 읽지 못했다: ${leaf}"; return 1; }
+  # **이미 있는 자리에는 위 umask 가 적용되지 않는다**(운영자가 손으로 만든 자리 · 옛 run 이 남긴 자리).
+  # group 쓰기가 닫혀 있으면 컨테이너가 원장에 쓰지 못한다(음성 대조로 쟀다).
+  [ "$(( 8#${mode: -3} & 8#070 ))" -eq $(( 8#070 )) ] || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}에 group 읽기·쓰기·탐색이 열려 있지 않다(${leaf} mode=${mode} gid=$(stat -c '%g' "$leaf" 2>/dev/null || echo '?')) — 컨테이너는 uid/gid 10001 로 돌고 이 래퍼는 $(id -un) 으로 돈다. 둘이 같은 원장에 쓰는 길은 group 공유뿐이다. 'sudo chmod 2770 ${leaf}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    return 1
+  }
+  [ "$(( 8#${mode: -3} & 8#007 ))" -eq 0 ] || {
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}가 other 에 열려 있다(${leaf} mode=${mode}) — 이 자리는 호출 상한 회계를 담는다(지우면 상한이 0 에서 다시 선다). 'sudo chmod 2770 ${leaf}' 뒤에 다시"
+    return 1
+  }
+  _prod_run_state_gid_matches_root "$leaf" "$_PROD_RUN_STATE_LEAF_LABEL" || return 1
+  # **만든 뒤 실경로를 다시 본다**(vr M1) — **둘째 겹**이다. 위 인자 검사는 root 의 실경로만 봤으므로,
+  # 갈래 디렉터리나 잎 자신이 저장소 안을 가리키는 심링크인 배치에서는 붙는 자리가 저장소 안이 된다
+  # (실측). 러너 쪽 같은 가드는 컨테이너 경로가 고정이라 그 배치에서 **아무것도 보지 못하므로** 겹은
+  # 래퍼 안에만 둘 수 있다.
+  #
+  # **위 심링크 거절이 서 있는 동안 이 셋은 발화하지 않는다** — 그렇다고 지우지 않는 이유는 둘이다:
+  # ⓐ 이 값(`real`)이 `-v` 에 실리는 **그 경로**다(재는 자리와 붙는 자리를 한 값으로 묶는 규율) ·
+  # ⓑ 한 층의 거절이 뚫려도(새 꼴·TOCTOU) 경계 자체는 남는다.
+  real="$(readlink -f "$leaf" 2>/dev/null || true)"
+  [ -n "$real" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 실경로를 구하지 못했다: ${leaf}"; return 1; }
+  _prod_run_state_outside_repository "$real" "$_PROD_RUN_STATE_LEAF_LABEL" "${leaf}" || return 1
+  case "$real" in
+    *:*) _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 실경로에 ':' 가 있다 — 붙임 문법이라 받지 않는다: ${real}"; return 1 ;;
+  esac
+  case "$real/" in
+    "$_PROD_RUN_STATE_ABS"/*) ;;
+    *)
+      _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 실경로가 실행 상태 root 밖이다(${leaf} → ${real} · root ${_PROD_RUN_STATE_ABS}) — 심링크로 붙임의 원천을 root 밖으로 옮긴 자리다. 그 심링크를 걷은 뒤 다시"
+      return 1 ;;
+  esac
+  # **붙이는 것은 실경로다** — 재는 자리와 붙는 자리가 같아야 한다(둘째 env 파일의 경로 축과 같은 규율).
+  _PROD_RUN_STATE_DIR="$real"
+  return 0
+}
