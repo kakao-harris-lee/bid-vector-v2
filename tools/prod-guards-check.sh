@@ -2065,15 +2065,46 @@ _op_marker_case 137 7 no
 _op_marker_case 143 7 no
 _op_marker_case 125 7 no
 
-# ── ⑤ 차단(401·403) → 8 ────────────────────────────────────────────────────────
+# ── ⑤ 차단(401·403) → 8 · 총 상한 소진 → 9 ────────────────────────────────────
 # 러너의 종료 코드는 쿼터·예산·차단을 **가르지 않는다**(셋 다 2) — 가를 수 있는 자리는 멈춤 줄이다.
-_op_marker_case 2 8 no 'opening-collection halted budgetLimit=none truncation=AccessBlocked notAttempted=3 partialNotice=false'
-_expect_text '차단' "개찰수집 — 그 문면이 차단 축의 것이다"
-# **음성 대조 둘** — 쿼터와 예산은 같은 2 인데 8 이 아니다(그 줄의 어휘가 가른다는 측정이다).
-_op_marker_case 2 2 no 'opening-collection halted budgetLimit=none truncation=QuotaExhausted notAttempted=3 partialNotice=false'
-_op_marker_case 2 2 no 'opening-collection halted budgetLimit=PerDay truncation=none notAttempted=3 partialNotice=false'
-# **COMPLETE 줄에 그 어휘가 섞여도 0 은 0 이다** — 차단 판독이 `halted` 줄에만 걸린다(접두 앵커).
-_op_marker_case 0 0 yes 'opening-collection finished frame=1 truncation=AccessBlocked exit=0'
+#
+# **대조 줄에 실제 접두를 붙인다**(vr r1 F1). 러너는 그 줄을 `logger.info` 로 내고 이 저장소에는 logback
+# 설정도 `logging.pattern` 도 없어 **Spring Boot 기본 콘솔 패턴**이 앞에 붙는다 — 앞 판의 대조는 접두
+# **없는** 줄만 넣었고, 그래서 줄 머리 앵커(`^`)로 쓰인 래퍼의 판독이 **운영에서 한 줄도 맞추지 못하는데**
+# 가드는 초록이었다. 아래 `OP_LOG_PREFIX` 는 실측한 꼴이고 값은 지어낸 것이다(식별 값을 싣지 않는다).
+OP_LOG_PREFIX='2026-11-29T00:31:02.117Z  INFO 1 --- [           main] b.a.collection.OpeningCollectionRunner   : '
+# **그 전제(기본 패턴)를 잰다** — logback 설정이나 `logging.pattern` 이 생기면 접두 꼴이 바뀌므로 위
+# 상수를 다시 재야 한다. 그때 조용히 지나가지 않게 여기서 선다.
+op_logback_n="$(find . -path ./bid-vector -prune -o \( -name 'logback*.xml' -o -name 'logback*.groovy' \) -print 2>/dev/null | grep -cv '/build/' || true)"
+op_logpattern_n="$(grep -rl 'logging\.pattern' --include='*.yml' --include='*.yaml' --include='*.properties' app/src/main docker 2>/dev/null | grep -c '' || true)"
+if [ "$op_logback_n" = 0 ] && [ "$op_logpattern_n" = 0 ]; then
+  _ok "개찰수집 — 러너 줄의 접두가 **Spring Boot 기본 패턴**이라는 전제가 선다(logback 설정 0 · logging.pattern 0) — 그 둘이 생기면 아래 대조 줄의 접두를 다시 재야 한다"
+else
+  _bad "개찰수집 — logback 설정 ${op_logback_n} · logging.pattern ${op_logpattern_n} 개가 생겼다 — 러너 줄의 접두 꼴이 바뀌었을 수 있다. OP_LOG_PREFIX 를 실측해 다시 적는다(래퍼의 판독 앵커가 그 꼴에 걸려 있다)"
+fi
+unset op_logback_n op_logpattern_n
+
+OP_HALT_BLOCKED='opening-collection halted budgetLimit=none truncation=AccessBlocked notAttempted=3 partialNotice=false'
+OP_HALT_QUOTA='opening-collection halted budgetLimit=none truncation=QuotaExhausted notAttempted=3 partialNotice=false'
+OP_HALT_DAILY='opening-collection halted budgetLimit=DAILY truncation=none notAttempted=3 partialNotice=false'
+OP_HALT_TOTAL='opening-collection halted budgetLimit=TOTAL truncation=none notAttempted=3 partialNotice=false'
+
+# **접두가 붙은 꼴이 양성 대조의 정본이다** — 운영 출력이 그 꼴이다. 줄 머리 앵커로 되돌리는 변이는
+# 여기서 붉는다(앞 판에서는 그 변이가 초록이었다).
+_op_marker_case 2 8 no "${OP_LOG_PREFIX}${OP_HALT_BLOCKED}"
+_expect_text '차단' "개찰수집 — 접두가 붙은 차단 줄: 그 문면이 차단 축의 것이다"
+_op_marker_case 2 9 no "${OP_LOG_PREFIX}${OP_HALT_TOTAL}"
+_expect_text '총 상한 소진' "개찰수집 — 접두가 붙은 총 상한 줄: 그 문면이 영구 정지 축의 것이다"
+# **접두 없는 꼴도 받는다** — 패턴이 바뀌어 접두가 사라지는 날에도 판독이 서야 한다.
+_op_marker_case 2 8 no "$OP_HALT_BLOCKED"
+_op_marker_case 2 9 no "$OP_HALT_TOTAL"
+# **음성 대조 셋** — 쿼터·하루 상한은 같은 2 인데 8·9 가 아니다(그 줄의 **어휘**가 가른다는 측정이다).
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_QUOTA}"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_DAILY}"
+_op_marker_case 2 2 no "$OP_HALT_QUOTA"
+# **마침 줄에 그 어휘가 섞여도 0 은 0 이다** — 판독이 `halted` 줄에만 걸린다(메시지 경계 앵커이지
+# 맨 부분 문자열이 아니다). 접두를 붙여 둔다.
+_op_marker_case 0 0 yes "${OP_LOG_PREFIX}opening-collection finished frame=1 truncation=AccessBlocked budgetLimit=TOTAL exit=0"
 
 # **문면 의존을 등식으로 잠근다** — 래퍼가 읽는 어휘가 **러너 소스에 있는가**. 러너가 그 문면을 바꾸면
 # 여기서 선다(래퍼의 판독이 조용히 공허해지는 길을 닫는다).
@@ -2081,13 +2112,24 @@ OP_LINES_KT=app/src/main/kotlin/bidvector/app/collection/OpeningCollectionLines.
 OP_CAUSE_KT=procurement/src/main/kotlin/bidvector/procurement/Accounting.kt
 [ -r "$OP_LINES_KT" ] && [ -r "$OP_CAUSE_KT" ] \
   || _die "개찰 러너의 줄·사유 자리를 읽지 못했다(${OP_LINES_KT} · ${OP_CAUSE_KT}) — 판정 불가" 2
+OP_BUDGET_KT=procurement/src/main/kotlin/bidvector/procurement/CollectionCallLedger.kt
+[ -r "$OP_BUDGET_KT" ] || _die "예산 한도 열거의 자리를 읽지 못했다(${OP_BUDGET_KT}) — 판정 불가" 2
 _op_vocab_ok=1
 grep -qF '"opening-collection halted ' "$OP_LINES_KT" || _op_vocab_ok=0
 grep -qF 'truncation=${halt.truncationCause' "$OP_LINES_KT" || _op_vocab_ok=0
+grep -qF 'budgetLimit=${halt.budgetLimit' "$OP_LINES_KT" || _op_vocab_ok=0
 grep -qE '^[[:space:]]*data object AccessBlocked' "$OP_CAUSE_KT" || _op_vocab_ok=0
-grep -qF 'opening-collection halted .*truncation=AccessBlocked' tools/prod-opening-collection.sh || _op_vocab_ok=0
+# `BudgetLimit` 의 **TOTAL 항목**이 그 열거에 있는가 — 래퍼가 그 글자로 영구 정지를 가른다.
+grep -qE '^enum class BudgetLimit \{ *DAILY, *TOTAL *\}' "$OP_BUDGET_KT" || _op_vocab_ok=0
+# 래퍼 쪽은 **합성과 인자**를 따로 본다 — 판독이 한 함수(`_opening_halted_with`)로 묶여 있고 사유는
+# 인자로 온다. 합성만 보면 인자를 바꿔치우는 편집이 지나고, 인자만 보면 합성을 푸는 편집이 지난다.
+grep -qF 'opening-collection halted .*${1}' tools/prod-opening-collection.sh || _op_vocab_ok=0
+grep -qF "_opening_halted_with 'truncation=AccessBlocked'" tools/prod-opening-collection.sh || _op_vocab_ok=0
+grep -qF "_opening_halted_with 'budgetLimit=TOTAL'" tools/prod-opening-collection.sh || _op_vocab_ok=0
+# **앵커가 줄 머리 하나가 아니다** — 메시지 경계(`(^|: )`)로 걸려 있는가. 이것이 F1 의 되돌림을 문면에서도 잡는다.
+grep -qF "_OPENING_MSG_ANCHOR='(^|: )'" tools/prod-opening-collection.sh || _op_vocab_ok=0
 if [ "$_op_vocab_ok" = 1 ]; then
-  _ok "개찰수집 — 래퍼가 읽는 어휘 셋이 러너 소스에 있다(멈춤 줄의 접두 · truncation 칸 · data object AccessBlocked) — 러너가 문면을 바꾸면 여기서 선다"
+  _ok "개찰수집 — 래퍼가 읽는 어휘 여섯이 러너 소스에 있다(멈춤 줄의 머리 · truncation 칸 · budgetLimit 칸 · data object AccessBlocked · enum BudgetLimit{DAILY,TOTAL}) + 판독 앵커가 **메시지 경계**다 — 러너가 문면을 바꾸거나 앵커가 줄 머리로 되돌아가면 여기서 선다"
 else
   _bad "개찰수집 — 래퍼의 차단 판독 어휘가 러너 소스와 어긋났다 — 그 판독은 조용히 공허해진다(래퍼의 grep 과 러너의 줄을 함께 고친다)"
 fi
