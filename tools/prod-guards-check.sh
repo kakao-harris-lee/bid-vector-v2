@@ -2423,6 +2423,16 @@ _op_run_env_value_check() { # <라벨> <기대 값 집합(줄 단위·정렬)>
 }
 _op_run_env_value_check 개찰승격 "$(printf 'JDK_JAVA_OPTIONS=-Xmx%s\nSPRING_MAIN_WEB_APPLICATION_TYPE=none' "$OP_PROM_HEAP")"
 
+# **수집 쪽에도 같은 두 등식**(cr r2 B-R2-2). 앞 판은 이 호출 자리가 **승격 하나**였다 — 그런데 서비스
+# 키를 컨테이너까지 넘기는 쪽은 **수집**이고, 그쪽 일회 run 에 `-e JDK_JAVA_OPTIONS=-Djdk.httpclient…`
+# 한 조각이 들어오면 JDK 가 요청 URL 을 stderr 로 찍어 서비스 키가 질의 문자열에 실린다.
+# `_prod_jvm_env_log_free`(래퍼 **프로세스**의 env)도 `_prod_config_surface_ok`(`config` **출력**)도
+# `run -e` 를 보지 못하므로, 둘 중 위험이 큰 쪽이 비어 있었다.
+: > "$SHIM_ARGV_LOG"
+_op_marker_case 0 0 yes
+_op_run_env_set_check 개찰수집 'SPRING_MAIN_WEB_APPLICATION_TYPE '
+_op_run_env_value_check 개찰수집 'SPRING_MAIN_WEB_APPLICATION_TYPE=none'
+
 # **승격 표식은 「수집 완결 + 러너 0」 둘이 함께 선 뒤에만 선다.**
 _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 표식 yes|no> <승격 표식 기대 yes|no>
   local rrc="$1" want="$2" complete="$3" expect="$4"
