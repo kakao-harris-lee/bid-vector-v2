@@ -143,3 +143,11 @@ rollback: reports/evidence/m16/16a1/rollback.md
 - 승격 경로 파일은 in_scope 디렉터리 안이어도 **만지지 않는다**(16A 가 편집 중).
 - 실측: 거른 공고·상세 필요 공고의 수가 8A 폭포와 같고 승인 집합과의 교집합이 0 이다(수는 commands.md 가
   명령 출력으로 싣는다).
+
+## 계약 갱신 ② (2026-11-29, 동결 뒤 — 계약 문면만)
+
+- in_scope 추가: `app/src/test/kotlin/bidvector/archfixture/violating/app/RogueDetailFetchCaller.kt` — 한 줄.
+  조회 가치 술어의 서명이 늘어 그 **위반 표본**이 컴파일돼야 architecture 게이트의 음성 대조가 선다. 표본이
+  어기는 축(부르는 자리)은 그대로다.
+- 전건 진단으로 든 수정 커밋 둘(커서 · 동시각 가름 · 등재 · lint)은 거동 등식을 바꾸지 않는다 — 판정은 verifier 가 한다.
+
