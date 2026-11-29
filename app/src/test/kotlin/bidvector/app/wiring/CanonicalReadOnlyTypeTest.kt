@@ -6,7 +6,10 @@ import bidvector.procurement.NoticeReader
 import bidvector.procurement.NoticeRepository
 import bidvector.procurement.OpeningResultReader
 import bidvector.procurement.OpeningResultRepository
+import com.tngtech.archunit.core.importer.ClassFileImporter
+import com.tngtech.archunit.core.importer.ImportOption
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -61,6 +64,36 @@ class CanonicalReadOnlyTypeTest {
         membersOf(NoticeReader::class.java).size shouldBe READ_PORT_MEMBER_COUNT
     }
 
+    /**
+     * **구현에도 래칫**(r2 vr R2-F3). ① 은 저장소의 쓰기 **시그니처와 같은 이름·인자**만 찾으므로
+     * `JdbcNoticeReader.writer(): NoticeRepository` 처럼 **다른 이름으로 쓰기 능력을 내주는** 멤버는
+     * 초록이었다. 구현의 공개 멤버 집합을 읽기 port 의 집합과 **같다**고 못 박으면 그 길이 막힌다 —
+     * 멤버가 하나 늘면 「그것이 읽기인가」를 결정해야 한다.
+     *
+     * 집합 등식이라 ②(수 래칫)보다 강하다: 이름이 바뀌어도 붉다.
+     */
+    @Test
+    fun `읽기 전용 구현의 공개 멤버 집합은 읽기 port 와 같다`() {
+        membersOf(JdbcNoticeReader::class.java) shouldBe membersOf(NoticeReader::class.java)
+        membersOf(JdbcOpeningResultReader::class.java) shouldBe membersOf(OpeningResultReader::class.java)
+        // 비공허성 — 그 집합이 비어 있지 않다(비면 위 두 등식이 공허하다).
+        membersOf(JdbcNoticeReader::class.java).shouldNotBeEmpty()
+    }
+
+    /**
+     * **공고 축의 배선 층 받침**(r2 vr R2-F1 · cr A2-L2). 개찰 쪽은 7C⑤ 등식이 받치는데 공고 쪽은
+     * `JdbcNoticeRepository` **생성 자리**를 재는 것이 없었다. 그래서 shadow 배선이 읽기 구현 대신
+     * 저장소를 지어 넘기고 `adapters.ml` 이 `as?` 로 되돌려 쓰는 길(VR-N)이 **모든 게이트에서
+     * 초록**이었다 — 타입으로 좁힌 ①~③ 은 「무엇을 넘겼는가」를 보지 못한다.
+     *
+     * 꼴은 7C⑤ 와 같다: production 생성 자리 **집합 등식**. 수집 배선 하나다. shadow 배선이 거기
+     * 들면 붉고, 그 사실이 「shadow 는 쓰기 가능한 저장소를 **받지 않는다**」의 배선 층 증인이다.
+     */
+    @Test
+    fun `canonical 공고 저장소를 만드는 production 자리는 수집 배선 하나다`() {
+        constructorCallersOf(CANONICAL_NOTICE_REPOSITORY) shouldContainExactly listOf(COLLECTION_WIRING)
+    }
+
     @Test
     fun `읽기 전용 구현은 저장소 port 를 잇지 않는다`() {
         OpeningResultRepository::class.java.isAssignableFrom(JdbcOpeningResultReader::class.java) shouldBe false
@@ -85,8 +118,21 @@ class CanonicalReadOnlyTypeTest {
         reader: Class<*>,
     ): Set<String> = membersOf(repository) - membersOf(reader)
 
+    private fun constructorCallersOf(target: String): List<String> =
+        ClassFileImporter()
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("bidvector")
+            .flatMap { clazz -> clazz.constructorCallsFromSelf }
+            .filter { call -> call.targetOwner.name == target }
+            .map { call -> call.originOwner.name }
+            .distinct()
+            .sorted()
+
     private companion object {
         /** 읽기 port 는 `find` 하나다 — 수만 고정하고 이름은 위 ① 이 집합으로 다룬다. */
         const val READ_PORT_MEMBER_COUNT = 1
+
+        const val CANONICAL_NOTICE_REPOSITORY = "bidvector.adapters.persistence.JdbcNoticeRepository"
+        const val COLLECTION_WIRING = "bidvector.app.wiring.CollectionWiring"
     }
 }
