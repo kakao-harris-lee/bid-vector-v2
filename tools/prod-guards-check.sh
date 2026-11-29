@@ -1784,6 +1784,19 @@ OP_COL_BASE=(--env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state
 OP_COL_ARGS=("${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
   --maturity-lag "$OP_L" --sample-size 12000 --categories construction,service \
   --calls-per-day 4000 --calls-total 40000)
+# **host 여력을 주입한다**(vr r1 F2). 앞 판은 승격 호출이 실제 `/proc/meminfo` 를 읽어 **가드가 host
+# 상태에 따라 붉었다**(다른 레인의 빌드가 메모리를 쓰는 동안 acceptance 가 3·2 를 냈다). 넉넉한 가짜를
+# 기본으로 깔고, **거절 갈래는 모자란 가짜로 따로** 잰다.
+OP_MEMINFO_OK="$T/meminfo-ok"
+OP_MEMINFO_LOWMEM="$T/meminfo-lowmem"
+OP_MEMINFO_LOWSWAP="$T/meminfo-lowswap"
+# 꼴은 `/proc/meminfo` 의 그 두 줄이다(값은 지어낸 것). 넉넉 = 한도 4g + 여유 2g 를 크게 넘는다.
+printf 'MemAvailable:   33554432 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_OK"
+# **모자란 쪽의 값은 두 문턱 사이다** — 3072MB 는 `--promote-mem 4g`(문턱 6144)에는 모자라고
+# `512m`(문턱 2560)에는 넉넉하다. 그 한 값이 아래 음성과 「문턱이 한도의 함수」 양성을 **둘 다** 든다.
+printf 'MemAvailable:    3145728 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_LOWMEM"
+printf 'MemAvailable:   33554432 kB\nSwapFree:         524288 kB\n' > "$OP_MEMINFO_LOWSWAP"
+export BIDVECTOR_MEMINFO="$OP_MEMINFO_OK"
 OP_PROM_BASE=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
 OP_PROM_ARGS=("${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
   --maturity-lag "$OP_L" --promote-mem 4g --heap 3g)
@@ -2226,6 +2239,31 @@ else
   _bad "개찰승격 — compose 해석이 ${_op_cfg_n} 개다(한도를 덮은 해석의 표면 검사가 없다)"
 fi
 unset _op_cfg_n
+
+# ── host 여력 — 거절 갈래를 잰다(vr r1 F2) ─────────────────────────────────────
+# 앞 판에는 이 축의 단언이 **한 줄도 없었다**(문면 0건) — 문턱을 0 으로 바꾸는 변이가 초록이었다.
+# 양성은 위 run 들이 이미 든다(넉넉한 가짜로 돈다). 아래가 음성 셋이다.
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_op_mem_reject() { # <이름> <가짜 meminfo> <기대 문면>
+  local name="$1" file="$2" want="$3"
+  : > "$SHIM_LOG"; RUN_RC=0
+  BIDVECTOR_MEMINFO="$file" ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc 3 "개찰승격 — host 여력 ${name}: 전제 실패(3)"
+  _expect_text "$want" "개찰승격 — host 여력 ${name}: 그 문면이 그 축의 것이다"
+  _expect_no_log ' run --rm' "개찰승격 — host 여력 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+_op_mem_reject 'available 부족' "$OP_MEMINFO_LOWMEM" 'available 메모리가'
+_op_mem_reject 'swap 여유 부족' "$OP_MEMINFO_LOWSWAP" 'swap 여유가'
+_op_mem_reject '읽을 수 없는 자리' "$T/meminfo-nonexistent" '메모리 정보를 읽지 못했다'
+# **문턱이 한도의 함수임을 잰다** — 같은 가짜에서 한도를 키우면 거절로 바뀐다(상수가 아니다).
+: > "$SHIM_LOG"; RUN_RC=0
+BIDVECTOR_MEMINFO="$OP_MEMINFO_LOWMEM" ./tools/prod-opening-promote.sh "${OP_PROM_BASE[@]}" \
+  --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+  --promote-mem 512m --heap 256m > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰승격 — 같은 가짜(available 3072MB)에서 한도를 512m 로 낮추면 **통과**한다 — 문턱이 상수가 아니라 그 한도의 함수다(4g 에서는 바로 위가 거절이다)"
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
 
 # **승격 표식은 「수집 완결 + 러너 0」 둘이 함께 선 뒤에만 선다.**
 _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 표식 yes|no> <승격 표식 기대 yes|no>

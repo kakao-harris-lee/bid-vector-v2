@@ -231,8 +231,16 @@ clash="$(docker ps -aq --filter "name=^${ONEOFF_NAME}$" 2>/dev/null)" \
   || _die "일회 컨테이너 이름 ${ONEOFF_NAME} 를 이미 다른 컨테이너가 쓰고 있다 — 'docker ps -a --filter name=^${ONEOFF_NAME}\$' 로 보고 치운 뒤 다시" 3
 
 # **host 여력은 마지막 전제다 — 자리를 잡은 뒤에 잰다**(16A0 선례의 사유: 문턱이 그 한도의 함수다).
-_avail_mb="$(awk '/^MemAvailable:/ {print int($2/1024)}' /proc/meminfo)"
-_swapfree_mb="$(awk '/^SwapFree:/ {print int($2/1024)}' /proc/meminfo)"
+#
+# **읽는 자리를 인자로 뺀다**(vr r1 F2). 앞 판은 `/proc/meminfo` 를 축어로 읽어 **가드가 host 상태에 따라
+# 붉었다** — 다른 레인의 빌드가 메모리를 쓰는 동안 acceptance 가 `3`(또는 판정 불가 `2`)을 냈고, 그
+# 술어의 **거절 갈래를 재는 단언도 없었다**(문턱을 0 으로 바꾸는 변이가 초록이었다). 게이트가 host 에
+# 따라 답을 바꾸는 것은 게이트 결함이다. 기본값은 그대로 `/proc/meminfo` 이고 운영 거동은 바뀌지 않는다.
+BIDVECTOR_MEMINFO="${BIDVECTOR_MEMINFO:-/proc/meminfo}"
+[ -r "$BIDVECTOR_MEMINFO" ] \
+  || _die "메모리 정보를 읽지 못했다: ${BIDVECTOR_MEMINFO} — host 여력을 판정할 수 없다" 3
+_avail_mb="$(awk '/^MemAvailable:/ {print int($2/1024)}' "$BIDVECTOR_MEMINFO")"
+_swapfree_mb="$(awk '/^SwapFree:/ {print int($2/1024)}' "$BIDVECTOR_MEMINFO")"
 _floor_mb=$(( PROMOTE_MEM_MB + OPENING_HOST_HEADROOM_MB ))
 [ "${_avail_mb:-0}" -ge "$_floor_mb" ] \
   || _die "available 메모리가 ${_floor_mb}MB 미만이다(${_avail_mb}MB) — 이 run 은 컨테이너 한도 ${PROMOTE_MEM} 를 쓴다. 이 host 는 earlyoom 이 java 를 먼저 죽인 기록이 있다. 기다린 뒤 다시(runbook §15.9)" 3
