@@ -291,9 +291,12 @@ trap '_promote_on_signal HUP' HUP
 # `--env-file` 보간을 이기므로 release 태그를 넘기는 그 자리에 한 칸 더 둔다.
 # **서비스 키 env 를 주지 않는다** — 승격은 조달청을 부르지 않는다(수집 래퍼와 다른 점).
 # `-XX:+ExitOnOutOfMemoryError` 를 주지 않는 사유는 머리말 ④ 다.
+# `-T` — 의사 TTY 를 주지 않는다(cr r2 A-R2-2). 이 래퍼는 러너 출력을 **판독하지 않으므로** 수집
+# 래퍼의 앵커 사유가 그대로 서지는 않지만, 같은 꼴의 일회 run 이고 비대화 러너에 맞는 플래그다 —
+# 두 래퍼가 다른 꼴이면 「검사한 것 == 도는 것」을 레인마다 따로 따져야 한다.
 set +e
 BIDVECTOR_APP_MEM_LIMIT="$PROMOTE_MEM" \
-  "${COMPOSE[@]}" run --rm --no-deps --pull never --name "$ONEOFF_NAME" \
+  "${COMPOSE[@]}" run --rm -T --no-deps --pull never --name "$ONEOFF_NAME" \
   -v "${RUN_STATE_DIR}:${OPENING_RUN_STATE_IN_CONTAINER}" \
   -e SPRING_MAIN_WEB_APPLICATION_TYPE=none \
   -e "JDK_JAVA_OPTIONS=-Xmx${HEAP}" \

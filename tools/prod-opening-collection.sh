@@ -291,8 +291,16 @@ trap '_opening_on_signal HUP' HUP
 # 대상은 고정 경로다. `--env-from-file` — 서비스 키를 컨테이너까지 넘기는 유일한 통로다.
 # `bidvector.koneps.base-url`·`opening.*` 는 **주지 않는다** — 출하 기본값이 정본이고 되돌림은 그
 # 속성 하나다(두 자리가 생기면 되돌림이 어느 자리를 고쳐야 하는지가 갈린다).
+#
+# `-T` — **의사 TTY 를 주지 않는다**(cr r2 A-R2-2). 아래 `rc` 판독은 `$RUN_LOG` 의 멈춤 줄을 메시지
+# 경계 앵커로 찾는데, Spring 의 기본 콘솔 패턴은 그 경계를 `%clr(:){faint}` 로 싣는다(실측:
+# `spring-boot` jar 의 `logback/defaults.xml`). ANSI 가 켜지면 구분자 바이트가 이스케이프로 싸여
+# `: ` 가 메시지 앞에 서지 않고 **판독이 한 줄도 맞추지 못한다** — `^` 앵커가 운영에서 조용했던 것과
+# 같은 부류의 창이다. ANSI 판정 기본값은 `DETECT`(이 저장소에 끄는 설정이 없다)이고 TTY 가 그 입력이다.
+# systemd 경로에는 TTY 가 없어 오늘도 맞지만, **손 실행 경로**는 운영자 터미널이라 붙는다. 그 입력을
+# 아예 없애 「검사한 것 == 도는 것」을 두 경로에서 같게 만든다(`RUN_LOG` 의 `\r` 도 함께 사라진다).
 set +e
-"${COMPOSE[@]}" run --rm --no-deps --pull never --name "$ONEOFF_NAME" \
+"${COMPOSE[@]}" run --rm -T --no-deps --pull never --name "$ONEOFF_NAME" \
   -v "${RUN_STATE_DIR}:${OPENING_RUN_STATE_IN_CONTAINER}" \
   --env-from-file "$KONEPS_ABS" \
   -e SPRING_MAIN_WEB_APPLICATION_TYPE=none \
