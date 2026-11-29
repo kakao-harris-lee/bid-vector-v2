@@ -276,7 +276,13 @@ _week_collected=no
 # 그날 죽는다 — 가장 흔한 경로가 가장 조용히 깨지는 꼴이다).
 if [ -e "$COMPLETE_MARKER" ]; then _week_collected=yes; fi
 
-echo "opening-promote: release ${rel} · 프로젝트 ${PROJ} · 주 ${SELECTED}(수집 완결 ${_week_collected}) · 기준일 ${REFERENCE_DATE} · 한도 ${PROMOTE_MEM} · 힙 ${HEAP} · 실행 상태 ${RUN_STATE_DIR}"
+# **기본이 아닌 meminfo 는 요약 줄에 남긴다**(cr r2 B-R2-1). 그 자리는 운영자 셸의 env 이고(unit 은 주지
+# 않는다) 거동 무변경이지만, **안전 문턱 하나가 셸 env 로 바뀌는** 통로다 — 가짜 파일로 여력을 잰 run 이
+# journald 에 아무 흔적을 남기지 않으면 나중에 그 run 의 판정을 되짚을 수 없다. 기본값일 때는 적지 않는다
+# (매 run 의 줄에 상수 한 칸을 늘리지 않는다). 플래그로 바꾸지 않는 사유는 계약 갱신 ③ 이 적었다.
+_meminfo_note=""
+[ "$BIDVECTOR_MEMINFO" = /proc/meminfo ] || _meminfo_note=" · meminfo ${BIDVECTOR_MEMINFO}(기본이 아니다)"
+echo "opening-promote: release ${rel} · 프로젝트 ${PROJ} · 주 ${SELECTED}(수집 완결 ${_week_collected}) · 기준일 ${REFERENCE_DATE} · 한도 ${PROMOTE_MEM} · 힙 ${HEAP} · 실행 상태 ${RUN_STATE_DIR}${_meminfo_note}"
 
 _promote_on_signal() {
   local sig="$1"
