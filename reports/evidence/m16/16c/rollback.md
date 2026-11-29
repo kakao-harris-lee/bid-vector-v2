@@ -1,10 +1,10 @@
 # M16 / 16C — 되돌림
 
-복원 원천: `625d7f037e4e51f430cfb405f4dbd2949c6bbfe1` (main, PR #215(16A1) 머지 커밋 — 이 레인이 들였다)
-실측 HEAD: `792b821a8d4c2db4ff4fbea2f6e85d592b4557ae`  ← **마지막 산출물 커밋**(r2 수정 뒤 · evidence 커밋은 그 뒤에 온다)
+복원 원천: `10339dfd5314b17fc216e25524ce79a1c8859f0a` (main, PR #214(16A) 머지 커밋 — 이 레인이 들였다 · #215(16A1) 병합도 그 안에 있다)
+실측 HEAD: `c97f0475b250bf4ba34019fdea1bcaddd43909b8`  ← **그 병합 커밋**(= 마지막 산출물 커밋 · evidence 커밋은 그 뒤에 온다)
 
-**원천이 착수 base 가 아니다.** 수정 라운드 1 안에서 main `625d7f037` 을 이 레인에 들였고, 그
-커밋은 같은 공유 파일 넷을 만진 **16A1 의 산출물**을 담고 있다. 착수 base 에서 복원하면 내 것과
+**원천이 착수 base 가 아니다.** 수정 라운드 안에서 main 을 두 번 들였다(`625d7f037` → `10339dfd5`).
+그 커밋은 같은 공유 파일 넷을 만진 **16A1·16A 의 산출물**을 담고 있다. 착수 base 에서 복원하면 내 것과
 함께 **남의 것까지 지운다** — 그래서 원천은 병합된 그 커밋이다(공유 파일 규율).
 
 **원천을 `origin/main` 으로 쓰지 않는다** — 그 이름은 움직인다. 고정 SHA 하나이고, 그 SHA 에 이
@@ -14,7 +14,7 @@ slice 의 산출물이 **없다**(⓪ 으로 실측: 첫 산출물 커밋이 그
 ## 코드
 
 ```
-git restore --source=625d7f037e4e51f430cfb405f4dbd2949c6bbfe1 --staged --worktree -- \
+git restore --source=10339dfd5314b17fc216e25524ce79a1c8859f0a --staged --worktree -- \
   workflow/src/main/kotlin/bidvector/workflow/evaluation/ \
   workflow/src/test/kotlin/bidvector/workflow/evaluation/ \
   workflow/src/main/kotlin/bidvector/workflow/prediction/ \
@@ -44,7 +44,7 @@ git restore --source=625d7f037e4e51f430cfb405f4dbd2949c6bbfe1 --staged --worktre
 **되돌림 목록은 기계가 낸다** — 라운드마다 다시 산출한다:
 
 ```
-git diff --name-status 625d7f037e4e51f430cfb405f4dbd2949c6bbfe1..<HEAD> -- <위 경로들>
+git diff --name-status 10339dfd5314b17fc216e25524ce79a1c8859f0a..<HEAD> -- <위 경로들>
 ```
 
 ## 실측 (버릴 clone, 실측 HEAD)
@@ -58,10 +58,10 @@ git diff --name-status 625d7f037e4e51f430cfb405f4dbd2949c6bbfe1..<HEAD> -- <위 
 | ③ 신설 파일 잔존 | restore 뒤 미추적 **0 건** — **`restore` 가 추가 파일까지 지운다**(`--staged --worktree` 가 그 경로를 원천과 같게 만든다). `git clean` 이 지울 것이 남지 않는다 |
 | ④ 트리 동일성 | 원천과 다른 경로 0 건 · 경로별 불일치 0 건 |
 | ⑤ 내 표지 0 | ml_shadow_prediction → 0 파일 · PricePathStage → 0 파일 · MlShadowHandle → 0 파일 · openMlShadow → 0 파일 · ShadowRecordingMlAnalysis → 0 파일 · OpeningResultReader → 0 파일 · JdbcOpeningResultReader → 0 파일 |
-| ⑥ 남의 표지 보존 | V30 파일 present · V 마이그레이션 파일 수 28 · notification_inbox 보존 규칙 1 회 · gate-tests 등재 줄 수 596 |
-| ⑥b **16A1 의 표지 보존** | AwardMethodLookup → 1 파일 · DetailSkipTally → 1 파일 · OpeningInstitutionalPrefilterTest → 1 파일 · award-method-prefilter → 4 파일 · award-method-prefilter.properties present |
+| ⑥ 남의 표지 보존 | V30 파일 present · V 마이그레이션 파일 수 28 · notification_inbox 보존 규칙 1 회 · gate-tests 등재 줄 수 597 |
+| ⑥b **남의 표지 보존(16A1 · 16A)** | AwardMethodLookup → 1 파일 · DetailSkipTally → 1 파일 · OpeningInstitutionalPrefilterTest → 1 파일 · award-method-prefilter → 4 파일 · OpeningRawAxisSampleRestrictionTest → 4 파일 · OpeningPromotionRunnerLockTest → 2 파일 · award-method-prefilter.properties present |
 
-⑥b 가 이 라운드의 새 축이다 — 복원이 **같은 경로를 만진 남의 산출물을 지우지 않는가**. 「내 표지
+⑥b 가 병합 라운드의 새 축이다 — 복원이 **같은 경로를 만진 남의 산출물을 지우지 않는가**. 「내 표지
 0」만 세면 그 질문에 답하지 못한다(원천을 착수 base 로 두면 ⑤ 는 그대로 0 이고 ⑥b 가 0 이 된다 —
 그것이 공유 파일 규율이 막는 사고다).
 
