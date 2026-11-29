@@ -47,7 +47,9 @@ CREATE TABLE ml_shadow_prediction (
 
     -- 결말 다섯 — Kotlin `PricePathOutcome` 의 가지와 **같아야 한다**. 어댑터의 매핑이 소진 `when`
     -- 이므로 가지가 늘면 그쪽이 컴파일되지 않고, 이 CHECK 를 함께 늘리지 않으면 쓰기가 거부된다
-    -- (두 층이 서로를 잡는다). `CleanMigrationShadowRecordTest` 가 이 어휘와 Kotlin 가지의 등식을 잰다.
+    -- (두 층이 서로를 잡는다). 그 등식을 재는 것은 `JdbcMlShadowRecordStoreTest` 다 — 사유 열넷과
+    -- 결말 다섯을 **전부 저장해** DB 의 CHECK 어휘와 매퍼가 낸 값 집합을 견준다(r1 cr A-M5 정정:
+    -- 앞 판은 없는 test 이름을 들었다).
     outcome TEXT NOT NULL CHECK (
         outcome IN (
             'PREDICTED',
@@ -84,6 +86,15 @@ CREATE TABLE ml_shadow_prediction (
     -- 코드가 비어 조회 축이 서지 않으므로 0 으로 접히고(D-4B7-3), 그 수 자체가 이 slice 의 산출이다.
     sample_count INT CHECK (sample_count IS NULL OR sample_count >= 0),
     excluded_total INT CHECK (excluded_total IS NULL OR excluded_total >= 0),
+
+    -- **그 율이 걸린 기초금액**(M16/16C r1 cr B-M1). 표는 공고가 파기된 뒤에도 남게 지었으므로
+    -- (공고 FK 를 일부러 뺐다) 금액 축을 나중에 더하면 **지난 행은 영영 빈다** — 그래서 지금 둔다.
+    -- 율만 적으면 16F 가 「율 대 율」 말고 금액·구간별 오차를 볼 수 없다.
+    -- 이름·자료형은 V1 `notice` 의 기초금액 세 칸 관례를 그대로 따른다(같은 값의 다른 표기를 만들지
+    -- 않는다). 값은 이미 손에 있다 — 예측에 쓴 그 금액이고 새 조회가 없다.
+    base_amount_won NUMERIC(20, 0),
+    base_amount_currency TEXT CHECK (base_amount_currency IN ('KRW')),
+    base_amount_vat TEXT CHECK (base_amount_vat IN ('INCLUSIVE', 'EXCLUSIVE', 'UNKNOWN')),
 
     -- 예측된 값 — `outcome = 'PREDICTED'` 일 때만 있고 그 짝은 아래 CHECK 둘이 강제한다.
     -- 율 셋은 `BidRateCandidates`(보수·기준·공격) 순서 의미를 그대로 둔다. 자리수는 `Rate` 의
@@ -150,6 +161,9 @@ CREATE TABLE ml_shadow_prediction (
             AND uncertainty_interval_source IS NOT NULL
             AND sample_count IS NOT NULL
             AND excluded_total IS NOT NULL
+            AND base_amount_won IS NOT NULL
+            AND base_amount_currency IS NOT NULL
+            AND base_amount_vat IS NOT NULL
         )
     ),
 
@@ -173,6 +187,9 @@ CREATE TABLE ml_shadow_prediction (
             AND release_code_version IS NULL
             AND release_dataset_id IS NULL
             AND release_kind IS NULL
+            AND base_amount_won IS NULL
+            AND base_amount_currency IS NULL
+            AND base_amount_vat IS NULL
         )
     ),
 
@@ -227,6 +244,14 @@ CREATE INDEX ml_shadow_prediction_retention_cutoff_idx ON ml_shadow_prediction (
 -- (V8·V12·V15·V20·V23 관례). 앱 프로세스가 장악돼도 **적은 예측을 고치거나 지울 수 없다**.
 -- SELECT 는 준다 — 16B 의 계기판과 16F 의 채점이 앱 역할로 읽는다.
 -- =============================================================================
+-- V3(`raw_observation`·`notice_audit`)·V21(입찰 건 넷)의 관례 — 기본값이 이미 막지만 **등재한다**
+-- (r1 cr B-L1). 그 줄이 적어 두는 사실 둘: PostgreSQL 은 소유자·superuser 가 아니면 TRUNCATE 를
+-- 기본으로 주지 않는다 · 그래도 **소유자는 TRUNCATE 로 추가 전용을 우회할 수 있다**(트리거는
+-- 행 단위 UPDATE 만 본다). 강제력은 `CleanMigrationPrivilegeTest` 의 `truncate=false` 가 잰다.
+REVOKE TRUNCATE ON ml_shadow_prediction FROM PUBLIC;
+
+-- `SELECT` 의 소비자는 **아직 없다**(16B 계기판 · 16F 채점이 받는다, r1 cr B-L2) — 지금 주지 않으면
+-- 그 slice 가 마이그레이션을 하나 더 써야 한다.
 GRANT SELECT ON ml_shadow_prediction TO bidvector_app;
 GRANT INSERT (
     run_id,
@@ -246,6 +271,9 @@ GRANT INSERT (
     uncertainty_dispersion,
     uncertainty_estimate_margin,
     uncertainty_interval_source,
+    base_amount_won,
+    base_amount_currency,
+    base_amount_vat,
     release_id,
     release_artifact_checksum,
     release_feature_schema_version,

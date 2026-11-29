@@ -32,6 +32,10 @@ internal val mlShadowPredictionColumns: List<ColumnSpec> =
         ColumnSpec("ml_shadow_prediction", "uncertainty_dispersion", "numeric", true),
         ColumnSpec("ml_shadow_prediction", "uncertainty_estimate_margin", "numeric", true),
         ColumnSpec("ml_shadow_prediction", "uncertainty_interval_source", "text", true),
+        // r1 cr B-M1 — 그 율이 걸린 금액. V1 `notice` 의 세 칸 관례와 같은 이름·자료형이다.
+        ColumnSpec("ml_shadow_prediction", "base_amount_won", "numeric", true),
+        ColumnSpec("ml_shadow_prediction", "base_amount_currency", "text", true),
+        ColumnSpec("ml_shadow_prediction", "base_amount_vat", "text", true),
         ColumnSpec("ml_shadow_prediction", "release_id", "text", true),
         ColumnSpec("ml_shadow_prediction", "release_artifact_checksum", "text", true),
         ColumnSpec("ml_shadow_prediction", "release_feature_schema_version", "text", true),

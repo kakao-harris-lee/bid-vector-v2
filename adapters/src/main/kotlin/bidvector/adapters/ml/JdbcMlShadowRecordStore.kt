@@ -8,7 +8,10 @@ import bidvector.workflow.evaluation.SampleTally
 import bidvector.workflow.prediction.BidPredictionOutcome
 import bidvector.workflow.prediction.IntervalSource
 import bidvector.workflow.prediction.ReleaseKind
+import bidvector.sharedkernel.BaseAmount
+import bidvector.sharedkernel.export
 import bidvector.workflow.prediction.UnmeasurableReason
+import java.math.BigDecimal
 import java.sql.PreparedStatement
 import java.sql.Types
 import javax.sql.DataSource
@@ -21,6 +24,13 @@ import javax.sql.DataSource
  * 막는다(`JdbcCompetitionSampleSource` 가 같은 경계를 적는다). 문장이 하나뿐이라 명시 트랜잭션이
  * 필요 없고, SQL 도 `Sql.kt`(persistence)가 아니라 이 파일에 둔다 — 공유하면 그 참조 자체가
  * 게이트에 걸린다(중복이 아니라 경계가 강제한 위치다).
+ *
+ * **멱등이다**(r1 cr A-L4) — `ON CONFLICT … DO NOTHING`. 주 키가 「한 run · 한 계정 · 한 공고에
+ * 한 행」을 말하므로 같은 자리의 둘째 쓰기는 **첫 행을 남기고 조용히 지나간다**. 앞 판은 평범한
+ * INSERT 라 그 둘째가 `SQLException` → 호출자의 `recordFailed` 로만 남았고, 그러면 **멱등이라고
+ * 적은 표가 중복 평가에서 행을 잃는다**(러너는 오늘 후보를 한 번만 돌아 닿지 않는 자리였다).
+ * 「첫 답을 남긴다」를 고른 이유: 같은 run·같은 공고의 가격 경로는 같은 입력을 지나므로 둘째 답이
+ * 첫 답과 다를 이유가 없고, 다르다면 그것은 기록의 문제가 아니라 러너의 문제다.
  *
  * **예외를 접지 않는다.** 쓰기 실패를 값으로 바꾸는 자리는 호출자(`ShadowRecordingMlAnalysis`)이고
  * 그쪽이 계수로 옮긴다(D-16C-5). 이 class 가 접으면 「조용히 사라지지 않게」가 깨진다 — 포트가
@@ -61,6 +71,8 @@ private fun PreparedStatement.bindOutcome(outcome: PricePathOutcome) {
             setNull(REASON, Types.VARCHAR)
             bindTally(outcome.tally)
             bindPrediction(outcome.predicted)
+            // 그 율이 걸린 금액(r1 cr B-M1) — 결말이 나르는 값이고 새 조회가 없다.
+            bindBaseAmount(outcome.baseAmount.amount)
         }
 
         is PricePathOutcome.Unmeasurable -> {
@@ -121,6 +133,19 @@ private fun PreparedStatement.bindPrediction(predicted: BidPredictionOutcome.Pre
     setString(RELEASE_KIND, predicted.release.kind.columnValue())
 }
 
+/**
+ * 예측에 쓴 기초금액(r1 cr B-M1) — 금액·통화·과세를 **함께** 적는다. 금액만 적으면 그 수의 basis 가
+ * 행 밖에 있어 16F 가 해석할 수 없다(V1 `notice` 의 세 칸 관례와 같은 이유).
+ */
+private fun PreparedStatement.bindBaseAmount(amount: BaseAmount) {
+    // `shared-kernel` 이 `won` 을 `internal` 로 닫아 다른 모듈은 **export 경로로만** 값을 읽는다
+    // (`NoticeRow` 의 같은 관례) — 그 경로가 단위·basis 를 함께 내므로 수만 떼어 쓰는 길이 없다.
+    val record = amount.export()
+    setBigDecimal(BASE_AMOUNT_WON, BigDecimal.valueOf(record.won))
+    setString(BASE_AMOUNT_CURRENCY, record.currency.name)
+    setString(BASE_AMOUNT_VAT, record.vatTreatment.name)
+}
+
 /** 예측이 없으면 값 칸 **전부** NULL 이다 — V31 의 짝 ② 가 같은 사실을 표 층에서 강제한다. */
 private fun PreparedStatement.bindNoPrediction() {
     setNull(RATE_CONSERVATIVE, Types.NUMERIC)
@@ -137,6 +162,9 @@ private fun PreparedStatement.bindNoPrediction() {
     setNull(RELEASE_CODE_VERSION, Types.VARCHAR)
     setNull(RELEASE_DATASET_ID, Types.VARCHAR)
     setNull(RELEASE_KIND, Types.VARCHAR)
+    setNull(BASE_AMOUNT_WON, Types.NUMERIC)
+    setNull(BASE_AMOUNT_CURRENCY, Types.VARCHAR)
+    setNull(BASE_AMOUNT_VAT, Types.VARCHAR)
 }
 
 /**
@@ -200,13 +228,16 @@ private const val UNCERTAINTY_SAMPLE_SIZE = 14
 private const val UNCERTAINTY_DISPERSION = 15
 private const val UNCERTAINTY_ESTIMATE_MARGIN = 16
 private const val UNCERTAINTY_INTERVAL_SOURCE = 17
-private const val RELEASE_ID = 18
-private const val RELEASE_ARTIFACT_CHECKSUM = 19
-private const val RELEASE_FEATURE_SCHEMA_VERSION = 20
-private const val RELEASE_CODE_VERSION = 21
-private const val RELEASE_DATASET_ID = 22
-private const val RELEASE_KIND = 23
-private const val ELAPSED_MILLIS = 24
+private const val BASE_AMOUNT_WON = 18
+private const val BASE_AMOUNT_CURRENCY = 19
+private const val BASE_AMOUNT_VAT = 20
+private const val RELEASE_ID = 21
+private const val RELEASE_ARTIFACT_CHECKSUM = 22
+private const val RELEASE_FEATURE_SCHEMA_VERSION = 23
+private const val RELEASE_CODE_VERSION = 24
+private const val RELEASE_DATASET_ID = 25
+private const val RELEASE_KIND = 26
+private const val ELAPSED_MILLIS = 27
 
 private val INSERT_SHADOW_RECORD =
     """
@@ -216,8 +247,10 @@ private val INSERT_SHADOW_RECORD =
         rate_conservative, rate_base, rate_aggressive, fitness,
         uncertainty_sample_size, uncertainty_dispersion, uncertainty_estimate_margin,
         uncertainty_interval_source,
+        base_amount_won, base_amount_currency, base_amount_vat,
         release_id, release_artifact_checksum, release_feature_schema_version,
         release_code_version, release_dataset_id, release_kind,
         elapsed_millis
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT (run_id, account_id, notice_number, notice_round) DO NOTHING
     """.trimIndent()

@@ -67,6 +67,10 @@ class JdbcMlShadowRecordStoreTest : PersistenceTestSupport() {
         row["uncertainty_sample_size"] shouldBe 10
         row["uncertainty_interval_source"] shouldBe "CROSS_VALIDATION_RESIDUAL"
         row["release_id"] shouldBe "release-shadow"
+        // r1 cr B-M1 — 그 율이 걸린 금액. 금액만이 아니라 **basis 셋**이 함께 있어야 해석된다.
+        (row["base_amount_won"] as BigDecimal).compareTo(BigDecimal("1000000000")) shouldBe 0
+        row["base_amount_currency"] shouldBe "KRW"
+        row["base_amount_vat"] shouldBe "EXCLUSIVE"
         row["release_kind"] shouldBe "ARTIFACT"
         row["elapsed_millis"] shouldBe 37L
         // 값 자체는 축이 아니다 — **서버가 찍었다**는 것만 잰다(앱은 이 열을 지정할 수 없다).
@@ -150,6 +154,23 @@ class JdbcMlShadowRecordStoreTest : PersistenceTestSupport() {
 
         val stored = queryColumn("SELECT DISTINCT outcome FROM ml_shadow_prediction").toSet()
         stored shouldBe checkVocabulary("outcome")
+    }
+
+    /**
+     * **멱등이다**(r1 cr A-L4) — 같은 (run, 계정, 공고)의 둘째 쓰기는 **첫 행을 남기고** 조용히
+     * 지나간다(`ON CONFLICT … DO NOTHING`). 앞 판은 평범한 INSERT 라 그 둘째가 예외가 되어 호출자의
+     * `recordFailed` 로만 남았다 — 「멱등」이라고 적은 표가 중복 평가에서 행을 잃는 자리였다.
+     */
+    @Test
+    fun `같은 키의 둘째 쓰기는 행을 늘리지 않고 첫 답을 남긴다`() {
+        val account = testAccount()
+        store().record(recordOf(account, predictedOutcome(), elapsedMillis = 11))
+        store().record(recordOf(account, PricePathOutcome.BaseAmountAbsent, elapsedMillis = 22))
+
+        val row = singleRow()
+        // 첫 답이 남는다 — 둘째가 덮지 않는다.
+        row["outcome"] shouldBe "PREDICTED"
+        row["elapsed_millis"] shouldBe 11L
     }
 
     @Test
@@ -286,6 +307,9 @@ class JdbcMlShadowRecordStoreTest : PersistenceTestSupport() {
                 "release_code_version",
                 "release_dataset_id",
                 "release_kind",
+                "base_amount_won",
+                "base_amount_currency",
+                "base_amount_vat",
             )
 
         val ALL_UNAVAILABLE_REASONS =
