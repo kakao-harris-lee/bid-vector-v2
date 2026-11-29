@@ -1,7 +1,7 @@
 # M16 / 16C — 되돌림
 
 복원 원천: `79873c55293121c85e1503d3f00e2942cba43457` (계약의 base SHA · main, PR #213 머지 커밋)
-실측 HEAD: `b7b9012d7f7966ffd340c1c9f3db105085f844b8`
+실측 HEAD: `8d06a4dafaad7920cf127bc4ca490b95d242a15c`  ← **마지막 산출물 커밋**(evidence 커밋은 그 뒤에 온다)
 
 **원천을 `origin/main` 으로 쓰지 않는다** — 그 이름은 움직인다. 고정 SHA 하나이고, 그 SHA 에 이
 slice 의 산출물이 **없다**(첫 산출물 커밋이 그 뒤에 온다). 머지 뒤에 되돌릴 일이 생기면 그때는 이
@@ -17,6 +17,7 @@ git restore --source=79873c55293121c85e1503d3f00e2942cba43457 --staged --worktre
   adapters/src/main/kotlin/bidvector/adapters/ \
   adapters/src/main/resources/db/migration/ \
   adapters/src/test/kotlin/bidvector/adapters/ \
+  app/build.gradle.kts \
   app/src/main/kotlin/bidvector/app/ \
   app/src/test/kotlin/bidvector/app/ \
   app/src/test/kotlin/bidvector/archfixture/ \
@@ -26,6 +27,10 @@ git restore --source=79873c55293121c85e1503d3f00e2942cba43457 --staged --worktre
   milestone-16.md \
   reports/evidence/m16/16c/
 ```
+
+`app/build.gradle.kts` 가 목록에 있는 것은 계약 갱신 ③ 이 그 파일을 in_scope 로 들였기 때문이다
+(출하 jar 의 gRPC 전송 의존 한 줄) — 되돌리면 그 줄이 사라지고 shadow 는 **켜도 채널을 열지 못한다**
+(꺼짐이 기본이므로 거동은 그대로다).
 
 경로는 **개별 인자**다(묶은 glob 금지). range revert 가 아닌 이유: 이 slice 의 커밋 집합은 range 가
 아니라 in_scope 경로의 변경이고, 같은 range 에 다른 레인의 커밋이 섞일 수 있다.
@@ -40,12 +45,17 @@ git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..<HEAD> -- <위 
 
 | 축 | 결과 |
 |---|---|
-| ① 되돌림 대상 계수 | 전체 43 · A 17 · M 26 · D 0 |
+| ① 되돌림 대상 계수 | 전체 46 · A 19 · M 27 · D 0 |
 | ② `git restore` 종료 코드 | 0 |
 | ③ 신설 파일 잔존 | restore 뒤 미추적 **0 건** — **`restore` 가 추가 파일까지 지운다**(`--staged --worktree` 가 그 경로를 원천과 같게 만든다). `git clean` 이 지울 것이 남지 않는다 |
 | ④ 트리 동일성 | base 와 다른 경로 **0 건** · 경로별 불일치 **0 건** |
 | ⑤ 내 표지 0 | `ml_shadow_prediction`·`PricePathStage`·`MlShadowHandle`·`openMlShadow`·`ShadowRecordingMlAnalysis` 전부 **0 파일** |
 | ⑥ 남의 표지 보존 | V30 파일 present · 마이그레이션 **28 파일**(V31 없음) · `notification_inbox` 보존 규칙 1 회 · gate-tests 등재 590 줄 |
+
+**실측 HEAD 와 판정 SHA 사이에 되돌림 대상이 움직였는가**는 verifier 가 이 식으로 본다 —
+`git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 경로들>`. 그 출력에 남는 것은 **원천에 없는
+신설 파일**(이 slice 가 처음 만든 evidence 파일들)뿐이다 — 그 전칭식만 여기 적고, 열거와 원천 부재
+확인은 verifier 가 한다. 그 밖의 경로가 한 줄이라도 나오면 이 실측은 미검증이다.
 
 **④⑤⑥ 가 compile·test·게이트 재실행을 갈음한다** — 갈음의 근거는 「HEAD 가 초록이었다」가 아니라
 **트리 동일성**이다(`evidence-pack` rollback 절). in_scope 경로가 복원 원천과 바이트로 같으면 그
