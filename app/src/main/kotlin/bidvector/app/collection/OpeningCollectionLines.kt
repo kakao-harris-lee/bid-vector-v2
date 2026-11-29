@@ -1,7 +1,9 @@
 package bidvector.app.collection
 
 import bidvector.adapters.snapshot.runStateFormatCauseCode
+import bidvector.procurement.InstitutionalExclusion
 import bidvector.workflow.collection.CollectionRange
+import bidvector.workflow.collection.DetailSkipCounts
 import bidvector.workflow.collection.OpeningCollectionHalt
 import bidvector.workflow.collection.OpeningCollectionReport
 import bidvector.workflow.collection.OpeningCollectionSource
@@ -38,7 +40,18 @@ internal fun openingFinishLine(
         "requested=${report.sample.requested} short=${report.sample.short} " +
         "strata=${report.sample.strata.size} sampleUnseen=${report.sampleUnseen} " +
         "detailCalls=${report.detailCalls} halted=${report.halted != null} exit=${exitCode.value} " +
-        "skippedAgeGate=${report.skipped.ageGate} skippedRecheckGate=${report.skipped.recheckGate}"
+        "skippedAgeGate=${report.skipped.ageGate} skippedRecheckGate=${report.skipped.recheckGate} " +
+        "prefilter=${report.prefilter} prefilteredNotices=${report.skipped.institutionalNotices.values.sum()} " +
+        "prefilteredAxes=${report.skipped.institutionalAxes} prefilterReasons=${prefilterReasons(report.skipped)}"
+
+/**
+ * 사유별 수를 **닫힌 어휘 전부**로 낸다(M16/16A1) — 0 인 사유를 빼면 토큰의 모양이 실행마다 달라져
+ * 요약을 기계로 읽는 쪽이 사유를 세지 못한다. 순서는 열거 선언 순서이고, 그 순서는 규칙 표의 순서다.
+ */
+private fun prefilterReasons(skipped: DetailSkipCounts): String =
+    InstitutionalExclusion.entries.joinToString(",") { reason ->
+        "$reason:${skipped.institutionalNotices[reason] ?: 0}"
+    }
 
 /** 멈춤은 미완이다 — 예산이든 쿼터든 표본 전체를 받지 못했다. */
 internal fun openingExitCodeOf(report: OpeningCollectionReport): CollectionExitCode =

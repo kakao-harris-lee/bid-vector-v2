@@ -1,9 +1,13 @@
 package bidvector.adapters.koneps
 
+import bidvector.procurement.AwardMethodAxis
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectionReferenceDate
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
 import bidvector.procurement.FieldConcept
+import bidvector.procurement.InstitutionalAxis
+import bidvector.procurement.KONEPS_AWARD_METHOD_PREFILTER
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.RawKey
@@ -23,7 +27,19 @@ import java.time.ZoneOffset
 
 private val FIXED_CLOCK: Clock = Clock.fixed(Instant.parse("2026-09-27T00:00:00Z"), ZoneOffset.UTC)
 private val NOTICE_ID = NoticeId(NoticeNumber.of("SYN-6G-A0001"), NoticeRound.of("001"))
-private val GATES = DetailFetchGates(ageGateHours = 24, recheckGateHours = 48, axisRetryLimit = 3)
+private val GATES =
+    DetailFetchGates(
+        ageGateHours = 24,
+        recheckGateHours = 48,
+        axisRetryLimit = 3,
+        awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER,
+    )
+
+/**
+ * 제도 거르기(M16/16A1)는 이 test 들의 축이 아니다 — 「묻지 않았다」로 두면 술어가 그대로 `Fetch` 를
+ * 내고 이 파일이 재는 wire·회계 축이 바뀌지 않는다.
+ */
+private val NOT_CONSULTED = InstitutionalAxis(AwardMethodAxis.NotConsulted, BusinessDivision.CONSTRUCTION)
 
 private fun contractRegistry() =
     resolvedCollectionPolicy(CollectionReferenceDate(LocalDate.of(2026, 9, 27))).fieldContracts
@@ -39,6 +55,7 @@ private fun fetchEvidence(): DetailFetchDecision.Fetch {
             lastCheckedAt = null,
             now = Instant.parse("2026-09-27T00:00:00Z"),
             gates = GATES,
+            institutionalAxis = NOT_CONSULTED,
         )
     check(decision is DetailFetchDecision.Fetch) { "술어가 Fetch 를 내지 않았다: $decision" }
     return decision

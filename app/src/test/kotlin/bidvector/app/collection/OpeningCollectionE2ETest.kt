@@ -5,6 +5,7 @@ import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.adapters.snapshot.RunStateLock
 import bidvector.procurement.CollectedAxisStore
 import bidvector.workflow.collection.DetailSkipCounts
+import bidvector.workflow.collection.InstitutionalPrefilterState
 import bidvector.workflow.collection.OpeningCollectionReport
 import bidvector.workflow.collection.SampleOutcome
 import io.kotest.matchers.collections.shouldContainExactly
@@ -130,7 +131,14 @@ class OpeningCollectionE2ETest {
                 detailCalls = 0,
                 sampleUnseen = 0,
                 halted = null,
-                skipped = DetailSkipCounts(ageGate = 1, recheckGate = 2),
+                skipped =
+                    DetailSkipCounts(
+                        ageGate = 1,
+                        recheckGate = 2,
+                        institutionalAxes = 0,
+                        institutionalNotices = emptyMap(),
+                    ),
+                prefilter = InstitutionalPrefilterState.DISABLED,
             )
 
         openingFinishLine(report, openingExitCodeOf(report)) shouldContain "skippedAgeGate=1 skippedRecheckGate=2"

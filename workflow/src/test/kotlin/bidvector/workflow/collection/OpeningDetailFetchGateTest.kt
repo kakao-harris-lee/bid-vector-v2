@@ -2,12 +2,14 @@ package bidvector.workflow.collection
 
 import bidvector.procurement.AttemptKind
 import bidvector.procurement.AttemptOutcome
+import bidvector.procurement.AwardMethodAxis
 import bidvector.procurement.BudgetLimit
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectionAttempt
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
 import bidvector.procurement.DetailFetchSkipReason
+import bidvector.procurement.InstitutionalAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.SourceEndpoint
@@ -242,7 +244,8 @@ class OpeningDetailFetchGateTest {
         repeat(2) { tally.record(axis, DetailFetchSkipReason.RecheckGateNotPassed(COLLECTION_NOW)) }
         tally.record(axis, DetailFetchSkipReason.AlreadyHeld)
 
-        tally.counts() shouldBe DetailSkipCounts(ageGate = 1, recheckGate = 2)
+        tally.counts() shouldBe
+            DetailSkipCounts(ageGate = 1, recheckGate = 2, institutionalAxes = 0, institutionalNotices = emptyMap())
     }
 
     /** 의도 줄만 남기고 죽는 기동 하나 — 예비가격 축에 끊긴 라운드가 남는다. */
@@ -267,7 +270,15 @@ class OpeningDetailFetchGateTest {
     private fun Candidate.decideAt(
         now: Instant,
         gates: DetailFetchGates,
-    ): DetailFetchDecision = detailFetchDecision(alreadyHeld = false, lastCheckedAt = null, now = now, gates = gates)
+    ): DetailFetchDecision =
+        detailFetchDecision(
+            alreadyHeld = false,
+            lastCheckedAt = null,
+            now = now,
+            gates = gates,
+            // 이 파일의 축은 age·recheck 창이다 — 제도 거르기는 묻지 않는다(M16/16A1).
+            institutionalAxis = InstitutionalAxis(AwardMethodAxis.NotConsulted, BusinessDivision.SERVICE),
+        )
 }
 
 /** 용역 공고 하나가 가진 상세 축 수(예비가격·개찰완료·기초금액) — 공사만 A값이 하나 더 붙는다. */

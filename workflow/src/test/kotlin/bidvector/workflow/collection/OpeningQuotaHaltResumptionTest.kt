@@ -66,6 +66,8 @@ class OpeningQuotaHaltResumptionTest {
             sampleList = sampleList,
             attempts = attempts,
             clock = Clock { COLLECTION_NOW },
+            // 이 판의 축은 쿼터 멈춤과 이어 돌기다 — 제도 거르기는 묻지 않는다(M16/16A1).
+            awardMethods = AwardMethodLookup.Disabled,
         )
 
     private val sources =

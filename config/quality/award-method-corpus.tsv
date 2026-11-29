@@ -1,0 +1,212 @@
+# M16/16A1 — 사전 거르기 **거동 등식**의 corpus (D-16A1-5 · verifier r1 F-1·F-2 · code-review r1 LOW①)
+#
+# 열: |낙찰방법명|<TAB>공사<TAB>용역<TAB>물품. 사유 칸은 네 사유 가운데 하나이거나 NONE(통과)이다.
+#
+# **사유 열은 산출이다** — 출하 규칙 표(`ml_engine.evaluation.backtest.rules.structural_reason`)를
+# 돌려 낸다. 재생성 명령은 `ml-engine/tests/evaluation/test_award_method_prefilter_parity.py` 의
+# 모듈 docstring 에 있다. 그 test 가 다시 돌려 이 바이트와 맞대고, Kotlin 짝
+# (`app` 의 `AwardMethodPrefilterParityTest`)은 같은 파일을 읽어 **출하 경로** `decideDetailFetch`
+# 의 답과 맞댄다. 한쪽 술어 본문이 바뀌면 그쪽 test 가 붉다.
+#
+# 이름은 **구분자로 감싼다** — 실측 어휘에 앞뒤 공백이 있는 이름이 있고, 그것을 줄 머리·줄 끝에 두면
+# 도구가 조용히 깎는다. 이름은 방법명 문자열뿐이다(공고 식별자·사업자번호·상호 0 — test 가 잰다).
+#
+# 앞부분은 6G 실측 어휘 전수이고 뒤는 합성 경계다(벌거벗은 표지 · 순서 충돌 · 하이픈 앞뒤 · 앞뒤 공백 ·
+# NBSP/ZWSP · 표지 중간 공백 · 전각 · 라틴 대소문자 · NFD 분해 · 선박 복합어).
+|기본설계기술제안입찰-기본설계기술제안-설계점수조정방식|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|안전점검수행기관지정-관리규정외 수기심사(총점입력)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|규격가격동시입찰-제안적격자 중 예가 내 최저가 투찰자|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제(기술용역)-기술용역종합심사-통합평가방식|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제(공사)-일반공사 심사항목 및 배점기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제(공사)-간이형 공사 심사항목 및 배점기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|협상에의한계약-협상에 의한 낙찰자 결정|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|협상에의한계약-협상에 의한 낙찰자 결정(건설엔지니어링)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|협상에의한계약-협상에 의한 낙찰자 결정(엔지니어링)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|제한적최저가(낙찰하한율)-제한적최저가(낙찰하한율)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|최저가낙찰제-최저가낙찰자|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-폐기물처리용역 적격심사 추정가격 고시금액미만|	NONE	NONE	NONE
+|적격심사제-소프트웨어용역(중소기업자간 경쟁제품 비대상) 추정가격 고시금액미만|	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING
+|적격심사제-학술연구용역 적격심사 추정가격 고시금액 미만|	NONE	NONE	NONE
+|적격심사제-관리규정외 수기심사(총점입력)|	NONE	NONE	NONE
+|적격심사제-기타용역 추정가격 고시금액 미만 |	NONE	NONE	NONE
+|적격심사제-수요기관 지정형 적격심사  추정가격 고시금액 미만|	NONE	NONE	NONE
+|적격심사제-수요기관 지정형 적격심사  추정가격 고시금액 이상|	NONE	NONE	NONE
+|적격심사제-기타용역(사용자기계실 유지관리용역 등) 적격심사 추정가격 고시금액 이상|	NONE	NONE	NONE
+|적격심사제-임대차 적격심사 추정가격 고시금액 미만|	NONE	NONE	NONE
+|적격심사제-임대차 적격심사 추정가격 고시금액 이상|	NONE	NONE	NONE
+|적격심사제-화물 육상운송용역 적격심사 추정가격 고시금액미만|	NONE	NONE	NONE
+|수의시담-수의시담|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|설계공모-간이설계공모|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|설계공모-일반설계공모|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|설계공모-제안설계공모|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-수의시담(안전점검수행기관지정)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-수의시담(카탈로그)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-수의시담-수요기관의 장 추천|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-일반경쟁->수의|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|일괄입찰-일괄-가중치기준방식|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|일괄입찰-일괄-설계적합최저가방식|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|일괄입찰-일괄-설계시공병행-입찰가격조정방식|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의(우선시공분 공사계약)-수의(우선시공분 공사계약)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|안전점검수행기관지정-기준금액 1억원 이상 용역의 평가기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|소액수의견적-소액수의견적(1인 견적제출 허용)|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적-소액수의견적(1인 견적제출 허용)-국민연금보험료 등 합산액 감액 적용|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|적격심사제-추정가격이 고시금액 미만(건축사법에 따른 설계는 1억원 미만)인 기술용역 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격 1억미만|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 건설사업관리 기술용역의 평가기준(기술인평가포함)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 설계 기술용역의 평가기준(기술인평가포함)|	NONE	NONE	NONE
+|종합평가낙찰제(국가유산수리)-추정가격 100억원미만(종합평가-국가유산수리)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합평가낙찰제-종합평가(1,000억미만 500억이상) 낙찰자 결정기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-추정가격 100억원 미만 30억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 100억원 미만 50억원 이상인 입찰공사(실적제한 아님, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 100억원 미만 50억원 이상인 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 100억원 미만 50억원 이상인 입찰공사(실적제한 아님, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 100억원 미만 50억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 100억원 미만 50억원 이상인 공사(실적에 의한 경쟁입찰 이외, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 100억원 미만 50억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전기·정보통신·소방시설·국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰 이외, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전기·정보통신·소방시설·국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰, 전기·정보통신·소방시설·국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격 10억원 미만 3억원 이상인 공사(실적에 의한 경쟁입찰, 전기·정보통신·소방시설·문화재공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 4억원 이상인 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 4억원 이상인 입찰공사(실적제한)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원미만 5억원이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원미만 5억원이상인 재난복구공사 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 기술용역 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 기술용역 평가기준(사후PQ)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인  P.Q비대상 기술용역 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 P.Q 비대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 P.Q 대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 미만 5억원 이상인 P.Q 대상 기술용역의 평가기준(사후PQ)|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 P.Q비대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 P.Q대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 10억원 이상인 건설사업관리 기술용역의 평가기준(TP심사포함)|	NONE	NONE	NONE
+|안전점검수행기관지정-기준금액 1억원 미만 2천만원 이상 용역의 평가기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-추정가격이 고시금액미만(건축사법에 따른 설계는 1억원미만, 소방시설공사업법에 따른 설계·감리는 2천만원미만)인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 고시금액(안전점검/정밀안전진단은 1억원, 설계/감리는 2천만원) 미만인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격 15억원 미만 5억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 1억원 미만인 P.Q비대상 기술용역의 평가기준|	NONE	NONE	NONE
+|안전점검수행기관지정-기준금액 2천만원 미만 용역의 평가기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|소액수의견적-여성기업또는장애인기업간견적입찰(2인 이상 견적 제출)-국민연금보험료 등 합산액 감액 적용|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적-여성기업간견적입찰(2인 이상 견적 제출)|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적-여성기업간견적입찰(2인 이상 견적 제출)-국민연금보험료 등 합산액 감액 적용|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적-소액수의견적(2인 이상 견적 제출)|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적-소액수의견적(2인 이상 견적 제출)-국민연금보험료 등 합산액 감액 적용|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|적격심사제-추정가격이 2억원 미만인 입찰공사 평가기준 (실적제한 아님, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 2억원 미만인 입찰공사 평가기준 (실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 2억원 미만인 입찰공사 평가기준 (실적제한 아님, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 2억원 미만인 입찰공사 평가기준 (실적제한, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 2억원 미만인 입찰공사 평가기준 (실적제한, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 2억이상|	NONE	NONE	NONE
+|적격심사제-추정가격 2억원 미만인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격 2억원 미만인 공사(전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 2억원 미만인 공사(종합공사)|	NONE	NONE	NONE
+|2단계경쟁입찰-가격입찰서제출자 중 예가 내 최저가 투찰자|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-추정가격 2억미만 1억이상|	NONE	NONE	NONE
+|적격심사제-추정가격이 2억원 미만 1억원 이상인 P.Q비대상 기술용역의 평가기준|	NONE	NONE	NONE
+|수의시담(2인 이상)-2인이상 지정업체의 견적에의한 수의계약|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담(2인 이상)-2인이상 지정업체의 견적에의한 수의계약(카탈로그)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-수의시담(카탈로그-3자단가)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제(공사)-실적제한공사 심사항목 및 배점기준(추정가격 300억원 미만)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-추정가격이 300억원미만 100억원이상인 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 300억원미만 100억원이상인 입찰공사(실적제한 아님, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 300억원미만 100억원이상인 입찰공사(실적제한, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 30억원미만 10억원이상인 재난복구공사 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 30억원 미만 10억원 이상인 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 30억원 미만 10억원 이상인 입찰공사(실적제한)|	NONE	NONE	NONE
+|적격심사제-추정가격 30억원 미만 15억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격 3억원 미만 2억원 이상인 공사(전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 3억원 미만 2억원 이상인 공사(종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 3억원 미만 8천만원 이상인 공사(전기ㆍ정보통신ㆍ소방시설ㆍ국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만인 재난복구공사 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만 2억원 이상인 입찰공사(실적제한 아님, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만 2억원 이상인 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만 2억원 이상인 입찰공사(실적제한 아님, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만 2억원 이상인 입찰공사(실적제한, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 4억원 미만 2억원 이상인 입찰공사(실적제한, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-폐기물처리용역 적격심사 추정가격 5억원미만-추정가격 고시금액이상|	NONE	NONE	NONE
+|적격심사제-소프트웨어용역(중소기업자간 경쟁제품 대상) 적격심사 추정가격 5억원 미만|	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING
+|적격심사제-시설분야용역 적격심사 추정가격 5억원 미만|	NONE	NONE	NONE
+|적격심사제-시설분야용역 적격심사 추정가격 5억원 이상|	NONE	NONE	NONE
+|적격심사제-학술연구용역 적격심사 추정가격 5억원 이상|	NONE	NONE	NONE
+|적격심사제-학술연구용역 적격심사 추정가격 5억원 미만 고시금액 이상|	NONE	NONE	NONE
+|적격심사제-보험용역 적격심사 추정가격 5억원미만|	NONE	NONE	NONE
+|적격심사제-보험용역 적격심사 추정가격 5억원이상|	NONE	NONE	NONE
+|적격심사제-여객 육상운송용역 적격심사 추정가격 5억원미만|	NONE	NONE	NONE
+|적격심사제-화물 육상운송용역 적격심사 추정가격 5억원이상|	NONE	NONE	NONE
+|적격심사제-화물 육상운송용역 적격심사 추정가격 5억원미만-추정가격 고시금액이상|	NONE	NONE	NONE
+|적격심사제-여객 육상운송용역 적격심사 추정가격 5억원 미만|	NONE	NONE	NONE
+|종합평가낙찰제-종합평가(500억미만) 낙찰자 결정기준|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(열수송관공사, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰 이외, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰 이외, 전기·정보통신·소방시설·국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 50억원 미만 10억원 이상인 공사(실적에 의한 경쟁입찰, 전기·정보통신·소방시설·국가유산공사 등)|	NONE	NONE	NONE
+|적격심사제-추정가격이 50억원미만 30억원이상인 재난복구공사 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 50억원 미만 30억원 이상인 입찰공사(실적제한 아님, 전문공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 50억원 미만 30억원 이상인 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격이 50억원 미만 30억원 이상인 입찰공사(실적제한 아님, 그 밖의 공사)|	NONE	NONE	NONE
+|적격심사제-건축사법에 따른 설계용역 5억원 미만 1억원 이상인 P.Q대상 기술용역 평가기준|	NONE	NONE	NONE
+|적격심사제-건축사법 설계용역 5억원미만 1억원 이상인 기술용역 평가기준(사후PQ)|	NONE	NONE	NONE
+|적격심사제-건축사법 설계용역 5억원미만 1억원 이상인 기술용역 평가기준(사후PQ)-지역업체포함|	NONE	NONE	NONE
+|적격심사제-추정가격 5억원 미만 2억원 이상인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만 2억원 이상인 P.Q비대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만 2억원 이상인 P.Q비대상 기술용역의 평가기준-지역업체참여도 미적용|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원미만 4억원이상인 재난복구공사 입찰공사(실적제한 아님)|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원미만 고시금액이상(건축사법에 설계는 5억원 미만 1억원이상, 소방시설공사업법 설계감리는 5억원 미만 2천만원이상)인 용역|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만인 P.Q 대상 기술용역의 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만인 P.Q 대상 기술용역의 평가기준-지역업체참여도 미적용|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만 고시금액 이상인 기술용역 평가기준(사후PQ)|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만 고시금액 이상인 P.Q비대상 기술용역 평기기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만 고시금액 이상인 P.Q대상 기술용역 평가기준|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만인 P.Q 대상 기술용역의 평가기준(사후PQ)|	NONE	NONE	NONE
+|적격심사제-추정가격이 5억원 미만인 P.Q 대상 기술용역의 평가기준(사후PQ)-지역업체참여도 미적용|	NONE	NONE	NONE
+|적격심사제-추정가격이 70억원미만 50억원이상인 재난복구공사 입찰공사(실적제한 아님, 종합공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 8천만원 미만인 공사(전기ㆍ정보통신ㆍ소방시설ㆍ국가유산공사)|	NONE	NONE	NONE
+|적격심사제-추정가격 8천만원 미만인 공사(전기ㆍ정보통신ㆍ소방시설ㆍ문화재공사)|	NONE	NONE	NONE
+|협상에의한계약-협상에 의한 낙찰자 결정(SW사업)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의시담-수의시담(상용SW-3자단가)|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격심사제-수리ㆍ점검용역 적격심사 고시금액 미만|	NONE	NONE	NONE
+|적격심사제-수리ㆍ점검용역 적격심사 추정가격 고시금액 미만|	NONE	NONE	NONE
+|적격심사제-수리ㆍ점검용역 적격심사 5억원 이상|	NONE	NONE	NONE
+|적격심사제-수리ㆍ점검용역 적격심사 5억원 미만 고시금액 이상|	NONE	NONE	NONE
+|소액수의|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|중소기업자간|	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING
+|선박|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	SHIP_MANUFACTURING
+|적격심사|	NONE	NONE	NONE
+|계약이행능력심사|	NONE	NONE	NONE
+|소액수의 적격심사|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|중소기업자간 계약이행능력심사|	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING	SME_COMPETITION_SCREENING
+|선박 적격심사|	NONE	NONE	SHIP_MANUFACTURING
+|소액수의중소기업자간|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|적격심사-소액수의|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의-적격심사|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|기술제안-적격심사|	NONE	NONE	NONE
+|협상에 의한 계약|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|수의계약|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|2단계 경쟁입찰|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|종합심사낙찰제-기술점수조정|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+| 소액수의견적|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의견적 |	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의 견적|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|소액수의​견적|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|적격 심사|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적 격 심 사|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|적격-심사|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|소 액 수 의|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|소액수의견적（２인 이상）|	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE	SMALL_SUM_QUOTE
+|적격심사제（공사）|	NONE	NONE	NONE
+|PQ 적격심사|	NONE	NONE	NONE
+|pq 적격심사|	NONE	NONE	NONE
+|적격심사제|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|소액수의견적|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING
+|선박건조|	NOT_QUALIFICATION_SCREENING	NOT_QUALIFICATION_SCREENING	SHIP_MANUFACTURING
+|선박수리-적격심사|	NONE	NONE	SHIP_MANUFACTURING
