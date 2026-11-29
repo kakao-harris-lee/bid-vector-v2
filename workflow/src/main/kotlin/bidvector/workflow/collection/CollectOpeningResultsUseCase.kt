@@ -13,6 +13,8 @@ import bidvector.procurement.CollectionRunMeta
 import bidvector.procurement.CollectionRunStore
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
+import bidvector.procurement.InstitutionalAxis
+import bidvector.procurement.InstitutionalExclusion
 import bidvector.procurement.KonepsCollectionPolicyData
 import bidvector.procurement.NoticeId
 import bidvector.procurement.OpeningResultSourcePort
@@ -79,6 +81,8 @@ data class OpeningCollectionReport(
     val halted: OpeningCollectionHalt?,
     /** 조회 가치 술어가 **부르지 않기로 한** 축의 사유별 수(M6/G1-C03) — 회계의 한 칸이 잃는 사유다. */
     val skipped: DetailSkipCounts,
+    /** 거르기가 **켜졌는가**(M16/16A1) — 「꺼져서 0」과 「켜졌는데 0」을 가른다. */
+    val prefilter: InstitutionalPrefilterState,
 )
 
 /**
@@ -156,6 +160,8 @@ class CollectOpeningResultsUseCase(
     sampleList: SampleListLedger,
     private val attempts: AttemptLedger,
     private val clock: Clock,
+    /** 상세 전 제도 거르기(M16/16A1 D-16A1-1) — **기본값이 없다**: 배선이 [AwardMethodLookup] 둘 중 하나를 고른다. */
+    private val awardMethods: AwardMethodLookup,
 ) {
     private val framer = OpeningSampleFramer(rawObservations, runs, policyFor, clock)
     private val samples = SampleResolution(sampler, sampleList)
@@ -192,6 +198,7 @@ class CollectOpeningResultsUseCase(
                 sampleUnseen = 0,
                 halted = framing.halt,
                 skipped = NO_SKIPS,
+                prefilter = awardMethods.state,
             )
         }
         val framed = samples.resolve(framing, scopeOf(range, sources))
@@ -217,11 +224,14 @@ class CollectOpeningResultsUseCase(
         skips: DetailSkipTally,
     ): OpeningCollectionReport {
         val byKey = framing.candidates.associateBy { it.candidate.key }
-        val resumption = resumptionOf(sample.selected.map { byKey.getValue(it).id })
+        val ids = sample.selected.map { byKey.getValue(it).id }
+        val resumption = resumptionOf(ids)
+        // **표본 전체를 한 번 묻는다** — 공고마다 묻으면 왕복이 표본 크기만큼 늘고, 값은 공고 시점의 것이다.
+        val institutional = awardMethods.resolve(ids)
         var detailCalls = 0
         for ((index, key) in sample.selected.withIndex()) {
             val picked = byKey.getValue(key)
-            when (val step = fetchDetails(picked, resumption, skips)) {
+            when (val step = fetchDetails(picked, resumption, skips, institutional)) {
                 is DetailStep.Done -> {
                     detailCalls += step.calls
                 }
@@ -237,6 +247,7 @@ class CollectOpeningResultsUseCase(
                         sampleUnseen,
                         halt,
                         skips.counts(),
+                        awardMethods.state,
                     )
                 }
             }
@@ -248,6 +259,7 @@ class CollectOpeningResultsUseCase(
             sampleUnseen,
             halted = null,
             skipped = skips.counts(),
+            prefilter = awardMethods.state,
         )
     }
 
@@ -268,11 +280,12 @@ class CollectOpeningResultsUseCase(
         picked: Candidate,
         resumption: Resumption,
         skips: DetailSkipTally,
+        institutional: ResolvedAwardMethods,
     ): DetailStep {
         // 상한 판정은 **관문**이 한다(D-6G-47) — 여기서 걸음 단위로 미리 세면 셈의 출처가 둘이
         // 되고, 걸음 단위 근사(받은 페이지)와 관문의 시도 수가 갈린다. 거부는 절단 사유로 온다.
         val held = resumption.done[picked.id].orEmpty()
-        return runAxes(picked, resumption, skips, settledBefore = held.isNotEmpty())
+        return runAxes(picked, resumption, skips, held.isNotEmpty(), institutional.axisOf(picked))
     }
 
     private fun runAxes(
@@ -280,15 +293,23 @@ class CollectOpeningResultsUseCase(
         resumption: Resumption,
         skips: DetailSkipTally,
         settledBefore: Boolean,
+        institutionalAxis: InstitutionalAxis,
     ): DetailStep {
         var calls = 0
         var settledAny = settledBefore
+        // 제도 사유는 공고 단위로 **한 번** 센다 — 알게 된 즉시 세므로 멈춘 실행도 그 수를 싣는다.
+        var countedExclusion: InstitutionalExclusion? = null
         for (axis in detailAxesFor(picked.source.division)) {
             // 네 결과를 전수 분기한다 — `else` 가 없으므로 술어에 결과가 하나 늘면 컴파일이 여기를
             // 가리킨다. 강제 캐스트는 「건너뜀이 없다」는 가정이었고, 그 가정이 게이트를 껐다.
-            when (val decision = decideFetch(picked, axis, resumption)) {
+            when (val decision = decideFetch(picked, axis, resumption, institutionalAxis)) {
                 is DetailFetchDecision.Skip -> {
-                    skips.record(axis.endpoint, decision.reason)
+                    skips.record(axis.endpoint, decision.reason)?.let { exclusion ->
+                        if (countedExclusion == null) {
+                            countedExclusion = exclusion
+                            skips.recordNotice(exclusion)
+                        }
+                    }
                 }
 
                 is DetailFetchDecision.Fetch -> {
@@ -369,12 +390,14 @@ class CollectOpeningResultsUseCase(
         picked: Candidate,
         axis: DetailAxis,
         resumption: Resumption,
+        institutionalAxis: InstitutionalAxis,
     ): DetailFetchDecision =
         picked.detailFetchDecision(
             alreadyHeld = axis in resumption.done[picked.id].orEmpty(),
             lastCheckedAt = resumption.lastChecked[picked.id]?.get(axis),
             now = clock.now(),
             gates = gates,
+            institutionalAxis = institutionalAxis,
         )
 
     /**
@@ -414,7 +437,8 @@ private fun lastCheckedOf(
         }.filterValues { it.isNotEmpty() }
 
 /** 아무것도 건너뛰지 않은 실행의 값 — 표본틀에서 멈춘 실행은 술어를 한 번도 부르지 않는다. */
-private val NO_SKIPS = DetailSkipCounts(ageGate = 0, recheckGate = 0)
+private val NO_SKIPS =
+    DetailSkipCounts(ageGate = 0, recheckGate = 0, institutionalAxes = 0, institutionalNotices = emptyMap())
 
 /**
  * 멈춤의 관측(D-6G-59) — `partialNotice` 는 추측이 아니라 **본 것**이다: 이 공고의 축 중 하나라도

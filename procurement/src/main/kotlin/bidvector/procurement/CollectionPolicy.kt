@@ -287,6 +287,49 @@ private val KONEPS_ALL_FIELD_CONTRACTS: List<KonepsFieldContract> =
         (KONEPS_AGENCY_FIELD_ROWS + KONEPS_CLASSIFICATION_FIELD_ROWS).map { it.toContract() }
 
 /**
+ * 상세 전 제도 거르기의 운영 표(M16/16A1 D-16A1-1) — **사전 등록 규칙 표의 낙찰방법 규칙 그대로,
+ * 그보다 좁게만**이다. 좁은 자리는 둘이다: 규칙 표가 먼저 보는 「낙찰방법 부재」가 여기 없고(모름을
+ * 제외로 접지 않는다, fail-open), 선박 규칙은 규칙 표가 그러듯 **물품에만** 건다(공사·용역에 걸면
+ * 규칙 표보다 넓어져 승인될 공고를 떨어뜨린다).
+ *
+ * 순서가 규칙 표의 순서다 — 소액수의·중소기업자간 공고의 방법명에도 「심사」 계열 어휘가 함께
+ * 나타나므로 부정 규칙이 먼저 발화하면 사유 귀속이 틀린다. 등식은
+ * `config/quality/award-method-prefilter.properties` 를 가운데 두고 양쪽 test 가 잰다(D-16A1-5).
+ *
+ * `public` 인 것은 **중복 금지** 때문이다 — [DetailFetchGates] 를 세우는 자리(출하 하나 · test 여럿)가
+ * 어휘를 각자 적으면 표가 여러 벌이 되고 등식 게이트가 그 가운데 **하나만** 잰다.
+ */
+val KONEPS_AWARD_METHOD_PREFILTER: AwardMethodPrefilterPolicy =
+    AwardMethodPrefilterPolicy(
+        listOf(
+            AwardMethodRule(
+                InstitutionalExclusion.SMALL_SUM_QUOTE,
+                listOf("소액수의"),
+                AwardMethodRuleScope.EveryDivision,
+                negated = false,
+            ),
+            AwardMethodRule(
+                InstitutionalExclusion.SME_COMPETITION_SCREENING,
+                listOf("중소기업자간"),
+                AwardMethodRuleScope.EveryDivision,
+                negated = false,
+            ),
+            AwardMethodRule(
+                InstitutionalExclusion.SHIP_MANUFACTURING,
+                listOf("선박"),
+                AwardMethodRuleScope.OnlyDivisions(setOf(BusinessDivision.GOODS)),
+                negated = false,
+            ),
+            AwardMethodRule(
+                InstitutionalExclusion.NOT_QUALIFICATION_SCREENING,
+                listOf("적격심사", "계약이행능력심사"),
+                AwardMethodRuleScope.EveryDivision,
+                negated = true,
+            ),
+        ),
+    )
+
+/**
  * `resultCode` → 범주(D-M3-4, `OPEN-COL-02`) — 운영자 승인(P-4 ②③)의 범주
  * 후보 열을 그대로 옮긴다. `00`(성공)과 미등재 코드(`Unclassified`)는 이 표에 없다 —
  * 그 판정은 이 표의 부재로 표현된다(3B가 조회 실패 시 채택).
@@ -356,7 +399,12 @@ val KONEPS_COLLECTION_POLICY: EffectiveDatedPolicy<KonepsCollectionPolicyData> =
                         // 설계가 먼저다(원장 형식 변경 = 별 slice). 지금 코드로 값만 올리면 그 상관이
                         // 되살아난다. age-gate 24h 와 축 재호출 상한 3 은 그대로다.
                         detailFetchGates =
-                            DetailFetchGates(ageGateHours = 24, recheckGateHours = 0, axisRetryLimit = 3),
+                            DetailFetchGates(
+                                ageGateHours = 24,
+                                recheckGateHours = 0,
+                                axisRetryLimit = 3,
+                                awardMethodPrefilter = KONEPS_AWARD_METHOD_PREFILTER,
+                            ),
                         // policy-values.md §1.4 authoritative — "YYYY-MM-DD HH:MM:SS"(항목크기
                         // 19, offset 없음). koneps-collection-026 이 이 배선을 고정한다.
                         dateTimePatterns = listOf(DateTimePatternId.KONEPS_SPACE_DELIMITED_19),

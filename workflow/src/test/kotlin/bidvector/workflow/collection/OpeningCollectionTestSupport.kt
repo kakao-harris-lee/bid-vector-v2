@@ -230,6 +230,11 @@ internal class OpeningFixture(
      * ([SYNTHETIC_RECHECK_GATES])을 넣는다(출하 값으로는 그 거동이 서지 않는다).
      */
     gates: DetailFetchGates = COLLECTION_POLICY.detailFetchGates,
+    /**
+     * 상세 전 제도 거르기(M16/16A1) — 기본은 **꺼짐**이라 기존 판들의 거동이 그대로다. 켜는 판만
+     * [AwardMethodLookup.Enabled] 를 넣는다.
+     */
+    private val awardMethods: AwardMethodLookup = AwardMethodLookup.Disabled,
 ) {
     val sampleList = FakeSampleListLedger()
     val attempts = FakeAttemptLedger(attemptSeed)
@@ -261,6 +266,7 @@ internal class OpeningFixture(
             sampleList = sampleList,
             attempts = attempts,
             clock = Clock { now },
+            awardMethods = awardMethods,
         )
 
     private var from: LocalDate? = null

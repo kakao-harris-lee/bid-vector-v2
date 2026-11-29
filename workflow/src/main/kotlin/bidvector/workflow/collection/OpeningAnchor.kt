@@ -2,6 +2,7 @@ package bidvector.workflow.collection
 
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
+import bidvector.procurement.InstitutionalAxis
 import bidvector.procurement.decideDetailFetch
 import java.time.Instant
 
@@ -42,6 +43,7 @@ internal fun Candidate.detailFetchDecision(
     lastCheckedAt: Instant?,
     now: Instant,
     gates: DetailFetchGates,
+    institutionalAxis: InstitutionalAxis,
 ): DetailFetchDecision =
     decideDetailFetch(
         noticeId = id,
@@ -55,4 +57,7 @@ internal fun Candidate.detailFetchDecision(
         lastCheckedAt = lastCheckedAt,
         now = now,
         gates = gates,
+        // 제도 축도 **선언째** 받는다(M16/16A1) — 이 자리에 방법명 문자열을 넣을 인자가 없고,
+        // 선언을 짓는 자리는 [ResolvedAwardMethods] 하나다(기준 시각과 같은 규율).
+        institutionalAxis = institutionalAxis,
     )
