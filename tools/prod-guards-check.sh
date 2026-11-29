@@ -148,6 +148,9 @@ cat > "$T/bin/docker" <<'SHIM'
 #!/usr/bin/env bash
 # 가짜 docker — argv 를 기록하고 fixture 로 답한다(tools/prod-guards-check.sh 전용).
 printf 'docker %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
+# **메모리 한도 덮기가 「그 호출에만」인가**(M16/16A · vr r1 F6) — 그 env 가 **설정된 채로** 불린 호출만
+# 따로 적는다. argv 줄은 건드리지 않는다(그 줄에는 `$` 앵커 단언이 있다).
+[ -z "${BIDVECTOR_APP_MEM_LIMIT:-}" ] || printf 'docker-memlimit-set %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
 ORIG=("$@")
 if [ "${1:-}" = compose ]; then
   shift
@@ -2277,6 +2280,19 @@ else
   _bad "개찰승격 — compose 해석이 ${_op_cfg_n} 개다(한도를 덮은 해석의 표면 검사가 없다)"
 fi
 unset _op_cfg_n
+# **덮기가 「그 호출에만」임을 잰다**(vr r1 F6). 앞 판은 「해석 둘」만 세어, 덮기를 **전역 export** 로
+# 올리는 변이가 초록이었다(그러면 첫 해석도 덮인 env 로 돌아 「검사한 것 == 도는 것」이 공허해진다).
+# 기대: 그 env 가 설정된 채로 불린 호출이 **정확히 둘** — 한도를 덮은 둘째 `config` 하나와 일회 `run`
+# 하나. 전역 export 변이에서는 첫 `config` 가 더해져 셋이 되고 `config` 쪽이 둘이 된다.
+_op_ml_total="$(grep -cE '^docker-memlimit-set ' "$SHIM_LOG" || true)"
+_op_ml_cfg="$(grep -E '^docker-memlimit-set ' "$SHIM_LOG" | grep -cE ' config ' || true)"
+_op_ml_run="$(grep -E '^docker-memlimit-set ' "$SHIM_LOG" | grep -cE ' run --rm ' || true)"
+if [ "$_op_ml_total" = 2 ] && [ "$_op_ml_cfg" = 1 ] && [ "$_op_ml_run" = 1 ]; then
+  _ok "개찰승격 — 메모리 한도 덮기가 **그 두 호출에만** 걸린다(설정된 채 불린 호출 2 = 덮은 해석 1 + 일회 run 1) — 전역 export 로 올리는 변이가 여기서 붉는다"
+else
+  _bad "개찰승격 — 한도 덮기가 샜다: 설정된 채 불린 호출 ${_op_ml_total}(config ${_op_ml_cfg} · run ${_op_ml_run}) — 기대는 2(1·1)다. 전역 export 면 첫 해석도 덮여 「검사한 것 == 도는 것」이 공허해진다"
+fi
+unset _op_ml_total _op_ml_cfg _op_ml_run
 
 # ── host 여력 — 거절 갈래를 잰다(vr r1 F2) ─────────────────────────────────────
 # 앞 판에는 이 축의 단언이 **한 줄도 없었다**(문면 0건) — 문턱을 0 으로 바꾸는 변이가 초록이었다.
