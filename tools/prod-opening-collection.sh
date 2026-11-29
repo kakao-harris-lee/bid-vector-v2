@@ -267,11 +267,14 @@ echo "opening-collection: release ${rel} · 프로젝트 ${PROJ} · 주 ${SELECT
 
 # **러너의 줄을 읽어야 차단을 가른다**(머리말의 `8`). 그 파일은 계수·날짜·열거값만 담는다(러너의 줄이
 # 원문·식별자를 싣지 않는 것이 입력 타입의 성질이다) — 그래도 `0600` 으로 만들고 끝나면 지운다.
+_opening_cleanup() { rm -f "${RUN_LOG:-}" 2>/dev/null || true; }
 RUN_LOG="$(mktemp -t prod-opening-collection.XXXXXX)" \
   || _die "러너 출력을 받을 임시 파일을 만들지 못했다" 3
+# **`EXIT` trap 으로 구조로 닫는다**(cr r1 A-L6). 앞 판은 열거된 `case` 가지에서만 치웠다 — 지금 경로는
+# 전부 덮였지만 그 전칭이 **열거**였다: `mktemp` 와 `case` 사이에 `_die` 한 줄이 생기면 `0600` 파일이
+# `/tmp` 에 남는다. 자리가 `mktemp` 바로 뒤라 **아래 `chmod` 가 실패하는 갈래까지** 덮는다.
+trap _opening_cleanup EXIT
 chmod 600 "$RUN_LOG" || _die "임시 파일의 권한을 좁히지 못했다: ${RUN_LOG}" 3
-
-_opening_cleanup() { rm -f "$RUN_LOG" 2>/dev/null || true; }
 _opening_on_signal() {
   local sig="$1"
   trap - TERM INT HUP
