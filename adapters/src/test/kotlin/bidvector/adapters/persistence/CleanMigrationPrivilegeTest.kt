@@ -392,6 +392,23 @@ class CleanMigrationPrivilegeTest : PersistenceTestSupport() {
                     references = false,
                     trigger = false,
                 ),
+            // M16/16C shadow 기록(V31) — `insert` 가 `false` 인 것은 권한이 없다는 뜻이 아니라
+            // **열 단위**라는 뜻이다(`notification_inbox` 와 같은 자리): 표 단위로 주면
+            // `created_at` 을 먼 미래로 지정해 보존 cutoff 를 영영 지나지 않는 행을 만들 수 있다.
+            //
+            // 이 행에서 읽히는 핵심은 **UPDATE·DELETE·TRUNCATE 가 전부 false** 라는 것이다 —
+            // 추가 전용이고(트리거가 둘째 겹) 파기는 소유자 연결의 일이다. `SELECT` 는 true 다:
+            // 16B 의 계기판과 16F 의 채점이 앱 역할로 읽는다.
+            "ml_shadow_prediction" to
+                TablePrivileges(
+                    select = true,
+                    insert = false,
+                    update = false,
+                    delete = false,
+                    truncate = false,
+                    references = false,
+                    trigger = false,
+                ),
         )
 
     @Test

@@ -215,6 +215,15 @@ internal val RETENTION_TABLE_RULES: List<RetentionRule> =
         //     `TerminalStates` 같은 상태 축이 하나 더 생긴다 — 안읽음이 쌓이는 문제는 보존
         //     분류가 아니라 화면이 푼다(알려진 제한에 등재).
         RetentionRule.Purge("notification_inbox", "created_at", PurgeCondition.TimeOnly),
+        // --- 파기(M16/16C shadow 기록 — V31) — [ExemptReason] 열 가지 어느 것도 맞지 않는다:
+        //     싱글턴 설정도, 멱등 원장도, 개정 이력도, 수집 회계도, 참조 데이터도, 계정 신원·설정도,
+        //     입찰 이력도 아니다. 이 행은 **관측**이고 그 쓸모에는 기한이 있다 — 앞방향 검증(16F)은
+        //     그 공고가 개찰된 뒤 수 주 안에 서고, 보존 1년은 그보다 훨씬 길다. PII 는 없으므로
+        //     마스킹 축이 아니다(담을 칸이 V31 에 없다).
+        //
+        //     **추가 전용 표인데 파기 대상이다** — 모순이 아니다. V31 의 트리거는 UPDATE 만
+        //     거부한다(DELETE 까지 거부하면 「기한이 지나면 사라진다」가 이 표에서 거짓이 된다).
+        RetentionRule.Purge("ml_shadow_prediction", "created_at", PurgeCondition.TimeOnly),
         // --- 부모와 함께 사라진다(FK ON DELETE CASCADE) — 단 기한 안쪽 행은 부모를 남긴다 ---
         RetentionRule.CascadeWithParent(
             table = "notice_requirement_row",

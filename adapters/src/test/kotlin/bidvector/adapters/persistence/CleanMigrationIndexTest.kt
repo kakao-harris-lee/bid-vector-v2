@@ -165,6 +165,24 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "notification_inbox_retention_cutoff_idx",
                 "USING btree (created_at)",
             ),
+            // M16/16C(V31) — PK 하나 + 질의 하나 + 보존 cutoff 하나. 질의 인덱스의 축은 **공고 키**다:
+            // 16F 가 이 행의 예측과 그 공고의 개찰 결과를 맞댄다(run 축 인덱스를 두지 않는 이유는
+            // 한 run 의 행 수가 후보 상한 아래라 스캔이 싸기 때문이다).
+            IndexSpec(
+                "ml_shadow_prediction",
+                "ml_shadow_prediction_pkey",
+                "USING btree (run_id, account_id, notice_number, notice_round)",
+            ),
+            IndexSpec(
+                "ml_shadow_prediction",
+                "ml_shadow_prediction_notice_idx",
+                "USING btree (notice_number, notice_round)",
+            ),
+            IndexSpec(
+                "ml_shadow_prediction",
+                "ml_shadow_prediction_retention_cutoff_idx",
+                "USING btree (created_at)",
+            ),
         )
 
     @Test

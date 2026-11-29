@@ -361,6 +361,19 @@ internal val RETENTION_SEEDS: List<TableSeed> =
                     "VALUES ('ret-$tag', 'ret-fixture-hash-value', '$at', '$at', 0)",
             )
         },
+        // M16/16C — shadow 기록도 계정을 FK 로 참조하므로 `account` 뒤에 온다. 결말은 값 칸이
+        // 없는 `BASE_AMOUNT_ABSENT` 를 쓴다 — 재는 축이 **삭제**이고 값 칸은 그 축과 무관하다
+        // (짝 CHECK 넷을 지나는 가장 짧은 행이 그것이다). `created_at` 을 fixture 가 명시하는
+        // 이유는 이 파일 머리말과 같다 — 적재 시각을 ±1초로 고르는 것이 전제다. 소유자 연결로
+        // 심으므로 열 단위 GRANT(앱 역할은 그 열을 지정할 수 없다)에 걸리지 않는다.
+        TableSeed("ml_shadow_prediction") { tag, at ->
+            listOf(
+                "INSERT INTO ml_shadow_prediction (run_id, account_id, notice_number, notice_round, " +
+                    "correlation_id, outcome, elapsed_millis, created_at) " +
+                    "SELECT 'ret-$tag', id, 'RET-$tag', '001', 'corr-ret-$tag', 'BASE_AMOUNT_ABSENT', 0, '$at' " +
+                    "FROM account WHERE login_name = 'ret-$tag'",
+            )
+        },
         TableSeed("edit_session") { tag, at ->
             listOf(
                 "INSERT INTO edit_session " +
