@@ -1942,6 +1942,38 @@ _expect_rc 0 "개찰승격 — 승격할 주가 없으면 **exit 0** 이다"
 _expect_text '승격할 주가 없다' "개찰승격 — 그 결말이 사유를 한 줄로 말한다"
 _expect_no_log ' run --rm' "개찰승격 — 승격할 주가 없으면 호출 0 이다"
 
+# ── 성숙 경계 — **일 단위**로 잰다(vr r1 F4-a) ─────────────────────────────────
+# 앞 판의 성숙 축은 「먼 미래 주 / 충분히 지난 주」뿐이라 **경계를 재지 않았다** — 기준을 일요일이 아니라
+# **월요일**+L 로 바꾸는 변이(실효 L 이 6 일 짧아져 하한 14 가 사실상 8 이 된다)가 초록이었다.
+#
+# 한 주를 고정하고 **L 을 두 점**으로 움직인다. 시작 주의 일요일을 `S` 라 할 때
+#   L = (오늘 − S)      → 성숙 기준일 == 오늘   → **고른다**
+#   L = (오늘 − S) + 1  → 성숙 기준일 == 오늘+1 → **고르지 않는다**(exit 0)
+# 둘째 점이 변이를 잡는다: 월요일 기준이면 기준일이 6 일 빨라져 **고르게** 된다. 두 L 은 오늘에서
+# 유도하므로 날이 가도 같은 경계를 재고(값만 커진다) 하한 14 보다 크다.
+OP_W41_SUNDAY=2026-10-11
+OP_L_EXACT="$(( ( $(TZ=Asia/Seoul date -d "$KST_TODAY" +%s) - $(TZ=Asia/Seoul date -d "$OP_W41_SUNDAY" +%s) ) / 86400 ))"
+OP_L_NOTYET=$(( OP_L_EXACT + 1 ))
+if [ "$OP_L_EXACT" -ge "$OP_L" ]; then
+  _ok "개찰수집 — 성숙 경계 fixture 의 두 L(${OP_L_EXACT}·${OP_L_NOTYET})이 하한 ${OP_L} 보다 크다(그 거부가 이 축을 가리지 않는다)"
+else
+  _bad "개찰수집 — 성숙 경계 fixture 의 L(${OP_L_EXACT})이 하한 ${OP_L} 미만이다 — 시작 주를 더 이른 주로 바꾼다(그러지 않으면 이 축이 하한 거부에 가린다)"
+fi
+_op_reset
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L_EXACT" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 성숙 기준일 == 오늘이면 **고른다**(일요일 + L 의 경계 안쪽)"
+_expect_log "bidvector.opening-collection.from=${OP_W41_FROM}" "개찰수집 — 그 경계에서 고른 주가 시작 주다"
+_op_reset
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L_NOTYET" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 성숙 기준일 == 오늘+1 이면 **고르지 않는다**(exit 0)"
+_expect_text '성숙한 주가 없다' "개찰수집 — 하루 차이로 그 결말이 갈린다 — 기준을 **일요일**이 아니라 월요일로 바꾸는 변이가 여기서 붉는다"
+_expect_no_log ' run --rm' "개찰수집 — 그 결말에서 호출 0"
+_op_reset
+
 # ── ②③ 주 디렉터리와 러너 인자 — 주 표기 하나에서 유도된다 ────────────────────
 _op_reset
 _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
@@ -2299,6 +2331,28 @@ _op_promoted_case 1 1 yes no
 _op_promoted_case 3 5 yes no
 _op_promoted_case 4 6 yes no
 _op_promoted_case 137 7 yes no
+# **완결 판독이 「고른 주」의 것인가**(vr r1 F4-g) — 앞 판의 표식 사례는 전부 **첫 주**에서만 돌아,
+# 판독을 `--first-week` 의 표식으로 바꾸는 변이가 초록이었다. 그 꼴의 결과는 「W41 완결 · W42 수집 중」에서
+# W42 에 `.promoted` 가 서서 **W42 의 남은 승격이 영구히 빠지는** 것이다(위협 모델의 「반쪽 승격」).
+#
+# fixture: 첫 주는 완결 + 승격 끝(둘 다 표식) · **둘째 주는 수집 중**(자리만 있고 완결 표식 없음).
+# 고르는 것은 둘째 주이고, 그 주는 완결이 아니므로 `.promoted` 가 **서지 않아야** 한다.
+_op_reset
+install -d -m 2700 "$OP_BRANCH"
+install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK" "$OP_BRANCH/$OP_W42"
+( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.complete" && : > "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" )
+: > "$SHIM_LOG"; RUN_RC=0
+SHIM_RUN_RC=0 ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰승격 — 첫 주가 끝났으면 둘째 주를 승격한다"
+_expect_log -- "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰승격 — 붙임이 **둘째 주**의 자리다"
+if [ ! -e "$OP_BRANCH/${OP_W42}.promoted" ]; then
+  _ok "개찰승격 — 둘째 주가 **수집 중**이므로 승격 표식이 서지 않는다 — 완결 판독이 「고른 주」의 것이다(첫 주 표식으로 바꾸는 변이가 여기서 붉는다)"
+else
+  _bad "개찰승격 — 둘째 주에 승격 표식이 섰다 — 완결 판독이 **첫 주**의 표식을 보고 있다. 그 꼴은 그 주의 남은 승격을 영구히 빠뜨린다(반쪽 승격)"
+fi
+_expect_text '수집이 아직 그 주를 돌고 있으므로' "개찰승격 — 그 문면이 「고른 주가 미완결」이라고 말한다"
+_op_reset
+
 # **승격 표식이 있으면 다음 주로 간다** — 그리고 그 주의 디렉터리가 없으면 전제 실패다(수집이 먼저다).
 _op_reset
 install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
