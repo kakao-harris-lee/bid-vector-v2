@@ -1,14 +1,22 @@
 # M16 / 16C — 실행과 결과
 
 base: `79873c55293121c85e1503d3f00e2942cba43457` (main, PR #213 머지 커밋)
-head: `b7b9012d7f7966ffd340c1c9f3db105085f844b8` (마지막 산출물 커밋 — evidence 커밋은 그 뒤에 온다)
+head: `41fb9178d8458428be6ebb4ec62f0254456700ac` (마지막 산출물 커밋 — evidence 커밋은 그 뒤에 온다)
+
+**acceptance 의 정본은 PR head 의 CI 다**(r1 cr A-H2 의 처방 2). evidence 커밋은 구조상 마지막 산출물
+커밋 **뒤에** 오므로 아래 로컬 실측은 그 evidence 커밋을 보지 못한다 — 로컬 전건이 덮는 것은
+**산출물**(코드·마이그레이션·게이트·장부)이고, 그 뒤 evidence 편집이 바꾸는 것은 이 파일들뿐이다.
 
 ## acceptance
 
 | 명령 | 결과 |
 |---|---|
-| `./gradlew check --continue` | **BUILD SUCCESSFUL in 38m 6s** (실패 task 0) |
+| `./gradlew check --continue` | **BUILD SUCCESSFUL in 35m 22s** (실패 task 0) |
 | (CI) container job 전건 | PR head 의 CI 가 정본 — 로컬에서는 돌리지 않는다 |
+
+**r1 수정 라운드 뒤 다시 돌렸다**(r1 cr A-H2 의 처방 1). 그 지적이 맞았다 — 앞 판의 전건은 마지막
+산출물 커밋(게이트 술어 변경·새 test·새 런타임 의존)을 **한 번도 안 본 판**에서 돌았다. 지금 표의
+결과는 이 round 의 **마지막 산출물 커밋**에서 돈 것이고, 그 앞에 표적 게이트를 먼저 돌렸다.
 
 `--continue` 로 돈 이유: 한 번에 **전수 목록**을 받기 위해서다(첫 빨강에서 멈추면 「그 밖은 통과」가
 미측정이 된다). 마지막 run 의 실패 task 는 0 이라 그 선택이 결과를 바꾸지 않는다.
@@ -17,6 +25,11 @@ head: `b7b9012d7f7966ffd340c1c9f3db105085f844b8` (마지막 산출물 커밋 —
 전부 초록이어도 전건이 더 잡았다** — 파일 이름↔단일 선언, 한 파일 함수 수, 장부 열 정렬, 잠금 선언
 등재, 파일 500 줄 둘, app 층 의존, `@Primary` 중복, 생성 자리 등식. 그것이 이 slice 에서 「부분
 게이트는 안 돌린 것과 같다」가 관측된 자리다.
+
+**r1 수정 라운드에서 같은 일이 한 번 더 났다**: 표적 게이트(architecture·wiring·ml·migration test)가
+전부 초록인 판에서 전건이 셋을 잡았다 — import 사전순, `}` 앞 빈 줄, 미사용 import, 그리고
+`.kts` 람다 50 줄(BOM 사유 주석이 `dependencies {}` 블록을 53 줄로 밀었다). 고치고 전건을 다시 돌려
+초록을 받았다.
 
 **버린 측정 하나**: 전건 1차가 돌는 중에 2차를 띄워 두 빌드가 같은 worktree 에서 겹쳤다. 1차의
 `:app:test` 가 `FlywayException: Unable to calculate checksum of V28…`(이 slice 가 만지지 않은 파일)로
@@ -114,9 +127,17 @@ dataset 공백이 허용되는 그 가지다) · 소요 682ms.
 | `JdbcMlShadowRecordStore` | adapters.ml | public | INSERT 하나. 예외를 접지 않는다(접는 자리는 래퍼) |
 | `ShadowRecordingMlAnalysis` | adapters.ml | **`internal`** | app 이 이름을 적을 수 없다 — 「꺼짐의 집합」이 문면 그대로 남는다 |
 | `MlShadowProperties` · `MlShadowWiring` | app | public(Spring) | `enabled` 기본 `false` · 켰는데 주소 없으면 기동 실패 |
+| `NoticeReader` · `OpeningResultReader` | procurement | public `fun interface` | **`find` 하나뿐**이다 — 쓰기 멤버가 없으므로 받은 쪽이 그 저장소에 쓸 능력이 없다. 저장소 포트가 이 둘을 이어 기존 호출부는 무변경 |
+| `JdbcNoticeReader` · `JdbcOpeningResultReader` | adapters.persistence | public | 읽기 포트의 구현. 복원은 저장소와 **같은 `internal` 함수**를 부른다(사본 없음) · 저장소 포트를 **잇지 않는다**(그 사실을 test 가 잰다) |
 
 「경계로 처리」 행: 없다 — 위 `internal` 넷은 전부 **컴파일이 거부하는 것**으로 실측했다(모듈 밖
 호출이 컴파일되지 않는다; `adapters` 가 `PricePathStage.evaluate` 를 부르지 못해 `probe` 를 지난다).
+
+**읽기 포트가 밖에 허락하는 것**(r1 뒤 갱신): `find(NoticeId)` 하나다 — 공고/개찰 한 행을 **읽는
+것**. 허락하지 않는 것: 쓰기(그 멤버가 없다) · 일괄 조회(축이 단건이다) · 트랜잭션 경계(연결을 쥐는
+자리가 구현 안이다). 읽기 전용 **구현**이 더 허락하는 것은 없다 — 생성자가 `DataSource` 하나이고
+그 값으로 할 수 있는 것은 그 `find` 뿐이다(저장소 포트를 잇지 않으므로 캐스팅으로 쓰기에 닿는 길도
+없다 — 그 사실을 `CanonicalReadOnlyTypeTest` ③ 이 잰다).
 
 ## 알려진 제한
 
@@ -145,10 +166,45 @@ classpath 에는 들이지 않는다**(조립 근이 채널 타입을 쥐지 않
 `NUMERIC(20,8)` 이므로 그 정밀도를 넘는 값은 **INSERT 가 거부**한다 — 그 실패는 판정을 막지 않고
 (래퍼가 접는다) `recordFailed` 계수에 남는다. 즉 그 값이 오면 그 행만 사라지고 run 은 성공한다.
 
-⑦ 7C⑤ 의 「canonical 개찰 저장소 생성 자리 하나」 등식을 **둘로 넓혔다**(별도 커밋). shadow 가 그
-저장소를 읽기 위해 짓는 자리이고, 그 축이 지키려던 「규율 밖 쓰기 0」은 **호출 지점 측정**으로 옮겼다
-(`adapters.ml` 의 `persist` 호출 0 · 같은 술어의 `find` 호출은 0 이 아니다 — 비공허성). 막힌 우회로
-다섯은 그 커밋 메시지가 든다.
+⑦ **7C⑤ 등식은 base 꼴로 돌아갔다**(계약 갱신 ⑤). r1 이 그 완화의 보상 측정(쓰기 호출 0)을 두
+갈래로 뚫었고 — 배선이 자기가 지은 저장소로 직접 호출 · 다른 모듈 도우미 경유 — 처방은 술어를
+넓히기가 아니라 **쓰기 능력을 타입에서 걷는 것**이었다. 지금 그 자리를 지키는 것은 생성 자리 등식
+(base 꼴)과 `CanonicalReadOnlyTypeTest`(타입 멤버 교집합 0 · 멤버 수 래칫 · 구현이 저장소 포트가
+아니다) 둘이다.
+
+⑧ **`Error` 는 run 을 끝낸다**(r1 vr F5 · cr A-M2). D-16C-5 「shadow 는 run 을 죽이지 않는다」는
+`Exception` 에만 선다 — `NoClassDefFoundError`·`LinkageError`·`OutOfMemoryError` 류는 접히지 않고
+판정 경로로 올라간다. 저장소 규율이 business control flow 에서 `Throwable` 을 접는 꼴을 금지하므로
+**지금은 접지 않는다**. 16E 가 운영에서 켜기 전에 그 처분을 다시 본다.
+
+⑨ 요청 정책 축(`objective`·`releaseSelector`)과 기초금액 **출처 라벨**은 행에 없다(r1 cr B-L3).
+`created_at` + 효력일 정책 표로 재구성 가능하지만 그 재구성은 **코드 이력 읽기**를 요구한다. 16F 가
+채점 단위를 release 로 가르면 충분하다는 판단이다.
+
+⑩ 완료 기준 3 의 후보가 **하나**라 결말 분포는 미측정이다(r1 cr OQ-2 가 evidence ② 의 자진 등재를
+확인했다). 「예측됨이 선다」와 값의 꼴만 쟀고, 공사 공고 → 표본 0 → `UNMEASURABLE` 예상은 이 slice 가
+**확인하지 못했다**. 16E 가 운영에서 켤 때 **첫 run 의 결말 분포**를 보고 축으로 잡는다.
+
+⑪ 표본 자격·출처 분류가 **출하에서 처음 돈다**(r1 cr OQ-3). 분류 자체는 읽기 전용 순수 계산이고 쓰기
+축은 읽기 포트가 타입으로 막는다. 남는 축은 **부하**다 — 후보 × 계정 수만큼 표본 조회가 더 나간다
+(중복 허용은 계약 갱신 ① 의 결정). `elapsed_millis` 와 끝 줄 합이 그것을 보이게 한다. 16E 가 운영
+자료 규모의 소요를 보고 후보 상한·계정 수와 함께 판단한다.
+
+## OPEN (이 slice 가 등재하고 닫지 않는다)
+
+- **`OPEN-16C-ML-PORT-INTERMEDIARY`**(r1 vr F3) — 의존 게이트가 없는 adapters 축(retention·access·
+  bidding·notificationinbox·result·snapshot)의 중개자가 실 gateway 를 참조하고 판정 포트 타입으로
+  돌려주면 app 쪽 두 축이 **초록이다**(verifier 재현). **base 에도 있던 구멍**이고 이 slice 가 넓히지
+  않았다 — 계약 갱신 ② 의 「축별 게이트가 이미 막는다」는 그래서 **틀렸고** 갱신 ⑤ 가 정정했다.
+  닫는 것은 그 여섯 축에 의존 게이트를 세우는 일이다.
+- **`OPEN-16C-SHADED-NETTY-TRACE`**(r1 cr B-M3) — 출하에 들어온 전송은 **shaded** netty 다. 내부
+  netty 버전이 카탈로그·BOM 에 **이름으로 나타나지 않고**(`grpc-java` 핀으로만 함께 움직인다) 좌표
+  매칭 스캐너에 그 내부가 보이지 않을 수 있다. 실측은 정직하게 돌았고 허용 목록에 아무것도 넣지
+  않았다 — 다만 「차단 후보 0」이 부분적으로 그 가림을 반영할 가능성을 배제할 수 없다.
+- **`OPEN-16C-PAIR-AXIS-GRANULARITY`**(r1 vr F6) — 쌍 축의 단위가 **클래스**라 Kotlin 파일 facade 에
+  나중에 생기는 공개 top-level 함수 전부가 함께 열린다(verifier 재현에서 초록). 닫는 것은 그 파일의
+  공개 함수 집합을 등식으로 잠그거나 대상을 메서드 단위로 두는 일이다.
+- `OPEN-16C-OPENING-READ-PORT` 는 **닫혔다** — 계약 갱신 ⑤ 가 이 slice 로 당겼고 읽기 포트가 섰다.
 
 ## 비활성화
 
