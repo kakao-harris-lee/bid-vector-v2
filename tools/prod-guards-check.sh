@@ -1885,6 +1885,23 @@ for _b in notice-list opening award-list; do
     --promote-mem 4g --heap 3g
 done
 unset _b
+# **우회 두 꼴**(vr r1 F3) — 원 인자의 basename 만 보던 앞 판은 둘을 통과시켰다: `…/opening/.` 의
+# basename 은 `.` 이고, 심링크의 basename 은 링크 이름이다. 판정이 **실경로에서도** 서는지 잰다.
+ln -sfn "$RSROOT/opening" "$RSROOT/op-alias"
+for _case in "$RSROOT/opening/." "$RSROOT/op-alias"; do
+  install -d -m 2700 "$RSROOT/opening" 2>/dev/null || true
+  _op_reject ./tools/prod-opening-collection.sh "root 가 갈래 우회 꼴(${_case#"$RSROOT"/})" \
+    "${OP_COL_BASE[@]}" --run-state-root "$_case" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+  _expect_text '갈래 디렉터리를 가리킨다' "개찰수집 — 우회 꼴(${_case#"$RSROOT"/})도 그 축의 문면을 낸다"
+  _op_reject ./tools/prod-opening-promote.sh "root 가 갈래 우회 꼴(${_case#"$RSROOT"/})" \
+    "${OP_PROM_BASE[@]}" --run-state-root "$_case" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --promote-mem 4g --heap 3g
+done
+unset _case
+rm -f "$RSROOT/op-alias"
+# **오탐 대조** — 갈래 이름이 아닌 자리는 그대로 통과한다(그 거부가 「모든 root 를 막는 술어」가 아니다).
+# 아래 양성 run 들이 그 자리를 쓰므로 여기서는 자리만 치운다.
 rm -rf "${RSROOT:?}/notice-list" "${RSROOT:?}/award-list"
 _op_reset
 

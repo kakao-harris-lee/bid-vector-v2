@@ -63,7 +63,6 @@ _need() { [ "$#" -ge 2 ] || _die "$1 에 값이 없다 — 플래그 뒤에 값�
 
 OPENING_RUN_STATE_IN_CONTAINER=/var/lib/bidvector-run-state
 OPENING_BRANCH_DIR=opening
-OPENING_BRANCH_DIR_NAMES=(notice-list opening award-list)
 OPENING_FIRST_ALLOWED_MONDAY=2026-10-05
 OPENING_MATURITY_LAG_MIN=14
 OPENING_WEEK_SCAN_MAX=520
@@ -148,12 +147,9 @@ TODAY="$(TZ=Asia/Seoul date +%F)" || _die "오늘(KST)을 읽지 못했다" 3
 _PROD_RUN_STATE_LEAF_LABEL="주 디렉터리"
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §15.1"
 _PROD_RUN_STATE_RUNBOOK_ARG="runbook §15 ①"
-_rs_base="$(basename -- "${RUN_STATE_ROOT%/}")"
-for _b in "${OPENING_BRANCH_DIR_NAMES[@]}"; do
-  [ "$_rs_base" != "$_b" ] \
-    || _die "--run-state-root 가 갈래 디렉터리를 가리킨다(${RUN_STATE_ROOT}) — root 는 갈래들의 **부모**다(runbook §15.1)" 3
-done
-unset _rs_base _b
+# 갈래 이름 배열과 이 거부는 `tools/prod-env.sh` 가 한 벌로 갖는다(사본 둘을 두지 않는다) — 원문과
+# **실경로** 두 겹으로 본다(vr r1 F3: `…/opening/.` 과 심링크가 원문 basename 을 통과했다).
+_prod_run_state_root_not_branch "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
 _prod_run_state_root_ok "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
 
 OPENING_BRANCH_ABS="${_PROD_RUN_STATE_ABS}/${OPENING_BRANCH_DIR}"

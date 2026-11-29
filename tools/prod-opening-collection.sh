@@ -72,10 +72,6 @@ OPENING_RUN_STATE_IN_CONTAINER=/var/lib/bidvector-run-state
 # 포털 쿼터(키 단위)이고 그것은 경로로 가를 수 없다. 그래서 갈래를 가르는 것은 **이 상수**이고 인자가
 # 아니다 — 운영자가 고를 수 있는 자리를 두지 않는 것이 거부를 등식이 아니라 **구조**로 만든다.
 OPENING_BRANCH_DIR=opening
-# 그 구조를 남은 한 꼴에서 닫는다: 운영자가 `--run-state-root` 를 **갈래 디렉터리 자신**에 겹쳐 대면
-# (`…/opening`) 한 층 밀린 자리가 생겨 조상의 모드 전제가 다른 디렉터리를 가리킨다. 목록이 열거가
-# 아니라 **갈래 상수의 집합**이라, 갈래가 늘면 이 배열이 그 사실을 함께 받는다.
-OPENING_BRANCH_DIR_NAMES=(notice-list opening award-list)
 
 # **6G 창과 겹치는 주를 받지 않는다**(D-16A-8 이 풀릴 때까지). 6G 는 공고일 2026-06-11 ~ 2026-10-01 을
 # 이미 표본으로 걷었고 그 표본은 다른 실행 상태 디렉터리에 확정돼 있다. 같은 공고를 두 캠페인이 나눠
@@ -165,13 +161,9 @@ TODAY="$(TZ=Asia/Seoul date +%F)" || _die "오늘(KST)을 읽지 못했다" 3
 _PROD_RUN_STATE_LEAF_LABEL="주 디렉터리"
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §15.1"
 _PROD_RUN_STATE_RUNBOOK_ARG="runbook §15 ①"
-# **root 의 basename 이 갈래 이름이면 거부한다**(위 `OPENING_BRANCH_DIR_NAMES` 의 사유).
-_rs_base="$(basename -- "${RUN_STATE_ROOT%/}")"
-for _b in "${OPENING_BRANCH_DIR_NAMES[@]}"; do
-  [ "$_rs_base" != "$_b" ] \
-    || _die "--run-state-root 가 갈래 디렉터리를 가리킨다(${RUN_STATE_ROOT}) — 그 아래에 또 갈래를 만들면 한 층 밀린 자리가 생겨 조상의 모드·gid 전제가 다른 디렉터리를 가리킨다. root 는 갈래들의 **부모**다(runbook §15.1)" 3
-done
-unset _rs_base _b
+# 갈래 이름 배열과 이 거부는 `tools/prod-env.sh` 가 한 벌로 갖는다(사본 둘을 두지 않는다) — 원문과
+# **실경로** 두 겹으로 본다(vr r1 F3: `…/opening/.` 과 심링크가 원문 basename 을 통과했다).
+_prod_run_state_root_not_branch "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
 _prod_run_state_root_ok "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
 
 # ── 주 선택 — 성숙했고 아직 완결되지 않은 가장 이른 주 ─────────────────────────

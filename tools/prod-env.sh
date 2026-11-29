@@ -902,3 +902,33 @@ _prod_run_state_prepare() {
   _PROD_RUN_STATE_DIR="$real"
   return 0
 }
+
+# ── 실행 상태 root 가 **갈래 디렉터리 자신**이면 거부한다 ──────────────────────
+# M16/16A 가 root 를 공고 갈래와 공유하게 만든 뒤(계약 갱신 ③ — 상한 회계는 디렉터리의 시도 원장에서만
+# seed 되므로 섞이지 않는다) 남는 오지정 한 꼴이다: 운영자가 `--run-state-root` 를 갈래 디렉터리에
+# 겹쳐 대면 `<root>/opening/opening/<주>` 처럼 **한 층 밀린 자리**가 생기고, 그 자리는 표식이 없으므로
+# 캠페인이 시작 주부터 다시 걷는다(쿼터 낭비·진도 혼선). 밀린 자리의 조상 모드가 `2700` 이라 root
+# 술어(setgid · group/other 쓰기 없음)를 그대로 통과하므로 **막는 층이 없었다.**
+#
+# **판정을 해소된 경로에서도 한다**(vr r1 F3). 원 인자의 basename 만 보던 앞 판은 `…/opening/.` 과
+# `…/opening` 을 가리키는 심링크를 **통과시켰다**(실측: 전자의 basename 은 `.`, 후자는 링크 이름이다).
+# 두 겹이다 — 원문은 파일 시스템을 만지기 전에 끊고, 실경로는 그 둘을 닫는다.
+#
+# 갈래 이름이 **이 배열 하나**다(A-L4 ⓑ — 앞 판은 래퍼 둘에 사본이었다). 갈래가 늘면 이 한 자리가
+# 그 사실을 함께 받는다.
+BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening award-list)
+
+_prod_run_state_root_not_branch() { # <원문 root> → 0/1 + `_PROD_RUN_STATE_ERR`
+  local raw="$1" real b cand
+  real="$(readlink -f "$raw" 2>/dev/null || true)"
+  for b in "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}"; do
+    for cand in "$(basename -- "${raw%/}")" "${real:+$(basename -- "$real")}"; do
+      [ -n "$cand" ] || continue
+      if [ "$cand" = "$b" ]; then
+        _PROD_RUN_STATE_ERR="--run-state-root 가 갈래 디렉터리를 가리킨다(${raw}$([ -n "$real" ] && [ "$real" != "$raw" ] && printf ' → %s' "$real")) — 그 아래에 또 갈래를 만들면 한 층 밀린 자리가 생겨 조상의 모드·gid 전제가 다른 디렉터리를 가리키고, 표식이 없는 그 자리에서 캠페인이 시작 주부터 다시 걷는다. root 는 갈래들의 **부모**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+        return 1
+      fi
+    done
+  done
+  return 0
+}
