@@ -26,7 +26,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import org.springframework.context.annotation.Primary
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -104,16 +103,13 @@ open class EvaluationWiring {
         }
 
     /**
-     * **M16/16C — `@Primary` 다.** shadow 가 켜지면 컨텍스트에 `MlAnalysisPort` 구현이 둘 있다
-     * (이 자리지킴과 `MlShadowWiring` 의 래퍼). 타입으로 주입받는 자리 전부(dry-run 팩토리 ·
-     * 단건 평가 팩토리 · 평가 커밋 run 공장)가 **이 빈**을 받아야 하고, 래퍼는 정확한 타입으로만
-     * 꺼내진다(`EvaluationCommitWiring` 의 `ObjectProvider`).
-     *
-     * 그래서 이 한 줄이 D-16C-3 의 「평가 **커밋** run 에만 건다 — HTTP 경로에는 걸지 않는다」를
-     * 조립 층에서 세운다: 주입 축이 모호해지는 순간 그 결정이 Spring 의 해소 순서에 달린다.
+     * **M16/16C 뒤에도 이 빈이 `MlAnalysisPort` 의 유일한 자리다.** shadow 는 포트 빈을 더하지
+     * 않는다 — `MlShadowWiring` 이 내는 것은 `MlShadowHandle`(포트가 아니다)이고 커밋 조립이
+     * 그 손잡이에서 분석기를 꺼낸다. 그래서 타입 주입은 여전히 모호하지 않고 `@Primary` 가
+     * 필요하지 않다(한때 붙였다가 걷었다 — 붙이면 test 조립의 `@Primary` 대역과 **둘 다 primary**
+     * 가 되어 `bidPriceRequestFactory` 가 기동에 실패한다, 전건 check 실측).
      */
     @Bean
-    @Primary
     open fun mlAnalysisPort(): MlAnalysisPort = UnavailableMlAnalysis()
 
     /**

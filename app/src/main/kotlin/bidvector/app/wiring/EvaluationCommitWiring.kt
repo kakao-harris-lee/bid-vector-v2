@@ -101,12 +101,12 @@ open class EvaluationCommitWiring {
         notificationAudiencePort: NotificationAudiencePort,
         release: ReleaseIdentifier,
         // M16/16C D-16C-3 — shadow 손잡이가 **있으면** 커밋 run 이 그것을 받는다. 꺼짐이면 `null`
-        // 이고 `mlAnalysisPort`(`@Primary` 자리지킴)가 그대로 간다 — 조립이 지금과 같다.
+        // 이고 `mlAnalysisPort`(자리지킴)가 그대로 간다 — 조립이 지금과 같다.
         //
-        // **정확한 타입으로 받는다**(`MlAnalysisPort` 가 아니다): 포트 타입으로 받으면 `@Primary`
-        // 가 자리지킴을 돌려주어 shadow 가 조용히 꺼진 채로 돈다 — 그 침묵은 「켰다고 믿는
-        // 운영자」와 구별되지 않는다. **HTTP 경로는 이 자리를 지나지 않는다**(dry-run·단건 평가
-        // 팩토리는 `EvaluationWiring` 이 짓고 이 인자를 받지 않는다).
+        // **손잡이는 포트가 아니다.** 그래서 shadow 가 켜져도 `MlAnalysisPort` 빈은 여전히 하나이고
+        // (타입 주입이 모호해지지 않는다) 분석기를 꺼내는 자리는 **이 조립 하나**다. 그 성질이
+        // D-16C-3 의 「평가 **커밋** run 에만 건다」를 조립 층에서 세운다 — HTTP 경로는 이 자리를
+        // 지나지 않는다(dry-run·단건 평가 팩토리는 `EvaluationWiring` 이 짓고 이 인자를 받지 않는다).
         //
         // 기본값이 `null` 인 이유: Spring 은 빈이 없으면 `null` 을 넣고(Kotlin nullability 를 선택
         // 주입으로 읽는다), 조립을 직접 부르는 test 들은 이 인자를 생략해 **전의 조립과 동일한
