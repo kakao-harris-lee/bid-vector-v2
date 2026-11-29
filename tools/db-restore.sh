@@ -20,10 +20,31 @@
 # 함수이므로, 같은 checkout 에서 이력 행이 같으면 답도 같다. 실제 Flyway 호출은
 # `tools/db-rehearsal.sh` 가 한다(그 쪽은 임시 마이그레이션 적용 때문에 어차피 필요하다).
 #
-# 종료 코드: 2 도구 부재 · 3 사용법·대상 오류 · 1 복원 실패 또는 등식 어긋남.
+# 종료 코드: 2 도구 부재 · 3 사용법·대상 오류 · 1 복원 실패 또는 등식 어긋남 ·
+#            **4 `--compare` 가 비교 불가**(표 내용 지문의 꼴이 양변에서 다르다 — 아래).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+# 표 내용 지문의 **옛 꼴 이름**. 2026-11-29 이전의 manifest 는 `digestForms` 를 싣지 않고, 그
+# 부재가 이 꼴이라는 뜻이다(표 전체를 한 문자열로 모아 해시 — 1 GB 한도에서 백업이 서지 못한
+# 바로 그 꼴이다. M16/backup-hash). 지금 운영에 보존된 백업들이 전부 이 꼴이므로 **그것을 이
+# 스크립트로 복원해 대조하는 길이 서야 한다**: 행 수와 나머지 축은 그대로 등식이고, 내용 지문만
+# 「옛 꼴이라 재지 않았다」로 공시한다.
+LEGACY_TABLE_CONTENT_DIGEST_FORM='sha256-wholetable/0'
+
+# **아는 꼴의 열거.** 비교는 아는 이름끼리만 판정한다 — 모르는 이름은 「비교 불가」로 접지 않고
+# **대상 오류(3)로 선다.** 접으면 둘이 열린다(2026-11-30 리뷰 B-M1): ① 꼴이 올라간 뒤 **옛
+# checkout** 의 이 스크립트로 그 백업을 복원하면 전 복원이 `0` 으로 끝나고, 내용 축을 재지 못했다는
+# 사실은 문면에만 남아 **완전 검증과 종료 코드가 구별되지 않는다** ② manifest 의 그 한 칸을 아무
+# 글자로 바꾸는 것만으로 내용 축이 꺼진다 — 옛 판에서 같은 변조(내용 해시 바꿔 적기)는 어긋남(1)으로
+# 시끄러웠다. 위협 모델이 백업 디렉터리 보유자를 빼므로 권한 상승은 아니지만 **침묵의 꼴이 늘어난다**.
+# 「2·3 은 잘 막은 것이 아니라 아무것도 재지 않은 것」이 이 저장소의 교리이고, 이 자리가 그것이다.
+#
+# 이름은 **세 파일 · 네 자리**에 있다(이 열거 · `db-backup.sh` 의 `TABLE_CONTENT_DIGEST_FORM` ·
+# `db-rehearsal.sh` 의 기대 이름 **과** 그 절의 골든 유도). 꼴을 올리는 변경은 그 넷을 같은 커밋에서
+# 올린다 — 골든이 그 가운데 **계산**을 잡는 자리다.
+KNOWN_TABLE_CONTENT_DIGEST_FORMS=("$LEGACY_TABLE_CONTENT_DIGEST_FORM" 'sha256-rows-hex2bucket/1')
 
 _die() { echo "db-restore: $1" >&2; exit "${2:-1}"; }
 
@@ -31,6 +52,7 @@ _usage() {
   cat >&2 <<'USAGE'
 usage: tools/db-restore.sh <backup-dir> <container> <image> <database> <run-label>
        tools/db-restore.sh --compare <expected-manifest> <actual-manifest> [<ignore-csv>]
+                           # 0 일치 · 1 어긋남 · 3 판정 불가(모르는 지문 꼴) · 4 비교 불가(꼴이 다르다)
   <backup-dir>  tools/db-backup.sh 가 만든 디렉터리(roles.sql·db.dump·manifest.json)
   <container>   복원 대상 컨테이너 이름. 있으면 <run-label> 라벨이 맞아야 하고, 없으면 만든다
   <image>       대상 컨테이너를 만들 때 쓸 postgres 이미지(원본과 같은 참조를 준다)
@@ -70,21 +92,60 @@ _assert_manifest() {
     || _die "$role manifest 가 이 형식이 아니다(${verdict}): $file" 3
 }
 
+# 표 내용 지문의 꼴 이름을 읽는다 — 없으면 옛 꼴이다.
+_table_content_digest_form() { # <manifest>
+  jq -r --arg legacy "$LEGACY_TABLE_CONTENT_DIGEST_FORM" \
+     'if (.digestForms | type) == "object" then (.digestForms.tableContent // $legacy) else $legacy end' "$1"
+}
+
+# 모르는 꼴이면 **판정이 서지 않았다** — 비교 불가로 접지 않고 대상 오류로 끝낸다(위 열거의 사유).
+_assert_known_digest_form() { # <꼴 이름> <역할> <manifest 경로>
+  local known
+  for known in "${KNOWN_TABLE_CONTENT_DIGEST_FORMS[@]}"; do
+    if [ "$1" = "$known" ]; then return 0; fi
+  done
+  _die "$2 manifest 의 표 내용 지문 꼴 '$1' 을 이 스크립트가 모른다 — 판정이 서지 않는다(아는 꼴: ${KNOWN_TABLE_CONTENT_DIGEST_FORMS[*]}). 그 백업을 뜬 release 의 checkout 에서 복원·대조한다: $3" 3
+}
+
+# `_compare` 는 **0 일치 · 1 어긋남 · 4 비교 불가**를 돌려주고, 꼴 이름 둘을 아래 두 변수에 남긴다
+# (호출자가 자기 문면을 짠다 — 복원 경로와 단독 `--compare` 가 같은 사실을 다르게 공시한다).
+COMPARE_EFORM=""
+COMPARE_AFORM=""
+
 _compare() {
-  local expected="$1" actual="$2" ignore_csv="${3:-}" ignore_json findings
+  local expected="$1" actual="$2" ignore_csv="${3:-}" ignore_json findings strip=false
   [ -r "$expected" ] || _die "원본 manifest 를 읽을 수 없다: $expected" 3
   [ -r "$actual" ] || _die "복원본 manifest 를 읽을 수 없다: $actual" 3
   _assert_manifest "$expected" "원본"
   _assert_manifest "$actual" "복원본"
   ignore_json="$(jq -cn --arg s "$ignore_csv" '$s | split(",") | map(select(length > 0))')"
 
+  # **꼴이 다르면 그 축만 빼고 등식을 잰다.** 양변의 내용 지문은 다른 계산법의 결과이므로 등식도
+  # 어긋남도 아닌 **비교 불가**다 — 그것을 「어긋남」으로 내면 모든 옛 백업의 복원이 거짓 경보를
+  # 울리고, 반대로 조용히 건너뛰면 그 축이 사라진 것을 아무도 모른다. 그래서 ① 그 칸만 양변에서
+  # 지우고(옛 이름 `contentSha256` 과 새 이름 `contentDigest` 를 함께 지운다 — 어느 쪽이 어느
+  # 꼴인지에 기대지 않는다) ② **행 수와 나머지 축은 그대로 등식으로** 재고 ③ 어긋남이 없을 때만
+  # 코드 4 로 가른다. 어긋남이 있으면 그쪽이 이긴다(1) — 비교 불가는 더 나쁜 사실을 덮지 않는다.
+  COMPARE_EFORM="$(_table_content_digest_form "$expected")" \
+    || _die "원본 manifest 에서 표 내용 지문의 꼴을 읽지 못했다: $expected" 3
+  COMPARE_AFORM="$(_table_content_digest_form "$actual")" \
+    || _die "복원본 manifest 에서 표 내용 지문의 꼴을 읽지 못했다: $actual" 3
+  _assert_known_digest_form "$COMPARE_EFORM" "원본" "$expected"
+  _assert_known_digest_form "$COMPARE_AFORM" "복원본" "$actual"
+  [ "$COMPARE_EFORM" = "$COMPARE_AFORM" ] || strip=true
+
   if ! findings="$(jq -rn \
-    --slurpfile e "$expected" --slurpfile a "$actual" --argjson ignore "$ignore_json" '
+    --slurpfile e "$expected" --slurpfile a "$actual" --argjson ignore "$ignore_json" \
+    --argjson strip "$strip" '
     def brief: tojson | if length > 90 then .[0:87] + "..." else . end;
     def bothobj(x; y): (x | type) == "object" and (y | type) == "object";
     def firstdiff(x; y): ((x | keys) + (y | keys) | unique)
                          | map(select(x[.] != y[.])) | (.[0] // "?");
-    ($e[0].measurements) as $E | ($a[0].measurements) as $A |
+    def dropcontent: if $strip and ((.tables | type) == "object")
+                     then .tables |= map_values(
+                            if type == "object" then del(.contentSha256, .contentDigest) else . end)
+                     else . end;
+    ($e[0].measurements | dropcontent) as $E | ($a[0].measurements | dropcontent) as $A |
     (($E | keys) + ($A | keys) | unique) as $keys |
     $keys[]
     | . as $k
@@ -108,6 +169,7 @@ _compare() {
     printf '%s\n' "$findings" >&2
     return 1
   fi
+  [ "$strip" = false ] || return 4
   return 0
 }
 
@@ -115,9 +177,14 @@ if [ "${1:-}" = "--compare" ]; then
   shift
   [ "$#" -ge 2 ] && [ "$#" -le 3 ] || _usage
   command -v jq >/dev/null 2>&1 || _die "jq 가 필요하다" 2
-  _compare "$1" "$2" "${3:-}" || exit 1
-  echo "db-restore: 등식 일치 — 어긋난 측정 0"
-  exit 0
+  # `_compare` 안의 `_die` 는 그대로 2·3 으로 끝낸다 — 그래서 아래 분기가 받는 것은 0·1·4 다.
+  _compare "$1" "$2" "${3:-}" && compare_rc=0 || compare_rc=$?
+  case "$compare_rc" in
+    0) echo "db-restore: 등식 일치 — 어긋난 측정 0"; exit 0 ;;
+    1) exit 1 ;;
+    4) echo "db-restore: 비교 불가 — 표 내용 지문의 꼴이 다르다(원본 '${COMPARE_EFORM}' · 복원본 '${COMPARE_AFORM}'). 그 축은 재지 않았다. 행 수와 나머지 측정은 전부 일치한다" ; exit 4 ;;
+    *) _die "비교가 규약 밖 코드 ${compare_rc} 로 끝났다" 1 ;;
+  esac
 fi
 
 # ---- 복원 ---------------------------------------------------------------------------
@@ -299,8 +366,15 @@ trap 'rm -f "$roles_log" "$restore_log"; rm -rf "$AFTER_DIR"' EXIT
 "$SCRIPT_DIR/db-backup.sh" "$CONTAINER" "$AFTER_DIR" "$DATABASE" >/dev/null \
   || _die "복원본을 측정하지 못했다" 1
 
-if ! _compare "$BACKUP/manifest.json" "$AFTER_DIR/manifest.json" ""; then
-  _die "복원본이 원본과 다르다(위 목록)" 1
-fi
-
-echo "db-restore: $DATABASE 복원 완료 — 측정 $(jq -r '.measurements | keys | length' "$BACKUP/manifest.json")가지 전부 일치"
+_compare "$BACKUP/manifest.json" "$AFTER_DIR/manifest.json" "" && restore_cmp_rc=0 || restore_cmp_rc=$?
+MEASUREMENTS="$(jq -r '.measurements | keys | length' "$BACKUP/manifest.json")"
+case "$restore_cmp_rc" in
+  0) echo "db-restore: $DATABASE 복원 완료 — 측정 ${MEASUREMENTS}가지 전부 일치" ;;
+  # **복원은 성공했다.** 재지 못한 것은 비교의 한 축뿐이고(백업이 옛 꼴로 잰 표 내용 지문),
+  # 행 수와 나머지 축은 전부 등식이다. 그래서 여기서는 0 으로 끝내고 그 사실을 공시한다 —
+  # 이 자리에서 비-0 을 내면 적법한 옛 백업의 복원이 「실패」로 읽히고, 그 오독이 일어나는
+  # 자리는 되돌림이 급한 순간이다. 단독 `--compare` 는 판정을 물어본 것이므로 거기서는 4 다.
+  4) echo "db-restore: $DATABASE 복원 완료 — 측정 ${MEASUREMENTS}가지 일치. 표 내용 지문은 재지 않았다 — 백업이 옛 꼴('${COMPARE_EFORM}')로 쟀고 이 스크립트는 '${COMPARE_AFORM}' 로 잰다. 행 수와 나머지 축은 등식이다" ;;
+  1) _die "복원본이 원본과 다르다(위 목록)" 1 ;;
+  *) _die "비교가 규약 밖 코드 ${restore_cmp_rc} 로 끝났다" 1 ;;
+esac

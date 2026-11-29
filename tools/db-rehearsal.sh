@@ -327,4 +327,147 @@ _step "(ii) 음성 대조 — 전략 두 표를 지우자 등식이 1 로 붉어
   || _die "다시 복원했는데 전략 값이 돌아오지 않았다" 1
 _step "(ii) 양성 — 같은 백업으로 다시 복원하자 candidate_limit/revision 이 돌아왔다"
 
-echo "== 리허설 통과 — 복원 등식 10가지 · forward-fix · 데이터 손실 왕복 =="
+# ---- 6. 표 내용 지문의 꼴과 **계산** --------------------------------------------------
+# M16/backup-hash. 위 등식 셋은 **양변을 같은 스크립트가** 재므로 지문의 계산법이 무엇이든
+# 초록이다 — 계산이 옛 꼴(표 전체를 한 문자열로)로 돌아가도 이 job 의 작은 DB 에서는 아무
+# 것도 붉어지지 않고, 그 상태로 운영에 가면 백업이 서지 않는다(2026-11-29 반입 정지).
+#
+# **꼴 이름끼리의 등식으로는 그것을 못 잡는다**(2026-11-30 실측: 계산을 옛 꼴로 돌리고 이름을
+# 그대로 둔 변이에서 이 절이 초록이었다 · 묶음 키를 `ctid` 로 바꾼 변이도 초록이었고 그 상태에서
+# 같은 내용 역순 두 표의 지문이 갈라졌다). 술어가 문자열에 걸려 있었기 때문이다.
+#
+# 그래서 이 절은 **골든 벡터**로 계산 자체를 묶는다: 고정 행들을 담은 탐침 표의 `contentDigest` 를
+# **이 절이 셸 도구로 따로 접은 값**과 등식으로 맞춘다. 양변이 같은 스크립트가 아니므로, 계산의
+# 어떤 변경도(옛 꼴 복귀 · 묶음 키 고정 · `ctid` 묶음 · 행 지문 상수 · 정렬·구분자 변경) 그 값을
+# 바꿔 붉어진다. 꼴을 **정당하게** 올리는 변경은 아래 골든 유도와 기대 이름을 같은 커밋에서
+# 바꾸게 되어 있다. 이 저장소의 「측정에 둘째 구현을 두지 않는다」를 여기서는 **일부러 깬다** —
+# 둘째 구현이 바로 게이트이고, 그것이 「양변을 같은 스크립트가 잰다」를 깨는 유일한 길이다.
+#
+# 이 절이 재는 것 넷: ① 꼴 **이름** ② 꼴이 다를 때 비교가 **비교 불가(4)**로 갈라지고 그 가지에서도
+# 행 수 축이 비어 있지 않은가 · **모르는 꼴**은 판정 불가(3)인가 ③ 지문이 **한 칸 변이**에
+# 응답하는가(행 수가 못 보는 축) ④ **계산이 이 꼴인가**(골든 등식, 변이 전·후 두 번).
+EXPECTED_DIGEST_FORM='sha256-rows-hex2bucket/1'   # db-backup.sh 의 TABLE_CONTENT_DIGEST_FORM · db-restore.sh 의 아는 꼴 열거와 같아야 한다(의도된 중복 — 네 자리가 한 커밋에서 같이 움직여야 꼴을 바꿀 수 있다)
+UNKNOWN_DIGEST_FORM='rehearsal-unknown-digest-form/0'   # 상류가 채택할 수 없는 이름이어야 한다 — 채택되면 이 음성 대조가 조용히 공허해진다
+
+# 탐침 표의 **고정 행들**과 그 `::text` 꼴. 값이 전부 ASCII 영숫자·하이픈 없는 짧은 글자라 레코드
+# 출력에 인용이 붙지 않으므로 셸이 이 꼴을 안다 — 골든 값을 서버에 묻지 않는 근거다(물으면 다시
+# 「같은 스크립트가 양변을」이 된다). 일부러 담은 것 둘: `(1,a)`·`(36,v)` 는 행 지문의 앞 두 자가
+# **같은 묶음**이라 묶음 안의 정렬이 발화하고, `(3,c)` 는 **두 번** 들어가 다중집합이 발화한다.
+PROBE_ROWS=('(1,a)' '(36,v)' '(3,c)' '(3,c)' '(2,b)' '(5,e)' '(6,f)')
+PROBE_ROWS_AFTER=('(1,a)' '(36,v)' '(3,c)' '(3,c)' '(2,B)' '(5,e)' '(6,f)')
+
+# 꼴의 정의를 **셸 도구로만** 접는다. ① 행 `::text` 를 sha256 hex ② hex 앞 두 자로 묶고 묶음 안을
+# 바이트 순으로 정렬해 개행으로 이어 sha256 ③ `묶음 행수 묶음지문` 줄을 묶음 키 순으로 이어 sha256.
+# 정렬은 `LC_ALL=C` 로 — SQL 쪽 `collate "C"` 와 같은 기준이다.
+# `sha256sum` 의 출력에서 hex 만 떼는 것은 셸 확장으로 한다 — 이 파일에 새 외부 도구를 들이지 않는다.
+_sha256_hex() { local out; out="$(printf '%s' "$1" | sha256sum)"; printf '%s' "${out%% *}"; }
+
+_golden_table_digest() { # <행 ::text>…
+  local r h key n prev outer=""
+  declare -A buckets=()
+  for r in "$@"; do
+    h="$(_sha256_hex "$r")"
+    key="${h:0:2}"
+    prev="${buckets[$key]-}"
+    buckets[$key]="${prev:+$prev$'\n'}$h"
+  done
+  while IFS= read -r key; do
+    n="$(printf '%s\n' "${buckets[$key]}" | wc -l)"
+    outer="${outer:+$outer$'\n'}${key} ${n} $(_sha256_hex "$(printf '%s\n' "${buckets[$key]}" | LC_ALL=C sort)")"
+  done < <(printf '%s\n' "${!buckets[@]}" | LC_ALL=C sort)
+  _sha256_hex "$outer"
+}
+digest_form="$(jq -r 'if (.digestForms | type) == "object" then (.digestForms.tableContent // "없음") else "없음" end' \
+  "$WORK/backup/manifest.json")" || _die "백업 manifest 에서 지문 꼴을 읽지 못했다" 1
+[ "$digest_form" = "$EXPECTED_DIGEST_FORM" ] \
+  || _die "백업 manifest 의 표 내용 지문 꼴이 '$digest_form' 이다 — '$EXPECTED_DIGEST_FORM' 이어야 한다. 지문 계산이 바뀌었으면 db-backup.sh 와 이 줄을 같이 올린다" 1
+[ "$(jq -r '.measurements.tables | length' "$WORK/backup/manifest.json")" -gt 0 ] \
+  || _die "백업 manifest 에 표가 하나도 없다 — 아래 꼴 대조가 공허하다" 1
+
+# ② 옛 꼴 manifest 를 **만들어** 건다 — 운영에 보존된 백업들이 이 모양이다. 표별 칸을
+#    **열거**로 짓는다(개명이 아니다): 더하기식 개명은 새 manifest 의 칸을 전부 물려받아
+#    가짜 옛 꼴과 새 꼴이 `rows` 밖에서 **언제나 일치**하고, 그러면 `_tables_json` 의 마지막
+#    투영(`{rows, contentDigest}`)이 미래에 빠져 **진짜** 옛 백업의 복원이 「한쪽에만 있는 칸」으로
+#    어긋남(1)이 되는 회귀를 이 절이 못 본다(2026-11-30 리뷰 A-M1). 열거면 표별 칸이 하나라도
+#    늘어난 순간 양변이 `{rows}` 대 `{rows, 새 칸}` 으로 갈라져 아래 `_die` 가 발화한다.
+#    그리고 같은 옛 꼴에 **행 수 한 칸만** 틀어 둔 판을 하나 더 건다: 비교 불가 가지가 행 수를
+#    여전히 재는지(1 이 나오는지)를 본다. 더하기만 한 대조가 아니라 **바꿔치운** 대조여야 그
+#    가지가 공허하지 않음이 측정된다.
+jq '.measurements.tables |= map_values(
+      if type == "object" then {rows: .rows, contentSha256: .contentDigest} else . end)
+    | del(.digestForms)' "$WORK/backup/manifest.json" > "$WORK/legacy-manifest.json" \
+  || _die "옛 꼴 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/legacy-manifest.json" "$WORK/backup/manifest.json" \
+  >/dev/null && form_rc=0 || form_rc=$?
+[ "$form_rc" -eq 4 ] \
+  || _die "옛 꼴 manifest 대조가 비교 불가(4)가 아니라 코드 ${form_rc} 로 끝났다 — 꼴이 다른 양변을 등식으로 재거나 조용히 건너뛰고 있다" 1
+
+jq '(.measurements.tables | keys[0]) as $k
+    | .measurements.tables[$k].rows = ((.measurements.tables[$k].rows | tonumber) + 1 | tostring)' \
+  "$WORK/legacy-manifest.json" > "$WORK/legacy-rowbump.json" \
+  || _die "옛 꼴 + 행 수 변조 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/legacy-rowbump.json" "$WORK/backup/manifest.json" \
+  >/dev/null 2>&1 && bump_rc=0 || bump_rc=$?
+[ "$bump_rc" -eq 1 ] \
+  || _die "옛 꼴에서 행 수를 틀었는데 어긋남(1)이 아니라 코드 ${bump_rc} 로 끝났다 — 비교 불가 가지가 행 수를 재지 않는다" 1
+
+#    모르는 꼴은 **접지 않고 선다**(판정 불가 3). 비교 불가로 접으면 꼴이 올라간 뒤 옛 checkout 으로
+#    복원할 때 전 복원이 0 으로 끝나고, manifest 의 그 한 칸을 바꾸는 것만으로 내용 축이 꺼진다.
+jq --arg f "$UNKNOWN_DIGEST_FORM" '.digestForms.tableContent = $f' \
+  "$WORK/backup/manifest.json" > "$WORK/unknown-form-manifest.json" \
+  || _die "모르는 꼴 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/unknown-form-manifest.json" "$WORK/backup/manifest.json" \
+  >/dev/null 2>&1 && unknown_rc=0 || unknown_rc=$?
+[ "$unknown_rc" -eq 3 ] \
+  || _die "모르는 꼴('${UNKNOWN_DIGEST_FORM}')을 걸었는데 판정 불가(3)가 아니라 코드 ${unknown_rc} 로 끝났다 — 아는 꼴 열거가 비었거나 모르는 이름을 비교 불가로 접고 있다" 1
+_step "지문 꼴 '${digest_form}' · 옛 꼴 대조 비교 불가(4) · 그 가지에서 행 수 변조는 어긋남(1) · 모르는 꼴은 판정 불가(3)"
+
+# ③④ **한 칸 변이와 골든 등식.** 표를 이 리허설이 만들어 쓴다 — 앱 표의 제약·트리거에 기대지
+#    않고, 행 수가 같은 채 한 칸만 달라진 두 측정을 만든다(위 (ii) 의 TRUNCATE 대조는 행 수도 함께
+#    바뀌므로 지문 축을 홀로 재지 못한다). 쓰기는 **이 실행이 만든 컨테이너 안에서만** 일어난다.
+#    **삽입 순서를 일부러 섞는다** — id 순도 지문 순도 아닌 물리 배치에서 같은 값이 나와야 한다.
+#    PK 를 두지 않는 것은 같은 행을 두 번 담기 위해서다(다중집합 축).
+_tgt_psql restore_2 "create table rehearsal_digest_probe (id int not null, cell text not null)" >/dev/null \
+  || _die "지문 대조용 표를 만들지 못했다" 1
+_tgt_psql restore_2 "insert into rehearsal_digest_probe (id, cell)
+   values (5,'e'),(3,'c'),(36,'v'),(6,'f'),(1,'a'),(3,'c'),(2,'b')" >/dev/null \
+  || _die "지문 대조용 행을 넣지 못했다" 1
+rm -rf "$WORK/probe-before" "$WORK/probe-after"
+"$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-before" restore_2 >/dev/null
+[ "$(_tgt_psql restore_2 "update rehearsal_digest_probe set cell = 'B' where id = 2 returning 1")" = "1" ] \
+  || _die "지문 대조용 한 칸을 바꾸지 못했다(바뀐 행이 하나가 아니다)" 1
+"$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-after" restore_2 >/dev/null
+
+probe_rows_before="$(jq -r '.measurements.tables.rehearsal_digest_probe.rows' "$WORK/probe-before/manifest.json")"
+probe_rows_after="$(jq -r '.measurements.tables.rehearsal_digest_probe.rows' "$WORK/probe-after/manifest.json")"
+[ "$probe_rows_before" = "$probe_rows_after" ] \
+  || _die "한 칸 변이가 행 수를 바꿨다(${probe_rows_before} → ${probe_rows_after}) — 이 대조는 지문 축을 홀로 재지 않는다" 1
+# 위 배열이 실제로 넣은 행들과 어긋나면 아래 골든 등식이 잡지만, 어느 쪽이 틀렸는지는 행 수가 먼저 말한다.
+[ "$probe_rows_before" = "${#PROBE_ROWS[@]}" ] \
+  || _die "탐침 표의 행 수(${probe_rows_before})가 PROBE_ROWS(${#PROBE_ROWS[@]})와 다르다 — 배열과 INSERT 가 갈라졌다" 1
+
+# ④ **골든 등식** — 여기서 계산이 묶인다. 양변 가운데 하나는 SQL 이 아니다.
+probe_digest_before="$(jq -r '.measurements.tables.rehearsal_digest_probe.contentDigest' "$WORK/probe-before/manifest.json")"
+probe_digest_after="$(jq -r '.measurements.tables.rehearsal_digest_probe.contentDigest' "$WORK/probe-after/manifest.json")"
+golden_before="$(_golden_table_digest "${PROBE_ROWS[@]}")" || _die "골든 값을 계산하지 못했다" 1
+golden_after="$(_golden_table_digest "${PROBE_ROWS_AFTER[@]}")" || _die "변이 뒤 골든 값을 계산하지 못했다" 1
+[ "$golden_before" != "$golden_after" ] \
+  || _die "두 골든 값이 같다 — 유도가 입력을 보지 않는다(이 등식은 공허하다)" 1
+[ "$probe_digest_before" = "$golden_before" ] \
+  || _die "탐침 표의 지문이 골든 값과 다르다(지문 ${probe_digest_before} · 골든 ${golden_before}) — 지문 **계산**이 '${EXPECTED_DIGEST_FORM}' 의 정의와 어긋난다. 꼴을 일부러 바꿨다면 db-backup.sh 의 상수·db-restore.sh 의 아는 꼴 열거·이 절의 기대 이름과 PROBE_ROWS 유도를 같은 커밋에서 올린다" 1
+[ "$probe_digest_after" = "$golden_after" ] \
+  || _die "한 칸 바꾼 탐침 표의 지문이 골든 값과 다르다(지문 ${probe_digest_after} · 골든 ${golden_after}) — 지문 계산이 '${EXPECTED_DIGEST_FORM}' 의 정의와 어긋난다" 1
+_step "골든 등식 — 고정 ${probe_rows_before}행(섞어 넣음 · 묶음 공유 한 쌍 · 중복 한 쌍)의 지문이 셸로 따로 접은 값과 같다(변이 전·후 두 번)"
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/probe-before/manifest.json" \
+  "$WORK/probe-after/manifest.json" >/dev/null 2>"$WORK/probe-compare.err" && probe_rc=0 || probe_rc=$?
+[ "$probe_rc" -eq 1 ] \
+  || _die "한 칸만 바꿨는데 등식이 어긋남(1)이 아니라 코드 ${probe_rc} 로 끝났다 — 내용 지문이 아무것도 재지 않는다" 1
+# 어긋난 **칸의 이름**까지 본다 — 코드 1 만으로는 어느 축이 잡았는지 모른다. `grep` 을 쓰지
+# 않는다(이 호스트의 셸 `grep` 은 래퍼다 — M15/7C④ 실측).
+case "$(cat "$WORK/probe-compare.err")" in
+  *contentDigest*) ;;
+  *) _die "한 칸 변이의 어긋남이 contentDigest 를 지목하지 않는다: $(cat "$WORK/probe-compare.err")" 1 ;;
+esac
+_step "한 칸 변이 — 행 수 ${probe_rows_before} 그대로인데 contentDigest 가 어긋난다(1)"
+
+echo "== 리허설 통과 — 복원 등식 10가지 · forward-fix · 데이터 손실 왕복 · 지문의 꼴·계산(골든)과 그 비공허 =="

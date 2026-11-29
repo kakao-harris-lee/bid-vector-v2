@@ -19,6 +19,21 @@
 # manifest 의 `measurements` 객체가 복원 등식의 양변이다 — `db-restore.sh --compare` 가
 # 같은 스크립트로 복원본에서 다시 재어 키 단위로 맞춘다(두 번째 구현이 없다).
 #
+# **표 내용 지문은 「행 지문들의 지문」이다**(M16/backup-hash). 앞 판은 표 전체를 한 문자열로
+# 모아(`string_agg(r::text …)`) 해시했고, PostgreSQL 의 문자열 한도는 1 GB 다 — 운영
+# `raw_observation` 이 그 한도를 넘자 **백업 자체가 서지 못했다**(2026-11-29: 반입이 직전 백업에서
+# 멈췄다. `Cannot enlarge string buffer containing 1073735384 bytes`). 지금은 행마다 고정 길이
+# 지문을 내고 묶음으로 접으므로 한도가 표 바이트의 함수가 아니다(계산은 `_table_digest_select`).
+#
+# 지문의 **꼴을 manifest 가 이름으로 싣는다**(`digestForms.tableContent`). 옛 백업의 manifest 는
+# 그 이름을 싣지 않고, 그 부재가 옛 꼴이라는 뜻이다 — 비교는 양변의 이름이 같을 때만 그 축을
+# 등식으로 판정하고 다르면 **「비교 불가」**로 가른다(`db-restore.sh --compare`, 종료 코드 4).
+# `schema` 는 `bidvector-db-backup/1` 로 둔다: manifest 의 **모양**은 더하기만 했고(읽는 쪽이
+# 모르는 칸을 무시한다), 바뀐 것은 한 측정의 **계산법**이다. 모양 단언을 값 집합으로 벌리면
+# 「어느 꼴인가」는 여전히 알 수 없으므로, 그 질문에 답하는 칸을 따로 둔 것이 이 선택이다.
+# 표별 칸 이름도 `contentSha256` → `contentDigest` 로 **바꾼다** — 값의 뜻이 바뀌었으므로, 옛
+# 이름을 그대로 읽는 소비자는 등식이 어긋나는 것이 아니라 **키가 없어 멈춰야** 한다(fail-closed).
+#
 # 표 목록·역할 목록·시퀀스 목록은 전부 **카탈로그에서 발견**한다(손 목록 0) — 새 표가
 # 생기면 등식이 저절로 그 표를 포함한다.
 #
@@ -225,23 +240,112 @@ select jsonb_build_object('owner', pg_get_userbyid(datdba),
 SQL
 )
 
-# 표별 행 수와 **정렬된 행 전체의 sha256** — 표 목록은 위 질의가 발견한 것을 그대로 쓴다.
+# 표 내용 지문의 **꼴 이름**. 값의 뜻이 바뀌면 이 이름이 바뀐다 — 이름이 같을 때만 비교가 그 축을
+# 등식으로 판정하고, `db-restore.sh` 는 **아는 이름만** 받는다(모르는 이름은 판정 불가로 선다).
+#
+# **이 이름은 계산을 증명하지 않는다.** 이름끼리의 등식은 문자열 비교이므로, 계산만 옛 꼴로 돌려
+# 놓고 이름을 그대로 두면 아무 단언도 서지 않는다(2026-11-30 실측: 그 변이에서 리허설 6 절이
+# 초록이었다). 계산을 묶는 것은 `tools/db-rehearsal.sh` 6 절의 **골든 벡터**다 — 고정 행들의
+# 지문을 그 절이 셸 도구로 따로 접어 등식으로 맞춘다. 이름을 올리는 정당한 변경은 그 골든 값도
+# 같은 커밋에서 바꾸게 되어 있고, 이름만 올리거나 계산만 바꾸는 쪽은 둘 중 하나가 붉는다.
+TABLE_CONTENT_DIGEST_FORM='sha256-rows-hex2bucket/1'
+
+# **한도 계산.** 묶음 문자열은 행마다 `hex 64 자 + 개행` = 65 바이트다. PostgreSQL 의 문자열
+# 한도는 1,073,741,823 바이트이므로 한 묶음은 약 16,519,104 행에서 그 벽에 닿는다. 상한을 그
+# 1/4 인 4,000,000 행(260,000,000 바이트 ≈ 한도의 24 %)에 두어 **벽에 부딪치기 전에** 스스로
+# 선다. 묶음은 hex 두 자라 256 개이므로 이 상한은 표 전체로 약 10.2 억 행에 해당한다. 상한에
+# 닿는 날 할 일은 묶음 키를 한 자 늘리는 것인데(묶음 16 배 · 묶음당 1/16) **그러면 묶음 수가
+# 4,096 이 되어 아래 둘째 가지가 즉시 선다** — 그래서 처방은 늘 셋이 한 묶음이다: 묶음 키 한 자 ·
+# `TABLE_DIGEST_BUCKETS` 16 배 · 꼴 이름의 판 번호(와 리허설의 골든 값). 바깥 겹은 묶음마다 한
+# 줄(≤ 80 바이트)이라 ≤ 20 KB 로 고정이다.
+#
+# 이 상한은 문자열 한도 앞의 자기 정지일 뿐이다 — **실질 벽은 임시 디스크**다(행마다 64 바이트를
+# 실체화하고 묶음 집계가 외부 정렬로 흘린다. 3.15 M 행에서 약 450 MB). 상한에 닿는 규모에서는 그
+# 전에 임시 공간이 먼저 모자랄 수 있고, 이 단언은 측정이 **성공한 뒤에** 돌므로 그 실패를 미리
+# 막지 못한다(runbook 알려진 제한).
+TABLE_DIGEST_BUCKET_ROW_LIMIT=4000000
+TABLE_DIGEST_BUCKETS=256
+
+# 표 하나의 측정 질의 — 행 수와 **행 지문들의 지문**.
+#   ① 행마다 `sha256(r::text)` 를 hex 로 낸다 — 길이가 64 로 고정된다(한도 계산의 전제).
+#   ② 행 지문의 앞 두 자로 256 묶음으로 가르고, 묶음 안의 행 지문을 정렬해 이어 붙여 sha256.
+#   ③ `묶음 행수 묶음지문` 줄을 묶음 키 순으로 이어 붙여 sha256 — 그것이 표의 지문이다.
+# 정렬이 **집계 안에** 있으므로 행이 어느 순서로 들어와도(물리 배치·병렬 계획) 답이 같다 —
+# 2026-11-29 실측: 같은 3,151,982 행 표에서 기본 계획(병렬 4) · `max_parallel_workers_per_gather=0`
+# · 아래 `materialized` 꼴 셋이 모두 같은 지문을 냈고, 같은 내용을 역순으로 넣은 두 표도 같았다.
+# 묶음 키를 **행 지문에서** 뽑는 것이 그 무관함의 근거다(물리 위치 `ctid` 를 쓰면 깨진다).
+#
+# 정렬 기준은 DB 의 collation 이 아니라 `"C"` 다 — 같은 내용이 클러스터 설정에 따라 다른 지문을
+# 내지 않게 한다(복원 대상은 원본과 같은 collation 으로 만들지만, 지문이 그 가정에 기대지 않는다).
+#
+# `materialized` 는 행 지문을 **한 번만** 계산하게 한다. 없으면 PostgreSQL 이 CTE 를 펼쳐 같은
+# sha256 을 정렬 키와 출력에서 두 번 계산하고, 그 정렬이 행 전체를 들고 가 임시 디스크가 열 배가
+# 된다(2026-11-29 실측: 240 MB 대 2.4 GB · 22.7 초 대 36 초).
+#
+# 전행 참조를 `row(t.*)` 로 쓴다. 수식 없는 `t` 는 PostgreSQL 이 **먼저 열 이름으로** 해소하므로,
+# 표에 `t` 라는 열이 생기면 지문이 조용히 **그 한 열의 해시**로 줄어든다(실측: `t` 열을 가진 두 표가
+# id 가 달라도 같은 지문). `t.*` 는 수식된 별 표현이라 관계만 가리킬 수 있어 그 가려짐이 구조적으로
+# 불가능하다. **지문 값은 바뀌지 않는다** — 2026-11-30 실측으로 한 열·NULL·빈 문자열·TIMESTAMPTZ·
+# NUMERIC 표에서 행 텍스트가 바이트 동일이고, 예행 사본 `raw_observation` 3,151,982 행의 지문이
+# 같은 값(`fe69b3f0…`)이다. 그래서 꼴 이름을 올리지 않는다.
+_table_digest_select() { # <표 이름 — 이미 _assert_plain_identifier 를 지난 것>
+  cat <<SQL
+select '$1' as name, rows, content, buckets, maxbucket from (
+  with rowdig as materialized (
+    select encode(sha256(convert_to(row(t.*)::text, 'UTF8')), 'hex') as h from public.$1 t
+  ), bucket as (
+    select substr(h, 1, 2) as b, count(*) as n,
+           encode(sha256(convert_to(string_agg(h, chr(10) order by h collate "C"), 'UTF8')), 'hex') as bh
+      from rowdig group by 1
+  )
+  select coalesce(sum(n), 0)::text as rows,
+         coalesce(encode(sha256(convert_to(
+           string_agg(b || ' ' || n::text || ' ' || bh, chr(10) order by b collate "C"),
+           'UTF8')), 'hex'), 'empty') as content,
+         count(*)::text as buckets,
+         coalesce(max(n), 0)::text as maxbucket
+    from bucket
+) d
+SQL
+}
+
+# 표 목록은 위 질의가 발견한 것을 그대로 쓴다. 묶음 수·최대 묶음 행수는 **상한 단언에만** 쓰고
+# manifest 에는 넣지 않는다 — 내용의 함수라 등식에 새 정보를 더하지 않으면서 비교의 첫 어긋남
+# 이름을 흔든다(`buckets` 가 `contentDigest` 보다 사전순으로 앞이다).
 _tables_json() {
-  local tables table body="" sep=""
+  local tables table body="" sep="" raw over
   tables="$(_psql "$Q_TABLES")"
   while IFS= read -r table; do
     [ -n "$table" ] || continue
     _assert_plain_identifier "$table"
-    body="${body}${sep}select '${table}' as name, count(*)::text as rows,"
-    body="${body} coalesce(encode(sha256(convert_to(string_agg(r::text, chr(10) order by r::text),"
-    body="${body} 'UTF8')), 'hex'), 'empty') as content from public.${table} r"
+    body="${body}${sep}$(_table_digest_select "$table")"
     sep=" union all "
   done <<EOF
 $tables
 EOF
   if [ -z "$body" ]; then printf '{}'; return 0; fi
-  _psql "select coalesce(jsonb_object_agg(name, jsonb_build_object('rows', rows, 'contentSha256', content)), '{}'::jsonb) from ( $body ) m"
+  raw="$(_psql "select coalesce(jsonb_object_agg(name, jsonb_build_object('rows', rows, 'contentDigest', content, 'buckets', buckets, 'maxBucketRows', maxbucket)), '{}'::jsonb) from ( $body ) m")" \
+    || _die "표 내용 지문을 재지 못했다" 1
+  # 상한 단언 — 묶음이 이미 계산된 뒤이므로 이것은 **벽에 닿기 전의 자기 정지**다(위 한도 계산).
+  over="$(printf '%s' "$raw" | jq -r \
+      --argjson rowlimit "$TABLE_DIGEST_BUCKET_ROW_LIMIT" \
+      --argjson bucketlimit "$TABLE_DIGEST_BUCKETS" '
+      to_entries
+      | map(select(((.value.maxBucketRows | tonumber) > $rowlimit)
+                   or ((.value.buckets | tonumber) > $bucketlimit))
+            | "\(.key)(묶음 \(.value.buckets)개 · 최대 묶음 \(.value.maxBucketRows)행)")
+      | join(", ")')" \
+    || _die "표 내용 지문의 상한을 판정하지 못했다" 1
+  [ -z "$over" ] \
+    || _die "표 내용 지문의 묶음이 상한을 넘었다: ${over} — 상한은 묶음당 ${TABLE_DIGEST_BUCKET_ROW_LIMIT}행 · 묶음 ${TABLE_DIGEST_BUCKETS}개다. 처방은 셋이 한 묶음이다: _table_digest_select 의 묶음 키를 한 자 늘리고(묶음 16배) TABLE_DIGEST_BUCKETS 를 16배로 올리고 TABLE_CONTENT_DIGEST_FORM 의 판 번호를 올린다 — db-rehearsal.sh 의 같은 이름과 골든 값도 함께. 묶음 키만 늘리면 묶음 수 가지가 바로 다시 선다" 1
+  printf '%s' "$raw" | jq -c 'map_values({rows, contentDigest})'
 }
+
+# 표 측정은 **먼저 받는다.** `_tables_json` 의 상한 단언은 psql 의 오류가 아니라 이 스크립트가
+# 내리는 결정이고, 그 결정이 아래 `--argjson` 자리에서 터지면 사유가 jq 의 「invalid JSON text」
+# 로 번역된다(함수 안의 `exit` 는 명령 치환의 서브셸만 끝낸다). 먼저 받으면 덤프 앞에서 서므로
+# 반쯤 실패한 산출물도 남지 않는다. 나머지 측정은 실패하면 psql 이 제 사유를 먼저 찍는다.
+TABLES_JSON="$(_tables_json)" || _die "표 측정이 섰다 — 위 사유" 1
 
 docker exec "$CONTAINER" pg_dumpall -U "$SUPERUSER" --roles-only --no-role-passwords \
   > "$OUT/roles.sql" || _die "역할 덤프 실패" 1
@@ -253,11 +357,12 @@ jq -n \
   --arg database "$DATABASE" \
   --arg takenAt "$(date -Is)" \
   --arg dumpVersion "$(docker exec "$CONTAINER" pg_dump --version)" \
+  --arg tableContentDigestForm "$TABLE_CONTENT_DIGEST_FORM" \
   --arg rolesSha "$(sha256sum "$OUT/roles.sql" | cut -d' ' -f1)" \
   --arg dumpSha "$(sha256sum "$OUT/db.dump" | cut -d' ' -f1)" \
   --argjson database_props "$(_psql "$Q_DATABASE")" \
   --argjson flywayHistory "$(_flyway_json)" \
-  --argjson tables "$(_tables_json)" \
+  --argjson tables "$TABLES_JSON" \
   --argjson columns "$(_psql "$Q_COLUMNS")" \
   --argjson sequences "$(_psql "$Q_SEQUENCES")" \
   --argjson roles "$(_psql "$Q_ROLES")" \
@@ -267,6 +372,7 @@ jq -n \
   --argjson constraints "$(_psql "$Q_CONSTRAINTS")" \
   '{
      schema: "bidvector-db-backup/1",
+     digestForms: { tableContent: $tableContentDigestForm },
      source: { container: $container, database: $database, takenAt: $takenAt, dumpVersion: $dumpVersion },
      artifacts: { "roles.sql": { sha256: $rolesSha }, "db.dump": { sha256: $dumpSha } },
      measurements: {
