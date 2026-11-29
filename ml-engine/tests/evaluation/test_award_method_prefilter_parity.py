@@ -1,9 +1,28 @@
-"""M16/16A1 D-16A1-5 — 수집 사전 거르기(Kotlin)와 사전 등록 규칙 표(이 모듈)의 **어휘 등식**.
+"""M16/16A1 D-16A1-5 — 수집 사전 거르기(Kotlin)와 사전 등록 규칙 표(이 모듈)의 **거동 등식**.
 
-둘은 다른 언어에 살고 규칙 표 코드는 고정이다(M8 의 판정 입력이 그 커밋을 가리킨다). 그래서
-가운데 중립 파일 `config/quality/award-method-prefilter.properties` 를 두고 **양쪽이 값을 읽어**
-맞댄다 — 문자열 grep 이 아니다. Kotlin 쪽 짝은 `app` 의 `AwardMethodPrefilterParityTest` 가
-같은 파일을 읽어 출하 정책 표와 맞댄다. 한쪽만 바뀌면 그쪽이 붉다.
+둘은 다른 언어에 살고 규칙 표 코드는 고정이다(M8 의 판정 입력이 그 커밋을 가리킨다). 그래서 가운데
+중립 파일 둘을 두고 **양쪽이 자기 출하 술어를 돌려** 맞댄다.
+
+- `award-method-prefilter.properties` — **표**(순서 · 표지 · 부정 · 적용 업무). 값 축을 닫는다.
+- `award-method-corpus.tsv` — **거동**. 방법명 corpus 와 (이름, 업무) 쌍의 첫 사유 표다. 이 파일의 사유
+  열은 **규칙 표를 돌린 산출**이고(아래 [render_corpus]), 이 test 가 다시 돌려 committed 바이트와
+  맞댄다. Kotlin 짝(`app` 의 `AwardMethodPrefilterParityTest`)은 같은 파일을 읽어 **출하 경로**
+  `decideDetailFetch` 의 답과 맞댄다.
+
+표만 맞대면 **술어 본문의 의미**가 열린다(verifier r1 F-1·F-2 가 그 둘을 변이로 실측했다 — 상수와
+표를 그대로 둔 채 양쪽 본문을 바꿔도 초록이었다). corpus 가 그 구멍을 닫는다: 한쪽 본문이 바뀌면 그쪽
+test 가 붉다.
+
+**손 미러를 두지 않는다.** 앞 판에는 이 파일 안에 Kotlin 술어를 옮긴 함수가 있었고, 그것이 Kotlin 과
+따로 표류하는 길이었다(code-review r1 LOW①). 지금 이 파일이 부르는 술어는 출하 `structural_reason`
+하나다.
+
+재생성 명령(사유 열을 다시 낼 때):
+
+    cd ml-engine && uv run --no-sync python -c \
+      "from tests.evaluation.test_award_method_prefilter_parity import render_corpus; \
+       import pathlib; pathlib.Path('../config/quality/award-method-corpus.tsv') \
+         .write_text(render_corpus(), encoding='utf-8')"
 
 이 파일은 규칙 표를 **읽기만** 한다(무변경). 선례는 `serving/test_policy_kotlin_parity.py` 다.
 """
@@ -39,6 +58,21 @@ _PREFILTER_PATH = (
     _REPO_ROOT / "config" / "quality" / "award-method-prefilter.properties"
 )
 _SHIPPED_POLICY = _REPO_ROOT / "ml-engine" / "policy" / "strategy-backtest-v2.yaml"
+_CORPUS_PATH = _REPO_ROOT / "config" / "quality" / "award-method-corpus.tsv"
+
+# corpus 의 이름은 **구분자로 감싼다** — 실측 어휘에 앞뒤 공백이 있는 이름이 있고(1 건), 그것을 줄
+# 끝·줄 머리에 두면 도구가 조용히 깎는다. 구분자는 실측 164 이름에 0 건인 문자다.
+_NAME_OPEN = "|"
+_NAME_CLOSE = "|"
+_NONE = "NONE"
+
+# corpus 가 도는 업무 — 규칙 표의 닫힌 셋이다. Kotlin 의 `BusinessDivision` 은 외자까지 넷이고 그
+# 차이는 `OPEN-16A1-FOREIGN-DIVISION` 이 든다(물품·외자 수집이 아직 배선되지 않았다).
+_CORPUS_DIVISIONS: tuple[BusinessCategory, ...] = (
+    BusinessCategory.CONSTRUCTION,
+    BusinessCategory.SERVICE,
+    BusinessCategory.GOODS,
+)
 
 _PREFIX = "award-method-prefilter."
 _EVERY_DIVISION = "every"
@@ -134,27 +168,6 @@ def _row(method_name: str | None, category: BusinessCategory) -> SnapshotRow:
     )
 
 
-def _prefilter_exclusion(
-    rules: tuple[_FileRule, ...], method_name: str, category: BusinessCategory
-) -> str | None:
-    """중립 파일의 표로 거르면 어느 사유인가 — Kotlin 술어의 미러다(순서·부분 문자열·업무 제한).
-
-    공백뿐인 방법명은 **거르지 않는다** — Kotlin 쪽은 그 값이 「값」 갈래에 들어올 수 없게 타입이 막고
-    (`Named` 생성자), 이 미러는 같은 자리에서 같은 답을 낸다."""
-    if not method_name.strip():
-        return None
-    for rule in rules:
-        if (
-            rule.divisions != _EVERY_DIVISION
-            and category.value not in rule.divisions.split(",")
-        ):
-            continue
-        has_marker = any(marker in method_name for marker in rule.markers)
-        if has_marker != rule.negated:
-            return rule.exclusion
-    return None
-
-
 def test_file_markers_match_rule_table_constants() -> None:
     """표지는 **값**으로 같아야 한다 — 규칙 표 상수를 import 해 집합으로 맞댄다."""
     for rule in _file_rules():
@@ -207,39 +220,104 @@ def test_ship_rule_is_restricted_to_goods_in_both_sides() -> None:
         )
 
 
-def test_file_table_reproduces_rule_table_on_probe_names() -> None:
-    """거동 등식 — 중립 파일의 표로 거른 사유가 규칙 표의 첫 사유와 같다(방법명이 있는 공고에서).
+def _four_reasons() -> frozenset[str]:
+    return frozenset(_MARKERS_IN_RULE_TABLE)
 
-    표지를 조합한 탐침으로 순서·부정·업무 제한을 한꺼번에 잰다. 방법명이 **없는** 공고는 규칙 표가
-    `BID_METHOD_ABSENT` 로 먼저 거르고 사전 거르기는 거르지 않는다 — 그것이 「그보다 좁게만」이고
-    아래 짝 test 가 그 한 방향을 잠근다."""
-    rules = _file_rules()
-    policy = _policy()
-    small = next(iter(_SMALL_SUM_QUOTE_MARKERS))
-    sme = next(iter(_SME_COMPETITION_MARKERS))
-    ship = next(iter(_SHIP_MANUFACTURING_MARKERS))
-    screening = sorted(_QUALIFICATION_SCREENING_MARKERS)
-    probes = [
-        small,
-        sme,
-        ship,
-        *screening,
-        f"{small} {screening[0]}",
-        f"{sme} {screening[0]}",
-        f"{ship} {screening[0]}",
-        f"{small}{sme}",
-        "협상에 의한 계약",
-        f"{screening[0]}제-추정가격이 4억원 미만",
+
+def _verdict_of(name: str, category: BusinessCategory) -> str:
+    """규칙 표의 첫 사유가 **네 사유 가운데 하나일 때만** 사전 거르기가 거른다.
+
+    그 밖의 사유(값 결측 등)는 상세를 받아야 비로소 서는 것이라 거르기의 자리가 아니다 — 거르기는
+    그 공고를 통과시킨다([_NONE])."""
+    first = structural_reason(_row(name, category), _policy())
+    return (
+        first.value if first is not None and first.value in _four_reasons() else _NONE
+    )
+
+
+def _corpus_lines() -> list[str]:
+    return _CORPUS_PATH.read_text(encoding="utf-8").splitlines()
+
+
+def _corpus_names() -> list[str]:
+    """committed 파일의 **이름 열만** 읽는다 — 사유 열은 이 모듈이 다시 낸다."""
+    names = []
+    for line in _corpus_lines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        field = line.split("\t")[0]
+        assert field.startswith(_NAME_OPEN) and field.endswith(_NAME_CLOSE), (
+            f"이름 열이 구분자로 감싸이지 않았다: {field!r}"
+        )
+        names.append(field[len(_NAME_OPEN) : -len(_NAME_CLOSE)])
+    return names
+
+
+def render_corpus() -> str:
+    """corpus 파일 전문 — 이름은 committed 파일에서, 사유 열은 **출하 규칙 표**에서 온다."""
+    head = [line for line in _corpus_lines() if line.startswith("#")]
+    rows = [
+        "\t".join(
+            [f"{_NAME_OPEN}{name}{_NAME_CLOSE}"]
+            + [_verdict_of(name, category) for category in _CORPUS_DIVISIONS]
+        )
+        for name in _corpus_names()
     ]
-    four = frozenset(_MARKERS_IN_RULE_TABLE)
-    for category in BusinessCategory:
-        for probe in probes:
-            first = structural_reason(_row(probe, category), policy)
-            # 규칙 표의 첫 사유가 **네 사유 가운데 하나일 때만** 사전 거르기가 거른다. 그 밖의
-            # 사유(값 결측 등)는 상세를 받아야 비로소 서는 것이라 거르기의 자리가 아니다.
-            expected = first.value if first in four else None
-            actual = _prefilter_exclusion(rules, probe, category)
-            assert actual == expected, f"사유가 갈린다 — 업무 {category.value}"
+    return "\n".join(head + rows) + "\n"
+
+
+def test_corpus_verdicts_are_what_the_rule_table_says() -> None:
+    """**거동 등식의 Python 쪽.** committed 사유 열 == 지금 규칙 표를 돌린 산출.
+
+    규칙 표의 술어 **본문**이 바뀌면(상수·순서를 그대로 둔 채라도) 이 단언이 붉다 — F-1 이 지목한
+    구멍이다. Kotlin 쪽 본문은 같은 파일을 읽는 Kotlin 짝이 잰다(F-2)."""
+    assert _CORPUS_PATH.read_text(encoding="utf-8") == render_corpus(), (
+        "corpus 의 사유 열이 규칙 표와 어긋난다 — 재생성 명령은 이 모듈 docstring 에 있다"
+    )
+
+
+def test_corpus_format_is_closed() -> None:
+    """형식이 열려 있으면 등식이 조용히 비워진다 — 구분자·탭·중복·공백뿐 이름을 닫는다."""
+    names = _corpus_names()
+    assert names, "corpus 가 비었다"
+    assert len(set(names)) == len(names), "corpus 에 같은 이름이 두 번 있다"
+    for name in names:
+        assert name.strip(), f"공백뿐인 이름은 corpus 에 둘 수 없다: {name!r}"
+        assert _NAME_OPEN not in name and "\t" not in name, (
+            f"이름이 구분자나 탭을 담는다: {name!r}"
+        )
+    for line in _corpus_lines():
+        if not line.strip() or line.startswith("#"):
+            continue
+        assert len(line.split("\t")) == 1 + len(_CORPUS_DIVISIONS), (
+            f"열 수가 다르다: {line!r}"
+        )
+
+
+def test_corpus_covers_the_four_reasons_and_the_pass_through() -> None:
+    """corpus 가 **답을 다 밟는가** — 네 사유 전부와 통과가 적어도 한 번씩 나와야 등식이 공허하지 않다.
+
+    선박은 규칙 표가 물품에서만 발화하므로 물품 열에서만 나온다."""
+    seen = {
+        _verdict_of(name, category)
+        for name in _corpus_names()
+        for category in _CORPUS_DIVISIONS
+    }
+    assert seen == _four_reasons() | {_NONE}, f"밟지 않은 답이 있다: {seen}"
+
+
+def test_corpus_carries_no_row_values() -> None:
+    """corpus 는 **방법명 문자열뿐**이다 — 공고 식별자·사업자번호·상호 접미가 섞이면 붉다."""
+    import re
+
+    for name in _corpus_names():
+        assert not re.search(r"20[0-9]{7,}", name), f"공고번호 꼴이 섞였다: {name!r}"
+        assert not re.search(r"[0-9]{3}-[0-9]{2}-[0-9]{5}", name), (
+            f"사업자번호 꼴: {name!r}"
+        )
+        assert not re.search(r"\(주\)|㈜|주식회사|유한회사", name), (
+            f"상호 접미: {name!r}"
+        )
 
 
 def test_prefilter_abstains_where_the_rule_table_calls_the_method_absent() -> None:
@@ -253,4 +331,6 @@ def test_prefilter_abstains_where_the_rule_table_calls_the_method_absent() -> No
             structural_reason(_row(None, category), policy)
             is ExclusionReason.BID_METHOD_ABSENT
         )
-        assert _prefilter_exclusion(_file_rules(), "", category) is None
+    # 그 좁음의 Kotlin 쪽 절반은 타입이 진다 — `AwardMethodAxis.Named` 가 공백뿐인 값을 거부하고
+    # 셋(`NotConsulted`·`NoNoticeRow`·`NoMethodName`)이 전부 거르지 않는다. corpus 는 이름이 **있는**
+    # 공고만 다루므로(형식 단언) 이 축은 corpus 밖이고, Kotlin `AwardMethodPrefilterTest` 가 잰다.
