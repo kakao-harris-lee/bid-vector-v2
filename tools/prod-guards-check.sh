@@ -148,6 +148,16 @@ cat > "$T/bin/docker" <<'SHIM'
 #!/usr/bin/env bash
 # 가짜 docker — argv 를 기록하고 fixture 로 답한다(tools/prod-guards-check.sh 전용).
 printf 'docker %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
+# **argv 를 한 항목에 한 줄로도 적는다**(vr r2 G1). 위 줄은 `$*` 라 항목을 공백으로 이어 붙이므로
+# 「한 항목 안의 공백」과 「항목 경계」를 가르지 못한다 — 그 줄로 세운 `-e` 값 단언은 **접두 일치**이고,
+# 값 뒤에 다른 JVM 옵션이 붙는 꼴(`-Xmx3g -XX:…`·`-Xmx3g -D…`)이 조용히 통과했다(실측). 이 자리는
+# 경계를 보존해 **값 전체 등식**을 세운다. 위 줄은 그대로 둔다(그 줄에 `$` 앵커 단언이 있다).
+if [ -n "${SHIM_ARGV_LOG:-}" ]; then
+  { printf '== call ==\n'; printf '%s\n' "$@"; } >> "$SHIM_ARGV_LOG"
+fi
+# **메모리 한도 덮기가 「그 호출에만」인가**(M16/16A · vr r1 F6) — 그 env 가 **설정된 채로** 불린 호출만
+# 따로 적는다. argv 줄은 건드리지 않는다(그 줄에는 `$` 앵커 단언이 있다).
+[ -z "${BIDVECTOR_APP_MEM_LIMIT:-}" ] || printf 'docker-memlimit-set %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
 ORIG=("$@")
 if [ "${1:-}" = compose ]; then
   shift
@@ -190,6 +200,9 @@ if [ "${1:-}" = compose ]; then
             || printf '      --env-from-file stringArray   Set environment variables from file\n'
           exit 0 ;;
       esac
+      # `SHIM_RUN_STDOUT` — 러너가 **줄을 내는** 경우(M16/16A). 개찰 수집 래퍼는 멈춤 줄에서 차단을
+      # 읽어 다른 코드로 내므로, 그 줄 없이는 그 갈래를 잴 수 없다. 비어 있으면 앞 판 그대로다.
+      [ -z "${SHIM_RUN_STDOUT:-}" ] || printf '%s\n' "$SHIM_RUN_STDOUT"
       [ -z "${SHIM_RUN_MARKER:-}" ] || : > "$SHIM_RUN_MARKER"
       [ -z "${SHIM_RUN_SLEEP:-}" ] || sleep "$SHIM_RUN_SLEEP"
       exit "${SHIM_RUN_RC:-0}" ;;
@@ -284,10 +297,14 @@ export PATH="$T/bin:$PATH"
 export SHIM_REAL_FLOCK="$REAL_FLOCK" SHIM_FLOCK_RC="" SHIM_REAL_DOCKER="$REAL_DOCKER"
 
 SHIM_LOG="$T/shim.log"
+# 항목 경계를 보존한 argv 기록(vr r2 G1) — `-e` 값의 **전체 등식**이 사는 자리다.
+SHIM_ARGV_LOG="$T/shim-argv.log"
+export SHIM_ARGV_LOG
 export SHIM_LOG SHIM_STATE="$T/state" SHIM_GIT_EXPECT_C="$REPO_ROOT"
 export SHIM_GIT_HEAD="$REL_SHA" SHIM_GIT_DIRTY="" SHIM_GIT_STATUS_RC=0
 export SHIM_PS_FILE="" SHIM_PS_RC=0 SHIM_PS_NAME_HIT="" SHIM_CONFIG_FILE="" SHIM_IMAGE_IDS_OK=1
 export SHIM_RUN_MARKER="" SHIM_RUN_SLEEP="" SHIM_RUN_RC=0 SHIM_NO_ENV_FROM_FILE="" SHIM_EMPTY_RUN_HELP="" SHIM_CONFIG_SLEEP=""
+export SHIM_RUN_STDOUT=""
 
 # ── 공통 단언 ──────────────────────────────────────────────────────────────────
 RUN_RC=0
@@ -398,7 +415,17 @@ END {
   if (stop > 0) printf "STOP %d %s\n", stop, mark
 }
 BTSCAN
-BACKTICK_FILES=(tools/prod-collection.sh tools/prod-guards-check.sh)
+# **새 래퍼 셋도 모집단이다**(vr r1 F5). 앞 판은 둘뿐이라 `tools/prod-opening-*.sh` 와 뽑은 술어가 사는
+# `tools/prod-env.sh` 가 **스캔 밖**이었다 — evidence 가 「큰따옴표 안 백틱 0 … 가드가 그 축을 따로
+# 잰다」로 적은 문장이 그 부분에서 거짓이었다(값 자체는 참이었다: 떼어 돌린 스캐너가 LIVE 0 을 냈다).
+# 이 slice 가 그 세 파일을 만들거나 만졌으므로 모집단에 든다.
+BACKTICK_FILES=(
+  tools/prod-collection.sh
+  tools/prod-guards-check.sh
+  tools/prod-env.sh
+  tools/prod-opening-collection.sh
+  tools/prod-opening-promote.sh
+)
 # **실값을 주석에 베껴 적지 않는다**(승인 전 묶음 — cr L-3·L-4 · vr L-3). 이 slice 에서 손으로 적은
 # 수가 세 라운드 연속 어긋났다(507↔508 · 212↔216 · 2805↔2809). 게이트가 실값을 **찍으므로** 주석의
 # 사본은 낡을 자리밖에 되지 않는다 — 하한만 남긴다. 하한이 하는 일은 「모집단이 무너졌다」 하나이고,
@@ -441,10 +468,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 2 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 두 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 5 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 다섯 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(2 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(5 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -1749,6 +1776,758 @@ _signal_case TERM 143
 _signal_case HUP 129
 rm -rf "${RSROOT:?}/notice-list"
 
+echo "== 개찰 수집·승격 러너(prod-opening-collection.sh · prod-opening-promote.sh) — 주 선택 · 주 디렉터리 · 완결 표식 · 차단 → 8 · 메모리 덮기"
+# M16/16A. 수집 래퍼 셋이 받는 단언을 **같은 모양으로** 받고(트리 축 · 프로젝트 이름 · 잔존 · 이름 충돌 ·
+# 미룸(4) ↔ 전제 실패(3) · 금지 JVM 옵션 · 신호 trap · 종료 코드 등식), 더해지는 축은 여섯이다 —
+#   ① **주 선택**(성숙 · 완결 표식 · 시작 주 · 6G 겹침 거부 · L 하한 · 주 표기 꼴)
+#   ② **주 디렉터리**(15V 술어를 공유 자리에서 재사용 — 두 층의 모드·umask 무관)
+#   ③ **러너 인자가 주 표기 하나에서 유도된다**(창·seed·디렉터리가 어긋날 자리가 없다)
+#   ④ **완결 표식이 `COMPLETE` 에서만 선다**
+#   ⑤ **차단(401·403) → 8**(러너의 종료 코드는 쿼터와 차단을 가르지 않는다)
+#   ⑥ **승격의 메모리 덮기가 그 호출에만 걸린다** · 주 디렉터리를 **만들지 않는다**
+#
+# **root 는 공고 갈래와 공유한다**(D-16A-3 갱신 ③) — 상한 회계가 디렉터리의 시도 원장에서만 seed 되므로
+# 섞이지 않는다. 그래서 fixture 의 root 도 위 수집 절과 **같은 `$RSROOT`** 이고, 아래 한 단언이 두 갈래
+# 디렉터리가 그 아래 공존하는 것을 잰다.
+OP_FIRST_WEEK=2026-W41
+# 그 주의 월~일 — 래퍼가 주 표기 하나에서 유도하는 값이고, 이 검사도 **같은 값을 따로** 적어 둔다
+# (래퍼의 계산을 다시 부르면 그 계산이 틀린 날 둘이 함께 틀린다).
+OP_W41_FROM=2026-10-05
+OP_W41_TO=2026-10-11
+OP_W42=2026-W42
+OP_W42_FROM=2026-10-12
+OP_W42_TO=2026-10-18
+# L 은 하한 그대로 쓴다 — 그러면 「하한 −1 은 거절」이 바로 옆에서 선다.
+OP_L=14
+# 2099 년의 주는 **언제까지나** 성숙하지 않다(시간은 한 방향으로만 간다) — 그 갈래의 fixture 다.
+OP_FUTURE_WEEK=2099-W01
+OP_BRANCH="$RSROOT/opening"
+OP_IN_CONTAINER=/var/lib/bidvector-run-state
+OP_COL_BASE=(--env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
+OP_COL_ARGS=("${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
+  --maturity-lag "$OP_L" --sample-size 12000 --categories construction,service \
+  --calls-per-day 4000 --calls-total 40000)
+# **host 여력을 주입한다**(vr r1 F2). 앞 판은 승격 호출이 실제 `/proc/meminfo` 를 읽어 **가드가 host
+# 상태에 따라 붉었다**(다른 레인의 빌드가 메모리를 쓰는 동안 acceptance 가 3·2 를 냈다). 넉넉한 가짜를
+# 기본으로 깔고, **거절 갈래는 모자란 가짜로 따로** 잰다.
+OP_MEMINFO_OK="$T/meminfo-ok"
+OP_MEMINFO_LOWMEM="$T/meminfo-lowmem"
+OP_MEMINFO_LOWSWAP="$T/meminfo-lowswap"
+# **여유분 자체를 재는 값**(변이 실측): 위 둘은 문턱의 **방향**만 재어 `여유분 = 0` 변이가 초록이었다.
+# 5120MB 는 한도 4096 **보다 크고** 문턱 6144 **보다 작다** — 그 한 점이 「여유 2048 이 실제로 더해진다」를
+# 재고, 여유분을 줄이는 변이에서 붉는다.
+OP_MEMINFO_TIGHT="$T/meminfo-tight"
+# 꼴은 `/proc/meminfo` 의 그 두 줄이다(값은 지어낸 것). 넉넉 = 한도 4g + 여유 2g 를 크게 넘는다.
+printf 'MemAvailable:   33554432 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_OK"
+# **모자란 쪽의 값은 두 문턱 사이다** — 3072MB 는 `--promote-mem 4g`(문턱 6144)에는 모자라고
+# `512m`(문턱 2560)에는 넉넉하다. 그 한 값이 아래 음성과 「문턱이 한도의 함수」 양성을 **둘 다** 든다.
+printf 'MemAvailable:    3145728 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_LOWMEM"
+# swap 쪽도 **문턱 미만이지만 0 이 아닌** 값이다 — `최소 = 0` 변이에서 붉는다.
+printf 'MemAvailable:   33554432 kB\nSwapFree:        1048576 kB\n' > "$OP_MEMINFO_LOWSWAP"
+printf 'MemAvailable:    5242880 kB\nSwapFree:       16777216 kB\n' > "$OP_MEMINFO_TIGHT"
+export BIDVECTOR_MEMINFO="$OP_MEMINFO_OK"
+OP_PROM_BASE=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
+# 힙은 **한 자리**에서 온다 — `-e` 값 등식의 기대가 같은 값을 쓰므로(vr r2 G1) 손으로 두 번 적지 않는다.
+OP_PROM_HEAP=3g
+OP_PROM_ARGS=("${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
+  --maturity-lag "$OP_L" --promote-mem 4g --heap "$OP_PROM_HEAP")
+
+_op_reset() { rm -rf "${OP_BRANCH:?}"; }
+_koneps_env
+export SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" SHIM_GIT_DIRTY=""
+export SHIM_PS_FILE="$T/ps-clean" SHIM_PS_NAME_HIT="" SHIM_PS_NAME_STATE=running
+export SHIM_RUN_RC=0 SHIM_RUN_STDOUT=""
+
+# ── 수집 래퍼가 받는 **같은 전제** ─────────────────────────────────────────────
+_op_reset
+SHIM_GIT_HEAD="$OTHER_SHA" _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 3 "개찰수집 — 다른 커밋의 트리에서는 수집하지 않는다"
+_expect_no_log ' run --rm' "개찰수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 3 "개찰수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+SHIM_PS_FILE="$T/ps-residue" _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 3 "개찰수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 3 "개찰수집 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 수집하지 않는다"
+_run ./tools/prod-opening-collection.sh --first-week
+_expect_rc 3 "개찰수집 — 값 없는 플래그는 전제 실패(3)다"
+_run ./tools/prod-opening-collection.sh --what-is-this 1
+_expect_rc 3 "개찰수집 — 알 수 없는 인자는 전제 실패(3)다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 3 "개찰수집 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 수집하지 않는다"
+_expect_no_log ' run --rm' "개찰수집 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+_run ./tools/prod-opening-promote.sh --what-is-this 1
+_expect_rc 3 "개찰승격 — 알 수 없는 인자는 전제 실패(3)다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 3 "개찰승격 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 승격하지 않는다"
+
+# ── ① 주 선택 ──────────────────────────────────────────────────────────────────
+_op_reject() { # <스크립트> <라벨> <인자…>
+  local script="$1" name="$2"; shift 2
+  _run "$script" "$@"
+  _expect_rc 3 "$(basename "$script") — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "$(basename "$script") — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+# **6G 창 겹침** — W40 의 월요일(2026-09-28)이 허용 하한(2026-10-05)보다 이르다.
+_op_reject ./tools/prod-opening-collection.sh '6G 창과 겹치는 시작 주' \
+  "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week 2026-W40 --maturity-lag "$OP_L" \
+  --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_text '6G 창과 겹친다' "개찰수집 — 그 문면이 6G 겹침 축의 것이다"
+_op_reject ./tools/prod-opening-promote.sh '6G 창과 겹치는 시작 주' \
+  "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week 2026-W40 --maturity-lag "$OP_L" \
+  --promote-mem 4g --heap 3g
+_expect_text '6G 창과 겹친다' "개찰승격 — 같은 거부를 같은 축으로 한다"
+# **L 하한** — 13 은 거절, 14 는 통과(바로 옆에서 양성 대조가 선다).
+_op_reject ./tools/prod-opening-collection.sh 'L 하한 미달(13)' \
+  "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag 13 \
+  --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_text 'maturity-lag 가 하한보다 작다' "개찰수집 — 그 문면이 L 하한 축의 것이다"
+_op_reject ./tools/prod-opening-promote.sh 'L 하한 미달(13)' \
+  "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag 13 \
+  --promote-mem 4g --heap 3g
+# **주 표기의 꼴** — 네 꼴을 전부 받는다(열거가 아니라 모양 + 왕복 검증이다).
+for _w in 2026-W00 2026-W54 26-W41 2026-41 2026-W4; do
+  _op_reject ./tools/prod-opening-collection.sh "주 표기 ${_w}" \
+    "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$_w" --maturity-lag "$OP_L" \
+    --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+done
+unset _w
+# **그 해에 없는 주** — 2027 년은 52 주뿐이다(2026 은 1월 1일이 목요일이라 **53 주가 있다** — 측정으로
+# 고친 자리다). 왕복 검증이 그 값을 잡는다: 꼴 정규식은 `W53` 을 통과시키므로 이 단언이 재는 것은
+# **왕복** 하나다. 양성 대조는 바로 위 2026-W41 의 통과이고, `2026-W53` 이 거절되지 **않는다**는 것이
+# 이 술어가 달력을 실제로 읽는다는 증거다(아래에서 함께 잰다).
+_op_reject ./tools/prod-opening-collection.sh '그 해에 없는 주(2027-W53)' \
+  "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week 2027-W53 --maturity-lag "$OP_L" \
+  --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_text '그 해에 없는 주다' "개찰수집 — 왕복 검증이 그 값을 잡는다(꼴 정규식은 통과시킨다)"
+# **오탐 대조** — 53 주가 **있는** 해의 `W53` 은 거절되지 않는다(그 주는 아직 성숙하지 않아 exit 0 이다).
+# 이것이 없으면 위 거절이 「`W53` 을 꼴로 금지했다」와 구별되지 않는다.
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week 2026-W53 --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 53 주가 있는 해의 W53 은 거절하지 않는다(2026-01-01 이 목요일이다 — 술어가 달력을 읽는다)"
+_expect_no_text '그 해에 없는 주다' "개찰수집 — 그 값에 왕복 거절 문면이 붙지 않는다"
+# **상한·표본 크기의 꼴** — 공고 갈래와 같은 술어다.
+for _bad_n in 0 -1 031 ' ' x; do
+  _op_reject ./tools/prod-opening-collection.sh "--sample-size ${_bad_n}" \
+    "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --sample-size "$_bad_n" --categories construction --calls-per-day 4000 --calls-total 40000
+done
+unset _bad_n
+_op_reject ./tools/prod-opening-collection.sh '업종 값 주입' \
+  "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+  --sample-size 12000 --categories 'construction --bidvector.x=y' --calls-per-day 4000 --calls-total 40000
+# **갈래 디렉터리를 root 로 대는 꼴**(설계 검토 ⓕ 의 남은 한 자리) — 세 갈래 이름 전부.
+for _b in notice-list opening award-list; do
+  install -d -m 2700 "$RSROOT/$_b" 2>/dev/null || true
+  _op_reject ./tools/prod-opening-collection.sh "root 가 갈래 디렉터리(${_b})" \
+    "${OP_COL_BASE[@]}" --run-state-root "$RSROOT/$_b" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+  _expect_text '갈래 디렉터리를 가리킨다' "개찰수집 — root 가 갈래(${_b})면 그 축의 문면을 낸다"
+  _op_reject ./tools/prod-opening-promote.sh "root 가 갈래 디렉터리(${_b})" \
+    "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT/$_b" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --promote-mem 4g --heap 3g
+done
+unset _b
+# **우회 두 꼴**(vr r1 F3) — 원 인자의 basename 만 보던 앞 판은 둘을 통과시켰다: `…/opening/.` 의
+# basename 은 `.` 이고, 심링크의 basename 은 링크 이름이다. 판정이 **실경로에서도** 서는지 잰다.
+ln -sfn "$RSROOT/opening" "$RSROOT/op-alias"
+for _case in "$RSROOT/opening/." "$RSROOT/op-alias"; do
+  install -d -m 2700 "$RSROOT/opening" 2>/dev/null || true
+  _op_reject ./tools/prod-opening-collection.sh "root 가 갈래 우회 꼴(${_case#"$RSROOT"/})" \
+    "${OP_COL_BASE[@]}" --run-state-root "$_case" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000
+  _expect_text '갈래 디렉터리를 가리킨다' "개찰수집 — 우회 꼴(${_case#"$RSROOT"/})도 그 축의 문면을 낸다"
+  _op_reject ./tools/prod-opening-promote.sh "root 가 갈래 우회 꼴(${_case#"$RSROOT"/})" \
+    "${OP_PROM_BASE[@]}" --run-state-root "$_case" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --promote-mem 4g --heap 3g
+done
+unset _case
+rm -f "$RSROOT/op-alias"
+# **오탐 대조** — 갈래 이름이 아닌 자리는 그대로 통과한다(그 거부가 「모든 root 를 막는 술어」가 아니다).
+# 아래 양성 run 들이 그 자리를 쓰므로 여기서는 자리만 치운다.
+rm -rf "${RSROOT:?}/notice-list" "${RSROOT:?}/award-list"
+_op_reset
+
+# **성숙한 주가 없으면 exit 0 의 한 줄이다** — 실패가 아니고 호출도 0 이다.
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FUTURE_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 성숙한 주가 없으면 **exit 0** 이다(실패가 아니다)"
+_expect_text '성숙한 주가 없다' "개찰수집 — 그 결말이 사유를 한 줄로 말한다"
+_expect_no_log ' run --rm' "개찰수집 — 성숙한 주가 없으면 호출 0 이다"
+if [ -z "$(ls -A "$RSROOT" 2>/dev/null)" ]; then
+  _ok "개찰수집 — 성숙한 주가 없는 run 은 root 아래에 자리를 남기지 않는다"
+else
+  _bad "개찰수집 — 성숙한 주가 없는 run 이 $(ls -A "$RSROOT" | tr '\n' ' ')를 남겼다"
+fi
+_run ./tools/prod-opening-promote.sh "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FUTURE_WEEK" --maturity-lag "$OP_L" --promote-mem 4g --heap 3g
+_expect_rc 0 "개찰승격 — 승격할 주가 없으면 **exit 0** 이다"
+_expect_text '승격할 주가 없다' "개찰승격 — 그 결말이 사유를 한 줄로 말한다"
+_expect_no_log ' run --rm' "개찰승격 — 승격할 주가 없으면 호출 0 이다"
+
+# ── 성숙 경계 — **일 단위**로 잰다(vr r1 F4-a) ─────────────────────────────────
+# 앞 판의 성숙 축은 「먼 미래 주 / 충분히 지난 주」뿐이라 **경계를 재지 않았다** — 기준을 일요일이 아니라
+# **월요일**+L 로 바꾸는 변이(실효 L 이 6 일 짧아져 하한 14 가 사실상 8 이 된다)가 초록이었다.
+#
+# 한 주를 고정하고 **L 을 두 점**으로 움직인다. 시작 주의 일요일을 `S` 라 할 때
+#   L = (오늘 − S)      → 성숙 기준일 == 오늘   → **고른다**
+#   L = (오늘 − S) + 1  → 성숙 기준일 == 오늘+1 → **고르지 않는다**(exit 0)
+# 둘째 점이 변이를 잡는다: 월요일 기준이면 기준일이 6 일 빨라져 **고르게** 된다. 두 L 은 오늘에서
+# 유도하므로 날이 가도 같은 경계를 재고(값만 커진다) 하한 14 보다 크다.
+OP_W41_SUNDAY=2026-10-11
+OP_L_EXACT="$(( ( $(TZ=Asia/Seoul date -d "$KST_TODAY" +%s) - $(TZ=Asia/Seoul date -d "$OP_W41_SUNDAY" +%s) ) / 86400 ))"
+OP_L_NOTYET=$(( OP_L_EXACT + 1 ))
+if [ "$OP_L_EXACT" -ge "$OP_L" ]; then
+  _ok "개찰수집 — 성숙 경계 fixture 의 두 L(${OP_L_EXACT}·${OP_L_NOTYET})이 하한 ${OP_L} 보다 크다(그 거부가 이 축을 가리지 않는다)"
+else
+  _bad "개찰수집 — 성숙 경계 fixture 의 L(${OP_L_EXACT})이 하한 ${OP_L} 미만이다 — 시작 주를 더 이른 주로 바꾼다(그러지 않으면 이 축이 하한 거부에 가린다)"
+fi
+_op_reset
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L_EXACT" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 성숙 기준일 == 오늘이면 **고른다**(일요일 + L 의 경계 안쪽)"
+_expect_log "bidvector.opening-collection.from=${OP_W41_FROM}" "개찰수집 — 그 경계에서 고른 주가 시작 주다"
+_op_reset
+_run ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L_NOTYET" --sample-size 12000 \
+  --categories construction --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — 성숙 기준일 == 오늘+1 이면 **고르지 않는다**(exit 0)"
+_expect_text '성숙한 주가 없다' "개찰수집 — 하루 차이로 그 결말이 갈린다 — 기준을 **일요일**이 아니라 월요일로 바꾸는 변이가 여기서 붉는다"
+_expect_no_log ' run --rm' "개찰수집 — 그 결말에서 호출 0"
+_op_reset
+
+# ── ②③ 주 디렉터리와 러너 인자 — 주 표기 하나에서 유도된다 ────────────────────
+_op_reset
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 0 "개찰수집 — 성숙하고 미완결인 가장 이른 주를 고른다"
+_expect_text "주 ${OP_FIRST_WEEK}" "개찰수집 — 고른 주를 문면에 보인다"
+_expect_log "bidvector.opening-collection.mode=once" "개찰수집 — 러너를 일회 모드로 켠다"
+_expect_log "bidvector.opening-collection.from=${OP_W41_FROM}" "개찰수집 — 창의 시작이 그 주의 **월요일**이다"
+_expect_log "bidvector.opening-collection.to=${OP_W41_TO}" "개찰수집 — 창의 끝이 그 주의 **일요일**이다"
+_expect_log "bidvector.opening-collection.sampling-seed=opening-week-${OP_FIRST_WEEK}" "개찰수집 — seed 가 주 표기에서 유도된다(인자가 아니다)"
+_expect_log 'bidvector.opening-collection.sample-size=12000' "개찰수집 — 표본 크기를 그대로 넘긴다"
+_expect_log 'bidvector.opening-collection.calls-per-day=4000' "개찰수집 — 하루 상한을 그대로 넘긴다"
+_expect_log 'bidvector.opening-collection.calls-total=40000' "개찰수집 — 총 상한을 그대로 넘긴다"
+_expect_log "bidvector.opening-collection.categories=construction,service" "개찰수집 — 업종을 그대로 넘긴다"
+_expect_log "bidvector.opening-collection.run-state-dir=${OP_IN_CONTAINER}" "개찰수집 — 컨테이너 안 경로는 **고정**이다(인자에서 오지 않는다)"
+_expect_log "-v ${RSROOT}/opening/${OP_FIRST_WEEK}:${OP_IN_CONTAINER}" "개찰수집 — 붙임의 원천이 래퍼가 지은 주 디렉터리다"
+_expect_log "--name ${PROJ}-app-run-opening-collection" "개찰수집 — 일회 컨테이너 이름이 이 갈래의 것이다"
+_expect_log '--env-from-file ' "개찰수집 — 서비스 키는 그 통로 하나로만 간다"
+# 일회 컨테이너는 **운영 DB 자격**을 받으므로 HTTP·management 표면을 끈다 — 형제 셋이 가드로 못박은
+# 성질인데 개찰 둘에는 그 판이 없었다(cr r1 A-L3: 거동 결함이 아니라 **덮개 구멍** — 다음 편집이 그 줄을
+# 지워도 아무 판도 붉지 않았다).
+_expect_log '-e SPRING_MAIN_WEB_APPLICATION_TYPE=none' "개찰수집 — 러너 run 은 HTTP 표면을 끈다"
+# **붙임은 하나다** — 둘째 `-v` 가 생기면 여기서 선다.
+_op_mounts="$(grep -oE ' -v [^ ]+' "$SHIM_LOG" | grep -c '' || true)"
+if [ "$_op_mounts" = 1 ]; then
+  _ok "개찰수집 — 붙임(-v)이 하나다 (${_op_mounts})"
+else
+  _bad "개찰수집 — 붙임(-v)이 ${_op_mounts} 개다(원천이 한 경로여야 한다)"
+fi
+unset _op_mounts
+# 두 층의 모드 — 15V 술어를 공유 자리에서 재사용한다(공고 갈래와 **같은 수**여야 한다).
+_op_pm="$(stat -c '%a' "$OP_BRANCH" 2>/dev/null || true)"
+_op_lm="$(stat -c '%a' "$OP_BRANCH/$OP_FIRST_WEEK" 2>/dev/null || true)"
+if [ "$_op_pm" = 2700 ] && [ "$_op_lm" = 2770 ]; then
+  _ok "개찰수집 — 갈래 2700 · 주 2770 이다(공고 갈래와 같은 술어·같은 수)"
+else
+  _bad "개찰수집 — 갈래 ${_op_pm:-?} · 주 ${_op_lm:-?} 다(2700 · 2770 이어야 한다)"
+fi
+unset _op_pm _op_lm
+# **umask 에 기대지 않는다** — 래퍼가 처음 만드는 경우를 두 방향으로 잰다.
+for _um in 0000 0077 0022; do
+  _op_reset
+  : > "$SHIM_LOG"; RUN_RC=0
+  ( umask "$_um"; ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}" ) > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc 0 "개찰수집 — umask ${_um} 에서도 수집한다"
+  _pm="$(stat -c '%a' "$OP_BRANCH" 2>/dev/null || true)"
+  _lm="$(stat -c '%a' "$OP_BRANCH/$OP_FIRST_WEEK" 2>/dev/null || true)"
+  if [ "$_pm" = 2700 ] && [ "$_lm" = 2770 ]; then
+    _ok "개찰수집 — umask ${_um} 에서 갈래 2700 · 주 2770 이다(umask 가 모드를 정하지 않는다)"
+  else
+    _bad "개찰수집 — umask ${_um} 에서 갈래 ${_pm:-?} · 주 ${_lm:-?} 다"
+  fi
+done
+unset _um _pm _lm
+
+# ── gid 등식 — 공유 술어가 개찰 갈래에서도 선다(라벨까지) ──────────────────────
+# 완료 기준 1 의 「15V 술어 재사용 — **운영 gid 구성 포함**」. 공고 갈래가 같은 축을 이미 재지만 그것은
+# **같은 코드의 다른 호출**이고, 이 갈래가 재는 것은 ⓐ 그 호출이 실제로 걸리는가 ⓑ **라벨이 갈래마다
+# 다른가**다. ⓑ 가 없으면 공유 술어가 라벨을 받지 않고 한 갈래의 문면을 둘에 쓰는 변이가 초록이다 —
+# 그러면 개찰 갈래의 처방이 운영자에게 엉뚱한 자리(달 디렉터리)를 가리킨다.
+_op_gid_reject() { # <이름> <어느 층> <기대 문면>
+  local name="$1" which="$2" want="$3"
+  _op_reset
+  install -d -m 2700 "$OP_BRANCH"
+  install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+  chgrp "$COL_ALT_GID" "$which"
+  _run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+  _expect_rc 3 "개찰수집 — gid 불일치 ${name}: 수집하지 않는다"
+  _expect_text "$want" "개찰수집 — gid 불일치 ${name}: 그 문면이 group 등식 축의 것이다"
+  _expect_no_log ' run --rm' "개찰수집 — gid 불일치 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+_op_gid_reject '조상' "$OP_BRANCH" '갈래 디렉터리의 group 이 실행 상태 root 의 group 과 다르다'
+_op_gid_reject '잎' "$OP_BRANCH/$OP_FIRST_WEEK" '주 디렉터리의 group 이 실행 상태 root 의 group 과 다르다'
+_expect_no_text '달 디렉터리의 group' "개찰수집 — 잎 문면이 **이 갈래의 라벨**을 쓴다(공고 갈래의 「달」이 아니다)"
+# **기준값이 `id -g` 가 아니라 root 의 gid 임을 가른다**(공고 갈래의 같은 축과 같은 사유) — root 를 보조
+# group 으로 세우면 두 층이 그 gid 를 물려받고, 기준값을 `id -g` 로 바꾸는 변이는 불일치로 선다.
+_op_reset
+chgrp "$COL_ALT_GID" "$RSROOT"
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 0 "개찰수집 — root 의 gid 가 호출자 primary 와 다를 때도 수집한다(기준값은 root 의 gid 다)"
+_op_alt_leaf="$(stat -c '%g' "$OP_BRANCH/$OP_FIRST_WEEK" 2>/dev/null || true)"
+if [ "$_op_alt_leaf" = "$COL_ALT_GID" ]; then
+  _ok "개찰수집 — 두 층이 root 의 보조 group(${COL_ALT_GID})을 물려받았다 — 「id -g」 로는 설명되지 않는 값이다"
+else
+  _bad "개찰수집 — 주 디렉터리의 gid 가 ${_op_alt_leaf:-?} 로 root 의 ${COL_ALT_GID} 와 다르다(커널 상속이 서지 않았다)"
+fi
+unset _op_alt_leaf
+chgrp "$(id -g)" "$RSROOT"
+_op_reset
+
+# 거절·미룬 run 은 자리를 남기지 않는다 — 공고 갈래와 같은 전칭이다.
+_op_no_residue() { # <이름> <기대 종료 코드> <env…>
+  local name="$1" want="$2"; shift 2
+  _op_reset
+  : > "$SHIM_LOG"; RUN_RC=0
+  env "$@" ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "개찰수집 — 자리 남김 ${name}: 종료 ${want}"
+  if [ -z "$(ls -A "$RSROOT" 2>/dev/null)" ]; then
+    _ok "개찰수집 — 자리 남김 ${name}: root 아래에 아무것도 남기지 않았다"
+  else
+    _bad "개찰수집 — 자리 남김 ${name}: root 아래에 $(ls -A "$RSROOT" | tr '\n' ' ')를 남겼다"
+  fi
+}
+_op_no_residue '다른 커밋의 트리(3)' 3 SHIM_GIT_HEAD="$OTHER_SHA"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_op_no_residue '프로젝트 잠금 경합(4)' 4
+_release_lock
+_op_no_residue '일회 이름이 전역에서 쓰임(3)' 3 SHIM_PS_NAME_HIT=deadbeefcafe
+
+# **완결 표식이 있으면 다음 주로 간다** — 창·seed·디렉터리가 **함께** 움직인다.
+_op_reset
+install -d -m 2700 "$OP_BRANCH"
+( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.complete" )
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 0 "개찰수집 — 완결 표식이 있는 주는 건너뛴다"
+_expect_log "bidvector.opening-collection.from=${OP_W42_FROM}" "개찰수집 — 건너뛴 뒤 창의 시작이 **다음 주**의 월요일이다"
+_expect_log "bidvector.opening-collection.to=${OP_W42_TO}" "개찰수집 — 건너뛴 뒤 창의 끝이 다음 주의 일요일이다"
+_expect_log "bidvector.opening-collection.sampling-seed=opening-week-${OP_W42}" "개찰수집 — seed 도 함께 다음 주의 것이 된다"
+_expect_log "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰수집 — 디렉터리도 함께 다음 주의 것이 된다"
+if [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}" ]; then
+  _ok "개찰수집 — 건너뛴 주의 디렉터리는 만들지 않는다"
+else
+  _bad "개찰수집 — 건너뛴 주의 디렉터리를 만들었다(${OP_BRANCH}/${OP_FIRST_WEEK})"
+fi
+
+# **root 를 공고 갈래와 공유한다** — 두 갈래 디렉터리가 그 아래 공존하고 서로를 건드리지 않는다.
+_op_reset
+rm -rf "${RSROOT:?}/notice-list"
+_run ./tools/prod-collection.sh "${COL_ARGS[@]}"
+_expect_rc 0 "root 공유 — 공고 갈래가 같은 root 아래에서 돈다"
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 0 "root 공유 — 개찰 갈래가 **같은 root** 아래에서 돈다"
+if [ -d "$RSROOT/notice-list/$KST_MONTH" ] && [ -d "$OP_BRANCH/$OP_FIRST_WEEK" ]; then
+  _ok "root 공유 — 두 갈래의 자리가 같은 root 아래 공존한다(상한 회계는 디렉터리의 시도 원장에서 seed 되므로 섞이지 않는다)"
+else
+  _bad "root 공유 — 두 자리가 공존하지 않는다($(ls -A "$RSROOT" | tr '\n' ' '))"
+fi
+rm -rf "${RSROOT:?}/notice-list"
+
+# ── ④ 완결 표식은 `COMPLETE` 뒤에만 선다 ───────────────────────────────────────
+_op_marker_case() { # <러너 종료 코드> <기대 래퍼 코드> <표식이 서야 하는가 yes|no> [SHIM_RUN_STDOUT]
+  local rrc="$1" want="$2" expect="$3" out="${4:-}"
+  _op_reset
+  : > "$SHIM_LOG"; RUN_RC=0
+  SHIM_RUN_RC="$rrc" SHIM_RUN_STDOUT="$out" ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}" \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "개찰수집 — 러너 종료 ${rrc} → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.complete" ]; then
+    _ok "개찰수집 — 러너 ${rrc}: 완결 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.complete" ]; then
+    _ok "개찰수집 — 러너 ${rrc}: 완결 표식이 **서지 않는다**"
+  else
+    _bad "개찰수집 — 러너 ${rrc}: 표식 기대 ${expect} 인데 실제는 $([ -e "$OP_BRANCH/${OP_FIRST_WEEK}.complete" ] && echo 있음 || echo 없음)"
+  fi
+}
+_op_marker_case 0 0 yes
+_op_marker_case 1 1 no
+_op_marker_case 2 2 no
+_op_marker_case 3 5 no
+_op_marker_case 4 6 no
+_op_marker_case 137 7 no
+_op_marker_case 143 7 no
+_op_marker_case 125 7 no
+
+# ── ⑤ 차단(401·403) → 8 · 총 상한 소진 → 9 ────────────────────────────────────
+# 러너의 종료 코드는 쿼터·예산·차단을 **가르지 않는다**(셋 다 2) — 가를 수 있는 자리는 멈춤 줄이다.
+#
+# **대조 줄에 실제 접두를 붙인다**(vr r1 F1). 러너는 그 줄을 `logger.info` 로 내고 이 저장소에는 logback
+# 설정도 `logging.pattern` 도 없어 **Spring Boot 기본 콘솔 패턴**이 앞에 붙는다 — 앞 판의 대조는 접두
+# **없는** 줄만 넣었고, 그래서 줄 머리 앵커(`^`)로 쓰인 래퍼의 판독이 **운영에서 한 줄도 맞추지 못하는데**
+# 가드는 초록이었다. 아래 `OP_LOG_PREFIX` 는 실측한 꼴이고 값은 지어낸 것이다(식별 값을 싣지 않는다).
+OP_LOG_PREFIX='2026-11-29T00:31:02.117Z  INFO 1 --- [           main] b.a.collection.OpeningCollectionRunner   : '
+# **그 전제(기본 패턴)를 잰다** — logback 설정이나 `logging.pattern` 이 생기면 접두 꼴이 바뀌므로 위
+# 상수를 다시 재야 한다. 그때 조용히 지나가지 않게 여기서 선다.
+# **두 계수는 `command grep` 으로 센다**(cr r2 A-R2-4). 지적의 전제(「이 환경의 `grep` 은 셸 함수라
+# 파일 트리에서 0 을 낸다」)는 **이 스크립트에는 거짓**이다 — 실측: 자식 프로세스에서 `type -t grep` 은
+# `file` 이고 `BASH_FUNC_grep` 는 환경에 **0** 건이며 `command -v grep` 은 `/usr/bin/grep`(GNU grep)이다.
+# 그래도 `command` 를 붙인다: 함수가 `export -f` 되거나 이 파일이 source 되면 같은 줄의 **뜻이 바뀌고**,
+# 래퍼 쪽 판독은 이미 그 규율을 쓴다. 술어가 셸 환경에 의존하지 않는 쪽이 싸다.
+op_logback_n="$(find . -path ./bid-vector -prune -o \( -name 'logback*.xml' -o -name 'logback*.groovy' \) -print 2>/dev/null | command grep -cv '/build/' || true)"
+# 둘째 계수는 **중첩 꼴도 본다** — 양성 대조를 만들다 찾았다: `logging.pattern.console` 을 YAML 의
+# 중첩으로 적으면 파일에 그 점 꼴이 **한 번도 나타나지 않아** 앞 판의 패턴이 0 을 내고 전제가 거짓으로
+# 「선다」. `pattern:` 키 줄도 함께 센다(오늘 이 저장소의 그 값은 0 이고, 다른 뜻의 `pattern:` 키는
+# 없다 — 생기면 전제 검사가 **시끄러운 쪽**으로 틀린다: 접두를 다시 재라는 말이라 그 방향이 맞다).
+op_logpattern_n="$(command grep -rlE 'logging\.pattern|^[[:space:]]*pattern:' --include='*.yml' --include='*.yaml' --include='*.properties' app/src/main docker 2>/dev/null | command grep -c '' || true)"
+if [ "$op_logback_n" = 0 ] && [ "$op_logpattern_n" = 0 ]; then
+  _ok "개찰수집 — 러너 줄의 접두가 **Spring Boot 기본 패턴**이라는 전제가 선다(logback 설정 0 · logging.pattern 0) — 그 둘이 생기면 아래 대조 줄의 접두를 다시 재야 한다"
+else
+  _bad "개찰수집 — logback 설정 ${op_logback_n} · logging.pattern ${op_logpattern_n} 개가 생겼다 — 러너 줄의 접두 꼴이 바뀌었을 수 있다. OP_LOG_PREFIX 를 실측해 다시 적는다(래퍼의 판독 앵커가 그 꼴에 걸려 있다)"
+fi
+unset op_logback_n op_logpattern_n
+
+OP_HALT_BLOCKED='opening-collection halted budgetLimit=none truncation=AccessBlocked notAttempted=3 partialNotice=false'
+OP_HALT_QUOTA='opening-collection halted budgetLimit=none truncation=QuotaExhausted notAttempted=3 partialNotice=false'
+OP_HALT_DAILY='opening-collection halted budgetLimit=DAILY truncation=none notAttempted=3 partialNotice=false'
+OP_HALT_TOTAL='opening-collection halted budgetLimit=TOTAL truncation=none notAttempted=3 partialNotice=false'
+
+# **접두가 붙은 꼴이 양성 대조의 정본이다** — 운영 출력이 그 꼴이다. 줄 머리 앵커로 되돌리는 변이는
+# 여기서 붉는다(앞 판에서는 그 변이가 초록이었다).
+_op_marker_case 2 8 no "${OP_LOG_PREFIX}${OP_HALT_BLOCKED}"
+_expect_text '차단' "개찰수집 — 접두가 붙은 차단 줄: 그 문면이 차단 축의 것이다"
+_op_marker_case 2 9 no "${OP_LOG_PREFIX}${OP_HALT_TOTAL}"
+_expect_text '총 상한 소진' "개찰수집 — 접두가 붙은 총 상한 줄: 그 문면이 영구 정지 축의 것이다"
+# **접두 없는 꼴도 받는다** — 패턴이 바뀌어 접두가 사라지는 날에도 판독이 서야 한다.
+_op_marker_case 2 8 no "$OP_HALT_BLOCKED"
+_op_marker_case 2 9 no "$OP_HALT_TOTAL"
+# **음성 대조 셋** — 쿼터·하루 상한은 같은 2 인데 8·9 가 아니다(그 줄의 **어휘**가 가른다는 측정이다).
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_QUOTA}"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_DAILY}"
+_op_marker_case 2 2 no "$OP_HALT_QUOTA"
+# **앵커가 맨 부분 문자열이 아니라는 것을 거동으로 잰다**(vr r2 G2). 앞 판은 그 꼴을 **래퍼 소스의 문면
+# 등식**으로만 봤고, 앵커를 「어디든」으로 바꾸는 변이는 거동 단언에서 초록이었다. 아래 둘은 그 어휘를
+# **메시지 가운데**에 싣는다(앞에 `: ` 도 줄 머리도 없다) — 멈춤 줄이 아니라 지난 시도의 사유를
+# **언급**하는 줄이고, 판독이 맨 부분 문자열이면 차단·총 상한으로 **오판**해 8·9 를 낸다.
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}retry context from previous attempt reported ${OP_HALT_TOTAL} earlier"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}retry context from previous attempt reported ${OP_HALT_BLOCKED} earlier"
+# **마침 줄에 그 어휘가 섞여도 0 은 0 이다** — 판독이 `halted` 줄에만 걸린다(메시지 경계 앵커이지
+# 맨 부분 문자열이 아니다). 접두를 붙여 둔다.
+_op_marker_case 0 0 yes "${OP_LOG_PREFIX}opening-collection finished frame=1 truncation=AccessBlocked budgetLimit=TOTAL exit=0"
+
+# **ANSI 가 낀 꼴은 맞추지 못한다 — 그것이 `-T` 를 넣은 사유다**(cr r2 A-R2-2). Spring 의 기본 패턴은
+# 메시지 경계를 `%clr(:){faint}` 로 싣는다(실측: `spring-boot` jar 의 `logback/defaults.xml`) — ANSI 가
+# 켜지면 구분자 바이트가 이스케이프로 싸여 `: ` 가 메시지 앞에 서지 않고 판독이 **한 줄도** 맞추지 못한다.
+# 아래 둘은 **그 사실의 기록**이다: 이 꼴이 오면 차단도 총 상한도 2 로 흐른다. 래퍼는 그 입력(TTY)을
+# `-T` 로 없앴고 그 플래그가 실리는지는 바로 아래에서 argv 로 잰다. 이스케이프의 **꼴**만 쓰고 바이트를
+# 단언하지 않는다 — 이 둘이 8·9 로 바뀌면 앵커가 ANSI 를 견디게 된 것이고, 그때 이 기록을 고친다.
+OP_LOG_PREFIX_ANSI="$(printf '2026-11-29T00:31:02.117Z \033[32m INFO\033[0;39m 1 \033[2m---\033[0;39m [           main] \033[36mb.a.collection.OpeningCollectionRunner\033[0;39m  \033[2m:\033[0;39m ')"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX_ANSI}${OP_HALT_BLOCKED}"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX_ANSI}${OP_HALT_TOTAL}"
+# **`-T` 가 실리는가** — 위 창의 입력을 없애는 자리다. argv 로 잰다(양성 run 을 먼저 돌린다).
+_op_marker_case 0 0 yes
+_expect_log 'run --rm -T --no-deps' "개찰수집 — 일회 run 이 의사 TTY 를 주지 않는다(-T) — ANSI 가 판독 앵커를 깨는 입력을 없앤 자리다"
+
+# **문면 의존을 등식으로 잠근다** — 래퍼가 읽는 어휘가 **러너 소스에 있는가**. 러너가 그 문면을 바꾸면
+# 여기서 선다(래퍼의 판독이 조용히 공허해지는 길을 닫는다).
+OP_LINES_KT=app/src/main/kotlin/bidvector/app/collection/OpeningCollectionLines.kt
+OP_CAUSE_KT=procurement/src/main/kotlin/bidvector/procurement/Accounting.kt
+[ -r "$OP_LINES_KT" ] && [ -r "$OP_CAUSE_KT" ] \
+  || _die "개찰 러너의 줄·사유 자리를 읽지 못했다(${OP_LINES_KT} · ${OP_CAUSE_KT}) — 판정 불가" 2
+OP_BUDGET_KT=procurement/src/main/kotlin/bidvector/procurement/CollectionCallLedger.kt
+[ -r "$OP_BUDGET_KT" ] || _die "예산 한도 열거의 자리를 읽지 못했다(${OP_BUDGET_KT}) — 판정 불가" 2
+_op_vocab_ok=1
+grep -qF '"opening-collection halted ' "$OP_LINES_KT" || _op_vocab_ok=0
+grep -qF 'truncation=${halt.truncationCause' "$OP_LINES_KT" || _op_vocab_ok=0
+grep -qF 'budgetLimit=${halt.budgetLimit' "$OP_LINES_KT" || _op_vocab_ok=0
+grep -qE '^[[:space:]]*data object AccessBlocked' "$OP_CAUSE_KT" || _op_vocab_ok=0
+# `BudgetLimit` 의 **TOTAL 항목**이 그 열거에 있는가 — 래퍼가 그 글자로 영구 정지를 가른다.
+grep -qE '^enum class BudgetLimit \{ *DAILY, *TOTAL *\}' "$OP_BUDGET_KT" || _op_vocab_ok=0
+# 래퍼 쪽은 **합성과 인자**를 따로 본다 — 판독이 한 함수(`_opening_halted_with`)로 묶여 있고 사유는
+# 인자로 온다. 합성만 보면 인자를 바꿔치우는 편집이 지나고, 인자만 보면 합성을 푸는 편집이 지난다.
+grep -qF 'opening-collection halted .*${1}' tools/prod-opening-collection.sh || _op_vocab_ok=0
+grep -qF "_opening_halted_with 'truncation=AccessBlocked'" tools/prod-opening-collection.sh || _op_vocab_ok=0
+grep -qF "_opening_halted_with 'budgetLimit=TOTAL'" tools/prod-opening-collection.sh || _op_vocab_ok=0
+# **앵커가 줄 머리 하나가 아니다** — 메시지 경계(`(^|: )`)로 걸려 있는가. 이것이 F1 의 되돌림을 문면에서도 잡는다.
+grep -qF "_OPENING_MSG_ANCHOR='(^|: )'" tools/prod-opening-collection.sh || _op_vocab_ok=0
+if [ "$_op_vocab_ok" = 1 ]; then
+  _ok "개찰수집 — 래퍼가 읽는 어휘 여섯이 러너 소스에 있다(멈춤 줄의 머리 · truncation 칸 · budgetLimit 칸 · data object AccessBlocked · enum BudgetLimit{DAILY,TOTAL}) + 판독 앵커가 **메시지 경계**다 — 러너가 문면을 바꾸거나 앵커가 줄 머리로 되돌아가면 여기서 선다"
+else
+  _bad "개찰수집 — 래퍼의 차단 판독 어휘가 러너 소스와 어긋났다 — 그 판독은 조용히 공허해진다(래퍼의 grep 과 러너의 줄을 함께 고친다)"
+fi
+unset _op_vocab_ok
+
+# ── 종료 코드 등식 — 러너 다섯과 래퍼의 번역이 겹치지 않는가 ───────────────────
+_exit_code_equation_check 개찰수집 CollectionExitCode \
+  app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-opening-collection.sh
+_exit_code_equation_check 개찰승격 CollectionExitCode \
+  app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-opening-promote.sh
+
+# ── 잠금 — 미룸(4) ↔ 전제 실패(3) ──────────────────────────────────────────────
+_op_reset
+# 승격의 미룸은 **수집이 그 자리를 만든 뒤**가 실제 꼴이다(수집이 잠금을 쥐고 도는 동안 승격 타이머가
+# 발화한다). 그 자리를 세워 두고 재는 것이 그 꼴이고, 「자리가 없는데 잠금도 잡혔다」는 아래에서 따로 잰다.
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 4 "개찰수집 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4)"
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 4 "개찰승격 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 수집이 도는 동안이 그 꼴이다"
+_expect_no_log ' run --rm' "개찰승격 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_op_reset
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 4 "개찰승격 — 주 디렉터리가 **없고** 잠금도 잡혔으면 미룸(4)이 먼저다 — 수집이 그 자리를 만드는 중인 창이 그 꼴이고, 그것을 3(경보)으로 내면 매일 아침 거짓 경보가 온다"
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run ./tools/prod-opening-collection.sh "${OP_COL_ARGS[@]}"
+_expect_rc 4 "개찰수집 — 상태 디렉터리 잠금이 잡혀 있어도 **미룬다**(4)"
+_release_lock
+rm -f "$T/state/.lock"
+
+# ── ⑥ 승격 — 주 디렉터리를 만들지 않는다 · 메모리 덮기는 그 호출에만 ──────────
+_op_reset
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 3 "개찰승격 — 주 디렉터리가 없으면 전제 실패(3)다(수집이 먼저다)"
+_expect_text '주 디렉터리가 없다' "개찰승격 — 그 문면이 순서를 말한다"
+_expect_no_log ' run --rm' "개찰승격 — 그 거절이 compose run 앞에서 끝난다"
+if [ -z "$(ls -A "$RSROOT" 2>/dev/null)" ]; then
+  _ok "개찰승격 — 주 디렉터리가 없는 run 은 **만들지 않는다**(root 아래에 아무것도 남기지 않았다)"
+else
+  _bad "개찰승격 — 주 디렉터리가 없는 run 이 $(ls -A "$RSROOT" | tr '\n' ' ')를 만들었다"
+fi
+# 메모리 인자의 꼴 — 한도가 힙보다 커야 한다.
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_op_reject ./tools/prod-opening-promote.sh '한도 ≤ 힙' \
+  "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+  --promote-mem 3g --heap 3g
+_expect_text '보다 크지 않다' "개찰승격 — 그 문면이 cgroup SIGKILL(137) 축을 말한다"
+# 마지막 값은 **`-D` 조각을 힙 자리에 끼운 꼴**이다(cr r2 A-R2-6) — 그 글자가 들어오면 `_mem_mb` 가
+# **run 앞에서** 끊는다는 양성이고, `-e` 값 등식의 음성(「통로에 `-D` 가 없다」)이 공허하지 않은 사유다.
+for _m in 3 3gb x 0g '1g -Djdk.httpclient.HttpClient.log=all'; do
+  _op_reject ./tools/prod-opening-promote.sh "--promote-mem ${_m}" \
+    "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --promote-mem "$_m" --heap 1g
+  _op_reject ./tools/prod-opening-promote.sh "--heap ${_m}" \
+    "${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+    --promote-mem 4g --heap "$_m"
+done
+unset _m
+# 양성 — 주 디렉터리가 있으면 돈다. 그리고 **그 호출에만** 한도가 실린다.
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 0 "개찰승격 — 주 디렉터리가 있으면 승격한다"
+_expect_log 'bidvector.opening-promote.mode=once' "개찰승격 — 러너를 일회 모드로 켠다"
+_expect_log "bidvector.opening-promote.run-state-dir=${OP_IN_CONTAINER}" "개찰승격 — 컨테이너 안 경로는 **고정**이다"
+_expect_log "-v ${RSROOT}/opening/${OP_FIRST_WEEK}:${OP_IN_CONTAINER}" "개찰승격 — 수집이 남긴 그 주 디렉터리를 붙인다"
+_expect_log '-Xmx3g' "개찰승격 — 힙을 그 호출에 싣는다"
+_expect_no_log 'ExitOnOutOfMemoryError' "개찰승격 — ExitOnOutOfMemoryError 를 **주지 않는다**(실측: OOM 이 종료 3 으로 나와 ALREADY_RUNNING 자리와 겹친다)"
+_expect_no_log '--env-from-file' "개찰승격 — 서비스 키 env 를 주지 않는다(조달청을 부르지 않는다)"
+_expect_log "--name ${PROJ}-app-run-opening-promote" "개찰승격 — 일회 컨테이너 이름이 이 갈래의 것이다"
+_expect_log '-e SPRING_MAIN_WEB_APPLICATION_TYPE=none' "개찰승격 — 러너 run 은 HTTP 표면을 끈다(cr r1 A-L3)"
+# **한도는 env 로 간다 — argv 가 아니다.** 그래서 가짜 docker 의 argv 에는 없어야 하고, 래퍼는 그 env 를
+# 준 해석에서도 설정 표면이 같은지 **한 번 더** 본다(검사한 것 == 도는 것).
+_expect_no_log 'BIDVECTOR_APP_MEM_LIMIT' "개찰승격 — 한도가 argv 에 실리지 않는다(compose 보간 통로다)"
+_op_cfg_n="$(grep -cE '^docker compose .* config ' "$SHIM_LOG" || true)"
+if [ "$_op_cfg_n" -ge 2 ]; then
+  _ok "개찰승격 — compose 해석이 둘 이상이다 (${_op_cfg_n}) — 한도를 덮은 해석에서도 설정 표면을 본다"
+else
+  _bad "개찰승격 — compose 해석이 ${_op_cfg_n} 개다(한도를 덮은 해석의 표면 검사가 없다)"
+fi
+unset _op_cfg_n
+# **덮기가 「그 호출에만」임을 잰다**(vr r1 F6). 앞 판은 「해석 둘」만 세어, 덮기를 **전역 export** 로
+# 올리는 변이가 초록이었다(그러면 첫 해석도 덮인 env 로 돌아 「검사한 것 == 도는 것」이 공허해진다).
+# 기대: 그 env 가 설정된 채로 불린 호출이 **정확히 둘** — 한도를 덮은 둘째 `config` 하나와 일회 `run`
+# 하나. 전역 export 변이에서는 첫 `config` 가 더해져 셋이 되고 `config` 쪽이 둘이 된다.
+_op_ml_total="$(grep -cE '^docker-memlimit-set ' "$SHIM_LOG" || true)"
+_op_ml_cfg="$(grep -E '^docker-memlimit-set ' "$SHIM_LOG" | grep -cE ' config ' || true)"
+_op_ml_run="$(grep -E '^docker-memlimit-set ' "$SHIM_LOG" | grep -cE ' run --rm ' || true)"
+if [ "$_op_ml_total" = 2 ] && [ "$_op_ml_cfg" = 1 ] && [ "$_op_ml_run" = 1 ]; then
+  _ok "개찰승격 — 메모리 한도 덮기가 **그 두 호출에만** 걸린다(설정된 채 불린 호출 2 = 덮은 해석 1 + 일회 run 1) — 전역 export 로 올리는 변이가 여기서 붉는다"
+else
+  _bad "개찰승격 — 한도 덮기가 샜다: 설정된 채 불린 호출 ${_op_ml_total}(config ${_op_ml_cfg} · run ${_op_ml_run}) — 기대는 2(1·1)다. 전역 export 면 첫 해석도 덮여 「검사한 것 == 도는 것」이 공허해진다"
+fi
+unset _op_ml_total _op_ml_cfg _op_ml_run
+
+# ── host 여력 — 거절 갈래를 잰다(vr r1 F2) ─────────────────────────────────────
+# 앞 판에는 이 축의 단언이 **한 줄도 없었다**(문면 0건) — 문턱을 0 으로 바꾸는 변이가 초록이었다.
+# 양성은 위 run 들이 이미 든다(넉넉한 가짜로 돈다). 아래가 음성 셋이다.
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+_op_mem_reject() { # <이름> <가짜 meminfo> <기대 문면>
+  local name="$1" file="$2" want="$3"
+  : > "$SHIM_LOG"; RUN_RC=0
+  BIDVECTOR_MEMINFO="$file" ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc 3 "개찰승격 — host 여력 ${name}: 전제 실패(3)"
+  _expect_text "$want" "개찰승격 — host 여력 ${name}: 그 문면이 그 축의 것이다"
+  _expect_no_log ' run --rm' "개찰승격 — host 여력 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+_op_mem_reject 'available 부족' "$OP_MEMINFO_LOWMEM" 'available 메모리가'
+_op_mem_reject 'swap 여유 부족' "$OP_MEMINFO_LOWSWAP" 'swap 여유가'
+_op_mem_reject '읽을 수 없는 자리' "$T/meminfo-nonexistent" '메모리 정보를 읽지 못했다'
+# **여유분이 실제로 더해진다** — available(5120) > 한도(4096) 인데 문턱(6144)에 못 미쳐 거절이다.
+# 여유분을 줄이는 변이는 이 한 점에서만 붉는다(위 둘은 방향만 재므로 초록이었다 — 변이로 쟀다).
+_op_mem_reject '한도보다는 크고 여유 포함 문턱보다는 작다' "$OP_MEMINFO_TIGHT" 'available 메모리가'
+# **문턱이 한도의 함수임을 잰다** — 같은 가짜에서 한도를 키우면 거절로 바뀐다(상수가 아니다).
+: > "$SHIM_LOG"; RUN_RC=0
+BIDVECTOR_MEMINFO="$OP_MEMINFO_LOWMEM" ./tools/prod-opening-promote.sh "${OP_PROM_BASE[@]}" \
+  --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
+  --promote-mem 512m --heap 256m > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰승격 — 같은 가짜(available 3072MB)에서 한도를 512m 로 낮추면 **통과**한다 — 문턱이 상수가 아니라 그 한도의 함수다(4g 에서는 바로 위가 거절이다)"
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+
+# ── 일회 run 의 `-e` **키 집합** 등식(cr r1 B-M1) ──────────────────────────────
+# `_prod_config_surface_ok` 는 `docker compose config` 출력만 보고 `run -e` 는 그 밖이다 — 그래서
+# 승격이 연 `JDK_JAVA_OPTIONS` 통로는 **어느 키 집합 등식에도 보이지 않았다.** 오늘은 값의 꼴이
+# `_mem_mb` 로 묶여 `-D` 를 끼울 글자가 없지만(가드가 그 거절을 전건으로 잰다) 닫힘이 **국소적이고
+# 열거**다. `-v` 를 계수로 잰 그 자리와 같은 꼴로 **집합**을 못박는다 — 새 `-e` 가 생기면 여기서 선다.
+# **자기 run 을 먼저 돌린다** — 앞 절의 로그를 읽으면 그 절이 쓴 인자를 재게 된다(실측: 앞 절의 마지막
+# run 은 `--heap 256m` 이라 아래 힙 단언이 엉뚱한 값을 찾았다).
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 0 "개찰승격 — -e 키 집합을 재기 전 양성 run 이 선다"
+
+_op_run_env_keys() { # <SHIM_LOG 에서 일회 run 줄의 `-e` 키 집합>
+  grep -E '^docker compose .* run --rm ' "$SHIM_LOG" \
+    | tr ' ' '\n' | grep -A1 -x -- '-e' | grep -v -x -- '-e' | grep -v '^--$' \
+    | sed 's/=.*//' | LC_ALL=C sort -u | tr '\n' ' '
+}
+_op_run_env_set_check() { # <라벨> <기대 키 집합(정렬·공백 구분)>
+  local label="$1" want="$2" got
+  got="$(_op_run_env_keys)"
+  if [ "$got" = "$want" ]; then
+    _ok "${label} — 일회 run 의 -e 키 집합이 기대와 **정확히** 같다(${got}) — 새 통로가 생기면 여기서 선다"
+  else
+    _bad "${label} — 일회 run 의 -e 키 집합이 다르다: 받은 것 [${got}] · 기대 [${want}]. 새 -e 는 compose config 출력 밖이라 표면 등식이 보지 못한다 — 그 키가 무엇을 여는지 보고 이 기대를 갱신한다"
+  fi
+}
+_op_run_env_set_check 개찰승격 'JDK_JAVA_OPTIONS SPRING_MAIN_WEB_APPLICATION_TYPE '
+
+# **값도 집합 등식이다**(vr r2 G1 · cr r2 A-R2-6). 앞 판의 두 단언은 `$*` 줄을 읽어
+# ⓐ `-e JDK_JAVA_OPTIONS=-Xmx3g` **접두 일치**(뒤에 무엇이 붙어도 맞는다)와 ⓑ `[^ ]*-D` **공백 앞까지**
+# 만 보는 음성이었다 — 그래서 `-Xmx3g -XX:MaxRAMPercentage=90` 과 `-Xmx3g -Djdk.httpclient…` 가 **둘 다
+# 초록**이었다(실측). 값은 한 argv 항목이므로 항목 경계를 보존한 기록에서 **전체**를 꺼내 집합으로 잰다.
+_op_run_env_values() { # 일회 run 호출들이 실은 `-e` 값의 전체 집합(한 줄에 한 값)
+  awk 'BEGIN { RS = "== call ==\n" }
+    {
+      n = split($0, L, "\n"); isrun = 0
+      for (i = 1; i <= n; i++) if (L[i] == "run") isrun = 1
+      if (!isrun) next
+      for (i = 1; i < n; i++) if (L[i] == "-e") print L[i + 1]
+    }' "$SHIM_ARGV_LOG" | LC_ALL=C sort -u
+}
+_op_run_env_value_check() { # <라벨> <기대 값 집합(줄 단위·정렬)>
+  local label="$1" want="$2" got
+  got="$(_op_run_env_values)"
+  if [ "$got" = "$want" ]; then
+    _ok "${label} — 일회 run 의 -e **값** 집합이 기대와 정확히 같다($(printf '%s' "$got" | tr '\n' '·')) — 값 뒤에 조각이 붙는 꼴이 여기서 선다(접두 일치가 아니다)"
+  else
+    _bad "${label} — 일회 run 의 -e 값 집합이 다르다: 받은 것 [$(printf '%s' "$got" | tr '\n' '·')] · 기대 [$(printf '%s' "$want" | tr '\n' '·')]. JVM 옵션 통로에 조각이 붙으면(-D 한 개가 요청 URL 을 stderr 로 찍고 서비스 키는 질의 문자열에 실린다) 여기서 선다"
+  fi
+}
+_op_run_env_value_check 개찰승격 "$(printf 'JDK_JAVA_OPTIONS=-Xmx%s\nSPRING_MAIN_WEB_APPLICATION_TYPE=none' "$OP_PROM_HEAP")"
+
+# **수집 쪽에도 같은 두 등식**(cr r2 B-R2-2). 앞 판은 이 호출 자리가 **승격 하나**였다 — 그런데 서비스
+# 키를 컨테이너까지 넘기는 쪽은 **수집**이고, 그쪽 일회 run 에 `-e JDK_JAVA_OPTIONS=-Djdk.httpclient…`
+# 한 조각이 들어오면 JDK 가 요청 URL 을 stderr 로 찍어 서비스 키가 질의 문자열에 실린다.
+# `_prod_jvm_env_log_free`(래퍼 **프로세스**의 env)도 `_prod_config_surface_ok`(`config` **출력**)도
+# `run -e` 를 보지 못하므로, 둘 중 위험이 큰 쪽이 비어 있었다.
+: > "$SHIM_ARGV_LOG"
+_op_marker_case 0 0 yes
+_op_run_env_set_check 개찰수집 'SPRING_MAIN_WEB_APPLICATION_TYPE '
+_op_run_env_value_check 개찰수집 'SPRING_MAIN_WEB_APPLICATION_TYPE=none'
+
+# **승격 표식은 「수집 완결 + 러너 0」 둘이 함께 선 뒤에만 선다.**
+_op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 표식 yes|no> <승격 표식 기대 yes|no>
+  local rrc="$1" want="$2" complete="$3" expect="$4"
+  _op_reset
+  install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+  if [ "$complete" = yes ]; then ( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.complete" ); fi
+  : > "$SHIM_LOG"; RUN_RC=0
+  SHIM_RUN_RC="$rrc" ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "개찰승격 — 러너 종료 ${rrc}(수집 완결 ${complete}) → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ]; then
+    _ok "개찰승격 — 러너 ${rrc}·완결 ${complete}: 승격 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ]; then
+    _ok "개찰승격 — 러너 ${rrc}·완결 ${complete}: 승격 표식이 **서지 않는다**"
+  else
+    _bad "개찰승격 — 러너 ${rrc}·완결 ${complete}: 표식 기대 ${expect} 인데 실제는 $([ -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ] && echo 있음 || echo 없음)"
+  fi
+}
+_op_promoted_case 0 0 yes yes
+# **기본이 아닌 meminfo 는 요약 줄에 흔적을 남긴다**(cr r2 B-R2-1) — 안전 문턱 하나가 셸 env 로 바뀌는
+# 통로이고, 흔적이 없으면 그 run 의 판정을 journal 로 되짚을 수 없다. 이 가드의 모든 run 은 가짜
+# meminfo 를 쓰므로 **그 자리가 양성**이다. 반대 갈래(기본값이면 적지 않는다)는 여기서 재지 않는다 —
+# 재려면 실제 `/proc/meminfo` 를 읽어야 하고 그러면 가드가 다시 host 메모리에 기대게 된다(vr r1 F2 가
+# 끊은 의존이다). 그 갈래가 잃는 것은 매 run 의 상수 한 칸이다.
+_expect_text "meminfo ${OP_MEMINFO_OK}\(기본이 아니다\)" "개찰승격 — 기본이 아닌 meminfo 를 쓴 run 은 요약 줄에 그 경로를 남긴다"
+# **승격의 일회 run 도 의사 TTY 를 주지 않는다**(cr r2 A-R2-2) — 이 래퍼는 출력을 판독하지 않지만 두
+# 래퍼가 같은 꼴이어야 「검사한 것 == 도는 것」을 레인마다 따로 따지지 않는다.
+_expect_log 'run --rm -T --no-deps' "개찰승격 — 일회 run 이 의사 TTY 를 주지 않는다(-T)"
+# **수집이 아직 그 주를 돌고 있으면 세우지 않는다** — 내일 더 올릴 행이 있다.
+_op_promoted_case 0 0 no no
+_op_promoted_case 2 2 yes no
+_op_promoted_case 1 1 yes no
+_op_promoted_case 3 5 yes no
+_op_promoted_case 4 6 yes no
+_op_promoted_case 137 7 yes no
+# **완결 판독이 「고른 주」의 것인가**(vr r1 F4-g) — 앞 판의 표식 사례는 전부 **첫 주**에서만 돌아,
+# 판독을 `--first-week` 의 표식으로 바꾸는 변이가 초록이었다. 그 꼴의 결과는 「W41 완결 · W42 수집 중」에서
+# W42 에 `.promoted` 가 서서 **W42 의 남은 승격이 영구히 빠지는** 것이다(위협 모델의 「반쪽 승격」).
+#
+# fixture: 첫 주는 완결 + 승격 끝(둘 다 표식) · **둘째 주는 수집 중**(자리만 있고 완결 표식 없음).
+# 고르는 것은 둘째 주이고, 그 주는 완결이 아니므로 `.promoted` 가 **서지 않아야** 한다.
+_op_reset
+install -d -m 2700 "$OP_BRANCH"
+install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK" "$OP_BRANCH/$OP_W42"
+( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.complete" && : > "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" )
+: > "$SHIM_LOG"; RUN_RC=0
+SHIM_RUN_RC=0 ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰승격 — 첫 주가 끝났으면 둘째 주를 승격한다"
+_expect_log "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰승격 — 붙임이 **둘째 주**의 자리다"
+if [ ! -e "$OP_BRANCH/${OP_W42}.promoted" ]; then
+  _ok "개찰승격 — 둘째 주가 **수집 중**이므로 승격 표식이 서지 않는다 — 완결 판독이 「고른 주」의 것이다(첫 주 표식으로 바꾸는 변이가 여기서 붉는다)"
+else
+  _bad "개찰승격 — 둘째 주에 승격 표식이 섰다 — 완결 판독이 **첫 주**의 표식을 보고 있다. 그 꼴은 그 주의 남은 승격을 영구히 빠뜨린다(반쪽 승격)"
+fi
+_expect_text '수집이 아직 그 주를 돌고 있으므로' "개찰승격 — 그 문면이 「고른 주가 미완결」이라고 말한다"
+_op_reset
+
+# **승격 표식이 있으면 다음 주로 간다** — 그리고 그 주의 디렉터리가 없으면 전제 실패다(수집이 먼저다).
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" )
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 3 "개찰승격 — 승격 표식이 있는 주는 건너뛰고 다음 주를 본다(그 자리가 없으면 3)"
+_expect_text "${OP_W42}" "개찰승격 — 그 문면이 **다음 주**를 가리킨다"
+install -d -m 2770 "$OP_BRANCH/$OP_W42"
+_run ./tools/prod-opening-promote.sh "${OP_PROM_ARGS[@]}"
+_expect_rc 0 "개찰승격 — 다음 주의 자리가 있으면 그 주를 승격한다"
+_expect_log "-v ${RSROOT}/opening/${OP_W42}:${OP_IN_CONTAINER}" "개찰승격 — 붙임이 그 다음 주의 자리다"
+
+# ── 신호 — 각자의 일회 컨테이너만 치운다 ───────────────────────────────────────
+_op_reset
+install -d -m 2700 "$OP_BRANCH"; install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+SIG_SCRIPT=./tools/prod-opening-collection.sh
+SIG_ONEOFF_SUFFIX=opening-collection
+SIG_ARGS=("${OP_COL_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+SIG_SCRIPT=./tools/prod-opening-promote.sh
+SIG_ONEOFF_SUFFIX=opening-promote
+SIG_ARGS=("${OP_PROM_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+_op_reset
+rm -rf "${RSROOT:?}/notice-list"
+unset SHIM_RUN_STDOUT
+export SHIM_RUN_STDOUT=""
+
 echo "== runbook — ExecStopPost 가 조건 없이 돌지 않는가"
 # 문서에는 구조 술어가 없다 — 이 단언은 **텍스트 술어**다(unit 예시가 있는 층이 문서뿐이다). 조건 없는
 # `ExecStopPost=…docker rm -f <고정 이름>` 은 수동 run 이 도는 중에 타이머가 발화하면(그 run 은 잠금에서
@@ -1766,7 +2545,7 @@ echo "== runbook — ExecStopPost 가 조건 없이 돌지 않는가"
 # 넓히고 **개수 등식은 그대로** 둔다 — 새 unit 이 조건 없는 줄을 들고 들어오면 그 등식이 깨진다.
 # 러너 이름 집합도 함께 센다(꼬리를 `.*` 로 열면 아무 이름이나 통과해 등식이 공허해진다).
 RB=docs/runbook/m7-7f-production.md
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-promote)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -1779,11 +2558,14 @@ fi
 # **추출을 `^ExecStopPost=` 줄에 묶는다**(cr L-4): 문서 전체에서 긁으면 §9.4 의 **산문** 줄
 # (`docker rm -f <프로젝트>-app-run-sweep`)도 집어, unit 의 그 줄을 지우고 산문만 남겨도 집합 등식이
 # 초록이었다. 이제 세는 모집단은 `esp_n` 이 세는 바로 그 줄들이다.
-esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-run-[a-z]+' | sed 's/.*-app-run-//' | sort -u | tr '\n' ' ')"
-if [ "$esp_names" = "collection evaluation relay sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 러너 넷의 **서로 다른** 일회 이름을 지운다(${esp_names})"
+# **접미는 하이픈을 담는다**(M16/16A) — `[a-z]+` 였던 추출은 `opening-collection` 에서 `opening` 만
+# 집어, 개찰 갈래 두 unit 이 **같은 이름 하나**로 보였다(그 꼴이면 둘 중 하나의 줄을 지워도 집합이
+# 그대로다). 접미 어휘를 `[a-z-]+` 로 넓혀 둘을 가른다.
+esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-run-[a-z-]+' | sed 's/.*-app-run-//' | sort -u | tr '\n' ' ')"
+if [ "$esp_names" = "collection evaluation opening-collection opening-promote relay sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 러너 여섯의 **서로 다른** 일회 이름을 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, relay, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, opening-collection, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -1847,7 +2629,9 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|*-*-* 07:40 Asia/Seoul' \
   'bidvector-notification-relay|*-*-* 13:40 Asia/Seoul' \
   'bidvector-notification-sweep|*-*-* 07:30 Asia/Seoul' \
-  'bidvector-notification-sweep|*-*-* 13:30 Asia/Seoul' | sort)"
+  'bidvector-notification-sweep|*-*-* 13:30 Asia/Seoul' \
+  'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
+  'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' | sort)"
 oncal_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.timer$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.timer$/, "", unit)
@@ -1885,7 +2669,8 @@ fi
 TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-alert@|2m' \
   'bidvector-collection|15m' 'bidvector-evaluation-commit|15m' \
-  'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' | sort)"
+  'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
+  'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service$/, "", unit)
@@ -1966,7 +2751,9 @@ SES_WANT_SET="$(printf '%s\n' \
   'bidvector-collection|4' \
   'bidvector-evaluation-commit|4' \
   'bidvector-notification-relay|4 5' \
-  'bidvector-notification-sweep|4' | sort)"
+  'bidvector-notification-sweep|4' \
+  'bidvector-opening-collection|2 4' \
+  'bidvector-opening-promote|2 4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d\/10-defer\.conf$/, "", unit)
@@ -1985,7 +2772,7 @@ ses_pairs="$(awk '
     print unit "|" out
   }' "$RB" | sort || true)"
 if [ "$ses_pairs" = "$SES_WANT_SET" ]; then
-  _ok "네 drop-in 의 SuccessExitStatus 값 집합이 기대와 정확히 같다(relay 는 4 5 · 나머지 셋은 4 — 수집의 5·6·7 과 relay 의 6·7 은 빼지 않는다)"
+  _ok "여섯 drop-in 의 SuccessExitStatus 값 집합이 기대와 정확히 같다(relay 는 4 5 · 공고 갈래 셋은 4 · **개찰 갈래 둘은 2 4** — 그 갈래는 한 주를 4~6 일에 받으므로 2 가 매일의 정상 결말이고, 차단은 2 가 아니라 8 이라 경보가 운다. 수집의 5·6·7 과 relay 의 6·7 은 빼지 않는다)"
 else
   _bad "drop-in 의 SuccessExitStatus 쌍이 기대와 다르다 — 받은 것: [$(printf '%s' "$ses_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$SES_WANT_SET" | tr '\n' ';')]"
 fi
