@@ -361,6 +361,16 @@ internal val RETENTION_SEEDS: List<TableSeed> =
                     "VALUES ('ret-$tag', 'ret-fixture-hash-value', '$at', '$at', 0)",
             )
         },
+        // M16/16C — `account` 뒤다(FK). 결말은 값 칸이 없는 `BASE_AMOUNT_ABSENT` — 재는 축이
+        // **삭제**라 값 칸은 무관하고 그것이 짝 CHECK 넷을 지나는 가장 짧은 행이다.
+        TableSeed("ml_shadow_prediction") { tag, at ->
+            listOf(
+                "INSERT INTO ml_shadow_prediction (run_id, account_id, notice_number, notice_round, " +
+                    "correlation_id, outcome, elapsed_millis, created_at) " +
+                    "SELECT 'ret-$tag', id, 'RET-$tag', '001', 'corr-ret-$tag', 'BASE_AMOUNT_ABSENT', 0, '$at' " +
+                    "FROM account WHERE login_name = 'ret-$tag'",
+            )
+        },
         TableSeed("edit_session") { tag, at ->
             listOf(
                 "INSERT INTO edit_session " +

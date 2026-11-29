@@ -1738,13 +1738,23 @@ ML 커널로 보므로, 성숙도 **계산**(곡선·임계 산출)은 ml-engine
   - 복구 추정치가 원본 기초금액 필드에 기록되지 않는다.
   - 분류에 사용된 정책 version이 결과와 함께 저장된다.
     **미구현 — 받는 자리는 `OPEN-ML-ANALYSIS-WIRING`**(M9/ops-migrations 계약 갱신 2026-11-06).
-    이 줄은 저장 자리가 없어서가 아니라 **분류 자체가 출하에서 돌지 않아** 열려 있다: 출하
+    이 줄은 저장 자리가 없어서가 아니라 **분류 자체가 출하에서 돌지 않아** 열려 있었다: 출하
     조립의 `MlAnalysisPort` 는 `UnavailableMlAnalysis` 고정이고 의존 게이트가 그 집합을 잠그므로
-    `OpportunityAnalysis`·`JdbcCompetitionSampleSource` 가 출하에 생성되지 않는다(분류 **0 회**).
-    e2e 조립만 쓰는 표를 마이그레이션으로 들이면 되돌리기 어려운 스키마만 남으므로, 저장 자리는
-    그 배선을 켜는 slice 가 **같은 자리에서** 정한다(그때 릴리스 칸도 함께 — OPS-10 두 갈래 참조).
-    커널은 이미 근거를 낸다(`ProvenanceJudgement` = 원본·판정·규칙·정책 version, M1/1D) — 버리는
-    것은 호출부이고, 받는 slice 가 그 봉투를 port 로 넘기면 된다.
+    `OpportunityAnalysis`·`JdbcCompetitionSampleSource` 가 출하에 생성되지 않았다(분류 **0 회**).
+
+    **M16/16C 가 그 전제의 절반을 바꿨다**(`reports/evidence/m16/16c/scope.md`). shadow 가 켜진
+    평가 **커밋** run 에서는 `JdbcCompetitionSampleSource` 가 출하 조립에 생성되고 표본 자격·출처
+    분류가 **실제로 돈다** — 그 run 에서 이 줄의 「분류 0 회」는 더 이상 참이 아니다. 바뀌지 않은
+    것 둘: ① 판정이 보는 `MlAnalysisPort` 는 여전히 자리지킴 고정이다(shadow 는 그 답을 그대로
+    통과시킨다, D-16C-1) ② `OpportunityAnalysis` 는 출하에 **여전히 생성되지 않는다**(shadow 는
+    가격 경로 단계만 따로 부른다, D-16C-2). **기본값은 꺼짐**이라 설정을 주지 않은 배포에서는
+    앞 문단이 그대로 참이다.
+
+    **분류 근거의 저장 자리는 여전히 열려 있다** — V31(`ml_shadow_prediction`)이 적는 것은 예측의
+    답이고 `ProvenanceJudgement` 봉투(원본·판정·규칙·정책 version)가 아니다. 그 봉투를 받는 자리는
+    16C 가 정하지 않았다: shadow 는 **대상 공고의 라벨 하나**(`baseAmountProvenanceLabel`)만 요청에
+    실어 보내므로 표본마다의 판정 근거는 여전히 호출부에서 버려진다. 커널은 이미 그 근거를 낸다
+    (M1/1D) — 버리는 것은 호출부이고, 받는 slice 가 그 봉투를 port 로 넘기면 된다.
 - **`MISSING-EVIDENCE` — "66% 오염" 주장**: 이 문자열이 5곳에 복제돼 있으나
   (`base_amount_basis.py:3`, `floor_shortfall.py:16`, `models.py:287`, `config.py:589`,
   `holdout_reporting.py:210`) **측정 방법·측정일·모수를 기술한 곳을 찾지 못했다.**
@@ -1817,6 +1827,9 @@ ML 커널로 보므로, 성숙도 **계산**(곡선·임계 산출)은 ml-engine
   - **알려진 제한**: 세 가격 경로가 **출하 배선에서 돌지 않는다**(ML 분석 port 가 항상-미가용 고정 ·
     메뉴 커널의 production 호출자 0, `OPEN-ML-ANALYSIS-WIRING`). 그래서 `floor_implausible` 계수는 출하 앱에서
     구조상 0 이고, 게이트는 **배선되는 날 새지 못하게** 구조를 먼저 닫은 것이다.
+    **M16/16C 뒤에도 이 줄은 참이다** — shadow 는 예측 **응답까지만** 적고 그 뒤의 파생
+    (`expectedMarginFact`, 하한율 신뢰 게이트가 거기 산다)을 부르지 않는다(D-16C-2). 하한율 제외
+    계수가 출하에서 0 이 아니게 되는 것은 판정을 싣는 날이다.
 - **확정 (운영자 결정 2026-08-26), `OPEN-DEC-04` 해소**: 개연 밴드 밖 운영자 하한 override는 **사유와 함께
   거부**한다. legacy는 "명시적 지시를 조용히 버리지 않는다"는 이유로 게이트를 걸지 않고,
   그 결과 극단값 override가 guardrail에 도달 가능함을 스스로 공시했다

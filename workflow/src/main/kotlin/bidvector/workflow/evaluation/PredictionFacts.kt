@@ -35,14 +35,19 @@ import java.math.BigDecimal
  * `BaseAmountProvenance.Unknown` 상수가 아니다. 4B-7 표본 라벨과 같은 분류기
  * (`provenanceLabelFor`, `SampleConversion.kt`)를 `opening = null`로 부른다 — 대상 공고는
  * 개찰 전이라 낙찰 입력이 구조적으로 없다(`DerivedYega`는 그 부재로 항상 불가, 두 번째
- * 분류기를 두지 않는다). 정책은 `policies.provenancePolicy`(`OpportunityAnalysis.
- * resolvePolicies`가 표본과 같은 `SAMPLE_PROVENANCE_POLICY` singleton에서 resolve) — 이
- * 함수는 여전히 port·Clock을 읽지 않는다(값으로 받는다).
+ * 분류기를 두지 않는다). 정책은 `policies.provenance`(출하 경로는 `OpportunityAnalysis.
+ * resolvePolicies`, shadow 는 `PricePathStage.probe` — 둘 다 표본 라벨과 같은
+ * `SAMPLE_PROVENANCE_POLICY` singleton에서 resolve) — 이 함수는 여전히 port·Clock을 읽지
+ * 않는다(값으로 받는다).
+ *
+ * **정책 인자는 `ResolvedPolicies` 다섯이 아니라 [PricePathPolicies] 둘이다**(M16/16C) — 이
+ * 조립이 읽는 것이 그 둘뿐이고, 다섯을 받으면 「가격 경로가 파생 정책에 의존한다」가 시그니처의
+ * 사실이 된다.
  */
 internal fun predictionRequestFor(
     resolvedBaseAmount: ResolvedBaseAmount,
     notice: Notice,
-    policies: ResolvedPolicies,
+    policies: PricePathPolicies,
     correlationId: CorrelationId,
     // (D-4B7-9) — 표본 공급은 OpportunityAnalysis가 CompetitionSamplePort로 얻어 넘긴다.
     // 이 파일은 port를 읽지 않는다(scope.md ③ KDoc) — 값만 조립한다. 기본값을 두지 않는다 —
@@ -60,7 +65,7 @@ internal fun predictionRequestFor(
         // `null`(우회 (4), 이름을 키로 싣지 않는다).
         agencyId = notice.demandAgency?.code?.let { AgencyId(it.value) },
         baseAmountProvenanceLabel =
-            provenanceLabelFor(notice, null, resolvedBaseAmount.amount, policies.provenancePolicy),
+            provenanceLabelFor(notice, null, resolvedBaseAmount.amount, policies.provenance),
         competitionSamples = competitionSamples,
         objective = policies.opportunity.objective,
         releaseSelector = policies.opportunity.releaseSelector,

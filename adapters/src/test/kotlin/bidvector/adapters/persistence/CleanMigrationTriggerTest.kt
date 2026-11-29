@@ -71,6 +71,12 @@ class CleanMigrationTriggerTest : PersistenceTestSupport() {
             // 0개다. session_version 은 애플리케이션이 싣고 DB 는 전제조건으로만 검사한다
             // (D-6B1-3) — 트리거로 값을 정하면 그 전제조건 자체가 무의미해진다. `edit_session`
             // 을 대상으로 하는 행이 이 목록에 하나도 없다는 것 자체가 그 부재의 등재다.
+            // M16/16C(V31) — shadow 기록은 **UPDATE 만** 거부한다. 이름이 `%append_only` 가
+            // **아닌 것이 의도**다: DELETE 는 열려 있어야 한다(보존 1년 파기가 그 경로다). 그래서
+            // 위 「append-only 트리거」 두 부가 축의 `LIKE '%append_only'` 모집단에 들지 않고,
+            // 「UPDATE 만 거부한다」의 거동 증인은 `JdbcMlShadowRecordStoreTest`(소유자 UPDATE 거부)와
+            // `RetentionSweepTest`(기한 지난 행이 실제로 사라진다) 둘이다.
+            TriggerSpec("ml_shadow_prediction", "ml_shadow_prediction_no_update"),
         )
 
     @Test

@@ -102,6 +102,13 @@ open class EvaluationWiring {
             else -> error("면허 자격 정책이 해소되지 않았다: $resolution")
         }
 
+    /**
+     * **M16/16C 뒤에도 이 빈이 `MlAnalysisPort` 의 유일한 자리다.** shadow 는 포트 빈을 더하지
+     * 않는다 — `MlShadowWiring` 이 내는 것은 `MlShadowHandle`(포트가 아니다)이고 커밋 조립이
+     * 그 손잡이에서 분석기를 꺼낸다. 그래서 타입 주입은 여전히 모호하지 않고 `@Primary` 가
+     * 필요하지 않다(한때 붙였다가 걷었다 — 붙이면 test 조립의 `@Primary` 대역과 **둘 다 primary**
+     * 가 되어 `bidPriceRequestFactory` 가 기동에 실패한다, 전건 check 실측).
+     */
     @Bean
     open fun mlAnalysisPort(): MlAnalysisPort = UnavailableMlAnalysis()
 

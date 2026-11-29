@@ -139,6 +139,21 @@ class ArchitectureGateTest {
                 appRoot = "${policy.packageRoot}.app",
                 mlPackage = policy.mlPackage,
                 allowedTypes = policy.mlAllowedTypes.toSet(),
+                allowedPairs = policy.mlAllowedPairs.toSet(),
+            ).checkAll()
+    }
+
+    /**
+     * M16/16C ⓙ — app production 이 참조하는 `MlAnalysisPort` **구현** 집합이 구조로 닫힌다.
+     * 위 (b)와 **다른 축**이다: 저쪽은 패키지를, 이쪽은 구현 가능성을 본다.
+     */
+    @Test
+    fun `app production 이 참조하는 MlAnalysisPort 구현은 허용 목록의 부분집합이다`() {
+        rules
+            .appMlPortMustBeStructurallyClosed(
+                appRoot = "${policy.packageRoot}.app",
+                portTypeName = policy.mlPortType,
+                allowedImpls = policy.mlPortAllowedImpls.toSet(),
             ).checkAll()
     }
 

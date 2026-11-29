@@ -123,6 +123,16 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
             // V25 의 어휘 제약에는 `IS NOT NULL` 갈래가 **없다** — 그 열은 NOT NULL 이라 세 값
             // 논리가 제약을 열어 줄 자리가 없다(detail 축과 다른 점).
             "notification_inbox" to 7,
+            // M16/16C shadow 기록(V31, 추가만) — 이 등식 자신이 그 수를 잰다(첫 실행에서 일치).
+            // 내역: 공백 거부 넷(run_id · notice_number · correlation_id · release_id 계열은 아래) +
+            // notice_round 형식 1 + 어휘 셋(outcome · reason · uncertainty_interval_source ·
+            // release_kind) + 범위 넷(sample_count · excluded_total · uncertainty_sample_size ·
+            // elapsed_millis) + release 공백 넷 + **짝 넷**(예측 값 존재 · 비-예측 전부 NULL ·
+            // 결말↔사유 어휘 · 계수 둘이 함께). 짝이 넷인 것이 이 표의 요점이다 — 하나로 합치면
+            // 그 긴 식 안에서 한 항을 지워도 제약 수가 그대로다.
+            // **r1 cr B-M1 이 둘을 더했다**: 기초금액의 통화·과세 어휘. **r2 cr B2-L1 이 셋째**를 더했다 —
+            // 금액의 하한(`uncertainty_sample_size` 와 같은 처분으로 값 타입 불변식을 미러한다).
+            "ml_shadow_prediction" to 23,
         )
 
     @Test
@@ -213,6 +223,9 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
                 "opening_reserve_price",
                 "bid_case",
                 "notification_inbox",
+                // M16/16C(V31) — 같은 본문의 일곱째 표. 여기 적지 않으면 그 표의 CHECK 가 본문
+                // 고정 없이 지나간다(위 개수 축은 수만 세므로 본문이 바뀌어도 초록이다).
+                "ml_shadow_prediction",
             )
 
         val actualByTable =

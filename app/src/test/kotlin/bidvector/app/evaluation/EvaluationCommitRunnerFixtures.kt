@@ -1,6 +1,7 @@
 package bidvector.app.evaluation
 
 import bidvector.adapters.evaluation.EvaluationCommitRuns
+import bidvector.adapters.ml.MlShadowCounts
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
@@ -60,6 +61,9 @@ internal fun runnerFor(
     maxAccountsPerRun: Int = ROOMY_ACCOUNT_CAP,
     maxConsecutiveAccountFailures: Int = ROOMY_CONSECUTIVE_CAP,
     clock: Clock = clockAt(FIXED_DATE),
+    // M16/16C — 기본은 `null`(꺼짐)이다. 그 기본값이 **기존 test 전건의 축**이다: 줄 집합이
+    // 앞 판과 같다는 것이 「꺼짐 = 지금과 같다」의 관측이다.
+    shadowCounts: (() -> MlShadowCounts)? = null,
 ): EvaluationCommitRunner =
     EvaluationCommitRunner(
         runs = runs,
@@ -69,6 +73,7 @@ internal fun runnerFor(
         clock = clock,
         log = log,
         termination = termination,
+        shadowCounts = shadowCounts,
     )
 
 /**

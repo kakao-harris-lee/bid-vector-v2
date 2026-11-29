@@ -6,6 +6,7 @@ import bidvector.decision.UnitScore
 import bidvector.decision.Verdict
 import bidvector.decision.VerdictLadder
 import bidvector.decision.VerdictLadderPolicyData
+import bidvector.procurement.BusinessCategory
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeEvent
@@ -95,6 +96,10 @@ internal fun testNotice(
     number: String = "20260101001",
     status: NoticeStatus = NoticeStatus.Open,
     deadlineAt: Instant? = FUTURE_DEADLINE,
+    // (M16/16C r2 vr R2-F2) — **업종은 있고 기초금액은 없는** 공고를 만드는 축. 업종이 없으면 표본
+    // 조회가 업종 부재로 먼저 빠져서, 「기초금액이 없으면 조회하지 않는다」를 재는 test 가 조회 순서를
+    // 바꾸는 변이에 초록이 된다. 기본값 null 은 기존 호출부와 바이트 동일하다.
+    businessCategory: BusinessCategory? = null,
 ): Notice {
     val observation =
         RawNoticeObservation.of(
@@ -106,7 +111,7 @@ internal fun testNotice(
         Notice.collected(
             NoticeCollected(
                 id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
-                businessCategory = null,
+                businessCategory = businessCategory,
                 baseAmount = null,
                 estimatedAmount = null,
                 allocatedBudget = null,
