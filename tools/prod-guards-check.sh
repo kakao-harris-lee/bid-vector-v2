@@ -405,7 +405,17 @@ END {
   if (stop > 0) printf "STOP %d %s\n", stop, mark
 }
 BTSCAN
-BACKTICK_FILES=(tools/prod-collection.sh tools/prod-guards-check.sh)
+# **새 래퍼 셋도 모집단이다**(vr r1 F5). 앞 판은 둘뿐이라 `tools/prod-opening-*.sh` 와 뽑은 술어가 사는
+# `tools/prod-env.sh` 가 **스캔 밖**이었다 — evidence 가 「큰따옴표 안 백틱 0 … 가드가 그 축을 따로
+# 잰다」로 적은 문장이 그 부분에서 거짓이었다(값 자체는 참이었다: 떼어 돌린 스캐너가 LIVE 0 을 냈다).
+# 이 slice 가 그 세 파일을 만들거나 만졌으므로 모집단에 든다.
+BACKTICK_FILES=(
+  tools/prod-collection.sh
+  tools/prod-guards-check.sh
+  tools/prod-env.sh
+  tools/prod-opening-collection.sh
+  tools/prod-opening-promote.sh
+)
 # **실값을 주석에 베껴 적지 않는다**(승인 전 묶음 — cr L-3·L-4 · vr L-3). 이 slice 에서 손으로 적은
 # 수가 세 라운드 연속 어긋났다(507↔508 · 212↔216 · 2805↔2809). 게이트가 실값을 **찍으므로** 주석의
 # 사본은 낡을 자리밖에 되지 않는다 — 하한만 남긴다. 하한이 하는 일은 「모집단이 무너졌다」 하나이고,
@@ -448,10 +458,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 2 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 두 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 5 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 다섯 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(2 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(5 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
