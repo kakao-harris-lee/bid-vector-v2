@@ -2187,6 +2187,12 @@ _op_marker_case 2 9 no "$OP_HALT_TOTAL"
 _op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_QUOTA}"
 _op_marker_case 2 2 no "${OP_LOG_PREFIX}${OP_HALT_DAILY}"
 _op_marker_case 2 2 no "$OP_HALT_QUOTA"
+# **앵커가 맨 부분 문자열이 아니라는 것을 거동으로 잰다**(vr r2 G2). 앞 판은 그 꼴을 **래퍼 소스의 문면
+# 등식**으로만 봤고, 앵커를 「어디든」으로 바꾸는 변이는 거동 단언에서 초록이었다. 아래 둘은 그 어휘를
+# **메시지 가운데**에 싣는다(앞에 `: ` 도 줄 머리도 없다) — 멈춤 줄이 아니라 지난 시도의 사유를
+# **언급**하는 줄이고, 판독이 맨 부분 문자열이면 차단·총 상한으로 **오판**해 8·9 를 낸다.
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}retry context from previous attempt reported ${OP_HALT_TOTAL} earlier"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX}retry context from previous attempt reported ${OP_HALT_BLOCKED} earlier"
 # **마침 줄에 그 어휘가 섞여도 0 은 0 이다** — 판독이 `halted` 줄에만 걸린다(메시지 경계 앵커이지
 # 맨 부분 문자열이 아니다). 접두를 붙여 둔다.
 _op_marker_case 0 0 yes "${OP_LOG_PREFIX}opening-collection finished frame=1 truncation=AccessBlocked budgetLimit=TOTAL exit=0"
