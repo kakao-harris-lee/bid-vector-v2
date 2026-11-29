@@ -118,15 +118,38 @@ class OpeningRawAxisSampleRestrictionTest : PersistenceTestSupport() {
      * 「표본 밖」으로 접어 세지 않으면 「왜 승격이 비었나」를 물을 자리가 사라진다.
      */
     @Test
-    fun `공고 식별자가 서지 않는 행은 한정 뒤에도 계수된다`() {
+    fun `공고 식별자가 서지 않는 행은 한정 뒤에도 계수된다 — 그 수는 식별 걸음의 행 수다`() {
         val id = idOf("R26AA00000005-00")
         seedRaw(id.number.value, id.round.value)
-        seedRaw("   ", "000")
+        // **같은 키 없는 식별자로 둘** 심는다(cr r1 A-L1). 한 행이면 「1」이 어느 걸음에서 왔는지
+        // 구별되지 않는다 — 적격 걸음은 그 쌍을 **받지 않으므로**(식별 걸음이 걸렀다) 그 수는 식별
+        // 걸음의 `count(*)` 에서만 올 수 있고, 둘을 심으면 그 사실이 값으로 선다.
+        seedRaw("   ", "000", fields = mapOf("prcbdrNm" to "A"))
+        seedRaw("   ", "000", fields = mapOf("prcbdrNm" to "B"))
 
         val read = read(setOf(keyOf(id)))
 
         read.groups.map { it.noticeId } shouldContainExactly listOf(id)
-        read.unkeyedRows shouldBe 1
+        read.unkeyedRows shouldBe 2
+    }
+
+    /**
+     * **적격 걸음의 `unkeyedRows` 는 구조적으로 0 이다**(cr r1 A-L1) — 그 걸음이 받는 쌍은 식별 걸음에서
+     * `noticeIdOfRaw` 가 non-null 을 낸 것만이고 `groupRows` 의 `noticeIdOf` 는 **같은 함수**를 부른다.
+     * 그래서 더하기의 둘째 항은 더할 것이 없다. 분기를 지우지 않고 **주장을 바꿔 측정으로 잠근다**:
+     * 키 없는 행이 **하나도 없는** 입력에서 그 계수가 0 이고, 위 판이 키 없는 행의 수를 식별 걸음에서
+     * 센다 — 둘이 함께 그 더하기의 두 항을 가른다.
+     */
+    @Test
+    fun `키 없는 행이 없으면 계수가 0 이다`() {
+        val id = idOf("R26AA00000008-00")
+        seedRaw(id.number.value, id.round.value)
+        seedRaw(id.number.value, id.round.value, endpoint = SourceEndpoint.RESERVE_PRICE_DETAIL)
+
+        val read = read(setOf(keyOf(id)))
+
+        read.groups.map { it.noticeId } shouldContainExactly listOf(id)
+        read.unkeyedRows shouldBe 0
     }
 
     /**

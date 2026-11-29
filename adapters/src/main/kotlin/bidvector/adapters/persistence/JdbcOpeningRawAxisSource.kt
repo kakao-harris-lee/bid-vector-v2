@@ -167,7 +167,10 @@ private fun sampleIdentitiesOf(
 ): IdentifiedSample {
     val numbers = mutableListOf<String>()
     val rounds = mutableListOf<String>()
-    var unkeyed = 0
+    // `count(*)` 는 bigint 다 — `getInt` 로 받으면 좁힘이 **조용하다**(cr r1 A-L2). 합을 `Long` 으로
+    // 들고 돌려줄 때 한 번만 좁힌다. 그 상한은 port 의 칸이 `Int` 라서 있는 것이고, 거기 닿으려면 키가
+    // 서지 않는 행이 21 억 개여야 한다 — 닿지 않지만 **조용히** 틀리지는 않게 한다.
+    var unkeyed = 0L
     while (rows.next()) {
         val rawNumber = rows.getString("notice_number")
         val rawRound = rows.getString("notice_round")
@@ -177,7 +180,7 @@ private fun sampleIdentitiesOf(
         // 값으로 되묻으면 그 칸과 맞지 않는다).
         when {
             id == null -> {
-                unkeyed += rows.getInt("row_count")
+                unkeyed += rows.getLong("row_count")
             }
 
             inSample(id) -> {
@@ -192,7 +195,7 @@ private fun sampleIdentitiesOf(
             }
         }
     }
-    return IdentifiedSample(RawNoticeIds(numbers, rounds), unkeyed)
+    return IdentifiedSample(RawNoticeIds(numbers, rounds), unkeyed.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
 }
 
 /** 원문 두 칸에서 식별자를 세운다 — 정규화 규칙은 [NoticeNumber]·[NoticeRound] 가 소유한다. */
