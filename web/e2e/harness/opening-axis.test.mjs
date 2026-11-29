@@ -450,13 +450,19 @@ describe('러너 계수 등식', () => {
       design.withAxis.filter((one) => one.division === 'construction').length,
     );
     expect(expectation.divisions.construction.sampled).toBe(expectation.divisions.construction.frame);
-    expect(expectation.promotion.groupsRead).toBe(design.withAxis.length);
-    expect(expectation.promotion.promoted + expectation.promotion.outsideSample).toBe(
-      design.withAxis.length,
-    );
-    expect(expectation.promotion.outsideSample, '승격 범위 밖 공고가 없으면 그 갈래가 사라진다').toBe(
+    // **읽은 묶음은 표본 안의 것뿐이다**(M16/16A 계약 갱신 ① — 한정이 질의에 있다). 앞 판의 기대는
+    // `withAxis` 전부였고 그것이 CI 를 붉게 만든 자리다.
+    const sampled = design.withAxis.filter((one) => one.promoted);
+    expect(expectation.promotion.groupsRead).toBe(sampled.length);
+    // **표본 밖 갈래는 구조적으로 0** 이고, 그래서 항등식이 `읽은 묶음 == 승격` 으로 좁아진다.
+    expect(expectation.promotion.outsideSample, '질의가 표본 밖을 읽지 않으므로 그 갈래에 셀 것이 없다').toBe(0);
+    expect(expectation.promotion.promoted + expectation.promotion.outsideSample).toBe(sampled.length);
+    // **비공허 대조** — 설계에 표본 **밖** 공고가 실제로 있다(그러지 않으면 위 0 이 「밖이 없어서 0」과
+    // 구별되지 않는다). 그 공고들이 읽히지 않는 것이 이 등식의 내용이다.
+    expect(
       design.withAxis.filter((one) => !one.promoted).length,
-    );
+      '설계에 표본 밖 공고가 없으면 위 0 이 공허하다 — fixture 의 promotedDivisions 를 본다',
+    ).toBeGreaterThan(0);
   });
 
   it('로그 줄의 계수가 기대와 같으면 지나가고 어긋나면 **줄 전문**과 함께 거부한다', () => {
