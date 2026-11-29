@@ -40,14 +40,23 @@ sealed interface PricePathOutcome {
         val supply: CompetitionSampleSupply.Unavailable,
     ) : PricePathOutcome
 
-    /** 어댑터가 답을 얻지 못했다(transport·breaker·application 실패). */
+    /**
+     * 어댑터가 답을 얻지 못했다(transport·breaker·application 실패).
+     *
+     * [tally] 가 **nullable 인 유일한 결말**이다 — 정책 해소가 실패한 판(`ContractViolation`)은
+     * 표본 조회를 **하지도 않았다**. 그 판을 별도 결말로 두지 않는 이유는 출하 경로가 같은
+     * 사유·같은 종류의 답을 내기 때문이고(`resolvePolicies` 실패 → `Unavailable(ContractViolation)`),
+     * 그래서 「세지 못한 표본」과 「0 건」을 가르는 것은 이 `null` 하나다.
+     */
     data class PredictionUnavailable(
         val reason: MlUnavailableReason,
+        val tally: SampleTally?,
     ) : PricePathOutcome
 
     /** 성공한 호출의 정직한 「측정 불가」 답 — [PredictionUnavailable] 과 **다른 축**이다(ADR 0010 D-3). */
     data class Unmeasurable(
         val reason: UnmeasurableReason,
+        val tally: SampleTally,
     ) : PricePathOutcome
 
     /**
@@ -58,9 +67,27 @@ sealed interface PricePathOutcome {
     data class Predicted(
         val predicted: BidPredictionOutcome.Predicted,
         val baseAmount: ResolvedBaseAmount,
-        val sampleCount: Int,
-        val excluded: Map<SampleExclusionReason, Int>,
+        val tally: SampleTally,
     ) : PricePathOutcome
+}
+
+/**
+ * 예측 요청에 실린 표본의 계수(M16/16C D-16C-4) — **서빙을 부른 세 결말이 함께 드는 축**이다.
+ * 「표본이 공급되는가」는 이 slice 가 기록하려는 세 질문의 첫째이고(계약 「무엇을 닫는가」), 그
+ * 답은 예측이 성공했을 때만 필요한 것이 아니다 — 「측정 불가」가 돌아온 판에서 표본이 몇 건이었나가
+ * 바로 그 사유를 설명한다.
+ *
+ * [excludedTotal] 은 [excluded] 에서 **파생**한다 — 두 칸으로 두면 합이 어긋날 자리가 생긴다.
+ */
+data class SampleTally(
+    val count: Int,
+    val excluded: Map<SampleExclusionReason, Int>,
+) {
+    init {
+        require(count >= 0) { "SampleTally.count 는 0 이상이어야 한다: $count" }
+    }
+
+    val excludedTotal: Int get() = excluded.values.sum()
 }
 
 /**
@@ -110,7 +137,8 @@ class PricePathStage internal constructor(
         val referenceDate = LocalDate.ofInstant(clock.now(), ZoneOffset.UTC)
         val policies =
             resolvePricePathPolicies(referenceDate)
-                ?: return PricePathOutcome.PredictionUnavailable(MlUnavailableReason.ContractViolation)
+                // 표본 조회를 **하지 않았다** — 계수가 0 이 아니라 `null` 이다.
+                ?: return PricePathOutcome.PredictionUnavailable(MlUnavailableReason.ContractViolation, tally = null)
         return evaluate(notice, policies, correlationId)
     }
 
@@ -145,17 +173,20 @@ class PricePathStage internal constructor(
     ): PricePathOutcome {
         val request = predictionRequestFor(resolvedBaseAmount, notice, policies, correlationId, supply.samples)
         val budget = CallBudget(policies.opportunity.predictionBudget)
+        // 세 결말이 **같은 계수**를 든다 — 요청에 실린 표본이 몇 건이었는지는 답의 종류와 무관한
+        // 사실이고, 「측정 불가」 판에서 특히 그 수가 사유를 설명한다.
+        val tally = SampleTally(supply.samples.size, supply.excluded)
         return when (val outcome = prediction.predict(request, budget)) {
             is BidPredictionOutcome.Unavailable -> {
-                PricePathOutcome.PredictionUnavailable(outcome.reason)
+                PricePathOutcome.PredictionUnavailable(outcome.reason, tally)
             }
 
             is BidPredictionOutcome.Unmeasurable -> {
-                PricePathOutcome.Unmeasurable(outcome.reason)
+                PricePathOutcome.Unmeasurable(outcome.reason, tally)
             }
 
             is BidPredictionOutcome.Predicted -> {
-                PricePathOutcome.Predicted(outcome, resolvedBaseAmount, supply.samples.size, supply.excluded)
+                PricePathOutcome.Predicted(outcome, resolvedBaseAmount, tally)
             }
         }
     }

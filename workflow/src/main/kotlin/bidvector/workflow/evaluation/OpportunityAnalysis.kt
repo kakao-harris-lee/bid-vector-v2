@@ -302,7 +302,7 @@ class OpportunityAnalysis internal constructor(
                     notice,
                     policies,
                     capacityScore,
-                    outcome.excluded,
+                    outcome.tally.excluded,
                 )
             }
         }

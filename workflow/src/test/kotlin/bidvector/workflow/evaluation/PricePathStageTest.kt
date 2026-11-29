@@ -72,7 +72,7 @@ class PricePathStageTest {
 
         val outcome = probe(FakeCompetitionSamplePort(), prediction, notice = noticeWithCategory())
 
-        outcome shouldBe PricePathOutcome.PredictionUnavailable(MlUnavailableReason.CircuitOpen)
+        outcome shouldBe PricePathOutcome.PredictionUnavailable(MlUnavailableReason.CircuitOpen, emptyTally())
     }
 
     /**
@@ -86,7 +86,7 @@ class PricePathStageTest {
 
         val outcome = probe(FakeCompetitionSamplePort(), prediction, notice = noticeWithCategory())
 
-        outcome shouldBe PricePathOutcome.Unmeasurable(UnmeasurableReason.InsufficientSamples)
+        outcome shouldBe PricePathOutcome.Unmeasurable(UnmeasurableReason.InsufficientSamples, emptyTally())
     }
 
     @Test
@@ -106,8 +106,7 @@ class PricePathStageTest {
             PricePathOutcome.Predicted(
                 response,
                 baseAmount = requireNotNull(notice.baseAmount),
-                sampleCount = 2,
-                excluded = excluded,
+                tally = SampleTally(count = 2, excluded = excluded),
             )
     }
 
@@ -129,8 +128,7 @@ class PricePathStageTest {
             PricePathOutcome.Predicted(
                 predicted(),
                 baseAmount = requireNotNull(notice.baseAmount),
-                sampleCount = 0,
-                excluded = emptyMap(),
+                tally = emptyTally(),
             )
     }
 
@@ -172,6 +170,9 @@ class PricePathStageTest {
     }
 
     private fun noticeWithCategory() = testNoticeWithMoney(businessCategory = category)
+
+    /** 표본 0 건 · 제외 0 건 — fake 공급의 기본값과 같은 계수다(두 자리에 적지 않는다). */
+    private fun emptyTally() = SampleTally(count = 0, excluded = emptyMap())
 
     private fun competitionSamples(count: Int): List<CompetitionSample> =
         (1..count).map { index ->
