@@ -68,10 +68,7 @@ class JdbcAwardMethodSource(
     }
 
     /**
-     * 공고마다 **가장 늦은 걷기**의 관측 키 하나. 같은 `observed_at` 이 둘이면 **관측 키가 작은 것**을
-     * 쓴다 — 질의에 `ORDER BY` 가 없으므로 「먼저 본 것」으로 가르면 두 실행의 답이 행 순서에 달린다.
-     * 한 걷기의 목록 응답에 같은 공고가 두 행으로 오는 일은 실측에 없지만, 생기는 날 조용히 갈리는
-     * 자리를 열어 두지 않는다.
+     * 공고마다 **가장 늦은 걷기**의 관측 키 하나 — 가름은 [LatestWalk.winsOver] 가 한다.
      */
     private fun latestWalkRows(
         rows: ResultSet,
@@ -81,7 +78,13 @@ class JdbcAwardMethodSource(
         while (rows.next()) {
             val noticeId = matchedNoticeId(rows, wanted) ?: continue
             val observedAt = rows.getTimestamp("observed_at").toInstant()
-            val candidate = LatestWalk(rows.getString("observation_key"), noticeId, observedAt)
+            val candidate =
+                LatestWalk(
+                    rows.getString("observation_key"),
+                    noticeId,
+                    observedAt,
+                    rows.getTimestamp("inserted_at").toInstant(),
+                )
             val held = byNotice[noticeId]
             if (held == null || candidate.winsOver(held)) byNotice[noticeId] = candidate
         }
@@ -120,17 +123,33 @@ class JdbcAwardMethodSource(
     }
 }
 
-/** 가려진 걷기 하나 — 관측 키 · 그 공고 · 걷기 시각. */
+/** 가려진 걷기 하나 — 관측 키 · 그 공고 · 걷기 시각 · 적재 시각. */
 private class LatestWalk(
     val observationKey: String,
     val noticeId: NoticeId,
     val observedAt: Instant,
+    val insertedAt: Instant,
 )
 
-/** 늦은 걷기가 이긴다. 같은 시각이면 관측 키로 가른다 — 답이 질의 순서에 달리지 않는다. */
+/**
+ * **스냅숏 조립과 같은 규칙**(code-review r1 M1 (b) · verifier r1 F-4 가 가른 자리) — 늦은 걷기가
+ * 이기고, 같은 `observed_at` 이면 **먼저 적재된 행**이 이긴다.
+ *
+ * 조립 쪽이 그 규칙인 근거: 그 질의는 `ORDER BY inserted_at` 이고, 같은 걷기의 행을 모은 뒤 첫 행을
+ * 쓴다 — 즉 적재가 이른 행이다. 앞 판은 여기서 관측 키로 갈라 **두 선택기가 다른 규칙**이었다(6G
+ * 자료의 동시각 묶음이 0 이라 발화하지 않았을 뿐이다).
+ *
+ * 셋째 축(관측 키)은 **조립에 없는 꼬리**다. `observed_at` 과 `inserted_at` 이 **둘 다** 같은 날
+ * 조립은 질의 순서에 달려 결정적이지 않고, 이 어댑터는 그 자리에서도 같은 답을 낸다 — 그 경우에
+ * 둘이 갈릴 수 있다는 사실은 `OPEN-16A1-WALK-SELECTOR` 가 든다(한 트랜잭션에 같은 공고가 두 행으로
+ * 적재되는 길이 오늘 수집 경로에 없다).
+ */
 private fun LatestWalk.winsOver(held: LatestWalk): Boolean =
-    observedAt > held.observedAt ||
-        (observedAt == held.observedAt && observationKey < held.observationKey)
+    when {
+        observedAt != held.observedAt -> observedAt > held.observedAt
+        insertedAt != held.insertedAt -> insertedAt < held.insertedAt
+        else -> observationKey < held.observationKey
+    }
 
 /**
  * 식별자 질의 — **가벼운 칸만**. 원문 객체를 여기서 펴지 않는 이유는 공고 목록 축의 행 수가 표본
@@ -141,7 +160,8 @@ private val NOTICE_LIST_IDENTITY_SQL =
     SELECT observation_key,
            payload_fields ->> '${jsonbKeyOf(NOTICE_NUMBER_RAW_KEY)}' AS notice_number,
            payload_fields ->> '${jsonbKeyOf(NOTICE_ROUND_RAW_KEY)}' AS notice_round,
-           observed_at
+           observed_at,
+           inserted_at
       FROM raw_observation
      WHERE source_endpoint = ?
        AND payload_fields ->> '${jsonbKeyOf(NOTICE_NUMBER_RAW_KEY)}' IS NOT NULL
