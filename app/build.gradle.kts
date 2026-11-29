@@ -109,6 +109,19 @@ dependencies {
 // — Gradle 은 같은 스크립트 안 `dependencies {}` 를 여러 번 받아 누적 적용한다(내용 변경
 // 없음, 크기 축 회피만).
 dependencies {
+    // M16/16C(계약 갱신 ③) — **gRPC 소켓 전송 구현**. `adapters` 가 grpc 좌표를
+    // `implementation` 으로 물어 app 런타임에 **API·stub 은 흐르지만 전송 구현은 흐르지 않았다**
+    // (그 좌표는 adapters 의 test 의존에만 있었다). 지금까지 production 에 채널을 여는 자리가
+    // **0** 이어서 닿지 않은 구멍이고, shadow 가 그 자리를 처음 만든다 — 없으면
+    // `ManagedChannelBuilder.forTarget` 이 빈 생성 시점에 provider 부재로 죽는다.
+    //
+    // `runtimeOnly` 다: app 의 **컴파일** classpath 에 `io.grpc` 를 들이지 않는다(조립 근이
+    // 채널 타입을 쥐지 않는 것이 16C 의 설계 — 손잡이가 `adapters.ml` 안에 있다). 그래서 이 한
+    // 줄은 의존 게이트·전송 표면 등재를 움직이지 않고 **배포물에만** 더해진다.
+    runtimeOnly(libs.grpc.netty.shaded)
+    // 조립이 채널을 실제로 여는 자리를 test 가 재려면 같은 구현이 test 런타임에도 있어야 한다.
+    testRuntimeOnly(libs.grpc.netty.shaded)
+
     // 위반 fixture 전용 — 금지 가족을 실제로 컴파일해야 게이트가 그것을 잡는지 잴 수 있다.
     testImplementation(libs.jakarta.persistence)
     testImplementation(libs.jakarta.jms)

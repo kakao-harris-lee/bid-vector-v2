@@ -38,7 +38,13 @@ private const val ML_SHADOW_WIRING = "bidvector.app.wiring.MlShadowWiring"
 /** 쓰기 메서드 — 이 축이 지키려는 것은 「규율 밖 쓰기 0」이고 그 쓰기의 이름이 이것이다. */
 private const val CANONICAL_WRITE_METHOD = "persist"
 
-private const val ML_PACKAGE = "bidvector.adapters.ml"
+/**
+ * shadow 경로 — **어댑터 패키지 전부와 조립 클래스 하나**다(계약 갱신 ④ 의 문면). 조립을 넣는
+ * 이유: 저장소를 **짓는 자리**가 거기이므로 쓰기를 부를 수 있는 가장 짧은 우회(짓고 바로 부르는
+ * 한 줄)도 거기다. `app.wiring` **패키지 전체**로 넓히지 않는다 — 그러면 shadow 와 무관한 배선이
+ * 언젠가 정당하게 그 쓰기를 부를 때 이 단언이 **다른 이유로** 붉어진다.
+ */
+private const val ML_ADAPTER_PACKAGE = "bidvector.adapters.ml"
 
 /** 포트 둘 — 구현이 아니라 **포트** 가 호출 지점의 owner 다(어댑터는 포트로 받는다). */
 private val REPOSITORY_PORTS =
@@ -109,7 +115,7 @@ class OpeningPromotionWiringTest {
 
     private fun callsFromMlPackage(methodName: String): List<String> =
         productionClasses()
-            .filter { clazz -> clazz.packageName == ML_PACKAGE }
+            .filter { clazz -> clazz.packageName == ML_ADAPTER_PACKAGE || clazz.name == ML_SHADOW_WIRING }
             .flatMap { clazz -> clazz.methodCallsFromSelf }
             .filter { call -> call.target.name == methodName }
             .filter { call -> call.targetOwner.name in REPOSITORY_PORTS }

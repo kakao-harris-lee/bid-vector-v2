@@ -45,6 +45,23 @@ class MlShadowWiringTest {
     }
 
     /**
+     * **켜짐의 조립 축**(계약 갱신 ③ 이 전송 구현을 들인 뒤에 설 수 있게 된 자리). 채널은 **게으르게**
+     * 연결하므로 서빙이 없는 주소로도 빈이 선다 — 이 test 가 재는 것은 「조립이 서는가」이고 연결이
+     * 아니다. 전송 구현이 classpath 에 없으면 이 자리에서 provider 부재로 죽는다(그것이 계약 갱신 ③
+     * 이 받은 구멍이다).
+     */
+    @Test
+    fun `켜고 주소를 주면 손잡이 빈이 하나 선다`() {
+        withBoot(
+            "bidvector.ml.shadow.enabled=true",
+            "bidvector.ml.shadow.address=127.0.0.1:50051",
+        ) { context, failure ->
+            failure shouldBe null
+            context.getBeanNamesForType(MlShadowHandle::class.java).toList().size shouldBe 1
+        }
+    }
+
+    /**
      * 주소를 지어내지 않는다 — 지어내면 어디에도 닿지 않는 호출이 후보마다 타임아웃을 치르고,
      * 그 run 은 「shadow 가 전부 미가용」으로 끝나면서 설정 실수와 서빙 장애가 구별되지 않는다.
      */
