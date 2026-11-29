@@ -84,8 +84,12 @@ private val VERSIONS_TOUCHING_EXISTING_TABLES = setOf(18, 19, 24, 25, 26, 27, 28
  * 검증 잠금을 쥐고 그 창을 같은 사유로 막았다(파일 주석이 그렇게 적는다). 과잉 선언은 안전한
  * 쪽이라 거부하지 않고 **이름을 적어 둔다** — 그래야 선언이 조용히 사라지는 것도 보인다.
  * 같은 모양의 V21·V22(새 표 + `account` FK)는 선언하지 않았다. 즉 **FK 축은 관례가 아니다.**
+ *
+ * **M16/16C 가 V31 로 둘째를 더한다** — 같은 모양(새 표 + `account` FK)에서 V23 의 선택을 따랐다.
+ * 그쪽을 따른 이유는 FK 검증 잠금의 창이 짧더라도 그 대기가 **기동 정지**가 되는 축은 같기
+ * 때문이고, 과잉 선언은 안전한 쪽이다. 이 줄에 이름이 있으므로 그 선언이 조용히 사라지면 붉는다.
  */
-private val VERSIONS_DECLARING_WITHOUT_TOUCHING = setOf(23)
+private val VERSIONS_DECLARING_WITHOUT_TOUCHING = setOf(23, 31)
 
 private val SQL_LINE_COMMENT = Regex("--[^\n]*")
 private val CREATE_TABLE_TARGET =

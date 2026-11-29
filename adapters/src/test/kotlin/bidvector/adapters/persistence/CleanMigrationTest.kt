@@ -67,6 +67,8 @@ class CleanMigrationTest : PersistenceTestSupport() {
             // 스키마 스냅샷 래칫 예외(M7/7C③, 추가만). V23__notification_inbox.sql.
             // `inbox`(V6)와 **다른 표**다 — 이름이 닮았을 뿐 키·계정 축·보존 분류가 다르다.
             "notification_inbox",
+            // 스키마 스냅샷 래칫 예외(M16/16C, 추가만). V31__ml_shadow_prediction.sql.
+            "ml_shadow_prediction",
         )
 
     @Test
@@ -162,6 +164,11 @@ class CleanMigrationTest : PersistenceTestSupport() {
             // 축5(PK 밖 UNIQUE)는 이 표 때문에 늘지 않는다. 시퀀스도 만들지 않는다.
             "notification_inbox" to
                 setOf("account_id", "notice_number", "notice_round", "bid_kind", "kind"),
+            // M16/16C — 같은 run · 같은 계정 · 같은 공고는 한 행이다(멱등). 계정이 키에 든 것은
+            // 가격 경로가 계정과 무관해 계정마다 같은 요청이 나가기 때문이다 — 그 중복이
+            // **행으로** 남고 왜 중복인지는 계정 칸이 설명한다. 축5(PK 밖 UNIQUE)는 늘지 않는다.
+            "ml_shadow_prediction" to
+                setOf("run_id", "account_id", "notice_number", "notice_round"),
         )
 
     @Test
@@ -276,6 +283,10 @@ class CleanMigrationTest : PersistenceTestSupport() {
             FkSpec("operator_strategy_revision", "account_id", "account", "id"),
             FkSpec("operator_profile", "account_id", "account", "id"),
             FkSpec("edit_session", "account_id", "account", "id"),
+            // M16/16C(V31) — 소유 계정만 참조한다. **공고 키에는 FK 가 없다** — 공고는 보존
+            // 기한에 파기되고 이 기록은 그 뒤에도 「그때 무엇을 예측했는가」로 남아야 한다
+            // (알림함과 같은 판단). 그 부재가 이 등식에 적혀 있으므로 누가 FK 를 더하면 붉다.
+            FkSpec("ml_shadow_prediction", "account_id", "account", "id"),
         )
 
     @Test

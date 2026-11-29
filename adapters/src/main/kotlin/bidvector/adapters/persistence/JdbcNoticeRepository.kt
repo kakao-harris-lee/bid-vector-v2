@@ -44,10 +44,7 @@ class JdbcNoticeRepository(
         }
     }
 
-    override fun find(id: NoticeId): Notice? =
-        dataSource.connection.use { connection ->
-            connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs -> id.reconstructNotice(rs.toNoticeRow()) }
-        }
+    override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id)
 
     private fun insertNotice(
         connection: Connection,
@@ -167,3 +164,15 @@ class JdbcNoticeRepository(
         return index + 1
     }
 }
+
+/**
+ * 공고 복원의 **유일한 자리**(M16/16C 계약 갱신 ⑤) — 저장소와 읽기 전용 구현
+ * ([JdbcNoticeReader])이 이 함수를 함께 쓴다(사본 금지, [selectOpeningResult] 와 같은 사유).
+ */
+internal fun selectNotice(
+    dataSource: DataSource,
+    id: NoticeId,
+): Notice? =
+    dataSource.connection.use { connection ->
+        connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs -> id.reconstructNotice(rs.toNoticeRow()) }
+    }

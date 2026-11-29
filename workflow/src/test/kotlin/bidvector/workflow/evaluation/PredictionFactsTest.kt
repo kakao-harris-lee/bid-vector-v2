@@ -44,6 +44,12 @@ class PredictionFactsTest {
     // 해소된 정책 묶음은 `OpportunityAnalysisFixtures` 가 소유한다(두 자리에 베껴 두지 않는다).
     private val testPolicies: ResolvedPolicies by lazy { testResolvedPolicies() }
 
+    /**
+     * M16/16C — `predictionRequestFor` 의 정책 인자는 가격 경로가 읽는 **둘**이다. 같은
+     * `testPolicies` 에서 떠내므로 두 자리의 값이 갈릴 수 없다(파생 성분 test 와 같은 원천).
+     */
+    private val testPricePathPolicies: PricePathPolicies by lazy { testPolicies.pricePath() }
+
     @Test
     fun `candidates base 1 0 은 통과하고 1 0000001 은 두 성분 Absent(ContractViolation) 이며 예외가 없다`() {
         val notice = testNoticeWithMoney()
@@ -290,12 +296,18 @@ class PredictionFactsTest {
         val suspectResolved = requireNotNull(suspectNotice.baseAmount)
 
         val cleanRequest =
-            predictionRequestFor(cleanResolved, cleanNotice, testPolicies, CorrelationId("corr-clean"), emptyList())
+            predictionRequestFor(
+                cleanResolved,
+                cleanNotice,
+                testPricePathPolicies,
+                CorrelationId("corr-clean"),
+                emptyList(),
+            )
         val suspectRequest =
             predictionRequestFor(
                 suspectResolved,
                 suspectNotice,
-                testPolicies,
+                testPricePathPolicies,
                 CorrelationId("corr-suspect"),
                 emptyList(),
             )
@@ -316,7 +328,14 @@ class PredictionFactsTest {
             )
         val resolved = requireNotNull(notice.baseAmount)
 
-        val request = predictionRequestFor(resolved, notice, testPolicies, CorrelationId("corr-agency"), emptyList())
+        val request =
+            predictionRequestFor(
+                resolved,
+                notice,
+                testPricePathPolicies,
+                CorrelationId("corr-agency"),
+                emptyList(),
+            )
 
         request.agencyId shouldBe AgencyId("1234567")
     }
@@ -331,7 +350,13 @@ class PredictionFactsTest {
         val resolved = requireNotNull(notice.baseAmount)
 
         val request =
-            predictionRequestFor(resolved, notice, testPolicies, CorrelationId("corr-no-fallback"), emptyList())
+            predictionRequestFor(
+                resolved,
+                notice,
+                testPricePathPolicies,
+                CorrelationId("corr-no-fallback"),
+                emptyList(),
+            )
 
         request.agencyId shouldBe null
     }
@@ -345,7 +370,14 @@ class PredictionFactsTest {
             )
         val resolved = requireNotNull(notice.baseAmount)
 
-        val request = predictionRequestFor(resolved, notice, testPolicies, CorrelationId("corr-name-only"), emptyList())
+        val request =
+            predictionRequestFor(
+                resolved,
+                notice,
+                testPricePathPolicies,
+                CorrelationId("corr-name-only"),
+                emptyList(),
+            )
 
         request.agencyId shouldBe null
     }
