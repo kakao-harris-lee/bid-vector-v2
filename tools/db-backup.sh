@@ -241,16 +241,28 @@ SQL
 )
 
 # 표 내용 지문의 **꼴 이름**. 값의 뜻이 바뀌면 이 이름이 바뀐다 — 이름이 같을 때만 비교가 그 축을
-# 등식으로 판정한다. 이 이름은 `tools/db-rehearsal.sh` 가 CI 에서 한 번 더 못 박는다(그 중복은
-# 의도다: 계산이 옛 꼴로 돌아가면 두 자리가 어긋나 게이트가 붉어진다).
+# 등식으로 판정하고, `db-restore.sh` 는 **아는 이름만** 받는다(모르는 이름은 판정 불가로 선다).
+#
+# **이 이름은 계산을 증명하지 않는다.** 이름끼리의 등식은 문자열 비교이므로, 계산만 옛 꼴로 돌려
+# 놓고 이름을 그대로 두면 아무 단언도 서지 않는다(2026-11-30 실측: 그 변이에서 리허설 6 절이
+# 초록이었다). 계산을 묶는 것은 `tools/db-rehearsal.sh` 6 절의 **골든 벡터**다 — 고정 행들의
+# 지문을 그 절이 셸 도구로 따로 접어 등식으로 맞춘다. 이름을 올리는 정당한 변경은 그 골든 값도
+# 같은 커밋에서 바꾸게 되어 있고, 이름만 올리거나 계산만 바꾸는 쪽은 둘 중 하나가 붉는다.
 TABLE_CONTENT_DIGEST_FORM='sha256-rows-hex2bucket/1'
 
 # **한도 계산.** 묶음 문자열은 행마다 `hex 64 자 + 개행` = 65 바이트다. PostgreSQL 의 문자열
 # 한도는 1,073,741,823 바이트이므로 한 묶음은 약 16,519,104 행에서 그 벽에 닿는다. 상한을 그
 # 1/4 인 4,000,000 행(260,000,000 바이트 ≈ 한도의 24 %)에 두어 **벽에 부딪치기 전에** 스스로
 # 선다. 묶음은 hex 두 자라 256 개이므로 이 상한은 표 전체로 약 10.2 억 행에 해당한다. 상한에
-# 닿는 날 할 일은 묶음 키를 한 자 늘리는 것이고(묶음 16 배 · 묶음당 1/16), 그러면 꼴이 바뀌므로
-# 위 이름의 판 번호도 올라간다. 바깥 겹은 묶음마다 한 줄(≤ 80 바이트)이라 ≤ 20 KB 로 고정이다.
+# 닿는 날 할 일은 묶음 키를 한 자 늘리는 것인데(묶음 16 배 · 묶음당 1/16) **그러면 묶음 수가
+# 4,096 이 되어 아래 둘째 가지가 즉시 선다** — 그래서 처방은 늘 셋이 한 묶음이다: 묶음 키 한 자 ·
+# `TABLE_DIGEST_BUCKETS` 16 배 · 꼴 이름의 판 번호(와 리허설의 골든 값). 바깥 겹은 묶음마다 한
+# 줄(≤ 80 바이트)이라 ≤ 20 KB 로 고정이다.
+#
+# 이 상한은 문자열 한도 앞의 자기 정지일 뿐이다 — **실질 벽은 임시 디스크**다(행마다 64 바이트를
+# 실체화하고 묶음 집계가 외부 정렬로 흘린다. 3.15 M 행에서 약 450 MB). 상한에 닿는 규모에서는 그
+# 전에 임시 공간이 먼저 모자랄 수 있고, 이 단언은 측정이 **성공한 뒤에** 돌므로 그 실패를 미리
+# 막지 못한다(runbook 알려진 제한).
 TABLE_DIGEST_BUCKET_ROW_LIMIT=4000000
 TABLE_DIGEST_BUCKETS=256
 
@@ -269,11 +281,18 @@ TABLE_DIGEST_BUCKETS=256
 # `materialized` 는 행 지문을 **한 번만** 계산하게 한다. 없으면 PostgreSQL 이 CTE 를 펼쳐 같은
 # sha256 을 정렬 키와 출력에서 두 번 계산하고, 그 정렬이 행 전체를 들고 가 임시 디스크가 열 배가
 # 된다(2026-11-29 실측: 240 MB 대 2.4 GB · 22.7 초 대 36 초).
+#
+# 전행 참조를 `row(t.*)` 로 쓴다. 수식 없는 `t` 는 PostgreSQL 이 **먼저 열 이름으로** 해소하므로,
+# 표에 `t` 라는 열이 생기면 지문이 조용히 **그 한 열의 해시**로 줄어든다(실측: `t` 열을 가진 두 표가
+# id 가 달라도 같은 지문). `t.*` 는 수식된 별 표현이라 관계만 가리킬 수 있어 그 가려짐이 구조적으로
+# 불가능하다. **지문 값은 바뀌지 않는다** — 2026-11-30 실측으로 한 열·NULL·빈 문자열·TIMESTAMPTZ·
+# NUMERIC 표에서 행 텍스트가 바이트 동일이고, 예행 사본 `raw_observation` 3,151,982 행의 지문이
+# 같은 값(`fe69b3f0…`)이다. 그래서 꼴 이름을 올리지 않는다.
 _table_digest_select() { # <표 이름 — 이미 _assert_plain_identifier 를 지난 것>
   cat <<SQL
 select '$1' as name, rows, content, buckets, maxbucket from (
   with rowdig as materialized (
-    select encode(sha256(convert_to(t::text, 'UTF8')), 'hex') as h from public.$1 t
+    select encode(sha256(convert_to(row(t.*)::text, 'UTF8')), 'hex') as h from public.$1 t
   ), bucket as (
     select substr(h, 1, 2) as b, count(*) as n,
            encode(sha256(convert_to(string_agg(h, chr(10) order by h collate "C"), 'UTF8')), 'hex') as bh
@@ -318,7 +337,7 @@ EOF
       | join(", ")')" \
     || _die "표 내용 지문의 상한을 판정하지 못했다" 1
   [ -z "$over" ] \
-    || _die "표 내용 지문의 묶음이 상한을 넘었다: ${over} — 상한은 묶음당 ${TABLE_DIGEST_BUCKET_ROW_LIMIT}행 · 묶음 ${TABLE_DIGEST_BUCKETS}개다. _table_digest_select 의 묶음 키를 한 자 늘리고 TABLE_CONTENT_DIGEST_FORM 의 판 번호를 올린다(db-rehearsal.sh 의 같은 이름도 함께)" 1
+    || _die "표 내용 지문의 묶음이 상한을 넘었다: ${over} — 상한은 묶음당 ${TABLE_DIGEST_BUCKET_ROW_LIMIT}행 · 묶음 ${TABLE_DIGEST_BUCKETS}개다. 처방은 셋이 한 묶음이다: _table_digest_select 의 묶음 키를 한 자 늘리고(묶음 16배) TABLE_DIGEST_BUCKETS 를 16배로 올리고 TABLE_CONTENT_DIGEST_FORM 의 판 번호를 올린다 — db-rehearsal.sh 의 같은 이름과 골든 값도 함께. 묶음 키만 늘리면 묶음 수 가지가 바로 다시 선다" 1
   printf '%s' "$raw" | jq -c 'map_values({rows, contentDigest})'
 }
 
