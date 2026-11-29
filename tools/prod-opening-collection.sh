@@ -163,8 +163,10 @@ _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §15.1"
 _PROD_RUN_STATE_RUNBOOK_ARG="runbook §15 ①"
 # 갈래 이름 배열과 이 거부는 `tools/prod-env.sh` 가 한 벌로 갖는다(사본 둘을 두지 않는다) — 원문과
 # **실경로** 두 겹으로 본다(vr r1 F3: `…/opening/.` 과 심링크가 원문 basename 을 통과했다).
-_prod_run_state_root_not_branch "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
+# **순서가 뜻을 갖는다**(cr r2 A-R2-5): 실경로를 푸는 것은 앞 줄 하나이고, 갈래 거부는 그것을 **받는다** —
+# 두 번 풀면 그 사이에 심링크가 바뀌는 창이 생긴다.
 _prod_run_state_root_ok "$RUN_STATE_ROOT" || _die "$_PROD_RUN_STATE_ERR" 3
+_prod_run_state_root_not_branch "$RUN_STATE_ROOT" "$_PROD_RUN_STATE_ABS" || _die "$_PROD_RUN_STATE_ERR" 3
 
 # ── 주 선택 — 성숙했고 아직 완결되지 않은 가장 이른 주 ─────────────────────────
 # 완결 표식은 **주 디렉터리 밖**, 갈래 디렉터리 안이다. 그 자리의 mode 는 `2700`(group·other 쓰기 없음)

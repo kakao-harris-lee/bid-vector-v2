@@ -925,9 +925,12 @@ _prod_run_state_prepare() {
 # 그 사실을 함께 받는다.
 BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening award-list)
 
-_prod_run_state_root_not_branch() { # <원문 root> → 0/1 + `_PROD_RUN_STATE_ERR`
-  local raw="$1" real b cand
-  real="$(readlink -f "$raw" 2>/dev/null || true)"
+_prod_run_state_root_not_branch() { # <원문 root> <해소된 실경로> → 0/1 + `_PROD_RUN_STATE_ERR`
+  # **경로를 두 번 풀지 않는다**(cr r2 A-R2-5 · 이 파일의 규율 R-2). 실경로는 [_prod_run_state_root_ok]
+  # 이 이미 푼 것(`_PROD_RUN_STATE_ABS`)을 받는다 — 두 해소 **사이에** 심링크가 바뀌면 이 거부는 바뀐
+  # 뒤의 이름을 보고 통과하고 다음 술어는 원래 자리를 받는 창이 생긴다. 한 번만 풀면 그 창이 없다.
+  local raw="$1" real="$2" b cand
+  _PROD_RUN_STATE_ERR=""
   for b in "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}"; do
     for cand in "$(basename -- "${raw%/}")" "${real:+$(basename -- "$real")}"; do
       [ -n "$cand" ] || continue
