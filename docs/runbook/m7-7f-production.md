@@ -2069,6 +2069,12 @@ WorkingDirectory=<저장소>
 ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
 # 승격은 외부 호출 0 이라 쿼터·간격에 묶이지 않는다 — 소요는 **읽는 행 수**가 정한다(예행 실측: 표본
 # 4,191 공고에 32 초 · 24,000 공고에 89 초). 1h 는 두 자릿수 여유다.
+#
+# **그 소요는 보존 창의 행 수에도 비례한다**(cr r1 A-M3). 한정이 묶은 것은 **클라이언트 힙·전송·정렬**
+# 이고, 식별 걸음은 표본과 무관하게 **보존 창 전체를 `GROUP BY`** 한다 — 서버측 작업과 벽시계는 여전히
+# 표 크기의 함수다. 위 두 점은 **예행 사본**(6G 표본만 든 작은 DB)에서 났다: 운영에서는 같은 표본
+# 크기에서도 창이 자라면 소요가 자란다. 그 축의 증상은 §15.9 에 있고 처방(복합 색인 또는 식별 걸음의
+# 표본 조인)은 **마이그레이션**이라 이 slice 의 범위 밖이다(`OPEN-16A-PROMOTE-SCAN`).
 TimeoutStartSec=1h
 TimeoutStopSec=1m
 ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-opening-promote >/dev/null 2>&1 || true'
@@ -2152,10 +2158,11 @@ systemctl show -p After bidvector-collection.service | tr ' ' '\n' | command gre
 | `6` | 러너 `UNLOCKABLE`(옛 `4`) — 자물쇠를 걸 수 없다. 호출·쓰기 0. 기다려도 안 풀린다 | 운다 |
 | `7` | **모르는 코드** — 러너의 다섯 밖 · `docker run` 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n(`137` 이면 승격의 cgroup OOM 이 가장 흔하다) | 운다 |
 | `8` | **원천이 차단했다**(401·403, 수집만) — 쿼터와 달리 날이 바뀌어도 풀리지 않는다 | **운다** |
+| `9` | **총 상한을 소진했다**(`budgetLimit=TOTAL`, 수집만) — 그 주 디렉터리의 누적이 `--calls-total` 에 닿았다. 다음 run 의 예산은 **같은 원장에서 seed** 되므로 매 run 이 즉시 멈춘다: 주가 끝나지도, 다음 주로 가지도 않는 **영구 정지** | **운다** |
 
 **러너에 값을 더하면 래퍼의 `case` 와 이 표를 함께 고친다** — `tools/prod-guards-check.sh` 의 등식 단언이
 그것을 강제한다(러너 값 집합 == 래퍼 `case` 가 이름으로 받는 집합 · 래퍼가 번역해 내는 값 ∩ 러너 값 = ∅).
-러너의 새 값에 `5`·`6`·`7`·`8` 을 쓰지 않는다.
+러너의 새 값에 `5`·`6`·`7`·`8`·`9` 를 쓰지 않는다.
 
 **승격에 `-XX:+ExitOnOutOfMemoryError` 를 주지 않는다**(16A 예행 실측). 그 플래그가 켜진 JVM 은 OOM 에서
 **종료 코드 3** 으로 죽고, 3 은 러너의 `ALREADY_RUNNING` 자리다 — 번역이 그것을 `5`(「남이 디렉터리를
@@ -2223,6 +2230,7 @@ sudo journalctl -u bidvector-opening-collection.service -n 200 --no-pager | comm
 | **표본 수** | `sampled=` · `requested=` · `short=` | 전수면 `sampled == frame` 이고 `short=true` 다(요청보다 적게 뽑힌 것이고 정상이다) |
 | **그 run 의 호출 수와 소요** | 시도 원장의 줄 수 · journal 의 run 시각 양끝 | 6G 는 하루 약 3,600 호출 · 72~88 분이었다. 크게 다르면 쿼터 정책이나 쪽 크기가 바뀐 것이다 |
 | **승격 계수** | `opening-promote finished …` 의 `groupsRead` · `promoted` · `skippedUnchanged` | `groupsRead` 가 **그 주의 표본 수**여야 한다(표 전체가 아니다 — 한정이 질의에 있다는 측정이다). `outsideSample` 은 **0** 이어야 한다(0 이 아니면 읽기 한정이 깨졌다) |
+| **승격 벽시계** | journal 의 그 run 시각 양끝 | 표본 수가 같아도 **보존 창이 자라면 늘어난다**(식별 걸음이 창 전체를 `GROUP BY` 한다 — §15.3 주석). 그 값을 적어 두면 다음 달의 증가를 읽을 수 있다 |
 
 **④ 승격을 손으로 한 번.** §15.2 의 둘째 명령이다. `exit 0`(승격함) 또는 `2`(표본 미확정 — 수집이 틀
 걷기에서 멈춘 날)면 지나간다. 운영 DB 의 개찰 행이 **늘었는지**를 센다:
@@ -2323,6 +2331,10 @@ canonical 저장소도 서지 않는다.
 | `exit 3`, 「available 메모리가 … 미만이다」 | host 여력이 `한도 + 2 GB` 에 못 미친다 | 다른 무거운 작업이 끝난 뒤 다시. 매일 나오면 한도를 낮추고 **주당 틀**을 본다(힙은 표본 크기에 거의 선형이다) |
 | `exit 7`, 러너 종료 `137`(승격) | **cgroup OOM** 이다 — 커널 SIGKILL 이라 Java 예외가 없다 | `--promote-mem` 를 올린다(힙보다 커야 한다). **canonical 쓰기가 일어났을 수 있다** — 다음 run 이 이어 올리고 이미 올라간 행은 `skippedUnchanged` 다 |
 | `exit 1`, 승격 로그에 `OutOfMemoryError` | 힙이 모자랐다(cgroup 한도 **안**에서 났다) | `--heap` 을 올린다(한도도 함께). 표본 수 대비 필요 힙은 §15.4 의 두 점에서 외삽한다 |
+| `exit 9` | **총 상한 소진 — 영구 정지다.** 그 주 디렉터리의 누적 호출이 `--calls-total` 에 닿았고 다음 run 의 예산은 같은 원장에서 seed 되므로 매 run 이 즉시 멈춘다(주가 끝나지도, 다음 주로 가지도 않는다) | 그 주의 틀이 처방보다 컸는지 본다(끝 줄의 `frame=`). 올릴 값은 `--calls-total` 이고 그 근거는 §15.4 다. **상한을 올리면 그 디렉터리가 이어 돈다**(표본은 못 박혀 있고 끝난 축은 건너뛴다). 올리지 않기로 하면 그 주의 표식을 손으로 세워 다음 주로 보낸다 — 그 주는 **반쪽 표본**으로 남고 16B 의 수가 그것을 본다 |
+| `exit 3`, 「available 메모리가 … 미만이다」가 **매일** 온다 | 이 host 의 여력이 그 한도에 늘 모자란다 | **이 값은 경보다 — 일시 조건이지만 사람이 알아야 한다**(cr r1 A-L5). 미룸(`4`)으로 두면 승격이 며칠 조용히 안 돌고 운영 DB 의 개찰 행이 늘지 않는 것을 아무도 모른다. 처방: 다른 무거운 작업과 시각을 가르거나, `--promote-mem` 를 그 주의 틀에 맞게 낮춘다(힙은 표본 크기에 거의 선형이다 — §15.4) |
+| 승격 벽시계가 **표본 수와 무관하게** 늘어난다(`TimeoutStartSec` 에 닿아 `exit 7`·러너 `143`) | 식별 걸음이 **보존 창 전체**를 `GROUP BY` 한다 — 표가 자라면 그 걸음이 자란다(cr r1 A-M3) | 단기 처방은 `TimeoutStartSec` 를 올리는 것이다. 근본 처방은 복합 색인 또는 식별 걸음의 표본 조인이고 **마이그레이션**이라 별 slice 다(`OPEN-16A-PROMOTE-SCAN`) |
+| `exit 7`, 러너 종료 `141` | `tee` 가 실패했다(`/tmp` 가 찼다) — `docker compose run` 이 SIGPIPE 로 죽어 돌아온 값이다. 그 경보는 **사유를 틀리게** 말한다(「러너에 새 코드가 생겼다」로 읽힌다) | `/tmp` 의 여유를 본다(cr r1 A-L6 ⓑ). 임시 자리는 run 마다 `EXIT` trap 이 치운다 |
 | 끝 줄 `outsideSample=` 가 0 이 아니다 | **읽기 한정이 깨졌다** — port 가 확정 표본 밖의 공고를 돌려줬다 | 그 행은 승격되지 않았다(use case 의 둘째 겹이 막았다). 보고 대상이다 — 읽기 어댑터의 한정 질의를 본다 |
 | 끝 줄 `groupsRead` 가 표본 수보다 훨씬 크다 | 한정이 듣지 않고 표 전체를 읽고 있다 | 같은 자리를 본다. 그 꼴은 힙이 표 크기를 따라가므로 **며칠 안에 OOM 이 된다** |
 | 완결 표식이 서지 않고 같은 주가 계속 돈다 | 러너가 `0` 으로 끝나지 못한다(매일 `2`) | 정상일 수 있다(한 주에 4~6 일). 일주일을 넘으면 그 주의 틀이 큰 것이거나 `--calls-total` 에 닿은 것이다(끝 줄의 멈춤 사유를 본다) |
