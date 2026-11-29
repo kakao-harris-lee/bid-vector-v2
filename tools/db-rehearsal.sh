@@ -327,4 +327,71 @@ _step "(ii) 음성 대조 — 전략 두 표를 지우자 등식이 1 로 붉어
   || _die "다시 복원했는데 전략 값이 돌아오지 않았다" 1
 _step "(ii) 양성 — 같은 백업으로 다시 복원하자 candidate_limit/revision 이 돌아왔다"
 
-echo "== 리허설 통과 — 복원 등식 10가지 · forward-fix · 데이터 손실 왕복 =="
+# ---- 6. 표 내용 지문의 꼴과 그 비공허 ------------------------------------------------
+# M16/backup-hash. 위 등식 셋은 **양변을 같은 스크립트가** 재므로 지문의 계산법이 무엇이든
+# 초록이다 — 계산이 옛 꼴(표 전체를 한 문자열로)로 돌아가도 이 job 의 작은 DB 에서는 아무
+# 것도 붉어지지 않고, 그 상태로 운영에 가면 백업이 서지 않는다(2026-11-29 반입 정지).
+# 그래서 이 절이 셋을 따로 못 박는다: ① 백업이 **그 꼴**을 이름으로 싣는가 ② 꼴이 다를 때
+# 비교가 **비교 불가(4)**로 갈라지고 그 가지에서도 행 수 축이 비어 있지 않은가 ③ 지문이
+# **한 칸 변이**에 응답하는가(행 수가 못 보는 축).
+EXPECTED_DIGEST_FORM='sha256-rows-hex2bucket/1'   # db-backup.sh 의 TABLE_CONTENT_DIGEST_FORM 과 같아야 한다(의도된 중복 — 두 자리가 한 커밋에서 같이 움직여야 꼴을 바꿀 수 있다)
+digest_form="$(jq -r 'if (.digestForms | type) == "object" then (.digestForms.tableContent // "없음") else "없음" end' \
+  "$WORK/backup/manifest.json")" || _die "백업 manifest 에서 지문 꼴을 읽지 못했다" 1
+[ "$digest_form" = "$EXPECTED_DIGEST_FORM" ] \
+  || _die "백업 manifest 의 표 내용 지문 꼴이 '$digest_form' 이다 — '$EXPECTED_DIGEST_FORM' 이어야 한다. 지문 계산이 바뀌었으면 db-backup.sh 와 이 줄을 같이 올린다" 1
+[ "$(jq -r '.measurements.tables | length' "$WORK/backup/manifest.json")" -gt 0 ] \
+  || _die "백업 manifest 에 표가 하나도 없다 — 아래 꼴 대조가 공허하다" 1
+
+# ② 옛 꼴 manifest 를 **만들어** 건다 — 운영에 보존된 백업들이 이 모양이다(새 이름을 옛
+#    이름으로 돌리고 `digestForms` 를 지운다). 그리고 같은 옛 꼴에 **행 수 한 칸만** 틀어
+#    둔 판을 하나 더 건다: 비교 불가 가지가 행 수를 여전히 재는지(1 이 나오는지)를 본다.
+#    더하기만 한 대조가 아니라 **바꿔치운** 대조여야 그 가지가 공허하지 않음이 측정된다.
+jq '.measurements.tables |= map_values(
+      if type == "object" then (. + {contentSha256: .contentDigest} | del(.contentDigest)) else . end)
+    | del(.digestForms)' "$WORK/backup/manifest.json" > "$WORK/legacy-manifest.json" \
+  || _die "옛 꼴 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/legacy-manifest.json" "$WORK/backup/manifest.json" \
+  >/dev/null && form_rc=0 || form_rc=$?
+[ "$form_rc" -eq 4 ] \
+  || _die "옛 꼴 manifest 대조가 비교 불가(4)가 아니라 코드 ${form_rc} 로 끝났다 — 꼴이 다른 양변을 등식으로 재거나 조용히 건너뛰고 있다" 1
+
+jq '(.measurements.tables | keys[0]) as $k
+    | .measurements.tables[$k].rows = ((.measurements.tables[$k].rows | tonumber) + 1 | tostring)' \
+  "$WORK/legacy-manifest.json" > "$WORK/legacy-rowbump.json" \
+  || _die "옛 꼴 + 행 수 변조 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/legacy-rowbump.json" "$WORK/backup/manifest.json" \
+  >/dev/null 2>&1 && bump_rc=0 || bump_rc=$?
+[ "$bump_rc" -eq 1 ] \
+  || _die "옛 꼴에서 행 수를 틀었는데 어긋남(1)이 아니라 코드 ${bump_rc} 로 끝났다 — 비교 불가 가지가 행 수를 재지 않는다" 1
+_step "지문 꼴 '${digest_form}' · 옛 꼴 대조 비교 불가(4) · 그 가지에서 행 수 변조는 어긋남(1)"
+
+# ③ **한 칸 변이.** 표를 이 리허설이 만들어 쓴다 — 앱 표의 제약·트리거에 기대지 않고, 행 수가
+#    같은 채 한 칸만 달라진 두 측정을 만든다(위 (ii) 의 TRUNCATE 대조는 행 수도 함께 바뀌므로
+#    지문 축을 홀로 재지 못한다). 쓰기는 **이 실행이 만든 컨테이너 안에서만** 일어난다.
+_tgt_psql restore_2 "create table rehearsal_digest_probe (id int primary key, cell text not null)" >/dev/null \
+  || _die "지문 대조용 표를 만들지 못했다" 1
+_tgt_psql restore_2 "insert into rehearsal_digest_probe values (1, 'a'), (2, 'b'), (3, 'c')" >/dev/null \
+  || _die "지문 대조용 행을 넣지 못했다" 1
+rm -rf "$WORK/probe-before" "$WORK/probe-after"
+"$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-before" restore_2 >/dev/null
+[ "$(_tgt_psql restore_2 "update rehearsal_digest_probe set cell = 'B' where id = 2 returning 1")" = "1" ] \
+  || _die "지문 대조용 한 칸을 바꾸지 못했다(바뀐 행이 하나가 아니다)" 1
+"$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-after" restore_2 >/dev/null
+
+probe_rows_before="$(jq -r '.measurements.tables.rehearsal_digest_probe.rows' "$WORK/probe-before/manifest.json")"
+probe_rows_after="$(jq -r '.measurements.tables.rehearsal_digest_probe.rows' "$WORK/probe-after/manifest.json")"
+[ "$probe_rows_before" = "$probe_rows_after" ] \
+  || _die "한 칸 변이가 행 수를 바꿨다(${probe_rows_before} → ${probe_rows_after}) — 이 대조는 지문 축을 홀로 재지 않는다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/probe-before/manifest.json" \
+  "$WORK/probe-after/manifest.json" >/dev/null 2>"$WORK/probe-compare.err" && probe_rc=0 || probe_rc=$?
+[ "$probe_rc" -eq 1 ] \
+  || _die "한 칸만 바꿨는데 등식이 어긋남(1)이 아니라 코드 ${probe_rc} 로 끝났다 — 내용 지문이 아무것도 재지 않는다" 1
+# 어긋난 **칸의 이름**까지 본다 — 코드 1 만으로는 어느 축이 잡았는지 모른다. `grep` 을 쓰지
+# 않는다(이 호스트의 셸 `grep` 은 래퍼다 — M15/7C④ 실측).
+case "$(cat "$WORK/probe-compare.err")" in
+  *contentDigest*) ;;
+  *) _die "한 칸 변이의 어긋남이 contentDigest 를 지목하지 않는다: $(cat "$WORK/probe-compare.err")" 1 ;;
+esac
+_step "한 칸 변이 — 행 수 ${probe_rows_before} 그대로인데 contentDigest 가 어긋난다(1)"
+
+echo "== 리허설 통과 — 복원 등식 10가지 · forward-fix · 데이터 손실 왕복 · 지문 꼴과 그 비공허 =="
