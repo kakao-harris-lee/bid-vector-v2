@@ -2460,6 +2460,12 @@ _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 �
   fi
 }
 _op_promoted_case 0 0 yes yes
+# **기본이 아닌 meminfo 는 요약 줄에 흔적을 남긴다**(cr r2 B-R2-1) — 안전 문턱 하나가 셸 env 로 바뀌는
+# 통로이고, 흔적이 없으면 그 run 의 판정을 journal 로 되짚을 수 없다. 이 가드의 모든 run 은 가짜
+# meminfo 를 쓰므로 **그 자리가 양성**이다. 반대 갈래(기본값이면 적지 않는다)는 여기서 재지 않는다 —
+# 재려면 실제 `/proc/meminfo` 를 읽어야 하고 그러면 가드가 다시 host 메모리에 기대게 된다(vr r1 F2 가
+# 끊은 의존이다). 그 갈래가 잃는 것은 매 run 의 상수 한 칸이다.
+_expect_text "meminfo ${OP_MEMINFO_OK}\(기본이 아니다\)" "개찰승격 — 기본이 아닌 meminfo 를 쓴 run 은 요약 줄에 그 경로를 남긴다"
 # **승격의 일회 run 도 의사 TTY 를 주지 않는다**(cr r2 A-R2-2) — 이 래퍼는 출력을 판독하지 않지만 두
 # 래퍼가 같은 꼴이어야 「검사한 것 == 도는 것」을 레인마다 따로 따지지 않는다.
 _expect_log 'run --rm -T --no-deps' "개찰승격 — 일회 run 이 의사 TTY 를 주지 않는다(-T)"
