@@ -1,6 +1,7 @@
 package bidvector.app.evaluation
 
 import bidvector.adapters.evaluation.EvaluationCommitRuns
+import bidvector.adapters.ml.MlShadowCounts
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
 import bidvector.app.relay.causeCodeOf
@@ -53,6 +54,12 @@ class EvaluationCommitRunner(
     private val clock: Clock,
     private val log: CollectionLog,
     private val termination: CollectionTermination,
+    /**
+     * M16/16C D-16C-5 — shadow 계수의 원천. **꺼짐이면 `null` 이고 마침 줄은 바이트로 같다**
+     * (줄이 하나도 늘지 않는다). 함수로 받는 이유는 계수가 run 이 끝난 **뒤에** 읽혀야 하기
+     * 때문이다 — 값으로 받으면 조립 시점의 0 이 박힌다.
+     */
+    private val shadowCounts: (() -> MlShadowCounts)? = null,
 ) : ApplicationRunner {
     // **가드의 정본은 `EvaluationProperties.init` 이다**(r4 OQ ③) — 출하 경로의 값은 거기서
     // 바인딩 시점에 걸러지고 `EvaluationCommitWiringTest` 가 그 거부를 잰다. 여기 둘은 **test 가
@@ -243,6 +250,9 @@ class EvaluationCommitRunner(
         val tally = tallyOf(results)
         val exitCode = exitCodeOf(tally, failed)
         log.write(evaluationCommitFinishLine(tally, evaluated, skipped, failed, deferred, exitCode))
+        // **마침 줄 뒤에 선다** — shadow 는 판정이 아니므로 판정 계수와 같은 줄에 섞지 않는다.
+        // 종료는 그 뒤다: 줄을 쓰기 전에 끝내면 기록이 전부 실패한 run 이 아무 말 없이 성공으로 끝난다.
+        shadowCounts?.let { counts -> log.write(evaluationCommitShadowLine(counts())) }
         termination.terminate(exitCode.value)
     }
 }

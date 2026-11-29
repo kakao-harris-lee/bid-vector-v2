@@ -58,6 +58,12 @@ data class MlShadowCounts(
  * `CancellationException` 은 **접지 않고 다시 던진다** — 판정 경로의 취소 전파 계약
  * (ADR 0010 D-2)은 shadow 가 끼었다고 달라지지 않는다. 그 밖의 예외만 계수로 접는다.
  *
+ * ## 왜 `internal` 인가
+ *
+ * 조립 근(app)은 이 타입의 **이름을 적을 수 없다** — `MlShadowHandle` 이 포트 타입으로 내준다.
+ * 그래서 app 이 참조할 수 있는 [MlAnalysisPort] 구현 집합이 shadow 가 켜져도 지금과 같고,
+ * 의존 게이트의 「꺼짐의 집합」이 문면 그대로 남는다(D-16C-3). test 는 같은 모듈이라 직접 짓는다.
+ *
  * ## run 과 breaker
  *
  * [runId] 는 **생성 시점에** 정해진다 — 평가 커밋은 일회 러너이고 이 빈은 그 조건부 배선 안에만
@@ -65,7 +71,7 @@ data class MlShadowCounts(
  * 하나를 run 전체가 공유하므로 서빙이 죽어 회로가 열리면 **그 run 의 나머지는 부르지 않고**
  * 미가용으로 적힌다(D-16C-5) — run 단위 상한을 따로 두지 않는 이유다.
  */
-class ShadowRecordingMlAnalysis(
+internal class ShadowRecordingMlAnalysis(
     private val pricePath: PricePathStage,
     private val records: MlShadowRecordPort,
     private val clock: Clock,
@@ -73,6 +79,12 @@ class ShadowRecordingMlAnalysis(
     private val inner = UnavailableMlAnalysis()
     private val runId = MlShadowRunId(UUID.randomUUID().toString())
 
+    /**
+     * 갱신은 **순차적**이다 — 평가 커밋은 `runBlocking` 의 이벤트 루프 하나에서 후보를 하나씩
+     * 돌고(별도 dispatcher 를 쓰는 자리가 없다) 계정 순회도 순차다. 그래서 읽기-수정-쓰기의
+     * 원자성이 필요하지 않다. `@Volatile` 은 **가시성**만을 위한 것이다: run 의 끝 줄을 쓰는
+     * 스레드가 마지막 갱신을 한 스레드와 다를 수 있다.
+     */
     @Volatile
     private var counts = MlShadowCounts()
 

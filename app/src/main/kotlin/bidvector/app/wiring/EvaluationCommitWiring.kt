@@ -1,6 +1,7 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.evaluation.EvaluationCommitRuns
+import bidvector.adapters.ml.MlShadowHandle
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
@@ -99,6 +100,18 @@ open class EvaluationCommitWiring {
         notificationInboxPort: NotificationInboxPort,
         notificationAudiencePort: NotificationAudiencePort,
         release: ReleaseIdentifier,
+        // M16/16C D-16C-3 — shadow 손잡이가 **있으면** 커밋 run 이 그것을 받는다. 꺼짐이면 `null`
+        // 이고 `mlAnalysisPort`(`@Primary` 자리지킴)가 그대로 간다 — 조립이 지금과 같다.
+        //
+        // **정확한 타입으로 받는다**(`MlAnalysisPort` 가 아니다): 포트 타입으로 받으면 `@Primary`
+        // 가 자리지킴을 돌려주어 shadow 가 조용히 꺼진 채로 돈다 — 그 침묵은 「켰다고 믿는
+        // 운영자」와 구별되지 않는다. **HTTP 경로는 이 자리를 지나지 않는다**(dry-run·단건 평가
+        // 팩토리는 `EvaluationWiring` 이 짓고 이 인자를 받지 않는다).
+        //
+        // 기본값이 `null` 인 이유: Spring 은 빈이 없으면 `null` 을 넣고(Kotlin nullability 를 선택
+        // 주입으로 읽는다), 조립을 직접 부르는 test 들은 이 인자를 생략해 **전의 조립과 동일한
+        // 것**을 잰다 — 그 생략이 「꺼짐 = 지금과 같다」의 test 쪽 축이다.
+        shadowHandle: MlShadowHandle? = null,
     ): EvaluationCommitRuns =
         EvaluationCommitRuns(
             dataSource = dataSource,
@@ -106,7 +119,7 @@ open class EvaluationCommitWiring {
             candidateSource = candidateSourcePort,
             watchSubjects = watchSubjectPort,
             licenseGate = licenseGatePort,
-            mlAnalysis = mlAnalysisPort,
+            mlAnalysis = shadowHandle?.analysis ?: mlAnalysisPort,
             correlationIds = correlationIdFactory,
             clock = clock,
             notificationInbox = notificationInboxPort,
@@ -126,6 +139,8 @@ open class EvaluationCommitWiring {
         properties: EvaluationProperties,
         clock: Clock,
         termination: CollectionTermination,
+        // M16/16C — 꺼짐이면 `null` 이고 러너는 **줄을 하나도 더하지 않는다**.
+        shadowHandle: MlShadowHandle? = null,
     ): EvaluationCommitRunner {
         val logger = LoggerFactory.getLogger(EvaluationCommitRunner::class.java)
         return EvaluationCommitRunner(
@@ -136,6 +151,8 @@ open class EvaluationCommitWiring {
             clock = clock,
             log = CollectionLog { logger.info(it) },
             termination = termination,
+            // run 이 **끝난 뒤** 읽는다 — 값으로 넘기면 조립 시점의 0 이 박힌다.
+            shadowCounts = shadowHandle?.let { handle -> { handle.counts() } },
         )
     }
 }
