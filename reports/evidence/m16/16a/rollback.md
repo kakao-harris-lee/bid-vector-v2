@@ -3,7 +3,7 @@
 ```
 base:      79873c55293121c85e1503d3f00e2942cba43457
 공유 원천:  82408c2cc7c72ea01c9d6fc9a634a8fc5298569a   # milestone-16.md **한 파일만** 이 커밋에서 복원한다
-실측 HEAD:  2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4   # 이 slice 의 마지막 산출물 커밋
+실측 HEAD:  70479f4f76bae7c7403032b8da224b09a3b89738   # 이 slice 의 마지막 산출물 커밋
 ```
 
 **range revert 가 아니라 in_scope 경로 한정 복원이다.** 이 slice 의 커밋 집합은 range 가 아니라
@@ -30,7 +30,12 @@ git restore --source=79873c55293121c85e1503d3f00e2942cba43457 --staged --worktre
   adapters/src/test/kotlin/bidvector/adapters/opening/OpeningViewDbFixture.kt \
   app/src/test/kotlin/bidvector/app/collection/OpeningPromotionRunnerLockTest.kt \
   workflow/src/test/kotlin/bidvector/workflow/collection/PromoteOpeningResultsUseCaseTest.kt \
-  workflow/src/test/kotlin/bidvector/workflow/collection/PromoteOpeningTestSupport.kt
+  workflow/src/test/kotlin/bidvector/workflow/collection/PromoteOpeningTestSupport.kt \
+  web/e2e/harness/opening-axis.mjs \
+  web/e2e/harness/opening-axis.test.mjs
+
+# (위 마지막 둘은 **계약 갱신 ② 가 더한 in_scope** 다 — 여정 하네스의 승격 계수 기대가 사는 자리.
+#  base 에 **있는** 파일이므로 복원은 그 판으로 되돌린다. 신설 파일 예외의 대상이 아니다.)
 
 # ② 공유 파일 — **base 가 아니라** 그 커밋에서
 git restore --source=82408c2cc7c72ea01c9d6fc9a634a8fc5298569a --staged --worktree -- milestone-16.md
@@ -47,7 +52,7 @@ git restore --source=82408c2cc7c72ea01c9d6fc9a634a8fc5298569a --staged --worktre
 ## 2. 복원 목록은 기계 산출이다
 
 ```bash
-git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4
+git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..70479f4f76bae7c7403032b8da224b09a3b89738
 ```
 
 그 출력의 경로 **전부**가 위 두 pathspec 에 덮이는지 본다(선언에만 있는 경로는 무해하고, **산출에만
@@ -55,24 +60,22 @@ git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..2d6f4056f539789
 
 ## 3. 실측 (버릴 clone · 2026-11-29)
 
-실측 clone 은 `git clone --local` 로 뜨고 `2d6f4056f` 를 체크아웃한 뒤 위 두 명령을 돌렸다. 공유 트리는
-건드리지 않았다.
+실측 clone 은 `git clone --local` 로 뜨고 위 `실측 HEAD` 를 체크아웃한 뒤 위 두 명령을 돌렸다. 공유
+트리는 건드리지 않았다.
 
-**이 자리에서 두 번 쟀다.** 첫 실측은 `b11c01de2`(그때의 마지막 산출물 커밋)에서 돌았고, 그 뒤 전건
-`check` 가 잡은 detekt·ktlint 를 고치는 커밋 둘이 **base 에 이미 있는 파일**
-(`JdbcOpeningRawAxisSource.kt`)을 다시 만졌다 — 그러면 앞 실측은 되돌림 대상이 움직인 뒤의 것이라
-무효다(§4 의 술어가 그것을 잡는다). 아래 표는 **재실측**이다.
+**실측 자리는 그 slice 의 마지막 산출물 커밋이고, 되돌림 대상이 움직이면 앞 실측은 무효다** — 산출물
+커밋이 더 생기면 여기서 다시 잰다(§4 의 술어가 그 어긋남을 잡는다).
 
 | 걸음 | 결과 |
 |---|---|
 | ① 명령 종료 | 두 `restore` 모두 `0` |
-| ② D/M 계수 | `D` 6 · `M` 18 (24 = 기계 산출의 경로 수와 같다) |
+| ② D/M 계수 | `D` 6 · `M` 20 (26 = 기계 산출의 경로 수와 같다) |
 | ③ 트리 동일성 | `git diff --quiet <base> -- <in_scope>` **빈 diff** · `git diff --quiet <공유 원천> -- milestone-16.md` **빈 diff** |
 | ③ 내 표지 0 | 복원된 `milestone-16.md` 에서 16A 결과 문단의 표지 줄 **0** |
 | ③ 남의 표지 보존 | 같은 파일에서 16A0 종결 문단의 표지 줄 **1** |
 | ③ 신설 파일 | 두 래퍼와 이 evidence 가 **없다** |
-| ④ compile | `--no-build-cache --rerun-tasks` 로 여섯 compile task 가 **실행**되어 성공(FROM-CACHE 0 — 캐시 적중은 실행이 아니다) |
-| ⑤ test | 복원된 트리에서 승격 왕복·조립·use case·바이트코드 층 게이트 초록 |
+| ④ compile | `--no-build-cache --rerun-tasks` 로 `38 actionable tasks: 38 executed` · `compile(Test)?Kotlin` **열다섯**이 실행되어 성공(FROM-CACHE 0 — 캐시 적중은 실행이 아니다) |
+| ⑤ test | 복원된 트리에서 승격 왕복·조립·use case·바이트코드 층 게이트·러너 잠금 초록(세 호출 전부 `0`) |
 | ⑥ 게이트 | `./tools/prod-guards-check.sh` → 통과 **527** · 어긋남 0(base 의 수) |
 
 **갈음은 「HEAD 초록」이 아니라 트리 동일성이다** — ③ 의 빈 diff 둘이 그 자리이고, ④⑤⑥ 은 그 트리가
@@ -84,8 +87,8 @@ git diff --name-status 79873c55293121c85e1503d3f00e2942cba43457..2d6f4056f539789
 되돌림 대상이 움직였는가**다.
 
 ```bash
-git diff --name-only 2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4..<판정 SHA> -- <위 두 pathspec>
-git rev-list --merges 2d6f4056f5397897b3b50cfbf4191cfb7a76c0d4..<판정 SHA>
+git diff --name-only 70479f4f76bae7c7403032b8da224b09a3b89738..<판정 SHA> -- <위 두 pathspec>
+git rev-list --merges 70479f4f76bae7c7403032b8da224b09a3b89738..<판정 SHA>
 ```
 
 빈 출력이면 유효하다. **한 줄이라도 나오면, 나온 경로가 전부 `reports/evidence/m16/16a/` 아래의

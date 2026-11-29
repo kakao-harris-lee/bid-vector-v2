@@ -207,6 +207,11 @@ argv** 로 잰다.
    보았다(「게이트는 추적 전엔 눈이 없다」의 **반대쪽** 꼴이다 — 추적되지 않아도 보는 게이트가 있다).
    치웠고, Kotlin 모듈 **열셋의 `src` 트리 전부**를 `kt`·`kts`·`md`·`resources` 밖의 파일로 다시 훑어
    비었음을 확인했다. **다시 생길 수 있다** — 전건을 돌리기 전에 그 훑기를 한 번 하는 것이 값싸다.
+   **다시 생겼다**(수정 라운드 1): 같은 훅 층이 이번에는 `web/src/` 와 `web/src/api/generated/` 아래에
+   같은 파일을 썼다. 그 자리는 Kotlin 게이트가 아니라 **web 의 W-4**(`gate:src-tree`)가 보는 자리이고,
+   그 게이트는 `src` 아래의 **모든 디렉터리로 재귀**해 `.ts`·`.tsx`·`.css` 밖의 파일을 하나라도 만나면
+   거절한다 — 그대로 acceptance 를 돌렸으면 내 산출물과 무관한 자리에서 붉었다. 치운 뒤 돌렸고,
+   `src` 아래의 그 이름은 **0** 이다. 훑기를 **Kotlin 트리만**으로 좁혀 둔 것이 앞 판의 구멍이다.
 
 ## 6.6 수정 라운드 1 — 지적의 전제를 재현으로 가른 뒤 고쳤다
 
@@ -262,7 +267,16 @@ argv** 로 잰다.
 ./tools/prod-guards-check.sh
 bash -n tools/prod-opening-collection.sh tools/prod-opening-promote.sh tools/prod-env.sh tools/prod-collection.sh tools/prod-guards-check.sh
 ./gradlew check
+# 계약 갱신 ② 가 더한 둘 — CI 의 `check` job 이 돌리는 스크립트와 `web` job 의 여정 step.
+./tools/one-command-check.sh
+( cd web && npm run test:e2e:journey )
 ```
+
+**둘째는 첫째의 부분이다** — `one-command-check.sh` 의 W-13 이 그 명령이고, 그래서 한 번 돌면 둘 다
+돈다. 따로 적는 까닭은 **여정만 다시 돌릴 때의 자리**이기 때문이다(계약의 acceptance 가 CI job 의
+명령 그대로인 것과 같은 사유). 장비 전제 둘은 §7 의 알려진 제한과 같은 부류다: 브라우저의 시스템
+패키지(`playwright install-deps`, apt)와 **docker**(여정이 버릴 Postgres 를 띄운다 — 이름은
+`bidvector-7e1-journey-<8hex>` 로 유일하고 운영 컨테이너와 겹치지 않는다).
 
 **마지막 HEAD 의 결과 정본은 이 문서가 아니다** — 레인 보고와 PR 조치 코멘트다(evidence 에 결과를
 넣으려는 편집이 커밋을 또 낳고 그 커밋이 재실측을 부른다). 이 문서는 **무엇을 돌리는가**만 든다.
