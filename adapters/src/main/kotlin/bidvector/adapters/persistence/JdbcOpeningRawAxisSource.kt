@@ -27,7 +27,10 @@ import javax.sql.DataSource
  * [OpeningRawAxisSource] JDBC 구현(M7/7C⑤-0) — **읽기만** 한다. DML 이 없고, 원문 표는 DB 트리거로
  * 추가 전용이라 이 어댑터가 고쳐 쓸 길이 애초에 없다.
  *
- * 질의 조건 셋.
+ * 질의 조건 넷.
+ * - **확정 표본**: 호출자가 준 공고 키 해시 집합(M16/16A 계약 갱신 ①). 한정이 **질의에** 있으므로 이
+ *   어댑터가 메모리에 쥐는 것은 표 크기가 아니라 **표본 크기**의 함수다. 해시를 SQL 에서 짓지 않는
+ *   사유와 그 걸음의 모양은 [identifySample] 에 있다.
  * - **축**: [OPENING_PROMOTION_AXES] — 사상이 선언한 축 집합 그대로다(두 번째 목록을 두지 않는다).
  * - **마스킹 표지**: 표지가 찍힌 행은 **제외**한다(D-7C5P-3). 그 행을 승격하면 업체 식별 칸만 빈
  *   반쪽 canonical 이 생기고, 마스킹 전에 승격된 행과 구별되지 않는다.
@@ -43,16 +46,21 @@ import javax.sql.DataSource
 class JdbcOpeningRawAxisSource(
     private val dataSource: DataSource,
 ) : OpeningRawAxisSource {
-    override fun readOpeningAxes(collectedSince: Instant): OpeningRawAxisRead =
+    override fun readOpeningAxes(
+        collectedSince: Instant,
+        inSample: (NoticeId) -> Boolean,
+    ): OpeningRawAxisRead =
         dataSource.connection.use { connection ->
             // 커서로 흘린다 — Postgres 드라이버는 autoCommit 이 켜진 채로는 fetchSize 를 무시한다.
             // 읽기만 하므로 커밋하지 않는다(커넥션이 닫히며 롤백된다).
             connection.autoCommit = false
             val excluded = connection.countExcluded(collectedSince)
-            val eligible = connection.readEligible(collectedSince)
+            val identified = connection.identifySample(collectedSince, inSample)
+            val eligible = connection.readEligible(collectedSince, identified.rawIds)
             OpeningRawAxisRead(
+                // 한정 **뒤에도** 키 없는 행을 센다 — 그 수의 출처는 식별 걸음이다(아래 [identifySample]).
                 groups = eligible.groups,
-                unkeyedRows = eligible.unkeyedRows,
+                unkeyedRows = identified.unkeyedRows + eligible.unkeyedRows,
                 maskedRows = excluded.masked,
                 expiredRows = excluded.expired,
             )
@@ -71,16 +79,107 @@ class JdbcOpeningRawAxisSource(
             }
         }
 
-    private fun Connection.readEligible(collectedSince: Instant): EligibleRows =
-        prepareStatement(ELIGIBLE_SQL).use { statement ->
+    /**
+     * **식별 걸음** — 같은 조건 아래의 원문을 식별자 칸으로 묶어 「그 공고가 표본인가」를 **여기서**
+     * 가른다. 돌려주는 것은 표본에 든 공고의 **원문 글자 그대로의** 식별자 쌍이고, 그것이 다음 걸음의
+     * 질의 인자다.
+     *
+     * **한정을 SQL 안의 해시로 걸지 않는 이유**(측정으로 닫혔다 — `OpeningRawAxisSampleRestrictionTest`):
+     * 표본 키는 **정규화된** 식별자의 해시다([NoticeNumber.ofOrNull] 가 trim · 공백 run → `-` ·
+     * ASCII 대문자화를 한다). `payload_fields` 의 원문 글자를 SQL 에서 해시하면 공백·소문자가 든
+     * 공고번호에서 다른 값이 나와 **그 공고가 조용히 승격에서 빠진다**. 그래서 판정은 **정규화를 거친
+     * [NoticeId]** 로 하고, 그 물음은 호출자가 준 술어가 답한다 — 정규화 규칙도 해시 규칙도 사본이
+     * 생기지 않고, 이 축이 `workflow` 의 타입을 이름으로 부르지 않아 층 경계도 선다.
+     *
+     * 이 걸음이 메모리에 쥐는 것은 **공고 하나당 한 쌍**이다(행당이 아니다). 6G 규모에서 그 비는
+     * 약 124 배다(공고당 적격 행 약 124 — 16A 착수 실측).
+     *
+     * `count(*)` 를 함께 받는 이유: 식별자가 서지 않는 행의 수(`unkeyedRows`)가 이 걸음에서 걸러지므로,
+     * 세지 않으면 그 계수가 조용히 0 이 된다.
+     *
+     * 술어가 모두 거짓이면 쌍이 하나도 남지 않고, 다음 걸음은 **질의조차 내지 않는다**(fail-closed).
+     */
+    private fun Connection.identifySample(
+        collectedSince: Instant,
+        inSample: (NoticeId) -> Boolean,
+    ): IdentifiedSample =
+        prepareStatement(SAMPLE_IDENTITY_SQL).use { statement ->
             statement.fetchSize = OBSERVATION_FETCH_SIZE
             statement.setArray(1, openingAxisArray())
             statement.setTimestamp(2, Timestamp.from(collectedSince))
+            statement.executeQuery().use { rows -> sampleIdentitiesOf(rows, inSample) }
+        }
+
+    private fun Connection.readEligible(
+        collectedSince: Instant,
+        rawIds: RawNoticeIds,
+    ): EligibleRows {
+        if (rawIds.isEmpty) return EligibleRows(emptyList(), unkeyedRows = 0)
+        return prepareStatement(ELIGIBLE_SQL).use { statement ->
+            statement.fetchSize = OBSERVATION_FETCH_SIZE
+            statement.setArray(1, openingAxisArray())
+            statement.setTimestamp(2, Timestamp.from(collectedSince))
+            statement.setArray(3, createArrayOf("text", rawIds.numbers.toTypedArray()))
+            statement.setArray(4, createArrayOf("text", rawIds.rounds.toTypedArray()))
             statement.executeQuery().use(::groupRows)
         }
+    }
 
     private fun Connection.openingAxisArray() =
         createArrayOf("text", OPENING_PROMOTION_AXES.map { it.name }.toTypedArray())
+}
+
+/**
+ * 표본에 든 공고의 **원문 식별자 쌍** — 두 배열로 쥔다(다음 질의가 `unnest(?, ?)` 로 받는다).
+ * 두 열의 길이가 같다는 것은 짓는 자리 하나가 보증한다([sampleIdentitiesOf]).
+ */
+private class RawNoticeIds(
+    val numbers: List<String>,
+    val rounds: List<String>,
+) {
+    val isEmpty: Boolean get() = numbers.isEmpty()
+}
+
+private class IdentifiedSample(
+    val rawIds: RawNoticeIds,
+    val unkeyedRows: Int,
+)
+
+/**
+ * 식별 걸음의 판독 — 원문 쌍마다 **정규화를 거쳐** 키를 짓고 표본과 대조한다. 키가 서지 않는
+ * 쌍(번호가 공백뿐 · 차수가 형태 밖)의 행 수는 `unkeyedRows` 로 센다.
+ */
+private fun sampleIdentitiesOf(
+    rows: ResultSet,
+    inSample: (NoticeId) -> Boolean,
+): IdentifiedSample {
+    val numbers = mutableListOf<String>()
+    val rounds = mutableListOf<String>()
+    var unkeyed = 0
+    while (rows.next()) {
+        val rawNumber = rows.getString("notice_number")
+        val rawRound = rows.getString("notice_round")
+        val id = noticeIdOfRaw(rawNumber, rawRound)
+        if (id == null) {
+            unkeyed += rows.getInt("row_count")
+            continue
+        }
+        if (!inSample(id)) continue
+        // 질의에 넘기는 것은 **원문 글자**다 — 정규화한 값으로 되묻으면 그 칸과 맞지 않는다.
+        numbers += requireNotNull(rawNumber)
+        rounds += requireNotNull(rawRound)
+    }
+    return IdentifiedSample(RawNoticeIds(numbers, rounds), unkeyed)
+}
+
+/** 원문 두 칸에서 식별자를 세운다 — 정규화 규칙은 [NoticeNumber]·[NoticeRound] 가 소유한다. */
+private fun noticeIdOfRaw(
+    rawNumber: String?,
+    rawRound: String?,
+): NoticeId? {
+    val number = rawNumber?.let(NoticeNumber::ofOrNull) ?: return null
+    val round = rawRound?.let { raw -> runCatching { NoticeRound.of(raw) }.getOrNull() }
+    return round?.let { NoticeId(number, it) }
 }
 
 /**
@@ -103,11 +202,8 @@ private fun groupRows(rows: ResultSet): EligibleRows {
     return EligibleRows(byNotice.map { (id, observations) -> OpeningAxisGroup(id, observations) }, unkeyed)
 }
 
-private fun noticeIdOf(rows: ResultSet): NoticeId? {
-    val number = rows.getString("notice_number")?.let(NoticeNumber::ofOrNull) ?: return null
-    val round = rows.getString("notice_round")?.let { raw -> runCatching { NoticeRound.of(raw) }.getOrNull() }
-    return round?.let { NoticeId(number, it) }
-}
+private fun noticeIdOf(rows: ResultSet): NoticeId? =
+    noticeIdOfRaw(rows.getString("notice_number"), rows.getString("notice_round"))
 
 private fun endpointOf(rows: ResultSet): SourceEndpoint? =
     runCatching { SourceEndpoint.valueOf(rows.getString("source_endpoint")) }.getOrNull()
@@ -167,17 +263,56 @@ private const val COUNT_EXCLUDED_SQL =
      WHERE source_endpoint = ANY(?)
     """
 
+/**
+ * 적격 조건 — 식별 걸음과 적격 걸음이 **같은 글자**를 쓴다. 조건이 갈리면 식별 걸음이 센 행과 적격
+ * 걸음이 읽는 행이 어긋나 `unkeyedRows` 가 거짓이 된다. (제외 계수는 축이 달라 조건도 다르다 —
+ * `masked` 는 표 전체의 누적이고 창 조건은 `FILTER` 안이다.)
+ */
+private const val ELIGIBLE_PREDICATE =
+    """
+     WHERE source_endpoint = ANY(?)
+       AND pii_masked_at IS NULL
+       AND inserted_at >= ?
+    """
+
+private val RAW_NUMBER_EXPR = "payload_fields ->> '${jsonbKeyOf(NOTICE_NUMBER_RAW_KEY)}'"
+private val RAW_ROUND_EXPR = "payload_fields ->> '${jsonbKeyOf(NOTICE_ROUND_RAW_KEY)}'"
+
+/**
+ * 식별 걸음의 질의 — 원문 식별자 쌍마다 **행 수**를 함께 낸다. 행을 가져오지 않으므로(식별자 두 칸과
+ * 계수뿐) 이 걸음의 전송량·메모리는 **공고 수**에 비례한다.
+ */
+private val SAMPLE_IDENTITY_SQL =
+    """
+    SELECT $RAW_NUMBER_EXPR AS notice_number,
+           $RAW_ROUND_EXPR AS notice_round,
+           count(*) AS row_count
+      FROM raw_observation
+    $ELIGIBLE_PREDICATE
+     GROUP BY 1, 2
+    """
+
+/**
+ * 적격 행 — **표본으로 한정된** 식별자 쌍의 행만 읽는다(M16/16A 계약 갱신 ①).
+ *
+ * 쌍으로 묶어 비교하는 이유: 번호와 차수를 따로 걸면 「표본 A 의 번호 × 표본 B 의 차수」인 공고가
+ * 함께 들어온다(같은 공고번호의 다른 차수는 다른 공고다 — `data-dictionary` §2.2.1).
+ *
+ * 식별자 칸이 없는 행(`NULL`)은 쌍 비교가 참이 되지 않아 여기서 빠진다 — 그 행의 수는 식별 걸음이
+ * 이미 셌다. `ORDER BY` 는 그대로다: 묶음 안의 행 순서가 슬롯 선택의 입력이다(같은 순번이 둘이면
+ * 첫 행을 쓴다).
+ */
 private val ELIGIBLE_SQL =
     """
     SELECT observation_key,
            source_endpoint,
-           payload_fields ->> '${jsonbKeyOf(NOTICE_NUMBER_RAW_KEY)}' AS notice_number,
-           payload_fields ->> '${jsonbKeyOf(NOTICE_ROUND_RAW_KEY)}' AS notice_round,
+           $RAW_NUMBER_EXPR AS notice_number,
+           $RAW_ROUND_EXPR AS notice_round,
            payload_fields::text AS payload_fields,
            observed_at
       FROM raw_observation
-     WHERE source_endpoint = ANY(?)
-       AND pii_masked_at IS NULL
-       AND inserted_at >= ?
+    $ELIGIBLE_PREDICATE
+       AND ($RAW_NUMBER_EXPR, $RAW_ROUND_EXPR)
+           IN (SELECT * FROM unnest(?::text[], ?::text[]))
      ORDER BY observation_key
     """

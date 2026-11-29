@@ -201,6 +201,60 @@ class PromoteOpeningResultsUseCaseTest {
         source.collectedSinceCalls shouldBe listOf(NOW.minus(RETENTION.retentionDays.toLong(), ChronoUnit.DAYS))
     }
 
+    /**
+     * **읽기 한정은 확정 표본 그 집합이다**(M16/16A 계약 갱신 ①). 이 판이 없으면 use case 가 빈
+     * 집합이나 다른 집합을 넘겨도 대역이 받은 대로 돌려주어 아무 판도 붉지 않는다 — 그러면 한정을
+     * 질의로 내린 이유(힙이 표 크기를 따라가지 않는다)가 출하 경로에서 서지 않는다.
+     *
+     * 표본에 **둘**을 둔 이유: 한 건이면 「전부 넘긴다」와 「그 하나만 넘긴다」가 같은 값이다.
+     */
+    @Test
+    fun `읽기 한정 술어가 확정 표본에만 참이다`() {
+        val sampled = noticeId("PROMOTE-013")
+        val outside = noticeId("PROMOTE-014")
+        val source =
+            ScriptedRawAxisSource(
+                OpeningRawAxisRead(
+                    listOf(
+                        groupOf(sampled, participantRow(WALK_A, "5")),
+                        groupOf(outside, participantRow(WALK_A, "9")),
+                    ),
+                ),
+            )
+
+        useCaseOf(source, sampleListOf(sampled), RecordingResultRepository()).promote()
+
+        // 둘을 **함께** 재는 이유: 한 건이면 「언제나 참」과 「그 하나에만 참」이 같은 값이다.
+        source.sampleVerdicts shouldBe listOf(sampled to true, outside to false)
+    }
+
+    /**
+     * **port 가 한정 밖을 돌려줘도 canonical 에 닿지 않는다**(겹 둘). 한정을 질의로 내린 뒤에도
+     * use case 의 대조를 남긴 이유가 이것이고, `outsideSample` 이 그 사실의 계수다 — 출하에서 0 이
+     * 아니면 어댑터의 한정이 깨진 것이다.
+     */
+    @Test
+    fun `한정 밖을 돌려주는 port 의 공고는 승격되지 않고 경보 계수로 선다`() {
+        val inside = noticeId("PROMOTE-015")
+        val outside = noticeId("PROMOTE-016")
+        val repository = RecordingResultRepository()
+        val source =
+            ScriptedRawAxisSource(
+                OpeningRawAxisRead(
+                    listOf(
+                        groupOf(inside, participantRow(WALK_A, "5")),
+                        groupOf(outside, participantRow(WALK_A, "9")),
+                    ),
+                ),
+            )
+
+        val report = reportOf(useCaseOf(source, sampleListOf(inside), repository).promote())
+
+        report.outsideSample shouldBe 1
+        report.promoted shouldBe 1
+        repository.persistCalls shouldBe listOf(inside)
+    }
+
     @Test
     fun `승격은 시도 원장에 쓰지 않는다`() {
         val id = noticeId("PROMOTE-012")

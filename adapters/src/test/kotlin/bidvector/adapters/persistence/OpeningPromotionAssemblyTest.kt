@@ -173,8 +173,19 @@ class OpeningPromotionAssemblyTest : PersistenceTestSupport() {
         runState.close()
     }
 
+    /**
+     * **주장이 바뀌었다 — 판은 남긴다**(M16/16A 계약 갱신 ①). 앞 판은 `outsideSample shouldBe 1` 로
+     * 「읽은 뒤 걸렀다」를 쟀다. 이제 한정이 **질의**에 있어 표본 밖 공고는 **읽히지도 않는다** —
+     * 그래서 같은 입력의 참인 단언이 `groupsRead == 1` 과 `outsideSample == 0` 이다. 계수를 바꿔
+     * 적는 것이 아니라 **재는 것이 달라졌다**: 「걸렀다」에서 「올라오지 않는다」로.
+     *
+     * 이 판이 지키는 사용자 가치는 그대로다 — 표본 밖 공고가 canonical 에 들어오지 않는다. 그 단언
+     * (`find(outside) == null`)은 글자 그대로 남는다. use case 의 둘째 겹이 「port 가 한정 밖을
+     * 돌려줘도 막는가」를 따로 재고(`PromoteOpeningResultsUseCaseTest`), 한정 자체는
+     * `OpeningRawAxisSampleRestrictionTest` 가 어댑터 경계에서 잰다.
+     */
     @Test
-    fun `표본 밖 공고는 출하 조립에서도 승격되지 않는다`() {
+    fun `표본 밖 공고는 출하 조립에서 읽히지도 않는다`() {
         val sampled = id("PROMO-ASM-002")
         val outside = id("PROMO-ASM-003")
         seed(sampled, SourceEndpoint.RESERVE_PRICE_DETAIL, mapOf("plnprc" to "100"))
@@ -184,7 +195,10 @@ class OpeningPromotionAssemblyTest : PersistenceTestSupport() {
         val report = useCaseOn(runState).promote().shouldBeInstanceOf<OpeningPromotionRun.Completed>().report
 
         report.promoted shouldBe 1
-        report.outsideSample shouldBe 1
+        // 읽은 묶음이 **하나**다 — 표본 밖 공고의 원문은 심겼는데도 묶음이 되지 않았다.
+        report.groupsRead shouldBe 1
+        // 둘째 겹은 발화하지 않는다 — 출하 경로에서 이 값이 0 이 아니면 어댑터의 한정이 깨진 것이다.
+        report.outsideSample shouldBe 0
         JdbcOpeningResultRepository(dataSource()).find(outside) shouldBe null
         runState.close()
     }
