@@ -2172,8 +2172,17 @@ _op_marker_case 125 7 no
 OP_LOG_PREFIX='2026-11-29T00:31:02.117Z  INFO 1 --- [           main] b.a.collection.OpeningCollectionRunner   : '
 # **그 전제(기본 패턴)를 잰다** — logback 설정이나 `logging.pattern` 이 생기면 접두 꼴이 바뀌므로 위
 # 상수를 다시 재야 한다. 그때 조용히 지나가지 않게 여기서 선다.
-op_logback_n="$(find . -path ./bid-vector -prune -o \( -name 'logback*.xml' -o -name 'logback*.groovy' \) -print 2>/dev/null | grep -cv '/build/' || true)"
-op_logpattern_n="$(grep -rl 'logging\.pattern' --include='*.yml' --include='*.yaml' --include='*.properties' app/src/main docker 2>/dev/null | grep -c '' || true)"
+# **두 계수는 `command grep` 으로 센다**(cr r2 A-R2-4). 지적의 전제(「이 환경의 `grep` 은 셸 함수라
+# 파일 트리에서 0 을 낸다」)는 **이 스크립트에는 거짓**이다 — 실측: 자식 프로세스에서 `type -t grep` 은
+# `file` 이고 `BASH_FUNC_grep` 는 환경에 **0** 건이며 `command -v grep` 은 `/usr/bin/grep`(GNU grep)이다.
+# 그래도 `command` 를 붙인다: 함수가 `export -f` 되거나 이 파일이 source 되면 같은 줄의 **뜻이 바뀌고**,
+# 래퍼 쪽 판독은 이미 그 규율을 쓴다. 술어가 셸 환경에 의존하지 않는 쪽이 싸다.
+op_logback_n="$(find . -path ./bid-vector -prune -o \( -name 'logback*.xml' -o -name 'logback*.groovy' \) -print 2>/dev/null | command grep -cv '/build/' || true)"
+# 둘째 계수는 **중첩 꼴도 본다** — 양성 대조를 만들다 찾았다: `logging.pattern.console` 을 YAML 의
+# 중첩으로 적으면 파일에 그 점 꼴이 **한 번도 나타나지 않아** 앞 판의 패턴이 0 을 내고 전제가 거짓으로
+# 「선다」. `pattern:` 키 줄도 함께 센다(오늘 이 저장소의 그 값은 0 이고, 다른 뜻의 `pattern:` 키는
+# 없다 — 생기면 전제 검사가 **시끄러운 쪽**으로 틀린다: 접두를 다시 재라는 말이라 그 방향이 맞다).
+op_logpattern_n="$(command grep -rlE 'logging\.pattern|^[[:space:]]*pattern:' --include='*.yml' --include='*.yaml' --include='*.properties' app/src/main docker 2>/dev/null | command grep -c '' || true)"
 if [ "$op_logback_n" = 0 ] && [ "$op_logpattern_n" = 0 ]; then
   _ok "개찰수집 — 러너 줄의 접두가 **Spring Boot 기본 패턴**이라는 전제가 선다(logback 설정 0 · logging.pattern 0) — 그 둘이 생기면 아래 대조 줄의 접두를 다시 재야 한다"
 else
