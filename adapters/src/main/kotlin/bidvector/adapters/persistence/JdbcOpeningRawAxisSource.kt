@@ -27,6 +27,9 @@ import javax.sql.DataSource
  * [OpeningRawAxisSource] JDBC 구현(M7/7C⑤-0) — **읽기만** 한다. DML 이 없고, 원문 표는 DB 트리거로
  * 추가 전용이라 이 어댑터가 고쳐 쓸 길이 애초에 없다.
  *
+ * **세 걸음이 한 스냅숏을 본다**(`TRANSACTION_REPEATABLE_READ`) — 조건의 글자가 같아도 **시각이 다르면**
+ * 아래 불변식이 깨진다(cr r1 A-M2). 그 사유는 `readOpeningAxes` 안에 있다.
+ *
  * 질의 조건 넷.
  * - **확정 표본**: 호출자가 준 공고 키 해시 집합(M16/16A 계약 갱신 ①). 한정이 **질의에** 있으므로 이
  *   어댑터가 메모리에 쥐는 것은 표 크기가 아니라 **표본 크기**의 함수다. 해시를 SQL 에서 짓지 않는
@@ -54,6 +57,15 @@ class JdbcOpeningRawAxisSource(
             // 커서로 흘린다 — Postgres 드라이버는 autoCommit 이 켜진 채로는 fetchSize 를 무시한다.
             // 읽기만 하므로 커밋하지 않는다(커넥션이 닫히며 롤백된다).
             connection.autoCommit = false
+            // **세 걸음이 한 스냅숏을 본다**(cr r1 A-M2). `autoCommit = false` 만으로는 모자라다 —
+            // 기본 격리는 READ COMMITTED 이고 그것은 **문장마다 새 스냅숏**이다(실측: 한 트랜잭션 안의
+            // 두 `count` 사이에 다른 세션이 마스킹 표지를 커밋하면 1 → 0 으로 보이고, REPEATABLE READ
+            // 에서는 1 → 1 이다). 이 slice 가 걸음을 둘에서 셋으로 늘렸고(제외 계수 → 식별 → 적격)
+            // 그래서 어긋날 창도 늘었다: 식별과 적격 **사이에** 어떤 행에 `pii_masked_at` 이 찍히면
+            // 그 쌍은 모였는데 적격 걸음이 그 행을 빼므로 그 공고의 묶음이 축을 잃거나 서지 않고,
+            // `maskedRows` 는 **첫** 걸음의 수라 그 행을 세지 않아 **공시되는 세 수가 서로 모순이다.**
+            // 이 커넥션은 읽기만 하고 커밋하지 않으므로 쓰기 충돌·재시도 부담이 없다.
+            connection.transactionIsolation = Connection.TRANSACTION_REPEATABLE_READ
             val excluded = connection.countExcluded(collectedSince)
             val identified = connection.identifySample(collectedSince, inSample)
             val eligible = connection.readEligible(collectedSince, identified.rawIds)
