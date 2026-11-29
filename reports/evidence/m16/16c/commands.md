@@ -29,9 +29,46 @@ head: `b7b9012d7f7966ffd340c1c9f3db105085f844b8` (마지막 산출물 커밋 —
 | 기준 | 증인 | 결과 |
 |---|---|---|
 | 1 꺼짐 = 조립이 지금과 같다 | `MlShadowWiringTest`(빈 0 · 켰는데 주소 없으면 기동 실패) · `EvaluationCommitShadowLineTest`(줄 0) · 기존 평가 test 전건 | 초록 |
-| 2 켜짐 = 결말 다섯이 각각 한 행 · 후보 결과는 꺼짐과 값으로 같다 | `ShadowRecordingMlAnalysisTest`(값 등식 · 던지는 판 · 기록 실패 판 · 취소 전파 · 계수) · `JdbcMlShadowRecordStoreTest`(DB 왕복 · 어휘 등식 · 추가 전용 두 겹) | 초록 — **단, 「Spring 조립이 채널을 여는 자리」는 아래 제한 ①** |
-| 3 실 서빙 + 복원 DB 사본에서 「예측됨」 한 행 이상 | — | **막혔다 — 아래 「알려진 제한」 ①** |
+| 2 켜짐 = 결말 다섯이 각각 한 행 · 후보 결과는 꺼짐과 값으로 같다 | `ShadowRecordingMlAnalysisTest`(값 등식 · 던지는 판 · 기록 실패 판 · 취소 전파 · 계수) · `JdbcMlShadowRecordStoreTest`(DB 왕복 · 어휘 등식 · 추가 전용 두 겹) · `MlShadowWiringTest`(켜짐 조립) | 초록 |
+| 3 실 서빙 + 복원 DB 사본에서 「예측됨」 한 행 이상 | 아래 「완료 기준 3 실측」 | **섰다 — `PREDICTED` 한 행** |
 | 4 마이그레이션 V31 · 기존 표 무접촉 · 되돌림 실측 | `CleanMigration*` 다섯(표·열·CHECK·색인·권한·트리거) · `MigrationLockTimeoutTest` · `RetentionRegistrySchemaEqualityTest` · `rollback.md` | 초록 |
+
+## 완료 기준 3 실측 — 실 서빙 · 복원 사본 · 출하 jar
+
+환경: 예행 사본 볼륨을 **읽기 전용으로 복사**해 내 postgres 를 띄웠고(원본 컨테이너·볼륨에 쓰기
+0 — 다른 레인이 읽는 중) 서빙은 **실 컨테이너**(`bidvector/ml-serving:local`, readiness READY),
+앱은 **출하 jar**(`java -jar`, 운영 조립 그대로 · `mode=once`). 운영 compose 는 만지지 않았다.
+
+사본의 상태: Flyway 판 30 → 앱이 **V31 을 적용**했다(사본에만). 공고 25,498 · 승격 개찰 24,000 ·
+**계정 0 · 전략 0** 이라 운영자 설정(계정 하나 + 감시 업종 하나 + 임계 둘)을 사본에 심었다 — 그
+축은 조달 사실이 아니라 설정이고, 표본은 **실제 승격 행**이다. 마감이 지나지 않은 공고가 사본에
+**정확히 하나**(업종 `80909028`, 기초금액 있음)이고 그 업종의 승격 개찰이 108 건이다.
+
+| 축 | 켬 | 끔 |
+|---|---|---|
+| 시작·마침 줄 | `candidates=1 reached=1 bidNow=0 … exit=0` | **바이트 동일**(diff 0) |
+| shadow 줄 | `attempted=1 predicted=1 unmeasurable=0 unavailable=0 samplesUnavailable=0 baseAmountAbsent=0 probeFailed=0 recordFailed=0 elapsedMillis=682` | **없다** |
+| 기록 행 | 1 (`PREDICTED`) | 늘지 않는다(1 그대로) |
+
+기록된 행: `PREDICTED` · 표본 11 · 제외 합 97 · `rate_base` 0.87820000 · `fitness` 0.99074297 ·
+불확실성 표본 10 · release `distribution/inference-v1`(`DERIVED` — 아티팩트 없는 분포 엔진이라
+dataset 공백이 허용되는 그 가지다) · 소요 682ms.
+
+**그래서 D-16C-1 이 출하 조립에서도 측정됐다** — 같은 DB·같은 공고에서 켬/끔의 판정 줄이 바이트로
+같고 `bidNow=0` 이 그대로다(ML 판정은 사다리에 닿지 않았다). 끔 쪽은 행을 더하지 않는다.
+
+**뒤처리**: 내가 만든 컨테이너 둘·네트워크·볼륨 사본·이미지 태그를 지웠다(잔존 0 실측). 옆 레인의
+`m16-16a0-pg-subset`·`m16-16a0-pg-full` 은 그대로 돈다.
+
+## 이미지 게이트 실측 (계약 갱신 ③ 이 요구한 자리)
+
+전송 구현을 더한 뒤 **두 게이트를 직접 돌렸다** — 둘 다 통과이고 허용 목록에 아무것도 넣지 않았다.
+
+| 축 | 값 |
+|---|---|
+| bootJar | 54,522,901 → 65,488,209 bytes (+10,965,308) · `BOOT-INF/lib` 103 → 105 |
+| 이미지 위생 | size 358,205,529 / cap 450,000,000 → 통과 |
+| 취약점 | trivy 0.75.0 · 차단 후보(HIGH·CRITICAL, only-fixed) **0** · 미등재 **0** → 통과 |
 
 ## 설계 검토 우회 ⓐ~ⓕ — 무엇이 막는가
 
@@ -66,31 +103,32 @@ head: `b7b9012d7f7966ffd340c1c9f3db105085f844b8` (마지막 산출물 커밋 —
 
 ## 알려진 제한
 
-① **출하 jar 에 gRPC 전송 구현이 없다 — 완료 기준 3 이 이것에 막혔다.** `grpc-netty-shaded` 는
-`adapters/build.gradle.kts` 의 `testImplementation` 에만 있고(저장소 전체 build 파일에서 `netty` 는
-그 한 줄) app 런타임·app test classpath 에는 전송이 없다. 그래서 `ManagedChannelBuilder.forTarget`
-이 **빈 생성 시점에** `ProviderNotFoundException` 으로 죽는다. 지금까지 production 에 채널을 만드는
-자리가 0 이었으므로 한 번도 닿지 않은 구멍이다. 그 의존을 더하는 파일(`app/build.gradle.kts` 또는
-`adapters/build.gradle.kts`)은 **이 slice 의 in_scope 밖**이고 이미지 위생 상한·취약점 허용 목록이
-함께 움직일 수 있어 팀장에게 올렸다. 그래서 이 slice 가 실측한 것은 **꺼짐 축 전부**와 **켜짐의
-거동**(adapters 층: 결말 다섯 · 취소 전파 · 기록 실패 · 값 등식 · DB 왕복)이고, 실측하지 못한 것은
-**Spring 조립으로 채널을 실제로 여는 자리 하나**다.
+① **출하 jar 에 gRPC 전송 구현이 없었다 — 계약 갱신 ③ 으로 닫혔다.** 전송 구현 좌표가 adapters 의
+test 의존에만 있어 app 런타임에 소켓 전송이 없었다(지금까지 production 이 채널을 연 적이 0 이라
+닿지 않은 구멍). `app/build.gradle.kts` 에 `runtimeOnly`·`testRuntimeOnly` 로 더했고 — **컴파일
+classpath 에는 들이지 않는다**(조립 근이 채널 타입을 쥐지 않는 설계) — 두 이미지 게이트를 실측해
+통과를 확인했다(위 표).
 
-② 공사 공고는 업종 코드가 비어 표본 조회 축이 서지 않는다(`OPEN-6F9-ML-CATEGORY-CODE-SPACE`) —
+② **완료 기준 3 의 후보는 하나였다.** 사본의 마감 전 공고가 하나뿐이라 결말 분포를 넓게 재지
+못했다 — 「예측됨」이 선다는 것과 그 값의 꼴은 측정됐고, **사유 분포**(측정 불가·표본 공급 불가가
+운영 자료에서 어떤 비율인가)는 16A 가 켜져 공고가 쌓인 뒤에 재는 축이다. 그래서 아래 ③ 의 예상
+(공사 공고 → 표본 0 → 측정 불가)은 이 slice 가 **확인하지 못했다**.
+
+③ 공사 공고는 업종 코드가 비어 표본 조회 축이 서지 않는다(`OPEN-6F9-ML-CATEGORY-CODE-SPACE`) —
 그 공고는 **표본 0 건으로 예측을 시도**하고(D-4B7-3: 조회를 하지 않고 0 건으로 접는다) 서빙이
 `InsufficientSamples` 로 답할 것이다. 즉 「표본 공급 불가」가 아니라 **「측정 불가」로 집계된다**.
 계약 「알려진 제한」의 문면을 이 사실로 읽는다. 그 수 자체가 산출이다.
 
-③ 분류 근거(`ProvenanceJudgement` 봉투)는 여전히 호출부에서 버려진다 — V31 이 적는 것은 예측의
+④ 분류 근거(`ProvenanceJudgement` 봉투)는 여전히 호출부에서 버려진다 — V31 이 적는 것은 예측의
 답이고 표본마다의 판정 근거가 아니다(`capability-map.md` 의 해당 줄을 그렇게 정정했다).
 
-④ 운영에서 켜려면 서빙이 떠 있어야 한다 — 16E.
+⑤ 운영에서 켜려면 서빙이 떠 있어야 한다 — 16E.
 
-⑤ `fitness` 는 계약이 범위를 규정하지 않아 부호·크기 제약을 두지 않았다(`PriceFitness` KDoc). 열은
+⑥ `fitness` 는 계약이 범위를 규정하지 않아 부호·크기 제약을 두지 않았다(`PriceFitness` KDoc). 열은
 `NUMERIC(20,8)` 이므로 그 정밀도를 넘는 값은 **INSERT 가 거부**한다 — 그 실패는 판정을 막지 않고
 (래퍼가 접는다) `recordFailed` 계수에 남는다. 즉 그 값이 오면 그 행만 사라지고 run 은 성공한다.
 
-⑥ 7C⑤ 의 「canonical 개찰 저장소 생성 자리 하나」 등식을 **둘로 넓혔다**(별도 커밋). shadow 가 그
+⑦ 7C⑤ 의 「canonical 개찰 저장소 생성 자리 하나」 등식을 **둘로 넓혔다**(별도 커밋). shadow 가 그
 저장소를 읽기 위해 짓는 자리이고, 그 축이 지키려던 「규율 밖 쓰기 0」은 **호출 지점 측정**으로 옮겼다
 (`adapters.ml` 의 `persist` 호출 0 · 같은 술어의 `find` 호출은 0 이 아니다 — 비공허성). 막힌 우회로
 다섯은 그 커밋 메시지가 든다.
