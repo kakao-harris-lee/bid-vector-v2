@@ -45,13 +45,17 @@ class PricePathStageTest {
      * (D-4B6B-4 · `PricePathOutcome.BaseAmountAbsent` KDoc) — **조회 호출이 0 이다.** 결말만 재면
      * 조회를 기초금액 확인 **앞**으로 옮기는 변이가 초록이다(r1 vr F7 의 M5a 실측). shadow 는 모든
      * 후보를 probe 하므로 그 회귀는 기초금액 없는 후보마다 DB 조회를 하나씩 더한다.
+     *
+     * **공고에 업종이 있어야 이 test 가 그 변이를 잡는다**(r2 vr R2-F2). 업종이 없으면 조회가 업종
+     * 부재로 먼저 빠져서, 순서를 바꾼 변이에서도 호출이 0 이다 — r1 의 수정은 그래서 공허했다.
+     * 아래 통제군(`noticeWithCategory`)과 **업종은 같고 기초금액만 다르다**: 그 한 축이 결말을 가른다.
      */
     @Test
     fun `기초금액이 없으면 표본 조회도 예측도 하지 않는다 — 호출 0`() {
         val samples = FakeCompetitionSamplePort()
         val prediction = FakeBidPredictionPort { predicted() }
 
-        val outcome = probe(samples, prediction, notice = testNotice())
+        val outcome = probe(samples, prediction, notice = testNotice(businessCategory = category))
 
         outcome shouldBe PricePathOutcome.BaseAmountAbsent
         // 두 축을 **호출 수**로 잰다(목록이 비었다는 것보다 좁은 주장이다 — 호출 자체가 없다).
@@ -61,10 +65,11 @@ class PricePathStageTest {
 
     /**
      * 비공허성 — 같은 fake 로 **조회가 일어나는** 판을 함께 잰다. 위 「0」이 「fake 가 셈을 못
-     * 한다」와 구별되지 않으면 그 단언은 아무것도 말하지 않는다.
+     * 한다」와 구별되지 않으면 그 단언은 아무것도 말하지 않는다. 위 test 와 **업종은 같고 기초금액만
+     * 다르다** — 그래서 둘의 차이가 그 한 축에서만 온다(r2 vr R2-F2).
      */
     @Test
-    fun `공종이 있고 기초금액이 있으면 조회가 한 번 일어난다 — 위 0 의 통제군`() {
+    fun `업종이 있고 기초금액이 있으면 조회가 한 번 일어난다 — 위 0 의 통제군`() {
         val samples = FakeCompetitionSamplePort()
         val prediction = FakeBidPredictionPort { predicted() }
 
