@@ -35,6 +35,7 @@
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 # dry-run
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --apply
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --apply
+| CFG="$(BIDVECTOR_RELEASE_TAG="$REL_" docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
 | CFG="$(docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
 | ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
 | ExecStart=<저장소>/tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 1000 --calls-total 31000
@@ -43,9 +44,9 @@
 | ExecStart=<저장소>/tools/prod-notification-sweep.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
 | ExecStart=<저장소>/tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 4000 --calls-total 40000
 | ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
+| REL_="$(cat /var/lib/bidvector-v2/current)"
 | _pages /var/tmp/bidvector-collection-step3.log
 | command grep -c '^BIDVECTOR_KONEPS_SERVICE' /etc/bidvector-v2/koneps.env # 1 — 값은 보지 않는다
-| docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env exec -T db psql -U "$BIDVECTOR_PERSISTENCE_USERNAME" -d bidvector -At -c 'select count(*) from opening_result'
 | git -C <저장소> checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git checkout "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git diff --name-only "$(cat /var/lib/bidvector-v2/previous 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh

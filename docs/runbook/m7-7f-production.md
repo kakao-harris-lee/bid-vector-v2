@@ -2227,9 +2227,31 @@ sudo journalctl -u bidvector-opening-collection.service -n 200 --no-pager | comm
 **④ 승격을 손으로 한 번.** §15.2 의 둘째 명령이다. `exit 0`(승격함) 또는 `2`(표본 미확정 — 수집이 틀
 걷기에서 멈춘 날)면 지나간다. 운영 DB 의 개찰 행이 **늘었는지**를 센다:
 
+**세 값을 해석된 compose 에서 읽는다 — §14.5 ④ 의 토막과 같은 꼴이다.** 앞 판의 이 줄은 셋이 틀렸고
+(서비스 이름을 `db` 로 적었다 — 그 이름은 `postgres` 다 · `BIDVECTOR_PERSISTENCE_USERNAME` 은 **컨테이너
+안** env 라 운영자 셸에서는 빈 값이다 · DB 이름을 박았다) 그 줄이 allowlist 에 축어로 등재돼 게이트가
+**틀린 줄을 잠그고** 있었다(cr r1 A-M1). `--env-file` 은 보간에만 쓰여 호출자 셸을 채우지 않는다.
+
+**`BIDVECTOR_RELEASE_TAG` 는 해석의 전제다** — `compose.prod.yaml` 의 이미지 태그가 `:?` 로 그것을
+요구하므로 그 변수가 없으면 `config` 자체가 실패한다. 반입 기록에서 읽어 **그 한 호출에만** 준다.
+
 ```bash
-# 읽기 전용 — 행 수만 본다(행 값을 꺼내지 않는다).
-docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env exec -T db psql -U "$BIDVECTOR_PERSISTENCE_USERNAME" -d bidvector -At -c 'select count(*) from opening_result'
+# 읽기 전용 — 행 수만 본다(행 값을 꺼내지 않는다). 리터럴로 적으면 `prod.env` 가 바뀌는 날 이 블록이
+# 거짓이 된다(바로 윗줄만 읽고 아래는 박아 두는 꼴을 만들지 않는다).
+REL_="$(cat /var/lib/bidvector-v2/current)"
+CFG="$(BIDVECTOR_RELEASE_TAG="$REL_" docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
+P="$(printf '%s' "$CFG" | jq -r .name)"
+PGUSER_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_USER')"
+PGDB_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_DB')"
+# **가드가 질의를 실제로 막는다**(§14.5 ④ 와 같은 사유) — 붙여넣는 셸에는 `set -e` 가 없으므로 질의를
+# `if … then … fi` 안에 둔다. 네 값 모두 비어 있지 않고 `null` 이 아닌지 같은 꼴로 본다.
+if [ -n "$REL_" ] && [ -n "$P" ] && [ "$P" != null ] \
+   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
+   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
+docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At -c 'select count(*) from opening_result'
+else
+  echo "반입 기록이나 compose 에서 프로젝트·DB 이름을 읽지 못했다 — 질의하지 않았다" >&2
+fi
 ```
 
 **⑤ 타이머 둘을 켠다.**
