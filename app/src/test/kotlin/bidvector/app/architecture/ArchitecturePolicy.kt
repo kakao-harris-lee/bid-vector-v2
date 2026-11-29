@@ -73,6 +73,15 @@ class ArchitecturePolicy private constructor(
     /** D-6A3-17(b) — app production 전체가 참조해도 되는 `adapters.ml` 타입 허용 목록. */
     val mlAllowedTypes: List<String> get() = list("app.ml.allowed-types")
 
+    /** M16/16C ⓘ — (참조자, `adapters.ml` 타입) 쌍의 허용 목록 — `"Referrer->Type"` 태. */
+    val mlAllowedPairs: List<Pair<String, String>> get() = pairs("app.ml.allowed-pairs")
+
+    /** M16/16C ⓙ — ML 분석 포트 타입 FQCN(패키지가 아니라 **구현 가능성**으로 판정하는 축). */
+    val mlPortType: String get() = value("app.ml.port-type")
+
+    /** M16/16C ⓙ — app 이 참조해도 되는 `MlAnalysisPort` 구현 타입 허용 목록(패키지 무관). */
+    val mlPortAllowedImpls: List<String> get() = list("app.ml.port-allowed-impls")
+
     /** D-6A3-25 — 평가·전략 포트 아홉(evaluation 여덟 + StrategyRepository) 호출 판정 대상 집합. */
     val portCallPorts: List<String> get() = list("app.port-call.ports")
 

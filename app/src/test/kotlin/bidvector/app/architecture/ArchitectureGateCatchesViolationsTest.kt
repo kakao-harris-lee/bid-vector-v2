@@ -266,6 +266,56 @@ class ArchitectureGateCatchesViolationsTest {
     }
 
     /**
+     * M16/16C ⓘ — 쌍 축은 **참조자마다** 열린다. 다른 클래스에 허용된 쌍이 있어도 이
+     * fixture 는 여전히 잡힐다 — 그것이 「한 집합으로 넓히지 않는다」(D-16C-3)는 문면의
+     * 실제 내용이다. 쌍이 전지 허용으로 샘는 구현(쌍의 오른짝만 보고 참조자를 무시)이면
+     * 이 단언이 초록이 된다.
+     */
+    @Test
+    fun `쌍 허용은 그 참조자에게만 열린다`() {
+        val pairForSomeoneElse =
+            setOf("${policy.packageRoot}.app.wiring.SomeOtherWiring" to "${policy.mlPackage}.GrpcBidPredictionGateway")
+
+        rules
+            .appMustOnlyReferenceMlTypes(
+                appRoot = "$fixtureRoot.app",
+                mlPackage = policy.mlPackage,
+                allowedTypes = policy.mlAllowedTypes.toSet(),
+                allowedPairs = pairForSomeoneElse,
+            ).mustReport("RogueMlGatewayReferencer", "GrpcBidPredictionGateway")
+    }
+
+    /**
+     * M16/16C 계약 갱신 ① ⓙ — **두 열 비교**다. [bidvector.archfixture.violating.app.
+     * RogueWorkflowAnalysisWirer]는 실 ML 분석(`OpportunityAnalysis`)을 쥐면서 `adapters.ml` 의
+     * 이름은 하나도 적지 않는다.
+     *
+     * 왼쪽 열(패키지 축)이 **0 건**임을 먼저 재고, 오른쪽 열(구현 가능성 축)이 비어 있지 않음을 잰다.
+     * 왼쪽을 재지 않으면 「새 규칙이 잡는다」가 「앞 규칙도 이미 잡았다」와 구별되지 않아, 새 규칙이
+     * 실제로 **더** 닫는지를 이 단언이 말하지 못한다.
+     */
+    @Test
+    fun `adapters ml 이름을 적지 않는 MlAnalysisPort 구현 배선은 패키지 축이 못 잡고 구현 축이 잡는다`() {
+        val byPackageAxis =
+            rules
+                .appMustOnlyReferenceMlTypes(
+                    appRoot = "$fixtureRoot.app",
+                    mlPackage = policy.mlPackage,
+                    allowedTypes = policy.mlAllowedTypes.toSet(),
+                ).details()
+                .filter { it.contains("RogueWorkflowAnalysisWirer") }
+
+        byPackageAxis.shouldBeEmpty()
+
+        rules
+            .appMlPortMustBeStructurallyClosed(
+                appRoot = "$fixtureRoot.app",
+                portTypeName = policy.mlPortType,
+                allowedImpls = policy.mlPortAllowedImpls.toSet(),
+            ).mustReport("RogueWorkflowAnalysisWirer", "OpportunityAnalysis")
+    }
+
+    /**
      * D-6A3-25(N6) — [bidvector.archfixture.violating.app.http.
      * RogueConcreteAdapterCaller]는 구체 구현 타입을 직접 호출해 포트 메서드에 닿는다.
      * 호출 지점의 owner 가 인터페이스가 아니라 구체 클래스라 이름 등식으로는 못 잡는 형태다.
@@ -305,17 +355,19 @@ class ArchitectureGateCatchesViolationsTest {
         mentioned: String,
         forbiddenTarget: String,
     ) {
-        val details =
-            flatMap { rule ->
-                rule
-                    .allowEmptyShould(true)
-                    .evaluate(violating)
-                    .failureReport.details
-            }
-        details
+        details()
             .filter { it.contains(mentioned) && it.contains(forbiddenTarget) }
             .shouldNotBeEmpty()
     }
+
+    /** 규칙 묶음이 fixture 루트에서 낸 위반 상세 전수 — 「잡혔다」와 「0 건이다」를 같은 자리에서 잰다. */
+    private fun List<ArchRule>.details(): List<String> =
+        flatMap { rule ->
+            rule
+                .allowEmptyShould(true)
+                .evaluate(violating)
+                .failureReport.details
+        }
 
     private infix fun List<ArchRule>.mustReport(mentioned: String) = mustReport(mentioned, "")
 }

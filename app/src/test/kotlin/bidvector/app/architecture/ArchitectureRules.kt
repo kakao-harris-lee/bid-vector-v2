@@ -248,13 +248,37 @@ class ArchitectureRules(
         appRoot: String,
         mlPackage: String,
         allowedTypes: Set<String>,
+        allowedPairs: Set<Pair<String, String>> = emptySet(),
     ): List<ArchRule> =
         listOf(
             noClasses()
                 .that()
                 .resideInAPackage("$appRoot..")
-                .should(referenceDisallowedInPackage(mlPackage, allowedTypes))
+                .should(referenceDisallowedInPackage(mlPackage, allowedTypes, allowedPairs))
                 .because("D-6A3-17(b) — app production 이 참조하는 adapters.ml 타입 집합은 허용 목록의 부분집합이다"),
+        )
+
+    /**
+     * M16/16C 계약 갱신 ① ⓙ — [appMustOnlyReferenceMlTypes] 와 **다른 축**이다. 저쪽은
+     * `adapters.ml` **패키지**를 보므로 그 패키지 밖의 [portTypeName] 구현을 보지 못한다:
+     * `workflow.evaluation.OpportunityAnalysis` 를 `@Bean` 으로 꽂고 협력자는 포트 인터페이스로
+     * 주입받으면 app 이 `adapters.ml` 의 이름을 하나도 적지 않고 실 분석을 배선할 수 있었다
+     * (`ArchitectureGateCatchesViolationsTest` 가 두 열로 잰다 — 앞 규칙 0 건 · 이 규칙 비어 있지 않음).
+     *
+     * 판정은 `isAssignableTo`(구현 타입 전부, classpath 계층 해석)라 **패키지와 무관**하다 —
+     * `notificationPortMustBeStructurallyClosed` 와 같은 조건자를 쓴다(중복 금지).
+     */
+    fun appMlPortMustBeStructurallyClosed(
+        appRoot: String,
+        portTypeName: String,
+        allowedImpls: Set<String>,
+    ): List<ArchRule> =
+        listOf(
+            noClasses()
+                .that()
+                .resideInAPackage("$appRoot..")
+                .should(referenceDisallowedImplementation(portTypeName, allowedImpls))
+                .because("M16/16C ⓙ — app production 이 참조하는 MlAnalysisPort 구현 집합은 허용 목록의 부분집합이다"),
         )
 
     /**
@@ -334,11 +358,19 @@ class ArchitectureRules(
             }
         }
 
+    /**
+     * M16/16C ⓘ — [allowed] 는 app **전지**에 걸리는 집합이고 [allowedPairs] 는 **(참조자, 대상)**
+     * 쌍이다. 그 둘을 한 집합으로 합치지 않는 것이 요점이다 — 합치는 수간 shadow 조립에만
+     * 여는 타입을 app 의 아무 클래스나 집을 수 있게 된다(「꺼짐의 집합」이 넓혀진다).
+     */
     private fun referenceDisallowedInPackage(
         packagePrefix: String,
         allowed: Set<String>,
+        allowedPairs: Set<Pair<String, String>> = emptySet(),
     ): ArchCondition<JavaClass> =
-        object : ArchCondition<JavaClass>("$packagePrefix 안의 허용 목록 밖 타입을 참조한다 (허용 ${allowed.size} 종)") {
+        object : ArchCondition<JavaClass>(
+            "$packagePrefix 안의 허용 목록 밖 타입을 참조한다 (전지 허용 ${allowed.size} 종 · 쌍 ${allowedPairs.size})",
+        ) {
             override fun check(
                 item: JavaClass,
                 events: ConditionEvents,
@@ -347,6 +379,7 @@ class ArchitectureRules(
                     .map { it.targetClass }
                     .filter { it.packageName == packagePrefix || it.packageName.startsWith("$packagePrefix.") }
                     .filter { it.fullName !in allowed }
+                    .filter { (item.fullName to it.fullName) !in allowedPairs }
                     .distinct()
                     .forEach { target ->
                         events.add(SimpleConditionEvent.satisfied(item, "${item.fullName} -> ${target.fullName}"))
