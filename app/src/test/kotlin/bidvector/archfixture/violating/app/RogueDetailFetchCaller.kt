@@ -1,7 +1,10 @@
 package bidvector.archfixture.violating.app
 
+import bidvector.procurement.AwardMethodAxis
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.DetailFetchDecision
 import bidvector.procurement.DetailFetchGates
+import bidvector.procurement.InstitutionalAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.decideDetailFetch
 import java.time.Instant
@@ -24,6 +27,9 @@ class RogueDetailFetchCaller {
             lastCheckedAt = null,
             now = now,
             gates = gates,
+            // M16/16A1 — 서명이 늘어 이 표본도 값을 넘긴다. 이 표본이 어기는 것은 **부르는 자리**이지
+            // 인자가 아니다(제도 축은 「묻지 않았다」로 둔다) — 게이트가 재는 축이 그대로다.
+            institutionalAxis = InstitutionalAxis(AwardMethodAxis.NotConsulted, BusinessDivision.CONSTRUCTION),
         )
 }
 

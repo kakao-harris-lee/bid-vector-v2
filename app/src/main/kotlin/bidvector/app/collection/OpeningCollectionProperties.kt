@@ -32,6 +32,17 @@ data class OpeningCollectionProperties(
      * 시작하고 표본이 다시 뽑힌다. 기본값도 두지 않는다 — 어느 실행의 상태인지를 실행자가 매번 댄다.
      */
     val runStateDir: String,
+    /**
+     * 상세 전 제도 거르기(M16/16A1 D-16A1-4) — **기본이 꺼짐이고, 꺼져 있으면 지금과 같은 거동이다.**
+     *
+     * 이 클래스의 「기본값이 하나도 없다」 규율에 예외를 두는 것이 아니다. 그 규율의 사유는 「코드가
+     * 안전한 기본값을 지어내면 운영자 승인 범위 밖의 실행이 조용히 가능해진다」인데, 이 값의 기본은
+     * **덜 하는** 쪽이라 승인 범위를 넓히지 못한다. 켜는 것만 설정이 요구된다.
+     *
+     * 되돌림은 이 값을 빼거나 `false` 로 주는 인자 하나다 — 원장에 결말 줄을 남기지 않으므로 끈 다음
+     * 실행이 걸렀던 공고를 **다시 부른다**. 켜짐·꺼짐은 끝 줄의 `prefilter=` 토큰이 말한다.
+     */
+    val detailPrefilter: Boolean = false,
 )
 
 private const val DEFAULT_SCSBID_BASE_URL = "https://apis.data.go.kr/1230000/as/ScsbidInfoService"
