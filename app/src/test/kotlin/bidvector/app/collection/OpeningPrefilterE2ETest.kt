@@ -45,7 +45,7 @@ class OpeningPrefilterE2ETest {
         // 걸릴 수 있는 공고 전부가 상세를 받았다 — 꺼진 거동은 거르기 **이전과 같다**.
         mock.reservePriceNotices.size shouldBe CENSUS_NOTICES
         val line = finishedLine()
-        line shouldContain "prefilter=NOT_CONSULTED"
+        line shouldContain "prefilter=DISABLED"
         line shouldContain "prefilteredNotices=0"
         line shouldContain "prefilteredAxes=0"
         line shouldContain "prefilterReasons=$ALL_REASONS_ZERO"
@@ -72,7 +72,7 @@ class OpeningPrefilterE2ETest {
             mock.formulaANotices.none { it.endsWith(suffix) } shouldBe true
         }
         val line = finishedLine()
-        line shouldContain "prefilter=CONSULTED"
+        line shouldContain "prefilter=ENABLED"
         line shouldContain "prefilteredNotices=$FILTERED_NOTICES"
         // 공고 하나가 축 셋·넷을 건너뛴다 — 두 수는 같을 수 없다(한 칸으로 접으면 폭포가 닫히지 않는다).
         line shouldContain "prefilteredAxes=$FILTERED_AXES"
@@ -139,7 +139,7 @@ class OpeningPrefilterE2ETest {
             reopened.reservePriceNotices.count { it.endsWith(suffix) } shouldBe 1
         }
         reopened.reservePriceNotices.size shouldBe FILTERED_NOTICES
-        finishedLine() shouldContain "prefilter=NOT_CONSULTED"
+        finishedLine() shouldContain "prefilter=DISABLED"
     }
 
     /** 공고 목록 갈래 — 낙찰방법명을 원문에 남긴다. 개찰 갈래는 **이 값을** 읽는다. */

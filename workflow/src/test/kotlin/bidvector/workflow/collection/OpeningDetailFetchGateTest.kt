@@ -244,7 +244,8 @@ class OpeningDetailFetchGateTest {
         repeat(2) { tally.record(axis, DetailFetchSkipReason.RecheckGateNotPassed(COLLECTION_NOW)) }
         tally.record(axis, DetailFetchSkipReason.AlreadyHeld)
 
-        tally.counts() shouldBe DetailSkipCounts(ageGate = 1, recheckGate = 2)
+        tally.counts() shouldBe
+            DetailSkipCounts(ageGate = 1, recheckGate = 2, institutionalAxes = 0, institutionalNotices = emptyMap())
     }
 
     /** 의도 줄만 남기고 죽는 기동 하나 — 예비가격 축에 끊긴 라운드가 남는다. */

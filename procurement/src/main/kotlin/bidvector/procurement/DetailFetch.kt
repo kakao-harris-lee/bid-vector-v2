@@ -75,8 +75,12 @@ internal const val NAMED_REQUIRES_VALUE = "방법명이 공백뿐이면 Named �
  * 선다). 읽는 행은 **가장 늦은 걷기**의 것이다(계약 갱신 ① — 스냅숏 조립이 목록 축에서 고르는 행과
  * 같다). 그 선택이 어긋나면 규칙 표가 본 값과 술어가 본 값이 갈린다(우회 ⓒ).
  *
- * 반환은 **요청한 공고 전부**를 덮는다 — 행을 찾지 못한 공고는 [AwardMethodAxis.NoNoticeRow] 다.
- * [AwardMethodAxis.NotConsulted] 는 내지 않는다: 그것은 **묻지 않은 실행**의 값이고, 묻는 실행만 이
+ * 반환은 **찾은 공고만** 담는다 — 공고 목록 행이 없는 공고는 **결과에 없다**(verifier r1 F-6 이
+ * 가른 자리: 앞 문면은 「전부를 덮는다」였고 구현은 그러지 않았다). 그 공고를
+ * [AwardMethodAxis.NoNoticeRow] 로 읽는 것은 부르는 쪽이고, 그 기본값을 두는 자리는 하나다
+ * (`ResolvedAwardMethods`) — fail-open 은 그래서 유지된다.
+ *
+ * [AwardMethodAxis.NotConsulted] 는 내지 않는다: 그것은 **꺼진 실행**의 값이고, 켜진 실행만 이
  * port 를 부른다.
  */
 interface AwardMethodSource {

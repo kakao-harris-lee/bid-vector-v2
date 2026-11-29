@@ -131,8 +131,14 @@ class OpeningCollectionE2ETest {
                 detailCalls = 0,
                 sampleUnseen = 0,
                 halted = null,
-                skipped = DetailSkipCounts(ageGate = 1, recheckGate = 2),
-                prefilter = InstitutionalPrefilterState.NOT_CONSULTED,
+                skipped =
+                    DetailSkipCounts(
+                        ageGate = 1,
+                        recheckGate = 2,
+                        institutionalAxes = 0,
+                        institutionalNotices = emptyMap(),
+                    ),
+                prefilter = InstitutionalPrefilterState.DISABLED,
             )
 
         openingFinishLine(report, openingExitCodeOf(report)) shouldContain "skippedAgeGate=1 skippedRecheckGate=2"

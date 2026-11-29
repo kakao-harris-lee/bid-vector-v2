@@ -34,7 +34,7 @@ class OpeningInstitutionalPrefilterTest {
 
         val report = fixture.run()
 
-        report.prefilter shouldBe InstitutionalPrefilterState.NOT_CONSULTED
+        report.prefilter shouldBe InstitutionalPrefilterState.DISABLED
         report.skipped.institutionalNotices shouldBe emptyMap()
         report.skipped.institutionalAxes shouldBe 0
         fixture.construction.reservePriceCalls shouldHaveSize SLOT_ROWS
@@ -59,7 +59,7 @@ class OpeningInstitutionalPrefilterTest {
 
         val report = fixture.run()
 
-        report.prefilter shouldBe InstitutionalPrefilterState.CONSULTED
+        report.prefilter shouldBe InstitutionalPrefilterState.ENABLED
         // 업무마다 넷 가운데 셋이 걸린다(1 소액수의 · 2 중소기업자간 · 3 협상) — 4 만 적격심사다.
         fixture.construction.reservePriceCalls shouldHaveSize 1
         fixture.construction.openingCompleteCalls shouldHaveSize 1

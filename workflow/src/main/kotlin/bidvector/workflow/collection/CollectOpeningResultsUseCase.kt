@@ -81,7 +81,7 @@ data class OpeningCollectionReport(
     val halted: OpeningCollectionHalt?,
     /** 조회 가치 술어가 **부르지 않기로 한** 축의 사유별 수(M6/G1-C03) — 회계의 한 칸이 잃는 사유다. */
     val skipped: DetailSkipCounts,
-    /** 이번 실행이 제도 축을 **물었는가**(M16/16A1) — 「꺼져서 0」과 「물었는데 0」을 가른다. */
+    /** 거르기가 **켜졌는가**(M16/16A1) — 「꺼져서 0」과 「켜졌는데 0」을 가른다. */
     val prefilter: InstitutionalPrefilterState,
 )
 
@@ -437,7 +437,8 @@ private fun lastCheckedOf(
         }.filterValues { it.isNotEmpty() }
 
 /** 아무것도 건너뛰지 않은 실행의 값 — 표본틀에서 멈춘 실행은 술어를 한 번도 부르지 않는다. */
-private val NO_SKIPS = DetailSkipCounts(ageGate = 0, recheckGate = 0, institutionalAxes = 0)
+private val NO_SKIPS =
+    DetailSkipCounts(ageGate = 0, recheckGate = 0, institutionalAxes = 0, institutionalNotices = emptyMap())
 
 /**
  * 멈춤의 관측(D-6G-59) — `partialNotice` 는 추측이 아니라 **본 것**이다: 이 공고의 축 중 하나라도

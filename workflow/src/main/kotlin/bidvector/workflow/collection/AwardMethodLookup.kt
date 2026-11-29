@@ -16,8 +16,12 @@ import bidvector.procurement.NoticeId
  */
 sealed interface AwardMethodLookup {
     /**
-     * 이번 실행이 제도 축을 **물었는가** — 보고가 이 값을 싣는다. 「꺼져서 0」과 「물었는데 0」은 다른
-     * 사실이고, 계수 하나로 접으면 「꺼진 줄 알았는데 켜진 실행」(위협 모델)을 줄에서 가릴 수 없다.
+     * **거르기가 켜졌는가** — 보고가 이 값을 싣는다. 「꺼져서 0」과 「켜졌는데 0」은 다른 사실이고,
+     * 계수 하나로 접으면 「꺼진 줄 알았는데 켜진 실행」(위협 모델)을 줄에서 가릴 수 없다.
+     *
+     * **「물었는가」가 아니다**(code-review r1 M4). 표본틀에서 멈춘 실행은 [resolve] 를 한 번도 부르지
+     * 않으므로 「물었는가」로 읽으면 그 자리에서 거짓이 된다. 이 값은 **스위치에서 나온다** — 그래서
+     * 켜짐을 숨기지 않고, 그것이 이 칸을 둔 이유다.
      */
     val state: InstitutionalPrefilterState
 
@@ -26,7 +30,7 @@ sealed interface AwardMethodLookup {
 
     /** 꺼짐 — 포트 호출 0. 모든 공고가 「묻지 않았다」다. */
     data object Disabled : AwardMethodLookup {
-        override val state: InstitutionalPrefilterState = InstitutionalPrefilterState.NOT_CONSULTED
+        override val state: InstitutionalPrefilterState = InstitutionalPrefilterState.DISABLED
 
         override fun resolve(noticeIds: List<NoticeId>): ResolvedAwardMethods =
             ResolvedAwardMethods(emptyMap(), AwardMethodAxis.NotConsulted)
@@ -39,17 +43,21 @@ sealed interface AwardMethodLookup {
     data class Enabled(
         val source: AwardMethodSource,
     ) : AwardMethodLookup {
-        override val state: InstitutionalPrefilterState = InstitutionalPrefilterState.CONSULTED
+        override val state: InstitutionalPrefilterState = InstitutionalPrefilterState.ENABLED
 
         override fun resolve(noticeIds: List<NoticeId>): ResolvedAwardMethods =
             ResolvedAwardMethods(source.awardMethodsOf(noticeIds), AwardMethodAxis.NoNoticeRow)
     }
 }
 
-/** 이번 실행이 제도 축을 물었는가(M16/16A1) — 끝 줄과 보고가 싣는 닫힌 어휘다. */
+/**
+ * 거르기가 **켜졌는가**(M16/16A1) — 끝 줄과 보고가 싣는 닫힌 어휘다. 어휘를 스위치의 뜻으로 적는다:
+ * 앞 판은 `CONSULTED`/`NOT_CONSULTED` 였고, 표본틀에서 멈춘 실행이 아무것도 묻지 않은 채
+ * `CONSULTED` 를 실어 그 이름이 거짓이었다(code-review r1 M4).
+ */
 enum class InstitutionalPrefilterState {
-    NOT_CONSULTED,
-    CONSULTED,
+    DISABLED,
+    ENABLED,
 }
 
 /**
