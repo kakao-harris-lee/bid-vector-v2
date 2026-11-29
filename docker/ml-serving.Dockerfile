@@ -130,10 +130,25 @@ LABEL org.bidvector.baseimage="python:3.12.16-slim-bookworm@sha256:6dd8b6dab6b3a
 # 무편집), 수정판 **1.5.4+dfsg2-5+deb12u1** 은 `bookworm-security` 에 있다(고정 베이스에서
 # `apt-cache policy` 의 Candidate 로 실측). 그래서 올리는 패키지와 하한 행 하나만 늘린다.
 #
-# 세 회차가 같은 처방으로 끝났다는 것이 **이 자리의 성질**을 말한다 — 이 베이스는 point release
-# 사이에 security pocket 으로만 고쳐지므로, 다음 회차도 이 RUN 에 행을 더하는 일이 된다. 그
-# 반복이 비용이 되는 날의 선택지(베이스 태그 상향·`apt-get upgrade` 전체·주인 지정)는 이 chore 의
-# 범위가 아니다 — `OPEN-CVE-APT-RUNBOOK-BRANCH` 가 그 주인 문제를 이미 들고 있다.
+# chore(2026-11-30) — `CVE-2026-85091`(HIGH, `zlib1g` 1:1.2.13.dfsg-1)이 **넷째로** 같은 자리를
+# 붉혔다(vuln DB 갱신 2026-11-29T19:07Z, 운영 release 생성의 취약점 게이트 — app·web·proxy 는 OK).
+# 앞 셋과 같은 실측 결과다 — 같은 태그의 최신 index `sha256:44cf1793…`(2026-11-24, 앞 회차와 **같은
+# index**)도 `zlib1g` **1:1.2.13.dfsg-1** 이고 `/etc/debian_version` 도 **12.15** 그대로라 베이스
+# 상향이 닫는 것이 0 이고(그 이미지에서 실측, `scan.os.name.ml-serving` 무편집), 수정판
+# **1:1.2.13.dfsg-1+deb12u1** 은 `bookworm-security` 에 있다(고정 베이스에서 `apt-cache policy` 의
+# Candidate 로 실측). 그래서 올리는 패키지와 하한 행 하나만 늘린다.
+#
+# 이 회차에 처음으로 **하한에 epoch(`1:`)이 들어온다**. `dpkg --compare-versions` 는 epoch 를 먼저
+# 비교하므로 그대로 옳고, 목록의 성분 구분은 공백이라 콜론이 섞여도 `set -- $floor` 가 갈리지
+# 않는다. 주의: epoch 를 빼고 `1.2.13.dfsg-1+deb12u1` 로 적으면 **거짓 초록**이다 — epoch 없는 쪽이
+# 0 으로 취급돼 설치판 `1:…` 이 언제나 그 하한 이상이 된다(위 ③ 의 `~` 와 달리 이쪽은 fail-open
+# 방향이다). 그래서 하한은 `dpkg-query` 가 내는 문자열 그대로 적는다.
+#
+# 네 회차가 같은 처방으로 끝났다는 것이 **이 자리의 성질**을 말한다 — 이 베이스는 point release
+# 사이에 security pocket 으로만 고쳐지므로, 다음 회차도 이 RUN 에 행을 더하는 일이 된다(앞 회차
+# 주석이 적은 이 예측이 그대로 맞았다). 그 반복이 비용이 되는 날의 선택지(베이스 태그 상향·
+# `apt-get upgrade` 전체·주인 지정)는 이 chore 의 범위가 아니다 —
+# `OPEN-CVE-APT-RUNBOOK-BRANCH` 가 그 주인 문제를 이미 들고 있다.
 #
 # **하한은 설치 인자가 아니라 `dpkg --compare-versions` 로 닫는다.** `apt-get install` 에는 apk 의
 # `'curl>=8.23.0-r0'` 같은 하한 문법이 없고 `pkg=<판>` 정확 고정뿐인데, 정확 고정은 security pocket
@@ -168,11 +183,12 @@ LABEL org.bidvector.baseimage="python:3.12.16-slim-bookworm@sha256:6dd8b6dab6b3a
 #    내려 적거나 상류 버전 성분만 비교한다.
 RUN set -eu; \
     apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1; \
+    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g; \
     for floor in 'apt 2.6.2 CVE-2026-109518' 'libapt-pkg6.0 2.6.2 CVE-2026-109518' \
                  'libpam0g 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-modules 1.5.2-6+deb12u3 CVE-2025-6020' \
                  'libpam-modules-bin 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-runtime 1.5.2-6+deb12u3 CVE-2025-6020' \
-                 'libzstd1 1.5.4+dfsg2-5+deb12u1 CVE-2026-124851'; do \
+                 'libzstd1 1.5.4+dfsg2-5+deb12u1 CVE-2026-124851' \
+                 'zlib1g 1:1.2.13.dfsg-1+deb12u1 CVE-2026-85091'; do \
         set -- $floor; \
         cur="$(dpkg-query -f '${Version}' -W "$1")"; \
         dpkg --compare-versions "$cur" ge "$2" \
