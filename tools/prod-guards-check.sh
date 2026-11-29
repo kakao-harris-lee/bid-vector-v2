@@ -1994,6 +1994,10 @@ _expect_log "bidvector.opening-collection.run-state-dir=${OP_IN_CONTAINER}" "개
 _expect_log "-v ${RSROOT}/opening/${OP_FIRST_WEEK}:${OP_IN_CONTAINER}" "개찰수집 — 붙임의 원천이 래퍼가 지은 주 디렉터리다"
 _expect_log "--name ${PROJ}-app-run-opening-collection" "개찰수집 — 일회 컨테이너 이름이 이 갈래의 것이다"
 _expect_log '--env-from-file ' "개찰수집 — 서비스 키는 그 통로 하나로만 간다"
+# 일회 컨테이너는 **운영 DB 자격**을 받으므로 HTTP·management 표면을 끈다 — 형제 셋이 가드로 못박은
+# 성질인데 개찰 둘에는 그 판이 없었다(cr r1 A-L3: 거동 결함이 아니라 **덮개 구멍** — 다음 편집이 그 줄을
+# 지워도 아무 판도 붉지 않았다).
+_expect_log '-e SPRING_MAIN_WEB_APPLICATION_TYPE=none' "개찰수집 — 러너 run 은 HTTP 표면을 끈다"
 # **붙임은 하나다** — 둘째 `-v` 가 생기면 여기서 선다.
 _op_mounts="$(grep -oE ' -v [^ ]+' "$SHIM_LOG" | grep -c '' || true)"
 if [ "$_op_mounts" = 1 ]; then
@@ -2270,6 +2274,7 @@ _expect_log '-Xmx3g' "개찰승격 — 힙을 그 호출에 싣는다"
 _expect_no_log 'ExitOnOutOfMemoryError' "개찰승격 — ExitOnOutOfMemoryError 를 **주지 않는다**(실측: OOM 이 종료 3 으로 나와 ALREADY_RUNNING 자리와 겹친다)"
 _expect_no_log '--env-from-file' "개찰승격 — 서비스 키 env 를 주지 않는다(조달청을 부르지 않는다)"
 _expect_log "--name ${PROJ}-app-run-opening-promote" "개찰승격 — 일회 컨테이너 이름이 이 갈래의 것이다"
+_expect_log '-e SPRING_MAIN_WEB_APPLICATION_TYPE=none' "개찰승격 — 러너 run 은 HTTP 표면을 끈다(cr r1 A-L3)"
 # **한도는 env 로 간다 — argv 가 아니다.** 그래서 가짜 docker 의 argv 에는 없어야 하고, 래퍼는 그 env 를
 # 준 해석에서도 설정 표면이 같은지 **한 번 더** 본다(검사한 것 == 도는 것).
 _expect_no_log 'BIDVECTOR_APP_MEM_LIMIT' "개찰승격 — 한도가 argv 에 실리지 않는다(compose 보간 통로다)"
