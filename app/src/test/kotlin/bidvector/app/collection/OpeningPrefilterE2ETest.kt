@@ -238,7 +238,7 @@ private const val FILTERED_SERVICE_NOTICES = 3
  * 건너뛴 **호출** 수 — 공사는 축 넷, 용역은 셋이다(A값은 공사만). 공고 수(7)와 다른 수인 것이 두
  * 계수를 가른 이유다. **위 상수들 뒤에 선다** — 최상위 프로퍼티는 선언 순서로 초기화된다.
  */
-private val FILTERED_AXES =
+private const val FILTERED_AXES =
     FILTERED_CONSTRUCTION_NOTICES * CONSTRUCTION_AXES + FILTERED_SERVICE_NOTICES * SERVICE_AXES
 
 private const val ALL_REASONS_ZERO =

@@ -135,7 +135,6 @@ internal class OpeningCollectionE2EHarness {
         paging: MockPagingMode = MockPagingMode(),
         reuseRunState: Boolean = false,
         now: Instant? = null,
-        /** 공고 목록 행의 낙찰방법명을 순번마다 바꾼다(M16/16A1) — 사전 거르기를 재는 판만 넣는다. */
         awardMethodNames: Map<Int, String> = emptyMap(),
         inspect: (ApplicationContext) -> Unit = {},
     ): Pair<List<Int>, MockOpeningKonepsHttp> {

@@ -157,12 +157,12 @@ internal fun institutionalExclusionOf(
     // 소진 `when` — 선언이 하나 늘면 컴파일이 이 자리를 가리킨다. 셋은 전부 거르지 않는다(fail-open).
     val name =
         when (val awardMethod = axis.awardMethod) {
-            AwardMethodAxis.NotConsulted -> return null
-            AwardMethodAxis.NoNoticeRow -> return null
-            AwardMethodAxis.NoMethodName -> return null
+            AwardMethodAxis.NotConsulted -> null
+            AwardMethodAxis.NoNoticeRow -> null
+            AwardMethodAxis.NoMethodName -> null
             is AwardMethodAxis.Named -> awardMethod.value
         }
-    return policy.rules.firstOrNull { rule -> rule.fires(name, axis.division) }?.exclusion
+    return name?.let { value -> policy.rules.firstOrNull { it.fires(value, axis.division) }?.exclusion }
 }
 
 /**

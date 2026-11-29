@@ -151,7 +151,7 @@ private val NOTICE_LIST_IDENTITY_SQL =
 private const val NOTICE_LIST_FETCH_SIZE = 500
 
 /** 원문 질의 — 가려진 관측 키만. 행 수가 표본 크기로 묶인다. */
-private val NOTICE_LIST_PAYLOAD_SQL =
+private const val NOTICE_LIST_PAYLOAD_SQL =
     """
     SELECT observation_key,
            payload_fields::text AS payload_fields
