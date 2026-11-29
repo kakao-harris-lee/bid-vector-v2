@@ -33,6 +33,18 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # 「옛 꼴이라 재지 않았다」로 공시한다.
 LEGACY_TABLE_CONTENT_DIGEST_FORM='sha256-wholetable/0'
 
+# **아는 꼴의 열거.** 비교는 아는 이름끼리만 판정한다 — 모르는 이름은 「비교 불가」로 접지 않고
+# **대상 오류(3)로 선다.** 접으면 둘이 열린다(2026-11-30 리뷰 B-M1): ① 꼴이 올라간 뒤 **옛
+# checkout** 의 이 스크립트로 그 백업을 복원하면 전 복원이 `0` 으로 끝나고, 내용 축을 재지 못했다는
+# 사실은 문면에만 남아 **완전 검증과 종료 코드가 구별되지 않는다** ② manifest 의 그 한 칸을 아무
+# 글자로 바꾸는 것만으로 내용 축이 꺼진다 — 옛 판에서 같은 변조(내용 해시 바꿔 적기)는 어긋남(1)으로
+# 시끄러웠다. 위협 모델이 백업 디렉터리 보유자를 빼므로 권한 상승은 아니지만 **침묵의 꼴이 늘어난다**.
+# 「2·3 은 잘 막은 것이 아니라 아무것도 재지 않은 것」이 이 저장소의 교리이고, 이 자리가 그것이다.
+#
+# 이름이 **세 자리**에 있다(이 열거 · `db-backup.sh` 의 `TABLE_CONTENT_DIGEST_FORM` ·
+# `db-rehearsal.sh` 의 기대 이름과 골든 값). 꼴을 올리는 변경은 그 넷을 같은 커밋에서 올린다.
+KNOWN_TABLE_CONTENT_DIGEST_FORMS=("$LEGACY_TABLE_CONTENT_DIGEST_FORM" 'sha256-rows-hex2bucket/1')
+
 _die() { echo "db-restore: $1" >&2; exit "${2:-1}"; }
 
 _usage() {
@@ -85,6 +97,15 @@ _table_content_digest_form() { # <manifest>
      'if (.digestForms | type) == "object" then (.digestForms.tableContent // $legacy) else $legacy end' "$1"
 }
 
+# 모르는 꼴이면 **판정이 서지 않았다** — 비교 불가로 접지 않고 대상 오류로 끝낸다(위 열거의 사유).
+_assert_known_digest_form() { # <꼴 이름> <역할> <manifest 경로>
+  local known
+  for known in "${KNOWN_TABLE_CONTENT_DIGEST_FORMS[@]}"; do
+    if [ "$1" = "$known" ]; then return 0; fi
+  done
+  _die "$2 manifest 의 표 내용 지문 꼴 '$1' 을 이 스크립트가 모른다 — 판정이 서지 않는다(아는 꼴: ${KNOWN_TABLE_CONTENT_DIGEST_FORMS[*]}). 그 백업을 뜬 release 의 checkout 에서 복원·대조한다: $3" 3
+}
+
 # `_compare` 는 **0 일치 · 1 어긋남 · 4 비교 불가**를 돌려주고, 꼴 이름 둘을 아래 두 변수에 남긴다
 # (호출자가 자기 문면을 짠다 — 복원 경로와 단독 `--compare` 가 같은 사실을 다르게 공시한다).
 COMPARE_EFORM=""
@@ -108,6 +129,8 @@ _compare() {
     || _die "원본 manifest 에서 표 내용 지문의 꼴을 읽지 못했다: $expected" 3
   COMPARE_AFORM="$(_table_content_digest_form "$actual")" \
     || _die "복원본 manifest 에서 표 내용 지문의 꼴을 읽지 못했다: $actual" 3
+  _assert_known_digest_form "$COMPARE_EFORM" "원본" "$expected"
+  _assert_known_digest_form "$COMPARE_AFORM" "복원본" "$actual"
   [ "$COMPARE_EFORM" = "$COMPARE_AFORM" ] || strip=true
 
   if ! findings="$(jq -rn \
