@@ -152,3 +152,13 @@ rollback: reports/evidence/m16/16c/rollback.md   # 마이그레이션은 표 신
   않는다). 주 키는 run · 계정 · 공고 키. append-only 트리거는 새 파일에서 건다. 보존 등록(1 년)과 스키마
   등식 test 들의 등재를 **같은 커밋**에서 한다.
 - `milestone-16.md` 의 16C·16D 문단을 이 계약의 꼴로 고친다(작업량 포트 구현·run 마다 짓는 팩토리는 사라졌다).
+
+## 계약 갱신 ② (2026-11-29)
+
+- in_scope 추가: `app/src/test/kotlin/bidvector/archfixture/violating/app/` — 게이트 음성 대조 fixture 신설 하나
+  (위반 포착 test 가 그 패키지 루트만 읽는다). 기존 fixture 무접촉.
+- 갱신 ① 의 「기존 구멍」 서술을 고친다: 다른 adapters 패키지의 중개자 경로는 축별 의존 게이트가 이미 막는다.
+  새 규칙이 닫는 것은 **app 이 workflow 의 실 분석 타입을 빈으로 꽂고 협력자를 포트로 주입받는 길**이다 —
+  app 이 `adapters.ml` 의 이름을 하나도 적지 않아 기존 규칙이 보지 못한다. 음성 대조는 두 열(앞 규칙 0 건 ·
+  새 규칙 비어 있지 않음)로 잰다.
+
