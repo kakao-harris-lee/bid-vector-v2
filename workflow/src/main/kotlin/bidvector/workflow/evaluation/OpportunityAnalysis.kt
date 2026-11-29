@@ -26,7 +26,6 @@ import bidvector.workflow.embedding.EmbedTextPort
 import bidvector.workflow.embedding.EmbedTextRequest
 import bidvector.workflow.embedding.EmbeddingOutcome
 import bidvector.workflow.event.CorrelationId
-import bidvector.workflow.prediction.BidPredictionOutcome
 import bidvector.workflow.prediction.BidPredictionPort
 import bidvector.workflow.prediction.CallBudget
 import bidvector.workflow.strategy.Clock
@@ -90,6 +89,14 @@ class OpportunityAnalysis internal constructor(
         DERIVATION_POLICY,
         PRIORITY_POLICY,
     )
+
+    /**
+     * 가격 경로의 **유일한 조립**(M16/16C D-16C-2) — 표본 port·예측 port·시계를 이 class 가 이미
+     * 쥐고 있으므로 새 주입 자리를 만들지 않는다. 정책은 넘기지 않는다: 이 경로는 `analyze` 가
+     * 한 번 해소한 값을 [PricePathStage.evaluate] 로 전달하고, 그 단계의 자기 정책 표는 shadow
+     * 입구([PricePathStage.probe])에서만 쓰인다.
+     */
+    private val pricePath = PricePathStage(samples, prediction, clock)
 
     override suspend fun analyze(
         account: AccountId,
@@ -255,66 +262,50 @@ class OpportunityAnalysis internal constructor(
         )
     }
 
-    /** scope.md ⑥ — `notice.baseAmount`가 없으면 예측 자체를 생략한다(D-4B6B-4). */
+    /**
+     * scope.md ⑥ — 가격 경로(표본 조회 → 예측 호출)는 [PricePathStage] **한 자리**이고(M16/16C
+     * D-16C-2) 이 함수는 그 결말 다섯을 사다리 입력으로 **번역**한다. 번역에서 셋이 같은 값으로
+     * 접힌다(기초금액 부재 · 측정 불가 · 예측 미가용) — 사다리는 「점수가 없다」만 필요하기
+     * 때문이다. 접기 전의 사실이 필요한 소비자(shadow 기록)는 [PricePathStage.probe] 를 지난다.
+     *
+     * 이 자리가 `private` 인 것이 설계 검토 우회 ⓐ 의 구조적 차단이다 — [PricePathOutcome] 을
+     * [MlAnalysisOutcome] 쪽으로 옮기는 함수가 이 class 밖에 없다.
+     */
     private suspend fun predictionFacts(
         notice: Notice,
         policies: ResolvedPolicies,
         capacityScore: UnitScore,
         correlationId: CorrelationId,
-    ): PredictionComponents {
-        val resolvedBaseAmount = notice.baseAmount ?: return absentPair(MlUnavailableReason.ScoreNotProvided)
-        // detekt ReturnCount(≤2) — 표본 공급 Unavailable 분기를 예측 호출 분기와 같은 when 안에
-        // 스마트캐스트로 접는다(두 번째이자 마지막 return).
-        return when (val supply = competitionSampleSupplyFor(notice, policies)) {
-            is CompetitionSampleSupply.Unavailable -> {
-                absentPairForUnavailableSupply(supply)
+    ): PredictionComponents =
+        when (val outcome = pricePath.evaluate(notice, policies.pricePath(), correlationId)) {
+            PricePathOutcome.BaseAmountAbsent -> {
+                absentPair(MlUnavailableReason.ScoreNotProvided)
             }
 
-            is CompetitionSampleSupply.Supplied -> {
-                val baseAmount = resolvedBaseAmount.amount
-                val request =
-                    predictionRequestFor(resolvedBaseAmount, notice, policies, correlationId, supply.samples)
-                val budget = CallBudget(policies.opportunity.predictionBudget)
-                when (val outcome = prediction.predict(request, budget)) {
-                    is BidPredictionOutcome.Unavailable -> {
-                        absentPair(outcome.reason)
-                    }
+            is PricePathOutcome.SamplesUnavailable -> {
+                absentPairForUnavailableSupply(outcome.supply)
+            }
 
-                    is BidPredictionOutcome.Unmeasurable -> {
-                        absentPair(MlUnavailableReason.ScoreNotProvided)
-                    }
+            is PricePathOutcome.PredictionUnavailable -> {
+                absentPair(outcome.reason)
+            }
 
-                    is BidPredictionOutcome.Predicted -> {
-                        predictedFacts(outcome, baseAmount, notice, policies, capacityScore, supply.excluded)
-                    }
-                }
+            // (D-4D4-1) — 「측정 불가」는 점수 부재로 접힌다. 그 사유는 사다리 입력이 아니다.
+            is PricePathOutcome.Unmeasurable -> {
+                absentPair(MlUnavailableReason.ScoreNotProvided)
+            }
+
+            is PricePathOutcome.Predicted -> {
+                predictedFacts(
+                    outcome.predicted,
+                    outcome.baseAmount.amount,
+                    notice,
+                    policies,
+                    capacityScore,
+                    outcome.excluded,
+                )
             }
         }
-    }
-
-    /**
-     * (D-4B7-3·9) — 대상 공고에 공종이 없으면 조회 자체를 하지 않고 표본 0건으로
-     * 접는다(값을 지어내지 않는다 — 조회 축[CompetitionSampleQuery.categoryCode]이 필수라
-     * 지을 값이 없다). 공종이 있으면 port로 넘긴다 — 자격 판정은 port 구현(어댑터)이
-     * `SampleEligibility`를 불러 진다(D-4B7-4).
-     */
-    private fun competitionSampleSupplyFor(
-        notice: Notice,
-        policies: ResolvedPolicies,
-    ): CompetitionSampleSupply {
-        val categoryCode =
-            notice.businessCategory?.code
-                ?: return CompetitionSampleSupply.Supplied(samples = emptyList(), excluded = emptyMap())
-        val query =
-            CompetitionSampleQuery(
-                categoryCode = categoryCode,
-                excludeNoticeId = notice.id,
-                asOf = clock.now(),
-                windowDays = policies.opportunity.sampleWindowDays,
-                limit = policies.opportunity.maxSamples,
-            )
-        return samples.samplesFor(query)
-    }
 }
 
 /**
@@ -355,6 +346,12 @@ internal data class ResolvedPolicies(
     /** DEC-10 — 게시 하한율 신뢰 밴드. 다른 정책 slot 과 같은 자리에서 한 번 해소한다. */
     val floorTrust: Resolution.Resolved<PublishedFloorTrustPolicyData>,
 )
+
+/**
+ * 다섯 slot 중 **가격 경로가 읽는 둘**을 떠낸다(M16/16C) — 해소를 다시 하지 않는다. 남은 셋은
+ * 예측 응답 뒤의 파생(derivation · priority · floorTrust)이 쓰므로 그 단계에 넘길 이유가 없다.
+ */
+internal fun ResolvedPolicies.pricePath(): PricePathPolicies = PricePathPolicies(opportunity, provenancePolicy)
 
 private fun <T> resolvedOrNull(
     policy: EffectiveDatedPolicy<T>,
