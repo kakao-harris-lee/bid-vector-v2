@@ -2191,6 +2191,19 @@ _op_marker_case 2 2 no "$OP_HALT_QUOTA"
 # 맨 부분 문자열이 아니다). 접두를 붙여 둔다.
 _op_marker_case 0 0 yes "${OP_LOG_PREFIX}opening-collection finished frame=1 truncation=AccessBlocked budgetLimit=TOTAL exit=0"
 
+# **ANSI 가 낀 꼴은 맞추지 못한다 — 그것이 `-T` 를 넣은 사유다**(cr r2 A-R2-2). Spring 의 기본 패턴은
+# 메시지 경계를 `%clr(:){faint}` 로 싣는다(실측: `spring-boot` jar 의 `logback/defaults.xml`) — ANSI 가
+# 켜지면 구분자 바이트가 이스케이프로 싸여 `: ` 가 메시지 앞에 서지 않고 판독이 **한 줄도** 맞추지 못한다.
+# 아래 둘은 **그 사실의 기록**이다: 이 꼴이 오면 차단도 총 상한도 2 로 흐른다. 래퍼는 그 입력(TTY)을
+# `-T` 로 없앴고 그 플래그가 실리는지는 바로 아래에서 argv 로 잰다. 이스케이프의 **꼴**만 쓰고 바이트를
+# 단언하지 않는다 — 이 둘이 8·9 로 바뀌면 앵커가 ANSI 를 견디게 된 것이고, 그때 이 기록을 고친다.
+OP_LOG_PREFIX_ANSI="$(printf '2026-11-29T00:31:02.117Z \033[32m INFO\033[0;39m 1 \033[2m---\033[0;39m [           main] \033[36mb.a.collection.OpeningCollectionRunner\033[0;39m  \033[2m:\033[0;39m ')"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX_ANSI}${OP_HALT_BLOCKED}"
+_op_marker_case 2 2 no "${OP_LOG_PREFIX_ANSI}${OP_HALT_TOTAL}"
+# **`-T` 가 실리는가** — 위 창의 입력을 없애는 자리다. argv 로 잰다(양성 run 을 먼저 돌린다).
+_op_marker_case 0 0 yes
+_expect_log 'run --rm -T --no-deps' "개찰수집 — 일회 run 이 의사 TTY 를 주지 않는다(-T) — ANSI 가 판독 앵커를 깨는 입력을 없앤 자리다"
+
 # **문면 의존을 등식으로 잠근다** — 래퍼가 읽는 어휘가 **러너 소스에 있는가**. 러너가 그 문면을 바꾸면
 # 여기서 선다(래퍼의 판독이 조용히 공허해지는 길을 닫는다).
 OP_LINES_KT=app/src/main/kotlin/bidvector/app/collection/OpeningCollectionLines.kt
@@ -2386,6 +2399,9 @@ _op_promoted_case() { # <러너 종료 코드> <기대 래퍼 코드> <완결 �
   fi
 }
 _op_promoted_case 0 0 yes yes
+# **승격의 일회 run 도 의사 TTY 를 주지 않는다**(cr r2 A-R2-2) — 이 래퍼는 출력을 판독하지 않지만 두
+# 래퍼가 같은 꼴이어야 「검사한 것 == 도는 것」을 레인마다 따로 따지지 않는다.
+_expect_log 'run --rm -T --no-deps' "개찰승격 — 일회 run 이 의사 TTY 를 주지 않는다(-T)"
 # **수집이 아직 그 주를 돌고 있으면 세우지 않는다** — 내일 더 올릴 행이 있다.
 _op_promoted_case 0 0 no no
 _op_promoted_case 2 2 yes no
