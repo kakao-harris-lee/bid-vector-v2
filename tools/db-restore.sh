@@ -41,8 +41,9 @@ LEGACY_TABLE_CONTENT_DIGEST_FORM='sha256-wholetable/0'
 # 시끄러웠다. 위협 모델이 백업 디렉터리 보유자를 빼므로 권한 상승은 아니지만 **침묵의 꼴이 늘어난다**.
 # 「2·3 은 잘 막은 것이 아니라 아무것도 재지 않은 것」이 이 저장소의 교리이고, 이 자리가 그것이다.
 #
-# 이름이 **세 자리**에 있다(이 열거 · `db-backup.sh` 의 `TABLE_CONTENT_DIGEST_FORM` ·
-# `db-rehearsal.sh` 의 기대 이름과 골든 값). 꼴을 올리는 변경은 그 넷을 같은 커밋에서 올린다.
+# 이름은 **세 파일 · 네 자리**에 있다(이 열거 · `db-backup.sh` 의 `TABLE_CONTENT_DIGEST_FORM` ·
+# `db-rehearsal.sh` 의 기대 이름 **과** 그 절의 골든 유도). 꼴을 올리는 변경은 그 넷을 같은 커밋에서
+# 올린다 — 골든이 그 가운데 **계산**을 잡는 자리다.
 KNOWN_TABLE_CONTENT_DIGEST_FORMS=("$LEGACY_TABLE_CONTENT_DIGEST_FORM" 'sha256-rows-hex2bucket/1')
 
 _die() { echo "db-restore: $1" >&2; exit "${2:-1}"; }
@@ -51,7 +52,7 @@ _usage() {
   cat >&2 <<'USAGE'
 usage: tools/db-restore.sh <backup-dir> <container> <image> <database> <run-label>
        tools/db-restore.sh --compare <expected-manifest> <actual-manifest> [<ignore-csv>]
-                           # 0 일치 · 1 어긋남 · 4 비교 불가(표 내용 지문의 꼴이 다르다)
+                           # 0 일치 · 1 어긋남 · 3 판정 불가(모르는 지문 꼴) · 4 비교 불가(꼴이 다르다)
   <backup-dir>  tools/db-backup.sh 가 만든 디렉터리(roles.sql·db.dump·manifest.json)
   <container>   복원 대상 컨테이너 이름. 있으면 <run-label> 라벨이 맞아야 하고, 없으면 만든다
   <image>       대상 컨테이너를 만들 때 쓸 postgres 이미지(원본과 같은 참조를 준다)
