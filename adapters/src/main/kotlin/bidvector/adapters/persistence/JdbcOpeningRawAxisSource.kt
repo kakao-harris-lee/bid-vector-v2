@@ -105,8 +105,8 @@ class JdbcOpeningRawAxisSource(
     ): IdentifiedSample =
         prepareStatement(SAMPLE_IDENTITY_SQL).use { statement ->
             statement.fetchSize = OBSERVATION_FETCH_SIZE
-            statement.setArray(1, openingAxisArray())
-            statement.setTimestamp(2, Timestamp.from(collectedSince))
+            statement.setArray(ELIGIBLE_PARAM_AXES, openingAxisArray())
+            statement.setTimestamp(ELIGIBLE_PARAM_SINCE, Timestamp.from(collectedSince))
             statement.executeQuery().use { rows -> sampleIdentitiesOf(rows, inSample) }
         }
 
@@ -117,10 +117,10 @@ class JdbcOpeningRawAxisSource(
         if (rawIds.isEmpty) return EligibleRows(emptyList(), unkeyedRows = 0)
         return prepareStatement(ELIGIBLE_SQL).use { statement ->
             statement.fetchSize = OBSERVATION_FETCH_SIZE
-            statement.setArray(1, openingAxisArray())
-            statement.setTimestamp(2, Timestamp.from(collectedSince))
-            statement.setArray(3, createArrayOf("text", rawIds.numbers.toTypedArray()))
-            statement.setArray(4, createArrayOf("text", rawIds.rounds.toTypedArray()))
+            statement.setArray(ELIGIBLE_PARAM_AXES, openingAxisArray())
+            statement.setTimestamp(ELIGIBLE_PARAM_SINCE, Timestamp.from(collectedSince))
+            statement.setArray(ELIGIBLE_PARAM_NUMBERS, createArrayOf("text", rawIds.numbers.toTypedArray()))
+            statement.setArray(ELIGIBLE_PARAM_ROUNDS, createArrayOf("text", rawIds.rounds.toTypedArray()))
             statement.executeQuery().use(::groupRows)
         }
     }
@@ -160,14 +160,17 @@ private fun sampleIdentitiesOf(
         val rawNumber = rows.getString("notice_number")
         val rawRound = rows.getString("notice_round")
         val id = noticeIdOfRaw(rawNumber, rawRound)
-        if (id == null) {
-            unkeyed += rows.getInt("row_count")
-            continue
+        // 세 갈래를 한 자리에 둔다(`continue` 둘로 흩지 않는다): 키가 서지 않는 쌍은 **행 수로** 세고,
+        // 표본 밖은 아무것도 하지 않고, 표본 안은 **원문 글자**를 다음 걸음의 인자로 모은다(정규화한
+        // 값으로 되묻으면 그 칸과 맞지 않는다).
+        when {
+            id == null -> unkeyed += rows.getInt("row_count")
+            inSample(id) -> {
+                numbers += requireNotNull(rawNumber)
+                rounds += requireNotNull(rawRound)
+            }
+            else -> Unit
         }
-        if (!inSample(id)) continue
-        // 질의에 넘기는 것은 **원문 글자**다 — 정규화한 값으로 되묻으면 그 칸과 맞지 않는다.
-        numbers += requireNotNull(rawNumber)
-        rounds += requireNotNull(rawRound)
     }
     return IdentifiedSample(RawNoticeIds(numbers, rounds), unkeyed)
 }
@@ -262,6 +265,16 @@ private const val COUNT_EXCLUDED_SQL =
       FROM raw_observation
      WHERE source_endpoint = ANY(?)
     """
+
+/**
+ * 두 질의의 **자리 인자** — SQL 의 `?` 순서와 한 자리에서 맞춘다. 수를 그 자리에 박으면 배열 둘이
+ * 맞바뀌어 꽂히는 편집(공고번호 배열이 차수 자리로)이 컴파일을 지나고, 그 run 은 **조용히 0 행**을
+ * 읽는다(쌍 비교가 아무것도 맞추지 못한다). 이름이 그 맞바꿈을 읽는 사람에게 보이게 한다.
+ */
+private const val ELIGIBLE_PARAM_AXES = 1
+private const val ELIGIBLE_PARAM_SINCE = 2
+private const val ELIGIBLE_PARAM_NUMBERS = 3
+private const val ELIGIBLE_PARAM_ROUNDS = 4
 
 /**
  * 적격 조건 — 식별 걸음과 적격 걸음이 **같은 글자**를 쓴다. 조건이 갈리면 식별 걸음이 센 행과 적격
