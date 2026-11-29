@@ -44,7 +44,8 @@ LEGACY_TABLE_CONTENT_DIGEST_FORM='sha256-wholetable/0'
 # 이름은 **세 파일 · 네 자리**에 있다(이 열거 · `db-backup.sh` 의 `TABLE_CONTENT_DIGEST_FORM` ·
 # `db-rehearsal.sh` 의 기대 이름 **과** 그 절의 골든 유도). 꼴을 올리는 변경은 그 넷을 같은 커밋에서
 # 올린다 — 골든이 그 가운데 **계산**을 잡는 자리다.
-KNOWN_TABLE_CONTENT_DIGEST_FORMS=("$LEGACY_TABLE_CONTENT_DIGEST_FORM" 'sha256-rows-hex2bucket/1')
+CURRENT_TABLE_CONTENT_DIGEST_FORM='sha256-rows-hex2bucket/1'
+KNOWN_TABLE_CONTENT_DIGEST_FORMS=("$LEGACY_TABLE_CONTENT_DIGEST_FORM" "$CURRENT_TABLE_CONTENT_DIGEST_FORM")
 
 _die() { echo "db-restore: $1" >&2; exit "${2:-1}"; }
 
@@ -107,6 +108,37 @@ _assert_known_digest_form() { # <꼴 이름> <역할> <manifest 경로>
   _die "$2 manifest 의 표 내용 지문 꼴 '$1' 을 이 스크립트가 모른다 — 판정이 서지 않는다(아는 꼴: ${KNOWN_TABLE_CONTENT_DIGEST_FORMS[*]}). 그 백업을 뜬 release 의 checkout 에서 복원·대조한다: $3" 3
 }
 
+# **선언과 모양이 함께 가야 한다**(2026-11-30 리뷰 R2-L1). 아는 이름만 받는 것으로는 꼴 칸을 **지우거나**
+# null·비객체로 두거나 **옛 이름을 명시**해 「옛 꼴」이라고 주장하는 길이 남는다 — 그 네 꼴 모두 표별 칸은
+# 새 이름(`contentDigest`)인 채로 내용 축을 끄고 4(전 복원 0)를 낸다. 그런 manifest 는 **어떤 백업도
+# 만들 수 없다**: 꼴마다 표별 칸의 이름이 하나로 정해져 있다. 그래서 선언과 모양이 어긋나면 비교 불가로
+# 접지 않고 **판정 불가(3)** 로 끝낸다. 진짜 옛 백업은 표별 칸이 옛 이름이므로 그대로 선다(실측: base
+# 스크립트로 뜬 백업의 전 복원이 이 검사 앞과 뒤에서 모두 0).
+_table_digest_key_for_form() { # <꼴 이름>
+  case "$1" in
+    "$LEGACY_TABLE_CONTENT_DIGEST_FORM") printf 'contentSha256' ;;
+    "$CURRENT_TABLE_CONTENT_DIGEST_FORM") printf 'contentDigest' ;;
+    *) return 1 ;;
+  esac
+}
+
+_assert_digest_shape() { # <꼴 이름> <역할> <manifest 경로>
+  local want other bad
+  want="$(_table_digest_key_for_form "$1")" \
+    || _die "$2 manifest 의 꼴 '$1' 에 대응하는 표별 칸 이름을 모른다 — 판정이 서지 않는다: $3" 3
+  if [ "$want" = 'contentSha256' ]; then other='contentDigest'; else other='contentSha256'; fi
+  # 표가 없는 manifest(빈 `tables`)는 셀 것이 없어 통과한다 — 그 경우는 적법하다.
+  bad="$(jq -r --arg want "$want" --arg other "$other" '
+      ((.measurements.tables // {}) | to_entries
+       | map(select((.value | type) == "object")
+             | select(((.value | has($want)) | not) or (.value | has($other)))
+             | .key)
+       | join(", "))' "$3")" \
+    || _die "$2 manifest 의 표별 칸 모양을 읽지 못했다: $3" 3
+  [ -z "$bad" ] \
+    || _die "$2 manifest 가 지문 꼴 '$1' 을 선언했는데 표별 칸이 그 꼴의 모양이 아니다($bad — '$want' 가 없거나 '$other' 가 있다) — 어떤 백업도 이런 모양을 만들지 않는다. 판정이 서지 않는다: $3" 3
+}
+
 # `_compare` 는 **0 일치 · 1 어긋남 · 4 비교 불가**를 돌려주고, 꼴 이름 둘을 아래 두 변수에 남긴다
 # (호출자가 자기 문면을 짠다 — 복원 경로와 단독 `--compare` 가 같은 사실을 다르게 공시한다).
 COMPARE_EFORM=""
@@ -132,6 +164,8 @@ _compare() {
     || _die "복원본 manifest 에서 표 내용 지문의 꼴을 읽지 못했다: $actual" 3
   _assert_known_digest_form "$COMPARE_EFORM" "원본" "$expected"
   _assert_known_digest_form "$COMPARE_AFORM" "복원본" "$actual"
+  _assert_digest_shape "$COMPARE_EFORM" "원본" "$expected"
+  _assert_digest_shape "$COMPARE_AFORM" "복원본" "$actual"
   [ "$COMPARE_EFORM" = "$COMPARE_AFORM" ] || strip=true
 
   if ! findings="$(jq -rn \
