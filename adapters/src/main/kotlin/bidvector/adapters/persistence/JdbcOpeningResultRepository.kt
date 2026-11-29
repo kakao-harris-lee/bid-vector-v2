@@ -58,11 +58,7 @@ class JdbcOpeningResultRepository(
             outcome
         }
 
-    override fun find(id: NoticeId): OpeningResult? =
-        dataSource.connection.use { connection ->
-            val parent = connection.queryNoticeScoped(Sql.SELECT_OPENING_RESULT, id) { rs -> rs.toOpeningResult(id) }
-            parent?.copy(reservePrices = connection.selectReservePrices(id))
-        }
+    override fun find(id: NoticeId): OpeningResult? = selectOpeningResult(dataSource, id)
 
     private fun persistReservePrices(
         connection: Connection,
@@ -79,17 +75,19 @@ class JdbcOpeningResultRepository(
         }
     }
 
-    private fun Connection.selectReservePrices(id: NoticeId): List<OpeningReservePriceRow> =
-        prepareStatement(Sql.SELECT_OPENING_RESERVE_PRICES).use { statement ->
-            statement.setString(1, id.number.value)
-            statement.setString(2, id.round.value)
-            statement.executeQuery().use { rs ->
-                val rows = mutableListOf<OpeningReservePriceRow>()
-                while (rs.next()) rows += rs.toReservePriceRow()
-                rows
-            }
-        }
 }
+
+/** 복원의 한 자리([selectOpeningResult])가 쓰는 예비가 묶음 조회 — 자리를 그 함수 옆으로 옮겼다. */
+private fun Connection.selectReservePrices(id: NoticeId): List<OpeningReservePriceRow> =
+    prepareStatement(Sql.SELECT_OPENING_RESERVE_PRICES).use { statement ->
+        statement.setString(1, id.number.value)
+        statement.setString(2, id.round.value)
+        statement.executeQuery().use { rs ->
+            val rows = mutableListOf<OpeningReservePriceRow>()
+            while (rs.next()) rows += rs.toReservePriceRow()
+            rows
+        }
+    }
 
 private fun bindReservePriceRow(
     statement: PreparedStatement,
@@ -256,3 +254,17 @@ private fun ResultSet.toOpeningBaseAmount(): BaseAmount? {
         )
     return BaseAmount(won.toLong(), currency, vat, provenance)
 }
+
+/**
+ * 개찰 결과 복원의 **유일한 자리**(M16/16C 계약 갱신 ⑤) — 저장소와 읽기 전용 구현
+ * ([JdbcOpeningResultReader])이 이 함수를 함께 쓴다. 사본을 두지 않는 이유는 복원이 부모 행 +
+ * 예비가 묶음 **둘**을 맞추는 일이고, 두 벌이 되면 한쪽만 고쳐지는 날 두 경로가 다른 값을 낸다.
+ */
+internal fun selectOpeningResult(
+    dataSource: DataSource,
+    id: NoticeId,
+): OpeningResult? =
+    dataSource.connection.use { connection ->
+        val parent = connection.queryNoticeScoped(Sql.SELECT_OPENING_RESULT, id) { rs -> rs.toOpeningResult(id) }
+        parent?.copy(reservePrices = connection.selectReservePrices(id))
+    }

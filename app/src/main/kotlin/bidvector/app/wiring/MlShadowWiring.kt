@@ -2,8 +2,8 @@ package bidvector.app.wiring
 
 import bidvector.adapters.ml.MlShadowHandle
 import bidvector.adapters.ml.openMlShadow
-import bidvector.adapters.persistence.JdbcNoticeRepository
-import bidvector.adapters.persistence.JdbcOpeningResultRepository
+import bidvector.adapters.persistence.JdbcNoticeReader
+import bidvector.adapters.persistence.JdbcOpeningResultReader
 import bidvector.workflow.strategy.Clock
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -42,10 +42,12 @@ data class MlShadowProperties(
  *
  * 내는 빈은 [MlShadowHandle] 하나다. 그 손잡이가 주는 분석기는 **포트 타입**이고 구현 타입은
  * `adapters.ml` 의 `internal` 이라 이 조립이 이름을 적을 수 없다 — 안쪽(자리지킴)을 꽂을 자리가
- * 애초에 없다(설계 검토 우회 ⓑ). 판정 경로가 타입으로 주입받는 `MlAnalysisPort` 는
- * `EvaluationWiring` 의 `@Primary` 빈 하나로 고정이고, 이 손잡이는 **정확한 타입으로만** 꺼내진다
- * (`EvaluationCommitWiring` 의 `ObjectProvider`) — 평가 **커밋** run 에만 걸고 HTTP 경로에는
- * 걸지 않는다는 결정이 그 자리에 산다.
+ * 애초에 없다(설계 검토 우회 ⓑ).
+ *
+ * **손잡이는 포트가 아니다.** 그래서 shadow 가 켜져도 `MlAnalysisPort` 빈은 여전히
+ * `EvaluationWiring` 의 것 하나이고(타입 주입이 모호해지지 않는다 — `@Primary` 가 필요 없다),
+ * 손잡이를 꺼내는 자리는 커밋 조립 **하나**다(nullable 인자 — 꺼짐이면 `null`). 평가 **커밋** run
+ * 에만 걸고 HTTP 경로에는 걸지 않는다는 결정이 그 자리에 산다.
  *
  * ## 채널 수명
  *
@@ -53,13 +55,15 @@ data class MlShadowProperties(
  * 남으면 프로세스가 매달린다. 채널 자체는 손잡이 안에 있고 이 조립은 그것을 보지 않는다
  * (`io.grpc` 가 app 모듈의 의존이 되지 않는다).
  *
- * ## 저장소 둘을 여기서 짓는 이유
+ * ## 읽기 전용 구현 둘을 여기서 짓는 이유
  *
- * 표본 조회 어댑터는 `procurement` 의 포트 둘을 받고 그 구현은 `adapters.persistence` 다 —
+ * 표본 조회 어댑터는 `procurement` 의 **읽기** 포트 둘을 받고 그 구현은 `adapters.persistence` 다 —
  * `adapters.ml` 은 그 패키지를 참조할 수 없다(그 축의 의존 게이트). 그래서 구현 둘만 조립 근이
- * 짓는다. 공유 빈이 아니다: `JdbcNoticeRepository` 는 `CollectionWiring`,
- * `JdbcOpeningResultRepository` 는 `OpeningPromotionWiring` 이 각자 자기 조립 안에서 짓는다 —
- * 같은 관례를 따른다.
+ * 짓는다. 공유 빈이 아니다(저장소 구현들도 각자 자기 조립 안에서 지어진다 — 같은 관례).
+ *
+ * **쓰기 능력이 이 배선에 들어오지 않는다**(계약 갱신 ⑤): 짓는 것이 저장소가 아니라 읽기 전용
+ * 구현이므로 `persist` 를 부를 수 있는 값이 이 파일에 **존재하지 않는다**. 앞 판은 저장소를 지어
+ * 넘겼고 「부르지 않는다」를 호출 꼴로 세야 했다 — 그 셈이 닫히지 않아(r1 F1/A-H1) 구성으로 바꿨다.
  */
 @Configuration
 @ConditionalOnProperty(prefix = "bidvector.ml.shadow", name = ["enabled"], havingValue = "true")
@@ -76,8 +80,11 @@ open class MlShadowWiring {
             // 기본값으로 접지 않는다(지어낸 주소는 조용한 전량 미가용을 만든다).
             address = requireNotNull(properties.address) { "shadow 주소가 없다" },
             dataSource = dataSource,
-            notices = JdbcNoticeRepository(dataSource),
-            openings = JdbcOpeningResultRepository(dataSource),
+            // **읽기 전용 구현**이다(계약 갱신 ⑤) — 쓰기 멤버가 없는 타입이라 이 배선도, 넘겨받는
+            // 쪽도 그 저장소에 쓸 능력이 없다. 그래서 7C⑤ 의 「canonical 개찰 저장소를 만드는
+            // production 자리는 승격 배선 하나」가 **그대로 선다**(이쪽은 그 저장소가 아니다).
+            notices = JdbcNoticeReader(dataSource),
+            openings = JdbcOpeningResultReader(dataSource),
             clock = clock,
         )
 }

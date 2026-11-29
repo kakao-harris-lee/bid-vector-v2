@@ -5,9 +5,9 @@ import bidvector.decision.ProvenancePolicyData
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
-import bidvector.procurement.NoticeRepository
+import bidvector.procurement.NoticeReader
 import bidvector.procurement.OpeningResult
-import bidvector.procurement.OpeningResultRepository
+import bidvector.procurement.OpeningResultReader
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.CompetitionSamplePort
@@ -42,9 +42,13 @@ import javax.sql.DataSource
  * **`adapters.persistence`의 `JdbcNoticeRepository`·`JdbcOpeningResultRepository` 구현체를
  * 직접 import하지 않는다** — 같은 게이트(`MlAdapterDependencyTest`)가 `bidvector.adapters.*`
  * 형제 패키지 참조도 허용 목록 밖으로 거부한다(실측: 첫 배치가 이 경계에도 걸렸다). 그래서
- * 이 클래스는 `procurement`가 이미 소유한 port 인터페이스([NoticeRepository]·
- * [OpeningResultRepository])만 생성자로 받는다 — 실 구현(JDBC)은 조립 근(M6, `app`)이
- * 주입한다. `SELECT_COMPETITION_SAMPLE_CANDIDATES`도 같은 이유로 `Sql.kt`(persistence)가
+ * 이 클래스는 `procurement`가 이미 소유한 port 인터페이스만 생성자로 받는다 — 실 구현(JDBC)은
+ * 조립 근(M6, `app`)이 주입한다.
+ *
+ * **M16/16C 계약 갱신 ⑤ — 그 port 는 이제 [NoticeReader]·[OpeningResultReader] 다**(저장소 port 가
+ * 아니다). 저장소 port 가 이 둘을 이으므로 기존 호출부는 그대로이고, 이 자리는 **쓰기 멤버가 없는
+ * 타입**을 받는다. 앞 판은 저장소 port 를 받아 `persist` 를 쥐고 있었고 「부르지 않는다」를 호출
+ * 꼴로 세야 했다 — 그 셈이 닫히지 않아(r1) 타입으로 바꿨다. `SELECT_COMPETITION_SAMPLE_CANDIDATES`도 같은 이유로 `Sql.kt`(persistence)가
  * 아니라 이 파일에 직접 둔다(공유하면 그 참조 자체가 게이트에 걸린다 — 중복이 아니라
  * 경계가 강제한 위치다).
  *
@@ -62,8 +66,8 @@ import javax.sql.DataSource
  */
 class JdbcCompetitionSampleSource(
     private val dataSource: DataSource,
-    private val noticeRepository: NoticeRepository,
-    private val openingResultRepository: OpeningResultRepository,
+    private val noticeRepository: NoticeReader,
+    private val openingResultRepository: OpeningResultReader,
     private val clock: Clock = Clock.systemUTC(),
 ) : CompetitionSamplePort {
     override fun samplesFor(query: CompetitionSampleQuery): CompetitionSampleSupply =
