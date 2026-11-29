@@ -1914,3 +1914,398 @@ systemctl list-timers bidvector-collection.timer   # 비어 있어야 한다
 `ServiceKey` 의 `toString` 은 원문을 내지 않는다. **그러나 JDK HttpClient 자신의 내부 로그 속성을 켜면
 요청 URL 이 stderr 로 나가고 이 갈래의 URL 은 질의 문자열에 서비스 키를 싣는다** — 그래서 운영에서 그 두
 속성은 **금지**이고 래퍼가 `exit 3` 으로 먼저 끊는다(§13.3 과 같은 금지·같은 술어).
+
+## 15. 운영 개찰 수집·승격 — unit · timer · 활성화 (M16/16A)
+
+§14 가 공고 목록 갈래를 주기 운영으로 올렸고, 개찰 갈래는 그 밖에 있었다 — 운영 DB 의 개찰 행은 16A0 이
+옮긴 6G 표본(24,000)에서 멈춰 있다. 이 절이 **개찰 수집과 승격**을 매일 도는 unit 으로 만든다. 그러면
+`milestone-16.md` 완료 조건 1(「운영 DB 에 승격된 개찰 행이 매일 는다」)이 선다.
+
+호출은 저장소의 **`tools/prod-opening-collection.sh`** 와 **`tools/prod-opening-promote.sh`** 가 지고,
+모양은 §14 와 같다(같은 compose 파일 셋 · 같은 프로젝트 이름 · 같은 env 파일 · release 태그는
+`<state>/current` · `--pull never` · 잠금 둘 · manifest 이미지 ID · 반입 트리 == 그 release 의 커밋 ·
+설정 통로 · 일회 컨테이너 잔존과 이름 충돌 · 신호 trap · 실행 상태 두 층). 실행 상태 술어는 §14 와
+**같은 한 벌**이다(`tools/prod-env.sh` — 사본을 셋으로 늘리지 않는다).
+
+**§14 와 다른 것이 넷이다.**
+
+**① 캠페인이 주 단위다.** 개찰 갈래는 한 실행 상태 디렉터리 = 한 표본틀 범위 = **한 확정 표본**이다 —
+첫 `collect` 가 표본을 못 박고 이후 실행은 다시 뽑지 않으며, 범위가 다른 설정은 러너의 대조에서 걸린다.
+그래서 「매일 어제치」처럼 창을 미는 운영이 **설 수 없다**. 래퍼가 **ISO 공고주 하나**를 골라 그 주의
+월~일을 창으로 주고, 디렉터리도 그 주 하나다. 창·seed·디렉터리 이름이 전부 **주 표기 하나에서 유도**되므로
+운영자가 셋을 어긋나게 줄 자리가 없다.
+
+**② 주를 고르는 것이 래퍼의 일이다.** 「성숙했고 아직 완결되지 않은 가장 이른 주」다. 성숙은
+「그 주의 일요일 + 성숙 지연 L ≤ 오늘(KST)」이다. 표본이 첫 실행에서 못 박히므로 너무 이르게 시작하면
+**늦게 개찰되는 공고가 틀에서 빠지고 그 층이 과소표집된다** — 느린 쪽은 **용역**이다(6G 표본 실측, 성숙
+관측만: 용역 p90 23일 · p95 29일 · p99 44일 · 공사 p90 5일 · p95 9일). 완결은 표식 파일이고 러너가
+`COMPLETE` 로 끝난 뒤에만 선다. 표식이 없으면 같은 주를 **이어 돈다**(끝난 축은 예산에서도 빼고 부르지도
+않으므로 틀 걷기 호출만 든다).
+
+**③ 쿼터로 멈추는 것이 매일의 정상 결말이다.** 포털 한도는 키 × operation × 일 1,000 건이고 개찰완료는
+업무 공통 **단일 operation** 이라 다섯 축에서 먼저 닫힌다(6G 실측: 열여덟 KST 일이 전부 같은 모양 —
+개찰완료 매일 1,004 호출 · 총 약 3,600 · 처리 공고 약 970 · 벽시계 72~88 분 · 호출당 약 1.3 초. 전송은
+0.06~0.28 초이고 **간격**이 지배한다). 그래서 **한 주를 다 받는 데 4~6 일**이 들고 `INCOMPLETE(2)` 는
+경보가 **아니다**(`SuccessExitStatus=2 4`) — §14.4 의 공고 갈래와 **반대**다. 그 대신 차단(401·403)을
+가른다(아래 ④).
+
+**④ 차단은 종료 코드 `8` 이다.** 러너는 멈춤의 **사유를 종료 코드에 싣지 않는다** — 쿼터 소진(날이
+바뀌면 스스로 풀린다)과 예산 소진과 `AccessBlocked`(자격·등록이 바뀌어야 풀린다)가 모두 `2` 다. 경보는
+종료 코드로만 갈라지므로 그 겹침은 **차단을 매일의 정상 결말에 숨긴다.** 래퍼가 러너의 멈춤 줄에서 그
+어휘를 읽어 `8` 로 낸다. 문면 의존이므로 `tools/prod-guards-check.sh` 가 「그 어휘가 러너 소스에 있다」를
+등식으로 잰다 — 러너가 문면을 바꾸면 가드가 붉다.
+
+**운영자 승인 항목이 둘이다.** 하나는 「조달청 개찰 축 API 를 주기적으로 실제로 부른다」이고(운영 수집
+승인 2026-11-27 · M16 승인 2026-11-28 · 테스트 단계 값 위임), 다른 하나는 **③ 의 첫 주 실측 뒤 밀림을
+받아들일지**다(아래 §15.5 ⑥).
+
+### 15.1 선행 — 실행 상태 자리 (한 번)
+
+**새로 만들 것이 없다.** 개찰 갈래는 §14.1 이 세운 **같은 root** 를 쓴다(`/var/lib/bidvector-v2-run-state`).
+래퍼가 그 아래 `opening/<YYYY-Www>` 를 만들고 그 한 자리만 붙인다 — 공고 갈래의 `notice-list/<YYYY-MM>`
+과 **형제**다.
+
+**왜 root 를 공유해도 되는가.** 호출 상한 회계는 **그 디렉터리의 시도 원장**에서만 seed 된다(16A 착수
+실측) — `notice-list/2026-11` 과 `opening/2026-W41` 은 서로 다른 원장이므로 서로 다른 예산이다. 섞이는
+것은 **포털 쿼터**(키 단위)이고 그것은 경로로 가를 수 없다. 그래서 갈래를 가르는 것은 래퍼 안의 **상수**
+이고 인자가 아니다 — 운영자가 고를 수 있는 자리를 두지 않는 것이 그 거부를 등식이 아니라 구조로 만든다.
+남는 오지정 하나(`--run-state-root` 를 갈래 디렉터리 자신에 겹쳐 대기)는 래퍼가 basename 으로 거절한다.
+
+```bash
+# §14.1 이 이미 만들었다 — 확인만 한다(모드 셋과 gid 가 개찰 갈래의 전제이기도 하다).
+stat -c '%U %g %a' /var/lib/bidvector-v2-run-state     # deploy 10001 2700
+stat -c '%U %G %a' /etc/bidvector-v2/koneps.env        # deploy deploy 600
+```
+
+**서비스 키 env 도 §14.1 의 그 파일이다.** 개찰 갈래의 operation 은 공고 목록 갈래와 다르지만 키는 하나다
+(`bidvector.koneps.service-key`). 승격 래퍼는 그 파일을 **받지 않는다** — 조달청을 부르지 않는다.
+
+**`opening/<주>` 와 그 표식은 래퍼가 만든다 — 손으로 만들지 않는다.** 모드는 §14.1 과 같은 수다
+(갈래 `2700` · 주 `2770`). 표식 둘(`<주>.complete` · `<주>.promoted`)은 **주 디렉터리 밖**, 갈래 디렉터리
+안이다. 그 자리는 `2700` 이라 표식은 래퍼 소유자만 쓸 수 있고 일회 컨테이너(gid 공유)는 쓸 수 없다 —
+러너가 자기 완결을 선언하는 길이 없다는 뜻이고, 그래서 표식은 「래퍼가 러너의 `COMPLETE` 를 보았다」만
+뜻한다.
+
+### 15.2 거는 법 — 손 실행
+
+unit 을 깔기 **전**의 확인용이다. 깐 뒤에는 `systemctl start` 로 돈다(§14.2 와 같은 사유).
+
+```bash
+cd <저장소>
+./tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 200 --calls-total 200
+echo "exit=$?"
+```
+
+**첫 손 실행은 상한을 작게 준다**(위의 `200/200`) — 틀 걷기와 상세 몇 건으로 「인자가 러너에 닿는가」만
+본다. 처방 값은 §15.3 이다. **승격은 수집 뒤다**(표본이 확정돼 있어야 한다):
+
+```bash
+cd <저장소>
+./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
+echo "exit=$?"
+```
+
+**`--first-week` 와 `--maturity-lag` 는 두 래퍼에 같은 값을 준다** — 다르면 두 래퍼가 다른 주를 본다.
+`--first-week` 는 **2026-W41**(2026-10-05 월)이다: 6G 가 공고일 2026-06-11~2026-10-01 을 이미 표본으로
+걷었고 그 표본은 **다른 실행 상태 디렉터리**에 확정돼 있다. 두 캠페인이 한 공고를 나눠 가진 모양은
+승격의 걷기 선택을 먼저 설계해야 서므로, 래퍼가 그 창의 끝보다 이른 주를 **거부**한다
+(`OPEN-16A-6G-WINDOW-TOPUP` 이 풀릴 때까지).
+
+### 15.3 unit · timer · drop-in
+
+```ini
+# /etc/systemd/system/bidvector-opening-collection.service
+[Unit]
+Description=bidvector 개찰결과 수집 (일회 러너 · 주 단위 캠페인)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+# **값의 근거는 §15.5 ⑥ 의 실측 표다.** 창·seed·디렉터리는 인자가 아니라 주 표기에서 유도된다.
+ExecStart=<저장소>/tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 4000 --calls-total 40000
+# 상한을 반드시 둔다 — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**: 하루 상한 4,000 ×
+# 호출당 약 1.3 초 ≈ 87 분이고 6G 의 최악 하루가 118.9 분이었다. 3h 는 그 위에 여유를 두고, 00:30 에
+# 시작해 **03:30 에는 끝나므로** 아침 사슬(07:10)과 세 시간 반 떨어진다.
+#
+# **끊긴 run 이 원장·표본을 깨지 않는다**(근거 셋): ⓐ 표본 확정은 staged 쓰기 → 원자적 교체 →
+# 디렉터리 fsync 라 반쪽 표본 파일이 남는 창이 없다 ⓑ 원장이 장부보다 **먼저** 굳고 찢어진 끝 줄은
+# 복구가 감싼다 ⓒ 결말 없는 (공고, 축)은 다음 실행이 `INTERRUPTED_ROUND` 로 닫고 그 축은 **다시 불린다**
+# (그 줄의 시각은 재조회 게이트의 관측에서 빠진다). 그래서 상한을 안전판으로 쓸 수 있다.
+TimeoutStartSec=3h
+TimeoutStopSec=1m
+# 조건의 사유는 §9.2·§14.3 의 같은 줄에 있다. **`exit 8` 도 치운다** — 차단으로 끝난 run 의 일회
+# 컨테이너는 남을 이유가 없다(성공·`3`·`4` 에서만 아무것도 하지 않는다).
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-opening-collection >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-collection.timer
+[Unit]
+Description=bidvector 개찰결과 수집 — 하루 한 번(KST 자정 뒤)
+
+[Timer]
+OnCalendar=*-*-* 00:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 00:30 인가.** 포털 쿼터가 **KST 자정**에 새로 서므로 그 뒤여야 하루 몫을 온전히 쓴다. 그리고 최악
+벽시계(119 분)에도 02:30 에 끝나 아침 사슬(수집 07:10 · 훑기 07:30 · 평가 커밋 07:35 · relay 07:40)과
+네 시간 이상 떨어진다. **이 간격이 핵심이다** — 개찰 수집은 운영 잠금을 쥐고 도므로 07:10 까지 쥐고 있으면
+공고 수집·평가 커밋이 `exit 4` 로 **조용히** 미뤄진다(경보 없음).
+
+```ini
+# /etc/systemd/system/bidvector-opening-promote.service
+[Unit]
+Description=bidvector 개찰 결과 canonical 승격 (일회 러너)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
+# 승격은 외부 호출 0 이라 쿼터·간격에 묶이지 않는다 — 소요는 **읽는 행 수**가 정한다(예행 실측: 표본
+# 4,191 공고에 32 초 · 24,000 공고에 89 초). 1h 는 두 자릿수 여유다.
+TimeoutStartSec=1h
+TimeoutStopSec=1m
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-opening-promote >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-promote.timer
+[Unit]
+Description=bidvector 개찰 결과 승격 — 수집 뒤 · 아침 사슬 앞
+
+[Timer]
+OnCalendar=*-*-* 05:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 05:30 인가.** 수집의 최악 종료(03:30)보다 뒤이고 아침 사슬(07:10)보다 앞이다. 수집이 아직 돌고 있으면
+승격은 잠금에서 `exit 4` 로 미루고 다음 날 같은 주를 다시 승격한다(멱등) — 잃는 것이 없다.
+
+```ini
+# /etc/systemd/system/bidvector-opening-collection.service.d/10-defer.conf
+[Service]
+# **미룸(4)도 「덜 받았다」(2)도 실패가 아니다.** `4` 는 잠금 경합(설계된 정상)이고, `2` 는 예산·쿼터로
+# 그날 몫을 다 쓴 것이다 — 개찰 갈래는 **한 주를 4~6 일에 걸쳐** 받으므로 `2` 가 매일의 정상 결말이다.
+# 그것을 울리면 경보가 매일 아침 온다. **그래서 §14.4 의 공고 갈래와 반대다** — 그쪽의 `2` 는 「그날
+# 공고가 덜 들어왔다」로 사람이 알아야 하는 사실이고, 이쪽의 `2` 는 설계된 진도다.
+# **차단은 `2` 가 아니라 `8` 이다** — 그 값은 여기 없으므로 경보가 운다(위 ④).
+# `5`·`6`·`7` 도 빼지 않는다(§14.3 의 같은 판단).
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-promote.service.d/10-defer.conf
+[Service]
+# `2` 는 `SAMPLE_NOT_CONFIRMED`(쓰기 0 · 수집이 먼저다 — 틀 걷기에서 멈춘 날이 그 꼴이다)이고 `4` 는
+# 잠금 경합이다. 둘 다 다음 run 이 스스로 따라잡는다.
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-collection.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-promote.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+**순서 간선을 건다** — 두 unit 은 운영 잠금을 §9.2·§14.3 의 사슬과 공유한다. `Persistent=true` 라 창을
+놓친 뒤 부팅하면 systemd 가 밀린 run 들을 거의 동시에 띄우고, 잠금 둘은 **직렬화는 하지만 순서를 정하지
+않는다.**
+
+```bash
+U=/etc/systemd/system
+sudo grep -qx 'After=bidvector-opening-collection.service' "$U/bidvector-opening-promote.service" \
+  || sudo sed -i '/^Description=/a After=bidvector-opening-collection.service' "$U/bidvector-opening-promote.service"
+sudo grep -qx 'After=bidvector-opening-promote.service' "$U/bidvector-collection.service" \
+  || sudo sed -i '/^Description=/a After=bidvector-opening-promote.service' "$U/bidvector-collection.service"
+sudo systemctl daemon-reload
+systemctl show -p After bidvector-opening-promote.service | tr ' ' '\n' | command grep -c bidvector-opening-collection.service  # 1
+systemctl show -p After bidvector-collection.service | tr ' ' '\n' | command grep -c bidvector-opening-promote.service          # 1
+```
+
+### 15.4 종료 코드 — 래퍼의 것과 러너의 것
+
+러너의 다섯(`CollectionExitCode`)은 §14.4 와 **같은 열거**이고 번역도 같다 — 더해진 것은 `8` 하나다.
+
+| 코드 | 뜻 | 경보 |
+|---|---|---|
+| `0` | `COMPLETE` — 표본 전체를 받았다(수집) · 승격이 끝났다(승격). **수집의 `0` 이 완결 표식을 세운다** | — |
+| `1` | `FAILED` — 러너 예외 · 기동 거부. **승격의 힙 부족(cgroup 밖 OOM)도 여기 온다** | 운다 |
+| `2` | 수집: `INCOMPLETE`(예산·쿼터 — **매일의 정상 결말**) · 승격: `SAMPLE_NOT_CONFIRMED`(쓰기 0) | 울지 않는다(`10-defer.conf`) |
+| `3` | **래퍼의 전제 실패** — §14.4 의 목록 + 주 표기·L 하한·6G 겹침·표본 크기·상한·메모리 인자 + 승격의 「주 디렉터리가 없다」 | 운다 |
+| `4` | **래퍼의 미룸**(잠금 경합 — 설계된 정상) | 울지 않는다(`10-defer.conf`) |
+| `5` | 러너 `ALREADY_RUNNING`(옛 `3`) — 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다. 호출·쓰기 0 | **운다** |
+| `6` | 러너 `UNLOCKABLE`(옛 `4`) — 자물쇠를 걸 수 없다. 호출·쓰기 0. 기다려도 안 풀린다 | 운다 |
+| `7` | **모르는 코드** — 러너의 다섯 밖 · `docker run` 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n(`137` 이면 승격의 cgroup OOM 이 가장 흔하다) | 운다 |
+| `8` | **원천이 차단했다**(401·403, 수집만) — 쿼터와 달리 날이 바뀌어도 풀리지 않는다 | **운다** |
+
+**러너에 값을 더하면 래퍼의 `case` 와 이 표를 함께 고친다** — `tools/prod-guards-check.sh` 의 등식 단언이
+그것을 강제한다(러너 값 집합 == 래퍼 `case` 가 이름으로 받는 집합 · 래퍼가 번역해 내는 값 ∩ 러너 값 = ∅).
+러너의 새 값에 `5`·`6`·`7`·`8` 을 쓰지 않는다.
+
+**승격에 `-XX:+ExitOnOutOfMemoryError` 를 주지 않는다**(16A 예행 실측). 그 플래그가 켜진 JVM 은 OOM 에서
+**종료 코드 3** 으로 죽고, 3 은 러너의 `ALREADY_RUNNING` 자리다 — 번역이 그것을 `5`(「남이 디렉터리를
+쥐었다」)로 바꿔 **진단을 정확히 틀리게** 만든다. 플래그가 없으면 OOM 이 러너의 실패 경로를 지나 `1` 로
+오고, 그 값은 경보 대상이며 문면이 사유를 말한다.
+
+**상한을 어디서 가져왔는가.** 포털 한도는 키 × operation × 일 1,000 건이고 개찰 축에서 먼저 닫는 것은
+**개찰완료**(업무 공통 단일 operation)다 — 6G 실측에서 매일 1,004 호출에 붙었고 그때의 처리 공고가 약
+970 이었다(공고당 호출 **3.543** = 72,276 / 20,398. 축 수는 공사 4 · 용역 3 이고 개찰완료가 공고당 1.081
+쪽이다). 그래서 **실효 멈춤은 포털 쿼터(약 3,600 호출/일)가 낸다.** `--calls-per-day 4000` 의 근거는
+쿼터가 아니라 **벽시계**다: 4,000 × 1.3 초 ≈ 87 분이고 그것이 00:30~07:10 창에 든다. `--calls-total` 은
+그 디렉터리 생애의 누적이고 디렉터리가 주마다 갈리므로 **주 상한**이다: 전수 캠페인의 기대 호출이
+약 22,000(틀 6,231 × 3.543)이고 최악(전부 공사 · 틀 8,000)이 약 32,600 이므로 `40000` 은 그 위의 여유이면서
+**한 주의 캠페인을 약 11 일로 묶는다**(폭주 방지 문턱이지 목표가 아니다).
+
+**`--sample-size 12000` 의 근거.** 표집기는 「표본 크기 ≥ 틀」을 **전수로 접는다**(거부하지 않는다 —
+비례 배분이 모집단 ≤ 목표면 각 층의 크기를 그대로 목표로 둔다). 6G 의 층별 틀에서 **온전한 주의 최댓값은
+6,231**(2026-W25)이고 범위는 3,337~6,231 이다. 12,000 은 그 두 배라 전수에서 멈춘다 — 여유를 크게 잡는
+비용은 **0** 이고, 반대로 틀이 이 값을 넘는 날 **조용히 표집으로 돌아가는** 것이 유일한 위험이다.
+전수 캠페인은 매 run 끝 줄에 `short=true` 를 싣는다(요청한 수보다 적게 뽑혔다는 사실이고 정상이다).
+
+**`--maturity-lag 28` 의 근거.** 6G 표본의 「개찰일 − 공고주 일요일」 분포에서, 표본틀 걷기(2026-10-02)
+까지의 **절단 지평이 60 일 이상인 주만** 모아 보면(n=9,212) 누적이 L≤21 에 94.0% · **L≤28 에 97.5%** ·
+L≤35 에 98.8% 다. 28 이면 그 주의 최종 틀 가운데 97.5% 가 못 박히고, 느린 층(용역)의 p95(29)에 거의
+닿는다. 21 은 용역 p90(23) 아래라 그 층이 체계적으로 얇아진다. **하한은 14** 이고 래퍼가 그보다 작은
+값을 거부한다(L≤14 는 88.4% 다). L 을 키우는 비용은 **밀린 주가 하나 더 늘어나는 것**뿐이다.
+
+**`--promote-mem 4g --heap 3g` 의 근거.** 승격의 읽기는 **확정 표본의 적격 행**을 공고별 지도에 올린다
+(M16/16A 계약 갱신 ① 로 한정이 질의로 내려갔다 — 그 전에는 보존 창 안의 **전부**였고, 주기 운영에서
+하루 약 12 만 행씩 늘어 host 메모리를 몇 주 안에 넘었다). 예행 실측: 표본 **4,191** 공고에서 GC 뒤 최대
+사용 힙 **1,310 MB** · 표본 **24,000** 에서 **6,971 MB**(거의 선형이다). 온전한 주의 최댓값 6,231 공고면
+약 1,950 MB 이므로 `-Xmx3g` 가 그 위의 여유이고, 컨테이너 한도는 **힙보다 커야** 한다(한도가 힙보다
+작거나 같으면 JVM 이 `OutOfMemoryError` 가 아니라 **커널 SIGKILL(137)** 로 죽는다 — 16A0 실측).
+**운영 app 서비스의 `mem_limit`(2 GiB)로는 주 하나도 서지 않는다**: 그 한도의 기본 힙은 512 MiB 이고 그
+아래에서 주 하나가 OOM 이다(실측). 그래서 래퍼가 **그 한 호출에만** 한도를 덮는다. 래퍼는 host 여력을
+`한도 + 2 GB` 와 swap 여유 2 GB 로 먼저 재고 못 미치면 `exit 3` 이다 — 이 host 는 earlyoom 이 java 를
+먼저 죽인 기록이 있다.
+
+### 15.5 활성화 — 단계와 그 자리 (운영자)
+
+**순서를 지킨다.** 타이머를 먼저 켜면 ③~⑤ 의 확인 중에 주기 run 이 끼어든다.
+
+**① 선행(§15.1)을 확인하고 unit 여섯 파일을 깐다 — 타이머는 아직 켜지 않는다.**
+§15.3 의 여섯(service 둘 · timer 둘 · drop-in 넷 가운데 `10-defer.conf` 둘 · `20-alert.conf` 둘)을 만들고
+그 절 끝의 `After=` 토막을 돌린다. `<저장소>` 를 그 host 의 값으로 바꾼다.
+
+**② 수집을 손으로 한 번 — 작은 상한으로.** §15.2 의 첫 명령(`--calls-per-day 200 --calls-total 200`)이다.
+`exit 0` 이나 `2` 면 지나간다. **여기서 보는 것은 셋**이다: 고른 주가 `2026-W41` 인가 · 창이 그 주의
+월~일(`2026-10-05`~`2026-10-11`)인가 · 주 디렉터리가 `opening/2026-W41` 로 생겼는가.
+
+```bash
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/opening                 # 2700 10001
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/opening/2026-W41        # 2770 10001
+```
+
+**③ 첫 run 에서 재는 것 넷.** 끝 줄 하나에 다 있다(`opening-collection finished …`).
+
+```bash
+sudo journalctl -u bidvector-opening-collection.service -n 200 --no-pager | command grep -E 'opening-collection (start|halted|finished)'
+```
+
+| 재는 것 | 어디서 | 왜 |
+|---|---|---|
+| **그 주의 틀 크기** | `frame=` | 6G 의 온전한 주는 3,337~6,231 이었다. 이 수가 `--sample-size` 를 넘으면 **전수가 아니라 표집**이 된다(그때 `--sample-size` 를 올린다) |
+| **표본 수** | `sampled=` · `requested=` · `short=` | 전수면 `sampled == frame` 이고 `short=true` 다(요청보다 적게 뽑힌 것이고 정상이다) |
+| **그 run 의 호출 수와 소요** | 시도 원장의 줄 수 · journal 의 run 시각 양끝 | 6G 는 하루 약 3,600 호출 · 72~88 분이었다. 크게 다르면 쿼터 정책이나 쪽 크기가 바뀐 것이다 |
+| **승격 계수** | `opening-promote finished …` 의 `groupsRead` · `promoted` · `skippedUnchanged` | `groupsRead` 가 **그 주의 표본 수**여야 한다(표 전체가 아니다 — 한정이 질의에 있다는 측정이다). `outsideSample` 은 **0** 이어야 한다(0 이 아니면 읽기 한정이 깨졌다) |
+
+**④ 승격을 손으로 한 번.** §15.2 의 둘째 명령이다. `exit 0`(승격함) 또는 `2`(표본 미확정 — 수집이 틀
+걷기에서 멈춘 날)면 지나간다. 운영 DB 의 개찰 행이 **늘었는지**를 센다:
+
+```bash
+# 읽기 전용 — 행 수만 본다(행 값을 꺼내지 않는다).
+docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env exec -T db psql -U "$BIDVECTOR_PERSISTENCE_USERNAME" -d bidvector -At -c 'select count(*) from opening_result'
+```
+
+**⑤ 타이머 둘을 켠다.**
+
+```bash
+sudo systemctl enable --now bidvector-opening-collection.timer bidvector-opening-promote.timer
+systemctl list-timers 'bidvector-opening-*' --no-pager
+```
+
+**⑥ 하루~한 주 뒤 밀림을 본다 — 운영자 결정 지점.** 전수 캠페인은 한 주를 4~6 일에 받고 새 성숙 주는
+7 일마다 온다. 16A 착수 실측의 추정:
+
+| 주당 틀 | 한 주 소요 | 순 소화율 | L=28 의 밀린 주(2026-11-29 기준 4 주) 해소 |
+|---|---|---|---|
+| 4,000 | 4.1 일 | 0.101 주/일 | 약 40 일 |
+| 5,000 | 5.2 일 | 0.050 주/일 | 약 80 일 |
+| 6,231 | 6.4 일 | 0.013 주/일 | 약 300 일 |
+
+**틀이 5,000 을 넘는 주가 이어지면 사실상 제자리다.** 그때 고를 것 셋 — ⓐ 전수를 유지하고 밀림을
+받아들인다(가장 이른 주부터 도므로 자료는 **연속**이다 — **현행 결정이 이것이다**) ⓑ `--sample-size` 를
+틀보다 작게 줘 깊이를 포기하고 따라잡는다 ⓒ 포털 한도 증액(운영자 몫 · `milestone-16.md` 열린 물음).
+**ⓑ 는 표본 설계의 변경이므로 승인 문서를 고친 뒤에 한다.**
+
+### 15.6 주가 바뀔 때
+
+아무것도 하지 않는다. 래퍼가 완결 표식을 보고 다음 주로 가고, 그 주의 디렉터리를 만든다. **`--first-week`
+를 올리지 않는다** — 그 값은 캠페인의 시작점이고 진도는 표식이 진다. 값을 올리면 그 사이의 주가 영구히
+빠진다(그리고 그 주의 디렉터리는 남은 채 아무도 읽지 않는다).
+
+### 15.7 밀린 주를 빨리 받고 싶을 때
+
+하루 상한은 포털 쿼터가 실효 상한이라 **올려도 늘지 않는다**(6G 실측: `--calls-per-day` 20,000 이 한 번도
+걸리지 않았다 — 매일 개찰완료 1,000 에서 닫혔다). 늘릴 수 있는 축은 둘뿐이다 — 포털 한도 증액(운영자)과
+표본 크기 축소(승인 문서 변경). **타이머를 하루 두 번으로 늘리는 것은 듣지 않는다**: 쿼터는 KST 일 단위라
+둘째 run 이 받을 몫이 없다(그 run 은 틀 걷기 호출만 태우고 `2` 로 끝난다).
+
+### 15.8 끄는 법
+
+```bash
+sudo systemctl disable --now bidvector-opening-collection.timer bidvector-opening-promote.timer
+systemctl list-timers 'bidvector-opening-*' --no-pager   # 비어 있어야 한다
+```
+
+타이머만 끄면 **이미 들어온 원문과 승격된 행은 그대로** 있다. 더 센 차단이 필요하면 `koneps.env` 의
+서비스 키를 비운다 — 그러면 **수집** 러너가 기동 실패한다(호출 0). 승격은 그 키를 쓰지 않으므로 계속
+돈다(이미 적재된 원문만 읽는다). 승격만 끄려면 그 타이머만 끈다. 원문·canonical 의 파기는 보존 정책이
+정한다(정본은 `m6-6b3-retention.md`).
+
+**되돌림은 그 한 줄이다** — 두 러너는 `bidvector.opening-collection.mode=once`·
+`bidvector.opening-promote.mode=once` 일 때만 배선 전체가 올라온다. 그 인자가 없으면 러너도, 어댑터도,
+canonical 저장소도 서지 않는다.
+
+### 15.9 어긋날 때
+
+§14.9 의 행은 실행 상태 축에서 **그대로** 적용된다(술어가 같은 한 벌이다 — 문면의 「달 디렉터리」가
+「주 디렉터리」로 읽힌다). 여기 더하는 것은 개찰 갈래의 것뿐이다.
+
+| 증상 | 뜻 | 처방 |
+|---|---|---|
+| `exit 0`, 「성숙한 주가 없다」 | 다음 미완결 주가 아직 성숙하지 않았다(L 이 안 지났다). 호출 0 | **정상이다.** 그 주의 일요일 + L 이 지나면 다음 run 이 받는다. 자주 보이면 밀림이 해소된 것이다(§15.5 ⑥) |
+| 한 주의 **첫** run 이 `exit 1` | 첫 확정은 **표본틀의 모든 슬롯이 끝까지 읽혔을 때만** 한다 — 한 슬롯이라도 절단되면(timeout·5xx·전송 실패) 반쪽 틀에서 표본을 굳히지 않으려고 거부한다. **쓰기 0 · 표본 미확정** | **자기 치유다** — 다음 run 이 다시 걷는다. 이틀 이상 이어지면 원천 쪽 문제다(journal 의 슬롯 줄에서 절단 사유를 본다) |
+| `exit 8` | 원천이 **차단**했다(401·403). 쿼터와 달리 날이 바뀌어도 풀리지 않는다 | 서비스 키의 등록·자격·IP 를 본다. 그 run 의 호출은 거절만 쌓았고 **승인 상한을 태웠다** — 고치기 전에는 타이머를 끈다(§15.8) |
+| `exit 3`, 「--maturity-lag 가 하한보다 작다」 | L 이 14 보다 작다 | 28 을 준다(§15.4 의 근거). 두 래퍼에 **같은 값**을 준다 |
+| `exit 3`, 「--first-week 가 6G 창과 겹친다」 | 시작 주가 2026-W41 보다 이르다 | 2026-W41 을 준다. 6G 창의 덧채움은 `OPEN-16A-6G-WINDOW-TOPUP` 이다 |
+| `exit 3`, 「--first-week 가 그 해에 없는 주다」 | 그 해의 ISO 주 수를 넘었다(해마다 52 또는 53) | 그 해의 실제 주 표기를 준다(`date -d <날짜> +%G-W%V`) |
+| `exit 3`, 「--run-state-root 가 갈래 디렉터리를 가리킨다」 | root 를 `…/opening` 이나 `…/notice-list` 로 줬다 | root 는 갈래들의 **부모**다(§15.1) |
+| `exit 3`, 「주 디렉터리가 없다」(승격) | 그 주의 수집이 아직 안 돌았다 | 수집을 먼저 돌린다(§15.2). 승격은 **만들지 않는다** — 빈 디렉터리를 만들면 그 결말이 「수집이 아직 안 돌았다」와 구별되지 않는다 |
+| `exit 3`, 「--promote-mem … 가 --heap … 보다 크지 않다」 | 한도 ≤ 힙이다 | 한도를 힙 + 1 GB 이상으로 준다(§15.4) |
+| `exit 3`, 「available 메모리가 … 미만이다」 | host 여력이 `한도 + 2 GB` 에 못 미친다 | 다른 무거운 작업이 끝난 뒤 다시. 매일 나오면 한도를 낮추고 **주당 틀**을 본다(힙은 표본 크기에 거의 선형이다) |
+| `exit 7`, 러너 종료 `137`(승격) | **cgroup OOM** 이다 — 커널 SIGKILL 이라 Java 예외가 없다 | `--promote-mem` 를 올린다(힙보다 커야 한다). **canonical 쓰기가 일어났을 수 있다** — 다음 run 이 이어 올리고 이미 올라간 행은 `skippedUnchanged` 다 |
+| `exit 1`, 승격 로그에 `OutOfMemoryError` | 힙이 모자랐다(cgroup 한도 **안**에서 났다) | `--heap` 을 올린다(한도도 함께). 표본 수 대비 필요 힙은 §15.4 의 두 점에서 외삽한다 |
+| 끝 줄 `outsideSample=` 가 0 이 아니다 | **읽기 한정이 깨졌다** — port 가 확정 표본 밖의 공고를 돌려줬다 | 그 행은 승격되지 않았다(use case 의 둘째 겹이 막았다). 보고 대상이다 — 읽기 어댑터의 한정 질의를 본다 |
+| 끝 줄 `groupsRead` 가 표본 수보다 훨씬 크다 | 한정이 듣지 않고 표 전체를 읽고 있다 | 같은 자리를 본다. 그 꼴은 힙이 표 크기를 따라가므로 **며칠 안에 OOM 이 된다** |
+| 완결 표식이 서지 않고 같은 주가 계속 돈다 | 러너가 `0` 으로 끝나지 못한다(매일 `2`) | 정상일 수 있다(한 주에 4~6 일). 일주일을 넘으면 그 주의 틀이 큰 것이거나 `--calls-total` 에 닿은 것이다(끝 줄의 멈춤 사유를 본다) |
+| `opening/<주>.complete` 를 손으로 지웠다 | 그 주를 다시 돈다 | 해는 없다 — 표본은 못 박혀 있고 끝난 축은 건너뛴다(틀 걷기 호출만 든다). 다시 `0` 으로 끝나면 표식이 다시 선다 |
+| `opening/<주>.promoted` 를 손으로 지웠다 | 그 주를 다시 승격한다 | 해는 없다 — 멱등이다(`skippedUnchanged`) |
+
+**승격이 쓰는 표는 `opening_result` 하나다.** 원문·시도 원장에 쓰지 않고 조달청을 부르지 않는다. 그래서
+승격을 되돌리는 것은 그 표의 행을 되돌리는 것이고, 그 처방은 백업이다(§8) — 러너에는 되돌림 경로가 없다.
