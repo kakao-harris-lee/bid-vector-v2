@@ -220,3 +220,15 @@ unit 은 `SuccessExitStatus=2 4`. 문면 의존이므로 가드가 「그 어휘
 **결정 둘.** ⓐ 실행 상태 층 술어는 `tools/prod-env.sh` 로 뽑는다(사본 하나). 공고 래퍼의 거동 무변경은 기존
 가드 단언 전건 초록 + 단언 계수 비감소로 보인다. ⓑ `OPEN-16A0-VERIFY-PREDICATE-SYMMETRY` 의 담당을
 「hardening 묶음」으로 고친다 — 그 스크립트는 일회 실행을 마쳤고 16A 의 in_scope 가 아니다.
+
+## 계약 갱신 ② (2026-11-29, PR head CI 뒤)
+
+- **CI `web` job 과 `check` job 의 여정 e2e 가 붉다**(판정 SHA `4bb26d9a9`). 여정 하네스가 승격 러너의 끝 줄을
+  설계 계수와 대조하는데, 그 기대가 앞 판의 거동(전부 읽고 표본 밖을 `outsideSample` 로 센다)에 맞춰져 있다 —
+  한정 뒤에는 질의가 표본 밖을 읽지 않아 그 계수가 0 이고 `groupsRead` 가 표본 수다. 갱신 ① 이 「그 계수의 뜻이
+  바뀐다」고 적고도 그 소비자를 세지 않았다. in_scope 추가: 여정 하네스의 그 기대값이 사는 파일(`web/**` 중 그
+  한 자리 — 레인이 경로를 보고한다). 기대를 새 거동으로 고치되 **왜 그 수인지**를 하네스가 설계에서 유도하게
+  둔다(수를 손으로 바꿔 적지 않는다).
+- acceptance 추가: CI `web` job 의 여정 e2e step 명령 그대로(`.github/workflows/ci.yml`) · `tools/one-command-check.sh`.
+  승격 경로의 거동을 바꾸는 slice 의 acceptance 를 Kotlin `check` 로 줄인 것이 이 빨강을 로컬에서 못 본 까닭이다.
+
