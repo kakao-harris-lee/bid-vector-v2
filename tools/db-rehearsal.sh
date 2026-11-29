@@ -344,17 +344,52 @@ _step "(ii) 양성 — 같은 백업으로 다시 복원하자 candidate_limit/r
 # 둘째 구현이 바로 게이트이고, 그것이 「양변을 같은 스크립트가 잰다」를 깨는 유일한 길이다.
 #
 # 이 절이 재는 것 넷: ① 꼴 **이름** ② 꼴이 다를 때 비교가 **비교 불가(4)**로 갈라지고 그 가지에서도
-# 행 수 축이 비어 있지 않은가 · **모르는 꼴**은 판정 불가(3)인가 ③ 지문이 **한 칸 변이**에
-# 응답하는가(행 수가 못 보는 축) ④ **계산이 이 꼴인가**(골든 등식, 변이 전·후 두 번).
+# 행 수 축이 비어 있지 않은가 · **모르는 꼴**과 **선언만 옛 꼴**인 manifest 는 판정 불가(3)인가
+# ③ 지문이 **한 칸 변이**에 응답하는가(행 수가 못 보는 축) ④ **계산이 이 꼴인가**(골든 등식, 변이
+# 전·후 두 번). ④ 의 힘은 탐침의 **정의역**만큼이다 — 그래서 아래 선언이 NULL·빈 문자열·인용·개행·
+# 넓은 행·별칭과 같은 이름의 열을 담는다.
 EXPECTED_DIGEST_FORM='sha256-rows-hex2bucket/1'   # db-backup.sh 의 TABLE_CONTENT_DIGEST_FORM · db-restore.sh 의 아는 꼴 열거와 같아야 한다(의도된 중복 — 네 자리가 한 커밋에서 같이 움직여야 꼴을 바꿀 수 있다)
 UNKNOWN_DIGEST_FORM='rehearsal-unknown-digest-form/0'   # 상류가 채택할 수 없는 이름이어야 한다 — 채택되면 이 음성 대조가 조용히 공허해진다
 
-# 탐침 표의 **고정 행들**과 그 `::text` 꼴. 값이 전부 ASCII 영숫자·하이픈 없는 짧은 글자라 레코드
-# 출력에 인용이 붙지 않으므로 셸이 이 꼴을 안다 — 골든 값을 서버에 묻지 않는 근거다(물으면 다시
-# 「같은 스크립트가 양변을」이 된다). 일부러 담은 것 둘: `(1,a)`·`(36,v)` 는 행 지문의 앞 두 자가
-# **같은 묶음**이라 묶음 안의 정렬이 발화하고, `(3,c)` 는 **두 번** 들어가 다중집합이 발화한다.
-PROBE_ROWS=('(1,a)' '(36,v)' '(3,c)' '(3,c)' '(2,b)' '(5,e)' '(6,f)')
-PROBE_ROWS_AFTER=('(1,a)' '(36,v)' '(3,c)' '(3,c)' '(2,B)' '(5,e)' '(6,f)')
+# 탐침 표의 **고정 행들**을 **칸 값으로** 선언한다. 행 텍스트는 아래 `_pg_record_text` 가
+# PostgreSQL 의 레코드 출력 규칙에서 직접 내고, 골든은 그것을 접는다 — 서버에 묻지 않는다(물으면
+# 다시 「같은 스크립트가 양변을」이 된다). 앞 판은 행 텍스트를 **짧은 ASCII 리터럴**로 적었고, 그래서
+# 그 정의역 밖에서만 틀리는 계산 변이 다섯이 이 절을 초록으로 지났다(2026-11-30 리뷰 R2-M1 실측:
+# `left(…,64)` · 인용 제거 · 개행→공백 · 끝 NULL→`''` · 수식 없는 `t::text` 로 되돌림).
+#
+# 그래서 담은 축: 짧은 ASCII · **NULL** 과 **빈 문자열**(레코드 출력에서 `(7,)` 대 `(8,"")` 로 갈린다) ·
+# **큰따옴표**(인용과 겹쳐 적기) · **개행**(인용을 부르는 공백류) · **64 자를 넘는 넓은 행**(절단을
+# 잡는다) · 그리고 텍스트 열 이름이 **`t`** 다(전행 참조 별칭과 같은 이름 — 수식 없는 `t::text` 로
+# 돌아가면 지문이 그 열 하나의 해시로 줄어 골든과 어긋난다). 묶음 공유 한 쌍(`(1,a)`·`(36,v)`)과
+# 중복 한 쌍(`(3,c)` 둘)은 그대로 둔다 — 묶음 안 정렬과 다중집합이 발화하는 자리다.
+PROBE_NULL=$'\x01NULL\x01'                     # 빈 문자열과 구별되는 자리 표식(값으로 쓰지 않는 바이트)
+PROBE_WIDE="$(printf 'wide-%.0s' {1..20})"     # 100 자 — 행 텍스트가 64 자를 넘는다
+PROBE_IDS=(1    36  3   3   2   5   6   7              8   9      10        11)
+PROBE_TS=('a'  'v' 'c' 'c' 'b' 'e' 'f' "$PROBE_NULL"  ''  'a"b'  $'a\nb'   "$PROBE_WIDE")
+PROBE_MUTATE_ID=2                              # 한 칸 변이의 대상 — 그 id 를 가진 행이 하나여야 한다
+PROBE_MUTATE_TO='B'
+
+# PostgreSQL 의 레코드 출력 규칙(`record_out`)을 **규칙에서** 낸다: 칸이 비었거나 `"` `\` `,` `(` `)`
+# 또는 공백류를 담으면 인용하고, 인용 안에서는 `"` 와 `\` 를 각각 **두 번 적는다**(역슬래시 탈출이
+# 아니다). NULL 은 아무것도 적지 않는다. 이 구현이 서버와 **바이트 같다**는 것은 열두 가지 값
+# (NULL·빈 문자열·인용·개행·탭·쉼표·역슬래시·괄호·앞뒤 공백·넓은 행)에서 실측했다 — 그 대조는
+# 구현의 건전성 확인이고, 골든 값은 이 함수에서만 나온다.
+_pg_record_text() { # <칸>… · NULL 은 $PROBE_NULL
+  local out='(' first=1 f bs='\' dq='"'
+  for f in "$@"; do
+    [ "$first" = 1 ] || out="${out},"
+    first=0
+    [ "$f" = "$PROBE_NULL" ] && continue
+    case "$f" in
+      '' | *"$dq"* | *"$bs"* | *','* | *'('* | *')'* | *[[:space:]]*)
+        f="${f//"$bs"/"$bs$bs"}"
+        f="${f//"$dq"/"$dq$dq"}"
+        out="${out}${dq}${f}${dq}" ;;
+      *) out="${out}${f}" ;;
+    esac
+  done
+  printf '%s)' "$out"
+}
 
 # 꼴의 정의를 **셸 도구로만** 접는다. ① 행 `::text` 를 sha256 hex ② hex 앞 두 자로 묶고 묶음 안을
 # 바이트 순으로 정렬해 개행으로 이어 sha256 ③ `묶음 행수 묶음지문` 줄을 묶음 키 순으로 이어 sha256.
@@ -376,6 +411,26 @@ _golden_table_digest() { # <행 ::text>…
     outer="${outer:+$outer$'\n'}${key} ${n} $(_sha256_hex "$(printf '%s\n' "${buckets[$key]}" | LC_ALL=C sort)")"
   done < <(printf '%s\n' "${!buckets[@]}" | LC_ALL=C sort)
   _sha256_hex "$outer"
+}
+
+# 선언된 칸 값으로 탐침 표의 골든을 낸다. `--mutated` 면 한 칸 변이 뒤의 상태다 — **선언이 하나**이고
+# 변이 전·후가 거기서 유도되므로, 두 배열을 손으로 맞춰 두던 자리가 없다.
+_golden_probe_digest() { # [--mutated]
+  local -a ts=("${PROBE_TS[@]}") texts=()
+  local i hits=0
+  if [ "${1:-}" = '--mutated' ]; then
+    for i in "${!PROBE_IDS[@]}"; do
+      if [ "${PROBE_IDS[$i]}" = "$PROBE_MUTATE_ID" ]; then
+        ts[$i]="$PROBE_MUTATE_TO"
+        hits=$((hits + 1))
+      fi
+    done
+    [ "$hits" -eq 1 ] || return 1
+  fi
+  for i in "${!PROBE_IDS[@]}"; do
+    texts+=("$(_pg_record_text "${PROBE_IDS[$i]}" "${ts[$i]}")")
+  done
+  _golden_table_digest "${texts[@]}"
 }
 digest_form="$(jq -r 'if (.digestForms | type) == "object" then (.digestForms.tableContent // "없음") else "없음" end' \
   "$WORK/backup/manifest.json")" || _die "백업 manifest 에서 지문 꼴을 읽지 못했다" 1
@@ -420,21 +475,40 @@ jq --arg f "$UNKNOWN_DIGEST_FORM" '.digestForms.tableContent = $f' \
   >/dev/null 2>&1 && unknown_rc=0 || unknown_rc=$?
 [ "$unknown_rc" -eq 3 ] \
   || _die "모르는 꼴('${UNKNOWN_DIGEST_FORM}')을 걸었는데 판정 불가(3)가 아니라 코드 ${unknown_rc} 로 끝났다 — 아는 꼴 열거가 비었거나 모르는 이름을 비교 불가로 접고 있다" 1
-_step "지문 꼴 '${digest_form}' · 옛 꼴 대조 비교 불가(4) · 그 가지에서 행 수 변조는 어긋남(1) · 모르는 꼴은 판정 불가(3)"
+
+#    **선언만 옛 꼴**인 manifest 도 판정 불가(3)다 — 꼴 칸만 지우고 표별 칸은 새 이름으로 둔 것이
+#    그것이다(어떤 백업도 이 모양을 만들지 않는다). 위 ②의 옛 꼴 판은 표별 칸까지 옛 이름으로
+#    **열거해** 짓는다 — 그 둘의 차이가 4 와 3 을 가른다(2026-11-30 리뷰 R2-L1).
+jq 'del(.digestForms)' "$WORK/backup/manifest.json" > "$WORK/incoherent-manifest.json" \
+  || _die "선언만 옛 꼴인 manifest 를 만들지 못했다" 1
+"$SCRIPT_DIR/db-restore.sh" --compare "$WORK/incoherent-manifest.json" "$WORK/backup/manifest.json" \
+  >/dev/null 2>&1 && incoherent_rc=0 || incoherent_rc=$?
+[ "$incoherent_rc" -eq 3 ] \
+  || _die "꼴 칸만 지운 manifest(표별 칸은 새 이름)가 판정 불가(3)가 아니라 코드 ${incoherent_rc} 로 끝났다 — 선언만으로 옛 꼴을 주장해 내용 축을 끄는 길이 열려 있다" 1
+_step "지문 꼴 '${digest_form}' · 옛 꼴 대조 비교 불가(4) · 그 가지에서 행 수 변조는 어긋남(1) · 모르는 꼴과 선언만 옛 꼴은 판정 불가(3)"
 
 # ③④ **한 칸 변이와 골든 등식.** 표를 이 리허설이 만들어 쓴다 — 앱 표의 제약·트리거에 기대지
 #    않고, 행 수가 같은 채 한 칸만 달라진 두 측정을 만든다(위 (ii) 의 TRUNCATE 대조는 행 수도 함께
 #    바뀌므로 지문 축을 홀로 재지 못한다). 쓰기는 **이 실행이 만든 컨테이너 안에서만** 일어난다.
 #    **삽입 순서를 일부러 섞는다** — id 순도 지문 순도 아닌 물리 배치에서 같은 값이 나와야 한다.
 #    PK 를 두지 않는 것은 같은 행을 두 번 담기 위해서다(다중집합 축).
-_tgt_psql restore_2 "create table rehearsal_digest_probe (id int not null, cell text not null)" >/dev/null \
+[ "${#PROBE_IDS[@]}" -eq "${#PROBE_TS[@]}" ] \
+  || _die "탐침 선언의 두 배열 길이가 다르다(${#PROBE_IDS[@]} 대 ${#PROBE_TS[@]})" 1
+# 텍스트 열 이름이 `t` 이고 NULL 을 받는다. INSERT 는 **섞어 넣는다** — id 순도 지문 순도 아닌 물리
+# 배치에서 같은 값이 나와야 한다. 따옴표가 든 값이 있어 SQL 은 인용하지 않는 heredoc 으로 적는다.
+_tgt_psql restore_2 "create table rehearsal_digest_probe (id int not null, t text)" >/dev/null \
   || _die "지문 대조용 표를 만들지 못했다" 1
-_tgt_psql restore_2 "insert into rehearsal_digest_probe (id, cell)
-   values (5,'e'),(3,'c'),(36,'v'),(6,'f'),(1,'a'),(3,'c'),(2,'b')" >/dev/null \
+PROBE_INSERT="$(cat <<'SQL'
+insert into rehearsal_digest_probe (id, t) values
+  (9, 'a"b'), (7, null), (3, 'c'), (11, repeat('wide-', 20)), (1, 'a'), (10, E'a\nb'),
+  (36, 'v'), (8, ''), (3, 'c'), (5, 'e'), (2, 'b'), (6, 'f')
+SQL
+)"
+_tgt_psql restore_2 "$PROBE_INSERT" >/dev/null \
   || _die "지문 대조용 행을 넣지 못했다" 1
 rm -rf "$WORK/probe-before" "$WORK/probe-after"
 "$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-before" restore_2 >/dev/null
-[ "$(_tgt_psql restore_2 "update rehearsal_digest_probe set cell = 'B' where id = 2 returning 1")" = "1" ] \
+[ "$(_tgt_psql restore_2 "update rehearsal_digest_probe set t = '${PROBE_MUTATE_TO}' where id = ${PROBE_MUTATE_ID} returning 1")" = "1" ] \
   || _die "지문 대조용 한 칸을 바꾸지 못했다(바뀐 행이 하나가 아니다)" 1
 "$SCRIPT_DIR/db-backup.sh" "$RESTORE_CONTAINER" "$WORK/probe-after" restore_2 >/dev/null
 
@@ -443,18 +517,19 @@ probe_rows_after="$(jq -r '.measurements.tables.rehearsal_digest_probe.rows' "$W
 [ "$probe_rows_before" = "$probe_rows_after" ] \
   || _die "한 칸 변이가 행 수를 바꿨다(${probe_rows_before} → ${probe_rows_after}) — 이 대조는 지문 축을 홀로 재지 않는다" 1
 # 위 배열이 실제로 넣은 행들과 어긋나면 아래 골든 등식이 잡지만, 어느 쪽이 틀렸는지는 행 수가 먼저 말한다.
-[ "$probe_rows_before" = "${#PROBE_ROWS[@]}" ] \
-  || _die "탐침 표의 행 수(${probe_rows_before})가 PROBE_ROWS(${#PROBE_ROWS[@]})와 다르다 — 배열과 INSERT 가 갈라졌다" 1
+[ "$probe_rows_before" = "${#PROBE_IDS[@]}" ] \
+  || _die "탐침 표의 행 수(${probe_rows_before})가 선언(${#PROBE_IDS[@]})과 다르다 — 배열과 INSERT 가 갈라졌다" 1
 
 # ④ **골든 등식** — 여기서 계산이 묶인다. 양변 가운데 하나는 SQL 이 아니다.
 probe_digest_before="$(jq -r '.measurements.tables.rehearsal_digest_probe.contentDigest' "$WORK/probe-before/manifest.json")"
 probe_digest_after="$(jq -r '.measurements.tables.rehearsal_digest_probe.contentDigest' "$WORK/probe-after/manifest.json")"
-golden_before="$(_golden_table_digest "${PROBE_ROWS[@]}")" || _die "골든 값을 계산하지 못했다" 1
-golden_after="$(_golden_table_digest "${PROBE_ROWS_AFTER[@]}")" || _die "변이 뒤 골든 값을 계산하지 못했다" 1
+golden_before="$(_golden_probe_digest)" || _die "골든 값을 계산하지 못했다" 1
+golden_after="$(_golden_probe_digest --mutated)" \
+  || _die "변이 뒤 골든 값을 계산하지 못했다 — 변이 대상 id(${PROBE_MUTATE_ID})를 가진 행이 하나가 아니다" 1
 [ "$golden_before" != "$golden_after" ] \
   || _die "두 골든 값이 같다 — 유도가 입력을 보지 않는다(이 등식은 공허하다)" 1
 [ "$probe_digest_before" = "$golden_before" ] \
-  || _die "탐침 표의 지문이 골든 값과 다르다(지문 ${probe_digest_before} · 골든 ${golden_before}) — 지문 **계산**이 '${EXPECTED_DIGEST_FORM}' 의 정의와 어긋난다. 꼴을 일부러 바꿨다면 db-backup.sh 의 상수·db-restore.sh 의 아는 꼴 열거·이 절의 기대 이름과 PROBE_ROWS 유도를 같은 커밋에서 올린다" 1
+  || _die "탐침 표의 지문이 골든 값과 다르다(지문 ${probe_digest_before} · 골든 ${golden_before}) — 지문 **계산**이 '${EXPECTED_DIGEST_FORM}' 의 정의와 어긋난다. 꼴을 일부러 바꿨다면 db-backup.sh 의 상수·db-restore.sh 의 아는 꼴 열거·이 절의 기대 이름과 골든 유도(_pg_record_text·_golden_table_digest)를 같은 커밋에서 올린다" 1
 [ "$probe_digest_after" = "$golden_after" ] \
   || _die "한 칸 바꾼 탐침 표의 지문이 골든 값과 다르다(지문 ${probe_digest_after} · 골든 ${golden_after}) — 지문 계산이 '${EXPECTED_DIGEST_FORM}' 의 정의와 어긋난다" 1
 _step "골든 등식 — 고정 ${probe_rows_before}행(섞어 넣음 · 묶음 공유 한 쌍 · 중복 한 쌍)의 지문이 셸로 따로 접은 값과 같다(변이 전·후 두 번)"
