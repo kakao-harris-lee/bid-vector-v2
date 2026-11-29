@@ -1992,12 +1992,19 @@ unit 을 깔기 **전**의 확인용이다. 깐 뒤에는 `systemctl start` 로 
 
 ```bash
 cd <저장소>
-./tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 200 --calls-total 200
+./tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 200 --calls-total 2000
 echo "exit=$?"
 ```
 
-**첫 손 실행은 상한을 작게 준다**(위의 `200/200`) — 틀 걷기와 상세 몇 건으로 「인자가 러너에 닿는가」만
-본다. 처방 값은 §15.3 이다. **승격은 수집 뒤다**(표본이 확정돼 있어야 한다):
+**첫 손 실행은 상한을 작게 준다**(위의 하루 `200`) — 틀 걷기와 상세 몇 건으로 「인자가 러너에 닿는가」만
+본다. 처방 값은 §15.3 이다.
+
+**총 상한은 하루 상한보다 크게 준다**(위의 `2000`). 예산 소진은 **총 상한을 먼저** 본다 — 두 값이 같으면
+멈춤 사유가 `budgetLimit=TOTAL` 이 되고 래퍼는 그것을 **`exit 9`(영구 정지 · 경보)** 로 읽는다(§15.4).
+이 run 의 설계된 결말은 「하루 상한에 닿아 `exit 2`」이고, 그래서 두 수를 가른다. 타이머의
+`--calls-total 40000` 은 이 손 실행이 그 디렉터리에 남긴 누적 위에서 이어 돈다.
+
+**승격은 수집 뒤다**(표본이 확정돼 있어야 한다):
 
 ```bash
 cd <저장소>
@@ -2209,8 +2216,11 @@ L≤35 에 98.8% 다. 28 이면 그 주의 최종 틀 가운데 97.5% 가 못 �
 §15.3 의 여섯(service 둘 · timer 둘 · drop-in 넷 가운데 `10-defer.conf` 둘 · `20-alert.conf` 둘)을 만들고
 그 절 끝의 `After=` 토막을 돌린다. `<저장소>` 를 그 host 의 값으로 바꾼다.
 
-**② 수집을 손으로 한 번 — 작은 상한으로.** §15.2 의 첫 명령(`--calls-per-day 200 --calls-total 200`)이다.
-`exit 0` 이나 `2` 면 지나간다. **여기서 보는 것은 셋**이다: 고른 주가 `2026-W41` 인가 · 창이 그 주의
+**② 수집을 손으로 한 번 — 작은 상한으로.** §15.2 의 첫 명령(하루 `200` · 총 `2000`)이다.
+`exit 0` 이나 `2` 면 지나간다 — 주당 틀은 3,337~6,231 이므로 200 호출로는 **반드시** 멈추고, 그 멈춤은
+하루 상한이라 `2` 다. **`9` 가 나오면 두 상한이 같은 값이거나 총 상한이 더 작은 것이다**(예산 소진은
+총 상한을 먼저 본다 — §15.2 가 그래서 두 수를 가른다). 그때는 명령의 `--calls-total` 을 고치고 다시
+돈다. **여기서 보는 것은 셋**이다: 고른 주가 `2026-W41` 인가 · 창이 그 주의
 월~일(`2026-10-05`~`2026-10-11`)인가 · 주 디렉터리가 `opening/2026-W41` 로 생겼는가.
 
 ```bash
