@@ -22,6 +22,7 @@ import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Rate
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.export
+import bidvector.workflow.collection.NoticeKeyHash
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -47,6 +48,16 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
         (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 10, 23)) as Resolution.Resolved).value
 
     private fun id(number: String) = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
+
+    /**
+     * 읽기 port 의 표본 한정 술어(M16/16A 계약 갱신 ①) — 확정 표본과 **같은 키**로 답한다(출하 경로의
+     * use case 와 같은 식이다). 이 파일의 판들은 「표본에 든 공고」를 전제로 하므로 대상 공고에 참을
+     * 낸다: 그러면 마스킹·보존 창 축의 단언이 **한정이 아니라 그 축 때문에** 빠진다는 것을 말한다.
+     */
+    private fun sampleOf(vararg ids: NoticeId): (NoticeId) -> Boolean {
+        val keys = ids.map { NoticeKeyHash.of(it.number.value, it.round.value).value }.toSet()
+        return { id -> NoticeKeyHash.of(id.number.value, id.round.value).value in keys }
+    }
 
     /** 표지 상호를 실은 개찰완료 투찰 행 하나 — 마스킹 축 test 둘이 공유한다. */
     private fun rankOneFields(): Map<String, String> = mapOf("prcbdrNm" to SENTINEL_BIDDER, "opengRank" to "1")
@@ -89,7 +100,7 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
         collectedSince: Instant = Instant.EPOCH,
         conclusions: Map<SourceEndpoint, AxisConclusion> = concludedFromSeeds(target),
     ): OpeningPromotionOutcome {
-        val read = JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(collectedSince)
+        val read = JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(collectedSince, sampleOf(target))
         val group = read.groups.single { it.noticeId == target }
         return promoteOpeningResult(group, conclusions, policy)
     }
@@ -223,7 +234,7 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
         val key = seed(notice, SourceEndpoint.OPENING_COMPLETE, rankOneFields())
         markMasked(key)
 
-        val read = JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(Instant.EPOCH)
+        val read = JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(Instant.EPOCH, sampleOf(notice))
 
         read.groups.none { it.noticeId == notice } shouldBe true
         read.maskedRows shouldBe 1
@@ -275,7 +286,7 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
         // 하한을 지금보다 뒤로 두면 **모든** 적재가 창 밖이다 — 창이 실제로 무는 것을 재는 자리다
         // (원문은 추가 전용이라 적재 시각을 거꾸로 돌릴 수 없다).
         val read =
-            JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(Instant.now().plusSeconds(3600))
+            JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(Instant.now().plusSeconds(3600), sampleOf(notice))
 
         read.groups.size shouldBe 0
         read.expiredRows shouldBe 1

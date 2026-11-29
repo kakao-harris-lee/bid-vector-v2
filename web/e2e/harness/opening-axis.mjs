@@ -349,13 +349,36 @@ export function promotionExpectation(design, { detailAxesPerNotice }) {
       };
     }
   }
-  const promoted = design.withAxis.filter((notice) => notice.promoted).length;
+  /**
+   * **한정이 질의에 있다**(M16/16A 계약 갱신 ①) — 승격은 확정 표본 밖의 공고를 **읽지 않는다.** 앞 판은
+   * 보존 창 안의 적격 행을 전부 읽고 표본 밖을 `outsideSample` 로 셌고, 그 거동에 맞춘 기대가 여기
+   * 있었다(갱신 ① 이 「그 계수의 뜻이 바뀐다」고 적고도 이 소비자를 세지 않아 CI 가 붉었다).
+   *
+   * 이 하네스에서 「확정 표본」을 나르는 것은 `promotedDivisions` 다 — 그 업무의 공고가 표본 안이다.
+   */
+  const sampled = design.withAxis.filter((notice) => notice.promoted);
   return {
     divisions,
     promotion: {
-      groupsRead: design.withAxis.length,
-      promoted,
-      outsideSample: design.withAxis.length - promoted,
+      /**
+       * 읽은 묶음은 **표본 안의 개찰 축 묶음**이다(표 전체가 아니다). 이 수가 설계의 표본 수보다 크면
+       * 한정이 깨진 것이고, 작으면 술어가 너무 좁게 답한 것이다 — runbook §15.5 ③ 이 운영에서 같은
+       * 대조를 한다.
+       */
+      groupsRead: sampled.length,
+      /**
+       * 이 설계에서는 **읽은 묶음 전부가 승격된다** — 표본 안의 모든 공고에 쓸 걷기가 있다(그래서
+       * `noUsableAxis` 가 0 이다). 둘이 같은 식인 것은 그 전제의 결과이고, fixture 에 쓸 걷기가 없는
+       * 공고가 들어오면 `groupsRead > promoted` 가 되어 이 자리가 **먼저** 붉어져 알린다(그때
+       * `noUsableAxis` 기대를 더한다).
+       */
+      promoted: sampled.length,
+      /**
+       * **구조적으로 0 이다** — 질의가 표본 밖을 읽지 않으므로 그 갈래에 셀 것이 없다. 0 을 못박는
+       * 이유는 `skippedAgeGate` 와 같다: 0 이 아닌 수가 오면 **읽기 한정이 깨졌다**는 뜻이고, 그
+       * 사실을 운영에서도 같은 계수로 읽는다(runbook §15.9 의 그 행).
+       */
+      outsideSample: 0,
     },
   };
 }

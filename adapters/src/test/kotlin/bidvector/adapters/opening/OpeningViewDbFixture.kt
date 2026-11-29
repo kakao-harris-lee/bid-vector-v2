@@ -24,6 +24,7 @@ import bidvector.procurement.promoteOpeningResult
 import bidvector.sharedkernel.AwardAmount
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
+import bidvector.workflow.collection.NoticeKeyHash
 import bidvector.workflow.opening.NoticeOpeningFacts
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -183,7 +184,13 @@ abstract class OpeningViewDbFixture : PersistenceTestSupport() {
             ),
         )
         val policy = (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 10, 23)) as Resolution.Resolved).value
-        val group = JdbcOpeningRawAxisSource(dataSource()).readOpeningAxes(Instant.EPOCH).groups.single()
+        val sampleKey = NoticeKeyHash.of(id.number.value, id.round.value).value
+        val group =
+            JdbcOpeningRawAxisSource(dataSource())
+                .readOpeningAxes(Instant.EPOCH) { seen ->
+                    NoticeKeyHash.of(seen.number.value, seen.round.value).value == sampleKey
+                }.groups
+                .single()
         val conclusions =
             listOf(SourceEndpoint.OPENING_RESULT_LIST, SourceEndpoint.OPENING_COMPLETE)
                 .associateWith { AxisConclusion(AttemptOutcome.Succeeded, walk) }

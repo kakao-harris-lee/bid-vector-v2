@@ -58,7 +58,10 @@ private class CountingRawAxisSource(
     var reads: Int = 0
         private set
 
-    override fun readOpeningAxes(collectedSince: Instant): OpeningRawAxisRead {
+    override fun readOpeningAxes(
+        collectedSince: Instant,
+        inSample: (NoticeId) -> Boolean,
+    ): OpeningRawAxisRead {
         reads++
         failWith?.let { throw it }
         return OpeningRawAxisRead(emptyList())

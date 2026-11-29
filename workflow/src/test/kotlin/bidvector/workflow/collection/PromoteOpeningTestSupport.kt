@@ -101,8 +101,20 @@ internal class ScriptedRawAxisSource(
 ) : OpeningRawAxisSource {
     val collectedSinceCalls = mutableListOf<Instant>()
 
-    override fun readOpeningAxes(collectedSince: Instant): OpeningRawAxisRead {
+    /**
+     * 한정 술어의 **답을 기록만** 한다 — 걸러서 돌려주지 않는다(M16/16A 계약 갱신 ①). 대역이 한정을
+     * 흉내 내면 use case 의 둘째 겹(`outsideSample`)을 재는 판이 「대역이 걸렀다」로 조용히 초록이
+     * 된다. 그래서 둘을 가른다: 이 기록이 「술어가 무엇에 참인가」를 재고, 대역이 한정 밖을 돌려주는
+     * 판이 「넘긴 뒤에도 막는가」를 잰다.
+     */
+    val sampleVerdicts = mutableListOf<Pair<NoticeId, Boolean>>()
+
+    override fun readOpeningAxes(
+        collectedSince: Instant,
+        inSample: (NoticeId) -> Boolean,
+    ): OpeningRawAxisRead {
         collectedSinceCalls += collectedSince
+        read.groups.forEach { group -> sampleVerdicts += group.noticeId to inSample(group.noticeId) }
         return read
     }
 }
