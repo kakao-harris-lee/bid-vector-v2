@@ -79,7 +79,7 @@ healthy 이고 최신 백업 `db.dump` 의 mtime 이 전후로 같다(**읽기�
 |---|---|
 | `./tools/prod-guards-check.sh` | **exit 0 · 통과 1015 · 어긋남 0**(base 와 같은 수 — 단언을 더하지 않고 한 집합의 내용만 바꿨다) |
 | `bash -n tools/db-restore.sh tools/db-backup.sh tools/prod-guards-check.sh` | **exit 0** |
-| `./gradlew --no-daemon check` | 아래 「라운드 1 의 acceptance」 |
+| `./gradlew --no-daemon check` | **exit 0 · `BUILD SUCCESSFUL`** — 라운드 0 에서 433 중 278 실행, 라운드 1 에서 433 중 35 실행 · 398 up-to-date. 그 사이 바뀐 것은 `.md` 넷과 등재본 하나뿐이고 **gradle 입력이 없음을 `git diff --name-only` 로 확인**했다 |
 
 `db-restore.sh`·`db-backup.sh` 는 **거동을 바꾸지 않았다**(그 둘 porcelain 빈 출력). 등재본은 §8.1 의
 이미지 인자가 바뀌어 그 한 줄이 함께 바뀌었다 — **게이트 자신의 추출 파이프라인으로 뽑아** 갈아 넣었다
