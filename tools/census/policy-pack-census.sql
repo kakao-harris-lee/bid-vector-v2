@@ -113,7 +113,12 @@ agg_o AS (
 ),
 -- 축마다 「충족 + 미충족 = 전체」를 **두 FILTER 로 따로** 센다(계약 D-4 의 둘째 항등식 ·
 -- cr r1 H-1). 보수(補數)를 빼서 만들지 않는다 — 빼서 만들면 술어가 무엇이든 늘 맞는다.
--- 「창」 축은 술어가 **3 값**이라 실제로 발화할 수 있다(앞 판의 NULL 접힘이 그 경로다).
+--
+-- **오늘의 데이터로는 일곱 축 어느 것도 발화하지 않는다**(cr r2 N-5 · vr r2 R2-2). `has_*` 는 전부
+-- `IS NOT NULL` 파생이라 NULL 이 될 수 없고, 「창」 축도 `CASE … ELSE` 가 있어 `win` 이 NULL 이
+-- 되지 않으므로 `= '운영 수집'` / `<> '운영 수집'` 쌍이 전체를 덮는다. 이 항등식이 지는 것은
+-- **회귀**다 — 어느 축의 술어가 NULL 을 낼 수 있게 바뀌면(예: 창 가르기가 다시 NULL 로 접히면)
+-- 그때 발화한다. 비공허의 근거는 「오늘 발화한다」가 아니라 **사본 변이에서 발화한다**는 실측이다.
 pair AS (
   SELECT v.axis, v.yes AS yes_cnt, v.no AS no_cnt, (SELECT count(*) FROM cell) AS total
     FROM (
@@ -267,7 +272,10 @@ SELECT line FROM (
   SELECT 3, 5, lpad(o.rn::text, 4, '0'),
          format('| %s | %s | %s | %s | %s | %s | %s%% | %s%% | %s%% | %s%% | %s%% | %s%% |',
                 o.rn, o.div, replace(o.method, '|', '\|'), replace(o.kind, '|', '\|'), o.cnt,
-                (SELECT a.rn FROM top_all a WHERE a.div = o.div AND a.method = o.method AND a.kind = o.kind),
+                (SELECT a.rn FROM top_all a
+                  WHERE a.div IS NOT DISTINCT FROM o.div
+                    AND a.method IS NOT DISTINCT FROM o.method
+                    AND a.kind IS NOT DISTINCT FROM o.kind),
                 round(100.0 * o.est / o.cnt, 1), round(100.0 * o.floor_ / o.cnt, 1),
                 round(100.0 * o.base_ / o.cnt, 1), round(100.0 * o.deadline_ / o.cnt, 1),
                 round(100.0 * o.open_row / o.cnt, 1), round(100.0 * o.open_rank1 / o.cnt, 1))

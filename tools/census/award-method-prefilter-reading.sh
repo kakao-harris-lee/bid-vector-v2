@@ -61,11 +61,17 @@ _split_cols() { # <방법명> — 공사 열과 용역 열이 다르면 1
 
 _report() { # <구간 제목 조각> <표에 쓸 이름>
   local names total_rows none_rows split_cnt
-  local -A seen=() rows_of=()
+  local -A seen=() rows_of=() reason_names=()
   names=0; total_rows=0; none_rows=0; split_cnt=0
-  local -A reason_names=() reason_rows=()
   while IFS=$'\t' read -r method rows; do
     [ -n "$method" ] || continue
+    # 행 수 칸이 비면 **조용히 0 을 더하지 않고 멈춘다**(cr r2 N-9) — 칸 표의 꼴이 바뀌면
+    # 그 사실이 수로 섞이는 대신 종료 코드로 드러난다.
+    case "$rows" in
+      '' | *[!0-9]*)
+        echo "award-method-prefilter-reading: '$1' 구간에서 행 수 칸을 읽지 못했다(method=${method})" >&2
+        return 4 ;;
+    esac
     total_rows=$((total_rows + rows))
     if [ -z "${seen[$method]:-}" ]; then
       seen[$method]=1; names=$((names + 1))
@@ -74,10 +80,15 @@ _report() { # <구간 제목 조각> <표에 쓸 이름>
       rows_of[$method]="$r"
       split_cnt=$((split_cnt + $(_split_cols "$method")))
     fi
-    local rr="${rows_of[$method]}"
-    reason_rows[$rr]=$(( ${reason_rows[$rr]:-0} + rows ))
-    [ "$rr" = NONE ] && none_rows=$((none_rows + rows))
+    [ "${rows_of[$method]}" = NONE ] && none_rows=$((none_rows + rows))
   done < <(_slice "$1")
+
+  # **비공허 단언**(cr r2 N-9) — `_slice` 가 제목을 못 찾으면 구간이 0 행이고 앞 판은 그때
+  # `방법명 수 0 · 비율 —` 를 **exit 0 으로 조용히** 냈다. 「초록인데 조용하다」의 그 자리다.
+  if [ "$names" -eq 0 ]; then
+    echo "award-method-prefilter-reading: '$1' 구간에서 칸 줄을 한 줄도 찾지 못했다 — 제목이 바뀌었는지 본다" >&2
+    return 4
+  fi
 
   printf '| %s | %s | %s | %s | %s%% | %s |\n' \
     "$2" "$names" \
