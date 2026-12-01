@@ -29,6 +29,7 @@ test 가 붉다.
 
 from __future__ import annotations
 
+import hashlib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,6 +60,8 @@ _PREFILTER_PATH = (
 )
 _SHIPPED_POLICY = _REPO_ROOT / "ml-engine" / "policy" / "strategy-backtest-v2.yaml"
 _CORPUS_PATH = _REPO_ROOT / "config" / "quality" / "award-method-corpus.tsv"
+_CORPUS_ROWS_KEY = "award-method-corpus.rows"
+_CORPUS_DIGEST_KEY = "award-method-corpus.names-sha256"
 
 # corpus 의 이름은 **구분자로 감싼다** — 실측 어휘에 앞뒤 공백이 있는 이름이 있고(1 건), 그것을 줄
 # 끝·줄 머리에 두면 도구가 조용히 깎는다. 구분자는 실측 164 이름에 0 건인 문자다.
@@ -273,6 +276,30 @@ def test_corpus_verdicts_are_what_the_rule_table_says() -> None:
     구멍이다. Kotlin 쪽 본문은 같은 파일을 읽는 Kotlin 짝이 잰다(F-2)."""
     assert _CORPUS_PATH.read_text(encoding="utf-8") == render_corpus(), (
         "corpus 의 사유 열이 규칙 표와 어긋난다 — 재생성 명령은 이 모듈 docstring 에 있다"
+    )
+
+
+def test_corpus_pin_matches_rows_and_name_digest() -> None:
+    """**corpus 를 줄이는 편집이 붉다**(M16/16A1b D-5 · 16A1 verifier r2 F-9).
+
+    「네 사유와 통과를 다 밟는다」는 **비움**만 막는다 — 다섯 답을 처음 밟는 5 행으로 줄이면 그 단언도,
+    형식 단언도, 사유 열 등식도 전부 초록이고 그 축소본 위에서는 닫았던 구멍이 다시 열린다(실측:
+    규칙 표 본문에 어휘를 인라인하는 변이가 다시 초록이 됐다).
+
+    그래서 **행 수와 이름 열의 다이제스트**를 중립 파일에 핀하고 양쪽이 같은 핀을 단언한다. 핀이
+    corpus 와 **다른 파일**에 있는 것이 처방의 핵심이다 — 같은 파일에 두면 줄이는 편집이 한 파일 안에서
+    끝난다. 다이제스트의 입력 꼴과 산출 명령은 그 파일의 주석이 든다(여기서 미러를 짓지 않는다)."""
+    names = _corpus_names()
+    properties = _properties()
+    assert str(len(names)) == properties[_CORPUS_ROWS_KEY], (
+        f"corpus 의 행 수가 핀과 다르다: {len(names)} ≠ {properties[_CORPUS_ROWS_KEY]}"
+    )
+    digest = hashlib.sha256(
+        "".join(f"{name}\n" for name in names).encode("utf-8")
+    ).hexdigest()
+    assert digest == properties[_CORPUS_DIGEST_KEY], (
+        "corpus 이름 열의 다이제스트가 핀과 다르다 — 이름을 더하거나 줄였으면 "
+        "중립 파일의 두 줄을 그 산출 명령의 출력으로 다시 적는다"
     )
 
 
