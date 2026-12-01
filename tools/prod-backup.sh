@@ -78,6 +78,31 @@ BK_STAGING_PREFIX='.'
 BK_STAGING_SUFFIX='-scheduled.partial'
 # staging 자리의 이름 꼴 — 정기 꼴과 같은 자리에서 정의한다(계수가 이 꼴을 쓴다).
 BK_STAGING_RE='^\.[0-9]{8}T[0-9]{6}-scheduled\.partial$'
+BK_NEWLINE='
+'
+
+# <basename> <정규식> → **그 꼴인가.** 이름 꼴 판정은 전부 이 자리를 지난다.
+#
+# **개행을 먼저 거절한다 — 겹 둘의 둘째다.** verifier r1 L-1 을 닫는 것은 위의 **NUL 열거**이고
+# (`-printf '%f\n'` 이 개행 든 이름을 두 항목으로 쪼개 후보를 부풀렸다), 이 거절은 그 위에 얹는 층이다.
+#
+# **이 층이 없어도 오늘의 bash 는 그 이름을 거절한다** — 실측: 이 host 의 bash 에서
+# `[[ $'20261128T064000-scheduled\n20261127T064000-scheduled' =~ ^[0-9]{8}T[0-9]{6}-scheduled$ ]]` 는
+# **거짓**이다(glibc `regexec` 를 `REG_NEWLINE` 없이 부르므로 `^`·`$` 가 문자열 경계만 본다).
+# 두는 사유는 그 **의미에 기대지 않으려는 것**이다: `REG_NEWLINE` 을 켜는 판·다른 libc 에서는 `$` 가
+# 줄 끝에서도 맞고, 그러면 이 술어가 조용히 「첫 줄만 보고」 통과한다. 개행이 한 글자도 없으면 그
+# 정규식은 문자열 전체에만 맞으므로, 거절 하나가 그 축을 양방향으로 닫는다.
+#
+# **이 자리의 앞 문면은 틀렸다(수정 라운드 1 에서 정정).** 「NUL 만으로는 닫히지 않는다」고 적었는데
+# 그 근거 실측이 **깨진 탐침**이었다 — `sed` 인용이 어긋나 정규식 추출이 **빈 값**이었고 빈 정규식은
+# 무엇이든 통과한다. 뽑은 값의 비공허를 먼저 보지 않은 탓이다(이 저장소의 「게이트 정규식은 뽑은
+# 수까지」 교훈과 같은 자리).
+_bk_name_form_ok() { # <basename> <정규식>
+  case "$1" in
+    *"$BK_NEWLINE"*) return 1 ;;
+  esac
+  [[ "$1" =~ $2 ]]
+}
 
 ENVF="" STATE="" BACKUP_DIR="" PROJECT="" KEEP="" MIN_FREE_MB="" MAX_ROW_DROP_PCT="" PRUNE_ONLY=""
 while [ "$#" -gt 0 ]; do
@@ -203,7 +228,7 @@ PROJ="$(printf '%s' "$cfg" | jq -r .name)"
 _bk_count_matching() { # <정규식>
   local re="$1" base n=0
   while IFS= read -r -d '' base; do
-    if [[ "$base" =~ $re ]]; then n=$(( n + 1 )); fi
+    if _bk_name_form_ok "$base" "$re"; then n=$(( n + 1 )); fi
   done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || true)
   printf '%s' "$n"
 }
@@ -229,8 +254,8 @@ _bk_prunable() {
     */* | . | ..) _PRUNE_ERR="대상 이름이 직계 자식의 이름이 아니다: ${base}"; return 1 ;;
   esac
   # ② **정기 꼴**이다(앵커 둘). 반입 백업은 이 꼴을 가질 수 없고 staging 자리도 아니다.
-  [[ "$base" =~ $BK_SCHEDULED_RE ]] \
-    || { _PRUNE_ERR="대상이 정기 백업의 이름 꼴이 아니다: ${base}"; return 1; }
+  _bk_name_form_ok "$base" "$BK_SCHEDULED_RE" \
+    || { _PRUNE_ERR="대상이 정기 백업의 이름 꼴이 아니다(개행이 들었을 수 있다): ${base}"; return 1; }
   target="${BACKUP_REAL}/${base}"
   case "$target" in
     "${BACKUP_REAL}/"?*) ;;
@@ -288,7 +313,7 @@ _bk_prune() {
   # 한 항목이고 정규식(앵커 둘)에서 떨어진다 — 꼴 밖 이름과 같은 자리다.
   while IFS= read -r -d '' base; do
     [ -n "$base" ] || continue
-    [[ "$base" =~ $BK_SCHEDULED_RE ]] || continue
+    _bk_name_form_ok "$base" "$BK_SCHEDULED_RE" || continue
     [ -z "$fresh" ] || [ "${BACKUP_REAL}/${base}" != "$fresh" ] || continue
     cand+=("$base")
   done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null | LC_ALL=C sort -z || true)
@@ -421,7 +446,7 @@ new_rows="$(jq -r '[(.measurements.tables // {}) | .[].rows | tonumber] | add //
 PREV_SCHED=""
 while IFS= read -r base; do
   [ -n "$base" ] || continue
-  [[ "$base" =~ $BK_SCHEDULED_RE ]] || continue
+  _bk_name_form_ok "$base" "$BK_SCHEDULED_RE" || continue
   [ "$base" != "${STAMP}-scheduled" ] || continue
   PREV_SCHED="$base"
 done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C sort || true)
