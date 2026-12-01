@@ -30,7 +30,6 @@ test 가 붉다.
 from __future__ import annotations
 
 import hashlib
-
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -295,7 +294,9 @@ def test_corpus_pin_matches_rows_and_name_digest() -> None:
     assert str(len(names)) == properties[_CORPUS_ROWS_KEY], (
         f"corpus 의 행 수가 핀과 다르다: {len(names)} ≠ {properties[_CORPUS_ROWS_KEY]}"
     )
-    digest = hashlib.sha256("".join(f"{name}\n" for name in names).encode("utf-8")).hexdigest()
+    digest = hashlib.sha256(
+        "".join(f"{name}\n" for name in names).encode("utf-8")
+    ).hexdigest()
     assert digest == properties[_CORPUS_DIGEST_KEY], (
         "corpus 이름 열의 다이제스트가 핀과 다르다 — 이름을 더하거나 줄였으면 "
         "중립 파일의 두 줄을 그 산출 명령의 출력으로 다시 적는다"
