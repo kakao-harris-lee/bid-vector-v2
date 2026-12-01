@@ -774,6 +774,15 @@ while :; do
     _opening_cleanup
     exit 0
   fi
+  # **남은 몫이 그 주를 받기에 모자라면 멈춘다** — 판정을 주 선택 **뒤로** 옮겼다(cr r1 LOW). 앞 판은
+  # 루프 끝에서 「선행 몫 0」만 보고 멈췄는데, **다음 주의 선행 표식이 이미 있으면** 그 주는 선행 호출이
+  # 필요 없다 — 그 자리에서 멈추면 받을 수 있었던 한 주를 잃는다. 「그 주에 선행이 필요한가」를 보는
+  # 술어가 이미 있으므로 여기서 그것을 쓴다(시간 판정과 같은 술어·같은 자리).
+  if [ "$OPENING_REMAIN" -le 0 ] || { _notice_stage_due "$SELECTED" && [ "$NOTICE_REMAIN" -le 0 ]; }; then
+    echo "opening-collection: ${WEEKS_DONE} 개 주를 받고 멈춘다 — 하루 몫이 다음 주 ${SELECTED} 를 받기에 모자라다(남은 개찰 ${OPENING_REMAIN} · 남은 선행 ${NOTICE_REMAIN}). 다음 주기(KST 자정 뒤)가 이어 돈다"
+    _opening_cleanup
+    exit 0
+  fi
   if _notice_stage_due "$SELECTED"; then _run_notice_stage; fi
   _run_opening_stage
   WEEKS_DONE=$(( WEEKS_DONE + 1 ))
@@ -782,11 +791,6 @@ while :; do
   SCAN_FROM="$(_week_next "$SELECTED")" || _die "다음 주 표기를 구하지 못했다(${SELECTED} 뒤)" 3
   if [ "$LEDGER_READABLE" != yes ]; then
     echo "opening-collection: ${WEEKS_DONE} 개 주를 받고 멈춘다 — ${LEDGER_ERR}. 하루 몫을 넘기지 못하면 다음 주가 그 상한을 **새로** 받아 하루 한도가 주 수만큼 늘어난다. 그래서 다음 주를 시작하지 않는다(앞 판과 같은 거동이다). 주 디렉터리의 소유·권한과 컨테이너가 그 파일에 주는 모드를 본다(runbook §15.5 ③)" >&2
-    _opening_cleanup
-    exit 0
-  fi
-  if [ "$OPENING_REMAIN" -le 0 ] || { [ "$PREFILTER" = yes ] && [ "$NOTICE_REMAIN" -le 0 ]; }; then
-    echo "opening-collection: ${WEEKS_DONE} 개 주를 받고 멈춘다 — 하루 몫을 다 썼다(남은 개찰 ${OPENING_REMAIN} · 남은 선행 ${NOTICE_REMAIN}). 다음 주기(KST 자정 뒤)가 이어 돈다"
     _opening_cleanup
     exit 0
   fi
