@@ -2828,28 +2828,31 @@ for _bad_n in 0 -1 031 ' ' x; do
     --notice-calls-per-day 1000 --notice-calls-total "$_bad_n"
 done
 unset _bad_n
-# 선행 상한 인자·마감이 **없으면** 전제 실패다(기본값을 지어내지 않는다 — 이 저장소의 규율).
+# 선행 상한 인자·마감이 **없으면** 전제 실패다 — **거르기를 켠 호출에서만**이다(cr r1 M-3). 꺼진 호출은
+# 그 셋 없이 서야 한다(바로 위 「base unit 인자열」이 그 양성이다). 기본값을 지어내지 않는 규율은 켠
+# 호출에서 그대로다 — 선행 상한을 지어내면 승인 범위 밖의 호출이 조용히 선다.
 # 이 셋은 base 를 쓰지 않고 적는다 — base 가 그 값을 담으므로 base 로는 「없다」를 만들 수 없다.
 OP_NOARG_BASE=(--env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
 OP_NOARG_REST=(--run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" \
-  --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000)
-_op_reject ./tools/prod-opening-collection.sh '선행 상한 둘이 없다' \
+  --sample-size 12000 --categories construction --calls-per-day 4000 --calls-total 40000 --detail-prefilter)
+_op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 상한 둘이 없다' \
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --deadline "$OP_DEADLINE"
-_op_reject ./tools/prod-opening-collection.sh '선행 하루 상한만 없다' \
+_op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 하루 상한만 없다' \
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --deadline "$OP_DEADLINE" --notice-calls-total 2000
-_op_reject ./tools/prod-opening-collection.sh '마감이 없다' \
+_op_reject ./tools/prod-opening-collection.sh '켠 호출에 마감이 없다' \
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --notice-calls-per-day 1000 --notice-calls-total 2000
 
 # ── ⓓ 시간 상한 — 주를 **시작하기 전에** 선다 ─────────────────────────────────
 # 마감 꼴과 상한.
+# **켠 호출로 잰다** — 꺼진 호출에서 빈 마감은 「마감 없음」이라 거절이 아니다(cr r1 M-3).
 for _bad_d in 25:00 5:00 0500 x 05:60 ''; do
   _op_reject ./tools/prod-opening-collection.sh "--deadline ${_bad_d:-(빈 값)}" \
-    "${OP_COL_ARGS[@]}" --deadline "$_bad_d"
+    "${OP_COL_PF_ARGS[@]}" --deadline "$_bad_d"
 done
 unset _bad_d
 # **아침 사슬보다 늦은 마감은 받지 않는다** — 그 값이 들어오면 순회가 07:10 을 넘어 잠금을 쥔다.
 _op_reject ./tools/prod-opening-collection.sh '아침 사슬보다 늦은 마감(08:00)' \
-  "${OP_COL_ARGS[@]}" --deadline 08:00
+  "${OP_COL_PF_ARGS[@]}" --deadline 08:00
 _expect_text '아침 사슬보다 늦다' "개찰수집 — 그 거절 문면이 아침 사슬 축의 것이다"
 # **오탐 대조** — 사슬 바로 앞(06:59)은 받는다(그 거부가 「모든 늦은 값」을 막는 술어가 아니다).
 _op_reset
@@ -2910,11 +2913,6 @@ BIDVECTOR_OPENING_NOW="$OP_NOW_2350" ./tools/prod-opening-collection.sh --env-fi
   --categories construction,service --calls-per-day 4000 --calls-total 40000 > "$T/out" 2> "$T/err" || RUN_RC=$?
 _expect_rc 0 "개찰수집 — 마감 인자가 없으면 시간 판정이 없다(마감이 지난 시각을 주어도 돈다)"
 _expect_log 'bidvector.opening-collection.mode=once' "개찰수집 — 그 호출은 그 주를 돈다"
-# **켠 호출에서는 셋이 필수다** — 그 자리에서 기본값을 지어내지 않는다.
-_op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 상한·마감이 없다' \
-  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
-  --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
-  --categories construction,service --calls-per-day 4000 --calls-total 40000 --detail-prefilter
 _op_reset
 
 # **경과 시간이 판정에 든다**(cr HIGH · vr F-1) — 판정이 「출발할 때 여유가 있었는가」가 아니라
