@@ -28,8 +28,12 @@ WITH oper AS (
   SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
 ),
 n AS (
+  -- 창은 **세 값**이다(cr r1 L-1) — 공고 목록 수집 회계가 없으면 `created_at >= NULL` 이 NULL 이
+  -- 되어 전부 조용히 「창 이전」으로 접힌다. 그 경우를 자기 칸으로 낸다.
   SELECT notice.*,
-         (notice.created_at >= (SELECT from_at FROM oper)) AS in_oper
+         CASE WHEN (SELECT from_at FROM oper) IS NULL         THEN '(판정 불가)'
+              WHEN notice.created_at >= (SELECT from_at FROM oper) THEN '운영 수집'
+              ELSE '창 이전' END AS win
     FROM notice
 )
 SELECT line FROM (
@@ -38,13 +42,17 @@ SELECT line FROM (
   UNION ALL SELECT 0, 2, format('| 스냅숏 시각(KST) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
   UNION ALL SELECT 0, 3, format('| 운영 수집 창 시작(KST) | %s |',
                                 coalesce(to_char((SELECT from_at FROM oper) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'), '(공고 목록 수집 회계 없음)'))
-  UNION ALL SELECT 0, 4, format('| 공고 행 수(전체) | %s |', (SELECT count(*) FROM n))
-  UNION ALL SELECT 0, 5, format('| 공고 행 수(운영 창) | %s |', (SELECT count(*) FROM n WHERE in_oper))
-  UNION ALL SELECT 0, 6, format('| 공고 행 수(운영 창 이전 = 6G 표본 이관분) | %s |', (SELECT count(*) FROM n WHERE NOT in_oper))
-  UNION ALL SELECT 0, 7, format('| 운영 창 길이(일) | %s |',
+  -- **세는 단위는 공고×차수 행**이다(cr r1 H-2) — `notice` 의 PK 가 (공고번호, 차수)이고
+  -- 차수가 다른 행은 별개 행이다. 형제 파일의 칸 표도 같은 단위를 쓴다.
+  UNION ALL SELECT 0, 40, format('| 공고×차수 행 수(전체) | %s |', (SELECT count(*) FROM n))
+  UNION ALL SELECT 0, 41, format('| 서로 다른 공고번호 수(전체) | %s |', (SELECT count(DISTINCT notice_number) FROM n))
+  UNION ALL SELECT 0, 50, format('| 공고×차수 행 수(운영 수집 창) | %s |', (SELECT count(*) FROM n WHERE win = '운영 수집'))
+  UNION ALL SELECT 0, 60, format('| 공고×차수 행 수(창 이전 = 6G 표본 이관분) | %s |', (SELECT count(*) FROM n WHERE win = '창 이전'))
+  UNION ALL SELECT 0, 61, format('| 공고×차수 행 수(창 판정 불가) | %s |', (SELECT count(*) FROM n WHERE win = '(판정 불가)'))
+  UNION ALL SELECT 0, 70, format('| 운영 창 길이(일) | %s |',
                                 round(extract(epoch FROM (now() - (SELECT from_at FROM oper))) / 86400.0, 2))
-  UNION ALL SELECT 0, 8, format('| 운영 창 공고 수의 주 환산(창이 한 주보다 짧으면 외삽이다) | %s |',
-                                round((SELECT count(*) FROM n WHERE in_oper)
+  UNION ALL SELECT 0, 80, format('| 운영 창 행 수의 주 환산(창이 한 주보다 짧으면 외삽이다) | %s |',
+                                round((SELECT count(*) FROM n WHERE win = '운영 수집')
                                       / nullif(extract(epoch FROM (now() - (SELECT from_at FROM oper))) / 604800.0, 0), 1))
   ORDER BY ord, sub
 ) t;
@@ -57,10 +65,14 @@ WITH oper AS (
   SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
 ),
 n AS (
-  SELECT notice.*, (notice.created_at >= (SELECT from_at FROM oper)) AS in_oper FROM notice
+  SELECT notice.*,
+         CASE WHEN (SELECT from_at FROM oper) IS NULL         THEN '(판정 불가)'
+              WHEN notice.created_at >= (SELECT from_at FROM oper) THEN '운영 수집'
+              ELSE '창 이전' END AS win
+    FROM notice
 ),
 g AS (
-  SELECT CASE WHEN in_oper THEN '운영 수집' ELSE '6G 표본 이관' END AS win,
+  SELECT win,
          business_division AS div,
          count(*) AS cnt,
          count(*) FILTER (WHERE business_category_code IS NOT NULL) AS cat,
@@ -69,7 +81,7 @@ g AS (
     FROM n GROUP BY 1, 2
 )
 SELECT line FROM (
-  SELECT 0 AS ord, '' AS k1, '' AS k2, '| 창 | 업무구분 | 공고 수 | 업종 코드 있음 | 용역구분 있음 | 주공종 있음 |' AS line
+  SELECT 0 AS ord, '' AS k1, '' AS k2, '| 창 | 업무구분 | 공고×차수 행 수 | 업종 코드 있음 | 용역구분 있음 | 주공종 있음 |' AS line
   UNION ALL SELECT 1, '', '', '|---|---|---:|---:|---:|---:|'
   UNION ALL
   SELECT 2, win, div,
@@ -117,7 +129,7 @@ k AS (
    GROUP BY v.key
 )
 SELECT line FROM (
-  SELECT 0 AS ord, '' AS k1, '| 원문 키 | 전체 행 | 키 있음 | 값 비어 있지 않음 | 키 있는 행 중 비공백 |' AS line
+  SELECT 0 AS ord, '' AS k1, '| 원문 키 | 전체 행(공고×차수) | 키 있음 | 값 비어 있지 않음 | 키 있는 행 중 비공백 |' AS line
   UNION ALL SELECT 1, '', '|---|---:|---:|---:|---:|'
   UNION ALL
   SELECT 2, key, format('| `%s` | %s | %s | %s | %s%% |', key, total, present, nonblank,
