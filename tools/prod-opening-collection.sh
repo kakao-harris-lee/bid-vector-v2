@@ -679,7 +679,7 @@ _run_notice_stage() {
   _prod_run_state_prepare "$OPENING_NOTICE_BRANCH_DIR" "$SELECTED" || _die "$_PROD_RUN_STATE_ERR" 3
   RUN_STATE_DIR="$_PROD_RUN_STATE_DIR"
   _PROD_RUN_STATE_LEAF_LABEL="주 디렉터리"
-  echo "opening-collection: 선행 공고 목록 — 주 ${SELECTED}(등록일시 창 ${NOTICE_FROM}~${NOTICE_TO} · 공고일 ${FROM}~${TO} 에 앞뒤 ${OPENING_NOTICE_WINDOW_SLACK_DAYS} 일) · 상한 ${NOTICE_REMAIN}/일 ${NOTICE_CALLS_TOTAL}/누적 · 실행 상태 ${RUN_STATE_DIR}"
+  echo "opening-collection: 선행 공고 목록 — 주 ${SELECTED}(등록일시 창 ${NOTICE_FROM}~${NOTICE_TO} · 공고일 ${FROM}~${TO} 에 앞뒤 ${OPENING_NOTICE_WINDOW_SLACK_DAYS} 일) · 상한 ${NOTICE_REMAIN}/일 ${NOTICE_CALLS_TOTAL}/누적 · 실행 상태 ${RUN_STATE_DIR}${_now_note}"
   : > "$RUN_LOG"
   set +e
   "${COMPOSE[@]}" run --rm -T --no-deps --pull never --name "$NOTICE_ONEOFF_NAME" \
@@ -766,11 +766,11 @@ while :; do
   # 이후에서 걸리면 **exit 0** 이다(앞 주들을 받았으니 일은 했다).
   if ! _opening_time_left_for_week "$SELECTED"; then
     if [ "$WEEKS_DONE" = 0 ]; then
-      echo "opening-collection: 시간 여유가 없어 **미룬다**(4) — ${_OPENING_TIME_ERR}. 아무것도 부르지 않았다. 다음 주기(KST 자정 뒤)가 이어 돈다" >&2
+      echo "opening-collection: 시간 여유가 없어 **미룬다**(4) — ${_OPENING_TIME_ERR}. 아무것도 부르지 않았다. 다음 주기(KST 자정 뒤)가 이어 돈다${_now_note}" >&2
       _opening_cleanup
       exit 4
     fi
-    echo "opening-collection: ${WEEKS_DONE} 개 주를 받고 멈춘다 — ${_OPENING_TIME_ERR}. 다음 주 ${SELECTED} 는 다음 주기가 받는다"
+    echo "opening-collection: ${WEEKS_DONE} 개 주를 받고 멈춘다 — ${_OPENING_TIME_ERR}. 다음 주 ${SELECTED} 는 다음 주기가 받는다${_now_note}"
     _opening_cleanup
     exit 0
   fi
