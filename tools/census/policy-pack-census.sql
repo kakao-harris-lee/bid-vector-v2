@@ -31,7 +31,8 @@ bound AS (
   SELECT timestamptz '2026-12-02 00:00:00+09' AS at
 ),
 oper AS (
-  SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+  SELECT min(started_at) AS from_at FROM collection_run
+   WHERE source_endpoint = 'NOTICE_LIST' AND started_at < (SELECT at FROM bound)
 ),
 -- 공고마다 **가장 늦은 걷기**의 공고 목록 원문 한 행. 규칙은 출하 어댑터
 -- (`JdbcAwardMethodSource` 의 `LatestWalk.winsOver`)와 같다 — 늦은 `observed_at`, 같으면 먼저
@@ -47,6 +48,10 @@ lw AS MATERIALIZED (
     FROM raw_observation r
    WHERE r.source_endpoint = 'NOTICE_LIST'
      AND r.payload_fields ->> 'bidNtceNo' IS NOT NULL
+     -- **관측 축에도 상한을 건다**(vr r4 R4-1 · cr r4 N-16). 자르는 칸은 `observed_at`(걷기의
+     -- 시각)이고 `inserted_at`(적재 시각)이 아니다 — 아래 승자 규칙이 보는 칸과 **같은 칸**이어야
+     -- 상한 뒤 관측이 상한 안 공고의 승자를 바꾸지 못한다. 형제 파일도 같은 칸을 쓴다.
+     AND r.observed_at < (SELECT at FROM bound)
    ORDER BY r.payload_fields ->> 'bidNtceNo', r.payload_fields ->> 'bidNtceOrd',
             r.observed_at DESC, r.inserted_at ASC, r.observation_key ASC
 ),
@@ -55,7 +60,9 @@ req_rows AS MATERIALIZED (
   SELECT notice_number, notice_round,
          count(*)                               AS rows_all,
          count(*) FILTER (WHERE kind = 'PARSED') AS rows_parsed
-    FROM notice_requirement_row GROUP BY notice_number, notice_round
+    FROM notice_requirement_row
+   WHERE created_at < (SELECT at FROM bound)
+   GROUP BY notice_number, notice_round
 ),
 cell AS MATERIALIZED (
   SELECT n.notice_number,
@@ -94,8 +101,10 @@ cell AS MATERIALIZED (
     LEFT JOIN lw ON lw.no = n.notice_number AND lw.ord = n.notice_round
     LEFT JOIN opening_result o
            ON o.notice_number = n.notice_number AND o.notice_round = n.notice_round
+          AND o.created_at < (SELECT at FROM bound)
     LEFT JOIN notice_requirement r
            ON r.notice_number = n.notice_number AND r.notice_round = n.notice_round
+          AND r.created_at < (SELECT at FROM bound)
     LEFT JOIN req_rows rr
            ON rr.notice_number = n.notice_number AND rr.notice_round = n.notice_round
    -- 상한 안만 센다. 상한 뒤 행 수는 메타와 항등식 ⓖ 가 따로 낸다(버리지 않는다).
@@ -187,7 +196,8 @@ revs AS (
          count(*) FILTER (WHERE c.revision > 1) AS rev_gt1,
          count(*) FILTER (WHERE EXISTS (SELECT 1 FROM notice_audit a
                                          WHERE a.notice_number = c.notice_number
-                                           AND a.notice_round = c.notice_round)) AS audited,
+                                           AND a.notice_round = c.notice_round
+                                           AND a.recorded_at < (SELECT at FROM bound))) AS audited,
          count(*) FILTER (WHERE c.status = 'Cancelled') AS cancelled,
          count(*) FILTER (WHERE c.status = 'Renoticed') AS renoticed,
          count(*) FILTER (WHERE c.status = 'Open')      AS open_,
@@ -201,7 +211,7 @@ SELECT line FROM (
   UNION ALL SELECT 0, 1, '', ''
   UNION ALL SELECT 0, 2, '', '| 항목 | 값 |'
   UNION ALL SELECT 0, 3, '', '|---|---|'
-  UNION ALL SELECT 0, 4, '', format('| 스냅숏 시각(KST) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
+  UNION ALL SELECT 0, 4, '', format('| 질의 실행 시각(KST · 이 줄만 실행마다 바뀐다) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
   UNION ALL SELECT 0, 41, '', format('| **세는 모집단의 상한(KST · 커밋된 값)** | %s |',
                                     to_char((SELECT at FROM bound) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
   UNION ALL SELECT 0, 42, '', format('| 상한 뒤 `notice` 행 수(이 표에서 세지 않는다) | %s |',
@@ -270,10 +280,12 @@ SELECT line FROM (
   UNION ALL SELECT 1, 10, '', format('| ⓕ 개찰 행 합 = `opening_result` ⋈ `notice` 독립 계수 | %s = %s | %s |',
                                     (SELECT coalesce(sum(open_row), 0) FROM agg),
                                     (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round)
-                                      WHERE n2.created_at < (SELECT at FROM bound)),
+                                      WHERE n2.created_at < (SELECT at FROM bound)
+                                        AND o2.created_at < (SELECT at FROM bound)),
                                     CASE WHEN (SELECT coalesce(sum(open_row), 0) FROM agg)
                                             = (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round)
-                                                WHERE n2.created_at < (SELECT at FROM bound))
+                                                WHERE n2.created_at < (SELECT at FROM bound)
+                                                  AND o2.created_at < (SELECT at FROM bound))
                                          THEN 'OK' ELSE '**어긋남**' END)
 
   -- ── ③ 칸 표(합산) ─────────────────────────────────────────────────────────
@@ -283,6 +295,7 @@ SELECT line FROM (
   UNION ALL SELECT 2, 3, '',
          '| # | 업무구분 | 낙찰방법명 | 공고유형 | 행 수 | 운영 창 | 추정가격 | 낙찰하한율 | 기초금액 | 마감일시 | 개찰 행 | 개찰 1순위 |'
   UNION ALL SELECT 2, 4, '', '|---:|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|'
+  -- **어느 열이 상한에 묶이고 어느 열이 아닌가**(vr r4 R4-1). 아래 주의 줄은 표 뒤에 온다.
   UNION ALL
   SELECT 2, 5, lpad(rn::text, 4, '0'),
          format('| %s | %s | %s | %s | %s | %s | %s%% | %s%% | %s%% | %s%% | %s%% | %s%% |',
@@ -299,6 +312,8 @@ SELECT line FROM (
                 round(100.0 * sum(base_) / nullif(sum(cnt), 0), 1), round(100.0 * sum(deadline_) / nullif(sum(cnt), 0), 1),
                 round(100.0 * sum(open_row) / nullif(sum(cnt), 0), 1), round(100.0 * sum(open_rank1) / nullif(sum(cnt), 0), 1))
     FROM top_all WHERE rn > 30 HAVING count(*) > 0
+  UNION ALL SELECT 2, 7, '', ''
+  UNION ALL SELECT 2, 8, '', '> **상한에 묶이는 열과 그렇지 않은 열.** 「행 수」·「운영 창」·「개찰 행」은 행이 생긴 시각(`created_at`)으로 묶인다. **「추정가격」·「낙찰하한율」·「기초금액」·「마감일시」·「개찰 1순위」는 묶이지 않는다** — `notice`·`opening_result` 가 그 칸을 **제자리 갱신**하고 갱신 시각을 불변 칸으로 적지 않기 때문이다(`updated_at` 은 가변). 그 다섯 열은 **스냅숏 밖이고 다시 돌리면 움직일 수 있다**(§6).'
 
   -- ── ④ 칸 표(운영 창) ──────────────────────────────────────────────────────
   UNION ALL SELECT 3, 0, '', ''
@@ -324,6 +339,8 @@ SELECT line FROM (
          format('| — | 운영 창에 행이 있는 칸 %s개 가운데 상위 30 밖 %s칸 합 | | | %s | | | | | | | |',
                 (SELECT count(*) FROM top_oper), count(*), sum(cnt))
     FROM top_oper WHERE rn > 30 HAVING count(*) > 0
+  UNION ALL SELECT 3, 7, '', ''
+  UNION ALL SELECT 3, 8, '', '> 위 표와 같다 — % 열의 값 칸 다섯은 **스냅숏 밖**이다.'
 
   -- ── ⑤ 자격 축 ─────────────────────────────────────────────────────────────
   UNION ALL SELECT 4, 0, '', ''
@@ -339,9 +356,11 @@ SELECT line FROM (
   UNION ALL SELECT 5, 1, '', '| 축 | 원문에 값이 오는가 | 수 |'
   UNION ALL SELECT 5, 2, '', '|---|---|---:|'
   UNION ALL SELECT 5, 3, '', format('| 면허 요건(QUAL-01·03) | 요건 상세 관측 행 수 — **측정** | %s |',
-                                    (SELECT count(*) FROM raw_observation WHERE source_endpoint = 'LICENSE_LIMIT_DETAIL'))
+                                    (SELECT count(*) FROM raw_observation WHERE source_endpoint = 'LICENSE_LIMIT_DETAIL'
+                                      AND inserted_at < (SELECT at FROM bound)))
   UNION ALL SELECT 5, 4, '', format('| 면허 요건(QUAL-01·03) | 요건 헤더 행 수 / 요건 행 수 — **측정** | %s / %s |',
-                                    (SELECT count(*) FROM notice_requirement), (SELECT count(*) FROM notice_requirement_row))
+                                    (SELECT count(*) FROM notice_requirement WHERE created_at < (SELECT at FROM bound)),
+                                    (SELECT count(*) FROM notice_requirement_row WHERE created_at < (SELECT at FROM bound)))
   UNION ALL SELECT 5, 5, '', format('| 시공능력평가금액(QUAL-11) | 가장 늦은 걷기의 원문 `cnstrtnAbltyEvlAmtList` 가 비어 있지 않은 행 — **측정** | %s |',
                                     (SELECT count(*) FROM cell WHERE has_capacity_text))
   -- 아래 둘은 **측정이 아니라 수집 계약을 읽은 결과**다(vr r1 F-6) — 그 개념의 계약 행이 없으므로
@@ -361,6 +380,8 @@ SELECT line FROM (
                 r.win, r.rows_cnt, r.numbers_cnt, coalesce(m.multi_cnt, 0),
                 v.cancelled, v.renoticed, v.open_, v.other, v.rev_gt1, v.audited)
     FROM rounds r LEFT JOIN multi m ON m.win = r.win JOIN revs v ON v.win = r.win
+  UNION ALL SELECT 6, 6, '', ''
+  UNION ALL SELECT 6, 7, '', '> 「행 수」·「공고번호 수」·「차수 ≥ 2」·「감사 행이 있는 행」은 상한에 묶인다. **상태 네 열과 `revision > 1` 은 `notice` 의 제자리 갱신 칸이라 묶이지 않는다 — 스냅숏 밖**이다.'
 
   -- ── ⑦ 한계 확인 ───────────────────────────────────────────────────────────
   -- 산문이 주장하던 수를 **생성 구간 안에서** 센다(cr r2 N-3) — 다음 스냅숏에서 다시 잴 수 있게.
@@ -369,6 +390,7 @@ SELECT line FROM (
   UNION ALL SELECT 7, 2, '', ''
   UNION ALL SELECT 7, 3, '', '| 무엇 | 값 |'
   UNION ALL SELECT 7, 4, '', '|---|---|'
+  UNION ALL SELECT 7, 45, '', '> 이 절의 하한율 출처·마감 칸은 `notice` 의 제자리 갱신 칸에서 나온다 — **스냅숏 밖**이다. run 계수 둘은 `started_at` 으로 묶인다.'
   UNION ALL SELECT 7, 5, '', format('| 낙찰하한율이 찬 행의 출처 어휘 수 / 가장 많은 어휘 | %s / %s |',
                                     (SELECT count(DISTINCT floor_origin) FROM cell WHERE has_floor),
                                     coalesce((SELECT floor_origin FROM cell WHERE has_floor

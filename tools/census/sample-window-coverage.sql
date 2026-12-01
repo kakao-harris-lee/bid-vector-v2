@@ -48,7 +48,7 @@ n AS (
 SELECT line FROM (
   SELECT 0 AS ord, 0 AS sub, '| 항목 | 값 |' AS line
   UNION ALL SELECT 0, 1, '|---|---|'
-  UNION ALL SELECT 0, 2, format('| 스냅숏 시각(KST) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
+  UNION ALL SELECT 0, 2, format('| 질의 실행 시각(KST · 이 줄만 실행마다 바뀐다) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
   UNION ALL SELECT 0, 3, format('| 운영 수집 창 시작(KST) | %s |',
                                 coalesce(to_char((SELECT from_at FROM oper) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'), '(공고 목록 수집 회계 없음)'))
   -- **세는 단위는 공고×차수 행**이다(cr r1 H-2) — `notice` 의 PK 가 (공고번호, 차수)이고
