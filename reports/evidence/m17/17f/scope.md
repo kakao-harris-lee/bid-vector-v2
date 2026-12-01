@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17f-policy-pack-census
 base_sha: a59114d35e3cfd805f5a6d966f987fc371810755   # main, PR #222 머지 커밋
-head_sha: 6d53be9c89604b142180ce15de56623c9078f0c2   # 마지막 산출물 커밋(evidence 커밋은 그 뒤)
+head_sha: 000f592e6316c248fa822eabfb566cb88d31c5e2   # 수정 라운드 1 의 마지막 산출물 커밋(evidence 커밋은 그 뒤)
 in_scope:
   - docs/discovery/policy-pack-census-2026-12.md   # 수 표와 읽는 법(신설)
   - tools/census/                                  # 재현 질의(.sql)와 그것을 도는 얇은 셸(신설)

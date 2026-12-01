@@ -1,6 +1,6 @@
 # M17/17F — rollback
 
-실측 HEAD: `6d53be9c89604b142180ce15de56623c9078f0c2`
+실측 HEAD: `000f592e6316c248fa822eabfb566cb88d31c5e2` (이 slice 의 마지막 산출물 커밋)
 
 ## 전제
 
@@ -26,13 +26,17 @@ git diff --name-status a59114d35e3cfd805f5a6d966f987fc371810755..<실측 HEAD> -
 |---|---|
 | M | `docs/discovery/capability-map.md` |
 | A | `docs/discovery/policy-pack-census-2026-12.md` |
+| A | `reports/evidence/m17/17f/commands.md` |
+| A | `reports/evidence/m17/17f/rollback.md` |
 | A | `reports/evidence/m17/17f/scope.md` |
+| A | `tools/census/award-method-prefilter-reading.sh` |
 | A | `tools/census/policy-pack-census.sql` |
 | A | `tools/census/run-readonly.sh` |
 | A | `tools/census/sample-window-coverage.sql` |
 
 **라운드마다 파일이 늘면 이 절차를 다시 돌린다** — 목록이 낡는 것이 이 결함의 실제 원인이다.
-`A` 는 복원 원천에 없어 삭제되고 `M` 은 base 내용으로 돌아간다.
+수정 라운드 1 이 실제로 파일 하나를 늘렸고(`award-method-prefilter-reading.sh`) 그래서 목록과
+아래 실측을 **다시** 냈다. `A` 는 복원 원천에 없어 삭제되고 `M` 은 base 내용으로 돌아간다.
 
 ## 명령
 
@@ -43,6 +47,7 @@ git restore --source=a59114d35e3cfd805f5a6d966f987fc371810755 --staged --worktre
   tools/census/run-readonly.sh \
   tools/census/policy-pack-census.sql \
   tools/census/sample-window-coverage.sql \
+  tools/census/award-method-prefilter-reading.sh \
   reports/evidence/m17/17f
 ```
 
@@ -60,7 +65,7 @@ main 커밋이라 그 트리에는 다른 slice 의 진행 중 줄이 없고, �
 | # | 무엇 | 결과 |
 |---|---|---|
 | ① | 복원 명령 종료 코드 | `0` |
-| ② | D / M 수 | `D 5` · `M 1` — 복원 목록의 A 5 · M 1 과 같다. `CLAUDE.md`·`.claude/**` 는 한 줄도 없다 |
+| ② | D / M 수 | `D 8` · `M 1` — 복원 목록의 A 8 · M 1 과 같다. `CLAUDE.md`·`.claude/**` 는 한 줄도 없다 |
 | ③ | `git diff <base> -- <in_scope>` | 0 줄 |
 | ④⑤⑥ | compile · test · 게이트 | **트리 동일성으로 갈음한다**(아래) |
 | — | 내 표지 `OPEN-17F-NOTICE-STATUS-TRANSITION` | `0` |
