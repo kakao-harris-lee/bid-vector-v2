@@ -1,6 +1,6 @@
 # M16 / 16A1b — 되돌림
 
-실측 HEAD: `f5ebf9c4c` (수정 라운드 1 뒤의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
+실측 HEAD: `c3729392b` (수정 라운드 2 뒤의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
 복원 원천(base): `ccc94276ce786659d59bd442d4af626bd5b4c08b`
 
 **전제: 이 slice 는 아직 main 에 없다.** 그래서 복원 원천은 **착수 base** 다(병합한 main SHA 가 아니다 —

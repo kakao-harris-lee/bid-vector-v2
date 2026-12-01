@@ -159,6 +159,38 @@ ml-engine job 의 명령을 따로 돌리지 않은 사유: 위 OCC 가 그 job 
 - exit: 1
 - 핵심 결과: 더한 줄 1937 에서 매치 **0**.
 
+## 수정 라운드 2 — 재현과 실측
+
+- cmd: 가드의 「base unit 인자열」 단언에 `SHIM_RUN_LEDGER_SEQ` 를 줘 **원장이 읽히는** 갈래를 더하고 실행
+  (vr r2 F-1 재현)
+- exit: 1
+- 핵심 결과: 그 갈래에서 개찰 run 이 **하나가 아니다** — 앞 판은 한 주로 끝나는데 새 래퍼는 주가
+  `COMPLETE` 될 때마다 다음 성숙 주로 가고 마감이 없어 시간 판정도 없다. 지적이 참이다.
+
+- cmd: `./tools/prod-guards-check.sh` (순회를 마감과 묶은 뒤)
+- exit: 0
+- 핵심 결과: 통과 1010 · 어긋남 0.
+
+- cmd: `./tools/prod-guards-check.sh` (F-3·L-1·L-2 단언을 더하고 **L-2 구현 전**)
+- exit: 1
+- 핵심 결과: 남은 몫 0 + 마감 경과에서 **마감 갈래**로 가 음수 분이 든 문면을 낸다.
+
+- cmd: `./tools/prod-guards-check.sh` (L-2 를 고친 뒤 · 이 라운드 최종)
+- exit: 0
+- 핵심 결과: 통과 1015 · 어긋남 0.
+
+- cmd: `bash -n tools/prod-opening-collection.sh tools/prod-collection.sh tools/prod-env.sh tools/prod-guards-check.sh`
+- exit: 0
+- 핵심 결과: 통과.
+
+- cmd: `~/.local/bin/bv-build.sh ./tools/one-command-check.sh`
+- exit: 0
+- 핵심 결과: `OCC_RC=0` · 단계 27 · vitest 2094 · 셸 스모크 39(spec 4/4) · 여정 33(flaky 0 · spec 10/10).
+
+- cmd: 패턴 파일 참조형으로 **이 slice 가 더한 줄만** 스캔
+- exit: 1
+- 핵심 결과: 더한 줄 2055 에서 매치 **0**.
+
 ## rollback 실측
 
 `rollback.md` 의 ①~⑥ 과 표지 계수가 정본이다. 요약: 복원 뒤 트리가 **base 의 트리와 해시로 같다**.
