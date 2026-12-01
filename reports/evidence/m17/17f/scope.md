@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17f-policy-pack-census
 base_sha: a59114d35e3cfd805f5a6d966f987fc371810755   # main, PR #222 머지 커밋
-head_sha: 9ad82c1e0ca14681a76d9e944f1ea6806c670ab1   # 수정 라운드 3 의 마지막 산출물 커밋(evidence 커밋은 그 뒤)
+head_sha: daa89cd5bbf4dabfaef77e2a4ae587ec60b54774   # 수정 라운드 4 의 마지막 산출물 커밋(evidence 커밋은 그 뒤)
 in_scope:
   - docs/discovery/policy-pack-census-2026-12.md   # 수 표와 읽는 법(신설)
   - tools/census/                                  # 재현 질의(.sql)와 그것을 도는 얇은 셸(신설)
@@ -59,7 +59,7 @@ rollback: reports/evidence/m17/17f/rollback.md
   닫히지 않고 오탐을 낸다(r2: 주석 속 낱말 · 별칭 · 문자열 리터럴).
 - **(r3 정정) 「커밋됨」은 리뷰가 아니다 — 겹 ② 가 주는 것을 낮춰 적는다.** 로컬 커밋 한 번이면 임의 질의가
   탄다(r3 실측). 그래서 이 겹이 주는 것은 「리뷰를 지나지 않고 운영에 닿는 길을 닫는다」가 **아니고** 둘이다:
-  ⓐ 보낸 질의가 **저장소 이력에 남는다**(무엇이 나갔는지 사후에 안다) ⓑ 추적되지 않은 임시 파일과 worktree 의
+  ⓐ 보낸 질의가 **로컬 이력에 남는다**(무엇이 나갔는지 사후에 안다 — 푸시하지 않은 커밋은 `reset`·`gc` 로 사라지므로 「로컬」이고, 치환 ref 로 그것이 보이지 않게 깨지던 자리는 r4 에서 플래그로 닫았다) ⓑ 추적되지 않은 임시 파일과 worktree 의
   **미커밋 수정은 타지 않는다**. 「리뷰를 지났다」까지 원하면 원천을 `HEAD` 가 아니라 병합된 원격 ref 로
   고정해야 하고, **원천은 `HEAD` 로 둔다**(팀장 결정 2026-12-02). 구현은 worktree 를 읽지 않고
   `git cat-file blob HEAD:<경로>` 를 흘리는 꼴이다 — 검사와 전송이 같은 객체에서 나온다.

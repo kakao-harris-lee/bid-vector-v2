@@ -1,6 +1,6 @@
 # M17/17F — rollback
 
-실측 HEAD: `9ad82c1e0ca14681a76d9e944f1ea6806c670ab1` (이 slice 의 마지막 산출물 커밋)
+실측 HEAD: `daa89cd5bbf4dabfaef77e2a4ae587ec60b54774` (이 slice 의 마지막 산출물 커밋)
 
 ## 전제
 
@@ -35,7 +35,7 @@ git diff --name-status a59114d35e3cfd805f5a6d966f987fc371810755..<실측 HEAD> -
 | A | `tools/census/sample-window-coverage.sql` |
 
 **라운드마다 파일이 늘면 이 절차를 다시 돌린다** — 목록이 낡는 것이 이 결함의 실제 원인이다.
-수정 라운드 1 이 파일 하나를 늘렸고(`award-method-prefilter-reading.sh`) 라운드 2·3 은 늘리지
+수정 라운드 1 이 파일 하나를 늘렸고(`award-method-prefilter-reading.sh`) 라운드 2·3·4 는 늘리지
 않았다(기계 산출 목록이 라운드 1 과 같다) — 그래도 실측은 **라운드마다 새 마지막 산출물 커밋에서
 다시** 냈다.
 `A` 는 복원 원천에 없어 삭제되고 `M` 은 base 내용으로 돌아간다.
