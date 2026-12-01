@@ -923,7 +923,10 @@ _prod_run_state_prepare() {
 #
 # 갈래 이름이 **이 배열 하나**다(A-L4 ⓑ — 앞 판은 래퍼 둘에 사본이었다). 갈래가 늘면 이 한 자리가
 # 그 사실을 함께 받는다.
-BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening award-list)
+# `opening-notice-list` 는 개찰 수집의 **선행 공고 목록** 자리다(M16/16A1b D-2) — 공고 갈래의
+# `notice-list/<달>` 과 **다른 갈래**인 사유는 상한 회계다: 선행 호출이 그 달의 원장에 들어가면 주기
+# 공고 수집의 일·누적 상한을 먹는다.
+BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening opening-notice-list award-list)
 
 _prod_run_state_root_not_branch() { # <원문 root> <해소된 실경로> → 0/1 + `_PROD_RUN_STATE_ERR`
   # **경로를 두 번 풀지 않는다**(cr r2 A-R2-5 · 이 파일의 규율 R-2). 실경로는 [_prod_run_state_root_ok]
