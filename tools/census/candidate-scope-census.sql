@@ -107,6 +107,7 @@ asm AS MATERIALIZED (
 subj AS MATERIALIZED (
   SELECT a.notice_number, a.notice_round, a.deadline_at, a.created_at,
          a.business_division, a.t_svc, a.t_mct, a.t_code, a.t_title, a.t_detail,
+         a.t_label_raw, a.t_dagency, a.t_nagency,
          a.base_amount_won, a.base_amount_vat, a.base_amount_provenance,
          -- keywordText = 공고명 + 공종
          array_to_string(ARRAY(SELECT p FROM unnest(ARRAY[a.t_title,
@@ -190,7 +191,22 @@ pair AS MATERIALIZED (
                       OR st.max_budget_vat = 'UNKNOWN') THEN false
             ELSE coalesce(sj.base_amount_won >= st.min_budget_won, true)
                  AND coalesce(sj.base_amount_won <= st.max_budget_won, true)
-          END) AS pass_budget
+          END) AS pass_budget,
+         -- **조각 단위 갈음**(위 `G.terms_with_separator` 의 근거를 실데이터에서 재는 자리).
+         -- 조립 텍스트를 만들지 않고 **조각 각각**에 낱말을 맞댄다. 조각 목록은 넉넉히 둔다
+         -- (라벨과 주공종을 **둘 다** 본다 — 포함 축에서 넉넉한 쪽은 무해하다, scope D-2).
+         -- 구분자를 담은 낱말이 0 이면 아래 둘은 위 `pass_rkw`·`pass_freg` 와 **같아야** 한다.
+         (cardinality(st.r_kw) = 0
+          OR EXISTS (SELECT 1 FROM unnest(st.r_kw) AS t, unnest(ARRAY[sj.t_title, sj.t_label_raw, sj.t_mct]) AS p
+                      WHERE p IS NOT NULL
+                        AND position(t IN translate(p, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0))
+           AS partwise_rkw,
+         (cardinality(st.f_reg) = 0
+          OR EXISTS (SELECT 1 FROM unnest(st.f_reg) AS t,
+                            unnest(ARRAY[sj.t_title, sj.t_label_raw, sj.t_mct, sj.t_dagency, sj.t_nagency]) AS p
+                      WHERE p IS NOT NULL
+                        AND position(t IN translate(p, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0))
+           AS partwise_freg
     FROM strat st CROSS JOIN subj sj
 )
 
@@ -291,6 +307,21 @@ UNION ALL SELECT 'G.axis_terms.' || acct_no::text,
                  ' · revision=' || revision::text ||
                  ' · candidateLimit=' || coalesce(candidate_limit::text, '(null)')
             FROM strat
+-- **구분자를 담은 낱말이 몇인가.** 조립 텍스트는 조각을 `" "`(U+0020) 하나로 잇고, 조각은
+-- 공백을 양끝에서 떼인다. 그러므로 **구분자를 담지 않은 낱말**은 조립 텍스트의 어느 위치에서
+-- 맞든 그 맞음이 **조각 하나 안에** 들어 있다(경계를 넘으면 그 낱말이 구분자를 담아야 한다).
+-- 그 낱말에 한해 「조립 텍스트에 맞는가」와 「어느 조각에 맞는가」가 **같은 물음**이라, 조립
+-- 규칙을 SQL 에 옮기지 않고도 축을 질의로 내릴 수 있다. 구분자를 담은 낱말은 그 갈음이 서지
+-- 않으므로 설계가 그 축을 내리지 못한다 — **그 낱말이 몇인지가 설계의 입력**이다.
+-- `StrategyValidation` 은 낱말의 공백을 떼지도, 구분자를 금하지도 않는다(비어 있지만 않으면 된다).
+UNION ALL SELECT 'G.terms_with_separator.' || acct_no::text,
+                 (SELECT count(*) FROM unnest(f_cat) AS t WHERE position(' ' IN t) > 0)::text || '/' ||
+                 (SELECT count(*) FROM unnest(f_reg) AS t WHERE position(' ' IN t) > 0)::text || '/' ||
+                 (SELECT count(*) FROM unnest(x_reg) AS t WHERE position(' ' IN t) > 0)::text || '/' ||
+                 (SELECT count(*) FROM unnest(r_kw) AS t WHERE position(' ' IN t) > 0)::text || '/' ||
+                 (SELECT count(*) FROM unnest(x_kw) AS t WHERE position(' ' IN t) > 0)::text,
+                 '구분자(U+0020)를 담은 낱말 수(같은 순서) — 0 이면 그 축은 조각 단위로 갈음된다'
+            FROM strat
 UNION ALL SELECT 'G.axis_pass.' || acct_no::text,
                  count(*) FILTER (WHERE pass_cat)::text || '/' ||
                  count(*) FILTER (WHERE pass_freg)::text || '/' ||
@@ -299,6 +330,11 @@ UNION ALL SELECT 'G.axis_pass.' || acct_no::text,
                  count(*) FILTER (WHERE pass_xkw)::text || '/' ||
                  count(*) FILTER (WHERE pass_budget)::text,
                  '축 하나만 걸었을 때 남는 후보 수(같은 순서) · 전체 후보 ' || count(*)::text
+            FROM pair GROUP BY acct_no
+UNION ALL SELECT 'G.partwise_vs_joined.' || acct_no::text,
+                 count(*) FILTER (WHERE partwise_rkw)::text || '/' ||
+                 count(*) FILTER (WHERE partwise_freg)::text,
+                 '조각 단위 갈음(필수 키워드/지역 포함) — 구분자 담은 낱말이 0 이면 G.axis_pass 의 4·2 번째와 같아야 한다'
             FROM pair GROUP BY acct_no
 UNION ALL SELECT 'G.all_axes.' || acct_no::text,
                  count(*) FILTER (WHERE pass_cat AND pass_freg AND pass_xreg
