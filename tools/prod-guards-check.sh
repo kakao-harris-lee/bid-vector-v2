@@ -3913,6 +3913,7 @@ after_pairs="$(awk '
 #
 # **시각은 집합 등식에 더해 순서까지 본다** — 집합만 보면 수집과 훑기의 분을 **맞바꾼** 변이가 통과한다.
 ONCAL_WANT_SET="$(printf '%s\n' \
+  'bidvector-backup|*-*-* 06:40 Asia/Seoul' \
   'bidvector-cert-check|*-*-* 09:00 Asia/Seoul' \
   'bidvector-collection|*-*-* 07:10 Asia/Seoul' \
   'bidvector-collection|*-*-* 13:10 Asia/Seoul' \
@@ -3960,6 +3961,7 @@ fi
 # 그 줄도 이 등식에 들어온다 — 모집단을 「unit 블록 전수」로 두는 쪽이 새 unit 을 놓치지 않는다.
 TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-alert@|2m' \
+  'bidvector-backup|20m' \
   'bidvector-collection|15m' 'bidvector-evaluation-commit|15m' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' | sort)"
@@ -4023,6 +4025,45 @@ else
 fi
 unset _slot _c _s _gap _tss_col
 unset _slot _u _col_min _other
+
+# **M17/17J — 백업 시각의 부등식 둘도 코드로 세운다.** 위와 같은 사유다: 집합 등식은 「오늘의 값」을
+# 묶고 부등식은 **왜 그 값인가**를 묶는다(두 수를 함께 올리는 변경이 그 사슬을 깨면 여기서 선다).
+#   ⓐ 백업의 시작은 **개찰 승격의 최악 종료**(그 시각 + 그 상한) 뒤여야 한다 — 승격이 잠금을 쥔 채
+#      돌고 있으면 백업은 미루고, 그 갈래의 미룸은 **그날 백업이 없는 날**이다(§8.7 · `10-defer.conf`
+#      를 두지 않은 사유).
+#   ⓑ 백업의 상한은 **백업 → 공고 수집 아침 창**의 간격 안이어야 한다 — 상한까지 매달린 run 이
+#      아침 사슬의 머리를 굶기지 않는다.
+# 수는 전부 위 두 추출(`oncal_pairs`·`tss_pairs`)에서 나온다 — 손으로 적지 않는다.
+_hhmm_min() { # <HH:MM> → 자정부터의 분. 받는 꼴이 아니면 **빈 값**이고 아래 `_bad` 가 그것을 받는다.
+  [[ $1 =~ ^([0-9]{2}):([0-9]{2})$ ]] || { printf ''; return 0; }
+  printf '%s' "$(( 10#${BASH_REMATCH[1]} * 60 + 10#${BASH_REMATCH[2]} ))"
+}
+_oncal_at() { # <unit> <차례(1 부터)> → 그 unit 의 n 번째 OnCalendar 시각(HH:MM)
+  printf '%s\n' "$oncal_pairs" | sed -nE "s/^${1}\|\*-\*-\* ([0-9]{2}:[0-9]{2}) .*/\1/p" | sed -n "${2}p"
+}
+_tss_of() { # <unit> → 그 unit 의 TimeoutStartSec(분)
+  _tss_minutes "$(printf '%s\n' "$tss_pairs" | sed -nE "s/^${1}\|(.*)\$/\1/p" | head -n1)"
+}
+bk_at="$(_hhmm_min "$(_oncal_at bidvector-backup 1)")"
+bk_lim="$(_tss_of bidvector-backup)"
+prom_at="$(_hhmm_min "$(_oncal_at bidvector-opening-promote 1)")"
+prom_lim="$(_tss_of bidvector-opening-promote)"
+col_am="$(_hhmm_min "$(_oncal_at bidvector-collection 1)")"
+if [ -z "$bk_at" ] || [ -z "$bk_lim" ] || [ -z "$prom_at" ] || [ -z "$prom_lim" ] || [ -z "$col_am" ]; then
+  _bad "백업 시각의 부등식을 재지 못했다(백업 ${bk_at:-?}분·상한 ${bk_lim:-?} · 승격 ${prom_at:-?}분·상한 ${prom_lim:-?} · 수집 아침 ${col_am:-?}분) — 꼴이 바뀌었으면 추출을 고친다(판정 없이 지나가지 않는다)"
+else
+  if [ "$bk_at" -ge "$(( prom_at + prom_lim ))" ]; then
+    _ok "백업 시각(${bk_at}분)이 개찰 승격의 최악 종료(${prom_at}+${prom_lim}분) 뒤다 — 승격이 잠금을 쥔 창에서 백업이 미뤄지는 길을 **시각이** 막는다"
+  else
+    _bad "백업 시각(${bk_at}분)이 개찰 승격의 최악 종료(${prom_at}+${prom_lim}분) 안이다 — 그 창의 백업은 잠금 경합으로 미루고 그 미룸은 **그날 백업이 없는 날**이다(§8.7). 시각을 뒤로 옮기거나 승격의 상한을 줄인다"
+  fi
+  if [ "$(( bk_at + bk_lim ))" -le "$col_am" ]; then
+    _ok "백업의 최악 종료(${bk_at}+${bk_lim}분) ≤ 공고 수집 아침 창(${col_am}분) — 상한까지 매달린 백업이 아침 사슬의 머리를 굶기지 않는다"
+  else
+    _bad "백업의 최악 종료(${bk_at}+${bk_lim}분) > 공고 수집 아침 창(${col_am}분) — 상한까지 매달린 백업이 그 주기의 수집·훑기·평가·relay 를 모두 미루게 한다"
+  fi
+fi
+unset bk_at bk_lim prom_at prom_lim col_am
 
 if [ "$after_pairs" = "$AFTER_WANT_SET" ]; then
   _ok "runbook 의 unit 순서 간선 집합이 기대와 정확히 같다(수집 → 훑기 · 수집 → 평가 커밋 · 평가 커밋 → relay)"
