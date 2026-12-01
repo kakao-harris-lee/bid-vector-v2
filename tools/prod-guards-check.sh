@@ -42,6 +42,10 @@ REAL_DOCKER="$(command -v docker)"
 # 아래에서 `$T/bin` 을 PATH 앞에 꽂으므로 **그 전에** 진짜 `flock` 의 자리를 잡아 둔다(가짜 flock 이
 # 평소에는 이것으로 exec 한다 — 변이를 켜지 않은 동안 검사가 진짜 잠금으로 돈다).
 REAL_FLOCK="$(command -v flock)"
+# **M17/17J** — 가짜 `readlink`·`stat` 의 평상 경로. 둘 다 **변수가 비어 있으면 진짜로 exec** 하므로
+# 앞 1000 여 단언의 모집단이 바뀌지 않는다(가짜 `flock` 과 같은 꼴).
+REAL_READLINK="$(command -v readlink)"
+REAL_STAT="$(command -v stat)"
 
 
 # shellcheck source=tools/prod-env.sh
@@ -159,6 +163,20 @@ fi
 # 따로 적는다. argv 줄은 건드리지 않는다(그 줄에는 `$` 앵커 단언이 있다).
 [ -z "${BIDVECTOR_APP_MEM_LIMIT:-}" ] || printf 'docker-memlimit-set %s\n' "$*" >> "${SHIM_LOG:-/dev/null}"
 ORIG=("$@")
+# **M17/17J** — 읽기 점검의 두 걸음. `docker exec`(운영 컨테이너 퇴화 갈래)와 `docker run --entrypoint
+# pg_restore`(버릴 컨테이너 갈래) **둘이 같은 답**을 쓰므로 한 함수에 둔다.
+# 실측 근거: `--list` 는 TOC 만 읽어 데이터 구간의 절삭을 보지 못하고, `-f /dev/null` 은 끝까지 읽어
+# 한 바이트 모자란 덤프까지 잡는다. 그래서 음성 대조도 둘이다.
+shim_pg_restore() {
+  shim_list=0
+  for a in "$@"; do case "$a" in --list) shim_list=1 ;; esac; done
+  if [ "$shim_list" = 1 ]; then
+    [ -z "${SHIM_PG_RESTORE_RC:-}" ] || exit "${SHIM_PG_RESTORE_RC}"
+    [ -n "${SHIM_PG_RESTORE_EMPTY:-}" ] || printf ';\n; Archive created at 2026-12-02\n215; TABLE DATA public account bidvector\n'
+  else
+    [ -z "${SHIM_PG_RESTORE_FULL_RC:-}" ] || exit "${SHIM_PG_RESTORE_FULL_RC}"
+  fi
+}
 if [ "${1:-}" = compose ]; then
   shift
   sub="" ffile=""
@@ -349,6 +367,8 @@ case "${1:-}" in
         *bidvector.rehearsal*)
           [ -z "${SHIM_LABEL_INSPECT_RC:-}" ] || exit "${SHIM_LABEL_INSPECT_RC}"
           printf '%s\n' "${SHIM_INSPECT_LABEL:-}" ;;
+        # **M17/17J** — 사본이 **지금 도는가**(code-review r1 H-1 의 축). 비어 있으면 앞 판 그대로다.
+        *State.Running*) printf '%s\n' "${SHIM_COPY_RUNNING:-}" ;;
         *) [ -z "${SHIM_TYPED_INSPECT_RC:-}" ] || exit "${SHIM_TYPED_INSPECT_RC}" ;;
       esac
     else
@@ -412,18 +432,17 @@ case "${1:-}" in
       pg_dump)
         if [ "$shim_version" = 1 ]; then printf 'pg_dump (PostgreSQL) 16.4\n'
         else printf 'PGDMP-fake-custom-archive\n'; fi ;;
-      pg_restore)
-        # 읽기 점검은 **걸음이 둘**이다(실측: `--list` 는 TOC 만 읽어 데이터 구간의 절삭을 보지 못한다 ·
-        # `-f /dev/null` 은 끝까지 읽어 한 바이트 모자란 덤프도 잡는다). 그래서 음성 대조도 둘이다.
-        shim_list=0
-        for a in "$@"; do case "$a" in --list) shim_list=1 ;; esac; done
-        if [ "$shim_list" = 1 ]; then
-          [ -z "${SHIM_PG_RESTORE_RC:-}" ] || exit "${SHIM_PG_RESTORE_RC}"
-          [ -n "${SHIM_PG_RESTORE_EMPTY:-}" ] || printf ';\n; Archive created at 2026-12-02\n215; TABLE DATA public account bidvector\n'
-        else
-          [ -z "${SHIM_PG_RESTORE_FULL_RC:-}" ] || exit "${SHIM_PG_RESTORE_FULL_RC}"
-        fi ;;
+      pg_restore) shim_pg_restore "$@" ;;
     esac ;;
+  run)
+    # **M17/17J** — 버릴 컨테이너. 읽기 점검이 `--entrypoint pg_restore` 로 돌고, `db-restore.sh` 는
+    # 사본 postgres 를 띄운다. 앞엣것만 답하고 그 밖은 **앞 판 그대로**(출력 없이 0)다.
+    shim_ep="" shim_prev=""
+    for a in "$@"; do
+      if [ "$shim_prev" = --entrypoint ]; then shim_ep="$a"; break; fi
+      shim_prev="$a"
+    done
+    [ "$shim_ep" != pg_restore ] || shim_pg_restore "$@" ;;
   rm) : ;;  # 삭제 대상은 위 로그 한 줄이 담는다
   *) exit 0 ;;
 esac
@@ -470,9 +489,46 @@ cat > "$T/bin/flock" <<'SHIM'
 [ -z "${SHIM_FLOCK_RC:-}" ] || exit "${SHIM_FLOCK_RC}"
 exec "$SHIM_REAL_FLOCK" "$@"
 SHIM
-chmod +x "$T/bin/docker" "$T/bin/git" "$T/bin/flock"
+# **가짜 `readlink`**(M17/17J · verifier r1 M-3) — 「검사 뒤에 대상이 바뀌었다」(TOCTOU)를 **거동으로**
+# 흉내 낸다. `SHIM_READLINK_FLIP` 가 비어 있으면 진짜로 exec 한다. 켜면 그 글자로 **끝나는** 인자의
+# 호출을 세고 `SHIM_READLINK_FLIP_AFTER` 번째 **뒤부터** 다른 경로를 낸다 — 그러면 삭제 술어의 둘째
+# 패스(`rm` 직전 재단언)에서 실경로 등식이 깨지고, 그 층이 **없으면** 지워진다.
+cat > "$T/bin/readlink" <<'SHIM'
+#!/bin/sh
+if [ -n "${SHIM_READLINK_FLIP:-}" ]; then
+  for a in "$@"; do
+    case "$a" in
+      *"$SHIM_READLINK_FLIP")
+        n=$(( $(cat "${SHIM_READLINK_COUNT:-/dev/null}" 2>/dev/null || echo 0) + 1 ))
+        [ -z "${SHIM_READLINK_COUNT:-}" ] || printf '%s\n' "$n" > "$SHIM_READLINK_COUNT"
+        if [ "$n" -gt "${SHIM_READLINK_FLIP_AFTER:-1}" ]; then
+          printf '%s\n' "/tmp/bv-17j-flipped-elsewhere"
+          exit 0
+        fi
+        ;;
+    esac
+  done
+fi
+exec "$SHIM_REAL_READLINK" "$@"
+SHIM
+# **가짜 `stat`**(M17/17J · verifier r1 M-6) — 보관 디렉터리 **소유자 단언**의 증인. 그 경로의 `%u`
+# 질의에만 다른 uid 를 내고 나머지는 진짜로 exec 한다(잠금 자리·env 파일 권한 술어가 전부 `stat` 를
+# 쓰므로 통째로 가짜를 두면 모집단이 무너진다).
+cat > "$T/bin/stat" <<'SHIM'
+#!/bin/sh
+if [ -n "${SHIM_STAT_UID_FOR:-}" ] && [ "${1:-}" = -c ] && [ "${2:-}" = '%u' ] \
+   && [ "${3:-}" = "$SHIM_STAT_UID_FOR" ]; then
+  printf '%s\n' "${SHIM_STAT_UID:-999777}"
+  exit 0
+fi
+exec "$SHIM_REAL_STAT" "$@"
+SHIM
+chmod +x "$T/bin/docker" "$T/bin/git" "$T/bin/flock" "$T/bin/readlink" "$T/bin/stat"
 export PATH="$T/bin:$PATH"
 export SHIM_REAL_FLOCK="$REAL_FLOCK" SHIM_FLOCK_RC="" SHIM_REAL_DOCKER="$REAL_DOCKER"
+export SHIM_REAL_READLINK="$REAL_READLINK" SHIM_REAL_STAT="$REAL_STAT"
+export SHIM_READLINK_FLIP="" SHIM_READLINK_FLIP_AFTER="" SHIM_READLINK_COUNT=""
+export SHIM_STAT_UID_FOR="" SHIM_STAT_UID=""
 
 SHIM_LOG="$T/shim.log"
 # 항목 경계를 보존한 argv 기록(vr r2 G1) — `-e` 값의 **전체 등식**이 사는 자리다.
@@ -494,7 +550,7 @@ export SHIM_PG_TABLES="" SHIM_PG_ROWS="" SHIM_PG_RESTORE_RC="" SHIM_PG_RESTORE_E
 export SHIM_PG_RESTORE_FULL_RC=""
 export SHIM_TYPED_INSPECT_RC="" SHIM_INSPECT_IMAGE="" SHIM_INSPECT_LABEL=""
 export SHIM_IMAGE_INSPECT_RC="" SHIM_LABEL_INSPECT_RC="" SHIM_PS_LABEL_HIT="" SHIM_COMPOSE_PS_ALL_ONLY=""
-export SHIM_DOCKER_ROOT=""
+export SHIM_DOCKER_ROOT="" SHIM_COPY_RUNNING=""
 # `_run` 과 `: > "$SHIM_LOG"` 자리마다 차례도 되감는다 — 그 둘을 한 함수로 묶는다.
 _shim_seq_reset() { : > "$SHIM_RUN_SEQ_FILE"; }
 _shim_seq_reset
@@ -3384,13 +3440,32 @@ _bk_reset() { # <추가 인자 없음> — 반입 백업 둘과 index 둘만 남
 # `-A` 다 — staging 자리의 이름이 `.` 로 시작하므로 `ls -1` 로는 **보이지 않는다**(그 자리가 지워졌는지
 # 묻는 단언이 그래서 공허해진다 — 실측).
 _bk_names() { ls -1A "$BK_ARCHIVE" 2>/dev/null | LC_ALL=C sort | tr '\n' ' '; }
-_bk_sched_n() { ls -1A "$BK_ARCHIVE" 2>/dev/null | LC_ALL=C grep -cE '^[0-9]{8}T[0-9]{6}-scheduled$' || true; }
+# **계수는 NUL 열거 + 개행 거절이다.** `ls -1A | grep -c` 는 개행 든 이름을 **두 줄로 쪼개** 세므로
+# (실측: 정기 벌 셋 + 개행 이름 하나에서 5) 「후보를 부풀리지 않는다」 단언이 가드 쪽 결함으로 붉었다.
+# 이 계수는 래퍼의 함수를 부르지 않는 **독립 구현**이고, 둘이 같은 답을 내는지는 아래 등식이 잰다.
+_BK_GUARD_NL='
+'
+_bk_count_re() { # <정규식>
+  local re="$1" b n=0
+  while IFS= read -r -d '' b; do
+    # **리터럴 개행을 변수로 든다.** `$(printf '\n')` 은 명령 치환이 끝 개행을 걷어 **빈 문자열**이고,
+    # `*""*` 는 **모든 이름에 맞아** 계수가 늘 0 이었다(실측 — 이 라운드에서 잡았다).
+    case "$b" in *"$_BK_GUARD_NL"*) continue ;; esac
+    if [[ "$b" =~ $re ]]; then n=$(( n + 1 )); fi
+  done < <(find "$BK_ARCHIVE" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || true)
+  printf '%s' "$n"
+}
+_bk_sched_n() { _bk_count_re '^[0-9]{8}T[0-9]{6}-scheduled$'; }
 _bk_reset
 BK_BASE=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ" --backup-dir "$BK_ARCHIVE")
 BK_VALS=(--keep 3 --min-free-mb 1 --max-row-drop-pct 5)
 BK_ARGS=("${BK_BASE[@]}" "${BK_VALS[@]}")
 # 전제를 다 지난 성공 호출의 환경 — postgres 가 **도는 중**이고 컨테이너 안 도구가 답한다.
-_bk_live() { SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING=true SHIM_PG_OK=1 "$@"; }
+# `SHIM_INSPECT_IMAGE` — 읽기 점검이 **버릴 컨테이너**에서 돌게 한다(운영 postgres 컨테이너의
+# `.Config.Image`). 비우면 운영 컨테이너로 퇴화하는 갈래이고, 그 갈래도 아래에서 따로 잰다.
+_bk_live() { SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING=true SHIM_PG_OK=1 \
+             SHIM_INSPECT_IMAGE="${BK_LIVE_IMAGE-postgres:16.4@sha256:feedface}" "$@"; }
+_bk_staging_n() { _bk_count_re '^\.[0-9]{8}T[0-9]{6}-scheduled\.partial$'; }
 
 # ── 인자 — 기본값을 지어내지 않는다(전부 3 · 덤프 앞에서 끝난다) ────────────────
 # `docker exec` 가 **0 회**인 것이 「뜨지 않았다」의 실행 층 진술이다(`db-backup.sh` 의 모든 DB 접촉이
@@ -3445,7 +3520,26 @@ _bk_dir_reject '상대 경로' '절대 경로다' backups
 _bk_dir_reject '없는 경로' '만들지 않는다' "$T/no-such-archive"
 _bk_dir_reject '파일' '만들지 않는다' "$T/env/prod.env"
 ln -sfn "$BK_ARCHIVE" "$T/archive-link"
-_bk_dir_reject '심링크' '심링크다' "$T/archive-link"
+_bk_dir_reject '심링크' '심링크가 있다' "$T/archive-link"
+# **꼴 셋 전부**(verifier r1 M-2). 끝 슬래시 하나로 `[ ! -L ]` 이 뚫렸던 자리이고, `/./` 와 **부모
+# 성분** 링크도 같은 구멍이었다. 지금 술어는 「문법 정규형 == 실경로」라 셋이 한 자리에서 닫힌다.
+_bk_dir_reject '심링크 + 끝 슬래시' '심링크가 있다' "$T/archive-link/"
+_bk_dir_reject '심링크 + /./' '심링크가 있다' "$T/archive-link/./"
+install -d -m 0755 "$T/plinkstate/backups" || _die "부모 링크 fixture 를 만들지 못했다 — 판정 불가" 2
+printf 'rel-x %s\n' "$T/plinkstate/backups/x" > "$T/plinkstate/backups/index"
+ln -sfn "$T/plinkstate" "$T/plinkstate-link"
+_bk_dir_reject '부모 성분이 심링크' '심링크가 있다' "$T/plinkstate-link/backups"
+# **빈 `index` 는 받지 않는다**(verifier r1 L-3 P12 — 빈 index 하나를 둔 아무 디렉터리에서 그곳의
+# 정기 이름 벌을 지웠다).
+install -d -m 0755 "$T/archive-emptyidx" || _die "빈 index fixture 를 만들지 못했다 — 판정 불가" 2
+: > "$T/archive-emptyidx/index"
+_bk_dir_reject 'index 가 비어 있다' 'index 가 비어 있다' "$T/archive-emptyidx"
+# **`--backup-dir` 와 `--state-dir` 가 서로를 안다**(cr r1 L-8). 어긋나면 index 대조 ⑤ 가 그 자리에서
+# 공허해진다. 이 fixture 는 그 앞의 모든 경화(절대 경로·심링크·소유자·모드·비지 않은 index)를 지난다 —
+# 그래서 이 단언이 **그 등식 하나**를 잰다.
+install -d -m 0755 "$T/otherstate/backups" || _die "state 어긋남 fixture 를 만들지 못했다 — 판정 불가" 2
+printf 'rel-y %s\n' "$T/otherstate/backups/y" > "$T/otherstate/backups/index"
+_bk_dir_reject '--state-dir 의 backups 가 아니다' 'backups 자리가 아니다' "$T/otherstate/backups"
 install -d -m 0775 "$T/archive-gw" || _die "group 쓰기 fixture 를 만들지 못했다 — 판정 불가" 2
 : > "$T/archive-gw/index"
 _bk_dir_reject 'group 쓰기가 열림' '쓰기가 열려 있다' "$T/archive-gw"
@@ -3551,7 +3645,8 @@ _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
 SHIM_PG_RESTORE_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
 _expect_rc 9 "백업 — 뜬 덤프의 TOC 가 읽히지 않으면 **9** 다(끝까지 쓰이지 않은 덤프를 「백업이 있다」로 세지 않는다)"
-_expect_log 'pg_restore --list' "백업 — 읽기 점검이 실제로 돌았다"
+_expect_log 'docker run .*--entrypoint pg_restore .*--list' "백업 — 읽기 점검이 **버릴 컨테이너**에서 돌았다(운영 postgres cgroup 밖 — cr r1 M-5)"
+_expect_no_log 'docker exec .*pg_restore' "백업 — 읽기 점검이 운영 컨테이너 안에서 돌지 않았다"
 if [ "$(_bk_sched_n)" = 2 ]; then
   _ok "백업 — 읽기 점검이 어긋난 run 은 정기 이름의 벌을 남기지 않고(staging 뿐) **보관 정리를 돌리지 않았다**(--keep 1 인데 옛 벌 둘이 그대로다)"
 else
@@ -3567,7 +3662,7 @@ _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
 SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
 _expect_rc 9 "백업 — TOC 는 읽히는데 **끝까지** 읽히지 않으면 9 다(데이터 구간의 절삭은 --list 가 보지 못한다)"
-_expect_log 'pg_restore -f /dev/null' "백업 — 전수 읽기 걸음이 실제로 돌았다"
+_expect_log 'docker run .*--entrypoint pg_restore .*-f /dev/null' "백업 — 전수 읽기 걸음이 버릴 컨테이너에서 돌았다"
 if [ "$(_bk_sched_n)" = 2 ]; then
   _ok "백업 — 전수 읽기가 어긋난 run 도 정기 이름의 벌을 남기지 않고 **보관 정리를 돌리지 않았다**"
 else
@@ -3578,20 +3673,24 @@ _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
 SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 행 수가 직전 정기 벌보다 문턱 넘게 줄면 **10** 이다(표가 통째로 사라지는 사고를 조용히 넘기지 않는다)"
-if [ "$(_bk_sched_n)" = 3 ]; then
-  _ok "백업 — 행 수 경보가 선 run 은 그 벌을 남기고 **보관 정리를 돌리지 않았다**(--keep 1 인데 셋이 그대로다)"
+# **의심 벌은 정기 이름을 갖지 않는다**(verifier r1 L-5 · L-3 P7). `mv` 가 모든 점검 뒤로 내려갔으므로
+# 서는 run 의 벌은 staging 이름 그대로다 — 보관 계수에도, 정리 후보에도, **다음 run 의 비교 기준**에도
+# 들지 않는다. 앞 판은 그 벌이 정기 이름이라 `--prune-only --keep 1` 이 성한 벌을 지우고 의심 벌을
+# 남겼다.
+if [ "$(_bk_sched_n)" = 2 ] && [ "$(_bk_staging_n)" = 1 ]; then
+  _ok "백업 — 행 수 경보가 선 run 은 그 벌을 **staging 이름으로** 남기고(정기 2 · staging 1) 보관 정리를 돌리지 않았다(--keep 1 인데 옛 둘이 그대로다)"
 else
-  _bad "백업 — 행 수 경보 뒤 정기 벌이 $(_bk_sched_n) 개다(3 이어야 — 옛 둘 + 방금 뜬 하나): $(_bk_names)"
+  _bad "백업 — 행 수 경보 뒤 정기 $(_bk_sched_n)(2 이어야) · staging $(_bk_staging_n)(1 이어야): $(_bk_names)"
 fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
 SHIM_PG_TABLES=account _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 표 **수**가 줄면 문턱과 무관하게 10 이다"
-if [ "$(_bk_sched_n)" = 3 ]; then
-  _ok "백업 — 표 수 경보가 선 run 도 보관 정리를 돌리지 않았다"
+if [ "$(_bk_sched_n)" = 2 ] && [ "$(_bk_staging_n)" = 1 ]; then
+  _ok "백업 — 표 수 경보가 선 run 도 그 벌을 staging 이름으로 남기고 보관 정리를 돌리지 않았다"
 else
-  _bad "백업 — 표 수 경보 뒤 정기 벌이 $(_bk_sched_n) 개다(3 이어야): $(_bk_names)"
+  _bad "백업 — 표 수 경보 뒤 정기 $(_bk_sched_n)(2 이어야) · staging $(_bk_staging_n)(1 이어야): $(_bk_names)"
 fi
 # **`--max-row-drop-pct 100` 은 행 축을 끈다** — runbook §8.7 의 그 문장을 코드로 세운다.
 _bk_reset
@@ -3787,6 +3886,157 @@ if [ "$bk_rm_n" = 1 ] && [ "$bk_guard_n" -ge 2 ]; then
 else
   _bad "백업 정리 — 지우는 줄 ${bk_rm_n}(1 이어야) · 술어 호출 ${bk_guard_n}(2 이상이어야). 지우는 자리를 늘리거나 rm 직전 단언을 걷으면 TOCTOU 창이 열린다"
 fi
+
+# ── verifier r1 이 요구한 **거동** 증인들 ──────────────────────────────────────
+# **M-3 — 「rm 직전 재단언」의 증인을 글자 수에서 거동으로.** 앞 판은 `_bk_prunable ` 출현 수 ≥ 2 와
+# rm 줄 수 = 1 만 셌고, 그래서 둘째 호출을 `: _bk_prunable …` 로 **무력화한 변이가 초록**이었다
+# (주석으로 옮겨도 계수는 같다). 이제 가짜 `readlink` 가 **둘째 호출에서 다른 실경로**를 내게 해
+# 「검사 뒤에 대상이 바뀌었다」를 만들고, 그 층이 있으면 `12` 로 서며 **지운 수가 0** 인지를 본다.
+_bk_reset
+_bk_bundle 20261126T064000-scheduled 1000 2
+_bk_bundle 20261129T064000-scheduled 1000 2
+_bk_bundle 20261130T064000-scheduled 1000 2
+_bk_bundle 20261201T064000-scheduled 1000 2
+bk_before="$(_bk_names)"
+# **양성 대조 먼저** — 같은 입력에서 변이 없이 돌면 한 벌이 지워진다(아래 측정이 「무엇을 줘도 12」가 아니다).
+_bk_prune 'TOCTOU 양성 대조(뒤집지 않는다)' 3
+_expect_rc 0 "백업 정리 — TOCTOU 양성 대조: 뒤집지 않으면 한 벌을 지우고 성공한다"
+if [ "$(_bk_sched_n)" = 3 ]; then
+  _ok "백업 정리 — 그 양성 대조에서 정기 벌이 넷 → 셋이 됐다(측정이 살아 있다)"
+else
+  _bad "백업 정리 — 양성 대조 뒤 정기 벌이 $(_bk_sched_n) 개다(3 이어야): $(_bk_names)"
+fi
+_bk_reset
+_bk_bundle 20261126T064000-scheduled 1000 2
+_bk_bundle 20261129T064000-scheduled 1000 2
+_bk_bundle 20261130T064000-scheduled 1000 2
+_bk_bundle 20261201T064000-scheduled 1000 2
+bk_before="$(_bk_names)"
+: > "$T/rl-count"
+SHIM_READLINK_FLIP=-scheduled SHIM_READLINK_FLIP_AFTER=1 SHIM_READLINK_COUNT="$T/rl-count" \
+  _bk_prune 'TOCTOU — 검사 뒤에 실경로가 바뀐다' 3
+_expect_rc 12 "백업 정리 — 검사 뒤에 대상이 바뀌면 **12** 다(11 과 가른다 — 11 은 「아무것도 지우지 않았다」)"
+_expect_text '지운 것 0 개' "백업 정리 — 그 문면이 지운 수를 낸다(여기서는 0)"
+if [ "$bk_before" = "$(_bk_names)" ]; then
+  _ok "백업 정리 — rm **직전** 재단언이 거동으로 막았다(목록이 그대로다 · 그 층을 걷으면 한 벌이 사라진다)"
+else
+  _bad "백업 정리 — rm 직전 재단언이 막지 못했다. 전[${bk_before}] 후[$(_bk_names)]"
+fi
+
+# **L-1 — 개행 든 이름이 「하나라도 어긋나면 아무것도 지우지 않는다」를 깨지 않는다.** 앞 판은
+# `-printf '%f\n'` 이 그 이름을 두 항목으로 쪼개 후보를 부풀렸고 **진짜 벌 1 개를 지운 뒤 11** 로 섰다.
+_bk_reset
+_bk_bundle 20261127T064000-scheduled 1000 2
+_bk_bundle 20261128T064000-scheduled 1000 2
+_bk_bundle 20261129T064000-scheduled 1000 2
+install -d -m 0755 "$BK_ARCHIVE/$(printf '20261130T064000-scheduled\n20261127T064000-scheduled')" \
+  || _die "개행 이름 fixture 를 만들지 못했다 — 판정 불가" 2
+bk_before="$(_bk_names)"
+_bk_prune '개행 든 이름' 3
+_expect_rc 0 "백업 정리 — 개행 든 이름은 후보가 아니다(멈추지도, 지우지도 않는다)"
+if [ "$bk_before" = "$(_bk_names)" ] && [ "$(_bk_sched_n)" = 3 ]; then
+  _ok "백업 정리 — 정기 벌 셋이 그대로이고(--keep 3) 개행 든 이름도 남았다 — NUL 열거가 후보를 부풀리지 않는다"
+else
+  _bad "백업 정리 — 개행 든 이름이 후보를 부풀렸다. 정기 $(_bk_sched_n)(3 이어야) · 전[${bk_before}] 후[$(_bk_names)]"
+fi
+
+# **M-6 — 보관 디렉터리 소유자 단언의 증인.** 앞 판은 그 단언을 `true` 로 바꾼 변이가 초록이었다.
+# 가짜 `stat` 이 **그 경로의 `%u` 질의에만** 다른 uid 를 낸다(나머지 `stat` 호출은 진짜로 간다).
+_bk_reset
+SHIM_STAT_UID_FOR="$BK_ARCHIVE" SHIM_STAT_UID=999777 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 3 "백업 — 보관 디렉터리의 소유자가 내가 아니면 거절한다(가짜 stat 이 그 경로에만 다른 uid 를 낸다)"
+_expect_text '소유자가 내가 아니다' "백업 — 그 거절이 **소유자 축**의 것이다(공허한 3 을 가른다)"
+_expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난다(소유자 축)"
+
+# **M-1 — 직전 벌의 측정을 못 읽으면 운다.** 앞 판은 비교를 **조용히 끄고** 끝 줄에 「첫 run」이라고
+# 거짓으로 적었다(실측 P5·P4: 행 50 % 감소에서 exit 0). 셋 다 같은 방향(10)으로 간다.
+_bk_reset
+install -d -m 0755 "$BK_ARCHIVE/20991231T000000-scheduled" || _die "미래 이름 fixture 실패 — 판정 불가" 2
+SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+_expect_rc 10 "백업 — **미래 이름의 빈 디렉터리**가 직전 벌로 잡히면 10 이다(앞 판은 그것이 이후 모든 run 의 비교를 껐다)"
+_expect_text '그 측정을 읽지 못했다' "백업 — 그 거절이 비교 기준 축의 것이다"
+_expect_no_text '첫 run' "백업 — 「첫 run」이라고 거짓으로 적지 않는다"
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+rm -f "$BK_ARCHIVE/20261201T064000-scheduled/manifest.json"
+SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+_expect_rc 10 "백업 — 직전 벌의 manifest 가 **없으면** 10 이다(부재와 손상이 같은 방향으로 간다)"
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+printf '{"schema":"bidvector-db-backup/1","measurements":{}}\n' > "$BK_ARCHIVE/20261201T064000-scheduled/manifest.json"
+SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+_expect_rc 10 "백업 — 직전 벌의 measurements.tables **부재**도 판정 불가(10)다(앞 판은 0 표·0 행으로 읽어 통과했다)"
+# **진짜 첫 run 만 조용하다** — 정기 벌이 0 개일 때.
+_bk_reset
+_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 0 "백업 — 정기 벌이 0 개인 **진짜 첫 run** 은 비교를 건너뛰고 성공한다"
+_expect_text '진짜 첫 run' "백업 — 그 사실이 표지 줄에 남는다"
+
+# **cr M-4 — staging 자리가 표지 줄에 드러난다.** 실패가 남긴 자리는 ① 보관 계수에서 빠지고 ② 정리의
+# 후보도 아니고 ③ 다음 run 을 막지도 않는다 — 곧 조용한 디스크 누출이고 끝에서 기다리는 것이
+# `--min-free-mb` 거절이다. 표지 줄이 그 수를 말한다.
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 9 "백업 — 전수 읽기가 어긋나면 9 다(staging 자리를 남긴다)"
+if [ "$(_bk_staging_n)" = 1 ]; then
+  _ok "백업 — 그 run 이 staging 자리 하나를 남겼다"
+else
+  _bad "백업 — 전수 읽기 실패 뒤 staging 자리가 $(_bk_staging_n) 개다(1 이어야): $(_bk_names)"
+fi
+# **같은 초의 재실행은 「이미 있다」로 선다** — 그것이 옳은 거동이고(STAMP 가 같다) 여기서 그것도 잰다.
+_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 3 "백업 — 같은 초에 다시 돌면 staging 자리 충돌로 선다(덮어쓰지 않는다)"
+_expect_text 'staging 자리가 이미 있다' "백업 — 그 거절이 staging 충돌 축의 것이다"
+# 잔존을 옛 시각 이름으로 옮긴 뒤 다음 run — 표지 줄이 **남은 staging 자리 수**를 말한다.
+mv "$BK_ARCHIVE/$(ls -1A "$BK_ARCHIVE" | LC_ALL=C grep -m1 'partial$')" \
+   "$BK_ARCHIVE/.20261130T000000-scheduled.partial" || _die "staging 잔존을 옮기지 못했다 — 판정 불가" 2
+_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 0 "백업 — 옛 staging 잔존이 있어도 다음 run 은 선다(이름이 다르다)"
+_expect_text 'staging 자리 1 개' "백업 — 표지 줄이 **남은 staging 자리 수**를 말한다(cr r1 M-4 — 조용한 디스크 누출을 드러낸다)"
+
+# **cr M-5 의 퇴화 갈래** — 운영 컨테이너의 이미지 참조를 읽지 못하면 운영 컨테이너 안에서 읽고
+# **그 사실을 표지 줄이 말한다**(거기서 멈추면 백업이 없는 날이 된다).
+_bk_reset
+BK_LIVE_IMAGE="" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 0 "백업 — 이미지 참조를 읽지 못해도 뜬다(운영 컨테이너로 퇴화 — 멈추면 백업이 없는 날이다)"
+_expect_log 'docker exec .*pg_restore' "백업 — 그 갈래는 운영 컨테이너 안에서 읽는다"
+_expect_text '퇴화' "백업 — 표지 줄이 그 자리를 말한다(runbook §8.7 알려진 제한)"
+
+# **L-9 — `index` 대조의 꼴 증인.** 세 꼴 가운데 **둘째(`${BACKUP_DIR%/}/<이름>`)는 심링크 경화 뒤
+# 도달할 수 없다**(인자와 실경로가 끝 슬래시 말고는 갈릴 수 없다) — 그래서 **걷었다**. 남은 둘을 잰다:
+# ⓐ `index` 가 적은 글자 그대로 ⓑ 그 경로의 **실경로**(심링크를 지나 같은 벌을 가리키는 등재).
+_bk_reset
+_bk_bundle 20261126T064000-scheduled 1000 2
+_bk_bundle 20261129T064000-scheduled 1000 2
+_bk_bundle 20261130T064000-scheduled 1000 2
+_bk_bundle 20261201T064000-scheduled 1000 2
+ln -sfn "$BK_ARCHIVE" "$T/idx-link"
+printf 'rel-viaLink %s\n' "$T/idx-link/20261126T064000-scheduled" >> "$BK_INDEX"
+_bk_prune_reject 'index 가 **심링크를 지나** 그 벌을 등재했다' 3 20261126T064000-scheduled
+_expect_text 'index 에 등재돼' "백업 정리 — 그 거절이 index 축의 것이다(실경로 꼴 — L-9 의 무증인 하나를 닫는다)"
+rm -f "$T/idx-link"
+
+# **M-6 — 종료 코드 번역의 단사성과 runbook 표 등식.** 앞 판의 등식은 「db-backup 집합과 교집합 0」만
+# 봤고, 그래서 `2` 의 번역을 `6` → `5`(측정 실패와 **같은 수**)로 바꾼 변이가 초록이었다.
+bk_src=tools/prod-backup.sh
+bk_out_n="$(sed -n '/^_bk_translate()/,/^}/p' "$bk_src" | sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' | command grep -c '' || true)"
+bk_out_u="$(sed -n '/^_bk_translate()/,/^}/p' "$bk_src" | sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' | LC_ALL=C sort -u | command grep -c '' || true)"
+if [ "$bk_out_n" -ge 4 ] && [ "$bk_out_n" = "$bk_out_u" ]; then
+  _ok "백업 — 번역해 내는 값이 서로 **다르다**(${bk_out_n} 가지 · 중복 0) — 뜻이 다른 둘이 같은 수로 만나지 않는다"
+else
+  _bad "백업 — 번역 출력에 중복이 있다(${bk_out_n} 개 중 서로 다른 것 ${bk_out_u}) — 뜻이 다른 둘이 같은 수로 만난다(경보가 엉뚱한 자리를 가리킨다)"
+fi
+# **복원 점검과 보관 정리가 같은 파일을 잠근다**(cr r1 M-1 의 처방). `tools/prod-env.sh` 가 무접촉이라
+# 상수를 그쪽으로 뽑지 않았으므로, **두 리터럴이 같은 파일을 가리키는지**를 여기서 잰다.
+bk_lockname="$(sed -n 's/^BK_RESTORE_CHECK_LOCK_NAME=\(.*\)$/\1/p' tools/prod-backup.sh || true)"
+rc_lockproj="$(sed -n 's/^RC_LOCK_PROJ=\(.*\)$/\1/p' tools/prod-restore-check.sh || true)"
+if [ -n "$bk_lockname" ] && [ -n "$rc_lockproj" ] && [ "$bk_lockname" = "prod.${rc_lockproj}.lock" ]; then
+  _ok "복원 점검과 보관 정리가 **같은 잠금 파일**을 가리킨다(${bk_lockname}) — 읽는 중인 벌을 정리가 지우는 길이 그 등식에 달렸다"
+else
+  _bad "두 잠금 리터럴이 같은 파일을 가리키지 않는다 — 백업 쪽[${bk_lockname:-?}] · 복원 점검 쪽[prod.${rc_lockproj:-?}.lock]. 한쪽만 고치면 서로 배제가 조용히 사라진다"
+fi
+unset bk_lockname rc_lockproj
 _bk_reset
 
 echo "== M17/17J 복원 점검 스크립트 — 이미지 참조 네 갈래 · 사본 격리 · 치움"
@@ -3906,6 +4156,53 @@ echo "== runbook — ExecStopPost 가 조건 없이 돌지 않는가"
 # 넓히고 **개수 등식은 그대로** 둔다 — 새 unit 이 조건 없는 줄을 들고 들어오면 그 등식이 깨진다.
 # 러너 이름 집합도 함께 센다(꼬리를 `.*` 로 열면 아무 이름이나 통과해 등식이 공허해진다).
 RB=docs/runbook/m7-7f-production.md
+
+# ── M17/17J — runbook 을 읽는 단언 둘(여기부터 `RB` 가 있다) ───────────────────
+# runbook §8.7 표의 코드 집합 == 이 래퍼가 낼 수 있는 코드 집합.
+bk_src=tools/prod-backup.sh
+bk_tbl="$(sed -n '/^#### 종료 코드$/,/^#### 활성화/p' "$RB" | sed -n 's/^| `\([0-9]*\)` |.*/\1/p' | LC_ALL=C sort -u | tr '\n' ' ' || true)"
+# **`4` 의 출처는 `_die` 리터럴이 아니다** — 잠금 갈래가 `_deferred_or_precondition` 의 `echo` 로 낸다.
+# 그 함수의 수까지 모아야 집합이 닫힌다(이 등식이 그 사실을 잡았다).
+bk_code="$(printf '0\n'
+  sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' "$bk_src"
+  sed -n '/^_deferred_or_precondition()/s/[^0-9]/ /gp' "$bk_src" | tr ' ' '\n')"
+bk_code="$(printf '%s\n' "$bk_code" | command grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ')"
+if [ -n "$bk_tbl" ] && [ "$bk_tbl" = "$bk_code" ]; then
+  _ok "백업 — runbook §8.7 표의 코드 집합이 래퍼가 낼 수 있는 집합과 같다(${bk_code})"
+else
+  _bad "백업 — runbook §8.7 표의 코드 집합과 래퍼의 집합이 다르다: 표[${bk_tbl}] · 래퍼[${bk_code}] — 코드를 더했으면 표를 함께 고친다"
+fi
+unset bk_src bk_tbl bk_code
+unset bk_out_n bk_out_u bk_tbl bk_code bk_before
+
+# **M-5 — 경보 drop-in 의 `(unit, OnFailure)` 쌍 집합 등식.** 백업 `20-alert.conf` 의 `OnFailure=` 를
+# 다른 값으로 바꾼 변이가 초록이었다. 그 줄이 없으면 `3`·`4`·`5`~`12` 가 **전부 조용해진다**.
+# 모집단은 **`20-alert.conf` 블록 전수**다 — 기존 여섯도 같은 빈칸이었으므로 한 자리에서 함께 래칫한다
+# (그 여섯 unit 을 고치는 것은 이 slice 밖이고, 이 단언은 그 문면을 **고정**할 뿐이다).
+ONFAIL_WANT_SET="$(printf '%s\n' \
+  'bidvector-backup|bidvector-alert@%n.service' \
+  'bidvector-collection|bidvector-alert@%n.service' \
+  'bidvector-evaluation-commit|bidvector-alert@%n.service' \
+  'bidvector-notification-relay|bidvector-alert@%n.service' \
+  'bidvector-notification-sweep|bidvector-alert@%n.service' \
+  'bidvector-opening-collection|bidvector-alert@%n.service' \
+  'bidvector-opening-promote|bidvector-alert@%n.service' | LC_ALL=C sort)"
+onfail_pairs="$(awk '
+  /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {
+    unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d.*$/, "", unit)
+    inb = 1; next
+  }
+  inb && /^```$/ { inb = 0; next }
+  inb && /^[[:space:]]*OnFailure[[:space:]]*=/ {
+    line = $0; sub(/^[^=]*=[[:space:]]*/, "", line); sub(/[[:space:]]*$/, "", line)
+    print unit "|" line
+  }' "$RB" | LC_ALL=C sort || true)"
+if [ "$onfail_pairs" = "$ONFAIL_WANT_SET" ]; then
+  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(일곱 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
+else
+  _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
+fi
+unset ONFAIL_WANT_SET onfail_pairs
 ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
