@@ -1,5 +1,6 @@
 import type { components } from '../api/generated/operator-api';
 
+import { GROUNDS_CHECK_NAME } from './featureNames';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
 type BidCase = components['schemas']['BidCase'];
@@ -159,7 +160,12 @@ export interface NextAction {
   readonly kind: NextActionKind;
 }
 
-const REQUEST_PRICE: NextAction = { label: '투찰가 요청', kind: 'REQUEST_PRICE' };
+/**
+ * 이름은 **사전에서 온다**(M17/17A D-1·D-3) — 같은 기능을 알림 종류·전략 칸·워크시트 사유가
+ * 함께 부르므로 글자를 여기 적으면 사본이 넷이 된다. `kind` 는 전이의 신원이라 그대로다:
+ * 화면이 어느 operation 을 부르는지는 이름이 바뀌어도 같다(거동 0).
+ */
+const REQUEST_PRICE: NextAction = { label: GROUNDS_CHECK_NAME, kind: 'REQUEST_PRICE' };
 const DRAFT_BID: NextAction = { label: '투찰 예정 초안', kind: 'DRAFT_BID' };
 const RECORD_BID: NextAction = { label: '제출함', kind: 'RECORD_BID' };
 const RESUME: NextAction = { label: '다시 보기', kind: 'RESUME' };
@@ -173,7 +179,7 @@ interface NextActionRow {
 /**
  * §6.5 「다음 행동 하나가 화면을 지배한다」 — primary 버튼은 **그 상태의 다음 전이**다.
  *
- * **왜 축이 둘인가**(Phase 1 실측): 투찰가 요청은 건의 상태를 바꾸지 않는다(요청 뒤에도
+ * **왜 축이 둘인가**(Phase 1 실측): 자격·하한 근거 확인은 건의 상태를 바꾸지 않는다(요청 뒤에도
  * `WATCHING` 이다 — 그 요청의 종착점은 알림함 기록이고 그 포트는 아직 서지 않았다). 그래서
  * 「요청했는가」는 계약에 적히는 사실이 아니라 **이 화면이 쥔 결과**이고, 그 둘째 축을 상태와
  * 함께 표의 열로 둔다. 분기로 적으면 상태마다 예외가 늘어난다.

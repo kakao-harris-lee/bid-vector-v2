@@ -86,8 +86,12 @@ export function parseDrawNumbers(raw: string): number[] | null {
 }
 
 /**
- * 진행 중 투찰 건수를 **선언하는 자리**. 요청의 전제이므로 투찰가 요청 버튼 옆에 둔다.
- * 기본값이 없고, 비어 있으면 요청 경로가 막힌다.
+ * 진행 중 투찰 건수를 **적는 자리**. 확인의 전제이므로 근거 확인 버튼 옆에 둔다.
+ * 기본값이 없고, 비어 있으면 그 경로가 막힌다.
+ *
+ * **라벨과 안내가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8). 「(선언)」은 계약의 낱말이고
+ * 운영자에게는 괄호 안의 수수께끼다 — 라벨은 무엇을 적는지 말하고, 자동으로 채우지 않는다는
+ * 사실은 안내 줄이 든다. 적지 않으면 막힌다는 **거동은 그대로다**.
  */
 export function ActiveBidsDeclaration({
   value,
@@ -105,7 +109,7 @@ export function ActiveBidsDeclaration({
     <div className="mt-3 flex flex-col gap-1">
       <label className="flex flex-col gap-1">
         <span className="text-xs text-ink-soft">
-          진행 중 투찰 건수(선언)
+          현재 진행 중인 투찰 건수
         </span>
         <input
           data-testid="active-bids"
@@ -119,7 +123,7 @@ export function ActiveBidsDeclaration({
         />
       </label>
       <p id={noteId} className="text-xs text-ink-soft">
-        여력 축이 이 값을 씁니다. 서버도 화면도 이 수를 지어내지 않으므로 직접 적으십시오.
+        남은 투찰 여력을 이 수로 가늠합니다. 자동으로 채우지 않으니 직접 확인해 적어 주세요.
       </p>
       {blocked === null ? null : (
         <p data-testid="active-bids-blocked" role="alert" className="text-xs text-bad-ink">
@@ -156,7 +160,7 @@ export function KonepsHandoff({
 }: {
   readonly noticeNumber: string;
   readonly amountWon: number | null;
-  /** 투찰가를 요청하기 **전에는 자리 자체가 없다** — 하한율이 아직 응답에 없다. */
+  /** 근거를 확인하기 **전에는 자리 자체가 없다** — 하한율이 아직 응답에 없다. */
   readonly margin: FloorMargin | null;
   /**
    * 여유를 **다시 잴 수 없는데** 그 자리를 비워 둘 수 없을 때의 사유(v H-1). `null` 은 「아직

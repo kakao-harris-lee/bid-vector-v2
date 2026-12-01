@@ -183,7 +183,7 @@ test('여정 — 다시 요청할 수 없는 건의 워크시트가 사유를 �
    * 맞물린다.
    */
   await expect(why).toContainText('다시 보기로 되돌린 뒤');
-  await expect(why, '물을 길이 있는데 못 묻는다고 말한다').not.toContainText('요청할 수 없어');
+  await expect(why, '물을 길이 있는데 못 묻는다고 말한다').not.toContainText('확인할 수 없어');
 
   /*
    * 아직 물을 길이 있는 축은 **자리 자체가 없다**(13C 의 판단). 하한 여유도 투찰가 카드의 사유도
@@ -204,7 +204,7 @@ test('여정 — 다시 요청할 수 없는 건의 워크시트가 사유를 �
    * **음성 대조** — 되돌림 한 걸음이 사라졌으므로 사유의 글자가 **바뀐다**. 같은 글자가 두
    * 상태에 서 있으면(더하기만 한 변경) 이 단언이 붉는다.
    */
-  await expect(why).toContainText('투찰가를 요청하면');
+  await expect(why).toContainText('자격·하한 근거를 확인하면');
   await expect(why, '되돌림이 끝났는데 그 걸음을 아직 말한다').not.toContainText('다시 보기로 되돌린 뒤');
   await expect(page.getByTestId('floor-margin'), '관심 상태에 여유 자리가 생겼다').toHaveCount(0);
 

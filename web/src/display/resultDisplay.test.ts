@@ -43,16 +43,24 @@ describe('화면 E 가 보이는 상태의 묶음', () => {
   });
 });
 
-describe('E 가 다루지 않는 자리 (D-7E3a-3 → M7/7E-3b)', () => {
+describe('E 의 데이터 범위 자리 (D-7E3a-3 → M7/7E-3b → M17/17A)', () => {
   /**
    * 빈 자리를 **표로** 둔 덕에 7E-3b 의 일이 **줄을 지우는 diff** 로 끝났다: 「준비 중」이던
-   * 다섯(내 투찰가 · 차이 · 고른 안 · 자동 대사 · 낙찰률)은 이제 화면에 서므로 표에서 사라졌고,
-   * 남은 둘은 **영영 오지 않는** 자리다.
+   * 다섯(내 투찰가 · 차이 · 고른 안 · 자동 대사 · 낙찰률)은 이제 화면에 서므로 표에서 사라졌다.
+   *
+   * **M17/17A 가 둘을 더했다**(D-4 · 리뷰 §7.7): 요약 타일 넷 가운데 숫자 대신 사유를 들고
+   * 있던 둘이 이 표로 내려왔다. 기본 요약의 절반이 「없다」를 말하지 않게 하되 그 사실 자체는
+   * 지우지 않는 것이 그 결정이고, 이 목록이 그 사실이 사는 **한 자리**다.
    */
-  it('둘뿐이고 id 가 중복되지 않는다', () => {
+  it('넷이고 id 가 중복되지 않는다', () => {
     const ids = RESULT_PENDING_SLOTS.map((one) => one.id);
 
-    expect(ids).toStrictEqual(['back-calculation', 'recommendation-error']);
+    expect(ids).toStrictEqual([
+      'back-calculation',
+      'recommendation-error',
+      'eligible-count',
+      'floor-position-median',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -69,16 +77,23 @@ describe('E 가 다루지 않는 자리 (D-7E3a-3 → M7/7E-3b)', () => {
   });
 
   /**
-   * **`kind` 는 그대로 둔다**(팀장 판정 2026-11-20 · 13A OPEN ⓖ). 장부가 2026-11-14 에 페이퍼
-   * 투찰 정산을 **채택**했으므로 이 둘이 영영 오지 않는다는 말은 낡았다. 그러나 그 기능
-   * 마일스톤이 값을 낼 때까지는 `kind` 가 무엇이어야 하는지도 정해지지 않았다 — 그래서 이
-   * slice 는 **배지 문면만** 사유 쪽에 맞춘다. 이 단언은 그 사실을 적는다: 자리 둘의 분류는
-   * 움직이지 않았다.
+   * **`kind` 축은 그대로다**(팀장 판정 2026-11-20 · 13A OPEN ⓖ). 장부가 2026-11-14 에 페이퍼
+   * 투찰 정산을 **채택**했으므로 「영영 오지 않는다」는 말은 낡았고, 그래서 배지 문면이
+   * 「지금은 없음」으로 옮겨 갔다. 그 뒤로 이 분류가 말하는 것은 **뒤에 오는 것 ↔ 지금 없는 것**
+   * 이다.
+   *
+   * M17/17A 가 더한 둘도 같은 쪽이다 — 적격 계수와 하한 대비 위치는 응답에 칸이 없어 **지금**
+   * 내지 못하는 값이고, 언제 올지는 이 slice 가 정하지 않는다.
    */
-  it('남은 둘의 분류가 그대로다 — 이 slice 는 `kind` 를 건드리지 않았다', () => {
+  it('자리 넷이 전부 「지금 없는 것」이다', () => {
     const permanent = RESULT_PENDING_SLOTS.filter((one) => one.kind === 'PERMANENT').map((one) => one.id);
 
-    expect(permanent).toStrictEqual(['back-calculation', 'recommendation-error']);
+    expect(permanent).toStrictEqual([
+      'back-calculation',
+      'recommendation-error',
+      'eligible-count',
+      'floor-position-median',
+    ]);
   });
 
   it('자리마다 사유가 있다 — 배지만 적지 않는다', () => {

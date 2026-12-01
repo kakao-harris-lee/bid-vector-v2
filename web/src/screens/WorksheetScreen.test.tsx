@@ -8,6 +8,7 @@ import { ApiError } from '../api/apiError';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
 import { stateDisplayOf } from '../display/caseDisplay';
+import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 
 import { controlClass } from '../components/Button';
 import {
@@ -182,11 +183,12 @@ describe('화면 C — 머리와 다음 행동 하나', () => {
   });
 
   /** §6.5 — primary 버튼은 **그 상태의 다음 전이 하나**다. */
-  it('담긴 건의 primary 버튼은 투찰가 요청 하나다', async () => {
+  it('담긴 건의 primary 버튼은 근거 확인 하나다', async () => {
     renderScreen();
 
     const primary = await screen.findByTestId('worksheet-primary');
-    expect(primary.textContent).toBe('투찰가 요청');
+    // 이름은 **사전에서** 온다(M17/17A D-3) — 화면이 글자를 따로 적으면 여기서 멈춘다.
+    expect(primary.textContent).toBe(GROUNDS_CHECK_NAME);
   });
 
   it('다음 확인 시점이 비어 있지 않다 — 「없음」도 답이다', async () => {
@@ -273,14 +275,14 @@ describe('화면 C — 판정과 멈춘 자리', () => {
   });
 });
 
-describe('화면 C — 진행 중 투찰 건수는 선언된 값이다(지어내지 않는다)', () => {
-  it('선언 전에는 투찰가를 요청하지 않고 무엇이 없는지 말한다', async () => {
+describe('화면 C — 진행 중 투찰 건수는 적은 값이다(지어내지 않는다)', () => {
+  it('적기 전에는 근거를 확인하지 않고 무엇이 없는지 말한다', async () => {
     renderScreen();
 
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     await waitFor(() => {
-      expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중 투찰 건수');
+      expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중인 투찰 건수');
     });
     expect(mocked.requestBidPrice).not.toHaveBeenCalled();
   });
@@ -673,16 +675,18 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
    * CR r3 L-5 — 앞 라운드의 a11y 수정 둘에 **잠금이 없었다**(지우면 전 층이 초록이었다).
    * 선언 입력의 보조 문면이 **프로그램적으로** 묶이는지와, 차단이 `aria-invalid` 로 드러나는지.
    */
-  it('선언 입력의 안내 문면이 입력에 묶이고, 차단은 aria-invalid 로 드러난다', async () => {
+  it('건수 입력의 안내 문면이 입력에 묶이고, 차단은 aria-invalid 로 드러난다', async () => {
     renderScreen();
 
     const input = await screen.findByTestId('active-bids');
     const noteId = input.getAttribute('aria-describedby');
     expect(noteId, 'aria-describedby 가 없으면 안내가 입력과 끊긴 것이다').not.toBeNull();
-    expect(document.getElementById(noteId ?? '')?.textContent).toContain('지어내지 않으므로');
+    // 안내가 드는 사실은 그대로다 — **자동으로 채우지 않으므로 직접 적는다**(M17/17A D-2 가
+    // 바꾼 것은 그 사실을 말하는 낱말이지 사실이 아니다).
+    expect(document.getElementById(noteId ?? '')?.textContent).toContain('자동으로 채우지 않으니');
     expect(input.getAttribute('aria-invalid')).toBeNull();
 
-    // 선언 없이 누르면 차단이 선다 — 그때 입력 자신이 그 사실을 들고 있어야 한다.
+    // 적지 않고 누르면 차단이 선다 — 그때 입력 자신이 그 사실을 들고 있어야 한다.
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     expect((await screen.findByTestId('active-bids')).getAttribute('aria-invalid')).toBe('true');
@@ -1149,18 +1153,18 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
    * 단언이 **무슨 말을 하는가**를 든다 — 둘이 함께 있어야 사유가 조용히 뒤집히지 않는다.
    */
   it.each([
-    ['DEFERRED' as const, '다시 보기로 되돌린 뒤 투찰가를 요청하면 자격 판정이 함께 옵니다.', null, null],
+    ['DEFERRED' as const, '다시 보기로 되돌린 뒤 자격·하한 근거를 확인하면 자격 판정이 함께 옵니다.', null, null],
     [
       'PRICE_RECEIVED' as const,
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 자격 판정을 잴 수 없습니다.',
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 투찰가 3안과 그 근거를 볼 수 없습니다.',
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 하한 대비 여유를 잴 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 자격 판정을 잴 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 투찰가 3안과 그 근거를 볼 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 하한 대비 여유를 잴 수 없습니다.',
     ],
     [
       'BID_PLANNED' as const,
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 자격 판정을 잴 수 없습니다.',
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 투찰가 3안과 그 근거를 볼 수 없습니다.',
-      '투찰가 응답은 받은 화면에서만 보입니다 — 이 화면에서는 투찰가를 요청할 수 없어 하한 대비 여유를 잴 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 자격 판정을 잴 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 투찰가 3안과 그 근거를 볼 수 없습니다.',
+      '자격·하한 근거는 확인한 화면에서만 보입니다 — 이 화면에서는 자격·하한 근거를 확인할 수 없어 하한 대비 여유를 잴 수 없습니다.',
     ],
   ])('%s 의 세 문면이 이것이다', async (state, qualification, priceCard, margin) => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
@@ -1194,8 +1198,8 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     renderScreen();
 
     const text = (await screen.findByTestId('qualification-absent-why')).textContent ?? '';
-    expect(text, '받았다고 단정한다').not.toContain('받은 투찰가 응답');
-    expect(text).toContain('투찰가 응답은 받은 화면에서만');
+    expect(text, '받았다고 단정한다').not.toContain('받은 자격·하한 근거');
+    expect(text).toContain('자격·하한 근거는 확인한 화면에서만');
   });
 
   /**
@@ -1216,11 +1220,12 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     const settled = await textOf('WON');
 
     expect(new Set([canAsk, cannotAsk, settled]).size, '사유가 한 얼굴로 접혔다').toBe(3);
-    // 요청할 수 있는 자리는 **다음 걸음**을 말한다 — 「다시 못 받는다」가 아니다.
-    expect(canAsk).toContain('투찰가를 요청하면');
+    // 물을 수 있는 자리는 **다음 걸음**을 말한다 — 「다시 못 받는다」가 아니다. 글자는
+    // **사전에서** 온다(M17/17A D-3).
+    expect(canAsk).toContain(`${GROUNDS_CHECK_VERB_STEM}하면`);
     // 다시 못 받는 자리는 **그 사실**을 말한다. 전제는 세 자리가 같은 글자를 쓴다.
-    expect(cannotAsk).toContain('받은 화면에서만');
-    expect(settled).toContain('받은 화면에서만');
+    expect(cannotAsk).toContain('확인한 화면에서만');
+    expect(settled).toContain('확인한 화면에서만');
   });
 
   /**
@@ -1232,19 +1237,29 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     renderScreen();
 
     const margin = await screen.findByTestId('floor-margin');
-    expect(margin.textContent).toContain('받은 화면에서만');
+    expect(margin.textContent).toContain('확인한 화면에서만');
     expect(margin.textContent).toContain('하한 대비 여유');
     // 숫자를 지어내지 않는다 — 재지 못한 자리에 0% 를 그리지 않는다.
     expect(margin.textContent).not.toContain('%');
   });
 
-  /** 기록할 금액을 다시 적어야 하는 사실도 그 자리에서 말한다 — 초안 금액을 되읽는 표면이 없다. */
-  it('투찰 예정 건의 투찰가 카드가 초안 금액을 되읽을 수 없다고 말한다', async () => {
+  /**
+   * 기록할 금액을 다시 적어야 하는 사실도 그 자리에서 말한다 — 저장된 초안을 불러올 길이 없다.
+   *
+   * **글자가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8): 사실(불러올 수 없다)과 다음 걸음
+   * (다시 적는다)은 그대로이고, 「되읽는 표면이 계약에 없습니다」라는 내부 어휘가 걷혔다.
+   */
+  it('투찰 예정 건의 투찰가 카드가 저장된 초안을 불러올 수 없다고 말한다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
     renderScreen();
 
     const card = await screen.findByTestId('worksheet-price-card');
-    expect(card.textContent).toContain('기록할 금액은 다시 적으십시오');
+    expect(card.textContent).toContain('저장된 초안을 불러올 수 없어');
+    expect(card.textContent).toContain('다시 입력해 주세요');
+    // 걷어 낸 내부 어휘가 돌아오지 않는다 — 더하기만 한 변경이면 위 두 줄은 초록이다.
+    for (const retired of ['표면', '계약']) {
+      expect(card.textContent ?? '', `내부 어휘 「${retired}」가 남았다`).not.toContain(retired);
+    }
   });
 
   /**
@@ -1306,7 +1321,7 @@ describe('화면 C — 종단 건의 투찰가 입력 (cr D6)', () => {
     renderScreen();
 
     const card = await screen.findByTestId('worksheet-price-card');
-    expect(card.textContent).toContain('받은 화면에서만');
+    expect(card.textContent).toContain('확인한 화면에서만');
     expect(screen.queryByTestId('record-amount')).toBeNull();
   });
 });
@@ -2078,7 +2093,7 @@ describe('화면 C — 다음 행동의 자리 표 (cr M-3 · v M-1)', () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WATCHING' }]);
     renderScreen();
 
-    expect((await screen.findByTestId('worksheet-primary')).textContent).toBe('투찰가 요청');
+    expect((await screen.findByTestId('worksheet-primary')).textContent).toBe(GROUNDS_CHECK_NAME);
     await primaryIn('price');
   });
 
@@ -2206,5 +2221,47 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
     const body = document.querySelector(`[${LAYOUT_SLOT_ATTRIBUTE}="${TWO_COLUMN_BODY_SLOT}"]`);
     const cards = [...body!.children].filter((one) => one.getAttribute('data-testid') !== 'write-failure');
     expect(cards[0]).toBe(screen.getByTestId('qualification'));
+  });
+});
+
+/**
+ * **옛 기능 이름이 그려진 화면에 없다**(M17/17A D-1 · D-3).
+ *
+ * 표 쪽 등식은 `screenCopy.test.tsx` 가 들고, 여기서는 **이 화면이 실제로 그린 글자**를 본다 —
+ * 상태마다 다른 문장 묶음이 서므로(요청 전 · 다시 못 물음 · 다음 걸음 없음) 한 상태만 재면
+ * 나머지 묶음에 옛 이름이 남은 채로 초록이다.
+ *
+ * 부재만 재면 **아무것도 안 그린 화면**에서도 참이므로, 같은 렌더에서 새 이름이나 그 움직씨
+ * 줄기가 실제로 그려졌음을 **비공허 조건**으로 함께 든다.
+ */
+describe('화면 C — 걷어 낸 기능 이름이 화면에 없다 (17A D-1)', () => {
+  const RETIRED = ['투찰가 요청', '투찰가를 요청'] as const;
+
+  it.each(['WATCHING' as const, 'DEFERRED' as const, 'BID_PLANNED' as const, 'WON' as const])(
+    '%s 의 화면 전체에 옛 이름이 없다',
+    async (state) => {
+      mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
+      renderScreen();
+      await screen.findByTestId('worksheet-case-state');
+
+      const drawn = (await screen.findByTestId('screen-worksheet')).textContent ?? '';
+      expect(
+        drawn.includes(GROUNDS_CHECK_NAME) || drawn.includes(GROUNDS_CHECK_VERB_STEM),
+        '새 이름이 한 자리도 그려지지 않았다 — 부재 단언이 공허하다',
+      ).toBe(true);
+      expect(RETIRED.filter((one) => drawn.includes(one))).toEqual([]);
+    },
+  );
+
+  /** 응답을 **받은 뒤**의 화면도 본다 — 근거 절과 3안 자리가 그때만 선다. */
+  it('근거를 확인한 뒤의 화면에도 옛 이름이 없다', async () => {
+    renderScreen();
+    await askPrice();
+    await screen.findByTestId('grounds-section');
+
+    const drawn = (await screen.findByTestId('screen-worksheet')).textContent ?? '';
+    // 「투찰가 3안」은 **남겨 둔 어휘**다(아직 산출하지 않는 값의 이름) — 음성 대조로 든다.
+    expect(drawn, '남겨 두기로 한 어휘가 사라졌다 — 금지 목록이 넓어졌다').toContain('투찰가 3안');
+    expect(RETIRED.filter((one) => drawn.includes(one))).toEqual([]);
   });
 });

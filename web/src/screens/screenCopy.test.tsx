@@ -22,6 +22,7 @@ import * as absence from '../display/absence';
 import * as bidBoxDisplay from '../display/bidBoxDisplay';
 import * as caseDisplay from '../display/caseDisplay';
 import * as editSessionDisplay from '../display/editSessionDisplay';
+import * as featureNames from '../display/featureNames';
 import * as floorMargin from '../display/floorMargin';
 import * as moneyDisplay from '../display/moneyDisplay';
 import * as myBidResultDisplay from '../display/myBidResultDisplay';
@@ -110,6 +111,21 @@ export const COPY_FORBIDDEN_SHAPES = [
 
 const SHAPES: readonly { readonly name: string; readonly source: string }[] = COPY_FORBIDDEN_SHAPES;
 
+/**
+ * **걷어 낸 옛 기능 이름의 정본**(M17/17A D-1). 금지 **꼴**이 개발 코드를 잡듯, 이 목록은
+ * 「화면이 주지 않는 것을 준다고 약속하던 이름」을 잡는다. 꼴로는 잡히지 않는다 — 평범한
+ * 한국어이고 판단은 사람의 것이다.
+ *
+ * **왜 부재를 따로 재는가**: 「새 이름이 섰는가」만 재면 옛 이름이 **곁에 남은** 꼴이 초록이다
+ * (한 화면이 한 기능을 두 이름으로 부른다). 두 단언이 짝으로 서야 이름이 실제로 **바뀐다** —
+ * 더하기만 한 변이는 초록이라는 선례가 이 저장소에 있다.
+ *
+ * 움직씨 줄기(「투찰가를 요청」)를 함께 두는 이유는 이름씨만 막으면 문장 쪽이 열리기 때문이다.
+ * 음성 대조: 「투찰가 3안」·「투찰가 받음」은 **이 목록 밖**이다 — 앞은 아직 산출하지 않는 값의
+ * 이름이고 뒤는 건의 상태 이름이라, 이 slice 가 바꾸는 기능 이름이 아니다.
+ */
+export const RETIRED_FEATURE_NAMES: readonly string[] = ['투찰가 요청', '투찰가를 요청'];
+
 /** 한 조각에서 걸린 꼴 전수. 조각 **하나씩** 본다 — 그것이 「텍스트 노드 단위」의 구현이다. */
 function forbiddenIn(piece: string): readonly string[] {
   return SHAPES.flatMap((shape) => {
@@ -166,6 +182,7 @@ const DISPLAY_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>
   'bidBoxDisplay.ts': bidBoxDisplay,
   'caseDisplay.ts': caseDisplay,
   'editSessionDisplay.ts': editSessionDisplay,
+  'featureNames.ts': featureNames,
   'floorMargin.ts': floorMargin,
   'moneyDisplay.ts': moneyDisplay,
   'myBidResultDisplay.ts': myBidResultDisplay,
@@ -699,5 +716,92 @@ describe('문면 게이트 — 이 slice 가 바꾼 문면이 스윕에 닿는�
     ];
     expect(changed.filter((one) => one === undefined)).toEqual([]);
     expect(changed.filter((one) => one !== undefined && !drawn.includes(one))).toEqual([]);
+  });
+});
+
+/* ── M17/17A — 기능 이름은 사전에서 나오고 옛 이름은 돌아오지 않는다 ─────────────── */
+
+/**
+ * 사전을 읽는 **네 자리**. 키를 손으로 적고 **없으면 던진다** — `표[k] ?? k` 꼴로 뽑으면 그
+ * 자리가 사전을 읽지 않게 된 날에도 단언이 기대값을 스스로 만들어 초록이 된다.
+ */
+function groundsCheckCopySites(): readonly { readonly where: string; readonly text: string }[] {
+  const nextAction = caseDisplay.nextActionOf('WATCHING');
+  if (nextAction === null) {
+    throw new Error('담긴 건의 다음 행동이 없다 — 버튼 이름을 잴 자리가 사라졌다');
+  }
+  const strategyWhy = editSessionDisplay.STRATEGY_FIELD_DISPLAY.MAX_ACTIVE_BIDS.why;
+  if (strategyWhy === undefined) {
+    throw new Error('여력 상한 칸에 사유가 없다 — 기능 이름을 잴 자리가 사라졌다');
+  }
+  return [
+    { where: '다음 행동 버튼', text: nextAction.label },
+    { where: '알림 종류', text: notificationDisplay.NOTIFICATION_KIND_DISPLAY.BID_PRICE_REQUEST_RECORDED.label },
+    { where: '전략 칸의 사유', text: strategyWhy },
+    { where: '워크시트의 빈 자리 사유', text: cannotAskHere('하한 대비 여유를 잴 수 없습니다') },
+  ];
+}
+
+describe('문면 — 기능 이름이 사전 한 자리에서 나온다 (17A D-1·D-3)', () => {
+  it('사전의 두 꼴이 비어 있지 않다 — 비면 아래 단언이 공허하다', () => {
+    expect(featureNames.GROUNDS_CHECK_NAME.length).toBeGreaterThan(0);
+    expect(featureNames.GROUNDS_CHECK_VERB_STEM.length).toBeGreaterThan(0);
+    expect(RETIRED_FEATURE_NAMES.length).toBeGreaterThan(0);
+  });
+
+  it('버튼·알림의 이름이 사전의 이름씨를 담는다', () => {
+    const sites = groundsCheckCopySites().filter((one) => one.where !== '전략 칸의 사유');
+    const naming = sites.filter((one) => one.where !== '워크시트의 빈 자리 사유');
+    expect(naming.length, '이름씨를 쓰는 자리가 0 이면 공허하다').toBeGreaterThan(0);
+    expect(
+      naming.filter((one) => !one.text.includes(featureNames.GROUNDS_CHECK_NAME)).map((one) => one.where),
+    ).toEqual([]);
+  });
+
+  it('문장 쪽 자리가 사전의 움직씨 줄기를 담는다', () => {
+    const sentences = groundsCheckCopySites().filter(
+      (one) => one.where === '전략 칸의 사유' || one.where === '워크시트의 빈 자리 사유',
+    );
+    expect(sentences.length, '문장 자리가 0 이면 공허하다').toBe(2);
+    expect(
+      sentences.filter((one) => !one.text.includes(featureNames.GROUNDS_CHECK_VERB_STEM)).map((one) => one.where),
+    ).toEqual([]);
+  });
+
+  it('표시층 표 어디에도 옛 이름이 없다', () => {
+    const hit = ALL_ROWS.flatMap((row) =>
+      [row.label, row.why ?? ''].flatMap((text) =>
+        RETIRED_FEATURE_NAMES.filter((old) => text.includes(old)).map((old) => `${old} :: ${text}`),
+      ),
+    );
+    expect(hit).toEqual([]);
+  });
+
+  /**
+   * **그려진 조각**에서 잰다 — 표를 비켜 런타임에 조립한 글자도 여기서 걸린다. 비공허는 새
+   * 이름이 같은 렌더에 실제로 그려졌음으로 든다(아무것도 안 그렸으면 부재는 거저 참이다).
+   */
+  it('그려진 화면 어디에도 옛 이름이 없다', () => {
+    const { container } = renderAll();
+    const drawn = piecesOf(container);
+    expect(
+      drawn.some((piece) => piece.includes(featureNames.GROUNDS_CHECK_NAME)),
+      '새 이름이 한 조각도 그려지지 않았다 — 부재 단언이 공허하다',
+    ).toBe(true);
+    expect(
+      drawn.flatMap((piece) => RETIRED_FEATURE_NAMES.filter((old) => piece.includes(old)).map((old) => `${old} :: ${piece}`)),
+    ).toEqual([]);
+  });
+
+  /**
+   * **음성 대조** — 목록이 넓어져 이 slice 가 건드리지 않기로 한 어휘까지 물면 그것도 결함이다.
+   * 「투찰가 3안」은 아직 산출하지 않는 값의 이름이고 「투찰가 받음」은 건의 상태 이름이다.
+   */
+  it('금지 목록이 남겨 둔 어휘를 물지 않는다', () => {
+    for (const kept of ['투찰가 3안', '투찰가 받음', '투찰가 메뉴 받음']) {
+      expect(RETIRED_FEATURE_NAMES.filter((old) => kept.includes(old)), `${kept} 가 금지 목록에 걸렸다`).toEqual(
+        [],
+      );
+    }
   });
 });
