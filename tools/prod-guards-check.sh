@@ -250,6 +250,11 @@ if [ "${1:-}" = compose ]; then
               "$shim_at"
             shim_i=$(( shim_i + 1 ))
           done >> "${shim_src}/attempts.jsonl"
+          # **찢어진 끝 줄**(M16/16A1b vr F-6) — append 도중에 죽은 흔적. 래퍼는 그 줄을 **한 호출 더**
+          # 세야 한다(러너의 `tornLines` 와 같은 방향). 개행을 붙이지 않는다.
+          case " ${SHIM_RUN_LEDGER_TORN:-} " in
+            *" $shim_n "*) printf '{"at":"%s","axis":"NOTICE_LIST","notice_key' "$shim_at" >> "${shim_src}/attempts.jsonl" ;;
+          esac
         fi
       fi
       [ -z "${SHIM_RUN_MARKER:-}" ] || : > "$SHIM_RUN_MARKER"
@@ -281,7 +286,10 @@ case "${1:-}" in
     if [ -n "$namef" ]; then
       # 전역 이름 조회(`--filter name=^<이름>$`) — 프로젝트 라벨과 무관하다. **여기서도 `-a` 를 본다**:
       # 멈춘 동명 컨테이너도 이름을 쥐고 있어 `run` 이 「name already in use」로 죽는다.
+      # `SHIM_PS_NAME_ONLY` — 그 조각을 담은 이름 조회에만 답한다(M16/16A1b vr F-4). 전역 hit 로는
+      # **먼저 서는 검사**가 늘 걸려 뒤 검사를 지우는 변이가 초록이다. 비어 있으면 앞 판 그대로다.
       if [ -n "${SHIM_PS_NAME_HIT:-}" ] \
+         && { [ -z "${SHIM_PS_NAME_ONLY:-}" ] || case "$namef" in *"$SHIM_PS_NAME_ONLY"*) true ;; *) false ;; esac; } \
          && { [ "$all" = 1 ] || [ "${SHIM_PS_NAME_STATE:-running}" = running ]; }; then
         printf '%s\n' "$SHIM_PS_NAME_HIT"
       fi
@@ -357,6 +365,7 @@ export SHIM_RUN_STDOUT=""
 # 호출 차례별 답(M16/16A1b) — 비어 있으면 위 둘이 모든 호출에 쓰인다. 차례는 **파일**로 센다.
 SHIM_RUN_SEQ_FILE="$T/shim-run-seq"
 export SHIM_RUN_SEQ_FILE SHIM_RUN_RC_SEQ="" SHIM_RUN_STDOUT_DIR="" SHIM_RUN_LEDGER_SEQ=""
+export SHIM_RUN_LEDGER_TORN="" SHIM_PS_NAME_ONLY=""
 # `_run` 과 `: > "$SHIM_LOG"` 자리마다 차례도 되감는다 — 그 둘을 한 함수로 묶는다.
 _shim_seq_reset() { : > "$SHIM_RUN_SEQ_FILE"; }
 _shim_seq_reset
@@ -1889,6 +1898,13 @@ OP_NOW_0030="$(_op_now_at 00:30)"
 OP_NOW_0240="$(_op_now_at 02:40)"
 OP_NOW_0250="$(_op_now_at 02:50)"
 OP_NOW_2350="$(_op_now_at 23:50)"
+# **경과 시간 축**(cr HIGH · vr F-1) — 마감 05:00 까지 **35 초**만 남은 자리.
+# 하루 상한 15 · 원장 열 `1 14` 면 첫 주가 30 초(통과 · 5 초 여유), 둘째 주가 28 초를 요구하고 그
+# 둘째 주가 예산을 닫는다 — 그래서 **아무 시간도 쓰지 않으면 개찰 run 이 정확히 둘**이다(성숙한 주
+# 수에 기대지 않는 수다 — 날이 가도 같다). 첫 주가 **8 초**를 쓰면 남은 27 초 < 28 이라 둘째 주가 서지
+# 못해 **하나**다. 시계를 다시 읽지 않는 판에서는 그 8 초가 보이지 않는다 — 그 한 쌍이 이 축이다.
+OP_NOW_ELAPSED="$(_op_now_at 04:59:25)"
+OP_ELAPSED_SLEEP=8
 # **host 여력을 주입한다**(vr r1 F2). 앞 판은 승격 호출이 실제 `/proc/meminfo` 를 읽어 **가드가 host
 # 상태에 따라 붉었다**(다른 레인의 빌드가 메모리를 쓰는 동안 acceptance 가 3·2 를 냈다). 넉넉한 가짜를
 # 기본으로 깔고, **거절 갈래는 모자란 가짜로 따로** 잰다.
@@ -2744,6 +2760,8 @@ _op_prelude_case() { # <선행 러너 rc> <기대 래퍼 rc> [선행 stdout]
   SHIM_RUN_RC_SEQ="$nrc 0" SHIM_RUN_STDOUT="$out" \
     ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
   _expect_rc "$want" "개찰수집 — 선행 러너 ${nrc} → 래퍼 ${want}"
+  # **선행 단계의 요약 줄도 주입 흔적을 싣는다**(vr F-5) — 선행에서 끝난 run 은 개찰 요약 줄에 닿지 않는다.
+  _expect_text "지금 ${OP_NOW_0030}\(주입됨\)" "개찰수집 — 선행 ${nrc}: 선행 요약 줄이 주입한 「지금」을 남긴다"
   _expect_no_log 'bidvector.opening-collection.mode=once' "개찰수집 — 선행 ${nrc}: 개찰 run 호출 0 회(ⓐ)"
   if [ ! -e "$OP_NOTICE_BRANCH/${OP_FIRST_WEEK}.complete" ]; then
     _ok "개찰수집 — 선행 ${nrc}: 선행 완결 표식이 **서지 않는다**"
@@ -2860,12 +2878,71 @@ _op_time_case() { # <주입한 지금> <라벨> <인자 배열 이름> <기대 r
 }
 _op_time_case "$OP_NOW_2350" '마감이 이미 지났다(23:50 · 마감은 그 날의 05:00)' OP_COL_PF_ARGS 4 no
 _expect_text '마감' "개찰수집 — 그 결말의 문면이 마감 축의 것이다"
+# **주입 「지금」의 흔적이 이 결말에도 남는다**(vr F-5) — 미룸 4 는 주입된 시계가 **직접 만든** 결말이다.
+# 그 흔적이 개찰 요약 줄에만 있으면, 그 줄을 내지 못하고 끝난 run 의 판정을 journald 로 되짚을 수 없다.
+_expect_text "지금 ${OP_NOW_2350}\(주입됨\)" "개찰수집 — 미룸 4 로 끝난 run 도 주입한 「지금」을 남긴다"
 # **경계 둘** — 꺼진 호출은 02:40 에 돌고 02:50 에 미룬다(남은 4000 × 2 초 = 8000 초 → 경계 02:46:40).
 _op_time_case "$OP_NOW_0240" '경계 안쪽(02:40 · 거르기 꺼짐)' OP_COL_ARGS 0 yes
 _op_time_case "$OP_NOW_0250" '경계 바깥(02:50 · 거르기 꺼짐)' OP_COL_ARGS 4 no
 # **켠 호출은 선행 몫 1000 이 더해져 경계가 앞선다**(10000 초 → 02:13:20) — 같은 02:40 에서 미룬다.
 # 이 한 쌍이 「선행 몫이 판정에 든다」를 잰다(그 항을 빼는 변이가 여기서 붉는다).
 _op_time_case "$OP_NOW_0240" '경계 바깥(02:40 · 거르기 켜짐 — 선행 몫이 더해진다)' OP_COL_PF_ARGS 4 no
+
+# **base unit 의 인자열이 그대로 선다**(cr M-3 재현) — 반입이 트리를 이 release 로 옮긴 뒤 운영자가
+# unit 을 바꾸기 **전에** 타이머가 발화하는 창이 있다. 새 인자 셋이 **무조건** 필수면 그 run 은 `exit 3`
+# (사용법)이고, 그것은 D-1 의 「꺼진 호출은 지금과 같다」를 깬다. 그래서 선행 상한 둘과 마감은
+# **거르기를 켠 호출에서만** 필수이고, 꺼진 호출에서 마감이 없으면 시간 판정이 없다(앞 판 거동).
+_op_reset
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-opening-collection.sh --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+  --state-dir "$T/state" --project "$PROJ" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 4000 --calls-total 40000
+_expect_rc 0 "개찰수집 — base unit 의 인자열(새 인자 셋 없음)이 그대로 선다 — 반입과 unit 교체 사이의 창"
+_op_argv_seq_check '개찰수집(base unit 인자열)' "$(_op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 off)"
+_expect_no_log 'bidvector.collection.mode=once' "개찰수집 — 그 호출은 선행도 돌지 않는다"
+# 마감이 없으면 **시간 판정이 없다** — 마감이 지난 시각을 주입해도 돈다(앞 판 거동).
+_op_reset
+: > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
+BIDVECTOR_OPENING_NOW="$OP_NOW_2350" ./tools/prod-opening-collection.sh --env-file "$T/env/prod.env" \
+  --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 4000 --calls-total 40000 > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — 마감 인자가 없으면 시간 판정이 없다(마감이 지난 시각을 주어도 돈다)"
+_expect_log 'bidvector.opening-collection.mode=once' "개찰수집 — 그 호출은 그 주를 돈다"
+# **켠 호출에서는 셋이 필수다** — 그 자리에서 기본값을 지어내지 않는다.
+_op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 상한·마감이 없다' \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 4000 --calls-total 40000 --detail-prefilter
+_op_reset
+
+# **경과 시간이 판정에 든다**(cr HIGH · vr F-1) — 판정이 「출발할 때 여유가 있었는가」가 아니라
+# 「**지금** 여유가 있는가」여야 한다. 「지금」이 프로세스 시작 시각에 고정이면 남은 몫이 주마다 줄기만
+# 하므로 **첫 주가 통과한 판정은 뒤의 어느 주에서도 통과한다** — 네 시간이 흘러도 래퍼는 출발 시각을
+# 본다. 아래 한 쌍이 그 축이다: 같은 자리·같은 몫에서 **첫 주가 쓴 시간만** 다르다.
+_op_elapsed_case() { # <첫 run 이 쓰는 초> <기대 개찰 run 수> <라벨>
+  local sleep_s="$1" want_runs="$2" label="$3" got
+  _op_reset
+  : > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+  BIDVECTOR_OPENING_NOW="$OP_NOW_ELAPSED" SHIM_RUN_RC=0 SHIM_RUN_SLEEP="$sleep_s" SHIM_RUN_LEDGER_SEQ="1 14" \
+    ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+    --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+    --categories construction,service --calls-per-day 15 --calls-total 40000 \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc 0 "개찰수집 — 경과 ${label}: exit 0"
+  got="$(command grep -c 'bidvector.opening-collection.mode=once' "$SHIM_LOG" || true)"
+  if [ "$got" = "$want_runs" ]; then
+    _ok "개찰수집 — 경과 ${label}: 개찰 run ${got} 회(기대 ${want_runs})"
+  else
+    _bad "개찰수집 — 경과 ${label}: 개찰 run ${got} 회인데 기대는 ${want_runs} 다 — 첫 주가 쓴 시간이 둘째 주 판정에 **들지 않는다**(「지금」이 출발 시각에 고정이면 남은 몫이 줄기만 해 판정이 늘 다시 통과한다)"
+  fi
+}
+# 음성 — 아무 시간도 쓰지 않으면 둘째 주가 선다(남은 몫 9 × 2 초 = 18 ≤ 30).
+_op_elapsed_case 0 2 '0 초(둘째 주가 선다 — 예산이 거기서 닫힌다)'
+# 양성 — 첫 주가 13 초를 쓰면 둘째 주가 서지 못한다(available 17 < 필요 18).
+_op_elapsed_case "$OP_ELAPSED_SLEEP" 1 "${OP_ELAPSED_SLEEP} 초(둘째 주가 서지 못한다)"
+_op_reset
 
 # ── D-3 여러 주 순회 — 상한 넘기기와 fail-closed ───────────────────────────────
 # **원장을 읽지 못하면 한 주로 끝낸다.** 가짜 러너는 원장을 쓰지 않으므로 이 갈래가 기본이다.
@@ -2945,6 +3022,71 @@ BIDVECTOR_OPENING_NOW="$OP_NOW_0240" SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="1" \
 _expect_rc 0 "개찰수집 — 앞 주를 받은 뒤 시간이 모자라면 **exit 0** 이다(미룸 4 가 아니다 — 일은 했다)"
 _op_argv_seq_check '개찰수집(둘째 주 앞에서 시간 부족)' "$(_op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 on)"
 _expect_text "다음 주 ${OP_W42}" "개찰수집 — 그 문면이 멈춘 자리와 다음 주기로 넘긴 주를 말한다"
+_op_reset
+
+# **두 예산을 갈라 잰다**(vr F-2) — 앞 판의 열 하나(`100 3000 900 1000`)는 둘째 주 뒤에 **두 예산을
+# 동시에** 0 으로 만들어, 한 예산의 누적 제거(W2·W2b)와 한 정지절 제거(W17·W18)가 서로 가렸다. 아래
+# 두 열은 **한 예산만** 닫는다 — 그래서 각 변이가 자기 자리에서 붉는다.
+#
+# ⓐ 개찰 몫만 닫힌다: 개찰 2000·2000(누적 4000 = 상한) · 선행 1·1(누적 2 — 멀다).
+_op_budget_case() { # <라벨> <원장 열> <기대 항목열>
+  local label="$1" seq="$2" want="$3"
+  _op_reset
+  : > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+  SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="$seq" \
+    ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc 0 "개찰수집 — 예산 가름 ${label}: exit 0"
+  _op_argv_seq_check "개찰수집(예산 가름 ${label})" "$want"
+}
+_op_budget_case '개찰 몫만 닫힌다' "1 2000 1 2000" "$(
+  _op_expect_notice_run "$OP_FIRST_WEEK" "$OP_W41_NOTICE_FROM" "$OP_W41_NOTICE_TO" 1000
+  _op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 on
+  _op_expect_notice_run "$OP_W42" "$OP_W42_NOTICE_FROM" "$OP_W42_NOTICE_TO" 999
+  _op_expect_opening_run "$OP_W42" "$OP_W42_FROM" "$OP_W42_TO" 2000 on
+)"
+# ⓑ 선행 몫만 닫힌다: 선행 500·500(누적 1000 = 상한) · 개찰 1·1(누적 2 — 멀다).
+_op_budget_case '선행 몫만 닫힌다' "500 1 500 1" "$(
+  _op_expect_notice_run "$OP_FIRST_WEEK" "$OP_W41_NOTICE_FROM" "$OP_W41_NOTICE_TO" 1000
+  _op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 on
+  _op_expect_notice_run "$OP_W42" "$OP_W42_NOTICE_FROM" "$OP_W42_NOTICE_TO" 500
+  _op_expect_opening_run "$OP_W42" "$OP_W42_FROM" "$OP_W42_TO" 3999 on
+)"
+
+# **찢어진 끝 줄은 한 호출 더 센다**(vr F-6) — `fromjson?` 가 그 줄을 흘리므로 보정이 없으면 **덜**
+# 센다. 상한은 덜 세는 쪽이 아니라 **더 세는 쪽**으로 틀려야 한다(러너의 `tornLines` 와 같은 방향).
+# 첫 주가 온전한 줄 하나 + 찢어진 조각 하나를 남기면 둘째 주의 몫은 4000−2 다(보정이 없으면 4000−1).
+_op_reset
+: > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="1 1 1 1" SHIM_RUN_LEDGER_TORN="2" \
+  ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — 찢어진 끝 줄: exit 0"
+_expect_log "bidvector.opening-collection.calls-per-day=3998" "개찰수집 — 찢어진 끝 줄을 **한 호출 더** 센다(둘째 주의 몫이 4000−2 다 — 보정이 없으면 4000−1)"
+_op_reset
+
+# **선행 이름 충돌 검사가 선다**(vr F-4) — 이름 조회를 **그 이름에만** 답하게 해 앞 검사에 가리지 않는다.
+_op_reset
+: > "$SHIM_LOG"; RUN_RC=0
+SHIM_PS_NAME_HIT=deadbeefcafe SHIM_PS_NAME_ONLY=opening-notice-list \
+  ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 3 "개찰수집 — **선행** 일회 이름이 전역에서 이미 쓰이면 수집하지 않는다(개찰 이름은 비어 있다)"
+_expect_text 'opening-notice-list' "개찰수집 — 그 거절 문면이 **선행** 이름을 가리킨다"
+_expect_no_log ' run --rm' "개찰수집 — 그 거절이 compose run 앞에서 끝난다"
+_op_reset
+
+# **순회 종료 조건은 「그 주에 선행이 필요한가」를 본다**(cr LOW) — 선행 몫이 0 이어도 다음 주의 선행
+# 표식이 이미 있으면 그 주는 선행 호출이 필요 없다. 그 주를 받지 않고 멈추면 받을 수 있었던 한 주를 잃는다.
+_op_reset
+install -d -m 2700 "$OP_NOTICE_BRANCH"
+( umask 077 && : > "$OP_NOTICE_BRANCH/${OP_W42}.complete" )
+: > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="1000 1 1" \
+  ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — 선행 몫 0: exit 0"
+_op_argv_seq_check '개찰수집(선행 몫 0 · 다음 주는 선행이 끝나 있다)' "$(
+  _op_expect_notice_run "$OP_FIRST_WEEK" "$OP_W41_NOTICE_FROM" "$OP_W41_NOTICE_TO" 1000
+  _op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 on
+  _op_expect_opening_run "$OP_W42" "$OP_W42_FROM" "$OP_W42_TO" 3999 on
+)"
 _op_reset
 
 # ── 승격 — 여러 주가 한 날 완결될 때 **가장 이른 미승격 주**부터 고른다(기존 거동의 측정) ─────
