@@ -1,6 +1,6 @@
 # M16 / 16A1b — 되돌림
 
-실측 HEAD: `152bbedd5` (이 slice 의 마지막 산출물 커밋)
+실측 HEAD: `f5ebf9c4c` (수정 라운드 1 뒤의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
 복원 원천(base): `ccc94276ce786659d59bd442d4af626bd5b4c08b`
 
 **전제: 이 slice 는 아직 main 에 없다.** 그래서 복원 원천은 **착수 base** 다(병합한 main SHA 가 아니다 —
@@ -84,7 +84,7 @@ git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/runbook
 
 | 표지 | 세는 명령 | 기대 | 실측 |
 |---|---|---|---|
-| **내 표지**(16A1b) | `command grep -c '16A1b' milestone-16.md docs/discovery/capability-map.md docs/runbook/m7-7f-production.md docs/runbook/m6-6g-real-collection.md` | 네 파일 모두 **0** | 네 파일 모두 **0**(복원 전에는 1·1·6·1) |
+| **내 표지**(16A1b) | `command grep -c '16A1b' milestone-16.md docs/discovery/capability-map.md docs/runbook/m7-7f-production.md docs/runbook/m6-6g-real-collection.md` | 네 파일 모두 **0** | 네 파일 모두 **0**(복원 전에는 네 파일 모두 비어 있지 않다) |
 | **남의 표지**(16A0 종결) | `command grep -c '16A0' milestone-16.md` | 복원 전과 **같다**(0 이 아니다) | 복원 전·후 **같다** |
 | **남의 표지**(16A1 절) | `command grep -c '### 16A1 ' milestone-16.md` | 복원 전과 같다 | 복원 전·후 **같다** |
 | **남의 표지**(§14·§15 본문) | `command grep -cE '^## 14\.|^## 15\.' docs/runbook/m7-7f-production.md` | 복원 전과 같다(절 자체는 16A 의 것이다) | 복원 전·후 **같다** |
@@ -111,7 +111,7 @@ git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/runbook
 | ① | 복원 명령의 종료 코드 | **0** |
 | ② | `git diff --name-status <base>..<실측 HEAD>` 의 D/M 수 | 복원 뒤 `git status --porcelain` 이 **D 1 · M 12** |
 | ③ | 복원 뒤 `git diff <base> -- <복원 경로들>` | **0 줄**(비어 있다) |
-| ④⑤ | 복원 트리의 compile·test | `./gradlew --no-daemon --continue check` 가 **`BUILD SUCCESSFUL`** · 433 actionable tasks(278 executed) |
+| ④⑤ | 복원 트리의 compile·test | **트리 동일성으로 갈음한다** — 이 복원 트리는 앞 라운드에서 `./gradlew --no-daemon --continue check` 를 **직접 돌려** `BUILD SUCCESSFUL`(433 중 278 실행)을 낸 트리와 `git write-tree` 가 같은 해시다. 갈음의 유일한 허용 근거가 그것이고(「HEAD 가 초록이다」도 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
 | ⑥ | 이 slice 가 닿은 게이트 | `./tools/prod-guards-check.sh` **exit 0 · 통과 828 · 어긋남 0** — 앞 판(16A)의 수 그대로다. 내 단언 146 이 사라진 것이 복원이 완결됐다는 증인이다 |
 
 **가장 센 증인은 트리 동일성이다**: 복원 뒤 `git write-tree` 가 `git rev-parse <base>^{tree}` 와

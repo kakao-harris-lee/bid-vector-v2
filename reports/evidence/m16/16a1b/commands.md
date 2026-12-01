@@ -122,6 +122,43 @@ ml-engine job 의 명령을 따로 돌리지 않은 사유: 위 OCC 가 그 job 
 - 핵심 결과: 더한 동안 그 파일이 `M` 으로 **잡히고**, 절삭 뒤 다시 빈 출력이다 — 위 음성이 공허하지 않다.
   되돌림에 `git checkout --` 을 쓰지 않았다(그 파일의 미커밋 편집 전부를 되돌린다).
 
+## 수정 라운드 1 — 재현과 실측
+
+- cmd: `command grep -n 'date +%s' tools/prod-opening-collection.sh` (cr HIGH · vr F-1 재현)
+- exit: 0
+- 핵심 결과: **한 줄**(순회 루프 앞) — 판정이 시계를 다시 읽지 않는다는 지적이 참이다.
+
+- cmd: base 의 `ExecStart` 인자열 그대로 래퍼 실행 (cr M-3 재현 — 그 지적은 「미재현」이었다)
+- exit: 3
+- 핵심 결과: 사용법 거절 — 반입과 unit 교체 사이의 창이 실재한다.
+
+- cmd: `./tools/prod-guards-check.sh` (이 라운드의 단언을 쓰고 **구현 전**)
+- exit: 1
+- 핵심 결과: 어긋남이 넷 축에서 선다(경과 시간 · base unit 인자열 · 주입 흔적 · 순회 종료).
+
+- cmd: `./tools/prod-guards-check.sh` (고친 뒤)
+- exit: 0
+- 핵심 결과: 통과 1005 · 어긋남 0.
+
+- cmd: 변이 여섯(바꿔치우기 · 각 `git diff --numstat` 1/1) 뒤 같은 가드
+- exit: 1(여섯 모두)
+- 핵심 결과: 개찰 누적 제거 · 선행 누적 제거 · 남은 몫 정지절 둘 · 선행 이름 충돌 검사 제거 ·
+  찢어진 끝 줄 보정 제거가 **각각** 붉다. 앞 판에서는 그 여섯이 전부 초록이었다(vr F-2·F-4·F-6).
+  되돌린 뒤 통제군은 1005 · 0.
+
+- cmd: `bash -n tools/prod-opening-collection.sh tools/prod-collection.sh tools/prod-env.sh tools/prod-guards-check.sh`
+- exit: 0
+- 핵심 결과: 통과.
+
+- cmd: `~/.local/bin/bv-build.sh ./tools/one-command-check.sh`
+- exit: 0
+- 핵심 결과: `OCC_RC=0` · 단계 27 · vitest 2094 · 셸 스모크 39(spec 4/4) · 여정 33(flaky 0 · spec 10/10).
+  이 명령이 Kotlin `check` 전건과 `ml-engine` job 전 단계를 함께 돈다.
+
+- cmd: 같은 패턴 파일로 **이 slice 가 더한 줄만** 스캔
+- exit: 1
+- 핵심 결과: 더한 줄 1937 에서 매치 **0**.
+
 ## rollback 실측
 
 `rollback.md` 의 ①~⑥ 과 표지 계수가 정본이다. 요약: 복원 뒤 트리가 **base 의 트리와 해시로 같다**.
