@@ -158,14 +158,23 @@ _usage="사용법: $0 --env-file <운영 env> --koneps-env-file <서비스 키 e
 [ -n "$ENVF" ] && [ -n "$KONEPSENVF" ] && [ -n "$STATE" ] && [ -n "$RUN_STATE_ROOT" ] \
   && [ -n "$FIRST_WEEK" ] && [ -n "$MATURITY_LAG" ] && [ -n "$SAMPLE_SIZE" ] \
   && [ -n "$CATEGORIES" ] && [ -n "$CALLS_PER_DAY" ] && [ -n "$CALLS_TOTAL" ] \
-  && [ -n "$NOTICE_CALLS_PER_DAY" ] && [ -n "$NOTICE_CALLS_TOTAL" ] && [ -n "$DEADLINE" ] \
   || _die "$_usage" 3
+# **새 인자 셋은 「거르기를 켠 호출」에서만 필수다**(cr r1 M-3). 무조건 필수로 두면 **반입과 unit 교체
+# 사이의 창**에서 깔려 있는 옛 `ExecStart`(16A 판 — 그 셋이 없다)가 `exit 3`(사용법)으로 선다. 타이머는
+# 이미 켜져 있으므로 그 창은 실재하고, 그 결말은 D-1 의 「꺼진 호출은 지금과 같다」를 깬다(재현했다).
+# 꺼진 호출에서 마감이 없으면 **시간 판정이 없다** — 앞 판 그대로다. 켠 호출에서는 셋이 그대로 필수다
+# (그 자리에서 기본값을 지어내지 않는다 — 선행 상한을 지어내면 승인 범위 밖의 호출이 조용히 선다).
+if [ "$PREFILTER" = yes ]; then
+  [ -n "$NOTICE_CALLS_PER_DAY" ] && [ -n "$NOTICE_CALLS_TOTAL" ] && [ -n "$DEADLINE" ] \
+    || _die "--detail-prefilter 를 준 호출에는 --notice-calls-per-day·--notice-calls-total·--deadline 이 **필수**다(선행 공고 목록 단계와 순회의 마감이 그 값에서 온다 — 기본값을 지어내지 않는다). ${_usage}" 3
+fi
 
 # ── 인자의 모양 ────────────────────────────────────────────────────────────────
 # **업종은 소문자와 쉼표뿐이다**(인자 주입 거절) — 표에 없는 업종 이름은 러너가 기동 실패로 말한다.
 [[ "$CATEGORIES" =~ ^[a-z]+(,[a-z]+)*$ ]] \
   || _die "--categories 는 소문자 업종 이름을 쉼표로 이은 것이다(공백·대문자·빈 칸 없이): ${CATEGORIES}" 3
-for _n in "$CALLS_PER_DAY" "$CALLS_TOTAL" "$SAMPLE_SIZE" "$NOTICE_CALLS_PER_DAY" "$NOTICE_CALLS_TOTAL"; do
+# 선행 상한 둘은 **주어졌을 때만** 꼴을 본다(꺼진 호출에서는 없는 것이 정상이다).
+for _n in "$CALLS_PER_DAY" "$CALLS_TOTAL" "$SAMPLE_SIZE" ${NOTICE_CALLS_PER_DAY:+"$NOTICE_CALLS_PER_DAY"} ${NOTICE_CALLS_TOTAL:+"$NOTICE_CALLS_TOTAL"}; do
   [[ "$_n" =~ ^[1-9][0-9]{0,6}$ ]] \
     || _die "--calls-per-day·--calls-total·--sample-size·--notice-calls-per-day·--notice-calls-total 는 1 이상의 정수다(앞 0·공백·음수를 받지 않는다): ${_n}" 3
 done
@@ -174,11 +183,13 @@ unset _n
 # ── 마감 — 꼴과 상한 ──────────────────────────────────────────────────────────
 # 꼴은 24 시간 `HH:MM` 이다(한 자리 시·`HHMM`·분 60 을 받지 않는다 — 운영자가 읽는 수와 `date` 가 읽는
 # 수가 갈리는 자리를 두지 않는다).
+if [ -n "$DEADLINE" ]; then
 [[ "$DEADLINE" =~ ^([01][0-9]|2[0-3]):[0-5][0-9]$ ]] \
   || _die "--deadline 은 24 시간 HH:MM 이다(KST): ${DEADLINE}" 3
 # **아침 사슬보다 늦은 마감은 받지 않는다** — 사유는 위 `OPENING_DEADLINE_LATEST` 의 주석이다.
 [[ "$DEADLINE" < "$OPENING_DEADLINE_LATEST" ]] \
   || _die "--deadline 이 아침 사슬보다 늦다(${DEADLINE} ≥ ${OPENING_DEADLINE_LATEST}) — 이 래퍼는 운영 잠금을 쥔 채 돌고, 07:10 의 공고 수집과 07:35 의 평가 커밋은 그 잠금에서 **조용히** exit 4 로 미뤄진다(경보가 없다). 처방 값은 05:00 이다(승격 05:30 앞 — runbook §15)" 3
+fi
 # **하한은 상한이 아니다** — 큰 값은 받는다(표집기가 「크기 ≥ 틀」을 전수로 접는다, 16A 착수 실측:
 # `proportionalAllocation` 의 `if (population <= total) return pools`). 처방은 틀 최댓값의 두 배다.
 [[ "$MATURITY_LAG" =~ ^[0-9]{1,3}$ ]] \
@@ -225,9 +236,12 @@ TODAY="$(TZ=Asia/Seoul date +%F)" || _die "오늘(KST)을 읽지 못했다" 3
 # **마감은 그 실행이 뜬 KST 날짜의 그 시각이다**(D-3 의 결정 — 자정을 넘는 판정을 명시로 정한다).
 # 23:50 에 뜬 실행의 마감은 **그날** 05:00 이고 이미 지났으므로 호출 0 으로 미룬다(4) — 「다음 날
 # 05:00」으로 읽으면 그 실행이 아침 사슬을 **지나** 다섯 시간을 돈다.
-DEADLINE_EPOCH="$(TZ=Asia/Seoul date -d "${TODAY} ${DEADLINE}" +%s 2>/dev/null)" \
-  || _die "마감 시각을 해석하지 못했다(${TODAY} ${DEADLINE})" 3
-[ -n "$DEADLINE_EPOCH" ] || _die "마감 시각을 해석하지 못했다(${TODAY} ${DEADLINE})" 3
+DEADLINE_EPOCH=""
+if [ -n "$DEADLINE" ]; then
+  DEADLINE_EPOCH="$(TZ=Asia/Seoul date -d "${TODAY} ${DEADLINE}" +%s 2>/dev/null)" \
+    || _die "마감 시각을 해석하지 못했다(${TODAY} ${DEADLINE})" 3
+  [ -n "$DEADLINE_EPOCH" ] || _die "마감 시각을 해석하지 못했다(${TODAY} ${DEADLINE})" 3
+fi
 # **「지금」을 주입할 수 있다** — 사유와 처분은 `BIDVECTOR_MEMINFO`(승격 래퍼)와 같은 축이다: 게이트가
 # host 의 시각에 따라 답을 바꾸면 그것은 게이트 결함이므로 가드가 이 값을 고정한다(vr r1 F2). 운영
 # unit 은 주지 않고(기본은 실제 시계) 들어오는 길은 호출자의 프로세스 env 뿐이며, 기본이 아닌 값은
@@ -294,6 +308,9 @@ _opening_pending_today() {
 # 상한**이므로 다음 주의 틀 크기를 짐작하지 않는다(틀은 걷기 전에 모른다). 판정이 주를 시작한 **뒤**에
 # 서면 그 주가 마감을 넘겨 도는 길이 열린다(설계 검토 ⓓ).
 _opening_time_left_for_week() { # <주> → 0 이면 시작해도 된다 · 1 이면 여유 없음(`_OPENING_TIME_ERR`)
+  # **마감이 없으면 판정이 없다**(cr r1 M-3) — 꺼진 호출의 앞 판 거동이다. 켠 호출에서는 인자 검사가
+  # 마감을 이미 요구했으므로 이 갈래로 오지 않는다.
+  [ -n "$DEADLINE_EPOCH" ] || return 0
   local budget=$(( OPENING_REMAIN ))
   # **`if` 로 쓴다 — `A && B` 가 아니다.** `set -e` 아래에서 그 꼴은 조건이 거짓인 순간 compound 의
   # 종료 코드가 1 이 되어 이 함수가 **거기서** 1 을 돌려준다(= 「여유 없음」). 선행이 이미 끝난 주마다
@@ -707,7 +724,7 @@ _run_opening_stage() {
   RUN_STATE_DIR="$_PROD_RUN_STATE_DIR"
   local prefilter_arg=()
   [ "$PREFILTER" = no ] || prefilter_arg=(--bidvector.opening-collection.detail-prefilter=true)
-  echo "opening-collection: release ${rel} · 프로젝트 ${PROJ} · 주 ${SELECTED}(공고일 ${FROM}~${TO}) · 업종 ${CATEGORIES} · 표본 ${SAMPLE_SIZE} · seed ${SAMPLING_SEED} · 상한 ${OPENING_REMAIN}/일 ${CALLS_TOTAL}/누적 · 거르기 ${PREFILTER} · 마감 ${TODAY} ${DEADLINE} KST · 실행 상태 ${RUN_STATE_DIR}${_now_note}"
+  echo "opening-collection: release ${rel} · 프로젝트 ${PROJ} · 주 ${SELECTED}(공고일 ${FROM}~${TO}) · 업종 ${CATEGORIES} · 표본 ${SAMPLE_SIZE} · seed ${SAMPLING_SEED} · 상한 ${OPENING_REMAIN}/일 ${CALLS_TOTAL}/누적 · 거르기 ${PREFILTER} · 마감 ${DEADLINE:+${TODAY} }${DEADLINE:-(없음 — 시간 판정 없음)}${DEADLINE:+ KST} · 실행 상태 ${RUN_STATE_DIR}${_now_note}"
   : > "$RUN_LOG"
   set +e
   "${COMPOSE[@]}" run --rm -T --no-deps --pull never --name "$ONEOFF_NAME" \
