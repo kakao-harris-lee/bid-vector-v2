@@ -1,5 +1,6 @@
 import type { NotificationItem } from '../api/queries';
 
+import { GROUNDS_CHECK_NAME } from './featureNames';
 import type { StateDisplay } from './stateDisplay';
 
 /**
@@ -21,7 +22,9 @@ export const NOTIFICATION_KIND_DISPLAY = {
   OPENING_COMPLETED: { label: '개찰 완료', tone: 'neutral' },
   AWARD_DECIDED: { label: '낙찰 여부 확정', tone: 'neutral' },
   NOTICE_REVISED: { label: '공고 변경', why: '정정공고가 떴다', tone: 'neutral' },
-  BID_PRICE_REQUEST_RECORDED: { label: '투찰가 요청 기록', tone: 'neutral' },
+  // 이름은 **사전에서 온다**(M17/17A D-1·D-3) — 버튼과 알림이 같은 기능을 다른 이름으로
+  // 부르면 운영자가 알림함에서 자기가 누른 것을 찾지 못한다.
+  BID_PRICE_REQUEST_RECORDED: { label: `${GROUNDS_CHECK_NAME} 기록`, tone: 'neutral' },
 } as const satisfies Record<NotificationKind, StateDisplay>;
 
 /**
@@ -45,7 +48,7 @@ export const NOTIFICATION_DETAIL_DISPLAY = {
  * 얼굴이면 운영자가 연습 결과를 실제로 읽는다 — 이 slice 가 항목을 갈라 놓는 이유가 화면에서
  * 보이지 않으면 갈라 놓은 뜻이 없다.
  *
- * `NONE` 은 **건이 아니라 공고에 붙은 소식**이다(투찰가 요청 기록 · 새 후보). 세 값 전부에
+ * `NONE` 은 **건이 아니라 공고에 붙은 소식**이다(자격·하한 근거 확인 기록 · 새 후보). 세 값 전부에
  * 문면을 두고 화면이 **늘 그린다** — 「어느 값에 배지를 그리는가」를 화면이 따로 정하면 그
  * 규칙이 서버의 짝 규칙과 갈릴 자리가 된다.
  */

@@ -922,9 +922,9 @@ describe('개찰 결과의 칸 전수 (r1 CR M-3)', () => {
   });
 });
 
-/* ── M14/14D — 와이어프레임 E 의 타일 넷과 잠정 1위 경고 ─────────────────────── */
+/* ── M14/14D — 와이어프레임 E 의 요약 타일과 잠정 1위 경고 ───────────────────── */
 
-describe('화면 E — 요약 타일 넷', () => {
+describe('화면 E — 요약 타일 둘 (M17/17A D-4)', () => {
   it('투찰 타일이 서버의 표본 수이고 그 정의를 함께 적는다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults([myBidCase()], { sampleSize: 12 }));
@@ -937,20 +937,34 @@ describe('화면 E — 요약 타일 넷', () => {
   });
 
   /**
-   * **②④ 는 빈 자리 + 사유다**(계약 「데이터」). 숫자 칸을 아예 갖지 않는 것이 요점이다 —
-   * 0 을 그리면 운영자가 「적격이 0 건」으로 읽는다.
+   * **②④ 가 요약에서 내려갔다**(M17/17A D-4 · 리뷰 §7.7). 앞 판은 타일 넷 가운데 둘이 숫자
+   * 대신 사유를 들었다 — 기본 요약의 절반이 「없다」를 말하면 운영자가 먼저 읽는 것이 결과가
+   * 아니라 부재가 된다.
+   *
+   * **지운 것이 아니라 옮긴 것**이므로 둘을 함께 잰다: 타일 자리에 없고(아래), 데이터 범위
+   * 패널에 있다(그 단언은 「데이터 범위 패널」 describe 가 든다). 한쪽만 재면 **지워 버린**
+   * 변경도 초록이다.
    */
-  it.each([
-    ['tile-eligible', '적격'],
-    ['tile-floor-position', '하한'],
-  ])('%s 는 숫자 칸이 없고 사유를 든다', async (testId, word) => {
+  it.each(['tile-eligible', 'tile-floor-position'])('%s 는 기본 요약에 서지 않는다', async (testId) => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
     renderScreen();
 
-    const tile = await screen.findByTestId(testId);
-    expect(within(tile).queryByTestId(`${testId}-value`), '없는 값에 숫자 칸이 섰다').toBeNull();
-    expect(within(tile).getByTestId(`${testId}-unavailable`).textContent).toContain(word);
+    const tiles = await screen.findByTestId('results-tiles');
+    // 비공허: 요약 자체는 섰다(아무것도 안 그린 화면에서 부재는 거저 참이다).
+    expect(within(tiles).getByTestId('tile-submitted')).not.toBeNull();
+    expect(screen.queryByTestId(testId), '기본 요약에 미제공 타일이 남았다').toBeNull();
+  });
+
+  /** 남은 타일은 **값이 있는 둘**이다 — 숫자 없는 칸이 요약에 다시 생기면 여기서 멈춘다. */
+  it('요약에 선 타일이 둘이고 둘 다 값을 든다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const tiles = await screen.findByTestId('results-tiles');
+    expect(tiles.children.length, '요약 타일 수가 둘이 아니다').toBe(2);
+    expect(within(tiles).queryAllByTestId(/-unavailable$/u), '요약에 사유 타일이 남았다').toStrictEqual([]);
   });
 
   /**
@@ -1007,7 +1021,43 @@ describe('화면 E — 잠정 1위 경고 카드', () => {
   });
 });
 
-describe('화면 E — 아직 없는 자리의 배지가 사유와 같은 말을 한다 (13A OPEN ⓖ)', () => {
+/**
+ * **데이터 범위 패널**(M17/17A D-4 · 리뷰 §7.7 · §7.8).
+ *
+ * 요약에서 내려온 둘이 여기 있고, 제목이 같은 사실을 되풀이하지 않는다 — 앞 판은 제목
+ * (「아직 없는」) · 배지(「지금은 없음」) · 사유(「지금은 제공하지 않습니다」) 셋이 한 말을
+ * 세 번 했다.
+ */
+describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
+  it('요약에서 내려온 둘이 이 패널에 있다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const panel = within(await screen.findByTestId('results-pending'));
+    for (const id of ['eligible-count', 'floor-position-median']) {
+      const slot = RESULT_PENDING_SLOTS.find((one) => one.id === id);
+      expect(slot, `${id} 가 표에 없다 — 이 단언이 공허하다`).toBeDefined();
+      const drawn = panel.getByTestId(`pending-${id}`).textContent ?? '';
+      expect(drawn, `${id} 의 이름이 없다`).toContain(slot!.label);
+      expect(drawn, `${id} 의 사유가 없다`).toContain(slot!.why);
+    }
+  });
+
+  it('제목이 데이터 범위이고 앞 제목이 남아 있지 않다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const panel = await screen.findByTestId('results-pending');
+    expect(within(panel).getByRole('heading').textContent).toBe('데이터 범위');
+    expect(panel.textContent ?? '', '앞 제목이 남았다').not.toContain('아직 없는 자리');
+    // 걷어 낸 내부 어휘 — 「서버가 …을 내지 않습니다」가 사유로 돌아오지 않는다.
+    expect(panel.textContent ?? '').not.toContain('서버가');
+  });
+});
+
+describe('화면 E — 데이터 범위 자리의 배지가 사유와 같은 말을 한다 (13A OPEN ⓖ)', () => {
   it('배지가 영구를 주장하지 않는다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());

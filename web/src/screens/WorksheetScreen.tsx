@@ -29,6 +29,7 @@ import { TwoColumn } from '../components/TwoColumn';
 import { isUnauthorized, SignedOutFace, WriteFailureFace } from '../components/WriteFailure';
 import { exitsOf, type BidBoxAction, type ExitActionKind } from '../display/bidBoxDisplay';
 import { NEXT_CHECKPOINT_DISPLAY, nextActionOf, type NextActionKind } from '../display/caseDisplay';
+import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
 import { koreanAmountTextOf } from '../display/moneyDisplay';
 import { amountDisplayOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
@@ -86,7 +87,7 @@ function sendExit(caseId: number, payload: { readonly kind: ExitActionKind; read
  * 다음 행동 하나가 **어느 카드에 서는가**(M14/14C · 와이어프레임의 자리).
  *
  * 앞 판은 전부 머리에 섰다. 와이어프레임은 그 버튼을 **그 행동이 사는 카드**에 둔다 —
- * 「투찰가 요청」·「이 금액으로 진행」은 투찰가 카드, 「제출함」은 기록 카드다. 버튼은 그대로
+ * 근거 확인·「이 금액으로 진행」은 투찰가 카드, 「제출함」은 기록 카드다. 버튼은 그대로
  * 하나이고(§6.5) 자리만 상태를 따른다.
  *
  * **전수 표**다: 다음 행동 종류가 늘면 `satisfies` 가 여기서 컴파일을 멈춘다 — 새 종류가
@@ -100,7 +101,7 @@ const PRIMARY_SLOT = {
 } as const satisfies Record<NextActionKind, 'head' | 'price' | 'record'>;
 
 /**
- * **받은 투찰가 응답이 그 화면에서만 사는 사실**(v H-1 high · cr D14 low).
+ * **받은 근거 응답이 그 화면에서만 사는 사실**(v H-1 high · cr D14 low).
  *
  * 계약에 응답을 **다시 읽는 operation 이 없고**(`requestBidPrice` 하나다), 상태를 민 뒤에는
  * 요청 경로도 없다. 그래서 초안을 만든 날과 나라장터에 내는 날이 다르면 — 그것이 보통
@@ -115,14 +116,17 @@ const PRIMARY_SLOT = {
  * 리뷰가 그 꼴을 둘 지적했다). 전제가 겹치는 것은 그 셋이 한 원인을 갖기 때문이다.
  */
 /**
- * **주어가 「받은 응답」이 아니다**(cr r1 LOW · v F5). 앞 판은 「**받은** 투찰가 응답은 …」이라
+ * **주어가 「받은 응답」이 아니다**(cr r1 LOW · v F5). 앞 판은 「**받은** … 응답은」이라
  * 적어, 응답을 한 번도 받은 적 없는 건(담아 두고 바로 「나중에」로 내려놓은 건)에서도 받았다고
  * 전제했다. 이것은 **그 표면의 성질**을 말하는 문장이라 어느 건에서나 참이다.
+ *
+ * 글자가 **사용자의 말**이다(M17/17A D-2) — 「응답」은 서버 쪽 낱말이고 운영자가 보는 것은
+ * 자기가 확인한 근거다.
  */
-const PRICE_ONLY_IN_SESSION = '투찰가 응답은 받은 화면에서만 보입니다';
+const GROUNDS_ONLY_IN_SESSION = '자격·하한 근거는 확인한 화면에서만 보입니다';
 
 /**
- * 투찰가를 물을 길이 **이 화면에 없을 때** — 주어가 **화면**이다(아래 표의 KDoc).
+ * 근거를 물을 길이 **이 화면에 없을 때** — 주어가 **화면**이다(아래 표의 KDoc).
  *
  * **「다시」를 쓰지 않는다**(r2 v L1): 그 낱말은 **전에 한 번 쟀다**를 전제한다. 관심에서 바로
  * 건너뛴 건이나 마감이 지난 건은 응답을 받은 적이 없고, 화면은 **그 사실을 알 수 없다**
@@ -134,11 +138,11 @@ const PRICE_ONLY_IN_SESSION = '투찰가 응답은 받은 화면에서만 보입
  * 조립자를 공유하면 그 갈림이 생기지 않는다.
  */
 export const cannotAskHere = (axis: string): string =>
-  `${PRICE_ONLY_IN_SESSION} — 이 화면에서는 투찰가를 요청할 수 없어 ${axis}.`;
+  `${GROUNDS_ONLY_IN_SESSION} — 이 화면에서는 ${GROUNDS_CHECK_VERB_STEM}할 수 없어 ${axis}.`;
 
-/** 다음 걸음이 아예 없는 상태 — 요청을 **하지 않는** 것이지 못 하는 것이 아니다. */
+/** 다음 걸음이 아예 없는 상태 — 확인을 **하지 않는** 것이지 못 하는 것이 아니다. */
 const settled = (axis: string): string =>
-  `${PRICE_ONLY_IN_SESSION} — 이 상태에서는 투찰가를 요청하지 않으므로 ${axis}.`;
+  `${GROUNDS_ONLY_IN_SESSION} — 이 상태에서는 ${GROUNDS_CHECK_VERB_STEM}하지 않으므로 ${axis}.`;
 
 /**
  * 응답이 손에 없을 때 **빈 자리 셋이 각자 드는 사유**(v H-1 · cr D14 · cr r1 HIGH).
@@ -150,7 +154,7 @@ const settled = (axis: string): string =>
  *
  * **주어를 화면으로 낮췄다.** 「이 **상태에서는** 요청할 수 없어」는 거짓일 수 있다 —
  * 「나중에 → 다시 보기」 두 걸음이 요청 경로로 데려가는 상태가 있다. 「이 **화면에서는**」은 네
- * 갈래 전부에서 참이다: 그 상태의 화면에 투찰가 요청이 없다는 말이고, 그것이 운영자가 지금
+ * 갈래 전부에서 참이다: 그 상태의 화면에 근거 확인 버튼이 없다는 말이고, 그것이 운영자가 지금
  * 보는 사실이다.
  *
  * **`null` 은 「이 자리에 사유를 두지 않는다」**이고 그 뜻은 둘 가운데 하나다 — 아직 묻지
@@ -166,13 +170,13 @@ interface PriceAbsenceCopy {
 
 const PRICE_ABSENCE = {
   REQUEST_PRICE: {
-    qualification: '투찰가를 요청하면 자격 판정이 함께 옵니다.',
+    qualification: `${GROUNDS_CHECK_VERB_STEM}하면 자격 판정이 함께 옵니다.`,
     price: null,
     floorMargin: null,
   },
-  // 「다시 보기」가 **이 화면의 다음 행동**이다 — 한 번 누르면 요청 경로가 열린다.
+  // 「다시 보기」가 **이 화면의 다음 행동**이다 — 한 번 누르면 확인 경로가 열린다.
   RESUME: {
-    qualification: '다시 보기로 되돌린 뒤 투찰가를 요청하면 자격 판정이 함께 옵니다.',
+    qualification: `다시 보기로 되돌린 뒤 ${GROUNDS_CHECK_VERB_STEM}하면 자격 판정이 함께 옵니다.`,
     price: null,
     floorMargin: null,
   },
@@ -191,7 +195,7 @@ const PRICE_ABSENCE = {
 /**
  * 다음 전이가 **없는** 상태의 같은 셋. 표 밖이라 따로 적는다 — 그 상태에서는 요청 경로가 아예
  * 없고 「요청하면 온다」가 거짓 안내가 된다. **세 자리가 같은 주장을 한다**(cr r1 LOW: 앞 판은
- * 자격 축만 이 갈래를 쓰고 투찰가 카드는 「요청할 수 없어」를 재사용해, 결과는 같은데
+ * 자격 축만 이 갈래를 쓰고 투찰가 카드는 「확인할 수 없어」를 재사용해, 결과는 같은데
  * 주장이 갈렸다).
  */
 const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
@@ -206,10 +210,19 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  * 「초안과 기록이 같은 입력을 씁니다」를 세웠다).
  *
  * **초안이 있는 자리에서만 선다**(v F5): 다음 행동이 「제출함」이라는 것이 곧 초안이 있다는
- * 뜻이다(상태 표의 `why` — 「초안이 있고 아직 제출 기록이 없다」). 앞 판은 「다시 요청할 수 없는」
+ * 뜻이다(상태 표의 `why` — 「초안이 있고 아직 제출 기록이 없다」). 앞 판은 「다시 물을 수 없는」
  * 자리 전부에 세워, 초안을 만든 적 없는 「나중에」 건에도 「**다시** 적으십시오」라고 말했다.
+ *
+ * **글자는 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8). 앞 판은 「되읽는 표면이 계약에
+ * 없습니다」였다 — 「표면」·「계약」은 이 저장소의 낱말이지 운영자의 낱말이 아니고, 운영자가
+ * 할 일(다시 적는 것)을 문장의 뒤로 미뤘다. 사실(불러올 수 없다)과 다음 걸음(다시 적는다)은
+ * 그대로 둔다.
+ *
+ * **어조는 합쇼체다**(r1 cr ②). 이 글자는 같은 카드의 금액 차단(「원 단위 정수로 적으십시오」)
+ * 과 나란히 선다 — 한 카드에서 두 입력을 연달아 틀리면 두 문장이 다른 말투로 돌아온다. D-2 가
+ * 요구한 것은 「사용자 말」이지 어조 교체가 아니고, 저장소의 부드러운 청유형 선례도 합쇼체다.
  */
-const DRAFT_AMOUNT_NOT_READABLE = '기록할 금액은 다시 적으십시오 — 초안 금액을 되읽는 표면이 계약에 없습니다.';
+const DRAFT_AMOUNT_NOT_READABLE = '저장된 초안을 불러올 수 없어 금액을 다시 입력해 주십시오.';
 
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
@@ -361,8 +374,13 @@ export function WorksheetScreen() {
     onSuccess: (result) => {
       setPrice(result);
     },
-    // 투찰가 요청도 **서버 상태를 움직일 수 있다**(건이 `PRICE_RECEIVED` 로 간다). 실패 얼굴이
-    // 「다시 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
+    // 근거 확인은 **읽기만 하는 요청이 아니다** — 알림함에 기록을 남긴다. 실패 얼굴이 「다시
+    // 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
+    //
+    // **건의 상태는 오늘 움직이지 않는다**(M17/17A 실측 — 그 전이(`ReceivePriceMenu`)를 부르는
+    // 출하 경로가 없다). 앞 판 주석은 「건이 `PRICE_RECEIVED` 로 간다」고 적어 그 실측과
+    // 어긋났다. 그래도 다시 읽는 이유는 **이 화면이 쥔 것이 서버의 사실이어야 하기** 때문이고,
+    // 그 전이가 서는 날 이 자리는 고칠 것이 없다.
     onError: async () => {
       dismiss();
       await refreshCase();
@@ -370,12 +388,12 @@ export function WorksheetScreen() {
   });
 
   /**
-   * 투찰가 요청은 **POST 인데 옛 읽기 얼굴**을 쓰고 있었다(CR r2 L-5) — 세션이 중간에 끝나면
+   * 근거 확인은 **POST 인데 옛 읽기 얼굴**을 쓰고 있었다(CR r2 L-5) — 세션이 중간에 끝나면
    * 그 자리에서 영원히 재시도한다. 쓰기 넷과 같은 얼굴·같은 401 갈래로 모은다.
    */
   const priceFailure = askPrice.isError
     ? {
-        what: '투찰가를 요청하지',
+        what: `${GROUNDS_CHECK_VERB_STEM}하지`,
         error: askPrice.error,
         /**
          * **지금 화면에 보이는 선언값**을 보낸다(CR r3 M-3) — 누를 때의 값을 다시 보내면
@@ -595,7 +613,7 @@ export function WorksheetScreen() {
     return { amountWon, vat: form.vat };
   }
 
-  /** 투찰가 요청 한 자리 — 첫 누름과 재시도가 **같은 길**로 간다(CR r3 M-3). */
+  /** 근거 확인 한 자리 — 첫 누름과 재시도가 **같은 길**로 간다(CR r3 M-3). */
   function sendPriceRequest(): void {
     if (bidCase === undefined) {
       return;
@@ -603,11 +621,11 @@ export function WorksheetScreen() {
     const declared = parseCount(activeBids);
     // 사유를 그 자리에서 말한다(CR r3 L-4) — 「적지 않았다」와 「범위를 넘었다」는 다른 답이다.
     if (declared.kind === 'not-declared') {
-      setActiveBidsBlocked('진행 중 투찰 건수를 0 이상의 정수로 선언하십시오 — 이 수는 지어내지 않습니다.');
+      setActiveBidsBlocked('현재 진행 중인 투찰 건수를 0 이상의 정수로 적어 주십시오 — 이 수는 자동으로 채우지 않습니다.');
       return;
     }
     if (declared.kind === 'out-of-range') {
-      setActiveBidsBlocked(`선언할 수 있는 건수는 ${declared.max.toLocaleString('ko-KR')} 까지입니다.`);
+      setActiveBidsBlocked(`적을 수 있는 건수는 ${declared.max.toLocaleString('ko-KR')} 까지입니다.`);
       return;
     }
     setActiveBidsBlocked(null);
@@ -919,7 +937,7 @@ export function WorksheetScreen() {
         /* **다음 걸음을 그 자리에 둔다**(계약 받는 항목 7) — 앞 판은 다른 화면으로 돌려보냈다. */
         <div className="flex flex-col gap-2">
           <p className="text-xs text-ink-soft">
-            이 공고는 아직 입찰함에 없습니다 — 담으면 투찰가를 요청하고 투찰을 기록할 수 있습니다.
+            이 공고는 아직 입찰함에 없습니다 — 담으면 {GROUNDS_CHECK_VERB_STEM}하고 투찰을 기록할 수 있습니다.
           </p>
           <div>
             <Button
@@ -1062,7 +1080,7 @@ export function WorksheetScreen() {
               </div>
             )}
             {/*
-              「투찰가 요청」·「이 금액으로 진행」 — 와이어프레임이 그 버튼을 투찰가 카드의
+              근거 확인·「이 금액으로 진행」 — 와이어프레임이 그 버튼을 투찰가 카드의
               **마지막 줄**에 둔다.
 
               **두 종류가 같은 자리를 쓴다.** 종류마다 자리를 나누면 상태가 바뀔 때 React 가
@@ -1073,7 +1091,7 @@ export function WorksheetScreen() {
             {primarySlot === 'price' ? <div className="mt-3">{primaryNode}</div> : null}
           </section>
           {/* **앞으로 갈 걸음은 종단에서 그리지 않는다**(cr L-1 · N-2). 이미 낙찰·유찰·
-              건너뜀인 건에 「나라장터에서 투찰하기」와 「투찰했나요?」는 둘 다 거짓 안내다 —
+              건너뜀인 건에 「나라장터에서 투찰하기」와 「투찰했습니까?」는 둘 다 거짓 안내다 —
               하나만 걷으면 남은 하나가 같은 거짓말을 계속한다. 조건은 **다음 전이의 표에서
               유도한다**: 그 표가 종단에서 `null` 을 내므로 종단 집합을 화면이 한 벌 더 적지
               않고, 상태가 늘어도 이 자리가 따라온다. */}
@@ -1086,7 +1104,7 @@ export function WorksheetScreen() {
             marginAbsence={marginAbsence}
           />
           <section data-testid="worksheet-record-card" className={cardClass()}>
-            <h3 className="text-sm font-semibold">투찰했나요? 기록을 확인해 주세요</h3>
+            <h3 className="text-sm font-semibold">투찰했습니까? 기록을 확인해 주십시오</h3>
             <p className="mt-1 text-xs text-ink-soft">
               나라장터에서 제출한 뒤 이 자리에서 기록합니다 — 금액 · 과세 구분 · 추첨번호는 위에 적은 값을 그대로
               보냅니다.

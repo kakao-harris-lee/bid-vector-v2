@@ -146,7 +146,7 @@ function isTimelineRead(one: Request): boolean {
   return one.url().endsWith('/timeline') && one.method() === 'GET';
 }
 
-test('여정 ③ — 투찰가 요청 → 「아직 산출 안 함」과 근거 → 초안 → 제출함 → 타임라인', async ({ page }) => {
+test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함」과 근거 → 초안 → 제출함 → 타임라인', async ({ page }) => {
   const watched = watchRequests(page);
   // 타임라인 읽기의 출발 장부 — **여정 시작에** 건다(기록 전에 출발한 읽기를 하나도 놓치지
   // 않아야 그 응답을 낡은 것으로 가를 수 있다). **걷지 않는 이유**(cr LOW 가 비대칭으로 짚은
@@ -216,8 +216,9 @@ test('여정 ③ — 투찰가 요청 → 「아직 산출 안 함」과 근거 
   // 높이는 **게이트와 같은 함수**로 잰다(조상이 자르면 그만큼만 센다 — 맨 상자보다 보수적이다).
   expect(exitTargets.filter((one) => one.height < MIN_TOUCH_PX)).toStrictEqual([]);
 
-  // 투찰가 요청 — 진행 중 건수를 **선언**해야 간다(CR H-1).
-  await expect(page.getByTestId('worksheet-primary')).toHaveText('투찰가 요청');
+  // 자격·하한 근거 확인 — 진행 중 건수를 **적어야** 간다(CR H-1). 기대 글자는 이 spec 이
+  // 적는다(wire probe 라 출하 표를 들여오지 않는다 — 들여오면 같은 출처를 자기와 비교한다).
+  await expect(page.getByTestId('worksheet-primary')).toHaveText('자격·하한 근거 확인');
   await page.getByTestId('active-bids').fill('2');
   const priced = page.waitForResponse(
     (one) => one.url().includes('/api/bid-price-requests') && one.request().method() === 'POST',

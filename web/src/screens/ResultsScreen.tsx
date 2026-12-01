@@ -15,7 +15,7 @@ import { Card } from '../components/Card';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { StatusPill } from '../components/StatusPill';
-import { SummaryTile, tileTwoAxis, tileUnavailable, tileValue } from '../components/SummaryTile';
+import { SummaryTile, tileTwoAxis, tileValue } from '../components/SummaryTile';
 import { isUnauthorized, SignedOutFace } from '../components/WriteFailure';
 import { BID_CASE_STATE_DISPLAY, NOTICE_ROW_ABSENT_TEXT } from '../display/caseDisplay';
 import { caseResultsById, rateAxesOf, SAMPLE_NOTE, type CaseResult } from '../display/myBidResultDisplay';
@@ -41,16 +41,24 @@ const EMPTY_DISPLAY = {
 } as const;
 
 /**
- * **영영 오지 않는** 자리의 목록. 자리마다 사유가 붙고 입력칸·버튼이 없다(D-7E3a-3 · D-7E-5
- * 「범위 밖 기능은 빈 자리뿐」).
+ * **데이터 범위** — 이 화면이 지금 내는 것과 내지 않는 것. 자리마다 사유가 붙고 입력칸·버튼이
+ * 없다(D-7E3a-3 · D-7E-5 「범위 밖 기능은 빈 자리뿐」).
  *
- * 7E-3a 가 「준비 중」으로 둔 다섯은 M7/7E-3b 에서 화면이 받아 이 목록에서 사라졌다 — 제목이
- * 「아직 비어 있는」이면 남은 둘에 대해 틀린 말이 된다.
+ * 7E-3a 가 「준비 중」으로 둔 다섯은 M7/7E-3b 에서 화면이 받아 이 목록에서 사라졌다.
+ *
+ * **제목이 「아직 없는 자리」가 아니다**(M17/17A D-4 · 리뷰 §7.7 · §7.8). 같은 사실을 제목
+ * (「아직 없는」) · 배지(「지금은 없음」) · 사유(「지금은 제공하지 않습니다」) **셋**이 되풀이해
+ * 말하고 있었다. 제목은 이제 이 블록이 **무엇에 답하는 자리인지**를 말한다 — 「이 화면의
+ * 데이터가 어디까지인가」이고, 요약 타일에서 내려온 둘도 같은 물음의 답이다. **사유 쪽 반복도
+ * 걷혔다**(r1 cr ⑤) — 사유는 이제 그 자리가 무엇인지를 말하고 부재는 배지가 든다.
+ *
+ * **표지는 `results-pending` 그대로다** — e2e 와 단위 test 가 그 id 로 집고 있어 이름만 바꾸면
+ * 거동 0 의 증인이 함께 움직인다(r1 cr ⑨).
  */
-function PendingSlots() {
+function DataScope() {
   return (
     <section data-testid="results-pending" className="rounded-lg border border-dashed border-line p-4">
-      <h3 className="text-sm font-medium">아직 없는 자리</h3>
+      <h3 className="text-sm font-medium">데이터 범위</h3>
       <dl className="mt-2 grid gap-2 sm:grid-cols-2">
         {RESULT_PENDING_SLOTS.map((slot) => (
           <div key={slot.id} data-testid={`pending-${slot.id}`} className="flex flex-col gap-0.5">
@@ -70,12 +78,15 @@ function PendingSlots() {
 }
 
 /**
- * 요약 타일 넷(와이어프레임 E). **둘은 서버가 값을 내지 않는다** — 그 자리는 숫자 칸을 아예
- * 갖지 않고 사유를 든다(계약 「데이터」 절 · `tileUnavailable`).
+ * 요약 타일 **둘** — 값이 있는 자리만 선다(M17/17A D-4 · 리뷰 §7.7).
  *
- * 타일 ③ 은 **두 축 병기**다. `beside` 가 아니라 `twoAxis` 얼굴에 넣는다 — `beside` 의 뜻은
- * 「분모처럼 같은 한 값의 일부」이고 거기에 둘째 **축**을 넣는 것은 그 뜻을 깬다(14A 인계).
- * 축이 길이 둘의 튜플이라 한 축으로 부르는 것은 **타입에서 서지 않는다**.
+ * 와이어프레임의 넷 가운데 둘(적격 계수 · 하한 대비 위치 중앙값)은 응답에 칸이 없어 숫자 대신
+ * 사유를 들고 있었다. 그 사유는 **지워지지 않았고** 데이터 범위 패널로 내려갔다 — 기본 요약은
+ * 낙찰·패찰·미확정과 다음 행동을 먼저 보이는 자리이고, 그 절반이 「없다」면 그 일을 하지 못한다.
+ *
+ * 남은 타일 ②(낙찰)는 **두 축 병기**다. `beside` 가 아니라 `twoAxis` 얼굴에 넣는다 — `beside`
+ * 의 뜻은 「분모처럼 같은 한 값의 일부」이고 거기에 둘째 **축**을 넣는 것은 그 뜻을 깬다
+ * (14A 인계). 축이 길이 둘의 튜플이라 한 축으로 부르는 것은 **타입에서 서지 않는다**.
  */
 function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
   const [recorded, reconciled] = rateAxesOf(aggregate);
@@ -84,27 +95,22 @@ function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
     /*
       **격자다 — `flex-wrap` 이 아니다**(cr D2 · v M-2). 앞 판은 `flex flex-wrap` 이었고 타일이
       `min-w-0 flex-1` 이라 0 까지 줄어들 수 있었다: 그러면 **wrap 이 영영 발화하지 않는다**.
-      390px 에서 칸 하나가 ≈70px 가 되어 「서버가 적격 계수를 내지 않습니다」가 다섯 줄로
-      쪼개졌다.
+      390px 에서 칸 하나가 ≈70px 가 되어 사유 한 줄이 다섯 줄로 쪼개졌다.
 
       격자는 **칸 수를 폭이 정한다** — 줄바꿈이 「칸이 더 줄어들 수 없을 때」가 아니라 선언으로
       일어난다. 타일 쪽(`SummaryTile`)은 건드리지 않는다: 격자 자식에게 `flex-1` 은 아무 일도
       하지 않고, 그 원시 요소를 쓰는 화면은 오늘 이 하나다.
 
-      그 자리는 상자 좌표로 잠겨 있다(여정 레인의 배치 축) — 클래스 글자를 읽는 단언은 스타일
+      **두 칸으로 못박는다**(M17/17A D-4): 타일이 둘이 된 뒤 `sm:grid-cols-4` 를 남겨 두면 넓은
+      화면에서 칸 둘이 격자의 절반만 쓰고 오른쪽 절반이 빈다. 좁은 화면의 하한(칸 하나가 화면의
+      3분의 1 이상)은 그대로 여정 레인이 상자 좌표로 잰다 — 클래스 글자를 읽는 단언은 스타일
       변종 하나로 열린다.
     */
-    <div data-testid="results-tiles" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div data-testid="results-tiles" className="grid grid-cols-2 gap-3">
       <SummaryTile
         label="투찰 (기록됨)"
         face={tileValue(String(aggregate.sampleSize), { note: SAMPLE_NOTE })}
         testId="tile-submitted"
-      />
-      {/* 와이어프레임의 「적격 n/m」 — `aggregate` 에 적격 계수가 없다. 0 으로 접지 않는다. */}
-      <SummaryTile
-        label="적격 (하한 이상)"
-        face={tileUnavailable('서버가 적격 계수를 내지 않습니다')}
-        testId="tile-eligible"
       />
       <SummaryTile
         label="낙찰"
@@ -116,12 +122,6 @@ function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
           { note: '두 축은 서로 다른 수를 낼 수 있습니다 — 아래 집계가 분모까지 보입니다.' },
         )}
         testId="tile-won"
-      />
-      {/* 와이어프레임의 「하한 대비 위치 중앙값」 — 하한 계열 칸이 응답에 없다. */}
-      <SummaryTile
-        label="하한 대비 위치 중앙값"
-        face={tileUnavailable('서버가 하한 대비 위치를 내지 않습니다')}
-        testId="tile-floor-position"
       />
     </div>
   );
@@ -286,7 +286,7 @@ export function ResultsScreen() {
       {results.isPending ? <Skeleton testId="aggregate-loading" rows={3} /> : null}
       {results.isSuccess ? <ResultsAggregate aggregate={results.data.aggregate} /> : null}
 
-      <PendingSlots />
+      <DataScope />
     </section>
   );
 }
