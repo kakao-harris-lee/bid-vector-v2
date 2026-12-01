@@ -3053,12 +3053,21 @@ _op_budget_case '선행 몫만 닫힌다' "500 1 500 1" "$(
 # **찢어진 끝 줄은 한 호출 더 센다**(vr F-6) — `fromjson?` 가 그 줄을 흘리므로 보정이 없으면 **덜**
 # 센다. 상한은 덜 세는 쪽이 아니라 **더 세는 쪽**으로 틀려야 한다(러너의 `tornLines` 와 같은 방향).
 # 첫 주가 온전한 줄 하나 + 찢어진 조각 하나를 남기면 둘째 주의 몫은 4000−2 다(보정이 없으면 4000−1).
+#
+# **단언은 항목열이어야 한다** — 「어딘가에 `=3998` 이 있다」로 재면 보정이 없는 판에서도 순회가 더 돌아
+# 셋째 주에서 같은 수를 낸다(실측: 그 꼴로는 변이가 초록이었다). 자리에 묶어 재고, 선행 몫이 둘째 주에서
+# 닫히게 해 순회를 **둘째 주에서 끝낸다**.
 _op_reset
 : > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
-SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="1 1 1 1" SHIM_RUN_LEDGER_TORN="2" \
+SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="1 1 999 1" SHIM_RUN_LEDGER_TORN="2" \
   ./tools/prod-opening-collection.sh "${OP_COL_PF_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
 _expect_rc 0 "개찰수집 — 찢어진 끝 줄: exit 0"
-_expect_log "bidvector.opening-collection.calls-per-day=3998" "개찰수집 — 찢어진 끝 줄을 **한 호출 더** 센다(둘째 주의 몫이 4000−2 다 — 보정이 없으면 4000−1)"
+_op_argv_seq_check '개찰수집(찢어진 끝 줄 — 둘째 주의 몫이 4000−2)' "$(
+  _op_expect_notice_run "$OP_FIRST_WEEK" "$OP_W41_NOTICE_FROM" "$OP_W41_NOTICE_TO" 1000
+  _op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 on
+  _op_expect_notice_run "$OP_W42" "$OP_W42_NOTICE_FROM" "$OP_W42_NOTICE_TO" 999
+  _op_expect_opening_run "$OP_W42" "$OP_W42_FROM" "$OP_W42_TO" 3998 on
+)"
 _op_reset
 
 # **선행 이름 충돌 검사가 선다**(vr F-4) — 이름 조회를 **그 이름에만** 답하게 해 앞 검사에 가리지 않는다.
