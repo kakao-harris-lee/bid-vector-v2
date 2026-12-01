@@ -413,9 +413,16 @@ case "${1:-}" in
         if [ "$shim_version" = 1 ]; then printf 'pg_dump (PostgreSQL) 16.4\n'
         else printf 'PGDMP-fake-custom-archive\n'; fi ;;
       pg_restore)
-        # 읽기 점검 — `--list`. `SHIM_PG_RESTORE_RC` 가 음성 대조(끝까지 쓰이지 않은 덤프)다.
-        [ -z "${SHIM_PG_RESTORE_RC:-}" ] || exit "${SHIM_PG_RESTORE_RC}"
-        [ -n "${SHIM_PG_RESTORE_EMPTY:-}" ] || printf ';\n; Archive created at 2026-12-02\n215; TABLE DATA public account bidvector\n' ;;
+        # 읽기 점검은 **걸음이 둘**이다(실측: `--list` 는 TOC 만 읽어 데이터 구간의 절삭을 보지 못한다 ·
+        # `-f /dev/null` 은 끝까지 읽어 한 바이트 모자란 덤프도 잡는다). 그래서 음성 대조도 둘이다.
+        shim_list=0
+        for a in "$@"; do case "$a" in --list) shim_list=1 ;; esac; done
+        if [ "$shim_list" = 1 ]; then
+          [ -z "${SHIM_PG_RESTORE_RC:-}" ] || exit "${SHIM_PG_RESTORE_RC}"
+          [ -n "${SHIM_PG_RESTORE_EMPTY:-}" ] || printf ';\n; Archive created at 2026-12-02\n215; TABLE DATA public account bidvector\n'
+        else
+          [ -z "${SHIM_PG_RESTORE_FULL_RC:-}" ] || exit "${SHIM_PG_RESTORE_FULL_RC}"
+        fi ;;
     esac ;;
   rm) : ;;  # 삭제 대상은 위 로그 한 줄이 담는다
   *) exit 0 ;;
@@ -484,6 +491,7 @@ export SHIM_RUN_LEDGER_TORN="" SHIM_PS_NAME_ONLY=""
 # `inspect` 출력 0 · `exec` 출력 없이 0). 그 기본값이 앞 1000 여 단언의 모집단을 바꾸지 않는다.
 export SHIM_COMPOSE_PS_ID="" SHIM_PG_RUNNING="" SHIM_PG_OK="" SHIM_PG_USER="" SHIM_PG_DB=""
 export SHIM_PG_TABLES="" SHIM_PG_ROWS="" SHIM_PG_RESTORE_RC="" SHIM_PG_RESTORE_EMPTY=""
+export SHIM_PG_RESTORE_FULL_RC=""
 export SHIM_TYPED_INSPECT_RC="" SHIM_INSPECT_IMAGE="" SHIM_INSPECT_LABEL=""
 export SHIM_IMAGE_INSPECT_RC="" SHIM_LABEL_INSPECT_RC="" SHIM_PS_LABEL_HIT="" SHIM_COMPOSE_PS_ALL_ONLY=""
 export SHIM_DOCKER_ROOT=""
@@ -3530,7 +3538,18 @@ fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 SHIM_PG_RESTORE_EMPTY=1 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
-_expect_rc 9 "백업 — 읽기 점검이 목록을 한 줄도 내지 않으면 **9** 다(exit 0 이어도 센다)"
+_expect_rc 9 "백업 — 읽기 점검의 TOC 가 한 줄도 나오지 않으면 **9** 다(exit 0 이어도 센다)"
+# **둘째 걸음** — TOC 는 읽히는데 데이터 구간이 잘린 덤프. `--list` 만으로는 보이지 않는 부류다(실측).
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_expect_rc 9 "백업 — TOC 는 읽히는데 **끝까지** 읽히지 않으면 9 다(데이터 구간의 절삭은 --list 가 보지 못한다)"
+_expect_log 'pg_restore -f /dev/null' "백업 — 전수 읽기 걸음이 실제로 돌았다"
+if [ "$(_bk_sched_n)" = 1 ]; then
+  _ok "백업 — 전수 읽기가 어긋난 run 도 정기 이름의 벌을 남기지 않고 보관 정리를 돌리지 않았다"
+else
+  _bad "백업 — 전수 읽기가 어긋났는데 정기 벌이 $(_bk_sched_n) 개다(1 이어야): $(_bk_names)"
+fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"

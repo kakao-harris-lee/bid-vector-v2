@@ -139,10 +139,13 @@ _rc_pin_ok() { # <참조> → digest 핀이고 보간 꼴이 아니면 0
   esac
   return 1
 }
-COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}")
-[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
+# **compose 파일 셋을 주지 않는다 — `-p` 하나로 묻는다.** 이 스크립트는 운영 env 파일을 인자로 받지
+# 않으므로(장애 때 쓰는 읽기 도구다) 덧쓰기 셋을 함께 주면 compose 가 `${VAR:?}` 보간에서 멈춘다
+# (실측: `-f` 셋 + `-p` 는 「required variable … is missing a value」로 rc 1 · `-p` 하나는 rc 0).
+# `-p` 는 데몬의 프로젝트 라벨로 찾으므로 compose 파일이 필요 없다 — §8.1 의 문면이 그 꼴이었다.
+RC_PROJECT="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 IMAGE="" IMAGE_SRC=""
-pgc_raw="$("${COMPOSE[@]}" ps -aq postgres 2>/dev/null || true)"
+pgc_raw="$(docker compose -p "$RC_PROJECT" ps -aq postgres 2>/dev/null || true)"
 PGC="$(printf '%s\n' "$pgc_raw" | sed -n '1p')"
 if [ -n "$PGC" ]; then
   cand="$(docker inspect --type container -f '{{.Config.Image}}' "$PGC" 2>/dev/null || true)"

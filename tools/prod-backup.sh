@@ -325,21 +325,33 @@ rc=0
 
 # ── 뜬 것이 읽히는가 — 그 자리에서 본다(계약 D-4) ──────────────────────────────
 # 끝까지 쓰이지 않은 덤프는 「백업이 있다」가 아니다. manifest 의 sha256 은 **덤프를 뜬 뒤에** 재므로
-# 잘린 덤프에서도 맞는다 — 아카이브를 **읽어** 보는 것만이 그 축을 본다.
-# `pg_restore --list` 는 TOC 만 읽으므로 복원도, 운영 DB 쓰기도 아니다. 아카이브를 컨테이너 **안**으로
-# 복사하지 않고 stdin 으로 넘긴다(운영 컨테이너의 파일 시스템에 쓰지 않는다).
-# 목록 **내용**은 어느 출력으로도 건너오지 않는다 — 줄 수만 센다.
+# **잘린 덤프에서도 맞는다** — 아카이브를 실제로 **읽어** 보는 것만이 그 축을 본다. 복원도, 운영 DB
+# 쓰기도 아니다. 아카이브를 컨테이너 **안으로 복사하지 않고** stdin 으로 넘긴다(운영 컨테이너의 파일
+# 시스템에 쓰지 않는다 — 쓰는 자리는 컨테이너의 `/dev/null` 뿐이다).
+#
+# **걸음이 둘인 사유는 실측이다**(2026-12-02 · 버릴 사본 컨테이너 · 운영 백업은 읽기만):
+#   · `--list` 는 **TOC 만** 읽는다. 404,636,269 바이트 덤프를 100 바이트·100 KB 로 자르면 rc 1 인데
+#     **1 MB·200 MB(절반)로 자르면 rc 0 에 TOC 302 줄**이다 — 데이터 구간의 절삭을 보지 못한다.
+#     그래서 이 걸음이 하는 일은 **비공허 계수**(목록이 몇 줄 나왔는가)다.
+#   · `-f /dev/null` 은 아카이브를 **끝까지 순차로** 읽는다. 같은 덤프에서 1 MB·200 MB·**한 바이트
+#     모자란 404,636,268** 전부 rc 1 이고 온전한 덤프는 rc 0 이다(6 초). 절삭을 **어디서든** 잡는 것은
+#     이 걸음이다.
+# 목록·SQL **내용**은 어느 출력으로도 건너오지 않는다 — 줄 수만 센다.
 TOC="$(mktemp)" || _die "읽기 점검의 임시 자리를 만들지 못했다" 3
 trap 'rm -f "$TOC"' EXIT
 rc=0
 docker exec -i "$PGC" pg_restore --list < "${STAGE}/db.dump" > "$TOC" 2>/dev/null || rc=$?
 [ "$rc" -eq 0 ] \
-  || _die "뜬 덤프가 읽히지 않는다(pg_restore --list 종료 ${rc}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다)" 9
+  || _die "뜬 덤프의 TOC 가 읽히지 않는다(pg_restore --list 종료 ${rc}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다)" 9
 TOC_N="$(grep -c '' "$TOC" || true)"
 [ "$TOC_N" -ge 1 ] \
-  || _die "뜬 덤프의 목록이 한 줄도 나오지 않았다(종료 0 이었다) — 빈 아카이브다. staging 자리 ${STAGE} 를 남겼고 보관 정리는 돌지 않았다" 9
+  || _die "뜬 덤프의 TOC 가 한 줄도 나오지 않았다(종료 0 이었다) — 빈 아카이브다. staging 자리 ${STAGE} 를 남겼고 보관 정리는 돌지 않았다" 9
 rm -f "$TOC"
 trap - EXIT
+rc=0
+docker exec -i "$PGC" pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>&1 || rc=$?
+[ "$rc" -eq 0 ] \
+  || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**" 9
 
 # ── 성한 것을 확인했다 — 정기 이름으로 옮긴다 ──────────────────────────────────
 # `mv -T` 와 부재 단언 둘 — 대상이 디렉터리로 있으면 맨 `mv` 는 그 **안으로** 옮긴다.
@@ -381,4 +393,4 @@ fi
 _bk_prune "$FINAL"
 
 # 표지 줄만 낸다 — 산출물 전문도, manifest 전문도, 목록 내용도 찍지 않는다.
-echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 목록 ${TOC_N} 줄 · 보관 $(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C grep -cE '[0-9]{8}T[0-9]{6}-scheduled$' || true) 벌(지움 ${BK_PRUNED}) · 여유 ${avail_mb} MB"
+echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과 · 보관 $(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C grep -cE '[0-9]{8}T[0-9]{6}-scheduled$' || true) 벌(지움 ${BK_PRUNED}) · 여유 ${avail_mb} MB"
