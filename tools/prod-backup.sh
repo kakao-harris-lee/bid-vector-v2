@@ -46,7 +46,8 @@
 #   8  **모르는 코드** — `db-backup.sh` 의 셋 밖
 #   9  **뜬 것이 읽히지 않는다** — 그 벌은 staging 자리에 남고 보관 정리는 돌지 않았다
 #  10  **표 수·행 수가 직전 정기 벌보다 줄었다** — 그 벌은 남고 보관 정리는 돌지 않았다
-#  11  **보관 정리가 거절했다** — 아무것도 지우지 않았다
+#  11  **보관 정리가 첫 패스에서 거절했다** — **아무것도 지우지 않았다**
+#  12  보관 정리가 **둘째 패스에서** 멈췄다(검사 뒤에 대상이 바뀌었다) — 지운 수는 문면에 있다
 #
 # `1`·`2` 는 이 래퍼가 내지 않는 값이다 — 나오면 셸이 `set -e` 로 죽은 것이고 경보 대상이다.
 #
@@ -75,6 +76,8 @@ BK_SCHEDULED_RE='^[0-9]{8}T[0-9]{6}-scheduled$'
 # (반쯤 쓰인 벌이 옛 벌을 밀어내는 길이 구조적으로 없다).
 BK_STAGING_PREFIX='.'
 BK_STAGING_SUFFIX='-scheduled.partial'
+# staging 자리의 이름 꼴 — 정기 꼴과 같은 자리에서 정의한다(계수가 이 꼴을 쓴다).
+BK_STAGING_RE='^\.[0-9]{8}T[0-9]{6}-scheduled\.partial$'
 
 ENVF="" STATE="" BACKUP_DIR="" PROJECT="" KEEP="" MIN_FREE_MB="" MAX_ROW_DROP_PCT="" PRUNE_ONLY=""
 while [ "$#" -gt 0 ]; do
@@ -117,14 +120,24 @@ case "$BACKUP_DIR" in
   /*) ;;
   *) _die "--backup-dir 는 절대 경로다(상대 경로는 부른 자리에 따라 다른 자리를 가리킨다): ${BACKUP_DIR}" 3 ;;
 esac
-# **심링크를 받지 않는다.** 이 자리는 「지울 것」을 열거하는 원천이고, 링크 하나로 그 원천이 남의
-# 디렉터리가 된다. `stat` 은 기본이 `lstat` 이라 mode 술어로는 이것을 가를 수 없다(M15/15U 실측).
-[ ! -L "$BACKUP_DIR" ] \
-  || _die "--backup-dir 가 심링크다(${BACKUP_DIR} → $(readlink "$BACKUP_DIR" 2>/dev/null || echo '?')) — 이 자리는 정리가 지울 것을 열거하는 원천이다. 실제 디렉터리를 준다" 3
 [ -d "$BACKUP_DIR" ] \
   || _die "보관 디렉터리가 없거나 디렉터리가 아니다: ${BACKUP_DIR} — 만들지 않는다(경로를 잘못 대면 보관 회계가 0 에서 다시 선다). runbook §8 이 그 자리를 정한다" 3
-BACKUP_REAL="$(readlink -f "$BACKUP_DIR" 2>/dev/null || true)"
+# **심링크를 받지 않는다 — 인자 글자가 아니라 「풀린 경로」에 술어를 건다**(verifier r1 M-2).
+# 앞 판은 `[ ! -L "$BACKUP_DIR" ]` 였고 **끝 슬래시 하나로 우회됐다**: `…/arch-link/` 는 `-L` 이
+# 거짓이라(커널이 링크를 따라간다) 통과한 뒤 **링크 대상의 정기 벌을 지웠다**(실측 exit 0 · 1 개 삭제).
+# **부모 성분**이 심링크인 꼴도 같은 구멍이었다 — `-L` 은 마지막 성분만 본다.
+#
+# 꼴을 열거하는 처방(끝 슬래시 제거 · `/./` 축약 · 성분마다 `-L`)은 다음 꼴에서 다시 열린다. 그래서
+# **구성**으로 닫는다: **문법 정규화**(`realpath -ms` — 심링크를 풀지 않고 `/./`·끝 슬래시·`..` 만
+# 접는다)와 **물리 해소**(`readlink -f`)가 **같아야** 한다. 경로의 어느 성분이든 심링크면 둘이 갈리고,
+# 어느 성분도 심링크가 아니면 둘이 같다(실측: `link`·`link/`·`link/./` 는 갈리고 `target`·`target/`·
+# `target/./` 와 `..` 든 경로는 같다). 「링크가 아니다」를 **문자 등식**으로 바꾼 것이다.
+bk_logical="$(realpath -ms -- "$BACKUP_DIR" 2>/dev/null || true)"
+[ -n "$bk_logical" ] || _die "--backup-dir 의 문법 정규형을 구하지 못했다: ${BACKUP_DIR}" 3
+BACKUP_REAL="$(readlink -f -- "$BACKUP_DIR" 2>/dev/null || true)"
 [ -n "$BACKUP_REAL" ] || _die "보관 디렉터리의 절대 경로를 구하지 못했다: ${BACKUP_DIR}" 3
+[ "$bk_logical" = "$BACKUP_REAL" ] \
+  || _die "--backup-dir 의 경로에 심링크가 있다(${BACKUP_DIR} → 정규형 ${bk_logical} ≠ 실경로 ${BACKUP_REAL}) — 이 자리는 정리가 지울 것을 열거하는 원천이고, 링크 하나로 그 원천이 남의 디렉터리가 된다(끝 슬래시·부모 성분도 같다). 실제 디렉터리의 경로를 준다" 3
 [ "$BACKUP_REAL" != / ] || _die "보관 디렉터리의 실경로가 / 다 — 받지 않는다" 3
 bk_owner="$(stat -c '%u' "$BACKUP_REAL" 2>/dev/null || true)"
 bk_mode="$(stat -c '%a' "$BACKUP_REAL" 2>/dev/null || true)"
@@ -140,6 +153,14 @@ bk_mode="$(stat -c '%a' "$BACKUP_REAL" 2>/dev/null || true)"
 BK_INDEX="${BACKUP_REAL}/index"
 [ -f "$BK_INDEX" ] && [ -r "$BK_INDEX" ] \
   || _die "보관 디렉터리에 읽히는 index 파일이 없다: ${BK_INDEX} — 그 파일이 반입 백업과 정기 벌을 가르는 축이다(없으면 정리가 되돌림의 원천을 가릴 수 없다). 경로가 맞는지 먼저 본다" 3
+# **빈 `index` 는 받지 않는다**(verifier r1 L-3 P12). 앞 판은 「읽히는 파일」만 요구했고, 그래서
+# **빈 `index` 파일 하나를 둔 아무 디렉터리**가 보관 디렉터리로 통과해 그곳의 정기 이름 벌을 지웠다
+# (실측). 운영 보관의 `index` 는 첫 반입부터 비지 않으므로(`prod-deploy.sh` 가 매 반입에 한 줄 더한다)
+# 이 전제는 도는 host 를 멈추지 않는다 — 비어 있다는 것은 「반입이 한 번도 없었다」이고 그때는 정기
+# 백업을 뜰 스택도 없다.
+bk_index_lines="$(command grep -c '[^[:space:]]' "$BK_INDEX" 2>/dev/null || true)"
+[ "${bk_index_lines:-0}" -ge 1 ] 2>/dev/null \
+  || _die "보관 디렉터리의 index 가 비어 있다: ${BK_INDEX} — 반입이 한 번도 없었거나 **다른 디렉터리**다. 빈 index 하나로 아무 자리가 보관 디렉터리가 되는 길을 두지 않는다(그 자리의 정기 이름 벌을 지우게 된다)" 3
 
 # ── 잠금 둘 — 기존 다섯 래퍼와 **같은 순서** ───────────────────────────────────
 # 경합은 `4`, 전제 실패는 `3`. 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다.
@@ -170,6 +191,24 @@ PROJ="$(printf '%s' "$cfg" | jq -r .name)"
 { [ -n "$PROJ" ] && [ "$PROJ" != null ]; } || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
 [ "$PROJ" = "$PROJ_FOR_LOCK" ] \
   || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK} — 내가 뜨는 컨테이너가 내가 잠근 프로젝트의 것이라는 진술이 서지 않는다" 3
+
+# ── 이름 꼴의 계수 — **정의는 위 정규식 둘 하나씩이다**(계약 D-2) ─────────────
+# 표지 줄이 정규식을 **손으로 다시 적던** 앞 판은 앵커 `^` 가 빠져 접두가 붙은 이름을 계수에 넣었다
+# (cr r1 M-2 실측: 같은 셋에서 표지 줄은 3, 정리 술어는 1). 운영자가 §8.7 활성화 ⑥ 에서 읽는 수가
+# 술어와 달랐다 — 보관 회계를 세우는 slice 에서 그 어긋남은 그 자체로 결함이다. 이제 세는 자리가
+# 하나이고 그 자리가 `BK_SCHEDULED_RE`·`BK_STAGING_RE` 를 쓴다.
+#
+# 열거는 **NUL 구분**이다(verifier r1 L-1) — `-printf '%f\n'` 은 **개행 든 이름을 두 항목으로 쪼개**
+# 후보를 부풀렸고, 쪼개진 조각 하나가 진짜 벌 이름과 같아져 **그 벌을 지운 뒤 11 로 섰다**(실측).
+_bk_count_matching() { # <정규식>
+  local re="$1" base n=0
+  while IFS= read -r -d '' base; do
+    if [[ "$base" =~ $re ]]; then n=$(( n + 1 )); fi
+  done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null || true)
+  printf '%s' "$n"
+}
+_bk_sched_count() { _bk_count_matching "$BK_SCHEDULED_RE"; }
+_bk_staging_count() { _bk_count_matching "$BK_STAGING_RE"; }
 
 # ── 보관 정리 — 「지울 대상」 술어. **이 파일에서 가장 위험한 코드다** ─────────
 # **열거가 아니라 구성이다**: 「지우면 안 되는 것」의 목록은 새 이름 하나로 다시 열린다. 그래서 지워도
@@ -231,18 +270,28 @@ _bk_prune() {
   # **`index` 가 깨졌으면 돌지 않는다.** 경로 칸이 없는 줄은 「어느 벌인지 모르는 등재」이고, 그 상태의
   # ⑤ 는 눈이 없다(빈 경로는 어느 후보와도 일치하지 않으므로 **보수 쪽이 아니다**).
   local idx_bad
-  idx_bad="$(awk 'NF > 0 && NF < 2 { n++ } END { print n + 0 }' "$BK_INDEX" || true)"
+  idx_bad="$(awk 'NF > 0 && NF < 2 { n++ } END { print n + 0 }' "$BK_INDEX")" \
+    || _die "index 의 깨진 줄을 세지 못했다(${BK_INDEX}) — 판정 불가. **아무것도 지우지 않았다**" 11
   [ "$idx_bad" = 0 ] \
     || _die "index 에 경로 칸이 없는 줄이 ${idx_bad} 개다(${BK_INDEX}) — 그 줄이 가리키는 벌을 알 수 없으므로 **아무것도 지우지 않는다**. 그 줄을 고친 뒤 다시" 11
-  BK_INDEXED_PATHS="$(awk 'NF >= 2 { $1 = ""; sub(/^ /, ""); print }' "$BK_INDEX" || true)"
+  # **원천을 읽는 쪽과 같은 추출이다**(cr r1 L-3). 앞 판은 awk 로 필드를 재조립해 `OFS` 한 칸으로
+  # 다시 이었고, `tools/prod-deploy.sh` 는 `cut -d' ' -f2-` 로 **바이트 그대로** 읽는다 — 경로에 공백이
+  # 둘 이상 연속하면 두 소비자가 다른 문자열을 보고 ⑤ 가 그 벌을 못 가린다.
+  # **실패를 명시로 받는다**(cr r1 L-2). 앞 판은 `|| true` 라 awk 가 죽으면 **빈 목록**이 되고 ⑤ 가
+  # 눈이 감긴 채 통과했다 — 바로 윗줄의 실패 처리와 방향이 반대였다.
+  BK_INDEXED_PATHS="$(command grep -v '^[[:space:]]*$' "$BK_INDEX" | cut -d' ' -f2-)" \
+    || _die "index 의 경로 칸을 읽지 못했다(${BK_INDEX}) — 판정 불가. **아무것도 지우지 않았다**" 11
   # 후보 열거 — **직계 자식만**. 정기 꼴이 아닌 이름(반입 백업 · staging 자리 · 운영자의 손 디렉터리)은
   # 여기서 빠지므로 지우지도, 멈추지도 않는다.
-  while IFS= read -r base; do
+  # **NUL 구분이다**(verifier r1 L-1) — `'%f\n'` 은 개행 든 이름을 두 항목으로 쪼개 후보를 부풀렸고,
+  # 쪼개진 조각 하나가 진짜 벌 이름과 같아져 **그 벌을 지운 뒤 11 로 섰다**(실측). NUL 이면 그 이름은
+  # 한 항목이고 정규식(앵커 둘)에서 떨어진다 — 꼴 밖 이름과 같은 자리다.
+  while IFS= read -r -d '' base; do
     [ -n "$base" ] || continue
     [[ "$base" =~ $BK_SCHEDULED_RE ]] || continue
     [ -z "$fresh" ] || [ "${BACKUP_REAL}/${base}" != "$fresh" ] || continue
     cand+=("$base")
-  done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C sort || true)
+  done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null | LC_ALL=C sort -z || true)
   # 남길 수는 `--keep` 이고, 새 벌이 있으면 그것이 한 자리를 쓴다.
   keepn="$KEEP"
   [ -z "$fresh" ] || keepn=$(( KEEP - 1 ))
@@ -262,8 +311,11 @@ _bk_prune() {
   # **패스 ②** — 지운다. 술어를 `rm` **바로 앞에서 다시** 부른다(TOCTOU 창을 좁히고, 검사를 한 패스로
   # 줄이는 변이가 이 둘째 자리에서 선다).
   for base in "${doomed[@]}"; do
+    # **둘째 패스의 거절은 `12` 다**(verifier r1 L-2). `11` 의 뜻을 「아무것도 지우지 않았다」로
+    # **참으로** 유지하려면 이 자리가 다른 코드여야 한다 — 여기까지 왔다면 앞 반복이 이미 지웠을 수
+    # 있다. 문면이 지운 수를 낸다.
     _bk_prunable "$base" "$fresh" \
-      || _die "보관 정리를 멈췄다 — 검사 뒤에 대상이 바뀌었다: ${_PRUNE_ERR}. 지운 것 ${BK_PRUNED} 개" 11
+      || _die "보관 정리를 멈췄다 — 검사 뒤에 대상이 바뀌었다: ${_PRUNE_ERR}. **지운 것 ${BK_PRUNED} 개**(11 과 달리 0 이 아닐 수 있다)" 12
     target="${BACKUP_REAL}/${base}"
     rm -rf -- "$target"
     BK_PRUNED=$(( BK_PRUNED + 1 ))
@@ -277,7 +329,7 @@ _bk_prune() {
 # 않는다**다. 새 벌이 없으므로 최근 `--keep` 개를 그대로 남긴다.
 if [ -n "$PRUNE_ONLY" ]; then
   _bk_prune ""
-  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개 · 남은 정기 벌 $(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C grep -cE '[0-9]{8}T[0-9]{6}-scheduled$' || true) 개 · 보관 ${BACKUP_DIR}"
+  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개 · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
   exit 0
 fi
 
@@ -393,4 +445,4 @@ fi
 _bk_prune "$FINAL"
 
 # 표지 줄만 낸다 — 산출물 전문도, manifest 전문도, 목록 내용도 찍지 않는다.
-echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과 · 보관 $(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C grep -cE '[0-9]{8}T[0-9]{6}-scheduled$' || true) 벌(지움 ${BK_PRUNED}) · 여유 ${avail_mb} MB"
+echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과 · 보관 $(_bk_sched_count) 벌(지움 ${BK_PRUNED}) · staging 자리 $(_bk_staging_count) 개 · 여유 ${avail_mb} MB"
