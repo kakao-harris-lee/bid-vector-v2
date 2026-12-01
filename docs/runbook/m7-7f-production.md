@@ -905,17 +905,19 @@ df -Pm /var/lib/bidvector-v2/backups | awk 'NR == 2 { print "여유 " $4 " MB" }
 **③ 뜬 벌이 성한지 §8.1 로 본다.** 방금 뜬 `<시각>-scheduled` 를 `--backup-dir` 로 준다. 끝 줄이
 「측정 전부 일치」여야 한다.
 
-**④ unit 세 파일을 깔고 reload.**
+**④ unit 세 파일을 깐다 — 타이머는 아직 켜지 않는다.** 위 「unit · timer · drop-in」의 셋
+(service 하나 · timer 하나 · `20-alert.conf` 하나)을 만들고 `<저장소>` 를 그 host 의 값으로 바꾼다.
+`10-defer.conf` 는 **만들지 않는다**(위 사유). 그 뒤 reload 하고 **깔린 현물**을 본다 — 저장소의 문면이
+아니라 systemd 가 읽은 값을 본다.
 
 ```bash
-cd <저장소>
-sudo install -m 644 -o root -g root /dev/stdin /etc/systemd/system/bidvector-backup.service <<'UNIT'
-# 위 블록 그대로 — <저장소> 를 실제 경로로 바꾼다
-UNIT
-sudo install -d -m 755 /etc/systemd/system/bidvector-backup.service.d
 sudo systemctl daemon-reload
-systemctl cat bidvector-backup.service | command grep -c '^OnFailure=bidvector-alert@%n.service$'   # 1
+systemctl cat bidvector-backup.service | command grep -c '^OnFailure=bidvector-alert@%n.service$'
+systemctl show -p TimeoutStartUSec -p SuccessExitStatus bidvector-backup.service
+systemctl show -p TimersCalendar bidvector-backup.timer
 ```
+
+첫 줄은 `1` 이어야 하고 `SuccessExitStatus=` 는 **비어 있어야** 한다(미룸이 울어야 한다).
 
 **⑤ 타이머를 켠다.**
 
