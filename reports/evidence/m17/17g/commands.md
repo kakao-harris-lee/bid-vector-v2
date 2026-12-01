@@ -1,6 +1,6 @@
 # M17 / 17G — 명령과 결과
 
-base `a59114d35e3cfd805f5a6d966f987fc371810755` · 산출물 마지막 `f34c1aee87068cb8f7866f327aa86f3ed5e6b6a1`
+base `a59114d35e3cfd805f5a6d966f987fc371810755` · 산출물 마지막 `e230e583baa5bcfdeb1a856a293af42f82503a8c`
 리허설 2026-12-01 저녁 KST · 수정 라운드 1 의 추가 실측은 같은 날 밤 — 운영 타이머 창
 (13:10 · 00:30 · 05:30 · 07:10~07:40) 밖이다.
 
@@ -31,15 +31,35 @@ RSS 상위에 다른 레인의 큰 JVM 없음 → 문턱(6 GB · 2 GB) 통과.
 **E5 가 음성 대조다** — 더하기가 아니라 바꿔치움이라 행 수가 불변이고, 그래서 붉은 축이 내용 지문 하나로
 떨어진다.
 
-**복원 시간의 띠는 세 실측이다**(runbook §8.2 가 정본): 113 초(조용한 host — 위 A+B) · 149 초(Gradle 빌드
-둘이 도는 동안 · §8.1 문면 그대로) · **231.65 초**(복원 시작 직후 다른 레인 Gradle 겹침 — **verifier 레인의
-실측**이고 내 수가 아니다). 같은 명령이 두 배까지 벌어진다.
+**복원 시간의 띠는 네 실측이다**(runbook §8.2 가 정본): 113 초(조용한 host · **컨테이너를 미리 만든
+변형** = 위 A+B) · 149 초(Gradle 둘 · 문면 그대로) · 178 초(조용한 host · 문면 그대로 — **verifier r2**) ·
+**231.65 초**(복원 직후 Gradle 겹침 — **verifier r1**). 뒤 둘은 내 수가 아니다. 부하 순서대로 줄 세워지지
+않는다.
+
+**§8.1 의 새 토막 둘을 실측했다**(라운드 2). ⓐ **이미지 추출 네 갈래** — 사본 compose 프로젝트를 만들어
+재고 운영은 조회만 했다(멈추지 않았다): A 도는 중 `ps -q`=1 `ps -aq`=1 · B 멈춤 `ps -q`=**0** `ps -aq`=1 ·
+C 없음 둘 다 0 · D 둘 다 없음. 새 경로는 A·B·C 에서 **운영과 같은 digest 핀**을 내고 D 에서 `${IMAGE:?}`
+가 **rc 1** 로 멈춘다. 앞 판(`ps -q`)은 **B·C 에서 빈 값**이었다 — cr 이 가리킨 막다른 길이 그 칸이다.
+ⓑ **치움 술어** — 같은 이름에 **라벨 없는** 컨테이너를 두면 지우지 않고 살아남고(계수 1), 라벨을 붙인
+쪽은 지워진다(계수 0). 음성·양성 대조 둘 다 섰다.
 
 ## 평가 한 번 (milestone 17G · cr M-5)
 
 사본을 새로 복원한 뒤(그 복원도 **exit 0 · 측정 10가지 전부 일치**) 평가 커밋 러너를 한 번 돌렸다.
-사본 postgres 가 `--network none` 이고 러너가 그 netns 를 공유하므로 **외부 호출이 구조적으로 0**이다
-(설정이 아니라 배선으로 닫힌다). 이미지는 운영 postgres 의 `.Config.Image` 를 조회해 **digest 핀 그대로**.
+이미지는 운영 postgres 의 `.Config.Image` 를 조회해 **digest 핀 그대로**.
+
+띄운 꼴은 아래다(**값이 아니라 키 이름과 꼴** — 자격 둘은 이 셸이 만들어 `-e VAR` **이름만** 넘겼고
+argv 에 값이 실리지 않는다). `--network container:<사본 postgres>` 가 외부 호출 0 을 닫는 자리다:
+그 사본은 `--network none` 이라 netns 에 루프백만 있고, 러너가 그 netns 를 **공유**하므로 조달청·ML·
+Telegram 으로 나가는 길이 **설정이 아니라 배선으로** 없다.
+
+```
+docker run --rm --name <사본 앱> --label bidvector.rehearsal=<표식>   --network container:<사본 postgres> --security-opt no-new-privileges:true   -e SPRING_MAIN_WEB_APPLICATION_TYPE=none   -e SERVER_PORT -e MANAGEMENT_SERVER_PORT   -e BIDVECTOR_PERSISTENCE_JDBCURL -e BIDVECTOR_PERSISTENCE_USERNAME -e BIDVECTOR_PERSISTENCE_CREDENTIAL   -e OPERATOR_CREDENTIAL_VALUE   -e BIDVECTOR_EVALUATION_CANDIDATECAP   -e BIDVECTOR_RELEASE_SHA   <운영 app 이미지>   --bidvector.evaluation.mode=once   --bidvector.evaluation.commit.current-active-bids=0
+```
+
+**상한을 준 자리는 `BIDVECTOR_EVALUATION_CANDIDATECAP` 환경 키 하나**다(운영 compose 가 같은 키로
+준다 — `tools/prod-evaluation-commit.sh` 가 「여기서 다시 주지 않는다」고 적은 그 키). 표의 두 줄은
+그 값만 바꿔 두 번 돌린 것이다. `--current-active-bids` 는 기본값이 없어 `0` 을 명시했다.
 
 | 후보 상한 | 결과 |
 |---|---|
@@ -82,7 +102,7 @@ healthy 이고 최신 백업 `db.dump` 의 mtime 이 전후로 같다(**읽기�
 |---|---|
 | `./tools/prod-guards-check.sh` | **exit 0 · 통과 1015 · 어긋남 0**(base 와 같은 수 — 단언을 더하지 않고 한 집합의 내용만 바꿨다) |
 | `bash -n tools/db-restore.sh tools/db-backup.sh tools/prod-guards-check.sh` | **exit 0** |
-| `./gradlew --no-daemon check` | **exit 0 · `BUILD SUCCESSFUL`** — 라운드 0 에서 433 중 278 실행, 라운드 1 에서 433 중 35 실행 · 398 up-to-date. 그 사이 바뀐 것은 `.md` 넷과 등재본 하나뿐이고 **gradle 입력이 없음을 `git diff --name-only` 로 확인**했다 |
+| `./gradlew --no-daemon check` | **exit 0 · `BUILD SUCCESSFUL`** — 라운드 0 에서 433 중 278 실행, 라운드 2 에서 424 중 35 실행 · 389 up-to-date. **「gradle 입력이 없다」는 부정확했다**(앞 라운드 문면): `reports/evidence/` 는 `leakPatternGate` 의 선언 입력(`scanRoot`)이라 evidence 를 고치면 **그 task 는 다시 돈다** — 이 라운드 로그에서 `> Task :leakPatternGate` 가 `UP-TO-DATE` 없이 섰고 `:qualityBaseline` 은 `UP-TO-DATE` 였다. 맞는 말은 「코드·리소스·빌드 스크립트가 바뀌지 않았다」이고 그래서 compile·test 가 up-to-date 로 남는다 |
 
 `db-restore.sh`·`db-backup.sh` 는 **거동을 바꾸지 않았다**(그 둘 porcelain 빈 출력). 등재본은 §8.1 의
 이미지 인자가 바뀌어 그 한 줄이 함께 바뀌었다 — **게이트 자신의 추출 파이프라인으로 뽑아** 갈아 넣었다
@@ -93,5 +113,22 @@ clean-tree: in_scope 개별 인자 porcelain 빈 출력. 양성 대조 1 회 —
 절삭하자 그 파일만 `M` 으로 떴고 되돌리자 다시 비었다(`checkout --` 을 쓰지 않았다).
 
 **알려진 제한 — evidence 크기 게이트.** 라운드 0 에서 evidence 가 산출물을 1,233 바이트 넘었다(그 사실은
-그때 커밋 메시지에만 있었다 — cr 이 자리를 지적했고 여기가 그 자리다). 라운드 1 은 vr L-1 이 지목한 네
-자리의 중복 서술을 걷었고 산출물이 늘어 게이트가 **선다**(실측 수는 `05_fix_r1.md`).
+그때 커밋 메시지에만 있었다 — cr 이 자리를 지적했고 여기가 그 자리다). 라운드 1 이 vr L-1 이 지목한 네
+자리의 중복 서술을 걷었고 산출물이 늘어 게이트가 **선다**. 두 수는 **마지막 커밋에서 명령 출력으로** 내고
+이 문서에 박지 않는다(박으면 다음 라운드에 낡는다) — 재는 명령은 「evidence 셋의 바이트 합」 대
+「`base..<마지막 산출물 커밋>` 의 `docs/`·`config/` 추가 줄 바이트」이고 verifier 가 같은 명령으로
+재측정한다.
+
+**알려진 제한 — 넘기는 것 둘**(이 slice 가 고치지 않는다 · 팀장이 별도 문서 PR 로 받는다):
+① runbook §15 의 네 자리가 개찰 「4~6 일」을 **조건 없이** 적는다(머리말 ③ · §15.4 주석 · §15.5 ⑥ ·
+§15.9) — §8.5 가 「그것은 거르기 **꺼진** 판의 수」로 다시 읽은 뒤에는 두 절이 어긋나 보인다. base 그대로다.
+② runbook §14 의 두 자리가 **후보 상한 초과를 종료 코드 `1`** 로 적는다 — 실측은 **`2`** 다(journal
+`status=2/INVALIDARGUMENT` · §8.3 의 두 점 표도 exit 2). base 그대로다.
+
+**열린 물음 둘에 대한 답**(둘 다 실측했다):
+① `OPEN-17G-NO-BACKUP-TIMER` 의 「387 MB 대 772 MB」는 오타가 아니다 — 보관 열하나 중 2026-11-28 까지의
+여덟 벌이 벌당 256~276 KB, 11-29 이 1.3 MB, **11-30 이 383 MB · 12-01 이 387 MB** 다. 수집·6G 반입이 켜진
+뒤 한 벌이 뛴 것이고, 그 사실을 OPEN 에 적어 17J 가 **벌당 약 387 MB** 로 산정하게 했다.
+② 07:35 run 의 경보도 **발송됐다** — journal 에 `prod-alert-telegram: … 실패 경보를 보냈다(HTTP 200)` 이
+07:35:10 과 13:35:09 **두 통** 있다. 그래서 「통로 자체는 성하다」가 좁아지지 않는다(한 통이 아니라 두 통이
+증거다).
