@@ -20,6 +20,8 @@ SET LOCAL idle_in_transaction_session_timeout = '60s';
 -- =============================================================================
 -- ① 메타 · 항등식
 -- =============================================================================
+SELECT '### 스냅숏 · 칸 수 · 닫힌 항등식';
+SELECT '';
 WITH oper AS (
   SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
 ),

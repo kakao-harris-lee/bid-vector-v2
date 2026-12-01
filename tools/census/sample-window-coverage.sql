@@ -21,6 +21,9 @@ SET LOCAL idle_in_transaction_session_timeout = '60s';
 -- (`collection_run.started_at`, `source_endpoint = 'NOTICE_LIST'`). 그 전에 들어온 공고 행은
 -- 운영 주기가 넣은 것이 아니다(M6/6G 표본 이관분) — 17F scope D-5 가 섞지 말라고 한 그 구분이다.
 
+SELECT '### 창과 표본 크기';
+SELECT '';
+
 WITH oper AS (
   SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
 ),
