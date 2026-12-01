@@ -32,7 +32,8 @@ lw AS MATERIALIZED (
          r.payload_fields ->> 'bidNtceNo'  AS no,
          r.payload_fields ->> 'bidNtceOrd' AS ord,
          btrim(coalesce(r.payload_fields ->> 'sucsfbidMthdNm', ''))         AS method,
-         btrim(coalesce(r.payload_fields ->> 'cnstrtnAbltyEvlAmtList', '')) AS capacity
+         btrim(coalesce(r.payload_fields ->> 'cnstrtnAbltyEvlAmtList', '')) AS capacity,
+         btrim(coalesce(r.payload_fields ->> 'bidClseDt', ''))                AS close_at_text
     FROM raw_observation r
    WHERE r.source_endpoint = 'NOTICE_LIST'
      AND r.payload_fields ->> 'bidNtceNo' IS NOT NULL
@@ -74,6 +75,8 @@ cell AS MATERIALIZED (
          -- 남기고 그 행의 값 칸은 비어 있을 수 있다. 그래서 두 열을 따로 센다.
          (o.opening_rank_one_kind IS NOT NULL) AS has_open_rank1,
          (coalesce(lw.capacity, '') <> '')     AS has_capacity_text,
+         (coalesce(lw.close_at_text, '') <> '') AS has_close_at_text,
+         n.floor_rate_origin_kind              AS floor_origin,
          r.status                              AS req_status,
          coalesce(rr.rows_all, 0)              AS rows_all,
          coalesce(rr.rows_parsed, 0)           AS rows_parsed
@@ -322,6 +325,22 @@ SELECT line FROM (
                 r.win, r.rows_cnt, r.numbers_cnt, coalesce(m.multi_cnt, 0),
                 v.cancelled, v.renoticed, v.open_, v.other, v.rev_gt1, v.audited)
     FROM rounds r LEFT JOIN multi m ON m.win = r.win JOIN revs v ON v.win = r.win
+
+  -- ── ⑦ 한계 확인 ───────────────────────────────────────────────────────────
+  -- 산문이 주장하던 수를 **생성 구간 안에서** 센다(cr r2 N-3) — 다음 스냅숏에서 다시 잴 수 있게.
+  UNION ALL SELECT 7, 0, '', ''
+  UNION ALL SELECT 7, 1, '', '### 한계 확인 — 「충족」의 뜻과 원천 공백'
+  UNION ALL SELECT 7, 2, '', ''
+  UNION ALL SELECT 7, 3, '', '| 무엇 | 값 |'
+  UNION ALL SELECT 7, 4, '', '|---|---|'
+  UNION ALL SELECT 7, 5, '', format('| 낙찰하한율이 찬 행의 출처 어휘 수 / 가장 많은 어휘 | %s / %s |',
+                                    (SELECT count(DISTINCT floor_origin) FROM cell WHERE has_floor),
+                                    coalesce((SELECT floor_origin FROM cell WHERE has_floor
+                                               GROUP BY floor_origin ORDER BY count(*) DESC LIMIT 1), '(없음)'))
+  UNION ALL SELECT 7, 6, '', format('| 마감일시가 빈 행 — 그 가운데 원문도 빈 행 / 원문은 있는 행 | %s — %s / %s |',
+                                    (SELECT count(*) FROM cell WHERE NOT has_deadline),
+                                    (SELECT count(*) FROM cell WHERE NOT has_deadline AND NOT has_close_at_text),
+                                    (SELECT count(*) FROM cell WHERE NOT has_deadline AND has_close_at_text))
 
 ) t ORDER BY sec, ord, k;
 
