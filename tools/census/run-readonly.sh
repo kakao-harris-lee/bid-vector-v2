@@ -1,79 +1,115 @@
 #!/usr/bin/env bash
-# M17/17F — 운영 DB 를 **읽기 전용으로** 묻는 얇은 통로. 질의는 인자로 받은 `.sql` 하나가 갖고,
-# 이 파일은 그 질의를 **어디로, 어떤 길로** 보낼지를 정한다(17F scope D-1 · 계약 갱신 ①).
+# M17/17F — 운영 DB 를 **읽기 전용으로** 묻는 얇은 통로. 질의는 저장소에 **커밋된 blob** 하나가 갖고,
+# 이 파일은 그 바이트를 **어디로, 어떤 길로** 보낼지를 정한다(17F scope D-1 · 계약 갱신 ①).
 #
-# ── 이 통로가 막는 것과 막지 않는 것 (계약 갱신 ①) ─────────────────────────────
+# ── 이 통로가 주는 것과 주지 않는 것 (계약 갱신 ① · r3 정정) ────────────────────
 #
-# 막는 것: **저장소에 커밋된 조사 질의가 실수로 쓰는 일**과 **커밋되지 않은 임의 파일이 이 통로를
-# 타는 일**. 막지 않는 것: **악의로 쓴 질의를 저장소에 커밋할 수 있는 저자** — 그 저자는 이 파일도
-# 고칠 수 있고, 접속이 슈퍼유저인 한 서버 쪽 설정(`ALTER SYSTEM` · GUC 되돌림)은 질의 문면의
-# 열거로 닫히지 않는다(r2 실측). 그 경계의 하드 처방은 쓰기 권한이 없는 로그인 role 이고 그것을
-# 만드는 일은 운영 DB 쓰기라 이 slice 밖이다(`OPEN-17F-READONLY-ROLE`).
+# 주는 것: ⓐ 보낸 질의가 **저장소 이력에 남는다** — 무엇이 나갔는지 사후에 안다. ⓑ 추적되지 않은
+# 임시 파일과 worktree 의 **미커밋 수정은 타지 않는다**(보내는 바이트가 worktree 에서 오지 않는다).
+# ⓒ 커밋된 조사 질의가 실수로 쓰는 것을 DB 가 거절한다(아래 그물).
+#
+# **「커밋됨」은 리뷰가 아니다.** 로컬 커밋 한 번이면 임의 질의가 탄다 — 이 겹은 리뷰를 대신하지
+# 않는다. 「리뷰를 지났다」까지 원하면 원천을 `HEAD` 가 아니라 병합된 원격 ref 로 고정해야 하고,
+# 그것은 이 slice 가 하지 않은 선택이다(팀장 결정 — 원천은 `HEAD` 로 두고 문면을 낮춘다).
+#
+# 주지 않는 것: **악의로 쓴 질의를 저장소에 커밋할 수 있는 저자**를 막는 일. 그 저자는 이 파일도
+# 고칠 수 있고, 접속이 슈퍼유저인 한 서버 쪽 설정(`ALTER SYSTEM` · 트랜잭션 읽기 전용 GUC 되돌림)은
+# 질의 문면으로 닫히지 않는다(실측). 하드 경계는 쓰기 권한이 없는 로그인 role 이고 그것을 만드는 일은
+# 운영 DB 쓰기라 이 slice 밖이다(`OPEN-17F-READONLY-ROLE`).
 #
 # ── 겹은 둘이고 둘 다 구조다 ─────────────────────────────────────────────────
 #
-#   ① **메타명령 해석기를 지나지 않는 길로 보낸다.** 파일을 psql 의 스크립트 입력으로 먹이지 않고
-#      `-c "<파일 내용>"` 한 문자열로 보낸다. 그러면 `\!`·`\g |cmd`·`\o |cmd`·`\copy` 부류가
-#      psql 에게 닿지 않고 **서버 구문 오류**가 된다(버릴 컨테이너 실측: 넷 다
-#      `syntax error at or near "\"` · 셸 실행 0). `-X` 로 `~/.psqlrc` 도 읽지 않는다.
-#      앞 판은 이 자리를 「줄 머리의 백슬래시」 정규식으로 막으려 했고, psql 이 `;` 뒤·줄 중간의
-#      메타명령도 읽기 때문에 그 술어는 서식 변이로 열렸다.
-#   ② **받는 파일을 저장소에 커밋된 그대로의 것으로 한정한다.** 추적되지 않은 파일 · 추적되지만
-#      HEAD 와 다른 파일 · 저장소 밖 경로 · 심링크는 **접속 전에** 거절한다. 그래서 「부주의한
-#      `.sql`」이 리뷰를 지나지 않고 운영에 닿는 길이 **경로 수준에서** 닫힌다 — 질의 문면을
-#      읽어 판정하지 않으므로 서식 변이가 없다.
+#   ① **메타명령 해석기를 지나지 않는 길로 보낸다.** 질의를 psql 의 스크립트 입력으로 먹이지 않고
+#      `-c "<내용>"` 한 문자열로 보내되, **앞에 개행 하나를 붙인다**. psql 은 `-c` 문자열의 **첫
+#      바이트**로 「단일 메타명령인가」를 가르므로, 개행이 먼저 오면 그 길이 닫힌다 — 실측: 첫
+#      바이트가 `\` 인 파일은 개행 접두 없이는 셸이 돌았고(`\!`) 붙이면 서버 구문 오류다.
+#      **다른 문장과 섞인** 메타명령은 개행 없이도 서버 구문 오류였다(`\i`·`\ir`·`\set`·`\watch`·
+#      `\gexec`·`\g |cmd`·`\o |cmd`·`\copy`). `-X` 로 `~/.psqlrc` 도 읽지 않는다.
+#   ② **worktree 를 아예 읽지 않는다.** 인자는 **저장소 루트 상대 경로 문자열**이고, 보내는 바이트는
+#      `git cat-file blob HEAD:<경로>` 의 출력이다. 검사와 전송이 **같은 객체**에서 나오므로
+#      「검사한 파일과 보낸 파일이 다르다」가 구성상 불가능하다. 앞 판은 `git diff --quiet HEAD` 로
+#      worktree 를 보고 리다이렉트로 worktree 를 **다시** 읽어, 다섯 꼴로 열렸다(실측):
+#      호출자 cwd 와 저장소 루트의 해석 차 · `assume-unchanged` · `skip-worktree` · 로컬 clean
+#      필터 · 두 읽기 사이의 바꿔치우기. `cat-file blob` 은 index 비트도 filter 도 보지 않는다.
 #
-# 그 위에 **그물 하나**를 남긴다: 접속을 `PGOPTIONS='-c default_transaction_read_only=on'` 으로
-# 열어 모든 트랜잭션이 읽기 전용으로 시작한다. 커밋된 조사 질의가 실수로 쓰는 것을 DB 가 거절한다.
-# 이것은 슈퍼유저 접속에서 질의가 **되돌릴 수 있는** 값이므로(실측) 경계가 아니라 그물이다.
+# 그 위에 **그물 하나**: 접속을 `PGOPTIONS='-c default_transaction_read_only=on'` 으로 열어 모든
+# 트랜잭션이 읽기 전용으로 시작한다. 슈퍼유저 접속에서 질의가 되돌릴 수 있는 값이므로 경계가 아니라
+# 그물이다.
 #
-# **어휘 거절 겹은 걷었다.** 금지 낱말 열거는 닫히지 않고(줄바꿈 · 줄 중간 · 다른 철자 · U& 식별자 ·
-# 문자열 이어 붙이기로 전부 열렸다) 정상 질의의 열 이름·주석·문자열을 거절하는 오탐을 냈다.
+# **`GIT_*` 를 git 호출 전에 비운다.** `git -C <트리>` 는 `GIT_DIR` 을 이기지 못한다 — 그 변수 하나면
+# 이 술어가 **다른 저장소**를 읽는다(이 저장소가 `tools/prod-env.sh` 에 이미 적어 둔 위험이고, 그
+# 파일이 `GIT_*` 를 접두로 비운다). 그래서 그것을 **git 호출보다 앞에서** source 한다 — 사본을 만들지
+# 않는다.
+#
+# **어휘 거절 겹은 없다.** 금지 낱말 열거는 줄바꿈·줄 중간·다른 철자·식별자 이스케이프·문자열 이어
+# 붙이기로 전부 열렸고 정상 질의의 열 이름·주석·문자열을 거절하는 오탐을 냈다.
 #
 # 왜 이 통로인가 — runbook §14.5 ④ · §15.10 이 쓰는 자리(운영 compose 의 postgres 컨테이너 안
 # psql)이되 **운영 env 파일을 아예 열지 않는다**: 프로젝트 이름은 `tools/prod-env.sh` 가 compose
 # 파일의 `name:` 에서 뽑고, DB 사용자·DB 이름은 **컨테이너 자신의 환경변수**로 컨테이너 안에서만
 # 읽힌다(접속 문자열·비밀번호가 이 셸·로그·저장소에 0).
 #
-# **가드가 질의를 실제로 막는다**(runbook §14.5 ④ 가 산 자리) — `set -e` 와 `if … then … fi` 둘 다.
-#
 # 종료 코드: 2 = 전건 거절(접속하지 않았다) · 3 = 환경을 읽지 못했다 · 그 밖은 psql 의 코드.
 #
-# 사용(파일은 **커밋돼 있어야 한다**):
+# 사용 — 인자는 **저장소 루트 상대 경로**이고 그 경로가 `HEAD` 에 커밋돼 있어야 한다(cwd 무관):
 #   bash tools/census/run-readonly.sh tools/census/policy-pack-census.sql
 #   bash tools/census/run-readonly.sh tools/census/sample-window-coverage.sql
 set -euo pipefail
 
 sql="${1:-}"
 if [ -z "$sql" ]; then
-  echo "run-readonly: 읽을 .sql 경로를 하나 줘라(예: tools/census/policy-pack-census.sql)" >&2
+  echo "run-readonly: 저장소 루트 상대 경로를 하나 줘라(예: tools/census/policy-pack-census.sql)" >&2
   exit 2
 fi
-if [ -L "$sql" ]; then
-  echo "run-readonly: ${sql} 은 심링크다 — 가리키는 곳이 저장소 밖일 수 있어 보내지 않았다" >&2
-  exit 2
-fi
-if [ ! -f "$sql" ] || [ ! -r "$sql" ]; then
-  echo "run-readonly: ${sql} 을 읽을 수 없다(일반 파일이 아니거나 권한 없음) — 보내지 않았다" >&2
+
+# 경로를 **리터럴로** 만든다 — `HEAD:<경로>` 에 rev 문법이 섞이면 다른 객체를 읽는다
+# (`HEAD:a:b` · `HEAD~1:…` · `:./…`). 절대 경로 · `..` 성분 · `:` · 앞의 `-`·`.` 을 거절한다.
+case "$sql" in
+  /* | -* | .*)
+    echo "run-readonly: ${sql} — 인자는 저장소 루트 상대 경로여야 한다(절대 경로·'-'·'.' 로 시작 불가)" >&2
+    exit 2 ;;
+  *:* | *..*)
+    echo "run-readonly: ${sql} — 경로에 ':' 또는 '..' 가 있다(rev 문법 주입) — 보내지 않았다" >&2
+    exit 2 ;;
+esac
+if [ "$sql" != "${sql%$'\n'*}" ]; then
+  echo "run-readonly: 경로에 개행이 있다 — 보내지 않았다" >&2
   exit 2
 fi
 
 _census_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 
-# ② 저장소에 **추적되고 HEAD 와 바이트로 같은** 파일만 보낸다.
-#    `ls-files --error-unmatch` 는 미추적 파일과 저장소 밖 경로를 함께 거절한다(후자는 pathspec
-#    오류). `diff --quiet HEAD` 는 스테이징된 변경까지 본다(working tree ↔ HEAD 비교).
-if ! git -C "$_census_root" ls-files --error-unmatch -- "$sql" >/dev/null 2>&1; then
-  echo "run-readonly: ${sql} 이 이 저장소에 추적된 파일이 아니다(또는 저장소 밖이다) — 보내지 않았다" >&2
-  exit 2
-fi
-if ! git -C "$_census_root" diff --quiet HEAD -- "$sql"; then
-  echo "run-readonly: ${sql} 이 HEAD 와 다르다(커밋되지 않은 편집) — 보내지 않았다" >&2
-  exit 2
-fi
-
+# **git 을 부르기 전에** 환경을 닫는다(`GIT_*`·`COMPOSE_*` 를 접두로 비운다).
 # shellcheck source=/dev/null
 . "${_census_root}/tools/prod-env.sh"
+
+# ② 보낼 객체가 **일반 파일 blob** 인지 본다. 트리·부재·submodule 은 `cat-file -t` 가 가르고,
+#    커밋된 심링크(모드 120000)는 blob 이지만 내용이 대상 경로라 `ls-tree` 의 모드로 가른다.
+if ! _census_type="$(git -C "$_census_root" cat-file -t "HEAD:${sql}" 2>/dev/null)"; then
+  echo "run-readonly: HEAD:${sql} 이 없다 — 저장소 루트 상대 경로이고 커밋돼 있어야 한다" >&2
+  exit 2
+fi
+if [ "$_census_type" != blob ]; then
+  echo "run-readonly: HEAD:${sql} 이 blob 이 아니다(${_census_type}) — 보내지 않았다" >&2
+  exit 2
+fi
+_census_mode="$(git -C "$_census_root" ls-tree HEAD -- "$sql" | cut -d' ' -f1)"
+case "$_census_mode" in
+  100644 | 100755) : ;;
+  *)
+    echo "run-readonly: HEAD:${sql} 의 모드가 일반 파일이 아니다(${_census_mode:-없음}) — 보내지 않았다" >&2
+    exit 2 ;;
+esac
+
+# ① 로 보내는 바이트는 `-c` **인자 하나**가 된다. 리눅스의 단일 인자 상한은
+# `MAX_ARG_STRLEN` = 32 × 페이지 = 131,072 바이트다. 넘으면 psql 이 `Argument list too long` 으로
+# 크게 실패하는데 그 말이 원인을 말하지 않으므로, **접속 전에** 재서 원인을 말하며 거절한다.
+# 여유를 두어 120,000 바이트에서 끊는다(출하 질의 둘은 그 1/4 아래다).
+_census_size="$(git -C "$_census_root" cat-file -s "HEAD:${sql}")"
+if [ "$_census_size" -ge 120000 ]; then
+  echo "run-readonly: HEAD:${sql} 이 ${_census_size} 바이트다 — 한 인자로 보낼 수 있는 상한(120000, 커널 한계 131072)을 넘어 보내지 않았다. 질의를 쪼개라" >&2
+  exit 2
+fi
 
 if [ -z "${BIDVECTOR_PROD_PROJECT:-}" ]; then
   echo "run-readonly: compose 파일에서 프로젝트 이름을 읽지 못했다 — 질의하지 않았다" >&2
@@ -81,7 +117,6 @@ if [ -z "${BIDVECTOR_PROD_PROJECT:-}" ]; then
 fi
 
 # 접속 대상은 이 스크립트의 인자가 아니다 — 운영 compose 의 postgres 컨테이너 하나다.
-# 환경변수로 덮어쓸 수 있게 두면 이 통로가 아무 DB 로나 향한다(그 축을 열지 않는다).
 _census_container="${BIDVECTOR_PROD_PROJECT}-postgres-1"
 
 # `docker inspect` 의 **종료 코드와 출력을 가른다** — 권한 오류·데몬 부재·오타를 「돌고 있지
@@ -96,8 +131,12 @@ else
   exit 3
 fi
 
-# ① 파일 내용을 **한 문자열**로 보낸다. `$(cat)` 는 컨테이너 안에서 stdin 을 받으므로 파일 내용이
-# 이 셸의 argv 에 실리지 않는다. 여러 문장은 `-c` 에서도 각 결과를 순서대로 낸다(실측 — 출력 꼴이
-# 스크립트 입력 방식과 같다). `-q` 는 명령 태그를, `-At -F '|'` 는 칸 구분이 파이프인 평문을 낸다.
-docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$_census_container" \
-  sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -At -F "|" -c "$(cat)"' < "$sql"
+# 커밋된 blob 을 **그대로** 흘린다. 앞의 `printf '\n'` 이 겹 ①의 첫 바이트 자리를 차지한다.
+# `$(cat)` 는 컨테이너 안에서 평가되므로 질의가 **이 셸의 argv 에 실리지 않는다**(컨테이너 안
+# `psql` 의 argv 에는 실린다 — 커밋된 공개 문면이고 자격값은 거기에도 없다).
+# `pipefail` 아래에서 git 쪽 실패가 파이프라인을 세운다.
+{
+  printf '\n'
+  git -C "$_census_root" cat-file blob "HEAD:${sql}"
+} | docker exec -i -e PGOPTIONS='-c default_transaction_read_only=on' "$_census_container" \
+      sh -c 'psql -X -U "$POSTGRES_USER" -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -At -F "|" -c "$(cat)"'
