@@ -4110,6 +4110,115 @@ _expect_text "$RC_PIN" "복원 점검 — 치운 뒤 같은 핀으로 복원을 
 # 끝 치움은 **라벨로** 고른다 — 이름이 아니다.
 RC_IMAGE="$RC_PIN" SHIM_PS_LABEL_HIT=cafed00d _rc_run
 _expect_log 'docker ps .*label=bidvector.rehearsal=' "복원 점검 — 끝 치움이 대상을 라벨로 고른다(남의 동명 컨테이너를 지우지 않는다)"
+
+# ── verifier r1 M-4 — 복원 점검의 종료 코드 표를 **실행으로** 잠근다 ──────────────
+# 앞 판의 단언은 「db-restore 를 불렀다」에서 멈췄고, 그 뒤의 0/4/5/6/7/8/10 을 **하나도 실행하지
+# 않았다** — 그래서 복원 실패의 번역을 `0` 으로 바꾼 변이와 판정 줄 앵커를 느슨하게 한 변이가 둘 다
+# 초록이었다. 이 스크립트는 「17K 가 문면을 파싱하지 않아도 되게 코드로 가른다」고 적는데 정작 그
+# 코드가 무증인이었다.
+#
+# 복원 점검은 `./tools/db-restore.sh` 를 **경로로** 부른다(저장소의 그 파일은 이 slice 에서 무접촉이다).
+# 그래서 **가짜 트리**를 만들어 거기서 돌린다 — 복원 점검과 `prod-env.sh` 는 저장소에서 **복사**하고
+# `db-restore.sh` 만 가짜다. 잠금 이름만 이 run 전용으로 바꾼다(그 자리는 레인이 공유하는 고정
+# 파일이라 두 가드가 겹치면 서로 미루게 된다). **그 치환이 실제로 먹었는지 센다** — 안 먹으면 아래가
+# 전부 공허해진다.
+RCT="$T/rc-tree"
+install -d -m 0755 "$RCT/tools" "$RCT/docker" || _die "가짜 트리를 만들지 못했다 — 판정 불가" 2
+cp tools/prod-restore-check.sh tools/prod-env.sh "$RCT/tools/" \
+  || _die "가짜 트리에 스크립트를 복사하지 못했다 — 판정 불가" 2
+cp docker/prod.env.template docker/compose.prod.yaml "$RCT/docker/" \
+  || _die "가짜 트리에 compose 조각을 복사하지 못했다 — 판정 불가" 2
+RCT_LOCK="restore-check-guard-$$"
+sed -i "s/^RC_LOCK_PROJ=restore-check\$/RC_LOCK_PROJ=${RCT_LOCK}/" "$RCT/tools/prod-restore-check.sh"
+rct_lock_n="$(command grep -cx "RC_LOCK_PROJ=${RCT_LOCK}" "$RCT/tools/prod-restore-check.sh" || true)"
+[ "$rct_lock_n" = 1 ] \
+  || _die "가짜 트리의 잠금 이름 치환이 먹지 않았다(${rct_lock_n} 줄) — 그러면 아래 측정이 공허하다(판정 불가)" 2
+cat > "$RCT/tools/db-restore.sh" <<'FAKEDR'
+#!/usr/bin/env bash
+# 가짜 db-restore — 종료 코드와 **끝 줄**을 환경이 정한다(prod-guards-check 전용).
+[ -z "${FAKE_DR_OUT:-}" ] || printf '%s\n' "$FAKE_DR_OUT"
+[ -z "${FAKE_DR_LAST:-}" ] || printf '%s\n' "$FAKE_DR_LAST"
+exit "${FAKE_DR_RC:-0}"
+FAKEDR
+chmod +x "$RCT/tools/db-restore.sh"
+# 판정 줄은 **저장소의 `db-restore.sh` 에서 뽑는다** — 손으로 적으면 그 파일의 문면이 바뀌는 날
+# 단언이 조용히 거짓이 된다. 변수 자리는 그럴듯한 값으로 채운다.
+DR_LINE_OK="$(sed -n 's/.*echo "db-restore: \$DATABASE \(복원 완료 — 측정 ${MEASUREMENTS}가지 전부 일치\)".*/db-restore: restore_check \1/p' tools/db-restore.sh | head -n1 | sed 's/\${MEASUREMENTS}/10/')"
+DR_LINE_NA="$(sed -n 's/.*echo "db-restore: \$DATABASE \(복원 완료 — 측정 ${MEASUREMENTS}가지 일치\. 표 내용 지문은 재지 않았다\).*/db-restore: restore_check \1 — 생략/p' tools/db-restore.sh | head -n1 | sed 's/\${MEASUREMENTS}/10/')"
+if [ -n "$DR_LINE_OK" ] && [ -n "$DR_LINE_NA" ]; then
+  _ok "복원 점검 — 판정 줄 둘을 db-restore.sh 에서 뽑았다(손으로 적지 않는다)"
+else
+  _bad "복원 점검 — 판정 줄을 db-restore.sh 에서 뽑지 못했다(일치[${DR_LINE_OK}] · 비교 불가[${DR_LINE_NA}]) — 그 파일의 문면이 바뀌었으면 이 추출과 래퍼의 두 가지를 함께 고친다"
+fi
+# **cr r1 O-3 — 두 문면의 교집합이 0 이다.** 래퍼는 끝 줄에서 「전부 일치」를 먼저 찾는다. 비교 불가
+# 쪽 문면에 그 글자가 한 번 들어오는 날 **첫 분기가 이겨 `0`** 이 되고, 재지 않은 축이 「성하다」로
+# 읽힌다. 실제 두 문면으로 잰다 — 앵커 둘을 래퍼에서 뽑아 양쪽에 교차로 맞댄다.
+RC_ANCHOR_OK="$(sed -n 's/^  \*"\(.*\)"\*)$/\1/p' tools/prod-restore-check.sh | sed -n 1p)"
+RC_ANCHOR_NA="$(sed -n 's/^  \*"\(.*\)"\*)$/\1/p' tools/prod-restore-check.sh | sed -n 2p)"
+if [ -n "$RC_ANCHOR_OK" ] && [ -n "$RC_ANCHOR_NA" ] \
+   && case "$DR_LINE_OK" in *"$RC_ANCHOR_OK"*) true ;; *) false ;; esac \
+   && case "$DR_LINE_OK" in *"$RC_ANCHOR_NA"*) false ;; *) true ;; esac \
+   && case "$DR_LINE_NA" in *"$RC_ANCHOR_NA"*) true ;; *) false ;; esac \
+   && case "$DR_LINE_NA" in *"$RC_ANCHOR_OK"*) false ;; *) true ;; esac; then
+  _ok "복원 점검 — 판정 앵커 둘의 교집합이 0 이다(각 문면이 자기 앵커에만 맞는다 · cr r1 O-3) — 「전부」가 비교 불가 문면에 들어오는 날 여기서 선다"
+else
+  _bad "복원 점검 — 판정 앵커가 두 문면을 가르지 못한다(일치 앵커[${RC_ANCHOR_OK:-?}] · 비교 불가 앵커[${RC_ANCHOR_NA:-?}]) — 한 문면이 둘 다에 맞으면 **첫 분기가 이겨** 재지 않은 축이 「성하다」로 읽힌다"
+fi
+# 가짜 트리에서 돌리는 환경 — 사본 이름은 비었고(라벨 조회 비-0) 이미지는 digest 핀이다.
+_rct_run() { # <FAKE_DR_RC> <FAKE_DR_LAST>
+  FAKE_DR_RC="$1" FAKE_DR_LAST="$2" FAKE_DR_OUT="db-restore: (가짜) 복원 중" \
+  SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
+  SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
+    _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+}
+_rct_case() { # <이름> <FAKE_DR_RC> <FAKE_DR_LAST> <기대 코드>
+  _rct_run "$2" "$3"
+  _expect_rc "$4" "복원 점검 — ${1}: 코드 ${4} 로 낸다(실행으로 잰다)"
+}
+_rct_case 'db-restore 0 + 「전부 일치」'        0 "$DR_LINE_OK" 0
+_rct_case 'db-restore 0 + 「재지 않았다」'      0 "$DR_LINE_NA" 4
+_rct_case 'db-restore 0 + 모르는 끝 줄'        0 'db-restore: 무슨 말인지 모른다' 10
+_rct_case 'db-restore 1(복원 실패·등식 어긋남)' 1 '' 5
+_rct_case 'db-restore 2(도구 부재)'            2 '' 6
+_rct_case 'db-restore 3(대상 오류)'            3 '' 7
+_rct_case 'db-restore 4(비교 불가를 직접 냄)'   4 '' 4
+_rct_case 'db-restore 9(규약 밖)'              9 '' 8
+# **도는 사본은 지우지 않는다**(code-review r1 H-1 — 차단이었다). 라벨이 있고 `.State.Running` 이
+# `true` 인 갈래. 앞 판의 가짜는 **멈춘 사본만** 흉내 냈으므로 이 축이 미측정이었다.
+FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" \
+SHIM_LABEL_INSPECT_RC="" SHIM_INSPECT_LABEL='restore-check-20261201T000000-1' SHIM_COPY_RUNNING=true \
+SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
+  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+_expect_rc 11 "복원 점검 — 사본 이름의 리허설 컨테이너가 **지금 돌고 있으면** 11 이다(지우지 않는다)"
+_expect_no_log 'docker rm' "복원 점검 — 그 갈래는 **아무것도 지우지 않는다**(지우면 그쪽이 성한 백업에 거짓 「복원 실패」를 낸다)"
+_expect_no_text '복원 점검을 시작한다' "복원 점검 — 그 거절이 복원 앞에서 끝난다(도는 사본 축)"
+# **멈춘 사본은 치운다** — 같은 라벨 갈래에서 `.State.Running` 만 다르다(음성 대조의 짝).
+FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" \
+SHIM_LABEL_INSPECT_RC="" SHIM_INSPECT_LABEL='restore-check-20261201T000000-1' SHIM_COPY_RUNNING=false \
+SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
+  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+_expect_rc 0 "복원 점검 — **멈춘** 리허설 사본은 치우고 이어 간다(라벨 값이 아니라 존재로 가른다)"
+_expect_log 'docker rm -f -v bv-restore-check' "복원 점검 — 그 갈래는 이름으로 치운다(라벨을 확인한 뒤)"
+# **잠금 경합은 미룸(2)이다** — 복원 점검끼리, 그리고 보관 정리와 서로 배제한다(cr r1 H-1·M-1 의 뿌리).
+FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" SHIM_FLOCK_RC="$_PROD_LOCK_BUSY_CODE" \
+SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
+SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
+  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+_expect_rc 2 "복원 점검 — 잠금 경합은 **미룸(2)** 이다(다른 복원 점검이나 보관 정리가 돈다)"
+_expect_no_text '복원 점검을 시작한다' "복원 점검 — 미룬 run 은 복원을 시작하지 않는다"
+FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" SHIM_FLOCK_RC=1 \
+SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
+SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
+  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+_expect_rc 3 "복원 점검 — 잠금 **자리**가 어긋난 것은 전제 실패(3)다(미룸과 가른다)"
+# **잘린 digest 는 D 다**(cr r1 L-5). 앞 판의 `*@sha256:?*` 는 한 글자도 받아, `docker run` 의
+# 「대상 컨테이너를 만들지 못했다」(그 스크립트의 1 → 래퍼의 5)라는 **원인을 가리키지 않는 문면**으로
+# 끝났다. 이제 64 자 hex 를 요구한다.
+jq '.services.postgres.image = "postgres:16.4@sha256:abc123"' "$T/cfg.json" > "$T/cfg-pg-short.json" \
+  || _die "잘린 digest fixture 를 만들지 못했다 — 판정 불가" 2
+RC_PS_ID="" RC_CFG="$T/cfg-pg-short.json" _rc_run
+_rc_d '잘린 digest(64 자가 아니다)'
+unset RCT RCT_LOCK rct_lock_n DR_LINE_OK DR_LINE_NA RC_ANCHOR_OK RC_ANCHOR_NA
 _run ./tools/prod-restore-check.sh --backup-dir "$T/no-such-bundle"
 _expect_rc 3 "복원 점검 — 백업 디렉터리가 없으면 거절한다"
 _run ./tools/prod-restore-check.sh --backup-dir
