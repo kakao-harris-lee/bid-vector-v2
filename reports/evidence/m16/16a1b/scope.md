@@ -148,3 +148,16 @@ rollback: reports/evidence/m16/16a1b/rollback.md
   「운영 실측 이름 ⊆ corpus」 등식은 DB 가 필요해 이 slice 에서 서지 않는다 → 같은 OPEN.
 - **D-6 의 H2**: 처방 자리(16A 의 rollback.md)는 머지된 이력이다 — 고치지 않는다. 이 slice 의 rollback.md 가
   같은 규율(공유 파일의 남의 문단을 복원이 걷는가)을 세운다.
+
+## 계약 갱신 ② (2026-12-01, 구현 보고 `_workspace/m16-16a1b/02_report.md` 뒤)
+
+갱신 ① 이 말하지 않은 새 표면 둘을 계약에 올린다. 둘 다 구현 보고의 값 획득 축 표에 있고 verifier 표적이다.
+
+- **env `BIDVECTOR_OPENING_NOW`** — 마감 판정의 「지금」을 주입하는 자리다(가드가 시각을 고정하려면 필요하다).
+  밖에 허락하는 것: 마감 검사를 사실상 끈다. 처분: 승격 래퍼의 메모리 주입 env 와 같은 축으로 둔다 — 운영 unit
+  문면은 그 키를 주지 않는다 · epoch 꼴이 아니면 전제 실패 · 기본이 아닌 값은 요약 줄에 흔적을 남긴다(가드 단언).
+  경계: 래퍼를 부르는 프로세스의 env 를 쓰는 주체는 unit 문면을 쓰는 주체와 같다(위협 모델의 「방어하지 않는 것」).
+- **둘째 일회 컨테이너 이름과 `ExecStopPost` 줄 둘** — 선행 단계도 서비스 키를 받은 컨테이너다. 잔존·이름 충돌
+  검사와 지우는 줄이 두 이름을 각각 든다(접두·필터로 묶지 않는다).
+- acceptance 에 한 줄 더한다: `tools/one-command-check.sh` 가 ml-engine job 의 lint 축을 함께 돈다(첫 실행이
+  그 축에서 붉었고 Kotlin `check`·표적 pytest 로는 보이지 않았다).
