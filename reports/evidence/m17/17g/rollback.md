@@ -1,6 +1,6 @@
 # M17 / 17G — 되돌림
 
-실측 HEAD `e230e583b` (마지막 산출물 커밋 — 그 뒤는 evidence 뿐이다)
+실측 HEAD `341cc6d13` (마지막 산출물 커밋 — 그 뒤는 evidence 뿐이다)
 복원 원천(base) `a59114d35e3cfd805f5a6d966f987fc371810755`
 
 **전제: 이 slice 는 아직 main 에 없고 main 을 병합한 적도 없다**(`git rev-list --merges <base>..HEAD`

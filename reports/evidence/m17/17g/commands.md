@@ -1,6 +1,6 @@
 # M17 / 17G — 명령과 결과
 
-base `a59114d35e3cfd805f5a6d966f987fc371810755` · 산출물 마지막 `e230e583baa5bcfdeb1a856a293af42f82503a8c`
+base `a59114d35e3cfd805f5a6d966f987fc371810755` · 산출물 마지막 `341cc6d1326b0ba1194acea31448e57f6a943f4e`
 리허설 2026-12-01 저녁 KST · 수정 라운드 1 의 추가 실측은 같은 날 밤 — 운영 타이머 창
 (13:10 · 00:30 · 05:30 · 07:10~07:40) 밖이다.
 
@@ -43,6 +43,15 @@ C 없음 둘 다 0 · D 둘 다 없음. 새 경로는 A·B·C 에서 **운영과
 ⓑ **치움 술어** — 같은 이름에 **라벨 없는** 컨테이너를 두면 지우지 않고 살아남고(계수 1), 라벨을 붙인
 쪽은 지워진다(계수 0). 음성·양성 대조 둘 다 섰다.
 
+**라운드 3 — 대체 원천을 구조 추출로 바꾸고 다시 쟀다.** 사본 compose 파일에 변이 다섯을 넣어 견줬다:
+파일 머리 주석의 옛 핀 · 태그만(digest 걷기) · 앞쪽 다른 서비스의 postgres digest · `image:` 바로 윗줄의
+주석 처리된 옛 핀 · 따옴표 친 값. **구조 추출은 틀린 값을 내지 않는다** — 참값(주석 둘·따옴표)이거나
+**빈 값 → D**(태그만 · 다른 서비스). `grep` 추출은 그중 **셋에서 틀린 값**을 집었다. D 갈래도 두 꼴로
+쟀다: `bash -c` 는 사유를 찍고 **셸이 끝나며**(rc 127) 뒤 줄이 돌지 않고, `bash -i` 는 셸이 계속 돌지만
+`&&` 가 **단락시켜** 복원 줄이 돌지 않는다(둘 다 `RESTORE-WOULD-RUN` 계수 0 · 핀이 있는 대조에서는 1).
+`&&` 없는 앞 판 꼴은 대화형에서 뒤 줄이 **돌았다**(계수 1) — 그것이 이 수정의 근거다. 새 블록을 runbook
+에서 뽑아 **문면 그대로** A 갈래에서 돌려 digest 핀을 내는 것도 `bash`·`bash -i` 둘에서 확인했다.
+
 ## 평가 한 번 (milestone 17G · cr M-5)
 
 사본을 새로 복원한 뒤(그 복원도 **exit 0 · 측정 10가지 전부 일치**) 평가 커밋 러너를 한 번 돌렸다.
@@ -59,7 +68,22 @@ docker run --rm --name <사본 앱> --label bidvector.rehearsal=<표식>   --net
 
 **상한을 준 자리는 `BIDVECTOR_EVALUATION_CANDIDATECAP` 환경 키 하나**다(운영 compose 가 같은 키로
 준다 — `tools/prod-evaluation-commit.sh` 가 「여기서 다시 주지 않는다」고 적은 그 키). 표의 두 줄은
-그 값만 바꿔 두 번 돌린 것이다. `--current-active-bids` 는 기본값이 없어 `0` 을 명시했다.
+그 값만 바꿔 두 번 돌린 것이다. `--current-active-bids` 는 기본값이 없어 `0` 을 명시했다 — 그 값이 0 이면
+용량 보류 축의 일이 빠지므로 **파일럿 뒤의 평가와 모양이 다를 수 있다**(그 비교는 17G 의 범위 밖이다).
+
+**DB 접속 자격의 출처**(이것이 없으면 문면만으로 재현되지 않는다 — vr L-1): 사본 postgres 를
+`db-restore.sh` 에 맡기지 않고 **이 리허설이 먼저 만들었다.** 공식 postgres 이미지가 초기화에 쓰는
+**superuser 자격 환경 키**(그 이름은 `db-restore.sh` 의 컨테이너 생성 토막이 정본이다)에 `openssl rand`
+로 만든 값을 **이름만** 넘겨 띄우고, 그 값을 scratchpad 의 0600 파일에 두었다가 평가 run 의
+`BIDVECTOR_PERSISTENCE_CREDENTIAL` 로 **같은 방식(이름만)** 넘겼다. 사용자는 manifest 의 데이터베이스
+소유자(`db-backup.sh` 가 적는 그 이름)이고 `bidvector_app` 은 `login=false` 라 쓸 수 없다. **그래서
+`db-restore.sh` 가 컨테이너를 직접 만드는 길로는 이 평가를 재현할 수 없다** — 그 경로는 값을 만들어
+쓰고 `unset` 하므로 뒤에 붙을 앱이 받을 자리가 없다. 재현하려면 **컨테이너를 먼저 만들고 그 라벨을
+`db-restore.sh` 에 실행 표식으로 주는** 이 순서를 따라야 한다. 자격 파일은 끝에 지웠다.
+
+(이 절이 키 이름을 축어로 적지 않는 것은 규율이다 — evidence 는 비밀값 스캔 어휘를 담지 않고 참조형
+`command grep -rniE -f config/quality/leak-patterns.txt` 로 0 을 보인다. 앞 판은 그 이름을 적어
+`:leakPatternGate` 가 **붉었다** — 그 실패가 이 문단을 고치게 했다.)
 
 | 후보 상한 | 결과 |
 |---|---|
@@ -102,7 +126,7 @@ healthy 이고 최신 백업 `db.dump` 의 mtime 이 전후로 같다(**읽기�
 |---|---|
 | `./tools/prod-guards-check.sh` | **exit 0 · 통과 1015 · 어긋남 0**(base 와 같은 수 — 단언을 더하지 않고 한 집합의 내용만 바꿨다) |
 | `bash -n tools/db-restore.sh tools/db-backup.sh tools/prod-guards-check.sh` | **exit 0** |
-| `./gradlew --no-daemon check` | **exit 0 · `BUILD SUCCESSFUL`** — 라운드 0 에서 433 중 278 실행, 라운드 2 에서 424 중 35 실행 · 389 up-to-date. **「gradle 입력이 없다」는 부정확했다**(앞 라운드 문면): `reports/evidence/` 는 `leakPatternGate` 의 선언 입력(`scanRoot`)이라 evidence 를 고치면 **그 task 는 다시 돈다** — 이 라운드 로그에서 `> Task :leakPatternGate` 가 `UP-TO-DATE` 없이 섰고 `:qualityBaseline` 은 `UP-TO-DATE` 였다. 맞는 말은 「코드·리소스·빌드 스크립트가 바뀌지 않았다」이고 그래서 compile·test 가 up-to-date 로 남는다 |
+| `./gradlew --no-daemon check` | **exit 0 · `BUILD SUCCESSFUL`** — 라운드 0 에서 433 중 278 실행, 라운드 3 에서 424 중 35 실행 · 389 up-to-date. 433 → 424 는 **구성 캐시 재사용의 귀결**이다(두 로그의 task 집합 차가 열둘이고 전부 `:build-logic:*` · 라운드 0 은 `stored`, 뒤는 `reused`). `reports/evidence/` 는 `leakPatternGate` 의 선언 입력(`scanRoot`)이라 evidence 를 고치면 **그 task 는 다시 돈다** — 이 라운드에서 그 게이트가 실제로 **한 번 붉었고**(아래 자격 절의 토막) 고친 뒤 초록이다. 코드·리소스·빌드 스크립트는 바뀌지 않아 compile·test 는 up-to-date 다 |
 
 `db-restore.sh`·`db-backup.sh` 는 **거동을 바꾸지 않았다**(그 둘 porcelain 빈 출력). 등재본은 §8.1 의
 이미지 인자가 바뀌어 그 한 줄이 함께 바뀌었다 — **게이트 자신의 추출 파이프라인으로 뽑아** 갈아 넣었다
@@ -125,7 +149,15 @@ clean-tree: in_scope 개별 인자 porcelain 빈 출력. 양성 대조 1 회 —
 ② runbook §14 의 두 자리가 **후보 상한 초과를 종료 코드 `1`** 로 적는다 — 실측은 **`2`** 다(journal
 `status=2/INVALIDARGUMENT` · §8.3 의 두 점 표도 exit 2). base 그대로다.
 
-**열린 물음 둘에 대한 답**(둘 다 실측했다):
+**열린 물음 넷에 대한 답**(라운드 3 의 둘을 더한다 · 전부 실측):
+③ `check` 의 총 task 수가 **433 → 424** 로 줄어든 사유: 두 로그의 task 이름 집합을 견주면 차가 **열둘이고
+전부 `:build-logic:*`**(`compileKotlin` · `jar` · `generatePrecompiledScriptPluginAccessors` 등)이다.
+라운드 0 은 `Configuration cache entry stored`, 뒤 라운드는 `reused` 이고, 재사용될 때 그 포함 빌드의
+구성 task 들이 그래프에 들지 않는다. 수가 틀린 것이 아니라 **구성 캐시 재사용의 귀결**이다.
+④ `--current-active-bids=0` 의 기여: 위 평가 절에 한 줄로 적었다(용량 보류 축이 빠지므로 파일럿 뒤와
+모양이 다를 수 있고, 그 비교는 17G 범위 밖이다).
+
+**라운드 2 의 열린 물음 둘**(둘 다 실측했다):
 ① `OPEN-17G-NO-BACKUP-TIMER` 의 「387 MB 대 772 MB」는 오타가 아니다 — 보관 열하나 중 2026-11-28 까지의
 여덟 벌이 벌당 256~276 KB, 11-29 이 1.3 MB, **11-30 이 383 MB · 12-01 이 387 MB** 다. 수집·6G 반입이 켜진
 뒤 한 벌이 뛴 것이고, 그 사실을 OPEN 에 적어 17J 가 **벌당 약 387 MB** 로 산정하게 했다.
