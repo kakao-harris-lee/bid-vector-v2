@@ -39,10 +39,10 @@
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 # dry-run
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --apply
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --apply
-| B="$(ls -1d /var/lib/bidvector-v2/backups/*-scheduled 2>/dev/null | LC_ALL=C sort | tail -n1)"; if [ -n "$B" ]; then echo "$(basename "$B") — $(( ( $(date +%s) - $(stat -c %Y "$B/manifest.json") ) / 3600 )) 시간 전"; else echo "정기 백업이 없다"; fi
 | CFG="$(BIDVECTOR_RELEASE_TAG="$REL_" docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
 | CFG="$(BIDVECTOR_RELEASE_TAG="$REL_" docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
 | CFG="$(docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
+| D=/var/lib/bidvector-v2/backups; B="$(ls -1A "$D" 2>/dev/null | command grep -E '^[0-9]{8}T[0-9]{6}-scheduled$' | LC_ALL=C sort | tail -n1)"; if [ -z "$B" ]; then echo "정기 백업이 없다"; elif [ ! -r "$D/$B/manifest.json" ]; then echo "$B — manifest 가 없다(그 벌을 확인한다)"; else echo "$B — $(( ( $(date +%s) - $(stat -c %Y "$D/$B/manifest.json") ) / 3600 )) 시간 전"; fi
 | ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
 | ExecStart=<저장소>/tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ExecStart=<저장소>/tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 1000 --calls-total 31000
@@ -56,6 +56,7 @@
 | _pages /var/tmp/bidvector-collection-step3.log
 | command grep -c '^BIDVECTOR_KONEPS_SERVICE' /etc/bidvector-v2/koneps.env # 1 — 값은 보지 않는다
 | df -Pm /var/lib/bidvector-v2/backups | awk 'NR == 2 { print "여유 " $4 " MB" }'
+| find /var/lib/bidvector-v2/backups -mindepth 1 -maxdepth 1 -name '.*-scheduled.partial' -printf '%f %s\n' | sort
 | git -C <저장소> checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git checkout "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git diff --name-only "$(cat /var/lib/bidvector-v2/previous 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
