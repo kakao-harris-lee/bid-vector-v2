@@ -1,7 +1,7 @@
 # M17 / 17A — 되돌림
 
 복원 원천: `a59114d35e3cfd805f5a6d966f987fc371810755` (착수 base = main, PR #222 머지 커밋)
-실측 HEAD: `28631f673a62328dcdf041332f071b723ae6f0d8`  ← 마지막 산출물 커밋(evidence 커밋은 그 뒤에 온다)
+실측 HEAD: `2bbcfffd958806b4450ce09b7ef538ba180dffc3`  ← 마지막 산출물 커밋(evidence 커밋은 그 뒤에 온다)
 
 원천이 **착수 base 그대로**다 — 이 레인은 수정 라운드에서도 main 을 들이지 않았고
 `git rev-list --merges <base>..HEAD` 가 빈 출력이다. 그래서 「공유 파일을 병합된 main 커밋에서
@@ -37,12 +37,15 @@ git diff --name-status a59114d35e3cfd805f5a6d966f987fc371810755..<HEAD> -- <위 
 | 축 | 결과 |
 |---|---|
 | ⓪ 원천 전제 | 첫 산출물 커밋이 원천의 조상이 **아니다**(`merge-base --is-ancestor` 거짓) · `base..HEAD` 병합 커밋 **0** |
-| ① 되돌림 대상 계수 | 전체 **37** · A 4 · M 33 · D 0 |
+| ① 되돌림 대상 계수 | 전체 **36** · A 4 · M 32 · D 0 |
 | ② `git restore` 종료 코드 | **0** |
 | ③ 신설 파일 잔존 | 복원 뒤 미추적 **0 건**(저장소 전체에서도 0) — `--staged --worktree` 가 그 경로를 원천과 같게 만들어 신설 넷(`display/featureNames.ts` · 이 디렉터리의 md 셋)이 함께 사라진다. `git clean` 이 지울 것이 남지 않는다 |
 | ④ 트리 동일성 | 복원 뒤 **저장소 전체**가 원천과 바이트로 같다(`git diff --name-only <원천>` 0 건) — in_scope 밖 변경이 0 이라 부분 복원이 곧 전체 동일성이다 |
-| ⑤ 내 표지 0 | `featureNames` · `GROUNDS_CHECK_NAME` · `GROUNDS_CHECKED_STATE_NAME` · `GROUNDS_CHECKED_COMMAND_NAME` · `RETIRED_COPY` · `retiredDeclarationElementsOf` · `자격·하한 근거` · `근거 확인함` · `데이터 범위` · `가운뎃값` · `eligible-count` · `floor-position-median` → 전부 **0 파일** |
-| ⑥ 남의 표지 보존 | 옛 문구가 base 꼴로 돌아왔다(`투찰가 요청` 12 · `투찰가 받음` 5 · `투찰했나요` 2 · `중앙값` 1 파일) · 캡처 PNG **16** 장 · `web/config/gate-tests.txt` 등재 **76** 줄 · `web/src/display/*.ts` **32** 개 · `web/scripts` **59** 개 · `COPY_FORBIDDEN_SHAPES` 적중 3 |
+| ⑤ 내 표지 0 | `featureNames` · `GROUNDS_CHECK_NAME` · `GROUNDS_CHECKED_STATE_NAME` · `GROUNDS_CHECKED_COMMAND_NAME` · `RETIRED_COPY` · `retiredDeclarationElementsOf` · `자격·하한 근거` · `근거 확인함` · `데이터 범위` · `eligible-count` · `floor-position-median` → 전부 **0 파일** |
+| ⑥ 남의 표지 보존 | 옛 문구가 base 꼴로 돌아왔다(`투찰가 요청` 12 · `투찰가 받음` 5 · `투찰했나요` 2 · `중앙값` 1 파일) · 캡처 PNG **16** 장 · `web/config/gate-tests.txt` 등재 **76** 줄 · `web/src/display/*.ts` **32** 개 · `web/scripts` **59** 개 · `COPY_FORBIDDEN_SHAPES` 적중 3. 음성으로 `가운뎃값` **0 파일**(그 낱말은 base 에 없다) |
+
+① 이 37 에서 **36** 으로 줄었다 — `b-notices-desktop.png` 가 base 와 **바이트까지 같은 값으로**
+다시 촬영됐다(앞 라운드의 3 바이트 차이는 안티에일리어싱 잡음이었다).
 
 ⑤ 와 ⑥ 이 **짝**이다 — 「내 표지가 사라졌는가」만 세면 너무 많이 지운 복원도 0 을 낸다. ⑥ 은 같은
 명령으로 **남아야 할 것의 수**를 센다(복원 전 display 모듈은 33 개, 복원 뒤 32 개 — 그 하나가 내
