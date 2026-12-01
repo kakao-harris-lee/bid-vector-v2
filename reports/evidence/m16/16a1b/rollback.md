@@ -112,7 +112,7 @@ git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/runbook
 | ② | `git diff --name-status <base>..<실측 HEAD>` 의 D/M 수 | 복원 뒤 `git status --porcelain` 이 **D 1 · M 12** |
 | ③ | 복원 뒤 `git diff <base> -- <복원 경로들>` | **0 줄**(비어 있다) |
 | ④⑤ | 복원 트리의 compile·test | **트리 동일성으로 갈음한다** — 이 복원 트리는 앞 라운드에서 `./gradlew --no-daemon --continue check` 를 **직접 돌려** `BUILD SUCCESSFUL`(433 중 278 실행)을 낸 트리와 `git write-tree` 가 같은 해시다. 갈음의 유일한 허용 근거가 그것이고(「HEAD 가 초록이다」도 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
-| ⑥ | 이 slice 가 닿은 게이트 | `./tools/prod-guards-check.sh` **exit 0 · 통과 828 · 어긋남 0** — 앞 판(16A)의 수 그대로다. 내 단언 146 이 사라진 것이 복원이 완결됐다는 증인이다 |
+| ⑥ | 이 slice 가 닿은 게이트 | `./tools/prod-guards-check.sh` **exit 0 · 통과 828 · 어긋남 0** — **앞 판(16A)의 수 그대로다** — 이 slice 가 더한 단언이 하나도 남지 않았다는 뜻이고, 그것이 복원이 완결됐다는 증인이다. 더한 수는 손으로 적지 않는다(`commands.md` 의 두 가드 실행 결과의 차가 그 수다) |
 
 **가장 센 증인은 트리 동일성이다**: 복원 뒤 `git write-tree` 가 `git rev-parse <base>^{tree}` 와
 **같은 해시**다. 즉 되돌린 트리는 base 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다.
