@@ -460,31 +460,59 @@ sudo nginx -t && sudo systemctl reload nginx
 **뽑는 경로가 세 갈래를 견뎌야 한다** — 이 절을 펴는 순간의 운영 postgres 는 **멈춰 있거나 아예 없을** 수
 있다. `ps -q` 는 **도는 것만** 내므로 멈춘 컨테이너에서 빈 값을 주고, 그 빈 값으로 복원을 돌리면
 `db-restore.sh` 가 「대상 컨테이너를 만들지 못했다」라는 **원인을 가리키지 않는 문면**으로 끝난다(실측:
-아래 셋 중 B). 그래서 `-aq` 로 멈춘 것까지 보고, 없으면 **반입 트리의 핀**에서 읽고, 둘 다 없으면 그
-자리에서 **사유를 말하며 멈춘다**.
+아래 B). 그래서 `-aq` 로 멈춘 것까지 보고, 없으면 **그 트리의 compose 핀**에서 읽고, 둘 다 없으면
+**복원을 시작하지 않는다**.
+
+`cd <저장소>` 의 `<저장소>` 는 §1 대로 **반입 트리**(운영자가 정한 자리)다 — 아래 대체 원천이 읽는
+`docker/compose.yaml` 은 **그 트리의** 파일이므로, 브랜치가 움직이는 개발 checkout 에서 펴면 그 판의 핀을
+집는다. 반입된 release 의 트리에서 쳐야 한다.
 
 ```bash
 cd <저장소>
 df -h /var/lib/docker    # 복원본 크기(§8.2 — 덤프의 여러 배다)의 두 배 여유를 먼저 본다
 LABEL="restore-check-$(date +%Y%m%dT%H%M%S)"
-PGC="$(docker compose -p bidvector-v2-prod ps -aq postgres)"
-IMAGE="${PGC:+$(docker inspect -f '{{.Config.Image}}' "$PGC")}"
-[ -n "$IMAGE" ] || IMAGE="$(command grep -oE 'postgres:[^[:space:]]+@sha256:[0-9a-f]{64}' docker/compose.yaml | head -1)"
-: "${IMAGE:?운영 postgres 의 이미지 참조를 얻지 못했다 — 반입 트리의 docker/compose.yaml 에서 postgres 의 image: 를 직접 읽는다}"
-echo "복원에 쓸 이미지: $IMAGE"    # digest(@sha256:…)가 붙었는지 눈으로 본다
-./tools/db-restore.sh /var/lib/bidvector-v2/backups/<백업 디렉터리> bv-restore-check "$IMAGE" restore_check "$LABEL"
+PGC="$(docker compose -p bidvector-v2-prod ps -aq postgres | head -1)"
+IMAGE="${PGC:+$(docker inspect --type container -f '{{.Config.Image}}' "$PGC")}"
+[ -n "$IMAGE" ] || IMAGE="$(docker compose -f docker/compose.yaml config --no-interpolate --format json 2>/dev/null | jq -r '.services.postgres.image // empty')"
+case "$IMAGE" in *@sha256:*) ;; *) IMAGE="" ;; esac
+: "${IMAGE:?운영 postgres 의 digest 핀을 얻지 못했다 — 반입 트리의 docker/compose.yaml 에서 postgres 의 image: 를 직접 읽는다}" \
+  && echo "복원에 쓸 이미지: $IMAGE" \
+  && ./tools/db-restore.sh /var/lib/bidvector-v2/backups/<백업 디렉터리> bv-restore-check "$IMAGE" restore_check "$LABEL"
 ```
 
-세 갈래를 **사본 compose 프로젝트**로 실측했다(운영 컨테이너는 조회만 했고 멈추지 않았다):
+**대체 원천은 구조로 읽는다.** compose 파일을 `grep` 으로 긁으면 **주석 줄의 옛 핀**이나 **다른 서비스의
+postgres digest** 를 조용히 집는다(아래 변이 표). `config --no-interpolate --format json` 은 env 없는
+셸에서도 서고(그 compose 는 `${VAR:?}` 참조라 보간을 끄는 것이 전제다) 주석·다른 서비스에 무감하다.
+`jq` 가 없거나 값이 **digest 핀 꼴이 아니면** `case` 가 빈 값으로 떨어뜨려 **D 로 간다** — 조용히 태그로
+복원하지 않는다(fail-closed).
 
-| 갈래 | `ps -q` | `ps -aq` | 위 경로 | `ps -q` 를 쓰던 앞 판 |
+**세 줄을 `&&` 로 잇는 것이 D 의 안전을 만든다.** 대화형 셸에서 `${IMAGE:?…}` 는 **그 줄만** 실패하고
+셸은 계속 돌아서, 잇지 않으면 붙여넣은 복원 줄이 **빈 이미지로 돈다**(실측: 잇지 않은 꼴에서 뒤 줄이
+실행된다). `&&` 는 그 단락을 막는다.
+
+네 갈래를 **사본 compose 프로젝트·사본 compose 파일**로 실측했다(운영 컨테이너는 조회만 했고 멈추지
+않았다):
+
+| 갈래 | `ps -q` | `ps -aq` | 위 경로 | 앞 판(`ps -q` + `grep`) |
 |---|---|---|---|---|
 | **A** 운영 postgres 가 도는 중 | 1 | 1 | digest 핀 | digest 핀 |
 | **B** 멈춤 (이 절을 펼 개연이 큰 순간) | **0** | **1** | digest 핀 | **빈 값 — 막다른 길** |
 | **C** 컨테이너가 아예 없음 | 0 | 0 | digest 핀(compose 파일에서) | 빈 값 |
-| **D** 둘 다 없음 | — | — | `${IMAGE:?}` 가 **사유를 말하며 멈춘다**(rc 1) | 빈 값으로 복원을 시작한다 |
+| **D** 둘 다 없음 | — | — | **복원 줄이 돌지 않는다** — 비대화형은 셸이 끝나고(rc 127), 대화형은 `&&` 가 단락시킨다(둘 다 실측) | 빈 값으로 복원을 시작한다 |
 
-A·C 의 값은 운영 컨테이너의 `.Config.Image` 와 **같은 참조**였다.
+A·C 의 값은 운영 컨테이너의 `.Config.Image` 와 **같은 참조**였다. `ps -aq` 가 **둘 이상**을 내는 순간
+(재생성 실패·잔존)에는 `head -1` 이 한 줄로 줄이고, 그래도 비면 C 로 안전하게 퇴화한다.
+
+대체 원천의 변이 실측 — **새 경로는 틀린 값을 내지 않는다**(참값이거나 D 로 떨어진다):
+
+| 사본 compose 의 변이 | 구조 추출(현행) | `grep` 추출(앞 판) |
+|---|---|---|
+| 원본 | 참값 | 참값 |
+| 파일 머리 주석에 옛 핀 | **참값** | **틀린 값**(옛 핀) |
+| digest 를 걷어 태그만 | 빈 값 → D | 빈 값 → D |
+| 앞쪽 다른 서비스에 postgres digest | **빈 값 → D** | **틀린 값**(그 서비스의 digest) |
+| `image:` 바로 윗줄에 주석 처리된 옛 핀 | **참값** | **틀린 값**(옛 핀) |
+| `image:` 값에 따옴표 | 참값 | 참값 |
 
 끝 줄이 「… **전부 일치**」면 그 백업은 성하다(측정 **개수**는 그때 manifest 가 든 수라 문서에 박지 않는다).
 「비교 불가」는 **복원은 성공**이고 표 내용 지문만 옛 꼴이라 재지 않았다는 뜻이다(6B-2 runbook §3).
@@ -500,10 +528,13 @@ docker ps -a --filter "label=bidvector.rehearsal=$LABEL" --format '{{.Names}}' |
 열린다 — 사람 눈이 아니라 술어로 닫는다:
 
 ```bash
-LBL="$(docker inspect -f '{{index .Config.Labels "bidvector.rehearsal"}}' bv-restore-check 2>/dev/null)"
+LBL="$(docker inspect --type container -f '{{index .Config.Labels "bidvector.rehearsal"}}' bv-restore-check 2>/dev/null)"
 if [ -n "$LBL" ]; then docker rm -f -v bv-restore-check
-else echo "리허설 라벨이 없다 — 이 절차의 컨테이너가 아니다. 무엇인지 먼저 본다(지우지 않는다)"; fi
+else echo "리허설 라벨이 없다 — 또는 그 이름의 컨테이너가 없다. 치울 것이 없는 쪽인지 남의 것인지 먼저 본다(지우지 않는다)"; fi
 ```
+
+`--type container` 는 같은 이름의 **이미지·볼륨·네트워크**가 그 조회에 끼어들지 않게 한다
+(`db-restore.sh` 가 같은 조회에 그 겹을 두고 사유를 적어 둔 그대로다).
 
 음성 대조를 실측했다: 같은 이름에 **라벨이 없는** 컨테이너를 두면 이 술어는 **지우지 않고** 그 컨테이너가
 살아남고, 라벨을 붙인 쪽은 지워진다.
@@ -539,8 +570,9 @@ else echo "리허설 라벨이 없다 — 이 절차의 컨테이너가 아니�
 | 조용한 host · 문면 그대로 (**verifier r2 실측**) | 178 초 |
 | 복원 시작 직후 다른 레인 Gradle 겹침 · 문면 그대로 (**verifier r1 실측**) | **232 초** |
 
-같은 일이 **두 배까지** 벌어지고, **부하 순서대로 줄 세워지지도 않는다**(조용한 host 의 문면 그대로가
-부하 중의 변형보다 느렸다). 그래서 어느 한 수를 대표로 쓰지 않고 **2 ~ 4 분**으로 읽는다.
+같은 일이 **두 배까지** 벌어지고, **부하 순서대로 줄 세워지지도 않는다** — 조용한 host 의 문면 그대로
+(**178 초**)가 부하 중의 문면 그대로(**149 초**)보다 느렸다. 그래서 어느 한 수를 대표로 쓰지 않고
+**2 ~ 4 분**으로 읽는다.
 
 **이 수가 재지 않은 것**(복구 전체는 이 둘의 합이고 **앞쪽이 지배할 수 있다**): 사람이 장애를 알아차리는
 시간 · 운영 스택·이미지·env 파일이 이미 제자리에 있다는 전제 · host nginx·인증서·DNS · 다른 host 로의
