@@ -211,7 +211,9 @@ export const CASE_STATE_LABEL: Readonly<Record<string, string>> = {
   DEFERRED: '나중에',
   SKIPPED: '건너뜀',
   DEADLINE_PASSED_UNRECORDED: '마감 지남(미기록)',
-  PRICE_RECEIVED: '투찰가 받음',
+  // M17/17A 계약 갱신 ① — 그 확인을 마친 건의 이름. 기대 글자는 **이 spec 이 적는다**(출하 표를
+  // 들여오면 같은 출처를 자기와 비교한다).
+  PRICE_RECEIVED: '근거 확인함',
   BID_PLANNED: '투찰 예정',
   BID_RECORDED: '투찰 기록됨',
   AWAITING_OPENING: '개찰 대기',
@@ -232,8 +234,11 @@ export const CASE_STATE_LABEL: Readonly<Record<string, string>> = {
 export const CASE_TAB_LABEL: Readonly<Record<string, string>> = {
   WATCHING: '관심',
   DEFERRED: '관심',
-  PRICE_RECEIVED: '투찰가 받음',
-  BID_PLANNED: '투찰가 받음',
+  PRICE_RECEIVED: '근거 확인함',
+  // **M14/14D 뒤로 둘이 갈렸다** — 그 전까지 투찰 예정은 앞 탭에 접혀 있었고 이 표가 그 판에
+  // 멈춰 있었다(이 상태로 탭을 집는 여정이 없어 조용했다). 17A 가 앞 줄의 글자를 바꾸며 함께
+  // 맞춘다 — 두 상태가 같은 탭 이름을 쓰면 뒤 상태의 대조는 영영 거짓이다.
+  BID_PLANNED: '투찰 예정',
   BID_RECORDED: '투찰함',
   AWAITING_OPENING: '개찰 대기',
   OPENED_PROVISIONAL_FIRST: '심사 중',

@@ -165,19 +165,23 @@ test('압축 금액과 정확 금액이 폭에 따라 하나씩만 그려진다'
 });
 
 /**
- * **요약 타일은 좁은 화면에서 줄을 바꾼다**(M14/14F · cr D2 · v M-2).
+ * **요약 타일이 어느 폭에서도 눌리지 않는다**(M14/14F · cr D2 · v M-2 · M17/17A D-4).
  *
- * 앞 판은 타일 넷이 390px 에서 **한 줄에 눌려** 칸 하나가 ≈70px 였고, 「서버가 적격 계수를 내지
- * 않습니다」가 다섯 줄로 쪼개졌다. `flex-wrap` 은 있었지만 타일이 0 까지 줄어들 수 있어 **wrap 이
- * 발화하지 않았다**.
+ * 14F 의 앞 판은 타일 넷이 390px 에서 **한 줄에 눌려** 칸 하나가 ≈70px 였고, 사유 한 줄이 다섯
+ * 줄로 쪼개졌다. `flex-wrap` 은 있었지만 타일이 0 까지 줄어들 수 있어 **wrap 이 발화하지
+ * 않았다**.
  *
  * 그 꼴은 **기존 배치 단언 어디에도 걸리지 않는다** — 줄어드는 flex 자식은 가로로 넘치지도
- * 두 단이 되지도 않는다. 그래서 **상자 좌표**로 줄 수를 센다(클래스 글자로 재면 스타일 변종
- * 하나가 지나간다 — 바로 위 test 가 그 함정을 실측한 자리다).
+ * 두 단이 되지도 않는다. 그래서 **상자 좌표**로 줄 수와 칸 폭을 센다(클래스 글자로 재면 스타일
+ * 변종 하나가 지나간다 — 바로 위 test 가 그 함정을 실측한 자리다).
+ *
+ * **17A 가 타일을 둘로 줄였다**(D-4): 숫자 없이 사유만 들던 둘이 데이터 범위 패널로 내려갔다.
+ * 그래서 두 폭 모두 한 줄이고, **눌림을 막는 축은 그대로 칸의 폭 하한**이다 — 그 하한이 이
+ * test 가 처음부터 재려던 것이고, 줄 수는 그 하한이 서는 방식일 뿐이다.
  *
  * 타일은 **집계 응답이 서면** 그려지므로(건이 0 건이어도 선다) 이 test 는 씨앗을 심지 않는다.
  */
-test('결과 요약 타일이 좁은 화면에서 2×2 로 선다', async ({ page }) => {
+test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async ({ page }) => {
   await signIn(page);
 
   await page.setViewportSize({ ...WIDE });
@@ -187,18 +191,18 @@ test('결과 요약 타일이 좁은 화면에서 2×2 로 선다', async ({ pag
 
   const wide = await measureCells(page, 'results-tiles');
   // **비공허가 비교 앞에 선다** — 칸을 하나도 못 찾으면 아래 줄 세기는 공집합 위에서 참이다.
-  expect(wide.length, '넓은 화면에서 타일 넷이 아니다').toBe(4);
+  expect(wide.length, '넓은 화면에서 타일 둘이 아니다').toBe(2);
   expect(rowCountOf(wide), '넓은 화면에서는 한 줄이다').toBe(1);
 
   await page.setViewportSize({ ...NARROW });
   await page.waitForLoadState('networkidle');
 
   const narrow = await measureCells(page, 'results-tiles');
-  expect(narrow.length, '좁은 화면에서 타일 넷이 아니다').toBe(4);
-  expect(rowCountOf(narrow), '좁은 화면에서 타일이 2×2 로 서지 않았다').toBe(2);
+  expect(narrow.length, '좁은 화면에서 타일 둘이 아니다').toBe(2);
+  expect(rowCountOf(narrow), '좁은 화면에서 타일 둘이 한 줄에 서지 않았다').toBe(1);
   /**
-   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 채 두 줄이 되는 꼴도 2 를 낸다. 그래서 칸의
-   * **폭 하한**도 함께 본다 — 390px 에서 2열이면 한 칸이 적어도 화면의 3분의 1 은 된다.
+   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 **폭
+   * 하한**이 이 단언의 축이다 — 390px 에서 2열이면 한 칸이 적어도 화면의 3분의 1 은 된다.
    */
   const tooNarrow = narrow.filter((one) => one.width < NARROW.width / 3);
   expect(tooNarrow, `좁은 화면에서 타일이 눌렸다: ${JSON.stringify(narrow)}`).toStrictEqual([]);
