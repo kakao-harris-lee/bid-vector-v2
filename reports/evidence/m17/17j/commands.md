@@ -1,0 +1,153 @@
+# M17 / 17J — commands
+
+base `523aa121bbb3d9e76658655e09c817ccf66626ea`. 운영 DB·운영 볼륨·운영 백업 디렉터리에 대한 쓰기 0 ·
+운영 postgres 에 `docker exec` 0 · `/etc`·systemd 무접촉 · `sudo` 0 · 운영 env 파일 값 미접촉.
+운영 백업은 **읽기만** 했고, 컨테이너를 만든 자리는 전부 **버릴 사본**(다른 이름 · `--network none` ·
+끝에 삭제)이다.
+
+## 설계 검토 (구현 전)
+
+- cmd: `_workspace/m17-17j/01_design.md` 작성 — (0) 위협 모델 경계 · (1) 보관 정리 술어는 **구성** ·
+  (2) 우회·오작동 일곱 · (2b) 새 공개 표면 전수 · (3) 과잉·미달
+- 핵심 결과: 지울 수 있는 것을 **여섯 조건의 동시 참**으로 정의하고, app 스택 축의 전제 넷은 두지 않기로
+  판단(어긋나면 「백업이 없는 날」이 되고 postgres 덤프에 닿지 않는다)
+
+## test 먼저 — 가드 단언 RED
+
+- cmd: `./tools/prod-guards-check.sh`(두 스크립트가 **없는** 상태)
+- exit: 2
+- 핵심 결과: `BAD 40` 뒤 추출 원천 부재로 게이트가 **침묵하며** 죽었다 — 그 자리에 판정 불가(`exit 2`)
+  가지를 세우고 다시
+
+## 구현 뒤 — 전건
+
+- cmd: `./tools/prod-guards-check.sh`
+- exit: 0
+- 핵심 결과: `통과 1187 · 어긋남 0`(base 는 1015 — 더한 단언 172)
+
+## 현물 실측 ① — `pg_restore` 로 뜬 것을 읽는 두 걸음
+
+재료는 운영 보관의 2026-12-01 반입 백업 한 벌(**읽기만**). 실행 자리는 `docker run --rm -i
+--network none --entrypoint pg_restore <운영과 같은 digest 핀>` — 서버를 띄우지 않고 `--rm` 이 치운다.
+운영 postgres 에는 손대지 않았다.
+
+- cmd: `--list` 를 온전한 덤프에 · stdin 으로
+- exit: 0
+- 핵심 결과: TOC 302 줄 — **stdin 으로 선다**(아카이브를 컨테이너 안으로 복사할 필요가 없다)
+
+- cmd: `--list` 를 절삭 덤프 넷에(100 B · 100 KB · 1 MB · 200 MB)
+- exit: 1 · 1 · **0** · **0**
+- 핵심 결과: TOC 를 지난 절삭은 **rc 0 에 TOC 302 줄** — 그 걸음만으로는 데이터 구간의 절삭이 보이지 않는다
+
+- cmd: `-f /dev/null` 을 온전한 덤프에
+- exit: 0
+- 핵심 결과: 6 초 — 전수 순차 읽기의 비용
+
+- cmd: `-f /dev/null` 을 절삭 덤프 셋에(1 MB · 200 MB · **한 바이트 모자란 것**)
+- exit: 1 · 1 · 1
+- 핵심 결과: 절삭을 **어디서든** 잡는다 → 읽기 점검을 두 걸음으로 만든 근거
+
+## 현물 실측 ② — compose 호출 꼴 (가드의 가짜가 흉내 내지 않는 축)
+
+- cmd: 복원 점검의 앞 판 꼴(`-f` 셋 + `-p` · 운영 env 없음) 로 `ps -aq postgres`
+- exit: 1
+- 핵심 결과: `${VAR:?}` 보간에서 선다 — 가드는 초록이었다(가짜 `docker` 는 보간을 흉내 내지 않는다).
+  `-p` 하나로 바꿨다
+
+- cmd: `-p` 하나로 `ps -aq postgres`
+- exit: 0
+- 핵심 결과: 운영 postgres 컨테이너 ID 한 줄
+
+- cmd: 백업 래퍼의 꼴(`-f` 셋 + `-p` + `--env-file` + release 태그 export) 로 `ps -q postgres` ·
+  `config --format json | jq -r .name`. **운영 env 파일을 쓰지 않았다** — 템플릿의 키 집합에서 만든
+  자리값 파일로 돌렸다
+- exit: 0 · 0
+- 핵심 결과: 컨테이너 ID 한 줄 · 프로젝트 이름이 운영 덧쓰기의 `name:` 과 같다
+
+## 현물 실측 ③ — 복원 점검이 17G 의 등식 결과를 재현하는가
+
+- cmd: `./tools/prod-restore-check.sh --backup-dir <2026-12-01 반입 백업> --project <운영 프로젝트>`
+- exit: 0
+- 핵심 결과: 끝 줄 「측정 10가지 전부 일치」 · 1 분 52 초(17G 의 2~4 분 띠 안) · 고른 이미지가 운영
+  컨테이너의 digest 핀과 같다
+
+- cmd: 그 뒤 리허설 라벨 컨테이너 계수 · 사본 이름 계수 · 운영 스택 health
+- exit: 0
+- 핵심 결과: 둘 다 **0** · 운영 네 서비스 `healthy` 그대로
+
+## 변이 실측 (바꿔치우기 · 통제군 포함)
+
+정본은 `_workspace/m17-17j/02_impl_report.md` 의 표다. 변이는 전부 **커밋 뒤**에 넣고
+`git status --porcelain` 빈 출력을 먼저 확인했으며, 매 변이 뒤 `git checkout --` 로 되돌리고 되돌림을
+porcelain 으로 다시 확인했다. 넣은 직후 `git diff --numstat` 으로 **바꿔치웠음**(더하기만이 아님)을 쟀다.
+
+- cmd: 라운드 1 — 통제군 1 + 변이 14
+- exit: 0
+- 핵심 결과: 통제군 `exit 0 · BAD 0` · 변이 **11 이 붉고 셋이 초록**(M3 심링크 · M5 정리 자리 ·
+  M14 `--keep` 꼴). **셋 다 단언 쪽 결함**이었다 — 그 셋을 닫은 뒤 전건이 1150 → 1187 이 됐다
+
+- cmd: 라운드 2 — 통제군 1 + 변이 6(앞 라운드의 셋을 **바꿔치우기로** 고친 판 + 새 단언 셋)
+- exit: 0
+- 핵심 결과: 여섯 **전부** 통제군보다 BAD 가 늘었다(델타 +1 · +6 · +4 · +1 · +2 · +2). **절대값이
+  아니라 같은 조건의 통제군과의 델타로 읽는다** — 이 라운드는 다른 레인이 전건 Gradle 을 동시에
+  돌려 통제군 자체가 `BAD 28` 이었다(아래)
+
+- cmd: 그 28 의 정체 — 호스트가 조용해진 뒤 같은 커밋에서 전건 재실행
+- exit: 0
+- 핵심 결과: `통과 1187 · 어긋남 0`. 28 은 전부 **신호 경로 단언**(`setsid` + 그룹 kill 의 타이밍)이고
+  이 slice 가 더한 축이 아니다 — **그 가드는 부하에 민감하다**(기존 성질 · 보고에 등재)
+
+## 게이트 등재본
+
+- cmd: `config/quality/runbook-prod-path-lines.txt` 를 **게이트 자신의 추출 파이프라인**으로 재생성
+  (펜스 토글 awk → 경로 필터 → 공백 정규화 → `LC_ALL=C sort`)
+- exit: 0
+- 핵심 결과: 66 → 72 줄(새 7 · 사라진 1) — 손으로 적은 줄 0
+
+- cmd: 비밀값 스캔 — `grep -rniE -f config/quality/leak-patterns.txt reports/evidence/m17/17j docs/runbook/m7-7f-production.md tools/prod-backup.sh tools/prod-restore-check.sh`
+- exit: 1
+- 핵심 결과: 일치 0
+
+## acceptance (계약의 셋)
+
+- cmd: `./tools/prod-guards-check.sh`
+- exit: 0
+- 핵심 결과: `통과 1187 · 어긋남 0`
+
+- cmd: `bash -n tools/prod-backup.sh tools/prod-restore-check.sh tools/prod-env.sh tools/prod-guards-check.sh tools/db-backup.sh tools/db-restore.sh`
+- exit: 0
+- 핵심 결과: 여섯 파일 구문 오류 0
+
+- cmd: `./gradlew check`(빌드 자리 래퍼 경유 · `--no-daemon`)
+- exit: 0
+- 핵심 결과: `BUILD SUCCESSFUL` · 433 actionable tasks(278 executed · 155 from cache) ·
+  `:leakPatternGate` 실행(UP-TO-DATE 아님) · 38m47s(다른 레인의 전건 Gradle 과 겹친 시간이다)
+
+## rollback 실측
+
+정본은 `rollback.md` 의 표다. 버릴 clone 에서 ①~⑥ 을 끝까지 돌렸고 **`write-tree` 가 base tree 와
+같다**(바이트 동일).
+
+- cmd: `git restore --source=<base> --staged --worktree -- <in_scope 여덟 경로>` → ①~⑥
+- exit: 0
+- 핵심 결과: D 3 · M 5 · base diff 0 줄 · 트리 해시 동일 · 되돌린 트리의 가드 `통과 1015 · 어긋남 0` ·
+  되돌린 트리의 `./gradlew check` `BUILD SUCCESSFUL`
+
+## 빌드 자리와 호스트 점검
+
+- cmd: 빌드 전 **별도 호출** 셋 — `pgrep -a java | command grep -e gradle-wrapper.jar -e
+  GradleWorkerMain` · `free -m` · `ps -eo pid,rss,args --sort=-rss | head`
+- exit: 1 · 0 · 0
+- 핵심 결과: 내 빌드 시작 시점에 다른 Gradle 0 · available 18 GB · swap free 5.1 GB(둘 다 문턱 위).
+  빌드 중에 다른 레인이 자리를 하나 더 잡아 available 이 5.2 GB 까지 내려갔으나 swap free 는 4.8 GB
+  로 유지됐고 OOM 은 없었다
+
+- cmd: 빌드 뒤 잔존 확인 — `pgrep -af GradleDaemon` · `pgrep -af gradle-wrapper.jar` ·
+  `docker ps -aq --filter label=bidvector.rehearsal`
+- exit: 1 · 1 · 0
+- 핵심 결과: 셋 다 **0** — daemon·wrapper·사본 컨테이너 잔존 없음
+
+- cmd: 운영 타이머 창 확인 — `systemctl list-timers 'bidvector-*'`
+- exit: 0
+- 핵심 결과: 사본 컨테이너는 00:30 타이머가 끝난 뒤(01:58)에만 띄웠고, 두 Gradle 은 05:30 앞 20 분
+  (05:10) **전에** 끝냈다(05:00)
