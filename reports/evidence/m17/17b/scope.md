@@ -139,6 +139,19 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
   뒤 걸음이다.
 - **E-10 fixture.** 운영 자료로는 회귀를 못 잡는 표본 둘을 심는다 — 저장 꼴이 정규형과 다른 칸
   (앞뒤 공백·대소문자) · 조립 경계를 넘는 낱말. 각각 「순진한 술어로 바꾸면 붉다」를 변이로 보인다.
+- **E-12 in_scope 확장 (2026-12-02, 레인 요청 · 팀장 승인).** E-5 의 「마침 줄이 두 수를 싣는다」가
+  `EvaluateCandidatesUseCase.evaluate()` 의 반환을 넓히고, 그 반환을 받는 자리가 in_scope 밖에 있다. 더한다:
+  `app/src/main/kotlin/bidvector/app/evaluation/EvaluationCommitLines.kt` · `EvaluationCommitRunner.kt`
+  (마침 줄에 `scanned=` 한 칸과 그 누적) · `app/src/main/kotlin/bidvector/app/http/EvaluationDryRunController.kt` ·
+  `BidPriceRequestController.kt` · `app/src/main/kotlin/bidvector/app/wiring/BidPriceRequestFactory.kt`
+  (호출부 적응뿐 — **HTTP 응답의 꼴·값은 바꾸지 않는다**). 마침 줄의 꼴이 바뀌므로 그 줄을 읽는 자리
+  (runbook 의 측정 명령 · `tools/` 의 래퍼·가드)를 전수해 함께 맞춘다 — 기존 칸의 이름·순서는 두고 칸을
+  더하기만 한다.
+- **E-13 E-2 의 정밀화 (레인 실측).** 접기는 `lower()` 가 아니라 도메인의 접기와 같은 사상(ASCII 대문자
+  26 자만 내림)으로 하고, 도메인이 유니코드 전수 소문자화를 거는 칸(`business_category_code`)은 칸이
+  순수 ASCII 가 아니면 **무조건 남긴다**. 하중을 지는 것은 이 칸측 가드이고 낱말측 안전 집합은 둘째 겹이다.
+  칸의 도메인측 정규화가 (항등 · 양끝 깎기 · 그 접기)뿐이라는 전제는 칸마다 test 로 잠근다 — 그 전제가
+  깨지는 날 붉어야 한다.
 - **E-11 신설 OPEN.** 기초금액 과세 구분이 전건 `UNKNOWN` 이라 예산 축이 아무것도 판정하지 못한다(예산
   한계를 설정하면 후보가 전건 탈락한다) — 수집 쪽 결함이라 이 slice 는 고치지 않고 `capability-map.md` 에
   OPEN 으로 등재한다.
