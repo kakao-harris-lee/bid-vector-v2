@@ -3023,7 +3023,7 @@ echo "== runbook — ExecStopPost 가 조건 없이 돌지 않는가"
 # 넓히고 **개수 등식은 그대로** 둔다 — 새 unit 이 조건 없는 줄을 들고 들어오면 그 등식이 깨진다.
 # 러너 이름 집합도 함께 센다(꼬리를 `.*` 로 열면 아무 이름이나 통과해 등식이 공허해진다).
 RB=docs/runbook/m7-7f-production.md
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-promote)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -3040,10 +3040,13 @@ fi
 # 집어, 개찰 갈래 두 unit 이 **같은 이름 하나**로 보였다(그 꼴이면 둘 중 하나의 줄을 지워도 집합이
 # 그대로다). 접미 어휘를 `[a-z-]+` 로 넓혀 둘을 가른다.
 esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-run-[a-z-]+' | sed 's/.*-app-run-//' | sort -u | tr '\n' ' ')"
-if [ "$esp_names" = "collection evaluation opening-collection opening-promote relay sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 러너 여섯의 **서로 다른** 일회 이름을 지운다(${esp_names})"
+# **일곱째가 생겼다**(M16/16A1b) — 개찰 수집 unit 이 띄우는 일회 컨테이너가 둘이다(선행 공고 목록과
+# 개찰 수집). 선행 쪽도 **서비스 키를 받은** 컨테이너라 신호로 끝난 run 이 그것을 남기면 다음 run 이
+# 잔존에서 선다 — 그 unit 의 `ExecStopPost` 가 둘을 각각 지운다.
+if [ "$esp_names" = "collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 일곱을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, opening-collection, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
