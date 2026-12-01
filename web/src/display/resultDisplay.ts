@@ -128,8 +128,8 @@ export const RESULT_PENDING_SLOTS: readonly PendingSlot[] = [
   },
   {
     id: 'floor-position-median',
-    label: '하한 대비 위치 가운뎃값',
-    why: '내 투찰가가 하한에서 얼마나 떨어졌는지의 가운뎃값 — 지금은 집계하지 않습니다',
+    label: '하한 대비 위치 중앙값',
+    why: '내 투찰가가 하한에서 얼마나 떨어졌는지의 중앙값 — 지금은 집계하지 않습니다',
     kind: 'PERMANENT',
   },
 ];

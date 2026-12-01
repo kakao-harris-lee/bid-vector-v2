@@ -148,14 +148,19 @@ describe('E 의 데이터 범위 자리 (D-7E3a-3 → M7/7E-3b → M17/17A)', ()
     }
   });
 
-  /** 한 행의 라벨과 사유가 같은 개념을 **두 낱말**로 부르지 않는다(r2 cr ③). */
-  it('라벨과 사유가 같은 낱말을 쓴다 — 가운뎃값', () => {
+  /**
+   * 한 행의 라벨과 사유가 같은 개념을 **두 낱말**로 부르지 않는다(r2 cr ③).
+   *
+   * **낱말은 「중앙값」이다**(팀장 결정 2026-12-01): 목표 디자인이 와이어프레임(D-UX-4)이고 그
+   * 어휘가 그쪽이다. cr ③ 이 요구한 것은 **한 낱말로 통일**이지 어느 쪽인지가 아니었다.
+   */
+  it('라벨과 사유가 같은 낱말을 쓴다 — 중앙값', () => {
     const slot = RESULT_PENDING_SLOTS.find((one) => one.id === 'floor-position-median');
     expect(slot, '그 자리가 없다 — 이 단언이 공허하다').toBeDefined();
-    expect(slot!.label).toContain('가운뎃값');
-    expect(slot!.why).toContain('가운뎃값');
+    expect(slot!.label).toContain('중앙값');
+    expect(slot!.why).toContain('중앙값');
     for (const other of RESULT_PENDING_SLOTS) {
-      expect(`${other.label} ${other.why}`, `${other.id}: 「중앙값」이 남았다`).not.toContain('중앙값');
+      expect(`${other.label} ${other.why}`, `${other.id}: 「가운뎃값」이 섞였다`).not.toContain('가운뎃값');
     }
   });
 
