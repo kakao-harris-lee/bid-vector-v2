@@ -10,7 +10,8 @@ in_scope:
   - web/src/screens/            # 사전을 읽는 화면 · 결과 화면의 요약 타일
   - web/e2e/                    # 옛 문구에 묶인 locator 가 있으면
   - docs/usecase/               # 캡처·manifest 가 바뀌면
-  - web/config/ web/gate-tests.properties   # 새 test 파일의 등재가 필요하면(자리는 레인이 실측해 적는다)
+  - web/config/                 # 새 test 파일의 등재가 필요하면(등재본은 web/config/gate-tests.txt)
+  - web/scripts/                # 옛 이름 회귀 게이트의 소스 층을 넓힐 때
   - reports/evidence/m17/17a/
 out_of_scope:
   - openapi/** 와 web/src/api/generated/** — 계약의 설명 문자열에도 옛 이름이 있으나 이 slice 는 건드리지 않는다
@@ -44,6 +45,18 @@ rollback: reports/evidence/m17/17a/rollback.md
   없으면 접힌 한 블록)로 모은다. 「이 집계는 현재 제공하지 않습니다」가 요약 자리의 절반을 차지하지 않게 한다.
 - **D-5 거동 0.** 요청·응답·상태 전이·라우팅 무변경. 증인은 앞·뒤 캡처 대조와 여정 e2e 다. locator 는 testId
   로 잡는다(문구에 묶인 locator 는 이 slice 에서 testId 로 옮긴다).
+
+## 계약 갱신 ① (2026-12-01, 리뷰 r1 뒤 팀장)
+
+- **D-1 을 넓힌다 — 상태 이름과 타임라인 명령도 같은 기능의 이름이다.** 입찰함 탭 「투찰가 받음」은 모든
+  운영자에게 늘 보이고(오늘 건수는 언제나 0 이다 — 그 전이를 부르는 출하 경로가 없다) 버튼의 새 이름과 한
+  행동을 두 이름으로 부른다. 두 리뷰가 독립으로 이것을 가장 어긋난 자리로 들었다. 탭·상태 라벨은
+  「근거 확인함」, 타임라인 명령은 「자격·하한 근거 받음」으로 바꾼다 — 사전에서 나오게 한다. 워크시트의
+  「투찰가」 카드 제목(운영자가 직접 적는 금액의 자리)과 「투찰가 3안」 절 제목(아직 산출하지 않는 값의
+  이름)은 **남긴다**. wire 의 enum·testId·라우팅은 그대로다(거동 0 유지).
+- **in_scope 정정** — `web/gate-tests.properties` 는 없는 경로다. 실제 등재본은 `web/config/gate-tests.txt` 이고
+  이미 in_scope 의 `web/config/` 안이다.
+- **in_scope 추가** — `web/scripts/`(옛 이름 회귀 게이트의 소스 층을 넓힐 때).
 
 ## 하네스 레인 변경
 
