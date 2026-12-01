@@ -1,6 +1,6 @@
 # M16 / 16A1b — 되돌림
 
-실측 HEAD: `c3729392b` (수정 라운드 2 뒤의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
+실측 HEAD: `a8ebf2ff1` (문서·장부 일괄 뒤의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
 복원 원천(base): `ccc94276ce786659d59bd442d4af626bd5b4c08b`
 
 **전제: 이 slice 는 아직 main 에 없다.** 그래서 복원 원천은 **착수 base** 다(병합한 main SHA 가 아니다 —
@@ -109,16 +109,17 @@ git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/runbook
 | # | 재는 것 | 결과 |
 |---|---|---|
 | ① | 복원 명령의 종료 코드 | **0** |
-| ② | `git diff --name-status <base>..<실측 HEAD>` 의 D/M 수 | 복원 뒤 `git status --porcelain` 이 **D 1 · M 12** |
+| ② | `git diff --name-status <base>..<실측 HEAD>` 의 A/M 수 | 복원 뒤 `git status --porcelain` 의 **D 수 = 그 A 수 · M 수 = 그 M 수**(수를 적지 않는 것은 라운드마다 신설 파일이 늘어 낡기 때문이다 — 등식은 늘어도 선다) |
 | ③ | 복원 뒤 `git diff <base> -- <복원 경로들>` | **0 줄**(비어 있다) |
-| ④⑤ | 복원 트리의 compile·test | **트리 동일성으로 갈음한다** — 이 복원 트리는 앞 라운드에서 `./gradlew --no-daemon --continue check` 를 **직접 돌려** `BUILD SUCCESSFUL`(433 중 278 실행)을 낸 트리와 `git write-tree` 가 같은 해시다. 갈음의 유일한 허용 근거가 그것이고(「HEAD 가 초록이다」도 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
-| ⑥ | 이 slice 가 닿은 게이트 | `./tools/prod-guards-check.sh` **exit 0 · 통과 828 · 어긋남 0** — **앞 판(16A)의 수 그대로다** — 이 slice 가 더한 단언이 하나도 남지 않았다는 뜻이고, 그것이 복원이 완결됐다는 증인이다. 더한 수는 손으로 적지 않는다(`commands.md` 의 두 가드 실행 결과의 차가 그 수다) |
+| ④⑤⑥ | 복원 트리의 compile·test·게이트 | **트리 동일성으로 갈음한다** — 복원 트리의 `git write-tree` 가 `git rev-parse <base>^{tree}` 와 **같은 해시**이고, 그 트리에서 `./gradlew --no-daemon --continue check`(`BUILD SUCCESSFUL` · 433 중 278 **실행**)와 `./tools/prod-guards-check.sh`(**exit 0 · 어긋남 0 · 통과 수가 16A 판 그대로** — 이 slice 가 더한 단언이 하나도 남지 않았다는 뜻이다)를 **직접 돌린 것**이 그 해시의 트리다. 갈음의 유일한 허용 근거가 트리 동일성이고(「HEAD 가 초록이다」도 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다. 가드의 두 수는 손으로 적지 않는다(`commands.md` 의 두 실행 결과의 차가 이 slice 가 더한 수다) |
 
 **가장 센 증인은 트리 동일성이다**: 복원 뒤 `git write-tree` 가 `git rev-parse <base>^{tree}` 와
 **같은 해시**다. 즉 되돌린 트리는 base 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다.
-그래서 ④⑤⑥ 의 결과는 base(= main 의 병합 커밋, CI 초록)에서 그대로 옮겨도 되지만 **옮기지 않고 직접
-돌렸다** — 「HEAD 가 초록이다」는 갈음 근거가 아니고 Gradle 의 `FROM-CACHE` 도 실행의 증거가 아니기
-때문이다(위 433 중 278 이 실제 실행이다).
+**라운드마다 다시 재는 것은 ①②③ 이다** — 산출물 커밋이 늘면 되돌릴 것이 늘기 때문이다. ④⑤⑥ 은
+그 세 걸음이 **같은 해시의 트리**를 내는 한 다시 돌리지 않는다. 그 트리에서 `check` 와 가드를 **직접
+돌린** 라운드가 있고(위 433 중 278 이 실제 실행이다), 트리가 바이트로 같으면 결과도 같다. 「HEAD 가
+초록이다」는 갈음 근거가 아니고 Gradle 의 `FROM-CACHE` 도 실행의 증거가 아니다 — 갈음을 여는 것은
+**트리 해시의 일치 하나뿐**이고, 그 일치가 깨지는 라운드에서는 ④⑤⑥ 을 다시 돌린다.
 
 복원 트리에서 `ml-engine` 의 test 를 따로 돌리지 않은 사유는 **그 하위 트리가 base 의 것과 해시로
 같다**는 것이다(전체 트리 동일성의 부분). 그 자리는 갈음이 허용되는 유일한 꼴이다.
