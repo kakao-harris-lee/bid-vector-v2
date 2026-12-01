@@ -2693,6 +2693,13 @@ _expect_rc 0 "개찰수집 — 거르기를 켜지 않은 호출은 그대로 �
 _op_argv_seq_check '개찰수집(거르기 꺼짐)' "$(_op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 off)"
 _expect_no_log 'detail-prefilter' "개찰수집 — 꺼진 호출은 켜는 인자를 **싣지 않는다**(=false 도 아니다 — argv 가 앞 판과 같다)"
 _expect_no_log 'bidvector.collection.mode=once' "개찰수집 — 꺼진 호출은 선행 공고 목록을 **부르지 않는다**"
+# **주입한 「지금」은 요약 줄에 흔적을 남긴다**(승격 래퍼의 `BIDVECTOR_MEMINFO` 와 같은 축 · cr r2 B-R2-1).
+# 그 env 는 운영 unit 이 주지 않고 호출자의 프로세스 env 로만 들어오지만, **마감 판정 하나가 셸 env 로
+# 바뀌는** 통로다 — 가짜 시계로 시간을 잰 run 이 journald 에 아무 흔적을 남기지 않으면 나중에 그 run 의
+# 판정을 되짚을 수 없다. 이 가드의 모든 run 이 그것을 주입하므로 **그 자리가 양성**이다. 반대 갈래
+# (기본값이면 적지 않는다)는 재지 않는다 — 재려면 실제 시계로 돌아야 하고 그러면 가드가 호출된 시각에
+# 답을 바꾼다(vr r1 F2 가 끊은 그 의존이다). 그 갈래가 잃는 것은 매 run 의 상수 한 칸이다.
+_expect_text "지금 ${OP_NOW_0030}\(주입됨\)" "개찰수집 — 주입한 「지금」을 쓴 run 은 요약 줄에 그 값을 남긴다"
 if [ ! -e "$OP_NOTICE_BRANCH" ]; then
   _ok "개찰수집 — 꺼진 호출은 선행 갈래 디렉터리를 만들지 않는다"
 else
