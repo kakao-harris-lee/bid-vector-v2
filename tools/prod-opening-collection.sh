@@ -317,6 +317,11 @@ _opening_time_left_for_week() { # <주> → 0 이면 시작해도 된다 · 1 �
   # 조용히 미루는 꼴이고, 가장 흔한 경로가 가장 조용히 깨진다(승격 래퍼의 같은 주석과 같은 함정이다).
   if _notice_stage_due "$1"; then budget=$(( budget + NOTICE_REMAIN )); fi
   local need=$(( budget * OPENING_SEC_PER_CALL ))
+  # **요구가 0 이면 시간은 묻지 않는다**(cr r2 L-2). 남은 몫이 0 인 주는 호출을 내지 않으므로 마감과
+  # 무관하고, 그대로 두면 마감이 지난 자리에서 `finish = now > 마감` 이라 **마감 갈래**로 가서
+  # 「마감까지 **-N 분** 남았는데 남은 몫 0 호출은 약 0 분이 든다」는 줄을 낸다 — 운영자가 읽는 줄이고
+  # §15.9 의 분류가 「하루 몫」이 아니라 「마감」으로 간다. 그 주는 바로 뒤의 예산 판정이 받는다.
+  [ "$need" -gt 0 ] || return 0
   local now
   now="$(_opening_now)"
   local finish=$(( now + need ))
