@@ -1,0 +1,126 @@
+-- M17/17F — **표본 창과 축 채움률**(17F scope D-6 이 16B 와 나눈 「질의 바닥」).
+--
+-- 17F 의 칸 표가 아니라 그 **밑에 깔리는 수**다: 표본이 어느 창에서 왔는가, 칸을 나누는 축
+-- (업무구분 · 공고유형 · 낙찰방법명)이 얼마나 채워져 있는가. 16B(표본 충족 계기판)가 쓸 수가
+-- 여기 있다 — 16B 는 이 파일을 다시 쓰고 `policy-pack-census.sql` 을 베끼지 않는다.
+--
+-- 쓰기 0. 조달청 호출 0. 계정 표(사용자 · 전략 · 입찰함) 0 — 이 파일이 읽는 표는
+-- `notice` · `raw_observation` · `collection_run` 셋뿐이다.
+--
+-- 출력은 markdown 표 줄이다(`|` 구분). 수를 손으로 옮겨 적지 않기 위해서다 — 산출물 문서의
+-- 표는 이 출력 그대로다.
+BEGIN READ ONLY;
+
+-- 운영 타이머(공고 수집 07:10 · 13:10, 개찰 수집 00:30, 승격 05:30, 평가 07:35)를 긴 질의가
+-- 막지 않게 한다. 넘으면 **답을 내지 않고 죽는다** — 조용히 일부만 세는 것보다 낫다.
+SET LOCAL statement_timeout = '180s';
+SET LOCAL idle_in_transaction_session_timeout = '60s';
+
+-- ── 창 가르기 ────────────────────────────────────────────────────────────────
+-- 「운영 수집 창」의 시작은 **손으로 고른 날짜가 아니라** 공고 목록 수집 회계의 첫 run 이다
+-- (`collection_run.started_at`, `source_endpoint = 'NOTICE_LIST'`). 그 전에 들어온 공고 행은
+-- 운영 주기가 넣은 것이 아니다(M6/6G 표본 이관분) — 17F scope D-5 가 섞지 말라고 한 그 구분이다.
+
+WITH oper AS (
+  SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+),
+n AS (
+  SELECT notice.*,
+         (notice.created_at >= (SELECT from_at FROM oper)) AS in_oper
+    FROM notice
+)
+SELECT line FROM (
+  SELECT 0 AS ord, 0 AS sub, '| 항목 | 값 |' AS line
+  UNION ALL SELECT 0, 1, '|---|---|'
+  UNION ALL SELECT 0, 2, format('| 스냅숏 시각(KST) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
+  UNION ALL SELECT 0, 3, format('| 운영 수집 창 시작(KST) | %s |',
+                                coalesce(to_char((SELECT from_at FROM oper) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'), '(공고 목록 수집 회계 없음)'))
+  UNION ALL SELECT 0, 4, format('| 공고 행 수(전체) | %s |', (SELECT count(*) FROM n))
+  UNION ALL SELECT 0, 5, format('| 공고 행 수(운영 창) | %s |', (SELECT count(*) FROM n WHERE in_oper))
+  UNION ALL SELECT 0, 6, format('| 공고 행 수(운영 창 이전 = 6G 표본 이관분) | %s |', (SELECT count(*) FROM n WHERE NOT in_oper))
+  UNION ALL SELECT 0, 7, format('| 운영 창 길이(일) | %s |',
+                                round(extract(epoch FROM (now() - (SELECT from_at FROM oper))) / 86400.0, 2))
+  UNION ALL SELECT 0, 8, format('| 운영 창 공고 수의 주 환산(창이 한 주보다 짧으면 외삽이다) | %s |',
+                                round((SELECT count(*) FROM n WHERE in_oper)
+                                      / nullif(extract(epoch FROM (now() - (SELECT from_at FROM oper))) / 604800.0, 0), 1))
+  ORDER BY ord, sub
+) t;
+
+SELECT '';
+SELECT '### 창 × 업무구분';
+SELECT '';
+
+WITH oper AS (
+  SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+),
+n AS (
+  SELECT notice.*, (notice.created_at >= (SELECT from_at FROM oper)) AS in_oper FROM notice
+),
+g AS (
+  SELECT CASE WHEN in_oper THEN '운영 수집' ELSE '6G 표본 이관' END AS win,
+         business_division AS div,
+         count(*) AS cnt,
+         count(*) FILTER (WHERE business_category_code IS NOT NULL) AS cat,
+         count(*) FILTER (WHERE service_division IS NOT NULL) AS svc,
+         count(*) FILTER (WHERE main_construction_type IS NOT NULL) AS cns
+    FROM n GROUP BY 1, 2
+)
+SELECT line FROM (
+  SELECT 0 AS ord, '' AS k1, '' AS k2, '| 창 | 업무구분 | 공고 수 | 업종 코드 있음 | 용역구분 있음 | 주공종 있음 |' AS line
+  UNION ALL SELECT 1, '', '', '|---|---|---:|---:|---:|---:|'
+  UNION ALL
+  SELECT 2, win, div,
+         format('| %s | %s | %s | %s (%s%%) | %s (%s%%) | %s (%s%%) |',
+                win, div, cnt,
+                cat, round(100.0 * cat / cnt, 1),
+                svc, round(100.0 * svc / cnt, 1),
+                cns, round(100.0 * cns / cnt, 1))
+    FROM g
+  ORDER BY ord, k1, k2
+) t;
+
+SELECT '';
+SELECT '### 칸을 나누는 축의 원문 채움률 (공고 목록 원문, 공고마다 가장 늦은 걷기)';
+SELECT '';
+
+-- 「가장 늦은 걷기」의 규칙은 출하 어댑터(`JdbcAwardMethodSource` 의 `LatestWalk.winsOver`)와
+-- 같다: 늦은 `observed_at` 이 이기고, 같으면 **먼저 적재된** 행, 그래도 같으면 작은 관측 키다.
+-- 어댑터는 번호·차수를 도메인 규칙으로 접은 뒤 맞대고 이 질의는 원문 그대로 맞댄다 —
+-- 그 차이가 이 스냅숏에서 0 인지는 `policy-pack-census.sql` 의 항등식 줄이 잰다.
+WITH lw AS MATERIALIZED (
+  SELECT DISTINCT ON (r.payload_fields ->> 'bidNtceNo', r.payload_fields ->> 'bidNtceOrd')
+         r.payload_fields ->> 'bidNtceNo'  AS no,
+         r.payload_fields ->> 'bidNtceOrd' AS ord,
+         r.payload_fields                  AS pf
+    FROM raw_observation r
+   WHERE r.source_endpoint = 'NOTICE_LIST'
+     AND r.payload_fields ->> 'bidNtceNo' IS NOT NULL
+   ORDER BY r.payload_fields ->> 'bidNtceNo', r.payload_fields ->> 'bidNtceOrd',
+            r.observed_at DESC, r.inserted_at ASC, r.observation_key ASC
+),
+k AS (
+  SELECT v.key,
+         count(*) FILTER (WHERE lw.pf ? v.key)                                AS present,
+         count(*) FILTER (WHERE btrim(coalesce(lw.pf ->> v.key, '')) <> '')   AS nonblank,
+         count(*)                                                            AS total
+         -- 비율의 분모는 **키가 있는 행**이다. 업무 대분류마다 응답 항목이 다르므로(공사에만
+         -- `mainCnsttyNm`, 용역에만 `srvceDivNm`) 전체를 분모로 쓰면 「그 업무에서 얼마나
+         -- 채워지는가」가 아니라 「전체에서 그 업무가 얼마인가」가 섞여 나온다.
+    FROM lw,
+         LATERAL (VALUES ('sucsfbidMthdNm'), ('sucsfbidMthdCd'), ('prearngPrceDcsnMthdNm'),
+                         ('srvceDivNm'), ('mainCnsttyNm'), ('pubPrcrmntClsfcNo'),
+                         ('presmptPrce'), ('sucsfbidLwltRate'), ('bdgtAmt'), ('asignBdgtAmt'),
+                         ('cnstrtnAbltyEvlAmtList'), ('bidClseDt'), ('opengDt')) AS v(key)
+   GROUP BY v.key
+)
+SELECT line FROM (
+  SELECT 0 AS ord, '' AS k1, '| 원문 키 | 전체 행 | 키 있음 | 값 비어 있지 않음 | 키 있는 행 중 비공백 |' AS line
+  UNION ALL SELECT 1, '', '|---|---:|---:|---:|---:|'
+  UNION ALL
+  SELECT 2, key, format('| `%s` | %s | %s | %s | %s%% |', key, total, present, nonblank,
+                        round(100.0 * nonblank / nullif(present, 0), 1))
+    FROM k
+  ORDER BY ord, k1
+) t;
+
+COMMIT;
