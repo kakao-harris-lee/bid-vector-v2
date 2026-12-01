@@ -111,13 +111,16 @@ ml-engine job 의 명령을 따로 돌리지 않은 사유: 위 OCC 가 그 job 
 
 ## clean-tree
 
-- cmd: `git status --porcelain -- <in_scope 경로 개별 인자>`
+- cmd: `git status --porcelain -- <in_scope 경로 개별 인자>` (evidence 커밋 `274e89b44` 뒤)
 - exit: 0
-- 핵심 결과: _(evidence 커밋 뒤 빈 출력 · 양성 대조는 아래)_
+- 핵심 결과: **빈 출력**. 경로는 개별 인자로 넘겼다 — 목록을 변수 하나에 담으면 pathspec 이 하나가 되어
+  아무것도 매치하지 않고 「결과 없음·exit 0」이 된다(더러운 트리와 구별되지 않는다).
 
-- cmd: 양성 대조 — in_scope 파일 하나에 비파괴로 줄을 더하고 같은 명령을 돌린 뒤 `head -n <원래 줄 수>` 로 절삭
+- cmd: 양성 대조 — in_scope 파일 하나(`config/quality/award-method-prefilter.properties`)에 주석 한 줄을
+  더하고 같은 명령을 돌린 뒤 `head -n <원래 줄 수>` 로 절삭
 - exit: 0
-- 핵심 결과: _(아래)_ · `git checkout --` 을 쓰지 않는다(그 파일의 미커밋 편집 전부를 되돌린다).
+- 핵심 결과: 더한 동안 그 파일이 `M` 으로 **잡히고**, 절삭 뒤 다시 빈 출력이다 — 위 음성이 공허하지 않다.
+  되돌림에 `git checkout --` 을 쓰지 않았다(그 파일의 미커밋 편집 전부를 되돌린다).
 
 ## rollback 실측
 
