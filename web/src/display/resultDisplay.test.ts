@@ -125,21 +125,37 @@ describe('E 의 데이터 범위 자리 (D-7E3a-3 → M7/7E-3b → M17/17A)', ()
   });
 
   /**
-   * **사유가 배지의 말을 되풀이하지 않는다**(M17/17A r1 cr ⑤).
+   * **사유 넷이 한 틀이다**(M17/17A r1 cr ⑤ · r2 cr ②③④ · vr L-1).
    *
-   * 앞 판은 제목(「아직 없는 자리」) · 배지(「지금은 없음」) · 사유(「지금은 제공하지 않습니다」)
-   * **셋**이 같은 말을 했다. 17A 가 제목을 걷었고 이 단언이 남은 하나를 닫는다 — 부재는 배지가
-   * 들고 사유는 **그 자리가 무엇인지**를 말한다. 자리가 늘 때마다 같은 되풀이가 따라오던 꼴을
-   * 구조로 막는 자리이기도 하다(요약에서 내려온 둘이 그 되풀이를 두 줄 더 만들었다).
+   * r1 은 되풀이(제목·배지·사유가 한 말)를 걷으려고 사유에서 부재를 **빼** 그 자리가 무엇인지만
+   * 말하게 했다. 그러자 틀이 둘로 갈렸다 — 앞 둘은 자리·조건을 말하고 뒤 둘은 값을 정의해서,
+   * 배지를 놓친 눈에는 **값이 있는 지표의 설명**으로 읽혔다.
+   *
+   * r2 의 틀은 **「무엇인지 — 지금은 …지 않습니다」** 하나다. 부재를 사유 **안에서** 말하므로
+   * 옅은 회색 배지에 기대지 않고, 머리 쪽이 그 자리가 무엇인지를 말하므로 되풀이도 아니다.
+   * 머리에 「지금은」이 없다는 단언이 「배지 문장을 통째로 베끼는」 되돌림을 막는다.
    */
-  it('사유가 배지를 되풀이하지 않고 그 자리가 무엇인지 말한다', () => {
+  it('사유 넷이 한 틀이다 — 무엇인지 말하고 그 안에서 부재를 말한다', () => {
     expect(RESULT_PENDING_SLOTS.length, '자리가 0 이면 이 단언이 공허하다').toBeGreaterThan(0);
     for (const slot of RESULT_PENDING_SLOTS) {
-      // 비공허: 사유가 비면 아래 부재 단언이 거저 참이다.
-      expect(slot.why.length, `${slot.id}: 사유가 비었다`).toBeGreaterThan(0);
-      for (const echoed of ['지금은', '제공하지 않습니다']) {
-        expect(slot.why, `${slot.id}: 사유가 배지의 말을 되풀이한다`).not.toContain(echoed);
-      }
+      const parts = slot.why.split(' — ');
+      expect(parts.length, `${slot.id}: 사유가 「무엇인지 — 부재」 두 쪽이 아니다`).toBe(2);
+      const [what, absence] = parts as [string, string];
+      expect(what.trim().length, `${slot.id}: 그 자리가 무엇인지 말하지 않는다`).toBeGreaterThan(0);
+      expect(what, `${slot.id}: 머리가 배지의 말을 되풀이한다`).not.toContain('지금은');
+      expect(absence, `${slot.id}: 사유 안에서 부재를 말하지 않는다`).toContain('지금은');
+      expect(absence, `${slot.id}: 부재를 「…지 않습니다」로 맺지 않는다`).toMatch(/지 않습니다$/u);
+    }
+  });
+
+  /** 한 행의 라벨과 사유가 같은 개념을 **두 낱말**로 부르지 않는다(r2 cr ③). */
+  it('라벨과 사유가 같은 낱말을 쓴다 — 가운뎃값', () => {
+    const slot = RESULT_PENDING_SLOTS.find((one) => one.id === 'floor-position-median');
+    expect(slot, '그 자리가 없다 — 이 단언이 공허하다').toBeDefined();
+    expect(slot!.label).toContain('가운뎃값');
+    expect(slot!.why).toContain('가운뎃값');
+    for (const other of RESULT_PENDING_SLOTS) {
+      expect(`${other.label} ${other.why}`, `${other.id}: 「중앙값」이 남았다`).not.toContain('중앙값');
     }
   });
 

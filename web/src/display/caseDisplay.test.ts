@@ -16,7 +16,7 @@ import {
 import {
   GROUNDS_CHECK_NAME,
   GROUNDS_CHECKED_STATE_NAME,
-  GROUNDS_RECEIVED_COMMAND_NAME,
+  GROUNDS_CHECKED_COMMAND_NAME,
 } from './featureNames';
 import { displayOrUnknown } from './stateDisplay';
 
@@ -316,8 +316,8 @@ describe('다음 행동 하나', () => {
   it('상태 라벨과 타임라인 명령의 글자가 이것이다', () => {
     expect(BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label).toBe('근거 확인함');
     expect(BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label).toBe(GROUNDS_CHECKED_STATE_NAME);
-    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe('자격·하한 근거 받음');
-    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe(GROUNDS_RECEIVED_COMMAND_NAME);
+    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe('자격·하한 근거 확인함');
+    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe(GROUNDS_CHECKED_COMMAND_NAME);
   });
 
   it('투찰 예정의 다음 행동은 「제출함」 기록이다', () => {

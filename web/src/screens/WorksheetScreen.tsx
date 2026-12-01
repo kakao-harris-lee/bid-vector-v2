@@ -1091,7 +1091,7 @@ export function WorksheetScreen() {
             {primarySlot === 'price' ? <div className="mt-3">{primaryNode}</div> : null}
           </section>
           {/* **앞으로 갈 걸음은 종단에서 그리지 않는다**(cr L-1 · N-2). 이미 낙찰·유찰·
-              건너뜀인 건에 「나라장터에서 투찰하기」와 「투찰했나요?」는 둘 다 거짓 안내다 —
+              건너뜀인 건에 「나라장터에서 투찰하기」와 「투찰했습니까?」는 둘 다 거짓 안내다 —
               하나만 걷으면 남은 하나가 같은 거짓말을 계속한다. 조건은 **다음 전이의 표에서
               유도한다**: 그 표가 종단에서 `null` 을 내므로 종단 집합을 화면이 한 벌 더 적지
               않고, 상태가 늘어도 이 자리가 따라온다. */}
@@ -1104,7 +1104,7 @@ export function WorksheetScreen() {
             marginAbsence={marginAbsence}
           />
           <section data-testid="worksheet-record-card" className={cardClass()}>
-            <h3 className="text-sm font-semibold">투찰했나요? 기록을 확인해 주세요</h3>
+            <h3 className="text-sm font-semibold">투찰했습니까? 기록을 확인해 주십시오</h3>
             <p className="mt-1 text-xs text-ink-soft">
               나라장터에서 제출한 뒤 이 자리에서 기록합니다 — 금액 · 과세 구분 · 추첨번호는 위에 적은 값을 그대로
               보냅니다.

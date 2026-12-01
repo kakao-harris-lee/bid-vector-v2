@@ -134,7 +134,7 @@ function renderScreen() {
 
 const mocked = vi.mocked(queries);
 
-/** 투찰가 요청 경로 — 진행 중 건수를 **선언한 뒤** primary 를 누른다(CR H-1). */
+/** 자격·하한 근거 확인 경로 — 진행 중 건수를 **적은 뒤** primary 를 누른다(CR H-1). */
 async function askPrice(declared = '2'): Promise<void> {
   fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: declared } });
   fireEvent.click(await screen.findByTestId('worksheet-primary'));
@@ -248,7 +248,7 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
   });
 
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
-  it('투찰가를 요청하기 전에는 「3안이 아직」 문장이 없다', async () => {
+  it('근거를 확인하기 전에는 「3안이 아직」 문장이 없다', async () => {
     renderScreen();
 
     await screen.findByTestId('worksheet-primary');
@@ -329,7 +329,7 @@ describe('화면 C — 진행 중 투찰 건수는 적은 값이다(지어내지
   });
 });
 
-describe('화면 C — 투찰가 요청의 세 가격 축(G2 13)', () => {
+describe('화면 C — 자격·하한 근거 확인의 세 가격 축(G2 13)', () => {
   it('3안 자리는 「아직 산출 안 함」이고 그 자리에 숫자가 없다', async () => {
     renderScreen();
     await askPrice();
@@ -625,7 +625,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
   });
 
   /** CR r3 M-2 — 얼굴이 「다시 읽었습니다」라고 말하면 그 말이 사실이어야 한다. */
-  it('투찰가 요청 실패도 서버 상태를 다시 읽는다', async () => {
+  it('근거 확인 실패도 서버 상태를 다시 읽는다', async () => {
     mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
     renderScreen();
 
@@ -778,8 +778,8 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     expect(mocked.resumeCase).toHaveBeenCalledTimes(1);
   });
 
-  /** CR r2 L-5 — 투찰가 요청(POST)도 쓰기와 같은 얼굴·같은 401 갈래를 쓴다. */
-  it('투찰가 요청이 401 이면 로그인으로 가는 길을 보인다', async () => {
+  /** CR r2 L-5 — 근거 확인(POST)도 쓰기와 같은 얼굴·같은 401 갈래를 쓴다. */
+  it('근거 확인이 401 이면 로그인으로 가는 길을 보인다', async () => {
     mocked.requestBidPrice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
     renderScreen();
 
@@ -2125,7 +2125,7 @@ describe('화면 C — 다음 행동의 자리 표 (cr M-3 · v M-1)', () => {
 /** cr LOW 셋 — 종단의 질문 문면 · 카운트다운 라벨의 묶임 · 레일이 서는 전제. */
 describe('화면 C — 수정 라운드의 LOW 셋', () => {
   /**
-   * **종단 상태에 「투찰했나요?」는 거짓 질문이다**(cr L-1). 뒤 캡처의 낙찰 건에 그 카드가
+   * **종단 상태에 「투찰했습니까?」는 거짓 질문이다**(cr L-1). 뒤 캡처의 낙찰 건에 그 카드가
    * 행동 없이 서 있었다. 조건은 다음 전이의 표에서 유도하므로 종단 집합을 화면이 한 벌 더
    * 적지 않는다 — 상태 전수로 그 등식을 센다.
    */
@@ -2148,13 +2148,13 @@ describe('화면 C — 수정 라운드의 LOW 셋', () => {
     renderScreen();
     await screen.findByTestId('worksheet-case-state');
 
-    expect(screen.queryByText(/투찰했나요/u)).toBeNull();
+    expect(screen.queryByText(/투찰했습니까/u)).toBeNull();
     expect(screen.queryByText(/나라장터에서 투찰하기/u), '종단에 넘김 카드가 섰다').toBeNull();
     // 같은 fixture 의 다른 상태에서는 선다(이 단언이 늘 참이 아니다).
     cleanup();
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
     renderScreen();
-    expect(await screen.findByText(/투찰했나요/u)).not.toBeNull();
+    expect(await screen.findByText(/투찰했습니까/u)).not.toBeNull();
     expect(screen.getByText(/나라장터에서 투찰하기/u)).not.toBeNull();
   });
 

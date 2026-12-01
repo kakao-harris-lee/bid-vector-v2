@@ -3,7 +3,7 @@ import type { components } from '../api/generated/operator-api';
 import {
   GROUNDS_CHECK_NAME,
   GROUNDS_CHECKED_STATE_NAME,
-  GROUNDS_RECEIVED_COMMAND_NAME,
+  GROUNDS_CHECKED_COMMAND_NAME,
 } from './featureNames';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
@@ -124,7 +124,7 @@ export const BID_COMMAND_DISPLAY = {
   DEFER: { label: '나중에로 미룸', tone: 'neutral' },
   RESUME: { label: '나중에 해제', tone: 'neutral' },
   // 계약 갱신 ① — 같은 기능의 과거형이다. 토큰(`RECEIVE_PRICE_MENU`)은 계약 enum 이라 그대로다.
-  RECEIVE_PRICE_MENU: { label: GROUNDS_RECEIVED_COMMAND_NAME, tone: 'neutral' },
+  RECEIVE_PRICE_MENU: { label: GROUNDS_CHECKED_COMMAND_NAME, tone: 'neutral' },
   // 도메인이 명령을 **상태별로 쪼개지 않는다** — 초안 만들기와 수정이 한 명령이고, 무엇이
   // 달랐는지는 같은 줄의 출발 상태가 적는다. 그 사실을 아래층에 둔다.
   DRAFT_BID: { label: '투찰 예정 초안', why: '초안 수정도 같은 명령이다 — 무엇이 달랐는지는 출발 상태가 적는다', tone: 'neutral' },

@@ -738,7 +738,7 @@ function groundsCheckCopySites(): readonly {
   if (strategyWhy === undefined) {
     throw new Error('여력 상한 칸에 사유가 없다 — 기능 이름을 잴 자리가 사라졌다');
   }
-  const { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, GROUNDS_CHECKED_STATE_NAME, GROUNDS_RECEIVED_COMMAND_NAME } =
+  const { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, GROUNDS_CHECKED_STATE_NAME, GROUNDS_CHECKED_COMMAND_NAME } =
     featureNames;
   return [
     { where: '다음 행동 버튼', kind: 'name', expected: GROUNDS_CHECK_NAME, text: nextAction.label },
@@ -765,7 +765,7 @@ function groundsCheckCopySites(): readonly {
     {
       where: '타임라인 명령',
       kind: 'name',
-      expected: GROUNDS_RECEIVED_COMMAND_NAME,
+      expected: GROUNDS_CHECKED_COMMAND_NAME,
       text: caseDisplay.BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label,
     },
     { where: '전략 칸의 사유', kind: 'sentence', expected: GROUNDS_CHECK_VERB_STEM, text: strategyWhy },
@@ -793,7 +793,7 @@ describe('문면 — 기능 이름이 사전 한 자리에서 나온다 (17A D-1
       GROUNDS_CHECK_NAME: featureNames.GROUNDS_CHECK_NAME,
       GROUNDS_CHECK_VERB_STEM: featureNames.GROUNDS_CHECK_VERB_STEM,
       GROUNDS_CHECKED_STATE_NAME: featureNames.GROUNDS_CHECKED_STATE_NAME,
-      GROUNDS_RECEIVED_COMMAND_NAME: featureNames.GROUNDS_RECEIVED_COMMAND_NAME,
+      GROUNDS_CHECKED_COMMAND_NAME: featureNames.GROUNDS_CHECKED_COMMAND_NAME,
     })) {
       expect(value.length, `${name} 이 비었다`).toBeGreaterThan(0);
     }
@@ -809,18 +809,35 @@ describe('문면 — 기능 이름이 사전 한 자리에서 나온다 (17A D-1
     expect(featureNames.GROUNDS_CHECK_NAME).toBe('자격·하한 근거 확인');
     expect(featureNames.GROUNDS_CHECK_VERB_STEM).toBe('자격·하한 근거를 확인');
     expect(featureNames.GROUNDS_CHECKED_STATE_NAME).toBe('근거 확인함');
-    expect(featureNames.GROUNDS_RECEIVED_COMMAND_NAME).toBe('자격·하한 근거 받음');
+    expect(featureNames.GROUNDS_CHECKED_COMMAND_NAME).toBe('자격·하한 근거 확인함');
   });
 
   /**
-   * **두 꼴이 같은 기능을 가리킨다**(cr ⑧ — `featureNames.ts` 의 KDoc 이 주장하는 그 단언).
-   * 한쪽만 바꾸면 화면이 한 기능을 두 이름으로 부르는데 앞 판은 unit 층 전부가 초록이었다.
+   * **사전의 이름들이 한 기능을 가리킨다**(cr ⑧ · r2 cr ⑤ — `featureNames.ts` 의 KDoc 이 주장하는
+   * 그 단언). 한쪽만 바꾸면 화면이 한 기능을 두 이름으로 부르는데 앞 판은 unit 층 전부가
+   * 초록이었다.
+   *
+   * **상태 이름만 약한 줄기를 받는다**: 「근거 확인함」은 탭 줄에 들어가야 해서 「자격·하한」을
+   * **줄인 꼴**이다(탭 여덟이 한 줄에 선다). 앞 판은 test 이름이 「둘」인데 본문이 셋을 보고
+   * 넷째는 말없이 빠져 있어, 그 줄임이 의도인지 빠뜨린 것인지 이 파일만 읽어서는 알 수 없었다.
    */
-  it('이름씨와 움직씨 줄기가 공통 줄기를 나눈다', () => {
+  it('사전의 이름들이 공통 줄기를 나눈다', () => {
     const core = '자격·하한 근거';
     expect(featureNames.GROUNDS_CHECK_NAME).toContain(core);
     expect(featureNames.GROUNDS_CHECK_VERB_STEM).toContain(core);
-    expect(featureNames.GROUNDS_RECEIVED_COMMAND_NAME).toContain(core);
+    expect(featureNames.GROUNDS_CHECKED_COMMAND_NAME).toContain(core);
+    expect(featureNames.GROUNDS_CHECKED_STATE_NAME).toContain('근거');
+  });
+
+  /**
+   * **명령과 상태가 한 사건을 한 말로 부른다**(r2 cr ⑧). 명령이 그 상태를 만드는데 앞 판은
+   * 명령이 「받음」(피동)이고 상태가 「확인함」(능동)이었다 — 계약 갱신 ① 이 막으려던 바로 그
+   * 꼴이고 크기만 작다. 타임라인의 다른 줄도 전부 운영자 쪽 능동태다.
+   */
+  it('타임라인 명령과 상태 이름의 태가 같다', () => {
+    for (const name of [featureNames.GROUNDS_CHECKED_COMMAND_NAME, featureNames.GROUNDS_CHECKED_STATE_NAME]) {
+      expect(name, `${name}: 능동태로 맺지 않는다`).toMatch(/확인함$/u);
+    }
   });
 
   it.each(['name', 'sentence'] as const)('%s 쪽 자리가 사전의 그 꼴을 담는다', (kind) => {
