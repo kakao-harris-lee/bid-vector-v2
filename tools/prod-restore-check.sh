@@ -1,0 +1,213 @@
+#!/usr/bin/env bash
+# M17/17J D-6 — 백업 한 벌이 **성한지**(실제로 복원되고 원본과 등식인지) 운영 무접촉으로 본다.
+# runbook §8.1 의 절차이고, 그 절은 이제 이 스크립트 호출 한 줄만 싣는다.
+#
+#     ./tools/prod-restore-check.sh --backup-dir <한 벌의 디렉터리> [--project <이름>]
+#
+# **왜 스크립트인가.** 이 절차는 산문 안의 일곱 줄로 네 라운드를 돌았고 매 라운드 셸 의미론에서 **새
+# 구멍 하나**를 냈다(`ps -q` 가 멈춘 컨테이너를 숨긴다 · 텍스트 추출이 주석의 옛 핀을 집는다 · 대화형
+# 셸에서 `${X:?}` 가 그 줄만 실패하고 다음 줄이 **빈 이미지로** 돈다). 산문 안에서는 가드가 잡는 것이
+# **줄 문자열의 등식**뿐이고 거동이 아니다. 여기로 옮기면 네 갈래와 치움이 `tools/prod-guards-check.sh`
+# 의 가짜 `docker` 앞에서 **실행으로** 잠긴다(17G verifier r4 의 참고 의견 · 팀장 채택).
+#
+# **쓰기 0 인 자리**: 운영 컨테이너 · 운영 볼륨 · 운영 DB · 보관 디렉터리. 이 스크립트가 만드는 것은
+# 사본 컨테이너 하나와 그 익명 볼륨이고 끝에 **자기 라벨로** 지운다(trap — 실패 경로에서도 돈다).
+# 사본은 `--network none` 이고 host 포트를 publish 하지 않는다(`tools/db-restore.sh` 가 그렇게 띄운다).
+#
+# **고정이고 인자가 아닌 것**(표면을 늘리지 않는다): 사본 컨테이너 이름 · 복원 DB 이름 · 라벨 키 ·
+# 라벨 값 · 여유 공간 하한의 배수. 그 하한을 넘겨야 하는 자리에서는 `tools/db-restore.sh` 를 직접 부르는
+# 길이 이미 있다.
+#
+# 종료 코드 — `db-restore.sh` 의 것(1·2·3·4)을 **옮긴다**. `4`(비교 불가)만 **같은 뜻으로 남긴다** —
+# 그 값은 이 저장소에서 「표 내용 지문의 꼴이 양변에서 다르다」의 이름이고, 자리를 옮기면 그 관례가 깨진다.
+#
+#   0  **측정 전부 일치** — 그 백업은 성하다
+#   3  **전제 실패** — 인자 · 백업 디렉터리 · 여유 공간 · **이미지 참조를 얻지 못했다**(§8.1 의 D 갈래)
+#   4  **비교 불가** — 복원은 성공했고 표 내용 지문만 옛 꼴이라 그 축을 재지 않았다(행 수와 나머지는 등식)
+#   5  `db-restore.sh` 의 `1` — 복원 실패 또는 등식 어긋남
+#   6  `db-restore.sh` 의 `2` — 도구 부재
+#   7  `db-restore.sh` 의 `3` — 대상 오류
+#   8  **모르는 코드** — `db-restore.sh` 의 넷 밖
+#   9  **사본 이름을 남의 컨테이너가 쥐고 있다** — 손대지 않았다
+#  10  복원은 끝났는데 **판정 문면을 읽지 못했다** — 끝 줄이 아는 둘 중 어느 것도 아니다
+#
+# **종료 코드로 「전부 일치」와 「비교 불가」가 갈리지 않는다** — `db-restore.sh` 는 복원 경로에서 둘 다
+# `0` 으로 끝내고 사실은 끝 줄에만 있다(그 선택의 사유는 그 파일에 적혀 있다: 적법한 옛 백업의 복원이
+# 「실패」로 읽히는 자리가 되돌림이 급한 순간이다). 그래서 이 래퍼가 **끝 줄을 읽어** 그 둘을 코드로
+# 가른다 — 주기로 거는 쪽(17K)이 문면을 파싱하지 않아도 되게.
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+# shellcheck source=tools/prod-env.sh
+. "$REPO_ROOT/tools/prod-env.sh"
+
+_die() { echo "restore-check: $1" >&2; exit "${2:-3}"; }
+_need() { [ "$#" -ge 2 ] || _die "$1 에 값이 없다 — 플래그 뒤에 값을 둔다" 3; }
+
+# 고정 자원 이름 — 인자가 아니다(표면을 늘리지 않는다).
+RC_CONTAINER=bv-restore-check
+RC_DATABASE=restore_check
+RC_LABEL_KEY=bidvector.rehearsal
+# **복원본은 덤프의 여러 배다.** 17G 실측: `db.dump` 404,636,269 바이트가 복원본 DB 2,656 MB 였다(약
+# 6.6 배). §8.1 이 요구하는 것은 그 **두 배 여유**이므로 배수를 14 로 둔다(6.6 × 2 에 여유). 이 값을
+# 넘겨야 하는 자리에서는 `db-restore.sh` 를 직접 부른다.
+RC_SIZE_FACTOR=14
+
+BUNDLE="" PROJECT=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --backup-dir) _need "$@"; BUNDLE="$2"; shift 2 ;;
+    --project) _need "$@"; PROJECT="$2"; shift 2 ;;
+    *) _die "알 수 없는 인자: $1" 3 ;;
+  esac
+done
+[ -n "$BUNDLE" ] || _die "사용법: $0 --backup-dir <한 벌의 디렉터리> [--project <이름>]" 3
+for _t in docker jq df; do
+  command -v "$_t" >/dev/null 2>&1 || _die "${_t} 가 필요하다" 3
+done
+unset _t
+[ -d "$BUNDLE" ] || _die "백업 디렉터리가 없거나 디렉터리가 아니다: ${BUNDLE}" 3
+for _a in roles.sql db.dump manifest.json; do
+  [ -r "${BUNDLE}/${_a}" ] || _die "백업에 ${_a} 가 없다: ${BUNDLE}" 3
+done
+unset _a
+# 바이트 대조(manifest 가 적은 해시 ↔ 실제 파일)는 **`db-restore.sh` 가 한다** — 두 번째 구현을 두지 않는다.
+
+# ── 여유 공간 — 복원본이 들어갈 자리는 **docker 의 데이터 root** 다 ────────────
+# 백업 디렉터리의 파일 시스템이 아니다(§8.1 이 `df /var/lib/docker` 를 보는 사유). 그 자리를 **docker 에게
+# 직접 묻는다** — 경로를 지어내면 데이터 root 를 옮긴 host 에서 조용히 다른 파일 시스템을 잰다.
+DOCKER_ROOT="$(docker info -f '{{.DockerRootDir}}' 2>/dev/null || true)"
+[ -n "$DOCKER_ROOT" ] \
+  || _die "docker 의 데이터 root 를 읽지 못했다(docker info) — 복원본이 들어갈 여유를 판정할 수 없다. docker 가 도는지 먼저 본다" 3
+dump_bytes="$(stat -c '%s' "${BUNDLE}/db.dump" 2>/dev/null || true)"
+[[ "$dump_bytes" =~ ^[0-9]+$ ]] || _die "덤프 크기를 읽지 못했다: ${BUNDLE}/db.dump" 3
+# MB 로 올림한 뒤 배수. `0` 바이트 덤프에서도 하한이 0 이 되지 않게 1 MB 를 바닥으로 둔다.
+dump_mb=$(( (dump_bytes + 1048575) / 1048576 ))
+[ "$dump_mb" -ge 1 ] || dump_mb=1
+need_mb=$(( dump_mb * RC_SIZE_FACTOR ))
+avail_mb="$(df -Pm -- "$DOCKER_ROOT" 2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
+[[ "$avail_mb" =~ ^[0-9]+$ ]] \
+  || _die "docker 데이터 root 의 여유 공간을 읽지 못했다(${DOCKER_ROOT}) — 판정 불가" 3
+[ "$avail_mb" -ge "$need_mb" ] \
+  || _die "복원본이 들어갈 여유가 없다(${DOCKER_ROOT} 여유 ${avail_mb} MB < 필요 ${need_mb} MB = 덤프 ${dump_mb} MB × ${RC_SIZE_FACTOR}) — 시작하지 않는다. 복원본은 덤프의 여러 배이고 그 두 배 여유를 본다" 3
+
+# ── 사본 격리 — 그 이름을 **남의 컨테이너**가 쥐고 있으면 손대지 않는다 ────────
+# `--type container` 는 같은 이름의 **이미지·볼륨·네트워크**가 이 조회에 끼어들지 않게 한다
+# (`db-restore.sh` 가 같은 조회에 그 겹을 두고 사유를 적어 둔 그대로다).
+#
+# **지우는 조건은 리허설 라벨의 존재**다 — 운영 컨테이너는 그 라벨 키를 갖지 않는다. 보여 주기만 하고
+# 무조건 지우면 같은 이름의 남의 컨테이너를 지우는 길이 열린다. 사람 눈이 아니라 술어로 닫는다.
+#
+# **라벨 값이 아니라 존재**로 가른다. 앞 시도의 표식은 이 run 의 것과 다르므로(표식에 시각이 든다)
+# 값 등식으로 보면 **앞 시도의 잔존을 영원히 치울 수 없고**, 그 자리는 장애 한가운데의 막다른 길이다
+# (§8.1 이 그 사고를 적는다). 값이 아니라 「리허설 라벨이 붙어 있는가」가 조건이다.
+stale_rc=0
+stale_label="$(docker inspect --type container \
+  -f "{{index .Config.Labels \"${RC_LABEL_KEY}\"}}" "$RC_CONTAINER" 2>/dev/null)" || stale_rc=$?
+if [ "$stale_rc" -eq 0 ]; then
+  if [ -n "$stale_label" ]; then
+    echo "restore-check: 앞 시도의 사본이 남아 있다(${RC_CONTAINER} · 리허설 라벨 ${stale_label}) — 치우고 이어 간다"
+    docker rm -f -v "$RC_CONTAINER" >/dev/null 2>&1 \
+      || _die "앞 시도의 사본을 치우지 못했다(${RC_CONTAINER}) — 'docker rm -f -v ${RC_CONTAINER}' 를 직접 치고 다시" 9
+  else
+    _die "사본 이름 ${RC_CONTAINER} 를 **리허설 라벨이 없는** 컨테이너가 쥐고 있다 — 남의 것이다. 손대지 않았다. 'docker ps -a --filter name=^${RC_CONTAINER}\$' 로 무엇인지 확인한 뒤 결정한다(운영 컨테이너는 이 라벨 키를 갖지 않는다)" 9
+  fi
+fi
+
+# ── 이미지 참조 — 네 갈래 ──────────────────────────────────────────────────────
+# 운영과 **같은 참조**를 준다. 떠 있는 태그로 복원하면 다른 빌드로 떠 세션 설정이 갈리고 지문이
+# **거짓으로** 어긋날 수 있다(`OPEN-M16-BACKUP-DIGEST-SESSION-SETTINGS` — 그때 처방이 「복원본을 쓰지
+# 않는다」이므로 되돌림이 급한 순간의 거짓 경보다). 그래서 digest 핀만 받는다.
+#
+#   A 운영 postgres 가 **도는 중** → 그 컨테이너의 `.Config.Image`
+#   B **멈춤** → 같은 자리. `ps -q` 는 도는 것만 내므로 **`-aq`** 로 묻는다(이 절을 펼 개연이 가장 큰
+#     순간이 B 다. 빈 값으로 복원을 돌리면 「대상 컨테이너를 만들지 못했다」라는 **원인을 가리키지 않는
+#     문면**으로 끝난다 — 17G 실측)
+#   C **컨테이너가 아예 없다** → 반입 트리 compose 의 digest 핀. **구조로 읽는다**(`config
+#     --no-interpolate --format json`) — `grep` 으로 긁으면 주석 줄의 옛 핀이나 다른 서비스의 postgres
+#     digest 를 조용히 집는다(17G 변이 표)
+#   D **둘 다 없다** → **복원을 시작하지 않는다.** 산문에서는 `&&` 이음이 그 단락을 만들었고, 여기서는
+#     구조가 만든다(이 분기 뒤에 복원 줄이 없다)
+#
+# `--no-interpolate` 때문에 compose 의 `${VAR:-…}` 는 **문자 그대로** 건너온다 — 그 글자가 든 값은
+# `docker run` 에서 참조 오류로 끝나고 문면이 원인을 가리키지 않는다(17G L-1). 그래서 거절해 D 로 보낸다.
+_rc_pin_ok() { # <참조> → digest 핀이고 보간 꼴이 아니면 0
+  case "${1:-}" in
+    *'${'*) return 1 ;;
+    *@sha256:?*) return 0 ;;
+  esac
+  return 1
+}
+COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}")
+[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
+IMAGE="" IMAGE_SRC=""
+pgc_raw="$("${COMPOSE[@]}" ps -aq postgres 2>/dev/null || true)"
+PGC="$(printf '%s\n' "$pgc_raw" | sed -n '1p')"
+if [ -n "$PGC" ]; then
+  cand="$(docker inspect --type container -f '{{.Config.Image}}' "$PGC" 2>/dev/null || true)"
+  if _rc_pin_ok "$cand"; then IMAGE="$cand"; IMAGE_SRC="운영 postgres 컨테이너"; fi
+fi
+if [ -z "$IMAGE" ]; then
+  # **컨테이너의 참조가 태그뿐이어도 여기로 온다**(17G L-3) — 바로 D 로 가지 않고 compose 핀을 시도한다.
+  # 그 compose 는 `${VAR:?}` 참조라 **보간을 끄는 것이 전제**다(env 없는 셸에서도 선다).
+  cand="$(docker compose -f docker/compose.yaml config --no-interpolate --format json 2>/dev/null \
+    | jq -r '.services.postgres.image // empty' 2>/dev/null || true)"
+  if _rc_pin_ok "$cand"; then IMAGE="$cand"; IMAGE_SRC="반입 트리 compose 의 digest 핀"; fi
+fi
+if [ -z "$IMAGE" ]; then
+  case "${cand:-}" in
+    *'${'*) _die "운영 postgres 의 digest 핀을 얻지 못했다 — 읽은 값이 **보간 꼴**이다(compose 의 \${…} 가 --no-interpolate 때문에 문자 그대로 건너온다). 그 값으로는 복원할 수 없다. 반입 트리의 docker/compose.yaml 에서 postgres 의 image: 를 보간 없는 digest 핀으로 둔 뒤 다시" 3 ;;
+  esac
+  _die "운영 postgres 의 digest 핀을 얻지 못했다 — 컨테이너가 없고(멈춘 것까지 봤다) 반입 트리 compose 의 postgres image 도 digest 핀이 아니다. **복원을 시작하지 않는다**(태그로 복원하면 다른 빌드로 떠 지문이 거짓으로 어긋날 수 있다). 반입 트리의 docker/compose.yaml 을 본다" 3
+fi
+
+LABEL="restore-check-$(TZ=Asia/Seoul date '+%Y%m%dT%H%M%S')-$$"
+echo "restore-check: 복원 점검을 시작한다 — 이미지 ${IMAGE}(${IMAGE_SRC}) · 사본 ${RC_CONTAINER} · 표식 ${LABEL}"
+
+# ── 치움은 **라벨로** 고른다 — 이름이 아니다 ───────────────────────────────────
+# trap 이라 실패 경로에서도 돈다(산문 판은 운영자가 마지막 두 줄을 치는 데 기댔고, 실패로 멈춘 자리가
+# 다음 시도의 막다른 길이 됐다). 라벨 값이 이 run 의 것이므로 **남의 사본에는 닿지 않는다.**
+RC_OUT="$(mktemp)" || _die "판정 문면을 받을 임시 자리를 만들지 못했다" 3
+_rc_cleanup() {
+  local ids left
+  rm -f "$RC_OUT"
+  ids="$(docker ps -aq --filter "label=${RC_LABEL_KEY}=${LABEL}" 2>/dev/null || true)"
+  if [ -n "$ids" ]; then
+    # 낱말 쪼개짐이 의도다 — 같은 표식의 컨테이너가 둘 이상일 수 있다.
+    # shellcheck disable=SC2086
+    docker rm -f -v $ids >/dev/null 2>&1 || true
+  fi
+  left="$(docker ps -aq --filter "label=${RC_LABEL_KEY}=${LABEL}" 2>/dev/null | grep -c '' || true)"
+  [ "$left" = 0 ] \
+    || echo "restore-check: 이 run 의 사본 ${left} 개가 남았다 — 'docker ps -a --filter label=${RC_LABEL_KEY}=${LABEL}' 로 보고 'docker rm -f -v' 로 치운다" >&2
+}
+trap _rc_cleanup EXIT
+
+_rc_translate() { # <db-restore.sh 의 종료 코드>
+  case "$1" in
+    1) _die "db-restore 가 복원에 실패했거나 등식이 어긋났다(그 스크립트의 1) — 위 목록이 어느 측정인지 말한다. 그 백업으로 되살리지 않는다" 5 ;;
+    2) _die "db-restore 가 도구 부재로 섰다(그 스크립트의 2) — docker·jq·sha256sum·openssl 을 본다" 6 ;;
+    3) _die "db-restore 가 대상 오류로 섰다(그 스크립트의 3) — 백업 산출물·사본 컨테이너·DB 이름을 본다" 7 ;;
+    *) _die "db-restore 가 예상 밖의 종료 코드 $1 을 냈다 — 그 스크립트의 넷(1·2·3·4) 밖이다. 래퍼가 5·6·7 을 쓰므로 그대로 통과시키지 않는다" 8 ;;
+  esac
+}
+rc=0
+./tools/db-restore.sh "$BUNDLE" "$RC_CONTAINER" "$IMAGE" "$RC_DATABASE" "$LABEL" \
+  > "$RC_OUT" 2>&1 || rc=$?
+# 운영자가 그 줄들을 본다 — 판정 문면과 어긋남 목록이 그 안에 있다. 백업 manifest 에는 자격 값이 없다
+# (`db-backup.sh` 가 `--no-role-passwords` 로 뜬다).
+cat "$RC_OUT" >&2
+[ "$rc" -eq 0 ] || _rc_translate "$rc"
+
+# ── 끝 줄을 읽는다 — 아는 둘뿐이다 ────────────────────────────────────────────
+last="$(tail -n1 "$RC_OUT" 2>/dev/null || true)"
+case "$last" in
+  *"전부 일치"*)
+    echo "restore-check: 그 백업은 성하다 — 측정 전부 일치(${BUNDLE})"
+    exit 0 ;;
+  *"표 내용 지문은 재지 않았다"*)
+    echo "restore-check: **비교 불가** — 복원은 성공했고 표 내용 지문만 옛 꼴이라 그 축을 재지 않았다. 행 수와 나머지 측정은 등식이다(${BUNDLE})"
+    exit 4 ;;
+esac
+_die "복원은 끝났는데 판정 문면을 읽지 못했다 — 끝 줄이 아는 둘(「전부 일치」·「표 내용 지문은 재지 않았다」) 중 어느 것도 아니다. db-restore.sh 의 문면이 바뀌었으면 이 래퍼의 두 가지와 runbook §8.1 을 함께 고친다" 10
