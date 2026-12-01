@@ -2322,7 +2322,7 @@ ls -1 /var/lib/bidvector-v2-run-state/opening-notice-list/2026-W41.complete     
 줄이다.
 
 ```bash
-sudo journalctl -u bidvector-opening-collection.service -n 200 --no-pager | command grep -E 'opening-collection (start|halted|finished|선행|개 주를 받)'
+sudo journalctl -u bidvector-opening-collection.service -n 200 --no-pager | command grep -E 'opening-collection(:| (start|halted|finished))'
 ```
 
 | 재는 것 | 어디서 | 왜 |
