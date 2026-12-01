@@ -20,7 +20,17 @@ BEGIN READ ONLY;
 SET LOCAL statement_timeout = '180s';
 SET LOCAL idle_in_transaction_session_timeout = '60s';
 
-WITH oper AS (
+WITH
+-- **스냅숏 상한**(vr r3 R3-3). 운영 DB 는 살아 있고, 2026-12-02 00:30 부터 **개찰 캠페인의 선행
+-- 공고 목록 갈래**가 과거 주의 공고를 넣기 시작했다. 그 갈래와 일일 공고 수집을 **공고 행 하나에서
+-- 가를 칸이 저장소 스키마에 없다**(아래 한계 확인 절이 그 근거를 수로 낸다) — 그래서 시각 근사로
+-- 흉내 내지 않고, 이 질의가 세는 모집단에 **커밋된 상한**을 둔다. 산출물 문서의 수는 이 상한에서
+-- 재현된다. 상한을 올리는 것은 그 두 갈래가 섞인 모집단을 세기로 **결정하는 일**이고, 그 결정은
+-- 이 slice 밖이다(`OPEN-17F-NOTICE-RUN-PROVENANCE`).
+bound AS (
+  SELECT timestamptz '2026-12-02 00:00:00+09' AS at
+),
+oper AS (
   SELECT min(started_at) AS from_at FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
 ),
 -- 공고마다 **가장 늦은 걷기**의 공고 목록 원문 한 행. 규칙은 출하 어댑터
@@ -88,6 +98,8 @@ cell AS MATERIALIZED (
            ON r.notice_number = n.notice_number AND r.notice_round = n.notice_round
     LEFT JOIN req_rows rr
            ON rr.notice_number = n.notice_number AND rr.notice_round = n.notice_round
+   -- 상한 안만 센다. 상한 뒤 행 수는 메타와 항등식 ⓖ 가 따로 낸다(버리지 않는다).
+   WHERE n.created_at < (SELECT at FROM bound)
 ),
 agg AS (
   SELECT div, method, kind,
@@ -190,21 +202,25 @@ SELECT line FROM (
   UNION ALL SELECT 0, 2, '', '| 항목 | 값 |'
   UNION ALL SELECT 0, 3, '', '|---|---|'
   UNION ALL SELECT 0, 4, '', format('| 스냅숏 시각(KST) | %s |', to_char(now() AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
+  UNION ALL SELECT 0, 41, '', format('| **세는 모집단의 상한(KST · 커밋된 값)** | %s |',
+                                    to_char((SELECT at FROM bound) AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI:SS'))
+  UNION ALL SELECT 0, 42, '', format('| 상한 뒤 `notice` 행 수(이 표에서 세지 않는다) | %s |',
+                                    (SELECT count(*) FROM notice WHERE created_at >= (SELECT at FROM bound)))
   -- **세는 단위를 먼저 적는다**(cr r1 H-2) — `notice` 의 PK 는 (공고번호, 차수)이고 차수가 다른
   -- 행은 별개 행이다. 아래 모든 칸의 수와 모든 충족률의 분모가 이 단위다.
-  UNION ALL SELECT 0, 5, '', format('| 공고×차수 행 수 — **모든 칸 수와 분모의 단위** | %s |', (SELECT count(*) FROM cell))
-  UNION ALL SELECT 0, 6, '', format('| 서로 다른 공고번호 수 | %s |', (SELECT count(DISTINCT notice_number) FROM cell))
-  UNION ALL SELECT 0, 7, '', format('| 차수를 둘 이상 가진 공고번호 수 | %s |',
+  UNION ALL SELECT 0, 50, '', format('| 공고×차수 행 수 — **모든 칸 수와 분모의 단위** | %s |', (SELECT count(*) FROM cell))
+  UNION ALL SELECT 0, 60, '', format('| 서로 다른 공고번호 수 | %s |', (SELECT count(DISTINCT notice_number) FROM cell))
+  UNION ALL SELECT 0, 70, '', format('| 차수를 둘 이상 가진 공고번호 수 | %s |',
                                     (SELECT count(*) FROM (SELECT notice_number FROM cell GROUP BY notice_number HAVING count(*) > 1) z))
-  UNION ALL SELECT 0, 8, '', format('| 칸 수 | %s |', (SELECT count(*) FROM agg))
-  UNION ALL SELECT 0, 9, '', format('| 업무구분 수 | %s |', (SELECT count(DISTINCT div) FROM cell))
-  UNION ALL SELECT 0, 10, '', format('| 낙찰방법명 수(「없음」 칸 포함) | %s |', (SELECT count(DISTINCT method) FROM cell))
-  UNION ALL SELECT 0, 11, '', format('| 공고유형 수(「없음」 칸 포함) | %s |', (SELECT count(DISTINCT kind) FROM cell))
-  UNION ALL SELECT 0, 12, '', format('| 방법명이 비어 있는 행 | %s |', (SELECT count(*) FROM cell WHERE method = '(방법명 없음)'))
-  UNION ALL SELECT 0, 13, '', format('| 공고유형(주공종·용역구분)이 비어 있는 행 — 공사 / 용역 | %s / %s |',
+  UNION ALL SELECT 0, 80, '', format('| 칸 수 | %s |', (SELECT count(*) FROM agg))
+  UNION ALL SELECT 0, 90, '', format('| 업무구분 수 | %s |', (SELECT count(DISTINCT div) FROM cell))
+  UNION ALL SELECT 0, 100, '', format('| 낙찰방법명 수(「없음」 칸 포함) | %s |', (SELECT count(DISTINCT method) FROM cell))
+  UNION ALL SELECT 0, 110, '', format('| 공고유형 수(「없음」 칸 포함) | %s |', (SELECT count(DISTINCT kind) FROM cell))
+  UNION ALL SELECT 0, 120, '', format('| 방법명이 비어 있는 행 | %s |', (SELECT count(*) FROM cell WHERE method = '(방법명 없음)'))
+  UNION ALL SELECT 0, 130, '', format('| 공고유형(주공종·용역구분)이 비어 있는 행 — 공사 / 용역 | %s / %s |',
                                     (SELECT count(*) FROM cell WHERE kind = '(세부 구분 없음)' AND div = '공사'),
                                     (SELECT count(*) FROM cell WHERE kind = '(세부 구분 없음)' AND div = '용역'))
-  UNION ALL SELECT 0, 14, '', format('| 주공종이 비어 한 칸으로 접힌 공사 행의 비율 | %s%% |',
+  UNION ALL SELECT 0, 140, '', format('| 주공종이 비어 한 칸으로 접힌 공사 행의 비율 | %s%% |',
                                     round(100.0 * (SELECT count(*) FROM cell WHERE kind = '(세부 구분 없음)' AND div = '공사')
                                           / nullif((SELECT count(*) FROM cell WHERE div = '공사'), 0), 1))
 
@@ -216,9 +232,13 @@ SELECT line FROM (
   UNION ALL SELECT 1, 4, '', '|---|---|---|'
   -- ⓐ 우변은 `cell` 의 재탕이 아니라 **`notice` 의 독립 계수**다(cr r1 H-1). 그래야 LEFT JOIN 이
   -- 팬아웃해 「행 수」 라벨이 거짓이 되는 길을 질의가 **스스로** 진다.
-  UNION ALL SELECT 1, 5, '', format('| ⓐ 칸 합 = `notice` 행 수(독립 계수) | %s = %s | %s |',
-                                    (SELECT coalesce(sum(cnt), 0) FROM agg), (SELECT count(*) FROM notice),
-                                    CASE WHEN (SELECT coalesce(sum(cnt), 0) FROM agg) = (SELECT count(*) FROM notice)
+  UNION ALL SELECT 1, 5, '', format('| ⓐ 칸 합 + 상한 뒤 = `notice` 행 수(독립 계수) | %s + %s = %s | %s |',
+                                    (SELECT coalesce(sum(cnt), 0) FROM agg),
+                                    (SELECT count(*) FROM notice WHERE created_at >= (SELECT at FROM bound)),
+                                    (SELECT count(*) FROM notice),
+                                    CASE WHEN (SELECT coalesce(sum(cnt), 0) FROM agg)
+                                            + (SELECT count(*) FROM notice WHERE created_at >= (SELECT at FROM bound))
+                                            = (SELECT count(*) FROM notice)
                                          THEN 'OK' ELSE '**어긋남**' END)
   UNION ALL SELECT 1, 6, '', format('| ⓑ 업무구분이 없는 행 | %s | %s |',
                                     (SELECT count(*) FROM cell WHERE div IS NULL),
@@ -227,17 +247,33 @@ SELECT line FROM (
                                     (SELECT count(*) FROM cell WHERE method = '(공고 목록 원문 없음)'),
                                     CASE WHEN (SELECT count(*) FROM cell WHERE method = '(공고 목록 원문 없음)') = 0 THEN 'OK' ELSE '**칸으로 드러남**' END)
   UNION ALL SELECT 1, 8, '', format('| ⓓ 용역구분·주공종이 동시에 찬 행 | %s | %s |',
-                                    (SELECT count(*) FROM notice WHERE service_division IS NOT NULL AND main_construction_type IS NOT NULL),
-                                    CASE WHEN (SELECT count(*) FROM notice WHERE service_division IS NOT NULL AND main_construction_type IS NOT NULL) = 0
+                                    (SELECT count(*) FROM notice WHERE service_division IS NOT NULL AND main_construction_type IS NOT NULL
+                                      AND created_at < (SELECT at FROM bound)),
+                                    CASE WHEN (SELECT count(*) FROM notice WHERE service_division IS NOT NULL AND main_construction_type IS NOT NULL
+                                      AND created_at < (SELECT at FROM bound)) = 0
                                          THEN 'OK' ELSE '**어긋남 — 공고유형 정의를 고쳐야 한다**' END)
   UNION ALL SELECT 1, 9, '', format('| ⓔ 축마다 충족 + 미충족 = 전체 (어긋난 축 / 잰 축) | %s / %s | %s |',
                                     (SELECT count(*) FROM pair WHERE yes_cnt + no_cnt <> total), (SELECT count(*) FROM pair),
                                     CASE WHEN (SELECT count(*) FROM pair WHERE yes_cnt + no_cnt <> total) = 0 THEN 'OK' ELSE '**어긋남**' END)
+  UNION ALL SELECT 1, 11, '', format('| ⓖ 세 갈래 합 = `notice` 행 수 (창 이전 + 운영 수집 + 상한 뒤) | %s + %s + %s = %s | %s |',
+                                    (SELECT count(*) FROM notice WHERE created_at < (SELECT from_at FROM oper)),
+                                    (SELECT count(*) FROM notice WHERE created_at >= (SELECT from_at FROM oper)
+                                                                   AND created_at < (SELECT at FROM bound)),
+                                    (SELECT count(*) FROM notice WHERE created_at >= (SELECT at FROM bound)),
+                                    (SELECT count(*) FROM notice),
+                                    CASE WHEN (SELECT count(*) FROM notice WHERE created_at < (SELECT from_at FROM oper))
+                                            + (SELECT count(*) FROM notice WHERE created_at >= (SELECT from_at FROM oper)
+                                                                             AND created_at < (SELECT at FROM bound))
+                                            + (SELECT count(*) FROM notice WHERE created_at >= (SELECT at FROM bound))
+                                            = (SELECT count(*) FROM notice)
+                                         THEN 'OK' ELSE '**어긋남**' END)
   UNION ALL SELECT 1, 10, '', format('| ⓕ 개찰 행 합 = `opening_result` ⋈ `notice` 독립 계수 | %s = %s | %s |',
                                     (SELECT coalesce(sum(open_row), 0) FROM agg),
-                                    (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round)),
+                                    (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round)
+                                      WHERE n2.created_at < (SELECT at FROM bound)),
                                     CASE WHEN (SELECT coalesce(sum(open_row), 0) FROM agg)
-                                            = (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round))
+                                            = (SELECT count(*) FROM opening_result o2 JOIN notice n2 USING (notice_number, notice_round)
+                                                WHERE n2.created_at < (SELECT at FROM bound))
                                          THEN 'OK' ELSE '**어긋남**' END)
 
   -- ── ③ 칸 표(합산) ─────────────────────────────────────────────────────────
@@ -337,6 +373,21 @@ SELECT line FROM (
                                     (SELECT count(DISTINCT floor_origin) FROM cell WHERE has_floor),
                                     coalesce((SELECT floor_origin FROM cell WHERE has_floor
                                                GROUP BY floor_origin ORDER BY count(*) DESC LIMIT 1), '(없음)'))
+  -- **갈래를 가를 칸이 없다는 근거**(vr r3 R3-3) — 공고 행에 run 식별자가 없고 `collection_run` 에
+  -- 갈래 열이 없다. 그래서 run 쪽에서만 두 패턴이 보인다: 일일 수집 run 은 조회일이 run 날짜와
+  -- 인접하고, 개찰 캠페인의 선행 목록 run 은 과거 주를 조회한다. **상한 안에는 뒤 갈래의 run 이 없다.**
+  UNION ALL SELECT 7, 61, '', format('| 공고 목록 수집 run — 상한 안 / 상한 뒤 | %s / %s |',
+                                    (SELECT count(*) FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+                                      AND started_at < (SELECT at FROM bound)),
+                                    (SELECT count(*) FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+                                      AND started_at >= (SELECT at FROM bound)))
+  UNION ALL SELECT 7, 62, '', format('| 그 run 의 조회일이 run 날짜보다 7일 이상 과거인 수 — 상한 안 / 상한 뒤 | %s / %s |',
+                                    (SELECT count(*) FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+                                      AND started_at < (SELECT at FROM bound)
+                                      AND reference_date < (started_at AT TIME ZONE 'Asia/Seoul')::date - 7),
+                                    (SELECT count(*) FROM collection_run WHERE source_endpoint = 'NOTICE_LIST'
+                                      AND started_at >= (SELECT at FROM bound)
+                                      AND reference_date < (started_at AT TIME ZONE 'Asia/Seoul')::date - 7))
   UNION ALL SELECT 7, 6, '', format('| 마감일시가 빈 행 — 그 가운데 원문도 빈 행 / 원문은 있는 행 | %s — %s / %s |',
                                     (SELECT count(*) FROM cell WHERE NOT has_deadline),
                                     (SELECT count(*) FROM cell WHERE NOT has_deadline AND NOT has_close_at_text),
