@@ -7,6 +7,7 @@ import {
   shownText,
   type BidCaseState,
 } from './caseDisplay';
+import { GROUNDS_CHECKED_STATE_NAME } from './featureNames';
 import { instantDisplayOf } from './timeDisplay';
 
 type Outcome = components['schemas']['RecordOutcomeRequest']['outcome'];
@@ -22,7 +23,9 @@ type Outcome = components['schemas']['RecordOutcomeRequest']['outcome'];
 /** 와이어프레임 D 의 **상태 탭 일곱** — 탭의 **정본 순서**가 이 배열이다. */
 export const BID_BOX_TABS = [
   { id: 'watching', label: '관심' },
-  { id: 'price-received', label: '투찰가 받음' },
+  // 계약 갱신 ① — 글자는 사전에서 오고 상태 라벨과 **같은 것**이다(한 건이 화면마다 다른
+  // 이름으로 불리지 않는다). 탭 id 는 그대로다 — 거동 0.
+  { id: 'price-received', label: GROUNDS_CHECKED_STATE_NAME },
   { id: 'bid-planned', label: '투찰 예정' },
   { id: 'recorded', label: '투찰함' },
   { id: 'awaiting-opening', label: '개찰 대기' },
@@ -38,10 +41,10 @@ export type BidBoxTabId = (typeof BID_BOX_TABS)[number]['id'];
  * 운영자가 매일 보는 묶음은 아니고, 그 사실은 카드의 `bad` 어조 배지가 나른다.
  *
  * **M14/14D 가 D-7E2-8 의 다른 한 자리를 뒤집었다**(팀장 판정 2026-11-20 · 표시 계약 변경).
- * 앞 판은 `BID_PLANNED`(투찰 예정)를 「투찰가 받음」에 접었다 — 「둘 다 제출 전이고 투찰가를 쥔
- * 단계」라는 문면 판정이었다. 와이어프레임이 둘을 가르고, 2026-11-19 운영자 지시가 그 그림을
- * 정보 구조의 정본으로 세웠다. 운영자가 할 일도 같지 않다 — 투찰가를 **받은** 건과 낼 값을
- * **정한** 건은 다음 걸음이 다르다.
+ * 앞 판은 `BID_PLANNED`(투찰 예정)를 `price-received` 탭(M17/17A 뒤 「근거 확인함」)에 접었다 —
+ * 「둘 다 제출 전이고 근거를 쥔 단계」라는 문면 판정이었다. 와이어프레임이 둘을 가르고,
+ * 2026-11-19 운영자 지시가 그 그림을 정보 구조의 정본으로 세웠다. 운영자가 할 일도 같지 않다 —
+ * 근거를 **확인한** 건과 낼 값을 **정한** 건은 다음 걸음이 다르다.
  */
 export const STATE_TAB = {
   WATCHING: 'watching',
@@ -310,8 +313,8 @@ const NO_ACTION: BidBoxActionRow = { primary: null, secondary: null };
  * 버튼으로 내면 그 요청이 409 가 되므로, 어느 상태에서 어느 전이가 열리는지를 분기가 아니라
  * 데이터로 둔다.
  *
- * **담기 뒤 네 상태**(관심·투찰가 받음·투찰 예정·마감 지남)는 C 로 보낸다 — 그 전이(투찰가
- * 요청·초안·제출함)를 가진 화면이 C 다. `null` 은 「이 slice 가 그 전이를 만들지 않는다」이고
+ * **담기 뒤 네 상태**(관심·근거 확인함·투찰 예정·마감 지남)는 C 로 보낸다 — 그 전이(자격·하한
+ * 근거 확인·초안·제출함)를 가진 화면이 C 다. `null` 은 「이 slice 가 그 전이를 만들지 않는다」이고
  * 그때 버튼을 **두지 않는다**(「준비 중」 버튼을 지어내지 않는다).
  *
  * `OPENED_PROVISIONAL_FIRST` 만 둘째 행동을 갖는다 — 계약 전이표가 그 상태에서 사용자에게

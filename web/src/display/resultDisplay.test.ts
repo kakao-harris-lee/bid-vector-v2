@@ -43,16 +43,24 @@ describe('화면 E 가 보이는 상태의 묶음', () => {
   });
 });
 
-describe('E 가 다루지 않는 자리 (D-7E3a-3 → M7/7E-3b)', () => {
+describe('E 의 데이터 범위 자리 (D-7E3a-3 → M7/7E-3b → M17/17A)', () => {
   /**
    * 빈 자리를 **표로** 둔 덕에 7E-3b 의 일이 **줄을 지우는 diff** 로 끝났다: 「준비 중」이던
-   * 다섯(내 투찰가 · 차이 · 고른 안 · 자동 대사 · 낙찰률)은 이제 화면에 서므로 표에서 사라졌고,
-   * 남은 둘은 **영영 오지 않는** 자리다.
+   * 다섯(내 투찰가 · 차이 · 고른 안 · 자동 대사 · 낙찰률)은 이제 화면에 서므로 표에서 사라졌다.
+   *
+   * **M17/17A 가 둘을 더했다**(D-4 · 리뷰 §7.7): 요약 타일 넷 가운데 숫자 대신 사유를 들고
+   * 있던 둘이 이 표로 내려왔다. 기본 요약의 절반이 「없다」를 말하지 않게 하되 그 사실 자체는
+   * 지우지 않는 것이 그 결정이고, 이 목록이 그 사실이 사는 **한 자리**다.
    */
-  it('둘뿐이고 id 가 중복되지 않는다', () => {
+  it('넷이고 id 가 중복되지 않는다', () => {
     const ids = RESULT_PENDING_SLOTS.map((one) => one.id);
 
-    expect(ids).toStrictEqual(['back-calculation', 'recommendation-error']);
+    expect(ids).toStrictEqual([
+      'back-calculation',
+      'recommendation-error',
+      'eligible-count',
+      'floor-position-median',
+    ]);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
@@ -69,16 +77,23 @@ describe('E 가 다루지 않는 자리 (D-7E3a-3 → M7/7E-3b)', () => {
   });
 
   /**
-   * **`kind` 는 그대로 둔다**(팀장 판정 2026-11-20 · 13A OPEN ⓖ). 장부가 2026-11-14 에 페이퍼
-   * 투찰 정산을 **채택**했으므로 이 둘이 영영 오지 않는다는 말은 낡았다. 그러나 그 기능
-   * 마일스톤이 값을 낼 때까지는 `kind` 가 무엇이어야 하는지도 정해지지 않았다 — 그래서 이
-   * slice 는 **배지 문면만** 사유 쪽에 맞춘다. 이 단언은 그 사실을 적는다: 자리 둘의 분류는
-   * 움직이지 않았다.
+   * **`kind` 축은 그대로다**(팀장 판정 2026-11-20 · 13A OPEN ⓖ). 장부가 2026-11-14 에 페이퍼
+   * 투찰 정산을 **채택**했으므로 「영영 오지 않는다」는 말은 낡았고, 그래서 배지 문면이
+   * 「지금은 없음」으로 옮겨 갔다. 그 뒤로 이 분류가 말하는 것은 **뒤에 오는 것 ↔ 지금 없는 것**
+   * 이다.
+   *
+   * M17/17A 가 더한 둘도 같은 쪽이다 — 적격 계수와 하한 대비 위치는 응답에 칸이 없어 **지금**
+   * 내지 못하는 값이고, 언제 올지는 이 slice 가 정하지 않는다.
    */
-  it('남은 둘의 분류가 그대로다 — 이 slice 는 `kind` 를 건드리지 않았다', () => {
+  it('자리 넷이 전부 「지금 없는 것」이다', () => {
     const permanent = RESULT_PENDING_SLOTS.filter((one) => one.kind === 'PERMANENT').map((one) => one.id);
 
-    expect(permanent).toStrictEqual(['back-calculation', 'recommendation-error']);
+    expect(permanent).toStrictEqual([
+      'back-calculation',
+      'recommendation-error',
+      'eligible-count',
+      'floor-position-median',
+    ]);
   });
 
   it('자리마다 사유가 있다 — 배지만 적지 않는다', () => {
@@ -94,20 +109,58 @@ describe('E 가 다루지 않는 자리 (D-7E3a-3 → M7/7E-3b)', () => {
    * 「지금은 제공하지 않습니다」(지금은 아니다). 13A 가 **사유만** 장부에 맞췄고 배지는 낡은
    * 결정 쪽에 남았다. 추천은 장부 쪽이므로 배지를 옮긴다.
    *
-   * 술어가 **축어 비교가 아닌** 까닭: 「다루지 않음」이라는 글자를 금지하면 비슷한 다른 말로
-   * 비켜 갈 수 있다. 대신 배지와 사유가 **같은 시간을 말하는지**를 잰다 — 배지가 영구를
-   * 주장하면 사유의 「지금은」과 어긋난다.
+   * **M17/17A r1 cr ⑤ 로 축이 갈렸다.** 사유가 「지금은 제공하지 않습니다」를 되풀이하던 동안은
+   * 배지와 사유가 **같은 시간을 말하는지**를 그 글자로 잴 수 있었다. 이제 사유는 그 자리가
+   * 무엇인지를 말하므로 시간 축은 **배지 쪽에서만** 선다 — 배지가 「지금은」을 말하고 영구를
+   * 주장하지 않는가. 사유 쪽은 아래 단언이 「되풀이하지 않는가」로 받는다(둘이 짝이다).
    */
-  it('배지가 영구를 주장하지 않는다 — 사유의 「지금은」과 어긋나지 않는다', () => {
+  it('배지가 영구를 주장하지 않는다', () => {
     const permanent = RESULT_PENDING_SLOTS.filter((one) => one.kind === 'PERMANENT');
 
     expect(permanent.length, '영구 자리가 0 이면 이 단언이 공허하다').toBeGreaterThan(0);
-    for (const slot of permanent) {
-      expect(slot.why, `${slot.id}: 사유가 「지금은」을 말하지 않는다`).toContain('지금은');
-      expect(
-        pendingBadgeOf(slot.kind),
-        `${slot.id}: 배지가 영영 오지 않는다고 말하는데 사유는 「지금은」이라 한다`,
-      ).toContain('지금은');
+    expect(pendingBadgeOf('PERMANENT'), '배지가 「지금은」을 말하지 않는다').toContain('지금은');
+    for (const claim of ['영영', '다루지 않음']) {
+      expect(pendingBadgeOf('PERMANENT'), `배지가 「${claim}」을 주장한다`).not.toContain(claim);
+    }
+  });
+
+  /**
+   * **사유 넷이 한 틀이다**(M17/17A r1 cr ⑤ · r2 cr ②③④ · vr L-1).
+   *
+   * r1 은 되풀이(제목·배지·사유가 한 말)를 걷으려고 사유에서 부재를 **빼** 그 자리가 무엇인지만
+   * 말하게 했다. 그러자 틀이 둘로 갈렸다 — 앞 둘은 자리·조건을 말하고 뒤 둘은 값을 정의해서,
+   * 배지를 놓친 눈에는 **값이 있는 지표의 설명**으로 읽혔다.
+   *
+   * r2 의 틀은 **「무엇인지 — 지금은 …지 않습니다」** 하나다. 부재를 사유 **안에서** 말하므로
+   * 옅은 회색 배지에 기대지 않고, 머리 쪽이 그 자리가 무엇인지를 말하므로 되풀이도 아니다.
+   * 머리에 「지금은」이 없다는 단언이 「배지 문장을 통째로 베끼는」 되돌림을 막는다.
+   */
+  it('사유 넷이 한 틀이다 — 무엇인지 말하고 그 안에서 부재를 말한다', () => {
+    expect(RESULT_PENDING_SLOTS.length, '자리가 0 이면 이 단언이 공허하다').toBeGreaterThan(0);
+    for (const slot of RESULT_PENDING_SLOTS) {
+      const parts = slot.why.split(' — ');
+      expect(parts.length, `${slot.id}: 사유가 「무엇인지 — 부재」 두 쪽이 아니다`).toBe(2);
+      const [what, absence] = parts as [string, string];
+      expect(what.trim().length, `${slot.id}: 그 자리가 무엇인지 말하지 않는다`).toBeGreaterThan(0);
+      expect(what, `${slot.id}: 머리가 배지의 말을 되풀이한다`).not.toContain('지금은');
+      expect(absence, `${slot.id}: 사유 안에서 부재를 말하지 않는다`).toContain('지금은');
+      expect(absence, `${slot.id}: 부재를 「…지 않습니다」로 맺지 않는다`).toMatch(/지 않습니다$/u);
+    }
+  });
+
+  /**
+   * 한 행의 라벨과 사유가 같은 개념을 **두 낱말**로 부르지 않는다(r2 cr ③).
+   *
+   * **낱말은 「중앙값」이다**(팀장 결정 2026-12-01): 목표 디자인이 와이어프레임(D-UX-4)이고 그
+   * 어휘가 그쪽이다. cr ③ 이 요구한 것은 **한 낱말로 통일**이지 어느 쪽인지가 아니었다.
+   */
+  it('라벨과 사유가 같은 낱말을 쓴다 — 중앙값', () => {
+    const slot = RESULT_PENDING_SLOTS.find((one) => one.id === 'floor-position-median');
+    expect(slot, '그 자리가 없다 — 이 단언이 공허하다').toBeDefined();
+    expect(slot!.label).toContain('중앙값');
+    expect(slot!.why).toContain('중앙값');
+    for (const other of RESULT_PENDING_SLOTS) {
+      expect(`${other.label} ${other.why}`, `${other.id}: 「가운뎃값」이 섞였다`).not.toContain('가운뎃값');
     }
   });
 

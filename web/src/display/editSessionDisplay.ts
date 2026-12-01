@@ -1,5 +1,6 @@
 import type { components } from '../api/generated/operator-api';
 
+import { GROUNDS_CHECK_VERB_STEM } from './featureNames';
 import { amountQualifierTextOf, amountTextOf } from './moneyDisplay';
 import type { StateDisplay } from './stateDisplay';
 
@@ -40,7 +41,13 @@ export const STRATEGY_FIELD_DISPLAY: Record<StrategyField, StateDisplay> = {
   BID_NOW_THRESHOLD: { label: '즉시 투찰 임계', tone: 'neutral' },
   REVIEW_THRESHOLD: { label: '검토 임계', tone: 'neutral' },
   CANDIDATE_LIMIT: { label: '후보 상한', why: '목록에 보이는 수의 상한이다', tone: 'neutral' },
-  MAX_ACTIVE_BIDS: { label: '활성 투찰 상한', why: '이 값이 없으면 투찰가 요청이 거부된다', tone: 'neutral' },
+  // 기능 이름은 **사전에서 온다**(M17/17A D-1·D-3). 「거부된다」도 걷었다 — 운영자가 보는
+  // 것은 서버의 판정이 아니라 **자기가 할 수 없는 일**이다.
+  MAX_ACTIVE_BIDS: {
+    label: '활성 투찰 상한',
+    why: `이 값이 없으면 ${GROUNDS_CHECK_VERB_STEM}할 수 없다`,
+    tone: 'neutral',
+  },
 };
 
 /** 값이 실리는 요청 칸의 이름 — 계약이 네 칸만 두고 `field` 가 그 하나를 고른다. */

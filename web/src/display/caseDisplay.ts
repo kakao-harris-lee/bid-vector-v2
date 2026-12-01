@@ -1,5 +1,10 @@
 import type { components } from '../api/generated/operator-api';
 
+import {
+  GROUNDS_CHECK_NAME,
+  GROUNDS_CHECKED_STATE_NAME,
+  GROUNDS_CHECKED_COMMAND_NAME,
+} from './featureNames';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
 type BidCase = components['schemas']['BidCase'];
@@ -12,7 +17,9 @@ export type BidCaseState = BidCase['state'];
 export const BID_CASE_STATE_DISPLAY = {
   WATCHING: { label: '관심', why: '입찰함에 담았다', tone: 'neutral' },
   DEFERRED: { label: '나중에', why: '리마인드 시각을 가진다', tone: 'neutral' },
-  PRICE_RECEIVED: { label: '투찰가 받음', tone: 'neutral' },
+  // 계약 갱신 ① — 이 상태는 **그 확인을 마친 건**이다. 글자는 사전에서 오고 입찰함 탭이 같은
+  // 것을 읽는다. wire 의 토큰(`PRICE_RECEIVED`)은 그대로다.
+  PRICE_RECEIVED: { label: GROUNDS_CHECKED_STATE_NAME, tone: 'neutral' },
   BID_PLANNED: { label: '투찰 예정', why: '초안이 있고 아직 제출 기록이 없다', tone: 'neutral' },
   BID_RECORDED: { label: '투찰 기록됨', tone: 'good' },
   AWAITING_OPENING: { label: '개찰 대기', tone: 'neutral' },
@@ -116,7 +123,8 @@ export const BID_COMMAND_DISPLAY = {
   ADD_TO_BID_BOX: { label: '입찰함에 담음', why: '건이 열린 전이라 출발 상태가 없다', tone: 'neutral' },
   DEFER: { label: '나중에로 미룸', tone: 'neutral' },
   RESUME: { label: '나중에 해제', tone: 'neutral' },
-  RECEIVE_PRICE_MENU: { label: '투찰가 메뉴 받음', tone: 'neutral' },
+  // 계약 갱신 ① — 같은 기능의 과거형이다. 토큰(`RECEIVE_PRICE_MENU`)은 계약 enum 이라 그대로다.
+  RECEIVE_PRICE_MENU: { label: GROUNDS_CHECKED_COMMAND_NAME, tone: 'neutral' },
   // 도메인이 명령을 **상태별로 쪼개지 않는다** — 초안 만들기와 수정이 한 명령이고, 무엇이
   // 달랐는지는 같은 줄의 출발 상태가 적는다. 그 사실을 아래층에 둔다.
   DRAFT_BID: { label: '투찰 예정 초안', why: '초안 수정도 같은 명령이다 — 무엇이 달랐는지는 출발 상태가 적는다', tone: 'neutral' },
@@ -159,7 +167,12 @@ export interface NextAction {
   readonly kind: NextActionKind;
 }
 
-const REQUEST_PRICE: NextAction = { label: '투찰가 요청', kind: 'REQUEST_PRICE' };
+/**
+ * 이름은 **사전에서 온다**(M17/17A D-1·D-3) — 같은 기능을 알림 종류·전략 칸·워크시트 사유가
+ * 함께 부르므로 글자를 여기 적으면 사본이 넷이 된다. `kind` 는 전이의 신원이라 그대로다:
+ * 화면이 어느 operation 을 부르는지는 이름이 바뀌어도 같다(거동 0).
+ */
+const REQUEST_PRICE: NextAction = { label: GROUNDS_CHECK_NAME, kind: 'REQUEST_PRICE' };
 const DRAFT_BID: NextAction = { label: '투찰 예정 초안', kind: 'DRAFT_BID' };
 const RECORD_BID: NextAction = { label: '제출함', kind: 'RECORD_BID' };
 const RESUME: NextAction = { label: '다시 보기', kind: 'RESUME' };
@@ -173,7 +186,7 @@ interface NextActionRow {
 /**
  * §6.5 「다음 행동 하나가 화면을 지배한다」 — primary 버튼은 **그 상태의 다음 전이**다.
  *
- * **왜 축이 둘인가**(Phase 1 실측): 투찰가 요청은 건의 상태를 바꾸지 않는다(요청 뒤에도
+ * **왜 축이 둘인가**(Phase 1 실측): 자격·하한 근거 확인은 건의 상태를 바꾸지 않는다(요청 뒤에도
  * `WATCHING` 이다 — 그 요청의 종착점은 알림함 기록이고 그 포트는 아직 서지 않았다). 그래서
  * 「요청했는가」는 계약에 적히는 사실이 아니라 **이 화면이 쥔 결과**이고, 그 둘째 축을 상태와
  * 함께 표의 열로 둔다. 분기로 적으면 상태마다 예외가 늘어난다.

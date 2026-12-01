@@ -2,11 +2,16 @@
 // 센다. 렌더 층(`src/screens/screenCopy.test.tsx`)이 못 보는 자리를 이 층이 받고, 그 반대도 참이다:
 // 이 층은 **런타임 조립**을 보지 못하고 렌더 층은 **그리지 않는 자리**를 보지 못한다.
 //
-// 네 축이 여기 있다.
+// 다섯 축이 여기 있다.
 //  · **판정** — `src/**` 비-test 전수의 문자열 리터럴·템플릿 조각·JSX 텍스트에 금지 꼴이 0 인가.
 //    모집단은 디렉터리 **전수 걷기**(`screenFilesIn`)이고 차감이 **하나뿐**이다(`*.test.*`).
 //    차감을 늘리지 않는 것이 설계다 — 차감은 그 자체가 우회로이고, 오늘 차감 없이도 적중이
 //    세 자리뿐이다(착수 실측).
+//  · **걷어 낸 문구 판정**(M17/17A r1 cr ④ · r2 vr M-1) — 같은 모집단에 `RETIRED_COPY` 가 0 인가.
+//    금지 꼴이 두 층을 나눠 쓰듯 이 목록도 그렇게 쓴다. 선언이 **출하 모듈**에 살아 그 파일이
+//    모집단 안이므로 차감이 하나 더 있는데, 그 단위는 파일이 아니라 **금지 목록 배열의 원소
+//    노드**다 — 파일이면 같은 파일의 새 렌더 문자열까지 함께 빠진다(변이 N9). 차감이 조용하지
+//    않도록 「빠진 조각 == 그 목록」과 「그 파일의 다른 글자는 남는다」를 함께 단언한다.
 //  · **포함 단언** — capability map 이 선언한 ID 전수가 그 꼴들에 걸리는가. 금지 판정은 꼴이
 //    하고 등록부는 이 단언에만 쓴다(계약 「등록부 ∪ 꼴」을 좁힌 근거는 설계 검토 (1)).
 //  · **라우트 경계** — 던진 값의 원문을 쥐는 자리가 0 인가. 이 축은 13A 전에 **1** 이다.
@@ -24,6 +29,13 @@ const webRoot = resolve(import.meta.dirname, '..');
 const repoRoot = resolve(webRoot, '..');
 const srcDir = resolve(webRoot, 'src');
 const RENDER_LAYER = 'screens/screenCopy.test.tsx';
+/**
+ * 걷어 낸 문구의 **선언이 사는 자리**(M17/17A r1 cr ④). 금지 꼴과 달리 이 목록은 출하 모듈에
+ * 살 수 있어 거기 두었고, 그래서 이 층이 그 파일을 AST 로 읽는다. 아래 판정의 **유일한 차감**
+ * 이기도 하다 — 선언 자신이 모집단 안이기 때문이고, 그 차감이 공허하지 않은지는 같은 자리에서
+ * 잰다.
+ */
+const RETIRED_DECLARATION = 'display/featureNames.ts';
 
 /* ── 금지 꼴 — 두 층이 읽는 한 자리 ───────────────────────────────────────────── */
 
@@ -84,6 +96,57 @@ export function shapesOf(text) {
     throw new Error('렌더 층에서 금지 꼴 선언을 읽지 못했다');
   }
   return shapes;
+}
+
+/**
+ * 걷어 낸 문구 선언의 **원소를 노드 단위로** 읽는다(M17/17A r1 cr ④ · r2 vr M-1).
+ * 사본을 두지 않는 것이 요점이다: 목록이 늘어도 이 층이 자동으로 따라온다.
+ *
+ * **값과 함께 자리(`pos`)를 낸다.** 앞 판은 값만 냈고 그래서 차감의 단위가 **파일**이었다 —
+ * 선언이 사는 출하 모듈에 옛 이름을 담은 **새 상수**를 더하면 그것도 함께 판정 밖이었다
+ * (변이 N9: 그 상수를 설정 화면이 그리는데 전건이 초록). 자리를 함께 내면 차감이 **그 원소
+ * 노드들**로 좁혀지고, 같은 파일의 다른 글자는 모집단에 남는다.
+ *
+ * **비면 던진다** — 빈 집합은 아래 판정을 공허하게 만들고, 그 상태에서 게이트는 초록을 보고한다.
+ */
+export function retiredDeclarationElementsOf(text, path = RETIRED_DECLARATION) {
+  const source = sourceOf(path, text);
+  let found = null;
+  ts.forEachChild(source, (node) => {
+    if (!ts.isVariableStatement(node)) {
+      return;
+    }
+    for (const declaration of node.declarationList.declarations) {
+      if (
+        !ts.isIdentifier(declaration.name) ||
+        declaration.name.text !== 'RETIRED_COPY' ||
+        declaration.initializer === undefined
+      ) {
+        continue;
+      }
+      const array = ts.isAsExpression(declaration.initializer)
+        ? declaration.initializer.expression
+        : declaration.initializer;
+      if (!ts.isArrayLiteralExpression(array)) {
+        continue;
+      }
+      found = array.elements.map((element) => {
+        if (!ts.isStringLiteral(element) && !ts.isNoSubstitutionTemplateLiteral(element)) {
+          throw new Error(`걷어 낸 문구 선언의 원소가 리터럴이 아니다: ${element.getText(source)}`);
+        }
+        return { value: element.text, pos: element.getStart(source) };
+      });
+    }
+  });
+  if (found === null || found.length === 0) {
+    throw new Error(`${path} 에서 걷어 낸 문구 선언(RETIRED_COPY)을 읽지 못했다`);
+  }
+  return found;
+}
+
+/** 판정이 쓰는 글자 전수 — 위 노드 읽기에서 **유도한다**(목록과 차감이 한 출처다). */
+export function retiredCopyOf(text, path = RETIRED_DECLARATION) {
+  return retiredDeclarationElementsOf(text, path).map((one) => one.value);
 }
 
 /** 한 글자에서 걸린 꼴의 이름 — **전수**를 돌린다(첫 적중에서 멈추지 않는다: 진단이 흐려진다). */
@@ -187,9 +250,13 @@ export function domReachableStringsOf(root = srcDir, extra = new Map()) {
     const visit = (node) => {
       const value = literalOf(node);
       if (value !== undefined && value.trim() !== '') {
+        const pos = node.getStart(source);
+        // `pos` 는 **노드의 자리**다(r2 vr M-1) — 걷어 낸 문구 판정이 차감을 파일이 아니라
+        // 선언의 원소 노드로 좁히는 데 쓴다. 줄 번호로는 한 줄에 둘이 서면 갈리지 않는다.
         found.push({
           file: path,
-          line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+          line: source.getLineAndCharacterOfPosition(pos).line + 1,
+          pos,
           value,
         });
       }
@@ -286,6 +353,8 @@ export function renderedElementsOf(text, path = RENDER_LAYER) {
 
 const renderLayer = readFileSync(resolve(srcDir, RENDER_LAYER), 'utf8');
 const shapes = shapesOf(renderLayer);
+const retiredDeclaration = retiredDeclarationElementsOf(readFileSync(resolve(srcDir, RETIRED_DECLARATION), 'utf8'));
+const retired = retiredDeclaration.map((one) => one.value);
 // **모듈 꼭대기에서 부른다**(선례 `screen-card-coverage.test.mjs` 와 같은 자리). 이 호출은 TS
 // 프로그램과 타입 검사기를 세우므로, `it` 안에 두면 전체 suite 의 병렬 아래에서 5s 기본 상한을
 // 넘는다(실측: 단독 2.1s · 전건 5.8s 타임아웃).
@@ -337,6 +406,86 @@ describe('문면 게이트 — 소스 층 판정', () => {
       .flatMap((one) => forbiddenIn(one.value, shapes).map((found) => `${one.file}:${one.line} [${found.name}] ${found.hits.join(' ')}`))
       .sort();
     expect(hits).toEqual([]);
+  });
+});
+
+/* ── 걷어 낸 문구 — 같은 모집단, 선언은 출하 모듈 ──────────────────────────────── */
+
+/**
+ * 선언의 **원소 노드**만 뺀 모집단(r2 vr M-1).
+ *
+ * 앞 판은 `one.file !== RETIRED_DECLARATION` 이었다 — 차감의 단위가 파일이라 선언이 사는 출하
+ * 모듈에 **새로 더해지는 렌더 문자열**도 함께 판정 밖이었다(변이 N9). 자리로 좁히면 그 파일의
+ * 다른 글자(사전의 이름씨 넷)는 모집단에 남고, 빠지는 것은 금지 목록 자신뿐이다.
+ */
+const declarationPositions = new Set(retiredDeclaration.map((one) => one.pos));
+const scanned = corpus.filter(
+  (one) => one.file !== RETIRED_DECLARATION || !declarationPositions.has(one.pos),
+);
+
+describe('문면 게이트 — 걷어 낸 문구가 화면에 돌아오지 않는다 (17A r1 cr ④)', () => {
+  it('걷어 낸 문구 집합이 비지 않았다 — 비면 아래 판정이 공허하다', () => {
+    expect(retired.length).toBeGreaterThanOrEqual(5);
+    expect(retired.filter((one) => one.trim() === '')).toEqual([]);
+  });
+
+  /**
+   * **전수 판정**. 렌더 층은 `renderAll()` 이 마운트하는 카드·표·자리 표만 보므로 화면 전수가
+   * 아니다 — 그래서 「다음 화면이 그 이름을 다시 쓸 때 `npm run test` 가 초록」인 구멍이 있었다.
+   * 이 층이 그 구멍을 닫는다(오늘 적중 0 이라 전칭이 비용 없이 선다).
+   */
+  it('src 전수의 DOM 에 닿을 수 있는 문자열에 걷어 낸 문구가 0 이다', () => {
+    const hits = scanned
+      .flatMap((one) => retired.filter((old) => one.value.includes(old)).map((old) => `${one.file}:${one.line} ${old}`))
+      .sort();
+    expect(hits).toEqual([]);
+  });
+
+  /**
+   * **차감이 금지 목록 자신뿐이다**(r2 vr M-1 · cr ⑦).
+   *
+   * 앞 판의 단언은 「차감한 수 == 선언 파일의 조각 수」였는데 그 둘은 **같은 술어의 여집합과
+   * 집합**이라 항등식이었다 — 차감이 넓은 것을 어느 줄도 잡지 못했다. 이제 기준이 **금지 목록의
+   * 길이**다: 차감이 파일로 되돌아가면(그 파일에 다른 글자가 있으므로) 수가 어긋나 붉는다.
+   *
+   * 그리고 **빠진 조각이 곧 그 목록**임을 값으로도 맞댄다 — 수만 맞고 다른 조각이 빠지는 꼴을
+   * 막는다.
+   */
+  it('차감한 조각이 금지 목록 자신과 같다', () => {
+    const dropped = corpus.filter((one) => !scanned.includes(one));
+    expect(dropped.length, '차감한 조각 수가 금지 목록 길이와 다르다').toBe(retired.length);
+    expect(dropped.map((one) => one.value).sort()).toEqual([...retired].sort());
+    expect(dropped.every((one) => one.file === RETIRED_DECLARATION), '선언 밖 조각이 빠졌다').toBe(true);
+  });
+
+  /**
+   * **선언 파일의 다른 글자는 모집단에 남는다**(변이 N9 이 지나간 자리).
+   *
+   * 그 파일은 사전이 사는 **출하 모듈**이라 렌더되는 이름씨가 함께 산다. 차감이 파일이던 동안은
+   * 거기 새 상수를 더해 렌더 층이 마운트하지 않는 화면에서 그리면 두 층 모두 못 봤다.
+   */
+  it('선언 파일의 금지 목록 밖 글자는 판정 안에 남는다', () => {
+    const kept = scanned.filter((one) => one.file === RETIRED_DECLARATION);
+    expect(kept.length, '선언 파일이 통째로 빠졌다 — 차감이 파일 단위다').toBeGreaterThan(0);
+    // 비공허: 남은 것 가운데 적어도 하나가 **렌더되는 사전 값**이다.
+    expect(kept.map((one) => one.value)).toContain('자격·하한 근거 확인');
+  });
+});
+
+describe('문면 게이트 — 걷어 낸 문구의 양성·음성 대조', () => {
+  it('심은 옛 문구가 모집단을 지나 붉는다', () => {
+    const planted = new Map([
+      ['__retired_probe__.tsx', 'export const P = () => <p>담으면 투찰가를 요청하고 기록할 수 있습니다.</p>;\n'],
+    ]);
+    const probed = domReachableStringsOf(srcDir, planted).filter((one) => one.file.includes('probe'));
+    expect(probed.length, '합성 원문이 모집단을 지나지 못했다').toBeGreaterThan(0);
+    expect(probed.flatMap((one) => retired.filter((old) => one.value.includes(old))).length).toBeGreaterThan(0);
+  });
+
+  /** 남겨 두기로 한 어휘를 물지 않는다 — 목록이 넓어지는 변이는 이쪽이 잡는다. */
+  it('남겨 둔 어휘가 걸리지 않는다', () => {
+    const kept = ['투찰가', '투찰가 3안', '잠정 1위 투찰가', '내 투찰가', '현재 진행 중인 투찰 건수'];
+    expect(kept.filter((one) => retired.some((old) => one.includes(old)))).toEqual([]);
   });
 });
 
