@@ -419,35 +419,59 @@ rc=0
 ./tools/db-backup.sh "$PGC" "$STAGE" >/dev/null || rc=$?
 [ "$rc" -eq 0 ] || _bk_translate "$rc"
 
-# ── 뜬 것이 읽히는가 — 그 자리에서 본다(계약 D-4) ──────────────────────────────
+# ── 뜬 것이 읽히는가 — **운영 컨테이너 밖에서** 본다(계약 D-4) ─────────────────
 # 끝까지 쓰이지 않은 덤프는 「백업이 있다」가 아니다. manifest 의 sha256 은 **덤프를 뜬 뒤에** 재므로
-# **잘린 덤프에서도 맞는다** — 아카이브를 실제로 **읽어** 보는 것만이 그 축을 본다. 복원도, 운영 DB
-# 쓰기도 아니다. 아카이브를 컨테이너 **안으로 복사하지 않고** stdin 으로 넘긴다(운영 컨테이너의 파일
-# 시스템에 쓰지 않는다 — 쓰는 자리는 컨테이너의 `/dev/null` 뿐이다).
+# **잘린 덤프에서도 맞는다** — 아카이브를 실제로 **읽어** 보는 것만이 그 축을 본다.
 #
-# **걸음이 둘인 사유는 실측이다**(2026-12-02 · 버릴 사본 컨테이너 · 운영 백업은 읽기만):
-#   · `--list` 는 **TOC 만** 읽는다. 404,636,269 바이트 덤프를 100 바이트·100 KB 로 자르면 rc 1 인데
-#     **1 MB·200 MB(절반)로 자르면 rc 0 에 TOC 302 줄**이다 — 데이터 구간의 절삭을 보지 못한다.
-#     그래서 이 걸음이 하는 일은 **비공허 계수**(목록이 몇 줄 나왔는가)다.
-#   · `-f /dev/null` 은 아카이브를 **끝까지 순차로** 읽는다. 같은 덤프에서 1 MB·200 MB·**한 바이트
-#     모자란 404,636,268** 전부 rc 1 이고 온전한 덤프는 rc 0 이다(6 초). 절삭을 **어디서든** 잡는 것은
-#     이 걸음이다.
+# **버릴 컨테이너에서 돈다**(code-review r1 M-5). 앞 판은 `docker exec` 로 **운영 postgres 안에서**
+# 아카이브를 두 번 읽었다. 파일 시스템 축은 닫혀 있었지만(`/dev/null` 만 쓴다) **cgroup** 축이 열려
+# 있었다 — 운영 postgres 서비스는 `mem_limit` 를 갖고 `docker exec` 로 띄운 프로세스는 그 cgroup 안에서
+# 돈다. 그래서 400 MB 아카이브의 압축 해제·전수 읽기가 **운영 DB 의 메모리·CPU 예산을 썼다**. 이
+# slice 는 「백업이 운영을 해치지 않는다」를 여유 공간 하한까지 두어 가며 세운다 — 같은 기준이면 이
+# 축도 운영 밖이어야 한다. 그리고 **6 초라는 실측 자체가 버릴 컨테이너에서 잰 수**였으므로(§8.7 의
+# 유도), 자리를 옮기면 유도와 현물이 같아진다(cr r1 O-1 이 가리킨 어긋남).
+#
+# 이미지는 **운영 postgres 컨테이너의 참조 그대로**다. 이 자리는 postgres 가 **도는 중**일 때만
+# 닿으므로(위 `ps -q`) 그 참조는 늘 읽힌다 — 복원 점검의 네 갈래가 필요 없다.
+# **digest 핀을 요구하지 않는다**: 그 요구의 사유는 「세션 설정이 갈려 **지문**이 거짓으로 어긋난다」
+# 이고(복원 점검), 여기서 묻는 것은 지문이 아니라 「아카이브가 읽히는가」다.
+# 참조를 읽지 못하면 **운영 컨테이너 안으로 퇴화**한다 — 거기서 멈추면 백업이 없는 날이 된다.
+PGIMG="$(docker inspect --type container -f '{{.Config.Image}}' "$PGC" 2>/dev/null || true)"
+read_where="버릴 컨테이너"
+if [ -z "$PGIMG" ]; then
+  read_where="운영 컨테이너(참조를 읽지 못해 퇴화 — runbook §8.7 알려진 제한)"
+fi
+# <인자…> → 읽기 점검 한 걸음. 버릴 컨테이너가 서면 그쪽, 아니면 운영 컨테이너 안.
+_bk_pg_restore() {
+  if [ -n "$PGIMG" ]; then
+    docker run --rm -i --network none --security-opt no-new-privileges:true \
+      --entrypoint pg_restore "$PGIMG" "$@"
+  else
+    docker exec -i "$PGC" pg_restore "$@"
+  fi
+}
 # 목록·SQL **내용**은 어느 출력으로도 건너오지 않는다 — 줄 수만 센다.
 TOC="$(mktemp)" || _die "읽기 점검의 임시 자리를 만들지 못했다" 3
 trap 'rm -f "$TOC"' EXIT
 rc=0
-docker exec -i "$PGC" pg_restore --list < "${STAGE}/db.dump" > "$TOC" 2>/dev/null || rc=$?
+_bk_pg_restore --list < "${STAGE}/db.dump" > "$TOC" 2>/dev/null || rc=$?
 [ "$rc" -eq 0 ] \
-  || _die "뜬 덤프의 TOC 가 읽히지 않는다(pg_restore --list 종료 ${rc}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다)" 9
+  || _die "뜬 덤프의 TOC 가 읽히지 않는다(pg_restore --list 종료 ${rc} · ${read_where}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다)" 9
 TOC_N="$(grep -c '' "$TOC" || true)"
 [ "$TOC_N" -ge 1 ] \
-  || _die "뜬 덤프의 TOC 가 한 줄도 나오지 않았다(종료 0 이었다) — 빈 아카이브다. staging 자리 ${STAGE} 를 남겼고 보관 정리는 돌지 않았다" 9
+  || _die "뜬 덤프의 TOC 가 한 줄도 나오지 않았다(종료 0 이었다 · ${read_where}) — 빈 아카이브다. staging 자리 ${STAGE} 를 남겼고 보관 정리는 돌지 않았다" 9
 rm -f "$TOC"
 trap - EXIT
+# **걸음이 둘인 사유는 실측이다**(2026-12-02 · 버릴 사본 · 운영 백업은 읽기만):
+#   · `--list` 는 **TOC 만** 읽는다. 404,636,269 바이트 덤프를 100 바이트·100 KB 로 자르면 rc 1 인데
+#     **1 MB·200 MB(절반)로 자르면 rc 0 에 TOC 302 줄**이다 — 데이터 구간의 절삭을 보지 못한다.
+#     그래서 이 걸음이 하는 일은 **비공허 계수**다.
+#   · `-f /dev/null` 은 아카이브를 **끝까지 순차로** 읽는다. 같은 덤프에서 1 MB·200 MB·**한 바이트
+#     모자란 404,636,268** 전부 rc 1 이고 온전한 덤프는 rc 0 이다(6 초).
 rc=0
-docker exec -i "$PGC" pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>&1 || rc=$?
+_bk_pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>&1 || rc=$?
 [ "$rc" -eq 0 ] \
-  || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**" 9
+  || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc} · ${read_where}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**" 9
 
 # ── 측정을 읽는다 — **staging 자리에서**(아직 정기 이름이 아니다) ────────────────
 # **`mv` 가 모든 점검 뒤로 내려갔다**(verifier r1 L-5 · M-1 · L-3 P7). 앞 판은 읽기 점검 직후에
@@ -528,4 +552,4 @@ mv -T "$STAGE" "$FINAL" || _die "성한 벌을 정기 이름으로 옮기지 못
 _bk_prune "$FINAL"
 
 # 표지 줄만 낸다 — 산출물 전문도, manifest 전문도, 목록 내용도 찍지 않는다.
-echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과 · 보관 $(_bk_sched_count) 벌(지움 ${BK_PRUNED}) · staging 자리 $(_bk_staging_count) 개 · 여유 ${avail_mb} MB"
+echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과(${read_where}) · 보관 $(_bk_sched_count) 벌(지움 ${BK_PRUNED}) · staging 자리 $(_bk_staging_count) 개 · 여유 ${avail_mb} MB"
