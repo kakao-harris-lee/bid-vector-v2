@@ -19,6 +19,7 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 import java.time.Instant
 import java.time.LocalDate
 
@@ -115,6 +116,22 @@ class AwardMethodPrefilterParityTest {
                 .flatMap { (name, _) -> CORPUS_DIVISIONS.map { division -> verdictOf(name, division) } }
                 .toSet()
         seen shouldBe InstitutionalExclusion.entries.map { it.name }.toSet() + PASS_THROUGH
+    }
+
+    /**
+     * **corpus 를 줄이는 편집이 붉다**(M16/16A1b D-5 · 16A1 verifier r2 F-9). 「다섯 답을 다 밟는다」는
+     * **비움**만 막는다 — 다섯 답을 처음 밟는 5 행으로 줄이면 그 단언도, 형식 단언도 전부 초록이고
+     * 그 축소본 위에서는 닫았던 구멍이 다시 열린다(실측). 그래서 **행 수와 이름 열의 다이제스트**를
+     * 중립 파일에 핀하고 양쪽 test 가 그 핀을 단언한다.
+     *
+     * 핀이 **다른 파일**에 있는 것이 처방의 핵심이다 — corpus 머리에 두면 줄이는 편집이 한 파일 안에서
+     * 끝난다. 다이제스트의 입력 꼴과 산출 명령은 그 파일의 주석에 있다.
+     */
+    @Test
+    fun `corpus 의 행 수와 이름 다이제스트가 핀과 같다`() {
+        val names = corpusRows().map { it.first }
+        names.size.toString() shouldBe properties().getValue(CORPUS_ROWS_KEY)
+        sha256Hex(names.joinToString("") { "$it\n" }) shouldBe properties().getValue(CORPUS_DIGEST_KEY)
     }
 
     /** 형식이 열려 있으면 등식이 조용히 비워진다 — 구분자·열 수·중복·공백뿐 이름을 닫는다. */
@@ -218,6 +235,16 @@ class AwardMethodPrefilterParityTest {
 
     private fun prefilterPath(): Path = repositoryFile(PREFILTER_RELATIVE_PATH)
 
+    /**
+     * corpus 이름 열의 다이제스트 — 입력은 **산출 명령이 내는 바이트 그대로**다(중립 파일의 주석이
+     * 그 명령과 꼴을 든다). 손으로 미러를 짓지 않고 같은 바이트를 같은 해시로 돌린다.
+     */
+    private fun sha256Hex(text: String): String =
+        MessageDigest
+            .getInstance("SHA-256")
+            .digest(text.toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte) }
+
     private fun repositoryFile(relative: String): Path {
         val root = requireNotNull(repositoryRoot(Path.of("").toAbsolutePath())) { "저장소 루트를 찾지 못했다" }
         return root.resolve(relative)
@@ -233,6 +260,8 @@ private const val NEGATED_KEY = "negated"
 private const val EVERY_DIVISION = "every"
 private const val CORPUS_RELATIVE_PATH = "config/quality/award-method-corpus.tsv"
 private const val NAME_DELIMITER = '|'
+private const val CORPUS_ROWS_KEY = "award-method-corpus.rows"
+private const val CORPUS_DIGEST_KEY = "award-method-corpus.names-sha256"
 private const val PASS_THROUGH = "NONE"
 
 /** corpus 가 도는 업무 — 규칙 표의 닫힌 셋과 **같은 순서**다(열 순서가 그 순서다). */
