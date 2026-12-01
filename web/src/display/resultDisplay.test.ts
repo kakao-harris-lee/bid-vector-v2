@@ -109,20 +109,37 @@ describe('E 의 데이터 범위 자리 (D-7E3a-3 → M7/7E-3b → M17/17A)', ()
    * 「지금은 제공하지 않습니다」(지금은 아니다). 13A 가 **사유만** 장부에 맞췄고 배지는 낡은
    * 결정 쪽에 남았다. 추천은 장부 쪽이므로 배지를 옮긴다.
    *
-   * 술어가 **축어 비교가 아닌** 까닭: 「다루지 않음」이라는 글자를 금지하면 비슷한 다른 말로
-   * 비켜 갈 수 있다. 대신 배지와 사유가 **같은 시간을 말하는지**를 잰다 — 배지가 영구를
-   * 주장하면 사유의 「지금은」과 어긋난다.
+   * **M17/17A r1 cr ⑤ 로 축이 갈렸다.** 사유가 「지금은 제공하지 않습니다」를 되풀이하던 동안은
+   * 배지와 사유가 **같은 시간을 말하는지**를 그 글자로 잴 수 있었다. 이제 사유는 그 자리가
+   * 무엇인지를 말하므로 시간 축은 **배지 쪽에서만** 선다 — 배지가 「지금은」을 말하고 영구를
+   * 주장하지 않는가. 사유 쪽은 아래 단언이 「되풀이하지 않는가」로 받는다(둘이 짝이다).
    */
-  it('배지가 영구를 주장하지 않는다 — 사유의 「지금은」과 어긋나지 않는다', () => {
+  it('배지가 영구를 주장하지 않는다', () => {
     const permanent = RESULT_PENDING_SLOTS.filter((one) => one.kind === 'PERMANENT');
 
     expect(permanent.length, '영구 자리가 0 이면 이 단언이 공허하다').toBeGreaterThan(0);
-    for (const slot of permanent) {
-      expect(slot.why, `${slot.id}: 사유가 「지금은」을 말하지 않는다`).toContain('지금은');
-      expect(
-        pendingBadgeOf(slot.kind),
-        `${slot.id}: 배지가 영영 오지 않는다고 말하는데 사유는 「지금은」이라 한다`,
-      ).toContain('지금은');
+    expect(pendingBadgeOf('PERMANENT'), '배지가 「지금은」을 말하지 않는다').toContain('지금은');
+    for (const claim of ['영영', '다루지 않음']) {
+      expect(pendingBadgeOf('PERMANENT'), `배지가 「${claim}」을 주장한다`).not.toContain(claim);
+    }
+  });
+
+  /**
+   * **사유가 배지의 말을 되풀이하지 않는다**(M17/17A r1 cr ⑤).
+   *
+   * 앞 판은 제목(「아직 없는 자리」) · 배지(「지금은 없음」) · 사유(「지금은 제공하지 않습니다」)
+   * **셋**이 같은 말을 했다. 17A 가 제목을 걷었고 이 단언이 남은 하나를 닫는다 — 부재는 배지가
+   * 들고 사유는 **그 자리가 무엇인지**를 말한다. 자리가 늘 때마다 같은 되풀이가 따라오던 꼴을
+   * 구조로 막는 자리이기도 하다(요약에서 내려온 둘이 그 되풀이를 두 줄 더 만들었다).
+   */
+  it('사유가 배지를 되풀이하지 않고 그 자리가 무엇인지 말한다', () => {
+    expect(RESULT_PENDING_SLOTS.length, '자리가 0 이면 이 단언이 공허하다').toBeGreaterThan(0);
+    for (const slot of RESULT_PENDING_SLOTS) {
+      // 비공허: 사유가 비면 아래 부재 단언이 거저 참이다.
+      expect(slot.why.length, `${slot.id}: 사유가 비었다`).toBeGreaterThan(0);
+      for (const echoed of ['지금은', '제공하지 않습니다']) {
+        expect(slot.why, `${slot.id}: 사유가 배지의 말을 되풀이한다`).not.toContain(echoed);
+      }
     }
   });
 

@@ -1,6 +1,10 @@
 import type { components } from '../api/generated/operator-api';
 
-import { GROUNDS_CHECK_NAME } from './featureNames';
+import {
+  GROUNDS_CHECK_NAME,
+  GROUNDS_CHECKED_STATE_NAME,
+  GROUNDS_RECEIVED_COMMAND_NAME,
+} from './featureNames';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
 type BidCase = components['schemas']['BidCase'];
@@ -13,7 +17,9 @@ export type BidCaseState = BidCase['state'];
 export const BID_CASE_STATE_DISPLAY = {
   WATCHING: { label: '관심', why: '입찰함에 담았다', tone: 'neutral' },
   DEFERRED: { label: '나중에', why: '리마인드 시각을 가진다', tone: 'neutral' },
-  PRICE_RECEIVED: { label: '투찰가 받음', tone: 'neutral' },
+  // 계약 갱신 ① — 이 상태는 **그 확인을 마친 건**이다. 글자는 사전에서 오고 입찰함 탭이 같은
+  // 것을 읽는다. wire 의 토큰(`PRICE_RECEIVED`)은 그대로다.
+  PRICE_RECEIVED: { label: GROUNDS_CHECKED_STATE_NAME, tone: 'neutral' },
   BID_PLANNED: { label: '투찰 예정', why: '초안이 있고 아직 제출 기록이 없다', tone: 'neutral' },
   BID_RECORDED: { label: '투찰 기록됨', tone: 'good' },
   AWAITING_OPENING: { label: '개찰 대기', tone: 'neutral' },
@@ -117,7 +123,8 @@ export const BID_COMMAND_DISPLAY = {
   ADD_TO_BID_BOX: { label: '입찰함에 담음', why: '건이 열린 전이라 출발 상태가 없다', tone: 'neutral' },
   DEFER: { label: '나중에로 미룸', tone: 'neutral' },
   RESUME: { label: '나중에 해제', tone: 'neutral' },
-  RECEIVE_PRICE_MENU: { label: '투찰가 메뉴 받음', tone: 'neutral' },
+  // 계약 갱신 ① — 같은 기능의 과거형이다. 토큰(`RECEIVE_PRICE_MENU`)은 계약 enum 이라 그대로다.
+  RECEIVE_PRICE_MENU: { label: GROUNDS_RECEIVED_COMMAND_NAME, tone: 'neutral' },
   // 도메인이 명령을 **상태별로 쪼개지 않는다** — 초안 만들기와 수정이 한 명령이고, 무엇이
   // 달랐는지는 같은 줄의 출발 상태가 적는다. 그 사실을 아래층에 둔다.
   DRAFT_BID: { label: '투찰 예정 초안', why: '초안 수정도 같은 명령이다 — 무엇이 달랐는지는 출발 상태가 적는다', tone: 'neutral' },

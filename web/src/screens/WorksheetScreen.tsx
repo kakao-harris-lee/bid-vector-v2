@@ -217,8 +217,12 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  * 없습니다」였다 — 「표면」·「계약」은 이 저장소의 낱말이지 운영자의 낱말이 아니고, 운영자가
  * 할 일(다시 적는 것)을 문장의 뒤로 미뤘다. 사실(불러올 수 없다)과 다음 걸음(다시 적는다)은
  * 그대로 둔다.
+ *
+ * **어조는 합쇼체다**(r1 cr ②). 이 글자는 같은 카드의 금액 차단(「원 단위 정수로 적으십시오」)
+ * 과 나란히 선다 — 한 카드에서 두 입력을 연달아 틀리면 두 문장이 다른 말투로 돌아온다. D-2 가
+ * 요구한 것은 「사용자 말」이지 어조 교체가 아니고, 저장소의 부드러운 청유형 선례도 합쇼체다.
  */
-const DRAFT_AMOUNT_NOT_READABLE = '저장된 초안을 불러올 수 없어 금액을 다시 입력해 주세요.';
+const DRAFT_AMOUNT_NOT_READABLE = '저장된 초안을 불러올 수 없어 금액을 다시 입력해 주십시오.';
 
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
@@ -370,8 +374,13 @@ export function WorksheetScreen() {
     onSuccess: (result) => {
       setPrice(result);
     },
-    // 근거 확인도 **서버 상태를 움직일 수 있다**(건이 `PRICE_RECEIVED` 로 간다). 실패 얼굴이
-    // 「다시 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
+    // 근거 확인은 **읽기만 하는 요청이 아니다** — 알림함에 기록을 남긴다. 실패 얼굴이 「다시
+    // 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
+    //
+    // **건의 상태는 오늘 움직이지 않는다**(M17/17A 실측 — 그 전이(`ReceivePriceMenu`)를 부르는
+    // 출하 경로가 없다). 앞 판 주석은 「건이 `PRICE_RECEIVED` 로 간다」고 적어 그 실측과
+    // 어긋났다. 그래도 다시 읽는 이유는 **이 화면이 쥔 것이 서버의 사실이어야 하기** 때문이고,
+    // 그 전이가 서는 날 이 자리는 고칠 것이 없다.
     onError: async () => {
       dismiss();
       await refreshCase();
@@ -612,7 +621,7 @@ export function WorksheetScreen() {
     const declared = parseCount(activeBids);
     // 사유를 그 자리에서 말한다(CR r3 L-4) — 「적지 않았다」와 「범위를 넘었다」는 다른 답이다.
     if (declared.kind === 'not-declared') {
-      setActiveBidsBlocked('현재 진행 중인 투찰 건수를 0 이상의 정수로 적어 주세요 — 이 수는 자동으로 채우지 않습니다.');
+      setActiveBidsBlocked('현재 진행 중인 투찰 건수를 0 이상의 정수로 적어 주십시오 — 이 수는 자동으로 채우지 않습니다.');
       return;
     }
     if (declared.kind === 'out-of-range') {

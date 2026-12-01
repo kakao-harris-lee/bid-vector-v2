@@ -8,7 +8,7 @@ import { ApiError } from '../api/apiError';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
 import { stateDisplayOf } from '../display/caseDisplay';
-import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
+import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 
 import { controlClass } from '../components/Button';
 import {
@@ -1255,7 +1255,7 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
 
     const card = await screen.findByTestId('worksheet-price-card');
     expect(card.textContent).toContain('저장된 초안을 불러올 수 없어');
-    expect(card.textContent).toContain('다시 입력해 주세요');
+    expect(card.textContent).toContain('다시 입력해 주십시오');
     // 걷어 낸 내부 어휘가 돌아오지 않는다 — 더하기만 한 변경이면 위 두 줄은 초록이다.
     for (const retired of ['표면', '계약']) {
       expect(card.textContent ?? '', `내부 어휘 「${retired}」가 남았다`).not.toContain(retired);
@@ -2234,34 +2234,101 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
  * 부재만 재면 **아무것도 안 그린 화면**에서도 참이므로, 같은 렌더에서 새 이름이나 그 움직씨
  * 줄기가 실제로 그려졌음을 **비공허 조건**으로 함께 든다.
  */
-describe('화면 C — 걷어 낸 기능 이름이 화면에 없다 (17A D-1)', () => {
-  const RETIRED = ['투찰가 요청', '투찰가를 요청'] as const;
+/**
+ * **걷어 낸 문구가 이 화면 어디에도 없다**(17A D-1 · r1 vr M-1 · cr ③).
+ *
+ * 목록은 **사전에서 읽는다** — 앞 판은 같은 글자를 여기 다시 적었고, 그것이 사전을 만든 바로
+ * 그 이유(「글자를 각자 적으면 한두 자리가 뒤에 남는다」)의 재현이었다.
+ *
+ * **상태 전수가 아니라 화면 상태 전수다**: 사전을 읽는 자리 가운데 둘은 어느 상태 목록에도
+ * 없었다 — 건이 **입찰함 밖**일 때의 안내와 **근거 확인이 실패**했을 때의 얼굴이다. 그 둘은
+ * 상태가 아니라 화면의 다른 갈래라, 변이가 그 문장을 옛 이름으로 바꿔치워도 전건이 초록이었다
+ * (r1 변이 ⓑ-1·ⓑ-2 실측). 아래 두 `it` 이 그 갈래를 세운다.
+ */
+describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)', () => {
+  /**
+   * 이 화면의 글자에 걷어 낸 문구가 없는가. **비공허 짝을 인자로 받는다** — 갈래마다 「무엇이
+   * 그려졌으면 이 렌더가 빈 것이 아닌가」가 다르다(근거를 받은 뒤의 화면에는 기능 이름이 서지
+   * 않는다 — 그때는 버튼이 초안 쪽으로 넘어간다). 공통 글자 하나로 접으면 그 갈래에서 단언이
+   * 거짓이 되거나, 더 나쁘게는 **아무것도 안 그린 화면**을 초록으로 통과시킨다.
+   */
+  async function assertRetiredAbsent(anchors: readonly string[]): Promise<string> {
+    const drawn = (await screen.findByTestId('screen-worksheet')).textContent ?? '';
+    expect(
+      anchors.some((one) => drawn.includes(one)),
+      `이 갈래의 표지(${anchors.join(' · ')})가 한 자리도 그려지지 않았다 — 부재 단언이 공허하다`,
+    ).toBe(true);
+    expect(RETIRED_COPY.filter((one) => drawn.includes(one))).toEqual([]);
+    return drawn;
+  }
+
+  const NEW_NAMES = [GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM];
 
   it.each(['WATCHING' as const, 'DEFERRED' as const, 'BID_PLANNED' as const, 'WON' as const])(
-    '%s 의 화면 전체에 옛 이름이 없다',
+    '%s 의 화면 전체에 걷어 낸 문구가 없다',
     async (state) => {
       mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
       renderScreen();
       await screen.findByTestId('worksheet-case-state');
 
-      const drawn = (await screen.findByTestId('screen-worksheet')).textContent ?? '';
-      expect(
-        drawn.includes(GROUNDS_CHECK_NAME) || drawn.includes(GROUNDS_CHECK_VERB_STEM),
-        '새 이름이 한 자리도 그려지지 않았다 — 부재 단언이 공허하다',
-      ).toBe(true);
-      expect(RETIRED.filter((one) => drawn.includes(one))).toEqual([]);
+      await assertRetiredAbsent(NEW_NAMES);
     },
   );
 
-  /** 응답을 **받은 뒤**의 화면도 본다 — 근거 절과 3안 자리가 그때만 선다. */
-  it('근거를 확인한 뒤의 화면에도 옛 이름이 없다', async () => {
+  /**
+   * 응답을 **받은 뒤**의 화면도 본다 — 근거 절과 3안 자리가 그때만 선다. 이 갈래에는 기능
+   * 이름이 서지 않으므로(버튼이 초안으로 넘어간다) 표지는 **남겨 둔 어휘** 쪽이고, 그것이 곧
+   * 음성 대조다(금지 목록이 넓어지면 그 글자가 사라진다).
+   */
+  it('근거를 확인한 뒤의 화면에도 걷어 낸 문구가 없다', async () => {
     renderScreen();
     await askPrice();
     await screen.findByTestId('grounds-section');
 
-    const drawn = (await screen.findByTestId('screen-worksheet')).textContent ?? '';
-    // 「투찰가 3안」은 **남겨 둔 어휘**다(아직 산출하지 않는 값의 이름) — 음성 대조로 든다.
-    expect(drawn, '남겨 두기로 한 어휘가 사라졌다 — 금지 목록이 넓어졌다').toContain('투찰가 3안');
-    expect(RETIRED.filter((one) => drawn.includes(one))).toEqual([]);
+    await assertRetiredAbsent(['투찰가 3안']);
+  });
+
+  /**
+   * **건이 입찰함 밖일 때의 안내**(r1 변이 ⓑ-1 이 지나간 자리). 어느 상태 목록에도 없는 갈래다 —
+   * 건이 **없을 때** 서는 문장이라 상태로는 닿지 못한다.
+   */
+  it('입찰함 밖 공고의 안내에도 걷어 낸 문구가 없다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    renderScreen();
+
+    // 비공허: 그 갈래가 실제로 섰다(담기 버튼은 건이 없을 때만 있다).
+    expect(await screen.findByTestId('worksheet-add-case')).not.toBeNull();
+    await assertRetiredAbsent(NEW_NAMES);
+  });
+
+  /**
+   * **근거 확인이 실패했을 때의 얼굴**(r1 변이 ⓑ-2 가 지나간 자리). 그 문장은 `what` 으로
+   * 조립돼 실패한 뒤에만 그려진다.
+   */
+  it('근거 확인 실패 얼굴에도 걷어 낸 문구가 없다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new Error('500'));
+    renderScreen();
+    await askPrice();
+
+    // 비공허: 실패 얼굴이 실제로 섰다.
+    const face = await screen.findByTestId('write-failure');
+    expect(face.textContent ?? '', '실패 얼굴이 무엇을 못했는지 말하지 않는다').toContain('못했습니다');
+    await assertRetiredAbsent(NEW_NAMES);
+  });
+
+  /**
+   * §7.8 의 라벨(r1 변이 ⓔ 가 지나간 자리). 걷어 낸 것은 **괄호 안의 계약 낱말**이고, 그 부재를
+   * 재는 자리가 없어 옛 라벨로 되돌리는 변이가 전건에서 초록이었다.
+   */
+  it('진행 중 건수 라벨에 「(선언)」이 없다', async () => {
+    renderScreen();
+
+    const input = await screen.findByTestId('active-bids');
+    const label = input.closest('label');
+    expect(label, '입력에 묶인 라벨이 없다').not.toBeNull();
+    const text = label!.textContent ?? '';
+    // 비공허: 라벨이 무엇을 적는 자리인지 말한다.
+    expect(text).toContain('진행 중인 투찰 건수');
+    expect(text, '계약 낱말이 라벨에 남았다').not.toContain('(선언)');
   });
 });

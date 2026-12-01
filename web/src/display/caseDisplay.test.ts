@@ -13,7 +13,11 @@ import {
   stateDisplayOf,
   type BidCommandToken,
 } from './caseDisplay';
-import { GROUNDS_CHECK_NAME } from './featureNames';
+import {
+  GROUNDS_CHECK_NAME,
+  GROUNDS_CHECKED_STATE_NAME,
+  GROUNDS_RECEIVED_COMMAND_NAME,
+} from './featureNames';
 import { displayOrUnknown } from './stateDisplay';
 
 describe('입찰 건 상태 표시 표 — 계약 enum 전수', () => {
@@ -296,10 +300,24 @@ describe('타임라인 상태 어휘 — 계약이 닫은 한 집합', () => {
  * 상태별로 두므로 「어느 상태에서 어느 버튼」이 코드 분기가 아니라 데이터다.
  */
 describe('다음 행동 하나', () => {
-  /** 이름은 **사전에서** 온다(M17/17A D-1·D-3) — 표가 글자를 따로 적으면 여기서 멈춘다. */
+  /**
+   * **글자를 잠근다**(M17/17A r1 cr ⑦). 앞 판은 `toBe(GROUNDS_CHECK_NAME)` 하나였는데 표가 그
+   * 상수를 읽으므로 **구성상 언제나 참**이었다 — 사전을 틀리게 바꿔도 초록이었고(붉는 것은
+   * 가장 느린 journey 레인뿐) test 이름은 여전히 글자를 주장했다.
+   *
+   * 그래서 두 줄로 잰다: 앞 줄이 **무엇인가**를, 뒷 줄이 **그것이 사전에서 오는가**를 든다.
+   */
   it('담긴 건의 다음 행동은 자격·하한 근거 확인이다', () => {
-    expect(GROUNDS_CHECK_NAME.length, '사전이 비면 이 단언이 공허하다').toBeGreaterThan(0);
+    expect(nextActionOf('WATCHING')?.label).toBe('자격·하한 근거 확인');
     expect(nextActionOf('WATCHING')?.label).toBe(GROUNDS_CHECK_NAME);
+  });
+
+  /** 계약 갱신 ① — 그 확인을 **마친 건**의 상태와 타임라인 명령도 같은 축이다. */
+  it('상태 라벨과 타임라인 명령의 글자가 이것이다', () => {
+    expect(BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label).toBe('근거 확인함');
+    expect(BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label).toBe(GROUNDS_CHECKED_STATE_NAME);
+    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe('자격·하한 근거 받음');
+    expect(BID_COMMAND_DISPLAY.RECEIVE_PRICE_MENU.label).toBe(GROUNDS_RECEIVED_COMMAND_NAME);
   });
 
   it('투찰 예정의 다음 행동은 「제출함」 기록이다', () => {

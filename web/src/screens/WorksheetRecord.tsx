@@ -92,6 +92,10 @@ export function parseDrawNumbers(raw: string): number[] | null {
  * **라벨과 안내가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8). 「(선언)」은 계약의 낱말이고
  * 운영자에게는 괄호 안의 수수께끼다 — 라벨은 무엇을 적는지 말하고, 자동으로 채우지 않는다는
  * 사실은 안내 줄이 든다. 적지 않으면 막힌다는 **거동은 그대로다**.
+ *
+ * 안내는 「**계산합니다**」다(r1 cr ⑪) — 계약이 「사다리의 여력 축이 이 값을 쓴다」로 둔 자리라
+ * 「가늠」의 추정 뉘앙스는 **운영자가 적은 수가 판정에 그대로 들어간다**는 사실을 흐린다.
+ * 어조는 같은 카드의 다른 문구와 맞춘 합쇼체다(r1 cr ②).
  */
 export function ActiveBidsDeclaration({
   value,
@@ -123,7 +127,7 @@ export function ActiveBidsDeclaration({
         />
       </label>
       <p id={noteId} className="text-xs text-ink-soft">
-        남은 투찰 여력을 이 수로 가늠합니다. 자동으로 채우지 않으니 직접 확인해 적어 주세요.
+        남은 투찰 여력을 이 수로 계산합니다. 자동으로 채우지 않으니 직접 확인해 적어 주십시오.
       </p>
       {blocked === null ? null : (
         <p data-testid="active-bids-blocked" role="alert" className="text-xs text-bad-ink">
