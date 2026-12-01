@@ -186,36 +186,20 @@ BK_INDEX="${BACKUP_REAL}/index"
 bk_index_lines="$(command grep -c '[^[:space:]]' "$BK_INDEX" 2>/dev/null || true)"
 [ "${bk_index_lines:-0}" -ge 1 ] 2>/dev/null \
   || _die "보관 디렉터리의 index 가 비어 있다: ${BK_INDEX} — 반입이 한 번도 없었거나 **다른 디렉터리**다. 빈 index 하나로 아무 자리가 보관 디렉터리가 되는 길을 두지 않는다(그 자리의 정기 이름 벌을 지우게 된다)" 3
+# **`--backup-dir` 와 `--state-dir` 가 서로를 안다**(cr r1 L-8). 반입은 백업을 `<state>/backups/…` 에 쓰고
+# **그곳의 `index`** 에 등재한다(`tools/prod-deploy.sh`). 둘을 어긋나게 주면 반입 백업과 등재가 다른
+# 디렉터리에 살고, 그러면 지울 대상 술어 ⑤(`index` 대조)가 **그 자리에서 공허해진다** — 지우는 코드의
+# 눈 하나가 조용히 감긴다. 실경로로 맞댄다(둘 중 어느 쪽에 심링크가 있어도 위 등식이 먼저 선다).
+bk_state_backups="$(readlink -f -- "${STATE}/backups" 2>/dev/null || true)"
+[ -n "$bk_state_backups" ] && [ "$bk_state_backups" = "$BACKUP_REAL" ] \
+  || _die "--backup-dir 가 --state-dir 의 backups 자리가 아니다(${BACKUP_REAL} ≠ ${bk_state_backups:-?}) — 반입은 <state>/backups 에 쓰고 **그곳의 index** 에 등재하므로, 둘이 어긋나면 정리가 반입 백업을 가리는 눈을 잃는다. 같은 자리를 준다(runbook §8.7 ①)" 3
 
 # ── 잠금 둘 — 기존 다섯 래퍼와 **같은 순서** ───────────────────────────────────
 # 경합은 `4`, 전제 실패는 `3`. 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다.
 _deferred_or_precondition() { [ -n "${_PROD_LOCK_BUSY:-}" ] && echo 4 || echo 3; }
-_prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
 PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 _prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 _prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
-
-# ── 반입 기록과 트리 ───────────────────────────────────────────────────────────
-rel="$(cat "$STATE/current" 2>/dev/null || true)"
-[ -n "$rel" ] || _die "반입 기록이 없다($STATE/current) — 반입 전에는 백업할 스택이 없다" 3
-_prod_valid_tag "$rel" \
-  || _die "반입 기록이 release 태그 모양이 아니다($STATE/current) — 손상됐다. 반입 기록을 먼저 본다" 3
-pending="$(cat "$STATE/pending" 2>/dev/null || true)"
-if [ -n "$pending" ] && [ "$pending" != "$rel" ]; then
-  _die "끝나지 않은 반입이 있다(pending=${pending} · current=${rel}) — 무엇이 떠 있는지 모르는 상태다. 그 반입은 **직전에 자기 백업을 떴다**. 먼저 되돌리거나 반입을 마친다(runbook 「되돌림 — 반입이 실패했을 때」)" 3
-fi
-MAN="$STATE/releases/${rel}.manifest"
-[ -r "$MAN" ] || _die "release manifest 가 없다: ${rel}(${MAN}) — 반입 트리 등식을 세울 수 없다" 3
-_prod_git_sha_match "$MAN" || _die "${_PROD_GIT_SHA_ERR} — 백업하지 않는다(이 트리의 compose 가 postgres 컨테이너를 찾는 원천이다)" 3
-
-COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
-[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
-export BIDVECTOR_RELEASE_TAG="$rel"
-cfg="$("${COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
-PROJ="$(printf '%s' "$cfg" | jq -r .name)"
-{ [ -n "$PROJ" ] && [ "$PROJ" != null ]; } || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
-[ "$PROJ" = "$PROJ_FOR_LOCK" ] \
-  || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK} — 내가 뜨는 컨테이너가 내가 잠근 프로젝트의 것이라는 진술이 서지 않는다" 3
 
 # ── 이름 꼴의 계수 — **정의는 위 정규식 둘 하나씩이다**(계약 D-2) ─────────────
 # 표지 줄이 정규식을 **손으로 다시 적던** 앞 판은 앵커 `^` 가 빠져 접두가 붙은 이름을 계수에 넣었다
@@ -350,13 +334,48 @@ _bk_prune() {
 
 # ── `--prune-only` — 백업을 뜨지 않고 정리만 ────────────────────────────────────
 # 운영 필요다(`--keep` 를 줄인 뒤 즉시 반영). 허락하는 **유일한** 새 거동이 「백업 없이 지우기」이고,
-# 그 범위는 위 여섯 조건 밖으로 나가지 않는다 — 잘못 댄 보관 디렉터리에서 최악은 **아무것도 지우지
-# 않는다**다. 새 벌이 없으므로 최근 `--keep` 개를 그대로 남긴다.
+# 새 벌이 없으므로 최근 `--keep` 개를 그대로 남긴다.
+#
+# **자리가 덤프의 전제보다 앞이다**(cr r1 M-3). 앞 판은 반입 기록·`pending` 등식·release manifest·
+# 트리 SHA·compose 해석·프로젝트 이름 등식 **뒤**였고, 그 일곱이 전부 이 갈래를 `3` 으로 끊었다 —
+# 그런데 `--prune-only` 가 필요한 자리가 하필 그 전제가 흔들리는 자리다(§8.7 「끄는 법」이 쌓인 벌의
+# 처방으로 이 플래그를 든다). 지우는 쪽의 안전은 위의 `--backup-dir` 경화와 여섯 조건 술어가 전부
+# 들고, compose 를 한 번도 부르지 않는다. **잠금 둘은 그대로 쥔다** — 반입과의 직렬은 유지된다.
+#
+# **(2b) 의 「최악은 아무것도 지우지 않는다」를 사실로 고친다**(vr r1 L-3). 그 진술은 거짓이었다 —
+# 빈 `index` 파일 하나를 둔 아무 디렉터리에서 그곳의 정기 이름 벌을 지웠다(실측). 지금은 **빈 `index`
+# 거절**과 **`--state-dir` 등식**이 그 길을 닫는다. 그래서 남는 최악은 「옳은 보관 디렉터리에서
+# `--keep` 를 작게 준 경우」이고 그때 정기 벌이 지워지는 것은 **이 플래그가 하는 일**이다.
 if [ -n "$PRUNE_ONLY" ]; then
   _bk_prune ""
   echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개 · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
   exit 0
 fi
+
+# compose 판 하한 — `config`·`ps` 의 거동이 그 판에 달렸다. **`--prune-only` 뒤에 둔다**:
+# 지우는 쪽은 compose 를 한 번도 부르지 않으므로 그 전제가 상관없다(cr r1 M-3).
+_prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
+# ── 반입 기록과 트리 ───────────────────────────────────────────────────────────
+rel="$(cat "$STATE/current" 2>/dev/null || true)"
+[ -n "$rel" ] || _die "반입 기록이 없다($STATE/current) — 반입 전에는 백업할 스택이 없다" 3
+_prod_valid_tag "$rel" \
+  || _die "반입 기록이 release 태그 모양이 아니다($STATE/current) — 손상됐다. 반입 기록을 먼저 본다" 3
+pending="$(cat "$STATE/pending" 2>/dev/null || true)"
+if [ -n "$pending" ] && [ "$pending" != "$rel" ]; then
+  _die "끝나지 않은 반입이 있다(pending=${pending} · current=${rel}) — 무엇이 떠 있는지 모르는 상태다. 그 반입은 **직전에 자기 백업을 떴다**. 먼저 되돌리거나 반입을 마친다(runbook 「되돌림 — 반입이 실패했을 때」)" 3
+fi
+MAN="$STATE/releases/${rel}.manifest"
+[ -r "$MAN" ] || _die "release manifest 가 없다: ${rel}(${MAN}) — 반입 트리 등식을 세울 수 없다" 3
+_prod_git_sha_match "$MAN" || _die "${_PROD_GIT_SHA_ERR} — 백업하지 않는다(이 트리의 compose 가 postgres 컨테이너를 찾는 원천이다)" 3
+
+COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
+[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
+export BIDVECTOR_RELEASE_TAG="$rel"
+cfg="$("${COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
+PROJ="$(printf '%s' "$cfg" | jq -r .name)"
+{ [ -n "$PROJ" ] && [ "$PROJ" != null ]; } || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
+[ "$PROJ" = "$PROJ_FOR_LOCK" ] \
+  || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK} — 내가 뜨는 컨테이너가 내가 잠근 프로젝트의 것이라는 진술이 서지 않는다" 3
 
 # ── 대상 컨테이너 ─────────────────────────────────────────────────────────────
 # `ps -q`(도는 것만)로 묻는다 — 멈춘 postgres 는 덤프를 뜰 수 없으므로 여기서 사유를 말하는 쪽이
