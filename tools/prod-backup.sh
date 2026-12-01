@@ -449,41 +449,80 @@ docker exec -i "$PGC" pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>
 [ "$rc" -eq 0 ] \
   || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**" 9
 
-# ── 성한 것을 확인했다 — 정기 이름으로 옮긴다 ──────────────────────────────────
-# `mv -T` 와 부재 단언 둘 — 대상이 디렉터리로 있으면 맨 `mv` 는 그 **안으로** 옮긴다.
-[ ! -e "$FINAL" ] || _die "옮길 자리가 그 사이에 생겼다: ${FINAL}" 3
-mv -T "$STAGE" "$FINAL" || _die "성한 벌을 정기 이름으로 옮기지 못했다(${STAGE} → ${FINAL})" 3
+# ── 측정을 읽는다 — **staging 자리에서**(아직 정기 이름이 아니다) ────────────────
+# **`mv` 가 모든 점검 뒤로 내려갔다**(verifier r1 L-5 · M-1 · L-3 P7). 앞 판은 읽기 점검 직후에
+# 정기 이름으로 옮겼고, 그래서 그 뒤에 서는 `9`·`10` 이 **불량·의심 벌을 정기 이름으로 남겼다**:
+#   · `9`(manifest 를 못 읽는다)의 문면은 「staging 자리를 남겼다」인데 실제로는 정기 이름이었다(L-5).
+#   · `10`(행·표 감소)이 남긴 의심 벌이 **다음 run 의 비교 기준**이 됐고(M-1 로 이어지는 경로),
+#     `--prune-only --keep 1` 은 **감소 전의 성한 벌을 지우고 의심 벌을 남겼다**(L-3 P7).
+# 점검을 다 지난 뒤에만 옮기면 셋이 함께 닫힌다 — 서는 run 의 벌은 **정기 꼴이 아니므로** 보관 계수에
+# 들지도, 정리의 후보가 되지도, 비교 기준이 되지도 않는다. 그 자리는 표지 줄의 `staging 자리` 계수가
+# 드러내고(cr r1 M-4) 치우는 길은 runbook §8.7 에 있다.
+#
+# 표가 통째로 사라지는 사고를 조용히 넘기지 않는다. **표 수는 문턱이 없다**(줄면 무조건 운다).
+# **행 수는 문턱이 있다** — 세션·`outbox` 정리로 정상 감소가 있다.
 
-# ── 직전 정기 벌과 견준다(계약 D-4) ────────────────────────────────────────────
-# 표가 통째로 사라지는 사고를 조용히 넘기지 않는다. **표 수는 문턱이 없다**(줄면 무조건 운다 — 표를
-# 지우는 release 가 있으면 운영자가 한 번 보고 다음 run 의 기준이 새 벌이 된다). **행 수는 문턱이
-# 있다** — 세션·outbox 정리로 정상 감소가 있다.
-new_tables="$(jq -r '(.measurements.tables // {}) | length' "${FINAL}/manifest.json" || true)"
-new_rows="$(jq -r '[(.measurements.tables // {}) | .[].rows | tonumber] | add // 0' "${FINAL}/manifest.json" || true)"
-{ [[ "$new_tables" =~ ^[0-9]+$ ]] && [[ "$new_rows" =~ ^[0-9]+$ ]]; } \
-  || _die "방금 뜬 벌의 manifest 에서 표 수·행 수를 읽지 못했다(${FINAL}) — 판정 불가" 9
+# <manifest 경로> → 표 수와 행 합을 `_BK_M_TABLES`·`_BK_M_ROWS` 에 둔다. 읽지 못하면 1(판정 불가).
+#
+# **부재를 0 으로 접지 않는다**(verifier r1 M-1 의 P5c). 앞 판의 `// {}` 는 `measurements.tables` 가
+# **없는** manifest 를 0 표·0 행으로 읽어 「줄지 않았다」를 거짓으로 참으로 만들었다. `jq -e` 로 키의
+# 존재와 꼴을 먼저 요구하고, 행 칸이 수가 아니면 jq 가 죽어 **판정 불가**로 온다(fail-closed).
+_BK_M_TABLES=""
+_BK_M_ROWS=""
+_bk_measure() { # <manifest 경로>
+  local man="$1" out
+  _BK_M_TABLES=""
+  _BK_M_ROWS=""
+  [ -r "$man" ] || return 1
+  out="$(jq -e -r '
+      if (.measurements | type) != "object" then error("measurements 가 object 가 아니다")
+      elif (.measurements | has("tables") | not) then error("tables 칸이 없다")
+      elif (.measurements.tables | type) != "object" then error("tables 가 object 가 아니다")
+      else "\(.measurements.tables | length) \([.measurements.tables[].rows | tonumber] | add // 0)"
+      end' "$man" 2>/dev/null)" || return 1
+  _BK_M_TABLES="${out%% *}"
+  _BK_M_ROWS="${out##* }"
+  { [[ "$_BK_M_TABLES" =~ ^[0-9]+$ ]] && [[ "$_BK_M_ROWS" =~ ^[0-9]+$ ]]; } || return 1
+  return 0
+}
+
+# **방금 뜬 벌의 측정을 못 읽으면 `10`(판정 불가)이다** — `9`(뜬 것이 읽히지 않는다)와 가른다
+# (cr r1 L-6 ⓐ: 앞 판은 이 자리도 `9` 라 §8.7 표의 뜻과 달랐다).
+_bk_measure "${STAGE}/manifest.json" \
+  || _die "방금 뜬 벌의 manifest 로 판정이 서지 않는다(${STAGE}/manifest.json — measurements.tables 가 없거나 행 칸이 수가 아니다). 그 벌은 **staging 이름 그대로** 남았고 보관 정리는 돌지 않았다" 10
+new_tables="$_BK_M_TABLES"
+new_rows="$_BK_M_ROWS"
+
+# 직전 정기 벌 — 이름순 마지막. **새 벌은 아직 staging 이름이므로 뺄 필요가 없다.**
 PREV_SCHED=""
-while IFS= read -r base; do
+while IFS= read -r -d '' base; do
   [ -n "$base" ] || continue
   _bk_name_form_ok "$base" "$BK_SCHEDULED_RE" || continue
-  [ "$base" != "${STAMP}-scheduled" ] || continue
   PREV_SCHED="$base"
-done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\n' 2>/dev/null | LC_ALL=C sort || true)
-cmp_line="직전 정기 벌이 없다 — 비교를 건너뛰었다(첫 run)"
-if [ -n "$PREV_SCHED" ] && [ -r "${BACKUP_REAL}/${PREV_SCHED}/manifest.json" ]; then
-  old_tables="$(jq -r '(.measurements.tables // {}) | length' "${BACKUP_REAL}/${PREV_SCHED}/manifest.json" || true)"
-  old_rows="$(jq -r '[(.measurements.tables // {}) | .[].rows | tonumber] | add // 0' "${BACKUP_REAL}/${PREV_SCHED}/manifest.json" || true)"
-  { [[ "$old_tables" =~ ^[0-9]+$ ]] && [[ "$old_rows" =~ ^[0-9]+$ ]]; } \
-    || _die "직전 정기 벌(${PREV_SCHED})의 manifest 에서 표 수·행 수를 읽지 못했다 — 판정 불가(보관 정리는 돌지 않았다)" 10
+done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null | LC_ALL=C sort -z || true)
+cmp_line="직전 정기 벌이 없다 — 비교를 건너뛰었다(정기 벌이 0 개인 **진짜 첫 run**)"
+if [ -n "$PREV_SCHED" ]; then
+  # **있는데 못 읽으면 운다**(verifier r1 M-1). 앞 판은 `[ -r … ]` 를 `if` 조건에 달아, manifest 가
+  # **없는**(지워진 · 미래 이름의 빈 디렉터리) 벌에서 비교를 **조용히 끄고** 끝 줄에 「첫 run」이라고
+  # 거짓으로 적었다(실측 P5·P4 — 행 50 % 감소에서 exit 0). 부재와 손상이 같은 방향으로 가야 한다.
+  _bk_measure "${BACKUP_REAL}/${PREV_SCHED}/manifest.json" \
+    || _die "직전 정기 벌이 있는데 그 측정을 읽지 못했다(${PREV_SCHED} — manifest 가 없거나 measurements.tables 가 없다) — **비교가 서지 않는다**. 방금 뜬 벌은 staging 이름으로 남았고 보관 정리는 돌지 않았다. 그 벌을 확인해 치운 뒤 다시(미래 이름의 빈 디렉터리는 이후 모든 run 의 비교를 끈다)" 10
+  old_tables="$_BK_M_TABLES"
+  old_rows="$_BK_M_ROWS"
   [ "$new_tables" -ge "$old_tables" ] \
-    || _die "표 **수**가 직전 정기 벌보다 줄었다(${new_tables} < ${old_tables} · 직전 ${PREV_SCHED}) — 표가 통째로 사라졌을 수 있다. 그 벌(${FINAL})은 남겼고 보관 정리는 돌지 않았다. 마이그레이션이 표를 지웠다면 그 사실을 확인한다(다음 run 의 기준은 이 벌이므로 한 번만 운다)" 10
+    || _die "표 **수**가 직전 정기 벌보다 줄었다(${new_tables} < ${old_tables} · 직전 ${PREV_SCHED}) — 표가 통째로 사라졌을 수 있다. 방금 뜬 벌은 **staging 이름으로** 남았고 보관 정리는 돌지 않았다. 마이그레이션이 표를 지웠다면 그 사실을 확인하고 runbook §8.7 의 처방을 따른다" 10
   # 정수 산술로 본다 — `new * 100 < old * (100 - pct)` 가 「pct % 넘게 줄었다」다.
   if [ "$old_rows" -gt 0 ] \
      && [ "$(( new_rows * 100 ))" -lt "$(( old_rows * (100 - MAX_ROW_DROP_PCT) ))" ]; then
-    _die "행 수가 직전 정기 벌보다 문턱 넘게 줄었다(${new_rows} < ${old_rows} 의 $(( 100 - MAX_ROW_DROP_PCT ))% · 문턱 ${MAX_ROW_DROP_PCT}% · 직전 ${PREV_SCHED}) — 그 벌(${FINAL})은 남겼고 보관 정리는 돌지 않았다. 정상 감소라면 --max-row-drop-pct 를 본다(runbook §8)" 10
+    _die "행 수가 직전 정기 벌보다 문턱 넘게 줄었다(${new_rows} < ${old_rows} 의 $(( 100 - MAX_ROW_DROP_PCT ))% · 문턱 ${MAX_ROW_DROP_PCT}% · 직전 ${PREV_SCHED}) — 방금 뜬 벌은 **staging 이름으로** 남았고 보관 정리는 돌지 않았다. 정상 감소라면 --max-row-drop-pct 를 본다(runbook §8.7)" 10
   fi
   cmp_line="직전 정기 벌 ${PREV_SCHED} 대비 표 ${old_tables}→${new_tables} · 행 ${old_rows}→${new_rows}(문턱 ${MAX_ROW_DROP_PCT}%)"
 fi
+
+# ── 점검을 다 지났다 — 정기 이름으로 옮긴다 ────────────────────────────────────
+# `mv -T` 와 부재 단언 둘 — 대상이 디렉터리로 있으면 맨 `mv` 는 그 **안으로** 옮긴다.
+[ ! -e "$FINAL" ] || _die "옮길 자리가 그 사이에 생겼다: ${FINAL}" 3
+mv -T "$STAGE" "$FINAL" || _die "성한 벌을 정기 이름으로 옮기지 못했다(${STAGE} → ${FINAL})" 3
 
 # ── 성한 벌을 확인한 **뒤에만** 보관을 닫는다(계약 D-3) ────────────────────────
 _bk_prune "$FINAL"
