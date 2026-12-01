@@ -1,6 +1,6 @@
 # M17/17F — rollback
 
-실측 HEAD: `000f592e6316c248fa822eabfb566cb88d31c5e2` (이 slice 의 마지막 산출물 커밋)
+실측 HEAD: `64a2af524b31bbee677a9d8938d7bf2885618dc4` (이 slice 의 마지막 산출물 커밋)
 
 ## 전제
 
@@ -35,8 +35,9 @@ git diff --name-status a59114d35e3cfd805f5a6d966f987fc371810755..<실측 HEAD> -
 | A | `tools/census/sample-window-coverage.sql` |
 
 **라운드마다 파일이 늘면 이 절차를 다시 돌린다** — 목록이 낡는 것이 이 결함의 실제 원인이다.
-수정 라운드 1 이 실제로 파일 하나를 늘렸고(`award-method-prefilter-reading.sh`) 그래서 목록과
-아래 실측을 **다시** 냈다. `A` 는 복원 원천에 없어 삭제되고 `M` 은 base 내용으로 돌아간다.
+수정 라운드 1 이 파일 하나를 늘렸고(`award-method-prefilter-reading.sh`) 라운드 2 는 늘리지
+않았다(기계 산출 목록이 라운드 1 과 같다) — 그래도 실측은 **새 마지막 산출물 커밋에서 다시** 냈다.
+`A` 는 복원 원천에 없어 삭제되고 `M` 은 base 내용으로 돌아간다.
 
 ## 명령
 
@@ -68,7 +69,7 @@ main 커밋이라 그 트리에는 다른 slice 의 진행 중 줄이 없고, �
 | ② | D / M 수 | `D 8` · `M 1` — 복원 목록의 A 8 · M 1 과 같다. `CLAUDE.md`·`.claude/**` 는 한 줄도 없다 |
 | ③ | `git diff <base> -- <in_scope>` | 0 줄 |
 | ④⑤⑥ | compile · test · 게이트 | **트리 동일성으로 갈음한다**(아래) |
-| — | 내 표지 `OPEN-17F-NOTICE-STATUS-TRANSITION` | `0` |
+| — | 내 표지 셋(`OPEN-17F-NOTICE-STATUS-TRANSITION` · `OPEN-17F-READONLY-ROLE` · `OPEN-LEAKGATE-SCAN-SCOPE`) | `0` |
 | — | 남의 표지 `OPEN-7E3A-OPENING-AXIS-HARNESS` | `2` — 보존됐다 |
 | — | `tools/census` 남은 파일 수 | `0` |
 
