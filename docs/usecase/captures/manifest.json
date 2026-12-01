@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-01T11:22:09.839Z",
-  "head": "f19ff24caf0f011d9ffe0f5846638fbacbbb73de",
-  "totalBytes": 1627037,
+  "capturedAt": "2026-12-01T12:44:19.055Z",
+  "head": "a99d3e0fcf24ae03f337c6f48691408c6077a076",
+  "totalBytes": 1636903,
   "files": [
     {
       "path": "a-start-desktop.png",
@@ -44,8 +44,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 996,
-      "bytes": 112655,
-      "sha256": "ad5d93c14a5e3ef57fbc4d5f70cda6a598a1126d2dca9d75e4cbfe9c75031923"
+      "bytes": 113087,
+      "sha256": "e16e7e5bf23b760bdbeabd0e05c4a0d48a90f3b0df722f97ce9f839c6a1dab2a"
     },
     {
       "path": "d-bid-box-desktop.png",
@@ -55,8 +55,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 62564,
-      "sha256": "d19564a1f1f0ac8d1daec7c827adb7b9edcf3dae7dd0bae4a4ac74e37f626c7c"
+      "bytes": 62697,
+      "sha256": "6587e7fc59d2879e4e6132be7012a0872c52c78a3c4fa1f458249922f7d63b37"
     },
     {
       "path": "d2-bid-box-watching-desktop.png",
@@ -66,8 +66,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 65047,
-      "sha256": "2bcfb8b9e25530b996f32648bb5af831221cd1cb53902280997113e03c440a4d"
+      "bytes": 65354,
+      "sha256": "5de4475fdf811aadc9f6d434922ac76e03380b8abd75604327f6840894a86950"
     },
     {
       "path": "e-results-desktop.png",
@@ -76,9 +76,9 @@
       "viewportWidth": 1280,
       "viewportHeight": 800,
       "imageWidth": 1280,
-      "imageHeight": 1612,
-      "bytes": 183882,
-      "sha256": "cf14da8102868d1a554208e609070d9f858489f2cbe9a06d1f2b637e893bc042"
+      "imageHeight": 1596,
+      "bytes": 189987,
+      "sha256": "7ef49e11c25ed56f2596b6a622dc6b1b501a05e7813ee62ace9c1450138b2bdd"
     },
     {
       "path": "inbox-desktop.png",
@@ -88,8 +88,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 87548,
-      "sha256": "8ff00ff05bf07b575e0bab07c4a05e947686f83bab067d9acdd1e7a61874ed47"
+      "bytes": 88021,
+      "sha256": "f442b2598adb3f83f8ba610946e04e1d407268267bd31ed3d4a4b2f0977bdd95"
     },
     {
       "path": "a-start-mobile.png",
@@ -132,8 +132,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 1487,
-      "bytes": 96849,
-      "sha256": "1913be55b80adf9297ebba5f0e5be9a1c511b5f0e35c17b06e42b5f48d0f0864"
+      "bytes": 97355,
+      "sha256": "9cc87c412605f94ef6c0dcd0ec05977a8a71e924858ef5d9decd842335972425"
     },
     {
       "path": "d-bid-box-mobile.png",
@@ -143,8 +143,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 891,
-      "bytes": 55620,
-      "sha256": "7b8207fe8c3a0b3df8f885ebb51f79863d2d0687ad2e4e71b1ddbfc3f8ad0a66"
+      "bytes": 55775,
+      "sha256": "d8850982def917aac196c1064bccffef5dae3a7407903fd6fa28bc43160828a7"
     },
     {
       "path": "d2-bid-box-watching-mobile.png",
@@ -154,8 +154,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 1005,
-      "bytes": 58000,
-      "sha256": "3632f764fe94d84d8b0fab6e664f2e271793c868830c02d95b2aa7185afc6e35"
+      "bytes": 58130,
+      "sha256": "a9f72d5e270b06a19934a125465d1179ed598457d3d91aa94d7f7e29fb920d6d"
     },
     {
       "path": "e-results-mobile.png",
@@ -164,9 +164,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 2859,
-      "bytes": 181139,
-      "sha256": "4c29f3baa3b83473d889990b1e9a06a518be78ba775d192a80e1bfc3542553c0"
+      "imageHeight": 2843,
+      "bytes": 182921,
+      "sha256": "b89967c33d3a2a2d6bbbffa58f84b6944aedcbb100426223f800ecb25926d14d"
     },
     {
       "path": "inbox-mobile.png",
@@ -176,8 +176,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 1225,
-      "bytes": 79340,
-      "sha256": "120193a706ac5f13d8fbd241fae407c572e9725caaa1bfcd4cb69898c95a8504"
+      "bytes": 79183,
+      "sha256": "f69d7915550e939da31045b52203c4b1bc6a34e1b6427ef3a8c4ae96f750bc38"
     }
   ]
 }
