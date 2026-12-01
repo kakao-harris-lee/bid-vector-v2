@@ -2436,8 +2436,11 @@ systemctl list-timers 'bidvector-opening-*' --no-pager   # 비어 있어야 한�
 ```bash
 sudo sed -i 's/ --detail-prefilter$//' /etc/systemd/system/bidvector-opening-collection.service
 sudo systemctl daemon-reload
-systemctl cat bidvector-opening-collection.service | command grep -c -- --detail-prefilter   # 0
+systemctl cat bidvector-opening-collection.service | command grep -c -- '^ExecStart=.* --detail-prefilter'   # 0
 ```
+
+셋째 줄은 **`ExecStart` 줄만** 센다 — unit 의 주석 줄도 그 플래그를 이름으로 말하므로 문면 전체를 세면
+끈 뒤에도 1 이 나온다(켠 문면은 2). 같은 술어가 켠 상태에서는 1 을 낸다.
 
 **순회만 좁히려면 마감을 앞으로 당긴다 — 다만 「첫 주는 받고 둘째 주는 안 받는」 값을 지어내지
 않는다.** 판정은 주를 시작할 때마다 **그때의 시계**로 「남은 몫 × 호출당 초」가 마감에 드는지 보므로,
