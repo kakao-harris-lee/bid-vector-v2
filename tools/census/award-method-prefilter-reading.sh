@@ -81,7 +81,8 @@ _report() { # <구간 제목 조각> <표에 쓸 이름>
 
   printf '| %s | %s | %s | %s | %s%% | %s |\n' \
     "$2" "$names" \
-    "$(for r in "${!reason_names[@]}"; do printf '%s %s · ' "$r" "${reason_names[$r]}"; done | sed 's/ · $//')" \
+    "$(printf '%s\n' "${!reason_names[@]}" | LC_ALL=C sort \
+        | while IFS= read -r r; do printf '%s %s · ' "$r" "${reason_names[$r]}"; done | sed 's/ · $//')" \
     "${none_rows} / ${total_rows}" \
     "$(awk -v a="$none_rows" -v b="$total_rows" 'BEGIN{ if (b==0) print "—"; else printf "%.1f", 100*a/b }')" \
     "$split_cnt"
