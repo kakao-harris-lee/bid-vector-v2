@@ -234,9 +234,22 @@ DEADLINE_EPOCH="$(TZ=Asia/Seoul date -d "${TODAY} ${DEADLINE}" +%s 2>/dev/null)"
 # 아래 요약 줄에 남는다.
 _now_note=""
 [ -z "${BIDVECTOR_OPENING_NOW:-}" ] || _now_note=" · 지금 ${BIDVECTOR_OPENING_NOW}(주입됨)"
-BIDVECTOR_OPENING_NOW="${BIDVECTOR_OPENING_NOW:-$(date +%s)}"
-[[ "$BIDVECTOR_OPENING_NOW" =~ ^[0-9]{1,19}$ ]] \
-  || _die "BIDVECTOR_OPENING_NOW 가 epoch 초가 아니다: ${BIDVECTOR_OPENING_NOW}" 3
+OPENING_NOW_BASE="${BIDVECTOR_OPENING_NOW:-$(date +%s)}"
+[[ "$OPENING_NOW_BASE" =~ ^[0-9]{1,19}$ ]] \
+  || _die "BIDVECTOR_OPENING_NOW 가 epoch 초가 아니다: ${OPENING_NOW_BASE}" 3
+# **「지금」은 기준점 + 경과다 — 판정마다 다시 읽는다**(cr r1 HIGH · vr r1 F-1).
+#
+# 앞 판은 이 값을 **한 번** 채우고 순회의 모든 판정이 그것을 읽었다. 남은 몫은 주마다 **줄기만** 하므로
+# `기준 + 남은×초` 는 단조 감소하고, **첫 주가 통과한 판정은 뒤의 어느 주에서도 통과했다** — 네 시간이
+# 흘러도 래퍼는 출발 시각을 보았다. 재는 것이 「다음 주를 시작할 여유가 있는가」(계약 D-3 · 설계 검토 ⓓ)가
+# 아니라 「**출발할 때** 여유가 있었는가」였고, 추정은 이미 쓴 시간만큼 **덜 재는 쪽**으로 틀렸다.
+#
+# 경과는 `SECONDS`(셸 시작부터의 초)에서 온다. 기준점을 잡은 순간의 `SECONDS` 를 함께 적어 **그 뒤의
+# 경과만** 더한다 — 그러지 않으면 전제 검사에 쓴 시간이 두 번 세어진다. 주입이 없으면 기준점이 실제
+# 시계이므로 결과는 `date +%s` 를 매번 읽는 것과 같고, 주입이 있으면 그 값이 **기준점**으로만 쓰인다
+# (가짜 러너는 즉시 돌아와 `SECONDS≈0` 이라 앞 판의 단언들이 그대로 선다).
+OPENING_NOW_BASE_SECONDS="$SECONDS"
+_opening_now() { printf '%s' "$(( OPENING_NOW_BASE + SECONDS - OPENING_NOW_BASE_SECONDS ))"; }
 
 # **남은 몫은 호출 전체에 걸린다** — 순회가 주마다 쓴 몫을 여기서 누적해 깎는다(D-3 ⓒ).
 OPENING_SPENT_TODAY=0
@@ -287,11 +300,13 @@ _opening_time_left_for_week() { # <주> → 0 이면 시작해도 된다 · 1 �
   # 조용히 미루는 꼴이고, 가장 흔한 경로가 가장 조용히 깨진다(승격 래퍼의 같은 주석과 같은 함정이다).
   if _notice_stage_due "$1"; then budget=$(( budget + NOTICE_REMAIN )); fi
   local need=$(( budget * OPENING_SEC_PER_CALL ))
-  local finish=$(( BIDVECTOR_OPENING_NOW + need ))
+  local now
+  now="$(_opening_now)"
+  local finish=$(( now + need ))
   if [ "$finish" -le "$DEADLINE_EPOCH" ]; then
     return 0
   fi
-  _OPENING_TIME_ERR="마감(${TODAY} ${DEADLINE} KST)까지 $(( (DEADLINE_EPOCH - BIDVECTOR_OPENING_NOW) / 60 )) 분 남았는데 남은 몫 ${budget} 호출은 약 $(( need / 60 )) 분이 든다(호출당 ${OPENING_SEC_PER_CALL} 초 — 6G 실측 1.3 초의 여유분). 이 래퍼는 운영 잠금을 쥔 채 돌므로 마감을 넘기면 아침 사슬(07:10)이 조용히 미뤄진다"
+  _OPENING_TIME_ERR="마감(${TODAY} ${DEADLINE} KST)까지 $(( (DEADLINE_EPOCH - now) / 60 )) 분 남았는데 남은 몫 ${budget} 호출은 약 $(( need / 60 )) 분이 든다(호출당 ${OPENING_SEC_PER_CALL} 초 — 6G 실측 1.3 초의 여유분). 이 래퍼는 운영 잠금을 쥔 채 돌므로 마감을 넘기면 아침 사슬(07:10)이 조용히 미뤄진다"
   return 1
 }
 
