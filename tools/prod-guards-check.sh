@@ -1898,13 +1898,18 @@ OP_NOW_0030="$(_op_now_at 00:30)"
 OP_NOW_0240="$(_op_now_at 02:40)"
 OP_NOW_0250="$(_op_now_at 02:50)"
 OP_NOW_2350="$(_op_now_at 23:50)"
-# **경과 시간 축**(cr HIGH · vr F-1) — 마감 05:00 까지 **35 초**만 남은 자리.
-# 하루 상한 15 · 원장 열 `1 14` 면 첫 주가 30 초(통과 · 5 초 여유), 둘째 주가 28 초를 요구하고 그
-# 둘째 주가 예산을 닫는다 — 그래서 **아무 시간도 쓰지 않으면 개찰 run 이 정확히 둘**이다(성숙한 주
-# 수에 기대지 않는 수다 — 날이 가도 같다). 첫 주가 **8 초**를 쓰면 남은 27 초 < 28 이라 둘째 주가 서지
-# 못해 **하나**다. 시계를 다시 읽지 않는 판에서는 그 8 초가 보이지 않는다 — 그 한 쌍이 이 축이다.
-OP_NOW_ELAPSED="$(_op_now_at 04:59:25)"
-OP_ELAPSED_SLEEP=8
+# **경과 시간 축**(cr r1 HIGH · vr r1 F-1) — 마감 05:00 까지 **40 초**만 남은 자리.
+# 하루 상한 15 · 원장 열 `5 10` 이면 첫 주가 30 초(통과 · **10 초** 여유)를 요구하고 5 호출을 쓴다 →
+# 둘째 주는 20 초를 요구하고 그 주가 예산을 닫는다. 그래서 **아무 시간도 쓰지 않으면 개찰 run 이 정확히
+# 둘**이다(성숙한 주 수에 기대지 않는 수 — 날이 가도 같다). 첫 주가 **21 초**를 쓰면 남은 19 초 < 20 이라
+# 둘째 주가 서지 못해 **하나**다. 시계를 다시 읽지 않는 판에서는 그 21 초가 보이지 않는다.
+#
+# **여유를 벌린 사유**(cr r2 L-1): 앞 판은 음성 쪽 여유가 7 초였고, 이 host 는 Gradle 전건이 함께 도는
+# 자리라 그 구간(잠금 둘 · compose 해석 · manifest · `docker ps` 둘 · 러너 run · 원장 판독)이 밀리면
+# **거짓 빨강**이 난다. 지금 음성 여유는 **20 초**다. 양성 쪽은 반대 방향이라(부하는 경과를 늘릴 뿐이다)
+# 얇아도 안전하다 — 요구는 「경과 > 20」이고 주는 것은 21 이다.
+OP_NOW_ELAPSED="$(_op_now_at 04:59:20)"
+OP_ELAPSED_SLEEP=21
 # **host 여력을 주입한다**(vr r1 F2). 앞 판은 승격 호출이 실제 `/proc/meminfo` 를 읽어 **가드가 host
 # 상태에 따라 붉었다**(다른 레인의 빌드가 메모리를 쓰는 동안 acceptance 가 3·2 를 냈다). 넉넉한 가짜를
 # 기본으로 깔고, **거절 갈래는 모자란 가짜로 따로** 잰다.
@@ -2839,6 +2844,10 @@ _op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 상한 둘�
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --deadline "$OP_DEADLINE"
 _op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 하루 상한만 없다' \
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --deadline "$OP_DEADLINE" --notice-calls-total 2000
+# **셋을 각각 잰다**(vr r2 F-3) — 「둘 다 없음」과 「하루만 없음」만 재면 **누적만 빠진** 갈래가 사각이다.
+# 그 값이 빠지면 선행 러너가 빈 상한으로 기동 실패(1)하고 래퍼가 1 을 내 경보가 운다(조용하지 않다).
+_op_reject ./tools/prod-opening-collection.sh '켠 호출에 선행 누적 상한만 없다' \
+  "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --deadline "$OP_DEADLINE" --notice-calls-per-day 1000
 _op_reject ./tools/prod-opening-collection.sh '켠 호출에 마감이 없다' \
   "${OP_NOARG_BASE[@]}" "${OP_NOARG_REST[@]}" --notice-calls-per-day 1000 --notice-calls-total 2000
 
@@ -2950,7 +2959,7 @@ _op_elapsed_case() { # <첫 run 이 쓰는 초> <기대 개찰 run 수> <라벨>
   local sleep_s="$1" want_runs="$2" label="$3" got
   _op_reset
   : > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
-  BIDVECTOR_OPENING_NOW="$OP_NOW_ELAPSED" SHIM_RUN_RC=0 SHIM_RUN_SLEEP="$sleep_s" SHIM_RUN_LEDGER_SEQ="1 14" \
+  BIDVECTOR_OPENING_NOW="$OP_NOW_ELAPSED" SHIM_RUN_RC=0 SHIM_RUN_SLEEP="$sleep_s" SHIM_RUN_LEDGER_SEQ="5 10" \
     ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
     --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
     --categories construction,service --calls-per-day 15 --calls-total 40000 \
@@ -2967,6 +2976,23 @@ _op_elapsed_case() { # <첫 run 이 쓰는 초> <기대 개찰 run 수> <라벨>
 _op_elapsed_case 0 2 '0 초(둘째 주가 선다 — 예산이 거기서 닫힌다)'
 # 양성 — 첫 주가 13 초를 쓰면 둘째 주가 서지 못한다(available 17 < 필요 18).
 _op_elapsed_case "$OP_ELAPSED_SLEEP" 1 "${OP_ELAPSED_SLEEP} 초(둘째 주가 서지 못한다)"
+_op_reset
+
+# **남은 몫이 0 이면 시간 판정이 마감 갈래로 가지 않는다**(cr r2 L-2) — 순서가 「시간 → 예산」이라
+# `need = 0` 일 때도 시간 판정이 먼저 서고, 마감이 이미 지났으면 **음수가 든 문면**이 나온다
+# (「마감까지 -N 분 남았는데 남은 몫 0 호출은 약 0 분이 든다」). `exit 0` 이라 해는 없지만 운영자가
+# 읽는 줄이고 §15.9 의 분류가 「하루 몫」이 아니라 「마감」으로 간다.
+# 자리: 마감 10 초 전에서 하루 상한 2 를 모두 쓰고(원장 `2`) 첫 주가 15 초를 써 마감을 넘긴다.
+_op_reset
+: > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+BIDVECTOR_OPENING_NOW="$(_op_now_at 04:59:50)" SHIM_RUN_RC=0 SHIM_RUN_SLEEP=15 SHIM_RUN_LEDGER_SEQ="2" \
+  ./tools/prod-opening-collection.sh "${OP_COL_BASE[@]}" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 2 --calls-total 40000 \
+  > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — 남은 몫 0 + 마감 경과: exit 0"
+_expect_text '하루 몫이' "개찰수집 — 남은 몫 0 이면 **하루 몫** 갈래로 끝낸다(마감 갈래가 아니다)"
+_expect_no_text '까지 -[0-9]' "개찰수집 — 그 문면에 **음수 분**이 없다"
 _op_reset
 
 # ── D-3 여러 주 순회 — 상한 넘기기와 fail-closed ───────────────────────────────
