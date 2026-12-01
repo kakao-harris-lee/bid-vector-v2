@@ -108,6 +108,8 @@ subj AS MATERIALIZED (
   SELECT a.notice_number, a.notice_round, a.deadline_at, a.created_at,
          a.business_division, a.t_svc, a.t_mct, a.t_code, a.t_title, a.t_detail,
          a.t_label_raw, a.t_dagency, a.t_nagency,
+         a.business_category_code AS raw_code, a.service_division AS raw_svc,
+         a.main_construction_type AS raw_mct,
          a.base_amount_won, a.base_amount_vat, a.base_amount_provenance,
          -- keywordText = 공고명 + 공종
          array_to_string(ARRAY(SELECT p FROM unnest(ARRAY[a.t_title,
@@ -132,6 +134,10 @@ strat AS MATERIALIZED (
                  '^[\u0009-\u000D\u001C-\u001F    -     　]+|[\u0009-\u000D\u001C-\u001F    -     　]+$',
                  '', 'g'), 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
                 FROM unnest(s.focus_categories) AS t) AS f_cat,
+         -- **가장 순진한 옮겨 적기** — 운영자가 적은 낱말을 칸에 그대로 맞댄다(trim·접기 0).
+         -- 「정규화가 어긋나 행이 조용히 빠진다」(scope D-2 · 16A 계약 갱신 ①)가 **몇 행인가**를
+         -- 재기 위한 비교군이다. 설계안이 아니다.
+         s.focus_categories AS f_cat_raw,
          ARRAY(SELECT translate(t, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
                 FROM unnest(s.focus_region_terms) AS t) AS f_reg,
          ARRAY(SELECT translate(t, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')
@@ -206,7 +212,25 @@ pair AS MATERIALIZED (
                             unnest(ARRAY[sj.t_title, sj.t_label_raw, sj.t_mct, sj.t_dagency, sj.t_nagency]) AS p
                       WHERE p IS NOT NULL
                         AND position(t IN translate(p, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0))
-           AS partwise_freg
+           AS partwise_freg,
+         -- **넉넉한 쪽으로 증명되는 꼴**(scope D-2 의 「넓게 잡는 것은 무해하다」를 실제로 쓰는 자리).
+         -- 도메인이 칸에 하는 일은 셋뿐이다 — 항등 · **양끝 깎기**(trim) · **글자 단위 접기**(길이
+         -- 보존). 그러므로 도메인이 비교하는 값 `fold(trim(칸))` 은 언제나 `foldAll(칸)` 의
+         -- **부분문자열**이고(깎기는 끝 글자만 없앤다 · 접기는 자리를 지킨다), 「도메인에서 같다」는
+         -- 「SQL 에서 부분문자열이다」를 **함의**한다. 그래서 trim 의 공백 어휘도, 접기가 ASCII 냐
+         -- 유니코드냐도 SQL 에 옮길 필요가 없다 — **적어도 그만큼 접고**(여기서 `lower` 다음
+         -- `translate`) 부분문자열만 보면 된다. 뒤에 정밀 판정(도메인)이 그대로 남으므로 넉넉한
+         -- 쪽으로 틀리는 것은 무해하다. 여기서 재는 것은 그 넉넉함이 **얼마나 덜 거르는가**다.
+         (cardinality(st.f_cat) = 0
+          OR EXISTS (SELECT 1 FROM unnest(st.f_cat) AS t,
+                            unnest(ARRAY[sj.business_division, sj.t_svc, sj.t_code, sj.t_mct]) AS c
+                      WHERE c IS NOT NULL
+                        AND position(t IN translate(lower(c),
+                              'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 'abcdefghijklmnopqrstuvwxyz')) > 0))
+           AS wider_cat,
+         (cardinality(st.f_cat_raw) = 0
+          OR EXISTS (SELECT 1 FROM unnest(ARRAY[sj.business_division, sj.raw_svc, sj.raw_code, sj.raw_mct]) AS c
+                      WHERE c = ANY (st.f_cat_raw))) AS naive_cat
     FROM strat st CROSS JOIN subj sj
 )
 
@@ -251,6 +275,21 @@ UNION ALL SELECT 'C.category_code_present', count(*)::text, '' FROM subj WHERE t
 UNION ALL SELECT 'C.cats_empty', count(*)::text, '관심 업종 집합이 빈 후보 — 카테고리 축이 걸리면 전건 탈락'
             FROM subj WHERE cardinality(cats) = 0
 UNION ALL SELECT 'C.cats_size.' || cardinality(cats)::text, count(*)::text, '' FROM subj GROUP BY 1
+-- 정규화 노출도 — 칸의 저장 꼴이 도메인 정규형과 **이미 다른** 행이 몇인가.
+-- ⓐ 업무구분 코드는 복원이 `normalizeCategoryKey`(trim + 유니코드 소문자화)를 거치므로, 저장 꼴이
+--   그와 다르면 SQL 의 **정확 일치**는 그 행을 잃는다(`OPEN-4B8-CATEGORY-BACKFILL` 의 노출도).
+-- ⓑ 나머지 두 칸은 복원이 trim 하므로, 양끝에 공백이 있는 행에서 같은 일이 생긴다.
+UNION ALL SELECT 'C.code_not_normalized', count(*)::text,
+                 '코드의 저장 꼴 ≠ 도메인 정규형 — 정확 일치 push-down 이 잃는 행'
+            FROM cand WHERE business_category_code IS NOT NULL
+              AND business_category_code <> lower(btrim(business_category_code))
+UNION ALL SELECT 'C.svc_needs_trim', count(*)::text, ''
+            FROM cand WHERE service_division IS NOT NULL AND service_division <> btrim(service_division)
+UNION ALL SELECT 'C.mct_needs_trim', count(*)::text, ''
+            FROM cand WHERE main_construction_type IS NOT NULL
+              AND main_construction_type <> btrim(main_construction_type)
+UNION ALL SELECT 'C.title_needs_trim', count(*)::text, ''
+            FROM cand WHERE notice_title IS NOT NULL AND notice_title <> btrim(notice_title)
 
 -- ── D. 금액대와 예산 비교 가능성(후보만) ──────────────────────────────────────
 UNION ALL SELECT 'D.base_amount.' || CASE
@@ -335,6 +374,18 @@ UNION ALL SELECT 'G.partwise_vs_joined.' || acct_no::text,
                  count(*) FILTER (WHERE partwise_rkw)::text || '/' ||
                  count(*) FILTER (WHERE partwise_freg)::text,
                  '조각 단위 갈음(필수 키워드/지역 포함) — 구분자 담은 낱말이 0 이면 G.axis_pass 의 4·2 번째와 같아야 한다'
+            FROM pair GROUP BY acct_no
+UNION ALL SELECT 'G.wider_cat.' || acct_no::text,
+                 count(*) FILTER (WHERE wider_cat)::text,
+                 '넉넉한 쪽 카테고리 술어가 남기는 후보 — G.axis_pass 첫째(정확 일치)의 상계여야 한다'
+            FROM pair GROUP BY acct_no
+UNION ALL SELECT 'G.wider_cat_contains.' || acct_no::text,
+                 count(*) FILTER (WHERE pass_cat AND NOT wider_cat)::text,
+                 '정확 일치는 통과인데 넉넉한 술어가 떨군 후보 — **0 이어야 한다**(0 이 아니면 함의가 깨졌다)'
+            FROM pair GROUP BY acct_no
+UNION ALL SELECT 'G.naive_cat_loss.' || acct_no::text,
+                 count(*) FILTER (WHERE pass_cat AND NOT naive_cat)::text,
+                 '순진한 옮겨 적기가 **조용히 잃는** 후보 수(정확 일치는 통과인데 그 술어는 떨군다)'
             FROM pair GROUP BY acct_no
 UNION ALL SELECT 'G.all_axes.' || acct_no::text,
                  count(*) FILTER (WHERE pass_cat AND pass_freg AND pass_xreg
