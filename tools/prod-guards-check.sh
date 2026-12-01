@@ -2904,6 +2904,33 @@ _run ./tools/prod-opening-collection.sh --env-file "$T/env/prod.env" --koneps-en
 _expect_rc 0 "개찰수집 — base unit 의 인자열(새 인자 셋 없음)이 그대로 선다 — 반입과 unit 교체 사이의 창"
 _op_argv_seq_check '개찰수집(base unit 인자열)' "$(_op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 off)"
 _expect_no_log 'bidvector.collection.mode=once' "개찰수집 — 그 호출은 선행도 돌지 않는다"
+# **원장이 읽히는 갈래도 잰다**(vr r2 F-1). 가짜 러너는 기본으로 원장을 쓰지 않으므로 위 단언은
+# 「원장 못 읽음 → 한 주로 끝」 갈래에서만 서고, **그 갈래가 차이를 가린다**: 원장이 읽히면 앞 판은
+# 한 주로 끝나는데 새 래퍼는 주가 `COMPLETE` 될 때마다 다음 성숙 주로 가고 **마감이 없어 시간 판정도
+# 없다**. 순회는 **마감과 함께만** 서야 한다(그래야 「순회에는 언제나 시간 상한이 있다」가 구성이다).
+_op_reset
+: > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="100" ./tools/prod-opening-collection.sh \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 4000 --calls-total 40000 > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — base unit 인자열 · 원장이 읽힌다: exit 0"
+_op_argv_seq_check '개찰수집(base unit 인자열 · 원장이 읽힌다)' "$(_op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 off)"
+_expect_text '마감이 없어' "개찰수집 — 그 결말이 「마감이 없어 한 주로 끝낸다」고 말한다"
+# **마감을 주면 꺼진 호출도 순회한다** — 마감이 순회의 전제이고, 그 전제를 준 호출은 시간 판정 아래에서
+# 돈다. 이것이 의도임을 여기서 잠근다(둘째 주가 서는 것을 항목열로 잰다).
+_op_reset
+: > "$SHIM_LOG"; : > "$SHIM_ARGV_LOG"; _shim_seq_reset; RUN_RC=0
+BIDVECTOR_OPENING_NOW="$OP_NOW_0030" SHIM_RUN_RC=0 SHIM_RUN_LEDGER_SEQ="2000 2000" \
+  ./tools/prod-opening-collection.sh --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+  --state-dir "$T/state" --project "$PROJ" --deadline "$OP_DEADLINE" --run-state-root "$RSROOT" \
+  --first-week "$OP_FIRST_WEEK" --maturity-lag "$OP_L" --sample-size 12000 \
+  --categories construction,service --calls-per-day 4000 --calls-total 40000 > "$T/out" 2> "$T/err" || RUN_RC=$?
+_expect_rc 0 "개찰수집 — 꺼진 호출 + 마감: exit 0"
+_op_argv_seq_check '개찰수집(꺼진 호출 + 마감 — 순회한다)' "$(
+  _op_expect_opening_run "$OP_FIRST_WEEK" "$OP_W41_FROM" "$OP_W41_TO" 4000 off
+  _op_expect_opening_run "$OP_W42" "$OP_W42_FROM" "$OP_W42_TO" 2000 off
+)"
 # 마감이 없으면 **시간 판정이 없다** — 마감이 지난 시각을 주입해도 돈다(앞 판 거동).
 _op_reset
 : > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
