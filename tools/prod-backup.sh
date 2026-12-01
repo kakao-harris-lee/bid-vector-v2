@@ -80,6 +80,11 @@ BK_STAGING_SUFFIX='-scheduled.partial'
 BK_STAGING_RE='^\.[0-9]{8}T[0-9]{6}-scheduled\.partial$'
 BK_NEWLINE='
 '
+# **복원 점검과 서로 배제하는 잠금의 이름 — `tools/prod-restore-check.sh` 의 같은 상수와 글자가
+# 같아야 한다.** 그쪽이 그 자리를 잡고 있으면 **보관 정리만 건너뛴다**(아래 `_bk_prune`) — 읽는 중인
+# 벌을 지우는 길을 닫는다(code-review r1 M-1). `tools/prod-env.sh` 는 이 slice 에서 무접촉이라 상수를
+# 그쪽으로 뽑지 않았고, 그래서 **두 리터럴의 등식을 가드가 잰다**.
+BK_RESTORE_CHECK_LOCK_NAME=prod.restore-check.lock
 
 # <basename> <정규식> → **그 꼴인가.** 이름 꼴 판정은 전부 이 자리를 지난다.
 #
@@ -274,8 +279,24 @@ EOF
 # ⑥ 「최근 `--keep` 개 밖」은 열거 쪽에서 센다. 이름이 시각이라 **사전식 = 시간순**이다.
 # <새 벌 절대 경로(없으면 빈 값)> → 지운 수를 `BK_PRUNED` 에 둔다. 거절은 `exit 11`.
 BK_PRUNED=0
+BK_PRUNE_SKIPPED=""
 _bk_prune() {
   local fresh="$1" base target n=0 keepn=0 cand=()
+  # **복원 점검이 돌고 있으면 정리를 건너뛴다**(code-review r1 M-1). 그쪽은 `--backup-dir` 로 받은
+  # 벌을 2~4 분 읽는데, 그 사이 이 정리가 **그 벌을 `rm -rf`** 하면 그쪽이 성한 백업에 「복원 실패」
+  # 라는 거짓 음성을 낸다. 같은 잠금을 `-n` 으로 잡아 보고, 못 잡으면 **정리만** 건너뛴다 —
+  # 백업 자체는 끝낸다(그쪽이 주목적이고, 다음 run 이 정리한다).
+  # 잡았으면 정리가 끝날 때까지 쥔다(fd 는 스크립트 종료에 닫힌다) — 그 뒤에 시작한 복원 점검은
+  # 자기 잠금을 못 잡고 미룬다. 먼저 잡은 쪽이 이기므로 창이 남지 않는다.
+  BK_PRUNE_SKIPPED=""
+  if ! _prod_lock "${BIDVECTOR_PROD_LOCK_DIR}/${BK_RESTORE_CHECK_LOCK_NAME}" "복원 점검"; then
+    if [ -n "${_PROD_LOCK_BUSY:-}" ]; then
+      BK_PRUNE_SKIPPED="복원 점검이 돌고 있다"
+      BK_PRUNED=0
+      return 0
+    fi
+    _die "복원 점검 잠금을 시험하지 못했다: ${_PROD_LOCK_ERR} — 보관 정리를 돌리지 않았다" 3
+  fi
   # **`index` 가 깨졌으면 돌지 않는다.** 경로 칸이 없는 줄은 「어느 벌인지 모르는 등재」이고, 그 상태의
   # ⑤ 는 눈이 없다(빈 경로는 어느 후보와도 일치하지 않으므로 **보수 쪽이 아니다**).
   local idx_bad
@@ -348,7 +369,7 @@ _bk_prune() {
 # `--keep` 를 작게 준 경우」이고 그때 정기 벌이 지워지는 것은 **이 플래그가 하는 일**이다.
 if [ -n "$PRUNE_ONLY" ]; then
   _bk_prune ""
-  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개 · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
+  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개${BK_PRUNE_SKIPPED:+ · **정리 건너뜀**(${BK_PRUNE_SKIPPED})} · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
   exit 0
 fi
 
@@ -552,4 +573,4 @@ mv -T "$STAGE" "$FINAL" || _die "성한 벌을 정기 이름으로 옮기지 못
 _bk_prune "$FINAL"
 
 # 표지 줄만 낸다 — 산출물 전문도, manifest 전문도, 목록 내용도 찍지 않는다.
-echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과(${read_where}) · 보관 $(_bk_sched_count) 벌(지움 ${BK_PRUNED}) · staging 자리 $(_bk_staging_count) 개 · 여유 ${avail_mb} MB"
+echo "prod-backup: ${STAMP}-scheduled · release ${rel} · 표 ${new_tables} · 행 ${new_rows} · ${cmp_line} · 읽기 점검 TOC ${TOC_N} 줄 + 전수 읽기 통과(${read_where}) · 보관 $(_bk_sched_count) 벌(지움 ${BK_PRUNED}${BK_PRUNE_SKIPPED:+ · **정리 건너뜀**: ${BK_PRUNE_SKIPPED}}) · staging 자리 $(_bk_staging_count) 개 · 여유 ${avail_mb} MB"
