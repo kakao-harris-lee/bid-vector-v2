@@ -11,6 +11,8 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.LicenseGatePort
@@ -55,7 +57,7 @@ private class UnreachablePort :
     WatchSubjectPort,
     LicenseGatePort,
     MlAnalysisPort {
-    override fun openCandidates(): List<Notice> = error("forRequest() 는 이 port 를 부르지 않는다")
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan = error("forRequest() 는 이 port 를 부르지 않는다")
 
     override fun subjectFor(notice: Notice): WatchSubjectOutcome = error("forRequest() 는 이 port 를 부르지 않는다")
 
@@ -85,7 +87,7 @@ private class UnreachableClock : Clock {
  * 로 잠근다) — `load` 1회 계수만 재는 최소 표본.
  */
 private class EmptyCandidateSource : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = emptyList()
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan = CandidateScan(0, emptyList())
 }
 
 private fun strategyWithCap(maxActiveBids: Int?): bidvector.strategy.OperatorStrategy {

@@ -60,7 +60,7 @@ class EvaluateCandidatesScreeningCharacterizationTest {
                 mlAnalysis = FakeMlAnalysisPort { unavailableAnalysis() },
                 analysisBudget = analysisBudget,
             )
-        return runBlocking { useCase.evaluate() }
+        return runBlocking { useCase.evaluate().evaluations }
     }
 
     private fun List<CandidateEvaluation>.dropsById(): Map<NoticeId, Pair<EvaluationStage, EvaluationDropReason>> =

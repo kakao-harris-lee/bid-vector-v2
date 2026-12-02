@@ -89,7 +89,7 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         val account = testAccount()
         val notice = insertNotice(NOTICE_NUMBER)
 
-        val results = runBlocking { commitRun(account).evaluate() }
+        val results = runBlocking { commitRun(account).evaluate().evaluations }
 
         results.single().shouldBeBidNow()
         val rows = inboxRows()
@@ -114,7 +114,7 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         val bystander = seedAccount("ops-code-bystander")
         insertNotice(NOTICE_NUMBER)
 
-        val results = runBlocking { commitRun(evaluated).evaluate() }
+        val results = runBlocking { commitRun(evaluated).evaluate().evaluations }
 
         results.single().shouldBeBidNow()
         inboxRows().map { it.accountId } shouldBe listOf(evaluated.value)
@@ -131,8 +131,8 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         testAccount()
         insertNotice(NOTICE_NUMBER)
 
-        runBlocking { commitRun().evaluate() }
-        runBlocking { commitRun().evaluate() }
+        runBlocking { commitRun().evaluate().evaluations }
+        runBlocking { commitRun().evaluate().evaluations }
 
         inboxRows() shouldHaveSize 1
         outboxCount() shouldBe 2

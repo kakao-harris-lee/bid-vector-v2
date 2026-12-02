@@ -54,7 +54,7 @@ class NotificationDispositionTest {
             )
 
         val reached =
-            runBlocking { useCase.evaluate() }
+            runBlocking { useCase.evaluate().evaluations }
                 .single()
                 .shouldBeInstanceOf<CandidateEvaluation.Reached>()
 
@@ -105,7 +105,7 @@ private fun evaluateSingle(
             mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             notifications = notifications,
         )
-    return runBlocking { useCase.evaluate() }
+    return runBlocking { useCase.evaluate().evaluations }
         .single()
         .shouldBeInstanceOf<CandidateEvaluation.Reached>()
 }

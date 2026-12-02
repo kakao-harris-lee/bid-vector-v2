@@ -52,7 +52,7 @@ class EvaluationCommitExitCodeTest {
             exitCode = exitCodeOf(tally, failedAccounts = 0),
         ) shouldBe
             "evaluation-commit finished accounts=1 skipped=0 failed=0 deferred=0 " +
-            "candidates=4 reached=3 notReached=1 bidNow=2 " +
+            "scanned=4 candidates=4 reached=3 notReached=1 bidNow=2 " +
             "requested=1 requestFailed=1 suppressed=0 floorImplausible=0 floorOriginNotJudged=0 exit=2"
     }
 
@@ -83,7 +83,7 @@ class EvaluationCommitExitCodeTest {
             exitCode = exitCodeOf(tally, failedAccounts = 0),
         ) shouldBe
             "evaluation-commit finished accounts=1 skipped=0 failed=0 deferred=0 " +
-            "candidates=3 reached=3 notReached=0 bidNow=0 " +
+            "scanned=3 candidates=3 reached=3 notReached=0 bidNow=0 " +
             "requested=0 requestFailed=0 suppressed=0 floorImplausible=2 floorOriginNotJudged=1 exit=0"
     }
 
@@ -118,6 +118,12 @@ class EvaluationCommitExitCodeTest {
 @Suppress("LongParameterList")
 private fun tally(
     candidates: Int = 0,
+    /**
+     * 기본값이 `0` 이 아니라 [candidates] 인 것이 요점이다 — `scanned < candidates` 는 출하에서
+     * **불가능한 상태**이고(`CandidateScan` 의 불변식이 막는다), 헬퍼가 그 상태를 기본값으로 지으면
+     * 줄 단언이 있을 수 없는 run 을 문면으로 굳힌다.
+     */
+    scanned: Int = candidates,
     reached: Int = 0,
     notReached: Int = 0,
     bidNow: Int = 0,
@@ -126,6 +132,7 @@ private fun tally(
     suppressed: Int = 0,
     floorExclusions: Map<PublishedFloorExclusion, Int> = emptyMap(),
 ) = EvaluationCommitTally(
+    scanned = scanned,
     candidates = candidates,
     reached = reached,
     notReached = notReached,

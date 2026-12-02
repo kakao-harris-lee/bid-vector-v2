@@ -1,6 +1,7 @@
 package bidvector.archfixture.violating.app.wiring
 
-import bidvector.procurement.Notice
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 
 /**
@@ -12,5 +13,5 @@ import bidvector.workflow.evaluation.CandidateSourcePort
 class RogueWiringPortCaller(
     private val candidateSource: CandidateSourcePort,
 ) {
-    fun call(): List<Notice> = candidateSource.openCandidates()
+    fun call(prefilter: CandidatePrefilter): CandidateScan = candidateSource.openCandidates(prefilter)
 }

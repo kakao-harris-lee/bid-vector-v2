@@ -124,7 +124,12 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
                 .map { status -> idByStatus.getValue(status) }
                 .toSet()
 
-        val candidateIds = source().openCandidates().map { it.id }.toSet()
+        val candidateIds =
+            source()
+                .openCandidates(fullScanPrefilter())
+                .candidates
+                .map { it.id }
+                .toSet()
 
         candidateIds shouldBe expectedIds
     }
@@ -133,28 +138,28 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     fun `마감이 now 와 같으면 후보가 아니다 — 반개구간`() {
         insertNotice("DEADLINE-EQUAL", now)
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 지난 공고는 후보가 아니다`() {
         insertNotice("DEADLINE-PAST", now.minusSeconds(1))
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 없는 공고는 후보가 아니다`() {
         insertNotice("DEADLINE-NULL", null)
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 미래인 공고는 후보다`() {
         val id = insertNotice("DEADLINE-FUTURE", now.plusSeconds(1))
 
-        source().openCandidates().map { it.id } shouldBe listOf(id)
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(id)
     }
 
     @Test
@@ -164,7 +169,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val sameDeadlineA = insertNotice("ORDER-SAME-A", now.plusSeconds(2000))
         val sameDeadlineB = insertNotice("ORDER-SAME-B", now.plusSeconds(2000))
 
-        val orderedIds = source().openCandidates().map { it.id }
+        val orderedIds = source().openCandidates(fullScanPrefilter()).candidates.map { it.id }
 
         orderedIds shouldBe listOf(near, sameDeadlineA, sameDeadlineB, far)
     }
@@ -180,7 +185,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val later = insertNotice("ORDER-TIE-001", deadline, round = "001")
         val earlier = insertNotice("ORDER-TIE-001", deadline, round = "000")
 
-        source().openCandidates().map { it.id } shouldBe listOf(earlier, later)
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(earlier, later)
     }
 
     /** 잘못된 배선(`cap <= 0`)은 DB 오류가 아니라 생성자에서 즉시 거부된다. */
@@ -197,7 +202,10 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         insertNotice("CAP-2", future)
         insertNotice("CAP-3", future)
 
-        val exception = shouldThrow<CandidateCapExceededException> { source(cap = 2).openCandidates() }
+        val exception =
+            shouldThrow<CandidateCapExceededException> {
+                source(cap = 2).openCandidates(fullScanPrefilter())
+            }
 
         exception.cap shouldBe 2
     }
@@ -208,7 +216,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         insertNotice("CAP-OK-1", future)
         insertNotice("CAP-OK-2", future)
 
-        source(cap = 2).openCandidates() shouldHaveSize 2
+        source(cap = 2).openCandidates(fullScanPrefilter()).candidates shouldHaveSize 2
     }
 
     @Test
@@ -216,7 +224,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val deadline = Instant.parse("2026-10-01T09:00:00Z")
         val id = insertNotice("ROUNDTRIP-001", deadline)
 
-        val restored = source().openCandidates().single { it.id == id }
+        val restored = source().openCandidates(fullScanPrefilter()).candidates.single { it.id == id }
 
         restored.status shouldBe NoticeStatus.Open
         restored.deadlineAt shouldBe deadline
@@ -237,7 +245,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
                     ),
             )
 
-        val restored = source().openCandidates().single { it.id == id }
+        val restored = source().openCandidates(fullScanPrefilter()).candidates.single { it.id == id }
 
         restored.businessDivision shouldBe BusinessDivision.SERVICE
         restored.serviceDivision shouldBe ServiceDivision.of("기술용역")

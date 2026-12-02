@@ -36,7 +36,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         results.size shouldBe 1
         val reached = results.single().shouldBeInstanceOf<CandidateEvaluation.Reached>()
@@ -59,7 +59,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         val reached = results.single() as CandidateEvaluation.Reached
         notifications.requested.single().correlationId shouldBe reached.correlationId
@@ -76,7 +76,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.NoticeLifecycle
         result.reason.shouldBeInstanceOf<EvaluationDropReason.NoticeNotBiddable>()
@@ -98,7 +98,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateNotConfigured>()
@@ -126,7 +126,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateRejected>()
@@ -146,7 +146,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.LicenseGate
         (result.reason as EvaluationDropReason.LicenseIneligible).verdict shouldBe ineligible
@@ -166,7 +166,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ThresholdConfiguration
         result.reason shouldBe EvaluationDropReason.ActionThresholdsNotConfigured
@@ -183,7 +183,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { MlAnalysisOutcome.SimilarityProjectionNotReady },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.MlAvailability
         result.reason shouldBe EvaluationDropReason.SimilarityProjectionNotReady
@@ -218,7 +218,7 @@ class EvaluateCandidatesUseCaseTest {
                     },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ScoreThreshold
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.BelowMinimumMatchScore>()
@@ -260,7 +260,7 @@ class EvaluateCandidatesUseCaseTest {
                 capacity = FakeCapacityPort(CapacitySnapshot(currentActiveBids = -1, maxActiveBids = 10)),
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ScoreThreshold
     }
@@ -289,7 +289,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         val verdict = result.verdict.shouldBeInstanceOf<Verdict.Review>()
         verdict.reasons.single().shouldBeInstanceOf<ReviewReason.MlUnavailable>()
@@ -308,7 +308,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { unavailableAnalysis(MlUnavailableReason.DeadlineExceeded) },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         val verdict = result.verdict.shouldBeInstanceOf<Verdict.Review>()
         val reason = verdict.reasons.single().shouldBeInstanceOf<ReviewReason.MlUnavailable>()
@@ -340,7 +340,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        runBlocking { useCase.evaluate() }
+        runBlocking { useCase.evaluate().evaluations }
 
         notifications.requested.single().evidence shouldBe evidence
     }
@@ -375,7 +375,7 @@ class EvaluateCandidatesUseCaseTest {
                     },
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         val verdictA = (results[0] as CandidateEvaluation.Reached).verdict
         val verdictB = (results[1] as CandidateEvaluation.Reached).verdict

@@ -170,10 +170,25 @@ internal class FakeStrategyRepository(
     }
 }
 
+/**
+ * 후보 원천 대역 — **사전 거르기를 적용하지 않는다.** 이 fake 가 거르면 use case test 는 「거르기가
+ * 무엇을 하는가」를 재게 되고, 그것은 실 SQL 의 일이라 여기서 흉내 내면 두 벌이 된다(실 거동은
+ * `JdbcCandidatePrefilterEqualityTest` 가 실 DB 에서 잰다). 받은 거르기는 [lastPrefilter] 에
+ * 적어 둔다 — use case 가 **전략에서 유도한 값을 실제로 넘기는가**는 재야 하는 사실이다.
+ *
+ * [scanned] 는 좁히기 전 수의 대역이고 기본값은 목록 길이다(좁히지 않은 원천과 같은 꼴).
+ */
 internal class FakeCandidateSource(
     val notices: List<Notice>,
+    private val scanned: Int = notices.size,
 ) : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = notices
+    var lastPrefilter: CandidatePrefilter? = null
+        private set
+
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan {
+        lastPrefilter = prefilter
+        return CandidateScan(scanned, notices)
+    }
 }
 
 /**

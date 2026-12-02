@@ -169,7 +169,7 @@ class ShadowCommitRunCarriageTest {
     private fun evaluateWith(shadowHandle: MlShadowHandle?): List<CandidateEvaluation> {
         val runs = commitRuns(shadowHandle)
         val run = requireNotNull(runs.forAccount(account, channelHolder = account)) { "전략이 있으므로 run 이 선다" }
-        return runBlocking { run.evaluate() }
+        return runBlocking { run.evaluate().evaluations }
     }
 
     /** **production 조립을 지난다** — 운반 한 줄을 test 가 직접 부르는 자리가 여기다. */
