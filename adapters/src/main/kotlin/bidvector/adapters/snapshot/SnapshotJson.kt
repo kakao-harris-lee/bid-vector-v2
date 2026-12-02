@@ -2,6 +2,7 @@ package bidvector.adapters.snapshot
 
 import com.fasterxml.jackson.core.JsonFactory
 import com.fasterxml.jackson.core.JsonGenerator
+import com.fasterxml.jackson.core.json.JsonWriteFeature
 import java.io.StringWriter
 import java.math.BigDecimal
 import java.time.Instant
@@ -33,7 +34,14 @@ internal sealed interface SnapshotJson {
     ) : SnapshotJson
 }
 
-private val SNAPSHOT_JSON_FACTORY = JsonFactory()
+// 짧은 표기가 없는 제어문자의 hex 는 **소문자**다 — 표기를 섞어 쓰지 않으면 같은 입력이 같은
+// 바이트를 낸다(재현성). Jackson 기본은 대문자이고, 이 바이트는 스냅숏 행·원장·찢긴 조각
+// 파일로 그대로 쓰이며 `RunStateDirectory` 의 누적 해시 재료이기도 하다.
+private val SNAPSHOT_JSON_FACTORY =
+    JsonFactory
+        .builder()
+        .configure(JsonWriteFeature.WRITE_HEX_UPPER_CASE, false)
+        .build()
 
 internal fun SnapshotJson.render(): String {
     val output = StringWriter()
