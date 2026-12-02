@@ -1724,7 +1724,7 @@ journalctl -u bidvector-evaluation-commit  --since -2d | grep -c '돌고 있다'
 
 | 무엇 | 어디서 | 왜 |
 |---|---|---|
-| 마침 줄의 `scanned` · `candidates` | `evaluation-commit finished …` | **M17/17B 가 더한 칸**(`scanned`)이 모집단이고 `candidates` 가 사전 거르기를 지난 수다. 상한이 무는 것은 뒤쪽이다 — 둘의 비가 그 계정의 조건이 얼마나 좁히는지이고, 둘이 가까우면 좁히지 못하는 설정 꼴이다(§14.5 ⑤ 의 사유 표) |
+| 마침 줄의 `scanned` · `candidates` | `evaluation-commit finished …` | **M17/17B 가 더한 칸**(`scanned`)이 모집단이고 `candidates` 가 사전 거르기를 지난 수다. 상한이 무는 것은 뒤쪽이다. **둘 다 계정 합이다**(`candidates` 와 같은 층) — 후보 모집단은 계정과 무관하므로 N 계정이면 `scanned ≈ N × 모집단`이고, 「그 계정의 비」로 읽으려면 `accounts=` 로 나눠야 한다(오늘 N=1 이라 같다). 둘이 가까우면 좁히지 못하는 설정 꼴이다(§14.5 ⑤ 의 사유 표) |
 | 마침 줄의 `accounts` · `skipped` · `failed` · `deferred` | `evaluation-commit finished …` | 넷은 청중과 닫힌다. `deferred` 가 0 이 아니면 상한 50 이 실제로 물리고 있다는 뜻이고, 그때 비로소 회전의 한 바퀴(`K-50+1` 달력일)가 **운영의 수**가 된다 |
 | 멈춤 줄의 유무와 `cause=` | `evaluation-commit stopped cause=…` | **ⓑ 의 핵심.** `failed=1` 은 DB 장애와 **배포 중 SIGTERM** 에서 같은 값이다 — 둘을 가르는 정보는 `cause=interrupted` 줄 하나뿐이다. 경보 술어는 「`failed>0` **이고** 그 줄이 없다」여야 한다 |
 | run 하나의 벽시계 시간 | `journalctl -u bidvector-evaluation-commit` 의 run 시작·끝 | **ⓒ 의 입력.** 오늘 ML 은 `UnavailableMlAnalysis` 에 고정돼 실비가 0 에 가깝다 — 그 수는 **ML 배선이 서기 전의 바닥값**이고, 바닥값조차 5 분을 넘기면 §13.3 의 간격이 먼저 틀린 것이다 |
@@ -2123,6 +2123,18 @@ _pages /var/tmp/bidvector-collection-step3.log
 ```bash
 shred -u /var/tmp/bidvector-collection-step3.log 2>/dev/null || rm -f /var/tmp/bidvector-collection-step3.log
 ```
+
+**④-b 운영 DB 의 서버 인코딩을 한 번 확인한다**(M17/17B · 읽기 전용 · 한 줄).
+
+```bash
+bash tools/census/run-readonly.sh tools/census/server-encoding.sql   # UTF8 이어야 한다
+```
+
+후보 질의의 업무구분 코드 칸 가드는 `octet_length <> length` 로 비-ASCII 를 가려내고, 그 등식은
+**UTF-8 에서만** 그 뜻이다. 단일바이트 인코딩(`SQL_ASCII`·`LATIN1`)이면 가드가 **한 번도 발화하지
+않아** 그 칸에서 「도메인 통과 ⟹ 질의 통과」가 깨진다. test DB 는 UTF8 이고 그것을 등식 test 가
+단언하지만, **운영 DB 는 이 걸음에서만 확인한다**(17B 는 운영 DB 를 만지지 않았다). UTF8 이 아니면
+상한을 올리는 쪽이 아니라 그 사실을 보고한다.
 
 **⑤ 그 수로 후보 상한을 정해 `prod.env` 를 고친다**(운영자 결정 — 이 문서가 값을 정하지 않는다).
 

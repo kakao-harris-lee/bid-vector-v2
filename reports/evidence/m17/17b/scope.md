@@ -22,6 +22,18 @@ in_scope:
   - docs/discovery/capability-map.md                           # OPEN 행의 상태
   - milestone-17.md                                            # 17B 결과 한 문단
   - reports/evidence/m17/17b/
+  # ↓ 계약 갱신 ① E-12 (팀장 승인 2026-12-02) — port 시그니처가 강제한 자리. **YAML 로 옮겨 적는 것은
+  #   장부 정리다**: 산문에만 있으면 「in_scope 밖인가」를 기계로 셀 수 없고, 앞 판이 그래서 셋을
+  #   놓쳤다(제 변경 목록에서 제외 패턴을 적어 자기충족이 됐다 — vr M-1 = cr M-1).
+  - app/src/main/kotlin/bidvector/app/evaluation/EvaluationCommitLines.kt
+  - app/src/main/kotlin/bidvector/app/evaluation/EvaluationCommitRunner.kt
+  - app/src/main/kotlin/bidvector/app/http/EvaluationDryRunController.kt
+  - app/src/main/kotlin/bidvector/app/http/BidPriceRequestController.kt
+  - app/src/main/kotlin/bidvector/app/wiring/BidPriceRequestFactory.kt
+  # ↓ 계약 갱신 ② E-15 초안 (레인 요청 · 팀장 확정 대기) — 같은 성격의 호출부 적응 셋
+  - adapters/src/test/kotlin/bidvector/adapters/ml/UnavailableMlAnalysisTest.kt
+  - app/src/test/kotlin/bidvector/archfixture/violating/app/http/RogueConcreteAdapterCaller.kt
+  - app/src/test/kotlin/bidvector/archfixture/violating/app/wiring/RogueWiringPortCaller.kt
 out_of_scope:
   - DB 마이그레이션 0 — 색인이 필요하다는 결론이 나오면 고치지 말고 실측과 함께 보고한다(17D·17E 와 버전이 겹친다).
   - 판정 사다리·전략 규칙의 거동 변경 0 — 이 slice 는 **같은 판정을 더 적은 행으로** 낸다.
@@ -160,3 +172,27 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
 - **E-11 신설 OPEN.** 기초금액 과세 구분이 전건 `UNKNOWN` 이라 예산 축이 아무것도 판정하지 못한다(예산
   한계를 설정하면 후보가 전건 탈락한다) — 수집 쪽 결함이라 이 slice 는 고치지 않고 `capability-map.md` 에
   OPEN 으로 등재한다.
+
+### ② 수정 라운드 1 (2026-12-02, 레인 초안 — 팀장이 확정한다)
+
+- **E-14 분석 예산이 설정된 전략은 좁히지 않는다 (vr H-1 = cr H-1).** 평가 경로는
+  `strategy.candidateLimit` 을 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
+  `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 목록을
+  좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 `NotReached(AnalysisBudget)` 이던 공고가 판정·알림까지
+  간다** — out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다. 처분은 **E-2 와 같은
+  원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다(다만 떨어지는 것은 축 하나가
+  아니라 **그 전략 전체**다 — 예산은 축이 아니라 목록에 걸린다). 순번을 질의에서 날라 보존하는
+  길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 **받지 않는다**. 유도의 검사는
+  `watchRules.isEmpty()` **앞**이다 — 규칙이 없고 예산이 있는 전략에서도 옛 판의 드롭 사유 분포가
+  그대로 남아야 한다. **알려진 제한**: 예산을 둔 계정은 좁혀지지 않으므로 그 계정의 run 은 모집단이
+  상한을 넘으면 실패한다(오늘 그 꼴의 계정 0). **열린 물음**은 「예산의 뜻을 좁힌 후보의 앞 N 으로
+  바꿀 것인가」이고 그것은 판정 거동 변경이라 별 결정이다 —
+  `capability-map.md` `OPEN-17B-BUDGET-ON-NARROWED` 로 등재했다.
+- **E-15 in_scope 에 호출부 적응 셋을 더한다 (vr M-1 = cr M-1).** `CandidateSourcePort` 시그니처
+  변경이 강제한 적응이고 내용은 무해하다:
+  `adapters/src/test/kotlin/bidvector/adapters/ml/UnavailableMlAnalysisTest.kt` ·
+  `app/src/test/kotlin/bidvector/archfixture/violating/app/http/RogueConcreteAdapterCaller.kt` ·
+  `app/src/test/kotlin/bidvector/archfixture/violating/app/wiring/RogueWiringPortCaller.kt`.
+  (in_scope 가 든 것은 `adapters/src/test/.../evaluation/`·`.../e2e/` 와 `app/src/test/kotlin/bidvector/app/`
+  까지라 이 셋이 밖이었다.) 구현 보고 §9 와 `rollback.md` 의 「in_scope 밖 0 건 / 전부 안」 문장은
+  **거짓이었고** 수정 라운드 1 에서 명령 출력으로 다시 냈다.
