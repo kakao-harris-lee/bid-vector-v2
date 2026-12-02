@@ -56,6 +56,7 @@ class KonepsJsonTest {
         val rendered = JsonValue.JsonObject(mapOf("s" to JsonValue.JsonString(raw)), sourceText = "").render()
 
         rendered shouldBe """{"s":"a\u001Fb\u000Bc\"d\\e"}"""
-        KonepsJsonParser.parse(rendered, maxDepth = 8).asObject()!!.member("s").asStringOrNull() shouldBe raw
+        val reread = KonepsJsonParser.parse(rendered, maxDepth = 8).asObject()!!
+        reread.member("s").asStringOrNull() shouldBe raw
     }
 }
