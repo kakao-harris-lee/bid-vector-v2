@@ -111,24 +111,30 @@ enum class PrefilterSource {
  * 꼴인가([isPushable]). 둘 중 하나라도 아니면 그 축은 절을 만들지 않고 도메인이 혼자 본다. 두 물음의
  * 답은 [clauseFor] 의 소진 `when` 하나가 함께 낸다.
  */
-fun candidatePrefilterFor(strategy: OperatorStrategy): CandidatePrefilter {
-    // **E-14 — 분석 예산이 설정된 전략은 좁히지 않는다.** 평가 경로는 `strategy.candidateLimit` 을
-    // 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
-    // `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다.
-    // 목록을 좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지
-    // 간다** — 계약 out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다.
-    //
-    // 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다. 다만
-    // 여기서 떨어지는 것은 축 하나가 아니라 **그 전략 전체**다(예산은 축이 아니라 목록에 걸린다).
-    // 순번을 질의에서 날라 보존하는 길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 받지 않았다.
-    //
-    // **`isEmpty()` 검사보다 앞이다** — 규칙이 없고 예산이 있는 전략에서도 옛 판의 드롭 사유
-    // 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남아야 한다.
-    if (strategy.candidateLimit != null) return CandidatePrefilter.FullScan()
-    if (strategy.watchRules.isEmpty()) return CandidatePrefilter.AdmitsNothing()
-    val clauses = PUSHABLE_RULES.mapNotNull { rule -> clauseFor(rule, strategy) }
-    return if (clauses.isEmpty()) CandidatePrefilter.FullScan() else CandidatePrefilter.Narrowed(clauses)
-}
+fun candidatePrefilterFor(strategy: OperatorStrategy): CandidatePrefilter =
+    when {
+        // **E-14 — 분석 예산이 설정된 전략은 좁히지 않는다.** 평가 경로는 `strategy.candidateLimit` 을
+        // 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
+        // `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다.
+        // 목록을 좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지
+        // 간다** — 계약 out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다.
+        //
+        // 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다. 다만
+        // 여기서 떨어지는 것은 축 하나가 아니라 **그 전략 전체**다(예산은 축이 아니라 목록에 걸린다).
+        // 순번을 질의에서 날라 보존하는 길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 받지 않았다.
+        //
+        // **이 가지가 `isEmpty()` 보다 앞인 것도 의도다** — 규칙이 없고 예산이 있는 전략에서도 옛 판의
+        // 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남아야 한다.
+        strategy.candidateLimit != null -> CandidatePrefilter.FullScan()
+
+        strategy.watchRules.isEmpty() -> CandidatePrefilter.AdmitsNothing()
+
+        else -> narrowedOrFullScan(PUSHABLE_RULES.mapNotNull { rule -> clauseFor(rule, strategy) })
+    }
+
+/** 절이 하나도 없으면 전건 스캔이다 — 그 상태를 [CandidatePrefilter.Narrowed] 로 지을 수 없다. */
+private fun narrowedOrFullScan(clauses: List<PrefilterClause>): CandidatePrefilter =
+    if (clauses.isEmpty()) CandidatePrefilter.FullScan() else CandidatePrefilter.Narrowed(clauses)
 
 /** `assembleWatchCategories` 의 인자 넷과 같은 집합 — 하나를 빼면 질의가 좁아진다. */
 private val CATEGORY_SOURCES =

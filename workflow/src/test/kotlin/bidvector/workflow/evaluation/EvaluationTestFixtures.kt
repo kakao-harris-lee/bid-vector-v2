@@ -375,12 +375,22 @@ internal fun useCase(
  */
 internal fun CandidatePrefilter?.shapeOf(): String =
     when (this) {
-        null -> "(없음)"
-        is CandidatePrefilter.FullScan -> "FullScan"
-        is CandidatePrefilter.AdmitsNothing -> "AdmitsNothing"
-        is CandidatePrefilter.Narrowed ->
+        null -> {
+            "(없음)"
+        }
+
+        is CandidatePrefilter.FullScan -> {
+            "FullScan"
+        }
+
+        is CandidatePrefilter.AdmitsNothing -> {
+            "AdmitsNothing"
+        }
+
+        is CandidatePrefilter.Narrowed -> {
             "Narrowed" +
                 clauses.joinToString(prefix = "[", postfix = "]") { clause ->
                     clause.terms.sorted().toString() + clause.sources.sorted().toString()
                 }
+        }
     }

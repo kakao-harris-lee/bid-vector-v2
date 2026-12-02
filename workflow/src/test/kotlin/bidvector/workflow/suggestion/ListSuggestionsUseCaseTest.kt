@@ -12,8 +12,6 @@ import bidvector.strategy.StrategyDraft
 import bidvector.workflow.evaluation.DEFAULT_FOCUS_CATEGORY
 import bidvector.workflow.evaluation.EMPTY_SUBJECT
 import bidvector.workflow.evaluation.FakeCandidateSource
-import bidvector.workflow.evaluation.candidatePrefilterFor
-import bidvector.workflow.evaluation.shapeOf
 import bidvector.workflow.evaluation.FakeLicenseGatePort
 import bidvector.workflow.evaluation.FakeWatchSubjectPort
 import bidvector.workflow.evaluation.FixedClock
@@ -23,6 +21,8 @@ import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.evaluation.ProfileFacts
 import bidvector.workflow.evaluation.TEST_ACCOUNT
 import bidvector.workflow.evaluation.WatchSubjectOutcome
+import bidvector.workflow.evaluation.candidatePrefilterFor
+import bidvector.workflow.evaluation.shapeOf
 import bidvector.workflow.evaluation.testNotice
 import bidvector.workflow.evaluation.testStrategy
 import bidvector.workflow.strategy.StrategyReader
@@ -377,5 +377,4 @@ class ListSuggestionsUseCaseTest {
             licenseGate = FakeLicenseGatePort(),
             clock = FixedClock(),
         )
-
 }

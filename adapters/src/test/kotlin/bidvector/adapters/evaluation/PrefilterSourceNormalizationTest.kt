@@ -225,12 +225,21 @@ class PrefilterSourceNormalizationTest : PersistenceTestSupport() {
             PrefilterSource.BUSINESS_CATEGORY_LABEL,
             PrefilterSource.DEMAND_AGENCY_NAME,
             PrefilterSource.NOTICE_AGENCY_NAME,
-            -> fromText.distinct()
+            -> {
+                fromText.distinct()
+            }
 
-            PrefilterSource.SERVICE_DIVISION -> fromCategories
-            PrefilterSource.MAIN_CONSTRUCTION_TYPE -> (fromCategories + fromText).distinct()
-            PrefilterSource.BUSINESS_CATEGORY_CODE, PrefilterSource.BUSINESS_DIVISION ->
+            PrefilterSource.SERVICE_DIVISION -> {
+                fromCategories
+            }
+
+            PrefilterSource.MAIN_CONSTRUCTION_TYPE -> {
+                (fromCategories + fromText).distinct()
+            }
+
+            PrefilterSource.BUSINESS_CATEGORY_CODE, PrefilterSource.BUSINESS_DIVISION -> {
                 error("전제 밖 칸은 전용 test 가 든다: $source")
+            }
         }
     }
 
