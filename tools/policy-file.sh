@@ -1,5 +1,15 @@
 # shellcheck shell=bash
 # 정책 properties 한 키를 읽고 kind별 형태를 검증한다. 호출자가 POLICY_FILE을 정한다.
+# 중복 키·빈 값·값 모양을 전부 정책 오류로 끊는다 — 6C 의 세 라운드가 만든 규율이다.
+#
+# 키 대조를 **리터럴**로 한다. `grep -c "^${key}="` 는 키를 BRE 로 읽어 `size.cap.bytes` 가
+# `sizeXcapYbytes=` 에도 맞았다(그때의 정책 파일에서 오답은 안 났지만, 이 함수가 존재하는
+# 이유인 **중복 키 탐지**가 느슨해진다). `awk` 의 `index($0, k) == 1` 은 정규식이 아니라 문자열
+# 접두 비교다 — 이스케이프 목록을 손으로 관리하지 않는다.
+#
+# **CRLF 는 「거부」가 아니라 「절삭」이다**(PR #68 /code-review): `tr -d '\r'` 로 캐리지 리턴을
+# **지우고**, 그 결과가 비면 그때 빈 값으로 끊는다. 그래서 CRLF 가 섞인 정책 파일은 값이 살아
+# 있으면 통과한다 — 「CRLF 를 정책 오류로 끊는다」가 아니다.
 _policy_value() { # <키> [text|numeric|list|pathlist|enum-list|bool|sha256|version|ident] [enum 허용값]
   local key="$1"
   local kind="${2:-text}"

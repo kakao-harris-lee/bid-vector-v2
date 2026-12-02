@@ -38,12 +38,8 @@ fi
 # 안 된다(수치 비교가 `elif` 조건 안에 있어
 # `[ 가 "integer expression expected"로 비-0 을 내면 조건이 거짓으로 읽혀 위반이 조용히
 # 삼켜진다 — `base.image.layers=`를 비우면 요약에 `false`를 찍으면서도 exit 0 이 될 수 있다).
-# 값 모양도 검증한다: CRLF 절삭 → 빈 값 거부 → kind 별 모양(수치/목록/텍스트).
-#
-# LOW — 키 대조를 **리터럴**로 한다. `grep -c "^${key}="` 는 키를 BRE 로 읽어
-# `size.cap.bytes` 가 `sizeXcapYbytes=` 에도 맞았다(현 정책 파일에서 오답은 안 났지만, 이
-# 함수가 존재하는 이유인 **중복 키 탐지**가 느슨해진다). `awk` 의 `index($0, k) == 1` 은 정규식이
-# 아니라 문자열 접두 비교다 — 이스케이프 목록을 손으로 관리하지 않는다.
+# 값 모양도 검증한다: CRLF 절삭 → 빈 값 거부 → kind 별 모양(수치/목록/텍스트). 그 판독의
+# 설계 근거(리터럴 접두 대조 · CRLF 「절삭」의 의미)는 함수가 사는 `policy-file.sh` 머리에 있다.
 # shellcheck source=tools/policy-file.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/policy-file.sh"
 
