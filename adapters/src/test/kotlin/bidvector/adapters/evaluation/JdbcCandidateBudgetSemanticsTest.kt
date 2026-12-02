@@ -26,8 +26,9 @@ import java.util.UUID
  * 평가 경로는 `strategy.candidateLimit` 을 분석 예산으로 받고 `EvaluateCandidatesUseCase` 는 그것을
  * screening **앞**에서 목록의 **순번**으로 센다. 그래서 좁히기가 목록을 줄이면 같은 공고의 순번이
  * 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정까지 간다** — 그것은 계약 out_of_scope 「판정
- * 거동 변경 0」과 어긋난다. 유도가 그 전략을 **좁히지 않는 것**으로 막고, 이 class 가 그 사실을
- * 실 원천·실 유도 경로로 잰다.
+ * 거동 변경 0」과 어긋난다. **그 use case 가 예산을 받으면 원천에 전건을 넘기는 것**으로 막고
+ * (E-14 정밀화, 수정 라운드 2), 이 class 가 그 사실을 실 원천·실 질의로 잰다 — 유도만 보면 이
+ * 전략은 좁히므로, 그 가지를 걷으면 아래 단언이 붉는다.
  *
  * 형제 [JdbcCandidatePrefilterEqualityTest] 와 **같은 하네스**([CandidatePrefilterDbSupport])를 쓴다 —
  * 표본 심는 법이 두 벌이 되면 두 test 가 서로 다른 행을 보게 된다.
@@ -41,15 +42,15 @@ class JdbcCandidateBudgetSemanticsTest : CandidatePrefilterDbSupport() {
      * 평가 경로는 `strategy.candidateLimit` 을 분석 예산으로 받고(`EvaluationCommitRuns`),
      * `EvaluateCandidatesUseCase` 는 그것을 screening **앞**에서 목록의 **순번**으로 센다. 그래서
      * 좁히기가 목록을 줄이면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가
-     * 판정까지 간다** — 그 거동 변화를 유도가 막는다(예산이 있으면 전건 스캔).
+     * 판정까지 간다** — 그 거동 변화를 use case 의 예산 가지가 막는다(예산을 받으면 전건을 넘긴다).
      *
      * 표본은 verifier 의 재현 꼴이다: 마감 순으로 **안 맞는 공고 둘이 앞**, 맞는 공고가 뒤.
      * `candidateLimit = 1` 이면 옛 판에서 맞는 공고의 순번이 2 이고 `2 >= 1` 이라
      * `NotReached(AnalysisBudget)` 이다. 좁히면 그 공고가 순번 0 이 되어 판정까지 가므로, 이
-     * 단언은 **유도에서 예산 검사를 빼면 붉는다**.
+     * 단언은 **`evaluate()` 에서 예산 가지를 걷으면 붉는다**.
      *
-     * 원천은 실 [JdbcCandidateSource] 이고 거르기는 production 과 같은 경로
-     * (`candidatePrefilterFor`)로 유도한다 — 그래야 이 test 가 재는 것이 그 결정 자체다.
+     * 원천은 실 [JdbcCandidateSource] 이고 거르기는 production 과 같은 자리(use case 안)에서
+     * 정해진다 — 그래야 이 test 가 재는 것이 그 결정 자체다.
      */
     @Test
     fun `E-14 예산이 설정되면 맞는 공고가 옛 판처럼 예산으로 떨어진다`() {
@@ -59,8 +60,9 @@ class JdbcCandidateBudgetSemanticsTest : CandidatePrefilterDbSupport() {
 
         val draft = StrategyDraft(requiredKeywordTerms = listOf("도로"), candidateLimit = 1)
 
-        // 유도가 전건을 내야 순번이 모집단 순번이다.
-        (candidatePrefilterFor(strategyOf(draft)) is CandidatePrefilter.FullScan) shouldBe true
+        // 공허 방지 — 유도만 보면 이 전략은 **좁힌다**. 전건을 내는 것은 use case 의 예산 가지이고,
+        // 그것이 없으면 맞는 공고가 순번 0 으로 올라와 아래 단언이 성립하지 않는다.
+        candidatePrefilterFor(strategyOf(draft)).shouldBeInstanceOf<CandidatePrefilter.Narrowed>()
 
         val evaluation = evaluationsOf(draft).single { it.noticeId == matching }
         val notReached = evaluation.shouldBeInstanceOf<CandidateEvaluation.NotReached>()

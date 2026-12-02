@@ -32,10 +32,12 @@ import bidvector.strategy.WatchRuleId
  *
  * ## 무엇을 막는가
  *
- * 생성자가 전부 `internal` 이고 **유일한 생산 경로는 [candidatePrefilterFor]** 다. 그래서 밖에서
+ * 생성자가 전부 `internal` 이라 `workflow` 밖에서는 거르기를 지을 수 없고, **공고를 숨길 수 있는
+ * 갈래 둘([Narrowed] · [AdmitsNothing])의 생산 경로는 [candidatePrefilterFor] 하나**다. 그래서 밖에서
  * ⓐ 전략에 없는 낱말로 거르기를 지어 **볼 공고를 숨기는** 길 ⓑ [AdmitsNothing] 을 지어 전건을
- * 숨기는 길이 없다. 반대로 [FullScan] 은 **오늘의 거동**이라 안전한 실패다 — 내릴 수 있음이
- * 증명되지 않으면 늘 그쪽으로 물러난다.
+ * 숨기는 길이 없다. [FullScan] 만 생산 자리가 둘이다 — 유도와 [unnarrowedPrefilter] 다. 그 갈래는
+ * **이 slice 이전의 거동**이라 아무것도 숨기지 못하는 안전한 실패이고, 내릴 수 있음이 증명되지
+ * 않으면 늘 그쪽으로 물러난다.
  *
  * **인가 경계가 아니다.** 이것은 성능 좁히기다 — 단건 경로는 적용하지 않는다(E-7).
  */
@@ -104,33 +106,43 @@ enum class PrefilterSource {
 }
 
 /**
- * 전략에서 사전 거르기를 유도한다 — **유일한 생산 경로**(E-8).
+ * 전략에서 사전 거르기를 유도한다 — [CandidatePrefilter.Narrowed] · [CandidatePrefilter.AdmitsNothing]
+ * 의 **유일한 생산 경로**(E-8).
  *
- * 먼저 전략 전체를 묻는다: **분석 예산이 설정돼 있으면 좁히지 않는다**(E-14, 아래). 그 다음 축마다
- * 묻는 것이 둘이다 — 그 축이 **방향상** 내릴 수 있는가, 그리고 그 축의 낱말이 **전부** 내릴 수 있는
- * 꼴인가([isPushable]). 둘 중 하나라도 아니면 그 축은 절을 만들지 않고 도메인이 혼자 본다. 두 물음의
- * 답은 [clauseFor] 의 소진 `when` 하나가 함께 낸다.
+ * 축마다 묻는 것이 둘이다 — 그 축이 **방향상** 내릴 수 있는가, 그리고 그 축의 낱말이 **전부** 내릴
+ * 수 있는 꼴인가([isPushable]). 둘 중 하나라도 아니면 그 축은 절을 만들지 않고 도메인이 혼자 본다.
+ * 두 물음의 답은 [clauseFor] 의 소진 `when` 하나가 함께 낸다.
+ *
+ * **분석 예산은 여기서 묻지 않는다**(E-14 정밀화, 수정 라운드 2 · vr M-a = cr r2 M-1). 좁히기를 꺼야
+ * 하는 이유는 전략의 칸이 아니라 **목록의 순번을 세는 값**이고, 그 값은 [EvaluateCandidatesUseCase]
+ * 의 생성자 인자 `analysisBudget` 이다. 전략의 `candidateLimit` 을 여기서 보면 둘이 같은 읽기에서
+ * 온다는 **호출부 관례**에 기대게 된다 — 예산을 다른 자리에서 주는 배선이 하나 생기는 순간 좁히기가
+ * 조용히 켜지고 순번이 앞당겨진다(verifier 가 `candidateLimit` 없는 전략 + 예산 1 배선으로 실측했다).
+ * 그래서 그 판정은 예산을 **소비하는 자리**가 진다([unnarrowedPrefilter]).
  */
 fun candidatePrefilterFor(strategy: OperatorStrategy): CandidatePrefilter =
-    when {
-        // **E-14 — 분석 예산이 설정된 전략은 좁히지 않는다.** 평가 경로는 `strategy.candidateLimit` 을
-        // 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
-        // `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다.
-        // 목록을 좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지
-        // 간다** — 계약 out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다.
-        //
-        // 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다. 다만
-        // 여기서 떨어지는 것은 축 하나가 아니라 **그 전략 전체**다(예산은 축이 아니라 목록에 걸린다).
-        // 순번을 질의에서 날라 보존하는 길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 받지 않았다.
-        //
-        // **이 가지가 `isEmpty()` 보다 앞인 것도 의도다** — 규칙이 없고 예산이 있는 전략에서도 옛 판의
-        // 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남아야 한다.
-        strategy.candidateLimit != null -> CandidatePrefilter.FullScan()
-
-        strategy.watchRules.isEmpty() -> CandidatePrefilter.AdmitsNothing()
-
-        else -> narrowedOrFullScan(PUSHABLE_RULES.mapNotNull { rule -> clauseFor(rule, strategy) })
+    if (strategy.watchRules.isEmpty()) {
+        CandidatePrefilter.AdmitsNothing()
+    } else {
+        narrowedOrFullScan(PUSHABLE_RULES.mapNotNull { rule -> clauseFor(rule, strategy) })
     }
+
+/**
+ * 좁히지 않기로 **결정한** 자리의 생산 경로(E-14 정밀화) — 유도가 아니라 판정이다.
+ *
+ * 쓰는 자리는 하나다: [EvaluateCandidatesUseCase] 가 자기 `analysisBudget` 이 설정돼 있으면 원천에
+ * 이것을 넘긴다. 그 use case 는 예산을 screening **앞**에서 목록의 **순번**으로 세므로, 목록이
+ * 좁아지면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지 간다** —
+ * 계약 out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다.
+ *
+ * 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다. 다만
+ * 떨어지는 것이 축 하나가 아니라 **그 run 전체**다(예산은 축이 아니라 목록에 걸린다). 순번을 질의에서
+ * 날라 보존하는 길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 받지 않았다.
+ *
+ * **제안 목록 경로는 이것을 쓰지 않는다** — 그쪽 `candidateLimit` 은 게이트를 다 돈 **뒤** 결과를
+ * 자르는 표시 상한이라 순번 위험이 없다(STR-06).
+ */
+internal fun unnarrowedPrefilter(): CandidatePrefilter = CandidatePrefilter.FullScan()
 
 /** 절이 하나도 없으면 전건 스캔이다 — 그 상태를 [CandidatePrefilter.Narrowed] 로 지을 수 없다. */
 private fun narrowedOrFullScan(clauses: List<PrefilterClause>): CandidatePrefilter =

@@ -412,12 +412,20 @@ class EvaluateCandidatesUseCaseTest {
     }
 
     /**
-     * 음성 대조 — **예산이 설정된** 전략에서는 넘어가는 것이 전건 스캔이다(E-14). 위 단언이
-     * 「늘 Narrowed」를 재는 것이 아님을 보이고, E-14 가 use case 경로에서도 서는 것을 함께 잰다.
+     * **E-14 정밀화 — 예산을 받은 run 은 좁히지 않는다**(수정 라운드 2 · vr M-a = cr r2 M-1).
+     *
+     * 좁히기를 끄는 판정이 **예산을 소비하는 이 자리**로 왔다. 그래서 전략에 `candidateLimit` 이
+     * 없어도 — 유도만 보면 좁히는 전략이어도 — 예산을 받은 run 은 원천에 전건을 넘긴다. 앞 판은
+     * 그 판정을 유도에 두어 「예산과 전략이 같은 읽기에서 온다」는 호출부 관례에 기댔고, verifier 가
+     * 바로 이 배선(`candidateLimit` 없음 + 예산 1)으로 좁히기가 켜져 옛 판에서 예산으로 떨어졌던
+     * 공고가 판정까지 가는 것을 실 PostgreSQL 에서 실측했다.
+     *
+     * 위 단언의 음성 대조이기도 하다(「늘 Narrowed」를 재는 것이 아니다). `evaluate()` 의 예산
+     * 가지를 걷으면 붉고, 실 원천·실 DB 쪽 같은 축은 `JdbcCandidateBudgetSemanticsTest` 가 잰다.
      */
     @Test
-    fun `cr M-3 음성 대조 — 예산이 설정된 전략은 전건 스캔이 넘어간다`() {
-        val strategy = testStrategy(StrategyDraft(focusCategories = listOf(DEFAULT_FOCUS_CATEGORY), candidateLimit = 1))
+    fun `E-14 예산을 받은 run 은 candidateLimit 이 없어도 전건을 넘긴다`() {
+        val strategy = testStrategy(StrategyDraft(focusCategories = listOf(DEFAULT_FOCUS_CATEGORY)))
         val source = FakeCandidateSource(listOf(testNotice()))
 
         runBlocking {
@@ -425,9 +433,12 @@ class EvaluateCandidatesUseCaseTest {
                 strategyRepository = FakeStrategyRepository(strategy),
                 candidateSource = source,
                 mlAnalysis = FakeMlAnalysisPort { skipAnalysis() },
+                analysisBudget = 1,
             ).evaluate()
         }
 
         source.lastPrefilter.shapeOf() shouldBe "FullScan"
+        // 공허 방지 — 유도만 보면 이 전략은 **좁힌다**(예산 가지가 없으면 그 값이 넘어간다).
+        candidatePrefilterFor(strategy).shapeOf().startsWith("Narrowed") shouldBe true
     }
 }

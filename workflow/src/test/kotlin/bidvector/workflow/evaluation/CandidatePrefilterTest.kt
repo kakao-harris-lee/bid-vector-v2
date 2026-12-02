@@ -54,40 +54,40 @@ class CandidatePrefilterTest {
             .shouldBeInstanceOf<CandidatePrefilter.AdmitsNothing>()
     }
 
-    // ── E-14 분석 예산이 설정된 전략은 좁히지 않는다 ──────────────────────────
+    // ── E-14 유도는 분석 예산을 보지 않는다(판정은 예산을 소비하는 자리에서) ───
 
     /**
-     * **E-14 (수정 라운드 1 · vr H-1 = cr H-1).** 평가 경로의 분석 예산은 `strategy.candidateLimit`
-     * 에서 오고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`), `EvaluateCandidatesUseCase` 는
-     * 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 그래서 목록을 좁히면 같은 공고의
-     * 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지 간다** — 계약
-     * out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 정면으로 어긋난다.
+     * **E-14 정밀화 (수정 라운드 2 · vr M-a = cr r2 M-1).** 예산이 있는 run 을 좁히지 않는 판정은
+     * 이 유도가 아니라 `EvaluateCandidatesUseCase` 가 진다 — 순번을 실제로 세는 값이 그 use case 의
+     * 생성자 인자 `analysisBudget` 이고, 전략의 `candidateLimit` 은 오늘 호출부 둘이 그 자리에
+     * 넘기는 값일 뿐이라 **관례**다(verifier 가 `candidateLimit` 없는 전략에 예산만 주는 배선을
+     * 실측해 그 결합이 구조가 아님을 보였다). 그래서 유도는 그 칸을 **보지 않고**, 같은 감시
+     * 규칙이면 예산이 있든 없든 **같은 거르기**를 낸다.
      *
-     * 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 그 전략은 좁히지
-     * 않는다. 순번을 질의에서 날라 보존하는 안은 받지 않았다(창 함수가 모집단 정렬을 되살리고
-     * 표면이 는다). 전건 스캔은 이 slice 이전의 거동이라 **안전한 실패**다.
-     *
-     * 검사가 `watchRules.isEmpty()` **앞**인 것도 의도다 — 규칙이 없고 예산이 있는 전략에서도
-     * 옛 판의 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남는다.
+     * 가지를 걷는 대신 옮긴 이유는 「좁혀도 거동이 같다고 증명할 수 없으면 좁히지 않는다」(E-2 와
+     * 같은 원리)를 **위험이 실제로 생기는 자리**에서 판정해야 하기 때문이다 — 그 자리는
+     * `EvaluateCandidatesUseCaseTest` 가 잰다.
      */
     @Test
-    fun `E-14 분석 예산이 설정된 전략은 좁히지 않는다`() {
-        prefilter(
-            StrategyDraft(focusCategories = listOf("기술용역"), candidateLimit = 1),
-        ).shouldBeInstanceOf<CandidatePrefilter.FullScan>()
+    fun `E-14 유도는 candidateLimit 을 보지 않는다 — 예산이 있든 없든 같은 절이다`() {
+        val withBudget = clausesOf(StrategyDraft(focusCategories = listOf("기술용역"), candidateLimit = 1))
+        val withoutBudget = clausesOf(StrategyDraft(focusCategories = listOf("기술용역")))
+
+        withBudget shouldHaveSize 1
+        withBudget.single().terms shouldContainExactly withoutBudget.single().terms
+        withBudget.single().sources shouldBe withoutBudget.single().sources
     }
 
-    /** 음성 대조 — 예산만 빼면 같은 전략이 좁힌다(위 단언이 「늘 전건」을 재는 것이 아니다). */
+    /**
+     * 규칙이 없으면 예산이 있어도 **「아무 행도 없음」**이다 — 유도는 예산을 모른다(E-4ⓐ). 예산이
+     * 설정된 평가 run 에서 전건이 나가는 것은 use case 가 그렇게 **결정**하기 때문이고(E-14 정밀화),
+     * 옛 판의 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)도 그 자리가
+     * 지킨다. 앞 라운드에 이 칸은 유도가 내는 `FullScan` 이었다.
+     */
     @Test
-    fun `E-14 음성 대조 — 예산만 빼면 같은 전략이 좁힌다`() {
-        clausesOf(StrategyDraft(focusCategories = listOf("기술용역"))) shouldHaveSize 1
-    }
-
-    /** 규칙이 없고 예산이 있으면 「아무 행도 없음」이 아니라 **전건**이다(드롭 사유 분포 보존). */
-    @Test
-    fun `E-14 규칙이 없고 예산이 있으면 전건 스캔이다`() {
+    fun `E-14 규칙이 없으면 예산이 있어도 아무 행도 통과시키지 않는다`() {
         prefilter(StrategyDraft(candidateLimit = 1))
-            .shouldBeInstanceOf<CandidatePrefilter.FullScan>()
+            .shouldBeInstanceOf<CandidatePrefilter.AdmitsNothing>()
     }
 
     // ── E-3 내리는 축 셋과 내리지 않는 축 ──────────────────────────────────────
