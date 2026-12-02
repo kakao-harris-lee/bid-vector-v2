@@ -71,7 +71,7 @@ milestone)의 `<base>..HEAD` 커밋은 **전부 이 slice 의 것**이므로(위
 | 걸음 | 결과 |
 |---|---|
 | ⓐ base 가 HEAD 의 조상 | 참 (`merge-base --is-ancestor`) |
-| ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `e4aa7424c2fc7e825d0fbe950da8bac31f7d4052`, base 는 그 조상이 아니다 |
+| ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — **첫 산출물 커밋 `e4aa7424c2fc7e825d0fbe950da8bac31f7d4052` 이 base 의 조상이 아니다**(`merge-base --is-ancestor <첫 산출물> <base>` 가 거짓이다. 앞 판은 이 관계를 거꾸로 적었다) |
 | ⓒ `rev-list --merges <base>..HEAD` | **빈 출력** — 이 브랜치에 main 병합이 없다 |
 | ① 복원 명령 종료 코드 | **0** |
 | ② `git status --porcelain` D/M 수 | **D 5 · M 5 · 전체 10** — 인자는 여덟 경로이고 그 가운데 `reports/evidence/m17/17j` 는 **파일 셋을 담은 디렉터리**라 porcelain 이 열 줄을 낸다. D = 신설 다섯(스크립트 둘 + evidence 셋) · M = 공유 다섯(가드·runbook·등재본·capability-map·milestone). **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <여덟 인자>` 가 낸다 |

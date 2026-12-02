@@ -13,13 +13,11 @@
 # 정규화: 줄 머리·끝 공백 제거 · 내부 공백은 하나로. **순서는 게이트가 양쪽을 `LC_ALL=C sort` 하므로
 # 저자 몫이 아니다**(중복 줄은 계수까지 본다 — `sort -u` 가 아니다).
 | # 예: /etc/bidvector-v2/relay.env
-| --backup-dir /var/lib/bidvector-v2/backups \
 | --env-file /etc/bidvector-v2/prod.env --relay-env-file /etc/bidvector-v2/relay.env \
 | --env-file /etc/bidvector-v2/prod.env --relay-env-file /etc/bidvector-v2/relay.env \
 | --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 \
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment production --claim-limit 1
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment staging
-| --state-dir /var/lib/bidvector-v2 \
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5 --prune-only
 | ./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 50 --calls-total 50
