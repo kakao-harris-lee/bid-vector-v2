@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17b-candidate-query-scope
 base_sha: 5d9ad8ca1   # main, PR #224(17F) 머지 커밋
-head_sha: <리뷰 요청 시점에 기입>
+head_sha: f0782e4e154165d59a0e4ec1f5df2b46362302ac   # 마지막 산출물 커밋(= rollback 실측 자리)
 in_scope:
   - adapters/src/main/kotlin/bidvector/adapters/evaluation/   # JdbcCandidateSource · 좁힌 질의의 조립
   - adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt
@@ -95,7 +95,12 @@ rollback: reports/evidence/m17/17b/rollback.md
 
 ## 하네스 레인 변경
 
-없음(착수 시점). 리뷰 요청 때 갱신한다.
+**없음.** 이 slice 는 `CLAUDE.md` 와 `.claude/**` 를 한 번도 만지지 않았다 — rollback 의 기계 산출
+목록(49 경로)에 그 경로가 한 줄도 없다. `config/quality/*` 두 파일(`gate-tests.properties` ·
+`architecture-policy.properties`)은 만졌지만 그것은 **장부 등재**다: 새 test 클래스 셋
+(`CandidatePrefilterTest` · `JdbcCandidatePrefilterEqualityTest` · `PrefilterSourceNormalizationTest`)과
+tier2 가 실제로 참조하게 된 타입 하나(`CandidateEvaluations`)를 더한 것뿐이고, 게이트의 **술어는
+바꾸지 않았다**.
 
 ## 계약 갱신
 
