@@ -31,7 +31,7 @@ in_scope:
   - app/src/main/kotlin/bidvector/app/http/EvaluationDryRunController.kt
   - app/src/main/kotlin/bidvector/app/http/BidPriceRequestController.kt
   - app/src/main/kotlin/bidvector/app/wiring/BidPriceRequestFactory.kt
-  # ↓ 계약 갱신 ② E-15 초안 (레인 요청 · 팀장 확정 대기) — 같은 성격의 호출부 적응 셋
+  # ↓ 계약 갱신 ② E-15 (레인 요청 · 팀장 확정 2026-12-02) — 같은 성격의 호출부 적응 셋
   - adapters/src/test/kotlin/bidvector/adapters/ml/UnavailableMlAnalysisTest.kt
   - app/src/test/kotlin/bidvector/archfixture/violating/app/http/RogueConcreteAdapterCaller.kt
   - app/src/test/kotlin/bidvector/archfixture/violating/app/wiring/RogueWiringPortCaller.kt
@@ -168,16 +168,24 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
 - **E-13 E-2 의 정밀화 (레인 실측).** 접기는 `lower()` 가 아니라 도메인의 접기와 같은 사상(ASCII 대문자
   26 자만 내림)으로 하고, 도메인이 유니코드 전수 소문자화를 거는 칸(`business_category_code`)은 칸이
   순수 ASCII 가 아니면 **무조건 남긴다**. 하중을 지는 것은 이 칸측 가드이고 낱말측 안전 집합은 둘째 겹이다.
-  칸의 도메인측 정규화가 (항등 · 양끝 깎기 · 그 접기)뿐이라는 전제는 칸마다 test 로 잠근다 — 그 전제가
-  깨지는 날 붉어야 한다.
+  - **정정(팀장 확정 2026-12-02 · vr M-b = cr r3 L-3).** 전제 test 가 재는 명제는 「정규화가 셋뿐이다」가
+    **아니다** — 그것은 함의에 필요한 것보다 센 주장이고 길이 절삭이 반례다(절삭한 접두사도 부분문자열이라
+    함의는 그대로 선다). 재는 명제는 **「도메인 값은 접힌 원문 칸의 부분문자열이다」** 하나이고, 그것이
+    함의에 필요한 전부다.
+  - **그 증인의 범위**는 **한 글자 단위의 지움·바꿈**이다 — BMP 전수(칸마다 덩이 열여섯)와 보충 평면
+    표본(평면마다 덩이 하나). 그래서 **두 글자 이상의 열에 반응하는 정규화**(`--`→`-` · 접두 `(주)` 제거 ·
+    `&amp;` 류 개체 해독 · 길이 조건부 지움)는 이 test 가 **구조상 보지 못한다** — 탐침이 글자를 표지 둘
+    사이에 홀로 세우므로 그 꼴의 입력이 생기지 않는다. verifier 가 그 부류 다섯을 변이로 실측했고 slice
+    test 는 전부 초록이었다. **알려진 제한**으로 등재하고, 구조로 닫는 길은
+    `capability-map.md` `OPEN-17B-PREFILTER-MULTICHAR-NORMALIZATION` 이다.
 - **E-11 신설 OPEN.** 기초금액 과세 구분이 전건 `UNKNOWN` 이라 예산 축이 아무것도 판정하지 못한다(예산
   한계를 설정하면 후보가 전건 탈락한다) — 수집 쪽 결함이라 이 slice 는 고치지 않고 `capability-map.md` 에
   OPEN 으로 등재한다.
 
-### ② 수정 라운드 1·2 (2026-12-02, 레인 초안 — 팀장이 확정한다)
+### ② 수정 라운드 1·2 (레인 초안 → **팀장 확정 2026-12-02**)
 
-- **E-14 분석 예산은 좁히기를 끈다 — 그 판정은 예산을 **소비하는** 자리가 진다 (vr H-1 = cr H-1,
-  수정 라운드 2 에 vr M-a = cr r2 M-1 로 정밀화).** 평가 경로는 `strategy.candidateLimit` 을 분석
+- **E-14 분석 예산은 좁히기를 끈다** — 그 판정은 **예산을 소비하는 자리**가 진다 (vr H-1 = cr H-1,
+  수정 라운드 2 에 vr M-a = cr r2 M-1 로 정밀화). 평가 경로는 `strategy.candidateLimit` 을 분석
   예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`), `EvaluateCandidatesUseCase` 는
   그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 목록을 좁히면 같은 공고의 순번이
   앞당겨져 **옛 판에서 `NotReached(AnalysisBudget)` 이던 공고가 판정·알림까지 간다** —
@@ -194,8 +202,16 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
   - **딸린 거동 변화 하나**: 제안 목록 경로는 `candidateLimit` 이 설정된 계정에서도 이제 **좁힌다**.
     그쪽 상한은 게이트를 다 돈 **뒤** 결과를 자르는 표시 상한이라 순번 위험이 없고(STR-06), 라운드 1 의
     E-14 는 그 경로에서 **필요보다 넓었다**(cr r2 L-5). 통과 집합과 `totalCount` 는 함의로, `state` 는
-    좁히기 **앞**의 `scanned` 로 불변이다. 그래서 `ListSuggestionsUseCase`·`SuggestionWiring` 의
-    STR-06 문면(「`candidateLimit` 은 원천·게이트에 전달되지 않는다」)은 **다시 참이다**(cr r2 L-4).
+    좁히기 **앞**의 `scanned` 로 불변이고, 표시 상한의 앞쪽 N 은 질의의 꼬리 정렬 둘(`notice_number` ·
+    `notice_round` = `notice` 의 PK, 전순서)이 지킨다. 그 등식을
+    `SuggestionBudgetPrefilterEquivalenceTest` 가 실 PostgreSQL 에서 「좁힘 vs 전건」 두 실행으로 잠근다.
+    그래서 `ListSuggestionsUseCase`·`SuggestionWiring` 의 STR-06 문면(「`candidateLimit` 은 원천·게이트에
+    전달되지 않는다」)은 **다시 참이다**(cr r2 L-4).
+  - **바뀌는 축이 하나 더 있다 — 상한 초과**(cr r3 L-6 = vr L-f). 원천의 상한(`LIMIT cap+1`)은 **좁힌
+    집합**에 걸리므로, 모집단은 상한을 넘지만 좁힌 집합은 넘지 않는 계정의 **제안 목록**이 옛 판에서
+    `CandidateCapExceededException`(화면 5xx)이었다가 이제 성공할 수 있다. 방향은 개선이고 이 slice 가
+    이미 선언한 「상한은 좁힌 집합에 걸린다」와 같은 사실이지만, 「세 축 불변」이 그 축을 빼고 있었다.
+    **평가 run 은 예산 가지 때문에 그대로 모집단에 걸린다**(아래 제한 ①).
   - **규칙 없음 × 예산 있음** 칸: 유도는 이제 `AdmitsNothing` 을 낸다(예산을 모른다). 평가 run 에서
     옛 판의 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)를 지키는 것은
     use case 의 예산 가지다.
