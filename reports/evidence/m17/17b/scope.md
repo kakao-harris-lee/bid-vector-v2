@@ -49,8 +49,8 @@ rollback: reports/evidence/m17/17b/rollback.md
 
 ## 무엇을 닫는가
 
-`milestone-17.md` 17B. 평가 후보 질의(`Sql.SELECT_OPEN_CANDIDATES`)의 조건은 「입찰 가능 상태 · 마감이
-지금보다 뒤」 둘뿐이다. 후보가 상한을 넘으면 `JdbcCandidateSource` 가 run 을 실패시키고(조용한 절삭이
+`milestone-17.md` 17B. 평가 후보 질의(17B 전의 `Sql.SELECT_OPEN_CANDIDATES` — 이 slice 가 함수
+`Sql.selectOpenCandidates` 로 바꿨다)의 조건은 「입찰 가능 상태 · 마감이 지금보다 뒤」 둘뿐이었다. 후보가 상한을 넘으면 `JdbcCandidateSource` 가 run 을 실패시키고(조용한 절삭이
 아닌 것은 의도다), 2026-12-01 에 실제로 넘었다. 운영 상한을 20000 으로 올린 것은 임시 처방이다. 종결
 기준은 milestone 완료 조건 2 — **상한을 테스트 단계 기본값으로 되돌려도 평가 run 이 선다.**
 
@@ -173,21 +173,35 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
   한계를 설정하면 후보가 전건 탈락한다) — 수집 쪽 결함이라 이 slice 는 고치지 않고 `capability-map.md` 에
   OPEN 으로 등재한다.
 
-### ② 수정 라운드 1 (2026-12-02, 레인 초안 — 팀장이 확정한다)
+### ② 수정 라운드 1·2 (2026-12-02, 레인 초안 — 팀장이 확정한다)
 
-- **E-14 분석 예산이 설정된 전략은 좁히지 않는다 (vr H-1 = cr H-1).** 평가 경로는
-  `strategy.candidateLimit` 을 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
-  `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 목록을
-  좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 `NotReached(AnalysisBudget)` 이던 공고가 판정·알림까지
-  간다** — out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다. 처분은 **E-2 와 같은
-  원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다(다만 떨어지는 것은 축 하나가
-  아니라 **그 전략 전체**다 — 예산은 축이 아니라 목록에 걸린다). 순번을 질의에서 날라 보존하는
-  길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 **받지 않는다**. 유도의 검사는
-  `watchRules.isEmpty()` **앞**이다 — 규칙이 없고 예산이 있는 전략에서도 옛 판의 드롭 사유 분포가
-  그대로 남아야 한다. **알려진 제한**: 예산을 둔 계정은 좁혀지지 않으므로 그 계정의 run 은 모집단이
-  상한을 넘으면 실패한다(오늘 그 꼴의 계정 0). **열린 물음**은 「예산의 뜻을 좁힌 후보의 앞 N 으로
-  바꿀 것인가」이고 그것은 판정 거동 변경이라 별 결정이다 —
-  `capability-map.md` `OPEN-17B-BUDGET-ON-NARROWED` 로 등재했다.
+- **E-14 분석 예산은 좁히기를 끈다 — 그 판정은 예산을 **소비하는** 자리가 진다 (vr H-1 = cr H-1,
+  수정 라운드 2 에 vr M-a = cr r2 M-1 로 정밀화).** 평가 경로는 `strategy.candidateLimit` 을 분석
+  예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`), `EvaluateCandidatesUseCase` 는
+  그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 목록을 좁히면 같은 공고의 순번이
+  앞당겨져 **옛 판에서 `NotReached(AnalysisBudget)` 이던 공고가 판정·알림까지 간다** —
+  out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다. 처분은 **E-2 와 같은 원리**다:
+  좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다(다만 떨어지는 것은 축 하나가 아니라
+  **그 run 전체**다 — 예산은 축이 아니라 목록에 걸린다). 순번을 질의에서 날라 보존하는 길(창
+  함수)은 모집단 정렬을 되살리고 표면을 늘려 **받지 않는다**.
+  - **자리**: 라운드 1 은 유도(`candidatePrefilterFor`)가 `strategy.candidateLimit` 을 보게 두었다.
+    그런데 순번을 실제로 세는 값은 use case 의 생성자 인자 `analysisBudget` 이고, 둘이 같은 읽기에서
+    온다는 것은 **호출부 관례**였다 — verifier 가 `candidateLimit` 없는 전략에 예산만 주는 배선으로
+    좁히기가 켜지고 그 공고가 판정까지 가는 것을 실 PostgreSQL 에서 실측했다. 라운드 2 는 판정을
+    `evaluate()` 로 옮긴다: 자기 `analysisBudget` 이 설정돼 있으면 원천에 `unnarrowedPrefilter()` 를
+    넘기고, 유도는 그 칸을 더 보지 않는다. 그러면 두 값이 어긋날 자리 자체가 없다.
+  - **딸린 거동 변화 하나**: 제안 목록 경로는 `candidateLimit` 이 설정된 계정에서도 이제 **좁힌다**.
+    그쪽 상한은 게이트를 다 돈 **뒤** 결과를 자르는 표시 상한이라 순번 위험이 없고(STR-06), 라운드 1 의
+    E-14 는 그 경로에서 **필요보다 넓었다**(cr r2 L-5). 통과 집합과 `totalCount` 는 함의로, `state` 는
+    좁히기 **앞**의 `scanned` 로 불변이다. 그래서 `ListSuggestionsUseCase`·`SuggestionWiring` 의
+    STR-06 문면(「`candidateLimit` 은 원천·게이트에 전달되지 않는다」)은 **다시 참이다**(cr r2 L-4).
+  - **규칙 없음 × 예산 있음** 칸: 유도는 이제 `AdmitsNothing` 을 낸다(예산을 모른다). 평가 run 에서
+    옛 판의 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)를 지키는 것은
+    use case 의 예산 가지다.
+  - **알려진 제한**: 예산을 둔 계정의 **평가 run** 은 좁혀지지 않으므로 모집단이 상한을 넘으면
+    실패한다(오늘 그 꼴의 계정 0). 같은 계정의 **제안 목록은 좁는다**.
+  - **열린 물음**은 「예산의 뜻을 좁힌 후보의 앞 N 으로 바꿀 것인가」이고 그것은 판정 거동 변경이라
+    별 결정이다 — `capability-map.md` `OPEN-17B-BUDGET-ON-NARROWED` 로 등재했다.
 - **E-15 in_scope 에 호출부 적응 셋을 더한다 (vr M-1 = cr M-1).** `CandidateSourcePort` 시그니처
   변경이 강제한 적응이고 내용은 무해하다:
   `adapters/src/test/kotlin/bidvector/adapters/ml/UnavailableMlAnalysisTest.kt` ·
