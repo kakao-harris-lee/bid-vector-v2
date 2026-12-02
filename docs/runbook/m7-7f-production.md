@@ -1786,8 +1786,12 @@ systemctl list-timers bidvector-notification-relay.timer   # 비어 있어야 �
 
 **운영자 승인 항목이 둘이다.** 하나는 「조달청 API 를 주기적으로 실제로 부른다」이고(승인: 2026-11-27
 「운영 수집 진행해」), 다른 하나는 **③ 의 첫 손 실행 뒤 ⑤ 에서 후보 상한을 정하는 것**이다. 후보가 상한
-(`BIDVECTOR_EVALUATION_CANDIDATECAP`, 운영 현행 1000)을 넘으면 평가 run 이 **건너뜀이 아니라 실패**로
-끝나므로(`CandidateCapExceededException`), 수집을 켠 뒤 하루 이틀 안에 평가가 붉어질 수 있다. 그래서
+(`BIDVECTOR_EVALUATION_CANDIDATECAP`)을 넘으면 평가 run 이 **건너뜀이 아니라 실패**로
+끝나므로(`CandidateCapExceededException`), 수집을 켠 뒤 하루 이틀 안에 평가가 붉어질 수 있다.
+**운영 현행 값은 20,000 이다**(2026-12-01 14:24 운영자 변경 — §8.3 이 그 경위를 든다. 이 문단이 적어
+두었던 「1000」은 그 변경 전의 수였고 낡은 문면이었다). M17/17B 뒤로는 상한이 **좁힌 집합**에 걸리므로
+그 수를 **테스트 단계 기본값 3,000** 으로 되돌리는 것이 권장값이다 — 실제로 되돌리는 것은 반입 뒤
+걸음이고 이 문서가 값을 정하지 않는다. 그래서
 **타이머는 실측 뒤에 켠다**(아래 ①~⑦ 의 순서가 그것이다).
 
 ### 14.1 선행 — 서비스 키 env 와 실행 상태 자리 (한 번)
@@ -2099,7 +2103,7 @@ _pages /var/tmp/bidvector-collection-step3.log
 | 무엇 | 어디서 | 첫 run (___) | 왜 |
 |---|---|---|---|
 | `notice` 행 수 | ⓐ | | 사슬의 머리가 실제로 물을 넣었는가 |
-| **마감 전 후보 수** | ⓑ | | **⑤ 의 입력.** 이 수가 `BIDVECTOR_EVALUATION_CANDIDATECAP`(현행 1000)을 넘으면 평가 run 이 **실패**로 끝난다 |
+| **마감 전 후보 수** | ⓑ | | **⑤ 의 입력.** M17/17B 뒤 상한이 무는 것은 이 수가 아니라 **사전 거르기를 지난 수**다(평가 마침 줄의 `candidates=`, 모집단은 같은 줄의 `scanned=`). 그 수가 `BIDVECTOR_EVALUATION_CANDIDATECAP` 을 넘으면 평가 run 이 **실패**로 끝난다 |
 | 호출 수 | ⓕ | | 포털 한도(operation 별 1,000/일)와 `--calls-per-day` 를 그 수로 다시 본다 |
 | `raw_observation` 증가 | ⓒ (두 run 의 차) | | 재수집 누적의 **실측 기울기**. 디스크 증가를 이 수로 본다 |
 | `collection_run` 증가 | ⓓ (두 run 의 차) | | 슬롯 수 × run 수. 역시 파기되지 않는다 |
@@ -2132,7 +2136,7 @@ sudo -e /etc/bidvector-v2/prod.env   # BIDVECTOR_EVALUATION_CANDIDATECAP — ④
 ```bash
 cd <저장소>
 ./tools/prod-evaluation-commit.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --current-active-bids <현재 진행 투찰 수>
-echo "exit=$?"   # 0 이면 완료. 1 이면 §13.4·m6-6e §3.4 로 사유를 읽는다(후보 상한 초과가 이 자리다)
+echo "exit=$?"   # 0 완료 · 2 면 §13.4·m6-6e §3.4 로 사유를 읽는다(후보 상한 초과가 이 자리다) · 1 은 계정 전수를 못 읽은 경우
 ```
 
 **⑦ 그때 타이머를 켠다 — 수집과 평가 커밋을 함께.** ② 의 멈춤을 되켜는 자리다.
@@ -2208,7 +2212,7 @@ systemctl list-timers bidvector-collection.timer   # 비어 있어야 한다
 | 기동 실패 `1`, `RUN_STATE_FORMAT_MISSING|MISMATCHED|LEGACY_LINE` | 실행 상태 디렉터리가 **옛 형식**이다 | 고치지 말고 보고한다(m6-6e §1.5 와 같은 처분) |
 | 마침 줄 `exit=INCOMPLETE(2)`, `truncated=QuotaExhausted` | 포털 쿼터(`resultCode 22`·HTTP 429)다 — operation 별 1,000/일 | **다음 날** 같은 디렉터리로 다시 돈다(이어 돈다). 타이머가 그것을 한다 |
 | 마침 줄 `exit=INCOMPLETE(2)`, 멈춤 줄에 `cause=` 예산 | 일 상한에 닿았다 | **KST 자정** 뒤 재실행(타이머). 상한이 작으면 §14.5 ④ ⓕ 의 수로 올린다 |
-| 평가 커밋이 `1`, 후보 상한 초과 | 수집이 켜진 뒤의 상시 위험이다 | §14.5 ⑤ 로 상한을 올린다. 근본 처방은 `OPEN-M15-CANDIDATE-QUERY-SCOPE` |
+| 평가 커밋이 `2`, 후보 상한 초과 | 수집이 켜진 뒤의 상시 위험이다 | **코드는 `2`(INCOMPLETE)다** — 상한 초과는 그 계정의 **실패**로 세어지고 `exitCodeOf` 가 `failedAccounts > 0` 에서 `2` 를 낸다(래퍼 머리말이 적은 「2 요청 실패·계정 실패」가 이 자리다. 17G 리허설 실측도 `2` 였고, 이 표가 적어 두었던 `1` 은 틀린 문면이었다). M17/17B 뒤 상한은 **좁힌 집합**에 걸리므로 먼저 마침 줄의 `scanned=` 와 `candidates=` 를 비교한다 — 둘이 가까우면 그 계정의 감시 조건이 좁히지 못하는 꼴이고(제외 축·예산 축만 걸린 전략), 그때는 상한을 올리는 것이 아니라 조건을 본다 |
 | `exit 5` | 래퍼를 거치지 않은 실행이 실행 상태 디렉터리를 쥐었다. 호출 0 | 그 프로세스를 찾는다(`pgrep -af 'java -jar .*app.jar'` · `docker ps -a`). 래퍼를 거친 손 실행이면 `4` 로 미뤘을 것이다 |
 | `exit 6` | 자물쇠를 **걸 수 없다** — 잠금 미지원 파일 시스템이거나 자물쇠 파일을 못 엶 | 기다려도 풀리지 않는다. §14.1 의 경로·권한을 고친다 |
 | `exit 7` | 러너의 다섯 밖 · `docker run` 자신의 실패 · 일회 컨테이너가 신호로 죽어 돌아온 128+n | journal 의 그 줄이 **원래 값**을 담는다. 러너에 값이 생겼으면 §14.4 의 표와 래퍼 `case` 를 함께 고친다 |
