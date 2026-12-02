@@ -29,6 +29,13 @@ enum class EvaluationCommitExitCode(
 
 /** run 하나의 집계 — 로그와 종료 코드가 같은 값에서 나온다(두 자리에 세지 않는다). */
 internal data class EvaluationCommitTally(
+    /**
+     * **좁히기 전** 후보 수(M17/17B E-5) — 사전 거르기가 거른 공고까지 포함한 모집단이다.
+     * [candidates] 는 그 뒤 실제로 평가한 수라 둘은 다르다. 이 수를 줄에서 빼면 모집단이 자란다는
+     * 신호가 사라진다 — 2026-12-01 의 상한 초과를 보이게 만든 수가 이것이고, 좁히기가 들어온 뒤
+     * [candidates] 는 더 이상 그 신호가 아니다.
+     */
+    val scanned: Int,
     val candidates: Int,
     val reached: Int,
     val notReached: Int,
@@ -49,10 +56,14 @@ internal data class EvaluationCommitTally(
     val floorExclusions: Map<PublishedFloorExclusion, Int>,
 )
 
-internal fun tallyOf(results: List<CandidateEvaluation>): EvaluationCommitTally {
+internal fun tallyOf(
+    scanned: Int,
+    results: List<CandidateEvaluation>,
+): EvaluationCommitTally {
     val reached = results.filterIsInstance<CandidateEvaluation.Reached>()
     val dispositions = reached.map { it.disposition }
     return EvaluationCommitTally(
+        scanned = scanned,
         candidates = results.size,
         reached = reached.size,
         notReached = results.size - reached.size,
@@ -132,7 +143,7 @@ internal fun evaluationCommitFinishLine(
     exitCode: EvaluationCommitExitCode,
 ): String =
     "evaluation-commit finished accounts=$accounts skipped=$skipped failed=$failed deferred=$deferred " +
-        "candidates=${tally.candidates} reached=${tally.reached} " +
+        "scanned=${tally.scanned} candidates=${tally.candidates} reached=${tally.reached} " +
         "notReached=${tally.notReached} bidNow=${tally.bidNow} requested=${tally.requested} " +
         "requestFailed=${tally.requestFailed} suppressed=${tally.suppressed} " +
         "${floorExclusionFields(tally)} exit=${exitCode.value}"
