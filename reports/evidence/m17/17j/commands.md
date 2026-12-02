@@ -121,7 +121,8 @@ porcelain 으로 다시 확인했다. 넣은 직후 `git diff --numstat` 으로 
 - exit: 0
 - 핵심 결과: `통과 1187 · 어긋남 0`
 
-- cmd: `bash -n tools/prod-backup.sh tools/prod-restore-check.sh tools/prod-env.sh tools/prod-guards-check.sh tools/db-backup.sh tools/db-restore.sh`
+- cmd: `for f in <여섯 파일>; do bash -n "$f" || exit 1; done` — **파일마다 한 호출**이다.
+  `bash -n f1 f2 …` 는 **첫 파일만** 본다(실측: 깨진 파일을 둘째로 두면 rc 0 · 단독으로 두면 rc 2)
 - exit: 0
 - 핵심 결과: 여섯 파일 구문 오류 0
 
@@ -159,9 +160,10 @@ porcelain 으로 다시 확인했다. 넣은 직후 `git diff --numstat` 으로 
 - 핵심 결과: 사본 컨테이너는 00:30 타이머가 끝난 뒤(01:58)에만 띄웠고, 두 Gradle 은 05:30 앞 20 분
   (05:10) **전에** 끝냈다(05:00)
 
-## 수정 라운드 1 (2026-12-02 · cr r1 request_changes · vr r1 ready-for-review)
+## 술어·변이 실측
 
-판정 전문은 `_workspace/m17-17j/04_code_review_r1.md`·`03_verifier_r1.md`, 처분은 `05_fix_r1.md`.
+술어 하나하나를 양성·음성 대조로 재고, 가드가 그 술어를 **바꿔치웠을 때** 붉는지를 변이로 잰다.
+판정 전문과 처분은 `_workspace/m17-17j/` 에 있다.
 
 - cmd: 심링크 술어의 표준 실측(문법 정규형 `realpath -ms` == 실경로 `readlink -f`)
 - exit: 0
@@ -196,15 +198,46 @@ porcelain 으로 다시 확인했다. 넣은 직후 `git diff --numstat` 으로 
 - exit: 0
 - 핵심 결과: 통제군 `1257 · 0` · **여덟 전부 붉다**(BAD 3·1·3·4·2·6·1·2). 정본 표는 `05_fix_r1.md`
 
+- cmd: **verifier r2 의 변이 아홉 + 이 라운드의 새 술어 다섯**(바꿔치우기 · `nohup` 없이 · 통제군 먼저)
+- exit: 0
+- 핵심 결과: 통제군 **초록** · **열넷 전부 붉다**. 앞 라운드에 초록이던 둘(N1·N5)이 붉어졌고,
+  경합 변이 N8 의 **고유** 붉음을 셌다. 정본 표는 `08_fix_r2.md`
+
+- cmd: **가드 연속 20 회**(vr r2 H-1 — 벽시계 의존을 걷은 뒤의 결정성)
+- exit: 0 (20/20)
+- 핵심 결과: `rc=0 … 어긋남 0` 인 줄이 **20 줄 가운데 20** · 그 꼴이 아닌 줄 **0**. 앞 판의 비율은
+  가드 15 회 중 3(20 %)이었다. 회당 153~242 초(다른 레인의 Gradle 빌드와 겹친 구간 포함)
+
+- cmd: 가드 뒤 공유 잠금 자리의 내 파일 수(`ls -1 /run/lock/bidvector-v2/`)
+- exit: 0
+- 핵심 결과: **0** — 남은 것은 운영 래퍼의 `prod.bidvector-v2-prod.lock` 하나다. 이 라운드에 가드의
+  백업·복원 점검 잠금을 **자기 임시 트리**로 옮겼다(`prod-env.sh` 는 고치지 않았다 — 사본 한 줄)
+
+- cmd: `docker rm -f <없는 컨테이너>` 의 종료 코드(cr r2 O-1 · 없는 이름 둘 · `-v` 포함)
+- exit: 0
+- 핵심 결과: **rc 0**. stderr 에 「No such container」가 오지만 종료 코드는 0 이다 — 지적의 전제(비-0)가
+  틀렸고 cr L-3 의 「스스로 사라지는 경쟁」은 `3` 을 만들지 않는다(docker 29.5.1)
+
+- cmd: `docker run --rm` 가 **신호에** 사본을 치우는가(cr r2 O-2 · scratch 의 라벨 컨테이너 · client TERM)
+- exit: 0
+- 핵심 결과: **치우지 않는다** — client 가 죽어도 컨테이너는 계속 돈다(TERM 뒤 `Up 6 seconds`). 라벨이
+  필요한 이유의 실측 근거다(runbook 알려진 제한 13). 탐침 컨테이너는 끝에 치웠고 잔존 0
+
+- cmd: `bash -n f1 f2 …` 의 범위(vr r2 low 1 — 양성 대조)
+- exit: 0
+- 핵심 결과: 깨진 파일을 **둘째**로 두면 rc **0** · 단독으로 두면 rc **2**. acceptance 를 파일마다 한
+  호출로 바꿨다
+
 - cmd: 가드가 남기던 잠금 파일(`/run/lock` 은 레인 공유 tmpfs 다) — 치움 전·후
 - exit: 0
 - 핵심 결과: **12 개 → 0 개**(남는 것은 운영 래퍼들이 만드는 프로젝트 잠금 하나). 그 치움을 `flock` 을
   **이름**으로 부르던 판은 조용히 지나갔다(그 함수가 바로 위에서 `$T` 를 지워 PATH 앞의 가짜가 이미
   없다 — 절대 경로로 고쳤다)
 
-- cmd: 수정 라운드 1 의 acceptance 셋(마지막 산출물 커밋에서)
+- cmd: acceptance 셋(마지막 산출물 커밋에서 · `bash -n` 은 **파일마다 한 호출** · `check` 는 `--continue`)
 - exit: 0 · 0 · 0
-- 핵심 결과: 가드 `통과 1257 · 어긋남 0` · `bash -n` 여섯 통과 · `./gradlew check` `BUILD SUCCESSFUL`
+- 핵심 결과: 가드 `통과 1313 · 어긋남 0` · `bash -n` 여섯 파일 각각 통과 · `./gradlew check`
+  `BUILD SUCCESSFUL` · 로그에 `FAILED` **0 줄**
 
 - cmd: rollback 재실측(버릴 clone · 실측 HEAD = 마지막 산출물 커밋)
 - exit: 0

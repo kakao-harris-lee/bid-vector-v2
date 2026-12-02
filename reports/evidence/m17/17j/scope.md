@@ -23,7 +23,7 @@ out_of_scope:
   - runbook §2·§14·§15 의 넘겨받은 문면 셋(빌드 전 점검 술어 · 종료 코드 표기 · 「4~6 일」) — 팀장의 별도 문서 PR.
 acceptance_commands:
   - ./tools/prod-guards-check.sh
-  - bash -n tools/prod-backup.sh tools/prod-restore-check.sh tools/prod-env.sh tools/prod-guards-check.sh tools/db-backup.sh tools/db-restore.sh
+  - for f in tools/prod-backup.sh tools/prod-restore-check.sh tools/prod-env.sh tools/prod-guards-check.sh tools/db-backup.sh tools/db-restore.sh; do bash -n "$f" || exit 1; done
   - ./gradlew check
 rollback: reports/evidence/m17/17j/rollback.md
 ```
@@ -55,7 +55,8 @@ rollback: reports/evidence/m17/17j/rollback.md
   않는다). 지우기 전에 대상을 열거하고, 대상 가운데 하나라도 정기 꼴이 아니거나 `index` 에 등재돼 있거나
   보관 디렉터리 밖(심링크 포함)이면 **아무것도 지우지 않고 멈춘다**.
 - **D-4 뜬 것이 읽히는지 그 자리에서 본다.** 덤프가 끝까지 쓰였는가(`pg_restore --list` 류의 읽기 점검 —
-  컨테이너 안에서) · manifest 의 표 수·행 수가 직전 정기 벌과 견줘 **줄지 않았는가**(줄면 경보 — 표가 통째로
+  **운영 postgres 컨테이너의 이미지 참조로 띄운 버릴 컨테이너에서**. 계약의 처음 문면은 「컨테이너
+  안에서」였고 수정 라운드 1 이 그 자리를 운영 cgroup 밖으로 옮겼다 — cr r1 M-5) · manifest 의 표 수·행 수가 직전 정기 벌과 견줘 **줄지 않았는가**(줄면 경보 — 표가 통째로
   사라지는 사고를 조용히 넘기지 않는다. 문턱은 인자). 복원 리허설을 매번 돌리지는 않는다.
 - **D-5 값(테스트 단계 위임 — 레인이 제안하고 팀장이 확정).** 주기 하루 한 번 · 시각은 개찰 승격(05:30)과
   아침 사슬(07:10~07:40) **사이**에서, 실측 소요(덤프 + 지문)에 여유를 둔 값. 보관 벌 수는 387 MB × N 과
@@ -92,3 +93,32 @@ rollback: reports/evidence/m17/17j/rollback.md
   TOC 만 읽어 데이터 구간의 절삭을 보지 못한다(실측). `pg_restore -f /dev/null` 전수 읽기를 더했다.
 - **`--prune-only` 를 더했다**(계약에 없던 공개 표면 하나). 사유와 그것이 허락하는 것은 구현 보고의
   「새 public 표면」 절에 있다 — 운영 필요이고 지우는 술어를 늘리지 않는다.
+
+### 수정 라운드 2 가 더하는 갱신 초안 (팀장 확정 대상)
+
+verifier r2 low 9 가 지적한 「보고·계약에 없는 새 공개 표면」과 팀장 결정 다섯이 만드는 계약 변경이다.
+**운영자가 보거나 만들 수 있는 자리**만 적는다 — 가드 안의 fixture 는 공개 표면이 아니다.
+
+- **새 공개 표면 ① 배제 잠금 파일** `/run/lock/bidvector-v2/prod.restore-check.excl.lock`.
+  `tools/prod-restore-check.sh` 가 쥐고 `tools/prod-backup.sh` 의 보관 정리가 **비차단으로** 시험한다.
+  tmpfs · 0 바이트 · 재부팅에 사라진다. **어느 래퍼도 이 파일을 지우지 않는다**(지우면 상호 배제가
+  inode 로 갈린다). 이름의 **점**이 compose 프로젝트 이름 공간과의 가름이다. runbook §8.1 의 고아
+  판별 절차가 이 경로를 쓴다.
+- **새 공개 표면 ② 읽기 점검의 버릴 컨테이너.** 백업 run 마다 **두 번** 뜬다(`--list` · 전수 읽기).
+  `--rm --network none --security-opt no-new-privileges:true --label bidvector.readcheck=<KST 시각>
+  --memory 1g --cpus 2 --entrypoint pg_restore <운영 postgres 의 이미지 참조>`. 이름은 주지 않는다
+  (한 run 에 둘이라 고정 이름은 충돌한다) — **라벨이 잔존을 찾는 축**이고, `--rm` 이 신호에 발화하지
+  않는다는 것을 2026-12-02 에 실측했다(docker 29.5.1 · client TERM 뒤 컨테이너가 계속 돈다).
+- **종료 코드 `2` 를 더했다**(`--prune-only` 가 한 줄도 못 돌렸다 = 미룸). 백업 표에서 비어 있던 수이고
+  복원 점검의 `2` 와 같은 뜻이다. **정기 run 의 같은 상황은 `0`** 으로 남긴다(팀장 결정 2) — 그 대가
+  (그 사실이 경보 경로에 오지 않는다)를 runbook §8.7 알려진 제한 11 에 적었다.
+- **acceptance 를 고쳤다**(vr r2 low 1): `bash -n f1 f2 …` 는 **첫 파일만** 본다(실측 — 깨진 파일을
+  둘째로 두면 rc 0, 단독으로 두면 rc 2). 파일마다 한 번 도는 꼴로 바꿨다. **계약 줄로 둔다**: 이
+  저장소에서 `bash -n` 을 acceptance 로 쓰는 자리는 파일마다 한 호출이다.
+- **가드가 이 host 의 공유 잠금 자리를 쓰지 않는다**(팀장 결정 1 · vr r2 M-3 · cr r2 M-5). `$T` 아래
+  가짜 트리의 `prod-env.sh` **사본 한 줄**로 잠금 자리를 옮겼다 — `tools/prod-env.sh` 는 **고치지
+  않았다**(D-7 · diff 0 유지). 남은 것 하나를 팀장 판단으로 올린다: 가드의 **프로젝트 잠금**
+  (`prod.bv-guards-check-<pid>.lock`)은 **여전히 진짜 자리**에 만들어진다. 그것은 M9 부터의 설계이고
+  (가드 머리말이 「세 스크립트가 고정 절대 경로를 쓰는 것이 설계다」라고 적는다) PID 로 고유해 **고정
+  이름을 공유하지 않으므로** 이 라운드의 지적 축(공유 고정 이름)이 아니다. 그 자리까지 옮기려면 1000
+  여 단언의 모집단과 `_require_lock_dir` 의 설계를 함께 바꿔야 해서 이 slice 의 범위로 보지 않았다.
