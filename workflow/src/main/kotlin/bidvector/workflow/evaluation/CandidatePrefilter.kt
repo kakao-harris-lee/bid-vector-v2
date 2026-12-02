@@ -103,11 +103,25 @@ enum class PrefilterSource {
 /**
  * 전략에서 사전 거르기를 유도한다 — **유일한 생산 경로**(E-8).
  *
- * 축마다 묻는 것은 둘이다: 그 축이 **방향상** 내릴 수 있는가([sourcesFor]), 그리고 그 축의 낱말이
- * **전부** 내릴 수 있는 꼴인가([isPushable]). 둘 중 하나라도 아니면 그 축은 절을 만들지 않고
- * 도메인이 혼자 본다.
+ * 먼저 전략 전체를 묻는다: **분석 예산이 설정돼 있으면 좁히지 않는다**(E-14, 아래). 그 다음 축마다
+ * 묻는 것이 둘이다 — 그 축이 **방향상** 내릴 수 있는가, 그리고 그 축의 낱말이 **전부** 내릴 수 있는
+ * 꼴인가([isPushable]). 둘 중 하나라도 아니면 그 축은 절을 만들지 않고 도메인이 혼자 본다. 두 물음의
+ * 답은 [clauseFor] 의 소진 `when` 하나가 함께 낸다.
  */
 fun candidatePrefilterFor(strategy: OperatorStrategy): CandidatePrefilter {
+    // **E-14 — 분석 예산이 설정된 전략은 좁히지 않는다.** 평가 경로는 `strategy.candidateLimit` 을
+    // 분석 예산으로 받고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`),
+    // `EvaluateCandidatesUseCase` 는 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다.
+    // 목록을 좁히면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지
+    // 간다** — 계약 out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 어긋난다.
+    //
+    // 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 좁히지 않는다. 다만
+    // 여기서 떨어지는 것은 축 하나가 아니라 **그 전략 전체**다(예산은 축이 아니라 목록에 걸린다).
+    // 순번을 질의에서 날라 보존하는 길(창 함수)은 모집단 정렬을 되살리고 표면을 늘려 받지 않았다.
+    //
+    // **`isEmpty()` 검사보다 앞이다** — 규칙이 없고 예산이 있는 전략에서도 옛 판의 드롭 사유
+    // 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남아야 한다.
+    if (strategy.candidateLimit != null) return CandidatePrefilter.FullScan()
     if (strategy.watchRules.isEmpty()) return CandidatePrefilter.AdmitsNothing()
     val clauses = PUSHABLE_RULES.mapNotNull { rule -> clauseFor(rule, strategy) }
     return if (clauses.isEmpty()) CandidatePrefilter.FullScan() else CandidatePrefilter.Narrowed(clauses)

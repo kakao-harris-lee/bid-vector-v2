@@ -44,6 +44,7 @@ import bidvector.workflow.strategy.StrategyRepository
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -160,6 +161,7 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         mainConstructionType: String? = null,
         demandAgency: String? = null,
         noticeAgency: String? = null,
+        deadlineAt: Instant = deadline,
     ): NoticeId {
         val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
         val observation =
@@ -180,7 +182,7 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
                 estimatedAmount = null,
                 allocatedBudget = null,
                 floorRate = null,
-                deadlineAt = deadline,
+                deadlineAt = deadlineAt,
                 openingScheduledAt = null,
                 raw = observation,
                 demandAgency = demandAgency?.let { Agency(null, AgencyName.of(it)) },
@@ -422,6 +424,87 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
             }
         (exceeded.exceptionOrNull() is CandidateCapExceededException) shouldBe true
     }
+
+    // ── E-14 분석 예산의 뜻이 보존된다(vr H-1 = cr H-1) ───────────────────────
+
+    /**
+     * **E-14 — 예산이 설정된 계정의 판정 집합이 바뀌지 않는다.**
+     *
+     * 평가 경로는 `strategy.candidateLimit` 을 분석 예산으로 받고(`EvaluationCommitRuns`),
+     * `EvaluateCandidatesUseCase` 는 그것을 screening **앞**에서 목록의 **순번**으로 센다. 그래서
+     * 좁히기가 목록을 줄이면 같은 공고의 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가
+     * 판정까지 간다** — 그 거동 변화를 유도가 막는다(예산이 있으면 전건 스캔).
+     *
+     * 표본은 verifier 의 재현 꼴이다: 마감 순으로 **안 맞는 공고 둘이 앞**, 맞는 공고가 뒤.
+     * `candidateLimit = 1` 이면 옛 판에서 맞는 공고의 순번이 2 이고 `2 >= 1` 이라
+     * `NotReached(AnalysisBudget)` 이다. 좁히면 그 공고가 순번 0 이 되어 판정까지 가므로, 이
+     * 단언은 **유도에서 예산 검사를 빼면 붉는다**.
+     *
+     * 원천은 실 [JdbcCandidateSource] 이고 거르기는 production 과 같은 경로
+     * (`candidatePrefilterFor`)로 유도한다 — 그래야 이 test 가 재는 것이 그 결정 자체다.
+     */
+    @Test
+    fun `E-14 예산이 설정되면 맞는 공고가 옛 판처럼 예산으로 떨어진다`() {
+        val matching = insertWithDeadline("20260101", title = "도로포장 공사", plusSeconds = 9_000)
+        insertWithDeadline("20260102", title = "상수도 설계", plusSeconds = 3_000)
+        insertWithDeadline("20260103", title = "전기 증설", plusSeconds = 6_000)
+
+        val draft = StrategyDraft(requiredKeywordTerms = listOf("도로"), candidateLimit = 1)
+
+        // 유도가 전건을 내야 순번이 모집단 순번이다.
+        (candidatePrefilterFor(strategyOf(draft)) is CandidatePrefilter.FullScan) shouldBe true
+
+        val evaluation = evaluationsOf(draft).single { it.noticeId == matching }
+        val notReached = evaluation.shouldBeInstanceOf<CandidateEvaluation.NotReached>()
+        notReached.stage shouldBe EvaluationStage.AnalysisBudget
+    }
+
+    /**
+     * 음성 대조 — 같은 표본·같은 감시 규칙에서 **예산만 빼면** 그 공고가 예산으로 떨어지지 않는다.
+     * 위 단언이 「늘 `AnalysisBudget`」을 재는 것이 아님을 보인다.
+     */
+    @Test
+    fun `E-14 음성 대조 — 예산이 없으면 그 공고는 예산으로 떨어지지 않는다`() {
+        val matching = insertWithDeadline("20260101", title = "도로포장 공사", plusSeconds = 9_000)
+        insertWithDeadline("20260102", title = "상수도 설계", plusSeconds = 3_000)
+        insertWithDeadline("20260103", title = "전기 증설", plusSeconds = 6_000)
+
+        val draft = StrategyDraft(requiredKeywordTerms = listOf("도로"))
+        val evaluation = evaluationsOf(draft).single { it.noticeId == matching }
+        val budgetDropped =
+            evaluation is CandidateEvaluation.NotReached && evaluation.stage == EvaluationStage.AnalysisBudget
+        budgetDropped shouldBe false
+    }
+
+    /**
+     * 실 원천·실 거르기로 돌린 평가 결과 전부 — 예산은 production 과 같은 자리에서 온다
+     * (`strategy.candidateLimit?.value`).
+     */
+    private fun evaluationsOf(draft: StrategyDraft): List<CandidateEvaluation> {
+        val strategy = strategyOf(draft)
+        return runBlocking {
+            EvaluateCandidatesUseCase(
+                account = account,
+                strategies = FixedStrategyRepository(strategy),
+                candidateSource = source(),
+                watchSubjects = productionWatchSubjects(),
+                licenseGate = eligibleGate(),
+                mlAnalysis = UnavailableMlAnalysis(),
+                capacity = CapacityPort { CapacitySnapshot(currentActiveBids = 0, maxActiveBids = 10) },
+                notifications = NotificationRequestPort { NotificationRequestOutcome.Requested },
+                correlationIds = CorrelationIdFactory { CorrelationId(UUID.randomUUID().toString()) },
+                clock = clock,
+                analysisBudget = strategy.candidateLimit?.value,
+            ).evaluate()
+        }.evaluations
+    }
+
+    /** 마감 순서를 고를 수 있는 삽입 — 예산 순번은 그 순서에 달렸다. */
+    private fun insertWithDeadline(
+        number: String,
+        title: String,
+        plusSeconds: Long,
+    ): NoticeId = insert(number, title = title, deadlineAt = now.plusSeconds(plusSeconds))
 
     private class FixedStrategyRepository(
         private val strategy: OperatorStrategy,

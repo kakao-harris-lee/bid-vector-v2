@@ -54,6 +54,42 @@ class CandidatePrefilterTest {
             .shouldBeInstanceOf<CandidatePrefilter.AdmitsNothing>()
     }
 
+    // ── E-14 분석 예산이 설정된 전략은 좁히지 않는다 ──────────────────────────
+
+    /**
+     * **E-14 (수정 라운드 1 · vr H-1 = cr H-1).** 평가 경로의 분석 예산은 `strategy.candidateLimit`
+     * 에서 오고(`EvaluationCommitRuns` · `EvaluationDryRunFactory`), `EvaluateCandidatesUseCase` 는
+     * 그 예산을 **screening 보다 먼저** 목록의 **순번**으로 센다. 그래서 목록을 좁히면 같은 공고의
+     * 순번이 앞당겨져 **옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지 간다** — 계약
+     * out_of_scope 「판정 사다리·전략 규칙의 거동 변경 0」과 정면으로 어긋난다.
+     *
+     * 처분은 E-2 와 **같은 원리**다: 좁혀도 거동이 같다는 것을 증명할 수 없으면 그 전략은 좁히지
+     * 않는다. 순번을 질의에서 날라 보존하는 안은 받지 않았다(창 함수가 모집단 정렬을 되살리고
+     * 표면이 는다). 전건 스캔은 이 slice 이전의 거동이라 **안전한 실패**다.
+     *
+     * 검사가 `watchRules.isEmpty()` **앞**인 것도 의도다 — 규칙이 없고 예산이 있는 전략에서도
+     * 옛 판의 드롭 사유 분포(`AnalysisBudget` 과 `WatchGateNotConfigured` 의 섞임)가 그대로 남는다.
+     */
+    @Test
+    fun `E-14 분석 예산이 설정된 전략은 좁히지 않는다`() {
+        prefilter(
+            StrategyDraft(focusCategories = listOf("기술용역"), candidateLimit = 1),
+        ).shouldBeInstanceOf<CandidatePrefilter.FullScan>()
+    }
+
+    /** 음성 대조 — 예산만 빼면 같은 전략이 좁힌다(위 단언이 「늘 전건」을 재는 것이 아니다). */
+    @Test
+    fun `E-14 음성 대조 — 예산만 빼면 같은 전략이 좁힌다`() {
+        clausesOf(StrategyDraft(focusCategories = listOf("기술용역"))) shouldHaveSize 1
+    }
+
+    /** 규칙이 없고 예산이 있으면 「아무 행도 없음」이 아니라 **전건**이다(드롭 사유 분포 보존). */
+    @Test
+    fun `E-14 규칙이 없고 예산이 있으면 전건 스캔이다`() {
+        prefilter(StrategyDraft(candidateLimit = 1))
+            .shouldBeInstanceOf<CandidatePrefilter.FullScan>()
+    }
+
     // ── E-3 내리는 축 셋과 내리지 않는 축 ──────────────────────────────────────
 
     @Test
