@@ -45,6 +45,20 @@ import java.time.Instant
  *
  * 공허 방지는 **실제로 단언한 쌍의 수**를 명시 counter 로 세고 기대 수와 **등식**으로 본다(하한이
  * 아니다). 의도된 건너뜀(칸 둘)은 각자의 전용 test 가 든다.
+ *
+ * ## 이 판이 붉어지는 것 (수정 라운드 1 실측)
+ *
+ * verifier 가 앞 판에서 **초록**이던 변이 셋과 접기 표 변이 둘이 이제 전부 붉다.
+ *
+ * | 변이 | 어디 | 이 test |
+ * |---|---|---|
+ * | 제목에 유니코드 소문자화 | `NoticeTitle.of` | 붉음 — `NOTICE_TITLE` · `U+03A3 U+0391…` → `U+03C3 U+03B1…` |
+ * | 제목에 NFKC | `NoticeTitle.of` | 붉음 — `U+FF2C U+FF25 U+FF24…` → `U+004C U+0045 U+0044…` |
+ * | 매퍼가 제목에서 `-` 제거 | `noticeToWatchSubject` | 붉음 — `U+0061 U+002D U+0062…` → `U+0061 U+0062…` |
+ * | 접기 표 `'A'..'Y'` · `'a'..'y'` | `CandidatePrefilterSql` | **형제 test** 가 붉음(26 글자 표본 — `'Z'` 를 이름으로 댄다) |
+ *
+ * 접기 표는 이 test 가 아니라 형제가 잡는 것이 맞다 — 그 표는 **질의**의 사상이고 이 test 는
+ * 도메인측 정규화를 잰다. 둘을 한 자리에서 재면 어느 쪽이 깨졌는지 문면이 가리지 못한다.
  */
 class PrefilterSourceNormalizationTest : PersistenceTestSupport() {
     private val now = Instant.parse("2026-12-02T00:00:00Z")
