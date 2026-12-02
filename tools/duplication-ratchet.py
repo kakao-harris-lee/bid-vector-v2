@@ -200,15 +200,31 @@ def web_clone_groups() -> list[tuple[int, str, int, str, int]]:
     return list(best.values())
 
 
+class ReportError(Exception):
+    """리포트를 측정할 수 없다 — 「중복 0」으로 접지 않는다."""
+
+
 def cpd_counts() -> dict[str, int]:
     counts: dict[str, int] = {}
     for report in ROOT.glob("*/build/reports/cpd/*-observed.xml"):
         root = ET.parse(report).getroot()
-        counts[report.parts[-5]] = len(root.findall("{*}duplication"))
+        # 루트가 `pmd-cpd` 가 아닌 XML 은 `findall` 이 0 을 내 그 모듈이 **초록으로 지나간다**.
+        # 측정 불가와 「중복 0」은 다른 것이다.
+        if root.tag.rpartition("}")[2] != "pmd-cpd":
+            raise ReportError(f"CPD 리포트 루트가 pmd-cpd 가 아니다: {report} (<{root.tag}>)")
+        # 한 모듈이 `*-observed.xml` 을 둘 내는 날 **대입**은 glob(파일시스템) 순서에 따라
+        # 남는 값을 바꾼다 — 적은 쪽이 남으면 중복이 줄어든 것으로 읽힌다. 누적한다.
+        module = report.parts[-5]
+        counts[module] = counts.get(module, 0) + len(root.findall("{*}duplication"))
     return counts
 
 
-def check(label: str, actual: int, allowed: int, failures: list[str]) -> None:
+def check(label: str, actual: int, allowed: object, failures: list[str]) -> None:
+    # 한도는 **0 이상 정수**다. float(`5.9`)는 비교만으로는 조용히 지나고(래칫이 소수만큼
+    # 느슨해진다), 문자열·bool 은 `TypeError` 나 엉뚱한 참으로 끝난다 — 모양에서 먼저 끊는다.
+    if not isinstance(allowed, int) or isinstance(allowed, bool) or allowed < 0:
+        failures.append(f"{label} 의 한도가 0 이상 정수가 아니다: {allowed!r}")
+        return
     print(f"{label}: {actual} / 허용 {allowed}")
     if actual > allowed:
         failures.append(f"{label} 중복이 {allowed}에서 {actual}로 늘었다")
@@ -220,7 +236,11 @@ def main() -> int:
     with CONFIG.open("rb") as stream:
         limits = tomllib.load(stream)["limits"]
 
-    reports = cpd_counts()
+    try:
+        reports = cpd_counts()
+    except ReportError as error:
+        print(error, file=sys.stderr)
+        return 2
     configured_cpd = set(limits["cpd"])
     if set(reports) != configured_cpd:
         print(
