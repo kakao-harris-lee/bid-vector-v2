@@ -60,6 +60,12 @@ internal object CandidatePrefilterSql {
      *
      * 판정은 UTF-8 에서 **바이트 길이 ≠ 글자 길이** ⟺ 비-ASCII 가 있다는 등식으로 한다(정규식·
      * 로케일을 끌어들이지 않는다). 걸음 1 실측에서 이 가드가 무는 행은 0 이었다.
+     *
+     * **전제: 서버 인코딩이 UTF-8 이다**(cr L-5). 단일바이트 인코딩(`SQL_ASCII`·`LATIN1`)에서는
+     * `octet_length` 와 `length` 가 **늘 같아** 이 가드가 한 번도 발화하지 않고, 그러면 E-13 이
+     * 유일한 예외로 든 이 칸에서 함의가 깨진다. 그 전제를 `JdbcCandidatePrefilterEqualityTest` 가
+     * `SHOW server_encoding` 으로 단언하고(test DB), 운영 DB 의 확인은 runbook §14.5 의 운영자
+     * 걸음이다 — 이 slice 는 운영 DB 를 만지지 않는다.
      */
     private const val CATEGORY_CODE_NON_ASCII =
         "octet_length(coalesce(business_category_code, '')) <> length(coalesce(business_category_code, ''))"
@@ -111,4 +117,15 @@ internal object CandidatePrefilterSql {
 internal data class PrefilterSqlFragment(
     val expression: String,
     val termArrays: List<List<String>>,
-)
+) {
+    init {
+        // **자리 수 어긋남을 구조로 닫는다**(cr L-1). 식의 `?` 는 절마다 정확히 하나(낱말 배열
+        // 하나)이고 `true`·`false` 는 하나도 없다. 그 등식이 깨지면 질의는 **서는 채 다른 것을
+        // 묻는다** — 바인드가 밀려 모집단 술어의 인자가 낱말 배열을 받는 꼴이다. 오늘은 실 DB
+        // test 가 예외로 잡아 주지만 그것은 우연한 이득이라 여기서 센다.
+        require(expression.count { it == '?' } == termArrays.size) {
+            "거르기 식의 `?` 자리 수와 낱말 배열 수가 다르다: " +
+                "${expression.count { it == '?' }} vs ${termArrays.size}"
+        }
+    }
+}

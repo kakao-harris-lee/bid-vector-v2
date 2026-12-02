@@ -86,8 +86,11 @@ class PrefilterClause internal constructor(
  * 사전 거르기가 뒤질 수 있는 공고 칸 — **감시 입력의 원천**과 1:1 이다. 어느 저장 열인지는
  * 어댑터가 안다(이 모듈은 저장 꼴을 모른다).
  *
- * 항목이 느는 날 [sourcesFor] 의 소진 `when` 이 멈춘다 — 새 감시 입력이 생겼는데 칸 목록이
- * 따라가지 않으면 질의가 도메인보다 **좁아져** 공고를 숨기기 때문이다.
+ * 항목이 느는 날 [clauseFor] 의 소진 `when` 이 멈춘다 — 그 `when` 이 축마다 「어느 칸을 뒤지는가」를
+ * 정한다. **칸 이름으로의 번역은 이 모듈에 없다**: 저장 열 이름을 아는 것은 어댑터의 일이고
+ * (`CandidatePrefilterSql.columnOf`) 그 쪽에도 같은 집합을 지나는 소진 `when` 이 있다. 새 감시 입력이
+ * 생겼는데 칸 목록이 따라가지 않으면 질의가 도메인보다 **좁아져** 공고를 숨기므로, 그 누락은
+ * 컴파일러가 아니라 `JdbcCandidatePrefilterEqualityTest` 의 **칸마다 둔 표본**이 잡는다.
  */
 enum class PrefilterSource {
     NOTICE_TITLE,

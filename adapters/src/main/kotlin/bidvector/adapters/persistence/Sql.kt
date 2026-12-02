@@ -46,12 +46,12 @@ internal object Sql {
     const val SELECT_NOTICE = "SELECT $NOTICE_COLUMNS FROM notice WHERE notice_number = ? AND notice_round = ?"
 
     /**
-     * 후보 다건 스캔(D-6F2-2~5) — 상태 집합은 `= ANY(?)`로 바인딩한다(호출부가
-     * `bidvector.adapters.evaluation.biddableStatuses()`로 도메인 술어에서 기계 산출한
-     * 값을 넘긴다 — 여기 상태 리터럴을 적지 않는다). `deadline_at > ?`는 반개구간(D-6F2-3,
-     * `?`는 주입된 `Clock.now()` — DB `now()`를 쓰지 않는다). `LIMIT ?`는 호출부가
-     * `cap + 1`을 넘겨 절삭 여부를 판단한다(D-6F2-4, 조용한 절삭이 아니다). 정렬은
-     * 결정적이다(D-6F2-5) — `analysisBudget`이 이 순서 그대로 앞에서부터 쓴다.
+     * 후보 모집단의 술어(D-6F2-2~3) — **이 상수가 지는 성질은 둘**이다. 상태 집합은 `= ANY(?)` 로
+     * 바인딩한다(호출부가 `bidvector.adapters.evaluation.biddableStatuses()` 로 도메인 술어에서
+     * 기계 산출한 값을 넘긴다 — 여기 상태 리터럴을 적지 않는다). `deadline_at > ?` 는
+     * 반개구간이고 `?` 는 주입된 `Clock.now()` 다(DB `now()` 를 쓰지 않는다).
+     *
+     * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 가 든다(cr L-4).
      */
     const val OPEN_CANDIDATE_PREDICATE = "status = ANY(?) AND deadline_at > ?"
 
@@ -68,6 +68,10 @@ internal object Sql {
      *
      * 모집단 술어([OPEN_CANDIDATE_PREDICATE])는 두 자리에 **같은 문자열**로 들어간다 — 한쪽만
      * 고치면 계수와 목록의 모집단이 갈리므로 상수 하나를 두 번 보간한다.
+     *
+     * `LIMIT ?` 는 호출부가 `cap + 1` 을 넘겨 **절삭 여부를 판단**한다(D-6F2-4 — 조용한 절삭이
+     * 아니다). 정렬은 결정적이다(D-6F2-5) — `analysisBudget` 이 이 순서 그대로 앞에서부터 쓴다.
+     * 그 둘은 안쪽(좁힌 목록) 질의의 성질이고, 그래서 M17/17B 뒤 상한은 **좁힌 집합**에 걸린다.
      */
     fun selectOpenCandidates(keptExpression: String): String =
         """

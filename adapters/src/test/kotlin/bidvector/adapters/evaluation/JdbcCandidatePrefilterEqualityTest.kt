@@ -412,7 +412,7 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         seedSamples()
         val draft = StrategyDraft(requiredKeywordTerms = listOf("설계용역"))
         val kept = prefiltered(draft).size
-        // 좁히기 전(9)보다 작아야 이 단언이 뜻을 가진다 — 그 사실을 먼저 고정한다.
+        // 좁히기 전(10)보다 작아야 이 단언이 뜻을 가진다 — 그 사실을 먼저 고정한다.
         (kept < 10) shouldBe true
         JdbcCandidateSource(dataSource(), clock, kept)
             .openCandidates(candidatePrefilterFor(strategyOf(draft)))
@@ -424,6 +424,30 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
                     .openCandidates(candidatePrefilterFor(strategyOf(draft)))
             }
         (exceeded.exceptionOrNull() is CandidateCapExceededException) shouldBe true
+    }
+
+
+    /**
+     * **L-5 — 칸측 가드가 기대는 전제를 잰다.** 그 가드는 `octet_length <> length` 로 비-ASCII 를
+     * 가려내는데, 그 등식은 **서버 인코딩이 UTF-8 일 때만** 「비-ASCII 가 있다」를 뜻한다. 단일바이트
+     * 인코딩(`SQL_ASCII`·`LATIN1`)에서는 두 수가 늘 같아 가드가 **한 번도 발화하지 않고**, 그러면
+     * E-13 이 유일한 예외로 든 그 칸에서 함의가 깨진다.
+     *
+     * 이 test 가 재는 것은 **test DB** 의 인코딩이다(위 켈빈 표본 단언이 그 위에서 돈다). 운영 DB 의
+     * 확인은 runbook §14.5 의 운영자 걸음이다 — 이 slice 는 운영 DB 를 만지지 않는다.
+     */
+    @Test
+    fun `가드의 전제 — 서버 인코딩이 UTF8 이다`() {
+        val encoding =
+            dataSource().connection.use { connection ->
+                connection.prepareStatement("SHOW server_encoding").use { statement ->
+                    statement.executeQuery().use { rows ->
+                        rows.next() shouldBe true
+                        rows.getString(1)
+                    }
+                }
+            }
+        encoding shouldBe "UTF8"
     }
 
     // ── 접기 표의 26 쌍 전부를 지난다 (vr L-1) ────────────────────────────────
