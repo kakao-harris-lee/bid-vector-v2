@@ -66,18 +66,18 @@ milestone)의 `<base>..HEAD` 커밋은 **전부 이 slice 의 것**이므로(위
 
 ### 실측 ①~⑥ (버릴 clone)
 
-**실측 HEAD: `2ef8aced547e9d8bd6268d9b47d847e77b4f68ed`**(수정 라운드 1 의 마지막 산출물 커밋)
+**실측 HEAD: `b005c7b698219dcaa984ff3ed0a234e734e08e68`**(수정 라운드 2 의 마지막 산출물 커밋)
 
 | 걸음 | 결과 |
 |---|---|
 | ⓐ base 가 HEAD 의 조상 | 참 (`merge-base --is-ancestor`) |
-| ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `e4aa7424c`, base 는 그 조상이 아니다 |
+| ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `e4aa7424c2fc7e825d0fbe950da8bac31f7d4052`, base 는 그 조상이 아니다 |
 | ⓒ `rev-list --merges <base>..HEAD` | **빈 출력** — 이 브랜치에 main 병합이 없다 |
 | ① 복원 명령 종료 코드 | **0** |
 | ② `git status --porcelain` D/M 수 | **D 5 · M 5 · 전체 10** — 인자는 여덟 경로이고 그 가운데 `reports/evidence/m17/17j` 는 **파일 셋을 담은 디렉터리**라 porcelain 이 열 줄을 낸다. D = 신설 다섯(스크립트 둘 + evidence 셋) · M = 공유 다섯(가드·runbook·등재본·capability-map·milestone). **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <여덟 인자>` 가 낸다 |
 | ③ `git diff <base> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `7d1b0238ecb5acdc23ec7c5dc71148d0fc249514` = **base tree 와 같다**(바이트 동일) |
-| ④⑤ 되돌린 트리의 `./gradlew check`(compile + test) | **exit 0** — `BUILD SUCCESSFUL` · 433 actionable tasks(278 executed · 155 from cache) · `:app:test`·`:leakPatternGate` 실행(UP-TO-DATE 아님). **두 번 쟀다**(앞 판정 시점과 수정 라운드 1). 마지막 실측 HEAD 에서는 ③ 의 **트리 동일성**으로 갈음한다 — 되돌린 트리가 base 와 **바이트로 같으므로** 같은 명령이 같은 답을 낸다(그 갈음은 「HEAD 초록」이 아니라 트리 동일성에만 기댄다) |
-| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1015 · 어긋남 0`(= base 의 계수. 이 slice 의 1257 에서 242 가 사라졌다 · **세 번 쟀다**). **`nohup` 없이 돌린다** — `nohup` 아래에서는 같은 트리가 `987 · 28`(전부 HUP 신호 단언)이고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
+| ④⑤ 되돌린 트리의 `./gradlew check`(compile + test · `--continue`) | **exit 0** — `BUILD SUCCESSFUL in 40m 3s` · 433 actionable tasks(278 executed · 155 from cache) · 로그에 `FAILED` **0 줄**(`--continue` 라 첫 빨강에서 멈추지 않는다) · `:app:test`·`:leakPatternGate` 실행(UP-TO-DATE 아님). **두 번 쟀다**(앞 판정 시점과 수정 라운드 1). 마지막 실측 HEAD 에서는 ③ 의 **트리 동일성**으로 갈음한다 — 되돌린 트리가 base 와 **바이트로 같으므로** 같은 명령이 같은 답을 낸다(그 갈음은 「HEAD 초록」이 아니라 트리 동일성에만 기댄다) |
+| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1015 · 어긋남 0`(= base 의 계수. 이 slice 의 1313 에서 298 이 사라졌다 · **세 번 쟀다**). **`nohup` 없이 돌린다** — `nohup` 아래에서는 같은 트리가 `987 · 28`(전부 HUP 신호 단언)이고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
 
 **갈음은 「HEAD 초록」이 아니라 트리 동일성으로만** — ③ 의 `write-tree` 가 base tree 와 같으면 그
 트리는 base 와 **바이트로** 같고, ④⑤⑥ 은 그 사실의 확인이다.
@@ -86,6 +86,6 @@ milestone)의 `<base>..HEAD` 커밋은 **전부 이 slice 의 것**이므로(위
 
 - `OPEN-17G-NO-BACKUP-TIMER` 가 17G 가 적은 문면으로 돌아간다(정기 백업이 걸린 적이 없다).
 - runbook §8.1 이 일곱 줄의 셸 토막으로 돌아가고 §8.7 이 사라진다.
-- 가드의 통과 계수가 base 의 값으로 돌아간다(`통과 1015` — 실측했다).
+- 가드의 통과 계수가 base 의 값으로 돌아간다(`통과 1015` — 실측했다. 이 slice 의 계수는 1313 이다).
 - **운영에는 아무 변화가 없다** — 이 slice 는 `/etc`·systemd 를 만지지 않았고 운영 DB·볼륨·백업
   디렉터리에 쓰기가 0 이었다. 층 1 이 끝났으면 거기서도 남는 것이 없다.
