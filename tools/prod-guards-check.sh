@@ -46,6 +46,7 @@ REAL_FLOCK="$(command -v flock)"
 # 앞 1000 여 단언의 모집단이 바뀌지 않는다(가짜 `flock` 과 같은 꼴).
 REAL_READLINK="$(command -v readlink)"
 REAL_STAT="$(command -v stat)"
+REAL_DATE="$(command -v date)"
 
 
 # shellcheck source=tools/prod-env.sh
@@ -70,19 +71,14 @@ _cleanup() {
   rm -rf "$T"
   rm -rf "${REPO_LINK_TARGET:?}"
   rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock" "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}-probe.lock"
-  # **M17/17J** — 이 검사가 만드는 잠금 파일 둘을 더 치운다. 하나는 복원 점검의 가짜 트리가 쓰는
-  # run 전용 이름(`prod.restore-check-guard-<pid>.lock`), 다른 하나는 백업 래퍼의 보관 정리가
-  # **진짜로** 시험하는 공유 이름(`prod.restore-check.lock`)이다. 앞 판은 둘을 남겨 run 마다 한
-  # 파일씩 쌓였다(실측 12 개) — 거동은 바뀌지 않지만 그 자리는 레인이 공유하는 tmpfs 다.
-  # **공유 이름은 쥐고 있지 않을 때만 지운다** — 남이 쥔 파일을 지우면 그 잠금이 inode 로 갈린다
-  # (`tools/prod-env.sh` 의 잠금 자리 술어가 적는 그 우회다). `flock` 은 **절대 경로**로 부른다:
-  # 이 함수는 바로 위에서 `$T` 를 지우므로 PATH 앞의 가짜 `flock` 이 **이미 없고**, 이름으로 부르면
-  # 「없는 명령」이 되어 `&&` 가 거짓이 된 채 조용히 지나간다(실측 — 그래서 파일이 남았다).
-  rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check-guard-$$.lock"
-  if [ -e "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock" ] \
-     && "$REAL_FLOCK" -n "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock" true 2>/dev/null; then
-    rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock"
-  fi
+  # **M17/17J — 공유 잠금 파일은 지우지 않는다**(cr r2 M-5). 앞 판은 그 자리를 check-then-act 로
+  # 지웠다: `flock … true` 는 잠금을 **잡고 바로 놓으므로**, 그 뒤 `rm -f` 까지의 창에 진짜
+  # `prod-backup.sh`·`prod-restore-check.sh` 가 그 inode 를 잠그면 **쥐어진 파일을 지운다** — 다음
+  # run 은 새 inode 를 잠그고 지나가고 둘이 동시에 돈다. 그것이 `tools/prod-env.sh` 가 잠금 자리의
+  # 소유·권한 술어를 둔 사유로 적은 바로 그 우회이고, 이 slice 가 닫으려던 상호 배제다.
+  # 지금은 이 검사의 **모든** 잠금이 `$T/lock`(위 가짜 트리)으로 가므로 `rm -rf "$T"` 하나가 전부를
+  # 치운다 — 공유 자리에 남는 것은 운영 래퍼들이 만드는 파일뿐이고 그것이 정상이다(tmpfs · 0 바이트 ·
+  # 재부팅에 사라진다 · 운영 프로젝트 잠금 파일과 같은 취급).
 }
 trap _cleanup EXIT
 
@@ -527,6 +523,24 @@ SHIM
 # **가짜 `stat`**(M17/17J · verifier r1 M-6) — 보관 디렉터리 **소유자 단언**의 증인. 그 경로의 `%u`
 # 질의에만 다른 uid 를 내고 나머지는 진짜로 exec 한다(잠금 자리·env 파일 권한 술어가 전부 `stat` 를
 # 쓰므로 통째로 가짜를 두면 모집단이 무너진다).
+# **가짜 `date`**(M17/17J · verifier r2 H-1) — staging 이름의 `STAMP` 를 고정한다.
+# 앞 판의 「같은 초에 다시 돌면 충돌한다」 단언 셋은 **두 run 이 같은 초에 떨어진다는 가정**에 걸려
+# 있었고, 이 host 에서 40 회 중 7 회(17.5 %) 초를 넘겼다 — 가드 15 회 중 3 회가 그 넷으로 붉었고
+# **CI job 이 그 가드를 그대로 돌린다**. 더 나쁜 것은 측정을 가린 것이다: 변이 N8(경합을 무시하고
+# 지운다)이 그 넷 덕에 「붉게」 보였고 고유 붉음은 0 이었다.
+# `SHIM_DATE_FIXED` 가 비어 있으면 **진짜로 exec** 한다(앞 모집단 무변경). 켜면 `+%Y%m%dT%H%M%S`
+# **그 꼴의 질의에만** 답한다 — 가짜 docker 의 원장 시각(`-u +%Y-%m-%dT…`)은 그 꼴이 아니라 지나간다.
+cat > "$T/bin/date" <<'SHIM'
+#!/bin/sh
+if [ -n "${SHIM_DATE_FIXED:-}" ]; then
+  for a in "$@"; do
+    case "$a" in
+      '+%Y%m%dT%H%M%S') printf '%s\n' "$SHIM_DATE_FIXED"; exit 0 ;;
+    esac
+  done
+fi
+exec "$SHIM_REAL_DATE" "$@"
+SHIM
 cat > "$T/bin/stat" <<'SHIM'
 #!/bin/sh
 if [ -n "${SHIM_STAT_UID_FOR:-}" ] && [ "${1:-}" = -c ] && [ "${2:-}" = '%u' ] \
@@ -536,10 +550,11 @@ if [ -n "${SHIM_STAT_UID_FOR:-}" ] && [ "${1:-}" = -c ] && [ "${2:-}" = '%u' ] \
 fi
 exec "$SHIM_REAL_STAT" "$@"
 SHIM
-chmod +x "$T/bin/docker" "$T/bin/git" "$T/bin/flock" "$T/bin/readlink" "$T/bin/stat"
+chmod +x "$T/bin/docker" "$T/bin/git" "$T/bin/flock" "$T/bin/readlink" "$T/bin/stat" "$T/bin/date"
 export PATH="$T/bin:$PATH"
 export SHIM_REAL_FLOCK="$REAL_FLOCK" SHIM_FLOCK_RC="" SHIM_REAL_DOCKER="$REAL_DOCKER"
-export SHIM_REAL_READLINK="$REAL_READLINK" SHIM_REAL_STAT="$REAL_STAT"
+export SHIM_REAL_READLINK="$REAL_READLINK" SHIM_REAL_STAT="$REAL_STAT" SHIM_REAL_DATE="$REAL_DATE"
+export SHIM_DATE_FIXED=""
 export SHIM_READLINK_FLIP="" SHIM_READLINK_FLIP_AFTER="" SHIM_READLINK_COUNT=""
 export SHIM_STAT_UID_FOR="" SHIM_STAT_UID=""
 
@@ -3422,6 +3437,69 @@ export SHIM_RUN_STDOUT=""
 echo "== M17/17J 정기 백업 래퍼 — 인자 · 전제 · 종료 코드 · 뜬 것 읽기 · 보관 정리"
 # 이 절이 재는 것은 **지우는 코드**가 중심이다. 보관 정리의 실측은 전부 `$T` 아래 **가짜 벌**로 하고
 # 운영 보관 디렉터리(`/var/lib/bidvector-v2/backups`)에는 읽기도 쓰기도 없다(가짜 docker 와 같은 격리).
+# ── 가짜 트리 둘 — 가드의 **공유 잠금**을 자기 자리로 보낸다(vr r2 M-3 · cr r2 M-5) ─────
+# 앞 판은 백업 래퍼의 보관 정리와 복원 점검이 **이 host 의 진짜 `/run/lock/bidvector-v2/
+# prod.restore-check.lock`** 을 잡았다. 이 host 는 운영 host 이기도 하다 — 그래서
+#   ⓐ 그 잠금을 쥔 채 가드를 돌리면 **1224 / 33** 이었고(검사가 운영 상태에 결합),
+#   ⓑ 가드가 도는 동안 운영자의 복원 점검이 `2`(미룸)를 받고, 타이머가 깔린 뒤에는 06:40 run 의
+#      정리가 조용히 건너뛰어졌다(무경보),
+#   ⓒ `_cleanup` 이 그 **공유 파일을 지우려** 하면서 check-then-act 창이 생겼다.
+# 셋이 한 뿌리다: **고정 이름을 공유한다.**
+#
+# `tools/prod-env.sh` 의 `BIDVECTOR_PROD_LOCK_DIR` 는 **조건 없는 대입**이라 환경으로 덮을 수 없고,
+# 그 파일은 이 slice 에서 **무접촉이 계약**이다(D-7 · diff 0). 그래서 고치지 않고 **가짜 트리**를 쓴다:
+# `prod-env.sh` 만 **사본**이고 그 **한 줄**(잠금 자리)이 `$T/lock` 을 가리킨다. 나머지는 저장소
+# 파일을 가리키는 **심링크**라 바이트 동일이 자명하다(`REPO_ROOT` 는 `cd`+`pwd` 의 논리 경로라
+# 심링크 아래에서도 가짜 트리를 가리킨다 — 실측).
+#
+# **지우는 것은 `$T` 하나다** — 그래서 ⓒ 의 창이 구조적으로 사라진다.
+GUARD_LOCK_DIR="$T/lock"
+install -d -m 0700 "$GUARD_LOCK_DIR" || _die "가드 전용 잠금 자리를 만들지 못했다 — 판정 불가" 2
+_mk_fake_tree() { # <트리 경로> <심링크로 둘 tools 파일…>
+  local tree="$1" f
+  shift
+  install -d -m 0755 "$tree/tools" "$tree/docker" || _die "가짜 트리를 만들지 못했다: ${tree}(판정 불가)" 2
+  for f in "$@"; do
+    ln -sfn "$REPO_ROOT/tools/$f" "$tree/tools/$f" || _die "가짜 트리에 ${f} 를 걸지 못했다 — 판정 불가" 2
+  done
+  for f in prod.env.template compose.yaml compose.local-tls.yaml compose.prod.yaml; do
+    ln -sfn "$REPO_ROOT/docker/$f" "$tree/docker/$f" || _die "가짜 트리에 docker/${f} 를 걸지 못했다 — 판정 불가" 2
+  done
+  # **사본은 `prod-env.sh` 하나이고 바뀐 줄도 하나다.**
+  sed "s|^BIDVECTOR_PROD_LOCK_DIR=.*|BIDVECTOR_PROD_LOCK_DIR=${GUARD_LOCK_DIR}|" \
+    "$REPO_ROOT/tools/prod-env.sh" > "$tree/tools/prod-env.sh" \
+    || _die "가짜 트리의 prod-env.sh 사본을 만들지 못했다 — 판정 불가" 2
+  local changed
+  changed="$(diff "$REPO_ROOT/tools/prod-env.sh" "$tree/tools/prod-env.sh" | command grep -c '^[<>]' || true)"
+  [ "$changed" = 2 ] \
+    || _die "가짜 트리의 prod-env.sh 사본이 저장소 파일과 **한 줄만** 다르지 않다(diff 줄 ${changed} · 2 이어야) — 그러면 이 트리에서 잰 것이 저장소 거동이 아니다(판정 불가)" 2
+  command grep -qxF "BIDVECTOR_PROD_LOCK_DIR=${GUARD_LOCK_DIR}" "$tree/tools/prod-env.sh" \
+    || _die "가짜 트리의 잠금 자리 치환이 먹지 않았다: ${tree}(판정 불가)" 2
+}
+_mk_fake_tree "$T/bk-tree" prod-backup.sh db-backup.sh
+_mk_fake_tree "$T/rc-tree" prod-restore-check.sh
+# **가짜 `db-restore.sh` 는 트리의 일부다.** 복원 점검은 `./tools/db-restore.sh` 를 **경로로** 부르고
+# 저장소의 그 파일은 이 slice 에서 무접촉이므로, 종료 코드 표와 판정 줄 읽기를 실행으로 재려면 그
+# 자리에 가짜가 있어야 한다. 트리의 나머지는 심링크이고 이것만 실제 파일이다.
+cat > "$T/rc-tree/tools/db-restore.sh" <<'FAKEDR'
+#!/usr/bin/env bash
+# 가짜 db-restore — 종료 코드와 **끝 줄**을 환경이 정한다(prod-guards-check 전용).
+[ -z "${FAKE_DR_OUT:-}" ] || printf '%s\n' "$FAKE_DR_OUT"
+[ -z "${FAKE_DR_LAST:-}" ] || printf '%s\n' "$FAKE_DR_LAST"
+exit "${FAKE_DR_RC:-0}"
+FAKEDR
+chmod +x "$T/rc-tree/tools/db-restore.sh"
+BK_SH="$T/bk-tree/tools/prod-backup.sh"
+RC_SH="$T/rc-tree/tools/prod-restore-check.sh"
+# **가짜 git 의 기대 루트는 그 트리다** — 래퍼가 `git -C "$BIDVECTOR_PROD_REPO_ROOT"` 를 부르고 그
+# 값이 가짜 트리이므로, 기대 루트를 맞추지 않으면 그 호출이 exit 98 로 끝나 단언이 **다른 사유로**
+# 참이 된다(「거꾸로 단언 둘」의 설계 그대로다).
+export SHIM_GIT_EXPECT_C="$T/bk-tree"
+if [ -n "$(command ls -A "$GUARD_LOCK_DIR" 2>/dev/null)" ]; then
+  _bad "가드 전용 잠금 자리가 처음부터 비어 있지 않다 — 앞 run 의 잔존이다"
+else
+  _ok "가드의 잠금은 **자기 임시 자리**로 간다(${GUARD_LOCK_DIR}) — 이 host 의 공유 /run/lock 자리의 고정 이름을 잡지 않는다(vr r2 M-3)"
+fi
 BK_ARCHIVE="$T/state/backups"
 install -d -m 0755 "$BK_ARCHIVE" || _die "보관 fixture 를 만들지 못했다 — 판정 불가" 2
 BK_INDEX="$BK_ARCHIVE/index"
@@ -3485,7 +3563,7 @@ _bk_staging_n() { _bk_count_re '^\.[0-9]{8}T[0-9]{6}-scheduled\.partial$'; }
 # 그 호출이다). 문면이 아니라 가짜의 로그로 센다.
 _bk_reject() { # <이름> <인자…>
   local name="$1"; shift
-  _run ./tools/prod-backup.sh "$@"
+  _run "$BK_SH" "$@"
   _expect_rc 3 "백업 — ${name}: 거절한다"
   _expect_no_log 'docker exec' "백업 — ${name}: 그 거절이 덤프 앞에서 끝난다"
 }
@@ -3495,7 +3573,7 @@ _bk_reject() { # <이름> <인자…>
 # ⓐ `_bk_live` 로 돌려 **남는 거절 축이 값 하나**가 되게 하고 ⓑ 문면을 그 값에 못박는다.
 _bk_reject_val() { # <이름> <문면 정규식> <인자…>
   local name="$1" re="$2"; shift 2
-  _bk_live _run ./tools/prod-backup.sh "$@"
+  _bk_live _run "$BK_SH" "$@"
   _expect_rc 3 "백업 — ${name}: 거절한다(전제를 다 지난 환경 — 남는 축이 값 하나다)"
   _expect_text "$re" "백업 — ${name}: 그 거절이 **그 값**의 것이다(공허한 3 을 가른다)"
   _expect_no_log 'docker exec' "백업 — ${name}: 그 거절이 덤프 앞에서 끝난다"
@@ -3517,12 +3595,12 @@ _bk_reject_val '--backup-dir 없음' '사용법' --env-file "$T/env/prod.env" --
 # **양성 대조** — 같은 환경에서 **성한 값**은 통과한다. 이것이 없으면 위 열 넷은 「무엇을 줘도 3」과
 # 구별되지 않는다.
 _bk_reset
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 값 축의 **양성 대조**: 같은 환경에서 성한 값 셋은 통과한다(위 거절들이 '무엇을 줘도 3' 이 아니다)"
-_run ./tools/prod-backup.sh --keep
+_run "$BK_SH" --keep
 _expect_rc 3 "백업 — 값 없는 플래그는 전제 실패(3)다"
 _expect_text '값이 없다' "백업 — 그 거절이 문면을 남긴다"
-_run ./tools/prod-backup.sh --what-is-this 1
+_run "$BK_SH" --what-is-this 1
 _expect_rc 3 "백업 — 알 수 없는 인자는 전제 실패(3)다"
 
 # ── `--backup-dir` — 가장 센 표면(백업을 쓸 자리이자 **정리가 지울 자리**) ──────
@@ -3567,38 +3645,38 @@ _bk_dir_reject 'index 가 파일이 아니다' 'index 파일이 없다' "$T/arch
 
 # ── 전제 — 기존 다섯 래퍼와 **같은 것** ────────────────────────────────────────
 export SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" SHIM_GIT_DIRTY=""
-SHIM_GIT_HEAD="$OTHER_SHA" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_GIT_HEAD="$OTHER_SHA" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 다른 커밋의 트리에서는 뜨지 않는다(compose 배선이 그 트리에서 읽힌다)"
 _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난다(트리 축)"
-SHIM_GIT_DIRTY=' M tools/prod-backup.sh' _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_GIT_DIRTY=' M tools/prod-backup.sh' _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 반입 트리가 더티면 뜨지 않는다"
-SHIM_CONFIG_FILE="$T/cfg-othername.json" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 해석된 프로젝트 이름이 잠금을 잡은 이름과 다르면 뜨지 않는다"
 _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난다(프로젝트 이름 축)"
 printf 'rel-나쁜 태그\n' > "$T/state/current"
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 반입 기록이 release 태그 모양이 아니면 뜨지 않는다"
 printf '%s\n' "$REL" > "$T/state/current"
 printf '%s\n' "$PREV" > "$T/state/pending"
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 끝나지 않은 반입이 있으면 뜨지 않는다(그 반입이 직전에 자기 백업을 떴다)"
 rm -f "$T/state/pending"
 mv "$T/state/releases/${REL}.manifest" "$T/state/releases/${REL}.manifest.hidden"
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — release manifest 가 없으면 뜨지 않는다(트리 등식을 세울 수 없다)"
 mv "$T/state/releases/${REL}.manifest.hidden" "$T/state/releases/${REL}.manifest"
-SHIM_COMPOSE_PS_ID="" SHIM_PG_RUNNING=true SHIM_PG_OK=1 _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_COMPOSE_PS_ID="" SHIM_PG_RUNNING=true SHIM_PG_OK=1 _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 운영 postgres 컨테이너를 찾지 못하면 뜨지 않는다"
 _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난다(컨테이너 축)"
 # 잠금 — 미룸(4) ↔ 전제 실패(3). 가르는 값은 문면이 아니라 `_PROD_LOCK_BUSY` 다.
-SHIM_FLOCK_RC="$_PROD_LOCK_BUSY_CODE" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_FLOCK_RC="$_PROD_LOCK_BUSY_CODE" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 4 "백업 — 잠금 경합은 미룸(4)이다(기존 다섯 래퍼와 같은 값)"
 _expect_no_log 'docker exec' "백업 — 미룬 run 은 덤프를 뜨지 않는다"
-SHIM_FLOCK_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_FLOCK_RC=1 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 잠금 **자리**가 어긋난 것은 전제 실패(3)다(경보가 운다)"
 SHIM_FLOCK_RC=""
 # 여유 공간 하한 — **뜨기 전에** 선다. 덤프가 0 바이트도 쓰이지 않는다.
-_bk_live _run ./tools/prod-backup.sh "${BK_BASE[@]}" --keep 3 --min-free-mb 99999999 --max-row-drop-pct 5
+_bk_live _run "$BK_SH" "${BK_BASE[@]}" --keep 3 --min-free-mb 99999999 --max-row-drop-pct 5
 _expect_rc 3 "백업 — 여유 공간이 하한에 못 미치면 뜨지 않는다(디스크를 채워 운영 DB 를 멈추는 백업은 백업이 아니다)"
 _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 **앞**에서 끝난다(여유 공간 축)"
 
@@ -3606,23 +3684,23 @@ _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 **앞**에서 끝�
 # 설계 검토 (3) 의 세 행이다. 그 전제가 어긋날 때마다 **백업이 없는 날**이 되는데, 셋 다 postgres
 # 덤프에 닿지 않는다. 누가 그 가드를 더하면 아래 셋이 붉어지고 설계 문서와 함께 고치게 된다(래칫).
 _bk_reset
-SHIM_IMAGE_IDS_OK=0 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_IMAGE_IDS_OK=0 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — app 이미지 넷의 ID 가 manifest 와 달라도 뜬다(postgres 는 그 집합에 없다)"
 _bk_reset
-SHIM_PS_FILE="$T/ps-residue" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_PS_FILE="$T/ps-residue" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 지난 run 의 일회 컨테이너가 남아 있어도 뜬다(이 래퍼는 일회 컨테이너를 만들지 않는다)"
 export SHIM_PS_FILE="$T/ps-clean"
 _bk_reset
-JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — JVM 로그 속성이 지정돼 있어도 뜬다(JVM 을 띄우지 않고 바깥 호출이 0 이다)"
 
 # ── 종료 코드 — `db-backup.sh` 의 셋과 이 래퍼의 둘이 겹치지 않게 옮겼다 ────────
 _bk_reset
-SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING="" _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING="" _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 7 "백업 — db-backup 의 대상 오류(3)를 **7** 로 낸다(래퍼의 전제 실패 3 과 겹치지 않는다)"
 _expect_text 'db-backup' "백업 — 그 문면이 어느 스크립트의 코드였는지 말한다"
 _bk_reset
-SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING=true SHIM_PG_OK="" _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_RUNNING=true SHIM_PG_OK="" _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 5 "백업 — db-backup 의 측정·덤프 실패(1)를 **5** 로 낸다"
 _expect_log 'docker exec' "백업 — 그 갈래는 덤프를 **시도했다**(계수가 공허하지 않다)"
 # **코드 등식**(선례: 러너 다섯 ↔ 래퍼 case). `db-backup.sh` 가 낼 수 있는 값 집합과 래퍼 `case` 가
@@ -3656,7 +3734,7 @@ BK_FAIL_ARGS=("${BK_BASE[@]}" --keep 1 --min-free-mb 1 --max-row-drop-pct 5)
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
-SHIM_PG_RESTORE_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_RESTORE_RC=1 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 9 "백업 — 뜬 덤프의 TOC 가 읽히지 않으면 **9** 다(끝까지 쓰이지 않은 덤프를 「백업이 있다」로 세지 않는다)"
 _expect_log 'docker run .*--entrypoint pg_restore .*--list' "백업 — 읽기 점검이 **버릴 컨테이너**에서 돌았다(운영 postgres cgroup 밖 — cr r1 M-5)"
 _expect_no_log 'docker exec .*pg_restore' "백업 — 읽기 점검이 운영 컨테이너 안에서 돌지 않았다"
@@ -3667,13 +3745,13 @@ else
 fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
-SHIM_PG_RESTORE_EMPTY=1 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_RESTORE_EMPTY=1 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 9 "백업 — 읽기 점검의 TOC 가 한 줄도 나오지 않으면 **9** 다(exit 0 이어도 센다)"
 # **둘째 걸음** — TOC 는 읽히는데 데이터 구간이 잘린 덤프. `--list` 만으로는 보이지 않는 부류다(실측).
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
-SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 9 "백업 — TOC 는 읽히는데 **끝까지** 읽히지 않으면 9 다(데이터 구간의 절삭은 --list 가 보지 못한다)"
 _expect_log 'docker run .*--entrypoint pg_restore .*-f /dev/null' "백업 — 전수 읽기 걸음이 버릴 컨테이너에서 돌았다"
 if [ "$(_bk_sched_n)" = 2 ]; then
@@ -3684,7 +3762,7 @@ fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
-SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_ROWS=500 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 행 수가 직전 정기 벌보다 문턱 넘게 줄면 **10** 이다(표가 통째로 사라지는 사고를 조용히 넘기지 않는다)"
 # **의심 벌은 정기 이름을 갖지 않는다**(verifier r1 L-5 · L-3 P7). `mv` 가 모든 점검 뒤로 내려갔으므로
 # 서는 run 의 벌은 staging 이름 그대로다 — 보관 계수에도, 정리 후보에도, **다음 run 의 비교 기준**에도
@@ -3698,7 +3776,7 @@ fi
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 _bk_bundle 20261130T064000-scheduled 1000 2
-SHIM_PG_TABLES=account _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_TABLES=account _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 표 **수**가 줄면 문턱과 무관하게 10 이다"
 if [ "$(_bk_sched_n)" = 2 ] && [ "$(_bk_staging_n)" = 1 ]; then
   _ok "백업 — 표 수 경보가 선 run 도 그 벌을 staging 이름으로 남기고 보관 정리를 돌리지 않았다"
@@ -3708,20 +3786,20 @@ fi
 # **`--max-row-drop-pct 100` 은 행 축을 끈다** — runbook §8.7 의 그 문장을 코드로 세운다.
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
-SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_BASE[@]}" --keep 3 --min-free-mb 1 --max-row-drop-pct 100
+SHIM_PG_ROWS=500 _bk_live _run "$BK_SH" "${BK_BASE[@]}" --keep 3 --min-free-mb 1 --max-row-drop-pct 100
 _expect_rc 0 "백업 — --max-row-drop-pct 100 은 **행 축을 끈다**(같은 50% 감소가 문턱 5 에서는 10 이었다)"
 # **표 수 축에는 문턱이 없다** — pct 100 으로도 선다.
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
-SHIM_PG_TABLES=account _bk_live _run ./tools/prod-backup.sh "${BK_BASE[@]}" --keep 3 --min-free-mb 1 --max-row-drop-pct 100
+SHIM_PG_TABLES=account _bk_live _run "$BK_SH" "${BK_BASE[@]}" --keep 3 --min-free-mb 1 --max-row-drop-pct 100
 _expect_rc 10 "백업 — 표 수 축에는 문턱이 없다(pct 100 으로 행 축을 꺼도 표가 줄면 10 이다)"
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
-SHIM_PG_ROWS=970 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_PG_ROWS=970 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 문턱 안의 감소(3% < 5%)는 성공이다(정상 감소로 매일 울지 않는다)"
 # 직전 정기 벌이 **없는 첫 run** — 비교할 것이 없고 그것이 실패가 아니다.
 _bk_reset
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 직전 정기 벌이 없는 첫 run 은 비교를 건너뛰고 성공한다"
 _expect_text '직전 정기 벌' "백업 — 그 사실이 표지 줄에 남는다(조용히 건너뛰지 않는다)"
 if [ "$(_bk_sched_n)" = 1 ]; then
@@ -3741,7 +3819,7 @@ fi
 _bk_reset
 _bk_bundle 20271231T235959-scheduled 1000 2
 _bk_bundle 20271230T235959-scheduled 1000 2
-_bk_live _run ./tools/prod-backup.sh "${BK_BASE[@]}" --keep 1 --min-free-mb 1 --max-row-drop-pct 100
+_bk_live _run "$BK_SH" "${BK_BASE[@]}" --keep 1 --min-free-mb 1 --max-row-drop-pct 100
 _expect_rc 0 "백업 — --keep 1 로도 돈다(옛 정기 벌을 전부 지운다)"
 bk_left="$(_bk_names)"
 case "$bk_left" in
@@ -3758,7 +3836,7 @@ esac
 # `--prune-only` 로 **그 술어만** 돌린다(백업을 뜨지 않는다 — `docker exec` 0 회가 그 진술이다).
 _bk_prune() { # <이름> <keep> → RUN_RC 와 보관 내용
   local name="$1" keep="$2"
-  _run ./tools/prod-backup.sh "${BK_BASE[@]}" --keep "$keep" --min-free-mb 1 --max-row-drop-pct 5 --prune-only
+  _run "$BK_SH" "${BK_BASE[@]}" --keep "$keep" --min-free-mb 1 --max-row-drop-pct 5 --prune-only
 }
 _bk_reset
 _bk_bundle 20261127T064000-scheduled 1000 2
@@ -3956,7 +4034,7 @@ fi
 # **M-6 — 보관 디렉터리 소유자 단언의 증인.** 앞 판은 그 단언을 `true` 로 바꾼 변이가 초록이었다.
 # 가짜 `stat` 이 **그 경로의 `%u` 질의에만** 다른 uid 를 낸다(나머지 `stat` 호출은 진짜로 간다).
 _bk_reset
-SHIM_STAT_UID_FOR="$BK_ARCHIVE" SHIM_STAT_UID=999777 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_STAT_UID_FOR="$BK_ARCHIVE" SHIM_STAT_UID=999777 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 3 "백업 — 보관 디렉터리의 소유자가 내가 아니면 거절한다(가짜 stat 이 그 경로에만 다른 uid 를 낸다)"
 _expect_text '소유자가 내가 아니다' "백업 — 그 거절이 **소유자 축**의 것이다(공허한 3 을 가른다)"
 _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난다(소유자 축)"
@@ -3965,53 +4043,65 @@ _expect_no_log 'docker exec' "백업 — 그 거절이 덤프 앞에서 끝난�
 # 거짓으로 적었다(실측 P5·P4: 행 50 % 감소에서 exit 0). 셋 다 같은 방향(10)으로 간다.
 _bk_reset
 install -d -m 0755 "$BK_ARCHIVE/20991231T000000-scheduled" || _die "미래 이름 fixture 실패 — 판정 불가" 2
-SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_ROWS=500 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — **미래 이름의 빈 디렉터리**가 직전 벌로 잡히면 10 이다(앞 판은 그것이 이후 모든 run 의 비교를 껐다)"
 _expect_text '그 측정을 읽지 못했다' "백업 — 그 거절이 비교 기준 축의 것이다"
 _expect_no_text '첫 run' "백업 — 「첫 run」이라고 거짓으로 적지 않는다"
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 rm -f "$BK_ARCHIVE/20261201T064000-scheduled/manifest.json"
-SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_ROWS=500 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 직전 벌의 manifest 가 **없으면** 10 이다(부재와 손상이 같은 방향으로 간다)"
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 printf '{"schema":"bidvector-db-backup/1","measurements":{}}\n' > "$BK_ARCHIVE/20261201T064000-scheduled/manifest.json"
-SHIM_PG_ROWS=500 _bk_live _run ./tools/prod-backup.sh "${BK_FAIL_ARGS[@]}"
+SHIM_PG_ROWS=500 _bk_live _run "$BK_SH" "${BK_FAIL_ARGS[@]}"
 _expect_rc 10 "백업 — 직전 벌의 measurements.tables **부재**도 판정 불가(10)다(앞 판은 0 표·0 행으로 읽어 통과했다)"
 # **진짜 첫 run 만 조용하다** — 정기 벌이 0 개일 때.
 _bk_reset
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+_bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 정기 벌이 0 개인 **진짜 첫 run** 은 비교를 건너뛰고 성공한다"
 _expect_text '진짜 첫 run' "백업 — 그 사실이 표지 줄에 남는다"
 
 # **cr M-4 — staging 자리가 표지 줄에 드러난다.** 실패가 남긴 자리는 ① 보관 계수에서 빠지고 ② 정리의
 # 후보도 아니고 ③ 다음 run 을 막지도 않는다 — 곧 조용한 디스크 누출이고 끝에서 기다리는 것이
 # `--min-free-mb` 거절이다. 표지 줄이 그 수를 말한다.
+# **시각을 고정한다 — 이 넷은 벽시계에 걸려 있었다**(verifier r2 H-1). 앞 판은 「앞 run 과 다음 run 이
+# 같은 초에 떨어진다」를 가정했고 17.5 % 가 초를 넘겨 **CI 게이트가 흔들렸다**. 가짜 `date` 로 `STAMP`
+# 를 박으면 셋째 run 의 기대값이 입력으로 정해진다.
+BK_FIXED_STAMP=20261202T090000
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
-SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+SHIM_DATE_FIXED="$BK_FIXED_STAMP" SHIM_PG_RESTORE_FULL_RC=1 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 9 "백업 — 전수 읽기가 어긋나면 9 다(staging 자리를 남긴다)"
-if [ "$(_bk_staging_n)" = 1 ]; then
-  _ok "백업 — 그 run 이 staging 자리 하나를 남겼다"
+if [ "$(_bk_staging_n)" = 1 ] && [ -d "$BK_ARCHIVE/.${BK_FIXED_STAMP}-scheduled.partial" ]; then
+  _ok "백업 — 그 run 이 **고정한 시각의** staging 자리 하나를 남겼다(이름이 입력으로 정해진다)"
 else
-  _bad "백업 — 전수 읽기 실패 뒤 staging 자리가 $(_bk_staging_n) 개다(1 이어야): $(_bk_names)"
+  _bad "백업 — 전수 읽기 실패 뒤 staging 자리가 $(_bk_staging_n) 개다(1 이어야 · 이름 .${BK_FIXED_STAMP}-scheduled.partial): $(_bk_names)"
 fi
-# **같은 초의 재실행은 「이미 있다」로 선다** — 그것이 옳은 거동이고(STAMP 가 같다) 여기서 그것도 잰다.
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
-_expect_rc 3 "백업 — 같은 초에 다시 돌면 staging 자리 충돌로 선다(덮어쓰지 않는다)"
+# **같은 `STAMP` 의 재실행은 「이미 있다」로 선다** — 덮어쓰지 않는다. 시각이 **입력**이라 결정적이다.
+SHIM_DATE_FIXED="$BK_FIXED_STAMP" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+_expect_rc 3 "백업 — 같은 STAMP 로 다시 돌면 staging 자리 충돌로 선다(덮어쓰지 않는다)"
 _expect_text 'staging 자리가 이미 있다' "백업 — 그 거절이 staging 충돌 축의 것이다"
-# 잔존을 옛 시각 이름으로 옮긴 뒤 다음 run — 표지 줄이 **남은 staging 자리 수**를 말한다.
-mv "$BK_ARCHIVE/$(ls -1A "$BK_ARCHIVE" | LC_ALL=C grep -m1 'partial$')" \
-   "$BK_ARCHIVE/.20261130T000000-scheduled.partial" || _die "staging 잔존을 옮기지 못했다 — 판정 불가" 2
-_bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+# **정기 이름 충돌도 같은 자리에서 잰다** — staging 을 치우고 정기 벌만 그 이름으로 두면 둘째 단언이 선다.
+rm -rf "${BK_ARCHIVE:?}/.${BK_FIXED_STAMP}-scheduled.partial"
+_bk_bundle "${BK_FIXED_STAMP}-scheduled" 1000 2
+SHIM_DATE_FIXED="$BK_FIXED_STAMP" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+_expect_rc 3 "백업 — 그 STAMP 의 **정기 벌**이 이미 있으면 선다(시계가 뒤로 감긴 자리)"
+_expect_text '정기 벌이 이미 있다' "백업 — 그 거절이 정기 이름 충돌 축의 것이다"
+# 잔존을 옛 시각 이름으로 두고 **다른 STAMP** 로 돌린다 — 표지 줄이 남은 staging 자리 수를 말한다.
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+install -d -m 0755 "$BK_ARCHIVE/.20261130T000000-scheduled.partial" \
+  || _die "staging 잔존 fixture 를 만들지 못했다 — 판정 불가" 2
+SHIM_DATE_FIXED="$BK_FIXED_STAMP" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 옛 staging 잔존이 있어도 다음 run 은 선다(이름이 다르다)"
 _expect_text 'staging 자리 1 개' "백업 — 표지 줄이 **남은 staging 자리 수**를 말한다(cr r1 M-4 — 조용한 디스크 누출을 드러낸다)"
 
 # **cr M-5 의 퇴화 갈래** — 운영 컨테이너의 이미지 참조를 읽지 못하면 운영 컨테이너 안에서 읽고
 # **그 사실을 표지 줄이 말한다**(거기서 멈추면 백업이 없는 날이 된다).
 _bk_reset
-BK_LIVE_IMAGE="" _bk_live _run ./tools/prod-backup.sh "${BK_ARGS[@]}"
+BK_LIVE_IMAGE="" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 0 "백업 — 이미지 참조를 읽지 못해도 뜬다(운영 컨테이너로 퇴화 — 멈추면 백업이 없는 날이다)"
 _expect_log 'docker exec .*pg_restore' "백업 — 그 갈래는 운영 컨테이너 안에서 읽는다"
 _expect_text '퇴화' "백업 — 표지 줄이 그 자리를 말한다(runbook §8.7 알려진 제한)"
@@ -4078,7 +4168,7 @@ _rc_run() { SHIM_LABEL_INSPECT_RC="${RC_LABEL_RC-1}" SHIM_INSPECT_LABEL="${RC_LA
             SHIM_COMPOSE_PS_ID="${RC_PS_ID-pgfake}" SHIM_COMPOSE_PS_ALL_ONLY="${RC_PS_ALL_ONLY:-}" \
             SHIM_INSPECT_IMAGE="${RC_IMAGE:-}" SHIM_IMAGE_INSPECT_RC="${RC_IMAGE_RC:-}" \
             SHIM_CONFIG_FILE="${RC_CFG:-$T/cfg-pg.json}" SHIM_DOCKER_ROOT="${RC_DOCKER_ROOT-$T}" \
-            _run ./tools/prod-restore-check.sh "${RC_ARGS[@]}"; }
+            _run "$RC_SH" "${RC_ARGS[@]}"; }
 # A — 운영 postgres 가 **도는 중**. 그 컨테이너의 참조를 쓴다.
 RC_IMAGE="$RC_PIN" RC_PS_ALL_ONLY="" _rc_run
 _expect_text "$RC_PIN" "복원 점검 A(도는 중) — 운영 컨테이너의 digest 핀을 고른다"
@@ -4135,25 +4225,9 @@ _expect_log 'docker ps .*label=bidvector.rehearsal=' "복원 점검 — 끝 치�
 # `db-restore.sh` 만 가짜다. 잠금 이름만 이 run 전용으로 바꾼다(그 자리는 레인이 공유하는 고정
 # 파일이라 두 가드가 겹치면 서로 미루게 된다). **그 치환이 실제로 먹었는지 센다** — 안 먹으면 아래가
 # 전부 공허해진다.
-RCT="$T/rc-tree"
-install -d -m 0755 "$RCT/tools" "$RCT/docker" || _die "가짜 트리를 만들지 못했다 — 판정 불가" 2
-cp tools/prod-restore-check.sh tools/prod-env.sh "$RCT/tools/" \
-  || _die "가짜 트리에 스크립트를 복사하지 못했다 — 판정 불가" 2
-cp docker/prod.env.template docker/compose.prod.yaml "$RCT/docker/" \
-  || _die "가짜 트리에 compose 조각을 복사하지 못했다 — 판정 불가" 2
-RCT_LOCK="restore-check-guard-$$"
-sed -i "s/^RC_LOCK_PROJ=restore-check\$/RC_LOCK_PROJ=${RCT_LOCK}/" "$RCT/tools/prod-restore-check.sh"
-rct_lock_n="$(command grep -cx "RC_LOCK_PROJ=${RCT_LOCK}" "$RCT/tools/prod-restore-check.sh" || true)"
-[ "$rct_lock_n" = 1 ] \
-  || _die "가짜 트리의 잠금 이름 치환이 먹지 않았다(${rct_lock_n} 줄) — 그러면 아래 측정이 공허하다(판정 불가)" 2
-cat > "$RCT/tools/db-restore.sh" <<'FAKEDR'
-#!/usr/bin/env bash
-# 가짜 db-restore — 종료 코드와 **끝 줄**을 환경이 정한다(prod-guards-check 전용).
-[ -z "${FAKE_DR_OUT:-}" ] || printf '%s\n' "$FAKE_DR_OUT"
-[ -z "${FAKE_DR_LAST:-}" ] || printf '%s\n' "$FAKE_DR_LAST"
-exit "${FAKE_DR_RC:-0}"
-FAKEDR
-chmod +x "$RCT/tools/db-restore.sh"
+# 트리는 위에서 지었다(`$T/rc-tree` · 잠금 자리가 가드 전용이라 run 전용 이름 치환이 필요 없다).
+# **`cp` 를 쓰지 않는다** — 그 트리의 `tools/*` 는 저장소 파일을 가리키는 심링크이고, `cp` 는 그 링크를
+# **따라가 저장소 파일을 덮어쓴다**(앞 판이 그 꼴이었다 — 이 라운드에 잡았다).
 # 판정 줄은 **저장소의 `db-restore.sh` 에서 뽑는다** — 손으로 적으면 그 파일의 문면이 바뀌는 날
 # 단언이 조용히 거짓이 된다. 변수 자리는 그럴듯한 값으로 채운다.
 DR_LINE_OK="$(sed -n 's/.*echo "db-restore: \$DATABASE \(복원 완료 — 측정 ${MEASUREMENTS}가지 전부 일치\)".*/db-restore: restore_check \1/p' tools/db-restore.sh | head -n1 | sed 's/\${MEASUREMENTS}/10/')"
@@ -4182,7 +4256,7 @@ _rct_run() { # <FAKE_DR_RC> <FAKE_DR_LAST>
   FAKE_DR_RC="$1" FAKE_DR_LAST="$2" FAKE_DR_OUT="db-restore: (가짜) 복원 중" \
   SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
   SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
-    _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+    _run "$RC_SH" "${RC_ARGS[@]}"
 }
 _rct_case() { # <이름> <FAKE_DR_RC> <FAKE_DR_LAST> <기대 코드>
   _rct_run "$2" "$3"
@@ -4201,7 +4275,7 @@ _rct_case 'db-restore 9(규약 밖)'              9 '' 8
 FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" \
 SHIM_LABEL_INSPECT_RC="" SHIM_INSPECT_LABEL='restore-check-20261201T000000-1' SHIM_COPY_RUNNING=true \
 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
-  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+  _run "$RC_SH" "${RC_ARGS[@]}"
 _expect_rc 11 "복원 점검 — 사본 이름의 리허설 컨테이너가 **지금 돌고 있으면** 11 이다(지우지 않는다)"
 _expect_no_log 'docker rm' "복원 점검 — 그 갈래는 **아무것도 지우지 않는다**(지우면 그쪽이 성한 백업에 거짓 「복원 실패」를 낸다)"
 _expect_no_text '복원 점검을 시작한다' "복원 점검 — 그 거절이 복원 앞에서 끝난다(도는 사본 축)"
@@ -4209,20 +4283,20 @@ _expect_no_text '복원 점검을 시작한다' "복원 점검 — 그 거절이
 FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" \
 SHIM_LABEL_INSPECT_RC="" SHIM_INSPECT_LABEL='restore-check-20261201T000000-1' SHIM_COPY_RUNNING=false \
 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
-  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+  _run "$RC_SH" "${RC_ARGS[@]}"
 _expect_rc 0 "복원 점검 — **멈춘** 리허설 사본은 치우고 이어 간다(라벨 값이 아니라 존재로 가른다)"
 _expect_log 'docker rm -f -v bv-restore-check' "복원 점검 — 그 갈래는 이름으로 치운다(라벨을 확인한 뒤)"
 # **잠금 경합은 미룸(2)이다** — 복원 점검끼리, 그리고 보관 정리와 서로 배제한다(cr r1 H-1·M-1 의 뿌리).
 FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" SHIM_FLOCK_RC="$_PROD_LOCK_BUSY_CODE" \
 SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
 SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
-  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+  _run "$RC_SH" "${RC_ARGS[@]}"
 _expect_rc 2 "복원 점검 — 잠금 경합은 **미룸(2)** 이다(다른 복원 점검이나 보관 정리가 돈다)"
 _expect_no_text '복원 점검을 시작한다' "복원 점검 — 미룬 run 은 복원을 시작하지 않는다"
 FAKE_DR_RC=0 FAKE_DR_LAST="$DR_LINE_OK" SHIM_FLOCK_RC=1 \
 SHIM_LABEL_INSPECT_RC=1 SHIM_COMPOSE_PS_ID=pgfake SHIM_INSPECT_IMAGE="$RC_PIN" \
 SHIM_DOCKER_ROOT="$T" SHIM_CONFIG_FILE="$T/cfg-pg.json" \
-  _run "$RCT/tools/prod-restore-check.sh" "${RC_ARGS[@]}"
+  _run "$RC_SH" "${RC_ARGS[@]}"
 _expect_rc 3 "복원 점검 — 잠금 **자리**가 어긋난 것은 전제 실패(3)다(미룸과 가른다)"
 # **잘린 digest 는 D 다**(cr r1 L-5). 앞 판의 `*@sha256:?*` 는 한 글자도 받아, `docker run` 의
 # 「대상 컨테이너를 만들지 못했다」(그 스크립트의 1 → 래퍼의 5)라는 **원인을 가리키지 않는 문면**으로
@@ -4231,12 +4305,12 @@ jq '.services.postgres.image = "postgres:16.4@sha256:abc123"' "$T/cfg.json" > "$
   || _die "잘린 digest fixture 를 만들지 못했다 — 판정 불가" 2
 RC_PS_ID="" RC_CFG="$T/cfg-pg-short.json" _rc_run
 _rc_d '잘린 digest(64 자가 아니다)'
-unset RCT RCT_LOCK rct_lock_n DR_LINE_OK DR_LINE_NA RC_ANCHOR_OK RC_ANCHOR_NA
-_run ./tools/prod-restore-check.sh --backup-dir "$T/no-such-bundle"
+unset DR_LINE_OK DR_LINE_NA RC_ANCHOR_OK RC_ANCHOR_NA
+_run "$RC_SH" --backup-dir "$T/no-such-bundle"
 _expect_rc 3 "복원 점검 — 백업 디렉터리가 없으면 거절한다"
-_run ./tools/prod-restore-check.sh --backup-dir
+_run "$RC_SH" --backup-dir
 _expect_rc 3 "복원 점검 — 값 없는 플래그는 전제 실패(3)다"
-_run ./tools/prod-restore-check.sh --what-is-this 1
+_run "$RC_SH" --what-is-this 1
 _expect_rc 3 "복원 점검 — 알 수 없는 인자는 전제 실패(3)다"
 # 여유 공간 — 복원본은 덤프의 여러 배다. 희소 파일로 큰 덤프를 흉내 낸다(디스크를 쓰지 않는다).
 install -d -m 0755 "$T/big-bundle" || _die "큰 덤프 fixture 를 만들지 못했다 — 판정 불가" 2
