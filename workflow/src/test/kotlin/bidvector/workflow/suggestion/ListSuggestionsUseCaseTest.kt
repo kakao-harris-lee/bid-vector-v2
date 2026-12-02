@@ -91,11 +91,16 @@ class ListSuggestionsUseCaseTest {
         watchSubjects: FakeWatchSubjectPort = FakeWatchSubjectPort(),
         licenseGate: FakeLicenseGatePort = FakeLicenseGatePort(),
         profiles: OperatorProfilePort = SequenceProfilePort(listOf(null)),
+        /**
+         * 좁히기 **전** 수(M17/17B E-6) — 기본값은 목록 길이(좁히지 않은 원천과 같은 꼴)이고,
+         * 사전 거르기가 걸린 꼴을 재는 test 가 목록보다 큰 값을 준다.
+         */
+        scanned: Int = notices.size,
     ): ListSuggestionsUseCase =
         ListSuggestionsUseCase(
             strategies = strategies,
             profiles = profiles,
-            candidateSource = FakeCandidateSource(notices),
+            candidateSource = FakeCandidateSource(notices, scanned),
             watchSubjects = watchSubjects,
             licenseGate = licenseGate,
             clock = FixedClock(),
@@ -210,6 +215,48 @@ class ListSuggestionsUseCaseTest {
             rejectingWatch(first),
         ).list(TEST_ACCOUNT).state shouldBe
             SuggestionState.NO_MATCH
+    }
+
+    /**
+     * **M17/17B E-6 — 빈 목록의 뜻은 좁히기 전 수가 정한다.**
+     *
+     * 사전 거르기가 들어온 뒤 「목록이 비었다」는 더 이상 「열린 공고가 없다」가 아니다. 거르기가
+     * 전건을 걸러낸 계정에서도 목록은 비므로, 목록 길이로 판정하면 화면이 **「입찰 가능한 열린
+     * 공고가 없습니다」라고 없는 사실을 말하고** 「조건을 넓히기」 걸음이 사라진다.
+     *
+     * 여기서 원천은 **목록 0 · 좁히기 전 7** 을 낸다 — 좁히기가 실제로 일한 꼴이다. 판정이
+     * `scanned` 를 보지 않고 목록을 보면 아래 둘이 `NO_OPEN_NOTICES` 로 접히고 이 단언이 붉는다.
+     */
+    @Test
+    fun `E-6 좁히기가 전건을 걸러도 열린 공고 없음으로 접히지 않는다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy())),
+            notices = emptyList(),
+            scanned = 7,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.NO_MATCH
+    }
+
+    /**
+     * **감시 규칙이 없는 계정** — 모든 신규 가입자가 지나는 자리다. 거르기는 「아무 행도 없음」이
+     * 되지만 좁히기 전 수는 살아 있어야 온보딩의 「설정에서 감시 조건 세우기」 걸음이 남는다.
+     */
+    @Test
+    fun `E-6 감시 미설정 계정은 좁히기가 전건을 걸러도 감시 미설정으로 남는다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy(watched = false))),
+            notices = emptyList(),
+            scanned = 7,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.WATCH_NOT_CONFIGURED
+    }
+
+    /** 반대쪽 — 수집이 아직 아무것도 넣지 않은 계정은 여전히 「열린 공고 없음」이다. */
+    @Test
+    fun `E-6 좁히기 전 수가 0 이면 열린 공고 없음이다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy())),
+            notices = emptyList(),
+            scanned = 0,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.NO_OPEN_NOTICES
     }
 
     @Test
