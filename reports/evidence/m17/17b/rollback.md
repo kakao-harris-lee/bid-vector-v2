@@ -1,6 +1,6 @@
 # M17/17B — rollback
 
-실측 HEAD: `994712a016c7623aea09654c69c9885978eb8c79` (수정 라운드 1 의 마지막 산출물 커밋)
+실측 HEAD: `54ecdb8fd2f9b0b7b4f0329843cb5582cc626994` (수정 라운드 1 의 마지막 산출물 커밋)
 
 ## 전제
 
@@ -27,17 +27,19 @@ git diff --name-status 5d9ad8ca1..<판정 SHA>
 HEAD 로 뜬 목록을 판정 SHA 트리에 그대로 적용하면 `commands.md`·`rollback.md` 가 남아 write-tree 가
 base 와 달라진다. 라운드마다 다시 산출한다 — 목록이 낡는 것이 이 결함의 실제 원인이다.
 
-실측 HEAD 에서 뜬 목록은 **53 경로**(A 11 · M 42)이고 **전부 in_scope 안**이다. 그 판정은
-`scope.md` 의 YAML `in_scope` 를 **단일 원천**으로 읽어 냈다(접두 24 · 변경 52 · 밖 **0**) — 앞
+실측 HEAD 에서 뜬 목록은 **55 경로**(A 13 · M 42)이고 **전부 in_scope 안**이다. 그 판정은
+`scope.md` 의 YAML `in_scope` 를 **단일 원천**으로 읽어 냈다(접두 24 · 변경 55 · 밖 **0**) — 앞
 라운드가 「0 건」을 틀리게 낸 것은 그 집합을 **제 변경 목록에서** 적어 자기충족이 됐기 때문이고
 (vr M-1 = cr M-1), E-12·E-15 의 경로를 산문에서 YAML 로 옮겨 그 측정이 기계로 서게 했다.
 
-신설(A) 열하나:
+신설(A) 열셋:
 
 | 경로 |
 |---|
 | `adapters/src/main/kotlin/bidvector/adapters/evaluation/CandidatePrefilterSql.kt` |
+| `adapters/src/test/kotlin/bidvector/adapters/evaluation/CandidatePrefilterDbSupport.kt` |
 | `adapters/src/test/kotlin/bidvector/adapters/evaluation/CandidatePrefilterTestStrategies.kt` |
+| `adapters/src/test/kotlin/bidvector/adapters/evaluation/JdbcCandidateBudgetSemanticsTest.kt` |
 | `adapters/src/test/kotlin/bidvector/adapters/evaluation/JdbcCandidatePrefilterEqualityTest.kt` |
 | `adapters/src/test/kotlin/bidvector/adapters/evaluation/PrefilterSourceNormalizationTest.kt` |
 | `reports/evidence/m17/17b/commands.md` |
@@ -68,11 +70,11 @@ git restore --source=5d9ad8ca1 --staged --worktree -- "${PATHS[@]}"
 | # | 무엇 | 결과 |
 |---|---|---|
 | ① | 복원 명령 종료 코드 | `0` |
-| ② | D / M 수 | `D 11` · `M 42` — 복원 목록의 A 11 · M 42 와 같다. `CLAUDE.md`·`.claude/**` 는 한 줄도 없다 |
+| ② | D / M 수 | `D 13` · `M 42` — 복원 목록의 A 13 · M 42 와 같다. `CLAUDE.md`·`.claude/**` 는 한 줄도 없다 |
 | ③ | `git diff <base> -- <복원 목록>` | 0 줄 |
 | ④⑤⑥ | compile · test · 게이트 | **트리 동일성으로 갈음한다**(아래) |
-| — | 내 표지 일곱 | 전부 `0` 파일 — `CandidatePrefilter` · `candidatePrefilterFor` · `PrefilterSource` · `CandidateScan` · `lastPrefilter` · `OPEN-17B-BASE-AMOUNT-VAT-UNKNOWN` · `OPEN-17B-BUDGET-ON-NARROWED` |
-| — | 같은 표지가 **실측 HEAD 에서는** | 22 · 10 · 7 · 21 · 3 · 3 · 2 파일 — 그래서 위 0 은 **측정이지 부재가 아니다** |
+| — | 내 표지 **여덟** | 전부 `0` 파일 — `CandidatePrefilter` · `candidatePrefilterFor` · `PrefilterSource` · `CandidateScan` · `lastPrefilter` · `CandidatePrefilterDbSupport` · `OPEN-17B-BASE-AMOUNT-VAT-UNKNOWN` · `OPEN-17B-BUDGET-ON-NARROWED` |
+| — | 같은 표지가 **실측 HEAD 에서는** | 24 · 10 · 7 · 21 · 3 · 3 · 3 · 2 파일 — 그래서 위 0 은 **측정이지 부재가 아니다** |
 | — | 남의 표지 셋 | `OPEN-17F-NOTICE-RUN-PROVENANCE` · `OPEN-M15-COLLECTION-RUN-STATE-GID` · `OPEN-M15-EVAL-COST-PER-ACCOUNT` 각 `1` 회 — 보존됐다 |
 | — | `tools/census` 남은 파일 | `4` — 17F 의 넷이 그대로이고 이 slice 의 둘만 사라졌다 |
 

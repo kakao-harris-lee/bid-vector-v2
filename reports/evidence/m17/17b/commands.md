@@ -8,14 +8,14 @@ post-state 를 담을 수 없다). 아래 표는 그 직전까지다.
 
 | # | 명령 | 결과 |
 |---|---|---|
-| ① | `./gradlew check --continue --rerun-tasks --no-build-cache` | `exit 0` · `' FAILED$'` 줄 **0** · `BUILD SUCCESSFUL in 39m 20s` · **424 actionable tasks: 424 executed**(UP-TO-DATE 0) · `:workflow:test`·`:adapters:test`·`:app:test` 셋 다 실행 · `leakPatternGate` 1 회 |
+| ① | `./gradlew check --continue` | `exit 0` · `' FAILED$'` **0 줄** · `BUILD SUCCESSFUL in 40m` · **424 중 91 실행 · 333 up-to-date** · `:workflow:test`·`:adapters:test`·`:app:test` **셋 다 실행**(UP-TO-DATE/FROM-CACHE 0) · `leakPatternGate` 1 회 |
 | ② | `bash -n tools/census/*.sh` | 0 (census 스크립트 무변경 — 이 slice 는 `.sql` 하나만 더했다) |
 | ③ | `./tools/prod-guards-check.sh` | **돌리지 않았다 — 돌릴 이유가 없다.** 이 slice 가 고친 runbook 문면(후보 상한 값·종료 코드·측정 표)을 그 가드가 **물지 않는다**: 무는 것은 `ExecStopPost` 와 `SuccessExitStatus` 줄뿐이고(`command grep -n m7-7f-production tools/prod-guards-check.sh` 가 그 한 자리를 낸다) 그 두 줄은 한 글자도 바뀌지 않았다 |
 
-**`--rerun-tasks --no-build-cache` 인 것이 요점이다.** 그 앞 전건은 `BUILD SUCCESSFUL in 42s` 였는데
-`:workflow:test`·`:adapters:test`·`:app:test` 가 **전부 `UP-TO-DATE`** 였다(433 중 36 실행 · 397
-up-to-date). 종료 코드만 보면 초록이지만 **test 가 돌지 않은 초록**이라 acceptance 로 쓰지 않았다 —
-cache 적중을 실행으로 읽지 않는다.
+**초록의 자격을 두 가지로 본다.** 종료 코드와 `' FAILED$'` 줄 수만으로는 모자라다 — 한때 전건이
+`BUILD SUCCESSFUL in 42s` 였는데 test task 셋이 **전부 `UP-TO-DATE`**(433 중 36 실행)였다. **test 가
+돌지 않은 초록**이라 acceptance 로 쓰지 않았고, 그 뒤로는 **test task 셋이 실제로 실행됐는지**를 함께
+본다(위 ① 의 「셋 다 실행」). cache 적중을 실행으로 읽지 않는다.
 
 ## 좁히기가 실제로 좁히는가 (음성 대조)
 

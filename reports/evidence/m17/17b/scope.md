@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17b-candidate-query-scope
 base_sha: 5d9ad8ca1   # main, PR #224(17F) 머지 커밋
-head_sha: f0782e4e154165d59a0e4ec1f5df2b46362302ac   # 마지막 산출물 커밋(= rollback 실측 자리)
+head_sha: 54ecdb8fd2f9b0b7b4f0329843cb5582cc626994   # 수정 라운드 1 의 마지막 산출물 커밋(= rollback 실측 자리)
 in_scope:
   - adapters/src/main/kotlin/bidvector/adapters/evaluation/   # JdbcCandidateSource · 좁힌 질의의 조립
   - adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt
