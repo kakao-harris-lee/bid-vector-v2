@@ -153,3 +153,24 @@ Codex 가 `request_changes` 를 반환하면 같은 scope 에서 Claude 가 수�
 - 「수정 라운드 새 파일 ↔ in_scope」 → `v2-slice-pipeline` Phase 3.
 - 「collection 선택 게이트는 서브프로세스 격리」 → `v2-slice-pipeline` Phase 3.
 - 「rollback 갈음은 트리 동일성으로만」 → `evidence-pack` rollback 절.
+
+## Code Quality & Anti-Slop Rules
+
+### 1. Open-Source & Standard Library First (바퀴의 재발명 금지)
+- **기존 패키지 우선 확인**: 새로운 유틸리티 함수, 헬퍼, 파서, 검증 로직, 상태 관리, UI 컴포넌트를 직접 구현하기 전에 반드시 `package.json`(또는 `requirements.txt`, `go.mod`, `Cargo.toml` 등)에 이미 설치된 라이브러리로 해결할 수 있는지 먼저 확인하세요.
+- **검증된 오픈소스 활용**: 프로젝트에 없는 기능이 필요할 경우, 수백 줄의 커스텀 코드를 작성하는 대신 해당 생태계의 표준 오픈소스 라이브러리(예: TypeScript의 `zod`, `lodash-es`, `date-fns`, Python의 `pydantic`, `tenacity` 등) 도입을 먼저 제안하세요.
+- **프레임워크 내장 기능 사용**: 사용 중인 프레임워크(Next.js, React, FastAPI, Spring 등)의 공식 API, 훅, 미들웨어를 그대로 사용하고 불필요한 커스텀 추상화 레이어(Wrapper)로 감싸지 마세요.
+
+### 2. Structural Simplification & Dead Code Removal (구조 단순화)
+- **단일 호출 함수 제거**: 단 한 곳에서만 호출되며 추상화 이점이 없는 헬퍼/래퍼 함수는 호출부로 인라인(Inline) 통합하세요.
+- **과잉 방어 코드 금지**: TypeScript 타입 시스템이나 상위 검증 레이어(예: Zod, Pydantic)에서 이미 보장된 값에 대해 중복 `if (!x)` / `try-catch` 방어 코드를 추가하지 마세요.
+- **데드 코드 즉시 삭제**: 리팩토링 후 남는 미사용 import, 변수, 주석 처리된 옛날 코드, 도달 불가능한 분기문은 남기지 말고 즉시 삭제하세요.
+
+### 3. Comment Hygiene (주석 최소화)
+- **서술형 주석 금지**: 코드만 읽어도 알 수 있는 동작 설명 주석(예: `// 사용자 데이터 조회`, `// 에러 반환`)과 장식용 구분선(`// === Helpers ===`)을 작성하지 마세요.
+- **Why 중심 기록**: 주석은 "무엇을 하는가"가 아니라, "왜 이 우회(Workaround)나 특정 비즈니스 로직이 필요한가"에 대해서만 간결하게 남기세요.
+
+### 4. Cleanup Workflow (정리 작업 절차)
+- 코드 정리 요청 시 새로운 기능을 추가하지 말고 **삭제와 단순화**에만 집중하세요.
+- 기존 코드에 직접 구현된 로직 중 설치된 오픈소스 패키지로 대체 가능한 부분을 우선 찾아 리팩토링하세요.
+- 모든 수정 완료 후 반드시 프로젝트의 린트(`lint`), 타입 체크(`typecheck`), 테스트(`test`) 명령어를 실행해 무결성을 검증하세요.
