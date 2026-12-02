@@ -95,12 +95,13 @@ RUN go build -trimpath -ldflags='-s -w' -tags=nobadger,nomysql,nopgx -o /out/cad
 # 순서면 exit 0).
 #
 # chore(2026-12-02) — `CVE-2026-107494`·`CVE-2026-124709`(둘 다 HIGH, `libcrypto3`·`libssl3` 3.5.9-r0)가
-# 이 변경과 무관한 vuln DB 갱신으로 잡혀 main 의 `container` job 이 web·proxy 두 이미지에서 붉었다.
+# 이 변경과 무관한 vuln DB 갱신으로 잡혀 열린 PR 들의 `container` job 이 web·proxy 두 이미지에서 붉었다.
 # **베이스 상향은 닫는 것이 0 이다**(실측) — 같은 태그의 최신 index 는 아래 핀과 **같은** 다이제스트이고,
 # 새 point release `alpine:3.23.8` 도 둘이 3.5.9-r0 그대로다. 수정판 **3.5.10-r0** 은 이 핀이 보는
 # `v3.23/main` index 에 있으므로 하한 둘만 더한다 — 베이스 핀을 건드리지 않아 위생 정책 다이제스트·
 # 배포판 선언이 함께 움직이지 않고 allowlist 등재 0 을 유지한다. OS 패키지 건이다(위 stage 가 굽는
-# Caddy 바이너리의 gobinary finding 이 아니다 — 그 stage 는 최종 이미지에 실리지 않아 스캔 대상 밖이다).
+# Caddy 바이너리의 gobinary finding 과는 다른 축이다 — 그 바이너리는 최종 이미지에 실려 스캔되고, 스캔
+# 대상 밖인 것은 builder stage 의 layer 다).
 # 실측은 `reports/evidence/chore/cve-openssl-alpine-20261202/`.
 #
 # 라벨은 **보조 정보**다(D-6C-9) — 손으로 적는 자유 텍스트라 `FROM` 과 아무 것도 묶지 않는다. 구속력
