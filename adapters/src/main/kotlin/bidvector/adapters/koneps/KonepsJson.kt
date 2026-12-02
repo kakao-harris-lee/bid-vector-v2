@@ -52,10 +52,16 @@ internal fun JsonValue?.asIntOrNull(): Int? =
     }
 
 // 선행 0도 도메인 형식 검사까지 전달해야 기존 거부 사유가 유지된다.
+//
+// escape 되지 않은 제어문자도 받는다 — 앞 판 수동 파서의 수락 집합이고, 같은 파일의 앞 판
+// `render()` 가 그 형태를 **스스로 만들어** 영속 payload 에 실었다. 좁히면 이미 저장된 그 행이
+// 재판독에서 조용한 빈 맵(`SnapshotRawRow.parseFields`)·되돌릴 수 없는 fail-closed
+// (`RawPayloadMasking`)·페이지 전체 구조 실패(`KonepsEnvelopeOutcome`)로 갈린다.
 private val JSON_FACTORY =
     JsonFactory
         .builder()
         .configure(JsonReadFeature.ALLOW_LEADING_ZEROS_FOR_NUMBERS, true)
+        .configure(JsonReadFeature.ALLOW_UNESCAPED_CONTROL_CHARS, true)
         .build()
 
 internal fun JsonValue.render(): String {
