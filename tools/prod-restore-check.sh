@@ -35,6 +35,9 @@
 #  10  복원은 끝났는데 **판정 문면을 읽지 못했다** — 끝 줄이 아는 둘 중 어느 것도 아니다
 #  11  사본 이름의 리허설 컨테이너가 **지금 돌고 있다** — 지우지 않았다(다른 run 이 쓰는 중이다)
 #
+# **`1` 은 이 래퍼가 내지 않는 값이다** — 나오면 셸이 `set -e`·`pipefail` 로 죽은 것이고, 그때
+# 종료 코드는 그 자리에서 실패한 도구의 것이다(백업 래퍼의 머리말과 같은 진술 · cr r2 L-7).
+#
 # **`2` 가 미룸이다 — 다른 래퍼의 `4` 와 다르다.** 이 가족에서 `4` 는 「비교 불가」의 이름이고 그 뜻은
 # `db-restore.sh --compare` 와 **같아야** 하므로 자리를 옮길 수 없다. 그래서 미룸이 빈 수 `2` 를 쓴다
 # (`db-restore.sh` 의 `2`(도구 부재)는 `6` 으로 번역되므로 겹치지 않는다). runbook §8.1 의 표가 정본이다.
@@ -61,11 +64,18 @@ RC_LABEL_KEY=bidvector.rehearsal
 # 6.6 배). §8.1 이 요구하는 것은 그 **두 배 여유**이므로 배수를 14 로 둔다(6.6 × 2 에 여유). 이 값을
 # 넘겨야 하는 자리에서는 `db-restore.sh` 를 직접 부른다.
 RC_SIZE_FACTOR=14
-# **잠금의 이름.** `_prod_project_lock <이름>` 은 `<잠금 자리>/prod.<이름>.lock` 을 잡으므로(그 술어의
+# **잠금의 이름 — 이름 공간을 compose 가 쓸 수 없는 글자로 가른다**(verifier r2 low 10).
+# `.excl` 의 **점**이 그 가름이다: compose 프로젝트 이름은 소문자·숫자·`-`·`_` 만 받으므로(그 도구의
+# 규약) **어떤 적법한 프로젝트 이름도** `_prod_project_lock <프로젝트>` 로 이 파일을 만들 수 없다.
+# 앞 판은 `restore-check` 였고, `--project restore-check` 로 부른 백업 run 은 프로젝트 잠금이 **같은
+# 파일**이 되어 정리가 **언제나** 건너뛰었다(실측). 적법하지 않은 `--project` 값이 들어오는 창은
+# `tools/prod-backup.sh` 의 **유도 경로 등식**이 따로 받는다(겹 둘).
+#
+# `_prod_project_lock <이름>` 은 `<잠금 자리>/prod.<이름>.lock` 을 잡으므로(그 술어의
 # 정의) 이 값이 만드는 파일은 `prod.restore-check.lock` 이다. `tools/prod-backup.sh` 가 **같은 파일**을
 # `-n` 으로 시험한다 — 그쪽은 완성된 파일 이름을 상수로 들고 있고, `tools/prod-env.sh` 는 이 slice 에서
 # 무접촉이라 상수를 그쪽으로 뽑지 않았다. 그래서 **두 리터럴이 같은 파일을 가리키는지를 가드가 잰다**.
-RC_LOCK_PROJ=restore-check
+RC_LOCK_PROJ=restore-check.excl
 
 BUNDLE="" PROJECT=""
 while [ "$#" -gt 0 ]; do
@@ -143,17 +153,30 @@ avail_mb="$(df -Pm -- "$DOCKER_ROOT" 2>/dev/null | awk 'NR == 2 { print $4 }' ||
 # (「복원 실패 … 그 백업으로 되살리지 않는다」)로 번역한다 — **성한 백업에 대한 거짓 음성**이고,
 # 그 거짓이 비싼 자리가 되돌림이 급한 순간이라는 것은 아래 이미지 핀 절이 스스로 적은 전제다.
 # 「잔존」과 「지금 도는 남의 것」을 가르는 축이 `.State.Running` 이다.
+# **존재와 라벨을 가른다**(code-review r2 L-2). 라벨 템플릿은 `.Config.Labels` 가 `null` 인
+# 컨테이너에서 **터진다**(`db-restore.sh` 가 같은 자리에 그 사실을 적는다). 앞 판은 그 터짐을
+# 「그 이름이 비었다」로 읽고 지나갔다 — 파괴는 없지만(뒤의 `db-restore.sh` 가 라벨 등식으로 거절)
+# 운영자가 받는 문면이 「대상 오류」이고 진짜 사실(「그 이름을 남이 쥐었다」 = `9`)을 가리키지 않았다.
+# 그래서 먼저 **존재**를 묻고, 있는데 라벨을 못 읽으면 `9` 로 보낸다.
 stale_rc=0
-stale_label="$(docker inspect --type container \
-  -f "{{index .Config.Labels \"${RC_LABEL_KEY}\"}}" "$RC_CONTAINER" 2>/dev/null)" || stale_rc=$?
+docker inspect --type container "$RC_CONTAINER" >/dev/null 2>&1 || stale_rc=$?
 if [ "$stale_rc" -eq 0 ]; then
+  stale_label="$(docker inspect --type container \
+    -f "{{json .Config.Labels}}" "$RC_CONTAINER" 2>/dev/null \
+    | jq -r --arg k "$RC_LABEL_KEY" 'if type == "object" then (.[$k] // "") else "" end' 2>/dev/null)" \
+    || _die "사본 이름 ${RC_CONTAINER} 를 쥔 컨테이너가 **있는데 그 라벨을 읽지 못했다** — 남의 것일 수 있으므로 손대지 않았다. 'docker inspect ${RC_CONTAINER}' 로 무엇인지 확인한 뒤 결정한다" 9
   if [ -n "$stale_label" ]; then
     stale_running="$(docker inspect --type container -f '{{.State.Running}}' "$RC_CONTAINER" 2>/dev/null || true)"
     [ "$stale_running" != true ] \
       || _die "사본 이름 ${RC_CONTAINER} 의 리허설 컨테이너가 **지금 돌고 있다**(라벨 ${stale_label}) — 다른 run 이 쓰는 중이다. **지우지 않았다**. 그 run 이 끝난 뒤 다시(지우면 그쪽이 성한 백업에 「복원 실패」라는 거짓 판정을 낸다)" 11
     echo "restore-check: 앞 시도의 **멈춘** 사본이 남아 있다(${RC_CONTAINER} · 리허설 라벨 ${stale_label}) — 치우고 이어 간다"
+    # **치우는 사이에 스스로 사라지는 정상 경쟁이 있다**(code-review r2 L-3): 운영자가 멈춘
+    # 컨테이너를 치우거나 다른 run 의 trap 이 라벨로 치운다(이 파일이 그 trap 을 스스로 둔다).
+    # 그때 비-0 을 그대로 선 꼴로 내면 **이미 치워진 것을 치우라는** 문면이 된다. 실패 뒤에 존재를
+    # 다시 묻고 **있을 때만** 선다.
     docker rm -f -v "$RC_CONTAINER" >/dev/null 2>&1 \
-      || _die "앞 시도의 사본을 치우지 못했다(${RC_CONTAINER}) — 'docker rm -f -v ${RC_CONTAINER}' 를 직접 치고 다시" 3
+      || { docker inspect --type container "$RC_CONTAINER" >/dev/null 2>&1 \
+           && _die "앞 시도의 사본을 치우지 못했고 **아직 있다**(${RC_CONTAINER}) — 'docker rm -f -v ${RC_CONTAINER}' 를 직접 치고 다시" 3; }
   else
     _die "사본 이름 ${RC_CONTAINER} 를 **리허설 라벨이 없는** 컨테이너가 쥐고 있다 — 남의 것이다. 손대지 않았다. 'docker ps -a --filter name=^${RC_CONTAINER}\$' 로 무엇인지 확인한 뒤 결정한다(운영 컨테이너는 이 라벨 키를 갖지 않는다)" 9
   fi
@@ -209,10 +232,12 @@ if [ -z "$IMAGE" ]; then
   case "${cand:-}" in
     *'${'*) _die "운영 postgres 의 digest 핀을 얻지 못했다 — 읽은 값이 **보간 꼴**이다(compose 의 \${…} 가 --no-interpolate 때문에 문자 그대로 건너온다). 그 값으로는 복원할 수 없다. 반입 트리의 docker/compose.yaml 에서 postgres 의 image: 를 보간 없는 digest 핀으로 둔 뒤 다시" 3 ;;
   esac
-  _die "운영 postgres 의 digest 핀을 얻지 못했다 — 컨테이너가 없고(멈춘 것까지 봤다) 반입 트리 compose 의 postgres image 도 digest 핀이 아니다. **복원을 시작하지 않는다**(태그로 복원하면 다른 빌드로 떠 지문이 거짓으로 어긋날 수 있다). 반입 트리의 docker/compose.yaml 을 본다" 3
+  _die "운영 postgres 의 digest 핀을 얻지 못했다 — 컨테이너의 참조도, 반입 트리 compose 의 참조도 digest 핀이 아니다(컨테이너는 **없거나 태그로 떴다** — 둘 다 이 갈래로 온다). **복원을 시작하지 않는다**(태그로 복원하면 다른 빌드로 떠 지문이 거짓으로 어긋날 수 있다). 반입 트리의 docker/compose.yaml 을 본다" 3
 fi
 
-LABEL="restore-check-$(TZ=Asia/Seoul date '+%Y%m%dT%H%M%S')-$$"
+rc_stamp="$(TZ=Asia/Seoul date '+%Y%m%dT%H%M%S')" \
+  || _die "시각(KST)을 읽지 못했다 — 리허설 라벨을 지을 수 없다" 3
+LABEL="restore-check-${rc_stamp}-$$"
 echo "restore-check: 복원 점검을 시작한다 — 이미지 ${IMAGE}(${IMAGE_SRC}) · 사본 ${RC_CONTAINER} · 표식 ${LABEL}"
 
 # ── 치움은 **라벨로** 고른다 — 이름이 아니다 ───────────────────────────────────

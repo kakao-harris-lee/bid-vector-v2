@@ -38,6 +38,10 @@
 # 뜻이 반대인 둘이 같은 수로 만난다: 래퍼 3(전제를 고쳐야 한다) ↔ db-backup 3(대상이 틀렸다).
 #
 #   0  한 벌을 뜨고 읽기 점검·행 수 비교·보관 정리까지 끝났다
+#   2  **`--prune-only` 가 미뤘다** — 복원 점검이 돌고 있어 보관 정리를 **한 줄도 못 돌렸다**.
+#      그 run 의 유일한 일이 안 됐으므로 `0` 이 아니다(복원 점검의 `2` 와 같은 뜻 · 그 run 이 끝난 뒤
+#      다시). **정기 run(백업 + 정리)에서 정리만 건너뛴 경우는 `0` 이다** — 백업은 섰고 정리는 매 run
+#      `n − keep` 를 다시 세므로 다음 run 이 그 빚을 갚는다(runbook §8.7 의 `0` 행과 알려진 제한).
 #   3  **이 래퍼의 전제 실패** — 인자 · 보관 디렉터리 · 반입 트리 · 반입 기록 · 여유 공간 하한
 #   4  **미뤘다**(잠금 경합) — **경보를 울린다**(아래)
 #   5  `db-backup.sh` 의 `1` — 측정·덤프 실패
@@ -87,7 +91,7 @@ BK_NEWLINE='
 # 같아야 한다.** 그쪽이 그 자리를 잡고 있으면 **보관 정리만 건너뛴다**(아래 `_bk_prune`) — 읽는 중인
 # 벌을 지우는 길을 닫는다(code-review r1 M-1). `tools/prod-env.sh` 는 이 slice 에서 무접촉이라 상수를
 # 그쪽으로 뽑지 않았고, 그래서 **두 리터럴의 등식을 가드가 잰다**.
-BK_RESTORE_CHECK_LOCK_NAME=prod.restore-check.lock
+BK_RESTORE_CHECK_LOCK_NAME=prod.restore-check.excl.lock
 
 # <basename> <정규식> → **그 꼴인가.** 이름 꼴 판정은 전부 이 자리를 지난다.
 #
@@ -162,9 +166,15 @@ esac
 #
 # 꼴을 열거하는 처방(끝 슬래시 제거 · `/./` 축약 · 성분마다 `-L`)은 다음 꼴에서 다시 열린다. 그래서
 # **구성**으로 닫는다: **문법 정규화**(`realpath -ms` — 심링크를 풀지 않고 `/./`·끝 슬래시·`..` 만
-# 접는다)와 **물리 해소**(`readlink -f`)가 **같아야** 한다. 경로의 어느 성분이든 심링크면 둘이 갈리고,
-# 어느 성분도 심링크가 아니면 둘이 같다(실측: `link`·`link/`·`link/./` 는 갈리고 `target`·`target/`·
-# `target/./` 와 `..` 든 경로는 같다). 「링크가 아니다」를 **문자 등식**으로 바꾼 것이다.
+# 접는다)와 **물리 해소**(`readlink -f`)가 **같아야** 한다. 「링크가 아니다」를 **문자 등식**으로
+# 바꾼 것이다.
+#
+# **등식이 참이라고 「어느 성분도 심링크가 아니다」가 되지는 않는다**(verifier r2 L-8 — 앞 판의 주석이
+# 그 역을 주장했고 거짓이다). 반례가 `link/..` 다: 문법 정규화는 `..` 를 **접어** 부모를 내고 물리
+# 해소도 링크를 푼 뒤 부모를 내므로 **둘이 같다**. 그래도 해는 없다 — 그때 양변이 내는 값은 **실경로**
+# 이고, 이 래퍼가 쓰는 `BACKUP_REAL` 이 바로 그 값이다(링크를 통과한 자리가 아니다). 이 술어가
+# 보장하는 것은 「보관 자리로 쓰는 경로가 실경로와 문자로 같다」이고, 그것이 필요한 전부다.
+# 실측: `link`·`link/`·`link/./` 는 갈리고 `target`·`target/`·`target/./`·`link/..` 는 같다.
 bk_logical="$(realpath -ms -- "$BACKUP_DIR" 2>/dev/null || true)"
 [ -n "$bk_logical" ] || _die "--backup-dir 의 문법 정규형을 구하지 못했다: ${BACKUP_DIR}" 3
 BACKUP_REAL="$(readlink -f -- "$BACKUP_DIR" 2>/dev/null || true)"
@@ -208,6 +218,13 @@ _deferred_or_precondition() { [ -n "${_PROD_LOCK_BUSY:-}" ] && echo 4 || echo 3;
 PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 _prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 _prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
+# **프로젝트 잠금과 배제 잠금이 같은 파일이 될 수 없다**(verifier r2 low 10 · 겹 둘의 둘째).
+# 이름 공간은 `prod-restore-check.sh` 가 점(`.excl`)으로 갈랐고 — compose 프로젝트 이름에 점이 올 수
+# 없으므로 **적법한** 값으로는 겹칠 수 없다 — 적법하지 않은 `--project` 값이 들어오는 창이 남는다
+# (프로젝트 잠금은 `compose config` 의 이름 검사보다 **앞**이다). 그 창을 **유도된 경로의 등식**으로
+# 닫는다: 이름을 열거하지 않고 두 파일 경로를 맞댄다.
+[ "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ_FOR_LOCK}.lock" != "${BIDVECTOR_PROD_LOCK_DIR}/${BK_RESTORE_CHECK_LOCK_NAME}" ] \
+  || _die "--project 가 복원 점검 배제 잠금과 **같은 파일**을 가리킨다(${PROJ_FOR_LOCK}) — 그러면 보관 정리가 자기 프로젝트 잠금과 부딪쳐 **언제나** 건너뛴다. 다른 프로젝트 이름을 준다" 3
 
 # ── 이름 꼴의 계수 — **정의는 위 정규식 둘 하나씩이다**(계약 D-2) ─────────────
 # 표지 줄이 정규식을 **손으로 다시 적던** 앞 판은 앵커 `^` 가 빠져 접두가 붙은 이름을 계수에 넣었다
@@ -372,7 +389,12 @@ _bk_prune() {
 # `--keep` 를 작게 준 경우」이고 그때 정기 벌이 지워지는 것은 **이 플래그가 하는 일**이다.
 if [ -n "$PRUNE_ONLY" ]; then
   _bk_prune ""
-  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개${BK_PRUNE_SKIPPED:+ · **정리 건너뜀**(${BK_PRUNE_SKIPPED})} · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
+  # **아무것도 못 했으면 `0` 이 아니다**(팀장 결정 · verifier r2 M-2 · cr r2 M-3). 이 갈래의 유일한
+  # 일이 보관 정리이므로, 경합으로 한 줄도 못 돌린 run 을 「정상」으로 내면 디스크 압박의 처방이
+  # 조용히 아무 일도 하지 않은 셈이 된다. 정기 run 은 다르다 — 거기서는 백업이 섰고 다음 run 이 갚는다.
+  [ -z "$BK_PRUNE_SKIPPED" ] \
+    || _die "보관 정리를 한 줄도 돌리지 못했다 — ${BK_PRUNE_SKIPPED}. **미뤘다**(이 갈래의 유일한 일이 정리다). 그 run 이 끝난 뒤 다시" 2
+  echo "prod-backup: 보관 정리만 돌았다(--prune-only) — 지운 정기 벌 ${BK_PRUNED} 개 · 남은 정기 벌 $(_bk_sched_count) 개 · staging 자리 $(_bk_staging_count) 개 · 보관 ${BACKUP_DIR}"
   exit 0
 fi
 
@@ -470,27 +492,51 @@ read_where="버릴 컨테이너"
 if [ -z "$PGIMG" ]; then
   read_where="운영 컨테이너(참조를 읽지 못해 퇴화 — runbook §8.7 알려진 제한)"
 fi
+# **라벨과 상한**(code-review r2 M-6 · L-4). 라벨이 있으면 잔존을 **찾을 수 있다**:
+#   docker ps -a --filter label=bidvector.readcheck --format '{{.Names}} {{.Status}}'
+# 상한의 근거는 한 줄이다 — 읽기 점검은 **스트리밍 순차 읽기**다(실측 6 초 · TOC 302 줄 · 전수 읽기의
+# 출력은 `/dev/null` 로 버린다). 버퍼는 객체 하나 크기이므로 `--memory 1g` 는 그 실측의 두 자리 위이고,
+# `--cpus 2` 는 아침 사슬(05:30 승격 · 07:10 수집)과 코어를 다투지 않게 한다. 상한이 **없으면**
+# 이 컨테이너가 host 의 메모리를 다 쓸 수 있고, 그것이 깨진 덤프의 처방이 될 수는 없다.
+BK_READ_LABEL=bidvector.readcheck
+BK_READ_MEM=1g
+BK_READ_CPUS=2
 # <인자…> → 읽기 점검 한 걸음. 버릴 컨테이너가 서면 그쪽, 아니면 운영 컨테이너 안.
 _bk_pg_restore() {
   if [ -n "$PGIMG" ]; then
     docker run --rm -i --network none --security-opt no-new-privileges:true \
+      --label "${BK_READ_LABEL}=${STAMP}" --memory "$BK_READ_MEM" --cpus "$BK_READ_CPUS" \
       --entrypoint pg_restore "$PGIMG" "$@"
   else
     docker exec -i "$PGC" pg_restore "$@"
   fi
 }
+# **`docker run` 자신의 실패는 덤프의 상태가 아니다**(code-review r2 M-6). 125(기동 거부) ·
+# 126(실행 불가) · 127(없음)은 아카이브를 **한 바이트도 읽지 않고** 돌아온다. 앞 판은 그 셋을
+# `9`(뜬 것이 읽히지 않는다)로 번역해 **성한 백업을 깨진 것으로** 불렀고, 처방도 거꾸로 갔다 —
+# 운영자는 덤프를 의심하는데 고칠 것은 이미지·런타임이다. `3`(래퍼의 전제 실패)으로 가른다.
+# stderr 은 버리지 않는다 — 앞 판은 `2>/dev/null` 로 **사유를 지웠다**(cr r2 L-4).
+_bk_rerr_tail() { tr -d '\000' < "$BK_RERR" 2>/dev/null | tr '\n' ' ' | tail -c 300 || true; }
+_bk_read_guard() { # <rc> <걸음 이름> — 기동 실패면 3 으로 선다. 아니면 돌아온다.
+  case "$1" in
+    125|126|127)
+      _die "읽기 점검의 **버릴 컨테이너가 뜨지 않았다**(${2} 종료 ${1} — 125 기동 거부 · 126 실행 불가 · 127 없음). 그 종료는 **덤프의 상태가 아니다**: 아카이브를 한 바이트도 읽지 않았다. 뜬 벌은 staging 이름 그대로 남았고 보관 정리는 돌지 않았다. 고칠 것은 이미지·런타임이다(${read_where} · 이미지 ${PGIMG:-없음}). 잔존 컨테이너는 ${BK_READ_LABEL} 라벨로 찾는다. stderr 끝: $(_bk_rerr_tail)" 3 ;;
+  esac
+  return 0
+}
 # 목록·SQL **내용**은 어느 출력으로도 건너오지 않는다 — 줄 수만 센다.
 TOC="$(mktemp)" || _die "읽기 점검의 임시 자리를 만들지 못했다" 3
-trap 'rm -f "$TOC"' EXIT
+BK_RERR="$(mktemp)" || _die "읽기 점검의 오류 기록 자리를 만들지 못했다" 3
+trap 'rm -f "$TOC" "$BK_RERR"' EXIT
 rc=0
-_bk_pg_restore --list < "${STAGE}/db.dump" > "$TOC" 2>/dev/null || rc=$?
+_bk_pg_restore --list < "${STAGE}/db.dump" > "$TOC" 2>"$BK_RERR" || rc=$?
+_bk_read_guard "$rc" 'pg_restore --list'
 [ "$rc" -eq 0 ] \
-  || _die "뜬 덤프의 TOC 가 읽히지 않는다(pg_restore --list 종료 ${rc} · ${read_where}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다)" 9
+  || _die "뜬 덤프의 TOC 가 읽히지 않는다(pg_restore --list 종료 ${rc} · ${read_where}) — 끝까지 쓰이지 않았거나 손상됐다. staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**(새 벌이 깨졌는데 옛 벌을 지우지 않는다). stderr 끝: $(_bk_rerr_tail)" 9
 TOC_N="$(grep -c '' "$TOC" || true)"
 [ "$TOC_N" -ge 1 ] \
   || _die "뜬 덤프의 TOC 가 한 줄도 나오지 않았다(종료 0 이었다 · ${read_where}) — 빈 아카이브다. staging 자리 ${STAGE} 를 남겼고 보관 정리는 돌지 않았다" 9
 rm -f "$TOC"
-trap - EXIT
 # **걸음이 둘인 사유는 실측이다**(2026-12-02 · 버릴 사본 · 운영 백업은 읽기만):
 #   · `--list` 는 **TOC 만** 읽는다. 404,636,269 바이트 덤프를 100 바이트·100 KB 로 자르면 rc 1 인데
 #     **1 MB·200 MB(절반)로 자르면 rc 0 에 TOC 302 줄**이다 — 데이터 구간의 절삭을 보지 못한다.
@@ -498,9 +544,12 @@ trap - EXIT
 #   · `-f /dev/null` 은 아카이브를 **끝까지 순차로** 읽는다. 같은 덤프에서 1 MB·200 MB·**한 바이트
 #     모자란 404,636,268** 전부 rc 1 이고 온전한 덤프는 rc 0 이다(6 초).
 rc=0
-_bk_pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>&1 || rc=$?
+_bk_pg_restore -f /dev/null < "${STAGE}/db.dump" >/dev/null 2>"$BK_RERR" || rc=$?
+_bk_read_guard "$rc" 'pg_restore -f /dev/null'
 [ "$rc" -eq 0 ] \
-  || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc} · ${read_where}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**" 9
+  || _die "뜬 덤프를 끝까지 읽지 못했다(pg_restore -f /dev/null 종료 ${rc} · ${read_where}) — 데이터 구간이 잘렸거나 손상됐다(TOC 는 ${TOC_N} 줄로 읽혔다 — 그 걸음만으로는 데이터 절삭이 보이지 않는다). staging 자리 ${STAGE} 를 남겼고 **보관 정리는 돌지 않았다**. stderr 끝: $(_bk_rerr_tail)" 9
+rm -f "$BK_RERR"
+trap - EXIT
 
 # ── 측정을 읽는다 — **staging 자리에서**(아직 정기 이름이 아니다) ────────────────
 # **`mv` 가 모든 점검 뒤로 내려갔다**(verifier r1 L-5 · M-1 · L-3 P7). 앞 판은 읽기 점검 직후에
@@ -531,6 +580,7 @@ _bk_measure() { # <manifest 경로>
       if (.measurements | type) != "object" then error("measurements 가 object 가 아니다")
       elif (.measurements | has("tables") | not) then error("tables 칸이 없다")
       elif (.measurements.tables | type) != "object" then error("tables 가 object 가 아니다")
+      elif (.measurements.tables | length) < 1 then error("tables 가 비었다")
       else "\(.measurements.tables | length) \([.measurements.tables[].rows | tonumber] | add // 0)"
       end' "$man" 2>/dev/null)" || return 1
   _BK_M_TABLES="${out%% *}"
@@ -547,10 +597,27 @@ new_tables="$_BK_M_TABLES"
 new_rows="$_BK_M_ROWS"
 
 # 직전 정기 벌 — 이름순 마지막. **새 벌은 아직 staging 이름이므로 뺄 필요가 없다.**
+#
+# **비교 기준은 디렉터리여야 하고 심링크여서는 안 된다**(verifier r2 low 6). 앞 판은 이름 꼴만 보고
+# 골랐다 — 보관 자리에 `20991231T000000-scheduled` 라는 **심링크**를 두면 그것이 기준이 되고,
+# 가리키는 곳의 `manifest.json` 이 측정을 정한다. 지우는 쪽(`_bk_prunable`)은 심링크를 **거절**하므로
+# 그 벌은 영원히 남고, 비교 기준은 보관 밖의 파일이 쥔다. 지우는 술어와 비교하는 술어가 **같은 모양의
+# 대상 집합**을 봐야 한다 — 그래서 여기서도 `-L` 과 `-d` 를 묻는다.
+#
+# **미래 이름은 기준이 될 수 없다**(verifier r2 low 5). 이름이 시각이고 사전식 = 시간순이므로, 어떤
+# 사유로든 `STAMP` 보다 뒤인 이름이 들어오면 그것이 **영원한** 기준이 된다(다음 run 도, 그 다음도).
+# 그러면 매일의 비교가 그 한 벌에 묶이고 보관 정리는 `--keep` 자리 하나를 그것에 내준다. 이름이
+# 뒤인 벌을 **거절**하고 사람을 부른다 — 시계가 뒤로 갔거나 손으로 만든 이름이고, 둘 다 판단이 필요하다.
 PREV_SCHED=""
 while IFS= read -r -d '' base; do
   [ -n "$base" ] || continue
   _bk_name_form_ok "$base" "$BK_SCHEDULED_RE" || continue
+  [ ! -L "${BACKUP_REAL}/${base}" ] \
+    || _die "보관 자리의 정기 이름 ${base} 가 **심링크**다 — 비교 기준이 보관 밖을 가리키고, 지우는 술어는 그것을 거절하므로 그 자리는 영원히 남는다. 손으로 확인한 뒤 걷는다(그 벌은 **아무것도 지우지 않고** 선다)" 10
+  [ -d "${BACKUP_REAL}/${base}" ] \
+    || _die "보관 자리의 정기 이름 ${base} 가 디렉터리가 아니다 — 벌의 모양이 아니다. 손으로 확인한 뒤 걷는다" 10
+  [ ! "$base" '>' "${STAMP}-scheduled" ] \
+    || _die "보관 자리에 **지금보다 뒤인** 정기 이름이 있다(${base} > ${STAMP}-scheduled) — 그러면 그것이 영원한 비교 기준이 되고 보관 자리 하나를 영구히 차지한다. 시계가 뒤로 갔거나 이름을 손으로 만든 것이다. 그 벌을 치우거나 이름을 고친 뒤 다시(**아무것도 지우지 않았다**)" 10
   PREV_SCHED="$base"
 done < <(find "$BACKUP_REAL" -mindepth 1 -maxdepth 1 -printf '%f\0' 2>/dev/null | LC_ALL=C sort -z || true)
 cmp_line="직전 정기 벌이 없다 — 비교를 건너뛰었다(정기 벌이 0 개인 **진짜 첫 run**)"
