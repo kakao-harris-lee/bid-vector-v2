@@ -84,9 +84,10 @@ RUN go build -trimpath -ldflags='-s -w' -tags=nobadger,nomysql,nopgx -o /out/cad
 # ---- runtime ----
 # 런타임 베이스는 공식 caddy 이미지와 같은 alpine 판이고(공식 2.11.7 = alpine 3.23.7), 공식 이미지의 런타임
 # 단계를 그대로 옮긴다 — 같은 패키지 넷(`ca-certificates curl libcap mailcap`), 같은 `XDG_*`·`WORKDIR`·
-# `EXPOSE`, 같은 `setcap`. 다른 것은 바이너리의 출처(위 stage)와 아래 **하한 다섯**이다.
+# `EXPOSE`, 같은 `setcap`. 다른 것은 바이너리의 출처(위 stage)와 아래 **하한 여덟**이다.
 #
-# 하한 다섯(`curl`·`libcurl` ≥ 8.23.0-r0, `brotli-libs` ≥ 1.2.1-r0, `libcrypto3`·`libssl3` ≥ 3.5.10-r0) —
+# 하한 여덟(`curl`·`libcurl` ≥ 8.23.0-r0, `brotli-libs` ≥ 1.2.1-r0, `libcrypto3`·`libssl3` ≥ 3.5.10-r0,
+# `busybox`·`busybox-binsh`·`ssl_client` ≥ 1.37.0-r31) —
 # compose healthcheck 가 쓰는 `curl` 과 그 의존이 취약점 게이트의 차단 후보였다(CVE-2026-92392 ·
 # CVE-2026-111497). 패키지는 공식 이미지처럼 빌드 시점의 alpine v3.23 index 에서 온다(정확 판 고정이
 # 아니다 — 정확 고정은 alpine 이 옛 판을 index 에서 빼는 날 모든 빌드를 붉힌다). 하한은 그 index 가
@@ -104,6 +105,14 @@ RUN go build -trimpath -ldflags='-s -w' -tags=nobadger,nomysql,nopgx -o /out/cad
 # 대상 밖인 것은 builder stage 의 layer 다).
 # 실측은 `reports/evidence/chore/cve-openssl-alpine-20261202/`.
 #
+# chore(2026-12-02, 같은 날 둘째 건) — `CVE-2026-140044`(HIGH)가 같은 꼴로 busybox 축에 잡혀 열린
+# PR 들의 `container` job 이 web·proxy 두 이미지에서 다시 붉었다. 한 CVE × 패키지 셋(`busybox`·
+# `busybox-binsh`·`ssl_client` — 셋 다 alpine 베이스에 이미 깔려 있다, 새로 깔리는 것이 0 이다) =
+# 차단 후보 셋. 설치판 **1.37.0-r30** → 수정판 **1.37.0-r31**(이 핀이 보는 `v3.23/main`). 여기서도
+# 베이스 상향이 닫는 것은 0 이다(실측) — 같은 태그의 최신 index 는 아래 핀과 **같은** 다이제스트이고
+# `alpine:3.23.8` 도 셋이 r30 그대로다. 그래서 하한 셋만 더한다.
+# 실측은 `reports/evidence/chore/cve-busybox-alpine-20261202/`.
+#
 # 라벨은 **보조 정보**다(D-6C-9) — 손으로 적는 자유 텍스트라 `FROM` 과 아무 것도 묶지 않는다. 구속력
 # 있는 베이스 고정은 다이제스트 자신이다.
 FROM alpine:3.23.7@sha256:ff7f0c727dd796aa36787bfcd9a64bf35a6ce72a73451b3359fde849b6703d63 AS runtime
@@ -113,7 +122,8 @@ LABEL org.bidvector.caddy="v2.11.7 self-built (docker/caddy/go.mod)"
 
 RUN apk add --no-cache ca-certificates libcap mailcap \
         'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'brotli-libs>=1.2.1-r0' \
-        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0' \
+        'busybox>=1.37.0-r31' 'busybox-binsh>=1.37.0-r31' 'ssl_client>=1.37.0-r31'
 
 # 바이너리 복사와 `setcap` 을 **한 layer** 에서 한다 — `COPY` 뒤 별도 `RUN setcap` 은 xattr 하나 때문에
 # 바이너리 전체를 새 layer 에 한 번 더 싣는다(실측 이미지 크기 2배).
