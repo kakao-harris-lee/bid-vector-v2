@@ -154,23 +154,33 @@ Codex 가 `request_changes` 를 반환하면 같은 scope 에서 Claude 가 수�
 - 「collection 선택 게이트는 서브프로세스 격리」 → `v2-slice-pipeline` Phase 3.
 - 「rollback 갈음은 트리 동일성으로만」 → `evidence-pack` rollback 절.
 
-## Code Quality & Anti-Slop Rules
+## Code Quality & Anti-Slop Rules (Kotlin & Python / G2B Bid Prediction)
 
-### 1. Open-Source & Standard Library First (바퀴의 재발명 금지)
-- **기존 패키지 우선 확인**: 새로운 유틸리티 함수, 헬퍼, 파서, 검증 로직, 상태 관리, UI 컴포넌트를 직접 구현하기 전에 반드시 `package.json`(또는 `requirements.txt`, `go.mod`, `Cargo.toml` 등)에 이미 설치된 라이브러리로 해결할 수 있는지 먼저 확인하세요.
-- **검증된 오픈소스 활용**: 프로젝트에 없는 기능이 필요할 경우, 수백 줄의 커스텀 코드를 작성하는 대신 해당 생태계의 표준 오픈소스 라이브러리(예: TypeScript의 `zod`, `lodash-es`, `date-fns`, Python의 `pydantic`, `tenacity` 등) 도입을 먼저 제안하세요.
-- **프레임워크 내장 기능 사용**: 사용 중인 프레임워크(Next.js, React, FastAPI, Spring 등)의 공식 API, 훅, 미들웨어를 그대로 사용하고 불필요한 커스텀 추상화 레이어(Wrapper)로 감싸지 마세요.
+### 1. Open-Source & Ecosystem First (바퀴의 재발명 금지)
+새로운 유틸리티, 파서, 재시도(Retry) 로직, 통계/날짜 계산 함수를 직접 구현하기 전에 반드시 `build.gradle.kts` (`pom.xml`) 및 `pyproject.toml` (`requirements.txt`)에 설치된 오픈소스 라이브러리를 우선 사용하세요.
 
-### 2. Structural Simplification & Dead Code Removal (구조 단순화)
-- **단일 호출 함수 제거**: 단 한 곳에서만 호출되며 추상화 이점이 없는 헬퍼/래퍼 함수는 호출부로 인라인(Inline) 통합하세요.
-- **과잉 방어 코드 금지**: TypeScript 타입 시스템이나 상위 검증 레이어(예: Zod, Pydantic)에서 이미 보장된 값에 대해 중복 `if (!x)` / `try-catch` 방어 코드를 추가하지 마세요.
-- **데드 코드 즉시 삭제**: 리팩토링 후 남는 미사용 import, 변수, 주석 처리된 옛날 코드, 도달 불가능한 분기문은 남기지 말고 즉시 삭제하세요.
+#### Kotlin (Backend / API / Batch)
+- **HTTP & 공공데이터 API 연동**: 커스텀 `HttpURLConnection` 래퍼 금지. `Ktor Client`, `Spring WebClient`, 또는 `Retrofit` + `OkHttp`의 내장 인터셉터/타임아웃 기능을 사용하세요.
+- **재시도 & 장애 복구**: `while` 루프와 `Thread.sleep`으로 재시도 로직을 짜지 말고 `Resilience4j` 또는 Spring Retry를 사용하세요.
+- **직렬화 & 매핑**: 수동 JSON 파싱이나 보일러플레이트 DTO 변환기 대신 `kotlinx.serialization`, `Jackson` 데이터클래스 바인딩, `MapStruct`를 사용하세요.
+- **날짜/금액 계산**: 입찰 마감일·공고일 연산은 `java.time` (`LocalDateTime`, `Duration`)을, 투찰 금액·예가·사정율 계산은 부동소수점(`Double`) 오차 방지를 위해 `BigDecimal`과 표준 반올림(`RoundingMode`)을 사용하세요.
+
+#### Python (Data Pipeline / ML / Bid Price Prediction)
+- **재시도 & HTTP 요청**: API 호출 재시도 루프를 직접 짜지 말고 `tenacity`와 `httpx` (또는 `requests` + `urllib3.util.Retry`)를 사용하세요.
+- **데이터 검증 & 스키마**: 딕셔너리 `.get()` 체이닝과 수동 타입 체크 대신 `Pydantic v2` 모델을 사용해 공공데이터 응답 및 피처 스키마를 검증하세요.
+- **데이터 전처리 & 통계**: 순수 Python `for` 루프로 사정율 분포, 기초금액 구간별 통계, 이동평균을 구현하지 말고 `pandas`, `polars`, `numpy`, `scipy.stats` 벡터 연산을 사용하세요.
+- **ML 파이프라인**: 전처리·스케일링·모델 학습·하이퍼파라미터 튜닝은 `scikit-learn` (`Pipeline`, `ColumnTransformer`), `LightGBM`, `XGBoost`, `Optuna` 등 표준 인터페이스를 그대로 사용하고 불필요한 커스텀 트레이너 래퍼 클래스를 만들지 마세요.
+
+### 2. Structural Simplification & Dead Code Removal
+- **단일 호출 래퍼 제거**: 한 곳에서만 호출되는 서비스/유틸리티 래퍼 함수는 호출부로 인라인(Inline) 통합하세요.
+- **과잉 방어 코드 금지**: Kotlin의 Non-null 타입(`T`)이나 Python의 `Pydantic` 검증을 통과한 데이터에 중복 `null`/`None` 체크를 추가하지 마세요.
+- **데드 코드 즉시 삭제**: 실험 후 남긴 미사용 피처 생성 함수, 주석 처리된 옛날 모델 코드, 미사용 import는 즉시 삭제하세요.
 
 ### 3. Comment Hygiene (주석 최소화)
-- **서술형 주석 금지**: 코드만 읽어도 알 수 있는 동작 설명 주석(예: `// 사용자 데이터 조회`, `// 에러 반환`)과 장식용 구분선(`// === Helpers ===`)을 작성하지 마세요.
-- **Why 중심 기록**: 주석은 "무엇을 하는가"가 아니라, "왜 이 우회(Workaround)나 특정 비즈니스 로직이 필요한가"에 대해서만 간결하게 남기세요.
+- 코드 동작을 그대로 읽는 서술형 주석(예: `# 데이터프레임 병합`, `// 공고 목록 조회`)과 장식용 구분선(`# === Utils ===`)을 금지합니다.
+- **도메인 예외만 주석 허용**: 나라장터(G2B) 특유의 입찰 규칙(예: 복수예가 산출 방식, 낙찰하한율 적용 기준, 제한경쟁/적격심사 예외 조건 등)처럼 코드만으로는 의도를 알 수 없는 도메인 비즈니스 로직에만 간결하게 주석을 남기세요.
 
-### 4. Cleanup Workflow (정리 작업 절차)
-- 코드 정리 요청 시 새로운 기능을 추가하지 말고 **삭제와 단순화**에만 집중하세요.
-- 기존 코드에 직접 구현된 로직 중 설치된 오픈소스 패키지로 대체 가능한 부분을 우선 찾아 리팩토링하세요.
-- 모든 수정 완료 후 반드시 프로젝트의 린트(`lint`), 타입 체크(`typecheck`), 테스트(`test`) 명령어를 실행해 무결성을 검증하세요.
+### 4. Cleanup Execution Workflow (Kimi / Agent 실행 지침)
+- 정리 작업 시 새로운 기능이나 피처를 추가하지 말고 **삭제, 인라인화, 표준 라이브러리 교체**에만 집중하세요.
+- 리팩토링 대상 파일을 읽을 때 항상 의존성 명세(`build.gradle.kts`, `pyproject.toml`)를 먼저 확인해 이미 선언된 라이브러리를 활용하세요.
+- 수정 후 반드시 빌드 및 테스트 명령어(`./gradlew test`, `pytest`, `ruff check`, `ktlintCheck` 등)를 실행해 계산 로직(특히 투찰가·사정율 산출 정확도)이 깨지지 않았는지 검증하세요.
