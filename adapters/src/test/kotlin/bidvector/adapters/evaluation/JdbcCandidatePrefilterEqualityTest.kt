@@ -103,6 +103,8 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
             "unnormalizedCode" to insertUnnormalizedCode("20260008", storedCode = "  041A  "),
             // E-10 ② 조립 경계를 넘는 낱말만 맞는 꼴 — 공고명과 공종이 이어진 자리에서만 맞는다.
             "acrossBoundary" to insert("20260009", title = "상수도", category = "0412" to "설계용역"),
+            // E-13 업무구분 코드 칸의 **순수 ASCII 가드가 발화하는** 꼴 — 아래 test 가 든다.
+            "kelvinCode" to insertUnnormalizedCode("20260010", storedCode = "041\u212A"),
         )
 
     /**
@@ -290,6 +292,25 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         assertPrefilterIsWeaker(draft)
     }
 
+    /**
+     * **E-13 — 칸측 순수 ASCII 가드가 실제로 발화한다.**
+     *
+     * `041\u212A`(켈빈 기호)가 저장된 칸에서 도메인은 `normalizeCategoryKey` 의 **글자 전수
+     * 소문자화**로 `041k` 를 비교한다. 질의의 접기는 ASCII 26 자만 내리므로 그 칸은 `041\u212a` 로
+     * 남고 **부분문자열 비교가 맞지 않는다** — 그대로면 도메인이 통과시킨 행이 사라진다.
+     *
+     * 그 자리를 **바이트 길이 ≠ 글자 길이**(= 비-ASCII 가 있다) 가드가 받아 **묻지 않고 남긴다**.
+     * 이 test 는 그 가드가 없을 때 사라질 행이 실제로 남는지를 잰다 — 가드를 걷는 변이에서 붉는다.
+     */
+    @Test
+    fun `칸에 비 ASCII 가 있으면 가드가 그 행을 남긴다`() {
+        val samples = seedSamples()
+        val draft = StrategyDraft(focusCategories = listOf("041k"))
+        // 도메인은 그 행 하나를 통과시킨다(전수 소문자화가 켈빈 기호를 `k` 로 내린다).
+        domainPassed(draft) shouldContainExactly listOf(samples.getValue("kelvinCode"))
+        assertPrefilterIsWeaker(draft)
+    }
+
     @Test
     fun `축 조합 — 포함 축이 함께 걸려도 도메인 통과가 전부 남는다`() {
         seedSamples()
@@ -331,8 +352,10 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
     @Test
     fun `좁힌 결과는 전건보다 작다`() {
         seedSamples()
-        unnarrowed().size shouldBe 9
-        prefiltered(StrategyDraft(focusCategories = listOf("0411"))).size shouldBe 1
+        unnarrowed().size shouldBe 10
+        // **2 다 — 1 이 아니다.** 낱말에 맞는 행 하나에, 칸이 비-ASCII 라 가드가 **묻지 않고 남기는**
+        // 켈빈 표본 하나가 더해진다. 그것이 넉넉함의 값이고(넓은 쪽은 무해하다) 그 비용을 수로 적어 둔다.
+        prefiltered(StrategyDraft(focusCategories = listOf("0411"))).size shouldBe 2
     }
 
     // ── E-5 좁히기 전 수 ──────────────────────────────────────────────────────
@@ -342,20 +365,29 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         seedSamples()
         val scan =
             source().openCandidates(candidatePrefilterFor(strategyOf(StrategyDraft(focusCategories = listOf("0411")))))
-        scan.scanned shouldBe 9
-        scan.candidates.size shouldBe 1
+        scan.scanned shouldBe 10
+        // 가드가 남기는 켈빈 표본을 포함해 둘이다(위 음성 대조와 같은 사유).
+        scan.candidates.size shouldBe 2
     }
 
-    /** 좁힌 결과가 **0 행**일 때도 모집단 계수가 나온다 — 그래야 제안 목록이 빈 뜻을 가른다(E-6). */
+    /**
+     * 좁힌 결과가 **0 행**일 때도 모집단 계수가 나온다 — 그래야 제안 목록이 빈 뜻을 가른다(E-6).
+     *
+     * **축은 필수 키워드다 — 관심 업종으로는 이 꼴을 만들 수 없다.** 그 축에는 칸측 순수 ASCII
+     * 가드가 붙어 있어 비-ASCII 코드를 가진 행이 **늘 남고**(여기 켈빈 표본), 그러면 좁힌 결과가
+     * 비지 않는다. 가드가 없는 축으로 물어야 「0 행 + 모집단 계수」가 실제로 재진다.
+     */
     @Test
     fun `좁힌 결과가 비어도 좁히기 전 수가 나온다`() {
         seedSamples()
         val scan =
             source().openCandidates(
-                candidatePrefilterFor(strategyOf(StrategyDraft(focusCategories = listOf("아무것도없는업종")))),
+                candidatePrefilterFor(
+                    strategyOf(StrategyDraft(requiredKeywordTerms = listOf("아무공고에도없는낱말"))),
+                ),
             )
         scan.candidates.shouldBeEmpty()
-        scan.scanned shouldBe 9
+        scan.scanned shouldBe 10
     }
 
     /** 규칙 없는 전략은 행이 0 이지만 **모집단 계수는 산다**(E-4ⓐ·E-6), 그리고 도메인도 0 이다. */
@@ -366,7 +398,7 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         (candidatePrefilterFor(emptyRules) is CandidatePrefilter.AdmitsNothing) shouldBe true
         val scan = source().openCandidates(candidatePrefilterFor(emptyRules))
         scan.candidates.shouldBeEmpty()
-        scan.scanned shouldBe 9
+        scan.scanned shouldBe 10
         domainPassed(StrategyDraft()).shouldBeEmpty()
     }
 
@@ -378,7 +410,7 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         val draft = StrategyDraft(requiredKeywordTerms = listOf("설계용역"))
         val kept = prefiltered(draft).size
         // 좁히기 전(9)보다 작아야 이 단언이 뜻을 가진다 — 그 사실을 먼저 고정한다.
-        (kept < 9) shouldBe true
+        (kept < 10) shouldBe true
         JdbcCandidateSource(dataSource(), clock, kept)
             .openCandidates(candidatePrefilterFor(strategyOf(draft)))
             .candidates
