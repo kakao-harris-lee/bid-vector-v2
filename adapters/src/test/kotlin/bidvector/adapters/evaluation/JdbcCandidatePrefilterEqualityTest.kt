@@ -43,6 +43,7 @@ import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyRepository
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.runBlocking
@@ -425,6 +426,37 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
         (exceeded.exceptionOrNull() is CandidateCapExceededException) shouldBe true
     }
 
+    // ── 접기 표의 26 쌍 전부를 지난다 (vr L-1) ────────────────────────────────
+
+    /**
+     * **접기 표에서 한 글자가 빠지면 붉는다.**
+     *
+     * 질의는 낱말과 칸에 `translate(…, 'A..Z', 'a..z')` 를 건다. 그 표에서 한 쌍이 빠지면 그 글자를
+     * 담은 칸은 접히지 않고(또는 `to` 쪽이 짧으면 PostgreSQL 이 그 글자를 **지운다**) 그 글자가
+     * 필요한 맞음만 조용히 사라진다 — 나머지 25 글자로는 아무 단언도 붉지 않으므로 앞 판의
+     * 표본으로는 보이지 않았다(verifier 가 `'A'..'Y'` 변이로 그것을 보였다).
+     *
+     * 그래서 **글자마다 한 행**을 심고 **글자마다 한 번** 묻는다. 축 안의 낱말은 OR 이므로 26 낱말을
+     * 한 전략에 넣으면 다른 낱말이 맞아 가려진다 — 전략도 글자마다 하나다.
+     */
+    @Test
+    fun `접기 표의 26 글자 각각이 좁힌 결과를 지킨다`() {
+        val byLetter =
+            ('A'..'Z').associateWith { letter ->
+                insert("20267%03d".format(letter.code), title = "$letter 공고")
+            }
+        byLetter.size shouldBe 26
+
+        ('A'..'Z').forEach { letter ->
+            val draft = StrategyDraft(requiredKeywordTerms = listOf(letter.lowercaseChar().toString()))
+            val passed = domainPassed(draft)
+            // 공허 방지 — 그 글자의 행 하나가 실제로 도메인을 통과해야 단언에 뜻이 있다.
+            passed shouldContainExactly listOf(byLetter.getValue(letter))
+            val kept = prefiltered(draft).toSet()
+            withLetterClue(letter) { (passed - kept).shouldBeEmpty() }
+        }
+    }
+
     // ── E-14 분석 예산의 뜻이 보존된다(vr H-1 = cr H-1) ───────────────────────
 
     /**
@@ -525,3 +557,14 @@ class JdbcCandidatePrefilterEqualityTest : PersistenceTestSupport() {
             setOf(EvaluationStage.NoticeLifecycle, EvaluationStage.WatchGate, EvaluationStage.LicenseGate)
     }
 }
+
+/** 어느 글자에서 깨졌는지 실패 문면에 남긴다 — 26 번 중 하나라서 글자 없이는 못 찾는다. */
+private fun <T> withLetterClue(
+    letter: Char,
+    block: () -> T,
+): T =
+    try {
+        block()
+    } catch (failure: AssertionError) {
+        throw AssertionError("접기 표의 '$letter' 쌍이 빠졌다 — 그 글자가 필요한 맞음만 사라진다", failure)
+    }
