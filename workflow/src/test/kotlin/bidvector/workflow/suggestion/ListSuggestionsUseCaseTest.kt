@@ -12,6 +12,8 @@ import bidvector.strategy.StrategyDraft
 import bidvector.workflow.evaluation.DEFAULT_FOCUS_CATEGORY
 import bidvector.workflow.evaluation.EMPTY_SUBJECT
 import bidvector.workflow.evaluation.FakeCandidateSource
+import bidvector.workflow.evaluation.candidatePrefilterFor
+import bidvector.workflow.evaluation.shapeOf
 import bidvector.workflow.evaluation.FakeLicenseGatePort
 import bidvector.workflow.evaluation.FakeWatchSubjectPort
 import bidvector.workflow.evaluation.FixedClock
@@ -333,4 +335,47 @@ class ListSuggestionsUseCaseTest {
             Suggestion(first, LicenseVerdict.Ineligible(mapOf(RequirementGroupId.Ungrouped to emptySet())))
         }
     }
+
+    /**
+     * **cr M-3 — 거르기가 이 use case 에서도 실제로 넘어간다.** 평가 경로와 같은 사유다: 앞 판은
+     * 넘긴 값을 적어 두기만 하고 읽지 않아, `attempt()` 의 인자를 전건 스캔으로 바꿔치워도 전건이
+     * 초록이었다. 이 목록은 운영자가 화면에서 보는 자리라 좁히기가 사라지면 상한 압력도 함께 돌아온다.
+     */
+    @Test
+    fun `cr M-3 — 전략에서 유도한 거르기를 원천에 넘긴다`() {
+        val strategy = strategy()
+        val source = FakeCandidateSource(listOf(first))
+
+        useCaseWith(SequenceStrategyReader(listOf(strategy)), source).list(TEST_ACCOUNT)
+
+        source.lastPrefilter.shapeOf() shouldBe candidatePrefilterFor(strategy).shapeOf()
+        // 공허 방지 — 그 전략은 **좁히는** 전략이다.
+        source.lastPrefilter.shapeOf().startsWith("Narrowed") shouldBe true
+    }
+
+    /** 음성 대조 — 감시 규칙이 없는 전략에서는 「아무 행도 없음」이 넘어간다(E-4ⓐ). */
+    @Test
+    fun `cr M-3 음성 대조 — 규칙 없는 전략은 아무 행도 없음이 넘어간다`() {
+        val strategy = strategy(watched = false)
+        val source = FakeCandidateSource(listOf(first))
+
+        useCaseWith(SequenceStrategyReader(listOf(strategy)), source).list(TEST_ACCOUNT)
+
+        source.lastPrefilter.shapeOf() shouldBe "AdmitsNothing"
+    }
+
+    /** 원천 대역을 직접 주는 조립 — 위 둘이 그 대역의 [FakeCandidateSource.lastPrefilter] 를 읽는다. */
+    private fun useCaseWith(
+        strategies: StrategyReader,
+        source: FakeCandidateSource,
+    ): ListSuggestionsUseCase =
+        ListSuggestionsUseCase(
+            strategies = strategies,
+            profiles = SequenceProfilePort(listOf(null)),
+            candidateSource = source,
+            watchSubjects = FakeWatchSubjectPort(),
+            licenseGate = FakeLicenseGatePort(),
+            clock = FixedClock(),
+        )
+
 }

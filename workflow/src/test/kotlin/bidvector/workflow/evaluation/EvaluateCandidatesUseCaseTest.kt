@@ -381,4 +381,53 @@ class EvaluateCandidatesUseCaseTest {
         val verdictB = (results[1] as CandidateEvaluation.Reached).verdict
         verdictA shouldBe verdictB
     }
+
+    /**
+     * **cr M-3 — 거르기가 이 use case 에서 실제로 넘어간다.**
+     *
+     * 앞 판은 `FakeCandidateSource.lastPrefilter` 를 적어 두기만 하고 **읽는 자리가 저장소에 0** 이었다.
+     * 그래서 `evaluate()` 의 `candidateSource.openCandidates(candidatePrefilterFor(strategy))` 를
+     * `FullScan()` 으로 바꿔치워도(같은 모듈이라 `internal` 생성자에 닿는다) 전건이 초록이었다 —
+     * 이 slice 의 **목적 자체가 조용히 사라지는** 변이이고 종결 조건도 함께 거짓이 된다.
+     *
+     * 넘긴 값을 **전략에서 유도한 것과 꼴로** 맞댄다. 같은 인스턴스일 수는 없다(유도가 매번 새 값을
+     * 짓는다) — 그래서 갈래와 절의 낱말·칸을 비교한다.
+     */
+    @Test
+    fun `cr M-3 — 전략에서 유도한 거르기를 원천에 넘긴다`() {
+        val strategy = testStrategy()
+        val source = FakeCandidateSource(listOf(testNotice()))
+
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = source,
+                mlAnalysis = FakeMlAnalysisPort { skipAnalysis() },
+            ).evaluate()
+        }
+
+        source.lastPrefilter.shapeOf() shouldBe candidatePrefilterFor(strategy).shapeOf()
+        // 공허 방지 — 그 전략은 **좁히는** 전략이다(둘 다 `FullScan` 이면 단언이 아무것도 안 잰다).
+        source.lastPrefilter.shapeOf().startsWith("Narrowed") shouldBe true
+    }
+
+    /**
+     * 음성 대조 — **예산이 설정된** 전략에서는 넘어가는 것이 전건 스캔이다(E-14). 위 단언이
+     * 「늘 Narrowed」를 재는 것이 아님을 보이고, E-14 가 use case 경로에서도 서는 것을 함께 잰다.
+     */
+    @Test
+    fun `cr M-3 음성 대조 — 예산이 설정된 전략은 전건 스캔이 넘어간다`() {
+        val strategy = testStrategy(StrategyDraft(focusCategories = listOf(DEFAULT_FOCUS_CATEGORY), candidateLimit = 1))
+        val source = FakeCandidateSource(listOf(testNotice()))
+
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = source,
+                mlAnalysis = FakeMlAnalysisPort { skipAnalysis() },
+            ).evaluate()
+        }
+
+        source.lastPrefilter.shapeOf() shouldBe "FullScan"
+    }
 }

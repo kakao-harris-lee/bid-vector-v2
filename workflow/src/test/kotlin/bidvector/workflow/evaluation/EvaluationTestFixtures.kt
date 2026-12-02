@@ -363,3 +363,21 @@ internal fun useCase(
         analysisBudget = analysisBudget,
         judge = judge,
     )
+
+/**
+ * 거르기의 **꼴** — 갈래 이름과, `Narrowed` 면 절마다 (정렬한 낱말, 정렬한 칸). 유도는 매번 **새
+ * 값**을 짓고 `CandidatePrefilter` 는 data class 가 **아니므로**(생성자 폐쇄가 이 slice 의 요점이고
+ * `copy()` 가 생기면 그 폐쇄가 폐쇄가 아니다) 인스턴스로 비교할 수 없다. 그래서 값으로 비교할 수
+ * 있는 문면을 만든다.
+ */
+internal fun CandidatePrefilter?.shapeOf(): String =
+    when (this) {
+        null -> "(없음)"
+        is CandidatePrefilter.FullScan -> "FullScan"
+        is CandidatePrefilter.AdmitsNothing -> "AdmitsNothing"
+        is CandidatePrefilter.Narrowed ->
+            "Narrowed" +
+                clauses.joinToString(prefix = "[", postfix = "]") { clause ->
+                    clause.terms.sorted().toString() + clause.sources.sorted().toString()
+                }
+    }
