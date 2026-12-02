@@ -179,6 +179,10 @@ ORIG=("$@")
 shim_pg_restore() {
   shim_list=0
   for a in "$@"; do case "$a" in --list) shim_list=1 ;; esac; done
+  # **stderr 를 낸다**(verifier r3 L-a). 앞 판의 가짜는 stderr 에 한 줄도 쓰지 않아 래퍼가 그것을
+  # **보존하는지**(cr r2 L-4) 재는 자리가 없었다 — 두 리다이렉션을 `/dev/null` 로 되돌린 변이가
+  # 초록이었다. 비어 있으면 앞 판 그대로 아무것도 쓰지 않는다.
+  [ -z "${SHIM_PG_RESTORE_ERR:-}" ] || printf '%s\n' "$SHIM_PG_RESTORE_ERR" >&2
   if [ "$shim_list" = 1 ]; then
     [ -z "${SHIM_PG_RESTORE_RC:-}" ] || exit "${SHIM_PG_RESTORE_RC}"
     [ -n "${SHIM_PG_RESTORE_EMPTY:-}" ] || printf ';\n; Archive created at 2026-12-02\n215; TABLE DATA public account bidvector\n'
@@ -587,7 +591,7 @@ export SHIM_COMPOSE_PS_ID="" SHIM_PG_RUNNING="" SHIM_PG_OK="" SHIM_PG_USER="" SH
 export SHIM_PG_TABLES="" SHIM_PG_ROWS="" SHIM_PG_RESTORE_RC="" SHIM_PG_RESTORE_EMPTY=""
 export SHIM_PG_RESTORE_FULL_RC=""
 export SHIM_TYPED_INSPECT_RC="" SHIM_INSPECT_IMAGE="" SHIM_INSPECT_LABEL=""
-export SHIM_LABELS_RC="" SHIM_LABELS_JSON="" SHIM_RM_RC=""
+export SHIM_LABELS_RC="" SHIM_LABELS_JSON="" SHIM_RM_RC="" SHIM_PG_RESTORE_ERR=""
 export SHIM_IMAGE_INSPECT_RC="" SHIM_LABEL_INSPECT_RC="" SHIM_PS_LABEL_HIT="" SHIM_COMPOSE_PS_ALL_ONLY=""
 export SHIM_DOCKER_ROOT="" SHIM_COPY_RUNNING=""
 # `_run` 과 `: > "$SHIM_LOG"` 자리마다 차례도 되감는다 — 그 둘을 한 함수로 묶는다.
@@ -3464,6 +3468,14 @@ echo "== M17/17J 정기 백업 래퍼 — 인자 · 전제 · 종료 코드 · �
 # 심링크 아래에서도 가짜 트리를 가리킨다 — 실측).
 #
 # **지우는 것은 `$T` 하나다** — 그래서 ⓒ 의 창이 구조적으로 사라진다.
+# **불변식**(code-review r3 ⓐ): 이 검사가 **진짜** 잠금 자리(`/run/lock/bidvector-v2/`)에 만드는
+# 파일은 **PID 로 고유한 자기 것뿐**이고(`prod.<프로젝트>-<pid>.lock` 꼴 · `_prod_project_lock` 이
+# 만든다) **공유 고정 이름은 하나도 만들지 않는다**. 백업·복원 점검이 쓰는 배제 잠금처럼 고정 이름을
+# 쓰는 자리는 전부 아래 `GUARD_LOCK_DIR` 로 간다. 새 잠금을 더하는 사람은 그 둘 가운데 어느 쪽인지
+# 먼저 정해야 한다 — 「고정 이름 하나쯤」이 앞 판의 결함이었다(그 판은 공유 이름 둘을 run 마다 남겼다).
+# **그 불변식을 단언으로 세우지 않는다**: 그 자리의 `bv-guards-check-*` 를 세면 **동시에 도는 다른
+# 가드 run 의 자기 파일**이 걸린다(verifier r3 실측 — 다섯 다 살아 있는 run 의 것이었다). 계수로는
+# 「남이 남긴 것」과 「남이 지금 쓰는 것」이 갈리지 않으므로 그 단언은 거짓 양성을 낸다.
 GUARD_LOCK_DIR="$T/lock"
 install -d -m 0700 "$GUARD_LOCK_DIR" || _die "가드 전용 잠금 자리를 만들지 못했다 — 판정 불가" 2
 _mk_fake_tree() { # <트리 경로> <심링크로 둘 tools 파일…>
@@ -3477,6 +3489,12 @@ _mk_fake_tree() { # <트리 경로> <심링크로 둘 tools 파일…>
     ln -sfn "$REPO_ROOT/docker/$f" "$tree/docker/$f" || _die "가짜 트리에 docker/${f} 를 걸지 못했다 — 판정 불가" 2
   done
   # **사본은 `prod-env.sh` 하나이고 바뀐 줄도 하나다.**
+  # **리다이렉션 앞에 그 자리를 비운다**(code-review r3 L-3). 지금 두 call site 는 `prod-env.sh` 를
+  # `$@` 에 넣지 않으므로 그 경로에 심링크가 걸리지 않는다 — 그러나 누가 그 이름을 `$@` 에 더하는 날
+  # 심링크가 **먼저** 걸리고 `>` 가 그 링크를 따라가 **저장소의 `tools/prod-env.sh` 를 덮어쓴다**.
+  # 뒤의 `diff` 등식은 그때 0 줄을 보고 판정 불가로 서지만 그것은 **이미 덮어쓴 뒤**다. 이 slice 의
+  # 계약은 그 파일 diff 0(D-7)이고, 가드는 CI 와 여러 레인에서 수시로 돈다.
+  rm -f "$tree/tools/prod-env.sh"
   sed "s|^BIDVECTOR_PROD_LOCK_DIR=.*|BIDVECTOR_PROD_LOCK_DIR=${GUARD_LOCK_DIR}|" \
     "$REPO_ROOT/tools/prod-env.sh" > "$tree/tools/prod-env.sh" \
     || _die "가짜 트리의 prod-env.sh 사본을 만들지 못했다 — 판정 불가" 2
@@ -4095,12 +4113,46 @@ for bk_start_rc in 125 126 127; do
   _expect_no_text '손상됐' "백업 — 기동 실패를 **손상**으로 부르지 않는다(종료 ${bk_start_rc})"
 done
 unset bk_start_rc
+# **전수 읽기 걸음에도 같은 가름이 있다**(verifier r3 M-b). 앞 판의 루프는 `--list` 걸음만 움직여,
+# 둘째 걸음의 `_bk_read_guard` 를 **지운** 변이(M4)가 초록이었다. 같은 셋을 그 걸음에서 다시 잰다 —
+# `--list` 는 성하고 전수 읽기만 기동에 실패하는 꼴이다.
+for bk_start_rc in 125 126 127; do
+  _bk_reset
+  _bk_bundle 20261201T064000-scheduled 1000 2
+  SHIM_DATE_FIXED=20261202T133000 SHIM_PG_RESTORE_FULL_RC="$bk_start_rc" _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+  _expect_rc 3 "백업 — **전수 읽기** 걸음의 도구가 뜨지 않으면(종료 ${bk_start_rc}) 3 이다(9 가 아니다)"
+  _expect_text 'pg_restore -f /dev/null' "백업 — 그 거절이 **둘째 걸음**의 것이다(첫 걸음과 가른다)"
+  _expect_no_text '손상됐' "백업 — 그 기동 실패를 손상으로 부르지 않는다(종료 ${bk_start_rc})"
+done
+unset bk_start_rc
 # **그 셋 밖의 종료는 그대로 `9`** — 음성 대조다(위 셋이 「기동 축」임을 이 쌍이 센다).
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
 SHIM_DATE_FIXED=20261202T131000 SHIM_PG_RESTORE_RC=1 _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
 _expect_rc 9 "백업 — 기동은 됐고 읽기가 어긋나면 **9** 다(음성 대조)"
 _expect_no_text '뜨지 않았다' "백업 — 그 거절은 기동 축이 아니다"
+# **보존한 stderr 이 문면에 실린다**(verifier r3 L-a). 앞 판은 그 축이 무증인이었다 — 가짜가 stderr 에
+# 한 줄도 쓰지 않아서, 두 리다이렉션을 `/dev/null` 로 되돌린 변이(M1)가 초록이었다. 이제 가짜가
+# 고유한 문자열을 stderr 로 내고, 두 걸음 **각각**에서 그것이 래퍼의 문면에 실리는지 잰다.
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+SHIM_DATE_FIXED=20261202T134000 SHIM_PG_RESTORE_ERR='bk-stderr-anchor-list' SHIM_PG_RESTORE_RC=1 \
+  _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+_expect_rc 9 "백업 — 첫 걸음이 어긋나면 9 다(stderr 축의 틀)"
+_expect_text 'bk-stderr-anchor-list' "백업 — **첫 걸음의 stderr** 이 문면에 실린다(사유를 지우지 않는다)"
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+SHIM_DATE_FIXED=20261202T134100 SHIM_PG_RESTORE_ERR='bk-stderr-anchor-full' SHIM_PG_RESTORE_FULL_RC=1 \
+  _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+_expect_rc 9 "백업 — 전수 읽기가 어긋나면 9 다(stderr 축의 틀)"
+_expect_text 'bk-stderr-anchor-full' "백업 — **둘째 걸음의 stderr** 이 문면에 실린다(두 자리를 따로 센다)"
+# **음성 대조** — 성공 run 은 그 앵커를 문면에 담지 않는다(위 둘이 실패 문면의 것임을 센다).
+_bk_reset
+_bk_bundle 20261201T064000-scheduled 1000 2
+SHIM_DATE_FIXED=20261202T134200 SHIM_PG_RESTORE_ERR='bk-stderr-anchor-ok' _bk_live _run "$BK_SH" "${BK_ARGS[@]}"
+_expect_rc 0 "백업 — stderr 이 있어도 종료가 0 이면 선다(경고를 실패로 읽지 않는다)"
+_expect_no_text 'bk-stderr-anchor-ok' "백업 — 성공 run 의 표지 줄은 그 stderr 을 담지 않는다(음성 대조)"
+
 # **라벨과 상한이 `docker run` 인자에 실제로 실린다** — 문면이 아니라 가짜의 로그로 센다.
 _bk_reset
 _bk_bundle 20261201T064000-scheduled 1000 2
@@ -4400,6 +4452,20 @@ RC_IMAGE="$RC_PIN" RC_LABEL_RC="" SHIM_LABELS_RC=1 _rc_run
 _expect_rc 9 "복원 점검 — 이름을 쥔 컨테이너가 **있는데 라벨을 읽지 못하면** 9 다(지나가지 않는다)"
 _expect_text '라벨을 읽지 못했다' "복원 점검 — 그 거절이 **라벨 조회 실패** 축의 것이다"
 _expect_no_log 'docker rm' "복원 점검 — 그 갈래는 아무것도 지우지 않는다"
+# **다른 라벨만 있는 객체**(verifier r3 M-a). 앞 판의 가짜는 라벨 없는 컨테이너를 `null` 로만 냈고
+# 진짜 「남의 컨테이너」는 대개 **다른 키가 든 객체**다(compose 라벨 등). 그 갈래는 **파괴 경로**다 —
+# 결측 기본값을 빈 문자열이 아닌 값으로 바꾼 변이(M5)가 1313/0 **초록**이면서 같은 입력에서
+# `docker rm -f -v` 를 **한 번 치고 진행**했다. 두 꼴(다른 키만 · 빈 객체)을 함께 잰다.
+for rc_lbl_json in '{"com.docker.compose.project":"someone"}' '{}' '{"a":"1","b":"2"}'; do
+  RC_IMAGE="$RC_PIN" RC_LABEL_RC="" SHIM_LABELS_JSON="$rc_lbl_json" _rc_run
+  _expect_rc 9 "복원 점검 — 라벨 객체에 **리허설 키가 없으면** 9 다(남의 것이다 · ${rc_lbl_json})"
+  _expect_no_log 'docker rm' "복원 점검 — 그 갈래는 **아무것도 지우지 않는다**(${rc_lbl_json})"
+  _expect_text '리허설 라벨이 없는' "복원 점검 — 그 거절이 라벨 **부재** 축의 것이다(${rc_lbl_json})"
+done
+unset rc_lbl_json
+# **음성 대조** — 같은 자리에 리허설 키가 **있으면** 치우고 진행한다(위 셋이 「키 부재」 축임을 센다).
+RC_IMAGE="$RC_PIN" RC_LABEL_RC="" SHIM_LABELS_JSON='{"a":"1","bidvector.rehearsal":"restore-check-20261201T000000-1"}' _rc_run
+_expect_log 'docker rm -f -v bv-restore-check' "복원 점검 — 같은 객체에 리허설 키가 **있으면** 치운다(음성 대조)"
 # **치우려 했는데 실패하고 아직 있다** — 그때만 선다(code-review r2 L-3).
 RC_IMAGE="$RC_PIN" RC_LABEL_RC="" RC_LABEL='restore-check-20261201T000000-1' SHIM_RM_RC=1 _rc_run
 _expect_rc 3 "복원 점검 — 잔존을 치우지 못하고 **아직 있으면** 3 이다"
