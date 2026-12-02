@@ -84,14 +84,24 @@ RUN go build -trimpath -ldflags='-s -w' -tags=nobadger,nomysql,nopgx -o /out/cad
 # ---- runtime ----
 # 런타임 베이스는 공식 caddy 이미지와 같은 alpine 판이고(공식 2.11.7 = alpine 3.23.7), 공식 이미지의 런타임
 # 단계를 그대로 옮긴다 — 같은 패키지 넷(`ca-certificates curl libcap mailcap`), 같은 `XDG_*`·`WORKDIR`·
-# `EXPOSE`, 같은 `setcap`. 다른 것은 바이너리의 출처(위 stage)와 아래 **하한 셋**이다.
+# `EXPOSE`, 같은 `setcap`. 다른 것은 바이너리의 출처(위 stage)와 아래 **하한 다섯**이다.
 #
-# 하한 셋(`curl`·`libcurl` ≥ 8.23.0-r0, `brotli-libs` ≥ 1.2.1-r0) — compose healthcheck 가 쓰는 `curl` 과
-# 그 의존이 취약점 게이트의 차단 후보였다(CVE-2026-92392 · CVE-2026-111497). 패키지는 공식 이미지처럼
-# 빌드 시점의 alpine v3.23 index 에서 온다(정확 판 고정이 아니다 — 정확 고정은 alpine 이 옛 판을 index
-# 에서 빼는 날 모든 빌드를 붉힌다). 하한은 그 index 가 고친 판보다 낮은 것을 주면 빌드를 멈춘다.
-# 하한을 건 패키지는 **제약형 한 번만** 적는다 — 무제약 `curl` 을 함께 적으면 인자 순서에 따라 apk 가
-# 하한을 조용히 무시한다(검토 실측: `'curl>=99' curl` 순서면 exit 0).
+# 하한 다섯(`curl`·`libcurl` ≥ 8.23.0-r0, `brotli-libs` ≥ 1.2.1-r0, `libcrypto3`·`libssl3` ≥ 3.5.10-r0) —
+# compose healthcheck 가 쓰는 `curl` 과 그 의존이 취약점 게이트의 차단 후보였다(CVE-2026-92392 ·
+# CVE-2026-111497). 패키지는 공식 이미지처럼 빌드 시점의 alpine v3.23 index 에서 온다(정확 판 고정이
+# 아니다 — 정확 고정은 alpine 이 옛 판을 index 에서 빼는 날 모든 빌드를 붉힌다). 하한은 그 index 가
+# 고친 판보다 낮은 것을 주면 빌드를 멈춘다. 하한을 건 패키지는 **제약형 한 번만** 적는다 — 무제약
+# `curl` 을 함께 적으면 인자 순서에 따라 apk 가 하한을 조용히 무시한다(검토 실측: `'curl>=99' curl`
+# 순서면 exit 0).
+#
+# chore(2026-12-02) — `CVE-2026-107494`·`CVE-2026-124709`(둘 다 HIGH, `libcrypto3`·`libssl3` 3.5.9-r0)가
+# 이 변경과 무관한 vuln DB 갱신으로 잡혀 main 의 `container` job 이 web·proxy 두 이미지에서 붉었다.
+# **베이스 상향은 닫는 것이 0 이다**(실측) — 같은 태그의 최신 index 는 아래 핀과 **같은** 다이제스트이고,
+# 새 point release `alpine:3.23.8` 도 둘이 3.5.9-r0 그대로다. 수정판 **3.5.10-r0** 은 이 핀이 보는
+# `v3.23/main` index 에 있으므로 하한 둘만 더한다 — 베이스 핀을 건드리지 않아 위생 정책 다이제스트·
+# 배포판 선언이 함께 움직이지 않고 allowlist 등재 0 을 유지한다. OS 패키지 건이다(위 stage 가 굽는
+# Caddy 바이너리의 gobinary finding 이 아니다 — 그 stage 는 최종 이미지에 실리지 않아 스캔 대상 밖이다).
+# 실측은 `reports/evidence/chore/cve-openssl-alpine-20261202/`.
 #
 # 라벨은 **보조 정보**다(D-6C-9) — 손으로 적는 자유 텍스트라 `FROM` 과 아무 것도 묶지 않는다. 구속력
 # 있는 베이스 고정은 다이제스트 자신이다.
@@ -101,7 +111,8 @@ LABEL org.bidvector.baseimage="alpine:3.23.7@sha256:ff7f0c727dd796aa36787bfcd9a6
 LABEL org.bidvector.caddy="v2.11.7 self-built (docker/caddy/go.mod)"
 
 RUN apk add --no-cache ca-certificates libcap mailcap \
-        'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'brotli-libs>=1.2.1-r0'
+        'curl>=8.23.0-r0' 'libcurl>=8.23.0-r0' 'brotli-libs>=1.2.1-r0' \
+        'libcrypto3>=3.5.10-r0' 'libssl3>=3.5.10-r0'
 
 # 바이너리 복사와 `setcap` 을 **한 layer** 에서 한다 — `COPY` 뒤 별도 `RUN setcap` 은 xattr 하나 때문에
 # 바이너리 전체를 새 layer 에 한 번 더 싣는다(실측 이미지 크기 2배).
