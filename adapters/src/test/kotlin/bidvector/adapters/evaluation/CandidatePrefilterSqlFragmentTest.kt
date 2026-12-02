@@ -37,11 +37,23 @@ class CandidatePrefilterSqlFragmentTest {
         fragment.expression.count { it == '?' } shouldBe 2
     }
 
-    /** 전건과 「아무 행도 없음」은 식이 상수라 자리가 0 이다 — 그 쪽도 등식 안이다. */
+    /**
+     * 전건과 「아무 행도 없음」은 식이 상수라 자리가 0 이다 — 그 쪽도 등식 안이다.
+     *
+     * **식까지 단언한다**(cr r3 L-1). `termArrays` 가 비었다는 사실은 **두 갈래에서 모두** 참이라
+     * 그것만 보면, `unnarrowedStrategy()` 가 어떤 사유로든 전건을 그만 내는 날 이 test 는 초록인 채
+     * **한 갈래만** 덮는다(공허가 아니라 반쪽이 되는 꼴). 상수 둘은 SQL 문면에 그대로 보간되므로
+     * 함께 잠그는 이득도 있다.
+     */
     @Test
-    fun `전건과 아무 행도 없음은 자리가 없다`() {
-        CandidatePrefilterSql.fragmentFor(candidatePrefilterFor(unnarrowedStrategy())).termArrays.shouldBeEmpty()
-        CandidatePrefilterSql.fragmentFor(candidatePrefilterFor(strategyOf(StrategyDraft()))).termArrays.shouldBeEmpty()
+    fun `전건과 아무 행도 없음은 자리가 없고 식이 상수다`() {
+        val fullScan = CandidatePrefilterSql.fragmentFor(candidatePrefilterFor(unnarrowedStrategy()))
+        fullScan.termArrays.shouldBeEmpty()
+        fullScan.expression shouldBe "true"
+
+        val admitsNothing = CandidatePrefilterSql.fragmentFor(candidatePrefilterFor(strategyOf(StrategyDraft())))
+        admitsNothing.termArrays.shouldBeEmpty()
+        admitsNothing.expression shouldBe "false"
     }
 
     /**
