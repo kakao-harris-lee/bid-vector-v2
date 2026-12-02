@@ -604,6 +604,10 @@ else echo "리허설 라벨이 없다 — 또는 그 이름의 컨테이너가 �
 | **3,000**(2026-12-01 14:24 **이전**의 운영 설정) | **exit 2 · `CandidateCapExceededException`** · 7.7 초 · accounts=0 skipped=1 failed=1 |
 | **20,000**(그 뒤의 운영 설정 — **임시 처방**) | **exit 0** · 5.7 초 · accounts=1 · candidates=3,856 · reached=373 · notReached=3,483 · bidNow=0 |
 
+**위 두 줄은 M17/17B **이전**의 마침 줄 꼴이다** — 그 뒤 줄에 `scanned=`(좁히기 전 수)가
+**더해졌고** `candidates=` 는 **좁힌 뒤**의 수가 됐다. 이 표의 수는 그 run 이 실제로 찍은 것이라 그대로
+두지만, 오늘 줄과 칸 수가 다르다는 것은 적어 둔다(기존 칸의 이름·순서는 바뀌지 않았다).
+
 **후보 상한은 복원본에 실리지 않는다 — `prod.env` 의 값이다.** 그래서 위 두 줄의 상한은 **리허설이 인자로
 준 것**이고, 복원 사본이 재현하는 것은 **백업 시점의 DB** 뿐이다. 이 표가 재는 것은 「복원했더니 평가가
 터졌다」가 아니라 **「그 DB 의 후보에 상한이 얼마면 서는가」**를 두 점으로 잰 것이다(그 DB 의 후보는 3,856).
@@ -1720,6 +1724,7 @@ journalctl -u bidvector-evaluation-commit  --since -2d | grep -c '돌고 있다'
 
 | 무엇 | 어디서 | 왜 |
 |---|---|---|
+| 마침 줄의 `scanned` · `candidates` | `evaluation-commit finished …` | **M17/17B 가 더한 칸**(`scanned`)이 모집단이고 `candidates` 가 사전 거르기를 지난 수다. 상한이 무는 것은 뒤쪽이다 — 둘의 비가 그 계정의 조건이 얼마나 좁히는지이고, 둘이 가까우면 좁히지 못하는 설정 꼴이다(§14.5 ⑤ 의 사유 표) |
 | 마침 줄의 `accounts` · `skipped` · `failed` · `deferred` | `evaluation-commit finished …` | 넷은 청중과 닫힌다. `deferred` 가 0 이 아니면 상한 50 이 실제로 물리고 있다는 뜻이고, 그때 비로소 회전의 한 바퀴(`K-50+1` 달력일)가 **운영의 수**가 된다 |
 | 멈춤 줄의 유무와 `cause=` | `evaluation-commit stopped cause=…` | **ⓑ 의 핵심.** `failed=1` 은 DB 장애와 **배포 중 SIGTERM** 에서 같은 값이다 — 둘을 가르는 정보는 `cause=interrupted` 줄 하나뿐이다. 경보 술어는 「`failed>0` **이고** 그 줄이 없다」여야 한다 |
 | run 하나의 벽시계 시간 | `journalctl -u bidvector-evaluation-commit` 의 run 시작·끝 | **ⓒ 의 입력.** 오늘 ML 은 `UnavailableMlAnalysis` 에 고정돼 실비가 0 에 가깝다 — 그 수는 **ML 배선이 서기 전의 바닥값**이고, 바닥값조차 5 분을 넘기면 §13.3 의 간격이 먼저 틀린 것이다 |
