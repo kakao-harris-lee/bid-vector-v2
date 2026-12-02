@@ -53,13 +53,33 @@ internal object Sql {
      * `cap + 1`을 넘겨 절삭 여부를 판단한다(D-6F2-4, 조용한 절삭이 아니다). 정렬은
      * 결정적이다(D-6F2-5) — `analysisBudget`이 이 순서 그대로 앞에서부터 쓴다.
      */
-    const val SELECT_OPEN_CANDIDATES =
+    const val OPEN_CANDIDATE_PREDICATE = "status = ANY(?) AND deadline_at > ?"
+
+    /**
+     * **M17/17B — 좁히기 전 수와 좁힌 뒤 목록을 한 문에서 낸다**(E-5). 사전 거르기 식
+     * ([keptExpression] 이 조립한다)이 안쪽 `WHERE` 에 들어가 **좁힌 행만 전송**되고, 바깥의
+     * 계수는 거르기 **앞**의 모집단을 센다.
+     *
+     * `LEFT JOIN LATERAL … ON true` 인 것이 요점이다 — 좁힌 결과가 **0 행일 때도** 계수 한 줄이
+     * 나와야 한다. 그 줄은 `notice_number IS NULL` 로 알아보고(복원하지 않는다), 그래야 제안
+     * 목록이 「열린 공고가 없다」와 「조건에 맞는 공고가 없다」를 가른다(E-6). 안쪽을 `WHERE` 에
+     * 두지 않고 `kept` 를 뽑아 바깥에서 거르는 꼴로 쓰면 좁힌 행 밖까지 전송되고, 반대로 계수를
+     * 별 문으로 돌리면 두 수가 **다른 스냅숏**에서 온다(E-5 가 금한다).
+     *
+     * 모집단 술어([OPEN_CANDIDATE_PREDICATE])는 두 자리에 **같은 문자열**로 들어간다 — 한쪽만
+     * 고치면 계수와 목록의 모집단이 갈리므로 상수 하나를 두 번 보간한다.
+     */
+    fun selectOpenCandidates(keptExpression: String): String =
         """
-        SELECT notice_number, notice_round, $NOTICE_COLUMNS
-        FROM notice
-        WHERE status = ANY(?) AND deadline_at > ?
-        ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
-        LIMIT ?
+        SELECT total.scanned, kept.*
+        FROM (SELECT count(*) AS scanned FROM notice WHERE $OPEN_CANDIDATE_PREDICATE) AS total
+        LEFT JOIN LATERAL (
+            SELECT notice_number, notice_round, $NOTICE_COLUMNS
+            FROM notice
+            WHERE $OPEN_CANDIDATE_PREDICATE AND ($keptExpression)
+            ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
+            LIMIT ?
+        ) AS kept ON true
         """
 
     const val INSERT_NOTICE =

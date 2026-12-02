@@ -117,13 +117,20 @@ class EvaluateCandidatesUseCase internal constructor(
      * 이 자리부터 그래야 취소 전파가 끊기지 않는다. 후보 순회는 여전히 순차다(`mapIndexed`,
      * 병렬화는 이 slice 밖).
      */
-    suspend fun evaluate(): List<CandidateEvaluation> {
+    suspend fun evaluate(): CandidateEvaluations {
         val strategy = strategies.load(account)
-        val candidates = candidateSource.openCandidates()
+        // **사전 거르기는 전략에서 유도한다**(M17/17B E-1) — 전략을 읽는 자리는 여전히 이 한 줄
+        // 위이고(결정 4), 그래서 거르기와 정밀 판정이 **같은 개정**을 본다. 스캔을 호출부로
+        // 끌어내면 호출부가 거르기를 만들 전략을 또 읽어 그 등식이 깨진다.
+        val scan = candidateSource.openCandidates(candidatePrefilterFor(strategy))
         val capacitySnapshot = capacity.snapshot()
-        return candidates.mapIndexed { index, notice ->
-            evaluateOne(index, notice, strategy, capacitySnapshot)
-        }
+        return CandidateEvaluations(
+            scanned = scan.scanned,
+            evaluations =
+                scan.candidates.mapIndexed { index, notice ->
+                    evaluateOne(index, notice, strategy, capacitySnapshot)
+                },
+        )
     }
 
     private suspend fun evaluateOne(
