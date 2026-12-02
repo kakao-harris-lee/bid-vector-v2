@@ -123,13 +123,7 @@ _REJECTED_TYPE_BY_ENV_KEY = {
 def test_preload_malformed_yaml_in_any_of_four_policies_does_not_raise(
     tmp_path: Path, policy_env_key: str
 ) -> None:
-    """H-1(잔존) — `load_serving_policy`는 이미 고쳐졌지만 같은
-    `_preload`가 `load_inference_policy`(범위 밖, `inference/policy.py`)를 무방비로
-    불러 문법 깨진 inference YAML 에서 `yaml.parser.ParserError`가 그대로 새 나가면
-    `app.server.run()`이 처리되지 않은 예외로 죽는다. training·evaluation·serving
-    세 로더는 이미 `yaml.YAMLError`를 잡는다 — 이 test 는 정책 넷 전부를 한 번에
-    회귀로 지킨다(호출부 `_preload`에서 inference 만 별도로 정규화, 로더 자체는
-    범위 밖이라 고치지 않는다)."""
+    """네 정책 로더 모두 YAML 문법 오류를 예외 대신 거부 값으로 돌려준다."""
     rejected_type = {
         "inference": InferencePolicyRejected,
         "training": TrainingPolicyRejected,

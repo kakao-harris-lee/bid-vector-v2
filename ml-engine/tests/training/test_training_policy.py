@@ -60,10 +60,7 @@ def test_training_policy_direct_construction_enforces_invariant() -> None:
 def test_load_training_policy_malformed_yaml_syntax_is_rejected(
     tmp_path: Path,
 ) -> None:
-    """HIGH-2 — 문법이 깨진 YAML(닫히지 않은 flow sequence)은
-    5A `load_policy`의 `yaml.safe_load`가 `yaml.YAMLError`를 던지는데,
-    `except (PolicyError, OSError)`만으로는 그것을 잡지 못해 예외가 그대로 전파될 수
-    있다(계약 위반 — "실패는 결과 타입, 예외 아님"). 지금은 결과 타입으로 옮겨진다."""
+    """뿌리 로더가 정규화한 YAML 문법 오류를 결과 타입으로 돌려준다."""
     path = tmp_path / "policy.yaml"
     path.write_text("version: training-v1\nmin_training_rows: [1, 2\n")
     result = load_training_policy(path)

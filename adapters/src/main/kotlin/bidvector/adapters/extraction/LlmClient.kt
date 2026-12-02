@@ -1,5 +1,6 @@
 package bidvector.adapters.extraction
 
+import com.fasterxml.jackson.databind.ObjectMapper
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -128,15 +129,18 @@ class LlmCredential private constructor(
     }
 }
 
-/** 요청 본문 렌더링 — 최소 JSON 조립(새 JSON 라이브러리 없이, 3B `KonepsJson` 원칙과 같은 이유). */
 private object LlmRequestBody {
+    private val mapper = ObjectMapper()
+
     fun render(
         model: ModelId,
         request: LlmRequest,
-    ): String {
-        val prompt = escape(request.promptText + "\n\n" + request.chunkText)
-        return """{"model":"${escape(model.value)}","max_tokens":${request.maxTokens},"input":"$prompt"}"""
-    }
-
-    private fun escape(text: String): String = text.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+    ): String =
+        mapper.writeValueAsString(
+            mapOf(
+                "model" to model.value,
+                "max_tokens" to request.maxTokens,
+                "input" to request.promptText + "\n\n" + request.chunkText,
+            ),
+        )
 }

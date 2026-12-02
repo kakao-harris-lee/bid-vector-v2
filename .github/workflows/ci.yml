@@ -111,6 +111,9 @@ jobs:
         with:
           version: "0.9.22"
 
+      - name: 다언어 중복 증가 방지
+        run: python3 tools/duplication-ratchet.py
+
       # M7/7A(code-review r1 F-3) — S-20 이 이제 web 레인 전건(`npm ci` → … → Playwright
       # 스모크)까지 돈다. 그 job 에 Node 툴체인이 없으면 러너 이미지의 Node 로 돌아 **같은
       # 게이트를 두 다른 툴체인에서 재는** 상태가 되고(ADR 0011 D-1 「Node 는 web/.nvmrc 가

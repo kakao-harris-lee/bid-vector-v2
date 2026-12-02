@@ -1,0 +1,20 @@
+[limits.cpd]
+adapters = 160
+app = 132
+bidding = 0
+decision = 12
+procurement = 10
+qualification = 3
+settlement = 0
+shared-kernel = 1
+strategy = 0
+workflow = 38
+
+[limits.python]
+function_bodies = 1
+
+[limits.shell]
+repeated_blocks = 5
+
+[limits.web]
+repeated_tokens = 0

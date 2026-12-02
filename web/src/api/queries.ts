@@ -67,6 +67,13 @@ function raise(status: number, error: unknown): never {
   throw new ApiError(status, code);
 }
 
+function requiredData<Data>(result: { readonly data: Data | undefined; readonly error: unknown; readonly response: Response }): Data {
+  if (result.data === undefined) {
+    raise(result.response.status, result.error);
+  }
+  return result.data;
+}
+
 /**
  * 경로 칸의 건 id — **계약이 `type: string` 으로 선언한다**(`components.parameters.BidCaseId`)
  * 반면 본문의 `BidCase.caseId` 는 int64 다. 공개 인자는 본문 쪽(number)에 맞추고 경로에 넣는
@@ -209,11 +216,8 @@ export async function signOut(): Promise<void> {
 
 export async function searchNotices(query: NoticeSearchQuery): Promise<Listed<NoticeSummary, NoticesResultState>> {
   const { data, error, response } = await apiClient.GET('/api/notices', { params: { query } });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
   return {
-    rows: data,
+    rows: requiredData({ data, error, response }),
     total: headerNumber(response, 'X-Total-Count'),
     resultState: headerState<NoticesResultState>(response, 'X-Result-State'),
   };
@@ -221,11 +225,8 @@ export async function searchNotices(query: NoticeSearchQuery): Promise<Listed<No
 
 export async function listSuggestions(): Promise<Listed<SuggestedNotice, SuggestionsResultState>> {
   const { data, error, response } = await apiClient.GET('/api/suggestions');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
   return {
-    rows: data,
+    rows: requiredData({ data, error, response }),
     total: headerNumber(response, 'X-Total-Count'),
     resultState: headerState<SuggestionsResultState>(response, 'X-Result-State'),
   };
@@ -233,38 +234,26 @@ export async function listSuggestions(): Promise<Listed<SuggestedNotice, Suggest
 
 export async function listBidCases(kind: BidCase['bidKind']): Promise<readonly BidCase[]> {
   const { data, error, response } = await apiClient.GET('/api/bid-cases', { params: { query: { kind } } });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function addBidCase(body: components['schemas']['AddBidCaseRequest']): Promise<BidCase> {
   const { data, error, response } = await apiClient.POST('/api/bid-cases', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function requestBidPrice(
   body: components['schemas']['BidPriceRequestBody'],
 ): Promise<BidPriceRequestResponse> {
   const { data, error, response } = await apiClient.POST('/api/bid-price-requests', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function readTimeline(caseId: number): Promise<readonly BidTimelineEntry[]> {
   const { data, error, response } = await apiClient.GET('/api/bid-cases/{caseId}/timeline', {
     params: { path: { caseId: pathCaseId(caseId) } },
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function draftBid(
@@ -275,10 +264,7 @@ export async function draftBid(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function recordBid(
@@ -289,10 +275,7 @@ export async function recordBid(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /* ── 건을 내려놓는 셋(M13/13D) ────────────────────────────────────────────────
@@ -312,10 +295,7 @@ export async function deferCase(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function resumeCase(caseId: number): Promise<BidCase> {
@@ -323,10 +303,7 @@ export async function resumeCase(caseId: number): Promise<BidCase> {
   const { data, error, response } = await apiClient.POST('/api/bid-cases/{caseId}/resume', {
     params: { path: { caseId: pathCaseId(caseId) } },
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /**
@@ -341,10 +318,7 @@ export async function skipCase(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /* ── 화면 D 내 입찰함의 생애주기 전이 넷(M7/7E-2) ──────────────────────────────
@@ -360,10 +334,7 @@ export async function awaitOpening(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function recordOpening(
@@ -374,10 +345,7 @@ export async function recordOpening(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function enterQualificationReview(
@@ -388,10 +356,7 @@ export async function enterQualificationReview(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function recordOutcome(
@@ -402,10 +367,7 @@ export async function recordOutcome(
     params: { path: { caseId: pathCaseId(caseId) } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /* ── 설정: 전략과 편집 세션(M7/7E-2) ──────────────────────────────────────────
@@ -415,10 +377,7 @@ export async function recordOutcome(
 
 export async function readStrategy(): Promise<StrategyReadResponse> {
   const { data, error, response } = await apiClient.GET('/api/strategy');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function beginEditSession(
@@ -426,10 +385,7 @@ export async function beginEditSession(
 ): Promise<EditSessionResponse> {
   // 세션 id 는 **서버가 만든다**(계약 C-3) — 화면이 id 를 고르는 자리가 없다.
   const { data, error, response } = await apiClient.POST('/api/strategy/edit-sessions', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /**
@@ -441,10 +397,7 @@ export async function readEditSession(sessionId: string): Promise<EditSessionRes
   const { data, error, response } = await apiClient.GET('/api/strategy/edit-sessions/{sessionId}', {
     params: { path: { sessionId } },
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function provideEditSessionValue(
@@ -455,10 +408,7 @@ export async function provideEditSessionValue(
     params: { path: { sessionId } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function confirmEditSession(
@@ -469,10 +419,7 @@ export async function confirmEditSession(
     params: { path: { sessionId } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function requestEditSessionEdit(
@@ -483,10 +430,7 @@ export async function requestEditSessionEdit(
     params: { path: { sessionId } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function cancelEditSession(
@@ -497,10 +441,7 @@ export async function cancelEditSession(
     params: { path: { sessionId } },
     body,
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /* ── 설정: 프로필(M7/7E-2) ────────────────────────────────────────────────────
@@ -509,58 +450,40 @@ export async function cancelEditSession(
 
 export async function readProfile(): Promise<Profile> {
   const { data, error, response } = await apiClient.GET('/api/profile');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function replaceQualificationFacts(
   body: components['schemas']['QualificationFactsRequest'],
 ): Promise<Profile> {
   const { data, error, response } = await apiClient.POST('/api/profile/qualification-facts', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function replaceBusinessDetails(
   body: components['schemas']['BusinessDetailsRequest'],
 ): Promise<Profile> {
   const { data, error, response } = await apiClient.POST('/api/profile/business-details', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function listConstructionCapacities(): Promise<readonly ConstructionCapacity[]> {
   const { data, error, response } = await apiClient.GET('/api/profile/construction-capacities');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function upsertConstructionCapacity(
   body: components['schemas']['ConstructionCapacityRequest'],
 ): Promise<readonly ConstructionCapacity[]> {
   const { data, error, response } = await apiClient.POST('/api/profile/construction-capacities', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 export async function removeConstructionCapacity(
   body: components['schemas']['RemoveConstructionCapacityRequest'],
 ): Promise<readonly ConstructionCapacity[]> {
   const { data, error, response } = await apiClient.POST('/api/profile/construction-capacities/remove', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /**
@@ -569,10 +492,7 @@ export async function removeConstructionCapacity(
  */
 export async function readOnboardingChecklist(): Promise<OnboardingChecklist> {
   const { data, error, response } = await apiClient.GET('/api/onboarding-checklist');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /* ── 화면 E 결과 확인 · 알림함(M7/7E-3a) ──────────────────────────────────────
@@ -592,10 +512,7 @@ export async function readOpeningResult(
   const { data, error, response } = await apiClient.GET('/api/opening-results', {
     params: { query: { noticeNumber, noticeRound } },
   });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /**
@@ -609,10 +526,7 @@ export async function readOpeningResult(
  */
 export async function readMyBidResults(): Promise<MyBidResults> {
   const { data, error, response } = await apiClient.GET('/api/bid-results');
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /**
@@ -625,11 +539,8 @@ export async function readMyBidResults(): Promise<MyBidResults> {
  */
 export async function listNotifications(query: NotificationQuery = {}): Promise<NotificationPage> {
   const { data, error, response } = await apiClient.GET('/api/notifications', { params: { query } });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
   return {
-    rows: data,
+    rows: requiredData({ data, error, response }),
     total: headerNumber(response, 'X-Total-Count'),
     unread: headerNumber(response, 'X-Unread-Count'),
   };
@@ -643,10 +554,7 @@ export async function markNotificationRead(
   body: components['schemas']['MarkNotificationReadRequest'],
 ): Promise<MarkReadResult> {
   const { data, error, response } = await apiClient.POST('/api/notifications/read', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }
 
 /** 한 공고 묶음의 **안읽음 전부**를 읽음으로. 단건 경로와 갈라 둔 것이 계약의 모양이다. */
@@ -654,8 +562,5 @@ export async function markNoticeNotificationsRead(
   body: components['schemas']['MarkNoticeNotificationsReadRequest'],
 ): Promise<MarkReadResult> {
   const { data, error, response } = await apiClient.POST('/api/notifications/read-notice', { body });
-  if (data === undefined) {
-    raise(response.status, error);
-  }
-  return data;
+  return requiredData({ data, error, response });
 }

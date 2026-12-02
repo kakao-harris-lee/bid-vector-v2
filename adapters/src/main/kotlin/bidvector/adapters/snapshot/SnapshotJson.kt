@@ -1,21 +1,13 @@
 package bidvector.adapters.snapshot
 
+import com.fasterxml.jackson.core.JsonFactory
+import com.fasterxml.jackson.core.JsonGenerator
+import java.io.StringWriter
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 
-private const val ESCAPE_THRESHOLD = 0x20
-
-/**
- * 스냅숏 JSON 의 최소 직렬화(M6/6G D-6G-2) — **쓰는 형태를 우리가 정한 자리**라 범용 라이브러리를
- * 들이지 않는다(이 저장소는 Jackson 을 전이 의존으로만 두고 직접 선언하지 않는다).
- *
- * 대신 **문자열 이스케이프는 대충 하지 않는다**: 자유텍스트 칸(낙찰방법적용기준·적용기준내용)에
- * 따옴표·역슬래시·개행·제어문자가 실려 올 수 있고, 하나라도 새면 그 줄이 JSON 이 아니게 되어 판독이
- * 스냅숏 전체를 거부한다(소비 쪽이 fail-closed 다).
- *
- * 값은 **선언 순서 그대로** 쓴다 — 키 순서가 계약이라 맵의 순회 순서에 맡기지 않는다.
- */
+/** Jackson으로 직렬화하는 스냅숏 값. 객체 필드는 선언 순서를 유지한다. */
 internal sealed interface SnapshotJson {
     data class Text(
         val value: String,
@@ -41,39 +33,47 @@ internal sealed interface SnapshotJson {
     ) : SnapshotJson
 }
 
-internal fun SnapshotJson.render(): String =
-    when (this) {
-        is SnapshotJson.Text -> quote(value)
-        is SnapshotJson.Number -> literal
-        is SnapshotJson.Bool -> value.toString()
-        SnapshotJson.Null -> "null"
-        is SnapshotJson.Arr -> items.joinToString(",", "[", "]") { it.render() }
-        is SnapshotJson.Obj -> fields.joinToString(",", "{", "}") { (key, value) -> "${quote(key)}:${value.render()}" }
-    }
+private val SNAPSHOT_JSON_FACTORY = JsonFactory()
 
-/**
- * RFC 8259 문자열. 반드시 이스케이프해야 하는 것은 `"`·`\`·U+0000..U+001F 셋이고, 나머지는 원문 그대로
- * 둔다(UTF-8 로 쓴다). 제어문자에 짧은 표기가 있는 것은 그것을 쓰고 없으면 `\u00XX` 다 — 표기를 섞어
- * 쓰지 않으면 같은 입력이 같은 바이트를 낸다(재현성).
- */
-private fun quote(raw: String): String {
-    val out = StringBuilder(raw.length + 2)
-    out.append('"')
-    for (ch in raw) {
-        when {
-            ch == '"' -> out.append("\\\"")
-            ch == '\\' -> out.append("\\\\")
-            ch == '\n' -> out.append("\\n")
-            ch == '\r' -> out.append("\\r")
-            ch == '\t' -> out.append("\\t")
-            ch == '\b' -> out.append("\\b")
-            ch == '\u000C' -> out.append("\\f")
-            ch.code < ESCAPE_THRESHOLD -> out.append("\\u%04x".format(ch.code))
-            else -> out.append(ch)
+internal fun SnapshotJson.render(): String {
+    val output = StringWriter()
+    SNAPSHOT_JSON_FACTORY.createGenerator(output).use { generator -> generator.writeSnapshot(this) }
+    return output.toString()
+}
+
+private fun JsonGenerator.writeSnapshot(value: SnapshotJson) {
+    when (value) {
+        is SnapshotJson.Text -> {
+            writeString(value.value)
+        }
+
+        is SnapshotJson.Number -> {
+            writeNumber(value.literal)
+        }
+
+        is SnapshotJson.Bool -> {
+            writeBoolean(value.value)
+        }
+
+        SnapshotJson.Null -> {
+            writeNull()
+        }
+
+        is SnapshotJson.Arr -> {
+            writeStartArray()
+            value.items.forEach(::writeSnapshot)
+            writeEndArray()
+        }
+
+        is SnapshotJson.Obj -> {
+            writeStartObject()
+            value.fields.forEach { (key, item) ->
+                writeFieldName(key)
+                writeSnapshot(item)
+            }
+            writeEndObject()
         }
     }
-    out.append('"')
-    return out.toString()
 }
 
 /**
