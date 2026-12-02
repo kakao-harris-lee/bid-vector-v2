@@ -70,6 +70,19 @@ _cleanup() {
   rm -rf "$T"
   rm -rf "${REPO_LINK_TARGET:?}"
   rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock" "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}-probe.lock"
+  # **M17/17J** — 이 검사가 만드는 잠금 파일 둘을 더 치운다. 하나는 복원 점검의 가짜 트리가 쓰는
+  # run 전용 이름(`prod.restore-check-guard-<pid>.lock`), 다른 하나는 백업 래퍼의 보관 정리가
+  # **진짜로** 시험하는 공유 이름(`prod.restore-check.lock`)이다. 앞 판은 둘을 남겨 run 마다 한
+  # 파일씩 쌓였다(실측 12 개) — 거동은 바뀌지 않지만 그 자리는 레인이 공유하는 tmpfs 다.
+  # **공유 이름은 쥐고 있지 않을 때만 지운다** — 남이 쥔 파일을 지우면 그 잠금이 inode 로 갈린다
+  # (`tools/prod-env.sh` 의 잠금 자리 술어가 적는 그 우회다). `flock` 은 **절대 경로**로 부른다:
+  # 이 함수는 바로 위에서 `$T` 를 지우므로 PATH 앞의 가짜 `flock` 이 **이미 없고**, 이름으로 부르면
+  # 「없는 명령」이 되어 `&&` 가 거짓이 된 채 조용히 지나간다(실측 — 그래서 파일이 남았다).
+  rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check-guard-$$.lock"
+  if [ -e "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock" ] \
+     && "$REAL_FLOCK" -n "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock" true 2>/dev/null; then
+    rm -f "${BIDVECTOR_PROD_LOCK_DIR}/prod.restore-check.lock"
+  fi
 }
 trap _cleanup EXIT
 
