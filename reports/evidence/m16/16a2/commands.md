@@ -191,6 +191,56 @@ bash -n tools/prod-award-collection.sh tools/prod-opening-promote.sh tools/prod-
 - **새 파일 ↔ in_scope 대조**: 이 라운드가 만든 새 파일은 **없고**(편집만 넷) 변경 경로 **전부 in_scope**
   (밖 0 — 계약 갱신 ① 로 `tools/prod-opening-promote.sh` 가 그 집합에 들어왔다).
 
+## 승인 전 일괄 정리 — r2 통과 뒤 (vr R2-1~R2-5 · cr M-1·M-2·LOW)
+
+```bash
+./tools/prod-guards-check.sh
+bash -n tools/prod-award-collection.sh tools/prod-opening-promote.sh tools/prod-env.sh tools/prod-guards-check.sh
+./gradlew --no-daemon --continue :adapters:test --tests 'bidvector.adapters.persistence.OpeningPromotionRepositoryTest' \
+  :adapters:gateRegistrationGate :adapters:ktlintTestSourceSetCheck
+./gradlew --no-daemon :adapters:cpdCheckObserved --rerun && python3 -I tools/duplication-ratchet.py
+./gradlew --no-daemon check --continue
+```
+
+- 가드: **exit 0 · 어긋남 0**(이 묶음이 단언을 더 늘렸다 — 끝 줄의 두 수가 그 차를 찍는다).
+- 표적 Kotlin: `:adapters:test` **12 중 실패 0**(새 test 둘 포함) · `:adapters:gateRegistrationGate` 통과 ·
+  `:adapters:ktlintTestSourceSetCheck` 통과.
+- Kotlin 전건 `check --continue`: **BUILD SUCCESSFUL** · ` FAILED$` 로 끝나는 줄 **0**(호스트 여유가
+  16.5 GB 여서 전경으로 한 번 돌렸다).
+- **`gate-tests.properties` 는 바꿀 것이 없었다** — 그 파일은 test **클래스**를 등재하고
+  `OpeningPromotionRepositoryTest` 는 이미 등재돼 있다(메서드를 더한 것이라 집합이 안 바뀐다).
+  `:adapters:gateRegistrationGate` 가 그 등식을 양방향으로 재어 통과한다.
+
+### 중복 래칫 — 한도를 올리지 않고 뽑았다
+
+새 test 둘이 adapters CPD 를 160 → **162** 로 올렸다(`[limits.cpd]` 의 「한도를 올리지 않는다」).
+공유 설정을 헬퍼 둘(`seedOpeningAxesForRepromote` · `seedAwardAxis`)로 뽑아 **160** 으로 되돌렸다.
+
+**그 측정에 함정이 하나 있었다**: 뽑은 뒤에도 래칫이 **162** 를 냈다. 리포트(`adapters-observed.xml`)의
+mtime 이 소스보다 **이르다** — `cpdCheck` 는 그 파일을 내지 않고 **`cpdCheckObserved`** 가 낸다(main 쪽과
+관찰 쪽이 다른 task 다). `:adapters:cpdCheckObserved --rerun` 으로 새로 만든 뒤 160 이 나왔다.
+`cpdCheck --rerun` 은 그 리포트를 건드리지 않는다(mtime 그대로).
+
+### 변이 둘 — verifier 가 지목한 두 꼴
+
+| # | 바꿔치운 것 | 붉은 단언 |
+|---|---|---|
+| r2m1 | 평시 갈래가 낙찰 경로를 **직접 조립해** 읽고 표식 세우기를 미룬다 | **구조 술어**(어휘 전체 6 · **허용 밖 1**) · **상태마다의 평시 표식** 둘(낙찰 자리 없음 / 디렉터리만) · 기존 개찰 승격 단언 셋 |
+| r2m3 | 러너 `1` 뒤에도 재승격 표식을 세운다 | **재승격 종료 코드 표**(러너 1: 표식 기대 no 인데 있음) · 기존 평시 표 |
+
+**r2m1 이 앞 판의 구조 술어로는 잡히지 않는 꼴이다** — 경로를 함수 이름으로 부르지 않고 문자열로
+이어 붙였다. 토큰(`award-list`·`OPENING_AWARD_BRANCH_DIR`) 출현을 허용 자리 둘 밖에서 0 으로 세는
+술어가 그것을 잡는다. 공허함은 **어휘 전체 수 ≥ 2** 로 막는다(허용 밖 0 과 「어휘가 아무것도 안
+맞춘다」를 가른다 — 앞선 라운드에서 그 구별이 없어 내 술어가 자기 공허함으로 붉었다).
+
+### rollback 재실측
+
+- 실측 HEAD `06c370ba9` · 원천 `9099ab64d` 그대로 · **셋째 단언이 여덟 경로 전부 성립**(새로 들어온
+  test 파일도 #230 이 만지지 않은 파일이다).
+- ①exit **0** · ②`D 4 = A 4 · M 8 = M 8` · ③원천 대비 diff **0 줄** · ④⑤⑥ **트리 동일성**(`c5e845b88`).
+- **새 파일 ↔ in_scope**: 이 묶음이 만든 **새 파일은 없다**(편집만 여섯) · 변경 경로 **전부 in_scope**
+  (밖 0 — 계약 갱신 ② 로 그 test 경로가 들어왔다).
+
 ## 범위 — 건드리지 않은 것
 
 ```bash

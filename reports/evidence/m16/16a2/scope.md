@@ -8,6 +8,9 @@ head_sha: <리뷰 요청 시점에 기입>
 in_scope:
   - tools/prod-award-collection.sh        # 신설 — 낙찰 갈래 래퍼
   - tools/prod-opening-promote.sh         # 계약 갱신 ①(2026-12-03 · 사유 verifier F-1) — 재승격 갈래
+  - adapters/src/test/kotlin/bidvector/adapters/persistence/OpeningPromotionRepositoryTest.kt
+                                          # 계약 갱신 ②(2026-12-03 · 사유 verifier r2 R2-3) — 재승격 회귀 test
+                                          # `adapters/src/main` 은 **무변경**이다(test 한 파일만 들인다)
   - tools/prod-env.sh                     # 공유 술어를 더 뽑을 때만
   - tools/prod-guards-check.sh
   - tools/one-command-check.sh            # 여정이 그 러너를 태우면
@@ -93,6 +96,24 @@ canonical 의 낙찰자 칸을 채우는 보강이다(표본 시계를 돌리지
 같다. **별 timer 15:30 KST** — 같은 unit 에 둘째 run 을 붙이면 상한이 2h 가 되어 06:40 백업(그 unit 은
 미룸이 **경보로 운다**)과 07:10 아침 사슬을 침범한다. 15:30 이면 낙찰 수집의 최악 종료(15:05) 뒤이고
 **같은 날** canonical 에 닿는다.
+
+## 계약 갱신 ② — 재승격 회귀 test (2026-12-03 · 사유 verifier r2 R2-3)
+
+**`adapters/src/test/.../OpeningPromotionRepositoryTest.kt` 한 파일을 in_scope 에 들인다.** F-1 처방의
+핵심 축(뒤늦은 낙찰 원문 → 재승격 → 낙찰 칸 채움)의 근거가 **코드 읽기와 일회 측정뿐**이었다 —
+`promotionIsNew`·upsert 의 `COALESCE`·`axisWalkOf` 의 목록 축 물러섬 가운데 **하나라도** 바뀌면 재승격은
+`exit 0` · 쓰기 0 으로 **조용히 공허해진다**(래퍼 가드는 그 자리를 보지 못한다 — 가짜 docker 앞에서
+돌기 때문이다).
+
+들인 것은 test **둘**이다. ⓐ 양성 — 개찰 축만으로 승격된 행에 **30 일 뒤** 걷기의 낙찰 원문이 오면
+재승격이 낙찰자 상호·낙찰금액·사정률을 채우고 `revision` 이 오른다 ⓑ **음성 대조** — 같은 입력이
+**이른** 걷기로 오면 사상은 낙찰 칸을 채우지만 `promotionIsNew` 가 거짓이라 **쓰지 않는다**(저장된 칸이
+`null` 로 남고 `revision`·`updated_at` 이 움직이지 않는다). 음성이 없으면 양성은 「언제 와도 채워진다」와
+구별되지 않는다.
+
+**`adapters/src/main` 은 무변경이다** — 도메인·어댑터 코드를 고치지 않았다. `gate-tests.properties` 는
+**바꿀 것이 없었다**: 그 파일은 test **클래스**를 등재하고 `OpeningPromotionRepositoryTest` 는 이미
+등재돼 있다(메서드를 더한 것이라 집합이 바뀌지 않는다). `:adapters:gateRegistrationGate` 로 확인했다.
 
 ## 결정 — 착수 실측이 고른 것 (2026-12-03 덧적음)
 
@@ -191,7 +212,15 @@ canonical 의 낙찰자 칸을 채우는 보강이다(표본 시계를 돌리지
    (verifier F-1). 계약 갱신 ① 의 재승격 갈래(15:30)가 **같은 날** 올린다. 대신 들어오는 지연은 다른
    축이다: 재승격은 덮는 낙찰 주 `W..W+k` 가 전부 완결인 뒤에 돌므로 공고주 W 의 낙찰 칸은 낙찰 수집이
    `W+k` 에 닿은 뒤에 채워진다(k=5 · 낙찰 수집이 주당 약 닷새이면 한 달 남짓).
-5. **표본 밖 공고의 낙찰 원문은 canonical 로 올라가지 않는다** — 낙찰 목록은 창 전체를 받고 승격은
+5. **캠페인이 끝나면 마지막 k 주의 낙찰은 재승격되지 않는다**(verifier r2 R2-5). 그 주들을 덮을
+   `W+k` 의 낙찰 완결 표식이 서지 않기 때문이다 — 멈추는 순간 마지막 k 주의 낙찰 칸이 빈 채로 남는다.
+   처방은 `--award-cover-weeks` 를 그 주까지 덮이는 값으로 **낮춰** 손으로 한 번 더 돌리는 것이고
+   (하한 5 가 바닥이다), 그래도 남는 주는 낙찰 수집을 그만큼 더 돌려 표식을 세운다(runbook §16.9).
+6. **재승격이 `reference-date=오늘` 로 돈다** — 평시 마감과 재승격 사이(약 k 주)에 수집 정책 개정이
+   발효되면 마감한 주의 정책 유래 칸이 새 정책으로 다시 derive 돼 덮인다. 코드를 고치지 않고 절차로
+   받는다(정책 개정 PR 이 재승격 대기 주를 본다 — runbook §16.9).
+   → `OPEN-16A2-REPROMOTE-POLICY-EPOCH`
+7. **표본 밖 공고의 낙찰 원문은 canonical 로 올라가지 않는다** — 낙찰 목록은 창 전체를 받고 승격은
    확정 표본만 올린다(`m9-award-collection.md` §4 가 든 기존 제한이고 이 slice 가 바꾸지 않았다).
 6. **첫 운영 주의 측정은 운영자 몫이다** — runbook §16.5 ⑤ 의 표가 그 자리이고 `sudo`·실호출이 필요해
    slice 안에서 돌 수 없다.
