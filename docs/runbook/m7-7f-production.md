@@ -3438,6 +3438,7 @@ WantedBy=timers.target
 | 사실 | 값 | 왜 아침이 막히는가 |
 |---|---|---|
 | 개찰 승격 | 05:30 + `TimeoutStartSec=1h` | **06:30** 까지 잠금을 쥘 수 있다 |
+| 표본 계기판 | 06:10 + `TimeoutStartSec=20m` | **06:30** 까지 쥔다(§18.2) — 승격이 늦게 끝나면 그 뒤를 이어 쥘 수 있다 |
 | 정기 백업 | 06:40 + `TimeoutStartSec=20m` | 07:00 까지 쥔다. 그 unit 의 `SuccessExitStatus=` 는 **비어 있다**(§8.7) — 미룸(`4`)이 **경보로 운다**. 이 갈래가 06:40 에 잠금을 쥐고 있으면 백업이 매일 아침 울린다 |
 | 아침 사슬 | 수집 07:10 · 훑기 07:30 · 평가 07:35 · relay 07:40 | 07:10 까지 쥐고 있으면 그 셋이 조용히 `exit 4` 로 미뤄진다 |
 
@@ -3767,3 +3768,187 @@ cd <저장소>
 `ModelRelease.code_version` 하나이고, release 대조는 `release_id`·`artifact_checksum` 만 보며
 `ml_shadow_prediction` 에는 그 칸이 **없다** — 거동·기록 영향이 0 이라 16E 가 값을 고치지 않았다.
 운영 단계로 바뀔 때 함께 정한다.
+
+## 18. 표본 충족 계기판 — unit · timer · 읽는 법 (M16/16B)
+
+「지금 표본이 관문까지 얼마나 남았는가」를 매일 같은 수로 낸다. 관문을 넘는 날을 사람이 세지 않게 하는
+것이 이 갈래의 목적이고, 16F(채점)는 이 수가 통과를 알릴 때 열린다.
+
+**이 갈래는 읽기만 한다.** 쓰기 0 · 마이그레이션 0 · 조달청 호출 0(서비스 키 env 를 요구하지 않는다) ·
+실행 상태 디렉터리 0. **읽기 전용 트랜잭션은 키 스캔 연결 하나**에 걸린다 — 행마다 하는 복원은 풀의
+별도 연결에서 돌고, 그 쪽의 쓰기 0 은 **쓰기 멤버가 없는 읽기 port 둘**과 「배선이 저장소 타입을 짓지
+않는다」가 진다(트랜잭션이 아니라 타입이 닫는다).
+그래서 끊긴 run 이 되돌릴 것을 남기지 않고, 다음 run 이 처음부터 다시 센다.
+
+**관문 문턱은 사본이 아니다.** 러너는 483·3 을 갖지 않는다 — 래퍼가 **반입 트리**의 백테스트 정책
+파일을 일회 컨테이너에 읽기 전용으로 걸고 경로만 넘기고, 러너가 그 파일에서 `verdict.min_window_rows` ·
+`verdict.min_window_count` 를 읽는다. 그 파일 이름도 래퍼가 짓지 않는다: 엔진이 출하하는 판
+(`SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION`)에서 유도한다. 읽지 못하면 **재지 않는다**(fail-closed,
+`exit 1`) — 기본값으로 물러서면 계기판이 자기가 만든 문턱에 대고 「통과」를 낼 수 있다.
+
+### 18.1 거는 법 — 손 실행
+
+unit 을 깔기 **전**의 확인용이다. 깐 뒤에는 `systemctl start` 로 돈다(§15.2 와 같은 사유).
+
+```bash
+cd <저장소>
+./tools/prod-sample-gauge.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
+echo "exit=$?"
+```
+
+인자는 셋뿐이고 둘은 필수다(`--project` 는 §14.2 와 같은 선택 인자). 창·문턱·커서 크기는 **인자가
+아니다** — 창은 데이터가 정하고, 문턱은 정책 파일이 정하고, 커서 크기는 래퍼의 상수다.
+
+### 18.2 unit · timer · drop-in
+
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.service
+[Unit]
+Description=bidvector 표본 충족 계기판 (일회 러너 · 읽기 전용)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+ExecStart=<저장소>/tools/prod-sample-gauge.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
+# 소요는 **승격된 행 수**가 정한다 — 행마다 공고·개찰을 복원해 표본 자격 규칙을 부른다(N+1 조회 ·
+# `OPEN-4B7-QUERY-INDEX` 와 같은 축). 20m 는 아침 사슬(07:10)과 겹치지 않는 안전판이고, 상한에 닿아
+# 끊긴 run 은 **쓰기 0 이라 되돌릴 것이 없다**(다음 run 이 처음부터 다시 센다).
+TimeoutStartSec=20m
+TimeoutStopSec=1m
+# 조건의 사유는 §9.2·§14.3·§15.3 의 같은 줄에 있다. 성공·`3`(전제 실패)·`4`(미룸)에서만 아무것도 하지
+# 않는다 — 그 셋은 일회 컨테이너를 띄우기 **전에** 끝난 결말이다.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-sample-gauge >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.timer
+[Unit]
+Description=bidvector 표본 계기판 — 승격 뒤 · 아침 사슬 앞
+
+[Timer]
+OnCalendar=*-*-* 06:10 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.service.d/10-defer.conf
+[Service]
+# **미룸(4)은 실패가 아니다** — 잠금 경합이고, 승격이 아직 도는 06:10 이 그 꼴이다(승격의 상한은 1h).
+# 계기판은 하루 늦어도 잃는 것이 없으므로(수는 다음 날 같은 자리에서 다시 난다) 그 결말을 울리면
+# 경보가 매일 아침 온다. **`1`·`3`·`7` 은 빼지 않는다** — 문턱을 읽지 못한 run · 전제 실패 · 모르는
+# 종료는 사람이 봐야 한다. `2` 는 뺄 것이 없다(러너가 그 값을 내지 않는다 — §18.3).
+SuccessExitStatus=4
+```
+
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+**왜 06:10 인가.** 승격(05:30)이 그날의 행을 canonical 에 올린 **뒤**여야 계기판이 그날의 수를 센다.
+승격의 상한은 1h 이므로 06:10 에 뜬 run 은 승격이 아직 도는 동안 프로젝트 잠금에서 **`exit 4`(미룸)**
+로 조용히 비켜난다 — 계기판은 하루 늦어도 해가 없는 갈래이고(수는 다음 날 같은 자리에서 다시 난다)
+그 비켜남이 승격·아침 사슬을 밀지 않는다. 아침 사슬(07:10)과는 한 시간 떨어진다.
+**정기 백업(06:40)과도 겹치지 않는다** — 잠금을 늦게 쥐어도 상한 `20m` 이 `06:30` 에 run 을 끊으므로
+06:40 에는 이미 놓았다. 그 unit 의 `SuccessExitStatus=` 는 비어 있어 미룸(`4`)이 **경보로 울고**,
+그래서 이 갈래의 상한은 시각과 함께 고정이다(§16 의 아침 창 표). 오후 갈래(낙찰 수집 14:30 ·
+재승격 15:30)와는 반대쪽 창이라 만나지 않는다.
+
+### 18.3 종료 코드 — 래퍼의 것과 러너의 것
+
+러너가 내는 것은 **둘뿐**이다(잠글 상태가 없어 `ALREADY_RUNNING`·`UNLOCKABLE` 이 서지 않고, 멈출
+예산이 없어 `INCOMPLETE` 도 서지 않는다). 그 둘과 래퍼의 번역은 겹치지 않는다 —
+`tools/prod-guards-check.sh` 가 그 집합 등식을 잰다.
+
+| exit | 뜻 | 경보 | 처방 |
+|---|---|---|---|
+| `0` | **쟀다.** 관문 미달도 0 이다 — 통과 여부는 결말 줄의 `gateEstimatedPass` 칸이다 | 아니다 | 없다 |
+| `1` | 러너 실패 — `GATE_POLICY_*`(문턱을 읽지 못했다) 또는 저장소 예외. **쓰기 0** | 운다 | 결말 줄의 사유 토큰을 본다(§18.5) |
+| `3` | 래퍼의 전제 실패(트리·manifest·잔존·여력·인자) | 운다 | 문면이 가리키는 자리를 고친다 |
+| `4` | **미뤘다**(잠금 경합 — 승격·수집·반입이 도는 동안). 설계된 정상 | 아니다 | 없다 — 다음 run 이 센다 |
+| `7` | 모르는 코드(`docker run` 자신의 실패 · 신호 · cgroup OOM 137). **쓰기 0** | 운다 | journal 의 그 줄을 본다 |
+
+`0` 과 `4` 만 `SuccessExitStatus` 에 든다(§9.2 의 관례와 같다).
+
+### 18.4 읽는 법 — 사람이 읽는 표와 기계가 읽는 한 줄
+
+journal 에 두 가지가 나온다. 먼저 **표**(문턱 한 줄 · 개찰 주마다 한 줄 · 업무 대분류마다 한 줄),
+그다음 **마지막 한 줄**이 전체 계수다. 계정도 공고 식별자도 원문도 싣지 않는다 — 수와 닫힌 열거값뿐이다.
+
+```bash
+journalctl -u bidvector-sample-gauge --since today --no-pager | grep -E 'sample-gauge |collection failed '
+```
+
+**실패 줄의 접두는 `collection failed` 다** — 형제 러너 셋과 같은 한 자리를 쓴다(그래서 위 grep 이
+둘을 함께 본다). `sample-gauge ` 만 보면 `exit 1` 로 끝난 run 의 사유 줄이 보이지 않는다.
+
+마지막 줄의 칸은 **닫힌 집합**이고 test 가 등식으로 잠근다(17K 가 그 줄을 읽는다). 읽을 때의 뜻:
+
+- `promotedRows` = 승격된 개찰 행 수. **`noticeAbsent` + `openingVanished` + `judged` 와 같다**(항등식).
+- `noticeAbsent` = 승격은 됐으나 공고 상세가 없는 행. 16A0 이 실측한 「승격 수 ≠ 상세가 찬 공고 수」의
+  그 축이고, 자격을 재지 못한 행이므로 통과율의 분모에 들지 않는다.
+- `eligible` · `eligibleRate` · `excluded*` = 표본 자격 통과 수 · 통과율 · **탈락 사유별 수**. 통과율은
+  분모가 0 이면 `unmeasurable` 이다(0 으로 적으면 「표본 없음」과 「전부 탈락」이 같은 값이 된다).
+- `divisionNotices*` · `divisionCoded*` = 업무 대분류별 공고 수와 **업종 코드가 찬** 수. 공사 쪽
+  `divisionCodedConstruction` 이 0 에 머무르는 것이 `OPEN-6F9-ML-CATEGORY-CODE-SPACE` 의 영향이다.
+- `openingWeeks` · `openingWeekCandidates` · `openingWeekLargest` · `openingWeekQualifying` =
+  개찰 주의 수 · **관문 후보**인 창의 수 · 가장 큰 창의 크기 · 문턱을 넘은 **후보** 창의 수.
+  **후보가 전체보다 적다**: 관문은 창마다 「그 주 시작 − embargo 보다 이른 개찰 행」을 요구하고 없으면
+  그 창을 뺀다(`NO_HISTORY`). 그래서 캠페인의 **가장 이른 주들은 아무리 커도 후보가 아니다** — 지금
+  정책(`window.days 7` · `window.embargo_days 7`)에서는 둘이고, 계기판은 그 수를 박지 않고 정책의 두
+  값에서 유도한다. `openingWeeks` 와 `openingWeekCandidates` 의 차가 그 수다.
+- `gateRemaining` = 관문까지 **남은 표본 수**. 가장 큰 **후보** 창 `gateMinWindowCount` 개의 부족분 합이고,
+  창이 모자라면 없는 창은 0 에서 시작한다. `0` 이면 `gateEstimatedPass=true` 다.
+
+**`gateEstimatedPass` 는 추정이다 — 판정이 아니다.** 이력 요구까지 넣었지만 계기판의 창은 여전히
+관문의 창과 **같지 않다**: 백테스트는 7일 블록을 **가장 이른 개찰일에 정박**시키고(계기판은 ISO 주
+경계로 자른다) 자기 제외(시행일 경계 · 하한율 밴드 밖 · 낙찰방법)를 **먼저** 걸고 센다. 그래서 이
+칸이 참이 된 뒤에 여는 것은 16F 의 **실제 백테스트**이고, 판정문은 그 실행이 낸다.
+
+**그 어긋남은 낙관 쪽으로만 간다 — 크기는 많아야 창 하나다.** 계기판의 후보 경계는 「가장 이른 개찰일
++ embargo 보다 늦은 첫 월요일」이고 관문의 경계는 「가장 이른 개찰일 + window + embargo」다. 그래서
+계기판의 후보 구간이 **0~6 일 일찍** 시작한다(가장 이른 개찰일이 월요일이면 0 · 일요일이면 6). 뜻은
+**계기판이 「통과」라 할 때 관문이 아직 아닐 수 있고, 그 반대는 이 축에서 생기지 않는다**는 것이다.
+그러니 이 칸이 처음 참이 된 날은 **그 자리에서 16F 를 여는 날**이고, 백테스트가 `selected` 를 한 창
+모자라게 내면 그 한 주를 더 기다린다(지금 문턱에서 창 하나는 483 행이다).
+
+**계기판은 정책 파일의 네 칸만 읽고 그 파일의 유효성은 판정하지 않는다.** 엔진 로더는 미지 키를
+거부하지만(`PolicyRejected`) 계기판은 그 검증을 하지 않는다 — 그 파일에 키가 하나 늘면 **관문은 돌지
+못하는데 계기판은 수를 낸다**. 통과 칸이 참인 날 16F 를 열 때 그 실행의 로더 결과를 함께 본다.
+
+### 18.5 어긋날 때
+
+- **`exit 1` · 결말 줄이 `GATE_POLICY_FILE_UNREADABLE`** — 일회 컨테이너에 정책 파일이 걸리지 않았다.
+  반입 트리에 `ml-engine/policy/` 가 온전한지 본다(§3 의 반입은 트리 전체를 옮긴다).
+- **`exit 1` · `GATE_POLICY_KEY_MISSING` 또는 `GATE_POLICY_NOT_A_POSITIVE_INTEGER`** — 정책 파일의 판이
+  바뀌었다. 그 두 키의 꼴을 보고, 판이 올라갔으면 `ml-engine` 쪽 출하 판과 함께 본다(래퍼는 그 판을
+  유도하므로 따로 고칠 자리가 없다).
+- **`exit 1` · `GATE_POLICY_WINDOW_DAYS_NOT_A_WEEK`** — 정책의 `window.days` 가 `7` 이 아니다. 계기판의
+  창 축은 **ISO 주**라서 그 값이 바뀌면 계수가 관문과 조용히 갈린다 — 그래서 읽기를 **거절한다**(수를
+  내지 않는 쪽이다). 처방은 둘 중 하나다: 그 판이 의도된 개정이면 **계기판의 창 축을 함께 고치는
+  slice** 가 먼저다(이 갈래의 `OpeningWeek` 는 7일 고정이다), 아니면 정책 쪽 개정을 되돌린다.
+- **`exit 1` · `GATE_POLICY_NOT_A_MAPPING`** — 그 파일이 YAML 매핑이 아니다(빈 파일 · 목록 · 반입 중에
+  잘린 파일이 이 꼴이다). 반입 트리의 그 파일을 `head` 로 보고, 잘렸으면 §3 의 반입을 다시 한다.
+- **`exit 3` · 「출하 백테스트 정책 판을 … 읽지 못했다」** — 엔진의 그 상수 꼴이 바뀌었다. 사본을 적는
+  대신 래퍼의 유도를 고친다(사본을 두면 그 자리가 낡는다).
+- **`exit 4` 가 며칠 이어진다** — 승격이 그 시각까지 잠금을 쥐고 있다. 승격의 소요(§15.9)를 먼저 본다.
+  계기판의 timer 를 뒤로 미루는 것은 그다음이다.
+- **`promotedRows` 가 늘지 않는다** — 계기판의 문제가 아니다. 개찰 수집·승격(§15)이 그 주를 올리고
+  있는지 본다 — 16B 의 수는 그 갈래의 **증인**이다.
+- **`exit 7` · `137`** — cgroup OOM 이다. 계기판은 행을 흘려 세지만 복원 경로가 공고마다 객체를
+  만든다 — 그 run 의 `MemAvailable` 과 app 서비스의 한도를 함께 본다(쓰기 0 이므로 되돌릴 것은 없다).
+
+### 18.6 끄는 법
+
+```bash
+sudo systemctl disable --now bidvector-sample-gauge.timer
+```
+
+러너 쪽을 끄는 법은 **설정 한 줄**이다 — `bidvector.sample-gauge.mode=once` 가 없으면 배선 전체가
+올라오지 않는다(러너도, 읽기 어댑터도, 키 스캔도 서지 않는다). 그 줄은 래퍼가 일회 run 에만 주므로
+상시 떠 있는 app 서비스에는 애초에 없다.

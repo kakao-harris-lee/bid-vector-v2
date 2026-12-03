@@ -498,6 +498,110 @@ _prod_release_context() {
   return 0
 }
 
+# ---------------------------------------------------------------------------
+# M16/16B — 래퍼 사이에 축어로 반복되던 블록 셋. #230 이 `_prod_release_context` 로 한 것과 **같은
+# 이유·같은 꼴**이다(실패는 `_die` 가 아니라 `return 1` + 사유 변수 — 끊는 자리는 호출자다).
+# 중복 래칫(`tools/duplication-ratchet.py` 의 셸 축)이 그 반복을 수로 센다.
+#
+# **호출부를 옮기는 것은 다른 변경이다.** 라이브러리로 뽑는 것은 여기서 하고, 다른 래퍼의 inline
+# 블록을 이 함수로 바꾸는 것은 그 래퍼의 가드 단언을 다시 재는 slice 의 몫이다 — 지금 옮기면 이
+# slice 가 남의 래퍼의 거동을 바꾼다.
+# ---------------------------------------------------------------------------
+
+# <인자…> → `--env-file`·`--state-dir`·`--project` **셋만** 받는 래퍼의 공통 파싱. 성공 시
+# `_PROD_ARG_ENVF`·`_PROD_ARG_STATE`·`_PROD_ARG_PROJECT` 를 채운다. 실패는 1 과 `_PROD_ARG_ERR`.
+#
+# 두 사유를 **가른다**: 값 없는 플래그와 모르는 플래그다. 전자는 `shift 2` 가 `set -e` 아래에서
+# 스크립트를 **아무 말 없이** 죽이는 자리였다(M15/15Q cr H-1) — 그 갈림이 이 함수의 요점이다.
+_prod_common_args() {
+  _PROD_ARG_ERR=""
+  _PROD_ARG_ENVF=""
+  _PROD_ARG_STATE=""
+  _PROD_ARG_PROJECT=""
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --env-file | --state-dir | --project)
+        if [ "$#" -lt 2 ]; then
+          _PROD_ARG_ERR="$1 에 값이 없다 — 플래그 뒤에 값을 둔다"
+          return 1
+        fi
+        case "$1" in
+          --env-file) _PROD_ARG_ENVF="$2" ;;
+          --state-dir) _PROD_ARG_STATE="$2" ;;
+          --project) _PROD_ARG_PROJECT="$2" ;;
+        esac
+        shift 2
+        ;;
+      *)
+        _PROD_ARG_ERR="알 수 없는 인자: $1"
+        return 1
+        ;;
+    esac
+  done
+  return 0
+}
+
+# <state 디렉터리> <프로젝트 덮어쓰기(없으면 빈 문자열)> → 프로젝트 잠금과 상태 디렉터리 잠금을
+# **그 순서로** 잡는다. 성공 시 `_PROD_LOCK_PROJECT` 가 잠긴 이름이다. 실패는 1 과 `_PROD_LOCK_ERR` +
+# **`_PROD_LOCK_EXIT`**(경합이면 4 · 그 밖은 3) — 그 갈림을 호출자마다 다시 적지 않는다.
+_prod_stack_locks() {
+  local state="$1" project_override="$2"
+  _PROD_LOCK_PROJECT="${project_override:-$BIDVECTOR_PROD_PROJECT}"
+  _PROD_LOCK_EXIT=3
+  if ! _prod_project_lock "$_PROD_LOCK_PROJECT"; then
+    [ -z "${_PROD_LOCK_BUSY:-}" ] || _PROD_LOCK_EXIT=4
+    return 1
+  fi
+  if ! _prod_lock "$state/.lock" "이 상태 디렉터리"; then
+    [ -z "${_PROD_LOCK_BUSY:-}" ] || _PROD_LOCK_EXIT=4
+    return 1
+  fi
+  return 0
+}
+
+# <일회 컨테이너 이름> → 그 이름이 **전역에서** 비어 있는가. 실패는 1 과 `_PROD_ONEOFF_NAME_ERR`.
+# 잔존 술어(`_prod_oneoff_residue`)와 다른 축이다 — 저쪽은 이 프로젝트의 남은 컨테이너를 세고 이쪽은
+# **남의 프로젝트가 쓰는 같은 이름**을 본다(그 꼴이면 `run` 이 러너의 어느 코드도 아닌 값으로 죽는다).
+_prod_oneoff_name_free() {
+  local name="$1" clash
+  _PROD_ONEOFF_NAME_ERR=""
+  if ! clash="$(docker ps -aq --filter "name=^${name}$" 2>/dev/null)"; then
+    _PROD_ONEOFF_NAME_ERR="일회 컨테이너 이름 충돌을 세지 못했다(docker ps 실패) — 판정 불가"
+    return 1
+  fi
+  if [ -n "$clash" ]; then
+    _PROD_ONEOFF_NAME_ERR="일회 컨테이너 이름 ${name} 를 이미 다른 컨테이너가 쓰고 있다 — 'docker ps -a --filter name=^${name}\$' 로 보고 치운 뒤 다시"
+    return 1
+  fi
+  return 0
+}
+
+# <available 문턱MB> <swap 여유 문턱MB> → host 여력. 실패는 1 과 `_PROD_HEADROOM_ERR`.
+#
+# **읽는 자리가 인자가 아니라 환경이다**(`BIDVECTOR_MEMINFO`, 기본 `/proc/meminfo`) — 가드가 거절
+# 갈래를 재려면 host 상태에 기대지 않아야 한다(M16/16A vr r1 F2 가 만든 규율). 이 host 는 earlyoom 이
+# java 를 먼저 죽인 기록이 있고, 그래서 문턱이 상수가 아니라 **그 run 이 요구하는 한도의 함수**다.
+_prod_host_headroom() {
+  local floor_mb="$1" swapfree_min_mb="$2" meminfo avail swapfree
+  _PROD_HEADROOM_ERR=""
+  meminfo="${BIDVECTOR_MEMINFO:-/proc/meminfo}"
+  if [ ! -r "$meminfo" ]; then
+    _PROD_HEADROOM_ERR="메모리 정보를 읽지 못했다: ${meminfo} — host 여력을 판정할 수 없다"
+    return 1
+  fi
+  avail="$(awk '/^MemAvailable:/ {print int($2/1024)}' "$meminfo")"
+  swapfree="$(awk '/^SwapFree:/ {print int($2/1024)}' "$meminfo")"
+  if [ "${avail:-0}" -lt "$floor_mb" ]; then
+    _PROD_HEADROOM_ERR="available 메모리가 ${floor_mb}MB 미만이다(${avail}MB) — 이 host 는 earlyoom 이 java 를 먼저 죽인 기록이 있다. 기다린 뒤 다시"
+    return 1
+  fi
+  if [ "${swapfree:-0}" -lt "$swapfree_min_mb" ]; then
+    _PROD_HEADROOM_ERR="swap 여유가 ${swapfree_min_mb}MB 미만이다(${swapfree}MB) — 기다린 뒤 다시"
+    return 1
+  fi
+  return 0
+}
+
 # **잠금의 자리는 환경에서 오지 않는다 — 고정 절대 경로다.** 앞 판은 `${TMPDIR:-/tmp}` 였고, `TMPDIR`
 # 이 서로 다른 두 셸은 **다른 파일을 잠갔다** — 같은 프로젝트의 동시 반입이 환경 문자열 하나로 다시
 # 열렸다(v V4-1). systemd unit 의 `PrivateTmp=yes` 도 같은 꼴이다. 그 설정이 가리는 것은 `/tmp` 와

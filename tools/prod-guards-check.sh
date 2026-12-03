@@ -723,6 +723,7 @@ BACKTICK_FILES=(
   tools/prod-opening-collection.sh
   tools/prod-opening-promote.sh
   tools/prod-award-collection.sh
+  tools/prod-sample-gauge.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
 )
@@ -768,10 +769,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 8 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 여덟 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 9 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 아홉 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(8 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(9 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -4089,6 +4090,128 @@ fi
 unset rp_fn rp_fn_n rp_tok_all rp_tok_out rp_call_all rp_call_in
 _rp_reset
 rm -rf "${AW_BRANCH:?}"
+echo "== M16/16B 표본 계기판 래퍼(prod-sample-gauge.sh) — 문턱 유도 · 쓰기 0 · 종료 코드 둘"
+# 형제 러너 래퍼가 받는 **같은 전제**(트리 축 · 프로젝트 이름 · 잔존 · 이름 충돌 · 미룸(4) ↔ 전제
+# 실패(3) · 금지 JVM 옵션 · host 여력 · 신호 trap · 종료 코드 등식)를 같은 모양으로 받고, 더해지는
+# 축은 셋이다 —
+#   ① **문턱 파일을 유도한다**: 엔진이 출하하는 판에서 경로를 짓고 `:ro` 로 건다. 이 검사는 그 판을
+#      **다른 추출**로 따로 구해 argv 와 대조하고, 그 파일 안의 `version:` 과도 대조한다(사본이 두
+#      자리에 생기는 것을 막는 축이다 — 셋이 함께 움직여야 초록이다).
+#   ② **빼는 것**: 실행 상태 마운트 · 메모리 덮기 · 힙 · 서비스 키 env 가 **없다**(계기판은 흘려
+#      세고 조달청을 부르지 않는다). compose 해석도 **하나**다(덮은 둘째 해석이 없다).
+#   ③ **종료 코드가 둘**이다 — 러너 열거가 `COMPLETE`·`FAILED` 뿐이고 그 밖은 래퍼가 7 로 옮긴다.
+GAUGE_ARGS=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
+GAUGE_POLICY_MOUNT=/policy/strategy-backtest.yaml
+# **다른 추출**로 구한 출하 판 — 래퍼는 `sed` 로 캡처하고 여기서는 awk 로 따낸다(같은 표현을 다시
+# 쓰면 그 표현이 틀린 날 둘이 함께 틀린다).
+# 이름 뒤의 `:` 까지 묶는다 — 래퍼와 **같은 엄격함**이어야 「이름을 바꾼 변이」가 양쪽에서 선다
+# (앞 판은 접두만 보아 `…_RENAMED` 를 통과시켰고 그 변이가 **GREEN** 이었다 — 실측 M7).
+GAUGE_VER="$(awk -F'"' '/^SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION[[:space:]]*:/ {print $2; exit}' \
+  ml-engine/src/ml_engine/evaluation/backtest/policy.py)"
+[ -n "$GAUGE_VER" ] || _die "출하 백테스트 정책 판을 읽지 못했다 — 계기판 절의 전제 실패(판정 불가)" 2
+GAUGE_POLICY_SRC="ml-engine/policy/${GAUGE_VER}.yaml"
+[ -r "$GAUGE_POLICY_SRC" ] || _die "출하 판 ${GAUGE_VER} 의 정책 파일이 없다: ${GAUGE_POLICY_SRC}(판정 불가)" 2
+# 파일 **안의** 판과도 대조한다 — 상수와 파일 이름만 맞고 내용이 다른 판이면 계기판이 다른 문턱을 읽는다.
+GAUGE_FILE_VER="$(sed -n 's/^version:[[:space:]]*//p' "$GAUGE_POLICY_SRC" | head -n1)"
+if [ "$GAUGE_FILE_VER" = "$GAUGE_VER" ]; then
+  _ok "계기판 — 엔진 상수의 출하 판(${GAUGE_VER})과 그 정책 파일 안의 version 이 같다"
+else
+  _bad "계기판 — 엔진 상수 ${GAUGE_VER} ≠ 정책 파일의 version ${GAUGE_FILE_VER} — 계기판이 다른 문턱을 읽는다"
+fi
+
+export SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" SHIM_GIT_DIRTY=""
+export SHIM_PS_FILE="$T/ps-clean" SHIM_PS_NAME_HIT="" SHIM_PS_NAME_STATE=running
+export SHIM_RUN_RC=0
+export BIDVECTOR_MEMINFO="$OP_MEMINFO_OK"
+
+# ── 형제가 받는 같은 전제 ──────────────────────────────────────────────────────
+SHIM_GIT_HEAD="$OTHER_SHA" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — 다른 커밋의 트리에서는 재지 않는다(걸리는 정책 바이트가 그 release 의 것이 아니다)"
+_expect_no_log ' run --rm' "계기판 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — 해석된 프로젝트 이름이 잠금과 다르면 재지 않는다"
+SHIM_PS_FILE="$T/ps-residue" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — 지난 run 의 일회 컨테이너가 남아 있으면 재지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 재지 않는다"
+_run ./tools/prod-sample-gauge.sh --env-file
+_expect_rc 3 "계기판 — 값 없는 플래그는 전제 실패(3)다"
+_run ./tools/prod-sample-gauge.sh --what-is-this 1
+_expect_rc 3 "계기판 — 알 수 없는 인자는 전제 실패(3)다"
+_run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}" --run-state-root "$RSROOT"
+_expect_rc 3 "계기판 — 실행 상태 root 는 **받지 않는다**(잠글 상태도 읽을 원장도 없다)"
+_run ./tools/prod-sample-gauge.sh --env-file "$T/env/prod.env"
+_expect_rc 3 "계기판 — 상태 디렉터리가 없으면 전제 실패(3)다(반입 기록을 읽을 자리다)"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 재지 않는다"
+_expect_no_log ' run --rm' "계기판 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+
+# ── 잠금 — 미룸(4) ↔ 전제 실패(3) ──────────────────────────────────────────────
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 4 "계기판 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 수집·승격·반입이 도는 동안이 그 꼴이다"
+_expect_no_log ' run --rm' "계기판 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 4 "계기판 — 상태 디렉터리 잠금이 잡혀 있어도 **미룬다**(4)"
+_release_lock
+rm -f "$T/state/.lock"
+
+# ── host 여력 — 거절 갈래를 가짜 meminfo 로 잰다 ───────────────────────────────
+BIDVECTOR_MEMINFO="$OP_MEMINFO_LOWMEM" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — available 이 문턱 미만이면 재지 않는다(earlyoom 이 java 를 먼저 죽인다)"
+_expect_no_log ' run --rm' "계기판 — 그 거절이 일회 컨테이너 앞에서 끝난다(여력 축)"
+BIDVECTOR_MEMINFO="$OP_MEMINFO_LOWSWAP" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — swap 여유가 문턱 미만이면 재지 않는다"
+BIDVECTOR_MEMINFO="$T/no-such-meminfo" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 3 "계기판 — 메모리 정보를 읽지 못하면 판정하지 않고 거절한다"
+
+# ── ① 문턱 유도 · ② 빼는 것 — 양성 ────────────────────────────────────────────
+BIDVECTOR_MEMINFO="$OP_MEMINFO_OK" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 0 "계기판 — 전제가 서면 잰다"
+_expect_text '쓰기 0' "계기판 — 요약 줄이 쓰기 0 을 말한다"
+_expect_text "문턱 ${GAUGE_VER}" "계기판 — 요약 줄이 **유도한** 출하 판을 말한다"
+_expect_log "-v ${REPO_ROOT}/${GAUGE_POLICY_SRC}:${GAUGE_POLICY_MOUNT}:ro" "계기판 — 반입 트리의 그 정책 파일을 읽기 전용으로 건다"
+_expect_log 'bidvector.sample-gauge.mode=once' "계기판 — 러너를 일회 모드로 켠다"
+_expect_log "bidvector.sample-gauge.backtest-policy-file=${GAUGE_POLICY_MOUNT}" "계기판 — 러너에 넘기는 경로는 컨테이너 안의 그 자리다"
+_expect_log 'bidvector.sample-gauge.fetch-size=[1-9][0-9]*' "계기판 — 커서 크기를 넘긴다(0 은 전 행을 당긴다는 뜻이다)"
+_expect_log "--name ${PROJ}-app-run-sample-gauge" "계기판 — 일회 컨테이너 이름이 이 갈래의 것이다"
+_expect_log ' --pull never' "계기판 — 이미지를 끌어오지 않는다"
+_expect_log '-e SPRING_MAIN_WEB_APPLICATION_TYPE=none' "계기판 — 러너 run 은 HTTP 표면을 끈다"
+_expect_no_log '--env-from-file' "계기판 — 서비스 키 env 를 주지 않는다(조달청을 부르지 않는다)"
+_expect_no_log 'BIDVECTOR_APP_MEM_LIMIT' "계기판 — 메모리 한도를 덮지 않는다(행을 흘려 센다)"
+_expect_no_log 'Xmx' "계기판 — 힙을 올리지 않는다"
+_expect_no_log 'bidvector-run-state' "계기판 — 실행 상태 디렉터리를 붙이지 않는다"
+_expect_no_log 'docker-memlimit-set' "계기판 — 한도 env 가 설정된 채로 불린 호출이 없다"
+_gauge_cfg_n="$(grep -cE '^docker compose .* config ' "$SHIM_LOG" || true)"
+if [ "$_gauge_cfg_n" = 1 ]; then
+  _ok "계기판 — compose 해석이 하나다 (${_gauge_cfg_n}) — 덮은 둘째 해석이 없다"
+else
+  _bad "계기판 — compose 해석이 ${_gauge_cfg_n} 개다(계기판은 덮는 env 가 없어 하나여야 한다)"
+fi
+unset _gauge_cfg_n
+
+# ── ③ 종료 코드 — 러너 둘과 래퍼의 번역 ───────────────────────────────────────
+_exit_code_equation_check 표본계기판 SampleGaugeExitCode \
+  app/src/main/kotlin/bidvector/app/collection/SampleGaugeExitCode.kt tools/prod-sample-gauge.sh
+SHIM_RUN_RC=1 _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+_expect_rc 1 "계기판 — 러너의 FAILED(1)를 그대로 낸다"
+_expect_text 'GATE_POLICY' "계기판 — 그 문면이 문턱 읽기 실패 축을 가리킨다"
+for _grc in 2 3 4 125 137; do
+  SHIM_RUN_RC="$_grc" _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
+  _expect_rc 7 "계기판 — 러너의 둘 밖인 ${_grc} 는 모르는 코드(7)다"
+  _expect_text '쓰기 0' "계기판 — 모르는 코드 ${_grc} 의 문면도 되돌릴 것이 없다고 말한다"
+done
+unset _grc
+SHIM_RUN_RC=0
+
+# ── 신호 trap — 자기 컨테이너 하나만 치운다 ───────────────────────────────────
+SIG_SCRIPT=./tools/prod-sample-gauge.sh
+SIG_ONEOFF_SUFFIX=sample-gauge
+SIG_ARGS=("${GAUGE_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
 
 echo "== M17/17J 정기 백업 래퍼 — 인자 · 전제 · 종료 코드 · 뜬 것 읽기 · 보관 정리"
 # 이 절이 재는 것은 **지우는 코드**가 중심이다. 보관 정리의 실측은 전부 `$T` 아래 **가짜 벌**로 하고
@@ -5330,7 +5453,8 @@ ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-sweep|bidvector-alert@%n.service' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
   'bidvector-opening-promote|bidvector-alert@%n.service' \
-  'bidvector-opening-repromote|bidvector-alert@%n.service' | LC_ALL=C sort)"
+  'bidvector-opening-repromote|bidvector-alert@%n.service' \
+  'bidvector-sample-gauge|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d.*$/, "", unit)
@@ -5347,7 +5471,7 @@ else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|award-collection)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -5367,10 +5491,14 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **일곱째가 생겼다**(M16/16A1b) — 개찰 수집 unit 이 띄우는 일회 컨테이너가 둘이다(선행 공고 목록과
 # 개찰 수집). 선행 쪽도 **서비스 키를 받은** 컨테이너라 신호로 끝난 run 이 그것을 남기면 다음 run 이
 # 잔존에서 선다 — 그 unit 의 `ExecStopPost` 가 둘을 각각 지운다.
-if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 일회 이름 여덟을 **서로 다르게** 지운다(${esp_names})"
+#
+# **여덟째는 계기판이고 아홉째는 낙찰 수집이다**(M16/16B · M16/16A2) — 계기판은 읽기 전용 갈래이고
+# 쓰기 0 이지만, 신호로 끝난 run 이 그 컨테이너를 남기면 **운영 DB 자격을 받은** 컨테이너가 떠 있고
+# 다음 run 이 잔존에서 선다(그 축은 쓰기 여부와 무관하다).
+if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sample-gauge sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 아홉을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sample-gauge, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -5439,7 +5567,8 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-sweep|*-*-* 13:30 Asia/Seoul' \
   'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
   'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' \
-  'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' | sort)"
+  'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' \
+  'bidvector-sample-gauge|*-*-* 06:10 Asia/Seoul' | sort)"
 oncal_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.timer$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.timer$/, "", unit)
@@ -5481,7 +5610,8 @@ TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-collection|15m' 'bidvector-evaluation-commit|15m' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
-  'bidvector-opening-repromote|1h' | sort)"
+  'bidvector-opening-repromote|1h' \
+  'bidvector-sample-gauge|20m' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service$/, "", unit)
@@ -5605,7 +5735,8 @@ SES_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-sweep|4' \
   'bidvector-opening-collection|2 4' \
   'bidvector-opening-promote|2 4' \
-  'bidvector-opening-repromote|2 4' | sort)"
+  'bidvector-opening-repromote|2 4' \
+  'bidvector-sample-gauge|4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d\/10-defer\.conf$/, "", unit)
