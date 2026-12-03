@@ -143,9 +143,9 @@ _prod_health_verdict() {
       *" $svc "*)
         health="$(printf '%s' "$ps_json" | jq -r --arg s "$svc" '[.[] | select(.Service == $s) | .Health] | join(",")')"
         [ "$health" = healthy ] \
-          || _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 (healthy) 가 아니다: ${health:-없음} — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §16)"$'\n' ;;
+          || _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 (healthy) 가 아니다: ${health:-없음} — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §17)"$'\n' ;;
       *)
-        _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 떠 있지 않다 — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §16)"$'\n' ;;
+        _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 떠 있지 않다 — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §17)"$'\n' ;;
     esac
   done
   [ -z "$_PROD_HEALTH_ERRS" ] || return 1

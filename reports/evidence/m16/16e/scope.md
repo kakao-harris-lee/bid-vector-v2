@@ -65,7 +65,7 @@ app 의 shadow 설정이 꺼져 있다.
   분기가 없다 · `PredictionUnavailable` 도 그 축이다), `PricePathStage.evaluate` 는 **표본 조회를 먼저**
   한다. 그래서 `stop ml-serving` 이 멈추는 것은 **예측 호출뿐**이고 후보마다 표본 조회 한 번과 행 쓰기
   한 건은 그대로 남는다(둘 다 평가 run 과 **같은 DataSource**). 그 몫까지 멈추는 길은 PR + 새 release
-  이고, 그 시나리오(평가 run 의 비용·DB 부하)와 처방을 runbook §16 이 적는다. 그 run 하나만 끄는
+  이고, 그 시나리오(평가 run 의 비용·DB 부하)와 처방을 runbook §17 이 적는다. 그 run 하나만 끄는
   코드 처방 후보는 `OPEN-16E-SHADOW-KILL-SWITCH` 로 등재했다(이 slice 범위 밖 — 새 기능이다).
   그 리터럴이 `true` 인지는 해석된 compose 에서 가드가 단언한다.
 - **D-2 ml-serving 이 죽어 있어도 평가는 선다.** app 이 ml-serving 의 준비를 **기다리다 못 뜨는** 꼴을 만들지
@@ -162,7 +162,7 @@ app 의 shadow 설정이 꺼져 있다.
    닿는 자리는 응답의 `ModelRelease.code_version` 하나이고 ⓐ release 대조는 `release_id`·
    `artifact_checksum` 만 본다 ⓑ `ml_shadow_prediction` 의 열 전수에 그 칸이 **없다**. 거동·기록 영향이
    0 이므로 값을 고치지 않았다 — 고치면 운영 ml-serving 의 기동 전제를 바꾸는 변경이고 범위 밖이다.
-   runbook §16 끝 문단과 `tools/prod-env.sh` 의 그 키 주석이 이것을 든다.
+   runbook §17 끝 문단과 `tools/prod-env.sh` 의 그 키 주석이 이것을 든다.
 4. **shadow 를 켜면 상시 app 컨텍스트에도 `MlShadowWiring` 이 올라온다**(같은 서비스 env 를 받는다).
    그 조립이 내는 손잡이를 쓰는 자리는 평가 커밋 조립뿐이라 상시 app 쪽에는 **쓰이지 않는 gRPC 채널
    하나**가 선다. gRPC 채널은 지연 연결이라 호출이 없으면 연결도 없다.
@@ -195,7 +195,7 @@ app 의 shadow 설정이 꺼져 있다.
 
 13. **shadow 를 그 run 하나만 끄는 길이 없다**(r2 R-1 (b)) — `OPEN-16E-SHADOW-KILL-SWITCH` 로
     capability-map 에 등재했다. 처방 후보는 평가 래퍼가 Spring 인자로 덮는 한 줄이고, 그것은 **새
-    기능**이라 이 slice 범위 밖이다. 지금의 처방은 PR + 새 release 이고 runbook §16 이 그 사실과
+    기능**이라 이 slice 범위 밖이다. 지금의 처방은 PR + 새 release 이고 runbook §17 이 그 사실과
     남는 몫(표본 조회·행 쓰기)을 적는다.
 14. **`_prod_health_verdict` 가 `ps` JSON 판독 실패를 단언 실패(1)로 접는다**(r2 R-4). 그 자리의
     규약은 「판정 불가(2)」다(그 위의 `compose ps` 실패는 실제로 `_die … 2`). 술어가 2 를 낼 수

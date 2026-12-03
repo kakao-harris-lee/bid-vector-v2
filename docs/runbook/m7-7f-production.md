@@ -24,7 +24,7 @@
   스택과 컨테이너·볼륨·네트워크가 갈린다 — 개발 쪽 `down -v` 가 운영 DB 볼륨을 지우지 않는다.
 - 루프백 포트는 개발 레인의 로컬 스모크 기본값(18443)을 **쓰지 않는다**. 권장 `28443`.
 - ml-serving 은 **기본 기동**이다(M16/16E — 앞 판은 `--profile ml` 뒤에 두었다). 상시 app 이 부르지 않는
-  것은 그대로이고, **평가 커밋 run** 이 가격 경로를 그 서비스에 묻는다(§16). `app` 에 `depends_on` 은 없다 —
+  것은 그대로이고, **평가 커밋 run** 이 가격 경로를 그 서비스에 묻는다(§17). `app` 에 `depends_on` 은 없다 —
   서빙이 죽어 있어도 평가는 선다.
 - 운영 DB 는 **빈 DB** 로 시작한다. 개발 DB 의 데이터 이관은 「운영 DB 전환」 별도 승인 사항이다.
 - 이 host 의 legacy `bid_vector_*` 컨테이너·볼륨은 읽지도 지우지도 않는다.
@@ -117,7 +117,7 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 
 **M16/16E 를 담은 release 에 선행 걸음은 없다 — 운영 env 파일은 한 줄도 건드리지 않는다**(수정 r1 에서
 그 키를 걷었다. 가격 경로 shadow 의 켜기·주소는 운영 compose 의 리터럴이다 — `docker/compose.prod.yaml`
-머리말 ④ · 끄는 길은 §16). 그 release 부터 `up -d` 가 **ml-serving 도 띄운다** — 다만 반입이 **기다리는
+머리말 ④ · 끄는 길은 §17). 그 release 부터 `up -d` 가 **ml-serving 도 띄운다** — 다만 반입이 **기다리는
 집합은 사용자 경로 넷**(app·postgres·proxy·web)이고 기록 축은 띄우되 기다리지 않는다(아래 「반입이
 기다리는 집합」).
 
@@ -1495,7 +1495,7 @@ systemctl show -p SuccessExitStatus bidvector-notification-sweep.service  # 4 �
 | postgres | `1g` | 42 → 45MiB | **빈 DB** 의 수다 — 데이터가 쌓이면 늘어난다 |
 | proxy | `128m` | 11 → 16MiB | |
 | web | `64m` | 11 → 11MiB | |
-| ml-serving | `1g` | **아직 재지 않았다** | M16/16E 로 기본 기동이 됐다 — 첫 반입 뒤 `docker stats` 로 재서 이 칸을 채운다(§16) |
+| ml-serving | `1g` | **아직 재지 않았다** | M16/16E 로 기본 기동이 됐다 — 첫 반입 뒤 `docker stats` 로 재서 이 칸을 채운다(§17) |
 
 실측은 빈 DB · 짧은 부하라 **상한을 낮출 근거가 아니다**. 승인된 안을 그대로 두고, 운영 중 `docker stats`
 로 다시 본다. 앱 힙이 상한에 닿으면 컨테이너가 OOM 으로 재시작한다(`restart: unless-stopped`).
@@ -3305,7 +3305,399 @@ command grep -vE '^#|^[[:space:]]*$' config/quality/award-method-corpus.tsv | cu
 않는다. 「운영 실측 이름 ⊆ corpus」를 CI 가 재려면 그 목록이 커밋돼야 하고 그것은 원문 값을 저장소에
 들이는 일이다(그 판단은 이 slice 밖이다 — `OPEN-16A1B-UNFILTERED-REASON-COUNTS`).
 
-## 16. 가격 경로 shadow — 켜기 · 끄기 · 읽기 (M16/16E)
+## 16. 운영 낙찰 목록 수집 — unit · timer · 활성화 (M16/16A2)
+
+낙찰정보서비스의 **낙찰 목록**(`getScsbidListSttus{Cnstwk,Servc}`)을 개찰일 창으로 걷어 **원문만**
+적재하는 일회 러너를 주기로 돌린다. 러너 자체(무엇을 걷는가 · 창 상한 · 미완 슬롯의 판독 · 개인정보 ·
+승격과의 관계)의 정본은 `docs/runbook/m9-award-collection.md` 이고, 이 절은 **운영 스택에서 그것을 거는
+법**만 담는다.
+
+**이 갈래의 원문을 canonical 로 올리는 것은 §16.9 의 재승격 패스다 — 평시 승격(05:30)이 아니다.**
+canonical `opening_result` 의 낙찰 칸(낙찰자 상호·낙찰금액·낙찰률)을 채우는 러너는 개찰 승격 러너(§15)가
+맞고 그 러너의 목록 축 둘 가운데 하나가 이 갈래가 적재하는 축(`OPENING_AWARD_LIST`)이다. 그러나 **평시
+승격은 그 원문에 닿지 못한다**: 평시 갈래는 공고주 W 를 `.promoted` 로 마감한 뒤 그 주를 다시 읽지 않고,
+이 래퍼는 개찰 완결 표식이 **선 뒤에야** 그 주를 걷으므로 적재 시각에는 관련 공고주가 **이미 마감**돼 있다.
+
+**그 사실은 실측이다**(M16/16A2 verifier F-1 · 모의로 재현했고 개찰 캠페인 속도 세 판에서 전부 0 이다).
+앞 판의 이 자리는 「이 갈래가 적재한 원문은 다음 승격 run 이 집는다」로 적혀 있었고 **그 문장은 거짓이었다** —
+canonical 에 닿는 행이 0 이었다. 지금은 `--repromote` 갈래(§16.9)가 그 주를 **한 번 더** 올린다.
+
+**주를 고르는 것은 개찰 갈래의 완결 표식이다.** 받는 주는 `<root>/opening/<주>.complete` 가 **있고**
+`<root>/award-list/<주>.complete` 가 **없는** 가장 이른 주다. 낙찰자는 개찰 뒤에 나므로 「언제부터 받아도
+되는가」에 이 갈래가 자기 수를 지어내지 않는다 — 그 표식은 개찰 갈래가 「그 주 일요일 + 성숙 지연
+L(처방 28) ≤ 오늘」을 지난 뒤에만 세우고, 실제로는 한 주를 4~6 일에 걸쳐 받으므로 더 늦게 선다.
+그래서 이 래퍼에는 `--maturity-lag` 가 **없다**.
+
+**두 축의 뜻이 다르다.** 개찰 갈래의 주는 **공고일** 축이고 이 갈래의 창은 **개찰일** 축이다. 같은 주
+라벨이 두 축에서 다른 공고 집합을 가리키므로, 표식에서 읽는 것은 「그 주가 성숙했고 개찰 갈래가 끝냈다」는
+**시각**뿐이다. 덮임은 그래서 **수렴**한다: 공고일 주 W 의 공고는 개찰일 주 W..W+4 에 흩어지고 그 주들의
+표식이 차례로 서면서 이 갈래가 따라 걷는다 — **한 공고의 낙찰 원문이 여러 주에 걸쳐 들어온다.**
+
+**한 호출이 한 주만 받는다.** 새 표식은 닷새에 하나쯤 서므로 정상 상태에서 받을 주가 0 또는 1 이다.
+그래서 순회·마감·하루 몫 넘기기가 **없다**(§15 의 개찰 갈래와 다른 자리다). 설치 직후의 밀린 주는
+하루 한 주씩 빠진다.
+
+### 16.1 선행 — 실행 상태 자리 (한 번)
+
+**새로 만들 것이 없다.** §14.1 이 세운 **같은 root** 를 쓰고, 래퍼가 그 아래 `award-list/<YYYY-Www>` 를
+만들어 그 한 자리만 붙인다 — 공고 갈래의 `notice-list/<YYYY-MM>` · 개찰 갈래의 `opening/<YYYY-Www>` 와
+**형제**다. 갈래 이름은 래퍼 안의 **상수**이고 인자가 아니다.
+
+**서비스 키 env 도 §14.1 의 그 파일이다**(키는 하나다 — `bidvector.koneps.service-key`). 다만 조달청
+활용 신청이 **낙찰정보서비스의 목록 오퍼레이션 둘**(공사·용역)에 승인돼 있어야 한다 — 승인되지 않은 키로
+돌면 원천이 차단으로 답하고 래퍼가 `exit 8`(경보)로 낸다.
+
+```bash
+# §14.1 이 이미 만들었다 — 확인만 한다.
+stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
+```
+
+**`award-list/<주>` 와 그 표식은 래퍼가 만든다 — 손으로 만들지 않는다.** 모드는 §14.1 과 같은 수다
+(갈래 `2700` · 주 `2770`). 표식은 **주 디렉터리 밖**, 갈래 디렉터리 안이다. 그 자리는 `2700` 이라 표식은
+래퍼 소유자만 쓸 수 있고 일회 컨테이너(gid 공유)는 쓸 수 없다 — 러너가 자기 완결을 선언하는 길이 없다는
+뜻이고, 그래서 표식은 「래퍼가 러너의 `COMPLETE` 를 보았다」만 뜻한다.
+
+**개찰 갈래의 자리는 읽기만 한다.** 이 래퍼는 `<root>/opening/` 아래에 아무것도 만들지 않고 **있는
+표식을 다시 쓰지도 않는다**(표식 하나가 그 갈래의 한 주를 건너뛰게 한다 — `tools/prod-guards-check.sh` 가
+그 자리의 지문을 run 앞뒤로 맞댄다).
+
+### 16.2 거는 법 — 손 실행
+
+unit 을 깔기 **전**의 확인용이다. 깐 뒤에는 `systemctl start` 로 돈다(§14.2 와 같은 사유).
+
+```bash
+cd <저장소>
+./tools/prod-award-collection.sh --first-week 2026-W41 --categories construction,service --calls-per-day 10 --calls-total 500 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+echo "exit=$?"
+```
+
+**첫 손 실행은 하루 상한을 작게 준다**(위의 `10`) — 한 주의 바닥 호출이 `7 × 업종 수`(업종 둘이면 14)
+이므로 10 에서 **반드시** 멈추고, 그 멈춤은 하루 상한이라 `exit 2` 다. 그 run 이 보이는 것은 셋이다:
+고른 주가 `2026-W41` 인가 · 창이 그 주의 월~일(`2026-10-05`~`2026-10-11`)이고 문면이 **개찰일**이라
+말하는가 · 주 디렉터리가 `award-list/2026-W41` 로 생겼는가.
+
+**총 상한은 하루 상한보다 크게 준다**(위의 `500`). 예산 소진은 **총 상한을 먼저** 보므로 두 값이 같으면
+멈춤 사유가 `budgetLimit=TOTAL` 이 되고 래퍼는 그것을 `exit 9`(영구 정지 · 경보)로 읽는다(§16.4).
+
+**개찰 표식이 없으면 이 명령은 호출 0 으로 `exit 0` 이다** — 실패가 아니고, 문면이 기다리는 주를 말한다.
+§15 의 캠페인이 한 주를 끝내기 전에는 그것이 정상 결말이다.
+
+```bash
+ls -1 /var/lib/bidvector-v2-run-state/opening/2026-W41.complete # 개찰 갈래가 그 주를 끝냈을 때만 있다
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/award-list # 2700 10001
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/award-list/2026-W41 # 2770 10001
+```
+
+**`--first-week` 는 §15 와 같은 값을 준다**(**2026-W41**). 그보다 이른 주는 래퍼가 **거부**한다 —
+개찰 갈래가 그 주를 받지 않으므로 그 표식이 영원히 서지 않고, 받으면 이 래퍼가 매일 호출 0 으로
+`exit 0` 하며 **조용히 아무것도 받지 않는다**.
+
+### 16.3 unit · timer · drop-in
+
+```ini
+# /etc/systemd/system/bidvector-award-collection.service
+[Unit]
+Description=bidvector 낙찰 목록 수집 (일회 러너 · 주 단위 · 개찰 갈래를 뒤따른다)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+# **값의 근거는 §16.5 ⑤ 의 실측 표다.** 창·디렉터리는 인자가 아니라 주 표기에서 유도되고, 주 표기는
+# 개찰 갈래의 완결 표식이 고른다. `--maturity-lag`·`--sample-size`·`--deadline` 이 **없다**(그 셋이
+# 하는 일을 이 갈래에서는 표식과 하루 몫이 한다).
+ExecStart=<저장소>/tools/prod-award-collection.sh --first-week 2026-W41 --categories construction,service --calls-per-day 800 --calls-total 8000 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+# **상한을 반드시 둔다** — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**: 하루 상한 800 ×
+# 호출당 약 2 초 ≈ 27 분이다(호출당 초는 6G 실측 1.3 초의 여유분이고, 전송 gate 와 속도 정책이 개찰
+# 갈래와 **같은 자리**에서 온다). 35m 는 그 위의 여유이고, 14:30 에 시작해 **15:05 에는 끝난다** —
+# 다음으로 잠금을 쥘 수 있는 unit 은 개찰 수집(00:30)이라 아홉 시간이 남는다.
+TimeoutStartSec=35m
+TimeoutStopSec=1m
+# 조건의 사유는 §9.2·§14.3 의 같은 줄에 있다. **`exit 8`·`9` 도 치운다** — 차단·총 상한으로 끝난 run 의
+# 일회 컨테이너는 남을 이유가 없다(성공·`3`·`4` 에서만 아무것도 하지 않는다).
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-award-collection >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-award-collection.timer
+[Unit]
+Description=bidvector 낙찰 목록 수집 — 하루 한 번(오후 사슬 뒤)
+
+[Timer]
+OnCalendar=*-*-* 14:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 14:30 인가 — 아침이 아니다.** 이 갈래의 쿼터는 operation 별이고 개찰·공고 갈래와 겹치지 않아
+(§16.4 의 셋째 문단) 자정 경계에 붙을 이유가 **없다**. 묶는 것은 **운영 잠금뿐**이고, 아침에는 그 잠금을
+쥘 수 있는 창이 없다 — 실측한 세 사실이다.
+
+| 사실 | 값 | 왜 아침이 막히는가 |
+|---|---|---|
+| 개찰 승격 | 05:30 + `TimeoutStartSec=1h` | **06:30** 까지 잠금을 쥘 수 있다 |
+| 정기 백업 | 06:40 + `TimeoutStartSec=20m` | 07:00 까지 쥔다. 그 unit 의 `SuccessExitStatus=` 는 **비어 있다**(§8.7) — 미룸(`4`)이 **경보로 운다**. 이 갈래가 06:40 에 잠금을 쥐고 있으면 백업이 매일 아침 울린다 |
+| 아침 사슬 | 수집 07:10 · 훑기 07:30 · 평가 07:35 · relay 07:40 | 07:10 까지 쥐고 있으면 그 셋이 조용히 `exit 4` 로 미뤄진다 |
+
+**오후에는 그 창이 열려 있다.** 오후 사슬의 최악 종료는 relay 13:40 + `TimeoutStartSec=15m` = **13:55**
+이고, 그 뒤로 잠금을 쥘 수 있는 unit 은 **개찰 수집 00:30** 하나다(09:00 의 인증서 검사는 운영 잠금을
+쥐지 않는다). 14:30 은 13:55 보다 35 분 뒤이고 상한까지 매달려도 15:05 에 끝난다.
+
+```ini
+# /etc/systemd/system/bidvector-award-collection.service.d/10-defer.conf
+[Service]
+# **미룸(4)도 「덜 받았다」(2)도 실패가 아니다.** `4` 는 잠금 경합(설계된 정상)이고, `2` 는 멈췄거나
+# 끝내지 못한 슬롯이 있다는 뜻으로 **다음 run 이 같은 주를 다시 돈다**. 그 값을 울리면 한 주가 하루에
+# 끝나지 않는 날마다 경보가 온다. **차단은 `2` 가 아니라 `8`** 이고 총 상한 소진은 `9` 라 그 둘은 운다.
+# `5`·`6`·`7` 도 빼지 않는다(§14.3 의 같은 판단).
+#
+# **다만 이 갈래의 `2` 는 「매일의 정상」이 아니다** — 개찰 갈래와 다르다. 한 주의 바닥 호출이 14 이고
+# 하루 몫이 800 이라 쿼터·예산이 먼저 닫을 자리가 아니다. `2` 가 **상주하면** §16.8 을 본다.
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-award-collection.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+**순서 간선은 걸지 않는다.** 14:30 은 어느 사슬에도 붙어 있지 않고, 밀린 run 이 겹칠 수 있는 창
+(`Persistent=true` + 부팅)에서는 잠금 둘이 직렬화한다 — 그 경합의 결말이 `4`(미룸)이고 다음 주기가
+같은 주를 받으므로 잃는 것이 없다.
+
+### 16.4 종료 코드 — 래퍼의 것과 러너의 것
+
+러너의 다섯(`CollectionExitCode`)은 §14.4·§15.4 와 **같은 열거**이고 번역도 같다.
+
+| 코드 | 뜻 | 경보 |
+|---|---|---|
+| `0` | `COMPLETE` — 그 주의 모든 슬롯이 원천이 말한 만큼 받았다. **이 run 이 완결 표식을 세운다** | — |
+| `1` | `FAILED` — 러너 예외 · 기동 거부(설정 미설정 · 창 위반 · 미지 업종 · 실행 상태 디렉터리 부재) | 운다 |
+| `2` | `INCOMPLETE` — 멈췄거나(예산·쿼터) **끝내지 못한 슬롯이 있다**. 다음 run 이 같은 주를 다시 돈다 | 울지 않는다(`10-defer.conf`) |
+| `3` | 래퍼의 전제 실패 | 운다 |
+| `4` | **미뤘다**(잠금 경합 — 설계된 정상) | 울지 않는다 |
+| `5` | 러너 `ALREADY_RUNNING` — 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다 | 운다 |
+| `6` | 러너 `UNLOCKABLE` — 자물쇠를 걸 수 없다 | 운다 |
+| `7` | **모르는 코드** — 러너의 다섯 밖(`docker run` 자신의 실패 · 상한에 걸려 죽은 128+n) | 운다 |
+| `8` | **원천이 차단했다**(401·403) — 자격·등록이 바뀌어야 풀린다 | 운다 |
+| `9` | **총 상한을 소진했다**(`budgetLimit=TOTAL`) — 날이 바뀌어도 풀리지 않는다 | 운다 |
+
+**`8`·`9` 를 래퍼가 내는 사유**: `awardExitCodeOf` 는 멈춤의 **사유를 보지 않는다**(`halted` 의 유무만
+본다) — 쿼터 소진과 차단과 예산 소진이 모두 `2` 다. 경보는 종료 코드로만 갈라지므로 그 겹침은 차단을
+「정상 결말」에 숨긴다. 가를 수 있는 자리는 러너의 멈춤 줄 하나다.
+
+**멈춤 줄의 어휘가 개찰 갈래와 다르다.** 이 갈래는 `truncationCodeOf` 의 **닫힌 어휘 토큰**을 적고
+(`truncation=ACCESS_BLOCKED` · `QUOTA_EXHAUSTED`) 개찰 갈래는 타입 단순 이름(`AccessBlocked`)을 적는다.
+한쪽 어휘로 찾으면 다른 쪽이 0 건이다. 회계 행의 `truncation_cause` 열은 **또 다른 어휘**(타입 단순
+이름)이고, 그 대응표는 `m9-award-collection.md` §3.1 이 든다.
+
+**쿼터는 이 갈래를 묶지 않는다.** 포털 한도는 키 × operation × 일 1,000 건이고 이 갈래의 두 operation
+(`getScsbidListSttus{Cnstwk,Servc}`)은 개찰 갈래(`getOpengResultListInfo*` · `getBidPblancList*`)와 공고
+갈래(`getBidPblancListInfo*02`)의 것과 **겹치지 않는다**. 그래서 하루 800 은 어느 갈래의 몫도 줄이지
+않는다(최악에도 한 operation 의 1,000 을 넘지 못한다 — `--calls-per-day` 가 두 operation 에 걸친 한
+예산이다).
+
+### 16.5 활성화 — 단계와 그 자리 (운영자)
+
+**순서를 지킨다.** 타이머를 먼저 켜면 ③~⑤ 의 확인 중에 주기 run 이 끼어든다.
+
+**① §16.1 을 확인하고 unit 네 파일을 깐다 — 타이머는 아직 켜지 않는다.** §16.3 의 넷(service · timer ·
+drop-in 둘)을 만들고 `<저장소>` 를 그 host 의 값으로 바꾼 뒤 `daemon-reload` 한다.
+
+**② 개찰 갈래가 한 주를 끝냈는지 본다.** `<root>/opening/<주>.complete` 가 하나도 없으면 이 갈래는
+아무것도 받지 않는다(그것이 정상이다) — §15 의 캠페인이 먼저 한 주를 끝내야 한다.
+
+**③ 손으로 한 번 — 작은 상한으로.** §16.2 의 명령이다. `exit 0`·`2` 면 지나간다. **`9` 가 나오면 두
+상한이 같은 값이거나 총 상한이 더 작은 것이다.** 개찰 표식이 없어 `exit 0` + 「받을 주가 없다」로 끝나면
+② 로 돌아간다.
+
+**④ 타이머를 켠다.**
+
+```bash
+sudo systemctl enable --now bidvector-award-collection.timer
+systemctl list-timers 'bidvector-award-*' --no-pager
+```
+
+**⑤ 첫 주기 run 에서 재는 것 넷.** 셋은 끝 줄 하나에 있고 하나는 래퍼의 줄이다.
+
+```bash
+sudo journalctl -u bidvector-award-collection.service -n 200 --no-pager | command grep -E 'award-collection(:| (start|halted|finished))'
+```
+
+| 재는 것 | 어디서 | 왜 |
+|---|---|---|
+| **그 주의 슬롯 수와 호출 수** | 끝 줄의 `slots=` · 시도 원장의 줄 수 | 슬롯은 `7 × 업종 수`(업종 둘이면 **14**)여야 한다. 호출 수가 슬롯 수보다 크게 많으면 쪽이 여러 장인 슬롯이 있다는 뜻이고, 그 비가 하루 몫 800 을 다시 보는 입력이다. **이 수는 이 slice 에서 실측되지 않았다** — 6G 에 낙찰 갈래의 실 수집 기록이 없다(§11 의 알려진 제한) |
+| **받은 수와 적재된 수** | `received=` · `stored=` · `duplicates=` · `dropped=` | `duplicates>0` 또는 `dropped>0` 이면 **받았지만 적재되지 않은 항목**이 있다(종료 코드는 0 일 수 있다). 판독은 `m9-award-collection.md` §3.1 ③ 이다 |
+| **미완 슬롯** | `unfinishedSlots=` · `exit=` | `0` 이 아니면 그 주를 다시 돈다. 사유는 수집 회계 행이 말한다(같은 문서 §3.1) |
+| **그 run 의 결말** | 래퍼의 마지막 줄 | 그 줄의 **꼴**이 사유를 든다 — 「주 `<주>` 를 다 받았다(COMPLETE …)」 · 「받을 주가 없다 — 개찰 갈래가 아직 주 `<주>` 를 끝내지 않았다 …」 · 러너의 비-0(§16.4) |
+
+**⑥ 재승격 unit 을 함께 켠다 — 평시 승격(05:30)은 이 갈래의 원문에 닿지 못한다.** 절차는 §16.9 다.
+canonical 에 닿았음을 보는 자리는 **재승격 run 의 결말 줄**이고(`opening-promote finished … promoted=`)
+그 수가 0 보다 커야 한다. 평시 run 의 `promoted` 를 보는 것은 **틀린 확인**이다(앞 판이 그렇게 적었고
+그 확인은 언제나 실패한다).
+
+**첫 재승격은 낙찰 수집이 `k+1` 개 주를 끝낸 뒤다** — 그때까지 재승격 run 은 매일 「재승격할 주가 없다」로
+`exit 0` 한다(정상이다).
+
+### 16.6 주가 바뀔 때
+
+아무것도 하지 않는다. 래퍼가 두 표식을 보고 다음 주로 가고, 그 주의 디렉터리를 만든다. **`--first-week`
+를 올리지 않는다** — 그 값은 캠페인의 시작점이고 진도는 표식이 진다. 값을 올리면 그 사이의 주가 영구히
+빠진다. 옛 주의 디렉터리와 표식은 **지우지 않는다**(그 안의 원장이 그 주의 호출 이력이고 표식이 진도다).
+
+**이 갈래는 개찰 갈래를 앞서지 않는다.** 개찰 캠페인이 멈추면(쿼터·차단) 이 갈래도 그 자리에서 멈추고
+매일 「받을 주가 없다」로 `exit 0` 한다 — 그것이 맞는 거동이다(앞서 걷은 원문은 적재만 되고 canonical 로
+올라가지 않는다). 개찰 갈래를 먼저 고친다.
+
+### 16.7 끄는 법
+
+```bash
+sudo systemctl disable --now bidvector-award-collection.timer
+systemctl list-timers 'bidvector-award-*' --no-pager # 비어 있어야 한다
+```
+
+러너 쪽을 끄는 법은 `bidvector.award-collection.mode` 를 주지 않는 것이고(그 한 줄이 없으면 러너도,
+서비스 키 바인딩도, 이 갈래의 어댑터 생성도 일어나지 않는다) 그 값은 래퍼가 준다 — **래퍼를 돌리지
+않는 것이 곧 그것이다.** 적재된 원문을 되돌리는 절차는 `m9-award-collection.md` §6 이다(원문 표는
+append-only 라 운영자 승인과 별도 절차다).
+
+### 16.8 어긋날 때
+
+| 증상 | 뜻 | 처방 |
+|---|---|---|
+| 매일 `exit 0` + 「받을 주가 없다 — … 주 `<주>` 를 끝내지 않았다」 | 개찰 갈래가 그 주를 아직 끝내지 않았다 | 그 주가 **시작 주**이고 날이 오래 지났으면 §15 의 캠페인이 멈춰 있다(그쪽 §15.9). `--first-week` 가 개찰 갈래보다 이른 주면 래퍼가 `exit 3` 으로 거부하므로 이 증상이 아니다 |
+| `exit 2` 가 같은 주에서 **상주한다** | 멈춤이 아니라 **끝내지 못한 슬롯**이 되돌이다(원천이 총수를 말하고 그만큼 주지 않는다) | `m9-award-collection.md` §3.1 의 세 판독으로 사유를 가른다. `truncation_cause` 가 비었는데 `received < source_total` 이면 짧은 걷기이고 재실행이 처방이다. 같은 수가 반복되면 그 문서 §3.2 의 사각이다 |
+| `exit 2` + 멈춤 줄 `budgetLimit=DAILY` | 하루 몫을 다 썼다 | 한 주의 바닥 호출이 14 인데 800 을 다 썼다면 쪽이 매우 많은 것이다. `slots=` 와 호출 수의 비를 보고(§16.5 ⑤) 하루 몫을 올린다 — 포털 한도 1,000 이 그 위의 상한이다 |
+| `exit 8` | 원천이 차단했다(401·403) | 서비스 키의 **낙찰정보서비스** 활용 신청 상태를 본다(§16.1). 날이 바뀌어도 풀리지 않는다 |
+| `exit 9` | 총 상한을 소진했다 | 그 주 디렉터리의 누적 호출이 `--calls-total` 에 닿았다. 다음 run 의 예산은 **같은 원장에서 seed** 되므로 매 run 이 즉시 멈춘다 — `--calls-total` 을 올린다(하루치의 10 배가 처방이다) |
+| `exit 5` | 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다 | 손으로 띄운 러너·컨테이너를 찾는다. 래퍼의 잠금 둘을 지난 뒤의 결말이다 |
+| `exit 3` + 「시작 주가 개찰 갈래의 허용 하한보다 이르다」 | `--first-week` 가 §15 보다 이르다 | 두 래퍼에 **같은 시작 주**를 준다(§16.2). 그 주는 표식이 영원히 서지 않는 자리다 |
+| 정기 백업(06:40)이 미룸으로 울기 시작했다 | 이 갈래가 아침에 잠금을 쥐었다 | `OnCalendar` 이 §16.3 의 `14:30` 인지 본다. 아침 창에는 이 갈래가 들어갈 자리가 없다(그 절의 표) |
+| 승격의 `promoted` 가 늘지 않는다 | 적재는 됐지만 그 공고가 개찰 갈래의 **확정 표본 밖**이다 | 설계된 결말이다 — 낙찰 원문은 창 전체를 받고 승격은 표본만 올린다(`m9-award-collection.md` §4 의 알려진 제한). 표본 밖 공고의 낙찰자를 화면에 띄우는 것은 별 slice 다 |
+
+### 16.9 재승격 — 낙찰 원문을 canonical 로 올리는 패스 (M16/16A2 · verifier F-1)
+
+**왜 따로 있는가.** 평시 승격은 공고주 W 를 `.promoted` 로 마감하면 그 주를 다시 읽지 않는다. 낙찰 수집은
+개찰 완결 표식이 선 뒤에 그 주를 걷으므로 **언제나 그 마감 뒤**에 적재한다 — 그래서 평시 승격만으로는
+낙찰 칸이 영구히 빈다(실측: 모의 60 주 × 캠페인 속도 세 판에서 canonical 에 닿는 행 **0**).
+
+**승격 러너는 바뀌지 않았다.** 같은 러너·같은 인자·같은 실행 상태 디렉터리(`opening/<주>`)로 그 주를
+**한 번 더** 돌린다. 올라가는 이유는 세 겹이다 — ⓐ 승격의 읽기 축 집합에 낙찰 축이 있다 ⓑ 승격 항목의
+관측 시각이 **기여한 행의 최댓값**이고 낙찰 행이 늦으므로 멱등 술어와 upsert 의 신선도 조건을 둘 다
+지난다 ⓒ canonical 의 낙찰 칸 트리거는 **빈 칸을 채우는 UPDATE 를 막지 않는다**(값이 있는 자리를 비우는
+것만 막는다).
+
+**고르는 주.** `<주>.promoted` 가 있고 `<주>.award-promoted` 가 **없으며** 그 주를 덮는 낙찰 주
+`W..W+k` 의 `award-list/<X>.complete` 가 **전부** 선 가장 이른 주다. `k` 는 `--award-cover-weeks`
+이고 **5 ~ 26** 이며 기본이 5 다(16A 성숙 실측: 용역의 개찰 지연 p95 가 29 일 ≈ 4.14 주 — 그보다 작은
+k 는 늦게 개찰된 공고의 낙찰 칸을 **조용히** 빠뜨린다). **주마다 한 번이다** — 그 뒤에 확정된 낙찰자는
+놓친다(`OPEN-16A2-AWARD-WINNER-MATURITY`).
+
+**큰 k 는 「더 안전」이 아니다**(상한이 있는 사유). 재승격은 덮는 주가 **전부** 완결인 뒤에만 돌므로
+k 가 커질수록 아무것도 올리지 않는 날이 길어지고, 그 무작동은 매일 `exit 0` 이라 **경보가 울지 않는다**.
+더 센 쪽도 있다: 승격의 읽기는 **보존 창** 안의 원문만 보므로 재승격이 그 창보다 늦으면 그 주의 낙찰
+원문이 **영구히** 빠진다. 상한 26 주는 그 창(1년 ≈ 52 주)의 절반이다.
+
+**캠페인이 끝나면 마지막 k 주는 재승격되지 않는다**(verifier r2 R2-5). 그 주들을 덮을 `W+k` 의 낙찰
+완결 표식이 서지 않기 때문이다 — 캠페인을 멈출 때 마지막 k 주의 낙찰 칸이 빈 채로 남는다. 그때의
+처방은 `--award-cover-weeks` 를 **그 주까지 덮이는 값으로 낮춰** 손으로 한 번 더 돌리는 것이고(하한
+5 가 그 바닥이다), 그래도 남는 주는 낙찰 수집을 그만큼 더 돌려 표식을 세우는 것이다.
+
+**정책 개정과 겹칠 때 — 재승격은 `reference-date` 를 오늘로 쓴다**(`OPEN-16A2-REPROMOTE-POLICY-EPOCH`).
+평시 승격과 재승격 사이가 약 `k` 주이고 그 사이에 **수집 정책 개정이 발효되면** 마감한 주의 정책 유래
+칸이 새 정책으로 다시 derive 되어 덮인다(upsert 의 `COALESCE` 는 비지 않은 값을 교체한다). 그래서
+**정책 개정을 발효시키는 PR 은 재승격 대기 주가 있는지 본다** — 있으면 그 주들을 먼저 재승격으로
+마감시키거나, 개정의 발효일을 그 뒤로 둔다. 대기 주를 세는 자리는 아래 두 표식의 차집합이다.
+
+```bash
+ls -1 /var/lib/bidvector-v2-run-state/opening/*.promoted | wc -l
+ls -1 /var/lib/bidvector-v2-run-state/opening/*.award-promoted | wc -l
+```
+
+**평시 갈래는 낙찰 갈래의 상태를 읽지 않는다.** 표본 시계를 낙찰 계정에 묶지 않는 결정이다(낙찰 쪽이
+차단되거나 멈춰도 개찰 승격은 그대로 선다). `--award-cover-weeks` 를 `--repromote` 없이 주면 **거절**한다.
+
+```bash
+cd <저장소>
+./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
+echo "exit=$?"
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service
+[Unit]
+Description=bidvector 개찰 결과 재승격 (낙찰 원문 · 일회 러너)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+# 평시 승격 unit 과 **같은 러너·같은 인자**에 `--repromote` 와 `--award-cover-weeks` 둘만 더한다.
+# 그 둘을 지우면 그 순간부터 평시 갈래이고 argv 가 §15.3 의 것과 같아진다 — 되돌림이 그 한 줄인 사유다.
+ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
+# 평시 승격과 **같은 값**이다(같은 러너·같은 읽기 범위 — 소요는 표본 수가 정한다).
+TimeoutStartSec=1h
+TimeoutStopSec=1m
+# 일회 컨테이너 이름은 평시와 **같다**(같은 래퍼다). 두 unit 이 겹칠 수 없는 것은 시각(05:30 ↔ 15:30)과
+# 운영 잠금 둘이 함께 든다 — 겹치면 뒤엣것이 `exit 4`(미룸)로 물러선다.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-opening-promote >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.timer
+[Unit]
+Description=bidvector 개찰 결과 재승격 — 하루 한 번(낙찰 수집 뒤)
+
+[Timer]
+OnCalendar=*-*-* 15:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 15:30 인가.** 낙찰 수집(14:30)의 최악 종료가 `TimeoutStartSec=35m` 로 **15:05** 이고, 그 뒤로 운영
+잠금을 쥘 수 있는 unit 은 개찰 수집(00:30) 하나다 — 15:30 + 1h = 16:30 까지 다 들어간다. **같은 unit 에
+둘째 run 을 붙이지 않는 사유**: 평시 승격은 05:30 + 1h 라 둘째 run 이 붙으면 상한이 2h 가 되어 06:40
+정기 백업(그 unit 은 미룸이 **경보로 운다** — §8.7)과 07:10 아침 사슬을 침범한다. 그리고 15:30 이면
+**같은 날** canonical 에 닿는다.
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service.d/10-defer.conf
+[Service]
+# `4` 는 잠금 경합(설계된 정상)이고 `2` 는 `SAMPLE_NOT_CONFIRMED` 다 — 재승격이 고르는 주는 평시가
+# 마감한 주이므로 `2` 는 서지 않아야 하지만, 보존 창이 지나 표본이 읽히지 않는 날이 그 꼴이다(§16.8).
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+**활성화(§16.5 ⑥ 의 자리).** ① unit 네 파일을 깐다(service · timer · drop-in 둘) → `daemon-reload`
+② **손으로 한 번** 위 명령으로 돌린다 — 낙찰 수집이 `k+1` 개 주를 끝내기 전이면 「재승격할 주가 없다」로
+`exit 0` 이고 그것이 정상이다 ③ 타이머를 켠다
+(`sudo systemctl enable --now bidvector-opening-repromote.timer`) ④ 첫 재승격 run 의 결말 줄에서
+`promoted=` 가 **0 보다 큰지** 본다 — 그 수가 이 갈래의 값이 canonical 에 닿은 유일한 증인이다.
+
+**끄는 법**: `sudo systemctl disable --now bidvector-opening-repromote.timer`. 평시 승격은 그대로
+돌고(두 unit 이 독립이다) 낙찰 원문은 적재만 된다.
+
+**어긋날 때**
+
+| 증상 | 뜻 | 처방 |
+|---|---|---|
+| 매일 「재승격할 주가 없다 — 평시 승격이 아직 주 `<주>` 를 마감하지 않았다」 | 평시 승격이 그 주에 닿지 않았다 | §15.9 로 간다(재승격은 평시를 앞서지 않는다) |
+| 매일 「재승격할 주가 없다 — … 낙찰 주 `<주>` 가 아직 미완이다」 | 낙찰 수집이 덮는 주에 닿지 않았다 | 정상이다(첫 재승격은 `k+1` 개 주 뒤다). 오래 멈춰 있으면 §16.8 |
+| `promoted=0` 인 재승격 run | 그 주의 표본 공고에 낙찰 원문이 없다 | 낙찰 수집의 그 주 결말 줄에서 `received`·`stored` 를 본다(§16.5 ⑤). 표본 밖 공고의 낙찰 원문은 올라가지 않는다(설계) |
+| `exit 2`(`SAMPLE_NOT_CONFIRMED`) | 그 주의 확정 표본을 읽지 못했다 | 보존 창이 지나 원문이 마스킹됐을 수 있다 — `k` 가 보존 창보다 길면 그 꼴이다 |
+| `exit 7` + 러너 `137` | cgroup OOM | `--promote-mem` 를 올린다(§15.9 와 같은 처방) |
+## 17. 가격 경로 shadow — 켜기 · 끄기 · 읽기 (M16/16E)
 
 **무엇이 도는가.** 평가 **커밋** run(§「주기 실행」의 러너가 부르는 그것)이 후보마다 가격 경로 단계
 (경쟁 표본 조회 → 예측 호출)를 ml-serving 에 따로 묻고 그 답을 `ml_shadow_prediction` 에 적는다.

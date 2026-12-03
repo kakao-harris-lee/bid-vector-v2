@@ -722,6 +722,7 @@ BACKTICK_FILES=(
   tools/prod-env.sh
   tools/prod-opening-collection.sh
   tools/prod-opening-promote.sh
+  tools/prod-award-collection.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
 )
@@ -767,10 +768,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 7 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 일곱 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 8 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 여덟 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(7 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(8 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -3522,6 +3523,573 @@ rm -rf "${RSROOT:?}/notice-list"
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
+echo "== 낙찰 수집 래퍼(prod-award-collection.sh) — 주 선택은 개찰 표식이 정한다 · argv 등식 · 차단 → 8"
+# M16/16A2. 앞 세 수집 래퍼가 받는 단언을 **같은 모양으로** 받고(트리 축 · 프로젝트 이름 · 잔존 ·
+# 이름 충돌 · 미룸(4) ↔ 전제 실패(3) · 금지 JVM 옵션 · 신호 trap · 주 디렉터리 두 층), 더해지는 축은
+# 여섯이다 —
+#   ① **주 선택이 개찰 갈래의 완결 표식을 읽는다**(D-2) — 그 표식이 없으면 호출 0 · exit 0
+#   ② **창이 주 표기 하나에서 유도된다** — `from`/`to` 가 그 주의 월~일이고 **개찰일** 축이다
+#   ③ **일회 run 의 argv 항목열 등식**(D-6) — 값이 wire 에 닿는가 · 호출 0 회 대조
+#   ④ **완결 표식이 `COMPLETE` 에서만 선다** · 건너뛴 주의 디렉터리를 만들지 않는다
+#   ⑤ **차단 → 8 · 총 상한 → 9**(러너의 종료 코드는 셋을 가르지 않는다) · 어휘가 러너 소스와 등식
+#   ⑥ **개찰 갈래 자리에 쓰지 않는다** — 그 갈래를 읽기만 한다
+AW_FIRST_WEEK=2026-W41
+# 그 주의 월~일 — 래퍼가 주 표기 하나에서 유도하는 값이고, 이 검사도 **같은 값을 따로** 적어 둔다
+# (래퍼의 계산을 다시 부르면 그 계산이 틀린 날 둘이 함께 틀린다).
+AW_W41_FROM=2026-10-05
+AW_W41_TO=2026-10-11
+AW_W42=2026-W42
+AW_W42_FROM=2026-10-12
+AW_W42_TO=2026-10-18
+AW_BRANCH="$RSROOT/award-list"
+AW_OPENING_BRANCH="$RSROOT/opening"
+AW_IN_CONTAINER=/var/lib/bidvector-run-state
+# 상한 둘은 **처방 값**이다(scope.md D-3 — operation 이 개찰 갈래와 겹치지 않아 따로 받는다).
+AW_BASE=(--categories construction,service --calls-per-day 800 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
+AW_ARGS=("${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK")
+
+_aw_reset() { rm -rf "${AW_BRANCH:?}" "${AW_OPENING_BRANCH:?}"; }
+# 개찰 갈래가 그 주를 끝낸 상태를 만든다 — **이 래퍼가 세우지 않는 표식**이라 fixture 가 세운다.
+# 모드는 운영의 그 자리와 같다(갈래 `2700` · 표식은 umask 077).
+# **표식에 표지 바이트를 넣는다**(변이 실측 m8). 운영의 그 표식은 빈 파일이고 래퍼는 `-e` 만 보므로
+# 거동이 달라지지 않는다. 빈 파일로 두면 아래 ⑥ 의 대조가 **덮어쓰기를 보지 못한다** — 이 래퍼가 그
+# 표식을 `: >` 로 다시 쓰는 변이가 이름 목록을 바꾸지 않아 **초록이었다**(실측). 크기가 그 축을 든다.
+_aw_opening_done() { # <주…>
+  local w
+  install -d -m 2700 "$AW_OPENING_BRANCH"
+  for w in "$@"; do ( umask 077 && printf 'x' > "$AW_OPENING_BRANCH/${w}.complete" ); done
+}
+# 개찰 갈래 자리의 지문 — 이름·종류·크기다. 이름만 세면 덮어쓰기가 빠지고, 내용을 읽으면 표식이
+# 자격을 담지 않는데도 읽는 자리가 생긴다. 크기가 「`: >` 로 다시 썼는가」를 든다.
+_aw_opening_digest() {
+  ( cd "$AW_OPENING_BRANCH" && find . -printf '%p %y %s\n' | LC_ALL=C sort | tr '\n' '|' )
+}
+_aw_reject() { # <라벨> <인자…>
+  local name="$1"; shift
+  _run ./tools/prod-award-collection.sh "$@"
+  _expect_rc 3 "낙찰수집 — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "낙찰수집 — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+
+# ── 수집 래퍼가 받는 **같은 전제** ─────────────────────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+SHIM_GIT_HEAD="$OTHER_SHA" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 다른 커밋의 트리에서는 수집하지 않는다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+SHIM_PS_FILE="$T/ps-residue" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 수집하지 않는다"
+_run ./tools/prod-award-collection.sh --first-week
+_expect_rc 3 "낙찰수집 — 값 없는 플래그는 전제 실패(3)다"
+_run ./tools/prod-award-collection.sh --what-is-this 1
+_expect_rc 3 "낙찰수집 — 알 수 없는 인자는 전제 실패(3)다"
+_run ./tools/prod-award-collection.sh "${AW_BASE[@]}" --run-state-root "$RSROOT"
+_expect_rc 3 "낙찰수집 — 시작 주가 없으면 사용법으로 끝낸다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 수집하지 않는다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 4 "낙찰수집 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 전제 실패(3)가 아니다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 4 "낙찰수집 — 상태 디렉터리 잠금이 잡혀 있으면 **미룬다**(4)"
+_release_lock
+
+# ── 인자의 모양 ────────────────────────────────────────────────────────────────
+for _w in 2026-W00 2026-W54 2026W41 26-W41 2026-w41 ''; do
+  _aw_reject "주 표기 ${_w:-(빈 값)}" "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week "$_w"
+done
+unset _w
+# 그 해에 없는 주 — 2027 년은 52 주다(왕복 검증이 그것을 잡는다).
+_aw_reject '그 해에 없는 주(2027-W53)' "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week 2027-W53
+# **개찰 갈래가 받지 않는 주** — W40 의 월요일(2026-09-28)이 허용 하한(2026-10-05)보다 이르다.
+# 그 주를 받으면 표식이 영원히 서지 않아 래퍼가 매일 호출 0 으로 exit 0 한다(조용한 무작동).
+_aw_reject '개찰 갈래 하한보다 이른 시작 주' "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week 2026-W40
+_aw_reject '업종 값 주입' --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories 'construction;id' --calls-per-day 800 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+for _bad_n in 0 007 -1 '1 2' x; do
+  _aw_reject "--calls-per-day ${_bad_n}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+    --categories construction --calls-per-day "$_bad_n" --calls-total 8000 \
+    --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+  _aw_reject "--calls-total ${_bad_n}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+    --categories construction --calls-per-day 800 --calls-total "$_bad_n" \
+    --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_n
+# **하루 상한의 천장**(cr r1 M-1) — 포털 한도를 넘는 값은 거절이다. 경계를 **두 점**으로 잰다.
+_aw_reject '--calls-per-day 1001(천장 +1)' --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories construction --calls-per-day 1001 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+_aw_reject '--calls-per-day 9999999(모양만 맞는 큰 값)' --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories construction --calls-per-day 9999999 --calls-total 9999999 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories construction,service --calls-per-day 1000 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+_expect_rc 0 "낙찰수집 — 천장 그 값(1000)은 **받는다**(경계가 열린 쪽이다)"
+_expect_log 'bidvector.award-collection.calls-per-day=1000' "낙찰수집 — 그 값이 러너에 닿는다"
+# **부등식**(cr r1 M-2) — 총 상한이 하루보다 작으면 첫 run 부터 영구 정지(9)다. 같은 값은 **받는다**
+# (하루 몫을 실제로 다 쓰는 날에만 TOTAL 이 서고, 이 갈래의 한 주는 바닥 호출이 14 다).
+_aw_reject '--calls-total 799 < --calls-per-day 800' --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories construction --calls-per-day 800 --calls-total 799 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories construction,service --calls-per-day 800 --calls-total 800 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+_expect_rc 0 "낙찰수집 — 두 상한이 같은 값은 받는다(부등식은 >= 다 — 경계가 열린 쪽이다)"
+# **root 가 갈래 디렉터리 자신이면 거부한다** — 한 층 밀린 자리가 생기면 표식이 없어 캠페인이 시작
+# 주부터 다시 걷는다. 두 갈래 이름 **모두** 그 거부에 든다(배열이 단일 출처다).
+for _b in award-list opening notice-list opening-notice-list; do
+  install -d -m 2700 "$RSROOT/$_b"
+  _aw_reject "root 가 갈래 디렉터리(${_b})" "${AW_BASE[@]}" --run-state-root "$RSROOT/$_b" \
+    --first-week "$AW_FIRST_WEEK"
+  rm -rf "${RSROOT:?}/${_b:?}"
+done
+unset _b
+
+# ── ① 주 선택은 개찰 갈래의 완결 표식이 정한다 ────────────────────────────────
+# **표식이 없으면 호출 0 · exit 0 이다** — 실패가 아니다(그 갈래는 한 주를 4~6 일에 걸쳐 받는다).
+_aw_reset
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 갈래의 완결 표식이 없으면 **exit 0** 이다(실패가 아니다)"
+_expect_text '받을 주가 없다' "낙찰수집 — 그 결말이 사유를 한 줄로 말한다"
+_expect_text "주 ${AW_FIRST_WEEK} 를 끝내지 않았다" "낙찰수집 — 기다리는 주를 문면에 보인다"
+_expect_no_log ' run --rm' "낙찰수집 — 받을 주가 없으면 호출 0 이다"
+if [ -z "$(ls -A "$RSROOT" 2>/dev/null)" ]; then
+  _ok "낙찰수집 — 받을 주가 없는 run 은 root 아래에 자리를 남기지 않는다"
+else
+  _bad "낙찰수집 — 받을 주가 없는 run 이 $(ls -A "$RSROOT" | tr '\n' ' ')를 남겼다"
+fi
+# **개찰 갈래 디렉터리가 있어도 그 주의 표식이 없으면 받지 않는다** — 디렉터리의 유무가 아니라
+# 표식이 판정이다(그 갈래가 주를 **시작**만 한 상태가 그 꼴이다).
+_aw_reset
+install -d -m 2700 "$AW_OPENING_BRANCH"
+install -d -m 2770 "$AW_OPENING_BRANCH/$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 주 디렉터리만 있고 표식이 없으면 받지 않는다(exit 0)"
+_expect_no_log ' run --rm' "낙찰수집 — 그 결말에서 호출 0"
+
+# ── ②③ 창과 argv — 주 표기 하나에서 유도된다 ─────────────────────────────────
+# 기대 항목열을 **한 자리에서** 짓는다 — 손으로 두 번 적지 않는다(값이 갈리는 날이 온다).
+# 앞머리(compose 파일 셋·프로젝트·운영 env)는 `_op_run_argv_head` 가 단일 출처다.
+_aw_expect_run() { # <주> <from> <to>
+  local week="$1" from="$2" to="$3"
+  _op_run_argv_head
+  printf 'run\037--rm\037-T\037--no-deps\037--pull\037never\037--name\037%s-app-run-award-collection' "$PROJ"
+  printf '\037-v\037%s/award-list/%s:%s' "$RSROOT" "$week" "$AW_IN_CONTAINER"
+  printf '\037--env-from-file\037%s' "$KONEPSENV_REAL"
+  printf '\037-e\037SPRING_MAIN_WEB_APPLICATION_TYPE=none\037app'
+  printf '\037--bidvector.award-collection.mode=once'
+  printf '\037--bidvector.award-collection.from=%s' "$from"
+  printf '\037--bidvector.award-collection.to=%s' "$to"
+  printf '\037--bidvector.award-collection.categories=construction,service'
+  printf '\037--bidvector.award-collection.calls-per-day=800'
+  printf '\037--bidvector.award-collection.calls-total=8000'
+  printf '\037--bidvector.award-collection.run-state-dir=%s' "$AW_IN_CONTAINER"
+  printf '\n'
+}
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 갈래가 끝낸 가장 이른 주를 받는다"
+_expect_text "주 ${AW_FIRST_WEEK}" "낙찰수집 — 고른 주를 문면에 보인다"
+_expect_text '개찰일' "낙찰수집 — 창이 **개찰일** 축임을 문면에 보인다(개찰 갈래의 주는 공고일 축이다)"
+_op_argv_seq_check '낙찰수집' "$(_aw_expect_run "$AW_FIRST_WEEK" "$AW_W41_FROM" "$AW_W41_TO")"
+# **한 호출이 한 주만 받는다**(D-2) — 표식이 둘 있어도 run 은 하나다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 표식이 둘이어도 돈다"
+_op_argv_seq_check '낙찰수집(개찰 표식 둘)' "$(_aw_expect_run "$AW_FIRST_WEEK" "$AW_W41_FROM" "$AW_W41_TO")"
+if [ ! -e "$AW_BRANCH/$AW_W42" ]; then
+  _ok "낙찰수집 — 한 호출은 한 주만 받는다(다음 주의 디렉터리를 만들지 않는다)"
+else
+  _bad "낙찰수집 — 한 호출이 다음 주의 디렉터리까지 만들었다(${AW_BRANCH}/${AW_W42})"
+fi
+# **이 갈래의 표식이 있는 주는 건너뛴다** — 창·디렉터리가 **함께** 다음 주로 움직인다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+install -d -m 2700 "$AW_BRANCH"
+( umask 077 && : > "$AW_BRANCH/${AW_FIRST_WEEK}.complete" )
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 이 갈래의 완결 표식이 있는 주는 건너뛴다"
+_op_argv_seq_check '낙찰수집(건너뛴 뒤)' "$(_aw_expect_run "$AW_W42" "$AW_W42_FROM" "$AW_W42_TO")"
+if [ ! -e "$AW_BRANCH/$AW_FIRST_WEEK" ]; then
+  _ok "낙찰수집 — 건너뛴 주의 디렉터리는 만들지 않는다"
+else
+  _bad "낙찰수집 — 건너뛴 주의 디렉터리를 만들었다(${AW_BRANCH}/${AW_FIRST_WEEK})"
+fi
+# **이 갈래가 앞서지 않는다** — 자기 표식이 있고 개찰 표식이 **없는** 다음 주에서 멈춘다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+install -d -m 2700 "$AW_BRANCH"
+( umask 077 && : > "$AW_BRANCH/${AW_FIRST_WEEK}.complete" )
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 받은 주의 다음 주에 개찰 표식이 없으면 멈춘다(exit 0)"
+_expect_text "주 ${AW_W42} 를 끝내지 않았다" "낙찰수집 — 기다리는 주가 **다음** 주다(개찰 갈래를 앞서지 않는다)"
+_expect_no_log ' run --rm' "낙찰수집 — 그 결말에서 호출 0"
+
+# ── 주 디렉터리 두 층 — 공유 술어를 그대로 쓴다 ───────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 주 디렉터리를 지어 돈다"
+_aw_bm="$(stat -c '%a' "$AW_BRANCH" 2>/dev/null || true)"
+_aw_lm="$(stat -c '%a' "$AW_BRANCH/$AW_FIRST_WEEK" 2>/dev/null || true)"
+if [ "$_aw_bm" = 2700 ] && [ "$_aw_lm" = 2770 ]; then
+  _ok "낙찰수집 — 갈래 2700 · 주 2770 이다(공유 술어를 그대로 쓴다)"
+else
+  _bad "낙찰수집 — 갈래 ${_aw_bm:-?} · 주 ${_aw_lm:-?} 다(2700 · 2770 이어야 한다)"
+fi
+unset _aw_bm _aw_lm
+
+# ── ⑥ 개찰 갈래 자리에 쓰지 않는다 — 읽기만 한다 ──────────────────────────────
+# 그 갈래 자리의 **지문이 run 앞뒤로 같은가**. 이 래퍼가 그쪽에 표식·디렉터리를 만들거나 **있는 표식을
+# 다시 쓰면** 개찰 캠페인의 진도가 조용히 바뀐다(표식 하나가 그 갈래의 한 주를 건너뛰게 한다).
+# 지문이 이름이 아니라 이름·종류·**크기**인 사유는 변이 실측이다 — 덮어쓰기는 이름을 바꾸지 않는다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+_aw_before="$(_aw_opening_digest)"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 자리 대조 run 이 돈다"
+_aw_after="$(_aw_opening_digest)"
+if [ -n "$_aw_before" ] && [ "$_aw_before" = "$_aw_after" ]; then
+  _ok "낙찰수집 — 개찰 갈래 자리의 지문이 run 앞뒤로 같다(${_aw_after}) — 읽기만 한다"
+else
+  _bad "낙찰수집 — 개찰 갈래 자리가 바뀌었다(앞 ${_aw_before}/ 뒤 ${_aw_after})"
+fi
+unset _aw_before _aw_after
+
+# ── ④ 완결 표식은 `COMPLETE` 뒤에만 선다 ──────────────────────────────────────
+_aw_marker_case() { # <러너 종료 코드> <기대 래퍼 코드> <표식이 서야 하는가 yes|no> [SHIM_RUN_STDOUT]
+  local rrc="$1" want="$2" expect="$3" out="${4:-}"
+  _aw_reset
+  _aw_opening_done "$AW_FIRST_WEEK"
+  : > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
+  SHIM_RUN_RC="$rrc" SHIM_RUN_STDOUT="$out" ./tools/prod-award-collection.sh "${AW_ARGS[@]}" \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "낙찰수집 — 러너 종료 ${rrc} → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ]; then
+    _ok "낙찰수집 — 러너 ${rrc}: 완결 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ]; then
+    _ok "낙찰수집 — 러너 ${rrc}: 완결 표식이 **서지 않는다**"
+  else
+    _bad "낙찰수집 — 러너 ${rrc}: 표식 기대 ${expect} 인데 실제는 $([ -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ] && echo 있음 || echo 없음)"
+  fi
+}
+_aw_marker_case 0 0 yes
+_aw_marker_case 1 1 no
+_aw_marker_case 2 2 no
+_aw_marker_case 3 5 no
+_aw_marker_case 4 6 no
+_aw_marker_case 137 7 no
+_aw_marker_case 143 7 no
+_aw_marker_case 125 7 no
+
+# ── ⑤ 차단 → 8 · 총 상한 → 9 ─────────────────────────────────────────────────
+# 러너의 종료 코드는 쿼터·예산·차단을 **가르지 않는다**(셋 다 2 다 — `awardExitCodeOf` 는 `halted` 의
+# 유무만 본다). 가를 수 있는 자리는 멈춤 줄이고, **이 갈래의 어휘는 개찰 갈래와 다르다**: 멈춤 줄이
+# `truncationCodeOf` 의 닫힌 어휘 토큰을 적는다(`ACCESS_BLOCKED`), 개찰 갈래는 타입 이름(`AccessBlocked`).
+#
+# **대조 줄에 실제 접두를 붙인다** — 러너는 그 줄을 `logger.info` 로 내고 이 저장소에는 logback 설정도
+# `logging.pattern` 도 없어 Spring Boot 기본 콘솔 패턴이 앞에 붙는다. 줄 머리 앵커(`^`)로 쓰면 운영에서
+# 한 줄도 맞추지 못하는데 가드는 초록이 된다(16A 의 vr r1 F1 이 실측한 결함류). 값은 지어낸 것이다.
+AW_LOG_PREFIX='2026-12-03T06:31:02.117Z  INFO 1 --- [           main] b.a.collection.AwardCollectionRunner     : '
+AW_HALT_BLOCKED='award-collection halted budgetLimit=none truncation=ACCESS_BLOCKED notAttemptedSlots=6'
+AW_HALT_TOTAL='award-collection halted budgetLimit=TOTAL truncation=none notAttemptedSlots=4'
+AW_HALT_DAILY='award-collection halted budgetLimit=DAILY truncation=none notAttemptedSlots=2'
+AW_HALT_QUOTA='award-collection halted budgetLimit=none truncation=QUOTA_EXHAUSTED notAttemptedSlots=2'
+_aw_halt_case() { # <멈춤 줄> <기대 래퍼 코드> <라벨>
+  _aw_marker_case 2 "$2" no "${AW_LOG_PREFIX}${1}"
+  _expect_text "$3" "낙찰수집 — ${3}: 문면이 그 사유를 말한다"
+}
+_aw_halt_case "$AW_HALT_BLOCKED" 8 '차단'
+_aw_halt_case "$AW_HALT_TOTAL" 9 '총 상한 소진'
+# 둘은 **정상 결말**이다 — 다음 run 이 같은 주를 다시 돈다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}${AW_HALT_DAILY}"
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}${AW_HALT_QUOTA}"
+# **접두가 없는 꼴도 받는다**(패턴이 바뀌는 날) — 앵커는 줄 머리이거나 접두의 ': ' 뒤다.
+_aw_marker_case 2 8 no "$AW_HALT_BLOCKED"
+# ── 음성 대조 — 어휘가 **멈춤 줄이 아닌 자리**에 있으면 열리지 않는다 ─────────
+# ⓐ 마침 줄에 같은 토큰이 섞여도 그 줄은 `halted` 를 담지 않는다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}award-collection finished slots=14 received=0 stored=0 duplicates=0 dropped=0 unfinishedSlots=14 halted=false exit=2 truncation=ACCESS_BLOCKED"
+# ⓑ 메시지 경계 밖(줄 가운데)에 멈춤 줄 꼴이 있으면 맞지 않는다 — 맨 부분 문자열로 열지 않았다는 측정.
+_aw_marker_case 2 2 no "some other logger said award-collection halted truncation=ACCESS_BLOCKED"
+# ⓒ **다른 갈래의 멈춤 줄을 읽지 않는다** — 개찰 갈래의 어휘(타입 이름)로는 열리지 않는다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}opening-collection halted budgetLimit=none truncation=AccessBlocked notAttemptedSamples=3"
+# ⓓ 하루 상한은 총 상한과 **갈린다**(위 양성과 한 토큰만 다르다).
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}award-collection halted budgetLimit=DAILY truncation=none notAttemptedSlots=4"
+
+# ── 어휘 등식 — 래퍼의 판독과 러너·커널 소스가 같은 문면을 쓰는가 ─────────────
+# 러너가 그 문면을 바꾸면 판독은 조용히 공허해지고 차단이 「정상 결말」에 숨는다. 그 자리를 여기서 센다.
+_aw_vocab_ok=1
+command grep -qF 'award-collection halted budgetLimit=' \
+  app/src/main/kotlin/bidvector/app/collection/AwardCollectionRunner.kt || _aw_vocab_ok=0
+command grep -qF 'truncation=' \
+  app/src/main/kotlin/bidvector/app/collection/AwardCollectionRunner.kt || _aw_vocab_ok=0
+command grep -qF 'TruncationCause.AccessBlocked -> "ACCESS_BLOCKED"' \
+  procurement/src/main/kotlin/bidvector/procurement/CollectionAttemptLedger.kt || _aw_vocab_ok=0
+command grep -qF 'enum class BudgetLimit { DAILY, TOTAL }' \
+  procurement/src/main/kotlin/bidvector/procurement/CollectionCallLedger.kt || _aw_vocab_ok=0
+command grep -qF "_award_halted_with 'truncation=ACCESS_BLOCKED'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+command grep -qF "_award_halted_with 'budgetLimit=TOTAL'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+command grep -qF "_AWARD_MSG_ANCHOR='(^|: )'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+if [ "$_aw_vocab_ok" = 1 ]; then
+  _ok "낙찰수집 — 멈춤 판독의 어휘가 러너·커널 소스와 같다(멈춤 줄 머리 · 절단 칸 · ACCESS_BLOCKED · BudgetLimit.TOTAL · 메시지 경계 앵커)"
+else
+  _bad "낙찰수집 — 멈춤 판독 어휘가 소스와 어긋났다 — 그 판독은 조용히 공허해지고 차단이 「정상 결말」에 숨는다"
+fi
+unset _aw_vocab_ok
+# **하한은 두 래퍼에서 같은 값이어야 한다** — 이 갈래의 시작 주는 개찰 갈래가 받는 주여야 하고, 그
+# 하한이 갈리면 이 래퍼가 영원히 기다리는 주를 시작 주로 받을 수 있다(조용한 무작동).
+_aw_lo="$(command sed -n 's/^AWARD_FIRST_ALLOWED_MONDAY=//p' tools/prod-award-collection.sh 2>/dev/null || true)"
+_aw_op_lo="$(command sed -n 's/^OPENING_FIRST_ALLOWED_MONDAY=//p' tools/prod-opening-collection.sh 2>/dev/null || true)"
+if [ -n "$_aw_lo" ] && [ "$_aw_lo" = "$_aw_op_lo" ]; then
+  _ok "낙찰수집 — 시작 주 하한이 개찰 갈래와 같은 값이다(${_aw_lo}) — 둘이 갈리면 영원히 기다리는 주를 받을 수 있다"
+else
+  _bad "낙찰수집 — 시작 주 하한이 갈렸다(낙찰 '${_aw_lo}' · 개찰 '${_aw_op_lo}') — 둘 다 비어 있지 않고 같아야 한다"
+fi
+unset _aw_lo _aw_op_lo
+
+# ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+install -d -m 2700 "$AW_BRANCH"; install -d -m 2770 "$AW_BRANCH/$AW_FIRST_WEEK"
+SIG_SCRIPT=./tools/prod-award-collection.sh
+SIG_ONEOFF_SUFFIX=award-collection
+SIG_ARGS=("${AW_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+_aw_reset
+unset SHIM_RUN_STDOUT
+export SHIM_RUN_STDOUT=""
+
+echo "== 재승격 갈래(prod-opening-promote.sh --repromote) — 낙찰 표식이 고른다 · 평시 무변경 (M16/16A2 F-1)"
+# verifier F-1 의 처방 ⓒ. 재는 축은 다섯이다 —
+#   ① **평시 갈래가 낙찰 상태를 읽지 않는다** — 낙찰 표식 네 상태에서 평시 선택과 argv 가 **같다**
+#   ② 인자 — `--award-cover-weeks` 는 `--repromote` 없이는 거절 · k 하한
+#   ③ **F-1 회귀 방어** — 낙찰 표식이 선 뒤 재승격이 그 공고주를 고른다
+#   ④ 덮는 낙찰 주 하나라도 미완이면 고르지 않는다(호출 0) · 재승격 뒤 다시 고르지 않는다
+#   ⑤ **구조** — `award-list` 를 파일 시스템에서 보는 호출이 재승격 선택 함수 **안에만** 있다
+RP_SCRIPT=./tools/prod-opening-promote.sh
+RP_K=5
+# 재승격이 쓰는 표식 셋. `.promoted` 는 평시가, `.complete` 는 낙찰 수집이 세운다 — 여기서는 fixture 다.
+_rp_promoted() { ( umask 077 && : > "$OP_BRANCH/${1}.promoted" ); }
+_rp_award_done() { # <주…> — 낙찰 갈래의 완결 표식
+  local w
+  install -d -m 2700 "$AW_BRANCH"
+  for w in "$@"; do ( umask 077 && printf 'x' > "$AW_BRANCH/${w}.complete" ); done
+}
+# 주 라벨을 k+1 개 — 래퍼의 계산을 다시 부르지 않고 **같은 값을 따로** 적어 둔다.
+RP_COVER=(2026-W41 2026-W42 2026-W43 2026-W44 2026-W45 2026-W46)
+# 평시 갈래가 고를 주가 서도록 그 주의 디렉터리와 완결 표식을 둔다(승격은 디렉터리를 만들지 않는다).
+_rp_reset() {
+  rm -rf "${OP_BRANCH:?}" "${AW_BRANCH:?}"
+  install -d -m 2700 "$OP_BRANCH"
+  install -d -m 2770 "$OP_BRANCH/$OP_FIRST_WEEK"
+  ( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.complete" )
+}
+RP_ARGS=("${OP_PROM_BASE[@]}" --run-state-root "$RSROOT" --first-week "$OP_FIRST_WEEK" \
+  --maturity-lag "$OP_L" --promote-mem 4g --heap "$OP_PROM_HEAP")
+RP_RE_ARGS=("${RP_ARGS[@]}" --repromote --award-cover-weeks "$RP_K")
+# 기대 argv — **평시와 재승격이 같은 항목열이다**(갈리는 것은 주 선택과 표식뿐이다).
+_rp_expect_run() { # <주>
+  _op_run_argv_head
+  printf 'run\037--rm\037-T\037--no-deps\037--pull\037never\037--name\037%s-app-run-opening-promote' "$PROJ"
+  printf '\037-v\037%s/opening/%s:%s' "$RSROOT" "$1" "$OP_IN_CONTAINER"
+  printf '\037-e\037SPRING_MAIN_WEB_APPLICATION_TYPE=none'
+  printf '\037-e\037JDK_JAVA_OPTIONS=-Xmx%s\037app' "$OP_PROM_HEAP"
+  printf '\037--bidvector.opening-promote.mode=once'
+  printf '\037--bidvector.opening-promote.run-state-dir=%s' "$OP_IN_CONTAINER"
+  printf '\037--bidvector.opening-promote.reference-date=%s' "$KST_TODAY"
+  printf '\n'
+}
+
+# ── ① 평시 갈래가 낙찰 상태를 읽지 않는다 ─────────────────────────────────────
+# 낙찰 표식을 **네 상태**로 두고 평시 run 의 argv 항목열이 **모두 같은지** 본다. 평시 선택이 낙찰
+# 상태를 조금이라도 읽으면 넷 가운데 하나가 갈린다.
+# **상태마다 셋을 함께 본다**(verifier r2 R2-1): argv 항목열 · **평시 표식이 섰는가** · 재승격 표식이
+# 서지 않았는가. 앞 판은 표식을 **넷째 상태 뒤 한 번만** 봤고, 그래서 평시가 낙찰 경로를 직접 읽어
+# **표식 세우기를 미루는** 변이(r2m1)가 초록이었다 — 계약이 금지한 「표본 시계를 낙찰에 묶는다」 그
+# 자체다. 열거를 늘리지 않고 **행동으로** 닫는다.
+_rp_plain_argv() { # <라벨>
+  : > "$SHIM_ARGV_LOG"
+  rm -f "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted"
+  _run "$RP_SCRIPT" "${RP_ARGS[@]}"
+  _expect_rc 0 "재승격 — 평시 run 이 돈다(${1})"
+  _op_argv_seq_check "평시 승격(${1})" "$(_rp_expect_run "$OP_FIRST_WEEK")"
+  if [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ]; then
+    _ok "평시 승격(${1}) — **평시 표식이 선다**(낙찰 상태가 진도를 미루지 못한다)"
+  else
+    _bad "평시 승격(${1}) — 평시 표식이 서지 않았다 — 낙찰 갈래의 상태가 표본 시계를 묶었다"
+  fi
+  if [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "평시 승격(${1}) — 재승격 표식은 서지 않는다"
+  else
+    _bad "평시 승격(${1}) — 평시 run 이 재승격 표식을 세웠다(갈래가 섞였다)"
+  fi
+}
+_rp_reset; _rp_plain_argv '낙찰 자리 없음'
+_rp_reset; install -d -m 2700 "$AW_BRANCH"; _rp_plain_argv '낙찰 갈래 디렉터리만'
+_rp_reset; _rp_award_done "$OP_FIRST_WEEK"; _rp_plain_argv '낙찰 표식 하나'
+_rp_reset; _rp_award_done "${RP_COVER[@]}"; _rp_plain_argv '낙찰 표식 전부'
+# ── ② 인자 ────────────────────────────────────────────────────────────────────
+_rp_reject() { # <라벨> <인자…>
+  local name="$1"; shift
+  _run "$RP_SCRIPT" "$@"
+  _expect_rc 3 "재승격 — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "재승격 — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+_rp_reset
+_rp_reject '--award-cover-weeks 를 --repromote 없이' "${RP_ARGS[@]}" --award-cover-weeks 5
+for _bad_k in 0 1 4 abc ''; do
+  _rp_reject "--award-cover-weeks ${_bad_k:-(빈 값)}" "${RP_ARGS[@]}" --repromote --award-cover-weeks "$_bad_k"
+done
+unset _bad_k
+# **k 는 두 끝이 다 있다**(verifier r2 R2-4) — 큰 값은 「더 안전」이 아니라 **조용한 무작동**이고,
+# 승격의 읽기가 보존 창 안의 원문만 보므로 그 창을 넘기면 그 주가 영구히 빠진다. 경계를 **네 점**으로
+# 잰다: 하한 −1(위에서 4 를 거절) · 하한(아래 ③ 이 통과를 든다) · 상한 · 상한 +1.
+_rp_reject '--award-cover-weeks 27(상한 +1)' "${RP_ARGS[@]}" --repromote --award-cover-weeks 27
+_rp_reject '--award-cover-weeks 99' "${RP_ARGS[@]}" --repromote --award-cover-weeks 99
+_rp_reset; _rp_award_done "${RP_COVER[@]}"; _rp_promoted "$OP_FIRST_WEEK"
+_run "$RP_SCRIPT" "${RP_ARGS[@]}" --repromote --award-cover-weeks 26
+_expect_rc 0 "재승격 — 상한 그 값(26)은 **받는다**(경계가 열린 쪽이다)"
+_expect_text '아직 미완이다' "재승격 — k 26 에서는 덮는 주가 모자라 그 사유로 멈춘다"
+# `--repromote` 만 주면 k 는 기본값(하한)이다 — 아래 ③ 이 그 갈래로 돈다.
+
+# ── ③ F-1 회귀 방어 — 낙찰 표식이 선 뒤 재승격이 그 공고주를 고른다 ──────────
+_rp_reset
+_rp_promoted "$OP_FIRST_WEEK"
+_rp_award_done "${RP_COVER[@]}"
+: > "$SHIM_ARGV_LOG"
+_run "$RP_SCRIPT" "${RP_RE_ARGS[@]}"
+_expect_rc 0 "재승격 — 평시가 마감하고 덮는 낙찰 주가 전부 완결이면 **그 주를 고른다**(F-1 회귀 방어)"
+_expect_text "\*\*재승격\*\* 주 ${OP_FIRST_WEEK}" "재승격 — 고른 주와 갈래를 문면에 보인다"
+_op_argv_seq_check '재승격' "$(_rp_expect_run "$OP_FIRST_WEEK")"
+if [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+  _ok "재승격 — COMPLETE 뒤에 재승격 표식이 선다"
+else
+  _bad "재승격 — 재승격 표식이 서지 않았다"
+fi
+# **기본 k 로도 같은 답이다**(인자를 생략한 호출).
+_rp_reset; _rp_promoted "$OP_FIRST_WEEK"; _rp_award_done "${RP_COVER[@]}"
+_run "$RP_SCRIPT" "${RP_ARGS[@]}" --repromote
+_expect_rc 0 "재승격 — k 를 생략하면 하한이 기본값이다"
+_expect_text "\*\*재승격\*\* 주 ${OP_FIRST_WEEK}" "재승격 — 기본 k 에서도 그 주를 고른다"
+
+# ── ④ 멈추는 자리 둘 ──────────────────────────────────────────────────────────
+# ⓐ 평시가 아직 마감하지 않았다 → exit 0 · 호출 0
+_rp_reset; _rp_award_done "${RP_COVER[@]}"
+_run "$RP_SCRIPT" "${RP_RE_ARGS[@]}"
+_expect_rc 0 "재승격 — 평시 표식이 없으면 **exit 0**(평시를 앞서지 않는다)"
+_expect_text '평시 승격이 아직 주' "재승격 — 그 결말이 사유를 말한다"
+_expect_no_log ' run --rm' "재승격 — 그 결말에서 호출 0"
+# ⓑ 덮는 낙찰 주 **하나**가 미완이다 → exit 0 · 호출 0 (마지막 주만 뺀다 — 경계)
+_rp_reset; _rp_promoted "$OP_FIRST_WEEK"
+_rp_award_done "${RP_COVER[@]:0:5}"
+_run "$RP_SCRIPT" "${RP_RE_ARGS[@]}"
+_expect_rc 0 "재승격 — 덮는 낙찰 주 하나가 미완이면 고르지 않는다(마지막 주 ${RP_COVER[5]})"
+_expect_text "${RP_COVER[5]} 가 아직 미완이다" "재승격 — 미완인 주를 문면에 보인다(k 경계)"
+_expect_no_log ' run --rm' "재승격 — 그 결말에서 호출 0"
+# ⓒ 재승격 표식이 있으면 다시 고르지 않는다 — 다음 주로 가고 그 주는 미마감이다
+_rp_reset; _rp_promoted "$OP_FIRST_WEEK"; _rp_award_done "${RP_COVER[@]}"
+( umask 077 && : > "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" )
+_run "$RP_SCRIPT" "${RP_RE_ARGS[@]}"
+_expect_rc 0 "재승격 — 재승격 표식이 있는 주는 다시 고르지 않는다"
+_expect_text "평시 승격이 아직 주 ${OP_W42}" "재승격 — 건너뛴 뒤 **다음** 주를 본다"
+_expect_no_log ' run --rm' "재승격 — 그 결말에서 호출 0"
+
+# ── ⑥ 종료 코드 × 재승격 표식 — 표식은 `COMPLETE` 뒤에만 선다 ────────────────
+# verifier r2 R2-2: 현 코드는 옳지만 그 사실이 **고정돼 있지 않았다**(러너 1 뒤에도 표식을 세우는
+# 변이가 초록이었다). 그 표식이 서면 그 주는 **영구히** 재승격되지 않는다 — 낙찰 원문이 조용히 빠진다.
+# 수집 래퍼의 `_aw_marker_case` 와 같은 꼴로 표를 잰다.
+#
+# **평시 표식을 건드리지 않는 것도 함께 본다**(cr r2 LOW) — fixture 의 `.promoted` 에 표지 바이트를
+# 넣고 크기가 보존되는지 센다(같은 크기 덮어쓰기까지 보려면 크기가 1 이어야 한다).
+_rp_marker_case() { # <러너 종료 코드> <기대 래퍼 코드> <재승격 표식이 서야 하는가 yes|no>
+  local rrc="$1" want="$2" expect="$3" stamp
+  _rp_reset
+  ( umask 077 && printf 'p' > "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" )
+  _rp_award_done "${RP_COVER[@]}"
+  stamp="$(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted")"
+  : > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
+  SHIM_RUN_RC="$rrc" "$RP_SCRIPT" "${RP_RE_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "재승격 — 러너 종료 ${rrc} → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "재승격 — 러너 ${rrc}: 재승격 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "재승격 — 러너 ${rrc}: 재승격 표식이 **서지 않는다**(그 표식이 서면 그 주는 영구히 빠진다)"
+  else
+    _bad "재승격 — 러너 ${rrc}: 표식 기대 ${expect} 인데 실제는 $([ -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ] && echo 있음 || echo 없음)"
+  fi
+  if [ "$(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" 2>/dev/null || echo x)" = "$stamp" ]; then
+    _ok "재승격 — 러너 ${rrc}: **평시 표식을 건드리지 않는다**(표지 바이트가 그대로다)"
+  else
+    _bad "재승격 — 러너 ${rrc}: 평시 표식이 바뀌었다(크기 ${stamp} → $(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" 2>/dev/null || echo 없음)) — 두 갈래의 진도가 섞인다"
+  fi
+}
+_rp_marker_case 0 0 yes
+_rp_marker_case 1 1 no
+_rp_marker_case 2 2 no
+_rp_marker_case 3 5 no
+_rp_marker_case 4 6 no
+_rp_marker_case 137 7 no
+
+# ── ⑤ 구조 — `award-list` 를 보는 호출이 재승격 선택 함수 안에만 있다 ─────────
+# 좌표가 아니라 **이름**으로 자른다(함수 머리부터 첫 번째 닫는 `}` 까지). 그 밖에서 낙찰 표식 경로를
+# 짓는 호출이 있으면 평시 갈래가 그 상태를 읽을 수 있다는 뜻이다.
+# **호출 이름이 아니라 토큰으로 센다**(verifier r2 R2-1). 앞 판은 `_award_complete_marker "` 문자열의
+# 수를 맞댔고, 그래서 평시가 `${_PROD_RUN_STATE_ABS}/${OPENING_AWARD_BRANCH_DIR}/…` 를 **직접** 조립해
+# 읽는 변이를 보지 못했다. 재는 어휘를 `award-list`·`OPENING_AWARD_BRANCH_DIR` 두 토큰으로 넓히면 그
+# 경로를 짓는 **모든** 꼴이 든다 — 함수 이름을 쓰든 문자열을 이어 붙이든.
+#
+# **셋을 빼고 센다**: 상수 선언 한 줄 · 그 상수를 쓰는 표식 함수 한 줄 · 인자 어휘(`--award-cover-weeks`)
+# 와 변수 이름(`AWARD_COVER_*`)은 경로를 짓지 않는다. 그래서 모집단은 **주석이 아닌 줄 가운데 두 토큰을
+# 담은 것**이고, 허용 자리는 그 둘과 재승격 선택 함수 본문뿐이다.
+rp_fn="$(awk '/^_repromote_select_week\(\) \{$/ {inb=1} inb {print} inb && /^\}$/ {exit}' "$RP_SCRIPT")"
+rp_fn_n="$(printf '%s\n' "$rp_fn" | command grep -c '')"
+# 두 토큰을 담은 **비주석** 줄 전수(선언·표식 함수 둘은 허용 자리라 뺀다).
+# **허용 자리는 둘뿐이다** — 상수 선언과 그 상수를 쓰는 표식 함수. 그 둘을 뺀 **나머지가 0** 이어야
+# 한다(경로를 짓는 꼴이 이름 호출이든 문자열 이어 붙이기든 전부 든다).
+#
+# **공허함을 어휘의 전체 수로 막는다**: 허용 밖이 0 인 것은 「어휘가 아무것도 안 맞춘다」와 구별되지
+# 않으므로, **허용 포함 전체 수가 2 이상**인지도 함께 센다(토큰 둘이 실제로 이 파일에 있다는 뜻이다).
+# 변이 r2m1(평시가 그 경로를 직접 조립해 읽는다)이 허용 밖을 1 로 올려 붉는다.
+rp_tok_all="$(command grep -cE 'award-list|OPENING_AWARD_BRANCH_DIR' "$RP_SCRIPT" || true)"
+rp_tok_out="$(command grep -nE 'award-list|OPENING_AWARD_BRANCH_DIR' "$RP_SCRIPT" \
+  | command grep -vE ':[[:space:]]*#' \
+  | command grep -vE '^[0-9]+:OPENING_AWARD_BRANCH_DIR=' \
+  | command grep -vE '^[0-9]+:_award_complete_marker\(\) \{' \
+  | command grep -c '' || true)"
+# 이름 축도 함께 든다 — 표식 함수를 **부르는** 자리가 전부 재승격 선택 함수 안인가.
+rp_call_all="$(command grep -c '_award_complete_marker "' "$RP_SCRIPT" || true)"
+rp_call_in="$(printf '%s\n' "$rp_fn" | command grep -c '_award_complete_marker "' || true)"
+if [ "$rp_fn_n" -ge 20 ] && [ "$rp_tok_all" -ge 2 ] && [ "$rp_tok_out" -eq 0 ] \
+  && [ "$rp_call_all" -ge 1 ] && [ "$rp_call_all" = "$rp_call_in" ]; then
+  _ok "재승격 — 낙찰 자리 경로를 **짓는** 줄이 허용 자리 둘(상수 선언 · 표식 함수) 밖에 **0** 개다(어휘 전체 ${rp_tok_all} 줄이라 공허하지 않다) · 그 표식을 **부르는** ${rp_call_all} 자리가 전부 재승격 선택 함수(${rp_fn_n} 줄) 안이다 — 평시 갈래가 낙찰 상태를 읽는 자리가 0 이다"
+else
+  _bad "재승격 — 낙찰 자리 판독이 평시 갈래로 새어 나왔다(어휘 전체 ${rp_tok_all} · 허용 밖 ${rp_tok_out} · 호출 ${rp_call_all} 가운데 함수 안 ${rp_call_in} · 함수 ${rp_fn_n} 줄) — 평시가 낙찰 상태를 읽으면 표본 시계가 낙찰 계정에 묶인다"
+fi
+unset rp_fn rp_fn_n rp_tok_all rp_tok_out rp_call_all rp_call_in
+_rp_reset
+rm -rf "${AW_BRANCH:?}"
+
 echo "== M17/17J 정기 백업 래퍼 — 인자 · 전제 · 종료 코드 · 뜬 것 읽기 · 보관 정리"
 # 이 절이 재는 것은 **지우는 코드**가 중심이다. 보관 정리의 실측은 전부 `$T` 아래 **가짜 벌**로 하고
 # 운영 보관 디렉터리(`/var/lib/bidvector-v2/backups`)에는 읽기도 쓰기도 없다(가짜 docker 와 같은 격리).
@@ -4754,13 +5322,15 @@ unset rc_src rc_tbl rc_tbl_multi rc_code
 # 모집단은 **`20-alert.conf` 블록 전수**다 — 기존 여섯도 같은 빈칸이었으므로 한 자리에서 함께 래칫한다
 # (그 여섯 unit 을 고치는 것은 이 slice 밖이고, 이 단언은 그 문면을 **고정**할 뿐이다).
 ONFAIL_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|bidvector-alert@%n.service' \
   'bidvector-backup|bidvector-alert@%n.service' \
   'bidvector-collection|bidvector-alert@%n.service' \
   'bidvector-evaluation-commit|bidvector-alert@%n.service' \
   'bidvector-notification-relay|bidvector-alert@%n.service' \
   'bidvector-notification-sweep|bidvector-alert@%n.service' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
-  'bidvector-opening-promote|bidvector-alert@%n.service' | LC_ALL=C sort)"
+  'bidvector-opening-promote|bidvector-alert@%n.service' \
+  'bidvector-opening-repromote|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d.*$/, "", unit)
@@ -4772,12 +5342,12 @@ onfail_pairs="$(awk '
     print unit "|" line
   }' "$RB" | LC_ALL=C sort || true)"
 if [ "$onfail_pairs" = "$ONFAIL_WANT_SET" ]; then
-  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(일곱 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
+  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(아홉 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
 else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|award-collection)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -4797,10 +5367,10 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **일곱째가 생겼다**(M16/16A1b) — 개찰 수집 unit 이 띄우는 일회 컨테이너가 둘이다(선행 공고 목록과
 # 개찰 수집). 선행 쪽도 **서비스 키를 받은** 컨테이너라 신호로 끝난 run 이 그것을 남기면 다음 run 이
 # 잔존에서 선다 — 그 unit 의 `ExecStopPost` 가 둘을 각각 지운다.
-if [ "$esp_names" = "collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 일회 이름 일곱을 **서로 다르게** 지운다(${esp_names})"
+if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 여덟을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -4856,6 +5426,7 @@ after_pairs="$(awk '
 #
 # **시각은 집합 등식에 더해 순서까지 본다** — 집합만 보면 수집과 훑기의 분을 **맞바꾼** 변이가 통과한다.
 ONCAL_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|*-*-* 14:30 Asia/Seoul' \
   'bidvector-backup|*-*-* 06:40 Asia/Seoul' \
   'bidvector-cert-check|*-*-* 09:00 Asia/Seoul' \
   'bidvector-collection|*-*-* 07:10 Asia/Seoul' \
@@ -4867,7 +5438,8 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-sweep|*-*-* 07:30 Asia/Seoul' \
   'bidvector-notification-sweep|*-*-* 13:30 Asia/Seoul' \
   'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
-  'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' | sort)"
+  'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' \
+  'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' | sort)"
 oncal_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.timer$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.timer$/, "", unit)
@@ -4904,10 +5476,12 @@ fi
 # 그 줄도 이 등식에 들어온다 — 모집단을 「unit 블록 전수」로 두는 쪽이 새 unit 을 놓치지 않는다.
 TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-alert@|2m' \
+  'bidvector-award-collection|35m' \
   'bidvector-backup|20m' \
   'bidvector-collection|15m' 'bidvector-evaluation-commit|15m' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
-  'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' | sort)"
+  'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
+  'bidvector-opening-repromote|1h' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service$/, "", unit)
@@ -5024,12 +5598,14 @@ fi
 # 어긋남이다(래퍼를 거친 손 실행은 프로젝트 잠금에서 `4` 로 먼저 미룬다 — 위 잠금 단언이 그 축이다).
 # relay 의 `5`(`LEASE_BUSY`)와 다른 판단이고, 그 차이의 사유는 runbook §14 가 적는다.
 SES_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|2 4' \
   'bidvector-collection|4' \
   'bidvector-evaluation-commit|4' \
   'bidvector-notification-relay|4 5' \
   'bidvector-notification-sweep|4' \
   'bidvector-opening-collection|2 4' \
-  'bidvector-opening-promote|2 4' | sort)"
+  'bidvector-opening-promote|2 4' \
+  'bidvector-opening-repromote|2 4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d\/10-defer\.conf$/, "", unit)

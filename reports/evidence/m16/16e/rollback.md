@@ -121,7 +121,7 @@ r1 이 그 파일에 가드를 더하자 「목록 밖 변경 1」로 떴다. �
 ## 비활성화 (되돌리지 않고 끄는 법)
 
 운영 env 의 `BIDVECTOR_APP_ML_SHADOW_ENABLED` 를 `false` 로 둔다 — `MlShadowWiring` 전체가 올라오지
-않아 채널·gateway·표본 어댑터·기록 저장소·래퍼가 서지 않는다(16C D-16C-3). 걸음은 runbook §16 에
+않아 채널·gateway·표본 어댑터·기록 저장소·래퍼가 서지 않는다(16C D-16C-3). 걸음은 runbook §17 에
 있고, 그 절은 `sed -i` 를 쓰지 말라고 적는다(새 파일로 갈아 끼우며 소유자가 바뀌면 래퍼가 그 파일을
 읽지 못한다). ml-serving 만 내리는 것도 **되돌림이 아니다** — 평가 run 은 `--no-deps` 라 그대로 서고
 `prod-health.sh` 만 붉다.

@@ -59,7 +59,7 @@ if ! _prod_health_verdict "$ps_json"; then
   while IFS= read -r _l; do [ -z "$_l" ] || fail "$_l"; done <<< "$_PROD_HEALTH_ERRS"
 fi
 # **보고는 종료 코드를 바꾸지 않는다** — `fail` 을 지나지 않는다. 운영자가 사실을 읽는 자리이고,
-# 반입도 이 축으로는 멈추지 않는다(16E D-9 갱신 · runbook §16).
+# 반입도 이 축으로는 멈추지 않는다(16E D-9 갱신 · runbook §17).
 while IFS= read -r _l; do [ -z "$_l" ] || echo "  보고: $_l"; done <<< "$_PROD_HEALTH_REPORT"
 
 _probe() {

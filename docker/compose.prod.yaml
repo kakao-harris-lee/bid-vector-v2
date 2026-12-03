@@ -69,7 +69,7 @@ services:
       # 코드로 확인). 가격 경로는 표본 조회를 **먼저** 하고, 예측이 미가용이어도 그 결말이 **행으로
       # 적힌다**(`runShadow` 가 값으로 돌아온 결말 전부에 `writeRecord` 를 부른다). 그래서 그 뒤에도
       # 후보마다 표본 조회 한 번과 행 쓰기 한 건이 평가 run 에 남는다. 그 몫까지 멈추려면 배선을 끄는
-      # 것이고 그 길은 PR + 새 release 다(runbook §16 이 그 시나리오와 처방을 적는다).
+      # 것이고 그 길은 PR + 새 release 다(runbook §17 이 그 시나리오와 처방을 적는다).
       # `tools/prod-env.sh` 의 `_prod_config_surface_ok` 가 「이 리터럴이 `true` 인가」를 해석된
       # compose 에서 단언한다 — 이 줄을 고치는 PR 은 그 단언도 함께 고친다.
       BIDVECTOR_ML_SHADOW_ENABLED: "true"
