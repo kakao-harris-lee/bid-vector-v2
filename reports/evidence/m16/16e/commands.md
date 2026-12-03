@@ -45,6 +45,8 @@ head: `6ae15301530e98ea8ede29398446afce82e49716` — **마지막 산출물 커�
 「리포트가 잴 소스보다 낡았다」로 멈췄다 — 변이 라운드가 `GrpcBidPredictionGateway.kt` 의 mtime 만 올려
 `cpdCheck` 가 UP-TO-DATE 로 건너뛴 결과다(알려진 로컬 전용 꼴 `OPEN-CPD-GATE-RENAME-BYPASS`).
 `:adapters:cpdCheck --rerun` 뒤 전건을 처음부터 다시 돌렸다. CI 는 매 회차 새 checkout 이라 이 꼴이 없다.
+**같은 꼴이 수정 r1c 에서 또 났다**(변이 라운드가 같은 파일의 mtime 을 올렸다) — 같은 처방으로 닫았다.
+이 레인에서 변이를 재는 라운드마다 반복되는 로컬 전용 비용이다.
 
 **`ml-engine` 은 이 slice 가 만지지 않았다**(내 diff 에 그 경로 0 건). 그 job 의 명령은
 `one-command-check.sh` 의 Python 절이 그대로 돈다 — 병합으로 들어온 #230 의 ml-engine 변경 열셋도
@@ -126,7 +128,7 @@ exit 2 로 서므로 이 갈음이 판정을 무르게 하지 않는다. **S-22f
 |---|---|---|
 | D-1 기본값 「켜짐」 | S-27b(서비스 집합 · 선언 profile 0 · **켜기 리터럴 == true**) · S-27(키 **18**) · S-27b(env 항목 26) | 초록 |
 | D-1 끄는 길은 **PR** 이다 | 운영 env 파일에 그 키가 **없다**(템플릿 18 == base) · 그 리터럴을 바꾸면 S-27b 가 붉다(r1 변이 ①) | 초록 |
-| D-2 서빙이 죽어도 평가는 선다 | 구조(`run --rm --no-deps`) · 거동(16C `ShadowCommitRunCarriageTest` — 새로 짓지 않았다) | 초록 |
+| D-2 서빙이 죽어도 평가는 선다 | 구조(`run --rm --no-deps` · `depends_on` 에 그 서비스 없음 · 채널 지연 연결) · 거동(16C `ShadowRecordingMlAnalysisTest` 의 미가용·던짐 결말에서 반환 동일 + gateway transport 실패 매핑 — r1 에서 이름을 고쳤다, vr L-3) | 초록 |
 | D-10 기록 축이 반입 수용을 막지 않는다 | `_prod_health_verdict` 전수 가드 · 반입 계획 줄 argv 등식 · r1 변이 ③④ | 초록 |
 | D-3 `libgomp1` + 실 import 게이트 | S-22a · 변이 둘 · 크기 87% · 차단후보 0 | 초록 |
 | D-4 값 **무변경**, 표지만 | `MlCallPolicyDataTest` 의 값 7칸 단언이 **편집 없이** 초록 · 두 정책의 `source` 가 base 와 바이트로 같다(r1 — 임베딩 쪽을 되돌렸다) | 초록 |
@@ -153,6 +155,37 @@ exit 2 로 서므로 이 갈음이 판정을 무르게 하지 않는다. **S-22f
 
 ③④ 가 이 라운드의 하중을 잡는다 — 「기록 축만 붉을 때 반입이 계속되는가」. ①② 는 r1 이 **게이트를
 CI 로 들인** 자리를 잰다(앞 판에서는 그 둘의 증인이 CI 밖이었다 — 알려진 제한 1 이 그래서 닫혔다).
+
+### verifier r1 을 같은 라운드에 넣었다(medium 2 · low 4)
+
+전제를 **다시 재현**했다(verifier 의 수를 옮기지 않았다).
+
+| 전제 | 재현 |
+|---|---|
+| 옛 release 로 되돌리면 ml-serving 컨테이너가 남는다(vr M-1 ②) | 격리 프로젝트에서 profile 없는 정의로 `up -d` → **profile 붙은 옛 정의로 `up -d`** → `ps` 에 그대로 `running`. 처방도 쟀다: `stop`+`rm -f` 뒤 `ps` 에서 사라지고 옛 정의의 `up -d` 는 다시 띄우지 않는다 |
+| 주소 리터럴의 운반에 증인이 없다(vr M-2) | 포트를 바꾼 변이에서 CI 축 전부 초록(verifier 실측) — 이 라운드가 그 증인을 세웠다 |
+| 출하값과 같은 수를 리터럴로 박으면 wire test 가 통과한다(vr L-2) | 아래 변이 ⑦ |
+
+| vr 변이 | 재는 게이트 | 결과 |
+|---|---|---|
+| ⑤ shadow 주소 포트 → 50052 | S-27b(새 운반 단언) | **FAIL** + 「bind 포트와 다르다: 50052 ≠ 50051」 |
+| ⑥ 서빙의 `ML_ENGINE_BIND` 포트 → 50052 | 같은 단언 | **FAIL** + 「50051 ≠ 50052」(기대값을 해석 결과에서 지으므로 **어느 쪽을 바꿔도** 깨진다) |
+| ⑥b 주소 host → 지어낸 이름 | 같은 단언 | **FAIL 2**(서비스 부재 + bind 를 읽지 못함) |
+| ⑦ gateway 상한 → 리터럴 `Duration.ofSeconds(5)` | `:adapters:test` 표적 넷 | **20 test 중 1 실패** — r1c 가 더한 **둘째 단언만** 붉다(앞 판에서는 넷 전부 초록이었다) |
+
+변이는 전부 `git diff --numstat` 로 적용을 확인한 뒤 쟀고 되돌린 뒤 porcelain 0 이다.
+
+**그 둘째 단언이 처음엔 중복 래칫을 붉혔다**(실측 `adapters 161 / 허용 160`) — 첫 단언의 블록을 그대로
+복제했기 때문이다. 사본을 두지 않고 private helper 하나로 뽑아 **160 으로 되돌렸다**(변이 ⑦ 의 감지력은
+그대로). 그 과정에서 **측정 함정 하나를 또 밟았다**: 래칫은 `*-observed.xml` 을 읽는데
+`cpdCheck --rerun` 은 그 리포트를 새로 내지 않아 고친 뒤에도 161 이 나왔고, `cpdCheckObserved --rerun`
+뒤에 160 이 됐다. 「리포트가 낡으면 답도 낡는다」의 세 번째 자리다.
+
+**vr L-1·L-4 는 r1 에서 이미 닫혔다** — 값 꼴 축은 리터럴 **등식** 단언으로(처방보다 좁다: 끄는 길이
+PR 이므로 `false` 도 받지 않는다) · 고정 키 목록의 CI 증인은 S-27b 의 `_prod_config_surface_ok` 호출로.
+**vr L-3**(「서빙 부재」 증인 이름)은 세 자리를 고쳤다 — `ShadowCommitRunCarriageTest` 는 seed 에
+기초금액이 없어 예측 호출에 닿지 않는다(그 test 의 KDoc). 실제 덮개는 `ShadowRecordingMlAnalysisTest`
+의 미가용·던짐 결말 반환 동일 + gateway transport 실패 매핑의 조합이다.
 
 ## 장비 전제
 

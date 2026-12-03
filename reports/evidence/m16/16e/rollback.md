@@ -53,7 +53,7 @@ git diff --name-status 9099ab64dc1d61c6701bd98493b7756f501cca8d..<HEAD> -- <위 
 
 | 축 | 결과 |
 |---|---|
-| ⓪ 원천 전제 | 이 레인의 커밋 **여섯 전부** 미포함 OK — 이름으로 하나씩 `git merge-base --is-ancestor <커밋> 9099ab64d` 가 거짓 |
+| ⓪ 원천 전제 | 이 레인의 커밋 **열하나 전부** 미포함 OK — 이름으로 하나씩 `git merge-base --is-ancestor <커밋> 9099ab64d` 가 거짓 |
 | ① 되돌림 대상 계수(새 원천 기준) | 전체 **27** · A 5 · M 21 · D 1 · R 0 |
 | ①b 목록 등식 | `comm -23 <전체 변경> <이 목록 한정>` **빈 출력** — 복원 목록 밖 변경 0 |
 | **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 **18** · **다름 3** · 새 원천에만 1 · base 에만 0 · 양쪽에 없음(내 신설) 5. 다른 셋은 #230 이 만진 공유 파일(`config/quality/gate-tests.properties` · `tools/image-hygiene-check.sh` · `tools/prod-env.sh`)이고 새 파일 하나는 `BidPredictionServicers.kt` 다 — **그래서 ①④⑤⑥ 의 기준이 새 원천이다** |
@@ -98,16 +98,23 @@ r1 이 그 파일에 가드를 더하자 「목록 밖 변경 1」로 떴다. �
 
 ## 운영 쪽 되돌림 — 반입 뒤
 
-코드 복원은 **이미 반입된 운영 스택을 되돌리지 않는다.** 반입된 뒤에 되돌릴 때의 걸음 둘:
+코드 복원은 **이미 반입된 운영 스택을 되돌리지 않는다.** 되돌림은 `tools/prod-rollback.sh` 이고
+그것은 결국 **옛 release 의 트리에서 도는 반입**이다(`exec prod-deploy.sh`). 그래서 순서가 있다 —
+**선행 걸음을 명령보다 먼저 한다**(runbook §7 이 같은 순서로 적는다):
 
-1. **되돌림은 `tools/prod-rollback.sh`** 다(runbook §7) — 이전 release 의 이미지·배선으로 돌아간다.
-   그 트리에는 ml-serving 이 다시 `profiles: ["ml"]` 뒤에 있으므로 `up -d` 가 그 컨테이너를 **띄우지
-   않는다**. 남아 있는 ml-serving 컨테이너는 그 run 이 치우지 않으므로 **운영자가 내린다**:
-   `docker compose … stop ml-serving && docker compose … rm -f ml-serving`(프로젝트 이름은 운영
-   덧쓰기의 `name:`).
-2. **운영 env 파일의 키는 남는다.** 이전 release 의 compose 는 그 키를 참조하지 않으므로 남아 있어도
-   거동 0 이지만, 그 release 의 `prod-env-keys-check --env-file` 은 **템플릿보다 넓다**고 거절한다
-   (키 집합 등식). 되돌린 release 로 그 검사를 돌릴 일이 있으면 그 줄을 지운다.
+1. **ml-serving 을 `stop` 하고 `rm -f` 한다.** 옛 release 의 compose 는 그 서비스를 `profiles: ["ml"]`
+   뒤에 두므로 `up -d` 가 **떠 있는 그 컨테이너를 내리지 않는다**(실측: profile 없는 정의로 올린 뒤
+   profile 붙은 정의로 `up -d` → `ps` 에 그대로 `running`). 그러면 옛 `prod-health.sh` 가 기동 서비스
+   집합을 `app,postgres,proxy,web` 과 **등식**으로 보므로 그 잔존 하나에 붉고, 되돌림이
+   `_deploy_failed` 로 끝나 `current` 가 옮겨지지 않는다.
+   **지금 판의 health 가 기록 축에 관대해진 것은 여기에 도움이 되지 않는다 — 되돌림은 옛 판의
+   health 가 판정한다.** 처방의 실측: `stop`+`rm -f` 뒤 `ps` 에서 사라지고, 옛 정의의 `up -d` 는 다시
+   띄우지 않는다. 프로젝트 이름은 래퍼(`BIDVECTOR_PROD_COMPOSE`)가 준다.
+2. 그 뒤 `tools/prod-rollback.sh` dry-run → `--apply`.
+
+**운영 env 파일은 건드리지 않는다** — 이 slice 는 그 파일에 키를 더하지 않는다(수정 r1 에서 걷었다).
+키를 두었던 판에서는 「그 줄 삭제」가 **또 하나의 선행 걸음**이었고, 그것이 r1 이 키를 없앤 사유 중
+하나다(D-1 ⓒ · 재현: 18키 템플릿의 트리에서 `prod-env-keys-check --env-file` 이 rc=1).
 
 ## 비활성화 (되돌리지 않고 끄는 법)
 
