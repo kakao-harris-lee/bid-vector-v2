@@ -27,9 +27,14 @@ import java.math.BigDecimal
  */
 val EMBEDDING_CALL_POLICY: EffectiveDatedPolicy<MlCallPolicyData> =
     EffectiveDatedPolicy(
+        // **이 문자열은 KDoc 이 아니라 값이다 — 건드리지 않는다**(16E 수정 r1). `resolveMlCallPolicy`
+        // 가 이것으로 `versionLabel` 을 만들고 그 라벨이 `mapEmbedRequest` →
+        // `setDeadlinePolicyVersion` 으로 **요청 wire 에 실린다**(경로를 코드로 끝까지 따라가 확인했다).
+        // 16E 가 한 번 「테스트 단계의 값」으로 고쳤다가 되돌렸다 — 표지 갱신은 위 KDoc 에만 둔다
+        // (거기는 어디에도 닿지 않는다). 그래서 D-4 「값 무변경」이 이 축에서도 글자대로 참이다.
         source =
-            "OPEN-4D2-POLICY-VALUES — deadline·재시도·backoff·breaker는 테스트 단계의 값" +
-                "(4D-1 ML_CALL_POLICY 와 같은 값, 근거는 shadow 실측 뒤). featureSchemaVersion 은 별도 축" +
+            "OPEN-4D2-POLICY-VALUES — deadline·재시도·backoff·breaker는 착수 placeholder" +
+                "(4D-1 ML_CALL_POLICY 와 같은 값). featureSchemaVersion 은 별도 축" +
                 "(OPEN-2E-TEXT-SYNTHESIS, 2E 승인 testdata 값 채용)",
         entries =
             listOf(

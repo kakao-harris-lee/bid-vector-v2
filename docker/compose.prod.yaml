@@ -12,22 +12,22 @@
 #   ① 이미지 태그 — release 태그(`:local` 을 덮지 않는다, 다른 레인의 재생 태그)
 #   ② proxy — 운영 site 선택 · 루프백 평문 publish · 그에 맞는 healthcheck · 도메인 필수
 #   ③ 메모리 상한 · 재시작 정책 · 로그 순환
-#   ④ app 의 가격 경로 shadow 설정(M16/16E D-1) — 켜기 여부는 env 키 하나, **주소는 리터럴**이다
+#   ④ app 의 가격 경로 shadow 설정(M16/16E D-1) — **켜기도 주소도 리터럴**이다(운영자 값이 아니다)
 #
 # 공개 TLS·80 리다이렉트·`/api/session` 유량 제한은 host nginx 가 진다(`deploy/nginx/`).
 # 이 파일은 0.0.0.0 에 아무것도 publish 하지 않는다 — `tools/prod-proxy-sites-check.sh` 가
 # 해석된 설정에서 「publish 는 proxy 하나 · 루프백 하나」를 단언한다.
 #
-# 값은 **하나만 빼고** 없다 — 나머지는 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키
+# 값은 **둘만 빼고** 없다 — 나머지는 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키
 # 이름의 목록은 `docker/prod.env.template` 이고, 두 집합의 등식을 `tools/prod-env-keys-check.sh` 가 잰다.
 #
-# **그 하나는 `app` 의 `BIDVECTOR_ML_SHADOW_ADDRESS` 다**(위 ④). 이 값은 운영자가 고를 것이 아니라
-# **이 파일이 정의하는 compose 망 안의 서비스 이름과 그 이미지의 `EXPOSE`** 다 — env 키로 뽑으면
-# 운영 env 파일 한 줄이 app 을 이 compose 가 정의하지 않은 주소로 보낼 수 있고, 그 사고는 조용하다
-# (16C `MlShadowWiring` KDoc: 「주소를 지어내면 어디에도 닿지 않는 호출이 후보마다 타임아웃을 치르고,
-# 그 run 은 shadow 전량 미가용으로 끝나면서 그 사실이 설정 실수인지 서빙 장애인지 구별되지 않는다」).
-# 켜기 여부만 키로 둔 것은 **끄는 길이 env 하나여야** 하기 때문이다(D-1) — 그 키가 늘린 운영자 걸음은
-# runbook 「반입 절차」가 적는다.
+# **그 둘은 `app` 의 shadow 설정이다**(위 ④ — 주소와 켜기). 운영자가 고를 값이 아니다: 주소는
+# **이 파일이 정의하는 compose 망 안의 서비스 이름과 그 이미지의 `EXPOSE`** 이고, 켜기는 **이 slice 의
+# 결정 자체**다. env 키로 뽑으면 운영 env 파일 한 줄이 app 을 이 compose 가 정의하지 않은 주소로 보내거나
+# 배선을 조용히 끌 수 있다(16C `MlShadowWiring` KDoc: 「주소를 지어내면 어디에도 닿지 않는 호출이
+# 후보마다 타임아웃을 치르고, 그 run 은 shadow 전량 미가용으로 끝나면서 그 사실이 설정 실수인지 서빙
+# 장애인지 구별되지 않는다」 · 켜기 쪽은 `havingValue = "true"` 라 오타 한 자가 꺼짐이다).
+# **끄는 길은 PR 이다**(D-1) — 그래서 운영 env 파일은 이 slice 로 **한 줄도 늘지 않는다**(키 18 유지).
 #
 # **프로젝트 이름을 바꾼다**(`bidvector-v2` → `bidvector-v2-prod`). 운영 host 가 개발 host 와 같은
 # 기계다(D-7F2-1 Q-1). 개발 레인과 CI 재생은 기본 파일의 `bidvector-v2` 프로젝트를 올리고
@@ -53,10 +53,21 @@ services:
       JAVA_TOOL_OPTIONS: ${BIDVECTOR_APP_JAVA_TOOL_OPTIONS:?BIDVECTOR_APP_JAVA_TOOL_OPTIONS 환경변수가 필요합니다}
       # M16/16E(D-1) — 가격 경로 shadow(16C). **켜져 있어도 shadow 다**: ML 판정은 기록 표
       # (`ml_shadow_prediction`)에만 들어가고 알림 요청·화면 판정은 ML 없는 경로의 것 그대로다.
-      # 끄는 길은 이 키 하나다(`false` → `MlShadowWiring` 이 올라오지 않아 채널도 gateway 도 서지
-      # 않는다 = 16C 이전과 바이트로 같은 조립). runbook §16 이 그 걸음을 적는다.
-      BIDVECTOR_ML_SHADOW_ENABLED: ${BIDVECTOR_APP_ML_SHADOW_ENABLED:?BIDVECTOR_APP_ML_SHADOW_ENABLED 환경변수가 필요합니다 — true 또는 false}
-      # **이 한 값만 리터럴이다**(머리말의 「값 0」에 대한 유일한 예외 — 사유는 그 머리말 ④).
+      #
+      # **두 값 다 리터럴이다**(머리말 ④ 가 그 예외와 사유를 든다). 켜기를 env 키로 두었던 판을
+      # 수정 r1 에서 걷었다 — 사유 셋이 같은 방향이었다: ⓐ 배선 조건이 `havingValue = "true"` 하나라
+      # **오타 한 자가 조용한 꺼짐**이다(기동은 정상이고 기록만 쉰다 — 주소를 리터럴로 둔 그 논거가
+      # 켜기에도 그대로 선다) ⓑ 키가 늘면 운영자의 운영 env 편집이 **반입의 선행 걸음**이 된다
+      # ⓒ 그 키는 **이전 release 로의 되돌림을 preflight 에서 막는다**(되돌릴 트리의 템플릿에 그 키가
+      # 없어 키 집합 등식이 거절한다 — 재현으로 확인했다).
+      #
+      # 그래서 **끄는 길은 env 가 아니라 PR** 이다(되돌림 또는 이 줄의 변경). 긴급 스위치가 필요
+      # 없는 사유는 shadow 자신의 성질이다 — 서빙이 죽어 있어도 평가 run 은 `--no-deps` 로 서고
+      # (D-2·D-9) 판정·알림·화면은 ML 없는 경로의 것 그대로라 급히 꺼야 하는 거동이 없다. 기록을
+      # 멈추는 것은 `compose stop ml-serving` 으로 즉시 되고 그것은 반입을 막지 않는다.
+      # `tools/prod-env.sh` 의 `_prod_config_surface_ok` 가 「이 리터럴이 `true` 인가」를 해석된
+      # compose 에서 단언한다 — 이 줄을 고치는 PR 은 그 단언도 함께 고친다.
+      BIDVECTOR_ML_SHADOW_ENABLED: "true"
       BIDVECTOR_ML_SHADOW_ADDRESS: ml-serving:50051
     mem_limit: ${BIDVECTOR_APP_MEM_LIMIT:?BIDVECTOR_APP_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped

@@ -3,8 +3,10 @@
 #
 #     ./tools/prod-health.sh --env-file <운영 env> [--project <이름>] [--public]
 #
-#   기본: compose 서비스(app·ml-serving·postgres·web·proxy)가 모두 `(healthy)` · 루프백 proxy 에 운영
+#   기본: **사용자 경로** 서비스(app·postgres·web·proxy)가 모두 `(healthy)` · 루프백 proxy 에 운영
 #         도메인 Host 로 셸 200 · `/api/strategy` 무인증 401 · `/actuator/health` 404 · HSTS 값.
+#         **기록 축**(ml-serving)은 같은 조회로 함께 보지만 **보고**다 — 종료 코드를 바꾸지 않는다
+#         (M16/16E 수정 r1 · 집합의 정본은 `tools/prod-env.sh` 의 두 배열).
 #   --public: host nginx 를 지나는 공개 경로도 잰다 — 127.0.0.1:443 에 SNI 로 같은 넷 + 인증서 남은
 #         일수(`tools/prod-cert-check.sh`). DNS 전환·certbot 발급 뒤에만 의미가 있다.
 #
@@ -18,12 +20,6 @@ cd "$REPO_ROOT"
 # shellcheck source=tools/prod-env.sh
 . "$REPO_ROOT/tools/prod-env.sh"
 
-# M16/16E(D-1) — ml-serving 이 기본 기동이 되며 이 집합에 들어왔다. **등식이라 빼 둘 수 없다**:
-# 기본 기동 서비스가 떠 있지 않은 것은 운영자가 알아야 하는 사실이고, 이 스크립트가 반입 사후
-# 확인이다. 이것이 D-2 와 어긋나지 않는 이유 — D-2 가 지키는 것은 **평가 run 이 선다**는 것이고,
-# 그 run 은 `run --rm --no-deps` 라 이 판정과 무관하게 돈다. 여기서 붉은 것은 「기록 축이 쉬고
-# 있다」는 보고이지 평가의 정지가 아니다(runbook §16).
-EXPECT_SERVICES="app,ml-serving,postgres,proxy,web"
 EXPECT_HSTS="max-age=86400"
 
 _die() { echo "prod-health: $1" >&2; exit "${2:-1}"; }
@@ -56,10 +52,15 @@ echo "== 컨테이너"
 ps_json="$(BIDVECTOR_RELEASE_TAG="${BIDVECTOR_RELEASE_TAG:-health-probe}" "${COMPOSE[@]}" ps --format json 2>/dev/null)" \
   || _die "compose ps 실패(판정 불가)" 2
 ps_json="$(printf '%s' "$ps_json" | jq -s 'if (.[0] | type) == "array" then .[0] else . end')"
-running="$(printf '%s' "$ps_json" | jq -r '[.[] | select(.State == "running") | .Service] | sort | join(",")')"
-[ "$running" = "$EXPECT_SERVICES" ] || fail "실행 중 서비스가 기대와 다르다: [$running]"
-unhealthy="$(printf '%s' "$ps_json" | jq -r '[.[] | select(.Health != "healthy") | .Service] | join(",")')"
-[ -z "$unhealthy" ] || fail "(healthy) 가 아닌 서비스: $unhealthy"
+# M16/16E 수정 r1 — 판단을 `tools/prod-env.sh` 의 **한 술어**가 든다. 반입(`prod-deploy.sh`)도 같은
+# 함수를 지나므로 「막는 축인가 보고 축인가」가 두 글자로 갈리지 않는다. 막는 축: 사용자 경로 넷의
+# 기동·healthy 와 「알 수 없는 서비스가 떠 있다」. 보고 축: 기록 축(ml-serving).
+if ! _prod_health_verdict "$ps_json"; then
+  while IFS= read -r _l; do [ -z "$_l" ] || fail "$_l"; done <<< "$_PROD_HEALTH_ERRS"
+fi
+# **보고는 종료 코드를 바꾸지 않는다** — `fail` 을 지나지 않는다. 운영자가 사실을 읽는 자리이고,
+# 반입도 이 축으로는 멈추지 않는다(16E D-9 갱신 · runbook §16).
+while IFS= read -r _l; do [ -z "$_l" ] || echo "  보고: $_l"; done <<< "$_PROD_HEALTH_REPORT"
 
 _probe() {
   # $1 기준 URL(끝 / 없음) · $2 경로 · 나머지 curl 인자

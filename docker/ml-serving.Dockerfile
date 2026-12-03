@@ -103,6 +103,29 @@ FROM python:3.12.16-slim-bookworm@sha256:6dd8b6dab6b3adc7812bab69eca5dbdc1a5cc69
 # (앞 판 주석은 `base.image.layers` 를 가리켰는데 그 키는 D-6C-10 에서 없어졌다.)
 LABEL org.bidvector.baseimage="python:3.12.16-slim-bookworm@sha256:6dd8b6dab6b3adc7812bab69eca5dbdc1a5cc690ad28306d234ffb4ef8ac9753"
 
+# M16/16E(D-16E-3) — `libgomp1`. **아래 CVE 하한 RUN 과 합치지 않고, 그 앞에 둔다.**
+#   · 합치지 않는 사유: 저쪽은 `--only-upgrade` 로 하한을 올리는 자리이고(회차마다 행이 는다) 이쪽은
+#     **없던 패키지를 새로 들이는** 자리다. 섞으면 다음 CVE 회차의 편집이 이 설치를 함께 건드린다.
+#   · **앞에 두는 사유**(수정 r1, cr L-2): 뒤에 두면 장래에 이 패키지의 하한이 필요해질 때 그 블록이
+#     쓰지 못한다 — ⓐ `--only-upgrade` 는 아직 깔리지 않은 패키지를 설치하지 않고 ⓑ 그 시점
+#     `dpkg-query -W libgomp1` 이 `set -eu` 아래에서 빌드를 엉뚱한 사유로 끊는다. 앞에 두면 분리는
+#     그대로이고 이 패키지도 **하한 축 안**에 든다.
+#
+# 왜 필요한가: `lightgbm` 의 native 라이브러리가 OpenMP 런타임(`libgomp.so.1`)을 적재하는데 그 파일은
+# wheel 에 들어오지 않고 배포판 패키지로만 온다. 그래서 **import 가 서지 않는다** — 실측(16E 착수,
+# 이 줄 없는 이미지): `OSError: libgomp.so.1: cannot open shared object file`. 서빙·readiness 는 그
+# 라이브러리를 지나지 않아 **초록인 채로** 이 결함을 안고 있었다(학습 경로의 지연 import).
+#
+# `--no-remove` 는 아래 RUN 의 ② 와 같은 사유다 — 그 사유는 `--only-upgrade` 가 아니라 **`-y`** 에서
+# 나온다(해결기가 비필수 패키지를 지우며 요청을 만족시키면 `-y` 가 그것을 조용히 승인한다. 이 이미지는
+# app 쪽 `required.executables` 같은 대응 축이 없다). 판은 고정하지 않는다(정확 고정은 security pocket
+# 이 갈아치우는 날 모든 빌드를 붉힌다) — 이 줄의 보증은 `tools/image-hygiene-check.sh` 의
+# `required.imports` 가 **빌드된 이미지에서 실제 import** 를 돌리는 축 하나다.
+RUN set -eu; \
+    apt-get -o Acquire::Retries=3 update -qq; \
+    apt-get -o Acquire::Retries=3 install -y --no-remove --no-install-recommends libgomp1; \
+    rm -rf /var/lib/apt/lists/*
+
 # chore(2026-11-05) — `CVE-2026-109518`(HIGH, `apt`·`libapt-pkg6.0` 2.6.1)이 이 베이스에 새로 잡혀
 # 모든 PR 의 `container` job S-22d 가 붉다. **베이스 상향으로는 닫히지 않는다**: 같은 태그의 최신
 # index `sha256:e697c818…`(2026-10-28)도 `apt` 2.6.1 이고 debian point release 도 12.15 그대로다
@@ -194,23 +217,6 @@ RUN set -eu; \
         dpkg --compare-versions "$cur" ge "$2" \
             || { echo "$1 $cur 가 하한 $2 미만이다 — $3 이 닫히지 않는다" >&2; exit 1; }; \
     done; \
-    rm -rf /var/lib/apt/lists/*
-
-# M16/16E(D-16E-3) — `libgomp1`. **위 RUN 과 합치지 않는다**: 저쪽은 `--only-upgrade` 로 CVE 하한을
-# 올리는 자리이고(회차마다 행이 는다) 이쪽은 **없던 패키지를 새로 들이는** 자리다. 한 RUN 에 섞으면
-# 다음 CVE 회차의 편집이 이 설치를 함께 건드린다.
-#
-# 왜 필요한가: `lightgbm` 의 native 라이브러리가 OpenMP 런타임(`libgomp.so.1`)을 적재하는데 그 파일은
-# wheel 에 들어오지 않고 배포판 패키지로만 온다. 그래서 **import 가 서지 않는다** — 실측(16E 착수,
-# 이 줄 없는 이미지): `OSError: libgomp.so.1: cannot open shared object file`. 서빙·readiness 는 그
-# 라이브러리를 지나지 않아 **초록인 채로** 이 결함을 안고 있었다(학습 경로의 지연 import).
-#
-# 판은 고정하지 않고(`--only-upgrade` 자리의 사유 그대로 — 정확 고정은 security pocket 이 갈아치우는
-# 날 모든 빌드를 붉힌다) **import 가 서는가**를 `tools/image-hygiene-check.sh` 의 `required.imports`
-# 가 빌드된 이미지에서 실측한다. 그 축이 이 줄의 유일한 보증이다 — 여기서 설치 여부를 다시 세지 않는다.
-RUN set -eu; \
-    apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install -y --no-install-recommends libgomp1; \
     rm -rf /var/lib/apt/lists/*
 
 # non-root — 위생 게이트 (1)이 `docker inspect` 의 `Config.User` 와 이미지 안 `id -u` 로

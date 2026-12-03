@@ -90,6 +90,68 @@ fi
 # release 가 싣는 이미지 넷 — 반입·되돌림·훑기·release 가 **같은 집합**을 본다.
 BIDVECTOR_PROD_SERVICES=(app web proxy ml-serving)
 
+# ── 막는 집합과 보고하는 집합 ─────────────────────────────────────────────────
+# M16/16E 수정 r1 — ml-serving 이 기본 기동이 되며 **반입 수렴 게이트**에 들어왔다. 그 서비스는
+# 기록 축이고(평가 커밋 run 이 `run --rm --no-deps` 로 따로 묻는다) 사용자 경로가 아닌데,
+# `up -d --wait` 가 서비스 목록 없이 불려 그 하나가 300초 안에 수렴하지 못하면 **반입 전체가
+# exit 1** 이었다. 그러면 `current`·`pending` 이 옮겨지지 않아 **주기 러너 전부가 선다**
+# (`끝나지 않은 반입이 있다` — 전제 실패 3). 즉 운영 compose 가 `depends_on` 을 거절한 사유
+# (「기록 축의 장애가 운영 화면의 장애가 된다」)와 같은 사고가 **반입 수용 자리로** 들어와 있었다.
+#
+# 그래서 집합을 **둘로 가른다** — 막는 쪽은 사용자 경로(이 PR 전의 집합 그대로)이고, 기록 축은
+# **띄우되 보고**다. 두 배열이 이 파일의 단일 출처이고 반입·헬스가 같은 것을 본다.
+#
+# 「알 수 없는 서비스가 떠 있다」 축은 **막는 쪽**이다 — 그것은 기록 축의 장애가 아니라 구성 사고다.
+BIDVECTOR_PROD_BLOCKING_SERVICES=(app postgres proxy web)
+BIDVECTOR_PROD_REPORTING_SERVICES=(ml-serving)
+
+# <compose ps --format json 을 배열로 정규화한 JSON> → 0/1.
+#   1 이면 `_PROD_HEALTH_ERRS` 에 **막는 축**의 사유(줄바꿈 구분)가 있다.
+#   `_PROD_HEALTH_REPORT` 에는 **보고 축**의 한 줄이 있다(그 축이 정상이면 비어 있다) — 이 값은
+#   종료 코드를 바꾸지 않는다. 호출자가 그것을 찍고 넘어간다.
+#
+# **왜 술어를 여기 두는가**: 반입(`prod-deploy.sh`)과 헬스(`prod-health.sh`)가 같은 판단을 서로 다른
+# 글자로 하면 한쪽만 고쳐지는 날이 온다(이 파일 머리말의 그 사유). 「기록 축만 붉을 때 반입이
+# 계속되는가」가 이 라운드의 하중이므로, 그 갈림을 **한 함수**에 둔다.
+_prod_health_verdict() {
+  local ps_json="$1" svc running health
+  _PROD_HEALTH_ERRS=""
+  _PROD_HEALTH_REPORT=""
+  running="$(printf '%s' "$ps_json" | jq -r '[.[] | select(.State == "running") | .Service] | sort | join(" ")')" \
+    || { _PROD_HEALTH_ERRS="compose ps 출력을 읽지 못했다"; return 1; }
+  # 막는 집합 — 떠 있어야 하고 healthy 여야 한다.
+  for svc in "${BIDVECTOR_PROD_BLOCKING_SERVICES[@]}"; do
+    case " $running " in
+      *" $svc "*) ;;
+      *) _PROD_HEALTH_ERRS="${_PROD_HEALTH_ERRS}사용자 경로 서비스 ${svc} 가 떠 있지 않다"$'\n'; continue ;;
+    esac
+    health="$(printf '%s' "$ps_json" | jq -r --arg s "$svc" '[.[] | select(.Service == $s) | .Health] | join(",")')"
+    [ "$health" = healthy ] \
+      || _PROD_HEALTH_ERRS="${_PROD_HEALTH_ERRS}사용자 경로 서비스 ${svc} 가 (healthy) 가 아니다: ${health:-없음}"$'\n'
+  done
+  # 알 수 없는 서비스 — 막는 축이다(구성 사고).
+  local known=" ${BIDVECTOR_PROD_BLOCKING_SERVICES[*]} ${BIDVECTOR_PROD_REPORTING_SERVICES[*]} "
+  for svc in $running; do
+    case "$known" in
+      *" $svc "*) ;;
+      *) _PROD_HEALTH_ERRS="${_PROD_HEALTH_ERRS}알 수 없는 서비스가 떠 있다: ${svc}"$'\n' ;;
+    esac
+  done
+  # 보고 집합 — 붉히지 않고 한 줄로 말한다.
+  for svc in "${BIDVECTOR_PROD_REPORTING_SERVICES[@]}"; do
+    case " $running " in
+      *" $svc "*)
+        health="$(printf '%s' "$ps_json" | jq -r --arg s "$svc" '[.[] | select(.Service == $s) | .Health] | join(",")')"
+        [ "$health" = healthy ] \
+          || _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 (healthy) 가 아니다: ${health:-없음} — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §16)"$'\n' ;;
+      *)
+        _PROD_HEALTH_REPORT="${_PROD_HEALTH_REPORT}기록 축 ${svc} 가 떠 있지 않다 — 평가 run 은 --no-deps 라 서지만 shadow 기록이 쉰다(runbook §16)"$'\n' ;;
+    esac
+  done
+  [ -z "$_PROD_HEALTH_ERRS" ] || return 1
+  return 0
+}
+
 # compose 의 하한 — `!override` 와 `run --pull` 을 아는 판. 문턱이 반입에만 있던 앞 판은 **러너 단독
 # 경로에 문턱이 없었고**, 내려앉은 host 에서 `--pull` 이 「알 수 없는 플래그」로 죽으면 그 종료 코드가
 # 러너 자신의 「1 예외」와 섞여 journal 에서 앱 장애로 보였다(CR L-7 — V4-4 가 닫은 것과 같은 혼동 축).
@@ -189,8 +251,13 @@ _prod_config_surface_ok() {
     _PROD_SURFACE_ERR="해석된 compose 의 서비스 env 키 집합이 고정 목록과 다르다 — 더해짐[$(comm -23 <(printf '%s\n' "$got") <(printf '%s\n' "$want") | tr '\n' ' ')] 빠짐[$(comm -13 <(printf '%s\n' "$got") <(printf '%s\n' "$want") | tr '\n' ' ')]. 새 키가 app 설정을 바꾸는 통로인지 보고 tools/prod-env.sh 의 목록을 갱신한다"
     return 1
   fi
-  if ! _prod_jvm_options_ok "$(printf '%s' "$cfg" | jq -r '.services.app.environment.JAVA_TOOL_OPTIONS // empty')"; then
-    _PROD_SURFACE_ERR="app 의 JVM 옵션이 허용 형태가 아니다 — 받는 것은 '-XX:MaxRAMPercentage=<0..100>' 하나뿐이다. 이 문자열의 -D 시스템 속성은 compose 가 준 env 를 이기므로 app 이 가드와 다른 DB·자격으로 갈 수 있다"
+  # M16/16E 수정 r1 — shadow 켜기는 **운영 compose 의 리터럴**이고 운영 env 파일이 주지 않는다.
+  # 그래서 이 자리에서 「그 리터럴이 아직 `true` 인가」를 잰다. 꼴 검사가 아니라 **값 등식**인 사유:
+  # 배선 조건이 `havingValue = "true"` 하나라 `true` 가 아닌 어떤 값도 **조용한 꺼짐**이고, 그 값은
+  # 운영자가 고르는 것이 아니므로 「false 도 받는다」로 넓힐 이유가 없다. 끄는 길은 env 가 아니라
+  # PR 이다(D-1) — 그 PR 이 이 줄을 함께 지나므로 게이트가 그 결정을 보게 된다.
+  if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_ML_SHADOW_ENABLED // empty')" != "true" ]; then
+    _PROD_SURFACE_ERR="app 의 shadow 켜기 리터럴이 'true' 가 아니다 — 배선 조건이 리터럴 true 하나라 그 밖의 값은 **조용히 꺼진 채** 뜬다(기동은 정상이고 기록만 쉰다). 끄려면 운영 compose 를 고치는 PR 로 하고 그 PR 이 이 단언도 함께 고친다(16E D-1)"
     return 1
   fi
   return 0

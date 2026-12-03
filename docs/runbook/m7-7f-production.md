@@ -115,25 +115,26 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 ./tools/prod-deploy.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --release "$REL" --apply
 ```
 
-**M16/16E 를 담은 release 는 선행 걸음이 하나 있다 — 운영 env 파일에 키 하나를 더한다.** 그 키 없이
-반입하면 preflight 의 「키 집합」이 **그 자리에서 멈춘다**(값이 빈 것도 거절이다). 주소는 이 파일이
-주지 않는다 — 운영 compose 의 리터럴이다(`docker/compose.prod.yaml` 머리말 ④).
-
-이 블록을 **인용(`>`) 안에 두지 않는다**: `tools/prod-guards-check.sh` 의 경로 줄 래칫은 코드 블록
-줄을 모으는데 인용 접두가 붙은 줄은 그 집합에 들어오지 않는다(실측 — 이 문단을 처음 인용으로 쓰자
-아래 두 줄이 모이지 않았다). 래칫이 보지 못하는 자리에 운영 경로를 적지 않는다.
-
-```bash
-# 값은 테스트 단계 기본인 true. 끄려면 false(§16).
-printf 'BIDVECTOR_APP_ML_SHADOW_ENABLED=true\n' | sudo tee -a /etc/bidvector-v2/prod.env
-./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env   # 등식 확인(값은 출력하지 않는다)
-```
+**M16/16E 를 담은 release 에 선행 걸음은 없다 — 운영 env 파일은 한 줄도 건드리지 않는다**(수정 r1 에서
+그 키를 걷었다. 가격 경로 shadow 의 켜기·주소는 운영 compose 의 리터럴이다 — `docker/compose.prod.yaml`
+머리말 ④ · 끄는 길은 §16). 그 release 부터 `up -d` 가 **ml-serving 도 띄운다** — 다만 반입이 **기다리는
+집합은 사용자 경로 넷**(app·postgres·proxy·web)이고 기록 축은 띄우되 기다리지 않는다(아래 「반입이
+기다리는 집합」).
 
 preflight 가 보는 것: env 파일(저장소 밖 · 0600 · 키 집합) · manifest 와 이미지 ID 등식 ·
 **반입 트리가 그 release 를 만든 커밋**(HEAD == manifest `git_sha` · 추적 파일 변경 0) · compose ≥ 2.24 ·
 **프로젝트 이름** · 루프백 포트 · 디스크 · **지금 DB 스키마와 가려는 release 의 마이그레이션 비교**. apply 는
 **반입 직전 DB 백업**(데이터 볼륨이나 postgres 컨테이너가 있으면 — 멈춰 있으면 올려서 뜬다) → `up -d --wait` →
 `tools/prod-health.sh`. 이 단계까지는 public 노출이 없다 — 루프백뿐이다.
+
+**반입이 기다리는 집합**(M16/16E 수정 r1). `up -d --wait` 는 **사용자 경로 넷**(app·postgres·proxy·web)
+에만 걸고, **기록 축**(ml-serving)은 `up -d` 로 띄우되 기다리지 않는다. 그 축이 뜨지 않거나 healthy 로
+수렴하지 못하면 반입은 **경고 한 줄을 찍고 계속**하고 `tools/prod-health.sh` 는 「보고:」 줄로 말한다 —
+종료 코드를 붉히지 않는다. 사유: 그 서비스는 shadow 기록 축이고 평가 run 은 `run --rm --no-deps` 로
+서므로, 그 축의 장애가 **반입 수용을 막으면** `current`·`pending` 이 옮겨지지 않아 주기 러너 전부가
+선다(「끝나지 않은 반입이 있다」). 그 집합의 정본은 `tools/prod-env.sh` 의
+`BIDVECTOR_PROD_{BLOCKING,REPORTING}_SERVICES` 두 배열이다. **사용자 경로가 수렴하지 않으면 반입은
+그대로 실패한다**(이 PR 전과 같은 거동).
 
 **dry-run 의 DB 줄을 읽는다.** 「데이터 볼륨이 없다(반입 기록은 …)」가 나오면 **멈추고 왜 볼륨이 없는지 먼저
 확인한다** — 첫 반입이 아닌데 볼륨이 없다는 것은 누가 `down -v` 를 돌렸거나 프로젝트 이름이 어긋났다는 뜻이고,
@@ -3256,31 +3257,42 @@ command grep -vE '^#|^[[:space:]]*$' config/quality/award-method-corpus.tsv | cu
 
 | 축 | 자리 |
 |---|---|
-| 켜기 여부 | 운영 env 파일의 `BIDVECTOR_APP_ML_SHADOW_ENABLED`(`true`/`false`) |
-| 주소 | 운영 compose 의 리터럴 `ml-serving:50051`(운영자가 고르지 않는다 — `docker/compose.prod.yaml` 머리말 ④) |
-| 서비스 | `ml-serving`(기본 기동, `mem_limit` §10) |
+| 켜기 여부 | **운영 compose 의 리터럴** `BIDVECTOR_ML_SHADOW_ENABLED: "true"`(운영 env 파일에 키가 **없다**) |
+| 주소 | 운영 compose 의 리터럴 `ml-serving:50051`(둘 다 운영자가 고르지 않는다 — `docker/compose.prod.yaml` 머리말 ④) |
+| 서비스 | `ml-serving`(기본 기동 · 반입이 기다리지 않는 **기록 축** §3 · `mem_limit` §10) |
 | 기록 표 | `ml_shadow_prediction`(추가 전용 — UPDATE·DELETE 가 트리거로 거부된다) |
 | run 끝 줄 | `evaluation-commit shadow attempted=… predicted=…`(마침 줄 **뒤**에 따로 선다) |
 
-**끄는 법**(운영 effect — 운영자가 실행한다). env 파일의 그 키를 `false` 로 바꾸고 스택을 다시 올린다.
-`false` 면 `MlShadowWiring` 이 올라오지 않아 채널도 gateway 도 서지 않는다 = 16C 이전과 같은 조립이다.
+**끄는 법은 env 가 아니라 PR 이다**(M16/16E D-1 · 수정 r1). 운영 env 파일에 그 키를 두지 않았으므로
+운영자가 host 에서 끌 자리가 없다 — 끄려면 ⓐ 그 release 를 되돌리거나 ⓑ 운영 compose 의 그 리터럴을
+`"false"` 로 바꾸는 PR 을 낸다(그 PR 은 `tools/prod-env.sh` 의 「리터럴이 true 다」 단언도 함께 고친다).
+그렇게 둔 사유 셋: 배선 조건이 `havingValue = "true"` 하나라 **오타 한 자가 조용한 꺼짐**이고 · 키가
+늘면 운영자의 운영 env 편집이 반입의 선행 걸음이 되며 · 그 키는 **그것을 모르는 이전 release 로의
+되돌림을 preflight 에서 막는다**(키 집합 등식).
+
+**긴급 스위치가 필요 없는 사유.** shadow 는 판정·알림·화면에 들어가지 않고(16C D-16C-1) 서빙이 죽어
+있어도 평가 run 은 `--no-deps` 로 선다. 그래서 급히 꺼야 하는 거동이 없다 — 기록을 **당장 멈추는**
+것은 서비스를 내리는 쪽이고 그것은 아래 한 줄이다.
+
+**ml-serving 을 내려야 할 때**(메모리 압박 등). compose 파일 셋을 손으로 적지 않는다 — 호출의 단일
+출처를 source 해서 쓴다(§12 의 운영 계정 블록과 같은 꼴).
 
 ```bash
-# 그 키의 값을 false 로 바꾼다 — **편집기로 바꾼다.** `sed -i` 는 새 파일을 만들어 갈아 끼우므로
-# 소유자가 치는 사용자로 바뀔 수 있고, 그러면 래퍼가 그 파일을 읽지 못해 매 run 이 전제 실패(3)로
-# 멈춘다(§1 ③ 의 「이 파일은 반입을 돌릴 사용자가 직접 읽는다」).
-sudoedit /etc/bidvector-v2/prod.env
-./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env
-# 다음 평가 커밋 run 부터 shadow 가 꺼진다(일회 run 이 그때 env 를 읽는다). 상시 서비스까지 맞추려면:
-BIDVECTOR_RELEASE_TAG="$(cat /var/lib/bidvector-v2/current)" \
-  docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml \
-  -p bidvector-v2-prod --env-file /etc/bidvector-v2/prod.env up -d app
+cd <저장소>
+(
+  set -euo pipefail
+  . tools/prod-env.sh
+  ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+  rel="$(cat "$S/current" 2>/dev/null || true)"; _prod_valid_tag "$rel" || { echo "반입 기록이 손상됐다"; exit 3; }
+  export BIDVECTOR_RELEASE_TAG="$rel"
+  "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" stop ml-serving
+)
 ```
 
-**ml-serving 을 내려야 할 때**(메모리 압박 등). `docker compose … stop ml-serving` 으로 내린다 — 평가
-커밋 run 은 `run --rm --no-deps` 라 **그래도 선다**(그 run 의 shadow 계수가 전량 미가용으로 찍힌다).
-대신 `tools/prod-health.sh` 는 그때 **붉다**(기본 기동 서비스 집합 등식). 그 붉음은 「기록 축이 쉬고
-있다」는 보고이고, 알림·화면의 장애가 아니다.
+평가 커밋 run 은 `run --rm --no-deps` 라 **그래도 선다**(그 run 의 shadow 계수가 전량 미가용으로
+찍힌다). `tools/prod-health.sh` 는 그때 **「보고:」 줄**로 말하고 **종료 코드를 붉히지 않는다**(수정 r1 —
+기록 축은 막는 집합이 아니다). 반입도 같은 갈림을 지나므로 이 상태에서 반입이 멈추지 않는다.
+다시 띄우는 것은 같은 블록의 `stop` 을 `up -d` 로 바꾼 것이다.
 
 **읽는 법.** 16B 의 읽기 전용 질의가 정본이다. 「낙찰 확률」을 화면에 쓰지 않는다는 결정(D-ML-4)은
 그대로이고, 이 표를 읽는 것은 16B·16F 뿐이다.
