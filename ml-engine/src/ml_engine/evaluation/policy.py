@@ -30,8 +30,6 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Final, cast
 
-import yaml
-
 from ml_engine.registry.policy import PolicyError, PolicyScalar
 from ml_engine.registry.policy import load_policy as _load_raw_policy
 
@@ -434,7 +432,7 @@ def load_evaluation_policy(path: Path) -> EvaluationPolicy | PolicyRejected:
     전부 `PolicyRejected`(예외로 새지 않는다, v2-지침서.md §5)."""
     try:
         raw = _load_raw_policy(path, known_keys=_KNOWN_KEYS)
-    except (PolicyError, OSError, yaml.YAMLError) as exc:
+    except (PolicyError, OSError) as exc:
         return PolicyRejected(PolicyRejectionReason.MALFORMED, str(exc))
 
     parsed = _parse_fields(raw.values)

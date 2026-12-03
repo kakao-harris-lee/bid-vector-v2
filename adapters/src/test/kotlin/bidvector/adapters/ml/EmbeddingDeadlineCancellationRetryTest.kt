@@ -1,5 +1,6 @@
 package bidvector.adapters.ml
 
+import bidvector.adapters.contract.InProcessGrpcServer
 import bidvector.workflow.embedding.EmbeddingOutcome
 import bidvector.workflow.embedding.EmbeddingUnavailableReason
 import bidvector.workflow.prediction.CallBudget
@@ -8,12 +9,8 @@ import contract.bidvector.ml.v1.EmbeddingServiceGrpcKt
 import contract.bidvector.ml.v1.FailureCode
 import contract.bidvector.ml.v1.GetEmbeddingMetadataRequest
 import contract.bidvector.ml.v1.GetEmbeddingMetadataResponse
-import io.grpc.ManagedChannel
-import io.grpc.Server
 import io.grpc.Status
 import io.grpc.StatusException
-import io.grpc.inprocess.InProcessChannelBuilder
-import io.grpc.inprocess.InProcessServerBuilder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import kotlinx.coroutines.CancellationException
@@ -35,14 +32,10 @@ import contract.bidvector.ml.v1.EmbedTextRequest as ProtoEmbedTextRequest
  * 관례).
  */
 class EmbeddingDeadlineCancellationRetryTest {
-    private var server: Server? = null
-    private var channel: ManagedChannel? = null
+    private val inProcess = InProcessGrpcServer("bidvector-4d2-deadline")
 
     @AfterEach
-    fun tearDown() {
-        channel?.shutdownNow()
-        server?.shutdownNow()
-    }
+    fun tearDown() = inProcess.shutdown()
 
     private class DelayedServicer(
         private val delayMillis: Long,
@@ -92,16 +85,7 @@ class EmbeddingDeadlineCancellationRetryTest {
         servicer: EmbeddingServiceGrpcKt.EmbeddingServiceCoroutineImplBase,
         policyData: MlCallPolicyData,
     ): GrpcEmbeddingGateway {
-        val serverName = "bidvector-4d2-deadline-${System.nanoTime()}"
-        server =
-            InProcessServerBuilder
-                .forName(serverName)
-                .directExecutor()
-                .addService(servicer)
-                .build()
-                .start()
-        val channel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
-        this.channel = channel
+        val channel = inProcess.start(servicer)
         return GrpcEmbeddingGateway(channel, testEmbeddingCallEffectivePolicy(policyData), Clock.systemUTC())
     }
 

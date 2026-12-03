@@ -18,8 +18,6 @@ import org.springframework.web.servlet.HandlerMapping
 import org.springframework.web.servlet.function.support.RouterFunctionMapping
 import org.springframework.web.servlet.handler.AbstractHandlerMethodMapping
 import org.springframework.web.servlet.handler.AbstractUrlHandlerMapping
-import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 
 /** M9/OPS-10 — 이 조립이 쓰는 행에 찍히는 릴리스 라벨(test 고정값). */
 private const val TEST_RELEASE_LABEL = "http-surface-census-release"
@@ -47,55 +45,38 @@ private const val UNKNOWN_HANDLER_KIND = "알 수 없는 종류"
  */
 class HttpSurfaceCensusTest {
     companion object {
-        private const val POSTGRES_IMAGE = "postgres:16.4"
         private const val TEST_CREDENTIAL_VALUE = "surface-census-test-fixture-credential"
 
-        private val postgres: PostgreSQLContainer =
-            PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withDatabaseName("bidvector_surface_census_test")
-                .withUsername("bidvector_admin")
-                .withPassword("bidvector_test_only")
-                .also { it.start() }
+        private val fixture =
+            ProductionApplicationTestSupport(
+                databaseName = "bidvector_surface_census_test",
+                credentialValue = TEST_CREDENTIAL_VALUE,
+                releaseLabel = TEST_RELEASE_LABEL,
+                candidateCap = "1000",
+            )
 
+        private val postgres = fixture.postgres
         private lateinit var context: ConfigurableApplicationContext
-
-        /**
-         * 두 서블릿 컨텍스트(API·관리)를 모두 잡는다 — 관리 자식 컨텍스트는 부모에서 빈으로
-         * 꺼낼 수 없고, Boot 가 각각 발행하는 초기화 이벤트가 유일한 공개 통로다.
-         */
         private val initialized = mutableListOf<WebServerApplicationContext>()
 
         @JvmStatic
         @BeforeAll
         fun boot() {
             context =
-                productionApplication()
-                    .listeners(
-                        ApplicationListener<ServletWebServerInitializedEvent> { event ->
-                            initialized += event.applicationContext
-                        },
-                    ).properties(
-                        mapOf(
-                            "server.port" to "0",
-                            "management.server.port" to "0",
-                            "bidvector.persistence.jdbc-url" to postgres.jdbcUrl,
-                            // M9/OPS-10 — `bidvector.release.sha` 는 기본값이 없다(`ReleaseWiring`).
-                            // 값을 주지 않으면 출하 조립이 바인딩 실패로 뜨지 않는다.
-                            "bidvector.release.sha" to TEST_RELEASE_LABEL,
-                            "bidvector.persistence.username" to postgres.username,
-                            "bidvector.persistence.credential" to postgres.password,
-                            "operator.credential.value" to TEST_CREDENTIAL_VALUE,
-                            "bidvector.evaluation.candidate-cap" to "1000",
+                fixture.boot(
+                    builder =
+                        productionApplication().listeners(
+                            ApplicationListener<ServletWebServerInitializedEvent> { event ->
+                                initialized += event.applicationContext
+                            },
                         ),
-                    ).run()
+                    additionalProperties = mapOf("management.server.port" to "0"),
+                )
         }
 
         @JvmStatic
         @AfterAll
-        fun shutdown() {
-            context.close()
-            postgres.stop()
-        }
+        fun shutdown() = fixture.shutdown()
     }
 
     private val policy = ArchitecturePolicy.load()

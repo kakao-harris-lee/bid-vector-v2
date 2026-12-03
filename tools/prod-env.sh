@@ -345,6 +345,74 @@ _prod_oneoff_residue() {
   return 0
 }
 
+# <state> <project override> <env file> <locked project> → release·compose·프로젝트 전제를 검증한다.
+# 성공 시 `_PROD_RELEASE_REL`·`_PROD_RELEASE_COMPOSE`·`_PROD_RELEASE_PROJECT` 를 채운다.
+_prod_release_context() {
+  local state="$1" project_override="$2" envf="$3" locked_project="$4"
+  local current pending man cfg proj
+  _PROD_RELEASE_ERR=""
+
+  current="$(cat "$state/current" 2>/dev/null || true)"
+  if [ -z "$current" ]; then
+    _PROD_RELEASE_ERR="반입 기록이 없다($state/current) — 반입 전에는 수집할 스택이 없다"
+    return 1
+  fi
+  if ! _prod_valid_tag "$current"; then
+    _PROD_RELEASE_ERR="반입 기록이 release 태그 모양이 아니다($state/current) — 손상됐다. 반입 기록을 먼저 본다"
+    return 1
+  fi
+
+  pending="$(cat "$state/pending" 2>/dev/null || true)"
+  if [ -n "$pending" ] && [ "$pending" != "$current" ]; then
+    _PROD_RELEASE_ERR="끝나지 않은 반입이 있다(pending=${pending} · current=${current}) — 먼저 되돌리거나 반입을 마친다(runbook 「되돌림 — 반입이 실패했을 때」)"
+    return 1
+  fi
+
+  man="$state/releases/${current}.manifest"
+  if [ ! -r "$man" ]; then
+    _PROD_RELEASE_ERR="release manifest 가 없다: ${current}(${man}) — 반입 기록과 release 기록이 어긋났다"
+    return 1
+  fi
+  if ! _prod_images_match "$man" "$current"; then
+    _PROD_RELEASE_ERR="${_PROD_IMAGE_ERR} — 수집하지 않는다"
+    return 1
+  fi
+  if ! _prod_git_sha_match "$man"; then
+    _PROD_RELEASE_ERR="${_PROD_GIT_SHA_ERR} — 수집하지 않는다"
+    return 1
+  fi
+
+  _PROD_RELEASE_COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf")
+  [ -z "$project_override" ] || _PROD_RELEASE_COMPOSE+=(-p "$project_override")
+  export BIDVECTOR_RELEASE_TAG="$current"
+
+  cfg="$("${_PROD_RELEASE_COMPOSE[@]}" config --format json 2>/dev/null)" || {
+    _PROD_RELEASE_ERR="운영 compose 를 해석하지 못했다"
+    return 1
+  }
+  if ! _prod_config_surface_ok "$cfg"; then
+    _PROD_RELEASE_ERR="${_PROD_SURFACE_ERR} — 수집하지 않는다"
+    return 1
+  fi
+  proj="$(printf '%s' "$cfg" | jq -r .name)"
+  if [ -z "$proj" ] || [ "$proj" = null ]; then
+    _PROD_RELEASE_ERR="해석된 compose 프로젝트 이름을 읽지 못했다"
+    return 1
+  fi
+  if [ "$proj" != "$locked_project" ]; then
+    _PROD_RELEASE_ERR="해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${proj} ≠ ${locked_project} — 잠금과 잔존·일회 컨테이너 이름이 다른 자리를 본다"
+    return 1
+  fi
+  if ! _prod_oneoff_residue "$proj"; then
+    _PROD_RELEASE_ERR="$_PROD_ONEOFF_ERR"
+    return 1
+  fi
+
+  _PROD_RELEASE_REL="$current"
+  _PROD_RELEASE_PROJECT="$proj"
+  return 0
+}
+
 # **잠금의 자리는 환경에서 오지 않는다 — 고정 절대 경로다.** 앞 판은 `${TMPDIR:-/tmp}` 였고, `TMPDIR`
 # 이 서로 다른 두 셸은 **다른 파일을 잠갔다** — 같은 프로젝트의 동시 반입이 환경 문자열 하나로 다시
 # 열렸다(v V4-1). systemd unit 의 `PrivateTmp=yes` 도 같은 꼴이다. 그 설정이 가리는 것은 `/tmp` 와
