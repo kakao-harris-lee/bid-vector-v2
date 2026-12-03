@@ -34,6 +34,7 @@ import bidvector.strategy.assembleFullScopeText
 import bidvector.strategy.assembleKeywordScopeText
 import bidvector.strategy.validate
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.EVALUATION_LADDER_POLICY_VERSION
 import bidvector.workflow.evaluation.LicenseGatePort
@@ -134,7 +135,7 @@ class DryRunCommitParityTest {
 
     private val strategy = parityStrategy()
     private val candidate = openCandidate()
-    private val candidateSource = CandidateSourcePort { listOf(candidate) }
+    private val candidateSource = CandidateSourcePort { CandidateScan(1, listOf(candidate)) }
     private val watchSubjects = WatchSubjectPort { WatchSubjectOutcome.Found(PASSING_SUBJECT) }
     private val licenseGate = LicenseGatePort { _, _ -> LicenseVerdict.Eligible(emptySet()) }
     private val clock = Clock { NOW }
@@ -154,9 +155,9 @@ class DryRunCommitParityTest {
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
             ).forRequest(PARITY_ACCOUNT, CURRENT_ACTIVE_BIDS)
-        val dryRunResults = runBlocking { dryRun.useCase.evaluate() }
+        val dryRunResults = runBlocking { dryRun.useCase.evaluate().evaluations }
 
-        val commitResults = runBlocking { commitRun().evaluate() }
+        val commitResults = runBlocking { commitRun().evaluate().evaluations }
 
         // ① 액션·근거·처분까지 값으로 같다.
         commitResults shouldBe dryRunResults

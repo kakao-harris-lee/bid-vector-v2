@@ -21,6 +21,8 @@ import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.evaluation.ProfileFacts
 import bidvector.workflow.evaluation.TEST_ACCOUNT
 import bidvector.workflow.evaluation.WatchSubjectOutcome
+import bidvector.workflow.evaluation.candidatePrefilterFor
+import bidvector.workflow.evaluation.shapeOf
 import bidvector.workflow.evaluation.testNotice
 import bidvector.workflow.evaluation.testStrategy
 import bidvector.workflow.strategy.StrategyReader
@@ -91,11 +93,16 @@ class ListSuggestionsUseCaseTest {
         watchSubjects: FakeWatchSubjectPort = FakeWatchSubjectPort(),
         licenseGate: FakeLicenseGatePort = FakeLicenseGatePort(),
         profiles: OperatorProfilePort = SequenceProfilePort(listOf(null)),
+        /**
+         * 좁히기 **전** 수(M17/17B E-6) — 기본값은 목록 길이(좁히지 않은 원천과 같은 꼴)이고,
+         * 사전 거르기가 걸린 꼴을 재는 test 가 목록보다 큰 값을 준다.
+         */
+        scanned: Int = notices.size,
     ): ListSuggestionsUseCase =
         ListSuggestionsUseCase(
             strategies = strategies,
             profiles = profiles,
-            candidateSource = FakeCandidateSource(notices),
+            candidateSource = FakeCandidateSource(notices, scanned),
             watchSubjects = watchSubjects,
             licenseGate = licenseGate,
             clock = FixedClock(),
@@ -212,6 +219,48 @@ class ListSuggestionsUseCaseTest {
             SuggestionState.NO_MATCH
     }
 
+    /**
+     * **M17/17B E-6 — 빈 목록의 뜻은 좁히기 전 수가 정한다.**
+     *
+     * 사전 거르기가 들어온 뒤 「목록이 비었다」는 더 이상 「열린 공고가 없다」가 아니다. 거르기가
+     * 전건을 걸러낸 계정에서도 목록은 비므로, 목록 길이로 판정하면 화면이 **「입찰 가능한 열린
+     * 공고가 없습니다」라고 없는 사실을 말하고** 「조건을 넓히기」 걸음이 사라진다.
+     *
+     * 여기서 원천은 **목록 0 · 좁히기 전 7** 을 낸다 — 좁히기가 실제로 일한 꼴이다. 판정이
+     * `scanned` 를 보지 않고 목록을 보면 아래 둘이 `NO_OPEN_NOTICES` 로 접히고 이 단언이 붉는다.
+     */
+    @Test
+    fun `E-6 좁히기가 전건을 걸러도 열린 공고 없음으로 접히지 않는다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy())),
+            notices = emptyList(),
+            scanned = 7,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.NO_MATCH
+    }
+
+    /**
+     * **감시 규칙이 없는 계정** — 모든 신규 가입자가 지나는 자리다. 거르기는 「아무 행도 없음」이
+     * 되지만 좁히기 전 수는 살아 있어야 온보딩의 「설정에서 감시 조건 세우기」 걸음이 남는다.
+     */
+    @Test
+    fun `E-6 감시 미설정 계정은 좁히기가 전건을 걸러도 감시 미설정으로 남는다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy(watched = false))),
+            notices = emptyList(),
+            scanned = 7,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.WATCH_NOT_CONFIGURED
+    }
+
+    /** 반대쪽 — 수집이 아직 아무것도 넣지 않은 계정은 여전히 「열린 공고 없음」이다. */
+    @Test
+    fun `E-6 좁히기 전 수가 0 이면 열린 공고 없음이다`() {
+        useCase(
+            SequenceStrategyReader(listOf(strategy())),
+            notices = emptyList(),
+            scanned = 0,
+        ).list(TEST_ACCOUNT).state shouldBe SuggestionState.NO_OPEN_NOTICES
+    }
+
     @Test
     fun `STR-07 — 계산 중 전략이 바뀌면 그 결과를 버리고 새 전략으로 다시 계산한다`() {
         val before = strategy(revision = 1, watched = false)
@@ -286,4 +335,46 @@ class ListSuggestionsUseCaseTest {
             Suggestion(first, LicenseVerdict.Ineligible(mapOf(RequirementGroupId.Ungrouped to emptySet())))
         }
     }
+
+    /**
+     * **cr M-3 — 거르기가 이 use case 에서도 실제로 넘어간다.** 평가 경로와 같은 사유다: 앞 판은
+     * 넘긴 값을 적어 두기만 하고 읽지 않아, `attempt()` 의 인자를 전건 스캔으로 바꿔치워도 전건이
+     * 초록이었다. 이 목록은 운영자가 화면에서 보는 자리라 좁히기가 사라지면 상한 압력도 함께 돌아온다.
+     */
+    @Test
+    fun `cr M-3 — 전략에서 유도한 거르기를 원천에 넘긴다`() {
+        val strategy = strategy()
+        val source = FakeCandidateSource(listOf(first))
+
+        useCaseWith(SequenceStrategyReader(listOf(strategy)), source).list(TEST_ACCOUNT)
+
+        source.lastPrefilter.shapeOf() shouldBe candidatePrefilterFor(strategy).shapeOf()
+        // 공허 방지 — 그 전략은 **좁히는** 전략이다.
+        source.lastPrefilter.shapeOf().startsWith("Narrowed") shouldBe true
+    }
+
+    /** 음성 대조 — 감시 규칙이 없는 전략에서는 「아무 행도 없음」이 넘어간다(E-4ⓐ). */
+    @Test
+    fun `cr M-3 음성 대조 — 규칙 없는 전략은 아무 행도 없음이 넘어간다`() {
+        val strategy = strategy(watched = false)
+        val source = FakeCandidateSource(listOf(first))
+
+        useCaseWith(SequenceStrategyReader(listOf(strategy)), source).list(TEST_ACCOUNT)
+
+        source.lastPrefilter.shapeOf() shouldBe "AdmitsNothing"
+    }
+
+    /** 원천 대역을 직접 주는 조립 — 위 둘이 그 대역의 [FakeCandidateSource.lastPrefilter] 를 읽는다. */
+    private fun useCaseWith(
+        strategies: StrategyReader,
+        source: FakeCandidateSource,
+    ): ListSuggestionsUseCase =
+        ListSuggestionsUseCase(
+            strategies = strategies,
+            profiles = SequenceProfilePort(listOf(null)),
+            candidateSource = source,
+            watchSubjects = FakeWatchSubjectPort(),
+            licenseGate = FakeLicenseGatePort(),
+            clock = FixedClock(),
+        )
 }

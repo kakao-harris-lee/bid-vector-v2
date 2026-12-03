@@ -53,7 +53,9 @@ class EvaluationDryRunController(
         val request = EvaluationDryRunRequest(parseCurrentActiveBids(body))
         val run = factory.forRequest(account, request.currentActiveBids)
         val results = runBlocking { run.useCase.evaluate() }
-        return ResponseEntity.ok(EvaluationDryRunResponse.from(request.currentActiveBids, run, results))
+        return ResponseEntity.ok(
+            EvaluationDryRunResponse.from(request.currentActiveBids, run, results.evaluations),
+        )
     }
 }
 

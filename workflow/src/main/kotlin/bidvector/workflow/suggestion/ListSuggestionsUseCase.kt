@@ -12,6 +12,7 @@ import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.evaluation.ProfileFacts
 import bidvector.workflow.evaluation.UnjudgedQualificationAxis
 import bidvector.workflow.evaluation.WatchSubjectPort
+import bidvector.workflow.evaluation.candidatePrefilterFor
 import bidvector.workflow.evaluation.screenCandidate
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyReader
@@ -103,15 +104,15 @@ class ListSuggestionsUseCase(
     /** 한 번의 계산 — 계산 중 입력이 바뀌었으면 `null`(그 결과는 채택하지 않는다). */
     private fun attempt(account: AccountId): SuggestionList? {
         val inputs = readInputs(account)
-        val candidates = candidateSource.openCandidates()
-        val passed = candidates.mapNotNull { notice -> passedSuggestion(account, notice, inputs.strategy) }
+        val scan = candidateSource.openCandidates(candidatePrefilterFor(inputs.strategy))
+        val passed = scan.candidates.mapNotNull { notice -> passedSuggestion(account, notice, inputs.strategy) }
         if (readInputs(account) != inputs) return null
         return SuggestionList(
             strategyRevision = inputs.strategy.revision,
             computedAt = clock.now(),
             totalCount = passed.size,
             suggestions = passed.take(inputs.strategy.candidateLimit?.value ?: passed.size),
-            state = stateOf(candidates, passed, inputs.strategy),
+            state = stateOf(scan.scanned, passed, inputs.strategy),
         )
     }
 
@@ -135,13 +136,25 @@ private data class ComputationInputs(
     val profile: ProfileFacts?,
 )
 
+/**
+ * 빈 결과의 뜻 — **첫 갈래가 보는 것은 좁히기 전 수**다(M17/17B E-6).
+ *
+ * 앞 판은 `candidates.isEmpty()` 를 「열린 공고가 하나도 없다」의 대리로 썼다. 사전 거르기가 들어온
+ * 뒤 그 대리는 **거짓**이다: 조건에 맞는 공고가 없는 계정에서 좁힌 목록이 비므로 화면이
+ * 「입찰 가능한 열린 공고가 없습니다」라고 **없는 사실**을 말하고, 「조건을 넓히기」 걸음이
+ * 사라진다. 감시 규칙이 없는 계정(= 모든 신규 가입자)에서는 `WATCH_NOT_CONFIGURED` 가 죽어
+ * 온보딩의 「설정에서 감시 조건 세우기」까지 사라진다.
+ *
+ * [scanned] 는 거르기 **앞**의 수라 그 뜻을 그대로 지킨다 — `X-Result-State` 의 값·문면은 바뀌지
+ * 않는다(`web/`·OpenAPI 무변경).
+ */
 private fun stateOf(
-    candidates: List<Notice>,
+    scanned: Int,
     passed: List<Suggestion>,
     strategy: OperatorStrategy,
 ): SuggestionState =
     when {
-        candidates.isEmpty() -> SuggestionState.NO_OPEN_NOTICES
+        scanned == 0 -> SuggestionState.NO_OPEN_NOTICES
         passed.isNotEmpty() -> SuggestionState.MATCHED
         strategy.watchRules.isEmpty() -> SuggestionState.WATCH_NOT_CONFIGURED
         else -> SuggestionState.NO_MATCH

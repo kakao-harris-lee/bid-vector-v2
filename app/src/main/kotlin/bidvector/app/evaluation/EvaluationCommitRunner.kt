@@ -110,7 +110,7 @@ class EvaluationCommitRunner(
         // 전역 발송 채널을 쥘 계정 — 비었다는 것은 **순회 자체가 없다**는 것과 같은 뜻이다.
         val channelHolder = channelHolderOf(accounts)
         if (channelHolder == null) {
-            finishRun(emptyList(), evaluated = 0, skipped = 0, failed = 0, deferred = 0)
+            finishRun(emptyList(), scanned = 0, evaluated = 0, skipped = 0, failed = 0, deferred = 0)
             return
         }
         // **id 순으로 세운 뒤 회전 창을 뜬다** — 정렬을 질의에 기대지 않는 이유는 보유자 선택과
@@ -118,7 +118,10 @@ class EvaluationCommitRunner(
         val ordered = accounts.sortedWith(BY_ACCOUNT_VALUE)
         val taken = accountsForRun(ordered, maxAccountsPerRun, businessDay())
         val results = mutableListOf<CandidateEvaluation>()
-        var evaluated = 0
+        // **평가가 돈 계정마다 그 계정이 본 모집단 크기**(M17/17B E-5). 「몇 계정이 돌았나」와
+        // 「합쳐 몇을 봤나」가 **한 값**에서 나온다 — 따로 세면 한쪽만 올리는 변경이 조용히 가능해지고,
+        // 그때 마침 줄의 두 수가 서로를 반박한다. `results.size` 는 **좁힌 뒤**의 수라 모집단이 아니다.
+        val accountScans = mutableListOf<Int>()
         var skipped = 0
         var failed = 0
         var consecutiveFailures = 0
@@ -127,11 +130,8 @@ class EvaluationCommitRunner(
         var stopped: Pair<Int, String>? = null
         for ((index, account) in taken.withIndex()) {
             try {
-                if (evaluateOne(account, channelHolder, results)) {
-                    evaluated++
-                } else {
-                    skipped++
-                }
+                val accountScanned = evaluateOne(account, channelHolder, results)
+                if (accountScanned == null) skipped++ else accountScans += accountScanned
                 // **연속이 끊긴다** — 한 건이라도 지나가면 계수가 0 으로 돌아간다.
                 consecutiveFailures = 0
             } catch (failure: Exception) {
@@ -153,7 +153,7 @@ class EvaluationCommitRunner(
             // 안쪽만 세면 두 원천이 함께 설 때 두 줄의 수가 달라지고 그 관계가 어디에도 없다.
             log.write(evaluationCommitStoppedLine(cause, consecutiveFailures, deferred))
         }
-        finishRun(results, evaluated, skipped, failed, deferred)
+        finishRun(results, accountScans.sum(), accountScans.size, skipped, failed, deferred)
     }
 
     /**
@@ -208,15 +208,24 @@ class EvaluationCommitRunner(
      */
     private fun businessDay(): Long = LocalDate.ofInstant(clock.now(), EVALUATION_ROTATION_ZONE).toEpochDay()
 
-    /** 계정 하나를 평가한다 — 돌려주는 것은 「평가가 돌았나」이고, 전략이 없으면 `false` 다. */
+    /**
+     * 계정 하나를 평가한다 — 돌려주는 것은 **그 계정이 본 모집단의 크기**이고, 전략이 없으면
+     * `null`(건너뜀)이다.
+     *
+     * **`Boolean` 이 아니라 수를 돌려준다**(M17/17B E-5). 사전 거르기가 들어온 뒤 `results` 의
+     * 크기는 **좁힌 뒤**의 수라 모집단을 더 이상 말하지 않는다 — 그 수를 따로 올려야 마침 줄이
+     * 「몇을 보고 몇을 평가했나」를 함께 적는다. 계정마다 자기 스캔이므로 합이 run 전체가 본 수이고,
+     * `candidates=` 가 이미 같은 꼴로 합산되므로 두 수의 층이 어긋나지 않는다.
+     */
     private fun evaluateOne(
         account: AccountId,
         channelHolder: AccountId,
         results: MutableList<CandidateEvaluation>,
-    ): Boolean {
-        val run = runs.forAccount(account, channelHolder) ?: return false
-        results += runBlocking { run.evaluate() }
-        return true
+    ): Int? {
+        val run = runs.forAccount(account, channelHolder) ?: return null
+        val evaluated = runBlocking { run.evaluate() }
+        results += evaluated.evaluations
+        return evaluated.scanned
     }
 
     /**
@@ -242,12 +251,13 @@ class EvaluationCommitRunner(
     /** 마침 줄과 종료 코드가 **같은 값에서** 나오는 자리 하나 — 두 자리에 세지 않는다. */
     private fun finishRun(
         results: List<CandidateEvaluation>,
+        scanned: Int,
         evaluated: Int,
         skipped: Int,
         failed: Int,
         deferred: Int,
     ) {
-        val tally = tallyOf(results)
+        val tally = tallyOf(scanned, results)
         val exitCode = exitCodeOf(tally, failed)
         log.write(evaluationCommitFinishLine(tally, evaluated, skipped, failed, deferred, exitCode))
         // **마침 줄 뒤에 선다** — shadow 는 판정이 아니므로 판정 계수와 같은 줄에 섞지 않는다.

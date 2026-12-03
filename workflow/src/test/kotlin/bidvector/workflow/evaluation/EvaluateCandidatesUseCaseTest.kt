@@ -4,9 +4,11 @@ import bidvector.decision.MlUnavailableReason
 import bidvector.decision.ReviewReason
 import bidvector.decision.UnitScore
 import bidvector.decision.Verdict
+import bidvector.procurement.Notice
 import bidvector.procurement.NoticeStatus
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.RequirementGroupId
+import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.StrategyDraft
 import bidvector.strategy.WatchRuleId
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -23,20 +25,37 @@ import java.math.BigDecimal
  * (파일 크기 한도, v2-지침서 §5).
  */
 class EvaluateCandidatesUseCaseTest {
+    /**
+     * 공고 하나를 실 use case 로 돌린 결과.
+     *
+     * 이 조립(`FakeStrategyRepository` + 공고 하나 + `bidNowAnalysis`)을 네 test 가 축어로 적고
+     * 있었고, 그 사본 둘이 **중복 래칫**(`tools/duplication-ratchet.py` 의 Kotlin test CPD 축)에
+     * 세어졌다. 17B 가 port 시그니처를 바꿔 호출마다 `.evaluations` 두 토큰이 늘자 그 가운데 하나가
+     * CPD 의 50 토큰 문턱을 넘어 수가 **38 → 39** 가 됐다 — 한도를 올리는 대신 뽑아낸다.
+     */
+    private fun evaluateOne(
+        strategy: OperatorStrategy,
+        notice: Notice,
+        watchSubjects: FakeWatchSubjectPort = FakeWatchSubjectPort(),
+        notifications: FakeNotificationRequestPort = FakeNotificationRequestPort(),
+    ): List<CandidateEvaluation> =
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = FakeCandidateSource(listOf(notice)),
+                watchSubjects = watchSubjects,
+                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
+                notifications = notifications,
+            ).evaluate().evaluations
+        }
+
     // 결정 1 — 판정에 이른 것과 못 이른 것이 값으로 갈린다. BidNow 확정 시 알림 요청도 낳는다.
     @Test
     fun `판정에 이르면 Reached 로 남고 BidNow 면 알림 요청을 낳는다`() {
         val notice = testNotice()
         val notifications = FakeNotificationRequestPort()
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(testStrategy()),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-                notifications = notifications,
-            )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = evaluateOne(testStrategy(), notice, notifications = notifications)
 
         results.size shouldBe 1
         val reached = results.single().shouldBeInstanceOf<CandidateEvaluation.Reached>()
@@ -51,15 +70,8 @@ class EvaluateCandidatesUseCaseTest {
     fun `correlationId 는 필수 필드이고 판정과 알림 요청에 같은 값이 실린다`() {
         val notice = testNotice()
         val notifications = FakeNotificationRequestPort()
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(testStrategy()),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-                notifications = notifications,
-            )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = evaluateOne(testStrategy(), notice, notifications = notifications)
 
         val reached = results.single() as CandidateEvaluation.Reached
         notifications.requested.single().correlationId shouldBe reached.correlationId
@@ -76,7 +88,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.NoticeLifecycle
         result.reason.shouldBeInstanceOf<EvaluationDropReason.NoticeNotBiddable>()
@@ -90,15 +102,13 @@ class EvaluateCandidatesUseCaseTest {
         val notice = testNotice()
         val unconfigured =
             testStrategy(StrategyDraft(bidNowThreshold = BigDecimal("0.7"), reviewThreshold = BigDecimal("0.45")))
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(unconfigured),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                watchSubjects = FakeWatchSubjectPort { WatchSubjectOutcome.Found(EMPTY_SUBJECT) },
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-            )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result =
+            evaluateOne(
+                unconfigured,
+                notice,
+                watchSubjects = FakeWatchSubjectPort { WatchSubjectOutcome.Found(EMPTY_SUBJECT) },
+            ).single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateNotConfigured>()
@@ -118,15 +128,9 @@ class EvaluateCandidatesUseCaseTest {
                     reviewThreshold = BigDecimal("0.45"),
                 ),
             )
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(strategyWithFocus),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                watchSubjects = watchSubjects,
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-            )
-
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result =
+            evaluateOne(strategyWithFocus, notice, watchSubjects = watchSubjects)
+                .single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateRejected>()
@@ -146,7 +150,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.LicenseGate
         (result.reason as EvaluationDropReason.LicenseIneligible).verdict shouldBe ineligible
@@ -166,7 +170,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ThresholdConfiguration
         result.reason shouldBe EvaluationDropReason.ActionThresholdsNotConfigured
@@ -183,7 +187,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { MlAnalysisOutcome.SimilarityProjectionNotReady },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.MlAvailability
         result.reason shouldBe EvaluationDropReason.SimilarityProjectionNotReady
@@ -218,7 +222,7 @@ class EvaluateCandidatesUseCaseTest {
                     },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ScoreThreshold
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.BelowMinimumMatchScore>()
@@ -260,7 +264,7 @@ class EvaluateCandidatesUseCaseTest {
                 capacity = FakeCapacityPort(CapacitySnapshot(currentActiveBids = -1, maxActiveBids = 10)),
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.NotReached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.ScoreThreshold
     }
@@ -289,7 +293,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         val verdict = result.verdict.shouldBeInstanceOf<Verdict.Review>()
         verdict.reasons.single().shouldBeInstanceOf<ReviewReason.MlUnavailable>()
@@ -308,7 +312,7 @@ class EvaluateCandidatesUseCaseTest {
                 mlAnalysis = FakeMlAnalysisPort { unavailableAnalysis(MlUnavailableReason.DeadlineExceeded) },
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         val verdict = result.verdict.shouldBeInstanceOf<Verdict.Review>()
         val reason = verdict.reasons.single().shouldBeInstanceOf<ReviewReason.MlUnavailable>()
@@ -340,7 +344,7 @@ class EvaluateCandidatesUseCaseTest {
                 notifications = notifications,
             )
 
-        runBlocking { useCase.evaluate() }
+        runBlocking { useCase.evaluate().evaluations }
 
         notifications.requested.single().evidence shouldBe evidence
     }
@@ -375,10 +379,70 @@ class EvaluateCandidatesUseCaseTest {
                     },
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         val verdictA = (results[0] as CandidateEvaluation.Reached).verdict
         val verdictB = (results[1] as CandidateEvaluation.Reached).verdict
         verdictA shouldBe verdictB
+    }
+
+    /**
+     * **cr M-3 — 거르기가 이 use case 에서 실제로 넘어간다.**
+     *
+     * 앞 판은 `FakeCandidateSource.lastPrefilter` 를 적어 두기만 하고 **읽는 자리가 저장소에 0** 이었다.
+     * 그래서 `evaluate()` 의 `candidateSource.openCandidates(candidatePrefilterFor(strategy))` 를
+     * `FullScan()` 으로 바꿔치워도(같은 모듈이라 `internal` 생성자에 닿는다) 전건이 초록이었다 —
+     * 이 slice 의 **목적 자체가 조용히 사라지는** 변이이고 종결 조건도 함께 거짓이 된다.
+     *
+     * 넘긴 값을 **전략에서 유도한 것과 꼴로** 맞댄다. 같은 인스턴스일 수는 없다(유도가 매번 새 값을
+     * 짓는다) — 그래서 갈래와 절의 낱말·칸을 비교한다.
+     */
+    @Test
+    fun `cr M-3 — 전략에서 유도한 거르기를 원천에 넘긴다`() {
+        val strategy = testStrategy()
+        val source = FakeCandidateSource(listOf(testNotice()))
+
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = source,
+                mlAnalysis = FakeMlAnalysisPort { skipAnalysis() },
+            ).evaluate()
+        }
+
+        source.lastPrefilter.shapeOf() shouldBe candidatePrefilterFor(strategy).shapeOf()
+        // 공허 방지 — 그 전략은 **좁히는** 전략이다(둘 다 `FullScan` 이면 단언이 아무것도 안 잰다).
+        source.lastPrefilter.shapeOf().startsWith("Narrowed") shouldBe true
+    }
+
+    /**
+     * **E-14 정밀화 — 예산을 받은 run 은 좁히지 않는다**(수정 라운드 2 · vr M-a = cr r2 M-1).
+     *
+     * 좁히기를 끄는 판정이 **예산을 소비하는 이 자리**로 왔다. 그래서 전략에 `candidateLimit` 이
+     * 없어도 — 유도만 보면 좁히는 전략이어도 — 예산을 받은 run 은 원천에 전건을 넘긴다. 앞 판은
+     * 그 판정을 유도에 두어 「예산과 전략이 같은 읽기에서 온다」는 호출부 관례에 기댔고, verifier 가
+     * 바로 이 배선(`candidateLimit` 없음 + 예산 1)으로 좁히기가 켜져 옛 판에서 예산으로 떨어졌던
+     * 공고가 판정까지 가는 것을 실 PostgreSQL 에서 실측했다.
+     *
+     * 위 단언의 음성 대조이기도 하다(「늘 Narrowed」를 재는 것이 아니다). `evaluate()` 의 예산
+     * 가지를 걷으면 붉고, 실 원천·실 DB 쪽 같은 축은 `JdbcCandidateBudgetSemanticsTest` 가 잰다.
+     */
+    @Test
+    fun `E-14 예산을 받은 run 은 candidateLimit 이 없어도 전건을 넘긴다`() {
+        val strategy = testStrategy(StrategyDraft(focusCategories = listOf(DEFAULT_FOCUS_CATEGORY)))
+        val source = FakeCandidateSource(listOf(testNotice()))
+
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = source,
+                mlAnalysis = FakeMlAnalysisPort { skipAnalysis() },
+                analysisBudget = 1,
+            ).evaluate()
+        }
+
+        source.lastPrefilter.shapeOf() shouldBe "FullScan"
+        // 공허 방지 — 유도만 보면 이 전략은 **좁힌다**(예산 가지가 없으면 그 값이 넘어간다).
+        candidatePrefilterFor(strategy).shapeOf().startsWith("Narrowed") shouldBe true
     }
 }

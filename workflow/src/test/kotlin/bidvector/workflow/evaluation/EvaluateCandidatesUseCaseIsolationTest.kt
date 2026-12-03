@@ -33,7 +33,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 analysisBudget = 1,
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         results shouldHaveSize 2
         results[0].shouldBeInstanceOf<CandidateEvaluation.Reached>()
@@ -64,7 +64,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         results shouldHaveSize 2
         val first = results[0] as CandidateEvaluation.NotReached
@@ -84,7 +84,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 mlAnalysis = mlAnalysis,
             )
 
-        runBlocking { useCase.evaluate() }
+        runBlocking { useCase.evaluate().evaluations }
 
         mlAnalysis.callCountFor.getValue(notice.id).get() shouldBe 1
     }
@@ -105,7 +105,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 judge = counter.wrap(notice, VerdictLadder::judge),
             )
 
-        runBlocking { useCase.evaluate() }
+        runBlocking { useCase.evaluate().evaluations }
 
         counter.callCountFor.getValue(notice.id).get() shouldBe 1
     }
@@ -122,7 +122,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
             )
 
-        runBlocking { useCase.evaluate() }
+        runBlocking { useCase.evaluate().evaluations }
 
         strategyRepository.loadCount shouldBe 1
     }
@@ -140,7 +140,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 capacity = capacity,
             )
 
-        val results = runBlocking { useCase.evaluate() }
+        val results = runBlocking { useCase.evaluate().evaluations }
 
         capacity.callCount shouldBe 1
         // capacity 가 가득 찼고 priority(0.9) < capacityHoldPriorityThreshold(0.8, policy slot) 는 거짓이라
@@ -172,7 +172,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 notifications = notifications,
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         result.verdict.shouldBeInstanceOf<Verdict.Skip>()
         notifications.requested.shouldBeEmpty()
@@ -191,7 +191,7 @@ class EvaluateCandidatesUseCaseIsolationTest {
                 mlAnalysis = mlAnalysis,
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         mlAnalysis.correlationIdSeenFor.getValue(notice.id) shouldBe result.correlationId
     }

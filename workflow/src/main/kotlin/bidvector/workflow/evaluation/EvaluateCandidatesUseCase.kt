@@ -70,6 +70,10 @@ class EvaluateCandidatesUseCase internal constructor(
      * 넘긴 후보도 [CandidateEvaluation.NotReached]로 **결과에 남긴다**(legacy 실패 형태
      * ⑥의 뒤집기 — 「평가하지 않았다」도 흔적 없이 사라지지 않는다). 순서는
      * [CandidateSourcePort.openCandidates]가 낸 목록 순서 그대로다.
+     *
+     * **이 값이 사전 거르기를 끈다**(M17/17B E-14 정밀화) — 설정돼 있으면 [evaluate]가 원천에
+     * [unnarrowedPrefilter]를 넘긴다. 순번을 세는 값과 좁히기를 끄는 값이 **같은 칸**이라 둘이
+     * 어긋날 자리가 없다(앞 판은 전략의 `candidateLimit` 을 유도에서 보아 호출부 관례에 기댔다).
      */
     private val analysisBudget: Int? = null,
     /**
@@ -117,13 +121,26 @@ class EvaluateCandidatesUseCase internal constructor(
      * 이 자리부터 그래야 취소 전파가 끊기지 않는다. 후보 순회는 여전히 순차다(`mapIndexed`,
      * 병렬화는 이 slice 밖).
      */
-    suspend fun evaluate(): List<CandidateEvaluation> {
+    suspend fun evaluate(): CandidateEvaluations {
         val strategy = strategies.load(account)
-        val candidates = candidateSource.openCandidates()
+        // **사전 거르기는 전략에서 유도한다**(M17/17B E-1) — 전략을 읽는 자리는 여전히 이 한 줄
+        // 위이고(결정 4), 그래서 거르기와 정밀 판정이 **같은 개정**을 본다. 스캔을 호출부로
+        // 끌어내면 호출부가 거르기를 만들 전략을 또 읽어 그 등식이 깨진다.
+        //
+        // **예산이 설정된 run 은 좁히지 않는다**(E-14 정밀화) — 아래 [analysisBudgetDrop] 이 세는
+        // 순번이 좁힌 목록의 순번이 되면 옛 판에서 예산으로 떨어졌던 공고가 판정·알림까지 간다.
+        // 그 판정을 전략의 칸이 아니라 **예산을 소비하는 이 자리**에서 한다
+        // ([unnarrowedPrefilter] KDoc — 둘이 같은 읽기에서 온다는 호출부 관례에 기대지 않는다).
+        val prefilter = if (analysisBudget == null) candidatePrefilterFor(strategy) else unnarrowedPrefilter()
+        val scan = candidateSource.openCandidates(prefilter)
         val capacitySnapshot = capacity.snapshot()
-        return candidates.mapIndexed { index, notice ->
-            evaluateOne(index, notice, strategy, capacitySnapshot)
-        }
+        return CandidateEvaluations(
+            scanned = scan.scanned,
+            evaluations =
+                scan.candidates.mapIndexed { index, notice ->
+                    evaluateOne(index, notice, strategy, capacitySnapshot)
+                },
+        )
     }
 
     private suspend fun evaluateOne(

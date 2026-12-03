@@ -11,6 +11,7 @@ import bidvector.procurement.NoticeId
 import bidvector.sharedkernel.AccountId
 import bidvector.strategy.OperatorStrategy
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.EvaluationDropReason
 import bidvector.workflow.evaluation.EvaluationStage
@@ -53,14 +54,23 @@ class BidPriceRequestDifferentialTest {
         val factory =
             EvaluationDryRunFactory(
                 strategyRepository = TestStrategyRepository(strategy),
-                candidateSource = CandidateSourcePort { analysisBudgetNotices },
+                candidateSource =
+                    CandidateSourcePort {
+                        CandidateScan(analysisBudgetNotices.size, analysisBudgetNotices)
+                    },
                 watchSubjects = NoticeWatchSubjectPort(),
                 licenseGate = { _, _ -> licenseJudgementFixture().verdict },
                 mlAnalysis = CountingMlAnalysisPort(unavailable()),
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
             )
-        return runBlocking { factory.forRequest(TEST_BID_ACCOUNT, currentActiveBids).useCase.evaluate() }
+        return runBlocking {
+            factory
+                .forRequest(TEST_BID_ACCOUNT, currentActiveBids)
+                .useCase
+                .evaluate()
+                .evaluations
+        }
     }
 
     private fun singleRun(

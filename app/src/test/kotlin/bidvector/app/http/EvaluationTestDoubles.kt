@@ -3,6 +3,8 @@ package bidvector.app.http
 import bidvector.procurement.Notice
 import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.LicenseGatePort
 import bidvector.workflow.evaluation.WatchSubjectOutcome
@@ -40,5 +42,6 @@ internal class UnreachableLicenseGatePort : LicenseGatePort {
 class EmptyCandidateSource : CandidateSourcePort {
     @Volatile var failure: (() -> Throwable)? = null
 
-    override fun openCandidates(): List<Notice> = failure?.let { throw it() } ?: emptyList()
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan =
+        failure?.let { throw it() } ?: CandidateScan(0, emptyList())
 }

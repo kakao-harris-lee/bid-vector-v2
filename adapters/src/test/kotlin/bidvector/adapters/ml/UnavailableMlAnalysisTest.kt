@@ -31,6 +31,8 @@ import bidvector.strategy.assembleFullScopeText
 import bidvector.strategy.assembleKeywordScopeText
 import bidvector.strategy.validate
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CapacityPort
 import bidvector.workflow.evaluation.CapacitySnapshot
@@ -130,7 +132,7 @@ private class FakeStrategyRepository(
 private class FakeCandidateSource(
     val notices: List<Notice>,
 ) : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = notices
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan = CandidateScan(notices.size, notices)
 }
 
 private class FakeWatchSubjectPort : WatchSubjectPort {
@@ -191,7 +193,7 @@ class UnavailableMlAnalysisTest {
                 clock = FixedClock(),
             )
 
-        val result = runBlocking { useCase.evaluate() }.single() as CandidateEvaluation.Reached
+        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.Reached
 
         val verdict = result.verdict.shouldBeInstanceOf<Verdict.Review>()
         val reason = verdict.reasons.single().shouldBeInstanceOf<ReviewReason.MlUnavailable>()

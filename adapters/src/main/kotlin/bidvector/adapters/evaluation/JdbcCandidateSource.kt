@@ -1,15 +1,17 @@
 package bidvector.adapters.evaluation
 
+import bidvector.adapters.persistence.NoticeRow
 import bidvector.adapters.persistence.Sql
 import bidvector.adapters.persistence.reconstructNotice
 import bidvector.adapters.persistence.setTextArray
 import bidvector.adapters.persistence.toNoticeRow
-import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus
 import bidvector.procurement.isBiddable
 import bidvector.sharedkernel.NoticeRound
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.strategy.Clock
 import java.sql.ResultSet
@@ -70,24 +72,57 @@ class JdbcCandidateSource(
      * 그대로 쓴다 — `connection.createArrayOf("text",
      * ...)`를 여기서 다시 적지 않는다(중복 금지, CLAUDE.md).
      */
-    override fun openCandidates(): List<Notice> {
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan {
         val now = clock.now()
-        val scanned =
+        val fragment = CandidatePrefilterSql.fragmentFor(prefilter)
+        val read =
             dataSource.connection.use { connection ->
-                connection.prepareStatement(Sql.SELECT_OPEN_CANDIDATES).use { statement ->
-                    statement.setTextArray(1, biddableStatuses().map { it.name })
-                    statement.setTimestamp(2, Timestamp.from(now))
-                    statement.setInt(3, cap + 1)
-                    statement.executeQuery().use { rs -> rs.readCandidateRows() }
+                connection.prepareStatement(Sql.selectOpenCandidates(fragment.expression)).use { statement ->
+                    // 모집단 술어가 **두 자리**에 있다(계수 쪽 · 목록 쪽) — 같은 값을 두 번 바인드한다.
+                    var index = 0
+                    repeat(OPEN_CANDIDATE_PREDICATE_SITES) {
+                        statement.setTextArray(++index, biddableStatuses().map { it.name })
+                        statement.setTimestamp(++index, Timestamp.from(now))
+                    }
+                    fragment.termArrays.forEach { terms -> statement.setTextArray(++index, terms) }
+                    statement.setInt(++index, cap + 1)
+                    statement.executeQuery().use { rs -> rs.readScan() }
                 }
             }
-        if (scanned.size > cap) throw CandidateCapExceededException(cap)
-        return scanned.map { (id, row) -> id.reconstructNotice(row) }
+        if (read.rows.size > cap) throw CandidateCapExceededException(cap)
+        return CandidateScan(read.scanned, read.rows.map { (id, row) -> id.reconstructNotice(row) })
     }
 
-    private fun ResultSet.readCandidateRows() =
-        generateSequence { if (next()) candidateId() to toNoticeRow() else null }.toList()
+    /**
+     * 좁힌 행이 0 이어도 계수 한 줄이 나온다(`LEFT JOIN LATERAL … ON true`) — 그 줄은 공고
+     * 식별자가 `NULL` 이라 **행으로 세지 않는다**. 세면 「조건에 맞는 공고가 없다」가 「한 건
+     * 있다」로 읽히고, 반대로 그 줄을 아예 읽지 않으면 모집단 계수가 사라진다.
+     */
+    private fun ResultSet.readScan(): ScanRead {
+        var scanned = 0
+        val rows = mutableListOf<Pair<NoticeId, NoticeRow>>()
+        while (next()) {
+            scanned = getInt("scanned")
+            if (getString("notice_number") == null) continue
+            rows += candidateId() to toNoticeRow()
+        }
+        return ScanRead(scanned, rows)
+    }
+
+    private data class ScanRead(
+        val scanned: Int,
+        val rows: List<Pair<NoticeId, NoticeRow>>,
+    )
 
     private fun ResultSet.candidateId(): NoticeId =
         NoticeId(NoticeNumber(getString("notice_number")), NoticeRound(getString("notice_round")))
+
+    private companion object {
+        /**
+         * 모집단 술어가 질의에 나타나는 횟수(계수 쪽 · 목록 쪽) — 바인드 반복 수와 SQL 의 보간
+         * 횟수가 같아야 한다. 하나를 늘리고 다른 쪽을 안 늘리면 `?` 자리가 어긋나 질의가 선 채
+         * **다른 것을 묻는다**.
+         */
+        const val OPEN_CANDIDATE_PREDICATE_SITES = 2
+    }
 }

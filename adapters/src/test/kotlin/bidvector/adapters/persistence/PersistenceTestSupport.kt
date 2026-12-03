@@ -1,9 +1,26 @@
 package bidvector.adapters.persistence
 
+import bidvector.procurement.Agency
+import bidvector.procurement.BusinessCategory
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.KonepsFieldContractRegistry
+import bidvector.procurement.MainConstructionType
+import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticeTitle
+import bidvector.procurement.PersistOutcome
+import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
+import bidvector.procurement.ResolvedEstimatedAmount
+import bidvector.procurement.ServiceDivision
+import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.AllocatedBudget
+import bidvector.sharedkernel.FloorRate
+import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
@@ -14,6 +31,7 @@ import org.testcontainers.junit.jupiter.Testcontainers
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
 import java.sql.Connection
+import java.time.Instant
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -104,6 +122,93 @@ abstract class PersistenceTestSupport {
                     }
                 }
         }
+
+    /**
+     * 심은 행의 **한 칸을 직접 SQL 로** 고친다 — 쓰기 경로가 정규화하는 축(상태·업무구분 코드 등)을
+     * 「옛 행 꼴」로 재현하는 유일한 길이다.
+     *
+     * 신선도 가드(V2)가 축 변경에 **새 관측 키**를 요구하므로 매번 새 관측을 남긴다. 칸 이름은 호출부가
+     * 주는 상수이고 값은 바인드로 간다.
+     */
+    protected fun updateNoticeColumn(
+        id: NoticeId,
+        column: String,
+        value: String,
+        observedAt: Instant,
+    ) {
+        val freshKey = appendRawObservation(noticeObservation(id, observedAt))
+        dataSource().connection.use { connection ->
+            connection
+                .prepareStatement(
+                    "UPDATE notice SET $column = ?, observation_key = ? " +
+                        "WHERE notice_number = ? AND notice_round = ?",
+                ).use { statement ->
+                    statement.setString(1, value)
+                    statement.setString(2, freshKey.value)
+                    statement.setString(3, id.number.value)
+                    statement.setString(4, id.round.value)
+                    check(statement.executeUpdate() == 1) { "갱신된 행이 하나가 아니다: $id.$column" }
+                }
+        }
+    }
+
+    /**
+     * 공고 한 행 — **행 심는 법을 저장소에 한 벌로 둔다**(M17/17B 일괄 정리).
+     *
+     * 이 조립(`NoticeId` → `RawNoticeObservation` → `appendRawObservation` → `NoticeCollected` →
+     * `persist`)이 adapters DB test 여럿에 축어로 복제돼 있었고, `tools/duplication-ratchet.py` 의
+     * Kotlin test CPD 축이 그 사본을 **짝마다 하나씩** 세고 있었다. 하네스가 하나 늘 때마다 그 수가
+     * 늘어나므로 **한 자리로 모은다** — 그러면 사본이 사라지고, 각 하네스가 애초에 기대던 「표본 심는
+     * 법은 한 벌」 규율이 저장소 수준에서 선다.
+     *
+     * 칸을 주지 않으면 그 칸은 **NULL** 이다. 「공고 행이 없다」와 「행은 있고 칸이 비었다」를 가르는
+     * test 들이 그 모양을 쓰므로 기본값을 지어내지 않는다.
+     */
+    @Suppress("LongParameterList")
+    protected fun seedNotice(
+        number: String,
+        observedAt: Instant,
+        round: String = "000",
+        businessCategory: BusinessCategory? = null,
+        baseAmount: ResolvedBaseAmount? = null,
+        estimatedAmount: ResolvedEstimatedAmount? = null,
+        allocatedBudget: AllocatedBudget? = null,
+        floorRate: FloorRate? = null,
+        deadlineAt: Instant? = null,
+        openingScheduledAt: Instant? = null,
+        title: NoticeTitle? = null,
+        businessDivision: BusinessDivision? = null,
+        serviceDivision: ServiceDivision? = null,
+        mainConstructionType: MainConstructionType? = null,
+        demandAgency: Agency? = null,
+        noticeAgency: Agency? = null,
+    ): NoticeId {
+        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of(round))
+        val observation = noticeObservation(id, observedAt)
+        val key = appendRawObservation(observation)
+        val command =
+            NoticeCollected(
+                id = id,
+                businessCategory = businessCategory,
+                baseAmount = baseAmount,
+                estimatedAmount = estimatedAmount,
+                allocatedBudget = allocatedBudget,
+                floorRate = floorRate,
+                deadlineAt = deadlineAt,
+                openingScheduledAt = openingScheduledAt,
+                raw = observation,
+                title = title,
+                businessDivision = businessDivision,
+                serviceDivision = serviceDivision,
+                mainConstructionType = mainConstructionType,
+                demandAgency = demandAgency,
+                noticeAgency = noticeAgency,
+            )
+        check(JdbcNoticeRepository(dataSource()).persist(command, key) == PersistOutcome.Inserted) {
+            "공고 표본이 새로 심기지 않았다: $number"
+        }
+        return id
+    }
 
     private var cachedAccount: AccountId? = null
 
@@ -206,3 +311,20 @@ abstract class PersistenceTestSupport {
         }
     }
 }
+
+/**
+ * 공고 하나의 수집 관측 값 — **조립을 한 자리에 둔다**(M17/17B 일괄 정리).
+ *
+ * class 멤버가 아니라 top-level 인 것은 **영속하지 않는 조립 test** 때문이다 — 메모리에서
+ * `Notice.collected(...)` 를 짓는 top-level 함수도 이 값만 필요하고, 그 자리는 하네스를 상속하지
+ * 않는다. 사본을 그쪽에 남기면 중복 래칫의 Kotlin test CPD 축이 그것을 짝으로 센다.
+ */
+internal fun noticeObservation(
+    id: NoticeId,
+    observedAt: Instant,
+): RawNoticeObservation =
+    RawNoticeObservation.of(
+        mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
+        SourceEndpoint.NOTICE_LIST,
+        observedAt,
+    )
