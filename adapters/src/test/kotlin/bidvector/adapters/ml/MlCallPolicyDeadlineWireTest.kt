@@ -1,6 +1,7 @@
 package bidvector.adapters.ml
 
 import bidvector.adapters.contract.InProcessGrpcServer
+import bidvector.sharedkernel.EffectiveDatedPolicy
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.prediction.CallBudget
 import contract.bidvector.ml.v1.BidPredictionServiceGrpcKt
@@ -49,30 +50,41 @@ class MlCallPolicyDeadlineWireTest {
         grpc.shutdown()
     }
 
+    /**
+     * 그 정책으로 예측을 한 번 돌리고 **서버가 본 deadline** 이 그 상한의 구간 안인지 본다.
+     *
+     * 두 test 가 이 하나를 쓴다(사본을 두면 중복 래칫이 붉는다 — 실측 `adapters 161/160`). 예산은
+     * 상한의 열 배라 **묶는 쪽이 정책**이고, 아래쪽 경계를 「상한 − 여유」로 두는 것이 이 단언의
+     * 하중이다: deadline 이 예산에서 왔거나 다른 수에서 왔으면 구간 밖이다.
+     */
+    private fun assertWireDeadlineComesFrom(
+        policy: EffectiveDatedPolicy<MlCallPolicyData>,
+        ceiling: Duration,
+    ) {
+        val servicer = DeadlineRecordingBidPredictionServicer()
+        val gateway = GrpcBidPredictionGateway(grpc.start(servicer), policy, Clock.systemUTC())
+
+        runBlocking {
+            gateway.predict(testBidPredictionRequest(), CallBudget(ceiling.multipliedBy(BUDGET_FACTOR)))
+        }
+
+        // 호출이 서버에 닿지 않았다면 아래 두 비교가 **공허하게 통과**한다 — 그 갈래를 먼저 끊는다.
+        val observed = servicer.observedRemainingMillis.shouldNotBeNull()
+        Duration.ofMillis(observed) shouldBeLessThanOrEqualTo ceiling
+        Duration.ofMillis(observed) shouldBeGreaterThan ceiling.minus(TRANSPORT_SLACK)
+    }
+
     @Test
     fun `ML_CALL_POLICY 의 deadlineCeiling 이 예측 호출의 wire deadline 으로 실린다`() {
+        // **출하 인스턴스를 그대로 넘긴다** — 이 test 의 대상이 그것이다.
         val ceiling =
             ML_CALL_POLICY
                 .resolve(LocalDate.now())
                 .shouldBeInstanceOf<Resolution.Resolved<MlCallPolicyData>>()
                 .value
                 .deadlineCeiling
-        val servicer = DeadlineRecordingBidPredictionServicer()
-        // **출하 인스턴스를 그대로 넘긴다** — 이 test 의 대상이 그것이다.
-        val gateway = GrpcBidPredictionGateway(grpc.start(servicer), ML_CALL_POLICY, Clock.systemUTC())
 
-        runBlocking {
-            // 예산은 상한의 열 배 — 묶는 쪽이 정책이게 한다(위 KDoc).
-            gateway.predict(testBidPredictionRequest(), CallBudget(ceiling.multipliedBy(BUDGET_FACTOR)))
-        }
-
-        // 호출이 서버에 닿지 않았다면 아래 두 비교가 **공허하게 통과**한다 — 그 갈래를 먼저 끊는다.
-        val observed = servicer.observedRemainingMillis.shouldNotBeNull()
-        // 남은 시간은 상한 **이하**(전송·직렬화에 쓴 만큼 줄어든다)이고, 그 손실은 상한에 비해 작다.
-        // 아래쪽 경계를 「상한 - 여유」로 두는 것이 이 단언의 하중이다: deadline 이 예산(열 배)에서
-        // 왔거나 다른 수에서 왔으면 이 구간 밖이다.
-        Duration.ofMillis(observed) shouldBeLessThanOrEqualTo ceiling
-        Duration.ofMillis(observed) shouldBeGreaterThan ceiling.minus(TRANSPORT_SLACK)
+        assertWireDeadlineComesFrom(ML_CALL_POLICY, ceiling)
     }
 
     @Test
@@ -82,18 +94,10 @@ class MlCallPolicyDeadlineWireTest {
         // 그래서 같은 단언을 **출하값과 다른 상한**으로 한 번 더 둔다: 리터럴을 박은 gateway 는 이
         // 인스턴스에서도 그 리터럴을 걸어 구간 밖이 된다. 두 test 가 함께 「정책이 든 수가 wire 에
         // 실린다」를 잠근다 — 한쪽은 출하 인스턴스가 대상이고, 한쪽은 **정책을 읽는다는 성질**이 대상이다.
-        val ceiling = SECOND_CEILING
-        val policy = testMlCallEffectivePolicy(testMlCallPolicy(deadlineCeiling = ceiling, maxAttempts = 1))
-        val servicer = DeadlineRecordingBidPredictionServicer()
-        val gateway = GrpcBidPredictionGateway(grpc.start(servicer), policy, Clock.systemUTC())
-
-        runBlocking {
-            gateway.predict(testBidPredictionRequest(), CallBudget(ceiling.multipliedBy(BUDGET_FACTOR)))
-        }
-
-        val observed = servicer.observedRemainingMillis.shouldNotBeNull()
-        Duration.ofMillis(observed) shouldBeLessThanOrEqualTo ceiling
-        Duration.ofMillis(observed) shouldBeGreaterThan ceiling.minus(TRANSPORT_SLACK)
+        assertWireDeadlineComesFrom(
+            testMlCallEffectivePolicy(testMlCallPolicy(deadlineCeiling = SECOND_CEILING, maxAttempts = 1)),
+            SECOND_CEILING,
+        )
     }
 
     @Test
