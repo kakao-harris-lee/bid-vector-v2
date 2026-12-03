@@ -83,34 +83,14 @@ PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 _prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 _prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 
-rel="$(cat "$STATE/current" 2>/dev/null || true)"
-[ -n "$rel" ] || _die "반입 기록이 없다($STATE/current) — 반입 전에는 잴 스택이 없다" 3
-_prod_valid_tag "$rel" \
-  || _die "반입 기록이 release 태그 모양이 아니다($STATE/current) — 손상됐다. 반입 기록을 먼저 본다" 3
-
-pending="$(cat "$STATE/pending" 2>/dev/null || true)"
-if [ -n "$pending" ] && [ "$pending" != "$rel" ]; then
-  _die "끝나지 않은 반입이 있다(pending=${pending} · current=${rel}) — 먼저 되돌리거나 반입을 마친다" 3
-fi
-
-MAN="$STATE/releases/${rel}.manifest"
-[ -r "$MAN" ] || _die "release manifest 가 없다: ${rel}(${MAN}) — 반입 기록과 release 기록이 어긋났다" 3
-_prod_images_match "$MAN" "$rel" || _die "${_PROD_IMAGE_ERR} — 재지 않는다" 3
-# 이 단언이 「걸리는 정책 바이트 == 출하된 그 정책」의 근거다 — 트리가 release 의 커밋이 아니면 거부한다.
-_prod_git_sha_match "$MAN" || _die "${_PROD_GIT_SHA_ERR} — 재지 않는다" 3
-
-COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
-[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
-export BIDVECTOR_RELEASE_TAG="$rel"
-
-cfg="$("${COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
-_prod_config_surface_ok "$cfg" || _die "${_PROD_SURFACE_ERR} — 재지 않는다" 3
-PROJ="$(printf '%s' "$cfg" | jq -r .name)"
-[ -n "$PROJ" ] && [ "$PROJ" != null ] || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
-[ "$PROJ" = "$PROJ_FOR_LOCK" ] \
-  || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK}" 3
-
-_prod_oneoff_residue "$PROJ" || _die "${_PROD_ONEOFF_ERR}" 3
+# **release 전제는 공유 술어 하나다**(PR #230 이 그 묶음을 `tools/prod-env.sh` 로 뽑았다) — 반입 기록 ·
+# 끝나지 않은 반입 · manifest · 이미지 ID · **반입 트리 == 그 release 의 커밋** · compose 해석과 설정
+# 표면 · 프로젝트 이름 일치 · 일회 컨테이너 잔존이 그 안에 있다. 사본을 두지 않는 것이 D-6 이고,
+# 그 가운데 `_prod_git_sha_match` 가 「걸리는 정책 바이트 == 출하된 그 정책」의 근거다.
+_prod_release_context "$STATE" "$PROJECT" "$ENVF" "$PROJ_FOR_LOCK" || _die "$_PROD_RELEASE_ERR" 3
+rel="$_PROD_RELEASE_REL"
+COMPOSE=("${_PROD_RELEASE_COMPOSE[@]}")
+PROJ="$_PROD_RELEASE_PROJECT"
 
 ONEOFF_NAME="${PROJ}-app-run-sample-gauge"
 clash="$(docker ps -aq --filter "name=^${ONEOFF_NAME}$" 2>/dev/null)" \
