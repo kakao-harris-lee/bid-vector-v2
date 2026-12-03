@@ -1,18 +1,10 @@
 package bidvector.adapters.ml
 
+import bidvector.adapters.contract.InProcessGrpcServer
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.prediction.CallBudget
 import contract.bidvector.ml.v1.BidPredictionServiceGrpcKt
 import contract.bidvector.ml.v1.CalculateOptimalBidRequest
-import contract.bidvector.ml.v1.CalculateOptimalBidResponse
-import contract.bidvector.ml.v1.FailureCode
-import contract.bidvector.ml.v1.GetModelMetadataRequest
-import contract.bidvector.ml.v1.GetModelMetadataResponse
-import io.grpc.Context
-import io.grpc.ManagedChannel
-import io.grpc.Server
-import io.grpc.inprocess.InProcessChannelBuilder
-import io.grpc.inprocess.InProcessServerBuilder
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.comparables.shouldBeLessThanOrEqualTo
 import io.kotest.matchers.nulls.shouldNotBeNull
@@ -24,7 +16,6 @@ import org.junit.jupiter.api.Test
 import java.time.Clock
 import java.time.Duration
 import java.time.LocalDate
-import java.util.concurrent.TimeUnit
 
 /**
  * M16/16E D-4 ⓑ — **출하 정책의 `deadlineCeiling` 이 호출의 wire deadline 이 되는가.**
@@ -33,7 +24,7 @@ import java.util.concurrent.TimeUnit
  * `DeadlineCancellationRetryTest` 는 deadline 의 **거동**을 재지만, 뒤엣것은 좁은 test 인스턴스
  * (`testMlCallPolicy`)로 돈다. 그래서 출하 인스턴스의 그 값이 실제 호출에 **실리는지**를 재는 자리가
  * 없었다 — `GrpcBidPredictionGateway.predict` 가 `stub.withDeadlineAfter(...)` 를 그치거나 정책이 아닌
- * 다른 값을 거는 변이가 두 test 아래에서 모두 초록이다(16E 착수 실측).
+ * 다른 값을 거는 변이가 두 test 아래에서 모두 초록이다(16E 변이 실측).
  *
  * 16E 가 그 값을 **운영에서 처음 쓰기 시작한다**(shadow 가 켜진다) — 쓰기 시작하는 값은 「닿는가」를
  * 잠근다는 규율의 자리다.
@@ -46,52 +37,16 @@ import java.util.concurrent.TimeUnit
  *
  * 예산(`CallBudget`)은 상한보다 **넉넉히** 준다 — gateway 가 `minOf(예산, 상한)` 을 걸므로 묶는 쪽이
  * 정책이어야 이 단언이 정책을 본다. 반대로 두면 예산을 재는 test 가 된다.
+ *
+ * 서버·채널은 [InProcessGrpcServer] 가 들고 servicer 는 `BidPredictionServicers.kt` 에 산다 —
+ * 둘 다 PR #230 이 뽑아 둔 자리이고, 이 test 는 그 자리를 쓴다(사본을 만들지 않는다).
  */
 class MlCallPolicyDeadlineWireTest {
-    private var server: Server? = null
-    private var channel: ManagedChannel? = null
+    private val grpc = InProcessGrpcServer("bidvector-16e-deadline-wire")
 
     @AfterEach
     fun tearDown() {
-        channel?.shutdownNow()
-        server?.shutdownNow()
-    }
-
-    /**
-     * 서버가 **받은** deadline 을 적는 servicer. `Context.current().deadline` 은 gRPC 가 요청의
-     * `grpc-timeout` 헤더에서 복원한 값이다 — client 쪽 값을 그대로 읽는 것이 아니라 **wire 를 지나온
-     * 것**이다(이 test 의 축이 그것이다).
-     */
-    private class DeadlineRecordingServicer :
-        BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineImplBase() {
-        var observedRemainingMillis: Long? = null
-
-        override suspend fun calculateOptimalBid(request: CalculateOptimalBidRequest): CalculateOptimalBidResponse {
-            observedRemainingMillis = Context.current().deadline?.timeRemaining(TimeUnit.MILLISECONDS)
-            // 판정 경로를 타지 않는 응답 하나 — 이 test 는 응답 매핑을 재지 않는다.
-            return CalculateOptimalBidResponse
-                .newBuilder()
-                .also { it.failureBuilder.code = FailureCode.FAILURE_CODE_INVALID_REQUEST }
-                .build()
-        }
-
-        override suspend fun getModelMetadata(request: GetModelMetadataRequest): GetModelMetadataResponse =
-            error("이 test 는 GetModelMetadata 를 부르지 않는다")
-    }
-
-    private fun gatewayOn(servicer: DeadlineRecordingServicer): GrpcBidPredictionGateway {
-        val serverName = "bidvector-16e-deadline-wire-${System.nanoTime()}"
-        server =
-            InProcessServerBuilder
-                .forName(serverName)
-                .directExecutor()
-                .addService(servicer)
-                .build()
-                .start()
-        val openChannel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
-        channel = openChannel
-        // **출하 인스턴스를 그대로 넘긴다** — 이 test 의 대상이 그것이다.
-        return GrpcBidPredictionGateway(openChannel, ML_CALL_POLICY, Clock.systemUTC())
+        grpc.shutdown()
     }
 
     @Test
@@ -102,8 +57,9 @@ class MlCallPolicyDeadlineWireTest {
                 .shouldBeInstanceOf<Resolution.Resolved<MlCallPolicyData>>()
                 .value
                 .deadlineCeiling
-        val servicer = DeadlineRecordingServicer()
-        val gateway = gatewayOn(servicer)
+        val servicer = DeadlineRecordingBidPredictionServicer()
+        // **출하 인스턴스를 그대로 넘긴다** — 이 test 의 대상이 그것이다.
+        val gateway = GrpcBidPredictionGateway(grpc.start(servicer), ML_CALL_POLICY, Clock.systemUTC())
 
         runBlocking {
             // 예산은 상한의 열 배 — 묶는 쪽이 정책이게 한다(위 KDoc).
@@ -121,21 +77,11 @@ class MlCallPolicyDeadlineWireTest {
 
     @Test
     fun `deadline 이 걸리지 않은 호출은 이 축의 음성 대조다 — 서버가 deadline 을 보지 못한다`() {
-        // 양성 대조의 짝. 같은 servicer·같은 서버에 **gateway 를 지나지 않은** 호출을 하나 보내 서버가
-        // 그때는 `Context.current().deadline` 을 null 로 본다는 것을 쟀다. 그래서 위 test 의
+        // 양성 대조의 짝. 같은 servicer 에 **gateway 를 지나지 않은** 호출을 하나 보내 서버가 그때는
+        // `Context.current().deadline` 을 null 로 본다는 것을 쟀다. 그래서 위 test 의
         // `shouldNotBeNull` 은 「언제나 참인 단언」이 아니다 — deadline 을 걸지 않으면 null 이 온다.
-        val servicer = DeadlineRecordingServicer()
-        val serverName = "bidvector-16e-deadline-wire-neg-${System.nanoTime()}"
-        server =
-            InProcessServerBuilder
-                .forName(serverName)
-                .directExecutor()
-                .addService(servicer)
-                .build()
-                .start()
-        val openChannel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
-        channel = openChannel
-        val bareStub = BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineStub(openChannel)
+        val servicer = DeadlineRecordingBidPredictionServicer()
+        val bareStub = BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineStub(grpc.start(servicer))
 
         runBlocking { bareStub.calculateOptimalBid(CalculateOptimalBidRequest.getDefaultInstance()) }
 
