@@ -14,6 +14,7 @@ in_scope:
   - adapters/src/main/kotlin/bidvector/adapters/ # 읽기 질의
   - adapters/src/test/kotlin/bidvector/adapters/
   - tools/prod-sample-gauge.sh                  # 운영 래퍼(신설 — 공유 술어는 tools/prod-env.sh 것을 쓴다)
+  - tools/prod-env.sh                           # 계약 갱신 ③ — 중복 래칫이 가리킨 블록 넷을 여기로 뽑는다(신설 함수만)
   - tools/prod-guards-check.sh                  # 새 래퍼의 단언
   - tools/one-command-check.sh                  # 여정에 태울 때만
   - docs/runbook/m7-7f-production.md            # 계기판 절(손 실행 · unit·timer 문면 · 읽는 법)
@@ -57,6 +58,17 @@ rollback: reports/evidence/m16/16b/rollback.md
 - 귀결: ⓑ 는 `opening_result.actual_opening_at` 을 `OPENING_DATE_ZONE`(Asia/Seoul)으로 접은 날짜의
   **ISO 주**(`YYYY-Www`, 16A 래퍼와 같은 어휘)로 자르고, 출력 키가 그 축을 이름으로 말한다
   (`openingWeek…`). 공고주로 가려면 canonical 칸 신설이 필요하고 그것은 out_of_scope(「마이그레이션 0」)다.
+
+**③ `tools/prod-env.sh` 가 in_scope 에 든다**(main 병합 뒤, 2026-12-03). #230 이 들여온 중복 래칫
+(`tools/duplication-ratchet.py` — 이제 `tools/one-command-check.sh` 안에서 돈다)의 셸 축이 계기판
+래퍼가 만든 짝 넷에서 붉었다. 정책 파일이 「**한도를 올리지 않는다**」를 그 자리에 적었으므로 올리지
+않고 그 블록 넷을 `tools/prod-env.sh` 의 **신설 함수**로 뽑았다(기존 함수는 건드리지 않는다 ·
+#230 의 `_prod_release_context` 와 같은 꼴). **다른 래퍼의 호출부는 옮기지 않는다** — 그것은 그 래퍼의
+가드 단언을 다시 재는 slice 의 몫이고, 지금 옮기면 이 slice 가 남의 래퍼의 거동을 바꾼다.
+
+같은 래칫의 Kotlin test CPD 축은 「자격을 만족하는 canonical 값」 빌더가 test 셋에 축어로 같다고
+가리켰고, 그 빌더를 `adapters/src/test/.../persistence/` 공유 파일로 뽑아 **세 test 를 전부** 옮겼다
+(한쪽만 옮기면 짝이 그 파일로 옮겨갈 뿐이다 — in_scope 안의 변경이다).
 
 **② `app/build.gradle.kts` 가 in_scope 에 든다.** 러너가 **출하 경로에서** 정책 yaml 을 읽으므로
 snakeyaml 좌표를 main 에 명시한다(새 jar 가 아니다 — Boot BOM 관리 하에 이미 전이로 해석되던 것이고,
