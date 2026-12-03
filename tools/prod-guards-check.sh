@@ -718,6 +718,7 @@ BACKTICK_FILES=(
   tools/prod-env.sh
   tools/prod-opening-collection.sh
   tools/prod-opening-promote.sh
+  tools/prod-award-collection.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
 )
@@ -763,10 +764,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 7 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 일곱 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 8 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 여덟 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(7 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(8 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -3446,6 +3447,329 @@ _signal_case TERM 143
 _signal_case HUP 129
 _op_reset
 rm -rf "${RSROOT:?}/notice-list"
+unset SHIM_RUN_STDOUT
+export SHIM_RUN_STDOUT=""
+
+echo "== 낙찰 수집 래퍼(prod-award-collection.sh) — 주 선택은 개찰 표식이 정한다 · argv 등식 · 차단 → 8"
+# M16/16A2. 앞 세 수집 래퍼가 받는 단언을 **같은 모양으로** 받고(트리 축 · 프로젝트 이름 · 잔존 ·
+# 이름 충돌 · 미룸(4) ↔ 전제 실패(3) · 금지 JVM 옵션 · 신호 trap · 주 디렉터리 두 층), 더해지는 축은
+# 여섯이다 —
+#   ① **주 선택이 개찰 갈래의 완결 표식을 읽는다**(D-2) — 그 표식이 없으면 호출 0 · exit 0
+#   ② **창이 주 표기 하나에서 유도된다** — `from`/`to` 가 그 주의 월~일이고 **개찰일** 축이다
+#   ③ **일회 run 의 argv 항목열 등식**(D-6) — 값이 wire 에 닿는가 · 호출 0 회 대조
+#   ④ **완결 표식이 `COMPLETE` 에서만 선다** · 건너뛴 주의 디렉터리를 만들지 않는다
+#   ⑤ **차단 → 8 · 총 상한 → 9**(러너의 종료 코드는 셋을 가르지 않는다) · 어휘가 러너 소스와 등식
+#   ⑥ **개찰 갈래 자리에 쓰지 않는다** — 그 갈래를 읽기만 한다
+AW_FIRST_WEEK=2026-W41
+# 그 주의 월~일 — 래퍼가 주 표기 하나에서 유도하는 값이고, 이 검사도 **같은 값을 따로** 적어 둔다
+# (래퍼의 계산을 다시 부르면 그 계산이 틀린 날 둘이 함께 틀린다).
+AW_W41_FROM=2026-10-05
+AW_W41_TO=2026-10-11
+AW_W42=2026-W42
+AW_W42_FROM=2026-10-12
+AW_W42_TO=2026-10-18
+AW_BRANCH="$RSROOT/award-list"
+AW_OPENING_BRANCH="$RSROOT/opening"
+AW_IN_CONTAINER=/var/lib/bidvector-run-state
+# 상한 둘은 **처방 값**이다(scope.md D-3 — operation 이 개찰 갈래와 겹치지 않아 따로 받는다).
+AW_BASE=(--categories construction,service --calls-per-day 800 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
+AW_ARGS=("${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK")
+
+_aw_reset() { rm -rf "${AW_BRANCH:?}" "${AW_OPENING_BRANCH:?}"; }
+# 개찰 갈래가 그 주를 끝낸 상태를 만든다 — **이 래퍼가 세우지 않는 표식**이라 fixture 가 세운다.
+# 모드는 운영의 그 자리와 같다(갈래 `2700` · 표식은 umask 077).
+_aw_opening_done() { # <주…>
+  local w
+  install -d -m 2700 "$AW_OPENING_BRANCH"
+  for w in "$@"; do ( umask 077 && : > "$AW_OPENING_BRANCH/${w}.complete" ); done
+}
+_aw_reject() { # <라벨> <인자…>
+  local name="$1"; shift
+  _run ./tools/prod-award-collection.sh "$@"
+  _expect_rc 3 "낙찰수집 — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "낙찰수집 — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+
+# ── 수집 래퍼가 받는 **같은 전제** ─────────────────────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+SHIM_GIT_HEAD="$OTHER_SHA" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 다른 커밋의 트리에서는 수집하지 않는다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+SHIM_PS_FILE="$T/ps-residue" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 수집하지 않는다"
+_run ./tools/prod-award-collection.sh --first-week
+_expect_rc 3 "낙찰수집 — 값 없는 플래그는 전제 실패(3)다"
+_run ./tools/prod-award-collection.sh --what-is-this 1
+_expect_rc 3 "낙찰수집 — 알 수 없는 인자는 전제 실패(3)다"
+_run ./tools/prod-award-collection.sh "${AW_BASE[@]}" --run-state-root "$RSROOT"
+_expect_rc 3 "낙찰수집 — 시작 주가 없으면 사용법으로 끝낸다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 3 "낙찰수집 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 수집하지 않는다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 4 "낙찰수집 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 전제 실패(3)가 아니다"
+_expect_no_log ' run --rm' "낙찰수집 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 4 "낙찰수집 — 상태 디렉터리 잠금이 잡혀 있으면 **미룬다**(4)"
+_release_lock
+
+# ── 인자의 모양 ────────────────────────────────────────────────────────────────
+for _w in 2026-W00 2026-W54 2026W41 26-W41 2026-w41 ''; do
+  _aw_reject "주 표기 ${_w:-(빈 값)}" "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week "$_w"
+done
+unset _w
+# 그 해에 없는 주 — 2027 년은 52 주다(왕복 검증이 그것을 잡는다).
+_aw_reject '그 해에 없는 주(2027-W53)' "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week 2027-W53
+# **개찰 갈래가 받지 않는 주** — W40 의 월요일(2026-09-28)이 허용 하한(2026-10-05)보다 이르다.
+# 그 주를 받으면 표식이 영원히 서지 않아 래퍼가 매일 호출 0 으로 exit 0 한다(조용한 무작동).
+_aw_reject '개찰 갈래 하한보다 이른 시작 주' "${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week 2026-W40
+_aw_reject '업종 값 주입' --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+  --categories 'construction;id' --calls-per-day 800 --calls-total 8000 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+for _bad_n in 0 007 -1 '1 2' x; do
+  _aw_reject "--calls-per-day ${_bad_n}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+    --categories construction --calls-per-day "$_bad_n" --calls-total 8000 \
+    --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+  _aw_reject "--calls-total ${_bad_n}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK" \
+    --categories construction --calls-per-day 800 --calls-total "$_bad_n" \
+    --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_n
+# **root 가 갈래 디렉터리 자신이면 거부한다** — 한 층 밀린 자리가 생기면 표식이 없어 캠페인이 시작
+# 주부터 다시 걷는다. 두 갈래 이름 **모두** 그 거부에 든다(배열이 단일 출처다).
+for _b in award-list opening notice-list opening-notice-list; do
+  install -d -m 2700 "$RSROOT/$_b"
+  _aw_reject "root 가 갈래 디렉터리(${_b})" "${AW_BASE[@]}" --run-state-root "$RSROOT/$_b" \
+    --first-week "$AW_FIRST_WEEK"
+  rm -rf "${RSROOT:?}/${_b:?}"
+done
+unset _b
+
+# ── ① 주 선택은 개찰 갈래의 완결 표식이 정한다 ────────────────────────────────
+# **표식이 없으면 호출 0 · exit 0 이다** — 실패가 아니다(그 갈래는 한 주를 4~6 일에 걸쳐 받는다).
+_aw_reset
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 갈래의 완결 표식이 없으면 **exit 0** 이다(실패가 아니다)"
+_expect_text '받을 주가 없다' "낙찰수집 — 그 결말이 사유를 한 줄로 말한다"
+_expect_text "주 ${AW_FIRST_WEEK} 를 끝내지 않았다" "낙찰수집 — 기다리는 주를 문면에 보인다"
+_expect_no_log ' run --rm' "낙찰수집 — 받을 주가 없으면 호출 0 이다"
+if [ -z "$(ls -A "$RSROOT" 2>/dev/null)" ]; then
+  _ok "낙찰수집 — 받을 주가 없는 run 은 root 아래에 자리를 남기지 않는다"
+else
+  _bad "낙찰수집 — 받을 주가 없는 run 이 $(ls -A "$RSROOT" | tr '\n' ' ')를 남겼다"
+fi
+# **개찰 갈래 디렉터리가 있어도 그 주의 표식이 없으면 받지 않는다** — 디렉터리의 유무가 아니라
+# 표식이 판정이다(그 갈래가 주를 **시작**만 한 상태가 그 꼴이다).
+_aw_reset
+install -d -m 2700 "$AW_OPENING_BRANCH"
+install -d -m 2770 "$AW_OPENING_BRANCH/$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 주 디렉터리만 있고 표식이 없으면 받지 않는다(exit 0)"
+_expect_no_log ' run --rm' "낙찰수집 — 그 결말에서 호출 0"
+
+# ── ②③ 창과 argv — 주 표기 하나에서 유도된다 ─────────────────────────────────
+# 기대 항목열을 **한 자리에서** 짓는다 — 손으로 두 번 적지 않는다(값이 갈리는 날이 온다).
+# 앞머리(compose 파일 셋·프로젝트·운영 env)는 `_op_run_argv_head` 가 단일 출처다.
+_aw_expect_run() { # <주> <from> <to>
+  local week="$1" from="$2" to="$3"
+  _op_run_argv_head
+  printf 'run\037--rm\037-T\037--no-deps\037--pull\037never\037--name\037%s-app-run-award-collection' "$PROJ"
+  printf '\037-v\037%s/award-list/%s:%s' "$RSROOT" "$week" "$AW_IN_CONTAINER"
+  printf '\037--env-from-file\037%s' "$KONEPSENV_REAL"
+  printf '\037-e\037SPRING_MAIN_WEB_APPLICATION_TYPE=none\037app'
+  printf '\037--bidvector.award-collection.mode=once'
+  printf '\037--bidvector.award-collection.from=%s' "$from"
+  printf '\037--bidvector.award-collection.to=%s' "$to"
+  printf '\037--bidvector.award-collection.categories=construction,service'
+  printf '\037--bidvector.award-collection.calls-per-day=800'
+  printf '\037--bidvector.award-collection.calls-total=8000'
+  printf '\037--bidvector.award-collection.run-state-dir=%s' "$AW_IN_CONTAINER"
+  printf '\n'
+}
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 갈래가 끝낸 가장 이른 주를 받는다"
+_expect_text "주 ${AW_FIRST_WEEK}" "낙찰수집 — 고른 주를 문면에 보인다"
+_expect_text '개찰일' "낙찰수집 — 창이 **개찰일** 축임을 문면에 보인다(개찰 갈래의 주는 공고일 축이다)"
+_op_argv_seq_check '낙찰수집' "$(_aw_expect_run "$AW_FIRST_WEEK" "$AW_W41_FROM" "$AW_W41_TO")"
+# **한 호출이 한 주만 받는다**(D-2) — 표식이 둘 있어도 run 은 하나다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 표식이 둘이어도 돈다"
+_op_argv_seq_check '낙찰수집(개찰 표식 둘)' "$(_aw_expect_run "$AW_FIRST_WEEK" "$AW_W41_FROM" "$AW_W41_TO")"
+if [ ! -e "$AW_BRANCH/$AW_W42" ]; then
+  _ok "낙찰수집 — 한 호출은 한 주만 받는다(다음 주의 디렉터리를 만들지 않는다)"
+else
+  _bad "낙찰수집 — 한 호출이 다음 주의 디렉터리까지 만들었다(${AW_BRANCH}/${AW_W42})"
+fi
+# **이 갈래의 표식이 있는 주는 건너뛴다** — 창·디렉터리가 **함께** 다음 주로 움직인다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+install -d -m 2700 "$AW_BRANCH"
+( umask 077 && : > "$AW_BRANCH/${AW_FIRST_WEEK}.complete" )
+: > "$SHIM_ARGV_LOG"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 이 갈래의 완결 표식이 있는 주는 건너뛴다"
+_op_argv_seq_check '낙찰수집(건너뛴 뒤)' "$(_aw_expect_run "$AW_W42" "$AW_W42_FROM" "$AW_W42_TO")"
+if [ ! -e "$AW_BRANCH/$AW_FIRST_WEEK" ]; then
+  _ok "낙찰수집 — 건너뛴 주의 디렉터리는 만들지 않는다"
+else
+  _bad "낙찰수집 — 건너뛴 주의 디렉터리를 만들었다(${AW_BRANCH}/${AW_FIRST_WEEK})"
+fi
+# **이 갈래가 앞서지 않는다** — 자기 표식이 있고 개찰 표식이 **없는** 다음 주에서 멈춘다.
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+install -d -m 2700 "$AW_BRANCH"
+( umask 077 && : > "$AW_BRANCH/${AW_FIRST_WEEK}.complete" )
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 받은 주의 다음 주에 개찰 표식이 없으면 멈춘다(exit 0)"
+_expect_text "주 ${AW_W42} 를 끝내지 않았다" "낙찰수집 — 기다리는 주가 **다음** 주다(개찰 갈래를 앞서지 않는다)"
+_expect_no_log ' run --rm' "낙찰수집 — 그 결말에서 호출 0"
+
+# ── 주 디렉터리 두 층 — 공유 술어를 그대로 쓴다 ───────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 주 디렉터리를 지어 돈다"
+_aw_bm="$(stat -c '%a' "$AW_BRANCH" 2>/dev/null || true)"
+_aw_lm="$(stat -c '%a' "$AW_BRANCH/$AW_FIRST_WEEK" 2>/dev/null || true)"
+if [ "$_aw_bm" = 2700 ] && [ "$_aw_lm" = 2770 ]; then
+  _ok "낙찰수집 — 갈래 2700 · 주 2770 이다(공유 술어를 그대로 쓴다)"
+else
+  _bad "낙찰수집 — 갈래 ${_aw_bm:-?} · 주 ${_aw_lm:-?} 다(2700 · 2770 이어야 한다)"
+fi
+unset _aw_bm _aw_lm
+
+# ── ⑥ 개찰 갈래 자리에 쓰지 않는다 — 읽기만 한다 ──────────────────────────────
+# 그 갈래의 자리 목록이 **run 앞뒤로 같은가**. 이 래퍼가 그쪽에 표식·디렉터리를 만들면 개찰 캠페인의
+# 진도가 조용히 바뀐다(표식 하나가 그 갈래의 한 주를 건너뛰게 한다).
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
+_aw_before="$(cd "$AW_OPENING_BRANCH" && ls -A | LC_ALL=C sort | tr '\n' ' ')"
+_run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
+_expect_rc 0 "낙찰수집 — 개찰 자리 대조 run 이 돈다"
+_aw_after="$(cd "$AW_OPENING_BRANCH" && ls -A | LC_ALL=C sort | tr '\n' ' ')"
+if [ "$_aw_before" = "$_aw_after" ]; then
+  _ok "낙찰수집 — 개찰 갈래 자리의 목록이 run 앞뒤로 같다(${_aw_after}) — 읽기만 한다"
+else
+  _bad "낙찰수집 — 개찰 갈래 자리가 바뀌었다(앞 ${_aw_before}/ 뒤 ${_aw_after})"
+fi
+unset _aw_before _aw_after
+
+# ── ④ 완결 표식은 `COMPLETE` 뒤에만 선다 ──────────────────────────────────────
+_aw_marker_case() { # <러너 종료 코드> <기대 래퍼 코드> <표식이 서야 하는가 yes|no> [SHIM_RUN_STDOUT]
+  local rrc="$1" want="$2" expect="$3" out="${4:-}"
+  _aw_reset
+  _aw_opening_done "$AW_FIRST_WEEK"
+  : > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
+  SHIM_RUN_RC="$rrc" SHIM_RUN_STDOUT="$out" ./tools/prod-award-collection.sh "${AW_ARGS[@]}" \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "낙찰수집 — 러너 종료 ${rrc} → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ]; then
+    _ok "낙찰수집 — 러너 ${rrc}: 완결 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ]; then
+    _ok "낙찰수집 — 러너 ${rrc}: 완결 표식이 **서지 않는다**"
+  else
+    _bad "낙찰수집 — 러너 ${rrc}: 표식 기대 ${expect} 인데 실제는 $([ -e "$AW_BRANCH/${AW_FIRST_WEEK}.complete" ] && echo 있음 || echo 없음)"
+  fi
+}
+_aw_marker_case 0 0 yes
+_aw_marker_case 1 1 no
+_aw_marker_case 2 2 no
+_aw_marker_case 3 5 no
+_aw_marker_case 4 6 no
+_aw_marker_case 137 7 no
+_aw_marker_case 143 7 no
+_aw_marker_case 125 7 no
+
+# ── ⑤ 차단 → 8 · 총 상한 → 9 ─────────────────────────────────────────────────
+# 러너의 종료 코드는 쿼터·예산·차단을 **가르지 않는다**(셋 다 2 다 — `awardExitCodeOf` 는 `halted` 의
+# 유무만 본다). 가를 수 있는 자리는 멈춤 줄이고, **이 갈래의 어휘는 개찰 갈래와 다르다**: 멈춤 줄이
+# `truncationCodeOf` 의 닫힌 어휘 토큰을 적는다(`ACCESS_BLOCKED`), 개찰 갈래는 타입 이름(`AccessBlocked`).
+#
+# **대조 줄에 실제 접두를 붙인다** — 러너는 그 줄을 `logger.info` 로 내고 이 저장소에는 logback 설정도
+# `logging.pattern` 도 없어 Spring Boot 기본 콘솔 패턴이 앞에 붙는다. 줄 머리 앵커(`^`)로 쓰면 운영에서
+# 한 줄도 맞추지 못하는데 가드는 초록이 된다(16A 의 vr r1 F1 이 실측한 결함류). 값은 지어낸 것이다.
+AW_LOG_PREFIX='2026-12-03T06:31:02.117Z  INFO 1 --- [           main] b.a.collection.AwardCollectionRunner     : '
+AW_HALT_BLOCKED='award-collection halted budgetLimit=none truncation=ACCESS_BLOCKED notAttemptedSlots=6'
+AW_HALT_TOTAL='award-collection halted budgetLimit=TOTAL truncation=none notAttemptedSlots=4'
+AW_HALT_DAILY='award-collection halted budgetLimit=DAILY truncation=none notAttemptedSlots=2'
+AW_HALT_QUOTA='award-collection halted budgetLimit=none truncation=QUOTA_EXHAUSTED notAttemptedSlots=2'
+_aw_halt_case() { # <멈춤 줄> <기대 래퍼 코드> <라벨>
+  _aw_marker_case 2 "$2" no "${AW_LOG_PREFIX}${1}"
+  _expect_text "$3" "낙찰수집 — ${3}: 문면이 그 사유를 말한다"
+}
+_aw_halt_case "$AW_HALT_BLOCKED" 8 '차단'
+_aw_halt_case "$AW_HALT_TOTAL" 9 '총 상한 소진'
+# 둘은 **정상 결말**이다 — 다음 run 이 같은 주를 다시 돈다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}${AW_HALT_DAILY}"
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}${AW_HALT_QUOTA}"
+# **접두가 없는 꼴도 받는다**(패턴이 바뀌는 날) — 앵커는 줄 머리이거나 접두의 ': ' 뒤다.
+_aw_marker_case 2 8 no "$AW_HALT_BLOCKED"
+# ── 음성 대조 — 어휘가 **멈춤 줄이 아닌 자리**에 있으면 열리지 않는다 ─────────
+# ⓐ 마침 줄에 같은 토큰이 섞여도 그 줄은 `halted` 를 담지 않는다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}award-collection finished slots=14 received=0 stored=0 duplicates=0 dropped=0 unfinishedSlots=14 halted=false exit=2 truncation=ACCESS_BLOCKED"
+# ⓑ 메시지 경계 밖(줄 가운데)에 멈춤 줄 꼴이 있으면 맞지 않는다 — 맨 부분 문자열로 열지 않았다는 측정.
+_aw_marker_case 2 2 no "some other logger said award-collection halted truncation=ACCESS_BLOCKED"
+# ⓒ **다른 갈래의 멈춤 줄을 읽지 않는다** — 개찰 갈래의 어휘(타입 이름)로는 열리지 않는다.
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}opening-collection halted budgetLimit=none truncation=AccessBlocked notAttemptedSamples=3"
+# ⓓ 하루 상한은 총 상한과 **갈린다**(위 양성과 한 토큰만 다르다).
+_aw_marker_case 2 2 no "${AW_LOG_PREFIX}award-collection halted budgetLimit=DAILY truncation=none notAttemptedSlots=4"
+
+# ── 어휘 등식 — 래퍼의 판독과 러너·커널 소스가 같은 문면을 쓰는가 ─────────────
+# 러너가 그 문면을 바꾸면 판독은 조용히 공허해지고 차단이 「정상 결말」에 숨는다. 그 자리를 여기서 센다.
+_aw_vocab_ok=1
+command grep -qF 'award-collection halted budgetLimit=' \
+  app/src/main/kotlin/bidvector/app/collection/AwardCollectionRunner.kt || _aw_vocab_ok=0
+command grep -qF 'truncation=' \
+  app/src/main/kotlin/bidvector/app/collection/AwardCollectionRunner.kt || _aw_vocab_ok=0
+command grep -qF 'TruncationCause.AccessBlocked -> "ACCESS_BLOCKED"' \
+  procurement/src/main/kotlin/bidvector/procurement/CollectionAttemptLedger.kt || _aw_vocab_ok=0
+command grep -qF 'enum class BudgetLimit { DAILY, TOTAL }' \
+  procurement/src/main/kotlin/bidvector/procurement/CollectionCallLedger.kt || _aw_vocab_ok=0
+command grep -qF "_award_halted_with 'truncation=ACCESS_BLOCKED'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+command grep -qF "_award_halted_with 'budgetLimit=TOTAL'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+command grep -qF "_AWARD_MSG_ANCHOR='(^|: )'" tools/prod-award-collection.sh || _aw_vocab_ok=0
+if [ "$_aw_vocab_ok" = 1 ]; then
+  _ok "낙찰수집 — 멈춤 판독의 어휘가 러너·커널 소스와 같다(멈춤 줄 머리 · 절단 칸 · ACCESS_BLOCKED · BudgetLimit.TOTAL · 메시지 경계 앵커)"
+else
+  _bad "낙찰수집 — 멈춤 판독 어휘가 소스와 어긋났다 — 그 판독은 조용히 공허해지고 차단이 「정상 결말」에 숨는다"
+fi
+unset _aw_vocab_ok
+# **하한은 두 래퍼에서 같은 값이어야 한다** — 이 갈래의 시작 주는 개찰 갈래가 받는 주여야 하고, 그
+# 하한이 갈리면 이 래퍼가 영원히 기다리는 주를 시작 주로 받을 수 있다(조용한 무작동).
+_aw_lo="$(command sed -n 's/^AWARD_FIRST_ALLOWED_MONDAY=//p' tools/prod-award-collection.sh 2>/dev/null || true)"
+_aw_op_lo="$(command sed -n 's/^OPENING_FIRST_ALLOWED_MONDAY=//p' tools/prod-opening-collection.sh 2>/dev/null || true)"
+if [ -n "$_aw_lo" ] && [ "$_aw_lo" = "$_aw_op_lo" ]; then
+  _ok "낙찰수집 — 시작 주 하한이 개찰 갈래와 같은 값이다(${_aw_lo}) — 둘이 갈리면 영원히 기다리는 주를 받을 수 있다"
+else
+  _bad "낙찰수집 — 시작 주 하한이 갈렸다(낙찰 '${_aw_lo}' · 개찰 '${_aw_op_lo}') — 둘 다 비어 있지 않고 같아야 한다"
+fi
+unset _aw_lo _aw_op_lo
+
+# ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
+_aw_reset
+_aw_opening_done "$AW_FIRST_WEEK"
+install -d -m 2700 "$AW_BRANCH"; install -d -m 2770 "$AW_BRANCH/$AW_FIRST_WEEK"
+SIG_SCRIPT=./tools/prod-award-collection.sh
+SIG_ONEOFF_SUFFIX=award-collection
+SIG_ARGS=("${AW_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+_aw_reset
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
