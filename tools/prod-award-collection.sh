@@ -183,34 +183,13 @@ PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 _prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_lock_rc)"
 _prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_lock_rc)"
 # ── release 문맥 — 반입 기록 · manifest · 트리 · compose 표면 · 잔존 ──────────
-# **이 블록은 PR #230 이 `tools/prod-env.sh` 로 뽑고 있는 자리다**(그 PR 이 머지되면 여기는
-# `_prod_release_context` 한 줄이 된다 — base main 에는 그 함수가 없어 지금은 앞 두 래퍼와 같은 꼴로
-# 적는다. 알려진 제한에 등재했다). 술어 자신(태그 꼴 · 이미지 ID · git_sha · 표면 · 잔존)은 전부
-# 공유 자리에서 온다 — 여기 있는 것은 그 호출 순서뿐이다.
-REL="$(cat "$STATE/current" 2>/dev/null || true)"
-[ -n "$REL" ] || _die "반입 기록이 없다($STATE/current) — 반입 전에는 수집할 스택이 없다" 3
-_prod_valid_tag "$REL" \
-  || _die "반입 기록이 release 태그 모양이 아니다($STATE/current) — 손상됐다. 반입 기록을 먼저 본다" 3
-_pending="$(cat "$STATE/pending" 2>/dev/null || true)"
-if [ -n "$_pending" ] && [ "$_pending" != "$REL" ]; then
-  _die "끝나지 않은 반입이 있다(pending=${_pending} · current=${REL}) — 먼저 되돌리거나 반입을 마친다(runbook 「되돌림 — 반입이 실패했을 때」)" 3
-fi
-unset _pending
-_MAN="$STATE/releases/${REL}.manifest"
-[ -r "$_MAN" ] || _die "release manifest 가 없다: ${REL}(${_MAN}) — 반입 기록과 release 기록이 어긋났다" 3
-_prod_images_match "$_MAN" "$REL" || _die "${_PROD_IMAGE_ERR} — 수집하지 않는다" 3
-_prod_git_sha_match "$_MAN" || _die "${_PROD_GIT_SHA_ERR} — 수집하지 않는다" 3
-COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
-[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
-export BIDVECTOR_RELEASE_TAG="$REL"
-_cfg="$("${COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
-_prod_config_surface_ok "$_cfg" || _die "${_PROD_SURFACE_ERR} — 수집하지 않는다" 3
-PROJ="$(printf '%s' "$_cfg" | jq -r .name)"
-unset _cfg
-[ -n "$PROJ" ] && [ "$PROJ" != null ] || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
-[ "$PROJ" = "$PROJ_FOR_LOCK" ] \
-  || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK} — 잠금과 잔존·일회 컨테이너 이름이 다른 자리를 본다" 3
-_prod_oneoff_residue "$PROJ" || _die "${_PROD_ONEOFF_ERR}" 3
+# **한 줄이다.** 반입 기록·태그 꼴·끝나지 않은 반입·manifest·이미지 ID·`git_sha`·compose 표면·해석된
+# 프로젝트 이름의 잠금 등식·일회 컨테이너 잔존을 그 함수가 **순서까지** 들고, 앞 세 수집 래퍼가 같은
+# 자리를 쓴다(PR #230 이 그 블록을 `tools/prod-env.sh` 로 뽑았다 — 그 전에는 래퍼마다 사본이었다).
+_prod_release_context "$STATE" "$PROJECT" "$ENVF" "$PROJ_FOR_LOCK" || _die "$_PROD_RELEASE_ERR" 3
+REL="$_PROD_RELEASE_REL"
+PROJ="$_PROD_RELEASE_PROJECT"
+COMPOSE=("${_PROD_RELEASE_COMPOSE[@]}")
 
 ONEOFF_NAME="${PROJ}-app-run-award-collection"
 # 이름이 전역에서 이미 쓰이면 `run` 이 「name already in use」로 죽고 그 종료 코드는 러너의 어느 값도
