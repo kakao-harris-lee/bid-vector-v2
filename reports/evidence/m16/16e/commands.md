@@ -1,8 +1,9 @@
 # M16 / 16E — 실행과 결과
 
 base: `fbce377417bb2d690c2cd6c4548ebf445c561507`(main, PR #231 머지 커밋)
-병합해 들인 main: `9099ab64dc1d61c6701bd98493b7756f501cca8d`(PR #230 머지 커밋, 팀장 지시)
-head: `6ae15301530e98ea8ede29398446afce82e49716` — **마지막 산출물 커밋**(병합 적응). evidence 커밋은
+병합해 들인 main **둘**(팀장 지시, 고정 SHA): `9099ab64dc1d61c6701bd98493b7756f501cca8d`(PR #230) ·
+`9f154069d5338d1af4c175a90323a6d725cbb491`(PR #228 · 17B) — **rollback 복원 원천은 뒤엣것**이다
+head: `31a706771e5c809b9d51068cfa7c9f104d97b44b` — **마지막 산출물 커밋**(17B 병합). evidence 커밋은
 구조상 그 뒤에 온다. **acceptance 의 정본은 PR head 의 CI 다.**
 
 ## acceptance — 병합된 트리에서
@@ -19,11 +20,13 @@ head: `6ae15301530e98ea8ede29398446afce82e49716` — **마지막 산출물 커�
 바꾸지 않는다. 병합 전 45분 run 은 게이트 술어를 고치기 전 트리를 봤고, **지금 표의 넷은 마지막
 산출물 커밋의 트리**를 본다.
 
-## main 병합 — 계수로 확인했다
+## main 병합 **둘** — 계수로 확인했다
 
-`git merge --no-ff <고정 SHA>`(움직이는 `origin/main` 아님) · **충돌 0** · 부모 둘. 충돌 0 자동 병합이
-같은 본문을 접는 것이 이 저장소의 교훈이라 수로 봤다. 겹친 파일 셋: `config/quality/gate-tests.properties`
-· `tools/image-hygiene-check.sh` · `tools/prod-env.sh`.
+`git merge --no-ff <고정 SHA>`(움직이는 `origin/main` 아님) · 둘 다 **충돌 0** · 부모 둘. 충돌 0 자동
+병합이 같은 본문을 접는 것이 이 저장소의 교훈이라 수로 봤다.
+
+**첫째: `9099ab64d`(PR #230).** 겹친 파일 셋 — `config/quality/gate-tests.properties` ·
+`tools/image-hygiene-check.sh` · `tools/prod-env.sh`.
 
 | 축 | 결과 |
 |---|---|
@@ -31,6 +34,22 @@ head: `6ae15301530e98ea8ede29398446afce82e49716` — **마지막 산출물 커�
 | 내 쪽 추가 줄(4+17+19) 유실 | **0** |
 | gate-tests 중복 등재 줄 · properties 중복 키 | 0 · 0(등재 587 줄 · 내 항목 1) |
 | 해석된 compose 서비스 env 키 등식 | 목록 26 == 해석 결과(`_prod_config_surface_ok` 재측정 OK) |
+
+**둘째: `9f154069d`(PR #228 · 17B).** 겹친 파일 셋 — `config/quality/gate-tests.properties` ·
+`docs/discovery/capability-map.md` · `docs/runbook/m7-7f-production.md`. 그 PR 은 중복 래칫의
+`workflow` 한도(38→37)와 `adapters/src/test` 의 공용 하네스도 만졌다.
+
+| 축 | 결과 |
+|---|---|
+| main 쪽 추가 줄(7+5+30) 유실 | **0** |
+| 내 쪽 추가 줄(4+2+91) 유실 | **0** |
+| gate-tests 중복 등재 줄 · properties 중복 키 | 0 · 0(등재 **594** 줄 · 내 항목 1) |
+| 중복 래칫(리포트 **전 모듈 재생성** 뒤) | 전부 통과 — `adapters` **152 / 허용 160**(17B 의 하네스 추출이 8 을 줄였다 · 내 기여는 0) · `workflow` **37/37**(17B 의 새 한도) · 그 밖 등식 |
+| 가드 · S-27 · S-27b · 이미지 위생 | 1364/0 · 키 18 · 운반 등식 포함 OK · 필수-import 1건 |
+
+래칫이 「`adapters` 기준을 152 로 낮출 수 있다」를 찍는다 — **낮추지 않았다**. 그 한도는 공유 파일이고
+지금 다른 레인 넷이 `adapters/src/test` 에 작업 중이라, 이 slice 가 조이면 그 레인들이 중간에 붉는다.
+이 slice 의 기여가 0 인 것은 위 수가 보인다(160 → 152 는 17B 쪽 감소다).
 
 **#230 이 이 레인의 test 하나를 고치게 했다.** 그 PR 이 `InProcessGrpcServer`(서버·채널 보일러플레이트)와
 `BidPredictionServicers.kt`(이 패키지 servicer 의 자리)를 뽑았고, 이 레인의 새 wire test 는 그 둘을

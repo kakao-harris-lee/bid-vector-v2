@@ -4,8 +4,8 @@
 milestone: M16
 slice: 16e-serving-startup
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: c80b18e7064f9628df3996c4a1d882f1e07c8875   # 마지막 산출물 커밋(수정 r1 의 마지막 · evidence 는 그 뒤)
-merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d   # PR #230 머지 커밋 — 수정 라운드에서 들였다(rollback 원천)
+head_sha: 31a706771e5c809b9d51068cfa7c9f104d97b44b   # 마지막 산출물 커밋(17B 병합 · evidence 는 그 뒤)
+merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d, 9f154069d5338d1af4c175a90323a6d725cbb491   # PR #230 · PR #228(17B) — 둘 다 수정 라운드에서 들였다(rollback 원천은 **뒤엣것**)
 in_scope:
   - docker/compose.prod.yaml          # ml-serving 을 테스트 단계 기본 기동으로 · app 의 shadow 설정
   - docker/prod.env.template          # 새 키(있다면)

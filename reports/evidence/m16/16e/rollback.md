@@ -1,14 +1,16 @@
 # M16 / 16E — 되돌림
 
-복원 원천: `9099ab64dc1d61c6701bd98493b7756f501cca8d` (main, **PR #230 머지 커밋** — 이 레인이 들였다)
+복원 원천: `9f154069d5338d1af4c175a90323a6d725cbb491` (main, **PR #228(17B) 머지 커밋** — 이 레인이 들인 **둘째** main 이고, 앞 원천 `9099ab64d`(PR #230)를 담고 있다)
 실측 HEAD: `6ae15301530e98ea8ede29398446afce82e49716` ← **마지막 산출물 커밋**(병합 적응 커밋 ·
 evidence 커밋은 그 뒤에 온다)
 
-**원천이 착수 base 가 아니다.** 팀장 지시로 수정 라운드 안에서 main `9099ab64d` 를 들였고, 그 커밋은
-**이 slice 와 같은 파일 셋을 만진 #230 의 산출물**을 담는다(`config/quality/gate-tests.properties` ·
-`tools/image-hygiene-check.sh` · `tools/prod-env.sh` · 그리고 새 파일
-`adapters/src/test/.../BidPredictionServicers.kt`). 착수 base 에서 복원하면 내 것과 함께 **남의 것까지
-지운다** — 그래서 원천은 병합된 그 커밋이다(공유 파일 규율).
+**원천이 착수 base 가 아니고, 라운드마다 움직였다.** 팀장 지시로 수정 라운드 안에서 main 을 **두 번**
+들였다 — `9099ab64d`(#230)와 그 뒤 `9f154069d`(#228 · 17B). 두 커밋 모두 **이 slice 와 같은 파일 셋을
+만진 남의 산출물**을 담는다(#230: `gate-tests.properties`·`image-hygiene-check.sh`·`prod-env.sh` +
+새 파일 `BidPredictionServicers.kt` · 17B: `gate-tests.properties`·`capability-map.md`·
+`m7-7f-production.md` + 중복 래칫 한도와 `adapters/src/test` 공용 하네스). 착수 base 에서 복원하면 내
+것과 함께 **남의 것까지 지운다** — 그래서 원천은 **마지막으로 병합한 그 커밋**이고, main 을 또 들이면
+원천을 그 커밋으로 옮기고 **셋째 단언을 다시 센다**(공유 파일 규율).
 
 **원천을 `origin/main` 으로 쓰지 않는다** — 그 이름은 움직인다. 고정 SHA 하나이고, 그 SHA 에 이
 slice 의 산출물이 **없다**(⓪ — 이 레인의 커밋 여섯 전부가 그 SHA 의 조상이 아님을 이름으로 하나씩
@@ -17,7 +19,7 @@ slice 의 산출물이 **없다**(⓪ — 이 레인의 커밋 여섯 전부가 
 ## 코드
 
 ```
-git restore --source=9099ab64dc1d61c6701bd98493b7756f501cca8d --staged --worktree -- \
+git restore --source=9f154069d5338d1af4c175a90323a6d725cbb491 --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/ml/ \
   adapters/src/test/kotlin/bidvector/adapters/ml/ \
   config/quality/ \
@@ -46,23 +48,23 @@ git restore --source=9099ab64dc1d61c6701bd98493b7756f501cca8d --staged --worktre
 **되돌림 목록은 기계가 낸다** — 라운드마다 다시 산출한다:
 
 ```
-git diff --name-status 9099ab64dc1d61c6701bd98493b7756f501cca8d..<HEAD> -- <위 경로들>
+git diff --name-status 9f154069d5338d1af4c175a90323a6d725cbb491..<HEAD> -- <위 경로들>
 ```
 
 ## 실측 (버릴 clone, 실측 HEAD)
 
 | 축 | 결과 |
 |---|---|
-| ⓪ 원천 전제 | 이 레인의 커밋 **열하나 전부** 미포함 OK — 이름으로 하나씩 `git merge-base --is-ancestor <커밋> 9099ab64d` 가 거짓 |
+| ⓪ 원천 전제 | 이 레인의 **산출물 커밋 열둘 전부** 미포함 OK — 이름으로 하나씩 `git merge-base --is-ancestor <커밋> 9f154069d` 가 거짓(병합 커밋 둘은 그 자리의 대상이 아니다 — 그 둘은 원천을 **담는** 쪽이다) |
 | ① 되돌림 대상 계수(새 원천 기준) | 전체 **27** · A 5 · M 21 · D 1 · R 0 |
 | ①b 목록 등식 | `comm -23 <전체 변경> <이 목록 한정>` **빈 출력** — 복원 목록 밖 변경 0 |
-| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 **18** · **다름 3** · 새 원천에만 1 · base 에만 0 · 양쪽에 없음(내 신설) 5. 다른 셋은 #230 이 만진 공유 파일(`config/quality/gate-tests.properties` · `tools/image-hygiene-check.sh` · `tools/prod-env.sh`)이고 새 파일 하나는 `BidPredictionServicers.kt` 다 — **그래서 ①④⑤⑥ 의 기준이 새 원천이다** |
+| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 **16** · **다름 5** · 새 원천에만 1 · base 에만 0 · 양쪽에 없음(내 신설) 5. 다른 다섯은 두 main 이 만진 공유 파일이다 — #230 쪽 셋(`gate-tests.properties`·`image-hygiene-check.sh`·`prod-env.sh`)에 **17B 쪽 둘**(`docs/discovery/capability-map.md`·`docs/runbook/m7-7f-production.md`)이 더해졌고, 새 파일 하나는 `BidPredictionServicers.kt` 다 — **그래서 ①④⑤⑥ 의 기준이 새 원천이다** |
 | ② `git restore` 종료 코드 | 0 |
 | ③ 신설 파일 잔존 | 복원 뒤 미추적 **0 건** — `restore` 가 `--staged --worktree` 로 그 경로를 원천과 같게 만들어 추가 파일까지 지운다(`git clean` 이 지울 것이 남지 않는다) |
 | ④ 트리 동일성 | 원천과 다른 경로 **0** · **전 저장소 기준으로도 0** |
 | ⑤ 내 표지 0 | 열을 셌다 — `BIDVECTOR_ML_SHADOW_ADDRESS` 3→0 · `required.imports` 7→0 · `preOperationalMlCallPolicy` 4→0 · `MlCallPolicyDeadlineWireTest` 8→0 · `DeadlineRecordingBidPredictionServicer` 3→0 · `ml-serving.ML_ENGINE_BIND` 2→0 · `config --profiles` 4→0 · **r1 의 셋** `BIDVECTOR_PROD_BLOCKING_SERVICES` 3→0 · `_prod_health_verdict` 3→0 · `KIND_SUMMARY` 1→0 |
-| ⑥ 남의 표지 보존 — **#230 의 것이 돌아왔는가** | `policy-file.sh` 1 파일 · `duplication-ratchet` 2 · `InProcessGrpcServer` 2 · `DelayedBidPredictionServicer` 2 · `placeholderMlCallPolicy` 3(base 꼴이 돌아왔다) · `profiles: ["ml"]` 2 · `ml_shadow_prediction` 4 · V 마이그레이션 파일 수 **29**(16C 의 V31 포함, 그대로) |
-| ⑥b 계수형 — 「내 것만 사라진다」 | gate-tests 등재 줄 587→**586**(내 test 클래스 한 줄만) · `prod.env.template` 키는 **양쪽 18**(수정 r1 에서 그 키를 걷었으므로 이 축은 이제 **변화 0** 이다 — 그 사실이 D-8 의 증인이다) |
+| ⑥ 남의 표지 보존 — **#230·17B 의 것이 돌아왔는가** | #230: `policy-file.sh` 1 파일 · `duplication-ratchet` 2 · `InProcessGrpcServer` 2 · `DelayedBidPredictionServicer` 2 · **17B**: `CandidatePrefilter` 28 · `seedNotice` 27 · `candidate-scope-census` 2 · 그리고 base 꼴이 돌아왔다(`placeholderMlCallPolicy` 3 · `profiles: ["ml"]` 2) · `ml_shadow_prediction` 4 · V 마이그레이션 **29** |
+| ⑥b 계수형 — 「내 것만 사라진다」 | gate-tests 등재 줄 594→**593**(내 test 클래스 한 줄만 — 17B 가 들인 일곱은 남는다) · `prod.env.template` 키는 **양쪽 18**(수정 r1 에서 그 키를 걷었으므로 이 축은 이제 **변화 0** 이다 — 그 사실이 D-8 의 증인이다) |
 
 **⑥ 이 이 라운드의 새 축이다** — 복원이 **같은 경로를 만진 남의 산출물을 지우지 않는가**. 「내 표지
 0」만 세면 그 질문에 답하지 못한다(원천을 착수 base 로 두면 ⑤ 는 그대로 0 이고 ⑥ 의 넷이 0 이 된다 —
@@ -80,7 +82,7 @@ r1 이 그 파일에 가드를 더하자 「목록 밖 변경 1」로 떴다. �
 
 **④⑤⑥ 가 compile·test·게이트 재실행을 갈음한다** — 갈음의 근거는 「HEAD 가 초록이었다」가 아니라
 **트리 동일성**이다(`evidence-pack` rollback 절). 위 ④ 는 이 slice 의 in_scope 경로뿐 아니라 **전
-저장소**에서 0 이므로, 복원된 트리는 원천(= main `9099ab64d`)과 **바이트로 같은 트리**다. 그 트리에서
+저장소**에서 0 이므로, 복원된 트리는 원천(= main `9f154069d`)과 **바이트로 같은 트리**다. 그 트리에서
 도는 compile·test·게이트는 그 커밋에서 돈 것과 같은 것이다. 하나라도 0 이 아니면 이 갈음은 성립하지
 않고 ④⑤⑥ 을 실제로 돌려야 한다.
 
