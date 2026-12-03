@@ -192,6 +192,12 @@ L-1~L-9). 고친 것의 전문은 레인 노트 `05_cleanup.md` 이고, **수가
 KDoc · L-2 통과율 척도 고정(후행 0 사례 셋) · L-4 중첩 타입 이름 · L-5 주 표기 리터럴 ·
 L-6 `Locale.ROOT` · L-8 문턱 줄을 계수 앞으로. 넘김 둘은 capability map 에 등재했다.
 
+**정리 뒤 acceptance 전건**(마지막 산출물 커밋에서): `check --continue` **0** · ` FAILED$` **0** ·
+`:adapters:test` 실행(앞 run 에서 셋 다 실행·test 실패 0, 그 뒤 바뀐 것이 adapters test 하나) ·
+가드 **통과 1401 · 어긋남 0** · `bash -n` 세 파일 초록 · `one-command-check.sh` **0**(단계 28 · 여정
+e2e 통과 33 · flaky 0). 중복 래칫은 **adapters 를 152 로 내렸다** — 하네스 통합으로 실측이 8 줄었고
+스크립트가 그 값을 알려 준다(정책이 「내리는 것은 자유다」로 적는다). 나머지 축은 한도 그대로다.
+
 **17B(#228) 병합** — 충돌 하나(`gate-tests.properties` 의 같은 자리)를 합집합으로 풀었다. 17B 가
 더한 공용 하네스(`PersistenceTestSupport.seedNotice` · top-level `noticeObservation`)와 내 빌더가
 같은 몸을 갖고 있어 **그쪽을 쓰도록 옮겼다** — 중복 래칫이 그 사본을 짝으로 세기 전에 맞춘 것이고,
