@@ -4,9 +4,11 @@ import bidvector.decision.MlUnavailableReason
 import bidvector.decision.ReviewReason
 import bidvector.decision.UnitScore
 import bidvector.decision.Verdict
+import bidvector.procurement.Notice
 import bidvector.procurement.NoticeStatus
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.RequirementGroupId
+import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.StrategyDraft
 import bidvector.strategy.WatchRuleId
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -23,20 +25,37 @@ import java.math.BigDecimal
  * (파일 크기 한도, v2-지침서 §5).
  */
 class EvaluateCandidatesUseCaseTest {
+    /**
+     * 공고 하나를 실 use case 로 돌린 결과.
+     *
+     * 이 조립(`FakeStrategyRepository` + 공고 하나 + `bidNowAnalysis`)을 네 test 가 축어로 적고
+     * 있었고, 그 사본 둘이 **중복 래칫**(`tools/duplication-ratchet.py` 의 Kotlin test CPD 축)에
+     * 세어졌다. 17B 가 port 시그니처를 바꿔 호출마다 `.evaluations` 두 토큰이 늘자 그 가운데 하나가
+     * CPD 의 50 토큰 문턱을 넘어 수가 **38 → 39** 가 됐다 — 한도를 올리는 대신 뽑아낸다.
+     */
+    private fun evaluateOne(
+        strategy: OperatorStrategy,
+        notice: Notice,
+        watchSubjects: FakeWatchSubjectPort = FakeWatchSubjectPort(),
+        notifications: FakeNotificationRequestPort = FakeNotificationRequestPort(),
+    ): List<CandidateEvaluation> =
+        runBlocking {
+            useCase(
+                strategyRepository = FakeStrategyRepository(strategy),
+                candidateSource = FakeCandidateSource(listOf(notice)),
+                watchSubjects = watchSubjects,
+                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
+                notifications = notifications,
+            ).evaluate().evaluations
+        }
+
     // 결정 1 — 판정에 이른 것과 못 이른 것이 값으로 갈린다. BidNow 확정 시 알림 요청도 낳는다.
     @Test
     fun `판정에 이르면 Reached 로 남고 BidNow 면 알림 요청을 낳는다`() {
         val notice = testNotice()
         val notifications = FakeNotificationRequestPort()
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(testStrategy()),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-                notifications = notifications,
-            )
 
-        val results = runBlocking { useCase.evaluate().evaluations }
+        val results = evaluateOne(testStrategy(), notice, notifications = notifications)
 
         results.size shouldBe 1
         val reached = results.single().shouldBeInstanceOf<CandidateEvaluation.Reached>()
@@ -51,15 +70,8 @@ class EvaluateCandidatesUseCaseTest {
     fun `correlationId 는 필수 필드이고 판정과 알림 요청에 같은 값이 실린다`() {
         val notice = testNotice()
         val notifications = FakeNotificationRequestPort()
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(testStrategy()),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-                notifications = notifications,
-            )
 
-        val results = runBlocking { useCase.evaluate().evaluations }
+        val results = evaluateOne(testStrategy(), notice, notifications = notifications)
 
         val reached = results.single() as CandidateEvaluation.Reached
         notifications.requested.single().correlationId shouldBe reached.correlationId
@@ -90,15 +102,13 @@ class EvaluateCandidatesUseCaseTest {
         val notice = testNotice()
         val unconfigured =
             testStrategy(StrategyDraft(bidNowThreshold = BigDecimal("0.7"), reviewThreshold = BigDecimal("0.45")))
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(unconfigured),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                watchSubjects = FakeWatchSubjectPort { WatchSubjectOutcome.Found(EMPTY_SUBJECT) },
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-            )
 
-        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
+        val result =
+            evaluateOne(
+                unconfigured,
+                notice,
+                watchSubjects = FakeWatchSubjectPort { WatchSubjectOutcome.Found(EMPTY_SUBJECT) },
+            ).single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateNotConfigured>()
@@ -118,15 +128,9 @@ class EvaluateCandidatesUseCaseTest {
                     reviewThreshold = BigDecimal("0.45"),
                 ),
             )
-        val useCase =
-            useCase(
-                strategyRepository = FakeStrategyRepository(strategyWithFocus),
-                candidateSource = FakeCandidateSource(listOf(notice)),
-                watchSubjects = watchSubjects,
-                mlAnalysis = FakeMlAnalysisPort { bidNowAnalysis() },
-            )
-
-        val result = runBlocking { useCase.evaluate().evaluations }.single() as CandidateEvaluation.NotReached
+        val result =
+            evaluateOne(strategyWithFocus, notice, watchSubjects = watchSubjects)
+                .single() as CandidateEvaluation.NotReached
 
         result.stage shouldBe EvaluationStage.WatchGate
         val reason = result.reason.shouldBeInstanceOf<EvaluationDropReason.WatchGateRejected>()

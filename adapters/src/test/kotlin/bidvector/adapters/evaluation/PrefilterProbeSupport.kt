@@ -1,35 +1,29 @@
 package bidvector.adapters.evaluation
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
-import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
-import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
-import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.evaluation.PrefilterSource
 import bidvector.workflow.evaluation.WatchSubjectOutcome
 import io.kotest.matchers.shouldBe
 import java.sql.SQLException
-import java.time.Instant
 
 /**
  * **생성 탐침을 심고 꺼내는 공통 하네스**(M17/17B — 일괄 정리에서 나눴다).
  *
  * 쓰는 자리가 둘이다 — [PrefilterSourceNormalizationTest](BMP 전수)와
  * [PrefilterSupplementaryPlaneTest](보충 평면 표본). 하네스를 복제하지 않고 이 abstract 로 모은
- * 이유는 형제 `CandidatePrefilterDbSupport` 와 같다: **표본 심는 법이 두 벌이면 두 test 가 서로
- * 다른 행을 보게 된다.** `@Test` 가 0 이라 게이트 등재 대상이 아니다.
+ * 이유는 **표본 심는 법이 두 벌이면 두 test 가 서로 다른 행을 보게 된다**는 것이고, 같은 이유로
+ * 이 class 는 [CandidatePrefilterDbSupport] 를 **상속해** 빈 행 심기를 그쪽 `insert` 하나에 맡긴다
+ * (처음에는 그 조립을 여기에 또 적었고, 그 사본이 중복 래칫의 Kotlin test CPD 축에 그대로
+ * 세어졌다 — 실측). `@Test` 가 0 이라 게이트 등재 대상이 아니다.
  *
  * 심는 길은 **직접 SQL** 이다 — 쓰기 경로(`NoticeCollected`)가 이미 정규화하므로(`NoticeTitle.of`
  * 의 깎기 · `CategoryCode.of` 의 소문자화) 그 길로 심으면 전제를 재지 못한다. 꺼내는 길은
  * **복원·매핑 경로 그대로**다(`JdbcNoticeById` → `NoticeWatchSubjectPort`).
  */
-abstract class PrefilterProbeSupport : PersistenceTestSupport() {
-    protected val now: Instant = Instant.parse("2026-12-02T00:00:00Z")
+abstract class PrefilterProbeSupport : CandidatePrefilterDbSupport() {
     private var freshness: Long = 1
 
     /**
@@ -116,31 +110,14 @@ abstract class PrefilterProbeSupport : PersistenceTestSupport() {
         }
     }
 
-    /** 칸이 전부 비어 있는 행 — 그 뒤 한 칸만 직접 SQL 로 채운다. */
-    protected fun insertBlank(number: String): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                now,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = now.plusSeconds(3_600),
-                openingScheduledAt = null,
-                raw = observation,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
-        return id
-    }
+    /**
+     * 칸이 전부 비어 있는 행 — 그 뒤 한 칸만 직접 SQL 로 채운다.
+     *
+     * **행 심는 법은 한 벌이다** — 형제 하네스의 `insert` 에 위임한다(인자를 하나도 주지 않으면 모든
+     * 칸이 비고 마감만 선다). 사본을 두면 두 test 가 서로 다른 행을 보게 되고, 중복 래칫의 Kotlin
+     * test CPD 축에도 그 사본이 세어진다.
+     */
+    protected fun insertBlank(number: String): NoticeId = insert(number)
 
     /** 신선도 가드(V2)가 축 변경에 새 관측 키를 요구하므로 매번 새 관측을 남긴다. */
     protected fun updateRawColumn(

@@ -53,7 +53,8 @@ import java.util.UUID
  * [JdbcCandidatePrefilterEqualityTest] 는 **D-1 함의**(도메인 통과 ⟹ 질의 통과)를,
  * [JdbcCandidateBudgetSemanticsTest] 는 **E-14 분석 예산의 뜻**(판정 거동이 바뀌지 않았는가)을 잰다.
  * 하네스를 복제하지 않고 이 abstract 로 모은다 — 표본 심는 법이 두 벌이 되면 두 test 가 서로 다른
- * 행을 보게 된다.
+ * 행을 보게 된다. 같은 이유로 생성 탐침 쪽 하네스([PrefilterProbeSupport])도 이 class 를 **상속해**
+ * 행 심기를 아래 `insert` 하나에 맡긴다(일괄 정리).
  *
  * 거르기를 test 가 **직접 지을 수 없다**(생성자가 `workflow` 모듈 `internal`) — 그 폐쇄가 이 slice 의
  * 요점이라 여기서도 `candidatePrefilterFor` 한 길로만 들어온다.
