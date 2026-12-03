@@ -11,14 +11,23 @@
 # 등식」이 사본 대조가 아니라 같은 정의다. 이 파일이 바꾸는 것만 아래에 있다:
 #   ① 이미지 태그 — release 태그(`:local` 을 덮지 않는다, 다른 레인의 재생 태그)
 #   ② proxy — 운영 site 선택 · 루프백 평문 publish · 그에 맞는 healthcheck · 도메인 필수
-#   ③ 메모리 상한 · 재시작 정책 · 로그 순환 · ml-serving 기본 미기동(D-7F2-1 Q-5)
+#   ③ 메모리 상한 · 재시작 정책 · 로그 순환
+#   ④ app 의 가격 경로 shadow 설정(M16/16E D-1) — **켜기도 주소도 리터럴**이다(운영자 값이 아니다)
 #
 # 공개 TLS·80 리다이렉트·`/api/session` 유량 제한은 host nginx 가 진다(`deploy/nginx/`).
 # 이 파일은 0.0.0.0 에 아무것도 publish 하지 않는다 — `tools/prod-proxy-sites-check.sh` 가
 # 해석된 설정에서 「publish 는 proxy 하나 · 루프백 하나」를 단언한다.
 #
-# 값은 여기 하나도 없다 — 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키 이름의 목록은
-# `docker/prod.env.template` 이고, 두 집합의 등식을 `tools/prod-env-keys-check.sh` 가 잰다.
+# 값은 **둘만 빼고** 없다 — 나머지는 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키
+# 이름의 목록은 `docker/prod.env.template` 이고, 두 집합의 등식을 `tools/prod-env-keys-check.sh` 가 잰다.
+#
+# **그 둘은 `app` 의 shadow 설정이다**(위 ④ — 주소와 켜기). 운영자가 고를 값이 아니다: 주소는
+# **이 파일이 정의하는 compose 망 안의 서비스 이름과 그 이미지의 `EXPOSE`** 이고, 켜기는 **이 slice 의
+# 결정 자체**다. env 키로 뽑으면 운영 env 파일 한 줄이 app 을 이 compose 가 정의하지 않은 주소로 보내거나
+# 배선을 조용히 끌 수 있다(16C `MlShadowWiring` KDoc: 「주소를 지어내면 어디에도 닿지 않는 호출이
+# 후보마다 타임아웃을 치르고, 그 run 은 shadow 전량 미가용으로 끝나면서 그 사실이 설정 실수인지 서빙
+# 장애인지 구별되지 않는다」 · 켜기 쪽은 `havingValue = "true"` 라 오타 한 자가 꺼짐이다).
+# **끄는 길은 PR 이다**(D-1) — 그래서 운영 env 파일은 이 slice 로 **한 줄도 늘지 않는다**(키 18 유지).
 #
 # **프로젝트 이름을 바꾼다**(`bidvector-v2` → `bidvector-v2-prod`). 운영 host 가 개발 host 와 같은
 # 기계다(D-7F2-1 Q-1). 개발 레인과 CI 재생은 기본 파일의 `bidvector-v2` 프로젝트를 올리고
@@ -42,6 +51,29 @@ services:
       # 메모리 상한(아래 mem_limit)에 힙을 맞춘다. 이미지에 JVM 메모리 플래그가 없어 상한이 없으면
       # 힙이 host RAM 의 기본 비율로 정해진다. 이미지를 바꾸지 않고 env 로 준다.
       JAVA_TOOL_OPTIONS: ${BIDVECTOR_APP_JAVA_TOOL_OPTIONS:?BIDVECTOR_APP_JAVA_TOOL_OPTIONS 환경변수가 필요합니다}
+      # M16/16E(D-1) — 가격 경로 shadow(16C). **켜져 있어도 shadow 다**: ML 판정은 기록 표
+      # (`ml_shadow_prediction`)에만 들어가고 알림 요청·화면 판정은 ML 없는 경로의 것 그대로다.
+      #
+      # **두 값 다 리터럴이다**(머리말 ④ 가 그 예외와 사유를 든다). 켜기를 env 키로 두었던 판을
+      # 수정 r1 에서 걷었다 — 사유 셋이 같은 방향이었다: ⓐ 배선 조건이 `havingValue = "true"` 하나라
+      # **오타 한 자가 조용한 꺼짐**이다(기동은 정상이고 기록만 쉰다 — 주소를 리터럴로 둔 그 논거가
+      # 켜기에도 그대로 선다) ⓑ 키가 늘면 운영자의 운영 env 편집이 **반입의 선행 걸음**이 된다
+      # ⓒ 그 키는 **이전 release 로의 되돌림을 preflight 에서 막는다**(되돌릴 트리의 템플릿에 그 키가
+      # 없어 키 집합 등식이 거절한다 — 재현으로 확인했다).
+      #
+      # 그래서 **끄는 길은 env 가 아니라 PR** 이다(되돌림 또는 이 줄의 변경). 긴급 스위치가 필요
+      # 없는 사유는 **하나**다 — 판정·알림·화면이 ML 없는 경로의 것 그대로이므로(16C D-16C-1) 급히
+      # 꺼야 하는 **판정** 거동이 없다. 서빙이 죽어 있어도 평가 run 은 `--no-deps` 로 선다(D-2·D-9).
+      #
+      # **`compose stop ml-serving` 이 멈추는 것은 예측 호출뿐이다 — 기록은 멈추지 않는다**(r2 R-1,
+      # 코드로 확인). 가격 경로는 표본 조회를 **먼저** 하고, 예측이 미가용이어도 그 결말이 **행으로
+      # 적힌다**(`runShadow` 가 값으로 돌아온 결말 전부에 `writeRecord` 를 부른다). 그래서 그 뒤에도
+      # 후보마다 표본 조회 한 번과 행 쓰기 한 건이 평가 run 에 남는다. 그 몫까지 멈추려면 배선을 끄는
+      # 것이고 그 길은 PR + 새 release 다(runbook §17 이 그 시나리오와 처방을 적는다).
+      # `tools/prod-env.sh` 의 `_prod_config_surface_ok` 가 「이 리터럴이 `true` 인가」를 해석된
+      # compose 에서 단언한다 — 이 줄을 고치는 PR 은 그 단언도 함께 고친다.
+      BIDVECTOR_ML_SHADOW_ENABLED: "true"
+      BIDVECTOR_ML_SHADOW_ADDRESS: ml-serving:50051
     mem_limit: ${BIDVECTOR_APP_MEM_LIMIT:?BIDVECTOR_APP_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped
     logging: *bidvector-logging
@@ -59,8 +91,16 @@ services:
 
   ml-serving:
     image: bidvector/ml-serving:${BIDVECTOR_RELEASE_TAG:?}
-    # app 이 부르지 않는다(D-6A2a-6). 기본으로 띄우지 않고 이미지만 release 에 싣는다(D-7F2-1 Q-5).
-    profiles: ["ml"]
+    # M16/16E(D-1) — **기본 기동으로 돌렸다.** `profiles: ["ml"]` 한 줄이 D-7F2-1 Q-5 의 「app 이
+    # 부르지 않으므로 띄우지 않는다」였고, 16C 가 shadow 한 벌을 넣어 그 전제가 바뀌었다 — 평가 커밋
+    # run 이 가격 경로를 이 서비스에 묻는다. 로컬·CI 는 처음부터 기본 기동이었다(`compose.yaml` 에
+    # profile 이 없다) — 이 덧쓰기만 운영을 다르게 두고 있었고, 그 차이를 없앤다.
+    #
+    # **`depends_on` 을 두지 않는다**(D-2). 평가 커밋 일회 run 은 `run --rm --no-deps` 라 의존을
+    # 띄우지도 기다리지도 않고(`tools/prod-evaluation-commit.sh`), shadow 는 판정에 들어가지 않으므로
+    # (16C D-16C-1) 서빙 부재는 계수에만 남는다. 여기에 의존을 걸면 **반대 방향의 사고**가 생긴다 —
+    # ml-serving 이 healthy 로 수렴하지 못하는 동안 app 기동이 묶여, 기록 축의 장애가 운영 화면의
+    # 장애가 된다.
     mem_limit: ${BIDVECTOR_ML_MEM_LIMIT:?BIDVECTOR_ML_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped
     logging: *bidvector-logging

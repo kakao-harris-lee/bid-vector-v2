@@ -79,10 +79,11 @@ class MlCallPolicyDataTest {
     }
 
     // ---- 출하 인스턴스 값 자체를 재는 단언(M-2 관례) ----
-    // policy-values.md D-4D-7 착수 placeholder 값이 조용히 바뀌어도 이 test 가 잡는다.
+    // policy-values.md D-4D-7 이 승인한 값이 조용히 바뀌어도 이 test 가 잡는다. 그 값의 표지는
+    // M16/16E D-4 가 「placeholder」에서 「테스트 단계의 값」으로 고쳤다 — 값은 무변경이다.
 
     @Test
-    fun `ML_CALL_POLICY 값은 policy-values-md D-4D-7 착수 placeholder 와 일치한다`() {
+    fun `ML_CALL_POLICY 값은 policy-values-md D-4D-7 의 테스트 단계 값과 일치한다`() {
         val resolution = ML_CALL_POLICY.resolve(LocalDate.now())
         resolution.shouldBeInstanceOf<Resolution.Resolved<MlCallPolicyData>>()
         val data = resolution.value

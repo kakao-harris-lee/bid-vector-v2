@@ -77,7 +77,7 @@ class SampleGaugeRunner(
     private fun measure(threshold: SampleGateThreshold) {
         // **문턱 줄이 계수보다 앞이다**(cr L-8). 상한에 걸려 끊긴 run 의 journal 에도 「무엇을 읽고
         // 시작했는가」는 남아야 한다 — 뒤에 쓰면 그 run 에는 수가 한 줄도 없다. 줄 순서는 runbook
-        // §17.4 의 「먼저 표, 그다음 마지막 한 줄」과 그대로다.
+        // §18.4 의 「먼저 표, 그다음 마지막 한 줄」과 그대로다.
         log.write(thresholdLine(threshold))
         val counts = counter.count(threshold)
         weekLines(counts).forEach(log::write)

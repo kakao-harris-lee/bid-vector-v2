@@ -10,8 +10,9 @@
 # 넘어간다. 옛 볼륨의 데이터는 남은 채 새 쓰기가 다른 자리로 가므로, 왜 볼륨이 없는지 먼저 본다.
 # 쓰면 `<state>/history` 줄에 표지가 남는다.
 #
-# 순서: preflight → (apply) 반입 직전 DB 백업 → 직전 release 기록 → `up -d --wait` → 헬스
-#       (`tools/prod-health.sh`) → 현재 release 기록.
+# 순서: preflight → (apply) 반입 직전 DB 백업 → 직전 release 기록 → **막는 집합** `up -d --wait` →
+#       **기록 축** `up -d`(기다리지 않는다) → 헬스(`tools/prod-health.sh`) → 현재 release 기록.
+#       두 집합의 정본은 `tools/prod-env.sh` 의 `BIDVECTOR_PROD_{BLOCKING,REPORTING}_SERVICES` 다.
 #
 # preflight(하나라도 어긋나면 멈춘다):
 #   · env 파일 — 저장소 밖 · 권한 0600 · 키 집합 == 템플릿(`tools/prod-env-keys-check.sh --env-file`).
@@ -317,7 +318,8 @@ if [ "$APPLY" -eq 0 ]; then
     running|stopped) _plan "tools/db-backup.sh <postgres> ${STATE}/backups/<시각>-pre-${REL}" ;;
     *)               _plan "백업 없음 — ${db_line}" ;;
   esac
-  _plan "${COMPOSE[*]} up -d --wait --wait-timeout ${WAIT_TIMEOUT_S}"
+  _plan "${COMPOSE[*]} up -d --wait --wait-timeout ${WAIT_TIMEOUT_S} ${BIDVECTOR_PROD_BLOCKING_SERVICES[*]}   # 막는 집합(사용자 경로)"
+  _plan "${COMPOSE[*]} up -d ${BIDVECTOR_PROD_REPORTING_SERVICES[*]}   # 기록 축 — 기다리지 않고, 실패도 경고다"
   _plan "tools/prod-health.sh --env-file <운영 env>$([ -n "$PROJECT" ] && echo " --project ${PROJECT}")"
   _plan "previous ← ${current:-없음} · current ← ${REL}"
   echo "prod-deploy: dry-run OK — --apply 로 실행한다"
@@ -376,7 +378,20 @@ _deploy_failed() { # <문면>
   fi
   exit 1
 }
-"${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_TIMEOUT_S" || _deploy_failed "up 이 healthy 로 수렴하지 않았다"
+# M16/16E 수정 r1 — **기다리는 집합과 보고하는 집합을 가른다.** 앞 판은 `up -d --wait` 를 서비스
+# 목록 없이 불러 **기본 기동 전부**를 기다렸다. ml-serving 이 기본 기동이 된 뒤로는 그 기록 축 하나가
+# 300초 안에 수렴하지 못하면 반입이 exit 1 이고, 그러면 아래 `current`·`pending` 이 옮겨지지 않아
+# **주기 러너 전부가 선다**(「끝나지 않은 반입이 있다」 — 전제 실패 3). 사용자 화면은 새 release 로
+# 정상인데 수집·평가·relay·훑기가 멈추는 꼴이다. 운영 compose 가 `depends_on` 을 거절한 사유와 같은
+# 사고가 **반입 수용 자리로** 들어와 있었다.
+#
+# 그래서 ⓐ 사용자 경로는 **기다리고 막는다**(이 PR 전과 같은 집합) ⓑ 기록 축은 **띄우되 기다리지
+# 않고**, 그 기동 실패도 경고로 접는다. 뒤따르는 헬스도 같은 갈림을 지난다(`_prod_health_verdict`).
+"${COMPOSE[@]}" up -d --wait --wait-timeout "$WAIT_TIMEOUT_S" "${BIDVECTOR_PROD_BLOCKING_SERVICES[@]}" \
+  || _deploy_failed "사용자 경로가 healthy 로 수렴하지 않았다"
+# `--wait` 를 주지 않는다 — 이 축의 수렴은 반입의 조건이 아니다.
+"${COMPOSE[@]}" up -d "${BIDVECTOR_PROD_REPORTING_SERVICES[@]}" \
+  || echo "prod-deploy: 경고 — 기록 축(${BIDVECTOR_PROD_REPORTING_SERVICES[*]})이 뜨지 않았다. 반입은 계속한다(평가 run 은 --no-deps 라 선다 · shadow 기록만 쉰다). 사후 확인은 tools/prod-health.sh 의 「보고」 줄" >&2
 health_args=(--env-file "$ENVF")
 [ -z "$PROJECT" ] || health_args+=(--project "$PROJECT")
 ./tools/prod-health.sh "${health_args[@]}" || _deploy_failed "헬스 실패"

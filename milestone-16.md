@@ -260,7 +260,7 @@ in_scope 에 들이고 **재승격 갈래**(`--repromote` · 별 timer **15:30**
 가 개찰일에서 7일 블록으로 자르고 `min_window_rows` 가 그 창의 행 수에 걸린다). 그래서 창은 개찰 주(ISO
 주)로 자르고 출력 키가 그 축을 이름으로 말한다(`openingWeek…`). 운영자 결정 2026-12-03 「개찰 주로 확정」.
 
-구현은 **러너 하나 + 운영 래퍼 하나**다(`tools/prod-sample-gauge.sh` · runbook §17 · timer 06:10 KST,
+구현은 **러너 하나 + 운영 래퍼 하나**다(`tools/prod-sample-gauge.sh` · runbook §18 · timer 06:10 KST,
 승격 05:30 뒤). 쓰기 0 · 마이그레이션 0 · 외부 호출 0 · 실행 상태 0 이고, 표본 자격은 같은 규칙
 (`judgeEligibility`)을 **이름으로 불러** 센다(SQL 에 판정을 두지 않는다 — 16A 계열의 선례). 관문 문턱은
 사본 상수가 아니라 M8 채점이 쓰는 그 정책 파일에서 읽고, 읽지 못하면 **지어내지 않고 비-0** 이다.
@@ -300,6 +300,22 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 키 집합 등식) · `libgomp1`(학습 경로의 `OSError` — 서빙에는 영향 없음) · ML 호출 정책 placeholder 값의 처분
 (`OPEN-4D2-POLICY-VALUES` · `OPEN-M2-DEADLINE-VALUES`).
 
+**끝났다(PR #232 · 판정 SHA 는 evidence).** 결정이 선 꼴: ⓐ `profiles: ["ml"]` 를 걷고 app 에 shadow 를
+켠다 — **켜기도 주소도 운영 compose 의 리터럴**이고 운영 env 파일은 한 줄도 늘지 않는다(키 18 유지).
+**끄는 길은 env 가 아니라 PR** 이다(수정 r1 — 키로 두면 오타 한 자가 조용한 꺼짐이고 그 키가 이전
+release 로의 되돌림을 preflight 에서 막는다, 재현으로 확인) · ⓑ `depends_on` 은 **두지 않고**(평가 커밋
+일회 run 이 `run --rm --no-deps` 라 서빙 부재가 run 을 세우지 않는다 — 거동 증인은 16C 의
+`ShadowRecordingMlAnalysisTest` 의 미가용·던짐 결말 + gateway transport 매핑) **반입이 기다리는 집합도 가른다**(수정 r1 — 막는 집합은 사용자 경로 넷 ·
+기록 축은 띄우되 보고. 그러지 않으면 기록 축 하나의 미수렴이 `current`·`pending` 을 멈춰 주기 러너
+전부를 세운다) · ⓒ `libgomp1` + **이미지 안에서 실제 `import lightgbm`** 을 재는 위생 게이트 축
+(`required.imports`) · ⓓ 정책 값은 **바꾸지 않고 표지만** 고쳤다(`MlCallPolicyPreOperational.kt` —
+「placeholder」 → 「테스트 단계의 값 · 근거는 shadow 실측 뒤」)와 그 값이 wire 에 닿음을 재는 test 하나
+(`MlCallPolicyDeadlineWireTest`). **「값 무변경」은 `MlCallPolicyData` 의 7칸과 두 정책의 `source`
+문자열까지다** — r1 에서 임베딩 쪽 `source` 를 base 로 되돌렸다(그 문자열은 KDoc 이 아니라 값이고
+요청 wire 에 실린다) · ⓔ 두 OPEN 은 **닫지 않고** capability-map 에서 처분을 갱신했다
+(`OPEN-4D2-POLICY-VALUES` 는 그때 미등재였다 — 함께 들였다).
+**운영자 반입 선행 걸음은 없다**; 끄는 법과 기록 축을 내리는 법은 runbook §18.
+
 ### 16F — 채점 (관문을 넘는 날)
 
 16B 가 관문 통과를 알리면 M8 의 채점을 그대로 돌린다. 결과는 `Passed` / `Failed` / 여전히 `NotEvaluable`
@@ -315,6 +331,11 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 설정값은 세션 모델이 테스트 범위가 넓어지는 쪽으로 정하고 보고한다: 운영 전략의 감시 조건·임계치 · 후보 상한
 (2026-11-28 1000 → 3000) · 수집 창과 호출 상한의 분배. `sudo`·systemd 는 운영자가 친다. **「운영 단계」로
 바뀌면** 이 절의 값들을 전수해 다시 정한다.
+
+- **ML 호출 정책 값**(deadline 5s · 재시도 3 · backoff 200/800ms · breaker 50%/10/30s)도 이 절의 값이다
+  (16E D-4). 16E 가 값을 바꾸지 않고 **표지만** 고쳤다 — 「placeholder」가 아니라 「테스트 단계의 값」이고,
+  고칠 근거는 **켜진 shadow 가 쌓는 지연 분포**다(`OPEN-M2-DEADLINE-VALUES` · `OPEN-4D2-POLICY-VALUES`).
+  그 값이 운영 compose 에서 처음 쓰이기 시작하는 것이 16E 다.
 
 ## 리뷰 경로
 

@@ -70,6 +70,7 @@ RUNTIME_KIND="$(_policy_value runtime.kind text)"
 # kind 별 값은 그 kind 에서만 읽는다 — 다른 kind 의 정책 파일에 없는 키를 요구하면
 # `_policy_value` 가 정책 오류로 끊는다(분기 소진: 모르는 kind 는 아래 `*)` 가 잡는다).
 FORBIDDEN_PACKAGES=""
+REQUIRED_IMPORTS=""
 FORBIDDEN_EXECUTABLES=""
 REQUIRED_EXECUTABLES=""
 FORBIDDEN_DEPENDENCY_COORDINATES=""
@@ -89,6 +90,7 @@ PROBE_ENV=()
 case "$RUNTIME_KIND" in
   python-serving)
     FORBIDDEN_PACKAGES="$(_policy_value forbidden.packages list)"
+    REQUIRED_IMPORTS="$(_policy_value required.imports list)"
     # D-6C-7 — 서버는 환경 7개가 전부 있어야 뜬다(기본값 없음). 이미지에 이미 구운 정책
     # 파일 경로를 그대로 준다 — 위생 게이트 전용 부팅값이지 업무 정책 값이 아니다.
     PROBE_ENV=(
@@ -361,9 +363,11 @@ else
   fi
 fi
 
-# (3) 「금지」 판정 — 이름 대조가 아니라 **실행·산출물**에 건다. kind 로 갈라지는 유일한 절이다.
-# 요약 줄에 실을 한 줄은 `FORBIDDEN_SUMMARY` 가 든다(검사 범위가 요약에 그대로 드러나게 한다).
-FORBIDDEN_SUMMARY=""
+# (3) 「금지」·「필수」 판정 — 이름 대조가 아니라 **실행·산출물**에 건다. kind 로 갈라지는 유일한 절이다.
+# 요약 줄에 실을 한 줄은 `KIND_SUMMARY` 가 든다(검사 범위가 요약에 그대로 드러나게 한다). 이름이
+# `FORBIDDEN_SUMMARY` 였는데 M16/16E 가 **필수** 축을 더하며 내용이 금지 축만이 아니게 됐다 — 변수
+# 이름이 내용을 말하도록 바꿨다(수정 r1). 세 kind 가 같은 변수를 쓰므로 kind 쪽 이름이다.
+KIND_SUMMARY=""
 case "$RUNTIME_KIND" in
   python-serving)
     # 금지 패키지 다섯 — **실제 import 시도**(우회 (2), 5A S-1b 형태).
@@ -373,7 +377,22 @@ case "$RUNTIME_KIND" in
         fail "금지 패키지 '${pkg}' 가 이 이미지에서 import 된다"
       fi
     done
-    FORBIDDEN_SUMMARY="금지-import-검사=${#forbidden_array[@]}건"
+
+    # M16/16E D-16E-3 — **서야 하는** import. 금지 축과 같은 방법(이미지 안에서 실제 `import`)이고
+    # 방향만 반대다. `lightgbm` 이 학습 경로의 **지연** import 라 서빙·readiness 가 초록인 채로
+    # 깨져 있을 수 있어서, 그 사실을 말하는 자리가 여기밖에 없다(설치 여부로 재지 않는 사유는
+    # 정책 파일의 그 키 주석).
+    #
+    # **실패 문면에 그 자리에서 받은 사유를 싣는다** — 「import 가 안 된다」만으로는 고칠 자리가
+    # 공유 라이브러리 부재인지 패키지 부재인지 갈리지 않는다. Python 의 마지막 예외 줄 하나만
+    # 옮긴다(전문이 아니다 — traceback 은 이 게이트의 산출이 아니다).
+    IFS=',' read -r -a required_import_array <<< "$REQUIRED_IMPORTS"
+    for pkg in "${required_import_array[@]}"; do
+      import_err="$(docker run --rm --security-opt no-new-privileges --entrypoint python "$IMAGE_REF" \
+        -c "import ${pkg}" 2>&1 >/dev/null)" && continue
+      fail "필수 import '${pkg}' 가 이 이미지에서 서지 않는다: $(printf '%s' "$import_err" | sed -n '$p')"
+    done
+    KIND_SUMMARY="금지-import-검사=${#forbidden_array[@]}건 필수-import-검사=${#required_import_array[@]}건"
     ;;
   jvm-app)
     # ① 컴파일·개발 도구 부재(D-6A2a-7 ①). `--entrypoint <tool>` 로 덮어쓰는 것은 여기서
@@ -408,7 +427,7 @@ case "$RUNTIME_KIND" in
         fi
       done
     fi
-    FORBIDDEN_SUMMARY="금지-실행파일-검사=${FORBIDDEN_EXECUTABLE_COUNT}건 필수-실행파일-검사=${REQUIRED_EXECUTABLE_COUNT}건 의존layer=${DEPENDENCY_LAYER_PATH} 항목수=${DEP_LAYER_ENTRIES}(하한 ${DEPENDENCY_LAYER_MIN_ENTRIES}) 금지좌표-검사=${#coordinate_array[@]}건"
+    KIND_SUMMARY="금지-실행파일-검사=${FORBIDDEN_EXECUTABLE_COUNT}건 필수-실행파일-검사=${REQUIRED_EXECUTABLE_COUNT}건 의존layer=${DEPENDENCY_LAYER_PATH} 항목수=${DEP_LAYER_ENTRIES}(하한 ${DEPENDENCY_LAYER_MIN_ENTRIES}) 금지좌표-검사=${#coordinate_array[@]}건"
     ;;
   caddy-site)
     # ① 금지 실행 파일 — 이 kind 의 「금지」는 **빌더 누출과 베이스 교체**를 잡는 축이다. web
@@ -601,7 +620,7 @@ case "$RUNTIME_KIND" in
         fail "키·인증서 재료가 이미지에 구워져 있다: [$(printf '%s' "$KEYMAT_HITS" | tr '\n' ' ')] — 이 스택의 로컬 CA 는 실행 시 만들어지고 이미지에 구워지지 않는다"
       fi
     fi
-    FORBIDDEN_SUMMARY="금지-실행파일-검사=${FORBIDDEN_EXECUTABLE_COUNT}건 필수-실행파일-검사=${REQUIRED_EXECUTABLE_COUNT}건 내용경로=${CONTENT_PATH} 파일수=${CONTENT_ENTRIES}(하한 ${CONTENT_MIN_ENTRIES}) 필수내용-검사=${#required_content_array[@]}건 금지내용-검사=${#forbidden_content_array[@]}건 키재료-대상=${KEYMAT_ENTRIES}(하한 ${KEYMAT_MIN_ENTRIES})·링크포함${KEYMAT_ALL_CANDIDATES} 키재료-이름패턴=${#keymat_pattern_array[@]}건 키재료-제외=${#keymat_exclude_array[@]}건(등식 고정) 키재료-내용축=읽음${KEYMAT_CONTENT_SCANNED}건(하한 ${KEYMAT_CONTENT_MIN_SCANNED})·못읽음0"
+    KIND_SUMMARY="금지-실행파일-검사=${FORBIDDEN_EXECUTABLE_COUNT}건 필수-실행파일-검사=${REQUIRED_EXECUTABLE_COUNT}건 내용경로=${CONTENT_PATH} 파일수=${CONTENT_ENTRIES}(하한 ${CONTENT_MIN_ENTRIES}) 필수내용-검사=${#required_content_array[@]}건 금지내용-검사=${#forbidden_content_array[@]}건 키재료-대상=${KEYMAT_ENTRIES}(하한 ${KEYMAT_MIN_ENTRIES})·링크포함${KEYMAT_ALL_CANDIDATES} 키재료-이름패턴=${#keymat_pattern_array[@]}건 키재료-제외=${#keymat_exclude_array[@]}건(등식 고정) 키재료-내용축=읽음${KEYMAT_CONTENT_SCANNED}건(하한 ${KEYMAT_CONTENT_MIN_SCANNED})·못읽음0"
     ;;
   *)
     echo "알 수 없는 runtime.kind '${RUNTIME_KIND}'(스크립트 결함 — 위 분기와 여기가 어긋났다)" >&2
@@ -619,7 +638,7 @@ _check_at_most "이미지 크기" "$IMAGE_SIZE_BYTES" "$SIZE_CAP_BYTES"
 
 echo "-- 실측 요약 --"
 echo "정책=${POLICY_FILE} runtime.kind=${RUNTIME_KIND}"
-echo "${FORBIDDEN_SUMMARY}"
+echo "${KIND_SUMMARY}"
 echo "Config.User=${CONFIG_USER} 실프로세스-uid전체=[${RUNTIME_UIDS_SUMMARY}] base-label(보조)=${BASE_LABEL}"
 echo "base-layer-접두-일치=${base_layer_prefix_ok}"
 echo "size_bytes=${IMAGE_SIZE_BYTES} cap_bytes=${SIZE_CAP_BYTES}"

@@ -9,9 +9,10 @@ import java.math.BigDecimal
  * **다른 값 슬롯**을 둔다. 예측과 임베딩은 호출 성격이 다르다(후보마다 텍스트 하나,
  * 순차) — deadline·재시도·backoff·breaker 는 착수 값을 4D-1 과 같게 두고
  * `OPEN-4D2-POLICY-VALUES`로 실측 갱신을 연다. 그 넷의 리터럴은
- * `placeholderMlCallPolicy`(`MlCallPolicyPlaceholder.kt`, cpd 블록 2)를 공유한다 — 정본은
+ * `preOperationalMlCallPolicy`(`MlCallPolicyPreOperational.kt`, cpd 블록 2)를 공유한다 — 정본은
  * 이 코드가 아니라 `reports/evidence/m4/4d2/policy-values.md`가 될 것이나 사용자 승인
- * 전까지는 이 팩토리 호출이 유일한 근거다.
+ * 전까지는 이 팩토리 호출이 유일한 근거다. 그 값들의 표지는 M16/16E D-4 가 「placeholder」에서
+ * 「테스트 단계의 값 · 근거는 shadow 실측 뒤」로 고쳤다(값은 무변경 — 그 팩토리의 KDoc).
  *
  * **`featureSchemaVersion`은 위 넷과 다른 축이다** — 이 필드는
  * 「텍스트 합성 규약의 version」이라 `embedding.proto`가 뜻을 정하고 주인은
@@ -26,6 +27,11 @@ import java.math.BigDecimal
  */
 val EMBEDDING_CALL_POLICY: EffectiveDatedPolicy<MlCallPolicyData> =
     EffectiveDatedPolicy(
+        // **이 문자열은 KDoc 이 아니라 값이다 — 건드리지 않는다**(16E 수정 r1). `resolveMlCallPolicy`
+        // 가 이것으로 `versionLabel` 을 만들고 그 라벨이 `mapEmbedRequest` →
+        // `setDeadlinePolicyVersion` 으로 **요청 wire 에 실린다**(경로를 코드로 끝까지 따라가 확인했다).
+        // 16E 가 한 번 「테스트 단계의 값」으로 고쳤다가 되돌렸다 — 표지 갱신은 위 KDoc 에만 둔다
+        // (거기는 어디에도 닿지 않는다). 그래서 D-4 「값 무변경」이 이 축에서도 글자대로 참이다.
         source =
             "OPEN-4D2-POLICY-VALUES — deadline·재시도·backoff·breaker는 착수 placeholder" +
                 "(4D-1 ML_CALL_POLICY 와 같은 값). featureSchemaVersion 은 별도 축" +
@@ -33,7 +39,7 @@ val EMBEDDING_CALL_POLICY: EffectiveDatedPolicy<MlCallPolicyData> =
         entries =
             listOf(
                 EffectiveFrom.Initial to
-                    placeholderMlCallPolicy(featureSchemaVersion = "text-synthesis-v1"),
+                    preOperationalMlCallPolicy(featureSchemaVersion = "text-synthesis-v1"),
             ),
     )
 

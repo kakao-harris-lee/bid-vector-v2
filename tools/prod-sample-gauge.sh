@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M16/16B — 운영 스택에서 **표본 충족 계기판 일회 러너**를 한 번 돌린다(runbook §17).
+# M16/16B — 운영 스택에서 **표본 충족 계기판 일회 러너**를 한 번 돌린다(runbook §18).
 #
 #     ./tools/prod-sample-gauge.sh --env-file <운영 env> --state-dir <디렉터리> [--project <이름>]
 #
@@ -68,7 +68,7 @@ POLICY_FILE="${BIDVECTOR_PROD_REPO_ROOT}/ml-engine/policy/${POLICY_VERSION}.yaml
 [ -r "$POLICY_FILE" ] \
   || _die "출하 판 ${POLICY_VERSION} 의 정책 파일을 읽지 못했다(ml-engine/policy/${POLICY_VERSION}.yaml) — 판과 파일이 어긋났다" 3
 
-_prod_jvm_env_log_free || _die "${_PROD_HTTPCLIENT_LOG_ERR}(runbook §17)" 3
+_prod_jvm_env_log_free || _die "${_PROD_HTTPCLIENT_LOG_ERR}(runbook §18)" 3
 _prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
 
 # 잠금 둘과 **미룸(4) ↔ 전제 실패(3) 의 갈림**도 공유 술어가 진다.
@@ -90,7 +90,7 @@ _prod_oneoff_name_free "$ONEOFF_NAME" || _die "$_PROD_ONEOFF_NAME_ERR" 3
 # **host 여력은 마지막 전제다 — 자리를 잡은 뒤에 잰다**(승격 래퍼와 같은 사유). 문턱은 상수가 아니라
 # **이 run 이 쓰는 한도의 함수**이고, 읽는 자리(`BIDVECTOR_MEMINFO`)와 두 비교는 공유 술어가 진다.
 _prod_host_headroom "$(( GAUGE_HOST_APP_MEM_MB + GAUGE_HOST_HEADROOM_MB ))" "$GAUGE_HOST_SWAPFREE_MIN_MB" \
-  || _die "${_PROD_HEADROOM_ERR}(runbook §17)" 3
+  || _die "${_PROD_HEADROOM_ERR}(runbook §18)" 3
 
 _meminfo_note=""
 [ "${BIDVECTOR_MEMINFO:-/proc/meminfo}" = /proc/meminfo ] \
@@ -130,7 +130,7 @@ _gauge_report_failed() {
 }
 
 _gauge_report_unknown() {
-  echo "sample-gauge: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 계기판은 0·1 만 낸다. 'docker run' 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n · cgroup OOM(137)이 여기 온다. **쓰기 0** 이므로 되돌릴 것은 없다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §17 의 표)" >&2
+  echo "sample-gauge: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 계기판은 0·1 만 낸다. 'docker run' 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n · cgroup OOM(137)이 여기 온다. **쓰기 0** 이므로 되돌릴 것은 없다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §18 의 표)" >&2
 }
 
 case "$rc" in
