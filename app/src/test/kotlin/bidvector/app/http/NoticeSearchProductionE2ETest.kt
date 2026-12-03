@@ -32,14 +32,11 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.resttestclient.TestRestTemplate
-import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
-import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
@@ -61,16 +58,17 @@ private val TEST_RELEASE_ID = ReleaseIdentifier(TEST_RELEASE_LABEL)
  */
 class NoticeSearchProductionE2ETest {
     companion object {
-        private const val POSTGRES_IMAGE = "postgres:16.4"
         private const val TEST_CREDENTIAL_VALUE = "notice-search-e2e-test-fixture-credential"
 
-        private val postgres: PostgreSQLContainer =
-            PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withDatabaseName("bidvector_notice_search_e2e_test")
-                .withUsername("bidvector_admin")
-                .withPassword("bidvector_test_only")
-                .also { it.start() }
+        private val fixture =
+            ProductionApplicationTestSupport(
+                databaseName = "bidvector_notice_search_e2e_test",
+                credentialValue = TEST_CREDENTIAL_VALUE,
+                releaseLabel = TEST_RELEASE_LABEL,
+                candidateCap = "100",
+            )
 
+        private val postgres = fixture.postgres
         private lateinit var context: ConfigurableApplicationContext
         private var port: Int = 0
 
@@ -78,30 +76,17 @@ class NoticeSearchProductionE2ETest {
         @BeforeAll
         fun boot() {
             context =
-                SpringApplicationBuilder(BidVectorApplication::class.java)
-                    .properties(
-                        PRODUCTION_DISPATCH_PROPERTIES +
-                            mapOf(
-                                "server.port" to "0",
-                                "bidvector.persistence.jdbc-url" to postgres.jdbcUrl,
-                                // M9/OPS-10 — `bidvector.release.sha` 는 기본값이 없다(`ReleaseWiring`).
-                                // 값을 주지 않으면 출하 조립이 바인딩 실패로 뜨지 않는다.
-                                "bidvector.release.sha" to TEST_RELEASE_LABEL,
-                                "bidvector.persistence.username" to postgres.username,
-                                "bidvector.persistence.credential" to postgres.password,
-                                "operator.credential.value" to TEST_CREDENTIAL_VALUE,
-                                "bidvector.evaluation.candidate-cap" to "100",
-                            ),
-                    ).run()
-            port = (context as ServletWebServerApplicationContext).webServer?.port ?: error("web server가 뜨지 않았다")
+                fixture.boot(
+                    builder =
+                        SpringApplicationBuilder(BidVectorApplication::class.java)
+                            .properties(PRODUCTION_DISPATCH_PROPERTIES),
+                )
+            port = fixture.port
         }
 
         @JvmStatic
         @AfterAll
-        fun shutdown() {
-            context.close()
-            postgres.stop()
-        }
+        fun shutdown() = fixture.shutdown()
     }
 
     private val restTemplate: TestRestTemplate = TestRestTemplate()

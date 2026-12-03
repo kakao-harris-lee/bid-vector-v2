@@ -135,7 +135,6 @@ const FILTER_CHIPS = [
   },
 ] as const satisfies readonly ChipAxis[];
 
-/** 적는 방법 → 입력 속성. 표가 한 자리라 칸마다 속성이 갈리지 않는다. */
 /**
  * **수출한다**(M14/14F r1 · cr r1 LOW): 호출부가 펼치지 않고 손으로 적게 된 뒤로, 이 표가
  * 자랄 때 호출부가 뒤처져도 아무도 붉지 않는 틈이 생겼다 — 짝 test 가 **표의 칸 전수**가

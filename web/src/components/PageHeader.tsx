@@ -1,25 +1,11 @@
 import type { ReactNode } from 'react';
 
-/**
- * 안쪽 자리의 표지 — 바깥 표지가 없으면 안쪽도 없다(장식 자리에 쓸 수 있어야 한다).
- *
- * **왜 자리마다 표지인가**: 「없으면 그리지 않는다」를 글자로만 재면 **빈 노드를 늘 그리는
- * 변이가 지나간다**(이 컴포넌트의 변이 실측 — 빈 `<p>` 의 `textContent` 는 빈 글자라 제목만
- * 남은 글자와 같다). 자리의 **존재**를 재야 그 변이가 붉는다.
- */
 const slotTestId = (testId: string | undefined, slot: string): string | undefined =>
   testId === undefined ? undefined : `${testId}-${slot}`;
 
 /**
- * **빈 자리로 읽히는 노드인가**(cr L-1 의 구멍을 `ReactNode` 로 넓힌 뒤에도 닫아 둔다).
- *
- * 없음·참/거짓은 React 가 아무것도 그리지 않는 값이고, 공백뿐인 글자는 **글자로는 비어 있다**.
- * **숫자는 비어 있지 않다** — `0` 은 값이고 그려야 한다(0 을 빈 값으로 접으면 「없다」와 「0 이다」가
- * 같은 얼굴이 되는데, 그것이 이 slice 가 없애려는 바로 그 혼동이다). 배열은 그 안이 전부 비어
- * 있을 때만 비었다.
- *
- * **알려진 제한**: 요소(`<></>` 처럼 비어 있는 조각)는 그려 봐야 비었는지 알 수 있어 여기서
- * 가리지 못한다 — 그 꼴은 호출부의 실수이고 이 술어가 잡는 범위 밖이다.
+ * React가 그리지 않는 값과 공백 문자열을 빈 노드로 본다. 숫자 0은 값이며,
+ * 배열은 모든 원소가 빌 때만 비었다. 빈 React 요소는 렌더링 없이 판별할 수 없다.
  */
 function isBlankNode(node: ReactNode): boolean {
   if (node === undefined || node === null || typeof node === 'boolean') {
@@ -79,9 +65,6 @@ export function PageHeader({
   return (
     <div data-testid={testId} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
       <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-        {/* **제목도 자기 자리의 표지를 든다**(M14/14C · additive). 바깥 상자의 표지로는 제목을
-            집을 수 없다 — 그 글자에 요약과 행동이 섞여, 제목을 **정확 일치**로 재는 자리가
-            그것을 쓸 수 없다. 요약·행동과 같은 규율이다. */}
         <h2 data-testid={slotTestId(testId, 'title')} className="text-xl font-bold tracking-tight">
           {title}
         </h2>

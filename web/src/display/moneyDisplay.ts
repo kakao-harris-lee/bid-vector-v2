@@ -113,12 +113,7 @@ export interface CurrencyUnit {
 }
 
 /**
- * 금액 글자의 단위를 내는 **한 자리**(r1 v L-2 · cr L-4). 앞 판은 `noticeDisplay` 와
- * `editSessionDisplay` 가 각자 삼항으로 `'원'` 과 원문 코드를 갈랐다 — 통화 축을 표로 세운
- * slice 안에서 **같은 축의 두 번째 분기**가 남은 꼴이었다.
- *
- * 통화를 **선언하지 않은** 값은 원으로 본다: 이 도메인의 통화는 하나이고(`Currency.KRW`) 금액
- * 칸은 원 단위 정수다(계약). 표 밖 코드는 지어내지 않고 **그대로** 보인다.
+ * 통화가 없으면 계약상 유일한 통화인 원으로 본다. 표에 없는 코드는 원문을 유지한다.
  */
 export function currencyUnitOf(token: string | null | undefined): CurrencyUnit {
   if (token === null || token === undefined) {
@@ -187,10 +182,7 @@ export function koreanAmountTextOf(won: number): string | null {
  */
 const COMPACT_FRACTION_SCALE = 100;
 
-/**
- * 버린 자리가 있다는 **표지**. 압축 꼴의 핵심이 이 글자다 — 이 꼴은 자리를 일부러 버리므로,
- * 버렸다는 사실을 말하지 않으면 운영자가 그 수를 금액 그 자체로 읽는다.
- */
+/** 절삭한 자리가 있음을 운영자에게 드러내는 표지. */
 const APPROXIMATE_MARK = '약 ';
 
 /**

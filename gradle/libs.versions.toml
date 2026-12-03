@@ -213,11 +213,9 @@ resilience4j-kotlin = { module = "io.github.resilience4j:resilience4j-kotlin", v
 resilience4j-circuitbreaker = { module = "io.github.resilience4j:resilience4j-circuitbreaker", version.ref = "resilience4j" }
 resilience4j-timelimiter = { module = "io.github.resilience4j:resilience4j-timelimiter", version.ref = "resilience4j" }
 
-# M3/3C D-3C-2 — networknt json-schema-validator 는 Jackson(`com.fasterxml.jackson.databind`)
-# 을 전이로 끌어온다. 별도 jackson 좌표를 이 카탈로그에 더하지 않는다(측정된 필요 없음,
-# adapters 는 domain 이 아니라 `group.forbidden`(jackson) 대상이 아니다 — 3B `KonepsJson.kt`
-# 의 자체 파서는 domain 원칙의 **자발적** 적용이었을 뿐, 이 slice 는 운영자 승인(D-3C-2)에
-# 따라 networknt 를 쓴다).
+# networknt json-schema-validator 가 끌어오는 Jackson을 KONEPS·snapshot·LLM JSON에도
+# 재사용한다. adapters 는 domain 의 `group.forbidden`(jackson) 대상이 아니므로 별도 좌표를
+# 더하지 않고 기존 전이 의존을 쓴다.
 json-schema-validator = { module = "com.networknt:json-schema-validator", version.ref = "json-schema-validator" }
 pdfbox = { module = "org.apache.pdfbox:pdfbox", version.ref = "pdfbox" }
 bcrypt = { module = "at.favre.lib:bcrypt", version.ref = "bcrypt" }

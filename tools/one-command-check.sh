@@ -31,6 +31,16 @@ _step "Kotlin — ./gradlew --no-daemon check"
 _step "Kotlin — ./gradlew --no-daemon qualityBaseline"
 ./gradlew --no-daemon qualityBaseline
 
+# cr-shell H-1 — ci.yml `check` job 의 「다언어 중복 증가 방지」 step. CI 전용 네 부류
+# (체크아웃·툴체인 설치·브라우저 apt·아티팩트 업로드)가 아니므로 빼지 않는다 — 빼면 로컬
+# acceptance 가 이 게이트를 **영원히 돌리지 않고**, 중복 증가는 PR 의 CI 에서 처음 붉는다
+# (F-6 과 같은 결함). ci.yml 에서는 이 자리에 setup-python·setup-uv 가 끼지만 그 둘이 CI 전용이다.
+#
+# 앞 `./gradlew --no-daemon check` 가 남긴 `*/build/reports/cpd/*-observed.xml` 을 입력으로
+# 읽으므로 **그 step 뒤여야 한다**. 단독 실행은 `reports=[]` 로 exit 2 다(fail-closed).
+_step "다언어 중복 증가 방지 — python3 tools/duplication-ratchet.py"
+python3 tools/duplication-ratchet.py
+
 # ---- Python(ml-engine job, working-directory: ml-engine) ----
 cd "$REPO_ROOT/ml-engine"
 
