@@ -1,6 +1,5 @@
 package bidvector.adapters.evaluation
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.procurement.DrawNumberObservation
@@ -8,7 +7,6 @@ import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.OpeningRankOneOutcome
 import bidvector.procurement.OpeningResult
-import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.NoticeRound
