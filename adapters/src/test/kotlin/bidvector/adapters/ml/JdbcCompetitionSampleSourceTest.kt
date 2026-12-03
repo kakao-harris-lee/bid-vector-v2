@@ -3,6 +3,9 @@ package bidvector.adapters.ml
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.eligibleOpeningResult
+import bidvector.adapters.persistence.minimalNoticeCollected
+import bidvector.adapters.persistence.noticeKeyObservation
 import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.BusinessCategory
 import bidvector.procurement.CategoryCode
@@ -76,31 +79,9 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         id: NoticeId,
         categoryCode: String,
     ) {
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                asOf,
-            )
+        val observation = noticeKeyObservation(id, asOf)
         val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = BusinessCategory(CategoryCode.of(categoryCode), CategoryLabel("공사")),
-                baseAmount =
-                    ResolvedBaseAmount.Direct.of(
-                        1_000_000_000L,
-                        Currency.KRW,
-                        VatTreatment.INCLUSIVE,
-                        Provenance.Published(id.round),
-                    ),
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
+        val command = minimalNoticeCollected(id, observation, categoryCode)
         JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
     }
 
@@ -110,30 +91,7 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         actualOpeningAt: Instant?,
     ) {
         val observedAt = asOf.minusSeconds(1)
-        val rows =
-            (1..15).map { n ->
-                OpeningReservePriceRow(
-                    sequenceNumber = n.toString().padStart(3, '0'),
-                    baseReservePrice = ReservePriceCandidateAmount(900_000_000L + n, Currency.KRW),
-                    isDrawn = false,
-                    observedAt = observedAt,
-                )
-            }
-        val result =
-            OpeningResult(
-                noticeId = id,
-                winningRate = Rate.ofFraction(BigDecimal("0.9200")),
-                derivedBaseAmount = null,
-                observedAt = observedAt,
-                actualOpeningAt = actualOpeningAt,
-                reservePrices = rows,
-                openingRankOne =
-                    OpeningRankOneOutcome.Determined(
-                        OpeningRankOneBid("표본업체", null, Rate.ofFraction(BigDecimal("0.9200"))),
-                        observedAt,
-                    ),
-                drawNumbers = DrawNumberObservation.Verified(setOf(1, 5, 9, 14), observedAt),
-            )
+        val result = eligibleOpeningResult(id, observedAt, actualOpeningAt)
         JdbcOpeningResultRepository(dataSource()).persist(result, appendRaw(observedAt))
     }
 

@@ -3,6 +3,8 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.minimalNoticeCollected
+import bidvector.adapters.persistence.noticeKeyObservation
 import bidvector.procurement.BusinessCategory
 import bidvector.procurement.CategoryCode
 import bidvector.procurement.CategoryLabel
@@ -99,32 +101,10 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
     }
 
     private fun seedNotice(id: NoticeId) {
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                OBSERVED_AT,
-            )
+        val observation = noticeKeyObservation(id, OBSERVED_AT)
         val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = BusinessCategory(CategoryCode.of("A01"), CategoryLabel("공사")),
-                baseAmount =
-                    ResolvedBaseAmount.Direct.of(
-                        1_000_000_000L,
-                        Currency.KRW,
-                        VatTreatment.INCLUSIVE,
-                        Provenance.Published(id.round),
-                    ),
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(minimalNoticeCollected(id, observation), key) shouldBe
+            PersistOutcome.Inserted
     }
 
     private fun seedOpening(id: NoticeId) {

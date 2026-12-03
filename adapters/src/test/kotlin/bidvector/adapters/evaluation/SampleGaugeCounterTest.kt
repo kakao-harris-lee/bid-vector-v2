@@ -1,37 +1,24 @@
 package bidvector.adapters.evaluation
 
-import bidvector.procurement.BusinessCategory
+import bidvector.adapters.persistence.ELIGIBLE_RESERVE_PRICE_ROWS
+import bidvector.adapters.persistence.eligibleOpeningResult
+import bidvector.adapters.persistence.minimalNoticeCollected
+import bidvector.adapters.persistence.noticeKeyObservation
+import bidvector.adapters.persistence.reservePriceRows
 import bidvector.procurement.BusinessDivision
-import bidvector.procurement.CategoryCode
-import bidvector.procurement.CategoryLabel
-import bidvector.procurement.DrawNumberObservation
 import bidvector.procurement.Notice
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeReader
-import bidvector.procurement.OpeningRankOneBid
-import bidvector.procurement.OpeningRankOneOutcome
-import bidvector.procurement.OpeningReservePriceRow
 import bidvector.procurement.OpeningResult
 import bidvector.procurement.OpeningResultReader
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.ReservePriceCandidateAmount
-import bidvector.procurement.ResolvedBaseAmount
-import bidvector.procurement.SourceEndpoint
-import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.NoticeRound
-import bidvector.sharedkernel.Provenance
-import bidvector.sharedkernel.Rate
-import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.DivisionAxis
 import bidvector.workflow.evaluation.OpeningWeek
 import bidvector.workflow.evaluation.SampleExclusionReason
 import bidvector.workflow.evaluation.SampleGateThreshold
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.math.BigDecimal
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -39,7 +26,6 @@ import java.time.ZoneOffset
 
 private val NOW: Instant = Instant.parse("2026-11-20T00:00:00Z")
 private val GATE = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3)
-private const val EXPECTED_RESERVE_ROWS = 15
 
 /**
  * [SampleGaugeCounter] — 승격 행마다 **표본 자격 규칙 자신**을 부르는지, 복원이 비는 두 갈래를
@@ -113,7 +99,7 @@ class SampleGaugeCounterTest {
                     ),
                 openings =
                     mapOf(
-                        shortRows to opening(reserveRows = EXPECTED_RESERVE_ROWS - 1),
+                        shortRows to opening(reserveRows = ELIGIBLE_RESERVE_PRICE_ROWS - 1),
                         noBaseAmount to opening(),
                     ),
             )
@@ -165,62 +151,27 @@ class SampleGaugeCounterTest {
         baseAmountWon: Long? = 1_000_000_000L,
     ): Notice {
         val id = idOf("GAUGE-NOTICE-000")
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                NOW,
-            )
         return Notice.collected(
-            NoticeCollected(
-                id = id,
-                businessCategory = categoryCode?.let { BusinessCategory(CategoryCode.of(it), CategoryLabel("공사")) },
-                businessDivision = division,
-                baseAmount =
-                    baseAmountWon?.let {
-                        ResolvedBaseAmount.Direct.of(
-                            it,
-                            Currency.KRW,
-                            VatTreatment.INCLUSIVE,
-                            Provenance.Published(id.round),
-                        )
-                    },
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
+            minimalNoticeCollected(
+                id,
+                noticeKeyObservation(id, NOW),
+                categoryCode = categoryCode,
+                baseAmountWon = baseAmountWon,
+                division = division,
             ),
         )
     }
 
     private fun opening(
         actualOpeningAt: Instant = Instant.parse("2026-11-02T01:00:00Z"),
-        reserveRows: Int = EXPECTED_RESERVE_ROWS,
+        reserveRows: Int = ELIGIBLE_RESERVE_PRICE_ROWS,
     ): OpeningResult {
         val observedAt = NOW.minusSeconds(1)
-        return OpeningResult(
-            noticeId = idOf("GAUGE-NOTICE-000"),
-            winningRate = Rate.ofFraction(BigDecimal("0.9200")),
-            derivedBaseAmount = null,
-            observedAt = observedAt,
-            actualOpeningAt = actualOpeningAt,
-            reservePrices =
-                (1..reserveRows).map { n ->
-                    OpeningReservePriceRow(
-                        sequenceNumber = n.toString().padStart(3, '0'),
-                        baseReservePrice = ReservePriceCandidateAmount(900_000_000L + n, Currency.KRW),
-                        isDrawn = false,
-                        observedAt = observedAt,
-                    )
-                },
-            openingRankOne =
-                OpeningRankOneOutcome.Determined(
-                    OpeningRankOneBid("표본업체", null, Rate.ofFraction(BigDecimal("0.9200"))),
-                    observedAt,
-                ),
-            drawNumbers = DrawNumberObservation.Verified(setOf(1, 5, 9, 14), observedAt),
+        return eligibleOpeningResult(
+            idOf("GAUGE-NOTICE-000"),
+            observedAt,
+            actualOpeningAt,
+            reservePriceRows(observedAt, reserveRows),
         )
     }
 }

@@ -35,7 +35,6 @@ cd "$REPO_ROOT"
 . "$REPO_ROOT/tools/prod-env.sh"
 
 _die() { echo "prod-sample-gauge: $1" >&2; exit "${2:-3}"; }
-_need() { [ "$#" -ge 2 ] || _die "$1 에 값이 없다 — 플래그 뒤에 값을 둔다" 3; }
 
 GAUGE_POLICY_IN_CONTAINER=/policy/strategy-backtest.yaml
 GAUGE_POLICY_SHIPPED_SOURCE=ml-engine/src/ml_engine/evaluation/backtest/policy.py
@@ -48,17 +47,11 @@ GAUGE_HOST_APP_MEM_MB=2048
 GAUGE_HOST_HEADROOM_MB=2048
 GAUGE_HOST_SWAPFREE_MIN_MB=2000
 
-ENVF="" STATE="" PROJECT=""
-while [ "$#" -gt 0 ]; do
-  case "$1" in
-    --env-file) _need "$@"; ENVF="$2"; shift 2 ;;
-    --state-dir) _need "$@"; STATE="$2"; shift 2 ;;
-    --project) _need "$@"; PROJECT="$2"; shift 2 ;;
-    *) _die "알 수 없는 인자: $1" 3 ;;
-  esac
-done
-_usage="사용법: $0 --env-file <운영 env> --state-dir <디렉터리> [--project <이름>]"
-[ -n "$ENVF" ] && [ -n "$STATE" ] || _die "$_usage" 3
+# 플래그 셋은 공유 술어가 읽는다(사본 금지) — 값 없는 플래그와 모르는 플래그를 그 안에서 가른다.
+_prod_common_args "$@" || _die "$_PROD_ARG_ERR" 3
+ENVF="$_PROD_ARG_ENVF" STATE="$_PROD_ARG_STATE" PROJECT="$_PROD_ARG_PROJECT"
+[ -n "$ENVF" ] && [ -n "$STATE" ] \
+  || _die "사용법: $0 --env-file <운영 env> --state-dir <디렉터리> [--project <이름>]" 3
 [ -r "$ENVF" ] || _die "운영 env 파일을 읽지 못했다: $ENVF" 3
 
 # ── 문턱의 원천 — 엔진이 출하하는 판에서 **유도한다** ────────────────────────────
@@ -78,10 +71,9 @@ POLICY_FILE="${BIDVECTOR_PROD_REPO_ROOT}/ml-engine/policy/${POLICY_VERSION}.yaml
 _prod_jvm_env_log_free || _die "${_PROD_HTTPCLIENT_LOG_ERR}(runbook §16)" 3
 _prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
 
-_deferred_or_precondition() { [ -n "${_PROD_LOCK_BUSY:-}" ] && echo 4 || echo 3; }
-PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
-_prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
-_prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
+# 잠금 둘과 **미룸(4) ↔ 전제 실패(3) 의 갈림**도 공유 술어가 진다.
+_prod_stack_locks "$STATE" "$PROJECT" || _die "$_PROD_LOCK_ERR" "$_PROD_LOCK_EXIT"
+PROJ_FOR_LOCK="$_PROD_LOCK_PROJECT"
 
 # **release 전제는 공유 술어 하나다**(PR #230 이 그 묶음을 `tools/prod-env.sh` 로 뽑았다) — 반입 기록 ·
 # 끝나지 않은 반입 · manifest · 이미지 ID · **반입 트리 == 그 release 의 커밋** · compose 해석과 설정
@@ -93,27 +85,16 @@ COMPOSE=("${_PROD_RELEASE_COMPOSE[@]}")
 PROJ="$_PROD_RELEASE_PROJECT"
 
 ONEOFF_NAME="${PROJ}-app-run-sample-gauge"
-clash="$(docker ps -aq --filter "name=^${ONEOFF_NAME}$" 2>/dev/null)" \
-  || _die "일회 컨테이너 이름 충돌을 세지 못했다(docker ps 실패) — 판정 불가" 3
-[ -z "$clash" ] \
-  || _die "일회 컨테이너 이름 ${ONEOFF_NAME} 를 이미 다른 컨테이너가 쓰고 있다 — 'docker ps -a --filter name=^${ONEOFF_NAME}\$' 로 보고 치운 뒤 다시" 3
+_prod_oneoff_name_free "$ONEOFF_NAME" || _die "$_PROD_ONEOFF_NAME_ERR" 3
 
-# **host 여력은 마지막 전제다 — 자리를 잡은 뒤에 잰다**(승격 래퍼와 같은 사유). 읽는 자리를 인자로
-# 빼는 것도 같은 사유다(가드가 거절 갈래를 재려면 host 상태에 기대지 않아야 한다).
-BIDVECTOR_MEMINFO="${BIDVECTOR_MEMINFO:-/proc/meminfo}"
-[ -r "$BIDVECTOR_MEMINFO" ] \
-  || _die "메모리 정보를 읽지 못했다: ${BIDVECTOR_MEMINFO} — host 여력을 판정할 수 없다" 3
-_avail_mb="$(awk '/^MemAvailable:/ {print int($2/1024)}' "$BIDVECTOR_MEMINFO")"
-_swapfree_mb="$(awk '/^SwapFree:/ {print int($2/1024)}' "$BIDVECTOR_MEMINFO")"
-_floor_mb=$(( GAUGE_HOST_APP_MEM_MB + GAUGE_HOST_HEADROOM_MB ))
-[ "${_avail_mb:-0}" -ge "$_floor_mb" ] \
-  || _die "available 메모리가 ${_floor_mb}MB 미만이다(${_avail_mb}MB) — 이 host 는 earlyoom 이 java 를 먼저 죽인 기록이 있다. 기다린 뒤 다시(runbook §16)" 3
-[ "${_swapfree_mb:-0}" -ge "$GAUGE_HOST_SWAPFREE_MIN_MB" ] \
-  || _die "swap 여유가 ${GAUGE_HOST_SWAPFREE_MIN_MB}MB 미만이다(${_swapfree_mb}MB) — 기다린 뒤 다시(runbook §16)" 3
-unset _avail_mb _swapfree_mb _floor_mb
+# **host 여력은 마지막 전제다 — 자리를 잡은 뒤에 잰다**(승격 래퍼와 같은 사유). 문턱은 상수가 아니라
+# **이 run 이 쓰는 한도의 함수**이고, 읽는 자리(`BIDVECTOR_MEMINFO`)와 두 비교는 공유 술어가 진다.
+_prod_host_headroom "$(( GAUGE_HOST_APP_MEM_MB + GAUGE_HOST_HEADROOM_MB ))" "$GAUGE_HOST_SWAPFREE_MIN_MB" \
+  || _die "${_PROD_HEADROOM_ERR}(runbook §16)" 3
 
 _meminfo_note=""
-[ "$BIDVECTOR_MEMINFO" = /proc/meminfo ] || _meminfo_note=" · meminfo ${BIDVECTOR_MEMINFO}(기본이 아니다)"
+[ "${BIDVECTOR_MEMINFO:-/proc/meminfo}" = /proc/meminfo ] \
+  || _meminfo_note=" · meminfo ${BIDVECTOR_MEMINFO}(기본이 아니다)"
 echo "sample-gauge: release ${rel} · 프로젝트 ${PROJ} · 문턱 ${POLICY_VERSION} · 쓰기 0${_meminfo_note}"
 
 _gauge_on_signal() {
