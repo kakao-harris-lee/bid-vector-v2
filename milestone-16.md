@@ -228,15 +228,21 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 키 집합 등식) · `libgomp1`(학습 경로의 `OSError` — 서빙에는 영향 없음) · ML 호출 정책 placeholder 값의 처분
 (`OPEN-4D2-POLICY-VALUES` · `OPEN-M2-DEADLINE-VALUES`).
 
-**끝났다(PR 미정 · 판정 SHA 는 evidence).** 네 결정이 선 꼴: ⓐ `profiles: ["ml"]` 를 걷고 app 에 shadow 를
-켠다(끄는 길은 운영 env 키 하나 `BIDVECTOR_APP_ML_SHADOW_ENABLED`, 주소는 운영 compose 의 리터럴) ·
-ⓑ `depends_on` 은 **두지 않는다**(평가 커밋 일회 run 이 `run --rm --no-deps` 라 서빙 부재가 run 을
-세우지 않는다 — 거동 증인은 16C 의 `ShadowCommitRunCarriageTest`) · ⓒ `libgomp1` + **이미지 안에서 실제
-`import lightgbm`** 을 재는 위생 게이트 축(`required.imports`) · ⓓ 정책 값은 **바꾸지 않고 표지만** 고쳤다
-(`MlCallPolicyPreOperational.kt` — 「placeholder」 → 「테스트 단계의 값 · 근거는 shadow 실측 뒤」)와
-그 값이 wire 에 닿음을 재는 test 하나(`MlCallPolicyDeadlineWireTest`). 두 OPEN 은 **닫지 않고**
-capability-map 에서 처분을 갱신했다(`OPEN-4D2-POLICY-VALUES` 는 그때 미등재였다 — 함께 들였다).
-운영자 선행 걸음(env 키 한 줄)과 끄는 법은 runbook §3·§16.
+**끝났다(PR #232 · 판정 SHA 는 evidence).** 결정이 선 꼴: ⓐ `profiles: ["ml"]` 를 걷고 app 에 shadow 를
+켠다 — **켜기도 주소도 운영 compose 의 리터럴**이고 운영 env 파일은 한 줄도 늘지 않는다(키 18 유지).
+**끄는 길은 env 가 아니라 PR** 이다(수정 r1 — 키로 두면 오타 한 자가 조용한 꺼짐이고 그 키가 이전
+release 로의 되돌림을 preflight 에서 막는다, 재현으로 확인) · ⓑ `depends_on` 은 **두지 않고**(평가 커밋
+일회 run 이 `run --rm --no-deps` 라 서빙 부재가 run 을 세우지 않는다 — 거동 증인은 16C 의
+`ShadowCommitRunCarriageTest`) **반입이 기다리는 집합도 가른다**(수정 r1 — 막는 집합은 사용자 경로 넷 ·
+기록 축은 띄우되 보고. 그러지 않으면 기록 축 하나의 미수렴이 `current`·`pending` 을 멈춰 주기 러너
+전부를 세운다) · ⓒ `libgomp1` + **이미지 안에서 실제 `import lightgbm`** 을 재는 위생 게이트 축
+(`required.imports`) · ⓓ 정책 값은 **바꾸지 않고 표지만** 고쳤다(`MlCallPolicyPreOperational.kt` —
+「placeholder」 → 「테스트 단계의 값 · 근거는 shadow 실측 뒤」)와 그 값이 wire 에 닿음을 재는 test 하나
+(`MlCallPolicyDeadlineWireTest`). **「값 무변경」은 `MlCallPolicyData` 의 7칸과 두 정책의 `source`
+문자열까지다** — r1 에서 임베딩 쪽 `source` 를 base 로 되돌렸다(그 문자열은 KDoc 이 아니라 값이고
+요청 wire 에 실린다) · ⓔ 두 OPEN 은 **닫지 않고** capability-map 에서 처분을 갱신했다
+(`OPEN-4D2-POLICY-VALUES` 는 그때 미등재였다 — 함께 들였다).
+**운영자 반입 선행 걸음은 없다**; 끄는 법과 기록 축을 내리는 법은 runbook §16.
 
 ### 16F — 채점 (관문을 넘는 날)
 
