@@ -144,13 +144,19 @@ name="$(printf '%s' "$cfg" | jq -r .name)"
 [ "$name" != "$DEV_PROJECT" ] || fail "운영 프로젝트 이름이 개발 스택과 같다 — 개발 레인의 down -v 가 운영 볼륨을 지운다"
 services="$(printf '%s' "$cfg" | jq -r '.services | keys | sort | join(",")')"
 [ "$services" = "app,ml-serving,postgres,proxy,web" ] || fail "기본 기동 서비스 집합이 기대와 다르다: $services"
-# M16/16E(D-1) — **방향이 뒤집혔다.** 앞 판은 「ml-serving 이 ml profile 뒤에 있다」를 단언했다. 지금은
-# 기본 기동이어야 하므로 profile 이 **비어 있어야** 한다. 위 서비스 집합 등식이 「그 서비스가 해석
-# 결과에 있다」를 이미 들므로, 여기는 그 자리에 profile 이 다시 생기는 것만 막는다 — profile 이
-# 붙으면 집합 등식이 먼저 붉지만, 그 문면은 「집합이 다르다」라서 **왜** 빠졌는지를 말하지 않는다.
-# `// []` 가 필요하다: 키가 없을 때 `join` 은 null 에서 오류다(그 오류는 판정 불가와 섞인다).
-[ "$(printf '%s' "$cfg" | jq -r '(.services["ml-serving"].profiles // []) | length')" = "0" ] \
-  || fail "ml-serving 에 profile 이 붙어 있다 — 기본 기동이어야 한다(평가 커밋 run 이 가격 경로를 이 서비스에 묻는다)"
+# M16/16E(D-1) — **방향이 뒤집혔다.** 앞 판은 「ml-serving 이 ml profile 뒤에 있다」를 단언했다.
+# 지금은 그 반대이고, 술어의 **자리**도 바꿨다.
+#
+# 처음 쓴 꼴(`cfg` 의 `.services["ml-serving"].profiles` 가 비었는가)은 **공허했다**(변이로 실측):
+# profile 을 되살리면 그 서비스가 해석 결과에서 **사라지므로** 그 경로가 `// []` 를 타고 늘 통과한다.
+# 붉은 것은 위 집합 등식 하나였고, 그 문면은 「집합이 다르다」라서 **왜** 빠졌는지를 말하지 않는다.
+#
+# `config --profiles` 는 **활성화와 무관하게 선언된** profile 을 낸다(변이에서 `ml` 한 줄 · 지금은
+# 빈 출력 — 양쪽 실측). 그래서 이 축은 어느 서비스에 profile 이 붙어도 그 자리에서 붉다.
+profiles_declared="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" config --profiles 2>/dev/null | sed '/^[[:space:]]*$/d' | tr '\n' ' ')" \
+  || _die "운영 compose 의 선언된 profile 목록을 읽지 못했다" 2
+[ -z "${profiles_declared// /}" ] \
+  || fail "운영 compose 에 선언된 profile 이 있다: [${profiles_declared}] — 기동 서비스가 profile 뒤로 가면 해석 결과에서 **사라져** 위 집합 등식이 「빠졌다」로만 말한다. ml-serving 은 기본 기동이어야 한다(평가 커밋 run 이 가격 경로를 이 서비스에 묻는다)"
 published="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | sort | join(",")')"
 [ "$published" = "proxy" ] || fail "host 포트를 여는 서비스가 proxy 하나가 아니다: [$published]"
 ports="$(printf '%s' "$cfg" | jq -c '[.services.proxy.ports[] | {host_ip, published, target}]')"
