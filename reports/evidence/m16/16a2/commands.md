@@ -241,6 +241,38 @@ mtime 이 소스보다 **이르다** — `cpdCheck` 는 그 파일을 내지 않
 - **새 파일 ↔ in_scope**: 이 묶음이 만든 **새 파일은 없다**(편집만 여섯) · 변경 경로 **전부 in_scope**
   (밖 0 — 계약 갱신 ② 로 그 test 경로가 들어왔다).
 
+## 17B main 병합 (2026-12-03 · 일괄 정리에 포함)
+
+```bash
+git fetch origin && git merge --no-ff 9f154069d5338d1af4c175a90323a6d725cbb491
+```
+
+- **충돌 0 · 부모 둘.** 17B 가 만진 64 파일 가운데 이 slice 와 겹치는 것은 **둘**이다
+  (`docs/runbook/m7-7f-production.md` · `docs/discovery/capability-map.md`) — 둘 다 다른 절·다른 행이라
+  자동 병합이 접지 않았다.
+- **합집합 등식을 줄 수로 쟀다**(「충돌 0 자동 병합이 같은 본문을 접는다」는 이 저장소의 기록된 함정이다):
+  두 파일 모두 **병합본 == 내쪽 + 17B − 공통 base** 가 **정확히** 성립하고, 양쪽 표지가 함께 산다
+  (17B 표지 runbook 10 · capability-map 6 · 내 표지 §16 절·§16.9·OPEN-16A2 일곱·VR16A2 넷).
+- **중복 키 0**: `gate-tests.properties`(611 줄) · `duplication-ratchet.toml`. 등재본 둘의 데이터 줄은
+  83 · 14 로 그대로다(17B 가 그 둘을 만지지 않았다).
+- **내 test 는 손댈 것이 없었다.** 17B 가 `PersistenceTestSupport` 에 `seedNotice`·`updateNoticeColumn`
+  을 더했지만 이 slice 의 test 는 **그 하네스의 `appendRawObservation`** 을 이미 쓰고 있었고(그 서명은
+  17B 뒤에도 같다) 자체 SQL 로 행을 심지 않는다. `notice` 표는 이 test 의 입력이 아니다.
+- **17B 가 `UPSERT_OPENING_RESULT` 를 만지지 않았다** — 그 PR 의 `Sql.kt` 변경은 후보 질의 쪽 KDoc 이다.
+  재승격의 일곱 겹 근거가 그대로 선다.
+
+### 병합 트리의 전건
+
+- `./tools/prod-guards-check.sh`: **exit 0 · 통과 1548 · 어긋남 0**.
+- `bash -n` 넷: **exit 0**.
+- `./gradlew --no-daemon check --continue`: **BUILD SUCCESSFUL**(42m37s) · ` FAILED$` 줄 **0** ·
+  실제 실행 test task **3**.
+- 중복 래칫(`cpdCheckObserved --rerun` 뒤): **전 축 한도 안** · `Shell 5/5` · `workflow 37/37`(17B 가
+  38 → 37 로 내렸다) · **`adapters 152/160`** — 17B 의 정리가 실측을 내려 **여유가 생겼다**. 래칫이
+  「기준을 152 로 낮출 수 있다」를 찍지만 **이 slice 가 낮추지 않는다**: 그 여유는 17B 의 것이고, 남의
+  개선으로 한도를 조이면 그 수를 만든 레인이 아닌 쪽에서 다음 PR 이 붉는다(내리는 것이 자유라도 그
+  판단은 그 레인의 것이다).
+
 ## 범위 — 건드리지 않은 것
 
 ```bash
