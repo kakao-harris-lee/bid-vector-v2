@@ -18,6 +18,7 @@
 | --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 \
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment production --claim-limit 1
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment staging
+| ./tools/prod-award-collection.sh --first-week 2026-W41 --categories construction,service --calls-per-day 10 --calls-total 500 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5 --prune-only
 | ./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 50 --calls-total 50
@@ -44,6 +45,7 @@
 | CFG="$(docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
 | D=/var/lib/bidvector-v2/backups; B="$(ls -1A "$D" 2>/dev/null | command grep -E '^[0-9]{8}T[0-9]{6}-scheduled$' | LC_ALL=C sort | tail -n1)"; if [ -z "$B" ]; then echo "정기 백업이 없다"; elif [ ! -r "$D/$B/manifest.json" ]; then echo "$B — manifest 가 없다(그 벌을 확인한다)"; else echo "$B — $(( ( $(date +%s) - $(stat -c %Y "$D/$B/manifest.json") ) / 3600 )) 시간 전"; fi
 | ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+| ExecStart=<저장소>/tools/prod-award-collection.sh --first-week 2026-W41 --categories construction,service --calls-per-day 800 --calls-total 8000 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
 | ExecStart=<저장소>/tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ExecStart=<저장소>/tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 1000 --calls-total 31000
 | ExecStart=<저장소>/tools/prod-evaluation-commit.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --current-active-bids <현재 진행 투찰 수>
@@ -62,6 +64,7 @@
 | git diff --name-only "$(cat /var/lib/bidvector-v2/previous 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
 | install -m 600 /dev/null /var/tmp/bidvector-collection-step3.log && \
 | ls -1 /var/lib/bidvector-v2-run-state/opening-notice-list/2026-W41.complete # 선행이 COMPLETE 로 끝났을 때만 있다
+| ls -1 /var/lib/bidvector-v2-run-state/opening/2026-W41.complete # 개찰 갈래가 그 주를 끝냈을 때만 있다
 | shred -u /var/tmp/bidvector-collection-step3.log 2>/dev/null || rm -f /var/tmp/bidvector-collection-step3.log
 | stat -c '%U %G %a %n' /var/lib/bidvector-v2/backups /var/lib/bidvector-v2/backups/index
 | stat -c '%U %G %a' /etc/bidvector-v2/koneps.env # deploy deploy 600
@@ -69,6 +72,9 @@
 | stat -c '%U %a' /var/tmp/bidvector-collection-step3.log # <운영자> 600 — tee 가 mode 를 바꾸지 않는다
 | stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
 | stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
+| stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/award-list # 2700 10001
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/award-list/2026-W41 # 2770 10001
 | stat -c '%a %g' /var/lib/bidvector-v2-run-state/opening # 2700 10001
 | stat -c '%a %g' /var/lib/bidvector-v2-run-state/opening-notice-list # 2700 10001
 | stat -c '%a %g' /var/lib/bidvector-v2-run-state/opening-notice-list/2026-W41 # 2770 10001

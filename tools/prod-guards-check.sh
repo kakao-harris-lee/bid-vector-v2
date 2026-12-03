@@ -5014,6 +5014,7 @@ unset rc_src rc_tbl rc_tbl_multi rc_code
 # 모집단은 **`20-alert.conf` 블록 전수**다 — 기존 여섯도 같은 빈칸이었으므로 한 자리에서 함께 래칫한다
 # (그 여섯 unit 을 고치는 것은 이 slice 밖이고, 이 단언은 그 문면을 **고정**할 뿐이다).
 ONFAIL_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|bidvector-alert@%n.service' \
   'bidvector-backup|bidvector-alert@%n.service' \
   'bidvector-collection|bidvector-alert@%n.service' \
   'bidvector-evaluation-commit|bidvector-alert@%n.service' \
@@ -5032,12 +5033,12 @@ onfail_pairs="$(awk '
     print unit "|" line
   }' "$RB" | LC_ALL=C sort || true)"
 if [ "$onfail_pairs" = "$ONFAIL_WANT_SET" ]; then
-  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(일곱 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
+  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(여덟 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
 else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|award-collection)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -5057,10 +5058,10 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **일곱째가 생겼다**(M16/16A1b) — 개찰 수집 unit 이 띄우는 일회 컨테이너가 둘이다(선행 공고 목록과
 # 개찰 수집). 선행 쪽도 **서비스 키를 받은** 컨테이너라 신호로 끝난 run 이 그것을 남기면 다음 run 이
 # 잔존에서 선다 — 그 unit 의 `ExecStopPost` 가 둘을 각각 지운다.
-if [ "$esp_names" = "collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 일회 이름 일곱을 **서로 다르게** 지운다(${esp_names})"
+if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 여덟을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -5116,6 +5117,7 @@ after_pairs="$(awk '
 #
 # **시각은 집합 등식에 더해 순서까지 본다** — 집합만 보면 수집과 훑기의 분을 **맞바꾼** 변이가 통과한다.
 ONCAL_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|*-*-* 14:30 Asia/Seoul' \
   'bidvector-backup|*-*-* 06:40 Asia/Seoul' \
   'bidvector-cert-check|*-*-* 09:00 Asia/Seoul' \
   'bidvector-collection|*-*-* 07:10 Asia/Seoul' \
@@ -5164,6 +5166,7 @@ fi
 # 그 줄도 이 등식에 들어온다 — 모집단을 「unit 블록 전수」로 두는 쪽이 새 unit 을 놓치지 않는다.
 TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-alert@|2m' \
+  'bidvector-award-collection|35m' \
   'bidvector-backup|20m' \
   'bidvector-collection|15m' 'bidvector-evaluation-commit|15m' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
@@ -5284,6 +5287,7 @@ fi
 # 어긋남이다(래퍼를 거친 손 실행은 프로젝트 잠금에서 `4` 로 먼저 미룬다 — 위 잠금 단언이 그 축이다).
 # relay 의 `5`(`LEASE_BUSY`)와 다른 판단이고, 그 차이의 사유는 runbook §14 가 적는다.
 SES_WANT_SET="$(printf '%s\n' \
+  'bidvector-award-collection|2 4' \
   'bidvector-collection|4' \
   'bidvector-evaluation-commit|4' \
   'bidvector-notification-relay|4 5' \
