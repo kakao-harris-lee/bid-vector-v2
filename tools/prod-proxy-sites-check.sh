@@ -118,6 +118,8 @@ while IFS= read -r line; do
     *_MEM_LIMIT) val=64m ;;
     BIDVECTOR_PROXY_DOMAIN) val="$TEST_DOMAIN" ;;
     BIDVECTOR_RELEASE_TAG) val=check-only ;;
+    # 값 꼴을 보는 술어가 있는 키는 그 꼴로 채운다(아래 설정 통로 등식이 그 술어들을 지난다).
+    BIDVECTOR_APP_JAVA_TOOL_OPTIONS) val="-XX:MaxRAMPercentage=70" ;;
     *) val=placeholder ;;
   esac
   [ "$key" = BIDVECTOR_PROXY_HTTPS_PORT ] && val="$TEST_PORT"
@@ -127,6 +129,22 @@ done < docker/prod.env.template
 # 서비스 축만 `cfg` 로 봤다. ml-serving 이 기본 기동이 된 지금 그 둘은 같은 값이고, 둘을 남겨 두면
 # 「어느 해석에서 본 판정인가」가 아무것도 가르지 않으면서 자리마다 갈린다.
 cfg="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 2
+
+# M16/16E 수정 r1 — **설정 통로 등식을 CI 로 들였다.** `_prod_config_surface_ok` 는 래퍼 여섯의
+# preflight 전제인데 그 증인이 CI 밖이었다: `prod-guards-check.sh` 의 fixture 가 **같은 배열에서**
+# 만들어져 배열과 compose 가 어긋나도 초록이다(16E 가 변이로 실측해 알려진 제한으로 등재했던 자리).
+# 여기는 **해석된 운영 compose** 를 손에 들고 있으므로 그 등식을 둘 자리가 바로 이곳이다 — 키 집합
+# 등식과 값 꼴 술어 둘(JVM 옵션 · shadow 켜기 리터럴)이 매 PR 에서 실측된다.
+_prod_config_surface_ok "$cfg" || fail "$_PROD_SURFACE_ERR"
+echo "  설정 통로: env 키 집합 ${#BIDVECTOR_PROD_SERVICE_ENV_KEYS[@]}개 등식 · 값 꼴 술어 둘"
+
+# **두 집합이 기동 서비스 전부를 덮는가**(수정 r1). 막는 집합과 보고 집합의 합집합이 해석된 기동
+# 서비스 집합과 **같아야** 한다 — 새 서비스가 둘 어디에도 없으면 반입이 그것을 기다리지도, 보고하지도
+# 않는다(조용한 사각). `prod-guards-check.sh` 는 두 배열의 성분만 보므로 이 등식의 자리는 여기다.
+_svc_union="$(printf '%s\n' "${BIDVECTOR_PROD_BLOCKING_SERVICES[@]}" "${BIDVECTOR_PROD_REPORTING_SERVICES[@]}" | LC_ALL=C sort -u | tr '\n' ',' | sed 's/,$//')"
+_svc_cfg="$(printf '%s' "$cfg" | jq -r '.services | keys | sort | join(",")')"
+[ "$_svc_union" = "$_svc_cfg" ] \
+  || fail "막는 집합 ∪ 보고 집합이 기동 서비스 집합과 다르다: [${_svc_union}] ≠ [${_svc_cfg}] — 둘 어디에도 없는 서비스는 반입이 기다리지도 보고하지도 않는다"
 
 # **값 없는 통과 키가 없어야 한다.** compose 의 `environment` 에 `KEY:` 만 적으면 그 자리는 해석 결과에서
 # null 이고, 컨테이너는 **셸 env 의 같은 이름 값을 그대로 받는다** — env 파일이 아니라 호출한 셸이 app
