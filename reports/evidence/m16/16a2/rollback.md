@@ -1,6 +1,6 @@
 # M16 / 16A2 — 되돌림
 
-실측 HEAD: `6650e38b778e82d696063d3770ee2bf42297ccd8`(마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
+실측 HEAD: `5697891517697ca08c0ec768cf55e716afee77b8`(수정 라운드 1 의 마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
 **복원 원천: `9099ab64dc1d61c6701bd98493b7756f501cca8d`**(이 브랜치가 병합한 main 커밋 — PR #230 의 머지
 커밋이다)
 
@@ -25,6 +25,8 @@ base** 로 되돌리면 그 사이 main 에 들어온 남의 줄을 함께 걷�
 | 끄는 것 | 방법 | 예상 복구 시간 |
 |---|---|---|
 | 낙찰 수집 주기 | `sudo systemctl disable --now bidvector-award-collection.timer` | 즉시 |
+| **재승격 주기**(수정 라운드 1) | `sudo systemctl disable --now bidvector-opening-repromote.timer` | 즉시 — **평시 승격은 그대로 돈다**(두 unit 이 독립이고 평시 갈래의 줄이 바뀌지 않았다) |
+| 재승격 갈래만 끄고 unit 은 남기기 | 그 `ExecStart` 에서 `--repromote` 와 `--award-cover-weeks` 를 지우면 그 순간부터 **평시 갈래**다(argv 가 §15.3 의 것과 같아진다) | 다음 run 부터 |
 | 그 러너 자체 | 래퍼를 돌리지 않는 것이 곧 그것이다 — `bidvector.award-collection.mode` 는 래퍼만 준다 | 즉시 |
 
 **끄면 잃는 것은 낙찰 **원문**의 그 뒤 적재뿐이다.** 적재된 원문도, 개찰 갈래의 표본·표식·진도도 바뀌지
@@ -53,7 +55,7 @@ git diff --name-status "$SRC"..HEAD
 **그 목록이 in_scope 안인가도 기계로 센다** — 수정 라운드가 만드는 새 파일이 계약 밖으로 새는 자리다.
 
 ```bash
-git diff --name-only "$BASE"..HEAD | LC_ALL=C sort > changed.txt
+git diff --name-only "$SRC"..HEAD | LC_ALL=C sort > changed.txt
 # scope.md 의 in_scope 접두 집합과 대조해 in_scope 밖 경로를 센다
 ```
 
@@ -75,8 +77,13 @@ git restore --source="$SRC" --staged --worktree -- \
   milestone-16.md \
   reports/evidence/m16/16a2 \
   tools/prod-award-collection.sh \
-  tools/prod-guards-check.sh
+  tools/prod-guards-check.sh \
+  tools/prod-opening-promote.sh
 ```
+
+**`tools/prod-opening-promote.sh` 는 수정 라운드 1 이 더한 경로다**(계약 갱신 ① — verifier F-1). 복원은
+그 파일을 **원천 판으로** 되돌리므로 재승격 갈래가 통째로 없어지고 평시 승격은 그대로 남는다 — 평시 줄을
+한 글자도 바꾸지 않은 것이 그 복원을 안전하게 만든다(복원 뒤 그 파일의 blob 이 원천과 같다).
 
 **경로는 개별 인자다** — 목록을 변수 하나에 담으면 pathspec 이 하나가 되어 아무것도 매치하지 않고
 「결과 없음·exit 0」이 된다(더러운 트리와 구별되지 않는다).
@@ -89,12 +96,13 @@ git restore --source="$SRC" --staged --worktree -- \
 ## 공유 파일 — 「내 표지 0 · 남의 표지 보존」
 
 `docs/runbook/m7-7f-production.md` · `docs/discovery/capability-map.md` · `milestone-16.md` ·
-`config/quality/*` · `tools/prod-guards-check.sh` 는 **다른 slice 도 만지는 파일**이다. 그러나 이 range
+`config/quality/*` · `tools/prod-guards-check.sh` · `tools/prod-opening-promote.sh` 는 **다른 slice 도
+만지는 파일**이다. 그러나 이 range
 안에서 그 파일들을 만진 커밋은 **전부 이 slice 의 것**이다 — 확인:
 
 ```bash
 git log --oneline "$SRC"..HEAD -- docs/runbook/m7-7f-production.md docs/discovery/capability-map.md \
-  milestone-16.md config/quality/ tools/prod-guards-check.sh
+  milestone-16.md config/quality/ tools/prod-guards-check.sh tools/prod-opening-promote.sh
 ```
 
 그래서 hunk 격리(`git diff <sha>~1..<sha> | git apply -R`)가 필요 없고 **원천으로의 전체 복원이 남의
@@ -106,7 +114,7 @@ git log --oneline "$SRC"..HEAD -- docs/runbook/m7-7f-production.md docs/discover
 
 | 표지 | 세는 것 | 기대 |
 |---|---|---|
-| **내 표지** | 새 절·새 행·새 등재본 줄의 **항목 집합** — runbook 의 `^## 16\.` 절 · OPEN 표의 `OPEN-16A2-*` 행 · 등재본 둘의 `prod-award-collection` 줄 · milestone 의 `^### 16A2 ` 절 · 가드의 `낙찰수집` 단언 | 복원 뒤 **전부 0**(복원 전에는 전부 0 이 아니다) |
+| **내 표지** | 새 절·새 행·새 등재본 줄의 **항목 집합** — runbook 의 `^## 16\.`·`^### 16\.9 ` 절 · OPEN 표의 `OPEN-16A2-*` 행 · 등재본 둘의 `prod-award-collection` 줄과 `--repromote` 줄 · milestone 의 `^### 16A2 ` 절 · 가드의 `낙찰수집`·`재승격` 단언 · 승격 래퍼의 `--repromote` 가지 | 복원 뒤 **전부 0**(복원 전에는 전부 0 이 아니다) |
 | **남의 표지** | runbook 의 `^## (8|14|15)\.` 절 수 · milestone 의 `^### 16A1b ` · OPEN 표의 `OPEN-16A1B-*` 행 수 · 등재본 둘의 **`prod-opening`·`prod-collection` 줄 수** | 복원 전·후 **같다** |
 
 **등재본의 「데이터 줄 수」는 남의 표지가 아니다**(실측에서 바로잡았다). 그 수는 복원에서 **내가 더한
@@ -129,7 +137,7 @@ git log --oneline "$SRC"..HEAD -- docs/runbook/m7-7f-production.md docs/discover
 | ① | 복원 명령의 종료 코드 | **0** |
 | ② | `git diff --name-status <원천>..<실측 HEAD>` 의 A/M 수 | 복원 뒤 `git status --porcelain` 의 **D 수 = 그 A 수 · M 수 = 그 M 수**(수를 적지 않는 것은 라운드마다 신설 파일이 늘어 낡기 때문이다 — 등식은 늘어도 선다) |
 | ③ | 복원 뒤 `git diff <원천> -- <복원 경로들>` | **0 줄**(비어 있다) |
-| ④⑤⑥ | 복원 트리의 compile·test·게이트 | **트리 동일성으로 갈음한다** — 복원 뒤 `git add -A && git write-tree` 가 `git rev-parse <원천>^{tree}` 와 **같은 해시**다. 즉 되돌린 트리는 병합된 main 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다. 그 SHA 는 PR #230 의 머지 커밋이고 그 트리에서 CI 가 초록이었다. 갈음의 유일한 허용 근거가 트리 동일성이고(「HEAD 가 초록이다」도 Gradle 의 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
+| ④⑤⑥ | 복원 트리의 compile·test·게이트 | **트리 동일성으로 갈음한다**(수정 라운드 1 에서 다시 쟀다 — `D 4 · M 7` 이고 트리 해시가 그대로 `c5e845b88` 이다) — 복원 뒤 `git add -A && git write-tree` 가 `git rev-parse <원천>^{tree}` 와 **같은 해시**다. 즉 되돌린 트리는 병합된 main 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다. 그 SHA 는 PR #230 의 머지 커밋이고 그 트리에서 CI 가 초록이었다. 갈음의 유일한 허용 근거가 트리 동일성이고(「HEAD 가 초록이다」도 Gradle 의 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
 
 **가장 센 증인은 트리 동일성이다.** **라운드마다 다시 재는 것은 ①②③ 이다** — 산출물 커밋이 늘면
 되돌릴 것이 늘기 때문이다. ④⑤⑥ 은 그 세 걸음이 **같은 해시의 트리**를 내는 한 다시 돌리지 않고,

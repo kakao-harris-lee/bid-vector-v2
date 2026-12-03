@@ -95,8 +95,9 @@ python3 -I <scratchpad>/shell-dup-probe.py <저장소> tools/prod-award-collecti
 
 - 핵심 결과: **이 파일이 끼는 짝 0** — main 꼴과 #230 뒤 꼴 **둘 다**에서 0 이다. #230 worktree 에서
   그 게이트를 직접 돌린 값은 **셸 축 5/5**(여유 0)이므로 짝 하나라도 늘면 붉는다. 0 인 사유는 지역
-  이름과 호출 순서가 달라 8 줄 축어 창이 서지 않는 것이고, #230 뒤에는 다른 두 래퍼가 그 블록을
-  **버리므로** 이 사본이 유일해진다.
+  이름과 호출 순서가 달라 8 줄 축어 창이 서지 않는 것이다. **#230 머지 뒤로는 이 래퍼도 그 블록을
+  버렸다**(호출 한 줄) — 사본 자체가 없어졌고, 수정 라운드 1 에서 그 게이트를 전건 안에서 직접 돌려
+  `Shell repeated blocks: 5 / 허용 5` 를 다시 쟀다.
 
 ## 누출 어휘
 
@@ -124,6 +125,71 @@ command grep -cF 'TruncationCause.AccessBlocked -> "ACCESS_BLOCKED"' procurement
   치환 뒤 중복 대입이 없는지(`REL=`·`COMPOSE=(` 각각 1 건)와 `bash -n` 을 함께 쟀다.
 - **셸 중복 래칫**(이제 `tools/one-command-check.sh` 안에서 돈다): 병합 트리에서 **짝 5/5 · 이 파일이
   끼는 짝 0**. 앞 라운드의 probe 값과 같다.
+
+## 수정 라운드 1 — verifier F-1(high) 과 cr MEDIUM 둘
+
+### F-1 재현 — 먼저 확인했다
+
+```bash
+python3 -I _workspace/m16-16a2/03_verifier_sim.py        # verifier 모의 그대로
+# 교차 확인: 개찰 캠페인 속도를 세 판으로(주당 4~6일 · 8~12일 · 1일)
+```
+
+- 핵심 결과: **참이다.** verifier 모의가 `(60, 0)` × 5 시드이고, 속도 세 판에서도 전부 `hits 0` 이다 —
+  낙찰 원문을 적재하는 시점에 관련 공고주가 미승격인 경우가 **없다**.
+- 코드 사슬도 확인했다: 평시 승격이 `.promoted` 주를 건너뛰고(주 선택 루프) exit 0 에서 그 표식을
+  세우므로 다시 읽는 길이 없다.
+
+### 재승격이 래퍼만으로 서는가 — 일곱 겹 실측(전문 `_workspace/m16-16a2/05_repromote_survey.md`)
+
+```bash
+# canonical 쓰기 · 트리거 · 멱등 술어 · 관측 시각의 의미 · 읽기 축 · 질의 경계
+command grep -n 'ON CONFLICT (notice_number, notice_round) DO UPDATE' adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt
+command grep -n 'guard_existence_and_freshness' -A 12 adapters/src/main/resources/db/migration/V2__provenance_guard.sql
+command grep -n 'fun promotionIsNew' -A 4 procurement/src/main/kotlin/bidvector/procurement/OpeningPromotion.kt
+command grep -n 'walkNameOf' adapters/src/main/kotlin/bidvector/adapters/koneps/KonepsPageUriBuilder.kt
+```
+
+- 핵심 결과: **갱신된다** — upsert 의 `COALESCE` 가 빈 낙찰 칸을 채우고, 낙찰 칸 트리거의 **첫 문장**이
+  `IF old_value IS NULL THEN RETURN NEW` 이며, 멱등 술어의 KDoc 이 「축 하나가 늦게 완료되는 경우도
+  통과시킨다」를 **명시**한다. 관측 시각은 **우리 걷기의 벽시계**라 뒤에 걷은 행이 반드시 늦다. 낙찰 축은
+  **목록 축**이어서 다른 실행 상태 디렉터리의 행도 결말 부재에서 행 시각으로 물러서서 쓰인다. 질의
+  경계는 보존 창 **하한**뿐이다. → **도메인 변경 0 · 마이그레이션 0**
+
+### 전건과 변이
+
+```bash
+./tools/prod-guards-check.sh
+bash -n tools/prod-award-collection.sh tools/prod-opening-promote.sh tools/prod-env.sh tools/prod-guards-check.sh
+```
+
+- 가드: **exit 0 · 어긋남 0**. 단언 수가 라운드 전보다 늘었고(새 절 + 천장·부등식 케이스) 그 차는
+  로그의 두 실행 결과가 찍는다.
+- **자기 가드가 결함 하나를 잡았다**: `--award-cover-weeks ''`(빈 값)가 `${X:-기본}` 으로 **조용히
+  하한이 됐다**. 「주지 않았다」와 「빈 값으로 주었다」를 따로 들고(`AWARD_COVER_GIVEN`) 모양 검사가
+  끊게 바꿨다. 그 전에는 거절 케이스가 `exit 0 ≠ 3` 으로 붉었다.
+
+| # | 바꿔치운 것 | 붉은 단언 |
+|---|---|---|
+| r1m1 | k 하한 거절을 `-ge 0` 으로 | `--award-cover-weeks` 0·1·4 거절 셋 |
+| r1m2 | 재승격 표식 접미를 평시와 같은 `.promoted` 로 | 재승격 argv 등식 · 고른 주 문면 · 표식 · k 경계 · 기본 k — 여섯 |
+| r1m3 | **평시 갈래가 낙찰 표식을 보게** 한다(그 주를 건너뛴다) | **구조 단언**(낙찰 판독이 재승격 선택 함수 밖으로 새어 나왔다 — 전체 2 · 함수 안 1) · **평시 argv 항목열 등식 둘**(낙찰 표식 하나 / 전부) · 평시 표식 — 다섯 |
+| r1m4 | 하루 상한의 천장을 `99999999` 로 | `--calls-per-day` 1001·9999999 거절 셋 |
+| r1m5 | `total >= per-day` 부등식을 `-ge 1` 로 | `--calls-total 799 < 800` 거절 |
+
+**r1m3 은 한 번 다시 쟀다.** 첫 꼴(평시 루프에서 `exit 0`)은 승격 래퍼의 전제 계약을 너무 일찍 깨서
+**가드가 개찰 승격 절에서 멈췄다** — 내 절에 닿지 못했으므로 그 측정은 초록이 아니라 **미측정**이었다.
+제어 흐름을 보존하는 꼴(낙찰 표식이 있는 주를 평시가 **건너뛴다**)로 바꾸니 그 축만 격리되어 붉었다.
+「붉지 않았다」와 「재지 못했다」를 가르는 자리가 이것이다.
+
+### rollback 재실측
+
+- 복원 원천은 그대로 `9099ab64d` 이고 **셋째 단언이 일곱 경로 전부에서 성립한다**(새로 들어온
+  `tools/prod-opening-promote.sh` 도 #230 이 만지지 않은 파일이라 두 원천에서 같은 blob 이다).
+- ①exit 0 · ②`D 4 = A 4 · M 7 = M 7` · ③원천 대비 diff **0 줄** · ④⑤⑥ **트리 동일성**(복원 트리의
+  `write-tree` 가 `9099ab64d^{tree}` 와 같다).
+- **새 파일 ↔ in_scope 대조**: 이 라운드가 만든 새 파일은 **없고**(편집만 넷) 변경 경로 **전부 in_scope**
+  (밖 0 — 계약 갱신 ① 로 `tools/prod-opening-promote.sh` 가 그 집합에 들어왔다).
 
 ## 범위 — 건드리지 않은 것
 
