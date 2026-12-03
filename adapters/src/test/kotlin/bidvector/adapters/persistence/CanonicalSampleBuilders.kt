@@ -11,11 +11,9 @@ import bidvector.procurement.OpeningRankOneBid
 import bidvector.procurement.OpeningRankOneOutcome
 import bidvector.procurement.OpeningReservePriceRow
 import bidvector.procurement.OpeningResult
-import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ReservePriceCandidateAmount
 import bidvector.procurement.ResolvedBaseAmount
-import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Rate
@@ -29,22 +27,15 @@ import java.time.Instant
  * 인스턴스 둘을 셌다). 값의 **뜻**은 `SampleEligibility` 의 자격 조건이고, 그 조건이 바뀌면 고칠 자리는
  * 이 파일 하나다.
  *
+ * **공고 관측과 영속 심기는 17B 의 하네스가 진다**(`PersistenceTestSupport.seedNotice` · top-level
+ * `noticeObservation`) — 이 파일은 그 둘이 덮지 않는 **개찰 쪽 값**과, 영속하지 않는 조립 test 가
+ * 쓰는 `NoticeCollected` 빌더만 남긴다(사본을 두면 중복 래칫이 그것을 짝으로 센다).
+ *
  * `persistence` 패키지에 두는 것은 세 소비자(`adapters.ml`·`adapters.evaluation`·이 패키지)가 **모두**
  * 여기를 이미 import 하기 때문이다(`PersistenceTestSupport`). 층 게이트는 production 만 보므로 test
  * 사이의 공유는 그 경계와 무관하다.
  */
 internal const val ELIGIBLE_RESERVE_PRICE_ROWS = 15
-
-/** 공고 키만 실은 최소 관측 — 저장이 요구하는 raw 한 줄의 자리다. */
-internal fun noticeKeyObservation(
-    id: NoticeId,
-    observedAt: Instant,
-): RawNoticeObservation =
-    RawNoticeObservation.of(
-        mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-        SourceEndpoint.NOTICE_LIST,
-        observedAt,
-    )
 
 /**
  * 공종·기초금액만 실은 최소 공고 — 자격의 나머지 축은 개찰이 진다. `categoryCode` 가 `null` 이면

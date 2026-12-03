@@ -46,20 +46,44 @@ internal object Sql {
     const val SELECT_NOTICE = "SELECT $NOTICE_COLUMNS FROM notice WHERE notice_number = ? AND notice_round = ?"
 
     /**
-     * 후보 다건 스캔(D-6F2-2~5) — 상태 집합은 `= ANY(?)`로 바인딩한다(호출부가
-     * `bidvector.adapters.evaluation.biddableStatuses()`로 도메인 술어에서 기계 산출한
-     * 값을 넘긴다 — 여기 상태 리터럴을 적지 않는다). `deadline_at > ?`는 반개구간(D-6F2-3,
-     * `?`는 주입된 `Clock.now()` — DB `now()`를 쓰지 않는다). `LIMIT ?`는 호출부가
-     * `cap + 1`을 넘겨 절삭 여부를 판단한다(D-6F2-4, 조용한 절삭이 아니다). 정렬은
-     * 결정적이다(D-6F2-5) — `analysisBudget`이 이 순서 그대로 앞에서부터 쓴다.
+     * 후보 모집단의 술어(D-6F2-2~3) — **이 상수가 지는 성질은 둘**이다. 상태 집합은 `= ANY(?)` 로
+     * 바인딩한다(호출부가 `bidvector.adapters.evaluation.biddableStatuses()` 로 도메인 술어에서
+     * 기계 산출한 값을 넘긴다 — 여기 상태 리터럴을 적지 않는다). `deadline_at > ?` 는
+     * 반개구간이고 `?` 는 주입된 `Clock.now()` 다(DB `now()` 를 쓰지 않는다).
+     *
+     * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 가 든다(cr L-4).
      */
-    const val SELECT_OPEN_CANDIDATES =
+    const val OPEN_CANDIDATE_PREDICATE = "status = ANY(?) AND deadline_at > ?"
+
+    /**
+     * **M17/17B — 좁히기 전 수와 좁힌 뒤 목록을 한 문에서 낸다**(E-5). 사전 거르기 식
+     * ([keptExpression] 이 조립한다)이 안쪽 `WHERE` 에 들어가 **좁힌 행만 전송**되고, 바깥의
+     * 계수는 거르기 **앞**의 모집단을 센다.
+     *
+     * `LEFT JOIN LATERAL … ON true` 인 것이 요점이다 — 좁힌 결과가 **0 행일 때도** 계수 한 줄이
+     * 나와야 한다. 그 줄은 `notice_number IS NULL` 로 알아보고(복원하지 않는다), 그래야 제안
+     * 목록이 「열린 공고가 없다」와 「조건에 맞는 공고가 없다」를 가른다(E-6). 안쪽을 `WHERE` 에
+     * 두지 않고 `kept` 를 뽑아 바깥에서 거르는 꼴로 쓰면 좁힌 행 밖까지 전송되고, 반대로 계수를
+     * 별 문으로 돌리면 두 수가 **다른 스냅숏**에서 온다(E-5 가 금한다).
+     *
+     * 모집단 술어([OPEN_CANDIDATE_PREDICATE])는 두 자리에 **같은 문자열**로 들어간다 — 한쪽만
+     * 고치면 계수와 목록의 모집단이 갈리므로 상수 하나를 두 번 보간한다.
+     *
+     * `LIMIT ?` 는 호출부가 `cap + 1` 을 넘겨 **절삭 여부를 판단**한다(D-6F2-4 — 조용한 절삭이
+     * 아니다). 정렬은 결정적이다(D-6F2-5) — `analysisBudget` 이 이 순서 그대로 앞에서부터 쓴다.
+     * 그 둘은 안쪽(좁힌 목록) 질의의 성질이고, 그래서 M17/17B 뒤 상한은 **좁힌 집합**에 걸린다.
+     */
+    fun selectOpenCandidates(keptExpression: String): String =
         """
-        SELECT notice_number, notice_round, $NOTICE_COLUMNS
-        FROM notice
-        WHERE status = ANY(?) AND deadline_at > ?
-        ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
-        LIMIT ?
+        SELECT total.scanned, kept.*
+        FROM (SELECT count(*) AS scanned FROM notice WHERE $OPEN_CANDIDATE_PREDICATE) AS total
+        LEFT JOIN LATERAL (
+            SELECT notice_number, notice_round, $NOTICE_COLUMNS
+            FROM notice
+            WHERE $OPEN_CANDIDATE_PREDICATE AND ($keptExpression)
+            ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
+            LIMIT ?
+        ) AS kept ON true
         """
 
     const val INSERT_NOTICE =

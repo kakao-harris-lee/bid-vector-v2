@@ -3,8 +3,6 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.adapters.persistence.minimalNoticeCollected
-import bidvector.adapters.persistence.noticeKeyObservation
 import bidvector.procurement.DrawNumberObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
@@ -34,7 +32,7 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
         val second = seedPromoted("GAUGE-SCAN-002")
         val first = seedPromoted("GAUGE-SCAN-001")
         // 승격되지 않은 공고 — 개찰 행이 없으므로 스캔에 없어야 한다(음성 대조).
-        seedNotice(idOf("GAUGE-SCAN-NO-OPENING"))
+        seedNotice(number = "GAUGE-SCAN-NO-OPENING", observedAt = OBSERVED_AT)
 
         scan(fetchSize = 1000) shouldBe listOf(first, second)
     }
@@ -85,17 +83,11 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
     private fun idOf(number: String): NoticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
 
     private fun seedPromoted(number: String): NoticeId {
-        val id = idOf(number)
-        seedNotice(id)
+        // 스캔이 읽는 것은 `opening_result` 뿐이다 — 공고 행은 **있다는 사실**만 필요하므로 하네스의
+        // 기본값(칸 전부 `null`)으로 심는다.
+        val id = seedNotice(number = number, observedAt = OBSERVED_AT)
         seedOpening(id)
         return id
-    }
-
-    private fun seedNotice(id: NoticeId) {
-        val observation = noticeKeyObservation(id, OBSERVED_AT)
-        val key = appendRawObservation(observation)
-        JdbcNoticeRepository(dataSource()).persist(minimalNoticeCollected(id, observation), key) shouldBe
-            PersistOutcome.Inserted
     }
 
     private fun seedOpening(id: NoticeId) {

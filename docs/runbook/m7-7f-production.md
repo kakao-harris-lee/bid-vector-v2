@@ -610,6 +610,10 @@ docker rm -f -v bv-restore-check
 | **3,000**(2026-12-01 14:24 **이전**의 운영 설정) | **exit 2 · `CandidateCapExceededException`** · 7.7 초 · accounts=0 skipped=1 failed=1 |
 | **20,000**(그 뒤의 운영 설정 — **임시 처방**) | **exit 0** · 5.7 초 · accounts=1 · candidates=3,856 · reached=373 · notReached=3,483 · bidNow=0 |
 
+**위 두 줄은 M17/17B **이전**의 마침 줄 꼴이다** — 그 뒤 줄에 `scanned=`(좁히기 전 수)가
+**더해졌고** `candidates=` 는 **좁힌 뒤**의 수가 됐다. 이 표의 수는 그 run 이 실제로 찍은 것이라 그대로
+두지만, 오늘 줄과 칸 수가 다르다는 것은 적어 둔다(기존 칸의 이름·순서는 바뀌지 않았다).
+
 **후보 상한은 복원본에 실리지 않는다 — `prod.env` 의 값이다.** 그래서 위 두 줄의 상한은 **리허설이 인자로
 준 것**이고, 복원 사본이 재현하는 것은 **백업 시점의 DB** 뿐이다. 이 표가 재는 것은 「복원했더니 평가가
 터졌다」가 아니라 **「그 DB 의 후보에 상한이 얼마면 서는가」**를 두 점으로 잰 것이다(그 DB 의 후보는 3,856).
@@ -621,7 +625,8 @@ docker rm -f -v bv-restore-check
 
 **그 변경은 임시 처방이다.** `OPEN-M15-CANDIDATE-QUERY-SCOPE` 가 미리 적어 두었다 — 「**상한을 올리는
 것은 처방이 아니다**: 공고 수가 그 위로 가면 다시 붉어지고, 그때 평가 타이머가 매 주기 실패한다」. 후보를
-**좁히는 축**이 받는 자리이고 그것은 **M17/17B** 다. 17G 는 재고 가리킬 뿐이다.
+**좁히는 축**이 받는 자리이고 그것은 **M17/17B 이고, 그 slice 가 닫았다** — 그 뒤 상한은 좁힌 집합에
+걸린다(§14.9). 17G 는 재고 가리킬 뿐이다.
 
 그래서 §8.2 의 끝점(readiness 200) 다음 걸음도 수로 선다 — **현 운영 설정에서 복원본 위의 평가 한 번이
 5.7 초에 끝난다.**
@@ -1515,8 +1520,9 @@ app 여유를 더하는 문면.
    **면제 등재**돼 있다. 그래서 디스크 증가는 막는 자리가 아니라 **재는 자리**만 둔다(§14.5 ④ ⓒⓓ).
 18. **후보 상한 초과는 수집이 켜진 뒤의 상시 위험이다.** 상한(`BIDVECTOR_EVALUATION_CANDIDATECAP`)을
    넘으면 평가 run 이 건너뜀이 아니라 **실패**로 끝나고, 상한을 올려도 공고가 그 위로 쌓이면 다시
-   붉어진다. 근본 처방(후보 질의를 지역·업종으로 좁히기)은 별 slice 다
-   (`OPEN-M15-CANDIDATE-QUERY-SCOPE`).
+   붉어진다. 근본 처방(후보 질의를 좁히기)은 **M17/17B 가 닫았다**(`OPEN-M15-CANDIDATE-QUERY-SCOPE`) —
+   그 뒤 상한은 **좁힌 집합**에 걸린다(§14.9). 분석 예산(전략의 `candidateLimit`)을 둔 계정의 **평가
+   run** 은 좁히지 않으므로 그 계정에서는 이 제한이 그대로다.
 19. **래퍼는 「그 group 이 *이미지의* group 인가」만 재지 않는다**(M15/15V 로 좁아졌다). 보는 것은
    **root 와 두 층**의 mode(root·조상: setgid 있음 · group·other 쓰기 없음 / 달: group rwx 열림 · other
    닫힘) · **심링크 아님** · 그리고 **두 층의 gid == root 의 gid** 등식이다. root 의 gid 는 운영자가
@@ -2080,6 +2086,7 @@ journalctl -u bidvector-evaluation-commit  --since -2d | grep -c '돌고 있다'
 
 | 무엇 | 어디서 | 왜 |
 |---|---|---|
+| 마침 줄의 `scanned` · `candidates` | `evaluation-commit finished …` | **M17/17B 가 더한 칸**(`scanned`)이 모집단이고 `candidates` 가 사전 거르기를 지난 수다. 상한이 무는 것은 뒤쪽이다. **둘 다 계정 합이다**(`candidates` 와 같은 층) — 후보 모집단은 계정과 무관하므로 N 계정이면 `scanned ≈ N × 모집단`이고, 「그 계정의 비」로 읽으려면 `accounts=` 로 나눠야 한다(오늘 N=1 이라 같다). 둘이 가까우면 좁히지 못하는 설정 꼴이다(§14.5 ⑤ 의 사유 표) |
 | 마침 줄의 `accounts` · `skipped` · `failed` · `deferred` | `evaluation-commit finished …` | 넷은 청중과 닫힌다. `deferred` 가 0 이 아니면 상한 50 이 실제로 물리고 있다는 뜻이고, 그때 비로소 회전의 한 바퀴(`K-50+1` 달력일)가 **운영의 수**가 된다 |
 | 멈춤 줄의 유무와 `cause=` | `evaluation-commit stopped cause=…` | **ⓑ 의 핵심.** `failed=1` 은 DB 장애와 **배포 중 SIGTERM** 에서 같은 값이다 — 둘을 가르는 정보는 `cause=interrupted` 줄 하나뿐이다. 경보 술어는 「`failed>0` **이고** 그 줄이 없다」여야 한다 |
 | run 하나의 벽시계 시간 | `journalctl -u bidvector-evaluation-commit` 의 run 시작·끝 | **ⓒ 의 입력.** 오늘 ML 은 `UnavailableMlAnalysis` 에 고정돼 실비가 0 에 가깝다 — 그 수는 **ML 배선이 서기 전의 바닥값**이고, 바닥값조차 5 분을 넘기면 §13.3 의 간격이 먼저 틀린 것이다 |
@@ -2146,8 +2153,12 @@ systemctl list-timers bidvector-notification-relay.timer   # 비어 있어야 �
 
 **운영자 승인 항목이 둘이다.** 하나는 「조달청 API 를 주기적으로 실제로 부른다」이고(승인: 2026-11-27
 「운영 수집 진행해」), 다른 하나는 **③ 의 첫 손 실행 뒤 ⑤ 에서 후보 상한을 정하는 것**이다. 후보가 상한
-(`BIDVECTOR_EVALUATION_CANDIDATECAP`, 운영 현행 1000)을 넘으면 평가 run 이 **건너뜀이 아니라 실패**로
-끝나므로(`CandidateCapExceededException`), 수집을 켠 뒤 하루 이틀 안에 평가가 붉어질 수 있다. 그래서
+(`BIDVECTOR_EVALUATION_CANDIDATECAP`)을 넘으면 평가 run 이 **건너뜀이 아니라 실패**로
+끝나므로(`CandidateCapExceededException`), 수집을 켠 뒤 하루 이틀 안에 평가가 붉어질 수 있다.
+**운영 현행 값은 20,000 이다**(2026-12-01 14:24 운영자 변경 — §8.3 이 그 경위를 든다. 이 문단이 적어
+두었던 「1000」은 그 변경 전의 수였고 낡은 문면이었다). M17/17B 뒤로는 상한이 **좁힌 집합**에 걸리므로
+그 수를 **테스트 단계 기본값 3,000** 으로 되돌리는 것이 권장값이다 — 실제로 되돌리는 것은 반입 뒤
+걸음이고 이 문서가 값을 정하지 않는다. 그래서
 **타이머는 실측 뒤에 켠다**(아래 ①~⑦ 의 순서가 그것이다).
 
 ### 14.1 선행 — 서비스 키 env 와 실행 상태 자리 (한 번)
@@ -2459,7 +2470,7 @@ _pages /var/tmp/bidvector-collection-step3.log
 | 무엇 | 어디서 | 첫 run (___) | 왜 |
 |---|---|---|---|
 | `notice` 행 수 | ⓐ | | 사슬의 머리가 실제로 물을 넣었는가 |
-| **마감 전 후보 수** | ⓑ | | **⑤ 의 입력.** 이 수가 `BIDVECTOR_EVALUATION_CANDIDATECAP`(현행 1000)을 넘으면 평가 run 이 **실패**로 끝난다 |
+| **마감 전 후보 수** | ⓑ | | **⑤ 의 입력.** M17/17B 뒤 상한이 무는 것은 이 수가 아니라 **사전 거르기를 지난 수**다(평가 마침 줄의 `candidates=`, 모집단은 같은 줄의 `scanned=`). 그 수가 `BIDVECTOR_EVALUATION_CANDIDATECAP` 을 넘으면 평가 run 이 **실패**로 끝난다 |
 | 호출 수 | ⓕ | | 포털 한도(operation 별 1,000/일)와 `--calls-per-day` 를 그 수로 다시 본다 |
 | `raw_observation` 증가 | ⓒ (두 run 의 차) | | 재수집 누적의 **실측 기울기**. 디스크 증가를 이 수로 본다 |
 | `collection_run` 증가 | ⓓ (두 run 의 차) | | 슬롯 수 × run 수. 역시 파기되지 않는다 |
@@ -2475,6 +2486,18 @@ _pages /var/tmp/bidvector-collection-step3.log
 shred -u /var/tmp/bidvector-collection-step3.log 2>/dev/null || rm -f /var/tmp/bidvector-collection-step3.log
 ```
 
+**④-b 운영 DB 의 서버 인코딩을 한 번 확인한다**(M17/17B · 읽기 전용 · 한 줄).
+
+```bash
+bash tools/census/run-readonly.sh tools/census/server-encoding.sql   # UTF8 이어야 한다
+```
+
+후보 질의의 업무구분 코드 칸 가드는 `octet_length <> length` 로 비-ASCII 를 가려내고, 그 등식은
+**UTF-8 에서만** 그 뜻이다. 단일바이트 인코딩(`SQL_ASCII`·`LATIN1`)이면 가드가 **한 번도 발화하지
+않아** 그 칸에서 「도메인 통과 ⟹ 질의 통과」가 깨진다. test DB 는 UTF8 이고 그것을 등식 test 가
+단언하지만, **운영 DB 는 이 걸음에서만 확인한다**(17B 는 운영 DB 를 만지지 않았다). UTF8 이 아니면
+상한을 올리는 쪽이 아니라 그 사실을 보고한다.
+
 **⑤ 그 수로 후보 상한을 정해 `prod.env` 를 고친다**(운영자 결정 — 이 문서가 값을 정하지 않는다).
 
 ```bash
@@ -2484,15 +2507,16 @@ sudo -e /etc/bidvector-v2/prod.env   # BIDVECTOR_EVALUATION_CANDIDATECAP — ④
 
 `prod.env` 는 compose 의 보간에 쓰이므로 **다음 일회 run 부터** 새 값이 간다(떠 있는 서비스를 내리지
 않는다 — 상주 app 에 그 값을 반영하려면 반입 절차를 쓴다). 후보가 상한을 넘는 날은 **상한을 올려도
-공고가 그 위로 쌓이면 다시 붉어진다** — 근본 처방(후보 질의를 좁히기)은 별 slice 다
-(`OPEN-M15-CANDIDATE-QUERY-SCOPE`).
+공고가 그 위로 쌓이면 다시 붉어진다** — 근본 처방(후보 질의를 좁히기)은 **M17/17B 가 닫았다**
+(`OPEN-M15-CANDIDATE-QUERY-SCOPE`). 그 뒤 상한은 **좁힌 집합**에 걸리므로(§14.9) 같은 공고 수에서
+붉어지는 문턱이 올라간다. 예산을 둔 계정의 평가 run 만 그대로 모집단에 걸린다.
 
 **⑥ 평가 커밋을 손으로 한 번 돌려 소요와 마침 줄의 계수를 적는다**(§13.4 의 측정 표 ⓑⓒ 와 같은 칸).
 
 ```bash
 cd <저장소>
 ./tools/prod-evaluation-commit.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --current-active-bids <현재 진행 투찰 수>
-echo "exit=$?"   # 0 이면 완료. 1 이면 §13.4·m6-6e §3.4 로 사유를 읽는다(후보 상한 초과가 이 자리다)
+echo "exit=$?"   # 0 완료 · 2 면 §13.4·m6-6e §3.4 로 사유를 읽는다(후보 상한 초과가 이 자리다) · 1 은 계정 전수를 못 읽은 경우
 ```
 
 **⑦ 그때 타이머를 켠다 — 수집과 평가 커밋을 함께.** ② 의 멈춤을 되켜는 자리다.
@@ -2568,7 +2592,7 @@ systemctl list-timers bidvector-collection.timer   # 비어 있어야 한다
 | 기동 실패 `1`, `RUN_STATE_FORMAT_MISSING|MISMATCHED|LEGACY_LINE` | 실행 상태 디렉터리가 **옛 형식**이다 | 고치지 말고 보고한다(m6-6e §1.5 와 같은 처분) |
 | 마침 줄 `exit=INCOMPLETE(2)`, `truncated=QuotaExhausted` | 포털 쿼터(`resultCode 22`·HTTP 429)다 — operation 별 1,000/일 | **다음 날** 같은 디렉터리로 다시 돈다(이어 돈다). 타이머가 그것을 한다 |
 | 마침 줄 `exit=INCOMPLETE(2)`, 멈춤 줄에 `cause=` 예산 | 일 상한에 닿았다 | **KST 자정** 뒤 재실행(타이머). 상한이 작으면 §14.5 ④ ⓕ 의 수로 올린다 |
-| 평가 커밋이 `1`, 후보 상한 초과 | 수집이 켜진 뒤의 상시 위험이다 | §14.5 ⑤ 로 상한을 올린다. 근본 처방은 `OPEN-M15-CANDIDATE-QUERY-SCOPE` |
+| 평가 커밋이 `2`, 후보 상한 초과 | 수집이 켜진 뒤의 상시 위험이다 | **코드는 `2`(INCOMPLETE)다** — 상한 초과는 그 계정의 **실패**로 세어지고 `exitCodeOf` 가 `failedAccounts > 0` 에서 `2` 를 낸다(래퍼 머리말이 적은 「2 요청 실패·계정 실패」가 이 자리다. 17G 리허설 실측도 `2` 였고, 이 표가 적어 두었던 `1` 은 틀린 문면이었다). M17/17B 뒤 상한은 **좁힌 집합**에 걸리므로 먼저 마침 줄의 `scanned=` 와 `candidates=` 를 비교한다 — 둘이 가까우면 그 계정의 감시 조건이 좁히지 못하는 꼴이고(제외 축·예산 축만 걸린 전략), 그때는 상한을 올리는 것이 아니라 조건을 본다 |
 | `exit 5` | 래퍼를 거치지 않은 실행이 실행 상태 디렉터리를 쥐었다. 호출 0 | 그 프로세스를 찾는다(`pgrep -af 'java -jar .*app.jar'` · `docker ps -a`). 래퍼를 거친 손 실행이면 `4` 로 미뤘을 것이다 |
 | `exit 6` | 자물쇠를 **걸 수 없다** — 잠금 미지원 파일 시스템이거나 자물쇠 파일을 못 엶 | 기다려도 풀리지 않는다. §14.1 의 경로·권한을 고친다 |
 | `exit 7` | 러너의 다섯 밖 · `docker run` 자신의 실패 · 일회 컨테이너가 신호로 죽어 돌아온 128+n | journal 의 그 줄이 **원래 값**을 담는다. 러너에 값이 생겼으면 §14.4 의 표와 래퍼 `case` 를 함께 고친다 |

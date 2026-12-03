@@ -4,10 +4,10 @@ import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.eligibleOpeningResult
-import bidvector.adapters.persistence.minimalNoticeCollected
-import bidvector.adapters.persistence.noticeKeyObservation
 import bidvector.decision.MlUnavailableReason
+import bidvector.procurement.BusinessCategory
 import bidvector.procurement.CategoryCode
+import bidvector.procurement.CategoryLabel
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
@@ -16,8 +16,12 @@ import bidvector.procurement.NoticeRepository
 import bidvector.procurement.ObservationKey
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
+import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.Provenance
+import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.CompetitionSampleQuery
 import bidvector.workflow.evaluation.CompetitionSampleSupply
 import bidvector.workflow.evaluation.OPENING_DATE_ZONE
@@ -59,15 +63,24 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
     private fun appendRaw(observedAt: Instant): ObservationKey =
         appendRawObservation(RawNoticeObservation.of(emptyMap(), SourceEndpoint.NOTICE_LIST, observedAt))
 
-    /** 공종·기초금액만 실은 최소 notice — 자격 나머지 축은 opening 이 진다. */
+    /** 공종·기초금액만 실은 최소 notice — 자격 나머지 축은 opening 이 진다(하네스의 심기를 쓴다). */
     private fun seedNotice(
         id: NoticeId,
         categoryCode: String,
     ) {
-        val observation = noticeKeyObservation(id, asOf)
-        val key = appendRawObservation(observation)
-        val command = minimalNoticeCollected(id, observation, categoryCode)
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        seedNotice(
+            number = id.number.value,
+            observedAt = asOf,
+            round = id.round.value,
+            businessCategory = BusinessCategory(CategoryCode.of(categoryCode), CategoryLabel("공사")),
+            baseAmount =
+                ResolvedBaseAmount.Direct.of(
+                    1_000_000_000L,
+                    Currency.KRW,
+                    VatTreatment.INCLUSIVE,
+                    Provenance.Published(id.round),
+                ),
+        )
     }
 
     /** 자격을 모두 만족하는 개찰 결과(예비가격 15·1위 확정·번호 4) — `actualOpeningAt` 만 가변. */

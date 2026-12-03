@@ -170,10 +170,28 @@ internal class FakeStrategyRepository(
     }
 }
 
+/**
+ * 후보 원천 대역 — **사전 거르기를 적용하지 않는다.** 이 fake 가 거르면 use case test 는 「거르기가
+ * 무엇을 하는가」를 재게 되고, 그것은 실 SQL 의 일이라 여기서 흉내 내면 두 벌이 된다(실 거동은
+ * `JdbcCandidatePrefilterEqualityTest` 가 실 DB 에서 잰다). 받은 거르기는 [lastPrefilter] 에
+ * 적어 둔다 — use case 가 **전략에서 유도한 값을 실제로 넘기는가**는 재야 하는 사실이다.
+ * 읽는 자리는 `EvaluateCandidatesUseCaseTest`·`ListSuggestionsUseCaseTest` 의 `cr M-3` test 넷이다
+ * (앞 판은 이 프로퍼티를 적어 두기만 하고 **읽는 자리가 0** 이어서, 넘기는 인자를 전건 스캔으로
+ * 바꿔치워도 전건이 초록이었다 — 이 slice 의 목적 자체가 조용히 사라지는 변이다).
+ *
+ * [scanned] 는 좁히기 전 수의 대역이고 기본값은 목록 길이다(좁히지 않은 원천과 같은 꼴).
+ */
 internal class FakeCandidateSource(
     val notices: List<Notice>,
+    private val scanned: Int = notices.size,
 ) : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = notices
+    var lastPrefilter: CandidatePrefilter? = null
+        private set
+
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan {
+        lastPrefilter = prefilter
+        return CandidateScan(scanned, notices)
+    }
 }
 
 /**
@@ -348,3 +366,31 @@ internal fun useCase(
         analysisBudget = analysisBudget,
         judge = judge,
     )
+
+/**
+ * 거르기의 **꼴** — 갈래 이름과, `Narrowed` 면 절마다 (정렬한 낱말, 정렬한 칸). 유도는 매번 **새
+ * 값**을 짓고 `CandidatePrefilter` 는 data class 가 **아니므로**(생성자 폐쇄가 이 slice 의 요점이고
+ * `copy()` 가 생기면 그 폐쇄가 폐쇄가 아니다) 인스턴스로 비교할 수 없다. 그래서 값으로 비교할 수
+ * 있는 문면을 만든다.
+ */
+internal fun CandidatePrefilter?.shapeOf(): String =
+    when (this) {
+        null -> {
+            "(없음)"
+        }
+
+        is CandidatePrefilter.FullScan -> {
+            "FullScan"
+        }
+
+        is CandidatePrefilter.AdmitsNothing -> {
+            "AdmitsNothing"
+        }
+
+        is CandidatePrefilter.Narrowed -> {
+            "Narrowed" +
+                clauses.joinToString(prefix = "[", postfix = "]") { clause ->
+                    clause.terms.sorted().toString() + clause.sources.sorted().toString()
+                }
+        }
+    }

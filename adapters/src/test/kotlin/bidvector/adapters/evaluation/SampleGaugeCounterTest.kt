@@ -3,7 +3,7 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.ELIGIBLE_RESERVE_PRICE_ROWS
 import bidvector.adapters.persistence.eligibleOpeningResult
 import bidvector.adapters.persistence.minimalNoticeCollected
-import bidvector.adapters.persistence.noticeKeyObservation
+import bidvector.adapters.persistence.noticeObservation
 import bidvector.adapters.persistence.reservePriceRows
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.Notice
@@ -154,7 +154,7 @@ class SampleGaugeCounterTest {
         return Notice.collected(
             minimalNoticeCollected(
                 id,
-                noticeKeyObservation(id, NOW),
+                noticeObservation(id, NOW),
                 categoryCode = categoryCode,
                 baseAmountWon = baseAmountWon,
                 division = division,

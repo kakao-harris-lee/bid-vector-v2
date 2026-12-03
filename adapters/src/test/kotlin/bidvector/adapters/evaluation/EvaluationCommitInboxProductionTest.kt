@@ -3,7 +3,6 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.event.JdbcEventIdFactory
 import bidvector.adapters.event.JdbcOutboxPort
 import bidvector.adapters.notificationinbox.JdbcNotificationInbox
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.OwnTransactionConnectionSource
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.ReleaseIdentifier
@@ -13,16 +12,9 @@ import bidvector.decision.PublishedFloorExclusion
 import bidvector.decision.UnitScore
 import bidvector.decision.Verdict
 import bidvector.procurement.Notice
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.AccountId
-import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyDraft
@@ -89,7 +81,7 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         val account = testAccount()
         val notice = insertNotice(NOTICE_NUMBER)
 
-        val results = runBlocking { commitRun(account).evaluate() }
+        val results = runBlocking { commitRun(account).evaluate().evaluations }
 
         results.single().shouldBeBidNow()
         val rows = inboxRows()
@@ -114,7 +106,7 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         val bystander = seedAccount("ops-code-bystander")
         insertNotice(NOTICE_NUMBER)
 
-        val results = runBlocking { commitRun(evaluated).evaluate() }
+        val results = runBlocking { commitRun(evaluated).evaluate().evaluations }
 
         results.single().shouldBeBidNow()
         inboxRows().map { it.accountId } shouldBe listOf(evaluated.value)
@@ -131,8 +123,8 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         testAccount()
         insertNotice(NOTICE_NUMBER)
 
-        runBlocking { commitRun().evaluate() }
-        runBlocking { commitRun().evaluate() }
+        runBlocking { commitRun().evaluate().evaluations }
+        runBlocking { commitRun().evaluate().evaluations }
 
         inboxRows() shouldHaveSize 1
         outboxCount() shouldBe 2
@@ -197,30 +189,8 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
         }
 
     /** 후보가 될 공고 한 행 — `JdbcCandidateSourceTest` 와 같은 조립이다(마감은 미래). */
-    private fun insertNotice(number: String): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                NOW,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = NOW.plusSeconds(86_400),
-                openingScheduledAt = null,
-                raw = observation,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
-        return id
-    }
+    private fun insertNotice(number: String): NoticeId =
+        seedNotice(number, observedAt = NOW, deadlineAt = NOW.plusSeconds(86_400))
 
     private data class InboxRow(
         val accountId: Long,

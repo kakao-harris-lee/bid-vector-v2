@@ -1,20 +1,12 @@
 package bidvector.adapters.evaluation
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.MainConstructionType
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ServiceDivision
-import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.isBiddable
-import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
@@ -40,30 +32,17 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         round: String = "000",
         classification: Triple<BusinessDivision?, ServiceDivision?, MainConstructionType?> = Triple(null, null, null),
     ): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of(round))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                now,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
+        // 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`).
+        val id =
+            seedNotice(
+                number,
+                observedAt = now,
+                round = round,
                 deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = observation,
                 businessDivision = classification.first,
                 serviceDivision = classification.second,
                 mainConstructionType = classification.third,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
         if (status != NoticeStatus.Open) setStatus(id, status)
         return id
     }
@@ -80,28 +59,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     private fun setStatus(
         id: NoticeId,
         status: NoticeStatus,
-    ) {
-        val freshKey =
-            appendRawObservation(
-                RawNoticeObservation.of(
-                    mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                    SourceEndpoint.NOTICE_LIST,
-                    now.plusSeconds(1),
-                ),
-            )
-        dataSource().connection.use { connection ->
-            connection
-                .prepareStatement(
-                    "UPDATE notice SET status = ?, observation_key = ? WHERE notice_number = ? AND notice_round = ?",
-                ).use { statement ->
-                    statement.setString(1, status.name)
-                    statement.setString(2, freshKey.value)
-                    statement.setString(3, id.number.value)
-                    statement.setString(4, id.round.value)
-                    statement.executeUpdate()
-                }
-        }
-    }
+    ) = updateNoticeColumn(id, "status", status.name, now.plusSeconds(1))
 
     /**
      * D-6F2-9 ① 거동 등식 — `NoticeStatus.entries` **전 값**을 DB에
@@ -124,7 +82,12 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
                 .map { status -> idByStatus.getValue(status) }
                 .toSet()
 
-        val candidateIds = source().openCandidates().map { it.id }.toSet()
+        val candidateIds =
+            source()
+                .openCandidates(fullScanPrefilter())
+                .candidates
+                .map { it.id }
+                .toSet()
 
         candidateIds shouldBe expectedIds
     }
@@ -133,28 +96,28 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     fun `마감이 now 와 같으면 후보가 아니다 — 반개구간`() {
         insertNotice("DEADLINE-EQUAL", now)
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 지난 공고는 후보가 아니다`() {
         insertNotice("DEADLINE-PAST", now.minusSeconds(1))
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 없는 공고는 후보가 아니다`() {
         insertNotice("DEADLINE-NULL", null)
 
-        source().openCandidates() shouldBe emptyList()
+        source().openCandidates(fullScanPrefilter()).candidates shouldBe emptyList()
     }
 
     @Test
     fun `마감이 미래인 공고는 후보다`() {
         val id = insertNotice("DEADLINE-FUTURE", now.plusSeconds(1))
 
-        source().openCandidates().map { it.id } shouldBe listOf(id)
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(id)
     }
 
     @Test
@@ -164,7 +127,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val sameDeadlineA = insertNotice("ORDER-SAME-A", now.plusSeconds(2000))
         val sameDeadlineB = insertNotice("ORDER-SAME-B", now.plusSeconds(2000))
 
-        val orderedIds = source().openCandidates().map { it.id }
+        val orderedIds = source().openCandidates(fullScanPrefilter()).candidates.map { it.id }
 
         orderedIds shouldBe listOf(near, sameDeadlineA, sameDeadlineB, far)
     }
@@ -180,7 +143,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val later = insertNotice("ORDER-TIE-001", deadline, round = "001")
         val earlier = insertNotice("ORDER-TIE-001", deadline, round = "000")
 
-        source().openCandidates().map { it.id } shouldBe listOf(earlier, later)
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(earlier, later)
     }
 
     /** 잘못된 배선(`cap <= 0`)은 DB 오류가 아니라 생성자에서 즉시 거부된다. */
@@ -197,7 +160,10 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         insertNotice("CAP-2", future)
         insertNotice("CAP-3", future)
 
-        val exception = shouldThrow<CandidateCapExceededException> { source(cap = 2).openCandidates() }
+        val exception =
+            shouldThrow<CandidateCapExceededException> {
+                source(cap = 2).openCandidates(fullScanPrefilter())
+            }
 
         exception.cap shouldBe 2
     }
@@ -208,7 +174,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         insertNotice("CAP-OK-1", future)
         insertNotice("CAP-OK-2", future)
 
-        source(cap = 2).openCandidates() shouldHaveSize 2
+        source(cap = 2).openCandidates(fullScanPrefilter()).candidates shouldHaveSize 2
     }
 
     @Test
@@ -216,7 +182,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         val deadline = Instant.parse("2026-10-01T09:00:00Z")
         val id = insertNotice("ROUNDTRIP-001", deadline)
 
-        val restored = source().openCandidates().single { it.id == id }
+        val restored = source().openCandidates(fullScanPrefilter()).candidates.single { it.id == id }
 
         restored.status shouldBe NoticeStatus.Open
         restored.deadlineAt shouldBe deadline
@@ -237,7 +203,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
                     ),
             )
 
-        val restored = source().openCandidates().single { it.id == id }
+        val restored = source().openCandidates(fullScanPrefilter()).candidates.single { it.id == id }
 
         restored.businessDivision shouldBe BusinessDivision.SERVICE
         restored.serviceDivision shouldBe ServiceDivision.of("기술용역")

@@ -65,7 +65,7 @@ class BidPriceRequestRun(
      * 단언한다(후보 소스가 1원소라는 사실이 깨지면 조용히 첫 원소를 쓰지 않는다).
      */
     suspend fun evaluate(): CandidateEvaluation {
-        val results = useCase.evaluate()
+        val results = useCase.evaluate().evaluations
         require(results.size == 1) {
             "단건 평가는 결과가 정확히 하나여야 한다(후보 소스가 1원소다): ${results.size}"
         }

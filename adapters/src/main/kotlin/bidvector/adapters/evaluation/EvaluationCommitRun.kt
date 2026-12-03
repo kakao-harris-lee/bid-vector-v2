@@ -1,7 +1,7 @@
 package bidvector.adapters.evaluation
 
 import bidvector.sharedkernel.AccountId
-import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.CandidateEvaluations
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CapacityPort
 import bidvector.workflow.evaluation.CorrelationIdFactory
@@ -105,7 +105,7 @@ class EvaluationCommitRun(
             clock = clock,
         )
 
-    suspend fun evaluate(): List<CandidateEvaluation> =
+    suspend fun evaluate(): CandidateEvaluations =
         EvaluateCandidatesUseCase(
             account = account,
             strategies = strategies,

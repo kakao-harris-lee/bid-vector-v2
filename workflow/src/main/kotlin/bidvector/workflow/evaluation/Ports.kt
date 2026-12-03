@@ -22,7 +22,29 @@ import java.time.Instant
  * 다건 스캔 질의가 없어 이 slice가 자신의 port로 그 경계를 낸다.
  */
 fun interface CandidateSourcePort {
-    fun openCandidates(): List<Notice>
+    fun openCandidates(prefilter: CandidatePrefilter): CandidateScan
+}
+
+/**
+ * 후보 스캔 한 번의 결과(M17/17B E-5) — **좁히기 전 수와 좁힌 뒤 목록을 함께** 낸다.
+ *
+ * [scanned] 가 필요한 자리가 셋이다: ⓐ 평가 마침 줄(모집단이 자란다는 유일한 운영 신호 —
+ * 2026-12-01 의 상한 초과를 보이게 만든 수다) ⓑ 제안 목록이 「열린 공고가 없다」와 「조건에 맞는
+ * 공고가 없다」를 가르는 자리(E-6) ⓒ 상한 초과의 사후 설명. 같은 사실을 두 자리에서 세지 않으려고
+ * **한 값**이 셋을 먹인다.
+ *
+ * **두 수는 한 스냅숏에서 온다**(E-5). 다른 스냅숏에서 읽으면 사이에 끼어든 수집 때문에 `scanned`
+ * 가 목록보다 작아질 수 있고, 그러면 아래 불변식이 거짓이 된다 — 그 불변식이 그 사고의 탐지기다.
+ */
+data class CandidateScan(
+    val scanned: Int,
+    val candidates: List<Notice>,
+) {
+    init {
+        require(scanned >= candidates.size) {
+            "좁히기 전 수가 좁힌 뒤 목록보다 작다(한 스냅숏이 아니다): scanned=$scanned kept=${candidates.size}"
+        }
+    }
 }
 
 /** [WatchSubjectPort]의 결과 — 원문 텍스트 조립 실패는 감시 판정 자체와 다른 축이다. */

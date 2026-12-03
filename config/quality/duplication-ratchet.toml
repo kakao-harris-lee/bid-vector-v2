@@ -38,7 +38,7 @@ qualification = 3
 settlement = 0
 shared-kernel = 1
 strategy = 0
-workflow = 38
+workflow = 37   # 17B 일괄 정리가 `EvaluateCandidatesUseCaseTest` 의 사본 둘을 뽑아 38 → 37 로 내렸다
 
 [limits.python]
 function_bodies = 1

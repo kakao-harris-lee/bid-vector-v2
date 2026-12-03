@@ -16,6 +16,7 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.LicenseGatePort
@@ -73,7 +74,10 @@ class EvaluationCommitWiringTest {
         // M9/OPS-10 — 행을 쓰는 조립은 릴리스 식별자를 요구한다(출하는 `ReleaseWiring` 이 낸다).
         context.registerBean(ReleaseIdentifier::class.java, Supplier { WIRING_TEST_RELEASE })
         context.registerBean(StrategyRepository::class.java, Supplier { strategyRepository })
-        context.registerBean(CandidateSourcePort::class.java, Supplier { CandidateSourcePort { emptyList() } })
+        context.registerBean(
+            CandidateSourcePort::class.java,
+            Supplier { CandidateSourcePort { CandidateScan(0, emptyList()) } },
+        )
         context.registerBean(
             WatchSubjectPort::class.java,
             Supplier { WatchSubjectPort { WatchSubjectOutcome.Unavailable } },

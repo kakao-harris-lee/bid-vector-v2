@@ -29,6 +29,7 @@ import bidvector.strategy.assembleFullScopeText
 import bidvector.strategy.assembleKeywordScopeText
 import bidvector.strategy.validate
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.LicenseGatePort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
@@ -66,7 +67,7 @@ class FloorExclusionTallyTest {
 
     @Test
     fun `판정에 이른 후보와 드롭된 후보가 둘 다 사유별 계수에 든다`() {
-        val tally = tallyOf(results)
+        val tally = tallyOf(results.size, results)
 
         results shouldHaveSize 2
         tally.reached shouldBe 1
@@ -78,7 +79,7 @@ class FloorExclusionTallyTest {
     /** 집계가 **줄에 나온다** — 사슬의 마지막 고리까지 같은 수다. */
     @Test
     fun `마침 줄에 두 사유가 각각 한 건으로 나온다`() {
-        val tally = tallyOf(results)
+        val tally = tallyOf(results.size, results)
 
         evaluationCommitFinishLine(
             tally,
@@ -89,7 +90,7 @@ class FloorExclusionTallyTest {
             exitCode = exitCodeOf(tally, failedAccounts = 0),
         ) shouldBe
             "evaluation-commit finished accounts=1 skipped=0 failed=0 deferred=0 " +
-            "candidates=2 reached=1 notReached=1 bidNow=1 " +
+            "scanned=2 candidates=2 reached=1 notReached=1 bidNow=1 " +
             "requested=1 requestFailed=0 suppressed=0 floorImplausible=1 floorOriginNotJudged=1 exit=0"
     }
 
@@ -104,14 +105,20 @@ class FloorExclusionTallyTest {
         val factory =
             EvaluationDryRunFactory(
                 strategyRepository = TestStrategyRepository(tallyStrategy()),
-                candidateSource = CandidateSourcePort { listOf(reaching, dropped) },
+                candidateSource = CandidateSourcePort { CandidateScan(2, listOf(reaching, dropped)) },
                 watchSubjects = WatchSubjectPort { WatchSubjectOutcome.Found(PASSING_SUBJECT) },
                 licenseGate = LicenseGatePort { _, _ -> LicenseVerdict.Eligible(emptySet()) },
                 mlAnalysis = MlAnalysisPort { _, notice, _ -> analyses.getValue(notice.id) },
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = Clock { NOW },
             )
-        return runBlocking { factory.forRequest(TALLY_ACCOUNT, currentActiveBids = 0).useCase.evaluate() }
+        return runBlocking {
+            factory
+                .forRequest(TALLY_ACCOUNT, currentActiveBids = 0)
+                .useCase
+                .evaluate()
+                .evaluations
+        }
     }
 }
 

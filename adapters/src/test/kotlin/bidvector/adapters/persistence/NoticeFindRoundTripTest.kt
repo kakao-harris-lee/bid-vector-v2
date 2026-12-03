@@ -43,12 +43,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `금액·범주·마감이 모두 실린 notice 를 저장하고 find 하면 그대로 복원된다`() {
         val id = NoticeId(NoticeNumber.of("FIND-ROUNDTRIP-001"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-07T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-07T00:00:00Z"))
         val key = appendRawObservation(observation)
         val deadline = Instant.parse("2026-10-01T09:00:00Z")
         val command =
@@ -96,12 +91,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `수요기관·공고기관이 실린 notice 를 저장하고 find 하면 그대로 복원된다`() {
         val id = NoticeId(NoticeNumber.of("FIND-ROUNDTRIP-AGENCY-001"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-16T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-16T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
             NoticeCollected(
@@ -130,12 +120,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `발주기관이 없는 notice 는 null 이 그대로 왕복된다`() {
         val id = NoticeId(NoticeNumber.of("FIND-ROUNDTRIP-AGENCY-002"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-16T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-16T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
             NoticeCollected(
@@ -162,12 +147,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `공고명이 실린 notice 를 저장하고 find 하면 그대로 복원된다`() {
         val id = NoticeId(NoticeNumber.of("FIND-ROUNDTRIP-TITLE-001"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-18T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-18T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
             NoticeCollected(
@@ -194,12 +174,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `공고명이 없는 notice 는 null 이 그대로 왕복된다`() {
         val id = NoticeId(NoticeNumber.of("FIND-ROUNDTRIP-TITLE-002"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-18T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-18T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
             NoticeCollected(
@@ -234,12 +209,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
     @Test
     fun `notice_title CHECK 와 NoticeTitle of 는 정의에서 유도한 공백 전체 집합에 같은 답을 낸다`() {
         val id = NoticeId(NoticeNumber.of("TITLE-CHECK-001"), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.parse("2026-09-19T00:00:00Z"),
-            )
+        val observation = noticeObservation(id, Instant.parse("2026-09-19T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
             NoticeCollected(
