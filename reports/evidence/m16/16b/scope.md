@@ -4,7 +4,7 @@
 milestone: M16
 slice: 16b-sample-gauge
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: 05e1623e083a32e2812c70410d9d70e81583ce4b   # 마지막 산출물 커밋 — 16A2(#233) 병합 뒤 절 번호 정리(evidence 커밋은 뒤에 온다)
+head_sha: ce24a9882dc2880fd58023f72cc5b58c366fb41a   # 마지막 산출물 커밋 — vr r2 의 test 둘(evidence 커밋은 뒤에 온다)
 in_scope:
   - app/src/main/kotlin/bidvector/app/          # 읽기 전용 러너(기존 러너 자리·배선 꼴을 따른다)
   - app/src/test/kotlin/bidvector/app/
@@ -76,7 +76,7 @@ snakeyaml 좌표를 main 에 명시한다(새 jar 가 아니다 — Boot BOM 관
 
 **④ 출력 칸이 하나 늘었다**(일괄 정리 2026-12-03). `openingWeekCandidates` — **관문 후보**인 창의 수다
 (D-17). `openingWeeks` 와의 차가 「이력이 없어 빠진 창」의 수이고, `openingWeekQualifying`·
-`gateRemaining`·`gateEstimatedPass` 는 모두 후보 기준이다. 칸 집합 등식 test · runbook §17.4 ·
+`gateRemaining`·`gateEstimatedPass` 는 모두 후보 기준이다. 칸 집합 등식 test · runbook §18.4 ·
 ML-07 을 같은 커밋에서 고쳤다.
 
 ## 결정
@@ -164,18 +164,26 @@ ML-07 을 같은 커밋에서 고쳤다.
    (계기판은 ISO 주 경계로 자른다) 자기 제외(시행일 경계 · 하한율 밴드 밖 · 낙찰방법)를 **먼저** 걸고
    센다. 셋째 어긋남이던 이력 요구(`NO_HISTORY`)는 D-17 이 수로 닫았다. 그래서 통과 칸의 이름이
    여전히 `gateEstimatedPass` 이고, 16F 를 여는 것은 그 칸이 참이 된 뒤의 **실제 백테스트**다.
-   runbook §17.4 가 같은 문장을 운영자에게 적는다.
+   runbook §18.4 가 같은 문장을 운영자에게 적는다.
+   **정박의 방향과 크기는 한쪽이다**(vr r2 R2). 계기판의 후보 경계는 「가장 이른 개찰일 + embargo 보다
+   늦은 첫 월요일」이고 관문의 경계는 「가장 이른 개찰일 + window + embargo」다 — 그래서 계기판의 후보
+   구간이 **0~6 일 일찍** 시작하고(가장 이른 날이 월요일이면 0 이고 일요일이면 6 이다) 그 어긋남은
+   **낙관 쪽으로만** 간다: 계기판이 「통과」라 할 때 관문이 아직 아닐 수 있고, 반대는 이 축에서 생기지
+   않는다. 크기는 많아야 **창 하나**다(실측 맞대기에서 어긋난 입력 둘이 모두 그 꼴이고, 창 하나는
+   출하 문턱으로 483 행이다). 술어를 `week.start ≥ 가장 이른 날 + window + embargo` 로 바꾸면 오차가
+   비관 쪽 0~6 일로 옮겨 가는데, 그 교체는 「계기판이 관문보다 늦게 알린다」를 뜻하므로 **하지 않았다**
+   — 이 갈래의 목적이 「열리는 날을 미리 알리는 것」이고, 그 날 16F 를 여는 걸음이 실제 백테스트다.
 1b. **계기판은 정책 파일의 네 칸만 읽고 그 파일의 유효성은 판정하지 않는다**(cr L-7). 엔진 로더는
    미지 키를 거부하지만(`PolicyRejected`) 계기판은 그 검증을 하지 않는다 — 그 파일에 키가 하나 늘면
    관문은 돌지 못하는데 계기판은 문턱을 읽어 수를 낸다. 통과 칸이 참인 날 16F 를 열 때 그 실행의
-   로더 결과를 함께 본다(runbook §17.4 에 같은 줄).
+   로더 결과를 함께 본다(runbook §18.4 에 같은 줄).
 2. **공고주 축은 낼 수 없다**(계약 갱신 ①). 그 축이 필요해지면 canonical 칸 신설이고 마이그레이션이다.
 3. **복원은 승격 행마다 N+1 조회다** — 소요가 행 수에 선형이다. 색인·성능은 이 slice 밖이고
-   (`OPEN-4B7-QUERY-INDEX` 와 같은 축) runbook §17.2 의 `TimeoutStartSec=20m` 이 안전판이다. 끊긴
+   (`OPEN-4B7-QUERY-INDEX` 와 같은 축) runbook §18.2 의 `TimeoutStartSec=20m` 이 안전판이다. 끊긴
    run 은 쓰기 0 이라 되돌릴 것이 없다.
 4. **래퍼의 「출하 판 상수를 못 읽는다」 갈래는 상시 게이트가 아니다.** 그 거절은 반입 트리의 실제
    파일에 걸리므로 가드가 fixture 로 세울 수 없다 — **변이 실측**으로 쟀다(`commands.md` §4).
-5. **unit·timer 설치는 운영자다**(D-7). runbook §17.2 는 문면이고, 이 slice 는 `/etc`·systemd 에
+5. **unit·timer 설치는 운영자다**(D-7). runbook §18.2 는 문면이고, 이 slice 는 `/etc`·systemd 에
    아무것도 쓰지 않았다.
 6. **`openingVanished` 는 운영에서 0 이 정상이다** — 스캔과 복원 사이의 경합 축이라 상시 0 이고,
    0 이 아닌 날이 신호다. 그 축을 `noticeAbsent`(상세 공백)와 가른 것이 D-13 과 같은 판단이다.
@@ -205,5 +213,7 @@ ML-07 을 같은 커밋에서 고쳤다.
 
 없음. `tools/prod-guards-check.sh` 와 `config/quality/*` 의 변경은 **이 slice 의 산출물을 재는
 게이트**이고(새 래퍼의 단언 · 새 test 클래스 등재 · 면제 셋 · 래칫 넷), 레인 격리나 판정 절차를
-바꾸지 않는다. 바뀐 래칫 넷은 runbook 의 `ExecStopPost` 정규식·이름 집합·`OnCalendar` 쌍·
-`TimeoutStartSec` 쌍이고, 전부 **이 slice 가 unit 하나를 더해** 집합이 자란 자리다.
+바꾸지 않는다. 바뀐 래칫은 runbook 의 `ExecStopPost` 정규식·이름 집합·`OnCalendar` 쌍·
+`TimeoutStartSec` 쌍·`SuccessExitStatus` 쌍·`OnFailure` 쌍이고, 전부 **이 slice 가 unit 하나를 더해**
+집합이 자란 자리다. 그 집합들은 **형제 slice 의 unit 도 담는다**(16A2 의 낙찰 수집·재승격 · 16E) —
+main 을 병합할 때 그 자리를 합집합으로 풀었고, 이 slice 의 커밋이 더하는 항목은 계기판 하나뿐이다.

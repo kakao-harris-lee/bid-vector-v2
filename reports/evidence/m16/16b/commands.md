@@ -221,37 +221,81 @@ command grep -ciE -f config/quality/leak-patterns.txt reports/evidence/m16/16b/*
 
 0 이다. evidence 와 PR 본문에 그 어휘를 축어로 적지 않는다(참조형으로만 명령을 남긴다).
 
-## 11. 16A2(#233) 병합 — 계기판 절을 §17 로 · 래칫을 합집합으로
+## 11. main 병합 — 계기판 절이 §18 로 내려간 자리 · 래칫 합집합
 
-충돌 셋(`tools/prod-guards-check.sh` · `docs/runbook/m7-7f-production.md` ·
-`config/quality/runbook-prod-path-lines.txt`)은 전부 **양쪽이 같은 자리에 더한** 꼴이라 합집합으로
-풀었다. 나머지는 자동 병합이고, 「충돌 0」을 믿지 않고 **양쪽이 더한 줄의 유실**을 따로 쟀다.
+이 브랜치는 머지 전에 main 을 네 번 병합했다(#230 · #228 · #233 · #232). 뒤의 둘이 **같은 세 파일**을
+만졌다 — 가드 · runbook · `runbook-prod-path-lines.txt`. 충돌은 전부 **양쪽이 같은 자리에 더한** 꼴이라
+합집합으로 풀었고, runbook 은 충돌 토막을 하나씩 풀지 않고 **main 판을 그대로 두고 내 절만 그 뒤에
+붙였다**(토막으로 풀면 두 절의 본문이 접힌다).
 
-**절 번호가 겹쳤다** — 16A2 가 runbook §16 을 낙찰 수집 절로 쓴다. 계기판 절을 **§17** 로 옮기고
-상호 참조(래퍼 문면 · evidence · capability map)를 같이 옮겼다. runbook 은 main 판을 그대로 두고
-내 절만 그 뒤에 붙였다 — 두 절을 섞어 풀면 본문이 접힌다. unit 시각은 셋이 됐다(계기판 06:10 ·
-낙찰 14:30 · 재승격 15:30).
+**절 번호가 두 번 겹쳤다.** 16A2 가 §16 을 낙찰 수집 절로, 16E 가 §17 을 가격 경로 shadow 절로 쓴다 —
+그래서 계기판 절은 **§18** 이다. 절 번호는 문서 밖에도 살아서 같이 옮겼다: 러너 주석 · 래퍼 `_die`
+문면 · capability-map 의 OPEN-16B 인용 · milestone 16B 절 · evidence 셋. 찾는 방법은 `§1[67]` 전수
+grep 을 **내 어휘(gauge·계기판·16B)로 거르는 것**이다(남의 절을 같이 옮기지 않으려면 그 여과가 필요하다).
+unit 시각은 넷이 됐다(계기판 06:10 · 낙찰 14:30 · 재승격 15:30 · 평시 승격 05:30) — 낙찰 절의
+「아침 창」 표에 계기판 행을 세워 그 표가 아침에 잠금을 쥘 수 있는 unit 을 다 열거하게 했다.
 
 ```bash
-# 가드 단언 수는 양쪽 합이다 — 버릴 clone 에서 양 끝을 따로 재고 병합 트리와 맞춘다
-./tools/prod-guards-check.sh | tail -1        # base 1338 → main 1548(+210) · 내 쪽 1401(+63)
-                                              # 병합 1611 = 1338 + 210 + 63 · 어긋남 0
-# 양쪽이 더한 줄 가운데 병합 결과에 없는 줄
+# 가드 단언 수는 양쪽 합이다 — 버릴 clone 에서 main 을 따로 재고 병합 트리와 맞춘다
+./tools/prod-guards-check.sh | tail -1    # main 1574 + 내 몫 63 = 병합 1637 · 어긋남 0
+# 양쪽이 더한 줄 가운데 병합 결과에 없는 줄 · properties 중복 키
 comm -23 <(git diff <base> <한쪽> -- <파일> | …추가 줄…) <(…병합 결과의 줄…)
-command grep -o '^[^=#]*=' <properties> | sort | uniq -d        # 중복 키: 빈 출력
+command grep -o '^[^=#]*=' <properties> | sort | uniq -d
 ```
 
 유실은 **0** 이다 — `gate-tests`·`architecture-policy`·`runbook-prod-path-lines`·`prod-env.sh`·
-`milestone-16.md` 에서 양쪽 추가 줄이 전부 살아 있고, capability map 의 한 줄만 「유실」로 나오는데
-그 줄이 §16 → §17 로 **내가 고친** 그 줄이다. `ExecStopPost` 이름 집합과 백틱 모집단은 여덟에서
-**아홉**이 됐고, 래칫 넷(`OnCalendar`·`TimeoutStartSec`·`SuccessExitStatus`·`OnFailure`)도 합집합이다.
+`capability-map`·`milestone-16.md` 에서 양쪽 추가 줄이 전부 살아 있고, 중복 키와 중복 함수 이름도 0 이다
+(16E 가 `prod-env.sh` 에 내 신설 함수 넷과 **같은 파일**에 셋을 더했다). runbook 은 재조립이라 양쪽을
+따로 쟀다 — 그때 **내가 main 절에 더한 표 한 줄이 빠지는 것**이 잡혔다(그 줄은 main 판에 없다). 그
+유실 검사가 없으면 조용히 사라졌을 자리다.
 
-**중복 래칫**: 리포트를 `:adapters:cpdCheckObserved :app:cpdCheckObserved :workflow:cpdCheckObserved
---rerun-tasks` 로 다시 낸 뒤(낡은 리포트로 재면 틀린다) `adapters` 가 #233 의 새 test 를 안고도
-**152/152** 다 — 한도를 되돌리지 않았고 사본을 더 뽑을 필요도 없었다. 나머지 축은 한도 그대로다.
+**중복 래칫**: 리포트를 `cpdCheckObserved --rerun-tasks` 로 다시 낸 뒤(낡은 리포트로 재면 틀린다)
+`adapters` **152 / 허용 152** — 두 PR 의 새 adapters test 가 들어온 뒤에도 한도 안이다. 한도를 되돌리지
+않았고 사본을 더 뽑을 필요도 없었다. 나머지 축은 전부 한도 그대로.
 
-**병합 트리 전건**: `check --continue` **0** · ` FAILED$` **0** · `:adapters:test` **실행**. 16A2 의
-delta 가 adapters test 하나라 app·workflow 는 `UP-TO-DATE` 인데, 그 「무변경」을 명령이 센다 —
-`git diff --name-only <base> <main> -- app/ workflow/` 가 **빈 출력**이다. 가드 **통과 1611 ·
-어긋남 0** · `bash -n` 세 파일 초록 · `one-command-check.sh` **0**(단계 28 · 여정 e2e 통과 33 ·
-flaky 0).
+**변이가 남긴 낡은 CPD 리포트**(로컬 전용): 아래 §12 의 변이 둘이 `workflow` 소스의 mtime 을 올려
+`cpdCheck` 가 UP-TO-DATE 가 되고, 그다음 전건이 `:workflow:cpdReportPresenceGate` 에서 붉었다
+(「리포트가 잴 소스보다 낡았다」). 그 게이트가 하는 일이 그것이다 — `:workflow:cpdCheck --rerun` 으로
+리포트를 다시 내고 전건을 다시 돌렸다.
+
+## 12. verifier r2 가 가리킨 빈 자리 넷
+
+**R1 — 이력 규칙이 지나는 운영 경로가 test 를 지나지 않았다.** 누산기의 `.min()` 을 `.max()` 로 바꾼
+변이가 계기판 test **전부에서 초록**이었다. 이력·후보 창 test 가 전부 `SampleGaugeCounts` 를 직접 짓고
+가장 이른 개찰일을 손으로 넣었기 때문이다. 그래서 행을 누산기로 흘리는 test 를 하나 뒀다 — 날짜를
+섞어 넣고(가장 이른 날을 **가운데**) 최소 개찰일과 **그 값이 정하는 후보 창 수**를 함께 단언한다.
+가운데에 두면 「첫 값」·「마지막 값」·최대값 어느 것으로 바꿔도 같이 붉는다.
+
+**R3 — 새 칸이 이웃 값으로 바꿔 쳐도 초록이었다.** 줄 test 의 fixture 가 이력을 앞에 둬 **모든 주가
+후보**였고, 그래서 `openingWeekCandidates` 와 `openingWeeks` 가 같은 수였다. 이력을 첫 주 **안에** 두어
+그 주가 후보에서 빠지게 했고, 창 넷의 칸이 서로 다른 수가 됐다.
+
+```bash
+# 두 변이를 심어 바꿔치우고 각각 붉는 것을 실측했다(심기 전 porcelain 은 산출물에서 빈 출력)
+./gradlew --no-daemon :adapters:test --tests '*SampleGaugeCounterTest*' \
+  :app:test --tests '*SampleGaugeLinesTest*' :workflow:test --tests '*SampleGaugeTest*'
+```
+
+- 누산기 `min` → `max`: **RED** — 누산기 경로 test 하나(앞 판에서는 전 test 초록).
+- 후보 칸 `candidateWeeks` → `weekSizes.size`: **RED** — 줄 test 의 칸 등식(앞 판에서는 5/5 초록).
+
+**R2 는 문면이다 — 술어를 바꾸지 않았다.** 정박 때문에 남는 근사의 **방향과 크기**를 알려진 제한 1 과
+runbook 「읽는 법」에 적었다: 계기판의 후보 경계는 「가장 이른 개찰일 + embargo 보다 늦은 첫 월요일」,
+관문의 경계는 「가장 이른 개찰일 + window + embargo」이므로 계기판의 후보 구간이 **0~6 일 일찍**
+시작하고 어긋남은 **낙관 쪽으로만** 간다(크기는 많아야 창 하나). 비관 쪽으로 옮기는 술어 교체를 **하지
+않은** 사유도 같이 적었다 — 이 갈래의 목적이 「열리는 날을 미리 알리는 것」이고, 그 날 16F 를 여는
+걸음이 실제 백테스트다.
+
+**R4** — runbook 「어긋날 때」에 `GATE_POLICY_WINDOW_DAYS_NOT_A_WEEK`·`GATE_POLICY_NOT_A_MAPPING` 두
+사유를 더했다. 이제 러너의 사유 열거 **다섯이 모두** 그 목록에 있다.
+
+## 13. 병합 트리의 acceptance 전건
+
+| 명령 | 실측 |
+|---|---|
+| `./gradlew --no-daemon check --continue` | exit **0** · ` FAILED$` **0** |
+| 세 test task | `:adapters:test`·`:app:test` 실행(첫 run) · `:workflow:test` 는 `--rerun` 으로 실행 |
+| `./tools/prod-guards-check.sh` | 통과 **1637** · 어긋남 **0**(= main 1574 + 63) |
+| `bash -n` 래퍼·공유 술어·가드 | 셋 초록 |
+| `./tools/one-command-check.sh` | exit **0** · 단계 28 · 여정 e2e 통과 33 · flaky 0 |
+| 중복 래칫 | `adapters` 152/152 · 그 밖 한도 그대로 |
