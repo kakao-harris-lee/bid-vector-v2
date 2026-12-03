@@ -11,14 +11,23 @@
 # 등식」이 사본 대조가 아니라 같은 정의다. 이 파일이 바꾸는 것만 아래에 있다:
 #   ① 이미지 태그 — release 태그(`:local` 을 덮지 않는다, 다른 레인의 재생 태그)
 #   ② proxy — 운영 site 선택 · 루프백 평문 publish · 그에 맞는 healthcheck · 도메인 필수
-#   ③ 메모리 상한 · 재시작 정책 · 로그 순환 · ml-serving 기본 미기동(D-7F2-1 Q-5)
+#   ③ 메모리 상한 · 재시작 정책 · 로그 순환
+#   ④ app 의 가격 경로 shadow 설정(M16/16E D-1) — 켜기 여부는 env 키 하나, **주소는 리터럴**이다
 #
 # 공개 TLS·80 리다이렉트·`/api/session` 유량 제한은 host nginx 가 진다(`deploy/nginx/`).
 # 이 파일은 0.0.0.0 에 아무것도 publish 하지 않는다 — `tools/prod-proxy-sites-check.sh` 가
 # 해석된 설정에서 「publish 는 proxy 하나 · 루프백 하나」를 단언한다.
 #
-# 값은 여기 하나도 없다 — 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키 이름의 목록은
-# `docker/prod.env.template` 이고, 두 집합의 등식을 `tools/prod-env-keys-check.sh` 가 잰다.
+# 값은 **하나만 빼고** 없다 — 나머지는 전부 `${VAR:?}` 이고 운영 env 파일(저장소 밖)이 준다. 키
+# 이름의 목록은 `docker/prod.env.template` 이고, 두 집합의 등식을 `tools/prod-env-keys-check.sh` 가 잰다.
+#
+# **그 하나는 `app` 의 `BIDVECTOR_ML_SHADOW_ADDRESS` 다**(위 ④). 이 값은 운영자가 고를 것이 아니라
+# **이 파일이 정의하는 compose 망 안의 서비스 이름과 그 이미지의 `EXPOSE`** 다 — env 키로 뽑으면
+# 운영 env 파일 한 줄이 app 을 이 compose 가 정의하지 않은 주소로 보낼 수 있고, 그 사고는 조용하다
+# (16C `MlShadowWiring` KDoc: 「주소를 지어내면 어디에도 닿지 않는 호출이 후보마다 타임아웃을 치르고,
+# 그 run 은 shadow 전량 미가용으로 끝나면서 그 사실이 설정 실수인지 서빙 장애인지 구별되지 않는다」).
+# 켜기 여부만 키로 둔 것은 **끄는 길이 env 하나여야** 하기 때문이다(D-1) — 그 키가 늘린 운영자 걸음은
+# runbook 「반입 절차」가 적는다.
 #
 # **프로젝트 이름을 바꾼다**(`bidvector-v2` → `bidvector-v2-prod`). 운영 host 가 개발 host 와 같은
 # 기계다(D-7F2-1 Q-1). 개발 레인과 CI 재생은 기본 파일의 `bidvector-v2` 프로젝트를 올리고
@@ -42,6 +51,13 @@ services:
       # 메모리 상한(아래 mem_limit)에 힙을 맞춘다. 이미지에 JVM 메모리 플래그가 없어 상한이 없으면
       # 힙이 host RAM 의 기본 비율로 정해진다. 이미지를 바꾸지 않고 env 로 준다.
       JAVA_TOOL_OPTIONS: ${BIDVECTOR_APP_JAVA_TOOL_OPTIONS:?BIDVECTOR_APP_JAVA_TOOL_OPTIONS 환경변수가 필요합니다}
+      # M16/16E(D-1) — 가격 경로 shadow(16C). **켜져 있어도 shadow 다**: ML 판정은 기록 표
+      # (`ml_shadow_prediction`)에만 들어가고 알림 요청·화면 판정은 ML 없는 경로의 것 그대로다.
+      # 끄는 길은 이 키 하나다(`false` → `MlShadowWiring` 이 올라오지 않아 채널도 gateway 도 서지
+      # 않는다 = 16C 이전과 바이트로 같은 조립). runbook §16 이 그 걸음을 적는다.
+      BIDVECTOR_ML_SHADOW_ENABLED: ${BIDVECTOR_APP_ML_SHADOW_ENABLED:?BIDVECTOR_APP_ML_SHADOW_ENABLED 환경변수가 필요합니다 — true 또는 false}
+      # **이 한 값만 리터럴이다**(머리말의 「값 0」에 대한 유일한 예외 — 사유는 그 머리말 ④).
+      BIDVECTOR_ML_SHADOW_ADDRESS: ml-serving:50051
     mem_limit: ${BIDVECTOR_APP_MEM_LIMIT:?BIDVECTOR_APP_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped
     logging: *bidvector-logging
@@ -59,8 +75,16 @@ services:
 
   ml-serving:
     image: bidvector/ml-serving:${BIDVECTOR_RELEASE_TAG:?}
-    # app 이 부르지 않는다(D-6A2a-6). 기본으로 띄우지 않고 이미지만 release 에 싣는다(D-7F2-1 Q-5).
-    profiles: ["ml"]
+    # M16/16E(D-1) — **기본 기동으로 돌렸다.** `profiles: ["ml"]` 한 줄이 D-7F2-1 Q-5 의 「app 이
+    # 부르지 않으므로 띄우지 않는다」였고, 16C 가 shadow 한 벌을 넣어 그 전제가 바뀌었다 — 평가 커밋
+    # run 이 가격 경로를 이 서비스에 묻는다. 로컬·CI 는 처음부터 기본 기동이었다(`compose.yaml` 에
+    # profile 이 없다) — 이 덧쓰기만 운영을 다르게 두고 있었고, 그 차이를 없앤다.
+    #
+    # **`depends_on` 을 두지 않는다**(D-2). 평가 커밋 일회 run 은 `run --rm --no-deps` 라 의존을
+    # 띄우지도 기다리지도 않고(`tools/prod-evaluation-commit.sh`), shadow 는 판정에 들어가지 않으므로
+    # (16C D-16C-1) 서빙 부재는 계수에만 남는다. 여기에 의존을 걸면 **반대 방향의 사고**가 생긴다 —
+    # ml-serving 이 healthy 로 수렴하지 못하는 동안 app 기동이 묶여, 기록 축의 장애가 운영 화면의
+    # 장애가 된다.
     mem_limit: ${BIDVECTOR_ML_MEM_LIMIT:?BIDVECTOR_ML_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped
     logging: *bidvector-logging

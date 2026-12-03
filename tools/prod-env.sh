@@ -118,7 +118,9 @@ done
 BIDVECTOR_PROD_COMPOSE+=(-p "$BIDVECTOR_PROD_PROJECT")
 unset _f
 
-# **해석된 compose 가 컨테이너에 주는 env 키의 집합**(ml 프로필 없이 — 반입·훑기가 쓰는 모양).
+# **해석된 compose 가 컨테이너에 주는 env 키의 집합**(기동 서비스 **전부** — 반입·훑기가 쓰는 모양).
+# M16/16E(D-1) 까지는 「ml 프로필 없이」였다 — ml-serving 이 그 프로필 뒤에 있어 해석 결과에 없었다.
+# 지금은 기본 기동이라 그 서비스의 `ML_ENGINE_*` 일곱이 이 집합 안이고, app 쪽에 shadow 둘이 늘었다.
 # 값이 아니라 **키**를 고정한다: 새 키가 compose 에 들어오면 preflight 가 멈추고, 사람이 「이것이 app
 # 설정을 바꾸는 통로인가」를 한 번 본다. v V5-1 이 바로 그 축이었다 — `JAVA_TOOL_OPTIONS` 는 템플릿
 # 키 집합 게이트를 통과하는 키인데 **내용은 아무도 보지 않았고**, 거기 넣은 `-D` 시스템 속성이 compose
@@ -126,6 +128,11 @@ unset _f
 # 열리므로 **표면 자체를 등식으로** 닫는다.
 BIDVECTOR_PROD_SERVICE_ENV_KEYS=(
   app.BIDVECTOR_EVALUATION_CANDIDATECAP
+  # M16/16E(D-1): 가격 경로 shadow. 주소는 운영 compose 의 리터럴(그 파일 머리말 ④)이고 켜기 여부만
+  # 운영 env 파일에서 온다 — **둘 다 app 설정을 바꾸는 통로다**(그래서 이 등식 안이다). 앞의 둘이
+  # 이 목록에 없으면 shadow 를 켠 첫 반입이 preflight 에서 멈춘다.
+  app.BIDVECTOR_ML_SHADOW_ADDRESS
+  app.BIDVECTOR_ML_SHADOW_ENABLED
   app.BIDVECTOR_PERSISTENCE_CREDENTIAL
   app.BIDVECTOR_PERSISTENCE_JDBCURL
   app.BIDVECTOR_PERSISTENCE_USERNAME
@@ -137,6 +144,17 @@ BIDVECTOR_PROD_SERVICE_ENV_KEYS=(
   app.MANAGEMENT_SERVER_PORT
   app.OPERATOR_CREDENTIAL_VALUE
   app.SERVER_PORT
+  # M16/16E(D-1): ml-serving 이 기본 기동이 되며 들어온 일곱. 전부 `compose.yaml` 의 리터럴이고
+  # 운영 env 파일에서 오지 않는다 — 다섯은 이미지에 구워진 정책 파일 경로, 하나는 bind 주소,
+  # 하나는 job 산출물 루트다. `ML_ENGINE_CODE_VERSION` 의 값이 운영에서도 `6c-local` 인 것은
+  # 알려진 제한이다(16E evidence — 거동·기록 영향 0 임을 실측하고 값을 고치지 않았다).
+  ml-serving.ML_ENGINE_ARTIFACT_OUT_DIR
+  ml-serving.ML_ENGINE_BIND
+  ml-serving.ML_ENGINE_CODE_VERSION
+  ml-serving.ML_ENGINE_EVALUATION_POLICY
+  ml-serving.ML_ENGINE_INFERENCE_POLICY
+  ml-serving.ML_ENGINE_SERVING_POLICY
+  ml-serving.ML_ENGINE_TRAINING_POLICY
   postgres.POSTGRES_DB
   postgres.POSTGRES_PASSWORD
   postgres.POSTGRES_USER

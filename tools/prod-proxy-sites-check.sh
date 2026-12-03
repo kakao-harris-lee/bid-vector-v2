@@ -12,8 +12,8 @@
 #   (S2) 차이는 선언한 것뿐이다 — 운영: TLS 앱 없음 · 자동 HTTPS 끔 · 프로토콜 h1 · HSTS 값 하나 ·
 #        site 이름이 도메인 하나. 로컬: `tls internal` · HSTS 없음.
 #   (S3) 운영 compose 의 해석 결과 — 프로젝트 이름이 개발 스택과 다르다 · host 포트를 여는 서비스는
-#        proxy 하나 · 그 publish 는 `127.0.0.1` 하나 · proxy 는 운영 site 를 고른다 · ml-serving 은 기본
-#        미기동(profile) · 모든 기동 서비스에 mem_limit · release 태그가 `local` 이 아니다.
+#        proxy 하나 · 그 publish 는 `127.0.0.1` 하나 · proxy 는 운영 site 를 고른다 · **ml-serving 은
+#        기본 기동**(profile 0, M16/16E D-1) · 모든 기동 서비스에 mem_limit · release 태그가 `local` 이 아니다.
 #
 # 종료 코드: 0 · 1 등식·단언 실패 · 2 판정 불가(도구·이미지 부재, 해석 실패).
 set -euo pipefail
@@ -123,16 +123,18 @@ while IFS= read -r line; do
   [ "$key" = BIDVECTOR_PROXY_HTTPS_PORT ] && val="$TEST_PORT"
   printf '%s=%s\n' "$key" "$val" >> "$envf"
 done < docker/prod.env.template
+# M16/16E(D-1) — 해석이 **하나**다. 앞 판은 `--profile ml` 을 더한 둘째 해석(`cfg_all`)을 두고 기동
+# 서비스 축만 `cfg` 로 봤다. ml-serving 이 기본 기동이 된 지금 그 둘은 같은 값이고, 둘을 남겨 두면
+# 「어느 해석에서 본 판정인가」가 아무것도 가르지 않으면서 자리마다 갈린다.
 cfg="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 2
-cfg_all="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" --profile ml config --format json 2>/dev/null)" || _die "운영 compose(ml profile)를 해석하지 못했다" 2
 
 # **값 없는 통과 키가 없어야 한다.** compose 의 `environment` 에 `KEY:` 만 적으면 그 자리는 해석 결과에서
 # null 이고, 컨테이너는 **셸 env 의 같은 이름 값을 그대로 받는다** — env 파일이 아니라 호출한 셸이 app
 # 설정을 정하는 구멍이다(v L-1). 키 집합 등식(S-27)은 텍스트 술어라 이 꼴을 보지 못한다. 해석된 구조에서
 # 센다. 양성 대조: 아래 계수가 전체 environment 항목 수보다 작아야 한다(0 과 「environment 가 없다」를 가른다).
-env_items="$(printf '%s' "$cfg_all" | jq -r '[.services | to_entries[] | (.value.environment // {}) | to_entries[]] | length')"
+env_items="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | (.value.environment // {}) | to_entries[]] | length')"
 [ "$env_items" -gt 0 ] || fail "해석된 environment 항목이 0 개다 — 양성 대조 실패(경로가 틀렸다)"
-null_env="$(printf '%s' "$cfg_all" | jq -r '[.services | to_entries[] | . as $s | ($s.value.environment // {}) | to_entries[] | select(.value == null) | "\($s.key).\(.key)"] | join(" ")')"
+null_env="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | . as $s | ($s.value.environment // {}) | to_entries[] | select(.value == null) | "\($s.key).\(.key)"] | join(" ")')"
 null_n=0; [ -z "$null_env" ] || null_n="$(printf '%s' "$null_env" | wc -w)"
 [ "$null_n" -eq 0 ] || fail "compose 의 environment 에 값 없는 통과 키가 있다: ${null_env} — 그 자리는 셸 env 가 그대로 실린다"
 echo "  environment 항목 ${env_items} · 값 없는 통과 키 ${null_n}"
@@ -141,20 +143,26 @@ name="$(printf '%s' "$cfg" | jq -r .name)"
 [ "$name" = "$EXPECT_PROJECT" ] || fail "프로젝트 이름이 $EXPECT_PROJECT 가 아니다: $name"
 [ "$name" != "$DEV_PROJECT" ] || fail "운영 프로젝트 이름이 개발 스택과 같다 — 개발 레인의 down -v 가 운영 볼륨을 지운다"
 services="$(printf '%s' "$cfg" | jq -r '.services | keys | sort | join(",")')"
-[ "$services" = "app,postgres,proxy,web" ] || fail "기본 기동 서비스 집합이 기대와 다르다: $services"
-[ "$(printf '%s' "$cfg_all" | jq -r '.services["ml-serving"].profiles | join(",")')" = "ml" ] || fail "ml-serving 이 ml profile 뒤에 있지 않다"
-published="$(printf '%s' "$cfg_all" | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | sort | join(",")')"
+[ "$services" = "app,ml-serving,postgres,proxy,web" ] || fail "기본 기동 서비스 집합이 기대와 다르다: $services"
+# M16/16E(D-1) — **방향이 뒤집혔다.** 앞 판은 「ml-serving 이 ml profile 뒤에 있다」를 단언했다. 지금은
+# 기본 기동이어야 하므로 profile 이 **비어 있어야** 한다. 위 서비스 집합 등식이 「그 서비스가 해석
+# 결과에 있다」를 이미 들므로, 여기는 그 자리에 profile 이 다시 생기는 것만 막는다 — profile 이
+# 붙으면 집합 등식이 먼저 붉지만, 그 문면은 「집합이 다르다」라서 **왜** 빠졌는지를 말하지 않는다.
+# `// []` 가 필요하다: 키가 없을 때 `join` 은 null 에서 오류다(그 오류는 판정 불가와 섞인다).
+[ "$(printf '%s' "$cfg" | jq -r '(.services["ml-serving"].profiles // []) | length')" = "0" ] \
+  || fail "ml-serving 에 profile 이 붙어 있다 — 기본 기동이어야 한다(평가 커밋 run 이 가격 경로를 이 서비스에 묻는다)"
+published="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | select((.value.ports // []) | length > 0) | .key] | sort | join(",")')"
 [ "$published" = "proxy" ] || fail "host 포트를 여는 서비스가 proxy 하나가 아니다: [$published]"
 ports="$(printf '%s' "$cfg" | jq -c '[.services.proxy.ports[] | {host_ip, published, target}]')"
 [ "$ports" = "[{\"host_ip\":\"127.0.0.1\",\"published\":\"${TEST_PORT}\",\"target\":${TEST_PORT}}]" ] \
   || fail "proxy publish 가 루프백 하나가 아니다: $ports"
 [ "$(printf '%s' "$cfg" | jq -c '.services.proxy.entrypoint')" = '["caddy","run","--config","/etc/caddy/Caddyfile.prod","--adapter","caddyfile"]' ] \
   || fail "proxy 가 운영 site 를 고르지 않는다"
-nolimit="$(printf '%s' "$cfg_all" | jq -r '[.services | to_entries[] | select(.value.mem_limit == null) | .key] | join(",")')"
+nolimit="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | select(.value.mem_limit == null) | .key] | join(",")')"
 [ -z "$nolimit" ] || fail "mem_limit 이 없는 서비스: $nolimit"
-local_tags="$(printf '%s' "$cfg_all" | jq -r '[.services[] | .image | select(endswith(":local"))] | join(",")')"
+local_tags="$(printf '%s' "$cfg" | jq -r '[.services[] | .image | select(endswith(":local"))] | join(",")')"
 [ -z "$local_tags" ] || fail "운영 프로필이 :local 태그를 쓴다: $local_tags"
-nonrestart="$(printf '%s' "$cfg_all" | jq -r '[.services | to_entries[] | select(.value.restart != "unless-stopped") | .key] | join(",")')"
+nonrestart="$(printf '%s' "$cfg" | jq -r '[.services | to_entries[] | select(.value.restart != "unless-stopped") | .key] | join(",")')"
 [ -z "$nonrestart" ] || fail "재시작 정책이 없는 서비스: $nonrestart"
 # 7F-local 망 분리를 물려받는다 — web 은 edge 하나, proxy 만 둘 다.
 [ "$(printf '%s' "$cfg" | jq -r '.services.web.networks | keys | join(",")')" = "edge" ] || fail "web 이 edge 하나에만 붙어 있지 않다"

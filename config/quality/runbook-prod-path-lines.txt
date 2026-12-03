@@ -18,6 +18,12 @@
 | --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 \
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment production --claim-limit 1
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment staging
+| -p bidvector-v2-prod --env-file /etc/bidvector-v2/prod.env up -d app
+| ./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env
+| ./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env # 등식 확인(값은 출력하지 않는다)
+| BIDVECTOR_RELEASE_TAG="$(cat /var/lib/bidvector-v2/current)" \
+| printf 'BIDVECTOR_APP_ML_SHADOW_ENABLED=true\n' | sudo tee -a /etc/bidvector-v2/prod.env
+| sudoedit /etc/bidvector-v2/prod.env
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5 --prune-only
 | ./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 50 --calls-total 50

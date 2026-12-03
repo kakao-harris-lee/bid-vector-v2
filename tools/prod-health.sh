@@ -3,8 +3,8 @@
 #
 #     ./tools/prod-health.sh --env-file <운영 env> [--project <이름>] [--public]
 #
-#   기본: compose 서비스(app·postgres·web·proxy)가 모두 `(healthy)` · 루프백 proxy 에 운영 도메인 Host 로
-#         셸 200 · `/api/strategy` 무인증 401 · `/actuator/health` 404 · HSTS 값.
+#   기본: compose 서비스(app·ml-serving·postgres·web·proxy)가 모두 `(healthy)` · 루프백 proxy 에 운영
+#         도메인 Host 로 셸 200 · `/api/strategy` 무인증 401 · `/actuator/health` 404 · HSTS 값.
 #   --public: host nginx 를 지나는 공개 경로도 잰다 — 127.0.0.1:443 에 SNI 로 같은 넷 + 인증서 남은
 #         일수(`tools/prod-cert-check.sh`). DNS 전환·certbot 발급 뒤에만 의미가 있다.
 #
@@ -18,7 +18,12 @@ cd "$REPO_ROOT"
 # shellcheck source=tools/prod-env.sh
 . "$REPO_ROOT/tools/prod-env.sh"
 
-EXPECT_SERVICES="app,postgres,proxy,web"
+# M16/16E(D-1) — ml-serving 이 기본 기동이 되며 이 집합에 들어왔다. **등식이라 빼 둘 수 없다**:
+# 기본 기동 서비스가 떠 있지 않은 것은 운영자가 알아야 하는 사실이고, 이 스크립트가 반입 사후
+# 확인이다. 이것이 D-2 와 어긋나지 않는 이유 — D-2 가 지키는 것은 **평가 run 이 선다**는 것이고,
+# 그 run 은 `run --rm --no-deps` 라 이 판정과 무관하게 돈다. 여기서 붉은 것은 「기록 축이 쉬고
+# 있다」는 보고이지 평가의 정지가 아니다(runbook §16).
+EXPECT_SERVICES="app,ml-serving,postgres,proxy,web"
 EXPECT_HSTS="max-age=86400"
 
 _die() { echo "prod-health: $1" >&2; exit "${2:-1}"; }

@@ -23,7 +23,9 @@
 - compose 프로젝트 이름은 **`bidvector-v2-prod`** 다(`docker/compose.prod.yaml`). 개발 레인의 `bidvector-v2`
   스택과 컨테이너·볼륨·네트워크가 갈린다 — 개발 쪽 `down -v` 가 운영 DB 볼륨을 지우지 않는다.
 - 루프백 포트는 개발 레인의 로컬 스모크 기본값(18443)을 **쓰지 않는다**. 권장 `28443`.
-- ml-serving 은 기본으로 띄우지 않는다(`--profile ml` 일 때만). app 이 부르지 않는다.
+- ml-serving 은 **기본 기동**이다(M16/16E — 앞 판은 `--profile ml` 뒤에 두었다). 상시 app 이 부르지 않는
+  것은 그대로이고, **평가 커밋 run** 이 가격 경로를 그 서비스에 묻는다(§16). `app` 에 `depends_on` 은 없다 —
+  서빙이 죽어 있어도 평가는 선다.
 - 운영 DB 는 **빈 DB** 로 시작한다. 개발 DB 의 데이터 이관은 「운영 DB 전환」 별도 승인 사항이다.
 - 이 host 의 legacy `bid_vector_*` 컨테이너·볼륨은 읽지도 지우지도 않는다.
 
@@ -111,6 +113,20 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 ```bash
 ./tools/prod-deploy.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --release "$REL"          # dry-run
 ./tools/prod-deploy.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --release "$REL" --apply
+```
+
+**M16/16E 를 담은 release 는 선행 걸음이 하나 있다 — 운영 env 파일에 키 하나를 더한다.** 그 키 없이
+반입하면 preflight 의 「키 집합」이 **그 자리에서 멈춘다**(값이 빈 것도 거절이다). 주소는 이 파일이
+주지 않는다 — 운영 compose 의 리터럴이다(`docker/compose.prod.yaml` 머리말 ④).
+
+이 블록을 **인용(`>`) 안에 두지 않는다**: `tools/prod-guards-check.sh` 의 경로 줄 래칫은 코드 블록
+줄을 모으는데 인용 접두가 붙은 줄은 그 집합에 들어오지 않는다(실측 — 이 문단을 처음 인용으로 쓰자
+아래 두 줄이 모이지 않았다). 래칫이 보지 못하는 자리에 운영 경로를 적지 않는다.
+
+```bash
+# 값은 테스트 단계 기본인 true. 끄려면 false(§16).
+printf 'BIDVECTOR_APP_ML_SHADOW_ENABLED=true\n' | sudo tee -a /etc/bidvector-v2/prod.env
+./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env   # 등식 확인(값은 출력하지 않는다)
 ```
 
 preflight 가 보는 것: env 파일(저장소 밖 · 0600 · 키 집합) · manifest 와 이미지 ID 등식 ·
@@ -1440,7 +1456,7 @@ systemctl show -p SuccessExitStatus bidvector-notification-sweep.service  # 4 �
 | postgres | `1g` | 42 → 45MiB | **빈 DB** 의 수다 — 데이터가 쌓이면 늘어난다 |
 | proxy | `128m` | 11 → 16MiB | |
 | web | `64m` | 11 → 11MiB | |
-| ml-serving | `1g` | 재지 않았다(기본 미기동) | `--profile ml` 로 띄울 때 먼저 잰다 |
+| ml-serving | `1g` | **아직 재지 않았다** | M16/16E 로 기본 기동이 됐다 — 첫 반입 뒤 `docker stats` 로 재서 이 칸을 채운다(§16) |
 
 실측은 빈 DB · 짧은 부하라 **상한을 낮출 근거가 아니다**. 승인된 안을 그대로 두고, 운영 중 `docker stats`
 로 다시 본다. 앱 힙이 상한에 닿으면 컨테이너가 OOM 으로 재시작한다(`restart: unless-stopped`).
@@ -1472,10 +1488,10 @@ app 여유를 더하는 문면.
    반입과 되돌림 **양쪽**이 읽는다(마이그레이션 가드가 떠 있는 release 의 manifest 를 못 읽으면 판정 불가로 멈춘다).
 7. **TLS 와 인증서의 자동 검증은 대역까지**다 — 하네스는 자체 서명 인증서로 nginx 조각을 재고, certbot·Let's Encrypt
    발급은 운영자 수작업(§4.3)에서 처음 실측된다.
-8. **ml-serving 은 기본 미기동인데도 release 와 반입 preflight 가 그 이미지를 요구한다.** 묶음을 네 이미지로
-   두는 선택이다 — 뒤에 `--profile ml` 로 띄울 때 그 바이트의 출처가 같은 release 이고, 네 이미지 모두 「태그가
-   옮겨졌는가」를 보게 된다. 대가는 **실패 표면 하나**다: 누가 그 이미지만 지우면 서비스에 필요 없는데도 반입이
-   멈춘다. 그때는 manifest 의 `image.ml-serving` ID 로 태그를 다시 달거나 같은 커밋에서 release 를 다시 만든다.
+8. **ml-serving 이미지는 release 와 반입 preflight 가 요구한다** — M16/16E 로 그 서비스가 기본 기동이 되며
+   이 항목의 사유가 「미기동인데도 요구한다」에서 **「기동하므로 요구한다」**로 바뀌었다. 대가는 그대로다:
+   누가 그 이미지만 지우면 반입이 멈춘다. 그때는 manifest 의 `image.ml-serving` ID 로 태그를 다시 달거나
+   같은 커밋에서 release 를 다시 만든다.
 9. **시간이 지나서 생기는 알림은 §「주기 실행」의 타이머를 켜야 발화한다.** 그런 알림은 상주 스케줄러가 아니라
    일회 러너가 훑어 적는 구조라, 타이머를 켜지 않으면 **반입 직후 상태에서 하나도 발화하지 않는다**(요청으로
    생기는 알림은 영향 없음). 켜는 것 자체가 운영자 승인 항목이다. 그 절차는 §「주기 실행」에 있고, 러너의 호출
@@ -3230,3 +3246,47 @@ command grep -vE '^#|^[[:space:]]*$' config/quality/award-method-corpus.tsv | cu
 **이 절차는 운영 DB 를 읽는다** — 그래서 운영자가 돌리고, 이 저장소의 어느 게이트도 그것을 대신하지
 않는다. 「운영 실측 이름 ⊆ corpus」를 CI 가 재려면 그 목록이 커밋돼야 하고 그것은 원문 값을 저장소에
 들이는 일이다(그 판단은 이 slice 밖이다 — `OPEN-16A1B-UNFILTERED-REASON-COUNTS`).
+
+## 16. 가격 경로 shadow — 켜기 · 끄기 · 읽기 (M16/16E)
+
+**무엇이 도는가.** 평가 **커밋** run(§「주기 실행」의 러너가 부르는 그것)이 후보마다 가격 경로 단계
+(경쟁 표본 조회 → 예측 호출)를 ml-serving 에 따로 묻고 그 답을 `ml_shadow_prediction` 에 적는다.
+**판정은 바뀌지 않는다** — 알림 요청과 화면의 판정은 ML 없는 경로의 것 그대로다(16C D-16C-1). 그래서
+이 축의 장애는 「알림이 틀린다」가 아니라 「기록이 쉰다」다.
+
+| 축 | 자리 |
+|---|---|
+| 켜기 여부 | 운영 env 파일의 `BIDVECTOR_APP_ML_SHADOW_ENABLED`(`true`/`false`) |
+| 주소 | 운영 compose 의 리터럴 `ml-serving:50051`(운영자가 고르지 않는다 — `docker/compose.prod.yaml` 머리말 ④) |
+| 서비스 | `ml-serving`(기본 기동, `mem_limit` §10) |
+| 기록 표 | `ml_shadow_prediction`(추가 전용 — UPDATE·DELETE 가 트리거로 거부된다) |
+| run 끝 줄 | `evaluation-commit shadow attempted=… predicted=…`(마침 줄 **뒤**에 따로 선다) |
+
+**끄는 법**(운영 effect — 운영자가 실행한다). env 파일의 그 키를 `false` 로 바꾸고 스택을 다시 올린다.
+`false` 면 `MlShadowWiring` 이 올라오지 않아 채널도 gateway 도 서지 않는다 = 16C 이전과 같은 조립이다.
+
+```bash
+# 그 키의 값을 false 로 바꾼다 — **편집기로 바꾼다.** `sed -i` 는 새 파일을 만들어 갈아 끼우므로
+# 소유자가 치는 사용자로 바뀔 수 있고, 그러면 래퍼가 그 파일을 읽지 못해 매 run 이 전제 실패(3)로
+# 멈춘다(§1 ③ 의 「이 파일은 반입을 돌릴 사용자가 직접 읽는다」).
+sudoedit /etc/bidvector-v2/prod.env
+./tools/prod-env-keys-check.sh --env-file /etc/bidvector-v2/prod.env
+# 다음 평가 커밋 run 부터 shadow 가 꺼진다(일회 run 이 그때 env 를 읽는다). 상시 서비스까지 맞추려면:
+BIDVECTOR_RELEASE_TAG="$(cat /var/lib/bidvector-v2/current)" \
+  docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml \
+  -p bidvector-v2-prod --env-file /etc/bidvector-v2/prod.env up -d app
+```
+
+**ml-serving 을 내려야 할 때**(메모리 압박 등). `docker compose … stop ml-serving` 으로 내린다 — 평가
+커밋 run 은 `run --rm --no-deps` 라 **그래도 선다**(그 run 의 shadow 계수가 전량 미가용으로 찍힌다).
+대신 `tools/prod-health.sh` 는 그때 **붉다**(기본 기동 서비스 집합 등식). 그 붉음은 「기록 축이 쉬고
+있다」는 보고이고, 알림·화면의 장애가 아니다.
+
+**읽는 법.** 16B 의 읽기 전용 질의가 정본이다. 「낙찰 확률」을 화면에 쓰지 않는다는 결정(D-ML-4)은
+그대로이고, 이 표를 읽는 것은 16B·16F 뿐이다.
+
+**ml-serving 의 code version 칸은 `6c-local` 이다**(알려진 제한). `ML_ENGINE_CODE_VERSION` 이
+`docker/compose.yaml` 의 리터럴이고 운영 덧쓰기가 그것을 덮지 않는다. 오늘 그 값이 닿는 자리는 응답의
+`ModelRelease.code_version` 하나이고, release 대조는 `release_id`·`artifact_checksum` 만 보며
+`ml_shadow_prediction` 에는 그 칸이 **없다** — 거동·기록 영향이 0 이라 16E 가 값을 고치지 않았다.
+운영 단계로 바뀔 때 함께 정한다.

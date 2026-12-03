@@ -196,6 +196,23 @@ RUN set -eu; \
     done; \
     rm -rf /var/lib/apt/lists/*
 
+# M16/16E(D-16E-3) — `libgomp1`. **위 RUN 과 합치지 않는다**: 저쪽은 `--only-upgrade` 로 CVE 하한을
+# 올리는 자리이고(회차마다 행이 는다) 이쪽은 **없던 패키지를 새로 들이는** 자리다. 한 RUN 에 섞으면
+# 다음 CVE 회차의 편집이 이 설치를 함께 건드린다.
+#
+# 왜 필요한가: `lightgbm` 의 native 라이브러리가 OpenMP 런타임(`libgomp.so.1`)을 적재하는데 그 파일은
+# wheel 에 들어오지 않고 배포판 패키지로만 온다. 그래서 **import 가 서지 않는다** — 실측(16E 착수,
+# 이 줄 없는 이미지): `OSError: libgomp.so.1: cannot open shared object file`. 서빙·readiness 는 그
+# 라이브러리를 지나지 않아 **초록인 채로** 이 결함을 안고 있었다(학습 경로의 지연 import).
+#
+# 판은 고정하지 않고(`--only-upgrade` 자리의 사유 그대로 — 정확 고정은 security pocket 이 갈아치우는
+# 날 모든 빌드를 붉힌다) **import 가 서는가**를 `tools/image-hygiene-check.sh` 의 `required.imports`
+# 가 빌드된 이미지에서 실측한다. 그 축이 이 줄의 유일한 보증이다 — 여기서 설치 여부를 다시 세지 않는다.
+RUN set -eu; \
+    apt-get -o Acquire::Retries=3 update -qq; \
+    apt-get -o Acquire::Retries=3 install -y --no-install-recommends libgomp1; \
+    rm -rf /var/lib/apt/lists/*
+
 # non-root — 위생 게이트 (1)이 `docker inspect` 의 `Config.User` 와 이미지 안 `id -u` 로
 # 실측한다(고정 UID/GID, 시스템 계정 범위).
 RUN groupadd --system --gid 10001 mlserving \
