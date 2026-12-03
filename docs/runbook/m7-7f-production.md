@@ -23,7 +23,9 @@
 - compose 프로젝트 이름은 **`bidvector-v2-prod`** 다(`docker/compose.prod.yaml`). 개발 레인의 `bidvector-v2`
   스택과 컨테이너·볼륨·네트워크가 갈린다 — 개발 쪽 `down -v` 가 운영 DB 볼륨을 지우지 않는다.
 - 루프백 포트는 개발 레인의 로컬 스모크 기본값(18443)을 **쓰지 않는다**. 권장 `28443`.
-- ml-serving 은 기본으로 띄우지 않는다(`--profile ml` 일 때만). app 이 부르지 않는다.
+- ml-serving 은 **기본 기동**이다(M16/16E — 앞 판은 `--profile ml` 뒤에 두었다). 상시 app 이 부르지 않는
+  것은 그대로이고, **평가 커밋 run** 이 가격 경로를 그 서비스에 묻는다(§17). `app` 에 `depends_on` 은 없다 —
+  서빙이 죽어 있어도 평가는 선다.
 - 운영 DB 는 **빈 DB** 로 시작한다. 개발 DB 의 데이터 이관은 「운영 DB 전환」 별도 승인 사항이다.
 - 이 host 의 legacy `bid_vector_*` 컨테이너·볼륨은 읽지도 지우지도 않는다.
 
@@ -113,11 +115,26 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 ./tools/prod-deploy.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --release "$REL" --apply
 ```
 
+**M16/16E 를 담은 release 에 선행 걸음은 없다 — 운영 env 파일은 한 줄도 건드리지 않는다**(수정 r1 에서
+그 키를 걷었다. 가격 경로 shadow 의 켜기·주소는 운영 compose 의 리터럴이다 — `docker/compose.prod.yaml`
+머리말 ④ · 끄는 길은 §17). 그 release 부터 `up -d` 가 **ml-serving 도 띄운다** — 다만 반입이 **기다리는
+집합은 사용자 경로 넷**(app·postgres·proxy·web)이고 기록 축은 띄우되 기다리지 않는다(아래 「반입이
+기다리는 집합」).
+
 preflight 가 보는 것: env 파일(저장소 밖 · 0600 · 키 집합) · manifest 와 이미지 ID 등식 ·
 **반입 트리가 그 release 를 만든 커밋**(HEAD == manifest `git_sha` · 추적 파일 변경 0) · compose ≥ 2.24 ·
 **프로젝트 이름** · 루프백 포트 · 디스크 · **지금 DB 스키마와 가려는 release 의 마이그레이션 비교**. apply 는
 **반입 직전 DB 백업**(데이터 볼륨이나 postgres 컨테이너가 있으면 — 멈춰 있으면 올려서 뜬다) → `up -d --wait` →
 `tools/prod-health.sh`. 이 단계까지는 public 노출이 없다 — 루프백뿐이다.
+
+**반입이 기다리는 집합**(M16/16E 수정 r1). `up -d --wait` 는 **사용자 경로 넷**(app·postgres·proxy·web)
+에만 걸고, **기록 축**(ml-serving)은 `up -d` 로 띄우되 기다리지 않는다. 그 축이 뜨지 않거나 healthy 로
+수렴하지 못하면 반입은 **경고 한 줄을 찍고 계속**하고 `tools/prod-health.sh` 는 「보고:」 줄로 말한다 —
+종료 코드를 붉히지 않는다. 사유: 그 서비스는 shadow 기록 축이고 평가 run 은 `run --rm --no-deps` 로
+서므로, 그 축의 장애가 **반입 수용을 막으면** `current`·`pending` 이 옮겨지지 않아 주기 러너 전부가
+선다(「끝나지 않은 반입이 있다」). 그 집합의 정본은 `tools/prod-env.sh` 의
+`BIDVECTOR_PROD_{BLOCKING,REPORTING}_SERVICES` 두 배열이다. **사용자 경로가 수렴하지 않으면 반입은
+그대로 실패한다**(이 PR 전과 같은 거동).
 
 **dry-run 의 DB 줄을 읽는다.** 「데이터 볼륨이 없다(반입 기록은 …)」가 나오면 **멈추고 왜 볼륨이 없는지 먼저
 확인한다** — 첫 반입이 아닌데 볼륨이 없다는 것은 누가 `down -v` 를 돌렸거나 프로젝트 이름이 어긋났다는 뜻이고,
@@ -337,6 +354,39 @@ sudo systemctl start bidvector-cert-check.service  # 한 번 즉시 돌려 결�
 발급 한도: 같은 이름의 실패를 반복하지 말고 `--staging` 으로 원인을 먼저 찾는다.
 
 ## 7. 되돌림
+
+**M16/16E 보다 앞선 release 로 되돌릴 때는 선행 걸음이 하나 있다 — 아래 명령보다 먼저 한다.**
+그 release 의 compose 는 ml-serving 을 `profiles: ["ml"]` 뒤에 두므로 `up -d` 가 **떠 있는 그 컨테이너를
+내리지 않는다**(실측: profile 없는 정의로 올린 뒤 profile 붙은 정의로 `up -d` 하면 `ps` 에 그대로
+`running` 이다). 그 release 의 `prod-health.sh` 는 기동 서비스 집합을 `app,postgres,proxy,web` 과
+**등식**으로 보므로 그 잔존 하나에 붉고, 되돌림은 `_deploy_failed` 로 끝나 `current` 가 옮겨지지 않는다.
+**지금 판의 health 가 기록 축에 관대해진 것(§3)은 여기에 도움이 되지 않는다 — 되돌림은 옛 판의 health 가
+판정한다.** 그래서 먼저 그 서비스를 내리고 지운다(실측: `stop`+`rm -f` 뒤 `ps` 에서 사라지고, 옛 정의의
+`up -d` 는 다시 띄우지 않는다).
+
+```bash
+cd <저장소>
+(
+  set -euo pipefail
+  . tools/prod-env.sh
+  ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+  rel="$(cat "$S/current" 2>/dev/null || true)"; _prod_valid_tag "$rel" || { echo "반입 기록이 손상됐다"; exit 3; }
+  export BIDVECTOR_RELEASE_TAG="$rel"
+  C=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
+  "${C[@]}" stop ml-serving
+  "${C[@]}" rm -f ml-serving
+  "${C[@]}" ps
+)
+```
+
+이 블록은 **checkout 전 트리**(= 지금 떠 있는 release 의 커밋)에서 돌린다 — 되돌릴 release 의 트리에서는
+그 서비스가 `profiles: ["ml"]` 뒤라 compose 의 모델에 없고 `stop ml-serving` 이 「no such service」로
+끊긴다. 순서는 **① 이 블록 → ② §7.1 의 dry-run·`git checkout` → ③ `--apply`** 다. §7.1 로 바로 들어가
+checkout 을 먼저 했다면 그 커밋에서 이 블록을 치지 말고, 지금 release 의 커밋으로 돌아와 ① 부터 한다.
+
+프로젝트 이름은 **래퍼가 준다**(`BIDVECTOR_PROD_COMPOSE` — 손으로 적지 않는다). 운영 env 파일은
+건드리지 않는다: 이 slice 는 그 파일에 키를 더하지 않았으므로 **지울 줄이 없다**(16E 수정 r1 — 키를
+두었던 판에서는 그 줄 삭제가 또 하나의 선행 걸음이었다).
 
 ### 7.1 이미지 (마이그레이션 차이 0)
 
@@ -1445,7 +1495,7 @@ systemctl show -p SuccessExitStatus bidvector-notification-sweep.service  # 4 �
 | postgres | `1g` | 42 → 45MiB | **빈 DB** 의 수다 — 데이터가 쌓이면 늘어난다 |
 | proxy | `128m` | 11 → 16MiB | |
 | web | `64m` | 11 → 11MiB | |
-| ml-serving | `1g` | 재지 않았다(기본 미기동) | `--profile ml` 로 띄울 때 먼저 잰다 |
+| ml-serving | `1g` | **아직 재지 않았다** | M16/16E 로 기본 기동이 됐다 — 첫 반입 뒤 `docker stats` 로 재서 이 칸을 채운다(§17) |
 
 실측은 빈 DB · 짧은 부하라 **상한을 낮출 근거가 아니다**. 승인된 안을 그대로 두고, 운영 중 `docker stats`
 로 다시 본다. 앱 힙이 상한에 닿으면 컨테이너가 OOM 으로 재시작한다(`restart: unless-stopped`).
@@ -1477,10 +1527,10 @@ app 여유를 더하는 문면.
    반입과 되돌림 **양쪽**이 읽는다(마이그레이션 가드가 떠 있는 release 의 manifest 를 못 읽으면 판정 불가로 멈춘다).
 7. **TLS 와 인증서의 자동 검증은 대역까지**다 — 하네스는 자체 서명 인증서로 nginx 조각을 재고, certbot·Let's Encrypt
    발급은 운영자 수작업(§4.3)에서 처음 실측된다.
-8. **ml-serving 은 기본 미기동인데도 release 와 반입 preflight 가 그 이미지를 요구한다.** 묶음을 네 이미지로
-   두는 선택이다 — 뒤에 `--profile ml` 로 띄울 때 그 바이트의 출처가 같은 release 이고, 네 이미지 모두 「태그가
-   옮겨졌는가」를 보게 된다. 대가는 **실패 표면 하나**다: 누가 그 이미지만 지우면 서비스에 필요 없는데도 반입이
-   멈춘다. 그때는 manifest 의 `image.ml-serving` ID 로 태그를 다시 달거나 같은 커밋에서 release 를 다시 만든다.
+8. **ml-serving 이미지는 release 와 반입 preflight 가 요구한다** — M16/16E 로 그 서비스가 기본 기동이 되며
+   이 항목의 사유가 「미기동인데도 요구한다」에서 **「기동하므로 요구한다」**로 바뀌었다. 대가는 그대로다:
+   누가 그 이미지만 지우면 반입이 멈춘다. 그때는 manifest 의 `image.ml-serving` ID 로 태그를 다시 달거나
+   같은 커밋에서 release 를 다시 만든다.
 9. **시간이 지나서 생기는 알림은 §「주기 실행」의 타이머를 켜야 발화한다.** 그런 알림은 상주 스케줄러가 아니라
    일회 러너가 훑어 적는 구조라, 타이머를 켜지 않으면 **반입 직후 상태에서 하나도 발화하지 않는다**(요청으로
    생기는 알림은 영향 없음). 켜는 것 자체가 운영자 승인 항목이다. 그 절차는 §「주기 실행」에 있고, 러너의 호출
@@ -3647,3 +3697,73 @@ OnFailure=bidvector-alert@%n.service
 | `promoted=0` 인 재승격 run | 그 주의 표본 공고에 낙찰 원문이 없다 | 낙찰 수집의 그 주 결말 줄에서 `received`·`stored` 를 본다(§16.5 ⑤). 표본 밖 공고의 낙찰 원문은 올라가지 않는다(설계) |
 | `exit 2`(`SAMPLE_NOT_CONFIRMED`) | 그 주의 확정 표본을 읽지 못했다 | 보존 창이 지나 원문이 마스킹됐을 수 있다 — `k` 가 보존 창보다 길면 그 꼴이다 |
 | `exit 7` + 러너 `137` | cgroup OOM | `--promote-mem` 를 올린다(§15.9 와 같은 처방) |
+## 17. 가격 경로 shadow — 켜기 · 끄기 · 읽기 (M16/16E)
+
+**무엇이 도는가.** 평가 **커밋** run(§「주기 실행」의 러너가 부르는 그것)이 후보마다 가격 경로 단계
+(경쟁 표본 조회 → 예측 호출)를 ml-serving 에 따로 묻고 그 답을 `ml_shadow_prediction` 에 적는다.
+**판정은 바뀌지 않는다** — 알림 요청과 화면의 판정은 ML 없는 경로의 것 그대로다(16C D-16C-1). 그래서
+이 축의 장애는 「알림이 틀린다」가 아니라 「기록이 쉰다」다.
+
+| 축 | 자리 |
+|---|---|
+| 켜기 여부 | **운영 compose 의 리터럴** `BIDVECTOR_ML_SHADOW_ENABLED: "true"`(운영 env 파일에 키가 **없다**) |
+| 주소 | 운영 compose 의 리터럴 `ml-serving:50051`(둘 다 운영자가 고르지 않는다 — `docker/compose.prod.yaml` 머리말 ④) |
+| 서비스 | `ml-serving`(기본 기동 · 반입이 기다리지 않는 **기록 축** §3 · `mem_limit` §10) |
+| 기록 표 | `ml_shadow_prediction`(추가 전용 — UPDATE·DELETE 가 트리거로 거부된다) |
+| run 끝 줄 | `evaluation-commit shadow attempted=… predicted=…`(마침 줄 **뒤**에 따로 선다) |
+
+**끄는 법은 env 가 아니라 PR 이다**(M16/16E D-1 · 수정 r1). 운영 env 파일에 그 키를 두지 않았으므로
+운영자가 host 에서 끌 자리가 없다 — 끄려면 ⓐ 그 release 를 되돌리거나 ⓑ 운영 compose 의 그 리터럴을
+`"false"` 로 바꾸는 PR 을 낸다(그 PR 은 `tools/prod-env.sh` 의 「리터럴이 true 다」 단언도 함께 고친다).
+그렇게 둔 사유 셋: 배선 조건이 `havingValue = "true"` 하나라 **오타 한 자가 조용한 꺼짐**이고 · 키가
+늘면 운영자의 운영 env 편집이 반입의 선행 걸음이 되며 · 그 키는 **그것을 모르는 이전 release 로의
+되돌림을 preflight 에서 막는다**(키 집합 등식).
+
+**긴급 스위치가 필요 없는 사유 — 하나다.** shadow 는 판정·알림·화면에 들어가지 않는다(16C D-16C-1).
+그래서 급히 꺼야 하는 **판정** 거동이 없다. 서빙이 죽어 있어도 평가 run 은 `--no-deps` 로 선다.
+
+**서비스를 내리면 멈추는 것은 예측 호출이다 — 기록은 멈추지 않는다.** 가격 경로는 **표본 조회를 먼저**
+하고, 예측이 미가용이어도 그 결말(`PredictionUnavailable`)이 **행으로 적힌다**. 그래서
+`stop ml-serving` 뒤에도 후보마다 **표본 조회 한 번과 행 쓰기 한 건**이 평가 run 에 남는다(회로가 열린
+뒤에는 호출만 사라진다 · 후보 상한은 `BIDVECTOR_APP_CANDIDATE_CAP`).
+
+**그래서 남는 긴급 시나리오가 하나 있다 — 판정이 아니라 run 비용이다.** 평가 run 이 느려지거나 DB
+부하·기록 표 증가가 문제가 되면, **서비스를 내리는 것으로는 그 몫이 멈추지 않는다.** 그 몫까지 멈추는
+길은 **PR + 새 release** 다(배선을 끄거나 되돌린다). **host 에서 compose 를 고쳐 `up -d` 하는 길은
+없다** — §3 의 반입 preflight 가 「HEAD == manifest `git_sha` · 추적 파일 변경 0」을 요구하므로 더티
+트리는 주기 러너 전부를 전제 실패(3)로 세운다. 그 run 하나만 끄는 코드 처방 후보는
+`OPEN-16E-SHADOW-KILL-SWITCH` 다(평가 래퍼가 Spring 인자로 덮는 한 줄 — 아직 없다).
+
+**ml-serving 을 내려야 할 때**(메모리 압박 등 — 위 문단대로 **기록은 남는다**). compose 파일 셋을 손으로
+적지 않는다 — 호출의 단일 출처를 source 해서 쓴다(§12 의 운영 계정 블록과 같은 꼴).
+
+```bash
+cd <저장소>
+(
+  set -euo pipefail
+  . tools/prod-env.sh
+  ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+  rel="$(cat "$S/current" 2>/dev/null || true)"; _prod_valid_tag "$rel" || { echo "반입 기록이 손상됐다"; exit 3; }
+  export BIDVECTOR_RELEASE_TAG="$rel"
+  "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" stop ml-serving
+)
+```
+
+평가 커밋 run 은 `run --rm --no-deps` 라 **그래도 선다**(그 run 의 shadow 계수가 전량 미가용으로
+찍히고 **행은 그대로 쌓인다** — 위 문단). `tools/prod-health.sh` 는 그때 **「보고:」 줄**로 말하고
+**종료 코드를 붉히지 않는다**(수정 r1 — 기록 축은 막는 집합이 아니다). 반입도 같은 갈림을 지나므로 이
+상태에서 반입이 멈추지 않는다.
+
+**내려 둔 것은 다음 반입이 다시 띄운다**(§3 의 기록 축 줄 — `up -d ml-serving` 은 기다리지도 않고
+**성공하면 아무 말도 하지 않는다**). `restart: unless-stopped` 라 재부팅·데몬 재시작은 넘기지만 반입은
+넘기지 못한다. 반입을 넘겨 내려 두어야 하면 **그 release 의 PR 에서 결정한다**(compose 에서 그 서비스를
+빼거나 shadow 를 끈다). 수동으로 다시 띄우는 것은 같은 블록의 `stop` 을 `up -d` 로 바꾼 것이다.
+
+**읽는 법.** 16B 의 읽기 전용 질의가 정본이다. 「낙찰 확률」을 화면에 쓰지 않는다는 결정(D-ML-4)은
+그대로이고, 이 표를 읽는 것은 16B·16F 뿐이다.
+
+**ml-serving 의 code version 칸은 `6c-local` 이다**(알려진 제한). `ML_ENGINE_CODE_VERSION` 이
+`docker/compose.yaml` 의 리터럴이고 운영 덧쓰기가 그것을 덮지 않는다. 오늘 그 값이 닿는 자리는 응답의
+`ModelRelease.code_version` 하나이고, release 대조는 `release_id`·`artifact_checksum` 만 보며
+`ml_shadow_prediction` 에는 그 칸이 **없다** — 거동·기록 영향이 0 이라 16E 가 값을 고치지 않았다.
+운영 단계로 바뀔 때 함께 정한다.

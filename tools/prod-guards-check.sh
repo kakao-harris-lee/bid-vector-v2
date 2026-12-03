@@ -145,9 +145,13 @@ _cfg_json() { # <프로젝트 이름>
     else
       printf ','
     fi
+    # 값 꼴을 보는 술어가 있는 키는 그 꼴로 채운다 — 그 밖은 `x` 다(키 집합만 보는 축).
+    # 꼴 술어가 늘면 이 case 도 늘어야 한다: 안 늘리면 **모든 fixture 가 그 술어에서 붉어** 다른
+    # 축의 판정이 그 아래 가려진다(16E 수정 r1 에서 shadow 켜기 단언을 더하며 실제로 그랬다).
     case "$key" in
-      JAVA_TOOL_OPTIONS) printf '"%s":"-XX:MaxRAMPercentage=75"' "$key" ;;
-      *)                 printf '"%s":"x"' "$key" ;;
+      JAVA_TOOL_OPTIONS)            printf '"%s":"-XX:MaxRAMPercentage=75"' "$key" ;;
+      BIDVECTOR_ML_SHADOW_ENABLED)  printf '"%s":"true"' "$key" ;;
+      *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
   printf '}}}}'
@@ -883,6 +887,75 @@ _expect_text '운영 compose 를 해석하지 못했다' "양성 — 통과 뒤 
 # `GIT_*` 가 **소스 시점부터** 있는 경우 — `tools/prod-env.sh` 의 unset 루프가 그 자리다.
 SHIM_GIT_HEAD="$REL_SHA" GIT_DIR="$T/elsewhere.git" GIT_WORK_TREE="$T" _run ./tools/prod-deploy.sh "${DEPLOY_ARGS[@]}"
 _expect_text '반입 트리: HEAD == manifest git_sha' "양성 — 환경에 GIT_* 가 있어도 반입의 트리 축이 산다"
+
+echo "== 막는 집합과 보고하는 집합(M16/16E 수정 r1) — 기록 축의 장애가 반입 수용을 막지 않는가"
+# 이 절의 하중: 「기록 축만 붉을 때 `current`·`pending` 이 옮겨지는가」. 그 갈림은 `prod-env.sh` 의
+# 술어 하나가 들고 반입·헬스가 **같은 함수**를 지나므로, 여기서 그 술어를 fixture 로 전수 재고
+# 반입 쪽은 **계획 줄의 argv** 로 잰다(apply 경로는 실 compose·curl 을 요구해 이 하네스 밖이다).
+_ps_json() { # <"서비스:상태:건강" …> → compose ps --format json 꼴
+  local first=1 e svc state health
+  printf '['
+  for e in "$@"; do
+    IFS=: read -r svc state health <<< "$e"
+    [ "$first" = 1 ] || printf ','
+    first=0
+    printf '{"Service":"%s","State":"%s","Health":"%s"}' "$svc" "$state" "$health"
+  done
+  printf ']'
+}
+_verdict() { # <ps 항목…>
+  RUN_RC=0
+  : > "$T/out"; : > "$T/err"
+  ( _prod_health_verdict "$(_ps_json "$@")" || { printf '%s' "$_PROD_HEALTH_ERRS" >&2; exit 1; }
+    printf '%s' "$_PROD_HEALTH_REPORT" ) > "$T/out" 2> "$T/err" || RUN_RC=$?
+}
+ALL_UP=(app:running:healthy postgres:running:healthy proxy:running:healthy web:running:healthy ml-serving:running:healthy)
+_verdict "${ALL_UP[@]}"
+_expect_rc 0 "양성 — 다섯이 healthy 면 통과"
+_expect_no_text '.' "양성 — 그때 보고 줄도 없다"
+# **기록 축의 두 갈래 — 둘 다 막지 않는다.**
+_verdict app:running:healthy postgres:running:healthy proxy:running:healthy web:running:healthy ml-serving:running:starting
+_expect_rc 0 "기록 축이 (healthy) 가 아니어도 **막지 않는다**"
+_expect_text '기록 축 ml-serving 가 \(healthy\) 가 아니다' "그 사실을 보고 줄로 말한다"
+_verdict app:running:healthy postgres:running:healthy proxy:running:healthy web:running:healthy
+_expect_rc 0 "기록 축이 아예 떠 있지 않아도 **막지 않는다**"
+_expect_text '기록 축 ml-serving 가 떠 있지 않다' "그 사실을 보고 줄로 말한다"
+# **사용자 경로는 이 PR 전과 같이 막는다** — 넷을 각각 센다(한 서비스만 재면 나머지 셋이 미측정이다).
+for _svc in app postgres proxy web; do
+  _verdict $(printf '%s:running:%s ' "$_svc" starting; for s in app postgres proxy web; do [ "$s" = "$_svc" ] || printf '%s:running:healthy ' "$s"; done; printf 'ml-serving:running:healthy')
+  _expect_rc 1 "음성 — 사용자 경로 ${_svc} 가 (healthy) 가 아니면 막는다"
+  _expect_text "사용자 경로 서비스 ${_svc} 가 \\(healthy\\) 가 아니다" "음성 — 문면이 그 서비스를 짚는다(${_svc})"
+  _verdict $(for s in app postgres proxy web; do [ "$s" = "$_svc" ] || printf '%s:running:healthy ' "$s"; done; printf 'ml-serving:running:healthy')
+  _expect_rc 1 "음성 — 사용자 경로 ${_svc} 가 떠 있지 않으면 막는다"
+done
+# **알 수 없는 서비스는 막는 축이다** — 기록 축의 장애가 아니라 구성 사고다.
+_verdict "${ALL_UP[@]}" broker:running:healthy
+_expect_rc 1 "음성 — 집합 밖 서비스가 떠 있으면 막는다"
+_expect_text '알 수 없는 서비스가 떠 있다: broker' "음성 — 문면이 그 이름을 짚는다"
+# **두 배열이 서로 겹치지 않고 ml-serving 의 자리가 바뀌지 않았는가** — 단일 출처의 등식.
+_bs=" ${BIDVECTOR_PROD_BLOCKING_SERVICES[*]} "
+_rs=" ${BIDVECTOR_PROD_REPORTING_SERVICES[*]} "
+case "$_bs" in *" ml-serving "*) _bad "ml-serving 이 막는 집합에 있다" ;; *) _ok "ml-serving 은 막는 집합 밖이다" ;; esac
+case "$_rs" in *" ml-serving "*) _ok "ml-serving 은 보고 집합 안이다" ;; *) _bad "ml-serving 이 보고 집합에 없다" ;; esac
+[ "$_bs" = " app postgres proxy web " ] \
+  && _ok "막는 집합이 이 PR 전의 집합 그대로다(app postgres proxy web)" \
+  || _bad "막는 집합이 바뀌었다: [${_bs}]"
+
+echo "== 반입의 계획 줄 — 기다리는 집합이 argv 로 갈려 있는가"
+# dry-run 이 계획까지 가면 그 줄의 **argv** 를 읽을 수 있다. 그 자리에 닿으려면 fixture 가 공유
+# `cfg.json` 보다 넓어야 한다(proxy publish · postgres 볼륨) — **공유 fixture 를 넓히지 않고** 이
+# 검사 전용 사본을 만든다(다른 절의 판정이 이 확장에 기대지 않게).
+jq '.services.proxy.ports = [{"host_ip":"127.0.0.1","published":"29443","target":29443}]
+    | .services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql://postgres:5432/x"
+    | .services.postgres.volumes = [{"type":"volume","source":"pgdata"}]
+    | .volumes = {"pgdata":{"name":"bidvector-v2-prod_pgdata"}}' "$T/cfg.json" > "$T/cfg-deploy.json" \
+  || _die "반입 계획 fixture 를 만들지 못했다 — 판정 불가" 2
+SHIM_CONFIG_FILE="$T/cfg-deploy.json" SHIM_GIT_HEAD="$REL_SHA" \
+  _run ./tools/prod-deploy.sh "${DEPLOY_ARGS[@]}" --accept-missing-data
+_expect_text 'up -d --wait --wait-timeout [0-9]+ app postgres proxy web' "막는 집합이 기다리는 호출의 argv 다"
+_expect_text 'up -d ml-serving +#' "기록 축은 기다리지 않는 별도 줄이다"
+_expect_no_text 'up -d --wait --wait-timeout [0-9]+$' "기다리는 호출이 서비스 목록 없이 불리지 않는다(앞 판의 꼴)"
+export SHIM_CONFIG_FILE=""
 
 echo "== 되돌림(prod-rollback.sh) — 되돌릴 release 의 트리를 요구하는가"
 ROLLBACK_ARGS=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")

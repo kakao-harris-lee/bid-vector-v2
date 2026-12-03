@@ -148,7 +148,7 @@ if [ "$APPLY" -eq 0 ]; then
     for svc in "${SERVICES[@]}"; do _plan "docker tag bidvector/${svc}:${SOURCE_TAG} bidvector/${svc}:${TAG}"; done
   else
     _plan "./gradlew --no-daemon :app:bootJar"
-    _plan "BIDVECTOR_RELEASE_TAG=${TAG} ${BIDVECTOR_PROD_COMPOSE[*]} --env-file <운영 env> --profile ml build ${SERVICES[*]}"
+    _plan "BIDVECTOR_RELEASE_TAG=${TAG} ${BIDVECTOR_PROD_COMPOSE[*]} --env-file <운영 env> build ${SERVICES[*]}"
   fi
   for svc in "${SERVICES[@]}"; do _plan "위생 게이트 bidvector/${svc}:${TAG}"; done
   # `A && for …` 가 아니라 `if`다 — 이 꼴이 블록의 마지막 명령이 되면 `set -e` 아래에서 dry-run 이
@@ -182,7 +182,10 @@ else
   # 빌드가 끝나야 태그가 생긴다 — 그 전에 표시를 올리면 아무 태그도 없는데 「거뒀다」가 찍힌다(CR r2 L-6).
   ./gradlew --no-daemon :app:bootJar
   RELEASE_TAGGED=1
-  BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" --profile ml build "${SERVICES[@]}"
+  # M16/16E(D-1) — `--profile ml` 을 걷었다. ml-serving 이 기본 기동이 되며 그 플래그가 아무것도
+  # 켜지 않게 됐고(빌드 대상은 `${SERVICES[@]}` 가 이름으로 든다), 남겨 두면 위 dry-run 이 운영자에게
+  # 실재하지 않는 프로필을 계획으로 찍는다.
+  BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" build "${SERVICES[@]}"
 fi
 
 echo "== 게이트"

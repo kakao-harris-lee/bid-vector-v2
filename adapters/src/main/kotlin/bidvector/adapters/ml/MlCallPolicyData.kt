@@ -45,15 +45,21 @@ data class MlCallPolicyData(
 
 /**
  * 운영 정책 인스턴스(D-4D-7) — **사용자 승인으로 확정됐다**(`policy-values.md`
- * §1~§3). 착수 시에는 구조 검증용 placeholder였으나(근거는 실측이 아니라 3C
- * `EXTRACTION_POLICY`와 2D `retry.sample.max-attempts=3`의 보수적 상한, ADR 0010 D-1
- * 「보수적 상한 + 측정 의무」), 이 값 자체가 승인됐다
+ * §1~§3). 근거는 실측이 아니라 3C `EXTRACTION_POLICY`와 2D `retry.sample.max-attempts=3`의
+ * 보수적 상한이었고(ADR 0010 D-1 「보수적 상한 + 측정 의무」), 그 값 자체가 승인됐다
  * (`OPEN-4D-POLICY-VALUES` 종결). 정본은 `reports/evidence/m4/4d/policy-values.md §1~§3`
  * — 값을 바꾸려면 그 문서를 먼저 갱신한다(정본이 코드가 아니라 문서다, 3A
- * `KONEPS_COLLECTION_POLICY`·4E `NOTIFICATION_DELIVERY_POLICY` 관례). **실측 갱신
- * 경로는 `OPEN-M2-DEADLINE-VALUES`(M5 5E)로 활성 유지** — 이 승인은 값의 존재를
- * 확정했을 뿐 옳음을 실측한 것이 아니다. test 는 이 인스턴스를 쓰지 않는다 — 좁은 값의
- * 별도 인스턴스(`adapters/src/test`)를 쓴다(3B `testKonepsHttpPolicy` 관례).
+ * `KONEPS_COLLECTION_POLICY`·4E `NOTIFICATION_DELIVERY_POLICY` 관례).
+ *
+ * **실측 갱신 경로는 `OPEN-M2-DEADLINE-VALUES` 로 활성 유지** — 이 승인은 값의 존재를
+ * 확정했을 뿐 옳음을 실측한 것이 아니다. M16/16E D-4 가 그 경로의 **자리**를 고쳤다: 5E 의
+ * 엔진 교차 측정이 아니라 **운영에서 켜진 shadow 가 쌓는 지연 분포**가 근거다
+ * (`MlCallPolicyPreOperational.kt` 의 KDoc — 「테스트 단계의 값」).
+ *
+ * test 는 이 인스턴스를 **값 단언에는** 쓰지 않는다 — 좁은 값의 별도 인스턴스
+ * (`adapters/src/test`)를 쓴다(3B `testKonepsHttpPolicy` 관례). 예외가 둘이다:
+ * `MlCallPolicyDataTest` 가 출하 값 7칸을 그대로 재고, `MlCallPolicyDeadlineWireTest` 가
+ * **이 인스턴스의 `deadlineCeiling` 이 호출의 wire deadline 이 되는지**를 잰다(D-4 ⓑ).
  */
 val ML_CALL_POLICY: EffectiveDatedPolicy<MlCallPolicyData> =
     EffectiveDatedPolicy(
@@ -62,7 +68,7 @@ val ML_CALL_POLICY: EffectiveDatedPolicy<MlCallPolicyData> =
                 "featureSchemaVersion 운영자 결정 2026-09-16 ②",
         entries =
             listOf(
-                EffectiveFrom.Initial to placeholderMlCallPolicy(featureSchemaVersion = "award-rate-features-v2"),
+                EffectiveFrom.Initial to preOperationalMlCallPolicy(featureSchemaVersion = "award-rate-features-v2"),
             ),
     )
 

@@ -22,7 +22,7 @@ class EmbeddingCallPolicyTest {
     }
 
     @Test
-    fun `EMBEDDING_CALL_POLICY 의 deadline·재시도·backoff·breaker 는 착수 placeholder(4D-1 과 같은 값)와 일치한다`() {
+    fun `EMBEDDING_CALL_POLICY 의 deadline·재시도·backoff·breaker 는 테스트 단계의 값(4D-1 과 같은 값)과 일치한다`() {
         val resolution = EMBEDDING_CALL_POLICY.resolve(LocalDate.now())
         resolution.shouldBeInstanceOf<Resolution.Resolved<MlCallPolicyData>>()
         val data = resolution.value
