@@ -228,6 +228,16 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 키 집합 등식) · `libgomp1`(학습 경로의 `OSError` — 서빙에는 영향 없음) · ML 호출 정책 placeholder 값의 처분
 (`OPEN-4D2-POLICY-VALUES` · `OPEN-M2-DEADLINE-VALUES`).
 
+**끝났다(PR 미정 · 판정 SHA 는 evidence).** 네 결정이 선 꼴: ⓐ `profiles: ["ml"]` 를 걷고 app 에 shadow 를
+켠다(끄는 길은 운영 env 키 하나 `BIDVECTOR_APP_ML_SHADOW_ENABLED`, 주소는 운영 compose 의 리터럴) ·
+ⓑ `depends_on` 은 **두지 않는다**(평가 커밋 일회 run 이 `run --rm --no-deps` 라 서빙 부재가 run 을
+세우지 않는다 — 거동 증인은 16C 의 `ShadowCommitRunCarriageTest`) · ⓒ `libgomp1` + **이미지 안에서 실제
+`import lightgbm`** 을 재는 위생 게이트 축(`required.imports`) · ⓓ 정책 값은 **바꾸지 않고 표지만** 고쳤다
+(`MlCallPolicyPreOperational.kt` — 「placeholder」 → 「테스트 단계의 값 · 근거는 shadow 실측 뒤」)와
+그 값이 wire 에 닿음을 재는 test 하나(`MlCallPolicyDeadlineWireTest`). 두 OPEN 은 **닫지 않고**
+capability-map 에서 처분을 갱신했다(`OPEN-4D2-POLICY-VALUES` 는 그때 미등재였다 — 함께 들였다).
+운영자 선행 걸음(env 키 한 줄)과 끄는 법은 runbook §3·§16.
+
 ### 16F — 채점 (관문을 넘는 날)
 
 16B 가 관문 통과를 알리면 M8 의 채점을 그대로 돌린다. 결과는 `Passed` / `Failed` / 여전히 `NotEvaluable`
@@ -243,6 +253,11 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 설정값은 세션 모델이 테스트 범위가 넓어지는 쪽으로 정하고 보고한다: 운영 전략의 감시 조건·임계치 · 후보 상한
 (2026-11-28 1000 → 3000) · 수집 창과 호출 상한의 분배. `sudo`·systemd 는 운영자가 친다. **「운영 단계」로
 바뀌면** 이 절의 값들을 전수해 다시 정한다.
+
+- **ML 호출 정책 값**(deadline 5s · 재시도 3 · backoff 200/800ms · breaker 50%/10/30s)도 이 절의 값이다
+  (16E D-4). 16E 가 값을 바꾸지 않고 **표지만** 고쳤다 — 「placeholder」가 아니라 「테스트 단계의 값」이고,
+  고칠 근거는 **켜진 shadow 가 쌓는 지연 분포**다(`OPEN-M2-DEADLINE-VALUES` · `OPEN-4D2-POLICY-VALUES`).
+  그 값이 운영 compose 에서 처음 쓰이기 시작하는 것이 16E 다.
 
 ## 리뷰 경로
 
