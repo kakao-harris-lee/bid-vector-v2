@@ -33,6 +33,7 @@
 | ./tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 200 --calls-total 2000 --notice-calls-per-day 200 --notice-calls-total 2000 --deadline 05:00
 | ./tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 200 --calls-total 2000 --notice-calls-per-day 200 --notice-calls-total 2000 --deadline 05:00 --detail-prefilter
 | ./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
+| ./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
 | ./tools/prod-release.sh --tag "$REL" --state-dir /var/lib/bidvector-v2 --env-file /etc/bidvector-v2/prod.env # dry-run
 | ./tools/prod-release.sh --tag "$REL" --state-dir /var/lib/bidvector-v2 --env-file /etc/bidvector-v2/prod.env --apply # 빌드 + 게이트 + manifest
 | ./tools/prod-restore-check.sh --backup-dir /var/lib/bidvector-v2/backups/<백업 디렉터리>
@@ -53,6 +54,7 @@
 | ExecStart=<저장소>/tools/prod-notification-sweep.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
 | ExecStart=<저장소>/tools/prod-opening-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --sample-size 12000 --categories construction,service --calls-per-day 4000 --calls-total 40000 --notice-calls-per-day 1000 --notice-calls-total 2000 --deadline 05:00 --detail-prefilter
 | ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g
+| ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
 | REL_="$(cat /var/lib/bidvector-v2/current)"
 | REL_="$(cat /var/lib/bidvector-v2/current)"
 | _pages /var/tmp/bidvector-collection-step3.log

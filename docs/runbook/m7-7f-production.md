@@ -3238,11 +3238,15 @@ command grep -vE '^#|^[[:space:]]*$' config/quality/award-method-corpus.tsv | cu
 승격과의 관계)의 정본은 `docs/runbook/m9-award-collection.md` 이고, 이 절은 **운영 스택에서 그것을 거는
 법**만 담는다.
 
-**이 갈래에는 승격 unit 이 없다.** canonical `opening_result` 의 낙찰 칸(낙찰자 상호·낙찰금액·낙찰률)을
-채우는 것은 **개찰 승격 러너**(§15)다 — 그 러너의 목록 축이 둘이고 그중 하나가 이 갈래가 적재하는
-축(`OPENING_AWARD_LIST`)이다. 승격의 범위는 **그 실행 상태 디렉터리의 확정 표본**이고 날짜 창으로 걸러지지
-않으므로, 이 갈래가 적재한 원문은 **다음 승격 run**(05:30)이 집는다. 그래서 하루치 지연이 설계에 들어
-있다(주 단위 갈래에서 하루는 무의미하다 — §11 의 알려진 제한에 등재).
+**이 갈래의 원문을 canonical 로 올리는 것은 §16.9 의 재승격 패스다 — 평시 승격(05:30)이 아니다.**
+canonical `opening_result` 의 낙찰 칸(낙찰자 상호·낙찰금액·낙찰률)을 채우는 러너는 개찰 승격 러너(§15)가
+맞고 그 러너의 목록 축 둘 가운데 하나가 이 갈래가 적재하는 축(`OPENING_AWARD_LIST`)이다. 그러나 **평시
+승격은 그 원문에 닿지 못한다**: 평시 갈래는 공고주 W 를 `.promoted` 로 마감한 뒤 그 주를 다시 읽지 않고,
+이 래퍼는 개찰 완결 표식이 **선 뒤에야** 그 주를 걷으므로 적재 시각에는 관련 공고주가 **이미 마감**돼 있다.
+
+**그 사실은 실측이다**(M16/16A2 verifier F-1 · 모의로 재현했고 개찰 캠페인 속도 세 판에서 전부 0 이다).
+앞 판의 이 자리는 「이 갈래가 적재한 원문은 다음 승격 run 이 집는다」로 적혀 있었고 **그 문장은 거짓이었다** —
+canonical 에 닿는 행이 0 이었다. 지금은 `--repromote` 갈래(§16.9)가 그 주를 **한 번 더** 올린다.
 
 **주를 고르는 것은 개찰 갈래의 완결 표식이다.** 받는 주는 `<root>/opening/<주>.complete` 가 **있고**
 `<root>/award-list/<주>.complete` 가 **없는** 가장 이른 주다. 낙찰자는 개찰 뒤에 나므로 「언제부터 받아도
@@ -3456,9 +3460,13 @@ sudo journalctl -u bidvector-award-collection.service -n 200 --no-pager | comman
 | **미완 슬롯** | `unfinishedSlots=` · `exit=` | `0` 이 아니면 그 주를 다시 돈다. 사유는 수집 회계 행이 말한다(같은 문서 §3.1) |
 | **그 run 의 결말** | 래퍼의 마지막 줄 | 그 줄의 **꼴**이 사유를 든다 — 「주 `<주>` 를 다 받았다(COMPLETE …)」 · 「받을 주가 없다 — 개찰 갈래가 아직 주 `<주>` 를 끝내지 않았다 …」 · 러너의 비-0(§16.4) |
 
-**⑥ 승격은 따로 켜지 않는다.** §15 의 `bidvector-opening-promote.timer`(05:30)가 이미 그 일을 한다 —
-다음 날 아침의 그 run 이 이 갈래가 적재한 원문을 집는다. 그 run 의 `promoted` 가 **늘었는지**로 이
-갈래의 값이 canonical 에 닿았음을 본다(§15.5 ③ 의 승격 계수 행).
+**⑥ 재승격 unit 을 함께 켠다 — 평시 승격(05:30)은 이 갈래의 원문에 닿지 못한다.** 절차는 §16.9 다.
+canonical 에 닿았음을 보는 자리는 **재승격 run 의 결말 줄**이고(`opening-promote finished … promoted=`)
+그 수가 0 보다 커야 한다. 평시 run 의 `promoted` 를 보는 것은 **틀린 확인**이다(앞 판이 그렇게 적었고
+그 확인은 언제나 실패한다).
+
+**첫 재승격은 낙찰 수집이 `k+1` 개 주를 끝낸 뒤다** — 그때까지 재승격 run 은 매일 「재승격할 주가 없다」로
+`exit 0` 한다(정상이다).
 
 ### 16.6 주가 바뀔 때
 
@@ -3495,3 +3503,102 @@ append-only 라 운영자 승인과 별도 절차다).
 | `exit 3` + 「시작 주가 개찰 갈래의 허용 하한보다 이르다」 | `--first-week` 가 §15 보다 이르다 | 두 래퍼에 **같은 시작 주**를 준다(§16.2). 그 주는 표식이 영원히 서지 않는 자리다 |
 | 정기 백업(06:40)이 미룸으로 울기 시작했다 | 이 갈래가 아침에 잠금을 쥐었다 | `OnCalendar` 이 §16.3 의 `14:30` 인지 본다. 아침 창에는 이 갈래가 들어갈 자리가 없다(그 절의 표) |
 | 승격의 `promoted` 가 늘지 않는다 | 적재는 됐지만 그 공고가 개찰 갈래의 **확정 표본 밖**이다 | 설계된 결말이다 — 낙찰 원문은 창 전체를 받고 승격은 표본만 올린다(`m9-award-collection.md` §4 의 알려진 제한). 표본 밖 공고의 낙찰자를 화면에 띄우는 것은 별 slice 다 |
+
+### 16.9 재승격 — 낙찰 원문을 canonical 로 올리는 패스 (M16/16A2 · verifier F-1)
+
+**왜 따로 있는가.** 평시 승격은 공고주 W 를 `.promoted` 로 마감하면 그 주를 다시 읽지 않는다. 낙찰 수집은
+개찰 완결 표식이 선 뒤에 그 주를 걷으므로 **언제나 그 마감 뒤**에 적재한다 — 그래서 평시 승격만으로는
+낙찰 칸이 영구히 빈다(실측: 모의 60 주 × 캠페인 속도 세 판에서 canonical 에 닿는 행 **0**).
+
+**승격 러너는 바뀌지 않았다.** 같은 러너·같은 인자·같은 실행 상태 디렉터리(`opening/<주>`)로 그 주를
+**한 번 더** 돌린다. 올라가는 이유는 세 겹이다 — ⓐ 승격의 읽기 축 집합에 낙찰 축이 있다 ⓑ 승격 항목의
+관측 시각이 **기여한 행의 최댓값**이고 낙찰 행이 늦으므로 멱등 술어와 upsert 의 신선도 조건을 둘 다
+지난다 ⓒ canonical 의 낙찰 칸 트리거는 **빈 칸을 채우는 UPDATE 를 막지 않는다**(값이 있는 자리를 비우는
+것만 막는다).
+
+**고르는 주.** `<주>.promoted` 가 있고 `<주>.award-promoted` 가 **없으며** 그 주를 덮는 낙찰 주
+`W..W+k` 의 `award-list/<X>.complete` 가 **전부** 선 가장 이른 주다. `k` 는 `--award-cover-weeks`
+이고 하한·기본이 **5** 다(16A 성숙 실측: 용역의 개찰 지연 p95 가 29 일 ≈ 4.14 주 — 그보다 작은 k 는
+늦게 개찰된 공고의 낙찰 칸을 **조용히** 빠뜨린다). **주마다 한 번이다** — 그 뒤에 확정된 낙찰자는
+놓친다(`OPEN-16A2-AWARD-WINNER-MATURITY`).
+
+**평시 갈래는 낙찰 갈래의 상태를 읽지 않는다.** 표본 시계를 낙찰 계정에 묶지 않는 결정이다(낙찰 쪽이
+차단되거나 멈춰도 개찰 승격은 그대로 선다). `--award-cover-weeks` 를 `--repromote` 없이 주면 **거절**한다.
+
+```bash
+cd <저장소>
+./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
+echo "exit=$?"
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service
+[Unit]
+Description=bidvector 개찰 결과 재승격 (낙찰 원문 · 일회 러너)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+# 평시 승격 unit 과 **같은 러너·같은 인자**에 `--repromote` 와 `--award-cover-weeks` 둘만 더한다.
+# 그 둘을 지우면 그 순간부터 평시 갈래이고 argv 가 §15.3 의 것과 같아진다 — 되돌림이 그 한 줄인 사유다.
+ExecStart=<저장소>/tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
+# 평시 승격과 **같은 값**이다(같은 러너·같은 읽기 범위 — 소요는 표본 수가 정한다).
+TimeoutStartSec=1h
+TimeoutStopSec=1m
+# 일회 컨테이너 이름은 평시와 **같다**(같은 래퍼다). 두 unit 이 겹칠 수 없는 것은 시각(05:30 ↔ 15:30)과
+# 운영 잠금 둘이 함께 든다 — 겹치면 뒤엣것이 `exit 4`(미룸)로 물러선다.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-opening-promote >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.timer
+[Unit]
+Description=bidvector 개찰 결과 재승격 — 하루 한 번(낙찰 수집 뒤)
+
+[Timer]
+OnCalendar=*-*-* 15:30 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 15:30 인가.** 낙찰 수집(14:30)의 최악 종료가 `TimeoutStartSec=35m` 로 **15:05** 이고, 그 뒤로 운영
+잠금을 쥘 수 있는 unit 은 개찰 수집(00:30) 하나다 — 15:30 + 1h = 16:30 까지 다 들어간다. **같은 unit 에
+둘째 run 을 붙이지 않는 사유**: 평시 승격은 05:30 + 1h 라 둘째 run 이 붙으면 상한이 2h 가 되어 06:40
+정기 백업(그 unit 은 미룸이 **경보로 운다** — §8.7)과 07:10 아침 사슬을 침범한다. 그리고 15:30 이면
+**같은 날** canonical 에 닿는다.
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service.d/10-defer.conf
+[Service]
+# `4` 는 잠금 경합(설계된 정상)이고 `2` 는 `SAMPLE_NOT_CONFIRMED` 다 — 재승격이 고르는 주는 평시가
+# 마감한 주이므로 `2` 는 서지 않아야 하지만, 보존 창이 지나 표본이 읽히지 않는 날이 그 꼴이다(§16.8).
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-opening-repromote.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+**활성화(§16.5 ⑥ 의 자리).** ① unit 네 파일을 깐다(service · timer · drop-in 둘) → `daemon-reload`
+② **손으로 한 번** 위 명령으로 돌린다 — 낙찰 수집이 `k+1` 개 주를 끝내기 전이면 「재승격할 주가 없다」로
+`exit 0` 이고 그것이 정상이다 ③ 타이머를 켠다
+(`sudo systemctl enable --now bidvector-opening-repromote.timer`) ④ 첫 재승격 run 의 결말 줄에서
+`promoted=` 가 **0 보다 큰지** 본다 — 그 수가 이 갈래의 값이 canonical 에 닿은 유일한 증인이다.
+
+**끄는 법**: `sudo systemctl disable --now bidvector-opening-repromote.timer`. 평시 승격은 그대로
+돌고(두 unit 이 독립이다) 낙찰 원문은 적재만 된다.
+
+**어긋날 때**
+
+| 증상 | 뜻 | 처방 |
+|---|---|---|
+| 매일 「재승격할 주가 없다 — 평시 승격이 아직 주 `<주>` 를 마감하지 않았다」 | 평시 승격이 그 주에 닿지 않았다 | §15.9 로 간다(재승격은 평시를 앞서지 않는다) |
+| 매일 「재승격할 주가 없다 — … 낙찰 주 `<주>` 가 아직 미완이다」 | 낙찰 수집이 덮는 주에 닿지 않았다 | 정상이다(첫 재승격은 `k+1` 개 주 뒤다). 오래 멈춰 있으면 §16.8 |
+| `promoted=0` 인 재승격 run | 그 주의 표본 공고에 낙찰 원문이 없다 | 낙찰 수집의 그 주 결말 줄에서 `received`·`stored` 를 본다(§16.5 ⑤). 표본 밖 공고의 낙찰 원문은 올라가지 않는다(설계) |
+| `exit 2`(`SAMPLE_NOT_CONFIRMED`) | 그 주의 확정 표본을 읽지 못했다 | 보존 창이 지나 원문이 마스킹됐을 수 있다 — `k` 가 보존 창보다 길면 그 꼴이다 |
+| `exit 7` + 러너 `137` | cgroup OOM | `--promote-mem` 를 올린다(§15.9 와 같은 처방) |
