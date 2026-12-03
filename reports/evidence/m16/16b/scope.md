@@ -4,10 +4,11 @@
 milestone: M16
 slice: 16b-sample-gauge
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: <리뷰 요청 시점에 기입>
+head_sha: 64b1bf17b6ab7900e9659c20b30a6ea77f25a522   # 마지막 산출물 커밋(evidence 커밋은 뒤에 온다)
 in_scope:
   - app/src/main/kotlin/bidvector/app/          # 읽기 전용 러너(기존 러너 자리·배선 꼴을 따른다)
   - app/src/test/kotlin/bidvector/app/
+  - app/build.gradle.kts                        # 계약 갱신 ② — snakeyaml 을 main 에 명시(정책 yaml 을 출하 경로에서 읽는다)
   - workflow/src/main/kotlin/bidvector/workflow/ # 계수 use case 가 필요하면
   - workflow/src/test/kotlin/bidvector/workflow/
   - adapters/src/main/kotlin/bidvector/adapters/ # 읽기 질의
@@ -26,7 +27,9 @@ out_of_scope:
   - `contracts/**` · ml-engine · web.
   - /etc · systemd 의 실제 설치 · 운영 DB 접속 · 조달청 실호출 — slice 안에서는 0.
 acceptance_commands:
-  - ./gradlew check
+  # 알려진 빨강이 없어도 `--continue` 로 돈다 — 첫 빨강에서 멈추면 그 뒤 게이트는 **안 돌린 것**이고
+  # 「그 밖은 통과」가 미측정이 된다(15B 선례). 판정은 종료 코드 + ` FAILED$` 계수 + test task 실제 실행.
+  - ./gradlew --no-daemon check --continue
   - ./tools/prod-guards-check.sh
   - bash -n tools/prod-sample-gauge.sh tools/prod-guards-check.sh
   - tools/one-command-check.sh
@@ -37,6 +40,27 @@ rollback: reports/evidence/m16/16b/rollback.md
 
 `milestone-16.md` 「16B」 — 「지금 표본이 관문까지 얼마나 남았는가」를 매일 같은 수로 낸다. 관문을 넘는 날을
 사람이 세지 않게 한다. 16F(채점)는 이 수가 통과를 알릴 때 열린다.
+
+## 계약 갱신
+
+**① 창의 축은 「ISO 공고주」가 아니라 「개찰 주」다**(착수 실측 2026-12-03 · 운영자 결정 같은 날
+「개찰 주로 확정」). 원안의 축으로는 D-2 ⓑ 가 나오지 않고, 그 축은 관문의 분모도 아니다.
+
+- canonical `notice` 에 **공고일 칸이 없다** — `notice` 에 날짜·시각 칸을 더한 마이그레이션이 하나도
+  없고(`ADD COLUMN … DATE|TIMESTAMP` 전수는 `opening_result` 셋 · `raw_observation` 하나), 코드가 그
+  사실을 직접 적는다: 「낙찰방법·분류·수요기관·**공고일은 `notice` 표에 칸이 없어** 공고 목록 원문
+  관측에서 읽는다」(`adapters/.../snapshot/SnapshotRawRow.kt`). 그 원문은 운영에서 **부분 덮임**이다.
+- **관문의 창은 개찰 주다** — `ml-engine/.../backtest/windows.py` 머리말이 「성숙도 축 대신 **개찰
+  주**로 자른다」고 적고, `_calendar_windows(opened_days, policy)` 가 가장 이른 개찰일에서
+  `window.days` 폭으로 자른다. `min_window_rows` 는 그 창의 행 수에 걸린다. 공고일은 창을 자르는 데
+  쓰이지 않고 `exclusions`(시행일 경계)에만 쓰인다.
+- 귀결: ⓑ 는 `opening_result.actual_opening_at` 을 `OPENING_DATE_ZONE`(Asia/Seoul)으로 접은 날짜의
+  **ISO 주**(`YYYY-Www`, 16A 래퍼와 같은 어휘)로 자르고, 출력 키가 그 축을 이름으로 말한다
+  (`openingWeek…`). 공고주로 가려면 canonical 칸 신설이 필요하고 그것은 out_of_scope(「마이그레이션 0」)다.
+
+**② `app/build.gradle.kts` 가 in_scope 에 든다.** 러너가 **출하 경로에서** 정책 yaml 을 읽으므로
+snakeyaml 좌표를 main 에 명시한다(새 jar 가 아니다 — Boot BOM 관리 하에 이미 전이로 해석되던 것이고,
+그 전까지 app 은 **test 에만** 선언하고 있었다).
 
 ## 결정
 
@@ -61,6 +85,39 @@ rollback: reports/evidence/m16/16b/rollback.md
 - **D-7 unit·timer 는 문면까지.** runbook 에 unit·timer 문면(승격 05:30 뒤 — 06:10 KST)과 손 실행 단계를 적는다.
   설치는 운영자다.
 
+### 구현이 정한 것 (D-8 ~ D-16, 2026-12-03)
+
+- **D-8 문턱의 런타임 읽기 경로는 반입 트리 `:ro` 마운트 하나다.** app 이미지에 그 파일이 없다
+  (`docker/app.Dockerfile` 은 bootJar layer 넷만 `COPY` 하고 `app/src/main/resources` 가 아예 없다).
+  래퍼가 반입 트리의 그 파일을 걸고 경로만 넘기며, 반입 트리가 release 를 만든 커밋 그대로임은
+  `_prod_git_sha_match` 가 단언한다 — 그래서 읽히는 바이트가 출하된 그 정책이다.
+- **D-9 파일 이름도 짓지 않는다.** 래퍼가 엔진의 출하 판 상수
+  (`SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION`)를 읽어 경로를 **유도한다**. 판이 올라가는 날(v2 → v3)
+  래퍼가 따라 움직이고, 못 읽으면 전제 실패다 — 사본이 낡을 자리를 만들지 않는다. 가드는 그 판을
+  **다른 추출**로 따로 구해 argv 와 대조하고, 정책 파일 안의 `version:` 과도 대조한다(셋이 함께 움직여야 초록).
+- **D-10 남은 수의 정의.** 가장 큰 창 `minWindowCount` 개의 **부족분 합**이고, 창이 모자라면 없는 창은
+  0 에서 시작한다. 넘친 창의 잉여는 다른 창을 메우지 않는다(관문이 창 단위라 그 이전이 성립하지 않는다).
+  `gateEstimatedPass ⟺ 남은 수 0 ⟺ 문턱을 넘은 창 ≥ 최소 창 수` — 그 동치를 test 가 잠근다.
+- **D-11 계수 어댑터는 `adapters.evaluation` 이다.** 그 패키지가 이름 층·바이트코드 층 모두에서
+  `bidvector.workflow.evaluation` 을 허용 뿌리로 갖는다(`source.scoped-allowed-roots.*`). `adapters.ml`
+  에 두면 계기판 때문에 `app.ml.allowed-pairs`(D-6A3-2 우회 6 의 그 목록)를 넓혀야 하고, 그 목록의 뜻은
+  「app 이 실 ML 배선을 쥐지 못한다」다 — 계기판은 ML 배선이 아니다.
+- **D-12 종료 코드는 전용 열거 둘이다**(`SampleGaugeExitCode`: `COMPLETE`·`FAILED`). 형제 열거를
+  빌리면 러너가 낼 수 없는 값 셋이 래퍼의 번역 표에 남고, 그 자리가 「경보가 거꾸로 우는」 통로다.
+  가드의 집합 등식이 그 둘과 래퍼 `case` 를 묶는다.
+- **D-13 fail-closed 의 사유는 넷이다** — 파일을 못 읽음 · 지도가 아님 · 키 없음 · 양의 정수 아님.
+  처방이 다르기 때문에 한 값으로 접지 않는다(마운트 문제인가 정책 판이 바뀐 것인가). 키가 **있는데**
+  값이 `null` 인 것은 「키 없음」이 아니라 값의 꼴 문제다 — `containsKey` 로 가른다.
+- **D-14 통과율은 분모가 0 이면 `Unmeasurable` 이다.** 0 으로 적으면 「표본이 하나도 없다」와 「전부
+  떨어졌다」가 같은 수가 된다. 표기 척도는 만분율(사람이 읽는 칸이고 관문 판정에 들어가지 않는다).
+- **D-15 커서가 서는 조건 둘을 함께 둔다.** PostgreSQL 드라이버는 `autoCommit` 이 켜져 있으면
+  `fetchSize` 를 무시하고 전 행을 클라이언트 버퍼로 당긴다 — 둘 중 하나만 두면 「흘려 센다」(D-5)가
+  조용히 거짓이 되고 그 거짓은 행이 몇 만 줄 쌓인 날에만 보인다. 연결은 `isReadOnly` 로 열어 쓰기를
+  **서버가** 거부하게 한다(「쓰기 0」을 호출 꼴로 세지 않는다).
+- **D-16 정책 해소를 workflow 로 올렸다.** `judgeEligibility` 를 부르는 어댑터가 둘이 되면서 같은
+  `when` 이 두 벌이 될 자리였다 — 해소 함수 둘을 정책 옆 한 자리에 두고 형제 어댑터
+  (`JdbcCompetitionSampleSource`)도 그 자리를 쓰게 했다(중복 제거).
+
 ## 착수 실측 (구현 전에 재고 `_workspace/m16-16b/01_survey.md` 에 적는다)
 
 1. 관문 문턱과 표본 자격의 원천 — 어느 타입·정책 파일인가, 러너에서 읽을 길.
@@ -68,10 +125,32 @@ rollback: reports/evidence/m16/16b/rollback.md
    gate-tests 등재 자리).
 3. D-2 의 각 수가 어느 표·칸에서 나오는가. 나오지 않는 수가 있으면 그 수를 빼지 말고 보고한다.
 
-## 알려진 제한 · rollback
+## 알려진 제한
 
-구현 뒤 `rollback.md`(in_scope 경로 한정 `git restore --source=<base>`)와 함께 채운다.
+1. **계기판의 창은 관문의 창과 같지 않다.** 백테스트는 7일 블록을 **가장 이른 개찰일에 정박**시키고
+   자기 제외(시행일 경계 · 하한율 밴드 밖 · 낙찰방법)를 **먼저** 걸고 센다. 계기판은 ISO 주로 자르고
+   표본 자격만 본다. 그래서 통과 칸의 이름이 `gateEstimatedPass` 이고, 16F 를 여는 것은 그 칸이 참이
+   된 뒤의 **실제 백테스트**다. runbook §16.4 가 같은 문장을 운영자에게 적는다.
+2. **공고주 축은 낼 수 없다**(계약 갱신 ①). 그 축이 필요해지면 canonical 칸 신설이고 마이그레이션이다.
+3. **복원은 승격 행마다 N+1 조회다** — 소요가 행 수에 선형이다. 색인·성능은 이 slice 밖이고
+   (`OPEN-4B7-QUERY-INDEX` 와 같은 축) runbook §16.2 의 `TimeoutStartSec=20m` 이 안전판이다. 끊긴
+   run 은 쓰기 0 이라 되돌릴 것이 없다.
+4. **래퍼의 「출하 판 상수를 못 읽는다」 갈래는 상시 게이트가 아니다.** 그 거절은 반입 트리의 실제
+   파일에 걸리므로 가드가 fixture 로 세울 수 없다 — **변이 실측**으로 쟀다(`commands.md` §4).
+5. **unit·timer 설치는 운영자다**(D-7). runbook §16.2 는 문면이고, 이 slice 는 `/etc`·systemd 에
+   아무것도 쓰지 않았다.
+6. **`openingVanished` 는 운영에서 0 이 정상이다** — 스캔과 복원 사이의 경합 축이라 상시 0 이고,
+   0 이 아닌 날이 신호다. 그 축을 `noticeAbsent`(상세 공백)와 가른 것이 D-13 과 같은 판단이다.
+7. **`fetchSize` 는 래퍼의 상수다**(1000). 운영자 인자로 열지 않았다 — 환경 값이고, 열면 0 을 주는
+   길이 생긴다(어댑터가 거부하지만 그 거절을 운영자가 볼 이유가 없다).
+
+## rollback
+
+`reports/evidence/m16/16b/rollback.md`.
 
 ## 하네스 레인 변경
 
-없음(착수 시점).
+없음. `tools/prod-guards-check.sh` 와 `config/quality/*` 의 변경은 **이 slice 의 산출물을 재는
+게이트**이고(새 래퍼의 단언 · 새 test 클래스 등재 · 면제 셋 · 래칫 넷), 레인 격리나 판정 절차를
+바꾸지 않는다. 바뀐 래칫 넷은 runbook 의 `ExecStopPost` 정규식·이름 집합·`OnCalendar` 쌍·
+`TimeoutStartSec` 쌍이고, 전부 **이 slice 가 unit 하나를 더해** 집합이 자란 자리다.

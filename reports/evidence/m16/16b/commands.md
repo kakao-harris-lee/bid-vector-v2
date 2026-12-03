@@ -1,0 +1,144 @@
+# M16 / 16B — 실측
+
+base `fbce37741` · 산출물 HEAD 는 `scope.md` 의 `head_sha`. 아래는 **무엇을 어떻게 쟀는가**이고,
+출력 전문은 싣지 않는다(핵심 결과 한 줄).
+
+## 1. 착수 실측 — 계약이 정정된 자리
+
+노트 전문은 레인의 `_workspace/m16-16b/01_survey.md` 다. 계약으로 올라간 것은 `scope.md` 「계약 갱신」
+둘이고, 그 근거 셋은 명령으로 다시 난다.
+
+```bash
+# ① canonical notice 에 날짜·시각 칸을 더한 마이그레이션이 있는가 (전수)
+command grep -rn "ADD COLUMN[^,]*\(DATE\|TIMESTAMP\)" adapters/src/main/resources/db/migration/*.sql
+# ② 관문의 창을 자르는 축 — 모듈 머리말과 블록 산출 함수
+command grep -n "개찰 주\|_calendar_windows" ml-engine/src/ml_engine/evaluation/backtest/windows.py
+# ③ Kotlin 에 문턱의 사본이 있는가
+command grep -rn "minWindowRows\|min_window_rows\|minWindowCount" --include=*.kt .
+```
+
+실측: ① `opening_result` 셋 · `raw_observation` 하나(= `notice` **0**) · ② 머리말이 「성숙도 축 대신
+개찰 주로 자른다」 · `_calendar_windows(opened_days, …)` · ③ 이 slice 전까지 **0 건**.
+
+## 2. RED → GREEN
+
+```bash
+./gradlew --no-daemon :workflow:compileTestKotlin      # RED: Unresolved reference (타입 신설 전)
+./gradlew --no-daemon :workflow:test --tests '*SampleGaugeTest*'
+./gradlew --no-daemon :adapters:test --tests '*SampleGaugeCounterTest*' \
+  --tests '*JdbcPromotedOpeningKeysTest*' --tests '*JdbcCompetitionSampleSourceTest*'
+./gradlew --no-daemon :app:test --tests '*SampleGauge*' --tests '*SampleGateThreshold*' \
+  --tests '*AppHttpDependencyGateTest*'
+```
+
+RED 는 **타입이 없는 자리**에서 났고(순수 계수 test 를 먼저 썼다), 구현 뒤 같은 명령이 초록이다.
+`AppHttpDependencyGateTest` 는 **구현 중 두 번 RED 였다** — 그 게이트가 면제 목록의 자리를 가리켰다:
+① 제한 층의 **주입 표면**(값 타입의 생성자 인자)에 새 이름이 들어왔고 ② 주입 허용 목록의 집합 등식이
+함께 깨졌다. 처방은 면제를 넓히는 것이 아니라 그 둘을 **읽기 자리 안으로 중첩**시키는 것이었다
+(`SampleGateThresholdFile.Outcome`·`.Problem`) — 그래서 면제는 셋만 늘었다.
+
+**표적 실행은 전건을 대신하지 않는다.** 위 넷이 전부 초록인 자리에서 돌린 첫 전건이 **21 개 FAILED**
+를 냈다 — detekt·ktlint·배포물 내용 게이트 둘·대분류 값 획득 둘·전송 표면 넷·로거·러너 타입.
+처방은 두 갈래로 갈렸다.
+
+- **등재하지 않고 없앤 것 둘** — `@JvmInline`(`kotlin.jvm`)과 `Map.merge(…, Int::plus)`
+  (`java.util.function`)가 `workflow` 모듈의 **바깥 참조 패키지**를 둘 늘렸다. 계수 한 칸 올리려고
+  모듈의 참조 표면을 넓힐 이유가 없어 `data class` 와 확장 함수로 바꿔 **등재 0** 으로 닫았다.
+  `sortedBy` 가 낳는 비교자 클래스도 같은 부류다(`SourceFile` 이 stdlib 의 것이라 배포물 내용 게이트
+  둘이 거부했다) — `sorted()` 하나로 족하다.
+- **등재한 것** — 로거·러너 타입·대분류 값 획득 둘(소진 `when` 이 요구하는 여섯 + 공고 칸 읽기 하나)·
+  전송 표면 쌍 셋·3층 멤버 둘·`app` 의 바깥 패키지 셋(snakeyaml 둘 · `java.io`). 마지막 셋에는 **손
+  파서를 쓰지 않는 사유**를 그 자리에 적었다: 그 파일은 Python 로더가 읽는 바로 그 바이트이고, 두 번째
+  파서는 그 로더와 **다른 답을 낼 수 있는** 둘째 축이다.
+
+## 3. acceptance 전건
+
+```bash
+./gradlew --no-daemon check --continue      # 로그를 파일로 — 판정은 종료 코드 + ' FAILED$' 계수
+./tools/prod-guards-check.sh
+bash -n tools/prod-sample-gauge.sh tools/prod-guards-check.sh
+tools/one-command-check.sh
+```
+
+`--continue` 인 사유는 `scope.md` acceptance 주석에 있다(첫 빨강에서 멈추면 그 뒤 게이트는 **안 돌린
+것**이고 「그 밖은 통과」가 미측정이 된다 — 15B 선례).
+
+판정은 세 축으로 함께 본다 — ⓐ 종료 코드 ⓑ 로그의 ` FAILED$` 계수 ⓒ **test task 가 실제로 돌았는지**
+(`:*:test` 가 `UP-TO-DATE`·`FROM-CACHE` 가 아닌지). ⓒ 를 함께 보는 사유: 캐시 적중한 task 는 실행이
+아니다.
+
+**마지막 산출물 커밋에서의 전건**: `check --continue` 종료 코드 **0** · ` FAILED$` **0** 건 ·
+`:app:test`·`:adapters:test`·`:workflow:test` 가 **모두 실행**(나머지 모듈은 입력이 바뀌지 않아
+`UP-TO-DATE` — 이 slice 가 만진 모듈 셋이 바로 그 셋이다). 가드는 **통과 1401 · 어긋남 0**(계기판
+단언 50) 이고 `bash -n` 은 두 파일 모두 초록이다.
+
+**evidence 커밋은 그 뒤에 온다.** 이 세 파일은 `reports/` 아래 Markdown 이고 어느 Gradle task 의
+선언 입력도 아니다 — 그래서 evidence 편집이 위 측정을 낡게 만들지 않는다(마지막 HEAD 의 결과 정본은
+verifier 와 PR 조치 코멘트다).
+
+가드의 계기판 절은 **단언 50** 을 더한다(`grep -c '계기판 —'`). 모집단·래칫으로 함께 움직인 자리 다섯:
+백틱 스캐너의 파일 수 · `ExecStopPost` 정규식과 이름 집합 · `OnCalendar` 쌍 · `TimeoutStartSec` 쌍 ·
+`SuccessExitStatus` 쌍 · 경보 drop-in 쌍. 전부 **이 slice 가 unit 하나를 더해** 집합이 자란 자리다.
+
+## 4. 변이 실측 — 바꿔치우는 변이와 그 대조
+
+**변이 전에 커밋한다**(porcelain 빈 출력 확인) — 그러지 않으면 되돌리는 `git checkout --` 가 미커밋
+산출물을 함께 지운다. 각 변이는 ⓐ 바꿔치우고 ⓑ 표적을 돌려 RED 를 보고 ⓒ 되돌려 초록을 다시 본다.
+
+실측 스크립트는 세션 scratchpad 에 두고 변이 전후의 porcelain(산출물 경로)이 **둘 다 0** 임을 같은
+실행에서 함께 적었다.
+
+| # | 바꿔치운 것 | 표적 | 결과 |
+|---|---|---|---|
+| M1 | `OpeningWeek.of` 의 주 기준 연도 → 달력 연도 | `:workflow:test *SampleGaugeTest*` | RED |
+| M2 | `gateRemaining` 의 「가장 큰 창 셋」 → 하나 | `:workflow:test *SampleGaugeTest*` | RED |
+| M3 | 정책 키 이름 한 글자 | `:app:test *SampleGateThresholdFileTest*` | RED |
+| M4 | 키 스캔의 `autoCommit = false` 삭제 | `:adapters:test *JdbcPromotedOpeningKeysTest*` | RED |
+| M5 | 결말 줄의 칸 이름 하나 | `:app:test *SampleGaugeLinesTest*` | RED |
+| M6 | 러너 종료 코드 열거에 항목 하나 추가 | `./tools/prod-guards-check.sh` | RED(집합 등식) |
+| M7 | 엔진의 출하 판 상수 **이름** | 가드 + 래퍼 직접 호출 | **처음 GREEN** → 아래 |
+
+**M4 가 이 표의 첫째 요점이다.** 「fetchSize 1 이어도 같은 집합」 test 는 **결과 집합**만 보므로 그
+변이에서 초록이었다(드라이버가 전 행을 당겨도 같은 행이 나온다) — 그래서 연결에 건 설정을 세는 test
+(`커서 조건 둘과 읽기 전용을 연결에 건다`)를 따로 두었고, 그 test 가 없으면 D-15 의 절반은 **주석의
+주장**일 뿐이다.
+
+**M7 이 둘째 요점이고, 변이가 결함을 찾았다.** 래퍼와 가드가 둘 다 상수 이름의 **접두**만 보고 있어서
+이름을 바꾼 변이(`…_RENAMED`)가 **양쪽에서 그대로 통과**했다. 그러면 ⓐ 이름을 바꾼 날 조용히
+지나가고 ⓑ 접두를 공유하는 상수가 먼저 오는 날 래퍼가 **다른 판을 읽는다**. 이름 뒤의 형 주석 `:`
+까지 묶도록 양쪽을 고치고 같은 변이를 다시 쟀다 — 가드 **2**(판정 불가) · 래퍼 **3**(전제 실패)이고,
+변이 없는 양성은 **통과 1401 · 어긋남 0** 이다. 이 축이 `알려진 제한 4`(상시 게이트가 아니라 변이로
+재는 갈래)의 음성 대조다.
+
+## 5. 쓰기 0 — 무엇으로 셈하는가
+
+호출 꼴을 세지 않는다. 셋이 **구조**다.
+
+- 어댑터가 받는 것은 **쓰기 멤버가 없는 타입** 둘(`NoticeReader`·`OpeningResultReader`, 16C ⑤ 가 신설).
+- 키 스캔은 `isReadOnly` 로 연 트랜잭션이다 — 쓰기를 **서버가** 거부한다.
+- 배선이 canonical **저장소**(`JdbcOpeningResultRepository`)를 짓지 않는다(그 자리는 승격 배선 하나다).
+
+가드는 그 위에 argv 축을 더한다 — 실행 상태 마운트 없음 · 메모리 덮기 없음 · 힙 없음 · 서비스 키 env
+없음 · compose 해석 하나.
+
+## 6. rollback
+
+`rollback.md` — 복원 목록은 기계 산출이고 실측 ①~⑥ 과 「실측 뒤 움직인 것」의 전칭식이 그 파일에 있다.
+
+## 7. clean-tree 게이트
+
+```bash
+git status --porcelain -- <in_scope 산출물 경로를 개별 인자로>     # 빈 출력
+git status --porcelain -- reports/evidence/m16/16b/                # 양성 대조 — 비어 있지 않다
+```
+
+산출물 경로는 빈 출력이고, **같은 술어**를 변경이 있는 경로에 걸면 세 줄이 난다 — 그 한 쌍이 「빈
+출력이 술어의 침묵이 아니라 사실」임을 세운다(파괴적 절삭을 쓰지 않는다).
+
+## 8. 누출 어휘
+
+```bash
+command grep -ciE -f config/quality/leak-patterns.txt reports/evidence/m16/16b/*.md
+```
+
+0 이다. evidence 와 PR 본문에 그 어휘를 축어로 적지 않는다(참조형으로만 명령을 남긴다).
