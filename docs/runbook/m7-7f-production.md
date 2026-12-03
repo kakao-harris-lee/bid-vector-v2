@@ -3260,8 +3260,10 @@ command grep -vE '^#|^[[:space:]]*$' config/quality/award-method-corpus.tsv | cu
 「지금 표본이 관문까지 얼마나 남았는가」를 매일 같은 수로 낸다. 관문을 넘는 날을 사람이 세지 않게 하는
 것이 이 갈래의 목적이고, 16F(채점)는 이 수가 통과를 알릴 때 열린다.
 
-**이 갈래는 읽기만 한다.** canonical `notice`·`opening_result` 를 **읽기 전용 트랜잭션**으로 훑는다 —
-쓰기 0 · 마이그레이션 0 · 조달청 호출 0(서비스 키 env 를 요구하지 않는다) · 실행 상태 디렉터리 0.
+**이 갈래는 읽기만 한다.** 쓰기 0 · 마이그레이션 0 · 조달청 호출 0(서비스 키 env 를 요구하지 않는다) ·
+실행 상태 디렉터리 0. **읽기 전용 트랜잭션은 키 스캔 연결 하나**에 걸린다 — 행마다 하는 복원은 풀의
+별도 연결에서 돌고, 그 쪽의 쓰기 0 은 **쓰기 멤버가 없는 읽기 port 둘**과 「배선이 저장소 타입을 짓지
+않는다」가 진다(트랜잭션이 아니라 타입이 닫는다).
 그래서 끊긴 run 이 되돌릴 것을 남기지 않고, 다음 run 이 처음부터 다시 센다.
 
 **관문 문턱은 사본이 아니다.** 러너는 483·3 을 갖지 않는다 — 래퍼가 **반입 트리**의 백테스트 정책
@@ -3361,8 +3363,11 @@ journal 에 두 가지가 나온다. 먼저 **표**(문턱 한 줄 · 개찰 주
 그다음 **마지막 한 줄**이 전체 계수다. 계정도 공고 식별자도 원문도 싣지 않는다 — 수와 닫힌 열거값뿐이다.
 
 ```bash
-journalctl -u bidvector-sample-gauge --since today --no-pager | grep 'sample-gauge '
+journalctl -u bidvector-sample-gauge --since today --no-pager | grep -E 'sample-gauge |collection failed '
 ```
+
+**실패 줄의 접두는 `collection failed` 다** — 형제 러너 셋과 같은 한 자리를 쓴다(그래서 위 grep 이
+둘을 함께 본다). `sample-gauge ` 만 보면 `exit 1` 로 끝난 run 의 사유 줄이 보이지 않는다.
 
 마지막 줄의 칸은 **닫힌 집합**이고 test 가 등식으로 잠근다(17K 가 그 줄을 읽는다). 읽을 때의 뜻:
 
@@ -3373,15 +3378,23 @@ journalctl -u bidvector-sample-gauge --since today --no-pager | grep 'sample-gau
   분모가 0 이면 `unmeasurable` 이다(0 으로 적으면 「표본 없음」과 「전부 탈락」이 같은 값이 된다).
 - `divisionNotices*` · `divisionCoded*` = 업무 대분류별 공고 수와 **업종 코드가 찬** 수. 공사 쪽
   `divisionCodedConstruction` 이 0 에 머무르는 것이 `OPEN-6F9-ML-CATEGORY-CODE-SPACE` 의 영향이다.
-- `openingWeeks` · `openingWeekLargest` · `openingWeekQualifying` = 창(**개찰 주**)의 수 · 가장 큰 창의
-  크기 · 문턱을 넘은 창의 수.
-- `gateRemaining` = 관문까지 **남은 표본 수**. 가장 큰 창 `gateMinWindowCount` 개의 부족분 합이고,
+- `openingWeeks` · `openingWeekCandidates` · `openingWeekLargest` · `openingWeekQualifying` =
+  개찰 주의 수 · **관문 후보**인 창의 수 · 가장 큰 창의 크기 · 문턱을 넘은 **후보** 창의 수.
+  **후보가 전체보다 적다**: 관문은 창마다 「그 주 시작 − embargo 보다 이른 개찰 행」을 요구하고 없으면
+  그 창을 뺀다(`NO_HISTORY`). 그래서 캠페인의 **가장 이른 주들은 아무리 커도 후보가 아니다** — 지금
+  정책(`window.days 7` · `window.embargo_days 7`)에서는 둘이고, 계기판은 그 수를 박지 않고 정책의 두
+  값에서 유도한다. `openingWeeks` 와 `openingWeekCandidates` 의 차가 그 수다.
+- `gateRemaining` = 관문까지 **남은 표본 수**. 가장 큰 **후보** 창 `gateMinWindowCount` 개의 부족분 합이고,
   창이 모자라면 없는 창은 0 에서 시작한다. `0` 이면 `gateEstimatedPass=true` 다.
 
-**`gateEstimatedPass` 는 추정이다 — 판정이 아니다.** 계기판의 창은 관문의 창과 **같지 않다**:
-백테스트는 7일 블록을 **가장 이른 개찰일에 정박**시키고 자기 제외(시행일 경계 · 하한율 밴드 밖 ·
-낙찰방법)를 **먼저** 걸고 센다. 계기판은 ISO 주로 자르고 표본 자격만 본다. 그래서 이 칸이 참이 된
-뒤에 여는 것은 16F 의 **실제 백테스트**이고, 판정문은 그 실행이 낸다.
+**`gateEstimatedPass` 는 추정이다 — 판정이 아니다.** 이력 요구까지 넣었지만 계기판의 창은 여전히
+관문의 창과 **같지 않다**: 백테스트는 7일 블록을 **가장 이른 개찰일에 정박**시키고(계기판은 ISO 주
+경계로 자른다) 자기 제외(시행일 경계 · 하한율 밴드 밖 · 낙찰방법)를 **먼저** 걸고 센다. 그래서 이
+칸이 참이 된 뒤에 여는 것은 16F 의 **실제 백테스트**이고, 판정문은 그 실행이 낸다.
+
+**계기판은 정책 파일의 네 칸만 읽고 그 파일의 유효성은 판정하지 않는다.** 엔진 로더는 미지 키를
+거부하지만(`PolicyRejected`) 계기판은 그 검증을 하지 않는다 — 그 파일에 키가 하나 늘면 **관문은 돌지
+못하는데 계기판은 수를 낸다**. 통과 칸이 참인 날 16F 를 열 때 그 실행의 로더 결과를 함께 본다.
 
 ### 16.5 어긋날 때
 
