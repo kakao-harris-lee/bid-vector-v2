@@ -220,3 +220,38 @@ command grep -ciE -f config/quality/leak-patterns.txt reports/evidence/m16/16b/*
 ```
 
 0 이다. evidence 와 PR 본문에 그 어휘를 축어로 적지 않는다(참조형으로만 명령을 남긴다).
+
+## 11. 16A2(#233) 병합 — 계기판 절을 §17 로 · 래칫을 합집합으로
+
+충돌 셋(`tools/prod-guards-check.sh` · `docs/runbook/m7-7f-production.md` ·
+`config/quality/runbook-prod-path-lines.txt`)은 전부 **양쪽이 같은 자리에 더한** 꼴이라 합집합으로
+풀었다. 나머지는 자동 병합이고, 「충돌 0」을 믿지 않고 **양쪽이 더한 줄의 유실**을 따로 쟀다.
+
+**절 번호가 겹쳤다** — 16A2 가 runbook §16 을 낙찰 수집 절로 쓴다. 계기판 절을 **§17** 로 옮기고
+상호 참조(래퍼 문면 · evidence · capability map)를 같이 옮겼다. runbook 은 main 판을 그대로 두고
+내 절만 그 뒤에 붙였다 — 두 절을 섞어 풀면 본문이 접힌다. unit 시각은 셋이 됐다(계기판 06:10 ·
+낙찰 14:30 · 재승격 15:30).
+
+```bash
+# 가드 단언 수는 양쪽 합이다 — 버릴 clone 에서 양 끝을 따로 재고 병합 트리와 맞춘다
+./tools/prod-guards-check.sh | tail -1        # base 1338 → main 1548(+210) · 내 쪽 1401(+63)
+                                              # 병합 1611 = 1338 + 210 + 63 · 어긋남 0
+# 양쪽이 더한 줄 가운데 병합 결과에 없는 줄
+comm -23 <(git diff <base> <한쪽> -- <파일> | …추가 줄…) <(…병합 결과의 줄…)
+command grep -o '^[^=#]*=' <properties> | sort | uniq -d        # 중복 키: 빈 출력
+```
+
+유실은 **0** 이다 — `gate-tests`·`architecture-policy`·`runbook-prod-path-lines`·`prod-env.sh`·
+`milestone-16.md` 에서 양쪽 추가 줄이 전부 살아 있고, capability map 의 한 줄만 「유실」로 나오는데
+그 줄이 §16 → §17 로 **내가 고친** 그 줄이다. `ExecStopPost` 이름 집합과 백틱 모집단은 여덟에서
+**아홉**이 됐고, 래칫 넷(`OnCalendar`·`TimeoutStartSec`·`SuccessExitStatus`·`OnFailure`)도 합집합이다.
+
+**중복 래칫**: 리포트를 `:adapters:cpdCheckObserved :app:cpdCheckObserved :workflow:cpdCheckObserved
+--rerun-tasks` 로 다시 낸 뒤(낡은 리포트로 재면 틀린다) `adapters` 가 #233 의 새 test 를 안고도
+**152/152** 다 — 한도를 되돌리지 않았고 사본을 더 뽑을 필요도 없었다. 나머지 축은 한도 그대로다.
+
+**병합 트리 전건**: `check --continue` **0** · ` FAILED$` **0** · `:adapters:test` **실행**. 16A2 의
+delta 가 adapters test 하나라 app·workflow 는 `UP-TO-DATE` 인데, 그 「무변경」을 명령이 센다 —
+`git diff --name-only <base> <main> -- app/ workflow/` 가 **빈 출력**이다. 가드 **통과 1611 ·
+어긋남 0** · `bash -n` 세 파일 초록 · `one-command-check.sh` **0**(단계 28 · 여정 e2e 통과 33 ·
+flaky 0).

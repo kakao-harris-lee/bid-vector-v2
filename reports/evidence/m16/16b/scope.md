@@ -4,7 +4,7 @@
 milestone: M16
 slice: 16b-sample-gauge
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: ba1d19a951f46aa0189ffdfc176023d3e591de87   # 마지막 산출물 커밋(evidence 커밋은 뒤에 온다)
+head_sha: 05e1623e083a32e2812c70410d9d70e81583ce4b   # 마지막 산출물 커밋 — 16A2(#233) 병합 뒤 절 번호 정리(evidence 커밋은 뒤에 온다)
 in_scope:
   - app/src/main/kotlin/bidvector/app/          # 읽기 전용 러너(기존 러너 자리·배선 꼴을 따른다)
   - app/src/test/kotlin/bidvector/app/

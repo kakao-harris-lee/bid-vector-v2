@@ -2,15 +2,15 @@
 
 ```yaml
 착수 base:  fbce377417bb2d690c2cd6c4548ebf445c561507
-복원 원천:  9f154069d5338d1af4c175a90323a6d725cbb491   # 이 브랜치에 **마지막으로** 병합한 main 커밋(PR #228), 고정
-실측 HEAD:  ba1d19a951f46aa0189ffdfc176023d3e591de87   # 이 slice 의 마지막 산출물 커밋
+복원 원천:  ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac   # 이 브랜치에 **마지막으로** 병합한 main 커밋(PR #233), 고정
+실측 HEAD:  05e1623e083a32e2812c70410d9d70e81583ce4b   # 이 slice 의 마지막 산출물 커밋(그 병합 뒤의 절 번호 정리)
 ```
 
 ## 복원 원천이 착수 base 가 아닌 사유
 
-이 브랜치는 main 을 **두 번** 병합했다(PR #230 · PR #228, 둘 다 `--no-ff`). 그래서 **착수 base 에서
+이 브랜치는 main 을 **세 번** 병합했다(PR #230 · #228 · #233, 전부 `--no-ff`). 그래서 **착수 base 에서
 복원하면 main 의 일을 지운다** — `in_scope` 경로 가운데 base 와 마지막으로 병합한 main 커밋에서
-**다른 blob 이 88 개**다(아래 ③b). 복원 원천은 그 **마지막 병합 main 커밋의 고정 SHA** 이고, 움직이는
+**다른 blob 이 93 개**다(아래 ③b). 복원 원천은 그 **마지막 병합 main 커밋의 고정 SHA** 이고, 움직이는
 `origin/main` 이 아니다.
 
 전제: **그 SHA 에 이 slice 가 없다.** `git cat-file -e <원천>:tools/prod-sample-gauge.sh` 가 실패한다
@@ -21,7 +21,7 @@
 range revert 가 아니다. 경로는 **개별 인자**로 준다(계약 `in_scope` 그대로).
 
 ```bash
-git restore --source=9f154069d5338d1af4c175a90323a6d725cbb491 --staged --worktree -- \
+git restore --source=ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac --staged --worktree -- \
   app/src/main/kotlin/bidvector/app/ app/src/test/kotlin/bidvector/app/ app/build.gradle.kts \
   workflow/src/main/kotlin/bidvector/workflow/ workflow/src/test/kotlin/bidvector/workflow/ \
   adapters/src/main/kotlin/bidvector/adapters/ adapters/src/test/kotlin/bidvector/adapters/ \
@@ -56,11 +56,11 @@ clone 은 저장소 밖(세션 scratchpad)에서 `--no-hardlinks` 로 떴고 `�
 | ① | 복원 명령의 종료 코드 | `0` |
 | ② | 되돌린 항목의 종류별 계수 | `D 20 · M 13`(합 33 = 복원 목록의 항목 수) |
 | ③ | in_scope 가 원천과 같은가 | `git diff --quiet <원천> -- <경로들>` **빈 출력** |
-| ③b | **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | **88 개가 다르다** → 새 원천 기준으로 다시 셌다(①②③ 가 그 측정이다) |
+| ③b | **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | **93 개가 다르다** → 새 원천 기준으로 다시 셌다(①②③ 가 그 측정이다) |
 | ④⑤⑥ | 컴파일 · test · 게이트 | **트리 동일성으로 갈음**(아래) |
 
 **④⑤⑥ 을 트리 동일성으로 갈음한다.** 복원 뒤 `git diff --quiet <원천>` 이 **전체 트리에서** 빈 출력이고
-미추적 잔존도 0 이다 — 되돌린 트리가 그 main 커밋과 **바이트로 같다**. 그 커밋은 머지된 main(PR #228)
+미추적 잔존도 0 이다 — 되돌린 트리가 그 main 커밋과 **바이트로 같다**. 그 커밋은 머지된 main(PR #233)
 이고 그 커밋의 CI 가 초록이었다. 「HEAD 초록」으로 갈음하지 않는다(그것은 다른 트리의 사실이다) —
 갈음의 근거는 **같은 트리**다.
 
@@ -85,4 +85,4 @@ git rev-list --merges <실측 HEAD>..<판정 SHA>
 
 의 첫 명령이 내는 경로는 **전부 `reports/evidence/m16/16b/` 아래이고, 그 전부가 복원 원천에 없는
 신설 파일**이다(그 디렉터리는 그 main 커밋에 존재하지 않는다). 둘째 명령은 **빈 출력**이다 — main
-병합 둘은 모두 `실측 HEAD` **앞**에 있다. 열거와 원천 부재 확인은 verifier 가 한다.
+병합 셋은 모두 `실측 HEAD` **앞**에 있다(마지막 병합 뒤의 커밋은 절 번호 정리 하나와 evidence 뿐이다). 열거와 원천 부재 확인은 verifier 가 한다.
