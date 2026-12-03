@@ -166,7 +166,38 @@ adapters test 둘(import)과 evidence 둘이므로, 마지막 run 에서 `:adapt
 app·workflow 는 입력 무변경으로 `UP-TO-DATE` 다 — 즉 **세 test task 가 모두 지금 트리의 입력으로
 실행된 결과**다. 마지막 run: 종료 코드 **0** · ` FAILED$` **0**.
 
-## 8. clean-tree 게이트
+## 8. 머지 전 일괄 정리(2026-12-03) — 리뷰 둘을 받은 뒤
+
+입력: verifier `ready-for-review`(F1~F5) · code-reviewer `approve`(M-1~M-4 ·
+L-1~L-9). 고친 것의 전문은 레인 노트 `05_cleanup.md` 이고, **수가 바뀐 자리는 하나**다.
+
+**관문의 이력 요구를 계수에 넣었다**(vr F1 · cr M-1). `plan_backtest_windows` 는 창마다
+`개찰일 < 창 시작 − embargo` 를 요구하고 비면 `NO_HISTORY` 로 그 창을 뺀다 — 그 규칙이 없던 앞 판은
+가장 이른 창 둘을 세어 통과를 **적어도 두 주 이르게** 냈다. 문턱이 네 칸이 되고(`window.days` ·
+`window.embargo_days` 를 더 읽는다 · fail-closed) 후보 창이 「이력이 선 주」가 됐다. **상수 2 를
+박지 않았다** — embargo 0 에서 후보 수가 달라지는 것을 test 가 잰다.
+
+```bash
+# verifier 가 재현한 Python 쪽 수를 Kotlin 표로 고정한다(살아 있는 parity 가 아니다 — 알려진 제한 1)
+./gradlew --no-daemon :workflow:test --tests '*SampleGaugeTest*'   # 483행 주 셋 → 후보 1 · 다섯 → 3
+```
+
+**vr F2 의 빈 자리를 닫았다** — 기록 대역이 `PreparedStatement.setFetchSize` 까지 센다. 앞 판은
+`fetchSize = 0` 변이가 초록이었다(결과 집합은 드라이버가 전 행을 당겨도 같다).
+
+**cr M-2** — 저장소 예외 경로를 던지는 fake 로 재고, 사유가 **클래스 이름 + SQLSTATE** 뿐이며 예외
+메시지가 줄에 **없다**는 음성 단언을 함께 둔다.
+
+그 밖(장부·문면): F3 실패 줄 접두와 그 grep · F4 `head_sha` · F5 읽기 전용의 실제 범위 · L-1 러너
+KDoc · L-2 통과율 척도 고정(후행 0 사례 셋) · L-4 중첩 타입 이름 · L-5 주 표기 리터럴 ·
+L-6 `Locale.ROOT` · L-8 문턱 줄을 계수 앞으로. 넘김 둘은 capability map 에 등재했다.
+
+**17B(#228) 병합** — 충돌 하나(`gate-tests.properties` 의 같은 자리)를 합집합으로 풀었다. 17B 가
+더한 공용 하네스(`PersistenceTestSupport.seedNotice` · top-level `noticeObservation`)와 내 빌더가
+같은 몸을 갖고 있어 **그쪽을 쓰도록 옮겼다** — 중복 래칫이 그 사본을 짝으로 세기 전에 맞춘 것이고,
+옮긴 뒤 모듈 전체 게이트가 남은 import 둘을 가리켰다(표적 실행에는 보이지 않는 자리다).
+
+## 9. clean-tree 게이트
 
 ```bash
 git status --porcelain -- <in_scope 산출물 경로를 개별 인자로>     # 빈 출력
@@ -176,7 +207,7 @@ git status --porcelain -- reports/evidence/m16/16b/                # 양성 대�
 산출물 경로는 빈 출력이고, **같은 술어**를 변경이 있는 경로에 걸면 세 줄이 난다 — 그 한 쌍이 「빈
 출력이 술어의 침묵이 아니라 사실」임을 세운다(파괴적 절삭을 쓰지 않는다).
 
-## 9. 누출 어휘
+## 10. 누출 어휘
 
 ```bash
 command grep -ciE -f config/quality/leak-patterns.txt reports/evidence/m16/16b/*.md
