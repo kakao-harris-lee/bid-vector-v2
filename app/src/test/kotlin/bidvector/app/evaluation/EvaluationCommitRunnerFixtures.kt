@@ -16,6 +16,7 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.LicenseGatePort
@@ -182,7 +183,7 @@ internal fun partiallyDeadCommitRuns(): EvaluationCommitRuns =
                 override fun load(account: AccountId): OperatorStrategy =
                     if (account.value == 1L) throw IllegalStateException(DEAD_STORE_MESSAGE) else strategyWithCap()
             },
-        candidateSource = CandidateSourcePort { emptyList() },
+        candidateSource = CandidateSourcePort { CandidateScan(0, emptyList()) },
         watchSubjects = WatchSubjectPort { error("후보가 없으므로 감시 port 는 불리지 않는다") },
         licenseGate = LicenseGatePort { _, _ -> error("후보가 없으므로 면허 게이트는 불리지 않는다") },
         mlAnalysis = MlAnalysisPort { _, _: Notice, _ -> error("후보가 없으므로 ML port 는 불리지 않는다") },
@@ -244,7 +245,7 @@ private fun emptyCandidateRuns(
             object : StrategyReader {
                 override fun load(account: AccountId): OperatorStrategy = strategyOf(account)
             },
-        candidateSource = CandidateSourcePort { emptyList() },
+        candidateSource = CandidateSourcePort { CandidateScan(0, emptyList()) },
         watchSubjects = WatchSubjectPort { error("후보가 없으므로 감시 port 는 불리지 않는다") },
         licenseGate = LicenseGatePort { _, _ -> error("후보가 없으므로 면허 게이트는 불리지 않는다") },
         mlAnalysis = MlAnalysisPort { _, _: Notice, _ -> error("후보가 없으므로 ML port 는 불리지 않는다") },

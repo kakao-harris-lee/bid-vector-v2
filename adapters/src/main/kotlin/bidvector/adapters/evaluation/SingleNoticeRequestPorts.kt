@@ -2,6 +2,8 @@ package bidvector.adapters.evaluation
 
 import bidvector.procurement.Notice
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.MlAnalysisPort
@@ -22,7 +24,18 @@ import bidvector.workflow.event.CorrelationId
 class SingleNoticeCandidateSource(
     private val notice: Notice,
 ) : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = listOf(notice)
+    /**
+     * **사전 거르기를 적용하지 않는다**(M17/17B E-7). 그 거르기는 전건 스캔의 **성능 좁히기**이고
+     * **인가 경계가 아니다** — 운영자가 식별자로 지목한 공고는 그 계정의 감시 조건에 맞지 않아도
+     * 평가 경로를 타야 하고, 거기서 전략상 탈락이면 커널이 그 단계와 사유를 값으로 낸다(그것이
+     * 화면 C 의 「왜 떨어졌나」다). 여기서 거르면 지목한 공고가 **없는 공고와 구분되지 않는다**.
+     *
+     * 그러므로 이 자리에 거르기를 적용하는 변경은 **기능 추가가 아니라 표면 축소**다 — 누군가
+     * 사전 거르기를 인가 경계로 읽기 시작하면 이 무시가 구멍이 되므로, 그때 고칠 것은 이 줄이
+     * 아니라 그 읽기다.
+     */
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan =
+        CandidateScan(scanned = 1, candidates = listOf(notice))
 }
 
 /**
