@@ -12,15 +12,12 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.resttestclient.TestRestTemplate
-import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
-import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 import javax.sql.DataSource
 
 /** M9/OPS-10 — 이 조립이 쓰는 행에 찍히는 릴리스 라벨(test 고정값). */
@@ -55,16 +52,17 @@ private const val TEST_RELEASE_LABEL = "production-assembly-auth-audit-release"
  */
 class ProductionAssemblyAuthAuditTest {
     companion object {
-        private const val POSTGRES_IMAGE = "postgres:16.4"
         private const val TEST_CREDENTIAL_VALUE = "production-assembly-test-fixture-credential"
 
-        private val postgres: PostgreSQLContainer =
-            PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withDatabaseName("bidvector_prod_assembly_test")
-                .withUsername("bidvector_admin")
-                .withPassword("bidvector_test_only")
-                .also { it.start() }
+        private val fixture =
+            ProductionApplicationTestSupport(
+                databaseName = "bidvector_prod_assembly_test",
+                credentialValue = TEST_CREDENTIAL_VALUE,
+                releaseLabel = TEST_RELEASE_LABEL,
+                candidateCap = "1000",
+            )
 
+        private val postgres = fixture.postgres
         private lateinit var context: ConfigurableApplicationContext
         private var port: Int = 0
 
@@ -72,38 +70,16 @@ class ProductionAssemblyAuthAuditTest {
         @BeforeAll
         fun boot() {
             context =
-                productionApplication()
-                    .properties(
-                        mapOf(
-                            "server.port" to "0",
-                            // 관리 포트 기본값(8081)을 test 가 점유하지 않는다(병렬 fork 충돌).
-                            // `0` 은 커널이 고르게 한다 — 미리 고른 번호를 닫고 다시 bind 하는
-                            // 사이의 틈(TOCTOU)을 만들지 않는다. 이 test 는
-                            // 관리 포트를 부르지 않으므로 실제 번호를 읽을 필요가 없다.
-                            "management.server.port" to "0",
-                            "bidvector.persistence.jdbc-url" to postgres.jdbcUrl,
-                            // M9/OPS-10 — `bidvector.release.sha` 는 기본값이 없다(`ReleaseWiring`).
-                            // 값을 주지 않으면 출하 조립이 바인딩 실패로 뜨지 않는다.
-                            "bidvector.release.sha" to TEST_RELEASE_LABEL,
-                            "bidvector.persistence.username" to postgres.username,
-                            "bidvector.persistence.credential" to postgres.password,
-                            "operator.credential.value" to TEST_CREDENTIAL_VALUE,
-                            // D-6A3-7 — `EvaluationWiring`이 이 값 없이는 기동하지
-                            // 않는다(기본값 없음, fail-fast). 이 test는 평가 endpoint를 부르지
-                            // 않지만 production 조립 전체가 뜨려면 모든 `@ConfigurationProperties`가
-                            // 바인딩돼야 한다.
-                            "bidvector.evaluation.candidate-cap" to "1000",
-                        ),
-                    ).run()
-            port = (context as ServletWebServerApplicationContext).webServer?.port ?: error("web server가 뜨지 않았다")
+                fixture.boot(
+                    builder = productionApplication(),
+                    additionalProperties = mapOf("management.server.port" to "0"),
+                )
+            port = fixture.port
         }
 
         @JvmStatic
         @AfterAll
-        fun shutdown() {
-            context.close()
-            postgres.stop()
-        }
+        fun shutdown() = fixture.shutdown()
     }
 
     private val restTemplate: TestRestTemplate = TestRestTemplate()

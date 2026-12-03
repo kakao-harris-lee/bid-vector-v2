@@ -154,30 +154,9 @@ enum class NotificationDetail {
 }
 
 /**
- * 낙찰 확정의 **결과** — 닫힌 셋이고 각자 자기 detail 을 **생성자로** 든다(D-M9-1).
- *
- * **이름이 `AwardOutcome` 이 아닌 이유**: 그 이름은 `bidvector.settlement.AwardOutcome`(개찰
- * 대사의 4-state 결말 — 미기록·판정 안 함·낙찰·패찰)이 쓰고 있고, 이 모듈은 그 타입을 실제로
- * 들고 있다(`workflow.result.ReconciliationVerdict`). 같은 이름 둘이 한 모듈에서 import 로만
- * 갈리면 읽는 사람이 어느 쪽인지 알 수 없다.
- *
- * **기존 어휘를 재활용하지 않은 이유**(조사 뒤 채택): `bidvector.bidding.BidOutcome` 이
- * `WON`·`LOST`·`FAILED_OR_REBID` 로 **값이 같다**. 그래도 쓰지 않는다 — 알림함의 detail 어휘는
- * 저장 층 CHECK 와 **집합 등식**을 이루는 이 패키지의 닫힌 어휘이고, 그것을 `bidding` 의 enum 에
- * 묶으면 알림함이 입찰 모듈 없이는 서지 않는다(7C③ 이 이 패키지의 의존을 `procurement.NoticeId` ·
- * `sharedkernel.AccountId` 둘로 묶어 둔 사유와 같은 축). 그리고 둘은 앞으로 갈린다: 자동 대사가
- * 들어오면 같은 종류의 원천이 `settlement` 쪽 4-state 가 되는데 그 집합에는 유찰이 **없다**. 즉
- * 어느 기존 타입도 알림함의 어휘가 아니다. 두 벌이 갈리는 것은 `BidCaseNotifications` 의 상태
- * 사상 등식이 막는다(상태 전수 ↔ 사실 전수).
- *
- * **`Boolean` 이 아닌 이유**: 결과는 셋이다. 유찰(아무도 못 땄다 · 재입찰)은 패찰(내가 졌다)과
- * 다른 사실이고, 운영자의 다음 할 일도 다르다 — 유찰은 재입찰 공고를 기다리는 일이다. 앞 판은
- * 어휘가 둘(`awarded: Boolean`)이어서 유찰이 **알림을 아예 남기지 못했다**(7C③-b 의 알려진 제한).
- * `NOT_AWARDED` 로 접는 길은 거부됐다 — 「내가 졌다」와 「아무도 못 땄다」가 한 값이 된다.
- *
- * **짝이 생성자 인자인 이유**: 투영과 복원이 **한 표**를 읽는다. 양쪽에 `when` 을 두면 표가
- * 둘이 되고 갈릴 자리가 생긴다. 겹침(두 결과가 한 detail 을 가리키는 접기)은 이 꼴에서
- * 표현되기는 하지만 복원이 [notificationFactOf] 의 `single` 에서 어긋나 붉다.
+ * 낙찰·패찰·유찰을 구분하는 알림함 전용 어휘. 저장 층 CHECK와 같은 집합을 유지한다.
+ * detail 생성자가 투영의 정본이고 [notificationFactOf] 가 같은 표로 복원한다.
+ * `bidvector.settlement.AwardOutcome` 과는 다른 타입이다.
  */
 enum class AwardResult(
     val detail: NotificationDetail,

@@ -76,6 +76,20 @@ class RawPayloadMaskingTest {
         maskRawPayload("NOT-JSON-AT-ALL", KEPT) shouldBe PayloadMaskOutcome.FailClosed
     }
 
+    /**
+     * 앞 판의 수집 파서는 escape 되지 않은 제어문자를 받아 **그대로 저장했다**. 그 수용을 좁히면
+     * 이미 저장된 그 행이 여기서 fail-closed 가 되고, 그 폐기는 되돌릴 수 없다(트리거가
+     * 값→값 UPDATE 를 거부해 forward-fix 조차 없다). 그래서 fail-closed 가 **아님**을 잠근다.
+     */
+    @Test
+    fun `원시 제어문자를 담은 옛 원문도 판독된다 — 되돌릴 수 없는 폐기로 접지 않는다`() {
+        val payload = "{\"bidNtceNo\":\"2026\u001F0101\",\"bidNtceOrd\":\"000\"}"
+
+        val outcome = maskRawPayload(payload, KEPT)
+
+        outcome shouldBe PayloadMaskOutcome.Masked("""{"bidNtceNo":"2026\u001F0101","bidNtceOrd":"000"}""")
+    }
+
     @Test
     fun `객체가 아닌 JSON 도 fail-closed`() {
         maskRawPayload("""["bidNtceNo"]""", KEPT) shouldBe PayloadMaskOutcome.FailClosed

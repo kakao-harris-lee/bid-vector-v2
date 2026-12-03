@@ -1,20 +1,16 @@
 package bidvector.adapters.contract
 
+import bidvector.adapters.ml.DelayedBidPredictionServicer
+import bidvector.adapters.ml.FlakyBidPredictionServicer
 import contract.bidvector.ml.v1.BidPredictionServiceGrpcKt
 import contract.bidvector.ml.v1.CalculateOptimalBidRequest
 import contract.bidvector.ml.v1.CalculateOptimalBidResponse
-import contract.bidvector.ml.v1.FailureCode
 import contract.bidvector.ml.v1.GetModelMetadataRequest
 import contract.bidvector.ml.v1.GetModelMetadataResponse
-import io.grpc.ManagedChannel
-import io.grpc.Server
 import io.grpc.Status
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
-import io.grpc.inprocess.InProcessChannelBuilder
-import io.grpc.inprocess.InProcessServerBuilder
 import io.kotest.matchers.shouldBe
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -40,74 +36,16 @@ class ContractDeadlineCancellationRetryTest {
     private val requestBytes = bytes("calculate_optimal_bid_request.binpb")
     private val retryMaxAttempts = contractPolicyInt("retry.sample.max-attempts")
 
-    private var server: Server? = null
-    private var channel: ManagedChannel? = null
+    private val inProcess = InProcessGrpcServer("bidvector-2d-deadline")
 
     @AfterEach
-    fun tearDown() {
-        channel?.shutdownNow()
-        server?.shutdownNow()
-    }
-
-    /** 요청마다 `delayMillis` 만큼 지연하고, 중단되면 `cancelled`를 올리는 fake servicer. */
-    private class DelayedServicer(
-        private val delayMillis: Long,
-    ) : BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineImplBase() {
-        val started = AtomicInteger(0)
-        val cancelled = AtomicInteger(0)
-
-        override suspend fun calculateOptimalBid(request: CalculateOptimalBidRequest): CalculateOptimalBidResponse {
-            started.incrementAndGet()
-            try {
-                delay(delayMillis)
-            } catch (cancellation: CancellationException) {
-                cancelled.incrementAndGet()
-                throw cancellation
-            }
-            return CalculateOptimalBidResponse
-                .newBuilder()
-                .also { it.failureBuilder.setCode(FailureCode.FAILURE_CODE_INVALID_REQUEST) }
-                .build()
-        }
-
-        override suspend fun getModelMetadata(request: GetModelMetadataRequest): GetModelMetadataResponse =
-            error("이 test 는 GetModelMetadata 를 부르지 않는다")
-    }
-
-    /** 처음 `failuresBeforeSuccess`회는 UNAVAILABLE 을 던지고 그 뒤로는 성공하는 fake servicer. */
-    private class FlakyServicer(
-        private val failuresBeforeSuccess: Int,
-    ) : BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineImplBase() {
-        val attempts = AtomicInteger(0)
-
-        override suspend fun calculateOptimalBid(request: CalculateOptimalBidRequest): CalculateOptimalBidResponse {
-            val attempt = attempts.incrementAndGet()
-            if (attempt <= failuresBeforeSuccess) {
-                throw StatusException(Status.UNAVAILABLE.withDescription("attempt $attempt"))
-            }
-            return CalculateOptimalBidResponse
-                .newBuilder()
-                .also { it.failureBuilder.setCode(FailureCode.FAILURE_CODE_INVALID_REQUEST) }
-                .build()
-        }
-
-        override suspend fun getModelMetadata(request: GetModelMetadataRequest): GetModelMetadataResponse =
-            error("이 test 는 GetModelMetadata 를 부르지 않는다")
-    }
+    fun tearDown() = inProcess.shutdown()
 
     private fun stubOn(
         servicer: BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineImplBase,
     ): BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineStub {
-        val serverName = "bidvector-2d-deadline-${System.nanoTime()}"
-        server =
-            InProcessServerBuilder
-                .forName(serverName)
-                .directExecutor()
-                .addService(servicer)
-                .build()
-                .start()
-        channel = InProcessChannelBuilder.forName(serverName).directExecutor().build()
-        return BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineStub(channel!!)
+        val channel = inProcess.start(servicer)
+        return BidPredictionServiceGrpcKt.BidPredictionServiceCoroutineStub(channel)
     }
 
     // ---- (a) deadline ----
@@ -115,7 +53,7 @@ class ContractDeadlineCancellationRetryTest {
     @Test
     fun `짧은 deadline 은 DEADLINE_EXCEEDED 로 client 에 도달한다`() {
         runBlocking {
-            val servicer = DelayedServicer(delayMillis = 2_000)
+            val servicer = DelayedBidPredictionServicer(delayMillis = 2_000)
             val stub = stubOn(servicer).withDeadlineAfter(50, TimeUnit.MILLISECONDS)
             val request = CalculateOptimalBidRequest.parseFrom(requestBytes)
 
@@ -136,7 +74,7 @@ class ContractDeadlineCancellationRetryTest {
     @Test
     fun `coroutine 취소가 servicer 의 계산 중단으로 이어진다(카운터 관측)`() {
         runBlocking {
-            val servicer = DelayedServicer(delayMillis = 5_000)
+            val servicer = DelayedBidPredictionServicer(delayMillis = 5_000)
             val stub = stubOn(servicer)
             val request = CalculateOptimalBidRequest.parseFrom(requestBytes)
 
@@ -167,7 +105,7 @@ class ContractDeadlineCancellationRetryTest {
     @Test
     fun `UNAVAILABLE 은 상한 안에서 재시도하면 결국 성공한다`() {
         runBlocking {
-            val servicer = FlakyServicer(failuresBeforeSuccess = retryMaxAttempts - 1)
+            val servicer = FlakyBidPredictionServicer(failuresBeforeSuccess = retryMaxAttempts - 1)
             val stub = stubOn(servicer)
             val request = CalculateOptimalBidRequest.parseFrom(requestBytes)
 
@@ -182,7 +120,7 @@ class ContractDeadlineCancellationRetryTest {
     @Test
     fun `상한을 넘는 UNAVAILABLE 은 결국 예외로 올라온다`() {
         runBlocking {
-            val servicer = FlakyServicer(failuresBeforeSuccess = retryMaxAttempts + 5)
+            val servicer = FlakyBidPredictionServicer(failuresBeforeSuccess = retryMaxAttempts + 5)
             val stub = stubOn(servicer)
             val request = CalculateOptimalBidRequest.parseFrom(requestBytes)
 
