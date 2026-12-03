@@ -11,7 +11,6 @@ import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.boot.resttestclient.TestRestTemplate
-import org.springframework.boot.web.server.servlet.context.ServletWebServerApplicationContext
 import org.springframework.context.ConfigurableApplicationContext
 import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
@@ -21,8 +20,6 @@ import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMethod
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping
-import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 
 /** M9/OPS-10 — 이 조립이 쓰는 행에 찍히는 릴리스 라벨(test 고정값). */
 private const val TEST_RELEASE_LABEL = "production-http-surface-release"
@@ -55,23 +52,20 @@ private val FRAMEWORK_PATHS = setOf("/error")
 @Suppress("UNCHECKED_CAST")
 class ProductionHttpSurfaceTest {
     companion object {
-        private const val POSTGRES_IMAGE = "postgres:16.4"
         private const val TEST_CREDENTIAL_VALUE = "surface-gate-test-fixture-credential"
-
-        /** 세션 축 probe 용 계정 — 이 test 안에서만 쓰고 매 기동에 다시 심는다. */
         private const val PROBE_LOGIN = "surface-gate-probe-account"
         private const val PROBE_PASSPHRASE = "surface-gate-probe-passphrase"
-
-        /** bcrypt 최소 비용 — probe 는 KDF 세기를 재지 않는다(기동 시간만 늘린다). */
         private const val PROBE_HASH_COST = 10
 
-        private val postgres: PostgreSQLContainer =
-            PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withDatabaseName("bidvector_surface_gate_test")
-                .withUsername("bidvector_admin")
-                .withPassword("bidvector_test_only")
-                .also { it.start() }
+        private val fixture =
+            ProductionApplicationTestSupport(
+                databaseName = "bidvector_surface_gate_test",
+                credentialValue = TEST_CREDENTIAL_VALUE,
+                releaseLabel = TEST_RELEASE_LABEL,
+                candidateCap = "1000",
+            )
 
+        private val postgres = fixture.postgres
         private lateinit var context: ConfigurableApplicationContext
         private var port: Int = 0
 
@@ -79,30 +73,16 @@ class ProductionHttpSurfaceTest {
         @BeforeAll
         fun boot() {
             context =
-                productionApplication()
-                    .properties(
-                        mapOf(
-                            "server.port" to "0",
-                            "management.server.port" to "0",
-                            "bidvector.persistence.jdbc-url" to postgres.jdbcUrl,
-                            // M9/OPS-10 — `bidvector.release.sha` 는 기본값이 없다(`ReleaseWiring`).
-                            // 값을 주지 않으면 출하 조립이 바인딩 실패로 뜨지 않는다.
-                            "bidvector.release.sha" to TEST_RELEASE_LABEL,
-                            "bidvector.persistence.username" to postgres.username,
-                            "bidvector.persistence.credential" to postgres.password,
-                            "operator.credential.value" to TEST_CREDENTIAL_VALUE,
-                            "bidvector.evaluation.candidate-cap" to "1000",
-                        ),
-                    ).run()
-            port = (context as ServletWebServerApplicationContext).webServer?.port ?: error("web server가 뜨지 않았다")
+                fixture.boot(
+                    builder = productionApplication(),
+                    additionalProperties = mapOf("management.server.port" to "0"),
+                )
+            port = fixture.port
         }
 
         @JvmStatic
         @AfterAll
-        fun shutdown() {
-            context.close()
-            postgres.stop()
-        }
+        fun shutdown() = fixture.shutdown()
     }
 
     private val restTemplate: TestRestTemplate = TestRestTemplate()

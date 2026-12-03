@@ -95,6 +95,26 @@ class SnapshotWriterTest {
         rendered shouldContain "\\u0001"
     }
 
+    /**
+     * 짧은 표기가 없는 제어문자는 `\u00XX` 로 쓰는데, **hex 글자의 대소문자**가 바이트를 가른다.
+     * `\u0001` 단언은 숫자만이라 두 표기에서 같이 통과한다 — 이 축의 음성 대조는 hex 글자를
+     * 갖는 문자(U+001F · U+000B)로만 선다.
+     */
+    @Test
+    fun `hex 글자를 갖는 제어문자는 소문자로 쓰인다 — 같은 입력이 같은 바이트다`() {
+        val nasty = "기준\u001F내용\u000B끝"
+
+        val rendered =
+            SnapshotWriter.renderRows(
+                listOf(rowOf("aa").let { it.copy(notice = it.notice.copy(successfulBidMethodName = nasty)) }),
+            )
+
+        rendered shouldContain "\\u001f"
+        rendered shouldContain "\\u000b"
+        rendered shouldNotContain "\\u001F"
+        rendered shouldNotContain "\\u000B"
+    }
+
     @Test
     fun `금액은 소수점 없는 정수 리터럴이고 비율은 지수 표기를 쓰지 않는다`() {
         val row =

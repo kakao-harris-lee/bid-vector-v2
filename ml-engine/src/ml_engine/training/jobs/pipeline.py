@@ -23,30 +23,25 @@ from ml_engine.training.train import TrainingRejectionReason
 
 
 class DetailCode(StrEnum):
-    """닫힌 어휘 — 5C-1/5C-2 거부 사유 + 이 slice 가 신설하는 사유(D-5E-4·⑦ 우회 (9)(13))."""
+    """하위 단계의 거부 사유와 파이프라인 실행 실패를 구분하는 닫힌 어휘."""
 
-    # DatasetUnreadableReason(adapters) 계승
     UNSUPPORTED_SCHEME = "UNSUPPORTED_SCHEME"
     NOT_FOUND = "NOT_FOUND"
     NOT_A_DIRECTORY = "NOT_A_DIRECTORY"
     SETTLEMENTS_ABSENT = "SETTLEMENTS_ABSENT"
-    # DatasetRejectionReason(training.dataset) 계승
     CHECKSUM_MISMATCH = "CHECKSUM_MISMATCH"
     UNREADABLE = "UNREADABLE"
     SCHEMA_UNSUPPORTED = "SCHEMA_UNSUPPORTED"
     ID_MISMATCH = "ID_MISMATCH"
     ROWS_CHECKSUM_MISMATCH = "ROWS_CHECKSUM_MISMATCH"
     SETTLEMENTS_CHECKSUM_MISMATCH = "SETTLEMENTS_CHECKSUM_MISMATCH"
-    # TrainingRejectionReason(training.train) 계승
     INSUFFICIENT_TRAINING_ROWS = "INSUFFICIENT_TRAINING_ROWS"
     NO_OBSERVATIONS = "NO_OBSERVATIONS"
     ALL_ROWS_REJECTED = "ALL_ROWS_REJECTED"
     TRAINER_ERROR = "TRAINER_ERROR"
-    # HoldoutRejectionReason(training.holdout) 계승
     EMPTY_SIDE = "EMPTY_SIDE"
     INVALID_MATURITY_INPUT = "INVALID_MATURITY_INPUT"
     ACCOUNTING_MISMATCH = "ACCOUNTING_MISMATCH"
-    # 이 slice 신설 — 파이프라인 실행 자체의 실패(우회 (9)(13))
     OUTPUT_DIR_NOT_EMPTY = "OUTPUT_DIR_NOT_EMPTY"
     RUNNER_CRASHED = "RUNNER_CRASHED"
     ARTIFACT_WRITE_REJECTED = "ARTIFACT_WRITE_REJECTED"

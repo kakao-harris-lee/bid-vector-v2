@@ -17,7 +17,7 @@
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
 from typing import Final
@@ -143,22 +143,25 @@ def _a_value(payload: dict[str, JsonValue]) -> AValue | None:
     )
 
 
-def _numbers(payload: dict[str, JsonValue], key: str) -> tuple[float, ...] | None:
+def _number_array[NumberT](
+    payload: dict[str, JsonValue],
+    key: str,
+    read: Callable[[dict[str, JsonValue], str], NumberT],
+) -> tuple[NumberT, ...] | None:
     raw = row_value(payload, key)
     if raw is None:
         return None
     if not isinstance(raw, list):
         raise RowReadError(SnapshotRejectionReason.INVALID_VALUE, f"{key}: 배열 아님")
-    return tuple(row_number({"item": item}, "item") for item in raw)
+    return tuple(read({"item": item}, "item") for item in raw)
+
+
+def _numbers(payload: dict[str, JsonValue], key: str) -> tuple[float, ...] | None:
+    return _number_array(payload, key, row_number)
 
 
 def _integers(payload: dict[str, JsonValue], key: str) -> tuple[int, ...] | None:
-    raw = row_value(payload, key)
-    if raw is None:
-        return None
-    if not isinstance(raw, list):
-        raise RowReadError(SnapshotRejectionReason.INVALID_VALUE, f"{key}: 배열 아님")
-    return tuple(row_integer({"item": item}, "item") for item in raw)
+    return _number_array(payload, key, row_integer)
 
 
 def _bidder_rows(payload: dict[str, JsonValue]) -> tuple[BidderRow, ...]:

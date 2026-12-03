@@ -12,6 +12,30 @@ import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 
+private fun diagnosedNotificationRequestedPayload(): NotificationRequestedPayload =
+    NotificationRequestedPayload(
+        noticeId = "N1-000",
+        bidNowReasons = listOf("PriorityAboveBidNowThreshold(priority=0.90, threshold=0.50)"),
+        ladderPolicyVersion = PolicyVersion(EffectiveFrom.Initial, "m4-4b2-legacy-behavior-2026-09-09"),
+        strategyRevision = StrategyRevision(7),
+        evidence =
+            NotificationEvidencePayload.Diagnosed(
+                trainingRowCount = 120,
+                segmentSupport = "Direct",
+                shrinkageWeight = "0.25",
+                excludedObservations = 3,
+                agencySampleCount = 8,
+                agencySampleBelowThreshold = true,
+                releaseId = "rel-1",
+                artifactChecksum = "sha256:abc",
+                featureSchemaVersion = "v1",
+                codeVersion = "code-1",
+                datasetId = "ds-1",
+                releaseKind = "Artifact",
+                excludedSamples = mapOf("RANK_ONE_RATE_MISSING" to 2, "BASE_AMOUNT_MISSING" to 1),
+            ),
+    )
+
 /**
  * 설계 검토 (1) 「payload 직렬화의 타입 판별」 — 등록·복원 둘 다 알 수 없는 타입은
  * fail-closed 로 던진다. `StrategyEvent.StrategyUpdated`의 왕복(`EffectiveFrom.Initial`·
@@ -64,29 +88,7 @@ class OutboxPayloadCodecTest {
 
     @Test
     fun `NotificationRequested 는 Diagnosed evidence 와 함께 왕복된다(D-6F7-2, 우회 6·7)`() {
-        val payload =
-            NotificationRequestedPayload(
-                noticeId = "N1-000",
-                bidNowReasons = listOf("PriorityAboveBidNowThreshold(priority=0.90, threshold=0.50)"),
-                ladderPolicyVersion = PolicyVersion(EffectiveFrom.Initial, "m4-4b2-legacy-behavior-2026-09-09"),
-                strategyRevision = StrategyRevision(7),
-                evidence =
-                    NotificationEvidencePayload.Diagnosed(
-                        trainingRowCount = 120,
-                        segmentSupport = "Direct",
-                        shrinkageWeight = "0.25",
-                        excludedObservations = 3,
-                        agencySampleCount = 8,
-                        agencySampleBelowThreshold = true,
-                        releaseId = "rel-1",
-                        artifactChecksum = "sha256:abc",
-                        featureSchemaVersion = "v1",
-                        codeVersion = "code-1",
-                        datasetId = "ds-1",
-                        releaseKind = "Artifact",
-                        excludedSamples = mapOf("RANK_ONE_RATE_MISSING" to 2, "BASE_AMOUNT_MISSING" to 1),
-                    ),
-            )
+        val payload = diagnosedNotificationRequestedPayload()
 
         val payloadType = OutboxPayloadCodec.payloadTypeOf(payload)
         val encoded = OutboxPayloadCodec.encode(payload)
@@ -258,29 +260,7 @@ class OutboxPayloadCodecTest {
      */
     @Test
     fun `Diagnosed evidence 의 wire 형식도 축어로 고정된다`() {
-        val payload =
-            NotificationRequestedPayload(
-                noticeId = "N1-000",
-                bidNowReasons = listOf("PriorityAboveBidNowThreshold(priority=0.90, threshold=0.50)"),
-                ladderPolicyVersion = PolicyVersion(EffectiveFrom.Initial, "m4-4b2-legacy-behavior-2026-09-09"),
-                strategyRevision = StrategyRevision(7),
-                evidence =
-                    NotificationEvidencePayload.Diagnosed(
-                        trainingRowCount = 120,
-                        segmentSupport = "Direct",
-                        shrinkageWeight = "0.25",
-                        excludedObservations = 3,
-                        agencySampleCount = 8,
-                        agencySampleBelowThreshold = true,
-                        releaseId = "rel-1",
-                        artifactChecksum = "sha256:abc",
-                        featureSchemaVersion = "v1",
-                        codeVersion = "code-1",
-                        datasetId = "ds-1",
-                        releaseKind = "Artifact",
-                        excludedSamples = mapOf("RANK_ONE_RATE_MISSING" to 2, "BASE_AMOUNT_MISSING" to 1),
-                    ),
-            )
+        val payload = diagnosedNotificationRequestedPayload()
 
         val encoded = OutboxPayloadCodec.encode(payload)
 

@@ -5,9 +5,8 @@
 이진 쌍에는 McNemar 검정이 맞고, 표본이 작을 때 카이제곱 근사가 아니라 **이항 분포를
 그대로 쓰는 정확 검정**을 쓴다(계약 「재사용 조사」 표의 `scoring.paired_t` 부분 채택).
 
-`scipy` 를 들이지 않는다(5C-2 관례 — `rmse_bias_std`·`paired_t` 도 numpy 직접 구현이다).
-이항 꼬리는 로그 팩토리얼 누적합(`np.cumsum(np.log(...))`)으로 계산한다 — 큰 `n` 에서도
-언더플로하지 않고, 근사가 아니라 이항 확률 그 자체를 더한다.
+이항 꼬리는 `scipy.stats.binom.sf`로 계산한다 — 큰 `n` 에서도 언더플로하지 않고,
+근사가 아니라 이항 분포의 생존 함수 그대로다.
 
 **필요 표본 수도 같은 이항 꼬리로 낸다** — 정규 분위수 근사(그 유리함수 상수들)를
 들이지 않는다. 임계값을 정확 검정으로 찾고, 대립가설 아래 검정력을 같은 꼬리로 재서
@@ -18,10 +17,10 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from math import log
 from typing import Final
 
 import numpy as np
+from scipy.stats import binom  # type: ignore[import-untyped]
 
 # 귀무가설 아래 불일치 쌍이 어느 쪽으로 갈 확률 — McNemar 의 정의 그 자체다(임계가
 # 아니다). 이 값을 바꾸는 것은 검정을 다른 검정으로 바꾸는 일이라 정책 값이 아니다.
@@ -64,37 +63,13 @@ def discordant_counts(
     )
 
 
-def _log_factorials(n: int) -> np.ndarray:
-    return np.concatenate(
-        (np.zeros(1), np.cumsum(np.log(np.arange(1, n + 1, dtype=np.float64))))
-    )
-
-
 def binomial_upper_tail(n: int, k: int, probability: float) -> float:
-    """`P(X >= k)`, `X ~ Bin(n, probability)`. 로그 공간에서 더해 언더플로를 피한다.
-
-    `probability` 가 경계(0 또는 1)면 로그가 정의되지 않는다 — 그 두 경우의 답은
-    분포가 한 점에 몰린다는 사실에서 바로 나오므로 먼저 답한다(사전 등록 Δ 가 커지면
-    대립가설 성공 확률이 1 로 포화할 수 있다, 재현 test 에서 실측)."""
+    """`P(X >= k)`, `X ~ Bin(n, probability)`. 경계와 큰 표본도 생존 함수로 잰다."""
     if k <= 0:
         return 1.0
     if k > n:
         return 0.0
-    if probability >= 1.0:
-        return 1.0
-    if probability <= 0.0:
-        return 0.0
-    log_factorial = _log_factorials(n)
-    counts = np.arange(k, n + 1)
-    log_terms = (
-        log_factorial[n]
-        - log_factorial[counts]
-        - log_factorial[n - counts]
-        + counts * log(probability)
-        + (n - counts) * log(1.0 - probability)
-    )
-    peak = float(log_terms.max())
-    return float(np.exp(peak + np.log(np.exp(log_terms - peak).sum())))
+    return float(binom.sf(k - 1, n, probability))
 
 
 def one_sided_p_value(counts: DiscordantCounts) -> float:

@@ -200,34 +200,10 @@ PROJ_FOR_LOCK="${PROJECT:-$BIDVECTOR_PROD_PROJECT}"
 _prod_project_lock "$PROJ_FOR_LOCK" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 _prod_lock "$STATE/.lock" "이 상태 디렉터리" || _die "$_PROD_LOCK_ERR" "$(_deferred_or_precondition)"
 
-rel="$(cat "$STATE/current" 2>/dev/null || true)"
-[ -n "$rel" ] || _die "반입 기록이 없다($STATE/current) — 반입 전에는 수집할 스택이 없다" 3
-_prod_valid_tag "$rel" \
-  || _die "반입 기록이 release 태그 모양이 아니다($STATE/current) — 손상됐다. 반입 기록을 먼저 본다" 3
-
-pending="$(cat "$STATE/pending" 2>/dev/null || true)"
-if [ -n "$pending" ] && [ "$pending" != "$rel" ]; then
-  _die "끝나지 않은 반입이 있다(pending=${pending} · current=${rel}) — 먼저 되돌리거나 반입을 마친다(runbook 「되돌림 — 반입이 실패했을 때」)" 3
-fi
-
-MAN="$STATE/releases/${rel}.manifest"
-[ -r "$MAN" ] || _die "release manifest 가 없다: ${rel}(${MAN}) — 반입 기록과 release 기록이 어긋났다" 3
-_prod_images_match "$MAN" "$rel" || _die "${_PROD_IMAGE_ERR} — 수집하지 않는다" 3
-_prod_git_sha_match "$MAN" || _die "${_PROD_GIT_SHA_ERR} — 수집하지 않는다" 3
-
-COMPOSE=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
-[ -z "$PROJECT" ] || COMPOSE+=(-p "$PROJECT")
-export BIDVECTOR_RELEASE_TAG="$rel"
-
-cfg="$("${COMPOSE[@]}" config --format json 2>/dev/null)" || _die "운영 compose 를 해석하지 못했다" 3
-_prod_config_surface_ok "$cfg" || _die "${_PROD_SURFACE_ERR} — 수집하지 않는다" 3
-PROJ="$(printf '%s' "$cfg" | jq -r .name)"
-[ -n "$PROJ" ] && [ "$PROJ" != null ] || _die "해석된 compose 프로젝트 이름을 읽지 못했다" 3
-[ "$PROJ" = "$PROJ_FOR_LOCK" ] \
-  || _die "해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${PROJ} ≠ ${PROJ_FOR_LOCK} — 잠금과 잔존·일회 컨테이너 이름이 다른 자리를 본다" 3
-
-# 술어는 훑기·평가 커밋·relay 와 **같은 것**이라 남은 그쪽 컨테이너도 여기서 걸린다(runbook §11 제한 13).
-_prod_oneoff_residue "$PROJ" || _die "${_PROD_ONEOFF_ERR}" 3
+_prod_release_context "$STATE" "$PROJECT" "$ENVF" "$PROJ_FOR_LOCK" || _die "$_PROD_RELEASE_ERR" 3
+rel="$_PROD_RELEASE_REL"
+COMPOSE=("${_PROD_RELEASE_COMPOSE[@]}")
+PROJ="$_PROD_RELEASE_PROJECT"
 
 # ── 실행 상태 디렉터리 — **전제를 다 지난 뒤에** 만든다 ────────────────────────
 # 자리가 여기인 사유(M15/15U r1, cr medium): 거절되는 run(트리·프로젝트 이름·잔존·서비스 키 env)과
