@@ -1,7 +1,6 @@
 package bidvector.adapters.evaluation
 
 import bidvector.adapters.ml.UnavailableMlAnalysis
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyName
@@ -10,18 +9,11 @@ import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CategoryCode
 import bidvector.procurement.CategoryLabel
 import bidvector.procurement.MainConstructionType
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ServiceDivision
-import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.AccountId
-import bidvector.sharedkernel.NoticeRound
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.StrategyDraft
 import bidvector.workflow.evaluation.CandidateEvaluation
@@ -41,7 +33,6 @@ import bidvector.workflow.strategy.AppliedStrategy
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyRepository
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.shouldBe
 import kotlinx.coroutines.runBlocking
 import java.time.Instant
 import java.util.UUID
@@ -120,27 +111,7 @@ abstract class CandidatePrefilterDbSupport : PersistenceTestSupport() {
         storedCode: String,
     ): NoticeId {
         val id = insert(number, category = "placeholder" to null)
-        val freshKey =
-            appendRawObservation(
-                RawNoticeObservation.of(
-                    mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                    SourceEndpoint.NOTICE_LIST,
-                    now.plusSeconds(1),
-                ),
-            )
-        dataSource().connection.use { connection ->
-            connection
-                .prepareStatement(
-                    "UPDATE notice SET business_category_code = ?, observation_key = ? " +
-                        "WHERE notice_number = ? AND notice_round = ?",
-                ).use { statement ->
-                    statement.setString(1, storedCode)
-                    statement.setString(2, freshKey.value)
-                    statement.setString(3, id.number.value)
-                    statement.setString(4, id.round.value)
-                    statement.executeUpdate() shouldBe 1
-                }
-        }
+        updateNoticeColumn(id, "business_category_code", storedCode, now.plusSeconds(1))
         return id
     }
 
@@ -155,37 +126,22 @@ abstract class CandidatePrefilterDbSupport : PersistenceTestSupport() {
         noticeAgency: String? = null,
         deadlineAt: Instant = deadline,
     ): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                now,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory =
-                    category?.let { (code, label) ->
-                        BusinessCategory(CategoryCode.of(code), label?.let(::CategoryLabel))
-                    },
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = deadlineAt,
-                openingScheduledAt = null,
-                raw = observation,
-                demandAgency = demandAgency?.let { Agency(null, AgencyName.of(it)) },
-                noticeAgency = noticeAgency?.let { Agency(null, AgencyName.of(it)) },
-                title = title?.let(NoticeTitle::of),
-                businessDivision = businessDivision,
-                serviceDivision = serviceDivision?.let(ServiceDivision::of),
-                mainConstructionType = mainConstructionType?.let(MainConstructionType::of),
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
-        return id
+        // 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`).
+        return seedNotice(
+            number,
+            observedAt = now,
+            businessCategory =
+                category?.let { (code, label) ->
+                    BusinessCategory(CategoryCode.of(code), label?.let(::CategoryLabel))
+                },
+            deadlineAt = deadlineAt,
+            demandAgency = demandAgency?.let { Agency(null, AgencyName.of(it)) },
+            noticeAgency = noticeAgency?.let { Agency(null, AgencyName.of(it)) },
+            title = title?.let(NoticeTitle::of),
+            businessDivision = businessDivision,
+            serviceDivision = serviceDivision?.let(ServiceDivision::of),
+            mainConstructionType = mainConstructionType?.let(MainConstructionType::of),
+        )
     }
 
     // ── 전략과 도메인 통과 집합 ────────────────────────────────────────────────

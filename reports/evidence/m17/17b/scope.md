@@ -35,6 +35,14 @@ in_scope:
   - adapters/src/test/kotlin/bidvector/adapters/ml/UnavailableMlAnalysisTest.kt
   - app/src/test/kotlin/bidvector/archfixture/violating/app/http/RogueConcreteAdapterCaller.kt
   - app/src/test/kotlin/bidvector/archfixture/violating/app/wiring/RogueWiringPortCaller.kt
+  # ↓ 계약 갱신 ③ E-16 (일괄 정리 · 팀장 지시 2026-12-03) — 중복 래칫의 짝을 없애려면 **양쪽**이
+  #   공용 심기 helper 를 써야 한다. 편집은 「사본 블록을 그 호출로 바꾸는 것」까지이고 단언·fixture
+  #   값은 손대지 않았다(편집 전후 15 class · 130 test 계수 동일 · 실패 0 실측).
+  - adapters/src/test/kotlin/bidvector/adapters/persistence/PersistenceTestSupport.kt
+  - adapters/src/test/kotlin/bidvector/adapters/persistence/NoticeFindRoundTripTest.kt
+  - adapters/src/test/kotlin/bidvector/adapters/qualification/JdbcRequirementStoreTest.kt
+  - adapters/src/test/kotlin/bidvector/adapters/qualification/StoredRequirementLicenseGateTest.kt
+  - adapters/src/test/kotlin/bidvector/adapters/notificationinbox/NotificationInboxTestSupport.kt
 out_of_scope:
   - DB 마이그레이션 0 — 색인이 필요하다는 결론이 나오면 고치지 말고 실측과 함께 보고한다(17D·17E 와 버전이 겹친다).
   - 판정 사다리·전략 규칙의 거동 변경 0 — 이 slice 는 **같은 판정을 더 적은 행으로** 낸다.
@@ -181,6 +189,30 @@ D-3 아래에서 종결 조건을 만족하지 못하고 오늘 병목도 아니
 - **E-11 신설 OPEN.** 기초금액 과세 구분이 전건 `UNKNOWN` 이라 예산 축이 아무것도 판정하지 못한다(예산
   한계를 설정하면 후보가 전건 탈락한다) — 수집 쪽 결함이라 이 slice 는 고치지 않고 `capability-map.md` 에
   OPEN 으로 등재한다.
+
+### ③ 일괄 정리 (팀장 지시 2026-12-03)
+
+- **E-16 중복 래칫의 짝은 양쪽을 고쳐야 사라진다 — 공용 심기 helper 를 둔다.** #230 이 들여온
+  `tools/duplication-ratchet.py`(Kotlin `check` **밖**의 별 step)가 이 브랜치에서 붉었다.
+  `adapters` 축이 main `9099ab64d` 실측 **160** 인데 이 브랜치가 **173** 이었다.
+  - **원인**은 복사·붙여넣기가 아니라 **하네스가 하나 늘었다**는 것이다. 더해진 블록은 전부 adapters
+    DB test 의 행 심기 조립(`NoticeId` → `RawNoticeObservation` → `appendRawObservation` →
+    `NoticeCollected` → `persist`)이고, 그 조립이 이미 test 일곱 자리에 축어로 복제돼 있었다. CPD 는
+    **짝(군)**을 세므로 사본을 가진 파일이 하나 늘 때마다 수가 늘어난다.
+  - **한도를 올리지 않는다**(팀장 2026-12-03 — 들인 다음 날 다른 slice 가 올리면 래칫이 아니다).
+    처방은 **내 쪽 사본을 없애는 것**이고, 그러려면 짝의 **양쪽**이 공용 helper 를 써야 한다
+    (내 쪽만 고치면 블록이 공용 자리로 옮겨가며 짝도 따라온다 — 실측).
+  - **둔 자리**는 공통 base `PersistenceTestSupport` 다(이미 `appendRawObservation`·`seedAccount` 를
+    들고 있는, 그 일곱 자리 전부의 상위 class). 셋을 둔다 — `seedNotice`(행 한 줄) ·
+    `updateNoticeColumn`(한 칸을 직접 SQL 로 · 신선도 관측 포함) · top-level `noticeObservation`
+    (관측 값만 — **영속하지 않는** 메모리 조립 test 도 부를 수 있어야 해서 class 멤버가 아니다).
+  - **남의 test 편집은 「사본 블록을 그 호출로 바꾸는 것」까지**다. 단언·fixture 값은 한 글자도
+    바꾸지 않았고, **편집 전후 계수가 같다**는 것을 실측했다 — 15 class · 130 test · 실패 0, 전부 동일.
+  - **결과**: `adapters` **173 → 152**(한도 160 아래이고 **main 의 160 보다도 낮다** — 내 +13 을
+    없애면서 main 에 있던 사본 여덟도 함께 사라졌다). `workflow` 는 38 → **37** 로 내렸다
+    (`EvaluateCandidatesUseCaseTest` 의 사본 둘을 `evaluateOne` 으로 뽑았다). 래칫이 「`adapters` 기준을
+    152 로 낮출 수 있다」고 알리는데, **내리지 않았다** — 진행 중인 다른 레인들이 이 변경을 받기 전까지
+    붉어지므로 그 결정은 팀장 자리다.
 
 ### ② 수정 라운드 1·2 (레인 초안 → **팀장 확정 2026-12-02**)
 

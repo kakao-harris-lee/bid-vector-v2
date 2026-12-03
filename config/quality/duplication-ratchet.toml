@@ -29,22 +29,7 @@
 #       CI 는 커밋된 트리를 보므로 영향이 없다.
 
 [limits.cpd]
-# **M17/17B 가 160 → 170 으로 올렸다(2026-12-03).** 올리는 쪽은 위 규약이 ①②를 적으라고 하므로 적는다.
-#   ① **왜 뽑아낼 수 없는가** — 더해진 블록은 전부 **adapters DB test 의 행 심기 보일러플레이트**이고,
-#      남은 사본의 상대는 **다른 slice 가 소유한 test 파일들**이다(`JdbcCandidateSourceTest` ·
-#      `JdbcRequirementStoreTest` · `StoredRequirementLicenseGateTest` · `EvaluationCommitInboxProductionTest` ·
-#      `NotificationInboxTestSupport` · `NoticeFindRoundTripTest` · `NoticeWatchSubjectPortTest`). 하나로
-#      뽑으려면 레인 여럿의 test 심기를 **공용 helper 한 자리**로 모아야 하는데, 그것은 이 slice 의 범위
-#      밖이고 각 하네스가 기대는 규율(「표본 심는 법이 두 벌이면 두 test 가 다른 행을 본다」 — 그래서
-#      레인마다 자기 하네스를 둔다)과도 반대 방향이다. **17B 가 자기 것은 이미 뽑았다**:
-#      `CandidatePrefilterDbSupport`(수정 라운드 1~2)로 모으고, 일괄 정리에서 `PrefilterProbeSupport` 가
-#      그것을 **상속**하게 바꿔 사본 셋을 걷었다(173 → 170 실측).
-#   ② **어느 축에서 자라는가** — `RawNoticeObservation.of(…) + NoticeCollected(…) + persist` 조립과
-#      신선도 갱신(`UPDATE notice SET … observation_key = …`) 두 축이다. **새 DB test 하네스가 생길 때마다
-#      짝이 하나씩 는다** — 저장소 공용 심기 helper 가 생기기 전까지 계속 자란다. 그 처방을
-#      `capability-map.md` `OPEN-17B-ADAPTERS-TEST-SEEDING-DUP` 로 등재했다.
-#   main(`9099ab64d`)의 실측은 **160** 이고 17B 브랜치의 실측은 **170** 이다(둘 다 `cpdCheckObserved` 로 쟀다).
-adapters = 170
+adapters = 160
 app = 132
 bidding = 0
 decision = 12

@@ -1,20 +1,12 @@
 package bidvector.adapters.evaluation
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.MainConstructionType
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ServiceDivision
-import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.isBiddable
-import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldHaveSize
@@ -40,30 +32,17 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
         round: String = "000",
         classification: Triple<BusinessDivision?, ServiceDivision?, MainConstructionType?> = Triple(null, null, null),
     ): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of(round))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                now,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
+        // 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`).
+        val id =
+            seedNotice(
+                number,
+                observedAt = now,
+                round = round,
                 deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = observation,
                 businessDivision = classification.first,
                 serviceDivision = classification.second,
                 mainConstructionType = classification.third,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
         if (status != NoticeStatus.Open) setStatus(id, status)
         return id
     }
@@ -80,28 +59,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     private fun setStatus(
         id: NoticeId,
         status: NoticeStatus,
-    ) {
-        val freshKey =
-            appendRawObservation(
-                RawNoticeObservation.of(
-                    mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                    SourceEndpoint.NOTICE_LIST,
-                    now.plusSeconds(1),
-                ),
-            )
-        dataSource().connection.use { connection ->
-            connection
-                .prepareStatement(
-                    "UPDATE notice SET status = ?, observation_key = ? WHERE notice_number = ? AND notice_round = ?",
-                ).use { statement ->
-                    statement.setString(1, status.name)
-                    statement.setString(2, freshKey.value)
-                    statement.setString(3, id.number.value)
-                    statement.setString(4, id.round.value)
-                    statement.executeUpdate()
-                }
-        }
-    }
+    ) = updateNoticeColumn(id, "status", status.name, now.plusSeconds(1))
 
     /**
      * D-6F2-9 ① 거동 등식 — `NoticeStatus.entries` **전 값**을 DB에

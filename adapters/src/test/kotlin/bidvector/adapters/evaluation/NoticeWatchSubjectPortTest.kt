@@ -1,5 +1,6 @@
 package bidvector.adapters.evaluation
 
+import bidvector.adapters.persistence.noticeObservation
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyName
 import bidvector.procurement.BusinessCategory
@@ -12,11 +13,8 @@ import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.ServiceDivision
-import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.Fact
 import bidvector.sharedkernel.NoticeRound
@@ -239,12 +237,7 @@ private fun testNotice(
     mainConstructionType: String? = null,
 ): Notice {
     val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-    val observation =
-        RawNoticeObservation.of(
-            mapOf(RawKey("bidNtceNo") to number, RawKey("bidNtceOrd") to "000"),
-            SourceEndpoint.NOTICE_LIST,
-            TEST_NOW,
-        )
+    val observation = noticeObservation(id, TEST_NOW)
     return Notice.collected(
         NoticeCollected(
             id = id,

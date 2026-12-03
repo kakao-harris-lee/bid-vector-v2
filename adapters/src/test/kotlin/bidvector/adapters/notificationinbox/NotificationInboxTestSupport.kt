@@ -2,14 +2,9 @@ package bidvector.adapters.notificationinbox
 
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.notificationinbox.AwardResult
@@ -21,7 +16,6 @@ import bidvector.workflow.notificationinbox.NotificationInboxRecord
 import bidvector.workflow.notificationinbox.NotificationItemKey
 import bidvector.workflow.notificationinbox.NotificationKind
 import bidvector.workflow.notificationinbox.bidKindAxis
-import io.kotest.matchers.shouldBe
 import java.time.Instant
 
 /**
@@ -62,36 +56,9 @@ internal abstract class NotificationInboxTestSupport : PersistenceTestSupport() 
         number: String,
         title: String? = null,
         deadline: Instant? = null,
-    ): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(
-                    RawKey("bidNtceNo") to id.number.value,
-                    RawKey("bidNtceOrd") to id.round.value,
-                ),
-                SourceEndpoint.NOTICE_LIST,
-                OBSERVED_AT,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = observation,
-                title = title?.let(NoticeTitle::of),
-                demandAgency = null,
-                noticeAgency = null,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
-        return id
-    }
+    ): NoticeId =
+        // 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`).
+        seedNotice(number, observedAt = OBSERVED_AT, deadlineAt = deadline, title = title?.let(NoticeTitle::of))
 
     /** 알림함에 심지 **않은** 공고 키 — FK 가 없으므로 이 키로도 항목이 선다(V23 주석 ③). */
     protected fun unknownNotice(number: String): NoticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))

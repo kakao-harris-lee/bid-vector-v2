@@ -1,12 +1,8 @@
 package bidvector.adapters.evaluation
 
 import bidvector.procurement.NoticeId
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.workflow.evaluation.PrefilterSource
 import bidvector.workflow.evaluation.WatchSubjectOutcome
-import io.kotest.matchers.shouldBe
 import java.sql.SQLException
 
 /**
@@ -119,34 +115,12 @@ abstract class PrefilterProbeSupport : CandidatePrefilterDbSupport() {
      */
     protected fun insertBlank(number: String): NoticeId = insert(number)
 
-    /** 신선도 가드(V2)가 축 변경에 새 관측 키를 요구하므로 매번 새 관측을 남긴다. */
+    /** 한 칸 갱신 — 공용 하네스 하나다(`PersistenceTestSupport.updateNoticeColumn`). */
     protected fun updateRawColumn(
         id: NoticeId,
         column: String,
         value: String,
-    ) {
-        val freshKey =
-            appendRawObservation(
-                RawNoticeObservation.of(
-                    mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                    SourceEndpoint.NOTICE_LIST,
-                    now.plusSeconds(freshness++),
-                ),
-            )
-        dataSource().connection.use { connection ->
-            connection
-                .prepareStatement(
-                    "UPDATE notice SET $column = ?, observation_key = ? " +
-                        "WHERE notice_number = ? AND notice_round = ?",
-                ).use { statement ->
-                    statement.setString(1, value)
-                    statement.setString(2, freshKey.value)
-                    statement.setString(3, id.number.value)
-                    statement.setString(4, id.round.value)
-                    statement.executeUpdate() shouldBe 1
-                }
-        }
-    }
+    ) = updateNoticeColumn(id, column, value, now.plusSeconds(freshness++))
 
     /**
      * 그 칸에 심은 값을 **도메인을 지나지 않고 그대로 읽는다** — 왕복이 글자를 보존했는지 보려면
