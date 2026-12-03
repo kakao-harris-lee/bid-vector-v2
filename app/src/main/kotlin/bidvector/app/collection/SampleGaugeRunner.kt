@@ -52,7 +52,7 @@ class SampleGaugeRunner(
      * 문턱이 없으면 **재지 않는다** — 기본값으로 물러서면 계기판이 자기가 만든 문턱에 대고 「통과」를
      * 낼 수 있다. 사유 토큰은 닫힌 어휘(`GATE_POLICY_<사유>`)라 로그에 실어도 새는 값이 없다.
      */
-    private fun refuse(problem: String): Unit = fail("GATE_POLICY_$problem")
+    private fun refuse(problem: String) = fail("GATE_POLICY_$problem")
 
     private fun measureOrFail(threshold: SampleGateThreshold) {
         try {
@@ -64,9 +64,14 @@ class SampleGaugeRunner(
         }
     }
 
-    private fun fail(causeCode: String): Nothing {
+    /**
+     * **예외를 올리지 않고 종료 코드로 낸다** — 쓰기 0 인 갈래라 되돌릴 것이 없고, 예외를 올리면 Spring
+     * 이 스택 트레이스를 찍는데 그 문면에 파일 **절대 경로**가 실릴 수 있다. 사유는 로그 한 줄의 닫힌
+     * 토큰이고, 종료 코드가 경보 축이다.
+     */
+    private fun fail(causeCode: String) {
         log.write(failureLine(causeCode))
-        throw CollectionRunFailedException(causeCode)
+        termination.terminate(SampleGaugeExitCode.FAILED.value)
     }
 
     private fun measure(threshold: SampleGateThreshold) {
@@ -75,6 +80,6 @@ class SampleGaugeRunner(
         weekLines(counts).forEach(log::write)
         divisionLines(counts).forEach(log::write)
         log.write(gaugeFinishedLine(counts))
-        termination.terminate(CollectionExitCode.COMPLETE.value)
+        termination.terminate(SampleGaugeExitCode.COMPLETE.value)
     }
 }

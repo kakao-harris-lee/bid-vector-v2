@@ -35,7 +35,7 @@ class SampleGaugeRunnerTest {
 
         runner(policy).run(DefaultApplicationArguments())
 
-        exitCodes shouldBe listOf(CollectionExitCode.COMPLETE.value)
+        exitCodes shouldBe listOf(SampleGaugeExitCode.COMPLETE.value)
         lines.first() shouldBe "sample-gauge threshold minWindowRows=483 minWindowCount=3"
         lines.count { it.startsWith("sample-gauge division ") } shouldBe 5
         val finished = lines.last()
@@ -49,12 +49,11 @@ class SampleGaugeRunnerTest {
     ) {
         val policy = write(dir, "verdict.min_window_rows: 483\n")
 
-        val thrown = runCatching { runner(policy).run(DefaultApplicationArguments()) }.exceptionOrNull()
+        runner(policy).run(DefaultApplicationArguments())
 
-        (thrown as CollectionRunFailedException).causeCode shouldBe "GATE_POLICY_KEY_MISSING"
         lines shouldBe listOf("collection failed cause=GATE_POLICY_KEY_MISSING")
-        // **끝났다고 알리지 않는다** — 종료 코드 0 이 나가면 unit 이 그 run 을 성공으로 읽는다.
-        exitCodes shouldBe emptyList()
+        // **0 이 아니다** — 0 이 나가면 unit 이 그 run 을 「쟀다」로 읽고 경보가 울지 않는다.
+        exitCodes shouldBe listOf(SampleGaugeExitCode.FAILED.value)
     }
 
     private fun runner(policy: Path): SampleGaugeRunner {
