@@ -45,14 +45,26 @@ import org.junit.jupiter.api.Test
  * 좁히기가 그 둘을 `NO_OPEN_NOTICES` 로 접으면 붉는다).
  */
 class SuggestionBudgetPrefilterEquivalenceTest : CandidatePrefilterDbSupport() {
-    /** 마감이 **같은** 행 넷 + 다른 행 둘 — 앞 넷의 상대 순서는 질의의 꼬리 정렬만이 정한다. */
+    /**
+     * 마감이 **같은** 행 넷 + 다른 행 둘 — 앞 넷의 상대 순서는 질의의 꼬리 정렬만이 정한다.
+     *
+     * **번호 역순으로 심는다**(큰 번호가 먼저). 그래야 저장 순서가 번호 순과 어긋나고, 꼬리 정렬이
+     * 없으면 동순위 넷이 **다른 순서로** 나온다 — 그것이 아래 순서 단언을 꼬리 정렬에 **민감하게**
+     * 만드는 유일한 조건이다(삽입 순 = 번호 순이면 꼬리를 걷어도 같은 답이 나와 단언이 둔감하다,
+     * 변이 `Vsort` 실측).
+     *
+     * 이 단언이 **보장 없는 거동에 기대는 것은 아니다.** 정상 코드에서는 `ORDER BY deadline_at,
+     * notice_number, notice_round` 가 전순서라 결과가 저장 순서와 무관하게 하나로 정해진다 —
+     * vacuum·plan 이 바뀌어도 초록이다. 저장 순서에 기대는 쪽은 **변이된 판**뿐이고, 그쪽은 「대개
+     * 붉다」로 충분하다.
+     */
     private fun seedTiedDeadlines() {
-        insert("20270001", title = "도로포장 공사", deadlineAt = deadline)
-        insert("20270002", title = "도로 확장", deadlineAt = deadline)
-        insert("20270003", title = "하수관로 정비", deadlineAt = deadline)
-        insert("20270004", title = "도로 정비", deadlineAt = deadline)
-        insert("20270005", title = "상수도 설계", deadlineAt = deadline.plusSeconds(600))
         insert("20270006", title = "도로 보수", deadlineAt = deadline.plusSeconds(1_200))
+        insert("20270005", title = "상수도 설계", deadlineAt = deadline.plusSeconds(600))
+        insert("20270004", title = "도로 정비", deadlineAt = deadline)
+        insert("20270003", title = "하수관로 정비", deadlineAt = deadline)
+        insert("20270002", title = "도로 확장", deadlineAt = deadline)
+        insert("20270001", title = "도로포장 공사", deadlineAt = deadline)
     }
 
     @Test
@@ -71,7 +83,8 @@ class SuggestionBudgetPrefilterEquivalenceTest : CandidatePrefilterDbSupport() {
     @Test
     fun `표시 상한의 앞쪽 N 이 동순위 마감에서도 같다`() {
         seedTiedDeadlines()
-        // 맞는 행 넷 가운데 셋이 동순위 마감이다 — 상한 둘이면 앞쪽 둘이 꼬리 정렬로만 정해진다.
+        // 맞는 행 넷 가운데 셋이 동순위 마감이고 **저장 순서는 번호 역순**이다 — 상한 둘이면 앞쪽
+        // 둘이 꼬리 정렬(PK)로만 정해지고, 그 꼬리를 걷으면 다른 둘이 올라온다(변이 `Vsort`).
         val draft = StrategyDraft(requiredKeywordTerms = listOf("도로"), candidateLimit = 2)
 
         val screen = assertSameScreen(draft)
