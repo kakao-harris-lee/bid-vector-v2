@@ -3479,10 +3479,18 @@ AW_ARGS=("${AW_BASE[@]}" --run-state-root "$RSROOT" --first-week "$AW_FIRST_WEEK
 _aw_reset() { rm -rf "${AW_BRANCH:?}" "${AW_OPENING_BRANCH:?}"; }
 # 개찰 갈래가 그 주를 끝낸 상태를 만든다 — **이 래퍼가 세우지 않는 표식**이라 fixture 가 세운다.
 # 모드는 운영의 그 자리와 같다(갈래 `2700` · 표식은 umask 077).
+# **표식에 표지 바이트를 넣는다**(변이 실측 m8). 운영의 그 표식은 빈 파일이고 래퍼는 `-e` 만 보므로
+# 거동이 달라지지 않는다. 빈 파일로 두면 아래 ⑥ 의 대조가 **덮어쓰기를 보지 못한다** — 이 래퍼가 그
+# 표식을 `: >` 로 다시 쓰는 변이가 이름 목록을 바꾸지 않아 **초록이었다**(실측). 크기가 그 축을 든다.
 _aw_opening_done() { # <주…>
   local w
   install -d -m 2700 "$AW_OPENING_BRANCH"
-  for w in "$@"; do ( umask 077 && : > "$AW_OPENING_BRANCH/${w}.complete" ); done
+  for w in "$@"; do ( umask 077 && printf 'x' > "$AW_OPENING_BRANCH/${w}.complete" ); done
+}
+# 개찰 갈래 자리의 지문 — 이름·종류·크기다. 이름만 세면 덮어쓰기가 빠지고, 내용을 읽으면 표식이
+# 자격을 담지 않는데도 읽는 자리가 생긴다. 크기가 「`: >` 로 다시 썼는가」를 든다.
+_aw_opening_digest() {
+  ( cd "$AW_OPENING_BRANCH" && find . -printf '%p %y %s\n' | LC_ALL=C sort | tr '\n' '|' )
 }
 _aw_reject() { # <라벨> <인자…>
   local name="$1"; shift
@@ -3654,16 +3662,17 @@ fi
 unset _aw_bm _aw_lm
 
 # ── ⑥ 개찰 갈래 자리에 쓰지 않는다 — 읽기만 한다 ──────────────────────────────
-# 그 갈래의 자리 목록이 **run 앞뒤로 같은가**. 이 래퍼가 그쪽에 표식·디렉터리를 만들면 개찰 캠페인의
-# 진도가 조용히 바뀐다(표식 하나가 그 갈래의 한 주를 건너뛰게 한다).
+# 그 갈래 자리의 **지문이 run 앞뒤로 같은가**. 이 래퍼가 그쪽에 표식·디렉터리를 만들거나 **있는 표식을
+# 다시 쓰면** 개찰 캠페인의 진도가 조용히 바뀐다(표식 하나가 그 갈래의 한 주를 건너뛰게 한다).
+# 지문이 이름이 아니라 이름·종류·**크기**인 사유는 변이 실측이다 — 덮어쓰기는 이름을 바꾸지 않는다.
 _aw_reset
 _aw_opening_done "$AW_FIRST_WEEK" "$AW_W42"
-_aw_before="$(cd "$AW_OPENING_BRANCH" && ls -A | LC_ALL=C sort | tr '\n' ' ')"
+_aw_before="$(_aw_opening_digest)"
 _run ./tools/prod-award-collection.sh "${AW_ARGS[@]}"
 _expect_rc 0 "낙찰수집 — 개찰 자리 대조 run 이 돈다"
-_aw_after="$(cd "$AW_OPENING_BRANCH" && ls -A | LC_ALL=C sort | tr '\n' ' ')"
-if [ "$_aw_before" = "$_aw_after" ]; then
-  _ok "낙찰수집 — 개찰 갈래 자리의 목록이 run 앞뒤로 같다(${_aw_after}) — 읽기만 한다"
+_aw_after="$(_aw_opening_digest)"
+if [ -n "$_aw_before" ] && [ "$_aw_before" = "$_aw_after" ]; then
+  _ok "낙찰수집 — 개찰 갈래 자리의 지문이 run 앞뒤로 같다(${_aw_after}) — 읽기만 한다"
 else
   _bad "낙찰수집 — 개찰 갈래 자리가 바뀌었다(앞 ${_aw_before}/ 뒤 ${_aw_after})"
 fi
