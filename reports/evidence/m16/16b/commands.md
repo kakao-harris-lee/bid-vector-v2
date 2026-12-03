@@ -72,8 +72,9 @@ tools/one-command-check.sh
 `UP-TO-DATE` — 이 slice 가 만진 모듈 셋이 바로 그 셋이다). 가드는 **통과 1401 · 어긋남 0**(계기판
 단언 50) 이고 `bash -n` 은 두 파일 모두 초록이다.
 
-`tools/one-command-check.sh` 는 종료 코드 **0**(단계 27 전부 — Kotlin 전건 + `qualityBaseline` +
-Python 전건 + web 전건, 여정 e2e 의 통과 33 · flaky 0 포함)이다. 이 slice 는 `ml-engine` 과 `web` 을
+`tools/one-command-check.sh` 는 종료 코드 **0**(단계 **28** 전부 — Kotlin 전건 + `qualityBaseline` +
+**중복 래칫** + Python 전건 + web 전건, 여정 e2e 의 통과 33 · flaky 0 포함)이다. 단계가 하나 는 것이
+#230 이 그 안에 중복 래칫을 넣은 결과다. 이 slice 는 `ml-engine` 과 `web` 을
 만지지 않았고, 그 두 전건은 **만지지 않았다는 사실의 측정**이다.
 
 **evidence 커밋은 그 뒤에 온다.** 이 세 파일은 `reports/` 아래 Markdown 이고 어느 Gradle task 의
@@ -102,6 +103,10 @@ verifier 와 PR 조치 코멘트다).
 | M6 | 러너 종료 코드 열거에 항목 하나 추가 | `./tools/prod-guards-check.sh` | RED(집합 등식) |
 | M7 | 엔진의 출하 판 상수 **이름** | 가드 + 래퍼 직접 호출 | **처음 GREEN** → 아래 |
 
+변이 일곱은 **병합 전** 트리에서 쟀다. 병합이 바꾼 것은 래퍼의 전제 블록(공유 술어로 옮김)과 test
+빌더이고, 일곱 가운데 그 둘에 걸리는 변이는 없다 — M1·M2 는 순수 계수, M3·M5 는 app, M4 는 키 스캔,
+M6·M7 은 종료 코드 열거와 엔진 상수다. 병합 뒤 가드 전건(**통과 1401 · 어긋남 0**)이 그 경로를 다시 지난다.
+
 **M4 가 이 표의 첫째 요점이다.** 「fetchSize 1 이어도 같은 집합」 test 는 **결과 집합**만 보므로 그
 변이에서 초록이었다(드라이버가 전 행을 당겨도 같은 행이 나온다) — 그래서 연결에 건 설정을 세는 test
 (`커서 조건 둘과 읽기 전용을 연결에 건다`)를 따로 두었고, 그 test 가 없으면 D-15 의 절반은 **주석의
@@ -129,7 +134,39 @@ verifier 와 PR 조치 코멘트다).
 
 `rollback.md` — 복원 목록은 기계 산출이고 실측 ①~⑥ 과 「실측 뒤 움직인 것」의 전칭식이 그 파일에 있다.
 
-## 7. clean-tree 게이트
+## 7. main 병합(PR #230) 뒤 재실측
+
+병합은 `git merge --no-ff` 이고 **충돌 0** 이었다. 충돌 0 은 「접히지 않았다」가 아니라서 셋을 따로
+쟀다 — 겹친 파일은 properties 둘뿐이다(`gate-tests`·`architecture-policy`).
+
+```bash
+command grep -oE '^[a-zA-Z][a-zA-Z0-9._-]*=' <두 파일> | LC_ALL=C sort | uniq -d   # 중복 키: 빈 출력
+comm -23 <(git show origin/main:<파일> | …항목 추출) <(…같은 추출…)                 # main 항목 유실: 0
+command grep -c "SampleGauge\|SampleGateThreshold\|DivisionAxis" <두 파일>           # 내 항목: 살아 있다
+```
+
+**#230 이 들여온 것 둘이 이 slice 를 고쳤다.**
+
+- `_prod_release_context`(공유 술어) — 래퍼가 그 블록을 사본으로 들고 있었으므로 **25 줄을 지우고**
+  그 술어를 부른다. D-6 이 요구하는 꼴이다.
+- `tools/duplication-ratchet.py`(중복 래칫, 이제 `one-command-check` 안에서 돈다) — 셸 축 5→9 ·
+  Kotlin test CPD adapters 160→162 에서 붉었다. **한도를 올리지 않고** 뽑았다(계약 갱신 ③).
+  재실측: 셸 **5/5** · adapters **160/160** · app **132/132** · 나머지 축 전부 한도 그대로.
+
+**CPD 축을 낡은 리포트로 재면 틀린다** — 그 축의 입력이 앞선 `check` 가 남긴 `*-observed.xml` 이라
+병합 전 리포트로는 app 이 132 대신 165 로 보였다. `--rerun-tasks` 로 다시 낸 뒤 재었다.
+
+**전건이 또 하나를 가리켰다**: 빌더를 뽑은 뒤 세 test 의 import 24 줄이 본문에서 쓰이지 않게 됐고
+`:adapters:unusedImportGate` 가 그 전부를 이름으로 가리켰다 — 표적 실행으로는 보이지 않는 자리다
+(그 게이트는 모듈 전체를 본다).
+
+**병합 트리의 전건은 두 run 이고, 셋 다 실행됐다.** 첫 run 은 `unusedImportGate` **하나만** 붉었고
+(test 실패 0) `:app:test`·`:adapters:test`·`:workflow:test` 가 **모두 실행**됐다. 그 뒤 바뀐 것은
+adapters test 둘(import)과 evidence 둘이므로, 마지막 run 에서 `:adapters:test` 가 **다시 실행**되고
+app·workflow 는 입력 무변경으로 `UP-TO-DATE` 다 — 즉 **세 test task 가 모두 지금 트리의 입력으로
+실행된 결과**다. 마지막 run: 종료 코드 **0** · ` FAILED$` **0**.
+
+## 8. clean-tree 게이트
 
 ```bash
 git status --porcelain -- <in_scope 산출물 경로를 개별 인자로>     # 빈 출력
@@ -139,7 +176,7 @@ git status --porcelain -- reports/evidence/m16/16b/                # 양성 대�
 산출물 경로는 빈 출력이고, **같은 술어**를 변경이 있는 경로에 걸면 세 줄이 난다 — 그 한 쌍이 「빈
 출력이 술어의 침묵이 아니라 사실」임을 세운다(파괴적 절삭을 쓰지 않는다).
 
-## 8. 누출 어휘
+## 9. 누출 어휘
 
 ```bash
 command grep -ciE -f config/quality/leak-patterns.txt reports/evidence/m16/16b/*.md
