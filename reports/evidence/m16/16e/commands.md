@@ -3,7 +3,7 @@
 base: `fbce377417bb2d690c2cd6c4548ebf445c561507`(main, PR #231 머지 커밋)
 병합해 들인 main **둘**(팀장 지시, 고정 SHA): `9099ab64dc1d61c6701bd98493b7756f501cca8d`(PR #230) ·
 `9f154069d5338d1af4c175a90323a6d725cbb491`(PR #228 · 17B) — **rollback 복원 원천은 뒤엣것**이다
-head: `31a706771e5c809b9d51068cfa7c9f104d97b44b` — **마지막 산출물 커밋**(17B 병합). evidence 커밋은
+head: `bed5dce57fb98ce51f0da74c4eb7c8e19e50240a` — **마지막 산출물 커밋**(수정 r2). evidence 커밋은
 구조상 그 뒤에 온다. **acceptance 의 정본은 PR head 의 CI 다.**
 
 ## acceptance — 병합된 트리에서
@@ -202,6 +202,26 @@ CI 로 들인** 자리를 잰다(앞 판에서는 그 둘의 증인이 CI 밖이
 
 **vr L-1·L-4 는 r1 에서 이미 닫혔다** — 값 꼴 축은 리터럴 **등식** 단언으로(처방보다 좁다: 끄는 길이
 PR 이므로 `false` 도 받지 않는다) · 고정 키 목록의 CI 증인은 S-27b 의 `_prod_config_surface_ok` 호출로.
+
+### 통합 재리뷰 r2 — 전제를 코드로 확인하고 문면 셋을 고쳤다(medium 1 · low 3 · 코드 결함 0)
+
+블로커는 **문장 하나**였다: 「기록을 당장 멈추는 것은 서비스를 내리는 쪽이다」. **거짓이다.**
+
+| 확인한 사실(코드로 끝까지) | 결과 |
+|---|---|
+| `ShadowRecordingMlAnalysis.runShadow` | `probe` 가 **값으로 돌아온 결말 전부**에 `writeRecord` 를 부른다 — 결말별 분기가 없고 소진 `when` 이 `PredictionUnavailable` 을 센다(던진 예외만 `probeFailed` 로 빠진다) |
+| `PricePathStage.evaluate` | **표본 조회를 먼저** 하고 `Supplied` 일 때만 예측으로 간다 |
+| 자리 | 조회·쓰기가 평가 run 과 **같은 DataSource** 다(`MlShadowAssembly` 가 하나를 둘에 넘긴다) |
+
+→ `stop ml-serving` 이 멈추는 것은 **예측 호출뿐**이고 후보마다 표본 조회 한 번 + 행 쓰기 한 건이
+남는다. 그 문장을 셋에서 고쳤다(scope.md D-1 · compose 주석 · runbook §16) — 긴급 스위치 부재의
+근거는 **첫째 하나**만 남기고, **남는 긴급 시나리오는 판정이 아니라 run 비용**이며 처방은 **PR + 새
+release** 임을 §16 에 적었다(host 에서 compose 를 고쳐 올리는 길은 §3 의 트리 요구 때문에 없다).
+R-2(선행 걸음의 트리)·R-3(다음 반입이 다시 띄운다)도 각 한 구절. R-1(b)·R-4 는 넘김(제한 13·14).
+
+**그 커밋의 거동 0 을 쟀다**: compose 변경은 **주석뿐**(비주석 줄 변경 **0**)이고 해석된 운영 설정이
+**바이트 동일**이다(같은 자리값 env 로 양쪽 `config --format json` → `cmp` 동일). 그래서 이 커밋은
+게이트 축을 움직이지 않는다 — 그래도 가드·S-27·S-27b 를 다시 돌려 초록을 확인했다.
 **vr L-3**(「서빙 부재」 증인 이름)은 세 자리를 고쳤다 — `ShadowCommitRunCarriageTest` 는 seed 에
 기초금액이 없어 예측 호출에 닿지 않는다(그 test 의 KDoc). 실제 덮개는 `ShadowRecordingMlAnalysisTest`
 의 미가용·던짐 결말 반환 동일 + gateway transport 실패 매핑의 조합이다.

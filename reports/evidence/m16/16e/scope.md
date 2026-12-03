@@ -4,7 +4,7 @@
 milestone: M16
 slice: 16e-serving-startup
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: 31a706771e5c809b9d51068cfa7c9f104d97b44b   # 마지막 산출물 커밋(17B 병합 · evidence 는 그 뒤)
+head_sha: bed5dce57fb98ce51f0da74c4eb7c8e19e50240a   # 마지막 산출물 커밋(수정 r2 · evidence 는 그 뒤)
 merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d, 9f154069d5338d1af4c175a90323a6d725cbb491   # PR #230 · PR #228(17B) — 둘 다 수정 라운드에서 들였다(rollback 원천은 **뒤엣것**)
 in_scope:
   - docker/compose.prod.yaml          # ml-serving 을 테스트 단계 기본 기동으로 · app 의 shadow 설정
@@ -57,9 +57,16 @@ app 의 shadow 설정이 꺼져 있다.
   걷은 사유 셋: ⓐ 배선 조건이 `havingValue = "true"` 하나라 **오타 한 자가 조용한 꺼짐**이다(주소를 리터럴로
   둔 D-8 의 논거가 켜기에도 선다) ⓑ 키가 늘면 운영자의 운영 env 편집이 **반입의 선행 걸음**이 된다 ⓒ 그 키는
   **그것을 모르는 이전 release 로의 되돌림을 preflight 에서 막는다**(재현: 18키 템플릿의 트리에서
-  `prod-env-keys-check --env-file` 이 `rc=1 · env 파일 에만: …`). **긴급 스위치가 필요 없는 사유**는 shadow
-  자신의 성질이다 — 판정·알림·화면에 들어가지 않고(16C D-16C-1) 서빙이 죽어 있어도 평가 run 은 `--no-deps`
-  로 서므로 급히 꺼야 하는 거동이 없다. 기록을 당장 멈추는 것은 서비스를 내리는 쪽이다(runbook §16).
+  `prod-env-keys-check --env-file` 이 `rc=1 · env 파일 에만: …`). **긴급 스위치가 필요 없는 사유는 하나다** —
+  판정·알림·화면에 들어가지 않으므로(16C D-16C-1) 급히 꺼야 하는 **판정** 거동이 없다. 서빙이 죽어 있어도
+  평가 run 은 `--no-deps` 로 선다.
+  **둘째 근거로 적었던 「기록을 당장 멈추는 것은 서비스를 내리는 쪽이다」는 거짓이라 걷었다**(r2 R-1 ·
+  코드로 확인): `runShadow` 는 `probe` 가 **값으로 돌아온 결말 전부**에 `writeRecord` 를 부르고(결말별
+  분기가 없다 · `PredictionUnavailable` 도 그 축이다), `PricePathStage.evaluate` 는 **표본 조회를 먼저**
+  한다. 그래서 `stop ml-serving` 이 멈추는 것은 **예측 호출뿐**이고 후보마다 표본 조회 한 번과 행 쓰기
+  한 건은 그대로 남는다(둘 다 평가 run 과 **같은 DataSource**). 그 몫까지 멈추는 길은 PR + 새 release
+  이고, 그 시나리오(평가 run 의 비용·DB 부하)와 처방을 runbook §16 이 적는다. 그 run 하나만 끄는
+  코드 처방 후보는 `OPEN-16E-SHADOW-KILL-SWITCH` 로 등재했다(이 slice 범위 밖 — 새 기능이다).
   그 리터럴이 `true` 인지는 해석된 compose 에서 가드가 단언한다.
 - **D-2 ml-serving 이 죽어 있어도 평가는 선다.** app 이 ml-serving 의 준비를 **기다리다 못 뜨는** 꼴을 만들지
   않는다(`depends_on` 의 조건을 그에 맞춰 고른다 — shadow 는 기록 축이라 서빙 부재가 평가 run 을 실패시키면
@@ -183,6 +190,26 @@ app 의 shadow 설정이 꺼져 있다.
     「같은 수를 리터럴로 박는 변이」가 통과하던 것을 **출하값과 다른 상한의 정책으로 같은 단언을 하나
     더** 두어 잡는다(변이 ⑦: 그 둘째 단언만 붉다).
 12. **`ML_ENGINE_CODE_VERSION`**(위 3) — 같은 성질로 넘긴다. 운영 단계 전환 때 함께 정한다.
+
+### 수정 r2 가 **넘긴** 것(팀장 결정 — 등재만)
+
+13. **shadow 를 그 run 하나만 끄는 길이 없다**(r2 R-1 (b)) — `OPEN-16E-SHADOW-KILL-SWITCH` 로
+    capability-map 에 등재했다. 처방 후보는 평가 래퍼가 Spring 인자로 덮는 한 줄이고, 그것은 **새
+    기능**이라 이 slice 범위 밖이다. 지금의 처방은 PR + 새 release 이고 runbook §16 이 그 사실과
+    남는 몫(표본 조회·행 쓰기)을 적는다.
+14. **`_prod_health_verdict` 가 `ps` JSON 판독 실패를 단언 실패(1)로 접는다**(r2 R-4). 그 자리의
+    규약은 「판정 불가(2)」다(그 위의 `compose ps` 실패는 실제로 `_die … 2`). 술어가 2 를 낼 수
+    없으므로 처방은 호출자 쪽에서 가르는 것이다 — **붉는 방향**이라 넘긴다.
+15. **`prod-health.sh` 의 판정 자리에 CI 증인이 없다**(vr r2 L-r2-1). 그 파일이 source 뒤 두 배열을
+    덮어쓰면 운영 health 가 app 장애를 보고로 강등하는데 S-27b·S-27d 둘 다 초록이다(verifier 실측).
+    가드는 `prod-env.sh` 의 배열·술어만 재고 그 스크립트의 apply 경로는 재지 않는다 — 제한 2 와 같은
+    축이다. 처방 후보는 그 스크립트를 가짜 `ps` 로 컨테이너 절까지 돌리는 음성 한 줄.
+16. **운반 등식이 bind 의 host 부분과 `network_mode` 를 보지 않는다**(vr r2 L-r2-2).
+    `ML_ENGINE_BIND=127.0.0.1:50051` 이나 `network_mode: none` 은 S-27b 초록인데 운영에서는 조용한
+    전량 미가용이다(verifier 실측). 처방은 두 줄(bind host ∈ {`0.0.0.0`,`::`} · `network_mode` 부재).
+17. **임베딩 정책 `source` 문자열이 wire 에 실리는데 그것을 잠그는 test 가 없다**(vr r2 L-r2-3 ·
+    기존 부채). 이 slice 가 한 번 바꿨고 CI 가 초록이었다 — r1 에서 base 와 **바이트로 같게**
+    되돌렸지만 그 축의 잠금은 여전히 없다.
 
 ## rollback
 
