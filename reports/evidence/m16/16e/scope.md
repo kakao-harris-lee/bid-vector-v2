@@ -4,7 +4,8 @@
 milestone: M16
 slice: 16e-serving-startup
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: 48361c311a3c5fe8732fc2275cd5019aa2558e90   # 마지막 산출물 커밋(evidence 커밋은 그 뒤)
+head_sha: 6ae15301530e98ea8ede29398446afce82e49716   # 마지막 산출물 커밋(병합 적응 · evidence 는 그 뒤)
+merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d   # PR #230 머지 커밋 — 수정 라운드에서 들였다(rollback 원천)
 in_scope:
   - docker/compose.prod.yaml          # ml-serving 을 테스트 단계 기본 기동으로 · app 의 shadow 설정
   - docker/prod.env.template          # 새 키(있다면)
@@ -150,6 +151,10 @@ profile 뒤에 있다」 → 「운영 compose 에 선언된 profile 이 0 이�
 **새 test 클래스 하나를 등재했다** — `bidvector.adapters.ml.MlCallPolicyDeadlineWireTest` 를
 `config/quality/gate-tests.properties` 에 **만드는 커밋에서** 함께 넣었다(`MlGateRegistrationTest` 가
 그 등재를 소스 스캔과 대조한다).
+
+**main `9099ab64d`(PR #230)을 들였고 그것이 새 test 의 자리를 바꿨다**(팀장 지시) — 그 PR 이 뽑은
+`InProcessGrpcServer`·`BidPredictionServicers.kt` 를 쓰도록 고쳤다. 수치와 사유는 `commands.md`
+「main 병합」 절(중복 래칫 `adapters 165/160` → `160/160`).
 
 **runbook 경로 줄 래칫을 갱신했다** — `config/quality/runbook-prod-path-lines.txt` 에 여섯 줄. 그 과정에서
 이 래칫의 **수집 사각 하나**를 실측했다: 인용(`>`) 접두가 붙은 코드 블록 줄은 모이지 않는다. 그래서
