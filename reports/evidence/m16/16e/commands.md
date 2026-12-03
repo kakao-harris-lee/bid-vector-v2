@@ -11,7 +11,7 @@ head: `6ae15301530e98ea8ede29398446afce82e49716` — **마지막 산출물 커�
 |---|---|
 | `./gradlew --no-daemon check --continue` | **BUILD SUCCESSFUL in 45m 22s** · ` FAILED$` 계수 0 |
 | CI `container` job step 전건 | **25 step 전부 rc=0** |
-| `./tools/prod-guards-check.sh` | 통과 1338 · 어긋남 0 |
+| `./tools/prod-guards-check.sh` | 통과 **1364** · 어긋남 0(r1 이 26 개를 더했다) |
 | `./tools/one-command-check.sh` | **rc=0** · **28 단계** 전부(#230 이 중복 래칫을 그 안에 넣어 27→28) · 여정 33(flaky 0 · spec 10/10) |
 
 같은 넷을 **병합 전 트리에서도** 돌렸고 수는 같았다(이미지 크기 하나만 달라졌다 — 아래). `--continue`
@@ -66,9 +66,9 @@ job 의 `env:` 블록 · `$GITHUB_ENV`/`$GITHUB_PATH` · `$RUNNER_TEMP`. `BIDVEC
 | S-22d · e · e2 · e3 취약점 넷 | rc=0 — ml-serving 차단후보 0 · allowlist 등재 0 · 미등재 0 |
 | S-23 로컬 기동 수렴 · S-23b 컨테이너 스모크 | rc=0 — app·ml-serving·postgres 셋 다 `(healthy)` · 「수집 시작 줄 0」까지 |
 | S-23c 리허설 · S-24 실서버 · S-25 정리 · S-26 패키징 스모크 | rc=0 |
-| S-27 키 집합 등식 | rc=0 — **키 19개**(템플릿 == compose 세 파일) |
-| S-27b 운영 compose 구조 | rc=0 — environment 항목 **26** · 값 없는 통과 키 0 |
-| S-27c host nginx · S-27d 가드(1338/0) · S-27e 경보(87건) | rc=0 |
+| S-27 키 집합 등식 | rc=0 — **키 18개**(템플릿 == compose 세 파일 · base 와 같다) |
+| S-27b 운영 compose 구조 | rc=0 — environment 항목 **26** · 값 없는 통과 키 0 · **설정 통로 등식**과 **두 집합의 합집합 등식**(r1 에 들였다) |
+| S-27c host nginx · S-27d 가드(1364/0) · S-27e 경보(87건) | rc=0 |
 
 **S-27d 의 첫 줄은 돌리지 않았다** — 그 step 은 `sudo install -d … /run/lock/bidvector-v2` 로 시작하고
 이 레인에 `sudo` 가 없다. 그 자리가 **이미 그 step 이 만들려는 모양**임을 `stat` 으로 실측하고(소유자·
@@ -112,11 +112,11 @@ exit 2 로 서므로 이 갈음이 판정을 무르게 하지 않는다. **S-22f
 
 ## 측정하지 못한 축 둘
 
-1. `BIDVECTOR_PROD_SERVICE_ENV_KEYS` 는 래퍼 여섯(반입·평가 커밋·수집·승격·훑기)의 전제인데 **CI 에 그
-   축이 없다** — `prod-guards-check.sh` 의 fixture 가 **같은 배열에서** 만들어진다(실측: 위 넷째 변이를
-   넣은 채 그 검사가 **통과 1338 · 어긋남 0**). 그래서 그 등식을 **해석된 운영 compose 에 직접** 재서
-   위 표에 넣었다(저장소에 자기 검사 하네스를 더하지 않는다 — 레인 밖 임시 스크립트로 쟀다).
-   운영 증인은 첫 반입의 preflight 다.
+1. ~~`BIDVECTOR_PROD_SERVICE_ENV_KEYS` 의 증인이 CI 밖이다~~ — **수정 r1 에서 닫았다.** 그 등식과 값
+   꼴 술어 둘을 **S-27b** 로 들였다(그 검사는 해석된 운영 compose 를 이미 손에 들고 있다). 변이 ①②
+   가 양쪽을 잰다. `prod-guards-check.sh` 의 fixture 가 같은 배열에서 만들어져 그 검사만으로는
+   초록인 것은 그대로다(실측: 변이 ② 를 넣은 채 그 검사가 **통과 1338 · 어긋남 0** — 이 사실이 자리를
+   S-27b 로 옮긴 사유다).
 2. `tools/prod-health.sh` 의 기동 서비스 집합 등식은 **도는 운영 스택**이 있어야 재어진다. 이 레인은
    운영 컨테이너에 손대지 않으므로 그 증인도 첫 반입의 사후 확인이다.
 
@@ -124,14 +124,35 @@ exit 2 로 서므로 이 갈음이 판정을 무르게 하지 않는다. **S-22f
 
 | 기준(계약) | 증인 | 결과 |
 |---|---|---|
-| D-1 기본값 「켜짐」 | S-27b(서비스 집합·선언 profile 0) · S-27(키 19) · S-27b(env 항목 26) | 초록 |
-| D-1 끄는 길은 env 키 하나 | 그 키가 템플릿 ↔ compose ↔ 고정 목록 세 자리에 있다(S-27 · 넷째 변이) | 초록 |
+| D-1 기본값 「켜짐」 | S-27b(서비스 집합 · 선언 profile 0 · **켜기 리터럴 == true**) · S-27(키 **18**) · S-27b(env 항목 26) | 초록 |
+| D-1 끄는 길은 **PR** 이다 | 운영 env 파일에 그 키가 **없다**(템플릿 18 == base) · 그 리터럴을 바꾸면 S-27b 가 붉다(r1 변이 ①) | 초록 |
 | D-2 서빙이 죽어도 평가는 선다 | 구조(`run --rm --no-deps`) · 거동(16C `ShadowCommitRunCarriageTest` — 새로 짓지 않았다) | 초록 |
+| D-10 기록 축이 반입 수용을 막지 않는다 | `_prod_health_verdict` 전수 가드 · 반입 계획 줄 argv 등식 · r1 변이 ③④ | 초록 |
 | D-3 `libgomp1` + 실 import 게이트 | S-22a · 변이 둘 · 크기 87% · 차단후보 0 | 초록 |
-| D-4 값 **무변경**, 표지만 | `MlCallPolicyDataTest` 의 값 7칸 단언이 **편집 없이** 초록 | 초록 |
+| D-4 값 **무변경**, 표지만 | `MlCallPolicyDataTest` 의 값 7칸 단언이 **편집 없이** 초록 · 두 정책의 `source` 가 base 와 바이트로 같다(r1 — 임베딩 쪽을 되돌렸다) | 초록 |
 | D-4 ⓑ 값이 wire 에 닿는다 | `MlCallPolicyDeadlineWireTest`(양성 + 같은 클래스의 음성 대조) · 다섯째 변이 | 초록 |
 | D-4 ⓒ OPEN 둘의 처분 | capability-map 두 행(닫지 않았다 · 하나는 미등재였고 함께 들였다) | 갱신 |
-| D-5 키 집합 등식 | S-27 | 초록 |
+| D-5 키 집합 등식 | S-27(키 18) + **S-27b 의 설정 통로 등식**(r1 에 들였다) | 초록 |
+
+## 수정 라운드 1 — 재현과 변이
+
+리뷰 둘의 지적 전제를 **고치기 전에 재현**했다.
+
+| 전제 | 재현 |
+|---|---|
+| 새 env 키가 이전 release 로의 되돌림을 막는다(sr F-2) | 그 키를 가진 env 파일 + **18키 템플릿의 트리**에서 `prod-env-keys-check --env-file` → `rc=1 · env 파일 에만: BIDVECTOR_APP_ML_SHADOW_ENABLED`. 되돌림은 `exec prod-deploy.sh` 이고 그 preflight 가 이 검사를 지난다 |
+| 반입이 기록 축을 기다리고 실패로 읽는다(sr F-1 · cr M-2) | `prod-deploy.sh` 의 `up -d --wait`(목록 없음) → `_deploy_failed` → `current`·`pending` 이 **그 뒤 줄**에서만 옮겨진다(코드로 확인) |
+| 임베딩 정책의 `source` 가 wire 로 나간다(cr M-1) | `resolveMlCallPolicy` → `versionLabel` → `mapEmbedRequest` → `setDeadlinePolicyVersion` (코드로 끝까지) |
+
+| r1 변이 | 재는 게이트 | 결과 |
+|---|---|---|
+| ① 켜기 리터럴 `true` → `false` | S-27b · 반입 preflight 술어 | **FAIL/1** + 「조용히 꺼진 채 뜬다」 사유 |
+| ② 고정 env 키 목록에서 shadow 키 뺌 | S-27b(r1 에 들인 설정 통로 등식) | **FAIL** + 「더해짐[…]」 |
+| ③ `up --wait` 에서 막는 집합 목록 제거(앞 판의 꼴) | `prod-guards-check.sh` | **어긋남 2**(argv 등식 + 「목록 없이 불리지 않는다」) |
+| ④ ml-serving 을 막는 집합으로 옮김 | 같은 검사 | **어긋남 9**(기록 축 두 갈래가 막기 시작 · 보고 줄 소실 · 배열 성분 단언) |
+
+③④ 가 이 라운드의 하중을 잡는다 — 「기록 축만 붉을 때 반입이 계속되는가」. ①② 는 r1 이 **게이트를
+CI 로 들인** 자리를 잰다(앞 판에서는 그 둘의 증인이 CI 밖이었다 — 알려진 제한 1 이 그래서 닫혔다).
 
 ## 장비 전제
 
