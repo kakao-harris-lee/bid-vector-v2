@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from enum import StrEnum
@@ -248,46 +249,36 @@ def _parse_settlement_row(line: str) -> RawSettlementRow | None:
         return None
 
 
+def _parse_jsonl_rows[RowT](
+    data: bytes, label: str, parse: Callable[[str], RowT | None]
+) -> tuple[RowT, ...] | DatasetRejected:
+    try:
+        text = data.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        return DatasetRejected(DatasetRejectionReason.UNREADABLE, f"{label}: {exc}")
+    rows: list[RowT] = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if not stripped:
+            continue
+        parsed = parse(stripped)
+        if parsed is None:
+            return DatasetRejected(
+                DatasetRejectionReason.UNREADABLE,
+                f"{label}: 파싱 실패한 행 — {stripped[:80]!r}",
+            )
+        rows.append(parsed)
+    return tuple(rows)
+
+
 def _parse_settlements(
     settlements_bytes: bytes,
 ) -> tuple[RawSettlementRow, ...] | DatasetRejected:
-    try:
-        text = settlements_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        return DatasetRejected(DatasetRejectionReason.UNREADABLE, f"settlements: {exc}")
-    rows: list[RawSettlementRow] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        parsed = _parse_settlement_row(stripped)
-        if parsed is None:
-            return DatasetRejected(
-                DatasetRejectionReason.UNREADABLE,
-                f"settlements: 파싱 실패한 행 — {stripped[:80]!r}",
-            )
-        rows.append(parsed)
-    return tuple(rows)
+    return _parse_jsonl_rows(settlements_bytes, "settlements", _parse_settlement_row)
 
 
 def _parse_rows(rows_bytes: bytes) -> tuple[RawTrainingRow, ...] | DatasetRejected:
-    try:
-        text = rows_bytes.decode("utf-8")
-    except UnicodeDecodeError as exc:
-        return DatasetRejected(DatasetRejectionReason.UNREADABLE, f"rows: {exc}")
-    rows: list[RawTrainingRow] = []
-    for line in text.splitlines():
-        stripped = line.strip()
-        if not stripped:
-            continue
-        parsed = _parse_row(stripped)
-        if parsed is None:
-            return DatasetRejected(
-                DatasetRejectionReason.UNREADABLE,
-                f"rows: 파싱 실패한 행 — {stripped[:80]!r}",
-            )
-        rows.append(parsed)
-    return tuple(rows)
+    return _parse_jsonl_rows(rows_bytes, "rows", _parse_row)
 
 
 def _load_settlements(
