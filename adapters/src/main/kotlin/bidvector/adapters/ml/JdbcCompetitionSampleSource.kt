@@ -1,7 +1,6 @@
 package bidvector.adapters.ml
 
 import bidvector.decision.MlUnavailableReason
-import bidvector.decision.ProvenancePolicyData
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
@@ -9,16 +8,14 @@ import bidvector.procurement.NoticeReader
 import bidvector.procurement.OpeningResult
 import bidvector.procurement.OpeningResultReader
 import bidvector.sharedkernel.NoticeRound
-import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.CompetitionSamplePort
 import bidvector.workflow.evaluation.CompetitionSampleQuery
 import bidvector.workflow.evaluation.CompetitionSampleSupply
-import bidvector.workflow.evaluation.SAMPLE_ELIGIBILITY_POLICY
-import bidvector.workflow.evaluation.SAMPLE_PROVENANCE_POLICY
 import bidvector.workflow.evaluation.SampleEligibilityOutcome
-import bidvector.workflow.evaluation.SampleEligibilityPolicyData
 import bidvector.workflow.evaluation.SampleExclusionReason
 import bidvector.workflow.evaluation.judgeEligibility
+import bidvector.workflow.evaluation.resolvedSampleEligibilityPolicy
+import bidvector.workflow.evaluation.resolvedSampleProvenancePolicy
 import bidvector.workflow.prediction.CompetitionSample
 import java.sql.PreparedStatement
 import java.sql.SQLException
@@ -87,8 +84,8 @@ class JdbcCompetitionSampleSource(
      */
     private fun aggregate(ids: List<NoticeId>): CompetitionSampleSupply {
         val referenceDate = LocalDate.now(clock)
-        val eligibilityPolicy = resolveEligibilityPolicy(referenceDate)
-        val provenancePolicy = resolveProvenancePolicy(referenceDate)
+        val eligibilityPolicy = resolvedSampleEligibilityPolicy(referenceDate)
+        val provenancePolicy = resolvedSampleProvenancePolicy(referenceDate)
         val samples = mutableListOf<CompetitionSample>()
         val excluded = mutableMapOf<SampleExclusionReason, Int>()
         for (id in ids) {
@@ -125,35 +122,6 @@ class JdbcCompetitionSampleSource(
     private fun candidatePair(id: NoticeId): Pair<Notice, OpeningResult>? =
         noticeRepository.find(id)?.let { notice ->
             openingResultRepository.find(id)?.let { opening -> notice to opening }
-        }
-
-    /**
-     * `Initial` 한 entry뿐이라 항상 resolve되지만, `resolve(referenceDate)`를 쓴다
-     * — `.single()`은 entry가 하나 더 붙는 순간(policy-values.md가 예고한 5C/5E
-     * 갱신) `IllegalArgumentException`을 던지고 `catch(SQLException)`가 못 잡는다.
-     * `error()`는 배선 방어다.
-     */
-    private fun resolveEligibilityPolicy(referenceDate: LocalDate): SampleEligibilityPolicyData =
-        when (val resolution = SAMPLE_ELIGIBILITY_POLICY.resolve(referenceDate)) {
-            is Resolution.Resolved -> {
-                resolution.value
-            }
-
-            is Resolution.NotApplicable -> {
-                error("SAMPLE_ELIGIBILITY_POLICY 가 $referenceDate 에 적용되지 않는다: ${resolution.reason}")
-            }
-        }
-
-    /** `SAMPLE_PROVENANCE_POLICY`는 `Initial` 한 entry뿐이라 항상 resolve된다 — `error()`는 배선 방어다. */
-    private fun resolveProvenancePolicy(referenceDate: LocalDate): Resolution.Resolved<ProvenancePolicyData> =
-        when (val resolution = SAMPLE_PROVENANCE_POLICY.resolve(referenceDate)) {
-            is Resolution.Resolved -> {
-                resolution
-            }
-
-            is Resolution.NotApplicable -> {
-                error("SAMPLE_PROVENANCE_POLICY 가 $referenceDate 에 적용되지 않는다: ${resolution.reason}")
-            }
         }
 
     private fun candidateIds(query: CompetitionSampleQuery): List<NoticeId> =
