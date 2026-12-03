@@ -23,7 +23,7 @@ private val EXPECTED_FIELDS =
             "divisionNoticesGoods divisionCodedGoods divisionNoticesService divisionCodedService " +
             "divisionNoticesConstruction divisionCodedConstruction " +
             "divisionNoticesForeign divisionCodedForeign divisionNoticesUnknown divisionCodedUnknown " +
-            "openingWeeks openingWeekLargest openingWeekQualifying " +
+            "openingWeeks openingWeekCandidates openingWeekLargest openingWeekQualifying " +
             "gateMinWindowRows gateMinWindowCount gateRemaining gateEstimatedPass"
     ).split(" ").toSet()
 
@@ -52,7 +52,10 @@ class SampleGaugeLinesTest {
             weekSizes = mapOf(week1 to 13, week2 to 17),
             divisionNotices = mapOf(DivisionAxis.CONSTRUCTION to 19, DivisionAxis.SERVICE to 4),
             divisionWithCategoryCode = mapOf(DivisionAxis.SERVICE to 1),
-            threshold = SampleGateThreshold(minWindowRows = 15, minWindowCount = 2),
+            // 두 주 **둘 다** 관문 후보가 되게 이력을 앞에 둔다 — 이 test 가 재는 것은 칸 배선이고,
+            // 이력 규칙 자체는 `SampleGaugeTest` 가 잰다.
+            earliestOpenedOn = LocalDate.of(2026, 10, 1),
+            threshold = SampleGateThreshold(minWindowRows = 15, minWindowCount = 2, windowDays = 7, embargoDays = 7),
         )
 
     @Test
@@ -68,7 +71,7 @@ class SampleGaugeLinesTest {
             "divisionNoticesConstruction=19 divisionCodedConstruction=0 " +
             "divisionNoticesForeign=0 divisionCodedForeign=0 " +
             "divisionNoticesUnknown=0 divisionCodedUnknown=0 " +
-            "openingWeeks=2 openingWeekLargest=17 openingWeekQualifying=1 " +
+            "openingWeeks=2 openingWeekCandidates=2 openingWeekLargest=17 openingWeekQualifying=1 " +
             "gateMinWindowRows=15 gateMinWindowCount=2 gateRemaining=2 gateEstimatedPass=false"
     }
 
@@ -85,6 +88,46 @@ class SampleGaugeLinesTest {
         fields.toSet() shouldBe EXPECTED_FIELDS
     }
 
+    /**
+     * **척도가 고정이다**(cr L-2). `Rate` 는 생성에서 `stripTrailingZeros()` 를 걸어 1/2 을 `0.5`,
+     * 전부 통과를 `1` 로 만든다 — 그 꼴이 나가면 17K 가 기대하는 자리 수가 날마다 바뀐다. 후행 0 이
+     * 생기는 두 사례를 여기서 잠근다(5/23 사례만으로는 그 경로를 비껴간다).
+     */
+    @Test
+    fun `통과율 칸은 늘 소수 네 자리다 — 후행 0 이 깎이지 않는다`() {
+        rateFieldOf(eligible = 1, excludedCount = 1) shouldBe "0.5000"
+        rateFieldOf(eligible = 3, excludedCount = 0) shouldBe "1.0000"
+        rateFieldOf(eligible = 0, excludedCount = 4) shouldBe "0.0000"
+    }
+
+    private fun rateFieldOf(
+        eligible: Int,
+        excludedCount: Int,
+    ): String {
+        val counts =
+            SampleGaugeCounts(
+                promotedRows = eligible + excludedCount,
+                noticeAbsent = 0,
+                openingVanished = 0,
+                eligible = eligible,
+                excluded =
+                    if (excludedCount ==
+                        0
+                    ) {
+                        emptyMap()
+                    } else {
+                        mapOf(SampleExclusionReason.RANK_ONE_RATE_MISSING to excludedCount)
+                    },
+                weekSizes = if (eligible == 0) emptyMap() else mapOf(week1 to eligible),
+                divisionNotices = emptyMap(),
+                divisionWithCategoryCode = emptyMap(),
+                earliestOpenedOn = if (eligible == 0) null else LocalDate.of(2026, 10, 1),
+                threshold =
+                    SampleGateThreshold(minWindowRows = 483, minWindowCount = 3, windowDays = 7, embargoDays = 7),
+            )
+        return gaugeFinishedLine(counts).substringAfter(" eligibleRate=").substringBefore(" ")
+    }
+
     /** 분모가 0 이면 수를 지어내지 않는다 — 0 으로 적으면 「표본 없음」과 「전부 탈락」이 같은 값이다. */
     @Test
     fun `표본이 하나도 없으면 통과율 칸은 unmeasurable 이다`() {
@@ -98,7 +141,9 @@ class SampleGaugeLinesTest {
                 weekSizes = emptyMap(),
                 divisionNotices = emptyMap(),
                 divisionWithCategoryCode = emptyMap(),
-                threshold = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3),
+                earliestOpenedOn = null,
+                threshold =
+                    SampleGateThreshold(minWindowRows = 483, minWindowCount = 3, windowDays = 7, embargoDays = 7),
             )
 
         val line = gaugeFinishedLine(empty)
@@ -113,10 +158,11 @@ class SampleGaugeLinesTest {
         val counts = distinctCounts()
 
         thresholdLine(counts.threshold) shouldBe "sample-gauge threshold minWindowRows=15 minWindowCount=2"
+        // **한쪽은 리터럴이다**(cr L-5) — 산출물을 기대값으로 쓰면 표기 변이가 이 줄에서 보이지 않는다.
         weekLines(counts) shouldBe
             listOf(
-                "sample-gauge week ${week1.label} eligible=13",
-                "sample-gauge week ${week2.label} eligible=17",
+                "sample-gauge week 2026-W45 eligible=13",
+                "sample-gauge week 2026-W46 eligible=17",
             )
         divisionLines(counts) shouldBe
             listOf(

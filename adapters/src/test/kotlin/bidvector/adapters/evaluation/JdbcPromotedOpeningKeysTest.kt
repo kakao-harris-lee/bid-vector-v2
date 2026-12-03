@@ -16,6 +16,7 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.sql.Connection
+import java.sql.PreparedStatement
 import java.time.Instant
 import javax.sql.DataSource
 
@@ -71,7 +72,10 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
 
         JdbcPromotedOpeningKeys(RecordingDataSource(dataSource(), calls), fetchSize = 7).forEach { }
 
-        calls shouldBe listOf("autoCommit=false", "readOnly=true", "rollback")
+        // **`fetchSize` 도 센다**(vr F2). 앞 판은 연결의 두 설정만 기록해 `fetchSize = 0` 변이가
+        // 초록이었다 — 결과 집합은 드라이버가 전 행을 당겨도 같다. 커서가 서는 조건은 **둘**이고
+        // 그 둘이 한 목록에 선 뒤에야 D-15 가 주석의 주장이 아니다.
+        calls shouldBe listOf("autoCommit=false", "readOnly=true", "fetchSize=7", "rollback")
     }
 
     private fun scan(fetchSize: Int): List<NoticeId> {
@@ -123,6 +127,9 @@ private class RecordingConnection(
     private val delegate: Connection,
     private val calls: MutableList<String>,
 ) : Connection by delegate {
+    override fun prepareStatement(sql: String): PreparedStatement =
+        RecordingPreparedStatement(delegate.prepareStatement(sql), calls)
+
     override fun setAutoCommit(autoCommit: Boolean) {
         calls += "autoCommit=$autoCommit"
         delegate.autoCommit = autoCommit
@@ -136,5 +143,16 @@ private class RecordingConnection(
     override fun rollback() {
         calls += "rollback"
         delegate.rollback()
+    }
+}
+
+/** statement 의 커서 크기만 기록한다 — 나머지는 위임한다(vr F2 가 가리킨 빈 자리다). */
+private class RecordingPreparedStatement(
+    private val delegate: PreparedStatement,
+    private val calls: MutableList<String>,
+) : PreparedStatement by delegate {
+    override fun setFetchSize(rows: Int) {
+        calls += "fetchSize=$rows"
+        delegate.fetchSize = rows
     }
 }

@@ -31,8 +31,8 @@ data class SampleGaugeProperties(
  *
  * **종료 코드(D-4)**: `0` 은 **쟀다**이고 관문 미달도 0 이다 — 관문 통과는 코드가 아니라 출력 칸
  * (`gateEstimatedPass`)으로 알린다. unit 이 「통과」를 실패로 읽지 않게 하는 것이 그 결정의 이유다.
- * 문턱을 읽지 못하면(fail-closed) 형제 러너와 같은 실패 경로로 간다 — 사유 토큰을 한 줄 남기고
- * [CollectionRunFailedException] 으로 끝난다(`1`).
+ * 문턱을 읽지 못하면(fail-closed) 사유 토큰을 한 줄 남기고 **종료 코드 `1`**([SampleGaugeExitCode.FAILED])
+ * 로 끝난다 — 예외를 올리지 않는다(사유는 `fail()` 의 KDoc).
  */
 @Suppress("TooGenericExceptionCaught")
 class SampleGaugeRunner(
@@ -75,8 +75,11 @@ class SampleGaugeRunner(
     }
 
     private fun measure(threshold: SampleGateThreshold) {
-        val counts = counter.count(threshold)
+        // **문턱 줄이 계수보다 앞이다**(cr L-8). 상한에 걸려 끊긴 run 의 journal 에도 「무엇을 읽고
+        // 시작했는가」는 남아야 한다 — 뒤에 쓰면 그 run 에는 수가 한 줄도 없다. 줄 순서는 runbook
+        // §16.4 의 「먼저 표, 그다음 마지막 한 줄」과 그대로다.
         log.write(thresholdLine(threshold))
+        val counts = counter.count(threshold)
         weekLines(counts).forEach(log::write)
         divisionLines(counts).forEach(log::write)
         log.write(gaugeFinishedLine(counts))

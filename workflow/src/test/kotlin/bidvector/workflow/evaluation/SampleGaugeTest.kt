@@ -27,7 +27,8 @@ import java.time.Instant
 import java.time.LocalDate
 
 private val OBSERVED_AT: Instant = Instant.parse("2026-11-02T00:00:00Z")
-private val GATE = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3)
+private val FIRST_MONDAY: LocalDate = LocalDate.of(2026, 1, 5)
+private val GATE = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3, windowDays = 7, embargoDays = 7)
 
 /**
  * 계기판의 순수 계수(M16/16B D-2 ⓐ~ⓕ) — port 를 읽지 않는 값 함수라 fake 도 mock 도 없다.
@@ -67,6 +68,7 @@ class SampleGaugeTest {
                 weekSizes = emptyMap(),
                 divisionNotices = emptyMap(),
                 divisionWithCategoryCode = emptyMap(),
+                earliestOpenedOn = FIRST_MONDAY,
                 threshold = GATE,
             )
         }
@@ -103,19 +105,58 @@ class SampleGaugeTest {
         OpeningWeek.of(LocalDate.of(2026, 11, 2)).label shouldBe "2026-W45"
     }
 
+    /**
+     * **관문은 이력이 없는 앞 창을 뺀다**(vr F1 · cr M-1). `plan_backtest_windows` 가 창마다
+     * `개찰일 < 창 시작 − embargo` 인 행을 요구하고 비면 `NO_HISTORY` 로 그 창을 뺀다. 가장 이른
+     * 주들이 자연히 빠진다 — 지금 정책(`7`·`7`)에서는 둘이고, 그 수를 test 가 **박지 않는다**.
+     */
     @Test
-    fun `남은 수는 가장 큰 창 셋의 부족분 합이다`() {
-        weeksOf(500, 490, 400).gateRemaining shouldBe 83
-        weeksOf(500, 490, 483).gateRemaining shouldBe 0
-        // 창이 둘뿐이면 셋째 창은 0 에서 시작한다 — 「창을 더 모아야 한다」가 수로 보인다.
-        weeksOf(500, 490).gateRemaining shouldBe 483
-        weeksOf().gateRemaining shouldBe 483 * 3
-        // 문턱을 넘은 창이 넷이어도 셋만 센다 — 남은 수는 음수가 되지 않는다.
-        weeksOf(600, 590, 580, 570).gateRemaining shouldBe 0
+    fun `이력이 없는 앞 창은 관문 후보가 아니다 — 상수가 아니라 정책이 그 수를 정한다`() {
+        val counts = weeksOf(483, 483, 483, 483, 483)
+
+        counts.weekSizes.size shouldBe 5
+        // 첫 두 주는 「그 주 시작 − 7 보다 이른 개찰 행」이 없다(가장 이른 개찰일이 첫 주의 월요일이다).
+        counts.candidateWeeks shouldBe 3
+        counts.windowsWithHistory.keys.map { it.label } shouldBe
+            (2..4).map { OpeningWeek.of(FIRST_MONDAY.plusWeeks(it.toLong())).label }
+        // embargo 를 0 으로 주면 둘째 주부터 후보다 — 이 수가 정책에서 온다는 증거다.
+        weeksOf(483, 483, 483).copy(threshold = GATE.copy(embargoDays = 0)).candidateWeeks shouldBe 2
+    }
+
+    /**
+     * verifier 실측(ml-engine venv · 출하 정책 v2 · 월요일부터 주당 483행)을 그대로 고정한다:
+     * 주 셋 → `selected=1`(창 0·1 이 `NO_HISTORY`) · 주 다섯 → `selected=3`. 살아 있는 parity 가
+     * 아니라 **그 측정에서 옮긴 표**다(계기판의 창은 ISO 주 경계, 관문의 창은 데이터 정박이라
+     * 같은 입력에서도 두 축이 완전히 겹치지는 않는다 — 알려진 제한 1).
+     */
+    @Test
+    fun `483행 주 셋은 통과가 아니고 다섯이면 통과다 — verifier 실측 고정`() {
+        val three = weeksOf(483, 483, 483)
+        three.qualifyingWeeks shouldBe 1
+        three.gateEstimatedPass shouldBe false
+        // 후보 창 하나만 문턱을 넘었으므로 남은 수는 없는 창 둘의 몫이다.
+        three.gateRemaining shouldBe 483 * 2
+
+        val five = weeksOf(483, 483, 483, 483, 483)
+        five.qualifyingWeeks shouldBe 3
+        five.gateEstimatedPass shouldBe true
+        five.gateRemaining shouldBe 0
     }
 
     @Test
-    fun `추정 통과는 문턱을 넘은 창이 최소 창 수에 닿는 것과 같다`() {
+    fun `남은 수는 가장 큰 후보 창 셋의 부족분 합이다`() {
+        // 앞 둘은 이력이 없어 후보가 아니다 — 뒤 셋만 센다.
+        weeksOf(900, 900, 500, 490, 400).gateRemaining shouldBe 83
+        weeksOf(900, 900, 500, 490, 483).gateRemaining shouldBe 0
+        // 후보가 둘뿐이면 셋째 창은 0 에서 시작한다 — 「창을 더 모아야 한다」가 수로 보인다.
+        weeksOf(900, 900, 500, 490).gateRemaining shouldBe 483
+        weeksOf().gateRemaining shouldBe 483 * 3
+        // 문턱을 넘은 후보가 넷이어도 셋만 센다 — 남은 수는 음수가 되지 않는다.
+        weeksOf(900, 900, 600, 590, 580, 570).gateRemaining shouldBe 0
+    }
+
+    @Test
+    fun `추정 통과는 문턱을 넘은 후보 창이 최소 창 수에 닿는 것과 같다`() {
         listOf(
             weeksOf(),
             weeksOf(483),
@@ -123,6 +164,7 @@ class SampleGaugeTest {
             weeksOf(483, 483, 483),
             weeksOf(482, 483, 484, 485),
             weeksOf(1, 2, 3, 1000, 1000, 1000),
+            weeksOf(900, 900, 483, 483, 483),
         ).forEach { counts ->
             counts.gateEstimatedPass shouldBe (counts.qualifyingWeeks >= counts.threshold.minWindowCount)
             counts.gateEstimatedPass shouldBe (counts.gateRemaining == 0)
@@ -185,9 +227,20 @@ class SampleGaugeTest {
     }
 
     @Test
-    fun `문턱은 양수 둘이어야 한다`() {
-        shouldThrow<IllegalArgumentException> { SampleGateThreshold(minWindowRows = 0, minWindowCount = 3) }
-        shouldThrow<IllegalArgumentException> { SampleGateThreshold(minWindowRows = 483, minWindowCount = 0) }
+    fun `문턱의 세 칸은 양수여야 하고 embargo 만 0 을 받는다`() {
+        shouldThrow<IllegalArgumentException> { GATE.copy(minWindowRows = 0) }
+        shouldThrow<IllegalArgumentException> { GATE.copy(minWindowCount = 0) }
+        shouldThrow<IllegalArgumentException> { GATE.copy(windowDays = 0) }
+        shouldThrow<IllegalArgumentException> { GATE.copy(embargoDays = -1) }
+        // embargo 0 은 「금지 기간 없음」이라는 뜻 있는 값이다 — 거부하지 않는다.
+        GATE.copy(embargoDays = 0).embargoDays shouldBe 0
+    }
+
+    /** 자격 통과가 있는데 가장 이른 개찰일이 없으면(또는 반대면) 계수를 지을 수 없다. */
+    @Test
+    fun `통과 수와 가장 이른 개찰일은 함께 선다`() {
+        shouldThrow<IllegalArgumentException> { weeksOf(483).copy(earliestOpenedOn = null) }
+        shouldThrow<IllegalArgumentException> { weeksOf().copy(earliestOpenedOn = FIRST_MONDAY) }
     }
 
     private fun retained(counts: SampleGaugeCounts): Int =
@@ -213,12 +266,15 @@ class SampleGaugeTest {
         return tally.snapshot()
     }
 
-    /** 창 크기만 보는 계수 — 자격 통과 표본을 그 주에 필요한 수만큼 쌓는 대신 값으로 짓는다. */
+    /**
+     * 연속한 개찰 주들의 크기만 보는 계수 — 자격 통과 표본을 그 주에 필요한 수만큼 쌓는 대신 값으로
+     * 짓는다. `earliestOpenedOn` 은 **첫 주의 월요일**이다(실제 꼴: 캠페인이 그 주부터 쌓인다) —
+     * 그래서 관문의 이력 요구가 가장 이른 주들을 자연히 뺀다.
+     */
     private fun weeksOf(vararg sizes: Int): SampleGaugeCounts {
-        val firstMonday = LocalDate.of(2026, 1, 5)
         val weeks =
             sizes.mapIndexed { index, size ->
-                OpeningWeek.of(firstMonday.plusWeeks(index.toLong())) to size
+                OpeningWeek.of(FIRST_MONDAY.plusWeeks(index.toLong())) to size
             }
         val eligible = sizes.sum()
         return SampleGaugeCounts(
@@ -230,6 +286,7 @@ class SampleGaugeTest {
             weekSizes = weeks.toMap(),
             divisionNotices = emptyMap(),
             divisionWithCategoryCode = emptyMap(),
+            earliestOpenedOn = FIRST_MONDAY.takeIf { eligible > 0 },
             threshold = GATE,
         )
     }

@@ -448,10 +448,12 @@ class AppHttpDependencyGateTest {
  *   `AwardCollectionSources`). 기준 ①·②.
  *
  * - M16/16B 는 셋 — tier1 조립에 `SampleGaugeWiring`, tier3 에 `SampleGaugeRunner`(어댑터를 쥔다)와
- *   `SampleGateThresholdFile`(`java.nio.file`·snakeyaml 을 쓴다). **같은 slice 의 나머지 넷은
- *   면제가 아니다** — `SampleGaugeProperties`·`SampleGateThresholdProblem`·
- *   `SampleGateThresholdOutcome`·`SampleGaugeLinesKt` 는 제한 층 허용 접두 안에서만 참조한다
- *   (`bidvector.workflow.evaluation`·`kotlin`·`org.springframework.boot.context.properties`).
+ *   `SampleGateThresholdFile`(`java.nio.file`·snakeyaml 을 쓴다). **같은 slice 의 나머지는
+ *   면제가 아니다** — `SampleGaugeProperties`·`SampleGaugeExitCode`·`SampleGaugeLinesKt` 는 제한 층
+ *   허용 접두 안에서만 참조하고, 읽기 결과 둘(`SampleGateThresholdFile.Problem`·`.Outcome`)은
+ *   **중첩 타입이라 최상위 소유자로 판정된다**(그 소유자가 위 면제의 셋째다 — 같은 slice 의
+ *   `SampleGateThresholdFile` KDoc 이 그 규칙을 적는다). 면제가 아닌 셋이 보는 허용 접두는
+ *   `bidvector.workflow.evaluation`·`kotlin`·`org.springframework.boot.context.properties` 다.
  *   면제를 필요 이상 넓히지 않는 것이 위 규율이다.
  *
  * ## 지금의 수

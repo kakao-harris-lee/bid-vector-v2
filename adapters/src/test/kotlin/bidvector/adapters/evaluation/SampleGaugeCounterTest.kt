@@ -25,7 +25,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 private val NOW: Instant = Instant.parse("2026-11-20T00:00:00Z")
-private val GATE = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3)
+private val GATE = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3, windowDays = 7, embargoDays = 7)
 
 /**
  * [SampleGaugeCounter] — 승격 행마다 **표본 자격 규칙 자신**을 부르는지, 복원이 비는 두 갈래를

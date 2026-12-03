@@ -7,20 +7,31 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.time.LocalDate
 import java.time.temporal.IsoFields
+import java.util.Locale
 
 /**
  * 표본 충족 관문의 문턱(M16/16B D-2 ⓕ) — **사본 상수가 아니다.** 값은 M8 채점이 쓰는 그 원천
- * (`ml-engine/policy/strategy-backtest-v2.yaml` 의 `verdict.min_window_rows`·`verdict.min_window_count`)
- * 에서 읽어 이 타입으로 들어온다. 그래서 이 파일에는 483·3 이 없다 — 두 자리에 적으면 한쪽만
- * 움직이는 날 계기판이 관문과 다른 수를 낸다.
+ * (`ml-engine/policy/strategy-backtest-v2.yaml`)에서 읽어 이 타입으로 들어온다. 그래서 이 파일에는
+ * 483·3·7 이 없다 — 두 자리에 적으면 한쪽만 움직이는 날 계기판이 관문과 다른 수를 낸다.
+ *
+ * **네 칸이다**(vr F1 · cr M-1 뒤). 관문의 창 선택은 행 수 하나가 아니라 **둘**이다:
+ * `plan_backtest_windows` 가 창마다 `history = 개찰일 < 창 시작 − embargo` 를 요구하고 비면
+ * `NO_HISTORY` 로 **그 창을 뺀다**. 그 규칙을 모르는 계수는 관문을 **체계적으로 이르게** 통과로
+ * 낸다(지금 정책에서 가장 이른 창 둘은 데이터와 무관하게 빠진다). 그래서 `window.days` 와
+ * `window.embargo_days` 도 같은 파일에서 읽어 [SampleGaugeCounts.windowsWithHistory] 가 그 규칙을 진다.
  */
 data class SampleGateThreshold(
     val minWindowRows: Int,
     val minWindowCount: Int,
+    val windowDays: Int,
+    val embargoDays: Int,
 ) {
     init {
         require(minWindowRows > 0) { "창당 행 하한은 양수여야 한다: $minWindowRows" }
         require(minWindowCount > 0) { "최소 창 수는 양수여야 한다: $minWindowCount" }
+        require(windowDays > 0) { "창 폭은 양수여야 한다: $windowDays" }
+        // embargo 0 은 「금지 기간 없음」이라는 **뜻 있는 값**이다 — 양수를 요구하면 그 정책을 거부한다.
+        require(embargoDays >= 0) { "embargo 일수는 음수일 수 없다: $embargoDays" }
     }
 }
 
@@ -35,17 +46,28 @@ data class SampleGateThreshold(
 @ConsistentCopyVisibility
 data class OpeningWeek private constructor(
     val label: String,
+    /** 그 주의 월요일 — 관문의 이력 요구(`창 시작 − embargo`)가 이 날짜를 받는다. */
+    val start: LocalDate,
 ) : Comparable<OpeningWeek> {
-    override fun compareTo(other: OpeningWeek): Int = label.compareTo(other.label)
+    override fun compareTo(other: OpeningWeek): Int = start.compareTo(other.start)
 
     companion object {
-        fun of(openedOn: LocalDate): OpeningWeek =
-            OpeningWeek(
-                "%04d-W%02d".format(
-                    openedOn.get(IsoFields.WEEK_BASED_YEAR),
-                    openedOn.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
-                ),
+        /** 이 축의 창 폭 — ISO 주라 7 이다. 정책의 `window.days` 가 이 수와 다르면 축이 어긋난다. */
+        const val DAYS: Int = 7
+
+        fun of(openedOn: LocalDate): OpeningWeek {
+            val monday = openedOn.minusDays((openedOn.dayOfWeek.value - 1).toLong())
+            return OpeningWeek(
+                // **`Locale.ROOT`** — 기본 로케일을 쓰면 비라틴 숫자 로케일에서 ISO 라벨이 깨진다(cr L-6).
+                label =
+                    "%04d-W%02d".format(
+                        Locale.ROOT,
+                        monday.get(IsoFields.WEEK_BASED_YEAR),
+                        monday.get(IsoFields.WEEK_OF_WEEK_BASED_YEAR),
+                    ),
+                start = monday,
             )
+        }
     }
 }
 
@@ -125,11 +147,19 @@ data class SampleGaugeCounts(
     val weekSizes: Map<OpeningWeek, Int>,
     val divisionNotices: Map<DivisionAxis, Int>,
     val divisionWithCategoryCode: Map<DivisionAxis, Int>,
+    /**
+     * 자격을 통과한 표본 가운데 **가장 이른 개찰일** — 관문의 이력 요구가 이 한 값으로 선다
+     * (「창 시작 − embargo 보다 이른 행이 하나라도 있는가」 ⟺ 「최소 개찰일이 그보다 이른가」).
+     */
+    val earliestOpenedOn: LocalDate?,
     val threshold: SampleGateThreshold,
 ) {
     init {
         require(promotedRows == noticeAbsent + openingVanished + judged) {
             "승격 행 수가 세 갈래의 합과 다르다: $promotedRows ≠ $noticeAbsent + $openingVanished + $judged"
+        }
+        require((earliestOpenedOn != null) == (eligible > 0)) {
+            "자격 통과 수와 가장 이른 개찰일이 어긋난다: eligible=$eligible earliestOpenedOn=$earliestOpenedOn"
         }
     }
 
@@ -148,8 +178,24 @@ data class SampleGaugeCounts(
                 )
             }
 
-    /** 문턱을 넘은 창의 수 — 관문은 이 수가 [SampleGateThreshold.minWindowCount] 에 닿는지를 본다. */
-    val qualifyingWeeks: Int get() = weekSizes.values.count { it >= threshold.minWindowRows }
+    /**
+     * 관문이 **고를 수 있는** 창 — 그 주 시작 `− embargo` 보다 이른 자격 통과 개찰 행이 **하나라도**
+     * 있는 주다(`plan_backtest_windows` 의 `NO_HISTORY` 규칙). 가장 이른 주들이 자연히 빠진다 —
+     * 지금 정책(`window.days 7` · `embargo_days 7`)에서는 둘이지만 **그 수를 박지 않는다**: 정책이
+     * 바뀌면 이 술어가 따라 움직인다.
+     */
+    val windowsWithHistory: Map<OpeningWeek, Int>
+        get() {
+            val earliest = earliestOpenedOn ?: return emptyMap()
+            val embargo = threshold.embargoDays.toLong()
+            return weekSizes.filterKeys { week -> earliest < week.start.minusDays(embargo) }
+        }
+
+    /** 관문 후보인 창의 수 — [weekSizes] 보다 작다(이력이 없는 앞 창이 빠진다). */
+    val candidateWeeks: Int get() = windowsWithHistory.size
+
+    /** 문턱을 넘은 **후보** 창의 수 — 관문은 이 수가 [SampleGateThreshold.minWindowCount] 에 닿는지를 본다. */
+    val qualifyingWeeks: Int get() = windowsWithHistory.values.count { it >= threshold.minWindowRows }
 
     val largestWeek: Int get() = weekSizes.values.maxOrNull() ?: 0
 
@@ -160,14 +206,15 @@ data class SampleGaugeCounts(
      */
     val gateRemaining: Int
         get() {
-            val top = weekSizes.values.sortedDescending().take(threshold.minWindowCount)
+            val top = windowsWithHistory.values.sortedDescending().take(threshold.minWindowCount)
             val padded = top + List(threshold.minWindowCount - top.size) { 0 }
             return padded.sumOf { (threshold.minWindowRows - it).coerceAtLeast(0) }
         }
 
     /**
-     * **추정** 통과다 — 계기판의 창은 관문의 창과 같지 않다(알려진 제한): 백테스트는 7일 블록을
-     * 가장 이른 개찰일에 정박시키고 자기 제외(시행일 경계·밴드 밖·낙찰방법)를 먼저 걸고 센다.
+     * **추정** 통과다 — 이력 요구([windowsWithHistory])까지 넣었지만 계기판의 창은 여전히 관문의
+     * 창과 **같지 않다**(알려진 제한): 백테스트는 블록을 가장 이른 개찰일에 **정박**시키고(계기판은
+     * ISO 주 경계로 자른다) 자기 제외(시행일 경계·밴드 밖·낙찰방법)를 **먼저** 걸고 센다.
      * 16F 를 여는 것은 이 칸이 참이 된 뒤 **실제 백테스트의 판정**이다.
      */
     val gateEstimatedPass: Boolean get() = gateRemaining == 0
@@ -184,6 +231,7 @@ class SampleGaugeTally(
     private var noticeAbsent = 0
     private var openingVanished = 0
     private var eligible = 0
+    private var earliestOpenedOn: LocalDate? = null
     private val excluded = mutableMapOf<SampleExclusionReason, Int>()
     private val weekSizes = mutableMapOf<OpeningWeek, Int>()
     private val divisionNotices = mutableMapOf<DivisionAxis, Int>()
@@ -208,6 +256,7 @@ class SampleGaugeTally(
             weekSizes = weekSizes.toMap(),
             divisionNotices = divisionNotices.toMap(),
             divisionWithCategoryCode = divisionWithCategoryCode.toMap(),
+            earliestOpenedOn = earliestOpenedOn,
             threshold = threshold,
         )
 
@@ -220,7 +269,10 @@ class SampleGaugeTally(
         when (val outcome = observation.outcome) {
             is SampleEligibilityOutcome.Eligible -> {
                 eligible += 1
-                weekSizes.increment(OpeningWeek.of(outcome.sample.openedOn))
+                val openedOn = outcome.sample.openedOn
+                weekSizes.increment(OpeningWeek.of(openedOn))
+                // 관문의 이력 요구가 이 한 값으로 선다 — 행을 모아 두지 않는다(D-5).
+                earliestOpenedOn = listOfNotNull(earliestOpenedOn, openedOn).min()
             }
 
             is SampleEligibilityOutcome.Excluded -> {
@@ -240,7 +292,11 @@ private fun <K> MutableMap<K, Int>.increment(key: K) {
 }
 
 /**
- * 통과율의 표기 자리 — 만분율이다. 관문 판정에 들어가는 값이 아니라 **사람이 읽는 칸**이고,
+ * 통과율의 표기 척도 — 만분율이다. 관문 판정에 들어가는 값이 아니라 **사람이 읽는 칸**이고,
  * 척도를 고정하지 않으면 로그 한 줄에 20자리가 실린다.
+ *
+ * **공개인 사유**(cr L-2): [Rate] 는 생성에서 `stripTrailingZeros()` 를 걸어 1/2 을 `0.5` 로,
+ * 전부 통과를 `1` 로 만든다 — 그래서 「고정」은 값이 아니라 **내보낼 때** 서야 하고, 줄을 짓는
+ * 자리가 같은 척도를 써야 그 말이 참이 된다.
  */
-private const val ELIGIBLE_RATE_SCALE = 4
+const val ELIGIBLE_RATE_SCALE: Int = 4

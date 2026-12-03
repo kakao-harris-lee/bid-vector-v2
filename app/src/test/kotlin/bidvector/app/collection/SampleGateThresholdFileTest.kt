@@ -15,6 +15,14 @@ import java.nio.file.Path
  * 꽂은 출하 정책 파일(`bidvector.ml.backtest-policy`)을 그대로 읽는다 — 그 파일에서 키가 사라지거나
  * 꼴이 바뀌면 이 test 가 먼저 붉어지고, 계기판은 운영에서 fail-closed 로 선다.
  */
+private val POLICY_KEYS =
+    linkedMapOf(
+        "verdict.min_window_rows" to "483",
+        "verdict.min_window_count" to "3",
+        "window.days" to "7",
+        "window.embargo_days" to "7",
+    )
+
 class SampleGateThresholdFileTest {
     private val shippedPolicy: Path =
         Path.of(
@@ -57,13 +65,17 @@ class SampleGateThresholdFileTest {
     }
 
     @Test
-    fun `키 하나만 있으면 거부한다 — 둘 다 있어야 문턱이다`(
+    fun `키 넷 가운데 하나라도 없으면 거부한다`(
         @TempDir dir: Path,
     ) {
-        read(write(dir, "verdict.min_window_rows: 483\n")) shouldBe
-            unreadable(SampleGateThresholdFile.Problem.KEY_MISSING)
-        read(write(dir, "verdict.min_window_count: 3\n")) shouldBe
-            unreadable(SampleGateThresholdFile.Problem.KEY_MISSING)
+        POLICY_KEYS.keys.forEach { missing ->
+            val text =
+                POLICY_KEYS
+                    .filterKeys { it != missing }
+                    .entries
+                    .joinToString("\n") { "${it.key}: ${it.value}" }
+            read(write(dir, text + "\n")) shouldBe unreadable(SampleGateThresholdFile.Problem.KEY_MISSING)
+        }
     }
 
     /** 키가 **있는데** 값의 꼴이 다른 것은 「키 없음」과 다른 사유다 — 처방이 다르다. */
@@ -72,21 +84,53 @@ class SampleGateThresholdFileTest {
         @TempDir dir: Path,
     ) {
         listOf("483.0", "\"483\"", "0", "-1", "null", "true").forEach { value ->
-            read(write(dir, "verdict.min_window_rows: $value\nverdict.min_window_count: 3\n")) shouldBe
+            read(write(dir, policy("verdict.min_window_rows" to value))) shouldBe
                 unreadable(SampleGateThresholdFile.Problem.NOT_A_POSITIVE_INTEGER)
         }
-        read(write(dir, "verdict.min_window_rows: 483\nverdict.min_window_count: 0\n")) shouldBe
+        read(write(dir, policy("verdict.min_window_count" to "0"))) shouldBe
             unreadable(SampleGateThresholdFile.Problem.NOT_A_POSITIVE_INTEGER)
+        read(write(dir, policy("window.days" to "0"))) shouldBe
+            unreadable(SampleGateThresholdFile.Problem.NOT_A_POSITIVE_INTEGER)
+        // embargo 만 0 을 받는다 — 음수는 거부한다.
+        read(write(dir, policy("window.embargo_days" to "-1"))) shouldBe
+            unreadable(SampleGateThresholdFile.Problem.NOT_A_POSITIVE_INTEGER)
+    }
+
+    /**
+     * **창 폭이 ISO 주가 아니면 읽지 않는다**(vr F1 뒤). 계기판의 창 축은 ISO 주이므로 그 두 수가
+     * 갈리면 계기판이 관문과 다른 축으로 세고, 그 수는 틀린 이야기를 한다.
+     */
+    @Test
+    fun `창 폭이 ISO 주와 다르면 거부한다`(
+        @TempDir dir: Path,
+    ) {
+        read(write(dir, policy("window.days" to "10"))) shouldBe
+            unreadable(SampleGateThresholdFile.Problem.WINDOW_DAYS_NOT_A_WEEK)
+        read(write(dir, policy("window.days" to "1"))) shouldBe
+            unreadable(SampleGateThresholdFile.Problem.WINDOW_DAYS_NOT_A_WEEK)
     }
 
     /** 양성 대조 — 위 거부들이 「무엇이든 거부한다」가 아니라는 것. */
     @Test
-    fun `양의 정수 둘이면 그 값으로 읽는다`(
+    fun `키 넷이 서면 그 값으로 읽는다`(
         @TempDir dir: Path,
     ) {
-        read(write(dir, "verdict.min_window_rows: 12\nverdict.min_window_count: 5\n")) shouldBe
-            SampleGateThresholdFile.Outcome.Read(SampleGateThreshold(minWindowRows = 12, minWindowCount = 5))
+        read(
+            write(dir, policy("verdict.min_window_rows" to "12", "verdict.min_window_count" to "5")),
+        ) shouldBe
+            SampleGateThresholdFile.Outcome.Read(
+                SampleGateThreshold(minWindowRows = 12, minWindowCount = 5, windowDays = 7, embargoDays = 7),
+            )
+        // embargo 0 도 값이다(「금지 기간 없음」).
+        read(write(dir, policy("window.embargo_days" to "0"))) shouldBe
+            SampleGateThresholdFile.Outcome.Read(
+                SampleGateThreshold(minWindowRows = 483, minWindowCount = 3, windowDays = 7, embargoDays = 0),
+            )
     }
+
+    /** 출하 정책의 네 키를 담은 문면 — `overrides` 로 한 칸씩 바꿔 거절 갈래를 만든다. */
+    private fun policy(vararg overrides: Pair<String, String>): String =
+        (POLICY_KEYS + overrides).entries.joinToString("\n") { "${it.key}: ${it.value}" } + "\n"
 
     private fun unreadable(problem: SampleGateThresholdFile.Problem): SampleGateThresholdFile.Outcome =
         SampleGateThresholdFile.Outcome.Unreadable(problem)

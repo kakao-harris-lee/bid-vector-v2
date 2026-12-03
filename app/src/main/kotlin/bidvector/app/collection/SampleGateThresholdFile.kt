@@ -1,5 +1,6 @@
 package bidvector.app.collection
 
+import bidvector.workflow.evaluation.OpeningWeek
 import bidvector.workflow.evaluation.SampleGateThreshold
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
@@ -16,6 +17,10 @@ import java.nio.file.Path
  * **경로는 설정으로 받는다.** 운영에서는 래퍼가 반입 트리의 그 파일을 일회 컨테이너에 `:ro` 로 걸고
  * 그 자리를 넘긴다 — 반입 트리가 release 를 만든 커밋 그대로임은 래퍼의 공유 술어(`_prod_git_sha_match`)가
  * 단언하므로, 읽히는 바이트는 출하된 그 정책이다. app 이미지에는 이 파일이 없다(배포물은 bootJar layer 넷뿐).
+ *
+ * **읽는 키는 넷이다**(vr F1 · cr M-1 뒤) — 행 하한·최소 창 수에 **창 폭과 embargo** 를 더한다.
+ * 관문의 창 선택이 행 수 하나가 아니라 **이력 요구까지 둘**이기 때문이고, 그 두 수가 없으면 계기판은
+ * 관문을 체계적으로 이르게 통과로 낸다. 창 폭이 ISO 주와 다르면 축 자체가 어긋나므로 **읽지 않는다**.
  *
  * **fail-closed** — 읽을 수 없거나 꼴이 다르면 문턱을 **지어내지 않는다**. 기본값으로 물러서면 계기판이
  * 자기가 만든 문턱에 대고 「통과」를 낼 수 있다.
@@ -40,6 +45,12 @@ class SampleGateThresholdFile(
         NOT_A_MAPPING,
         KEY_MISSING,
         NOT_A_POSITIVE_INTEGER,
+
+        /**
+         * 정책의 창 폭이 **ISO 주가 아니다**(vr F1 뒤). 계기판의 창 축은 ISO 주이므로 그 두 수가
+         * 갈리면 계기판이 관문과 **다른 축**으로 세고, 그 수는 틀린 이야기를 한다 — 읽지 않는다.
+         */
+        WINDOW_DAYS_NOT_A_WEEK,
     }
 
     sealed interface Outcome {
@@ -66,12 +77,12 @@ class SampleGateThresholdFile(
 
             // **`containsKey` 로 본다** — 키가 있는데 값이 `null` 인 것은 「키 없음」이 아니라 값의
             // 꼴 문제다. 지도 조회로 가르면 그 둘이 한 사유로 접힌다.
-            !mapping.containsKey(MIN_WINDOW_ROWS_KEY) || !mapping.containsKey(MIN_WINDOW_COUNT_KEY) -> {
+            !REQUIRED_KEYS.all(mapping::containsKey) -> {
                 unreadable(Problem.KEY_MISSING)
             }
 
             else -> {
-                thresholdOf(mapping[MIN_WINDOW_ROWS_KEY], mapping[MIN_WINDOW_COUNT_KEY])
+                thresholdOf(mapping)
             }
         }
     }
@@ -101,16 +112,24 @@ class SampleGateThresholdFile(
      * 그 꼴들은 정책 파일의 판이 바뀐 신호이고, 조용히 반올림하거나 파싱해 쓰면 계기판이 관문과 다른
      * 수로 센다.
      */
-    private fun thresholdOf(
-        rows: Any?,
-        count: Any?,
-    ): Outcome {
-        val minWindowRows = positiveIntOrNull(rows)
-        val minWindowCount = positiveIntOrNull(count)
-        return if (minWindowRows != null && minWindowCount != null) {
-            Outcome.Read(SampleGateThreshold(minWindowRows, minWindowCount))
-        } else {
-            unreadable(Problem.NOT_A_POSITIVE_INTEGER)
+    private fun thresholdOf(mapping: Map<*, *>): Outcome {
+        val minWindowRows = positiveIntOrNull(mapping[MIN_WINDOW_ROWS_KEY])
+        val minWindowCount = positiveIntOrNull(mapping[MIN_WINDOW_COUNT_KEY])
+        val windowDays = positiveIntOrNull(mapping[WINDOW_DAYS_KEY])
+        // embargo 만 **0 을 받는다** — 「금지 기간 없음」이라는 뜻 있는 값이다.
+        val embargoDays = (mapping[EMBARGO_DAYS_KEY] as? Int)?.takeIf { it >= 0 }
+        return when {
+            minWindowRows == null || minWindowCount == null || windowDays == null || embargoDays == null -> {
+                unreadable(Problem.NOT_A_POSITIVE_INTEGER)
+            }
+
+            windowDays != OpeningWeek.DAYS -> {
+                unreadable(Problem.WINDOW_DAYS_NOT_A_WEEK)
+            }
+
+            else -> {
+                Outcome.Read(SampleGateThreshold(minWindowRows, minWindowCount, windowDays, embargoDays))
+            }
         }
     }
 
@@ -123,5 +142,10 @@ class SampleGateThresholdFile(
         /** 키 이름은 정책 파일의 것 그대로다 — 다른 이름으로 베껴 적으면 그 사본이 낡는다. */
         const val MIN_WINDOW_ROWS_KEY = "verdict.min_window_rows"
         const val MIN_WINDOW_COUNT_KEY = "verdict.min_window_count"
+        const val WINDOW_DAYS_KEY = "window.days"
+        const val EMBARGO_DAYS_KEY = "window.embargo_days"
+
+        /** 넷이 **모두** 있어야 문턱이다 — 하나라도 없으면 지어내지 않는다. */
+        val REQUIRED_KEYS = listOf(MIN_WINDOW_ROWS_KEY, MIN_WINDOW_COUNT_KEY, WINDOW_DAYS_KEY, EMBARGO_DAYS_KEY)
     }
 }
