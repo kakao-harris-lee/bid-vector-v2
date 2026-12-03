@@ -72,6 +72,10 @@ tools/one-command-check.sh
 `UP-TO-DATE` — 이 slice 가 만진 모듈 셋이 바로 그 셋이다). 가드는 **통과 1401 · 어긋남 0**(계기판
 단언 50) 이고 `bash -n` 은 두 파일 모두 초록이다.
 
+`tools/one-command-check.sh` 는 종료 코드 **0**(단계 27 전부 — Kotlin 전건 + `qualityBaseline` +
+Python 전건 + web 전건, 여정 e2e 의 통과 33 · flaky 0 포함)이다. 이 slice 는 `ml-engine` 과 `web` 을
+만지지 않았고, 그 두 전건은 **만지지 않았다는 사실의 측정**이다.
+
 **evidence 커밋은 그 뒤에 온다.** 이 세 파일은 `reports/` 아래 Markdown 이고 어느 Gradle task 의
 선언 입력도 아니다 — 그래서 evidence 편집이 위 측정을 낡게 만들지 않는다(마지막 HEAD 의 결과 정본은
 verifier 와 PR 조치 코멘트다).
