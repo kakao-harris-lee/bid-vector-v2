@@ -143,6 +143,15 @@ dependencies {
     testImplementation(libs.snakeyaml)
 }
 
+// M16/16B — 계기판 러너가 **출하 경로에서** 관문 문턱 정책 yaml 을 읽는다
+// (`SampleGateThresholdFile`). 좌표는 위 test 선언과 같은 것이고 Boot BOM 관리 하에 이미
+// 전이로 해석되던 것을 main 쪽에도 명시로 올린다(새 jar 가 아니다). **별도 블록인 이유는 크기
+// 축이다** — 위 `dependencies {}` 람다가 이미 50줄 한도에 닿아 있다(이 파일·`adapters
+// /build.gradle.kts` 의 기존 관례와 같은 분할).
+dependencies {
+    implementation(libs.snakeyaml)
+}
+
 /**
  * 계약 파일은 **선언된 입력이자 test 가 읽는 좌표**다 — 둘이 갈리면 그 파일만 바뀐 변경에서
  * task 가 UP-TO-DATE 로 건너뛰어 거짓 초록이 난다.

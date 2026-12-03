@@ -1,0 +1,126 @@
+package bidvector.app.collection
+
+import bidvector.workflow.evaluation.DivisionAxis
+import bidvector.workflow.evaluation.OpeningWeek
+import bidvector.workflow.evaluation.SampleExclusionReason
+import bidvector.workflow.evaluation.SampleGateThreshold
+import bidvector.workflow.evaluation.SampleGaugeCounts
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import java.time.LocalDate
+
+/**
+ * M16/16B D-3 — 계기판 마지막 줄의 **칸↔계수 배선**과 **칸 집합**을 잠근다. 그 줄이 계수들의 유일한
+ * 기계 판독 자리이고 17K(미실행 경보)가 뒤에 읽는다.
+ *
+ * 값을 **서로 겹치지 않는 수**로 준다 — 그래야 두 계수를 서로 바꾼 변이도, 칸을 리터럴로 바꾼
+ * 변이도 붉어진다(형제 러너의 같은 판단: 전 계수가 0 인 fixture 로는 리터럴 `0` 변이가 초록이었다).
+ */
+class SampleGaugeLinesTest {
+    private val week1 = OpeningWeek.of(LocalDate.of(2026, 11, 2))
+    private val week2 = OpeningWeek.of(LocalDate.of(2026, 11, 9))
+
+    private fun distinctCounts(): SampleGaugeCounts =
+        SampleGaugeCounts(
+            promotedRows = 28,
+            noticeAbsent = 2,
+            openingVanished = 3,
+            eligible = 5,
+            excluded =
+                mapOf(
+                    SampleExclusionReason.RANK_ONE_RATE_MISSING to 7,
+                    SampleExclusionReason.BASE_AMOUNT_MISSING to 11,
+                ),
+            weekSizes = mapOf(week1 to 13, week2 to 17),
+            divisionNotices = mapOf(DivisionAxis.CONSTRUCTION to 19, DivisionAxis.SERVICE to 4),
+            divisionWithCategoryCode = mapOf(DivisionAxis.SERVICE to 1),
+            threshold = SampleGateThreshold(minWindowRows = 15, minWindowCount = 2),
+        )
+
+    @Test
+    fun `계수마다 다른 수를 주면 줄의 칸이 그 수를 그대로 싣는다`() {
+        gaugeFinishedLine(distinctCounts()) shouldBe
+            "sample-gauge finished promotedRows=28 noticeAbsent=2 openingVanished=3 judged=23 " +
+            "eligible=5 eligibleRate=0.2174 " +
+            "excludedRankOneRateMissing=7 excludedReservePriceCountMismatch=0 " +
+            "excludedReservePriceSequenceInvalid=0 excludedReservePriceMissing=0 " +
+            "excludedDrawNumbersOutOfRange=0 excludedBaseAmountMissing=11 " +
+            "excludedOpeningDateMissing=0 excludedCandidateVanished=0 " +
+            "divisionNoticesGoods=0 divisionCodedGoods=0 divisionNoticesService=4 divisionCodedService=1 " +
+            "divisionNoticesConstruction=19 divisionCodedConstruction=0 " +
+            "divisionNoticesForeign=0 divisionCodedForeign=0 " +
+            "divisionNoticesUnknown=0 divisionCodedUnknown=0 " +
+            "openingWeeks=2 openingWeekLargest=17 openingWeekQualifying=1 " +
+            "gateMinWindowRows=15 gateMinWindowCount=2 gateRemaining=2 gateEstimatedPass=false"
+    }
+
+    /** 17K 가 읽는 **칸 집합**이다 — 칸이 사라지거나 이름이 바뀌면 이 등식이 먼저 붉어진다. */
+    @Test
+    fun `마지막 줄의 칸 집합은 닫힌 열거다`() {
+        val fields =
+            gaugeFinishedLine(distinctCounts())
+                .removePrefix("sample-gauge finished ")
+                .split(" ")
+                .map { it.substringBefore('=') }
+
+        fields.toSet().size shouldBe fields.size
+        fields.toSet() shouldBe
+            setOf(
+                "promotedRows", "noticeAbsent", "openingVanished", "judged", "eligible", "eligibleRate",
+                "excludedRankOneRateMissing", "excludedReservePriceCountMismatch",
+                "excludedReservePriceSequenceInvalid", "excludedReservePriceMissing",
+                "excludedDrawNumbersOutOfRange", "excludedBaseAmountMissing",
+                "excludedOpeningDateMissing", "excludedCandidateVanished",
+                "divisionNoticesGoods", "divisionCodedGoods",
+                "divisionNoticesService", "divisionCodedService",
+                "divisionNoticesConstruction", "divisionCodedConstruction",
+                "divisionNoticesForeign", "divisionCodedForeign",
+                "divisionNoticesUnknown", "divisionCodedUnknown",
+                "openingWeeks", "openingWeekLargest", "openingWeekQualifying",
+                "gateMinWindowRows", "gateMinWindowCount", "gateRemaining", "gateEstimatedPass",
+            )
+    }
+
+    /** 분모가 0 이면 수를 지어내지 않는다 — 0 으로 적으면 「표본 없음」과 「전부 탈락」이 같은 값이다. */
+    @Test
+    fun `표본이 하나도 없으면 통과율 칸은 unmeasurable 이다`() {
+        val empty =
+            SampleGaugeCounts(
+                promotedRows = 0,
+                noticeAbsent = 0,
+                openingVanished = 0,
+                eligible = 0,
+                excluded = emptyMap(),
+                weekSizes = emptyMap(),
+                divisionNotices = emptyMap(),
+                divisionWithCategoryCode = emptyMap(),
+                threshold = SampleGateThreshold(minWindowRows = 483, minWindowCount = 3),
+            )
+
+        val line = gaugeFinishedLine(empty)
+
+        (" eligibleRate=unmeasurable " in line) shouldBe true
+        (" gateRemaining=1449 " in line) shouldBe true
+        line.endsWith(" gateEstimatedPass=false") shouldBe true
+    }
+
+    @Test
+    fun `사람이 읽는 표는 문턱·창·대분류 순이다`() {
+        val counts = distinctCounts()
+
+        thresholdLine(counts.threshold) shouldBe "sample-gauge threshold minWindowRows=15 minWindowCount=2"
+        weekLines(counts) shouldBe
+            listOf(
+                "sample-gauge week ${week1.label} eligible=13",
+                "sample-gauge week ${week2.label} eligible=17",
+            )
+        divisionLines(counts) shouldBe
+            listOf(
+                "sample-gauge division Goods notices=0 coded=0",
+                "sample-gauge division Service notices=4 coded=1",
+                "sample-gauge division Construction notices=19 coded=0",
+                "sample-gauge division Foreign notices=0 coded=0",
+                "sample-gauge division Unknown notices=0 coded=0",
+            )
+    }
+}
