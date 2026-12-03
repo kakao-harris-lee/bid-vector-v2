@@ -233,7 +233,7 @@ shadow 는 **판정에 들어가지 않으므로** 그 사슬을 지날 이유�
 **끄는 길은 env 가 아니라 PR** 이다(수정 r1 — 키로 두면 오타 한 자가 조용한 꺼짐이고 그 키가 이전
 release 로의 되돌림을 preflight 에서 막는다, 재현으로 확인) · ⓑ `depends_on` 은 **두지 않고**(평가 커밋
 일회 run 이 `run --rm --no-deps` 라 서빙 부재가 run 을 세우지 않는다 — 거동 증인은 16C 의
-`ShadowCommitRunCarriageTest`) **반입이 기다리는 집합도 가른다**(수정 r1 — 막는 집합은 사용자 경로 넷 ·
+`ShadowRecordingMlAnalysisTest` 의 미가용·던짐 결말 + gateway transport 매핑) **반입이 기다리는 집합도 가른다**(수정 r1 — 막는 집합은 사용자 경로 넷 ·
 기록 축은 띄우되 보고. 그러지 않으면 기록 축 하나의 미수렴이 `current`·`pending` 을 멈춰 주기 러너
 전부를 세운다) · ⓒ `libgomp1` + **이미지 안에서 실제 `import lightgbm`** 을 재는 위생 게이트 축
 (`required.imports`) · ⓓ 정책 값은 **바꾸지 않고 표지만** 고쳤다(`MlCallPolicyPreOperational.kt` —

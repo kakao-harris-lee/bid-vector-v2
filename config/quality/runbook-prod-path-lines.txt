@@ -19,6 +19,7 @@
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment production --claim-limit 1
 | --state-dir /var/lib/bidvector-v2 --owner <운영자 id> --environment staging
 | ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+| ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5
 | ./tools/prod-backup.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --keep 14 --min-free-mb 10240 --max-row-drop-pct 5 --prune-only
 | ./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --days-back 1 --categories construction,service --calls-per-day 50 --calls-total 50

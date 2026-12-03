@@ -355,6 +355,34 @@ sudo systemctl start bidvector-cert-check.service  # 한 번 즉시 돌려 결�
 
 ## 7. 되돌림
 
+**M16/16E 보다 앞선 release 로 되돌릴 때는 선행 걸음이 하나 있다 — 아래 명령보다 먼저 한다.**
+그 release 의 compose 는 ml-serving 을 `profiles: ["ml"]` 뒤에 두므로 `up -d` 가 **떠 있는 그 컨테이너를
+내리지 않는다**(실측: profile 없는 정의로 올린 뒤 profile 붙은 정의로 `up -d` 하면 `ps` 에 그대로
+`running` 이다). 그 release 의 `prod-health.sh` 는 기동 서비스 집합을 `app,postgres,proxy,web` 과
+**등식**으로 보므로 그 잔존 하나에 붉고, 되돌림은 `_deploy_failed` 로 끝나 `current` 가 옮겨지지 않는다.
+**지금 판의 health 가 기록 축에 관대해진 것(§3)은 여기에 도움이 되지 않는다 — 되돌림은 옛 판의 health 가
+판정한다.** 그래서 먼저 그 서비스를 내리고 지운다(실측: `stop`+`rm -f` 뒤 `ps` 에서 사라지고, 옛 정의의
+`up -d` 는 다시 띄우지 않는다).
+
+```bash
+cd <저장소>
+(
+  set -euo pipefail
+  . tools/prod-env.sh
+  ENVF=/etc/bidvector-v2/prod.env S=/var/lib/bidvector-v2
+  rel="$(cat "$S/current" 2>/dev/null || true)"; _prod_valid_tag "$rel" || { echo "반입 기록이 손상됐다"; exit 3; }
+  export BIDVECTOR_RELEASE_TAG="$rel"
+  C=("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF")
+  "${C[@]}" stop ml-serving
+  "${C[@]}" rm -f ml-serving
+  "${C[@]}" ps
+)
+```
+
+프로젝트 이름은 **래퍼가 준다**(`BIDVECTOR_PROD_COMPOSE` — 손으로 적지 않는다). 운영 env 파일은
+건드리지 않는다: 이 slice 는 그 파일에 키를 더하지 않았으므로 **지울 줄이 없다**(16E 수정 r1 — 키를
+두었던 판에서는 그 줄 삭제가 또 하나의 선행 걸음이었다).
+
 ### 7.1 이미지 (마이그레이션 차이 0)
 
 ```bash

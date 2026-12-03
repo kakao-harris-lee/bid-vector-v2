@@ -76,6 +76,27 @@ class MlCallPolicyDeadlineWireTest {
     }
 
     @Test
+    fun `출하값과 다른 상한의 정책도 그 상한이 wire 에 실린다 — 리터럴로 박은 변이가 여기서 붉는다`() {
+        // verifier L-2 — 위 test 는 기대값을 출하 인스턴스에서 **읽으므로**, gateway 가 정책 대신
+        // **출하값과 같은 수를 리터럴로 박아도** 통과한다(그 변이가 실제로 초록이었다 — verifier 변이 C).
+        // 그래서 같은 단언을 **출하값과 다른 상한**으로 한 번 더 둔다: 리터럴을 박은 gateway 는 이
+        // 인스턴스에서도 그 리터럴을 걸어 구간 밖이 된다. 두 test 가 함께 「정책이 든 수가 wire 에
+        // 실린다」를 잠근다 — 한쪽은 출하 인스턴스가 대상이고, 한쪽은 **정책을 읽는다는 성질**이 대상이다.
+        val ceiling = SECOND_CEILING
+        val policy = testMlCallEffectivePolicy(testMlCallPolicy(deadlineCeiling = ceiling, maxAttempts = 1))
+        val servicer = DeadlineRecordingBidPredictionServicer()
+        val gateway = GrpcBidPredictionGateway(grpc.start(servicer), policy, Clock.systemUTC())
+
+        runBlocking {
+            gateway.predict(testBidPredictionRequest(), CallBudget(ceiling.multipliedBy(BUDGET_FACTOR)))
+        }
+
+        val observed = servicer.observedRemainingMillis.shouldNotBeNull()
+        Duration.ofMillis(observed) shouldBeLessThanOrEqualTo ceiling
+        Duration.ofMillis(observed) shouldBeGreaterThan ceiling.minus(TRANSPORT_SLACK)
+    }
+
+    @Test
     fun `deadline 이 걸리지 않은 호출은 이 축의 음성 대조다 — 서버가 deadline 을 보지 못한다`() {
         // 양성 대조의 짝. 같은 servicer 에 **gateway 를 지나지 않은** 호출을 하나 보내 서버가 그때는
         // `Context.current().deadline` 을 null 로 본다는 것을 쟀다. 그래서 위 test 의
@@ -93,5 +114,11 @@ class MlCallPolicyDeadlineWireTest {
 
         /** 전송·직렬화가 먹는 몫의 상한. in-process·directExecutor 라 실측은 이보다 훨씬 작다. */
         val TRANSPORT_SLACK: Duration = Duration.ofSeconds(1)
+
+        /**
+         * 둘째 단언의 상한 — **출하값(5s)과 달라야** 그 test 가 「정책을 읽는다」를 재는 자리가 된다
+         * (verifier L-2). 전송 여유보다 넉넉히 크게 둔다.
+         */
+        val SECOND_CEILING: Duration = Duration.ofSeconds(17)
     }
 }

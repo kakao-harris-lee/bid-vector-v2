@@ -138,6 +138,40 @@ cfg="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" config --format json 2>
 _prod_config_surface_ok "$cfg" || fail "$_PROD_SURFACE_ERR"
 echo "  설정 통로: env 키 집합 ${#BIDVECTOR_PROD_SERVICE_ENV_KEYS[@]}개 등식 · 값 꼴 술어 둘"
 
+# M16/16E 수정 r1 — **주소 리터럴의 운반 증인**(verifier M-2). 그 리터럴이 서빙에 실제로 닿는지를 재는
+# 자리가 없었다: 포트를 바꿔치운 변이에서 CI 축이 **전부 초록**이었고(verifier 실측), 결과는 D-8 이
+# 피하려던 바로 그 「조용한 전량 미가용」이다(run 은 서고 계수만 남는다).
+#
+# 문자열을 손으로 적어 비교하지 않는다 — **해석된 설정에서 기대값을 짓는다**. 그래서 어느 쪽 포트를
+# 바꿔도(주소 쪽이든 서빙의 bind 쪽이든) 이 등식이 깨진다.
+_shadow_addr="$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_ML_SHADOW_ADDRESS // empty')"
+_shadow_host="${_shadow_addr%%:*}"
+_shadow_port="${_shadow_addr##*:}"
+if [ -z "$_shadow_addr" ] || [ "$_shadow_host" = "$_shadow_addr" ]; then
+  fail "app 의 shadow 주소를 <서비스>:<포트> 꼴로 읽지 못했다: [${_shadow_addr}]"
+else
+  # ① 주소의 host 가 **이 compose 가 정의하는 서비스**여야 한다(지어낸 이름은 어디에도 닿지 않는다).
+  [ "$(printf '%s' "$cfg" | jq -r --arg s "$_shadow_host" '.services | has($s)')" = "true" ] \
+    || fail "shadow 주소의 host 가 이 compose 의 서비스가 아니다: ${_shadow_host}"
+  # ② 포트가 **그 서비스가 실제로 bind 하는 포트**여야 한다.
+  _ml_bind="$(printf '%s' "$cfg" | jq -r --arg s "$_shadow_host" '.services[$s].environment.ML_ENGINE_BIND // empty')"
+  if [ -z "$_ml_bind" ]; then
+    fail "${_shadow_host} 의 bind 주소를 읽지 못했다 — 포트 등식을 세울 수 없다"
+  else
+    [ "$_shadow_port" = "${_ml_bind##*:}" ] \
+      || fail "shadow 주소의 포트가 ${_shadow_host} 의 bind 포트와 다르다: ${_shadow_port} ≠ ${_ml_bind##*:} — 그 호출은 어디에도 닿지 않고 run 이 전량 미가용으로 조용히 끝난다"
+  fi
+  # ③ 두 서비스가 **같은 망**에 있어야 한다(이름·포트가 맞아도 망이 갈리면 해석되지 않는다).
+  # 망 선언이 없는 서비스는 compose 의 `default` 에 있다 — 그 기본을 술어에 넣는다.
+  _net_shared="$(printf '%s' "$cfg" | jq -r --arg s "$_shadow_host" '
+    ([ (.services.app.networks // {"default":null}) | keys[] ]) as $a
+    | ([ (.services[$s].networks // {"default":null}) | keys[] ]) as $m
+    | [ $a[] | select(IN($m[])) ] | length')"
+  [ "${_net_shared:-0}" -ge 1 ] \
+    || fail "app 과 ${_shadow_host} 가 같은 망에 없다 — 주소가 해석되지 않는다"
+  echo "  shadow 주소 운반: host=${_shadow_host}(서비스 실재) · 포트 == bind 포트 · 공유 망 ${_net_shared}개"
+fi
+
 # **두 집합이 기동 서비스 전부를 덮는가**(수정 r1). 막는 집합과 보고 집합의 합집합이 해석된 기동
 # 서비스 집합과 **같아야** 한다 — 새 서비스가 둘 어디에도 없으면 반입이 그것을 기다리지도, 보고하지도
 # 않는다(조용한 사각). `prod-guards-check.sh` 는 두 배열의 성분만 보므로 이 등식의 자리는 여기다.
