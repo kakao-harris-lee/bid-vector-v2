@@ -8,10 +8,16 @@ post-state 를 담을 수 없다). 아래 표는 그 직전까지다.
 
 | # | 명령 | 결과 |
 |---|---|---|
-| ① | `./gradlew --no-daemon check --continue` (마지막 산출물 커밋 `046e226d8`) | `exit 0` · `' FAILED$'` **0 줄** · `BUILD SUCCESSFUL in 37m 16s` · **424 중 105 실행 · 318 up-to-date · 1 from cache** · `:workflow:test`·`:adapters:test`·`:app:test` **셋 다 실행**(UP-TO-DATE/FROM-CACHE 0) · XML 합계 workflow 831 · adapters 1499 · app 1192 에 실패·오류 **0** · `actual was /tmp` **0 건** · `leakPatternGate` 1 회 |
+| ① | `./gradlew --no-daemon check --continue :workflow:test --rerun :adapters:test --rerun :app:test --rerun` (마지막 산출물 커밋) | `exit 0` · `' FAILED$'` **0 줄** · `BUILD SUCCESSFUL in 46m 48s` · **424 중 60 실행** · test task 셋 **전부 실행**(세 `--rerun` 으로 강제 — 그러지 않으면 입력이 안 바뀐 둘이 `UP-TO-DATE` 로 빠져 또 갈음 논증이 필요하다) · XML 합계 workflow 831 · adapters 1512(skip 4 = `RealServerIntegrationTest`) · app 1192 에 실패·오류 **0** · `actual was /tmp` **0 건** |
 | ② | `bash -n tools/census/<파일>` (파일마다) | 둘 다 `0` |
-| ③ | `./tools/prod-guards-check.sh` | `exit 0` · **통과 1338 · 어긋남 0**(`BAD` 0 줄). **17J(PR #227)를 병합한 뒤** 돌렸다 — 그 판은 검사 전용 프로젝트 이름의 잠금만 만들고 지우므로 운영 잠금 파일을 만지지 않는다. 실측으로 확인했다: 운영 잠금 파일의 inode·mtime·크기가 전후 **같고**, 끝난 뒤 그 자리에 남은 파일은 운영 것 하나뿐이다. (라운드 1 에는 돌리지 않았고 verifier 가 vr L-b 로 지적했다) |
-| ④ | 같은 전건을 **병합 커밋 `1bebc33bf`** 에서 한 번 더 | `exit 0` · `' FAILED$'` **0 줄** · **424 중 37 실행 · 387 up-to-date**. 실행된 서른일곱은 병합이 입력을 바꾼 게이트(텍스트·셸·이미지·계약·build-logic)이고 전부 초록이다. 컴파일·test 는 `UP-TO-DATE` 라 **이 run 을 acceptance 로 쓰지 않는다** — acceptance 는 ① 이고, 병합 커밋의 컴파일·test 는 **입력 동일성**으로 갈음한다(`rollback.md` 의 ④⑤ 문단: 모듈 열둘의 `<module>/src` 트리 객체 SHA · 빌드 스크립트 · `gate-tests`·`architecture-policy` 가 두 커밋에서 전부 같고, 병합이 바꾼 경로 열넷에 `*/src/**`·빌드 스크립트가 하나도 없다) |
+| ③ | `./tools/prod-guards-check.sh` | `exit 0` · **통과 1338 · 어긋남 0**(`BAD` 0 줄). 운영 잠금 파일의 inode·mtime·크기가 전후 **같고** 끝난 뒤 그 자리에 남은 파일은 운영 것 하나다 |
+| ④ | `python3 tools/duplication-ratchet.py` (#230 이 `one-command-check.sh` 에 등재한 축) | `exit 0` — `adapters` **152 / 160** · `workflow` **37 / 37** · 나머지 축 전부 한도 이하. 입력은 ① 이 남긴 `*/build/reports/cpd/*-observed.xml` 이다(단독 실행은 fail-closed) |
+
+**`tools/one-command-check.sh` 전체는 돌리지 않았다.** 그 스크립트의 첫 걸음이 `./gradlew --no-daemon check`
+로 ① 과 같고(같은 트리에서 이미 초록이다), 그 뒤가 `uv sync`·`npm ci` 를 포함한 ml-engine·web 전건이라
+한 시간을 넘긴다. 이 slice 의 acceptance 계약은 `check` + `bash -n` + 가드이고, 그 스크립트에서 **새로**
+들어온 축은 ④ 하나다 — 그래서 ④ 를 같은 트리에서 그 스크립트와 **같은 명령으로** 돌렸다. ml-engine·web
+축은 이 slice 가 한 줄도 만지지 않았다(`git diff --name-only` 에 `ml-engine/`·`web/` 0 건).
 
 **초록의 자격을 두 가지로 본다.** 종료 코드와 `' FAILED$'` 줄 수만으로는 모자라다 — 한때 전건이
 `BUILD SUCCESSFUL in 42s` 였는데 test task 셋이 **전부 `UP-TO-DATE`**(433 중 36 실행)였다. **test 가
@@ -46,6 +52,10 @@ done
 
 | # | 바꿔치운 것 | 붉은 class |
 |---|---|---|
+| V4supp | `NoticeTitle.of` 가 BMP 밖 글자를 지운다(서로게이트 제거) | `PrefilterSupplementaryPlaneTest` — `PrefilterSourceNormalizationTest` 는 **초록**(BMP 탐침이 그 변이를 못 본다) |
+| Vstate | 빈 결과의 뜻을 **좁힌 수**로 판정(`stateOf` 의 첫 인자) | `SuggestionBudgetPrefilterEquivalenceTest`(빈 상태 둘) |
+| Vsort | 질의의 꼬리 정렬 둘(PK)을 걷는다 | `SuggestionBudgetPrefilterEquivalenceTest`(순서 단언) — **fixture 를 번호 역순으로 고친 뒤** 붉다. 삽입 순이 번호 순과 같던 앞 fixture 에서는 거동 0 이라 초록이었다 |
+| Vexpr | 전건 가지의 식 상수 `"true"` → `"1 = 1"` | `CandidatePrefilterSqlFragmentTest` |
 | M1 | `evaluate()` 의 예산 가지 → `val prefilter = candidatePrefilterFor(strategy)` | `EvaluateCandidatesUseCaseTest` · `JdbcCandidateBudgetSemanticsTest` |
 | M2 | `PrefilterSqlFragment.init` 의 자리 수 등식 `require` → `require(termArrays.size >= 0)` | `CandidatePrefilterSqlFragmentTest` |
 | M3 | `ServiceDivision.of` 의 `raw.trim()` → 전각 공백(`U+3000`)을 지운 뒤 `trim()` (= verifier 의 N20) | `PrefilterSourceNormalizationTest` — `JdbcCandidatePrefilterEqualityTest` 는 **초록**(그 변이를 못 본다) |
@@ -66,9 +76,11 @@ done
 | N12 | 매퍼가 제목에서 `-` 제거 | 전제 |
 | N14 | 두 use case 가 넘기는 인자 → `FullScan()` | 호출부(평가 · 제안) |
 
-**M1~M7 은 이 라운드에 돌렸다**(통제군 → 변이 → 복원 순). 그 아래 행들은 앞 라운드의 실측이고 최종
-HEAD 에서 재현되는지는 **미측정**이다 — 문면이 있으므로 감사자가 같은 자리에서 다시 돌릴 수 있다.
-앞 라운드의 N13(유도에서 예산 검사 뺌)은 **M1 이 대체한다**: 그 가지가 유도에 없다.
+**V4supp·Vstate·Vsort·Vexpr 는 일괄 정리 라운드에, M1~M7 은 수정 라운드 2 에 돌렸다**(둘 다
+통제군 → 변이 → 복원 순). **M5·M6·M7 과 그 아래 앞 라운드 행들은 「r2 시점 실측」이고 최종 HEAD
+에서 재현되는지는 미측정이다**(vr L-e) — 문면이 있으므로 감사자가 같은 자리에서 다시 돌릴 수 있고,
+같은 기제의 N20·PAREN·NFC·NFD 는 verifier r3 가 판정 SHA 에서 다시 쟀다. 앞 라운드의
+N13(유도에서 예산 검사 뺌)은 **M1 이 대체한다**: 그 가지가 유도에 없다.
 
 규율 — 변이마다 ⓐ 적용 전 `git status --porcelain` **빈 출력** ⓑ `git diff --numstat` 으로 **1 줄
 바꿔치움** 확인(더하기 아님) ⓒ test task 가 실제로 **실행**됐는지 확인(UP-TO-DATE/FROM-CACHE 아님)
