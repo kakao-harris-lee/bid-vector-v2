@@ -36,7 +36,8 @@ private val EXPECTED_FIELDS =
  */
 class SampleGaugeLinesTest {
     private val week1 = OpeningWeek.of(LocalDate.of(2026, 11, 2))
-    private val week2 = OpeningWeek.of(LocalDate.of(2026, 11, 9))
+    private val week2 = OpeningWeek.of(LocalDate.of(2026, 11, 16))
+    private val week3 = OpeningWeek.of(LocalDate.of(2026, 11, 23))
 
     private fun distinctCounts(): SampleGaugeCounts =
         SampleGaugeCounts(
@@ -49,12 +50,13 @@ class SampleGaugeLinesTest {
                     SampleExclusionReason.RANK_ONE_RATE_MISSING to 7,
                     SampleExclusionReason.BASE_AMOUNT_MISSING to 11,
                 ),
-            weekSizes = mapOf(week1 to 13, week2 to 17),
+            weekSizes = mapOf(week1 to 13, week2 to 9, week3 to 21),
             divisionNotices = mapOf(DivisionAxis.CONSTRUCTION to 19, DivisionAxis.SERVICE to 4),
             divisionWithCategoryCode = mapOf(DivisionAxis.SERVICE to 1),
-            // 두 주 **둘 다** 관문 후보가 되게 이력을 앞에 둔다 — 이 test 가 재는 것은 칸 배선이고,
-            // 이력 규칙 자체는 `SampleGaugeTest` 가 잰다.
-            earliestOpenedOn = LocalDate.of(2026, 10, 1),
+            // **첫 주는 후보가 아니다**(vr r2 R3) — 가장 이른 개찰일이 그 주 안이라 embargo 를 넘지
+            // 못한다. 그래서 창 넷의 칸이 서로 다른 수다(창 3 · 후보 2 · 최대 21 · 문턱 넘은 후보 1).
+            // 앞 판은 모든 주가 후보라 창 수와 후보 수가 같은 값이었고, 그 둘을 바꿔 쓴 변이가 초록이었다.
+            earliestOpenedOn = LocalDate.of(2026, 11, 2),
             threshold = SampleGateThreshold(minWindowRows = 15, minWindowCount = 2, windowDays = 7, embargoDays = 7),
         )
 
@@ -71,8 +73,8 @@ class SampleGaugeLinesTest {
             "divisionNoticesConstruction=19 divisionCodedConstruction=0 " +
             "divisionNoticesForeign=0 divisionCodedForeign=0 " +
             "divisionNoticesUnknown=0 divisionCodedUnknown=0 " +
-            "openingWeeks=2 openingWeekCandidates=2 openingWeekLargest=17 openingWeekQualifying=1 " +
-            "gateMinWindowRows=15 gateMinWindowCount=2 gateRemaining=2 gateEstimatedPass=false"
+            "openingWeeks=3 openingWeekCandidates=2 openingWeekLargest=21 openingWeekQualifying=1 " +
+            "gateMinWindowRows=15 gateMinWindowCount=2 gateRemaining=6 gateEstimatedPass=false"
     }
 
     /** 17K 가 읽는 **칸 집합**이다 — 칸이 사라지거나 이름이 바뀌면 이 등식이 먼저 붉어진다. */
@@ -162,7 +164,8 @@ class SampleGaugeLinesTest {
         weekLines(counts) shouldBe
             listOf(
                 "sample-gauge week 2026-W45 eligible=13",
-                "sample-gauge week 2026-W46 eligible=17",
+                "sample-gauge week 2026-W47 eligible=9",
+                "sample-gauge week 2026-W48 eligible=21",
             )
         divisionLines(counts) shouldBe
             listOf(

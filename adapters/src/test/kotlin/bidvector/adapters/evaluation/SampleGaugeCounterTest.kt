@@ -132,6 +132,37 @@ class SampleGaugeCounterTest {
         counts.divisionWithCategoryCode shouldBe mapOf(DivisionAxis.SERVICE to 1)
     }
 
+    /**
+     * 이력 규칙이 **지나는 경로**를 잠근다(vr r2 R1) — 행이 누산기를 지나며 가장 이른 개찰일이 잡히고,
+     * 그 값 하나가 후보 창 수를 정한다. 가장 이른 날을 **가운데**로 흘리므로 최소를 「첫 값」·「마지막
+     * 값」·최대값 어느 것으로 바꿔도 두 단언이 함께 붉는다(앞 판은 이력 test 가 전부 값을 손으로
+     * 넣어, 누산기를 `.max()` 로 바꾼 변이가 계기판 test 전부에서 초록이었다).
+     */
+    @Test
+    fun `가장 이른 개찰일은 흘린 행에서 잡히고 후보 창 수를 정한다`() {
+        val middle = idOf("GAUGE-FLOW-W46")
+        val earliest = idOf("GAUGE-FLOW-W44")
+        val latest = idOf("GAUGE-FLOW-W47")
+        val keys = listOf(middle, earliest, latest)
+
+        val counts =
+            count(
+                keys = keys,
+                notices = keys.associateWith { notice() },
+                openings =
+                    mapOf(
+                        middle to opening(actualOpeningAt = Instant.parse("2026-11-09T01:00:00Z")),
+                        earliest to opening(actualOpeningAt = Instant.parse("2026-10-26T01:00:00Z")),
+                        latest to opening(actualOpeningAt = Instant.parse("2026-11-16T01:00:00Z")),
+                    ),
+            )
+
+        counts.earliestOpenedOn shouldBe LocalDate.of(2026, 10, 26)
+        counts.weekSizes.size shouldBe 3
+        // 가장 이른 주는 embargo 를 넘지 못해 후보가 아니다 — 최소가 다른 날로 가면 이 수가 0 이 된다.
+        counts.candidateWeeks shouldBe 2
+    }
+
     private fun count(
         keys: List<NoticeId>,
         notices: Map<NoticeId, Notice>,
