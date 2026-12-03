@@ -3294,6 +3294,22 @@ Persistent=true
 WantedBy=timers.target
 ```
 
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.service.d/10-defer.conf
+[Service]
+# **미룸(4)은 실패가 아니다** — 잠금 경합이고, 승격이 아직 도는 06:10 이 그 꼴이다(승격의 상한은 1h).
+# 계기판은 하루 늦어도 잃는 것이 없으므로(수는 다음 날 같은 자리에서 다시 난다) 그 결말을 울리면
+# 경보가 매일 아침 온다. **`1`·`3`·`7` 은 빼지 않는다** — 문턱을 읽지 못한 run · 전제 실패 · 모르는
+# 종료는 사람이 봐야 한다. `2` 는 뺄 것이 없다(러너가 그 값을 내지 않는다 — §16.3).
+SuccessExitStatus=4
+```
+
+```ini
+# /etc/systemd/system/bidvector-sample-gauge.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
 **왜 06:10 인가.** 승격(05:30)이 그날의 행을 canonical 에 올린 **뒤**여야 계기판이 그날의 수를 센다.
 승격의 상한은 1h 이므로 06:10 에 뜬 run 은 승격이 아직 도는 동안 프로젝트 잠금에서 **`exit 4`(미룸)**
 로 조용히 비켜난다 — 계기판은 하루 늦어도 해가 없는 갈래이고(수는 다음 날 같은 자리에서 다시 난다)

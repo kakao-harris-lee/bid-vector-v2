@@ -55,22 +55,30 @@ class SampleGaugeCounter(
         val provenancePolicy = resolvedSampleProvenancePolicy(referenceDate)
         val tally = SampleGaugeTally(threshold)
         keys.forEach { id ->
-            val observation =
-                when (val notice = notices.find(id)) {
-                    // 승격은 됐으나 공고 상세가 없다(D-2 ⓔ) — 자격을 재지 못한 행이다.
-                    null -> SampleGaugeObservation.NoticeAbsent
-                    else ->
-                        when (val opening = openings.find(id)) {
-                            // 방금 스캔한 행이 복원에서 사라졌다 — 경합이고 ⓔ 와 다른 축이다.
-                            null -> SampleGaugeObservation.OpeningVanished
-                            else ->
-                                SampleGaugeObservation.Judged(
-                                    notice,
-                                    judgeEligibility(notice, opening, eligibilityPolicy, provenancePolicy),
-                                )
-                        }
-                }
-            tally.add(observation)
+            val notice = notices.find(id)
+            // 공고가 없으면 개찰을 복원하지 않는다 — 자격을 재지 못하는 행이고, 두 조회를 다 하면
+            // 그 행마다 쓸모없는 왕복이 하나 는다.
+            val opening = notice?.let { openings.find(id) }
+            tally.add(
+                when {
+                    // 승격은 됐으나 공고 상세가 없다(D-2 ⓔ).
+                    notice == null -> {
+                        SampleGaugeObservation.NoticeAbsent
+                    }
+
+                    // 방금 스캔한 행이 복원에서 사라졌다 — 경합이고 ⓔ 와 다른 축이다.
+                    opening == null -> {
+                        SampleGaugeObservation.OpeningVanished
+                    }
+
+                    else -> {
+                        SampleGaugeObservation.Judged(
+                            notice,
+                            judgeEligibility(notice, opening, eligibilityPolicy, provenancePolicy),
+                        )
+                    }
+                },
+            )
         }
         return tally.snapshot()
     }

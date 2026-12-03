@@ -15,29 +15,19 @@ import bidvector.workflow.evaluation.SampleGaugeCounts
  * 열거에서 돌려 짓는다: 새 사유·새 대분류가 생기면 소진 `when` 이 컴파일로 자리를 가리키고 줄에는
  * 자동으로 칸이 하나 더 선다(`snapshotFinishedLine` 과 같은 처방).
  */
-/**
- * 계기판의 종료 코드(M16/16B D-4) — **둘뿐이다.** 잠글 상태가 없어 `ALREADY_RUNNING`·`UNLOCKABLE` 이
- * 서지 않고, 멈출 예산이 없어 `INCOMPLETE` 도 서지 않는다. 형제 갈래의 열거를 빌려 쓰면 쓰지 않는 값
- * 셋이 래퍼의 번역 표에 남고, 그 자리가 곧 「경보가 거꾸로 우는」 통로다 — 래퍼의 `case` 와 이 열거의
- * **집합 등식**을 `tools/prod-guards-check.sh` 가 잰다.
- *
- * `COMPLETE` 는 **쟀다**이고 관문 미달도 그 값이다 — 통과 여부는 코드가 아니라
- * [SampleGaugeCounts.gateEstimatedPass] 칸이다(unit 이 「통과」를 실패로 읽지 않게).
- */
-enum class SampleGaugeExitCode(
-    val value: Int,
-) {
-    COMPLETE(0),
-    FAILED(1),
-}
-
 internal fun thresholdLine(threshold: SampleGateThreshold): String =
     "sample-gauge threshold minWindowRows=${threshold.minWindowRows} minWindowCount=${threshold.minWindowCount}"
 
+/**
+ * **`sortedBy` 를 쓰지 않는다.** 그 inline 함수는 비교자 클래스를 하나 낳고 그 클래스의 `SourceFile` 은
+ * stdlib 의 것이라 배포물 내용 게이트(`jarContentGate`·`packageOwnershipGate`)가 거부한다 — 「이 모듈의
+ * 산출물은 이 모듈이 게이트를 통과한 소스에서만 나온다」가 그 게이트의 뜻이다. [OpeningWeek] 가
+ * `Comparable` 이므로 `sorted()` 하나로 족하다(그 함수는 inline 이 아니다).
+ */
 internal fun weekLines(counts: SampleGaugeCounts): List<String> =
-    counts.weekSizes.entries
-        .sortedBy { it.key.label }
-        .map { (week, size) -> "sample-gauge week ${week.label} eligible=$size" }
+    counts.weekSizes.keys.sorted().map { week ->
+        "sample-gauge week ${week.label} eligible=${counts.weekSizes.getValue(week)}"
+    }
 
 internal fun divisionLines(counts: SampleGaugeCounts): List<String> =
     DivisionAxis.entries.map { axis ->

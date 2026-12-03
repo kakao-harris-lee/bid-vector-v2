@@ -24,7 +24,9 @@ import bidvector.sharedkernel.VatTreatment
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.sql.Connection
 import java.time.Instant
+import javax.sql.DataSource
 
 private val OBSERVED_AT: Instant = Instant.parse("2026-11-20T00:00:00Z")
 
@@ -64,6 +66,21 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
     @Test
     fun `fetchSize 0 은 거부한다 — 전 행을 당긴다는 뜻이다`() {
         shouldThrow<IllegalArgumentException> { JdbcPromotedOpeningKeys(dataSource(), fetchSize = 0) }
+    }
+
+    /**
+     * **커서가 서는 조건 둘을 연결에 실제로 건다**(D-15). 위 「fetchSize 1」 test 는 **결과 집합**만
+     * 보므로 `autoCommit = false` 를 지운 변이에서 초록이다(드라이버가 전 행을 당겨도 같은 행이
+     * 나온다) — 그 변이를 잡는 자리가 여기다. 읽기 전용 여부도 같은 자리에서 센다.
+     */
+    @Test
+    fun `커서 조건 둘과 읽기 전용을 연결에 건다 — 결과 집합으로는 보이지 않는 축`() {
+        seedPromoted("GAUGE-SCAN-CONN-001")
+        val calls = mutableListOf<String>()
+
+        JdbcPromotedOpeningKeys(RecordingDataSource(dataSource(), calls), fetchSize = 7).forEach { }
+
+        calls shouldBe listOf("autoCommit=false", "readOnly=true", "rollback")
     }
 
     private fun scan(fetchSize: Int): List<NoticeId> {
@@ -125,5 +142,36 @@ class JdbcPromotedOpeningKeysTest : PersistenceTestSupport() {
                 drawNumbers = DrawNumberObservation.NotObserved,
             )
         JdbcOpeningResultRepository(dataSource()).persist(result, appendRawObservation(observation))
+    }
+}
+
+/**
+ * 연결에 건 **설정만** 기록하는 대역 — 나머지 멤버는 전부 위임한다(Kotlin 인터페이스 위임이라 손으로
+ * 구현할 멤버가 둘·셋뿐이고, JDBC 전체를 흉내내는 가짜를 만들지 않는다).
+ */
+private class RecordingDataSource(
+    private val delegate: DataSource,
+    private val calls: MutableList<String>,
+) : DataSource by delegate {
+    override fun getConnection(): Connection = RecordingConnection(delegate.connection, calls)
+}
+
+private class RecordingConnection(
+    private val delegate: Connection,
+    private val calls: MutableList<String>,
+) : Connection by delegate {
+    override fun setAutoCommit(autoCommit: Boolean) {
+        calls += "autoCommit=$autoCommit"
+        delegate.autoCommit = autoCommit
+    }
+
+    override fun setReadOnly(readOnly: Boolean) {
+        calls += "readOnly=$readOnly"
+        delegate.isReadOnly = readOnly
+    }
+
+    override fun rollback() {
+        calls += "rollback"
+        delegate.rollback()
     }
 }

@@ -32,8 +32,8 @@ data class SampleGateThreshold(
  * 표기는 ISO 주(`YYYY-Www`)이고 **주 기준 연도**를 쓴다 — 달력 연도로 적으면 연말 주가 두
  * 자리로 갈린다(1월 1일이 전해의 53주인 해가 있다). 16A 의 주 표기(`date '+%G-W%V'`)와 같은 어휘다.
  */
-@JvmInline
-value class OpeningWeek private constructor(
+@ConsistentCopyVisibility
+data class OpeningWeek private constructor(
     val label: String,
 ) : Comparable<OpeningWeek> {
     override fun compareTo(other: OpeningWeek): Int = label.compareTo(other.label)
@@ -213,21 +213,30 @@ class SampleGaugeTally(
 
     private fun judge(observation: SampleGaugeObservation.Judged) {
         val axis = DivisionAxis.of(observation.notice.businessDivision)
-        divisionNotices.merge(axis, 1, Int::plus)
+        divisionNotices.increment(axis)
         if (observation.notice.businessCategory != null) {
-            divisionWithCategoryCode.merge(axis, 1, Int::plus)
+            divisionWithCategoryCode.increment(axis)
         }
         when (val outcome = observation.outcome) {
             is SampleEligibilityOutcome.Eligible -> {
                 eligible += 1
-                weekSizes.merge(OpeningWeek.of(outcome.sample.openedOn), 1, Int::plus)
+                weekSizes.increment(OpeningWeek.of(outcome.sample.openedOn))
             }
 
             is SampleEligibilityOutcome.Excluded -> {
-                excluded.merge(outcome.reason, 1, Int::plus)
+                excluded.increment(outcome.reason)
             }
         }
     }
+}
+
+/**
+ * 계수 한 칸 올리기 — `Map.merge(k, 1, Int::plus)` 를 쓰지 않는다. 그 함수의 셋째 인자가
+ * `java.util.function.BiFunction` 이라 `workflow` 모듈의 **바깥 참조 패키지**가 하나 늘고, 그 축은
+ * 기본 거부다(D-6G2b-22). 계수 하나를 올리려고 모듈의 참조 표면을 넓힐 이유가 없다.
+ */
+private fun <K> MutableMap<K, Int>.increment(key: K) {
+    this[key] = (this[key] ?: 0) + 1
 }
 
 /**

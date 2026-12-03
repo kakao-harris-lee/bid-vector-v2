@@ -3552,7 +3552,7 @@ unset _gauge_cfg_n
 
 # ── ③ 종료 코드 — 러너 둘과 래퍼의 번역 ───────────────────────────────────────
 _exit_code_equation_check 표본계기판 SampleGaugeExitCode \
-  app/src/main/kotlin/bidvector/app/collection/SampleGaugeLines.kt tools/prod-sample-gauge.sh
+  app/src/main/kotlin/bidvector/app/collection/SampleGaugeExitCode.kt tools/prod-sample-gauge.sh
 SHIM_RUN_RC=1 _run ./tools/prod-sample-gauge.sh "${GAUGE_ARGS[@]}"
 _expect_rc 1 "계기판 — 러너의 FAILED(1)를 그대로 낸다"
 _expect_text 'GATE_POLICY' "계기판 — 그 문면이 문턱 읽기 실패 축을 가리킨다"
@@ -4809,7 +4809,8 @@ ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|bidvector-alert@%n.service' \
   'bidvector-notification-sweep|bidvector-alert@%n.service' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
-  'bidvector-opening-promote|bidvector-alert@%n.service' | LC_ALL=C sort)"
+  'bidvector-opening-promote|bidvector-alert@%n.service' \
+  'bidvector-sample-gauge|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d.*$/, "", unit)
@@ -5084,7 +5085,8 @@ SES_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|4 5' \
   'bidvector-notification-sweep|4' \
   'bidvector-opening-collection|2 4' \
-  'bidvector-opening-promote|2 4' | sort)"
+  'bidvector-opening-promote|2 4' \
+  'bidvector-sample-gauge|4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {
     unit = $2; sub(/^\/etc\/systemd\/system\//, "", unit); sub(/\.service\.d\/10-defer\.conf$/, "", unit)

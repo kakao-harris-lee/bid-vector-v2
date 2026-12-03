@@ -3,6 +3,8 @@ package bidvector.adapters.evaluation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.sharedkernel.NoticeRound
+import java.sql.Connection
+import java.sql.ResultSet
 import javax.sql.DataSource
 
 /**
@@ -32,25 +34,33 @@ class JdbcPromotedOpeningKeys(
             connection.autoCommit = false
             connection.isReadOnly = true
             try {
-                connection.prepareStatement(SELECT_PROMOTED_OPENING_KEYS).use { statement ->
-                    statement.fetchSize = fetchSize
-                    statement.executeQuery().use { rows ->
-                        while (rows.next()) {
-                            action(
-                                NoticeId(
-                                    NoticeNumber(rows.getString("notice_number")),
-                                    NoticeRound(rows.getString("notice_round")),
-                                ),
-                            )
-                        }
-                    }
-                }
+                scan(connection, action)
             } finally {
                 // 읽기 전용이라 커밋할 것이 없다 — 커서를 닫고 트랜잭션을 끝낸다.
                 connection.rollback()
             }
         }
     }
+
+    private fun scan(
+        connection: Connection,
+        action: (NoticeId) -> Unit,
+    ) {
+        connection.prepareStatement(SELECT_PROMOTED_OPENING_KEYS).use { statement ->
+            statement.fetchSize = fetchSize
+            statement.executeQuery().use { rows ->
+                while (rows.next()) {
+                    action(keyOf(rows))
+                }
+            }
+        }
+    }
+
+    private fun keyOf(rows: ResultSet): NoticeId =
+        NoticeId(
+            NoticeNumber(rows.getString("notice_number")),
+            NoticeRound(rows.getString("notice_round")),
+        )
 
     private companion object {
         const val SELECT_PROMOTED_OPENING_KEYS =

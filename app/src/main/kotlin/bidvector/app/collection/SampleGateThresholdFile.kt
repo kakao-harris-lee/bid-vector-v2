@@ -56,14 +56,23 @@ class SampleGateThresholdFile(
         val text = readTextOrNull()
         val mapping = text?.let(::parseMappingOrNull)
         return when {
-            text == null -> unreadable(Problem.FILE_UNREADABLE)
-            mapping == null -> unreadable(Problem.NOT_A_MAPPING)
+            text == null -> {
+                unreadable(Problem.FILE_UNREADABLE)
+            }
+
+            mapping == null -> {
+                unreadable(Problem.NOT_A_MAPPING)
+            }
+
             // **`containsKey` 로 본다** — 키가 있는데 값이 `null` 인 것은 「키 없음」이 아니라 값의
             // 꼴 문제다. 지도 조회로 가르면 그 둘이 한 사유로 접힌다.
-            !mapping.containsKey(MIN_WINDOW_ROWS_KEY) || !mapping.containsKey(MIN_WINDOW_COUNT_KEY) ->
+            !mapping.containsKey(MIN_WINDOW_ROWS_KEY) || !mapping.containsKey(MIN_WINDOW_COUNT_KEY) -> {
                 unreadable(Problem.KEY_MISSING)
+            }
 
-            else -> thresholdOf(mapping[MIN_WINDOW_ROWS_KEY], mapping[MIN_WINDOW_COUNT_KEY])
+            else -> {
+                thresholdOf(mapping[MIN_WINDOW_ROWS_KEY], mapping[MIN_WINDOW_COUNT_KEY])
+            }
         }
     }
 
@@ -96,14 +105,17 @@ class SampleGateThresholdFile(
         rows: Any?,
         count: Any?,
     ): Outcome {
-        val minWindowRows = rows as? Int
-        val minWindowCount = count as? Int
-        return if (minWindowRows == null || minWindowCount == null || minWindowRows <= 0 || minWindowCount <= 0) {
-            unreadable(Problem.NOT_A_POSITIVE_INTEGER)
-        } else {
+        val minWindowRows = positiveIntOrNull(rows)
+        val minWindowCount = positiveIntOrNull(count)
+        return if (minWindowRows != null && minWindowCount != null) {
             Outcome.Read(SampleGateThreshold(minWindowRows, minWindowCount))
+        } else {
+            unreadable(Problem.NOT_A_POSITIVE_INTEGER)
         }
     }
+
+    /** 양의 정수만 값이다 — 그 밖의 꼴(실수·문자열·`null`·0·음수)은 모두 `null` 로 떨어진다. */
+    private fun positiveIntOrNull(value: Any?): Int? = (value as? Int)?.takeIf { it > 0 }
 
     private fun unreadable(problem: Problem): Outcome = Outcome.Unreadable(problem)
 

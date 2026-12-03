@@ -10,6 +10,24 @@ import org.junit.jupiter.api.Test
 import java.time.LocalDate
 
 /**
+ * 17K 가 읽는 **칸 집합**이다 — 한 문자열로 두는 것은 꼴 때문이 아니라 **한 자리**이기 때문이다(칸이
+ * 서른을 넘어 인자 목록으로 두면 그 목록 자체가 읽히지 않는다).
+ */
+private val EXPECTED_FIELDS =
+    (
+        "promotedRows noticeAbsent openingVanished judged eligible eligibleRate " +
+            "excludedRankOneRateMissing excludedReservePriceCountMismatch " +
+            "excludedReservePriceSequenceInvalid excludedReservePriceMissing " +
+            "excludedDrawNumbersOutOfRange excludedBaseAmountMissing " +
+            "excludedOpeningDateMissing excludedCandidateVanished " +
+            "divisionNoticesGoods divisionCodedGoods divisionNoticesService divisionCodedService " +
+            "divisionNoticesConstruction divisionCodedConstruction " +
+            "divisionNoticesForeign divisionCodedForeign divisionNoticesUnknown divisionCodedUnknown " +
+            "openingWeeks openingWeekLargest openingWeekQualifying " +
+            "gateMinWindowRows gateMinWindowCount gateRemaining gateEstimatedPass"
+    ).split(" ").toSet()
+
+/**
  * M16/16B D-3 — 계기판 마지막 줄의 **칸↔계수 배선**과 **칸 집합**을 잠근다. 그 줄이 계수들의 유일한
  * 기계 판독 자리이고 17K(미실행 경보)가 뒤에 읽는다.
  *
@@ -64,21 +82,7 @@ class SampleGaugeLinesTest {
                 .map { it.substringBefore('=') }
 
         fields.toSet().size shouldBe fields.size
-        fields.toSet() shouldBe
-            setOf(
-                "promotedRows", "noticeAbsent", "openingVanished", "judged", "eligible", "eligibleRate",
-                "excludedRankOneRateMissing", "excludedReservePriceCountMismatch",
-                "excludedReservePriceSequenceInvalid", "excludedReservePriceMissing",
-                "excludedDrawNumbersOutOfRange", "excludedBaseAmountMissing",
-                "excludedOpeningDateMissing", "excludedCandidateVanished",
-                "divisionNoticesGoods", "divisionCodedGoods",
-                "divisionNoticesService", "divisionCodedService",
-                "divisionNoticesConstruction", "divisionCodedConstruction",
-                "divisionNoticesForeign", "divisionCodedForeign",
-                "divisionNoticesUnknown", "divisionCodedUnknown",
-                "openingWeeks", "openingWeekLargest", "openingWeekQualifying",
-                "gateMinWindowRows", "gateMinWindowCount", "gateRemaining", "gateEstimatedPass",
-            )
+        fields.toSet() shouldBe EXPECTED_FIELDS
     }
 
     /** 분모가 0 이면 수를 지어내지 않는다 — 0 으로 적으면 「표본 없음」과 「전부 탈락」이 같은 값이다. */

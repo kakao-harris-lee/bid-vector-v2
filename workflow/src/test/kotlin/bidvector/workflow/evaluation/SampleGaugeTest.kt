@@ -215,7 +215,11 @@ class SampleGaugeTest {
 
     /** 창 크기만 보는 계수 — 자격 통과 표본을 그 주에 필요한 수만큼 쌓는 대신 값으로 짓는다. */
     private fun weeksOf(vararg sizes: Int): SampleGaugeCounts {
-        val weeks = sizes.mapIndexed { index, size -> OpeningWeek.of(LocalDate.of(2026, 1, 5).plusWeeks(index.toLong())) to size }
+        val firstMonday = LocalDate.of(2026, 1, 5)
+        val weeks =
+            sizes.mapIndexed { index, size ->
+                OpeningWeek.of(firstMonday.plusWeeks(index.toLong())) to size
+            }
         val eligible = sizes.sum()
         return SampleGaugeCounts(
             promotedRows = eligible,
