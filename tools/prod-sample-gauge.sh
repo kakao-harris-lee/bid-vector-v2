@@ -65,7 +65,10 @@ _usage="사용법: $0 --env-file <운영 env> --state-dir <디렉터리> [--proj
 POLICY_SRC="${BIDVECTOR_PROD_REPO_ROOT}/${GAUGE_POLICY_SHIPPED_SOURCE}"
 [ -r "$POLICY_SRC" ] \
   || _die "출하 백테스트 정책 판을 읽을 자리가 없다: ${GAUGE_POLICY_SHIPPED_SOURCE} — 반입 트리가 온전한지 본다" 3
-POLICY_VERSION="$(sed -n 's/^SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION[^=]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$POLICY_SRC" | head -n1)"
+# **이름을 정확히 묶는다**(변이 실측 M7): 뒤에 글자를 더한 이름(`…_HISTORY`)도 받던 앞 판은 그 상수가
+# 먼저 오는 날 **다른 판을 읽었고**, 이름을 바꾼 변이에서도 조용히 통과했다. 이름 바로 뒤는 형 주석의
+# `:` 여야 한다 — 그 한 글자가 「같은 상수인가」를 판정한다.
+POLICY_VERSION="$(sed -n 's/^SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION[[:space:]]*:[^=]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$POLICY_SRC" | head -n1)"
 [ -n "$POLICY_VERSION" ] \
   || _die "출하 백테스트 정책 판을 ${GAUGE_POLICY_SHIPPED_SOURCE} 에서 읽지 못했다 — 그 상수의 꼴이 바뀌었다. 사본을 적는 대신 이 유도를 고친다" 3
 POLICY_FILE="${BIDVECTOR_PROD_REPO_ROOT}/ml-engine/policy/${POLICY_VERSION}.yaml"

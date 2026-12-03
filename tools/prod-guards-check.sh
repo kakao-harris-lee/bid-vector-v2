@@ -3464,7 +3464,9 @@ GAUGE_ARGS=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ
 GAUGE_POLICY_MOUNT=/policy/strategy-backtest.yaml
 # **다른 추출**로 구한 출하 판 — 래퍼는 `sed` 로 캡처하고 여기서는 awk 로 따낸다(같은 표현을 다시
 # 쓰면 그 표현이 틀린 날 둘이 함께 틀린다).
-GAUGE_VER="$(awk -F'"' '/^SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION/ {print $2; exit}' \
+# 이름 뒤의 `:` 까지 묶는다 — 래퍼와 **같은 엄격함**이어야 「이름을 바꾼 변이」가 양쪽에서 선다
+# (앞 판은 접두만 보아 `…_RENAMED` 를 통과시켰고 그 변이가 **GREEN** 이었다 — 실측 M7).
+GAUGE_VER="$(awk -F'"' '/^SHIPPED_STRATEGY_BACKTEST_POLICY_VERSION[[:space:]]*:/ {print $2; exit}' \
   ml-engine/src/ml_engine/evaluation/backtest/policy.py)"
 [ -n "$GAUGE_VER" ] || _die "출하 백테스트 정책 판을 읽지 못했다 — 계기판 절의 전제 실패(판정 불가)" 2
 GAUGE_POLICY_SRC="ml-engine/policy/${GAUGE_VER}.yaml"
