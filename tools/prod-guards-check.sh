@@ -3851,28 +3851,31 @@ _rp_expect_run() { # <주>
 # ── ① 평시 갈래가 낙찰 상태를 읽지 않는다 ─────────────────────────────────────
 # 낙찰 표식을 **네 상태**로 두고 평시 run 의 argv 항목열이 **모두 같은지** 본다. 평시 선택이 낙찰
 # 상태를 조금이라도 읽으면 넷 가운데 하나가 갈린다.
+# **상태마다 셋을 함께 본다**(verifier r2 R2-1): argv 항목열 · **평시 표식이 섰는가** · 재승격 표식이
+# 서지 않았는가. 앞 판은 표식을 **넷째 상태 뒤 한 번만** 봤고, 그래서 평시가 낙찰 경로를 직접 읽어
+# **표식 세우기를 미루는** 변이(r2m1)가 초록이었다 — 계약이 금지한 「표본 시계를 낙찰에 묶는다」 그
+# 자체다. 열거를 늘리지 않고 **행동으로** 닫는다.
 _rp_plain_argv() { # <라벨>
   : > "$SHIM_ARGV_LOG"
+  rm -f "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted"
   _run "$RP_SCRIPT" "${RP_ARGS[@]}"
   _expect_rc 0 "재승격 — 평시 run 이 돈다(${1})"
   _op_argv_seq_check "평시 승격(${1})" "$(_rp_expect_run "$OP_FIRST_WEEK")"
+  if [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ]; then
+    _ok "평시 승격(${1}) — **평시 표식이 선다**(낙찰 상태가 진도를 미루지 못한다)"
+  else
+    _bad "평시 승격(${1}) — 평시 표식이 서지 않았다 — 낙찰 갈래의 상태가 표본 시계를 묶었다"
+  fi
+  if [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "평시 승격(${1}) — 재승격 표식은 서지 않는다"
+  else
+    _bad "평시 승격(${1}) — 평시 run 이 재승격 표식을 세웠다(갈래가 섞였다)"
+  fi
 }
 _rp_reset; _rp_plain_argv '낙찰 자리 없음'
 _rp_reset; install -d -m 2700 "$AW_BRANCH"; _rp_plain_argv '낙찰 갈래 디렉터리만'
 _rp_reset; _rp_award_done "$OP_FIRST_WEEK"; _rp_plain_argv '낙찰 표식 하나'
 _rp_reset; _rp_award_done "${RP_COVER[@]}"; _rp_plain_argv '낙찰 표식 전부'
-# 그 네 run 에서 평시 표식이 섰는지도 본다(평시 거동 자체가 그대로다).
-if [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" ]; then
-  _ok "재승격 — 평시 run 은 낙찰 표식이 전부 있어도 **평시 표식**을 세운다(진도의 뜻이 바뀌지 않는다)"
-else
-  _bad "재승격 — 평시 run 이 평시 표식을 세우지 않았다"
-fi
-if [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
-  _ok "재승격 — 평시 run 은 재승격 표식을 세우지 않는다"
-else
-  _bad "재승격 — 평시 run 이 재승격 표식을 세웠다(갈래가 섞였다)"
-fi
-
 # ── ② 인자 ────────────────────────────────────────────────────────────────────
 _rp_reject() { # <라벨> <인자…>
   local name="$1"; shift
@@ -3886,11 +3889,15 @@ for _bad_k in 0 1 4 abc ''; do
   _rp_reject "--award-cover-weeks ${_bad_k:-(빈 값)}" "${RP_ARGS[@]}" --repromote --award-cover-weeks "$_bad_k"
 done
 unset _bad_k
-# **하한은 상한이 아니다** — 큰 k 는 받는다(더 많이 덮으면 더 늦게·더 안전하게 올린다).
+# **k 는 두 끝이 다 있다**(verifier r2 R2-4) — 큰 값은 「더 안전」이 아니라 **조용한 무작동**이고,
+# 승격의 읽기가 보존 창 안의 원문만 보므로 그 창을 넘기면 그 주가 영구히 빠진다. 경계를 **네 점**으로
+# 잰다: 하한 −1(위에서 4 를 거절) · 하한(아래 ③ 이 통과를 든다) · 상한 · 상한 +1.
+_rp_reject '--award-cover-weeks 27(상한 +1)' "${RP_ARGS[@]}" --repromote --award-cover-weeks 27
+_rp_reject '--award-cover-weeks 99' "${RP_ARGS[@]}" --repromote --award-cover-weeks 99
 _rp_reset; _rp_award_done "${RP_COVER[@]}"; _rp_promoted "$OP_FIRST_WEEK"
-_run "$RP_SCRIPT" "${RP_ARGS[@]}" --repromote --award-cover-weeks 99
-_expect_rc 0 "재승격 — k 가 하한보다 크면 받는다(99) — 덮는 주가 모자라 고르지 않는다"
-_expect_text '아직 미완이다' "재승격 — k 99 에서는 덮는 주가 모자라 그 사유로 멈춘다"
+_run "$RP_SCRIPT" "${RP_ARGS[@]}" --repromote --award-cover-weeks 26
+_expect_rc 0 "재승격 — 상한 그 값(26)은 **받는다**(경계가 열린 쪽이다)"
+_expect_text '아직 미완이다' "재승격 — k 26 에서는 덮는 주가 모자라 그 사유로 멈춘다"
 # `--repromote` 만 주면 k 는 기본값(하한)이다 — 아래 ③ 이 그 갈래로 돈다.
 
 # ── ③ F-1 회귀 방어 — 낙찰 표식이 선 뒤 재승격이 그 공고주를 고른다 ──────────
@@ -3935,19 +3942,78 @@ _expect_rc 0 "재승격 — 재승격 표식이 있는 주는 다시 고르지 �
 _expect_text "평시 승격이 아직 주 ${OP_W42}" "재승격 — 건너뛴 뒤 **다음** 주를 본다"
 _expect_no_log ' run --rm' "재승격 — 그 결말에서 호출 0"
 
+# ── ⑥ 종료 코드 × 재승격 표식 — 표식은 `COMPLETE` 뒤에만 선다 ────────────────
+# verifier r2 R2-2: 현 코드는 옳지만 그 사실이 **고정돼 있지 않았다**(러너 1 뒤에도 표식을 세우는
+# 변이가 초록이었다). 그 표식이 서면 그 주는 **영구히** 재승격되지 않는다 — 낙찰 원문이 조용히 빠진다.
+# 수집 래퍼의 `_aw_marker_case` 와 같은 꼴로 표를 잰다.
+#
+# **평시 표식을 건드리지 않는 것도 함께 본다**(cr r2 LOW) — fixture 의 `.promoted` 에 표지 바이트를
+# 넣고 크기가 보존되는지 센다(같은 크기 덮어쓰기까지 보려면 크기가 1 이어야 한다).
+_rp_marker_case() { # <러너 종료 코드> <기대 래퍼 코드> <재승격 표식이 서야 하는가 yes|no>
+  local rrc="$1" want="$2" expect="$3" stamp
+  _rp_reset
+  ( umask 077 && printf 'p' > "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" )
+  _rp_award_done "${RP_COVER[@]}"
+  stamp="$(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted")"
+  : > "$SHIM_LOG"; _shim_seq_reset; RUN_RC=0
+  SHIM_RUN_RC="$rrc" "$RP_SCRIPT" "${RP_RE_ARGS[@]}" > "$T/out" 2> "$T/err" || RUN_RC=$?
+  _expect_rc "$want" "재승격 — 러너 종료 ${rrc} → 래퍼 ${want}"
+  if [ "$expect" = yes ] && [ -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "재승격 — 러너 ${rrc}: 재승격 표식이 선다"
+  elif [ "$expect" = no ] && [ ! -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ]; then
+    _ok "재승격 — 러너 ${rrc}: 재승격 표식이 **서지 않는다**(그 표식이 서면 그 주는 영구히 빠진다)"
+  else
+    _bad "재승격 — 러너 ${rrc}: 표식 기대 ${expect} 인데 실제는 $([ -e "$OP_BRANCH/${OP_FIRST_WEEK}.award-promoted" ] && echo 있음 || echo 없음)"
+  fi
+  if [ "$(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" 2>/dev/null || echo x)" = "$stamp" ]; then
+    _ok "재승격 — 러너 ${rrc}: **평시 표식을 건드리지 않는다**(표지 바이트가 그대로다)"
+  else
+    _bad "재승격 — 러너 ${rrc}: 평시 표식이 바뀌었다(크기 ${stamp} → $(stat -c '%s' "$OP_BRANCH/${OP_FIRST_WEEK}.promoted" 2>/dev/null || echo 없음)) — 두 갈래의 진도가 섞인다"
+  fi
+}
+_rp_marker_case 0 0 yes
+_rp_marker_case 1 1 no
+_rp_marker_case 2 2 no
+_rp_marker_case 3 5 no
+_rp_marker_case 4 6 no
+_rp_marker_case 137 7 no
+
 # ── ⑤ 구조 — `award-list` 를 보는 호출이 재승격 선택 함수 안에만 있다 ─────────
 # 좌표가 아니라 **이름**으로 자른다(함수 머리부터 첫 번째 닫는 `}` 까지). 그 밖에서 낙찰 표식 경로를
 # 짓는 호출이 있으면 평시 갈래가 그 상태를 읽을 수 있다는 뜻이다.
+# **호출 이름이 아니라 토큰으로 센다**(verifier r2 R2-1). 앞 판은 `_award_complete_marker "` 문자열의
+# 수를 맞댔고, 그래서 평시가 `${_PROD_RUN_STATE_ABS}/${OPENING_AWARD_BRANCH_DIR}/…` 를 **직접** 조립해
+# 읽는 변이를 보지 못했다. 재는 어휘를 `award-list`·`OPENING_AWARD_BRANCH_DIR` 두 토큰으로 넓히면 그
+# 경로를 짓는 **모든** 꼴이 든다 — 함수 이름을 쓰든 문자열을 이어 붙이든.
+#
+# **셋을 빼고 센다**: 상수 선언 한 줄 · 그 상수를 쓰는 표식 함수 한 줄 · 인자 어휘(`--award-cover-weeks`)
+# 와 변수 이름(`AWARD_COVER_*`)은 경로를 짓지 않는다. 그래서 모집단은 **주석이 아닌 줄 가운데 두 토큰을
+# 담은 것**이고, 허용 자리는 그 둘과 재승격 선택 함수 본문뿐이다.
 rp_fn="$(awk '/^_repromote_select_week\(\) \{$/ {inb=1} inb {print} inb && /^\}$/ {exit}' "$RP_SCRIPT")"
 rp_fn_n="$(printf '%s\n' "$rp_fn" | command grep -c '')"
-rp_all="$(command grep -c '_award_complete_marker "' "$RP_SCRIPT" || true)"
-rp_in="$(printf '%s\n' "$rp_fn" | command grep -c '_award_complete_marker "' || true)"
-if [ "$rp_fn_n" -ge 20 ] && [ "$rp_all" -ge 1 ] && [ "$rp_all" = "$rp_in" ]; then
-  _ok "재승격 — 낙찰 완결 표식을 **보는** 호출 ${rp_all} 개가 전부 재승격 선택 함수(${rp_fn_n} 줄) 안이다 — 평시 갈래가 그 상태를 읽는 자리가 0 이다"
+# 두 토큰을 담은 **비주석** 줄 전수(선언·표식 함수 둘은 허용 자리라 뺀다).
+# **허용 자리는 둘뿐이다** — 상수 선언과 그 상수를 쓰는 표식 함수. 그 둘을 뺀 **나머지가 0** 이어야
+# 한다(경로를 짓는 꼴이 이름 호출이든 문자열 이어 붙이기든 전부 든다).
+#
+# **공허함을 어휘의 전체 수로 막는다**: 허용 밖이 0 인 것은 「어휘가 아무것도 안 맞춘다」와 구별되지
+# 않으므로, **허용 포함 전체 수가 2 이상**인지도 함께 센다(토큰 둘이 실제로 이 파일에 있다는 뜻이다).
+# 변이 r2m1(평시가 그 경로를 직접 조립해 읽는다)이 허용 밖을 1 로 올려 붉는다.
+rp_tok_all="$(command grep -cE 'award-list|OPENING_AWARD_BRANCH_DIR' "$RP_SCRIPT" || true)"
+rp_tok_out="$(command grep -nE 'award-list|OPENING_AWARD_BRANCH_DIR' "$RP_SCRIPT" \
+  | command grep -vE ':[[:space:]]*#' \
+  | command grep -vE '^[0-9]+:OPENING_AWARD_BRANCH_DIR=' \
+  | command grep -vE '^[0-9]+:_award_complete_marker\(\) \{' \
+  | command grep -c '' || true)"
+# 이름 축도 함께 든다 — 표식 함수를 **부르는** 자리가 전부 재승격 선택 함수 안인가.
+rp_call_all="$(command grep -c '_award_complete_marker "' "$RP_SCRIPT" || true)"
+rp_call_in="$(printf '%s\n' "$rp_fn" | command grep -c '_award_complete_marker "' || true)"
+if [ "$rp_fn_n" -ge 20 ] && [ "$rp_tok_all" -ge 2 ] && [ "$rp_tok_out" -eq 0 ] \
+  && [ "$rp_call_all" -ge 1 ] && [ "$rp_call_all" = "$rp_call_in" ]; then
+  _ok "재승격 — 낙찰 자리 경로를 **짓는** 줄이 허용 자리 둘(상수 선언 · 표식 함수) 밖에 **0** 개다(어휘 전체 ${rp_tok_all} 줄이라 공허하지 않다) · 그 표식을 **부르는** ${rp_call_all} 자리가 전부 재승격 선택 함수(${rp_fn_n} 줄) 안이다 — 평시 갈래가 낙찰 상태를 읽는 자리가 0 이다"
 else
-  _bad "재승격 — 낙찰 표식 판독이 재승격 선택 함수 밖으로 새어 나왔다(전체 ${rp_all} · 함수 안 ${rp_in} · 함수 ${rp_fn_n} 줄) — 평시 갈래가 낙찰 상태를 읽으면 표본 시계가 낙찰 계정에 묶인다"
+  _bad "재승격 — 낙찰 자리 판독이 평시 갈래로 새어 나왔다(어휘 전체 ${rp_tok_all} · 허용 밖 ${rp_tok_out} · 호출 ${rp_call_all} 가운데 함수 안 ${rp_call_in} · 함수 ${rp_fn_n} 줄) — 평시가 낙찰 상태를 읽으면 표본 시계가 낙찰 계정에 묶인다"
 fi
-unset rp_fn rp_fn_n rp_all rp_in
+unset rp_fn rp_fn_n rp_tok_all rp_tok_out rp_call_all rp_call_in
 _rp_reset
 rm -rf "${AW_BRANCH:?}"
 

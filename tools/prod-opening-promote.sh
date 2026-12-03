@@ -89,6 +89,12 @@ OPENING_WEEK_SCAN_MAX=520
 OPENING_AWARD_BRANCH_DIR=award-list
 # 덮는 낙찰 주 수의 하한·기본(머리말 ⑤) — 16A 성숙 실측(용역 p95 29 일)에서 온다.
 OPENING_AWARD_COVER_MIN=5
+# **상한**(verifier r2 R2-4) — 큰 k 는 「더 안전」이 아니다. 재승격은 `W..W+k` 가 **전부** 완결인 뒤에만
+# 돌므로 k 가 커질수록 **아무것도 올리지 않는 날이 길어지고**, 그 무작동은 매일 `exit 0` 이라 경보가
+# 울지 않는다(문면만 사유를 말한다). 더 센 쪽도 있다: 승격의 읽기는 **보존 창** 안의 원문만 보므로
+# (`inserted_at >= ?`) 재승격이 그 창보다 늦게 오면 그 주의 낙찰 원문이 **영구히** 빠진다. 26 주는
+# 보존 창(1년 = 약 52 주)의 절반이고 그 절반이 수집 지연의 여유다.
+OPENING_AWARD_COVER_MAX=26
 # host 여력 문턱의 여유분(16A0 선례) — 문턱은 상수가 아니라 **이 run 이 요구하는 한도의 함수**다.
 # 이 host 의 기록된 사고가 「earlyoom 이 java 를 먼저 죽인다」이고 전역 규율이 그 사유로 있다.
 OPENING_HOST_HEADROOM_MB=2048
@@ -114,7 +120,7 @@ while [ "$#" -gt 0 ]; do
     *) _die "알 수 없는 인자: $1" 3 ;;
   esac
 done
-_usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root <host 절대 경로> --first-week <YYYY-Www> --maturity-lag <일> --promote-mem <크기> --heap <크기> [--project <이름>]"
+_usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root <host 절대 경로> --first-week <YYYY-Www> --maturity-lag <일> --promote-mem <크기> --heap <크기> [--project <이름>] [--repromote [--award-cover-weeks <주>]]"
 [ -n "$ENVF" ] && [ -n "$STATE" ] && [ -n "$RUN_STATE_ROOT" ] && [ -n "$FIRST_WEEK" ] \
   && [ -n "$MATURITY_LAG" ] && [ -n "$PROMOTE_MEM" ] && [ -n "$HEAP" ] || _die "$_usage" 3
 
@@ -154,9 +160,11 @@ if [ "$REPROMOTE" = yes ]; then
   if [ "$AWARD_COVER_GIVEN" = no ]; then AWARD_COVER_WEEKS="$OPENING_AWARD_COVER_MIN"; fi
   [[ "$AWARD_COVER_WEEKS" =~ ^[0-9]{1,2}$ ]] \
     || _die "--award-cover-weeks 는 정수(주)다: ${AWARD_COVER_WEEKS}" 3
-  # **하한은 상한이 아니다** — 큰 값은 받는다(더 많이 덮으면 더 늦게, 더 안전하게 올린다).
   [ "$AWARD_COVER_WEEKS" -ge "$OPENING_AWARD_COVER_MIN" ] \
     || _die "--award-cover-weeks 가 하한보다 작다(${AWARD_COVER_WEEKS} < ${OPENING_AWARD_COVER_MIN}) — 16A 성숙 실측에서 용역의 개찰 지연 p95 가 29 일(약 4.14 주)이다. 그보다 작은 k 는 늦게 개찰된 공고의 낙찰 칸을 **조용히** 빠뜨린다(그 결측은 계수에 드러나지 않는다)" 3
+  # **상한도 있다**(R2-4) — 위 상수의 주석이 사유다. 큰 값은 「더 안전」이 아니라 **무작동**이다.
+  [ "$AWARD_COVER_WEEKS" -le "$OPENING_AWARD_COVER_MAX" ] \
+    || _die "--award-cover-weeks 가 상한보다 크다(${AWARD_COVER_WEEKS} > ${OPENING_AWARD_COVER_MAX}) — 재승격은 덮는 주가 **전부** 완결인 뒤에만 돌므로 큰 k 는 매일 'exit 0 · 아직 미완이다' 로 끝나는 **조용한 무작동**이고, 승격의 읽기가 보존 창 안의 원문만 보므로 그 창을 넘기면 그 주의 낙찰 원문이 영구히 빠진다. 처방 값은 5 다(runbook §16.9)" 3
 fi
 
 # ── 주 표기와 날짜 — 수집 래퍼와 **같은 유도**다 ──────────────────────────────
