@@ -59,3 +59,19 @@ sealed interface CandidateEvaluation {
         override val floorExclusion: PublishedFloorExclusion?,
     ) : CandidateEvaluation
 }
+
+/**
+ * run 한 번의 결과(M17/17B E-5) — 평가한 후보들과 **그 run 이 본 모집단의 크기**.
+ *
+ * [scanned] 를 결과에 싣는 이유는 「평가하지 않았다도 흔적 없이 사라지지 않는다」와 같은 축이다.
+ * 사전 거르기가 걸러낸 공고는 [evaluations] 에 **없고**(그것이 이 좁히기의 목적이다) 어디에도
+ * 영속되지 않으므로, 그 run 이 몇을 보고 몇을 평가했는지는 이 수 하나로만 남는다. 운영자가
+ * 「모집단이 자랐다」를 읽는 자리이기도 하다 — 2026-12-01 의 상한 초과가 보인 수가 이것이다.
+ *
+ * **[scanned] 는 평가 건수의 상계다** — `CandidateScan` 의 불변식이 어댑터에서 이미 그것을 세우고,
+ * 이 타입은 그 값을 나르기만 한다.
+ */
+data class CandidateEvaluations(
+    val scanned: Int,
+    val evaluations: List<CandidateEvaluation>,
+)

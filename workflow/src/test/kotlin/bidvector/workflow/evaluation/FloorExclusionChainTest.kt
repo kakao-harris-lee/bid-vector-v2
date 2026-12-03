@@ -38,7 +38,7 @@ class FloorExclusionChainTest {
                 strategyRepository = FakeStrategyRepository(testStrategy()),
                 candidateSource = FakeCandidateSource(listOf(testNotice())),
                 mlAnalysis = FakeMlAnalysisPort { outcome },
-            ).evaluate()
+            ).evaluate().evaluations
         }
 
     @Test
@@ -88,7 +88,7 @@ class FloorExclusionChainTest {
                     candidateSource = FakeCandidateSource(listOf(testNotice())),
                     mlAnalysis =
                         FakeMlAnalysisPort { analyzed(PublishedFloorExclusion.IMPLAUSIBLE, matched = "0.1") },
-                ).evaluate()
+                ).evaluate().evaluations
             }.single()
 
         dropped.shouldBeInstanceOf<CandidateEvaluation.NotReached>()

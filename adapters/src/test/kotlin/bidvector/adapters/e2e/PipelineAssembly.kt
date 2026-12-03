@@ -170,7 +170,7 @@ internal class PipelineAssembly(
      * 가 아니라 **production `OutboxNotificationRequestPort`** 를 꽂는다. 그래서 알림 요청이
      * 실제 `outbox` 행으로 남고, 그 행이 relay 의 입력이 된다.
      */
-    suspend fun evaluate(): List<CandidateEvaluation> = useCase.evaluate()
+    suspend fun evaluate(): List<CandidateEvaluation> = useCase.evaluate().evaluations
 
     /**
      * 평가와 발송과 **relay** 가 실제로 쓰는 세 객체에서 출발해 닿는 협력자 전수. 목록이 아니라

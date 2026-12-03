@@ -12,6 +12,8 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.LicenseGatePort
 import bidvector.workflow.notice.NoticeSearchCriteria
@@ -181,7 +183,7 @@ class FakeNoticeSearchPort : NoticeSearchPort {
 class FakeSuggestionCandidates : CandidateSourcePort {
     @Volatile var notices: List<Notice> = emptyList()
 
-    override fun openCandidates(): List<Notice> = notices
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan = CandidateScan(notices.size, notices)
 }
 
 class FakeSuggestionLicenseGate : LicenseGatePort {

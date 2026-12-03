@@ -1,6 +1,7 @@
 package bidvector.archfixture.violating.app.http
 
-import bidvector.procurement.Notice
+import bidvector.workflow.evaluation.CandidatePrefilter
+import bidvector.workflow.evaluation.CandidateScan
 import bidvector.workflow.evaluation.CandidateSourcePort
 
 /**
@@ -10,9 +11,9 @@ import bidvector.workflow.evaluation.CandidateSourcePort
  * 잡힌다. production classpath 에는 오르지 않는다(test 소스).
  */
 class RogueConcreteCandidateSource : CandidateSourcePort {
-    override fun openCandidates(): List<Notice> = emptyList()
+    override fun openCandidates(prefilter: CandidatePrefilter): CandidateScan = CandidateScan(0, emptyList())
 }
 
 class RogueConcreteAdapterCaller {
-    fun call(): List<Notice> = RogueConcreteCandidateSource().openCandidates()
+    fun call(prefilter: CandidatePrefilter): CandidateScan = RogueConcreteCandidateSource().openCandidates(prefilter)
 }

@@ -1,21 +1,13 @@
 package bidvector.adapters.qualification
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeNumber
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseName
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
-import bidvector.sharedkernel.NoticeRound
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -33,30 +25,8 @@ class JdbcRequirementStoreTest : PersistenceTestSupport() {
 
     private fun store() = JdbcRequirementStore(dataSource())
 
-    private fun insertNotice(number: String): NoticeId {
-        val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(RawKey("bidNtceNo") to id.number.value, RawKey("bidNtceOrd") to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                now,
-            )
-        val key = appendRawObservation(observation)
-        val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
-        return id
-    }
+    /** 공고 한 행 — 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`). */
+    private fun insertNotice(number: String): NoticeId = seedNotice(number, observedAt = now)
 
     @Test
     fun `저장한 적 없는 공고는 DataAbsent 를 낸다`() {

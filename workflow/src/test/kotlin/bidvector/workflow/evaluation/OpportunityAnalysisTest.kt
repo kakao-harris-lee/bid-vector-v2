@@ -461,7 +461,7 @@ class OpportunityAnalysisTest {
                 judge = VerdictLadder::judge,
             )
 
-        val evaluations = runBlocking { useCase.evaluate() }
+        val evaluations = runBlocking { useCase.evaluate().evaluations }
 
         val reached = evaluations.single() as CandidateEvaluation.Reached
         reached.noticeId shouldBe notice.id
