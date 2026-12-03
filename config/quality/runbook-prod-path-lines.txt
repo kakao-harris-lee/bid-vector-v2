@@ -66,6 +66,8 @@
 | git diff --name-only "$(cat /var/lib/bidvector-v2/previous 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
 | install -m 600 /dev/null /var/tmp/bidvector-collection-step3.log && \
 | ls -1 /var/lib/bidvector-v2-run-state/opening-notice-list/2026-W41.complete # 선행이 COMPLETE 로 끝났을 때만 있다
+| ls -1 /var/lib/bidvector-v2-run-state/opening/*.award-promoted | wc -l
+| ls -1 /var/lib/bidvector-v2-run-state/opening/*.promoted | wc -l
 | ls -1 /var/lib/bidvector-v2-run-state/opening/2026-W41.complete # 개찰 갈래가 그 주를 끝냈을 때만 있다
 | shred -u /var/tmp/bidvector-collection-step3.log 2>/dev/null || rm -f /var/tmp/bidvector-collection-step3.log
 | stat -c '%U %G %a %n' /var/lib/bidvector-v2/backups /var/lib/bidvector-v2/backups/index
