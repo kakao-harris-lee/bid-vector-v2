@@ -110,6 +110,31 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
 
     private fun find(id: NoticeId): OpeningResult? = JdbcOpeningResultRepository(dataSource()).find(id)
 
+    /**
+     * 개찰 두 축을 심고 그 걷기의 원장을 돌려준다 — 재승격 test 둘이 **같은 출발 상태**에서 시작하고,
+     * 갈리는 것은 낙찰 행의 걷기 시각 하나다(그 하나가 두 test 의 유일한 차이여야 음성 대조가 선다).
+     * 뽑은 사유는 중복 래칫이다(한도를 올리지 않는다).
+     */
+    private fun seedOpeningAxesForRepromote(notice: NoticeId): Map<SourceEndpoint, AxisConclusion> {
+        seed(notice, SourceEndpoint.OPENING_COMPLETE, rankOneFields() + mapOf("bidprcAmt" to "900,000"))
+        seed(notice, SourceEndpoint.OPENING_RESULT_LIST, mapOf("prtcptCnum" to "4"))
+        return mapOf(
+            SourceEndpoint.OPENING_COMPLETE to AxisConclusion(AttemptOutcome.Succeeded, WALK),
+            SourceEndpoint.OPENING_RESULT_LIST to AxisConclusion(AttemptOutcome.Succeeded, WALK),
+        )
+    }
+
+    /** 낙찰 목록 축 한 행 — **걷기 시각이 인자다**(두 test 가 그 값만 달리 준다). */
+    private fun seedAwardAxis(
+        notice: NoticeId,
+        observedAt: Instant,
+    ) = seed(
+        notice,
+        SourceEndpoint.OPENING_AWARD_LIST,
+        mapOf("sucsfbidAmt" to "1,000,000", "bidwinnrNm" to SENTINEL_BIDDER, "sucsfbidRate" to "87.995"),
+        observedAt = observedAt,
+    )
+
     private fun rowStamp(id: NoticeId): Pair<Long, Timestamp> =
         dataSource().connection.use { connection ->
             connection
@@ -332,6 +357,68 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
         stored.finalAwardAmount?.export()?.won shouldBe 1_000_000L
         stored.finalAwardCompanyName shouldBe SENTINEL_BIDDER
         stored.winningRate shouldBe Rate.ofPercent(BigDecimal("87.995"))
+    }
+
+    @Test
+    fun `VR16A2 승격된 행에 뒤늦은 낙찰 원문이 오면 재승격이 낙찰 칸을 채운다`() {
+        val notice = id("PROMO-DB-VR16A2")
+        val awardWalk = WALK.plusSeconds(86_400L * 30)
+        val openingLedger = seedOpeningAxesForRepromote(notice)
+        val first =
+            readAndPromote(notice, conclusions = openingLedger).shouldBeInstanceOf<OpeningPromotionOutcome.Promotable>()
+        persist(first)
+        requireNotNull(find(notice)).finalAwardCompanyName.shouldBeNull()
+        val before = rowStamp(notice)
+
+        seedAwardAxis(notice, awardWalk)
+        val second =
+            readAndPromote(notice, conclusions = openingLedger).shouldBeInstanceOf<OpeningPromotionOutcome.Promotable>()
+        promotionIsNew(find(notice), second.result) shouldBe true
+        persist(second)
+        val stored = requireNotNull(find(notice))
+
+        stored.finalAwardCompanyName shouldBe SENTINEL_BIDDER
+        stored.finalAwardAmount?.export()?.won shouldBe 1_000_000L
+        stored.winningRate shouldBe Rate.ofPercent(BigDecimal("87.995"))
+        val rankOne = stored.openingRankOne.shouldBeInstanceOf<OpeningRankOneOutcome.Determined>()
+        rankOne.bid.bidderName shouldBe SENTINEL_BIDDER
+        stored.participantCount shouldBe first.result.participantCount
+        stored.observedAt shouldBe awardWalk
+        (rowStamp(notice).first > before.first) shouldBe true
+    }
+
+    /**
+     * **음성 대조**(verifier R2-3) — 위 test 가 「낙찰 원문이 오면 채워진다」를 재는데, 그 통과가
+     * **뒤늦은 걷기**에 달려 있음을 보이지 않으면 「언제 와도 채워진다」와 구별되지 않는다. 낙찰 행이
+     * 저장된 관측 시각보다 **이른** 걷기로 오면 `promotionIsNew` 가 거짓이고 그 쓰기는 일어나지 않는다
+     * (SQL 쪽 `WHERE EXCLUDED.observed_at >= …` 와 같은 축이다 — 두 정의가 어긋날 수 없다).
+     *
+     * 이 대조가 재는 것은 **쓰기 관문**이다: 낙찰 칸은 사상 단계에서 이미 채워져 있고(그 축의 결말이
+     * 없어 행 시각으로 물러선다) 막는 자리가 관문 하나뿐임을 그래서 보인다.
+     */
+    @Test
+    fun `VR16A2 낙찰 원문이 이른 걷기로 오면 재승격이 쓰지 않는다`() {
+        val notice = id("PROMO-DB-VR16A2-NEG")
+        val earlyWalk = WALK.minusSeconds(86_400L)
+        val openingLedger = seedOpeningAxesForRepromote(notice)
+        persist(
+            readAndPromote(notice, conclusions = openingLedger)
+                .shouldBeInstanceOf<OpeningPromotionOutcome.Promotable>(),
+        )
+        requireNotNull(find(notice)).finalAwardCompanyName.shouldBeNull()
+        val before = rowStamp(notice)
+
+        seedAwardAxis(notice, earlyWalk)
+        val second =
+            readAndPromote(notice, conclusions = openingLedger).shouldBeInstanceOf<OpeningPromotionOutcome.Promotable>()
+        // 사상은 낙찰 칸을 **채운다** — 막는 자리는 쓰기 관문 하나다.
+        second.result.finalAwardCompanyName shouldBe SENTINEL_BIDDER
+        promotionIsNew(find(notice), second.result) shouldBe false
+
+        val stored = requireNotNull(find(notice))
+        stored.finalAwardCompanyName.shouldBeNull()
+        stored.observedAt shouldBe WALK
+        rowStamp(notice) shouldBe before
     }
 
     @Test
