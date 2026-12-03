@@ -76,7 +76,7 @@ snakeyaml 좌표를 main 에 명시한다(새 jar 가 아니다 — Boot BOM 관
 
 **④ 출력 칸이 하나 늘었다**(일괄 정리 2026-12-03). `openingWeekCandidates` — **관문 후보**인 창의 수다
 (D-17). `openingWeeks` 와의 차가 「이력이 없어 빠진 창」의 수이고, `openingWeekQualifying`·
-`gateRemaining`·`gateEstimatedPass` 는 모두 후보 기준이다. 칸 집합 등식 test · runbook §16.4 ·
+`gateRemaining`·`gateEstimatedPass` 는 모두 후보 기준이다. 칸 집합 등식 test · runbook §17.4 ·
 ML-07 을 같은 커밋에서 고쳤다.
 
 ## 결정
@@ -164,18 +164,18 @@ ML-07 을 같은 커밋에서 고쳤다.
    (계기판은 ISO 주 경계로 자른다) 자기 제외(시행일 경계 · 하한율 밴드 밖 · 낙찰방법)를 **먼저** 걸고
    센다. 셋째 어긋남이던 이력 요구(`NO_HISTORY`)는 D-17 이 수로 닫았다. 그래서 통과 칸의 이름이
    여전히 `gateEstimatedPass` 이고, 16F 를 여는 것은 그 칸이 참이 된 뒤의 **실제 백테스트**다.
-   runbook §16.4 가 같은 문장을 운영자에게 적는다.
+   runbook §17.4 가 같은 문장을 운영자에게 적는다.
 1b. **계기판은 정책 파일의 네 칸만 읽고 그 파일의 유효성은 판정하지 않는다**(cr L-7). 엔진 로더는
    미지 키를 거부하지만(`PolicyRejected`) 계기판은 그 검증을 하지 않는다 — 그 파일에 키가 하나 늘면
    관문은 돌지 못하는데 계기판은 문턱을 읽어 수를 낸다. 통과 칸이 참인 날 16F 를 열 때 그 실행의
-   로더 결과를 함께 본다(runbook §16.4 에 같은 줄).
+   로더 결과를 함께 본다(runbook §17.4 에 같은 줄).
 2. **공고주 축은 낼 수 없다**(계약 갱신 ①). 그 축이 필요해지면 canonical 칸 신설이고 마이그레이션이다.
 3. **복원은 승격 행마다 N+1 조회다** — 소요가 행 수에 선형이다. 색인·성능은 이 slice 밖이고
-   (`OPEN-4B7-QUERY-INDEX` 와 같은 축) runbook §16.2 의 `TimeoutStartSec=20m` 이 안전판이다. 끊긴
+   (`OPEN-4B7-QUERY-INDEX` 와 같은 축) runbook §17.2 의 `TimeoutStartSec=20m` 이 안전판이다. 끊긴
    run 은 쓰기 0 이라 되돌릴 것이 없다.
 4. **래퍼의 「출하 판 상수를 못 읽는다」 갈래는 상시 게이트가 아니다.** 그 거절은 반입 트리의 실제
    파일에 걸리므로 가드가 fixture 로 세울 수 없다 — **변이 실측**으로 쟀다(`commands.md` §4).
-5. **unit·timer 설치는 운영자다**(D-7). runbook §16.2 는 문면이고, 이 slice 는 `/etc`·systemd 에
+5. **unit·timer 설치는 운영자다**(D-7). runbook §17.2 는 문면이고, 이 slice 는 `/etc`·systemd 에
    아무것도 쓰지 않았다.
 6. **`openingVanished` 는 운영에서 0 이 정상이다** — 스캔과 복원 사이의 경합 축이라 상시 0 이고,
    0 이 아닌 날이 신호다. 그 축을 `noticeAbsent`(상세 공백)와 가른 것이 D-13 과 같은 판단이다.

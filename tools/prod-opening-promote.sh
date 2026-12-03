@@ -41,6 +41,24 @@
 #    디렉터리를 쥐었다」)로 바꿔 **진단을 정확히 틀리게** 만든다. 플래그가 없으면 OOM 이 러너의 실패
 #    경로를 지나 `1`(FAILED)로 오고, 그 값은 경보 대상이며 문면이 사유를 말한다.
 #
+# ⑤ **재승격 갈래가 있다**(M16/16A2 · verifier F-1). 낙찰 목록 갈래(`tools/prod-award-collection.sh`)는
+#    개찰 완결 표식이 선 **뒤에** 그 주를 걷으므로, 그 원문이 적재되는 시각에는 관련 공고일 주가 이미
+#    `.promoted` 다 — 평시 갈래는 마감한 주를 다시 읽지 않아 **낙찰 원문이 canonical 에 한 행도 올라가지
+#    않았다**(모의로 재현: 개찰 캠페인 속도 세 판에서 전부 0). `--repromote` 가 그 주들을 **한 번 더**
+#    올리는 갈래를 고른다.
+#    - 고르는 것은 「`<주>.promoted` 가 있고 `<주>.award-promoted` 가 **없으며** 그 주를 덮는 낙찰 주
+#      `W..W+k` 의 `award-list/<X>.complete` 가 **전부** 선 가장 이른 주」다. k 는 `--award-cover-weeks`
+#      이고 하한·기본이 5 다(16A 성숙 실측: 용역 p95 **29 일** ≈ 4.14 주 — 그보다 작은 k 는 늦게
+#      개찰된 공고의 낙찰 칸을 조용히 빠뜨린다).
+#    - **평시 갈래는 낙찰 갈래의 상태를 읽지 않는다.** 표본 시계를 낙찰 계정에 묶지 않는 것이 그 결정이고
+#      (낙찰 쪽이 막혀도 개찰 승격은 선다), 아래 `award-list` 를 보는 자리는 **재승격 선택 함수 안에만**
+#      있다(가드가 그 둘을 함께 잰다 — 평시 선택이 낙찰 표식 네 상태에서 같은 답을 내는가).
+#    - **주마다 한 번이다**(반복 재방문을 두지 않는다). 그 뒤에 확정된 낙찰자는 놓친다 —
+#      `OPEN-16A2-AWARD-WINNER-MATURITY` 가 그 사실을 든다.
+#    - 러너·종료 코드·잠금·메모리 상한·argv 는 평시와 **같다**(사본을 두지 않는다). 갈리는 것은 주 선택과
+#      세우는 표식 하나다. **별 timer 로 15:30 KST** 에 돈다(runbook §16.9 — 낙찰 수집의 최악 종료
+#      15:05 뒤이고 아침 사슬·백업과 겹치지 않는다).
+#
 # 종료 코드 — 수집 래퍼의 표와 같다(`8` 은 없다 — 이 갈래는 원천을 부르지 않으므로 차단이 서지 않는다).
 #
 #   0 `COMPLETE` — 승격이 끝났다. 그 주가 **수집까지 완결**이면 이 run 이 승격 표식을 세운다
@@ -66,6 +84,17 @@ OPENING_BRANCH_DIR=opening
 OPENING_FIRST_ALLOWED_MONDAY=2026-10-05
 OPENING_MATURITY_LAG_MIN=14
 OPENING_WEEK_SCAN_MAX=520
+# **재승격이 읽는 낙찰 갈래의 자리**(M16/16A2) — 이름은 `tools/prod-env.sh` 의 갈래 배열에 등재돼 있다.
+# 이 래퍼는 그 아래에 아무것도 만들지 않고 **표식을 읽기만** 한다.
+OPENING_AWARD_BRANCH_DIR=award-list
+# 덮는 낙찰 주 수의 하한·기본(머리말 ⑤) — 16A 성숙 실측(용역 p95 29 일)에서 온다.
+OPENING_AWARD_COVER_MIN=5
+# **상한**(verifier r2 R2-4) — 큰 k 는 「더 안전」이 아니다. 재승격은 `W..W+k` 가 **전부** 완결인 뒤에만
+# 돌므로 k 가 커질수록 **아무것도 올리지 않는 날이 길어지고**, 그 무작동은 매일 `exit 0` 이라 경보가
+# 울지 않는다(문면만 사유를 말한다). 더 센 쪽도 있다: 승격의 읽기는 **보존 창** 안의 원문만 보므로
+# (`inserted_at >= ?`) 재승격이 그 창보다 늦게 오면 그 주의 낙찰 원문이 **영구히** 빠진다. 26 주는
+# 보존 창(1년 = 약 52 주)의 절반이고 그 절반이 수집 지연의 여유다.
+OPENING_AWARD_COVER_MAX=26
 # host 여력 문턱의 여유분(16A0 선례) — 문턱은 상수가 아니라 **이 run 이 요구하는 한도의 함수**다.
 # 이 host 의 기록된 사고가 「earlyoom 이 java 를 먼저 죽인다」이고 전역 규율이 그 사유로 있다.
 OPENING_HOST_HEADROOM_MB=2048
@@ -73,6 +102,7 @@ OPENING_HOST_SWAPFREE_MIN_MB=2000
 
 ENVF="" STATE="" PROJECT="" RUN_STATE_ROOT=""
 FIRST_WEEK="" MATURITY_LAG="" PROMOTE_MEM="" HEAP=""
+REPROMOTE=no AWARD_COVER_WEEKS="" AWARD_COVER_GIVEN=no
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --env-file) _need "$@"; ENVF="$2"; shift 2 ;;
@@ -83,10 +113,14 @@ while [ "$#" -gt 0 ]; do
     --maturity-lag) _need "$@"; MATURITY_LAG="$2"; shift 2 ;;
     --promote-mem) _need "$@"; PROMOTE_MEM="$2"; shift 2 ;;
     --heap) _need "$@"; HEAP="$2"; shift 2 ;;
+    # **값 없는 플래그다**(수집 래퍼의 `--detail-prefilter` 와 같은 사유) — 「켜는 값」과 「끄는 값」 두
+    # 꼴이 생기면 unit 문면에서 둘이 섞인다. 이 플래그가 없는 호출은 평시 갈래이고 argv 가 앞 판과 같다.
+    --repromote) REPROMOTE=yes; shift ;;
+    --award-cover-weeks) _need "$@"; AWARD_COVER_GIVEN=yes; AWARD_COVER_WEEKS="$2"; shift 2 ;;
     *) _die "알 수 없는 인자: $1" 3 ;;
   esac
 done
-_usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root <host 절대 경로> --first-week <YYYY-Www> --maturity-lag <일> --promote-mem <크기> --heap <크기> [--project <이름>]"
+_usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root <host 절대 경로> --first-week <YYYY-Www> --maturity-lag <일> --promote-mem <크기> --heap <크기> [--project <이름>] [--repromote [--award-cover-weeks <주>]]"
 [ -n "$ENVF" ] && [ -n "$STATE" ] && [ -n "$RUN_STATE_ROOT" ] && [ -n "$FIRST_WEEK" ] \
   && [ -n "$MATURITY_LAG" ] && [ -n "$PROMOTE_MEM" ] && [ -n "$HEAP" ] || _die "$_usage" 3
 
@@ -113,6 +147,25 @@ HEAP_MB="$(_mem_mb "$HEAP")" || _die "--heap 의 꼴을 모른다(<수>g 또는 
 [ "$MATURITY_LAG" -ge "$OPENING_MATURITY_LAG_MIN" ] \
   || _die "--maturity-lag 가 하한보다 작다(${MATURITY_LAG} < ${OPENING_MATURITY_LAG_MIN}) — 수집 래퍼와 **같은 하한**이어야 두 래퍼가 같은 주를 본다(runbook §15)" 3
 [ -r "$ENVF" ] || _die "운영 env 파일을 읽지 못했다: $ENVF" 3
+
+# ── 재승격 인자(M16/16A2) ─────────────────────────────────────────────────────
+# **덮는 주 수는 재승격 갈래에서만 뜻이 있다.** 평시 호출에 그 값이 실리면 두 문면이 조용히 갈리므로
+# (unit 을 베낀 운영자가 `--repromote` 만 지우는 꼴) **거절**한다.
+if [ "$REPROMOTE" = no ] && [ "$AWARD_COVER_GIVEN" = yes ]; then
+  _die "--award-cover-weeks 는 --repromote 를 준 호출에서만 뜻이 있다 — 평시 승격은 낙찰 갈래의 상태를 읽지 않는다(표본 시계를 그쪽에 묶지 않는 결정이다). 둘을 함께 주거나 둘 다 빼라(runbook §16.9)" 3
+fi
+if [ "$REPROMOTE" = yes ]; then
+  # **기본값은 「주지 않았을 때」만 선다** — 빈 값으로 준 호출은 아래 모양 검사가 끊는다(`:-` 로 두면
+  # `--award-cover-weeks ''` 가 조용히 하한으로 떨어져 unit 문면의 빈 칸이 드러나지 않는다).
+  if [ "$AWARD_COVER_GIVEN" = no ]; then AWARD_COVER_WEEKS="$OPENING_AWARD_COVER_MIN"; fi
+  [[ "$AWARD_COVER_WEEKS" =~ ^[0-9]{1,2}$ ]] \
+    || _die "--award-cover-weeks 는 정수(주)다: ${AWARD_COVER_WEEKS}" 3
+  [ "$AWARD_COVER_WEEKS" -ge "$OPENING_AWARD_COVER_MIN" ] \
+    || _die "--award-cover-weeks 가 하한보다 작다(${AWARD_COVER_WEEKS} < ${OPENING_AWARD_COVER_MIN}) — 16A 성숙 실측에서 용역의 개찰 지연 p95 가 29 일(약 4.14 주)이다. 그보다 작은 k 는 늦게 개찰된 공고의 낙찰 칸을 **조용히** 빠뜨린다(그 결측은 계수에 드러나지 않는다)" 3
+  # **상한도 있다**(R2-4) — 위 상수의 주석이 사유다. 큰 값은 「더 안전」이 아니라 **무작동**이다.
+  [ "$AWARD_COVER_WEEKS" -le "$OPENING_AWARD_COVER_MAX" ] \
+    || _die "--award-cover-weeks 가 상한보다 크다(${AWARD_COVER_WEEKS} > ${OPENING_AWARD_COVER_MAX}) — 재승격은 덮는 주가 **전부** 완결인 뒤에만 돌므로 큰 k 는 매일 'exit 0 · 아직 미완이다' 로 끝나는 **조용한 무작동**이고, 승격의 읽기가 보존 창 안의 원문만 보므로 그 창을 넘기면 그 주의 낙찰 원문이 영구히 빠진다. 처방 값은 5 다(runbook §16.9)" 3
+fi
 
 # ── 주 표기와 날짜 — 수집 래퍼와 **같은 유도**다 ──────────────────────────────
 # 1월 4일이 언제나 ISO 1주라는 성질 + 왕복 검증(`%G-W%V`). 사유는 수집 래퍼의 같은 절에 있다.
@@ -157,8 +210,58 @@ _prod_run_state_root_not_branch "$RUN_STATE_ROOT" "$_PROD_RUN_STATE_ABS" || _die
 OPENING_BRANCH_ABS="${_PROD_RUN_STATE_ABS}/${OPENING_BRANCH_DIR}"
 _week_complete_marker() { printf '%s/%s.complete' "$OPENING_BRANCH_ABS" "$1"; }
 _week_promoted_marker() { printf '%s/%s.promoted' "$OPENING_BRANCH_ABS" "$1"; }
+# **재승격의 표식 둘**(M16/16A2) — 셋째 접미(`.award-promoted`)는 이 갈래의 진도이고, 낙찰 완결 표식은
+# **남의 갈래**에서 읽기만 한다. `award-list` 를 입에 담는 자리는 이 두 줄과 아래 선택 함수 **안**뿐이다
+# (가드가 그 전칭을 함수 본문 추출로 잰다 — 평시 갈래가 낙찰 상태를 읽지 않는다는 뜻이다).
+_award_promoted_marker() { printf '%s/%s.award-promoted' "$OPENING_BRANCH_ABS" "$1"; }
+_award_complete_marker() { printf '%s/%s/%s.complete' "$_PROD_RUN_STATE_ABS" "$OPENING_AWARD_BRANCH_DIR" "$1"; }
 
-# ── 주 선택 — 성숙한 주 가운데 **승격 표식이 없는** 가장 이른 주 ───────────────
+# 재승격의 주 선택 — 「평시가 마감했고 이 갈래가 아직 올리지 않았으며 덮는 낙찰 주가 전부 완결인 가장
+# 이른 주」. 고를 주가 없으면 **exit 0 · 러너 호출 0 회**다(이 함수는 잠금·release 문맥 **앞**에서 돈다).
+_repromote_select_week() {
+  local week="$FIRST_WEEK" scanned=0 mon cover missing last
+  while [ "$scanned" -lt "$OPENING_WEEK_SCAN_MAX" ]; do
+    scanned=$(( scanned + 1 ))
+    mon="$(_week_monday "$week")"
+    [ -n "$mon" ] || _die "주 표기에서 월요일을 구하지 못했다: ${week}" 3
+    # **평시를 앞서지 않는다** — 주는 시간 순이고 평시 표식은 앞가지이므로 여기서 멈추면 뒤의 주도 전부
+    # 미마감이다.
+    if [ ! -e "$(_week_promoted_marker "$week")" ]; then
+      echo "opening-promote: 재승격할 주가 없다 — 평시 승격이 아직 주 ${week} 를 마감하지 않았다(그 주의 .promoted 표식이 없다). 아무것도 쓰지 않았다"
+      exit 0
+    fi
+    if [ -e "$(_award_promoted_marker "$week")" ]; then
+      week="$(_week_next "$week")" || _die "다음 주 표기를 구하지 못했다(${week} 뒤)" 3
+      continue
+    fi
+    # 덮는 낙찰 주 `W..W+k` 가 전부 완결인가 — 하나라도 미완이면 고르지 않는다(덜 덮은 채 한 번만 올리면
+    # 늦게 개찰된 공고의 낙찰 칸이 영구히 빠진다).
+    missing=""
+    cover="$week"
+    last="$week"
+    for _ in $(seq 0 "$AWARD_COVER_WEEKS"); do
+      if [ ! -e "$(_award_complete_marker "$cover")" ]; then missing="$cover"; break; fi
+      last="$cover"
+      cover="$(_week_next "$cover")" || _die "다음 주 표기를 구하지 못했다(${cover} 뒤)" 3
+    done
+    if [ -n "$missing" ]; then
+      echo "opening-promote: 재승격할 주가 없다 — 주 ${week} 를 덮는 낙찰 주 가운데 ${missing} 가 아직 미완이다(k=${AWARD_COVER_WEEKS} · 그 주의 낙찰 완결 표식이 없다). 낙찰 수집이 그 주에 닿으면 선다. 아무것도 쓰지 않았다"
+      exit 0
+    fi
+    SELECTED="$week"
+    echo "opening-promote: **재승격** 주 ${SELECTED} — 덮는 낙찰 주 ${week}..${last} 가 전부 완결이다(k=${AWARD_COVER_WEEKS}). 이 주의 낙찰 원문을 canonical 로 올린다(평시 마감 뒤 한 번이다)"
+    return 0
+  done
+  _die "주를 ${OPENING_WEEK_SCAN_MAX} 개 훑고도 고르지 못했다(시작 ${FIRST_WEEK}) — 재승격 표식이 손으로 쌓였는지 본다(${OPENING_BRANCH_ABS})" 3
+}
+
+# ── 주 선택 ───────────────────────────────────────────────────────────────────
+# 재승격 갈래는 **다른 술어**로 고른다(머리말 ⑤). 평시 갈래의 줄은 아래 `else` 안에 **그대로** 있다 —
+# 이 분기는 그 줄들을 감싸기만 하고 한 글자도 바꾸지 않는다.
+if [ "$REPROMOTE" = yes ]; then
+  _repromote_select_week
+else
+# ── 평시 — 성숙한 주 가운데 **승격 표식이 없는** 가장 이른 주 ──────────────────
 WEEK="$FIRST_WEEK"
 SELECTED=""
 _scanned=0
@@ -182,6 +285,7 @@ done
 [ -n "$SELECTED" ] \
   || _die "주를 ${OPENING_WEEK_SCAN_MAX} 개 훑고도 고르지 못했다(시작 ${FIRST_WEEK}) — 승격 표식이 손으로 쌓였는지 본다(${OPENING_BRANCH_ABS})" 3
 unset _mon _sun _ripe _scanned
+fi
 
 _prod_jvm_env_log_free || _die "${_PROD_HTTPCLIENT_LOG_ERR}(runbook §15)" 3
 _prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
@@ -319,7 +423,18 @@ trap - TERM INT HUP
 # **가지는 한 줄씩이다** — 사유는 수집 래퍼의 같은 절에 있다(가드의 종료 코드 등식이 가지 수의 분모를
 # `case` 본문의 줄 수로 센다). 통과 갈래는 `exit "$rc"` 로 내 번역 값(5·6·7)과 러너 값(0~4)이 문면에서도
 # 갈린다.
+# 재승격이 끝난 주의 표식 — **주마다 한 번**이고 그 뜻은 「덮는 낙찰 주가 전부 완결인 상태에서 한 번
+# 더 올렸다」다. 그 뒤에 확정된 낙찰자는 놓친다(`OPEN-16A2-AWARD-WINNER-MATURITY`).
+_repromote_mark_done() {
+  local marker
+  marker="$(_award_promoted_marker "$SELECTED")"
+  ( umask 077 && : > "$marker" ) \
+    || _die "재승격 표식을 세우지 못했다: ${marker} — 다음 run 이 같은 주를 다시 재승격한다(멱등하므로 해는 없다). 갈래 디렉터리의 소유·권한을 본다(runbook §15.1)" 3
+  echo "opening-promote: 주 ${SELECTED} 의 재승격이 끝났다 — 재승격 표식을 세웠다(${marker}). 다음 run 은 다음 주로 간다"
+}
+
 _promote_mark_promoted() {
+  if [ "$REPROMOTE" = yes ]; then _repromote_mark_done; return 0; fi
   local marker
   # **승격 표식은 「수집 완결 + 승격 0」 둘이 함께 선 뒤에만 선다.** 수집이 아직 그 주를 돌고 있으면
   # 내일 더 올릴 행이 있으므로 표식을 세우지 않는다 — 그러면 다음 run 이 같은 주를 다시 승격하고,

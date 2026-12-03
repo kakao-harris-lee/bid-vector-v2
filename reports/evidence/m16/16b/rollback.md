@@ -70,7 +70,7 @@ clone 은 저장소 밖(세션 scratchpad)에서 `--no-hardlinks` 로 떴고 `�
 
 - **러너**: `bidvector.sample-gauge.mode=once` 가 없으면 배선 전체가 올라오지 않는다 — 러너도, 읽기
   어댑터도, 키 스캔도 서지 않는다. 그 줄은 래퍼가 일회 run 에만 주므로 상시 app 서비스에는 애초에 없다.
-- **timer**: `sudo systemctl disable --now bidvector-sample-gauge.timer`(runbook §16.6).
+- **timer**: `sudo systemctl disable --now bidvector-sample-gauge.timer`(runbook §17.6).
 
 둘 다 **쓰기 0 인 갈래**라 끄는 것으로 잃는 데이터가 없다.
 
