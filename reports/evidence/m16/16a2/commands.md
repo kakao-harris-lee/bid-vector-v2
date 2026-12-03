@@ -108,6 +108,23 @@ command grep -ciE -f config/quality/leak-patterns.txt <편집한 파일>
 - 핵심 결과: 편집한 일곱 파일 가운데 둘(운영 runbook · capability-map)이 0 이 아니지만 **내가 더한
   줄에서는 둘 다 0** 이고, base 쪽 계수와 같다(기존 줄이다). 신설·그 밖의 다섯은 0 이다.
 
+## main 병합 — PR #230 머지 뒤
+
+```bash
+git fetch origin && git merge --no-ff origin/main   # main 9099ab64d
+# 합집합 함정
+command grep -vE '^#|^[[:space:]]*$' config/quality/gate-tests.properties | sed 's/=.*//' | LC_ALL=C sort | uniq -d
+# 가드가 grep 하는 어휘가 병합 뒤에도 있는가(그 PR 이 CollectionAttemptLedger.kt 를 만졌다)
+command grep -cF 'TruncationCause.AccessBlocked -> "ACCESS_BLOCKED"' procurement/src/main/kotlin/bidvector/procurement/CollectionAttemptLedger.kt
+```
+
+- 핵심 결과: **충돌 0 · 부모 둘** · `gate-tests.properties` 중복 키 **0** · 등재본 둘의 데이터 줄 수와
+  중복 줄 수가 병합 전과 **같다**(그 PR 이 두 파일을 만지지 않았다) · 가드의 어휘 셋이 **각각 1 건**.
+- 그 뒤 **release 문맥 블록 29 줄을 `_prod_release_context` 호출 한 줄로** 바꿨다(제한 3 이 닫혔다).
+  치환 뒤 중복 대입이 없는지(`REL=`·`COMPOSE=(` 각각 1 건)와 `bash -n` 을 함께 쟀다.
+- **셸 중복 래칫**(이제 `tools/one-command-check.sh` 안에서 돈다): 병합 트리에서 **짝 5/5 · 이 파일이
+  끼는 짝 0**. 앞 라운드의 probe 값과 같다.
+
 ## 범위 — 건드리지 않은 것
 
 ```bash

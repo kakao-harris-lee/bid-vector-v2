@@ -1,12 +1,21 @@
 # M16 / 16A2 — 되돌림
 
-실측 HEAD: `63797d0dd5e324025895229f7edad9d878900c45`(마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
-복원 원천(base): `fbce377417bb2d690c2cd6c4548ebf445c561507`
+실측 HEAD: `6650e38b778e82d696063d3770ee2bf42297ccd8`(마지막 산출물 커밋 — 그 뒤 커밋은 evidence 뿐이다)
+**복원 원천: `9099ab64dc1d61c6701bd98493b7756f501cca8d`**(이 브랜치가 병합한 main 커밋 — PR #230 의 머지
+커밋이다)
 
-**전제: 이 slice 는 아직 main 에 없다.** 그래서 복원 원천은 **착수 base** 다(병합한 main SHA 가 아니다 —
-이 브랜치에 main 을 병합한 적이 없고 `git rev-list --merges <base>..HEAD` 가 빈 출력이다). **머지 뒤의
-되돌림은 이 절차가 아니라 그 PR 의 머지 커밋 revert** 다 — 머지 순간 같은 복원은 아무것도 지우지 않으면서
-exit 0 을 낸다(의미가 뒤집힌다).
+**원천을 base 에서 그 SHA 로 바꿨다.** 이 브랜치는 PR #230 머지 뒤 main 을 병합했고, 공유 파일을 **착수
+base** 로 되돌리면 그 사이 main 에 들어온 남의 줄을 함께 걷는다. 원천은 **고정 SHA** 로 적는다 —
+`origin/main` 은 움직이므로 쓰지 않는다. **전제는 둘이고 둘 다 쟀다.**
+
+- **그 SHA 에 이 slice 가 없다** — `git merge-base --is-ancestor <첫 산출물 커밋> 9099ab64d` 가 **거짓**이다.
+- **셋째 단언: 복원 대상 blob 이 착수 base 와 새 원천에서 같은가** — 복원 목록의 **여섯 수정 경로 전부
+  같다**(그 PR 이 만진 61 파일과 이 slice 의 in_scope 가 겹치지 않는다). 두 신설 경로
+  (`tools/prod-award-collection.sh` · `reports/evidence/m16/16a2`)는 **양쪽에 모두 없다**. 그래서 원천
+  교체가 복원 결과를 바꾸지 않고, 아래 계수는 새 원천 기준으로 **다시 쟀다**.
+
+**머지 뒤의 되돌림은 이 절차가 아니라 그 PR 의 머지 커밋 revert** 다 — 머지 순간 같은 복원은 아무것도
+지우지 않으면서 exit 0 을 낸다(의미가 뒤집힌다).
 
 ## 운영에서 거동을 되돌리는 법 — 코드를 되돌리기 전에
 
@@ -33,8 +42,8 @@ canonical 에는 쓰지 않는다(승격이 그 일을 하고 이 slice 는 승�
 실제 원인이다).
 
 ```bash
-BASE=fbce377417bb2d690c2cd6c4548ebf445c561507
-git diff --name-status "$BASE"..HEAD
+SRC=9099ab64dc1d61c6701bd98493b7756f501cca8d
+git diff --name-status "$SRC"..HEAD
 ```
 
 `A` = 삭제 대상(`--source` 에 없는 경로는 `git restore` 가 지운다 — 별도 `git rm` 이 필요 없다) ·
@@ -57,8 +66,8 @@ git diff --name-only "$BASE"..HEAD | LC_ALL=C sort > changed.txt
 출력이다. 그래도 복원 범위를 in_scope 로 묶는 규율은 그대로다.)
 
 ```bash
-BASE=fbce377417bb2d690c2cd6c4548ebf445c561507
-git restore --source="$BASE" --staged --worktree -- \
+SRC=9099ab64dc1d61c6701bd98493b7756f501cca8d
+git restore --source="$SRC" --staged --worktree -- \
   config/quality/runbook-koneps-env-lines.txt \
   config/quality/runbook-prod-path-lines.txt \
   docs/discovery/capability-map.md \
@@ -73,7 +82,9 @@ git restore --source="$BASE" --staged --worktree -- \
 「결과 없음·exit 0」이 된다(더러운 트리와 구별되지 않는다).
 
 **되돌리지 않는 것**: `CLAUDE.md` · `.claude/**`(하네스 경로 — 이 slice 는 건드리지 않았다) ·
-`tools/prod-opening-*.sh`·`tools/prod-env.sh`·`app/**`(이 slice 가 **변경 0** 이라 되돌릴 것이 없다).
+`tools/prod-opening-*.sh`·`tools/prod-env.sh`·`tools/policy-file.sh`·`tools/duplication-ratchet.py`·`app/**`
+(이 slice 가 **변경 0** 이다 — 뒤의 둘은 병합이 들여온 남의 신설 파일이고, 복원 목록에 넣으면 그 PR 의
+산출물을 지운다).
 
 ## 공유 파일 — 「내 표지 0 · 남의 표지 보존」
 
@@ -82,12 +93,13 @@ git restore --source="$BASE" --staged --worktree -- \
 안에서 그 파일들을 만진 커밋은 **전부 이 slice 의 것**이다 — 확인:
 
 ```bash
-git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/discovery/capability-map.md \
+git log --oneline "$SRC"..HEAD -- docs/runbook/m7-7f-production.md docs/discovery/capability-map.md \
   milestone-16.md config/quality/ tools/prod-guards-check.sh
 ```
 
-그래서 hunk 격리(`git diff <sha>~1..<sha> | git apply -R`)가 필요 없고 **base 로의 전체 복원이 남의
-줄을 떨어뜨리지 않는다**(base 는 main 의 병합 커밋이고 그 위의 다른 slice 커밋이 이 브랜치에 없다).
+그래서 hunk 격리(`git diff <sha>~1..<sha> | git apply -R`)가 필요 없고 **원천으로의 전체 복원이 남의
+줄을 떨어뜨리지 않는다**(원천은 main 의 병합 커밋이고 그 위의 다른 slice 커밋이 이 브랜치에 없다).
+**병합 커밋의 충돌 해소 줄도 없다** — 이 병합은 충돌 0 이었다.
 
 완료 판정은 종료 코드가 아니라 **계수**다. 복원 뒤 둘을 **함께** 센다 — 하나만 재면 이 결함이 안 보인다.
 **표지는 어휘 grep 이 아니라 항목 집합으로 센다**(상류가 그 이름을 채택하면 어휘 grep 이 조용히 공허해진다).
@@ -115,9 +127,9 @@ git log --oneline "$BASE"..HEAD -- docs/runbook/m7-7f-production.md docs/discove
 | # | 재는 것 | 결과 |
 |---|---|---|
 | ① | 복원 명령의 종료 코드 | **0** |
-| ② | `git diff --name-status <base>..<실측 HEAD>` 의 A/M 수 | 복원 뒤 `git status --porcelain` 의 **D 수 = 그 A 수 · M 수 = 그 M 수**(수를 적지 않는 것은 라운드마다 신설 파일이 늘어 낡기 때문이다 — 등식은 늘어도 선다) |
-| ③ | 복원 뒤 `git diff <base> -- <복원 경로들>` | **0 줄**(비어 있다) |
-| ④⑤⑥ | 복원 트리의 compile·test·게이트 | **트리 동일성으로 갈음한다** — 복원 뒤 `git add -A && git write-tree` 가 `git rev-parse <base>^{tree}` 와 **같은 해시**다. 즉 되돌린 트리는 base 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다. base 는 PR #231 의 머지 커밋이고 그 트리에서 CI 가 초록이었다. 갈음의 유일한 허용 근거가 트리 동일성이고(「HEAD 가 초록이다」도 Gradle 의 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
+| ② | `git diff --name-status <원천>..<실측 HEAD>` 의 A/M 수 | 복원 뒤 `git status --porcelain` 의 **D 수 = 그 A 수 · M 수 = 그 M 수**(수를 적지 않는 것은 라운드마다 신설 파일이 늘어 낡기 때문이다 — 등식은 늘어도 선다) |
+| ③ | 복원 뒤 `git diff <원천> -- <복원 경로들>` | **0 줄**(비어 있다) |
+| ④⑤⑥ | 복원 트리의 compile·test·게이트 | **트리 동일성으로 갈음한다** — 복원 뒤 `git add -A && git write-tree` 가 `git rev-parse <원천>^{tree}` 와 **같은 해시**다. 즉 되돌린 트리는 병합된 main 의 트리와 **바이트로 같고**, 남은 차이는 추적되지 않는 파일뿐이다. 그 SHA 는 PR #230 의 머지 커밋이고 그 트리에서 CI 가 초록이었다. 갈음의 유일한 허용 근거가 트리 동일성이고(「HEAD 가 초록이다」도 Gradle 의 `FROM-CACHE` 도 근거가 아니다) 여기서는 그 조건이 선다 |
 
 **가장 센 증인은 트리 동일성이다.** **라운드마다 다시 재는 것은 ①②③ 이다** — 산출물 커밋이 늘면
 되돌릴 것이 늘기 때문이다. ④⑤⑥ 은 그 세 걸음이 **같은 해시의 트리**를 내는 한 다시 돌리지 않고,
@@ -136,7 +148,7 @@ git rev-list --merges <실측 HEAD>..<판정 SHA>
 **빈 출력이 아닐 때 유효로 읽는 예외는 하나뿐이다**: 나온 경로가 **전부 복원 원천(`base`)에 없는 신설
 파일**일 때다. 복원이 그 파일을 내용과 무관하게 지우므로 그 사이의 편집이 되돌린 트리를 바꾸지 못한다.
 이 slice 에서 그 자리에 올 수 있는 것은 **이 evidence 디렉터리의 파일들**뿐이다(실측 HEAD 뒤의 커밋은
-evidence 만 만진다 — `reports/evidence/m16/16a2/` 는 base 에 **디렉터리 자체가 없다**). 경로 열거와
+evidence 만 만진다 — `reports/evidence/m16/16a2/` 는 복원 원천에 **디렉터리 자체가 없다**). 경로 열거와
 경로별 원천 부재 확인(`git cat-file -e <base>:<경로>` 가 실패)은 **verifier 가 판정 SHA 에서** 한다 —
 여기 열거하면 그 목록에 이 파일 자신이 들어가 자기 참조가 된다. 그 예외를 쓸 때 ② 의 **D 수는 판정
 SHA 에서 다시 센다**(그 사이 신설 파일이 늘면 D 가 그만큼 달라진다).
