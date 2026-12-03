@@ -3,7 +3,7 @@
 base: `fbce377417bb2d690c2cd6c4548ebf445c561507`(main, PR #231 머지 커밋)
 병합해 들인 main **둘**(팀장 지시, 고정 SHA): `9099ab64dc1d61c6701bd98493b7756f501cca8d`(PR #230) ·
 `9f154069d5338d1af4c175a90323a6d725cbb491`(PR #228 · 17B) — **rollback 복원 원천은 뒤엣것**이다
-head: `bed5dce57fb98ce51f0da74c4eb7c8e19e50240a` — **마지막 산출물 커밋**(수정 r2). evidence 커밋은
+head: `79f9f2a5571853497eb6d146ceaefb80a51e133e` — **마지막 산출물 커밋**(#233 병합). evidence 커밋은
 구조상 그 뒤에 온다. **acceptance 의 정본은 PR head 의 CI 다.**
 
 ## acceptance — 병합된 트리에서
@@ -222,6 +222,32 @@ R-2(선행 걸음의 트리)·R-3(다음 반입이 다시 띄운다)도 각 한 
 **그 커밋의 거동 0 을 쟀다**: compose 변경은 **주석뿐**(비주석 줄 변경 **0**)이고 해석된 운영 설정이
 **바이트 동일**이다(같은 자리값 env 로 양쪽 `config --format json` → `cmp` 동일). 그래서 이 커밋은
 게이트 축을 움직이지 않는다 — 그래도 가드·S-27·S-27b 를 다시 돌려 초록을 확인했다.
+
+### 세 번째 main 병합 — `ea6c0bfdf`(#233 · M16/16A2)
+
+r2 동결·push 뒤 PR 이 **CONFLICTING** 으로 바뀌어(main 이 또 움직였다) 같은 라운드에서 들였다. 충돌
+둘은 **합집합**이다 — 어느 쪽도 남의 줄을 지우지 않았다.
+
+| 충돌 | 해소 |
+|---|---|
+| `config/quality/runbook-prod-path-lines.txt` | 16A2 의 래퍼 줄 하나 + 내 `ENVF=…` 둘을 모두 남겼다 |
+| `docs/runbook/m7-7f-production.md` | **양쪽이 `## 16.` 을 새로 만들었다.** 16A2 가 먼저 머지됐으므로 번호는 그쪽이 지키고 **내 절을 `## 17.` 로 옮겼다** · 내 절을 가리키는 참조 **여덟 자리**도 함께 옮겼다(runbook 안 셋 · compose 주석 · `prod-env.sh` 보고 문면 둘 · `prod-health.sh` 주석 · `milestone-16.md`) · 16A2 의 `§16.x` 는 건드리지 않았다 |
+
+**계수로 확인했다**(「병합 합집합 함정」): 공유 파일 다섯에서 양쪽 추가 줄의 유실 — 16A2 쪽 **0**
+(path-lines 10 · runbook 312 · capability-map 7 · milestone 47 · gate-tests 0) · 내 쪽은 **다섯**이고
+그 다섯은 **전부 내가 §16→§17 로 고친 그 줄들**이다(목록으로 하나씩 대조했다 — 유실이 아니다).
+중복 키 0 · gate-tests 등재 594(내 둘 포함).
+
+**병합된 트리에서 마지막 전건을 다시 돌렸다**(이 라운드의 acceptance):
+
+| 명령 | 결과 |
+|---|---|
+| `./tools/one-command-check.sh` | **통과** — Kotlin 전건 + Python 전건 + web 전건 · 실패 표지 0 · 여정 33 · flaky 0 |
+| 그 안의 중복 래칫 | `adapters` **152 / 허용 160** · `workflow` 37/37 · 그 밖 전부 한도와 같다 — **한도는 건드리지 않았다**(152 는 17B 가 내린 수다) |
+| `./tools/prod-guards-check.sh` | **1574 통과 · 어긋남 0**(16A2 의 단언 210 이 더해졌다) |
+| `./tools/prod-env-keys-check.sh` (S-27) | 키 **18** 등식(템플릿 == compose 세 파일) |
+| `./tools/prod-proxy-sites-check.sh` (S-27b) | OK — 하위 라우트 4 등식 + 운영 compose 단언(설정 통로 · 운반 · 합집합) |
+| 이미지 축(container job) | **병합이 그 셋을 움직이지 않았다** — `ml-serving.Dockerfile`·`image-hygiene-check.sh`·`image-hygiene-policy.properties` 의 blob 이 r2 커밋과 **같다**(`rev-parse <sha>:<경로>` 비교). CI 가 병합 ref 에서 다시 잰다 |
 **vr L-3**(「서빙 부재」 증인 이름)은 세 자리를 고쳤다 — `ShadowCommitRunCarriageTest` 는 seed 에
 기초금액이 없어 예측 호출에 닿지 않는다(그 test 의 KDoc). 실제 덮개는 `ShadowRecordingMlAnalysisTest`
 의 미가용·던짐 결말 반환 동일 + gateway transport 실패 매핑의 조합이다.

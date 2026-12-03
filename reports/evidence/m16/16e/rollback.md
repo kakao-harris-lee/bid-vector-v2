@@ -1,11 +1,11 @@
 # M16 / 16E — 되돌림
 
-복원 원천: `9f154069d5338d1af4c175a90323a6d725cbb491` (main, **PR #228(17B) 머지 커밋** — 이 레인이 들인 **둘째** main 이고, 앞 원천 `9099ab64d`(PR #230)를 담고 있다)
-실측 HEAD: `bed5dce57fb98ce51f0da74c4eb7c8e19e50240a` ← **마지막 산출물 커밋**(수정 r2 ·
+복원 원천: `ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac` (main, **PR #233(M16/16A2) 머지 커밋** — 이 레인이 들인 **셋째** main 이고, 앞 원천 `9f154069d`(#228 · 17B)와 그 앞 `9099ab64d`(#230)를 담고 있다)
+실측 HEAD: `79f9f2a5571853497eb6d146ceaefb80a51e133e` ← **마지막 산출물 커밋**(#233 병합 ·
 evidence 커밋은 그 뒤에 온다)
 
 **원천이 착수 base 가 아니고, 라운드마다 움직였다.** 팀장 지시로 수정 라운드 안에서 main 을 **두 번**
-들였다 — `9099ab64d`(#230)와 그 뒤 `9f154069d`(#228 · 17B). 두 커밋 모두 **이 slice 와 같은 파일 셋을
+들였고 동결 뒤 PR 이 충돌해 **세 번째**를 들였다 — `9099ab64d`(#230) · `9f154069d`(#228 · 17B) · `ea6c0bfdf`(#233 · 16A2). 세 커밋 모두 **이 slice 와 같은 파일 셋을
 만진 남의 산출물**을 담는다(#230: `gate-tests.properties`·`image-hygiene-check.sh`·`prod-env.sh` +
 새 파일 `BidPredictionServicers.kt` · 17B: `gate-tests.properties`·`capability-map.md`·
 `m7-7f-production.md` + 중복 래칫 한도와 `adapters/src/test` 공용 하네스). 착수 base 에서 복원하면 내
@@ -13,13 +13,13 @@ evidence 커밋은 그 뒤에 온다)
 원천을 그 커밋으로 옮기고 **셋째 단언을 다시 센다**(공유 파일 규율).
 
 **원천을 `origin/main` 으로 쓰지 않는다** — 그 이름은 움직인다. 고정 SHA 하나이고, 그 SHA 에 이
-slice 의 산출물이 **없다**(⓪ — 이 레인의 커밋 여섯 전부가 그 SHA 의 조상이 아님을 이름으로 하나씩
+slice 의 산출물이 **없다**(⓪ — 이 레인의 커밋 전부가 그 SHA 의 조상이 아님을 이름으로 하나씩
 실측했다). 머지 뒤에 되돌릴 일이 생기면 이 절차가 아니라 **PR revert** 다.
 
 ## 코드
 
 ```
-git restore --source=9f154069d5338d1af4c175a90323a6d725cbb491 --staged --worktree -- \
+git restore --source=ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/ml/ \
   adapters/src/test/kotlin/bidvector/adapters/ml/ \
   config/quality/ \
@@ -48,17 +48,17 @@ git restore --source=9f154069d5338d1af4c175a90323a6d725cbb491 --staged --worktre
 **되돌림 목록은 기계가 낸다** — 라운드마다 다시 산출한다:
 
 ```
-git diff --name-status 9f154069d5338d1af4c175a90323a6d725cbb491..<HEAD> -- <위 경로들>
+git diff --name-status ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac..<HEAD> -- <위 경로들>
 ```
 
 ## 실측 (버릴 clone, 실측 HEAD)
 
 | 축 | 결과 |
 |---|---|
-| ⓪ 원천 전제 | 이 레인의 **산출물 커밋 열둘 전부** 미포함 OK — 이름으로 하나씩 `git merge-base --is-ancestor <커밋> 9f154069d` 가 거짓(병합 커밋 둘은 그 자리의 대상이 아니다 — 그 둘은 원천을 **담는** 쪽이다) |
+| ⓪ 원천 전제 | 이 레인의 **산출물 커밋 전부** 미포함 OK — **레인 전용 경로**(`reports/evidence/m16/16e/` · `MlCallPolicyPreOperational.kt` · `MlCallPolicyDeadlineWireTest.kt`)의 커밋 **열둘**을 이름으로 하나씩 재 `git merge-base --is-ancestor <커밋> ea6c0bfdf` 가 전부 거짓이고, 원천에 `reports/evidence/m16/16e/` 가 **없다**(`ls-tree` 0 건). **공유 경로로 술어를 세우면 안 된다** — 그러면 착수 base 뒤 다른 레인이 그 파일에 넣은 커밋(`a76a574e8`)이 잡혀 「원천에 들어 있다」로 읽힌다(그 커밋은 내 것이 아니다 · 병합 커밋 셋도 그 자리의 대상이 아니다 — 원천을 **담는** 쪽이다) |
 | ① 되돌림 대상 계수(새 원천 기준) | 전체 **27** · A 5 · M 21 · D 1 · R 0 |
 | ①b 목록 등식 | `comm -23 <전체 변경> <이 목록 한정>` **빈 출력** — 복원 목록 밖 변경 0 |
-| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 **16** · **다름 5** · 새 원천에만 1 · base 에만 0 · 양쪽에 없음(내 신설) 5. 다른 다섯은 두 main 이 만진 공유 파일이다 — #230 쪽 셋(`gate-tests.properties`·`image-hygiene-check.sh`·`prod-env.sh`)에 **17B 쪽 둘**(`docs/discovery/capability-map.md`·`docs/runbook/m7-7f-production.md`)이 더해졌고, 새 파일 하나는 `BidPredictionServicers.kt` 다 — **그래서 ①④⑤⑥ 의 기준이 새 원천이다** |
+| **셋째 단언** — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 | 같음 **13** · **다름 8** · 새 원천에만 1 · base 에만 0 · 양쪽에 없음(내 신설) 5. 다른 여덟은 **세** main 이 만진 공유 파일이다 — #230 쪽 셋 · 17B 쪽 둘에 **#233 쪽 셋**이 더해졌다(그 열거는 `git diff --name-only <착수 base> <원천> -- <복원 목록>` 이 낸다 — 손으로 적지 않는다) — **그래서 ①④⑤⑥ 의 기준이 새 원천이다** |
 | ② `git restore` 종료 코드 | 0 |
 | ③ 신설 파일 잔존 | 복원 뒤 미추적 **0 건** — `restore` 가 `--staged --worktree` 로 그 경로를 원천과 같게 만들어 추가 파일까지 지운다(`git clean` 이 지울 것이 남지 않는다) |
 | ④ 트리 동일성 | 원천과 다른 경로 **0** · **전 저장소 기준으로도 0** |
@@ -82,7 +82,7 @@ r1 이 그 파일에 가드를 더하자 「목록 밖 변경 1」로 떴다. �
 
 **④⑤⑥ 가 compile·test·게이트 재실행을 갈음한다** — 갈음의 근거는 「HEAD 가 초록이었다」가 아니라
 **트리 동일성**이다(`evidence-pack` rollback 절). 위 ④ 는 이 slice 의 in_scope 경로뿐 아니라 **전
-저장소**에서 0 이므로, 복원된 트리는 원천(= main `9f154069d`)과 **바이트로 같은 트리**다. 그 트리에서
+저장소**에서 0 이므로, 복원된 트리는 원천(= main `ea6c0bfdf`)과 **바이트로 같은 트리**다. 그 트리에서
 도는 compile·test·게이트는 그 커밋에서 돈 것과 같은 것이다. 하나라도 0 이 아니면 이 갈음은 성립하지
 않고 ④⑤⑥ 을 실제로 돌려야 한다.
 

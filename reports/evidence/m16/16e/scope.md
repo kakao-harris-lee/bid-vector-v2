@@ -4,8 +4,8 @@
 milestone: M16
 slice: 16e-serving-startup
 base_sha: fbce377417bb2d690c2cd6c4548ebf445c561507   # main, PR #231 머지 커밋
-head_sha: bed5dce57fb98ce51f0da74c4eb7c8e19e50240a   # 마지막 산출물 커밋(수정 r2 · evidence 는 그 뒤)
-merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d, 9f154069d5338d1af4c175a90323a6d725cbb491   # PR #230 · PR #228(17B) — 둘 다 수정 라운드에서 들였다(rollback 원천은 **뒤엣것**)
+head_sha: 79f9f2a5571853497eb6d146ceaefb80a51e133e   # 마지막 산출물 커밋(#233 병합 · evidence 는 그 뒤)
+merged_main: 9099ab64dc1d61c6701bd98493b7756f501cca8d, 9f154069d5338d1af4c175a90323a6d725cbb491, ea6c0bfdfa0ebe0c8e12b4777a94b6cc6969f8ac   # PR #230 · #228(17B) · #233(16A2) — 셋 다 수정 라운드에서 들였다(rollback 원천은 **마지막 것**)
 in_scope:
   - docker/compose.prod.yaml          # ml-serving 을 테스트 단계 기본 기동으로 · app 의 shadow 설정
   - docker/prod.env.template          # 새 키(있다면)
@@ -230,6 +230,11 @@ profile 뒤에 있다」 → 「운영 compose 에 선언된 profile 이 0 이�
 **새 test 클래스 하나를 등재했다** — `bidvector.adapters.ml.MlCallPolicyDeadlineWireTest` 를
 `config/quality/gate-tests.properties` 에 **만드는 커밋에서** 함께 넣었다(`MlGateRegistrationTest` 가
 그 등재를 소스 스캔과 대조한다).
+
+**운영 runbook 의 절 번호를 하나 옮겼다** — 이 slice 의 shadow 절은 `## 16.` 으로 만들었으나 #233
+(M16/16A2)이 먼저 머지되며 같은 번호를 썼다. **번호는 main 쪽이 지키고 내 절이 `## 17.` 로 갔다**
+(같은 라운드의 병합에서). 내 절을 가리키는 참조 여덟 자리를 함께 옮겼고, 16A2 의 `§16.x` 참조는
+건드리지 않았다. 다음 레인이 그 문서에 절을 더하면 **`## 18.`** 이다.
 
 **main `9099ab64d`(PR #230)을 들였고 그것이 새 test 의 자리를 바꿨다**(팀장 지시) — 그 PR 이 뽑은
 `InProcessGrpcServer`·`BidPredictionServicers.kt` 를 쓰도록 고쳤다. 수치와 사유는 `commands.md`
