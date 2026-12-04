@@ -120,6 +120,22 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         clean shouldContain "\"outcome\":\"REACHED\""
     }
 
+    /**
+     * **상관 ID 는 서버가 짓는다 — 본문이 정하지 못한다**(R-2 · vr r1 F-11). 이 사실 위에
+     * `AlreadyStored` → `RECORDED` 의 전제가 서 있다: 같은 키·**다른 본문**이면 그 행은 이번 평가가
+     * 아니므로 「적혔다」가 거짓이 된다. 오늘 그 상태는 **도달 불가**이고(키의 한쪽을 요청이 정할
+     * 길이 없다) 이 자리가 그 전제가 깨지는 순간을 알린다.
+     *
+     * ③ 의 등식은 이 축을 **보지 못한다** — 비교가 상관 ID 칸을 양쪽에서 지우기 때문이다.
+     */
+    @Test
+    fun `요청 본문이 실은 상관 ID 가 응답에 나오지 않는다`() {
+        val body = evaluate("BP-FORGED-CORR", extra = ""","correlationId":"forged-corr-17d"""")
+
+        body shouldNotContain "forged-corr-17d"
+        withClue("응답에 그 칸 자체가 없으면 이 단언은 공허하다") { body shouldContain "\"correlationId\"" }
+    }
+
     @Test
     fun `담아 둔 초안과 적어 둔 기록이 되읽힌다`() {
         val caseId = openCase("17D-REST-DRAFT")
