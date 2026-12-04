@@ -45,6 +45,27 @@ base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main `642c214143057
 | `_prod_collection_args`(공유 셸) | 수집 래퍼의 공통 플래그를 집는다 | 값 없는 플래그와 모르는 플래그를 **가른다**(전자는 `set -e` 아래 침묵 종료였다) |
 | runbook §19 | 설치 절차 | `sudo`·설치·첫 실 run 은 **운영자** · slice 안 `/etc`·systemd 무접촉 |
 
+**수정 라운드 1 이 더한 표면**(이 축은 라운드마다 갱신한다 — 위 표와 같은 열).
+
+| 새 표면 | 손에 넣은 쪽이 할 수 있는 것 | 실측한 경계 |
+|---|---|---|
+| `stripLicenseCodeSuffix`(커널 · `private` → public) | 면허 이름에서 **접미를 뗀다** — 저장 이름과 비교 키가 갈리게 만들 수 있다 | 그 갈림을 막기 위해 올린 표면이다(D-5a): 사본이 둘이면 술어가 갈리고 한 자리면 갈릴 수 없다 · 전각 숫자 쌍이 양쪽에서 **같은 키**로 가는 것을 test 가 잰다 |
+| `RequirementFetchOutcome.SourceUnavailable.cause` | 멈출지 계속 걸을지를 **결정하는 값**을 싣는다 | 그 판정은 형제 갈래의 표 하나가 한다(`openingDirective()`) — 소비 자리에 캐스트도 `null` 관례도 없다 · 사본 셋째 없음 |
+| `RequirementFetchOutcome.ResponseMismatched` | 「요청한 공고의 응답이 아니다」를 선언한다 | 적지 않고 **멈춘다** — 그 자리를 use case test 가 계수와 멈춤 사유 둘로 단언한다 |
+| `RequirementCollectionHalt`(sealed 3) | run 의 멈춤 사유를 **이름 짓는다** | 마침 줄의 토큰은 **닫힌 어휘**(소진 `when` — `toString()` 금지, 형제 절단 사유 줄과 같은 논거) · 종료 코드가 그 칸을 읽는다 |
+| 마침 줄 계수 둘(`mismatched`·`halted`) | 운영자의 판독 대상이 는다 | 래퍼가 그 줄을 **다시 내고** 가드가 두 칸의 존재를 잰다 · 「0 이 아니면 켜 둔 채로 두지 않는다」가 문면 |
+| `LicenseShadowRecorder.record` — **좁혔다**(계정 인자 제거) | — | 받지 않으면 다음 구현이 **쓸 수 없다**(금지된 값을 인자로 들고 있는 것이 그 금지를 약속으로 만든다) |
+| 기록 상한 셋(`app` 내부 — 상한 상수 · 줄 선택 함수 · 누계 줄) | 줄의 양을 **정한다** | `internal` 이라 모듈 밖에서 부를 수 없다 · 세 점(상한 직전·직후·다음 배수)을 값으로 잰다 · 침묵이 아니라 누계 |
+| 래퍼의 `page-size` 항목 | 러너의 쪽 크기를 **wire 에** 싣는다 | 운영자 플래그가 아니다(셸 상수) · 러너의 **필수 키 집합 등식**과 실제 `Binder` 바인딩 둘이 그 값이 닿는 것을 잰다 |
+| 실행 상태 갈래 이름 `requirement-fill` | 등록부의 한 항목 | 등록부 ↔ 래퍼 상수 **집합 등식**(기계 산출 · 양쪽) · root 오지정을 `exit 3` 으로 거절 |
+| `cell()`(변환 · `private` → `internal`) | **같은 모듈**에서 계약을 지나 칸을 읽는다 | 원천 어댑터가 공고 식별자를 그 길로 읽기 위해서다 — 계약 밖에서 원문을 읽는 길은 열리지 않았다(`single()` 이라 등재가 늘면 **소리 내어** 깨진다) |
+
+**전건이 만든 뒷 커밋 넷은 새 public 표면을 0 개 더했다** — 쪽 순회 분할(`private`), 누계 세는 자리
+(배선 class 안의 `private` 중첩), 멈춤 test 의 표(test 소스), argv 값 해석(test 소스)이고 전부 모듈
+밖에서 부를 수 없다. **거동이 바뀐 자리는 둘**이고 둘 다 test 가 잠갔다: 표현 불가·불일치·멈춤의
+종료 코드가 `0` → `2`(INCOMPLETE)로, 그리고 unit 의 시작 상한이 20m → 60m(가드의 기대 집합이 그
+값을 핀한다 · 최악 종료 09:10 < 오후 사슬 13:10).
+
 ## test 먼저 — RED
 
 - cmd: `:qualification:test --tests '*LicenseComparisonKeyTest*'`(정규화 수정 **전**)
@@ -94,6 +115,14 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 - cmd: Kotlin 쪽 변이 ⓐ 배선 값 `RecordOnly` → `Enforcing` · ⓑ shadow 가 delegate 판정을 그대로 반환
 - 핵심 결과: ⓐ 는 배선 ArchUnit 단언을, ⓑ 는 shadow test **10 중 4**(등식 넷 — 포트·봉투·제안 목록·평가 루프)를 붉혔다
 
+**수정 라운드 1 — 배선 단언을 다시 쟀다**(vr r1 의 변이 둘을 같은 꼴로 되살렸다 · 바꿔치우기).
+
+| 변이 | 바꾼 것 | 앞 판 | 지금 |
+|---|---|---|---|
+| M1 | `EvaluationWiring.licenseGatePort` 의 감싸기를 걷고 store 게이트를 그대로 낸다(numstat `3 8`) | **전 suite 초록**(`:app:test` 1216) | `LicenseEnforcementWiringTest` **2 중 1 붉음** — 빈마다 세는 집합 단언이 잡는다(옛 단언은 여전히 초록이다: 그것이 vr 이 가리킨 사각이다) |
+| M2 | 값을 배선 패키지 **밖** `object` 에서 받아 온다(배선의 두 자리 + 신설 파일 하나) | **초록**(1/1) | **2 중 2 붉음** — 집합이 비고, 패키지 의존에서도 그 이름이 사라진다 |
+| 되돌림 | 두 변이 모두 `git checkout -- <그 파일>` + 신설 파일 **이름으로** 삭제 | — | `porcelain` 에 산출물 0(evidence 셋만) · `RecordOnly` 리터럴 **둘** 복귀 확인 |
+
 **변이 ⓒ 가 공허한 단언 하나를 찾았다.** 계수 문자열만 찾는 단언은 **가짜 `docker` 의 stdout**(러너의
 그 줄 자신)이 `tee` 로 같은 자리에 흐르므로 래퍼가 다시 내지 않아도 초록이었다 — 네 단언 중 **하나만**
 붉었다. 앵커를 래퍼만 낼 수 있는 문면으로 바꾼 뒤 같은 변이가 **넷**을 붉혔다.
@@ -115,23 +144,24 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 slice 의 것임을 porcelain 으로 확인했다). **①이 이 slice 의 성격을 한 번 더 드러낸다**: 필드 계약
 등재는 혼자 설 수 없고 PII 축 분할과 한 묶음으로만 통과한다.
 
-정본은 `2bb6b1646` 에서 돈 전건이다(`--continue` 를 더해 **첫 빨강 뒤가 미측정으로 남지 않게** 했다).
+**정본 전건은 수정 라운드 1 의 마지막 산출물 커밋 `40cd9df0f` 에서 돈 것이다**(`--continue` 로
+**첫 빨강 뒤가 미측정으로 남지 않게** 했다). 앞 판의 수를 옮기지 않았다.
 
-- cmd: `./gradlew --no-daemon check --continue` · exit: **0** — `BUILD SUCCESSFUL in 47m 56s`
-- cmd: `./gradlew --no-daemon qualityBaseline` · exit: **0**
-- cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 같거나 아래(셸 5/5)
-- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1730 · 어긋남 0`
+- cmd: `./gradlew --no-daemon check --continue` · exit: **0** — `BUILD SUCCESSFUL in 5m 28s` ·
+  `424 actionable tasks: 60 executed, 364 up-to-date`. **무엇이 실제로 돌았나**: 이 커밋이 바꾼 두 모듈의
+  test(`:adapters:test`·`:workflow:test`)가 **실행**됐고 `:app:test`(1216 — 바이트코드 census 가 들어
+  40 분대다)는 **UP-TO-DATE** 다. 그 UP-TO-DATE 가 거짓 초록이 아닌 근거: 직전 커밋에서 그 task 가
+  **전수 실행**되어 초록이었고(같은 사슬의 45m 34s run), 이 커밋의 delta 는 adapters·workflow 의
+  **test** 소스 둘이며 그것은 `:app:test` 의 입력이 아니다. 선언 밖 입력도 확인했다 — app test 가 읽는
+  저장소 파일(래퍼·runbook)은 그 실행 뒤 **바뀌지 않았고**, 바뀐 `tools/prod-guards-check.sh` 를 읽는
+  test 는 **0 개**다(`grep -rl` 로 확인)
+- cmd: `./gradlew --no-daemon qualityBaseline` · exit: **0** — `26 tasks: 26 up-to-date`
+- cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 **같거나 아래**
+  (workflow 37/37 · adapters 152/152 · app 132/132 · 셸 5/5 — 한도를 올린 축 0)
+- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1739 · 어긋남 0`(원천 1637 + 이 slice 102).
+  **전경에서 돌린다** — 같은 트리를 `nohup` 아래에서 돌리면 `어긋남 36` 이 나고 그 36 은 전부 신호
+  단언이다(SIGHUP 무시 상속 · 이 라운드에 실측했다). 가드가 읽는 파일은 이 커밋 뒤 바뀌지 않았다
 - cmd: `bash -n` × 3(래퍼·공유 술어·가드) · exit: **0 · 0 · 0**
-
-**main 병합(#236) 뒤 표적 재실행** — 병합이 `adapters` 의 코드 둘과 공유 문서·장부 다섯에 닿았다.
-
-- cmd: `./gradlew --no-daemon ktlintCheck detekt :adapters:test` · exit: **0**(5m 38s)
-- cmd: `python3 tools/duplication-ratchet.py` · exit: **0**(병합이 `duplication-ratchet.toml` 도 바꿨다)
-- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1730`(병합이 그 파일에 더한 15 줄은 주석
-  정정이라 단언을 늘리지 않는다 — 계수가 그 사실의 증인이다)
-- **전건은 다시 돌리지 않는다** — 병합 뒤 HEAD 에서 verifier 와 CI 가 같은 명령을 돈다. `web` 축은
-  이 slice 가 **한 줄도** 만지지 않아 병합이 그쪽에서 겹칠 자리가 없다(trunk 의 그 변경은 #236 의 CI 가
-  이미 쟀다).
 
 **병합의 합집합을 계수로 확인했다**(충돌 하나 · 자동 병합 넷): OPEN 표 행 **334** = trunk 331 + 이
 레인 셋 · 사라진 id 0 · `max(ours, theirs)` 를 넘는 중복 0 · 가드 `6288 + 15 + 199 = 6502` 줄 ·
@@ -140,6 +170,30 @@ runbook 절 번호 충돌 0(§19 는 이 레인 하나다).
 
 **셸 중복 래칫이 한 번 붉었고 한도를 올리지 않았다.** 새 래퍼의 플래그 `case` 가 형제 래퍼와 8 줄
 축어로 겹쳐 짝이 5 → 6 이 됐다 — 공유 파일로 뽑아 5 로 되돌렸다(다른 래퍼의 호출부는 옮기지 않는다).
+
+## 수정 라운드 1 — RED 선행과 재검증 (2026-12-05)
+
+**RED 를 한 묶음으로 쟀다**(구현 전 · 모듈 넷 · 같은 run).
+
+| 명령 | exit | 붉은 수 / 전체 | 무엇이 붉었나 |
+|---|---|---|---|
+| `:qualification:test` | 1 | **1 / 5** | 전각 숫자 접미가 커널과 어댑터에서 다른 키로 갔다(D-5a) |
+| `:workflow:test` | 1 | **4 / 16** | 멈춤 넷(승인 상한 · 응답 불일치 · 쿼터 소진 · 자격 차단) — 전송 실패 arm 은 통과했다(멈추지 **않아야** 한다) |
+| `:adapters:test` | 1 | **5 / 27** | 원천 셋(총수 어긋남 · 다른 공고 · 다른 차수) + 변환 둘(순번 충돌 · 코드와 슬래시 사이의 공백) |
+| `:app:test`(표적 둘) | 1 | **3 / 10** | 한 run 의 쪽들이 같은 창을 보지 않았다 · 래퍼 argv 등식 둘(집합 · 실제 바인딩) |
+
+**상한 test 의 RED 는 컴파일 층이다** — 상한 상수와 줄 선택 함수가 없으면 그 test class 가 서지 않으므로
+구현과 같은 커밋에 들어왔다(그 자리의 RED 를 따로 재지 않았다 · 이 라운드의 정직한 한계).
+
+- cmd: `ktlintCheck detekt --continue`(전 모듈 · 라운드 끝) · exit: **0**
+- 핵심 결과: 세 번 돌았다 — ① `ReturnCount` 넷(결말 표 셋 + 순회 하나)·긴 줄 둘 ② `LoopWithTooManyJumpStatements`
+  둘(멈춤을 `break` 둘로 적은 자리)·긴 줄 둘 ③ 연쇄 호출 한 줄. **전부 구조로 고쳤다** — 결말은
+  `when` 표로, 쪽 순회는 「쪽 질의 수」를 유지하는 `while` + 후보 순회 helper 로(`@Suppress` 0)
+
+- cmd: `python3 tools/duplication-ratchet.py`(라운드 중간) · exit: **1**
+- 핵심 결과: adapters test CPD **152 → 154**. 한도를 올리지 않고 짝의 **양쪽**을 옮겼다 — 원천 test 와
+  변환 test 가 같은 기대값 블록(15 줄)을 쓰고 변환 test 안에서도 한 쌍(11 줄)이 겹쳤다. 공용 fixture 에
+  기대값 팩토리 하나를 두고 **열 자리**를 그것으로 바꿨다(기본값을 주지 않는다 — 주면 단언이 서로를 베낀다)
 
 ## 비밀값 스캔
 

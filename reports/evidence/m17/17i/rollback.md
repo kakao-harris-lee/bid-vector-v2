@@ -8,9 +8,28 @@
 ## 층 0 — 켜져 있다면 설정 한 줄 (운영자 · 이 slice 밖)
 
 `sudo systemctl disable --now bidvector-requirement-collection.timer` 한 줄이면 **그 뒤 아무것도
-돌지 않는다**(runbook §19.7). unit 파일과 drop-in 은 남겨도 무해하다. **이미 적힌 요건은 지우지
-않는다** — 판정이 기록 전용이라 그 행들이 사용자 가시 출력을 바꾸지 않는다.
-**예상 복구 시간: 1 분 안**(systemd 한 줄).
+돌지 않는다**(runbook §19.7). unit 파일과 drop-in 은 남겨도 무해하다. **예상 복구 시간: 1 분 안**
+(systemd 한 줄).
+
+### 층 0a — 적재가 한 번이라도 돌았고 **17I 앞 이미지로** 되돌릴 때의 **필수 선행 걸음**
+
+**「적힌 요건은 지우지 않아도 된다」는 이 build 안에서만 참이다**(Codex r1 high · 처방 그대로). 요건
+행이 사용자 가시 출력을 바꾸지 않는 근거는 **이 slice 가 들여온 `RecordOnly` 배선**이고, 17I 앞
+배선은 요건 저장소를 그대로 읽는다 — 마이그레이션 차이가 0 이라 이미지 되돌림은 막히지 않으므로,
+적재 뒤에 그 이미지로 돌아가면 **승인 없이 거르기가 켜진 것과 같은 결과**가 된다(남은 행에서
+`Ineligible` 이 나오는 공고가 사용자 목록에서 사라진다).
+
+그래서 되돌림 경로가 둘로 갈린다.
+
+- **권장 — 이 slice 를 담은 build(또는 그 뒤)에 남는다.** 층 0 한 줄이면 끝이고 요건 행은 남겨도
+  무해하다(판정 입력에 들어가지 않는다).
+- **17I 앞 이미지로 간다면 — 요건 행을 먼저 처분한다.** 걸음·명령·역할·확인 계수는 runbook §19.7 ⓑ
+  가 정본이고 여기서는 **순서만** 못 박는다: ① 타이머를 끄고 `is-active` 로 확인 ② 지우기 전 행 수를
+  적는다 ③ `DELETE FROM notice_requirement`(V13 의 `ON DELETE CASCADE` 가 자식 행을 함께 지운다 ·
+  역할은 `bidvector_app` — V13 의 `GRANT` 에 DELETE 가 있다) ④ 두 표의 행 수가 **둘 다 0** 인지
+  확인한다. **0 이 아니면 이미지를 되돌리지 않고 보고한다.** 운영 DB 쓰기라 **운영자 걸음**이다
+  (이 slice 는 그 명령을 실행하지 않는다).
+  **예상 복구 시간: 5 분 안**(타이머 정지 + 한 문장 DELETE + 계수 둘).
 
 ## 층 1 — 등재만 되돌린다 (P-17 은 승인됐다 — 다른 사유로 되돌릴 때)
 
@@ -58,6 +77,8 @@ git restore --source=642c214143057260f5fc0561af90d21ddcf09d0d --staged --worktre
   app/src/main/kotlin/bidvector/app/wiring/RequirementCollectionWiring.kt \
   app/src/test/kotlin/bidvector/app/architecture/AppHttpDependencyGateTest.kt \
   app/src/test/kotlin/bidvector/app/collection/RequirementCollectionRunTest.kt \
+  app/src/test/kotlin/bidvector/app/collection/RequirementRunnerArgumentContractTest.kt \
+  app/src/test/kotlin/bidvector/app/evaluation/LicenseShadowLineTest.kt \
   app/src/test/kotlin/bidvector/app/wiring/CollectionWiringSleeperTest.kt \
   app/src/test/kotlin/bidvector/app/wiring/LicenseEnforcementWiringTest.kt \
   config/quality/architecture-policy.properties \
@@ -93,8 +114,9 @@ git restore --source=642c214143057260f5fc0561af90d21ddcf09d0d --staged --worktre
 **복원 목록은 기계 산출이다** — `git diff --name-status 642c21414..HEAD` 의 경로 집합에서 **둘만
 접었다**: 신설 패키지 둘(`adapters/{main,test}/.../requirement`, 그 아래가 전부 이 slice 의 신규다)과
 `reports/evidence/m17/17i`(라운드마다 파일이 는다). 그 접음을 되돌리면 위 인자 목록과 기계 산출 집합이
-같다(`comm` 양방향 빈 출력). 라운드마다 재산출한다 — 이 라운드에 하나가 늘었다
-(`LicenseEligibilityTest.kt`, 읽기 없는 기준선의 커널 쪽 단언).
+같다(`comm` 양방향 빈 출력). 라운드마다 재산출한다 — **수정 라운드 1 에 둘이 늘었다**
+(`RequirementRunnerArgumentContractTest.kt` · `LicenseShadowLineTest.kt`; 같은 라운드의 다른 신설
+셋은 접은 디렉터리 안이라 인자가 늘지 않는다).
 
 **hunk 격리는 쓰지 않는다.** 공유 파일의 `642c21414..HEAD` 커밋은 **전부 이 slice 의 것**이다
 (`git log --oneline 642c21414..HEAD --no-merges -- <그 파일들>` 가 그 증인이다). trunk 의 줄은 **원천
@@ -118,8 +140,9 @@ git restore --source=642c214143057260f5fc0561af90d21ddcf09d0d --staged --worktre
 
 ### 실측 ①~⑥ (버릴 clone)
 
-**실측 HEAD: `290e802eb738e124a68f74fbf5247be6d81e5780`**(main 병합 커밋 — 「병합이 마지막 산출물
-커밋 뒤에 오면 실측 자리는 그 병합 커밋이다」)
+**실측 HEAD: `40cd9df0f1fec73d6877a21ad9bbec01da5647ec`**(수정 라운드 1 의 **마지막 산출물 커밋** —
+앞 판의 실측(병합 커밋 `290e802eb`)을 옮기지 않고 이 라운드에서 **다시 쟀다**. 라운드가 복원 목록
+안의 파일을 고쳤으므로 앞 판 실측은 그대로는 유효하지 않다)
 
 | 걸음 | 결과 |
 |---|---|
@@ -127,10 +150,10 @@ git restore --source=642c214143057260f5fc0561af90d21ddcf09d0d --staged --worktre
 | ⓑ 원천이 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 원천의 조상이 **아니다** |
 | ⓒ `rev-list --merges <원천>..HEAD` | **한 줄** — 이 브랜치가 그 main 커밋을 병합한 커밋 자신이다(원천 뒤에 다른 병합이 없다). 그래서 복원 원천을 그 main 커밋으로 옮겼고 trunk 의 줄은 **원천 안에** 있다 |
 | ① 복원 명령 종료 코드 | **0** |
-| ② `git status --porcelain` D/M 수 | **D 21 · M 26 · 전체 47** — 인자는 **41** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <41 인자>` 가 낸다 |
+| ② `git status --porcelain` D/M 수 | **D 25 · M 26 · 전체 51** — 인자는 **43** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <43 인자>` 가 낸다 |
 | ③ `git diff <원천> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `8e3ec7a9d828437d56b07d4db8a9b79fd5729c0d` = **원천(병합한 main 커밋)의 tree 와 같다**(바이트 동일). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 이 slice 의 발자국이 그 인자들 안에 **전부** 들어 있고 trunk 의 것은 하나도 사라지지 않았다는 뜻이다 |
 | ④⑤ 되돌린 트리의 compile · test | **이 라운드에 돌리지 않았다** — ③ 의 트리 동일성이 그 자리를 갈음한다. 되돌린 트리는 원천 `642c21414…`(= main 의 #236 병합 커밋)의 트리와 **바이트로 같다**. 갈음의 근거는 「HEAD 초록」이 아니라 **트리 해시 등식** 하나다(같은 트리에 같은 명령은 같은 답을 낸다). 그 커밋 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
-| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(= 원천의 계수 · trunk 가 그 파일에 더한 15 줄은 주석 정정이라 단언을 늘리지 않았다). `nohup` 없이 돌렸다 — `nohup` 아래에서는 같은 트리가 신호 단언에서 붉고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
+| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(= 원천의 계수 · trunk 가 그 파일에 더한 15 줄은 주석 정정이라 단언을 늘리지 않았다). `nohup` 없이 돌렸다 — **같은 트리를 `nohup` 아래에서 돌리면 `어긋남 36`** 이 나고 그 36 은 전부 신호 단언이다(HUP 로 죽어야 하는 네 자리 × 아홉 래퍼). 부하가 아니라 **SIGHUP 무시 상속**이다 — 이 라운드에 그 거짓 빨강을 **실측했다**(먼저 배경으로 돌렸다가 36 을 보고 전경에서 다시 쟀다) |
 
 ### 되돌린 뒤 무엇이 남는가
 
