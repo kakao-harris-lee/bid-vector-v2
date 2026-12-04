@@ -110,6 +110,14 @@ D-6F5-17 이 「실제 소비자를 만드는 slice」로 넘긴 결정.
 LICENSE_LIMIT_DETAIL 의 등재 행은 **`lmtGrpNo`·`lmtSno` 둘뿐**이다. **조회 가치 술어를 부를 입력도,
 변환이 읽을 투영도 지금은 없다.**
 
+## 설계 검토 (Phase 2.5 — 구현의 입력)
+
+게이트·계약형이라 구현 전에 돌았다. 전문은 `_workspace/m17-17i/01_measure-and-design.md` §5 —
+**(0) 위협 모델 경계 문장 · (1) 열거인가 구성인가 · (2) 우회 12 · (2b) 값 획득 축 표(새 public
+표면 전수 · `object` 커널 주입 자리 포함) · (3) 과잉·미달**. 구현은 그 표의 우회 각각에 어떤
+게이트·test 가 걸리는지 **대응표**를 evidence 에 남긴다. **표는 수정 라운드마다 갱신한다**(새
+public 표면이 늘면 in_scope 와 대조한다).
+
 ## 결정
 
 - **D-1 간다 — 측정에서 멈추지 않는다.** 계약의 멈춤 조건은 「낮은 대응률」이고 측정이 낸 것은
@@ -159,6 +167,24 @@ LICENSE_LIMIT_DETAIL 의 등재 행은 **`lmtGrpNo`·`lmtSno` 둘뿐**이다. **
   보수적으로** 잡은 수) + 정정 재조회 ≈ **9/일** — 한도 1,000 의 **약 16%**. 상비 집합 백필
   **568** 은 **이틀**에 나눠 받는다(첫 run 이 하루 몫을 다 쓰지 않게). 시각은 **17J 가 확정한
   백업 시각 뒤 · 아침 사슬(07:10) 앞**.
+- **D-11 「거르지 않는다」는 평가 경로에서만이다 — 제안 목록은 `Enforcing` 으로 둔다.**
+  `Ineligible` 이 통과하면 **세 자리가 던진다**: `Suggestion` 의 `init { require(license !is
+  Ineligible) }` · `SuggestionController.verdictLabel()` 의 `Ineligible -> error(...)` ·
+  OpenAPI 가 `licenseVerdict` 를 **`ELIGIBLE`·`UNCERTAIN` 둘로** 선언한 계약(`OpenApiSuggestion
+  ContractTest`). 그래서 갈래가 둘이다.
+  - **채택 — 선언을 `screenCandidate` 의 인자로 두고 호출부가 각자 명시한다.** 평가 경로는
+    `RecordOnly`(요건이 차도 후보가 남은 단계를 계속 지나고 verdict 를 싣는다 — 사람이 **두 방향
+    모두**를 대조한다), 제안 목록은 `Enforcing`. **술어는 하나**(`screenCandidate`)이고 모드만
+    선언되므로 「같은 규칙 두 벌」이 아니다. 위 세 자리의 단언이 **참인 채로 남고**, OpenAPI
+    계약 게이트도 web 화면(17C)도 타지 않는다.
+  - **물리친 갈래**: 제안 목록까지 `RecordOnly` — 대조는 더 온전하지만 OpenAPI enum 확장(계약 게이트
+    절차) + 두 가드 해체 + 17C 의 미병합 화면 작업 의존을 한꺼번에 들인다. **값 하나를 바꾸려고
+    계약 표면을 넓히지 않는다.**
+  - **딸린 방어 하나**: `RecordOnly` 로 통과한 `Ineligible` 후보가 **알림을 내지 않는다**
+    (`NotificationDisposition.Requested` 로 가면 자격 없는 공고를 운영자에게 통지한다). test 로
+    잠근다 — 변이: 그 차단을 지우면 RED.
+  - **딸린 대가 하나**: 그 후보들이 **ML 분석 예산을 쓴다**(`AnalysisBudgetExhausted` 가 이미
+    상한을 든다). 알려진 제한으로 등재한다.
 - **D-10 재사용이 기본이다 — 새 라이브러리 0.** HTTP·재시도·rate limit(`fetchSingleKonepsNotice` +
   Resilience4j) · 복수 행 보존(`rowIdentifierRawKeys`, 3B-2 F-1) · 「제한 없음」 ↔ 「수집 실패」
   (3B envelope 기계) · 세 갈래 저장·왕복(V13) · 일 상한·누적(개찰 갈래) · 래퍼 술어(`prod-env.sh`) ·
@@ -175,6 +201,11 @@ LICENSE_LIMIT_DETAIL 의 등재 행은 **`lmtGrpNo`·`lmtSno` 둘뿐**이다. **
 6. 첫 실 run 과 설치·활성화는 **머지·반입 뒤 runbook 단계**이고 `sudo` 는 운영자다.
 7. 거르기를 켠 뒤의 두 방향 오판을 **사람이 대조**하는 일은 이 slice 밖이다 — `RecordOnly` 가
    그 대조의 입력을 만든다.
+8. **`RecordOnly` 로 통과한 후보가 ML 분석 예산을 쓴다**(D-11). 상한은 이미 있고
+   (`AnalysisBudgetExhausted`) 요건이 차기 전에는 통과하는 `Ineligible` 이 0 이라 오늘 비용은 0 이다.
+9. **제안 목록·제안 API 는 `Ineligible` 을 보지 않는다**(D-11 채택 갈래) — 사람의 대조 표면은
+   평가 run 기록이다. 제안 화면까지 넓히려면 OpenAPI 계약 게이트와 17C 의 화면이 함께 필요하고
+   그것은 별도 결정이다.
 
 ## 팀장 확정 대상
 
@@ -185,6 +216,7 @@ LICENSE_LIMIT_DETAIL 의 등재 행은 **`lmtGrpNo`·`lmtSno` 둘뿐**이다. **
 | 3 | `LicenseVerdict$` 마커를 굽히는가 | **굽히지 않는다**(D-6) |
 | 4 | 타이머 시각 | 17J 확정 백업 시각 뒤 · 07:10 앞 (정확한 값은 17J 확정값 보고 제안) |
 | 5 | 상비 568 백필 하루 / 이틀 | **이틀**(D-9) |
+| 6 | 「거르지 않는다」가 제안 목록까지인가 | **아니다 — 평가 경로만**(D-11). 제안 목록까지 넓히면 OpenAPI enum 확장(계약 게이트) + 가드 둘 해체 + 17C 미병합 화면 의존을 함께 들인다. 넓히기로 정하면 **in_scope 를 먼저 갱신**해야 한다(`workflow/.../suggestion/` · `app/.../http/` · `openapi/**`) |
 
 ## 하네스 레인 변경
 
