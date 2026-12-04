@@ -18,6 +18,7 @@ import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
+import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.FloorRate
 import bidvector.sharedkernel.FloorRateOrigin
@@ -26,6 +27,9 @@ import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Rate
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
+import bidvector.workflow.evaluation.NoticeByIdPort
+import bidvector.workflow.evaluation.OperatorProfilePort
+import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
@@ -44,6 +48,7 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
 import javax.sql.DataSource
+import kotlin.reflect.full.memberProperties
 
 /** M9/OPS-10 — 이 조립이 쓰는 행에 찍히는 릴리스 라벨(test 고정값) — 속성과 저장소가 같은 값을 쓴다. */
 private const val TEST_RELEASE_LABEL = "bid-price-request-e2e-release"
@@ -224,6 +229,60 @@ class BidPriceRequestE2ETest {
         JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
         return id
     }
+
+    /**
+     * **M17/17I — 단건 평가 쪽 포트도 기록 전용이다**(vr r1 F-2 의 처방 · 제안 목록 쪽은
+     * `SuggestionProductionE2ETest` 의 같은 판정).
+     *
+     * 이 경로는 `LicenseJudgementPort` 를 지난다 — 제안 목록의 `LicenseGatePort` 와 **다른 빈**이고
+     * shadow 감싸기도 따로다. 요건 표를 두 상태로 채워도 **응답의 자격 축 칸 전부**가 빈 표일 때와
+     * 같은지 보고, 비공허 증인으로 같은 DB·같은 정책의 **감싸지 않은 판정**을 짓는다.
+     *
+     * 본문 전체가 아니라 자격 축으로 범위를 좁히는 이유는 `correlationId`·알림함 기록 상태가 호출
+     * 순서에 따라 달라지기 때문이다. 좁힌 칸 집합이 비어 버리지 않게 **응답이 그 축의 칸 전부를
+     * 싣는다**는 것을 `QualificationFields` 의 프로퍼티 이름 집합으로 함께 단언한다.
+     */
+    @Test
+    fun `요건 표가 어떻게 차 있어도 단건 평가의 자격 축이 빈 표일 때와 같다`() {
+        insertStrategy(maxActiveBids = 10)
+        val notice = insertNotice("E2E-BP-1", title = "도로 포장 공사", agencyName = "서울특별시")
+        declareHeldLicenses(dataSource(), session.accountId, HELD_LICENSE)
+        val axisKeys = QualificationFields::class.memberProperties.map { it.name }.toSet()
+        val baseline = qualificationAxis(axisKeys)
+        baseline.keys shouldBe axisKeys
+        baseline["licenseVerdict"] shouldBe "UNCERTAIN"
+        baseline["licenseUncertainReason"] shouldBe "REQUIREMENT_DATA_ABSENT"
+
+        // (요건이 요구하는 면허) → (감싸지 않은 판정이 내는 판정 꼴)
+        val arms =
+            listOf(
+                REQUIRED_LICENSE to LicenseVerdict.Ineligible::class,
+                HELD_LICENSE to LicenseVerdict.Eligible::class,
+            )
+        arms.forEach { (required, unwrapped) ->
+            storeRequirement(dataSource(), notice, required)
+
+            withClue("요건 면허 $required") {
+                unwrapped.isInstance(unwrappedVerdictOf(notice)) shouldBe true
+                qualificationAxis(axisKeys) shouldBe baseline
+            }
+        }
+    }
+
+    /** 응답의 자격 축 칸만 — 호출마다 달라지는 칸(`correlationId`·알림함 기록 상태)을 빼고 본다. */
+    private fun qualificationAxis(axisKeys: Set<String>): Map<String, Any?> {
+        val body = post("E2E-BP-1").body ?: error("본문이 비었다")
+        return body.filterKeys { it in axisKeys }
+    }
+
+    /** **감싸지 않은** 판정 — 이 값이 기준선과 다를 때만 위 등식이 주장이 된다. */
+    private fun unwrappedVerdictOf(id: NoticeId): LicenseVerdict =
+        unwrappedJudgement(
+            dataSource(),
+            context.getBean(OperatorProfilePort::class.java),
+            session.accountId,
+            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" },
+        ).verdict
 
     @Test
     fun `출하 조립에서 공고 단건 평가가 근거를 낸다`() {

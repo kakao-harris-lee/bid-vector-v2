@@ -1,0 +1,116 @@
+package bidvector.app.http
+
+import bidvector.adapters.profile.JdbcOperatorProfileWriter
+import bidvector.adapters.qualification.JdbcRequirementStore
+import bidvector.adapters.qualification.StoredRequirementLicenseGate
+import bidvector.adapters.qualification.StoredRequirementLicenseJudgement
+import bidvector.procurement.Notice
+import bidvector.procurement.NoticeId
+import bidvector.qualification.LICENSE_QUALIFICATION_POLICY
+import bidvector.qualification.LicenseJudgement
+import bidvector.qualification.LicenseName
+import bidvector.qualification.LicenseQualificationPolicyData
+import bidvector.qualification.LicenseVerdict
+import bidvector.qualification.LmtGrpNo
+import bidvector.qualification.LmtSno
+import bidvector.qualification.OperatorLicenses
+import bidvector.qualification.RequirementCollection
+import bidvector.qualification.RequirementRow
+import bidvector.qualification.RequirementSourceField
+import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.Resolution
+import bidvector.workflow.evaluation.OperatorProfilePort
+import bidvector.workflow.evaluation.ProfileFacts
+import java.time.LocalDate
+import javax.sql.DataSource
+
+/**
+ * **M17/17I — 면허 shadow 가 기록 전용이라는 사실을 거동으로 재는 두 여정이 함께 쓰는 자리**
+ * (vr r1 F-2 의 처방). 요건이 요구하는 면허 — 운영자의 보유 선언에 **없는** 이름이다(미달을 만드는
+ * 쪽).
+ *
+ * 두 여정은 **출하 배선의 서로 다른 포트**를 지난다 — 제안 목록은 `LicenseGatePort`, 공고 단건
+ * 평가는 `LicenseJudgementPort`. 둘 다 요건 표를 채운 뒤 **사용자 가시 출력이 빈 표일 때와 같은지**
+ * 보고, 그 등식이 공허하지 않다는 증인으로 **감싸지 않은** 어댑터를 같은 DB·같은 정책으로 짓는다.
+ *
+ * 여기 담긴 것은 두 여정이 공유하는 조립뿐이다(씨앗·요건 쓰기·감싸지 않은 판정). 사본을 두면
+ * 한쪽만 고쳐져 갈린다 — 그래서 함수로 둔다.
+ */
+internal const val REQUIRED_LICENSE = "건축공사업"
+
+/** 운영자가 보유 선언에 담은 면허 — 요건이 이 이름을 요구하면 충족이다. */
+internal const val HELD_LICENSE = "토목공사업"
+
+/**
+ * 보유 면허 선언 — 세 상태 가운데 `Declared` 다(미설정·`NotDeclared` 는 커널이 `Uncertain` 으로
+ * 답해 요건과 무관하게 같은 라벨이 되고, 그러면 아래 등식이 공허해진다).
+ *
+ * 쓰기는 **출하 어댑터**로 한다 — 손 SQL 로 프로필 행의 꼴을 지어내면 그 꼴이 출하와 갈린다.
+ */
+internal fun declareHeldLicenses(
+    dataSource: DataSource,
+    accountId: Long,
+    vararg names: String,
+) {
+    JdbcOperatorProfileWriter(dataSource).save(
+        AccountId(accountId),
+        ProfileFacts(
+            businessTypes = emptySet(),
+            licenses = OperatorLicenses.Declared(names.map { LicenseName(it) }),
+            regionTerms = emptyList(),
+        ),
+    )
+}
+
+/**
+ * 요건 행 하나 — **출하 저장소로** 적는다(수집 경로가 쓰는 그 객체다).
+ *
+ * 출처 필드는 `LcnsLmtNm`(면허제한명) 하나다. `PermsnIndstrytyList` 를 쓰면 커널이 「업종 제한은
+ * 판정하지 않는다」로 `Uncertain` 을 내므로 충족 쪽 팔이 서지 않는다.
+ */
+internal fun storeRequirement(
+    dataSource: DataSource,
+    id: NoticeId,
+    licenseName: String,
+) {
+    val row =
+        RequirementRow.Parsed(
+            groupNo = LmtGrpNo("001"),
+            serialNo = LmtSno("000001"),
+            sourceField = RequirementSourceField.LcnsLmtNm,
+            licenseNames = listOf(LicenseName(licenseName)),
+        )
+    JdbcRequirementStore(dataSource).save(id, RequirementCollection.Collected(listOf(row)))
+}
+
+/** 감싸지 않은 **게이트**(제안 목록이 지나는 포트)의 판정 — 출하 배선이 쥔 그 세 입력으로 짓는다. */
+internal fun unwrappedGateVerdict(
+    dataSource: DataSource,
+    profiles: OperatorProfilePort,
+    accountId: Long,
+    notice: Notice,
+): LicenseVerdict =
+    StoredRequirementLicenseGate(
+        JdbcRequirementStore(dataSource),
+        profiles,
+        resolvedLicensePolicy(),
+    ).verdictFor(AccountId(accountId), notice)
+
+/** 감싸지 않은 **판정**(공고 단건 평가가 지나는 포트)의 결과 — 같은 세 입력으로 짓는다. */
+internal fun unwrappedJudgement(
+    dataSource: DataSource,
+    profiles: OperatorProfilePort,
+    accountId: Long,
+    notice: Notice,
+): LicenseJudgement =
+    StoredRequirementLicenseJudgement(
+        JdbcRequirementStore(dataSource),
+        profiles,
+        resolvedLicensePolicy(),
+    ).judgementFor(AccountId(accountId), notice)
+
+private fun resolvedLicensePolicy(): Resolution.Resolved<LicenseQualificationPolicyData> =
+    when (val resolution = LICENSE_QUALIFICATION_POLICY.resolve(LocalDate.now())) {
+        is Resolution.Resolved<LicenseQualificationPolicyData> -> resolution
+        is Resolution.NotApplicable -> error("면허 정책이 해소되지 않았다: 오늘 유효한 판이 없다")
+    }
