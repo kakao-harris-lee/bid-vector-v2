@@ -32,7 +32,7 @@ base `a0b4e50054ea76418342364fd841e016f007d726`. **조달청 실호출 0 · 운�
 | 새 표면 | 손에 넣은 쪽이 할 수 있는 것 | 실측한 경계 |
 |---|---|---|
 | `IndustryRestrictionAxis`(sealed 4) | 조회 가치 술어에 축을 **선언**한다 | `NotRestricted` 하나만 생략 · 소진 `when` · `Fetch` 는 `internal constructor` |
-| `FieldConcept` 토큰 셋 + 계약 세 행 | 저장되는 칸이 는다 | 셋 다 **사업자·개인 식별자가 아니다**(P-10 (a) 는 개찰 축) · 등재는 **P-17 승인 대기** |
+| `FieldConcept` 토큰 셋 + 계약 세 행 | 저장되는 칸이 는다 | 셋 다 **사업자·개인 식별자가 아니다**(P-10 (a) 는 개찰 축) · 등재는 **P-17 · 운영자 승인 2026-12-04**(승인 범위는 등재까지) · **PII 축 분할에 분류되지 않으면 빌드가 지나지 않는다**(실측 — 분류 전 전건이 RED) |
 | `toRequirementCollection(items, contracts)` | 원문을 요건 행으로 바꾼다 — 지어낼 수 있다 | 반환 타입이 세 갈래 밖을 낼 수 없다 · 계약을 **인자로 요구**(지어낼 수 없다 — 팩토리가 `internal`) |
 | `LicenseEnforcement`(sealed 2) | **거르기를 켠다** | 기본값 없음(배선이 잊으면 컴파일) · 배선 자리가 **열거 가능**하고 ArchUnit 이 센다 |
 | `LicenseShadowRecorder`(fun interface) | 갈린 판정을 어디로든 낸다 | 줄의 내용은 app 의 한 함수가 정한다 — 계정 없음 · 판정은 닫힌 어휘 토큰 · `toString()` 금지 |
@@ -99,6 +99,13 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 붉었다. 앵커를 래퍼만 낼 수 있는 문면으로 바꾼 뒤 같은 변이가 **넷**을 붉혔다.
 
 ## acceptance 전건 (CI job 의 명령 그대로)
+
+**첫 전건이 넷을 붉혔고 넷 다 게이트가 설계대로 잡은 것이다** — ① 새 `FieldConcept` 셋의 **PII 축
+분류 누락**(그 게이트는 분할 등식이라 분류 없이는 빌드가 서지 않는다) · ② 중복 래칫 **152 → 154**
+(test 하네스의 공고 helper 가 형제 둘과 18 줄 축어로 겹쳤다 — 한도를 올리지 않고 helper 를 갈랐다) ·
+③④ ktlint·detekt(긴 줄 셋 · 연쇄 호출 둘 — `ktlintFormat` 이 고친 것만 받았고 바뀐 파일이 전부 이
+slice 의 것임을 porcelain 으로 확인했다). **①이 이 slice 의 성격을 한 번 더 드러낸다**: 필드 계약
+등재는 혼자 설 수 없고 PII 축 분할과 한 묶음으로만 통과한다.
 
 - cmd: `./gradlew --no-daemon check` · exit: `<채움>`
 - cmd: `./gradlew --no-daemon qualityBaseline` · exit: `<채움>`

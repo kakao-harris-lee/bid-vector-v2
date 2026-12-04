@@ -71,7 +71,7 @@ private val EXPECTED_ADOPTED_FIELD_RAW_NAMES: Set<String> =
         // license-limit(§1.9.5) — 행 식별자로 쓰는 키를 계약에 등재.
         "lmtGrpNo",
         "lmtSno",
-        // M17/17I D-3b(P-17 승인 대기) — 면허제한 축 셋. 둘은 요건 내용(§1.9.5)이고
+        // M17/17I D-3b(P-17 · 운영자 승인 2026-12-04) — 면허제한 축 셋. 둘은 요건 내용(§1.9.5)이고
         // `indstrytyLmtYn`(§1.5)은 그 서브콜을 할지 말지를 정한다.
         "lcnsLmtNm",
         "permsnIndstrytyList",

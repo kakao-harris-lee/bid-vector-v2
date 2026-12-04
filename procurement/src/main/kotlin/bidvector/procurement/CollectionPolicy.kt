@@ -263,7 +263,7 @@ private val KONEPS_OPERATIONAL_FIELD_ROWS: List<FieldContractRow> =
             VatTreatment.UNKNOWN,
             FieldProvenanceTemplate.NOT_APPLICABLE,
         ),
-        // M17/17I D-3b(P-17 승인 대기) — 업종제한여부. **공고 목록 축**이라 이 열에 선다
+        // M17/17I D-3b(P-17 · 운영자 승인 2026-12-04) — 업종제한여부. **공고 목록 축**이라 이 열에 선다
         // (§1.9.5 「서브콜 0회 판단의 입력이 목록 응답에 이미 있다」). 값이 아니라 술어이고
         // 원문 `Y`/`N` 을 그대로 나른다 — 참·거짓 해석은 읽는 쪽(`decideQualificationFetch`)이 한다.
         FieldContractRow(

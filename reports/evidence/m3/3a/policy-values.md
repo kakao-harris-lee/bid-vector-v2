@@ -195,11 +195,11 @@
 | `bidMethdNm` | 입찰방식명 | 9값 열거(전자입찰·직찰·우편·상시·전자시담·복수견적(역경매) 조합) | `authoritative` |
 | `cntrctCnclsMthdNm` | 계약체결방법명 | 일반경쟁·제한경쟁·지명경쟁·수의 등 산문 정의 — **열거 목록이 아니다** | 산문 `authoritative` · 열거 미확정 |
 | `sucsfbidMthdNm` | 낙찰방법명 | *"낙찰자를 결정하는 방법-낙찰방법 세부기준"* — 항목크기 700 의 자유 텍스트 | 미확정(열거 없음) |
-| `indstrytyLmtYn` | 업종제한여부 | `Y`/`N` | `authoritative`. COL-04 의 쿼터 절약 게이트 입력 · **P-17**(M17/17I, 2026-12-04 — **승인 대기**) |
+| `indstrytyLmtYn` | 업종제한여부 | `Y`/`N` | `authoritative`. COL-04 의 쿼터 절약 게이트 입력 · **P-17**(M17/17I, **운영자 승인 2026-12-04**) |
 | `bidPrtcptLmtYn` · `prdctClsfcLmtYn` · `cmmnSpldmdCorpRgnLmtYn` | 각 제한 여부 | `Y`/`N` | `authoritative` |
 | `rgnLmtBidLocplcJdgmBssCd` / `…Nm` | 지역제한 소재지 판단기준 코드/명 | 코드 항목크기 1, 명 25 — **코드표 없음** | 형태 `authoritative` · 코드표 미확정 |
-| `lcnsLmtNm` | 면허제한명 | *"면허제한코드/면허제한명"* — **한 셀에 코드와 명** | `authoritative`. COL-08 이 겨누는 형태의 문서 근거 · **P-17**(승인 대기) |
-| `permsnIndstrytyList` | 허용업종목록 | `[허용업종명1/허용업종코드1],[허용업종명2/허용업종코드2]`, `0..n`, 항목크기 4000 | `authoritative` · **P-17**(승인 대기) |
+| `lcnsLmtNm` | 면허제한명 | *"면허제한코드/면허제한명"* — **한 셀에 코드와 명** | `authoritative`. COL-08 이 겨누는 형태의 문서 근거 · **P-17**(**운영자 승인 2026-12-04**) |
+| `permsnIndstrytyList` | 허용업종목록 | `[허용업종명1/허용업종코드1],[허용업종명2/허용업종코드2]`, `0..n`, 항목크기 4000 | `authoritative` · **P-17**(**운영자 승인 2026-12-04**) |
 | `lmtGrpNo` · `lmtSno` | 제한그룹번호 · 제한순번 | identifier, 항목크기 3 · 6 | `authoritative` |
 | `cnstrtnAbltyEvlAmtList` | 시공능력평가금액목록 | `[제한그룹번호^면허지역통합코드명^면허지역통합코드^시공능력평가금액]`, `0..n`, 항목크기 4000. **단위·과세 미선언** | 형식 `authoritative` · 단위·과세 **미확정**(`OPEN-QUAL-10`) · fixture `koneps-collection-018` |
 | `indstrytyCd` · `indstrytyNm` · `prtcptLmtRgnNm` | 업종코드·업종명·참가제한지역명 | 이 문서에서는 **요청 파라미터**로만 선언된다(*"검색하고자하는 …"*) — 응답 항목 명세에 없다 | 미확정 — legacy 는 응답에서 읽는다(`LICENSE_TEXT_KEYS`) |
@@ -840,6 +840,7 @@ legacy `html_parsing` 이 **개찰결과 그리드의 업무코드**를 라벨�
 | **P-14** (2026-09-16, M3/3H-1) | §1.3 의 **발주기관 키 넷**(`ntceInsttCd`·`ntceInsttNm`·`dminsttCd`·`dminsttNm`)을 P-1 격의 승인 항목으로 등재 + 엔진 키 `agency_id` 의 원천 | `authoritative`(문서 출처) · 키 선택은 정책 | **(a) 채택 「추천대로」.** 넷을 필드 계약 초기값으로(항목크기 7/400/7/400, 필수는 `ntceInsttNm` 만 — 문서 항목구분). **엔진 키 = 수요기관코드**(`dminsttCd`) 의 정규화값(§6.3.1 strip+소문자화, `CategoryCode.of` 와 같은 함수), **역할 간 폴백 없음**(공고기관 값으로 대체 금지 — legacy 의 개찰수요>수요>공고 폴백이 누수였다), 이름 둘은 표시·감사용 저장, 별칭·계층 사전 없음. 담당자 키(`ntceInsttOfclNm`·`…TelNo`·`…EmailAdrs`·`dminsttOfcl…`)는 **등재하지 않는다**(개인정보, P-10 과 같은 축). 코드 채움률은 문서(옵션)로 알 수 없어 read-only 실호출 1회로 재는 것을 함께 승인(3H-2 착수 전). 정본 `reports/evidence/m3/3h/scope.md` D-3H-1·2·7·8 |
 | **P-15** (2026-09-24, M6/6F-8) | §1.3 의 **공고명 키 하나**(`bidNtceNm`)를 P-1 격의 승인 항목으로 등재 — 감시 키워드 매칭 텍스트의 조각이 되는 `Notice.title` 의 원천(6F-4 `OPEN-6F4-TITLE-INGEST`) | `authoritative`(문서 출처) · 키 선택은 정책 | **(a) 채택 — 운영자 지시 2026-09-24**(「관련한 배선 진행하고, 수집은 최근 한달 이내의 데이터만 수집해서 기능 완료 확인」, 정본 `reports/evidence/m6/6f8/scope.md` 운영자 결정·D-6F8-2). 한 행을 필드 계약 초기값으로 — 개념 `NOTICE_TITLE`, scale `OPAQUE_TEXT`, 공고 목록 오퍼레이션(`presentIn = NOTICE_LIST`), **문서는 필수(`1`)이지만 계약은 옵션**(부재 = `null`, 센티넬 금지). 원문은 **trim 만** 하고 정규화·별칭이 없다(표기 흔들림을 보존, 기관명 둘과 같은 관례). 키 문자열은 이 계약 행 한 곳에만 있고 어댑터·use case·러너에는 없다(상수 풀 게이트). 둘째 키 `ntceNm`(legacy)은 §1.7.6 대로 어느 문서에도 없어 **등재하지 않는다** — 실수집 원문에서 확인한 뒤 후속. 정본 `docs/discovery/data-dictionary.md` §6.3.3 |
 | **P-16** (2026-09-24, M6/6F-9) | **업무구분 세부 분류 키 넷**(`pubPrcrmntClsfcNo`·`pubPrcrmntClsfcNm`·`srvceDivNm`·`mainCnsttyNm`)을 P-1 격의 필드 계약 초기값으로 등재 + **업무 대분류의 원천 = 수집 오퍼레이션**(응답 필드가 아니다) | `observed`(6F-8 실수집 원문 22,639건에서 존재·채움률 실측 — 조달청 참고자료 표와는 대조하지 않았다: 항목크기·필수 여부 미확인, 그래서 계약은 전부 옵션) · 대분류 원천 선택은 정책 | **(a) 채택 — 운영자 지시 2026-09-24**(「업무구분은 … 입찰에 필요한 정보일테니 수집 해야 맞을것 같아」, 정본 `reports/evidence/m6/6f9/scope.md` 운영자 지시·D-6F9-1~5). **P-7·COL-08·`OPEN-COL-03` 을 지킨다 — 축을 한 자리에 접지 않는다**(새 축은 새 칸). 대분류 = P-7 문서 열거 어휘 넷, 원천 = 어느 오퍼레이션으로 받았는가(수집 소스 설정 표 한 행 = 경로 + 대분류, 어댑터가 관측에 구조로 실음 — URL 파싱 없음), 응답 `bsnsDivNm` 은 소비하지 않는다. 용역: `srvceDivNm` → 새 칸 `service_division`, `pubPrcrmntClsfcNo`·`Nm` → 기존 `BusinessCategory`(코드 = 분류번호 정규화, 라벨 = 분류명). 공사: `mainCnsttyNm` → 새 칸 `main_construction_type`, **코드를 지어내지 않는다**(이름만). 빈 값은 부재(`null`, D-6F8-11). 감시 「관심 업종」 집합 = 네 값 중 비어 있지 않은 것. 공사 주공종 빈 값 67% 는 `OPEN-6F9-CONSTRUCTION-TYPE-SOURCE`. 정본 `docs/discovery/data-dictionary.md` §6.3.4 |
+| **P-17** (M17/17I, 2026-12-04) | **면허제한 축 키 셋**을 P-1 격의 필드 계약 초기값으로 등재 — `lcnsLmtNm`(면허제한명) · `permsnIndstrytyList`(허용업종목록) · `indstrytyLmtYn`(업종제한여부) | §1.5 · §1.9.5 | **운영자 승인 2026-12-04.** 원문 축어: 「P-17 필드 계약 등재 승인해」. 팀장이 올린 범위는 **면허제한 응답의 세 칸**(`lcnsLmtNm`·`permsnIndstrytyList`·`indstrytyLmtYn`)**의 필드 계약 등재**이고 「공개 조달 정보 · 개인정보·masking 대상 아님」으로 설명했다. **그 이상은 승인 범위가 아니다** — 거르기를 켜는 것(`LicenseEnforcement.Enforcing`)과 첫 실 run 은 여전히 별도 결정이다. 표의 모든 칸이 조달청 참고자료 문면 인용이라 값 결정이 아니라 **등재 결정**이다(P-7 꼴). **masking 축이 아니다** — P-10 (a) 가 덮는 것은 개찰 축의 사업자등록번호·대표자명이고 이 셋은 면허·업종의 **이름**과 `Y`/`N` 술어다. `presentIn` 은 둘로 갈린다: 요건 내용 둘은 `LICENSE_LIMIT_DETAIL`, 플래그는 **`NOTICE_LIST`**(§1.9.5 *"서브콜 0회 판단의 입력이 목록 응답에 이미 있다"*). 등재 전에는 응답이 와도 값을 꺼낼 자리가 없었다(`valueOf`·`presenceOf` 가 계약을 인자로 요구하고 `contractFor` 가 미등재 키에 `null` 을 낸다) — 그래서 17F 가 실측한 「요건 표 0 행」이 이 등재 없이는 닫히지 않는다. 정본 `reports/evidence/m17/17i/scope.md` D-3a·D-3b |
 
 **같은 승인에서 slice 범위 결정 하나** — `getOpengResultListInfoOpengCompt`(개찰완료) 는 **이번 3B-2
 밖**이다(D-3B2-9 (a)). `COL-03` 문면의 **추첨번호**(`drwtNo1`·`drwtNo2`)와 투찰 축(`bidprcAmt`·`bidprcrt`)을
@@ -848,11 +849,10 @@ legacy `html_parsing` 이 **개찰결과 그리드의 업무코드**를 라벨�
 
 ---
 
-## 승인 대기 — P-8 · P-17 (+ P-11 은 귀결)
+## 승인 대기 — P-8 (+ P-11 은 귀결)
 
 | # | 대상 | 근거 절 | 상태 |
 | --- | --- | --- | --- |
-| **P-17** (M17/17I, 2026-12-04) | **면허제한 축 키 셋**을 P-1 격의 필드 계약 초기값으로 등재 — `lcnsLmtNm`(면허제한명) · `permsnIndstrytyList`(허용업종목록) · `indstrytyLmtYn`(업종제한여부) | §1.5 · §1.9.5 | **승인 대기.** 근거 문면(사실 그대로): 운영자 지시 2026-12-01(면허 쓰기 경로를 M17 slice 로) 과 `milestone-17.md` 17I 절이 면허제한명·허용 업종 목록을 요건 행으로 옮긴다고 **이름으로 든다**. **등재 자체에 대한 명시 승인 문장은 아직 없다 — 머지 전 운영자 확인 항목.** 표의 모든 칸이 조달청 참고자료 문면 인용이라 값 결정이 아니라 **등재 결정**이다(P-7 꼴). **masking 축이 아니다** — P-10 (a) 가 덮는 것은 개찰 축의 사업자등록번호·대표자명이고 이 셋은 면허·업종의 **이름**과 `Y`/`N` 술어다. `presentIn` 은 둘로 갈린다: 요건 내용 둘은 `LICENSE_LIMIT_DETAIL`, 플래그는 **`NOTICE_LIST`**(§1.9.5 *"서브콜 0회 판단의 입력이 목록 응답에 이미 있다"*). 등재 전에는 응답이 와도 값을 꺼낼 자리가 없었다(`valueOf`·`presenceOf` 가 계약을 인자로 요구하고 `contractFor` 가 미등재 키에 `null` 을 낸다) — 그래서 17F 가 실측한 「요건 표 0 행」이 이 등재 없이는 닫히지 않는다. 정본 `reports/evidence/m17/17i/scope.md` D-3a·D-3b |
 | **P-8** | **§1.10 의 첨부 문서 키 계약**(`ntceSpecDocUrl1~10`·`ntceSpecFileNm1~10`)을 3A 필드 계약 정책 데이터의 초기값으로 | §1.10 · `OPEN-3C-ATTACHMENT-FIELD-CONTRACT` | **표 작성됨 2026-09-08(세션 모델) · 채택은 대기** — M4 4B 착수 전. 표의 모든 칸이 문서 문면 인용이라 값 결정이 아니라 등재 결정이다 |
 | **P-11** | `sucsfbidRate` 의 percent → fraction(제수 `100`)을 계약 `scale` 로, 밴드는 `data-dictionary.md` §1.4.3 참조 | §1.7.2 | **별도 결정 대상이 아니다 — 기존 승인 규율의 귀결.** `ADR 0002` D-4(값 크기로 단위 판별 금지) · §5.3 규율 2(계약이 밴드를 재선언하지 않는다) · P-1 이 §1.1~§1.6 의 율 축에 이미 적용한 배관(`rate-unit-001`)이 셋 다 같은 답을 강제한다. 새 선택지가 없어 승인 요청에서 물음으로 올리지 않았다 — **운영자가 뒤집으려면 위 셋 가운데 하나를 개정해야 한다.** 덧붙여 **분자가 최종낙찰금액**이고 투찰률은 개찰완료의 `bidprcrt` 로 따로 오므로 두 율을 한 축으로 접지 않는다 |
 

@@ -52,7 +52,7 @@ enum class FieldConcept {
     /** 제한순번(`lmtSno`, license-limit §1.9.5) — `LICENSE_LIMIT_GROUP_NUMBER`와 같은 이유. */
     LICENSE_LIMIT_SEQUENCE_NUMBER,
 
-    // M17/17I D-3b — 면허제한 축 셋(P-17, 승인 대기). 앞 두 축은 요건 행의 **내용**이고
+    // M17/17I D-3b — 면허제한 축 셋(P-17, 운영자 승인 2026-12-04). 앞 두 축은 요건 행의 **내용**이고
     // 셋째는 그 서브콜을 할지 말지를 정한다. 등재 전에는 응답이 와도 값을 꺼낼 자리가 없었다
     // (`valueOf`·`presenceOf` 가 계약을 인자로 요구하고 `contractFor` 가 미등재 키에 `null` 을 낸다).
 

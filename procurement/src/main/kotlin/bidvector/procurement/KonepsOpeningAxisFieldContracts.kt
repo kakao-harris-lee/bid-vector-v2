@@ -184,7 +184,7 @@ internal val KONEPS_OPENING_FIELD_ROWS: List<FieldContractRow> =
             provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
             presentIn = setOf(SourceEndpoint.LICENSE_LIMIT_DETAIL),
         ),
-        // M17/17I D-3b(P-17 승인 대기) — 요건 행의 **내용** 둘. 식별자 둘만 등재된 상태에서는
+        // M17/17I D-3b(P-17 · 운영자 승인 2026-12-04) — 요건 행의 **내용** 둘. 식별자 둘만 등재된 상태에서는
         // 응답이 와도 값을 꺼낼 자리가 없었다. 문서가 필수로 적는 것은 `bidNtceNo` 뿐이라 둘 다
         // OPTIONAL 이고, 부재는 `null` 이다(센티넬 금지).
         FieldContractRow(
