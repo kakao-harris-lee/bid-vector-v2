@@ -35,6 +35,8 @@ in_scope:
   - openapi/bidvector-operator-api.yaml
   - web/src/api/
   - web/src/screens/
+  - web/src/display/moneyDisplay.ts            # 금액 표시 세 값(⑨ codex r2 R2 ⓐ) — 디렉터리가 아니라 이 파일
+  - web/src/display/moneyDisplay.test.ts
   - web/e2e/
   - web/e2e/harness/fixtures/notice-list.json   # 완료 조건 4 여정의 자기 공고(개정 ③)
   - web/config/journey-specs.txt                # 여정 등록부 — 등식이라 신설 spec 은 여기도
@@ -635,6 +637,18 @@ codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("
 **wire 를 문자열로 바꾸지 않는다**(팀장 지시) — 그 교체는 생성 타입·화면·DB 왕복을 함께 움직이고
 이 slice 의 범위 밖이다.
 
+**이 상한은 17D 표면 밖 네 operation 의 입력을 좁힌다 — 이미 받던 값이 이제 400 이 된다**(cr r2
+L-6). `requiredLong(key, minimum, maximum)` 의 호출자는 초안·제출함·사업능력·전략 예산 넷이고 17D 는
+그 호출을 하나도 더하지 않는다. 상한을 **필수 인자**로 둔 것은 의도다(기본값은 잊히는 통로다) —
+대가로 네 operation 이 함께 좁아진다. 1 천조를 넘는 금액은 그 자리들에서 **지금까지 통과했고 앞으로
+400 이다**. 문서의 금액 칸 전수가 같은 커밋에서 같은 `maximum` 을 들었으므로 계약과 구현은 어긋나지
+않는다.
+
+**상한은 이미 적힌 행을 묶지 않는다 — 그 자리는 OPEN 이다**(codex r2 R2 · `OPEN-17D-AMOUNT-CAP-EXISTING-ROWS`).
+상한은 `requiredLong` 을 지나는 새 쓰기에만 서고, 표의 CHECK 상한은 2^63−1 이다. **DB CHECK 를
+더하지 않는다**(팀장 처분) — 기존 행을 검사하는 마이그레이션과 위반 행의 처분 결정이 필요하고 그것은
+이 slice 밖이다. 대신 읽는 쪽이 세 값을 든다(표시 불가 · 전송 불가 · 정상).
+
 ### D-17D-30 **판정을 낸 정책의 version** 둘을 얼린다 — 열 넷, CHECK 53
 
 **실측 넷.** ① 면허 축은 같은 사실을 이미 적는다(`license_policy_source`·`_effective_from`) — 이
@@ -834,3 +848,35 @@ clean-tree 게이트는 이 등재 뒤 목록 전수로 다시 돌렸다.
 
 `OPEN-17D-EVALUATION-RETRY-DUPLICATE`(codex r1 H3 의 처분 — 근거 있는 거부 + 장부). 사유 넷과
 「열리는 날 = 스냅샷 행을 세는 축이 생기는 날」은 그 행과 commands.md 「H3 의 처분」이 든다.
+
+## 계약 갱신 ⑨ — r2 수정 라운드 (codex r2 · code-review r2, 2026-12-05)
+
+이 라운드가 움직인 것은 **읽는 쪽의 세 값·네 값**과 **되돌림 SQL 의 출처**다. 쓰기 경로와 표의 모양은
+그대로다(V32 는 주석 한 자리만 고쳤다 — 적용 전이라 고칠 수 있는 마지막 자리다).
+
+### in_scope 대조 — 선언 밖에서 바뀐 파일 **둘**을 등재한다
+
+`web/src/display/moneyDisplay.ts` 와 그 짝 test. 금액을 「그릴 수 있는가」로 접는 함수가 표시층에
+들어가야 하는데(화면이 `toLocaleString` 을 직접 부르던 자리를 걷는다) 선언은 `web/src/screens/` 까지만
+들고 있었다. **디렉터리가 아니라 파일로** 등재한다 — 그 디렉터리의 다른 표시 함수는 이 slice 가
+만지지 않는다(⑧ 의 두 등재와 같은 꼴).
+
+### 되돌림 SQL 의 출처가 바뀐다 — 손으로 적지 않고 V32 에서 도출한다
+
+`rollback.md` §2 의 `DROP` 목록은 V32 의 `CREATE` 문에서 뽑는다(명령을 그 자리에 적었다). 앞 판은
+손으로 적었고, 같은 라운드가 계정 단독 index 를 걷자(cr r1 L-2) 목록에만 남아 **되돌림이 첫 실패에서
+멈추는** SQL 이 되었다(codex r2 R4 — 음성 대조로 exit 3 과 「표가 남는다」를 실측했다).
+
+### 신설 OPEN 하나
+
+`OPEN-17D-AMOUNT-CAP-EXISTING-ROWS`(codex r2 R2 의 처분 — DB CHECK 거부 + 장부). 상한은 새 쓰기만
+묶고 이미 적힌 행은 묶지 않는다. **오늘 그런 행이 있는지는 재지 않았다**: 운영 DB 통로(`prod.env` 를
+읽는 compose config)가 이 레인의 권한 밖이고 — 시도했고 거부됐다 — 그 측정 없이도 방어는 서야 한다
+(상한은 어제까지의 쓰기를 보증하지 않는다). 계수가 필요해지는 자리는 **DB CHECK 를 넣는 slice** 이고
+그때 운영자 통로로 센다.
+
+### 금액 표시의 축이 하나 늘었다 — 통화
+
+`savedAmountDisplayOf` 는 크기와 **통화** 둘을 본다(cr r2 L-3 의 처분). 칸 이름이 「원」인 자리에 다른
+통화의 수를 그리는 것은 거짓 진술이고, 그 판단은 금액의 단위를 추측하지 않는다는 도메인 규율과 같은
+자리다. 계약의 통화 어휘가 늘어나는 날 이 함수가 그 자리를 든다.
