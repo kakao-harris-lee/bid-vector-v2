@@ -140,6 +140,15 @@ internal fun unwrappedJudgement(
         resolvedLicensePolicy(),
     ).judgementFor(AccountId(accountId), notice)
 
+/**
+ * 증인이 쓰는 해소된 정책 — **출하 해소 자리와 같은 날짜원(벽시계 `LocalDate.now()`)을 쓴다**
+ * (cr r3 R3-3). 출하 자리는 `EvaluationWiring.resolvedLicensePolicy`(private `val`)이고 그 값은
+ * 빈이 아니라 이 fixture 가 빌려올 수 없다 — 그래서 **복사가 강제된** 결합이고, 보이게 적는다.
+ *
+ * **깨지는 꼴**: 출하가 정책 해소를 `Clock` 으로 옮기면 이 증인만 벽시계에 남아 두 여정이
+ * 「포트가 쓰는 것과 다른 정책 판」을 비교하고, 그 어긋남을 **어느 게이트도 보지 못한다**(증인은
+ * test 코드다). 그 날에는 이 함수도 같은 날짜원으로 옮긴다 — `OPEN-17I-POLICY-CLOCK-MIRROR`.
+ */
 private fun resolvedLicensePolicy(): Resolution.Resolved<LicenseQualificationPolicyData> =
     when (val resolution = LICENSE_QUALIFICATION_POLICY.resolve(LocalDate.now())) {
         is Resolution.Resolved<LicenseQualificationPolicyData> -> resolution
