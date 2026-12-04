@@ -2,7 +2,6 @@ package bidvector.adapters.requirement
 
 import bidvector.procurement.FieldConcept
 import bidvector.procurement.RawNoticeObservation
-import bidvector.qualification.LicenseName
 import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow

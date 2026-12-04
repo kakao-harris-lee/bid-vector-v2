@@ -12,6 +12,7 @@ import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.NoticeRound
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -160,64 +161,49 @@ class CollectRequirementsUseCaseTest {
         report.fetched shouldBe 1
     }
 
+    /**
+     * **원천이 거절한 꼴 → 멈춤 · 다음 후보를 부르는가**를 한 표로 잰다.
+     *
+     * 네 test 를 표로 합친 이유가 둘이다: ⓐ 네 본문이 사유 하나만 다른 사본이었고 중복 래칫이
+     * 그 짝을 셌다(한도를 올리지 않고 **양쪽을 함께** 옮긴다) ⓑ 이 자리의 주장은 사유마다 다른
+     * 거동이 아니라 **표가 가르는 두 갈래**다 — 멈추는 쪽은 다음 후보를 부르지 않고, 접는 쪽은
+     * 부른다. 사유 **전수**(13 꼴)는 공용 멈춤 표의 자기 test 가 들고, 여기서는 그 표를 쓰는지만
+     * 본다. 행이 적은 쪽으로 기울지 않게 **부르는 쪽도 한 행**으로 함께 선다.
+     */
     @Test
-    fun `쿼터 소진은 첫 응답에서 멈춘다 — 남은 후보를 부르지 않는다`() {
-        val source =
-            ScriptedRequirementSource(
-                mapOf(
-                    notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.QuotaExhausted),
-                ),
-            )
-
-        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
-
-        // 쿼터는 **원천의 거절**이다 — 다음 후보도 같은 답을 받는다. 계속 걸으면 승인 호출만 태운다.
-        source.calls shouldBe listOf(notice(1))
-        report.halted shouldBe RequirementCollectionHalt.SourceRejected(TruncationCause.QuotaExhausted)
-    }
-
-    @Test
-    fun `자격 차단도 같은 자리에서 멈춘다`() {
-        val source =
-            ScriptedRequirementSource(
-                mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.AccessBlocked)),
-            )
-
-        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
-
-        source.calls shouldBe listOf(notice(1))
-        report.halted shouldBe RequirementCollectionHalt.SourceRejected(TruncationCause.AccessBlocked)
-    }
-
-    @Test
-    fun `전송 실패는 그 공고만 접고 다음 후보로 간다 — 멈춤 표가 넓지 않다`() {
-        val source =
-            ScriptedRequirementSource(
-                mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.TransportFailure)),
-            )
-
-        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
-
-        source.calls shouldBe listOf(notice(1), notice(2))
-        report.halted shouldBe null
-        report.sourceUnavailable shouldBe 1
-    }
-
-    @Test
-    fun `승인 상한이 막으면 그 한도를 싣고 멈춘다`() {
+    fun `원천의 거절 꼴이 멈춤과 다음 호출을 함께 정한다`() {
         val limit = BudgetLimit.DAILY
-        val source =
-            ScriptedRequirementSource(
-                mapOf(
-                    notice(1) to
-                        RequirementFetchOutcome.SourceUnavailable(TruncationCause.BudgetExhausted(limit)),
+        val table =
+            listOf(
+                // 사유 → (기대 멈춤, 기대 호출 수) · 멈추면 1, 접으면 2(다음 후보까지)
+                Triple(
+                    TruncationCause.QuotaExhausted,
+                    RequirementCollectionHalt.SourceRejected(TruncationCause.QuotaExhausted),
+                    1,
                 ),
+                Triple(
+                    TruncationCause.AccessBlocked,
+                    RequirementCollectionHalt.SourceRejected(TruncationCause.AccessBlocked),
+                    1,
+                ),
+                Triple(TruncationCause.BudgetExhausted(limit), RequirementCollectionHalt.Budget(limit), 1),
+                Triple(TruncationCause.TransportFailure, null, 2),
             )
 
-        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+        table.forEach { (cause, halt, calls) ->
+            val source =
+                ScriptedRequirementSource(
+                    mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(cause)),
+                )
 
-        source.calls shouldBe listOf(notice(1))
-        report.halted shouldBe RequirementCollectionHalt.Budget(limit)
+            val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+
+            withClue("사유 $cause") {
+                report.halted shouldBe halt
+                source.calls shouldBe List(calls) { notice(it + 1) }
+                report.sourceUnavailable shouldBe 1
+            }
+        }
     }
 
     @Test
