@@ -64,6 +64,10 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   expect((await drafted).status()).toBe(200);
 
   // ── 로그아웃: 브라우저가 쥔 것을 **버린다** ──────────────────────────────────
+  // 머리글의 로그아웃은 `md` 이상에서만 그려진다(좁은 폭에서는 「더 보기」의 `sign-out-more` 다).
+  // 폭을 못박아 둔다 — 설정이 모바일로 돌면 이 자리가 사라지고 test 가 다른 것을 재게 된다
+  // (`shell-session.spec.ts` 와 같은 처방).
+  expect(page.viewportSize()?.width ?? 0).toBeGreaterThanOrEqual(768);
   const signedOut = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
