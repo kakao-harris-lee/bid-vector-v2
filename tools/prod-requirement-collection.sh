@@ -46,6 +46,10 @@ cd "$REPO_ROOT"
 REQUIREMENT_RUN_STATE_IN_CONTAINER=/var/lib/bidvector-run-state
 # 갈래 디렉터리 — 그 안의 자리는 **달**이다(위 ①).
 REQUIREMENT_BRANCH_DIR=requirement-fill
+# 후보 쪽 크기 — **운영자 플래그가 아니다.** 러너의 그 속성은 기본값이 없어서(상한 셋과 같은 규율)
+# 넘기지 않으면 바인딩이 실패하고 매 run 이 `1` 로 끝난다. 값은 검색 계약의 쪽 상한과 같고, 조절할
+# 축이 아니라 여기 상수로 둔다 — 러너 쪽 필수 키 집합과 이 argv 의 등식은 Kotlin test 가 잰다.
+REQUIREMENT_PAGE_SIZE=100
 
 _die() { echo "prod-requirement-collection: $1" >&2; exit "${2:-3}"; }
 
@@ -199,6 +203,7 @@ set +e
   --bidvector.requirement-collection.calls-per-day="$CALLS_PER_DAY" \
   --bidvector.requirement-collection.calls-total="$CALLS_TOTAL" \
   --bidvector.requirement-collection.deadline-window-days="$WINDOW_DAYS" \
+  --bidvector.requirement-collection.page-size="$REQUIREMENT_PAGE_SIZE" \
   --bidvector.requirement-collection.run-state-dir="$REQUIREMENT_RUN_STATE_IN_CONTAINER" 2>&1 | tee "$RUN_LOG"
 rc="${PIPESTATUS[0]}"
 set -e

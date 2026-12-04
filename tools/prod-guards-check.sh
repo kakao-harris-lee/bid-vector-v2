@@ -3985,6 +3985,10 @@ _rq_expect_run() { # <달>
   printf '\037--bidvector.requirement-collection.calls-per-day=300'
   printf '\037--bidvector.requirement-collection.calls-total=9300'
   printf '\037--bidvector.requirement-collection.deadline-window-days=30'
+  # **쪽 크기는 운영자 플래그가 아니라 래퍼의 상수**다 — 기본값이 없는 속성이라 빠지면 러너가
+  # 바인딩에서 죽는다(vr r1 F-1 · Codex r1 blocker). 그 등식은 Kotlin test 가 러너의 필수 키
+  # 집합과 대조하고, 여기서는 **argv 항목열의 자리**를 잠근다.
+  printf '\037--bidvector.requirement-collection.page-size=100'
   printf '\037--bidvector.requirement-collection.run-state-dir=%s' "$RQ_IN_CONTAINER"
   printf '\n'
 }
