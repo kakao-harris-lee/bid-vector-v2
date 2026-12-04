@@ -458,8 +458,19 @@ class AppHttpDependencyGateTest {
  *
  * ## 지금의 수
  *
- * 병합(ops-migrations ← main `70406318`, 2026-11-08)에서 양쪽이 **88 과 94** 로 갈려 충돌했다.
- * 위 규율대로 숫자를 옮기지 않고 병합된 세 목록을 기계로 다시 셌다: 41 + 11 + 43 = **95**
- * (목록 안 중복 0 · 목록 사이 교차 중복 0).
+ * 수를 **옮기지 않는다** — 올리는 slice 마다 세 목록을 기계로 다시 센다(위 규율). 그 사고의 선례가
+ * 병합(ops-migrations ← main `70406318`, 2026-11-08)이다: 양쪽이 88 과 94 로 갈려 충돌했고 어느
+ * 쪽을 고르는 것도 답이 아니었다.
+ *
+ * 지금은 `tier1-bootstrap-classes` 46 + `tier2-request-scoped-classes` 11 +
+ * `tier3-collection-classes` 51 = **108** 이다(목록 안 중복 0 · 목록 사이 교차 중복 0 — 위
+ * 「면제는 세 층으로 갈리고 서로 겹치지 않는다」가 그 둘을 단언한다).
+ *
+ * M17/17I 는 **일곱**을 더했다(101 → 108). tier1 에 배선 둘 — `RequirementCollectionWiring` ·
+ * `LicenseShadowWiring`. tier3 에 다섯 — `RequirementCollectionProperties` ·
+ * `RequirementCollectionPropertiesKt` · `RequirementCollectionCandidates` ·
+ * `RequirementCollectionRunner` · `RequirementCollectionRunnerKt`(뒤의 둘은 **파일 class** 다:
+ * 같은 파일의 최상위 함수가 모이는 자리라 class 하나로 센다). 전부 조립·러너 층이고 HTTP
+ * 진입점은 0 이다 — 위 단언 셋째가 그것을 잰다.
  */
 private const val EXPECTED_EXEMPT_COUNT = 108

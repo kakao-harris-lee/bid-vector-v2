@@ -6,6 +6,7 @@ import com.tngtech.archunit.core.importer.ImportOption
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
 /** 조립이 사는 패키지 — 판정 대상은 이 패키지의 **production** class 전수다. */
@@ -25,13 +26,23 @@ private const val WIRING_PACKAGE = "bidvector.app.wiring"
  *
  * 양성·음성을 **둘 다** 둔다: `RecordOnly` 의 **존재**(배선이 shadow 를 실제로 지난다)와
  * `Enforcing` 의 **부재**. 존재 단언이 없으면 「면허 배선을 통째로 지웠다」도 초록이다.
+ *
+ * **그런데 「어딘가에 있다」로는 부족하다**(vr r1 F-2 · Codex r1 high). 앞 판의 술어는 패키지 전체의
+ * 의존 집합이라 **끊는 자리 둘 중 하나**를 걷어도 다른 하나가 참조를 유지해 초록이었고(변이 M1 —
+ * 심사·표시·알림이 보는 게이트가 가려지지 않은 채 전 suite 통과), 값을 패키지 **밖** object 에서
+ * 받아 오면 `Enforcing` 부재 단언까지 통과했다(변이 M2). 그래서 이제 **빈마다** 센다 —
+ * `RecordOnly` 를 읽는 **메서드 집합**이 그 둘과 **같다**(포함이 아니다: 한쪽을 지우면 집합이 줄어
+ * 붉고, 세 번째 소비자가 생기면 늘어 붉는다 — 새 소비자는 이 목록을 의도적으로 고치며 들어온다).
  */
 class LicenseEnforcementWiringTest {
-    private val wiringDependencies: Set<String> =
+    private val wiring =
         ClassFileImporter()
             .withImportOption(ImportOption.DoNotIncludeTests())
             .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TEST_FIXTURES)
             .importPackages(WIRING_PACKAGE)
+
+    private val wiringDependencies: Set<String> =
+        wiring
             .flatMap { it.directDependenciesFromSelf }
             .map { it.targetClass.name }
             .toSet()
@@ -43,5 +54,17 @@ class LicenseEnforcementWiringTest {
 
         wiringDependencies shouldContain LicenseEnforcement.RecordOnly::class.java.name
         wiringDependencies shouldNotContain LicenseEnforcement.Enforcing::class.java.name
+    }
+
+    @Test
+    fun `RecordOnly 를 읽는 빈은 면허 포트 둘이다 — 한쪽을 걷으면 집합이 줄어 붉는다`() {
+        val readers =
+            wiring
+                .flatMap { it.fieldAccessesFromSelf }
+                .filter { it.targetOwner.fullName == LicenseEnforcement.RecordOnly::class.java.name }
+                .map { "${it.originOwner.simpleName}.${it.origin.name}" }
+                .toSet()
+
+        readers shouldBe setOf("EvaluationWiring.licenseGatePort", "EvaluationWiring.licenseJudgementPort")
     }
 }
