@@ -27,13 +27,20 @@ in_scope:
   - web/src/api/                                   # queries · approvedOperations · generated(바이트 등식 게이트)
   - web/src/screens/                               # 설정 화면의 계정 보안 절 + 그 test(같은 디렉터리 관례)
   - web/src/AppShell.tsx                           # 공통 종료 정리(rememberCsrf(null) · queryClient.clear())를 나눠 쓸 때만
+  # ↓ 계약 갱신 ① (레인, 2026-12-04) — 그 「나눠 쓸 때」가 왔다. 전체 세션 종료도 현재 세션을
+  #   끊으므로(D-17E-9) 셸의 로그아웃과 **같은 정리**가 필요하다. 사본을 두면 한쪽만 고쳐지는 날
+  #   앞 사람의 서버 상태를 든 캐시가 남고, 중복 래칫도 그 쌍을 잡는다 — 한 자리로 뽑는다.
+  - web/src/session/                               # endSession.ts — 세션 종료 뒤 클라이언트 정리 한 자리
   - web/e2e/journey/                               # 여정 — 탈퇴 뒤 401
   # --- 파기 레인의 운영 래퍼 (R-1 / D-17E-13) — 선례 `tools/prod-*.sh` 일곱
   - tools/prod-account-purge.sh                    # 신설 래퍼(종료 코드 case + 통과는 exit "$rc")
   - tools/prod-guards-check.sh                     # 러너 ↔ 래퍼 case ↔ runbook 표의 코드 등식 단언
   # --- 게이트 등재 · 문서
   - config/quality/gate-tests.properties           # 새 test 클래스는 만드는 커밋에서 같이 등재
-  - config/quality/architecture-policy.properties  # 새 배선 클래스는 tier + EXPECTED_EXEMPT_COUNT 두 자리
+  - config/quality/architecture-policy.properties  # 새 배선 클래스는 tier + EXPECTED_EXEMPT_COUNT 두 자리.
+                                                  # 새 handler 는 app.surface.api.handlers, 새 workflow 타입은
+                                                  # tier2.allowed-workflow-types(등식), 새 경계 메서드는
+                                                  # app.adapter.member-call-pairs
   - docs/runbook/m6-6b3-retention.md               # 분류 표 현재화 + 탈퇴 파기 절
   - docs/runbook/m7-7f-production.md               # 운영자 재설정 절차 · 낡은 「가입 endpoint 없음」 문면
   - docs/discovery/capability-map.md               # OPEN 행의 상태
@@ -199,6 +206,28 @@ relay 가 깨지지 않는다(독 행이 생기지 않는다).
 | D-17E-13 | 파기 레인은 **독립 `mode=once` + 독립 unit·timer** 다(보존 레인에 얹지 않는다 — R-1). 주기 = **하루**. 소유자 연결 꼴과 「빈이 하나뿐」 규율은 `RetentionWiring` 을 그대로 따른다 | **확정** |
 | D-17E-14 | 닫힘의 전수성은 **R-2 의 질의 셋**에 건다 — 로그인·청중은 빼고, 가입 중복은 **본다**(면제 사유 등재). 자격 헤더 경로는 `AccountScopedRoutes` 가 이미 거부한다 | **확정** |
 | D-17E-15 | 닫기→파기 창 = **하루**(정책 값). 그 값이 만드는 거동을 test 로 잠근다. 개인정보처리방침·17L 보관 기간이 **같은 값**으로 말해야 한다 — `OPEN-17E-RETENTION-PROSE-PARITY` | **확정 — 위임에 따라 팀장이 추천안으로 닫았다** |
+| D-17E-16 | 인증 뒤 **자기 계정에 하는 일은 별 use case** 다(`AccountSelfService`) — 접근을 세우는 `BrowserAccessWorkflow` 에 얹지 않는다. 빌려주는 자리도 따로다(`inSelfServiceScope`, 호출자 하나로 못박음) | **확정** |
+
+### D-17E-16 의 근거 — 접근을 세우는 일과 인증 뒤 자기 관리를 나눈다
+
+전체 세션 종료를 `BrowserAccessWorkflow` 에 얹었더니 `detekt.TooManyFunctions` 가 붉었다(함수 12,
+한도 11). **억제도 baseline 등재도 하지 않았고, 한도를 올리지도 않았다** — 세는 수를 낮추는 쪽이
+아니라 꼴을 고쳤다. 계수는 신호였을 뿐이고 고친 이유는 셋이다.
+
+- **값 획득 축이 좋아진다.** `AccountSelfService` 가 쥔 포트는 세션 저장소 하나다 —
+  `BrowserSessionKeySource`·`SignInCompletionPort`·`AccountSignUpPort` 를 받지 않는다. 그래서
+  「세션을 만드는 함수는 `signIn` 하나」가 이 표면이 늘어도 **포트 부재로** 선다(앞 판에서는 같은
+  class 에 난수원이 있었고 그 단언은 함수 열거에 의존했다).
+- **입력의 출처가 섞이지 않는다.** 접근을 세우는 함수는 제시된 자격·쿠키를 받고, 자기 관리 함수는
+  **인증이 이미 낸** `AccountId` 를 받는다.
+- **V33 이 여기에 둘 더 붙인다**(비밀 문구 변경 · 탈퇴 요청). 한 class 에 두면 그 라운드에 같은
+  한도를 다시 만나고, 그때는 함수가 하나가 아니라 넷이라 쪼개는 비용이 더 크다.
+
+선례는 `AccountProvisioning` 이다 — 운영자 명령 경로를 **다른 타입**으로 두어 요청 경로가 그것을
+주입받지 못하게 한 선택이고, 빌려주는 경계의 꼴도 같다. 새 경계 메서드는 호출자가 하나로
+못박힌다(`app.adapter.member-call-pairs` 에 등재, fail-closed) — 자기 관리 아닌 호출이 그 자리로
+들어오려면 게이트 설정을 먼저 바꿔야 한다. 새 `workflow` 타입은 ② 층 참조 **등식**에도 등재했다
+(`app.assembly.tier2.allowed-workflow-types`).
 
 ### 자격 열 UPDATE 권한의 값 획득 축 — 이미 열린 경계다
 
