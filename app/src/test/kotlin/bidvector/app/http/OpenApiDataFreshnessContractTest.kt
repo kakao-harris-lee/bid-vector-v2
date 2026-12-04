@@ -11,10 +11,13 @@ import bidvector.workflow.suggestion.SUGGESTION_UNJUDGED_AXES
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.lang.reflect.Modifier
 
-/** operation 의 좌표 — **구현 상수에서 받는다**(리터럴을 쓰면 등식을 세우지 않고 말만 한다). */
+/** operation 과 스키마의 좌표 — **구현 상수에서 받는다**(리터럴을 쓰면 등식을 세우지 않고 말만 한다). */
+private const val SCHEMA = "DataFreshness"
 private val DATA_FRESHNESS_PATH = AccountScopedRoutes.DATA_FRESHNESS
+
+/** 실패 문면의 주체 — 갈래 줄은 깊이 1 객체라 「스키마 의 칸」으로 부를 수 없다. */
+private const val BRANCH_SUBJECT = "$SCHEMA 의 branches 원소"
 
 /**
  * 신선도 operation 의 **계약 대조**(M17/17C) — 키 집합 · 닫힌 어휘 · 보안 선언 · 상태 코드.
@@ -24,53 +27,25 @@ private val DATA_FRESHNESS_PATH = AccountScopedRoutes.DATA_FRESHNESS
  *
  * 어휘는 **구현 열거에서** 받는다 — test 안에 손으로 쓴 집합과 맞대면 생산자의 글자를 바꾸는
  * 변이가 문서도 test 도 그대로인 채 wire 만 바꾼다(선례의 변이 F).
+ *
+ * 읽기는 **`OpenApiSpecSupport` 의 공용 헬퍼**로 간다. 앞 판은 어휘 읽기·경로 탐색·필드 반사를
+ * 이 파일에 `private` 로 다시 적었고, 그 사본이 같은 패키지의 다른 계약 test 와 짝을 이뤄 중복
+ * 래칫이 올랐다(실측: 블록 넷). 공용 자리로 옮기면 그 짝이 사라지고 **fail-closed 성질도 한
+ * 자리에서 온다** — 선언이 없거나 비면 던지므로 집합 등식이 공허하게 초록이 되지 않는다.
  */
-@Suppress("UNCHECKED_CAST")
 class OpenApiDataFreshnessContractTest {
     private val spec: Map<String, Any?> by lazy { loadOpenApiSpec() }
 
-    private fun declaredFieldNames(type: Class<*>): Set<String> =
-        type.declaredFields
-            .filterNot { it.isSynthetic || Modifier.isStatic(it.modifiers) }
-            .map { it.name }
-            .toSet()
+    private fun operation(): Map<String, Any?> = spec.operationOf(DATA_FRESHNESS_PATH, "get")
 
-    private fun operation(): Map<String, Any?> {
-        val paths = spec["paths"] as Map<String, Any?>
-        val path = paths[DATA_FRESHNESS_PATH] as? Map<String, Any?>
-        return requireNotNull(path) { "$DATA_FRESHNESS_PATH operation 이 계약에 없다" }["get"] as Map<String, Any?>
-    }
-
-    private fun propertiesOf(schema: Map<String, Any?>): Map<String, Any?> = schema["properties"] as Map<String, Any?>
-
-    private fun branchItemSchema(): Map<String, Any?> =
-        (propertiesOf(spec.schema("DataFreshness"))["branches"] as Map<String, Any?>)["items"] as Map<String, Any?>
-
-    private fun enumOf(
-        properties: Map<String, Any?>,
-        key: String,
-    ): Set<String> {
-        val definition = requireNotNull(properties[key] as? Map<String, Any?>) { "계약에 $key 가 없다" }
-        val values = requireNotNull(definition["enum"] as? List<String>) { "$key 가 enum 이 아니다" }
-        return values.toSet()
-    }
-
-    private fun itemEnumOf(
-        properties: Map<String, Any?>,
-        key: String,
-    ): Set<String> {
-        val definition = requireNotNull(properties[key] as? Map<String, Any?>) { "계약에 $key 가 없다" }
-        val items = requireNotNull(definition["items"] as? Map<String, Any?>) { "$key 가 배열이 아니다" }
-        val values = requireNotNull(items["enum"] as? List<String>) { "$key 의 아이템이 enum 이 아니다" }
-        return values.toSet()
-    }
+    private fun branchItem(): Map<String, Any?> = spec.propertyItemsSchema(SCHEMA, "branches")
 
     @Test
     fun `최상위 키가 Kotlin DTO 와 같고 전부 required 다`() {
         val keys = declaredFieldNames(DataFreshnessResponse::class.java)
 
-        keys shouldBe spec.propertyKeys("DataFreshness")
-        keys shouldBe spec.requiredKeys("DataFreshness")
+        keys shouldBe spec.propertyKeys(SCHEMA)
+        keys shouldBe spec.requiredKeys(SCHEMA)
     }
 
     /**
@@ -79,24 +54,30 @@ class OpenApiDataFreshnessContractTest {
      */
     @Test
     fun `갈래 한 줄의 키가 DTO 와 같고 날짜 둘은 required 밖이다`() {
-        val item = branchItemSchema()
+        val item = branchItem()
 
-        propertiesOf(item).keys shouldBe declaredFieldNames(BranchFreshnessResponse::class.java)
-        (item["required"] as List<String>).toSet() shouldBe setOf("branch", "verdict")
+        @Suppress("UNCHECKED_CAST")
+        val properties = item["properties"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        val required = (item["required"] as List<String>).toSet()
+
+        properties.keys shouldBe declaredFieldNames(BranchFreshnessResponse::class.java)
+        required shouldBe setOf("branch", "verdict")
     }
 
     @Test
     fun `닫힌 어휘 여섯이 구현 열거와 같다`() {
-        val top = propertiesOf(spec.schema("DataFreshness"))
-        val branch = propertiesOf(branchItemSchema())
-
-        enumOf(branch, "branch") shouldBe CollectionBranch.entries.map { it.name }.toSet()
-        enumOf(branch, "verdict") shouldBe CollectionFreshnessVerdict.entries.map { it.name }.toSet()
-        enumOf(top, "notificationEvaluationUnavailableReason") shouldBe
-            NotificationEvaluationAbsence.entries.map { it.name }.toSet()
-        enumOf(top, "awardMethodScope") shouldBe AwardMethodScope.entries.map { it.name }.toSet()
-        itemEnumOf(top, "supportedBusinessDivisions") shouldBe BusinessDivision.entries.map { it.name }.toSet()
-        itemEnumOf(top, "judgedQualificationAxes") shouldBe JudgedQualificationAxis.entries.map { it.name }.toSet()
+        branchItem().itemPropertyEnum("branch", BRANCH_SUBJECT) shouldBe CollectionBranch.entries.map { it.name }
+        branchItem().itemPropertyEnum("verdict", BRANCH_SUBJECT) shouldBe
+            CollectionFreshnessVerdict.entries.map { it.name }
+        spec.propertyEnum(SCHEMA, "notificationEvaluationUnavailableReason") shouldBe
+            NotificationEvaluationAbsence.entries.map { it.name }
+        spec.propertyEnum(SCHEMA, "awardMethodScope") shouldBe AwardMethodScope.entries.map { it.name }
+        spec.propertyItemEnum(SCHEMA, "supportedBusinessDivisions") shouldBe
+            BusinessDivision.entries.map { it.name }
+        spec.propertyItemEnum(SCHEMA, "judgedQualificationAxes") shouldBe
+            JudgedQualificationAxis.entries.map { it.name }
     }
 
     /**
@@ -105,24 +86,24 @@ class OpenApiDataFreshnessContractTest {
      */
     @Test
     fun `미판정 축 어휘가 제안 목록과 같은 원천에서 온다`() {
-        val declared = itemEnumOf(propertiesOf(spec.schema("DataFreshness")), "unjudgedQualificationAxes")
+        val declared = spec.propertyItemEnum(SCHEMA, "unjudgedQualificationAxes").toSet()
 
         declared shouldBe SUGGESTION_UNJUDGED_AXES.map { it.name }.toSet()
         declared shouldBe UnjudgedQualificationAxis.entries.map { it.name }.toSet()
     }
 
+    /**
+     * 세션 보안 하나 · 상태 코드 넷 · **질의 인자 없음**. 인자가 있으면 「계정마다 같은 응답」이
+     * 인자에 따라 갈라질 자리가 생긴다 — 그래서 그 부재를 선언으로 잠근다.
+     */
     @Test
-    fun `세션 보안과 상태 코드 넷을 선언한다`() {
+    fun `세션 보안과 상태 코드 넷을 선언하고 질의 인자는 없다`() {
+        @Suppress("UNCHECKED_CAST")
         val security = operation()["security"] as List<Map<String, Any?>>
 
         security.single().keys shouldBe setOf("browserSession")
-        (operation()["responses"] as Map<String, Any?>).keys.sorted() shouldContainExactly
+        spec.responseStatusCodes(DATA_FRESHNESS_PATH, "get").sorted() shouldContainExactly
             listOf("200", "401", "406", "500")
-    }
-
-    /** 질의 인자가 **없다** — 있으면 「계정마다 같은 응답」이 인자에 따라 갈라질 자리가 생긴다. */
-    @Test
-    fun `질의 인자를 선언하지 않는다`() {
         operation()["parameters"] shouldBe null
     }
 }

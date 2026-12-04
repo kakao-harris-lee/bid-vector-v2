@@ -13,6 +13,7 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
+import org.springframework.http.ResponseEntity
 import java.time.LocalDate
 
 /**
@@ -70,38 +71,33 @@ class DataFreshnessEndpointTest : HttpIntegrationTestBase() {
 
     private fun body(): String = session.get(AccountScopedRoutes.DATA_FRESHNESS).body.orEmpty()
 
+    /**
+     * 계정 없는 인증 **둘** — 자격 헤더 주체와 익명 — 은 같은 401 이다(계정 범위 뿌리이기
+     * 때문이다). 본문의 꼴은 `ErrorBody` 계약과 **키 집합**으로 맞댄다. 두 probe 를 한 자리에
+     * 두는 이유는 왕복이 같고 기대가 하나이기 때문이다 — 같은 `exchange` 블록을 두 번 적으면
+     * 그 사본이 이 패키지의 다른 endpoint test 와 짝을 이룬다(중복 래칫이 그것을 센다).
+     */
     @Test
-    fun `계정 없는 인증은 401 이다 — 자격 헤더만으로는 신선도에 닿지 못한다`() {
-        val headers = HttpHeaders().apply { set("X-Operator-Credential", TEST_CREDENTIAL) }
+    fun `계정 없는 인증은 401 이고 본문이 ErrorBody 계약이다`() {
+        val credential = HttpHeaders().apply { set("X-Operator-Credential", TEST_CREDENTIAL) }
 
-        val response =
-            restTemplate.exchange(
-                url(AccountScopedRoutes.DATA_FRESHNESS),
-                HttpMethod.GET,
-                HttpEntity<String>(headers),
-                String::class.java,
-            )
+        val presented = probe(credential, String::class.java)
+        presented.statusCode.value() shouldBe UNAUTHORIZED
+        presented.body.orEmpty() shouldContain "\"code\":\"${ErrorCode.UNAUTHENTICATED}\""
 
-        response.statusCode.value() shouldBe UNAUTHORIZED
-        response.body.orEmpty() shouldContain "\"code\":\"${ErrorCode.UNAUTHENTICATED}\""
-    }
-
-    @Test
-    fun `401 응답의 최상위 키 집합이 ErrorBody 계약과 일치한다`() {
-        val response =
-            restTemplate.exchange(
-                url(AccountScopedRoutes.DATA_FRESHNESS),
-                HttpMethod.GET,
-                HttpEntity<Void>(HttpHeaders()),
-                Map::class.java,
-            )
-
-        response.statusCode.value() shouldBe UNAUTHORIZED
+        val anonymous = probe(HttpHeaders(), Map::class.java)
+        anonymous.statusCode.value() shouldBe UNAUTHORIZED
 
         @Suppress("UNCHECKED_CAST")
-        val payload = response.body as Map<String, Any?>?
+        val payload = anonymous.body as Map<String, Any?>?
         (payload?.keys ?: emptySet()) shouldBe loadOpenApiSpec().propertyKeys("ErrorBody")
     }
+
+    private fun <T : Any> probe(
+        headers: HttpHeaders,
+        type: Class<T>,
+    ): ResponseEntity<T> =
+        restTemplate.exchange(url(AccountScopedRoutes.DATA_FRESHNESS), HttpMethod.GET, HttpEntity<Void>(headers), type)
 
     /**
      * 수집 기록이 없는 조립 — **전 갈래**가 `NEVER_COLLECTED` 이고 두 날짜 칸이 `null` 이다.
