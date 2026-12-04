@@ -56,8 +56,12 @@ class JdbcBidWorksheetRead(
     ): T? =
         connections.withConnection { connection ->
             connection.prepareStatement(sql).use { statement ->
-                statement.setLong(1, account.value)
-                statement.setLong(2, caseId.value)
+                // 자리 번호를 리터럴로 적지 않는다 — 술어 순서를 고치는 편집이 번호 하나를 빼먹으면
+                // 소유 술어가 조용히 다른 칸에 묶인다(스냅샷 저장소와 같은 사유). **자리 교환 자체는
+                // 이 꼴이 막지 못한다** — 그것은 `BidWorksheetReadTest` 의 계정 id ≠ 건 id 가 잡는다.
+                var slot = 0
+                statement.setLong(++slot, account.value)
+                statement.setLong(++slot, caseId.value)
                 statement.executeQuery().use { rs -> if (rs.next()) read(rs) else null }
             }
         }

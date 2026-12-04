@@ -9,7 +9,9 @@ import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.bidding.BidActor
 import bidvector.workflow.bidding.BidCommandResult
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 
@@ -80,15 +82,26 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
     /**
      * 건 하나를 연다. **접미사가 격리다** — 네 test 가 한 DB 를 공유하므로 계정과 공고를 함께
      * 가르지 않으면 한 test 가 다른 test 의 행을 읽고, 그때 「마지막 제시」 단언이 남의 행을 센다.
+     *
+     * **계정 id 와 건 id 를 같은 수로 자라게 두지 않는다**(vr r1 F-2). 둘이 같으면 되읽기 질의의
+     * 바인드 자리를 교환해도(`account_id = caseId AND case_id = account`) 같은 행이 잡혀, 남의 건을
+     * 읽는 길이 열려도 이 test 들이 초록이다(실측 변이 M16). 메우는 계정 하나를 먼저 지어 두 수열을
+     * 벌리고, **벌어졌다는 사실을 단언한다** — 단언이 없으면 fixture 가 다시 붙어도 조용하다.
+     * 교환을 붉히는 것은 격리 단언이 아니라 **①② 의 양성 단언**이다(교환하면 내 건도 `null` 이 된다).
      */
     private fun openCase(suffix: String): Pair<AccountId, BidCaseId> {
+        account("worksheet-$suffix-filler")
         val mine = account("worksheet-$suffix")
         val key = notice("ws-$suffix")
         seedNotice(key, deadline = now.plusSeconds(86_400))
-        return mine to
+        val caseId =
             workflow()
                 .open(mine, key, BidKind.REAL)
                 .view.case.id
+        withClue("계정 id 와 건 id 가 같은 수면 바인드 자리 교환이 이 test 들에 보이지 않는다") {
+            mine.value shouldNotBe caseId.value
+        }
+        return mine to caseId
     }
 
     /** 담고 적은 **뒤**가 출발선인 test 둘의 공통 걸음 — 되읽기가 읽을 것을 만든다. */
