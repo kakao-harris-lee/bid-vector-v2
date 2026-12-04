@@ -37,6 +37,12 @@ internal sealed interface SnapshotJson {
 // 짧은 표기가 없는 제어문자의 hex 는 **소문자**다 — 표기를 섞어 쓰지 않으면 같은 입력이 같은
 // 바이트를 낸다(재현성). Jackson 기본은 대문자이고, 이 바이트는 스냅숏 행·원장·찢긴 조각
 // 파일로 그대로 쓰이며 `RunStateDirectory` 의 누적 해시 재료이기도 하다.
+//
+// **이 규칙의 범위는 이 파일의 산출물뿐이다**(PR #230 cr r2 M-2). 형제 파일 `KonepsJson` 의 render 는
+// Jackson 기본인 **대문자** hex 를 낸다 — 그쪽 바이트도 영속 payload 와 `ObservationKey` 재료라, 표기를
+// 맞추는 것이 **이미 저장된 행의 바이트를 바꾸는 일**이어서 그 라운드가 받지 않았다. 그래서 두 축은
+// 각자 자기 표기를 test 로 못박아 두고, 재현성은 **축 안에서** 선다. 축 사이로 값을 옮기는 변경은
+// hex 표기가 달라진다는 것을 먼저 알고 해야 한다 — 통일은 영속 바이트를 바꾸므로 별 결정이다.
 private val SNAPSHOT_JSON_FACTORY =
     JsonFactory
         .builder()

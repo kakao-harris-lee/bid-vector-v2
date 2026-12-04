@@ -1099,6 +1099,7 @@ export function WorksheetScreen() {
             <>
           <KonepsHandoff
             noticeNumber={notice.noticeNumber}
+            noticeRound={notice.noticeRound}
             amountWon={amountWon}
             margin={margin}
             marginAbsence={marginAbsence}
