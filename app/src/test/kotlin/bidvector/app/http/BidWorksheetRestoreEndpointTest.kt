@@ -23,6 +23,9 @@ import org.springframework.boot.test.context.SpringBootTest
  *    스냅샷이 깨끗한 본문의 것과 같다.
  *  ④ **초안·기록이 되읽힌다** — POST 로 담고 GET 으로 읽는 한 바퀴.
  *  ⑤ **제안값은 서버가 센다** — 담기만 한 건은 여력을 차지하지 않고, 초안을 담으면 차지한다.
+ *  ⑥ **실투찰만 센다** — 페이퍼 건의 초안은 같은 걸음에서도 그 수를 늘리지 않는다.
+ *  ⑦ **적힌 행이 요청 문맥의 값을 든다** — 평가 시각은 문맥의 시계, 판 번호는 포트가 낸 수다
+ *    (둘 다 wire 에 닿지 않아 ② 의 등식이 지나가지 못하는 축이다).
  */
 @SpringBootTest(
     classes = [HttpTestApplication::class],
@@ -51,6 +54,9 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
 
     @Autowired
     private lateinit var deadlines: MovableNoticeDeadlines
+
+    @Autowired
+    private lateinit var clock: FixedClock
 
     private lateinit var session: SessionTestClient
 
@@ -190,6 +196,42 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         suggestion() shouldBe beforeOpen + 1
     }
 
+    /**
+     * **실투찰만 센다**(vr r1 F-3). 페이퍼 건은 연습이고 여력을 차지하지 않는다 — §6.1 이 두 종류를
+     * 같은 목록에 섞지 않는 규율이 계수에도 걸린다. 이 단언이 없던 판에서는 계수에 PAPER 를 더하는
+     * 변이(M7b)가 초록이었고, 그러면 섞인 수가 **미리 채운 칸을 통해 선언으로 나가** `CAPACITY_HOLD`
+     * 판정이 움직인다.
+     *
+     * **양성 대조를 같은 test 에 둔다** — 같은 걸음이 실투찰 건에서는 수를 늘린다는 사실 없이는
+     * 「늘지 않았다」가 「초안 담기가 실패했다」와 구별되지 않는다.
+     */
+    @Test
+    fun `페이퍼 건의 초안은 진행 중 투찰 건수를 늘리지 않는다`() {
+        val before = suggestion()
+
+        draftOn(openCase("17D-REST-PAPER", bidKind = "PAPER"))
+        withClue("페이퍼 건이 여력을 차지했다") { suggestion() shouldBe before }
+
+        draftOn(openCase("17D-REST-PAPER-CONTROL"))
+        withClue("양성 대조 — 같은 걸음이 실투찰 건에서는 수를 늘린다") { suggestion() shouldBe before + 1 }
+    }
+
+    /**
+     * **얼린 평가 시각이 시계에서 온다**(vr r1 F-4). 변이 M11(`Instant.EPOCH`)은 거동 0 이라
+     * 초록이었다 — 복원 정렬이 `id DESC` 로 같은 답을 내므로 **데이터 축만** 미측정으로 남았다.
+     * 문맥의 시계 bean 과 적힌 칸을 맞댄다: 묶음이 읽은 값이든 컨트롤러가 넘긴 값이든 어느 쪽이
+     * 어긋나도 이 한 바퀴가 붉는다(리터럴을 베껴 적지 않으므로 시계를 옮기면 함께 움직인다).
+     */
+    @Test
+    fun `적힌 행이 문맥의 시계 값과 공고의 판 번호를 든다`() {
+        notices.revisionNumber = 9L
+        evaluate("17D-REST-CLOCK")
+        val stored = snapshots.onlyStored()
+
+        withClue("평가 시각이 문맥의 시계 값이 아니다") { stored.evaluatedAt shouldBe clock.now() }
+        withClue("얼린 판 번호가 포트가 낸 수가 아니다") { stored.noticeRevisionNumber shouldBe 9L }
+    }
+
     @Test
     fun `공고 단건 조회는 키로 하나를 내고 없으면 404 다`() {
         val missing = session.get("${SingleNoticeController.PATH}?noticeNumber=17D-NONE&noticeRound=000")
@@ -240,15 +282,28 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         }.toInt()
     }
 
-    private fun openCase(noticeNumber: String): Long {
+    private fun openCase(
+        noticeNumber: String,
+        bidKind: String = "REAL",
+    ): Long {
         val response =
             session.post(
                 AccountScopedRoutes.BID_CASES,
-                """{"noticeNumber":"$noticeNumber","noticeRound":"000","bidKind":"REAL"}""",
+                """{"noticeNumber":"$noticeNumber","noticeRound":"000","bidKind":"$bidKind"}""",
             )
         return requireNotNull(CASE_ID.find(response.body.orEmpty())?.groupValues?.get(1)) {
             "응답에 caseId 가 없다: ${response.body}"
         }.toLong()
+    }
+
+    /** 담은 건에 초안 하나 — 「투찰 결정」이 여력을 차지하게 만드는 걸음이다. */
+    private fun draftOn(caseId: Long) {
+        val response =
+            session.post(
+                "${AccountScopedRoutes.BID_CASES}/$caseId/draft",
+                """{"amountWon":1000000,"vatTreatment":"INCLUSIVE","presentedAt":"2026-12-01T00:00:00Z"}""",
+            )
+        check(response.statusCode.value() == OK) { "초안 담기 실패: ${response.statusCode} ${response.body}" }
     }
 
     private fun restorePath(

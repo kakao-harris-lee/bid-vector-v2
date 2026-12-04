@@ -53,6 +53,13 @@ class InMemoryEvaluationSnapshotStore(
         rows.clear()
     }
 
+    /**
+     * 이 문맥에 적힌 **한 행** — HTTP 축은 세션의 계정 id 를 모르므로 주체로 찾지 않는다(계정 술어는
+     * 실 PostgreSQL 쪽이 잰다). 행이 하나가 아니면 그 자리에서 터진다: 「없는데 초록」과 「둘인데
+     * 하나를 읽음」을 둘 다 막는다.
+     */
+    fun onlyStored(): EvaluationSnapshot = rows.map { it.second }.single()
+
     override fun latest(
         account: AccountId,
         notice: NoticeId,
