@@ -510,15 +510,11 @@ export function WorksheetScreen() {
          * **지금 화면에 보이는 선언값**을 보낸다(CR r3 M-3) — 누를 때의 값을 다시 보내면
          * 운영자가 그 사이 고친 수와 보낸 수가 갈린다. 선언은 「그때 적었던 것」이 아니라
          * 「지금 적혀 있는 것」이다.
+         *
+         * 자리는 **선언된 함수**다 — 이 누름이 ref 를 읽으므로(codex r2 R3 의 가드) 렌더 중에
+         * 만들어지는 화살표에 담으면 `react-hooks/refs` 가 「렌더 중 ref 접근」으로 읽는다.
          */
-        retry: () => {
-          if (alreadyLanded(askPrice.variables?.fromVersion)) {
-            askPrice.reset();
-            show({ text: '건이 그 사이 움직였습니다 — 중복 요청을 만들지 않으려고 보내지 않았습니다.' });
-            return;
-          }
-          void retryPriceRequest();
-        },
+        retry: onPriceRetry,
       }
     : null;
 
@@ -757,6 +753,16 @@ export function WorksheetScreen() {
     snapshotBeforeSend.current = restored.data?.correlationId ?? null;
     resendWithoutCheck.current = false;
     askPrice.mutate({ currentActiveBids: declared.value, fromVersion: bidCase.caseVersion });
+  }
+
+  /** 실패 얼굴의 「다시 시도」 한 자리 — 건이 움직였으면 멈추고, 그 밖은 복원을 먼저 읽는다. */
+  function onPriceRetry(): void {
+    if (alreadyLanded(askPrice.variables?.fromVersion)) {
+      askPrice.reset();
+      show({ text: '건이 그 사이 움직였습니다 — 중복 요청을 만들지 않으려고 보내지 않았습니다.' });
+      return;
+    }
+    void retryPriceRequest();
   }
 
   /**

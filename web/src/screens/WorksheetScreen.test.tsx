@@ -374,7 +374,9 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
    */
   it('담아 둔 금액이 안전 정수를 넘으면 수를 그리지 않는다', async () => {
     mocked.readNotice.mockResolvedValue(null);
-    mocked.readBidDraft.mockResolvedValue(savedDraftAt(9_007_199_254_740_993));
+    // 적힌 수는 `…993` 이지만 JSON 의 수는 그 값에 닿지 못한다 — `MAX_SAFE_INTEGER + 2` 가 그
+    // 왕복이 내놓는 값이고(`…992`), 「적힌 수」와 다르다는 그 사실이 이 자리의 전제다.
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(Number.MAX_SAFE_INTEGER + 2));
     renderScreen();
 
     const saved = await screen.findByTestId('saved-bid-view');
