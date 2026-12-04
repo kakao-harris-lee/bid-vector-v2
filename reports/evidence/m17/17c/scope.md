@@ -5,7 +5,9 @@ milestone: M17
 slice: 17c-freshness-surface
 base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 base
 merge_sha: 642c214143057260f5fc0561af90d21ddcf09d0d  # 수정 r1 에서 병합한 main(PR #236) — 복원 원천
-head_sha: 57c694bd78dcaa6bd5e06b991090cc6199c70a60   # 수정 r2 의 마지막 산출물 커밋(뒤는 evidence 뿐)
+head_sha: 138e788976375d15d4ea8632aafe44ed10810224   # 수정 r5 의 마지막 산출물 커밋(뒤는 evidence 뿐)
+# head_sha 는 `rollback.md` 의 `실측 HEAD` 와 **같은 값**이다(cr r3 R3-3 — 둘이 갈리면 pack 이
+# 마지막 산출물 커밋을 둘로 말한다). r5 의 산출물 커밋이 서면 두 자리를 함께 올린다.
 in_scope:
   - procurement/src/main/kotlin/bidvector/procurement/        # 읽기 port — CollectionRunStore 옆
   - procurement/src/test/kotlin/bidvector/procurement/

@@ -211,6 +211,22 @@ prod-guards-check: 통과 1637 · 어긋남 0
 그 특성 test 는 **잠그려는 거동이 아니라 알려진 한계의 기록**이다 — 검증 레인의 실 PostgreSQL
 probe 꼴(두 호출의 같은 업종 성공 + 다른 업종 무행 → 덮임)을 그대로 세워 문면의 증인으로 삼았다.
 
+**수정 r5(cr r3 지적 넷)의 실측.** 거동 변경 0 이고 바뀐 것은 SQL 식별자 하나 · 가드 호출의 이름 ·
+KDoc 둘 · OPEN 행 하나 · `scope.md` 의 `head_sha` 다.
+
+```
+### HEAD=138e788976375d15d4ea8632aafe44ed10810224
+### COVERAGE_TESTS=0      # :adapters:test --tests JdbcCollectionCoverageTest --rerun → 13 · 실패 0
+### CHEAP_EXIT=0          # adapters·workflow·app ktlintCheck·detekt·sizeGate
+### TARGETED_EXIT=0       # :app:test 계약·처방·endpoint·표면 게이트 + :workflow:test 커널
+### CPD_EXIT=0 · RATCHET_EXIT=0   # adapters 152/152 · app 132/132 · procurement 10/10 · workflow 37/37
+```
+
+**거동 0 을 꼴로 쟀다.** SQL 은 `--word-diff` 가 식별자 낱말 **여섯 줄**(세 자리의 전·후)만 내고 그
+밖의 토큰이 없다 — 그래서 결과 등식은 덮임 test 전건(13 · 실패 0)으로 받는다. KDoc 만 고친 두
+파일은 바뀐 줄이 각각 **넷**이고 **그중 `` *`` 로 시작하지 않는 줄이 0** 이다(기계 계수). web 은 이
+라운드에서 손대지 않았다(계약 문면은 r4 에서 이미 고쳐 생성 타입과 함께 커밋됐다).
+
 **둘은 일부러 돌리지 않았다.** ⓐ e2e·여정 — 이 라운드의 web 변경은 생성 타입의 **주석 한 줄**이고
 (`npm run api:types` 재생성), 바뀐 질의는 **실제 Postgres** 에 대고 어댑터 test 가 실행했다. ⓑ
 `:app:test` 전건 — 새 단언 넷은 **이미 등재된 클래스** 안이라 등재 축이 움직이지 않았고(새 클래스는
