@@ -198,12 +198,21 @@ _backup_axis() {
   return 0
 }
 
-# ── 자료 축(공백·조회일) — 러너 하나가 지고 이 셸에 SQL 이 0 줄이다 ──────────────
-# 계약된 꼴: 러너는 갈래마다 한 줄을 찍는다.
-#   freshness-report <갈래> coveredThrough=<YYYY-MM-DD|none> verdict=<FRESH|STALE|NEVER_COLLECTED> gapDays=<N|unknown>
+# ── 자료 축(덮인 조회일) — 러너 하나가 지고 이 셸에 SQL 이 0 줄이다 ──────────────
+# 계약된 꼴(runbook §9.6): 러너는 갈래마다 한 줄을 찍고 **완결 표식**으로 끝낸다.
+#   freshness-report <갈래> coveredThrough=<YYYY-MM-DD|none> verdict=<FRESH|STALE|NEVER_COLLECTED|NOT_JUDGED> notJudged=<사유|none>
+#   freshness-report-complete branches=<N>
+# 표식의 수와 받은 줄 수가 **같아야** 읽는다 — 끊긴 출력을 「찍힌 갈래는 신선하다」로 읽지 않는다
+# (끊김과 완결이 같은 모양이면 침묵이 초록이 된다).
+#
 # 종료 코드 0 만 읽는다. 그 밖(러너의 비-0 · `docker run` 자신의 125·126·127 · 신호 128+n)은
 # **자료 축만** `UNKNOWN` 으로 만든다 — 자료를 못 읽은 것이 「run 이 돌지 않았다」를 가리지 않는다.
-DATA_LINES="" DATA_ERR="" DATA_SKIP="" ONEOFF_NAME=""
+#
+# **「마지막으로 돈 시각」은 받지 않는다**(17C `CollectionCoverage` 의 사실): 그 값은 덮인 날들
+# 가운데 마지막 마침 시각이라 **덮임의 바를 못 넘기는 수집은 돌아도 움직이지 않는다.** 「돌았는가」는
+# 이 축이 아니라 축 A(systemd 결과 + 단조 장부)가 진다 — 러너가 그 칸을 찍지 않는 것이 그 오독을
+# 구조로 막는 자리다.
+DATA_LINES="" DATA_ERR="" DATA_SKIP="" DATA_COMPLETE="" ONEOFF_NAME=""
 _data_axis_read() {
   local rc=0
   # **운영 잠금을 잡는 자리는 여기 하나다**(run 의 시작이 아니다 — 그때 잡으면 반입과 겹친 창이 전부
@@ -241,6 +250,37 @@ _data_axis_read() {
   set -e
   trap - TERM INT HUP
   [ "$rc" -eq 0 ] || { DATA_ERR="러너가 ${rc} 로 끝났다(자료 축만 UNKNOWN — 축 A 는 그대로 본다)"; DATA_LINES=""; }
+  [ -z "$DATA_ERR" ] || return 0
+  _data_completeness
+}
+
+# 완결 표식과 **줄 수 등식** — 표식이 말하는 수와 실제로 받은 보고 줄 수가 같아야 읽는다.
+_data_completeness() {
+  local said got
+  said="$(printf '%s\n' "$DATA_LINES" | sed -n 's/^.*freshness-report-complete branches=\([0-9][0-9]*\).*$/\1/p' | head -n1)"
+  got="$(printf '%s\n' "$DATA_LINES" | sed -n 's/^.*freshness-report [A-Z_][A-Z_]* coveredThrough=.*$/x/p' | wc -l | tr -d ' ')"
+  if [ -z "$said" ]; then
+    DATA_ERR="자료 축 보고가 완결 표식 없이 끝났다(받은 줄 ${got} — 끊긴 출력을 초록으로 읽지 않는다)"
+  elif [ "$said" != "$got" ]; then
+    DATA_ERR="자료 축 보고의 줄 수가 표식과 다르다(표식 ${said} · 받은 줄 ${got})"
+  else
+    DATA_COMPLETE="$said"
+  fi
+}
+
+# 덮인 조회일이 **오늘에서 며칠 뒤처졌는가** — 발송 본문의 수 칸에 넣을 **표시용 값**이고 판정이
+# 아니다. 판정(`STALE`)은 17C 의 커널이 자기 문턱으로 내린다(여기서 문턱을 다시 세우지 않는다 —
+# 세우면 그것이 둘째 문턱이다). 구역은 KST 로 고정한다: 판정 구역이 KST 라 날짜 경계가 같아야 한다.
+_lag_days() {
+  local covered="$1" then_s now_s
+  case "$covered" in
+    [0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+    *) printf '%s' -; return 0 ;;
+  esac
+  then_s="$(TZ=Asia/Seoul date -d "${covered} 00:00:00" +%s 2>/dev/null)" || { printf '%s' -; return 0; }
+  now_s="$(TZ=Asia/Seoul date -d "$(TZ=Asia/Seoul date +%Y-%m-%d) 00:00:00" +%s 2>/dev/null)" || { printf '%s' -; return 0; }
+  [ "$now_s" -ge "$then_s" ] || { printf '%s' -; return 0; }
+  printf '%s' "$(( (now_s - then_s) / 86400 ))"
 }
 _watch_on_signal() {
   local sig="$1"
@@ -250,12 +290,21 @@ _watch_on_signal() {
   kill -s "$sig" $$
 }
 
-# <갈래 키> <칸 이름> → 러너 줄에서 그 칸의 값. 없으면 빈 값이다.
+# <갈래 키> <칸 이름> → 러너 줄에서 그 칸의 값. 없으면 빈 값이다. **줄머리를 앵커로 쓰지 않는다** —
+# 러너의 출력은 Spring 로거의 접두(시각·수준·클래스)를 달고 나온다. 그 토큰이 보고 줄에만 서는지는
+# 완결 표식과 줄 수 등식이 함께 본다.
 _data_field() {
   printf '%s\n' "$DATA_LINES" \
-    | sed -n "s/^freshness-report ${1} .*${2}=\([^ ]*\).*$/\1/p" | head -n1
+    | sed -n "s/^.*freshness-report ${1} .*${2}=\([^ ]*\).*$/\1/p" | head -n1
 }
 
+# 상태 넷의 뜻(정본은 runbook §9.6):
+#   OK      — 돌았고 받은 것도 문턱 안이다
+#   STALE   — **축 A**: 마지막 성공이 문턱보다 오래됐다(또는 백업 파일 축이 말한다)
+#   GAP     — **자료 축**: 덮인 조회일이 17C 의 문턱을 넘겼다(「받지 않은 날의 수」가 아니다 —
+#             그 수는 저장소에 없다. 덮임은 끊기지 않은 연속 성공 구간의 끝이다)
+#   UNKNOWN — 재지 못했다(깔리지 않음 · 장부 손상 · 자료 축 읽기 실패 · 성공 수집 없음)
+#
 # ── 상태 파일 — 「앞서 무엇을 보냈는가」와 갈래별 마지막 성공의 장부 ─────────────
 # 꼴은 줄 단위이고 **엄격하다**: 모르는 줄이 하나라도 있으면 파일 전체를 **손상**으로 보고 모든 갈래가
 # `UNKNOWN` 이 된다(손으로 고쳐 조용해지는 길을 두지 않는다 — 무엇을 잃었는지 알 수 없다).
@@ -379,27 +428,46 @@ for unit in $ALL_UNITS; do
   case "$unit" in
     bidvector-collection) data_branch=NOTICE_LIST ;;
     bidvector-opening-collection) data_branch=OPENING_RESULT_LIST ;;
-    bidvector-award-collection) data_branch=OPENING_AWARD_LIST ;;
+    # **낙찰 수집에는 자료 축이 없다** — 17C 의 `CollectionBranch` 는 둘이고(공고 목록 · 개찰 결과
+    # 목록) 그것이 「사용자 화면의 사실」의 전수다. 없는 갈래를 여기 적으면 러너가 그 줄을 찍지
+    # 못해 **매 창 「자료 축의 줄을 받지 못했다」로 UNKNOWN** 이 되고, 그 거짓 경보가 되풀이된다.
+    # 그 갈래의 미실행은 축 A 가 혼자 진다.
   esac
   if [ -n "$data_branch" ] && [ -z "$DATA_SKIP" ]; then
     if [ -n "$DATA_ERR" ]; then
       verdict=UNKNOWN; reason="${reason} · 자료 축을 읽지 못했다(${DATA_ERR})"
     else
       dv="$(_data_field "$data_branch" verdict)"
-      dg="$(_data_field "$data_branch" gapDays)"
-      case "$dv" in FRESH | STALE | NEVER_COLLECTED) ;; *) dv="" ;; esac
+      dc="$(_data_field "$data_branch" coveredThrough)"
+      case "$dv" in FRESH | STALE | NEVER_COLLECTED | NOT_JUDGED) ;; *) dv="" ;; esac
       if [ -z "$dv" ]; then
         verdict=UNKNOWN; reason="${reason} · 자료 축의 줄을 받지 못했다(${data_branch})"
       else
-        case "$dg" in '' | *[!0-9]*) gap_days="-" ;; *) gap_days="$dg" ;; esac
-        # **공백은 독립 축이다** — 마지막 성공이 신선해도 그 앞의 날이 비어 있으면 운다(계약).
-        if [ "$gap_days" != - ] && [ "$gap_days" -gt 0 ]; then
-          verdict=GAP; reason="${reason} · 받지 않은 날이 ${gap_days}일이다(메우기는 사람이다 — §14.7)"
-        elif [ "$dv" = NEVER_COLLECTED ]; then
-          verdict=UNKNOWN; reason="${reason} · 그 갈래의 성공 수집이 아직 없다"
-        elif [ "$dv" = STALE ] && [ "$verdict" = OK ]; then
-          verdict=STALE; reason="${reason} · 조회일이 화면의 문턱을 넘겼다(17C 와 같은 원천이다)"
-        fi
+        # **자료 축은 「받은 것」을 말하고 축 A 는 「돌았는가」를 말한다.** 축 A 가 이미 나쁘면
+        # (`STALE`·`UNKNOWN`) 자료 축이 그것을 내리지 않는다 — 「돌지 않았다」가 「받은 것이
+        # 낡았다」보다 큰 사실이다. `case` 가 그 순서를 든다.
+        case "$dv" in
+          NOT_JUDGED)
+            # 17C 가 이 갈래를 **날짜로 재지 않는다**(성숙 지연 캠페인 — 덮인 조회일이 구조적으로
+            # 과거다). 그러니 이 축은 아무 판정도 보태지 않고, 그 갈래의 미실행은 **축 A 가 혼자**
+            # 진다. 두 층의 분담을 문면으로 남긴다(runbook §9.6).
+            reason="${reason} · 자료 축은 이 갈래를 날짜로 재지 않는다(성숙 지연 캠페인 · 미실행은 이 unit 축이 진다)"
+            ;;
+          NEVER_COLLECTED)
+            verdict=UNKNOWN; reason="${reason} · 그 갈래의 성공 수집이 아직 없다"
+            ;;
+          STALE)
+            # 수는 **표시용**이고 판정은 17C 의 것이다. 문면은 받은 사실만 말한다 — 「전 업종을
+            # 받았다」를 함의하지 않는다(덮임의 바는 슬롯 **계수**이고 업종 집합이 아니다 ·
+            # `OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET`).
+            gap_days="$(_lag_days "$dc")"
+            case "$verdict" in
+              OK) verdict=GAP
+                  reason="${reason} · 덮인 조회일이 ${dc:-unknown} 까지다(17C 의 문턱을 넘겼다 — 그 뒤의 날은 받지 않았거나 반쪽이다 · 메우기는 사람이고 §14.7)" ;;
+              *) reason="${reason} · 자료 축도 낡음을 말한다(덮인 조회일 ${dc:-unknown})" ;;
+            esac
+            ;;
+        esac
       fi
     fi
   elif [ -n "$data_branch" ]; then
@@ -412,7 +480,7 @@ for unit in $ALL_UNITS; do
     # 그쪽이 이긴다(아래 `case` 가 그 순서다).
     if [ "$(_prev_of "$PREV_STATE" "$unit")" = GAP ]; then
       case "$verdict" in
-        OK) verdict=GAP; reason="${reason} · 앞 창의 공백 판정을 그대로 들고 간다(이 창에서는 재지 않았다)" ;;
+        OK) verdict=GAP; reason="${reason} · 앞 창의 자료 축 판정을 그대로 들고 간다(이 창에서는 재지 않았다)" ;;
       esac
     fi
     reason="${reason} · ${DATA_SKIP}"
