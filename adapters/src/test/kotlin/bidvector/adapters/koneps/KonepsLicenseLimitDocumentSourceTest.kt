@@ -1,11 +1,11 @@
 package bidvector.adapters.koneps
 
+import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.QualificationFetchDecision
 import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
-import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.decideQualificationFetch
 import bidvector.sharedkernel.NoticeRound
 import io.kotest.matchers.collections.shouldBeEmpty
