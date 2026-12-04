@@ -137,5 +137,8 @@ class OperatorAuthenticationTest : HttpIntegrationTestBase() {
 /**
  * 자격 헤더 축이 **아직 200 으로 닿는** 경로(M15/15A) — 계정 전용 뿌리가 아닌 자리다. 이 축의
  * 거동을 재는 test 는 전부 여기를 쓴다(계정 전용 뿌리에서 재면 자격과 무관하게 401 이라 공허하다).
- */
-private const val CREDENTIAL_REACHABLE_PATH = "/api/notices"
+ *
+ * **`internal` 이다**(M17/17C 수정 r1 · cr L-5): 계정 범위 뿌리의 401 을 재는 end test 가
+ * 「그 헤더가 실제로 주체를 세운다」는 앵커로 같은 경로를 써야 하고, 경로를 두 벌 적으면 한쪽만
+ * 고치는 날이 온다.
+internal const val CREDENTIAL_REACHABLE_PATH = "/api/notices"

@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.procurement.CollectionBranch
 import bidvector.procurement.CollectionCoverage
+import bidvector.procurement.RequiredSlots
 import bidvector.workflow.freshness.COLLECTION_FRESHNESS_ZONE
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -71,21 +72,11 @@ class DataFreshnessEndpointTest : HttpIntegrationTestBase() {
 
     private fun body(): String = session.get(AccountScopedRoutes.DATA_FRESHNESS).body.orEmpty()
 
-    /**
-     * 계정 없는 인증 **둘** — 자격 헤더 주체와 익명 — 은 같은 401 이다(계정 범위 뿌리이기
-     * 때문이다). 본문의 꼴은 `ErrorBody` 계약과 **키 집합**으로 맞댄다. 두 probe 를 한 자리에
-     * 두는 이유는 왕복이 같고 기대가 하나이기 때문이다 — 같은 `exchange` 블록을 두 번 적으면
-     * 그 사본이 이 패키지의 다른 endpoint test 와 짝을 이룬다(중복 래칫이 그것을 센다).
-     */
+    /** 익명 요청은 401 이고 본문의 꼴은 `ErrorBody` 계약과 **키 집합**으로 맞댄다. */
     @Test
-    fun `계정 없는 인증은 401 이고 본문이 ErrorBody 계약이다`() {
-        val credential = HttpHeaders().apply { set("X-Operator-Credential", TEST_CREDENTIAL) }
-
-        val presented = probe(credential, String::class.java)
-        presented.statusCode.value() shouldBe UNAUTHORIZED
-        presented.body.orEmpty() shouldContain "\"code\":\"${ErrorCode.UNAUTHENTICATED}\""
-
+    fun `익명 요청은 401 이고 본문이 ErrorBody 계약이다`() {
         val anonymous = probe(HttpHeaders(), Map::class.java)
+
         anonymous.statusCode.value() shouldBe UNAUTHORIZED
 
         @Suppress("UNCHECKED_CAST")
@@ -93,24 +84,82 @@ class DataFreshnessEndpointTest : HttpIntegrationTestBase() {
         (payload?.keys ?: emptySet()) shouldBe loadOpenApiSpec().propertyKeys("ErrorBody")
     }
 
+    /**
+     * **자격 헤더 주체는 인증되지만 이 뿌리에는 닿지 않는다**(수정 r1 · cr L-5).
+     *
+     * 앞 판은 자격 헤더와 익명을 한 자리에서 401 로 묶었다 — 그러면 인증기가 **아무 값도 주체로
+     * 세우지 못하게** 되어도 둘 다 401 이라 초록이다(「계정 없는 인증」과 「무인증」이 갈리지
+     * 않는다). 그래서 같은 조립에서 그 헤더가 **실제로 주체를 세우는** 경로를 앵커로 먼저 재고,
+     * 그 뒤에 이 계정 범위 뿌리의 401 을 잰다. 사유는 나누지 않는다(D-6A1-6).
+     */
+    @Test
+    fun `자격 헤더는 주체를 세우지만 계정 범위 뿌리는 401 이다`() {
+        val credential = HttpHeaders().apply { set("X-Operator-Credential", TEST_CREDENTIAL) }
+
+        val anchor = probe(credential, String::class.java, CREDENTIAL_REACHABLE_PATH)
+        anchor.statusCode.value() shouldBe OK
+
+        val presented = probe(credential, String::class.java)
+        presented.statusCode.value() shouldBe UNAUTHORIZED
+        presented.body.orEmpty() shouldContain "\"code\":\"${ErrorCode.UNAUTHENTICATED}\""
+    }
+
+    /** 왕복은 **한 자리**다 — 같은 `exchange` 블록을 여러 번 적으면 그 사본이 중복 래칫에 센다. */
     private fun <T : Any> probe(
         headers: HttpHeaders,
         type: Class<T>,
-    ): ResponseEntity<T> =
-        restTemplate.exchange(url(AccountScopedRoutes.DATA_FRESHNESS), HttpMethod.GET, HttpEntity<Void>(headers), type)
+        path: String = AccountScopedRoutes.DATA_FRESHNESS,
+    ): ResponseEntity<T> = restTemplate.exchange(url(path), HttpMethod.GET, HttpEntity<Void>(headers), type)
 
     /**
-     * 수집 기록이 없는 조립 — **전 갈래**가 `NEVER_COLLECTED` 이고 두 날짜 칸이 `null` 이다.
-     * 이것이 「조건에 맞는 공고가 없다」와 갈리는 자리다.
+     * 수집 기록이 없는 조립 — **날짜로 재는 갈래**가 `NEVER_COLLECTED` 이고 두 날짜 칸이 `null`
+     * 이다. 이것이 「조건에 맞는 공고가 없다」와 갈리는 자리다. 날짜로 재지 않는 갈래는 기록이
+     * 없어도 `NOT_JUDGED` 다 — 그 갈래에 「아직 한 번도 받지 못했다」를 말할 축이 없다.
      */
     @Test
-    fun `성공 수집 기록이 없으면 갈래마다 수집 전이고 날짜 칸이 빈다`() {
+    fun `성공 수집 기록이 없으면 날짜로 재는 갈래가 수집 전이고 날짜 칸이 빈다`() {
         val body = body()
 
         CollectionBranch.entries.forEach { branch -> body shouldContain "\"branch\":\"${branch.name}\"" }
-        body shouldContain "\"coveredThrough\":null"
-        body shouldContain "\"lastRunAt\":null"
-        body shouldContain "\"verdict\":\"NEVER_COLLECTED\""
+        body shouldContain "\"branch\":\"NOTICE_LIST\",\"coveredThrough\":null,\"lastRunAt\":null," +
+            "\"verdict\":\"NEVER_COLLECTED\",\"notJudgedReason\":null"
+        body shouldContain "\"branch\":\"OPENING_RESULT_LIST\",\"coveredThrough\":null,\"lastRunAt\":null," +
+            "\"verdict\":\"NOT_JUDGED\",\"notJudgedReason\":\"MATURITY_CAMPAIGN\""
+    }
+
+    /**
+     * **성숙 지연 캠페인 갈래는 지연이라고 말하지 않는다**(수정 r1 · vr F1 · cr H-1).
+     *
+     * 덮임을 운영에서 **도달 가능한 꼴**로 심는다 — `--maturity-lag 28` 처방 아래 그 갈래의 조회일은
+     * 늘 오늘-28 이하이고, 앞 판은 그 상태를 일일 문턱(1 일)으로 재서 매 로드마다 「개찰 결과 수집
+     * 지연」을 냈다. 사유가 **함께** 나가는 것도 같은 자리에서 잰다(화면이 「왜 판정이 없는가」를
+     * 말할 수 있게).
+     */
+    @Test
+    fun `성숙 지연 캠페인 갈래는 과거 덮임에도 판정하지 않고 사유를 낸다`() {
+        val matured = today().minusDays(28)
+        coverage.put(
+            CollectionBranch.OPENING_RESULT_LIST,
+            CollectionCoverage(coveredThrough = matured, lastRunAt = clock.now()),
+        )
+
+        val body = body()
+
+        body shouldContain "\"branch\":\"OPENING_RESULT_LIST\",\"coveredThrough\":\"$matured\"," +
+            "\"lastRunAt\":\"${clock.now()}\",\"verdict\":\"NOT_JUDGED\"," +
+            "\"notJudgedReason\":\"MATURITY_CAMPAIGN\""
+    }
+
+    /**
+     * **요구 슬롯 수가 조립에서 port 에 닿는다**(수정 r1 · kimi HIGH ⅰ) — 수집의 최소 단위는
+     * 조회일 × 업종이고, 그 수를 싣지 않으면 한 업종만 성공한 날이 덮임으로 센다. 값은 지원 업종
+     * 수에서 오고 **갈래마다** 묻는다.
+     */
+    @Test
+    fun `덮임의 바가 갈래마다 지원 업종 수로 나간다`() {
+        body()
+
+        coverage.askedRequired shouldBe CollectionBranch.entries.map { RequiredSlots(2) }
     }
 
     /** 지연 1 일 — 출하 문턱 안이다. 덮인 날짜가 **원값으로** 나가는 것도 같은 자리에서 잰다. */

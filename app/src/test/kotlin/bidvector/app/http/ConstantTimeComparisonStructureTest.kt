@@ -181,10 +181,9 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
             "질의 매개변수 하나의 값 객체(data class) 자동 생성 equals — 칸 이름과 그 원문 값 목록뿐, 자격증명 값 없음",
         "BidPriceRequestResponseKt" to
             "알림함 기록 결과(NotificationInboxOutcome) sealed 싱글턴 셋의 when 소진 — 값 비교가 아니라 객체 동일성이고 자격증명 좌표 0(javap 확인)",
-        // M17/17C — 신선도 응답 **둘**. javap 으로 각각 실측했다: `areEqual` 은 7·5 이고 **자격증명
-        // 어휘 좌표는 둘 다 0** 이다(`credential`·`passphrase`·`csrf`·`presented`·`secret`·`token`·
-        // `cookie`·`session` 어느 것도 참조하지 않는다). 같은 어휘로 `OperatorCredential` 을 재면 33 이
-        // 나오므로 그 스캔이 공허하지 않다. 종류는 data class 자동 equals 하나뿐이다.
+        // M17/17C — 신선도 응답 **둘**. 성격은 data class 자동 equals 하나이고 **자격증명 어휘 좌표
+        // 0** 이다. 손으로 적은 수를 두지 않는다(수정 r1 · cr L-7): 생성 코드가 바뀌면 그 수는 조용히
+        // 거짓이 되고 어느 단언도 그것을 들지 않았다. 성질 쪽은 이 게이트가 매 실행에서 센다.
         "DataFreshnessResponse" to
             "신선도 응답 값 객체(data class) 자동 생성 equals — 갈래 줄 목록과 지원 범위 어휘(업무 대분류·자격 축·낙찰 방식 술어)·" +
             "원천 부재 사유뿐이고, 이 표면은 자유 문자열 칸이 없으므로 운반할 비밀이 애초에 없다",
