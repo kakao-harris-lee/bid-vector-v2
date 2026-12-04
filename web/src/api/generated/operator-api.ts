@@ -1655,7 +1655,7 @@ export interface components {
                 branch: "NOTICE_LIST" | "OPENING_RESULT_LIST";
                 /**
                  * Format: date
-                 * @description 성공으로 덮인 **마지막 대상일**(KST 달력일). `verdict` 가 `NEVER_COLLECTED` 면 없다.
+                 * @description 성공으로 덮인 **마지막 대상일**(KST 달력일). `verdict` 가 `NEVER_COLLECTED` 면 없다. 「덮였다」는 **한 번의 수집 호출 안에서 잘림 없이 끝난 슬롯이 요구 수만큼 섰다**는 뜻이다 — 그 수는 지원 업무 대분류의 수고, 회계 기록에 업종 칸이 없으므로 이 값은 **「모든 업종이 들어왔다」를 뜻하지 않는다**(같은 업종이 두 번 성공하고 다른 업종이 기록 없이 빠진 호출은 가려지지 않는다).
                  */
                 coveredThrough?: string | null;
                 /**
