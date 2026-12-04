@@ -13,6 +13,7 @@ import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.WatchRuleId
+import bidvector.workflow.evaluation.EVALUATION_LADDER_POLICY_VERSION
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.EvaluationStage
@@ -149,6 +150,40 @@ class SnapshotRendersLikeLiveResponseTest {
         val declared = SnapshotWatchRule.entries.map { it.name }
 
         declared shouldBe declared.sorted()
+    }
+
+    /**
+     * **행에 적히는 정책 version 이 판정에 쓰인 그 version 이다**(codex r1 H4).
+     *
+     * 이 축은 **응답에 칸이 없다** — 그래서 피복 등식(복원 == 살아 있는 응답)이 이 값을 보지 못한다.
+     * 값을 틀리게 적는 편집(상수를 손으로 박거나 다른 정책의 version 을 넘기는 것)은 다른 모든
+     * 자리에서 초록이고, 그 행은 **영영 식별할 수 없는 행**이 된다. 그래서 이 자리가 그 값의 유일한
+     * 증인이다.
+     *
+     * 하한 쪽은 **요청 묶음이 해소한 그 version** 과 맞댄다(값 복사가 아니라 같은 출처다). 사다리
+     * 쪽은 커널이 알림 payload 에 싣는 **같은 `val`** 과 맞댄다 — payload 자체는 이 이음매에서
+     * 읽을 수 없으므로(기록 포트가 묶음 속이다) 그 상수가 대리 증인이고, 손으로 박은 리터럴은
+     * 그래도 잡힌다.
+     */
+    @Test
+    fun `얼린 정책 version 둘이 판정의 출처와 같다`() {
+        val run = runFor(bidPriceNotice(), licenseJudgementFixture(), InMemoryEvaluationSnapshotStore())
+        val evaluation = runBlocking { run.evaluate() }
+        val snapshot =
+            evaluationSnapshotOfRun(
+                run = run,
+                evaluation = evaluation,
+                currentActiveBids = 0,
+                inbox = NotificationInboxOutcome.Created,
+                evaluatedAt = clock.now(),
+            )
+
+        withClue("하한 신뢰 판정의 정책 version 이 요청이 해소한 것과 다르다") {
+            snapshot.floorRate.policyVersion shouldBe run.floorTrustPolicy.version
+        }
+        withClue("판정 사다리의 정책 version 이 커널이 쓰는 것과 다르다") {
+            snapshot.ladderPolicyVersion shouldBe EVALUATION_LADDER_POLICY_VERSION
+        }
     }
 
     /**
