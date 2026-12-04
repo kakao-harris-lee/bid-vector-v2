@@ -1,13 +1,5 @@
 package bidvector.workflow.evaluation
 
-import bidvector.decision.BidNowReason
-import bidvector.decision.PublishedFloorTrust
-import bidvector.decision.ReviewReason
-import bidvector.decision.SkipReason
-import bidvector.decision.Verdict
-import bidvector.qualification.LicenseVerdict
-import bidvector.qualification.UncertainReason
-import bidvector.strategy.WatchRuleId
 
 /*
  * **얼린 평가의 축 어휘**(M17/17D, 계약 D-17D-1 개정) — 스냅샷이 적는 축의 열거와, 도메인 값에서
@@ -21,7 +13,7 @@ import bidvector.strategy.WatchRuleId
  * 싣게 하려는 것이다 — 세 번째 어휘(DB 토큰)가 생기지 않는다. 그 등식은
  * `EvaluationSnapshotVocabularyTest` 가 `app` 의 표시 열거와 대조해 잰다.
  *
- * **왜 도메인 sealed 를 그대로 싣지 않는가**: [CandidateEvaluation] · [Verdict] ·
+ * **왜 도메인 sealed 를 그대로 싣지 않는가**: [CandidateEvaluation] · `Verdict` ·
  * `PublishedFloorTrust.Trusted` 의 생성자가 `internal` 이라 저장소가 **읽을 수는 있어도 되살릴 수
  * 없고**, `LicenseVerdict.Ineligible(missingByGroup)` 은 되살리려면 그룹마다 빈 면허 집합을 지어내야
  * 한다(그 행은 「그 그룹에 모자란 면허가 없다」고 거짓말한다). 그래서 **투영을 얼린다** — 투영이

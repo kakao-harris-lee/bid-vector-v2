@@ -52,6 +52,7 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   await page.getByTestId('worksheet-primary').click();
   expect((await priced).status()).toBe(200);
   await expect(page.getByTestId('verdict-outcome')).toBeVisible();
+  await expect(page.getByTestId('grounds-restored')).toHaveCount(0);
 
   await page.getByTestId('record-amount').fill('1050000000');
   await page.getByTestId('record-vat').selectOption('INCLUSIVE');
@@ -109,6 +110,9 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
 
   // 그때의 근거가 **서 있다** — 「근거 확인」을 누르지 않았다.
   await expect(page.getByTestId('verdict-outcome')).toBeVisible();
+  // 그리고 그것이 **지금 값이 아니라고** 말한다(설계 검토 우회 8 — 지난 판정을 지금 판정으로
+  // 읽는 길). 첫 방문에는 이 표지가 없었다(위에서 세운 자리에서 계수 0 으로 잰다).
+  await expect(page.getByTestId('grounds-restored')).toContainText('지금 값이 아닙니다');
   const capacity = page.getByTestId('capacity');
   // 그때 선언한 수가 그대로다 — 되살림이 수를 지어내면 이 등식이 깨진다.
   await expect(capacity).toContainText('2');

@@ -7,9 +7,9 @@ import bidvector.workflow.evaluation.SnapshotMlState
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
 import java.sql.SQLException
 import java.time.Instant
-import org.junit.jupiter.api.Test
 
 /**
  * 얼린 평가의 저장소(M17/17D ①) — V32 의 표와 어댑터 매핑이 **서로를 잡는지**를 재는 자리다.

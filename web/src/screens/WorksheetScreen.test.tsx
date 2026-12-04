@@ -314,6 +314,23 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
 
     expect((await screen.findByTestId('verdict-outcome')).textContent).toContain('판정 전에 멈춤');
     expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+    expect(
+      (await screen.findByTestId('grounds-restored')).textContent,
+      '지난 판정이 지금 판정과 같은 얼굴로 섰다 — 운영자가 가를 수 없다',
+    ).toContain('지금 값이 아닙니다');
+  });
+
+  /**
+   * **음성 대조** — 이번 요청의 답이 선 자리에는 그 표지가 **없다**. 표지를 늘 그리면 지금 값을
+   * 지난 값으로 읽게 해 같은 결함의 반대 방향이 되고, 「있다」만 재는 단언은 그것을 통과시킨다.
+   */
+  it('이번 요청의 답이 서면 복원 표지가 없다 — 통제군', async () => {
+    renderScreen();
+
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('grounds-restored'), '지금 값에 지난 평가 표지가 섰다').toBeNull();
   });
 
   it('얼린 평가가 없으면 근거 자리가 비어 있다 — 통제군', async () => {

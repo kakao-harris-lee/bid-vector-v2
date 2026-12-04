@@ -432,6 +432,16 @@ export function WorksheetScreen() {
   const price: BidPriceRequestResponse | null = askPrice.data ?? restored.data ?? null;
 
   /**
+   * 보이는 근거가 **이번 요청의 답인가 얼린 평가인가**(설계 검토 우회 8). 둘을 같은 얼굴로 내면
+   * 운영자는 지난 판정을 지금 판정으로 읽는다 — 그 사이 공고·전략·정책이 바뀌었어도 그렇다.
+   *
+   * wire 로는 가를 수 없다(그리고 **가르지 않는 것이 설계다**): 복원 응답은 살아 있는 응답과 같은
+   * 타입이고 평가 시각 칸이 없다. 가를 수 있는 것은 **어느 질의가 이겼는가**이고 그것은 화면의
+   * 지역 사실이라 위 합성과 같은 자리에서 순함수로 낸다.
+   */
+  const groundsAreRestored = askPrice.data === undefined && price !== null;
+
+  /**
    * 근거 확인은 **POST 인데 옛 읽기 얼굴**을 쓰고 있었다(CR r2 L-5) — 세션이 중간에 끝나면
    * 그 자리에서 영원히 재시도한다. 쓰기 넷과 같은 얼굴·같은 401 갈래로 모은다.
    */
@@ -1053,6 +1063,11 @@ export function WorksheetScreen() {
             )}
             {price === null ? null : (
               <div className="mt-3">
+                {groundsAreRestored ? (
+                  <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
+                    지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+                  </p>
+                ) : null}
                 <WorksheetGrounds price={price} />
               </div>
             )}
