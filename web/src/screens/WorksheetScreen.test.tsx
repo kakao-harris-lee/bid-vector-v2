@@ -253,6 +253,32 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(within(face).getByRole('button', { name: '다시 시도' })).not.toBeNull();
   });
 
+  /**
+   * **「불러오지 못했다」와 「평가한 적 없다」는 다른 사실이다**(cr r1 M-2). 복원 조회는 404 만
+   * `null` 로 접고 그 밖은 올린다 — 데이터에는 갈라져 있는데 앞 판의 화면이 그 구별을 버려,
+   * 복원 5xx 가 「아직 확인하지 않았다」와 **똑같이** 보였다.
+   */
+  it('복원 조회가 실패하면 「불러오지 못했다」를 말하고 다시 불러올 수 있다', async () => {
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('restore-failed');
+    expect(note.textContent).toContain('불러오지 못했습니다');
+    expect(screen.getByTestId('restore-retry')).not.toBeNull();
+    // 그리고 「확인하면 온다」를 **말하지 않는다** — 이미 있는 평가를 못 읽은 것일 수 있다.
+    expect(screen.getByTestId('qualification-absent-why').textContent).not.toContain(
+      '하면 자격 판정이 함께 옵니다',
+    );
+  });
+
+  /** 401 은 재시도가 영원히 실패한다 — 복원 축도 로그인 얼굴로 보낸다(cr r1 M-2). */
+  it('복원 조회가 401 이면 로그인 얼굴이 뜬다', async () => {
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    renderScreen();
+
+    expect(await screen.findByTestId('signed-out')).not.toBeNull();
+  });
+
   it('그 공고가 수집본에 없으면 이유 있는 빈 얼굴이다', async () => {
     mocked.readNotice.mockResolvedValue(null);
     renderScreen();

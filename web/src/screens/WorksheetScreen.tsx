@@ -202,6 +202,12 @@ const PRICE_ABSENCE = {
  * 자격 축만 이 갈래를 쓰고 투찰가 카드는 「확인할 수 없어」를 재사용해, 결과는 같은데
  * 주장이 갈렸다).
  */
+const PRICE_RESTORE_FAILED: PriceAbsenceCopy = {
+  qualification: '지난 평가를 불러오지 못해 자격 판정을 보일 수 없습니다.',
+  price: '지난 평가를 불러오지 못해 투찰가 3안과 그 근거를 볼 수 없습니다.',
+  floorMargin: '지난 평가를 불러오지 못해 하한 대비 여유를 잴 수 없습니다.',
+};
+
 const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
   qualification: settled('자격 판정을 잴 수 없습니다'),
   price: settled('투찰가 3안과 그 근거를 볼 수 없습니다'),
@@ -749,7 +755,7 @@ export function WorksheetScreen() {
   // CR r2 L-6 — 마운트 시점의 `signedIn` 뿐 아니라 **읽기 401**(떠 있는 화면에서 세션이
   // 끝난 경우)도 같은 답이다. 그 재시도는 영원히 실패한다.
   // `??` 연쇄는 **첫 오류 하나**만 봤다(CR r3 L-2). 둘 가운데 하나라도 401 이면 그 답이다.
-  if (signedIn === false || [notices.error, cases.error].some(isUnauthorized)) {
+  if (signedIn === false || [notices.error, cases.error, restored.error].some(isUnauthorized)) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <SignedOutFace />
@@ -869,11 +875,21 @@ export function WorksheetScreen() {
    * **응답이 손에 없는 자리 셋이 드는 사유** — 한 표에서 온다(cr r1 HIGH). 응답이 손에 있으면
    * 셋 다 사유가 없다(그 자리에 **값**이 선다).
    */
-  const priceView: { readonly kind: 'present'; readonly price: BidPriceRequestResponse } | { readonly kind: 'absent'; readonly copy: PriceAbsenceCopy } =
-    price === null
-      ? { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] }
-      : { kind: 'present', price };
-  const absence = priceView.kind === 'absent' ? priceView.copy : null;
+  /**
+   * **「없다」와 「모른다」가 갈린다**(cr r1 M-2). 복원 조회는 404 만 `null` 로 접고 그 밖은
+   * 올린다 — 그 구별이 데이터에 있으므로 화면이 버리지 않는다. 버리면 복원 5xx 가 「아직
+   * 확인하지 않았다」와 같은 얼굴이 되고, 운영자는 이미 있는 평가 위에 **쓰기**를 한 번 더 한다.
+   */
+  const priceView:
+    | { readonly kind: 'present'; readonly price: BidPriceRequestResponse }
+    | { readonly kind: 'absent'; readonly copy: PriceAbsenceCopy }
+    | { readonly kind: 'unknown'; readonly copy: PriceAbsenceCopy } =
+    price !== null
+      ? { kind: 'present', price }
+      : restored.isError
+        ? { kind: 'unknown', copy: PRICE_RESTORE_FAILED }
+        : { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] };
+  const absence = priceView.kind === 'present' ? null : priceView.copy;
   const priceCardAbsence = absence === null ? null : absence.price;
   const marginAbsence = absence === null ? null : absence.floorMargin;
   /**
@@ -1059,6 +1075,16 @@ export function WorksheetScreen() {
           )}
           <section data-testid="worksheet-price-card" className={cardClass()}>
             <h3 className="text-sm font-semibold">투찰가</h3>
+            {/* **읽기 실패는 자기 자리에서 말하고 자기 재시도를 든다**(cr r1 M-2). 화면 전체를
+                오류 얼굴로 바꾸지 않는다 — 공고와 건은 읽혔고 나머지 걸음은 그대로 선다. */}
+            {restored.isError ? (
+              <p data-testid="restore-failed" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink">
+                지난 평가를 불러오지 못했습니다.
+                <Button tone="secondary" testId="restore-retry" onClick={() => void restored.refetch()}>
+                  다시 불러오기
+                </Button>
+              </p>
+            ) : null}
             {/* 요청의 전제다 — 선언이 없으면 요청이 가지 않는다(CR H-1). */}
             {action !== null && action.kind === 'REQUEST_PRICE' ? (
               <ActiveBidsDeclaration
