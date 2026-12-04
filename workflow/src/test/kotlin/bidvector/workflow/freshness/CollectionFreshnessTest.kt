@@ -190,8 +190,10 @@ class CollectionFreshnessTest {
         view.unjudgedQualificationAxes shouldBe SUGGESTION_UNJUDGED_AXES
         view.unjudgedQualificationAxes shouldBe UnjudgedQualificationAxis.entries
         view.judgedQualificationAxes shouldBe JudgedQualificationAxis.entries
-        view.judgedQualificationAxes.map { it.capability }
-            .intersect(view.unjudgedQualificationAxes.map { it.capability }.toSet()) shouldBe emptySet()
+        val judged = view.judgedQualificationAxes.map { it.capability }
+        val unjudged = view.unjudgedQualificationAxes.map { it.capability }.toSet()
+
+        judged.intersect(unjudged) shouldBe emptySet()
     }
 
     /** 알림 평가 run 의 시각은 **지어내지 않는다** — 원천 부재가 답이다(D-7). */

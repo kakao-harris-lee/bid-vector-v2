@@ -76,7 +76,6 @@ fun collectionFreshnessOf(
 ): CollectionFreshnessVerdict =
     when {
         coveredThrough == null -> CollectionFreshnessVerdict.NEVER_COLLECTED
-        today.toEpochDay() - coveredThrough.toEpochDay() > policy.maxLagDays ->
-            CollectionFreshnessVerdict.STALE
+        today.toEpochDay() - coveredThrough.toEpochDay() > policy.maxLagDays -> CollectionFreshnessVerdict.STALE
         else -> CollectionFreshnessVerdict.FRESH
     }
