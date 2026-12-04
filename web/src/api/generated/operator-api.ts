@@ -225,6 +225,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 전체 세션 종료 — 이 계정의 모든 브라우저 세션 폐기(M17/17E)
+         * @description **현재 세션도 끊는다**(계약 D-17E-9). 침해 대응 기능이라 기본값을 전부 끊는 쪽으로 두고 「다른 기기만」을 두지 않는다 — 현재 세션을 남기려면 그것을 가리키는 식별자가 폐기 질의에 들어가야 하고, 그러면 그 값을 쥔 쪽이 자기 세션을 살려 두는 경로가 생긴다.
+         *     **계정은 요청에서 받지 않는다** — 세션 인증이 낸 주체뿐이다. 본문도 받지 않는다(받을 값이 없고, 없으면 Content-Type 협상·키 검사·바인딩 표면이 함께 없다). 상태를 바꾸는 메서드라 CSRF 헤더를 요구한다.
+         *     **운영자 자격 헤더로는 닿지 않는다** — `/api/account` 는 계정 범위 뿌리이고 그 경로의 자격 헤더 주체는 계정 행이 없다(401). 응답은 로그아웃과 같은 모양이다: 204 와 쿠키 삭제. 멱등이라 살아 있는 세션이 없어도 같은 204 다.
+         */
+        post: operations["revokeAllSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notices": {
         parameters: {
             query?: never;
@@ -2469,6 +2491,42 @@ export interface operations {
                 content?: never;
             };
             /** @description 인증 실패 — 쿠키 없음·폐기·만료·CSRF 불일치를 **구분하지 않는다**. code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패. code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revokeAllSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 폐기 완료(본문 없음). 쿠키 삭제가 함께 온다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아님** — 둘을 구분하지 않는다. code: UNAUTHENTICATED */
             401: {
                 headers: {
                     [name: string]: unknown;

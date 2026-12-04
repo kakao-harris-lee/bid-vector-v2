@@ -228,6 +228,11 @@ class AccountCarrierStructureTest {
                 "http/StrategyEditController",
                 "http/SuggestionController",
                 "http/EvaluationDryRunController",
+                // M17/17E — 계정 보안 자기 관리도 계정 전용 뿌리다(`AccountScopedRoutes.ACCOUNT`).
+                // 주체를 얻는 길은 **이 접근자 하나**이고(요청 본문·질의·경로에서 `AccountId` 를 짓지
+                // 않는다 — 그 길은 `AccountBindingGuard` 가 막는다), 주체 라벨(`account:`)을 읽는
+                // 자리는 늘지 않았다 — 위 세 등식이 그대로 초록이다.
+                "http/AccountSecurityController",
             )
     }
 }

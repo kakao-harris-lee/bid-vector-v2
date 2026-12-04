@@ -76,6 +76,12 @@ class BrowserAccessWorkflowTest {
             shippedSignUpPolicy(),
         )
 
+    /**
+     * 자기 관리 use case 는 **같은 저장소 위**에 선다 — 폐기의 효과를 재는 자리가
+     * [BrowserAccessWorkflow.authenticate] 이므로 두 class 가 한 fixture 를 본다.
+     */
+    private fun selfService(): AccountSelfService = AccountSelfService(sessions, clock)
+
     private fun signIn(value: String = RIGHT): SignInOutcome = workflow().signIn(LOGIN, ClearPassphrase.wrap(value))
 
     private fun granted(): IssuedSession = signIn().shouldBeInstanceOf<SignInOutcome.Granted>().session
@@ -95,6 +101,52 @@ class BrowserAccessWorkflowTest {
     fun `틀린 값은 거부하고 세션을 만들지 않는다`() {
         signIn(WRONG) shouldBe SignInOutcome.Refused
         sessions.openCount shouldBe 0
+    }
+
+    /**
+     * 심은 세션 — **남의 계정 행이 그대로 남는가**를 재려면 계정이 둘이어야 한다. 로그인은 그
+     * 계정의 기존 세션을 전부 폐기하므로 둘째 계정의 살아 있는 세션을 로그인으로는 만들 수 없다.
+     * 생성자가 `internal` 이라 이 모듈 안에서만 되는 일이고, 그것이 그 경계의 뜻이다.
+     */
+    private fun plantSession(account: AccountId): BrowserSessionKey {
+        val key = keys.newKey()
+        sessions.put(
+            NewBrowserSession(
+                digest = key.digest(),
+                account = account,
+                csrfDigest = key.deriveStamp().digest(),
+                startedAt = START,
+                idleExpiresAt = START.plus(POLICY.idleWindow),
+                absoluteExpiresAt = START.plus(POLICY.absoluteWindow),
+            ),
+        )
+        return key
+    }
+
+    @Test
+    fun `전체 세션 종료는 현재 세션도 끊는다 — D-17E-9`() {
+        val issued = granted()
+        workflow().authenticate(issued.key, CsrfDemand.Exempt).shouldBeInstanceOf<AccessVerdict.Granted>()
+
+        selfService().signOutEverywhere(AccountId(1))
+
+        workflow().authenticate(issued.key, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+    }
+
+    @Test
+    fun `전체 세션 종료는 그 계정의 세션 전부를 끊고 남의 계정 세션은 그대로 둔다`() {
+        val mine = granted()
+        val alsoMine = plantSession(AccountId(1))
+        val theirs = plantSession(AccountId(2))
+
+        selfService().signOutEverywhere(AccountId(1))
+
+        workflow().authenticate(mine.key, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+        workflow().authenticate(alsoMine, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+        workflow()
+            .authenticate(theirs, CsrfDemand.Exempt)
+            .shouldBeInstanceOf<AccessVerdict.Granted>()
+            .account.value shouldBe 2L
     }
 
     @Test

@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.adapters.access.BrowserAccessTransaction
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.access.AccountSelfService
 import bidvector.workflow.access.AccountSignUpPort
 import bidvector.workflow.access.AccountSnapshot
 import bidvector.workflow.access.AccountStorePort
@@ -89,6 +90,10 @@ class InMemoryBrowserAccessTransaction(
      * 제 트랜잭션)는 실 DB 위에서만 보이고, 그 축은 `AccessConcurrencyTest` 가 잰다.
      */
     override fun <T> inSignInScope(action: (BrowserAccessWorkflow) -> T): T = action(workflow())
+
+    /** 자기 관리 use case 도 **실물**이다 — 바뀌는 것은 저장 경계뿐이라는 위의 선택 그대로다. */
+    override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T =
+        action(AccountSelfService(sessions = sessions, clock = clock))
 
     private fun workflow(): BrowserAccessWorkflow =
         BrowserAccessWorkflow(

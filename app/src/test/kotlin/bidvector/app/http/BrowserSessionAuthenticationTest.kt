@@ -19,6 +19,10 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
 
 private const val SESSION_PATH = "/api/session"
 
+/** 경로는 **선언에서 받는다** — 문자열을 여기 다시 적으면 controller 와 갈린다(M17/17E). */
+private val REVOKE_ALL_PATH =
+    "${AccountScopedRoutes.ACCOUNT}${AccountScopedRoutes.ACCOUNT_SESSIONS_REVOKE_ALL}"
+
 /**
  * 7D 우회 ①②③⑤⑦⑨ 의 **HTTP 층** 측정 — 쿠키·CSRF 헤더·허용 목록·응답 노출. 세션 판정 자체는
  * 실 use case 가 하고(이중체는 저장 경계뿐) 만료·잠금의 시간 축은
@@ -154,6 +158,47 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
         signOut(session).statusCode.value() shouldBe 204
 
         exchange(SESSION_PATH, HttpMethod.GET, headers = cookieOnly(session)).statusCode.value() shouldBe 401
+    }
+
+    /**
+     * M17/17E — 전체 세션 종료는 **현재 세션도 끊는다**(계약 D-17E-9). 그래서 응답이 로그아웃과
+     * 같은 모양이다: 204 와 쿠키 삭제, 그리고 그 쿠키가 다시 통하지 않는다.
+     *
+     * 계정이 둘일 때 **남의 세션이 남는가**는 이 자리가 아니라 `BrowserAccessWorkflowTest` 가
+     * 잰다 — 이 조립의 계정이 하나라서 여기서는 「남는다」를 공허하게 통과시킬 수 있다.
+     */
+    @Test
+    fun `전체 세션 종료는 204 와 쿠키 삭제를 내고 그 쿠키는 다시 통하지 않는다`() {
+        val session = signInSession()
+
+        val response = revokeAllSessions(session)
+
+        response.statusCode.value() shouldBe 204
+        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
+        exchange(SESSION_PATH, HttpMethod.GET, headers = cookieOnly(session)).statusCode.value() shouldBe 401
+    }
+
+    @Test
+    fun `전체 세션 종료도 CSRF 헤더를 요구한다`() {
+        val session = signInSession()
+
+        exchange(REVOKE_ALL_PATH, HttpMethod.POST, headers = cookieOnly(session)).statusCode.value() shouldBe 401
+    }
+
+    /**
+     * `/api/account` 는 계정 범위 뿌리다(`AccountScopedRoutes.ROOTS`) — 자격 헤더 주체는 계정 행이
+     * 없으므로 401 이다. 「인증됐다」와 「계정 주체다」가 다른 물음이라는 15A 의 경계이고, 그 경계
+     * 없이는 고칠 계정이 없는 요청이 「내 계정」을 고치러 들어온다.
+     */
+    @Test
+    fun `전체 세션 종료는 운영자 자격 헤더로는 닿지 않는다`() {
+        val headers =
+            HttpHeaders().apply {
+                set(OperatorCredentialAuthenticator.CREDENTIAL_HEADER, TEST_CREDENTIAL)
+                set(BrowserSessionAuthenticator.CSRF_HEADER, "any-stamp")
+            }
+
+        exchange(REVOKE_ALL_PATH, HttpMethod.POST, headers = headers).statusCode.value() shouldBe 401
     }
 
     @Test
@@ -310,6 +355,9 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
 
     private fun signOut(session: SessionHandle): ResponseEntity<Map<String, Any?>> =
         exchange(SESSION_PATH, HttpMethod.DELETE, headers = cookieAndStamp(session))
+
+    private fun revokeAllSessions(session: SessionHandle): ResponseEntity<Map<String, Any?>> =
+        exchange(REVOKE_ALL_PATH, HttpMethod.POST, headers = cookieAndStamp(session))
 
     private fun missing(session: SessionHandle): ResponseEntity<Map<String, Any?>> =
         exchange(SESSION_PATH, HttpMethod.DELETE, headers = cookieOnly(session))

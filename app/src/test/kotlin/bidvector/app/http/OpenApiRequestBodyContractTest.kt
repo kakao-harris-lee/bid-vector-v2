@@ -78,7 +78,14 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
                 .filterValues { !it }
                 .keys
                 .filterNot { it.substringBefore(' ') in READ_METHODS }
-        bodyless.toSet() shouldBe setOf("DELETE /api/session", "POST /api/bid-cases/{caseId}/resume")
+        // M17/17E — 전체 세션 종료는 **입력을 아예 받지 않는** 상태 변경이다(주체는 인증이 낸다).
+        // 그래서 이 모집단에 든다: 본문 없이 불러 문서의 204 를 내는지 아래가 실제로 부른다.
+        bodyless.toSet() shouldBe
+            setOf(
+                "DELETE /api/session",
+                "POST /api/account/sessions/revoke-all",
+                "POST /api/bid-cases/{caseId}/resume",
+            )
 
         // 검토 r5 V5-L2 — 표본은 둘이다: test 클라이언트 그대로와, 브라우저처럼 `Origin` 을 실은 요청. 헤더에 따라 본문을 요구하는
         // 핸들러(N2k)는 앞의 것만으로는 초록이다.

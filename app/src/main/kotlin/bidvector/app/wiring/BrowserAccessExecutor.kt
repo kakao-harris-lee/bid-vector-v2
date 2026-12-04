@@ -1,6 +1,7 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.access.BrowserAccessTransaction
+import bidvector.sharedkernel.AccountId
 import bidvector.workflow.access.AccessVerdict
 import bidvector.workflow.access.BrowserSessionKey
 import bidvector.workflow.access.ClearPassphrase
@@ -18,10 +19,13 @@ import bidvector.workflow.access.SignUpOutcome
  * [BrowserAccessTransaction] 하나이고, 그 계약의 유일한 메서드는 트랜잭션 **안에서만** use
  * case 를 빌려준다. 저장소·`ConnectionSource` 를 돌려주는 공개 경로가 없다.
  *
- * **표면 넷이 밖에 허락하는 것**(값 획득 축): [signIn] 은 올바른 비밀 문구 없이는 아무것도
- * 내지 않고, [authenticate]·[describe]·[signOut] 은 **이미 세션 값을 쥔** 호출자만 쓸 수 있다
- * (인자가 그 값이다). 세션을 만드는 길은 [signIn] 하나다 — use case 쪽 `NewBrowserSession` 의
- * `internal` 생성자가 그 사실을 타입으로 든다.
+ * **이 표면이 밖에 허락하는 것**(값 획득 축) — 인자가 곧 자격이다. [signIn]·[signUp] 은 올바른
+ * 비밀 문구 없이는 아무것도 내지 않고, [authenticate]·[describe]·[signOut] 은 **이미 세션 값을
+ * 쥔** 호출자만 쓸 수 있고(인자가 그 값이다), [signOutEverywhere] 는 **인증이 이미 낸**
+ * `AccountId` 만 받는다(요청 값으로 그 타입을 짓는 길은 `AccountBindingGuard` 가 막는다).
+ * 세션을 만드는 길은 [signIn]·[signUp] 이 지나는 use case 하나다 — 그쪽
+ * `NewBrowserSession` 의 `internal` 생성자가 그 사실을 타입으로 들고, 자기 관리 경로가 빌리는
+ * use case 는 그 포트를 아예 쥐지 않는다.
  *
  * **로그인만 경계가 다르다**(code-review r1 M-2) — 느린 KDF 검증이 풀 커넥션을 쥐지 않도록
  * 문장마다 제 트랜잭션으로 돈다([BrowserAccessTransaction.signIn]). 한 커밋이 필요한 묶음은
@@ -57,5 +61,17 @@ class BrowserAccessExecutor(
 
     fun signOut(key: BrowserSessionKey) {
         transaction.inTransaction { it.signOut(key) }
+    }
+
+    /**
+     * 전체 세션 종료(M17/17E D-17E-9) — **다른 use case 를 빌린다**
+     * ([BrowserAccessTransaction.inSelfServiceScope]). 그 자리에서 나오는 class 는 세션을 만드는
+     * 포트를 쥐지 않으므로, 이 메서드가 늘려 준 능력은 「그 계정의 세션 행을 폐기한다」뿐이다.
+     *
+     * 계정은 **인자로 받지만 요청에서 오지 않는다** — 컨트롤러가 세션 인증이 낸 요청 속성에서만
+     * 꺼낸다. KDF 를 돌리지 않으므로 경계는 짧은 경로와 같다.
+     */
+    fun signOutEverywhere(account: AccountId) {
+        transaction.inSelfServiceScope { it.signOutEverywhere(account) }
     }
 }

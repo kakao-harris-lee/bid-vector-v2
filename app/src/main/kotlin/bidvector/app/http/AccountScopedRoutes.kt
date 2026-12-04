@@ -20,6 +20,19 @@ object AccountScopedRoutes {
     /** 입찰함의 뿌리 — 두 controller 의 `@RequestMapping` 이 이 값을 쓴다. */
     const val BID_CASES: String = "/api/bid-cases"
 
+    /**
+     * 내 계정 자신의 뿌리(M17/17E) — 자격·세션·계정 수명을 사용자가 스스로 바꾸는 자리다.
+     *
+     * **`/api/session` 과 다른 뿌리인 것이 의도다.** 그쪽은 「이 브라우저의 세션」이라는 자원이고
+     * 그래서 뿌리 셋 중 둘이 무인증으로 열려 있다(로그인·가입). 이 뿌리는 **계정 주체만** 닿아야
+     * 하므로 그 집합에 섞을 수 없다 — 섞으면 자격 헤더 주체(계정 행이 없다)가 「내 계정」을 고치러
+     * 들어오고, 그 요청에는 고칠 계정이 없다.
+     */
+    const val ACCOUNT: String = "/api/account"
+
+    /** 계정 하위 경로 — controller 와 OpenAPI 가 **같은 문자열**을 쓴다(위 프로필과 같은 규율). */
+    const val ACCOUNT_SESSIONS_REVOKE_ALL: String = "/sessions/revoke-all"
+
     /** 알림함의 뿌리(M7/7C③) — `NotificationInboxController` 의 `@RequestMapping` 이 쓴다. */
     const val NOTIFICATIONS: String = "/api/notifications"
 
@@ -82,6 +95,7 @@ object AccountScopedRoutes {
     /** 계정 전용 뿌리 전수. 늘어나면 여기만 늘린다. */
     val ROOTS: Set<String> =
         setOf(
+            ACCOUNT,
             BID_CASES,
             BID_RESULTS,
             NOTIFICATIONS,
