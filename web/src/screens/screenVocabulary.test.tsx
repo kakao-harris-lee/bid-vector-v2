@@ -336,6 +336,7 @@ function renderCards() {
       */}
       <KonepsHandoff
         noticeNumber="SYN-M13-HANDOFF-1"
+        noticeRound="000"
         amountWon={1_050_000_000}
         margin={{
           kind: 'measured',
