@@ -41,7 +41,7 @@ import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
 import { cannotAskHere } from './WorksheetScreen';
-import { KonepsHandoff } from './WorksheetRecord';
+import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
 /**
@@ -453,6 +453,20 @@ function renderAll() {
         amountWon={null}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
+      />
+      <SavedBidView
+        draft={{ amountWon: 1_050_000_000, amountCurrency: 'KRW', amountVatTreatment: 'INCLUSIVE' }}
+        record={{
+          amountWon: 1_050_000_000,
+          amountCurrency: 'KRW',
+          amountVatTreatment: 'INCLUSIVE',
+          drawNumbers: [2, 7],
+          memo: '현장 설명회 참석',
+        }}
+      />
+      <SavedBidView
+        draft={{ amountWon: 980_000_000, amountCurrency: 'KRW', amountVatTreatment: 'EXCLUSIVE' }}
+        record={null}
       />
       <StrategyFieldRow field="MIN_BUDGET" strategy={strategy} disabled={false} onBegin={noop} />
       <StrategyEditPanel session={editSession(strategy)} strategy={strategy} />

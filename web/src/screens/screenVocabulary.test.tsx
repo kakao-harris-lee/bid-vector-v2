@@ -35,7 +35,7 @@ import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
-import { KonepsHandoff } from './WorksheetRecord';
+import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
 /**
@@ -328,6 +328,25 @@ function renderCards() {
         <BidBoxCard bidCase={bidCaseRow()} pending={false} onSend={() => undefined} />
       </ul>
       <ResultCardHarness />
+      {/*
+        **M17/17D — 적어 둔 투찰의 읽기 전용 얼굴.** 두 모양을 함께 그린다: 기록이 있는 모양(추첨
+        번호·메모까지)과 **기록 없이 초안만** 있는 모양(그 둘이 부재 사유를 그리는 자리다). 한
+        모양만 그리면 다른 모양의 글자가 미측정으로 남는다.
+      */}
+      <SavedBidView
+        draft={{ amountWon: 1_050_000_000, amountCurrency: 'KRW', amountVatTreatment: 'INCLUSIVE' }}
+        record={{
+          amountWon: 1_050_000_000,
+          amountCurrency: 'KRW',
+          amountVatTreatment: 'INCLUSIVE',
+          drawNumbers: [2, 7],
+          memo: '현장 설명회 참석',
+        }}
+      />
+      <SavedBidView
+        draft={{ amountWon: 980_000_000, amountCurrency: 'KRW', amountVatTreatment: 'EXCLUSIVE' }}
+        record={null}
+      />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가
@@ -385,6 +404,9 @@ export const GATE_MOUNTED_CARDS: readonly string[] = [
   'screens/strategyEdit.tsx#StrategyEditPanel',
   // M13/13C — 나라장터 넘김 카드. 한글 금액 병기가 들어와 금액 어휘에 닿는다.
   'screens/WorksheetRecord.tsx#KonepsHandoff',
+  // M17/17D r1 — 적어 둔 투찰의 **읽기 전용 얼굴**(codex r1 H1). 금액 병기와 부재 사유를 그려
+  // 금액·부재 어휘에 닿는다.
+  'screens/WorksheetRecord.tsx#SavedBidView',
 ];
 
 /** 화면 E 카드는 질의 결과를 받으므로 적재가 끝나기를 기다린 뒤 글자를 읽는다. */

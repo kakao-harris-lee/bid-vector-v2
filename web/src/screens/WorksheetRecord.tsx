@@ -11,7 +11,6 @@ import {
 } from '../display/floorMargin';
 import {
   VAT_TREATMENT_DISPLAY,
-  amountTextOf,
   koreanAmountTextOf,
   vatTreatmentDisplayOf,
   type VatTreatment,
@@ -438,14 +437,24 @@ export function SavedBidView({
     return null;
   }
   const memo = record?.memo ?? null;
+  const savedKorean = Number.isSafeInteger(shown.amountWon) ? koreanAmountTextOf(shown.amountWon) : null;
   return (
     <div data-testid="saved-bid-view" className="mt-3">
       <p className="text-xs text-ink-soft">
         {record === null ? '담아 둔 초안 값입니다 — 제출 기록은 없습니다.' : '제출로 기록한 값입니다.'}
       </p>
       <dl className="mt-2 flex flex-col gap-2">
+        {/*
+          **금액 글자를 화면이 짓지 않는다.** 숫자와 단위를 한 글자로 묶는 함수는 표시층 **속**
+          이라 화면이 직접 부르지 않는다(어휘 장부의 구조 의무) — 그래서 이 자리는 **폼과 같은
+          꼴**이다: 단위는 칸 이름이 들고(`투찰 금액(원)`) 값은 수다. 계약의 통화가 원 하나뿐인
+          오늘 그 라벨이 참이고, 늘어나는 날 폼과 이 자리가 **함께** 바뀐다.
+          한글 병기를 함께 낸다 — 자릿수를 잘못 읽는 것이 이 값에서 가장 비싼 실수다(넘김 카드와
+          같은 사유).
+        */}
         <SavedRow label={BID_FIELD_LABEL.amount} testId="saved-amount">
-          {amountTextOf(shown.amountWon, shown.amountCurrency)}
+          {shown.amountWon.toLocaleString('ko-KR')}
+          {savedKorean === null ? null : <span className="ml-1 text-xs text-ink-soft">{savedKorean}</span>}
         </SavedRow>
         <SavedRow label={BID_FIELD_LABEL.vat} testId="saved-vat">
           {vatTreatmentDisplayOf(shown.amountVatTreatment).label}
