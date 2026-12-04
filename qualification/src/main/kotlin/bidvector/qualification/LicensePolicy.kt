@@ -105,11 +105,45 @@ private fun stripAndLowercase(value: String): String {
 }
 
 /**
- * 코드 접미(`/1253`) 제거 → 구분자 제거 → 소문자화. legacy fallback(`normalize_license_key`)과
- * 같은 규칙 — 별칭 미등재 면허를 버리지 않고 원문 키로 보존한다(R-QUAL-03 반대 방향 회귀
- * 방지: 정규화가 서로 다른 면허를 같은 키로 collapse 시키지 않는다).
+ * 코드 접미 제거 → 구분자 제거 → 소문자화. legacy fallback(`normalize_license_key`)과 같은 규칙 —
+ * 별칭 미등재 면허를 버리지 않고 원문 키로 보존한다(R-QUAL-03 반대 방향 회귀 방지: 정규화가
+ * 서로 다른 면허를 같은 키로 collapse 시키지 않는다).
+ *
+ * **M17/17I D-5 — 떼는 것은 끝의 `/<숫자>` 하나뿐이다.** 앞 판은 `substringBefore('/')` 로 **첫
+ * 슬래시 뒤를 전부 버렸고** 그래서 세 꼴이 조용히 어긋났다(`LicenseComparisonKeyTest` 가 구판에서
+ * 붉었다): ⓐ 괄호 안에 종목을 슬래시로 묶은 이름(`해양조사정보업(수로측량업/해도제작업/해양관측업)`)
+ * 이 좁은 이름과 **한 키로 접혀** 세 종목 요구가 한 종목 보유로 충족됐다 — 6F-5-a 가 「가장 비싼
+ * 방향의 오판」으로 닫은 그 방향이다 ⓑ 코드가 앞에 오는 꼴(`1253/건설폐기물 중간처리업`)의 비교
+ * 키가 **이름이 아니라 코드**(`1253`)였다 ⓒ 슬래시 앞이 같고 뒤가 다른 두 면허가 한 키였다.
+ *
+ * **방향을 집지 않는 것이 요점이다.** 조달청 참고자료는 이 칸을 *"면허제한코드/면허제한명"* 으로
+ * 적고 legacy 실측은 *"면허명/코드"* 로 적는다 — 어긋나므로 한쪽을 이름으로 **가정하지 않는다.**
+ * 숫자 접미만 떼면 두 방향이 **다른 키**를 내어 대조에서 걸리고, 어느 방향이 참인지는 첫 실 run 의
+ * 계수가 판별한다(17I D-4·D-12).
  */
-private fun rawNormalizedKey(name: LicenseName): String = stripAndLowercase(name.value.substringBefore('/'))
+private fun rawNormalizedKey(name: LicenseName): String = stripAndLowercase(stripCodeSuffix(name.value))
+
+/**
+ * legacy `_CODE_SUFFIX_RE = re.compile(r"/\s*\d+\s*$")` 가 정본이다. 정규식을 쓰지 않는 이유는
+ * 형제 [stripAndLowercase] 와 같다 — `Regex` 는 domain 허용 목록 밖 표면을 거친다(실측).
+ * 뒤에서부터 공백·숫자를 세고 **숫자가 하나 이상인 채 슬래시에 닿을 때만** 자른다.
+ */
+private fun stripCodeSuffix(value: String): String {
+    val trimmed = value.trim()
+    var i = trimmed.length
+    while (i > 0 && trimmed[i - 1].isWhitespace()) {
+        i--
+    }
+    val digitsEnd = i
+    while (i > 0 && trimmed[i - 1] in '0'..'9') {
+        i--
+    }
+    if (i == digitsEnd) return trimmed
+    while (i > 0 && trimmed[i - 1].isWhitespace()) {
+        i--
+    }
+    return if (i > 0 && trimmed[i - 1] == '/') trimmed.substring(0, i - 1) else trimmed
+}
 
 /**
  * 면허명 → 비교 키. 커널이 갖는 유일한 파싱이다(D-3) — 코드 상수 별칭 금지(R-QUAL-03),
