@@ -102,7 +102,10 @@ if ! _census_head="$(git -C "$_census_root" --no-replace-objects rev-parse --ver
   echo "run-readonly: HEAD 를 풀지 못했다(커밋이 없는 저장소인가) — 질의하지 않았다" >&2
   exit 2
 fi
-echo "run-readonly: ${_census_head} 의 ${sql} 을 보낸다" >&2
+# 이 줄은 **고정 사실**만 말한다 — 종류·모드·크기 검사와 컨테이너 확인은 아래에 있으므로, 거절된
+# 실행(부재 경로·상한 초과·컨테이너 부재)도 이 줄을 남긴다. 「보낸다」로 적으면 실행 기록이 보내지
+# 않은 것을 보냈다고 말한다(17F verifier r5 L-1). 무엇이 실제로 나갔는지는 뒤의 거절 줄 부재로 읽는다.
+echo "run-readonly: ${_census_head} 의 ${sql} 을 고정했다" >&2
 
 #    보낼 객체가 **일반 파일 blob** 인지 본다. 트리·부재·submodule 은 `cat-file -t` 가 가르고,
 #    커밋된 심링크(모드 120000)는 blob 이지만 내용이 대상 경로라 `ls-tree` 의 모드로 가른다.
