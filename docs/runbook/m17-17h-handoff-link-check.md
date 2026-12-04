@@ -89,15 +89,23 @@ curl -sL --max-time 25 -A curl -o /dev/null -w '%{num_redirects}|%{url_effective
 한 줄이라도 「홈」·「목록」이면 링크 꼴이 또 낡은 것이고, §1 의 음성 대조 ②와 같은 얼굴이 응답에도
 보일 것이다.
 
-## 3. 표본
+## 3. 표본 — 이 절이 정본이다
 
 **fixture corpus 에는 실 공고번호가 없다** — `fixtures/manifest.yaml` 머리 ①이 「여기 든 입력은
-전부 synthetic 이다 … 모든 식별자를 `SYN-` 접두로 둔다」로 선언한다. 그래서 표본은 저장소의
-다른 두 자리에서 온다. 출처와 건별 목록은 `reports/evidence/m17/17h/commands.md` 가 든다
-(여기 숫자를 복제하면 두 자리가 갈린다).
+전부 synthetic 이다 … 모든 식별자를 `SYN-` 접두로 둔다」로 선언한다. 그래서 표본은 저장소의 다른
+두 자리에서 왔다. **운영 DB 접근 0 · 조달청 OpenAPI 호출 0.** 참고 저장소는 `bid-vector`
+symlink(read-only)다.
 
-차수는 **공고번호와 함께** 와야 한다. 관측된 표본은 모두 `000`(초차)이고, 정정 차수가 붙은 공고를
-한 건 섞으면 차수 칸이 실제로 쓰이는지가 함께 선다 — 그 공고는 운영 화면의 목록에서 고른다.
+| 공고번호 | 출처 |
+|---|---|
+| `R26BK01627948` · `R26BK01628093` | 이 저장소 `docs/discovery/ml-value-and-data-locality.md` §3.3 「실투찰 3건」 |
+| `R26BK01662455` · `R26BK01663926` · `R26BK01664082` | 참고 저장소 `reports/g2-evidence/pipeline-e2e-final-20260804/handoff-b5b116b.json` — 그 저장소 리뷰 문서가 「notice numbers」를 공유 가능 allowlist 로 적은 자리 |
+| `R26BK01496081` · `R26BK01616947` · `R26BK01649509` | 참고 저장소 `reports/latest-award-holdout-agency.json` |
+| `R26BK09999999` | **음성 대조** — 위 세 출처에 없는, 꼴만 맞는 번호 |
+
+**차수 ≥ `001` 공고를 한 건 섞는다.** 위 표본은 전부 초차(`000`)이고, 그래서 포털이 정정 차수에서
+같은 패딩을 요구하는지는 아직 아무도 재지 않았다(§4). 그 공고는 **운영 화면의 목록에서** 고른다 —
+17H 문면이 요구하는 「운영 DB 의 실 공고 표본」이 그 자리다(`OPEN-17H-DEVICE-CHECK`).
 
 ## 4. 알려진 제한
 
