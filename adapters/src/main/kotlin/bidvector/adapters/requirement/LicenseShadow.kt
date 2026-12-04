@@ -69,7 +69,7 @@ fun interface LicenseShadowRecorder {
  * 바깥 참조 허용 집합이 넓어지고, 그 허용은 다음 사람에게 **이미 열린 문**으로 보인다. 선례는 감사
  * 필터다(`RequestAuditFilter` — audit 을 dispatch 에서 끊는 그 꼴).
  */
-@Suppress("SwallowedException")
+@Suppress("SwallowedException", "TooGenericExceptionCaught")
 private fun LicenseShadowRecorder.recordIsolated(
     noticeId: NoticeId,
     verdict: LicenseVerdict,

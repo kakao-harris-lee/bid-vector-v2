@@ -72,8 +72,8 @@ class DetailFetchTest {
             decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, OPENED_AT, GATES, SMALL_SUM_AXIS)
 
         (decision == DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)) shouldBe false
-        decision.shouldBeInstanceOf<DetailFetchDecision.Skip>().reason
-            .shouldBeInstanceOf<DetailFetchSkipReason.InstitutionallyExcluded>()
+        val skip = decision.shouldBeInstanceOf<DetailFetchDecision.Skip>()
+        skip.reason.shouldBeInstanceOf<DetailFetchSkipReason.InstitutionallyExcluded>()
     }
 
     /**

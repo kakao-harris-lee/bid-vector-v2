@@ -103,7 +103,9 @@ internal fun requirementExitCodeOf(report: RequirementCollectionReport): Collect
         // 안이라 경보가 울지 않는데, 이 멈춤은 오퍼레이션이 요청 키를 무시한다는 뜻이라 다음 run 이
         // 집어 주지 않는다 — 사람이 와야 풀린다. 예산·원천 거절은 그대로 미완이다(기다리면 풀린다).
         report.halted is RequirementCollectionHalt.ResponseMismatch -> CollectionExitCode.FAILED
+
         report.completedEverything() -> CollectionExitCode.COMPLETE
+
         else -> CollectionExitCode.INCOMPLETE
     }
 

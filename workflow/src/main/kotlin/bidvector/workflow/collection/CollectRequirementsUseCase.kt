@@ -225,7 +225,9 @@ class CollectRequirementsUseCase(
                 haltOf(outcome.cause)?.let { tally.unavailable().halted(it) } ?: tally.unavailable()
             }
 
-            RequirementFetchOutcome.ResponseMismatched -> tally.mismatched()
+            RequirementFetchOutcome.ResponseMismatched -> {
+                tally.mismatched()
+            }
 
             is RequirementFetchOutcome.Answered -> {
                 store.save(decision.noticeId, outcome.collection)

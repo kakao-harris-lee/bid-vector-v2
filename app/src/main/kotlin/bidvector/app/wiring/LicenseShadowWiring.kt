@@ -26,6 +26,7 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 open class LicenseShadowWiring {
     @Bean
+    @Suppress("TooGenericExceptionCaught")
     open fun licenseShadowRecorder(): LicenseShadowRecorder {
         val logger = LoggerFactory.getLogger(LicenseShadowWiring::class.java)
         val diverged = Divergences()
@@ -54,6 +55,16 @@ open class LicenseShadowWiring {
      * 중첩 class 인 것도 뜻이 있다 — 최상위로 올리면 조립 면제 목록의 **또 한 칸**이 되고, 이 값은
      * 이 bean 하나의 상태다.
      */
+    private class Divergences {
+        private var count = 0L
+
+        fun next(): Long =
+            synchronized(this) {
+                count += 1
+                count
+            }
+    }
+
     /**
      * 실패 줄의 **일회 발화**(cr r2 N-3) — 실패는 이 출구의 성질이라 한 번이면 족하고, 갈림마다
      * 내면 실패한 출구가 로그를 메운다. 누계와 자리를 나눈 이유는 둘이 세는 것이 다르기 때문이다
@@ -74,15 +85,5 @@ open class LicenseShadowWiring {
                 }
             if (first) say()
         }
-    }
-
-    private class Divergences {
-        private var count = 0L
-
-        fun next(): Long =
-            synchronized(this) {
-                count += 1
-                count
-            }
     }
 }
