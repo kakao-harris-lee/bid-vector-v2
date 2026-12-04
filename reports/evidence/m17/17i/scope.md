@@ -8,16 +8,17 @@ head_sha: <리뷰 요청 시점에 기입>
 in_scope:
   - qualification/src/main/kotlin/bidvector/qualification/LicensePolicy.kt   # D-5 — 코드 접미 규칙
   - qualification/src/test/kotlin/bidvector/qualification/
-  - procurement/src/main/kotlin/bidvector/procurement/FieldConcept.kt        # D-3 — 새 개념 셋
-  - procurement/src/main/kotlin/bidvector/procurement/KonepsOpeningAxisFieldContracts.kt
+  - procurement/src/main/kotlin/bidvector/procurement/DetailFetch.kt         # D-3 — 조회 가치 술어가 선언을 받는다
   - procurement/src/test/kotlin/bidvector/procurement/
-  - workflow/src/main/kotlin/bidvector/workflow/evaluation/                  # D-6 — 집행 선언 · 기록
-  - workflow/src/test/kotlin/bidvector/workflow/evaluation/
+  - workflow/src/main/kotlin/bidvector/workflow/                             # D-12 — 수집·진단 use case
+  - workflow/src/test/kotlin/bidvector/workflow/
   - adapters/src/main/kotlin/bidvector/adapters/extraction/                  # D-4 — 원문 → 요건 행
   - adapters/src/test/kotlin/bidvector/adapters/extraction/
   - adapters/src/main/kotlin/bidvector/adapters/koneps/                      # D-2 — 포트 생성 자리
   - adapters/src/test/kotlin/bidvector/adapters/koneps/
-  - app/src/main/kotlin/bidvector/app/wiring/                                # D-2 · D-6 — 배선
+  - adapters/src/main/kotlin/bidvector/adapters/requirement/                 # D-6 — shadow decorator(신설 패키지)
+  - adapters/src/test/kotlin/bidvector/adapters/requirement/
+  - app/src/main/kotlin/bidvector/app/                                       # D-2 · D-6 · D-12 — 배선 · 진단·수집 진입점
   - app/src/test/kotlin/bidvector/app/
   - config/quality/                                                         # 새 test 클래스·배선 등재본
   - tools/prod-requirement-collection.sh                                    # 신설 — 운영 래퍼
@@ -127,34 +128,58 @@ public 표면이 늘면 in_scope 와 대조한다).
 - **D-2 포트 생성은 기존 수집 소스 표의 한 행이다.** `KonepsLicenseLimitDocumentSource` 를 새 배관
   없이 개찰 갈래가 쓰는 자리에 더한다. 호출은 `QualificationFetchDecision.Fetch` 를 요구하므로
   술어를 거치지 않은 호출이 **컴파일되지 않는다**(이미 그렇다 — 새 방어를 만들지 않는다).
-- **D-3 필드 계약에 세 행을 등재한다**(새 `FieldConcept` 셋): `indstrytyLmtYn`(공고 목록) ·
-  `lcnsLmtNm` · `permsnIndstrytyList`(LICENSE_LIMIT_DETAIL). **호출이 늘지 않는다** — 플래그는 목록
-  응답에 이미 오고 나머지 둘은 이미 받는 응답의 칸이다. 등재가 닫는 것 둘: 조회 가치 술어의 입력이
-  생기고, `unknownFieldCount` 가 두 필드를 영원히 「미등재」로 세는 **거짓 회계**가 사라진다.
-  셋 다 사업자·개인 식별자가 **아니다**(P-10 (a) masking 은 개찰 축에만 — 포트 KDoc 이 이미 선언).
-  **등재 전 공고는 플래그가 「없다」** — 그것을 `Skip(NoRestriction)` 으로 접지 않고 **「묻지 않았다」**
-  를 네 번째 갈래로 둔다(`AwardMethodAxis` 넷 선례 — 모름을 제외로 접지 않는다).
+- **D-3 (갱신 — 팀장 항목 7 의 답) 필드 계약에 아무 행도 등재하지 않는다.** 등재 자리는
+  `contracts/**` 도 승인 태그 정책도 **아니다**(실측: `contracts/` 에 `FieldConcept`·`lcnsLmtNm`·
+  `indstrytyLmtYn` 참조 **0**). 그런데 그 Kotlin 행은 **운영자 승인 `P-n` 항목으로** 들어온다 —
+  `lmtGrpNo`·`lmtSno` 는 **P-9** 다(`policy-values.md` §1.7·§6b). 같은 문서가 `prcbdrBizno` 를
+  일부러 미등재로 두며 *"계약 미등재가 차단의 실물이다"* 라고 적는다. 세 행을 더하는 것은 **새 `P-n`
+  승인 항목**이고 이 레인이 스스로 가질 수 없다. **등재 없이 서는 길이 있어 그 길로 간다**:
+  - `lcnsLmtNm`·`permsnIndstrytyList` — 변환이 **in-memory `RawNoticeObservation`** 에서 읽는다.
+    `mapRawItem` 이 **공백 아닌 전 필드**를 관측에 싣는다(등재 여부와 무관). 원문 정본 `payload` 도
+    전문을 보존한다 — 저장 투영(`payload_fields`)만 이 둘을 담지 않는다.
+  - `indstrytyLmtYn` — **수집된 적이 없다.** 그래서 **`Boolean` 을 넘기지 않는다**:
+    `decideQualificationFetch` 가 **선언**을 받게 고친다(`AwardMethodAxis` 넷 선례 — 「모름」을
+    불리언에 접으면 그것이 곧 모름을 제외로 접는 자리다). 오늘 값은 **「묻지 않았다」**이고 그
+    갈래는 **조회한다** — fail-open 방향이 **쿼터를 쓰는 쪽**이고 판정을 틀리는 쪽이 아니다.
+    쿼터는 넉넉하다(≈151/일 vs 1,000).
+  - **대가 둘을 알려진 제한으로 등재한다**: `unknownFieldCount` 가 두 필드를 「미등재」로 세는 거짓
+    회계가 남는다 · 저장 투영에서 요건을 **뒤늦게 백필할 수 없다**(원문 `payload` 에서는 가능).
+    받는 쪽은 신설 **`OPEN-17I-FIELD-CONTRACT-REGISTRATION`**(`P-n` 승인 요청)이다.
 - **D-4 원문 → 요건 행 변환은 `adapters.extraction` 의 형제 함수다.** LLM 경로의
   `toRequirementCollection` 과 **같은 그릇**(`RequirementCollection`)에 수렴한다 — 두 번째 그릇을
   만들지 않는다. 이름을 **지어내지 않는다**: 비어 있거나 코드만인 칸은
   `RequirementRow.Unparsable(serialNo)` 이고(순번조차 없으면 그 행은 `CollectionFailed` 쪽이다 —
   **가짜 `LmtSno` 를 만들지 않는다**), 커널이 그것을 `Uncertain(RequirementUnparsable)` 로 옮긴다.
   **「수집됨 · 해석 불가」가 `Eligible` 로도 `Ineligible` 로도 가지 않는다**(D-6F5-4 의 세 갈래 보존).
+  - **슬래시 방향을 조용히 접지 않는다**(팀장 항목 1). 규칙은 하나다 — **끝의 `/<숫자>` 만** 코드
+    접미로 떼고, 그 밖의 슬래시는 **이름의 일부**다. 그래서 세 갈래가 갈린다: ⓐ `명/숫자` → 이름 =
+    앞부분(legacy 실측 방향) ⓑ **`숫자/명`**(조달청 문서 방향) → 뒤를 이름으로 **집지 않고**
+    `Unparsable` 로 떨어진다 ⓒ 숫자 아닌 슬래시(`…(수로측량업/해도제작업/…)`) → 전체가 이름이다.
+    **방향이 기대와 다르면 계수에 잡힌다** — 첫 실 run 의 `unparsable` 수가 그 판별이다(D-12).
 - **D-5 코드 접미 규칙을 실측 꼴로 고친다 — 이 slice 안에서.** `rawNormalizedKey` 의
   `substringBefore('/')` 를 **끝의 숫자 코드 접미만** 떼는 규칙으로 바꾸고 그 밖의 슬래시는 이름의
   일부로 보존한다(legacy `_CODE_SUFFIX_RE` 와 같은 규칙). **밖으로 빼지 않는 이유**: 17I 가 그
   함수의 첫 소비자이고, 미루면 collapse 를 안은 채 요건 표를 채운다 = **비싼 방향의 오판을 출하한다.**
   커널 거동 변화라 **RED 선행**이고, 측정의 3 꼴을 **키 집합 등식**(`shouldBe`)으로 고정한다 —
   존재 단언이 아니다(D-6F5-21 이 네 번째로 겪은 자리).
-- **D-6 꺼짐을 선언으로 말한다 · 기록은 `adapters.qualification` 밖이다.**
+- **D-6 (갱신 — 팀장 항목 6) 꺼짐은 shadow 다 — 요건 표를 읽는 자리 하나에서 끊는다.**
   `LicenseEnforcement`(sealed, `RecordOnly`/`Enforcing`, **기본값 없음** — 배선이 잊으면 컴파일이
-  깨진다)를 `licenseScreening` 이 받는다. `RecordOnly` 에서 `Ineligible` 은 **통과하되 사실이 남는다**
-  (`CandidateScreening.Passed` 가 이미 verdict 를 나른다 — 새 그릇 0). 운영 배선은 `RecordOnly` 만
-  쓰고 `Enforcing` 은 test 에서만 쓴다(켠 뒤의 거동도 지금 잠긴다).
-  **`LicenseVerdict$` 마커를 굽히지 않는다** — D-6F5-10·14·15·17 의 부재 단언이
-  `adapters.qualification` **패키지 전체**를 보므로(`is LicenseVerdict.Eligible` 한 줄도 RED, 실측)
-  판정을 읽는 코드는 `workflow` 층에 둔다. 넓히면 세 라운드에 걸쳐 닫은 「호출을 남긴 채 결과만
-  갈아치우기」가 다시 열린다 — **굽히는 비용(배선 한 자리)이 여는 비용보다 싸다.**
+  깨진다). `RecordOnly` 에서는 판정에 들어가는 입력이 **`RequirementCollection.DataAbsent`** 이고,
+  그래서 screening·표시가 보는 값이 **오늘과 바이트 동일**하다(요건 부재와 **같은 갈래** — 꼴이
+  비슷한 것이 아니라 같은 값이다). 채워진 요건으로 낸 실제 판정은 **기록으로만** 나간다(D-12).
+  - **끊는 자리는 store 읽기 하나다.** 요건 표를 읽는 어댑터는 **둘**이다 —
+    `StoredRequirementLicenseGate`(verdict)와 **`StoredRequirementLicenseJudgement`**(봉투, 7C ②).
+    봉투의 `requiredLicenses`·`requirementSourceFields`·`unparsableRowCount`·`validity` 는
+    `qualificationFieldsOf` 를 거쳐 **사용자 가시 응답에 그대로 나간다**. verdict 만 가리면 그 칸들이
+    「요건이 찼다」를 누설하고 등식 test 가 봉투에서 깨진다. 둘이 **같은 `JdbcRequirementStore` 를
+    생성자로** 받으므로 **store 를 감싸는 얇은 decorator 하나**를 배선이 주입한다 — 스위치가 하나이고
+    두 경로가 **구성상** 같아진다.
+  - **decorator 는 `adapters.qualification` 밖에 둔다.** `RequirementCollection.DataAbsent` 만
+    참조하므로 `LicenseVerdict$` 마커에 걸리지 않지만, 그 패키지를 **한 줄도 만지지 않는다**는
+    out_of_scope 를 지킨다. **마커를 굽히지 않는다**(D-6F5-10·14·15·17 — `is
+    LicenseVerdict.Eligible` 한 줄도 RED, 실측). 넓히면 세 라운드에 걸쳐 닫은 「호출을 남긴 채
+    결과만 갈아치우기」가 다시 열린다.
+  - **출하 배선의 값은 `RecordOnly`** 이고 `Enforcing` 은 test 에서만 쓴다(켠 뒤의 거동도 지금 잠긴다).
 - **D-7 새 마이그레이션 0.** V13 의 요건 표와 `JdbcRequirementStore.save`(delete-then-insert, 세
   갈래 저장)를 그대로 쓴다. **정정 차수 무효화가 그 규율에 그대로 맞는다** — 요건 축은 공고×차수에
   매이고 축을 통째로 갈아 끼운다(부분 갱신 없음).
@@ -165,26 +190,38 @@ public 표면이 늘면 in_scope 와 대조한다).
 - **D-9 값 (테스트 단계 위임 — 레인이 제안하고 팀장이 확정).** 주기 **하루 한 번**. 정상 상태
   호출 ≈ **151/일**(일 신규 ≈ 1,422 × 좁히기 10.6%, `indstrytyLmtYn=N` 건너뛰기를 **0 으로
   보수적으로** 잡은 수) + 정정 재조회 ≈ **9/일** — 한도 1,000 의 **약 16%**. 상비 집합 백필
-  **568** 은 **이틀**에 나눠 받는다(첫 run 이 하루 몫을 다 쓰지 않게). 시각은 **17J 가 확정한
-  백업 시각 뒤 · 아침 사슬(07:10) 앞**.
-- **D-11 「거르지 않는다」는 평가 경로에서만이다 — 제안 목록은 `Enforcing` 으로 둔다.**
-  `Ineligible` 이 통과하면 **세 자리가 던진다**: `Suggestion` 의 `init { require(license !is
-  Ineligible) }` · `SuggestionController.verdictLabel()` 의 `Ineligible -> error(...)` ·
-  OpenAPI 가 `licenseVerdict` 를 **`ELIGIBLE`·`UNCERTAIN` 둘로** 선언한 계약(`OpenApiSuggestion
-  ContractTest`). 그래서 갈래가 둘이다.
-  - **채택 — 선언을 `screenCandidate` 의 인자로 두고 호출부가 각자 명시한다.** 평가 경로는
-    `RecordOnly`(요건이 차도 후보가 남은 단계를 계속 지나고 verdict 를 싣는다 — 사람이 **두 방향
-    모두**를 대조한다), 제안 목록은 `Enforcing`. **술어는 하나**(`screenCandidate`)이고 모드만
-    선언되므로 「같은 규칙 두 벌」이 아니다. 위 세 자리의 단언이 **참인 채로 남고**, OpenAPI
-    계약 게이트도 web 화면(17C)도 타지 않는다.
-  - **물리친 갈래**: 제안 목록까지 `RecordOnly` — 대조는 더 온전하지만 OpenAPI enum 확장(계약 게이트
-    절차) + 두 가드 해체 + 17C 의 미병합 화면 작업 의존을 한꺼번에 들인다. **값 하나를 바꾸려고
-    계약 표면을 넓히지 않는다.**
-  - **딸린 방어 하나**: `RecordOnly` 로 통과한 `Ineligible` 후보가 **알림을 내지 않는다**
-    (`NotificationDisposition.Requested` 로 가면 자격 없는 공고를 운영자에게 통지한다). test 로
-    잠근다 — 변이: 그 차단을 지우면 RED.
-  - **딸린 대가 하나**: 그 후보들이 **ML 분석 예산을 쓴다**(`AnalysisBudgetExhausted` 가 이미
-    상한을 든다). 알려진 제한으로 등재한다.
+  **568** 은 **이틀**에 나눠 받는다(첫 run 이 하루 몫을 다 쓰지 않게). 시각은 **08:10**(팀장 제안 —
+  17J 백업이 06:40 시작·상한 20 분이라 07:10 앞에 자리가 없다. 아침 사슬 relay 07:40 뒤, 낮 수집
+  13:10 과 겹치지 않는 상한). 다른 갈래와 **잠금으로 직렬**. 실측 소요가 그 상한을 넘으면 근거와
+  함께 다른 값을 제안한다.
+- **D-12 (신설 — 팀장 항목 6 의 「기록 자리」) 기록은 새 마이그레이션 없이 선다.**
+  - **수집 쪽 기록 = 요건 표 자신**(`notice_requirement{,_row}`). `RecordOnly` 는 **쓰기를 막지
+    않는다** — 막으면 기록할 것이 없다. 가리는 것은 **읽기**(판정 입력)뿐이다.
+  - **판정 쪽 기록 = 요구할 때 계산한다.** 면허 판정은 (저장된 요건 · 프로필 · 정책)의 **순수
+    함수**라 **다시 계산할 수 있다** — 그래서 snapshot 표가 필요 없다. V31 `ml_shadow_prediction` 이
+    표를 가진 이유는 그 반대다(예측은 *"그때 그 답"* 이라 재현 불가). **읽기 전용 Kotlin 진단**이
+    저장소와 프로필을 읽고 **커널을 한 번 불러** verdict 분포를 낸다. 운영 DB 쓰기 0.
+  - **규칙을 SQL 로 내려 적지 않는다.** 같은 판정을 질의로 재현하면 정규화와 어긋나 행이 조용히
+    빠진다 — 커널을 부르는 쪽만 둔다(진단이 커널의 **둘째 소비자**가 아니라 같은 함수를 부른다).
+  - **첫 run 이 곧 대응률 측정이다**(팀장 항목 1): 래퍼 마침 줄이
+    `collected / unparsable / skipped(indstrytyLmtYn 미수집)` 계수를 낸다.
+- **D-11 (갱신 — 팀장이 앞 추천을 물리쳤다) 두 경로 모두 기록만이다.** 앞 라운드의 「제안 목록은
+  `Enforcing`」을 **철회한다**: 그러면 요건 표가 차는 순간 **사용자 화면에서 공고가 걸러지고**,
+  계약은 경로를 가르지 않은 채 *"거르기를 켜는 것은 사람 대조 뒤의 별도 결정"* 이라고 적는다.
+  `Enforcing` 은 **두 경로에 함께 걸리는 하나의 스위치**다.
+  - **세 단언을 깨지 않는다** — `Suggestion` 의 `init { require(license !is Ineligible) }` ·
+    `SuggestionController.verdictLabel()` 의 `Ineligible -> error(...)` · OpenAPI 의
+    `licenseVerdict` 두 값 선언. D-6 의 shadow 가 `RecordOnly` 에서 `Ineligible` 을 **애초에 만들지
+    않으므로**(입력이 `DataAbsent` 다) 세 단언은 **참인 채로 남는다**. 그래서 `screenCandidate` 에
+    모드 인자를 **두지 않는다** — 끊는 자리는 store 읽기 하나다(우회 표면이 하나 줄어든다).
+  - **수용 기준(등식 test)**: 「요건 표가 **빈** DB 와 **찬** DB 에서 `RecordOnly` 의 사용자 가시
+    출력이 같다」 — 제안 목록 · 평가 응답(봉투 칸 전부) · **알림 요청**. `Enforcing` 으로 바꿔치운
+    변이에서 그 test 가 **붉어야** 한다(바꿔치우기 변이 · `git diff --numstat` 로 적용 확인).
+  - **알림이 등식에 들어가는 이유**: 그것이 「자격 없는 공고를 운영자에게 통지하지 않는다」를 재는
+    자리다. 앞 라운드에 **딸린 방어**로 따로 세웠던 것이 이 꼴에서는 **등식의 한 칸**이 된다 —
+    방어를 하나 줄이고 단언을 하나 늘렸다.
+  - **ML 예산 대가가 사라진다**: `RecordOnly` 에서 후보는 오늘과 **같은 경로**를 지나므로 더 쓰는
+    분석이 0 이다(앞 추천의 제한 하나가 없어졌다).
 - **D-10 재사용이 기본이다 — 새 라이브러리 0.** HTTP·재시도·rate limit(`fetchSingleKonepsNotice` +
   Resilience4j) · 복수 행 보존(`rowIdentifierRawKeys`, 3B-2 F-1) · 「제한 없음」 ↔ 「수집 실패」
   (3B envelope 기계) · 세 갈래 저장·왕복(V13) · 일 상한·누적(개찰 갈래) · 래퍼 술어(`prod-env.sh`) ·
@@ -192,31 +229,55 @@ public 표면이 늘면 in_scope 와 대조한다).
 
 ## 알려진 제한 (산출물에 수로 적는다)
 
-1. **실 응답 표본 0 행** — 대응률 측정의 표본은 legacy 42 꼴 + 집계(591 건 · 702 그룹)다.
-2. `indstrytyLmtYn` 의 `Y`/`N` 분포 **미측정** — 그 필드를 등재해 모아야 안다. 예산은 건너뛰기를
-   0 으로 잡은 **상계**다.
+1. **대응률은 실 응답 표본 0 위에서 잰 수다**(팀장 항목 1 — 첫 줄에 둔다). 표본은 legacy 저장소의
+   `lcnsLmtNm` **축어 42 꼴** + 집계(591 건 · 702 그룹)이고, 운영 DB·저장소의 **실 응답은 0 행**이다.
+   **실 응답에 대한 측정은 머지·반입 뒤 첫 실 run 의 몫**이고, 래퍼의 마침 줄이
+   `collected / unparsable / skipped` 계수를 내어 **그 run 이 곧 측정**이 된다(D-12). runbook 에
+   「첫 실 run 뒤 이 수를 읽고 `unparsable` 비율이 높으면 멈춘다」 걸음을 둔다. **슬래시 방향도 같은
+   run 에서 판별된다** — 문서 방향(`숫자/명`)은 조용히 접히지 않고 `unparsable` 로 계수된다(D-4).
+2. `indstrytyLmtYn` 의 `Y`/`N` 분포 **미측정**이고 그 필드는 **수집되지 않는다**(D-3 — 등재가 `P-n`
+   승인 항목이라 이 slice 가 하지 않는다). 예산은 건너뛰기를 0 으로 잡은 **상계**다. 받는 쪽은
+   `OPEN-17I-FIELD-CONTRACT-REGISTRATION`.
 3. 주 환산 9,953.5 는 census 자신이 **외삽**이라고 적는 수다 — 연간 물량을 세우지 않는다.
 4. 별칭표 공백(`OPEN-QUAL-07`) · 허용업종 결합 규칙 미결(`OPEN-QUAL-11`) 둘 다 열린 채다.
 5. 「값이 있다 ≠ 값이 맞다」(17F §6) — 조달청이 보내는 값의 정확성은 이 slice 가 재지 않는다.
 6. 첫 실 run 과 설치·활성화는 **머지·반입 뒤 runbook 단계**이고 `sudo` 는 운영자다.
 7. 거르기를 켠 뒤의 두 방향 오판을 **사람이 대조**하는 일은 이 slice 밖이다 — `RecordOnly` 가
    그 대조의 입력을 만든다.
-8. **`RecordOnly` 로 통과한 후보가 ML 분석 예산을 쓴다**(D-11). 상한은 이미 있고
-   (`AnalysisBudgetExhausted`) 요건이 차기 전에는 통과하는 `Ineligible` 이 0 이라 오늘 비용은 0 이다.
-9. **제안 목록·제안 API 는 `Ineligible` 을 보지 않는다**(D-11 채택 갈래) — 사람의 대조 표면은
-   평가 run 기록이다. 제안 화면까지 넓히려면 OpenAPI 계약 게이트와 17C 의 화면이 함께 필요하고
-   그것은 별도 결정이다.
+8. **`RecordOnly` 에서 사용자는 면허 판정의 어떤 변화도 보지 못한다** — 그것이 이 단계의 정의다
+   (D-6·D-11). 요건이 차도 화면·응답·알림은 오늘과 **바이트 동일**하고, 채워진 사실은 요건 표와
+   진단에만 있다. **거르기를 켜는 결정은 이 slice 밖이다.**
+9. **판정 쪽 기록은 snapshot 이 아니라 요구 시 계산이다**(D-12). 그래서 「그때 그 프로필로 어떤
+   판정이었나」는 프로필이 바뀐 뒤에 되짚을 수 없다 — 대조는 켜기 전 한 번의 걸음이고, snapshot 이
+   필요해지면 그때 표를 만든다(지금 만들면 쓰지 않는 표다).
+10. `unknownFieldCount` 가 `lcnsLmtNm`·`permsnIndstrytyList` 를 **「미등재」로 센다**(D-3) — 거짓
+    회계가 남고 저장 투영에서 요건을 뒤늦게 백필할 수 없다(원문 `payload` 에서는 가능).
 
-## 팀장 확정 대상
+## 팀장 확정 (2026-12-04 — 설계 검토 결과)
 
-| # | 물음 | 레인 추천 |
+| # | 물음 | 확정 |
 |---|---|---|
-| 1 | 측정에서 멈추는가 | **간다**(D-1) |
-| 2 | D-5 정규화 수정을 17I 안에서 하는가 | **한다**(D-5 의 사유) |
-| 3 | `LicenseVerdict$` 마커를 굽히는가 | **굽히지 않는다**(D-6) |
-| 4 | 타이머 시각 | 17J 확정 백업 시각 뒤 · 07:10 앞 (정확한 값은 17J 확정값 보고 제안) |
-| 5 | 상비 568 백필 하루 / 이틀 | **이틀**(D-9) |
-| 6 | 「거르지 않는다」가 제안 목록까지인가 | **아니다 — 평가 경로만**(D-11). 제안 목록까지 넓히면 OpenAPI enum 확장(계약 게이트) + 가드 둘 해체 + 17C 미병합 화면 의존을 함께 들인다. 넓히기로 정하면 **in_scope 를 먼저 갱신**해야 한다(`workflow/.../suggestion/` · `app/.../http/` · `openapi/**`) |
+| 1 | 측정에서 멈추는가 | **간다.** 사실을 알려진 제한 **첫 줄**에 · 래퍼 마침 줄 계수 · runbook 의 「첫 run 뒤 읽고 멈춘다」 걸음 · 슬래시 방향도 같은 run 에서 판별 |
+| 2 | D-5 정규화 수정을 17I 안에서 | **한다**(RED 선행 · 키 집합 등식) |
+| 3 | `LicenseVerdict$` 마커 | **굽히지 않는다** |
+| 4 | 타이머 시각 | **08:10**(17J 백업 06:40+20분 · relay 07:40 뒤 · 낮 수집 13:10 앞). 다른 값이 나으면 근거와 함께 제안 |
+| 5 | 상비 568 백필 | **이틀** |
+| 6 | 「거르지 않는다」의 범위 | **레인 추천을 물리쳤다 — 두 경로 모두 기록만**(shadow). D-6·D-11 이 그 꼴이고 수용 기준은 빈 DB ↔ 찬 DB 등식 + `Enforcing` 변이 RED |
+| 7 | 필드 계약 등재가 계약 게이트 대상인가 | **아니다**(`contracts/**` 참조 0) — **그런데 `P-n` 운영자 승인 항목**이라 등재하지 않고 **없이 서는 길**로 간다(D-3) |
+
+### 레인이 물음 6·7 에 답하며 실측한 것 (계약 갱신)
+
+- **요건 표를 읽는 어댑터는 둘이다** — `StoredRequirementLicenseGate`(verdict)와
+  `StoredRequirementLicenseJudgement`(봉투, 7C ②). 봉투 칸 넷이 `qualificationFieldsOf` 를 거쳐
+  **사용자 가시 응답에 나간다**. verdict 만 가리면 등식이 봉투에서 깨지므로 **store 읽기 하나**를
+  감싼다(D-6).
+- **기록 자리는 새 마이그레이션 없이 선다**(D-12) — 면허 판정은 재계산 가능한 순수 함수라 V31
+  `ml_shadow_prediction` 과 달리 snapshot 표가 필요 없다. V32·V33 을 쓰지 않는다.
+- **`indstrytyLmtYn` 은 수집된 적이 없다** — 조회 가치 술어가 `Boolean` 을 받고 있어 「모름」을
+  표현할 자리가 없다. 선언으로 고친다(D-3).
+- **in_scope 가 바뀌었다**: `FieldConcept.kt`·`KonepsOpeningAxisFieldContracts.kt` 를 **뺐고**(D-3),
+  `procurement/.../DetailFetch.kt` · `adapters/.../requirement/`(신설 패키지) · `workflow/` ·
+  `app/` 범위를 넣었다.
 
 ## 하네스 레인 변경
 
