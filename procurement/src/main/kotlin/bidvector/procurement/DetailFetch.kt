@@ -375,11 +375,14 @@ fun decideQualificationFetch(
     restriction: IndustryRestrictionAxis,
 ): QualificationFetchDecision =
     when (restriction) {
-        IndustryRestrictionAxis.NotRestricted ->
+        IndustryRestrictionAxis.NotRestricted -> {
             QualificationFetchDecision.Skip(QualificationFetchSkipReason.NoRestriction)
+        }
 
         IndustryRestrictionAxis.NotCollected,
         IndustryRestrictionAxis.NoFlag,
         IndustryRestrictionAxis.Restricted,
-        -> QualificationFetchDecision.Fetch(noticeId)
+        -> {
+            QualificationFetchDecision.Fetch(noticeId)
+        }
     }
