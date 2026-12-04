@@ -2,6 +2,7 @@ package bidvector.workflow.freshness
 
 import bidvector.procurement.CollectionBranch
 import bidvector.procurement.CollectionCoveragePort
+import bidvector.procurement.RequiredSlots
 import bidvector.workflow.evaluation.UnjudgedQualificationAxis
 import bidvector.workflow.strategy.Clock
 import java.time.Instant
@@ -25,13 +26,26 @@ enum class NotificationEvaluationAbsence {
     RUN_LEDGER_ABSENT,
 }
 
-/** 갈래 하나의 신선도 — 날짜·시각은 성공 행이 없으면 `null` 이고 그때 판정이 `NEVER_COLLECTED` 다. */
+/**
+ * 갈래 하나의 신선도 — 날짜·시각은 성공 행이 없으면 `null` 이고 그때 판정이 `NEVER_COLLECTED` 다.
+ *
+ * [notJudgedReason] 은 **판정하지 않은 갈래에만** 있다(수정 r1). 그 짝을 `init` 이 요구하므로
+ * 「사유 없는 NOT_JUDGED」와 「판정했는데 사유가 붙은 줄」이 **값으로 서지 못한다** — 화면이
+ * 사유를 물어볼 자리가 비거나, 반대로 판정을 받은 갈래가 사유를 들고 오는 일이 없다.
+ */
 data class BranchFreshness(
     val branch: CollectionBranch,
     val coveredThrough: LocalDate?,
     val lastRunAt: Instant?,
     val verdict: CollectionFreshnessVerdict,
-)
+    val notJudgedReason: FreshnessJudgementAbsence?,
+) {
+    init {
+        require((verdict == CollectionFreshnessVerdict.NOT_JUDGED) == (notJudgedReason != null)) {
+            "판정하지 않음과 사유는 함께 선다: $branch 의 판정 $verdict · 사유 $notJudgedReason"
+        }
+    }
+}
 
 /**
  * 신선도 표면 하나의 결과(M17/17C D-2).
@@ -51,7 +65,8 @@ data class DataFreshness(
 /**
  * 신선도 읽기(M17/17C) — 쓰기가 0 이다.
  *
- * 문턱·지원 범위는 **해소된 값으로 받는다**(D-6A2b-23 — 해소는 조립에서 한 번이다). 여기서
+ * 문턱·지원 범위는 **해소된 값으로 받는다**(선례 D-6A2b-23 · `reports/evidence/m6/6a2b/scope.md` —
+ * 정책 해소는 조립에서 한 번이고 같은 인스턴스를 공유한다). 여기서
  * `resolve(LocalDate.now())` 를 다시 부르면 같은 기동 안에서 자정을 넘길 때 다른 정책 인스턴스를
  * 쥘 여지가 생긴다.
  *
@@ -66,8 +81,11 @@ class ReadDataFreshnessUseCase(
 ) {
     fun read(): DataFreshness {
         val today = LocalDate.ofInstant(clock.now(), COLLECTION_FRESHNESS_ZONE)
+        // 덮임의 바는 **지원 업종 수**다(수정 r1 · kimi HIGH ⅰ) — 한 업종만 성공한 날을 덮였다고
+        // 세면 화면이 반쪽 수집을 「최신」이라 말한다. 수를 여기서 다시 적지 않고 정책에서 받는다.
+        val required = RequiredSlots(supportedScope.businessDivisions.size)
         return DataFreshness(
-            branches = CollectionBranch.entries.map { branch -> freshnessOf(branch, today) },
+            branches = CollectionBranch.entries.map { branch -> freshnessOf(branch, today, required) },
             notificationEvaluationAbsence = NotificationEvaluationAbsence.RUN_LEDGER_ABSENT,
             supportedScope = supportedScope,
             judgedQualificationAxes = JudgedQualificationAxis.entries,
@@ -78,13 +96,16 @@ class ReadDataFreshnessUseCase(
     private fun freshnessOf(
         branch: CollectionBranch,
         today: LocalDate,
+        required: RequiredSlots,
     ): BranchFreshness {
-        val read = coverage.coverageOf(branch)
+        val read = coverage.coverageOf(branch, required)
+        val rule = freshnessPolicy.ruleFor(branch)
         return BranchFreshness(
             branch = branch,
             coveredThrough = read?.coveredThrough,
             lastRunAt = read?.lastRunAt,
-            verdict = collectionFreshnessOf(read?.coveredThrough, today, freshnessPolicy),
+            verdict = collectionFreshnessOf(read?.coveredThrough, today, rule),
+            notJudgedReason = (rule as? BranchFreshnessRule.NotJudged)?.reason,
         )
     }
 }

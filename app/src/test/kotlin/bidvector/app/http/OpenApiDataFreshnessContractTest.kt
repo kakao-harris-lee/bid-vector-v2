@@ -5,6 +5,7 @@ import bidvector.procurement.CollectionBranch
 import bidvector.workflow.evaluation.UnjudgedQualificationAxis
 import bidvector.workflow.freshness.AwardMethodScope
 import bidvector.workflow.freshness.CollectionFreshnessVerdict
+import bidvector.workflow.freshness.FreshnessJudgementAbsence
 import bidvector.workflow.freshness.JudgedQualificationAxis
 import bidvector.workflow.freshness.NotificationEvaluationAbsence
 import bidvector.workflow.suggestion.SUGGESTION_UNJUDGED_AXES
@@ -64,6 +65,27 @@ class OpenApiDataFreshnessContractTest {
 
         properties.keys shouldBe declaredFieldNames(BranchFreshnessResponse::class.java)
         required shouldBe setOf("branch", "verdict")
+    }
+
+    /**
+     * 판정하지 않는 갈래의 **사유 어휘**(수정 r1) — `null` 을 함께 싣는다. 선언과 실제로 나가는
+     * 값이 함께 서야 한다: 사유는 `NOT_JUDGED` 가 아닌 줄에서 `null` 로 나간다.
+     */
+    @Test
+    fun `판정 부재 사유 어휘가 구현 열거와 같고 null 을 함께 싣는다`() {
+        val item = branchItem()
+
+        @Suppress("UNCHECKED_CAST")
+        val properties = item["properties"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        val definition = properties["notJudgedReason"] as Map<String, Any?>
+
+        @Suppress("UNCHECKED_CAST")
+        val declared = definition["enum"] as List<String?>
+        definition["nullable"] shouldBe true
+        declared.filterNotNull() shouldBe FreshnessJudgementAbsence.entries.map { it.name }
+        declared.any { it == null } shouldBe true
     }
 
     @Test

@@ -1664,10 +1664,15 @@ export interface components {
                  */
                 lastRunAt?: string | null;
                 /**
-                 * @description FRESH(허용 지연 안) | STALE(마지막 덮인 날이 허용 지연을 넘김) | NEVER_COLLECTED(성공 수집 기록이 하나도 없다 — 날짜가 비는 것이 이 상태다)
+                 * @description FRESH(허용 지연 안) | STALE(마지막 덮인 날이 허용 지연을 넘김) | NEVER_COLLECTED(성공 수집 기록이 하나도 없다 — 날짜가 비는 것이 이 상태다) | NOT_JUDGED(날짜 지연으로 재지 않는 갈래 — 사유는 `notJudgedReason`)
                  * @enum {string}
                  */
-                verdict: "FRESH" | "STALE" | "NEVER_COLLECTED";
+                verdict: "FRESH" | "STALE" | "NEVER_COLLECTED" | "NOT_JUDGED";
+                /**
+                 * @description `verdict` 가 `NOT_JUDGED` 일 때의 사유이고 그때만 있다. MATURITY_CAMPAIGN(성숙 지연 캠페인 — 걷는 대상이 구조적으로 과거다. 그 갈래가 **돌았는가**는 날짜 축이 아니라 unit 실행 축이고 M17/17K 의 몫이다)
+                 * @enum {string|null}
+                 */
+                notJudgedReason?: "MATURITY_CAMPAIGN" | null;
             }[];
             /**
              * @description 알림을 만드는 평가 run 의 **계정별 시각이 없는 사유**. 그 run 은 영속 행을 남기지 않아 「평가했다」를 말할 원천이 없다 — 지어낸 시각을 싣지 않는다. 제안 목록의 계산 시각은 이 축이 아니다(`GET /api/suggestions` 의 `X-Computed-At`).

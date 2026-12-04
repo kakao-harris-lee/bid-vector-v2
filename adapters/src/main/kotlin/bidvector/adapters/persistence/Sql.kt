@@ -102,9 +102,14 @@ internal object Sql {
      */
     const val SELECT_COLLECTION_COVERAGE =
         """
-        SELECT max(reference_date) AS covered_through, max(finished_at) AS last_run_at
-        FROM collection_run
-        WHERE source_endpoint = ? AND NOT truncated
+        SELECT max(day.reference_date) AS covered_through, max(day.last_run_at) AS last_run_at
+        FROM (
+            SELECT reference_date, max(finished_at) AS last_run_at, count(*) AS succeeded_slots
+            FROM collection_run
+            WHERE source_endpoint = ? AND NOT truncated
+            GROUP BY reference_date
+        ) day
+        WHERE day.succeeded_slots >= ?
         """
 
     const val INSERT_NOTICE =

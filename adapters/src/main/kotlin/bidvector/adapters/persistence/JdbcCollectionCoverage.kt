@@ -3,6 +3,7 @@ package bidvector.adapters.persistence
 import bidvector.procurement.CollectionBranch
 import bidvector.procurement.CollectionCoverage
 import bidvector.procurement.CollectionCoveragePort
+import bidvector.procurement.RequiredSlots
 import javax.sql.DataSource
 
 /**
@@ -16,10 +17,16 @@ import javax.sql.DataSource
 class JdbcCollectionCoverage(
     private val dataSource: DataSource,
 ) : CollectionCoveragePort {
-    override fun coverageOf(branch: CollectionBranch): CollectionCoverage? =
+    override fun coverageOf(
+        branch: CollectionBranch,
+        required: RequiredSlots,
+    ): CollectionCoverage? =
         dataSource.connection.use { connection ->
             connection.prepareStatement(Sql.SELECT_COLLECTION_COVERAGE).use { statement ->
                 statement.setString(1, branch.endpoint.name)
+                // 덮임의 바(조회일마다 요구하는 성공 슬롯 수)는 **도메인이 준다** — 어댑터가 업종 수를
+                // 다시 세면 지원 범위 정책과 조용히 갈린다(이 층은 규칙을 이름으로 부르지 않는다).
+                statement.setInt(2, required.perReferenceDate)
                 statement.executeQuery().use { rs ->
                     // 집계 질의라 줄은 늘 하나다 — 없으면 이 문이 바뀌었다.
                     require(rs.next()) { "수집 덮임 집계가 한 줄도 내지 않았다: ${branch.name}" }

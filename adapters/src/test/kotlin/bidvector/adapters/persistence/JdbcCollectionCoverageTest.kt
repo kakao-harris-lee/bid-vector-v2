@@ -1,6 +1,7 @@
 package bidvector.adapters.persistence
 
 import bidvector.procurement.CollectionBranch
+import bidvector.procurement.RequiredSlots
 import bidvector.procurement.SourceEndpoint
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -10,11 +11,18 @@ import java.time.LocalDate
 
 private val DAY = LocalDate.of(2026, 12, 4)
 
+/** 업종이 하나인 조립 — 바를 뜻 있는 값으로 두되 아래 test 들의 축(잘림·건너뜀·갈래)과 섞지 않는다. */
+private val ONE_SLOT = RequiredSlots(1)
+
+/** 운영 처방의 업종 수(`--categories construction,service`) — 덮임의 바가 이 수다. */
+private val TWO_SLOTS = RequiredSlots(2)
+
 /**
  * `collection_run` 읽기(M17/17C D-1·D-4) — 그 표의 **첫 읽기 경로**다.
  *
- * 재는 것 넷: ⓐ 성공 행이 없으면 `null` ⓑ 잘린 슬롯은 덮임으로 세지 않는다 ⓒ 한도 소진·백오프
- * 건너뜀은 성공을 깨지 않는다 ⓓ 갈래가 `source_endpoint` 로 갈린다(남의 갈래를 세지 않는다).
+ * 재는 것 다섯: ⓐ 성공 행이 없으면 `null` ⓑ 잘린 슬롯은 덮임으로 세지 않는다 ⓒ 한도 소진·백오프
+ * 건너뜀은 성공을 깨지 않는다 ⓓ 갈래가 `source_endpoint` 로 갈린다(남의 갈래를 세지 않는다)
+ * ⓔ **조회일 하나가 덮였다고 세려면 성공 슬롯이 바만큼 있어야 한다**(수정 r1 — 반쪽 수집).
  */
 class JdbcCollectionCoverageTest : PersistenceTestSupport() {
     private fun coverage() = JdbcCollectionCoverage(dataSource())
@@ -58,14 +66,14 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
 
     @Test
     fun `성공 행이 없으면 덮임이 없다`() {
-        CollectionBranch.entries.forEach { branch -> coverage().coverageOf(branch) shouldBe null }
+        CollectionBranch.entries.forEach { branch -> coverage().coverageOf(branch, ONE_SLOT) shouldBe null }
     }
 
     @Test
     fun `잘린 슬롯은 그 조회일을 덮지 않는다`() {
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T04:10:00Z"), truncated = true)
 
-        coverage().coverageOf(CollectionBranch.NOTICE_LIST) shouldBe null
+        coverage().coverageOf(CollectionBranch.NOTICE_LIST, ONE_SLOT) shouldBe null
     }
 
     /** 건너뜀은 다음 run 에 다시 온다 — 그 조회일은 덮였다(D-4). */
@@ -74,7 +82,7 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
         val finishedAt = Instant.parse("2026-12-04T04:10:00Z")
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, finishedAt, quotaExceeded = 7, backoffSkipped = 3)
 
-        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST)
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, ONE_SLOT)
 
         read?.coveredThrough shouldBe DAY
         read?.lastRunAt shouldBe finishedAt
@@ -85,7 +93,7 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
     fun `받은 건수가 0 인 슬롯도 그 조회일을 덮는다`() {
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T04:10:00Z"), received = 0)
 
-        coverage().coverageOf(CollectionBranch.NOTICE_LIST)?.coveredThrough shouldBe DAY
+        coverage().coverageOf(CollectionBranch.NOTICE_LIST, ONE_SLOT)?.coveredThrough shouldBe DAY
     }
 
     /**
@@ -99,10 +107,54 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
         insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(6), oldRun)
         insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(40), recentRun)
 
-        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST)
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, ONE_SLOT)
 
         read?.coveredThrough shouldBe DAY.minusDays(6)
         read?.lastRunAt shouldBe recentRun
+    }
+
+    /**
+     * **조회일 하나는 업종 전부가 성공해야 덮인다**(수정 r1 · kimi HIGH ⅰ).
+     *
+     * 수집의 최소 단위는 조회일 × 업종이고 회계 한 줄이 그 단위로 남는데, `collection_run` 에는
+     * 업종을 가를 칸이 **없다**. 앞 판의 `max(reference_date)` 는 그래서 **한 업종만 성공한 날도**
+     * 덮였다고 셌다 — 공사는 받고 용역은 잘린 날에 화면이 「최신」이라고 말했다. 바를 올린 뒤에는
+     * 그 날이 덮임에서 빠지고 **마침 시각도 함께 빠진다**(둘은 같은 성공 집합의 집계다).
+     */
+    @Test
+    fun `업종 하나만 성공한 날은 덮임이 아니고 어제까지로 물러난다`() {
+        val yesterdayRun = Instant.parse("2026-12-03T04:10:00Z")
+        val todayRun = Instant.parse("2026-12-04T04:10:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(1), yesterdayRun)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(1), yesterdayRun.plusSeconds(60))
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, todayRun)
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY.minusDays(1)
+        read?.lastRunAt shouldBe yesterdayRun.plusSeconds(60)
+    }
+
+    @Test
+    fun `업종 전부가 성공한 날은 덮임이다`() {
+        val first = Instant.parse("2026-12-04T04:10:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, first)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, first.plusSeconds(120))
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY
+        read?.lastRunAt shouldBe first.plusSeconds(120)
+    }
+
+    /** 잘린 슬롯은 **계수에도** 들지 않는다 — 성공 집합 밖이라는 성질이 바 아래에서도 같다. */
+    @Test
+    fun `잘린 슬롯은 덮임의 계수를 채우지 않는다`() {
+        val at = Instant.parse("2026-12-04T04:10:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, at)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, at.plusSeconds(60), truncated = true)
+
+        coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS) shouldBe null
     }
 
     @Test
@@ -110,7 +162,7 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T04:10:00Z"))
         insertRun(SourceEndpoint.OPENING_AWARD_LIST, DAY, Instant.parse("2026-12-04T05:10:00Z"))
 
-        coverage().coverageOf(CollectionBranch.NOTICE_LIST)?.coveredThrough shouldBe DAY
-        coverage().coverageOf(CollectionBranch.OPENING_RESULT_LIST) shouldBe null
+        coverage().coverageOf(CollectionBranch.NOTICE_LIST, ONE_SLOT)?.coveredThrough shouldBe DAY
+        coverage().coverageOf(CollectionBranch.OPENING_RESULT_LIST, ONE_SLOT) shouldBe null
     }
 }
