@@ -40,6 +40,7 @@
 git restore --source=a0b4e50054ea76418342364fd841e016f007d726 --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/requirement \
   adapters/src/test/kotlin/bidvector/adapters/requirement \
+  adapters/src/main/kotlin/bidvector/adapters/retention/FieldConceptPiiAxis.kt \
   adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt \
   adapters/src/test/kotlin/bidvector/adapters/koneps/KonepsLicenseLimitDocumentSourceTest.kt \
   app/src/main/kotlin/bidvector/app/collection/RequirementCollectionCandidates.kt \
@@ -108,7 +109,7 @@ capability-map·회귀 장부·milestone·정책 장부·procurement·qualificat
 
 ### 실측 ①~⑥ (버릴 clone)
 
-**실측 HEAD: `e8c9279e5ed465835ec15f7448c4f12e0b8669f1`**(이 slice 의 마지막 산출물 커밋)
+**실측 HEAD: `2b08ae8c48bc04d66ef987ff81b235030cc52bc4`**(이 slice 의 마지막 산출물 커밋)
 
 | 걸음 | 결과 |
 |---|---|
@@ -116,7 +117,7 @@ capability-map·회귀 장부·milestone·정책 장부·procurement·qualificat
 | ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 base 의 조상이 **아니다** |
 | ⓒ `rev-list --merges <base>..HEAD` | **빈 출력** — 이 브랜치에 main 병합이 없다 |
 | ① 복원 명령 종료 코드 | **0** |
-| ② `git status --porcelain` D/M 수 | **D 19 · M 24 · 전체 43** — 인자는 **39** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <39 인자>` 가 낸다 |
+| ② `git status --porcelain` D/M 수 | **D 21 · M 25 · 전체 46** — 인자는 **40** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <40 인자>` 가 낸다 |
 | ③ `git diff <base> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `c9477228a511dc9df7563d1a85410666add6b3f9` = **base tree 와 같다**(바이트 동일). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 복원이 남긴 미추적 파일도 없다 |
 | ④⑤ 되돌린 트리의 compile · test | **이 라운드에 돌리지 않았다** — ③ 의 트리 동일성이 그 자리를 갈음한다. 되돌린 트리는 base `a0b4e5005…` 의 트리와 **바이트로 같고**, 그 커밋은 main 에 병합된 것이다. 갈음의 근거는 「HEAD 초록」이 아니라 **트리 해시 등식** 하나다(같은 트리에 같은 명령은 같은 답을 낸다). base 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
 | ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(= base 의 계수). `nohup` 없이 돌렸다 — `nohup` 아래에서는 같은 트리가 신호 단언에서 붉고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
@@ -126,6 +127,8 @@ capability-map·회귀 장부·milestone·정책 장부·procurement·qualificat
 - `OPEN-6F5-EXTRACTION-FILL` 이 17F 가 적은 문면으로 돌아간다(빠진 고리 넷 + 다섯째) — capability map
   의 그 행이 사라지고, 신설 OPEN 둘도 사라진다.
 - 요건 표는 **다시 영원히 빈다** — 쓰는 경로가 0 이므로 저장된 것만 읽는 게이트가 늘 `DataAbsent` 다.
+- **PII 축 분할이 base 의 열거로 돌아간다**(자유텍스트 제한 목록도 여섯에서 넷으로). 개념 셋이 함께
+  사라지므로 분할 등식은 복원 뒤에도 참이다 — 그 둘을 따로 되돌리면 그 게이트가 붉는다(한 묶음이다).
 - **비교 키의 collapse 가 되돌아온다**(D-5). 그것이 이 되돌림의 **유일한 거동 후퇴**이고 방향은
   「없는 자격을 `Eligible`」 쪽이다 — 요건 표가 함께 비므로 **소비자가 없어 발화하지 않는다**(그 수정이
   요건보다 먼저 서야 했던 이유와 같은 논거의 뒤집음).
