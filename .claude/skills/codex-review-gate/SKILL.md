@@ -73,7 +73,7 @@ worktree를 작업 루트로, 명령 재실행(테스트 등)을 위해 workspac
 ```bash
 CODEX_BIN=/home/deploy/.nvm/versions/node/v24.12.0/bin/codex   # 심판 바이너리 고정 — PATH 에 맡기지 않는다(2026-10-09 WSL 호스트로 갱신)
 CODEX_PIN="0.172.0"                   # 심판 버전 고정 — 바꾸려면 이 스킬을 고친다(2026-12-04 갱신, 아래 참고)
-CODEX_MODEL_PIN="gpt-5.5"             # 심판 모델 고정(운영자 결정 2026-09-17) — `~/.codex/config.toml` 의 model 에 맡기지 않는다
+CODEX_MODEL_PIN="gpt-6.2-astra"       # 심판 모델 고정(2026-12-04 갱신 — 앞 값 gpt-5.5 는 운영자 결정 2026-09-17, 아래 참고) — `~/.codex/config.toml` 의 model 에 맡기지 않는다
 "$CODEX_BIN" --version | grep -qF "$CODEX_PIN" || {
   echo "codex 버전 불일치: $("$CODEX_BIN" --version) ≠ $CODEX_PIN — preflight 미충족, 리뷰 중단"
   exit 1
@@ -143,6 +143,8 @@ strict structured output은 모든 property가 required여야 하므로, `line`�
 (다른 바이너리로 대체 실행하지 않는다). 업그레이드는 이 스킬의 핀 값을 고치는 명시적
 결정으로만 하고 하네스 변경 이력(`docs/harness/change-history.md`)에 남긴다. 기록용 버전 값의 출처는 여전히
 `codex.raw-output.txt` 머리글이지 기억이 아니다.
+
+**2026-12-04 갱신 — 모델 핀 `gpt-6.2-astra`.** 0.172.0 은 `gpt-5.5` 를 모델 턴 전에 거부한다(17I r1 preflight 실측: 「The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account」, exit 1 · 모델 목록 캐시에 그 이름이 없다). 새 값은 그날 운영자의 `~/.codex/config.toml` 의 `model` 과 같은 값이다 — 운영자가 고른 현행 기본을 **값으로 고정**한 것이고 config 를 따라가게 한 것이 아니다(여전히 `exec -c model=` 로 명시 전달한다). 운영자 지시 2026-12-04 「병렬로 codex, kimi 도 활용해」 아래 팀장이 옮겼고, 운영자가 다른 값을 정하면 그 값이 우선한다. 적용 대상 slice 는 선행 Codex 라운드 0 이다.
 
 **2026-12-04 갱신 — 핀 0.172.0(M17/17I·17D·17E·17M).** 같은 경로의 유일한 바이너리가 패키지 갱신으로 0.172.0 이 되어 0.162.1 로는 실행할 수 없다(`codex --version` 실측 2026-12-04). 근거는 앞 갱신들과 같다 — 핀 값으로 실행 불가 · 적용 대상 slice 는 선행 Codex 라운드 0 이라 라운드 도중 변경이 아니다. 운영자 지시 2026-12-04 「병렬로 codex, kimi 도 활용해」 아래 팀장이 값을 옮겼다(값 선택은 팀장의 것 — 설치본이 하나뿐이다). 이 판에서 `exec --help` 에 `-c`·`--disable`·`-s`·`--output-schema`·`-o` 가 그대로 있음을 확인했다. 첫 라운드의 preflight(무따옴표 `-c` 키 · `mcp list --json` 의 `enabled` 필드 · `--disable memories`)가 이 판에서 서는지는 그 라운드가 실측하고, 서지 않으면 리뷰를 멈추고 이 스킬을 고친다.
 
