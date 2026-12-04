@@ -26,7 +26,6 @@ import bidvector.workflow.evaluation.WatchSubjectPort
 import bidvector.workflow.notificationinbox.NotificationInboxPort
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyRepository
-import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -84,21 +83,6 @@ open class EvaluationWiring {
             LicenseEnforcement.RecordOnly,
             licenseShadowRecorder,
         )
-
-    /** 가려진 실제 판정의 기록 — 로그 한 줄이고 새 표가 없다(D-12). */
-    @Bean
-    open fun licenseShadowRecorder(): LicenseShadowRecorder =
-        LicenseShadowRecorder { account, noticeId, verdict ->
-            LoggerFactory
-                .getLogger(RecordingLicenseGate::class.java)
-                .info(
-                    "면허 판정 기록만(RecordOnly) account={} notice={}-{} verdict={}",
-                    account.value,
-                    noticeId.number.value,
-                    noticeId.round.value,
-                    verdict,
-                )
-        }
 
     /**
      * M7/7C ② — 자격 판정 **봉투**를 내는 포트. [licenseGatePort] 와 같은 세 입력(요건 저장소·
