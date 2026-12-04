@@ -12,7 +12,15 @@ import java.io.StringWriter
 internal sealed interface JsonValue {
     data class JsonObject(
         val fields: Map<String, JsonValue>,
-        /** 공백·키 순서·escape 형태를 포함한 객체 원문. */
+        /**
+         * 공백·키 순서·escape 형태를 포함한 객체 원문.
+         *
+         * **재직렬화가 아니라 원문 절삭이어야 한다**(`F-7` 3B 몫 · 운영자 결정 2026-09-08 (a) —
+         * PR #230 cr-kotlin r1 M-3 이 이 표지가 지워진 것을 지적했다). 이 값이 관측 키 유도의
+         * 재료이므로, `render()` 로 다시 지으면 **같은 응답이 판마다 다른 키를 낳는다**(키 순서나
+         * escape 꼴을 바꾸는 라이브러리 변경 하나로 충분하다). 그래서 파서는 토큰 위치로 입력을
+         * 잘라 담는다.
+         */
         val sourceText: String,
     ) : JsonValue {
         fun member(name: String): JsonValue? = fields[name]
@@ -194,6 +202,11 @@ private fun JsonParser.readJsonObject(
 
             JsonToken.FIELD_NAME -> {
                 val key = currentName()
+                // **중복 키는 마지막이 이긴다 — 우연이 아니다**(`L-5` · PR #230 cr-kotlin r1 M-3 이
+                // 이 표지가 지워진 것을 지적했다). 같은 키가 두 번 오는 응답에서 `resultCode` 의
+                // 마지막 값이 이기는 것이 fail-safe 쪽이다(상류가 뒤에 오류 코드를 덧붙이는 꼴을
+                // 봤다). `LinkedHashMap` 의 대입이 그 규칙이고, 바꾸려면 그 결정을 먼저 뒤집어야
+                // 한다 — 지금 이 불변식을 잠그는 test 는 없다.
                 fields[key] = readJson(source, maxDepth, depth)
             }
 
@@ -218,6 +231,12 @@ private fun JsonParser.readJsonArray(
     }
 }
 
+// **이 상한이 막는 것은 정책 위반이 아니라 `StackOverflowError` 다**(`M-4` · PR #230 cr-kotlin r1
+// M-3 이 이 표지가 지워진 것을 지적했다). 읽기가 재귀라서 깊은 입력은 상한이 없으면 스택을
+// 넘기고, 그것은 `JsonParseException` 이 아니라 `Error` 이므로 fail-closed 접기를 지나친다.
+// 그래서 정책값은 작아야 하고(`PAYLOAD_MAX_DEPTH=8` 등) Jackson 자신의 중첩 상한(기본 1000)에
+// 닿기 전에 여기서 걸려야 한다 — 정책값이 1000 을 넘으면 메시지가 Jackson 쪽으로 넘어간다
+// (PR #230 cr-kotlin r1 L-6).
 private fun checkDepth(
     depth: Int,
     maxDepth: Int,
