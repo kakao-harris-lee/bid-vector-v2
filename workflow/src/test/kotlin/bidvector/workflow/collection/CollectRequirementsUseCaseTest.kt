@@ -1,8 +1,10 @@
 package bidvector.workflow.collection
 
+import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.TruncationCause
 import bidvector.qualification.LicenseName
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.LmtSno
@@ -149,13 +151,88 @@ class CollectRequirementsUseCaseTest {
         val report =
             runOf(
                 pages = listOf(listOf(candidate(1))),
-                source = ScriptedRequirementSource(mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable)),
+                source = ScriptedRequirementSource(mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(null))),
                 store = store,
             )
 
         store.saved shouldBe emptyMap()
         report.sourceUnavailable shouldBe 1
         report.fetched shouldBe 1
+    }
+
+    @Test
+    fun `쿼터 소진은 첫 응답에서 멈춘다 — 남은 후보를 부르지 않는다`() {
+        val source =
+            ScriptedRequirementSource(
+                mapOf(
+                    notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.QuotaExhausted),
+                ),
+            )
+
+        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+
+        // 쿼터는 **원천의 거절**이다 — 다음 후보도 같은 답을 받는다. 계속 걸으면 승인 호출만 태운다.
+        source.calls shouldBe listOf(notice(1))
+        report.halted shouldBe RequirementCollectionHalt.SourceRejected(TruncationCause.QuotaExhausted)
+    }
+
+    @Test
+    fun `자격 차단도 같은 자리에서 멈춘다`() {
+        val source =
+            ScriptedRequirementSource(
+                mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.AccessBlocked)),
+            )
+
+        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+
+        source.calls shouldBe listOf(notice(1))
+        report.halted shouldBe RequirementCollectionHalt.SourceRejected(TruncationCause.AccessBlocked)
+    }
+
+    @Test
+    fun `전송 실패는 그 공고만 접고 다음 후보로 간다 — 멈춤 표가 넓지 않다`() {
+        val source =
+            ScriptedRequirementSource(
+                mapOf(notice(1) to RequirementFetchOutcome.SourceUnavailable(TruncationCause.TransportFailure)),
+            )
+
+        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+
+        source.calls shouldBe listOf(notice(1), notice(2))
+        report.halted shouldBe null
+        report.sourceUnavailable shouldBe 1
+    }
+
+    @Test
+    fun `승인 상한이 막으면 그 한도를 싣고 멈춘다`() {
+        val limit = BudgetLimit.DAILY
+        val source =
+            ScriptedRequirementSource(
+                mapOf(
+                    notice(1) to
+                        RequirementFetchOutcome.SourceUnavailable(TruncationCause.BudgetExhausted(limit)),
+                ),
+            )
+
+        val report = runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source)
+
+        source.calls shouldBe listOf(notice(1))
+        report.halted shouldBe RequirementCollectionHalt.Budget(limit)
+    }
+
+    @Test
+    fun `응답이 다른 공고의 것이면 적지 않고 멈춘다`() {
+        val store = InMemoryRequirementStore()
+        val source =
+            ScriptedRequirementSource(mapOf(notice(1) to RequirementFetchOutcome.ResponseMismatched))
+
+        val report =
+            runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source, store = store)
+
+        store.saved shouldBe emptyMap()
+        source.calls shouldBe listOf(notice(1))
+        report.mismatched shouldBe 1
+        report.halted shouldBe RequirementCollectionHalt.ResponseMismatch
     }
 
     @Test

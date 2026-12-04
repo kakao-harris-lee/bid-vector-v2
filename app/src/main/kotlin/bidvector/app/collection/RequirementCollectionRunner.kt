@@ -2,6 +2,7 @@ package bidvector.app.collection
 
 import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.workflow.collection.CollectRequirementsUseCase
+import bidvector.workflow.collection.RequirementCollectionHalt
 import bidvector.workflow.collection.RequirementCollectionReport
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
@@ -67,19 +68,34 @@ internal fun requirementFinishLine(
         "fetched=${report.fetched} unavailable=${report.sourceUnavailable} " +
         "collected=${report.noticesAnswered} parsedRows=${report.parsedRows} " +
         "unparsableRows=${report.unparsableRows} unrepresentable=${report.unrepresentable} " +
+        "mismatched=${report.mismatched} halted=${haltToken(report.halted)} " +
         "budgetExhausted=${report.budgetExhausted} exit=${exitCode.value}"
 
 /**
- * **0 은 창을 끝까지 걸었고 모든 호출이 답했을 때만이다.** 예산이 떨어졌거나 답하지 못한 호출이
- * 있으면 남은 일이 있다 — 그 run 을 0 으로 내면 runbook 의 「0 = 다음 조각」이 운영자를 넘기고,
- * 채우지 못한 공고는 사람이 다시 지목하지 않으면 영영 비어 있다(형제 낙찰 갈래와 같은 논거).
+ * run 의 **멈춤 사유** 토큰 — 닫힌 어휘다(`toString()` 금지, 형제 절단 사유 줄과 같은 논거:
+ * 타입 이름을 영속 값으로 쓰면 이름을 바꾼 날 앞 실행의 줄을 읽지 못한다). 소진 `when` 이라
+ * 사유가 늘면 컴파일이 이 자리를 가리킨다.
+ */
+private fun haltToken(halt: RequirementCollectionHalt?): String =
+    when (halt) {
+        null -> "NONE"
+        is RequirementCollectionHalt.Budget -> "BUDGET"
+        is RequirementCollectionHalt.SourceRejected -> "SOURCE_REJECTED"
+        RequirementCollectionHalt.ResponseMismatch -> "RESPONSE_MISMATCH"
+    }
+
+/**
+ * **0 은 후보를 끝까지 걸었고 모든 호출이 답했고 받은 것을 전부 적었을 때만이다.** 남은 일이 있는
+ * run 을 0 으로 내면 runbook 의 「0 = 다음 조각」이 운영자를 넘기고, 채우지 못한 공고는 사람이 다시
+ * 지목하지 않으면 영영 비어 있다(형제 낙찰 갈래와 같은 논거).
  *
- * **표현 불가(`unrepresentable`)는 미완이 아니다** — 재실행이 같은 응답을 받으므로 풀리지 않는다.
- * 그 축은 종료 코드가 아니라 마침 줄의 계수와 runbook §19.6 의 판독이 든다.
+ * **표현 불가·응답 불일치·멈춤도 2 다**(수정 라운드 1 — Codex r1 high · vr r1 F-3). 앞 판은 그 셋을
+ * 0 으로 냈다: 「재실행이 같은 응답을 받으므로 미완이 아니다」는 **복구 가능성**의 축이고 종료 코드가
+ * 말해야 하는 것은 **그 run 이 후보 전부를 끝냈는가**다. 둘을 섞으면 행을 잃은 run 과 멀쩡한 run 이
+ * 운영자에게 같은 값으로 보인다. 어느 쪽인지는 마침 줄의 계수가 말한다(runbook §19.6 의 판독식).
  */
 internal fun requirementExitCodeOf(report: RequirementCollectionReport): CollectionExitCode =
-    if (!report.budgetExhausted && report.sourceUnavailable == 0) {
-        CollectionExitCode.COMPLETE
-    } else {
-        CollectionExitCode.INCOMPLETE
-    }
+    if (report.completedEverything()) CollectionExitCode.COMPLETE else CollectionExitCode.INCOMPLETE
+
+private fun RequirementCollectionReport.completedEverything(): Boolean =
+    !budgetExhausted && sourceUnavailable == 0 && unrepresentable == 0 && mismatched == 0 && halted == null

@@ -1,8 +1,10 @@
 package bidvector.workflow.collection
 
+import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.QualificationFetchDecision
+import bidvector.procurement.TruncationCause
 import bidvector.procurement.decideQualificationFetch
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
@@ -50,8 +52,45 @@ sealed interface RequirementFetchOutcome {
         }
     }
 
-    /** 전송·쿼터·게이트웨이 결말 — 적지 않는다. 다음 run 이 같은 후보를 다시 집는다. */
-    data object SourceUnavailable : RequirementFetchOutcome
+    /**
+     * 전송·쿼터·게이트웨이 결말 — 적지 않는다. 다음 run 이 같은 후보를 다시 집는다.
+     *
+     * [cause] 는 원천 회계의 절단 사유다(없으면 `null` — 사유 없는 짧은 읽기). **사유를 나르는 것이
+     * 이 칸의 일이다**: 쿼터 소진·자격 차단은 다음 후보도 같은 답을 받으므로(원천의 거절이지 이 공고의
+     * 사실이 아니다) 순회를 멈춰야 하고, 전송 실패는 그 공고만 접고 다음으로 간다. 그 갈림을 형제
+     * 갈래(공고·개찰·낙찰)와 **같은 표**가 낸다.
+     */
+    data class SourceUnavailable(
+        val cause: TruncationCause?,
+    ) : RequirementFetchOutcome
+
+    /**
+     * 원천이 **다른 공고·차수**의 행을 실어 왔다 — 적지 않고 순회를 **멈춘다**. 요청한 키로 적으면
+     * 정정 전 요건이 정정 후 공고에 붙고, 그 공고는 이어 돌기에서 빠져 다시 조회되지 않는다. 멈추는
+     * 이유는 자격 차단과 같다: 오퍼레이션이 요청한 키를 무시한다면 **다음 후보도 같은 답**이고, 그대로
+     * 걸으면 승인 호출만 태운다.
+     */
+    data object ResponseMismatched : RequirementFetchOutcome
+}
+
+/**
+ * run 이 **멈춘 사실** — 형제 갈래의 `AwardCollectionHalt`·`OpeningCollectionHalt` 와 같은 축이다.
+ * 셋을 가르는 이유는 운영자의 다음 행동이 다르기 때문이다(예산은 상한 조정 · 원천 거절은 기다림·자격
+ * 수정 · 응답 불일치는 오퍼레이션 계약 확인).
+ */
+sealed interface RequirementCollectionHalt {
+    /** 승인 상한이 막았다. */
+    data class Budget(
+        val limit: BudgetLimit,
+    ) : RequirementCollectionHalt
+
+    /** 원천이 거절했다(쿼터 소진 · 자격 차단). */
+    data class SourceRejected(
+        val cause: TruncationCause,
+    ) : RequirementCollectionHalt
+
+    /** 응답이 요청한 공고·차수의 것이 아니었다. */
+    data object ResponseMismatch : RequirementCollectionHalt
 }
 
 /**
@@ -90,7 +129,11 @@ data class RequirementCollectionReport(
     val parsedRows: Int,
     val unparsableRows: Int,
     val unrepresentable: Int,
+    /** 응답이 **요청한 공고의 것이 아니었던** 공고 수 — 적히지 않았고 다음 run 의 후보로 남는다. */
+    val mismatched: Int,
     val budgetExhausted: Boolean,
+    /** run 이 멈췄다면 그 사유 — 마침 줄과 종료 코드가 이 칸을 읽는다. */
+    val halted: RequirementCollectionHalt?,
 )
 
 /**
@@ -121,6 +164,10 @@ class CollectRequirementsUseCase(
                 // 하나로 족하다(운영자의 다음 행동은 「다음 run 을 돌린다」 하나다).
                 if (tally.budgetLeft == 0) return tally.exhausted()
                 tally = visit(candidate, tally)
+                // **원천이 거절했으면 그 자리에서 멈춘다** — 다음 후보도 같은 답을 받는다(아래
+                // `haltOf`). 계속 걸으면 승인 상한만 태우고 run 은 `halted == null` 로 끝나 그
+                // 소진이 보이지도 않는다(형제 개찰 갈래가 그 사고를 겪었다).
+                if (tally.halt != null) return tally.report()
             }
         }
         return tally.report()
@@ -142,8 +189,12 @@ class CollectRequirementsUseCase(
         tally: Tally,
     ): Tally =
         when (val outcome = source.collect(decision)) {
-            RequirementFetchOutcome.SourceUnavailable -> {
-                tally.unavailable()
+            is RequirementFetchOutcome.SourceUnavailable -> {
+                haltOf(outcome.cause)?.let { tally.unavailable().halted(it) } ?: tally.unavailable()
+            }
+
+            RequirementFetchOutcome.ResponseMismatched -> {
+                tally.mismatched().halted(RequirementCollectionHalt.ResponseMismatch)
             }
 
             is RequirementFetchOutcome.Answered -> {
@@ -152,6 +203,21 @@ class CollectRequirementsUseCase(
             }
         }
 }
+
+/**
+ * 절단 사유 → **이 run 의 멈춤**. 표는 **형제 개찰 갈래의 그 표**다(`TruncationCause?.openingDirective()`
+ * — 같은 모듈·같은 패키지의 `internal`). 사본을 만들지 않는 이유가 그 표의 KDoc 에 적혀 있다: 사유가
+ * 늘면 컴파일이 **한 자리**를 가리켜야 하고, 두 자리면 둘이 갈린다. 이름이 개찰 쪽인 것은 그 함수의
+ * 다른 두 소비 자리가 이 slice 의 in_scope 밖이라 고치지 않은 대가다(이름 바꾸기는 그 slice 의 몫).
+ *
+ * `null` = 멈추지 않는다(이 공고의 사실이거나 전송 실패 — 다음 후보로 간다).
+ */
+private fun haltOf(cause: TruncationCause?): RequirementCollectionHalt? =
+    when (val directive = cause.openingDirective()) {
+        is OpeningWalkDirective.HaltBudget -> RequirementCollectionHalt.Budget(directive.limit)
+        is OpeningWalkDirective.HaltSource -> RequirementCollectionHalt.SourceRejected(directive.cause)
+        OpeningWalkDirective.Continue -> null
+    }
 
 /**
  * 계수의 **값 표현** — `var` 열한 개를 쓰지 않는 이유는 순회 몸통이 한 칸을 올리고 다른 칸을 잊는 자리를
@@ -169,6 +235,8 @@ private data class Tally(
     val parsedRows: Int = 0,
     val unparsableRows: Int = 0,
     val unrepresentable: Int = 0,
+    val mismatched: Int = 0,
+    val halt: RequirementCollectionHalt? = null,
 ) {
     val budgetLeft: Int get() = budget - fetched
 
@@ -179,6 +247,10 @@ private data class Tally(
     fun skipped(): Tally = copy(skipped = skipped + 1)
 
     fun unavailable(): Tally = copy(fetched = fetched + 1, unavailable = unavailable + 1)
+
+    fun mismatched(): Tally = copy(fetched = fetched + 1, mismatched = mismatched + 1)
+
+    fun halted(halt: RequirementCollectionHalt): Tally = copy(halt = halt)
 
     fun answered(collection: RequirementCollection): Tally =
         when (collection) {
@@ -220,6 +292,8 @@ private data class Tally(
             parsedRows = parsedRows,
             unparsableRows = unparsableRows,
             unrepresentable = unrepresentable,
+            mismatched = mismatched,
             budgetExhausted = budgetExhausted,
+            halted = halt,
         )
 }
