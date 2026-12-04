@@ -9,13 +9,14 @@ in_scope:
   # ── 마이그레이션 (되돌리기 어려운 경로) ────────────────────────────────────
   - adapters/src/main/resources/db/migration/V32__evaluation_snapshot.sql
   # ── 도메인·workflow ───────────────────────────────────────────────────────
-  - bidding/src/main/kotlin/bidvector/bidding/BidDraft.kt            # 초안에 메모 축
+  - bidding/src/main/kotlin/bidvector/bidding/                       # ④ 투찰 여력 술어(D-17D-17). 메모 축은 없다(D-17D-15)
   - bidding/src/test/kotlin/bidvector/bidding/
   - workflow/src/main/kotlin/bidvector/workflow/evaluation/          # EvaluationSnapshot · 포트 · 자격 투영
   - workflow/src/main/kotlin/bidvector/workflow/bidding/             # 초안 메모 · 진행 중 건수 use case
   - workflow/src/test/kotlin/bidvector/workflow/
   # ── adapters ──────────────────────────────────────────────────────────────
-  - adapters/src/main/kotlin/bidvector/adapters/evaluation/           # 스냅샷 저장소
+  - adapters/src/main/kotlin/bidvector/adapters/evaluationsnapshot/   # 스냅샷 저장소(신설 패키지, D-17D-16)
+  - adapters/src/test/kotlin/bidvector/adapters/evaluationsnapshot/
   - adapters/src/main/kotlin/bidvector/adapters/bidding/              # 초안·기록 읽기 · 건수 집계
   - adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt
   - adapters/src/main/kotlin/bidvector/adapters/retention/RetentionTableRegistry.kt
@@ -368,3 +369,83 @@ V13 과 **같은 꼴**(원소 비어 있지 않음 + 짝 CHECK)을 쓰고, 이 �
 이 slice 가 V32 를 쓴다. `migrationOrderGate` 의 등식이 결번을 위반으로 보므로 17E 의 자리는
 V33 이고, 그 사이에 다른 레인이 끼면 양쪽이 같은 번호를 쓴다. 착수 실측(병행 레인 11개 전부
 마이그레이션 변경 0)과 함께 이 전제를 적어 둔다 — PR 직전에 D-6A1-12 정의대로 재확인한다.
+
+## 계약 갱신 ② — 구현 중 실측이 뒤집은 전제와 신설 파일 (2026-12-04)
+
+### D-17D-15 ② 의 「메모」는 **초안이 아니라 기록**이다 — `bid_draft` 에 메모 칸을 더하지 않는다
+
+설계 노트는 마일스톤의 「초안 금액·과세 구분·**메모**」를 읽고 `bid_draft` 에 메모 열을 더하기로
+했다. 실측하니 전제가 어긋난다.
+
+- `BidSubmission.memo`(`bidding/.../BidSubmission.kt`)와 `bid_record.memo`(V21)가 **이미 있다**.
+- `BidDraft` 에는 메모 축이 없고 V21 의 `bid_draft` 에도 그 열이 없다.
+- 메모를 적는 화면 행위는 **제출 기록**이다(초안은 「담아 둔 금액」이고 진술이 아니다).
+
+그래서 ② 는 **초안의 금액·basis + 기록의 메모·추첨번호·증빙 참조**를 읽는 표면 둘로 선다
+(`readBidCaseDraft` · `readBidCaseRecord`). `ALTER TABLE bid_draft ADD COLUMN memo` 는 V32 에서
+**빠졌다** — 더하면 같은 사실이 두 표에 살고, 어느 쪽이 화면의 정본인지가 생긴다. `BidDraft.kt`
+는 이 slice 가 **건드리지 않는다**(in_scope 의 그 행은 미사용으로 남는다 — 지우지 않고 사유를
+여기 적는다).
+
+### D-17D-16 어댑터 패키지를 **새로 만든다** — `adapters.evaluationsnapshot`
+
+in_scope 는 스냅샷 저장소를 `adapters/.../evaluation/` 에 두기로 적었다. 그 패키지의 허용 뿌리
+(`source.scoped-allowed-roots.bidvector.adapters.evaluation`)에 `workflow.evaluation` 은 있지만
+**`adapters.persistence` 와 `qualification`·`decision` 이 없다** — 스냅샷 저장소는 `ConnectionSource`
+(persistence)와 자격·판정 타입을 함께 본다. 기존 뿌리를 넓히면 **평가 어댑터 전체**가 persistence
+를 보게 된다(그 패키지에는 공고 조회·후보 스캔·감시 입력이 함께 산다).
+
+그래서 `bidvector.adapters.evaluationsnapshot` 을 신설하고 `source.scoped-packages` 에 등재한 뒤
+자기 뿌리를 따로 적는다. **등재하지 않는 것이 게이트 우회**임을 그 자리에 주석으로 적었다.
+
+in_scope 에 다음 둘을 더한다.
+- `adapters/src/main/kotlin/bidvector/adapters/evaluationsnapshot/`
+- `adapters/src/test/kotlin/bidvector/adapters/evaluationsnapshot/`
+
+### D-17D-17 ④ 의 분류는 **도메인 술어**다 — 정책 값이 아니다
+
+리뷰 §7.5 는 거동만 적는다(「서버가 제안한 값을 보여 주고 사용자가 확인·수정하게 한다」) —
+**어느 상태가 진행 중인가**는 적지 않는다. 그래서 그 집합은 이 slice 의 결정이다.
+
+차지하는 다섯: `BID_PLANNED` · `BID_RECORDED` · `AWAITING_OPENING` ·
+`OPENED_PROVISIONAL_FIRST` · `UNDER_QUALIFICATION_REVIEW`(투찰에 들어갔고 결과가 확정되지 않았다).
+차지하지 않는 아홉 중 둘은 사유가 따로다 — `PRICE_RECEIVED` 는 **아직 내겠다는 뜻이 아니고**,
+`OPENED_OUT_OF_RANK` 는 적격심사로 올라갈 길이 없어 **사실상 확정**이다.
+
+`EffectiveDatedPolicy` 로 두지 **않는다**: 이 분류 뒤에는 시행일을 가진 운영자 결정이 없고 상태
+기계의 뜻에서 따라온다(`biddableStatuses()` 와 같은 성질). 날짜 축을 가진 결정이 생기는 날 그
+slice 가 정책 해소로 바꾼다. 형태는 **소진 `when`** 이다(기본값 `false` 인 집합으로 적으면 새
+상태가 조용히 「진행 중 아님」으로 들어간다) + 양쪽 집합 열거 test.
+
+in_scope 에 `bidding/src/main/kotlin/bidvector/bidding/` 을 더한다(앞 판은 `BidDraft.kt` 한 파일만
+적었다).
+
+### D-17D-18 그룹 칸에는 형식 CHECK 를 **걸지 않는다** — D-17D-12 의 마지막 문장을 정정한다
+
+D-17D-12 는 `license_groups_satisfied`·`…_missing` 을 「형식 CHECK 로 닫는다」고 적었다. 실측하니
+`LmtGrpNo(value: String)` 에 **형식 `require` 가 없다** — 원천(`notice_requirement_row.lmt_grp_no`)
+도 임의 문자열이다. 접두사 형식을 강제하면 평가가 받아들인 그룹 번호(예: 공백·한글)를 표가 거부
+하고, 그 거부가 R-3 아래에서 조용히 `NOT_RECORDED` 가 된다 — D-17D-12 가 열린 어휘에 상한을
+걸지 않기로 한 것과 **같은 사유**다.
+
+그래서 두 칸은 `TEXT[] NOT NULL` 이고 CHECK 가 없다. 「묶이지 않음」과 번호 그룹의 구별은 어댑터
+codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("UNGROUPED")` 가 표현 가능해서
+접두사 없이는 두 값이 한 낱말이 된다. 그 충돌을 `EvaluationSnapshotCodecTest` 가 잠근다.
+
+### 신설 public 표면 전수 (값 획득 축 표 갱신)
+
+| 표면 | 축 | 주체 | 값을 고를 수 있나 |
+|---|---|---|---|
+| `GET /api/bid-price-requests?noticeNumber=&noticeRound=` | 복원 | 세션 계정 | 공고 키만. 응답은 **얼린 행** |
+| `GET /api/bid-price-requests/active-bids-suggestion` | 제안 계수 | 세션 계정 | 없음(입력 0) |
+| `GET /api/bid-cases/{caseId}/draft` | 초안 되읽기 | 세션 계정 | 건 id 만 |
+| `GET /api/bid-cases/{caseId}/record` | 기록 되읽기 | 세션 계정 | 건 id 만 |
+| `GET /api/notices/one?noticeNumber=&noticeRound=` | 공고 단건 | 인증(계정 축 없음) | 공고 키만 |
+| 응답 칸 `snapshotRecordState`·`snapshotNotRecordedReason` | 적재 결과 | — | 서버가 정한다 |
+| 오류 코드 `EVALUATION_SNAPSHOT_NOT_FOUND` | 404 사유 | — | 서버가 정한다 |
+| `BidWorksheetReadPort`(workflow) | 포트 | 계정 첫 인자 | — |
+| `EvaluationSnapshotStorePort`(workflow) | 포트 | 계정 첫 인자 | — |
+| `BidStateTag.occupiesBidCapacity`(bidding) | 도메인 술어 | — | — |
+
+`GET /api/notices/one` 만 계정 축이 없다 — 공고는 공공 사실이고 검색(`/api/notices`)이 이미 같은
+성질이다. 그래서 `AccountScopedRoutes.ROOTS` 에 들지 않는다.
