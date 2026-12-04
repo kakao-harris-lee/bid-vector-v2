@@ -34,6 +34,8 @@ in_scope:
   - web/src/api/
   - web/src/screens/
   - web/e2e/
+  - web/e2e/harness/fixtures/notice-list.json   # 완료 조건 4 여정의 자기 공고(개정 ③)
+  - web/config/journey-specs.txt                # 여정 등록부 — 등식이라 신설 spec 은 여기도
   # ── 장부·등재 ─────────────────────────────────────────────────────────────
   - config/quality/gate-tests.properties
   - config/quality/architecture-policy.properties
@@ -449,3 +451,55 @@ codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("
 
 `GET /api/notices/one` 만 계정 축이 없다 — 공고는 공공 사실이고 검색(`/api/notices`)이 이미 같은
 성질이다. 그래서 `AccountScopedRoutes.ROOTS` 에 들지 않는다.
+
+---
+
+## 계약 개정 ③ (걸음 2 구현 중 실측 — 2026-12-04)
+
+### D-17D-19 요청 본문의 **알려지지 않은 키는 400 이 아니라 무시**다 — 우회 5 의 차단면 정정
+
+설계 제안의 우회 표는 우회 5(요청이 스냅샷 값을 실어 와 「그때 이랬다」를 지어냄)의 차단면을
+「쓰기 표면이 없다 + 요청 DTO 에 자리 없음 + **알 수 없는 키 400**」으로 적었다. 실측하니 셋째가
+없다: 투찰가 요청 본문은 `JsonNode` 로 받고 **읽는 키만 읽는다**(`parseBidPriceNoticeId` ·
+`parseCurrentActiveBids`). 알려지지 않은 키는 거부되지 않고 **그냥 지나간다**. 초안 요청 쪽의
+「알려진 키 밖은 400」(결정 ③, `BidCaseEndpointTest`)과 **다른 경로**인데 그 성질을 옮겨 적었다.
+
+지어낼 수 없는 방어를 계약에 주장하지 않는다. 실제 차단면은 **값이 스냅샷에 닿는 길이 없다**다:
+스냅샷을 짓는 함수는 서버의 run·evaluation·선언 건수·적재 시각만 받고, 본문에서 오는 것은 공고
+키와 선언 건수뿐이다(둘 다 운영자가 정하는 것이 설계다). 그래서 잠금을 **거동으로** 둔다 —
+스냅샷 어휘를 담은 본문과 깨끗한 본문이 **같은 응답**을 낸다(`BidWorksheetRestoreEndpointTest`
+의 「요청 본문에 스냅샷 어휘를 실어도 적힌 스냅샷이 달라지지 않는다」). 본문 키 전수를 400 으로
+닫는 것은 이 slice 의 범위가 아니다(투찰가 요청의 기존 거동을 바꾸는 일이고, 그 변경은 모든
+클라이언트에 닿는다) — `OPEN-17D-UNKNOWN-KEY-POLICY` 로 넘긴다.
+
+### D-17D-20 되살림은 **effect 가 아니라 순함수 합성**이다
+
+화면이 서버 값을 `useState` + `useEffect` 로 밀어 넣는 꼴은 세 가지를 만든다 — ① 늦게 도착한
+읽기가 이미 적은 값을 덮는 순서 의존 ② 그것을 막는 「한 번만」 표식(ref) ③ 렌더 연쇄
+(`react-hooks/set-state-in-effect` 가 실제로 붉었다). 그래서 편집본을 `null` 로 두고 **손대지
+않은 동안만** 되살림이 보이게 합성한다(`activeBidsEdit ?? 제안값`, `formEdit ?? restoredBidForm(…)`,
+`askPrice.data ?? restored.data`). 귀결: 되살림 자리에 effect 가 **하나도 없다**.
+
+### D-17D-21 「초안을 되읽지 못한다」 문면은 **「담아 둔 초안이 없다」**로 바뀐다
+
+앞 판(M17/17A D-2)의 글자는 되읽는 표면이 **없다**는 사실을 말했고, 그 술어는 투찰가 응답의
+부재(`price === null`)로 근사했다. 이 slice 가 그 표면을 들이므로 둘 다 바뀐다 — 술어는 **초안
+조회의 답**(`draft.data === null`)이고 문면은 「담아 둔 초안이 없습니다 — 금액을 직접 입력해
+주십시오」다. 같은 자리의 test 는 지우지 않고 **주장을 옮겼고**, 있는 초안에서 그 문면이 서지
+않는 것을 음성 대조로 더했다.
+
+### 신설 파일 ↔ in_scope 대조 (수정 라운드 사각 점검)
+
+| 신설 파일 | in_scope 행 |
+|---|---|
+| `app/src/test/kotlin/bidvector/app/http/BidWorksheetRestoreEndpointTest.kt` | `app/src/test/kotlin/bidvector/app/` |
+| `web/e2e/journey/worksheet-resume.spec.ts` | `web/e2e/` |
+| `bidding/src/main/kotlin/bidvector/bidding/ActiveBidCapacity.kt` | `bidding/src/main/kotlin/bidvector/bidding/` |
+| `bidding/src/test/kotlin/bidvector/bidding/ActiveBidCapacityTest.kt` | `bidding/src/test/kotlin/bidvector/bidding/` |
+| `adapters/src/{main,test}/.../evaluationsnapshot/**` | 같은 두 행(개정 ②) |
+| `app/src/main/kotlin/bidvector/app/http/{BidWorksheetRead,BidPriceRestore,SingleNotice}Controller.kt` | `app/src/main/kotlin/bidvector/app/http/` |
+| `app/src/main/kotlin/bidvector/app/wiring/{BidWorksheetQuery,SingleNoticeQuery}.kt` | `app/src/main/kotlin/bidvector/app/wiring/` |
+| `web/e2e/harness/fixtures/notice-list.json` 의 여섯째 공고 | **`web/e2e/` 밖이다** — 아래 한 줄을 in_scope 에 더한다 |
+
+`web/e2e/harness/fixtures/notice-list.json` 을 in_scope 에 더한다: 완료 조건 4 의 여정이 자기
+공고를 가져야 하고(다른 여정이 민 상태에서 출발할 수 없다), 그 씨앗은 하네스 fixture 에 산다.
