@@ -164,7 +164,17 @@ internal fun Map<String, Any?>.nullableItemPropertyEnum(
     subjectPrefix: String,
 ): List<String> {
     val subject = "$subjectPrefix 의 $property 칸"
-    val definition = itemPropertyDefinition(property, subjectPrefix)
+    return nullableVocabularyOf(subject, itemPropertyDefinition(property, subjectPrefix))
+}
+
+/**
+ * `null` 을 함께 싣는 칸의 **공통 읽기** — 두 좌표(스키마 칸 · 깊이 1 원소 칸)가 이 본문을
+ * 나눠 쓴다. 본문을 사본으로 두면 중복 래칫이 그 짝을 센다(실측: 10 줄 56 토큰).
+ */
+private fun nullableVocabularyOf(
+    subject: String,
+    definition: Map<String, Any?>,
+): List<String> {
     val declared = declaredEnum(subject, definition)
     require(declared.any { it == null }) {
         "$subject: enum 이 null 을 싣지 않았다 — 실제로 나가는 null 을 엄격한 검증기가 거부한다"
@@ -215,15 +225,7 @@ internal fun Map<String, Any?>.nullablePropertyEnum(
     property: String,
 ): List<String> {
     val subject = propertySubject(schemaName, property)
-    val definition = propertyDefinition(schemaName, property)
-    val declared = declaredEnum(subject, definition)
-    require(declared.any { it == null }) {
-        "$subject: enum 이 null 을 싣지 않았다 — 실제로 나가는 null 을 엄격한 검증기가 거부한다"
-    }
-    require(definition["nullable"] == true) {
-        "$subject: nullable 선언이 없다 — 어휘가 실은 null 을 선언이 나르지 않는다"
-    }
-    return declared.filterNotNull().asVocabulary(subject)
+    return nullableVocabularyOf(subject, propertyDefinition(schemaName, property))
 }
 
 /**
