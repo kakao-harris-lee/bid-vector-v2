@@ -1049,10 +1049,14 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
    * **화면이 그 공고의 차수를 넘기는가**(vr F-1 의 M2b — 호출부가 `'000'` 을 고정하는 변이).
    * 위 함수 등식은 함수만 본다. 이 자리는 **라우트의 쌍이 href 에 닿는지**를 보고, 차수를
    * 리터럴 `002` 로 적어 호출부가 접는 길을 막는다.
+   *
+   * **공고를 먹이는 자리가 17D 에서 바뀌었다**(main 병합) — 화면은 검색 100 행이 아니라 단건
+   * 조회(`readNotice`)로 그 쌍을 읽는다. 그래서 이 test 의 공급원도 그쪽이다. 재는 것은 그대로다:
+   * **라우트의 차수가 href 에 닿는가**.
    */
   it('차수가 000 이 아닌 공고는 그 차수로 링크를 만든다', async () => {
     const corrected = { ...NOTICE, noticeRound: '002' };
-    mocked.searchNotices.mockResolvedValue({ rows: [corrected], total: 1, resultState: 'MATCHED' });
+    mocked.readNotice.mockResolvedValue(corrected);
     mocked.listBidCases.mockResolvedValue([{ ...CASE, noticeRound: corrected.noticeRound }]);
     renderScreen(corrected);
 
