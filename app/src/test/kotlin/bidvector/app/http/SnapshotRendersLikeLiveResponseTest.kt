@@ -167,16 +167,7 @@ class SnapshotRendersLikeLiveResponseTest {
      */
     @Test
     fun `얼린 정책 version 둘이 판정의 출처와 같다`() {
-        val run = runFor(bidPriceNotice(), licenseJudgementFixture(), InMemoryEvaluationSnapshotStore())
-        val evaluation = runBlocking { run.evaluate() }
-        val snapshot =
-            evaluationSnapshotOfRun(
-                run = run,
-                evaluation = evaluation,
-                currentActiveBids = 0,
-                inbox = NotificationInboxOutcome.Created,
-                evaluatedAt = clock.now(),
-            )
+        val (run, snapshot) = evaluatedAndProjected()
 
         withClue("하한 신뢰 판정의 정책 version 이 요청이 해소한 것과 다르다") {
             snapshot.floorRate.policyVersion shouldBe run.floorTrustPolicy.version
@@ -194,9 +185,22 @@ class SnapshotRendersLikeLiveResponseTest {
      */
     @Test
     fun `얼린 공고 판 번호가 포트가 낸 판과 같다`() {
+        val (run, snapshot) = evaluatedAndProjected()
+
+        withClue("묶음이 든 판 번호가 포트가 낸 수가 아니다") { run.noticeRevisionNumber shouldBe 2L }
+        withClue("얼린 칸이 묶음이 든 판과 다르다") {
+            snapshot.noticeRevisionNumber shouldBe run.noticeRevisionNumber
+        }
+    }
+
+    /**
+     * 평가 한 번을 돌려 **그 묶음과 투영**을 함께 낸다. 증인 test 둘이 같은 여섯 인자를 적지 않게
+     * 하려는 것이고(중복 래칫), 투영의 입력이 한자리에 있어 「무엇이 그 칸을 만들었는가」가 읽힌다.
+     */
+    private fun evaluatedAndProjected(): Pair<BidPriceRequestRun, EvaluationSnapshot> {
         val run = runFor(bidPriceNotice(), licenseJudgementFixture(), InMemoryEvaluationSnapshotStore())
         val evaluation = runBlocking { run.evaluate() }
-        val snapshot =
+        return run to
             evaluationSnapshotOfRun(
                 run = run,
                 evaluation = evaluation,
@@ -204,11 +208,6 @@ class SnapshotRendersLikeLiveResponseTest {
                 inbox = NotificationInboxOutcome.Created,
                 evaluatedAt = clock.now(),
             )
-
-        withClue("묶음이 든 판 번호가 포트가 낸 수가 아니다") { run.noticeRevisionNumber shouldBe 2L }
-        withClue("얼린 칸이 묶음이 든 판과 다르다") {
-            snapshot.noticeRevisionNumber shouldBe run.noticeRevisionNumber
-        }
     }
 
     /**
