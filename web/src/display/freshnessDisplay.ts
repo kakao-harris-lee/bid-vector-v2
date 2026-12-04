@@ -47,11 +47,23 @@ export const FRESHNESS_VERDICT_LABEL = {
 /** 날짜 칸이 없을 때의 문면 — 빈 문자열을 쓰면 화면이 아무 말도 하지 않는다. */
 const ABSENT_DAY = '없음';
 
+/**
+ * 줄을 만드는 조각 — **날짜는 없을 수 있다**(수정 r2 · cr N-1).
+ *
+ * 앞 판은 호출 자리에서 `?? '없음'` 으로 메워 넘겼고, 그래서 꼴을 고르는 쪽은 「날짜가 있는가」를
+ * 더 볼 수 없었다. 날짜 절을 쓸지 **판정마다** 고르려면 그 사실이 여기까지 와야 한다.
+ */
 interface BranchLineParts {
   readonly name: string;
   readonly label: string;
-  readonly day: string;
+  readonly day: string | null;
 }
+
+/**
+ * 판정을 **날짜로 잰** 갈래의 줄. 날짜 없는 `FRESH`·`STALE` 은 커널이 내지 않지만(날짜가 없는 갈래
+ * 는 `NEVER_COLLECTED` 다) 그 값이 와도 접지 않고 「없음」을 말한다.
+ */
+const judgedBranchLine = ({ name, label, day }: BranchLineParts) => `${name} ${label} · ${day ?? ABSENT_DAY}까지`;
 
 /**
  * 줄의 **꼴**이 판정마다 다르다(수정 r1 · vr F1 · cr H-1).
@@ -60,14 +72,20 @@ interface BranchLineParts {
  * **거짓 진술**을 매 로드마다 냈고 ⓑ 날짜가 없는 갈래가 「없음까지」라고 말했다. 판정마다 **말할 수
  * 있는 것**이 다르다 — 판정하지 않는 갈래에는 판정 낱말이 없고, 수집 전 갈래에는 날짜가 없다.
  *
+ * ⓑ 는 수정 r1 이 `NEVER_COLLECTED` 에서만 걷었고 **판정 부재 쪽에 남아 있었다**(수정 r2 · cr N-1)
+ * — 그 갈래에 바를 넘은 조회일이 없으면 wire 가 `coveredThrough: null` 을 싣고, 그때 화면이
+ * 「없음까지 모았습니다」라고 말했다. 날짜가 없으면 **모았다고 말하지 않는다**.
+ *
  * 표가 판정 전수를 키로 가지므로 계약에 판정이 늘면 `tsc` 가 이 자리에서 멈춘다.
  */
 const BRANCH_LINE_BY_VERDICT = {
-  FRESH: ({ name, label, day }: BranchLineParts) => `${name} ${label} · ${day}까지`,
-  STALE: ({ name, label, day }: BranchLineParts) => `${name} ${label} · ${day}까지`,
+  FRESH: judgedBranchLine,
+  STALE: judgedBranchLine,
   NEVER_COLLECTED: ({ name, label }: BranchLineParts) => `${name} ${label}`,
   // 판정 낱말을 **쓰지 않는다** — 「최신」도 「지연」도 말하지 않고 어디까지 모았는지만 말한다.
-  NOT_JUDGED: ({ name, day }: BranchLineParts) => `${name} ${day}까지 모았습니다`,
+  // 날짜가 없는 날은 그 낱말이 **유일하게 말할 수 있는 것**이라 그때만 쓴다.
+  NOT_JUDGED: ({ name, label, day }: BranchLineParts) =>
+    day === null ? `${name} ${label}` : `${name} ${day}까지 모았습니다`,
 } as const satisfies Record<FreshnessVerdict, (parts: BranchLineParts) => string>;
 
 /**
@@ -93,7 +111,7 @@ export function branchFreshnessTextOf(branch: BranchFreshness): string {
   const known = Object.hasOwn(FRESHNESS_VERDICT_LABEL, branch.verdict);
   const label = known ? FRESHNESS_VERDICT_LABEL[branch.verdict] : unknownStateDisplay(branch.verdict).label;
   const line = known ? BRANCH_LINE_BY_VERDICT[branch.verdict] : UNKNOWN_VERDICT_LINE;
-  return line({ name, label, day: branch.coveredThrough ?? ABSENT_DAY });
+  return line({ name, label, day: branch.coveredThrough ?? null });
 }
 
 /**

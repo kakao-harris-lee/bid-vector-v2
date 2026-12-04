@@ -57,35 +57,22 @@ class OpenApiDataFreshnessContractTest {
     fun `갈래 한 줄의 키가 DTO 와 같고 날짜 둘은 required 밖이다`() {
         val item = branchItem()
 
-        @Suppress("UNCHECKED_CAST")
-        val properties = item["properties"] as Map<String, Any?>
-
-        @Suppress("UNCHECKED_CAST")
-        val required = (item["required"] as List<String>).toSet()
-
-        properties.keys shouldBe declaredFieldNames(BranchFreshnessResponse::class.java)
-        required shouldBe setOf("branch", "verdict")
+        item.itemPropertyKeys(BRANCH_SUBJECT) shouldBe declaredFieldNames(BranchFreshnessResponse::class.java)
+        item.itemRequiredKeys(BRANCH_SUBJECT) shouldBe setOf("branch", "verdict")
     }
 
     /**
      * 판정하지 않는 갈래의 **사유 어휘**(수정 r1) — `null` 을 함께 싣는다. 선언과 실제로 나가는
      * 값이 함께 서야 한다: 사유는 `NOT_JUDGED` 가 아닌 줄에서 `null` 로 나간다.
+     *
+     * 읽기는 공용 자리의 **`null` 포함 형제**다(수정 r2 · cr N-5) — 앞 판은 이 자리에 맨 캐스트
+     * 셋을 적었고, 그 꼴은 선언이 사라질 때 「문서가 그 자리를 잃었다」를 말하지 못한다. 그
+     * 함수가 `nullable` 선언과 열거의 `null` 원소를 **함께** 요구하므로 단언이 하나로 줄었다.
      */
     @Test
     fun `판정 부재 사유 어휘가 구현 열거와 같고 null 을 함께 싣는다`() {
-        val item = branchItem()
-
-        @Suppress("UNCHECKED_CAST")
-        val properties = item["properties"] as Map<String, Any?>
-
-        @Suppress("UNCHECKED_CAST")
-        val definition = properties["notJudgedReason"] as Map<String, Any?>
-
-        @Suppress("UNCHECKED_CAST")
-        val declared = definition["enum"] as List<String?>
-        definition["nullable"] shouldBe true
-        declared.filterNotNull() shouldBe FreshnessJudgementAbsence.entries.map { it.name }
-        declared.any { it == null } shouldBe true
+        branchItem().nullableItemPropertyEnum("notJudgedReason", BRANCH_SUBJECT) shouldBe
+            FreshnessJudgementAbsence.entries.map { it.name }
     }
 
     @Test

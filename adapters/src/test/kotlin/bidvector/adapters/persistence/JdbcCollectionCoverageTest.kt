@@ -114,15 +114,20 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
     }
 
     /**
-     * **조회일 하나는 업종 전부가 성공해야 덮인다**(수정 r1 · kimi HIGH ⅰ).
+     * **조회일 하나는 성공 슬롯이 요구 수를 채워야 덮인다**(수정 r1 · kimi HIGH ⅰ).
      *
      * 수집의 최소 단위는 조회일 × 업종이고 회계 한 줄이 그 단위로 남는데, `collection_run` 에는
-     * 업종을 가를 칸이 **없다**. 앞 판의 `max(reference_date)` 는 그래서 **한 업종만 성공한 날도**
+     * 업종을 가를 칸이 **없다**. 앞 판의 `max(reference_date)` 는 그래서 **한 슬롯만 성공한 날도**
      * 덮였다고 셌다 — 공사는 받고 용역은 잘린 날에 화면이 「최신」이라고 말했다. 바를 올린 뒤에는
      * 그 날이 덮임에서 빠지고 **마침 시각도 함께 빠진다**(둘은 같은 성공 집합의 집계다).
+     *
+     * **이 test 의 이름이 「업종」이라고 말하지 않는 이유**(수정 r2 · cr N-7): 재는 것은 성공 슬롯의
+     * **계수**이고 업종 집합이 아니다. 같은 업종이 두 번 성공한 날도 바를 채운다
+     * (`OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET`) — 이름이 측정보다 강하게 말하면 뒤에 읽는 사람이
+     * 업종이 검사된다고 믿는다.
      */
     @Test
-    fun `업종 하나만 성공한 날은 덮임이 아니고 어제까지로 물러난다`() {
+    fun `성공 슬롯 수가 요구 수에 못 미친 날은 덮임이 아니고 어제까지로 물러난다`() {
         val yesterdayRun = Instant.parse("2026-12-03T04:10:00Z")
         val todayRun = Instant.parse("2026-12-04T04:10:00Z")
         insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(1), yesterdayRun)
@@ -136,7 +141,7 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
     }
 
     @Test
-    fun `업종 전부가 성공한 날은 덮임이다`() {
+    fun `성공 슬롯 수가 요구 수를 채운 날은 덮임이다`() {
         val first = Instant.parse("2026-12-04T04:10:00Z")
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, first)
         insertRun(SourceEndpoint.NOTICE_LIST, DAY, first.plusSeconds(120))

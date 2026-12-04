@@ -142,16 +142,65 @@ internal fun declaredFieldNames(type: Class<*>): Set<String> =
  *
  * 수신자는 [propertyItemsSchema] 가 낸 원소 스키마다.
  */
-@Suppress("UNCHECKED_CAST")
 internal fun Map<String, Any?>.itemPropertyEnum(
     property: String,
     subjectPrefix: String,
 ): List<String> {
-    val properties = requireNotNull(this["properties"] as? Map<String, Any?>) { "$subjectPrefix: properties 가 없다" }
     val subject = "$subjectPrefix 의 $property 칸"
-    val definition = requireNotNull(properties[property] as? Map<String, Any?>) { "$subject 이 선언되지 않았다" }
-    return declaredEnum(subject, definition).asVocabulary(subject)
+    return declaredEnum(subject, itemPropertyDefinition(property, subjectPrefix)).asVocabulary(subject)
 }
+
+/**
+ * 깊이 1 객체 원소의 **`null` 을 어휘에 함께 싣는 칸**(M17/17C 수정 r2) — [nullablePropertyEnum] 의
+ * 원소 쪽 형제다. 성질이 그쪽과 같다: `nullable: true` 와 열거의 `null` 원소를 **함께** 요구하고
+ * 돌려주는 것은 `null` 을 뺀 어휘다.
+ *
+ * 호출자가 `properties[…] as Map` · `enum as List<String?>` 을 **맨 캐스트로 적지 않도록** 여기
+ * 둔다(cr N-5). 맨 캐스트는 선언이 사라지면 읽을 수 없는 캐스트 오류를 내고, 그 실패는 「문서가
+ * 그 자리를 잃었다」를 말해 주지 않는다.
+ */
+internal fun Map<String, Any?>.nullableItemPropertyEnum(
+    property: String,
+    subjectPrefix: String,
+): List<String> {
+    val subject = "$subjectPrefix 의 $property 칸"
+    val definition = itemPropertyDefinition(property, subjectPrefix)
+    val declared = declaredEnum(subject, definition)
+    require(declared.any { it == null }) {
+        "$subject: enum 이 null 을 싣지 않았다 — 실제로 나가는 null 을 엄격한 검증기가 거부한다"
+    }
+    require(definition["nullable"] == true) {
+        "$subject: nullable 선언이 없다 — 어휘가 실은 null 을 선언이 나르지 않는다"
+    }
+    return declared.filterNotNull().asVocabulary(subject)
+}
+
+/** 깊이 1 객체 원소의 **칸 집합**(M17/17C 수정 r2 · cr N-5). 선언이 없으면 던진다. */
+internal fun Map<String, Any?>.itemPropertyKeys(subjectPrefix: String): Set<String> = itemProperties(subjectPrefix).keys
+
+/**
+ * 깊이 1 객체 원소의 **required 집합**(M17/17C 수정 r2 · cr N-5). 선언이 없으면 빈 집합이다
+ * ([requiredKeys] 와 같은 꼴) — 그 부재는 「required 가 둘이다」를 요구하는 쪽에서 RED 로 나온다.
+ * `properties` 부재는 여기서도 던진다(원소 스키마가 아닌 것을 원소로 읽는 길을 막는다).
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun Map<String, Any?>.itemRequiredKeys(subjectPrefix: String): Set<String> {
+    itemProperties(subjectPrefix)
+    return ((this["required"] as? List<String>) ?: emptyList()).toSet()
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.itemProperties(subjectPrefix: String): Map<String, Any?> =
+    requireNotNull(this["properties"] as? Map<String, Any?>) { "$subjectPrefix: properties 가 없다" }
+
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.itemPropertyDefinition(
+    property: String,
+    subjectPrefix: String,
+): Map<String, Any?> =
+    requireNotNull(itemProperties(subjectPrefix)[property] as? Map<String, Any?>) {
+        "$subjectPrefix 의 $property 칸이 선언되지 않았다"
+    }
 
 /**
  * `null` 을 **어휘에 함께 싣는** 칸의 읽기(M11/11B — 타임라인의 출발 상태). 돌려주는 것은

@@ -6,7 +6,9 @@ import bidvector.workflow.freshness.COLLECTION_FRESHNESS_POLICY
 import bidvector.workflow.freshness.FreshnessJudgementAbsence
 import bidvector.workflow.freshness.SUPPORTED_SCOPE_POLICY
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotBeBlank
 import org.junit.jupiter.api.Test
 import java.io.File
 
@@ -81,16 +83,36 @@ private fun categoriesOf(wrapper: String): Set<String> {
 }
 
 /**
+ * **일일 축의 주기** — 성숙 지연 처방이 없는 갈래들의 timer 주기다(여럿이면 같아야 한다).
+ *
+ * 성숙 지연이 「주기 밖인가」를 재는 자리가 이 값이다. 판정하지 않는 갈래의 **자기** timer 로
+ * 재면 안 된다(수정 r2 · cr N-4) — 그 갈래의 주기를 주 단위로 바꾸는 것은 캠페인에 자연스러운
+ * 변경이고 규칙(`NotJudged`)을 바꾸지 않는데, 자기 timer 로 재면 그 변경이 「문턱 유도를 다시
+ * 적어야 한다」로 붉었다. 문턱을 받는 쪽은 **일일 갈래**이므로 비교의 기준도 그쪽이다.
+ */
+private fun dailyAxisCadenceDays(): Int {
+    val cadences =
+        BranchUnit.entries
+            .filter { maturityLagOf(it.wrapper) == null }
+            .map { cadenceDaysOf(it.timer) }
+            .distinct()
+    require(cadences.size == 1) { "일일 축 갈래의 주기가 하나가 아니다: $cadences" }
+    return cadences.single()
+}
+
+/**
  * 갈래의 판정 규칙을 **처방에서 유도한다**.
  *
  * 성숙 지연(`--maturity-lag`)을 받는 갈래는 걷는 조회일이 **구조적으로** 그만큼 과거다 — 일일
  * 지연 축으로 재면 건강한 run 이 영구히 낡음이 된다. 그 갈래는 판정하지 않는다. 그 밖의 갈래는
  * timer 주기에서 허용 지연을 받는다(매 달력일이면 1 일 — 한 주기를 통째로 놓친 것이 낡음이다).
+ *
+ * 지연을 **먼저** 읽는다 — 판정하지 않는 갈래의 주기 꼴은 이 유도에 들어오지 않는다.
  */
 private fun prescribedRuleOf(unit: BranchUnit): BranchFreshnessRule {
-    val cadence = cadenceDaysOf(unit.timer)
-    val lag = maturityLagOf(unit.wrapper) ?: return BranchFreshnessRule.DailyLag(cadence)
-    require(lag > cadence) { "${unit.wrapper} 의 성숙 지연($lag)이 일일 주기($cadence) 안이다" }
+    val lag = maturityLagOf(unit.wrapper) ?: return BranchFreshnessRule.DailyLag(cadenceDaysOf(unit.timer))
+    val dailyCadence = dailyAxisCadenceDays()
+    require(lag > dailyCadence) { "${unit.wrapper} 의 성숙 지연($lag)이 일일 축 주기($dailyCadence) 안이다" }
     return BranchFreshnessRule.NotJudged(FreshnessJudgementAbsence.MATURITY_CAMPAIGN)
 }
 
@@ -110,14 +132,31 @@ class CollectionFreshnessPrescriptionTest {
     private val prescribed: Map<CollectionBranch, BranchFreshnessRule> =
         BranchUnit.entries.associate { it.branch to prescribedRuleOf(it) }
 
-    /** 처방 자리가 갈래 전수를 덮는다 — 처방 없는 갈래가 서면 위 유도가 그 갈래를 보지 못한다. */
+    /**
+     * 처방 자리가 갈래 전수를 덮는다 — 처방 없는 갈래가 서면 위 유도가 그 갈래를 보지 못한다.
+     *
+     * **두 자리가 실제로 처방돼 있는지도 함께 잰다**: 래퍼의 `ExecStart` 와 timer 토막. 판정하지
+     * 않는 갈래의 timer 는 주기 꼴을 요구하지 않으므로(cr N-4) 그 부재를 잡는 자리가 여기다 —
+     * 수집 처방이 사라진 갈래의 신선도를 표면이 계속 내는 것이 막을 일이다.
+     */
     @Test
     fun `처방 자리가 갈래 전수를 덮는다`() {
         BranchUnit.entries.map { it.branch } shouldBe CollectionBranch.entries
+        BranchUnit.entries.forEach { unit ->
+            withClue("${unit.branch} 의 처방") {
+                execStartLinesOf(unit.wrapper).shouldNotBeEmpty()
+                timerBlockOf(unit.timer).shouldNotBeBlank()
+            }
+        }
     }
 
+    /**
+     * 개정 **전수**가 같은 표를 든다 — 느슨한 규칙을 둘째 개정 항목에 넣는 변이가 그 항목에서
+     * 붉는다. 개정 목록이 **비면 공허하게 초록**이라(cr N-5) 비공허를 함께 단언한다.
+     */
     @Test
     fun `정책 개정 전수가 운영 처방에서 유도한 규칙 표와 같다`() {
+        COLLECTION_FRESHNESS_POLICY.entries.shouldNotBeEmpty()
         COLLECTION_FRESHNESS_POLICY.entries.forEach { (effectiveFrom, data) ->
             withClue("개정 $effectiveFrom") { data.rules shouldBe prescribed }
         }
@@ -133,7 +172,7 @@ class CollectionFreshnessPrescriptionTest {
         val lag = requireNotNull(maturityLagOf(opening.wrapper)) { "개찰 처방에 성숙 지연이 없다" }
 
         lag shouldBe 28
-        (lag > cadenceDaysOf(BranchUnit.NOTICES.timer)) shouldBe true
+        (lag > dailyAxisCadenceDays()) shouldBe true
         prescribed.getValue(opening.branch) shouldBe
             BranchFreshnessRule.NotJudged(FreshnessJudgementAbsence.MATURITY_CAMPAIGN)
     }
@@ -144,6 +183,7 @@ class CollectionFreshnessPrescriptionTest {
         val perWrapper = BranchUnit.entries.map { categoriesOf(it.wrapper) }
         val fromPrescription = perWrapper.distinct().single()
 
+        SUPPORTED_SCOPE_POLICY.entries.shouldNotBeEmpty()
         SUPPORTED_SCOPE_POLICY.entries.forEach { (effectiveFrom, data) ->
             withClue("개정 $effectiveFrom") {
                 data.businessDivisions.map { it.name.lowercase() }.toSet() shouldBe fromPrescription

@@ -65,6 +65,31 @@ describe('수집 신선도 표시', () => {
     expect(text).not.toContain(FRESHNESS_VERDICT_LABEL.FRESH);
   });
 
+  /**
+   * **날짜가 없는 판정 부재도 날짜 절을 쓰지 않는다**(수정 r2 · cr N-1).
+   *
+   * 도달 자리를 wire 가 단언한다 — 그 갈래에 바를 넘은 조회일이 아직 없으면 응답이
+   * `coveredThrough: null` + `NOT_JUDGED` 다(첫 캠페인 전 환경). 앞 판은 그 응답을 「개찰 결과
+   * 수집 **없음까지 모았습니다**」로 그렸다. 같은 라운드가 `NEVER_COLLECTED` 에서 걷은 꼴이고,
+   * 이 자리는 판정 낱말이 **실제로 그려지는** 유일한 자리이기도 하다(cr N-3).
+   */
+  it('판정하지 않는 갈래가 날짜도 없으면 날짜 절 없이 낱말만 말한다', () => {
+    const text = branchFreshnessTextOf(
+      branchOf({
+        branch: 'OPENING_RESULT_LIST',
+        coveredThrough: null,
+        lastRunAt: null,
+        verdict: 'NOT_JUDGED',
+        notJudgedReason: 'MATURITY_CAMPAIGN',
+      }),
+    );
+
+    expect(text).toBe('개찰 결과 수집 모으는 중');
+    expect(text).toContain(FRESHNESS_VERDICT_LABEL.NOT_JUDGED);
+    expect(text).not.toContain('없음');
+    expect(text).not.toContain('까지');
+  });
+
   it('개찰 갈래는 자기 이름으로 나온다 — 계약 어휘를 그대로 보이지 않는다', () => {
     const text = branchFreshnessTextOf(branchOf({ branch: 'OPENING_RESULT_LIST' }));
 
