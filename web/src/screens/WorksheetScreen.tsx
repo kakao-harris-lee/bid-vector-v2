@@ -302,7 +302,11 @@ export function WorksheetScreen() {
    * 낸다(M17/17D ②). 서버 값을 effect 로 **밀어 넣지 않는** 이유: 그러면 늦게 도착한 읽기가
    * 이미 적은 수를 덮을 수 있고(순서 의존), 렌더 연쇄도 생긴다. 합성은 순함수라 그 둘이 없다.
    */
-  const [formEdit, setFormEdit] = useState<BidAmountForm | null>(null);
+  /**
+   * **손댄 칸만** 든다(codex r1 H8). 폼 전체를 편집본으로 들면, 조회가 끝나기 전에 한 칸을 적는
+   * 순간 **빈 나머지까지** 얼어붙어 뒤늦게 도착한 초안이 그 칸을 채우지 못한다.
+   */
+  const [formEdit, setFormEdit] = useState<Partial<BidAmountForm>>({});
   /**
    * 진행 중 투찰 건수의 **선언** — 지어낸 기본값은 없다(CR H-1). 빈 칸이면 요청 경로가 막힌다.
    * 서버 제안값(M17/17D ④)은 **손대지 않은 동안만** 보인다 — 비우면 `''` 가 되어 가드가 선다.
@@ -374,8 +378,8 @@ export function WorksheetScreen() {
    * 입력이 바뀌면 **열어 둔 확인은 닫는다** — 확인한 금액과 보낼 금액이 갈리지 않게 한다.
    * 어느 칸이 바뀌어도 닫는다: 과세 구분도 보낼 진술의 일부다.
    */
-  function changeForm(next: BidAmountForm): void {
-    setFormEdit(next);
+  function changeForm(patch: Partial<BidAmountForm>): void {
+    setFormEdit((edited) => ({ ...edited, ...patch }));
     setConfirming(null);
   }
 
@@ -421,8 +425,16 @@ export function WorksheetScreen() {
 
   /** 손대지 않은 동안 보이는 수 — 제안값이 아직 없으면 빈 칸이다(지어낸 0 을 넣지 않는다). */
   const activeBids = activeBidsEdit ?? (suggestion.data === undefined ? '' : String(suggestion.data));
-  /** 손대지 않은 동안 보이는 폼 — 되살림이 없으면 빈 폼이다. */
-  const form = formEdit ?? restoredBidForm(draft.data ?? null, record.data ?? null);
+  /**
+   * 보이는 폼 — **되살린 값 위에 손댄 칸을 덮는다**. 손대지 않은 칸은 그대로 서버 값을 따라가고,
+   * 손댄 칸은 늦게 도착한 답이 덮지 않는다(양방향 — 둘 다 회귀 test 가 잰다).
+   */
+  const form: BidAmountForm = { ...restoredBidForm(draft.data ?? null, record.data ?? null), ...formEdit };
+  /**
+   * **「담아 둔 값이 없다」와 「못 읽었다」가 다르다**(codex r1 H8). 조회가 실패하면 `data` 가
+   * `undefined` 라 안내 문장은 서지 않지만(그건 옳다) 빈 폼만 남아 운영자는 그 둘을 가를 수 없다.
+   */
+  const savedFormUnreadable = draft.isError || record.isError;
 
   const askPrice = useMutation({
     // 선언된 값만 wire 에 닿는다 — 호출 자리에 리터럴이 없다(CR H-1 · v M-5).
@@ -1148,6 +1160,25 @@ export function WorksheetScreen() {
                 {draftAmountUnreadable ? (
                   <p data-testid="draft-amount-not-readable" className="mt-1 text-xs text-absent-ink">
                     {DRAFT_AMOUNT_NOT_FOUND}
+                  </p>
+                ) : null}
+                {/* 못 읽은 것은 **못 읽었다고** 말하고 자기 재시도를 든다(codex r1 H8). */}
+                {savedFormUnreadable ? (
+                  <p
+                    data-testid="saved-form-unreadable"
+                    className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink"
+                  >
+                    담아 둔 값을 불러오지 못했습니다 — 아래 칸은 비어 있을 수 있습니다.
+                    <Button
+                      tone="secondary"
+                      testId="saved-form-retry"
+                      onClick={() => {
+                        void draft.refetch();
+                        void record.refetch();
+                      }}
+                    >
+                      다시 불러오기
+                    </Button>
                   </p>
                 ) : null}
                 <div className="mt-3">

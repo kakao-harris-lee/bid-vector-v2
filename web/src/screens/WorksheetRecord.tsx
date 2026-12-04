@@ -375,7 +375,7 @@ export function BidAmountFields({
   blocked,
 }: {
   readonly form: BidAmountForm;
-  readonly onChange: (next: BidAmountForm) => void;
+  readonly onChange: (patch: Partial<BidAmountForm>) => void;
   readonly blocked: string | null;
 }) {
   return (
@@ -387,7 +387,7 @@ export function BidAmountFields({
           name="amountWon"
           inputMode="numeric"
           value={form.amount}
-          onChange={(event) => onChange({ ...form, amount: event.target.value })}
+          onChange={(event) => onChange({ amount: event.target.value })}
           className="min-h-11 rounded-md border border-control-line bg-card px-3 font-numeric text-sm"
         />
       </label>
@@ -397,7 +397,7 @@ export function BidAmountFields({
           data-testid="record-vat"
           name="vatTreatment"
           value={form.vat}
-          onChange={(event) => onChange({ ...form, vat: event.target.value as VatTreatment | '' })}
+          onChange={(event) => onChange({ vat: event.target.value as VatTreatment | '' })}
           className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
         >
           <option value="">고르십시오</option>
@@ -414,7 +414,7 @@ export function BidAmountFields({
           data-testid="record-draw-numbers"
           name="drawNumbers"
           value={form.drawNumbers}
-          onChange={(event) => onChange({ ...form, drawNumbers: event.target.value })}
+          onChange={(event) => onChange({ drawNumbers: event.target.value })}
           className="min-h-11 rounded-md border border-control-line bg-card px-3 font-numeric text-sm"
         />
       </label>
@@ -424,7 +424,7 @@ export function BidAmountFields({
           data-testid="record-memo"
           name="memo"
           value={form.memo}
-          onChange={(event) => onChange({ ...form, memo: event.target.value })}
+          onChange={(event) => onChange({ memo: event.target.value })}
           className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
           rows={2}
         />

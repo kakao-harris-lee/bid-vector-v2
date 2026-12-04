@@ -448,6 +448,47 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     ).toBeNull();
   });
 
+  /**
+   * **손댄 칸만 이긴다**(codex r1 H8). 앞 판의 편집본은 **폼 전체**였다 — 조회가 끝나기 전에 메모
+   * 한 칸을 적으면 빈 금액·과세까지 편집본에 얼어붙고, 뒤늦게 도착한 초안이 그 빈 칸을 채우지
+   * 못했다. 느린 조회를 **실제로** 만들어 그 순서를 잰다(해소된 promise 로는 이 자리를 지날 수
+   * 없다).
+   */
+  it('조회가 끝나기 전에 적은 메모는 뒤늦게 온 초안 금액을 지우지 않는다', async () => {
+    let settleDraft: (value: queries.BidDraftView) => void = () => undefined;
+    mocked.readBidDraft.mockReturnValue(
+      new Promise<queries.BidDraftView>((resolve) => {
+        settleDraft = resolve;
+      }),
+    );
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-memo'), { target: { value: '팩스 제출' } });
+    settleDraft(DRAFT);
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('980000000');
+    });
+    expect((screen.getByTestId('record-vat') as HTMLSelectElement).value).toBe('INCLUSIVE');
+    // 손댄 칸은 **그대로다** — 늦게 온 답이 적은 값을 덮지 않는다(반대 방향).
+    expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('팩스 제출');
+  });
+
+  /**
+   * **「없다」와 「못 읽었다」를 폼 곁에서도 가른다**(codex r1 H8). 조회가 500 이면 `data` 는
+   * `undefined` 라 「담아 둔 초안이 없습니다」는 서지 않지만(그건 옳다) 빈 폼만 남아 운영자는
+   * 복원 실패를 **빈 초안과 구별할 수 없다**.
+   */
+  it('초안·기록 조회가 실패하면 폼 곁에서 그 사실을 말하고 다시 읽을 수 있다', async () => {
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-form-unreadable');
+    expect(note.textContent).toContain('불러오지 못했습니다');
+    expect(screen.getByTestId('saved-form-retry')).not.toBeNull();
+    expect(screen.queryByTestId('draft-amount-not-readable')).toBeNull();
+  });
+
   it('초안도 기록도 없으면 폼이 비어 있다 — 통제군', async () => {
     renderScreen();
 
