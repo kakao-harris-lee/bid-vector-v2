@@ -33,16 +33,6 @@ import java.time.Instant
  * 표 비우기는 기반 하네스가 `account` 를 `TRUNCATE … CASCADE` 할 때 함께 한다(이 표가 그 계정을 FK 로
  * 참조한다) — 기반 클래스의 목록을 건드리지 않는다.
  */
-/**
- * **꼴 제약 둘** — 상태에 따라 어느 배열이 비어야 하는지를 정한다(짝 ① · ③). 원소 방어를 재는
- * 단언은 이 둘에 걸려서는 안 된다: 그때 거부한 것은 그 열의 원소 방어가 아니라 행의 꼴이다.
- */
-private val SHAPE_CONSTRAINTS =
-    listOf(
-        "evaluation_snapshot_reached_has_no_drop_detail",
-        "evaluation_snapshot_not_reached_has_no_verdict_reason",
-    )
-
 class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
     @Test
     fun `nullable 칸을 전부 채운 스냅샷이 값으로 왕복한다`() {
@@ -245,10 +235,12 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
         arrayColumns.forEachIndexed { index, column ->
             val base = baseRowFor(column)
             withClue("$column — NULL 원소") {
-                rejectingConstraint(base, "corr-null-$index", column to "ARRAY[NULL]::text[]") shouldNotBeIn SHAPE_CONSTRAINTS
+                val rejecting = rejectingConstraint(base, "corr-null-$index", column to "ARRAY[NULL]::text[]")
+                rejecting shouldNotBeIn SHAPE_CONSTRAINTS
             }
             withClue("$column — 빈 문자열 원소") {
-                rejectingConstraint(base, "corr-blank-$index", column to "ARRAY['']::text[]") shouldNotBeIn SHAPE_CONSTRAINTS
+                val rejecting = rejectingConstraint(base, "corr-blank-$index", column to "ARRAY['']::text[]")
+                rejecting shouldNotBeIn SHAPE_CONSTRAINTS
             }
         }
         withClue("양성 대조 — 바꿔치우지 않은 복제는 적힌다(복제 기구가 성립한다)") {
@@ -366,3 +358,13 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
                 }
         }
 }
+
+/**
+ * **꼴 제약 둘** — 상태에 따라 어느 배열이 비어야 하는지를 정한다(짝 ① · ③). 원소 방어를 재는
+ * 단언은 이 둘에 걸려서는 안 된다: 그때 거부한 것은 그 열의 원소 방어가 아니라 행의 꼴이다.
+ */
+private val SHAPE_CONSTRAINTS =
+    listOf(
+        "evaluation_snapshot_reached_has_no_drop_detail",
+        "evaluation_snapshot_not_reached_has_no_verdict_reason",
+    )
