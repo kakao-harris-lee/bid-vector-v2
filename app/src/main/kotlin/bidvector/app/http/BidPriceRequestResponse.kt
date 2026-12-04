@@ -7,6 +7,7 @@ import bidvector.procurement.Notice
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.export
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import com.fasterxml.jackson.annotation.JsonUnwrapped
@@ -44,6 +45,11 @@ data class BidPriceRequestResponse(
     @get:JsonUnwrapped val baseAmount: BaseAmountFields,
     @get:JsonUnwrapped val floorRate: FloorRateFields,
     @get:JsonUnwrapped val priceAxes: PriceAxesFields,
+    /**
+     * **이 평가가 얼려졌는가**(M17/17D, 계약 D-17D-10) — 평가의 사실이 아니라 **이 요청**의 사실이다.
+     * 복원 응답에서는 늘 `RECORDED` 이고, 그래서 복원 등식이 이 묶음만 빼고 선다.
+     */
+    @get:JsonUnwrapped val snapshot: SnapshotFields,
     val disclosures: List<String>,
 )
 
@@ -130,6 +136,7 @@ fun bidPriceRequestResponseOf(
     evaluation: CandidateEvaluation,
     currentActiveBids: Int,
     inbox: NotificationInboxOutcome?,
+    snapshotWrite: EvaluationSnapshotWrite,
 ): BidPriceRequestResponse =
     BidPriceRequestResponse(
         noticeNumber = run.notice.id.number.value,
@@ -147,6 +154,7 @@ fun bidPriceRequestResponseOf(
         baseAmount = baseAmountFieldsOf(run.notice),
         floorRate = floorRateFieldsOf(run.notice, run.floorTrustPolicy),
         priceAxes = priceAxesFieldsOf(run.mlOutcome()),
+        snapshot = snapshotFieldsOf(snapshotWrite),
         disclosures = BidPriceDisclosure.entries.map { it.name },
     )
 
@@ -166,7 +174,7 @@ private fun notificationFieldsOf(
     )
 
 /** 포트의 결과 → 표시 상태. 소진 `when` 이라 결과 갈래가 늘면 답을 주지 않고는 컴파일되지 않는다. */
-private fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordState =
+internal fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordState =
     when (inbox) {
         NotificationInboxOutcome.Created -> InboxRecordState.RECORDED_NEW
         NotificationInboxOutcome.Updated -> InboxRecordState.RECORDED_UPDATED
@@ -174,7 +182,7 @@ private fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordSta
     }
 
 /** 사유는 기록하지 않은 갈래에만 있다 — 기록된 응답에 사유 칸이 서면 화면이 둘을 함께 읽는다. */
-private fun inboxNotRecordedReasonOf(inbox: NotificationInboxOutcome?): InboxRecordNotRecordedReason? =
+internal fun inboxNotRecordedReasonOf(inbox: NotificationInboxOutcome?): InboxRecordNotRecordedReason? =
     when (inbox) {
         null -> InboxRecordNotRecordedReason.NO_ACCOUNT_SUBJECT
         NotificationInboxOutcome.Failed -> InboxRecordNotRecordedReason.INBOX_WRITE_FAILED

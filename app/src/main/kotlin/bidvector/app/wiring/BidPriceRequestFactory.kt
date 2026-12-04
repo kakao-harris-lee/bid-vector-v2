@@ -18,6 +18,9 @@ import bidvector.strategy.OperatorStrategy
 import bidvector.workflow.evaluation.CandidateEvaluation
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.EvaluateCandidatesUseCase
+import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.LicenseJudgementPort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.MlAnalysisPort
@@ -31,6 +34,7 @@ import bidvector.workflow.notificationinbox.NotificationInboxPort
 import bidvector.workflow.notificationinbox.NotificationInboxRecord
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyReader
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -126,7 +130,32 @@ class BidPriceRequestFactory(
     private val correlationIds: CorrelationIdFactory,
     private val clock: Clock,
     private val notificationInbox: NotificationInboxPort,
+    private val evaluationSnapshots: EvaluationSnapshotStorePort,
 ) {
+    /**
+     * 그 계정이 그 공고에 대해 마지막으로 얼린 평가 — 복원 표면이 읽는 자리다(M17/17D ①).
+     * 저장소가 계정 술어를 서명으로 받으므로 「계정 없이 남의 스냅샷을 읽는다」가 존재할 수 없다.
+     */
+    fun latestSnapshot(
+        account: AccountId,
+        notice: NoticeId,
+    ): EvaluationSnapshot? = evaluationSnapshots.latest(account, notice)
+
+    /**
+     * 평가를 얼린다(M17/17D ①) — **[recordInbox] 와 같은 처방**이다: 주체를 인자로 받고, 실패를
+     * **값으로** 낸다(계약 D-17D-10). 평가 결과는 그대로 유효하고 잃은 것은 「다음에 복원할 수
+     * 있다」뿐이므로, 그 사실은 응답의 사유 칸이 든다.
+     *
+     * `evaluatedAt` 은 이 클래스의 [clock] 에서 온다 — 요청이 시각을 실어 올 자리가 없다(먼
+     * 과거·미래로 적어 복원 순서를 흔드는 길이 서명에 없다).
+     */
+    fun recordSnapshot(
+        account: AccountId,
+        snapshot: EvaluationSnapshot,
+    ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, snapshot)
+
+    /** 얼릴 시각 — 조립이 `Instant.now()` 를 부르지 않고 이 값을 받는다. */
+    fun snapshotTakenAt(): Instant = clock.now()
     /**
      * 이 요청을 운영자의 알림함에 한 항목으로 적는다(M7/7C③-b · R-4 의 종착점).
      *

@@ -35,7 +35,7 @@ internal fun qualificationFieldsOf(judgement: LicenseJudgement): QualificationFi
                 .orEmpty(),
         licenseMissingDetailState = missingDetailStateOf(missingByGroup.size).name,
         licenseUnparsableRowCount = judgement.unparsableRowCount,
-        licenseValidity = licenseValidityLabelOf(judgement),
+        licenseValidity = licenseValidityLabelOf(judgement.validity),
         licensePolicySource = judgement.policyVersion.source,
         licensePolicyEffectiveFrom = effectiveFromLabelOf(judgement.policyVersion),
         unjudgedAxes = UnjudgedQualificationAxis.entries.map { it.name },
@@ -49,7 +49,7 @@ private fun satisfiedGroupLabelsOf(verdict: LicenseVerdict): List<String> =
         ?.sorted()
         .orEmpty()
 
-private fun missingDetailStateOf(missingGroupCount: Int): LicenseMissingDetailState =
+internal fun missingDetailStateOf(missingGroupCount: Int): LicenseMissingDetailState =
     when (missingGroupCount) {
         0 -> LicenseMissingDetailState.NOT_APPLICABLE
         1 -> LicenseMissingDetailState.SINGLE_GROUP
@@ -87,15 +87,15 @@ private fun uncertainReasonCode(reason: UncertainReason): String =
     }
 
 /** 그룹 라벨 — 번호 있는 그룹과 번호 없는 묶음을 구분한다(U-8). */
-private fun requirementGroupLabel(group: RequirementGroupId): String =
+internal fun requirementGroupLabel(group: RequirementGroupId): String =
     when (group) {
         is RequirementGroupId.Numbered -> "G${group.groupNo.value}"
         RequirementGroupId.Ungrouped -> "UNGROUPED"
     }
 
 /** 면허 **유효기간 미검증**(U-7) — V2 는 유효기간을 보지 않고, 그 사실이 판정 결과에 드러난다. */
-private fun licenseValidityLabelOf(judgement: LicenseJudgement): String =
-    when (judgement.validity) {
+internal fun licenseValidityLabelOf(validity: LicenseValidity): String =
+    when (validity) {
         LicenseValidity.NotVerified -> "NOT_VERIFIED"
     }
 
@@ -104,7 +104,7 @@ private fun licenseValidityLabelOf(judgement: LicenseJudgement): String =
  * 자체가 없다)은 `null` 이고, 그 둘을 한 문자열로 합치지 않는다(합치면 구분자를 지어내야 하고
  * 호출부가 그것을 다시 쪼갠다).
  */
-private fun effectiveFromLabelOf(version: PolicyVersion): String? =
+internal fun effectiveFromLabelOf(version: PolicyVersion): String? =
     when (val effectiveFrom = version.effectiveFrom) {
         EffectiveFrom.Initial -> null
         is EffectiveFrom.On -> effectiveFrom.date.toString()

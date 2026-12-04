@@ -60,7 +60,21 @@ class BidPriceRequestController(
                 val evaluation = runBlocking { outcome.run.evaluate() }
                 // **평가가 끝난 뒤에만** 적는다 — 평가가 터진 요청은 알림함에 사실을 남기지 않는다.
                 val inbox = factory.recordInbox(account, noticeId)
-                ResponseEntity.ok(bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox))
+                // 같은 순서로 얼린다(M17/17D ①) — 적재 실패는 평가 응답을 되돌리지 않고 사유로 실린다.
+                val write =
+                    factory.recordSnapshot(
+                        account,
+                        evaluationSnapshotOfRun(
+                            outcome.run,
+                            evaluation,
+                            currentActiveBids,
+                            inbox,
+                            factory.snapshotTakenAt(),
+                        ),
+                    )
+                ResponseEntity.ok(
+                    bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
+                )
             }
         }
     }
@@ -80,13 +94,60 @@ class BidPriceRequestController(
  */
 internal fun parseBidPriceNoticeId(body: JsonNode): NoticeId {
     rejectBidPriceRequestIf(!body.isObject) { "요청 본문이 JSON object 가 아니다" }
-    val number = body.bidPriceText("noticeNumber")
-    val round = body.bidPriceText("noticeRound")
+    return bidPriceNoticeIdOf(body.bidPriceText("noticeNumber"), body.bidPriceText("noticeRound"))
+}
+
+/**
+ * 질의 문자열이 든 공고 키(M17/17D ① 복원 표면) — **본문 경로와 같은 정규화·거부**를 지난다
+ * ([bidPriceNoticeIdOf]). 두 자리가 다른 규칙으로 키를 읽으면 POST 로 적은 것을 GET 으로 못 찾는
+ * 조합이 생긴다.
+ *
+ * 값 읽기는 [readDeclaredValues] 로 **핸들러 안에서** 한다(`NoticeSearchController` 와 같은 사유 —
+ * 깨진 퍼센트 인코딩이 전역 폴백으로 새지 않게). 같은 이름이 반복되면 거부한다: 첫 값을 조용히
+ * 고르면 요청자가 어느 값으로 조회됐는지 모른다.
+ */
+internal fun parseBidPriceNoticeIdFromQuery(request: HttpServletRequest): NoticeId {
+    val values =
+        try {
+            request.readDeclaredValues(BID_PRICE_NOTICE_PARAMETERS)
+        } catch (failure: IllegalStateException) {
+            throw InvalidEvaluationRequestException("질의를 해석할 수 없다").apply { initCause(failure) }
+        }
+    val repeated = values.repeatedNames()
+    rejectBidPriceRequestIf(repeated.isNotEmpty()) { "같은 매개변수가 반복됐다: $repeated" }
+    return bidPriceNoticeIdOf(
+        values.bidPriceQueryText("noticeNumber"),
+        values.bidPriceQueryText("noticeRound"),
+    )
+}
+
+/** 계약이 든 질의 매개변수 전수 — 반복 거부의 판정 대상이다. */
+private val BID_PRICE_NOTICE_PARAMETERS = listOf("noticeNumber", "noticeRound")
+
+/**
+ * 키 **하나를 만드는 유일한 자리** — 차수 형식과 공고번호 정규화가 여기 한 번만 있다. 본문 경로와
+ * 질의 경로가 이 함수를 공유하는 것이 그 둘의 등식이다(`BidPriceNoticeKeyParityTest` 가 잰다).
+ */
+private fun bidPriceNoticeIdOf(
+    number: String,
+    round: String,
+): NoticeId {
     rejectBidPriceRequestIf(!NOTICE_ROUND_FORMAT.matches(round)) { "noticeRound 는 제로패딩 3자리 숫자여야 한다" }
     val normalizedNumber =
         NoticeNumber.ofOrNull(number)
             ?: rejectBidPriceRequest { "noticeNumber 가 공고번호로 서지 않는다" }
     return NoticeId(normalizedNumber, NoticeRound.of(round))
+}
+
+/** 질의 칸 하나 — 본문 칸([bidPriceText])과 **같은 거부 집합**이다(누락·공백·제어문자·길이 상한). */
+private fun List<DeclaredValue>.bidPriceQueryText(name: String): String {
+    val value = firstValue(name)
+    rejectBidPriceRequestIf(value == null) { "$name 가 없다" }
+    val text = checkNotNull(value)
+    rejectBidPriceRequestIf(text.isBlank()) { "$name 는 빈 문자열일 수 없다" }
+    rejectBidPriceRequestIf(text.length > MAX_IDENTIFIER_LENGTH) { "$name 가 길이 상한을 넘었다" }
+    rejectBidPriceRequestIf(text.any { it.isISOControl() }) { "$name 에 제어 문자가 있다" }
+    return text
 }
 
 /**
