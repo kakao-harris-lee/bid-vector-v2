@@ -25,12 +25,11 @@ class JdbcCollectionCoverage(
                     require(rs.next()) { "수집 덮임 집계가 한 줄도 내지 않았다: ${branch.name}" }
                     val coveredThrough = rs.getDate("covered_through")?.toLocalDate()
                     val lastRunAt = rs.getTimestamp("last_run_at")?.toInstant()
+                    // 한쪽만 NULL 인 짝은 두 열이 표에서 NOT NULL 이라 성공 집합에서 나올 수 없다.
+                    // 지어낸 값으로 메우지 않는다 — 질의가 바뀐 것이고 그것을 드러낸다.
                     when {
                         coveredThrough == null && lastRunAt == null -> null
-                        coveredThrough != null && lastRunAt != null ->
-                            CollectionCoverage(coveredThrough, lastRunAt)
-                        // 두 열이 표에서 NOT NULL 이라 한쪽만 NULL 인 짝은 성공 집합에서 나올 수
-                        // 없다. 지어낸 값으로 메우지 않는다 — 질의가 바뀐 것이고 그것을 드러낸다.
+                        coveredThrough != null && lastRunAt != null -> CollectionCoverage(coveredThrough, lastRunAt)
                         else -> error("수집 덮임의 두 집계가 어긋났다: ${branch.name}")
                     }
                 }

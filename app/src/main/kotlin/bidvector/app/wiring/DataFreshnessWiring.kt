@@ -35,8 +35,7 @@ open class DataFreshnessWiring {
      * 묶으면 읽기 경로를 쥔 자리가 기록도 쓸 수 있다).
      */
     @Bean
-    open fun collectionCoveragePort(dataSource: DataSource): CollectionCoveragePort =
-        JdbcCollectionCoverage(dataSource)
+    open fun collectionCoveragePort(dataSource: DataSource): CollectionCoveragePort = JdbcCollectionCoverage(dataSource)
 
     @Bean
     open fun readDataFreshnessUseCase(
