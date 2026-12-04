@@ -5,6 +5,7 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.QualificationFetchDecision
 import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
+import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.decideQualificationFetch
 import bidvector.sharedkernel.NoticeRound
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -34,7 +35,7 @@ private fun newSource(
     )
 
 private fun fetchEvidence(): QualificationFetchDecision.Fetch {
-    val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = true)
+    val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.Restricted)
     check(decision is QualificationFetchDecision.Fetch) { "술어가 Fetch 를 내지 않았다: $decision" }
     return decision
 }

@@ -160,25 +160,56 @@ class DetailFetchTest {
     }
 }
 
-/** D-3B2-5 (a) — COL-04 「업종제한 플래그 N → 서브콜 0회」의 순수 술어. */
+/**
+ * D-3B2-5 (a) — COL-04 「업종제한 플래그 N → 서브콜 0회」의 순수 술어.
+ *
+ * **M17/17I D-3** — 입력이 `Boolean` 에서 [IndustryRestrictionAxis] **선언**으로 바뀌었다.
+ * 그 칸(`indstrytyLmtYn`)은 **어느 필드 계약에도 등재돼 있지 않아 수집된 적이 없고**, 불리언에는
+ * 「모름」을 담을 자리가 없다 — 담지 못하면 호출부가 `false`·`true` 중 하나를 고르게 되고 그것이
+ * 곧 모름을 제외(또는 전수 조회)로 **조용히 접는** 자리다. 거르는 갈래는 **하나뿐**이다.
+ */
 class DecideQualificationFetchTest {
     @Test
-    fun `업종제한이 없으면 NoRestriction 으로 조회하지 않는다`() {
-        val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = false)
+    fun `업종제한 없음이 선언되면 NoRestriction 으로 조회하지 않는다`() {
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.NotRestricted)
 
         decision shouldBe QualificationFetchDecision.Skip(QualificationFetchSkipReason.NoRestriction)
     }
 
     @Test
-    fun `업종제한이 있으면 Fetch 다`() {
-        val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = true)
+    fun `업종제한 있음이 선언되면 Fetch 다`() {
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.Restricted)
+
+        decision shouldBe QualificationFetchDecision.Fetch(NOTICE_ID)
+    }
+
+    /**
+     * 오늘의 값이다 — 그 칸을 **수집한 적이 없다**. fail-open 방향이 **쿼터를 쓰는 쪽**이고 판정을
+     * 틀리는 쪽이 아니다. 「모름」을 [IndustryRestrictionAxis.NotRestricted] 로 접으면 전 공고의
+     * 요건 수집이 조용히 0 이 되고, 그것은 17F 가 실측한 **지금 상태와 구별되지 않는다**.
+     */
+    @Test
+    fun `수집한 적이 없으면 거르지 않는다 — 모름은 제외가 아니다`() {
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.NotCollected)
+
+        decision shouldBe QualificationFetchDecision.Fetch(NOTICE_ID)
+    }
+
+    /**
+     * 칸이 비어 있는 것은 **「제한 없음」이 아니다.** 이 갈래가 타입에 있어야 그 칸을 등재하는
+     * 뒷날의 slice(`OPEN-17I-FIELD-CONTRACT-REGISTRATION`)가 빈 값을
+     * [IndustryRestrictionAxis.NotRestricted] 로 넘길 수 없다 — 넘기면 **빈 칸이 공고를 거른다**.
+     */
+    @Test
+    fun `칸이 비어 있어도 거르지 않는다`() {
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.NoFlag)
 
         decision shouldBe QualificationFetchDecision.Fetch(NOTICE_ID)
     }
 
     @Test
     fun `Fetch 는 internal 생성자다 — 이 술어 밖에서 조립할 수 없다(컴파일 시점 확인은 procurement 모듈 밖 test 몫)`() {
-        val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = true)
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.Restricted)
 
         val fetch = decision.shouldBeInstanceOf<QualificationFetchDecision.Fetch>()
         fetch.noticeId shouldBe NOTICE_ID

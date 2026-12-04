@@ -338,18 +338,48 @@ sealed interface QualificationFetchDecision {
 }
 
 /**
- * 조회 가치 술어(D-3B2-5 (a)) — 순수 함수. `industryRestricted`는 공고 목록 관측에 이미 실려
- * 오는 `indstrytyLmtYn`(업종제한여부, §1.9.5)의 해석값이다 — 이 함수는 그 해석을 하지 않고
- * 불리언만 받는다(해석은 호출부, M4 workflow 의 몫). 제한이 없으면(`false`) 서브콜 0회
- * (`Skip(NoRestriction)`) — 「제한 없음」을 조회 실패가 아니라 조회 자체를 생략하는 이유로
- * 다룬다(COL-04 「제한 없음」과 「수집 실패」의 구분과는 다른 축 — 이쪽은 호출 전 판단).
+ * 업종제한여부(`indstrytyLmtYn`, §1.9.5)의 **선언**(M17/17I D-3) — 값이 아니라 선언인 이유는
+ * 형제 [AwardMethodAxis] 와 같다: 「묻지 않았다」·「칸이 비었다」·「값」이 불리언 하나로 접히면
+ * 그 구별이 사라진 자리가 곧 **모름을 제외로 접는** 자리다.
+ *
+ * - [NotCollected] — **오늘의 값이다.** 그 칸은 어느 필드 계약에도 등재돼 있지 않아 저장 투영
+ *   (`payload_fields`)에 없다. 처방은 등재이고 그것은 운영자 승인 `P-n` 항목이다
+ *   (`OPEN-17I-FIELD-CONTRACT-REGISTRATION`).
+ * - [NoFlag] — 등재된 뒤, 행은 있고 그 칸이 비었다. 처방은 원천 품질 쪽이다.
+ * - [Restricted]·[NotRestricted] — 공고 시점의 값. 해석(`Y`/`N` → 어느 갈래)은 **호출부**가 한다.
+ *
+ * 넷 가운데 [NotRestricted] **하나만** 조회를 생략한다 — 나머지 셋은 **조회한다**(fail-open 방향이
+ * 쿼터를 쓰는 쪽이고 판정을 틀리는 쪽이 아니다).
+ */
+sealed interface IndustryRestrictionAxis {
+    data object NotCollected : IndustryRestrictionAxis
+
+    data object NoFlag : IndustryRestrictionAxis
+
+    data object Restricted : IndustryRestrictionAxis
+
+    data object NotRestricted : IndustryRestrictionAxis
+}
+
+/**
+ * 조회 가치 술어(D-3B2-5 (a)) — 순수 함수. [restriction] 이 [IndustryRestrictionAxis.NotRestricted]
+ * 일 때만 서브콜 0회(`Skip(NoRestriction)`)다 — 「제한 없음」을 조회 실패가 아니라 조회 자체를
+ * 생략하는 이유로 다룬다(COL-04 「제한 없음」과 「수집 실패」의 구분과는 다른 축 — 이쪽은 호출 전
+ * 판단).
+ *
+ * **소진 `when` 이다** — 선언이 하나 늘면 컴파일이 이 자리를 가리킨다. 기본값을 두지 않는 것도
+ * 같은 사유다: 「모름」을 쥔 호출부가 아무 값이나 고르는 길을 주지 않는다.
  */
 fun decideQualificationFetch(
     noticeId: NoticeId,
-    industryRestricted: Boolean,
+    restriction: IndustryRestrictionAxis,
 ): QualificationFetchDecision =
-    if (!industryRestricted) {
-        QualificationFetchDecision.Skip(QualificationFetchSkipReason.NoRestriction)
-    } else {
-        QualificationFetchDecision.Fetch(noticeId)
+    when (restriction) {
+        IndustryRestrictionAxis.NotRestricted ->
+            QualificationFetchDecision.Skip(QualificationFetchSkipReason.NoRestriction)
+
+        IndustryRestrictionAxis.NotCollected,
+        IndustryRestrictionAxis.NoFlag,
+        IndustryRestrictionAxis.Restricted,
+        -> QualificationFetchDecision.Fetch(noticeId)
     }
