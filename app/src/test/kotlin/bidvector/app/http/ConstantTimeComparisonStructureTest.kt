@@ -181,6 +181,15 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
             "질의 매개변수 하나의 값 객체(data class) 자동 생성 equals — 칸 이름과 그 원문 값 목록뿐, 자격증명 값 없음",
         "BidPriceRequestResponseKt" to
             "알림함 기록 결과(NotificationInboxOutcome) sealed 싱글턴 셋의 when 소진 — 값 비교가 아니라 객체 동일성이고 자격증명 좌표 0(javap 확인)",
+        // M17/17C — 신선도 응답 **둘**. javap 으로 각각 실측했다: `areEqual` 은 7·5 이고 **자격증명
+        // 어휘 좌표는 둘 다 0** 이다(`credential`·`passphrase`·`csrf`·`presented`·`secret`·`token`·
+        // `cookie`·`session` 어느 것도 참조하지 않는다). 같은 어휘로 `OperatorCredential` 을 재면 33 이
+        // 나오므로 그 스캔이 공허하지 않다. 종류는 data class 자동 equals 하나뿐이다.
+        "DataFreshnessResponse" to
+            "신선도 응답 값 객체(data class) 자동 생성 equals — 갈래 줄 목록과 지원 범위 어휘(업무 대분류·자격 축·낙찰 방식 술어)·" +
+            "원천 부재 사유뿐이고, 이 표면은 자유 문자열 칸이 없으므로 운반할 비밀이 애초에 없다",
+        "BranchFreshnessResponse" to
+            "갈래 한 줄의 값 객체(data class) 자동 생성 equals — 갈래 이름·덮인 날짜·마지막 run 시각·판정 토큰뿐, 자격증명 값 없음",
         "DeclaredValueKt" to
             "계약이 든 **이름**으로 질의 값을 찾는 비교(`firstValue`) — 비교 대상이 칸 이름이지 자격증명 값이 아니다",
         // M7/7C⑤-b — 결과 조회의 HTTP 층. 성격은 위와 같다(data class 자동 equals · sealed
@@ -303,4 +312,7 @@ private val ALLOWED_NAMES =
         "MyBidResultResponsesKt",
         // M7/7C③-b — 알림함 기록 결과 sealed 싱글턴 셋의 `when` 소진(응답 조립 파일).
         "BidPriceRequestResponseKt",
+        // M17/17C — 신선도 응답 둘.
+        "DataFreshnessResponse",
+        "BranchFreshnessResponse",
     )
