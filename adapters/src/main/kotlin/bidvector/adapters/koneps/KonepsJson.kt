@@ -203,10 +203,13 @@ private fun JsonParser.readJsonObject(
             JsonToken.FIELD_NAME -> {
                 val key = currentName()
                 // **중복 키는 마지막이 이긴다 — 우연이 아니다**(`L-5` · PR #230 cr-kotlin r1 M-3 이
-                // 이 표지가 지워진 것을 지적했다). 같은 키가 두 번 오는 응답에서 `resultCode` 의
-                // 마지막 값이 이기는 것이 fail-safe 쪽이다(상류가 뒤에 오류 코드를 덧붙이는 꼴을
-                // 봤다). `LinkedHashMap` 의 대입이 그 규칙이고, 바꾸려면 그 결정을 먼저 뒤집어야
-                // 한다 — 지금 이 불변식을 잠그는 test 는 없다.
+                // 이 표지가 지워진 것을 지적했다). RFC 8259 는 중복 키의 처리를 정하지 않으므로
+                // 이 선택을 명시로 남긴다. `resultCode` 가 중복이어도 같은 규칙이라, 마지막 값이
+                // 미지 코드면 `Unclassified` 로 — 즉 fail-safe(비재시도) 방향으로 — 접힌다.
+                // `LinkedHashMap` 의 대입이 그 규칙이고, 바꾸려면 그 결정을 먼저 뒤집어야 한다.
+                // 마지막 승리를 잠그는 test 는 항목 필드 축에 있다(`KonepsOpenApiNoticeSourceTest`
+                // 「L-5 — 항목 안 중복 JSON 키는 마지막 값이 승리한다」) — `resultCode` 축은 잠겨
+                // 있지 않다.
                 fields[key] = readJson(source, maxDepth, depth)
             }
 
@@ -233,7 +236,10 @@ private fun JsonParser.readJsonArray(
 
 // **이 상한이 막는 것은 정책 위반이 아니라 `StackOverflowError` 다**(`M-4` · PR #230 cr-kotlin r1
 // M-3 이 이 표지가 지워진 것을 지적했다). 읽기가 재귀라서 깊은 입력은 상한이 없으면 스택을
-// 넘기고, 그것은 `JsonParseException` 이 아니라 `Error` 이므로 fail-closed 접기를 지나친다.
+// 넘기고, 그것은 `JsonParseException` 이 아니라 `Error` 다 — `parseKonepsEnvelope` 의
+// `runCatching` 이 그것까지 삼켜 `StructureFailure` 로 접으니 오늘도 봉쇄는 되지만, 실제 JVM
+// 스택 한계 근처까지 재귀를 태우는 것 자체가 취약하다. 상한을 미리 걸면 훨씬 이른 지점에서
+// 통제된 `JsonParseException` 으로 끝난다.
 // 그래서 정책값은 작아야 하고(`PAYLOAD_MAX_DEPTH=8` 등) Jackson 자신의 중첩 상한(기본 1000)에
 // 닿기 전에 여기서 걸려야 한다 — 정책값이 1000 을 넘으면 메시지가 Jackson 쪽으로 넘어간다
 // (PR #230 cr-kotlin r1 L-6).
