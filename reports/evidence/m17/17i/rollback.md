@@ -24,20 +24,26 @@
 
 ### 전제
 
-- 복원 원천은 **고정 SHA** `a0b4e50054ea76418342364fd841e016f007d726` 다(= 이 slice 의 base).
-  움직이는 `origin/main` 을 쓰지 않는다.
-- **이 브랜치에 main 병합이 없다** — `git rev-list --merges <base>..HEAD` 가 빈 출력이다(아래 실측).
-  그래서 공유 파일 복원이 다른 slice 의 줄을 떨어뜨릴 수 없다.
+- 복원 원천은 **고정 SHA** `642c214143057260f5fc0561af90d21ddcf09d0d` 다 — 이 브랜치에 **병합한 main
+  커밋**(#236)이고 착수 base(`a0b4e5005…`)가 아니다. 움직이는 `origin/main` 을 쓰지 않는다.
+- **원천을 바꿨으므로 셋째 단언을 잰다**: 복원 대상의 blob 이 착수 base 와 새 원천에서 같은가.
+  **다섯이 다르다** — `config/quality/architecture-policy.properties` ·
+  `docs/discovery/capability-map.md` · `docs/runbook/m7-7f-production.md` · `milestone-17.md` ·
+  `tools/prod-guards-check.sh`. 그 다섯은 trunk 가 base 뒤에 고친 **공유 파일**이고, 그래서 **새 원천
+  기준으로 다시 셌다**(아래 ①~⑥ 전부 이 원천에서 쟀다). base 에서 복원하면 trunk 의 줄이 사라진다 —
+  그것이 원천을 바꾼 이유다.
+- **복원 목록도 새 원천 기준이다** — 병합 뒤에는 `<base>..HEAD` 가 trunk 의 변경까지 담으므로
+  기계 산출의 자리가 `git diff --name-status 642c21414..HEAD` 다(그 집합이 곧 이 slice 의 변경이다).
 - 그 SHA 는 HEAD 의 **조상**이고 이 slice 의 **첫 산출물 커밋을 담지 않는다**(아래 실측).
 - **머지 전**을 전제한다. 머지 뒤의 되돌림은 그 PR 의 머지 커밋 revert 다 — 같은 복원은 머지 순간
   아무것도 지우지 않으면서 exit 0 을 낸다(의미가 뒤집힌다).
 - **하네스 경로(`CLAUDE.md`·`.claude/**`)는 되돌리지 않는다** — 이 slice 의 range 에 그 경로의 커밋이
-  **0 건**이다(`git log --oneline <base>..HEAD -- CLAUDE.md .claude/`).
+  **0 건**이다(`git log --oneline 642c21414..HEAD -- CLAUDE.md .claude/`).
 
 ### 명령 — in_scope 경로 한정
 
 ```bash
-git restore --source=a0b4e50054ea76418342364fd841e016f007d726 --staged --worktree -- \
+git restore --source=642c214143057260f5fc0561af90d21ddcf09d0d --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/requirement \
   adapters/src/test/kotlin/bidvector/adapters/requirement \
   adapters/src/main/kotlin/bidvector/adapters/retention/FieldConceptPiiAxis.kt \
@@ -70,6 +76,7 @@ git restore --source=a0b4e50054ea76418342364fd841e016f007d726 --staged --worktre
   procurement/src/test/kotlin/bidvector/procurement/DetailFetchTest.kt \
   procurement/src/test/kotlin/bidvector/procurement/PortsTest.kt \
   qualification/src/main/kotlin/bidvector/qualification/LicensePolicy.kt \
+  qualification/src/test/kotlin/bidvector/qualification/LicenseEligibilityTest.kt \
   qualification/src/test/kotlin/bidvector/qualification/LicenseComparisonKeyTest.kt \
   reports/evidence/m17/17i \
   reports/evidence/m3/3a/policy-values.md \
@@ -83,15 +90,17 @@ git restore --source=a0b4e50054ea76418342364fd841e016f007d726 --staged --worktre
 경로는 **개별 인자**다(변수 하나로 묶으면 pathspec 이 하나가 된다). `--source` 에 없는 경로는
 **삭제되므로** 신규 파일에 별도 `git rm` 이 필요 없다.
 
-**복원 목록은 기계 산출이다** — `git diff --name-status <base>..HEAD` 의 경로 집합에서 **둘만
+**복원 목록은 기계 산출이다** — `git diff --name-status 642c21414..HEAD` 의 경로 집합에서 **둘만
 접었다**: 신설 패키지 둘(`adapters/{main,test}/.../requirement`, 그 아래가 전부 이 slice 의 신규다)과
 `reports/evidence/m17/17i`(라운드마다 파일이 는다). 그 접음을 되돌리면 위 인자 목록과 기계 산출 집합이
-같다(`comm -23` 빈 출력). 라운드마다 재산출한다.
+같다(`comm` 양방향 빈 출력). 라운드마다 재산출한다 — 이 라운드에 하나가 늘었다
+(`LicenseEligibilityTest.kt`, 읽기 없는 기준선의 커널 쪽 단언).
 
-**hunk 격리는 쓰지 않는다.** 이 slice 가 만지는 공유 파일(가드·래퍼 공유 술어·runbook·등재본 넷·
-capability-map·회귀 장부·milestone·정책 장부·procurement·qualification)의 `<base>..HEAD` 커밋은
-**전부 이 slice 의 것**이다(`git log --oneline <base>..HEAD -- <그 파일들>` 가 그 증인이고, 위 「하네스
-경로 0 건」·「merges 0」이 남의 줄이 섞일 통로를 닫는다). 그래서 통째 복원이 남의 줄을 걷지 않는다.
+**hunk 격리는 쓰지 않는다.** 공유 파일의 `642c21414..HEAD` 커밋은 **전부 이 slice 의 것**이다
+(`git log --oneline 642c21414..HEAD --no-merges -- <그 파일들>` 가 그 증인이다). trunk 의 줄은 **원천
+안에** 있으므로 통째 복원이 그것을 걷지 않는다 — 원천을 병합 커밋으로 옮긴 것이 hunk 격리를 대신한다
+(병합 커밋의 충돌 해소 줄은 `--no-merges` 목록 밖이고 `--3way` 도 자동 해소에 실패하므로, 격리를
+택하면 끝까지 실행되지 않는다).
 
 ### 「되돌림 대상이 움직였는가」 — 실측 HEAD 이후
 
@@ -99,39 +108,40 @@ capability-map·회귀 장부·milestone·정책 장부·procurement·qualificat
 사이에 **되돌림 대상이 움직였는가**다: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 경로들>`
 이 빈 출력이면 유효하다. 비지 않으면 **전칭식 하나만 적는다**:
 
-> 나온 경로는 전부 **원천(`a0b4e5005…`)에 없는 신설 파일**이다.
+> 나온 경로는 전부 **원천(`642c21414…`)에 없는 신설 파일**이다.
 
 열거와 원천 부재 확인은 verifier 가 한다(이 문서가 그 목록을 적으면 커밋마다 낡는다). 그리고
 `git rev-list --merges <실측 HEAD>..<판정 SHA>` 도 빈 출력인지 본다.
 
-**복원 원천을 바꾸지 않았다** — base 와 「이 브랜치에 마지막으로 병합한 main 커밋」이 같은 SHA 이므로
-셋째 단언(복원 대상 blob 이 착수 base 와 새 원천에서 같은가)을 잴 자리가 없다.
+**복원 원천을 바꿨고 그 사유와 계수는 위 「전제」에 있다** — 다섯 공유 파일의 blob 이 착수 base 와
+새 원천에서 다르고, 그래서 아래 ①~⑥ 을 **새 원천 기준으로 다시 쟀다**.
 
 ### 실측 ①~⑥ (버릴 clone)
 
-**실측 HEAD: `2b08ae8c48bc04d66ef987ff81b235030cc52bc4`**(이 slice 의 마지막 산출물 커밋)
+**실측 HEAD: `290e802eb738e124a68f74fbf5247be6d81e5780`**(main 병합 커밋 — 「병합이 마지막 산출물
+커밋 뒤에 오면 실측 자리는 그 병합 커밋이다」)
 
 | 걸음 | 결과 |
 |---|---|
-| ⓐ base 가 HEAD 의 조상 | 참 (`merge-base --is-ancestor`) |
-| ⓑ base 가 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 base 의 조상이 **아니다** |
-| ⓒ `rev-list --merges <base>..HEAD` | **빈 출력** — 이 브랜치에 main 병합이 없다 |
+| ⓐ 원천이 HEAD 의 조상 | 참 (`merge-base --is-ancestor`) |
+| ⓑ 원천이 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 원천의 조상이 **아니다** |
+| ⓒ `rev-list --merges <원천>..HEAD` | **한 줄** — 이 브랜치가 그 main 커밋을 병합한 커밋 자신이다(원천 뒤에 다른 병합이 없다). 그래서 복원 원천을 그 main 커밋으로 옮겼고 trunk 의 줄은 **원천 안에** 있다 |
 | ① 복원 명령 종료 코드 | **0** |
-| ② `git status --porcelain` D/M 수 | **D 21 · M 25 · 전체 46** — 인자는 **40** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <40 인자>` 가 낸다 |
-| ③ `git diff <base> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `c9477228a511dc9df7563d1a85410666add6b3f9` = **base tree 와 같다**(바이트 동일). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 복원이 남긴 미추적 파일도 없다 |
-| ④⑤ 되돌린 트리의 compile · test | **이 라운드에 돌리지 않았다** — ③ 의 트리 동일성이 그 자리를 갈음한다. 되돌린 트리는 base `a0b4e5005…` 의 트리와 **바이트로 같고**, 그 커밋은 main 에 병합된 것이다. 갈음의 근거는 「HEAD 초록」이 아니라 **트리 해시 등식** 하나다(같은 트리에 같은 명령은 같은 답을 낸다). base 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
-| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(= base 의 계수). `nohup` 없이 돌렸다 — `nohup` 아래에서는 같은 트리가 신호 단언에서 붉고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
+| ② `git status --porcelain` D/M 수 | **D 21 · M 26 · 전체 47** — 인자는 **41** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <41 인자>` 가 낸다 |
+| ③ `git diff <원천> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `8e3ec7a9d828437d56b07d4db8a9b79fd5729c0d` = **원천(병합한 main 커밋)의 tree 와 같다**(바이트 동일). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 이 slice 의 발자국이 그 인자들 안에 **전부** 들어 있고 trunk 의 것은 하나도 사라지지 않았다는 뜻이다 |
+| ④⑤ 되돌린 트리의 compile · test | **이 라운드에 돌리지 않았다** — ③ 의 트리 동일성이 그 자리를 갈음한다. 되돌린 트리는 원천 `642c21414…`(= main 의 #236 병합 커밋)의 트리와 **바이트로 같다**. 갈음의 근거는 「HEAD 초록」이 아니라 **트리 해시 등식** 하나다(같은 트리에 같은 명령은 같은 답을 낸다). 그 커밋 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
+| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(= 원천의 계수 · trunk 가 그 파일에 더한 15 줄은 주석 정정이라 단언을 늘리지 않았다). `nohup` 없이 돌렸다 — `nohup` 아래에서는 같은 트리가 신호 단언에서 붉고 그것은 부하가 아니라 **SIGHUP 무시 상속**이다 |
 
 ### 되돌린 뒤 무엇이 남는가
 
 - `OPEN-6F5-EXTRACTION-FILL` 이 17F 가 적은 문면으로 돌아간다(빠진 고리 넷 + 다섯째) — capability map
   의 그 행이 사라지고, 신설 OPEN 둘도 사라진다.
 - 요건 표는 **다시 영원히 빈다** — 쓰는 경로가 0 이므로 저장된 것만 읽는 게이트가 늘 `DataAbsent` 다.
-- **PII 축 분할이 base 의 열거로 돌아간다**(자유텍스트 제한 목록도 여섯에서 넷으로). 개념 셋이 함께
+- **PII 축 분할이 원천의 열거로 돌아간다**(자유텍스트 제한 목록도 여섯에서 넷으로). 개념 셋이 함께
   사라지므로 분할 등식은 복원 뒤에도 참이다 — 그 둘을 따로 되돌리면 그 게이트가 붉는다(한 묶음이다).
 - **비교 키의 collapse 가 되돌아온다**(D-5). 그것이 이 되돌림의 **유일한 거동 후퇴**이고 방향은
   「없는 자격을 `Eligible`」 쪽이다 — 요건 표가 함께 비므로 **소비자가 없어 발화하지 않는다**(그 수정이
   요건보다 먼저 서야 했던 이유와 같은 논거의 뒤집음).
-- 가드의 통과 계수가 base 의 값으로 돌아간다 — **1730 → 1637**(둘 다 실측. 이 slice 가 더한 단언이 **93** 이다).
+- 가드의 통과 계수가 원천의 값으로 돌아간다 — **1730 → 1637**(둘 다 실측. 이 slice 가 더한 단언이 **93** 이다).
 - **운영에는 아무 변화가 없다** — 이 slice 는 `/etc`·systemd 를 만지지 않았고 조달청 실호출 0 ·
   운영 DB 쓰기·읽기 0 이었다. 층 0 이 끝났으면 거기서도 남는 것이 없다.

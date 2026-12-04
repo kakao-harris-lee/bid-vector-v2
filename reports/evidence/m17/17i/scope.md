@@ -3,8 +3,9 @@
 ```yaml
 milestone: M17
 slice: 17i-license-requirement-fill
-base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋
-head_sha: <리뷰 요청 시점에 기입>
+base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 자리
+merged_main: 642c214143057260f5fc0561af90d21ddcf09d0d  # main, PR #236 머지 커밋 — 되돌림의 원천
+head_sha: 290e802eb738e124a68f74fbf5247be6d81e5780      # 그 병합 커밋 = 동결 HEAD · 정본 전건은 2bb6b1646
 in_scope:
   - qualification/src/main/kotlin/bidvector/qualification/LicensePolicy.kt   # D-5 — 코드 접미 규칙
   - qualification/src/test/kotlin/bidvector/qualification/

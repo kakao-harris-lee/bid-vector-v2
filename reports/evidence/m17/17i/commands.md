@@ -1,6 +1,6 @@
 # M17 / 17I — commands
 
-base `a0b4e50054ea76418342364fd841e016f007d726`. **조달청 실호출 0 · 운영 DB 쓰기 0 · 운영 DB 읽기 0 ·
+base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main `642c214143057260f5fc0561af90d21ddcf09d0d`(#236) · 동결 HEAD `290e802eb738e124a68f74fbf5247be6d81e5780`. **조달청 실호출 0 · 운영 DB 쓰기 0 · 운영 DB 읽기 0 ·
 `/etc`·systemd 무접촉 · `sudo` 0 · 운영 env 파일 미접촉.** 래퍼의 거동은 전부 **가짜 `docker` 와 버릴
 트리** 앞에서 쟀다. 서비스 키는 fixture 자리값이고 저장소·셸·로그에 실값이 0 이다.
 
@@ -115,13 +115,28 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 slice 의 것임을 porcelain 으로 확인했다). **①이 이 slice 의 성격을 한 번 더 드러낸다**: 필드 계약
 등재는 혼자 설 수 없고 PII 축 분할과 한 묶음으로만 통과한다.
 
-- cmd: `./gradlew --no-daemon check` · exit: `<채움>`
-- cmd: `./gradlew --no-daemon qualityBaseline` · exit: `<채움>`
-- cmd: `python3 tools/duplication-ratchet.py` · exit: `<채움>`
-- cmd: `./tools/prod-guards-check.sh` · exit: 0
-- cmd: `bash -n tools/prod-requirement-collection.sh` · exit: 0
-- cmd: `bash -n tools/prod-env.sh` · exit: 0
-- cmd: `bash -n tools/prod-guards-check.sh` · exit: 0
+정본은 `2bb6b1646` 에서 돈 전건이다(`--continue` 를 더해 **첫 빨강 뒤가 미측정으로 남지 않게** 했다).
+
+- cmd: `./gradlew --no-daemon check --continue` · exit: **0** — `BUILD SUCCESSFUL in 47m 56s`
+- cmd: `./gradlew --no-daemon qualityBaseline` · exit: **0**
+- cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 같거나 아래(셸 5/5)
+- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1730 · 어긋남 0`
+- cmd: `bash -n` × 3(래퍼·공유 술어·가드) · exit: **0 · 0 · 0**
+
+**main 병합(#236) 뒤 표적 재실행** — 병합이 `adapters` 의 코드 둘과 공유 문서·장부 다섯에 닿았다.
+
+- cmd: `./gradlew --no-daemon ktlintCheck detekt :adapters:test` · exit: **0**(5m 38s)
+- cmd: `python3 tools/duplication-ratchet.py` · exit: **0**(병합이 `duplication-ratchet.toml` 도 바꿨다)
+- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1730`(병합이 그 파일에 더한 15 줄은 주석
+  정정이라 단언을 늘리지 않는다 — 계수가 그 사실의 증인이다)
+- **전건은 다시 돌리지 않는다** — 병합 뒤 HEAD 에서 verifier 와 CI 가 같은 명령을 돈다. `web` 축은
+  이 slice 가 **한 줄도** 만지지 않아 병합이 그쪽에서 겹칠 자리가 없다(trunk 의 그 변경은 #236 의 CI 가
+  이미 쟀다).
+
+**병합의 합집합을 계수로 확인했다**(충돌 하나 · 자동 병합 넷): OPEN 표 행 **334** = trunk 331 + 이
+레인 셋 · 사라진 id 0 · `max(ours, theirs)` 를 넘는 중복 0 · 가드 `6288 + 15 + 199 = 6502` 줄 ·
+runbook `3954 + 12 + 208 = 4174` 줄 · architecture policy 키 **172** 에 중복 0 이고 양쪽 키가 다 남았다 ·
+runbook 절 번호 충돌 0(§19 는 이 레인 하나다).
 
 **셸 중복 래칫이 한 번 붉었고 한도를 올리지 않았다.** 새 래퍼의 플래그 `case` 가 형제 래퍼와 8 줄
 축어로 겹쳐 짝이 5 → 6 이 됐다 — 공유 파일로 뽑아 5 로 되돌렸다(다른 래퍼의 호출부는 옮기지 않는다).
