@@ -3997,23 +3997,28 @@ _expect_text "상한 300/일 9300/누적" "요건수집 — 상한 둘을 문면
 _op_argv_seq_check '요건수집' "$(_rq_expect_run "$RQ_MONTH")"
 
 # ── ③ 마침 줄 판독 — 그 계수가 이 갈래의 측정이다 ────────────────────────────
+# **단언의 앵커는 래퍼가 내는 줄이다**(변이 실측). 계수 문자열만 찾으면 **가짜 docker 의 stdout**
+# (러너의 그 줄 자신)이 `tee` 로 같은 자리에 흐르므로, 래퍼가 다시 내지 않아도 초록이다 — 판독을
+# 떼어 낸 변이가 그 꼴에서 **네 단언 중 하나만** 붉혔다. 앵커를 `requirement-collection: 계수 —`
+# 로 바꾸면 그 줄은 래퍼만 낼 수 있다(러너의 어휘에 없다).
+RQ_COUNT_ANCHOR='requirement-collection: 계수 —'
 _rq_reset
 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 0 "요건수집 — 마침 줄이 있는 run 이 돈다"
-_expect_text 'unparsableRows=3' "요건수집 — 래퍼가 마침 줄의 계수를 **다시 낸다**(그 줄이 대응률 측정이다)"
-_expect_text 'parsedRows=52' "요건수집 — 대응한 행 수도 같은 줄에서 보인다"
+_expect_text "${RQ_COUNT_ANCHOR}.*unparsableRows=3" "요건수집 — 래퍼가 마침 줄의 계수를 **다시 낸다**(그 줄이 대응률 측정이다)"
+_expect_text "${RQ_COUNT_ANCHOR}.*parsedRows=52" "요건수집 — 대응한 행 수도 같은 줄에서 보인다"
 _expect_text '비를 \*\*읽는다\*\*' "요건수집 — 그 비를 읽으라는 걸음을 문면이 가리킨다"
 # **음성 대조** — 마침 줄이 없으면 「계수를 냈다」가 서지 않고, 그 사실을 말한다.
 _rq_reset
 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}requirement-collection start callsPerRun=300" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 0 "요건수집 — 마침 줄이 없어도 러너의 코드를 그대로 낸다"
 _expect_text '마침 줄을 찾지 못했다' "요건수집 — 줄이 없으면 그 사실을 말한다(조용히 넘기지 않는다)"
-_expect_no_text 'unparsableRows=' "요건수집 — 없는 계수를 지어내지 않는다"
+_expect_no_text "$RQ_COUNT_ANCHOR" "요건수집 — 없는 계수를 지어내지 않는다"
 # **미완(2)에서도 계수를 낸다** — 예산이 떨어진 run 의 계수가 다음 상한을 정한다.
 _rq_reset
 SHIM_RUN_RC=2 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 2 "요건수집 — 러너 2 는 그대로 2 다"
-_expect_text 'unparsableRows=3' "요건수집 — 미완 run 에서도 계수를 낸다"
+_expect_text "${RQ_COUNT_ANCHOR}.*unparsableRows=3" "요건수집 — 미완 run 에서도 계수를 낸다"
 _expect_text '다음 run 이 집는다' "요건수집 — 미완의 뜻을 문면이 말한다"
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""

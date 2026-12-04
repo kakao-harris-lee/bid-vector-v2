@@ -4047,10 +4047,11 @@ Description=bidvector 면허 요건 수집 (일회 러너 · 공고마다 한 �
 Type=oneshot
 User=deploy
 WorkingDirectory=<저장소>
-# **값의 근거**: 조달청이 2026-12-04 기준 업종제한 공고 **568 건**을 밀린 몫으로 남겨 두고 있고
-# (`OPEN-6F5-EXTRACTION-FILL` 의 그 수), 하루 300 이면 **두 날**에 그 몫이 빠진다. 그 뒤의 정상
-# 상태는 새 공고분뿐이라 하루 몫이 남는다. 누적 9300 = 300 × 31 은 **그 달의** 몫이고 달이 바뀌면
-# 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
+# **값의 근거**: 17B 가 좁힌 **열린 후보 568**(2026-12-02 실측 — 그 slice 의 `commands.md`)이
+# 밀린 몫이고, 하루 300 이면 **두 날**에 빠진다. 그 뒤의 정상 상태는 새 공고분뿐이라 하루 몫이
+# 남는다. 568 은 **업종제한 공고 수가 아니다** — 그 분포는 아직 미측정이고(플래그를 수집한 적이
+# 없다) 제한이 없는 공고만큼 실제 호출은 **줄어든다**(상계다). 누적 9300 = 300 × 31 은 **그 달의**
+# 몫이고 달이 바뀌면 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
 ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
 # **상한을 반드시 둔다** — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**: 최소 호출
 # 간격이 1 초이고 요청 시한이 10 초이니 하루 몫 300 은 최악 약 10 분이다. 20m 는 그 위의 여유이고,
