@@ -1,6 +1,5 @@
 package bidvector.workflow.evaluation
 
-
 /*
  * **얼린 평가의 축 어휘**(M17/17D, 계약 D-17D-1 개정) — 스냅샷이 적는 축의 열거와, 도메인 값에서
  * 그 열거로 가는 **소진 `when`** 들.
