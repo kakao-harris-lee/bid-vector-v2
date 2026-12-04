@@ -28,6 +28,9 @@ in_scope:
   - web/src/screens/                               # 설정 화면의 계정 보안 절 + 그 test(같은 디렉터리 관례)
   - web/src/AppShell.tsx                           # 공통 종료 정리(rememberCsrf(null) · queryClient.clear())를 나눠 쓸 때만
   - web/e2e/journey/                               # 여정 — 탈퇴 뒤 401
+  # --- 파기 레인의 운영 래퍼 (R-1 / D-17E-13) — 선례 `tools/prod-*.sh` 일곱
+  - tools/prod-account-purge.sh                    # 신설 래퍼(종료 코드 case + 통과는 exit "$rc")
+  - tools/prod-guards-check.sh                     # 러너 ↔ 래퍼 case ↔ runbook 표의 코드 등식 단언
   # --- 게이트 등재 · 문서
   - config/quality/gate-tests.properties           # 새 test 클래스는 만드는 커밋에서 같이 등재
   - config/quality/architecture-policy.properties  # 새 배선 클래스는 tier + EXPECTED_EXEMPT_COUNT 두 자리
@@ -44,7 +47,12 @@ out_of_scope:
   - 결제·구독·organization·팀·역할 0 (마일스톤 범위 밖).
   - 계정 복구(닫은 계정을 되살리는) 경로 0 — 소유자 개입뿐이고 기능으로 짓지 않는다.
   - 백업 사본의 파기 0 — 보관 기간이 그 노출 창이고 17L 의 결정이다.
-  - 약관·개인정보처리방침의 **문면** 0 (운영자·법무). 싣는 자리와 동의 기록의 범위는 팀장 결정 2(아래) 대기.
+  - **약관·개인정보처리방침의 자리와 동의 기록 전부**(`account_agreement` 표 · 가입 동의 요구 ·
+    문면 자산) — 팀장이 후속 slice **`17E-2`** 로 따로 연다(설계 검토 2026-12-04). 이 slice 는 그것을
+    짓지 않고 V33 에서도 빠진다. 사유: 의존이 운영자·법무 문면 하나뿐이고 인증·파기 경로와 닿지
+    않는다 — 같은 PR 에 두면 되돌리기 어려운 경로의 리뷰가 문면 논의에 묶인다.
+  - **파기 레인의 운영 설치 0**(unit·timer 활성화 · 운영 호스트의 첫 실행) — 설치는 반입 뒤 운영자
+    걸음이다(17J·17K·17M 과 같은 꼴). 이 slice 는 래퍼·unit 문면·가드 단언과 **로컬 실측**까지다(R-1).
 # CI 워크플로 job 의 명령 **그대로**(`.github/workflows/ci.yml`). 줄일 수 있는 단위는 job 뿐이고,
 # 인증 경계 slice 라 셋을 다 돈다(15A 의 교훈 — 여정·container 스모크가 자격으로 출하 API 를 친다).
 acceptance_commands:
@@ -106,20 +114,104 @@ review_lane: verifier ∥ code-reviewer(sonnet) + **Codex 대체 sonnet 독립 �
 
 ## 결정
 
+설계 검토 2026-12-04(팀장)에서 **D-17E-1·2·3·4·5·7·8·9·10·12 가 추천안대로 확정**됐다. D-17E-6 과
+파기 창은 **위임(2026-12-03 「추천으로 정해서 처리」)에 따라 팀장이 추천안으로 닫았다** — 운영자의
+말로 적지 않는다. D-17E-11 은 `17E-2` 로 빠졌다(out_of_scope).
+
 | ID | 결정 | 상태 |
 | --- | --- | --- |
-| D-17E-1 | 탈퇴는 두 단계 — 요청이 닫고(`closed_at` + `revokeAllOf`, 앱 역할), 일회성 소유자 레인이 지운다. 출하 프로세스에 파기 능력을 두지 않는다 | 추천(팀장 확정 대기) |
-| D-17E-2 | V33 은 입찰 이력 셋의 트리거를 「DELETE 는 표 소유자만」으로 좁힌다 — V18 의 카탈로그 allow-list 꼴(`pg_has_role(current_user, relowner, 'USAGE')`). **GRANT 는 넓히지 않는다** | 추천 |
-| D-17E-3 | `account.closed_at` 은 NULL → 값으로 **한 번만** 간다(트리거) — 열 단위 GRANT 만으로는 되돌림이 열린다 | 추천 |
-| D-17E-4 | 「계정 소유 표 전수」를 **술어 셋**으로 닫는다 — ① 레지스트리 ↔ `information_schema` 분할 등식 ② 카탈로그 FK(`readForeignKeyEdges`)의 `account` 참조 집합 ⊆ 파기 분류 ③ fixture 전수 심기 + 파기 뒤 계수. **열 이름 grep 0** | 추천 |
-| D-17E-5 | 간접 참조 셋(`api_request_audit`·`outbox`·`inbox`)은 `Retain` — 시간 축이 지운다. `Deidentify` 분기는 짓지 않는다. 단 **탈퇴 요청 자신의 audit 주체**는 비계정 어휘로 | 추천 |
-| D-17E-6 | 입찰 이력 넷도 파기 대상이다 — R-5 는 계정이 있는 동안의 규칙이고, 결제·제출확인서 저장소가 범위 밖이라 법정 보존 대상이 없다 | **운영자·법무 올림** |
-| D-17E-7 | 비밀번호 찾기는 **표면도 토큰 수명도 짓지 않는다** — 기존 `AccountProvisioning.rotate` 를 쓰는 운영자 재설정 절차를 runbook 에 둔다(새 코드 0) | 추천 |
-| D-17E-8 | 비밀번호 변경은 운영 명령(`rotate`)이 아니라 좁은 포트. `SIGN_UP_POLICY` 적용 · 현재 비밀번호 재확인(실패는 로그인과 같은 계수·잠금) · 성공 시 전체 폐기 + 재발급(`JdbcSignInCompletion.complete` 재사용) | 추천 |
-| D-17E-9 | 전체 세션 종료는 **현재 세션도 끊는다** | 추천 |
-| D-17E-10 | 같은 `login_name` 재가입은 파기 뒤에 열린다(닫힌 계정이 그 이름을 쥔다) — 화면 문면에 적고 test 로 잠근다 | 추천 |
-| D-17E-11 | 약관·개인정보처리방침은 **싣는 자리 + 동의 기록**(`account_agreement`)만. 문면은 placeholder 이고 「운영 단계 전환」의 선행 조건 | **팀장 결정 2 대기(쪼갤 것을 추천)** |
-| D-17E-12 | 걸음 2 는 우회 ⑨·⑫ 실측으로 시작한다 — 미발송 `outbox` 가 탈퇴 뒤 발송되는지 · 진행 중 run 과의 경합. 그 둘이 설계를 바꿀 수 있는 유일한 미결 | 추천 |
+| D-17E-1 | 탈퇴는 두 단계 — 요청이 닫고(`closed_at` + `revokeAllOf`, 앱 역할), 일회성 소유자 레인이 지운다. 출하 프로세스에 파기 능력을 두지 않는다 | **확정** |
+| D-17E-2 | V33 은 입찰 이력 셋의 트리거를 「DELETE 는 표 소유자만」으로 좁힌다 — V18 의 카탈로그 allow-list 꼴(`pg_has_role(current_user, relowner, 'USAGE')`). **GRANT 는 넓히지 않는다** | **확정** |
+| D-17E-3 | `account.closed_at` 은 NULL → 값으로 **한 번만** 간다(트리거) — 열 단위 GRANT 만으로는 되돌림이 열린다 | **확정** |
+| D-17E-4 | 「계정 소유 표 전수」를 **술어 셋**으로 닫는다 — ① 레지스트리 ↔ `information_schema` 분할 등식 ② 카탈로그 FK(`readForeignKeyEdges`)의 `account` 참조 집합 ⊆ 파기 분류 ③ fixture 전수 심기 + 파기 뒤 계수. **열 이름 grep 0** | **확정** |
+| D-17E-5 | 간접 참조 셋(`api_request_audit`·`outbox`·`inbox`)은 `Retain` — 시간 축이 지운다. `Deidentify` 분기는 짓지 않는다. 단 **탈퇴 요청 자신의 audit 주체**는 비계정 어휘로 | **확정** |
+| D-17E-6 | 입찰 이력 넷도 파기 대상이다 — R-5 는 계정이 있는 동안의 규칙이고, 결제·제출확인서 저장소가 범위 밖이라 법정 보존 대상이 없다 | **확정 — 위임에 따라 팀장이 추천안으로 닫았다.** 법무 확인 항목 추가는 `OPEN-17E-BID-HISTORY-LEGAL-HOLD` |
+| D-17E-7 | 비밀번호 찾기는 **표면도 토큰 수명도 짓지 않는다** — 기존 `AccountProvisioning.rotate` 를 쓰는 운영자 재설정 절차를 runbook 에 둔다(새 코드 0) | **확정** |
+| D-17E-8 | 비밀번호 변경은 운영 명령(`rotate`)이 아니라 좁은 포트. `SIGN_UP_POLICY` 적용 · 현재 비밀번호 재확인(실패는 로그인과 같은 계수·잠금) · 성공 시 전체 폐기 + 재발급(`JdbcSignInCompletion.complete` 재사용) | **확정** |
+| D-17E-9 | 전체 세션 종료는 **현재 세션도 끊는다** | **확정** |
+| D-17E-10 | 같은 `login_name` 재가입은 파기 뒤에 열린다(닫힌 계정이 그 이름을 쥔다) — 화면 문면에 적고 test 로 잠근다 | **확정** |
+| D-17E-11 | 약관·개인정보처리방침은 **싣는 자리 + 동의 기록**(`account_agreement`)만. → **후속 slice `17E-2`** 로 빠졌다(out_of_scope) | **이 slice 밖** |
+| D-17E-12 | 걸음 2 는 우회 ⑨·⑫ 실측으로 시작한다 — 미발송 `outbox` 가 탈퇴 뒤 발송되는지 · 진행 중 run 과의 경합. 그 둘이 설계를 바꿀 수 있는 유일한 미결 | **확정 · 실측 완료**(§「우회 ⑨·⑫ 실측」) |
+
+## 설계 검토가 지목한 다섯(R-1~R-5)의 처분
+
+| ID | 처분 | 무엇이 막는가(걸음 2 이후의 게이트·test) |
+| --- | --- | --- |
+| **R-1** | **파기 레인은 독립 unit·timer 다 — 보존 레인에 얹지 않는다**(아래 D-17E-13) | 운영 타이머 11 에 보존이 없다는 실측이 근거. 래퍼 종료 코드 등식 · unit 문면 가드 단언 · 창 초과 계수 질의 |
+| **R-2** | 계정을 읽는 **production 질의 셋 전수**에 처분을 건다(아래 D-17E-14) | 질의별 거동 test + 상수 축 게이트. 닫힌 계정 로그인은 기존 `SignInOutcome.Refused` 하나로 접힌다(존재 비노출) |
+| **R-3** | 창 안의 같은 식별자 가입은 **거부하고 그 문면은 기존 `RefusedDuplicate` 와 같다**(D-17E-10 의 귀결) | 가입 중복 질의는 닫힌 계정도 **본다**(면제 사유로 등재). 파기 뒤 재가입 + 「새 계정이 옛 행을 하나도 보지 못한다」 test |
+| **R-4** | 계정당 한 트랜잭션 · FK 위상 정렬 · fixture 전수 심기 뒤 **내 계정 0 · 남의 계정 불변** 두 계수 | 게이트 술어 셋(D-17E-4). 변이: 새 `account_id` 표를 더하고 분류를 빼먹으면 붉어야 한다(바꿔치우기 + numstat) |
+| **R-5** | V33 의 트리거 좁히기를 **실 PostgreSQL 에서 양쪽 다** 잰다 | 소유자 연결 = DELETE 성공 · app 역할 = **권한 거부**(42501)와 **트리거 거부**(P0001) 둘 다. 기존 `AccessPrivilegeTest` 의 `refused(...)` 꼴을 쓴다 |
+
+### R-1 실측 — 보존 레인은 운영에서 돌지 않는다
+
+운영 systemd unit 전수(runbook `m7-7f-production.md`)는 **타이머 11**이고 그 목록에 **보존(retention)이
+없다**: collection · opening-collection · opening-promote · opening-repromote · award-collection ·
+evaluation-commit · notification-relay · notification-sweep · sample-gauge · backup · cert-check.
+`docker/**` 에 `bidvector.retention.mode` 가 없다는 사실은 M9 `retention-1y` evidence 가 이미
+등재했다(「운영에서 아직 한 번도 돌지 않았을 수 있다」).
+
+**귀결:** 파기를 보존 러너에 얹으면 **「닫힌 계정이 파기되지 않은 채 남는다」가 기본 상태**가 된다.
+그래서 D-17E-13 으로 독립 레인을 짓는다. **완료 조건 5 의 「파기된다」가 M17 몫인 범위**를 사실대로
+적는다: 이 slice 는 ⓐ 파기 use case 와 저장소 ⓑ `mode=once` 배선 ⓒ 운영 래퍼와 unit·timer 문면
+ⓓ 로컬 실 PostgreSQL 에서의 파기 실측 까지다. **운영 호스트의 설치·첫 실행은 반입 뒤 운영자
+걸음**이다(17J·17K·17M 과 같은 꼴). 그 전까지 운영에서는 닫히기만 하고 파기되지 않는다 — 알려진
+제한으로 등재하고, 창을 넘겨 파기되지 않은 닫힌 계정을 재는 질의 한 줄을 runbook 에 둬 **17K 가 감시
+갈래로 받을 수 있게** 한다(`OPEN-17E-PURGE-LAG-WATCH`).
+
+### R-2 실측 — `account` 를 읽는 production 질의는 셋뿐이다
+
+| 질의 | 자리 | 처분 |
+| --- | --- | --- |
+| `SELECT id, passphrase_hash, locked_until FROM account WHERE login_name = ?` | `AccessSql`(로그인) | **닫힌 계정을 뺀다**. 결과는 기존 `Refused` 하나로 접히므로 존재가 노출되지 않는다(계정 부재·잠금·불일치가 이미 같은 값) |
+| `SELECT EXISTS (… FROM account WHERE login_name = ?)` | `AccessSql`(가입 중복) | **닫힌 계정도 본다** — R-3. 식별자를 쥐고 있는 동안 중복이어야 한다(면제 사유로 등재) |
+| `SELECT id FROM account ORDER BY id` | `JdbcNotificationAudience.SELECT_ACCOUNT_IDS`(평가 커밋 청중) | **닫힌 계정을 뺀다**. `channelHolderOf` 가 최소 계정을 고르므로 그 선택도 따라 움직인다 |
+
+그 밖에 `account` 를 FROM 하는 production 문자열은 **0**이다(나머지 매치는 전부 test). 자격 헤더 경로
+(`OperatorCredentialAuthenticator`)는 `account` 를 읽지 않고, `AccountScopedRoutes.ROOTS` 의 경로에서는
+**그 주체가 애초에 거부**된다(15A). 세션 경로는 `revokeAllOf` 가 끊고, 두 겹으로 세션→계정 조회에
+술어를 건다.
+
+### 우회 ⑨·⑫ 실측 (D-17E-12)
+
+**⑨ 미발송 `outbox` 가 탈퇴 뒤 발송되는가 — 발송된다. 받는 쪽은 사용자가 아니라 운영자다.**
+`outbox`·`inbox` 에는 계정 FK 가 **없고** 둘은 `Retain` 이다(D-17E-5). relay 는 `PENDING` 을 claim 해
+발송하고, 발송 대상은 **전역 Telegram 채널**이다 — `channelHolderOf(accounts)` 가 **최소 계정 하나**만
+그 채널을 쥐는 꼴이라(실측) 알림이 그 계정의 것이 아니다. 실린 내용은 공고 수준이고, **탈퇴한
+사용자에게 가는 것은 없다**(그 사람의 `notification_inbox` 행은 파기된다). FK 가 없으므로 파기 뒤에도
+relay 가 깨지지 않는다(독 행이 생기지 않는다).
+→ **처분: 그대로 둔다.** 문자열 prefix 파싱으로 그 행을 집는 설계는 쓰지 않는다(§D-17E-5). 알려진
+제한으로 등재하고, **계정별 외부 채널이 생기는 날**(열린 결정 ②) `outbox` 에 명시 소유자 축이
+필요해진다 — `OPEN-17E-OUTBOX-OWNER-AXIS`.
+
+**⑫ 진행 중 run 과의 경합 — 설계가 창을 비운다.** 평가 커밋 run 은 청중을 한 번 읽고 계정마다 돈다.
+파기는 **닫힌 계정만** 집고 청중 질의는 **닫힌 계정을 빼므로**(R-2), 파기가 건드릴 계정은 그 run 의
+청중에 애초에 없다. run 중에 닫힌 계정은 파기 레인의 다음 run(하루 주기)까지 살아 있어 그 run 이 먼저
+끝난다. 더해 계정별 실패는 이미 `try/catch` 로 묶여 `failed++` 로 세어지고 run 이 죽지 않는다(실측 —
+연속 실패 상한에서만 멈춘다). 최소 계정이 파기되면 `channelHolderOf` 가 다음 계정으로 옮겨 가고,
+계정이 0 이면 `channelHolder == null` 로 run 이 0 건으로 정상 종료한다(실측).
+→ **처분: 설계로 닫혔다.** test 로 잠근다(닫힌 계정이 청중에 없다 · 채널 보유자 이동).
+
+## 결정 — 설계 검토가 더한 둘
+
+| ID | 결정 | 상태 |
+| --- | --- | --- |
+| D-17E-13 | 파기 레인은 **독립 `mode=once` + 독립 unit·timer** 다(보존 레인에 얹지 않는다 — R-1). 주기 = **하루**. 소유자 연결 꼴과 「빈이 하나뿐」 규율은 `RetentionWiring` 을 그대로 따른다 | **확정** |
+| D-17E-14 | 닫힘의 전수성은 **R-2 의 질의 셋**에 건다 — 로그인·청중은 빼고, 가입 중복은 **본다**(면제 사유 등재). 자격 헤더 경로는 `AccountScopedRoutes` 가 이미 거부한다 | **확정** |
+| D-17E-15 | 닫기→파기 창 = **하루**(정책 값). 그 값이 만드는 거동을 test 로 잠근다. 개인정보처리방침·17L 보관 기간이 **같은 값**으로 말해야 한다 — `OPEN-17E-RETENTION-PROSE-PARITY` | **확정 — 위임에 따라 팀장이 추천안으로 닫았다** |
+
+### 자격 열 UPDATE 권한의 값 획득 축 — 이미 열린 경계다
+
+self-service 비밀번호 변경은 `GRANT UPDATE (passphrase_hash, updated_at) ON account` 를 요구한다
+(`AccountProvisioning.rotate` 의 UPDATE 는 **소유자 연결**에서만 돈다 — `AccountCommandWiring` 이
+`bidvector.account.mode` 일회성 레인이고 거기서 `ownerDataSource` 를 쓴다, 실측).
+
+그 권한이 SQL 주입 위협을 **넓히지 않는다**는 것을 실측으로 적는다: 앱 역할은 이미
+`GRANT SELECT ON account`(해시 읽기)와 **`GRANT SELECT, INSERT ON browser_session`** 을 가진다 —
+`session_digest` 는 쿠키 원문의 SHA-256 이므로 **임의의 digest 로 세션 행을 심어 어떤 계정이든 가장할
+수 있다**(오늘의 경계). 비밀번호 교체는 그보다 좁고 **사용자가 알아차리는** 경로다. 넓히는 것이 0 이고
+얻는 것이 self-service 라 그 교환을 받는다 — 근본은 `OPEN-17E-SESSION-ROW-FORGERY`(RLS 부재와 같은
+축이고 이 slice 가 열 수 없다).
 
 ## 하네스 레인 변경
 
@@ -129,6 +221,19 @@ review_lane: verifier ∥ code-reviewer(sonnet) + **Codex 대체 sonnet 독립 �
 
 **걸음 1(이 커밋)** — 실측 · 설계 제안 · 계약 초안. 코드 0 · 무거운 빌드 0. 보고하고 턴을 끝낸다.
 
-**걸음 2 이후** — 팀장이 D-17E-1·D-17E-11 과 걸음 순서를 확정한 뒤. 17D 머지 전에는 V33 과 닿지 않는
-것부터: 우회 ⑨·⑫ 실측 → 인증 쓰기 셋(RED 먼저) → 레지스트리·게이트 술어 셋 → V33(17D 머지 뒤) →
-파기 레인 → web. 각 걸음은 `git add <in_scope 경로> && git commit -m … -- <같은 경로들>`.
+**걸음 2(설계 검토 뒤)** — 확정된 D-n 으로 간다. **V33 을 이 브랜치에서 지금 지을 수 없다**:
+`migrationOrderGate` 의 등식이 `1..max ∖ 은퇴` 라 V33 을 더하면 이 브랜치에 없는 V32 가 **결번**이 되어
+게이트가 붉는다(17D 는 아직 머지 전이다). 그래서 V33 과 닿지 않는 것부터 간다.
+
+V33 **없이** 서는 것:
+- 우회 ⑨·⑫ 실측(완료 — 위 절)
+- **전체 세션 종료**(D-17E-9) — `revokeAllOf` 는 `browser_session.revoked_at` 만 쓰고 그 열 UPDATE 는
+  앱 역할이 **이미** 가진다(V20). 마이그레이션 0 으로 전 층(workflow → adapters → http → OpenAPI → web)이 선다
+- **파기 분류 레지스트리와 게이트 술어 ①②**(D-17E-4) — 분류는 스키마를 바꾸지 않는다. 술어 ③(파기 뒤
+  계수)은 실행이 필요하므로 V33 뒤다
+
+V33 을 **기다리는** 것: `account.closed_at` 열·트리거·GRANT · 입찰 이력 셋 트리거 좁히기(R-5) ·
+비밀번호 변경(`GRANT UPDATE (passphrase_hash, updated_at)` 이 필요하다 — 지금 그 UPDATE 는 소유자
+연결에서만 돈다, 실측) · 탈퇴 요청 · 파기 실행과 레인 · R-2 의 질의 술어 셋 · web 의 계정 보안 절.
+
+각 걸음은 `git add <in_scope 경로> && git commit -m … -- <같은 경로들>`.
