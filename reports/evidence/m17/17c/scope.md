@@ -5,7 +5,7 @@ milestone: M17
 slice: 17c-freshness-surface
 base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 base
 merge_sha: 642c214143057260f5fc0561af90d21ddcf09d0d  # 수정 r1 에서 병합한 main(PR #236) — 복원 원천
-head_sha: 354a6223d76c3e4f1af4ce6aa208a87553d6e27f   # 수정 r2 의 마지막 산출물 커밋(뒤는 evidence 뿐)
+head_sha: 57c694bd78dcaa6bd5e06b991090cc6199c70a60   # 수정 r2 의 마지막 산출물 커밋(뒤는 evidence 뿐)
 in_scope:
   - procurement/src/main/kotlin/bidvector/procurement/        # 읽기 port — CollectionRunStore 옆
   - procurement/src/test/kotlin/bidvector/procurement/

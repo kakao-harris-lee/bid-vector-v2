@@ -3,7 +3,7 @@
 ```yaml
 착수 base:  a0b4e50054ea76418342364fd841e016f007d726
 복원 원천:  642c214143057260f5fc0561af90d21ddcf09d0d   # 이 브랜치가 병합한 main(PR #236 머지 커밋)
-실측 HEAD:  354a6223d76c3e4f1af4ce6aa208a87553d6e27f   # 이 slice 의 마지막 산출물 커밋(수정 r2)
+실측 HEAD:  57c694bd78dcaa6bd5e06b991090cc6199c70a60   # 이 slice 의 마지막 산출물 커밋(수정 r2)
 ```
 
 ## 복원 원천이 착수 base 가 아닌 사유
