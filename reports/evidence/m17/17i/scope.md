@@ -17,6 +17,7 @@ in_scope:
   - workflow/src/test/kotlin/bidvector/workflow/
   - adapters/src/main/kotlin/bidvector/adapters/requirement/                 # D-4 · D-6 — 원문 → 요건 행 · shadow(신설 패키지)
   - adapters/src/test/kotlin/bidvector/adapters/requirement/
+  - adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt  # 구현 라운드 — 층 게이트의 허용 뿌리(아래 「구현 라운드가 더한 것」)
   - adapters/src/main/kotlin/bidvector/adapters/koneps/                      # D-2 — 포트 생성 자리
   - adapters/src/test/kotlin/bidvector/adapters/koneps/
   - app/src/main/kotlin/bidvector/app/                                       # D-2 · D-6 · D-12 — 배선 · 진단·수집 진입점
@@ -25,7 +26,7 @@ in_scope:
   - tools/prod-requirement-collection.sh                                    # 신설 — 운영 래퍼
   - tools/prod-env.sh                                                       # 공유 술어를 더 뽑을 때만(거동 무변경 — 빈 diff 또는 가드 계수로 증명)
   - tools/prod-guards-check.sh                                              # 새 거동의 단언
-  - docs/runbook/m7-7f-production.md                                        # §14 요건 갈래 절 — unit·timer·활성화·끄는 법·종료 코드
+  - docs/runbook/m7-7f-production.md                                        # **§19** 요건 갈래 절 — unit·timer·활성화·끄는 법·종료 코드(§14~§18 이 이미 있어 다음 번호다)
   - docs/discovery/capability-map.md                                        # OPEN-6F5-EXTRACTION-FILL 의 상태 · 새 OPEN
   - docs/discovery/regression-ledger.md                                      # R-QUAL-03 의 collapse 방향 한 줄
   - milestone-17.md                                                         # 17I 결과 한 문단
@@ -347,6 +348,27 @@ public 표면이 늘면 in_scope 와 대조한다).
   개찰 축 파일에 둘 수 없다) · **`reports/evidence/m3/3a/policy-values.md`**(P-17 등재 장부 —
   P-14·P-15·P-16 이 모두 뒤 slice 에서 이 §6b·§1.x 를 고친 선례) 를 넣었다. `adapters/.../extraction/`
   는 **뺐다**(D-4 가 `requirement` 로 갔고 한 줄도 만지지 않는다).
+
+### 구현 라운드가 더한 것 (계약 갱신 · 세 번째)
+
+**새 파일을 in_scope 와 대조했다**(`git diff --name-status <base>..HEAD` 기계 산출). 넷은 디렉터리
+접두가 이미 덮었고(`adapters/.../requirement/` 셋 · `workflow/.../collection/` · `app/.../collection/`·
+`app/.../wiring/`·`app/.../evaluation/`), **접두 밖은 하나였다** —
+
+- **`adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt`** 를 넣는다.
+  신설 패키지 `adapters.requirement` 가 층 게이트의 **허용 뿌리 목록**에 들어와야 하고, 그 목록이
+  사는 자리가 `requirement/` 접두 밖이다. 고친 것은 그 목록 한 줄이다(게이트의 술어는 그대로).
+
+**`tools/prod-env.sh` 는 계약이 건 조건대로 썼다** — 공유 술어 둘(`_prod_stack_locks`·
+`_prod_oneoff_name_free`)은 **쓰기만** 하고, 새로 뽑은 것은 수집 래퍼 다섯 플래그의 파싱
+(`_prod_collection_args`)이다. 뽑은 사유가 중복 래칫이다: 새 래퍼의 `case` 가지가 형제 래퍼와
+**8 줄 축어**로 겹쳐 셸 짝이 5 → 6 이 됐고(실측), 한도를 올리는 대신 라이브러리로 올렸다. 다른
+래퍼의 호출부는 **옮기지 않는다**(그 파일 머리말의 M16/16B 규율 — 옮기는 것은 그 래퍼의 가드
+단언을 다시 재는 slice 의 몫이다). 거동 무변경의 증거는 **가드 전건**이다(기존 단언 전부 통과 ·
+이 갈래 단언 80 이 더해져 통과 1730 · 어긋남 0).
+
+**runbook 절 번호가 §14 가 아니라 §19 다** — 계약을 쓸 때 §14(공고 수집)가 비어 있다고 보았으나
+§14~§18 이 이미 서 있다. 래퍼·러너 KDoc·가드 문면의 참조도 §19.x 로 적는다.
 
 ## 블로커 판정 — 갈래 ⓐ (팀장 2026-12-04)
 
