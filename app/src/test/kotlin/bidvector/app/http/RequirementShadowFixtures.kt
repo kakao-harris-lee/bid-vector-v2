@@ -21,6 +21,8 @@ import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.evaluation.ProfileFacts
+import io.kotest.assertions.withClue
+import io.kotest.matchers.shouldBe
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -81,6 +83,35 @@ internal fun storeRequirement(
             licenseNames = listOf(LicenseName(licenseName)),
         )
     JdbcRequirementStore(dataSource).save(id, RequirementCollection.Collected(listOf(row)))
+}
+
+/**
+ * **판정 자체** — 요건 표를 두 상태로 채우고(미보유 면허 요구 · 보유 면허 요구) 그 상태마다
+ * 감싸지 않은 어댑터의 판정 **꼴이 다른데도** [observe] 가 내는 것이 [baseline] 과 같은지 본다.
+ *
+ * 두 상태를 함께 세우는 이유는 한쪽만 세우면 「찬 표가 영향이 없다」와 「찬 표가 읽히지 않는다」가
+ * 구별되지 않기 때문이다. 여정마다 다른 것은 **무엇을 보는가**([observe])와 **어느 포트의 판정을
+ * 증인으로 쓰는가**([unwrappedVerdict]) 둘뿐이라 판정은 여기 한 자리에 둔다.
+ */
+internal fun <T> assertFilledTableKeepsOutput(
+    baseline: T,
+    fill: (String) -> Unit,
+    unwrappedVerdict: () -> LicenseVerdict,
+    observe: () -> T,
+) {
+    val arms =
+        listOf(
+            REQUIRED_LICENSE to LicenseVerdict.Ineligible::class,
+            HELD_LICENSE to LicenseVerdict.Eligible::class,
+        )
+    arms.forEach { (required, unwrapped) ->
+        fill(required)
+
+        withClue("요건 면허 $required") {
+            unwrapped.isInstance(unwrappedVerdict()) shouldBe true
+            observe() shouldBe baseline
+        }
+    }
 }
 
 /** 감싸지 않은 **게이트**(제안 목록이 지나는 포트)의 판정 — 출하 배선이 쥔 그 세 입력으로 짓는다. */

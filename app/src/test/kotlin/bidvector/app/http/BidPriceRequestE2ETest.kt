@@ -29,7 +29,6 @@ import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.NoticeByIdPort
 import bidvector.workflow.evaluation.OperatorProfilePort
-import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
@@ -253,20 +252,12 @@ class BidPriceRequestE2ETest {
         baseline["licenseVerdict"] shouldBe "UNCERTAIN"
         baseline["licenseUncertainReason"] shouldBe "REQUIREMENT_DATA_ABSENT"
 
-        // (요건이 요구하는 면허) → (감싸지 않은 판정이 내는 판정 꼴)
-        val arms =
-            listOf(
-                REQUIRED_LICENSE to LicenseVerdict.Ineligible::class,
-                HELD_LICENSE to LicenseVerdict.Eligible::class,
-            )
-        arms.forEach { (required, unwrapped) ->
-            storeRequirement(dataSource(), notice, required)
-
-            withClue("요건 면허 $required") {
-                unwrapped.isInstance(unwrappedVerdictOf(notice)) shouldBe true
-                qualificationAxis(axisKeys) shouldBe baseline
-            }
-        }
+        assertFilledTableKeepsOutput(
+            baseline = baseline,
+            fill = { required -> storeRequirement(dataSource(), notice, required) },
+            unwrappedVerdict = { unwrappedVerdictOf(notice) },
+            observe = { qualificationAxis(axisKeys) },
+        )
     }
 
     /** 응답의 자격 축 칸만 — 호출마다 달라지는 칸(`correlationId`·알림함 기록 상태)을 빼고 본다. */

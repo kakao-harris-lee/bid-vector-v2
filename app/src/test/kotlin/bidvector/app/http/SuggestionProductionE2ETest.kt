@@ -19,7 +19,6 @@ import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.NoticeByIdPort
 import bidvector.workflow.evaluation.OperatorProfilePort
-import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -420,20 +419,12 @@ class SuggestionProductionE2ETest {
         baseline.single()["licenseVerdict"] shouldBe "UNCERTAIN"
         baseline.single()["licenseUncertainReason"] shouldBe "REQUIREMENT_DATA_ABSENT"
 
-        // (요건이 요구하는 면허) → (감싸지 않은 게이트가 내는 판정 꼴)
-        val arms =
-            listOf(
-                REQUIRED_LICENSE to LicenseVerdict.Ineligible::class,
-                HELD_LICENSE to LicenseVerdict.Eligible::class,
-            )
-        arms.forEach { (required, unwrapped) ->
-            storeRequirement(dataSource(), notice, required)
-
-            withClue("요건 면허 $required") {
-                unwrapped.isInstance(unwrappedVerdict(notice)) shouldBe true
-                suggestions().body.orEmpty() shouldBe baseline
-            }
-        }
+        assertFilledTableKeepsOutput(
+            baseline = baseline,
+            fill = { required -> storeRequirement(dataSource(), notice, required) },
+            unwrappedVerdict = { unwrappedVerdict(notice) },
+            observe = { suggestions().body.orEmpty() },
+        )
     }
 
     private fun declareLicenses(vararg names: String) = declareHeldLicenses(dataSource(), session.accountId, *names)
