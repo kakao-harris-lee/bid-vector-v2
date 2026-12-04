@@ -726,6 +726,8 @@ BACKTICK_FILES=(
   tools/prod-sample-gauge.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
+  tools/prod-run-watch.sh
+  tools/prod-alert-telegram.sh
 )
 # **실값을 주석에 베껴 적지 않는다**(승인 전 묶음 — cr L-3·L-4 · vr L-3). 이 slice 에서 손으로 적은
 # 수가 세 라운드 연속 어긋났다(507↔508 · 212↔216 · 2805↔2809). 게이트가 실값을 **찍으므로** 주석의
@@ -769,10 +771,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 9 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 아홉 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 11 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 열한 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(9 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(11 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -5399,8 +5401,27 @@ RB=docs/runbook/m7-7f-production.md
 
 # ── M17/17J — runbook 을 읽는 단언 둘(여기부터 `RB` 가 있다) ───────────────────
 # runbook §8.7 표의 코드 집합 == 이 래퍼가 낼 수 있는 코드 집합.
+#
+# **추출을 절 경계로 묶는다**(M17/17K). 앞 판의 범위는 `/^#### 종료 코드$/,/^#### 활성화/` 였고,
+# 그것은 **문서에 그 소제목이 하나뿐**이라는 전제에 기대고 있었다 — §9.6 이 같은 소제목을 들고
+# 들어오자 그 범위가 **둘째 자리에서 다시 열려 끝 `#### 활성화` 가 없어 문서 끝까지** 갔고, 뒤 절들의
+# 표에서 코드를 주워 집합이 어긋났다(실측: 표에 `1` 이 생겼다 — 그 수는 §8.7 표에 없다).
+# 꼴을 더 열거하는 처방(`종료 코드$` 를 `종료 코드` 로 넓히기 따위)은 같은 자리를 다시 연다.
+# **그 절의 몸통을 먼저 잘라** 그 안에서 표를 읽는다 — 다음 `### ` 또는 `## ` 가 경계다.
+# 머리말은 **축어 접두**로 찾는다(정규식이 아니다 — `awk` 의 `~` 에 `\.` 를 넘기면 경고가 나고 그
+# 점이 아무 글자나 받는다). 끝 경계는 다음 `## `·`### ` 머리말이다.
+_rb_section() { # <절 머리말의 축어 접두> — 그 절의 몸통만
+  awk -v pat="$1" '
+    index($0, pat) == 1 { inb = 1; next }
+    inb && /^#{2,3} / { inb = 0 }
+    inb' "$RB"
+}
+_rb_code_table() { # <절 머리말의 축어 접두> — 그 절의 「종료 코드」 표가 든 코드 집합
+  _rb_section "$1" | sed -n '/^#### 종료 코드/,/^#### /p' \
+    | sed -n 's/^| `\([0-9]*\)` |.*/\1/p' | LC_ALL=C sort -u | tr '\n' ' '
+}
 bk_src=tools/prod-backup.sh
-bk_tbl="$(sed -n '/^#### 종료 코드$/,/^#### 활성화/p' "$RB" | sed -n 's/^| `\([0-9]*\)` |.*/\1/p' | LC_ALL=C sort -u | tr '\n' ' ' || true)"
+bk_tbl="$(_rb_code_table '### 8.7 ' || true)"
 # **`4` 의 출처는 `_die` 리터럴이 아니다** — 잠금 갈래가 `_deferred_or_precondition` 의 `echo` 로 낸다.
 # 그 함수의 수까지 모아야 집합이 닫힌다(이 등식이 그 사실을 잡았다).
 bk_code="$(printf '0\n'
@@ -5444,10 +5465,17 @@ unset rc_src rc_tbl rc_tbl_multi rc_code
 # 다른 값으로 바꾼 변이가 초록이었다. 그 줄이 없으면 `3`·`4`·`5`~`12` 가 **전부 조용해진다**.
 # 모집단은 **`20-alert.conf` 블록 전수**다 — 기존 여섯도 같은 빈칸이었으므로 한 자리에서 함께 래칫한다
 # (그 여섯 unit 을 고치는 것은 이 slice 밖이고, 이 단언은 그 문면을 **고정**할 뿐이다).
+#
+# **M17/17K — 쌍이 열둘이 됐다.** 인증서 감시는 지금까지 이 집합 **밖**이었고(§4.5 「외부 발송이
+# 없어 실패해도 울지 않는다」) 그 갈래의 조용한 실패는 **인증서 만료 = 전면 중단**이다. 운영 경보는
+# 사용자 알림 발송이 아니라는 §9.5 의 가름을 그 갈래에도 적용한다(새 자격 0 · 통로 그대로).
+# 감시 unit 자신도 든다 — 감시가 실패하면 **어느 갈래도 보이지 않는다**(그 침묵이 가장 비싸다).
 ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-award-collection|bidvector-alert@%n.service' \
   'bidvector-backup|bidvector-alert@%n.service' \
+  'bidvector-cert-check|bidvector-alert@%n.service' \
   'bidvector-collection|bidvector-alert@%n.service' \
+  'bidvector-run-watch|bidvector-alert@%n.service' \
   'bidvector-evaluation-commit|bidvector-alert@%n.service' \
   'bidvector-notification-relay|bidvector-alert@%n.service' \
   'bidvector-notification-sweep|bidvector-alert@%n.service' \
@@ -5466,12 +5494,12 @@ onfail_pairs="$(awk '
     print unit "|" line
   }' "$RB" | LC_ALL=C sort || true)"
 if [ "$onfail_pairs" = "$ONFAIL_WANT_SET" ]; then
-  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다(아홉 — **백업 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
+  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다($(printf '%s\n' "$onfail_pairs" | grep -c '') 쌍 — **인증서 감시·감시 자신 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
 else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection|freshness-report)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -5495,10 +5523,13 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **여덟째는 계기판이고 아홉째는 낙찰 수집이다**(M16/16B · M16/16A2) — 계기판은 읽기 전용 갈래이고
 # 쓰기 0 이지만, 신호로 끝난 run 이 그 컨테이너를 남기면 **운영 DB 자격을 받은** 컨테이너가 떠 있고
 # 다음 run 이 잔존에서 선다(그 축은 쓰기 여부와 무관하다).
-if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sample-gauge sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 일회 이름 아홉을 **서로 다르게** 지운다(${esp_names})"
+# **열째는 미실행 감시의 자료 축이다**(M17/17K) — 감시는 읽기 전용이고 운영 잠금을 처음부터 쥐지
+# 않지만, 신호로 끝난 run 이 그 일회 컨테이너를 남기면 **운영 DB 자격을 받은** 컨테이너가 떠 있고
+# 다른 래퍼의 잔존 술어가 다음 run 을 세운다. 감시가 감시를 막는 꼴이라 더 비싸다.
+if [ "$esp_names" = "award-collection collection evaluation freshness-report opening-collection opening-notice-list opening-promote relay sample-gauge sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 열을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sample-gauge, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, freshness-report, opening-collection, opening-notice-list, opening-promote, relay, sample-gauge, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -5568,6 +5599,8 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
   'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' \
   'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' \
+  'bidvector-run-watch|*-*-* 10:00 Asia/Seoul' \
+  'bidvector-run-watch|*-*-* 17:00 Asia/Seoul' \
   'bidvector-sample-gauge|*-*-* 06:10 Asia/Seoul' | sort)"
 oncal_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.timer$/ {
@@ -5611,6 +5644,7 @@ TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
   'bidvector-opening-repromote|1h' \
+  'bidvector-run-watch|10m' \
   'bidvector-sample-gauge|20m' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
@@ -6270,6 +6304,441 @@ if [ "$esp_prefixes" = "${BIDVECTOR_PROD_PROJECT} " ]; then
 else
   _bad "ExecStopPost 가 지우는 이름의 접두 집합이 {${BIDVECTOR_PROD_PROJECT}} 가 아니다: {${esp_prefixes}} — 프로젝트 이름이 다르면 그 줄도 함께 바꾼다(§9.2)"
 fi
+
+# ── M17/17K — 미실행 감시(`tools/prod-run-watch.sh`) ──────────────────────────
+# 이 절이 재는 것은 **감시의 거동**이다(문면 등식은 위 쌍 집합 넷이 진다). 재료는 둘이다 —
+# ⓐ **가짜 `systemctl`**: systemd 는 역사를 갖지 않으므로 감시의 입력은 「마지막 run 한 번」이다.
+#    그 표를 손에 쥐면 「미룸 사흘」·「따라잡기 한 번」·「깔리지 않음」을 각각 세울 수 있다.
+# ⓑ **가짜 `systemd-analyze`**: 달력 계산은 systemd 의 몫이고 우리가 잴 것이 아니다. 발화 시각을
+#    표로 주면 **문턱의 조립**(2×간격 + 상한 + 감시 간격)만 남아, 그 수를 두 열로 비교할 수 있다.
+#    진짜 도구에 기대면 러너에 그것이 없는 날 이 단언이 **판정 불가로 CI 를 세운다**(그 의존을 두지 않는다).
+echo "== 미실행 감시(prod-run-watch.sh) — 문턱 유도 · 장부 · 전이 발송"
+
+# **종료 코드 표 등식** — §9.6 의 표 == 이 스크립트가 낼 수 있는 집합(§8.7 과 같은 처방).
+rw_src=tools/prod-run-watch.sh
+rw_tbl="$(_rb_code_table '### 9.6 ' || true)"
+rw_code="$(printf '0\n'; sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' "$rw_src" | LC_ALL=C sort -u)"
+rw_code="$(printf '%s\n' "$rw_code" | command grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ')"
+if [ -n "$rw_tbl" ] && [ "$rw_tbl" = "$rw_code" ]; then
+  _ok "미실행 감시 — runbook §9.6 표의 코드 집합이 스크립트가 낼 수 있는 집합과 같다(${rw_code})"
+else
+  _bad "미실행 감시 — §9.6 표의 코드 집합과 스크립트의 집합이 다르다: 표[${rw_tbl}] · 스크립트[${rw_code}] — 코드를 더했으면 표를 함께 고친다"
+fi
+
+# **등재본 ↔ runbook 타이머 블록 집합 등식.** 감시 대상의 기준은 등재본이고(스크립트에 unit 이름
+# 리터럴이 없다) runbook 은 그 unit 을 **깔라고 적는 자리**다. 한쪽만 늘면 새 갈래가 감시 밖이거나
+# 깔리지 않은 갈래를 영원히 `UNKNOWN` 으로 센다.
+RW_UNITS_FILE=config/quality/run-watch-units.txt
+rw_want="$(sed -n '/^[[:space:]]*#/d; /^[[:space:]]*$/d; s/[[:space:]]*$//; p' "$RW_UNITS_FILE" | LC_ALL=C sort -u)"
+rw_rb_units="$(sed -n 's|^# /etc/systemd/system/\([a-z@-]*\)\.timer$|\1|p' "$RB" | LC_ALL=C sort -u)"
+rw_missing="$(LC_ALL=C comm -13 <(printf '%s\n' "$rw_want") <(printf '%s\n' "$rw_rb_units") | tr '\n' ' ' || true)"
+rw_extra="$(LC_ALL=C comm -23 <(printf '%s\n' "$rw_want") <(printf '%s\n' "$rw_rb_units") | tr '\n' ' ' || true)"
+if [ -n "$rw_want" ] && [ -z "$rw_missing" ] && [ -z "$rw_extra" ]; then
+  _ok "감시 대상 등재본이 runbook 의 타이머 블록 집합과 정확히 같다($(printf '%s\n' "$rw_want" | command grep -c '') 갈래 — 등재본이 감시의 기준이고 스크립트에 unit 이름 리터럴이 없다)"
+else
+  _bad "등재본과 runbook 타이머 블록이 어긋났다 — runbook 에만: [${rw_missing}] · 등재본에만: [${rw_extra}]. 새 주기 타이머는 runbook 블록 · ${RW_UNITS_FILE} · 위 쌍 집합 넷을 **같은 커밋에서** 움직인다"
+fi
+
+# ── 가짜 트리와 가짜 도구 ─────────────────────────────────────────────────────
+_mk_fake_tree "$T/rw-tree" prod-run-watch.sh prod-backup.sh
+RW_SH="$T/rw-tree/tools/prod-run-watch.sh"
+install -d -m 0755 "$T/rw-tree/config/quality" "$T/rw-bin" "$T/rw-backups" \
+  || _die "감시 fixture 자리를 만들지 못했다 — 판정 불가" 2
+# **가짜 등재본**은 이 트리의 fixture 다(저장소의 것은 위 집합 등식이 본다) — 갈래 넷으로 줄여
+# 「깔림 · 안 깔림 · 등재본 밖」 셋을 한 run 에서 세운다.
+cat > "$T/rw-tree/config/quality/run-watch-units.txt" <<'RWUNITS'
+# 가짜 등재본(prod-guards-check 전용)
+bidvector-backup
+bidvector-collection
+bidvector-notification-sweep
+bidvector-run-watch
+RWUNITS
+# **가짜 발송기** — 실제 발송 0 을 **구조로** 진다(이 트리에는 진짜 발송기가 없다). 받은 인자를
+# 그대로 적어, 「세 칸만 보낸다」와 「전이 때만 보낸다」를 **호출 계수**로 잴 수 있게 한다.
+cat > "$T/rw-tree/tools/prod-alert-telegram.sh" <<'RWALERT'
+#!/usr/bin/env bash
+{ printf '== send ==\n'; printf '%s\n' "$@"; } >> "${RW_ALERT_LOG:-/dev/null}"
+exit "${RW_ALERT_RC:-0}"
+RWALERT
+chmod +x "$T/rw-tree/tools/prod-alert-telegram.sh"
+# 가짜 `systemctl` — 표 하나가 「마지막 run」 전부다. 꼴: `<unit>|<속성>|<값>`.
+cat > "$T/rw-bin/systemctl" <<'RWSYSCTL'
+#!/usr/bin/env bash
+# 가짜 systemctl(prod-guards-check 전용) — 조회만 받는다. 표에 없는 속성은 **빈 줄**이다
+# (진짜 `show -P` 와 같은 꼴 — 그 자리에서 감시가 UNKNOWN 으로 가는지가 단언이다).
+printf 'systemctl %s\n' "$*" >> "${RW_SYSCTL_LOG:-/dev/null}"
+case "$1" in
+  list-unit-files) cat "${RW_LIST_FILE:-/dev/null}" 2>/dev/null; exit 0 ;;
+  show) ;;
+  *) echo "가짜 systemctl: 조회만 받는다: $*" >&2; exit 97 ;;
+esac
+shift
+prop="" unit=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -P | -p) prop="$2"; shift 2 ;;
+    --timestamp=*) shift ;;
+    --) shift ;;
+    *) unit="$1"; shift ;;
+  esac
+done
+case "$prop" in
+  TimersCalendar)
+    spec="$(awk -F'|' -v u="$unit" -v p=OnCalendar '$1 == u && $2 == p { print $3 }' "${RW_TABLE:-/dev/null}")"
+    [ -z "$spec" ] && printf 'TimersCalendar={ }\n' && exit 0
+    printf 'TimersCalendar='
+    printf '{ OnCalendar=%s ; next_elapse=n/a }' "$spec"
+    printf '\n'; exit 0 ;;
+esac
+awk -F'|' -v u="$unit" -v p="$prop" '$1 == u && $2 == p { v = $3 } END { print v }' \
+  "${RW_TABLE:-/dev/null}"
+RWSYSCTL
+chmod +x "$T/rw-bin/systemctl"
+# 가짜 `systemd-analyze` — 달력·시간 계산은 systemd 의 몫이라 **표로 준다**. `calendar` 는 그 spec 의
+# 발화 시각들을, `timespan` 은 μs 를 낸다. 모르는 값은 진짜와 같이 **비-0** 으로 끝낸다.
+cat > "$T/rw-bin/systemd-analyze" <<'RWANALYZE'
+#!/usr/bin/env bash
+sub="$1"; shift
+while [ "$#" -gt 0 ]; do
+  case "$1" in --iterations=* | --) shift ;; *) break ;; esac
+done
+arg="${1:-}"
+case "$sub" in
+  calendar)
+    out="$(awk -F'|' -v s="$arg" '$1 == "CAL" && $2 == s { print $3 }' "${RW_CAL_TABLE:-/dev/null}")"
+    [ -n "$out" ] || exit 1
+    printf '  Original form: %s\n' "$arg"
+    # 진짜 도구의 꼴이 **둘**이다(실측 · systemd 255): 지역 시간이 UTC 와 다르면 `(in UTC):` 줄이
+    # 함께 나오고, host 가 UTC 면 그 줄이 **없고** `Next elapse:`·`Iteration #N:` 줄이 축어로
+    # `UTC` 로 끝난다. `RW_CAL_UTC_HOST` 가 그 둘째 꼴을 세운다 — 한 꼴만 재면 러너의 시간대가
+    # 바뀌는 날 문턱 유도가 **빈손이 되어 모든 갈래가 영영 UNKNOWN** 이다.
+    n=0
+    printf '%s\n' "$out" | tr ',' '\n' | while IFS= read -r t; do
+      [ -n "$t" ] || continue
+      n=$((n + 1))
+      if [ "$n" = 1 ]; then printf '    Next elapse: %s\n' "$t"
+      else printf '   Iteration #%s: %s\n' "$n" "$t"; fi
+      [ -n "${RW_CAL_UTC_HOST:-}" ] || printf '       (in UTC): %s\n' "$t"
+    done
+    exit 0 ;;
+  timespan)
+    us="$(awk -F'|' -v s="$arg" '$1 == "TS" && $2 == s { print $3 }' "${RW_CAL_TABLE:-/dev/null}")"
+    [ -n "$us" ] || exit 1
+    printf 'Original: %s\n      μs: %s\n' "$arg" "$us"
+    exit 0 ;;
+esac
+echo "가짜 systemd-analyze: 모르는 하위 명령 ${sub}" >&2
+exit 97
+RWANALYZE
+chmod +x "$T/rw-bin/systemd-analyze"
+
+# ── fixture — 시각은 **지금**에서 유도한다(고정 날짜를 적으면 내일 거짓이 된다) ──
+RW_TABLE="$T/rw-table"
+RW_CAL_TABLE="$T/rw-cal-table"
+RW_LIST_FILE="$T/rw-list"
+RW_STATE_FILE="$T/state/run-watch.state"
+RW_ALERT_LOG="$T/rw-alert.log"
+RW_SYSCTL_LOG="$T/rw-sysctl.log"
+export RW_TABLE RW_CAL_TABLE RW_LIST_FILE RW_ALERT_LOG
+rw_now="$(date +%s)"
+# 발화 시각 넷 — 간격이 일정한 갈래(12 시간)와 감시 자신(7 시간). `date -u -d` 가 읽는 꼴로 준다.
+_rw_cal_line() { # <첫 발화 epoch> <간격 분> <횟수>
+  local t="$1" step="$2" n="$3" i out=""
+  for i in $(seq 1 "$n"); do
+    out="${out}${out:+,}$(date -u -d "@${t}" '+%Y-%m-%d %H:%M:%S UTC')"
+    t=$(( t + step * 60 ))
+  done
+  printf '%s' "$out"
+}
+RW_GAP_UNIT=720
+RW_GAP_SELF=420
+RW_TSS_MIN=15
+{
+  printf 'CAL|SPEC-UNIT|%s\n' "$(_rw_cal_line "$rw_now" "$RW_GAP_UNIT" 4)"
+  printf 'CAL|SPEC-SELF|%s\n' "$(_rw_cal_line "$rw_now" "$RW_GAP_SELF" 4)"
+  printf 'TS|%sm|%s\n' "$RW_TSS_MIN" "$(( RW_TSS_MIN * 60000000 ))"
+} > "$RW_CAL_TABLE"
+# 문턱 둘째 열 — 가드가 **같은 재료로 따로 조립**한다. 스크립트가 찍는 수와 이것이 같아야 한다.
+RW_THRESHOLD_WANT=$(( RW_GAP_UNIT * 2 + RW_TSS_MIN + RW_GAP_SELF ))
+RW_THRESHOLD_NO_TSS=$(( RW_GAP_UNIT * 2 + RW_GAP_SELF ))
+printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
+_rw_table() { # <마지막 성공 epoch|-> <ExecMainStatus> <ActiveState> — 수집 갈래의 마지막 run
+  local succ="$1" st="$2" active="$3"
+  {
+    printf 'bidvector-collection.timer|LoadState|loaded\n'
+    printf 'bidvector-collection.service|LoadState|loaded\n'
+    printf 'bidvector-collection.timer|OnCalendar|SPEC-UNIT\n'
+    printf 'bidvector-collection.service|TimeoutStartUSec|%sm\n' "$RW_TSS_MIN"
+    printf 'bidvector-collection.service|ExecMainStatus|%s\n' "$st"
+    printf 'bidvector-collection.service|ActiveState|%s\n' "$active"
+    [ "$succ" = - ] || printf 'bidvector-collection.service|ExecMainExitTimestamp|@%s\n' "$succ"
+    [ "$succ" = - ] || printf 'bidvector-collection.service|ExecMainStartTimestamp|@%s\n' "$(( succ - 60 ))"
+    printf 'bidvector-backup.timer|LoadState|loaded\n'
+    printf 'bidvector-backup.service|LoadState|loaded\n'
+    printf 'bidvector-backup.timer|OnCalendar|SPEC-UNIT\n'
+    printf 'bidvector-backup.service|ExecMainStatus|0\n'
+    printf 'bidvector-backup.service|ActiveState|inactive\n'
+    printf 'bidvector-backup.service|ExecMainExitTimestamp|@%s\n' "$(( rw_now - 60 ))"
+    printf 'bidvector-backup.service|ExecStart|{ path=/x/tools/prod-backup.sh ; argv[]=/x/tools/prod-backup.sh --keep 14 }\n'
+    printf 'bidvector-run-watch.timer|LoadState|loaded\n'
+    printf 'bidvector-run-watch.service|LoadState|loaded\n'
+    printf 'bidvector-run-watch.timer|OnCalendar|SPEC-SELF\n'
+    printf 'bidvector-run-watch.service|ExecMainStatus|0\n'
+    printf 'bidvector-run-watch.service|ActiveState|inactive\n'
+    printf 'bidvector-run-watch.service|ExecMainExitTimestamp|@%s\n' "$(( rw_now - 60 ))"
+  } > "$RW_TABLE"
+}
+RW_ARGS=(--env-file "$T/env/prod.env" --state-dir "$T/state" --backup-dir "$T/rw-backups" --project "$PROJ")
+_rw_run() { # <추가 인자…> — 발송 기록을 비우고 한 번 돌린다
+  : > "$RW_ALERT_LOG"
+  : > "$RW_SYSCTL_LOG"
+  PATH="$T/rw-bin:$PATH" SHIM_GIT_EXPECT_C="$T/rw-tree" _run "$RW_SH" "${RW_ARGS[@]}" "$@"
+}
+# 평상 자료 한 줄 — 러너의 계약된 출력. 조회일은 **오늘**에서 만든다(고정 날짜는 내일 거짓이다).
+_rw_fresh_line() { printf 'freshness-report NOTICE_LIST coveredThrough=%s verdict=FRESH gapDays=%s' "$(date '+%Y-%m-%d')" "${1:-0}"; }
+_rw_run_fresh() { # [공백 일수] — 평상 자료 축으로 한 번
+  SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" SHIM_RUN_STDOUT="$(_rw_fresh_line "${1:-0}")" _rw_run
+}
+# **잠금을 쥔 홀더는 배경이고 감시는 전경이다.** 부분 셸 안에서 `_run` 을 돌리면 그것이 세운
+# 종료 코드가 그 셸과 함께 죽어, 뒤의 `_expect_rc` 가 **앞 run 의 수**를 읽는다(조용히 초록인 꼴).
+# 홀더는 자기 수명을 스스로 묶는다 — 표식 파일이 사라지거나 60 초가 지나면 끝난다(고아를 남기지 않는다).
+RW_HOLDER=""
+_rw_hold() { # <잠금 파일> — 획득을 **표식 파일로 확인**한다(획득 못 한 홀더 옆의 단언은 공허하다)
+  local lock="$1" i=0
+  rm -f "$T/rw-held"
+  ( "$REAL_FLOCK" -n 9 || exit 9
+    : > "$T/rw-held"
+    local j=0
+    while [ -e "$T/rw-held" ] && [ "$j" -lt 600 ]; do j=$((j + 1)); sleep 0.1; done
+  ) 9> "$lock" &
+  RW_HOLDER=$!
+  while [ ! -e "$T/rw-held" ] && [ "$i" -lt 200 ]; do i=$((i + 1)); sleep 0.05; done
+  [ -e "$T/rw-held" ]
+}
+_rw_unhold() { rm -f "$T/rw-held"; wait "$RW_HOLDER" 2>/dev/null || true; RW_HOLDER=""; }
+_rw_seed_state() { # <수집 상태> <백업 상태> [수집 공백] — 전이 계수를 한 갈래로 좁힌다
+  {
+    printf '# bidvector run-watch state v1\n'
+    printf 'watchedAt %s\n' "$rw_now"
+    printf 'branch bidvector-collection %s %s %s\n' "$1" "$rw_now" "${3:--}"
+    printf 'branch bidvector-backup %s %s -\n' "$2" "$rw_now"
+    printf 'branch bidvector-notification-sweep UNKNOWN - -\n'
+    printf 'branch bidvector-run-watch OK %s -\n' "$rw_now"
+  } > "$RW_STATE_FILE"
+}
+_rw_sends() { command grep -c '^== send ==' "$RW_ALERT_LOG" 2>/dev/null || true; }
+_rw_expect_sends() { # <기대 수> <이름>
+  local got; got="$(_rw_sends)"
+  if [ "$got" = "$1" ]; then _ok "$2 (발송 ${got} 통)"
+  else _bad "$2 — 발송 ${got} 통 ≠ $1 통"; fi
+}
+
+# ── 전제 ──────────────────────────────────────────────────────────────────────
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+rm -f "$RW_STATE_FILE"
+_rw_run --what-is-this 1
+_expect_rc 3 "모르는 인자는 전제 실패다(감시는 조용히 적은 일만 하지 않는다)"
+_rw_run --state-dir
+_expect_rc 3 "값 없는 플래그도 전제 실패다"
+PATH="$T/rw-bin:$PATH" SHIM_GIT_EXPECT_C="$T/rw-tree" _run "$RW_SH" --env-file "$T/env/prod.env" --backup-dir "$T/rw-backups"
+_expect_rc 3 "상태 디렉터리 인자가 없으면 돌지 않는다(장부 자리를 짐작하지 않는다)"
+_rw_run --state-dir "$T/rw-nonexistent"
+_expect_rc 3 "상태 디렉터리가 없으면 **만들지 않고** 선다(자리를 잘못 대면 장부가 0 에서 다시 선다)"
+
+# ── 첫 평가 · 문턱 유도 두 열 ─────────────────────────────────────────────────
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_rc 0 "양성 — 장부가 **없는 첫 run** 에서도 systemd 가 아는 것만으로 판정이 선다(부재는 손상이 아니다)"
+_expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_WANT}분" "문턱이 **유도된 수**와 같다(2 × 타이머 최대 간격 ${RW_GAP_UNIT} + 상한 ${RW_TSS_MIN} + 감시 간격 ${RW_GAP_SELF} = ${RW_THRESHOLD_WANT}분) — 손으로 적은 상수가 아니다"
+_expect_text 'bidvector-notification-sweep UNKNOWN' "등재본에 있는데 **깔리지 않은** 갈래는 UNKNOWN 이다(깔리지 않은 갈래는 영영 돌지 않는다)"
+_rw_expect_sends 1 "첫 평가의 비정상 하나만 울린다(OK 인 갈래는 울리지 않는다 — 상태 파일을 지워 조용해지는 길이 없다)"
+_expect_text 'run-watch: 평가 4' "등재본 ∪ 깔린 것 넷을 평가했다"
+if command grep -qx -- '--missed-run' "$RW_ALERT_LOG" \
+  && command grep -qx -- 'bidvector-notification-sweep' "$RW_ALERT_LOG" \
+  && command grep -qx -- '--last-success' "$RW_ALERT_LOG" \
+  && command grep -qx -- '--gap-days' "$RW_ALERT_LOG"; then
+  _ok "발송기에 넘기는 것은 **유형과 세 칸**이다(--missed-run · 갈래 · --last-success · --gap-days) — 문면 인자가 없다"
+else
+  _bad "발송 argv 가 계약된 꼴이 아니다: [$(tr '\n' ' ' < "$RW_ALERT_LOG")] — 문면을 호출자가 만들면 §9.5 의 규칙이 호출자마다 다시 지켜야 하는 약속이 된다"
+fi
+if ! command grep -qE -- '^--(text|message|body)$' "$RW_ALERT_LOG"; then
+  _ok "음성 대조 — 발송 argv 에 문면 칸(--text·--message·--body)이 **없다**"
+else
+  _bad "발송 argv 에 문면 칸이 있다 — 그 자리가 생기면 host 이름·journal 줄이 들어가는 길이 열린다"
+fi
+rw_state_mode="$(stat -c '%a' "$RW_STATE_FILE" 2>/dev/null || true)"
+if [ "$rw_state_mode" = 600 ]; then
+  _ok "상태 파일이 0600 으로 선다(장부는 운영 상태이고 같은 host 의 다른 계정이 읽을 자리가 아니다)"
+else
+  _bad "상태 파일의 권한이 ${rw_state_mode} 다(600 이어야) — 원자적 바꿔쓰기가 mode 를 잃지 않는지 함께 본다"
+fi
+
+# **상한이 없는 unit** — 셋째 항만 사라지고 나머지는 그대로다(0 으로 더한다).
+rw_keep="$(cat "$RW_TABLE")"
+printf '%s\n' "$rw_keep" | command grep -v 'bidvector-collection.service|TimeoutStartUSec' > "$RW_TABLE"
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_NO_TSS}분" "상한이 없는 unit 의 문턱은 그 항만 빠진다(${RW_THRESHOLD_NO_TSS}분) — 없는 값을 짐작하지 않는다"
+printf '%s\n' "$rw_keep" > "$RW_TABLE"
+# **host 가 UTC 인 꼴** — `(in UTC):` 줄이 없다. 같은 문턱이 나와야 한다(그 줄만 읽던 앞 판은 여기서
+# 빈손이 되어 **모든 갈래가 영영 UNKNOWN** 이었다 — 러너의 시간대 하나로 감시가 꺼지는 꼴이다).
+rm -f "$RW_STATE_FILE"
+RW_CAL_UTC_HOST=1 _rw_run_fresh
+_expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_WANT}분" "달력 출력의 **둘째 꼴**(host 가 UTC — in UTC 줄이 없다)에서도 같은 문턱이 선다"
+
+# ── 장부 — 「미룸 사흘」과 「성공 한 번」을 가른다 ─────────────────────────────
+# 마지막 run 이 **미룸**(4)이고 장부에 앞의 성공이 있으면, 나이는 **그 성공**에서 센다.
+rw_old=$(( rw_now - (RW_THRESHOLD_WANT + 120) * 60 ))
+_rw_table "$rw_old" 4 inactive
+cat > "$RW_STATE_FILE" <<RWSTATE
+# bidvector run-watch state v1
+watchedAt ${rw_now}
+branch bidvector-collection OK ${rw_old} -
+branch bidvector-backup OK ${rw_now} -
+branch bidvector-notification-sweep UNKNOWN - -
+branch bidvector-run-watch OK ${rw_now} -
+RWSTATE
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE' "마지막 run 이 **미룸**이면 장부의 앞 성공에서 나이를 센다 — 미룸은 성공이 아니다(그 구별이 「미룸 사흘」을 미실행으로 세우는 자리다)"
+_rw_expect_sends 1 "OK → STALE 전이에서 한 통 울린다"
+# **같은 상태가 이어지면 조용하다** — 시각·공백 수가 변해도 울지 않는다(되풀이 경보는 무시를 가르친다).
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE' "그 다음 창에서도 판정은 그대로다"
+_rw_expect_sends 0 "지속 중에는 **한 통도** 울리지 않는다(전이 때만 보낸다)"
+# 회복도 한 통이다.
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+_rw_run_fresh
+_expect_text 'bidvector-collection OK' "따라잡기 run 이 0 으로 끝나면 OK 로 돌아온다"
+if command grep -qx -- '--recovered' "$RW_ALERT_LOG"; then
+  _ok "회복은 **다른 유형**으로 한 통 간다(--recovered) — 받는 사람이 경보와 회복을 가른다"
+else
+  _bad "회복 전이가 --recovered 로 가지 않았다: [$(tr '\n' ' ' < "$RW_ALERT_LOG")]"
+fi
+# **도는 중인 긴 run** 을 미실행으로 읽지 않는다 — 유예는 시작 + 상한이다.
+_rw_table "$rw_old" 0 activating
+printf 'bidvector-collection.service|ExecMainStartTimestamp|@%s\n' "$(( rw_now - 60 ))" >> "$RW_TABLE"
+_rw_run_fresh
+_expect_text 'bidvector-collection OK .*도는 중이다' "도는 중인 run 은 유예 안에서 OK 다(긴 run 을 미실행으로 읽지 않는다)"
+printf 'bidvector-collection.service|ExecMainStartTimestamp|@%s\n' "$(( rw_now - (RW_TSS_MIN + 5) * 60 ))" >> "$RW_TABLE"
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE .*유예' "유예를 넘겨 매달린 run 은 STALE 이다(상한이 없는 unit 에서는 그 주기가 유예다)"
+
+# ── 상태 파일 — **손상**은 `UNKNOWN` 이고 **부재**는 첫 run 이다 ──────────────
+# 그 가름이 이 자리의 값이다. 부재를 손상으로 보면 **첫 run 이 모든 갈래를 울리고** 참말은 둘째 run
+# 에서야 나온다(앞 판이 그랬다 — 이 단언이 그 모순을 잡았다). 「지우면 조용해진다」는 어느 쪽에서도
+# 성립하지 않는다 — 아래 둘째 묶음이 그 음성 대조다.
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+for rw_case in '머리말' '모르는 줄' 'branch 꼴'; do
+  case "$rw_case" in
+    머리말) printf '# bidvector run-watch state v999\nwatchedAt %s\n' "$rw_now" > "$RW_STATE_FILE" ;;
+    '모르는 줄') printf '# bidvector run-watch state v1\nwatchedAt %s\nhealthy yes\n' "$rw_now" > "$RW_STATE_FILE" ;;
+    'branch 꼴') printf '# bidvector run-watch state v1\nwatchedAt %s\nbranch bidvector-collection HEALTHY - -\n' "$rw_now" > "$RW_STATE_FILE" ;;
+  esac
+  _rw_run_fresh
+  _expect_text 'bidvector-collection UNKNOWN .*장부가 손상' "상태 파일 손상(${rw_case}) — 모든 갈래가 UNKNOWN 이다(손으로 고쳐 조용해지는 길이 없다 · healthy 라고 적어도 그 어휘를 읽지 않는다)"
+done
+# **지워도 조용해지지 않는다** — 장부를 지운 자리에서 마지막 run 이 **미룸**이면 UNKNOWN 으로,
+# **오래된 성공**이면 STALE 로 운다. 조용한 경우는 「방금 성공했다」뿐이고 그것은 참말이다.
+_rw_table "$rw_old" 4 inactive
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-collection UNKNOWN .*마지막 성공을 모른다' "장부를 지운 자리에서 마지막 run 이 미룸이면 **여전히 운다**(UNKNOWN — 미룸은 성공이 아니다)"
+_rw_table "$rw_old" 0 inactive
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE' "장부를 지운 자리에서도 마지막 성공이 문턱을 넘겼으면 **여전히 운다**(STALE)"
+
+# ── 자료 축 — 축 A 를 **가리지 않는다** ──────────────────────────────────────
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh 3
+_expect_text 'bidvector-collection GAP .*공백=3' "**공백은 독립 축이다** — 마지막 성공이 신선해도 받지 않은 날이 있으면 운다"
+_expect_log "run .*--rm .*--pull never .*--name ${PROJ}-app-run-freshness-report" "자료 축은 계약된 이름의 **읽기 전용 일회 러너**가 진다(셸에 SQL 이 0 줄이다 — 정의를 둘로 만들지 않는다)"
+rm -f "$RW_STATE_FILE"
+SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" SHIM_RUN_RC=7 _rw_run
+_expect_text 'bidvector-collection UNKNOWN .*자료 축' "러너가 비-0 이면 **자료 갈래만** UNKNOWN 이다"
+_expect_text 'bidvector-backup OK' "그 run 에서도 축 A 는 그대로 판정된다(자료를 못 읽은 것이 「돌지 않았다」를 가리지 않는다)"
+rm -f "$RW_STATE_FILE"
+SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" \
+  SHIM_RUN_STDOUT='freshness-report NOTICE_LIST coveredThrough=none verdict=HEALTHY gapDays=0' _rw_run
+_expect_text 'bidvector-collection UNKNOWN .*자료 축의 줄' "모르는 판정 어휘는 UNKNOWN 이다(러너의 꼴이 바뀌면 조용히 초록이 되지 않는다)"
+# **반입과 겹친 창은 건너뛴다** — 울지 않고 앞 상태를 그대로 둔다.
+# 장부를 미리 세워 **전이 계수를 수집 갈래 하나로** 좁힌다(장부가 없으면 깔리지 않은 갈래도 함께
+# 울어 계수가 두 사실을 섞는다 — 그 수로는 음성 대조가 서지 않는다).
+_rw_seed_state OK OK
+_rw_run_fresh 3
+_rw_expect_sends 1 "겹치지 않은 창에서는 공백이 울린다 — **한 통**이다(아래 음성 대조의 통제군)"
+if _rw_hold "$GUARD_LOCK_DIR/prod.${PROJ}.lock"; then
+  _rw_run_fresh 3
+  _expect_rc 0 "운영 잠금이 잡혀 있어도 감시는 **끝까지 평가한다**(그 잠금은 감시의 전제가 아니다)"
+  _expect_text 'bidvector-collection .*건너뛴다' "그 창의 자료 축은 **건너뛴다**(반입 중에 「자료를 못 읽었다」로 우는 것은 되풀이 경보를 가르치는 쪽이다)"
+  _expect_text 'bidvector-backup OK' "건너뛴 창에서도 축 A 는 판정된다"
+  _expect_no_log ' run ' "건너뛴 창에서는 일회 컨테이너를 띄우지 않는다"
+  _expect_text 'bidvector-collection GAP .*앞 창의 공백 판정' "**재지 않은 축으로 회복을 알리지 않는다** — 앞 창의 GAP 을 그대로 들고 간다(축 A 만 보고 OK 로 내려가면 「회복됐다」가 한 통 간다)"
+  _rw_expect_sends 0 "앞 창과 같은 상태라 **울지 않는다**(위 통제군은 같은 자료에서 한 통을 보냈다)"
+  _rw_unhold
+else
+  _bad "운영 잠금 양성 대조를 세우지 못했다 — 홀더가 잠금을 잡지 못했다(그 갈래의 단언이 공허하다)"
+  _rw_unhold
+fi
+# **감시끼리는 배제한다** — 그 미룸은 `2` 이고 `10-defer.conf` 가 없으므로 운다.
+if _rw_hold "$GUARD_LOCK_DIR/prod.run-watch.excl.lock"; then
+  _rw_run_fresh
+  _expect_rc 2 "다른 감시 run 이 돌고 있으면 **미룸(2)** 으로 끝난다(쥔 채 끝나지 않는 감시가 감시를 영구히 침묵시키는 쪽을 택하지 않는다)"
+  _rw_expect_sends 0 "그 창에서는 발송기를 부르지 않는다(판정을 하지 않았다)"
+  _rw_unhold
+else
+  _bad "배제 잠금 양성 대조를 세우지 못했다 — 홀더가 잠금을 잡지 못했다(그 단언이 공허하다)"
+  _rw_unhold
+fi
+
+# ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
+# 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+_rw_seed_state OK OK
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+for rw_i in $(seq 1 15); do
+  install -d -m 0755 "$T/rw-backups/$(printf '202612%02dT064000-scheduled' "$rw_i")" \
+    || _die "보관 fixture 를 만들지 못했다 — 판정 불가" 2
+done
+_rw_run_fresh
+_expect_text 'bidvector-backup STALE .*--keep' "보관 벌이 --keep 를 넘으면 운다 — 보관 정리가 건너뛰어진 run 은 **0 으로 끝나** 아무것도 울리지 않는다(그 수는 unit 의 ExecStart 에서 읽는다)"
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+install -d -m 0755 "$T/rw-backups/.20261204T064000-scheduled.partial" || _die "staging fixture 를 만들지 못했다 — 판정 불가" 2
+_rw_seed_state OK OK
+_rw_run_fresh
+_expect_text 'bidvector-backup STALE .*staging' "치우지 않은 staging 자리가 상태를 올린다(그날의 실패는 OnFailure 가 울렸지만 **쌓이는 것**은 아무도 말하지 않는다)"
+_rw_expect_sends 1 "그 전이로 한 통 간다"
+_rw_run_fresh
+_rw_expect_sends 0 "원인이 남는 동안은 조용하다(전이 규칙이 되풀이를 막는다 — 매일 우는 쪽을 택하지 않는다)"
+
+# ── 등재본 밖의 타이머 · 발송 실패 ───────────────────────────────────────────
+printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch bidvector-brand-new > "$RW_LIST_FILE"
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-brand-new' "깔렸는데 등재본에 없는 타이머도 **감시하고 말한다**(등재본만 보면 새 갈래가 안 보인다)"
+printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
+rm -f "$RW_STATE_FILE"
+RW_ALERT_RC=1 _rw_run_fresh
+_expect_rc 4 "보내야 했는데 보내지 못하면 **4** 다(통로가 죽은 것은 조용할 수 없다 — journal 이 정본이다)"
+_expect_text 'run-watch: 평가' "그 run 도 끝까지 평가하고 장부를 쓴다(한 통을 못 보낸 것이 나머지 갈래를 가리지 않는다)"
+
+# ── 쓰기 0 · 운영 host 무접촉의 구조 ─────────────────────────────────────────
+if ! command grep -qE '(psql|docker exec|pg_dump|INSERT|UPDATE|DELETE)' "$rw_src"; then
+  _ok "감시에 쓰기·질의 어휘가 없다(psql·docker exec·pg_dump·INSERT·UPDATE·DELETE) — 자료 축은 러너 하나가 지고 그 러너는 읽기 전용이다"
+else
+  _bad "감시에 쓰기·질의 어휘가 있다 — 셸이 직접 질의하면 「성공 수집」의 정의가 둘이 되고 그 등식은 CI 에서 잴 수 없다"
+fi
+if ! command grep -qE 'sudo|systemctl (start|stop|restart|enable|disable)' "$rw_src"; then
+  _ok "감시가 unit 을 움직이지 않는다(sudo·start·stop·enable 없음) — 조회만 한다"
+else
+  _bad "감시가 unit 을 움직이는 어휘를 들었다 — 감시는 고치지 않는다(고치는 것은 사람이다)"
+fi
+unset rw_src rw_tbl rw_code RW_UNITS_FILE rw_want rw_rb_units rw_missing rw_extra \
+  RW_SH RW_TABLE RW_CAL_TABLE RW_LIST_FILE RW_STATE_FILE RW_ALERT_LOG RW_SYSCTL_LOG \
+  rw_now RW_GAP_UNIT RW_GAP_SELF RW_TSS_MIN RW_THRESHOLD_WANT RW_THRESHOLD_NO_TSS \
+  rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST
+
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
   COL_LOG col_log_lines col_log_code col_log_install_n col_log_tee_n col_log_rm_n col_log_install_at col_log_tee_at \

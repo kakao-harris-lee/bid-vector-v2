@@ -99,3 +99,6 @@
 | sudo test -e /etc/bidvector-v2/koneps.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/koneps.env
 | sudo test -e /etc/bidvector-v2/prod.env || sudo install -m 600 -o "$USER" docker/prod.env.template /etc/bidvector-v2/prod.env
 | sudo test -e /etc/bidvector-v2/relay.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/relay.env
+| ./tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --relay-env-file /etc/bidvector-v2/relay.env --dry-run
+| ExecStart=<저장소>/tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups
+| sed -n 's/^watchedAt //p' /var/lib/bidvector-v2/run-watch.state | while read -r t; do echo "$(( ( $(date +%s) - t ) / 60 )) 분 전"; done

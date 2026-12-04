@@ -1,0 +1,485 @@
+#!/usr/bin/env bash
+# M17/17K — 주기 갈래의 **마지막 성공이 얼마나 오래됐는가**를 재고, 상태가 바뀔 때만 운다.
+#
+#     ./tools/prod-run-watch.sh --env-file <경로> --state-dir <경로> --backup-dir <경로> \
+#                               [--relay-env-file <경로>] [--dry-run]
+#
+# 왜 있는가(runbook §8.6 · `OPEN-17G-NO-MISSED-RUN-ALERT`): 지금의 경보는 **돌다가 실패한 것**만
+# 안다. 타이머가 뜨지 않으면 service 가 돌지 않고 **돌지 않은 service 는 실패하지 않는다.** host 가
+# 며칠 멈췄다 돌아오면 `Persistent=true` 의 따라잡기 run 이 **`exit 0` 으로** 끝나 이틀치만 메우고
+# 조용하다(17G 실측). 재는 것을 「실패했는가」에서 「마지막 성공이 얼마나 오래됐는가」로 바꾼다.
+#
+# **systemd 는 역사를 갖지 않는다.** `systemctl show` 가 주는 것은 **마지막 run 한 번**의 결과이고,
+# 그 run 이 미룸(`4`)이면 그 앞의 성공이 언제였는지 systemd 는 모른다. 그래서 이 스크립트가
+# 갈래마다 **마지막 성공 시각을 단조 장부로** 쥔다(상태 파일) — 그것이 「미룸 사흘」과 「성공 한 번」을
+# 가르는 자리다.
+#
+# **문턱에 손으로 적은 수가 없다.** 갈래마다
+#     2 × (그 unit 의 OnCalendar 최대 연속 간격) + TimeoutStartSec(없으면 0) + (감시 자신의 최대 간격)
+# 이고, 간격은 **systemd 가 계산한다**(`systemd-analyze calendar` — 쉼표 목록·요일 지정·시간대를
+# 우리가 해석하지 않는다. 달력 문법 파서를 손으로 쓰면 그 열거가 다음 꼴에서 열린다).
+#
+# **보내는 것은 갈래 이름 · 마지막 성공 시각 · 공백 일수뿐이다**(runbook §9.5 의 규칙 그대로).
+# 문면은 이 스크립트가 만들지 않는다 — `tools/prod-alert-telegram.sh` 의 `--missed-run`·`--recovered`
+# 가 고정 틀을 갖고 있고 **거기에는 문면 인자가 없다**(호출자가 칸을 넓힐 수 없는 자리가 구조다).
+#
+# **운영 잠금을 쥐는 자리는 하나뿐이다.** 감시 전체가 반입·백업과 직렬화되면 그 창이 곧 사각이라
+# 자기 배제 잠금(`prod.run-watch.excl.lock`)만 처음에 쥔다. 자료 축은 운영 스택에 **일회 컨테이너를
+# 띄우므로** 그 짧은 동안만 프로젝트 잠금을 쥐고(반입과 겹치면 **건너뛴다** — 울리지 않고 앞 상태를
+# 그대로 둔다), 축 A 는 그 결과와 무관하게 판정된다.
+#
+# **읽기만 한다**: 운영 DB 쓰기 0 · 수집 0 · 공백 메우기 0(메우는 것은 사람이고 runbook §14.7 이다).
+#
+# 종료 코드(runbook §9.6 의 표가 정본):
+#   0 평가했다(전이가 있었으면 보냈다) · 2 미뤘다(다른 감시 run 이 돈다) · 3 전제 실패 ·
+#   4 보내야 했는데 보내지 못했다 · 5 상태 파일을 쓰지 못했다.
+set -euo pipefail
+# 날짜·달력 도구의 답이 로캘을 타지 않게 한다 — `systemd-analyze` 의 요일 이름과 `date -d` 의
+# 해석이 두 host 에서 같아야 문턱이 같은 수로 선다.
+export LC_ALL=C
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$REPO_ROOT"
+
+_die() { echo "run-watch: $1" >&2; exit "${2:-3}"; }
+# 값 없는 플래그는 **3**(전제 실패) — 형제 래퍼와 같은 자리다.
+_need() { [ "$#" -ge 2 ] || _die "$1 값이 없다" 3; }
+
+# shellcheck source=tools/prod-env.sh
+. "$REPO_ROOT/tools/prod-env.sh"
+
+# **감시 대상의 기대 집합은 등재본이다**(D-10). 깔린 것 전수만 보면 **안 깔린 갈래가 조용히 빠지고**
+# (그것이 이 slice 가 닫으려는 바로 그 사각이다), 등재본만 보면 새로 깔린 열두째가 안 보인다.
+# 둘을 **합집합으로 감시하고 차집합을 말한다** — 양쪽이 다 드러난다. 등재본 ↔ runbook 타이머 블록의
+# 등식은 `tools/prod-guards-check.sh` 가 잰다. 그래서 이 파일에 unit 이름이 리터럴로 없다.
+UNITS_FILE="$REPO_ROOT/config/quality/run-watch-units.txt"
+SELF_UNIT=bidvector-run-watch
+# 발송기는 **이 저장소의 것**이다. 감시는 compose 를 읽으므로 `<저장소>` 안에서 돌고(§8.7 의 백업
+# 래퍼와 같은 사유), `OnFailure=` 템플릿이 쓰는 `/usr/local/lib` 사본과는 다른 자리다 — 둘은 같은
+# 파일의 사본이고 반입 뒤 「운영 자리 사본 갱신」(runbook §3)이 그 둘을 맞춘다.
+ALERT_SCRIPT="$REPO_ROOT/tools/prod-alert-telegram.sh"
+STATE_FILE_NAME=run-watch.state
+STATE_FILE_VERSION=1
+WATCH_LOCK_PROJ=run-watch.excl
+# 자료 축을 지는 일회 컨테이너의 접미와 그 러너가 받는 플래그. **운영자가 보는 표면**이라 runbook
+# §9.6 이 같은 값을 들고, 가드가 argv **항목열**을 등식으로 잠근다.
+ONEOFF_SUFFIX=app-run-freshness-report
+RUNNER_FLAG=--bidvector.freshness-report.mode=once
+
+ENVF="" STATE="" BACKUP_DIR="" RELAY_ENVF=/etc/bidvector-v2/relay.env DRY="" PROJECT=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --env-file) _need "$@"; ENVF="$2"; shift 2 ;;
+    --state-dir) _need "$@"; STATE="$2"; shift 2 ;;
+    --backup-dir) _need "$@"; BACKUP_DIR="$2"; shift 2 ;;
+    --relay-env-file) _need "$@"; RELAY_ENVF="$2"; shift 2 ;;
+    # 형제 래퍼와 같은 자리다 — 기본값과 다른 compose 프로젝트를 쓰는 host 에서 **잠금 · 일회 이름 ·
+    # 해석된 프로젝트 셋이 같은 값을 보게** 한다(`prod-restore-check.sh` 의 사유 그대로).
+    --project) _need "$@"; PROJECT="$2"; shift 2 ;;
+    --dry-run) DRY=1; shift ;;
+    *) _die "알 수 없는 인자: $1" 3 ;;
+  esac
+done
+[ -n "$ENVF" ] && [ -n "$STATE" ] && [ -n "$BACKUP_DIR" ] \
+  || _die "사용법: $0 --env-file <경로> --state-dir <경로> --backup-dir <경로> [--relay-env-file <경로>] [--project <이름>] [--dry-run]" 3
+# **문턱 인자가 없다**(유도) · **대상 열거 인자가 없다**(등재본 ∪ 깔린 것) · **문면 인자가 없다**
+# (발송기의 고정 틀). 이 셋이 없는 것이 이 slice 의 값 획득 축 표에 적힌 경계다.
+
+for _t in systemctl systemd-analyze date mktemp flock docker jq; do
+  command -v "$_t" >/dev/null 2>&1 || _die "${_t} 가 필요하다" 3
+done
+unset _t
+[ -r "$ENVF" ] || _die "운영 env 파일을 읽지 못했다: ${ENVF}" 3
+[ -d "$STATE" ] || _die "상태 디렉터리가 없거나 디렉터리가 아니다: ${STATE} — 만들지 않는다(자리를 잘못 대면 장부가 0 에서 다시 선다)" 3
+[ -d "$BACKUP_DIR" ] || _die "백업 디렉터리가 없거나 디렉터리가 아니다: ${BACKUP_DIR}" 3
+[ -r "$UNITS_FILE" ] || _die "감시 대상 등재본을 읽지 못했다: ${UNITS_FILE}" 3
+[ -x "$ALERT_SCRIPT" ] || _die "발송기가 없거나 실행 권한이 없다: ${ALERT_SCRIPT}" 3
+
+# ── 잠금 — 감시끼리 배제한다(운영 잠금은 자료 축에서만, 짧게) ──────────────────
+# `_prod_project_lock <이름>` 이 만드는 파일은 `prod.<이름>.lock` 이다(그 술어의 정의).
+if ! _prod_project_lock "$WATCH_LOCK_PROJ"; then
+  if [ -n "${_PROD_LOCK_BUSY:-}" ]; then
+    # **미룸이 운다**(`10-defer.conf` 를 두지 않는다 — 백업과 같은 판단). 이 창을 놓친 것 자체로
+    # 잃는 것은 없으나(상태 파일이 남아 다음 run 이 같은 사실을 다시 본다), **쥔 채 끝나지 않는
+    # 감시**는 감시를 영구히 침묵시킨다. 그 둘을 종료 코드로 가르지 않는다.
+    _die "다른 감시 run 이 돌고 있다 — 이 창은 보지 않았다(다음 run 이 같은 사실을 다시 본다). ${_PROD_LOCK_ERR}" 2
+  fi
+  _die "$_PROD_LOCK_ERR" 3
+fi
+trap '_prod_unlock_all' EXIT
+
+NOW_EPOCH="$(date +%s)"
+
+# ── 시각·간격을 systemd 에게 묻는다 ───────────────────────────────────────────
+# <systemd 시간 문자열> → 분(정수). 받는 꼴이 아니면 **빈 값**이고 호출자가 그것을 받는다(판정 없이
+# 지나가는 길이 없다). `infinity` 도 빈 값이다 — 상한이 없는 unit 의 유예를 무한으로 만들지 않는다
+# (매달린 run 이 영영 안 보이는 쪽이 더 비싸다).
+_timespan_minutes() {
+  local v="$1" us
+  [ -n "$v" ] || { printf ''; return 0; }
+  case "$v" in infinity) printf ''; return 0 ;; esac
+  us="$(systemd-analyze timespan -- "$v" 2>/dev/null | sed -n 's/^[[:space:]]*μs:[[:space:]]*//p' | head -n1)"
+  case "$us" in
+    '' | *[!0-9]*) printf '' ;;
+    *) printf '%s' "$(( us / 60000000 ))" ;;
+  esac
+}
+
+# <unit 이름> → 그 타이머의 **최대 연속 간격**(분). 달력 문법은 우리가 해석하지 않는다 —
+# `systemd-analyze calendar` 가 낸 발화 시각들의 합집합을 정렬해 이웃 차의 최댓값을 센다. 그래서
+# 쉼표 목록(`06,18:00:00`) · 요일 지정 · 시간대가 전부 저절로 맞는다. 못 얻으면 **빈 값**이다.
+_timer_max_gap_minutes() {
+  local unit="$1" specs spec line cur prev gap out stamps max="" epochs=""
+  specs="$(systemctl show -p TimersCalendar -- "${unit}.timer" 2>/dev/null \
+    | grep -oE 'OnCalendar=[^;}]*' | sed 's/^OnCalendar=//; s/[[:space:]]*$//')"
+  [ -n "$specs" ] || { printf ''; return 0; }
+  while IFS= read -r spec; do
+    [ -n "$spec" ] || continue
+    out="$(systemd-analyze calendar --iterations=4 -- "$spec" 2>/dev/null || true)"
+    # `(in UTC):` 줄을 먼저 읽는다 — 그 줄의 시간대가 축어로 `UTC` 라 `date -u -d` 의 해석이 host 의
+    # 로캘에 달리지 않는다. **그 줄은 지역 시간이 UTC 와 다를 때만 나온다**(실측) — host 가 UTC 면
+    # 없고, 그때는 `Next elapse:`·`Iteration #N:` 줄이 축어로 `UTC` 로 끝난다. 둘 다 읽어야 어느
+    # host 에서도 빈손으로 끝나지 않는다(빈손이면 그 갈래가 **영영 UNKNOWN** 이다).
+    # **시간대를 우리가 바꾸지 않는다**: 시간대 없는 spec(`*-*-* 06,18:00:00`)은 **지역 시간**으로
+    # 해석되므로 `TZ` 를 덮으면 systemd 가 실제로 쓰는 시각과 다른 답을 얻는다.
+    stamps="$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*(in UTC):[[:space:]]*//p')"
+    [ -n "$stamps" ] || stamps="$(printf '%s\n' "$out" \
+      | sed -n 's/^[[:space:]]*\(Next elapse\|Iteration #[0-9]*\):[[:space:]]*//p')"
+    while IFS= read -r line; do
+      cur="$(date -u -d "$line" +%s 2>/dev/null || true)"
+      case "$cur" in '' | *[!0-9]*) continue ;; esac
+      epochs="${epochs}${cur}"$'\n'
+    done < <(printf '%s\n' "$stamps")
+  done < <(printf '%s\n' "$specs")
+  prev=""
+  while IFS= read -r cur; do
+    [ -n "$cur" ] || continue
+    if [ -n "$prev" ]; then
+      gap=$(( (cur - prev) / 60 ))
+      if [ -z "$max" ] || [ "$gap" -gt "$max" ]; then max="$gap"; fi
+    fi
+    prev="$cur"
+  done < <(printf '%s' "$epochs" | grep -E '^[0-9]+$' | sort -n -u)
+  printf '%s' "${max:-}"
+}
+
+# 감시 자신의 간격이 문턱의 셋째 항이다. **감시 타이머가 깔리지 않았으면 0** 이고(그만큼 문턱이
+# 좁아진다 — fail-closed), 그 사실은 자기 갈래가 `UNKNOWN` 으로 따로 말한다.
+SELF_GAP="$(_timer_max_gap_minutes "$SELF_UNIT")"
+[ -n "$SELF_GAP" ] || SELF_GAP=0
+
+# ── 백업 갈래의 파일 사실 — 17J 가 넘긴 축 둘을 함께 본다(runbook §8.7) ─────────
+# 이름 꼴 둘은 `tools/prod-backup.sh` 가 정의하고 이 자리가 **그 값을 읽는다**(사본을 두면 꼴을
+# 바꾸는 날 감시가 조용히 fail-open 이다). 비어 있으면 그 갈래는 평상이다.
+BK_RE_SRC="$REPO_ROOT/tools/prod-backup.sh"
+BK_SCHEDULED_RE="$(sed -n "s/^BK_SCHEDULED_RE='\(.*\)'$/\1/p" "$BK_RE_SRC" | head -n1)"
+BK_STAGING_RE="$(sed -n "s/^BK_STAGING_RE='\(.*\)'$/\1/p" "$BK_RE_SRC" | head -n1)"
+[ -n "$BK_SCHEDULED_RE" ] && [ -n "$BK_STAGING_RE" ] \
+  || _die "백업 이름 꼴을 ${BK_RE_SRC} 에서 읽지 못했다 — 꼴이 바뀌었으면 추출을 고친다(판정 없이 지나가지 않는다)" 3
+
+# <정규식> → 보관 디렉터리의 **직계 자식** 가운데 그 꼴인 것의 수.
+_bk_count() { ls -1A "$BACKUP_DIR" 2>/dev/null | grep -cE "$1" || true; }
+
+# → 백업 갈래의 이상 한 줄(없으면 빈 값). `--keep` 는 **unit 의 `ExecStart` 에서 유도**한다.
+_backup_axis() {
+  local keep sched staging
+  sched="$(_bk_count "$BK_SCHEDULED_RE")"
+  staging="$(_bk_count "$BK_STAGING_RE")"
+  keep="$(systemctl show -P ExecStart -- bidvector-backup.service 2>/dev/null \
+    | grep -oE '[-]-keep[ =][0-9]+' | grep -oE '[0-9]+' | head -n1)"
+  if [ -n "$keep" ] && [ "$sched" -gt "$keep" ]; then
+    printf '보관 %s 벌 > --keep %s — 보관 정리가 건너뛰어졌다(그 run 은 0 이라 아무것도 울지 않는다)' "$sched" "$keep"
+    return 0
+  fi
+  # staging 자리는 선 run 이 남긴 **증거**다(래퍼가 지우지 않는다 — §8.7 의 「서는 run 이 남긴 자리를
+  # 찾는다」가 그것을 읽는다). 그날의 실패는 이미 `OnFailure` 가 울렸으나 **치우지 않은 채 쌓이는 것**은
+  # 아무도 말하지 않는다 — 그래서 상태를 올린다. 되풀이는 전이 규칙이 막는다(한 통 뒤 조용하다).
+  [ "$staging" -gt 0 ] && printf 'staging 자리 %s 개가 남아 있다(선 run 의 증거 · 끝에서 기다리는 것은 --min-free-mb 거절이다)' "$staging"
+  return 0
+}
+
+# ── 자료 축(공백·조회일) — 러너 하나가 지고 이 셸에 SQL 이 0 줄이다 ──────────────
+# 계약된 꼴: 러너는 갈래마다 한 줄을 찍는다.
+#   freshness-report <갈래> coveredThrough=<YYYY-MM-DD|none> verdict=<FRESH|STALE|NEVER_COLLECTED> gapDays=<N|unknown>
+# 종료 코드 0 만 읽는다. 그 밖(러너의 비-0 · `docker run` 자신의 125·126·127 · 신호 128+n)은
+# **자료 축만** `UNKNOWN` 으로 만든다 — 자료를 못 읽은 것이 「run 이 돌지 않았다」를 가리지 않는다.
+DATA_LINES="" DATA_ERR="" DATA_SKIP="" ONEOFF_NAME=""
+_data_axis_read() {
+  local rc=0
+  # **운영 잠금을 잡는 자리는 여기 하나다**(run 의 시작이 아니다 — 그때 잡으면 반입과 겹친 창이 전부
+  # 미룸이 되어 **감시가 없는 날**이 된다). 잡은 뒤로는 종료까지 쥔다(남은 일은 초 단위이고 상한은
+  # unit 의 `TimeoutStartSec` 이다). 묶음(프로젝트 + 상태)과 **미룸(4) ↔ 전제 실패(3) 의 갈림**은
+  # 공유 술어가 진다(사본 금지 — 형제 래퍼 전부가 그 술어를 쓴다). 반입·주기 러너와 겹치면
+  # **건너뛴다** — 울리지 않고 앞 상태를 그대로 둔다(반입 중에 「자료를 못 읽었다」로 우는 것은
+  # 되풀이 경보를 가르치는 쪽이다). 축 A 는 이 결과와 무관하게 판정된다.
+  if ! _prod_stack_locks "$STATE" "$PROJECT"; then
+    if [ "${_PROD_LOCK_EXIT:-3}" = 4 ]; then
+      DATA_SKIP="반입·되돌림·주기 러너가 돌고 있어 이번 창의 자료 축은 건너뛴다(앞 상태를 그대로 둔다)"
+    else
+      DATA_ERR="운영 잠금을 잡지 못했다: ${_PROD_LOCK_ERR}"
+    fi
+    return 0
+  fi
+  if ! _prod_release_context "$STATE" "$PROJECT" "$ENVF" "$_PROD_LOCK_PROJECT"; then
+    DATA_ERR="release 문맥을 세우지 못했다: ${_PROD_RELEASE_ERR}"
+    return 0
+  fi
+  ONEOFF_NAME="${_PROD_RELEASE_PROJECT}-${ONEOFF_SUFFIX}"
+  if ! _prod_oneoff_name_free "$ONEOFF_NAME"; then
+    DATA_ERR="$_PROD_ONEOFF_NAME_ERR"
+    return 0
+  fi
+  # 신호로 끝난 run 이 이 컨테이너를 남기면 **다른 래퍼의 잔존 술어가 다음 run 을 세운다** — 감시가
+  # 감시를 막는 꼴이다. unit 의 `ExecStopPost` 가 둘째 겹이다(runbook §9.6).
+  trap '_watch_on_signal TERM' TERM
+  trap '_watch_on_signal INT' INT
+  trap '_watch_on_signal HUP' HUP
+  set +e
+  DATA_LINES="$("${_PROD_RELEASE_COMPOSE[@]}" run --rm -T --no-deps --pull never --name "$ONEOFF_NAME" \
+    -e SPRING_MAIN_WEB_APPLICATION_TYPE=none app "$RUNNER_FLAG" 2>/dev/null)"
+  rc=$?
+  set -e
+  trap - TERM INT HUP
+  [ "$rc" -eq 0 ] || { DATA_ERR="러너가 ${rc} 로 끝났다(자료 축만 UNKNOWN — 축 A 는 그대로 본다)"; DATA_LINES=""; }
+}
+_watch_on_signal() {
+  local sig="$1"
+  trap - TERM INT HUP
+  [ -z "$ONEOFF_NAME" ] || docker rm -f "$ONEOFF_NAME" >/dev/null 2>&1 || true
+  echo "run-watch: ${sig} 로 끝났다 — 이 run 의 일회 컨테이너를 치웠다. **쓰기 0** 이고 상태 파일은 앞 run 의 것이 그대로다(다음 run 이 같은 사실을 다시 본다)" >&2
+  kill -s "$sig" $$
+}
+
+# <갈래 키> <칸 이름> → 러너 줄에서 그 칸의 값. 없으면 빈 값이다.
+_data_field() {
+  printf '%s\n' "$DATA_LINES" \
+    | sed -n "s/^freshness-report ${1} .*${2}=\([^ ]*\).*$/\1/p" | head -n1
+}
+
+# ── 상태 파일 — 「앞서 무엇을 보냈는가」와 갈래별 마지막 성공의 장부 ─────────────
+# 꼴은 줄 단위이고 **엄격하다**: 모르는 줄이 하나라도 있으면 파일 전체를 **손상**으로 보고 모든 갈래가
+# `UNKNOWN` 이 된다(손으로 고쳐 조용해지는 길을 두지 않는다 — 무엇을 잃었는지 알 수 없다).
+#
+# **부재는 손상이 아니다.** 첫 run 에는 장부가 없고, 그때 할 일은 「모른다」가 아니라 **systemd 가 아는
+# 것만으로 판정하고 장부를 세우는 것**이다. 부재를 손상으로 보면 **첫 run 이 모든 갈래를 울리고**
+# 그 뒤 두 번째 run 에서야 참말을 하게 된다(가드가 이 모순을 잡았다). 「지우면 조용해진다」는 이 가름
+# 에서도 성립하지 않는다 — 지운 뒤의 판정은 마지막 run 의 결말에서 서고, 그 결말이 미룸이면
+# `last_success` 가 비어 **UNKNOWN 으로 울며**, 성공이어도 그 시각이 문턱을 넘겼으면 **STALE 로 운다.**
+# 조용해지는 경우는 「그 갈래가 방금 성공했다」일 때뿐이고 그것은 참말이다.
+STATE_FILE="$STATE/$STATE_FILE_NAME"
+STATE_CORRUPT="" PREV_STATE="" PREV_SUCCESS="" PREV_GAP=""
+_state_load() {
+  local line rest key n=0
+  [ -e "$STATE_FILE" ] || return 0
+  [ -r "$STATE_FILE" ] || { STATE_CORRUPT="읽지 못했다"; return 0; }
+  while IFS= read -r line || [ -n "$line" ]; do
+    n=$((n + 1))
+    if [ "$n" -eq 1 ]; then
+      [ "$line" = "# bidvector run-watch state v${STATE_FILE_VERSION}" ] \
+        || { STATE_CORRUPT="머리말이 v${STATE_FILE_VERSION} 가 아니다"; return 0; }
+      continue
+    fi
+    case "$line" in
+      'watchedAt '*) continue ;;
+      'branch '*)
+        rest="${line#branch }"
+        if [[ "$rest" =~ ^([A-Za-z0-9@:._-]+)\ (OK|STALE|GAP|UNKNOWN)\ (-|[0-9]+)\ (-|[0-9]+)$ ]]; then
+          key="${BASH_REMATCH[1]}"
+          PREV_STATE="${PREV_STATE}${key}=${BASH_REMATCH[2]}"$'\n'
+          PREV_SUCCESS="${PREV_SUCCESS}${key}=${BASH_REMATCH[3]}"$'\n'
+          PREV_GAP="${PREV_GAP}${key}=${BASH_REMATCH[4]}"$'\n'
+        else
+          STATE_CORRUPT="branch 줄의 꼴이 아니다"
+          return 0
+        fi
+        continue ;;
+      *) STATE_CORRUPT="모르는 줄이 있다"; return 0 ;;
+    esac
+  done < "$STATE_FILE"
+}
+# 키를 **정확히** 맞춘다 — `sed` 패턴에 넣으면 unit 이름의 `.` 가 아무 글자나 받아 **남의 갈래 값**을
+# 읽을 수 있다(`bidvector-a.b` ↔ `bidvector-axb`). 이름은 패턴이 아니라 문자열로 비교한다.
+_prev_of() { printf '%s' "$1" | awk -F= -v k="$2" '$1 == k { print $2; exit }'; }
+
+_state_load
+
+# ── 감시 대상 ─────────────────────────────────────────────────────────────────
+WANT_UNITS="$(sed -n '/^[[:space:]]*#/d; /^[[:space:]]*$/d; s/[[:space:]]*$//; p' "$UNITS_FILE" | sort -u)"
+[ -n "$WANT_UNITS" ] || _die "감시 대상 등재본이 비어 있다: ${UNITS_FILE}" 3
+HAVE_UNITS="$(systemctl list-unit-files --no-legend --no-pager 'bidvector-*.timer' 2>/dev/null \
+  | awk '{print $1}' | sed 's/\.timer$//' | sort -u || true)"
+ALL_UNITS="$(printf '%s\n%s\n' "$WANT_UNITS" "$HAVE_UNITS" \
+  | grep -E '^bidvector-[A-Za-z0-9@:._-]+$' | sort -u)"
+EXTRA_UNITS="$(comm -13 <(printf '%s\n' "$WANT_UNITS") <(printf '%s\n' "$HAVE_UNITS" | grep -E '^bidvector-' || true) || true)"
+
+_data_axis_read
+
+N_OK=0 N_STALE=0 N_GAP=0 N_UNKNOWN=0 N_SENT=0 N_TOTAL=0 SEND_FAILED=0
+NEW_STATE_LINES=""
+
+for unit in $ALL_UNITS; do
+  N_TOTAL=$((N_TOTAL + 1))
+  verdict="" reason="" last_success="" gap_days="-" threshold="" grace=""
+  timer_load="$(systemctl show -P LoadState -- "${unit}.timer" 2>/dev/null || true)"
+  svc_load="$(systemctl show -P LoadState -- "${unit}.service" 2>/dev/null || true)"
+  if [ "$timer_load" != loaded ] || [ "$svc_load" != loaded ]; then
+    verdict=UNKNOWN
+    reason="깔리지 않았다(타이머 ${timer_load:-?} · service ${svc_load:-?}) — 깔리지 않은 갈래는 영영 돌지 않는다"
+  else
+    unit_gap="$(_timer_max_gap_minutes "$unit")"
+    tss="$(_timespan_minutes "$(systemctl show -P TimeoutStartUSec -- "${unit}.service" 2>/dev/null || true)")"
+    if [ -z "$unit_gap" ]; then
+      verdict=UNKNOWN
+      reason="타이머의 발화 간격을 재지 못했다(OnCalendar 꼴을 받지 못했다) — 문턱을 유도할 수 없다"
+    else
+      threshold=$(( unit_gap * 2 + ${tss:-0} + SELF_GAP ))
+      exit_status="$(systemctl show -P ExecMainStatus -- "${unit}.service" 2>/dev/null || true)"
+      active_state="$(systemctl show -P ActiveState -- "${unit}.service" 2>/dev/null || true)"
+      exit_ts="$(systemctl show --timestamp=unix -P ExecMainExitTimestamp -- "${unit}.service" 2>/dev/null || true)"
+      start_ts="$(systemctl show --timestamp=unix -P ExecMainStartTimestamp -- "${unit}.service" 2>/dev/null || true)"
+      exit_ts="${exit_ts#@}"; start_ts="${start_ts#@}"
+      case "$exit_ts" in '' | *[!0-9]*) exit_ts="" ;; esac
+      case "$start_ts" in '' | *[!0-9]*) start_ts="" ;; esac
+
+      # **장부를 먼저 갱신한다** — 「일을 한」 결말(`0`)로 끝난 run 의 마침 시각이 앞의 값보다
+      # 새로우면 그것이 마지막 성공이다. 단조다(뒤로 가지 않는다). 미룸(`SuccessExitStatus` 가 뺀
+      # 코드)은 **성공이 아니다** — 그 구별이 「미룸 사흘」을 미실행으로 세우는 자리다.
+      last_success="$(_prev_of "$PREV_SUCCESS" "$unit")"
+      case "$last_success" in '' | '-' | *[!0-9]*) last_success="" ;; esac
+      if [ -n "$exit_ts" ] && [ "${exit_status:-x}" = 0 ]; then
+        if [ -z "$last_success" ] || [ "$exit_ts" -gt "$last_success" ]; then last_success="$exit_ts"; fi
+      fi
+
+      if [ -n "$STATE_CORRUPT" ]; then
+        verdict=UNKNOWN
+        reason="상태 장부가 손상됐다(${STATE_CORRUPT}) — 무엇을 잃었는지 알 수 없다(이 run 이 장부를 다시 세운다)"
+      elif [ "$active_state" = activating ]; then
+        # 도는 중인 긴 run 을 미실행으로 읽지 않는다. 유예는 `시작 + 상한`이고, 상한이 없는 unit
+        # (`infinity`)에서는 **그 unit 의 주기**를 쓴다 — 제 주기를 넘겨 매달린 run 은 늦은 것이다.
+        grace="${tss:-$unit_gap}"
+        if [ -n "$start_ts" ] && [ "$NOW_EPOCH" -le $(( start_ts + grace * 60 )) ]; then
+          verdict=OK; reason="도는 중이다(시작 뒤 유예 ${grace}분 안)"
+        else
+          verdict=STALE; reason="도는 중인데 유예 ${grace}분을 넘겼다"
+        fi
+      elif [ -z "$last_success" ]; then
+        verdict=UNKNOWN
+        reason="마지막 성공을 모른다(장부에 없고 마지막 run 도 0 이 아니다 — 미룸이 이어지면 이 자리다)"
+      elif [ $(( (NOW_EPOCH - last_success) / 60 )) -gt "$threshold" ]; then
+        verdict=STALE
+        reason="마지막 성공이 $(( (NOW_EPOCH - last_success) / 60 ))분 전이고 문턱 ${threshold}분을 넘겼다"
+      else
+        verdict=OK; reason="마지막 성공이 문턱 ${threshold}분 안이다"
+      fi
+    fi
+  fi
+
+  # ── 자료 축 — 축 A 를 가리지 않고 **따로** 본다 ─────────────────────────────
+  data_branch=""
+  case "$unit" in
+    bidvector-collection) data_branch=NOTICE_LIST ;;
+    bidvector-opening-collection) data_branch=OPENING_RESULT_LIST ;;
+    bidvector-award-collection) data_branch=OPENING_AWARD_LIST ;;
+  esac
+  if [ -n "$data_branch" ] && [ -z "$DATA_SKIP" ]; then
+    if [ -n "$DATA_ERR" ]; then
+      verdict=UNKNOWN; reason="${reason} · 자료 축을 읽지 못했다(${DATA_ERR})"
+    else
+      dv="$(_data_field "$data_branch" verdict)"
+      dg="$(_data_field "$data_branch" gapDays)"
+      case "$dv" in FRESH | STALE | NEVER_COLLECTED) ;; *) dv="" ;; esac
+      if [ -z "$dv" ]; then
+        verdict=UNKNOWN; reason="${reason} · 자료 축의 줄을 받지 못했다(${data_branch})"
+      else
+        case "$dg" in '' | *[!0-9]*) gap_days="-" ;; *) gap_days="$dg" ;; esac
+        # **공백은 독립 축이다** — 마지막 성공이 신선해도 그 앞의 날이 비어 있으면 운다(계약).
+        if [ "$gap_days" != - ] && [ "$gap_days" -gt 0 ]; then
+          verdict=GAP; reason="${reason} · 받지 않은 날이 ${gap_days}일이다(메우기는 사람이다 — §14.7)"
+        elif [ "$dv" = NEVER_COLLECTED ]; then
+          verdict=UNKNOWN; reason="${reason} · 그 갈래의 성공 수집이 아직 없다"
+        elif [ "$dv" = STALE ] && [ "$verdict" = OK ]; then
+          verdict=STALE; reason="${reason} · 조회일이 화면의 문턱을 넘겼다(17C 와 같은 원천이다)"
+        fi
+      fi
+    fi
+  elif [ -n "$data_branch" ]; then
+    # 건너뛴 창에서는 **앞의 공백 값과 앞의 판정을 그대로 들고 간다**(지어내지 않는다).
+    gap_days="$(_prev_of "$PREV_GAP" "$unit")"
+    case "$gap_days" in '' | *[!0-9-]*) gap_days="-" ;; esac
+    # **재지 않은 축으로 회복을 알리지 않는다**(가드가 이 결함을 잡았다): 앞 창이 `GAP` 이었는데 이
+    # 창에서 자료 축을 건너뛰면, 축 A 만 보고 `OK` 로 내려가 **「회복됐다」한 통**이 간다. 공백이
+    # 메워졌는지는 **아무도 보지 않았다.** 그래서 앞의 `GAP` 을 그대로 들고 간다 — 축 A 가 나빠지면
+    # 그쪽이 이긴다(아래 `case` 가 그 순서다).
+    if [ "$(_prev_of "$PREV_STATE" "$unit")" = GAP ]; then
+      case "$verdict" in
+        OK) verdict=GAP; reason="${reason} · 앞 창의 공백 판정을 그대로 들고 간다(이 창에서는 재지 않았다)" ;;
+      esac
+    fi
+    reason="${reason} · ${DATA_SKIP}"
+  fi
+
+  if [ "$unit" = bidvector-backup ]; then
+    bk="$(_backup_axis)"
+    [ -z "$bk" ] || { verdict=STALE; reason="${reason} · ${bk}"; }
+  fi
+
+  case "$verdict" in
+    OK) N_OK=$((N_OK + 1)) ;;
+    STALE) N_STALE=$((N_STALE + 1)) ;;
+    GAP) N_GAP=$((N_GAP + 1)) ;;
+    *) N_UNKNOWN=$((N_UNKNOWN + 1)) ;;
+  esac
+
+  if [ -n "$last_success" ]; then
+    last_iso="$(TZ=Asia/Seoul date -d "@${last_success}" '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo unknown)"
+  else
+    last_iso=unknown
+  fi
+  gap_out=unknown
+  [ "$gap_days" = - ] || gap_out="$gap_days"
+  echo "run-watch: ${unit} ${verdict} 마지막성공=${last_iso} 문턱=${threshold:-unknown}분 공백=${gap_out} — ${reason}"
+
+  prev="$(_prev_of "$PREV_STATE" "$unit")"
+  [ -n "$prev" ] || prev=미평가
+  # **상태가 바뀔 때만 운다.** 첫 평가(장부에 없음)에서 비정상이면 한 통 보낸다 — 「지우면
+  # 조용해진다」가 성립하지 않는 쪽이다. 첫 평가가 `OK` 면 보내지 않는다.
+  if [ "$verdict" != "$prev" ] && { [ "$verdict" != OK ] || [ "$prev" != 미평가 ]; }; then
+    kind=--missed-run
+    [ "$verdict" != OK ] || kind=--recovered
+    if [ -n "$DRY" ]; then
+      echo "run-watch: 보내지 않았다(--dry-run) ${unit} ${prev} → ${verdict}"
+    else
+      send_rc=0
+      "$ALERT_SCRIPT" "$kind" "$unit" --last-success "$last_iso" --gap-days "$gap_out" \
+        --env-file "$RELAY_ENVF" >/dev/null 2>&1 || send_rc=$?
+      if [ "$send_rc" -eq 0 ]; then
+        N_SENT=$((N_SENT + 1))
+        echo "run-watch: 보냈다 ${unit} ${prev} → ${verdict}"
+      else
+        SEND_FAILED=$((SEND_FAILED + 1))
+        echo "run-watch: 보내지 못했다 ${unit} ${prev} → ${verdict} — 발송기 종료 ${send_rc}(자격·통로는 runbook §13.2)" >&2
+      fi
+    fi
+  fi
+  NEW_STATE_LINES="${NEW_STATE_LINES}branch ${unit} ${verdict} ${last_success:--} ${gap_days}"$'\n'
+done
+
+if [ -n "$EXTRA_UNITS" ]; then
+  echo "run-watch: 등재본에 없는 타이머가 깔려 있다 — $(printf '%s' "$EXTRA_UNITS" | tr '\n' ' ')(감시는 했다 · ${UNITS_FILE} 와 runbook 을 함께 고친다)" >&2
+fi
+
+# ── 상태 파일을 원자적으로 바꿔 쓴다 ─────────────────────────────────────────
+# 같은 디렉터리의 임시 파일 + `mv` — 반쯤 쓰인 파일이 남지 않는다(다음 run 이 그것을 손상으로 보고
+# 되풀이 경보를 내는 길을 없앤다).
+TMP_STATE="$(mktemp "${STATE_FILE}.XXXXXX")" || _die "상태 파일의 임시 자리를 만들지 못했다: ${STATE_FILE}" 5
+chmod 0600 "$TMP_STATE" || _die "상태 파일의 권한을 세우지 못했다: ${TMP_STATE}" 5
+{
+  printf '# bidvector run-watch state v%s\n' "$STATE_FILE_VERSION"
+  printf 'watchedAt %s\n' "$NOW_EPOCH"
+  printf '%s' "$NEW_STATE_LINES"
+} > "$TMP_STATE" || _die "상태 파일을 쓰지 못했다: ${TMP_STATE}" 5
+mv -f "$TMP_STATE" "$STATE_FILE" || _die "상태 파일을 바꿔 쓰지 못했다: ${STATE_FILE}" 5
+
+echo "run-watch: 평가 ${N_TOTAL} · OK ${N_OK} · STALE ${N_STALE} · GAP ${N_GAP} · UNKNOWN ${N_UNKNOWN} · 보냄 ${N_SENT} · 감시간격 ${SELF_GAP}분${DATA_SKIP:+ · 자료 축 건너뜀}"
+[ "$SEND_FAILED" -eq 0 ] || _die "경보를 보내지 못한 갈래가 ${SEND_FAILED} 개다 — 통로가 죽은 것은 조용할 수 없다(journal 이 정본이다)" 4
+exit 0
