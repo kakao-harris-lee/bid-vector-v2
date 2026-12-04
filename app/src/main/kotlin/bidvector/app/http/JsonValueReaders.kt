@@ -55,8 +55,11 @@ internal fun JsonNode.requiredLong(
         throw InvalidEditRequestException("$key 는 Long 범위의 JSON 정수여야 한다")
     }
     val value = node.longValue()
-    if (value < minimum) throw InvalidEditRequestException("$key 는 $minimum 이상이어야 한다")
-    if (value > maximum) throw InvalidEditRequestException("$key 는 $maximum 이하여야 한다")
+    // 범위를 **한 단언**으로 — 두 쪽을 따로 던지면 같은 사실(「범위 밖이다」)이 두 갈래가 되고,
+    // 메시지는 응답에 실리지 않으므로 호출자가 그 둘을 가를 수도 없다.
+    if (value < minimum || value > maximum) {
+        throw InvalidEditRequestException("$key 는 $minimum 이상 $maximum 이하여야 한다")
+    }
     return value
 }
 

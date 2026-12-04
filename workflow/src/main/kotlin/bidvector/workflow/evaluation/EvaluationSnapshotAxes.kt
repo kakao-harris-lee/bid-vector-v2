@@ -80,13 +80,18 @@ enum class SnapshotDropReason {
 
 /** 걸린 감시 규칙 — `strategy` 의 `WatchRuleId` 일곱. **사용자 작명이 아니다**(계약 D-17D-12). */
 enum class SnapshotWatchRule {
+    // **선언 순서가 낱말 순서다**(cr r1 OQ-2). 이 축은 집합을 목록으로 적는 자리라 순서를
+    // 고정해야 하고, 그 순서는 **응답의 순서**여야 한다 — 응답은 토큰 문자열을 `sorted()` 한다.
+    // 열거의 자연 순서는 ordinal 이므로 선언을 낱말 순으로 두면 `sorted()` 하나가 두 축을 모두
+    // 만족한다(비교자를 만들면 stdlib 에 귀속되는 합성 클래스가 jar 내용·패키지 귀속 게이트에
+    // 걸린다 — D-17D-25 가 같은 자리를 이미 적었다). 그 전제는 test 가 잠근다.
+    EXCLUDE_KEYWORD,
+    EXCLUDE_REGION,
     FOCUS_CATEGORY,
     FOCUS_REGION,
-    EXCLUDE_REGION,
-    REQUIRED_KEYWORD,
-    EXCLUDE_KEYWORD,
-    MIN_BUDGET,
     MAX_BUDGET,
+    MIN_BUDGET,
+    REQUIRED_KEYWORD,
 }
 
 /**
