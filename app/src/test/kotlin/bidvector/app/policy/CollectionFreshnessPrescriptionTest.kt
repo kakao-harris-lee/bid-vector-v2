@@ -87,14 +87,12 @@ private fun categoriesOf(wrapper: String): Set<String> {
  * 지연 축으로 재면 건강한 run 이 영구히 낡음이 된다. 그 갈래는 판정하지 않는다. 그 밖의 갈래는
  * timer 주기에서 허용 지연을 받는다(매 달력일이면 1 일 — 한 주기를 통째로 놓친 것이 낡음이다).
  */
-private fun prescribedRuleOf(unit: BranchUnit): BranchFreshnessRule =
-    when (val lag = maturityLagOf(unit.wrapper)) {
-        null -> BranchFreshnessRule.DailyLag(cadenceDaysOf(unit.timer))
-        else -> {
-            require(lag > cadenceDaysOf(unit.timer)) { "${unit.wrapper} 의 성숙 지연($lag)이 일일 주기 안이다" }
-            BranchFreshnessRule.NotJudged(FreshnessJudgementAbsence.MATURITY_CAMPAIGN)
-        }
-    }
+private fun prescribedRuleOf(unit: BranchUnit): BranchFreshnessRule {
+    val cadence = cadenceDaysOf(unit.timer)
+    val lag = maturityLagOf(unit.wrapper) ?: return BranchFreshnessRule.DailyLag(cadence)
+    require(lag > cadence) { "${unit.wrapper} 의 성숙 지연($lag)이 일일 주기($cadence) 안이다" }
+    return BranchFreshnessRule.NotJudged(FreshnessJudgementAbsence.MATURITY_CAMPAIGN)
+}
 
 /**
  * 신선도 정책 ↔ 운영 처방(M17/17C 수정 r1 · vr F2·F3).
@@ -143,7 +141,8 @@ class CollectionFreshnessPrescriptionTest {
     /** 지원 업종은 처방의 `--categories` 집합이다 — 화면이 「판정이 서는 범위」로 내는 값이다. */
     @Test
     fun `지원 업종 개정 전수가 처방의 업종 집합과 같다`() {
-        val fromPrescription = BranchUnit.entries.map { categoriesOf(it.wrapper) }.distinct().single()
+        val perWrapper = BranchUnit.entries.map { categoriesOf(it.wrapper) }
+        val fromPrescription = perWrapper.distinct().single()
 
         SUPPORTED_SCOPE_POLICY.entries.forEach { (effectiveFrom, data) ->
             withClue("개정 $effectiveFrom") {

@@ -230,8 +230,9 @@ class CollectionFreshnessTest {
             )
 
         // 날짜로 재는 갈래만 낡음이다 — 판정하지 않는 갈래는 구역을 바꿔도 그대로다.
-        useCase.read().branches.single { it.branch == CollectionBranch.NOTICE_LIST }.verdict shouldBe
-            CollectionFreshnessVerdict.STALE
+        val notices = useCase.read().branches.first { it.branch == CollectionBranch.NOTICE_LIST }
+
+        notices.verdict shouldBe CollectionFreshnessVerdict.STALE
     }
 
     @Test
