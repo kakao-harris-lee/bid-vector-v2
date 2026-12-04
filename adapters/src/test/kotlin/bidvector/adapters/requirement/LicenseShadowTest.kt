@@ -262,7 +262,7 @@ private fun filledCollection(): RequirementCollection =
                 serialNo = "000001",
                 groupNo = "001",
                 sourceField = RequirementSourceField.LcnsLmtNm,
-                licenseNames = listOf(LicenseName(REQUIRED_LICENSE)),
+                licenseNames = listOf(REQUIRED_LICENSE),
             ),
         ),
     )

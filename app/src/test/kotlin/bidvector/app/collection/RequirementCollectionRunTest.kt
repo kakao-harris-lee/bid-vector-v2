@@ -50,8 +50,24 @@ class RequirementCollectionRunTest {
     }
 
     @Test
-    fun `표현 불가는 미완이 아니다 — 재실행이 같은 응답을 받는다`() {
-        requirementExitCodeOf(reportOf(unrepresentable = 3)) shouldBe CollectionExitCode.COMPLETE
+    fun `표현 불가도 미완이다 — 그 공고가 비어 남았다`() {
+        // **주장을 뒤집었다**(수정 라운드 1 · vr r1 F-3). 앞 판은 「재실행이 같은 응답을 받으므로
+        // 미완이 아니다」로 0 을 냈다 — 그것은 **복구 가능성**의 축이고, 종료 코드가 말해야 하는 것은
+        // **그 run 이 후보 전부를 끝냈는가**다. 섞으면 행을 잃은 run 과 멀쩡한 run 이 운영자에게 같은
+        // 값으로 보인다. 어느 쪽인지는 마침 줄의 계수가 말한다(runbook §19.6).
+        requirementExitCodeOf(reportOf(unrepresentable = 3)) shouldBe CollectionExitCode.INCOMPLETE
+    }
+
+    @Test
+    fun `다른 공고의 응답도 미완이다`() {
+        requirementExitCodeOf(reportOf(mismatched = 1)) shouldBe CollectionExitCode.INCOMPLETE
+    }
+
+    @Test
+    fun `멈춘 run 은 미완이다 — 걷지 않은 후보가 남아 있다`() {
+        requirementExitCodeOf(
+            reportOf(halted = RequirementCollectionHalt.ResponseMismatch),
+        ) shouldBe CollectionExitCode.INCOMPLETE
     }
 
     @Test

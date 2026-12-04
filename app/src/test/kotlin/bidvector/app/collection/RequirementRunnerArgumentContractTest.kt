@@ -18,11 +18,16 @@ private const val PREFIX = "bidvector.requirement-collection"
  */
 private const val MODE_KEY = "mode"
 
+private const val PAGE_SIZE_KEY = "page-size"
+
 /**
- * 래퍼가 셸 변수로 넘기는 값의 표본 — **값의 정당성을 재는 자리가 아니다**(그 값의 상한은 래퍼의
- * 정규식과 설정 클래스의 `require` 가 각자 잰다). 여기 있는 이유는 하나다: 바인딩을 재려면 변수에
- * 무언가 들어가야 한다. 표본이 없는 키가 래퍼에 생기면 이 표가 **비어서** test 가 붉는다 — 조용히
- * 건너뛰지 않는다.
+ * 래퍼가 **운영자 인자로** 받는 값의 표본 — **값의 정당성을 재는 자리가 아니다**(그 값의 상한은
+ * 래퍼의 정규식과 설정 클래스의 `require` 가 각자 잰다). 여기 있는 이유는 하나다: 바인딩을 재려면
+ * 변수에 무언가 들어가야 한다. 표본이 없는 키가 래퍼에 생기면 이 표가 **비어서** test 가 붉는다 —
+ * 조용히 건너뛰지 않는다.
+ *
+ * **래퍼가 자기 상수로 정하는 값은 여기 적지 않는다** — 그 값은 셸 파일의 대입 줄에서 읽는다
+ * (`resolvedValue`). 적으면 같은 수가 두 자리에 서고 둘이 갈린다.
  */
 private val WRAPPER_VARIABLE_SAMPLES =
     mapOf(
@@ -70,9 +75,10 @@ class RequirementRunnerArgumentContractTest {
 
         val bound = Binder(source).bind(PREFIX, Bindable.of(RequirementCollectionProperties::class.java)).get()
 
-        // 래퍼가 **고정 값으로** 싣는 둘은 표본이 아니라 셸 파일의 값이다 — 그 값이 wire 에 닿는지를
-        // 여기서 잰다(후보 쪽 크기는 운영자 플래그가 아니다).
-        bound.pageSize shouldBe 100
+        // 래퍼가 **자기 상수로** 싣는 값이 그대로 바인딩된다 — 그 수를 여기 또 적지 않는다(같은 수가
+        // 두 자리에 서면 갈린다). 수 자체는 가드의 argv 항목열 등식이 핀한다. 여기 서는 주장은 「셸
+        // 파일의 그 값이 설정 객체의 그 칸에 닿는다」이고, 범위를 벗어난 값은 `require` 가 막는다.
+        bound.pageSize shouldBe wrapperArguments.getValue(PAGE_SIZE_KEY).toInt()
         wrapperArguments.getValue(MODE_KEY) shouldBe "once"
     }
 
@@ -96,9 +102,31 @@ class RequirementRunnerArgumentContractTest {
             .flatMap { ARGUMENT_PATTERN.findAll(it) }
             .associate { match ->
                 val key = match.groupValues[1]
-                val raw = match.groupValues[2]
-                key to if (raw.contains('$')) sampleFor(key) else raw.trim('"')
+                key to resolvedValue(key, match.groupValues[2], lines)
             }
+    }
+
+    /**
+     * argv 의 한 값 — 리터럴이면 그대로, 셸 변수면 **그 변수의 대입 줄**에서 읽는다. 대입이 없으면
+     * 운영자 인자로 들어오는 값이므로 표본을 쓴다.
+     */
+    private fun resolvedValue(
+        key: String,
+        raw: String,
+        lines: List<String>,
+    ): String {
+        val literal = raw.trim('"')
+        val variable = VARIABLE_PATTERN.matchEntire(literal)?.groupValues?.get(1) ?: return literal
+        val assignment = Regex("^" + Regex.escape(variable) + "=(\\S+)$")
+        val assigned =
+            lines.firstNotNullOfOrNull { line ->
+                assignment
+                    .find(line.trim())
+                    ?.groupValues
+                    ?.get(1)
+                    ?.trim('"')
+            }
+        return assigned ?: sampleFor(key)
     }
 
     private fun sampleFor(key: String): String =
@@ -106,6 +134,9 @@ class RequirementRunnerArgumentContractTest {
             "래퍼가 넘기는 새 속성 '$key' 의 표본이 없다 — 표본을 더해 바인딩까지 재라"
         }
 }
+
+/** 셸 변수 확장 한 꼴 — `"$VAR"` 와 중괄호 꼴 둘. */
+private val VARIABLE_PATTERN = Regex("\\$\\{?(\\w+)}?")
 
 /** `--bidvector.requirement-collection.<키>=<값>` 한 항목. 값은 리터럴이거나 셸 변수 확장이다. */
 private val ARGUMENT_PATTERN = Regex("""--\Q$PREFIX\E\.([a-z0-9-]+)=("?[^\s"]*"?)""")

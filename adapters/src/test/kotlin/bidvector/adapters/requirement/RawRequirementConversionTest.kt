@@ -55,7 +55,7 @@ class RawRequirementConversionTest {
                         serialNo = "000001",
                         groupNo = null,
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName(cell)),
+                        licenseNames = listOf(cell),
                     ),
                 ),
             )
