@@ -1099,6 +1099,75 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     expect(mocked.requestBidPrice.mock.calls[1]?.[0]).toMatchObject({ currentActiveBids: 4 });
   });
 
+  /**
+   * **응답만 유실된 평가 요청을 두 번 보내지 않는다**(codex r2 R3). 서버에는 논리 요청 키가 없고
+   * 이 slice 는 그 표면을 들이지 않는다(`OPEN-17D-EVALUATION-RETRY-DUPLICATE`) — 건의 version 도
+   * 증인이 못 된다(평가는 건의 상태를 움직이지 않는다). 가를 수 있는 것은 **복원 응답이 드는
+   * 상관 ID** 이고, 「다시 시도」는 보내기 전에 복원을 먼저 다시 읽는다.
+   */
+  it('POST 는 닿았고 응답만 유실됐으면 다시 시도가 보내지 않는다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    // 보내기 전에는 얼린 평가가 없고, 닿은 뒤 다시 읽으면 **다른 상관 ID** 의 행이 적혀 있다.
+    mocked.readLatestBidPrice.mockResolvedValueOnce(null);
+    mocked.readLatestBidPrice.mockResolvedValue({ ...PRICE, correlationId: 'corr-landed' });
+    renderScreen();
+
+    await askPrice();
+    const failure = await screen.findByTestId('write-failure');
+    expect(mocked.requestBidPrice).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+
+    // 닿은 그 평가가 화면에 선다 — 실패 얼굴이 사라지고 되살림 표지가 서는 것이 그 사실이다.
+    expect(await screen.findByTestId('grounds-restored')).not.toBeNull();
+    expect(mocked.requestBidPrice, '닿은 요청을 다시 보내 평가가 두 번 적혔다').toHaveBeenCalledTimes(1);
+  });
+
+  /**
+   * 음성 대조 — **안 닿았으면 그대로 보낸다**. 이 단언이 없으면 위 가드는 「다시 시도가 영원히
+   * 아무것도 보내지 않는다」로도 초록이다.
+   */
+  it('앞 요청이 닿지 않았으면 다시 시도가 그대로 보낸다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    // 복원은 **같은 상관 ID** 를 계속 낸다 — 그 사이 새 행이 적히지 않았다는 뜻이다.
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('grounds-reask'));
+    const failure = await screen.findByTestId('write-failure');
+    expect(mocked.requestBidPrice).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice, '안 닿은 요청을 보내지 않고 멈췄다').toHaveBeenCalledTimes(2);
+    });
+  });
+
+  /**
+   * **「없다」와 「못 읽었다」는 다르다** — 확인 자체가 실패하면 닿았는지 모른다. 그것을
+   * 「안 닿았다」로 접으면 중복이 적히므로, 한 번 더 누를 때만 확인 없이 보낸다.
+   */
+  it('닿았는지 확인하지 못하면 한 번 더 누를 때만 보낸다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    mocked.readLatestBidPrice.mockResolvedValueOnce(null);
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    await askPrice();
+    const failure = await screen.findByTestId('write-failure');
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+
+    expect((await screen.findByTestId('toast')).textContent).toContain('확인하지 못했습니다');
+    expect(mocked.requestBidPrice, '확인하지 못한 채 보냈다').toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(await screen.findByTestId('write-failure')).getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice, '두 번째 누름이 막혔다 — 운영자가 나아갈 길이 없다').toHaveBeenCalledTimes(2);
+    });
+  });
+
   /** CR r3 M-2 — 얼굴이 「다시 읽었습니다」라고 말하면 그 말이 사실이어야 한다. */
   it('근거 확인 실패도 서버 상태를 다시 읽는다', async () => {
     mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));

@@ -490,7 +490,7 @@ export function WorksheetScreen() {
             show({ text: '건이 그 사이 움직였습니다 — 중복 요청을 만들지 않으려고 보내지 않았습니다.' });
             return;
           }
-          sendPriceRequest();
+          void retryPriceRequest();
         },
       }
     : null;
@@ -698,6 +698,20 @@ export function WorksheetScreen() {
   }
 
   /** 근거 확인 한 자리 — 첫 누름과 재시도가 **같은 길**로 간다(CR r3 M-3). */
+  /**
+   * **응답만 유실된 평가 요청을 두 번 보내지 않는다**(codex r2 R3).
+   *
+   * 건의 version 은 이 요청의 증인이 못 된다 — 평가는 건의 상태를 움직이지 않는다(위 `askPrice`
+   * 주석의 실측). 서버에는 논리 요청 키가 없고 이 slice 는 그 표면을 들이지 않는다
+   * (`OPEN-17D-EVALUATION-RETRY-DUPLICATE`). 그래서 증인을 **복원 응답이 이미 드는 상관 ID** 로
+   * 쓴다(계약에서 `required` 다): 보내기 직전에 화면이 아는 마지막 스냅샷의 상관 ID 를 적어 두고,
+   * 「다시 시도」는 보내기 전에 복원을 **먼저 다시 읽는다**. 그 값이 달라졌으면 앞 POST 가 닿아
+   * 행이 적힌 것이므로 그 스냅샷을 쓰고 보내지 않는다.
+   */
+  const snapshotBeforeSend = useRef<string | null>(null);
+  /** 그 재읽기가 **실패**했으면 셋째 값이다(닿았는지 모른다) — 한 번 더 누를 때만 그대로 보낸다. */
+  const resendWithoutCheck = useRef(false);
+
   function sendPriceRequest(): void {
     if (bidCase === undefined) {
       return;
@@ -713,7 +727,37 @@ export function WorksheetScreen() {
       return;
     }
     setActiveBidsBlocked(null);
+    snapshotBeforeSend.current = restored.data?.correlationId ?? null;
+    resendWithoutCheck.current = false;
     askPrice.mutate({ currentActiveBids: declared.value, fromVersion: bidCase.caseVersion });
+  }
+
+  /**
+   * 평가 요청의 **다시 시도** — 보내기 전에 복원을 다시 읽는다(codex r2 R3). 닿은 요청을 다시
+   * 보내면 같은 공고에 평가 행이 하나 더 적히고, 운영자는 알림함에서도 그것을 두 번 본다.
+   */
+  async function retryPriceRequest(): Promise<void> {
+    const known = snapshotBeforeSend.current;
+    const latest = await restored.refetch();
+    if (latest.isError) {
+      // **「없다」와 「못 읽었다」를 가른다**: 못 읽은 것을 「안 닿았다」로 접으면 중복이 적힌다.
+      if (!resendWithoutCheck.current) {
+        resendWithoutCheck.current = true;
+        show({
+          text: '앞 요청이 닿았는지 확인하지 못했습니다 — 한 번 더 누르면 확인 없이 보냅니다(평가가 두 번 적힐 수 있습니다).',
+        });
+        return;
+      }
+      sendPriceRequest();
+      return;
+    }
+    const landed = latest.data?.correlationId ?? null;
+    if (landed !== null && landed !== known) {
+      askPrice.reset();
+      show({ text: '앞 요청은 이미 닿아 있었습니다 — 그때 저장된 판정을 띄웠습니다. 다시 보내지 않았습니다.' });
+      return;
+    }
+    sendPriceRequest();
   }
 
   function runPrimary(kind: NextActionKind, caseId: number, fromVersion: number): void {
