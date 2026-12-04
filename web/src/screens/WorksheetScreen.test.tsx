@@ -1654,6 +1654,41 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     expect(screen.queryByTestId('draft-amount-not-readable'), '있는 초안을 없다고 말했다').toBeNull();
   });
 
+  /**
+   * **「없다」와 「못 읽었다」는 안내가 서는 상태에서 갈라야 한다**(vr r1 F-5). 앞 판의 실패 test 는
+   * 기본 상태(다음 걸음이 「제출함」이 아니다)에서 돌아 `toBeNull()` 이 **공허**했고, 그래서 전제를
+   * `undefined` 까지 넓히는 변이(`draft.data === null` → `== null`)가 초록이었다. 그 변이는 조회
+   * 실패·대기 중에 「담아 둔 초안이 없습니다」를 띄운다 — 못 읽은 것을 없다고 말하는 거짓이다.
+   */
+  it('초안 조회가 실패하면 「없다」가 아니라 「못 읽었다」가 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    expect((await screen.findByTestId('saved-form-unreadable')).textContent).toContain('불러오지 못했습니다');
+    expect(screen.queryByTestId('draft-amount-not-readable'), '못 읽은 것을 없다고 말했다').toBeNull();
+  });
+
+  /** 같은 축의 나머지 반쪽 — **답하기 전**에도 「없다」를 말하지 않는다(vr r1 F-5 · 양성 대조 포함). */
+  it('초안 조회가 답하기 전에는 「없다」를 말하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    let settleDraft: (value: queries.BidDraftView | null) => void = () => undefined;
+    mocked.readBidDraft.mockReturnValue(
+      new Promise<queries.BidDraftView | null>((resolve) => {
+        settleDraft = resolve;
+      }),
+    );
+    renderScreen();
+
+    await screen.findByTestId('record-amount');
+    expect(screen.queryByTestId('draft-amount-not-readable'), '답하기 전에 없다고 말했다').toBeNull();
+
+    settleDraft(null);
+    await waitFor(() => {
+      expect(screen.queryByTestId('draft-amount-not-readable'), '답이 온 뒤에는 안내가 선다').not.toBeNull();
+    });
+  });
+
   /** 전제가 **받았다고 단정하지 않는다**(v F5) — 응답을 받은 적 없는 건에도 서는 글자다. */
   it('사유의 전제가 응답 수신을 단정하지 않는다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
