@@ -152,25 +152,35 @@ class CollectRequirementsUseCase(
     fun collect(callBudget: Int): RequirementCollectionReport {
         require(callBudget >= 0) { "호출 예산은 음수일 수 없다: $callBudget" }
         var tally = Tally(budget = callBudget)
-        var page = 0
-        while (true) {
-            val candidatePage = candidates.candidatePage(page)
-            tally = tally.walked(candidatePage.size)
-            page += 1
-            if (candidatePage.isEmpty()) break
-            for (candidate in candidatePage) {
-                // **예산이 떨어진 자리에서 멈춘다** — 남은 후보를 세지 않는다. 세려면 쪽을 더 걸어야
-                // 하고, 그 걷기는 호출을 내지 않지만 질의를 낸다. 「더 남았다」는 budgetExhausted
-                // 하나로 족하다(운영자의 다음 행동은 「다음 run 을 돌린다」 하나다).
-                if (tally.budgetLeft == 0) return tally.exhausted()
-                tally = visit(candidate, tally)
-                // **원천이 거절했으면 그 자리에서 멈춘다** — 다음 후보도 같은 답을 받는다(아래
-                // `haltOf`). 계속 걸으면 승인 상한만 태우고 run 은 `halted == null` 로 끝나 그
-                // 소진이 보이지도 않는다(형제 개찰 갈래가 그 사고를 겪었다).
-                if (tally.halt != null) return tally.report()
-            }
+        var pageIndex = 0
+        var more = true
+        while (more) {
+            val page = candidates.candidatePage(pageIndex)
+            tally = walkPage(page, tally.walked(page.size))
+            pageIndex += 1
+            // 빈 쪽이 끝이고, **멈춤·소진도 그 자리에서 끝이다** — 쪽을 더 걷는 것은 호출을 내지
+            // 않지만 질의를 낸다. `pages` 는 그래서 「쪽 질의 수」이고 빈 쪽도 그 수에 든다.
+            more = page.isNotEmpty() && !tally.stopped
         }
         return tally.report()
+    }
+
+    private fun walkPage(
+        page: List<RequirementCandidate>,
+        start: Tally,
+    ): Tally {
+        var tally = start
+        for (candidate in page) {
+            // **예산이 떨어진 자리에서 멈춘다** — 남은 후보를 세지 않는다. 「더 남았다」는
+            // `budgetExhausted` 하나로 족하다(운영자의 다음 행동은 「다음 run 을 돌린다」 하나다).
+            if (tally.budgetLeft == 0) return tally.exhausted()
+            tally = visit(candidate, tally)
+            // **원천이 거절했으면 그 자리에서 멈춘다** — 다음 후보도 같은 답을 받는다(아래
+            // `haltOf`). 계속 걸으면 승인 상한만 태우고 run 은 `halted == null` 로 끝나 그 소진이
+            // 보이지도 않는다(형제 개찰 갈래가 그 사고를 겪었다).
+            if (tally.halt != null) break
+        }
+        return tally
     }
 
     private fun visit(
@@ -237,8 +247,15 @@ private data class Tally(
     val unrepresentable: Int = 0,
     val mismatched: Int = 0,
     val halt: RequirementCollectionHalt? = null,
+    val budgetExhausted: Boolean = false,
 ) {
     val budgetLeft: Int get() = budget - fetched
+
+    /**
+     * 더 걸을 이유가 없는 상태 — 예산 소진이거나 원천이 거절했다. **쪽 순회와 후보 순회 둘이 같은
+     * 술어를 본다**(바깥 `while` 이 이 값을 다시 읽는 자리가 안쪽 `break` 하나당 하나다).
+     */
+    val stopped: Boolean get() = budgetExhausted || halt != null
 
     fun walked(pageSize: Int): Tally = copy(candidates = candidates + pageSize, pages = pages + 1)
 
@@ -273,17 +290,12 @@ private data class Tally(
             }
         }
 
-    fun report(): RequirementCollectionReport = reportWith(pages, budgetExhausted = false)
+    fun exhausted(): Tally = copy(budgetExhausted = true)
 
-    fun exhausted(): RequirementCollectionReport = reportWith(pages, budgetExhausted = true)
-
-    private fun reportWith(
-        pagesWalked: Int,
-        budgetExhausted: Boolean,
-    ): RequirementCollectionReport =
+    fun report(): RequirementCollectionReport =
         RequirementCollectionReport(
             candidates = candidates,
-            pagesWalked = pagesWalked,
+            pagesWalked = pages,
             alreadyStored = alreadyStored,
             skippedNoRestriction = skipped,
             fetched = fetched,

@@ -9,11 +9,7 @@ import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceBatch
 import bidvector.procurement.TruncationCause
 import bidvector.procurement.decideQualificationFetch
-import bidvector.qualification.LicenseName
-import bidvector.qualification.LmtGrpNo
-import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
-import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
 import bidvector.workflow.collection.RequirementFetchOutcome
 import io.kotest.matchers.shouldBe
@@ -75,11 +71,11 @@ class KonepsRequirementSourceTest {
         outcome.answeredCollection() shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
-                        groupNo = LmtGrpNo("001"),
-                        serialNo = LmtSno("000001"),
+                    parsedRequirementRow(
+                        serialNo = "000001",
+                        groupNo = "001",
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName("토목공사업")),
+                        licenseNames = listOf("토목공사업"),
                     ),
                 ),
             )

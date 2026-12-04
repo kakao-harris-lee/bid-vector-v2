@@ -78,7 +78,8 @@ class RequirementRunnerArgumentContractTest {
 
     /** 기본값이 **없는** 생성자 매개변수가 필수 키다 — 목록을 손으로 적지 않는다. */
     private fun requiredPropertyKeys(): List<String> =
-        RequirementCollectionProperties::class.constructors
+        RequirementCollectionProperties::class
+            .constructors
             .single()
             .parameters
             .filterNot { it.isOptional }

@@ -10,6 +10,7 @@ import bidvector.procurement.QualificationFetchDecision
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceBatch
 import bidvector.qualification.RequirementCollection
+import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.collection.RequirementFetchOutcome
 import bidvector.workflow.collection.RequirementSourcePort
 
@@ -43,14 +44,19 @@ class KonepsRequirementSource(
     private val documents: DocumentSourcePort,
     private val contracts: KonepsFieldContractRegistry,
 ) : RequirementSourcePort {
+    /**
+     * 결말 넷을 **표로** 가른다 — 순서가 뜻이다. 답하지 못한 호출이 먼저고(적을 것이 없다), 다른
+     * 공고의 응답이 그다음이며(적으면 영구히 틀린다), 잃은 행이 셋째다(적으면 영구히 느슨하다).
+     * 마지막 자리만 적는다.
+     */
     override fun collect(evidence: QualificationFetchDecision.Fetch): RequirementFetchOutcome {
         val batch = documents.fetchQualificationText(evidence)
-        if (!batch.answered()) return RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
-        if (batch.items.any { !it.echoes(evidence.noticeId) }) return RequirementFetchOutcome.ResponseMismatched
-        if (batch.accounting.lostRows()) {
-            return RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
+        return when {
+            !batch.answered() -> RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
+            batch.items.any { !it.echoes(evidence.noticeId) } -> RequirementFetchOutcome.ResponseMismatched
+            batch.accounting.lostRows() -> RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
+            else -> RequirementFetchOutcome.Answered(collectionOf(batch.items))
         }
-        return RequirementFetchOutcome.Answered(collectionOf(batch.items))
     }
 
     /**
@@ -63,11 +69,13 @@ class KonepsRequirementSource(
      * 회귀가 값 객체 밖에서 다시 나오지 않게 어댑터가 정규화한다). 숫자가 아닌 값은 어긋남이다.
      */
     private fun RawNoticeObservation.echoes(requested: NoticeId): Boolean {
-        val number = cell(contracts, FieldConcept.NOTICE_NUMBER)?.let(NoticeNumber::ofOrNull) ?: return false
-        if (number != requested.number) return false
-        val round = cell(contracts, FieldConcept.NOTICE_ROUND) ?: return true
-        return round.all { it.isDigit() } && round.padStart(requested.round.value.length, '0') == requested.round.value
+        val number = cell(contracts, FieldConcept.NOTICE_NUMBER)?.let(NoticeNumber::ofOrNull)
+        val round = cell(contracts, FieldConcept.NOTICE_ROUND)
+        return number == requested.number && (round == null || round.echoesRound(requested.round))
     }
+
+    private fun String.echoesRound(requested: NoticeRound): Boolean =
+        all { it.isDigit() } && padStart(requested.value.length, '0') == requested.value
 
     /**
      * 「성공 + 항목 0」은 **요건 없음**이다([RequirementCollection.Collected] 의 빈 행) — 판독기의

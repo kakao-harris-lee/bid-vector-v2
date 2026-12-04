@@ -7,6 +7,11 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
+import bidvector.qualification.LicenseName
+import bidvector.qualification.LmtGrpNo
+import bidvector.qualification.LmtSno
+import bidvector.qualification.RequirementRow
+import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.withClue
@@ -78,3 +83,21 @@ internal infix fun <T> T.shouldEqualValue(expected: T) {
 internal infix fun <T> T.shouldDifferFromValue(other: T) {
     withClue("둘이 같다 — 비공허 대조가 서지 않는다: $this") { (this == other) shouldBe false }
 }
+
+/**
+ * 대응한 행 하나의 **기대값** — 변환 test 와 원천 test 가 같은 꼴을 기대하므로 한 자리에서 짓는다
+ * (중복 래칫이 그 사본 둘을 셌다 · 한도를 올리지 않고 자리를 합쳤다). 인자를 다 받는 이유는
+ * 기대값이 **test 마다 다른 값**이어야 하기 때문이다 — 기본값을 주면 단언이 서로를 베낀다.
+ */
+internal fun parsedRequirementRow(
+    serialNo: String,
+    groupNo: String?,
+    sourceField: RequirementSourceField,
+    licenseNames: List<String>,
+): RequirementRow.Parsed =
+    RequirementRow.Parsed(
+        groupNo = groupNo?.let(::LmtGrpNo),
+        serialNo = LmtSno(serialNo),
+        sourceField = sourceField,
+        licenseNames = licenseNames.map(::LicenseName),
+    )

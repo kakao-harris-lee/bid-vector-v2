@@ -38,7 +38,8 @@ class LicenseShadowLineTest {
         licenseShadowLineFor(LICENSE_SHADOW_LINE_CAP * 2L, noticeId(), verdict()) shouldBe
             licenseShadowSuppressedLine(LICENSE_SHADOW_LINE_CAP * 2L)
 
-        licenseShadowSuppressedLine(LICENSE_SHADOW_LINE_CAP * 2L) shouldContain "diverged=${LICENSE_SHADOW_LINE_CAP * 2}"
+        val total = LICENSE_SHADOW_LINE_CAP * 2L
+        licenseShadowSuppressedLine(total) shouldContain "diverged=$total"
     }
 
     @Test

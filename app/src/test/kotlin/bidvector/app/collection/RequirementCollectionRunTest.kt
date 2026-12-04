@@ -102,9 +102,14 @@ class RequirementCollectionRunTest {
                 pageSize = 1,
             )
 
+        val answeredEmpty =
+            RequirementSourcePort {
+                RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+            }
+
         CollectRequirementsUseCase(
             candidates = candidates,
-            source = RequirementSourcePort { RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList())) },
+            source = answeredEmpty,
             store = AbsentRequirementStore,
         ).collect(callBudget = 5)
 

@@ -29,17 +29,19 @@ fun toRequirementCollection(
     observations: List<RawNoticeObservation>,
     contracts: KonepsFieldContractRegistry,
 ): RequirementCollection {
-    if (observations.isEmpty()) return RequirementCollection.DataAbsent
     val rows = observations.map { rowOf(it, contracts) }
     val parsed = rows.filterNotNull()
-    if (parsed.size != rows.size) return RequirementCollection.CollectionFailed
-    // V13 `notice_requirement_row` 의 행 키는 (공고번호, 차수, `serial_no`) 다 — **그룹은 키가
-    // 아니다**(D-4b · Codex r1 high). 같은 순번이 두 그룹에 오면 둘째 insert 가 PK 를 치고 그
-    // 공고의 저장이 **run 전체를 깨뜨린다**(재실행도 같은 후보에서 막힌다). 마이그레이션 0 이
-    // 계약이므로(D-7) 그 짝을 담을 자리를 만들 수 없다 — 그래서 **담을 수 없음**으로 적는다
-    // (D-4a 와 같은 결말: 그 공고는 `unrepresentable` 로 세고 다음 run 이 다시 받지 않는다).
-    if (parsed.distinctBy(::serialNoOf).size != parsed.size) return RequirementCollection.CollectionFailed
-    return RequirementCollection.Collected(parsed)
+    // 둘째·셋째 갈래가 **담을 수 없음**이다. 셋째의 사유: V13 `notice_requirement_row` 의 행 키는
+    // (공고번호, 차수, `serial_no`) 이고 **그룹은 키가 아니다**(D-4b · Codex r1 high). 같은 순번이
+    // 두 그룹에 오면 둘째 insert 가 PK 를 치고 그 공고의 저장이 **run 전체를 깨뜨린다**(재실행도
+    // 같은 후보에서 막힌다). 마이그레이션 0 이 계약이므로(D-7) 그 짝을 담을 자리를 만들 수 없다 —
+    // D-4a 와 같은 결말이다(그 공고는 `unrepresentable` 로 세고 다음 run 이 다시 받지 않는다).
+    return when {
+        observations.isEmpty() -> RequirementCollection.DataAbsent
+        parsed.size != rows.size -> RequirementCollection.CollectionFailed
+        parsed.distinctBy(::serialNoOf).size != parsed.size -> RequirementCollection.CollectionFailed
+        else -> RequirementCollection.Collected(parsed)
+    }
 }
 
 /**

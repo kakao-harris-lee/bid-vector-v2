@@ -17,11 +17,8 @@ import bidvector.qualification.LicenseJudgement
 import bidvector.qualification.LicenseName
 import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.qualification.LicenseVerdict
-import bidvector.qualification.LmtGrpNo
-import bidvector.qualification.LmtSno
 import bidvector.qualification.OperatorLicenses
 import bidvector.qualification.RequirementCollection
-import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.NoticeRound
@@ -261,9 +258,9 @@ private fun profiles(): OperatorProfilePort =
 private fun filledCollection(): RequirementCollection =
     RequirementCollection.Collected(
         listOf(
-            RequirementRow.Parsed(
-                groupNo = LmtGrpNo("001"),
-                serialNo = LmtSno("000001"),
+            parsedRequirementRow(
+                serialNo = "000001",
+                groupNo = "001",
                 sourceField = RequirementSourceField.LcnsLmtNm,
                 licenseNames = listOf(LicenseName(REQUIRED_LICENSE)),
             ),

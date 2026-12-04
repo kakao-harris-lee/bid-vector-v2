@@ -3,7 +3,6 @@ package bidvector.adapters.requirement
 import bidvector.procurement.FieldConcept
 import bidvector.procurement.RawNoticeObservation
 import bidvector.qualification.LicenseName
-import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
@@ -34,11 +33,11 @@ class RawRequirementConversionTest {
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
-                        groupNo = LmtGrpNo("001"),
-                        serialNo = LmtSno("000001"),
+                    parsedRequirementRow(
+                        serialNo = "000001",
+                        groupNo = "001",
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName("토목공사업")),
+                        licenseNames = listOf("토목공사업"),
                     ),
                 ),
             )
@@ -52,9 +51,9 @@ class RawRequirementConversionTest {
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
+                    parsedRequirementRow(
+                        serialNo = "000001",
                         groupNo = null,
-                        serialNo = LmtSno("000001"),
                         sourceField = RequirementSourceField.LcnsLmtNm,
                         licenseNames = listOf(LicenseName(cell)),
                     ),
@@ -84,11 +83,11 @@ class RawRequirementConversionTest {
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
-                        groupNo = LmtGrpNo("002"),
-                        serialNo = LmtSno("000004"),
+                    parsedRequirementRow(
+                        serialNo = "000004",
+                        groupNo = "002",
                         sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf(LicenseName("건설폐기물 중간처리업"), LicenseName("건설폐기물 수집운반업")),
+                        licenseNames = listOf("건설폐기물 중간처리업", "건설폐기물 수집운반업"),
                     ),
                 ),
             )
@@ -96,16 +95,19 @@ class RawRequirementConversionTest {
 
     @Test
     fun `대괄호 없는 허용업종 한 값도 그대로 읽는다 — legacy 실측 꼴`() {
-        val collection = convert(requirementRow(serialNo = "000005", groupNo = null, permittedIndustries = "엔지니어링사업(해양)"))
+        val collection =
+            convert(
+                requirementRow(serialNo = "000005", groupNo = null, permittedIndustries = "엔지니어링사업(해양)"),
+            )
 
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
+                    parsedRequirementRow(
+                        serialNo = "000005",
                         groupNo = null,
-                        serialNo = LmtSno("000005"),
                         sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf(LicenseName("엔지니어링사업(해양)")),
+                        licenseNames = listOf("엔지니어링사업(해양)"),
                     ),
                 ),
             )
@@ -189,17 +191,17 @@ class RawRequirementConversionTest {
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
-                        groupNo = LmtGrpNo("001"),
-                        serialNo = LmtSno("000001"),
+                    parsedRequirementRow(
+                        serialNo = "000001",
+                        groupNo = "001",
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName("토목공사업")),
+                        licenseNames = listOf("토목공사업"),
                     ),
-                    RequirementRow.Parsed(
-                        groupNo = LmtGrpNo("002"),
-                        serialNo = LmtSno("000002"),
+                    parsedRequirementRow(
+                        serialNo = "000002",
+                        groupNo = "002",
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName("건축공사업")),
+                        licenseNames = listOf("건축공사업"),
                     ),
                 ),
             )
@@ -216,11 +218,11 @@ class RawRequirementConversionTest {
         convert(requirementRow(serialNo = "000012", groupNo = null, licenseName = "건설폐기물 중간처리업/ 1253")) shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
+                    parsedRequirementRow(
+                        serialNo = "000012",
                         groupNo = null,
-                        serialNo = LmtSno("000012"),
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf(LicenseName("건설폐기물 중간처리업")),
+                        licenseNames = listOf("건설폐기물 중간처리업"),
                     ),
                 ),
             )
@@ -230,18 +232,19 @@ class RawRequirementConversionTest {
     fun `변환의 성분 구분자와 계약의 성분 구분자는 같은 글자다`() {
         // 변환 쪽 상수는 private 이라 **거동으로** 잰다: 계약의 구분자로 코드를 붙인 칸이
         // 이름만 남으면 두 글자가 같다(다르면 코드가 이름에 섞여 단언이 붉는다).
-        val separator = REQUIREMENT_CONTRACTS.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).single().listComponentSeparator!!
+        val contract = REQUIREMENT_CONTRACTS.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).single()
+        val separator = requireNotNull(contract.listComponentSeparator) { "허용업종 계약에 성분 구분자가 없다" }
         val cell = "항만설계${separator}7001"
         val collection = convert(requirementRow(serialNo = "000010", groupNo = null, permittedIndustries = cell))
 
         collection shouldBe
             RequirementCollection.Collected(
                 listOf(
-                    RequirementRow.Parsed(
+                    parsedRequirementRow(
+                        serialNo = "000010",
                         groupNo = null,
-                        serialNo = LmtSno("000010"),
                         sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf(LicenseName("항만설계")),
+                        licenseNames = listOf("항만설계"),
                     ),
                 ),
             )
