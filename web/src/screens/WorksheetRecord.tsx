@@ -15,15 +15,19 @@ import { VAT_TREATMENT_DISPLAY, koreanAmountTextOf, type VatTreatment } from '..
  * 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
  *
  * **꼴을 지어내지 않는다**(M17/17H D-1). 조달청 입찰공고 응답은 공고마다 자기 딥링크를
- * `bidNtceDtlUrl`(= `bidNtceUrl`)로 싣고, 그 값이 이 경로와 두 칸이다. 차수는 제로패딩 세
- * 자리로 실리는데 계약의 `noticeRound` 가 같은 꼴이라 변환 없이 그대로 간다.
+ * `bidNtceDtlUrl`(= `bidNtceUrl`)로 싣고, 그 값이 이 경로와 두 칸이다. **옛 꼴(`index.jsp` +
+ * 공고번호)이 공고 자리로 가지 않는 것**과 이 경로가 가는 것의 실측은 `reports/evidence/m17/17h/`
+ * 와 `docs/runbook/m17-17h-handoff-link-check.md` 가 든다 — 이 주석은 그 자리를 가리킨다.
  *
- * 앞 판은 `index.jsp` 에 공고번호만 붙였다. 17H 실측 — 그 주소는 포털의 SSO 바운스 뒤
- * **홈(`/`)으로 다시 쓰이고** 공고 자리로 가지 않는다(query 만 살아 남는다). 이 경로는 같은
- * 바운스 뒤에도 경로와 두 칸이 남는다.
+ * **차수는 관측된 값이 전부 `000`(초차)이다**(cr M-4). 계약의 `noticeRound` 가 제로패딩 세 자리라
+ * 변환 없이 싣지만, 포털이 차수 ≥ `001` 에서 같은 패딩을 요구하는지는 **재지 않았다**(runbook §4).
  *
- * **이 자리는 포털이 꼴을 바꾸면 낡는다.** 원천 값은 수집 payload 안에 있으나 계약·저장·응답
- * 어느 층도 그것을 나르지 않아 화면이 조립한다(D-2) — 그 통로를 여는 것은 서버 slice 다.
+ * **이 자리는 포털이 꼴을 바꾸면 낡고, 그때 붉어지는 게이트가 없다**(`OPEN-17H-HANDOFF-URL-SOURCE`).
+ * 원천 값은 수집 payload 안에 있으나 계약·저장·응답 어느 층도 나르지 않아 화면이 조립한다(D-2).
+ *
+ * **호출부가 하나인데 export 인 사유**(cr L-9): 리터럴 등식 test 가 이 함수를 직접 부른다 —
+ * 화면을 거치면 기대값과 산출물이 같은 조립 경로를 타서 꼴 변이가 양쪽을 함께 옮긴다.
+ * 다음 정리 라운드가 호출부로 접지 않는다.
  */
 export function konepsNoticeDetailUrl(noticeNumber: string, noticeRound: string): string {
   const query = new URLSearchParams({ bidPbancNo: noticeNumber, bidPbancOrd: noticeRound });

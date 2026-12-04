@@ -121,10 +121,15 @@ const PRICE: queries.BidPriceRequestResponse = {
   ],
 };
 
-function renderScreen() {
+/**
+ * 라우트의 공고 쌍을 **인자로 받는다**(M17/17H 수정 라운드 1 · vr F-1). 모든 고정물의 차수가
+ * `000` 이면 차수를 상수로 접은 구현이 전건 초록이 된다 — 그 축을 재려면 라우트가 다른 차수로
+ * 설 수 있어야 한다. 기본값은 `NOTICE` 라 기존 호출부는 그대로다.
+ */
+function renderScreen(at: Pick<queries.NoticeSummary, 'noticeNumber' | 'noticeRound'> = NOTICE) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter([{ path: '/notices/:noticeNumber/:noticeRound', element: <WorksheetScreen /> }], {
-    initialEntries: [`/notices/${NOTICE.noticeNumber}/${NOTICE.noticeRound}`],
+    initialEntries: [`/notices/${at.noticeNumber}/${at.noticeRound}`],
   });
   return render(
     <QueryClientProvider client={client}>
@@ -431,13 +436,31 @@ describe('화면 C — 자격 카드(G2 13)', () => {
 
 describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => {
   /**
-   * **꼴의 등식**(M17/17H D-1·D-3). 기대값은 조달청 입찰공고 응답의 `bidNtceDtlUrl` 축어이고
-   * 공고번호·차수만 바뀐다 — 그 칸이 포털이 공고마다 내는 자기 딥링크다. 손으로 적은 리터럴을
-   * 쓰는 이유: 산출물의 함수로 기대값을 만들면 꼴을 바꾸는 변이가 양쪽을 함께 옮겨 초록이 된다.
+   * **꼴의 등식**(D-1·D-3 — 꼴의 사유는 `konepsNoticeDetailUrl` 의 주석이 한 자리에서 든다).
+   * 기대값은 **손으로 적은 리터럴**이다: 산출물의 함수로 만들면 꼴을 바꾸는 변이가 양쪽을 함께
+   * 옮겨 초록이 된다.
+   *
+   * **차수가 `000` 이 아닌 쌍이 함께 있어야 한다**(vr F-1 · cr high). 모든 표본이 `000` 이면
+   * 둘째 인자를 버린 구현(`…&bidPbancOrd=000` 고정)이 전건 초록이고, 그때 정정 공고의 넘김은
+   * **조용히 초차 공고로** 간다 — 17H 가 없애려는 바로 그 부류다.
    */
-  it('딥링크 꼴은 조달청 응답의 bidNtceDtlUrl 과 같다', () => {
+  it('딥링크 꼴은 조달청 응답의 bidNtceDtlUrl 과 같다 — 차수 둘', () => {
     expect(konepsNoticeDetailUrl('R26BK01662455', '000')).toBe(
       'https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01662455&bidPbancOrd=000',
+    );
+    expect(konepsNoticeDetailUrl('R26BK01662455', '002')).toBe(
+      'https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01662455&bidPbancOrd=002',
+    );
+  });
+
+  /**
+   * **인코딩 축**(vr F-2). 공고번호의 문자 집합은 도메인 타입이 제한하지 않는다(blank·trim 만
+   * 본다). 템플릿 문자열로 직접 붙인 구현은 `&`·`=` 가 섞인 값에서 **칸을 쪼개** 차수 칸을 둘로
+   * 만들거나 덮어쓴다. 기대값은 직렬화기를 공유하지 않는 **리터럴**이라 그 변이가 걸린다.
+   */
+  it('특수문자 공고번호는 칸을 쪼개지 않는다 — 퍼센트 인코딩 등식', () => {
+    expect(konepsNoticeDetailUrl('A&b=c #1/2', '003')).toBe(
+      'https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=A%26b%3Dc+%231%2F2&bidPbancOrd=003',
     );
   });
 
@@ -451,13 +474,24 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     expected.searchParams.set('bidPbancNo', NOTICE.noticeNumber);
     expected.searchParams.set('bidPbancOrd', NOTICE.noticeRound);
     expect(link.getAttribute('href')).toBe(expected.toString());
-    /*
-     * **앞 판의 꼴이 돌아오면 RED 다.** 17H 실측: `index.jsp` 에 공고번호를 붙인 주소는 포털의
-     * SSO 바운스 뒤 **홈(`/`)으로 다시 쓰이고** 공고 자리로 가지 않는다 — query 만 살아 남는다.
-     * 위 등식 하나로도 걸리지만, 이 줄이 「무엇이 틀렸던 것인가」를 깨는 쪽에 말한다.
-     */
-    expect(link.getAttribute('href')).not.toContain('index.jsp');
     expect(link.getAttribute('rel')).toContain('noreferrer');
+  });
+
+  /**
+   * **화면이 그 공고의 차수를 넘기는가**(vr F-1 의 M2b — 호출부가 `'000'` 을 고정하는 변이).
+   * 위 함수 등식은 함수만 본다. 이 자리는 **라우트의 쌍이 href 에 닿는지**를 보고, 차수를
+   * 리터럴 `002` 로 적어 호출부가 접는 길을 막는다.
+   */
+  it('차수가 000 이 아닌 공고는 그 차수로 링크를 만든다', async () => {
+    const corrected = { ...NOTICE, noticeRound: '002' };
+    mocked.searchNotices.mockResolvedValue({ rows: [corrected], total: 1, resultState: 'MATCHED' });
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, noticeRound: corrected.noticeRound }]);
+    renderScreen(corrected);
+
+    const link = await screen.findByTestId('koneps-deeplink');
+    expect(link.getAttribute('href')).toBe(
+      `https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=${corrected.noticeNumber}&bidPbancOrd=002`,
+    );
   });
 
   /** CR L-6 — 이름이 재는 것과 같아야 한다: 성공 뒤 서버가 주는 상태로 primary 가 바뀐다. */

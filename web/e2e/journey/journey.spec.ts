@@ -271,10 +271,12 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   await expect(page.getByTestId('disclosures')).toContainText('법정 하한율은 해석하지 않습니다');
 
   /*
-   * 나라장터 이동 — 딥링크는 **공고 상세 경로**이고 공고번호·차수를 둘 다 싣는다(M17/17H D-1·D-3).
-   * 앞 판은 공고번호가 어딘가 들어 있는지만 보는 정규식이었고, 그래서 **경로가 틀린 주소**
-   * (`index.jsp` — SSO 바운스 뒤 포털 홈으로 다시 쓰인다)를 여정이 초록으로 지나갔다.
-   * 등식으로 잠근다 — 꼴의 정본은 조달청 응답의 `bidNtceDtlUrl` 이다.
+   * 나라장터 이동 — 딥링크는 **공고 상세 경로**이고 공고번호·차수를 둘 다 싣는다(M17/17H D-1·D-3 ·
+   * 꼴의 사유는 `konepsNoticeDetailUrl` 의 주석 한 자리에 있다). 앞 판은 공고번호가 어딘가 들어
+   * 있는지만 보는 정규식이라 **경로가 틀린 주소**를 여정이 초록으로 지나갔다 — 등식으로 잠근다.
+   *
+   * 이 시드의 차수는 `000` 이라 **차수 축은 여기서 서지 않는다**(vr F-1) — 그 축은
+   * `WorksheetScreen.test.tsx` 의 비-`000` 등식 둘이 든다.
    */
   const handoffUrl = new URL('https://www.g2b.go.kr/link/PNPE027_01/single/');
   handoffUrl.searchParams.set('bidPbancNo', target.noticeNumber);
