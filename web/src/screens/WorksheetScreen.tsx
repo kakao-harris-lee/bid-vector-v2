@@ -52,6 +52,7 @@ import {
   SavedBidView,
   parseCount,
   parseDrawNumbers,
+  MAX_SENDABLE_AMOUNT_WON,
   parseWon,
   type BidAmountForm,
   type VatTreatment,
@@ -239,6 +240,14 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  * 또는 다른 경로로 들어온 건이 그 자리다. 운영자가 할 일(직접 적는다)은 그대로다.
  */
 const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다 — 금액을 직접 입력해 주십시오.';
+/**
+ * **담아 둔 금액을 그대로는 보낼 수 없는 자리**(codex r2 R2 ⓑ). 계약의 상한(2^53−1)은 앞으로의
+ * 쓰기만 묶으므로 그보다 큰 값이 이미 적혀 있을 수 있다. 그 값을 그대로 보내면 **서버가 400 으로
+ * 막는다 — 그 400 은 유지한다**(화면이 수를 깎아 보내면 운영자가 적지 않은 금액이 나간다).
+ * 화면이 할 일은 그 벽을 **미리 말하는** 것이다.
+ */
+const SAVED_AMOUNT_UNSENDABLE =
+  '담아 둔 금액이 보낼 수 있는 상한을 넘습니다 — 그대로 보내면 서버가 막습니다. 금액을 직접 적어 주십시오.';
 
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
@@ -1031,6 +1040,10 @@ export function WorksheetScreen() {
   const groundsCanBeReasked =
     bidCase !== undefined && groundsAreRestored && nextActionOf(bidCase.state, false)?.kind === 'REQUEST_PRICE';
   const draftAmountUnreadable = draft.data === null && action !== null && action.kind === 'RECORD_BID';
+  const savedAmountRow = record.data ?? draft.data ?? null;
+  // 상한을 **넘는가**로 센다 — 안전 정수로 세면 상한과 2^53−1 사이(그리기는 되고 보내기는 안 되는
+  // 구간)가 조용히 빠진다. 그 구간이 codex r2 R2 가 든 값(`1000000000000001`)이 사는 자리다.
+  const savedAmountUnsendable = savedAmountRow !== null && savedAmountRow.amountWon > MAX_SENDABLE_AMOUNT_WON;
   /**
    * 하한 대비 여유 — **투찰가 응답이 있어야** 하한율이 있다. 요청 전에는 자리 자체를 만들지
    * 않는다(없는 축을 「재지 못함」으로 그리면 화면이 묻지 않은 것에 답한다).
@@ -1303,6 +1316,11 @@ export function WorksheetScreen() {
                 ) : null}
                 <p className="mt-1 text-xs text-ink-soft">초안과 기록이 같은 입력을 씁니다.</p>
                 {/* 되읽었는데 초안이 없다 — 그 사실이 **빈 입력 곁**에서 말한다. */}
+                {savedAmountUnsendable ? (
+                  <p data-testid="saved-amount-unsendable" className="mt-1 text-xs text-bad-ink">
+                    {SAVED_AMOUNT_UNSENDABLE}
+                  </p>
+                ) : null}
                 {draftAmountUnreadable ? (
                   <p data-testid="draft-amount-not-readable" className="mt-1 text-xs text-absent-ink">
                     {DRAFT_AMOUNT_NOT_FOUND}

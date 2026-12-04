@@ -95,6 +95,16 @@ export function parseWon(raw: string): number | null {
 const MAX_DECLARED_COUNT = 2_147_483_647;
 
 /**
+ * **계약의 금액 상한**(1 천조) — 정본은 서버의 `MAX_AMOUNT_WON` 과 문서의 금액 칸 `maximum` 이고
+ * 그 둘의 등식은 계약 게이트가 잰다(D-17D-29). 이 자리는 **그 벽을 미리 말하기 위한** 사본이다:
+ * 상한은 앞으로의 쓰기만 묶으므로 그보다 큰 값이 이미 적혀 있을 수 있고(codex r2 R2), 그 값을
+ * 그대로 보내면 서버가 400 으로 막는다. 생성 타입은 `number` 뿐이라 이 수를 싣지 않고, 이
+ * 저장소의 web 에는 YAML 파서가 없어 test 가 문서에서 직접 읽어 대조할 수 없다 —
+ * `MAX_DECLARED_COUNT`(int32 상한)와 같은 꼴의 계약 사본이고 같은 제약을 진다.
+ */
+export const MAX_SENDABLE_AMOUNT_WON = 1_000_000_000_000_000;
+
+/**
  * 진행 중 투찰 건수의 선언 — **0 을 기본값으로 두지 않는다**(CR H-1 · v M-5). 계약이 「호출자가
  * 선언한다, 서버가 0 으로 지어내지 않는다」로 둔 칸이고, 그 수를 **서버가 세어 주는 표면이 계약에
  * 없다**(실측: `listBidCases` 에 집계도 `X-Total-Count` 도 없다). 클라이언트가 상태를 「진행 중」

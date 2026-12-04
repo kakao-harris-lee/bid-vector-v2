@@ -137,6 +137,20 @@ function renderScreen() {
 
 const mocked = vi.mocked(queries);
 
+/** 담아 둔 초안 한 행 — 금액만 다른 자리가 셋이라 꼴은 한 자리에서 든다. */
+function savedDraftAt(amountWon: number): queries.BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
 /** 자격·하한 근거 확인 경로 — 진행 중 건수를 **적은 뒤** primary 를 누른다(CR H-1). */
 async function askPrice(declared = '2'): Promise<void> {
   fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: declared } });
@@ -360,16 +374,7 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
    */
   it('담아 둔 금액이 안전 정수를 넘으면 수를 그리지 않는다', async () => {
     mocked.readNotice.mockResolvedValue(null);
-    mocked.readBidDraft.mockResolvedValue({
-      amountWon: 9_007_199_254_740_993,
-      amountCurrency: 'KRW',
-      amountVatTreatment: 'INCLUSIVE',
-      amountOrigin: 'OPERATOR_ENTERED',
-      chosenOptionRef: null,
-      presentedAt: '2026-12-01T00:00:00Z',
-      snapshotNoticeRevision: 1,
-      snapshotTakenAt: '2026-12-01T00:00:00Z',
-    });
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(9_007_199_254_740_993));
     renderScreen();
 
     const saved = await screen.findByTestId('saved-bid-view');
@@ -975,6 +980,39 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
         expect.objectContaining({ amountWon: 1_100_000_000, vatTreatment: 'INCLUSIVE' }),
       );
     });
+  });
+
+  /**
+   * **담아 둔 금액을 그대로는 보낼 수 없는 자리를 미리 말한다**(codex r2 R2 ⓑ). 서버의 400 은
+   * 유지한다 — 화면이 수를 깎아 보내면 운영자가 적지 않은 금액이 나간다. 앞 판은 그 벽을 말하지
+   * 않아 운영자가 「보내고 400 을 받는」 것으로만 알 수 있었다.
+   */
+  it('담아 둔 금액이 상한을 넘으면 그 사실을 입력칸 곁에서 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    // **안전 정수 안이면서 상한을 넘는** 값이다(codex r2 R2 가 든 수) — 그리기는 되고 보내기는
+    // 안 되는 구간이라, 술어를 안전 정수로 세면 이 자리가 조용히 빠진다.
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000_000_001));
+    mocked.recordBid.mockRejectedValue(new ApiError(400, 'INVALID_REQUEST'));
+    renderScreen();
+
+    expect((await screen.findByTestId('saved-amount-unsendable')).textContent).toContain('상한을 넘습니다');
+
+    // **400 은 그대로다** — 화면이 클라이언트에서 막아 서버의 답을 가리지 않는다.
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    await waitFor(() => {
+      expect(mocked.recordBid, '화면이 요청을 막아 서버의 400 을 가렸다').toHaveBeenCalled();
+    });
+  });
+
+  /** 경계의 음성 대조 — **상한 그 값**은 보낼 수 있다(안내가 서면 멀쩡한 금액을 막은 것이다). */
+  it('담아 둔 금액이 상한 그 값이면 안내가 서지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000_000_000));
+    renderScreen();
+
+    await screen.findByTestId('record-amount');
+    expect(screen.queryByTestId('saved-amount-unsendable')).toBeNull();
   });
 
   it('과세 구분을 고르기 전에는 기록하지 않는다 — 기본값을 지어내지 않는다', async () => {
