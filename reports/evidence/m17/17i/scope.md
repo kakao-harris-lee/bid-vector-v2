@@ -5,7 +5,10 @@ milestone: M17
 slice: 17i-license-requirement-fill
 base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 자리
 merged_main: 642c214143057260f5fc0561af90d21ddcf09d0d  # main, PR #236 머지 커밋 — 되돌림의 원천
-head_sha: 290e802eb738e124a68f74fbf5247be6d81e5780      # 그 병합 커밋 = 동결 HEAD · 정본 전건은 2bb6b1646
+head_sha: 290e802eb738e124a68f74fbf5247be6d81e5780      # 마지막 산출물 커밋(= main 병합) = 실측 HEAD.
+                                                     # 판정 SHA 는 그 뒤 evidence 커밋이다(둘은 구조적으로
+                                                     # 다르다). 정본 전건은 그 직전 2bb6b1646 에서 돌았고,
+                                                     # 병합 뒤에는 닿은 모듈의 표적만 다시 돌렸다.
 in_scope:
   - qualification/src/main/kotlin/bidvector/qualification/LicensePolicy.kt   # D-5 — 코드 접미 규칙
   - qualification/src/test/kotlin/bidvector/qualification/
