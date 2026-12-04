@@ -21,6 +21,7 @@ internal val evaluationSnapshotColumns: List<ColumnSpec> =
         ColumnSpec("evaluation_snapshot", "correlation_id", "text", false),
         ColumnSpec("evaluation_snapshot", "evaluated_at", "timestamp with time zone", false),
         ColumnSpec("evaluation_snapshot", "notice_status", "text", false),
+        ColumnSpec("evaluation_snapshot", "notice_revision_number", "bigint", false),
         ColumnSpec("evaluation_snapshot", "strategy_revision", "integer", false),
         ColumnSpec("evaluation_snapshot", "current_active_bids", "integer", false),
         ColumnSpec("evaluation_snapshot", "max_active_bids", "integer", false),
