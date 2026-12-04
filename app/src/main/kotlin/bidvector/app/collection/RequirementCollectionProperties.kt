@@ -15,8 +15,12 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 @ConfigurationProperties(prefix = "bidvector.requirement-collection")
 data class RequirementCollectionProperties(
     /**
-     * 하루 호출 상한 — **승인 상한 원장과 run 예산이 함께 읽는 값**이다(배선 KDoc). 0 은 「한 호출도
-     * 내지 않는다」로 유효하다(연습 run · 후보 계수만 본다).
+     * 하루 호출 상한 — **승인 상한 원장과 run 예산이 함께 읽는 값**이다(배선 KDoc).
+     *
+     * **0 은 거절한다**(아래 `require`). 앞 판의 문면은 0 을 「연습 run」으로 적었는데 코드와
+     * 래퍼 정규식 둘 다 그것을 거부하고, 그 문장을 읽은 운영자는 매 run 기동 실패를 받는다
+     * (cr r1 medium). 끄는 자리는 이 값이 아니라 `mode` 와 타이머다 — 상한 0 으로 도는 run 은
+     * 후보만 걷고 원장에 「그날 돌았다」를 남겨 **다음 run 의 판독을 흐린다**.
      */
     val callsPerDay: Int,
     /** 이 갈래가 통틀어 낼 호출 상한 — 원장이 재기동을 가로질러 센다. */

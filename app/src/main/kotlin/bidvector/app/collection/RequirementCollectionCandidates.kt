@@ -9,6 +9,7 @@ import bidvector.workflow.notice.NoticeSearchRequest
 import bidvector.workflow.notice.parseNoticeSearchParameters
 import bidvector.workflow.strategy.Clock
 import java.time.Duration
+import java.time.Instant
 
 /**
  * 요건을 채울 후보 — **마감이 남은 공고**의 쪽(M17/17I D-2).
@@ -48,13 +49,20 @@ class RequirementCollectionCandidates(
             }
         }
 
-    private fun parametersFor(page: Int): NoticeSearchParameters {
-        val now = clock.now()
-        return NoticeSearchParameters(
-            deadlineFrom = now.toString(),
-            deadlineTo = now.plus(deadlineWindow).toString(),
+    /**
+     * **한 run 은 한 시각을 본다**(cr r1 medium). 앞 판은 쪽마다 `clock.now()` 를 불렀고, 그러면
+     * 창의 하한이 걷는 사이 전진해 **뒷쪽이 앞으로 밀린다** — 그 run 에서 아예 보이지 않는 후보가
+     * 생기는데 run 은 「창을 끝까지 걸었다」로 0 을 냈다. 이 배선은 일회 run 전용이라
+     * (`mode=once` 가 없으면 올라오지 않는다) instance 가 run 과 1:1 이고, 그래서 창을 **생성
+     * 시각**에 고정하는 것이 곧 「run 당 한 번」이다.
+     */
+    private val windowStart: Instant = clock.now()
+
+    private fun parametersFor(page: Int): NoticeSearchParameters =
+        NoticeSearchParameters(
+            deadlineFrom = windowStart.toString(),
+            deadlineTo = windowStart.plus(deadlineWindow).toString(),
             page = page.toString(),
             size = pageSize.toString(),
         )
-    }
 }

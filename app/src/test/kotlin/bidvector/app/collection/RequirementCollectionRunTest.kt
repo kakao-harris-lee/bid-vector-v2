@@ -8,13 +8,20 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
+import bidvector.qualification.RequirementCollection
 import bidvector.sharedkernel.NoticeRound
+import bidvector.workflow.collection.CollectRequirementsUseCase
+import bidvector.workflow.collection.RequirementCollectionHalt
 import bidvector.workflow.collection.RequirementCollectionReport
+import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementSourcePort
+import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.notice.NoticeSearchCriteria
 import bidvector.workflow.notice.NoticeSearchPage
 import bidvector.workflow.notice.NoticeSearchPort
 import bidvector.workflow.notice.NoticeSearchState
 import bidvector.workflow.strategy.Clock
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -24,7 +31,7 @@ import java.time.Instant
 /**
  * 요건 수집 run 의 **운영자 표면**(M17/17I D-2 · D-8 · D-9) — 마침 줄과 종료 코드, 그리고 후보 조건.
  *
- * 이 셋이 runbook §14 의 판독 대상이다: 운영자가 보는 것은 코드가 아니라 그 줄과 그 코드다.
+ * 이 셋이 runbook §19 의 판독 대상이다: 운영자가 보는 것은 코드가 아니라 그 줄과 그 코드다.
  */
 class RequirementCollectionRunTest {
     @Test
@@ -81,6 +88,32 @@ class RequirementCollectionRunTest {
     }
 
     @Test
+    fun `한 run 의 쪽들은 같은 마감 창을 본다 — 걷는 사이에 시각이 전진해도`() {
+        // 쪽마다 창의 하한을 다시 읽으면, 걷는 사이에 마감이 지난 공고가 집합에서 빠지면서
+        // **뒷쪽이 앞으로 밀린다** — OFFSET 은 그대로이므로 그 run 에서 아예 안 보이는 후보가
+        // 생기고, run 은 「창을 끝까지 걸었다」로 0 을 낸다.
+        val ticks = mutableListOf(NOW, NOW.plus(Duration.ofMinutes(30)), NOW.plus(Duration.ofHours(2)))
+        val notices = CapturingSearch(pages = listOf(listOf(openNotice()), emptyList()))
+        val candidates =
+            RequirementCollectionCandidates(
+                notices = notices,
+                clock = Clock { ticks.removeFirst() },
+                deadlineWindow = Duration.ofDays(7),
+                pageSize = 1,
+            )
+
+        CollectRequirementsUseCase(
+            candidates = candidates,
+            source = RequirementSourcePort { RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList())) },
+            store = AbsentRequirementStore,
+        ).collect(callBudget = 5)
+
+        notices.all shouldHaveSize 2
+        notices.all.map { it.deadlineFrom }.distinct() shouldHaveSize 1
+        notices.all.map { it.deadlineTo }.distinct() shouldHaveSize 1
+    }
+
+    @Test
     fun `후보의 업종제한 선언은 묻지 않았다다 — 그래서 전부 조회 쪽으로 간다`() {
         val notice = openNotice()
         val notices = CapturingSearch(listOf(notice))
@@ -105,6 +138,8 @@ private fun reportOf(
     unrepresentable: Int = 0,
     parsedRows: Int = 0,
     unparsableRows: Int = 0,
+    mismatched: Int = 0,
+    halted: RequirementCollectionHalt? = null,
 ): RequirementCollectionReport =
     RequirementCollectionReport(
         candidates = 1,
@@ -117,20 +152,26 @@ private fun reportOf(
         parsedRows = parsedRows,
         unparsableRows = unparsableRows,
         unrepresentable = unrepresentable,
+        mismatched = mismatched,
         budgetExhausted = budgetExhausted,
+        halted = halted,
     )
 
 private class CapturingSearch(
     private val page: List<Notice> = emptyList(),
+    private val pages: List<List<Notice>>? = null,
 ) : NoticeSearchPort {
-    var last: NoticeSearchCriteria? = null
+    val all = mutableListOf<NoticeSearchCriteria>()
+
+    val last: NoticeSearchCriteria? get() = all.lastOrNull()
 
     override fun search(criteria: NoticeSearchCriteria): NoticeSearchPage {
-        last = criteria
-        return if (page.isEmpty()) {
+        all += criteria
+        val answer = pages?.getOrElse(all.size - 1) { emptyList() } ?: page
+        return if (answer.isEmpty()) {
             NoticeSearchPage(emptyList(), 0L, NoticeSearchState.NO_MATCH)
         } else {
-            NoticeSearchPage(page, page.size.toLong(), NoticeSearchState.MATCHED)
+            NoticeSearchPage(answer, answer.size.toLong(), NoticeSearchState.MATCHED)
         }
     }
 }
@@ -156,4 +197,14 @@ private fun openNotice(): Notice {
                 ),
         ),
     )
+}
+
+/** 요건 표가 빈 상태 — 이 test 들이 재는 것은 후보·창·계수이고 저장이 아니다. */
+private object AbsentRequirementStore : RequirementStorePort {
+    override fun stored(noticeId: NoticeId): RequirementCollection = RequirementCollection.DataAbsent
+
+    override fun save(
+        noticeId: NoticeId,
+        collection: RequirementCollection,
+    ) = Unit
 }
