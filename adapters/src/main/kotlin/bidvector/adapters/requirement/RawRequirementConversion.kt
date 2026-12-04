@@ -9,6 +9,7 @@ import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import bidvector.qualification.stripLicenseCodeSuffix
 
 /**
  * **구조화 응답 → 요건 수집**(M17/17I D-4). license-limit 서브콜의 행 관측을 1C 의
@@ -30,11 +31,15 @@ fun toRequirementCollection(
 ): RequirementCollection {
     if (observations.isEmpty()) return RequirementCollection.DataAbsent
     val rows = observations.map { rowOf(it, contracts) }
-    return if (rows.any { it == null }) {
-        RequirementCollection.CollectionFailed
-    } else {
-        RequirementCollection.Collected(rows.filterNotNull())
-    }
+    val parsed = rows.filterNotNull()
+    if (parsed.size != rows.size) return RequirementCollection.CollectionFailed
+    // V13 `notice_requirement_row` 의 행 키는 (공고번호, 차수, `serial_no`) 다 — **그룹은 키가
+    // 아니다**(D-4b · Codex r1 high). 같은 순번이 두 그룹에 오면 둘째 insert 가 PK 를 치고 그
+    // 공고의 저장이 **run 전체를 깨뜨린다**(재실행도 같은 후보에서 막힌다). 마이그레이션 0 이
+    // 계약이므로(D-7) 그 짝을 담을 자리를 만들 수 없다 — 그래서 **담을 수 없음**으로 적는다
+    // (D-4a 와 같은 결말: 그 공고는 `unrepresentable` 로 세고 다음 run 이 다시 받지 않는다).
+    if (parsed.distinctBy(::serialNoOf).size != parsed.size) return RequirementCollection.CollectionFailed
+    return RequirementCollection.Collected(parsed)
 }
 
 /**
@@ -93,24 +98,36 @@ private fun parsedRow(
     sourceField: RequirementSourceField,
     cells: List<String>,
 ): RequirementRow {
+    // 한 번만 훑는다(cr r1 low) — 앞 판은 `any { it == null }` 뒤에 `filterNotNull()` 로 두 번
+    // 돌았고, `when` 이 이미 가른 nullability 를 한 번 더 췄다.
     val names = cells.map(::nameOf)
-    if (names.isEmpty() || names.any { it == null }) return RequirementRow.Unparsable(LmtSno(serialNo))
+    val read = names.filterNotNull()
+    if (read.isEmpty() || read.size != names.size) return RequirementRow.Unparsable(LmtSno(serialNo))
     return RequirementRow.Parsed(
         groupNo = observation.cell(contracts, FieldConcept.LICENSE_LIMIT_GROUP_NUMBER)?.let(::LmtGrpNo),
         serialNo = LmtSno(serialNo),
         sourceField = sourceField,
-        licenseNames = names.filterNotNull().map(::LicenseName),
+        licenseNames = read.map(::LicenseName),
     )
 }
 
-private fun RawNoticeObservation.cell(
+/**
+ * 계약을 지나 한 칸을 읽는다 — **계약이 둘이면 소리 내어 깨진다**(cr r1 L-8). 앞 판은
+ * `firstOrNull()` 이라 한 개념에 키가 둘 등재되면 **조용히 하나만** 읽었다. 그 꼴은 지금
+ * `CollectionPolicyTest` 가 막지만, 막는 자리와 읽는 자리가 달라 등재가 늘면 읽는 쪽은 아무 말도
+ * 하지 않는다. `single()` 은 그 순간 기동·변환을 깨뜨린다(값을 지어내는 것보다 싸다).
+ *
+ * `internal` 인 이유: 같은 패키지의 원천 어댑터가 **응답의 공고 식별자**를 같은 길로 읽는다
+ * (D-8b — 요청한 공고의 응답인지 대조한다). 계약 밖에서 원문을 읽는 길을 열지 않는다.
+ */
+internal fun RawNoticeObservation.cell(
     contracts: KonepsFieldContractRegistry,
     concept: FieldConcept,
 ): String? =
     contracts
         .contractsFor(concept)
-        .firstOrNull()
-        ?.let(::valueOf)
+        .single()
+        .let(::valueOf)
         ?.trim()
         ?.ifEmpty { null }
 
@@ -143,25 +160,22 @@ private fun recordsOf(cell: String): List<String> =
  * 저장한 이름과 비교 키가 다른 면허를 가리킨다.
  */
 private fun nameOf(cell: String): String? {
-    val withoutCode = stripTrailingCode(cell.trim())
+    val withoutCode = stripLicenseCodeSuffix(cell)
     if (withoutCode.isEmpty()) return null
     // 앞 성분이 숫자뿐이면 코드다 — 이름이 뒤에 있는 꼴(문서 방향)이거나 코드만 온 칸이다.
-    return if (withoutCode.substringBefore(COMPONENT_SEPARATOR).all { it.isDigit() }) null else withoutCode
+    // **성분의 공백을 떼고 본다**(cr r1 medium): `1253 /이름` 의 앞 성분은 `"1253 "` 이라 숫자
+    // 술어가 거짓이 되고, 그러면 그 칸이 **코드까지 면허 이름으로** 저장된다(대응률이 부풀고
+    // 비교 키가 다른 면허를 가리킨다). 빈 성분도 이름이 아니다(`"".all { … }` 는 참이다).
+    val leading = withoutCode.substringBefore(COMPONENT_SEPARATOR).trim()
+    return if (leading.isEmpty() || leading.all { it.isDigit() }) null else withoutCode
 }
 
-/** 끝의 `/<숫자>`(양쪽 공백 허용)만 뗀다 — legacy `_CODE_SUFFIX_RE` 와 같은 규칙. */
-private fun stripTrailingCode(value: String): String {
-    val digitsEnd = value.trimEnd().length
-    var cut = digitsEnd
-    while (cut > 0 && value[cut - 1].isDigit()) cut--
-    if (cut == digitsEnd) return value.trimEnd()
-    val beforeDigits = value.substring(0, cut).trimEnd()
-    return if (beforeDigits.endsWith(COMPONENT_SEPARATOR)) {
-        beforeDigits.dropLast(1).trimEnd()
-    } else {
-        value.trimEnd()
+/** 행의 순번 — 두 꼴 모두 갖는다(충돌 검출이 `Parsed` 만 보지 않는다). */
+private fun serialNoOf(row: RequirementRow): LmtSno =
+    when (row) {
+        is RequirementRow.Parsed -> row.serialNo
+        is RequirementRow.Unparsable -> row.serialNo
     }
-}
 
 /**
  * 성분 구분자 — 문면 둘이 같은 글자를 쓴다(*"면허제한코드/면허제한명"* ·

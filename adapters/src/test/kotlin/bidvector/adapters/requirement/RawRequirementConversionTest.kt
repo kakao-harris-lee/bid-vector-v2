@@ -1,22 +1,15 @@
 package bidvector.adapters.requirement
 
 import bidvector.procurement.FieldConcept
-import bidvector.procurement.KONEPS_COLLECTION_POLICY
-import bidvector.procurement.KonepsFieldContractRegistry
-import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseName
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
-import bidvector.sharedkernel.Resolution
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.time.Instant
-import java.time.LocalDate
 
 /**
  * **구조화 응답 → 요건 수집**(M17/17I D-4). 이 변환이 요건 표를 채우는 유일한 경로이므로
@@ -36,7 +29,7 @@ import java.time.LocalDate
 class RawRequirementConversionTest {
     @Test
     fun `면허제한명 한 행 — 끝의 코드 접미만 뗀다`() {
-        val collection = convert(row(serialNo = "000001", groupNo = "001", licenseName = "토목공사업/1001"))
+        val collection = convert(requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업/1001"))
 
         collection shouldBe
             RequirementCollection.Collected(
@@ -54,7 +47,7 @@ class RawRequirementConversionTest {
     @Test
     fun `이름 안의 슬래시는 이름의 일부다 — 좁은 이름으로 접지 않는다`() {
         val cell = "해양조사정보업(수로측량업/해도제작업/해양관측업)"
-        val collection = convert(row(serialNo = "000001", groupNo = null, licenseName = cell))
+        val collection = convert(requirementRow(serialNo = "000001", groupNo = null, licenseName = cell))
 
         collection shouldBe
             RequirementCollection.Collected(
@@ -71,14 +64,14 @@ class RawRequirementConversionTest {
 
     @Test
     fun `문서 방향(코드가 앞)은 뒤를 이름으로 집지 않고 계수된다`() {
-        val collection = convert(row(serialNo = "000002", groupNo = "001", licenseName = "1253/건설폐기물 중간처리업"))
+        val collection = convert(requirementRow(serialNo = "000002", groupNo = "001", licenseName = "1253/건설폐기물 중간처리업"))
 
         collection shouldBe RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000002"))))
     }
 
     @Test
     fun `코드만 온 칸도 이름을 지어내지 않는다`() {
-        val collection = convert(row(serialNo = "000003", groupNo = null, licenseName = "1001"))
+        val collection = convert(requirementRow(serialNo = "000003", groupNo = null, licenseName = "1001"))
 
         collection shouldBe RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000003"))))
     }
@@ -86,7 +79,7 @@ class RawRequirementConversionTest {
     @Test
     fun `허용업종목록은 레코드마다 이름 하나를 낸다`() {
         val cell = "[건설폐기물 중간처리업/1253],[건설폐기물 수집운반업/1254]"
-        val collection = convert(row(serialNo = "000004", groupNo = "002", permittedIndustries = cell))
+        val collection = convert(requirementRow(serialNo = "000004", groupNo = "002", permittedIndustries = cell))
 
         collection shouldBe
             RequirementCollection.Collected(
@@ -103,7 +96,7 @@ class RawRequirementConversionTest {
 
     @Test
     fun `대괄호 없는 허용업종 한 값도 그대로 읽는다 — legacy 실측 꼴`() {
-        val collection = convert(row(serialNo = "000005", groupNo = null, permittedIndustries = "엔지니어링사업(해양)"))
+        val collection = convert(requirementRow(serialNo = "000005", groupNo = null, permittedIndustries = "엔지니어링사업(해양)"))
 
         collection shouldBe
             RequirementCollection.Collected(
@@ -121,7 +114,7 @@ class RawRequirementConversionTest {
     @Test
     fun `레코드 하나가 안 읽히면 그 행 전체가 Unparsable 이다 — 부분 채택 금지`() {
         val cell = "[건설폐기물 중간처리업/1253],[1254]"
-        val collection = convert(row(serialNo = "000006", groupNo = null, permittedIndustries = cell))
+        val collection = convert(requirementRow(serialNo = "000006", groupNo = null, permittedIndustries = cell))
 
         collection shouldBe RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000006"))))
     }
@@ -130,7 +123,7 @@ class RawRequirementConversionTest {
     fun `두 필드가 한 행에 오면 그 공고의 수집은 실패다 — D-4a`() {
         val collection =
             convert(
-                row(
+                requirementRow(
                     serialNo = "000007",
                     groupNo = "001",
                     licenseName = "종합공사업",
@@ -143,7 +136,7 @@ class RawRequirementConversionTest {
 
     @Test
     fun `순번이 없으면 가짜 순번을 지어내지 않고 수집 실패다`() {
-        val collection = convert(row(serialNo = null, groupNo = "001", licenseName = "토목공사업"))
+        val collection = convert(requirementRow(serialNo = null, groupNo = "001", licenseName = "토목공사업"))
 
         collection shouldBe RequirementCollection.CollectionFailed
     }
@@ -152,8 +145,8 @@ class RawRequirementConversionTest {
     fun `행이 하나라도 실패하면 그 공고가 수집 실패다 — 나머지 행을 절반만 저장하지 않는다`() {
         val collection =
             convert(
-                row(serialNo = "000008", groupNo = "001", licenseName = "토목공사업"),
-                row(serialNo = null, groupNo = "001", licenseName = "건축공사업"),
+                requirementRow(serialNo = "000008", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = null, groupNo = "001", licenseName = "건축공사업"),
             )
 
         collection shouldBe RequirementCollection.CollectionFailed
@@ -161,7 +154,7 @@ class RawRequirementConversionTest {
 
     @Test
     fun `두 칸이 모두 비면 행 단위 Unparsable 이다`() {
-        val collection = convert(row(serialNo = "000009", groupNo = "001"))
+        val collection = convert(requirementRow(serialNo = "000009", groupNo = "001"))
 
         collection shouldBe RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000009"))))
     }
@@ -172,12 +165,74 @@ class RawRequirementConversionTest {
     }
 
     @Test
+    fun `같은 순번이 두 그룹에 오면 그 공고의 수집은 실패다 — 표 키에 그 짝을 담을 자리가 없다`() {
+        // V13 `notice_requirement_row` 의 PK 는 (공고번호, 차수, serial_no) 다 — 그룹은 키가 아니다.
+        // 두 행을 그대로 내면 둘째 insert 가 PK 를 치고 **run 전체가 실패**하며, 재실행도 같은 후보에서
+        // 막힌다(마이그레이션 없이 고칠 수 있는 자리가 여기뿐이다 — D-4a 와 같은 결말로 보낸다).
+        val collection =
+            convert(
+                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000001", groupNo = "002", licenseName = "건축공사업"),
+            )
+
+        collection shouldBe RequirementCollection.CollectionFailed
+    }
+
+    @Test
+    fun `순번이 다르면 두 그룹의 행이 함께 수집된다 — 충돌 검출이 넓지 않다`() {
+        val collection =
+            convert(
+                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000002", groupNo = "002", licenseName = "건축공사업"),
+            )
+
+        collection shouldBe
+            RequirementCollection.Collected(
+                listOf(
+                    RequirementRow.Parsed(
+                        groupNo = LmtGrpNo("001"),
+                        serialNo = LmtSno("000001"),
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf(LicenseName("토목공사업")),
+                    ),
+                    RequirementRow.Parsed(
+                        groupNo = LmtGrpNo("002"),
+                        serialNo = LmtSno("000002"),
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf(LicenseName("건축공사업")),
+                    ),
+                ),
+            )
+    }
+
+    @Test
+    fun `코드와 슬래시 사이의 공백이 방향 판별을 바꾸지 않는다`() {
+        // 앞 성분의 공백을 떼지 않으면 `1253 /이름` 의 **코드까지 면허 이름으로** 저장된다 —
+        // 첫 실 run 의 대응률이 그만큼 부풀고 비교 키가 다른 면허를 가리킨다.
+        convert(requirementRow(serialNo = "000011", groupNo = null, licenseName = "1253 /건설폐기물 중간처리업")) shouldBe
+            RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000011"))))
+
+        // 거울 꼴(슬래시 뒤의 공백)은 접미 규칙이 이미 덮는다 — 통제군이다.
+        convert(requirementRow(serialNo = "000012", groupNo = null, licenseName = "건설폐기물 중간처리업/ 1253")) shouldBe
+            RequirementCollection.Collected(
+                listOf(
+                    RequirementRow.Parsed(
+                        groupNo = null,
+                        serialNo = LmtSno("000012"),
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf(LicenseName("건설폐기물 중간처리업")),
+                    ),
+                ),
+            )
+    }
+
+    @Test
     fun `변환의 성분 구분자와 계약의 성분 구분자는 같은 글자다`() {
         // 변환 쪽 상수는 private 이라 **거동으로** 잰다: 계약의 구분자로 코드를 붙인 칸이
         // 이름만 남으면 두 글자가 같다(다르면 코드가 이름에 섞여 단언이 붉는다).
-        val separator = CONTRACTS.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).single().listComponentSeparator!!
+        val separator = REQUIREMENT_CONTRACTS.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).single().listComponentSeparator!!
         val cell = "항만설계${separator}7001"
-        val collection = convert(row(serialNo = "000010", groupNo = null, permittedIndustries = cell))
+        val collection = convert(requirementRow(serialNo = "000010", groupNo = null, permittedIndustries = cell))
 
         collection shouldBe
             RequirementCollection.Collected(
@@ -193,33 +248,5 @@ class RawRequirementConversionTest {
     }
 }
 
-private val REFERENCE_DATE: LocalDate = LocalDate.of(2026, 12, 4)
-private val OBSERVED_AT: Instant = Instant.parse("2026-12-04T00:00:00Z")
-
-private val CONTRACTS: KonepsFieldContractRegistry =
-    when (val resolution = KONEPS_COLLECTION_POLICY.resolve(REFERENCE_DATE)) {
-        is Resolution.Resolved -> resolution.value.fieldContracts
-        is Resolution.NotApplicable -> error("수집 정책이 $REFERENCE_DATE 에 해석되지 않는다: ${resolution.reason}")
-    }
-
 private fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
-    toRequirementCollection(observations.toList(), CONTRACTS)
-
-/** 관측 하나 = license-limit 응답의 한 행. 값이 없는 칸은 키 자체를 싣지 않는다(부재 = `null`). */
-private fun row(
-    serialNo: String?,
-    groupNo: String?,
-    licenseName: String? = null,
-    permittedIndustries: String? = null,
-): RawNoticeObservation {
-    val fields =
-        buildMap {
-            put(RawKey("bidNtceNo"), "20261201001")
-            put(RawKey("bidNtceOrd"), "000")
-            serialNo?.let { put(RawKey("lmtSno"), it) }
-            groupNo?.let { put(RawKey("lmtGrpNo"), it) }
-            licenseName?.let { put(RawKey("lcnsLmtNm"), it) }
-            permittedIndustries?.let { put(RawKey("permsnIndstrytyList"), it) }
-        }
-    return RawNoticeObservation.of(fields, SourceEndpoint.LICENSE_LIMIT_DETAIL, OBSERVED_AT)
-}
+    toRequirementCollection(observations.toList(), REQUIREMENT_CONTRACTS)

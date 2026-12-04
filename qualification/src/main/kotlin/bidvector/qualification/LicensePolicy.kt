@@ -121,21 +121,28 @@ private fun stripAndLowercase(value: String): String {
  * 숫자 접미만 떼면 두 방향이 **다른 키**를 내어 대조에서 걸리고, 어느 방향이 참인지는 첫 실 run 의
  * 계수가 판별한다(17I D-4·D-12).
  */
-private fun rawNormalizedKey(name: LicenseName): String = stripAndLowercase(stripCodeSuffix(name.value))
+private fun rawNormalizedKey(name: LicenseName): String = stripAndLowercase(stripLicenseCodeSuffix(name.value))
 
 /**
  * legacy `_CODE_SUFFIX_RE = re.compile(r"/\s*\d+\s*$")` 가 정본이다. 정규식을 쓰지 않는 이유는
  * 형제 [stripAndLowercase] 와 같다 — `Regex` 는 domain 허용 목록 밖 표면을 거친다(실측).
+ *
+ * **public 인 이유**: 원문을 요건 행으로 옮기는 어댑터가 **같은 규칙**으로 코드 접미를 떼야 한다
+ * (저장하는 이름과 비교 키가 같은 접미 규칙을 보지 않으면 서로 다른 면허를 가리킨다 — cr r1 M-1 이
+ * 두 사본의 술어 차이를 지목했다). 사본을 지우고 이 한 자리를 부른다.
  * 뒤에서부터 공백·숫자를 세고 **숫자가 하나 이상인 채 슬래시에 닿을 때만** 자른다.
  */
-private fun stripCodeSuffix(value: String): String {
+fun stripLicenseCodeSuffix(value: String): String {
     val trimmed = value.trim()
     var i = trimmed.length
     while (i > 0 && trimmed[i - 1].isWhitespace()) {
         i--
     }
     val digitsEnd = i
-    while (i > 0 && trimmed[i - 1] in '0'..'9') {
+    // **`isDigit()` 이다**(cr r1 M-1 · D-5a). legacy 의 `\d` 는 Unicode 라 전각·아랍 숫자도
+    // 코드다. ASCII 범위 비교로 좁히면 어댑터(저장하는 이름)와 커널(비교 키)이 **다른 면허를**
+    // 가리킨다 — 그 어긋남이 생기는 날의 모양이 조용한 오판이라 둘을 한 함수로 합쳤다.
+    while (i > 0 && trimmed[i - 1].isDigit()) {
         i--
     }
     if (i == digitsEnd) return trimmed
