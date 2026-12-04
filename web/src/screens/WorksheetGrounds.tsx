@@ -350,13 +350,6 @@ function Disclosures({ price }: { readonly price: BidPriceRequestResponse }) {
 }
 
 /**
- * 자격·하한 근거 확인의 결과 — 판정 · 3안 자리 · 근거 · 고지. 네 절이 접혀서 선다.
- *
- * **자격은 이 묶음 밖이다**(M14/14C): 와이어프레임이 그것을 본문의 첫 카드로 두고, 투찰가
- * 카드는 그 아래다. 다섯째 절을 여기서 뺀 것이 아니라 **자리를 옮긴 것**이라 접기의 짝 test
- * 다섯은 그대로 돈다(절을 전역 표지로 집는다).
- */
-/**
  * 기초금액 글자 — 그릴 수 없는 수(안전 정수 밖)이면 **수 대신 사유**를 낸다. 값이 없으면 `null`
  * 이고 그 자리는 부재 표지가 든다(`KeyValueRow` 의 규율).
  */
@@ -368,6 +361,13 @@ function baseAmountText(won: number | null | undefined): string | null {
   return shown.kind === 'shown' ? `${shown.text}원` : shown.why;
 }
 
+/**
+ * 자격·하한 근거 확인의 결과 — 판정 · 3안 자리 · 근거 · 고지. 네 절이 접혀서 선다.
+ *
+ * **자격은 이 묶음 밖이다**(M14/14C): 와이어프레임이 그것을 본문의 첫 카드로 두고, 투찰가
+ * 카드는 그 아래다. 다섯째 절을 여기서 뺀 것이 아니라 **자리를 옮긴 것**이라 접기의 짝 test
+ * 다섯은 그대로 돈다(절을 전역 표지로 집는다).
+ */
 export function WorksheetGrounds({ price }: { readonly price: BidPriceRequestResponse }) {
   return (
     <div className="flex flex-col gap-4">

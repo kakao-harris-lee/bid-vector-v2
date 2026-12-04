@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import type {
   BidCase,
   BidDraftView,
+  BidPriceRequestResponse,
   BidRecordView,
   BidTimelineEntry,
   NoticeSummary,
@@ -44,6 +45,7 @@ import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
 import { cannotAskHere } from './WorksheetScreen';
+import { WorksheetGrounds } from './WorksheetGrounds';
 import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
@@ -306,6 +308,60 @@ const noop = () => undefined;
  * 넘김 카드의 하한 여유 fixture — **근거가 선 쪽**을 준다. 빈 자리만 그리면 그 카드의 문면
  * 절반이 미측정으로 남으므로, 아래 비공허 단언이 이 값이 실제로 재어졌는지 본다.
  */
+/**
+ * 근거 카드 fixture — 이 카드는 **기초금액 한 줄에서 표시층 어휘를 쓴다**(codex r2 R2 ⓐ). 그래서
+ * 카드 의무 집합에 들고, 렌더 층이 그려야 그 글자가 스윕에 든다. 계약의 required 전수를 주고
+ * 카드가 읽는 선택 칸은 **근거가 선 쪽**으로 준다 — 빈 자리만 그리면 문면 절반이 미측정이다.
+ */
+function priceRow(): BidPriceRequestResponse {
+  return {
+    noticeNumber: NOTICE_NUMBER,
+    noticeRound: ROUND,
+    correlationId: COMMAND_ID,
+    strategyRevision: 1,
+    currentActiveBids: 0,
+    maxActiveBids: 5,
+    outcome: 'NOT_REACHED',
+    verdict: null,
+    verdictReasonCodes: [],
+    dropStage: 'WATCH_GATE',
+    dropReasonCode: 'WATCH_GATE_NOT_CONFIGURED',
+    noticeStatus: 'Open',
+    failedWatchRuleIds: [],
+    wouldNotify: false,
+    inboxRecordState: 'RECORDED_NEW',
+    inboxRecordNotRecordedReason: null,
+    snapshotRecordState: 'RECORDED',
+    snapshotNotRecordedReason: null,
+    licenseVerdict: 'UNCERTAIN',
+    licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
+    licenseRequirementSourceFields: [],
+    licenseGroupsSatisfied: [],
+    licenseGroupsMissing: [],
+    licenseMissingLicenses: [],
+    licenseMissingDetailState: 'NOT_APPLICABLE',
+    licenseUnparsableRowCount: 0,
+    licenseValidity: 'NOT_VERIFIED',
+    licensePolicySource: '합성 정책 출처',
+    licensePolicyEffectiveFrom: '2026-09-06',
+    unjudgedAxes: ['QUAL_08_REGION'],
+    baseAmountWon: 1_200_000_000,
+    baseAmountBasis: 'BASE_AMOUNT',
+    baseAmountResolution: 'DIRECT',
+    publishedFloorRateFraction: null,
+    floorRateGroundsState: 'ABSENT',
+    floorShortfallState: 'NOT_COMPUTED',
+    floorShortfallNotComputedReason: 'SHORTFALL_POLICY_NOT_PUBLISHED',
+    mlAnalysisState: 'NOT_REACHED',
+    mlUnavailableReason: null,
+    confidenceState: 'NOT_AVAILABLE',
+    confidenceNotAvailableReason: 'EVALUATION_NOT_REACHED_ML_STAGE',
+    bidPriceMenuState: 'NOT_COMPUTED',
+    bidPriceMenuNotComputedReason: 'MENU_PATH_NOT_WIRED',
+    disclosures: ['YEGA_DRAWN_PRIVATELY', 'NOT_AUTO_SUBMITTED'],
+  };
+}
+
 const HANDOFF_MARGIN = floorMargin.floorMarginOf({
   groundsState: 'USABLE',
   rateFraction: '0.87745',
@@ -464,6 +520,12 @@ function renderAll() {
         <BidBoxCard bidCase={bidCaseRow()} pending={false} onSend={noop} />
       </ul>
       <ResultCardHarness />
+      {/*
+        **근거 카드**(M17/17D) — 기초금액 한 줄이 표시층 함수를 지나므로 카드 의무 등식이 이 자리를
+        요구한다. 한 모양으로 족하다: 그 줄이 그리는 세 값 가운데 「그릴 수 없다」 두 갈래는
+        `SavedBidView` 의 네 상태가 이미 그린다.
+      */}
+      <WorksheetGrounds price={priceRow()} />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **13C 가 세운 카드**(머지 차례에 들어왔다). 카드 의무 등식이 이 자리를 요구한다 — 새

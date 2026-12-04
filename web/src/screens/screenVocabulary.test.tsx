@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
-import type { BidDraftView, BidRecordView } from '../api/queries';
+import type { BidDraftView, BidPriceRequestResponse, BidRecordView } from '../api/queries';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -36,6 +36,7 @@ import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
+import { WorksheetGrounds } from './WorksheetGrounds';
 import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
@@ -125,6 +126,60 @@ function savedRecordRow(amountWon: number): BidRecordView {
     evidenceRef: null,
     evidenceRetainUntil: null,
     memo: '현장 설명회 참석',
+  };
+}
+
+/**
+ * 근거 카드 fixture — 이 카드는 **기초금액 한 줄에서 표시층 어휘를 쓴다**(codex r2 R2 ⓐ). 그래서
+ * 카드 의무 집합에 들고, 이 하네스가 그려야 그 글자가 어휘 스윕에 든다. 계약의 required 전수를
+ * 주고 카드가 읽는 선택 칸은 **근거가 선 쪽**으로 준다.
+ */
+function priceRow(): BidPriceRequestResponse {
+  return {
+    noticeNumber: 'SYN-M17-GROUNDS-1',
+    noticeRound: '000',
+    correlationId: 'SYN-M17-CORR-1',
+    strategyRevision: 1,
+    currentActiveBids: 0,
+    maxActiveBids: 5,
+    outcome: 'NOT_REACHED',
+    verdict: null,
+    verdictReasonCodes: [],
+    dropStage: 'WATCH_GATE',
+    dropReasonCode: 'WATCH_GATE_NOT_CONFIGURED',
+    noticeStatus: 'Open',
+    failedWatchRuleIds: [],
+    wouldNotify: false,
+    inboxRecordState: 'RECORDED_NEW',
+    inboxRecordNotRecordedReason: null,
+    snapshotRecordState: 'RECORDED',
+    snapshotNotRecordedReason: null,
+    licenseVerdict: 'UNCERTAIN',
+    licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
+    licenseRequirementSourceFields: [],
+    licenseGroupsSatisfied: [],
+    licenseGroupsMissing: [],
+    licenseMissingLicenses: [],
+    licenseMissingDetailState: 'NOT_APPLICABLE',
+    licenseUnparsableRowCount: 0,
+    licenseValidity: 'NOT_VERIFIED',
+    licensePolicySource: '합성 정책 출처',
+    licensePolicyEffectiveFrom: '2026-09-06',
+    unjudgedAxes: ['QUAL_08_REGION'],
+    baseAmountWon: 1_200_000_000,
+    baseAmountBasis: 'BASE_AMOUNT',
+    baseAmountResolution: 'DIRECT',
+    publishedFloorRateFraction: null,
+    floorRateGroundsState: 'ABSENT',
+    floorShortfallState: 'NOT_COMPUTED',
+    floorShortfallNotComputedReason: 'SHORTFALL_POLICY_NOT_PUBLISHED',
+    mlAnalysisState: 'NOT_REACHED',
+    mlUnavailableReason: null,
+    confidenceState: 'NOT_AVAILABLE',
+    confidenceNotAvailableReason: 'EVALUATION_NOT_REACHED_ML_STAGE',
+    bidPriceMenuState: 'NOT_COMPUTED',
+    bidPriceMenuNotComputedReason: 'MENU_PATH_NOT_WIRED',
+    disclosures: ['YEGA_DRAWN_PRIVATELY', 'NOT_AUTO_SUBMITTED'],
   };
 }
 
@@ -383,6 +438,11 @@ function renderCards() {
         draft={savedDraftRow(980_000_000, 'EXCLUSIVE')}
         record={{ kind: 'unreadable', retry: noopRetry }}
       />
+      {/*
+        **근거 카드**(M17/17D) — 기초금액 한 줄이 표시층 함수를 지나므로 카드 의무 등식이 이 자리를
+        요구한다.
+      */}
+      <WorksheetGrounds price={priceRow()} />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가
@@ -444,6 +504,8 @@ export const GATE_MOUNTED_CARDS: readonly string[] = [
   // M17/17D r1 — 적어 둔 투찰의 **읽기 전용 얼굴**(codex r1 H1). 금액 병기와 부재 사유를 그려
   // 금액·부재 어휘에 닿는다.
   'screens/WorksheetRecord.tsx#SavedBidView',
+  // M17/17D 마무리 — 근거 카드. 얼린 기초금액 한 줄이 표시층 금액 함수를 지난다(codex r2 R2 ⓐ).
+  'screens/WorksheetGrounds.tsx#WorksheetGrounds',
 ];
 
 /** 화면 E 카드는 질의 결과를 받으므로 적재가 끝나기를 기다린 뒤 글자를 읽는다. */
