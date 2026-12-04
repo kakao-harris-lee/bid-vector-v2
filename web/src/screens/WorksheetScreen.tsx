@@ -49,6 +49,7 @@ import {
   BidAmountFields,
   restoredBidForm,
   KonepsHandoff,
+  SavedBidView,
   parseCount,
   parseDrawNumbers,
   parseWon,
@@ -1146,6 +1147,8 @@ export function WorksheetScreen() {
               조건은 **다음 전이의 표**에서 온다(넘김·기록 카드와 같은 가드다). 근거 절
               (3안 · 판정 · 고지)은 **읽는 표면**이라 이 가드 밖에 남는다.
             */}
+            {/* **끝난 자리에서도 담긴 값은 보인다**(codex r1 H1) — 입력은 걷고 읽는 얼굴을 세운다. */}
+            {action !== null ? null : <SavedBidView draft={draft.data ?? null} record={record.data ?? null} />}
             {action === null ? null : (
               <>
                 {/* v L-1 — 이 문장은 **API 상태에서만** 나온다. 앞 판은 요청 전에도 늘 떠 있어

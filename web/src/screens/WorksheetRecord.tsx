@@ -9,7 +9,13 @@ import {
   FLOOR_MARGIN_REASON_DISPLAY,
   type FloorMargin,
 } from '../display/floorMargin';
-import { VAT_TREATMENT_DISPLAY, koreanAmountTextOf, type VatTreatment } from '../display/moneyDisplay';
+import {
+  VAT_TREATMENT_DISPLAY,
+  amountTextOf,
+  koreanAmountTextOf,
+  vatTreatmentDisplayOf,
+  type VatTreatment,
+} from '../display/moneyDisplay';
 
 /** 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다). */
 const KONEPS_NOTICE_URL = 'https://www.g2b.go.kr/index.jsp';
@@ -369,6 +375,100 @@ export function KonepsHandoff({
  * **기본값을 지어내지 않는다**: 계약의 `BidCase` 에 초안 금액 칸이 없어 화면이 그 값을 되읽을
  * 수 없고(알려진 제한), 과세 구분에는 안전한 기본이 없다.
  */
+/**
+ * 네 칸의 이름 — **쓰는 자리와 읽는 자리가 같은 글자를 쓴다**(codex r1 H1). 사본을 두면 한쪽만
+ * 고쳐질 수 있고, 같은 값이 두 이름으로 불린다.
+ */
+const BID_FIELD_LABEL = {
+  amount: '투찰 금액(원)',
+  vat: '과세 구분',
+  drawNumbers: '추첨번호',
+  memo: '메모',
+} as const;
+
+function SavedRow({
+  label,
+  testId,
+  children,
+}: {
+  readonly label: string;
+  readonly testId: string;
+  readonly children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-xs text-ink-soft">{label}</dt>
+      <dd data-testid={testId} className="font-numeric text-sm">
+        {children}
+      </dd>
+    </div>
+  );
+}
+
+/**
+ * **끝난 건의 읽는 얼굴**(codex r1 H1). 다음 전이가 없는 상태에서 입력 넷을 걷은 것은 옳고
+ * (cr N-4 — 누를 자리가 없는데 보낼 칸이 서면 거짓 약속이다) 그 걷음이 **읽는 길까지** 함께
+ * 걷은 것이 결함이었다: 기록을 남긴 뒤 자기가 적은 금액을 화면에서 볼 수 없다.
+ *
+ * 보이는 것은 **담긴 값**이다 — 편집본이 아니다. 기록이 있으면 기록(마지막으로 적은 진술),
+ * 없으면 초안이고, **어느 쪽인지 밝힌다**(초안을 제출 기록으로 보이게 하지 않는다).
+ * 추첨번호·메모는 기록에만 있는 칸이라 초안만 담긴 자리에서는 서지 않는다.
+ */
+export function SavedBidView({
+  draft,
+  record,
+}: {
+  readonly draft: {
+    readonly amountWon: number;
+    readonly amountCurrency: string;
+    readonly amountVatTreatment: string;
+  } | null;
+  readonly record:
+    | {
+        readonly amountWon: number;
+        readonly amountCurrency: string;
+        readonly amountVatTreatment: string;
+        readonly drawNumbers: readonly number[];
+        readonly memo?: string | null;
+      }
+    | null;
+}) {
+  const shown = record ?? draft;
+  if (shown === null) {
+    return null;
+  }
+  const memo = record?.memo ?? null;
+  return (
+    <div data-testid="saved-bid-view" className="mt-3">
+      <p className="text-xs text-ink-soft">
+        {record === null ? '담아 둔 초안 값입니다 — 제출 기록은 없습니다.' : '제출로 기록한 값입니다.'}
+      </p>
+      <dl className="mt-2 flex flex-col gap-2">
+        <SavedRow label={BID_FIELD_LABEL.amount} testId="saved-amount">
+          {amountTextOf(shown.amountWon, shown.amountCurrency)}
+        </SavedRow>
+        <SavedRow label={BID_FIELD_LABEL.vat} testId="saved-vat">
+          {vatTreatmentDisplayOf(shown.amountVatTreatment).label}
+        </SavedRow>
+        {record === null ? null : (
+          <>
+            <SavedRow label={BID_FIELD_LABEL.drawNumbers} testId="saved-draw-numbers">
+              {record.drawNumbers.length === 0 ? (
+                <AbsentValue reason="notSent" className="text-sm" />
+              ) : (
+                record.drawNumbers.join(', ')
+              )}
+            </SavedRow>
+            <SavedRow label={BID_FIELD_LABEL.memo} testId="saved-memo">
+              {memo === null || memo === '' ? <AbsentValue reason="notSent" className="text-sm" /> : memo}
+            </SavedRow>
+          </>
+        )}
+      </dl>
+    </div>
+  );
+}
+
 export function BidAmountFields({
   form,
   onChange,
@@ -381,7 +481,7 @@ export function BidAmountFields({
   return (
     <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-soft">투찰 금액(원)</span>
+        <span className="text-xs text-ink-soft">{BID_FIELD_LABEL.amount}</span>
         <input
           data-testid="record-amount"
           name="amountWon"
@@ -392,7 +492,7 @@ export function BidAmountFields({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-soft">과세 구분</span>
+        <span className="text-xs text-ink-soft">{BID_FIELD_LABEL.vat}</span>
         <select
           data-testid="record-vat"
           name="vatTreatment"
@@ -409,7 +509,7 @@ export function BidAmountFields({
         </select>
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-soft">추첨번호(쉼표·공백으로 구분, 선택)</span>
+        <span className="text-xs text-ink-soft">{BID_FIELD_LABEL.drawNumbers}(쉼표·공백으로 구분, 선택)</span>
         <input
           data-testid="record-draw-numbers"
           name="drawNumbers"
@@ -419,7 +519,7 @@ export function BidAmountFields({
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-soft">메모(선택)</span>
+        <span className="text-xs text-ink-soft">{BID_FIELD_LABEL.memo}(선택)</span>
         <textarea
           data-testid="record-memo"
           name="memo"

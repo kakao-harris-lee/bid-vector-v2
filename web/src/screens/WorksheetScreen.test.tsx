@@ -449,6 +449,49 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
   });
 
   /**
+   * **끝난 건에서도 담긴 값이 보인다**(codex r1 H1). 입력 넷은 다음 전이가 없는 상태에서
+   * **일부러** 걷었고(cr N-4 — 누를 자리가 없는데 보낼 칸이 서면 거짓 약속이다) 그 걷음이 읽는
+   * 길까지 함께 걷었다. 그래서 기록을 남긴 뒤에는 **자기가 적은 금액을 화면에서 볼 수 없다.**
+   *
+   * 그 상태에 **실제로 있는 건**에서 잰다 — 입력이 걷히는 조건이 상태 표에서 오므로, 그 표가
+   * `null` 을 내는 상태가 아니면 이 자리를 지나지 않는다.
+   */
+  it('기록을 남긴 건에서는 담긴 금액·과세·추첨번호·메모가 읽는 얼굴로 보인다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidRecord.mockResolvedValue(RECORD);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    expect(view.textContent).toContain('975,000,000원');
+    expect(view.textContent).toContain('부가세 별도');
+    expect(view.textContent).toContain('3, 11');
+    expect(view.textContent).toContain('현장 확인 완료');
+    // 읽는 얼굴이다 — 보낼 칸은 서지 않는다(cr N-4 의 걷음은 그대로다).
+    expect(screen.queryByTestId('record-amount')).toBeNull();
+  });
+
+  /** 담긴 것이 초안뿐이면 **초안이라고** 말한다 — 제출 기록을 지어내지 않는다. */
+  it('기록 없이 초안만 담긴 끝난 건에서는 초안 값임을 밝힌다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'DEADLINE_PASSED_UNRECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    expect(view.textContent).toContain('980,000,000원');
+    expect(view.textContent).toContain('초안');
+  });
+
+  it('담긴 것이 없는 끝난 건에는 그 얼굴이 아예 없다 — 통제군', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    renderScreen();
+
+    // 그 상태에는 primary 가 없다(표가 `null` 이다) — 카드가 선 것으로 렌더를 기다린다.
+    await screen.findByTestId('worksheet-price-card');
+    expect(screen.queryByTestId('saved-bid-view')).toBeNull();
+  });
+
+  /**
    * **손댄 칸만 이긴다**(codex r1 H8). 앞 판의 편집본은 **폼 전체**였다 — 조회가 끝나기 전에 메모
    * 한 칸을 적으면 빈 금액·과세까지 편집본에 얼어붙고, 뒤늦게 도착한 초안이 그 빈 칸을 채우지
    * 못했다. 느린 조회를 **실제로** 만들어 그 순서를 잰다(해소된 promise 로는 이 자리를 지날 수
