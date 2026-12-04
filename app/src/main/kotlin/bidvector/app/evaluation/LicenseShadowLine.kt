@@ -44,6 +44,19 @@ internal fun licenseShadowSuppressedLine(diverged: Long): String =
     "license-shadow suppressed diverged=$diverged cap=$LICENSE_SHADOW_LINE_CAP"
 
 /**
+ * **기록이 실패했다는 한 줄**(cr r2 N-3) — 어댑터의 격리가 삼킨 사실을 말하는 **유일한 자리**다.
+ * 값도 계정도 공고도 싣지 않는다(기록 줄과 같은 규율): 실패는 이 **출구의 성질**이고 어느 공고의
+ * 성질이 아니다. 예외 메시지도 잇지 않는다 — SQL·전송 예외의 메시지에 값과 요청 URI 가 실릴 수
+ * 있다(형제 수집 러너와 같은 논거). 타입 이름 하나만 싣는 것은 그것이 코드로 닫힌 어휘이기
+ * 때문이다.
+ *
+ * process 당 **한 번만** 나간다(배선이 센다) — 갈림은 요청마다 다시 나므로 실패도 요청마다 나고,
+ * 그 줄을 다 내면 실패한 출구가 로그를 메운다.
+ */
+internal fun licenseShadowRecordFailedLine(failureType: String): String =
+    "license-shadow record failed type=$failureType"
+
+/**
  * 줄을 낼지 말지와 **무엇을 낼지**를 정하는 자리 — 배선의 lambda 가 아니라 여기다(상한의 거동을
  * test 가 값으로 잰다). `null` = 이 갈림은 줄을 내지 않는다.
  *

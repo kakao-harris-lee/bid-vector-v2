@@ -2,6 +2,7 @@ package bidvector.app.wiring
 
 import bidvector.adapters.requirement.LicenseShadowRecorder
 import bidvector.app.evaluation.licenseShadowLineFor
+import bidvector.app.evaluation.licenseShadowRecordFailedLine
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -17,6 +18,10 @@ import org.springframework.context.annotation.Configuration
  * 줄의 내용과 **상한**은 [licenseShadowLineFor] 하나가 정한다 — 이 class 는 값을 조립하지 않고
  * 세는 일만 한다. 세는 자리가 bean 안인 이유: 상한은 **process 하나**의 것이고(이 bean 은
  * singleton 이다) 포트를 받는 소비자 모두가 같은 누계를 지나야 한다.
+ *
+ * **기록이 실패하면 그 사실도 여기서 말한다**(cr r2 N-3). 어댑터의 격리(`recordIsolated`)는 심사
+ * 경로를 살리는 일만 하고 로거를 갖지 않으므로, 넘긴 책임이 실제로 서는 자리가 이 출구다 — 줄은
+ * [licenseShadowRecordFailedLine] 이 정하고 process 당 한 번만 나간다.
  */
 @Configuration
 open class LicenseShadowWiring {
@@ -24,8 +29,15 @@ open class LicenseShadowWiring {
     open fun licenseShadowRecorder(): LicenseShadowRecorder {
         val logger = LoggerFactory.getLogger(LicenseShadowWiring::class.java)
         val diverged = Divergences()
+        val failure = FirstFailure()
         return LicenseShadowRecorder { noticeId, verdict ->
-            licenseShadowLineFor(diverged.next(), noticeId, verdict)?.let(logger::info)
+            try {
+                licenseShadowLineFor(diverged.next(), noticeId, verdict)?.let(logger::info)
+            } catch (broken: Exception) {
+                // **말하는 자리가 여기다**(cr r2 N-3) — 어댑터의 격리는 심사 경로를 살릴 뿐이고
+                // 로거를 가진 층은 이 출구다. 다시 던지지 않는다: 이 람다를 부르는 것이 심사 경로다.
+                failure.sayOnce { logger.warn(licenseShadowRecordFailedLine(broken.javaClass.simpleName)) }
+            }
         }
     }
 
@@ -42,6 +54,28 @@ open class LicenseShadowWiring {
      * 중첩 class 인 것도 뜻이 있다 — 최상위로 올리면 조립 면제 목록의 **또 한 칸**이 되고, 이 값은
      * 이 bean 하나의 상태다.
      */
+    /**
+     * 실패 줄의 **일회 발화**(cr r2 N-3) — 실패는 이 출구의 성질이라 한 번이면 족하고, 갈림마다
+     * 내면 실패한 출구가 로그를 메운다. 누계와 자리를 나눈 이유는 둘이 세는 것이 다르기 때문이다
+     * (갈림 수 ↔ 「이미 말했는가」). [Divergences] 와 같이 중첩인 사유도 같다.
+     */
+    private class FirstFailure {
+        private var said = false
+
+        fun sayOnce(say: () -> Unit) {
+            val first =
+                synchronized(this) {
+                    if (said) {
+                        false
+                    } else {
+                        said = true
+                        true
+                    }
+                }
+            if (first) say()
+        }
+    }
+
     private class Divergences {
         private var count = 0L
 

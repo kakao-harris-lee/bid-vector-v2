@@ -51,6 +51,16 @@ class LicenseShadowLineTest {
         // 미달 면허 이름은 판정 값이 나르지만 줄에는 싣지 않는다(토큰 하나다 — `toString()` 금지).
         line shouldNotContain REQUIRED_LICENSE
     }
+
+    /**
+     * **기록 실패 줄** — 값·계정·공고를 싣지 않는다(cr r2 N-3). 타입 이름 하나만 나가고 예외
+     * 메시지는 잇지 않는다(메시지에 값·요청 URI 가 실릴 수 있다 — 형제 수집 러너와 같은 논거).
+     */
+    @Test
+    fun `기록 실패 줄은 타입 이름만 싣는다`() {
+        licenseShadowRecordFailedLine("IllegalStateException") shouldBe
+            "license-shadow record failed type=IllegalStateException"
+    }
 }
 
 private const val REQUIRED_LICENSE = "건축공사업"

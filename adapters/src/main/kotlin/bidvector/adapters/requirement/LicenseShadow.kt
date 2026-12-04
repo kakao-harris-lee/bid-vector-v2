@@ -59,16 +59,26 @@ fun interface LicenseShadowRecorder {
  * 것은 바뀌지 않는다」인데, 기록 구현(출구는 로그 한 줄이다)이 던지면 제안 목록·평가·알림이 그
  * 예외로 끝난다 — 켜지지도 않은 기능이 **가용성**을 깎는 꼴이고, 그 사고는 오늘과 다른 거동이다.
  *
- * `runCatching` 의 결과를 **쓰지 않는다**: 쓸 자리가 심사 경로뿐이고(그 결과를 읽어 무언가
- * 바꾸면 그것이 곧 「shadow 가 거동을 바꾼다」다), 「기록하지 못했다」를 말할 상대는 기록 구현을
- * 가진 층(`app` 출구 — 자기 로거가 있다)이다. 선례는 감사 필터다(`RequestAuditFilter` — audit 을
- * dispatch 에서 끊는 그 꼴).
+ * **`Throwable` 이 아니라 `Exception` 을 잡는다**(cr r2 N-3). 앞 판은 `runCatching` 이라 `OutOfMemoryError`·
+ * `StackOverflowError` 까지 먹었고, 그러면 프로세스가 **반쯤 죽은 채로** 계속 돌아 다음 요청이 어디서
+ * 깨졌는지 말하는 자리가 사라진다. 잡은 값을 **쓰지 않는** 이유는 쓸 자리가 심사 경로뿐이라는 것이다
+ * (그 결과를 읽어 무언가 바꾸면 그것이 곧 「shadow 가 거동을 바꾼다」다).
+ *
+ * 「기록하지 못했다」를 **말하는 자리는 기록 구현을 가진 층**이다 — `app` 출구(`LicenseShadowWiring`)가
+ * 자기 로거로 process 당 한 줄을 낸다(`licenseShadowRecordFailedLine`). 이 모듈에 로거를 들이면 모듈의
+ * 바깥 참조 허용 집합이 넓어지고, 그 허용은 다음 사람에게 **이미 열린 문**으로 보인다. 선례는 감사
+ * 필터다(`RequestAuditFilter` — audit 을 dispatch 에서 끊는 그 꼴).
  */
+@Suppress("SwallowedException")
 private fun LicenseShadowRecorder.recordIsolated(
     noticeId: NoticeId,
     verdict: LicenseVerdict,
 ) {
-    runCatching { record(noticeId, verdict) }
+    try {
+        record(noticeId, verdict)
+    } catch (failure: Exception) {
+        // 여기서 할 수 있는 일은 심사 경로를 살리는 것뿐이다(위 KDoc) — 말하는 자리는 app 출구다.
+    }
 }
 
 /**
