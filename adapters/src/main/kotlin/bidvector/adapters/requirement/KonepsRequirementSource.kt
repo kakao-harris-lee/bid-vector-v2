@@ -1,7 +1,11 @@
 package bidvector.adapters.requirement
 
+import bidvector.procurement.CollectionAccounting
 import bidvector.procurement.DocumentSourcePort
+import bidvector.procurement.FieldConcept
 import bidvector.procurement.KonepsFieldContractRegistry
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
 import bidvector.procurement.QualificationFetchDecision
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceBatch
@@ -18,6 +22,20 @@ import bidvector.workflow.collection.RequirementSourcePort
  * 전 공고가 「면허 제한 없음」으로 적히고 그 거짓은 **영구**다(다음 run 이 그 공고를 다시 부르지
  * 않는다). 그래서 계수가 하나라도 서 있으면 적지 않는다.
  *
+ * **항목 회계도 같은 축이다**(D-4b · Codex r1 high · vr r1 F-3 · P2). 앞 판은 거절 계수 셋만 보고
+ * `dropped`·`duplicate`·원천 총수를 보지 않았다 — 행을 잃은 응답이 **완결 수집**으로 적히면 그
+ * 공고의 요구 집합이 느슨해진 채 영구히 남고, 그룹 안이 AND 라 가짜 `Eligible` 쪽으로 기운다.
+ * 셋을 가른다. ⓐ **덜 받았다**(원천이 말한 총수와 받은 수가 다르다 · 쪽이 남았다) → 원천 결말이라
+ * **적지 않는다**(다음 run 이 다시 집는다) ⓑ **받은 뒤 잃었다**(탈락·중복) → 결정적이라 재실행이
+ * 같은 답을 받으므로 **수집 실패로 적는다**(`unrepresentable` 로 센다 · 쿼터를 다시 태우지 않는다)
+ * ⓒ 잃은 것이 없다 → 그대로 적는다.
+ *
+ * **응답이 요청한 공고의 것인지 대조한다**(D-8b · Codex r1 high). 행마다 실린 공고번호·차수를
+ * 요청한 키와 맞대고, 어긋나면 적지 않고 **멈춘다**(`ResponseMismatched`) — 요청한 키로 적으면
+ * 정정 전 요건이 정정 후 공고에 붙고 그 공고는 이어 돌기에서 빠진다. 식별자를 읽는 길도 **필드
+ * 계약**이다(`bidNtceNo`·`bidNtceOrd` 의 `presentIn` 에 이 엔드포인트가 이미 있다 — 원문을 직접
+ * 들여다보지 않는다).
+ *
  * 전송 예외는 **삼키지 않는다** — 형제 수집 갈래와 같이 러너까지 올라가 원인 코드 한 줄과 종료
  * 코드 1 로 끝난다. 여기서 `catch` 하면 「호출이 실패했는데 run 은 성공」이 된다.
  */
@@ -27,8 +45,28 @@ class KonepsRequirementSource(
 ) : RequirementSourcePort {
     override fun collect(evidence: QualificationFetchDecision.Fetch): RequirementFetchOutcome {
         val batch = documents.fetchQualificationText(evidence)
-        if (!batch.answered()) return RequirementFetchOutcome.SourceUnavailable
+        if (!batch.answered()) return RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
+        if (batch.items.any { !it.echoes(evidence.noticeId) }) return RequirementFetchOutcome.ResponseMismatched
+        if (batch.accounting.lostRows()) {
+            return RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
+        }
         return RequirementFetchOutcome.Answered(collectionOf(batch.items))
+    }
+
+    /**
+     * 요청한 공고·차수의 행인가. **차수는 있을 때만 잰다** — 조달청 문서가 이 오퍼레이션의 필수
+     * 항목으로 적는 것은 `bidNtceNo` 하나이고 `bidNtceOrd` 의 실제 유무는 **미측정**이다(실 응답
+     * 표본 0). 없는 칸으로 전수를 멈추면 첫 실 run 이 아무것도 채우지 못하므로, 없으면 번호만으로
+     * 지나고 그 사실을 runbook §19.2 의 사전 확인이 계수로 적는다.
+     *
+     * 차수 비교는 **제로패딩을 맞춘 뒤** 한다(`"0"` 과 `"000"` 은 같은 차수다 — R-QUAL-05 의 그
+     * 회귀가 값 객체 밖에서 다시 나오지 않게 어댑터가 정규화한다). 숫자가 아닌 값은 어긋남이다.
+     */
+    private fun RawNoticeObservation.echoes(requested: NoticeId): Boolean {
+        val number = cell(contracts, FieldConcept.NOTICE_NUMBER)?.let(NoticeNumber::ofOrNull) ?: return false
+        if (number != requested.number) return false
+        val round = cell(contracts, FieldConcept.NOTICE_ROUND) ?: return true
+        return round.all { it.isDigit() } && round.padStart(requested.round.value.length, '0') == requested.round.value
     }
 
     /**
@@ -43,5 +81,17 @@ class KonepsRequirementSource(
         }
 }
 
+/**
+ * 원천이 **답했다** — 거절 계수가 0 이고 절단이 없고 **원천이 말한 총수를 다 받았다**. 쪽이 남아
+ * 있는 것(`next`)도 「덜 받았다」다: 이 갈래는 한 공고의 요건 **전부**를 한 호출로 받는 전제이고
+ * (쪽 크기 999), 남은 쪽을 두고 적으면 그 공고의 요구 집합이 조용히 좁아진다.
+ */
 private fun SourceBatch<*>.answered(): Boolean =
-    accounting.quotaExceeded == 0 && accounting.backoffSkipped == 0 && !accounting.truncated
+    accounting.quotaExceeded == 0 &&
+        accounting.backoffSkipped == 0 &&
+        !accounting.truncated &&
+        next == null &&
+        (accounting.sourceTotal == null || accounting.sourceTotal == accounting.received)
+
+/** 받은 뒤 **잃은 행** — 탈락·중복은 결정적이다(재실행이 같은 답을 받는다). */
+private fun CollectionAccounting.lostRows(): Boolean = dropped > 0 || duplicate > 0
