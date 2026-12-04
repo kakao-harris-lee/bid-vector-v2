@@ -214,3 +214,157 @@ rollback: reports/evidence/m17/17d/rollback.md
 `openapi/**` 를 바꾸므로 계약 게이트 절차를 따른다. 게이트·계약형이라 **구현 전 설계 검토**를
 거친다(이 문서의 「위협 모델 경계」 절과 `_workspace/m17-17d/01_design-proposal.md` §4 가 그
 입력이다).
+
+---
+
+## 계약 갱신 ① — 설계 검토 뒤 (팀장 지시 2026-12-04, R-1~R-4 실측)
+
+팀장이 Q1~Q8 을 추천안대로 확정하고 넷을 「먼저 재고 계약에 적은 뒤 구현하라」로 지시했다.
+아래가 그 실측과 처분이다.
+
+### R-1 파기의 실행 주체 — **소유자 연결이다. 그러나 DELETE 방어는 한 겹도 아니다.**
+
+**실측.** `app/.../wiring/RetentionWiring.kt` 의 `retentionRunner` 가
+`JdbcRetentionStore(ownerDataSource(properties))` 를 만든다. `ownerDataSource` 는
+`PGSimpleDataSource` 에 `properties.username`·`properties.credential`(= 소유자 자격)과
+`applicationName = "bidvector-retention"` 을 실은 **지역 객체**다. 즉 `purgeSqlFor` 를 실행하는
+것은 **소유자 연결**이고 앱 풀이 아니다 — V31 이 「파기는 소유자 연결의 일이다」로 적은 그
+구조가 실제로 그렇다. 그래서 `bidvector_app` 에 DELETE 를 **부여하지 않아도 보존 파기가 선다.**
+
+**그러나 그 한 겹이 전부가 아니고, 전부라고 주장하지 않는다.**
+`app/.../wiring/PersistenceWiring.kt` 의 `CONNECTION_INIT_SQL = "SET ROLE bidvector_app"` 이고
+접속 사용자는 **소유자 자격**이다. 같은 파일의 KDoc 이 그 사실을 이미 적는다 — 「`RESET ROLE`
+을 할 수 있다(`OPEN-6E2A-OWNER-CREDENTIAL-IN-APP`)」. 즉 **앱 프로세스 안에서 역할을 벗으면
+UPDATE·DELETE·TRUNCATE 가 전부 열린다.** 그것은 이 slice 가 만든 구멍이 아니고 이 slice 가
+좁히지도 않는다(접속 자격 분리는 별 slice다).
+
+**그래서 계약이 주장하는 것은 정확히 셋이다.**
+1. DB 층 겹 하나 — `bidvector_app` 역할에 UPDATE·DELETE·TRUNCATE 미부여 + **UPDATE 는 트리거가
+   둘째 겹**(DELETE 에는 둘째 겹이 없다 — 그것이 보존·17E 파기를 서게 하는 대가다).
+2. 앱 코드에 이 표의 UPDATE·DELETE 경로가 **없다** — 구현 보고가 실측으로 보인다.
+3. 그 둘을 **`RESET ROLE` 이 벗을 수 있다** — 전사 제한 `OPEN-6E2A-OWNER-CREDENTIAL-IN-APP`.
+   **이 이상을 주장하지 않는다.**
+
+**17E 로 넘기는 전제.** 탈퇴 파기도 소유자 연결로 돌 수 있다 — `AccountCommandWiring` 의
+`bidvector-account-command` 소유자 연결이 선례다. 17D 가 지는 것은 「트리거가 DELETE 를 막지
+않는다」와 「`account_id` 술어로 행이 특정된다」 둘이다.
+
+### R-2 `correlation_id` 는 서버가 만든다 — 그래도 계정으로 묶는다.
+
+**실측.** `adapters/.../evaluation/UuidCorrelationIdFactory.kt` 가
+`CorrelationId(UUID.randomUUID().toString())` 를 낸다. 포트는 `CorrelationIdFactory`(workflow)이고
+`EvaluateCandidatesUseCase` 가 후보마다 `correlationIds.newId()` 로 받는다. 요청 본문
+(`BidPriceRequestBody`)의 칸은 `noticeNumber`·`noticeRound`·`currentActiveBids` **셋뿐**이라
+상관 ID 를 실을 자리가 없다. **선점 통로는 오늘 없다.**
+
+**처분.** 그래도 **`UNIQUE (account_id, correlation_id)`** 로 묶는다 — 비용 0 이고, 요청이 상관
+ID 를 싣게 되는 날 전역 UNIQUE 는 계정 A 가 B 의 ID 를 선점해 B 의 적재를 막는 통로가 된다.
+좁은 쪽을 고른다.
+
+**충돌 거동은 멱등 무해다.** INSERT 를 `ON CONFLICT (account_id, correlation_id) DO NOTHING` 으로
+닫는다 — 500 이 되지 않고 행이 늘지 않는다. 같은 (계정, 상관 ID)가 두 번 오는 경로는 오늘 없고,
+test 가 두 번 INSERT → 행 1 · 응답 200 을 잠근다.
+
+### R-3 적재 실패는 응답이 사유로 말한다 — `recordInbox` 와 **같은 규약**.
+
+**실측.** `recordInbox` 는 `NotificationInboxOutcome` 을 돌려주고
+`adapters/.../notificationinbox/JdbcNotificationInbox.kt` 가 **`SQLException` 만** 잡아
+`Failed` 를 낸다(그 자리 주석: 「조용히 삼키지 않는다 — 값이 그 축이고, 좁은 예외 타입만
+잡는다」). 응답은 200 이고 `inboxRecordState = NOT_RECORDED` +
+`inboxRecordNotRecordedReason = INBOX_WRITE_FAILED` 가 사유를 싣는다.
+
+**처분.** 같은 꼴을 쓴다. `BidPriceRequestResponse` 에 칸 **둘**을 더한다 —
+`snapshotRecordState`(`RECORDED` / `NOT_RECORDED`) ·
+`snapshotNotRecordedReason`(`NO_ACCOUNT_SUBJECT` / `SNAPSHOT_WRITE_FAILED`, 기록된 갈래에는
+`null`). 좁은 예외(`SQLException`)만 잡는다. **스냅샷 자신은 이 두 칸을 적지 않는다** — 적는
+시점에 아직 모르는 값이다(아래 제외 집합).
+
+### R-4 복원 키는 **공고 키 축**이다 — 건 축으로는 서지 않는다.
+
+**실측.** 워크시트 경로는 `web/src/routes.tsx` 의
+`{ id: 'worksheet', path: '/notices/:noticeNumber/:noticeRound' }` — **공고 키**다. 건은 목록에서
+찾고 `bidCase === undefined` 가 **정상 갈래**다(건을 담기 전에 공고를 볼 수 있다). 그래서
+`…/bid-cases/{caseId}/evaluation-snapshot` 은 「건 없이 평가만 한 공고를 재접속 뒤 여는」 갈래
+(과제 4 의 한 갈래)에서 **부를 수 없다**.
+
+**처분.** 스냅샷 읽기를 기존 경로의 **새 메서드**로 옮긴다 —
+**`GET /api/bid-price-requests?noticeNumber=…&noticeRound=…`**. 그 뿌리는 이미
+`AccountScopedRoutes.ROOTS` 안이므로 **새 경로 문자열 0 · 새 ROOT 0** 이고 표면 수는 늘지 않는다
+(축만 바뀐다 — 값 획득 축 표의 그 행을 갱신한다). 자원 이름도 정직하다: 「내 투찰가 요청의
+마지막 결과」다. GET 은 CSRF 면제다(`BrowserSessionAuthenticator.CSRF_EXEMPT_METHODS` =
+{GET, HEAD, OPTIONS} 실측) → `security` 는 `browserSession` 하나(타임라인 GET 과 같은 꼴).
+부재는 `snapshotPresent: false`.
+
+초안·기록 읽기는 **그대로 `{caseId}` 축**이다 — 초안은 건의 자식이고 건이 없으면 초안도 없다.
+
+### D-17D-1 개정 — **wire 라벨을 DB 에 한 글자도 넣지 않는다**
+
+걸음 1 은 「응답 칸을 구조화해 얼린다」까지만 적었고 **어느 층의 어휘인가**를 답하지 않았다.
+실측하니 응답의 라벨 열거 열둘이 전부 `app/.../http/BidPriceResponseStates.kt` 에 있다 —
+`adapters` 는 `app` 을 볼 수 없으므로(의존 방향) 그 어휘를 DB 에 쓸 수 없고, 쓰려면 문자열로
+흘려야 한다. 그래서 개정한다.
+
+- **얼리는 것은 도메인 축이다.** 어댑터는 `workflow`·`strategy`·`qualification`·`procurement`·
+  `decision` 의 열거·sealed 를 **소진 `when`** 으로 칸에 쓰고, SQL `CHECK` 가 같은 어휘를 두
+  번째로 선언한다 — V31 의 「두 층이 서로를 잡는다」(가지가 늘면 `when` 이 컴파일되지 않고,
+  CHECK 를 함께 늘리지 않으면 쓰기가 거부된다) + 어휘 등식 test(V2 `provenance_authority` 선례).
+  실측으로 확인한 도메인 원천: `EvaluationStage` · `EvaluationDropReason` ·
+  `WatchRuleId`(sealed **7**) · `WatchUndeterminableReason` · `NoticeStatus` · `LicenseVerdict` ·
+  `UncertainReason` · `RequirementSourceField`(enum 2) · `RequirementGroupId` · `LicenseValidity` ·
+  `PolicyVersion` · `BaseAmount` · `FloorRate` · `MlAnalysisOutcome` · `PublishedFloorTrust` ·
+  `NotificationInboxOutcome`.
+- **`app` 전용 축 일곱은 적지 않는다** — 하한 미달 2(`floorShortfallState`·`…Reason`) · 3안
+  2(`bidPriceMenuState`·`…Reason`) · 신뢰도 2(`confidenceState`·`…Reason`) · `disclosures` 1.
+  **셋 다 오늘 커널 입력이 없는 자리다**: 둘은 조립의 상수이고(하한 미달 정책 정본 표 부재 ·
+  메뉴 경로 미배선) 하나는 ML 결말의 순함수이며 고지는 열거 전수다. **저장할 관측이 없는 축을
+  칸으로 만들면 그 칸은 「그때 이랬다」가 아니라 「그때 코드가 이랬다」를 적는다.** 복원 응답은
+  그 일곱을 **라이브와 같은 조립 함수**로 낸다(같은 상수·같은 순함수) — 복원과 라이브가 갈릴
+  자리가 없다. 커널 입력이 생기는 slice 가 칸을 더하고, 그때 **지난 행이 비는 것이 옳다**(그
+  행은 그 축을 재지 않았다). V31 의 경고(「나중에 더하면 지난 행은 영영 빈다」)는 **재고 있는데
+  안 적는 축**에 걸리고 이 일곱은 그 부류가 **아니다**.
+  - 걸음 1 의 「오늘 상수인 축도 적는다」는 이 개정이 **대체한다**.
+- 그래서 **칸 수는 ≈44** 이고 **DB 에 들어오는 어휘는 전부 도메인 어휘**다.
+- **coverage 게이트의 등식을 다시 적는다**: 「응답 칸 집합 ∖ **제외 집합** == 스냅샷 축 집합」.
+  제외는 사유를 든 열거다(`ExemptReason` 관례): ⓐ 공고 키 2(스냅샷의 키 칸이다) ⓑ 적재 결과
+  2(R-3 — 적는 시점에 모른다) ⓒ 미측정 app 전용 축 7(위). 응답에 칸이 늘면 **제외 사유를 적거나
+  칸을 더하지 않고는 초록이 되지 않는다.**
+
+### D-17D-12 배열 칸의 제약 — **닫힌 어휘에는 길이 상한보다 센 것을 건다**
+
+팀장 지시는 「`failedWatchRuleIds`·`disclosures` 배열에 길이 상한 CHECK」였다. 실측하니 **그
+전제가 둘 다 어긋난다** — 둘은 사용자 작명이 아니라 **닫힌 어휘**다.
+
+- `failedWatchRuleIds` 의 원소는 `WatchRuleId`(`strategy/.../WatchTypes.kt`, sealed **7**:
+  FocusCategory · FocusRegion · ExcludeRegion · RequiredKeyword · ExcludeKeyword · MinBudget ·
+  MaxBudget)이고 wire 토큰은 `app/.../http/EditFieldTokens.kt` 의 소진 `when` 이 낸다.
+- `disclosures` 는 `BidPriceDisclosure.entries`(enum **4**)다. 그리고 D-17D-1 개정으로 **스냅샷에
+  칸이 없다**(미측정 제외 ⓒ).
+
+그래서 **닫힌 어휘 배열에는 포함 CHECK**(`<@ ARRAY[…]::text[]`) + 어휘 등식 test 를 건다 —
+길이 상한보다 **엄격히 센** 제약이다(상한은 어휘 밖 문자열을 통과시킨다). 대상:
+`verdict_reason_codes` · `unjudged_axes` · `failed_watch_rule_ids` ·
+`license_requirement_source_fields`.
+
+**열린 어휘 배열에는 상한을 새로 걸지 않는다.** `license_required_licenses` ·
+`license_missing_licenses` 의 원소는 `LicenseName(value: String)`(도메인 상한 없음)이고 원천은
+`notice_requirement_row.license_names TEXT[]`(V13 — **원소 길이 상한 없음**,
+`cardinality(…) > 0` 짝 CHECK 만)다. 여기에 상한을 걸면 **먹이는 칸보다 센 제약**이 되어
+「평가는 성공했는데 스냅샷만 거부되는」 행이 생긴다(R-3 아래에서 조용히 `NOT_RECORDED` 가 된다).
+V13 과 **같은 꼴**(원소 비어 있지 않음 + 짝 CHECK)을 쓰고, 이 표가 **새 무경계 표면을 만들지
+않는다**(이미 저장된 값의 사본이다)는 사실을 적는다. `license_groups_satisfied`·`…_missing` 은
+`RequirementGroupId`(그룹 번호 또는 `Ungrouped`)라 형식 CHECK 로 닫는다.
+
+### D-17D-13 보존 기간은 **이미 정책 값이다**
+
+실측: `workflow/.../retention/RetentionPolicy.kt` 의 `RETENTION_POLICY` 가 전 `Purge` 표에
+공통으로 걸리는 effective-dated 정책이다(Initial 90일 → 2026-11-05부터 **365일**, 사용자 결정).
+`RetentionPolicyData` 의 생성자·`copy` 가 모듈 `internal` 이라 밖에서 기간을 지어낼 수 없다.
+그래서 이 slice 는 **새 정책 값을 두지 않는다** — `Purge(TimeOnly)` 로 등재하면 그 값이 걸린다.
+표에 고유한 기간이 필요하다는 근거가 없다(그 축이 생기면 정책에 항목이 아니라 **축**이 하나
+늘어야 하고 그것은 별 결정이다).
+
+### D-17D-14 17E 는 **V33** 을 쓴다
+
+이 slice 가 V32 를 쓴다. `migrationOrderGate` 의 등식이 결번을 위반으로 보므로 17E 의 자리는
+V33 이고, 그 사이에 다른 레인이 끼면 양쪽이 같은 번호를 쓴다. 착수 실측(병행 레인 11개 전부
+마이그레이션 변경 0)과 함께 이 전제를 적어 둔다 — PR 직전에 D-6A1-12 정의대로 재확인한다.
