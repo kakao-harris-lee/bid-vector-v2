@@ -206,13 +206,17 @@ AccountCarrierStructureTest > app main 의 어디도 AccountId 를 만들지 않
 ### 5d. clean-tree 게이트 — 산출물이 전부 커밋됐는가
 
 ```bash
-git status --porcelain -- <in_scope 경로들, 개별 인자>          # 빈 출력
-git status --porcelain -- <같은 경로들> reports/evidence/m17/17c/  # 3 줄
+git status --porcelain -- <in_scope 경로들, 개별 인자>                      # 빈 출력
+: > app/src/test/.../policy/.cleantree-control.tmp                          # 내가 만든 빈 파일 하나
+git status --porcelain --untracked-files=all -- <같은 경로들>                # 1 줄
+rm -f  app/src/test/.../policy/.cleantree-control.tmp                       # 지운다
+git status --porcelain --untracked-files=all -- <같은 경로들>                # 0 줄
 ```
 
-**빈 출력이 조용한 실패가 아니라는 대조**가 둘째 줄이다 — 같은 술어에 아직 커밋하지 않은 evidence
-경로 하나를 더하면 세 줄이 난다. 파일을 고치는 대조(절삭·덧쓰기)를 쓰지 않았고 `checkout --` 도
-돌리지 않았다(그 둘은 미커밋 산출물을 지울 수 있다).
+**빈 출력이 조용한 실패가 아니라는 대조**가 가운데 둘이다 — 같은 술어가 **내가 만든 파일 하나**에
+1 줄을 내고, 그 파일을 지우면 0 으로 돌아온다. 대조는 **비파괴**다(내가 만든 임시 파일만 더하고
+지운다). 산출물을 고치는 대조(절삭·덧쓰기)를 쓰지 않았고 `checkout --`·`clean -fd` 도 돌리지
+않았다(그 둘은 미커밋 산출물과 신설 파일을 지울 수 있다).
 
 ## 6. 알려진 제한
 
