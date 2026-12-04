@@ -352,6 +352,41 @@ CREATE TABLE evaluation_snapshot (
     -- 짝 ⑧ ML 미가용 사유는 `UNAVAILABLE` 에만, 그리고 그때는 반드시 있다.
     CONSTRAINT evaluation_snapshot_ml_reason_pair CHECK (
         (ml_state = 'UNAVAILABLE') = (ml_unavailable_reason IS NOT NULL)
+    ),
+
+    -- 짝 ⑨ **열린 어휘 배열의 원소**(계약 D-17D-12 의 「V13 과 같은 꼴」 · vr r1 F-6). 낱말을 닫을
+    -- 수 없는 배열에도 「원소가 NULL 이거나 비어 있지 않다」는 닫는다 — NULL 원소는 복원 GET 을
+    -- 500 으로 만들고(읽기의 `requireNotNull`) 빈 문자열은 화면에 이름 없는 면허로 나간다. 닫힌
+    -- 어휘 배열 셋은 `<@ ARRAY[…]` 가 같은 둘을 이미 거부한다(실측: 담김 술어는 NULL 원소와 어휘
+    -- 밖 `''` 를 둘 다 false 로 낸다).
+    --
+    -- **길이는 재지 않는다** — V13 의 `cardinality(…) > 0` 짝은 여기 꼴이 아니다: 빈 배열은
+    -- 「요건이 0 개였다」라는 참인 관측이고 NULL(요건 표가 없었다)과 뜻이 다르다.
+    --
+    -- `array_position(…, NULL) IS NULL` 을 **앞에** 둔다 — NULL 원소가 있으면 `'' <> ALL (…)` 이
+    -- NULL 을 내고 CHECK 는 NULL 을 통과로 읽는다(기초금액 짝이 `CASE` 로 적은 것과 같은 함정).
+    -- 앞 술어가 그때 확정 false 를 내므로 접속이 언제나 확정이다.
+    --
+    -- **공백만으로 된 원소는 닫히지 않는다**: 원소마다 `btrim` 을 걸려면 부질의가 필요하고 CHECK 는
+    -- 부질의를 금한다. 그 자리는 소유자 연결(머리말 경계 ⓑ)만 닿고 앱 경로는 도메인 불변식이 막는다.
+    CONSTRAINT evaluation_snapshot_required_licenses_elements CHECK (
+        license_required_licenses IS NULL
+        OR (
+            array_position(license_required_licenses, NULL) IS NULL
+            AND '' <> ALL (license_required_licenses)
+        )
+    ),
+    CONSTRAINT evaluation_snapshot_missing_licenses_elements CHECK (
+        array_position(license_missing_licenses, NULL) IS NULL
+        AND '' <> ALL (license_missing_licenses)
+    ),
+    CONSTRAINT evaluation_snapshot_groups_satisfied_elements CHECK (
+        array_position(license_groups_satisfied, NULL) IS NULL
+        AND '' <> ALL (license_groups_satisfied)
+    ),
+    CONSTRAINT evaluation_snapshot_groups_missing_elements CHECK (
+        array_position(license_groups_missing, NULL) IS NULL
+        AND '' <> ALL (license_groups_missing)
     )
 );
 

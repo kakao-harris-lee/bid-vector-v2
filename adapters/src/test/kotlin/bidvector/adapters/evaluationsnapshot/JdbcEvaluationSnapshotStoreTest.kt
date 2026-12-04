@@ -14,7 +14,7 @@ import java.time.Instant
 /**
  * 얼린 평가의 저장소(M17/17D ①) — V32 의 표와 어댑터 매핑이 **서로를 잡는지**를 재는 자리다.
  *
- * 축 일곱.
+ * 축 여덟.
  *  ① **왕복 등식** — 적은 스냅샷과 읽어 낸 스냅샷이 같은 값이다. nullable 칸을 전부 채운 극과 전혀
  *    채우지 않은 극 둘로 잰다(빈 행만으로는 바인더가 한 칸을 빼먹어도 양쪽이 `null` 이라 초록이다).
  *  ② **마지막을 읽는다** — 같은 공고를 여러 번 평가하면 평가 시각이 가장 늦은 행이다.
@@ -26,6 +26,7 @@ import java.time.Instant
  *  ⑥ **적재 시각을 앱이 지정할 수 없다** — INSERT 권한이 열 단위이고 `created_at` 과 `id` 가 그 집합
  *    밖이다. 지정할 수 있으면 먼 미래로 적어 보존 cutoff 를 영영 지나지 않는 행을 만들 수 있다.
  *  ⑦ **모순 행 거부** — 「이르렀는데 탈락 단계가 있다」를 표가 받지 않는다(한쪽만 있어도).
+ *  ⑧ **배열 원소의 바닥** — 배열 열 전수가 NULL 원소와 빈 문자열 원소를 거부한다.
  *
  * 표 비우기는 기반 하네스가 `account` 를 `TRUNCATE … CASCADE` 할 때 함께 한다(이 표가 그 계정을 FK 로
  * 참조한다) — 기반 클래스의 목록을 건드리지 않는다.
@@ -203,6 +204,39 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
         }
     }
 
+    /**
+     * **배열 원소의 바닥**(vr r1 F-6). 열린 어휘 배열은 낱말로 닫을 수 없지만 「원소가 NULL 이거나
+     * 비어 있지 않다」는 닫을 수 있고, 그 둘이 읽기를 깨뜨린다 — NULL 원소는 복원 GET 을 500 으로
+     * 만들고(`textArray` 의 `requireNotNull`) 빈 문자열은 화면에 이름 없는 면허로 나간다.
+     *
+     * 대상은 **카탈로그의 배열 열 전수**다 — 손으로 고르면 배열 열이 늘 때 그 열만 조용히 열린다.
+     * 닫힌 어휘 배열 셋은 `<@ ARRAY[…]` 가 같은 둘을 이미 거부하므로(담김 술어는 NULL 원소와 어휘
+     * 밖 `''` 를 둘 다 false 로 낸다) 이 단언은 일곱 열에 **같은 모양**으로 선다.
+     *
+     * **공백만으로 된 원소는 닫지 않는다**: 원소마다 `btrim` 을 걸려면 부질의가 필요하고 CHECK 는
+     * 부질의를 금한다. 그 자리는 소유자 연결(경계 ⓑ)만 닿는다.
+     */
+    @Test
+    fun `모든 배열 열이 NULL 원소와 빈 문자열 원소를 거부한다`() {
+        val account = testAccount()
+        store().store(account, reachedSnapshot(correlationId = "corr-reached-base"))
+        val arrayColumns = arrayColumns()
+
+        withClue("배열 열이 0 이면 이 단언은 공허하다") { arrayColumns.isEmpty() shouldBe false }
+        arrayColumns.forEachIndexed { index, column ->
+            withClue("$column — NULL 원소") {
+                shouldThrow<SQLException> { cloneReachedRow("corr-null-$index", column to "ARRAY[NULL]::text[]") }
+            }
+            withClue("$column — 빈 문자열 원소") {
+                shouldThrow<SQLException> { cloneReachedRow("corr-blank-$index", column to "ARRAY['']::text[]") }
+            }
+        }
+        withClue("양성 대조 — 바꿔치우지 않은 복제는 적힌다(복제 기구가 성립한다)") {
+            cloneReachedRow("corr-array-clone-ok")
+            rowCount() shouldBe 2
+        }
+    }
+
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
 
     /**
@@ -226,6 +260,22 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
             }
         }
     }
+
+    private fun arrayColumns(): List<String> =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement
+                    .executeQuery(
+                        "SELECT column_name FROM information_schema.columns " +
+                            "WHERE table_name = 'evaluation_snapshot' AND data_type = 'ARRAY' " +
+                            "ORDER BY ordinal_position",
+                    ).use { rows ->
+                        val names = mutableListOf<String>()
+                        while (rows.next()) names += rows.getString(1)
+                        names
+                    }
+            }
+        }
 
     private fun tableColumns(): List<String> =
         dataSource().connection.use { connection ->
