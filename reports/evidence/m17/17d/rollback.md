@@ -78,8 +78,11 @@ DROP TABLE evaluation_snapshot;
 음성 대조가 이 결함의 증인이다 — 되돌림이 **첫 실패에서 멈추므로** 뒤의 `DROP TABLE` 에 닿지
 못한다. 도출로 바꾸면 index 목록이 V32 와 **같은 출처**가 되어 같은 어긋남이 다시 생기지 않는다.
 
-**행 처분이 따로 필요 없다** — 이 축이 더한 것은 표 하나뿐이고 표를 떨구면 행도 함께 간다. 제약
-20 여 개와 GRANT 도 표에 딸린 것이라 함께 사라진다(`REVOKE TRUNCATE … FROM PUBLIC` 도 표와 함께).
+**행 처분이 따로 필요 없다** — 이 축이 더한 것은 표 하나뿐이고 표를 떨구면 행도 함께 간다. 그 표에
+딸린 CHECK 제약 **전부**와 GRANT 도 함께 사라진다(`REVOKE TRUNCATE … FROM PUBLIC` 도 표와 함께).
+**제약 수를 이 문서에 적지 않는다** — 그 수는 V32 가 개정될 때마다 바뀌어 손으로 적은 수가 낡는다
+(앞 판의 「20 여 개」가 그렇게 낡았다 — vr r2-F1). 필요하면 적용한 DB 에서 센다:
+`psql -Atc "select count(*) from pg_constraint where conrelid = 'evaluation_snapshot'::regclass"`.
 
 **`bid_record` 의 메모 칸은 이 축이 더한 것이 아니다**(실측 D-17D-15 — V21 이 이미 들고 있었고 이
 slice 는 읽기 표면만 더했다). 그래서 되돌림이 그 열을 건드리지 않는다.
