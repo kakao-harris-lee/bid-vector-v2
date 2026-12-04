@@ -20,7 +20,9 @@ in_scope:
   - adapters/src/main/kotlin/bidvector/adapters/bidding/              # 초안·기록 읽기 · 건수 집계
   - adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt
   - adapters/src/main/kotlin/bidvector/adapters/retention/RetentionTableRegistry.kt
+  - adapters/src/main/kotlin/bidvector/adapters/evaluation/JdbcNoticeById.kt   # 단건 조회 구현(포트 반환 타입, ⑦ D-17D-35)
   - adapters/src/test/kotlin/bidvector/adapters/evaluation/
+  - adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt  # 허용 뿌리 두 층 등식(개정 ⑤)
   - adapters/src/test/kotlin/bidvector/adapters/bidding/
   - adapters/src/test/kotlin/bidvector/adapters/persistence/          # CleanMigration* 여섯 · 스키마 래칫
   - adapters/src/test/kotlin/bidvector/adapters/retention/            # 보존 분류 집합 등식
@@ -814,6 +816,19 @@ verifier 가 낸 열한 finding 도 **전제부터 실측**해 처분했다(처�
 보존 seed 가 새 NOT NULL 열을 든다(전건 실패 ≈66 의 유일한 원인) · 조합 경계 게이트가 **주석의
 정규화 이름**을 참조로 읽는다는 실측과 그에 따른 주석 수정 · 51 줄 fixture 를 축별 helper 로(한도
 상향 없이, 그 파일의 관례) · 증인 둘의 사본을 helper 로 걷어 중복 래칫을 한도에 둔다(132/132).
+
+### in_scope 대조 — 선언 밖에서 바뀐 파일 **둘**을 등재한다
+
+`git diff --name-only <base>..HEAD` 를 in_scope 접두사 집합과 대조해 **기계로** 셌다(수정 라운드
+사각 점검의 본래 꼴 — 신설 파일만 보면 **고친** 파일이 빠진다). 변경 95 가운데 선언 밖이 **둘**이었다.
+
+| 파일 | 왜 밖에 있었나 | 처분 |
+|---|---|---|
+| `adapters/.../evaluation/JdbcNoticeById.kt` | 개정 ② 가 그 **디렉터리**를 `evaluationsnapshot/` 로 바꿔 적으면서 단건 조회 구현이 선언 밖으로 떨어졌다. ⑦ 이 「한 줄 확장」을 **문면에만** 적고 목록을 고치지 않았다 | 목록에 **파일로** 등재(디렉터리 전체를 넓히지 않는다 — 그 패키지의 다른 파일은 이 slice 가 만지지 않는다) |
+| `adapters/.../architecture/ScopedAllowedRoots.kt` | 개정 ⑤ 의 「허용 뿌리의 두 층」 수정이 만진 자리인데 어느 개정도 등재하지 않았다 | 같은 꼴로 **파일로** 등재 |
+
+둘 다 **거동 변경이 아니다**(앞은 포트 반환 타입의 구현, 뒤는 두 층 등식 test 의 레지스트리).
+clean-tree 게이트는 이 등재 뒤 목록 전수로 다시 돌렸다.
 
 ### 신설 OPEN 하나
 
