@@ -275,6 +275,30 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     why: '보이는 상태의 라벨과 뜻을 **상태 표에서** 골라 낸다. 금액 토큰·명령 토큰·시각 원문이 아니다',
   },
 
+  // ── 수집 신선도 축(M17/17C) ────────────────────────────────────────────────
+  // 세 함수가 내는 것은 **갈래 이름·낡음 판정·덮인 달력일**이고, 이 게이트가 금지하는 셋(금액
+  // 토큰·명령 토큰·시각 원문)이 아니다. 달력일은 이 게이트의 금지 꼴이 아니다 — 렌더 층의
+  // 음성 대조가 `'2026-11-18'` 을 **걸리지 않아야 하는 값**으로 지명한다.
+  //
+  // 같은 모듈의 `suggestionEvaluationTextOf` 는 여기 없다: 그것은 시각을 그리고 씨앗
+  // (`instantDisplayOf`)을 지나므로 **폐포가 설명한다**. 그 둘이 한 모듈에 있는 것이 요점이다 —
+  // 시각 칸은 씨앗을 지나고 날짜 칸은 지나지 않는다는 사실이 분류로 드러난다.
+  {
+    key: 'display/freshnessDisplay.ts#branchFreshnessTextOf',
+    kind: OTHER_AXIS,
+    why: '수집 갈래 한 줄 — 이름·판정 라벨과 **덮인 달력일**을 낸다. 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
+  {
+    key: 'display/freshnessDisplay.ts#suggestionsEmptyDisplayOf',
+    kind: OTHER_AXIS,
+    why: '빈 제안의 상태 축 — 상태 표의 문면과 덮인 달력일을 낸다(`noticeStatusDisplayOf` 와 같은 축)',
+  },
+  {
+    key: 'display/freshnessDisplay.ts#noticeBranchOf',
+    kind: OTHER_AXIS,
+    why: '응답에서 공고 갈래 한 줄을 고른다. 글자를 만들지 않는다',
+  },
+
   // ── 표 조회의 틀 ───────────────────────────────────────────────────────────
   {
     key: 'display/stateDisplay.ts#displayOf',

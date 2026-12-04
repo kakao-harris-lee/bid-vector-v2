@@ -100,15 +100,34 @@ function renderScreen() {
 
 const mocked = vi.mocked(queries);
 
+/** 제안 목록의 계산 시각(M17/17C) — 계약이 required 로 선언한 헤더라 모든 mock 이 싣는다. */
+const COMPUTED_AT = '2026-12-04T01:00:00Z';
+
+/**
+ * 수집 신선도(M17/17C) — 이 화면의 레일 미리보기가 같은 조립을 쓰므로 **읽기 하나가 더 돈다**.
+ * 기본은 신선: 이 파일이 재는 축은 체크리스트이고, 신선도 축은 `freshnessDisplay`·화면 B 가 잰다.
+ */
+const FRESHNESS: queries.DataFreshness = {
+  branches: [
+    { branch: 'NOTICE_LIST', coveredThrough: '2026-12-03', lastRunAt: '2026-12-04T00:30:00Z', verdict: 'FRESH' },
+  ],
+  notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
+  supportedBusinessDivisions: ['SERVICE', 'CONSTRUCTION'],
+  judgedQualificationAxes: ['QUAL_02_LICENSE'],
+  unjudgedQualificationAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'],
+  awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
+  mocked.readDataFreshness.mockResolvedValue(FRESHNESS);
   mocked.readProfile.mockResolvedValue(emptyProfile());
   mocked.listConstructionCapacities.mockResolvedValue([]);
   mocked.readStrategy.mockResolvedValue(emptyStrategy());
   mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
   // 레일의 미리보기(M14/14B) — 기본은 **감시 조건이 없는** 계정이다(절을 아직 안 채웠으므로).
-  mocked.listSuggestions.mockResolvedValue({ rows: [], total: 0, resultState: 'WATCH_NOT_CONFIGURED' });
+  mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'WATCH_NOT_CONFIGURED' });
 });
 
 afterEach(() => {
@@ -972,7 +991,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
   });
 
   it('제안을 받으면 그 줄이 압축 금액과 D-day 로 선다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [suggestion('SYN-PREVIEW-1', 420_000_000)],
       total: 1,
       resultState: 'MATCHED',
@@ -989,7 +1008,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
 
   /** 상한 밖은 **그 사실을 말한다** — 몇 장만 보이고 끝나면 운영자가 그것을 전수로 읽는다. */
   it('보이는 것보다 많으면 전체 수와 오늘의 공고로 가는 길을 준다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [1, 2, 3, 4].map((at) => suggestion(`SYN-PREVIEW-${at}`, 420_000_000)),
       total: 9,
       resultState: 'MATCHED',
@@ -1043,7 +1062,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
    * 3 장뿐이라 공시가 서지 않았고, 통과 50 건이 조용히 사라졌다.
    */
   it('받은 행이 곁다리 크기와 같아도 통과가 더 많으면 그 사실을 말한다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [1, 2, 3].map((at) => suggestion(`SYN-PREVIEW-${at}`, 420_000_000)),
       total: 50,
       resultState: 'MATCHED',
@@ -1059,7 +1078,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
 
   /** 받은 것이 통과 전부면 공시가 **없다** — 더 볼 것이 없는 자리에 길을 지어내지 않는다. */
   it('받은 행이 통과 전부면 공시가 없다 — 음성 대조', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [1, 2].map((at) => suggestion(`SYN-PREVIEW-${at}`, 420_000_000)),
       total: 2,
       resultState: 'MATCHED',
@@ -1072,7 +1091,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
   });
 
   it('비면 서버가 준 사유를 그대로 말한다 — 화면이 짐작하지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [], total: 0, resultState: 'NO_OPEN_NOTICES' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'NO_OPEN_NOTICES' });
     renderScreen();
 
     const empty = await screen.findByTestId('onboarding-preview-empty');
@@ -1081,7 +1100,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
   });
 
   it('금액이 없는 줄에는 압축 글자를 지어내지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [suggestion('SYN-PREVIEW-NOAMOUNT', null)],
       total: 1,
       resultState: 'MATCHED',

@@ -5,6 +5,7 @@ import {
   addBidCase,
   listBidCases,
   listSuggestions,
+  readDataFreshness,
   searchNotices,
   type BidCase,
   type NoticeSearchQuery,
@@ -16,6 +17,12 @@ import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { ToastHost, useToast } from '../components/Toast';
 import { isUnauthorized, SignedOutFace, WriteFailureFace } from '../components/WriteFailure';
+import {
+  branchFreshnessTextOf,
+  noticeBranchOf,
+  suggestionEvaluationTextOf,
+  suggestionsEmptyDisplayOf,
+} from '../display/freshnessDisplay';
 import {
   NOTICES_RESULT_STATE_DISPLAY,
   SUGGESTIONS_ORDER_TEXT,
@@ -456,6 +463,12 @@ export function TodayNoticesScreen() {
   const noticeRows = noticePages?.flatMap((page) => page.rows);
   const noticeSummary = noticePages?.[0];
   const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions, enabled: !searching });
+  /**
+   * 신선도(M17/17C) — **검색 중에도 읽는다**. 「지금 보는 목록이 언제 것인가」는 제안이든 검색
+   * 결과든 같은 사실이고, 수집이 멈춘 날 검색 결과 0 건을 「조건이 좁다」로 읽는 것이 이 slice 가
+   * 고치려는 자리다.
+   */
+  const freshness = useQuery({ queryKey: ['data-freshness'], queryFn: readDataFreshness });
   const cases = useQuery({ queryKey: bidCasesQueryKey(BID_KIND), queryFn: () => listBidCases(BID_KIND) });
 
   const add = useMutation({
@@ -545,6 +558,21 @@ export function TodayNoticesScreen() {
         title="오늘의 공고"
         summary={searching || suggestions.data === undefined ? undefined : watchSummaryTextOf(suggestions.data, now)}
       />
+
+      {/*
+        **「언제 것인가」 한 줄**(M17/17C · 리뷰 §7.4). 목록 **위**에 선다 — 아래 두면 0 건일 때
+        운영자가 빈 자리를 먼저 읽고 조건을 의심한다.
+
+        읽기가 아직 끝나지 않았거나 실패하면 **아무 줄도 그리지 않는다**: 「최신」도 「지연」도
+        지어낼 수 없고, 알 수 없는 것을 신선으로 보이는 쪽이 훨씬 나쁘다. 제안 평가 시각은
+        제안 목록이 있을 때만 — 그 값이 그 응답의 헤더다.
+      */}
+      {freshness.data === undefined ? null : (
+        <p data-testid="data-freshness" className="text-xs text-ink-soft">
+          {freshness.data.branches.map(branchFreshnessTextOf).join(' · ')}
+          {suggestions.data === undefined ? '' : ` · ${suggestionEvaluationTextOf(suggestions.data)}`}
+        </p>
+      )}
 
       {/* 시작하기로 가는 **진입 하나**(M7/7E-2b, D-7E2b-4) — 서버의 미완이 0 이면 뜨지 않는다. */}
       <OnboardingBanner />
@@ -680,7 +708,7 @@ export function TodayNoticesScreen() {
           {suggestions.data === undefined ? null : suggestions.data.rows.length === 0 ? (
             <EmptyFace
               testId="suggestions-empty"
-              display={displayOrUnknown(SUGGESTIONS_RESULT_STATE_DISPLAY, suggestions.data.resultState)}
+              display={suggestionsEmptyDisplayOf(suggestions.data.resultState, noticeBranchOf(freshness.data))}
               action={nextStepNode(SUGGESTIONS_NEXT_STEP[suggestions.data.resultState] ?? null, clearAll)}
             />
           ) : (

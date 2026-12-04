@@ -24,6 +24,7 @@ import * as caseDisplay from '../display/caseDisplay';
 import * as editSessionDisplay from '../display/editSessionDisplay';
 import * as featureNames from '../display/featureNames';
 import * as floorMargin from '../display/floorMargin';
+import * as freshnessDisplay from '../display/freshnessDisplay';
 import * as moneyDisplay from '../display/moneyDisplay';
 import * as myBidResultDisplay from '../display/myBidResultDisplay';
 import * as noticeDisplay from '../display/noticeDisplay';
@@ -180,6 +181,7 @@ const DISPLAY_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>
   'editSessionDisplay.ts': editSessionDisplay,
   'featureNames.ts': featureNames,
   'floorMargin.ts': floorMargin,
+  'freshnessDisplay.ts': freshnessDisplay,
   'moneyDisplay.ts': moneyDisplay,
   'myBidResultDisplay.ts': myBidResultDisplay,
   'noticeDisplay.ts': noticeDisplay,

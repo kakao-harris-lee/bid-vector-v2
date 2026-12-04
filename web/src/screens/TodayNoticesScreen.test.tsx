@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
+import { branchFreshnessTextOf, suggestionEvaluationTextOf } from '../display/freshnessDisplay';
 import { SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
@@ -81,11 +82,42 @@ function fillChip(chip: string, label: RegExp, value: string): void {
 
 const mocked = vi.mocked(queries);
 
+/**
+ * 제안 목록의 **계산 시각**(M17/17C) — 계약이 required 로 선언한 헤더라 모든 mock 이 싣는다.
+ * 값을 한 자리에 두는 이유는 신선도 한 줄의 단언이 이 값에서 유도되기 때문이다(손으로 두 번
+ * 적으면 한쪽만 고치는 날이 온다).
+ */
+const COMPUTED_AT = '2026-12-04T01:00:00Z';
+
+/** 수집이 어제까지 덮인 기본 상태 — 갈래 전수를 싣는다(화면은 자기 갈래만 읽는다). */
+const FRESHNESS: queries.DataFreshness = {
+  branches: [
+    {
+      branch: 'NOTICE_LIST',
+      coveredThrough: '2026-12-03',
+      lastRunAt: '2026-12-04T00:30:00Z',
+      verdict: 'FRESH',
+    },
+    {
+      branch: 'OPENING_RESULT_LIST',
+      coveredThrough: '2026-12-03',
+      lastRunAt: '2026-12-04T00:40:00Z',
+      verdict: 'FRESH',
+    },
+  ],
+  notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
+  supportedBusinessDivisions: ['SERVICE', 'CONSTRUCTION'],
+  judgedQualificationAxes: ['QUAL_02_LICENSE'],
+  unjudgedQualificationAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'],
+  awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
+};
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
   mocked.searchNotices.mockResolvedValue({ rows: [NOTICE], total: 1, resultState: 'MATCHED' });
-  mocked.listSuggestions.mockResolvedValue({ rows: [], total: 0, resultState: 'WATCH_NOT_CONFIGURED' });
+  mocked.readDataFreshness.mockResolvedValue(FRESHNESS);
+  mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'WATCH_NOT_CONFIGURED' });
   mocked.listBidCases.mockResolvedValue([]);
 });
 
@@ -110,7 +142,7 @@ describe('화면 B — 기본은 제안, 검색이 그 자리를 대신한다', 
   });
 
   it('검색하면 결과가 서고 제안 자리가 사라진다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
@@ -126,7 +158,7 @@ describe('화면 B — 기본은 제안, 검색이 그 자리를 대신한다', 
   });
 
   it('조건을 지우면 다시 제안으로 돌아온다 — 돌아갈 길이 있다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     await searchFor('SYN-7E1');
@@ -151,7 +183,7 @@ describe('화면 B — 기본은 제안, 검색이 그 자리를 대신한다', 
    */
   it('제안 카드의 차례가 응답의 차례와 같다', async () => {
     const second: queries.SuggestedNotice = { ...SUGGESTION, noticeNumber: 'SYN-LATER', deadlineAt: null };
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION, second], total: 2, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION, second], total: 2, resultState: 'MATCHED' });
     renderScreen();
 
     await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
@@ -165,7 +197,7 @@ describe('화면 B — 기본은 제안, 검색이 그 자리를 대신한다', 
    * 상한 초과분에 가는 길이 **없으므로**, 그 사실을 숨기면 운영자는 통과한 건을 다 본 줄 안다.
    */
   it('통과 전수가 받은 수보다 많으면 그 사실과 다음 걸음을 보인다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 9, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 9, resultState: 'MATCHED' });
     renderScreen();
 
     const line = await screen.findByTestId('suggestion-total');
@@ -178,7 +210,7 @@ describe('화면 B — 기본은 제안, 검색이 그 자리를 대신한다', 
   });
 
   it('통과 전수와 받은 수가 같으면 그 줄이 없다 — 늘 참인 문면을 두지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
@@ -692,7 +724,7 @@ describe('화면 B — 제안 목록', () => {
   });
 
   it('열린 공고가 없으면 걸음을 지어내지 않는다 — 운영자가 할 일이 없다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [], total: 0, resultState: 'NO_OPEN_NOTICES' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'NO_OPEN_NOTICES' });
     renderScreen();
 
     const empty = await screen.findByTestId('suggestions-empty');
@@ -702,7 +734,7 @@ describe('화면 B — 제안 목록', () => {
   });
 
   it('통과가 없으면 조건을 넓히러 가는 걸음을 준다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [], total: 0, resultState: 'NO_MATCH' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'NO_MATCH' });
     renderScreen();
 
     const empty = await screen.findByTestId('suggestions-empty');
@@ -710,7 +742,7 @@ describe('화면 B — 제안 목록', () => {
   });
 
   it('제안 카드에는 면허 판정과 아직 판정하지 않은 축이 함께 붙는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [
         {
           ...NOTICE,
@@ -736,7 +768,7 @@ describe('화면 B — 제안 목록', () => {
    * 전에는 「통과한 축」인지 「판정하지 않은 축」인지 알 수 없다(그 혼동이 이 축의 존재 이유다).
    */
   it('미판정 축 알약 줄이 자기 표제를 든다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [{ ...SUGGESTION, licenseVerdict: 'UNCERTAIN', licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' }],
       total: 1,
       resultState: 'MATCHED',
@@ -761,7 +793,7 @@ describe('화면 B — 제안 목록', () => {
    * 쓰는지**를 본다 — 카드가 자기 배지를 손으로 지으면 그 축이 조용히 빠진다.
    */
   it('제안 카드의 판정 배지를 누르면 그 사유가 펼쳐진다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [{ ...SUGGESTION, licenseVerdict: 'UNCERTAIN', licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' }],
       total: 1,
       resultState: 'MATCHED',
@@ -953,7 +985,7 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
 
   /** 제안 카드에서도 담긴다(§6.2 B 「같은 카드·같은 버튼」) — 검색 결과만의 능력이 아니다. */
   it('제안 카드에서도 담긴다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     mocked.addBidCase.mockResolvedValue({
       caseId: 7,
       noticeNumber: SUGGESTION.noticeNumber,
@@ -1006,7 +1038,7 @@ function soonNotice(days: number): queries.SuggestedNotice {
  */
 describe('화면 B — 머리 요약 (M14/14B)', () => {
   it('기본 상태의 요약이 「감시 조건 통과」와 서버의 전체 건수를 말한다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
@@ -1018,7 +1050,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
   });
 
   it('상한 초과가 없으면 곧 마감인 수를 함께 말한다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [soonNotice(2), soonNotice(3), { ...SUGGESTION, noticeNumber: 'SYN-FAR' }],
       total: 3,
       resultState: 'MATCHED',
@@ -1044,7 +1076,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
     ['경계 다음 날은 빠진다', 8, false],
     ['어제 마감(거울상)은 빠진다', -1, false],
   ])('%s', async (_label, days, counted) => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [soonNotice(days)],
       total: 1,
       resultState: 'MATCHED',
@@ -1064,7 +1096,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
    * 느슨해지는 변이가 초록이었다. 한 건만 더 통과해도 분자를 말하지 않는다.
    */
   it('통과가 받은 행보다 한 건만 많아도 분자를 말하지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [soonNotice(2)],
       total: 2,
       resultState: 'MATCHED',
@@ -1082,7 +1114,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
    * 전체다 — 둘을 한 문장에 걸면 화면이 세지 않은 것을 센 척한다.
    */
   it('상한을 넘으면 곧 마감 수를 말하지 않는다 — 세지 않은 것을 센 척하지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [soonNotice(2)], total: 9, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [soonNotice(2)], total: 9, resultState: 'MATCHED' });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
@@ -1093,7 +1125,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
   /** 머리 요약은 기존 상한 초과 공시를 **대신하지 않는다**(계약 14B 행 · M13 잔여 ⓐ). */
   it('상한 초과 공시가 머리 요약과 함께 선다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 9, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 9, resultState: 'MATCHED' });
     renderScreen();
 
     await screen.findByTestId('home-header-summary');
@@ -1105,7 +1137,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
   /** 검색 중에는 요약이 **제안 수를 말하지 않는다** — 그 자리의 답은 결과 건수다. */
   it('검색 중에는 제안 요약이 서지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
 
     await screen.findByTestId('home-header-summary');
@@ -1132,7 +1164,7 @@ describe('화면 B — 정렬 표시 (M14/14B)', () => {
    * 최신순」으로 바꿔도 초록이다 — 서버가 주는 차례와 **어긋난 말**이 그대로 선다.
    */
   it('제안 목록이 서면 그 차례를 말한다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     const order = await screen.findByTestId('suggestion-order');
@@ -1144,7 +1176,7 @@ describe('화면 B — 정렬 표시 (M14/14B)', () => {
 
   /** **고르는 자리를 그리지 않는다** — 고를 수 있는 것이 없는 컨트롤은 가짜 affordance 다. */
   it('정렬 표시에 컨트롤이 없다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     const order = await screen.findByTestId('suggestion-order');
@@ -1174,7 +1206,7 @@ describe('화면 B — 「전체」 칩 (M14/14B)', () => {
   });
 
   it('조건이 서면 눌린 얼굴이 풀리고, 누르면 조건이 전부 지워진다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     await searchFor('SYN-7E1');
@@ -1219,7 +1251,7 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
 
   /** 제안 카드의 그 자리는 **서버가 준 판정**이다 — 같은 자리가 두 사실을 가른다. */
   it('제안 카드의 자격 자리는 서버의 면허 판정이다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     const card = await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
@@ -1324,5 +1356,101 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
     expect(within(card).getByTestId('notice-amount-compact-label').textContent).toBe('기초');
+  });
+});
+
+/**
+ * **「지금 보는 목록이 언제 것인가」**(M17/17C · 리뷰 §7.4) — 수집 신선도가 목록 위에 서고,
+ * 제안이 빌 때 그 뜻을 가른다.
+ *
+ * 문면을 test 가 다시 적지 않는다 — 표시층 함수의 산출과 맞댄다(사본을 두면 한쪽만 고치는 날이
+ * 온다). 가르는 **축**은 값으로 옮긴다(판정을 바꿔 문면이 달라지는지 본다).
+ */
+describe('화면 B — 수집 신선도 (M17/17C)', () => {
+  it('목록 위에 갈래별 덮인 날짜와 제안 평가 시각이 선다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('data-freshness');
+
+    expect(line.textContent).toBe(
+      `${FRESHNESS.branches.map(branchFreshnessTextOf).join(' · ')} · ${suggestionEvaluationTextOf({ computedAt: COMPUTED_AT })}`,
+    );
+  });
+
+  /** 읽기가 실패하면 **아무 줄도 없다** — 「최신」도 「지연」도 지어내지 않는다. */
+  it('신선도 읽기가 실패하면 줄을 그리지 않는다', async () => {
+    mocked.readDataFreshness.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    await screen.findByTestId('suggestions-empty');
+
+    expect(screen.queryByTestId('data-freshness')).toBeNull();
+  });
+
+  /**
+   * **같은 `NO_OPEN_NOTICES` 가 두 뜻으로 갈린다.** 수집이 한 번도 돌지 않았으면 「조건이 좁은
+   * 것이 아니다」라고 말하고, 그 자리에 가짜 걸음을 두지 않는다.
+   */
+  it('수집 전이면 열린 공고 없음을 수집 전으로 읽는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [],
+      total: 0,
+      resultState: 'NO_OPEN_NOTICES',
+    });
+    mocked.readDataFreshness.mockResolvedValue({
+      ...FRESHNESS,
+      branches: FRESHNESS.branches.map((branch) =>
+        branch.branch === 'NOTICE_LIST'
+          ? { branch: 'NOTICE_LIST' as const, coveredThrough: null, lastRunAt: null, verdict: 'NEVER_COLLECTED' as const }
+          : branch,
+      ),
+    });
+    renderScreen();
+
+    const empty = await screen.findByTestId('suggestions-empty');
+
+    expect(empty.textContent).toContain('아직 공고가 수집되지 않았습니다');
+    expect(empty.textContent).not.toContain('입찰 가능한 열린 공고가 없습니다');
+    expect(within(empty).queryAllByRole('link'), '수집을 기다리는 자리에 가짜 걸음을 두었다').toStrictEqual([]);
+  });
+
+  /** 지연이면 **덮인 날짜를 사유에 싣는다** — 운영자가 「언제까지의 목록인가」를 그 자리에서 읽는다. */
+  it('지연이면 열린 공고 없음에 마지막 덮인 날짜를 싣는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [],
+      total: 0,
+      resultState: 'NO_OPEN_NOTICES',
+    });
+    mocked.readDataFreshness.mockResolvedValue({
+      ...FRESHNESS,
+      branches: FRESHNESS.branches.map((branch) =>
+        branch.branch === 'NOTICE_LIST'
+          ? { ...branch, coveredThrough: '2026-11-30', verdict: 'STALE' as const }
+          : branch,
+      ),
+    });
+    renderScreen();
+
+    const empty = await screen.findByTestId('suggestions-empty');
+
+    expect(empty.textContent).toContain('아직 받지 못한 공고가 있을 수 있습니다');
+    expect(empty.textContent).toContain('2026-11-30');
+  });
+
+  /** 신선하면 **앞 판의 문면 그대로**다 — 이 slice 가 그 자리를 바꾸지 않았다는 음성 대조다. */
+  it('신선하면 열린 공고 없음의 문면이 그대로다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [],
+      total: 0,
+      resultState: 'NO_OPEN_NOTICES',
+    });
+    renderScreen();
+
+    const empty = await screen.findByTestId('suggestions-empty');
+
+    expect(empty.textContent).toContain('입찰 가능한 열린 공고가 없습니다');
   });
 });
