@@ -61,7 +61,7 @@ private fun restoredEvaluationDetailFieldsOf(snapshot: EvaluationSnapshot): Eval
         verdict = axes.verdict?.name,
         verdictReasonCodes = axes.verdictReasons.map { it.name },
         // 표시 어휘로 옮기는 자리는 **살아 있는 경로와 같은 함수**다(저장은 도메인 이름을 얼린다).
-        dropStage = axes.dropStage?.let(::stageCode),
+        dropStage = axes.dropStage?.name,
         dropReasonCode = axes.dropReason?.name,
         noticeStatus = snapshot.noticeStatus.name,
         failedWatchRuleIds = axes.failedWatchRules.map { it.name },

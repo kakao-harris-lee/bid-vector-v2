@@ -52,6 +52,26 @@ enum class SnapshotVerdictReason {
 }
 
 /** 어디서 멈췄는가의 **사유** — [EvaluationDropReason] 열하나. 단계는 [EvaluationStage] 가 든다. */
+/**
+ * 탈락 **단계** — 도메인은 sealed 타입이고 저장소는 열거를 적는다.
+ *
+ * **낱말이 wire 와 같다.** 응답은 이미 `NOTICE_LIFECYCLE` 꼴로 단계를 싣고 있었는데(`stageCode`),
+ * 처음 판의 저장소는 도메인 타입 이름(`NoticeLifecycle`)을 적었다 — 같은 사실에 **세 번째 어휘**가
+ * 생기고 복원 쪽에 꼴 변환이 하나 더 필요했다. 어휘를 하나로 맞춘다(D-17D-22 와 같은 처방).
+ *
+ * 단계가 늘면 아래 사상의 소진 `when` 이 **컴파일을 멈춘다** — 그것이 이 축의 회귀 방어이고,
+ * 반사(reflection)로 하위 타입을 훑는 test 보다 이른 자리에서 막는다.
+ */
+enum class SnapshotDropStage {
+    NOTICE_LIFECYCLE,
+    WATCH_GATE,
+    LICENSE_GATE,
+    THRESHOLD_CONFIGURATION,
+    ANALYSIS_BUDGET,
+    ML_AVAILABILITY,
+    SCORE_THRESHOLD,
+}
+
 enum class SnapshotDropReason {
     NOTICE_NOT_BIDDABLE,
     WATCH_GATE_NOT_CONFIGURED,

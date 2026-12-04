@@ -18,10 +18,10 @@ import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Rate
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.EvaluationSnapshot
-import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotDropReason
+import bidvector.workflow.evaluation.SnapshotDropStage
 import bidvector.workflow.evaluation.SnapshotEvaluationAxes
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
 import bidvector.workflow.evaluation.SnapshotFloorRateAxes
@@ -152,7 +152,7 @@ internal fun notReachedSnapshot(
                 outcome = SnapshotOutcome.NOT_REACHED,
                 verdict = null,
                 verdictReasons = emptyList(),
-                dropStage = EvaluationStage.WatchGate,
+                dropStage = SnapshotDropStage.WATCH_GATE,
                 dropReason = SnapshotDropReason.WATCH_GATE_REJECTED,
                 failedWatchRules = listOf(SnapshotWatchRule.FOCUS_REGION, SnapshotWatchRule.MIN_BUDGET),
                 watchUndeterminable = null,

@@ -18,6 +18,7 @@ import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotDropReason
+import bidvector.workflow.evaluation.SnapshotDropStage
 import bidvector.workflow.evaluation.SnapshotEvaluationAxes
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
 import bidvector.workflow.evaluation.SnapshotFloorRateAxes
@@ -72,7 +73,7 @@ private fun ResultSet.readEvaluationAxes(): SnapshotEvaluationAxes =
         outcome = SnapshotOutcome.valueOf(getString("outcome")),
         verdict = getString("verdict")?.let(SnapshotVerdict::valueOf),
         verdictReasons = textArray("verdict_reasons").orEmpty().map(SnapshotVerdictReason::valueOf),
-        dropStage = getString("drop_stage")?.let(EvaluationStageCodec::decode),
+        dropStage = getString("drop_stage")?.let(SnapshotDropStage::valueOf),
         dropReason = getString("drop_reason")?.let(SnapshotDropReason::valueOf),
         failedWatchRules = textArray("failed_watch_rules").orEmpty().map(SnapshotWatchRule::valueOf),
         watchUndeterminable = getString("watch_undeterminable")?.let(SnapshotWatchUndeterminable::valueOf),

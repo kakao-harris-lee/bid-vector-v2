@@ -3,7 +3,6 @@ package bidvector.adapters.evaluationsnapshot
 import bidvector.qualification.LicenseValidity
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.RequirementGroupId
-import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 
 /**
@@ -161,32 +160,3 @@ internal object InboxOutcomeCodec {
         }
 }
 
-/**
- * 탈락 **단계** — [EvaluationStage] 는 sealed 라 `name`·`valueOf` 가 없다. 어휘는 그 갈래의
- * **이름 그대로**다(V32 의 어휘 표기 규칙) — 표시 어휘(`NOTICE_LIFECYCLE`)로 옮기는 것은 `app` 의
- * 일이고, 저장소가 그 변환을 하면 셋째 어휘가 생긴다.
- */
-internal object EvaluationStageCodec {
-    fun encode(stage: EvaluationStage): String =
-        when (stage) {
-            EvaluationStage.NoticeLifecycle -> "NoticeLifecycle"
-            EvaluationStage.WatchGate -> "WatchGate"
-            EvaluationStage.LicenseGate -> "LicenseGate"
-            EvaluationStage.ThresholdConfiguration -> "ThresholdConfiguration"
-            EvaluationStage.AnalysisBudget -> "AnalysisBudget"
-            EvaluationStage.MlAvailability -> "MlAvailability"
-            EvaluationStage.ScoreThreshold -> "ScoreThreshold"
-        }
-
-    fun decode(label: String): EvaluationStage =
-        when (label) {
-            "NoticeLifecycle" -> EvaluationStage.NoticeLifecycle
-            "WatchGate" -> EvaluationStage.WatchGate
-            "LicenseGate" -> EvaluationStage.LicenseGate
-            "ThresholdConfiguration" -> EvaluationStage.ThresholdConfiguration
-            "AnalysisBudget" -> EvaluationStage.AnalysisBudget
-            "MlAvailability" -> EvaluationStage.MlAvailability
-            "ScoreThreshold" -> EvaluationStage.ScoreThreshold
-            else -> error("evaluation_snapshot 의 탈락 단계 어휘가 아니다: $label")
-        }
-}

@@ -81,3 +81,17 @@ internal fun snapshotDropReasonOf(reason: EvaluationDropReason): SnapshotDropRea
         is EvaluationDropReason.BelowMinimumMatchScore -> SnapshotDropReason.BELOW_MINIMUM_MATCH_SCORE
         is EvaluationDropReason.BelowMinimumProbabilityScore -> SnapshotDropReason.BELOW_MINIMUM_PROBABILITY_SCORE
     }
+
+/**
+ * 탈락 단계 → 저장 어휘. 단계를 더하면 여기서 컴파일이 멈춘다(이 축의 유일한 사상 자리다).
+ */
+fun snapshotDropStageOf(stage: EvaluationStage): SnapshotDropStage =
+    when (stage) {
+        EvaluationStage.NoticeLifecycle -> SnapshotDropStage.NOTICE_LIFECYCLE
+        EvaluationStage.WatchGate -> SnapshotDropStage.WATCH_GATE
+        EvaluationStage.LicenseGate -> SnapshotDropStage.LICENSE_GATE
+        EvaluationStage.ThresholdConfiguration -> SnapshotDropStage.THRESHOLD_CONFIGURATION
+        EvaluationStage.AnalysisBudget -> SnapshotDropStage.ANALYSIS_BUDGET
+        EvaluationStage.MlAvailability -> SnapshotDropStage.ML_AVAILABILITY
+        EvaluationStage.ScoreThreshold -> SnapshotDropStage.SCORE_THRESHOLD
+    }

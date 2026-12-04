@@ -71,10 +71,11 @@ CREATE TABLE evaluation_snapshot (
     -- 잡는다 — V31 의 처방). 그 등식을 `EvaluationSnapshotVocabularyTest` 가 열거 전수를 **실제로
     -- 저장해** 잰다.
     -- =========================================================================
-    -- **어휘 표기 규칙**: 열은 도메인 열거의 `name` 을 그대로 적는다(그래서 `drop_stage` 가
-    -- PascalCase 다 — 표시 어휘로 옮기는 것은 `app` 의 일이고 저장소가 그 변환을 하면 셋째
-    -- 어휘가 생긴다). 예외는 하나다: **같은 열거를 이미 적는 표가 있으면 그 표를 따른다**
-    -- (`ml_unavailable_reason` ← V31).
+    -- **어휘 표기 규칙**: 열은 **스냅샷 타입이 든 열거의 `name`** 을 그대로 적는다. 도메인이
+    -- sealed 타입인 축(`drop_stage`)도 열거로 옮겨 적는다 — 처음 판은 도메인 타입 이름
+    -- (`NoticeLifecycle`)을 적었고, 응답이 이미 `NOTICE_LIFECYCLE` 을 싣고 있었으므로 같은 사실에
+    -- **세 번째 어휘**가 생겼다(복원 쪽에 꼴 변환이 하나 더 필요했다). 예외는 하나다: **같은
+    -- 열거를 이미 적는 표가 있으면 그 표를 따른다**(`ml_unavailable_reason` ← V31).
     outcome TEXT NOT NULL CHECK (outcome IN ('REACHED', 'NOT_REACHED')),
     verdict TEXT CHECK (verdict IN ('BID_NOW', 'REVIEW', 'SKIP')),
     verdict_reasons TEXT[] NOT NULL CHECK (
@@ -90,13 +91,13 @@ CREATE TABLE evaluation_snapshot (
 
     drop_stage TEXT CHECK (
         drop_stage IN (
-            'NoticeLifecycle',
-            'WatchGate',
-            'LicenseGate',
-            'ThresholdConfiguration',
-            'AnalysisBudget',
-            'MlAvailability',
-            'ScoreThreshold'
+            'NOTICE_LIFECYCLE',
+            'WATCH_GATE',
+            'LICENSE_GATE',
+            'THRESHOLD_CONFIGURATION',
+            'ANALYSIS_BUDGET',
+            'ML_AVAILABILITY',
+            'SCORE_THRESHOLD'
         )
     ),
     drop_reason TEXT CHECK (

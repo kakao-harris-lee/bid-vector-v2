@@ -52,8 +52,7 @@ class BidPriceRequestResponseTest {
         judgement: bidvector.qualification.LicenseJudgement,
         ml: MlAnalysisOutcome,
         currentActiveBids: Int,
-    ): BidPriceRequestRun =
-        preparedBidPriceRun(notice, judgement, clock, TEST_BID_ACCOUNT, currentActiveBids, ml)
+    ): BidPriceRequestRun = preparedBidPriceRun(notice, judgement, clock, TEST_BID_ACCOUNT, currentActiveBids, ml)
 
     @Test
     fun `가격 세 축은 값이 아니라 상태와 사유로 답한다 — 값 필드가 없다`() {

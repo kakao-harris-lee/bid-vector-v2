@@ -1,8 +1,8 @@
 package bidvector.adapters.evaluationsnapshot
 
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotDropReason
+import bidvector.workflow.evaluation.SnapshotDropStage
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
 import bidvector.workflow.evaluation.SnapshotLicenseVerdict
 import bidvector.workflow.evaluation.SnapshotMlState
@@ -40,17 +40,17 @@ class EvaluationSnapshotVocabularyTest : PersistenceTestSupport() {
     }
 
     /**
-     * 사다리 단계는 **열거가 아니라 sealed 타입**이라 `entries` 가 없다. 기댓값을 손으로 적지 않고
-     * `sealedSubclasses` 에서 뽑는다(`OpenApiBidPriceVocabularyTest` 와 같은 관용구) — 단계를 더하면
-     * 투영의 소진 `when` 이 멈추고, 어휘를 갱신하지 않으면 이 등식이 붉는다.
+     * 사다리 단계의 도메인 타입은 sealed 지만 **저장 어휘는 열거**다([SnapshotDropStage]) — 그래서
+     * 이 등식도 다른 열한 축과 같은 모양이고 반사(reflection)를 쓰지 않는다.
      *
-     * 낱말은 `simpleName` 이다 — 그것이 V32 의 어휘 규칙(「도메인 이름을 그대로 적는다」)이다.
+     * 처음 판은 `sealedSubclasses` 로 하위 타입을 훑었다. 그 길은 `kotlin-reflect` 를 adapters 의
+     * test classpath 에 들여야 했고(`-Werror` 가 경고를 실패로 올렸다), 더 중요하게는 **저장 어휘가
+     * 도메인 타입 이름이라는 설계**를 전제했다 — 그 전제를 바꿨으므로 이 자리도 바뀐다. 단계가 늘
+     * 때 막는 것은 이 test 가 아니라 투영의 **소진 `when`** 이다(더 이른 자리다).
      */
     @Test
-    fun `사다리 단계 어휘가 sealed 하위 타입 전수와 같다`() {
-        val subtypes = EvaluationStage::class.sealedSubclasses
-        subtypes.isEmpty() shouldBe false
-        vocabularyOf("drop_stage") shouldContainExactlyInAnyOrder subtypes.map { it.simpleName.orEmpty() }
+    fun `사다리 단계 어휘가 저장 열거 전수와 같다`() {
+        vocabularyOf("drop_stage") shouldContainExactlyInAnyOrder SnapshotDropStage.entries.map { it.name }
     }
 
     /**

@@ -59,7 +59,7 @@ data class SnapshotEvaluationAxes(
     val outcome: SnapshotOutcome,
     val verdict: SnapshotVerdict?,
     val verdictReasons: List<SnapshotVerdictReason>,
-    val dropStage: EvaluationStage?,
+    val dropStage: SnapshotDropStage?,
     val dropReason: SnapshotDropReason?,
     val failedWatchRules: List<SnapshotWatchRule>,
     val watchUndeterminable: SnapshotWatchUndeterminable?,
@@ -212,7 +212,7 @@ private fun snapshotEvaluationAxesOf(evaluation: CandidateEvaluation): SnapshotE
         outcome = snapshotOutcomeOf(evaluation),
         verdict = snapshotVerdictOf(evaluation),
         verdictReasons = snapshotVerdictReasonsOf(evaluation),
-        dropStage = notReached?.stage,
+        dropStage = notReached?.stage?.let(::snapshotDropStageOf),
         dropReason = reason?.let(::snapshotDropReasonOf),
         failedWatchRules = reason?.let(::snapshotFailedWatchRulesOf).orEmpty(),
         watchUndeterminable =

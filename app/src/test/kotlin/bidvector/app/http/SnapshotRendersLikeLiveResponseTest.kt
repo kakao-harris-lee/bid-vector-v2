@@ -12,15 +12,18 @@ import bidvector.qualification.RequirementGroupId
 import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
+import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
+import bidvector.workflow.evaluation.SnapshotDropStage
 import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
+import bidvector.workflow.evaluation.snapshotDropStageOf
 import bidvector.workflow.evaluation.snapshotMlUnavailableReasonOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
+import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
-import java.time.Instant
 
 /**
  * **얼린 평가가 응답 전수를 복원한다**(M17/17D ①, 계약 D-17D-3) — 이 slice 의 피복 게이트다.
@@ -133,6 +136,26 @@ class SnapshotRendersLikeLiveResponseTest {
             withClue(reason.toString()) {
                 mlUnavailableReasonCode(reason) shouldBe snapshotMlUnavailableReasonOf(reason).name
             }
+        }
+    }
+
+    /**
+     * **탈락 단계의 표시 어휘와 얼린 어휘가 전수에서 같다.** 복원 쪽은 얼린 열거의 `name` 을 그대로
+     * 싣고 살아 있는 쪽은 `stageCode` 를 지난다 — 둘이 갈리면 같은 탈락이 방문마다 다른 단계를
+     * 말한다. 위 전수 등식은 `LICENSE_GATE` 갈래 하나만 지나므로 나머지 여섯은 이 자리가 잰다.
+     *
+     * 기댓값을 손으로 적지 않는다 — sealed 하위 타입 전수에서 뽑고, 단계가 늘면 투영의 소진
+     * `when` 이 먼저 멈춘다.
+     */
+    @Test
+    fun `탈락 단계의 표시 어휘와 얼린 어휘가 전수에서 같다`() {
+        val stages = EvaluationStage::class.sealedSubclasses.mapNotNull { it.objectInstance }
+
+        withClue("sealed 하위 타입을 하나도 못 뽑았다 — 등식이 공허하다") {
+            stages.size shouldBe SnapshotDropStage.entries.size
+        }
+        stages.forEach { stage ->
+            withClue(stage.toString()) { stageCode(stage) shouldBe snapshotDropStageOf(stage).name }
         }
     }
 

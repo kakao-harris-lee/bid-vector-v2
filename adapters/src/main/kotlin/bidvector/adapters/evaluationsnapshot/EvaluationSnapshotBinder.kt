@@ -67,7 +67,7 @@ internal class EvaluationSnapshotBinder(
         columns.text(axes.outcome.name)
         columns.nullableText(axes.verdict?.name)
         columns.textArray(axes.verdictReasons.map { it.name })
-        columns.nullableText(axes.dropStage?.let(EvaluationStageCodec::encode))
+        columns.nullableText(axes.dropStage?.name)
         columns.nullableText(axes.dropReason?.name)
         columns.textArray(axes.failedWatchRules.map { it.name })
         columns.nullableText(axes.watchUndeterminable?.name)

@@ -274,13 +274,6 @@ val BID_PRICE_GROUP_PROPERTY_NAMES: Set<String> =
     setOf("evaluation", "notification", "qualification", "baseAmount", "floorRate", "priceAxes", "snapshot")
 
 /**
- * 평가 한 번을 **준비된 실행**까지 조립한다 — 이 묶음(포트 아홉 · `Prepared` 꺼내기)을 test 마다
- * 적으면 포트가 하나 늘 때 모든 자리를 고쳐야 하고, 고치지 않은 자리는 **옛 조립으로 초록**이다.
- *
- * 기본값은 「이 축을 재지 않는다」는 뜻이다: ML 은 미가용(점수 미제공), 알림함·스냅샷은 메모리
- * 이중체. 재려는 축만 인자로 바꾼다.
- */
-/**
  * 평가 팩토리를 **한 자리에서** 조립한다 — 포트 아홉을 test 마다 적으면 포트가 하나 늘 때 모든
  * 자리를 고쳐야 하고, 고치지 않은 자리는 **옛 조립으로 초록**이다(그 자리는 새 포트가 하는 일을
  * 영영 보지 않는다).

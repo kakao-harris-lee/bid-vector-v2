@@ -1,8 +1,8 @@
 package bidvector.adapters.bidding
 
 import bidvector.bidding.BidAmountOrigin
-import bidvector.bidding.BidCommand
 import bidvector.bidding.BidCaseId
+import bidvector.bidding.BidCommand
 import bidvector.bidding.BidKind
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Currency
@@ -85,7 +85,10 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
         val mine = account("worksheet-$suffix")
         val key = notice("ws-$suffix")
         seedNotice(key, deadline = now.plusSeconds(86_400))
-        return mine to workflow().open(mine, key, BidKind.REAL).view.case.id
+        return mine to
+            workflow()
+                .open(mine, key, BidKind.REAL)
+                .view.case.id
     }
 
     /** 담고 적은 **뒤**가 출발선인 test 둘의 공통 걸음 — 되읽기가 읽을 것을 만든다. */
