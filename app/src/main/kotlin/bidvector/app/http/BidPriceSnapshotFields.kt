@@ -77,6 +77,9 @@ internal fun evaluationSnapshotOfRun(
     evaluationSnapshotOf(
         evaluation = evaluation,
         noticeStatus = run.notice.status,
+        // 포트가 공고와 **같은 읽기에서** 낸 판 번호다(vr r1 F-7) — 둘째 조회로 집으면 그 사이의
+        // 개정이 평가가 본 판과 다른 수를 얼린다.
+        noticeRevisionNumber = run.noticeRevisionNumber,
         baseAmount = run.notice.baseAmount,
         floorRate = run.notice.floorRate,
         floorTrust = trustPublishedFloorRate(run.notice.floorRate, run.floorTrustPolicy),

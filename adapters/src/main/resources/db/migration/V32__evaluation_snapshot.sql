@@ -54,6 +54,13 @@ CREATE TABLE evaluation_snapshot (
         notice_status IN ('Open', 'Renoticed', 'Closed', 'Awarded', 'Failed', 'Cancelled')
     ),
 
+    -- **그때 그 공고의 판 번호**(계약 D-17D-1 「공고 **판 번호**와 **상태**는 값으로 얼린다」 ·
+    -- vr r1 F-7). 키의 차수(`notice_round`)와 다른 축이다 — 차수는 재공고의 번호이고 이 수는 그
+    -- 행이 몇 번 고쳐졌는가다(V1 `notice.revision` · V21 `bid_draft.snapshot_revision` 과 같은 축).
+    -- 평가가 공고를 읽은 **그 읽기**가 낸 수다: 둘째 조회로 집으면 그 사이의 개정이 평가가 본 판과
+    -- 다른 수를 얼린다.
+    notice_revision_number BIGINT NOT NULL CHECK (notice_revision_number >= 1),
+
     -- 그때의 전략 판과 투찰 여력. 상한은 평가가 이미 존재를 보장한 값이다.
     strategy_revision INT NOT NULL CHECK (strategy_revision >= 0),
     current_active_bids INT NOT NULL CHECK (current_active_bids >= 0),
@@ -430,6 +437,7 @@ GRANT INSERT (
     correlation_id,
     evaluated_at,
     notice_status,
+    notice_revision_number,
     strategy_revision,
     current_active_bids,
     max_active_bids,

@@ -41,6 +41,7 @@ import bidvector.workflow.evaluation.LicenseJudgementPort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.MlAnalysisPort
 import bidvector.workflow.evaluation.NoticeByIdPort
+import bidvector.workflow.evaluation.NoticeEdition
 import bidvector.workflow.evaluation.WatchSubjectOutcome
 import bidvector.workflow.evaluation.WatchSubjectPort
 import bidvector.workflow.event.CorrelationId
@@ -165,16 +166,25 @@ fun bidPriceStrategy(
     }
 }
 
-/** 공고를 식별자로 내는 이중체 — 호출 계수를 센다(요청당 상한 측정). */
+/**
+ * 공고를 식별자로 내는 이중체 — 호출 계수를 센다(요청당 상한 측정).
+ *
+ * 판 번호는 **공고마다 다른 수**를 낸다(vr r1 F-7) — 전부 같은 수로 두면 「얼린 판 == 읽은 판」이
+ * 상수 하나로 성립해 그 이음매가 끊겨도 초록이다. 등재 순서로 **2 부터** 올린다(1 은 「어딘가의
+ * 기본값을 그대로 썼다」와 구별되지 않는다).
+ */
 class FakeNoticeByIdPort(
     private val notices: Map<NoticeId, Notice> = emptyMap(),
 ) : NoticeByIdPort {
+    private val editions: Map<NoticeId, NoticeEdition> =
+        notices.entries.mapIndexed { index, entry -> entry.key to NoticeEdition(entry.value, index + 2L) }.toMap()
+
     var callCount: Int = 0
         private set
 
-    override fun find(id: NoticeId): Notice? {
+    override fun find(id: NoticeId): NoticeEdition? {
         callCount += 1
-        return notices[id]
+        return editions[id]
     }
 }
 
@@ -186,7 +196,12 @@ class MutableNoticeByIdPort : NoticeByIdPort {
     @Volatile
     var notice: Notice? = null
 
-    override fun find(id: NoticeId): Notice? = notice?.takeIf { it.id == id }
+    /** 판 번호도 움직일 수 있다 — 기본값은 1 이 아니라 **3** 이다(상수 1 은 기본값과 구별되지 않는다). */
+    @Volatile
+    var revisionNumber: Long = 3L
+
+    override fun find(id: NoticeId): NoticeEdition? =
+        notice?.takeIf { it.id == id }?.let { NoticeEdition(it, revisionNumber) }
 }
 
 /** 같은 목적의 자격 판정 이중체 — 기본값은 통과 판정이다. */

@@ -187,6 +187,31 @@ class SnapshotRendersLikeLiveResponseTest {
     }
 
     /**
+     * **얼린 공고 판 번호가 평가가 읽은 판이다**(vr r1 F-7). 이 칸은 **wire 에 닿지 않으므로** 복원
+     * 등식이 지나가지 못한다 — 등식은 스냅샷에서 읽어 스냅샷으로 되돌리니 출처가 틀려도 선다.
+     * 그래서 이 자리가 이음매의 유일한 증인이다: 포트가 공고와 **같은 읽기에서** 낸 수와 적힌 칸이
+     * 같아야 한다. 이중체는 등재 순서로 `2` 부터 내므로 어딘가에 박힌 `1` 과 구별된다.
+     */
+    @Test
+    fun `얼린 공고 판 번호가 포트가 낸 판과 같다`() {
+        val run = runFor(bidPriceNotice(), licenseJudgementFixture(), InMemoryEvaluationSnapshotStore())
+        val evaluation = runBlocking { run.evaluate() }
+        val snapshot =
+            evaluationSnapshotOfRun(
+                run = run,
+                evaluation = evaluation,
+                currentActiveBids = 0,
+                inbox = NotificationInboxOutcome.Created,
+                evaluatedAt = clock.now(),
+            )
+
+        withClue("묶음이 든 판 번호가 포트가 낸 수가 아니다") { run.noticeRevisionNumber shouldBe 2L }
+        withClue("얼린 칸이 묶음이 든 판과 다르다") {
+            snapshot.noticeRevisionNumber shouldBe run.noticeRevisionNumber
+        }
+    }
+
+    /**
      * 적재가 실패한 요청 — **평가 응답은 그대로 나가고** 그 사실이 두 칸으로 실린다. 등식 축이
      * 아니라 **거동 축**이다(복원할 것이 없으므로 비교 대상이 없다).
      */

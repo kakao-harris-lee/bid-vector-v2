@@ -58,6 +58,7 @@ internal class EvaluationSnapshotBinder(
         columns.text(snapshot.correlationId.value)
         columns.instant(snapshot.evaluatedAt)
         columns.text(snapshot.noticeStatus.name)
+        columns.long(snapshot.noticeRevisionNumber)
         columns.int(snapshot.strategyRevision)
         columns.int(snapshot.currentActiveBids)
         columns.int(snapshot.maxActiveBids)

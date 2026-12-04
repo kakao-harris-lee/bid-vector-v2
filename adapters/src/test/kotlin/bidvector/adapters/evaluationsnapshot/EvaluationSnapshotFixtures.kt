@@ -62,6 +62,8 @@ internal fun reachedSnapshot(
         correlationId = CorrelationId(correlationId),
         evaluatedAt = evaluatedAt,
         noticeStatus = NoticeStatus.Open,
+        // 판 번호는 **극마다 다른 수**다 — 두 극이 같은 수면 바인드·읽기가 그 칸을 서로 바꿔도 초록이다.
+        noticeRevisionNumber = 12L,
         strategyRevision = 7,
         ladderPolicyVersion =
             PolicyVersion(
@@ -156,6 +158,7 @@ internal fun notReachedSnapshot(
         correlationId = CorrelationId(correlationId),
         evaluatedAt = evaluatedAt,
         noticeStatus = NoticeStatus.Closed,
+        noticeRevisionNumber = 1L,
         strategyRevision = 0,
         ladderPolicyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial-ladder"),
         currentActiveBids = 0,

@@ -14,5 +14,6 @@ import bidvector.workflow.evaluation.NoticeByIdPort
 class SingleNoticeQuery(
     private val notices: NoticeByIdPort,
 ) {
-    fun find(id: NoticeId): Notice? = notices.find(id)
+    /** 단건 조회는 **공고만** 쓴다 — 판 번호는 얼리는 자리(스냅샷)의 축이고 응답 스키마는 그대로다. */
+    fun find(id: NoticeId): Notice? = notices.find(id)?.notice
 }

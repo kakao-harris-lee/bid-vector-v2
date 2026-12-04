@@ -24,6 +24,7 @@ internal object EvaluationSnapshotSql {
             "correlation_id",
             "evaluated_at",
             "notice_status",
+            "notice_revision_number",
             "strategy_revision",
             "current_active_bids",
             "max_active_bids",

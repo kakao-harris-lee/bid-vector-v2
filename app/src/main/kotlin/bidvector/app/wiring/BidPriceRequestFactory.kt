@@ -71,6 +71,11 @@ class BidPriceRequestRun(
      * 정책 해소와 같은 자리에서 같은 값을 쓴다 — 그래야 「그 시각의 정책으로 판정했다」가 참이다.
      */
     val at: Instant,
+    /**
+     * **이 평가가 본 공고의 판 번호**(M17/17D, vr r1 F-7) — 스냅샷이 얼리는 축이고 응답에는 닿지
+     * 않는다. 포트가 공고와 함께 내므로 「평가가 읽은 판」과 「얼린 판」이 같은 읽기에서 온다.
+     */
+    val noticeRevisionNumber: Long,
 ) {
     /**
      * 평가 한 번 — 커널이 후보 **하나**를 돌려주므로 결과도 하나다. 그 불변식을 여기서
@@ -205,7 +210,8 @@ class BidPriceRequestFactory(
         // **요청의 시각을 한 번 읽는다**(cr r1 L-5) — 정책 해소 · 알림함 기록 · 스냅샷의 평가 시각이
         // 모두 이 값이다. 셋이 각자 시계를 읽으면 같은 요청의 세 사실이 다른 시각을 든다.
         val at = clock.now()
-        val notice = notices.find(id) ?: return BidPriceRequestOutcome.NoticeNotFound
+        val edition = notices.find(id) ?: return BidPriceRequestOutcome.NoticeNotFound
+        val notice = edition.notice
         val strategy = strategyRepository.load(account)
         val maxActiveBids = strategy.maxActiveBids?.value ?: throw MaxActiveBidsNotConfiguredException()
         val judgement = licenseJudgements.judgementFor(account, notice)
@@ -235,6 +241,7 @@ class BidPriceRequestFactory(
                 judgement,
                 resolvedFloorTrustPolicy(at),
                 at,
+                edition.revisionNumber,
             ),
         )
     }

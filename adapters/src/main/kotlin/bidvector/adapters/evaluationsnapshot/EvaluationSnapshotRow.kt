@@ -56,6 +56,7 @@ internal fun readEvaluationSnapshot(rs: ResultSet): EvaluationSnapshot =
         correlationId = CorrelationId(rs.getString("correlation_id")),
         evaluatedAt = rs.getTimestamp("evaluated_at").toInstant(),
         noticeStatus = NoticeStatus.valueOf(rs.getString("notice_status")),
+        noticeRevisionNumber = rs.getLong("notice_revision_number"),
         strategyRevision = rs.getInt("strategy_revision"),
         ladderPolicyVersion = rs.policyVersion("ladder_policy_source", "ladder_policy_effective_from"),
         currentActiveBids = rs.getInt("current_active_bids"),

@@ -41,6 +41,18 @@ data class EvaluationSnapshot(
     val correlationId: CorrelationId,
     val evaluatedAt: Instant,
     val noticeStatus: NoticeStatus,
+    /**
+     * **그때 그 공고의 판 번호**(vr r1 F-7) — 계약 D-17D-1 이 「공고 **판 번호**와 **상태**는 값으로
+     * 얼린다」를 적었고 상태만 칸이 있었다. 키의 차수(`notice.round`)와 **다른 축**이다: 차수는
+     * 재공고의 번호이고 이 수는 **그 행이 몇 번 고쳐졌는가**다(V1 `notice.revision` ·
+     * `bid_draft.snapshot_revision` 과 같은 축).
+     *
+     * 이 칸은 **wire 에 닿지 않는다** — 복원 응답은 라이브 응답과 같은 칸 집합이어야 하고(D-17D-3),
+     * 「지금의 판 번호」를 내는 자리는 검색과 공유하는 `NoticeSummary` 다(D-17D-5 가 그 스키마를
+     * 「그대로」로 고른 이유). 그래서 화면 비교 축은 상태·기초금액 둘로 두고, 이 칸은 원장에서
+     * 「어느 판을 보고 판정했는가」를 특정한다.
+     */
+    val noticeRevisionNumber: Long,
     val strategyRevision: Int,
     /**
      * 판정 사다리 정책의 version(codex r1 H4) — 같은 사실을 알림 payload 는 이미 싣는다
@@ -179,6 +191,7 @@ fun snapshotMlUnavailableReasonOf(reason: MlUnavailableReason): SnapshotMlUnavai
 fun evaluationSnapshotOf(
     evaluation: CandidateEvaluation,
     noticeStatus: NoticeStatus,
+    noticeRevisionNumber: Long,
     baseAmount: ResolvedBaseAmount?,
     floorRate: FloorRate?,
     floorTrust: PublishedFloorTrust,
@@ -198,6 +211,7 @@ fun evaluationSnapshotOf(
         correlationId = evaluation.correlationId,
         evaluatedAt = evaluatedAt,
         noticeStatus = noticeStatus,
+        noticeRevisionNumber = noticeRevisionNumber,
         strategyRevision = strategyRevision,
         ladderPolicyVersion = ladderPolicyVersion,
         currentActiveBids = currentActiveBids,
