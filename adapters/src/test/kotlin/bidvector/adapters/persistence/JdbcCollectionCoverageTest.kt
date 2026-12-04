@@ -21,9 +21,11 @@ private val TWO_SLOTS = RequiredSlots.of(setOf(BusinessDivision.CONSTRUCTION, Bu
 /**
  * `collection_run` 읽기(M17/17C D-1·D-4) — 그 표의 **첫 읽기 경로**다.
  *
- * 재는 것 다섯: ⓐ 성공 행이 없으면 `null` ⓑ 잘린 슬롯은 덮임으로 세지 않는다 ⓒ 한도 소진·백오프
+ * 재는 것 여섯: ⓐ 성공 행이 없으면 `null` ⓑ 잘린 슬롯은 덮임으로 세지 않는다 ⓒ 한도 소진·백오프
  * 건너뜀은 성공을 깨지 않는다 ⓓ 갈래가 `source_endpoint` 로 갈린다(남의 갈래를 세지 않는다)
- * ⓔ **조회일 하나가 덮였다고 세려면 성공 슬롯이 바만큼 있어야 한다**(수정 r1 — 반쪽 수집).
+ * ⓔ **조회일 하나가 덮였다고 세려면 성공 슬롯이 바만큼 있어야 한다**(수정 r1 — 반쪽 수집)
+ * ⓕ 그 바는 **잘림으로 끊기지 않은 연속 성공 구간**에서 찬다(수정 r3) — 구간의 경계는 잘린 행뿐이라
+ * **호출을 건너고**, 그래서 행을 남기지 않은 업종은 가려지지 않는다(그 사각의 특성 test 하나).
  */
 class JdbcCollectionCoverageTest : PersistenceTestSupport() {
     private fun coverage() = JdbcCollectionCoverage(dataSource())
@@ -159,7 +161,9 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
      * 운영 처방은 timer 가 하루 두 번 돌고 창이 `--days-back 1` 이라 **조회일 하나에 run 이 두 번
      * 이상 닿는다**. 앞 판의 바는 「그 날의 성공 행 수 ≥ 요구 슬롯 수」였고, 그래서 용역 슬롯이
      * 매번 잘려도 공사 성공 **둘**로 바가 채워졌다 — 즉 바를 넣고도 「한 업종만 들어온 날」이
-     * 최신으로 나갔다. 지금 바는 **한 호출 안에서** 채워져야 한다(아래 질의의 섬 계수).
+     * 최신으로 나갔다. 지금 바는 **잘림으로 끊기지 않은 연속 성공 구간**에서 채워져야 한다(아래
+     * 질의의 섬 계수) — 그래서 잘린 행이 매 호출에 서는 이 꼴은 구간이 하나씩으로 쪼개져 바에
+     * 못 미친다.
      */
     @Test
     fun `하루 두 번 돌아도 매 호출에서 한 슬롯만 성공하면 덮임이 아니다`() {
@@ -210,6 +214,32 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
 
         read?.coveredThrough shouldBe DAY
         read?.lastRunAt shouldBe afternoon.plusSeconds(120)
+    }
+
+    /**
+     * **현 거동의 특성 test — 행을 남기지 않은 업종은 가려지지 않는다**(수정 r3 · vr G1).
+     *
+     * 섬의 경계는 **잘린 행뿐이고 호출 경계가 아니다**. 그래서 한 업종이 여러 호출에서 성공하고
+     * 다른 업종이 그 사이에 **잘린 행조차 남기지 않으면** 구간이 바를 채운다 — 이 test 가 그
+     * 사각의 증인이다(검증 레인의 실 PostgreSQL probe 꼴: 07:10 공사 성공 · 13:10 공사 성공 ·
+     * 용역 행 없음 → 당일 덮임). **이것은 잠그려는 거동이 아니라 알려진 한계의 기록**이고, 닫으려면
+     * 수집 기록에 슬롯 축이 필요하다(`OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET` — 마이그레이션).
+     *
+     * 이 꼴이 운영에서 생기는 길은 둘이다: 슬롯에서 예외로 run 이 죽거나 프로세스가 끊길 때(**둘 다
+     * unit 실패라 `OnFailure` 경보가 뜬다**)와, **단일 업종 수동 run**(`--categories construction`)을
+     * 두 번 이상 돌릴 때(경보가 없다). 질의는 그 둘을 가를 수 없다 — 행이 없는 것은 질의에 보이지
+     * 않는다.
+     */
+    @Test
+    fun `같은 업종이 두 호출에서 성공하고 다른 업종이 행을 남기지 않으면 덮임으로 센다 — 현 거동`() {
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T07:12:00Z"))
+        val afternoon = Instant.parse("2026-12-04T13:12:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, afternoon)
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY
+        read?.lastRunAt shouldBe afternoon
     }
 
     /** 잘린 슬롯은 **계수에도** 들지 않는다 — 성공 집합 밖이라는 성질이 바 아래에서도 같다. */

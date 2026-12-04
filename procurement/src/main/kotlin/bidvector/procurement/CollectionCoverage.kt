@@ -50,8 +50,9 @@ data class CollectionCoverage(
  * 수집의 최소 단위는 **조회일 × 업종**이고 회계 한 줄이 그 단위로 남는다. 그런데 `collection_run`
  * 에는 업종을 가를 칸이 **없다** — 그래서 앞 판의 `max(reference_date)` 는 **한 업종만 성공한 날도
  * 덮였다고** 셌다(공사는 받고 용역은 잘린 날에 화면이 「최신」). 이 값이 그 바를 올린다: 조회일
- * 하나가 덮였다고 세려면 잘리지 않은 행이 **한 호출 안에서 이만큼** 있어야 한다(섬 계수 —
- * `CollectionCoverageSql` 의 술어).
+ * 하나가 덮였다고 세려면 **잘림으로 끊기지 않은 연속 성공 구간**에 잘리지 않은 행이 이만큼 있어야
+ * 한다(섬 계수 — `CollectionCoverageSql` 의 술어). 그 구간의 경계는 **잘린 행뿐이고 수집 호출의
+ * 경계가 아니다** — 구간은 호출을 건넌다.
  *
  * **값은 지원 업종 집합에서만 온다**(수정 r2 · vr F10). 앞 판은 수를 그대로 받는 public 생성자라
  * 다른 소비자가 `RequiredSlots(1)` 로 바를 조용히 내릴 수 있었다 — 지금은 업종 집합을 건네야
@@ -59,8 +60,9 @@ data class CollectionCoverage(
  * 처방의 `--categories` 와의 등식은 처방 대조 test 가 잠근다.
  *
  * **남는 사각**: `collection_run` 에 업종 칸이 없으니 이 바가 세는 것은 끝까지 「슬롯의 계수」다 —
- * 한 호출에서 같은 업종이 두 번 성공하고 다른 업종이 **행 없이** 빠지면 바가 찬다. 업종 칸이 서면
- * 집합으로 올린다(`OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET` — 마이그레이션이라 후속).
+ * 같은 업종이 **여러 호출에서** 성공하고 다른 업종이 그 사이에 **행을 남기지 않으면**(잘린 행조차
+ * 없으면) 구간이 바를 채운다. 업종 칸이 서면 집합으로 올린다
+ * (`OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET` — 마이그레이션이라 후속).
  */
 @JvmInline
 value class RequiredSlots private constructor(
