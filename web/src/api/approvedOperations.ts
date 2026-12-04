@@ -39,6 +39,14 @@ export const APPROVED_OPERATIONS = [
   // 메서드가 **승인되어** 들어온다 — 좁히기의 모양은 그대로다.
   { method: 'DELETE', path: '/api/session' },
 
+  // 전체 세션 종료(M17/17E) — 설정의 계정 보안 절이 부른다. 계약 `milestone-17.md` 의 17E 행이
+  // 미리 승인했고, 이 줄과 `queries.ts` 의 `revokeAllSessions` 호출은 **같은 커밋**에 선다.
+  //
+  // 로그아웃과 **다른 쌍**인 것이 요점이다: 그쪽은 이 브라우저의 세션 하나를 끊고 이쪽은 그
+  // 계정의 전부를 끊는다(현재 것 포함, D-17E-9). 경로만 좁히는 판이었다면 둘이 한 능력으로
+  // 접혔을 것이고, 그것이 위 로그아웃 줄이 적어 둔 그 사고의 모양이다.
+  { method: 'POST', path: '/api/account/sessions/revoke-all' },
+
   { method: 'GET', path: '/api/bid-cases/{caseId}/timeline' },
   { method: 'POST', path: '/api/bid-cases/{caseId}/draft' },
   { method: 'POST', path: '/api/bid-cases/{caseId}/record' },
