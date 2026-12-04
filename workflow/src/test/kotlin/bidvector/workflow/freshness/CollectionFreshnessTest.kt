@@ -253,7 +253,7 @@ class CollectionFreshnessTest {
         branches.first().lastRunAt shouldBe null
         // **요구 슬롯 수가 port 에 닿는다**: 지원 업종 수(둘)를 갈래마다 묻는다.
         fake.asked shouldBe
-            CollectionBranch.entries.map { it to RequiredSlots(shippedScope().businessDivisions.size) }
+            CollectionBranch.entries.map { it to RequiredSlots.of(shippedScope().businessDivisions) }
     }
 
     /** 갈래는 엔드포인트 열거의 **부분집합**이다 — 화면이 보지 않는 갈래가 늘어 서지 않게. */

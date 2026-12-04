@@ -1,8 +1,10 @@
 package bidvector.app.architecture
 
 import bidvector.procurement.CollectionCoveragePort
+import bidvector.procurement.RequiredSlots
 import com.tngtech.archunit.core.domain.JavaClass
 import com.tngtech.archunit.core.domain.JavaClasses
+import com.tngtech.archunit.core.domain.JavaModifier
 import com.tngtech.archunit.core.importer.ClassFileImporter
 import com.tngtech.archunit.core.importer.ImportOption
 import io.kotest.matchers.collections.shouldNotBeEmpty
@@ -66,4 +68,61 @@ class CollectionCoverageSurfaceGateTest {
         (shipped - all) shouldBe emptySet()
         (all - shipped).shouldNotBeEmpty()
     }
+
+    /**
+     * **덮임의 바를 세우는 출하 자리도 하나다**(수정 r2 · vr F10).
+     *
+     * 바는 지원 업종 수고, 그것을 낮추면 「반쪽 수집을 최신이라 말하지 않는다」가 무너진다. 값
+     * 객체의 생성자는 닫혔지만(아래) 공장을 부르는 자리는 열려 있으므로, **부르는 집합**을 등식으로
+     * 적는다 — 둘째 자리가 바를 자기 식으로 세우면 이 test 가 멈춘다. 재는 것은 바이트코드의 호출
+     * 대상이라 이름·주석으로 우회할 수 없다.
+     */
+    @Test
+    fun `덮임의 바를 세우는 출하 자리는 신선도 use case 하나다`() {
+        barFactoryCallersIn(production) shouldBe setOf("bidvector.workflow.freshness.ReadDataFreshnessUseCase")
+    }
+
+    /** 양성 대조 — test 쪽 호출자(표면 test·어댑터 test)가 더 있어야 추출기가 호출을 실제로 집는다. */
+    @Test
+    fun `호출 추출기는 test 쪽 호출자까지 집는다`() {
+        val all = barFactoryCallersIn(withTests)
+        val shipped = barFactoryCallersIn(production)
+
+        (shipped - all) shouldBe emptySet()
+        (all - shipped).shouldNotBeEmpty()
+    }
+
+    /**
+     * **수를 직접 받는 생성자가 공개되지 않는다.** 값 클래스의 생성자는 바이트코드에서
+     * `constructor-impl` 로 선다 — 그 자리가 public 으로 돌아오면 `RequiredSlots(1)` 이 다시 가능해
+     * 지고 위 등식은 그 길을 보지 못한다(공장을 부르지 않으므로).
+     *
+     * 합성 접근자(`access$constructor-impl`)는 **이름이 다르고** 공개가 정상이라 이 단언의 대상이
+     * 아니다. 그 자리가 비면 단언이 공허해지므로 존재부터 센다.
+     */
+    @Test
+    fun `바의 생성자는 공개되지 않는다`() {
+        val constructorImpl =
+            production
+                .get(RequiredSlots::class.java)
+                .methods
+                .filter { method -> method.name == "constructor-impl" }
+
+        constructorImpl.shouldNotBeEmpty()
+        constructorImpl.filter { method -> method.modifiers.contains(JavaModifier.PUBLIC) } shouldBe emptyList()
+    }
+
+    private fun barFactoryCallersIn(classes: JavaClasses): Set<String> =
+        classes
+            .filterNot { candidate -> candidate.isInterface }
+            .filter { candidate -> candidate.callsBarFactory() }
+            .map { candidate -> candidate.name }
+            .toSet()
+
+    private fun JavaClass.callsBarFactory(): Boolean =
+        methodCallsFromSelf.any { call ->
+            // 반환형이 값 객체라 JVM 이름이 뒤섞인다(`of-…`) — 그 해시는 서명이 바뀌면 달라지므로
+            // 축어로 적지 않고 소유자 타입과 이름 접두로 집는다.
+            call.targetOwner.name == RequiredSlots.Companion::class.java.name && call.target.name.startsWith("of")
+        }
 }

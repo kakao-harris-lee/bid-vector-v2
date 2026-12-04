@@ -83,7 +83,7 @@ class ReadDataFreshnessUseCase(
         val today = LocalDate.ofInstant(clock.now(), COLLECTION_FRESHNESS_ZONE)
         // 덮임의 바는 **지원 업종 수**다(수정 r1 · kimi HIGH ⅰ) — 한 업종만 성공한 날을 덮였다고
         // 세면 화면이 반쪽 수집을 「최신」이라 말한다. 수를 여기서 다시 적지 않고 정책에서 받는다.
-        val required = RequiredSlots(supportedScope.businessDivisions.size)
+        val required = RequiredSlots.of(supportedScope.businessDivisions)
         return DataFreshness(
             branches = CollectionBranch.entries.map { branch -> freshnessOf(branch, today, required) },
             notificationEvaluationAbsence = NotificationEvaluationAbsence.RUN_LEDGER_ABSENT,

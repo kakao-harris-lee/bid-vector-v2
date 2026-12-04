@@ -22,16 +22,49 @@ internal object CollectionCoverageSql {
      * 성공 행이 하나도 없으면 두 칸이 `NULL` 인 **한 줄**이 나온다(집계라 빈 결과가 아니다) — 그
      * 짝이 「아직 수집되지 않았다」다. 두 열은 표에서 `NOT NULL` 이므로 **둘 다 값이거나 둘 다
      * `NULL`** 이고, 어긋난 짝은 이 문이 바뀌었다는 뜻이다(어댑터가 그것을 거부한다).
+     *
+     * **바는 날짜당 계수가 아니라 「연속 성공의 섬」이다**(수정 r2 · vr F8 · kimi HIGH ⅰ). 운영
+     * 처방의 timer 는 하루 두 번 돌고 창이 `--days-back 1` 이라 **조회일 하나에 run 이 두 번 이상
+     * 닿는다**. 날짜당 계수로 재면 한 업종이 매 호출에서 잘려도 다른 업종의 성공 둘로 바가 채워졌다
+     * — 바를 넣고도 「한 업종만 들어온 날」이 최신으로 나갔다. 그래서 **잘린 행이 끊는 연속 성공
+     * 구간**(섬) 안에서 바를 센다. 「마지막 잘림 뒤」로 세지 않는 이유는 반대 방향의 거짓이다 —
+     * 오전에 다 받고 오후 한 번이 잘린 날을 낡음으로 돌린다.
+     *
+     * 끊기의 정렬은 `(finished_at, id)` 다 — 같은 시각 두 행이 서는 날(동시 슬롯)에도 섬의 경계가
+     * 결정적이어야 한다.
+     *
+     * **이 술어가 세는 것은 여전히 슬롯의 계수이고 업종 집합이 아니다**(`collection_run` 에 업종
+     * 칸이 없다 — `OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET`). 남는 사각은 **행을 남기지 않은 슬롯**
+     * 이다: 한 호출에서 같은 업종이 두 번 성공하고 다른 업종이 **행 없이** 빠지면 섬이 바를 채운다.
+     * 그 사각을 닫으려면 수집 기록에 슬롯 축이 필요하고(마이그레이션) 이 slice 의 범위 밖이다.
      */
     const val SELECT_COVERAGE =
         """
-        SELECT max(day.reference_date) AS covered_through, max(day.last_run_at) AS last_run_at
-        FROM (
-            SELECT reference_date, max(finished_at) AS last_run_at, count(*) AS succeeded_slots
+        WITH branch_run AS (
+            SELECT id, reference_date, finished_at, truncated
             FROM collection_run
-            WHERE source_endpoint = ? AND NOT truncated
-            GROUP BY reference_date
-        ) day
-        WHERE day.succeeded_slots >= ?
+            WHERE source_endpoint = ?
+        ),
+        marked AS (
+            SELECT
+                reference_date,
+                finished_at,
+                truncated,
+                count(*) FILTER (WHERE truncated) OVER (
+                    PARTITION BY reference_date
+                    ORDER BY finished_at, id
+                    ROWS UNBOUNDED PRECEDING
+                ) AS island
+            FROM branch_run
+        ),
+        island AS (
+            SELECT reference_date, island, count(*) AS succeeded_slots, max(finished_at) AS last_run_at
+            FROM marked
+            WHERE NOT truncated
+            GROUP BY reference_date, island
+        )
+        SELECT max(reference_date) AS covered_through, max(last_run_at) AS last_run_at
+        FROM island
+        WHERE succeeded_slots >= ?
         """
 }

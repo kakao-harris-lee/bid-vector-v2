@@ -1,5 +1,6 @@
 package bidvector.app.http
 
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectionBranch
 import bidvector.procurement.CollectionCoverage
 import bidvector.procurement.RequiredSlots
@@ -159,7 +160,10 @@ class DataFreshnessEndpointTest : HttpIntegrationTestBase() {
     fun `덮임의 바가 갈래마다 지원 업종 수로 나간다`() {
         body()
 
-        coverage.askedRequired shouldBe CollectionBranch.entries.map { RequiredSlots(2) }
+        coverage.askedRequired shouldBe
+            CollectionBranch.entries.map {
+                RequiredSlots.of(setOf(BusinessDivision.CONSTRUCTION, BusinessDivision.SERVICE))
+            }
     }
 
     /** 지연 1 일 — 출하 문턱 안이다. 덮인 날짜가 **원값으로** 나가는 것도 같은 자리에서 잰다. */

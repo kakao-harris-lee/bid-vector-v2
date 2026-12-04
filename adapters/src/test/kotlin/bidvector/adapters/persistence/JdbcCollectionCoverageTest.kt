@@ -1,5 +1,6 @@
 package bidvector.adapters.persistence
 
+import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectionBranch
 import bidvector.procurement.RequiredSlots
 import bidvector.procurement.SourceEndpoint
@@ -12,10 +13,10 @@ import java.time.LocalDate
 private val DAY = LocalDate.of(2026, 12, 4)
 
 /** 업종이 하나인 조립 — 바를 뜻 있는 값으로 두되 아래 test 들의 축(잘림·건너뜀·갈래)과 섞지 않는다. */
-private val ONE_SLOT = RequiredSlots(1)
+private val ONE_SLOT = RequiredSlots.of(setOf(BusinessDivision.CONSTRUCTION))
 
 /** 운영 처방의 업종 수(`--categories construction,service`) — 덮임의 바가 이 수다. */
-private val TWO_SLOTS = RequiredSlots(2)
+private val TWO_SLOTS = RequiredSlots.of(setOf(BusinessDivision.CONSTRUCTION, BusinessDivision.SERVICE))
 
 /**
  * `collection_run` 읽기(M17/17C D-1·D-4) — 그 표의 **첫 읽기 경로**다.
@@ -150,6 +151,65 @@ class JdbcCollectionCoverageTest : PersistenceTestSupport() {
 
         read?.coveredThrough shouldBe DAY
         read?.lastRunAt shouldBe first.plusSeconds(120)
+    }
+
+    /**
+     * **정규 처방 꼴에서 반쪽 수집이 최신으로 나가지 않는다**(수정 r2 · vr F8 · kimi HIGH ⅰ).
+     *
+     * 운영 처방은 timer 가 하루 두 번 돌고 창이 `--days-back 1` 이라 **조회일 하나에 run 이 두 번
+     * 이상 닿는다**. 앞 판의 바는 「그 날의 성공 행 수 ≥ 요구 슬롯 수」였고, 그래서 용역 슬롯이
+     * 매번 잘려도 공사 성공 **둘**로 바가 채워졌다 — 즉 바를 넣고도 「한 업종만 들어온 날」이
+     * 최신으로 나갔다. 지금 바는 **한 호출 안에서** 채워져야 한다(아래 질의의 섬 계수).
+     */
+    @Test
+    fun `하루 두 번 돌아도 매 호출에서 한 슬롯만 성공하면 덮임이 아니다`() {
+        val yesterday = Instant.parse("2026-12-03T04:12:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(1), yesterday)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY.minusDays(1), yesterday.plusSeconds(120))
+        // 07:10 호출 — 공사 성공 · 용역 잘림. 13:10 호출도 같다(조회일 창이 겹쳐 같은 날을 다시 쓴다).
+        val morning = Instant.parse("2026-12-04T07:12:00Z")
+        val afternoon = Instant.parse("2026-12-04T13:12:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, morning)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, morning.plusSeconds(120), truncated = true)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, afternoon)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, afternoon.plusSeconds(120), truncated = true)
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY.minusDays(1)
+        read?.lastRunAt shouldBe yesterday.plusSeconds(120)
+    }
+
+    /**
+     * **앞선 호출이 온전했으면 뒤의 반쪽이 그 날을 깎지 않는다.** 섬 계수가 「마지막 잘림 뒤」가
+     * 아니라 **연속 성공의 최댓값**이어야 하는 이유다 — 아니면 오후 한 번의 잘림이 오전에 다 받은
+     * 날을 낡음으로 돌린다(쓰이지 않는 거짓 경보).
+     */
+    @Test
+    fun `온전한 호출 뒤에 반쪽 호출이 와도 그 날은 덮임이다`() {
+        val morning = Instant.parse("2026-12-04T07:12:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, morning)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, morning.plusSeconds(120))
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T13:12:00Z"), truncated = true)
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY
+        read?.lastRunAt shouldBe morning.plusSeconds(120)
+    }
+
+    /** 반쪽 호출 뒤 온전한 호출이 오면 그 날은 **되찾는다** — 섬이 잘림 뒤에서 다시 선다. */
+    @Test
+    fun `반쪽 호출 뒤 온전한 호출이 오면 그 날은 덮임이다`() {
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, Instant.parse("2026-12-04T07:12:00Z"), truncated = true)
+        val afternoon = Instant.parse("2026-12-04T13:12:00Z")
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, afternoon)
+        insertRun(SourceEndpoint.NOTICE_LIST, DAY, afternoon.plusSeconds(120))
+
+        val read = coverage().coverageOf(CollectionBranch.NOTICE_LIST, TWO_SLOTS)
+
+        read?.coveredThrough shouldBe DAY
+        read?.lastRunAt shouldBe afternoon.plusSeconds(120)
     }
 
     /** 잘린 슬롯은 **계수에도** 들지 않는다 — 성공 집합 밖이라는 성질이 바 아래에서도 같다. */
