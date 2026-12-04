@@ -40,12 +40,35 @@ sealed interface LicenseEnforcement {
  * 구현은 로그 한 줄이다(`app` 층) — `adapters` 는 로깅 표면을 갖지 않는다.
  */
 fun interface LicenseShadowRecorder {
-    /** 요건 부재 기준선과 **다른 판정이 났을 때만** 불린다 — 모든 후보를 적지 않는다. */
+    /**
+     * 요건 부재 기준선과 **다른 판정이 났을 때만** 불린다 — 모든 후보를 적지 않는다.
+     *
+     * **계정을 받지 않는다**(cr r1 low). 기록 줄은 계정을 싣지 않는다고 그 줄의 KDoc 이 사유까지
+     * 적어 두었는데(관심의 기록은 감사 경로의 몫이다) 포트가 그 값을 계속 나르면 **다음 구현이
+     * 그것을 쓸 수 있다** — 그러면 그 규율은 구현마다 다시 세워야 하는 약속이 된다. 받지 않으면
+     * 쓸 수 없다.
+     */
     fun record(
-        account: AccountId,
         noticeId: NoticeId,
         verdict: LicenseVerdict,
     )
+}
+
+/**
+ * **기록의 실패가 심사 경로를 깨지 않는다**(vr r1 L-6). 이 slice 의 핵심 주장이 「사용자가 보는
+ * 것은 바뀌지 않는다」인데, 기록 구현(출구는 로그 한 줄이다)이 던지면 제안 목록·평가·알림이 그
+ * 예외로 끝난다 — 켜지지도 않은 기능이 **가용성**을 깎는 꼴이고, 그 사고는 오늘과 다른 거동이다.
+ *
+ * `runCatching` 의 결과를 **쓰지 않는다**: 쓸 자리가 심사 경로뿐이고(그 결과를 읽어 무언가
+ * 바꾸면 그것이 곧 「shadow 가 거동을 바꾼다」다), 「기록하지 못했다」를 말할 상대는 기록 구현을
+ * 가진 층(`app` 출구 — 자기 로거가 있다)이다. 선례는 감사 필터다(`RequestAuditFilter` — audit 을
+ * dispatch 에서 끊는 그 꼴).
+ */
+private fun LicenseShadowRecorder.recordIsolated(
+    noticeId: NoticeId,
+    verdict: LicenseVerdict,
+) {
+    runCatching { record(noticeId, verdict) }
 }
 
 /**
@@ -74,7 +97,7 @@ class RecordingLicenseGate(
 
             LicenseEnforcement.RecordOnly -> {
                 val shadow = requirementAbsentJudgement(policy).verdict
-                if (real != shadow) recorder.record(account, notice.id, real)
+                if (real != shadow) recorder.recordIsolated(notice.id, real)
                 shadow
             }
         }
@@ -104,7 +127,7 @@ class RecordingLicenseJudgement(
 
             LicenseEnforcement.RecordOnly -> {
                 val shadow = requirementAbsentJudgement(policy)
-                if (real != shadow) recorder.record(account, notice.id, real.verdict)
+                if (real != shadow) recorder.recordIsolated(notice.id, real.verdict)
                 shadow
             }
         }

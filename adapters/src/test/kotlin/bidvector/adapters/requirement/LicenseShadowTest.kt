@@ -174,7 +174,7 @@ class LicenseShadowTest {
                 filledGatePort(),
                 policy(),
                 LicenseEnforcement.RecordOnly,
-                { _, _, verdict -> recorded += verdict },
+                { _, verdict -> recorded += verdict },
             )
 
         gate.verdictFor(ACCOUNT, notice())
@@ -190,12 +190,40 @@ class LicenseShadowTest {
                 emptyGatePort(),
                 policy(),
                 LicenseEnforcement.RecordOnly,
-                { _, _, verdict -> recorded += verdict },
+                { _, verdict -> recorded += verdict },
             )
 
         gate.verdictFor(ACCOUNT, notice())
 
         recorded shouldBe emptyList()
+    }
+
+    @Test
+    fun `기록이 던져도 심사 경로는 기준선 값을 받는다`() {
+        // 가려진 기록의 출구는 로그 한 줄이고, 그것이 실패하는 날 제안 목록·평가·알림이 함께
+        // 끝나면 **켜지지도 않은 기능이 가용성을 깎는다**(vr r1 L-6).
+        val gate =
+            RecordingLicenseGate(
+                filledGatePort(),
+                policy(),
+                LicenseEnforcement.RecordOnly,
+                { _, _ -> error("기록 출구가 던졌다") },
+            )
+
+        gate.verdictFor(ACCOUNT, notice()) shouldEqualValue requirementAbsentJudgement(policy()).verdict
+    }
+
+    @Test
+    fun `봉투 팔에서도 기록이 던져도 기준선 봉투를 받는다`() {
+        val judgement =
+            RecordingLicenseJudgement(
+                filledJudgementPort(),
+                policy(),
+                LicenseEnforcement.RecordOnly,
+                { _, _ -> error("기록 출구가 던졌다") },
+            )
+
+        judgement.judgementFor(ACCOUNT, notice()) shouldEqualValue requirementAbsentJudgement(policy())
     }
 }
 
@@ -280,12 +308,12 @@ private fun filledJudgementPort(): LicenseJudgementPort =
 private fun recordingGate(
     enforcement: LicenseEnforcement,
     delegate: LicenseGatePort,
-): LicenseGatePort = RecordingLicenseGate(delegate, policy(), enforcement, { _, _, _ -> })
+): LicenseGatePort = RecordingLicenseGate(delegate, policy(), enforcement, { _, _ -> })
 
 private fun recordingJudgement(
     enforcement: LicenseEnforcement,
     delegate: LicenseJudgementPort,
-): LicenseJudgementPort = RecordingLicenseJudgement(delegate, policy(), enforcement, { _, _, _ -> })
+): LicenseJudgementPort = RecordingLicenseJudgement(delegate, policy(), enforcement, { _, _ -> })
 
 /**
  * 제안 목록의 **사용자 가시 투영** — `SuggestionList`·`Suggestion` 은 `equals` 를 갖지 않아

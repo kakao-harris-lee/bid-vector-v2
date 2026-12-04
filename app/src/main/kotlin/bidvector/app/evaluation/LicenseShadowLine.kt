@@ -25,6 +25,42 @@ internal fun licenseShadowLine(
         "verdict=${licenseVerdictToken(verdict)}"
 
 /**
+ * 한 process 가 내는 기록 줄의 **상한**(cr r1 medium). 갈림은 **상태**다 — 요건이 찬 공고가 계정의
+ * 보유 선언과 어긋나는 동안 그 쌍은 요청마다 다시 갈리고, 줄은 사용자 요청 경로에서 나간다.
+ * 상한이 없으면 첫 실 수집 뒤 제안 목록 한 번이 (계정 × 후보) 만큼의 줄을 쓴다.
+ *
+ * 200 인 사유: 갈림은 **같은 몇 가지 꼴**로 반복되므로(면허 이름 표기·등급 누락) 꼴을 읽는 데는
+ * 앞쪽 표본이면 족하고, 「얼마나 많이」는 아래 누계 줄이 답한다. 후보 상한
+ * (`bidvector.evaluation.candidate-cap`)과 묶지 않는다 — 그 값은 운영자가 정하는 입력이고, 여기에
+ * 곱해지는 것은 계정 수다(둘을 묶으면 상한이 **설정으로 커진다**).
+ */
+internal const val LICENSE_SHADOW_LINE_CAP = 200
+
+/**
+ * 상한을 넘은 뒤의 **누계 한 줄** — 상한의 배수마다 한 번만 낸다. 침묵하지 않는 이유는 그
+ * 침묵이 「갈림이 멈췄다」와 구별되지 않기 때문이다(형제 훑기 경보가 그 사고를 겪었다).
+ */
+internal fun licenseShadowSuppressedLine(diverged: Long): String =
+    "license-shadow suppressed diverged=$diverged cap=$LICENSE_SHADOW_LINE_CAP"
+
+/**
+ * 줄을 낼지 말지와 **무엇을 낼지**를 정하는 자리 — 배선의 lambda 가 아니라 여기다(상한의 거동을
+ * test 가 값으로 잰다). `null` = 이 갈림은 줄을 내지 않는다.
+ *
+ * `diverged` 는 **1 부터** 세는 누계다(그 process 의 몇 번째 갈림인가).
+ */
+internal fun licenseShadowLineFor(
+    diverged: Long,
+    noticeId: NoticeId,
+    verdict: LicenseVerdict,
+): String? =
+    when {
+        diverged <= LICENSE_SHADOW_LINE_CAP -> licenseShadowLine(noticeId, verdict)
+        diverged % LICENSE_SHADOW_LINE_CAP == 0L -> licenseShadowSuppressedLine(diverged)
+        else -> null
+    }
+
+/**
  * 판정의 닫힌 어휘 — **소진 `when`** 이다(판정 꼴이 늘면 컴파일이 이 자리를 가리킨다).
  * `Uncertain` 의 사유는 싣지 않는다: 그 어휘는 커널의 것이고 여기서 두 번째 표가 되면 둘이 갈린다.
  */
