@@ -4014,11 +4014,15 @@ _rq_wrapper_branches="$(
     tools/prod-award-collection.sh tools/prod-requirement-collection.sh | sort -u
 )"
 _rq_registry_branches="$(printf '%s\n' "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}" | sort -u)"
-_rq_branch_count="$(printf '%s\n' "$_rq_wrapper_branches" | wc -l | tr -d ' ')"
-if [ "$_rq_branch_count" -lt 5 ]; then
-  _bad "요건수집 — 래퍼 갈래 상수를 ${_rq_branch_count} 개만 뽑았다(다섯 미만이면 추출이 비었다 — 등식이 공허하다)"
+# **하한은 「추출이 비지 않았다」의 뜻만 진다**(cr r2 N-8). 앞 판은 `-lt 5` 라 **오늘의 갈래 수**를
+# 하한에 박아 두었다 — 갈래가 넷으로 줄는 날 추출은 멀쩡한데 이 줄이 「추출이 비었다」로 붉는다.
+# 수는 집합 등식이 든다(양쪽을 기계로 뽑아 `comm -3` 가 빈 출력인가) — 하한이 셀 일이 아니다.
+_rq_branch_count="$(printf '%s\n' "$_rq_wrapper_branches" | sed '/^$/d' | wc -l | tr -d ' ')"
+_rq_registry_count="$(printf '%s\n' "$_rq_registry_branches" | sed '/^$/d' | wc -l | tr -d ' ')"
+if [ "$_rq_branch_count" -eq 0 ] || [ "$_rq_registry_count" -eq 0 ]; then
+  _bad "요건수집 — 갈래 상수 추출이 비었다(래퍼 ${_rq_branch_count} · 등록부 ${_rq_registry_count}) — 등식이 공허하다"
 elif [ -z "$(comm -3 <(printf '%s\n' "$_rq_registry_branches") <(printf '%s\n' "$_rq_wrapper_branches"))" ]; then
-  _ok "요건수집 — 갈래 등록부와 래퍼 상수 집합이 같다(${_rq_branch_count} 개)"
+  _ok "요건수집 — 갈래 등록부와 래퍼 상수 집합이 같다(래퍼 ${_rq_branch_count} · 등록부 ${_rq_registry_count})"
 else
   _bad "요건수집 — 갈래 집합이 어긋난다: 등록부 {$(printf '%s ' $_rq_registry_branches)} ↔ 래퍼 {$(printf '%s ' $_rq_wrapper_branches)}"
 fi
