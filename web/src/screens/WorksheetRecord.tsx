@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 
+import type { BidDraftView, BidRecordView } from '../api/queries';
 import { AbsentValue } from '../components/AbsentValue';
 import { Button, controlClass } from '../components/Button';
 import { cardClass } from '../components/Card';
@@ -12,6 +13,7 @@ import {
 import {
   VAT_TREATMENT_DISPLAY,
   koreanAmountTextOf,
+  savedAmountDisplayOf,
   vatTreatmentDisplayOf,
   type VatTreatment,
 } from '../display/moneyDisplay';
@@ -413,31 +415,25 @@ function SavedRow({
  * 없으면 초안이고, **어느 쪽인지 밝힌다**(초안을 제출 기록으로 보이게 하지 않는다).
  * 추첨번호·메모는 기록에만 있는 칸이라 초안만 담긴 자리에서는 서지 않는다.
  */
+/**
+ * 담아 둔 값의 읽기 얼굴 — **계약의 타입을 그대로 받는다**(cr r2 L-4). 앞 판은 같은 꼴을 구조
+ * 타입으로 한 벌 더 적어, 계약이 칸을 늘리거나 nullable 을 바꿀 때 이 자리가 조용히 어긋났다.
+ */
 export function SavedBidView({
   draft,
   record,
 }: {
-  readonly draft: {
-    readonly amountWon: number;
-    readonly amountCurrency: string;
-    readonly amountVatTreatment: string;
-  } | null;
-  readonly record:
-    | {
-        readonly amountWon: number;
-        readonly amountCurrency: string;
-        readonly amountVatTreatment: string;
-        readonly drawNumbers: readonly number[];
-        readonly memo?: string | null;
-      }
-    | null;
+  readonly draft: BidDraftView | null;
+  readonly record: BidRecordView | null;
 }) {
   const shown = record ?? draft;
   if (shown === null) {
     return null;
   }
   const memo = record?.memo ?? null;
-  const savedKorean = Number.isSafeInteger(shown.amountWon) ? koreanAmountTextOf(shown.amountWon) : null;
+  // **수를 그릴 수 있는가**를 한 자리에서 판단한다(codex r2 R2 ⓐ · cr r2 L-2·L-3) — 앞 판은
+  // 한글 병기만 끄고 숫자는 `toLocaleString` 으로 그려, 안전 정수 밖 값에서 **틀린 수**를 냈다.
+  const savedAmount = savedAmountDisplayOf(shown.amountWon, shown.amountCurrency);
   return (
     <div data-testid="saved-bid-view" className="mt-3">
       <p className="text-xs text-ink-soft">
@@ -453,8 +449,18 @@ export function SavedBidView({
           같은 사유).
         */}
         <SavedRow label={BID_FIELD_LABEL.amount} testId="saved-amount">
-          {shown.amountWon.toLocaleString('ko-KR')}
-          {savedKorean === null ? null : <span className="ml-1 text-xs text-ink-soft">{savedKorean}</span>}
+          {savedAmount.kind === 'unshowable' ? (
+            <span data-testid="saved-amount-unshowable" className="text-bad-ink">
+              {savedAmount.why}
+            </span>
+          ) : (
+            <>
+              {savedAmount.text}
+              {savedAmount.korean === null ? null : (
+                <span className="ml-1 text-xs text-ink-soft">{savedAmount.korean}</span>
+              )}
+            </>
+          )}
         </SavedRow>
         <SavedRow label={BID_FIELD_LABEL.vat} testId="saved-vat">
           {vatTreatmentDisplayOf(shown.amountVatTreatment).label}

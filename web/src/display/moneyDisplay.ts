@@ -131,6 +131,38 @@ export function amountTextOf(won: number, token: string | null | undefined): str
 }
 
 /**
+ * **적힌 금액을 그대로 그릴 수 있는가**(codex r2 R2 ⓐ · cr r2 L-2·L-3).
+ *
+ * 서버의 표는 원 단위 정수를 `NUMERIC(20, 0)` 으로 들고 그 CHECK 상한은 2^63−1 이다 — 이 slice 가
+ * 더한 요청·응답의 `maximum`(2^53−1)은 **앞으로의 쓰기만** 묶는다. 그 위의 수가 JSON 으로 오면
+ * 브라우저의 수는 그 값에 닿지 못하고(`…993` 이 `…992` 로 읽힌다) `toLocaleString` 은 **틀린 수를
+ * 자신 있게** 그린다. 자리 수를 잘못 읽는 것이 이 값에서 가장 비싼 실수이므로, 그 자리에 수를
+ * 그리지 않고 **그릴 수 없다는 사실**을 그린다.
+ *
+ * 통화도 같은 축이다 — 칸 이름이 「원」인 자리에 다른 통화의 수를 그리면 화면이 **거짓 진술**을
+ * 한다(금액의 단위를 추측하지 않는다는 도메인 규율과 같다).
+ */
+export type SavedAmountDisplay =
+  | { readonly kind: 'shown'; readonly text: string; readonly korean: string | null }
+  | { readonly kind: 'unshowable'; readonly why: string };
+
+export const SAVED_AMOUNT_UNSHOWABLE = {
+  tooLarge: '표시할 수 없는 금액입니다 — 적힌 수가 화면이 다룰 수 있는 크기를 넘습니다.',
+  otherCurrency: '표시할 수 없는 금액입니다 — 통화가 원이 아닙니다',
+} as const;
+
+export function savedAmountDisplayOf(won: number, currency: string | null | undefined): SavedAmountDisplay {
+  const unit = currencyUnitOf(currency);
+  if (!unit.known) {
+    return { kind: 'unshowable', why: `${SAVED_AMOUNT_UNSHOWABLE.otherCurrency}(${unit.text}).` };
+  }
+  if (!Number.isSafeInteger(won) || won < 0) {
+    return { kind: 'unshowable', why: SAVED_AMOUNT_UNSHOWABLE.tooLarge };
+  }
+  return { kind: 'shown', text: won.toLocaleString('ko-KR'), korean: koreanAmountTextOf(won) };
+}
+
+/**
  * 한글 금액의 자리 단위 — 큰 자리부터다. 자리 이름은 **이 표 한 자리**에만 있다.
  *
  * **조에서 끝난다**(cr L-1). 이 함수는 안전 정수 밖을 먼저 `null` 로 돌려보내므로 조 위의 자리는

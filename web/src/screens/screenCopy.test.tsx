@@ -6,6 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type {
   BidCase,
+  BidDraftView,
+  BidRecordView,
   BidTimelineEntry,
   NoticeSummary,
   OpeningResultView,
@@ -123,6 +125,41 @@ const SHAPES: readonly { readonly name: string; readonly source: string }[] = CO
 const RETIRED_COPY: readonly string[] = featureNames.RETIRED_COPY;
 
 /** 한 조각에서 걸린 꼴 전수. 조각 **하나씩** 본다 — 그것이 「텍스트 노드 단위」의 구현이다. */
+
+/**
+ * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
+ * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
+ */
+function savedDraftRow(amountWon: number, vat: 'INCLUSIVE' | 'EXCLUSIVE'): BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: vat,
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+function savedRecordRow(amountWon: number): BidRecordView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    submittedAt: '2026-12-01T01:00:00Z',
+    confirmedAt: '2026-12-01T01:00:00Z',
+    retroactive: false,
+    drawNumbers: [2, 7],
+    evidenceRef: null,
+    evidenceRetainUntil: null,
+    memo: '현장 설명회 참석',
+  };
+}
+
 function forbiddenIn(piece: string): readonly string[] {
   return SHAPES.flatMap((shape) => {
     const hits = piece.match(new RegExp(shape.source, 'gu'));
@@ -454,20 +491,8 @@ function renderAll() {
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
       />
-      <SavedBidView
-        draft={{ amountWon: 1_050_000_000, amountCurrency: 'KRW', amountVatTreatment: 'INCLUSIVE' }}
-        record={{
-          amountWon: 1_050_000_000,
-          amountCurrency: 'KRW',
-          amountVatTreatment: 'INCLUSIVE',
-          drawNumbers: [2, 7],
-          memo: '현장 설명회 참석',
-        }}
-      />
-      <SavedBidView
-        draft={{ amountWon: 980_000_000, amountCurrency: 'KRW', amountVatTreatment: 'EXCLUSIVE' }}
-        record={null}
-      />
+      <SavedBidView draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')} record={savedRecordRow(1_050_000_000)} />
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={null} />
       <StrategyFieldRow field="MIN_BUDGET" strategy={strategy} disabled={false} onBegin={noop} />
       <StrategyEditPanel session={editSession(strategy)} strategy={strategy} />
       {[...screenSlots, notFoundSlot].map((slot) => (

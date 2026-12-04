@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type { BidDraftView, BidRecordView } from '../api/queries';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -89,6 +90,41 @@ const COMMAND_VALUES = Object.keys(BID_COMMAND_DISPLAY) as readonly BidCommandTo
  * 과세 셋을 돌려 쓴다. 조합 108 장을 그리는 것이 목적이 아니라 **모든 토큰이 한 번은 그려지는
  * 것**이 목적이다.
  */
+
+/**
+ * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
+ * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
+ */
+function savedDraftRow(amountWon: number, vat: 'INCLUSIVE' | 'EXCLUSIVE'): BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: vat,
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+function savedRecordRow(amountWon: number): BidRecordView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    submittedAt: '2026-12-01T01:00:00Z',
+    confirmedAt: '2026-12-01T01:00:00Z',
+    retroactive: false,
+    drawNumbers: [2, 7],
+    evidenceRef: null,
+    evidenceRetainUntil: null,
+    memo: '현장 설명회 참석',
+  };
+}
+
 function noticeRows(): readonly NoticeSummary[] {
   return BASIS_VALUES.map((basis, index) => ({
     noticeNumber: `SYN-M9-${index}`,
@@ -333,20 +369,8 @@ function renderCards() {
         번호·메모까지)과 **기록 없이 초안만** 있는 모양(그 둘이 부재 사유를 그리는 자리다). 한
         모양만 그리면 다른 모양의 글자가 미측정으로 남는다.
       */}
-      <SavedBidView
-        draft={{ amountWon: 1_050_000_000, amountCurrency: 'KRW', amountVatTreatment: 'INCLUSIVE' }}
-        record={{
-          amountWon: 1_050_000_000,
-          amountCurrency: 'KRW',
-          amountVatTreatment: 'INCLUSIVE',
-          drawNumbers: [2, 7],
-          memo: '현장 설명회 참석',
-        }}
-      />
-      <SavedBidView
-        draft={{ amountWon: 980_000_000, amountCurrency: 'KRW', amountVatTreatment: 'EXCLUSIVE' }}
-        record={null}
-      />
+      <SavedBidView draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')} record={savedRecordRow(1_050_000_000)} />
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={null} />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가

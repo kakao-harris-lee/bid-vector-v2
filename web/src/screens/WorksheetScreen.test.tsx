@@ -353,6 +353,32 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
   });
 
   /**
+   * **틀린 수를 자신 있게 그리지 않는다**(codex r2 R2 ⓐ · cr r2 L-2). 응답의 `maximum` 은 앞으로의
+   * 쓰기만 묶고, 표의 CHECK 상한은 2^63−1 이다 — 그 아래로 이미 적힌 행이 안전 정수를 넘으면
+   * 브라우저의 수는 그 값에 닿지 못한다(`…993` 이 `…992` 로 읽힌다). 앞 판은 한글 병기만 끄고
+   * 숫자는 그려, 운영자가 **틀린 금액**을 자기 투찰 값으로 읽었다.
+   */
+  it('담아 둔 금액이 안전 정수를 넘으면 수를 그리지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.readBidDraft.mockResolvedValue({
+      amountWon: 9_007_199_254_740_993,
+      amountCurrency: 'KRW',
+      amountVatTreatment: 'INCLUSIVE',
+      amountOrigin: 'OPERATOR_ENTERED',
+      chosenOptionRef: null,
+      presentedAt: '2026-12-01T00:00:00Z',
+      snapshotNoticeRevision: 1,
+      snapshotTakenAt: '2026-12-01T00:00:00Z',
+    });
+    renderScreen();
+
+    const saved = await screen.findByTestId('saved-bid-view');
+    expect((await screen.findByTestId('saved-amount-unshowable')).textContent).toContain('표시할 수 없는 금액');
+    // 틀린 수가 **어디에도** 서지 않는다(`…993` 은 `…992` 로 읽혀 그 글자로 그려졌다).
+    expect(saved.textContent, '화면이 틀린 금액을 그렸다').not.toContain('9,007,199,254,740,992');
+  });
+
+  /**
    * **스냅샷이 읽히면 자격 근거도 함께 선다**(codex r2 R1). 앞 판은 이 갈래에서 판정만 내고
    * 자격 절을 **아예 내지 않았다** — 저장된 자격 근거가 있는데 화면이 그에 대해 아무 말도 하지
    * 않는 것은 이 화면 자신의 「빈 자리는 사유를 든다」 규율과도 어긋난다.
