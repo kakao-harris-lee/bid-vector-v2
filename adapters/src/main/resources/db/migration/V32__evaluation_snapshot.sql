@@ -1,4 +1,4 @@
--- M17/17D — 그때 그 평가를 얼린다(계약 `reports/evidence/m17/17d/scope.md` D-17D-1 · D-17D-4).
+-- M17/17D — 그때 그 평가를 얼린다(계약 `reports/evidence/m17/17d/scope.md` D-17D-1 · D-17D-7).
 --
 -- 무엇을 적는가: 투찰가 평가 한 번이 **본 것**이다 — 공고 상태·자격 판정·기초금액·게시 하한율과 그
 -- 판정, 그리고 자격 정책의 version. 지금 그 값은 화면의 로컬 상태에만 있어 새로고침 한 번에 사라진다
@@ -42,7 +42,7 @@ CREATE TABLE evaluation_snapshot (
 
     -- 후보 하나의 trace 축. **서버가 만든다**(실측 R-2: `UuidCorrelationIdFactory` · 요청 DTO 에 자리
     -- 없음). 그래도 UNIQUE 를 계정으로 묶는다 — 전역 UNIQUE 면 요청자가 값을 정할 수 있게 되는 날
-    -- 계정 A 가 B 의 id 를 선점해 B 의 적재를 막는 통로가 된다(계약 D-17D-9).
+    -- 계정 A 가 B 의 id 를 선점해 B 의 적재를 막는 통로가 된다(계약 R-2).
     correlation_id TEXT NOT NULL CHECK (correlation_id <> ''),
 
     -- 평가 시각 — **앱이 넘긴다**(clock 값). `created_at` 과 다른 축이다: 적재가 평가보다 늦을 수 있고,
@@ -167,10 +167,10 @@ CREATE TABLE evaluation_snapshot (
     -- 그룹 라벨 — `RequirementGroupId` 를 코덱이 `G<번호>` · `UNGROUPED` 로 적는다(V21 이 출처
     -- 어휘에 코덱을 쓴 것과 같은 자리). `G` 접두가 둘을 가르므로 역함수가 모호해지지 않는다.
     --
-    -- **어휘 CHECK 를 걸지 않는다**(계약 D-17D-12 의 같은 판단). 그룹 번호는 `LmtGrpNo` 이고 그
+    -- **어휘 CHECK 를 걸지 않는다**(계약 D-17D-18 — D-17D-12 의 마지막 문장을 정정했다). 그룹 번호는 `LmtGrpNo` 이고 그
     -- 타입은 **임의 문자열**이다(형식 `require` 가 없다 — 공고 원문에서 온 값이다). 꼴을 숫자로
     -- 좁히면 평가가 받아들인 행이 적재에서만 거부되고, 그 평가는 「저장되지 않았다」로 조용히
-    -- 내려앉는다(D-17D-10). 역함수의 전역성은 `EvaluationSnapshotCodecTest` 가 잰다.
+    -- 내려앉는다(R-3 의 사유 칸이 그 사실을 싣기는 한다). 역함수의 전역성은 `EvaluationSnapshotCodecTest` 가 잰다.
     license_groups_satisfied TEXT[] NOT NULL,
     license_groups_missing TEXT[] NOT NULL,
     license_missing_licenses TEXT[] NOT NULL,
@@ -361,7 +361,7 @@ CREATE TRIGGER evaluation_snapshot_no_update
     BEFORE UPDATE ON evaluation_snapshot
     FOR EACH ROW EXECUTE FUNCTION reject_mutation();
 
--- 복원 질의의 축 — 「내 계정이 이 공고에 대해 마지막으로 얼린 평가」(계약 D-17D-11). 선두가
+-- 복원 질의의 축 — 「내 계정이 이 공고에 대해 마지막으로 얼린 평가」(계약 R-4). 선두가
 -- `account_id` 다(15A 관례) — 계정 축 없이 공고로만 찾는 질의가 이 index 를 타지 않는다.
 --
 -- **17E 탈퇴 파기도 이 index 를 탄다**(cr r1 L-2). btree 는 **선두 열만의 술어**로도 탐색한다 —

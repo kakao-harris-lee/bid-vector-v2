@@ -47,7 +47,7 @@ data class BidPriceRequestResponse(
     @get:JsonUnwrapped val floorRate: FloorRateFields,
     @get:JsonUnwrapped val priceAxes: PriceAxesFields,
     /**
-     * **이 평가가 얼려졌는가**(M17/17D, 계약 D-17D-10) — 평가의 사실이 아니라 **이 요청**의 사실이다.
+     * **이 평가가 얼려졌는가**(M17/17D, 계약 R-3) — 평가의 사실이 아니라 **이 요청**의 사실이다.
      * 복원 응답에서는 늘 `RECORDED` 이고, 그래서 복원 등식이 이 묶음만 빼고 선다.
      */
     @get:JsonUnwrapped val snapshot: SnapshotFields,

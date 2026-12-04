@@ -231,7 +231,7 @@ internal val RETENTION_TABLE_RULES: List<RetentionRule> =
         //     장부를 적기 전의 화면 입력이다(건을 담지 않은 평가가 대부분이다).
         //
         //     **추가 전용 표인데 파기 대상이다** — V31 과 같은 이유로 모순이 아니다. V32 의 트리거는
-        //     UPDATE 만 거부하고, 파기는 소유자 연결이 돈다(계약 D-17D-4, 실측 R-1).
+        //     UPDATE 만 거부하고, 파기는 소유자 연결이 돈다(계약 D-17D-7 ②, 실측 R-1).
         RetentionRule.Purge("evaluation_snapshot", "created_at", PurgeCondition.TimeOnly),
         // --- 부모와 함께 사라진다(FK ON DELETE CASCADE) — 단 기한 안쪽 행은 부모를 남긴다 ---
         RetentionRule.CascadeWithParent(

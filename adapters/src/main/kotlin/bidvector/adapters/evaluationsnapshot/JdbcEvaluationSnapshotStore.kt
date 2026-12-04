@@ -13,7 +13,7 @@ import javax.sql.DataSource
 /**
  * 얼린 평가의 저장소(M17/17D ①) — **추가 전용 INSERT 하나와 복원 SELECT 하나**다.
  *
- * **쓰기 실패를 값으로 낸다**(계약 D-17D-10, R-3). `JdbcNotificationInbox` 의 규약을 그대로 잇는다:
+ * **쓰기 실패를 값으로 낸다**(계약 R-3). `JdbcNotificationInbox` 의 규약을 그대로 잇는다:
  * 좁은 예외 타입([SQLException]) 만 잡아 [EvaluationSnapshotWrite.Failed] 로 옮기고 그 밖의 예외는
  * 그대로 나간다(버그를 「저장 실패」로 위장하지 않는다). 평가는 이미 끝났고 그 결과는 유효하다 —
  * 잃은 것은 「다음에 복원할 수 있다」뿐이므로, 그 사실을 **응답의 사유 칸**이 든다.

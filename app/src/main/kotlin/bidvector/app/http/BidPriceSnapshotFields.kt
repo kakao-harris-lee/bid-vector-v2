@@ -11,7 +11,7 @@ import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import java.time.Instant
 
 /**
- * 얼린 평가의 **적재 처분**(M17/17D, 계약 D-17D-10 · R-3) — 알림함 기록 축과 **같은 규약**이다
+ * 얼린 평가의 **적재 처분**(M17/17D, 계약 R-3) — 알림함 기록 축과 **같은 규약**이다
  * (`inboxRecordState` · `inboxRecordNotRecordedReason`). 평가 결과는 그대로 유효하고, 잃은 것은
  * 「다음에 복원할 수 있다」뿐이다 — 그 사실을 조용히 삼키지 않고 응답이 든다.
  *

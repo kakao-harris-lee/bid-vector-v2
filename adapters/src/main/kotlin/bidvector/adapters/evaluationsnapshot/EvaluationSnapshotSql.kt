@@ -68,7 +68,7 @@ internal object EvaluationSnapshotSql {
         )
 
     /**
-     * 멱등 무해(계약 D-17D-9) — `ON CONFLICT … DO NOTHING`. 같은 `(계정, correlation id)` 의 둘째
+     * 멱등 무해(계약 R-2) — `ON CONFLICT … DO NOTHING`. 같은 `(계정, correlation id)` 의 둘째
      * 쓰기는 **첫 행을 남기고 지나간다**: 영향 행 0 이 그 사실이고 호출부가 그것을 값으로 낸다.
      * 덮어쓰기(`DO UPDATE`)는 쓰지 않는다 — 그러면 추가 전용이 거짓이 된다.
      */

@@ -34,7 +34,7 @@ import java.time.Instant
  *
  * 그래서 이 타입의 유일한 보장은 **「복원 응답 == 그 평가의 응답」**이고, 그 등식을
  * `SnapshotRendersLikeLiveResponseTest` 가 응답 object 전체 비교로 잰다 — 입력을 나르는 칸이 응답에
- * 새로 생기면 그 칸을 얼리지 않고는 등식이 서지 않는다(계약 D-17D-2 의 적재 게이트).
+ * 새로 생기면 그 칸을 얼리지 않고는 등식이 서지 않는다(계약 D-17D-3 의 coverage 게이트 — 제외 집합은 D-17D-1 개정이 다시 적었다).
  */
 data class EvaluationSnapshot(
     val notice: NoticeId,

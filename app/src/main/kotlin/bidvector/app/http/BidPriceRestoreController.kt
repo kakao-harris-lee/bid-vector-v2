@@ -11,7 +11,7 @@ import org.springframework.web.bind.annotation.RestController
 /**
  * 얼린 평가의 **복원**과 「진행 중 투찰 건수」의 서버 제안값(M17/17D ① · ④).
  *
- * **공고 키 축이다**(계약 D-17D-11, R-4). 건 축(`…/bid-cases/{caseId}/…`)으로 두면 건 없이 평가만 한
+ * **공고 키 축이다**(계약 R-4). 건 축(`…/bid-cases/{caseId}/…`)으로 두면 건 없이 평가만 한
  * 공고를 재접속 뒤 워크시트에서 열 때 복원이 서지 않는다 — 워크시트의 경로가
  * `/notices/:noticeNumber/:noticeRound` 이고 그 화면은 건을 먼저 담지 않는다(리뷰 §8.3 과제 4 의
  * 한 갈래). 그래서 **새 경로 문자열을 더하지 않고** 같은 뿌리의 GET 으로 둔다: 「내 투찰가 요청의
