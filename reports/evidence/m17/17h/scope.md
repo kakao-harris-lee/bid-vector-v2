@@ -9,6 +9,8 @@ in_scope:
   - web/src/screens/WorksheetRecord.tsx      # 넘김 카드 — 링크를 조립하는 한 자리
   - web/src/screens/WorksheetScreen.tsx      # 그 카드의 호출부(차수를 넘긴다)
   - web/src/screens/WorksheetScreen.test.tsx # 꼴을 등식으로 잠그는 test
+  - web/src/screens/screenCopy.test.tsx      # 넘김 카드를 직접 마운트하는 어휘 게이트 둘 —
+  - web/src/screens/screenVocabulary.test.tsx #   새 필수 prop 을 받는다(아래 갱신 ①)
   - web/e2e/journey/journey.spec.ts          # 여정의 느슨한 정규식 단언을 등식으로
   - docs/runbook/m17-17h-handoff-link-check.md  # 운영자 기기 확인 체크리스트
   - reports/evidence/m17/17h/
@@ -75,6 +77,15 @@ rollback: reports/evidence/m17/17h/rollback.md
   `docs/discovery/ml-value-and-data-locality.md` §3.3 「실투찰 3건」의 둘, 그리고 read-only
   참고 저장소(`bid-vector` symlink)의 **공유 가능 evidence**(그 저장소 리뷰 문서가
   「notice numbers」를 allowlist 로 적은 자리)의 여섯. 운영 DB 접근 0 · 조달청 OpenAPI 호출 0.
+
+## 계약 갱신 ① (착수 당일 · 구현 중 실측)
+
+**in_scope 추가 둘** — `web/src/screens/screenCopy.test.tsx` ·
+`web/src/screens/screenVocabulary.test.tsx`. 두 어휘 게이트가 넘김 카드(`KonepsHandoff`)를
+**직접 마운트**하고, D-3 이 차수를 **필수 prop** 으로 만들어 typecheck 가 세 자리에서 붉었다
+(선택 인자로 두면 「차수를 고르지 않고 접는」 자리가 생긴다 — 같은 파일의 `marginAbsence` 가
+그 이유로 필수다). 산출물의 거동 변화는 없고 두 게이트의 마운트 인자만 는다. 등재본
+(`web/config/gate-tests.txt`)은 세 파일을 이미 든다 — 새 test 파일이 없으므로 등재 변경 0.
 
 ## 하네스 레인 변경
 
