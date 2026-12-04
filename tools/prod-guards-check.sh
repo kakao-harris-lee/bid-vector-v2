@@ -6488,7 +6488,11 @@ RW_TSS_MIN=15
 # 문턱 둘째 열 — 가드가 **같은 재료로 따로 조립**한다. 스크립트가 찍는 수와 이것이 같아야 한다.
 RW_THRESHOLD_WANT=$(( RW_GAP_UNIT * 2 + RW_TSS_MIN + RW_GAP_SELF ))
 RW_THRESHOLD_NO_TSS=$(( RW_GAP_UNIT * 2 + RW_GAP_SELF ))
-printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
+# 평상 등재 목록 — 이름을 **한 자리**에만 둔다(두 자리에 적으면 갈래를 더하는 날 한쪽만 바뀐다).
+_rw_list_baseline() {
+  printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
+}
+_rw_list_baseline
 _rw_table() { # <마지막 성공 epoch|-> <ExecMainStatus> <ActiveState> — 수집 갈래의 마지막 run
   local succ="$1" st="$2" active="$3"
   {
@@ -6514,9 +6518,13 @@ _rw_table() { # <마지막 성공 epoch|-> <ExecMainStatus> <ActiveState> — �
     printf 'bidvector-run-watch.service|ActiveState|inactive\n'
     printf 'bidvector-run-watch.service|ExecMainExitTimestamp|@%s\n' "$(( rw_now - 60 ))"
   } > "$RW_TABLE"
+  # 표와 **등재 목록을 함께** 되돌린다 — 둘 중 하나만 되돌리면 한 블록에서 더한 갈래가 뒤의 모든
+  # 단언으로 새고(목록에는 있는데 표에는 없는 갈래 = UNHANDLED) 발송 계수가 두 사실을 섞는다.
+  _rw_list_baseline
 }
 # 개찰·낙찰 수집을 **깔린 것**으로 더한다 — 평상 표에는 없다(없는 쪽이 기본인 것은 전이 계수를
-# 좁히기 위해서다). `_rw_table` 을 다시 부르면 사라지므로 블록 지역이다.
+# 좁히기 위해서다). 표와 목록 **양쪽**에 더하므로, 되돌리는 것도 양쪽을 되돌리는
+# `_rw_table` 하나다(그래서 블록 지역이다).
 _rw_table_branches() {
   local u
   for u in bidvector-opening-collection bidvector-award-collection; do
@@ -6757,7 +6765,7 @@ _expect_no_text 'bidvector-award-collection UNKNOWN' "없는 갈래의 줄을 **
 # 아무 일도 일어나지 않는다」의 산출이 아님을 이 한 줄이 보인다.
 _rw_seed_state OK OK
 _rw_run_fresh "$(date '+%Y-%m-%d')" STALE
-_expect_text 'bidvector-opening-collection GAP .*덮인 조회일이' "같은 배선에서 그 갈래의 판정이 `STALE` 로 오면 **그때는 운다**(위 침묵이 공허하지 않다)"
+_expect_text 'bidvector-opening-collection GAP .*덮인 조회일이' "같은 배선에서 그 갈래의 판정이 STALE 로 오면 **그때는 운다**(위 침묵이 공허하지 않다)"
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
 # **반입과 겹친 창은 건너뛴다** — 울지 않고 앞 상태를 그대로 둔다.
 # 장부를 미리 세워 **전이 계수를 수집 갈래 하나로** 좁힌다(장부가 없으면 깔리지 않은 갈래도 함께
@@ -6814,7 +6822,7 @@ printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvec
 rm -f "$RW_STATE_FILE"
 _rw_run_fresh
 _expect_text 'bidvector-brand-new' "깔렸는데 등재본에 없는 타이머도 **감시하고 말한다**(등재본만 보면 새 갈래가 안 보인다)"
-printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
+_rw_list_baseline
 rm -f "$RW_STATE_FILE"
 RW_ALERT_RC=1 _rw_run_fresh
 _expect_rc 4 "보내야 했는데 보내지 못하면 **4** 다(통로가 죽은 것은 조용할 수 없다 — journal 이 정본이다)"
