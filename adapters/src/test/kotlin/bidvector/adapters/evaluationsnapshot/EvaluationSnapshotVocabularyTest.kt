@@ -12,6 +12,7 @@ import bidvector.workflow.evaluation.SnapshotVerdict
 import bidvector.workflow.evaluation.SnapshotVerdictReason
 import bidvector.workflow.evaluation.SnapshotWatchRule
 import bidvector.workflow.evaluation.SnapshotWatchUndeterminable
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
