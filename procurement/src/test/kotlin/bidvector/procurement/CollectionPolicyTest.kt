@@ -159,6 +159,22 @@ class CollectionPolicyTest {
         contracts.contractFor(RawKey("indstrytyLmtYn"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
     }
 
+    /**
+     * 개념 셋이 **서로 다른 축**임을 키 집합 등식으로 잠근다 — 개념을 공유하면
+     * `valueIn` 이 첫 계약만 읽어 하나가 조용히 나머지를 가리고(A 합산 항목 일곱의 교훈),
+     * 커널의 `RequirementSourceField` 갈림(허용업종 전용 그룹 = 결합 규칙 미결)이 사라진다.
+     */
+    @Test
+    fun `면허제한 축 개념 셋은 각자 자기 키 하나만 갖는다 — D-3b`() {
+        val contracts = RESOLVED_POLICY.fieldContracts
+        contracts.contractsFor(FieldConcept.LICENSE_LIMIT_NAME).map { it.rawName } shouldBe
+            listOf(RawKey("lcnsLmtNm"))
+        contracts.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).map { it.rawName } shouldBe
+            listOf(RawKey("permsnIndstrytyList"))
+        contracts.contractsFor(FieldConcept.INDUSTRY_RESTRICTION_FLAG).map { it.rawName } shouldBe
+            listOf(RawKey("indstrytyLmtYn"))
+    }
+
     @Test
     fun `개찰 축 금액 개념은 각자 basis 를 갖는다 — sucsfbidAmt AWARD, plnprc YEGA, bsisPlnprc 는 basis 미확정(P-9)`() {
         RESOLVED_POLICY.fieldContracts.contractFor(RawKey("sucsfbidAmt"))!!.basis shouldBe Basis.AWARD

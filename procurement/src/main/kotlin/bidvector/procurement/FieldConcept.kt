@@ -52,6 +52,34 @@ enum class FieldConcept {
     /** 제한순번(`lmtSno`, license-limit §1.9.5) — `LICENSE_LIMIT_GROUP_NUMBER`와 같은 이유. */
     LICENSE_LIMIT_SEQUENCE_NUMBER,
 
+    // M17/17I D-3b — 면허제한 축 셋(P-17, 승인 대기). 앞 두 축은 요건 행의 **내용**이고
+    // 셋째는 그 서브콜을 할지 말지를 정한다. 등재 전에는 응답이 와도 값을 꺼낼 자리가 없었다
+    // (`valueOf`·`presenceOf` 가 계약을 인자로 요구하고 `contractFor` 가 미등재 키에 `null` 을 낸다).
+
+    /**
+     * 면허제한명(`lcnsLmtNm`, §1.9.5) — 문면은 *"면허제한코드/면허제한명"* 이라 **한 셀에 코드와
+     * 명**이 온다. 계약은 그것을 쪼개지 않는다(`OPAQUE_TEXT`) — 쪼개는 규칙은 어댑터의 변환이
+     * 갖는다. legacy 실측은 반대 방향(`명/코드`)이라 **어느 방향도 조용히 접지 않는다**:
+     * 끝의 `/<숫자>` 만 코드 접미로 떼고, 앞이 숫자인 꼴은 `Unparsable` 로 떨어뜨려 계수한다.
+     */
+    LICENSE_LIMIT_NAME,
+
+    /**
+     * 허용업종목록(`permsnIndstrytyList`, §1.9.5, `0..n`) — *"[허용업종명1/허용업종코드1],…"*.
+     * `LICENSE_LIMIT_NAME` 과 **다른 축**이다(허용 결합 업종 대 제한 면허) — 커널이 그 둘을
+     * `RequirementSourceField` 로 갈라 보고, 허용업종 전용 그룹은 결합 규칙 미결
+     * (`OPEN-QUAL-11`)로 미룬다. 개념을 공유하면 그 갈림이 사라진다.
+     */
+    PERMITTED_INDUSTRY_LIST,
+
+    /**
+     * 업종제한여부(`indstrytyLmtYn`, §1.5) — *"해당 공고 입찰 시 업종(면허)제한을 두는지의 여부"*.
+     * **값이 아니라 술어**이고 원문(`Y`/`N`)을 그대로 나른다(`A_QUALITY_MANAGEMENT_COST_APPLICABLE`
+     * 과 같은 축). 이 필드가 **공고 목록**에 오기 때문에 서브콜 0회 판단이 목록 응답만으로 선다
+     * (§1.9.5) — 그 자리가 `decideQualificationFetch` 의 입력이다.
+     */
+    INDUSTRY_RESTRICTION_FLAG,
+
     // P-13 (a) 승인(§1.11) — 개찰완료 오퍼레이션(투찰 행) 축. 평가점수 넷은 scale
     // 미확정이라 토큰을 두지 않는다(P-13 「제외」 — 어휘를 지어내지 않는다).
 

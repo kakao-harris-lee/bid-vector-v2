@@ -195,11 +195,11 @@
 | `bidMethdNm` | 입찰방식명 | 9값 열거(전자입찰·직찰·우편·상시·전자시담·복수견적(역경매) 조합) | `authoritative` |
 | `cntrctCnclsMthdNm` | 계약체결방법명 | 일반경쟁·제한경쟁·지명경쟁·수의 등 산문 정의 — **열거 목록이 아니다** | 산문 `authoritative` · 열거 미확정 |
 | `sucsfbidMthdNm` | 낙찰방법명 | *"낙찰자를 결정하는 방법-낙찰방법 세부기준"* — 항목크기 700 의 자유 텍스트 | 미확정(열거 없음) |
-| `indstrytyLmtYn` | 업종제한여부 | `Y`/`N` | `authoritative`. COL-04 의 쿼터 절약 게이트 입력 |
+| `indstrytyLmtYn` | 업종제한여부 | `Y`/`N` | `authoritative`. COL-04 의 쿼터 절약 게이트 입력 · **P-17**(M17/17I, 2026-12-04 — **승인 대기**) |
 | `bidPrtcptLmtYn` · `prdctClsfcLmtYn` · `cmmnSpldmdCorpRgnLmtYn` | 각 제한 여부 | `Y`/`N` | `authoritative` |
 | `rgnLmtBidLocplcJdgmBssCd` / `…Nm` | 지역제한 소재지 판단기준 코드/명 | 코드 항목크기 1, 명 25 — **코드표 없음** | 형태 `authoritative` · 코드표 미확정 |
-| `lcnsLmtNm` | 면허제한명 | *"면허제한코드/면허제한명"* — **한 셀에 코드와 명** | `authoritative`. COL-08 이 겨누는 형태의 문서 근거 |
-| `permsnIndstrytyList` | 허용업종목록 | `[허용업종명1/허용업종코드1],[허용업종명2/허용업종코드2]`, `0..n`, 항목크기 4000 | `authoritative` |
+| `lcnsLmtNm` | 면허제한명 | *"면허제한코드/면허제한명"* — **한 셀에 코드와 명** | `authoritative`. COL-08 이 겨누는 형태의 문서 근거 · **P-17**(승인 대기) |
+| `permsnIndstrytyList` | 허용업종목록 | `[허용업종명1/허용업종코드1],[허용업종명2/허용업종코드2]`, `0..n`, 항목크기 4000 | `authoritative` · **P-17**(승인 대기) |
 | `lmtGrpNo` · `lmtSno` | 제한그룹번호 · 제한순번 | identifier, 항목크기 3 · 6 | `authoritative` |
 | `cnstrtnAbltyEvlAmtList` | 시공능력평가금액목록 | `[제한그룹번호^면허지역통합코드명^면허지역통합코드^시공능력평가금액]`, `0..n`, 항목크기 4000. **단위·과세 미선언** | 형식 `authoritative` · 단위·과세 **미확정**(`OPEN-QUAL-10`) · fixture `koneps-collection-018` |
 | `indstrytyCd` · `indstrytyNm` · `prtcptLmtRgnNm` | 업종코드·업종명·참가제한지역명 | 이 문서에서는 **요청 파라미터**로만 선언된다(*"검색하고자하는 …"*) — 응답 항목 명세에 없다 | 미확정 — legacy 는 응답에서 읽는다(`LICENSE_TEXT_KEYS`) |
@@ -848,10 +848,11 @@ legacy `html_parsing` 이 **개찰결과 그리드의 업무코드**를 라벨�
 
 ---
 
-## 승인 대기 — P-8 (+ P-11 은 귀결)
+## 승인 대기 — P-8 · P-17 (+ P-11 은 귀결)
 
 | # | 대상 | 근거 절 | 상태 |
 | --- | --- | --- | --- |
+| **P-17** (M17/17I, 2026-12-04) | **면허제한 축 키 셋**을 P-1 격의 필드 계약 초기값으로 등재 — `lcnsLmtNm`(면허제한명) · `permsnIndstrytyList`(허용업종목록) · `indstrytyLmtYn`(업종제한여부) | §1.5 · §1.9.5 | **승인 대기.** 근거 문면(사실 그대로): 운영자 지시 2026-12-01(면허 쓰기 경로를 M17 slice 로) 과 `milestone-17.md` 17I 절이 면허제한명·허용 업종 목록을 요건 행으로 옮긴다고 **이름으로 든다**. **등재 자체에 대한 명시 승인 문장은 아직 없다 — 머지 전 운영자 확인 항목.** 표의 모든 칸이 조달청 참고자료 문면 인용이라 값 결정이 아니라 **등재 결정**이다(P-7 꼴). **masking 축이 아니다** — P-10 (a) 가 덮는 것은 개찰 축의 사업자등록번호·대표자명이고 이 셋은 면허·업종의 **이름**과 `Y`/`N` 술어다. `presentIn` 은 둘로 갈린다: 요건 내용 둘은 `LICENSE_LIMIT_DETAIL`, 플래그는 **`NOTICE_LIST`**(§1.9.5 *"서브콜 0회 판단의 입력이 목록 응답에 이미 있다"*). 등재 전에는 응답이 와도 값을 꺼낼 자리가 없었다(`valueOf`·`presenceOf` 가 계약을 인자로 요구하고 `contractFor` 가 미등재 키에 `null` 을 낸다) — 그래서 17F 가 실측한 「요건 표 0 행」이 이 등재 없이는 닫히지 않는다. 정본 `reports/evidence/m17/17i/scope.md` D-3a·D-3b |
 | **P-8** | **§1.10 의 첨부 문서 키 계약**(`ntceSpecDocUrl1~10`·`ntceSpecFileNm1~10`)을 3A 필드 계약 정책 데이터의 초기값으로 | §1.10 · `OPEN-3C-ATTACHMENT-FIELD-CONTRACT` | **표 작성됨 2026-09-08(세션 모델) · 채택은 대기** — M4 4B 착수 전. 표의 모든 칸이 문서 문면 인용이라 값 결정이 아니라 등재 결정이다 |
 | **P-11** | `sucsfbidRate` 의 percent → fraction(제수 `100`)을 계약 `scale` 로, 밴드는 `data-dictionary.md` §1.4.3 참조 | §1.7.2 | **별도 결정 대상이 아니다 — 기존 승인 규율의 귀결.** `ADR 0002` D-4(값 크기로 단위 판별 금지) · §5.3 규율 2(계약이 밴드를 재선언하지 않는다) · P-1 이 §1.1~§1.6 의 율 축에 이미 적용한 배관(`rate-unit-001`)이 셋 다 같은 답을 강제한다. 새 선택지가 없어 승인 요청에서 물음으로 올리지 않았다 — **운영자가 뒤집으려면 위 셋 가운데 하나를 개정해야 한다.** 덧붙여 **분자가 최종낙찰금액**이고 투찰률은 개찰완료의 `bidprcrt` 로 따로 오므로 두 율을 한 축으로 접지 않는다 |
 
