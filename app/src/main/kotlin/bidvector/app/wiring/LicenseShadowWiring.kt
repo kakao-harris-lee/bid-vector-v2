@@ -26,7 +26,7 @@ import org.springframework.context.annotation.Configuration
 @Configuration
 open class LicenseShadowWiring {
     @Bean
-    @Suppress("TooGenericExceptionCaught")
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
     open fun licenseShadowRecorder(): LicenseShadowRecorder {
         val logger = LoggerFactory.getLogger(LicenseShadowWiring::class.java)
         val diverged = Divergences()
@@ -37,7 +37,9 @@ open class LicenseShadowWiring {
             } catch (broken: Exception) {
                 // **말하는 자리가 여기다**(cr r2 N-3) — 어댑터의 격리는 심사 경로를 살릴 뿐이고
                 // 로거를 가진 층은 이 출구다. 다시 던지지 않는다: 이 람다를 부르는 것이 심사 경로다.
-                failure.sayOnce { logger.warn(licenseShadowRecordFailedLine(broken.javaClass.simpleName)) }
+                // 잡은 값에서 **아무것도 꺼내지 않는** 사유는 줄 함수의 KDoc 에 있다(타입 이름도
+                // 리플렉션이고, 그 census 게이트의 쌍 목록은 이 slice 의 in_scope 밖이다).
+                failure.sayOnce { logger.warn(licenseShadowRecordFailedLine()) }
             }
         }
     }

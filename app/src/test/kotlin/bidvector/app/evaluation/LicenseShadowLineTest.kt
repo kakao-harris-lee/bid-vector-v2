@@ -53,13 +53,13 @@ class LicenseShadowLineTest {
     }
 
     /**
-     * **기록 실패 줄** — 값·계정·공고를 싣지 않는다(cr r2 N-3). 타입 이름 하나만 나가고 예외
-     * 메시지는 잇지 않는다(메시지에 값·요청 URI 가 실릴 수 있다 — 형제 수집 러너와 같은 논거).
+     * **기록 실패 줄은 사실 하나만 싣는다**(cr r2 N-3) — 값·계정·공고도, 예외 메시지도, **타입
+     * 이름도** 없다. 타입을 읽는 일이 리플렉션이고 app 모듈의 census 게이트가 그 쌍을 전수 열거한다
+     * (실측: 타입을 싣던 앞 판에서 `CollectionArchitectureGateTest` 가 붉었다).
      */
     @Test
-    fun `기록 실패 줄은 타입 이름만 싣는다`() {
-        licenseShadowRecordFailedLine("IllegalStateException") shouldBe
-            "license-shadow record failed type=IllegalStateException"
+    fun `기록 실패 줄은 사실 하나만 싣는다`() {
+        licenseShadowRecordFailedLine() shouldBe "license-shadow record failed"
     }
 }
 
