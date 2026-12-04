@@ -6,6 +6,7 @@ import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import io.kotest.assertions.shouldFail
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -25,6 +26,34 @@ import org.junit.jupiter.api.Test
  *   한다. 갈라지면 허용업종 레코드의 코드 접미가 이름에 섞인다.
  */
 class RawRequirementConversionTest {
+    /**
+     * **이 파일의 `shouldBe` 가 공허하지 않다는 통제군**(cr r2 N-2 · 실측 2026-12-05). kotest 6.2.4 는
+     * 「속성 없는 `data object` 를 감싼 data class」 비교에서 하위형 차이를 놓친다(이 slice 가 그래서
+     * [shouldEqualValue] 를 쓴다). 이 파일의 꼴은 그 꼴이 **아니다** — 행 하위형 둘이 모두 속성을
+     * 가지므로 matcher 가 차이를 본다. 양방향 변이(기대를 `Parsed`↔`Unparsable` 로 바꿔치움)에서 둘 다
+     * 붉는 것을 쟀고, 그 사실을 여기 값으로 고정한다. matcher 가 다시 눈을 잃으면 이 통제군이 먼저
+     * 붉고, 그때 14 곳을 `==` 꼴로 옮기면 된다.
+     */
+    @Test
+    fun `행 하위형 차이를 matcher 가 본다 — 이 파일의 단언이 공허하지 않다`() {
+        val parsed =
+            RequirementCollection.Collected(
+                listOf(
+                    parsedRequirementRow(
+                        serialNo = "000001",
+                        groupNo = "001",
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf("토목공사업"),
+                    ),
+                ),
+            )
+        val unparsable = RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000001"))))
+
+        parsed shouldDifferFromValue unparsable
+        shouldFail { parsed shouldBe unparsable }
+        shouldFail { unparsable shouldBe parsed }
+    }
+
     @Test
     fun `면허제한명 한 행 — 끝의 코드 접미만 뗀다`() {
         val collection = convert(requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업/1001"))

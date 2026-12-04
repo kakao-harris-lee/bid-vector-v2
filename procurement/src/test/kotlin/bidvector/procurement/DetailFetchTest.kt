@@ -1,6 +1,7 @@
 package bidvector.procurement
 
 import bidvector.sharedkernel.NoticeRound
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
@@ -43,7 +44,7 @@ class DetailFetchTest {
                 institutionalAxis = NOT_CONSULTED,
             )
 
-        decision shouldBe DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
+        decision shouldEqualDecision DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
     }
 
     /**
@@ -56,7 +57,23 @@ class DetailFetchTest {
         val decision =
             decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, true, OPENED_AT, null, OPENED_AT, GATES, SMALL_SUM_AXIS)
 
-        decision shouldBe DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
+        decision shouldEqualDecision DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)
+    }
+
+    /**
+     * **위 단언의 음성 대조**(cr r2 N-2 전수 · 실측 2026-12-05). 같은 입력에서 「이미 받음」만 끄면
+     * 결말은 제도 사유다 — 그 값이 `Skip(AlreadyHeld)` 와 **다르다**는 것이 위 두 단언을 주장으로
+     * 만든다. matcher 로 비교하던 앞 판에서는 이 입력도 `Skip(AlreadyHeld)` 와 「같다」로 통과했다
+     * (`shouldBe` 초록 · `==` 거짓). 그래서 이 축의 비교는 [shouldEqualDecision] 을 지난다.
+     */
+    @Test
+    fun `이미 받지 않은 제도 거르기 축은 AlreadyHeld 가 아니다`() {
+        val decision =
+            decideDetailFetch(NOTICE_ID, TEST_KEY_HASH, false, OPENED_AT, null, OPENED_AT, GATES, SMALL_SUM_AXIS)
+
+        (decision == DetailFetchDecision.Skip(DetailFetchSkipReason.AlreadyHeld)) shouldBe false
+        decision.shouldBeInstanceOf<DetailFetchDecision.Skip>().reason
+            .shouldBeInstanceOf<DetailFetchSkipReason.InstitutionallyExcluded>()
     }
 
     /**
@@ -214,4 +231,15 @@ class DecideQualificationFetchTest {
         val fetch = decision.shouldBeInstanceOf<QualificationFetchDecision.Fetch>()
         fetch.noticeId shouldBe NOTICE_ID
     }
+}
+
+/**
+ * **등식을 `==` 로 잰다**(cr r2 N-2 전수 · 실측 2026-12-05). matcher 로 비교하면 「속성 없는
+ * `data object` 를 감싼 data class」의 하위형 차이를 보지 못한다 — 같은 입력에서 `shouldBe` 는
+ * 통과하고 `==` 는 거짓이었다(실제 `Skip(InstitutionallyExcluded(…))` · 기대 `Skip(AlreadyHeld)`).
+ * `DetailFetchSkipReason` 이 바로 그 꼴이다(`AlreadyHeld` 는 속성이 없고 형제 셋은 data class).
+ * 같은 사유의 짝이 adapters test 에도 있고(`shouldEqualValue`) 모듈 경계 때문에 자리가 나뉜다.
+ */
+private infix fun DetailFetchDecision.shouldEqualDecision(expected: DetailFetchDecision) {
+    withClue("actual=$this\nexpected=$expected") { (this == expected) shouldBe true }
 }
