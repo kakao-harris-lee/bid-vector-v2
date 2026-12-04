@@ -30,6 +30,18 @@ export const APPROVED_OPERATIONS = [
   { method: 'GET', path: '/api/bid-cases' },
   { method: 'POST', path: '/api/bid-cases' },
   { method: 'POST', path: '/api/bid-price-requests' },
+
+  // 재접속 뒤 되살림 셋과 공고 단건(M17/17D, 리뷰 §6.2 D · §7.5 · §8.3 과제 4) — **증분은 다섯**이고
+  // 계약 `milestone-17.md` 의 17D 행이 미리 승인했다. 전부 **읽기**다: 이 slice 는 쓰기 표면을
+  // 하나도 더하지 않는다(적재는 기존 POST 의 부수 효과이고 화면이 부르는 자리가 아니다).
+  //
+  // `GET /api/notices/one` 이 `GET /api/notices` 를 **대신한다** — 다만 그 줄을 지우지 않는다:
+  // 공고 검색 화면이 여전히 그것을 부른다. 워크시트만 키 조회로 옮긴다.
+  { method: 'GET', path: '/api/notices/one' },
+  { method: 'GET', path: '/api/bid-price-requests' },
+  { method: 'GET', path: '/api/bid-price-requests/active-bids-suggestion' },
+  { method: 'GET', path: '/api/bid-cases/{caseId}/draft' },
+  { method: 'GET', path: '/api/bid-cases/{caseId}/record' },
   // 로그아웃(M13/13B) — 셸이 부른다. **이 쌍이 이 slice 의 유일한 증분**이고 계약
   // `milestone-13.md` 의 13B 행이 미리 승인했다. 이 줄과 `queries.ts` 의 `signOut` 호출은
   // **같은 커밋**에 선다(`screen-operations` 등식이 그것을 센다).

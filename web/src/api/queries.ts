@@ -20,6 +20,9 @@ export type SuggestedNotice = components['schemas']['SuggestedNotice'];
 export type BidCase = components['schemas']['BidCase'];
 export type BidTimelineEntry = components['schemas']['BidTimelineEntry'];
 export type BidPriceRequestResponse = components['schemas']['BidPriceRequestResponse'];
+export type BidDraftView = components['schemas']['BidDraftView'];
+export type BidRecordView = components['schemas']['BidRecordView'];
+export type ActiveBidsSuggestion = components['schemas']['ActiveBidsSuggestion'];
 export type SessionResponse = components['schemas']['SessionResponse'];
 export type StrategyReadResponse = components['schemas']['StrategyReadResponse'];
 export type EditSessionResponse = components['schemas']['EditSessionResponse'];
@@ -52,6 +55,8 @@ export interface NotificationPage {
 type NoticesResultState = operations['searchNotices']['responses']['200']['headers']['X-Result-State'];
 type SuggestionsResultState = operations['listSuggestions']['responses']['200']['headers']['X-Result-State'];
 export type NoticeSearchQuery = NonNullable<operations['searchNotices']['parameters']['query']>;
+/** 공고 키 질의 — **생성 타입에서 유도한다**(두 표면이 같은 두 칸을 받는다). */
+export type NoticeKeyQuery = NonNullable<operations['readNotice']['parameters']['query']>;
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_UNAUTHORIZED = 401;
@@ -247,6 +252,81 @@ export async function requestBidPrice(
 ): Promise<BidPriceRequestResponse> {
   const { data, error, response } = await apiClient.POST('/api/bid-price-requests', { body });
   return requiredData({ data, error, response });
+}
+
+/**
+ * 공고 **단건**(M17/17D ③) — 키로 찾는다. 앞 판은 검색을 `size=100` 으로 부르고 그 결과에서
+ * 공고를 **찾아냈고**, 그것은 우연히 같은 페이지에 있기를 바라는 것이었다(공고가 많은 날 실패).
+ *
+ * 응답은 검색 행과 **같은 타입**이라 화면이 두 형태를 다루지 않는다. 없으면 `null` 이다 —
+ * 404 를 예외로 올리면 「아직 수집되지 않은 공고」가 화면 전체의 실패 얼굴이 된다.
+ */
+export async function readNotice(key: NoticeKeyQuery): Promise<NoticeSummary | null> {
+  const { data, error, response } = await apiClient.GET('/api/notices/one', { params: { query: key } });
+  if (data === undefined) {
+    if (response.status === HTTP_NOT_FOUND) {
+      return null;
+    }
+    raise(response.status, error);
+  }
+  return data;
+}
+
+/**
+ * 얼린 평가의 **복원**(M17/17D ①) — 재접속·새로고침 뒤 그때 본 근거를 그대로 받는다. 다시
+ * 평가하지 않으므로 그 사이 공고·전략·정책이 바뀌어도 값이 흔들리지 않는다.
+ *
+ * 아직 평가한 적이 없으면 `null` 이다(404) — 그 사실이 화면의 실패가 아니라 **빈 상태**다.
+ */
+export async function readLatestBidPrice(key: NoticeKeyQuery): Promise<BidPriceRequestResponse | null> {
+  const { data, error, response } = await apiClient.GET('/api/bid-price-requests', { params: { query: key } });
+  if (data === undefined) {
+    if (response.status === HTTP_NOT_FOUND) {
+      return null;
+    }
+    raise(response.status, error);
+  }
+  return data;
+}
+
+/**
+ * 「진행 중 투찰 건수」의 서버 **제안값**(M17/17D ④) — 화면은 이 수를 미리 채우고 운영자가
+ * 확인·수정한다(리뷰 §7.5). 보낼 값은 여전히 **화면에 보이는 선언**이다.
+ */
+export async function suggestActiveBids(): Promise<number> {
+  const { data, error, response } = await apiClient.GET('/api/bid-price-requests/active-bids-suggestion');
+  return requiredData({ data, error, response }).suggestedActiveBids;
+}
+
+/**
+ * 담아 둔 **초안**(M17/17D ②) — 제출 폼이 다시 채울 금액·과세 구분이 여기서 온다. 아직 담지
+ * 않았거나 남의 건이면 `null` 이다(같은 404 — 존재 여부를 흘리지 않는다).
+ */
+export async function readBidDraft(caseId: number): Promise<BidDraftView | null> {
+  const { data, error, response } = await apiClient.GET('/api/bid-cases/{caseId}/draft', {
+    params: { path: { caseId: pathCaseId(caseId) } },
+  });
+  if (data === undefined) {
+    if (response.status === HTTP_NOT_FOUND) {
+      return null;
+    }
+    raise(response.status, error);
+  }
+  return data;
+}
+
+/** 적어 둔 **기록**(M17/17D ②) — 메모·추첨번호·증빙 참조가 여기서 온다. 없으면 `null`. */
+export async function readBidRecord(caseId: number): Promise<BidRecordView | null> {
+  const { data, error, response } = await apiClient.GET('/api/bid-cases/{caseId}/record', {
+    params: { path: { caseId: pathCaseId(caseId) } },
+  });
+  if (data === undefined) {
+    if (response.status === HTTP_NOT_FOUND) {
+      return null;
+    }
+    raise(response.status, error);
+  }
+  return data;
 }
 
 export async function readTimeline(caseId: number): Promise<readonly BidTimelineEntry[]> {

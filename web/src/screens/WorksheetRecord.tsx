@@ -35,6 +35,46 @@ export interface BidAmountForm {
 
 export const EMPTY_BID_FORM: BidAmountForm = { amount: '', vat: '', drawNumbers: '', memo: '' };
 
+/**
+ * 되살린 과세 칸을 폼의 선택지로 좁힌다(M17/17D ②) — 계약이 그 칸을 **열거로** 선언하므로
+ * 좁힘은 전수 비교 하나다. 어휘 밖 값이나 없는 값은 **빈 선택**이다: 폴백으로 한쪽을 고르면
+ * 화면이 적지 않은 과세 구분을 적은 것처럼 보인다.
+ */
+export function vatChoiceOf(wire: string | undefined): BidAmountForm['vat'] {
+  return VAT_CHOICES.some((choice) => choice.value === wire) ? (wire as VatTreatment) : '';
+}
+
+/**
+ * 되살린 초안·기록을 제출 폼으로 **합성한다**(M17/17D ②). 순함수인 이유: 서버 값을 상태로
+ * 밀어 넣으면 늦게 도착한 읽기가 이미 적은 수를 덮을 수 있고, 그 순서를 지키려고 「한 번만」
+ * 표식을 두게 된다. 합성은 그 둘이 없다 — 손대면 편집본이 이기고, 손대지 않으면 이것이 보인다.
+ *
+ * 금액·과세는 **기록이 있으면 기록**에서 온다(마지막으로 적은 진술이다). 추첨번호·메모는
+ * **기록에만** 있는 칸이다(D-17D-15 — 메모는 제출 진술의 일부이고 초안에는 그 칸이 없다).
+ */
+export function restoredBidForm(
+  draft: { readonly amountWon: number; readonly amountVatTreatment: string } | null,
+  record:
+    | {
+        readonly amountWon: number;
+        readonly amountVatTreatment: string;
+        readonly drawNumbers: readonly number[];
+        readonly memo?: string | null;
+      }
+    | null,
+): BidAmountForm {
+  const amountSource = record ?? draft;
+  if (amountSource === null) {
+    return EMPTY_BID_FORM;
+  }
+  return {
+    amount: String(amountSource.amountWon),
+    vat: vatChoiceOf(amountSource.amountVatTreatment),
+    drawNumbers: record === null ? '' : record.drawNumbers.join(', '),
+    memo: record?.memo ?? '',
+  };
+}
+
 /** 원 단위 정수만 받는다 — 쉼표·공백은 걷고, 숫자가 아니면 `null`(지어내지 않는다). */
 export function parseWon(raw: string): number | null {
   const digits = raw.replaceAll(',', '').trim();
@@ -101,10 +141,13 @@ export function ActiveBidsDeclaration({
   value,
   onChange,
   blocked,
+  suggested,
 }: {
   readonly value: string;
   readonly onChange: (next: string) => void;
   readonly blocked: string | null;
+  /** 서버가 센 수(M17/17D ④) — 아직 받지 못했으면 `null` 이다. */
+  readonly suggested: number | null;
 }) {
   // CR r2 L-7 — 안내 문면을 입력에 **프로그램적으로** 묶고, 차단 상태를 `aria-invalid` 로 드러낸다.
   const generatedId = useId();
@@ -127,7 +170,9 @@ export function ActiveBidsDeclaration({
         />
       </label>
       <p id={noteId} className="text-xs text-ink-soft">
-        남은 투찰 여력을 이 수로 계산합니다. 자동으로 채우지 않으니 직접 확인해 적어 주십시오.
+        {suggested === null
+          ? '남은 투찰 여력을 이 수로 계산합니다. 직접 확인해 적어 주십시오.'
+          : `남은 투찰 여력을 이 수로 계산합니다. 서버가 센 수는 ${String(suggested)}건입니다 — 확인하고 고쳐 주십시오.`}
       </p>
       {blocked === null ? null : (
         <p data-testid="active-bids-blocked" role="alert" className="text-xs text-bad-ink">
