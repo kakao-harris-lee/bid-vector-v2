@@ -71,6 +71,11 @@ private val EXPECTED_ADOPTED_FIELD_RAW_NAMES: Set<String> =
         // license-limit(§1.9.5) — 행 식별자로 쓰는 키를 계약에 등재.
         "lmtGrpNo",
         "lmtSno",
+        // M17/17I D-3b(P-17 승인 대기) — 면허제한 축 셋. 둘은 요건 내용(§1.9.5)이고
+        // `indstrytyLmtYn`(§1.5)은 그 서브콜을 할지 말지를 정한다.
+        "lcnsLmtNm",
+        "permsnIndstrytyList",
+        "indstrytyLmtYn",
         // P-13 (a) 승인(§1.11) — 개찰완료(투찰 행) 10행. 평가점수
         // 넷·prcbdrBizno·prcbdrCeoNm·rmrk·cnsttyAccotBidAmtUrl 은 제외돼 등재되지 않는다.
         "opengRsltDivNm",
@@ -128,6 +133,30 @@ class CollectionPolicyTest {
         RESOLVED_POLICY.fieldContracts.contracts
             .map { it.rawName.name }
             .toSet() shouldBe EXPECTED_ADOPTED_FIELD_RAW_NAMES
+    }
+
+    /**
+     * **M17/17I D-3b** — 세 행의 **꼴**을 잠근다. `presentIn` 이 둘로 갈리는 것이 이 등재의 핵이다:
+     * 요건 내용 둘은 서브콜(`LICENSE_LIMIT_DETAIL`)에서 오고 플래그는 **공고 목록**에서 온다
+     * (§1.9.5 *"서브콜 0회 판단의 입력이 목록 응답에 이미 있다"*). 플래그의 `presentIn` 이
+     * 서브콜로 잘못 적히면 조회 가치 술어가 영원히 `NotCollected` 를 받아 **쿼터 절약이 사라진다**.
+     *
+     * `permsnIndstrytyList` 의 성분 구분자 `/` 는 문면 *"[허용업종명1/허용업종코드1],…"* 이고,
+     * `lcnsLmtNm` 은 **한 셀에 코드와 명**(`OPAQUE_TEXT` — 계약이 쪼개지 않는다. 쪼개는 규칙은
+     * D-4 의 변환이 갖고 그 규칙은 방향을 조용히 접지 않는다).
+     */
+    @Test
+    fun `면허제한 축 셋의 presentIn 과 성분 구분자 — D-3b · P-17`() {
+        val contracts = RESOLVED_POLICY.fieldContracts
+        val licenseLimit = setOf(SourceEndpoint.LICENSE_LIMIT_DETAIL)
+
+        contracts.contractFor(RawKey("lcnsLmtNm"))!!.presentIn shouldBe licenseLimit
+        contracts.contractFor(RawKey("lcnsLmtNm"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
+        contracts.contractFor(RawKey("permsnIndstrytyList"))!!.presentIn shouldBe licenseLimit
+        contracts.contractFor(RawKey("permsnIndstrytyList"))!!.scale shouldBe FieldScale.DELIMITED_LIST
+        contracts.contractFor(RawKey("permsnIndstrytyList"))!!.listComponentSeparator shouldBe '/'
+        contracts.contractFor(RawKey("indstrytyLmtYn"))!!.presentIn shouldBe setOf(SourceEndpoint.NOTICE_LIST)
+        contracts.contractFor(RawKey("indstrytyLmtYn"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
     }
 
     @Test
