@@ -1100,6 +1100,16 @@ export function WorksheetScreen() {
             )}
             {price === null ? null : (
               <div className="mt-3">
+                {/* **저장되지 않은 평가는 그 사실을 말한다**(codex r1 H7). 적재 실패에도 이 응답은
+                    200 이고(R-3 — 평가를 되돌리지 않는다) 사유는 응답의 두 칸에 실린다. 그 두
+                    칸을 읽지 않으면 운영자는 정상 판정을 보고 초안까지 담은 뒤 다음 방문에서
+                    이 평가가 사라진 것을 본다. 판정 자체는 **계속 보인다** — 평가는 일어났다. */}
+                {price.snapshotRecordState === 'NOT_RECORDED' ? (
+                  <p data-testid="snapshot-not-recorded" className="mb-2 text-xs text-absent-ink">
+                    이번 평가는 저장되지 않았습니다 — 판정은 아래 그대로이고, 다시 들어오면 복원되지
+                    않습니다.
+                  </p>
+                ) : null}
                 {groundsAreRestored ? (
                   <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
                     지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.

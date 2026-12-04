@@ -271,6 +271,32 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     );
   });
 
+  /**
+   * **저장되지 않은 평가는 그 사실을 말한다**(codex r1 H7). 적재 실패에도 POST 는 설계대로 200 을
+   * 내고(R-3) 응답 두 칸이 사유를 싣는데, 앞 판의 화면은 그 두 칸을 **읽지 않았다** — 운영자는
+   * 정상 판정을 보고 초안까지 담은 뒤 로그아웃하고, 다음 방문에서 그 평가가 사라진다.
+   */
+  it('이번 평가가 저장되지 않았으면 복원되지 않는다고 말한다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({
+      ...PRICE,
+      snapshotRecordState: 'NOT_RECORDED',
+      snapshotNotRecordedReason: 'SNAPSHOT_WRITE_FAILED',
+    });
+    renderScreen();
+    await askPrice();
+
+    const note = await screen.findByTestId('snapshot-not-recorded');
+    expect(note.textContent).toContain('저장되지 않았습니다');
+  });
+
+  it('저장된 평가에는 그 표지가 없다 — 통제군', async () => {
+    renderScreen();
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('snapshot-not-recorded')).toBeNull();
+  });
+
   /** 401 은 재시도가 영원히 실패한다 — 복원 축도 로그인 얼굴로 보낸다(cr r1 M-2). */
   it('복원 조회가 401 이면 로그인 얼굴이 뜬다', async () => {
     mocked.readLatestBidPrice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
