@@ -72,7 +72,9 @@ DROP INDEX evaluation_snapshot_retention_cutoff_idx;
 DROP TABLE evaluation_snapshot;
 ```
 
-**실행으로 쟀다**(버릴 PostgreSQL 16, 마이그레이션 30 개를 **버전 수**로 정렬해 적용):
+**실행으로 쟀다**(버릴 PostgreSQL 16, 마이그레이션 30 개를 **버전 수**로 정렬해 적용). main 병합
+뒤에 **같은 측정을 다시 돌려** 아래 표를 재생했다 — 병합이 가져온 상류 마이그레이션은 **0** 이고
+(원천의 V 파일 집합이 착수 base 와 같다) V32 도 그 사이 바뀌지 않아 수가 모두 같다:
 
 | 센 것 | 결과 |
 |---|---|
