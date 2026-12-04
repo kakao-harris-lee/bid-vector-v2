@@ -165,31 +165,8 @@ internal fun notReachedSnapshot(
         maxActiveBids = 0,
         wouldNotify = false,
         inboxOutcome = NotificationInboxOutcome.Created,
-        evaluation =
-            SnapshotEvaluationAxes(
-                outcome = SnapshotOutcome.NOT_REACHED,
-                verdict = null,
-                verdictReasons = emptyList(),
-                dropStage = SnapshotDropStage.WATCH_GATE,
-                dropReason = SnapshotDropReason.WATCH_GATE_REJECTED,
-                failedWatchRules = listOf(SnapshotWatchRule.FOCUS_REGION, SnapshotWatchRule.MIN_BUDGET),
-                watchUndeterminable = null,
-                scoreThreshold = null,
-                scoreActual = null,
-            ),
-        license =
-            SnapshotLicenseAxes(
-                verdict = SnapshotLicenseVerdict.UNCERTAIN,
-                uncertainReason = SnapshotUncertainReason.REQUIREMENT_DATA_ABSENT,
-                requiredLicenses = null,
-                requirementSourceFields = emptyList(),
-                groupsSatisfied = emptyList(),
-                groupsMissing = emptyList(),
-                missingLicenses = emptyList(),
-                unparsableRowCount = 0,
-                validity = LicenseValidity.NotVerified,
-                policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial"),
-            ),
+        evaluation = watchRejectedEvaluationAxes(),
+        license = uncertainLicenseAxes(),
         baseAmount = null,
         floorRate =
             SnapshotFloorRateAxes(
@@ -198,6 +175,35 @@ internal fun notReachedSnapshot(
                 policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial-floor"),
             ),
         ml = SnapshotMlAxes(state = SnapshotMlState.NOT_REACHED, unavailableReason = null),
+    )
+
+/** 감시 게이트에서 거절된 축 — 걸린 규칙이 **둘**이라 집합→목록 정렬 축이 비공허하다. */
+private fun watchRejectedEvaluationAxes(): SnapshotEvaluationAxes =
+    SnapshotEvaluationAxes(
+        outcome = SnapshotOutcome.NOT_REACHED,
+        verdict = null,
+        verdictReasons = emptyList(),
+        dropStage = SnapshotDropStage.WATCH_GATE,
+        dropReason = SnapshotDropReason.WATCH_GATE_REJECTED,
+        failedWatchRules = listOf(SnapshotWatchRule.FOCUS_REGION, SnapshotWatchRule.MIN_BUDGET),
+        watchUndeterminable = null,
+        scoreThreshold = null,
+        scoreActual = null,
+    )
+
+/** 요건 원문이 없어 **판정하지 못한** 자격 축 — 요건 목록이 `null` 이고 그것이 짝 CHECK 의 참 쪽이다. */
+private fun uncertainLicenseAxes(): SnapshotLicenseAxes =
+    SnapshotLicenseAxes(
+        verdict = SnapshotLicenseVerdict.UNCERTAIN,
+        uncertainReason = SnapshotUncertainReason.REQUIREMENT_DATA_ABSENT,
+        requiredLicenses = null,
+        requirementSourceFields = emptyList(),
+        groupsSatisfied = emptyList(),
+        groupsMissing = emptyList(),
+        missingLicenses = emptyList(),
+        unparsableRowCount = 0,
+        validity = LicenseValidity.NotVerified,
+        policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial"),
     )
 
 /**
