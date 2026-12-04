@@ -1,0 +1,169 @@
+package bidvector.adapters.evaluationsnapshot
+
+import bidvector.decision.EvaluationStage
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticeStatus
+import bidvector.qualification.LicenseValidity
+import bidvector.sharedkernel.BaseAmount
+import bidvector.sharedkernel.Currency
+import bidvector.sharedkernel.EffectiveFrom
+import bidvector.sharedkernel.FloorRate
+import bidvector.sharedkernel.FloorRateOrigin
+import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.PolicyVersion
+import bidvector.sharedkernel.Provenance
+import bidvector.sharedkernel.Rate
+import bidvector.sharedkernel.VatTreatment
+import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
+import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
+import bidvector.workflow.evaluation.SnapshotDropReason
+import bidvector.workflow.evaluation.SnapshotEvaluationAxes
+import bidvector.workflow.evaluation.SnapshotFloorGrounds
+import bidvector.workflow.evaluation.SnapshotFloorRateAxes
+import bidvector.workflow.evaluation.SnapshotInboxRecord
+import bidvector.workflow.evaluation.SnapshotLicenseAxes
+import bidvector.workflow.evaluation.SnapshotLicenseVerdict
+import bidvector.workflow.evaluation.SnapshotMlAxes
+import bidvector.workflow.evaluation.SnapshotMlState
+import bidvector.workflow.evaluation.SnapshotOutcome
+import bidvector.workflow.evaluation.SnapshotUncertainReason
+import bidvector.workflow.evaluation.SnapshotVerdict
+import bidvector.workflow.evaluation.SnapshotVerdictReason
+import bidvector.workflow.evaluation.SnapshotWatchRule
+import bidvector.workflow.event.CorrelationId
+import java.math.BigDecimal
+import java.time.Instant
+import java.time.LocalDate
+
+/**
+ * 얼린 평가의 test 입력(M17/17D) — **두 극**을 든다.
+ *
+ * ① [reachedSnapshot] 은 **nullable 칸을 전부 채운다**. 왕복이 그 칸들을 실제로 지나는지는 빈 행으로는
+ *    재지 못한다 — 바인더가 한 칸을 빼먹어도 양쪽이 `null` 이면 등식이 초록이다.
+ * ② [notReachedSnapshot] 은 **사다리에 이르지 못한 행**이다. V32 의 짝 CHECK 가 그 갈래에서 요구하는
+ *    것(판정 없음 · 사유 배열 빈 것 · 점수 쌍 없음)을 어댑터가 실제로 그렇게 쓰는지 잰다.
+ *
+ * 값은 전부 **test 상수**다(정책 값이 아니다) — 「그때 이랬다」를 재현하는 데 쓰이고, 어느 칸도
+ * 운영 정책을 대신하지 않는다.
+ */
+internal fun reachedSnapshot(
+    notice: NoticeId = fixtureNotice(),
+    correlationId: String = "corr-reached-1",
+    evaluatedAt: Instant = Instant.parse("2026-12-01T03:04:05Z"),
+): EvaluationSnapshot =
+    EvaluationSnapshot(
+        notice = notice,
+        correlationId = CorrelationId(correlationId),
+        evaluatedAt = evaluatedAt,
+        noticeStatus = NoticeStatus.Open,
+        strategyRevision = 7,
+        currentActiveBids = 2,
+        maxActiveBids = 5,
+        wouldNotify = true,
+        inboxOutcome = null,
+        evaluation =
+            SnapshotEvaluationAxes(
+                outcome = SnapshotOutcome.REACHED,
+                verdict = SnapshotVerdict.REVIEW,
+                verdictReasons = listOf(SnapshotVerdictReason.ML_UNAVAILABLE),
+                dropStage = null,
+                dropReason = null,
+                failedWatchRules = emptyList(),
+                watchUndeterminable = null,
+                scoreThreshold = BigDecimal("0.40"),
+                scoreActual = BigDecimal("0.55"),
+            ),
+        license =
+            SnapshotLicenseAxes(
+                verdict = SnapshotLicenseVerdict.ELIGIBLE,
+                uncertainReason = null,
+                requiredLicenses = listOf("토목공사업", "건축공사업"),
+                requirementSourceFields = listOf("LcnsLmtNm"),
+                groupsSatisfied = listOf("G1"),
+                groupsMissing = emptyList(),
+                missingLicenses = emptyList(),
+                unparsableRowCount = 1,
+                validity = LicenseValidity.NotVerified,
+                policyVersion =
+                    PolicyVersion(
+                        effectiveFrom = EffectiveFrom.On(LocalDate.of(2026, 10, 15)),
+                        source = "fixture-license-policy",
+                    ),
+            ),
+        baseAmount =
+            SnapshotBaseAmountAxes(
+                amount =
+                    BaseAmount(
+                        won = 1_234_000_000L,
+                        currency = Currency.KRW,
+                        vatTreatment = VatTreatment.Included,
+                        provenance = Provenance.Published(NoticeRound.of("000")),
+                    ),
+                resolution = SnapshotBaseAmountResolution.DIRECT,
+            ),
+        floorRate =
+            SnapshotFloorRateAxes(
+                floorRate =
+                    FloorRate(
+                        rate = Rate.ofFraction(BigDecimal("0.8795")),
+                        origin = FloorRateOrigin.NoticeValue(NoticeRound.of("000")),
+                    ),
+                grounds = SnapshotFloorGrounds.USABLE,
+            ),
+        ml = SnapshotMlAxes(state = SnapshotMlState.UNAVAILABLE, unavailableReason = null),
+    )
+
+internal fun notReachedSnapshot(
+    notice: NoticeId = fixtureNotice(),
+    correlationId: String = "corr-not-reached-1",
+    evaluatedAt: Instant = Instant.parse("2026-12-01T01:02:03Z"),
+): EvaluationSnapshot =
+    EvaluationSnapshot(
+        notice = notice,
+        correlationId = CorrelationId(correlationId),
+        evaluatedAt = evaluatedAt,
+        noticeStatus = NoticeStatus.Closed,
+        strategyRevision = 0,
+        currentActiveBids = 0,
+        maxActiveBids = 0,
+        wouldNotify = false,
+        inboxOutcome = SnapshotInboxRecord.CREATED,
+        evaluation =
+            SnapshotEvaluationAxes(
+                outcome = SnapshotOutcome.NOT_REACHED,
+                verdict = null,
+                verdictReasons = emptyList(),
+                dropStage = EvaluationStage.WatchGate,
+                dropReason = SnapshotDropReason.WATCH_GATE_REJECTED,
+                failedWatchRules = listOf(SnapshotWatchRule.FOCUS_REGION, SnapshotWatchRule.MIN_BUDGET),
+                watchUndeterminable = null,
+                scoreThreshold = null,
+                scoreActual = null,
+            ),
+        license =
+            SnapshotLicenseAxes(
+                verdict = SnapshotLicenseVerdict.UNCERTAIN,
+                uncertainReason = SnapshotUncertainReason.REQUIREMENT_DATA_ABSENT,
+                requiredLicenses = null,
+                requirementSourceFields = emptyList(),
+                groupsSatisfied = emptyList(),
+                groupsMissing = emptyList(),
+                missingLicenses = emptyList(),
+                unparsableRowCount = 0,
+                validity = LicenseValidity.NotVerified,
+                policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial"),
+            ),
+        baseAmount = null,
+        floorRate = SnapshotFloorRateAxes(floorRate = null, grounds = SnapshotFloorGrounds.ABSENT),
+        ml = SnapshotMlAxes(state = SnapshotMlState.NOT_REACHED, unavailableReason = null),
+    )
+
+internal fun fixtureNotice(
+    number: String = "20261201001",
+    round: String = "000",
+): NoticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of(round))
+
+/** 격리 축이 쓰는 둘째 계정의 로그인 — 기반 하네스의 기본 계정과 다른 이름이어야 한다. */
+internal const val OTHER_SNAPSHOT_LOGIN = "snapshot-other-owner"

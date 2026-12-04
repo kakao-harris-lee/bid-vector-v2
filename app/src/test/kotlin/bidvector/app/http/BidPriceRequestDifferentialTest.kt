@@ -87,6 +87,7 @@ class BidPriceRequestDifferentialTest {
             correlationIds = SequentialCorrelationIdFactory(),
             clock = clock,
             notificationInbox = InMemoryNotificationInbox(),
+            evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
         ).forRequest(TEST_BID_ACCOUNT, id, currentActiveBids)
 
     private fun unavailable(): MlAnalysisOutcome = MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided)
@@ -189,6 +190,7 @@ class BidPriceRequestDifferentialTest {
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
                 notificationInbox = InMemoryNotificationInbox(),
+                evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
             )
 
         val prepared = factory.forRequest(TEST_BID_ACCOUNT, biddable.id, 0) as BidPriceRequestOutcome.Prepared
@@ -217,6 +219,7 @@ class BidPriceRequestDifferentialTest {
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
                 notificationInbox = InMemoryNotificationInbox(),
+                evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
             )
 
         val prepared = factory.forRequest(TEST_BID_ACCOUNT, biddable.id, 0) as BidPriceRequestOutcome.Prepared

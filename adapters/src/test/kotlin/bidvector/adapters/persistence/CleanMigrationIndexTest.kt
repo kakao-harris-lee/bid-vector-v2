@@ -183,6 +183,36 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "ml_shadow_prediction_retention_cutoff_idx",
                 "USING btree (created_at)",
             ),
+            // M17/17D(V32) — PK 하나 + 멱등 UNIQUE 하나 + 복원 질의 하나 + 보존 cutoff 하나 +
+            // 계정 축 하나. 복원 질의는 **계정 + 공고 키 + 평가 시각 내림차순**이다(마지막 한 행을
+            // 읽는다). 계정 축 인덱스는 17E 탈퇴 파기가 `WHERE account_id = ?` 로 지울 자리라
+            // 미리 둔다 — 복원 인덱스의 선두가 같은 열이지만 그 쪽은 공고 키까지 묶여 있어
+            // 계정만으로 지우는 질의가 전체 스캔을 탄다.
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_pkey",
+                "USING btree (id)",
+            ),
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_correlation_unique",
+                "USING btree (account_id, correlation_id)",
+            ),
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_latest_idx",
+                "USING btree (account_id, notice_number, notice_round, evaluated_at DESC)",
+            ),
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_retention_cutoff_idx",
+                "USING btree (created_at)",
+            ),
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_account_idx",
+                "USING btree (account_id)",
+            ),
         )
 
     @Test

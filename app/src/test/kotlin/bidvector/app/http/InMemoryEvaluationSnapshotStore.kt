@@ -1,0 +1,44 @@
+package bidvector.app.http
+
+import bidvector.procurement.NoticeId
+import bidvector.sharedkernel.AccountId
+import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
+
+/**
+ * HTTP test 조립의 얼린 평가 이중체(M17/17D ①) — **멱등 키와 계정 격리를 실제로 진다.**
+ *
+ * 늘 `Stored` 를 내는 이중체로 두면 표면의 `RECORDED` / `NOT_RECORDED` 갈래를 가를 수 없고,
+ * 「남의 계정이 얼린 평가는 보이지 않는다」도 HTTP 층에서 미측정으로 남는다. 키는 V32 의 멱등
+ * 제약과 같은 축이다(계정 · correlation ID) — 실 DB 의 `ON CONFLICT` 는 `adapters` 쪽 test 가
+ * 따로 잰다.
+ *
+ * [failing] 이면 적재 실패를 흉내 낸다 — 표면이 `NOT_RECORDED` + `SNAPSHOT_WRITE_FAILED` 를
+ * 내면서도 **평가 응답은 그대로 내는지** 재는 자리다(그 갈래는 실 DB 에서 만들기 어렵다).
+ */
+class InMemoryEvaluationSnapshotStore(
+    private val failing: Boolean = false,
+) : EvaluationSnapshotStorePort {
+    private val rows = mutableListOf<Pair<AccountId, EvaluationSnapshot>>()
+
+    override fun store(
+        account: AccountId,
+        snapshot: EvaluationSnapshot,
+    ): EvaluationSnapshotWrite {
+        if (failing) return EvaluationSnapshotWrite.Failed
+        val duplicate = rows.any { it.first == account && it.second.correlationId == snapshot.correlationId }
+        if (duplicate) return EvaluationSnapshotWrite.AlreadyStored
+        rows += account to snapshot
+        return EvaluationSnapshotWrite.Stored
+    }
+
+    override fun latest(
+        account: AccountId,
+        notice: NoticeId,
+    ): EvaluationSnapshot? =
+        rows
+            .filter { it.first == account && it.second.notice == notice }
+            .maxByOrNull { it.second.evaluatedAt }
+            ?.second
+}

@@ -69,6 +69,8 @@ class CleanMigrationTest : PersistenceTestSupport() {
             "notification_inbox",
             // 스키마 스냅샷 래칫 예외(M16/16C, 추가만). V31__ml_shadow_prediction.sql.
             "ml_shadow_prediction",
+            // 스키마 스냅샷 래칫 예외(M17/17D, 추가만). V32__evaluation_snapshot.sql.
+            "evaluation_snapshot",
         )
 
     @Test
@@ -102,6 +104,11 @@ class CleanMigrationTest : PersistenceTestSupport() {
             "bid_draft_id_case_account_key",
             "bid_draft_case_id_draft_seq_key",
             "bid_record_case_id_record_seq_key",
+            // M17/17D(V32) — 재시도 멱등의 자리(R-2). **계정으로 묶는다**: correlation ID 는
+            // 서버가 발급하지만 전역 UNIQUE 로 두면 그 전제가 바뀌는 날 계정 A 가 B 의 ID 를
+            // 선점해 B 의 적재를 막는 통로가 된다. 적재 경로는 `ON CONFLICT DO NOTHING` 이라
+            // 이 제약이 요청을 500 으로 만들지 않는다.
+            "evaluation_snapshot_correlation_unique",
         )
 
     @Test
@@ -169,6 +176,11 @@ class CleanMigrationTest : PersistenceTestSupport() {
             // **행으로** 남고 왜 중복인지는 계정 칸이 설명한다. 축5(PK 밖 UNIQUE)는 늘지 않는다.
             "ml_shadow_prediction" to
                 setOf("run_id", "account_id", "notice_number", "notice_round"),
+            // M17/17D(V32) — **대리 키**다. 같은 계정·공고를 여러 번 평가하면 행이 쌓이고
+            // (추가 전용) 복원은 마지막을 읽으므로 자연 키가 행을 고를 수 없다. 멱등 축은
+            // 축5 의 `(account_id, correlation_id)` 가 따로 든다. 시퀀스는 만들지 않는다
+            // (identity).
+            "evaluation_snapshot" to setOf("id"),
         )
 
     @Test
@@ -287,6 +299,11 @@ class CleanMigrationTest : PersistenceTestSupport() {
             // 기한에 파기되고 이 기록은 그 뒤에도 「그때 무엇을 예측했는가」로 남아야 한다
             // (알림함과 같은 판단). 그 부재가 이 등식에 적혀 있으므로 누가 FK 를 더하면 붉다.
             FkSpec("ml_shadow_prediction", "account_id", "account", "id"),
+            // M17/17D(V32) — 같은 판단이다: 소유 계정만 참조하고 **공고 키에는 FK 가 없다**.
+            // 공고가 파기된 뒤에도 「그때 무엇을 보고 판정했는가」로 남아야 한다. CASCADE 도
+            // 없다 — 탈퇴 파기(17E)는 보존 분류를 지나는 명시 경로이고, 계정 행 삭제의
+            // 부수효과로 조용히 지워지지 않는다.
+            FkSpec("evaluation_snapshot", "account_id", "account", "id"),
         )
 
     @Test

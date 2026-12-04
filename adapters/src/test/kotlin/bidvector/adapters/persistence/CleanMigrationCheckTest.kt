@@ -133,6 +133,11 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
             // **r1 cr B-M1 이 둘을 더했다**: 기초금액의 통화·과세 어휘. **r2 cr B2-L1 이 셋째**를 더했다 —
             // 금액의 하한(`uncertainty_sample_size` 와 같은 처분으로 값 타입 불변식을 미러한다).
             "ml_shadow_prediction" to 23,
+            // M17/17D(V32) — 어휘 열거 열다섯 + 공백 거부 다섯 + 범위 다섯 + 형식 하나
+            // (notice_round) + 금액 상한 하나 + **짝 스물넷**. 짝이 많은 것이 이 표의 요점이다:
+            // 축마다 「값이 있으면 짝도 있다」를 따로 세워 한 항을 지우면 수가 줄어든다(합치면
+            // 긴 식 하나가 되어 안에서 한 항을 지워도 수가 그대로다, V31 과 같은 판단).
+            "evaluation_snapshot" to 51,
         )
 
     @Test
@@ -193,14 +198,15 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
     }
 
     /**
-     * `OPEN-CHECK-BODY-PRESENCE-ASSERTIONS` 처방 (2/2) — `notice_round` 형식 CHECK 는 **여섯 표**에
-     * 같은 본문으로 산다(`notice`·`opening_result`·`qualification_text`·`opening_reserve_price`·
-     * `bid_case`·`notification_inbox`, 마이그레이션 전수 실측). 앞 판의 존재 단언은 스키마 전체를
+     * `OPEN-CHECK-BODY-PRESENCE-ASSERTIONS` 처방 (2/2) — `notice_round` 형식 CHECK 는 같은 본문으로
+     * 여러 표에 산다(처방 당시 여섯: `notice`·`opening_result`·`qualification_text`·
+     * `opening_reserve_price`·`bid_case`·`notification_inbox`. 공고 키를 쌍으로 쥐는 표가 늘면 아래
+     * 목록도 는다 — 수는 목록이 들고 이 문단은 **왜 표 단위인가**만 든다). 앞 판의 존재 단언은 스키마 전체를
      * 한 목록으로 보고 「어딘가 하나 있으면」 초록이었다 — **여섯 중 다섯을 `TRUE` 로 약화해도
      * 통과했고** 개수 축도 표마다 제약 수가 그대로라 함께 초록이었다. 단언의 단위를 스키마에서
      * **표**로 내려 여섯을 각각 고정한다.
      *
-     * 표 범위 집합 등식이 아니라 **표→본문 map 등식**인 이유: 여섯 표의 CHECK 를 전부 열거하면
+     * 표 범위 집합 등식이 아니라 **표→본문 map 등식**인 이유: 그 표들의 CHECK 를 전부 열거하면
      * (합계 수십) 이 축이 재는 것(`notice_round` 형식)과 무관한 본문이 단언의 대부분을 차지하고,
      * 그 표들의 다른 축은 각자의 test 가 이미 진다. 제약을 **지우는** 경로는
      * [queryConstraintDef] 의 0 행 명시 실패가 잡는다.
@@ -213,7 +219,7 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
      * `collection_run` 집합 등식과 같은 관용구다.
      */
     @Test
-    fun `축8 부가 — notice_round 형식 CHECK 가 여섯 표에서 각각 본문으로 고정된다`() {
+    fun `축8 부가 — notice_round 형식 CHECK 가 여덟 표에서 각각 본문으로 고정된다`() {
         val expectedBody = "CHECK ((notice_round ~ '^[0-9]{3}\$'::text))"
         val tablesWithNoticeRoundCheck =
             listOf(
@@ -226,6 +232,9 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
                 // M16/16C(V31) — 같은 본문의 일곱째 표. 여기 적지 않으면 그 표의 CHECK 가 본문
                 // 고정 없이 지나간다(위 개수 축은 수만 세므로 본문이 바뀌어도 초록이다).
                 "ml_shadow_prediction",
+                // M17/17D(V32) — 같은 본문의 여덟째 표. 공고 키가 FK 없는 쌍이라 형식 CHECK 가
+                // 그 키의 유일한 방어다.
+                "evaluation_snapshot",
             )
 
         val actualByTable =

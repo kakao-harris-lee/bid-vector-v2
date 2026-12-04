@@ -16,6 +16,7 @@ import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.FloorRate
 import bidvector.sharedkernel.Resolution
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.assertions.withClue
@@ -42,10 +43,11 @@ class BidPriceRequestResponseTest {
         ml: MlAnalysisOutcome = MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided),
         currentActiveBids: Int = 0,
         inbox: NotificationInboxOutcome? = NotificationInboxOutcome.Created,
+        snapshotWrite: EvaluationSnapshotWrite = EvaluationSnapshotWrite.Stored,
     ): BidPriceRequestResponse {
         val run = runFor(notice, judgement, ml, currentActiveBids)
         val evaluation = runBlocking { run.evaluate() }
-        return bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox)
+        return bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox, snapshotWrite)
     }
 
     private fun runFor(
@@ -64,6 +66,7 @@ class BidPriceRequestResponseTest {
                 correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
                 notificationInbox = InMemoryNotificationInbox(),
+                evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
             ).forRequest(TEST_BID_ACCOUNT, notice.id, currentActiveBids)
         return (outcome as BidPriceRequestOutcome.Prepared).run
     }
