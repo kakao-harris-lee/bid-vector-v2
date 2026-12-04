@@ -83,7 +83,9 @@ data class CollectionFreshnessPolicyData internal constructor(
  *
  * 유도는 이것이다: 처방 timer 가 **매 달력일**(`OnCalendar=*-*-* …`) 하루 두 번 돈다(runbook §14.3
  * `bidvector-collection.timer`). 그러면 건강한 상태에서 덮인 조회일은 오늘이거나, 그 날 첫 run 전
- * 이라면 어제다. **그제까지만 덮였다면 한 주기를 통째로 놓친 것**이고 그것이 낡음이다. 그 유도를
+ * 이라면 어제다. **그제까지만 덮였다면 건강한 상태에서 나올 수 없는 날짜**이고 그것이 낡음이다
+ * (「한 주기를 놓쳤다」가 아니다 — 하루 두 번 도니 하루 지연은 두 주기 누락이다. 문턱이 1 일인
+ * 사유는 **판정 축이 `DATE`** 라 달력일이 잴 수 있는 최소 단위라는 쪽이다 · 수정 r5 · cr R3-6). 그 유도를
  * `CollectionFreshnessPrescriptionTest` 가 runbook 원문과 이 정책 **전 항목**으로 재므로, 주기를
  * 늘리면서 문턱을 두면 게이트가 붉어진다.
  *

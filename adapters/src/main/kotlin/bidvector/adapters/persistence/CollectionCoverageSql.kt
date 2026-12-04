@@ -59,14 +59,14 @@ internal object CollectionCoverageSql {
                     PARTITION BY reference_date
                     ORDER BY finished_at, id
                     ROWS UNBOUNDED PRECEDING
-                ) AS island
+                ) AS island_no
             FROM branch_run
         ),
         island AS (
-            SELECT reference_date, island, count(*) AS succeeded_slots, max(finished_at) AS last_run_at
+            SELECT reference_date, island_no, count(*) AS succeeded_slots, max(finished_at) AS last_run_at
             FROM marked
             WHERE NOT truncated
-            GROUP BY reference_date, island
+            GROUP BY reference_date, island_no
         )
         SELECT max(reference_date) AS covered_through, max(last_run_at) AS last_run_at
         FROM island

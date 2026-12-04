@@ -195,8 +195,17 @@ internal fun Map<String, Any?>.itemPropertyKeys(subjectPrefix: String): Set<Stri
  */
 @Suppress("UNCHECKED_CAST")
 internal fun Map<String, Any?>.itemRequiredKeys(subjectPrefix: String): Set<String> {
-    itemProperties(subjectPrefix)
+    requireItemSchema(subjectPrefix)
     return ((this["required"] as? List<String>) ?: emptyList()).toSet()
+}
+
+/**
+ * 원소 스키마임을 **먼저 확인한다** — `required` 는 선언이 없어도 빈 집합이라, 이 가드가 없으면
+ * 원소 스키마가 아닌 것(예: `properties` 를 잃은 칸)을 읽고도 「required 가 없다」로 조용히 지나간다.
+ * 값을 쓰지 않는 호출이므로 **이름으로 뜻을 드러낸다**(수정 r5 · cr R3-5 — 앞 꼴은 데드 코드로 읽혔다).
+ */
+private fun Map<String, Any?>.requireItemSchema(subjectPrefix: String) {
+    itemProperties(subjectPrefix)
 }
 
 @Suppress("UNCHECKED_CAST")
