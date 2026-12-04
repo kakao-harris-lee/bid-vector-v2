@@ -68,33 +68,50 @@ sealed interface RequirementFetchOutcome {
      * 원천이 **다른 공고·차수**의 행을 실어 왔다 — 적지 않고 **그 후보만 건너뛴다**. 요청한 키로
      * 적으면 정정 전 요건이 정정 후 공고에 붙고, 그 공고는 이어 돌기에서 빠져 다시 조회되지 않는다.
      *
-     * **순회는 멈추지 않는다**(수정 라운드 2 · vr r2 R2-1). 앞 판은 이 갈래에서 멈췄고, 그러면 독이
-     * 든 후보 하나가 마감 창(≤30일) 동안 **매 run 을 같은 자리에서 세워** 뒤 후보를 0 으로 만든다.
+     * **순회는 멈추지 않는다 — 한 번도**(수정 라운드 2 · vr r2 R2-1, 수정 라운드 3 · vr r3 R3-1).
+     * 앞 판 둘이 각각 「불일치 하나」와 「잇따른 불일치」에서 멈췄고, 둘 다 같은 굶주림을 냈다: 독이
+     * 든 후보가 마감 창(≤30일) 동안 **매 run 을 같은 자리에서 세워** 뒤 후보를 0 으로 만든다(건너뜀이
+     * 연속 계수를 지우지 않으므로 서로 **무관한** 불일치 셋이 인접하기만 해도 그랬다).
+     *
      * 그 후보는 적히지 않았으므로 다음 run 의 후보로 남고 **매 run 호출 하나를 태운다** — 그 값은
-     * [RequirementCollectionReport.mismatched] 로 보인다. 잇따르는 불일치만이 출처 수준 사실이고
-     * 그 문턱이 [RESPONSE_MISMATCH_HALT_STREAK] 다.
+     * [RequirementCollectionReport.mismatched] 로 보인다. 호출 낭비를 묶는 것은 멈춤이 아니라 이
+     * 갈래의 **하루 예산**이다. 출처 수준 사실은 **한 run 의 누계**로 읽고
+     * ([RESPONSE_MISMATCH_FAILURE_THRESHOLD]), 그 판단은 run 이 끝난 뒤 종료 코드가 진다.
      */
     data object ResponseMismatched : RequirementFetchOutcome
 }
 
 /**
- * **연속 불일치 문턱** — 응답이 요청한 공고의 것이 아닌 일이 이 수만큼 **잇따르면** run 을 멈춘다
- * (M17/17I 수정 라운드 2 · vr r2 R2-1).
+ * **한 run 의 불일치 문턱** — 응답이 요청한 공고의 것이 아닌 일이 **한 run 에서** 이 수만큼 나면 그
+ * run 은 실패로 끝난다(M17/17I 수정 라운드 3 · vr r3 R3-1).
  *
- * 불일치 하나는 **그 공고의 사실**일 수 있다(정정 중인 공고). 그 하나로 run 을 멈추면 마감 창
- * (≤30일) 동안 매 run 이 같은 공고에서 다시 멈춰 뒤 후보가 0 이 된다 — 독이 든 후보 하나가 갈래
- * 전체를 세운다. 반대로 잇따르는 불일치는 **오퍼레이션이 요청 키를 무시한다**는 출처 수준 사실이고,
- * 그때는 걸을수록 승인 호출만 태운다.
+ * 불일치 하나는 **그 공고의 사실**일 수 있다(정정 중인 공고). 반대로 한 run 에 여럿이 쌓이는 것은
+ * **오퍼레이션이 요청 키를 무시한다**는 출처 수준 사실이고, 그때는 사람이 와야 풀린다(§19.2).
+ *
+ * **「연속」이 아니라 누계인 사유**: 앞 판은 연속을 셌고 답한 응답만 그 칸을 지웠다 — 건너뜀
+ * (저장됨·제한없음)과 불가는 투명했으므로 서로 무관한 불일치 셋이 호출 순서에서 인접하기만 하면
+ * 멈췄고, 그 자리가 매 run 반복돼 뒤 후보가 굶었다. 누계는 그 사각이 없고 운영자 문면과도 같다
+ * (「한 run 에서 N 건 이상」 — cr r3 R3-2).
  *
  * **이 수는 처방이다**(실측에서 나온 수가 아니다 — 알려진 제한에 그렇게 적는다). 첫 실 표본에서
- * 정정 중 공고가 연달아 서는 일이 흔하면 올린다. 답한 응답 하나가 이 연속 계수를 지운다.
+ * 정정 중 공고가 한 run 에 셋 이상 드는 일이 흔하면 올린다.
  */
-internal const val RESPONSE_MISMATCH_HALT_STREAK = 3
+internal const val RESPONSE_MISMATCH_FAILURE_THRESHOLD = 3
+
+/**
+ * **이 run 의 불일치가 문턱 이상인가** — 종료 코드를 가르는 술어다(app 출구가 읽는다).
+ *
+ * 멈춤(`halted`)이 아니라 **계수**를 읽는다: 불일치는 순회를 멈추지 않으므로 끝까지 걸은 run 도 이
+ * 상태일 수 있고, 그 run 은 사람이 와야 풀린다.
+ */
+fun RequirementCollectionReport.responseMismatchBeyondThreshold(): Boolean =
+    mismatched >= RESPONSE_MISMATCH_FAILURE_THRESHOLD
 
 /**
  * run 이 **멈춘 사실** — 형제 갈래의 `AwardCollectionHalt`·`OpeningCollectionHalt` 와 같은 축이다.
- * 셋을 가르는 이유는 운영자의 다음 행동이 다르기 때문이다(예산은 상한 조정 · 원천 거절은 기다림·자격
- * 수정 · 응답 불일치는 오퍼레이션 계약 확인).
+ * 둘을 가르는 이유는 운영자의 다음 행동이 다르기 때문이다(예산은 상한 조정 · 원천 거절은 기다림·자격
+ * 수정). **응답 불일치는 여기 없다** — 그것은 순회를 멈추지 않고 run 의 누계로 읽는다
+ * ([RESPONSE_MISMATCH_FAILURE_THRESHOLD]).
  */
 sealed interface RequirementCollectionHalt {
     /** 승인 상한이 막았다. */
@@ -106,13 +123,6 @@ sealed interface RequirementCollectionHalt {
     data class SourceRejected(
         val cause: TruncationCause,
     ) : RequirementCollectionHalt
-
-    /**
-     * 응답이 요청한 공고·차수의 것이 아닌 일이 [RESPONSE_MISMATCH_HALT_STREAK] 번 **잇따랐다** —
-     * 공고 하나의 사실이 아니라 오퍼레이션 계약이 깨진 것이다. 이 멈춤은 종료 코드가 **실패**이고
-     * (`FAILED`) 그래서 경보가 울린다 — 미완(2)은 `SuccessExitStatus` 안이라 울지 않는다.
-     */
-    data object ResponseMismatch : RequirementCollectionHalt
 }
 
 /**
@@ -269,12 +279,6 @@ private data class Tally(
     val unparsableRows: Int = 0,
     val unrepresentable: Int = 0,
     val mismatched: Int = 0,
-    /**
-     * **잇따른** 불일치 수 — 답한 응답 하나가 이 칸을 0 으로 되돌린다(그 응답이 요청한 키로 왔다는
-     * 것이 「오퍼레이션은 키를 지킨다」의 증거다). 누계가 아니라 연속이라서 긴 run 에 흩어진 불일치가
-     * 합쳐져 멀쩡한 갈래를 멈추지 않는다.
-     */
-    val mismatchStreak: Int = 0,
     val halt: RequirementCollectionHalt? = null,
     val budgetExhausted: Boolean = false,
 ) {
@@ -295,18 +299,11 @@ private data class Tally(
     fun unavailable(): Tally = copy(fetched = fetched + 1, unavailable = unavailable + 1)
 
     /**
-     * 불일치 하나 — 후보는 건너뛰고 **연속 계수**만 올린다. 그 계수가 문턱에 닿는 순간 멈춤이 선다
-     * (불일치 하나로 멈추지 않는 사유는 [RequirementFetchOutcome.ResponseMismatched] 의 KDoc).
+     * 불일치 하나 — 후보는 건너뛰고 누계만 올린다. **멈춤은 여기서 서지 않는다**(사유는
+     * [RequirementFetchOutcome.ResponseMismatched] 의 KDoc): 이 run 의 누계가 문턱을 넘었는지는
+     * run 이 끝난 뒤 [responseMismatchBeyondThreshold] 가 읽는다.
      */
-    fun mismatched(): Tally {
-        val streak = mismatchStreak + 1
-        val counted = copy(fetched = fetched + 1, mismatched = mismatched + 1, mismatchStreak = streak)
-        return if (streak < RESPONSE_MISMATCH_HALT_STREAK) {
-            counted
-        } else {
-            counted.halted(RequirementCollectionHalt.ResponseMismatch)
-        }
-    }
+    fun mismatched(): Tally = copy(fetched = fetched + 1, mismatched = mismatched + 1)
 
     fun halted(halt: RequirementCollectionHalt): Tally = copy(halt = halt)
 
@@ -318,14 +315,13 @@ private data class Tally(
             }
 
             RequirementCollection.CollectionFailed -> {
-                copy(fetched = fetched + 1, unrepresentable = unrepresentable + 1, mismatchStreak = 0)
+                copy(fetched = fetched + 1, unrepresentable = unrepresentable + 1)
             }
 
             is RequirementCollection.Collected -> {
                 copy(
                     fetched = fetched + 1,
                     answered = answered + 1,
-                    mismatchStreak = 0,
                     parsedRows = parsedRows + collection.rows.count { it is RequirementRow.Parsed },
                     unparsableRows = unparsableRows + collection.rows.count { it is RequirementRow.Unparsable },
                 )

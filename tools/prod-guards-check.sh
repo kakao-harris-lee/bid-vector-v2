@@ -4076,18 +4076,25 @@ _expect_text '다음 run 이 집는다' "요건수집 — 미완의 뜻을 문�
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
-# **불일치가 잇따라 멈춘 run 은 1 이다**(vr r2 R2-1) — 2 는 `SuccessExitStatus=2 4` 안이라 경보가
-# 울지 않는다. 그 run 은 후보를 **걸었으므로** 마침 줄이 있고, FAILED 갈래도 계수를 내야 판독이 선다.
+# **한 run 의 불일치가 문턱 이상이면 1 이다**(vr r3 R3-1) — 2 는 `SuccessExitStatus=2 4` 안이라
+# 경보가 울지 않는다. 그 run 은 **끝까지 걸었으므로** 멈춤이 없고(`halted=NONE`) 마침 줄이 있다 —
+# 그래서 이 표본은 멈춤 토큰이 아니라 **계수**로 그 상태를 말한다. FAILED 갈래도 계수를 내야 판독이
+# 선다. 표본의 꼴이 바뀌어 치환이 0 회가 되면 그 사실이 먼저 붉는다(치환 공허 검사).
 _rq_reset
-RQ_FINISH_MISMATCH="${RQ_FINISH/mismatched=0 halted=NONE/mismatched=3 halted=RESPONSE_MISMATCH}"
+RQ_FINISH_MISMATCH="${RQ_FINISH/mismatched=0/mismatched=3}"
 RQ_FINISH_MISMATCH="${RQ_FINISH_MISMATCH/exit=0/exit=1}"
 if [ "$RQ_FINISH_MISMATCH" = "$RQ_FINISH" ]; then
   _bad "요건수집 — 불일치 마침 줄 표본을 만들지 못했다(치환이 0 회 — 줄의 꼴이 바뀌었다)"
 fi
+case "$RQ_FINISH_MISMATCH" in
+  *"halted=NONE"*) : ;;
+  *) _bad "요건수집 — 불일치 표본이 멈춘 run 이다(문턱 판정은 멈춤과 무관해야 한다)" ;;
+esac
 SHIM_RUN_RC=1 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH_MISMATCH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
-_expect_rc 1 "요건수집 — 불일치가 잇따라 멈춘 run 은 1 이다(경보가 운다)"
-_expect_text "${RQ_COUNT_ANCHOR}.*halted=RESPONSE_MISMATCH" "요건수집 — FAILED 갈래도 계수를 낸다(그 멈춤은 후보를 걸었다)"
-_expect_text 'halted=RESPONSE_MISMATCH · 오퍼레이션이 요청 키를 무시한다' "요건수집 — 1 의 두 사유를 문면이 가른다"
+_expect_rc 1 "요건수집 — 한 run 의 불일치가 문턱 이상이면 1 이다(경보가 운다)"
+_expect_text "${RQ_COUNT_ANCHOR}.*mismatched=3" "요건수집 — FAILED 갈래도 계수를 낸다(그 run 은 후보를 걸었다)"
+_expect_text 'mismatched 가 문턱 이상인 run' "요건수집 — 1 의 두 사유를 문면이 가른다"
+_expect_text 'halted 는 NONE 일 수 있다' "요건수집 — 문턱 판정이 멈춤과 무관하다고 문면이 말한다"
 unset SHIM_RUN_STDOUT RQ_FINISH_MISMATCH
 export SHIM_RUN_STDOUT=""
 

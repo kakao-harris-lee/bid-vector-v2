@@ -18,6 +18,7 @@ import bidvector.workflow.collection.RequirementCollectionReport
 import bidvector.workflow.collection.RequirementFetchOutcome
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
+import bidvector.workflow.collection.responseMismatchBeyondThreshold
 import bidvector.workflow.notice.NoticeSearchCriteria
 import bidvector.workflow.notice.NoticeSearchPage
 import bidvector.workflow.notice.NoticeSearchPort
@@ -25,6 +26,7 @@ import bidvector.workflow.notice.NoticeSearchState
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
@@ -66,11 +68,7 @@ class RequirementCollectionRunTest {
         requirementExitCodeOf(reportOf(mismatched = 1)) shouldBe CollectionExitCode.INCOMPLETE
     }
 
-    /**
-     * **멈춤 사유가 종료 코드를 가른다**(수정 라운드 2 · vr r2 R2-1). 예산·원천 거절은 다음 run 이
-     * 집는 미완(2)이고, **응답 불일치는 실패(1)** 다 — 2 는 `SuccessExitStatus=2 4` 안이라 경보가
-     * 울지 않고, 오퍼레이션이 요청 키를 무시하는 상태는 사람이 와야 풀린다.
-     */
+    /** **멈춤은 미완이다**(2) — 예산도 원천 거절도 다음 run 이 집는다. */
     @Test
     fun `멈춤 사유가 종료 코드를 가른다`() {
         val table =
@@ -78,7 +76,6 @@ class RequirementCollectionRunTest {
                 RequirementCollectionHalt.Budget(BudgetLimit.DAILY) to CollectionExitCode.INCOMPLETE,
                 RequirementCollectionHalt.SourceRejected(TruncationCause.QuotaExhausted) to
                     CollectionExitCode.INCOMPLETE,
-                RequirementCollectionHalt.ResponseMismatch to CollectionExitCode.FAILED,
             )
 
         table.forEach { (halt, expected) ->
@@ -86,6 +83,47 @@ class RequirementCollectionRunTest {
                 requirementExitCodeOf(reportOf(halted = halt)) shouldBe expected
             }
         }
+    }
+
+    /**
+     * **run 의 불일치 누계가 실패를 가른다**(수정 라운드 3 · vr r3 R3-1). 멈춤이 아니라 **계수**가
+     * 읽히는 이유: 불일치는 순회를 멈추지 않고(그 후보만 건너뛴다) 끝까지 걸은 run 도 그 수가 문턱
+     * 이상이면 사람이 와야 풀리는 상태다.
+     *
+     * 문턱 **아래**는 미완(2)이다 — 그 공고는 적히지 않았으니 다음 run 이 집고, 2 는
+     * `SuccessExitStatus=2 4` 안이라 울지 않는다. 그 「울지 않음」이 문턱 위에서 뒤집힌다.
+     */
+    @Test
+    fun `run 의 불일치 누계가 문턱을 가른다`() {
+        // 문턱 **값**은 workflow 의 것이고 이 층은 그 수를 모른다(`internal`). 술어가 뒤집히는 자리를
+        // 찾아 그 경계에서만 재는 이유다 — 수를 베껴 오면 두 자리가 갈린다.
+        val threshold = (0..32).first { reportOf(mismatched = it).responseMismatchBeyondThreshold() }
+        withClue("문턱이 0 이면 아래 단언이 공허하다") { threshold shouldBeGreaterThan 0 }
+
+        val table =
+            listOf(
+                0 to CollectionExitCode.COMPLETE,
+                threshold - 1 to CollectionExitCode.INCOMPLETE,
+                threshold to CollectionExitCode.FAILED,
+                threshold * 3 to CollectionExitCode.FAILED,
+            )
+
+        table.forEach { (mismatched, expected) ->
+            withClue("불일치 $mismatched") {
+                requirementExitCodeOf(reportOf(mismatched = mismatched)) shouldBe expected
+            }
+        }
+    }
+
+    /** 문턱을 넘은 run 이 **멈추기도** 했다면 그래도 실패다 — 경보가 미완에 가려지지 않는다. */
+    @Test
+    fun `불일치 문턱은 멈춤보다 앞선다`() {
+        requirementExitCodeOf(
+            reportOf(
+                mismatched = (0..32).first { reportOf(mismatched = it).responseMismatchBeyondThreshold() },
+                halted = RequirementCollectionHalt.Budget(BudgetLimit.DAILY),
+            ),
+        ) shouldBe CollectionExitCode.FAILED
     }
 
     @Test

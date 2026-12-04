@@ -4,6 +4,7 @@ import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.workflow.collection.CollectRequirementsUseCase
 import bidvector.workflow.collection.RequirementCollectionHalt
 import bidvector.workflow.collection.RequirementCollectionReport
+import bidvector.workflow.collection.responseMismatchBeyondThreshold
 import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 
@@ -81,7 +82,6 @@ private fun haltToken(halt: RequirementCollectionHalt?): String =
         null -> "NONE"
         is RequirementCollectionHalt.Budget -> "BUDGET"
         is RequirementCollectionHalt.SourceRejected -> "SOURCE_REJECTED"
-        RequirementCollectionHalt.ResponseMismatch -> "RESPONSE_MISMATCH"
     }
 
 /**
@@ -94,15 +94,17 @@ private fun haltToken(halt: RequirementCollectionHalt?): String =
  * 말해야 하는 것은 **그 run 이 후보 전부를 끝냈는가**다. 둘을 섞으면 행을 잃은 run 과 멀쩡한 run 이
  * 운영자에게 같은 값으로 보인다. 어느 쪽인지는 마침 줄의 계수가 말한다(runbook §19.6 의 판독식).
  *
- * **예외 하나 — 응답 불일치 멈춤은 1 이다**(수정 라운드 2 · vr r2 R2-1). 2 는 경보를 울리지 않는
- * 코드이고(`SuccessExitStatus=2 4`), 그 멈춤은 기다려서 풀리지 않는다.
+ * **예외 하나 — 한 run 의 불일치 누계가 문턱 이상이면 1 이다**(수정 라운드 3 · vr r3 R3-1). 2 는
+ * 경보를 울리지 않는 코드이고(`SuccessExitStatus=2 4`), 그 상태는 기다려서 풀리지 않는다.
  */
 internal fun requirementExitCodeOf(report: RequirementCollectionReport): CollectionExitCode =
     when {
-        // **응답 불일치 멈춤만 실패다**(수정 라운드 2 · vr r2 R2-1). 2 는 `SuccessExitStatus=2 4`
-        // 안이라 경보가 울지 않는데, 이 멈춤은 오퍼레이션이 요청 키를 무시한다는 뜻이라 다음 run 이
-        // 집어 주지 않는다 — 사람이 와야 풀린다. 예산·원천 거절은 그대로 미완이다(기다리면 풀린다).
-        report.halted is RequirementCollectionHalt.ResponseMismatch -> CollectionExitCode.FAILED
+        // **불일치 누계가 문턱 이상인 run 만 실패다**(수정 라운드 3 · vr r3 R3-1). 읽는 것이 멈춤이
+        // 아니라 **계수**인 이유: 불일치는 순회를 멈추지 않으므로(그 후보만 건너뛴다) 끝까지 걸은
+        // run 도 이 상태일 수 있다. 2 는 `SuccessExitStatus=2 4` 안이라 울지 않는데, 오퍼레이션이
+        // 요청 키를 무시하는 상태는 다음 run 이 집어 주지 않는다 — 사람이 와야 풀린다. 문턱 **아래**의
+        // 불일치는 그대로 미완이다(그 공고는 적히지 않았으니 다음 run 이 집는다).
+        report.responseMismatchBeyondThreshold() -> CollectionExitCode.FAILED
 
         report.completedEverything() -> CollectionExitCode.COMPLETE
 

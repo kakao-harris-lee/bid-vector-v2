@@ -229,37 +229,73 @@ class CollectRequirementsUseCaseTest {
     }
 
     /**
-     * 갈래를 세우는 것은 **출처 수준** 신호뿐이다(쿼터·거절·절단). 불일치는 공고 수준이지만, 연속으로
-     * 쌓이면 그것이 **오퍼레이션이 요청 키를 무시한다**는 출처 수준 사실이 된다 — 그때는 멈추고
-     * **경보가 울어야 한다**(종료 2 는 `SuccessExitStatus` 안이라 울지 않는다).
+     * **인접한 불일치도 순회를 멈추지 않는다**(수정 라운드 3 · vr r3 R3-1). 앞 판은 「잇따른」 불일치를
+     * 출처 수준 신호로 보고 그 자리에서 멈췄다 — 그런데 건너뜀(저장됨·제한없음)이 연속 계수를
+     * 지우지 않으므로, 서로 **무관한** 불일치 공고 셋이 호출 순서에서 인접하기만 하면 매 run 그
+     * 지점에서 멈추고 뒤 후보가 창이 지날 때까지 0 이 됐다(verifier 탐침 「인접 셋」: 매 run 호출
+     * `1,2,3` · 4·5 영원히 미호출). R2-1 이 지적한 굶주림이 꼴만 바꿔 남아 있던 것이다.
+     *
+     * 그래서 술어를 **run 단위**로 옮겼다: 불일치는 끝까지 걷고, run 이 끝날 때 그 수가 문턱 이상이면
+     * **종료 코드가 실패**다(경보). 호출 낭비는 이 갈래의 하루 예산이 묶는다.
      */
     @Test
-    fun `연속 불일치가 문턱에 닿으면 멈춘다`() {
+    fun `인접한 불일치 셋 뒤의 후보도 수집된다 — 그 run 은 실패로 끝난다`() {
+        val store = InMemoryRequirementStore()
         val source =
             ScriptedRequirementSource(
-                (1..RESPONSE_MISMATCH_HALT_STREAK + 1).associate {
+                (1..RESPONSE_MISMATCH_FAILURE_THRESHOLD).associate {
                     notice(it) to RequirementFetchOutcome.ResponseMismatched
                 },
             )
 
         val report =
             runOf(
-                pages = listOf((1..RESPONSE_MISMATCH_HALT_STREAK + 1).map { candidate(it) }),
+                pages = listOf((1..RESPONSE_MISMATCH_FAILURE_THRESHOLD + 2).map { candidate(it) }),
                 source = source,
+                store = store,
             )
 
-        source.calls shouldBe (1..RESPONSE_MISMATCH_HALT_STREAK).map { notice(it) }
-        report.mismatched shouldBe RESPONSE_MISMATCH_HALT_STREAK
-        report.halted shouldBe RequirementCollectionHalt.ResponseMismatch
+        source.calls shouldBe (1..RESPONSE_MISMATCH_FAILURE_THRESHOLD + 2).map { notice(it) }
+        store.saved.keys shouldBe
+            (RESPONSE_MISMATCH_FAILURE_THRESHOLD + 1..RESPONSE_MISMATCH_FAILURE_THRESHOLD + 2)
+                .map { notice(it) }
+                .toSet()
+        report.mismatched shouldBe RESPONSE_MISMATCH_FAILURE_THRESHOLD
+        report.halted shouldBe null
+        report.responseMismatchBeyondThreshold() shouldBe true
     }
 
     /**
-     * **답한 응답 하나가 연속 계수를 지운다** — 그 응답이 요청한 키로 왔다는 것이 곧 「오퍼레이션은
-     * 키를 지킨다」의 증거다. 지우지 않으면 긴 run 에서 흩어진 불일치가 합쳐져 멀쩡한 갈래를 멈춘다.
+     * **사이에 무엇이 오든 run 단위로 센다**(수정 라운드 3 · cr r3 R3-2 가 지목한 투명성). 앞 판은
+     * 「답한 응답」만 연속 계수를 지웠고 `unavailable`·`alreadyStored`·`skipped` 는 투명했다 — 그래서
+     * 운영자 문면(「잇따라 세 번」)과 코드가 갈렸다. 이제 센 수는 누계뿐이고 투명한 갈래가 없다.
      */
     @Test
-    fun `답한 응답이 연속 계수를 지워 흩어진 불일치는 멈추지 않는다`() {
-        val mismatchedNotices = listOf(1, 3, 5)
+    fun `답한 응답과 불가가 섞여도 run 의 불일치 누계가 문턱을 넘으면 실패다`() {
+        val source =
+            ScriptedRequirementSource(
+                mapOf(
+                    notice(1) to RequirementFetchOutcome.ResponseMismatched,
+                    notice(2) to RequirementFetchOutcome.SourceUnavailable(cause = null),
+                    notice(3) to RequirementFetchOutcome.ResponseMismatched,
+                    notice(5) to RequirementFetchOutcome.ResponseMismatched,
+                ),
+            )
+
+        val report = runOf(pages = listOf((1..6).map { candidate(it) }), source = source)
+
+        source.calls shouldBe (1..6).map { notice(it) }
+        report.mismatched shouldBe 3
+        report.sourceUnavailable shouldBe 1
+        report.noticesAnswered shouldBe 2
+        report.halted shouldBe null
+        report.responseMismatchBeyondThreshold() shouldBe true
+    }
+
+    /** 문턱 **아래**는 실패가 아니다 — 정정 중인 공고 하나둘은 이 갈래의 보통 상태다. */
+    @Test
+    fun `문턱 아래의 불일치는 run 을 실패로 만들지 않는다`() {
+        val mismatchedNotices = (1 until RESPONSE_MISMATCH_FAILURE_THRESHOLD).toList()
         val source =
             ScriptedRequirementSource(
                 mismatchedNotices.associate { notice(it) to RequirementFetchOutcome.ResponseMismatched },
@@ -267,9 +303,9 @@ class CollectRequirementsUseCaseTest {
 
         val report = runOf(pages = listOf((1..6).map { candidate(it) }), source = source)
 
-        source.calls shouldBe (1..6).map { notice(it) }
         report.mismatched shouldBe mismatchedNotices.size
         report.halted shouldBe null
+        report.responseMismatchBeyondThreshold() shouldBe false
     }
 
     @Test
