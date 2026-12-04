@@ -503,3 +503,60 @@ codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("
 
 `web/e2e/harness/fixtures/notice-list.json` 을 in_scope 에 더한다: 완료 조건 4 의 여정이 자기
 공고를 가져야 하고(다른 여정이 민 상태에서 출발할 수 없다), 그 씨앗은 하네스 fixture 에 산다.
+
+## 개정 ④ (2026-12-04) — 전건 게이트가 고친 설계 넷과 신설 파일 셋
+
+전건 `check` 가 **구성이 강제하는 자리 넷**을 드러냈다. 넷 다 「게이트를 피하는 등재」가 아니라
+**설계를 고친 것**이고, 장부에 더한 줄은 전부 게이트가 낸 실측이다.
+
+### D-17D-22 ML 미가용 사유의 **저장 어휘 소유자는 스냅샷 타입**이다
+
+처음 판은 어댑터가 자기 매핑표(`MlUnavailableReasonCodec`)를 들었다. 그 표는 `adapters.ml` 의
+같은 표와 **축어 쌍둥이**이고(cpd 가 13 줄·80 토큰으로 잡았다), 두 패키지는 `source.scoped-allowed-roots`
+가 서로를 가려 한쪽에서 다른 쪽을 쓸 수 없다 — **공유로 해결되지 않는 중복**이다. 고친 방향은
+어휘를 한 층 올리는 것이다: `SnapshotMlUnavailableReason`(열거)을 `workflow` 에 두고 소진 `when`
+하나가 도메인 sealed 를 그리로 옮긴다. 귀결 셋 — ① 어댑터에 매핑표가 **없다**(쓰기는 `name`,
+읽기는 `valueOf`) ② 손으로 적던 역함수가 사라졌다 ③ 응답 조립도 같은 `name` 을 싣는다. 세
+어휘가 하나가 됐고, 그 등식은 `SnapshotRendersLikeLiveResponseTest` 의 「표시 어휘와 얼린 어휘가
+전수에서 같다」가 잰다(sealed 하위 타입 전수에서 뽑으므로 손으로 적은 기댓값이 없다).
+
+### D-17D-23 기초금액 칸은 **살아 있는 조립과 복원이 같은 함수**를 쓴다
+
+두 벌이었고 cpd 가 8 줄·66 토큰으로 잡았다. 칸 이름 여섯을 두 자리에 적으면 칸이 하나 늘 때
+한쪽만 고쳐지고, 그 어긋남은 「복원 화면이 그때와 다르다」로만 드러난다 — 피복 게이트가 잡기는
+하지만 **애초에 갈릴 수 없게** 두는 편이 낫다. 해석 라벨만 인자로 받는다(살아 있는 쪽은
+`ResolvedBaseAmount` 에서, 복원 쪽은 얼린 열거의 `name` 에서). 그 둘이 같은 낱말이라는 것도
+계수 등식으로 잠갔다(`기초금액 해석 어휘가 도메인 갈래 수와 같다`) — 소진 `when` 은 새 갈래를
+**어딘가로** 보내라고만 요구하므로 이미 있는 값에 접어 넣는 편집이 컴파일을 지난다.
+
+### D-17D-24 얼린 하한율은 **원값 획득 장부에 등재된다**(16 줄)
+
+`FloorTrustGateTest` 의 두 축(ⓑ 획득 쌍 · ⓑ′ 멤버 접근 쌍)이 신설 관측 **10 과 6** 을 냈고
+낡은 허용은 **0** 이었다. 등재가 옳은 이유: 스냅샷은 게시 하한 **원값과 DEC-10 판정을 한 묶음
+(`SnapshotFloorRateAxes`)으로** 들고, 그래서 「원값만 들고 판정을 잃는」 꼴이 구성상 생기지 않는다.
+열 중 여섯은 `data class` 가 내는 접근자·`equals`·`hashCode` 다 — 장부가 **census** 라서 그것도
+센다. 줄은 손으로 적지 않고 게이트 출력에서 옮겼다.
+
+### D-17D-25 `kotlin.comparisons` 를 `workflow` 바깥 참조 집합에 등재한다
+
+`TransportSurfaceGateTest` 는 모듈별 바깥 참조 패키지의 **양방향 등식**이다. 그룹 라벨 정렬의
+`compareBy` 가 그 패키지를 들여왔다. 같은 축의 `sortedBy` 두 자리는 **걷어냈다** — 그쪽은 stdlib
+(`Comparisons.kt`)에 귀속되는 합성 비교자 클래스를 내고, `jarContentGate`·`packageOwnershipGate`
+가 「게이트를 통과한 소스가 아니다」로 막는다. 열거는 자연 순서가 ordinal 이라 `sorted()` 로 족하다.
+
+### 신설 파일 셋 ↔ in_scope (수정 라운드 사각 재점검)
+
+| 신설 파일 | in_scope 행 | 왜 생겼나 |
+|---|---|---|
+| `adapters/src/main/kotlin/bidvector/adapters/evaluationsnapshot/SequentialColumnWriter.kt` | `adapters/src/main/kotlin/bidvector/adapters/evaluationsnapshot/` (개정 ②) | 바인더가 함수 14 개로 detekt 한도(11)를 넘었다. 쪼갠 축은 **칸 기계 ↔ 어휘 매핑**이다 |
+| `workflow/src/main/kotlin/bidvector/workflow/evaluation/EvaluationSnapshotLadderProjection.kt` | `workflow/src/main/kotlin/bidvector/workflow/evaluation/` | 한 파일에 투영 14 개로 같은 한도를 넘었다. 쪼갠 축은 **사다리 자신의 결과 ↔ 함께 얼리는 사실** |
+| `workflow/src/main/kotlin/bidvector/workflow/evaluation/EvaluationSnapshotFactProjection.kt` | 같은 행 | 위와 같은 쪼개기의 나머지 반 |
+
+셋 다 **기존 in_scope 행 안**이다 — 이 개정이 in_scope 를 넓히지 않는다.
+
+### 측정 규율 하나 (이 라운드의 실수)
+
+`:app:test` 가 도는 **중에** `config/quality/architecture-policy.properties` 를 고쳤다. 게이트 test 는
+그 파일을 **실행 시점에** 읽으므로 그 라운드의 게이트 결과는 반쪽 상태를 읽은 것이고 측정으로
+쓸 수 없다. 이 slice 의 게이트 실측은 **그 뒤 라운드**의 것이다(장부를 고치는 라운드와 재는
+라운드를 겹치지 않는다).
