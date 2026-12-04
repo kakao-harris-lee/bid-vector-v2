@@ -215,6 +215,19 @@ CREATE TABLE evaluation_snapshot (
     floor_rate_grounds TEXT NOT NULL CHECK (
         floor_rate_grounds IN ('USABLE', 'ABSENT', 'IMPLAUSIBLE', 'ORIGIN_NOT_PUBLISHED')
     ),
+    -- 그 판정을 낸 **정책의 version**(codex r1 H4) — 면허 짝(`license_policy_*`)과 같은 꼴이고
+    -- 같은 사유다: 얼린 것은 **결과**이고, 그 결과를 낸 규칙이 어느 판이었는지는 결과로부터
+    -- 복원되지 않는다. 밴드 표에 항목이 하나뿐인 오늘도 적는다 — 항목이 늘어난 **뒤에** 적기
+    -- 시작하면 그 이전 행들은 영영 식별할 수 없다(면허 짝을 그렇게 둔 까닭과 같다).
+    floor_policy_source TEXT NOT NULL CHECK (floor_policy_source <> ''),
+    floor_policy_effective_from DATE,
+
+    -- 판정 사다리 정책의 version(codex r1 H4) — 판정 자체(`verdict`·`verdict_reasons`)는 얼렸지만
+    -- 그 사다리의 임계가 어느 판이었는지는 행에 없었다. 같은 사실을 **알림 payload 는 이미**
+    -- 싣는다(`NotificationRequestedPayload.ladderPolicyVersion`, D-6F10-19 재현 등식) — 평가
+    -- 이력의 유일한 영속 흔적인 이 표가 그것을 빼면 재현 등식의 입력이 반쪽이 된다.
+    ladder_policy_source TEXT NOT NULL CHECK (ladder_policy_source <> ''),
+    ladder_policy_effective_from DATE,
 
     -- ML 단계. 점수는 응답에 칸이 없어 여기에도 없다(없는 칸을 만들면 「없음」이 「0」으로 읽힌다).
     ml_state TEXT NOT NULL CHECK (
@@ -417,6 +430,10 @@ GRANT INSERT (
     floor_rate_origin_kind,
     floor_rate_origin_detail,
     floor_rate_grounds,
+    floor_policy_source,
+    floor_policy_effective_from,
+    ladder_policy_source,
+    ladder_policy_effective_from,
     ml_state,
     ml_unavailable_reason
 ) ON evaluation_snapshot TO bidvector_app;

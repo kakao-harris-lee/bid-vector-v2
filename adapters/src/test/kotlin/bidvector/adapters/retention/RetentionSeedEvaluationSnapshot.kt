@@ -4,7 +4,7 @@ package bidvector.adapters.retention
  * 얼린 평가 한 행 — 보존 분류가 **분류만 되고 재지 않는 표**를 남기지 않도록 심는다
  * (`RetentionRegistrySchemaEqualityTest` 의 fixture 전수 등식).
  *
- * **열 44 가운데 NOT NULL 24 만 적는다.** 나머지는 이 표에서 「없다」가 뜻을 갖는 칸이고, 보존이
+ * **NOT NULL 열만 적는다.** 나머지는 이 표에서 「없다」가 뜻을 갖는 칸이고, 보존이
  * 재는 축은 `created_at` 하나다. 적는 모양은 **짝 CHECK 를 지나는 가장 작은 적법한 행**이다 —
  * 이르지 못한 평가(단계·사유가 **있어야** 하고 판정 사유는 **없어야** 한다) · 하한율 부재(값이
  * 없어야 한다) · ML 미도달(미가용 사유가 없어야 한다). 한 칸만 비틀면 표가 거부한다.
@@ -21,11 +21,13 @@ internal val EVALUATION_SNAPSHOT_SEED =
                 "would_notify, outcome, verdict_reasons, drop_stage, drop_reason, failed_watch_rules, " +
                 "license_verdict, license_requirement_source_fields, license_groups_satisfied, " +
                 "license_groups_missing, license_missing_licenses, license_unparsable_row_count, " +
-                "license_validity, license_policy_source, floor_rate_grounds, ml_state, created_at) " +
+                "license_validity, license_policy_source, floor_rate_grounds, floor_policy_source, " +
+                "ladder_policy_source, ml_state, created_at) " +
                 "SELECT id, 'RET-$tag', '001', 'corr-ret-snap-$tag', '$at', 'Open', 0, 0, 0, false, " +
                 "'NOT_REACHED', '{}'::text[], 'WATCH_GATE', 'WATCH_GATE_REJECTED', '{}'::text[], " +
                 "'ELIGIBLE', '{}'::text[], '{}'::text[], '{}'::text[], '{}'::text[], 0, " +
-                "'NotVerified', 'retention-fixture', 'ABSENT', 'NOT_REACHED', '$at' " +
+                "'NotVerified', 'retention-fixture', 'ABSENT', 'retention-fixture-floor', " +
+                "'retention-fixture-ladder', 'NOT_REACHED', '$at' " +
                 "FROM account WHERE login_name = 'ret-$tag'",
         )
     }

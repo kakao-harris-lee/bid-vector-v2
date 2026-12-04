@@ -57,6 +57,7 @@ internal fun readEvaluationSnapshot(rs: ResultSet): EvaluationSnapshot =
         evaluatedAt = rs.getTimestamp("evaluated_at").toInstant(),
         noticeStatus = NoticeStatus.valueOf(rs.getString("notice_status")),
         strategyRevision = rs.getInt("strategy_revision"),
+        ladderPolicyVersion = rs.policyVersion("ladder_policy_source", "ladder_policy_effective_from"),
         currentActiveBids = rs.getInt("current_active_bids"),
         maxActiveBids = rs.getInt("max_active_bids"),
         wouldNotify = rs.getBoolean("would_notify"),
@@ -96,14 +97,25 @@ private fun ResultSet.readLicenseAxes(): SnapshotLicenseAxes =
         missingLicenses = textArray("license_missing_licenses").orEmpty(),
         unparsableRowCount = getInt("license_unparsable_row_count"),
         validity = LicenseValidityCodec.decode(getString("license_validity")),
-        policyVersion =
-            PolicyVersion(
-                effectiveFrom =
-                    getDate("license_policy_effective_from")
-                        ?.let { EffectiveFrom.On(it.toLocalDate()) }
-                        ?: EffectiveFrom.Initial,
-                source = getString("license_policy_source"),
-            ),
+        policyVersion = policyVersion("license_policy_source", "license_policy_effective_from"),
+    )
+
+/**
+ * 정책 version 한 짝을 되읽는다 — 시행일 NULL 이 `EffectiveFrom.Initial` 이다(시행일이라는 값
+ * 자체가 없는 최초 판). 열 이름을 **인자로 받는다**: 자리가 셋이고(면허·하한 밴드·판정 사다리,
+ * codex r1 H4) 같은 되읽기를 세 번 적으면 한 곳만 고쳐질 수 있다. 이름을 조립하지 않고 그대로
+ * 받는 이유는 열 이름이 저장소 전체에서 **grep 되어야** 하기 때문이다.
+ */
+private fun ResultSet.policyVersion(
+    sourceColumn: String,
+    effectiveFromColumn: String,
+): PolicyVersion =
+    PolicyVersion(
+        effectiveFrom =
+            getDate(effectiveFromColumn)
+                ?.let { EffectiveFrom.On(it.toLocalDate()) }
+                ?: EffectiveFrom.Initial,
+        source = getString(sourceColumn),
     )
 
 /** 금액은 **네 성분이 모두** 있을 때만 값을 낸다(V32 의 짝 CHECK 가 그것을 보장한다). */
@@ -138,6 +150,7 @@ private fun ResultSet.readFloorRateAxes(): SnapshotFloorRateAxes {
                 FloorRate(Rate.ofFraction(fraction), FloorRateOriginCodec.decode(kind, detail))
             },
         grounds = SnapshotFloorGrounds.valueOf(getString("floor_rate_grounds")),
+        policyVersion = policyVersion("floor_policy_source", "floor_policy_effective_from"),
     )
 }
 

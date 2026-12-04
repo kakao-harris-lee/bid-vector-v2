@@ -4,6 +4,7 @@ import bidvector.adapters.persistence.FloorRateOriginCodec
 import bidvector.adapters.persistence.ProvenanceCodec
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.EffectiveFrom
+import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.export
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
@@ -40,6 +41,7 @@ internal class EvaluationSnapshotBinder(
         bindLicense(snapshot.license)
         bindBaseAmount(snapshot.baseAmount)
         bindFloorRate(snapshot.floorRate)
+        bindPolicyVersion(snapshot.ladderPolicyVersion)
         bindMl(snapshot.ml)
         check(columns.boundCount == EvaluationSnapshotSql.COLUMNS.size) {
             "바인딩한 칸 수가 열 수와 다르다: ${columns.boundCount} vs ${EvaluationSnapshotSql.COLUMNS.size}"
@@ -86,9 +88,18 @@ internal class EvaluationSnapshotBinder(
         columns.textArray(axes.missingLicenses)
         columns.int(axes.unparsableRowCount)
         columns.text(LicenseValidityCodec.encode(axes.validity))
-        columns.text(axes.policyVersion.source)
+        bindPolicyVersion(axes.policyVersion)
+    }
+
+    /**
+     * 정책 version 한 짝 — 출처 문면과 시행일. 시행일 NULL 이 `EffectiveFrom.Initial`(시행일이라는
+     * 값 자체가 없다)이고, 그 둘을 한 문자열로 합치지 않는다. **자리가 셋이라 함수 하나다**
+     * (codex r1 H4 로 둘이 늘었다 — 같은 `when` 을 세 번 적으면 한 곳만 고쳐질 수 있다).
+     */
+    private fun bindPolicyVersion(version: PolicyVersion) {
+        columns.text(version.source)
         columns.nullableDate(
-            when (val effectiveFrom = axes.policyVersion.effectiveFrom) {
+            when (val effectiveFrom = version.effectiveFrom) {
                 EffectiveFrom.Initial -> null
                 is EffectiveFrom.On -> effectiveFrom.date
             },
@@ -115,6 +126,7 @@ internal class EvaluationSnapshotBinder(
         columns.nullableText(origin?.let(FloorRateOriginCodec::kindOf))
         columns.nullableText(origin?.let(FloorRateOriginCodec::detailOf))
         columns.text(axes.grounds.name)
+        bindPolicyVersion(axes.policyVersion)
     }
 
     private fun bindMl(axes: SnapshotMlAxes) {

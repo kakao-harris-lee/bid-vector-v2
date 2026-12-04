@@ -961,6 +961,20 @@ export function WorksheetScreen() {
    * 조건을 **표에서** 읽는다(상태 열거를 손으로 적지 않는다): 그 상태가 **값 없이는** 요청
    * 상태였는가. primary 는 그대로 표의 판단(초안)이고, 더하는 것은 명시적 재요청 하나다.
    */
+  /**
+   * **「평가한 판」과 「지금 판」이 다른가**(codex r1 H4). 공고는 같은 번호·차수에서 정정되고,
+   * 얼린 평가는 그때의 공고 사실을 자기 안에 들고 있다. 그 둘이 어긋나면 운영자는 지난 판정을
+   * **지금 공고에 대한 판정으로** 읽는다.
+   *
+   * 비교는 화면이 **이미 쥔 두 값**으로 한다 — 얼린 응답의 공고 상태·기초금액 ↔ 지금 공고의 같은
+   * 두 칸(새 wire 칸을 만들지 않는다). 그래서 이 표지는 **그 두 축의 정정만** 본다: 마감·제목만
+   * 바뀐 정정은 여기 걸리지 않는다(장부 쪽 식별은 행의 정책 version 짝이 든다).
+   */
+  const noticeChangedSinceEvaluation =
+    price !== null &&
+    groundsAreRestored &&
+    notice !== undefined &&
+    (price.noticeStatus !== notice.status || (price.baseAmountWon ?? null) !== (notice.baseAmountWon ?? null));
   const groundsCanBeReasked =
     bidCase !== undefined && groundsAreRestored && nextActionOf(bidCase.state, false)?.kind === 'REQUEST_PRICE';
   const draftAmountUnreadable = draft.data === null && action !== null && action.kind === 'RECORD_BID';
@@ -1191,6 +1205,11 @@ export function WorksheetScreen() {
                 {groundsAreRestored ? (
                   <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
                     지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+                  </p>
+                ) : null}
+                {noticeChangedSinceEvaluation ? (
+                  <p data-testid="grounds-notice-changed" className="mb-2 text-xs text-absent-ink">
+                    그 뒤 공고의 상태나 기초금액이 바뀌었습니다 — 아래 근거는 바뀌기 전의 값입니다.
                   </p>
                 ) : null}
                 <WorksheetGrounds price={price} />

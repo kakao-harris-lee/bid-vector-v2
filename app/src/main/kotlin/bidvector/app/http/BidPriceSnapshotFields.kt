@@ -4,6 +4,7 @@ import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.trustPublishedFloorRate
 import bidvector.workflow.evaluation.CandidateEvaluation
 import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EVALUATION_LADDER_POLICY_VERSION
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.evaluationSnapshotOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
@@ -79,6 +80,13 @@ internal fun evaluationSnapshotOfRun(
         baseAmount = run.notice.baseAmount,
         floorRate = run.notice.floorRate,
         floorTrust = trustPublishedFloorRate(run.notice.floorRate, run.floorTrustPolicy),
+        // **판정에 쓰인 그 version 을 적는다** — 묶음이 나르는 해소 결과의 version 이고, 표시
+        // 조립이 읽는 것과 같은 값이다(둘이 갈릴 자리가 없다).
+        floorTrustPolicyVersion = run.floorTrustPolicy.version,
+        // 커널이 쓰는 **같은 `val`** 을 참조한다(`EvaluateCandidatesUseCase` 기본값 · 알림 payload
+        // 와 같은 인스턴스) — 값을 두 자리에 적으면 「판정에 쓰인 버전」과 「행에 적힌 버전」이
+        // 갈린다(`LadderPolicySlot` KDoc 의 같은 사유).
+        ladderPolicyVersion = EVALUATION_LADDER_POLICY_VERSION,
         licenseJudgement = run.licenseJudgement,
         mlOutcome = run.mlOutcome(),
         wouldNotify = run.wouldNotify(),

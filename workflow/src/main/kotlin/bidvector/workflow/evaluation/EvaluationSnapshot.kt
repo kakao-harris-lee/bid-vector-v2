@@ -42,6 +42,12 @@ data class EvaluationSnapshot(
     val evaluatedAt: Instant,
     val noticeStatus: NoticeStatus,
     val strategyRevision: Int,
+    /**
+     * 판정 사다리 정책의 version(codex r1 H4) — 같은 사실을 알림 payload 는 이미 싣는다
+     * (`NotificationRequestedPayload.ladderPolicyVersion`, D-6F10-19 재현 등식). 평가 이력의
+     * 유일한 영속 흔적인 이 타입이 그것을 빼면 그 등식의 입력이 반쪽이 된다.
+     */
+    val ladderPolicyVersion: PolicyVersion,
     val currentActiveBids: Int,
     val maxActiveBids: Int,
     val wouldNotify: Boolean,
@@ -111,6 +117,11 @@ enum class SnapshotBaseAmountResolution {
 data class SnapshotFloorRateAxes(
     val floorRate: FloorRate?,
     val grounds: SnapshotFloorGrounds,
+    /**
+     * 그 판정을 낸 **밴드 정책의 version**(codex r1 H4) — 면허 축의 같은 칸과 같은 사유다. 얼린
+     * 것은 판정이고, 그 판정을 낸 규칙이 어느 판이었는지는 판정으로부터 복원되지 않는다.
+     */
+    val policyVersion: PolicyVersion,
 )
 
 /** ML 단계 — 상태와 미가용 사유. 점수는 응답에 칸이 없어 스냅샷에도 없다. */
@@ -171,6 +182,8 @@ fun evaluationSnapshotOf(
     baseAmount: ResolvedBaseAmount?,
     floorRate: FloorRate?,
     floorTrust: PublishedFloorTrust,
+    floorTrustPolicyVersion: PolicyVersion,
+    ladderPolicyVersion: PolicyVersion,
     licenseJudgement: LicenseJudgement,
     mlOutcome: MlAnalysisOutcome?,
     wouldNotify: Boolean,
@@ -186,6 +199,7 @@ fun evaluationSnapshotOf(
         evaluatedAt = evaluatedAt,
         noticeStatus = noticeStatus,
         strategyRevision = strategyRevision,
+        ladderPolicyVersion = ladderPolicyVersion,
         currentActiveBids = currentActiveBids,
         maxActiveBids = maxActiveBids,
         wouldNotify = wouldNotify,
@@ -193,7 +207,7 @@ fun evaluationSnapshotOf(
         evaluation = snapshotEvaluationAxesOf(evaluation),
         license = snapshotLicenseAxesOf(licenseJudgement),
         baseAmount = baseAmount?.let { SnapshotBaseAmountAxes(it.amount, snapshotResolutionOf(it)) },
-        floorRate = SnapshotFloorRateAxes(floorRate, snapshotFloorGroundsOf(floorTrust)),
+        floorRate = SnapshotFloorRateAxes(floorRate, snapshotFloorGroundsOf(floorTrust), floorTrustPolicyVersion),
         ml =
             SnapshotMlAxes(
                 state = snapshotMlStateOf(mlOutcome),

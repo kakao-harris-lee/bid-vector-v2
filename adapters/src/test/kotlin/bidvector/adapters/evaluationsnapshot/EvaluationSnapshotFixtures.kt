@@ -63,6 +63,11 @@ internal fun reachedSnapshot(
         evaluatedAt = evaluatedAt,
         noticeStatus = NoticeStatus.Open,
         strategyRevision = 7,
+        ladderPolicyVersion =
+            PolicyVersion(
+                effectiveFrom = EffectiveFrom.On(LocalDate.of(2026, 11, 2)),
+                source = "fixture-ladder-policy",
+            ),
         currentActiveBids = 2,
         maxActiveBids = 5,
         wouldNotify = true,
@@ -134,6 +139,11 @@ private fun reachedFloorRateAxes(): SnapshotFloorRateAxes =
                 origin = FloorRateOrigin.NoticeValue(NoticeRound.of("000")),
             ),
         grounds = SnapshotFloorGrounds.USABLE,
+        policyVersion =
+            PolicyVersion(
+                effectiveFrom = EffectiveFrom.On(LocalDate.of(2026, 10, 20)),
+                source = "fixture-floor-policy",
+            ),
     )
 
 internal fun notReachedSnapshot(
@@ -147,6 +157,7 @@ internal fun notReachedSnapshot(
         evaluatedAt = evaluatedAt,
         noticeStatus = NoticeStatus.Closed,
         strategyRevision = 0,
+        ladderPolicyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial-ladder"),
         currentActiveBids = 0,
         maxActiveBids = 0,
         wouldNotify = false,
@@ -177,7 +188,12 @@ internal fun notReachedSnapshot(
                 policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial"),
             ),
         baseAmount = null,
-        floorRate = SnapshotFloorRateAxes(floorRate = null, grounds = SnapshotFloorGrounds.ABSENT),
+        floorRate =
+            SnapshotFloorRateAxes(
+                floorRate = null,
+                grounds = SnapshotFloorGrounds.ABSENT,
+                policyVersion = PolicyVersion(effectiveFrom = EffectiveFrom.Initial, source = "fixture-initial-floor"),
+            ),
         ml = SnapshotMlAxes(state = SnapshotMlState.NOT_REACHED, unavailableReason = null),
     )
 

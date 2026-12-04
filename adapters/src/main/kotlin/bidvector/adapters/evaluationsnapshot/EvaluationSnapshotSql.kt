@@ -59,6 +59,10 @@ internal object EvaluationSnapshotSql {
             "floor_rate_origin_kind",
             "floor_rate_origin_detail",
             "floor_rate_grounds",
+            "floor_policy_source",
+            "floor_policy_effective_from",
+            "ladder_policy_source",
+            "ladder_policy_effective_from",
             "ml_state",
             "ml_unavailable_reason",
         )

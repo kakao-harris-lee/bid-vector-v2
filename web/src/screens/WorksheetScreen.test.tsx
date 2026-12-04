@@ -413,6 +413,31 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
   });
 
   /**
+   * **「평가한 판」과 「지금 판」을 가른다**(codex r1 H4). 공고는 같은 번호·차수에서 정정되고
+   * (`notice.revision`), 얼린 평가는 그때의 공고 사실을 자기 안에 들고 있다. 그 둘이 어긋나면
+   * 운영자가 **지금 공고에 대한 판정으로 읽는다** — 표지가 「지난 평가」라고만 말하면 그 어긋남은
+   * 보이지 않는다.
+   *
+   * 비교는 화면이 **이미 쥔 두 값**으로 한다(새 wire 칸을 만들지 않는다): 얼린 응답의 공고
+   * 상태·기초금액 ↔ 지금 공고의 같은 두 칸.
+   */
+  it('되살린 평가 뒤 공고가 바뀌었으면 그 사실을 말한다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue({ ...PRICE, baseAmountWon: 1_100_000_000 });
+    renderScreen();
+
+    const note = await screen.findByTestId('grounds-notice-changed');
+    expect(note.textContent).toContain('바뀌었습니다');
+  });
+
+  it('공고가 그대로면 그 표지가 없다 — 통제군', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    await screen.findByTestId('grounds-restored');
+    expect(screen.queryByTestId('grounds-notice-changed')).toBeNull();
+  });
+
+  /**
    * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 다음 행동 표는 `(상태, 값 보유)` 로
    * 읽고 이 slice 가 **되살린 값도 「보유」로** 접었다 — 그래서 되살아난 `WATCHING` 건에서
    * 「근거 확인」이 사라진다. 지난 평가는 지난 시각의 건수·공고로 계산된 것이므로, 되살림이
@@ -1578,6 +1603,14 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
   });
 
   /**
+   * 기대값을 **리터럴로** 박는다(cr r1 L-8). 산출 함수에서 뽑으면 그 표가 회귀할 때 기대값이 함께
+   * 움직여 이 자리가 조용히 공허해진다 — 표 자체는 `caseDisplay.test.ts` 가 따로 잠그고 있지만
+   * (`WATCHING` 두 축 · `BID_PLANNED` 문면 · 끝난 상태 `null`), 그 잠금에 기대는 것과 이 자리가
+   * 스스로 서는 것은 다른 일이다.
+   */
+  const DRAFT_NOTE_STATES: readonly queries.BidCase['state'][] = ['BID_PLANNED'];
+
+  /**
    * **「다시 적으십시오」는 초안이 있는 자리에서만**(v F5). 담아 두고 바로 「나중에」로 내려놓은
    * 건에는 초안도 응답도 없었는데 앞 판이 「**다시** 적으십시오」라고 말했다. 다음 걸음이
    * 「제출함」이라는 것이 곧 초안이 있다는 뜻이다(상태 표의 `why`).
@@ -1596,7 +1629,7 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
       expect(
         screen.queryByTestId('draft-amount-not-readable') !== null,
         '초안 금액 안내',
-      ).toBe(nextActionOf(state)?.kind === 'RECORD_BID');
+      ).toBe(DRAFT_NOTE_STATES.includes(state));
     });
   });
 

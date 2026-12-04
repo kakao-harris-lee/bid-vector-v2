@@ -63,6 +63,11 @@ internal val evaluationSnapshotColumns: List<ColumnSpec> =
         ColumnSpec("evaluation_snapshot", "floor_rate_origin_kind", "text", true),
         ColumnSpec("evaluation_snapshot", "floor_rate_origin_detail", "text", true),
         ColumnSpec("evaluation_snapshot", "floor_rate_grounds", "text", false),
+        // 정책 version 짝 둘 — 면허 짝과 같은 자료형·nullable 이다(시행일 NULL = 최초 판).
+        ColumnSpec("evaluation_snapshot", "floor_policy_source", "text", false),
+        ColumnSpec("evaluation_snapshot", "floor_policy_effective_from", "date", true),
+        ColumnSpec("evaluation_snapshot", "ladder_policy_source", "text", false),
+        ColumnSpec("evaluation_snapshot", "ladder_policy_effective_from", "date", true),
         ColumnSpec("evaluation_snapshot", "ml_state", "text", false),
         ColumnSpec("evaluation_snapshot", "ml_unavailable_reason", "text", true),
         ColumnSpec("evaluation_snapshot", "created_at", "timestamp with time zone", false, hasDefault = true),
