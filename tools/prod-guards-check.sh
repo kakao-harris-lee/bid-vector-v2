@@ -6270,8 +6270,53 @@ if [ "$esp_prefixes" = "${BIDVECTOR_PROD_PROJECT} " ]; then
 else
   _bad "ExecStopPost 가 지우는 이름의 접두 집합이 {${BIDVECTOR_PROD_PROJECT}} 가 아니다: {${esp_prefixes}} — 프로젝트 이름이 다르면 그 줄도 함께 바꾼다(§9.2)"
 fi
+# ── M17/17C — 수집 처방과 신선도 정책의 등식 ───────────────────────────────────────────
+#
+# 서버의 낡음 문턱은 **수집 unit 의 창에서 유도한 값**이다(`--days-back 1` → 허용 지연 1 일).
+# 두 수가 따로 산다: 창은 runbook 의 처방 줄에, 문턱은 저장소의 정책 데이터에. 한쪽만 고치면
+# 화면이 매일 「지연」이라고 말하거나(창을 넓혔는데 문턱이 그대로), 멈춘 수집을 「최신」으로
+# 말한다(문턱을 넓혔는데 창이 그대로). 둘을 **여기서** 견주는 이유는 운영 처방의 다른 등식
+# (ExecStart·OnCalendar·env 키)이 이미 이 자리에 있기 때문이다.
+#
+# **이 층의 한계를 적는다**: 정책 쪽은 Kotlin 원문에서 **값을 뽑아** 읽는다(구조가 아니라 글자).
+# 그래서 ⓐ `maxLagDays` 가 그 파일에 **정확히 한 번** 나타나는지와 ⓑ 그 자리에서 수를 읽었는지를
+# 따로 세고, 하나라도 어긋나면 통과가 아니라 `_bad` 다 — 표기를 바꿔 값 읽기가 실패하면 이 검사가
+# 조용히 지나가지 않는다. 그 값이 **실제로 응답에 닿는가**는 이 층이 아니라 표면 test 가 잰다
+# (같은 조립에서 지연 1 일 FRESH · 2 일 STALE).
+FRESHNESS_SRC=workflow/src/main/kotlin/bidvector/workflow/freshness/CollectionFreshness.kt
+SCOPE_SRC=workflow/src/main/kotlin/bidvector/workflow/freshness/SupportedScope.kt
+if [ -r "$FRESHNESS_SRC" ] && [ -r "$SCOPE_SRC" ] && [ ! -L "$FRESHNESS_SRC" ] && [ ! -L "$SCOPE_SRC" ]; then
+  lag_name_n="$(grep -c 'maxLagDays[[:space:]]*=' "$FRESHNESS_SRC" || true)"
+  lag_value="$(grep -oE 'maxLagDays[[:space:]]*=[[:space:]]*[0-9]+' "$FRESHNESS_SRC" \
+    | grep -oE '[0-9]+$' | sort -u | tr '\n' ' ' || true)"
+  # runbook 의 처방 창 — `ExecStart=` 줄의 `--days-back N` 집합이다(처방이 하나여야 한다).
+  days_back="$(grep -E '^ExecStart=.*prod-collection\.sh' "$RB" | grep -oE -- '--days-back [0-9]+' \
+    | grep -oE '[0-9]+' | sort -u | tr '\n' ' ' || true)"
+  if [ "$lag_name_n" = 1 ] && [ "$lag_value" = "${days_back}" ] && [ -n "$days_back" ]; then
+    _ok "신선도 문턱이 수집 처방 창과 같다(--days-back ${days_back%% } · maxLagDays ${lag_value%% } · 정책 원문의 이름 1 회)"
+  else
+    _bad "신선도 문턱과 수집 처방 창이 어긋난다(처방 --days-back {${days_back}} · 정책 maxLagDays {${lag_value}} · 이름 ${lag_name_n} 회) — 한쪽만 고치면 화면이 없는 사실을 말한다. 창을 바꿨으면 ${FRESHNESS_SRC} 의 정책 데이터를 **같은 커밋에서** 맞춘다"
+  fi
+
+  # 지원 범위 — runbook 의 `--categories` 집합과 정책 데이터의 업무 대분류가 같은 집합이다.
+  # 비교는 **소문자 정렬 집합**으로 한다(처방은 `construction,service`, 정책은 `SERVICE`·
+  # `CONSTRUCTION` — 차례는 화면이 쓰는 선언 순서라 집합으로만 견준다).
+  cat_runbook="$(grep -E '^ExecStart=.*prod-collection\.sh' "$RB" | grep -oE -- '--categories [a-z,]+' \
+    | sed 's/^--categories //' | tr ',' '\n' | sort -u | tr '\n' ' ' || true)"
+  cat_policy="$(grep -oE 'BusinessDivision\.[A-Z_]+' "$SCOPE_SRC" | sed 's/^BusinessDivision\.//' \
+    | tr 'A-Z' 'a-z' | sort -u | tr '\n' ' ' || true)"
+  if [ -n "$cat_runbook" ] && [ "$cat_runbook" = "$cat_policy" ]; then
+    _ok "지원 범위가 수집 처방의 --categories 와 같은 집합이다(${cat_policy%% })"
+  else
+    _bad "지원 범위와 수집 처방의 --categories 가 다른 집합이다(처방 {${cat_runbook}} · 정책 {${cat_policy}}) — 화면이 「판정이 서는 범위」로 내는 값이므로 받지 않는 종목을 판정한다고 말하거나 그 반대가 된다"
+  fi
+else
+  _bad "신선도 정책 원문을 읽지 못했다(${FRESHNESS_SRC} · ${SCOPE_SRC} — 옮겨졌거나 심링크다) — 등식을 재지 않았다"
+fi
+
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
-unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
+unset FRESHNESS_SRC SCOPE_SRC lag_name_n lag_value days_back cat_runbook cat_policy \
+  DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
   COL_LOG col_log_lines col_log_code col_log_install_n col_log_tee_n col_log_rm_n col_log_install_at col_log_tee_at \
   q_block q_block_n q_block_exec q_block_last q_ok_n q_noname_n q_namenull_n q_useremp_n \
   q_usernull_n q_dbemp_n q_dbnull_n q_blocked q_exec_n q_danger_n q_danger_hit q_bin_got \
