@@ -3,8 +3,8 @@ package bidvector.adapters.requirement
 import bidvector.procurement.DocumentSourcePort
 import bidvector.procurement.KonepsFieldContractRegistry
 import bidvector.procurement.QualificationFetchDecision
-import bidvector.procurement.SourceBatch
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.SourceBatch
 import bidvector.qualification.RequirementCollection
 import bidvector.workflow.collection.RequirementFetchOutcome
 import bidvector.workflow.collection.RequirementSourcePort

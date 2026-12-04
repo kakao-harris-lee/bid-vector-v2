@@ -70,7 +70,10 @@ class RecordingLicenseGate(
     ): LicenseVerdict {
         val real = delegate.verdictFor(account, notice)
         return when (enforcement) {
-            LicenseEnforcement.Enforcing -> real
+            LicenseEnforcement.Enforcing -> {
+                real
+            }
+
             LicenseEnforcement.RecordOnly -> {
                 val shadow = requirementAbsentJudgement(account, operatorProfilePort, policy).verdict
                 if (real != shadow) recorder.record(account, notice.id, real)
@@ -98,7 +101,10 @@ class RecordingLicenseJudgement(
     ): LicenseJudgement {
         val real = delegate.judgementFor(account, notice)
         return when (enforcement) {
-            LicenseEnforcement.Enforcing -> real
+            LicenseEnforcement.Enforcing -> {
+                real
+            }
+
             LicenseEnforcement.RecordOnly -> {
                 val shadow = requirementAbsentJudgement(account, operatorProfilePort, policy)
                 if (real != shadow) recorder.record(account, notice.id, real.verdict)

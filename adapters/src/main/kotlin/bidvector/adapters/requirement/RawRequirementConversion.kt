@@ -54,14 +54,27 @@ private fun rowOf(
         // D-4a — V13 요건 행의 PK 가 순번 하나에 행 하나라 두 축을 함께 담을 자리가 없다.
         // 허용업종을 버리면 커널에서 혼합 그룹이 제한 전용 그룹이 되어 **미결이 Ineligible 로
         // 바뀐다**(U-5 위반). 순번을 지어내는 것도 금지라 그 공고는 수집 실패다.
-        restricted != null && permitted != null -> null
+        restricted != null && permitted != null -> {
+            null
+        }
+
         restricted != null -> {
             parsedRow(observation, contracts, serialNo, RequirementSourceField.LcnsLmtNm, listOf(restricted))
         }
+
         permitted != null -> {
-            parsedRow(observation, contracts, serialNo, RequirementSourceField.PermsnIndstrytyList, recordsOf(permitted))
+            parsedRow(
+                observation,
+                contracts,
+                serialNo,
+                RequirementSourceField.PermsnIndstrytyList,
+                recordsOf(permitted),
+            )
         }
-        else -> RequirementRow.Unparsable(LmtSno(serialNo))
+
+        else -> {
+            RequirementRow.Unparsable(LmtSno(serialNo))
+        }
     }
 }
 
@@ -93,7 +106,13 @@ private fun parsedRow(
 private fun RawNoticeObservation.cell(
     contracts: KonepsFieldContractRegistry,
     concept: FieldConcept,
-): String? = contracts.contractsFor(concept).firstOrNull()?.let(::valueOf)?.trim()?.ifEmpty { null }
+): String? =
+    contracts
+        .contractsFor(concept)
+        .firstOrNull()
+        ?.let(::valueOf)
+        ?.trim()
+        ?.ifEmpty { null }
 
 /**
  * 허용업종목록의 레코드 쪼개기 — 문면 *"[허용업종명1/허용업종코드1],[허용업종명2/…]"*.
@@ -101,7 +120,15 @@ private fun RawNoticeObservation.cell(
  * [nameOf] 가 `null` 로 낸다 — 조용히 버리면 그 행의 요구 집합이 느슨해진다).
  */
 private fun recordsOf(cell: String): List<String> =
-    cell.split(RECORD_SEPARATOR).map { it.trim().removePrefix("[").removeSuffix("]").trim() }
+    cell
+        .split(RECORD_SEPARATOR)
+        .map {
+            it
+                .trim()
+                .removePrefix("[")
+                .removeSuffix("]")
+                .trim()
+        }
 
 /**
  * 한 셀에서 면허·업종 **이름**을 읽는다 — `null` 은 「읽을 수 없다」이고 이름을 지어내지 않는다.

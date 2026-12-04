@@ -116,7 +116,8 @@ class LicenseShadowTest {
 
     @Test
     fun `Enforcing 의 평가 봉투는 찬 요건을 싣는다 — 음성 대조`() {
-        val envelope = recordingJudgement(LicenseEnforcement.Enforcing, filledJudgementPort()).judgementFor(ACCOUNT, notice())
+        val port = recordingJudgement(LicenseEnforcement.Enforcing, filledJudgementPort())
+        val envelope = port.judgementFor(ACCOUNT, notice())
 
         envelope shouldNotBe requirementAbsentJudgement(ACCOUNT, profiles(), policy())
         envelope.requiredLicenses shouldBe listOf(LicenseName(REQUIRED_LICENSE))
@@ -195,6 +196,9 @@ private const val REQUIRED_LICENSE = "건축공사업"
 private const val HELD_LICENSE = "토목공사업"
 private val ACCOUNT = AccountId(1)
 private val NOW: Instant = Instant.parse("2026-12-04T00:00:00Z")
+private const val NOTICE_NUMBER = "20261201001"
+private const val NOTICE_ROUND = "000"
+private val NOTICE_ID = NoticeId(NoticeNumber.of(NOTICE_NUMBER), NoticeRound.of(NOTICE_ROUND))
 private val CORRELATION_ID = CorrelationId("17i-shadow-equality")
 
 /** 하네스가 모은 것 — 평가 결과와 그 순회가 낸 알림 요청. */
@@ -261,7 +265,8 @@ private fun filledGatePort(): LicenseGatePort = LicenseGatePort { _, _ -> filled
 
 private fun emptyGatePort(): LicenseGatePort = LicenseGatePort { _, _ -> absentVerdict() }
 
-private fun filledJudgementPort(): LicenseJudgementPort = LicenseJudgementPort { _, _ -> judgementOf(filledCollection()) }
+private fun filledJudgementPort(): LicenseJudgementPort =
+    LicenseJudgementPort { _, _ -> judgementOf(filledCollection()) }
 
 private fun recordingGate(
     enforcement: LicenseEnforcement,
@@ -345,27 +350,35 @@ private object FixedStrategy : StrategyRepository {
     ) = error("이 하네스는 전략을 쓰지 않는다")
 }
 
-/** 감시 규칙(「도로」)에 걸리고 마감이 열려 있는 공고 하나 — 면허 게이트까지 간다. */
-private fun notice(): Notice {
-    val number = "20261201001"
-    val observation =
-        RawNoticeObservation.of(
-            mapOf(RawKey("bidNtceNo") to number, RawKey("bidNtceOrd") to "000"),
-            SourceEndpoint.NOTICE_LIST,
-            NOW,
-        )
-    return Notice.collected(
+/**
+ * 감시 규칙(「도로」)에 걸리고 마감이 열려 있는 공고 하나 — 면허 게이트까지 간다.
+ *
+ * 원문에 **업종제한 `Y`** 를 싣는다: 이 하네스가 재는 것이 「요건을 조회할 값이 있는 공고」의
+ * 거동이고, 그 축이 목록 응답에 오는 필드다(그 자리를 비우면 shadow 가 아니라 조회 생략을 잰다).
+ */
+private fun notice(): Notice =
+    Notice.collected(
         NoticeCollected(
-            id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
+            id = NOTICE_ID,
+            raw = noticeObservation(),
+            title = NoticeTitle.of("도로포장 공사"),
+            deadlineAt = NOW.plusSeconds(86_400),
             businessCategory = null,
             baseAmount = null,
             estimatedAmount = null,
             allocatedBudget = null,
             floorRate = null,
-            deadlineAt = NOW.plusSeconds(86_400),
             openingScheduledAt = null,
-            raw = observation,
-            title = NoticeTitle.of("도로포장 공사"),
         ),
     )
-}
+
+private fun noticeObservation(): RawNoticeObservation =
+    RawNoticeObservation.of(
+        mapOf(
+            RawKey("bidNtceNo") to NOTICE_NUMBER,
+            RawKey("bidNtceOrd") to NOTICE_ROUND,
+            RawKey("indstrytyLmtYn") to "Y",
+        ),
+        SourceEndpoint.NOTICE_LIST,
+        NOW,
+    )
