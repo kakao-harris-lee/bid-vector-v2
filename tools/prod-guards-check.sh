@@ -5860,8 +5860,13 @@ if [ "$oncal_order_bad" -eq 0 ]; then
 else
   _bad "수집 시각이 뒤 러너보다 앞이 아닌 쌍이 ${oncal_order_bad} 개다 — 그 주기의 평가는 이 run 의 공고를 보지 못한다"
 fi
-# **시작 상한** — 네 unit 전부 같은 값이고, 그 값은 수집 창(07:10)과 훑기(07:30) 사이 20 분보다 작아야
-# 그 주기의 사슬이 굶지 않는다. 값 집합과 그 부등식을 함께 본다.
+# **시작 상한** — 공고 수집 사슬의 네 unit 은 같은 값이고, 그 값은 수집 창(07:10)과 훑기(07:30) 사이
+# 20 분보다 작아야 그 주기의 사슬이 굶지 않는다. 값 집합과 그 부등식을 함께 본다.
+# 요건 적재(`bidvector-requirement-collection`)는 **그 사슬 밖**이다 — 아침 사슬이 끝난 뒤 혼자 돌고
+# (08:10) 뒤에 매달린 unit 이 없다. 그래서 상한이 사슬의 20 분이 아니라 **승인 상한을 다 쓰는 run 이
+# 끝날 수 있는 값**(60m · 최악 종료 09:10 < 오후 사슬의 머리 13:10 — 근거는 runbook §19.4 의 같은
+# 줄)이다. 20m 이면 상한 안의 호출이 남았는데 unit 이 먼저 잘려, 운영자는 **미완도 보지 못한
+# 상태**로 다음 날을 맞는다(§19.6 의 판독식이 그 run 의 마침 줄에 기대고 있다).
 # `bidvector-alert@` 는 경보 unit 이고 값이 다르다(2m — 경보가 매달려 자리를 쥐지 않게 한다, §9.5).
 # 그 줄도 이 등식에 들어온다 — 모집단을 「unit 블록 전수」로 두는 쪽이 새 unit 을 놓치지 않는다.
 TSS_WANT_SET="$(printf '%s\n' \
@@ -5872,7 +5877,7 @@ TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
   'bidvector-opening-repromote|1h' \
-  'bidvector-requirement-collection|20m' \
+  'bidvector-requirement-collection|60m' \
   'bidvector-sample-gauge|20m' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
