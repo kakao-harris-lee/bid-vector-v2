@@ -3984,6 +3984,16 @@ sudo systemctl disable --now bidvector-sample-gauge.timer
 필드 계약에 처음 등재했다) — 그래서 지금 이 갈래는 후보 전부를 조회 쪽으로 보내고, 그 칸을 읽어
 쿼터를 아끼는 일은 `OPEN-17I-RESTRICTION-FLAG-READ` 가 받는다.
 
+**후보는 마감 창 안의 공고 전부다 — 전략으로 좁힌 집합이 아니다.** 질의에 들어가는 조건은 마감
+구간 하나뿐이고(낱말·기관·금액 축은 비어 있다, `RequirementCollectionRunTest` 가 단언한다), 그래서
+하루 몫은 **마감이 가까운 쪽부터** 쓰인다. 수의 사실 셋을 그대로 적는다 — 열린 공고 **≈5,346**
+(17B 가 좁히기 **전**에 센 수, 2026-12-02) · 전략 사전 필터를 통과한 수 **568** · 일 신규
+**≈1,422**(17F census 외삽). 하루 300 이면 ⓐ 밀린 몫은 두 날이 아니라 **약 18 일**이고 ⓑ 일 신규가
+하루 몫보다 많아 **창 전체가 채워지는 상태는 오지 않는다**. 이 갈래가 주는 것은 **마감 우선의 부분
+적재**이고, 판정 경로가 실제로 읽는 집합(전략 통과 ≈10.6%)에 얼마나 겹치는지는 첫 실 run 의
+`candidates` 대 `fetched` 계수가 처음 재는 수다. 후보를 전략 통과 집합으로 좁히는 일 —
+그래야 하루 몫이 **읽히는 공고**에 쓰인다 — 은 `OPEN-17I-CANDIDATE-NARROWING` 이 받는다.
+
 ### 19.1 선행 — 실행 상태 자리 · 서비스 키 (한 번)
 
 **새로 만들 것이 없다.** §14.1 이 세운 **같은 root** 를 쓰고, 래퍼가 그 아래
@@ -4020,6 +4030,10 @@ stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
    - 필드 계약: 그 축의 `FieldContractRow` 가 선언한 raw 키가 응답 항목에 **전부 있다** —
      `bidNtceNo` · `lmtGrpNo` · `lmtSno` · `lcnsLmtNm` · `permsnIndstrytyList` · `rgstDt`.
      없어진 키 수와 새로 생긴 키 수를 **계수로** 적는다(원문·공고 식별자 없이).
+   - **한 항목이 `lcnsLmtNm` 과 `permsnIndstrytyList` 를 함께 싣지 않는다.** 둘이 같은 항목에 오면
+     그 공고는 저장할 수 없고(`unrepresentable` — V13 행 키에 두 축을 담을 자리가 없다, D-4a),
+     그 꼴이 응답의 **보통 꼴**이면 이 갈래는 아무것도 채우지 못한 채 종료 `0` 을 낸다. 1 호출
+     표본에서 두 칸이 함께 오면 **켜지 않고 보고한다** — `OPEN-17I-BOTH-FIELD-ROW` 가 받는 자리다.
 4. 한 축이라도 어긋나면 **반영하지 않고 보고한다** — 이 갈래를 켜지 않는다.
 
 **업종제한 플래그는 공고 목록 축이다.** `indstrytyLmtYn` 은 이 오퍼레이션이 아니라 공고 목록 응답에
@@ -4059,17 +4073,20 @@ Description=bidvector 면허 요건 수집 (일회 러너 · 공고마다 한 �
 Type=oneshot
 User=deploy
 WorkingDirectory=<저장소>
-# **값의 근거**: 17B 가 좁힌 **열린 후보 568**(2026-12-02 실측 — 그 slice 의 `commands.md`)이
-# 밀린 몫이고, 하루 300 이면 **두 날**에 빠진다. 그 뒤의 정상 상태는 새 공고분뿐이라 하루 몫이
-# 남는다. 568 은 **업종제한 공고 수가 아니다** — 그 분포는 아직 미측정이고(플래그를 수집한 적이
-# 없다) 제한이 없는 공고만큼 실제 호출은 **줄어든다**(상계다). 누적 9300 = 300 × 31 은 **그 달의**
-# 몫이고 달이 바뀌면 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
+# **값의 근거**: 후보는 마감 창 안의 공고 **전부**다(머리말의 수 셋). 하루 300 은 포털 한도
+# 1,000/일의 30% 이고, 그 몫은 **마감이 가까운 쪽부터** 쓰인다 — 창 전체를 채우는 수가 아니다
+# (열린 ≈5,346 · 일 신규 ≈1,422). 300 을 고른 이유는 둘이다: ⓐ 첫 실 run 의 대응률을 **작은
+# 표본으로** 재고(§19.3 손 실행은 10) ⓑ 한 run 이 쥐는 잠금 시간을 한 시간 안에 둔다. 제한이 없는
+# 공고만큼 실제 호출은 줄어든다(상계다 — 플래그를 아직 읽지 않는다). 누적 9300 = 300 × 31 은
+# **그 달의** 몫이고 달이 바뀌면 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
 ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
-# **상한을 반드시 둔다** — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**: 최소 호출
-# 간격이 1 초이고 요청 시한이 10 초이니 하루 몫 300 은 최악 약 10 분이다. 20m 는 그 위의 여유이고,
-# 08:10 에 시작해 **08:30 에는 끝난다** — 다음으로 잠금을 쥘 수 있는 unit 은 오후 사슬의 머리
-# (수집 13:10)라 네 시간 반이 남는다.
-TimeoutStartSec=20m
+# **상한을 반드시 둔다** — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**(앞 판의 산수가
+# 틀렸다 — verifier r1 F-4): 최소 호출 간격 1 초 + 응답 1 초면 하루 몫 300 은 **약 10 분**이고, 전
+# 호출이 요청 시한(10 초)에 닿는 날은 **300 × 10 초 = 50 분**이며 재시도·백오프는 그 위다. 60m 은
+# 기대치의 여섯 배이고, 상한에 닿는 날의 결말(SIGTERM → 경보)은 **의도된 쪽**이다 — 그 날은 응답이
+# 전부 느렸다는 뜻이라 그 run 은 측정이 아니다(행 단위 저장이라 받은 것은 남는다). 08:10 에 시작해
+# 최악 09:10 에 끝나고, 다음으로 잠금을 쥘 수 있는 unit 은 오후 사슬의 머리(수집 13:10)다.
+TimeoutStartSec=60m
 TimeoutStopSec=1m
 # 조건의 사유는 §9.2·§14.3 의 같은 줄에 있다(성공·`exit 3`·`exit 4` 에서만 아무것도 하지 않는다).
 ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-requirement-collection >/dev/null 2>&1 || true'
@@ -4129,16 +4146,38 @@ systemctl list-timers bidvector-requirement-collection.timer --all
 러너의 마침 줄을 **래퍼가 다시 낸다**(`requirement-collection: 계수 — …`). 그 줄의 계수가 이 갈래의
 전부다.
 
-| 계수 | 뜻 | 읽는 법 |
-|---|---|---|
-| `candidates` · `pages` | 후보 수와 걸은 쪽 수 | 0 이면 마감 창 안에 공고가 없다(창을 본다) |
-| `alreadyStored` | 요건이 이미 있는 공고 | 밀린 몫이 빠질수록 는다 |
-| `skipped` | 업종제한이 **없다고 선언된** 공고 | 지금은 0 이다(위 머리말 — 플래그를 아직 읽지 않는다) |
-| `fetched` · `unavailable` | 조회한 공고 수 · 답하지 못한 호출 수 | `unavailable` > 0 이면 쿼터·차단이다 |
-| `collected` | 응답을 받아 적은 공고 수 | `fetched - unavailable` 과 같아야 한다 |
-| `parsedRows` · `unparsableRows` | **대응률 측정** | 아래 |
-| `unrepresentable` | 저장할 수 없던 행 | 0 이 아니면 보고한다(재실행이 같은 응답을 받으므로 풀리지 않는다) |
-| `budgetExhausted` | 그 run 이 상한에서 멈췄는가 | 밀린 몫을 빼는 동안은 `true` 가 정상이다 |
+**단위를 먼저 읽는다.** `parsedRows`·`unparsableRows` 만 **행** 단위이고 나머지는 전부 **공고** 단위다
+(`candidates`·`fetched`·`collected`·`unrepresentable`·`mismatched`·`unavailable`). 단위를 섞어 읽으면
+멀쩡한 run 이 회계 이상으로 보인다.
+
+| 계수 | 단위 | 뜻 | 읽는 법 |
+|---|---|---|---|
+| `candidates` · `pages` | 공고 · 쪽 | 후보 수와 걸은 쪽 수 | 0 이면 마감 창 안에 공고가 없다(창을 본다) |
+| `alreadyStored` | 공고 | 요건이 이미 있는 공고 | 밀린 몫이 빠질수록 는다 |
+| `skipped` | 공고 | 업종제한이 **없다고 선언된** 공고 | 지금은 0 이다(위 머리말 — 플래그를 아직 읽지 않는다) |
+| `fetched` · `unavailable` | 공고 | 조회한 공고 수 · 답하지 못한 호출 수 | `unavailable` > 0 이면 쿼터·차단·짧은 읽기다 |
+| `collected` | 공고 | 응답을 받아 **행을 적은** 공고 수 | 아래 판독식 |
+| `unrepresentable` | 공고 | **응답은 받았으나 저장할 수 없던** 공고 수 | 0 이 아니면 보고한다(재실행이 같은 응답을 받으므로 풀리지 않는다) |
+| `mismatched` | 공고 | 응답이 **다른 공고·차수**의 행을 실어 온 공고 수 | 0 이 아니면 **멈춘다**(오퍼레이션 계약 확인 — 아래 `halted`) |
+| `parsedRows` · `unparsableRows` | 행 | **대응률 측정** | 아래 |
+| `budgetExhausted` | — | 그 run 이 상한에서 멈췄는가 | 밀린 몫을 빼는 동안은 `true` 가 정상이다 |
+| `halted` | — | run 이 **멈춘 사유**(`BUDGET` · `SOURCE_REJECTED` · `RESPONSE_MISMATCH` · 없으면 `NONE`) | `NONE` 이 아니면 아래 「멈춤」 |
+
+**판독식**: `fetched = unavailable + collected + unrepresentable + mismatched` (전부 공고 단위).
+`parsedRows`·`unparsableRows` 는 이 식에 **들어가지 않는다** — 행 단위다.
+
+판독 예 둘.
+- 두 요건 칸이 한 행에 함께 온 공고 하나뿐인 run: `fetched=1 unavailable=0 collected=0
+  unrepresentable=1 mismatched=0 parsedRows=0 unparsableRows=0 exit=2` — 파싱 행이 0 인 것이 고장이
+  아니다(그 공고는 저장할 수 없다, D-4a). **2 인 이유**는 그 공고가 비어 남았다는 것이고, 재실행이
+  같은 응답을 받으므로 **다음 run 이 집지 않는다** — 그 비가 높으면 아래 §19.7 로 간다.
+- 쿼터가 첫 호출에서 바닥난 run: `fetched=1 unavailable=1 collected=0 unrepresentable=0
+  halted=SOURCE_REJECTED exit=2` — 남은 후보는 **부르지 않았다**(그 날의 몫을 태우지 않는다).
+
+**멈춤(`halted`)은 운영자 행동이 셋으로 갈린다.** `BUDGET` 은 상한 조정(또는 다음 날) ·
+`SOURCE_REJECTED` 는 쿼터면 다음 날·차단(`403` 계열)이면 활용 신청의 자격 ·
+`RESPONSE_MISMATCH` 는 **켜 두지 않는다**: 오퍼레이션이 요청한 공고·차수를 무시한다는 뜻이라
+§19.2 의 사전 확인으로 돌아간다.
 
 **`unparsableRows` 의 비를 읽는다.** 비가 높으면(첫 표본을 보고 사람이 정한다 — 코드가 자동으로
 멈추지 않는다) **다음 run 을 걸지 않고 멈춘다**: timer 를 끄고(§19.7) 그 응답의 꼴을 §19.2 의 판독
@@ -4148,9 +4187,9 @@ systemctl list-timers bidvector-requirement-collection.timer --all
 
 | 코드 | 뜻 | 경보 |
 |---|---|---|
-| `0` | `COMPLETE` — 후보를 끝까지 걸었고 모든 호출이 답했다 | — |
+| `0` | `COMPLETE` — 후보를 끝까지 걸었고 **모든 호출이 답했고 받은 것을 전부 적었다** | — |
 | `1` | `FAILED` — 러너 예외 · 기동 거부(설정 미설정 · 상한 값 · 쪽 크기 · 실행 상태 디렉터리 부재) | 운다 |
-| `2` | `INCOMPLETE` — 예산이 떨어졌거나 답하지 못한 호출이 있다. 다음 run 이 남은 공고를 집는다 | 울지 않는다(`10-defer.conf`) |
+| `2` | `INCOMPLETE` — **이 run 이 후보 전부를 끝내지 못했다**: 예산 소진 · 답하지 못한 호출 · 저장할 수 없던 응답 · 다른 공고의 응답 · 멈춤 가운데 하나 이상. **어느 쪽인지는 계수가 말한다**(위 표) — 「다음 run 이 집는다」가 참인 것은 `unavailable`·`budgetExhausted` 쪽이고 `unrepresentable` 은 재실행으로 풀리지 않는다 | 울지 않는다(`10-defer.conf`) — 그래서 **계수를 읽는다** |
 | `3` | 래퍼의 전제 실패 | 운다 |
 | `4` | **미뤘다**(잠금 경합 — 설계된 정상) | 울지 않는다 |
 | `5` | 러너 `ALREADY_RUNNING` — 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다 | 운다 |
@@ -4170,5 +4209,36 @@ sudo systemctl disable --now bidvector-requirement-collection.timer
 갈래의 배선 전체가 올라오지 않는다(러너도, 전송도, 요건 저장소도 서지 않는다). 그 줄은 래퍼가 일회
 run 에만 주므로 상시 떠 있는 app 서비스에는 애초에 없다.
 
-**이미 적힌 요건을 지우는 길은 이 절에 없다.** 적재는 공고마다 한 번이고 판정은 `RecordOnly` 라
-요건이 사용자에게 보이는 출력을 바꾸지 않으므로, 끄는 것으로 되돌림이 끝난다.
+**끄는 것으로 끝나는 것은 「이 build 를 그대로 두고 멈출 때」뿐이다.** 적힌 요건이 사용자에게 보이는
+출력을 바꾸지 않는 이유는 **이 build 의 배선이 `RecordOnly` 이기 때문**이고, 그 배선은 17I 가 들여온
+것이다. 그래서 되돌림의 갈래가 둘이다 — 이 구별을 건너뛰면 적재 뒤의 이미지 되돌림이 **승인 없이
+거르기를 켜는 것과 같은 결과**를 낸다(요건 행은 남고, 17I 앞 배선은 요건 저장소를 그대로 읽는다).
+
+**ⓐ 이 slice 를 담은 build(또는 그 뒤) 로 남는다 — 권장.** timer 를 끄고 설정 한 줄을 주지 않으면
+그만이다. 적힌 요건은 남아도 판정 입력에 들어가지 않는다(`RecordOnly`).
+
+**ⓑ 17I 앞 이미지로 되돌린다 — 요건 행을 먼저 처분한다(필수 선행).** 마이그레이션 차이가 0 이라
+이미지 되돌림 자체는 막히지 않으므로, 막는 것은 이 절차뿐이다.
+
+```bash
+# 1) 이 갈래를 먼저 멈춘다(돌고 있으면 지우는 사이에 다시 적는다).
+sudo systemctl disable --now bidvector-requirement-collection.timer
+systemctl is-active bidvector-requirement-collection.service   # inactive 여야 한다
+
+# 2) 지우기 전의 행 수를 적는다(지운 뒤의 0 과 짝지을 수 하나).
+#    역할: `bidvector_app` 에 이 두 표의 DELETE 권한이 있다(V13 의 GRANT) — 소유자 계정이 필요하지 않다.
+psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement'
+
+# 3) 헤더를 지우면 행은 ON DELETE CASCADE 로 함께 지워진다(V13).
+psql "$BIDVECTOR_DB_URL" -c 'DELETE FROM notice_requirement'
+
+# 4) 확인 — 둘 다 0 이어야 한다. 0 이 아니면 되돌리지 않고 보고한다.
+psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement'
+psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement_row'
+```
+
+그 뒤에 §7 의 이미지 되돌림을 한다. **구조로 막지 못하는 이유**를 함께 적는다(더 나은 자리가 생기면
+이 절을 고친다): 요건은 V13 의 **공유 표**에 적히고 상태 어휘도 공유라, 앞 build 가 모르는 값으로
+적어 두는 길이 없다(모르는 상태 문자열은 앞 build 의 읽기를 **예외로** 깨뜨린다 — 더 나쁘다). 새 표로
+가르는 길은 마이그레이션이고 그것은 이 slice 의 계약(D-7 · 마이그레이션 0)이 닫았다. 그래서 지금의
+차단은 **ⓐ 를 권장 경로로 두고 ⓑ 에 선행 걸음을 박는 것**이다.
