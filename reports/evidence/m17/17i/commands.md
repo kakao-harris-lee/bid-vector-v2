@@ -1,0 +1,123 @@
+# M17 / 17I — commands
+
+base `a0b4e50054ea76418342364fd841e016f007d726`. **조달청 실호출 0 · 운영 DB 쓰기 0 · 운영 DB 읽기 0 ·
+`/etc`·systemd 무접촉 · `sudo` 0 · 운영 env 파일 미접촉.** 래퍼의 거동은 전부 **가짜 `docker` 와 버릴
+트리** 앞에서 쟀다. 서비스 키는 fixture 자리값이고 저장소·셸·로그에 실값이 0 이다.
+
+## 설계 검토 (구현 전 · Phase 2.5)
+
+- cmd: `_workspace/m17-17i/01_measure-and-design.md` §5 — (0) 위협 모델 경계 · (1) 열거인가 구성인가 ·
+  (2) 우회 12 · (2b) 값 획득 축 · (3) 과잉·미달
+- 핵심 결과: 「등재 없이 서는 길」이 **없다**는 실측(D-3a)이 블로커를 만들고, 팀장이 갈래 ⓐ 로 확정했다
+
+### 우회 12 — 무엇이 막는가 (검토 → 구현 대응표)
+
+| # | 우회 | 지금 막는 것 | 실측 |
+|---|---|---|---|
+| 1 | 배선이 `Enforcing` 을 운영에 넣어 조용히 거르기를 켠다 | 기본값 없는 sealed + **배선 집합을 읽는 ArchUnit 단언**(`RecordOnly` 포함 · `Enforcing` 부재) | 변이 ⓐ RED |
+| 2 | `licenseScreening` 의 `when` 을 남긴 채 선언을 무시한다 | 끊는 자리를 **포트 둘**로 옮겨 소비자 전수가 shadow 를 지난다 — 등식 넷(포트·봉투·제안 목록·평가 루프) | 변이 ⓑ 가 등식 넷을 RED |
+| 3 | 변환이 이름을 지어내 `Unparsable` 을 피한다 | `Parsed` 의 `init` 이 빈 목록을 거부 · 빈·공백 칸은 `Parsed` 로 **만들 수 없다** | 변환 test 13 |
+| 4 | 정규화를 되돌려 collapse 를 다시 만든다 | 비교 키를 **키 집합 등식**으로 고정(존재 단언 아님) — 접히면 집합 크기가 줄어 붉는다 | RED 선행 4 중 3 |
+| 5 | 기록 코드를 `adapters.qualification` 에 넣어 마커를 넓히게 만든다 | 그 패키지를 **한 줄도 만지지 않았다**(diff 0) · 기록은 `adapters.requirement` 와 app 배선 | 부재 단언 통과 |
+| 6 | 조회 가치 술어를 건너뛰고 포트를 직접 부른다 | `Fetch` 의 `internal constructor` — 술어를 지나지 않은 호출이 **컴파일되지 않는다** | 신설 소스가 술어로 지은 증거만 받는다 |
+| 7 | 상한을 미설정으로 두고 무제한 호출 | 설정 `require` 다섯(기동 거부) + 래퍼가 상한 셋을 **인자로 요구**(기본값 없음 · `0` 거부) | 가드 — 결손 셋 · 꼴 여섯 · `누적 < 하루` 전부 `exit 3` |
+| 8 | 미등재 공고를 「제한 없음」으로 접어 전수를 건너뛴다 | 「묻지 않았다」가 **네 번째 갈래**이고 `NotRestricted` 하나만 생략한다(소진 `when`) | 술어 test · 후보가 `NotCollected` 로 서는 것을 단언 |
+| 9 | 정정 차수가 와도 옛 요건을 그대로 쓴다 | 요건 축이 공고×차수에 매이고 저장이 **통째 교체**다(V13 그대로) | 왕복 test(기존) |
+| 10 | 래퍼가 운영 DB 에 쓴다 / 실호출을 낸다 | 가드가 **가짜 `docker`** 앞에서 argv 항목열 등식으로 잰다 · acceptance 에 가드 전건 | argv 등식 1 회 · 거절 갈래에서 호출 0 |
+| 11 | `RecordOnly` 로 통과한 `Ineligible` 후보가 알림을 낸다 | **등식의 한 칸**이 됐다(딸린 방어가 아니다) — 평가 루프 등식이 결과와 **알림 요청**을 함께 본다 | 두 팔에서 요청 비어 있음 + 변이 RED |
+| 12 | 제안 목록이 `Ineligible` 을 조용히 싣는다 | 같은 shadow 가 제안 경로에도 걸린다(팀장 항목 6) — 세 단언은 **참인 채로 남는다** | 제안 목록 등식 + 변이 RED |
+
+### (2b) 값 획득 축 — 이 slice 가 만든 새 public 표면 **전수**
+
+| 새 표면 | 손에 넣은 쪽이 할 수 있는 것 | 실측한 경계 |
+|---|---|---|
+| `IndustryRestrictionAxis`(sealed 4) | 조회 가치 술어에 축을 **선언**한다 | `NotRestricted` 하나만 생략 · 소진 `when` · `Fetch` 는 `internal constructor` |
+| `FieldConcept` 토큰 셋 + 계약 세 행 | 저장되는 칸이 는다 | 셋 다 **사업자·개인 식별자가 아니다**(P-10 (a) 는 개찰 축) · 등재는 **P-17 승인 대기** |
+| `toRequirementCollection(items, contracts)` | 원문을 요건 행으로 바꾼다 — 지어낼 수 있다 | 반환 타입이 세 갈래 밖을 낼 수 없다 · 계약을 **인자로 요구**(지어낼 수 없다 — 팩토리가 `internal`) |
+| `LicenseEnforcement`(sealed 2) | **거르기를 켠다** | 기본값 없음(배선이 잊으면 컴파일) · 배선 자리가 **열거 가능**하고 ArchUnit 이 센다 |
+| `LicenseShadowRecorder`(fun interface) | 갈린 판정을 어디로든 낸다 | 줄의 내용은 app 의 한 함수가 정한다 — 계정 없음 · 판정은 닫힌 어휘 토큰 · `toString()` 금지 |
+| `RecordingLicenseGate` · `RecordingLicenseJudgement` | 판정을 가린다 | `RecordOnly` 값은 **커널에서 받는다**(조립하지 않는다) — 요건 부재와 같은 함수·같은 분기 |
+| `KonepsRequirementSource` | **조달청 호출** | 증거 타입 요구(컴파일) + 전송 관문의 간격·상한 + 래퍼 잠금 |
+| `CollectRequirementsUseCase` 와 포트 넷 | 수집을 돈다 | 호출 예산을 **인자로** 받고 쪽을 걷다 소진하면 멈춘다(`budgetExhausted`) · 저장된 공고는 후보가 아니다 |
+| `RequirementCollectionProperties` 축 다섯 | 상한을 **올린다** | 포털 한도 자체는 막지 못한다(알려진 제한) — 미설정·범위 밖은 **기동 거부** |
+| `RequirementCollectionRunner`·두 배선 | 러너를 켠다 | `mode=once` 없으면 **배선 전체가 올라오지 않는다**(상시 app 에는 그 줄이 없다) |
+| `tools/prod-requirement-collection.sh` | 운영에서 수집을 돈다 — **서비스 키를 읽는다** | 키는 `koneps.env` 에서만 · 통로는 `--env-from-file` 하나 · 잠금 둘 · 신호 trap · 종료 코드 번역 |
+| `_prod_collection_args`(공유 셸) | 수집 래퍼의 공통 플래그를 집는다 | 값 없는 플래그와 모르는 플래그를 **가른다**(전자는 `set -e` 아래 침묵 종료였다) |
+| runbook §19 | 설치 절차 | `sudo`·설치·첫 실 run 은 **운영자** · slice 안 `/etc`·systemd 무접촉 |
+
+## test 먼저 — RED
+
+- cmd: `:qualification:test --tests '*LicenseComparisonKeyTest*'`(정규화 수정 **전**)
+- exit: 1 — **4 중 3 붉음**
+- 핵심 결과: 비교 키가 괄호 안 전문분야까지 떼어 서로 다른 면허를 한 키로 접었다(키 집합 등식이 그것을 센다)
+
+- cmd: `:adapters:test --tests 'bidvector.adapters.requirement.*'`(변환 **전**)
+- exit: 1 — 컴파일 실패(대상 부재)
+- 핵심 결과: 13 case 를 먼저 적었다 — 슬래시 **두 방향** · 코드만 · 빈 칸 · 레코드 다중 · 두 필드 혼재
+
+- cmd: `:app:test --tests '*LicenseEnforcementWiringTest*'`(배선 **전**)
+- exit: 1
+- 핵심 결과: 출하 배선에 `RecordOnly` 가 **없다**는 것을 먼저 붉혔다
+
+## 구현 뒤 — 영향 범위
+
+- cmd: `:qualification:test --tests '*LicenseComparisonKeyTest*' --rerun` · exit 0(4/4)
+- cmd: `:procurement:test --tests 'bidvector.procurement.*' --rerun` · exit 0
+- cmd: `:adapters:test --tests 'bidvector.adapters.requirement.*' --rerun` · exit 0(26/26)
+- cmd: `:workflow:test --tests '*CollectRequirementsUseCaseTest*' --rerun` · exit 0(11/11)
+- cmd: `:app:test --tests 'bidvector.app.architecture.*' --rerun` · exit 0(185)
+- cmd: `:app:test --tests 'bidvector.app.wiring.*' --rerun` · exit 0
+
+**전송을 만드는 자리가 하나 늘어 게이트가 붉었다** — 출하 간격 census 가 「전송 공장을 부르는 production
+class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설계된 래칫). 이 갈래의 소스는 **하나**라
+형제 셋의 꼴(관문 하나를 공유하는 소스 둘)이 조립 안에 없다 — 전송과 소스를 가르고 탐침이 전송 하나로
+소스 둘을 짓는다. `KonepsTransport` 가 모듈 `internal` 이라 그 자리는 **빈이 아니라 class 의 함수**다.
+
+## 가드 — 래퍼의 거동
+
+- cmd: `./tools/prod-guards-check.sh`
+- exit: **0** — `통과 1730 · 어긋남 0`. base 의 같은 명령은 `통과 1637`(되돌린 트리에서 실측) — 이 slice 가 더한 단언이 **93** 이다
+- 핵심 결과: 전제(트리 축 · 프로젝트 이름 · 잔존 · 이름 충돌 · 미룸 4 ↔ 전제 실패 3 · JVM 로그 속성 ·
+  신호 trap) + 이 갈래의 넷(상한 셋에 기본값 없음 · argv 항목열 등식 · 마침 줄 판독 · 달 자리)
+
+## 변이 — 바꿔치우기(더하지 않는다) · 라운드마다 되돌림
+
+| 변이 | 바꾼 것 | 가드 |
+|---|---|---|
+| ⓒ 마침 줄 어휘 | 판독의 앵커 토큰을 러너가 내지 않는 말로 | 어긋남 **4**(계수 둘 · 비 판독 · 미완 계수) |
+| ⓓ 자리 축 | 달 → 날짜 | 어긋남 **3**(argv 항목열 · 달 mode · 자리 집합) |
+| ⓔ 번역 값 | 러너 `3` 의 번역을 `exit 5` → `exit 3` | 어긋남 **2**(코드 번역 · 번역 값 ∩ 러너 값 = ∅) |
+| ⓕ 타이머 시각 | 08:10 → 09:10 | 어긋남 **1**(OnCalendar 쌍 집합) |
+| ⓖ 잠금 둘 | 잠금 획득 줄을 대입 한 줄로 | 어긋남 **3**(미룸 둘 · 미룸이 호출 앞에서 끝남) |
+| **통제군** | 래퍼 주석 한 줄(거동 0) | 어긋남 **0** — 위 다섯의 붉음이 「돌았다」의 증거다 |
+
+- cmd: Kotlin 쪽 변이 ⓐ 배선 값 `RecordOnly` → `Enforcing` · ⓑ shadow 가 delegate 판정을 그대로 반환
+- 핵심 결과: ⓐ 는 배선 ArchUnit 단언을, ⓑ 는 shadow test **10 중 4**(등식 넷 — 포트·봉투·제안 목록·평가 루프)를 붉혔다
+
+**변이 ⓒ 가 공허한 단언 하나를 찾았다.** 계수 문자열만 찾는 단언은 **가짜 `docker` 의 stdout**(러너의
+그 줄 자신)이 `tee` 로 같은 자리에 흐르므로 래퍼가 다시 내지 않아도 초록이었다 — 네 단언 중 **하나만**
+붉었다. 앵커를 래퍼만 낼 수 있는 문면으로 바꾼 뒤 같은 변이가 **넷**을 붉혔다.
+
+## acceptance 전건 (CI job 의 명령 그대로)
+
+- cmd: `./gradlew --no-daemon check` · exit: `<채움>`
+- cmd: `./gradlew --no-daemon qualityBaseline` · exit: `<채움>`
+- cmd: `python3 tools/duplication-ratchet.py` · exit: `<채움>`
+- cmd: `./tools/prod-guards-check.sh` · exit: 0
+- cmd: `bash -n tools/prod-requirement-collection.sh` · exit: 0
+- cmd: `bash -n tools/prod-env.sh` · exit: 0
+- cmd: `bash -n tools/prod-guards-check.sh` · exit: 0
+
+**셸 중복 래칫이 한 번 붉었고 한도를 올리지 않았다.** 새 래퍼의 플래그 `case` 가 형제 래퍼와 8 줄
+축어로 겹쳐 짝이 5 → 6 이 됐다 — 공유 파일로 뽑아 5 로 되돌렸다(다른 래퍼의 호출부는 옮기지 않는다).
+
+## 비밀값 스캔
+
+- cmd: `grep -rniE -f config/quality/leak-patterns.txt` 를 이 slice 의 변경 경로에
+- 핵심 결과: 새 어휘 0 — 서비스 키는 **이름으로만** 나오고(`bidvector.koneps.service-key`) 값이 들어오는
+  자리는 운영 env 파일 하나다. 로그 한 줄은 계정을 싣지 않고 판정을 **닫힌 어휘 토큰**으로 적는다
+
+## 알려진 제한
+
+`scope.md` 「알려진 제한」 열둘이 정본이다. 첫 줄이 이 slice 의 성격을 정한다 — **이 오퍼레이션의 실
+응답 표본이 저장소에 0** 이고, 대응률은 **첫 실 run 의 마침 줄**이 낸다.
