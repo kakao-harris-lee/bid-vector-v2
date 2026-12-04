@@ -164,7 +164,7 @@ class DetailFetchTest {
  * D-3B2-5 (a) — COL-04 「업종제한 플래그 N → 서브콜 0회」의 순수 술어.
  *
  * **M17/17I D-3** — 입력이 `Boolean` 에서 [IndustryRestrictionAxis] **선언**으로 바뀌었다.
- * 그 칸(`indstrytyLmtYn`)은 **어느 필드 계약에도 등재돼 있지 않아 수집된 적이 없고**, 불리언에는
+ * 그 칸(`indstrytyLmtYn`)은 **등재 전에 수집한 공고에는 없고**(등재는 P-17 · 2026-12-04), 불리언에는
  * 「모름」을 담을 자리가 없다 — 담지 못하면 호출부가 `false`·`true` 중 하나를 고르게 되고 그것이
  * 곧 모름을 제외(또는 전수 조회)로 **조용히 접는** 자리다. 거르는 갈래는 **하나뿐**이다.
  */
@@ -197,7 +197,7 @@ class DecideQualificationFetchTest {
 
     /**
      * 칸이 비어 있는 것은 **「제한 없음」이 아니다.** 이 갈래가 타입에 있어야 그 칸을 등재하는
-     * 뒷날의 slice(`OPEN-17I-FIELD-CONTRACT-REGISTRATION`)가 빈 값을
+     * 뒷날의 slice(`OPEN-17I-RESTRICTION-FLAG-READ`)가 빈 값을
      * [IndustryRestrictionAxis.NotRestricted] 로 넘길 수 없다 — 넘기면 **빈 칸이 공고를 거른다**.
      */
     @Test

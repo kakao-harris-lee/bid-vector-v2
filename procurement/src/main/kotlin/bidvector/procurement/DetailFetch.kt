@@ -342,9 +342,11 @@ sealed interface QualificationFetchDecision {
  * 형제 [AwardMethodAxis] 와 같다: 「묻지 않았다」·「칸이 비었다」·「값」이 불리언 하나로 접히면
  * 그 구별이 사라진 자리가 곧 **모름을 제외로 접는** 자리다.
  *
- * - [NotCollected] — **오늘의 값이다.** 그 칸은 어느 필드 계약에도 등재돼 있지 않아 저장 투영
- *   (`payload_fields`)에 없다. 처방은 등재이고 그것은 운영자 승인 `P-n` 항목이다
- *   (`OPEN-17I-FIELD-CONTRACT-REGISTRATION`).
+ * - [NotCollected] — **오늘의 값이다.** 그 칸은 M17/17I 가 **등재했지만**(P-17, 2026-12-04) 저장
+ *   투영(`payload_fields`)은 등재 **뒤에 수집한** 공고에만 그 칸을 갖는다 — 이미 저장된 공고에는
+ *   영원히 없다. 그 칸을 읽어 서브콜을 생략하는 일과 옛 공고의 백필은
+ *   `OPEN-17I-RESTRICTION-FLAG-READ` 가 받는다(vr r1 L-2 — 앞 판이 적은
+ *   `OPEN-17I-FIELD-CONTRACT-REGISTRATION` 은 capability map 에 서지 않았고 P-17 로 닫혔다).
  * - [NoFlag] — 등재된 뒤, 행은 있고 그 칸이 비었다. 처방은 원천 품질 쪽이다.
  * - [Restricted]·[NotRestricted] — 공고 시점의 값. 해석(`Y`/`N` → 어느 갈래)은 **호출부**가 한다.
  *
