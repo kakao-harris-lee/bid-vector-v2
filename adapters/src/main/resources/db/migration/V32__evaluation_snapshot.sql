@@ -71,6 +71,10 @@ CREATE TABLE evaluation_snapshot (
     -- 잡는다 — V31 의 처방). 그 등식을 `EvaluationSnapshotVocabularyTest` 가 열거 전수를 **실제로
     -- 저장해** 잰다.
     -- =========================================================================
+    -- **어휘 표기 규칙**: 열은 도메인 열거의 `name` 을 그대로 적는다(그래서 `drop_stage` 가
+    -- PascalCase 다 — 표시 어휘로 옮기는 것은 `app` 의 일이고 저장소가 그 변환을 하면 셋째
+    -- 어휘가 생긴다). 예외는 하나다: **같은 열거를 이미 적는 표가 있으면 그 표를 따른다**
+    -- (`ml_unavailable_reason` ← V31).
     outcome TEXT NOT NULL CHECK (outcome IN ('REACHED', 'NOT_REACHED')),
     verdict TEXT CHECK (verdict IN ('BID_NOW', 'REVIEW', 'SKIP')),
     verdict_reasons TEXT[] NOT NULL CHECK (
@@ -84,8 +88,6 @@ CREATE TABLE evaluation_snapshot (
         ]::text[]
     ),
 
-    -- 단계는 도메인 열거(`EvaluationStage`)의 **이름 그대로**다 — 표시 어휘(`NOTICE_LIFECYCLE`)로
-    -- 옮기는 것은 `app` 의 일이고, 저장소가 그 변환을 하면 셋째 어휘가 생긴다.
     drop_stage TEXT CHECK (
         drop_stage IN (
             'NoticeLifecycle',
@@ -162,18 +164,14 @@ CREATE TABLE evaluation_snapshot (
     ),
 
     -- 그룹 라벨 — `RequirementGroupId` 를 코덱이 `G<번호>` · `UNGROUPED` 로 적는다(V21 이 출처
-    -- 어휘에 코덱을 쓴 것과 같은 자리). 번호는 공고가 정하므로 열거로 닫을 수 없고, 형식만 건다.
-    -- 꼴을 **배열의 text 표기**에 건다. 원소에 구분자·공백·따옴표가 들어오면 PostgreSQL 이 그
-    -- 원소를 따옴표로 감싸 적으므로 이 정규식이 **실패한다** — 열린 어휘를 닫지 못하는 자리에서
-    -- 「꼴이 아니면 거부」로 닫히는 방향이다(fail closed).
-    license_groups_satisfied TEXT[] NOT NULL CHECK (
-        license_groups_satisfied = '{}'::text[]
-        OR license_groups_satisfied::text ~ '^\{(G[0-9]+|UNGROUPED)(,(G[0-9]+|UNGROUPED))*\}$'
-    ),
-    license_groups_missing TEXT[] NOT NULL CHECK (
-        license_groups_missing = '{}'::text[]
-        OR license_groups_missing::text ~ '^\{(G[0-9]+|UNGROUPED)(,(G[0-9]+|UNGROUPED))*\}$'
-    ),
+    -- 어휘에 코덱을 쓴 것과 같은 자리). `G` 접두가 둘을 가르므로 역함수가 모호해지지 않는다.
+    --
+    -- **어휘 CHECK 를 걸지 않는다**(계약 D-17D-12 의 같은 판단). 그룹 번호는 `LmtGrpNo` 이고 그
+    -- 타입은 **임의 문자열**이다(형식 `require` 가 없다 — 공고 원문에서 온 값이다). 꼴을 숫자로
+    -- 좁히면 평가가 받아들인 행이 적재에서만 거부되고, 그 평가는 「저장되지 않았다」로 조용히
+    -- 내려앉는다(D-17D-10). 역함수의 전역성은 `EvaluationSnapshotGroupCodecTest` 가 잰다.
+    license_groups_satisfied TEXT[] NOT NULL,
+    license_groups_missing TEXT[] NOT NULL,
     license_missing_licenses TEXT[] NOT NULL,
     license_unparsable_row_count INT NOT NULL CHECK (license_unparsable_row_count >= 0),
     license_validity TEXT NOT NULL CHECK (license_validity IN ('NotVerified')),
@@ -221,19 +219,23 @@ CREATE TABLE evaluation_snapshot (
     ml_state TEXT NOT NULL CHECK (
         ml_state IN ('ANALYZED', 'UNAVAILABLE', 'SIMILARITY_PROJECTION_NOT_READY', 'NOT_REACHED')
     ),
+    -- **V31 `ml_shadow_prediction.reason` 와 같은 표기다.** 이 열의 어휘 규칙은 「도메인 열거의
+    -- 이름 그대로」이고(위 `notice_status`·`drop_stage`·`inbox_outcome` 가 그렇다), 그 예외가
+    -- 여기다 — 같은 열거를 이미 적는 표가 있으면 **그 표를 따른다**. 두 표가 같은 값을 다르게
+    -- 적으면 운영자가 두 어휘를 들고 조인해야 한다.
     ml_unavailable_reason TEXT CHECK (
         ml_unavailable_reason IN (
-            'ScoreNotProvided',
-            'DeadlineExceeded',
-            'CircuitOpen',
-            'RetryBudgetExhausted',
-            'TransportFailed',
-            'ModelNotReady',
-            'ReleaseMismatch',
-            'ContractViolation',
-            'UnsupportedSchema',
-            'UnsupportedRelease',
-            'InvalidRequest'
+            'SCORE_NOT_PROVIDED',
+            'DEADLINE_EXCEEDED',
+            'CIRCUIT_OPEN',
+            'RETRY_BUDGET_EXHAUSTED',
+            'TRANSPORT_FAILED',
+            'MODEL_NOT_READY',
+            'RELEASE_MISMATCH',
+            'CONTRACT_VIOLATION',
+            'UNSUPPORTED_SCHEMA',
+            'UNSUPPORTED_RELEASE',
+            'INVALID_REQUEST'
         )
     ),
 
