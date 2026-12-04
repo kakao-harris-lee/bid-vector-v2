@@ -238,9 +238,7 @@ class ProductionAssemblyAuthAuditTest {
     }
 }
 
-/**
- * 두 축이 재는 것은 **audit 행의 수**이지 경로가 아니다 — 자격 헤더로 **닿는** 경로여야
- * 성공(200)·인증실패(401) 두 갈래가 같은 경로에서 갈린다. M15/15A 가 전략을 계정 전용으로
- * 옮기면서 그 경로는 자격 축에서 늘 401 이 됐고, 그러면 성공 갈래를 잴 수 없다.
- */
-private const val CREDENTIAL_REACHABLE_PATH = "/api/notices"
+// 두 축이 재는 것은 **audit 행의 수**이지 경로가 아니다 — 자격 헤더로 **닿는** 경로여야 성공(200)·
+// 인증실패(401) 두 갈래가 같은 경로에서 갈린다. 그 경로의 정본은 `OperatorAuthenticationTest.kt` 의
+// `internal const val CREDENTIAL_REACHABLE_PATH` 하나다(M17/17C 수정 r1 — 사본을 지웠다: 같은 패키지에
+// 같은 이름의 file-private 사본이 있으면 다른 파일의 참조가 그 사본으로 해소되려다 멈춘다).

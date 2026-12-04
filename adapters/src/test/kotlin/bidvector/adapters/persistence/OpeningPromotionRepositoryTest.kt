@@ -391,10 +391,17 @@ class OpeningPromotionRepositoryTest : PersistenceTestSupport() {
      * **음성 대조**(verifier R2-3) — 위 test 가 「낙찰 원문이 오면 채워진다」를 재는데, 그 통과가
      * **뒤늦은 걷기**에 달려 있음을 보이지 않으면 「언제 와도 채워진다」와 구별되지 않는다. 낙찰 행이
      * 저장된 관측 시각보다 **이른** 걷기로 오면 `promotionIsNew` 가 거짓이고 그 쓰기는 일어나지 않는다
-     * (SQL 쪽 `WHERE EXCLUDED.observed_at >= …` 와 같은 축이다 — 두 정의가 어긋날 수 없다).
+     * (SQL 쪽 `WHERE EXCLUDED.observed_at >= …` 와 **같은 축을 뜻으로 공유한다**).
      *
      * 이 대조가 재는 것은 **쓰기 관문**이다: 낙찰 칸은 사상 단계에서 이미 채워져 있고(그 축의 결말이
      * 없어 행 시각으로 물러선다) 막는 자리가 관문 하나뿐임을 그래서 보인다.
+     *
+     * **재는 범위를 좁혀 적는다**(16A2 verifier r3 R3-3 정정). 이 대조는 `persist` 를 부르지 않으므로
+     * 재는 것은 커널 쪽 `promotionIsNew` **하나**다 — upsert 의 `WHERE` 를 `TRUE` 로 바꿔치워도 이
+     * 클래스는 전부 초록이다(r3 실측). 그래서 앞 판 KDoc 의 「두 정의가 어긋날 수 없다」는 **이 test 가
+     * 보이는 사실이 아니었다**. 두 정의를 함께 묶으려면 이른 걷기로 `persist` 를 불러 행이 안 움직이는
+     * 것을 재야 하고, 그것은 test 를 더하는 일이라 별 slice 다. 운영 경로에서 실해가 없는 이유는 use
+     * case 가 `promotionIsNew` 로 **먼저** 거르기 때문이다 — SQL 관문은 둘째 그물이다.
      */
     @Test
     fun `VR16A2 낙찰 원문이 이른 걷기로 오면 재승격이 쓰지 않는다`() {

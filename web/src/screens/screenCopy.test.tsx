@@ -26,6 +26,7 @@ import * as caseDisplay from '../display/caseDisplay';
 import * as editSessionDisplay from '../display/editSessionDisplay';
 import * as featureNames from '../display/featureNames';
 import * as floorMargin from '../display/floorMargin';
+import * as freshnessDisplay from '../display/freshnessDisplay';
 import * as moneyDisplay from '../display/moneyDisplay';
 import * as myBidResultDisplay from '../display/myBidResultDisplay';
 import * as noticeDisplay from '../display/noticeDisplay';
@@ -220,6 +221,7 @@ const DISPLAY_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>
   'editSessionDisplay.ts': editSessionDisplay,
   'featureNames.ts': featureNames,
   'floorMargin.ts': floorMargin,
+  'freshnessDisplay.ts': freshnessDisplay,
   'moneyDisplay.ts': moneyDisplay,
   'myBidResultDisplay.ts': myBidResultDisplay,
   'noticeDisplay.ts': noticeDisplay,
@@ -484,12 +486,14 @@ function renderAll() {
       */}
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
+        noticeRound="000"
         amountWon={1_100_000_000}
         margin={HANDOFF_MARGIN}
         marginAbsence={null}
       />
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
+        noticeRound="000"
         amountWon={null}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}

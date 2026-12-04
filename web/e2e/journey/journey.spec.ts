@@ -277,11 +277,18 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   await expect(page.getByTestId('disclosures').getByRole('listitem')).toHaveCount(price.disclosures.length);
   await expect(page.getByTestId('disclosures')).toContainText('법정 하한율은 해석하지 않습니다');
 
-  // 나라장터 이동 — 딥링크는 공고번호에서 조립되고 자동 제출이 아니다.
-  await expect(page.getByTestId('koneps-deeplink')).toHaveAttribute(
-    'href',
-    new RegExp(encodeURIComponent(target.noticeNumber), 'u'),
-  );
+  /*
+   * 나라장터 이동 — 딥링크는 **공고 상세 경로**이고 공고번호·차수를 둘 다 싣는다(M17/17H D-1·D-3 ·
+   * 꼴의 사유는 `konepsNoticeDetailUrl` 의 주석 한 자리에 있다). 앞 판은 공고번호가 어딘가 들어
+   * 있는지만 보는 정규식이라 **경로가 틀린 주소**를 여정이 초록으로 지나갔다 — 등식으로 잠근다.
+   *
+   * 이 시드의 차수는 `000` 이라 **차수 축은 여기서 서지 않는다**(vr F-1) — 그 축은
+   * `WorksheetScreen.test.tsx` 의 비-`000` 등식 둘이 든다.
+   */
+  const handoffUrl = new URL('https://www.g2b.go.kr/link/PNPE027_01/single/');
+  handoffUrl.searchParams.set('bidPbancNo', target.noticeNumber);
+  handoffUrl.searchParams.set('bidPbancOrd', target.noticeRound);
+  await expect(page.getByTestId('koneps-deeplink')).toHaveAttribute('href', handoffUrl.toString());
 
   // 투찰 예정 초안 — 금액·과세를 적으면 primary 가 초안으로 바뀌어 있다.
   await page.getByTestId('record-amount').fill('1050000000');

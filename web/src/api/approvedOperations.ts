@@ -114,6 +114,13 @@ export const APPROVED_OPERATIONS = [
   // 계약의 모양이고(쓰기 표면 0 — D-7C5B-1), 건별 목록과 집계가 **한 응답**이라 화면이 목록을
   // 세어 집계를 지어낼 자리가 없다. 질의 인자도 없다 — 주체는 세션 계정이 정한다.
   { method: 'GET', path: '/api/bid-results' },
+
+  // 신선도와 지원 범위(M17/17C) — **이 쌍 하나가 이 slice 의 증분이고** 계약
+  // `milestone-17.md` 의 17C 행이 미리 승인했다. 이 줄과 `queries.ts` 의 `readDataFreshness`
+  // 호출은 **같은 커밋**에 선다(`screen-operations` 등식이 그것을 센다).
+  //
+  // 읽기 하나뿐이다 — 이 표면에 쓰기 operation 이 계약에 없다.
+  { method: 'GET', path: '/api/data-freshness' },
 ] as const;
 
 export type ApprovedOperation = (typeof APPROVED_OPERATIONS)[number];

@@ -456,6 +456,11 @@ class AppHttpDependencyGateTest {
  *   `bidvector.workflow.evaluation`·`kotlin`·`org.springframework.boot.context.properties` 다.
  *   면제를 필요 이상 넓히지 않는 것이 위 규율이다.
  *
+ * - M17/17C 는 하나 — tier1 조립에 `DataFreshnessWiring`(어댑터 `JdbcCollectionCoverage` 를 쥔다).
+ *   기준 ①. **같은 slice 의 나머지는 면제가 아니다** — 컨트롤러·응답 DTO 는 `app.http` 라 애초에
+ *   면제 밖이고(위 ③ 의 「`app.http` 는 어느 갈래에도 없다」), 커널·port·정책은 `bidvector.app`
+ *   밖이라 이 게이트의 모집단이 아니다.
+ *
  * ## 지금의 수
  *
  * 병합(ops-migrations ← main `70406318`, 2026-11-08)에서 양쪽이 **88 과 94** 로 갈려 충돌했다.
@@ -463,5 +468,8 @@ class AppHttpDependencyGateTest {
  * 센 값이고, 세 층의 계수는 `app.assembly.tier{1-bootstrap,2-request-scoped,3-collection}-classes`
  * 가 가진다. 그 계수를 이 주석에 옮겨 적지 않는다(옮기면 두 자리가 갈리고, 갈린 쪽을 아무도
  * 안 센다 — M17/17D 에 101 과 「41 + 11 + 43 = 95」가 나란히 있었다).
+ *
+ * 17C(main) 와 17D 의 병합에서 양쪽이 **102 와 103** 으로 갈렸다. 어느 쪽도 옮기지 않고 병합된
+ * 세 목록을 다시 세어 아래 수를 적었다(목록 안 중복 0 · 목록 사이 교차 중복 0 · 합 == 합집합).
  */
-private const val EXPECTED_EXEMPT_COUNT = 103
+private const val EXPECTED_EXEMPT_COUNT = 104
