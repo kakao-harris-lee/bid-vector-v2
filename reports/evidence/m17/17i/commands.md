@@ -1,6 +1,6 @@
 # M17 / 17I — commands
 
-base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main `642c214143057260f5fc0561af90d21ddcf09d0d`(#236) · 동결 HEAD `290e802eb738e124a68f74fbf5247be6d81e5780`. **조달청 실호출 0 · 운영 DB 쓰기 0 · 운영 DB 읽기 0 ·
+base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main 둘 — `642c21414`(#236) 다음 `08b294bf7`(#237, 17C)이고 **뒤의 것이 되돌림의 원천**이다 · 실측 HEAD `4fa7c93e9`(그 둘째 병합 커밋). **조달청 실호출 0 · 운영 DB 쓰기 0 · 운영 DB 읽기 0 ·
 `/etc`·systemd 무접촉 · `sudo` 0 · 운영 env 파일 미접촉.** 래퍼의 거동은 전부 **가짜 `docker` 와 버릴
 트리** 앞에서 쟀다. 서비스 키는 fixture 자리값이고 저장소·셸·로그에 실값이 0 이다.
 
@@ -223,10 +223,27 @@ in_scope 밖 파일이고, 얻는 것은 처방을 가르지 않는 토큰이다
 (`FunctionOnlyReturningConstant`) — 상수로 바꾸고 가리키는 세 자리의 이름을 따라 고쳤다. **둘 다
 「값 획득 축」의 같은 교훈이다**: 새 공개 표면이 아니라 **새 호출**이 게이트의 집합을 움직인다.
 
-**병합의 합집합을 계수로 확인했다**(충돌 하나 · 자동 병합 넷): OPEN 표 행 **334** = trunk 331 + 이
-레인 셋 · 사라진 id 0 · `max(ours, theirs)` 를 넘는 중복 0 · 가드 `6288 + 15 + 199 = 6502` 줄 ·
-runbook `3954 + 12 + 208 = 4174` 줄 · architecture policy 키 **172** 에 중복 0 이고 양쪽 키가 다 남았다 ·
-runbook 절 번호 충돌 0(§19 는 이 레인 하나다).
+**병합 뒤 전건을 한 번 더 돌렸다 — 병합이 입력을 바꾸므로 test 가 실제로 돈다**(실측 HEAD
+`4fa7c93e9`).
+
+- cmd: 위 cmd(②)와 같은 명령 · exit: **0** — `BUILD SUCCESSFUL in 46m 40s` ·
+  `433 actionable tasks: 217 executed, 2 from cache, 214 up-to-date` · 붉은 task **0**.
+  **test task 다섯이 실행됐다**(`:build-logic:` · `:adapters:` · `:app:` · `:procurement:` ·
+  `:workflow:`) — 병합이 그 모듈의 입력을 바꿨다. 결과 XML 합산 **4632 tests · failures 0 ·
+  errors 0**(열 모듈 · skipped 4 는 원천의 것) — app 1229 → **1254**, adapters 1575 → **1588**,
+  workflow 860 → **874**, procurement 345 → **348** 로 17C 의 test 가 들어왔다. 앞 라운드와 같은
+  명령이고 CPD 쌍 `--rerun` 도 그대로다
+- cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 같거나 아래 ·
+  **한도를 올린 축 0**(병합이 한 축도 늘리지 않았다 — 17C 가 자기 짝을 걷고 들어왔다)
+- cmd: `./tools/prod-guards-check.sh`(전경) · exit: **0** — `통과 1742 · 어긋남 0`.
+  **병합이 이 수를 바꾸지 않았다** — 17C 가 가드에 더한 13 줄은 주석이고(두 거짓 등식을 지운 자리에
+  사유를 남겼다) 단언을 늘리지 않는다. 되돌린 트리도 같은 이유로 **1637** 그대로다
+- cmd: `bash -n` × 3 · exit: **0 · 0 · 0**
+
+**병합의 합집합을 계수로 확인했다 — 두 번.** 첫 병합(#236)은 충돌 하나 · 자동 병합 넷이었고
+계수는 OPEN 표 행 334 · 가드 6502 줄 · runbook 4174 줄 · policy 키 172(중복 0)였다. 둘째 병합
+(#237 · 17C)의 계수와 해소는 **아래 「main(#237) 병합」 절**에 있다 — 그 절이 정본이고, 같은 수를
+두 자리에 적지 않는다.
 
 **셸 중복 래칫이 한 번 붉었고 한도를 올리지 않았다.** 새 래퍼의 플래그 `case` 가 형제 래퍼와 8 줄
 축어로 겹쳐 짝이 5 → 6 이 됐다 — 공유 파일로 뽑아 5 로 되돌렸다(다른 래퍼의 호출부는 옮기지 않는다).
@@ -279,7 +296,7 @@ code-reviewer r2 `approve`(blocking 0 · medium 3 · low 5)와 verifier r2 `read
 
 | 변이 | 바꾼 것 | 구조·게이트 | 거동 |
 |---|---|---|---|
-| M5′ | verifier r2 의 꼴 그대로 — `ShadowSwitch.mode ?: LicenseEnforcement.RecordOnly`(`object` 는 배선 패키지 **밖**, 값 `Enforcing`) · 리터럴은 빈 둘에 **남는다** | `LicenseEnforcementWiringTest` **2/2 초록**(사각 재현) | 여정 둘 **각각 붉음** — 제안 본문이 `[]` 로 비고, 단건 평가의 자격 축이 기준선과 다르다 |
+| M5′ (**vr r2 R2-2 가 든 사각**) | verifier r2 의 꼴 그대로 — `ShadowSwitch.mode ?: LicenseEnforcement.RecordOnly`(`object` 는 배선 패키지 **밖**, 값 `Enforcing`) · 리터럴은 빈 둘에 **남는다** | `LicenseEnforcementWiringTest` **2/2 초록**(사각 재현) | 여정 둘 **각각 붉음** — 제안 본문이 `[]` 로 비고, 단건 평가의 자격 축이 기준선과 다르다 |
 | N-4 변이 | `answered()` 에서 `next == null &&` 삭제 | — | `KonepsRequirementSourceTest` **13 중 1 붉음** |
 | N-2 탐침 ⓐ | 변환 test 의 기대를 `Unparsable`↔`Parsed` 로 바꿔치움(양방향) | — | **둘 다 붉음**(공허하지 않다) |
 | N-2 탐침 ⓑ | `Uncertain(RequirementDataAbsent)` 기대를 `CollectionFailed` 로 | — | **붉음**(`reason:` 줄까지 낸다) |
@@ -290,6 +307,24 @@ code-reviewer r2 `approve`(blocking 0 · medium 3 · low 5)와 verifier r2 `read
 **in_scope 대조(다섯째).** 라운드 2 가 더한 파일은 **0 이다** — `git diff --name-status` 가 라운드 1 의
 마지막 산출물 커밋 대비 전부 `M` 이고, base 대비 계수도 그대로다(`A` 26 · `M` 28). in_scope 갱신
 없고 복원 목록(46 인자)도 그대로다 — 집합 등식은 `rollback.md` 가 든다.
+
+## main(#237 · 17C) 병합 — 합집합 검사 (2026-12-05)
+
+겹친 파일 **일곱** 가운데 충돌 **둘**, 자동 병합 **다섯**. 충돌 둘은 「고르지 않고 다시 세기/합치기」로
+풀었고(계약 갱신 절이 그 표를 든다), **자동 병합 다섯이 더 위험한 자리**다 — 충돌이 없다는 것은
+git 이 두 변경을 겹치지 않는 것으로 봤다는 뜻일 뿐이고, 같은 본문이 접히거나 키가 두 번 서는 사고는
+그 안에서 난다.
+
+| 검사 | 기대 | 실측 |
+|---|---|---|
+| 면제 계수(충돌 ①) | 기계 산출 | tier1 **47** + tier2 **11** + tier3 **51** = **109** · 목록 안 중복 0 · 교차 중복 0 · 합 == 합집합 · 101 + 17C 1 + 17I 7 |
+| OPEN id(충돌 ②) | 양쪽 신설이 다 남고 기존 행은 한 번 | 고유 id 319 → **330**(17I 5 · 17C 6) · 사라진 id **0** · 언급 횟수 어긋남 **0** · 표 행 1011 → **1023** |
+| `architecture-policy.properties` | 키 합집합 · 중복 0 | 키 **172** · 중복 키 **0** · 양쪽 항목 전부 보존(17C 의 축 ①② 쌍 넷 포함) |
+| `gate-tests.properties` | 양쪽 신설 test class 보존 | 항목 **627** 전부 고유 · 키 16 · 잃은 항목 **0** · 17C 의 일곱이 다 있다 |
+| 줄 수 가산식 | base + ours + theirs | 가드 6303+272+13 = **6588** · runbook 3966+300+18 = **4284** · `milestone-17.md` 424+61+58 = **543**(셋 다 **정확히** 맞는다 — 어긋나면 접힘·중복을 뜻한다) |
+| 제목·절 | 중복 0 · 유실 0 | 실제 제목(`##` 이상) 중복 **0** · 잃은 제목 **0**(runbook 105 · milestone 22) |
+| 본문 접힘 | 없음 | 길이 20 자 넘는 **연속 동일 줄 0**(네 파일) · 고아 주석 줄 **0**(전 모듈 `.kt`) · 남은 충돌 표지 **0**(트리 전체) |
+| 컴파일·거동 | 전건 | 위 acceptance 절의 「병합 뒤 전건」 |
 
 ## 비밀값 스캔
 
