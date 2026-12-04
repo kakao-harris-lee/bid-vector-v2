@@ -142,7 +142,10 @@ class CollectRequirementsUseCase(
         tally: Tally,
     ): Tally =
         when (val outcome = source.collect(decision)) {
-            RequirementFetchOutcome.SourceUnavailable -> tally.unavailable()
+            RequirementFetchOutcome.SourceUnavailable -> {
+                tally.unavailable()
+            }
+
             is RequirementFetchOutcome.Answered -> {
                 store.save(decision.noticeId, outcome.collection)
                 tally.answered(outcome.collection)
@@ -180,7 +183,10 @@ private data class Tally(
     fun answered(collection: RequirementCollection): Tally =
         when (collection) {
             // `Answered` 가 생성자에서 이 갈래를 거부한다 — 여기 오면 타입이 거짓말을 한 것이다.
-            RequirementCollection.DataAbsent -> error("답한 응답이 DataAbsent 다")
+            RequirementCollection.DataAbsent -> {
+                error("답한 응답이 DataAbsent 다")
+            }
+
             RequirementCollection.CollectionFailed -> {
                 copy(fetched = fetched + 1, unrepresentable = unrepresentable + 1)
             }

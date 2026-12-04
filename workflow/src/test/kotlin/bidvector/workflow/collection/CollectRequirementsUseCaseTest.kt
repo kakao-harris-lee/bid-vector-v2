@@ -217,8 +217,7 @@ private fun runOf(
         store = store,
     ).collect(callBudget)
 
-private fun notice(serial: Int): NoticeId =
-    NoticeId(NoticeNumber.of("2026120000$serial"), NoticeRound.of("000"))
+private fun notice(serial: Int): NoticeId = NoticeId(NoticeNumber.of("2026120000$serial"), NoticeRound.of("000"))
 
 private fun candidate(
     serial: Int,
@@ -249,8 +248,7 @@ private class ScriptedRequirementSource(
 private class InMemoryRequirementStore(
     val saved: MutableMap<NoticeId, RequirementCollection> = mutableMapOf(),
 ) : RequirementStorePort {
-    override fun stored(noticeId: NoticeId): RequirementCollection =
-        saved[noticeId] ?: RequirementCollection.DataAbsent
+    override fun stored(noticeId: NoticeId): RequirementCollection = saved[noticeId] ?: RequirementCollection.DataAbsent
 
     override fun save(
         noticeId: NoticeId,

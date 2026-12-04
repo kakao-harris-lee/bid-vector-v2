@@ -111,7 +111,17 @@ class LicenseShadowTest {
     @Test
     fun `RecordOnly 의 평가 봉투는 칸 전부가 요건 부재와 같다`() {
         recordingJudgement(LicenseEnforcement.RecordOnly, filledJudgementPort())
-            .judgementFor(ACCOUNT, notice()) shouldBe requirementAbsentJudgement(ACCOUNT, profiles(), policy())
+            .judgementFor(ACCOUNT, notice()) shouldBe absentJudgement()
+    }
+
+    /**
+     * shadow 가 **프로필을 읽지 않는** 근거를 이 자리에서도 잠근다 — 비교 대상은 **보유 선언이 있는
+     * 계정**의 커널 값이다(`judgementOf` 가 `Declared` 를 넘긴다). 커널의 `DataAbsent` 분기가 보유
+     * 선언을 보기 시작하면 이 등식이 붉는다. 커널 쪽 짝은 `LicenseEligibilityTest` 다.
+     */
+    @Test
+    fun `shadow 의 기준선은 보유 선언을 읽지 않고도 오늘의 값과 같다`() {
+        requirementAbsentJudgement(policy()) shouldBe absentJudgement()
     }
 
     @Test
@@ -119,7 +129,7 @@ class LicenseShadowTest {
         val port = recordingJudgement(LicenseEnforcement.Enforcing, filledJudgementPort())
         val envelope = port.judgementFor(ACCOUNT, notice())
 
-        envelope shouldNotBe requirementAbsentJudgement(ACCOUNT, profiles(), policy())
+        envelope shouldNotBe absentJudgement()
         envelope.requiredLicenses shouldBe listOf(LicenseName(REQUIRED_LICENSE))
     }
 
@@ -163,7 +173,6 @@ class LicenseShadowTest {
         val gate =
             RecordingLicenseGate(
                 filledGatePort(),
-                profiles(),
                 policy(),
                 LicenseEnforcement.RecordOnly,
                 { _, _, verdict -> recorded += verdict },
@@ -180,7 +189,6 @@ class LicenseShadowTest {
         val gate =
             RecordingLicenseGate(
                 emptyGatePort(),
-                profiles(),
                 policy(),
                 LicenseEnforcement.RecordOnly,
                 { _, _, verdict -> recorded += verdict },
@@ -240,7 +248,9 @@ private fun judgementOf(collection: RequirementCollection): LicenseJudgement =
 
 private fun filledVerdict(): LicenseVerdict = judgementOf(filledCollection()).verdict
 
-private fun absentVerdict(): LicenseVerdict = judgementOf(RequirementCollection.DataAbsent).verdict
+private fun absentJudgement(): LicenseJudgement = judgementOf(RequirementCollection.DataAbsent)
+
+private fun absentVerdict(): LicenseVerdict = absentJudgement().verdict
 
 /**
  * 실제 판정의 꼴 전수 — `Eligible` · `Ineligible` · `Uncertain` 셋(요건 부재 · 수집 실패 ·
@@ -271,12 +281,12 @@ private fun filledJudgementPort(): LicenseJudgementPort =
 private fun recordingGate(
     enforcement: LicenseEnforcement,
     delegate: LicenseGatePort,
-): LicenseGatePort = RecordingLicenseGate(delegate, profiles(), policy(), enforcement, { _, _, _ -> })
+): LicenseGatePort = RecordingLicenseGate(delegate, policy(), enforcement, { _, _, _ -> })
 
 private fun recordingJudgement(
     enforcement: LicenseEnforcement,
     delegate: LicenseJudgementPort,
-): LicenseJudgementPort = RecordingLicenseJudgement(delegate, profiles(), policy(), enforcement, { _, _, _ -> })
+): LicenseJudgementPort = RecordingLicenseJudgement(delegate, policy(), enforcement, { _, _, _ -> })
 
 /**
  * 제안 목록의 **사용자 가시 투영** — `SuggestionList`·`Suggestion` 은 `equals` 를 갖지 않아

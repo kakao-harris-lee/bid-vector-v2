@@ -78,7 +78,6 @@ open class EvaluationWiring {
     ): LicenseGatePort =
         RecordingLicenseGate(
             StoredRequirementLicenseGate(JdbcRequirementStore(dataSource), operatorProfilePort, resolvedLicensePolicy),
-            operatorProfilePort,
             resolvedLicensePolicy,
             LicenseEnforcement.RecordOnly,
             licenseShadowRecorder,
@@ -102,7 +101,6 @@ open class EvaluationWiring {
                 operatorProfilePort,
                 resolvedLicensePolicy,
             ),
-            operatorProfilePort,
             resolvedLicensePolicy,
             LicenseEnforcement.RecordOnly,
             licenseShadowRecorder,

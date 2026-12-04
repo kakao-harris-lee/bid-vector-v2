@@ -288,7 +288,10 @@ private fun requirementCalls(baseUrl: String): List<() -> Unit> {
                 transport = transport,
                 clock = Clock { PROBE_NOW },
             )
-        fun() { port.collect(evidence) }
+
+        fun() {
+            port.collect(evidence)
+        }
     }
 }
 

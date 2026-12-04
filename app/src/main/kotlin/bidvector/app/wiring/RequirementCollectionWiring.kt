@@ -70,8 +70,7 @@ open class RequirementCollectionWiring {
         properties: RequirementCollectionProperties,
         requirementRunState: RunStateDirectory,
         clock: Clock,
-    ): CallBudgetLedger =
-        seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, clock)
+    ): CallBudgetLedger = seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, clock)
 
     @Bean
     open fun requirementSourcePort(
@@ -160,13 +159,13 @@ open class RequirementCollectionWiring {
     open fun requirementStorePort(dataSource: DataSource): RequirementStorePort {
         val store = JdbcRequirementStore(dataSource)
         return object : RequirementStorePort {
-                override fun stored(noticeId: NoticeId): RequirementCollection = store.find(noticeId)
+            override fun stored(noticeId: NoticeId): RequirementCollection = store.find(noticeId)
 
-                override fun save(
-                    noticeId: NoticeId,
-                    collection: RequirementCollection,
-                ) = store.save(noticeId, collection)
-            }
+            override fun save(
+                noticeId: NoticeId,
+                collection: RequirementCollection,
+            ) = store.save(noticeId, collection)
+        }
     }
 
     @Bean

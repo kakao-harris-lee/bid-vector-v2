@@ -12,7 +12,6 @@ import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.LicenseGatePort
 import bidvector.workflow.evaluation.LicenseJudgementPort
-import bidvector.workflow.evaluation.OperatorProfilePort
 
 /**
  * **면허 판정을 켤지 말지의 선언**(M17/17I D-6). 17I 는 요건 표를 채우기만 하고 **사용자가 보는
@@ -59,7 +58,6 @@ fun interface LicenseShadowRecorder {
  */
 class RecordingLicenseGate(
     private val delegate: LicenseGatePort,
-    private val operatorProfilePort: OperatorProfilePort,
     private val policy: Resolution.Resolved<LicenseQualificationPolicyData>,
     private val enforcement: LicenseEnforcement,
     private val recorder: LicenseShadowRecorder,
@@ -75,7 +73,7 @@ class RecordingLicenseGate(
             }
 
             LicenseEnforcement.RecordOnly -> {
-                val shadow = requirementAbsentJudgement(account, operatorProfilePort, policy).verdict
+                val shadow = requirementAbsentJudgement(policy).verdict
                 if (real != shadow) recorder.record(account, notice.id, real)
                 shadow
             }
@@ -90,7 +88,6 @@ class RecordingLicenseGate(
  */
 class RecordingLicenseJudgement(
     private val delegate: LicenseJudgementPort,
-    private val operatorProfilePort: OperatorProfilePort,
     private val policy: Resolution.Resolved<LicenseQualificationPolicyData>,
     private val enforcement: LicenseEnforcement,
     private val recorder: LicenseShadowRecorder,
@@ -106,7 +103,7 @@ class RecordingLicenseJudgement(
             }
 
             LicenseEnforcement.RecordOnly -> {
-                val shadow = requirementAbsentJudgement(account, operatorProfilePort, policy)
+                val shadow = requirementAbsentJudgement(policy)
                 if (real != shadow) recorder.record(account, notice.id, real.verdict)
                 shadow
             }
@@ -119,15 +116,14 @@ class RecordingLicenseJudgement(
  * 하나만 바꿔 넣는다. 값을 손으로 조립하지 않는 것이 요점이다(`LicenseVerdict.Uncertain(…)` 를
  * 짓는 순간 「오늘과 같다」가 문면 주장이 되고, 커널이 바뀌면 조용히 갈린다).
  *
- * 보유 선언을 넘기는 이유: 커널의 `DataAbsent` 분기가 오늘은 그 값을 보지 않지만, **그 사실에
- * 기대어 아무 값이나 넣으면** 커널이 분기를 바꿀 때 거짓이 된다. 대가는 후보당 프로필 조회 하나다
- * (`Enforcing` 으로 켜면 다시 하나가 된다 — 알려진 제한 12).
+ * **보유 선언을 읽지 않는다** — `DataAbsent` 분기의 봉투는 `policy.version` 만의 함수다(커널 실측:
+ * 그 분기가 `operatorLicenses` 를 보지 않는다). shadow 가 프로필을 또 읽으면 **질의 수가 바뀌어**
+ * 「오늘과 같다」가 사용자 가시 출력에서만 참이 된다(읽기 문장 수 등식이 그것을 잰다 — 후보당 하나씩
+ * 늘었다, 실측).
+ *
+ * 그 사실에 기대는 대가는 **두 단언이 함께 진다**: ① 커널 쪽 — 요건 부재·수집 실패의 봉투가 보유
+ * 선언과 무관하다(`LicenseEligibilityTest`) ② 어댑터 쪽 — 등식 arm 은 **선언이 있는 계정**의
+ * 커널 값과 비교한다(`LicenseShadowTest`). 커널이 그 분기에서 보유 선언을 보기 시작하면 둘 다 붉는다.
  */
-internal fun requirementAbsentJudgement(
-    account: AccountId,
-    operatorProfilePort: OperatorProfilePort,
-    policy: Resolution.Resolved<LicenseQualificationPolicyData>,
-): LicenseJudgement {
-    val operatorLicenses = operatorProfilePort.current(account)?.licenses ?: OperatorLicenses.NotDeclared
-    return LicenseEligibility.judge(RequirementCollection.DataAbsent, operatorLicenses, policy)
-}
+internal fun requirementAbsentJudgement(policy: Resolution.Resolved<LicenseQualificationPolicyData>): LicenseJudgement =
+    LicenseEligibility.judge(RequirementCollection.DataAbsent, OperatorLicenses.NotDeclared, policy)

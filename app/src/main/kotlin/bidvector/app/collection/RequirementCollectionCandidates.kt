@@ -39,7 +39,10 @@ class RequirementCollectionCandidates(
 
     private fun criteriaFor(page: Int) =
         when (val request = parseNoticeSearchParameters(parametersFor(page))) {
-            is NoticeSearchRequest.Accepted -> request.criteria
+            is NoticeSearchRequest.Accepted -> {
+                request.criteria
+            }
+
             is NoticeSearchRequest.Rejected -> {
                 error("요건 수집 후보 조건이 검색 계약에 거부됐다: ${request.reason} — 설정을 고쳐라")
             }
