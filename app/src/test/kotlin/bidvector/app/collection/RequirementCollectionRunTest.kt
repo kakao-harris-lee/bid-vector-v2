@@ -1,5 +1,6 @@
 package bidvector.app.collection
 
+import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
@@ -8,6 +9,7 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
+import bidvector.procurement.TruncationCause
 import bidvector.qualification.RequirementCollection
 import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.collection.CollectRequirementsUseCase
@@ -21,6 +23,7 @@ import bidvector.workflow.notice.NoticeSearchPage
 import bidvector.workflow.notice.NoticeSearchPort
 import bidvector.workflow.notice.NoticeSearchState
 import bidvector.workflow.strategy.Clock
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -63,11 +66,26 @@ class RequirementCollectionRunTest {
         requirementExitCodeOf(reportOf(mismatched = 1)) shouldBe CollectionExitCode.INCOMPLETE
     }
 
+    /**
+     * **멈춤 사유가 종료 코드를 가른다**(수정 라운드 2 · vr r2 R2-1). 예산·원천 거절은 다음 run 이
+     * 집는 미완(2)이고, **응답 불일치는 실패(1)** 다 — 2 는 `SuccessExitStatus=2 4` 안이라 경보가
+     * 울지 않고, 오퍼레이션이 요청 키를 무시하는 상태는 사람이 와야 풀린다.
+     */
     @Test
-    fun `멈춘 run 은 미완이다 — 걷지 않은 후보가 남아 있다`() {
-        requirementExitCodeOf(
-            reportOf(halted = RequirementCollectionHalt.ResponseMismatch),
-        ) shouldBe CollectionExitCode.INCOMPLETE
+    fun `멈춤 사유가 종료 코드를 가른다`() {
+        val table =
+            listOf(
+                RequirementCollectionHalt.Budget(BudgetLimit.DAILY) to CollectionExitCode.INCOMPLETE,
+                RequirementCollectionHalt.SourceRejected(TruncationCause.QuotaExhausted) to
+                    CollectionExitCode.INCOMPLETE,
+                RequirementCollectionHalt.ResponseMismatch to CollectionExitCode.FAILED,
+            )
+
+        table.forEach { (halt, expected) ->
+            withClue("멈춤 $halt") {
+                requirementExitCodeOf(reportOf(halted = halt)) shouldBe expected
+            }
+        }
     }
 
     @Test

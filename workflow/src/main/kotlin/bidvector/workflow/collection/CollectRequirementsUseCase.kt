@@ -65,13 +65,31 @@ sealed interface RequirementFetchOutcome {
     ) : RequirementFetchOutcome
 
     /**
-     * 원천이 **다른 공고·차수**의 행을 실어 왔다 — 적지 않고 순회를 **멈춘다**. 요청한 키로 적으면
-     * 정정 전 요건이 정정 후 공고에 붙고, 그 공고는 이어 돌기에서 빠져 다시 조회되지 않는다. 멈추는
-     * 이유는 자격 차단과 같다: 오퍼레이션이 요청한 키를 무시한다면 **다음 후보도 같은 답**이고, 그대로
-     * 걸으면 승인 호출만 태운다.
+     * 원천이 **다른 공고·차수**의 행을 실어 왔다 — 적지 않고 **그 후보만 건너뛴다**. 요청한 키로
+     * 적으면 정정 전 요건이 정정 후 공고에 붙고, 그 공고는 이어 돌기에서 빠져 다시 조회되지 않는다.
+     *
+     * **순회는 멈추지 않는다**(수정 라운드 2 · vr r2 R2-1). 앞 판은 이 갈래에서 멈췄고, 그러면 독이
+     * 든 후보 하나가 마감 창(≤30일) 동안 **매 run 을 같은 자리에서 세워** 뒤 후보를 0 으로 만든다.
+     * 그 후보는 적히지 않았으므로 다음 run 의 후보로 남고 **매 run 호출 하나를 태운다** — 그 값은
+     * [RequirementCollectionReport.mismatched] 로 보인다. 잇따르는 불일치만이 출처 수준 사실이고
+     * 그 문턱이 [RESPONSE_MISMATCH_HALT_STREAK] 다.
      */
     data object ResponseMismatched : RequirementFetchOutcome
 }
+
+/**
+ * **연속 불일치 문턱** — 응답이 요청한 공고의 것이 아닌 일이 이 수만큼 **잇따르면** run 을 멈춘다
+ * (M17/17I 수정 라운드 2 · vr r2 R2-1).
+ *
+ * 불일치 하나는 **그 공고의 사실**일 수 있다(정정 중인 공고). 그 하나로 run 을 멈추면 마감 창
+ * (≤30일) 동안 매 run 이 같은 공고에서 다시 멈춰 뒤 후보가 0 이 된다 — 독이 든 후보 하나가 갈래
+ * 전체를 세운다. 반대로 잇따르는 불일치는 **오퍼레이션이 요청 키를 무시한다**는 출처 수준 사실이고,
+ * 그때는 걸을수록 승인 호출만 태운다.
+ *
+ * **이 수는 처방이다**(실측에서 나온 수가 아니다 — 알려진 제한에 그렇게 적는다). 첫 실 표본에서
+ * 정정 중 공고가 연달아 서는 일이 흔하면 올린다. 답한 응답 하나가 이 연속 계수를 지운다.
+ */
+internal const val RESPONSE_MISMATCH_HALT_STREAK = 3
 
 /**
  * run 이 **멈춘 사실** — 형제 갈래의 `AwardCollectionHalt`·`OpeningCollectionHalt` 와 같은 축이다.
@@ -89,7 +107,11 @@ sealed interface RequirementCollectionHalt {
         val cause: TruncationCause,
     ) : RequirementCollectionHalt
 
-    /** 응답이 요청한 공고·차수의 것이 아니었다. */
+    /**
+     * 응답이 요청한 공고·차수의 것이 아닌 일이 [RESPONSE_MISMATCH_HALT_STREAK] 번 **잇따랐다** —
+     * 공고 하나의 사실이 아니라 오퍼레이션 계약이 깨진 것이다. 이 멈춤은 종료 코드가 **실패**이고
+     * (`FAILED`) 그래서 경보가 울린다 — 미완(2)은 `SuccessExitStatus` 안이라 울지 않는다.
+     */
     data object ResponseMismatch : RequirementCollectionHalt
 }
 
@@ -203,9 +225,7 @@ class CollectRequirementsUseCase(
                 haltOf(outcome.cause)?.let { tally.unavailable().halted(it) } ?: tally.unavailable()
             }
 
-            RequirementFetchOutcome.ResponseMismatched -> {
-                tally.mismatched().halted(RequirementCollectionHalt.ResponseMismatch)
-            }
+            RequirementFetchOutcome.ResponseMismatched -> tally.mismatched()
 
             is RequirementFetchOutcome.Answered -> {
                 store.save(decision.noticeId, outcome.collection)
@@ -246,6 +266,12 @@ private data class Tally(
     val unparsableRows: Int = 0,
     val unrepresentable: Int = 0,
     val mismatched: Int = 0,
+    /**
+     * **잇따른** 불일치 수 — 답한 응답 하나가 이 칸을 0 으로 되돌린다(그 응답이 요청한 키로 왔다는
+     * 것이 「오퍼레이션은 키를 지킨다」의 증거다). 누계가 아니라 연속이라서 긴 run 에 흩어진 불일치가
+     * 합쳐져 멀쩡한 갈래를 멈추지 않는다.
+     */
+    val mismatchStreak: Int = 0,
     val halt: RequirementCollectionHalt? = null,
     val budgetExhausted: Boolean = false,
 ) {
@@ -265,7 +291,19 @@ private data class Tally(
 
     fun unavailable(): Tally = copy(fetched = fetched + 1, unavailable = unavailable + 1)
 
-    fun mismatched(): Tally = copy(fetched = fetched + 1, mismatched = mismatched + 1)
+    /**
+     * 불일치 하나 — 후보는 건너뛰고 **연속 계수**만 올린다. 그 계수가 문턱에 닿는 순간 멈춤이 선다
+     * (불일치 하나로 멈추지 않는 사유는 [RequirementFetchOutcome.ResponseMismatched] 의 KDoc).
+     */
+    fun mismatched(): Tally {
+        val streak = mismatchStreak + 1
+        val counted = copy(fetched = fetched + 1, mismatched = mismatched + 1, mismatchStreak = streak)
+        return if (streak < RESPONSE_MISMATCH_HALT_STREAK) {
+            counted
+        } else {
+            counted.halted(RequirementCollectionHalt.ResponseMismatch)
+        }
+    }
 
     fun halted(halt: RequirementCollectionHalt): Tally = copy(halt = halt)
 
@@ -277,13 +315,14 @@ private data class Tally(
             }
 
             RequirementCollection.CollectionFailed -> {
-                copy(fetched = fetched + 1, unrepresentable = unrepresentable + 1)
+                copy(fetched = fetched + 1, unrepresentable = unrepresentable + 1, mismatchStreak = 0)
             }
 
             is RequirementCollection.Collected -> {
                 copy(
                     fetched = fetched + 1,
                     answered = answered + 1,
+                    mismatchStreak = 0,
                     parsedRows = parsedRows + collection.rows.count { it is RequirementRow.Parsed },
                     unparsableRows = unparsableRows + collection.rows.count { it is RequirementRow.Unparsable },
                 )

@@ -206,8 +206,14 @@ class CollectRequirementsUseCaseTest {
         }
     }
 
+    /**
+     * **주장을 뒤집었다**(수정 라운드 2 · vr r2 R2-1). 앞 판은 불일치 공고 하나에서 run 을 멈췄다 —
+     * 그러면 마감 창(≤30일) 동안 **매 run 이 같은 공고에서 다시 멈춰** 뒤 후보가 영원히 0 이고,
+     * 종료 코드가 2 라 경보도 울지 않는다(verifier 탐침: 3 run · 호출 A×3 · B 0). 독이 든 후보
+     * 하나가 갈래 전체를 조용히 세우는 것이 그 공고를 건너뛰는 것보다 비싸다.
+     */
     @Test
-    fun `응답이 다른 공고의 것이면 적지 않고 멈춘다`() {
+    fun `응답이 다른 공고의 것이면 그 후보만 건너뛰고 다음으로 간다`() {
         val store = InMemoryRequirementStore()
         val source =
             ScriptedRequirementSource(mapOf(notice(1) to RequirementFetchOutcome.ResponseMismatched))
@@ -215,10 +221,55 @@ class CollectRequirementsUseCaseTest {
         val report =
             runOf(pages = listOf(listOf(candidate(1), candidate(2))), source = source, store = store)
 
-        store.saved shouldBe emptyMap()
-        source.calls shouldBe listOf(notice(1))
+        source.calls shouldBe listOf(notice(1), notice(2))
+        store.saved.keys shouldBe setOf(notice(2))
         report.mismatched shouldBe 1
+        report.noticesAnswered shouldBe 1
+        report.halted shouldBe null
+    }
+
+    /**
+     * 갈래를 세우는 것은 **출처 수준** 신호뿐이다(쿼터·거절·절단). 불일치는 공고 수준이지만, 연속으로
+     * 쌓이면 그것이 **오퍼레이션이 요청 키를 무시한다**는 출처 수준 사실이 된다 — 그때는 멈추고
+     * **경보가 울어야 한다**(종료 2 는 `SuccessExitStatus` 안이라 울지 않는다).
+     */
+    @Test
+    fun `연속 불일치가 문턱에 닿으면 멈춘다`() {
+        val source =
+            ScriptedRequirementSource(
+                (1..RESPONSE_MISMATCH_HALT_STREAK + 1).associate {
+                    notice(it) to RequirementFetchOutcome.ResponseMismatched
+                },
+            )
+
+        val report =
+            runOf(
+                pages = listOf((1..RESPONSE_MISMATCH_HALT_STREAK + 1).map { candidate(it) }),
+                source = source,
+            )
+
+        source.calls shouldBe (1..RESPONSE_MISMATCH_HALT_STREAK).map { notice(it) }
+        report.mismatched shouldBe RESPONSE_MISMATCH_HALT_STREAK
         report.halted shouldBe RequirementCollectionHalt.ResponseMismatch
+    }
+
+    /**
+     * **답한 응답 하나가 연속 계수를 지운다** — 그 응답이 요청한 키로 왔다는 것이 곧 「오퍼레이션은
+     * 키를 지킨다」의 증거다. 지우지 않으면 긴 run 에서 흩어진 불일치가 합쳐져 멀쩡한 갈래를 멈춘다.
+     */
+    @Test
+    fun `답한 응답이 연속 계수를 지워 흩어진 불일치는 멈추지 않는다`() {
+        val mismatchedNotices = listOf(1, 3, 5)
+        val source =
+            ScriptedRequirementSource(
+                mismatchedNotices.associate { notice(it) to RequirementFetchOutcome.ResponseMismatched },
+            )
+
+        val report = runOf(pages = listOf((1..6).map { candidate(it) }), source = source)
+
+        source.calls shouldBe (1..6).map { notice(it) }
+        report.mismatched shouldBe mismatchedNotices.size
+        report.halted shouldBe null
     }
 
     @Test

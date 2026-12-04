@@ -4072,6 +4072,21 @@ _expect_text '다음 run 이 집는다' "요건수집 — 미완의 뜻을 문�
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
+# **불일치가 잇따라 멈춘 run 은 1 이다**(vr r2 R2-1) — 2 는 `SuccessExitStatus=2 4` 안이라 경보가
+# 울지 않는다. 그 run 은 후보를 **걸었으므로** 마침 줄이 있고, FAILED 갈래도 계수를 내야 판독이 선다.
+_rq_reset
+RQ_FINISH_MISMATCH="${RQ_FINISH/mismatched=0 halted=NONE/mismatched=3 halted=RESPONSE_MISMATCH}"
+RQ_FINISH_MISMATCH="${RQ_FINISH_MISMATCH/exit=0/exit=1}"
+if [ "$RQ_FINISH_MISMATCH" = "$RQ_FINISH" ]; then
+  _bad "요건수집 — 불일치 마침 줄 표본을 만들지 못했다(치환이 0 회 — 줄의 꼴이 바뀌었다)"
+fi
+SHIM_RUN_RC=1 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH_MISMATCH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 1 "요건수집 — 불일치가 잇따라 멈춘 run 은 1 이다(경보가 운다)"
+_expect_text "${RQ_COUNT_ANCHOR}.*halted=RESPONSE_MISMATCH" "요건수집 — FAILED 갈래도 계수를 낸다(그 멈춤은 후보를 걸었다)"
+_expect_text 'halted=RESPONSE_MISMATCH · 오퍼레이션이 요청 키를 무시한다' "요건수집 — 1 의 두 사유를 문면이 가른다"
+unset SHIM_RUN_STDOUT RQ_FINISH_MISMATCH
+export SHIM_RUN_STDOUT=""
+
 # ── ④ 종료 코드 — 러너 다섯과 래퍼 둘이 겹치지 않게 옮겼다 ──────────────────
 for _rc_pair in "0 0" "1 1" "2 2" "3 5" "4 6" "5 7" "125 7" "127 7" "137 7" "143 7" "255 7"; do
   _rc_in="${_rc_pair%% *}" _rc_want="${_rc_pair##* }"

@@ -164,16 +164,17 @@ _report_counts() {
     echo "requirement-collection: unparsableRows 의 비를 **읽는다**(runbook §19.6) — 높으면 다음 run 을 걸지 않고 멈춘다"
     # **대량 실패가 쌓이는 칸이 둘이다**(cr r1 low). 두 요건 칸이 한 행에 함께 오거나 같은 순번이 두
     # 그룹에 오면 그 공고는 `unrepresentable` 로 서고, 응답이 다른 공고의 것이면 `mismatched` 로
-    # 서며 **그 자리에서 멈춘다**. 둘 다 재실행으로 풀리지 않으므로(그 공고는 다시 후보가 되지
-    # 않거나 같은 응답을 받는다) 비율 판독은 이 셋을 함께 본다.
-    echo "requirement-collection: unrepresentable·mismatched 도 같은 줄에서 읽는다(runbook §19.6) — 0 이 아니면 켜 둔 채로 두지 않는다"
+    # 선다. `unrepresentable` 은 재실행이 같은 응답을 받으므로 영구이고, `mismatched` 는 **그 공고만
+    # 건너뛴 채** 다음 run 의 후보로 남아 매 run 호출 하나를 태운다(vr r2 R2-1 — 앞 판은 그 하나에서
+    # 갈래를 세웠다). 잇따르면 러너가 멈추고 1 로 나 경보가 운다.
+    echo "requirement-collection: unrepresentable·mismatched 도 같은 줄에서 읽는다(runbook §19.6) — unrepresentable 은 0 이 아니면 보고하고, mismatched 는 그 공고를 §19.2 로 확인한다"
   else
     echo "requirement-collection: 마침 줄을 찾지 못했다 — 러너가 기동 전에 죽었거나 줄의 꼴이 바뀌었다(runbook §19.6)" >&2
   fi
 }
 
 _report_failed() {
-  echo "requirement-collection: 러너가 FAILED(1)로 끝났다 — 예외이거나 기동 거부다(설정 미설정 · 상한 값 · 쪽 크기 · 실행 상태 디렉터리 부재). runbook §19.6 이 사유를 가른다" >&2
+  echo "requirement-collection: 러너가 FAILED(1)로 끝났다 — **마침 줄이 있으면 응답 불일치가 잇따라 멈춘 run**(halted=RESPONSE_MISMATCH · 오퍼레이션이 요청 키를 무시한다 → runbook §19.2 의 사전 확인)이고, 없으면 예외이거나 기동 거부다(설정 미설정 · 상한 값 · 쪽 크기 · 실행 상태 디렉터리 부재). runbook §19.6 이 사유를 가른다" >&2
 }
 
 _report_incomplete() {
@@ -215,7 +216,7 @@ set -e
 
 case "$rc" in
   0) _report_counts ;;
-  1) _report_failed; exit "$rc" ;;
+  1) _report_counts; _report_failed; exit "$rc" ;;
   2) _report_counts; _report_incomplete; exit "$rc" ;;
   3) _report_already_running; exit 5 ;;
   4) _report_unlockable; exit 6 ;;

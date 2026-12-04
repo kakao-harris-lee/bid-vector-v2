@@ -89,13 +89,23 @@ private fun haltToken(halt: RequirementCollectionHalt?): String =
  * run 을 0 으로 내면 runbook 의 「0 = 다음 조각」이 운영자를 넘기고, 채우지 못한 공고는 사람이 다시
  * 지목하지 않으면 영영 비어 있다(형제 낙찰 갈래와 같은 논거).
  *
- * **표현 불가·응답 불일치·멈춤도 2 다**(수정 라운드 1 — Codex r1 high · vr r1 F-3). 앞 판은 그 셋을
+ * **표현 불가·불일치·멈춤도 2 다**(수정 라운드 1 — Codex r1 high · vr r1 F-3). 앞 판은 그 셋을
  * 0 으로 냈다: 「재실행이 같은 응답을 받으므로 미완이 아니다」는 **복구 가능성**의 축이고 종료 코드가
  * 말해야 하는 것은 **그 run 이 후보 전부를 끝냈는가**다. 둘을 섞으면 행을 잃은 run 과 멀쩡한 run 이
  * 운영자에게 같은 값으로 보인다. 어느 쪽인지는 마침 줄의 계수가 말한다(runbook §19.6 의 판독식).
+ *
+ * **예외 하나 — 응답 불일치 멈춤은 1 이다**(수정 라운드 2 · vr r2 R2-1). 2 는 경보를 울리지 않는
+ * 코드이고(`SuccessExitStatus=2 4`), 그 멈춤은 기다려서 풀리지 않는다.
  */
 internal fun requirementExitCodeOf(report: RequirementCollectionReport): CollectionExitCode =
-    if (report.completedEverything()) CollectionExitCode.COMPLETE else CollectionExitCode.INCOMPLETE
+    when {
+        // **응답 불일치 멈춤만 실패다**(수정 라운드 2 · vr r2 R2-1). 2 는 `SuccessExitStatus=2 4`
+        // 안이라 경보가 울지 않는데, 이 멈춤은 오퍼레이션이 요청 키를 무시한다는 뜻이라 다음 run 이
+        // 집어 주지 않는다 — 사람이 와야 풀린다. 예산·원천 거절은 그대로 미완이다(기다리면 풀린다).
+        report.halted is RequirementCollectionHalt.ResponseMismatch -> CollectionExitCode.FAILED
+        report.completedEverything() -> CollectionExitCode.COMPLETE
+        else -> CollectionExitCode.INCOMPLETE
+    }
 
 private fun RequirementCollectionReport.completedEverything(): Boolean =
     !budgetExhausted && sourceUnavailable == 0 && unrepresentable == 0 && mismatched == 0 && halted == null
