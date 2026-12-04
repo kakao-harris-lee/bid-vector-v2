@@ -25,6 +25,11 @@
 #       저장소에 있다 — `tools/image-pip-lock-check.sh` 의 세 번째 `_policy_value` 사본은 `local`
 #       선언 줄이 달라 셸 축의 짝 목록에 들어오지 않는다(`OPEN-6C-POLICY-GATE-STRUCTURAL` 의
 #       나머지 절반). Python 축도 지역 변수 이름 하나만 바꾼 사본을 놓친다.
+#       **CPD 축도 Type-2 를 놓친다 — 네 축 가운데 예외가 없다**(PR #230 cr r2 M-3).
+#       `duplicate-policy.properties` 가 식별자·리터럴 익명화를 **켜 두지만** 그 값이 PMD 의 Kotlin
+#       lexer 에 전달되지 않는다고 같은 파일이 적는다. extension 레벨 값이라 `cpdCheck` 와
+#       `cpdCheckObserved` **둘 다** 같은 미탐이고, 위 `[limits.cpd]` 가 관찰 축이다.
+#       `OPEN-CPD-GATE-RENAME-BYPASS` 가 그 자리이고 재개 조건(PMD 판 상향 + 양성 대조 재측정)을 든다.
 #   (c) `git ls-files` 기반이라 **미추적 신설 파일을 보지 못한다** — 로컬에서는 staging 뒤에 재야 한다.
 #       CI 는 커밋된 트리를 보므로 영향이 없다.
 

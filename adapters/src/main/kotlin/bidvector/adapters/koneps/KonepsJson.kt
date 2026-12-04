@@ -57,6 +57,12 @@ internal fun JsonValue?.asIntOrNull(): Int? =
 // `render()` 가 그 형태를 **스스로 만들어** 영속 payload 에 실었다. 좁히면 이미 저장된 그 행이
 // 재판독에서 조용한 빈 맵(`SnapshotRawRow.parseFields`)·되돌릴 수 없는 fail-closed
 // (`RawPayloadMasking`)·페이지 전체 구조 실패(`KonepsEnvelopeOutcome`)로 갈린다.
+//
+// **수락 집합이 앞 판과 같아지지는 않는다**(PR #230 vr r2 M-1 · cr r2 OQ-2). 이 플래그가 듣는 자리는
+// 문자열·키 **안**이다. 토큰 **사이**의 비 JSON 공백(수직 탭 · 폼 피드 · U+001C–U+001F · 줄바꿈 없는
+// 빈칸 · 전각 빈칸)은 앞 판 `Char.isWhitespace()` 가 받았고 이 판은 거부한다. 저장된 payload 는 앞 판
+// `render()` 가 그 공백을 내지 않았으므로 닿지 않고 **남는 노출은 응답 본문 경로 하나**다 — 그 경로의
+// 실제 입력은 아직 재지 못했다(그 라운드에 운영 DB·망 조회가 금지였다).
 private val JSON_FACTORY =
     JsonFactory
         .builder()
