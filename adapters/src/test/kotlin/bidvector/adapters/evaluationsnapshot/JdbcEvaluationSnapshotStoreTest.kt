@@ -6,8 +6,10 @@ import bidvector.workflow.evaluation.SnapshotMlAxes
 import bidvector.workflow.evaluation.SnapshotMlState
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldNotBeIn
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.postgresql.util.PSQLException
 import java.sql.SQLException
 import java.time.Instant
 
@@ -31,6 +33,16 @@ import java.time.Instant
  * 표 비우기는 기반 하네스가 `account` 를 `TRUNCATE … CASCADE` 할 때 함께 한다(이 표가 그 계정을 FK 로
  * 참조한다) — 기반 클래스의 목록을 건드리지 않는다.
  */
+/**
+ * **꼴 제약 둘** — 상태에 따라 어느 배열이 비어야 하는지를 정한다(짝 ① · ③). 원소 방어를 재는
+ * 단언은 이 둘에 걸려서는 안 된다: 그때 거부한 것은 그 열의 원소 방어가 아니라 행의 꼴이다.
+ */
+private val SHAPE_CONSTRAINTS =
+    listOf(
+        "evaluation_snapshot_reached_has_no_drop_detail",
+        "evaluation_snapshot_not_reached_has_no_verdict_reason",
+    )
+
 class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
     @Test
     fun `nullable 칸을 전부 채운 스냅샷이 값으로 왕복한다`() {
@@ -213,6 +225,12 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
      * 닫힌 어휘 배열 셋은 `<@ ARRAY[…]` 가 같은 둘을 이미 거부하므로(담김 술어는 NULL 원소와 어휘
      * 밖 `''` 를 둘 다 false 로 낸다) 이 단언은 일곱 열에 **같은 모양**으로 선다.
      *
+     * **거부한 제약의 이름을 단언에 넣는다**(cr r2 L-5). 앞 판은 「예외가 났다」까지만 재서, 기저
+     * 행의 **꼴 제약**이 먼저 거부하는 열에서는 그 열의 원소 방어를 지워도 초록이었다 — 실측:
+     * `failed_watch_rules` 는 REACHED 기저에서 `…_reached_has_no_drop_detail` 이 먼저 거부한다.
+     * 그래서 ① 그 열은 **NOT_REACHED 기저**에서 복제하고(그 꼴에서 자유로운 열이다) ② 거부한 제약이
+     * **꼴 제약 둘 중 하나가 아님**을 단언한다. 열의 원소 방어를 지우면 둘 중 하나가 붉어진다.
+     *
      * **공백만으로 된 원소는 닫지 않는다**: 원소마다 `btrim` 을 걸려면 부질의가 필요하고 CHECK 는
      * 부질의를 금한다. 그 자리는 소유자 연결(경계 ⓑ)만 닿는다.
      */
@@ -220,21 +238,43 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
     fun `모든 배열 열이 NULL 원소와 빈 문자열 원소를 거부한다`() {
         val account = testAccount()
         store().store(account, reachedSnapshot(correlationId = "corr-reached-base"))
+        store().store(account, notReachedSnapshot(correlationId = "corr-not-reached-base"))
         val arrayColumns = arrayColumns()
 
         withClue("배열 열이 0 이면 이 단언은 공허하다") { arrayColumns.isEmpty() shouldBe false }
         arrayColumns.forEachIndexed { index, column ->
+            val base = baseRowFor(column)
             withClue("$column — NULL 원소") {
-                shouldThrow<SQLException> { cloneReachedRow("corr-null-$index", column to "ARRAY[NULL]::text[]") }
+                rejectingConstraint(base, "corr-null-$index", column to "ARRAY[NULL]::text[]") shouldNotBeIn SHAPE_CONSTRAINTS
             }
             withClue("$column — 빈 문자열 원소") {
-                shouldThrow<SQLException> { cloneReachedRow("corr-blank-$index", column to "ARRAY['']::text[]") }
+                rejectingConstraint(base, "corr-blank-$index", column to "ARRAY['']::text[]") shouldNotBeIn SHAPE_CONSTRAINTS
             }
         }
         withClue("양성 대조 — 바꿔치우지 않은 복제는 적힌다(복제 기구가 성립한다)") {
-            cloneReachedRow("corr-array-clone-ok")
-            rowCount() shouldBe 2
+            cloneRow("corr-reached-base", "corr-array-clone-ok")
+            rowCount() shouldBe 3
         }
+    }
+
+    /**
+     * 그 열이 **자유로운** 기저 행 — 탈락 상세 배열은 REACHED 꼴에서 `'{}'` 로 묶여 있고(짝 ①)
+     * 판정 사유 배열은 NOT_REACHED 꼴에서 묶여 있다(짝 ③). 꼴 제약이 먼저 거부하면 그 열의 원소
+     * 방어는 측정되지 않는다 — 조건은 **꼴 제약의 문면**에서 읽었고, 그 둘이 바뀌면 아래
+     * `shouldNotBeIn` 이 붉어 이 선택이 낡은 것을 알린다.
+     */
+    private fun baseRowFor(column: String): String =
+        if (column == "failed_watch_rules") "corr-not-reached-base" else "corr-reached-base"
+
+    /** 복제가 **어느 제약에** 걸렸는가 — 이름이 없으면(제약 아닌 실패) 그 자리에서 드러난다. */
+    private fun rejectingConstraint(
+        base: String,
+        correlationId: String,
+        vararg overrides: Pair<String, String>,
+    ): String {
+        val failure = shouldThrow<SQLException> { cloneRow(base, correlationId, *overrides) }
+        return (failure as PSQLException).serverErrorMessage?.constraint
+            ?: throw AssertionError("제약 위반이 아닌 실패다: ${failure.message}")
     }
 
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
@@ -246,6 +286,12 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
     private fun cloneReachedRow(
         correlationId: String,
         vararg overrides: Pair<String, String>,
+    ) = cloneRow("corr-reached-base", correlationId, *overrides)
+
+    private fun cloneRow(
+        base: String,
+        correlationId: String,
+        vararg overrides: Pair<String, String>,
     ) {
         val assigned = mapOf("correlation_id" to "'$correlationId'", *overrides)
         val columns = tableColumns() - setOf("id", "created_at")
@@ -255,7 +301,7 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
                 statement.executeUpdate(
                     "INSERT INTO evaluation_snapshot (${columns.joinToString()}) " +
                         "SELECT ${projection.joinToString()} FROM evaluation_snapshot " +
-                        "WHERE correlation_id = 'corr-reached-base'",
+                        "WHERE correlation_id = '$base'",
                 )
             }
         }
