@@ -16,6 +16,13 @@ info:
     구현은 매핑된 모든 경로에서 미선언 메서드에 405 `ErrorBody` 를, 받아들일 수 없는 `Accept`
     에 본문 없는 406 을 낸다 — `ProductionHttpSurfaceTest` 가 출하 조립의 등록된 매핑 전수로
     두 축을 함께 잰다.
+
+    **금액 칸의 `maximum`(1 천조)은 요청을 묶는 벽이고, 응답으로 나오는 과거 행을 보증하지
+    않는다**(M17/17D · D-17D-29). 그 상한이 생긴 뒤의 쓰기만 그 벽을 지난다 — 표의 열은 `NUMERIC`
+    이고 그 CHECK 상한은 2^63−1 이라, 상한보다 큰 값이 이미 적힌 행이 있을 수 있고 그 행을 읽는
+    응답은 상한을 넘는 수를 그대로 싣는다. 소비자는 그 가능성을 다뤄야 한다 — 출하 web 은 안전
+    정수 밖이면 수를 그리지 않고(「표시할 수 없는 금액」) 상한을 넘으면 「그대로 보내면 서버가
+    막는다」를 미리 말한다.
 servers:
   - url: /
 # 기본 인증 요구 — **읽기 operation 의 기본값**이다. 상태를 바꾸는 operation 은 이 기본을 쓰지
@@ -4766,6 +4773,10 @@ components:
           type: integer
           format: int64
           maximum: 1000000000000000
+          description: >-
+            적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서
+            머리말의 금액 규칙).
+
         amountCurrency:
           type: string
           enum:
@@ -4815,6 +4826,10 @@ components:
           type: integer
           format: int64
           maximum: 1000000000000000
+          description: >-
+            적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서
+            머리말의 금액 규칙).
+
         amountCurrency:
           type: string
           enum:

@@ -1687,7 +1687,10 @@ export interface components {
             }[];
         };
         BidDraftView: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서 머리말의 금액 규칙).
+             */
             amountWon: number;
             /** @enum {string} */
             amountCurrency: "KRW";
@@ -1711,7 +1714,10 @@ export interface components {
             snapshotTakenAt: string;
         };
         BidRecordView: {
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description 적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서 머리말의 금액 규칙).
+             */
             amountWon: number;
             /** @enum {string} */
             amountCurrency: "KRW";
