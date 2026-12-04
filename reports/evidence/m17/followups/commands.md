@@ -15,8 +15,14 @@
 | 6 | `bash -n tools/prod-guards-check.sh` | **0** | — |
 
 1 은 전경으로 시작했고 하네스가 600 초 상한에서 배경으로 옮겼다 — 같은 프로세스가 끝까지 돌아 위 끝줄과
-종료 코드를 남겼다. 2·3 은 전경이다. 호스트 점검(다른 Gradle · `free -m` · RSS 상위)은 1 과 2 앞에서 각각
-별도 호출로 먼저 쟀다.
+종료 코드를 남겼다. 2·3 은 전경이다. 호스트 점검(다른 Gradle · `free -m` · RSS 상위)은 무거운 호출
+앞에서 각각 **별도 호출로** 먼저 쟀다.
+
+**`check` 의 actionable 수가 판마다 다르다 — 게이트가 조용해진 것이 아니다.** 「433 actionable」은
+configuration cache 를 **새로 저장한** 판의 수이고 **재사용한** 판은 424 를 적는다(설정 시점에 풀리는
+task 가 그 계수에 들지 않는다). 재사용 판에서도 `:check`·모듈별 `:check`·게이트 계열 고유 **269** 개가
+로그에 있고, `reports/evidence` 를 읽는 `:leakPatternGate` 는 `--rerun` 으로 **실제 실행**까지 확인했다
+(`UP-TO-DATE` 가 아니다).
 
 ## 거동 변경 0 — 기계 확인
 
@@ -28,6 +34,27 @@
   그대로다(둘째 처방인 「전송 직전으로 옮긴다」는 거동이라 받지 않았다 — `disposition.md` 2 절).
 - 나머지 변경은 문서(`milestone-17.md` · runbook · capability-map · 정책 팩 census)와 설정 파일의
   **주석**, 그리고 앞 slice 의 evidence 두 건이다.
+
+## 크기 게이트 — 두 수를 명령으로 적는다
+
+손으로 옮기지 않는다(vr r1 M-2 · cr r1 F-1). 마지막 산출물 커밋에서 이 넷을 돌려 읽는다.
+
+```
+# evidence (이 slice 가 만든 넷)
+wc -c -l reports/evidence/m17/followups/*.md | tail -1
+# 산출물 추가 바이트 (evidence 디렉터리 제외)
+git diff <base>..HEAD -- . ':(exclude)reports/evidence/m17/followups/' \
+  | grep '^+' | grep -v '^+++ ' | sed 's/^+//' | wc -c
+# 추가·삭제 줄 — 산출물 쪽과 evidence 쪽
+git diff --numstat <base>..HEAD -- . ':(exclude)reports/evidence/m17/followups/' \
+  | awk '{a+=$1;d+=$2} END {print a" 추가 / "d" 삭제"}'
+git diff --numstat <base>..HEAD -- reports/evidence/m17/followups/ | awk '{a+=$1} END {print a}'
+```
+
+**판정은 바이트에서 서고 줄에서 선다** — 어느 쪽인지는 `disposition.md` 「크기 게이트」 절이 사유와
+함께 적는다. 두 기준이 반대 답을 내는 까닭은 산출물 쪽 추가분이 capability-map 의 **한 줄이 긴** 표
+행들이라는 데 있다. 그래서 이 slice 는 **수를 적는 대신 두 기준을 모두 내보이고** 어느 쪽이 넘는지를
+밝힌다.
 
 ## clean-tree 게이트
 

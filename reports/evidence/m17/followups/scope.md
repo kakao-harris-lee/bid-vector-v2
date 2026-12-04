@@ -19,6 +19,7 @@ in_scope:
   - adapters/src/test/kotlin/bidvector/adapters/evaluation/NoticeWatchSubjectPortTest.kt
   - reports/evidence/m17/17b/rollback.md
   - reports/evidence/m17/17g/commands.md
+  - reports/evidence/m6/6e2b/checklist.md   # 수정 라운드 1 에서 들어왔다 — #230 cr-shell r1 M-7
   - reports/evidence/m17/followups/
 out_of_scope:
   - docker/web.Dockerfile · docker/proxy.Dockerfile · config/quality/vuln-allowlist.properties ·
