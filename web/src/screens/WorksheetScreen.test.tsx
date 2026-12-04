@@ -432,8 +432,9 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
     expect(await screen.findByTestId('qualification')).not.toBeNull();
     expect(await screen.findByTestId('grounds-restored')).not.toBeNull();
-    // 쓰는 걸음은 서지 않는다 — 건이 없으면 담을 자리가 없다.
-    expect(screen.queryByTestId('bid-amount-won')).toBeNull();
+    // 쓰는 걸음은 서지 않는다 — 건이 없으면 담을 자리가 없다. 표지는 **실재하는** 입력칸이다
+    // (없는 testId 로 적으면 쓰기 표면이 서 있어도 통과하는 공허한 단언이 된다).
+    expect(screen.queryByTestId('record-amount'), '건 없이 쓰기 입력이 섰다').toBeNull();
   });
 
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
