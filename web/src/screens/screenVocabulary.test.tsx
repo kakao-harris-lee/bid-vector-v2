@@ -91,6 +91,9 @@ const COMMAND_VALUES = Object.keys(BID_COMMAND_DISPLAY) as readonly BidCommandTo
  * 것**이 목적이다.
  */
 
+/** 읽기 얼굴의 재시도 — 이 harness 는 누르지 않는다(문면만 잰다). */
+const noopRetry = (): void => undefined;
+
 /**
  * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
  * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
@@ -369,8 +372,17 @@ function renderCards() {
         번호·메모까지)과 **기록 없이 초안만** 있는 모양(그 둘이 부재 사유를 그리는 자리다). 한
         모양만 그리면 다른 모양의 글자가 미측정으로 남는다.
       */}
-      <SavedBidView draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')} record={savedRecordRow(1_050_000_000)} />
-      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={null} />
+      <SavedBidView
+        draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')}
+        record={{ kind: 'present', row: savedRecordRow(1_050_000_000) }}
+      />
+      {/* **네 상태가 모두 그려진다**(codex r2 R5·R6) — 한 상태만 그리면 나머지 문장이 미측정이다. */}
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'absent' }} />
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'reading' }} />
+      <SavedBidView
+        draft={savedDraftRow(980_000_000, 'EXCLUSIVE')}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가

@@ -715,6 +715,65 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     expect(screen.queryByTestId('draft-amount-not-readable')).toBeNull();
   });
 
+  /**
+   * **읽기 전용 얼굴에서도 「없다」와 「못 읽었다」가 다르다**(codex r2 R5). 종단 건에서는 다음
+   * 전이가 없어 폼도 폼 곁의 실패 얼굴도 서지 않는다 — 앞 판은 그 자리에서 기록 조회 500 을
+   * `null` 로 접어 **「제출 기록은 없습니다」라고 단정**했고, 되돌릴 길도 없었다.
+   */
+  it('종단 건에서 기록 조회가 실패하면 부재를 단정하지 않고 다시 읽을 수 있다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(980_000_000));
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    expect(note.textContent).toContain('불러오지 못했습니다');
+    expect(note.textContent, '못 읽은 것을 없다고 단정했다').not.toContain('제출 기록은 없습니다');
+
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(before);
+    });
+  });
+
+  /** 음성 대조 — **404 에서는** 부재를 말한다(위 가름이 「영원히 모른다」가 되지 않는다). */
+  it('종단 건에서 기록이 없으면 그 부재를 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(980_000_000));
+    renderScreen();
+
+    expect((await screen.findByTestId('saved-record-note')).textContent).toContain('제출 기록은 없습니다');
+  });
+
+  /**
+   * **쓰기 전의 404 를 쓰기 뒤의 부재로 쓰지 않는다**(codex r2 R6). 초안 POST 가 성공하면 건
+   * 목록·타임라인·초안을 다시 읽는데, 그 재조회가 끝나기 전에는 캐시에 쓰기 **전**의 `null` 이
+   * 남아 있다 — 앞 판은 그 값을 부재의 근거로 써서 「초안을 만들었습니다」와 「담아 둔 초안이
+   * 없습니다」가 **함께** 떴다. 느린 재조회를 실제로 만들어 그 창을 잰다.
+   */
+  it('초안을 만든 직후 재조회가 끝나기 전에도 부재 안내가 함께 서지 않는다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([CASE]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    // 첫 조회는 404(초안 없음), 재조회는 **끝나지 않는다** — 그 창이 이 지적의 자리다.
+    mocked.readBidDraft.mockResolvedValueOnce(null);
+    mocked.readBidDraft.mockReturnValue(new Promise<queries.BidDraftView>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    expect((await screen.findByTestId('toast')).textContent).toContain('초안');
+    await waitFor(() => {
+      expect(screen.getByTestId('worksheet-primary').textContent).toBe('제출함');
+    });
+    expect(screen.queryByTestId('draft-amount-not-readable'), '성공 안내와 부재 안내가 함께 섰다').toBeNull();
+  });
+
   it('초안도 기록도 없으면 폼이 비어 있다 — 통제군', async () => {
     renderScreen();
 

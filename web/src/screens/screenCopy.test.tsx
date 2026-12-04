@@ -126,6 +126,9 @@ const RETIRED_COPY: readonly string[] = featureNames.RETIRED_COPY;
 
 /** 한 조각에서 걸린 꼴 전수. 조각 **하나씩** 본다 — 그것이 「텍스트 노드 단위」의 구현이다. */
 
+/** 읽기 얼굴의 재시도 — 이 harness 는 누르지 않는다(문면만 잰다). */
+const noopRetry = (): void => undefined;
+
 /**
  * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
  * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
@@ -491,8 +494,17 @@ function renderAll() {
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
       />
-      <SavedBidView draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')} record={savedRecordRow(1_050_000_000)} />
-      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={null} />
+      <SavedBidView
+        draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')}
+        record={{ kind: 'present', row: savedRecordRow(1_050_000_000) }}
+      />
+      {/* **네 상태가 모두 그려진다**(codex r2 R5·R6) — 한 상태만 그리면 나머지 문장이 미측정이다. */}
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'absent' }} />
+      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'reading' }} />
+      <SavedBidView
+        draft={savedDraftRow(980_000_000, 'EXCLUSIVE')}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
       <StrategyFieldRow field="MIN_BUDGET" strategy={strategy} disabled={false} onBegin={noop} />
       <StrategyEditPanel session={editSession(strategy)} strategy={strategy} />
       {[...screenSlots, notFoundSlot].map((slot) => (

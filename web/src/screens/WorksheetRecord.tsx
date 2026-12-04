@@ -426,6 +426,46 @@ function SavedRow({
  * 추첨번호·메모는 기록에만 있는 칸이라 초안만 담긴 자리에서는 서지 않는다.
  */
 /**
+ * **담아 둔 한 행의 읽기 상태 — 네 값이다**(codex r2 R5·R6). 앞 판은 조회를 `data ?? null` 로
+ * 접어 **「없다」와 「못 읽었다」와 「읽는 중」이 한 값**이었고, 그 접음이 두 거짓을 만들었다.
+ * ① 기록 조회가 500 이거나 지연되는 동안 읽기 전용 얼굴이 「제출 기록은 없습니다」라고 단정했다
+ * (그 자리에는 재시도도 없었다 — 오류 얼굴은 다음 전이가 있을 때만 섰다). ② 초안 POST 가 성공한
+ * 뒤 재조회가 끝나기 전에는 쓰기 **전**의 404 가 그대로 부재의 근거로 쓰여, 「초안을 만들었습니다」
+ * 와 「담아 둔 초안이 없습니다」가 함께 떴다.
+ *
+ * 순서가 뜻을 정한다: 실패가 먼저, 손에 든 값이 그다음, **조회가 떠 있으면 「읽는 중」**, 남은
+ * 것만 부재다. 재시도는 `unreadable` 안에 들어 있어 **재시도 없는 실패 얼굴을 그릴 수 없다**.
+ */
+export type SavedRowState<Row> =
+  | { readonly kind: 'present'; readonly row: Row }
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'reading' }
+  | { readonly kind: 'unreadable'; readonly retry: () => void };
+
+export function savedRowStateOf<Row>(query: {
+  readonly data: Row | null | undefined;
+  readonly isFetching: boolean;
+  readonly isError: boolean;
+  readonly refetch: () => void;
+}): SavedRowState<Row> {
+  if (query.isError) {
+    return { kind: 'unreadable', retry: query.refetch };
+  }
+  if (query.data !== null && query.data !== undefined) {
+    return { kind: 'present', row: query.data };
+  }
+  return query.isFetching ? { kind: 'reading' } : { kind: 'absent' };
+}
+
+/** 읽기 얼굴의 첫 줄 — 상태마다 **다른 문장**이고, 부재는 404 에서만 말한다. */
+const SAVED_RECORD_NOTE = {
+  present: '제출로 기록한 값입니다.',
+  absent: '담아 둔 초안 값입니다 — 제출 기록은 없습니다.',
+  reading: '제출 기록을 불러오는 중입니다 — 아래는 담아 둔 초안 값입니다.',
+  unreadable: '제출 기록을 불러오지 못했습니다 — 기록이 없는지는 알 수 없습니다.',
+} as const satisfies Record<SavedRowState<unknown>['kind'], string>;
+
+/**
  * 담아 둔 값의 읽기 얼굴 — **계약의 타입을 그대로 받는다**(cr r2 L-4). 앞 판은 같은 꼴을 구조
  * 타입으로 한 벌 더 적어, 계약이 칸을 늘리거나 nullable 을 바꿀 때 이 자리가 조용히 어긋났다.
  */
@@ -434,20 +474,26 @@ export function SavedBidView({
   record,
 }: {
   readonly draft: BidDraftView | null;
-  readonly record: BidRecordView | null;
+  readonly record: SavedRowState<BidRecordView>;
 }) {
-  const shown = record ?? draft;
+  const recorded = record.kind === 'present' ? record.row : null;
+  const shown = recorded ?? draft;
   if (shown === null) {
     return null;
   }
-  const memo = record?.memo ?? null;
+  const memo = recorded?.memo ?? null;
   // **수를 그릴 수 있는가**를 한 자리에서 판단한다(codex r2 R2 ⓐ · cr r2 L-2·L-3) — 앞 판은
   // 한글 병기만 끄고 숫자는 `toLocaleString` 으로 그려, 안전 정수 밖 값에서 **틀린 수**를 냈다.
   const savedAmount = savedAmountDisplayOf(shown.amountWon, shown.amountCurrency);
   return (
     <div data-testid="saved-bid-view" className="mt-3">
-      <p className="text-xs text-ink-soft">
-        {record === null ? '담아 둔 초안 값입니다 — 제출 기록은 없습니다.' : '제출로 기록한 값입니다.'}
+      <p data-testid="saved-record-note" className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
+        {SAVED_RECORD_NOTE[record.kind]}
+        {record.kind === 'unreadable' ? (
+          <Button tone="secondary" testId="saved-record-retry" onClick={record.retry}>
+            다시 불러오기
+          </Button>
+        ) : null}
       </p>
       <dl className="mt-2 flex flex-col gap-2">
         {/*
@@ -475,13 +521,13 @@ export function SavedBidView({
         <SavedRow label={BID_FIELD_LABEL.vat} testId="saved-vat">
           {vatTreatmentDisplayOf(shown.amountVatTreatment).label}
         </SavedRow>
-        {record === null ? null : (
+        {recorded === null ? null : (
           <>
             <SavedRow label={BID_FIELD_LABEL.drawNumbers} testId="saved-draw-numbers">
-              {record.drawNumbers.length === 0 ? (
+              {recorded.drawNumbers.length === 0 ? (
                 <AbsentValue reason="notSent" className="text-sm" />
               ) : (
-                record.drawNumbers.join(', ')
+                recorded.drawNumbers.join(', ')
               )}
             </SavedRow>
             <SavedRow label={BID_FIELD_LABEL.memo} testId="saved-memo">

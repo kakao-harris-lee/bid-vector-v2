@@ -50,6 +50,7 @@ import {
   restoredBidForm,
   KonepsHandoff,
   SavedBidView,
+  savedRowStateOf,
   parseCount,
   parseDrawNumbers,
   MAX_SENDABLE_AMOUNT_WON,
@@ -369,6 +370,23 @@ export function WorksheetScreen() {
   });
 
   /**
+   * **읽기 상태를 네 값으로 든다**(codex r2 R5·R6) — 「없다」와 「못 읽었다」와 「읽는 중」을
+   * 가르는 자리가 여기 하나다. 아래 모든 부재 문장은 `absent` 에서만 선다.
+   */
+  const draftState = savedRowStateOf({
+    data: draft.data,
+    isFetching: draft.isFetching,
+    isError: draft.isError,
+    refetch: () => void draft.refetch(),
+  });
+  const recordState = savedRowStateOf({
+    data: record.data,
+    isFetching: record.isFetching,
+    isError: record.isError,
+    refetch: () => void record.refetch(),
+  });
+
+  /**
    * 쓰기 뒤 **다시 읽을 것 전부**를 무효화한다(cr r1 M-1 · codex r1 H9). 초안·기록 조회는 이
    * slice 가 더한 읽기이고, 그 답이 쓰기의 **결과**다 — 무효화하지 않으면 쓰기 전의 답(`null`)이
    * 캐시에 남아 「담아 둔 초안이 없습니다」가 방금 담은 초안을 부정한다. 창 포커스 재조회도
@@ -444,7 +462,7 @@ export function WorksheetScreen() {
    * **「담아 둔 값이 없다」와 「못 읽었다」가 다르다**(codex r1 H8). 조회가 실패하면 `data` 가
    * `undefined` 라 안내 문장은 서지 않지만(그건 옳다) 빈 폼만 남아 운영자는 그 둘을 가를 수 없다.
    */
-  const savedFormUnreadable = draft.isError || record.isError;
+  const savedFormUnreadable = draftState.kind === 'unreadable' || recordState.kind === 'unreadable';
 
   const askPrice = useMutation({
     // 선언된 값만 wire 에 닿는다 — 호출 자리에 리터럴이 없다(CR H-1 · v M-5).
@@ -878,7 +896,7 @@ export function WorksheetScreen() {
             공고 정보가 없습니다 — 보존 기간이 지나 수집본에서 지워졌습니다. 아래는 그때 담아 둔
             평가와 값입니다.
           </p>
-          <SavedBidView draft={draft.data ?? null} record={record.data ?? null} />
+          <SavedBidView draft={draft.data ?? null} record={recordState} />
         </div>
         {price === null ? null : (
           <>
@@ -1039,7 +1057,9 @@ export function WorksheetScreen() {
     (price.noticeStatus !== notice.status || (price.baseAmountWon ?? null) !== (notice.baseAmountWon ?? null));
   const groundsCanBeReasked =
     bidCase !== undefined && groundsAreRestored && nextActionOf(bidCase.state, false)?.kind === 'REQUEST_PRICE';
-  const draftAmountUnreadable = draft.data === null && action !== null && action.kind === 'RECORD_BID';
+  // **쓰기 전의 404 를 쓰기 뒤의 부재로 쓰지 않는다**(codex r2 R6) — 재조회가 떠 있는 동안은
+  // `reading` 이라, 「초안을 만들었습니다」와 「담아 둔 초안이 없습니다」가 함께 설 수 없다.
+  const draftAmountUnreadable = draftState.kind === 'absent' && action !== null && action.kind === 'RECORD_BID';
   const savedAmountRow = record.data ?? draft.data ?? null;
   // 상한을 **넘는가**로 센다 — 안전 정수로 세면 상한과 2^53−1 사이(그리기는 되고 보내기는 안 되는
   // 구간)가 조용히 빠진다. 그 구간이 codex r2 R2 가 든 값(`1000000000000001`)이 사는 자리다.
@@ -1304,7 +1324,7 @@ export function WorksheetScreen() {
               (3안 · 판정 · 고지)은 **읽는 표면**이라 이 가드 밖에 남는다.
             */}
             {/* **끝난 자리에서도 담긴 값은 보인다**(codex r1 H1) — 입력은 걷고 읽는 얼굴을 세운다. */}
-            {action !== null ? null : <SavedBidView draft={draft.data ?? null} record={record.data ?? null} />}
+            {action !== null ? null : <SavedBidView draft={draft.data ?? null} record={recordState} />}
             {action === null ? null : (
               <>
                 {/* v L-1 — 이 문장은 **API 상태에서만** 나온다. 앞 판은 요청 전에도 늘 떠 있어
