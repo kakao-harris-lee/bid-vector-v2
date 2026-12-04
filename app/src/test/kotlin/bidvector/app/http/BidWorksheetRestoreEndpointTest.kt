@@ -108,8 +108,11 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
                         ""","licenseVerdict":"ELIGIBLE","snapshotRecordState":"NOT_RECORDED"""",
             )
 
-        // 공고 번호만 다르다 — 그 칸을 맞춰 두면 남는 차이는 **본문이 만든 차이**뿐이다.
-        forged.replace("BP-FORGED", "BP-CLEAN") shouldBe clean
+        // 두 요청이 다른 것은 **공고 번호와 상관 ID** 둘이다(후자는 요청마다 서버가 새로 짓는다).
+        // 그 둘을 맞추면 남는 차이는 **본문이 만든 차이**뿐이다 — 하나라도 있으면 이 등식이 깨진다.
+        withoutCorrelationId(forged.replace("BP-FORGED", "BP-CLEAN")) shouldBe withoutCorrelationId(clean)
+        // 등식이 공허하지 않다 — 비교 대상이 실제로 평가 응답이다.
+        clean shouldContain "\"outcome\":\"REACHED\""
     }
 
     @Test
@@ -156,7 +159,13 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
 
         notDrafted.statusCode.value() shouldBe NOT_FOUND
         noSuchCase.statusCode.value() shouldBe NOT_FOUND
-        notDrafted.body.orEmpty() shouldBe noSuchCase.body.orEmpty()
+        // **상관 ID 는 요청마다 다르다** — 그 칸을 뺀 나머지가 같아야 「존재 여부가 새지 않는다」다.
+        // 뺀 자리를 정규식으로 두면 그 칸이 사라져도 이 단언이 조용히 지나므로, 칸이 있다는 것을
+        // 먼저 센다(두 본문 모두 자기 상관 ID 를 싣는다).
+        for (body in listOf(notDrafted, noSuchCase)) {
+            body.body.orEmpty() shouldContain "\"correlationId\""
+        }
+        withoutCorrelationId(notDrafted.body.orEmpty()) shouldBe withoutCorrelationId(noSuchCase.body.orEmpty())
     }
 
     @Test
@@ -231,6 +240,8 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         round: String = "000",
     ): String = "${AccountScopedRoutes.BID_PRICE_REQUESTS}?noticeNumber=$noticeNumber&noticeRound=$round"
 
+    private fun withoutCorrelationId(body: String): String = body.replace(CORRELATION_ID, "")
+
     /** 적재 결과 군을 **정규식으로** 떼어 낸다 — 칸 이름을 열거하지 않으므로 새 칸이 그대로 남는다. */
     private fun withoutSnapshotFields(body: String): String = body.replace(SNAPSHOT_FIELDS, "")
 
@@ -241,5 +252,6 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         val CASE_ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
         val SUGGESTED = Regex("\"suggestedActiveBids\"\\s*:\\s*(\\d+)")
         val SNAPSHOT_FIELDS = Regex(",?\"snapshot(RecordState|NotRecordedReason)\":(\"[A-Z_]+\"|null)")
+        val CORRELATION_ID = Regex(",?\"correlationId\":\"[^\"]*\"")
     }
 }
