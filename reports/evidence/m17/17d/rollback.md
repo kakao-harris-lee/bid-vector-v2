@@ -1,0 +1,91 @@
+# M17 / 17D rollback
+
+착수 base **`a0b4e5005`** · **복원 원천 `a0b4e5005`** · 실측 HEAD는 §3.
+
+**원천이 base 와 같은 이유**: 이 브랜치는 main 을 **한 번도 합치지 않았다**(실측:
+`git rev-list --merges a0b4e5005..HEAD` 빈 출력). 머지 전 되돌림이므로 움직이는 `origin/main` 이
+아니라 착수 base 의 고정 SHA 가 원천이다. 머지 **뒤** 되돌림은 PR revert 다.
+
+되돌릴 마이그레이션은 **하나** — `V32__evaluation_snapshot.sql`. 17E 가 V33 을 쓴다는 전제가
+계약에 있으므로(D-17D-16) 이 번호를 비우는 되돌림은 뒤 slice 의 번호를 당기지 않는다.
+
+evidence 커밋은 언제나 실측 뒤에 오므로 「실측 HEAD == 판정 SHA」가 아니다 — 대조해야 하는 것은
+**그 사이에 되돌림 대상이 움직였는가**이고, 그 확인 명령은 §4 다.
+
+## 1. 되돌리는 법 — 미적용 DB(머지 전 · CI)
+
+range revert 가 아니라 **in_scope 경로 한정 복원**이고 목록은 **기계가 낸다**.
+
+```
+BASE=a0b4e5005                                 # 착수 base = 복원 원천(이 브랜치에 main 병합 0)
+EXCL=':(exclude)reports/evidence/m17/17d'      # 자기 자신은 되돌릴 수 없다
+
+# 목록은 **두 트리의 차이**다 — 이력이 아니다(CLAUDE.md 「기계 산출」).
+changes() { git diff --name-status "$BASE..HEAD" -- . "$EXCL"; }
+mapfile -t RESTORE < <(changes | awk '$1=="M"||$1=="D"{print $2}')  # 원천에 있다 → 복원
+mapfile -t DELETE  < <(changes | awk '$1=="A"{print $2}')           # 원천에 없다 → 지운다
+
+# M/D/A 밖의 상태(R·C 등)가 한 줄이라도 나오면 멈춘다 — 이 절차가 다루는 모양이 아니다.
+changes | awk '$1!="M"&&$1!="D"&&$1!="A"' | command grep -q . && exit 3
+
+git restore --source=$BASE --staged --worktree -- "${RESTORE[@]}"
+git rm -q -f -- "${DELETE[@]}"
+```
+
+`git rm -f` 인 이유는 색인까지 지워야 복원 뒤 색인이 원천과 같아지기 때문이다.
+
+`DELETE` 가운데 **하나가 V 파일**(`V32__evaluation_snapshot.sql`)이다. 미적용 DB 에서는 그 파일이
+사라지는 것이 되돌림의 전부다 — Flyway 이력에 없으므로 흔적이 0 이고 체크섬 충돌도 없다.
+
+**`web/` 생성 타입은 복원 목록에 든다**(`web/src/api/generated/operator-api.ts`). 그 파일은
+`openapi/bidvector-operator-api.yaml` 에서 생성되고 둘 다 같은 목록에 있으므로, 복원 뒤
+`npm run api:types:check`(바이트 등식)가 그대로 선다 — 한쪽만 되돌리면 그 게이트가 붉다.
+
+## 2. 되돌리는 법 — 적용 DB(배포 뒤)
+
+Flyway community 에 undo 가 없으므로 **forward-fix** 다. 새 V 하나가 V32 를 거꾸로 밟는다.
+
+```sql
+-- 순서: 트리거 → index → 표. 트리거가 남은 채 표를 떨구면 `reject_mutation()` 은 멀쩡하다
+-- (그 함수는 V3 소유이고 다른 표들이 함께 쓴다 — **떨구지 않는다**).
+DROP TRIGGER evaluation_snapshot_no_update ON evaluation_snapshot;
+DROP INDEX evaluation_snapshot_latest_idx;
+DROP INDEX evaluation_snapshot_retention_cutoff_idx;
+DROP INDEX evaluation_snapshot_account_idx;
+DROP TABLE evaluation_snapshot;
+```
+
+**행 처분이 따로 필요 없다** — 이 축이 더한 것은 표 하나뿐이고 표를 떨구면 행도 함께 간다. 제약
+20 여 개와 GRANT 도 표에 딸린 것이라 함께 사라진다(`REVOKE TRUNCATE … FROM PUBLIC` 도 표와 함께).
+
+**`bid_record` 의 메모 칸은 이 축이 더한 것이 아니다**(실측 D-17D-15 — V21 이 이미 들고 있었고 이
+slice 는 읽기 표면만 더했다). 그래서 되돌림이 그 열을 건드리지 않는다.
+
+**이 갈래는 §1 의 파일 삭제와 배타다.** 적용 뒤 V 파일을 지우면 Flyway `validateOnMigrate` 가
+「applied migration not resolved locally」로 기동을 막는다 — 적용 뒤에는 새 V 뿐이다.
+
+**순서는 앱 되돌림이 먼저다.** 옛 앱은 이 표를 모르므로 표가 사라져도 멀쩡하지만, **새 앱은 표가
+없으면 평가 경로의 `INSERT` 가 `SQLException` 을 낸다**. 다만 그 경로는 **삼키지 않고 응답 사유로
+싣게** 설계했으므로(R-3 · D-17D-13) 표가 먼저 사라져도 평가 자체는 200 으로 나간다 — 되살림만
+서지 않는다. 그래도 순서를 지키는 편이 낫다: 되살림 표면 셋이 404 를 내는 구간이 생긴다.
+
+**끄는 법(되돌리지 않고)**: 되살림 표면 셋은 **읽기 전용**이라 스위치가 따로 없다. 거동을 멈추려면
+적재를 멈추는 것으로 족하고, 그것은 표의 `GRANT INSERT` 를 회수하면 된다 —
+`REVOKE INSERT ON evaluation_snapshot FROM bidvector_app`. 그 뒤 평가는 「이번 평가는 저장되지
+않았다」를 응답 사유로 싣고(D-17D-13) 되살림은 이미 적힌 것만 낸다. 마이그레이션 없이 되고,
+되돌리면 그대로 복귀한다.
+
+## 3. 실측 (버릴 clone)
+
+*(마지막 산출물 커밋에서 실측한 뒤 이 절을 채운다.)*
+
+## 4. 실측 HEAD 와 판정 SHA 사이의 이동 확인
+
+```
+git diff --name-only <실측 HEAD>..<판정 SHA> -- "${RESTORE[@]}" "${DELETE[@]}"
+git rev-list --merges <실측 HEAD>..<판정 SHA>
+```
+
+둘 다 빈 출력이면 이 절차가 판정 SHA 에서도 유효하다. 첫 명령이 한 줄이라도 내면, 그 경로가 전부
+**원천(`a0b4e5005`)에 없는 신설 파일**일 때만 유효하다 — 그 전칭식의 열거와 원천 부재 확인은
+verifier 가 한다(CLAUDE.md 2026-11-11 예외).
