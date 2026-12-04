@@ -795,6 +795,48 @@ export function WorksheetScreen() {
       </section>
     );
   }
+  /**
+   * **공고 행이 없어도 담아 둔 것은 남아 있다**(codex r1 H5).
+   *
+   * 실측 둘이 이 자리를 보증한다. ① `bid_case` 는 공고 키를 **사본**으로 들고 `notice` 로 가는
+   * 외래키가 없다(V21) — 공고가 파기돼도 건은 목록에 남고 그 카드가 이 화면으로 온다.
+   * ② 보존 기간은 표마다 다른 값이 아니라 **하나**이고(365일) `bid_case` 는 파기 제외(운영자
+   * 장부)다 — 1년 넘은 건은 **모두** 이 자리를 지난다. 좁은 창이 아니다.
+   *
+   * 그런데도 앞 판은 「그 공고를 찾지 못했습니다」만 내고 멈췄다 — 서버에 남아 있는 평가와 초안을
+   * 화면이 **없는 것처럼** 말한다. 얼린 평가는 공고 사실(상태·기초금액·하한)을 **자기 안에**
+   * 들고 있으므로 공고 행 없이 그대로 선다.
+   *
+   * 공고를 쓰는 표면(머리·마감 카운트다운·나라장터 넘김·쓰기 걸음)은 **서지 않는다** — 없는
+   * 사실을 지어내거나 할 수 없는 걸음을 약속하지 않는다.
+   */
+  if (notice === undefined && bidCase !== undefined) {
+    return (
+      <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
+        <div className={`${cardClass()} flex flex-col gap-3`}>
+          <div className="flex flex-wrap items-center gap-2">
+            <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />
+            <span data-testid="worksheet-number" className="text-xs text-ink-soft">
+              공고번호 {noticeNumber} · 차수 {noticeRound}
+            </span>
+          </div>
+          <p data-testid="worksheet-notice-gone" className="text-sm text-absent-ink">
+            공고 정보가 없습니다 — 보존 기간이 지나 수집본에서 지워졌습니다. 아래는 그때 담아 둔
+            평가와 값입니다.
+          </p>
+          <SavedBidView draft={draft.data ?? null} record={record.data ?? null} />
+        </div>
+        {price === null ? null : (
+          <div className={`${cardClass()} mt-4`}>
+            <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
+              지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+            </p>
+            <WorksheetGrounds price={price} />
+          </div>
+        )}
+      </section>
+    );
+  }
   if (notice === undefined) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">

@@ -305,11 +305,51 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(await screen.findByTestId('signed-out')).not.toBeNull();
   });
 
-  it('그 공고가 수집본에 없으면 이유 있는 빈 얼굴이다', async () => {
+  /**
+   * **담아 둔 것도 없을 때**의 얼굴이다(codex r1 H5 뒤 전제를 명시했다). 앞 판은 건 목록의
+   * 기본 mock(건 하나 있음)에 기대 「공고가 없다」와 「아무것도 없다」를 같은 자리에서 쟀다 —
+   * 그 둘은 서버에 남은 것이 다르고 운영자가 할 일도 다르다.
+   */
+  it('그 공고도 담아 둔 건도 없으면 이유 있는 빈 얼굴이다', async () => {
     mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
     renderScreen();
 
     expect((await screen.findByTestId('worksheet-missing')).textContent).toContain('찾지 못했습니다');
+    expect(screen.queryByTestId('worksheet-notice-gone')).toBeNull();
+  });
+
+  /**
+   * **공고가 파기돼도 담아 둔 것은 남아 있다**(codex r1 H5). 실측 둘이 그 자리를 보증한다:
+   * ① `bid_case` 는 공고 키를 **사본**으로 들고 `notice` 로 가는 외래키가 없다(V21) — 공고 행이
+   * 파기돼도 건은 목록에 남고 그 카드가 이 화면으로 온다. ② 보존 기간은 표마다 다른 값이 아니라
+   * **하나**이고(`RETENTION_POLICY` 365일) `bid_case` 는 파기 제외(운영자 장부)다 — 1년 넘은 건은
+   * **모두** 이 자리를 지난다.
+   *
+   * 앞 판은 그때 「그 공고를 찾지 못했습니다」만 내고 멈췄다 — 서버에 남아 있는 평가와 초안을
+   * 화면이 **없는 것처럼** 말한다. 얼린 평가는 공고 사실을 자기 안에 들고 있어(응답 셋) 공고 행이
+   * 없어도 그대로 선다.
+   */
+  it('공고가 파기된 뒤에도 담아 둔 평가와 값이 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.readBidDraft.mockResolvedValue({
+      amountWon: 980_000_000,
+      amountCurrency: 'KRW',
+      amountVatTreatment: 'INCLUSIVE',
+      amountOrigin: 'OPERATOR_ENTERED',
+      chosenOptionRef: null,
+      presentedAt: '2026-12-01T00:00:00Z',
+      snapshotNoticeRevision: 1,
+      snapshotTakenAt: '2026-12-01T00:00:00Z',
+    });
+    renderScreen();
+
+    const face = await screen.findByTestId('worksheet-notice-gone');
+    expect(face.textContent).toContain('공고 정보가 없습니다');
+    expect(screen.queryByTestId('worksheet-missing'), '남아 있는 것을 없다고 말했다').toBeNull();
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect((await screen.findByTestId('saved-bid-view')).textContent).toContain('980,000,000원');
   });
 
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
@@ -1946,8 +1986,10 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
   });
 
   /** 빈 얼굴이 **다음 걸음**을 든다(계약 받는 항목 7 — 오늘 그 자리를 넘기는 호출부가 0 이다). */
+  /** 담아 둔 건도 없을 때의 얼굴이다 — 건이 남아 있으면 그 자리는 「공고 정보 없음」이다(H5). */
   it('공고를 찾지 못한 빈 얼굴에 다음 걸음이 있다', async () => {
     mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
     renderScreen();
 
     const face = await screen.findByTestId('worksheet-missing');
