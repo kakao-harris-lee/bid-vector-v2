@@ -252,8 +252,13 @@ CREATE TABLE evaluation_snapshot (
     CONSTRAINT evaluation_snapshot_outcome_pair CHECK (
         (outcome = 'REACHED') = (verdict IS NOT NULL)
     ),
+    -- 등식을 **칸마다** 세운다(codex r1 H10). `AND` 를 등식의 한쪽에 두면 둘 가운데 **하나만**
+    -- 있는 행이 `REACHED` 로 지나간다: `(참) = (참 AND 거짓)` 이 거짓이 아니라, 왼쪽이 거짓인
+    -- `REACHED` 행에서 오른쪽도 거짓이 되어 **모순된 행이 받아들여진다**(단계만·사유만 남은 행).
+    -- 그 행은 복원 응답에서 「이르렀는데 탈락 단계가 있다」로 나온다.
     CONSTRAINT evaluation_snapshot_drop_pair CHECK (
-        (outcome = 'NOT_REACHED') = (drop_stage IS NOT NULL AND drop_reason IS NOT NULL)
+        (outcome = 'NOT_REACHED') = (drop_stage IS NOT NULL)
+        AND (outcome = 'NOT_REACHED') = (drop_reason IS NOT NULL)
     ),
 
     -- 짝 ② 이르른 평가에는 탈락 상세가 **전부** 없다. ① 이 단계·사유를 묶고 ② 가 나머지를 닫는다.

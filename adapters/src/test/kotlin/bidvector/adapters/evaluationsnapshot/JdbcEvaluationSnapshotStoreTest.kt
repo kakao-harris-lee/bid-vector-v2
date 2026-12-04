@@ -14,7 +14,7 @@ import java.time.Instant
 /**
  * 얼린 평가의 저장소(M17/17D ①) — V32 의 표와 어댑터 매핑이 **서로를 잡는지**를 재는 자리다.
  *
- * 축 여섯.
+ * 축 일곱.
  *  ① **왕복 등식** — 적은 스냅샷과 읽어 낸 스냅샷이 같은 값이다. nullable 칸을 전부 채운 극과 전혀
  *    채우지 않은 극 둘로 잰다(빈 행만으로는 바인더가 한 칸을 빼먹어도 양쪽이 `null` 이라 초록이다).
  *  ② **마지막을 읽는다** — 같은 공고를 여러 번 평가하면 평가 시각이 가장 늦은 행이다.
@@ -25,6 +25,7 @@ import java.time.Instant
  *    트리거가 둘째 겹).
  *  ⑥ **적재 시각을 앱이 지정할 수 없다** — INSERT 권한이 열 단위이고 `created_at` 과 `id` 가 그 집합
  *    밖이다. 지정할 수 있으면 먼 미래로 적어 보존 cutoff 를 영영 지나지 않는 행을 만들 수 있다.
+ *  ⑦ **모순 행 거부** — 「이르렀는데 탈락 단계가 있다」를 표가 받지 않는다(한쪽만 있어도).
  *
  * 표 비우기는 기반 하네스가 `account` 를 `TRUNCATE … CASCADE` 할 때 함께 한다(이 표가 그 계정을 FK 로
  * 참조한다) — 기반 클래스의 목록을 건드리지 않는다.
@@ -171,7 +172,75 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
         withClue("거부된 행이 남지 않는다") { rowCount() shouldBe before }
     }
 
+    /**
+     * **표가 모순 행을 거부하는가**(codex r1 H10). 어댑터는 이런 행을 지을 수 없다 — 투영이
+     * `NotReached` 에서만 단계·사유를 낸다. 그래서 이 자리는 **표 자신의 보증**을 잰다: 추가 전용
+     * 장부의 바닥이라 어댑터를 지나지 않는 쓰기(운영 SQL · 뒤 slice 의 다른 경로)도 그 보증 안에
+     * 있어야 한다.
+     *
+     * 행은 손으로 적지 않고 **적법한 행을 복제하며 두 칸만 바꿔치운다** — 열이 늘 때(이 라운드가
+     * 둘 더한다) 손으로 적은 목록이 먼저 썩는다. 복제 기구 자신이 성립하는지는 마지막 양성
+     * 대조가 잰다(그것 없이는 두 `shouldThrow` 가 **공허하게** 통과한다 — SQL 이 깨져도 예외다).
+     */
+    @Test
+    fun `이르른 평가에 탈락 단계나 사유가 한쪽만 있어도 표가 거부한다`() {
+        val account = testAccount()
+        store().store(account, reachedSnapshot(correlationId = "corr-reached-base"))
+
+        withClue("단계만 있는 행") {
+            shouldThrow<SQLException> {
+                cloneReachedRow("corr-stage-only", "drop_stage" to "'WATCH_GATE'")
+            }
+        }
+        withClue("사유만 있는 행") {
+            shouldThrow<SQLException> {
+                cloneReachedRow("corr-reason-only", "drop_reason" to "'WATCH_GATE_REJECTED'")
+            }
+        }
+        withClue("양성 대조 — 바꿔치우지 않은 복제는 적힌다(복제 기구가 성립한다)") {
+            cloneReachedRow("corr-clone-ok")
+            rowCount() shouldBe 2
+        }
+    }
+
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
+
+    /**
+     * 적법한 REACHED 행 하나를 복제한다. `id`·`created_at` 은 표가 짓는 칸이라 투영에서 뺀다.
+     * 열 목록은 **카탈로그에서** 온다(손으로 적은 목록은 열이 늘면 조용히 낡는다).
+     */
+    private fun cloneReachedRow(
+        correlationId: String,
+        vararg overrides: Pair<String, String>,
+    ) {
+        val assigned = mapOf("correlation_id" to "'$correlationId'", *overrides)
+        val columns = tableColumns() - setOf("id", "created_at")
+        val projection = columns.map { assigned[it] ?: it }
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeUpdate(
+                    "INSERT INTO evaluation_snapshot (${columns.joinToString()}) " +
+                        "SELECT ${projection.joinToString()} FROM evaluation_snapshot " +
+                        "WHERE correlation_id = 'corr-reached-base'",
+                )
+            }
+        }
+    }
+
+    private fun tableColumns(): List<String> =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement
+                    .executeQuery(
+                        "SELECT column_name FROM information_schema.columns " +
+                            "WHERE table_name = 'evaluation_snapshot' ORDER BY ordinal_position",
+                    ).use { rows ->
+                        val names = mutableListOf<String>()
+                        while (rows.next()) names += rows.getString(1)
+                        names
+                    }
+            }
+        }
 
     private fun rowCount(): Int =
         dataSource().connection.use { connection ->
