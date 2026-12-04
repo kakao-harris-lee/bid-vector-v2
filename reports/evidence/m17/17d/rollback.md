@@ -45,15 +45,38 @@ git rm -q -f -- "${DELETE[@]}"
 
 Flyway community 에 undo 가 없으므로 **forward-fix** 다. 새 V 하나가 V32 를 거꾸로 밟는다.
 
+**SQL 을 손으로 적지 않는다 — V32 가 만드는 객체에서 도출한다.** 앞 판은 손으로 적었고, 그 사이
+개정이 계정 단독 index 를 걷자(cr r1 L-2) 목록에만 남아 **되돌림이 멈추는** SQL 이 되었다
+(codex r2 R4). 도출은 이것이다:
+
+```
+# 트리거 → index → 표 순서로, V32 의 CREATE 문에서 이름을 뽑는다.
+command grep -oE 'CREATE TRIGGER +\w+|CREATE( UNIQUE)? INDEX +\w+|CREATE TABLE +\w+' \
+  adapters/src/main/resources/db/migration/V32__evaluation_snapshot.sql
+```
+
+오늘 그 도출이 내는 SQL(순서: 트리거 → index → 표. 트리거가 남은 채 표를 떨구면
+`reject_mutation()` 은 멀쩡하다 — 그 함수는 V3 소유이고 다른 표들이 함께 쓴다, **떨구지 않는다**):
+
 ```sql
--- 순서: 트리거 → index → 표. 트리거가 남은 채 표를 떨구면 `reject_mutation()` 은 멀쩡하다
--- (그 함수는 V3 소유이고 다른 표들이 함께 쓴다 — **떨구지 않는다**).
 DROP TRIGGER evaluation_snapshot_no_update ON evaluation_snapshot;
 DROP INDEX evaluation_snapshot_latest_idx;
 DROP INDEX evaluation_snapshot_retention_cutoff_idx;
-DROP INDEX evaluation_snapshot_account_idx;
 DROP TABLE evaluation_snapshot;
 ```
+
+**실행으로 쟀다**(버릴 PostgreSQL 16, 마이그레이션 30 개를 **버전 수**로 정렬해 적용):
+
+| 센 것 | 결과 |
+|---|---|
+| ① V1~V31 적용 뒤 카탈로그(표·index·제약·트리거·표별 열 계수) | 429 줄 |
+| ② V32 적용 뒤 | 497 줄 (V32 가 더한 것 **68**) |
+| ③ 위 되돌림 SQL 실행 | **exit 0** |
+| ④ 되돌림 뒤 카탈로그 == ①  | `diff` **빈 출력** (바이트 동일) |
+| 음성 대조 — **앞 판의 SQL**(없는 index DROP 포함) | **exit 3** · `ERROR: index "…_account_idx" does not exist` · 그 자리에서 멈춰 **표가 남는다**(`evaluation_snapshot` 계수 1) |
+
+음성 대조가 이 결함의 증인이다 — 되돌림이 **첫 실패에서 멈추므로** 뒤의 `DROP TABLE` 에 닿지
+못한다. 도출로 바꾸면 index 목록이 V32 와 **같은 출처**가 되어 같은 어긋남이 다시 생기지 않는다.
 
 **행 처분이 따로 필요 없다** — 이 축이 더한 것은 표 하나뿐이고 표를 떨구면 행도 함께 간다. 제약
 20 여 개와 GRANT 도 표에 딸린 것이라 함께 사라진다(`REVOKE TRUNCATE … FROM PUBLIC` 도 표와 함께).
