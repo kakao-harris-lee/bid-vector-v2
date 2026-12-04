@@ -4,12 +4,12 @@
 milestone: M17
 slice: 17c-freshness-surface
 base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋
-head_sha: <리뷰 요청 시점에 기입>
+head_sha: 04f92ffcc1a319d21db5780d2438c0753322c119   # 이 slice 의 마지막 산출물 커밋
 in_scope:
   - procurement/src/main/kotlin/bidvector/procurement/        # 읽기 port — CollectionRunStore 옆
   - procurement/src/test/kotlin/bidvector/procurement/
-  - workflow/src/main/kotlin/bidvector/workflow/collection/   # 문턱 정책 데이터 · 신선도 판정 커널
-  - workflow/src/test/kotlin/bidvector/workflow/collection/
+  - workflow/src/main/kotlin/bidvector/workflow/freshness/    # 문턱 정책 데이터 · 신선도 판정 커널(갱신 ①)
+  - workflow/src/test/kotlin/bidvector/workflow/freshness/
   - adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt          # 질의 상수 한 자리
   - adapters/src/main/kotlin/bidvector/adapters/persistence/                # 그 port 의 JDBC 구현
   - adapters/src/test/kotlin/bidvector/adapters/persistence/
@@ -23,6 +23,7 @@ in_scope:
   - web/src/screens/                                          # 오늘의 공고 상단 표시
   - web/e2e/                                                  # 여정·스모크가 새 응답을 지나면
   - web/config/                                               # 새 test 파일 등재(gate-tests.txt)
+  - web/scripts/screen-vocabulary-registry.mjs                # 표시층 어휘 분류 등재(갱신 ②)
   - config/quality/                                           # architecture-policy · gate-tests 등재
   - tools/prod-guards-check.sh                                # 문턱 ↔ runbook 문면 등식 단언(D-3)
   - docs/runbook/m7-7f-production.md                          # 그 등식이 무는 문면 · 읽는 법 한 줄
@@ -144,4 +145,32 @@ rollback: reports/evidence/m17/17c/rollback.md
 
 ## 계약 갱신
 
-(리뷰 요청 시점에 기입 — 걸음 2 가 in_scope 밖 파일을 건드리면 여기에 사유와 함께 등재한다.)
+걸음 2 가 네 자리에서 착수 문면과 달라졌다. 목록 밖 경로는 **기계로 찾았다** —
+`git diff --name-only <base>..<head>` 와 in_scope 한정 목록의 `comm -23` 이 한 줄을 냈고(② 가 그것이다)
+갱신 뒤에는 빈 출력이다(`rollback.md` 「복원 목록」).
+
+**① `workflow` 경로가 `collection/` → `freshness/` 다.** 착수 계약은 문턱 정책과 판정 커널을
+`bidvector.workflow.collection` 에 두었는데, 그 패키지는 수집을 **실행하는** use case 들의 자리다.
+HTTP 층이 읽기 커널에 닿으려면 `app.http.allowed-packages` 에 패키지를 열어야 하고, `collection` 을
+열면 `CollectNoticesUseCase` 류가 그 층의 어휘가 된다(열거로 좁히면 등재가 여덟 줄이 되고 새 타입이
+생길 때마다 늘어난다). 읽기 세 파일을 **새 패키지 하나**로 갈라 그 한 줄만 열었다.
+
+**② `web/scripts/screen-vocabulary-registry.mjs` 를 더했다.** 착수 계약은 web 쪽에 `src/**`·`e2e/`·
+`config/` 를 들었는데, 새 `src/display/*` 모듈의 내보낸 함수를 **전수 분류**하라고 요구하는 게이트의
+등록부가 `web/scripts/` 에 있다(`screen-card-coverage` 가 미분류 셋을 이름으로 냈다). 등록부를 고치지
+않으면 그 게이트가 붉으므로 분류 셋(전부 「다른 축」 — 금액 토큰·명령 토큰·시각 원문이 아니다)과
+사유를 그 파일에 적었다. 모듈의 넷째 함수는 등재하지 않았다 — 그것은 시각 씨앗을 지나 **폐포가
+설명한다**(그 차이가 분류로 드러난다).
+
+**③ 응답에서 「알림 평가 기록이 있는가」 boolean 을 뺐다**(D-7 의 「원천 부재 칸」을 한 칸으로 줄였다).
+착수 설계 스케치는 사유 칸 옆에 가용 여부 boolean 을 두었는데, 두 칸은 서로를 반박할 수 있고(참 +
+사유 있음) 그 모순을 막는 것은 생산자 쪽 규율뿐이다. 사유 칸 하나만 둔다 — **값이 있으면 부재이고
+없으면 있다**가 타입으로 선다.
+
+**④ D-5 의 「표에 없는 쌍은 `throw`」를 화면에서는 그대로 쓰지 않았다.** 표는 **판정 전수**에
+대해 타입으로 닫혀 있고(`satisfies Record<FreshnessVerdict, …>`), 거기에 없는 값은 **배포 비틀림으로만**
+온다(서버가 새 판정을 내보내고 화면이 옛 판이다). 그 자리에서 던지면 화면이 빈 페이지가 되므로 이
+저장소의 기존 관례를 따랐다 — 받은 코드를 보이고 어조를 「판정 미완」으로 둔다(`display/stateDisplay.ts`
+의 `displayOrUnknown`, 그 축은 이미 등재된 `OPEN` 이 든다). **test 가 그 분기를 잠근다**(모르는 판정 ·
+프로토타입 이름 둘). 「폴백으로 기대값을 뽑지 않는다」는 규율은 **test 쪽**이고 거기서는 지켰다 —
+단언은 표에서 뽑지 않고 문면을 축어로 적는다.
