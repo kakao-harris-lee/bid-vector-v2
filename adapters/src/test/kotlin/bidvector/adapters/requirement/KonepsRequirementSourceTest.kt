@@ -4,6 +4,7 @@ import bidvector.procurement.CollectionAccounting
 import bidvector.procurement.CollectionDropReason
 import bidvector.procurement.DocumentSourcePort
 import bidvector.procurement.IndustryRestrictionAxis
+import bidvector.procurement.PageCursor
 import bidvector.procurement.QualificationFetchDecision
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceBatch
@@ -79,6 +80,20 @@ class KonepsRequirementSourceTest {
                     ),
                 ),
             )
+    }
+
+    /**
+     * **쪽이 남은 배치는 답이 아니다**(cr r2 N-4). 이 입력은 회계가 깨끗하다 — 거절 0 · 절단 없음 ·
+     * 총수 = 받은 수. 결말을 가르는 것이 `next` 접속사 하나뿐이라, 그것이 죽은 코드가 아니라 **재는
+     * 축**임을 이 test 가 든다. 오늘의 생산자는 절단 없이 cursor 를 내지 않으므로(그 함의는 어댑터
+     * KDoc 에 적혀 있다) 이 꼴은 **생산자가 바뀌는 날**의 것이다 — 그날 이 술어가 넓어지면 쪽 크기
+     * 999 를 넘긴 공고의 요건이 **일부만 영구히** 적힌다.
+     */
+    @Test
+    fun `쪽이 남은 배치는 완결이 아니다 — 절단 깃발이 없어도`() {
+        val outcome = collect(items = listOf(parsedObservation()), sourceTotal = 1, next = PageCursor("2"))
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.SourceUnavailable>().cause shouldBe null
     }
 
     @Test
@@ -174,6 +189,7 @@ private fun collect(
     duplicate: Int = 0,
     quotaExceeded: Int = 0,
     truncationCause: TruncationCause? = null,
+    next: PageCursor? = null,
     requested: bidvector.procurement.NoticeId = requirementNoticeId(),
 ): RequirementFetchOutcome {
     val accounting =
@@ -200,7 +216,7 @@ private fun collect(
             override fun fetchQualificationText(
                 evidence: QualificationFetchDecision.Fetch,
             ): SourceBatch<RawNoticeObservation> =
-                SourceBatch(items, accounting, next = null, observedAt = REQUIREMENT_OBSERVED_AT)
+                SourceBatch(items, accounting, next = next, observedAt = REQUIREMENT_OBSERVED_AT)
         }
     val evidence = decideQualificationFetch(requested, IndustryRestrictionAxis.Restricted)
     check(evidence is QualificationFetchDecision.Fetch) { "조회 가치 술어가 Fetch 를 내지 않았다" }
