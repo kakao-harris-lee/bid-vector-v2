@@ -3,6 +3,7 @@ package bidvector.app.http
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import java.io.File
+import java.lang.reflect.Modifier
 
 /**
  * D-6A3-20 — 이 패키지의 계약·표면 test 들이 공유하는 YAML 로딩·스키마 조회 헬퍼(sizeGate 분리,
@@ -81,6 +82,146 @@ internal fun Map<String, Any?>.propertyEnum(
 }
 
 /**
+ * **배열 칸**의 닫힌 어휘(M17/17C). 같은 fail-closed 성질을 쓴다 — 선언이 없거나 비면 던진다.
+ *
+ * [propertyEnum] 과 가르는 이유는 선언 꼴이다: 배열은 어휘가 `items.enum` 에 산다. 그 한 홉을
+ * 호출자마다 다시 적으면 이 패키지에 같은 사본이 또 생긴다(중복 래칫이 센다).
+ */
+internal fun Map<String, Any?>.propertyItemEnum(
+    schemaName: String,
+    property: String,
+): List<String> {
+    val subject = "$schemaName 의 $property 배열 원소"
+    return declaredEnum(subject, propertyItemsSchema(schemaName, property)).asVocabulary(subject)
+}
+
+/**
+ * **배열 원소의 스키마**(M17/17C) — 평탄 계약에서 원소는 스칼라이거나 깊이 1 객체다. 없으면 던진다
+ * (읽기가 빈 Map 을 답으로 내면 그 칸을 쓰는 키 집합 등식이 공허하게 초록이 된다).
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun Map<String, Any?>.propertyItemsSchema(
+    schemaName: String,
+    property: String,
+): Map<String, Any?> {
+    val definition = propertyDefinition(schemaName, property)
+    return requireNotNull(definition["items"] as? Map<String, Any?>) {
+        "$schemaName 의 $property 칸이 배열이 아니다 — items 선언이 없다"
+    }
+}
+
+/**
+ * `paths.<path>.<method>` 의 operation(M17/17C). `responses` 밖의 선언(`security`·`parameters`)을
+ * 보는 test 가 자기 경로 탐색을 또 적지 않도록 여기 둔다. 없으면 던진다.
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun Map<String, Any?>.operationOf(
+    path: String,
+    method: String,
+): Map<String, Any?> {
+    val paths = requireNotNull(this["paths"] as? Map<String, Any?>) { "문서에 paths 가 없다" }
+    val pathItem = requireNotNull(paths[path] as? Map<String, Any?>) { "문서에 경로 $path 가 없다" }
+    return requireNotNull(pathItem[method] as? Map<String, Any?>) { "$path 에 $method 이 없다" }
+}
+
+/**
+ * DTO 의 **선언 필드 이름**(M17/17C). 계약의 키 집합과 맞대는 쪽이다 — 합성·정적 멤버를 뺀다.
+ *
+ * 같은 모양의 `private` 사본이 이 패키지의 계약 test 들에 있다. **또 하나를 만들지 않도록** 여기
+ * 두고, 기존 사본을 이 자리로 모으는 것은 별 정리다(이 파일 머리말의 다른 헬퍼들과 같은 처지).
+ */
+internal fun declaredFieldNames(type: Class<*>): Set<String> =
+    type.declaredFields
+        .filterNot { it.isSynthetic || Modifier.isStatic(it.modifiers) }
+        .map { it.name }
+        .toSet()
+
+/**
+ * **깊이 1 객체 원소의 칸 어휘**(M17/17C). 좌표가 「스키마 이름 + 칸」이 아니라 「원소 스키마 +
+ * 칸」이라 [propertyEnum] 으로는 가리킬 수 없다. 성질은 같다 — 선언이 없거나 비면 던진다.
+ *
+ * 수신자는 [propertyItemsSchema] 가 낸 원소 스키마다.
+ */
+internal fun Map<String, Any?>.itemPropertyEnum(
+    property: String,
+    subjectPrefix: String,
+): List<String> {
+    val subject = "$subjectPrefix 의 $property 칸"
+    return declaredEnum(subject, itemPropertyDefinition(property, subjectPrefix)).asVocabulary(subject)
+}
+
+/**
+ * 깊이 1 객체 원소의 **`null` 을 어휘에 함께 싣는 칸**(M17/17C 수정 r2) — [nullablePropertyEnum] 의
+ * 원소 쪽 형제다. 성질이 그쪽과 같다: `nullable: true` 와 열거의 `null` 원소를 **함께** 요구하고
+ * 돌려주는 것은 `null` 을 뺀 어휘다.
+ *
+ * 호출자가 `properties[…] as Map` · `enum as List<String?>` 을 **맨 캐스트로 적지 않도록** 여기
+ * 둔다(cr N-5). 맨 캐스트는 선언이 사라지면 읽을 수 없는 캐스트 오류를 내고, 그 실패는 「문서가
+ * 그 자리를 잃었다」를 말해 주지 않는다.
+ */
+internal fun Map<String, Any?>.nullableItemPropertyEnum(
+    property: String,
+    subjectPrefix: String,
+): List<String> {
+    val subject = "$subjectPrefix 의 $property 칸"
+    return nullableVocabularyOf(subject, itemPropertyDefinition(property, subjectPrefix))
+}
+
+/**
+ * `null` 을 함께 싣는 칸의 **공통 읽기** — 두 좌표(스키마 칸 · 깊이 1 원소 칸)가 이 본문을
+ * 나눠 쓴다. 본문을 사본으로 두면 중복 래칫이 그 짝을 센다(실측: 10 줄 56 토큰).
+ */
+private fun nullableVocabularyOf(
+    subject: String,
+    definition: Map<String, Any?>,
+): List<String> {
+    val declared = declaredEnum(subject, definition)
+    require(declared.any { it == null }) {
+        "$subject: enum 이 null 을 싣지 않았다 — 실제로 나가는 null 을 엄격한 검증기가 거부한다"
+    }
+    require(definition["nullable"] == true) {
+        "$subject: nullable 선언이 없다 — 어휘가 실은 null 을 선언이 나르지 않는다"
+    }
+    return declared.filterNotNull().asVocabulary(subject)
+}
+
+/** 깊이 1 객체 원소의 **칸 집합**(M17/17C 수정 r2 · cr N-5). 선언이 없으면 던진다. */
+internal fun Map<String, Any?>.itemPropertyKeys(subjectPrefix: String): Set<String> = itemProperties(subjectPrefix).keys
+
+/**
+ * 깊이 1 객체 원소의 **required 집합**(M17/17C 수정 r2 · cr N-5). 선언이 없으면 빈 집합이다
+ * ([requiredKeys] 와 같은 꼴) — 그 부재는 「required 가 둘이다」를 요구하는 쪽에서 RED 로 나온다.
+ * `properties` 부재는 여기서도 던진다(원소 스키마가 아닌 것을 원소로 읽는 길을 막는다).
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun Map<String, Any?>.itemRequiredKeys(subjectPrefix: String): Set<String> {
+    requireItemSchema(subjectPrefix)
+    return ((this["required"] as? List<String>) ?: emptyList()).toSet()
+}
+
+/**
+ * 원소 스키마임을 **먼저 확인한다** — `required` 는 선언이 없어도 빈 집합이라, 이 가드가 없으면
+ * 원소 스키마가 아닌 것(예: `properties` 를 잃은 칸)을 읽고도 「required 가 없다」로 조용히 지나간다.
+ * 값을 쓰지 않는 호출이므로 **이름으로 뜻을 드러낸다**(수정 r5 · cr R3-5 — 앞 꼴은 데드 코드로 읽혔다).
+ */
+private fun Map<String, Any?>.requireItemSchema(subjectPrefix: String) {
+    itemProperties(subjectPrefix)
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.itemProperties(subjectPrefix: String): Map<String, Any?> =
+    requireNotNull(this["properties"] as? Map<String, Any?>) { "$subjectPrefix: properties 가 없다" }
+
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.itemPropertyDefinition(
+    property: String,
+    subjectPrefix: String,
+): Map<String, Any?> =
+    requireNotNull(itemProperties(subjectPrefix)[property] as? Map<String, Any?>) {
+        "$subjectPrefix 의 $property 칸이 선언되지 않았다"
+    }
+
+/**
  * `null` 을 **어휘에 함께 싣는** 칸의 읽기(M11/11B — 타임라인의 출발 상태). 돌려주는 것은
  * `null` 을 뺀 어휘다 — 집합 등식의 반대쪽(도메인 열거)에 그 값과 맞댈 원소가 없다.
  *
@@ -93,15 +234,7 @@ internal fun Map<String, Any?>.nullablePropertyEnum(
     property: String,
 ): List<String> {
     val subject = propertySubject(schemaName, property)
-    val definition = propertyDefinition(schemaName, property)
-    val declared = declaredEnum(subject, definition)
-    require(declared.any { it == null }) {
-        "$subject: enum 이 null 을 싣지 않았다 — 실제로 나가는 null 을 엄격한 검증기가 거부한다"
-    }
-    require(definition["nullable"] == true) {
-        "$subject: nullable 선언이 없다 — 어휘가 실은 null 을 선언이 나르지 않는다"
-    }
-    return declared.filterNotNull().asVocabulary(subject)
+    return nullableVocabularyOf(subject, propertyDefinition(schemaName, property))
 }
 
 /**
@@ -123,10 +256,9 @@ internal fun Map<String, Any?>.queryParameterEnum(
     name: String,
 ): List<String> {
     // 탐색의 세 홉도 fail-closed 다(cr r1 LOW) — 맨 캐스트는 경로·method 가 없을 때 읽을 수 없는
-    // 캐스트 오류를 내고, 그 실패는 「문서가 그 자리를 잃었다」를 말해 주지 않는다.
-    val paths = requireNotNull(this["paths"] as? Map<String, Any?>) { "문서에 paths 가 없다" }
-    val pathItem = requireNotNull(paths[path] as? Map<String, Any?>) { "문서에 경로 $path 가 없다" }
-    val operation = requireNotNull(pathItem[method] as? Map<String, Any?>) { "$path 에 $method 이 없다" }
+    // 캐스트 오류를 내고, 그 실패는 「문서가 그 자리를 잃었다」를 말해 주지 않는다. 그 세 홉은
+    // **[operationOf] 한 자리**에서 온다(M17/17C — 같은 걸음을 세 함수가 적어 사본이 셋이었다).
+    val operation = operationOf(path, method)
     val declaredAt = "$method $path"
     val parameter =
         requireNotNull(
@@ -192,9 +324,8 @@ internal fun Map<String, Any?>.responseStatusCodes(
     path: String,
     method: String,
 ): Set<String> {
-    val pathItem = (this["paths"] as Map<String, Any?>)[path] as Map<String, Any?>
-    val operation = pathItem[method] as Map<String, Any?>
-    return (operation["responses"] as Map<String, Any?>).keys
+    val responses = operationOf(path, method)["responses"]
+    return requireNotNull(responses as? Map<String, Any?>) { "$method $path 에 responses 가 없다" }.keys
 }
 
 /** D-6A1-30 — 값 자체가 object이거나(Map), 배열 어느 깊이에서든 object를 담으면 평탄하지 않다. */

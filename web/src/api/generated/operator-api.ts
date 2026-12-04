@@ -798,6 +798,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 데이터 신선도와 지원 범위 — 「지금 보는 목록이 언제 것인가」와 「없는 것인가 안 들어온 것인가」(M17/17C)
+         * @description 수집 갈래마다 **성공으로 덮인 마지막 대상일**과 그 갈래가 마지막으로 돈 시각, 그리고 낡음 판정을 낸다. 질의 매개변수가 없고 쓰기가 없다.
+         *
+         *     **판정 축은 덮인 대상일이고 마지막으로 돈 시각이 아니다.** 공고 목록은 두 갈래가 돈다 — 일일 수집과 개찰 캠페인의 선행 목록(과거 주를 되걷는다) — 그래서 「마지막으로 돈 시각」은 일일 수집이 멈춘 날에도 방금이 된다. 조회일은 캠페인이 과거를 걷는 한 오늘로 밀 수 없다. `lastRunAt` 은 참고 값이다.
+         *
+         *     **「성공」은 그 조회일을 다 받았다는 뜻이다.** 슬롯이 끝까지 돈 기록이 있고 잘리지 않은 것이 성공이며, 받은 건수 0 도 성공이다(「그 날 공고가 없었다」와 「그 날을 받지 않았다」는 다른 사실이다). 포털 한도 소진·백오프 건너뜀은 성공을 깨지 않는다 — 건너뛴 항목은 다음 run 에 다시 온다.
+         *
+         *     **`NEVER_COLLECTED` 와 `STALE` 는 다른 상태다.** 앞은 성공 수집 기록이 하나도 없는 것이고 날짜가 비며, 뒤는 마지막 덮인 날이 허용 지연을 넘긴 것이다. `GET /api/suggestions` 의 `X-Result-State` 가 `NO_OPEN_NOTICES` 일 때 이 판정이 「열린 공고가 없다」와 「아직 수집되지 않았다」를 가른다.
+         *
+         *     **내 제안 평가 시각은 이 응답에 없다** — 제안 목록은 조회가 곧 계산이라 그 시각이 `GET /api/suggestions` 의 `X-Computed-At` 으로 이미 나온다. 알림을 만드는 평가 run 의 계정별 시각은 **원천이 없고**(그 run 은 영속 행을 남기지 않는다) `notificationEvaluationUnavailableReason` 이 그 사실을 나른다 — 지어낸 시각을 싣지 않는다.
+         *
+         *     **계정마다 같은 응답이다.** 갈래의 덮임도 지원 범위도 계정의 함수가 아니다. 그래도 세션 경로인 것은 인증 없는 투영의 칸을 따로 정해야 하기 때문이다(M17/17M).
+         */
+        get: operations["readDataFreshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/{unmatched}": {
         parameters: {
             query?: never;
@@ -1617,6 +1647,49 @@ export interface components {
                 /** @enum {string} */
                 prerequisite: "TRADE_NAME" | "NARA_READINESS" | "BUSINESS_TYPES" | "LICENSES" | "HEADQUARTERS_REGION" | "CONSTRUCTION_CAPACITY" | "BUDGET_RANGE" | "WATCH_CONDITIONS";
             }[];
+        };
+        DataFreshness: {
+            /** @description 수집 갈래마다 한 줄. **갈래 선언 순서**를 유지한다(서버가 정한다 — 화면이 정렬하지 않는다). 어휘가 닫혀 있고 갈래가 늘면 이 열거가 함께 는다. */
+            branches: {
+                /** @enum {string} */
+                branch: "NOTICE_LIST" | "OPENING_RESULT_LIST";
+                /**
+                 * Format: date
+                 * @description 성공으로 덮인 **마지막 대상일**(KST 달력일). `verdict` 가 `NEVER_COLLECTED` 면 없다. 「덮였다」는 **잘림으로 끊기지 않은 연속 성공 구간에서 끝난 슬롯이 요구 수만큼 섰다**는 뜻이다(그 수는 지원 업무 대분류의 수다). 구간의 경계는 **잘린 기록뿐이고 수집 호출의 경계가 아니다**. 회계 기록에 업종 칸이 없으므로 이 값은 **「모든 업종이 들어왔다」를 뜻하지 않는다** — 같은 업종이 여러 호출에서 성공하고 다른 업종이 그 사이에 기록을 남기지 않으면 가려지지 않는다.
+                 */
+                coveredThrough?: string | null;
+                /**
+                 * Format: date-time
+                 * @description **덮인 날들 가운데 마지막 마침 시각**(원값) — 「그 갈래가 마지막으로 돈 시각」이 아니다. 요구 슬롯 수를 못 넘긴 조회일의 run 은 이 집계에도 들지 않는다. **낡음 판정에 쓰이지 않고 liveness 신호도 아니다** — 과거를 되걷는 갈래가 같은 기록을 쓰므로 이 값은 일일 수집이 멈춘 날에도 방금이 되고, 반대로 수집이 돌아도 바를 못 넘기면 움직이지 않는다. 「그 갈래가 돌았는가」는 unit 실행 축이다. `coveredThrough` 와 **같은 행이 아니다**(같은 성공 집합의 다른 집계다).
+                 */
+                lastRunAt?: string | null;
+                /**
+                 * @description FRESH(허용 지연 안) | STALE(마지막 덮인 날이 허용 지연을 넘김) | NEVER_COLLECTED(성공 수집 기록이 하나도 없다 — 날짜가 비는 것이 이 상태다) | NOT_JUDGED(날짜 지연으로 재지 않는 갈래 — 사유는 `notJudgedReason`)
+                 * @enum {string}
+                 */
+                verdict: "FRESH" | "STALE" | "NEVER_COLLECTED" | "NOT_JUDGED";
+                /**
+                 * @description `verdict` 가 `NOT_JUDGED` 일 때의 사유이고 그때만 있다. MATURITY_CAMPAIGN(성숙 지연 캠페인 — 걷는 대상이 구조적으로 과거다. 그 갈래가 **돌았는가**는 날짜 축이 아니라 unit 실행 축이고 M17/17K 의 몫이다)
+                 * @enum {string|null}
+                 */
+                notJudgedReason?: "MATURITY_CAMPAIGN" | null;
+            }[];
+            /**
+             * @description 알림을 만드는 평가 run 의 **계정별 시각이 없는 사유**. 그 run 은 영속 행을 남기지 않아 「평가했다」를 말할 원천이 없다 — 지어낸 시각을 싣지 않는다. 제안 목록의 계산 시각은 이 축이 아니다(`GET /api/suggestions` 의 `X-Computed-At`).
+             * @enum {string}
+             */
+            notificationEvaluationUnavailableReason: "RUN_LEDGER_ABSENT";
+            /** @description 판정이 서는 업무 대분류. **저장소가 선언하는 범위**이고 운영 설정을 비추지 않는다 — 둘의 등식은 운영 가드가 잰다. */
+            supportedBusinessDivisions: ("GOODS" | "SERVICE" | "CONSTRUCTION" | "FOREIGN")[];
+            /** @description 실제로 **판정하는** 자격 축. */
+            judgedQualificationAxes: "QUAL_02_LICENSE"[];
+            /** @description **판정하지 않는** 자격 축. 제안 목록의 `unjudgedAxes` 와 같은 집합이다(사본이 아니라 같은 원천이다) — 면허 통과를 자격 전체 통과로 읽지 않게 한다. */
+            unjudgedQualificationAxes: ("QUAL_08_REGION" | "QUAL_10_PERFORMANCE" | "QUAL_11_CONSTRUCTION_CAPACITY")[];
+            /**
+             * @description 낙찰 방식의 지원 범위를 말하는 **술어**. 라벨 열거가 아니다 — canonical 공고에 그 칸이 없고 원문 라벨이 백 가지가 넘는다. PUBLISHED_FLOOR_REQUIRED = 게시 낙찰하한율이 있는 공고에만 가격 경로가 선다.
+             * @enum {string}
+             */
+            awardMethodScope: "PUBLISHED_FLOOR_REQUIRED";
         };
         ErrorBody: {
             /** @enum {string} */
@@ -4255,6 +4328,53 @@ export interface operations {
                 };
             };
             /** @description 인증 실패 또는 **계정 주체가 아닌 인증**(결과 조회는 계정 경로 전용이다). 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readDataFreshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 갈래별 신선도와 지원 범위 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataFreshness"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아닌 인증**(신선도는 계정 경로 전용이다). 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
             401: {
                 headers: {
                     [name: string]: unknown;

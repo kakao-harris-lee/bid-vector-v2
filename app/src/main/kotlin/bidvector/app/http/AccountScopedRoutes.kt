@@ -79,6 +79,17 @@ object AccountScopedRoutes {
      */
     const val EVALUATION_DRY_RUNS: String = "/api/evaluation-dry-runs"
 
+    /**
+     * 신선도 표면(M17/17C) — **계정 축을 싣지 않는데도 이 아래 선다.**
+     *
+     * 응답은 계정마다 같다(수집 갈래의 덮임도 지원 범위도 계정의 함수가 아니다). 그래도 세션
+     * 경로로만 여는 이유는 둘이다: ⓐ 인증 없이 읽히는 투영은 **싣는 칸을 따로 정해야** 하고 그
+     * 결정은 M17/17M 의 것이다(열린 결정 ⑥ — 운영자 동의가 전제다) ⓑ 자격 헤더 주체에게 열면
+     * 계정 없는 주체가 이 표면을 쥐는 자리가 하나 늘고, 그 뒤에 계정 축이 생기는 날 그 자리가
+     * 소유 경계 밖에 남는다. 계정 간 응답이 **같다는 것**은 표면 test 가 등식으로 든다.
+     */
+    const val DATA_FRESHNESS: String = "/api/data-freshness"
+
     /** 계정 전용 뿌리 전수. 늘어나면 여기만 늘린다. */
     val ROOTS: Set<String> =
         setOf(
@@ -91,6 +102,7 @@ object AccountScopedRoutes {
             SUGGESTIONS,
             BID_PRICE_REQUESTS,
             EVALUATION_DRY_RUNS,
+            DATA_FRESHNESS,
         )
 
     /** 이 경로가 계정 주체를 요구하는가 — 표면 전수 test 가 선언↔판정 대조에 쓴다. */

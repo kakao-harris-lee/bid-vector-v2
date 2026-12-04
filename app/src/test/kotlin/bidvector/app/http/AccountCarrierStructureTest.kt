@@ -228,6 +228,10 @@ class AccountCarrierStructureTest {
                 "http/StrategyEditController",
                 "http/SuggestionController",
                 "http/EvaluationDryRunController",
+                // M17/17C — 신선도 읽기도 계정 전용 뿌리다. 이 표면에는 **계정 축이 없지만**(두
+                // 계정이 같은 본문을 받는다 — `DataFreshnessEndpointTest` 가 등식으로 든다) 주체를
+                // 얻는 길은 같은 접근자 하나이고, 주체 라벨(`account:`)을 읽는 자리는 늘지 않았다.
+                "http/DataFreshnessController",
             )
     }
 }

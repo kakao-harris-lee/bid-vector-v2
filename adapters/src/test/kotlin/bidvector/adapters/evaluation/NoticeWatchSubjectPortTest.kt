@@ -237,6 +237,11 @@ private fun testNotice(
     mainConstructionType: String? = null,
 ): Notice {
     val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
+    // 이 원문 관측은 **정규형** 번호를 담는다(PR #228 cr r4 L-1) — `noticeObservation` 이 `id` 에서
+    // 칸을 뽑으므로 `NoticeNumber.of` 의 정규화(양끝 다듬기 · 대문자화 · 내부 공백 → `-`)를 거친
+    // 값이다. 오늘은 기본 인자 하나뿐이고 숫자라 정규화가 항등이지만, **비정규형 번호를 주는 표본을
+    // 더하면 「원문」이 호출부가 준 글자와 달라진다** — 그 표본이 필요하면 축어 번호를 받는 관측을
+    // 따로 세운다.
     val observation = noticeObservation(id, TEST_NOW)
     return Notice.collected(
         NoticeCollected(
