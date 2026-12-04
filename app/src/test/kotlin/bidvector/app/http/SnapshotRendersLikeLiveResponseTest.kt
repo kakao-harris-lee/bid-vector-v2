@@ -52,36 +52,34 @@ class SnapshotRendersLikeLiveResponseTest {
     fun `자격 불확실 평가가 응답 전수로 복원된다`() {
         assertRestoresIdentically(
             bidPriceNotice(),
-            LicenseJudgement(
+            licenseJudgementFixture(
                 verdict = LicenseVerdict.Uncertain(UncertainReason.RequirementDataAbsent),
                 requiredLicenses = null,
-                requirementSourceFields = emptySet(),
                 unparsableRowCount = 2,
-                validity = licenseJudgementFixture().validity,
-                policyVersion = licenseJudgementFixture().policyVersion,
+                sourceFields = emptySet(),
             ),
         )
     }
 
+    /**
+     * 그룹이 **둘**이고 한쪽이 「묶이지 않음」이다 — 그룹 라벨 codec 의 두 갈래가 왕복에 실제로
+     * 닿는 유일한 갈래다(한 갈래만 돌면 접두사 규칙이 미측정으로 남는다).
+     */
     @Test
     fun `자격 부적격 평가가 응답 전수로 복원된다`() {
-        val ineligible =
-            LicenseJudgement(
-                verdict =
-                    LicenseVerdict.Ineligible(
-                        missingByGroup =
-                            mapOf(
-                                RequirementGroupId.Numbered(LmtGrpNo("1")) to setOf(LicenseName("토목공사업")),
-                                RequirementGroupId.Ungrouped to setOf(LicenseName("건축공사업")),
-                            ),
-                    ),
-                requiredLicenses = setOf(LicenseName("토목공사업"), LicenseName("건축공사업")),
-                requirementSourceFields = licenseJudgementFixture().requirementSourceFields,
-                unparsableRowCount = 0,
-                validity = licenseJudgementFixture().validity,
-                policyVersion = licenseJudgementFixture().policyVersion,
+        val missing =
+            mapOf(
+                RequirementGroupId.Numbered(LmtGrpNo("1")) to setOf(LicenseName("토목공사업")),
+                RequirementGroupId.Ungrouped to setOf(LicenseName("건축공사업")),
             )
-        assertRestoresIdentically(bidPriceNotice(), ineligible)
+        assertRestoresIdentically(
+            bidPriceNotice(),
+            licenseJudgementFixture(
+                verdict = LicenseVerdict.Ineligible(missing),
+                requiredLicenses = listOf(LicenseName("토목공사업"), LicenseName("건축공사업")),
+                missingByGroup = missing,
+            ),
+        )
     }
 
     /**

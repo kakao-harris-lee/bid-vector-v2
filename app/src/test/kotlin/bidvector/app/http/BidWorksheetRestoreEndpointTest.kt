@@ -1,0 +1,245 @@
+package bidvector.app.http
+
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import org.junit.jupiter.api.BeforeEach
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.context.SpringBootTest
+
+/**
+ * **되살림 다섯의 HTTP 거동**(M17/17D ① ② ③ ④) — 세션으로 실제로 부른다.
+ *
+ * 이 자리가 재는 것은 「운반 층이 사실을 어떤 상태 코드·본문으로 옮기는가」다. 실 질의의 계정
+ * 술어는 실 PostgreSQL 쪽(`BidWorksheetReadTest`·`JdbcEvaluationSnapshotStoreTest`)이 따로 잰다 —
+ * 이 조립의 이중체는 계정 필터를 스스로 지므로 **주체가 전달되는가**까지만 선다.
+ *
+ * 축 다섯.
+ *  ① **평가 전에는 404** 이고 그 코드가 경로 부재·공고 부재와 **다르다**(운영자가 할 일이 다르다).
+ *  ② **적은 평가가 되읽힌다** — 같은 키로 GET 한 본문이 POST 가 낸 본문과 **적재 결과 둘만** 다르다.
+ *  ③ **요청 본문이 스냅샷을 지어낼 수 없다**(우회 5) — 스냅샷 어휘를 담은 본문을 보내도 적힌
+ *    스냅샷이 깨끗한 본문의 것과 같다.
+ *  ④ **초안·기록이 되읽힌다** — POST 로 담고 GET 으로 읽는 한 바퀴.
+ *  ⑤ **제안값은 서버가 센다** — 담기만 한 건은 여력을 차지하지 않고, 초안을 담으면 차지한다.
+ */
+@SpringBootTest(
+    classes = [HttpTestApplication::class],
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = [
+        PROP_THROW_EXCEPTION_IF_NO_HANDLER_FOUND,
+        PROP_NO_STATIC_RESOURCE_MAPPINGS,
+        PROP_NO_MANAGEMENT_SERVER,
+    ],
+)
+class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
+    @Autowired
+    private lateinit var access: InMemoryBrowserAccessTransaction
+
+    @Autowired
+    private lateinit var notices: MutableNoticeByIdPort
+
+    @Autowired
+    private lateinit var judgements: MutableLicenseJudgementPort
+
+    @Autowired
+    private lateinit var strategyRepository: TestStrategyRepository
+
+    @Autowired
+    private lateinit var snapshots: InMemoryEvaluationSnapshotStore
+
+    @Autowired
+    private lateinit var deadlines: MovableNoticeDeadlines
+
+    private lateinit var session: SessionTestClient
+
+    @BeforeEach
+    fun signIn() {
+        access.reset()
+        deadlines.reset()
+        snapshots.clear()
+        strategyRepository.strategy = bidPriceStrategy()
+        strategyRepository.loadFailure = null
+        notices.notice = null
+        judgements.judgement = licenseJudgementFixture()
+        session = SessionTestClient(restTemplate, ::url).signIn()
+    }
+
+    @Test
+    fun `평가하지 않은 공고의 되살림은 404 이고 코드가 공고 부재와 다르다`() {
+        val response = session.get(restorePath("17D-REST-1"))
+
+        response.statusCode.value() shouldBe NOT_FOUND
+        response.body.orEmpty() shouldContain ErrorCode.EVALUATION_SNAPSHOT_NOT_FOUND
+        response.body.orEmpty() shouldNotContain ErrorCode.NOTICE_NOT_FOUND
+    }
+
+    @Test
+    fun `적은 평가는 같은 키로 되읽히고 적재 결과 둘만 다르다`() {
+        notices.notice = bidPriceNotice(floorRate = publishedFloorRate("0.87745"))
+        val live = evaluate("BP-1")
+
+        val restored = session.get(restorePath("BP-1"))
+
+        restored.statusCode.value() shouldBe OK
+        // **본문 전수 등식**이다 — 칸 이름을 적으면 새 칸이 이 자리를 지나지 않는다. 적재 결과
+        // 군(`snapshotRecordState`·`snapshotNotRecordedReason`)만 떼고 비교한다: 그 둘은 이
+        // **요청**의 사실이고 복원 응답에서는 늘 「적혔다」다.
+        withoutSnapshotFields(restored.body.orEmpty()) shouldBe withoutSnapshotFields(live)
+        restored.body.orEmpty() shouldContain """"snapshotRecordState":"RECORDED""""
+    }
+
+    /**
+     * 우회 5 — **요청이 스냅샷 값을 실어 와 「그때 이랬다」를 지어낼 수 없다.** 본문은 `JsonNode`
+     * 라 알려진 키 밖은 **거부되지 않고 무시된다**(걸음 2 실측, D-17D-19) — 그래서 방어는
+     * 「400 을 낸다」가 아니라 **「그 값이 스냅샷에 닿는 길이 없다」**다. 그 사실을 거동으로 잰다:
+     * 스냅샷 어휘를 담은 본문과 깨끗한 본문이 **같은 스냅샷**을 남긴다.
+     */
+    @Test
+    fun `요청 본문에 스냅샷 어휘를 실어도 적힌 스냅샷이 달라지지 않는다`() {
+        notices.notice = bidPriceNotice(floorRate = publishedFloorRate("0.87745"))
+        val clean = evaluate("BP-CLEAN")
+        val forged =
+            evaluate(
+                "BP-FORGED",
+                extra =
+                    ""","verdict":"BID","outcome":"REACHED","evaluatedAt":"1999-01-01T00:00:00Z"""" +
+                        ""","baseAmountWon":999999999,"publishedFloorRateFraction":"0.10000"""" +
+                        ""","licenseVerdict":"ELIGIBLE","snapshotRecordState":"NOT_RECORDED"""",
+            )
+
+        // 공고 번호만 다르다 — 그 칸을 맞춰 두면 남는 차이는 **본문이 만든 차이**뿐이다.
+        forged.replace("BP-FORGED", "BP-CLEAN") shouldBe clean
+    }
+
+    @Test
+    fun `담아 둔 초안과 적어 둔 기록이 되읽힌다`() {
+        val caseId = openCase("17D-REST-DRAFT")
+        session
+            .post(
+                "${AccountScopedRoutes.BID_CASES}/$caseId/draft",
+                """{"amountWon":980000000,"vatTreatment":"INCLUSIVE","presentedAt":"2026-12-01T00:00:00Z"}""",
+            ).statusCode
+            .value() shouldBe OK
+
+        val draft = session.get("${AccountScopedRoutes.BID_CASES}/$caseId/draft")
+
+        draft.statusCode.value() shouldBe OK
+        draft.body.orEmpty() shouldContain """"amountWon":980000000"""
+        draft.body.orEmpty() shouldContain """"amountVatTreatment":"INCLUSIVE""""
+        // 공고 스냅샷은 **서버가 뜬 것**이다 — 요청에 그 자리가 없고 응답이 그 사실을 들고 온다.
+        draft.body.orEmpty() shouldContain """"snapshotNoticeRevision":1"""
+
+        session
+            .post(
+                "${AccountScopedRoutes.BID_CASES}/$caseId/record",
+                """{"amountWon":975000000,"vatTreatment":"EXCLUSIVE","submittedAt":"2026-12-01T01:00:00Z",""" +
+                    """"drawNumbers":[3,11],"memo":"현장 확인 완료"}""",
+            ).statusCode
+            .value() shouldBe OK
+
+        val record = session.get("${AccountScopedRoutes.BID_CASES}/$caseId/record")
+
+        record.statusCode.value() shouldBe OK
+        record.body.orEmpty() shouldContain """"amountWon":975000000"""
+        record.body.orEmpty() shouldContain """"drawNumbers":[3,11]"""
+        record.body.orEmpty() shouldContain """"memo":"현장 확인 완료""""
+    }
+
+    /** 아직 담지 않은 자리와 없는 건이 **같은 404** 다 — 존재 여부가 새지 않는다. */
+    @Test
+    fun `초안을 담지 않은 건과 없는 건이 같은 404 다`() {
+        val caseId = openCase("17D-REST-EMPTY")
+
+        val notDrafted = session.get("${AccountScopedRoutes.BID_CASES}/$caseId/draft")
+        val noSuchCase = session.get("${AccountScopedRoutes.BID_CASES}/999999/draft")
+
+        notDrafted.statusCode.value() shouldBe NOT_FOUND
+        noSuchCase.statusCode.value() shouldBe NOT_FOUND
+        notDrafted.body.orEmpty() shouldBe noSuchCase.body.orEmpty()
+    }
+
+    @Test
+    fun `진행 중 투찰 건수는 초안을 담은 뒤에 늘어난다`() {
+        val caseId = openCase("17D-REST-COUNT")
+
+        // 담기만 한 건은 **투찰 결정 전**이라 여력을 차지하지 않는다.
+        suggestion() shouldBe 0
+
+        session.post(
+            "${AccountScopedRoutes.BID_CASES}/$caseId/draft",
+            """{"amountWon":1000000,"vatTreatment":"INCLUSIVE","presentedAt":"2026-12-01T00:00:00Z"}""",
+        )
+
+        suggestion() shouldBe 1
+    }
+
+    @Test
+    fun `공고 단건 조회는 키로 하나를 내고 없으면 404 다`() {
+        val missing = session.get("${SingleNoticeController.PATH}?noticeNumber=17D-NONE&noticeRound=000")
+        notices.notice = bidPriceNotice(floorRate = publishedFloorRate("0.87745"))
+        val found = session.get("${SingleNoticeController.PATH}?noticeNumber=BP-1&noticeRound=000")
+
+        missing.statusCode.value() shouldBe NOT_FOUND
+        missing.body.orEmpty() shouldContain ErrorCode.NOTICE_NOT_FOUND
+        found.statusCode.value() shouldBe OK
+        found.body.orEmpty() shouldContain """"noticeNumber":"BP-1""""
+    }
+
+    /** 질의가 깨진 되살림·단건 조회는 **400** 이다(500 이 아니다) — 같은 읽기 규율을 둘이 쓴다. */
+    @Test
+    fun `질의 매개변수가 없거나 어긋나면 400 이다`() {
+        session.get(AccountScopedRoutes.BID_PRICE_REQUESTS).statusCode.value() shouldBe BAD_REQUEST
+        session.get(restorePath("BP-1", round = "0")).statusCode.value() shouldBe BAD_REQUEST
+        session.get(SingleNoticeController.PATH).statusCode.value() shouldBe BAD_REQUEST
+    }
+
+    private fun evaluate(
+        noticeNumber: String,
+        extra: String = "",
+    ): String {
+        val response =
+            session.post(
+                AccountScopedRoutes.BID_PRICE_REQUESTS,
+                """{"noticeNumber":"$noticeNumber","noticeRound":"000","currentActiveBids":0$extra}""",
+            )
+        check(response.statusCode.value() == OK) { "평가 실패: ${response.statusCode} ${response.body}" }
+        return response.body.orEmpty()
+    }
+
+    private fun suggestion(): Int {
+        val response = session.get(BidPriceRestoreController.ACTIVE_BIDS_SUGGESTION)
+        check(response.statusCode.value() == OK) { "제안값 조회 실패: ${response.statusCode}" }
+        return requireNotNull(SUGGESTED.find(response.body.orEmpty())?.groupValues?.get(1)) {
+            "응답에 suggestedActiveBids 가 없다: ${response.body}"
+        }.toInt()
+    }
+
+    private fun openCase(noticeNumber: String): Long {
+        val response =
+            session.post(
+                AccountScopedRoutes.BID_CASES,
+                """{"noticeNumber":"$noticeNumber","noticeRound":"000","bidKind":"REAL"}""",
+            )
+        return requireNotNull(CASE_ID.find(response.body.orEmpty())?.groupValues?.get(1)) {
+            "응답에 caseId 가 없다: ${response.body}"
+        }.toLong()
+    }
+
+    private fun restorePath(
+        noticeNumber: String,
+        round: String = "000",
+    ): String = "${AccountScopedRoutes.BID_PRICE_REQUESTS}?noticeNumber=$noticeNumber&noticeRound=$round"
+
+    /** 적재 결과 군을 **정규식으로** 떼어 낸다 — 칸 이름을 열거하지 않으므로 새 칸이 그대로 남는다. */
+    private fun withoutSnapshotFields(body: String): String = body.replace(SNAPSHOT_FIELDS, "")
+
+    private companion object {
+        const val OK = 200
+        const val BAD_REQUEST = 400
+        const val NOT_FOUND = 404
+        val CASE_ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
+        val SUGGESTED = Regex("\"suggestedActiveBids\"\\s*:\\s*(\\d+)")
+        val SNAPSHOT_FIELDS = Regex(",?\"snapshot(RecordState|NotRecordedReason)\":(\"[A-Z_]+\"|null)")
+    }
+}

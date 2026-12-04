@@ -4,17 +4,21 @@ import bidvector.bidding.ActorKind
 import bidvector.bidding.BidCase
 import bidvector.bidding.BidCaseId
 import bidvector.bidding.BidKind
+import bidvector.bidding.BidDraft
+import bidvector.bidding.BidRecordEntry
 import bidvector.bidding.BidState
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NoticeKey
 import bidvector.bidding.NoticeSnapshot
 import bidvector.bidding.OPEN_CASE_COMMAND
+import bidvector.bidding.TransitionEffect
 import bidvector.bidding.tag
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.bidding.AppliedTransition
 import bidvector.workflow.bidding.BidCaseStorePort
 import bidvector.workflow.bidding.BidCaseWorkflow
+import bidvector.workflow.bidding.BidWorksheetReadPort
 import bidvector.workflow.bidding.EVIDENCE_RETENTION_POLICY
 import bidvector.workflow.bidding.EvidenceRetentionPolicyData
 import bidvector.workflow.bidding.NoticeDeadline
@@ -32,13 +36,38 @@ import java.time.LocalDate
  *
  * 소유 필터를 이 fake 도 스스로 진다. 그래야 운반 층 test 가 「주체가 전달되는가」를 볼 수
  * 있다 — 실제 질의가 계정으로 좁혀지는지는 `BidCaseOwnershipTest`(실 DB)가 따로 잰다.
+ *
+ * **M17/17D ② — 초안·기록을 들고 있는다.** 앞 판은 전이가 나르는 효과(`applied.effect`)를 버렸고,
+ * 그래서 운반 층에서 「적은 것이 되읽히는가」를 잴 수 없었다. 같은 이중체가 쓰기와 읽기를 함께
+ * 지므로 HTTP 층 test 가 **POST 로 담고 GET 으로 되읽는** 한 바퀴를 실제로 돈다(실 질의의 계정
+ * 술어는 `BidWorksheetReadTest`(실 DB)가 따로 잰다).
  */
-class InMemoryBidCaseStore : BidCaseStorePort {
+class InMemoryBidCaseStore :
+    BidCaseStorePort,
+    BidWorksheetReadPort {
     private class Row(
         val account: AccountId,
         var case: BidCase,
         val timeline: MutableList<TimelineEntry> = mutableListOf(),
+        // 초안은 **추가 전용**이라 여럿이다 — 되읽기가 마지막을 내는지 이 이중체에서도 잴 수 있게.
+        val drafts: MutableList<BidDraft> = mutableListOf(),
+        var record: BidRecordEntry? = null,
     )
+
+    override fun latestDraft(
+        account: AccountId,
+        caseId: BidCaseId,
+    ): BidDraft? = ownedRow(account, caseId)?.drafts?.lastOrNull()
+
+    override fun record(
+        account: AccountId,
+        caseId: BidCaseId,
+    ): BidRecordEntry? = ownedRow(account, caseId)?.record
+
+    private fun ownedRow(
+        account: AccountId,
+        caseId: BidCaseId,
+    ): Row? = rows[caseId.value]?.takeIf { it.account.value == account.value }
 
     private val rows = mutableMapOf<Long, Row>()
     private var nextId = 1L
@@ -135,6 +164,12 @@ class InMemoryBidCaseStore : BidCaseStorePort {
         row: Row,
         applied: AppliedTransition,
     ): TransitionWrite {
+        // 효과를 **소진 `when`** 으로 받는다 — 효과가 늘면 이 자리가 컴파일에서 멈춘다.
+        when (val effect = applied.effect) {
+            is TransitionEffect.DraftWritten -> row.drafts += effect.draft
+            is TransitionEffect.RecordWritten -> row.record = effect.record
+            TransitionEffect.None -> Unit
+        }
         val nextVersion = row.case.caseVersion + 1
         row.case = row.case.copy(state = applied.next, caseVersion = nextVersion)
         row.timeline +=

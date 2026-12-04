@@ -33,6 +33,14 @@ class InMemoryEvaluationSnapshotStore(
         return EvaluationSnapshotWrite.Stored
     }
 
+    /**
+     * 같은 Spring 문맥을 쓰는 다른 test class 와 이 이중체를 공유한다 — 앞 class 가 남긴 행이
+     * 「평가 전에는 없다」를 거짓으로 만들므로 각 test 가 자기 자리에서 비운다.
+     */
+    fun clear() {
+        rows.clear()
+    }
+
     override fun latest(
         account: AccountId,
         notice: NoticeId,
