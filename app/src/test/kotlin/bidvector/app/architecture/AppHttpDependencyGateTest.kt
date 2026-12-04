@@ -459,7 +459,9 @@ class AppHttpDependencyGateTest {
  * ## 지금의 수
  *
  * 병합(ops-migrations ← main `70406318`, 2026-11-08)에서 양쪽이 **88 과 94** 로 갈려 충돌했다.
- * 위 규율대로 숫자를 옮기지 않고 병합된 세 목록을 기계로 다시 셌다: 41 + 11 + 43 = **95**
- * (목록 안 중복 0 · 목록 사이 교차 중복 0).
+ * 그때 세운 규율은 **숫자를 옮기지 않고 세 목록을 기계로 다시 센다**는 것이다 — 아래 수는 그렇게
+ * 센 값이고, 세 층의 계수는 `app.assembly.tier{1-bootstrap,2-request-scoped,3-collection}-classes`
+ * 가 가진다. 그 계수를 이 주석에 옮겨 적지 않는다(옮기면 두 자리가 갈리고, 갈린 쪽을 아무도
+ * 안 센다 — M17/17D 에 101 과 「41 + 11 + 43 = 95」가 나란히 있었다).
  */
 private const val EXPECTED_EXEMPT_COUNT = 103
