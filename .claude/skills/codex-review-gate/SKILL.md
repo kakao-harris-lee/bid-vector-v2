@@ -146,7 +146,7 @@ strict structured output은 모든 property가 required여야 하므로, `line`�
 
 **2026-12-04 갱신 — 모델 핀 `gpt-6.2-astra`.** 0.172.0 은 `gpt-5.5` 를 모델 턴 전에 거부한다(17I r1 preflight 실측: 「The 'gpt-5.5' model is not supported when using Codex with a ChatGPT account」, exit 1 · 모델 목록 캐시에 그 이름이 없다). 새 값은 그날 운영자의 `~/.codex/config.toml` 의 `model` 과 같은 값이다 — 운영자가 고른 현행 기본을 **값으로 고정**한 것이고 config 를 따라가게 한 것이 아니다(여전히 `exec -c model=` 로 명시 전달한다). 운영자 지시 2026-12-04 「병렬로 codex, kimi 도 활용해」 아래 팀장이 옮겼고, **운영자가 같은 날 승인했다(원문 「모델 핀 gpt-6.2-astra 승인해」, 2026-12-04).** 적용 대상 slice 는 선행 Codex 라운드 0 이다.
 
-**2026-12-04 갱신 — 핀 0.172.0(M17/17I·17D·17E·17M).** 같은 경로의 유일한 바이너리가 패키지 갱신으로 0.172.0 이 되어 0.162.1 로는 실행할 수 없다(`codex --version` 실측 2026-12-04). 근거는 앞 갱신들과 같다 — 핀 값으로 실행 불가 · 적용 대상 slice 는 선행 Codex 라운드 0 이라 라운드 도중 변경이 아니다. 운영자 지시 2026-12-04 「병렬로 codex, kimi 도 활용해」 아래 팀장이 값을 옮겼다(값 선택은 팀장의 것 — 설치본이 하나뿐이다). 이 판에서 `exec --help` 에 `-c`·`--disable`·`-s`·`--output-schema`·`-o` 가 그대로 있음을 확인했다. 첫 라운드의 preflight(무따옴표 `-c` 키 · `mcp list --json` 의 `enabled` 필드 · `--disable memories`)가 이 판에서 서는지는 그 라운드가 실측하고, 서지 않으면 리뷰를 멈추고 이 스킬을 고친다.
+**2026-12-04 갱신 — 핀 0.172.0(M17/17I·17D·17E·17M).** 같은 경로의 유일한 바이너리가 패키지 갱신으로 0.172.0 이 되어 0.162.1 로는 실행할 수 없다(`codex --version` 실측 2026-12-04). 근거는 앞 갱신들과 같다 — 핀 값으로 실행 불가 · 적용 대상 slice 는 선행 Codex 라운드 0 이라 라운드 도중 변경이 아니다. 운영자 지시 2026-12-04 「병렬로 codex, kimi 도 활용해」 아래 팀장이 값을 옮겼다(값 선택은 팀장의 것 — 설치본이 하나뿐이다). 이 판에서 `exec --help` 에 `-c`·`--disable`·`-s`·`--output-schema`·`-o` 가 그대로 있음을 확인했다. 첫 라운드(17I r1 · 17D r1)의 preflight(무따옴표 `-c` 키 · `mcp list --json` 의 `enabled` 필드 · `--disable memories`)는 이 판에서 섰다(두 라운드의 preflight 기록). 이 판은 기동 때 경고 셋을 낸다 — 번들 bubblewrap 사용 · `writable_roots` 무시 · `multi_agent` deprecated — 리뷰 거동에는 닿지 않았고, 뒤 판에서 그 문면이 바뀌면 preflight 에서 다시 본다.
 
 **2026-10-14 갱신 — 핀 0.162.1(운영자 결정, M6/6B-4·6B-3).** 2026-10-11 패키지 자동 갱신으로 같은 경로의 유일한 바이너리가 0.162.1 이 되어 0.160.1 로는 실행할 수 없다(6B-4 첫 라운드 preflight 미충족으로 실측). 근거는 2026-09-11·2026-10-09 와 같다 — 핀 값으로 실행 불가 · 적용 대상 6B-4·6B-3 은 선행 Codex 라운드 0 이라 라운드 간 비교성 손실 없음 · 기록된 명시 결정. 같은 preflight 에서 **넷째 주입 표면 `~/.codex/AGENTS.md`**(호스트 전역 지시, 2026-09-25 생성)가 발견됐다 — `--disable memories`·`--ignore-rules` 로 막히지 않으므로 preflight 에서 그 파일의 존재·크기·이 저장소 언급 여부를 기록하고, 이 저장소를 언급하면 라운드를 멈춘다.
 
@@ -166,8 +166,8 @@ node 버전을 품고 있어 node 업그레이드 시 경로가 사라진다 —
 **모델도 핀한다(운영자 결정 2026-09-17, `CODEX_MODEL_PIN`).** 바이너리·effort 핀은 모델을 고정하지 않았고, 그 사이
 `~/.codex/config.toml` 의 `model` 이 바뀌어 PR #5 라운드는 `gpt-6-astra`, M3/3H-1 라운드는 `gpt-5.5` 로 돌았다(3H-1
 preflight 실측) — 같은 CLI 버전 아래 엔진이 조용히 바뀐 것이라 2026-09-01 바이너리 핀이 막으려던 것과 같은 갈래다.
-그래서 모델은 config 에 맡기지 않고 `exec -c model="$CODEX_MODEL_PIN"` 으로 명시 전달한다. 핀 값은 `gpt-5.5`(마지막
-라운드가 실제로 돈 모델). raw-output 머리글의 `model:` 이 핀과 다르면 그 라운드는 preflight 미충족이다. 갱신은 버전 핀과
+그래서 모델은 config 에 맡기지 않고 `exec -c model="$CODEX_MODEL_PIN"` 으로 명시 전달한다. 그때의 핀 값은 `gpt-5.5`(그 시점의 마지막
+라운드가 실제로 돈 모델)였다 — 현행 값은 위 2026-12-04 갱신 단락이 정본이다. raw-output 머리글의 `model:` 이 핀과 다르면 그 라운드는 preflight 미충족이다. 갱신은 버전 핀과
 같은 규율 — 명시 결정 + 하네스 변경 이력, 진행 중 slice 의 라운드 도중에는 바꾸지 않는다.
 
 **`--disable memories --ignore-rules`는 반드시 붙인다.** worktree 격리는 **프롬프트 주입을
