@@ -3952,3 +3952,210 @@ sudo systemctl disable --now bidvector-sample-gauge.timer
 러너 쪽을 끄는 법은 **설정 한 줄**이다 — `bidvector.sample-gauge.mode=once` 가 없으면 배선 전체가
 올라오지 않는다(러너도, 읽기 어댑터도, 키 스캔도 서지 않는다). 그 줄은 래퍼가 일회 run 에만 주므로
 상시 떠 있는 app 서비스에는 애초에 없다.
+
+## 19. 운영 면허 요건 수집 — unit · timer · 활성화 (M17/17I)
+
+업종제한이 걸린 공고의 **면허 요건 표**(`getBidPblancListInfoLicenseLimit02`)를 공고마다 한 번 받아
+적재하는 일회 러너를 주기로 돌린다. 그 표가 채워지면 자격 판정이 「요건을 몰라서 `Uncertain`」 대신
+사업자 면허와 요건을 맞대고 답할 수 있다.
+
+**판정을 바꾸지는 않는다 — 이 갈래는 요건을 채운다.** 평가 경로와 제안 목록은 M17/17I 출하 배선에서
+**기록 전용**(`LicenseEnforcement.RecordOnly`)이라, 요건이 들어와도 사용자에게 보이는 출력은 요건이
+없을 때와 **바이트 단위로 같다**. 갈린 판정은 로그 한 줄(`license-shadow diverged …`)로만 남는다.
+켜는 것은 그 설정 한 곳이고, 그 전환은 **이 slice 밖**이다(후속 slice 가 그 수를 읽고 결정한다).
+
+**새 표가 없다.** 요건은 V13 이 만든 표에 적히고 마이그레이션이 0 이다 — 이 갈래가 쓰는 자리는 그
+표와 실행 상태 디렉터리뿐이다.
+
+**조회를 생략하는 공고가 있다.** 업종제한 플래그(`indstrytyLmtYn`)가 `N` 인 공고는 요건이 없으므로
+서브콜 자체가 쿼터 낭비다. 다만 **이미 저장된 공고의 투영에는 그 칸이 없다**(이 slice 가 그 키를
+필드 계약에 처음 등재했다) — 그래서 지금 이 갈래는 후보 전부를 조회 쪽으로 보내고, 그 칸을 읽어
+쿼터를 아끼는 일은 `OPEN-17I-RESTRICTION-FLAG-READ` 가 받는다.
+
+### 19.1 선행 — 실행 상태 자리 · 서비스 키 (한 번)
+
+**새로 만들 것이 없다.** §14.1 이 세운 **같은 root** 를 쓰고, 래퍼가 그 아래
+`requirement-fill/<YYYY-MM>` 를 만들어 그 한 자리만 붙인다 — 공고 갈래의 `notice-list/<YYYY-MM>` 와
+**같은 꼴**이다(달 축이고, 주 축이 아니다). 갈래 이름은 래퍼 안의 **상수**이고 인자가 아니다.
+
+**서비스 키 env 도 §14.1 의 그 파일이다**(키는 하나다 — `bidvector.koneps.service-key`). 다만 조달청
+활용 신청이 **입찰공고정보서비스의 면허제한 목록 오퍼레이션**에 승인돼 있어야 한다 — 승인되지 않은
+키로 돌면 원천이 차단으로 답하고 그 run 의 계수가 `unavailable` 로 선다(§19.6).
+
+```bash
+# §14.1 이 이미 만들었다 — 확인만 한다.
+stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
+```
+
+**`requirement-fill/<달>` 은 래퍼가 만든다 — 손으로 만들지 않는다.** 모드는 §14.1 과 같은 수다
+(갈래 `2700` · 달 `2770`).
+
+### 19.2 첫 실 run 전 — 응답 필드 사전 확인 (한 번, 운영자)
+
+**이 절차를 건너뛰고 상한을 크게 주지 않는다.** 저장소에는 이 오퍼레이션의 **실 응답 표본이 0** 이고
+(개발·테스트가 전부 합성 응답이다) 2026-11-03 개편 뒤 응답 필드가 그대로인지는 **실 호출 없이는
+모른다**(`OPEN-M9-PORTAL-02-SPLIT-OPERATIONS`). 바뀐 응답을 상한만큼 받으면 그 호출이 전부
+`unparsableRows` 로 적힌다.
+
+절차와 판독 기준은 `docs/runbook/m6-6g-real-collection.md` §「오퍼레이션 사전 확인」과 **같다** —
+여기서 더하는 것은 **축 하나**다.
+
+1. 그 절의 호스트 점검과 「수집 실행이 돌지 않는 창」 확인을 먼저 한다.
+2. **`getBidPblancListInfoLicenseLimit02` 를 `numOfRows=1` 로 1 회**(원장 밖 `curl`, 키는 환경에만
+   두고 공고 식별자는 적지 않는다).
+3. **판독(둘 다 참이어야 go)**:
+   - 봉투: `response.header.resultCode` == `00`.
+   - 필드 계약: 그 축의 `FieldContractRow` 가 선언한 raw 키가 응답 항목에 **전부 있다** —
+     `bidNtceNo` · `lmtGrpNo` · `lmtSno` · `lcnsLmtNm` · `permsnIndstrytyList` · `rgstDt`.
+     없어진 키 수와 새로 생긴 키 수를 **계수로** 적는다(원문·공고 식별자 없이).
+4. 한 축이라도 어긋나면 **반영하지 않고 보고한다** — 이 갈래를 켜지 않는다.
+
+**업종제한 플래그는 공고 목록 축이다.** `indstrytyLmtYn` 은 이 오퍼레이션이 아니라 공고 목록 응답에
+있고(그 축의 사전 확인은 그 절이 이미 든다), 이 갈래는 그 칸을 아직 읽지 않는다(위 머리말).
+
+### 19.3 거는 법 — 손 실행
+
+unit 을 깔기 **전**의 확인용이다. 깐 뒤에는 `systemctl start` 로 돈다(§14.2 와 같은 사유).
+
+```bash
+cd <저장소>
+./tools/prod-requirement-collection.sh --calls-per-day 10 --calls-total 300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+echo "exit=$?"
+```
+
+**첫 손 실행은 하루 상한을 작게 준다**(위의 `10`). 그 run 이 보이는 것은 **마침 줄의 계수**다 —
+`parsedRows` 와 `unparsableRows` 의 비가 이 갈래의 **대응률 측정**이고, 비가 높으면 다음 run 을 걸지
+않고 멈춘다(§19.6).
+
+```bash
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill          # 2700 10001
+stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill/$(TZ=Asia/Seoul date +%Y-%m) # 2770 10001
+```
+
+**상한 셋에 기본값이 없다** — 셋 중 하나라도 빠지면 래퍼가 사용법으로 끝낸다(`exit 3`). `0` 도
+받지 않는다: 끄는 법은 timer 와 설정 한 줄이고(§19.7), 상한 `0` 은 **조용히 아무것도 받지 않는**
+run 을 매일 돌리는 꼴이다.
+
+### 19.4 unit · timer · drop-in
+
+```ini
+# /etc/systemd/system/bidvector-requirement-collection.service
+[Unit]
+Description=bidvector 면허 요건 수집 (일회 러너 · 공고마다 한 번)
+
+[Service]
+Type=oneshot
+User=deploy
+WorkingDirectory=<저장소>
+# **값의 근거**: 조달청이 2026-12-04 기준 업종제한 공고 **568 건**을 밀린 몫으로 남겨 두고 있고
+# (`OPEN-6F5-EXTRACTION-FILL` 의 그 수), 하루 300 이면 **두 날**에 그 몫이 빠진다. 그 뒤의 정상
+# 상태는 새 공고분뿐이라 하루 몫이 남는다. 누적 9300 = 300 × 31 은 **그 달의** 몫이고 달이 바뀌면
+# 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
+ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+# **상한을 반드시 둔다** — 러너는 도는 내내 프로젝트·상태 잠금을 쥔다. **값의 근거**: 최소 호출
+# 간격이 1 초이고 요청 시한이 10 초이니 하루 몫 300 은 최악 약 10 분이다. 20m 는 그 위의 여유이고,
+# 08:10 에 시작해 **08:30 에는 끝난다** — 다음으로 잠금을 쥘 수 있는 unit 은 오후 사슬의 머리
+# (수집 13:10)라 네 시간 반이 남는다.
+TimeoutStartSec=20m
+TimeoutStopSec=1m
+# 조건의 사유는 §9.2·§14.3 의 같은 줄에 있다(성공·`exit 3`·`exit 4` 에서만 아무것도 하지 않는다).
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || /usr/bin/docker rm -f bidvector-v2-prod-app-run-requirement-collection >/dev/null 2>&1 || true'
+```
+
+```ini
+# /etc/systemd/system/bidvector-requirement-collection.timer
+[Unit]
+Description=bidvector 면허 요건 수집 — 하루 한 번(아침 사슬 뒤)
+
+[Timer]
+OnCalendar=*-*-* 08:10 Asia/Seoul
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+**왜 08:10 인가.** 아침 사슬의 최악 종료는 relay 07:40 + `TimeoutStartSec=15m` = **07:55** 이고,
+08:10 은 그 뒤다 — 이 갈래가 사슬의 어느 unit 에게서도 잠금을 빼앗지 않는다(09:00 의 인증서 검사는
+운영 잠금을 쥐지 않는다). **사슬 안에 넣지 않은 이유**는 이 갈래가 그 주기의 평가에 입력을 주지
+않기 때문이다: 평가 경로가 `RecordOnly` 라 요건이 들어와도 출력이 같다(머리말). 켜는 날 이 시각을
+사슬 앞으로 옮길지는 그 slice 가 정한다.
+
+**순서 간선은 걸지 않는다.** 밀린 run 이 겹칠 수 있는 창(`Persistent=true` + 부팅)에서는 잠금 둘이
+직렬화하고, 그 경합의 결말이 `4`(미룸)다 — 다음 주기가 남은 공고를 집으므로 잃는 것이 없다.
+
+```ini
+# /etc/systemd/system/bidvector-requirement-collection.service.d/10-defer.conf
+[Service]
+# **미룸(4)도 「덜 받았다」(2)도 실패가 아니다.** `4` 는 잠금 경합(설계된 정상)이고, `2` 는 예산이
+# 떨어졌거나 답하지 못한 호출이 있다는 뜻으로 **다음 run 이 남은 공고를 집는다**(저장된 요건이 있는
+# 공고는 후보가 아니다 — 이어 돌기가 그 술어 하나에서 온다). 밀린 몫을 두 날에 나누는 동안 `2` 는
+# **매일의 정상 결말**이다. `5`·`6`·`7` 은 빼지 않는다(§14.3 의 같은 판단).
+SuccessExitStatus=2 4
+```
+
+```ini
+# /etc/systemd/system/bidvector-requirement-collection.service.d/20-alert.conf
+[Unit]
+OnFailure=bidvector-alert@%n.service
+```
+
+### 19.5 활성화
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now bidvector-requirement-collection.timer
+systemctl list-timers bidvector-requirement-collection.timer --all
+```
+
+**타이머를 켜기 전에 §19.2 의 사전 확인과 §19.3 의 손 실행을 한 번 거친다** — 그 둘이 끝나지 않은
+채로 켜면 바뀐 응답을 하루 몫만큼 받는다.
+
+### 19.6 판독 — 마침 줄의 계수 · 종료 코드
+
+러너의 마침 줄을 **래퍼가 다시 낸다**(`requirement-collection: 계수 — …`). 그 줄의 계수가 이 갈래의
+전부다.
+
+| 계수 | 뜻 | 읽는 법 |
+|---|---|---|
+| `candidates` · `pages` | 후보 수와 걸은 쪽 수 | 0 이면 마감 창 안에 공고가 없다(창을 본다) |
+| `alreadyStored` | 요건이 이미 있는 공고 | 밀린 몫이 빠질수록 는다 |
+| `skipped` | 업종제한이 **없다고 선언된** 공고 | 지금은 0 이다(위 머리말 — 플래그를 아직 읽지 않는다) |
+| `fetched` · `unavailable` | 조회한 공고 수 · 답하지 못한 호출 수 | `unavailable` > 0 이면 쿼터·차단이다 |
+| `collected` | 응답을 받아 적은 공고 수 | `fetched - unavailable` 과 같아야 한다 |
+| `parsedRows` · `unparsableRows` | **대응률 측정** | 아래 |
+| `unrepresentable` | 저장할 수 없던 행 | 0 이 아니면 보고한다(재실행이 같은 응답을 받으므로 풀리지 않는다) |
+| `budgetExhausted` | 그 run 이 상한에서 멈췄는가 | 밀린 몫을 빼는 동안은 `true` 가 정상이다 |
+
+**`unparsableRows` 의 비를 읽는다.** 비가 높으면(첫 표본을 보고 사람이 정한다 — 코드가 자동으로
+멈추지 않는다) **다음 run 을 걸지 않고 멈춘다**: timer 를 끄고(§19.7) 그 응답의 꼴을 §19.2 의 판독
+기준으로 다시 본다. 대응 실패는 요건을 **비어 있는 채로** 두는 것이 아니라 「행이 있는데 못 읽었다」로
+적히므로, 그 행들은 다음 run 이 다시 받지 않는다(그 공고는 `alreadyStored` 다) — 그래서 멈추는 쪽이
+싸다.
+
+| 코드 | 뜻 | 경보 |
+|---|---|---|
+| `0` | `COMPLETE` — 후보를 끝까지 걸었고 모든 호출이 답했다 | — |
+| `1` | `FAILED` — 러너 예외 · 기동 거부(설정 미설정 · 상한 값 · 쪽 크기 · 실행 상태 디렉터리 부재) | 운다 |
+| `2` | `INCOMPLETE` — 예산이 떨어졌거나 답하지 못한 호출이 있다. 다음 run 이 남은 공고를 집는다 | 울지 않는다(`10-defer.conf`) |
+| `3` | 래퍼의 전제 실패 | 운다 |
+| `4` | **미뤘다**(잠금 경합 — 설계된 정상) | 울지 않는다 |
+| `5` | 러너 `ALREADY_RUNNING` — 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다 | 운다 |
+| `6` | 러너 `UNLOCKABLE` — 자물쇠를 걸 수 없다 | 운다 |
+| `7` | **모르는 코드** — 러너의 다섯 밖(`docker run` 자신의 실패 · 상한에 걸려 죽은 128+n) | 운다 |
+
+**마침 줄이 없는데 `0`·`2` 로 끝나면** 래퍼가 그 사실을 말한다(「마침 줄을 찾지 못했다」) — 러너가
+기동 전에 죽었거나 줄의 꼴이 바뀌었다. 그 run 은 **측정이 아니다**.
+
+### 19.7 끄는 법
+
+```bash
+sudo systemctl disable --now bidvector-requirement-collection.timer
+```
+
+러너 쪽을 끄는 법은 **설정 한 줄**이다 — `bidvector.requirement-collection.mode=once` 가 없으면 이
+갈래의 배선 전체가 올라오지 않는다(러너도, 전송도, 요건 저장소도 서지 않는다). 그 줄은 래퍼가 일회
+run 에만 주므로 상시 떠 있는 app 서비스에는 애초에 없다.
+
+**이미 적힌 요건을 지우는 길은 이 절에 없다.** 적재는 공고마다 한 번이고 판정은 `RecordOnly` 라
+요건이 사용자에게 보이는 출력을 바꾸지 않으므로, 끄는 것으로 되돌림이 끝난다.

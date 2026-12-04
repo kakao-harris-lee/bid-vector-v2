@@ -541,6 +541,50 @@ _prod_common_args() {
   return 0
 }
 
+# <인자…> → **수집 래퍼가 공유하는 플래그 다섯**을 집고, 그 밖의 인자는 `_PROD_ARG_REST` 에 **순서
+# 그대로** 남긴다(호출자가 자기 플래그만 다시 돈다 — 두 돌기의 `case` 가 겹치지 않는다). 성공 시
+# `_PROD_ARG_RUN_STATE_ROOT`·`_PROD_ARG_ENVF`·`_PROD_ARG_KONEPSENVF`·`_PROD_ARG_STATE`·
+# `_PROD_ARG_PROJECT` 를 채운다. 실패는 1 과 `_PROD_ARG_ERR`.
+#
+# `_prod_common_args` 와 **다른 함수**인 이유: 저쪽은 플래그 셋만 받는 래퍼의 **전부**를 파싱하고
+# (모르는 인자가 곧 오류다) 이쪽은 **일부**를 집는다. 둘을 하나로 묶으면 「모르는 인자」의 뜻이
+# 호출자마다 갈린다.
+#
+# 값 없는 플래그와 모르는 플래그를 **가른다** — 전자는 `shift 2` 가 `set -e` 아래에서 스크립트를
+# 아무 말 없이 죽이는 자리였다(M15/15Q cr H-1). 남긴 인자에서도 그 갈림은 호출자의 `_need` 가 든다.
+_prod_collection_args() {
+  _PROD_ARG_ERR=""
+  _PROD_ARG_RUN_STATE_ROOT=""
+  _PROD_ARG_ENVF=""
+  _PROD_ARG_KONEPSENVF=""
+  _PROD_ARG_STATE=""
+  _PROD_ARG_PROJECT=""
+  _PROD_ARG_REST=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --run-state-root | --env-file | --koneps-env-file | --state-dir | --project)
+        if [ "$#" -lt 2 ]; then
+          _PROD_ARG_ERR="$1 에 값이 없다 — 플래그 뒤에 값을 둔다"
+          return 1
+        fi
+        case "$1" in
+          --run-state-root) _PROD_ARG_RUN_STATE_ROOT="$2" ;;
+          --env-file) _PROD_ARG_ENVF="$2" ;;
+          --koneps-env-file) _PROD_ARG_KONEPSENVF="$2" ;;
+          --state-dir) _PROD_ARG_STATE="$2" ;;
+          --project) _PROD_ARG_PROJECT="$2" ;;
+        esac
+        shift 2
+        ;;
+      *)
+        _PROD_ARG_REST+=("$1")
+        shift
+        ;;
+    esac
+  done
+  return 0
+}
+
 # <state 디렉터리> <프로젝트 덮어쓰기(없으면 빈 문자열)> → 프로젝트 잠금과 상태 디렉터리 잠금을
 # **그 순서로** 잡는다. 성공 시 `_PROD_LOCK_PROJECT` 가 잠긴 이름이다. 실패는 1 과 `_PROD_LOCK_ERR` +
 # **`_PROD_LOCK_EXIT`**(경합이면 4 · 그 밖은 3) — 그 갈림을 호출자마다 다시 적지 않는다.

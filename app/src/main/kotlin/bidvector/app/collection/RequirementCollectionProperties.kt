@@ -47,7 +47,7 @@ data class RequirementCollectionProperties(
     val runStateDir: String,
 ) {
     init {
-        require(callsPerDay >= 0) { "bidvector.requirement-collection.calls-per-day 는 음수일 수 없다" }
+        require(callsPerDay >= 1) { "bidvector.requirement-collection.calls-per-day 는 1 이상이어야 한다: $callsPerDay" }
         require(callsTotal >= callsPerDay) {
             "bidvector.requirement-collection.calls-total 이 하루 상한보다 작다: $callsTotal < $callsPerDay"
         }

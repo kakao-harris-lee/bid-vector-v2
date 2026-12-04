@@ -99,3 +99,8 @@
 | sudo test -e /etc/bidvector-v2/koneps.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/koneps.env
 | sudo test -e /etc/bidvector-v2/prod.env || sudo install -m 600 -o "$USER" docker/prod.env.template /etc/bidvector-v2/prod.env
 | sudo test -e /etc/bidvector-v2/relay.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/relay.env
+| ./tools/prod-requirement-collection.sh --calls-per-day 10 --calls-total 300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+| ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill # 2700 10001
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill/$(TZ=Asia/Seoul date +%Y-%m) # 2770 10001
+| stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700

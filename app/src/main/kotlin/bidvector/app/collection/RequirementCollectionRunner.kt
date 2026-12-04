@@ -55,7 +55,7 @@ internal fun requirementStartLine(callsPerRun: Int): String = "$REQUIREMENT_RUN_
  * [RequirementCollectionReport] 에서 오고 사람이 더하는 수가 없다. 공고 식별자·상호·원문은 입력
  * 타입이 아예 나르지 않으므로 여기서 새는 값은 구조적으로 없다(형제 갈래와 같은 논거).
  *
- * `unparsableRows` 의 비가 높으면 **멈춘다** — 그 판독은 runbook §14 의 걸음이다(코드가 자동으로
+ * `unparsableRows` 의 비가 높으면 **멈춘다** — 그 판독은 runbook §19.6 의 걸음이다(코드가 자동으로
  * 멈추지 않는다: 어느 비율이 「높다」인지는 첫 표본을 보고 사람이 정한다).
  */
 internal fun requirementFinishLine(
@@ -75,7 +75,7 @@ internal fun requirementFinishLine(
  * 채우지 못한 공고는 사람이 다시 지목하지 않으면 영영 비어 있다(형제 낙찰 갈래와 같은 논거).
  *
  * **표현 불가(`unrepresentable`)는 미완이 아니다** — 재실행이 같은 응답을 받으므로 풀리지 않는다.
- * 그 축은 종료 코드가 아니라 마침 줄의 계수와 runbook §14 의 판독이 든다.
+ * 그 축은 종료 코드가 아니라 마침 줄의 계수와 runbook §19.6 의 판독이 든다.
  */
 internal fun requirementExitCodeOf(report: RequirementCollectionReport): CollectionExitCode =
     if (!report.budgetExhausted && report.sourceUnavailable == 0) {

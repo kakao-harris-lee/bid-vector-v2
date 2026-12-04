@@ -723,6 +723,7 @@ BACKTICK_FILES=(
   tools/prod-opening-collection.sh
   tools/prod-opening-promote.sh
   tools/prod-award-collection.sh
+  tools/prod-requirement-collection.sh
   tools/prod-sample-gauge.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
@@ -769,10 +770,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 9 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 아홉 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 10 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 열 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(9 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(10 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -3881,6 +3882,195 @@ _aw_reset
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
+echo "== 요건 수집 래퍼(prod-requirement-collection.sh) — 달 자리 · argv 등식 · 마침 줄 판독 (M17/17I)"
+# M17/17I D-8. 앞 수집 래퍼 셋이 받는 단언을 **같은 모양으로** 받고(트리 축 · 프로젝트 이름 · 잔존 ·
+# 이름 충돌 · 미룸(4) ↔ 전제 실패(3) · 금지 JVM 옵션 · 신호 trap · 달 디렉터리 두 층), 더해지는 축은
+# 넷이다 —
+#   ① **상한 셋에 기본값이 없다** — 셋 중 하나라도 없으면 사용법으로 끝낸다(승인 범위 밖의 실 호출을
+#      래퍼가 메우지 않는다) · 0 도 받지 않는다(꺼짐은 `mode` 와 타이머가 한다)
+#   ② **argv 항목열 등식** — 상한 셋·마감 창·달 붙임·`mode=once` 가 wire 에 닿는가 · 호출 0 회 대조
+#   ③ **마침 줄을 래퍼가 읽어 다시 낸다** — 그 줄의 계수가 **대응률 측정**이고(저장소에 실 응답 표본이
+#      0 이다) 줄이 없으면 그 사실을 말한다(조용히 넘기면 「측정했다」가 거짓이 된다)
+#   ④ **자리가 달마다 선다** — 날마다 갈면 하루 몫 회계가 날마다 0 에서 다시 서고, 하나로 고정하면
+#      누적 상한에 닿는 날 조용한 무작동이 된다
+RQ_IN_CONTAINER=/var/lib/bidvector-run-state
+RQ_BRANCH="$RSROOT/requirement-fill"
+# 이 검사가 도는 달 — 래퍼와 **같은 KST 오늘**에서 따로 산출한다(래퍼의 계산을 다시 부르면 그 계산이
+# 틀린 날 둘이 함께 틀린다. 값을 축어로 적으면 다음 달에 붉는다).
+RQ_MONTH="$(TZ=Asia/Seoul date +%Y-%m)"
+# 상한 셋은 **처방 값**이다(runbook §19.3 · 568 공고를 두 날에 나눈다).
+RQ_BASE=(--calls-per-day 300 --calls-total 9300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
+RQ_ARGS=("${RQ_BASE[@]}" --run-state-root "$RSROOT")
+RQ_SCRIPT=./tools/prod-requirement-collection.sh
+# 러너가 내는 마침 줄 — **접두를 붙인다**(러너는 `logger.info` 로 내고 Spring Boot 기본 콘솔 패턴이
+# 앞에 붙는다. 줄 머리 앵커로 읽으면 운영에서 한 줄도 못 맞추는데 가드는 초록이다 — 16A vr r1 F1).
+RQ_LOG_PREFIX='2026-12-04T23:11:02.117Z  INFO 1 --- [           main] b.a.c.RequirementCollectionRunner        : '
+RQ_FINISH='requirement-collection finished candidates=31 pages=1 alreadyStored=4 skipped=0 fetched=27 unavailable=0 collected=27 parsedRows=52 unparsableRows=3 unrepresentable=0 budgetExhausted=false exit=0'
+
+_rq_reset() { rm -rf "${RQ_BRANCH:?}"; }
+_rq_reject() { # <라벨> <인자…>
+  local name="$1"; shift
+  _run "$RQ_SCRIPT" "$@"
+  _expect_rc 3 "요건수집 — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "요건수집 — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+
+# ── 수집 래퍼가 받는 **같은 전제** ─────────────────────────────────────────────
+_rq_reset
+SHIM_GIT_HEAD="$OTHER_SHA" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 다른 커밋의 트리에서는 수집하지 않는다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+SHIM_PS_FILE="$T/ps-residue" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 수집하지 않는다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 수집하지 않는다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 4 "요건수집 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 전제 실패(3)가 아니다"
+_expect_no_log ' run --rm' "요건수집 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 4 "요건수집 — 상태 디렉터리 잠금이 잡혀 있으면 **미룬다**(4)"
+_release_lock
+
+# ── ① 상한 셋에 기본값이 없다 ─────────────────────────────────────────────────
+_rq_reject '값 없는 플래그(--calls-per-day)' --calls-per-day
+_rq_reject '값 없는 공유 플래그(--run-state-root)' --run-state-root
+_rq_reject '알 수 없는 인자' --what-is-this 1
+_rq_reject '하루 상한 결손' --calls-total 9300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '누적 상한 결손' --calls-per-day 300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '마감 창 결손' --calls-per-day 300 --calls-total 9300 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '실행 상태 root 결손' "${RQ_BASE[@]}"
+for _bad_n in 0 007 -1 '1 2' x 12345678; do
+  _rq_reject "하루 상한 ${_bad_n:-(빈 값)}" --calls-per-day "$_bad_n" --calls-total 9300 \
+    --deadline-window-days 30 --run-state-root "$RSROOT" --env-file "$T/env/prod.env" \
+    --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_n
+# **누적이 하루보다 작으면 거절한다** — 예산 소진은 총 상한을 먼저 보므로 그 꼴은 매 run 이 즉시
+# 미완으로 끝난다(조용한 무작동).
+_rq_reject '누적 < 하루' --calls-per-day 300 --calls-total 299 --deadline-window-days 30 \
+  --run-state-root "$RSROOT" --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+  --state-dir "$T/state" --project "$PROJ"
+for _bad_w in 0 -7 x 1000; do
+  _rq_reject "마감 창 ${_bad_w}" --calls-per-day 300 --calls-total 9300 --deadline-window-days "$_bad_w" \
+    --run-state-root "$RSROOT" --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+    --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_w
+
+# ── ② argv 항목열 등식 — 값이 wire 에 닿는가 ─────────────────────────────────
+# 기대 항목열을 **한 자리에서** 짓는다(손으로 두 번 적지 않는다). 앞머리는 `_op_run_argv_head` 가
+# 단일 출처다.
+_rq_expect_run() { # <달>
+  _op_run_argv_head
+  printf 'run\037--rm\037-T\037--no-deps\037--pull\037never\037--name\037%s-app-run-requirement-collection' "$PROJ"
+  printf '\037-v\037%s/requirement-fill/%s:%s' "$RSROOT" "$1" "$RQ_IN_CONTAINER"
+  printf '\037--env-from-file\037%s' "$KONEPSENV_REAL"
+  printf '\037-e\037SPRING_MAIN_WEB_APPLICATION_TYPE=none\037app'
+  printf '\037--bidvector.requirement-collection.mode=once'
+  printf '\037--bidvector.requirement-collection.calls-per-day=300'
+  printf '\037--bidvector.requirement-collection.calls-total=9300'
+  printf '\037--bidvector.requirement-collection.deadline-window-days=30'
+  printf '\037--bidvector.requirement-collection.run-state-dir=%s' "$RQ_IN_CONTAINER"
+  printf '\n'
+}
+_rq_reset
+: > "$SHIM_ARGV_LOG"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 전제가 서면 돈다"
+_expect_text "마감 창 30일" "요건수집 — 창을 문면에 보인다"
+_expect_text "상한 300/일 9300/누적" "요건수집 — 상한 둘을 문면에 보인다"
+_op_argv_seq_check '요건수집' "$(_rq_expect_run "$RQ_MONTH")"
+
+# ── ③ 마침 줄 판독 — 그 계수가 이 갈래의 측정이다 ────────────────────────────
+_rq_reset
+SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 마침 줄이 있는 run 이 돈다"
+_expect_text 'unparsableRows=3' "요건수집 — 래퍼가 마침 줄의 계수를 **다시 낸다**(그 줄이 대응률 측정이다)"
+_expect_text 'parsedRows=52' "요건수집 — 대응한 행 수도 같은 줄에서 보인다"
+_expect_text '비를 \*\*읽는다\*\*' "요건수집 — 그 비를 읽으라는 걸음을 문면이 가리킨다"
+# **음성 대조** — 마침 줄이 없으면 「계수를 냈다」가 서지 않고, 그 사실을 말한다.
+_rq_reset
+SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}requirement-collection start callsPerRun=300" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 마침 줄이 없어도 러너의 코드를 그대로 낸다"
+_expect_text '마침 줄을 찾지 못했다' "요건수집 — 줄이 없으면 그 사실을 말한다(조용히 넘기지 않는다)"
+_expect_no_text 'unparsableRows=' "요건수집 — 없는 계수를 지어내지 않는다"
+# **미완(2)에서도 계수를 낸다** — 예산이 떨어진 run 의 계수가 다음 상한을 정한다.
+_rq_reset
+SHIM_RUN_RC=2 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 2 "요건수집 — 러너 2 는 그대로 2 다"
+_expect_text 'unparsableRows=3' "요건수집 — 미완 run 에서도 계수를 낸다"
+_expect_text '다음 run 이 집는다' "요건수집 — 미완의 뜻을 문면이 말한다"
+unset SHIM_RUN_STDOUT
+export SHIM_RUN_STDOUT=""
+
+# ── ④ 종료 코드 — 러너 다섯과 래퍼 둘이 겹치지 않게 옮겼다 ──────────────────
+for _rc_pair in "0 0" "1 1" "2 2" "3 5" "4 6" "5 7" "125 7" "127 7" "137 7" "143 7" "255 7"; do
+  _rc_in="${_rc_pair%% *}" _rc_want="${_rc_pair##* }"
+  _rq_reset
+  SHIM_RUN_RC="$_rc_in" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+  _expect_rc "$_rc_want" "요건수집 — 러너 종료 ${_rc_in} → 래퍼 ${_rc_want}"
+done
+unset _rc_pair _rc_in _rc_want
+_rq_reset
+SHIM_RUN_RC=3 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text 'ALREADY_RUNNING' "요건수집 — 그 줄이 옮긴 코드의 원래 이름을 보인다"
+_rq_reset
+SHIM_RUN_RC=4 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text 'UNLOCKABLE' "요건수집 — 그 줄이 옮긴 코드의 원래 이름을 보인다"
+_rq_reset
+SHIM_RUN_RC=137 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text '예상 밖의 종료 코드 137' "요건수집 — 모르는 코드는 **원래 값을 문면에 담아** 7 로 난다"
+_exit_code_equation_check 요건수집 CollectionExitCode \
+  app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-requirement-collection.sh
+
+# ── ④ 달 디렉터리 두 층 · 자리가 달마다 선다 ─────────────────────────────────
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 달 디렉터리를 지어 돈다"
+_rq_bm="$(stat -c '%a' "$RQ_BRANCH" 2>/dev/null || true)"
+_rq_lm="$(stat -c '%a' "$RQ_BRANCH/$RQ_MONTH" 2>/dev/null || true)"
+if [ "$_rq_bm" = 2700 ] && [ "$_rq_lm" = 2770 ]; then
+  _ok "요건수집 — 갈래 2700 · 달 2770 이다(공유 술어를 그대로 쓴다)"
+else
+  _bad "요건수집 — 갈래 ${_rq_bm:-?} · 달 ${_rq_lm:-?} 다(2700 · 2770 이어야 한다)"
+fi
+unset _rq_bm _rq_lm
+# **같은 달의 두 run 은 같은 자리를 쓴다** — 날마다 갈리면 하루 몫 회계가 날마다 0 에서 다시 선다.
+# 자리의 **집합**으로 잰다(이름 하나를 보면 날짜 꼴로 바뀐 변이를 놓친다).
+: > "$SHIM_ARGV_LOG"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_rq_leaves="$(find "$RQ_BRANCH" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort | tr '\n' ' ' || true)"
+if [ "$_rq_leaves" = "${RQ_MONTH} " ]; then
+  _ok "요건수집 — 두 run 뒤에도 자리가 그 달 하나다(${_rq_leaves}) — 날마다 갈리지 않는다"
+else
+  _bad "요건수집 — 자리 집합이 {${RQ_MONTH}} 가 아니다: {${_rq_leaves}} — 날짜 꼴이면 하루 몫 회계가 날마다 0 에서 다시 선다"
+fi
+unset _rq_leaves
+
+# ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
+_rq_reset
+SIG_SCRIPT="$RQ_SCRIPT"
+SIG_ONEOFF_SUFFIX=requirement-collection
+SIG_ARGS=("${RQ_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+_rq_reset
+
 echo "== 재승격 갈래(prod-opening-promote.sh --repromote) — 낙찰 표식이 고른다 · 평시 무변경 (M16/16A2 F-1)"
 # verifier F-1 의 처방 ⓒ. 재는 축은 다섯이다 —
 #   ① **평시 갈래가 낙찰 상태를 읽지 않는다** — 낙찰 표식 네 상태에서 평시 선택과 argv 가 **같다**
@@ -5454,6 +5644,7 @@ ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
   'bidvector-opening-promote|bidvector-alert@%n.service' \
   'bidvector-opening-repromote|bidvector-alert@%n.service' \
+  'bidvector-requirement-collection|bidvector-alert@%n.service' \
   'bidvector-sample-gauge|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {
@@ -5471,7 +5662,7 @@ else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection)'
+ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection|requirement-collection)'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
 if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
@@ -5495,10 +5686,10 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **여덟째는 계기판이고 아홉째는 낙찰 수집이다**(M16/16B · M16/16A2) — 계기판은 읽기 전용 갈래이고
 # 쓰기 0 이지만, 신호로 끝난 run 이 그 컨테이너를 남기면 **운영 DB 자격을 받은** 컨테이너가 떠 있고
 # 다음 run 이 잔존에서 선다(그 축은 쓰기 여부와 무관하다).
-if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay sample-gauge sweep " ]; then
-  _ok "runbook 의 ExecStopPost 가 일회 이름 아홉을 **서로 다르게** 지운다(${esp_names})"
+if [ "$esp_names" = "award-collection collection evaluation opening-collection opening-notice-list opening-promote relay requirement-collection sample-gauge sweep " ]; then
+  _ok "runbook 의 ExecStopPost 가 일회 이름 열을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, sample-gauge, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, opening-collection, opening-notice-list, opening-promote, relay, requirement-collection, sample-gauge, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -5568,6 +5759,7 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
   'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' \
   'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' \
+  'bidvector-requirement-collection|*-*-* 08:10 Asia/Seoul' \
   'bidvector-sample-gauge|*-*-* 06:10 Asia/Seoul' | sort)"
 oncal_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.timer$/ {
@@ -5611,6 +5803,7 @@ TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
   'bidvector-opening-repromote|1h' \
+  'bidvector-requirement-collection|20m' \
   'bidvector-sample-gauge|20m' | sort)"
 tss_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z@-]+\.service$/ {
@@ -5736,6 +5929,7 @@ SES_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|2 4' \
   'bidvector-opening-promote|2 4' \
   'bidvector-opening-repromote|2 4' \
+  'bidvector-requirement-collection|2 4' \
   'bidvector-sample-gauge|4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {
