@@ -18,6 +18,7 @@ import {
 } from '../components/twoColumnShape';
 
 import { SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
+import { konepsNoticeDetailUrl } from './WorksheetRecord';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
 import { ACTION_INPUT, exitsOf } from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
@@ -429,11 +430,33 @@ describe('화면 C — 자격 카드(G2 13)', () => {
 });
 
 describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => {
+  /**
+   * **꼴의 등식**(M17/17H D-1·D-3). 기대값은 조달청 입찰공고 응답의 `bidNtceDtlUrl` 축어이고
+   * 공고번호·차수만 바뀐다 — 그 칸이 포털이 공고마다 내는 자기 딥링크다. 손으로 적은 리터럴을
+   * 쓰는 이유: 산출물의 함수로 기대값을 만들면 꼴을 바꾸는 변이가 양쪽을 함께 옮겨 초록이 된다.
+   */
+  it('딥링크 꼴은 조달청 응답의 bidNtceDtlUrl 과 같다', () => {
+    expect(konepsNoticeDetailUrl('R26BK01662455', '000')).toBe(
+      'https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=R26BK01662455&bidPbancOrd=000',
+    );
+  });
+
   it('딥링크는 공고번호·차수에서 조립되고 자동 제출이 아님을 말한다', async () => {
     renderScreen();
 
     const link = await screen.findByTestId('koneps-deeplink');
-    expect(link.getAttribute('href')).toContain(encodeURIComponent(NOTICE.noticeNumber));
+    // 기대값을 **다른 길로** 세운다(`URL` ↔ 산출물의 템플릿 + `URLSearchParams`) — 경로·두 칸·
+    // 차례를 함께 잠그면서 산출물을 되읽지 않는다.
+    const expected = new URL('https://www.g2b.go.kr/link/PNPE027_01/single/');
+    expected.searchParams.set('bidPbancNo', NOTICE.noticeNumber);
+    expected.searchParams.set('bidPbancOrd', NOTICE.noticeRound);
+    expect(link.getAttribute('href')).toBe(expected.toString());
+    /*
+     * **앞 판의 꼴이 돌아오면 RED 다.** 17H 실측: `index.jsp` 에 공고번호를 붙인 주소는 포털의
+     * SSO 바운스 뒤 **홈(`/`)으로 다시 쓰이고** 공고 자리로 가지 않는다 — query 만 살아 남는다.
+     * 위 등식 하나로도 걸리지만, 이 줄이 「무엇이 틀렸던 것인가」를 깨는 쪽에 말한다.
+     */
+    expect(link.getAttribute('href')).not.toContain('index.jsp');
     expect(link.getAttribute('rel')).toContain('noreferrer');
   });
 

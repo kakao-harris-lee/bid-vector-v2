@@ -11,8 +11,24 @@ import {
 } from '../display/floorMargin';
 import { VAT_TREATMENT_DISPLAY, koreanAmountTextOf, type VatTreatment } from '../display/moneyDisplay';
 
-/** 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다). */
-const KONEPS_NOTICE_URL = 'https://www.g2b.go.kr/index.jsp';
+/**
+ * 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
+ *
+ * **꼴을 지어내지 않는다**(M17/17H D-1). 조달청 입찰공고 응답은 공고마다 자기 딥링크를
+ * `bidNtceDtlUrl`(= `bidNtceUrl`)로 싣고, 그 값이 이 경로와 두 칸이다. 차수는 제로패딩 세
+ * 자리로 실리는데 계약의 `noticeRound` 가 같은 꼴이라 변환 없이 그대로 간다.
+ *
+ * 앞 판은 `index.jsp` 에 공고번호만 붙였다. 17H 실측 — 그 주소는 포털의 SSO 바운스 뒤
+ * **홈(`/`)으로 다시 쓰이고** 공고 자리로 가지 않는다(query 만 살아 남는다). 이 경로는 같은
+ * 바운스 뒤에도 경로와 두 칸이 남는다.
+ *
+ * **이 자리는 포털이 꼴을 바꾸면 낡는다.** 원천 값은 수집 payload 안에 있으나 계약·저장·응답
+ * 어느 층도 그것을 나르지 않아 화면이 조립한다(D-2) — 그 통로를 여는 것은 서버 slice 다.
+ */
+export function konepsNoticeDetailUrl(noticeNumber: string, noticeRound: string): string {
+  const query = new URLSearchParams({ bidPbancNo: noticeNumber, bidPbancOrd: noticeRound });
+  return `https://www.g2b.go.kr/link/PNPE027_01/single/?${query.toString()}`;
+}
 
 export type { VatTreatment };
 
@@ -158,11 +174,14 @@ interface CopyAttempt {
  */
 export function KonepsHandoff({
   noticeNumber,
+  noticeRound,
   amountWon,
   margin,
   marginAbsence,
 }: {
   readonly noticeNumber: string;
+  /** 공고 차수(제로패딩 세 자리) — 딥링크의 절반이다(D-3). 기본값을 두지 않는다. */
+  readonly noticeRound: string;
   readonly amountWon: number | null;
   /** 근거를 확인하기 **전에는 자리 자체가 없다** — 하한율이 아직 응답에 없다. */
   readonly margin: FloorMargin | null;
@@ -176,7 +195,6 @@ export function KonepsHandoff({
    */
   readonly marginAbsence: string | null;
 }) {
-  const query = new URLSearchParams({ bidNtceNo: noticeNumber }).toString();
   const [attempt, setAttempt] = useState<CopyAttempt | null>(null);
   const shown = attempt !== null && attempt.amountWon === amountWon ? attempt : null;
   /**
@@ -213,7 +231,7 @@ export function KonepsHandoff({
       <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출하십시오.</p>
       <a
         data-testid="koneps-deeplink"
-        href={`${KONEPS_NOTICE_URL}?${query}`}
+        href={konepsNoticeDetailUrl(noticeNumber, noticeRound)}
         target="_blank"
         rel="noopener noreferrer"
         className={`mt-3 ${controlClass('secondary', 'md')}`}
