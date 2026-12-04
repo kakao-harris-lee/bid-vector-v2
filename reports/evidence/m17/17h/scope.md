@@ -19,7 +19,7 @@ in_scope:
 out_of_scope:
   - openapi/** 와 서버(app · workflow · adapters · procurement) — 수집이 이미 받는
     `bidNtceDtlUrl` 을 계약·저장·응답으로 **내려 보내는** 길은 열지 않는다(D-2). 알려진 제한.
-  - 새 안전 UX — 리뷰 §12.6 전부(넘김 차단 · 재평가 · 제출확인서). milestone-17.md 17H 가 명시한다.
+  - 새 안전 UX — 리뷰 §12.6 전부(넘김 차단·재평가·제출확인서). milestone-17.md 17H 가 명시한다.
   - 공식 앱 스킴으로의 링크 교체 · 기기 실측 자체(데스크톱·모바일 웹·앱 전환 — 운영자 몫이다,
     D-6) · 금액 복사·병기·하한 여유의 **배치 변경**(확인만 한다, D-5) · 여정 시드의 차수
     (`opening-axis.mjs`·`results.spec.ts` 가 `000` 에 묶여 파급이 축보다 크다 — vr 처방).
@@ -75,8 +75,8 @@ runbook §2 를 돌고 §2.4 의 줄을 남길 때 닫히고, 그때까지 비�
 **② 수정 라운드 1(vr L-3 · cr M-3) — in_scope 추가**: `docs/discovery/capability-map.md`. D-2 가
 「이 slice 가 남기는 OPEN」이라 적고 **ID 와 등재 자리가 없었다** — 장부는 그 문서 §14.3 의 표이고
 (선례 `OPEN-17B-BASE-AMOUNT-VAT-UNKNOWN`) 계약이 그 파일을 들지 않으면 Phase 6 의 OPEN
-에스컬레이션이 서지 않는다. 두 행: `OPEN-17H-HANDOFF-URL-SOURCE`(D-2 의 대가) ·
-`OPEN-17H-DEVICE-CHECK`(완료 조건 10 셋째 절의 남은 걸음). 산출물 코드 변경 0.
+에스컬레이션이 서지 않는다. 두 행은 `OPEN-17H-HANDOFF-URL-SOURCE`(D-2 의 대가)와
+`OPEN-17H-DEVICE-CHECK`(완료 조건 10 셋째 절) — 산출물 코드 변경 0.
 
 ## 하네스 레인 변경
 
