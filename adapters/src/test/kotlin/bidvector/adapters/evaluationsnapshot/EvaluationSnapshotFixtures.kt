@@ -88,8 +88,12 @@ private fun reachedEvaluationAxes(): SnapshotEvaluationAxes =
         dropReason = null,
         failedWatchRules = emptyList(),
         watchUndeterminable = null,
-        scoreThreshold = BigDecimal("0.40"),
-        scoreActual = BigDecimal("0.55"),
+        // **이르른 평가에는 점수 칸이 없다.** 투영이 점수를 내는 자리는 탈락 사유 둘뿐이고
+        // (`snapshotScorePairOf`), 표의 짝 둘이 그것을 강제한다 — 여기에 값을 적으면 투영이
+        // 만들 수 없는 행이 된다(첫 DB 왕복이 잡았다. 메모리 이중체는 조용히 받는다).
+        // 점수 칸의 왕복은 [scoreDropSnapshot] 이 잰다.
+        scoreThreshold = null,
+        scoreActual = null,
     )
 
 private fun reachedLicenseAxes(): SnapshotLicenseAxes =
@@ -176,6 +180,32 @@ internal fun notReachedSnapshot(
         floorRate = SnapshotFloorRateAxes(floorRate = null, grounds = SnapshotFloorGrounds.ABSENT),
         ml = SnapshotMlAxes(state = SnapshotMlState.NOT_REACHED, unavailableReason = null),
     )
+
+/**
+ * 점수 문턱에서 멈춘 평가 — **점수 칸을 든 유일한 모양**이다.
+ *
+ * 이 행이 없으면 `score_threshold`·`score_actual` 의 왕복과 두 짝 CHECK 의 참 쪽
+ * (`evaluation_snapshot_score_pair` · `evaluation_snapshot_score_reason_pair`)이 아무 행도 지나지
+ * 않는다 — 거짓 쪽만 재는 게이트는 그 제약을 지우는 편집을 초록으로 보낸다.
+ */
+internal fun scoreDropSnapshot(
+    notice: NoticeId = fixtureNotice(),
+    correlationId: String = "corr-score-drop-1",
+    evaluatedAt: Instant = Instant.parse("2026-12-01T05:06:07Z"),
+): EvaluationSnapshot =
+    notReachedSnapshot(notice = notice, correlationId = correlationId, evaluatedAt = evaluatedAt).let {
+        it.copy(
+            evaluation =
+                it.evaluation.copy(
+                    dropStage = SnapshotDropStage.SCORE_THRESHOLD,
+                    dropReason = SnapshotDropReason.BELOW_MINIMUM_MATCH_SCORE,
+                    // 짝 ④ — 걸린 규칙은 감시 거부에만 실린다.
+                    failedWatchRules = emptyList(),
+                    scoreThreshold = BigDecimal("0.40"),
+                    scoreActual = BigDecimal("0.55"),
+                ),
+        )
+    }
 
 internal fun fixtureNotice(
     number: String = "20261201001",

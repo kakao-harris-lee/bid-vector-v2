@@ -51,7 +51,6 @@ enum class SnapshotVerdictReason {
     LOW_PRIORITY,
 }
 
-/** 어디서 멈췄는가의 **사유** — [EvaluationDropReason] 열하나. 단계는 [EvaluationStage] 가 든다. */
 /**
  * 탈락 **단계** — 도메인은 sealed 타입이고 저장소는 열거를 적는다.
  *
@@ -71,6 +70,8 @@ enum class SnapshotDropStage {
     ML_AVAILABILITY,
     SCORE_THRESHOLD,
 }
+
+/** 어디서 멈췄는가의 **사유** — [EvaluationDropReason] 열하나. 단계는 [SnapshotDropStage] 가 든다. */
 
 enum class SnapshotDropReason {
     NOTICE_NOT_BIDDABLE,

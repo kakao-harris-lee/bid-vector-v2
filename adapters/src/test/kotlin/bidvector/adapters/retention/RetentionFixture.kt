@@ -363,6 +363,24 @@ internal val RETENTION_SEEDS: List<TableSeed> =
         },
         // M16/16C — `account` 뒤다(FK). 결말은 값 칸이 없는 `BASE_AMOUNT_ABSENT` — 재는 축이
         // **삭제**라 값 칸은 무관하고 그것이 짝 CHECK 넷을 지나는 가장 짧은 행이다.
+        // 열 44 가운데 NOT NULL 24 만 적는다 — 나머지는 이 표의 「없다」가 뜻이 있는 칸이고,
+        // 보존이 재는 축은 `created_at` 하나다. 짝 CHECK 를 지나는 **가장 작은 적법한 모양**:
+        // 이르지 못한 평가(단계·사유 있음 · 판정 사유 없음) · 하한율 부재 · ML 미도달.
+        TableSeed("evaluation_snapshot") { tag, at ->
+            listOf(
+                "INSERT INTO evaluation_snapshot (account_id, notice_number, notice_round, correlation_id, " +
+                    "evaluated_at, notice_status, strategy_revision, current_active_bids, max_active_bids, " +
+                    "would_notify, outcome, verdict_reasons, drop_stage, drop_reason, failed_watch_rules, " +
+                    "license_verdict, license_requirement_source_fields, license_groups_satisfied, " +
+                    "license_groups_missing, license_missing_licenses, license_unparsable_row_count, " +
+                    "license_validity, license_policy_source, floor_rate_grounds, ml_state, created_at) " +
+                    "SELECT id, 'RET-$tag', '001', 'corr-ret-snap-$tag', '$at', 'Open', 0, 0, 0, false, " +
+                    "'NOT_REACHED', '{}'::text[], 'WATCH_GATE', 'WATCH_GATE_REJECTED', '{}'::text[], " +
+                    "'ELIGIBLE', '{}'::text[], '{}'::text[], '{}'::text[], '{}'::text[], 0, " +
+                    "'NotVerified', 'retention-fixture', 'ABSENT', 'NOT_REACHED', '$at' " +
+                    "FROM account WHERE login_name = 'ret-$tag'",
+            )
+        },
         TableSeed("ml_shadow_prediction") { tag, at ->
             listOf(
                 "INSERT INTO ml_shadow_prediction (run_id, account_id, notice_number, notice_round, " +

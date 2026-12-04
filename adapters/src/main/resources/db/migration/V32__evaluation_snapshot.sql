@@ -170,7 +170,7 @@ CREATE TABLE evaluation_snapshot (
     -- **어휘 CHECK 를 걸지 않는다**(계약 D-17D-12 의 같은 판단). 그룹 번호는 `LmtGrpNo` 이고 그
     -- 타입은 **임의 문자열**이다(형식 `require` 가 없다 — 공고 원문에서 온 값이다). 꼴을 숫자로
     -- 좁히면 평가가 받아들인 행이 적재에서만 거부되고, 그 평가는 「저장되지 않았다」로 조용히
-    -- 내려앉는다(D-17D-10). 역함수의 전역성은 `EvaluationSnapshotGroupCodecTest` 가 잰다.
+    -- 내려앉는다(D-17D-10). 역함수의 전역성은 `EvaluationSnapshotCodecTest` 가 잰다.
     license_groups_satisfied TEXT[] NOT NULL,
     license_groups_missing TEXT[] NOT NULL,
     license_missing_licenses TEXT[] NOT NULL,

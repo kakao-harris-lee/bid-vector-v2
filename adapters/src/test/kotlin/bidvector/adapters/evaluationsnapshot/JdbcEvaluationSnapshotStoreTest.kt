@@ -132,6 +132,42 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
         insertable.contains("account_id") shouldBe true
     }
 
+    /**
+     * 점수 문턱 탈락 — **점수 칸을 든 유일한 모양**이라 이 자리가 없으면 그 두 열과 두 짝 CHECK 의
+     * 참 쪽이 아무 행도 지나지 않는다(라운드 4 실측: 이르른 fixture 가 점수를 들고 있었고 표가
+     * 그 행을 거부했다 — 투영은 그 조합을 만들지 않는다).
+     */
+    @Test
+    fun `점수 문턱에서 멈춘 스냅샷이 점수 칸까지 값으로 왕복한다`() {
+        val account = testAccount()
+        val snapshot = scoreDropSnapshot()
+
+        store().store(account, snapshot) shouldBe EvaluationSnapshotWrite.Stored
+        store().latest(account, snapshot.notice) shouldBe snapshot
+    }
+
+    /**
+     * **R-3 — 적재 실패는 예외가 아니라 결과 값이고, 아무것도 적히지 않는다.**
+     *
+     * 실패를 **표가 만든다**: ML 축의 짝 CHECK(`UNAVAILABLE` 이면 사유가 있어야 한다)를 어기는
+     * 조합을 넣는다. Kotlin 타입이 두 칸을 따로 들어 그 조합을 **만들 수 있고**(그래서 이 갈래가
+     * 실재한다), SQL 이 그것을 거부한다 — 실패 값을 손으로 적으면 적재 경로를 지나지 않는다.
+     *
+     * 이 자리가 없으면 R-3 의 방어는 app 층의 메모리 이중체만 진다.
+     */
+    @Test
+    fun `표가 거부하는 스냅샷은 적히지 않고 실패로 답한다`() {
+        val before = rowCount()
+        val rejected =
+            reachedSnapshot(correlationId = "corr-rejected-1").let {
+                it.copy(ml = SnapshotMlAxes(state = SnapshotMlState.UNAVAILABLE, unavailableReason = null))
+            }
+
+        store().store(testAccount(), rejected) shouldBe EvaluationSnapshotWrite.Failed
+
+        withClue("거부된 행이 남지 않는다") { rowCount() shouldBe before }
+    }
+
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
 
     private fun rowCount(): Int =

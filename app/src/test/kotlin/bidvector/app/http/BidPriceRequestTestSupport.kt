@@ -255,6 +255,7 @@ fun bidPriceResponseFieldNames(): List<String> {
             BaseAmountFields::class.java,
             FloorRateFields::class.java,
             PriceAxesFields::class.java,
+            SnapshotFields::class.java,
         )
     val unwrapped = groups.flatMap { type -> type.declaredFields.map { it.name } }
     val topLevel =

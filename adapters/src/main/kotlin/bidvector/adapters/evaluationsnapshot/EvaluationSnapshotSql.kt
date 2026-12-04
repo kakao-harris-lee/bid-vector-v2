@@ -159,4 +159,3 @@ internal object InboxOutcomeCodec {
             else -> error("evaluation_snapshot 의 알림함 처분 어휘가 아니다: $label")
         }
 }
-

@@ -80,11 +80,21 @@ class EvaluationSnapshotVocabularyTest : PersistenceTestSupport() {
      * **같은 열거를 적는 두 표는 같은 낱말을 쓴다** — `ml_unavailable_reason` 은 V31 이 이미 적었고
      * V32 가 둘째다. 두 표가 다른 꼴(한쪽 PascalCase · 한쪽 SCREAMING)을 쓰면 같은 사실이 두 어휘로
      * 갈리고, 뒤에 그 둘을 맞대는 질의가 조용히 0 행을 낸다.
+     *
+     * **등식이 아니라 포함이다.** V31 의 그 열은 이름이 `reason` 이고 **두 열거를 한 열에 담는다**
+     * (미가용 + 측정불가 — 어느 어휘인지는 그 표의 `outcome` 이 정한다). 그래서 재는 것은 「내가
+     * 적는 낱말이 전부 저쪽에도 있는가」이고, 저쪽이 더 많은 것은 저쪽의 축이다. 꼴이 갈리면
+     * 포함이 깨지므로 이 방향만으로도 어휘 표류를 잡는다.
      */
     @Test
-    fun `ML 미가용 사유 어휘가 V31 의 표와 같다`() {
-        vocabularyOf("ml_unavailable_reason") shouldContainExactlyInAnyOrder
-            vocabularyOf("ml_unavailable_reason", table = "ml_shadow_prediction")
+    fun `ML 미가용 사유 어휘가 V31 의 표와 같은 낱말을 쓴다`() {
+        val mine = vocabularyOf("ml_unavailable_reason")
+        val v31 = vocabularyOf("reason", table = "ml_shadow_prediction")
+
+        withClue("한쪽이 비면 포함이 공허하다") {
+            listOf(mine.isEmpty(), v31.isEmpty()) shouldBe listOf(false, false)
+        }
+        withClue("V32 가 적는 낱말이 V31 의 꼴과 갈렸다") { mine - v31.toSet() shouldBe emptyList() }
     }
 
     /** 자격 요건 출처 필드 — 조달청 필드 이름 둘이고 도메인 열거가 아니다(수집 계약의 낱말이다). */

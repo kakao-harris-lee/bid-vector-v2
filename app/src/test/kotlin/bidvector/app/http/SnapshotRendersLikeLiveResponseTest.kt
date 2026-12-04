@@ -21,9 +21,9 @@ import bidvector.workflow.evaluation.snapshotMlUnavailableReasonOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
-import java.time.Instant
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
+import java.time.Instant
 
 /**
  * **얼린 평가가 응답 전수를 복원한다**(M17/17D ①, 계약 D-17D-3) — 이 slice 의 피복 게이트다.
