@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.app.wiring.BidWorksheetQuery
 import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PathVariable
@@ -26,7 +27,14 @@ import org.springframework.web.bind.annotation.RestController
 class BidWorksheetReadController(
     private val worksheet: BidWorksheetQuery,
 ) {
-    @GetMapping("/{caseId}/draft")
+    /**
+     * **`produces` 를 선언한다**(D-6A2b-21 축 · `OpeningResultController` 선례). 이 자리들은 **필수
+     * 입력**(질의 칸 · 경로 변수)이 있어, 그것이 없거나 꼴이 아니면 핸들러가 **던진다** — 그러면
+     * 협상 실패가 「본문을 쓸 수 없다」로 한 번 더 나고 그 두 번째 실패가 **500** 으로 나간다
+     * (라운드 2 실측: 받아들일 수 없는 `Accept` 전수 집합이 `{406, 500}`). `produces` 는 협상을
+     * **매핑 단계로** 당겨, 받아들일 수 없는 `Accept` 가 핸들러에 닿기 전에 406 으로 끝낸다.
+     */
+    @GetMapping("/{caseId}/draft", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun draft(
         @PathVariable caseId: String,
         request: HttpServletRequest,
@@ -38,7 +46,7 @@ class BidWorksheetReadController(
             ?: BidCaseHttp.caseNotFound(request)
     }
 
-    @GetMapping("/{caseId}/record")
+    @GetMapping("/{caseId}/record", produces = [MediaType.APPLICATION_JSON_VALUE])
     fun record(
         @PathVariable caseId: String,
         request: HttpServletRequest,

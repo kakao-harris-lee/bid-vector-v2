@@ -1,8 +1,5 @@
 package bidvector.app.http
 
-import bidvector.adapters.evaluation.NoticeWatchSubjectPort
-import bidvector.app.wiring.BidPriceRequestFactory
-import bidvector.app.wiring.BidPriceRequestOutcome
 import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.MlUnavailableReason
 import bidvector.decision.PUBLISHED_FLOOR_TRUST_POLICY
@@ -55,21 +52,8 @@ class BidPriceRequestResponseTest {
         judgement: bidvector.qualification.LicenseJudgement,
         ml: MlAnalysisOutcome,
         currentActiveBids: Int,
-    ): BidPriceRequestRun {
-        val outcome =
-            BidPriceRequestFactory(
-                notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
-                strategyRepository = TestStrategyRepository(bidPriceStrategy()),
-                licenseJudgements = FakeLicenseJudgementPort(judgement),
-                watchSubjects = NoticeWatchSubjectPort(),
-                mlAnalysis = CountingMlAnalysisPort(ml),
-                correlationIds = SequentialCorrelationIdFactory(),
-                clock = clock,
-                notificationInbox = InMemoryNotificationInbox(),
-                evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
-            ).forRequest(TEST_BID_ACCOUNT, notice.id, currentActiveBids)
-        return (outcome as BidPriceRequestOutcome.Prepared).run
-    }
+    ): BidPriceRequestRun =
+        preparedBidPriceRun(notice, judgement, clock, TEST_BID_ACCOUNT, currentActiveBids, ml)
 
     @Test
     fun `가격 세 축은 값이 아니라 상태와 사유로 답한다 — 값 필드가 없다`() {

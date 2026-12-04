@@ -1,5 +1,6 @@
 package bidvector.app.http
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -76,7 +77,6 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `적은 평가는 같은 키로 되읽히고 적재 결과 둘만 다르다`() {
-        notices.notice = bidPriceNotice(floorRate = publishedFloorRate("0.87745"))
         val live = evaluate("BP-1")
 
         val restored = session.get(restorePath("BP-1"))
@@ -97,7 +97,6 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
      */
     @Test
     fun `요청 본문에 스냅샷 어휘를 실어도 적힌 스냅샷이 달라지지 않는다`() {
-        notices.notice = bidPriceNotice(floorRate = publishedFloorRate("0.87745"))
         val clean = evaluate("BP-CLEAN")
         val forged =
             evaluate(
@@ -168,19 +167,27 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         withoutCorrelationId(notDrafted.body.orEmpty()) shouldBe withoutCorrelationId(noSuchCase.body.orEmpty())
     }
 
+    /**
+     * **증분으로 잰다.** 이 조립의 건 저장소는 Spring 문맥과 함께 형제 test 들이 공유하고, 그들이
+     * 같은 계정에 실투찰 건을 남긴다 — 절대값을 적으면 이 test 가 남의 건을 세고 형제의 실행 순서에
+     * 따라 답이 바뀐다(처음 판이 `0` 을 기대했고 실측은 `1` 이었다). 증분은 그 전건과 무관하다.
+     */
     @Test
     fun `진행 중 투찰 건수는 초안을 담은 뒤에 늘어난다`() {
+        // **열기 전**을 먼저 재 둔다 — 그래야 「담기만 한 건은 수를 늘리지 않는다」가 단언이 된다.
+        val beforeOpen = suggestion()
         val caseId = openCase("17D-REST-COUNT")
 
-        // 담기만 한 건은 **투찰 결정 전**이라 여력을 차지하지 않는다.
-        suggestion() shouldBe 0
+        withClue("담기만 한 건은 **투찰 결정 전**이라 여력을 차지하지 않는다") {
+            suggestion() shouldBe beforeOpen
+        }
 
         session.post(
             "${AccountScopedRoutes.BID_CASES}/$caseId/draft",
             """{"amountWon":1000000,"vatTreatment":"INCLUSIVE","presentedAt":"2026-12-01T00:00:00Z"}""",
         )
 
-        suggestion() shouldBe 1
+        suggestion() shouldBe beforeOpen + 1
     }
 
     @Test
@@ -203,10 +210,19 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         session.get(SingleNoticeController.PATH).statusCode.value() shouldBe BAD_REQUEST
     }
 
+    /**
+     * 평가 한 번. **공고를 이 자리에서 심는다** — 이중체는 요청의 공고 id 로 답하므로, 한 번 심어
+     * 둔 공고로 다른 키를 평가하면 404 다(처음 판이 그렇게 실패했다).
+     */
     private fun evaluate(
         noticeNumber: String,
         extra: String = "",
     ): String {
+        notices.notice =
+            bidPriceNotice(
+                id = bidPriceNoticeId(noticeNumber),
+                floorRate = publishedFloorRate("0.87745"),
+            )
         val response =
             session.post(
                 AccountScopedRoutes.BID_PRICE_REQUESTS,

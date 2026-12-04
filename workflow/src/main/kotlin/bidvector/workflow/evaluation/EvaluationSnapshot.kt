@@ -247,7 +247,10 @@ private fun snapshotLicenseAxesOf(judgement: LicenseJudgement): SnapshotLicenseA
     return SnapshotLicenseAxes(
         verdict = snapshotLicenseVerdictOf(verdict),
         uncertainReason = (verdict as? LicenseVerdict.Uncertain)?.reason?.let(::snapshotUncertainReasonOf),
-        requiredLicenses = judgement.requiredLicenses?.map { it.value }?.sorted(),
+        // **게시 순서를 그대로 얼린다** — 이 칸은 `List` 이고(출처가 공고의 나열이다) 응답도 그
+        // 순서를 낸다. 정렬하면 복원 응답이 「그때 본 순서」와 달라진다(전수 등식이 잡았다).
+        requiredLicenses = judgement.requiredLicenses?.map { it.value },
+        // 반대로 이 칸은 `Set` 이라 나열 순서가 없다 — 배열로 적으려면 **순서를 정해야** 한다.
         requirementSourceFields = judgement.requirementSourceFields.sorted(),
         groupsSatisfied = (verdict as? LicenseVerdict.Eligible)?.satisfiedGroups?.sortedWith(GROUP_ORDER).orEmpty(),
         groupsMissing = missingByGroup.keys.sortedWith(GROUP_ORDER),

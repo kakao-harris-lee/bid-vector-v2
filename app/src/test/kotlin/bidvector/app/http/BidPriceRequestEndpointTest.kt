@@ -223,17 +223,31 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
         post(validBody(number = long)).statusCode.value() shouldBe 400
     }
 
+    /**
+     * **주장이 바뀐 자리다**(M17/17D). 같은 경로에 GET 이 생겼다 — 되살림이다. 그래서 「GET 은
+     * 매핑되지 않았다」(405)는 더 이상 사실이 아니다. **바뀌지 않은 사실 둘**을 그대로 잰다:
+     * 키 없는 GET 은 **400 이고 500 이 아니다** · 매핑이 없는 메서드는 여전히 **405** 다.
+     *
+     * 뒤 축을 DELETE 로 남기는 이유는 이 test 가 지키던 것이 「GET」이 아니라 **「매핑 밖 메서드가
+     * 500 으로 새지 않는다」**였기 때문이다 — 그 축을 잃지 않는다.
+     */
     @Test
-    fun `GET 으로는 닿지 않는다 — 매핑은 POST 하나다`() {
-        val response =
-            restTemplate.exchange(
-                url("/api/bid-price-requests"),
-                HttpMethod.GET,
-                HttpEntity<Void>(authorizedHeaders()),
-                Map::class.java,
-            ) as ResponseEntity<Map<String, Any?>>
+    fun `키 없는 GET 은 400 이고 매핑 없는 메서드는 405 다`() {
+        val keyless = exchangeWithoutBody(HttpMethod.GET)
+        val unmapped = exchangeWithoutBody(HttpMethod.DELETE)
 
-        response.statusCode.value() shouldBe 405
-        response.body?.get("code") shouldBe ErrorCode.METHOD_NOT_ALLOWED
+        keyless.statusCode.value() shouldBe 400
+        keyless.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+        unmapped.statusCode.value() shouldBe 405
+        unmapped.body?.get("code") shouldBe ErrorCode.METHOD_NOT_ALLOWED
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun exchangeWithoutBody(method: HttpMethod): ResponseEntity<Map<String, Any?>> =
+        restTemplate.exchange(
+            url("/api/bid-price-requests"),
+            method,
+            HttpEntity<Void>(authorizedHeaders()),
+            Map::class.java,
+        ) as ResponseEntity<Map<String, Any?>>
 }

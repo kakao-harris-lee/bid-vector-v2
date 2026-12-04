@@ -1,8 +1,5 @@
 package bidvector.app.http
 
-import bidvector.adapters.evaluation.NoticeWatchSubjectPort
-import bidvector.app.wiring.BidPriceRequestFactory
-import bidvector.app.wiring.BidPriceRequestOutcome
 import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.Notice
@@ -15,7 +12,6 @@ import bidvector.qualification.RequirementGroupId
 import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
-import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
 import bidvector.workflow.evaluation.snapshotMlUnavailableReasonOf
@@ -196,22 +192,5 @@ class SnapshotRendersLikeLiveResponseTest {
         notice: Notice,
         judgement: LicenseJudgement,
         snapshots: InMemoryEvaluationSnapshotStore,
-    ): BidPriceRequestRun {
-        val outcome =
-            BidPriceRequestFactory(
-                notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
-                strategyRepository = TestStrategyRepository(bidPriceStrategy()),
-                licenseJudgements = FakeLicenseJudgementPort(judgement),
-                watchSubjects = NoticeWatchSubjectPort(),
-                mlAnalysis =
-                    CountingMlAnalysisPort(
-                        MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided),
-                    ),
-                correlationIds = SequentialCorrelationIdFactory(),
-                clock = clock,
-                notificationInbox = InMemoryNotificationInbox(),
-                evaluationSnapshots = snapshots,
-            ).forRequest(account, notice.id, 0)
-        return (outcome as BidPriceRequestOutcome.Prepared).run
-    }
+    ): BidPriceRequestRun = preparedBidPriceRun(notice, judgement, clock, account, snapshots = snapshots)
 }

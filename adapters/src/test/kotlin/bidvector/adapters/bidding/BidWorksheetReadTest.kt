@@ -2,7 +2,9 @@ package bidvector.adapters.bidding
 
 import bidvector.bidding.BidAmountOrigin
 import bidvector.bidding.BidCommand
+import bidvector.bidding.BidCaseId
 import bidvector.bidding.BidKind
+import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.bidding.BidActor
@@ -27,11 +29,7 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
 
     @Test
     fun `초안 되읽기는 마지막 제시를 basis 와 함께 낸다`() {
-        val mine = account("worksheet-a")
-        val key = notice("ws-1")
-        seedNotice(key, deadline = now.plusSeconds(86_400))
-        val opened = workflow().open(mine, key, BidKind.REAL)
-        val caseId = opened.view.case.id
+        val (mine, caseId) = openCase("a")
 
         workflow()
             .draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
@@ -52,15 +50,8 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
 
     @Test
     fun `기록 되읽기는 제출 진술과 확인 시각을 함께 낸다`() {
-        val mine = account("worksheet-b")
-        val key = notice("ws-2")
-        seedNotice(key, deadline = now.plusSeconds(86_400))
-        val opened = workflow().open(mine, key, BidKind.REAL)
-        val caseId = opened.view.case.id
-        workflow().draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
-        workflow()
-            .command(mine, caseId, BidCommand.RecordBid(submission(), evidenceRetainUntil = null), BidActor.User(mine))
-            .shouldBeInstanceOf<BidCommandResult.Processed>()
+        val (mine, caseId) = openCase("b")
+        draftThenRecord(mine, caseId)
 
         val entry = requireNotNull(reader.record(mine, caseId))
 
@@ -70,19 +61,9 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
 
     @Test
     fun `남의 건의 초안과 기록은 id 를 알아도 읽히지 않는다`() {
-        val mine = account("worksheet-c")
+        val (mine, caseId) = openCase("c")
         val other = account("worksheet-d")
-        val key = notice("ws-3")
-        seedNotice(key, deadline = now.plusSeconds(86_400))
-        val opened = workflow().open(mine, key, BidKind.REAL)
-        val caseId = opened.view.case.id
-        workflow().draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
-        workflow().command(
-            mine,
-            caseId,
-            BidCommand.RecordBid(submission(), evidenceRetainUntil = null),
-            BidActor.User(mine),
-        )
+        draftThenRecord(mine, caseId)
 
         reader.latestDraft(other, caseId) shouldBe null
         reader.record(other, caseId) shouldBe null
@@ -90,12 +71,31 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
 
     @Test
     fun `아직 담지 않은 건의 초안과 기록은 없다`() {
-        val mine = account("worksheet-e")
-        val key = notice("ws-4")
-        seedNotice(key, deadline = now.plusSeconds(86_400))
-        val opened = workflow().open(mine, key, BidKind.REAL)
+        val (mine, caseId) = openCase("e")
 
-        reader.latestDraft(mine, opened.view.case.id) shouldBe null
-        reader.record(mine, opened.view.case.id) shouldBe null
+        reader.latestDraft(mine, caseId) shouldBe null
+        reader.record(mine, caseId) shouldBe null
+    }
+
+    /**
+     * 건 하나를 연다. **접미사가 격리다** — 네 test 가 한 DB 를 공유하므로 계정과 공고를 함께
+     * 가르지 않으면 한 test 가 다른 test 의 행을 읽고, 그때 「마지막 제시」 단언이 남의 행을 센다.
+     */
+    private fun openCase(suffix: String): Pair<AccountId, BidCaseId> {
+        val mine = account("worksheet-$suffix")
+        val key = notice("ws-$suffix")
+        seedNotice(key, deadline = now.plusSeconds(86_400))
+        return mine to workflow().open(mine, key, BidKind.REAL).view.case.id
+    }
+
+    /** 담고 적은 **뒤**가 출발선인 test 둘의 공통 걸음 — 되읽기가 읽을 것을 만든다. */
+    private fun draftThenRecord(
+        mine: AccountId,
+        caseId: BidCaseId,
+    ) {
+        workflow().draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
+        workflow()
+            .command(mine, caseId, BidCommand.RecordBid(submission(), evidenceRetainUntil = null), BidActor.User(mine))
+            .shouldBeInstanceOf<BidCommandResult.Processed>()
     }
 }

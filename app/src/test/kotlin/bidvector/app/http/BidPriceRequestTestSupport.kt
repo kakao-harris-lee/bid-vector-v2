@@ -1,5 +1,10 @@
 package bidvector.app.http
 
+import bidvector.adapters.evaluation.NoticeWatchSubjectPort
+import bidvector.app.wiring.BidPriceRequestFactory
+import bidvector.app.wiring.BidPriceRequestOutcome
+import bidvector.app.wiring.BidPriceRequestRun
+import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
@@ -259,6 +264,76 @@ fun bidPriceResponseFieldNames(): List<String> {
     return topLevel + unwrapped
 }
 
-/** 펴지는 묶음 프로퍼티의 이름 — 이 이름들은 **wire 에 나타나지 않는다**(펴진다). */
+/**
+ * 펴지는 묶음 프로퍼티의 이름 — 이 이름들은 **wire 에 나타나지 않는다**(펴진다).
+ *
+ * M17/17D 가 `snapshot` 을 더했다. 빠뜨리면 「묶음 이름이 본문에 없다」 등식이 그 이름을 **기대
+ * 쪽에만** 담아 붉는다 — 그 자리가 이 목록의 존재 이유다(묶음이 늘 때 알려 준다).
+ */
 val BID_PRICE_GROUP_PROPERTY_NAMES: Set<String> =
-    setOf("evaluation", "notification", "qualification", "baseAmount", "floorRate", "priceAxes")
+    setOf("evaluation", "notification", "qualification", "baseAmount", "floorRate", "priceAxes", "snapshot")
+
+/**
+ * 평가 한 번을 **준비된 실행**까지 조립한다 — 이 묶음(포트 아홉 · `Prepared` 꺼내기)을 test 마다
+ * 적으면 포트가 하나 늘 때 모든 자리를 고쳐야 하고, 고치지 않은 자리는 **옛 조립으로 초록**이다.
+ *
+ * 기본값은 「이 축을 재지 않는다」는 뜻이다: ML 은 미가용(점수 미제공), 알림함·스냅샷은 메모리
+ * 이중체. 재려는 축만 인자로 바꾼다.
+ */
+/**
+ * 평가 팩토리를 **한 자리에서** 조립한다 — 포트 아홉을 test 마다 적으면 포트가 하나 늘 때 모든
+ * 자리를 고쳐야 하고, 고치지 않은 자리는 **옛 조립으로 초록**이다(그 자리는 새 포트가 하는 일을
+ * 영영 보지 않는다).
+ *
+ * 기본값은 「이 축을 재지 않는다」는 뜻이다. 계수 이중체를 끼우는 test 는 그 자리만 바꿔 넣는다.
+ */
+fun bidPriceRequestFactory(
+    notices: NoticeByIdPort,
+    licenseJudgements: LicenseJudgementPort,
+    clock: FixedClock,
+    strategy: OperatorStrategy = bidPriceStrategy(),
+    watchSubjects: WatchSubjectPort = NoticeWatchSubjectPort(),
+    mlAnalysis: MlAnalysisPort = CountingMlAnalysisPort(UNAVAILABLE_ML_ANALYSIS),
+    evaluationSnapshots: InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore(),
+): BidPriceRequestFactory =
+    BidPriceRequestFactory(
+        notices = notices,
+        strategyRepository = TestStrategyRepository(strategy),
+        licenseJudgements = licenseJudgements,
+        watchSubjects = watchSubjects,
+        mlAnalysis = mlAnalysis,
+        correlationIds = SequentialCorrelationIdFactory(),
+        clock = clock,
+        notificationInbox = InMemoryNotificationInbox(),
+        evaluationSnapshots = evaluationSnapshots,
+    )
+
+/** 「점수를 주지 않았다」 — ML 축을 재지 않는 test 들의 기본 결과다. */
+val UNAVAILABLE_ML_ANALYSIS: MlAnalysisOutcome =
+    MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided)
+
+/**
+ * 공고 하나 · 판정 하나로 **준비된 실행**까지 간다 — 위 조립의 가장 흔한 쓰임이다.
+ *
+ * 준비되지 않은 갈래는 이 입력으로 생길 수 없다(공고가 있고 전략이 유효하다) — 그 갈래를 재는
+ * test 는 `forRequest` 를 직접 부른다.
+ */
+fun preparedBidPriceRun(
+    notice: Notice,
+    judgement: LicenseJudgement,
+    clock: FixedClock,
+    account: AccountId,
+    currentActiveBids: Int = 0,
+    ml: MlAnalysisOutcome = UNAVAILABLE_ML_ANALYSIS,
+    snapshots: InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore(),
+): BidPriceRequestRun {
+    val outcome =
+        bidPriceRequestFactory(
+            notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
+            licenseJudgements = FakeLicenseJudgementPort(judgement),
+            clock = clock,
+            mlAnalysis = CountingMlAnalysisPort(ml),
+            evaluationSnapshots = snapshots,
+        ).forRequest(account, notice.id, currentActiveBids)
+    return (outcome as BidPriceRequestOutcome.Prepared).run
+}
