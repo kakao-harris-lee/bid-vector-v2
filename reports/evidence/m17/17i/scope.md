@@ -5,11 +5,11 @@ milestone: M17
 slice: 17i-license-requirement-fill
 base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 자리
 merged_main: 642c214143057260f5fc0561af90d21ddcf09d0d  # main, PR #236 머지 커밋 — 되돌림의 원천
-head_sha: d4de76deb359d2ff60a13ac5545231d340f9c80a      # 수정 라운드 1 의 마지막 산출물 커밋 = 실측 HEAD
-                                                     # (F-2 거동 몫까지). 판정 SHA 는 그 뒤 evidence
-                                                     # 커밋이다(둘은 구조적으로 다르다). 정본 전건·가드·
-                                                     # 되돌림 실측 모두 이 커밋에서 돌았다 — 앞 라운드의
-                                                     # 수(`40cd9df0f`)를 옮기지 않고 다시 쟀다.
+head_sha: 676addfa1ac9c03168abb35b46596b64c839678b      # 수정 라운드 2 의 마지막 산출물 커밋 = 실측 HEAD
+                                                     # 판정 SHA 는 그 뒤 evidence 커밋이다(둘은 구조적
+                                                     # 으로 다르다). 정본 전건·래칫·가드·되돌림 실측
+                                                     # 모두 이 커밋에서 돌았다 — 앞 라운드들의 수
+                                                     # (`40cd9df0f`·`d4de76deb`)를 옮기지 않고 다시 쟀다.
 in_scope:
   - qualification/src/main/kotlin/bidvector/qualification/LicensePolicy.kt   # D-5 — 코드 접미 규칙
   - qualification/src/test/kotlin/bidvector/qualification/
@@ -51,6 +51,8 @@ acceptance_commands:
   - ./gradlew --no-daemon check                 # CI `kotlin` job 의 명령 그대로
   - ./gradlew --no-daemon qualityBaseline       # 같은 job
   - python3 tools/duplication-ratchet.py        # 같은 job (앞 check 가 남긴 observed CPD 리포트를 읽는다)
+  # 로컬 전용 보정: 변이를 돌린 모듈의 CPD 쌍에 `--rerun` 을 붙인다(변이가 mtime 만 올리면 리포트가
+  # 낡고 presence 게이트가 그 낡음으로 붉는다). CI 는 깨끗한 트리라 이 인자가 필요 없다.
   - ./tools/prod-guards-check.sh
   - bash -n tools/prod-requirement-collection.sh   # 파일마다 한 호출(17J 계약 줄 — `bash -n f1 f2` 는 첫 파일만 본다)
   - bash -n tools/prod-env.sh
@@ -328,10 +330,14 @@ public 표면이 늘면 in_scope 와 대조한다).
     공고는 마감이 가까운 쪽부터이고, 판정이 읽는 집합은 전략 사전 필터를 지난 쪽이다. 두 집합의
     겹침 비율은 **첫 실 run 의 `candidates` 대 `fetched`** 가 처음 재는 수다 — 그 수가 작으면
     적재는 돌지만 판정은 여전히 `Uncertain` 으로 답한다. 받는 쪽 `OPEN-17I-CANDIDATE-NARROWING`.
-13. **응답 불일치는 코드가 멈추지만 알림은 울지 않는다**(D-8b). 종료 코드가 `2`(INCOMPLETE)이고 그
-    코드는 `10-defer.conf` 가 성공으로 읽는다 — 그래서 그 사실은 **마침 줄의 `mismatched` 계수를
-    읽어야** 보인다(runbook §19.6). 종료 코드 어휘를 늘리는 것은 공유 enum·래퍼 번역·가드를 함께
-    바꾸는 일이라 이 slice 밖으로 둔다.
+13. **응답 불일치의 멈춤 문턱이 처방 값이다**(수정 라운드 2 · vr r2 R2-1). 불일치 공고는 **그 후보만
+    건너뛰고**(저장 0 · `mismatched` 계수) 순회가 이어진다 — 앞 판은 그 하나에서 run 을 세웠고, 그러면
+    정정 중인 공고 하나가 마감 창(≤30일) 동안 매 run 을 같은 자리에서 세워 뒤 후보가 영원히 0 이었다
+    (verifier 탐침: 3 run · 호출 A×3 · B 0). 멈춤은 **연속 세 번**부터이고 그때 종료 코드가
+    `1`(FAILED)이라 경보가 운다. **`3` 은 실측에서 나온 수가 아니다** — 「정정 중 공고가 연달아 서는
+    일은 드물다」는 판단이고, 첫 실 표본에서 그 일이 흔하면 올린다. 건너뛴 후보는 적히지 않았으므로
+    다음 run 의 후보로 남아 **매 run 호출 하나를 태운다**(그 수가 `mismatched` 다 — 줄지 않으면 그
+    공고를 runbook §19.2 로 본다).
 14. **(해소 — 전건이 잡았다) shadow 는 아무것도 더 읽지 않는다.** 앞 판은 커널을 `DataAbsent` 로
     다시 부르려고 **계정 프로필을 후보당 한 번 더** 읽었고, 그래서 제안 GET 의 **읽기 문장 수
     등식**(`6 + 2n + h`)이 붉었다 — `operator_profile` 이 5 에서 **8**(= +n)로 늘었다(실측). 기대값을
@@ -350,15 +356,29 @@ public 표면이 늘면 in_scope 와 대조한다).
     평가 응답의 칸으로 보지만(같은 요청) 배달은 이 slice 범위 밖(R-4 공백)이라 그 층에는 arm 이
     없다. 요건 표가 차도 그 경로가 보는 판정이 같다는 근거는 **같은 빈 하나**(`licenseJudgementPort`)
     이고 그 빈은 위 여정이 든다.
-16. **기록 줄 상한 200 은 처방 값이다**(수정 라운드 1 · cr r1 medium). 갈림의 **꼴**을 읽기에 충분한
-    표본이라는 판단이고 실측에서 나온 수가 아니다 — 첫 실 표본에서 갈림이 그보다 다양하면 올린다.
-    상한 뒤에도 누계 줄이 배수마다 나가므로 「갈림이 멈췄다」와 혼동되지 않는다.
+16. **기록 줄 상한 200 은 처방 값이고 그 누계는 process 생애의 것이다**(수정 라운드 1 · cr r1 medium ·
+    수정 라운드 2 · vr r2 L-r2-2 · cr r2 N-7). 갈림의 **꼴**을 읽기에 충분한 표본이라는 판단이고
+    실측에서 나온 수가 아니다 — 첫 실 표본에서 갈림이 그보다 다양하면 올린다. 상시 app 은 재기동
+    전까지 같은 bean 을 쓰므로 **기동 뒤 갈림 200 건이 지나면 표본 줄이 끊긴다**. 그 뒤로는 누계 줄이
+    **상한의 배수에서만** 나가므로(첫 누계 줄은 400 번째 갈림이고 그 사이 199 건은 줄이 없다) 「갈림이
+    멈췄다」와는 혼동되지 않지만 **그 구간은 침묵이다**. 끊겨도 잃는 것이 없는 이유는 이 줄이 보존이
+    아니라 표시이기 때문이다(판정은 순수 함수라 언제든 다시 계산된다). run 단위·시간 단위 상한은 세는
+    자리에 시계를 들이는 일이라 이 slice 밖이다.
 17. **러너 종료 코드 `3` 은 JVM 의 `ExitOnOutOfMemoryError` 와 겹친다**(cr r1 열린 물음 C — **물려받은
     구멍**이고 이 slice 가 만든 것이 아니다). 래퍼는 러너 3 을 `ALREADY_RUNNING` 으로 읽어 5 로 내는데,
     `-XX:+ExitOnOutOfMemoryError` 로 죽는 JVM 도 3 을 낸다. 이 래퍼는 JVM 옵션을 **스스로 주지 않고**
     금지 옵션(HttpClient 내부 로그) 부재를 전제로 재지만, `prod.env` 의 **내용**은 네 래퍼 어느 쪽도
     보지 않는다. 고치는 자리는 공유 enum·래퍼 번역·가드 셋이라 이 slice 밖이다 — 여기 적어 다시
     발견되지 않게 둔다.
+18. **한 개념에 필드 계약이 둘 등재되면 요건 수집 run 이 예외로 끝난다**(수정 라운드 2 · vr r2 L-r2-3).
+    변환의 `cell()` 이 `contractsFor(concept).single()` 이라 그 순간 **소리 내어 깨진다** — fail-closed
+    방향이고(값을 지어내는 것보다 싸다 · cr r1 L-8 에서 그렇게 고쳤다) 오늘은 test 가 초록이다. 같은
+    자리를 **조용히** 지나는 읽기가 procurement 조립에 있다(`valueIn` 의 `firstOrNull`) — 둘의 어긋남은
+    `OPEN-17I-CONCEPT-CONTRACT-MULTIPLICITY` 가 받는다(본류를 좁히면 전 정책 판을 다시 재야 한다).
+19. **멈춤 표의 이름이 개찰 갈래의 것이다**(수정 라운드 2 · cr r2 N-6). 요건 수집의 멈춤 판단은
+    `TruncationCause?.openingDirective()` 를 그대로 쓰고(사본을 만들지 않는 사유는 그 함수의 KDoc),
+    이름을 바꾸는 일은 in_scope 밖 소비자 둘을 함께 고치는 일이다. **거동은 없고** 대가는 문서·리뷰의
+    오독이다 — 장부 자리는 `OPEN-17I-HALT-TABLE-NAMING` 이다.
 
 ## 팀장 확정 (2026-12-04 — 설계 검토 결과)
 
@@ -492,6 +512,31 @@ helper 둘). **이 사실은 이 slice 밖에도 닿는다**(같은 꼴의 단�
 항목열 가드는 **빠진 키를 정답으로 고정**했고 배선 test 는 그 값을 손으로 주입해 둘 다 초록이었다)
 ⓑ 실행 상태 등록부 ↔ 래퍼 갈래 이름 **집합 등식**(H6) ⓒ 배선 둘을 **각각** 단언(H8 — 앞 판은 「어느
 하나라도 `RecordOnly` 를 부른다」로 한쪽을 지워도 초록이었다).
+
+### 수정 라운드 2 가 더한 것 (계약 갱신 · 여섯 번째 · 2026-12-05)
+
+**새 파일을 in_scope 와 대조했다 — 라운드 2 가 만든 파일은 0 이다**(`git diff --name-status` 가 전부
+`M` 이고 base 대비 계수도 그대로다: `A` 26 · `M` 28). 새 in_scope 항목 없고 복원 목록(46 인자)도
+그대로다. 새 test **class** 도 0 이므로 `gate-tests.properties` 등재 대상도 없다 — 더한 것은 기존
+class 안의 `@Test` 넷과 `private` helper 둘이다.
+
+리뷰 둘(code-review r2 `approve` medium 3 · low 5 · verifier r2 `ready-for-review` medium 2 · low 3)을
+한 묶음으로 닫았고, **결정 하나를 보정했다**.
+
+| 결정 | 보정 | 전제 실측 |
+|---|---|---|
+| **D-8b 보정**(불일치의 처분) | 응답↔요청 불일치는 **그 후보만** 건너뛴다(저장 0 · `mismatched` 계수) — 갈래를 세우는 것은 쿼터·거절·절단 같은 **출처 수준** 신호뿐이다. **연속 셋**부터 멈추고 그때 종료 코드가 `1`(FAILED)이라 경보가 운다 | 앞 판은 하나에서 run 을 세웠다 — verifier 탐침이 「A 불일치 · B 정상」으로 3 run 을 돌려 **B 가 영원히 0** 임을 실측했다(호출은 A 에 3 번). 마감 창(≤30일) 동안 정정 중인 공고 하나가 뒤 후보 전부를 막는다. 문턱 `3` 은 **처방**이고 알려진 제한 13 에 그렇게 적었다 |
+
+**전제가 틀린 지적 하나를 실측으로 갈랐다**(cr r2 N-2). 지적은 변환 test 의 `shouldBe` 열넷이 kotest
+공허에 걸린다고 봤지만 **그 파일은 공허하지 않다** — 양방향 변이가 둘 다 붉었다. 같은 꼴을 slice 전체로
+전수해 **다른 파일에서 공허를 찾았고**(`Skip(AlreadyHeld)` 둘 — `shouldBe` 초록 · `==` 거짓) 거기를
+`==` 로 고쳤다. 지적을 축소하지도, 문면 그대로 적용하지도 않았다: **공허의 조건**(기대 쪽 안쪽 값이
+속성 없는 `data object`)을 재서 자리를 가렸다.
+
+**acceptance 명령 보정.** CPD 쌍 `--rerun` 의 범위를 **변이를 돌린 모든 모듈**로 넓혔다(app·adapters 에
+workflow·procurement·qualification 을 더했다). 변이가 소스의 mtime 만 올리면 `cpdCheckObserved` 가
+UP-TO-DATE 로 남아 리포트가 낡고, presence 게이트가 그 낡음으로 붉는다 — **로컬 전용 상태**이고 CI 는
+깨끗한 트리에서 돌아 이 자리가 없다. 라운드 2 의 첫 전건이 `:qualification:` 에서 그 빨강을 냈다.
 
 ## 블로커 판정 — 갈래 ⓐ (팀장 2026-12-04)
 

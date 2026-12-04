@@ -72,6 +72,19 @@ base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main `642c214143057
 종료 코드가 `0` → `2`(INCOMPLETE)로, 그리고 unit 의 시작 상한이 20m → 60m(가드의 기대 집합이 그
 값을 핀한다 · 최악 종료 09:10 < 오후 사슬 13:10).
 
+**수정 라운드 2 가 더한 표면**(판정 둘의 findings 열셋 — 처분은 아래 그 절).
+
+| 새 표면 | 손에 넣은 쪽이 할 수 있는 것 | 실측한 경계 |
+|---|---|---|
+| `RESPONSE_MISMATCH_HALT_STREAK`(workflow `internal`) | 멈춤 문턱을 **읽는다**(바꾸려면 모듈 안이어야 한다) | 소비자는 `Tally.mismatched()` 하나 · 값이 거동을 가르는 축이라 test 셋이 그 자리를 잠근다(건너뜀 · 문턱 도달 · 답한 응답이 계수를 지움) · 모듈 밖에서는 **부를 수 없다**(`internal` · 층 게이트가 workflow→app 방향만 허용) |
+| `Tally.mismatchStreak`(workflow `internal` 값 하나) | 연속 계수를 **본다** | `Tally` 는 use case 의 `private` 생성 자리에서만 지어지고 마침 줄에 **나가지 않는다**(계수 둘만 나간다 — 줄 꼴 test 가 그 집합을 고정한다) |
+| `LICENSE_SHADOW_RECORD_FAILED_LINE`(app `internal` 상수) | 실패 줄의 **문면을 읽는다** | 값·계정·공고도, 예외 메시지도, **예외 타입 이름도** 없다(고정 문자열 하나 — test 가 그 등식을 잠근다). 타입을 싣던 앞 판은 **리플렉션 census 게이트**가 잡았다 |
+| `LicenseShadowWiring.FirstFailure`(배선 class 안 `private` 중첩) | — | 모듈 밖에서 부를 수 없다 · process 당 한 번의 뜻을 그 자리에 담는다 |
+| test helper 둘(`shouldEqualDecision` · `shouldDifferFromValue` — 각 test 파일의 `private infix`) | 같은 파일의 단언을 **구조 비교**로 바꾼다 | test 소스 · `private` 라 파일 밖에서 쓸 수 없다. 둘은 matcher 공허를 **가르기 위한** 자리이고, 그 공허를 음성 대조 test 가 다시 잰다 |
+
+**새로 더한 「값」은 0 이다** — 이 라운드는 wire 에 새 칸을 싣지 않았고, 운영자가 읽는 줄의 어휘도
+`mismatched`·`halted` 그대로다(바뀐 것은 **그 계수가 세는 사건**과 종료 코드다).
+
 ## test 먼저 — RED
 
 - cmd: `:qualification:test --tests '*LicenseComparisonKeyTest*'`(정규화 수정 **전**)
@@ -103,7 +116,7 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 ## 가드 — 래퍼의 거동
 
 - cmd: `./tools/prod-guards-check.sh`
-- exit: **0** — 계수의 정본은 아래 수정 라운드 절이다(마지막 산출물 커밋에서 실측: `통과 1739` · 원천 `1637` · 더한 단언 **102**). 구현 라운드에 적었던 `1730`/`93` 은 그 뒤 라운드가 단언을 더해 낡았다
+- exit: **0** — **계수는 여기 적지 않는다**(라운드마다 움직인다 · vr r2 L-r2-1). 정본은 아래 acceptance 절의 가드 줄 하나이고, 되돌린 트리의 값은 `rollback.md` 의 ⑥ 이다
 - 핵심 결과: 전제(트리 축 · 프로젝트 이름 · 잔존 · 이름 충돌 · 미룸 4 ↔ 전제 실패 3 · JVM 로그 속성 ·
   신호 trap) + 이 갈래의 넷(상한 셋에 기본값 없음 · argv 항목열 등식 · 마침 줄 판독 · 달 자리)
 
@@ -166,29 +179,49 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 slice 의 것임을 porcelain 으로 확인했다). **①이 이 slice 의 성격을 한 번 더 드러낸다**: 필드 계약
 등재는 혼자 설 수 없고 PII 축 분할과 한 묶음으로만 통과한다.
 
-**정본 전건은 수정 라운드 1 의 마지막 산출물 커밋 `d4de76deb` 에서 돈 것이다**(`--continue` 로
-**첫 빨강 뒤가 미측정으로 남지 않게** 했다). 라운드 앞쪽 커밋들의 수는 옮기지 않았다 — F-2 거동 몫이
-`:app:test` 를 바꿨으므로 그 task 가 **전수 실행**되는 자리에서 다시 쟀다.
+**정본 전건은 수정 라운드 2 의 마지막 산출물 커밋 `676addfa1` 에서 돈 것이다**(`--continue` 로
+**첫 빨강 뒤가 미측정으로 남지 않게** 했다). 앞 라운드들의 수는 하나도 옮기지 않았다 — 라운드 2 가
+workflow·procurement·qualification·adapters·app 다섯 모듈의 소스를 고쳤으므로 **그 전부가 실행되는
+자리**에서 다시 쟀다.
 
-- cmd: `./gradlew --no-daemon --continue check qualityBaseline` · exit: **0** —
-  `BUILD SUCCESSFUL in 46m 12s` · `433 actionable tasks: 48 executed, 385 up-to-date` · 붉은 task **0**.
-  **무엇이 실제로 돌았나**: `:app:test` 가 **실행**됐고 `1228 tests · failures 0 · errors 0 · skipped 0`
-  이다(결과 XML 152 개를 합산 — 손으로 적은 수가 아니다). 그 안에 이 라운드의 새 여정 둘이 있다.
-  다른 모듈의 test 는 UP-TO-DATE 이고(이 커밋의 delta 가 app test 소스 셋뿐이다) `qualityBaseline` 도
-  UP-TO-DATE 다 — 그 task 는 라운드 내내 같은 상태였고(앞 라운드도 `26 up-to-date`) 선언 입력이 app
-  **test** 소스를 담지 않는다. **앞선 전건 하나가 `:app:cpdReportPresenceGate` 로 붉었고 그것이 로컬
-  전용 함정이다**: 변이가 `EvaluationWiring.kt` 의 mtime 만 올려 `cpdCheck` 가 UP-TO-DATE 로 남고
-  리포트가 낡는다. `--rerun` 으로 둘(`cpdCheck`·`cpdCheckObserved`)을 강제 재생성해 **중복이 실제로
-  는 것을 그때 봤다**(app 132 → 133 — 아래 짝을 걷어 132 로 되돌렸다). CI 는 깨끗한 트리에서 돌아
-  이 함정이 없다
+**같은 커밋에서 두 번 돌았고 둘이 한 측정이다.** 첫 번째가 모든 test task 를 **실행**했고 붉은 task
+하나를 냈다(아래 CPD 함정 — 이 slice 의 산출물과 무관한 로컬 상태다). 두 번째는 그 함정을 걷는
+`--rerun` 쌍을 붙여 **같은 트리에서** 돌았고 전부 초록이다. 두 번째가 test 를 다시 돌리지 않은 것은
+트리가 그 사이 바뀌지 않았기 때문이다(`45 executed, 388 up-to-date` — 실행된 45 는 CPD 쌍 열과 그
+presence 게이트, 그리고 그것들을 담는 `check` 집계다).
+
+- cmd(①): `./gradlew --no-daemon --continue check qualityBaseline :app:cpdCheck --rerun
+  :app:cpdCheckObserved --rerun :adapters:cpdCheck --rerun :adapters:cpdCheckObserved --rerun` ·
+  exit: **1** — `BUILD FAILED in 44m 22s` · `424 actionable tasks: 76 executed, 348 up-to-date` ·
+  붉은 task **하나**: `:qualification:cpdReportPresenceGateObserved`(「리포트가 잴 소스보다 낡았다」).
+  **무엇이 실제로 돌았나**: 여섯 모듈의 test 가 전부 실행됐고 결과 XML 합산이 **실패 0** 이다 —
+  app `1229` · adapters `1575`(skipped 4 · 원천의 것) · workflow `860` · procurement `345` ·
+  qualification `37` · shared-kernel `94`, 전부 `failures 0 · errors 0`(손으로 적은 수가 아니라 XML
+  합산이다). 범위 밖 `OpeningBudgetE2ETest` 의 flake 는 **이 전건에 나오지 않았다**
+- cmd(②): 위 명령에 `:workflow:` · `:procurement:` · `:qualification:` 의 CPD 쌍 `--rerun` 을 더한
+  것(= 변이를 돌린 다섯 모듈 전부) · exit: **0** — `BUILD SUCCESSFUL in 38s` ·
+  `433 actionable tasks: 45 executed, 388 up-to-date` · 붉은 task **0**
+- **그 빨강이 로컬 전용 함정이다**: 라운드 2 의 변이 탐침이 `qualification` test 소스의 **mtime 만**
+  올려 `cpdCheckObserved` 가 UP-TO-DATE 로 남고 리포트가 낡는다. 게이트는 그 낡음을 잡는 것이 **일**
+  이고(`OPEN-CPD-GATE-RENAME-BYPASS`), 고치는 법은 그 쌍의 `--rerun` 이다. CI 는 깨끗한 트리에서
+  돌아 이 상태가 없다. 라운드 1 에 같은 함정을 app 에서 봤고, 라운드 2 는 **변이를 돌린 모든 모듈**로
+  `--rerun` 을 넓혔다
 - cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 **같거나 아래**
-  (workflow 37/37 · adapters 152/152 · app 132/132 · 셸 5/5 — 한도를 올린 축 0). **app 축은 이 라운드에
-  한 번 133 으로 붉었다** — 새 여정 둘의 arm 이 13 줄 63 토큰으로 겹쳤고, 한도를 올리지 않고 판정
-  자체를 공유 fixture 한 자리로 옮겨(짝의 **양쪽**) 132 로 되돌렸다
-- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1739 · 어긋남 0`(원천 1637 + 이 slice 102).
+  (adapters 152/152 · app 132/132 · workflow 37/37 · procurement 10/10 · qualification 3/3 · 셸 5/5 —
+  **한도를 올린 축 0**). 라운드 2 는 중복을 늘리지 않았다(새 test 셋이 기존 꼴을 재사용한다)
+- cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1742 · 어긋남 0`.
   **전경에서 돌린다** — 같은 트리를 `nohup` 아래에서 돌리면 `어긋남 36` 이 나고 그 36 은 전부 신호
-  단언이다(SIGHUP 무시 상속 · 이 라운드에 실측했다). 가드가 읽는 파일은 이 커밋 뒤 바뀌지 않았다
-- cmd: `bash -n` × 3(래퍼·공유 술어·가드) · exit: **0 · 0 · 0**
+  단언이다(SIGHUP 무시 상속 · 라운드 1 에 실측했다). 되돌린 트리의 값은 `rollback.md` ⑥ 이고,
+  **이 slice 가 더한 단언은 그 둘의 차이다**(어느 쪽도 손으로 세지 않는다)
+- cmd: `bash -n` × 3(요건 래퍼 · 공유 환경 술어 · 가드) · exit: **0 · 0 · 0**
+
+**전건이 라운드 2 의 지적 수정에서 둘을 더 잡았고 둘 다 게이트가 설계대로 잡은 것이다.** ① N-3 의
+실패 줄이 `javaClass.simpleName` 을 실어 **리플렉션 census 게이트**가 붉었다(`(클래스, 메서드)` 쌍
+전수 등식 — 관측에 새 쌍 하나가 들었다). 쌍을 **목록에 넣지 않고 호출을 걷었다**: 목록은 이 slice 의
+in_scope 밖 파일이고, 얻는 것은 처방을 가르지 않는 토큰이다(어느 타입이든 다음 행동은 「이 출구를
+본다」 하나다). ② 그러고 나니 상수 하나를 내는 함수가 돼 detekt 가 막았다
+(`FunctionOnlyReturningConstant`) — 상수로 바꾸고 가리키는 세 자리의 이름을 따라 고쳤다. **둘 다
+「값 획득 축」의 같은 교훈이다**: 새 공개 표면이 아니라 **새 호출**이 게이트의 집합을 움직인다.
 
 **병합의 합집합을 계수로 확인했다**(충돌 하나 · 자동 병합 넷): OPEN 표 행 **334** = trunk 331 + 이
 레인 셋 · 사라진 id 0 · `max(ours, theirs)` 를 넘는 중복 0 · 가드 `6288 + 15 + 199 = 6502` 줄 ·
@@ -222,11 +255,50 @@ runbook 절 번호 충돌 0(§19 는 이 레인 하나다).
   변환 test 가 같은 기대값 블록(15 줄)을 쓰고 변환 test 안에서도 한 쌍(11 줄)이 겹쳤다. 공용 fixture 에
   기대값 팩토리 하나를 두고 **열 자리**를 그것으로 바꿨다(기본값을 주지 않는다 — 주면 단언이 서로를 베낀다)
 
+## 수정 라운드 2 — 판정 둘의 findings 열셋 (2026-12-05)
+
+code-reviewer r2 `approve`(blocking 0 · medium 3 · low 5)와 verifier r2 `ready-for-review`
+(blocker/high 0 · medium 2 · low 3)를 한 묶음으로 닫았다. **finding 마다 커밋 하나**다.
+
+| finding | 처분 | 실측 |
+|---|---|---|
+| **vr R2-1** 불일치 하나가 갈래를 세운다 | 불일치는 **그 후보만** 건너뛰고(저장 0 · `mismatched`) 순회가 잇는다. 연속 `RESPONSE_MISMATCH_HALT_STREAK`(3 · 처방)에서 멈추고 종료 `1` — 2 는 `SuccessExitStatus=2 4` 안이라 울지 않는다. 답한 응답 하나가 연속 계수를 지운다 | RED 선행: workflow **15 중 3 붉음**(건너뜀·문턱·초기화) · app **10 중 1**(`expected:<FAILED> but was:<INCOMPLETE>`) → 구현 뒤 15/0 · 10/0. 가드에 단언 셋(불일치 run 이 1 · FAILED 갈래도 계수 · 두 사유 문면) |
+| **vr R2-2** 배선 게이트가 `X.mode ?: RecordOnly` 를 못 본다 | **거동 여정이 닫는다**(아래 변이 표 M5′) — 구조 단언은 그대로 둔다(빠른 자리에서 「통째로 지웠다」를 잡는다) | verifier 의 꼴 그대로 재현: `LicenseEnforcementWiringTest` **2/2 초록** · 여정 둘 **각각 붉음**(제안 `but was:<[]>` · 단건 자격 축 불일치) |
+| **cr N-1** §19.2 사전 확인이 영구 no-go | 키 존재는 **응답 단위 합집합** · 두 칸 금지는 **항목 단위** · 요건 축 두 칸은 **적어도 하나**(둘 다 없으면 미측정) · 표본 `numOfRows=20`(**호출 1 회 그대로 — 쿼터 산수 불변**) · `bidNtceOrd` 유무 계수 걸음 신설 · 두 칸 공존 공고의 종료 코드 `0`→`2` 정정 | 가드 전경 재실측(아래 acceptance) — runbook 문면 고정 집합 둘 초록 |
+| **cr N-2** 변환 test 의 `shouldBe` 14 곳 | **공허하지 않다 → 그대로 두고 통제군을 남겼다.** 전수에서 같은 꼴 열 자리를 뽑아 셋으로 갈랐다 | 양방향 변이(기대를 `Parsed`↔`Unparsable`) **둘 다 붉음** · `Uncertain(UncertainReason.…)` 일곱도 붉음(안쪽 하위형이 전부 속성 없는 object) · `Skip(NoRestriction)` 하나는 멤버가 하나 · **`Skip(AlreadyHeld)` 둘은 공허**(같은 입력에서 `shouldBe` 초록 · `==` 거짓) → `==` 꼴 + 음성 대조 test |
+| **cr N-3** `runCatching` 이 `Throwable` 을 삼킨다 | `catch (e: Exception)` 으로 좁히고, **말하는 자리를 app 출구 하나로**(로거 한 줄 · process 당 한 번 · 값·계정·공고도 예외 메시지도 **타입 이름도** 없다 — 아래 acceptance 의 리플렉션 census 게이트가 타입 읽기를 잡았다) | adapters `LicenseShadowTest` 13/0(던지는 기록 둘은 `IllegalStateException` 이라 좁힌 뒤에도 초록) · app `LicenseShadowLineTest` 5/0 · `CollectionArchitectureGateTest` 26/0 |
+| **cr N-4** `answered()` 의 죽은 접속사 | **접속사를 남기고 주장을 바꿨다** — 함의(`!truncated` ⟹ `next == null`)는 **다른 파일의 불변**이라 기대지 않는다. 그 축을 재는 test 신설 | 변이(접속사 삭제) → 그 test 하나 붉음(`expected:<SourceUnavailable> but was:<Answered(…)>`) · 되돌린 뒤 13/0 |
+| **cr N-5** `valueIn` 의 `firstOrNull` | **본류라 건드리지 않았다** — `OPEN-17I-CONCEPT-CONTRACT-MULTIPLICITY` 등재 + `FieldConcept` 주석이 그 id 를 가리킨다 | — (거동 변경 0) |
+| **cr N-6** 멈춤 표 이름 부채 | `OPEN-17I-HALT-TABLE-NAMING` 등재 · `haltOf` KDoc 이 그 id 를 가리킨다(주인 없는 「그 slice 의 몫」을 장부 자리로) | — (거동 변경 0) |
+| **cr N-7 · vr L-r2-2** 상한 누계 문면 | 「배수마다 한 번만」을 **배수에서만**으로 고치고 201~399 가 침묵인 사실을 적었다 · 누계가 **process 생애**의 것이라는 사실을 상수 KDoc 과 알려진 제한 16 에 | — (문면) |
+| **cr N-8** 갈래 하한 `-lt 5` | 하한을 「양쪽 추출이 비지 않았다」로 낮추고 수는 집합 등식에만 | 양성 `갈래 … 집합이 같다(래퍼 5 · 등록부 5)` · **음성 대조**: 추출 패턴을 비우면 `BAD … 추출이 비었다(래퍼 0 · 등록부 5)` 로 어긋남 1(exit 1) |
+| **vr L-r2-1** 가드 계수 낡음 | `milestone-17.md` 의 「+93(1637 → 1730)」을 걷고 **하한 문면 + 정본 가리키기**로 바꿨다(수정 라운드가 단언을 더하면 손으로 적은 수는 낡는다) | 아래 acceptance 가 현재 수를 낸다 |
+| **vr L-r2-3** `cell()` 의 `single()` | 알려진 제한 18 등재(fail-closed 방향 · 오늘 test 초록) + 같은 자리를 조용히 지나는 `valueIn` 과의 어긋남을 OPEN 으로 | — |
+
+**변이 — 라운드 2**(바꿔치우기 · 되돌림 확인).
+
+| 변이 | 바꾼 것 | 구조·게이트 | 거동 |
+|---|---|---|---|
+| M5′ | verifier r2 의 꼴 그대로 — `ShadowSwitch.mode ?: LicenseEnforcement.RecordOnly`(`object` 는 배선 패키지 **밖**, 값 `Enforcing`) · 리터럴은 빈 둘에 **남는다** | `LicenseEnforcementWiringTest` **2/2 초록**(사각 재현) | 여정 둘 **각각 붉음** — 제안 본문이 `[]` 로 비고, 단건 평가의 자격 축이 기준선과 다르다 |
+| N-4 변이 | `answered()` 에서 `next == null &&` 삭제 | — | `KonepsRequirementSourceTest` **13 중 1 붉음** |
+| N-2 탐침 ⓐ | 변환 test 의 기대를 `Unparsable`↔`Parsed` 로 바꿔치움(양방향) | — | **둘 다 붉음**(공허하지 않다) |
+| N-2 탐침 ⓑ | `Uncertain(RequirementDataAbsent)` 기대를 `CollectionFailed` 로 | — | **붉음**(`reason:` 줄까지 낸다) |
+| N-2 탐침 ⓒ | `Skip(AlreadyHeld)` 단언의 **입력**을 바꿔 실제를 제도 사유로 | — | `shouldBe` **초록**(공허) · 같은 입력에서 `==` 는 **거짓** |
+| N-8 음성 대조 | 가드의 래퍼 상수 추출 패턴을 비운다 | 어긋남 **1**(추출이 비었다) | — |
+| 되돌림 | 넷 모두 원본 복사·`git checkout --` · 신설 `object` 는 그 파일의 꼬리와 함께 | — | `porcelain` 빈 출력 · `RecordOnly` 리터럴 **둘** 복귀 · 변이 흔적(`ShadowSwitch`) 0 |
+
+**in_scope 대조(다섯째).** 라운드 2 가 더한 파일은 **0 이다** — `git diff --name-status` 가 라운드 1 의
+마지막 산출물 커밋 대비 전부 `M` 이고, base 대비 계수도 그대로다(`A` 26 · `M` 28). in_scope 갱신
+없고 복원 목록(46 인자)도 그대로다 — 집합 등식은 `rollback.md` 가 든다.
+
 ## 비밀값 스캔
 
 - cmd: `grep -rniE -f config/quality/leak-patterns.txt` 를 이 slice 의 변경 경로에
 - 핵심 결과: 새 어휘 0 — 서비스 키는 **이름으로만** 나오고(`bidvector.koneps.service-key`) 값이 들어오는
   자리는 운영 env 파일 하나다. 로그 한 줄은 계정을 싣지 않고 판정을 **닫힌 어휘 토큰**으로 적는다
+- 라운드 2 재실측: evidence 세 파일에 **0 줄** · 같은 명령이 패턴 파일 자신에는 **4 줄**을 낸다
+  (양성 대조 — 「0」이 도구가 조용한 것이 아니라 어휘가 없는 것임을 가른다). 라운드 2 가 더한 로그
+  줄도 고정 문자열 하나다(예외 타입 이름조차 싣지 않는다)
 
 ## 알려진 제한
 
