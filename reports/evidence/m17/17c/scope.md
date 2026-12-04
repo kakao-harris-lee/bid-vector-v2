@@ -3,8 +3,9 @@
 ```yaml
 milestone: M17
 slice: 17c-freshness-surface
-base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋
-head_sha: 04f92ffcc1a319d21db5780d2438c0753322c119   # 이 slice 의 마지막 산출물 커밋
+base_sha: a0b4e50054ea76418342364fd841e016f007d726   # main, PR #234(16B) 머지 커밋 — 착수 base
+merge_sha: 642c214143057260f5fc0561af90d21ddcf09d0d  # 수정 r1 에서 병합한 main(PR #236) — 복원 원천
+head_sha: PENDING                                    # 수정 r1 의 마지막 산출물 커밋(라운드 끝에 적는다)
 in_scope:
   - procurement/src/main/kotlin/bidvector/procurement/        # 읽기 port — CollectionRunStore 옆
   - procurement/src/test/kotlin/bidvector/procurement/
@@ -17,6 +18,8 @@ in_scope:
   - app/src/main/kotlin/bidvector/app/wiring/                 # 조립(정책 · port · 커널)
   - app/src/test/kotlin/bidvector/app/http/
   - app/src/test/kotlin/bidvector/app/architecture/           # 새 배선 클래스의 tier 등재가 필요하면
+  - app/src/test/kotlin/bidvector/app/policy/                 # 정책 ↔ 운영 처방 대조 게이트(갱신 ⑤)
+  - app/build.gradle.kts                                      # 그 게이트의 선언 입력 주입(갱신 ⑤)
   - openapi/bidvector-operator-api.yaml                       # 새 뿌리 하나(아래 D-1 — proto 계약이 아니다)
   - web/src/api/                                              # 생성 타입 재생성 · 질의 함수
   - web/src/display/                                          # 신선도 문면의 사전 · 합치는 순수 함수
@@ -174,3 +177,9 @@ HTTP 층이 읽기 커널에 닿으려면 `app.http.allowed-packages` 에 패키
 의 `displayOrUnknown`, 그 축은 이미 등재된 `OPEN` 이 든다). **test 가 그 분기를 잠근다**(모르는 판정 ·
 프로토타입 이름 둘). 「폴백으로 기대값을 뽑지 않는다」는 규율은 **test 쪽**이고 거기서는 지켰다 —
 단언은 표에서 뽑지 않고 문면을 축어로 적는다.
+
+**⑤ 수정 라운드 r1 이 `app/src/test/.../policy/` 와 `app/build.gradle.kts` 를 더했다.** 리뷰가 지목한
+가드 술어(글자 등식)를 **구조 대조**로 바꾸면서 정책 ↔ 운영 처방 게이트를 `:app:test` 에 세웠고, 그
+게이트는 runbook 원문을 **선언 입력**으로 받는다(경로를 test 가 추측하지 않는 이 저장소의 관례).
+새 파일의 자리는 기존 정책 대조 게이트가 사는 패키지(`app.policy`)이고, 선언 입력 주입은 그 모듈의
+빌드 스크립트 한 자리다 — 둘 다 착수 목록 밖이어서 여기에 등재한다(새 파일 ↔ in_scope 대조).
