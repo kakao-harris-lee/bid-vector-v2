@@ -11,11 +11,15 @@ import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.RequirementGroupId
 import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
+import bidvector.strategy.OperatorStrategy
+import bidvector.strategy.WatchRuleId
+import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotDropStage
 import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
+import bidvector.workflow.evaluation.SnapshotWatchRule
 import bidvector.workflow.evaluation.snapshotDropStageOf
 import bidvector.workflow.evaluation.snapshotMlUnavailableReasonOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
@@ -84,6 +88,51 @@ class SnapshotRendersLikeLiveResponseTest {
                 missingByGroup = missing,
             ),
         )
+    }
+
+    /**
+     * **감시 게이트 거절 갈래**(cr r1 OQ-2) — 앞 판의 세 갈래는 사다리 도달 둘 + 자격 게이트 드롭
+     * 이라, 걸린 감시 규칙 칸(`failedWatchRuleIds`)이 양쪽 모두 빈 목록이어서 **공허하게** 지났다.
+     *
+     * **걸린 규칙은 하나다 — 그것이 커널의 결정이다**(D-9). 제외 규칙 둘이 동시에 매치해도
+     * `WatchRules.evaluate` 는 `Rejected(setOf(먼저인 규칙))` 으로 **첫 축만** 싣는다(실측:
+     * `combineAxes` 의 `firstOrNull`). 그래서 「규칙 둘인 행에서 두 배열의 순서가 갈리는가」라는
+     * 물음은 오늘 **닿지 않는 자리**다. 그 물음을 닫는 것은 이 갈래가 아니라 아래 어휘 등식이다.
+     */
+    @Test
+    fun `감시 게이트에서 거절된 평가가 응답 전수로 복원된다`() {
+        assertRestoresIdentically(
+            notice = bidPriceNotice(title = "제외어가 든 공고"),
+            judgement = licenseJudgementFixture(),
+            strategy = bidPriceStrategy(excludeKeywordTerms = listOf("제외어")),
+        ) { snapshot ->
+            withClue("감시 거절 갈래가 아니다 — 이 갈래의 칸들이 공허하다") {
+                snapshot.evaluation.dropStage shouldBe SnapshotDropStage.WATCH_GATE
+                snapshot.evaluation.failedWatchRules shouldBe listOf(SnapshotWatchRule.EXCLUDE_KEYWORD)
+            }
+        }
+    }
+
+    /**
+     * **두 어휘가 같은 낱말이고, 그래서 두 정렬이 갈리지 않는다**(cr r1 OQ-2).
+     *
+     * 이 축은 두 자리가 각자 정렬한다 — 살아 있는 쪽은 토큰 **문자열**을 `sorted()` 하고, 얼린 쪽은
+     * 열거를 정렬한다. 앞 판의 얼린 쪽은 **열거 순서**(ordinal)였고 그 둘은 다른 순서다
+     * (`EXCLUDE_KEYWORD` 는 낱말로 둘째, 열거로 다섯째다) — 걸린 규칙이 둘 이상인 행에서 복원
+     * 응답이 **순서만 다른 같은 집합**을 내고 객체 등식이 깨진다. 얼린 쪽을 낱말 순서로 옮겼고,
+     * 이 test 는 그 전제를 잠근다: **두 어휘의 낱말 집합이 같다면** 같은 축으로 정렬한 두 목록은
+     * 어떤 부분집합에서도 같다.
+     *
+     * 낱말을 손으로 적지 않는다 — 양쪽 전수에서 뽑고, 한쪽에만 규칙이 늘면 계수 단언이 먼저 멈춘다.
+     */
+    @Test
+    fun `감시 규칙 어휘와 얼린 어휘가 같은 낱말 집합이다`() {
+        val liveTokens = WatchRuleId::class.sealedSubclasses.mapNotNull { it.objectInstance }.map { it.token() }
+
+        withClue("sealed 하위 타입을 하나도 못 뽑았다 — 등식이 공허하다") {
+            liveTokens.size shouldBe SnapshotWatchRule.entries.size
+        }
+        liveTokens.sorted() shouldBe SnapshotWatchRule.entries.map { it.name }.sorted()
     }
 
     /**
@@ -177,9 +226,12 @@ class SnapshotRendersLikeLiveResponseTest {
         judgement: LicenseJudgement,
         currentActiveBids: Int = 0,
         inbox: NotificationInboxOutcome? = NotificationInboxOutcome.Created,
+        strategy: OperatorStrategy = bidPriceStrategy(),
+        /** 이 갈래가 **실제로 그 갈래였는지** 재는 자리 — 등식만으로는 공허하게 지날 수 있다. */
+        assertBranch: (EvaluationSnapshot) -> Unit = {},
     ) {
         val store = InMemoryEvaluationSnapshotStore()
-        val run = runFor(notice, judgement, store)
+        val run = runFor(notice, judgement, store, strategy)
         val evaluation = runBlocking { run.evaluate() }
         val snapshot =
             evaluationSnapshotOfRun(
@@ -191,6 +243,7 @@ class SnapshotRendersLikeLiveResponseTest {
             )
         val write = store.store(account, snapshot)
         write shouldBe EvaluationSnapshotWrite.Stored
+        assertBranch(snapshot)
 
         val live = bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox, write)
         val restored = bidPriceResponseFromSnapshot(requireNotNull(store.latest(account, notice.id)))
@@ -215,5 +268,7 @@ class SnapshotRendersLikeLiveResponseTest {
         notice: Notice,
         judgement: LicenseJudgement,
         snapshots: InMemoryEvaluationSnapshotStore,
-    ): BidPriceRequestRun = preparedBidPriceRun(notice, judgement, clock, account, snapshots = snapshots)
+        strategy: OperatorStrategy = bidPriceStrategy(),
+    ): BidPriceRequestRun =
+        preparedBidPriceRun(notice, judgement, clock, account, snapshots = snapshots, strategy = strategy)
 }

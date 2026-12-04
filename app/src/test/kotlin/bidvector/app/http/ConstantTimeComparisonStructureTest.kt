@@ -218,7 +218,8 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
         "SnapshotFields" to
             "적재 결과 묶음(data class) 자동 생성 equals — 기록 상태·미기록 사유 코드 둘뿐, 자격증명 값 없음",
         "BidPriceSnapshotFieldsKt" to
-            "적재 결과 → 응답 어휘 둘의 sealed 싱글턴 when 소진(EvaluationSnapshotWrite.Stored·.Duplicate·.Failed) — " +
+            "적재 결과 → 응답 어휘 둘의 sealed 싱글턴 when 소진" +
+            "(EvaluationSnapshotWrite.Stored·.AlreadyStored·.Failed) — " +
             "객체 동일성이고 값 비교가 아니다, 자격증명 좌표 0",
         "BidDraftResponse" to
             "담아 둔 초안 응답 값 객체(data class) 자동 생성 equals — 금액·통화·과세·출처·제시 시각·공고 스냅샷 칸뿐, 자격증명 값 없음",

@@ -59,7 +59,8 @@ class BidPriceRequestController(
             is BidPriceRequestOutcome.Prepared -> {
                 val evaluation = runBlocking { outcome.run.evaluate() }
                 // **평가가 끝난 뒤에만** 적는다 — 평가가 터진 요청은 알림함에 사실을 남기지 않는다.
-                val inbox = factory.recordInbox(account, noticeId)
+                // 시각은 **묶음이 나른다**(cr r1 L-5) — 이 요청의 세 사실이 같은 값을 든다.
+                val inbox = factory.recordInbox(account, noticeId, outcome.run.at)
                 // 같은 순서로 얼린다(M17/17D ①) — 적재 실패는 평가 응답을 되돌리지 않고 사유로 실린다.
                 val write =
                     factory.recordSnapshot(
@@ -69,7 +70,7 @@ class BidPriceRequestController(
                             evaluation,
                             currentActiveBids,
                             inbox,
-                            factory.snapshotTakenAt(),
+                            outcome.run.at,
                         ),
                     )
                 ResponseEntity.ok(

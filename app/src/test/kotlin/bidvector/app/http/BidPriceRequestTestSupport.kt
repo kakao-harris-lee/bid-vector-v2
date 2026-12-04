@@ -9,6 +9,7 @@ import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticeTitle
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
@@ -65,10 +66,13 @@ fun bidPriceNotice(
     baseAmountWon: Long? = 1_500L,
     floorRate: FloorRate? = null,
     deadlineAt: Instant? = BID_PRICE_TEST_DEADLINE,
+    /** 공고명 — 감시 키워드 축이 이 값을 본다(기본 `null` 이면 그 축은 공허하다). */
+    title: String? = null,
 ): Notice =
     Notice.collected(
         NoticeCollected(
             id = id,
+            title = title?.let(NoticeTitle::of),
             businessCategory = null,
             baseAmount =
                 baseAmountWon?.let {
@@ -138,6 +142,8 @@ fun licenseJudgementFixture(
 fun bidPriceStrategy(
     maxActiveBids: Int? = 10,
     candidateLimit: Int? = null,
+    /** 제외 키워드 — 기본값은 **통과하는** 규칙이고, 거절 갈래를 재는 test 가 공고명에 든 낱말을 준다. */
+    excludeKeywordTerms: List<String> = listOf("이-문구는-공고에-없다"),
 ): OperatorStrategy {
     val policy = STRATEGY_POLICY.resolve(LocalDate.now()) as Resolution.Resolved<StrategyPolicyData>
     val draft =
@@ -146,7 +152,7 @@ fun bidPriceStrategy(
             // 업무 분류가 비어 있어 거절되고(그러면 ML 단계에 영원히 닿지 않는다), 규칙을 아예 비우면
             // `NoGate` 로 떨어진다 — 둘 다 통과가 아니다. 공고에 나타날 수 없는 제외 키워드 하나만
             // 채우면 규칙이 서면서 그 축은 항상 통과한다(실 DB E2E 가 쓰는 것과 같은 기법).
-            excludeKeywordTerms = listOf("이-문구는-공고에-없다"),
+            excludeKeywordTerms = excludeKeywordTerms,
             // 사다리 임계가 없으면 `ThresholdConfiguration` 에서 멈춘다 — 역시 ML 에 닿지 않는다.
             bidNowThreshold = java.math.BigDecimal("0.80"),
             reviewThreshold = java.math.BigDecimal("0.50"),
@@ -320,12 +326,14 @@ fun preparedBidPriceRun(
     currentActiveBids: Int = 0,
     ml: MlAnalysisOutcome = UNAVAILABLE_ML_ANALYSIS,
     snapshots: InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore(),
+    strategy: OperatorStrategy = bidPriceStrategy(),
 ): BidPriceRequestRun {
     val outcome =
         bidPriceRequestFactory(
             notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
             licenseJudgements = FakeLicenseJudgementPort(judgement),
             clock = clock,
+            strategy = strategy,
             mlAnalysis = CountingMlAnalysisPort(ml),
             evaluationSnapshots = snapshots,
         ).forRequest(account, notice.id, currentActiveBids)

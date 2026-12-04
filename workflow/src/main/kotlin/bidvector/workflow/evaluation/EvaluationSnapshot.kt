@@ -239,13 +239,22 @@ private fun snapshotEvaluationAxesOf(evaluation: CandidateEvaluation): SnapshotE
     )
 }
 
-/** 저장 순서는 **열거 순서**다(`sorted()` 의 자연 순서) — 집합을 목록으로 적는 자리라 고정해야 한다. */
+/**
+ * 집합을 목록으로 적는 자리라 순서를 고정한다. 그 순서는 **낱말의 순서**다 — 응답이 이 축을 내는
+ * 자리(`failedWatchRuleCodesOf`)가 토큰 문자열을 `sorted()` 하기 때문이다(cr r1 OQ-2).
+ *
+ * 앞 판은 여기서 **열거 순서**(ordinal)로 정렬했다. 두 순서는 다르다(`EXCLUDE_KEYWORD` 는 낱말로
+ * 둘째지만 열거로 다섯째다) — 걸린 규칙이 둘 이상인 행에서 복원 응답의 배열이 살아 있는 응답과
+ * **순서만 다른 같은 집합**이 되고, 그 차이는 객체 등식을 깨뜨린다. 오늘 그 행은 생기지 않는다
+ * (커널이 `Rejected(setOf(첫 규칙))` 으로 **하나만** 싣는다 — D-9) — 그러나 그 결정이 「부분집합이면
+ * 된다」였으므로 전체 집합으로 바뀌는 날 이 자리가 조용히 갈린다. 순서를 응답의 순서로 맞춰 둔다.
+ */
 private fun snapshotFailedWatchRulesOf(reason: EvaluationDropReason): List<SnapshotWatchRule> =
     (reason as? EvaluationDropReason.WatchGateRejected)
         ?.rejected
         ?.failed
         ?.map(::snapshotWatchRuleTag)
-        ?.sorted()
+        ?.sortedBy { it.name }
         .orEmpty()
 
 private fun snapshotScorePairOf(reason: EvaluationDropReason): Pair<BigDecimal, BigDecimal>? =

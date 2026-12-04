@@ -129,10 +129,3 @@ enum class SnapshotMlState {
     SIMILARITY_PROJECTION_NOT_READY,
     NOT_REACHED,
 }
-
-/** 알림함 기록의 처분 — `null`(계정 주체 없음)은 이 열거 밖이고 사유 칸이 말한다. */
-enum class SnapshotInboxRecord {
-    RECORDED_NEW,
-    RECORDED_UPDATED,
-    NOT_RECORDED,
-}

@@ -363,16 +363,16 @@ CREATE TRIGGER evaluation_snapshot_no_update
 
 -- 복원 질의의 축 — 「내 계정이 이 공고에 대해 마지막으로 얼린 평가」(계약 D-17D-11). 선두가
 -- `account_id` 다(15A 관례) — 계정 축 없이 공고로만 찾는 질의가 이 index 를 타지 않는다.
+--
+-- **17E 탈퇴 파기도 이 index 를 탄다**(cr r1 L-2). btree 는 **선두 열만의 술어**로도 탐색한다 —
+-- `WHERE account_id = ?` 는 여기서 멈추는 범위 탐색이다. 그래서 `(account_id)` 단독 index 를
+-- 따로 두지 않는다: 같은 탐색을 두 번 적고 쓰기마다 둘을 갱신한다.
 CREATE INDEX evaluation_snapshot_latest_idx
     ON evaluation_snapshot (account_id, notice_number, notice_round, evaluated_at DESC);
 
 -- 보존 cutoff 지원(V19 가 파기 대상 표마다 둔 것과 같은 축) — `purgeSqlFor` 가
 -- `… WHERE created_at < ? ORDER BY created_at LIMIT ?` 로 돈다.
 CREATE INDEX evaluation_snapshot_retention_cutoff_idx ON evaluation_snapshot (created_at);
-
--- 17E 탈퇴 파기의 축 — 계정 행을 계정으로 모아 지운다. 그 slice 가 마이그레이션을 하나 더 쓰지
--- 않게 지금 둔다(V31 이 `SELECT` 를 미리 준 것과 같은 판단).
-CREATE INDEX evaluation_snapshot_account_idx ON evaluation_snapshot (account_id);
 
 -- =============================================================================
 -- GRANT — **INSERT 는 열 단위**다(V23·V31 의 사유 그대로): 표 단위로 주면 `created_at` 을 먼 미래로

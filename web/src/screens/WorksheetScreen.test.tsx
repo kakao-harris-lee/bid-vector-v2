@@ -349,7 +349,7 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(face.textContent).toContain('공고 정보가 없습니다');
     expect(screen.queryByTestId('worksheet-missing'), '남아 있는 것을 없다고 말했다').toBeNull();
     expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
-    expect((await screen.findByTestId('saved-bid-view')).textContent).toContain('980,000,000원');
+    expect((await screen.findByTestId('saved-bid-view')).textContent).toContain('980,000,000');
   });
 
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
@@ -564,7 +564,7 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     renderScreen();
 
     const view = await screen.findByTestId('saved-bid-view');
-    expect(view.textContent).toContain('975,000,000원');
+    expect(view.textContent).toContain('975,000,000');
     expect(view.textContent).toContain('부가세 별도');
     expect(view.textContent).toContain('3, 11');
     expect(view.textContent).toContain('현장 확인 완료');
@@ -579,7 +579,7 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     renderScreen();
 
     const view = await screen.findByTestId('saved-bid-view');
-    expect(view.textContent).toContain('980,000,000원');
+    expect(view.textContent).toContain('980,000,000');
     expect(view.textContent).toContain('초안');
   });
 

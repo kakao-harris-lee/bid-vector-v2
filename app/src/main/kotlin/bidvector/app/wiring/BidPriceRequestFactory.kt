@@ -63,6 +63,14 @@ class BidPriceRequestRun(
      * 읽지 않기 때문이다 — 해소는 [BidPriceRequestFactory] 한 자리에서 요청당 한 번이다.
      */
     val floorTrustPolicy: Resolution.Resolved<PublishedFloorTrustPolicyData>,
+    /**
+     * **이 요청의 시각 — 요청당 한 번 읽는다**(cr r1 L-5). 앞 판은 하한 정책 해소 · 알림함 기록 ·
+     * 스냅샷의 `evaluated_at` 이 각자 `clock.now()` 를 불러 **세 값이 달랐다**. 「평가의 시계」라는
+     * 열 뜻과 어긋나고(스냅샷 쪽이 알림함 쓰기 **뒤**였다) 고정 시계 test 가 그 차를 가린다.
+     *
+     * 정책 해소와 같은 자리에서 같은 값을 쓴다 — 그래야 「그 시각의 정책으로 판정했다」가 참이다.
+     */
+    val at: Instant,
 ) {
     /**
      * 평가 한 번 — 커널이 후보 **하나**를 돌려주므로 결과도 하나다. 그 불변식을 여기서
@@ -154,9 +162,6 @@ class BidPriceRequestFactory(
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, snapshot)
 
-    /** 얼릴 시각 — 조립이 `Instant.now()` 를 부르지 않고 이 값을 받는다. */
-    fun snapshotTakenAt(): Instant = clock.now()
-
     /**
      * 이 요청을 운영자의 알림함에 한 항목으로 적는다(M7/7C③-b · R-4 의 종착점).
      *
@@ -177,13 +182,14 @@ class BidPriceRequestFactory(
     fun recordInbox(
         account: AccountId,
         notice: NoticeId,
+        at: Instant,
     ): NotificationInboxOutcome =
         notificationInbox.record(
             NotificationInboxRecord(
                 account,
                 NotificationGroupKey(notice, NotificationBidKind.NONE),
                 NotificationFact.BidPriceRequestRecorded,
-                clock.now(),
+                at,
             ),
         )
 
@@ -196,6 +202,9 @@ class BidPriceRequestFactory(
         if (currentActiveBids < 0) {
             throw InvalidEvaluationRequestException("currentActiveBids는 음수일 수 없다: $currentActiveBids")
         }
+        // **요청의 시각을 한 번 읽는다**(cr r1 L-5) — 정책 해소 · 알림함 기록 · 스냅샷의 평가 시각이
+        // 모두 이 값이다. 셋이 각자 시계를 읽으면 같은 요청의 세 사실이 다른 시각을 든다.
+        val at = clock.now()
         val notice = notices.find(id) ?: return BidPriceRequestOutcome.NoticeNotFound
         val strategy = strategyRepository.load(account)
         val maxActiveBids = strategy.maxActiveBids?.value ?: throw MaxActiveBidsNotConfiguredException()
@@ -224,7 +233,8 @@ class BidPriceRequestFactory(
                 strategy,
                 notice,
                 judgement,
-                resolvedFloorTrustPolicy(),
+                resolvedFloorTrustPolicy(at),
+                at,
             ),
         )
     }
@@ -238,8 +248,8 @@ class BidPriceRequestFactory(
      * 못했다」는 다섯째 상태를 만들지 않았다. 항목이 날짜로 바뀌는 날 화면이 조용히 틀린 상태를
      * 내는 대신 이 자리가 멈추고, 그 전제 자체는 `BidPriceRequestResponseTest` 가 잠근다.
      */
-    private fun resolvedFloorTrustPolicy(): Resolution.Resolved<PublishedFloorTrustPolicyData> {
-        val referenceDate = LocalDate.ofInstant(clock.now(), ZoneOffset.UTC)
+    private fun resolvedFloorTrustPolicy(at: Instant): Resolution.Resolved<PublishedFloorTrustPolicyData> {
+        val referenceDate = LocalDate.ofInstant(at, ZoneOffset.UTC)
         return when (val resolution = PUBLISHED_FLOOR_TRUST_POLICY.resolve(referenceDate)) {
             is Resolution.Resolved -> {
                 resolution

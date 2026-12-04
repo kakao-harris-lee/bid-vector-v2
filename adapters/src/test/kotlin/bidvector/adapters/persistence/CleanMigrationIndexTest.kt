@@ -183,11 +183,12 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "ml_shadow_prediction_retention_cutoff_idx",
                 "USING btree (created_at)",
             ),
-            // M17/17D(V32) — PK 하나 + 멱등 UNIQUE 하나 + 복원 질의 하나 + 보존 cutoff 하나 +
-            // 계정 축 하나. 복원 질의는 **계정 + 공고 키 + 평가 시각 내림차순**이다(마지막 한 행을
-            // 읽는다). 계정 축 인덱스는 17E 탈퇴 파기가 `WHERE account_id = ?` 로 지울 자리라
-            // 미리 둔다 — 복원 인덱스의 선두가 같은 열이지만 그 쪽은 공고 키까지 묶여 있어
-            // 계정만으로 지우는 질의가 전체 스캔을 탄다.
+            // M17/17D(V32) — PK 하나 + 멱등 UNIQUE 하나 + 복원 질의 하나 + 보존 cutoff 하나.
+            // 복원 질의는 **계정 + 공고 키 + 평가 시각 내림차순**이다(마지막 한 행을 읽는다).
+            // **계정 단독 index 를 두지 않는다**(cr r1 L-2): btree 는 선두 열만의 술어로도
+            // 탐색하므로 17E 탈퇴 파기의 `WHERE account_id = ?` 는 복원 index 를 탄다. 앞 판의
+            // 등재 주석은 「그 쪽은 공고 키까지 묶여 있어 전체 스캔을 탄다」고 적었고 그것은
+            // Postgres 에서 거짓이다.
             IndexSpec(
                 "evaluation_snapshot",
                 "evaluation_snapshot_pkey",
@@ -207,11 +208,6 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "evaluation_snapshot",
                 "evaluation_snapshot_retention_cutoff_idx",
                 "USING btree (created_at)",
-            ),
-            IndexSpec(
-                "evaluation_snapshot",
-                "evaluation_snapshot_account_idx",
-                "USING btree (account_id)",
             ),
         )
 

@@ -5,7 +5,6 @@ import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.UncertainReason
 import bidvector.strategy.WatchRuleId
 import bidvector.strategy.WatchUndeterminableReason
-import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 
 /*
  * **함께 얼리는 사실의 투영**(M17/17D) — `EvaluationSnapshotAxes.kt` 가 선언한 열거로 가는 소진 `when` 들.
@@ -75,11 +74,4 @@ internal fun snapshotMlStateOf(outcome: MlAnalysisOutcome?): SnapshotMlState =
         is MlAnalysisOutcome.Analyzed -> SnapshotMlState.ANALYZED
         is MlAnalysisOutcome.Unavailable -> SnapshotMlState.UNAVAILABLE
         is MlAnalysisOutcome.SimilarityProjectionNotReady -> SnapshotMlState.SIMILARITY_PROJECTION_NOT_READY
-    }
-
-internal fun snapshotInboxRecordOf(outcome: NotificationInboxOutcome?): SnapshotInboxRecord =
-    when (outcome) {
-        NotificationInboxOutcome.Created -> SnapshotInboxRecord.RECORDED_NEW
-        NotificationInboxOutcome.Updated -> SnapshotInboxRecord.RECORDED_UPDATED
-        NotificationInboxOutcome.Failed, null -> SnapshotInboxRecord.NOT_RECORDED
     }
