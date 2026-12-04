@@ -8,6 +8,10 @@ import bidvector.adapters.profile.JdbcOperatorProfileRepository
 import bidvector.adapters.qualification.JdbcRequirementStore
 import bidvector.adapters.qualification.StoredRequirementLicenseGate
 import bidvector.adapters.qualification.StoredRequirementLicenseJudgement
+import bidvector.adapters.requirement.LicenseEnforcement
+import bidvector.adapters.requirement.LicenseShadowRecorder
+import bidvector.adapters.requirement.RecordingLicenseGate
+import bidvector.adapters.requirement.RecordingLicenseJudgement
 import bidvector.qualification.LICENSE_QUALIFICATION_POLICY
 import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.sharedkernel.Resolution
@@ -22,6 +26,7 @@ import bidvector.workflow.evaluation.WatchSubjectPort
 import bidvector.workflow.notificationinbox.NotificationInboxPort
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyRepository
+import org.slf4j.LoggerFactory
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -60,12 +65,40 @@ open class EvaluationWiring {
     open fun operatorProfilePort(dataSource: DataSource): OperatorProfilePort =
         JdbcOperatorProfileRepository(dataSource)
 
+    /**
+     * **M17/17I — 출하 값은 [LicenseEnforcement.RecordOnly] 다.** 요건 표가 차도 심사·표시·알림이
+     * 보는 값은 요건 부재와 같은 갈래이고(오늘과 같다), 실제 판정은 기록으로만 나간다. 켜는 것은
+     * 실 표본 대조 뒤의 별도 결정이다 — 이 한 자리를 [LicenseEnforcement.Enforcing] 으로 바꾸면
+     * 두 경로가 함께 켜진다.
+     */
     @Bean
     open fun licenseGatePort(
         dataSource: DataSource,
         operatorProfilePort: OperatorProfilePort,
+        licenseShadowRecorder: LicenseShadowRecorder,
     ): LicenseGatePort =
-        StoredRequirementLicenseGate(JdbcRequirementStore(dataSource), operatorProfilePort, resolvedLicensePolicy)
+        RecordingLicenseGate(
+            StoredRequirementLicenseGate(JdbcRequirementStore(dataSource), operatorProfilePort, resolvedLicensePolicy),
+            operatorProfilePort,
+            resolvedLicensePolicy,
+            LicenseEnforcement.RecordOnly,
+            licenseShadowRecorder,
+        )
+
+    /** 가려진 실제 판정의 기록 — 로그 한 줄이고 새 표가 없다(D-12). */
+    @Bean
+    open fun licenseShadowRecorder(): LicenseShadowRecorder =
+        LicenseShadowRecorder { account, noticeId, verdict ->
+            LoggerFactory
+                .getLogger(RecordingLicenseGate::class.java)
+                .info(
+                    "면허 판정 기록만(RecordOnly) account={} notice={}-{} verdict={}",
+                    account.value,
+                    noticeId.number.value,
+                    noticeId.round.value,
+                    verdict,
+                )
+        }
 
     /**
      * M7/7C ② — 자격 판정 **봉투**를 내는 포트. [licenseGatePort] 와 같은 세 입력(요건 저장소·
@@ -77,11 +110,18 @@ open class EvaluationWiring {
     open fun licenseJudgementPort(
         dataSource: DataSource,
         operatorProfilePort: OperatorProfilePort,
+        licenseShadowRecorder: LicenseShadowRecorder,
     ): LicenseJudgementPort =
-        StoredRequirementLicenseJudgement(
-            JdbcRequirementStore(dataSource),
+        RecordingLicenseJudgement(
+            StoredRequirementLicenseJudgement(
+                JdbcRequirementStore(dataSource),
+                operatorProfilePort,
+                resolvedLicensePolicy,
+            ),
             operatorProfilePort,
             resolvedLicensePolicy,
+            LicenseEnforcement.RecordOnly,
+            licenseShadowRecorder,
         )
 
     /** M7/7C ② — 공고 한 행을 키로 읽는 포트(쓰기 능력이 조립 그래프에 들어오지 않는다). */
