@@ -58,6 +58,12 @@ base `a0b4e50054ea76418342364fd841e016f007d726` · 병합한 main `642c214143057
 | 기록 상한 셋(`app` 내부 — 상한 상수 · 줄 선택 함수 · 누계 줄) | 줄의 양을 **정한다** | `internal` 이라 모듈 밖에서 부를 수 없다 · 세 점(상한 직전·직후·다음 배수)을 값으로 잰다 · 침묵이 아니라 누계 |
 | 래퍼의 `page-size` 항목 | 러너의 쪽 크기를 **wire 에** 싣는다 | 운영자 플래그가 아니다(셸 상수) · 러너의 **필수 키 집합 등식**과 실제 `Binder` 바인딩 둘이 그 값이 닿는 것을 잰다 |
 | 실행 상태 갈래 이름 `requirement-fill` | 등록부의 한 항목 | 등록부 ↔ 래퍼 상수 **집합 등식**(기계 산출 · 양쪽) · root 오지정을 `exit 3` 으로 거절 |
+
+**F-2 거동 몫이 더한 표면 — 출하 표면 0.** 새로 생긴 것은 **test source 의 `internal` 함수 넷 +
+면허 이름 상수 둘**(`RequirementShadowFixtures.kt`)이고 배포물에 들어가지 않는다(`jarContentGate` ·
+`BootJarRuntimeClasspathTest` 가 그 경계를 잰다). 그 넷이 할 수 있는 것은 **test 안에서** 프로필·요건
+표에 쓰고 감싸지 않은 어댑터를 짓는 것이다 — 출하 조립은 그 둘을 빈으로 쥐지 않는다(빈 자리는
+`EvaluationWiring` 하나이고 ArchUnit 이 센다). 거동 변화도 0 이다(test 만 늘었다).
 | `cell()`(변환 · `private` → `internal`) | **같은 모듈**에서 계약을 지나 칸을 읽는다 | 원천 어댑터가 공고 식별자를 그 길로 읽기 위해서다 — 계약 밖에서 원문을 읽는 길은 열리지 않았다(`single()` 이라 등재가 늘면 **소리 내어** 깨진다) |
 
 **전건이 만든 뒷 커밋 넷은 새 public 표면을 0 개 더했다** — 쪽 순회 분할(`private`), 누계 세는 자리
@@ -97,7 +103,7 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 ## 가드 — 래퍼의 거동
 
 - cmd: `./tools/prod-guards-check.sh`
-- exit: **0** — `통과 1730 · 어긋남 0`. base 의 같은 명령은 `통과 1637`(되돌린 트리에서 실측) — 이 slice 가 더한 단언이 **93** 이다
+- exit: **0** — 계수의 정본은 아래 수정 라운드 절이다(마지막 산출물 커밋에서 실측: `통과 1739` · 원천 `1637` · 더한 단언 **102**). 구현 라운드에 적었던 `1730`/`93` 은 그 뒤 라운드가 단언을 더해 낡았다
 - 핵심 결과: 전제(트리 축 · 프로젝트 이름 · 잔존 · 이름 충돌 · 미룸 4 ↔ 전제 실패 3 · JVM 로그 속성 ·
   신호 trap) + 이 갈래의 넷(상한 셋에 기본값 없음 · argv 항목열 등식 · 마침 줄 판독 · 달 자리)
 
@@ -123,6 +129,22 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 | M2 | 값을 배선 패키지 **밖** `object` 에서 받아 온다(배선의 두 자리 + 신설 파일 하나) | **초록**(1/1) | **2 중 2 붉음** — 집합이 비고, 패키지 의존에서도 그 이름이 사라진다 |
 | 되돌림 | 두 변이 모두 `git checkout -- <그 파일>` + 신설 파일 **이름으로** 삭제 | — | `porcelain` 에 산출물 0(evidence 셋만) · `RecordOnly` 리터럴 **둘** 복귀 확인 |
 
+**수정 라운드 1 — 같은 변이를 거동으로 다시 쟀다**(vr r1 F-2 의 처방 · 바꿔치우기 · 되돌림 확인).
+표적은 새 여정 둘(`SuggestionProductionE2ETest` 9 · `BidPriceRequestE2ETest` 5)과 구조 단언
+(`LicenseEnforcementWiringTest` 2)이다.
+
+| 변이 | 바꾼 것(numstat) | 구조 단언 | 거동 여정 |
+|---|---|---|---|
+| M3 | 게이트 빈의 감싸기를 걷고 store 게이트를 그대로 낸다(`1 6`) | 붉음(앞 표 M1 과 같은 자리) | **9 중 1 붉음** — 미보유 면허 arm 에서 기대한 한 행이 사라졌다(`but was:<[]>`). 나머지 여덟은 초록(통제군 몫) |
+| M4 | 판정 빈의 감싸기를 걷는다(`3 8`) | 붉음(같은 사유) | **5 중 1 붉음** — 자격 축 칸 **일곱**이 달라졌다(`licenseVerdict`·`licenseUncertainReason`·`licenseRequiredLicenses`·`licenseRequirementSourceFields`·`licenseGroupsMissing`·`licenseMissingLicenses`·`licenseMissingDetailState`) |
+| M5 | 값을 배선 패키지 **밖** `object` 에서 받되 리터럴은 빈 둘에 **남긴다**(`5 2` + 신설 파일 하나) | **초록 2/2** | **16 중 2 붉음** — 여정 둘의 새 arm 이 각각 붉다 |
+| 되돌림 | 셋 모두 `git checkout -- <그 파일>` + 신설 파일 **이름으로** 삭제 | — | `porcelain` 빈 출력 · `RecordOnly` 리터럴 **둘** 복귀 · 변이 흔적(`MutationEnforcement`·`shadowEnforcement`) **0** |
+
+**M5 가 요점이다.** 앞 표의 M2 는 리터럴을 **치워서** 구조 단언을 붉혔다 — 그래서 「값을 밖에서
+가져온다」는 축이 닫힌 것처럼 보였다. 리터럴을 남긴 채 값만 밖에서 가져오면 그 단언은 아무것도
+보지 못한다(초록 2/2). 거동 여정은 값의 **출처를 보지 않고 결과를 보므로** 그 꼴에서도 붉는다.
+구조 단언은 지우지 않는다 — 전건의 빠른 자리에서 「통째로 지웠다」와 「한쪽만 감쌌다」를 잡는다.
+
 **변이 ⓒ 가 공허한 단언 하나를 찾았다.** 계수 문자열만 찾는 단언은 **가짜 `docker` 의 stdout**(러너의
 그 줄 자신)이 `tee` 로 같은 자리에 흐르므로 래퍼가 다시 내지 않아도 초록이었다 — 네 단언 중 **하나만**
 붉었다. 앵커를 래퍼만 낼 수 있는 문면으로 바꾼 뒤 같은 변이가 **넷**을 붉혔다.
@@ -144,20 +166,25 @@ class 전수」를 세므로 새 배선이 탐침 없이 들어오면 붉다(설
 slice 의 것임을 porcelain 으로 확인했다). **①이 이 slice 의 성격을 한 번 더 드러낸다**: 필드 계약
 등재는 혼자 설 수 없고 PII 축 분할과 한 묶음으로만 통과한다.
 
-**정본 전건은 수정 라운드 1 의 마지막 산출물 커밋 `40cd9df0f` 에서 돈 것이다**(`--continue` 로
-**첫 빨강 뒤가 미측정으로 남지 않게** 했다). 앞 판의 수를 옮기지 않았다.
+**정본 전건은 수정 라운드 1 의 마지막 산출물 커밋 `d4de76deb` 에서 돈 것이다**(`--continue` 로
+**첫 빨강 뒤가 미측정으로 남지 않게** 했다). 라운드 앞쪽 커밋들의 수는 옮기지 않았다 — F-2 거동 몫이
+`:app:test` 를 바꿨으므로 그 task 가 **전수 실행**되는 자리에서 다시 쟀다.
 
-- cmd: `./gradlew --no-daemon check --continue` · exit: **0** — `BUILD SUCCESSFUL in 5m 28s` ·
-  `424 actionable tasks: 60 executed, 364 up-to-date`. **무엇이 실제로 돌았나**: 이 커밋이 바꾼 두 모듈의
-  test(`:adapters:test`·`:workflow:test`)가 **실행**됐고 `:app:test`(1216 — 바이트코드 census 가 들어
-  40 분대다)는 **UP-TO-DATE** 다. 그 UP-TO-DATE 가 거짓 초록이 아닌 근거: 직전 커밋에서 그 task 가
-  **전수 실행**되어 초록이었고(같은 사슬의 45m 34s run), 이 커밋의 delta 는 adapters·workflow 의
-  **test** 소스 둘이며 그것은 `:app:test` 의 입력이 아니다. 선언 밖 입력도 확인했다 — app test 가 읽는
-  저장소 파일(래퍼·runbook)은 그 실행 뒤 **바뀌지 않았고**, 바뀐 `tools/prod-guards-check.sh` 를 읽는
-  test 는 **0 개**다(`grep -rl` 로 확인)
-- cmd: `./gradlew --no-daemon qualityBaseline` · exit: **0** — `26 tasks: 26 up-to-date`
+- cmd: `./gradlew --no-daemon --continue check qualityBaseline` · exit: **0** —
+  `BUILD SUCCESSFUL in 46m 12s` · `433 actionable tasks: 48 executed, 385 up-to-date` · 붉은 task **0**.
+  **무엇이 실제로 돌았나**: `:app:test` 가 **실행**됐고 `1228 tests · failures 0 · errors 0 · skipped 0`
+  이다(결과 XML 152 개를 합산 — 손으로 적은 수가 아니다). 그 안에 이 라운드의 새 여정 둘이 있다.
+  다른 모듈의 test 는 UP-TO-DATE 이고(이 커밋의 delta 가 app test 소스 셋뿐이다) `qualityBaseline` 도
+  UP-TO-DATE 다 — 그 task 는 라운드 내내 같은 상태였고(앞 라운드도 `26 up-to-date`) 선언 입력이 app
+  **test** 소스를 담지 않는다. **앞선 전건 하나가 `:app:cpdReportPresenceGate` 로 붉었고 그것이 로컬
+  전용 함정이다**: 변이가 `EvaluationWiring.kt` 의 mtime 만 올려 `cpdCheck` 가 UP-TO-DATE 로 남고
+  리포트가 낡는다. `--rerun` 으로 둘(`cpdCheck`·`cpdCheckObserved`)을 강제 재생성해 **중복이 실제로
+  는 것을 그때 봤다**(app 132 → 133 — 아래 짝을 걷어 132 로 되돌렸다). CI 는 깨끗한 트리에서 돌아
+  이 함정이 없다
 - cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 **같거나 아래**
-  (workflow 37/37 · adapters 152/152 · app 132/132 · 셸 5/5 — 한도를 올린 축 0)
+  (workflow 37/37 · adapters 152/152 · app 132/132 · 셸 5/5 — 한도를 올린 축 0). **app 축은 이 라운드에
+  한 번 133 으로 붉었다** — 새 여정 둘의 arm 이 13 줄 63 토큰으로 겹쳤고, 한도를 올리지 않고 판정
+  자체를 공유 fixture 한 자리로 옮겨(짝의 **양쪽**) 132 로 되돌렸다
 - cmd: `./tools/prod-guards-check.sh` · exit: **0** — `통과 1739 · 어긋남 0`(원천 1637 + 이 slice 102).
   **전경에서 돌린다** — 같은 트리를 `nohup` 아래에서 돌리면 `어긋남 36` 이 나고 그 36 은 전부 신호
   단언이다(SIGHUP 무시 상속 · 이 라운드에 실측했다). 가드가 읽는 파일은 이 커밋 뒤 바뀌지 않았다
