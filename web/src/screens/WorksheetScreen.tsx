@@ -348,9 +348,20 @@ export function WorksheetScreen() {
     queryFn: caseId === undefined ? skipToken : () => readBidRecord(caseId),
   });
 
+  /**
+   * 쓰기 뒤 **다시 읽을 것 전부**를 무효화한다(cr r1 M-1 · codex r1 H9). 초안·기록 조회는 이
+   * slice 가 더한 읽기이고, 그 답이 쓰기의 **결과**다 — 무효화하지 않으면 쓰기 전의 답(`null`)이
+   * 캐시에 남아 「담아 둔 초안이 없습니다」가 방금 담은 초안을 부정한다. 창 포커스 재조회도
+   * 꺼져 있어(`queryClient.ts`) 그 답은 스스로 낡지 않는다.
+   *
+   * 키는 **접두**로 준다 — `caseId` 를 붙이면 이 화면이 보는 건 하나만 덮고, 같은 캐시에 남은
+   * 다른 건의 답은 그대로 낡는다.
+   */
   async function refreshCase(): Promise<void> {
     await queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) });
     await queryClient.invalidateQueries({ queryKey: ['timeline'] });
+    await queryClient.invalidateQueries({ queryKey: ['bid-draft'] });
+    await queryClient.invalidateQueries({ queryKey: ['bid-record'] });
   }
 
   /**

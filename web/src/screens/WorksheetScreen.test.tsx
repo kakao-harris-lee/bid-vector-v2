@@ -366,6 +366,36 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('');
   });
 
+  /**
+   * **막 담은 초안을 「없습니다」라고 말하지 않는다**(cr r1 M-1 · codex r1 H9). 이 slice 가 그
+   * 안내의 근거를 「투찰가 응답의 부재」에서 **초안 조회의 답**으로 옮겼고, 그 조회는 쓰기 뒤에
+   * 무효화되지 않았다 — 쓰기 **전**의 `null` 이 캐시에 남아 다음 틱부터 거짓을 낸다.
+   *
+   * 고정값 mock 으로는 이 자리를 지날 수 없다. **쓰기 전후로 답이 달라지는** mock 이어야
+   * 무효화가 재진다(앞 판의 두 자리는 `mockResolvedValue` 하나였다).
+   */
+  it('초안을 담은 직후에는 「담아 둔 초안이 없습니다」가 서지 않는다', async () => {
+    mocked.readBidDraft.mockResolvedValueOnce(null).mockResolvedValue(DRAFT);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([{ ...CASE, state: 'PRICE_RECEIVED' }]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1100000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    // 상태가 옮겨간 뒤를 잰다 — 그 전이가 이 안내의 술어(`RECORD_BID`)를 참으로 만든다.
+    await waitFor(() => {
+      expect(screen.getByTestId('worksheet-primary').textContent).toBe('제출함');
+    });
+    expect(
+      screen.queryByTestId('draft-amount-not-readable'),
+      '방금 담은 초안을 없다고 말했다 — 쓰기 뒤 초안 조회가 무효화되지 않는다',
+    ).toBeNull();
+  });
+
   it('초안도 기록도 없으면 폼이 비어 있다 — 통제군', async () => {
     renderScreen();
 
