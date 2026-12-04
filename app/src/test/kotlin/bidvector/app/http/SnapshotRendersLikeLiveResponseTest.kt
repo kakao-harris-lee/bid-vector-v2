@@ -6,14 +6,19 @@ import bidvector.app.wiring.BidPriceRequestOutcome
 import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.Notice
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.qualification.LicenseJudgement
 import bidvector.qualification.LicenseName
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.RequirementGroupId
 import bidvector.qualification.UncertainReason
+import bidvector.sharedkernel.AccountId
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.MlAnalysisOutcome
+import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
+import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
+import bidvector.workflow.evaluation.snapshotMlUnavailableReasonOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -100,17 +105,52 @@ class SnapshotRendersLikeLiveResponseTest {
                 evaluatedAt = clock.now(),
             )
         // 실패는 **이중체가 내는 것**이다 — 결과 값을 손으로 적으면 적재 경로를 지나지 않는다.
-        val write = failing.store(TEST_BID_ACCOUNT, snapshot)
+        val write = failing.store(account, snapshot)
         write shouldBe EvaluationSnapshotWrite.Failed
 
         val live = bidPriceRequestResponseOf(run, evaluation, 0, NotificationInboxOutcome.Created, write)
 
         live.snapshot.snapshotRecordState shouldBe SnapshotRecordState.NOT_RECORDED.name
         live.snapshot.snapshotNotRecordedReason shouldBe SnapshotNotRecordedReason.SNAPSHOT_WRITE_FAILED.name
-        withClue("적재 실패가 판정을 되돌리지 않는다") { live.outcome shouldBe "REACHED" }
+        withClue("적재 실패가 판정을 되돌리지 않는다") { live.evaluation.outcome shouldBe "REACHED" }
         withClue("적재되지 않았으니 복원할 것도 없다") {
-            failing.latest(TEST_BID_ACCOUNT, bidPriceNotice().id) shouldBe null
+            failing.latest(account, bidPriceNotice().id) shouldBe null
         }
+    }
+
+    /**
+     * **표시 어휘와 얼린 어휘가 같은 낱말이다** — 복원 쪽이 얼린 열거의 `name` 을 그대로 싣고 살아
+     * 있는 쪽은 `mlUnavailableReasonCode` 를 지난다. 둘이 갈리면 같은 평가가 방문마다 다른 사유를
+     * 말한다. 위 등식은 갈래 **하나**(점수 미제공)만 지나므로 나머지 열은 이 자리가 잰다.
+     *
+     * 기댓값을 손으로 적지 않는다 — sealed 하위 타입 전수에서 뽑고, 사유가 늘면 투영의 소진 `when`
+     * 이 먼저 멈춘다.
+     */
+    @Test
+    fun `ML 미가용 사유의 표시 어휘와 얼린 어휘가 전수에서 같다`() {
+        val reasons = MlUnavailableReason::class.sealedSubclasses.mapNotNull { it.objectInstance }
+
+        withClue("sealed 하위 타입을 하나도 못 뽑았다 — 등식이 공허하다") {
+            reasons.size shouldBe SnapshotMlUnavailableReason.entries.size
+        }
+        reasons.forEach { reason ->
+            withClue(reason.toString()) {
+                mlUnavailableReasonCode(reason) shouldBe snapshotMlUnavailableReasonOf(reason).name
+            }
+        }
+    }
+
+    /**
+     * **기초금액 해석 갈래의 수가 두 어휘에서 같다.** 투영의 소진 `when` 은 새 갈래를 **어딘가로**
+     * 보내라고만 요구하므로, 이미 있는 값에 접어 넣는 편집이 컴파일을 지난다 — 그러면 복원이 다른
+     * 해석을 말한다. 계수 등식이 그 편집을 붉게 만든다.
+     */
+    @Test
+    fun `기초금액 해석 어휘가 도메인 갈래 수와 같다`() {
+        val variants = ResolvedBaseAmount::class.sealedSubclasses
+
+        variants.isEmpty() shouldBe false
+        SnapshotBaseAmountResolution.entries.size shouldBe variants.size
     }
 
     private fun assertRestoresIdentically(
@@ -130,11 +170,11 @@ class SnapshotRendersLikeLiveResponseTest {
                 inbox = inbox,
                 evaluatedAt = clock.now(),
             )
-        val write = store.store(TEST_BID_ACCOUNT, snapshot)
+        val write = store.store(account, snapshot)
         write shouldBe EvaluationSnapshotWrite.Stored
 
         val live = bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox, write)
-        val restored = bidPriceResponseFromSnapshot(requireNotNull(store.latest(TEST_BID_ACCOUNT, notice.id)))
+        val restored = bidPriceResponseFromSnapshot(requireNotNull(store.latest(account, notice.id)))
 
         // 적재 결과 군만 맞춰 둔다 — 복원 응답은 늘 `RECORDED` 이고 그것이 사실이다.
         withClue("복원 응답이 살아 있는 응답과 칸 하나라도 다르다") {
@@ -144,6 +184,13 @@ class SnapshotRendersLikeLiveResponseTest {
             restored.snapshot shouldBe SnapshotFields(SnapshotRecordState.RECORDED.name, null)
         }
     }
+
+    /**
+     * 이 파일의 계정 — 같은 이름의 상수가 형제 test 둘에 있지만 **파일 private** 이라 보이지 않는다.
+     * 공유로 올리지 않는 이유: 이 등식이 재는 것에 계정 값은 들어가지 않고(주체 하나로 적고 읽는다),
+     * 공유 상수를 만들면 그 파일들의 격리 전제를 이 slice 가 함께 바꾼다.
+     */
+    private val account = AccountId(1)
 
     private fun runFor(
         notice: Notice,
@@ -164,7 +211,7 @@ class SnapshotRendersLikeLiveResponseTest {
                 clock = clock,
                 notificationInbox = InMemoryNotificationInbox(),
                 evaluationSnapshots = snapshots,
-            ).forRequest(TEST_BID_ACCOUNT, notice.id, 0)
+            ).forRequest(account, notice.id, 0)
         return (outcome as BidPriceRequestOutcome.Prepared).run
     }
 }

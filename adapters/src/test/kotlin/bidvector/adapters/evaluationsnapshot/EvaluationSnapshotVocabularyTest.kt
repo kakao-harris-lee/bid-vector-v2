@@ -1,7 +1,7 @@
 package bidvector.adapters.evaluationsnapshot
 
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.decision.EvaluationStage
+import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotDropReason
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
 import bidvector.workflow.evaluation.SnapshotLicenseVerdict

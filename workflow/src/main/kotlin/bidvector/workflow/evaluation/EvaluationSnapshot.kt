@@ -13,7 +13,6 @@ import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.BaseAmount
 import bidvector.sharedkernel.FloorRate
 import bidvector.sharedkernel.PolicyVersion
-import bidvector.strategy.WatchRuleId
 import bidvector.workflow.event.CorrelationId
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import java.math.BigDecimal
@@ -98,7 +97,7 @@ data class SnapshotBaseAmountAxes(
     val resolution: SnapshotBaseAmountResolution,
 )
 
-/** 기초금액 해석 — `procurement.ResolvedBaseAmount` 세 갈래. */
+/** 기초금액 해석 — `procurement` 의 `ResolvedBaseAmount` 세 갈래. */
 enum class SnapshotBaseAmountResolution {
     DIRECT,
     FALLBACK_FROM_BUDGET,
@@ -117,8 +116,46 @@ data class SnapshotFloorRateAxes(
 /** ML 단계 — 상태와 미가용 사유. 점수는 응답에 칸이 없어 스냅샷에도 없다. */
 data class SnapshotMlAxes(
     val state: SnapshotMlState,
-    val unavailableReason: MlUnavailableReason?,
+    val unavailableReason: SnapshotMlUnavailableReason?,
 )
+
+/**
+ * 미가용 사유의 **얼린 어휘**. `MlUnavailableReason` 을 그대로 들지 않는 이유는 저장 표기의
+ * 소유자가 여기여야 하기 때문이다 — sealed 타입의 `simpleName` 은 Kotlin 이름의 꼴(CamelCase)이고,
+ * 그것을 저장 표기로 쓰면 **이름을 고치는 리팩터가 조용히 저장 형식을 바꾼다**. 열거로 두면
+ * 저장·복원·응답이 모두 `name` 하나를 쓰고, 어댑터가 자기 매핑표를 갖지 않는다(`adapters.ml` 의
+ * 같은 표와 쌍둥이가 되는 것을 구성으로 막는다 — 그 패키지와 이 slice 의 패키지는 경계가 서로를
+ * 가려 한쪽을 다른 쪽에서 쓸 수 없다).
+ */
+enum class SnapshotMlUnavailableReason {
+    SCORE_NOT_PROVIDED,
+    DEADLINE_EXCEEDED,
+    CIRCUIT_OPEN,
+    RETRY_BUDGET_EXHAUSTED,
+    TRANSPORT_FAILED,
+    MODEL_NOT_READY,
+    RELEASE_MISMATCH,
+    CONTRACT_VIOLATION,
+    UNSUPPORTED_SCHEMA,
+    UNSUPPORTED_RELEASE,
+    INVALID_REQUEST,
+}
+
+/** 소진 `when` — 도메인에 사유가 늘면 이 함수가 컴파일되지 않는다. */
+fun snapshotMlUnavailableReasonOf(reason: MlUnavailableReason): SnapshotMlUnavailableReason =
+    when (reason) {
+        MlUnavailableReason.ScoreNotProvided -> SnapshotMlUnavailableReason.SCORE_NOT_PROVIDED
+        MlUnavailableReason.DeadlineExceeded -> SnapshotMlUnavailableReason.DEADLINE_EXCEEDED
+        MlUnavailableReason.CircuitOpen -> SnapshotMlUnavailableReason.CIRCUIT_OPEN
+        MlUnavailableReason.RetryBudgetExhausted -> SnapshotMlUnavailableReason.RETRY_BUDGET_EXHAUSTED
+        MlUnavailableReason.TransportFailed -> SnapshotMlUnavailableReason.TRANSPORT_FAILED
+        MlUnavailableReason.ModelNotReady -> SnapshotMlUnavailableReason.MODEL_NOT_READY
+        MlUnavailableReason.ReleaseMismatch -> SnapshotMlUnavailableReason.RELEASE_MISMATCH
+        MlUnavailableReason.ContractViolation -> SnapshotMlUnavailableReason.CONTRACT_VIOLATION
+        MlUnavailableReason.UnsupportedSchema -> SnapshotMlUnavailableReason.UNSUPPORTED_SCHEMA
+        MlUnavailableReason.UnsupportedRelease -> SnapshotMlUnavailableReason.UNSUPPORTED_RELEASE
+        MlUnavailableReason.InvalidRequest -> SnapshotMlUnavailableReason.INVALID_REQUEST
+    }
 
 /**
  * 도메인 값에서 스냅샷을 **서버가 뜬다** — 요청이 실어 오지 않는다(위협 모델 ②). 전부 소진 `when`
@@ -157,7 +194,14 @@ fun evaluationSnapshotOf(
         license = snapshotLicenseAxesOf(licenseJudgement),
         baseAmount = baseAmount?.let { SnapshotBaseAmountAxes(it.amount, snapshotResolutionOf(it)) },
         floorRate = SnapshotFloorRateAxes(floorRate, snapshotFloorGroundsOf(floorTrust)),
-        ml = SnapshotMlAxes(snapshotMlStateOf(mlOutcome), (mlOutcome as? MlAnalysisOutcome.Unavailable)?.reason),
+        ml =
+            SnapshotMlAxes(
+                state = snapshotMlStateOf(mlOutcome),
+                unavailableReason =
+                    (mlOutcome as? MlAnalysisOutcome.Unavailable)
+                        ?.reason
+                        ?.let(::snapshotMlUnavailableReasonOf),
+            ),
     )
 
 private fun snapshotEvaluationAxesOf(evaluation: CandidateEvaluation): SnapshotEvaluationAxes {
@@ -181,18 +225,14 @@ private fun snapshotEvaluationAxesOf(evaluation: CandidateEvaluation): SnapshotE
     )
 }
 
+/** 저장 순서는 **열거 순서**다(`sorted()` 의 자연 순서) — 집합을 목록으로 적는 자리라 고정해야 한다. */
 private fun snapshotFailedWatchRulesOf(reason: EvaluationDropReason): List<SnapshotWatchRule> =
     (reason as? EvaluationDropReason.WatchGateRejected)
         ?.rejected
         ?.failed
         ?.map(::snapshotWatchRuleTag)
-        ?.sortedBy(WatchRuleOrder::indexOf)
+        ?.sorted()
         .orEmpty()
-
-/** 저장 순서를 열거 순서로 고정한다 — 집합을 목록으로 적는 자리라 순서가 정해져 있어야 한다. */
-private object WatchRuleOrder {
-    fun indexOf(rule: SnapshotWatchRule): Int = rule.ordinal
-}
 
 private fun snapshotScorePairOf(reason: EvaluationDropReason): Pair<BigDecimal, BigDecimal>? =
     when (reason) {
@@ -208,22 +248,36 @@ private fun snapshotLicenseAxesOf(judgement: LicenseJudgement): SnapshotLicenseA
         verdict = snapshotLicenseVerdictOf(verdict),
         uncertainReason = (verdict as? LicenseVerdict.Uncertain)?.reason?.let(::snapshotUncertainReasonOf),
         requiredLicenses = judgement.requiredLicenses?.map { it.value }?.sorted(),
-        requirementSourceFields = judgement.requirementSourceFields.sortedBy { it.ordinal },
+        requirementSourceFields = judgement.requirementSourceFields.sorted(),
         groupsSatisfied = (verdict as? LicenseVerdict.Eligible)?.satisfiedGroups?.sortedWith(GROUP_ORDER).orEmpty(),
         groupsMissing = missingByGroup.keys.sortedWith(GROUP_ORDER),
         // 그룹이 둘 이상이면 비운다 — 응답이 버리는 것을 저장소가 들고 있지 않는다.
-        missingLicenses = missingByGroup.entries.singleOrNull()?.value?.map { it.value }?.sorted().orEmpty(),
+        missingLicenses =
+            missingByGroup.entries
+                .singleOrNull()
+                ?.value
+                ?.map { it.value }
+                ?.sorted()
+                .orEmpty(),
         unparsableRowCount = judgement.unparsableRowCount,
         validity = judgement.validity,
         policyVersion = judgement.policyVersion,
     )
 }
 
-/** 번호 있는 그룹을 번호로, 번호 없는 묶음을 마지막에 — 응답의 라벨 정렬과 같은 결과를 낸다. */
+/**
+ * 그룹 라벨의 저장 순서 — 번호 있는 그룹을 번호로, 번호 없는 묶음을 마지막에 둔다(응답의 라벨 정렬과
+ * 같은 결과다). 집합을 목록으로 적는 자리라 **결정적이어야** 한다: 두 번 얼린 같은 판정이 다른
+ * 배열을 내면 복원 등식이 순서 때문에 깨진다.
+ *
+ * 둘째 선택자의 갈음값이 **빈 문자열**인 것은 타입 때문이다 — `Comparable<*>` 두 선택자가 서로 다른
+ * 타입을 내면 비교가 실행 중에 깨진다. 「묶이지 않음」이 먼저 뒤로 가므로 그 갈래는 둘째 선택자에
+ * 이르지 않지만, 같은 갈래끼리의 비교는 이른다.
+ */
 private val GROUP_ORDER =
     compareBy<RequirementGroupId>(
         { if (it is RequirementGroupId.Ungrouped) 1 else 0 },
-        { (it as? RequirementGroupId.Numbered)?.groupNo?.value ?: 0 },
+        { (it as? RequirementGroupId.Numbered)?.groupNo?.value ?: "" },
     )
 
 private fun snapshotResolutionOf(resolved: ResolvedBaseAmount): SnapshotBaseAmountResolution =

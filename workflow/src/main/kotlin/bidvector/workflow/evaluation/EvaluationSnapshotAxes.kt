@@ -8,8 +8,6 @@ import bidvector.decision.Verdict
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.UncertainReason
 import bidvector.strategy.WatchRuleId
-import bidvector.strategy.WatchUndeterminableReason
-import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 
 /*
  * **얼린 평가의 축 어휘**(M17/17D, 계약 D-17D-1 개정) — 스냅샷이 적는 축의 열거와, 도메인 값에서
@@ -36,7 +34,7 @@ enum class SnapshotOutcome {
     NOT_REACHED,
 }
 
-/** 판정 — `decision.Verdict` 세 갈래. 이르지 못한 평가에는 없다. */
+/** 판정 — `decision` 의 `Verdict` 세 갈래. 이르지 못한 평가에는 없다. */
 enum class SnapshotVerdict {
     BID_NOW,
     REVIEW,
@@ -68,7 +66,7 @@ enum class SnapshotDropReason {
     BELOW_MINIMUM_PROBABILITY_SCORE,
 }
 
-/** 걸린 감시 규칙 — `strategy.WatchRuleId` 일곱. **사용자 작명이 아니다**(계약 D-17D-12). */
+/** 걸린 감시 규칙 — `strategy` 의 `WatchRuleId` 일곱. **사용자 작명이 아니다**(계약 D-17D-12). */
 enum class SnapshotWatchRule {
     FOCUS_CATEGORY,
     FOCUS_REGION,
@@ -95,7 +93,7 @@ enum class SnapshotLicenseVerdict {
     UNCERTAIN,
 }
 
-/** 면허 판정 미결 사유 — `qualification.UncertainReason` 다섯. */
+/** 면허 판정 미결 사유 — `qualification` 의 `UncertainReason` 다섯. */
 enum class SnapshotUncertainReason {
     REQUIREMENT_DATA_ABSENT,
     REQUIREMENT_UNPARSABLE,
@@ -126,121 +124,3 @@ enum class SnapshotInboxRecord {
     RECORDED_UPDATED,
     NOT_RECORDED,
 }
-
-internal fun snapshotOutcomeOf(evaluation: CandidateEvaluation): SnapshotOutcome =
-    when (evaluation) {
-        is CandidateEvaluation.Reached -> SnapshotOutcome.REACHED
-        is CandidateEvaluation.NotReached -> SnapshotOutcome.NOT_REACHED
-    }
-
-internal fun snapshotVerdictOf(evaluation: CandidateEvaluation): SnapshotVerdict? =
-    when (evaluation) {
-        is CandidateEvaluation.NotReached -> null
-        is CandidateEvaluation.Reached ->
-            when (evaluation.verdict) {
-                is Verdict.BidNow -> SnapshotVerdict.BID_NOW
-                is Verdict.Review -> SnapshotVerdict.REVIEW
-                is Verdict.Skip -> SnapshotVerdict.SKIP
-            }
-    }
-
-internal fun snapshotVerdictReasonsOf(evaluation: CandidateEvaluation): List<SnapshotVerdictReason> =
-    when (evaluation) {
-        is CandidateEvaluation.NotReached -> emptyList()
-        is CandidateEvaluation.Reached ->
-            when (val verdict = evaluation.verdict) {
-                is Verdict.BidNow -> verdict.reasons.map(::bidNowReasonTag)
-                is Verdict.Review -> verdict.reasons.map(::reviewReasonTag)
-                is Verdict.Skip -> listOf(skipReasonTag(verdict.reason))
-            }
-    }
-
-private fun bidNowReasonTag(reason: BidNowReason): SnapshotVerdictReason =
-    when (reason) {
-        is BidNowReason.PriorityAboveBidNowThreshold -> SnapshotVerdictReason.PRIORITY_ABOVE_BID_NOW_THRESHOLD
-        is BidNowReason.ForceBidOverride -> SnapshotVerdictReason.FORCE_BID_OVERRIDE
-    }
-
-private fun reviewReasonTag(reason: ReviewReason): SnapshotVerdictReason =
-    when (reason) {
-        is ReviewReason.PriorityInReviewBand -> SnapshotVerdictReason.PRIORITY_IN_REVIEW_BAND
-        is ReviewReason.MlUnavailable -> SnapshotVerdictReason.ML_UNAVAILABLE
-    }
-
-private fun skipReasonTag(reason: SkipReason): SnapshotVerdictReason =
-    when (reason) {
-        SkipReason.CapacityHold -> SnapshotVerdictReason.CAPACITY_HOLD
-        SkipReason.LowPriority -> SnapshotVerdictReason.LOW_PRIORITY
-    }
-
-internal fun snapshotDropReasonOf(reason: EvaluationDropReason): SnapshotDropReason =
-    when (reason) {
-        is EvaluationDropReason.NoticeNotBiddable -> SnapshotDropReason.NOTICE_NOT_BIDDABLE
-        is EvaluationDropReason.WatchGateNotConfigured -> SnapshotDropReason.WATCH_GATE_NOT_CONFIGURED
-        is EvaluationDropReason.WatchGateRejected -> SnapshotDropReason.WATCH_GATE_REJECTED
-        is EvaluationDropReason.WatchGateUndeterminable -> SnapshotDropReason.WATCH_GATE_UNDETERMINABLE
-        EvaluationDropReason.WatchSubjectUnavailable -> SnapshotDropReason.WATCH_SUBJECT_UNAVAILABLE
-        is EvaluationDropReason.LicenseIneligible -> SnapshotDropReason.LICENSE_INELIGIBLE
-        EvaluationDropReason.ActionThresholdsNotConfigured -> SnapshotDropReason.ACTION_THRESHOLDS_NOT_CONFIGURED
-        EvaluationDropReason.AnalysisBudgetExhausted -> SnapshotDropReason.ANALYSIS_BUDGET_EXHAUSTED
-        EvaluationDropReason.SimilarityProjectionNotReady -> SnapshotDropReason.SIMILARITY_PROJECTION_NOT_READY
-        is EvaluationDropReason.BelowMinimumMatchScore -> SnapshotDropReason.BELOW_MINIMUM_MATCH_SCORE
-        is EvaluationDropReason.BelowMinimumProbabilityScore -> SnapshotDropReason.BELOW_MINIMUM_PROBABILITY_SCORE
-    }
-
-internal fun snapshotWatchRuleTag(rule: WatchRuleId): SnapshotWatchRule =
-    when (rule) {
-        WatchRuleId.FocusCategory -> SnapshotWatchRule.FOCUS_CATEGORY
-        WatchRuleId.FocusRegion -> SnapshotWatchRule.FOCUS_REGION
-        WatchRuleId.ExcludeRegion -> SnapshotWatchRule.EXCLUDE_REGION
-        WatchRuleId.RequiredKeyword -> SnapshotWatchRule.REQUIRED_KEYWORD
-        WatchRuleId.ExcludeKeyword -> SnapshotWatchRule.EXCLUDE_KEYWORD
-        WatchRuleId.MinBudget -> SnapshotWatchRule.MIN_BUDGET
-        WatchRuleId.MaxBudget -> SnapshotWatchRule.MAX_BUDGET
-    }
-
-internal fun snapshotWatchUndeterminableOf(reason: WatchUndeterminableReason): SnapshotWatchUndeterminable =
-    when (reason) {
-        is WatchUndeterminableReason.BaseAmountAbsent -> SnapshotWatchUndeterminable.BASE_AMOUNT_ABSENT
-        is WatchUndeterminableReason.BudgetNotComparable -> SnapshotWatchUndeterminable.BUDGET_NOT_COMPARABLE
-    }
-
-internal fun snapshotLicenseVerdictOf(verdict: LicenseVerdict): SnapshotLicenseVerdict =
-    when (verdict) {
-        is LicenseVerdict.Eligible -> SnapshotLicenseVerdict.ELIGIBLE
-        is LicenseVerdict.Ineligible -> SnapshotLicenseVerdict.INELIGIBLE
-        is LicenseVerdict.Uncertain -> SnapshotLicenseVerdict.UNCERTAIN
-    }
-
-internal fun snapshotUncertainReasonOf(reason: UncertainReason): SnapshotUncertainReason =
-    when (reason) {
-        UncertainReason.RequirementDataAbsent -> SnapshotUncertainReason.REQUIREMENT_DATA_ABSENT
-        UncertainReason.RequirementUnparsable -> SnapshotUncertainReason.REQUIREMENT_UNPARSABLE
-        UncertainReason.OperatorLicensesNotDeclared -> SnapshotUncertainReason.OPERATOR_LICENSES_NOT_DECLARED
-        UncertainReason.CollectionFailed -> SnapshotUncertainReason.COLLECTION_FAILED
-        UncertainReason.PermittedIndustryCombinationRuleUndecided ->
-            SnapshotUncertainReason.PERMITTED_INDUSTRY_COMBINATION_RULE_UNDECIDED
-    }
-
-internal fun snapshotFloorGroundsOf(trust: PublishedFloorTrust): SnapshotFloorGrounds =
-    when (trust) {
-        is PublishedFloorTrust.Trusted -> SnapshotFloorGrounds.USABLE
-        PublishedFloorTrust.Absent -> SnapshotFloorGrounds.ABSENT
-        is PublishedFloorTrust.Implausible -> SnapshotFloorGrounds.IMPLAUSIBLE
-        is PublishedFloorTrust.OriginNotJudged -> SnapshotFloorGrounds.ORIGIN_NOT_PUBLISHED
-    }
-
-internal fun snapshotMlStateOf(outcome: MlAnalysisOutcome?): SnapshotMlState =
-    when (outcome) {
-        null -> SnapshotMlState.NOT_REACHED
-        is MlAnalysisOutcome.Analyzed -> SnapshotMlState.ANALYZED
-        is MlAnalysisOutcome.Unavailable -> SnapshotMlState.UNAVAILABLE
-        is MlAnalysisOutcome.SimilarityProjectionNotReady -> SnapshotMlState.SIMILARITY_PROJECTION_NOT_READY
-    }
-
-internal fun snapshotInboxRecordOf(outcome: NotificationInboxOutcome?): SnapshotInboxRecord =
-    when (outcome) {
-        NotificationInboxOutcome.Created -> SnapshotInboxRecord.RECORDED_NEW
-        NotificationInboxOutcome.Updated -> SnapshotInboxRecord.RECORDED_UPDATED
-        NotificationInboxOutcome.Failed, null -> SnapshotInboxRecord.NOT_RECORDED
-    }

@@ -3,8 +3,8 @@ package bidvector.app.http
 import bidvector.bidding.ActorKind
 import bidvector.bidding.BidCase
 import bidvector.bidding.BidCaseId
-import bidvector.bidding.BidKind
 import bidvector.bidding.BidDraft
+import bidvector.bidding.BidKind
 import bidvector.bidding.BidRecordEntry
 import bidvector.bidding.BidState
 import bidvector.bidding.BidStateTag

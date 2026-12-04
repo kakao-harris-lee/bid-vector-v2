@@ -26,11 +26,23 @@ class InMemoryEvaluationSnapshotStore(
         account: AccountId,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite {
-        if (failing) return EvaluationSnapshotWrite.Failed
+        // 멱등 키는 **(계정, 상관 ID)** 다 — 전역이 아니다(계약 D-17D-9/R-2). 전역으로 두면 한 계정이
+        // 남의 상관 ID 를 선점해 그 계정의 적재를 막는 통로가 된다.
         val duplicate = rows.any { it.first == account && it.second.correlationId == snapshot.correlationId }
-        if (duplicate) return EvaluationSnapshotWrite.AlreadyStored
-        rows += account to snapshot
-        return EvaluationSnapshotWrite.Stored
+        return when {
+            failing -> {
+                EvaluationSnapshotWrite.Failed
+            }
+
+            duplicate -> {
+                EvaluationSnapshotWrite.AlreadyStored
+            }
+
+            else -> {
+                rows += account to snapshot
+                EvaluationSnapshotWrite.Stored
+            }
+        }
     }
 
     /**

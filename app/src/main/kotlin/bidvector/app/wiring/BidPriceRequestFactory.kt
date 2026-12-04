@@ -156,6 +156,7 @@ class BidPriceRequestFactory(
 
     /** 얼릴 시각 — 조립이 `Instant.now()` 를 부르지 않고 이 값을 받는다. */
     fun snapshotTakenAt(): Instant = clock.now()
+
     /**
      * 이 요청을 운영자의 알림함에 한 항목으로 적는다(M7/7C③-b · R-4 의 종착점).
      *

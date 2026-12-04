@@ -53,9 +53,12 @@ class JdbcEvaluationSnapshotStore(
     ): EvaluationSnapshot? =
         connections.withConnection { connection ->
             connection.prepareStatement(EvaluationSnapshotSql.SELECT_LATEST).use { statement ->
-                statement.setLong(1, account.value)
-                statement.setString(2, notice.number.value)
-                statement.setString(3, notice.round.value)
+                // 자리 번호를 리터럴로 적지 않는다 — 술어 순서를 고치는 편집이 번호 하나를 빼먹으면
+                // 계정 술어가 조용히 다른 칸에 묶인다(쓰기 쪽 `EvaluationSnapshotBinder` 와 같은 이유).
+                var slot = 0
+                statement.setLong(++slot, account.value)
+                statement.setString(++slot, notice.number.value)
+                statement.setString(++slot, notice.round.value)
                 statement.executeQuery().use { rs ->
                     if (rs.next()) readEvaluationSnapshot(rs) else null
                 }

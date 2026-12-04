@@ -1,6 +1,7 @@
 package bidvector.adapters.bidding
 
 import bidvector.bidding.BidAmountOrigin
+import bidvector.bidding.BidCommand
 import bidvector.bidding.BidKind
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.VatTreatment
@@ -58,7 +59,7 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
         val caseId = opened.view.case.id
         workflow().draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
         workflow()
-            .record(mine, caseId, submission(), now, BidActor.User(mine))
+            .command(mine, caseId, BidCommand.RecordBid(submission(), evidenceRetainUntil = null), BidActor.User(mine))
             .shouldBeInstanceOf<BidCommandResult.Processed>()
 
         val entry = requireNotNull(reader.record(mine, caseId))
@@ -76,7 +77,12 @@ class BidWorksheetReadTest : BidCaseDbFixture() {
         val opened = workflow().open(mine, key, BidKind.REAL)
         val caseId = opened.view.case.id
         workflow().draft(mine, caseId, amount(1_000_000L), now, BidActor.User(mine))
-        workflow().record(mine, caseId, submission(), now, BidActor.User(mine))
+        workflow().command(
+            mine,
+            caseId,
+            BidCommand.RecordBid(submission(), evidenceRetainUntil = null),
+            BidActor.User(mine),
+        )
 
         reader.latestDraft(other, caseId) shouldBe null
         reader.record(other, caseId) shouldBe null

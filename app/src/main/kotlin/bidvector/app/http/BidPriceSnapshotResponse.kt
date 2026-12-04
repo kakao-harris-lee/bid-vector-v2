@@ -1,6 +1,5 @@
 package bidvector.app.http
 
-import bidvector.sharedkernel.export
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.SnapshotEvaluationAxes
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
@@ -90,17 +89,11 @@ private fun restoredQualificationFieldsOf(axes: SnapshotLicenseAxes): Qualificat
         unjudgedAxes = UnjudgedQualificationAxis.entries.map { it.name },
     )
 
-private fun restoredBaseAmountFieldsOf(snapshot: EvaluationSnapshot): BaseAmountFields {
-    val exported = snapshot.baseAmount?.amount?.export()
-    return BaseAmountFields(
-        baseAmountWon = exported?.won,
-        baseAmountCurrency = exported?.currency?.name,
-        baseAmountBasis = exported?.basis?.name,
-        baseAmountVatTreatment = exported?.vatTreatment?.name,
-        baseAmountProvenance = exported?.provenance?.let(::provenanceLabel),
-        baseAmountResolution = snapshot.baseAmount?.resolution?.name,
+private fun restoredBaseAmountFieldsOf(snapshot: EvaluationSnapshot): BaseAmountFields =
+    baseAmountFieldsOf(
+        amount = snapshot.baseAmount?.amount,
+        resolutionLabel = snapshot.baseAmount?.resolution?.name,
     )
-}
 
 /**
  * 근거 칸 — **판정은 얼려 있고 값은 그 판정이 허락할 때만 싣는다**(D-7C2B-2 의 관례 그대로).
@@ -129,7 +122,7 @@ private fun restoredPriceAxesFieldsOf(axes: SnapshotMlAxes): PriceAxesFields {
         floorShortfallState = NotComputedState.NOT_COMPUTED.name,
         floorShortfallNotComputedReason = FloorShortfallNotComputedReason.SHORTFALL_POLICY_NOT_PUBLISHED.name,
         mlAnalysisState = state.name,
-        mlUnavailableReason = axes.unavailableReason?.let(::mlUnavailableReasonCode),
+        mlUnavailableReason = axes.unavailableReason?.name,
         confidenceState = ConfidenceState.NOT_AVAILABLE.name,
         confidenceNotAvailableReason = confidenceNotAvailableReasonOf(state).name,
         bidPriceMenuState = NotComputedState.NOT_COMPUTED.name,

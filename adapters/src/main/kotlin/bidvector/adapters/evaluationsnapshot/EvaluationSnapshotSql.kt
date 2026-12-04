@@ -1,6 +1,5 @@
 package bidvector.adapters.evaluationsnapshot
 
-import bidvector.decision.MlUnavailableReason
 import bidvector.qualification.LicenseValidity
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.RequirementGroupId
@@ -109,9 +108,17 @@ internal object RequirementGroupCodec {
      */
     fun decode(label: String): RequirementGroupId =
         when {
-            label == UNGROUPED -> RequirementGroupId.Ungrouped
-            label.startsWith(NUMBERED_PREFIX) -> RequirementGroupId.Numbered(LmtGrpNo(label.removePrefix(NUMBERED_PREFIX)))
-            else -> error("evaluation_snapshot 의 그룹 라벨 꼴이 아니다: $label")
+            label == UNGROUPED -> {
+                RequirementGroupId.Ungrouped
+            }
+
+            label.startsWith(NUMBERED_PREFIX) -> {
+                RequirementGroupId.Numbered(LmtGrpNo(label.removePrefix(NUMBERED_PREFIX)))
+            }
+
+            else -> {
+                error("evaluation_snapshot 의 그룹 라벨 꼴이 아니다: $label")
+            }
         }
 }
 
@@ -129,49 +136,6 @@ internal object LicenseValidityCodec {
         when (label) {
             "NotVerified" -> LicenseValidity.NotVerified
             else -> error("evaluation_snapshot 의 면허 유효기간 어휘가 아니다: $label")
-        }
-}
-
-/**
- * ML 미가용 사유 — **V31 `ml_shadow_prediction.reason` 과 같은 표기다**(V32 머리말의 어휘 예외).
- * 같은 열거를 두 표가 다르게 적으면 운영자가 두 어휘를 들고 조인해야 한다.
- *
- * 그 표의 매핑과 이 매핑이 **같은 자리에 살지 못한다** — `adapters.ml` 은 `architecture-policy`
- * 의 좁힌 뿌리 때문에 이 패키지를 참조할 수 없고 그 반대도 같다(중복이 아니라 경계가 강제한
- * 위치다 — `JdbcMlShadowRecordStore` KDoc 이 같은 사실을 적는다). 두 표기가 같다는 것은
- * `EvaluationSnapshotVocabularyTest` 가 V31·V32 의 CHECK 어휘를 맞대 잰다.
- */
-internal object MlUnavailableReasonCodec {
-    fun encode(reason: MlUnavailableReason): String =
-        when (reason) {
-            MlUnavailableReason.ScoreNotProvided -> "SCORE_NOT_PROVIDED"
-            MlUnavailableReason.DeadlineExceeded -> "DEADLINE_EXCEEDED"
-            MlUnavailableReason.CircuitOpen -> "CIRCUIT_OPEN"
-            MlUnavailableReason.RetryBudgetExhausted -> "RETRY_BUDGET_EXHAUSTED"
-            MlUnavailableReason.TransportFailed -> "TRANSPORT_FAILED"
-            MlUnavailableReason.ModelNotReady -> "MODEL_NOT_READY"
-            MlUnavailableReason.ReleaseMismatch -> "RELEASE_MISMATCH"
-            MlUnavailableReason.ContractViolation -> "CONTRACT_VIOLATION"
-            MlUnavailableReason.UnsupportedSchema -> "UNSUPPORTED_SCHEMA"
-            MlUnavailableReason.UnsupportedRelease -> "UNSUPPORTED_RELEASE"
-            MlUnavailableReason.InvalidRequest -> "INVALID_REQUEST"
-        }
-
-    /** 역함수 — [MlUnavailableReason] 은 sealed 라 `entries` 가 없고, 소진 `when` 의 역을 손으로 적는다. */
-    fun decode(label: String): MlUnavailableReason =
-        when (label) {
-            "SCORE_NOT_PROVIDED" -> MlUnavailableReason.ScoreNotProvided
-            "DEADLINE_EXCEEDED" -> MlUnavailableReason.DeadlineExceeded
-            "CIRCUIT_OPEN" -> MlUnavailableReason.CircuitOpen
-            "RETRY_BUDGET_EXHAUSTED" -> MlUnavailableReason.RetryBudgetExhausted
-            "TRANSPORT_FAILED" -> MlUnavailableReason.TransportFailed
-            "MODEL_NOT_READY" -> MlUnavailableReason.ModelNotReady
-            "RELEASE_MISMATCH" -> MlUnavailableReason.ReleaseMismatch
-            "CONTRACT_VIOLATION" -> MlUnavailableReason.ContractViolation
-            "UNSUPPORTED_SCHEMA" -> MlUnavailableReason.UnsupportedSchema
-            "UNSUPPORTED_RELEASE" -> MlUnavailableReason.UnsupportedRelease
-            "INVALID_REQUEST" -> MlUnavailableReason.InvalidRequest
-            else -> error("evaluation_snapshot 의 ML 미가용 사유 어휘가 아니다: $label")
         }
 }
 

@@ -7,8 +7,8 @@ import bidvector.adapters.bidding.JdbcNoticeProjectionQuery
 import bidvector.adapters.bidding.JdbcNoticeSnapshotQuery
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.bidding.BidCaseStorePort
-import bidvector.workflow.bidding.BidWorksheetReadPort
 import bidvector.workflow.bidding.BidCaseWorkflow
+import bidvector.workflow.bidding.BidWorksheetReadPort
 import bidvector.workflow.bidding.EVIDENCE_RETENTION_POLICY
 import bidvector.workflow.bidding.EvidenceRetentionPolicyData
 import bidvector.workflow.bidding.NoticeDeadlineQueryPort

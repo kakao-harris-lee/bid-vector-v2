@@ -1,10 +1,12 @@
 package bidvector.adapters.evaluationsnapshot
 
-import bidvector.decision.EvaluationStage
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus
 import bidvector.qualification.LicenseValidity
+import bidvector.qualification.LmtGrpNo
+import bidvector.qualification.RequirementGroupId
+import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.BaseAmount
 import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.EffectiveFrom
@@ -16,23 +18,25 @@ import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Rate
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotDropReason
 import bidvector.workflow.evaluation.SnapshotEvaluationAxes
 import bidvector.workflow.evaluation.SnapshotFloorGrounds
 import bidvector.workflow.evaluation.SnapshotFloorRateAxes
-import bidvector.workflow.evaluation.SnapshotInboxRecord
 import bidvector.workflow.evaluation.SnapshotLicenseAxes
 import bidvector.workflow.evaluation.SnapshotLicenseVerdict
 import bidvector.workflow.evaluation.SnapshotMlAxes
 import bidvector.workflow.evaluation.SnapshotMlState
+import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
 import bidvector.workflow.evaluation.SnapshotOutcome
 import bidvector.workflow.evaluation.SnapshotUncertainReason
 import bidvector.workflow.evaluation.SnapshotVerdict
 import bidvector.workflow.evaluation.SnapshotVerdictReason
 import bidvector.workflow.evaluation.SnapshotWatchRule
 import bidvector.workflow.event.CorrelationId
+import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
@@ -63,56 +67,69 @@ internal fun reachedSnapshot(
         maxActiveBids = 5,
         wouldNotify = true,
         inboxOutcome = null,
-        evaluation =
-            SnapshotEvaluationAxes(
-                outcome = SnapshotOutcome.REACHED,
-                verdict = SnapshotVerdict.REVIEW,
-                verdictReasons = listOf(SnapshotVerdictReason.ML_UNAVAILABLE),
-                dropStage = null,
-                dropReason = null,
-                failedWatchRules = emptyList(),
-                watchUndeterminable = null,
-                scoreThreshold = BigDecimal("0.40"),
-                scoreActual = BigDecimal("0.55"),
+        evaluation = reachedEvaluationAxes(),
+        license = reachedLicenseAxes(),
+        baseAmount = reachedBaseAmountAxes(),
+        floorRate = reachedFloorRateAxes(),
+        // 짝 CHECK — `UNAVAILABLE` 이면 사유가 **있어야** 한다(V32). 이 행은 nullable 칸을 전부 채운다.
+        ml =
+            SnapshotMlAxes(
+                state = SnapshotMlState.UNAVAILABLE,
+                unavailableReason = SnapshotMlUnavailableReason.SCORE_NOT_PROVIDED,
             ),
-        license =
-            SnapshotLicenseAxes(
-                verdict = SnapshotLicenseVerdict.ELIGIBLE,
-                uncertainReason = null,
-                requiredLicenses = listOf("토목공사업", "건축공사업"),
-                requirementSourceFields = listOf("LcnsLmtNm"),
-                groupsSatisfied = listOf("G1"),
-                groupsMissing = emptyList(),
-                missingLicenses = emptyList(),
-                unparsableRowCount = 1,
-                validity = LicenseValidity.NotVerified,
-                policyVersion =
-                    PolicyVersion(
-                        effectiveFrom = EffectiveFrom.On(LocalDate.of(2026, 10, 15)),
-                        source = "fixture-license-policy",
-                    ),
+    )
+
+private fun reachedEvaluationAxes(): SnapshotEvaluationAxes =
+    SnapshotEvaluationAxes(
+        outcome = SnapshotOutcome.REACHED,
+        verdict = SnapshotVerdict.REVIEW,
+        verdictReasons = listOf(SnapshotVerdictReason.ML_UNAVAILABLE),
+        dropStage = null,
+        dropReason = null,
+        failedWatchRules = emptyList(),
+        watchUndeterminable = null,
+        scoreThreshold = BigDecimal("0.40"),
+        scoreActual = BigDecimal("0.55"),
+    )
+
+private fun reachedLicenseAxes(): SnapshotLicenseAxes =
+    SnapshotLicenseAxes(
+        verdict = SnapshotLicenseVerdict.ELIGIBLE,
+        uncertainReason = null,
+        requiredLicenses = listOf("토목공사업", "건축공사업"),
+        requirementSourceFields = listOf(RequirementSourceField.LcnsLmtNm),
+        groupsSatisfied = listOf(RequirementGroupId.Numbered(LmtGrpNo("1"))),
+        groupsMissing = emptyList(),
+        missingLicenses = emptyList(),
+        unparsableRowCount = 1,
+        validity = LicenseValidity.NotVerified,
+        policyVersion =
+            PolicyVersion(
+                effectiveFrom = EffectiveFrom.On(LocalDate.of(2026, 10, 15)),
+                source = "fixture-license-policy",
             ),
-        baseAmount =
-            SnapshotBaseAmountAxes(
-                amount =
-                    BaseAmount(
-                        won = 1_234_000_000L,
-                        currency = Currency.KRW,
-                        vatTreatment = VatTreatment.Included,
-                        provenance = Provenance.Published(NoticeRound.of("000")),
-                    ),
-                resolution = SnapshotBaseAmountResolution.DIRECT,
+    )
+
+private fun reachedBaseAmountAxes(): SnapshotBaseAmountAxes =
+    SnapshotBaseAmountAxes(
+        amount =
+            BaseAmount(
+                won = 1_234_000_000L,
+                currency = Currency.KRW,
+                vatTreatment = VatTreatment.INCLUSIVE,
+                provenance = Provenance.Published(noticeRevision = NoticeRound.of("000")),
             ),
+        resolution = SnapshotBaseAmountResolution.DIRECT,
+    )
+
+private fun reachedFloorRateAxes(): SnapshotFloorRateAxes =
+    SnapshotFloorRateAxes(
         floorRate =
-            SnapshotFloorRateAxes(
-                floorRate =
-                    FloorRate(
-                        rate = Rate.ofFraction(BigDecimal("0.8795")),
-                        origin = FloorRateOrigin.NoticeValue(NoticeRound.of("000")),
-                    ),
-                grounds = SnapshotFloorGrounds.USABLE,
+            FloorRate(
+                rate = Rate.ofFraction(BigDecimal("0.8795")),
+                origin = FloorRateOrigin.NoticeValue(NoticeRound.of("000")),
             ),
-        ml = SnapshotMlAxes(state = SnapshotMlState.UNAVAILABLE, unavailableReason = null),
+        grounds = SnapshotFloorGrounds.USABLE,
     )
 
 internal fun notReachedSnapshot(
@@ -129,7 +146,7 @@ internal fun notReachedSnapshot(
         currentActiveBids = 0,
         maxActiveBids = 0,
         wouldNotify = false,
-        inboxOutcome = SnapshotInboxRecord.CREATED,
+        inboxOutcome = NotificationInboxOutcome.Created,
         evaluation =
             SnapshotEvaluationAxes(
                 outcome = SnapshotOutcome.NOT_REACHED,

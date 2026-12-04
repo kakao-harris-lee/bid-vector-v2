@@ -15,7 +15,6 @@ import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.Rate
 import bidvector.sharedkernel.VatTreatment
 import bidvector.workflow.evaluation.EvaluationSnapshot
-import bidvector.workflow.evaluation.EvaluationStage
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
 import bidvector.workflow.evaluation.SnapshotBaseAmountResolution
 import bidvector.workflow.evaluation.SnapshotDropReason
@@ -26,6 +25,7 @@ import bidvector.workflow.evaluation.SnapshotLicenseAxes
 import bidvector.workflow.evaluation.SnapshotLicenseVerdict
 import bidvector.workflow.evaluation.SnapshotMlAxes
 import bidvector.workflow.evaluation.SnapshotMlState
+import bidvector.workflow.evaluation.SnapshotMlUnavailableReason
 import bidvector.workflow.evaluation.SnapshotOutcome
 import bidvector.workflow.evaluation.SnapshotUncertainReason
 import bidvector.workflow.evaluation.SnapshotVerdict
@@ -86,7 +86,10 @@ private fun ResultSet.readLicenseAxes(): SnapshotLicenseAxes =
         uncertainReason = getString("license_uncertain_reason")?.let(SnapshotUncertainReason::valueOf),
         // NULL 을 빈 목록으로 접지 않는다 — 요건 표 부재와 요건 0 개가 다른 사실이다.
         requiredLicenses = textArray("license_required_licenses"),
-        requirementSourceFields = textArray("license_requirement_source_fields").orEmpty().map(RequirementSourceField::valueOf),
+        requirementSourceFields =
+            textArray("license_requirement_source_fields")
+                .orEmpty()
+                .map(RequirementSourceField::valueOf),
         groupsSatisfied = textArray("license_groups_satisfied").orEmpty().map(RequirementGroupCodec::decode),
         groupsMissing = textArray("license_groups_missing").orEmpty().map(RequirementGroupCodec::decode),
         missingLicenses = textArray("license_missing_licenses").orEmpty(),
@@ -140,7 +143,7 @@ private fun ResultSet.readFloorRateAxes(): SnapshotFloorRateAxes {
 private fun ResultSet.readMlAxes(): SnapshotMlAxes =
     SnapshotMlAxes(
         state = SnapshotMlState.valueOf(getString("ml_state")),
-        unavailableReason = getString("ml_unavailable_reason")?.let(MlUnavailableReasonCodec::decode),
+        unavailableReason = getString("ml_unavailable_reason")?.let(SnapshotMlUnavailableReason::valueOf),
     )
 
 /**

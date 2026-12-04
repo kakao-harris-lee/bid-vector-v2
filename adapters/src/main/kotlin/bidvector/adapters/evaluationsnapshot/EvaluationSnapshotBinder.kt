@@ -13,23 +13,23 @@ import bidvector.workflow.evaluation.SnapshotLicenseAxes
 import bidvector.workflow.evaluation.SnapshotMlAxes
 import java.math.BigDecimal
 import java.sql.Connection
-import java.sql.Date
 import java.sql.PreparedStatement
-import java.sql.Timestamp
-import java.sql.Types
 
 /**
  * 스냅샷 하나를 V32 의 열로 옮긴다 — **순서는 [EvaluationSnapshotSql.COLUMNS] 하나에서 온다**
  * (열 상수와 바인딩이 어긋나면 값이 옆 칸에 들어가므로, 번호를 손으로 적지 않고 흐르는 색인을 쓴다).
  *
  * 열거는 `name` 을 그대로 적는다(V32 의 어휘 표기 규칙) — 표시 어휘로 옮기는 것은 `app` 의 일이다.
- * 예외 둘은 코덱이 든다: 면허 유효기간(sealed)과 ML 미가용 사유(V31 과 같은 표기).
+ * **sealed 축만 코덱을 지난다**(면허 유효기간 · 사다리 단계 · 그룹 라벨 · provenance): 열거가 아닌
+ * 타입은 `name` 이 없고, `simpleName` 을 쓰면 이름을 고치는 리팩터가 저장 형식을 바꾼다.
+ *
+ * 자리 번호는 [SequentialColumnWriter] 가 진다 — 이 class 는 **어느 값을 어느 어휘로 적는가**만 안다.
  */
 internal class EvaluationSnapshotBinder(
-    private val statement: PreparedStatement,
-    private val connection: Connection,
+    statement: PreparedStatement,
+    connection: Connection,
 ) {
-    private var index = 1
+    private val columns = SequentialColumnWriter(statement, connection)
 
     fun bind(
         account: AccountId,
@@ -41,8 +41,8 @@ internal class EvaluationSnapshotBinder(
         bindBaseAmount(snapshot.baseAmount)
         bindFloorRate(snapshot.floorRate)
         bindMl(snapshot.ml)
-        check(index == EvaluationSnapshotSql.COLUMNS.size + 1) {
-            "바인딩한 칸 수가 열 수와 다르다: ${index - 1} vs ${EvaluationSnapshotSql.COLUMNS.size}"
+        check(columns.boundCount == EvaluationSnapshotSql.COLUMNS.size) {
+            "바인딩한 칸 수가 열 수와 다르다: ${columns.boundCount} vs ${EvaluationSnapshotSql.COLUMNS.size}"
         }
     }
 
@@ -50,47 +50,49 @@ internal class EvaluationSnapshotBinder(
         account: AccountId,
         snapshot: EvaluationSnapshot,
     ) {
-        long(account.value)
-        text(snapshot.notice.number.value)
-        text(snapshot.notice.round.value)
-        text(snapshot.correlationId.value)
-        statement.setTimestamp(index++, Timestamp.from(snapshot.evaluatedAt))
-        text(snapshot.noticeStatus.name)
-        int(snapshot.strategyRevision)
-        int(snapshot.currentActiveBids)
-        int(snapshot.maxActiveBids)
-        statement.setBoolean(index++, snapshot.wouldNotify)
-        nullableText(snapshot.inboxOutcome?.let(InboxOutcomeCodec::encode))
+        columns.long(account.value)
+        columns.text(snapshot.notice.number.value)
+        columns.text(snapshot.notice.round.value)
+        columns.text(snapshot.correlationId.value)
+        columns.instant(snapshot.evaluatedAt)
+        columns.text(snapshot.noticeStatus.name)
+        columns.int(snapshot.strategyRevision)
+        columns.int(snapshot.currentActiveBids)
+        columns.int(snapshot.maxActiveBids)
+        columns.boolean(snapshot.wouldNotify)
+        columns.nullableText(snapshot.inboxOutcome?.let(InboxOutcomeCodec::encode))
     }
 
     private fun bindEvaluation(axes: SnapshotEvaluationAxes) {
-        text(axes.outcome.name)
-        nullableText(axes.verdict?.name)
-        textArray(axes.verdictReasons.map { it.name })
-        nullableText(axes.dropStage?.let(EvaluationStageCodec::encode))
-        nullableText(axes.dropReason?.name)
-        textArray(axes.failedWatchRules.map { it.name })
-        nullableText(axes.watchUndeterminable?.name)
-        nullableNumeric(axes.scoreThreshold)
-        nullableNumeric(axes.scoreActual)
+        columns.text(axes.outcome.name)
+        columns.nullableText(axes.verdict?.name)
+        columns.textArray(axes.verdictReasons.map { it.name })
+        columns.nullableText(axes.dropStage?.let(EvaluationStageCodec::encode))
+        columns.nullableText(axes.dropReason?.name)
+        columns.textArray(axes.failedWatchRules.map { it.name })
+        columns.nullableText(axes.watchUndeterminable?.name)
+        columns.nullableNumeric(axes.scoreThreshold)
+        columns.nullableNumeric(axes.scoreActual)
     }
 
     private fun bindLicense(axes: SnapshotLicenseAxes) {
-        text(axes.verdict.name)
-        nullableText(axes.uncertainReason?.name)
+        columns.text(axes.verdict.name)
+        columns.nullableText(axes.uncertainReason?.name)
         // NULL 과 빈 배열이 다른 뜻이다 — 요건 표 부재 vs 요건 0 개.
-        nullableTextArray(axes.requiredLicenses)
-        textArray(axes.requirementSourceFields.map { it.name })
-        textArray(axes.groupsSatisfied.map(RequirementGroupCodec::encode))
-        textArray(axes.groupsMissing.map(RequirementGroupCodec::encode))
-        textArray(axes.missingLicenses)
-        int(axes.unparsableRowCount)
-        text(LicenseValidityCodec.encode(axes.validity))
-        text(axes.policyVersion.source)
-        when (val effectiveFrom = axes.policyVersion.effectiveFrom) {
-            EffectiveFrom.Initial -> statement.setNull(index++, Types.DATE)
-            is EffectiveFrom.On -> statement.setDate(index++, Date.valueOf(effectiveFrom.date))
-        }
+        columns.nullableTextArray(axes.requiredLicenses)
+        columns.textArray(axes.requirementSourceFields.map { it.name })
+        columns.textArray(axes.groupsSatisfied.map(RequirementGroupCodec::encode))
+        columns.textArray(axes.groupsMissing.map(RequirementGroupCodec::encode))
+        columns.textArray(axes.missingLicenses)
+        columns.int(axes.unparsableRowCount)
+        columns.text(LicenseValidityCodec.encode(axes.validity))
+        columns.text(axes.policyVersion.source)
+        columns.nullableDate(
+            when (val effectiveFrom = axes.policyVersion.effectiveFrom) {
+                EffectiveFrom.Initial -> null
+                is EffectiveFrom.On -> effectiveFrom.date
+            },
+        )
     }
 
     /**
@@ -99,42 +101,24 @@ internal class EvaluationSnapshotBinder(
      */
     private fun bindBaseAmount(axes: SnapshotBaseAmountAxes?) {
         val exported = axes?.amount?.export()
-        nullableNumeric(exported?.won?.let(BigDecimal::valueOf))
-        nullableText(exported?.currency?.name)
-        nullableText(exported?.vatTreatment?.name)
-        nullableText(exported?.provenance?.let(ProvenanceCodec::kindNameOf))
-        nullableText(exported?.provenance?.let(ProvenanceCodec::detailOf))
-        nullableText(axes?.resolution?.name)
+        columns.nullableNumeric(exported?.won?.let(BigDecimal::valueOf))
+        columns.nullableText(exported?.currency?.name)
+        columns.nullableText(exported?.vatTreatment?.name)
+        columns.nullableText(exported?.provenance?.let(ProvenanceCodec::kindNameOf))
+        columns.nullableText(exported?.provenance?.let(ProvenanceCodec::detailOf))
+        columns.nullableText(axes?.resolution?.name)
     }
 
     private fun bindFloorRate(axes: SnapshotFloorRateAxes) {
         val origin = axes.floorRate?.origin
-        nullableNumeric(axes.floorRate?.rate?.fraction)
-        nullableText(origin?.let(FloorRateOriginCodec::kindOf))
-        nullableText(origin?.let(FloorRateOriginCodec::detailOf))
-        text(axes.grounds.name)
+        columns.nullableNumeric(axes.floorRate?.rate?.fraction)
+        columns.nullableText(origin?.let(FloorRateOriginCodec::kindOf))
+        columns.nullableText(origin?.let(FloorRateOriginCodec::detailOf))
+        columns.text(axes.grounds.name)
     }
 
     private fun bindMl(axes: SnapshotMlAxes) {
-        text(axes.state.name)
-        nullableText(axes.unavailableReason?.let(MlUnavailableReasonCodec::encode))
+        columns.text(axes.state.name)
+        columns.nullableText(axes.unavailableReason?.name)
     }
-
-    private fun text(value: String) = statement.setString(index++, value)
-
-    private fun nullableText(value: String?) =
-        if (value == null) statement.setNull(index++, Types.VARCHAR) else statement.setString(index++, value)
-
-    private fun int(value: Int) = statement.setInt(index++, value)
-
-    private fun long(value: Long) = statement.setLong(index++, value)
-
-    private fun nullableNumeric(value: BigDecimal?) =
-        if (value == null) statement.setNull(index++, Types.NUMERIC) else statement.setBigDecimal(index++, value)
-
-    private fun textArray(values: List<String>) =
-        statement.setArray(index++, connection.createArrayOf("text", values.toTypedArray()))
-
-    private fun nullableTextArray(values: List<String>?) =
-        if (values == null) statement.setNull(index++, Types.ARRAY) else textArray(values)
 }
