@@ -5,6 +5,7 @@ import { AbsentValue } from '../components/AbsentValue';
 import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
+import { savedAmountDisplayOf } from '../display/moneyDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -162,7 +163,10 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
           label="기초금액"
           hint="투찰 기준 금액. 추정가격과 다르다."
           testId="base-amount"
-          value={price.baseAmountWon === null || price.baseAmountWon === undefined ? null : `${price.baseAmountWon.toLocaleString('ko-KR')}원`}
+          // **얼린 기초금액도 같은 세 값으로 그린다**(codex r2 R2 ⓐ) — 복원 응답이 드는 수이고,
+          // 응답의 `maximum` 은 과거 행을 보증하지 않는다. 통화 칸이 없는 자리라 계약상 유일한
+          // 통화로 본다(그 함수의 `null` 갈래 — 화면이 단위를 지어내지 않는다).
+          value={baseAmountText(price.baseAmountWon)}
         />
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-ink-soft">기초금액이 정해진 방식</dt>
@@ -352,6 +356,18 @@ function Disclosures({ price }: { readonly price: BidPriceRequestResponse }) {
  * 카드는 그 아래다. 다섯째 절을 여기서 뺀 것이 아니라 **자리를 옮긴 것**이라 접기의 짝 test
  * 다섯은 그대로 돈다(절을 전역 표지로 집는다).
  */
+/**
+ * 기초금액 글자 — 그릴 수 없는 수(안전 정수 밖)이면 **수 대신 사유**를 낸다. 값이 없으면 `null`
+ * 이고 그 자리는 부재 표지가 든다(`KeyValueRow` 의 규율).
+ */
+function baseAmountText(won: number | null | undefined): string | null {
+  if (won === null || won === undefined) {
+    return null;
+  }
+  const shown = savedAmountDisplayOf(won, null);
+  return shown.kind === 'shown' ? `${shown.text}원` : shown.why;
+}
+
 export function WorksheetGrounds({ price }: { readonly price: BidPriceRequestResponse }) {
   return (
     <div className="flex flex-col gap-4">

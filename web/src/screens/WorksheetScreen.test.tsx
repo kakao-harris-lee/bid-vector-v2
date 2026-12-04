@@ -2233,6 +2233,23 @@ describe('화면 C — 네 절의 접기', () => {
     expect(within(section).getByTestId('grounds-section-summary').textContent).toContain('게시 하한율');
   });
 
+  /**
+   * **얼린 기초금액도 그릴 수 없으면 수를 내지 않는다**(codex r2 R2 ⓐ). 복원 응답이 드는 수이고
+   * 응답의 `maximum` 은 과거 행을 보증하지 않는다 — 담아 둔 금액과 같은 축이다.
+   */
+  it('기초금액이 안전 정수를 넘으면 수 대신 사유가 선다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, baseAmountWon: Number.MAX_SAFE_INTEGER + 2 });
+    renderScreen();
+    await askPrice();
+    const section = await screen.findByTestId('grounds-section');
+
+    (section as HTMLDetailsElement).open = true;
+
+    const shown = within(section).getByTestId('base-amount').textContent ?? '';
+    expect(shown).toContain('표시할 수 없는 금액');
+    expect(shown, '화면이 틀린 금액을 그렸다').not.toContain('9,007,199,254,740,992');
+  });
+
   it('펼치면 접혀 있던 값이 그 자리에 있다', async () => {
     renderScreen();
     await askPrice();
