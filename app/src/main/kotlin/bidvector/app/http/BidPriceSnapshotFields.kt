@@ -3,8 +3,8 @@ package bidvector.app.http
 import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.trustPublishedFloorRate
 import bidvector.workflow.evaluation.CandidateEvaluation
-import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EVALUATION_LADDER_POLICY_VERSION
+import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.evaluationSnapshotOf
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
