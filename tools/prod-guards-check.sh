@@ -3893,12 +3893,17 @@ echo "== 요건 수집 래퍼(prod-requirement-collection.sh) — 달 자리 · 
 #      0 이다) 줄이 없으면 그 사실을 말한다(조용히 넘기면 「측정했다」가 거짓이 된다)
 #   ④ **자리가 달마다 선다** — 날마다 갈면 하루 몫 회계가 날마다 0 에서 다시 서고, 하나로 고정하면
 #      누적 상한에 닿는 날 조용한 무작동이 된다
+#   ⑤ **갈래 등록부 ↔ 래퍼 상수 집합 등식**(수정 라운드 1) — 등록부에 없는 갈래는 `--run-state-root`
+#      오지정을 **아무 층도 막지 않는다**. 둘 중 하나만 늘면 붉는다(기계 산출 · 양쪽에서)
+#   ⑥ **xtrace 누출 0**(같은 라운드) — 둘째 env 파일의 해석은 치환된 JSON 에 서비스 키를 싣는다.
+#      `bash -x` 로 띄워 **그 값이 추적에 0 회** 나오는지 재고, 추적이 실제로 돌았다는 양성 대조를 붙인다
 RQ_IN_CONTAINER=/var/lib/bidvector-run-state
 RQ_BRANCH="$RSROOT/requirement-fill"
 # 이 검사가 도는 달 — 래퍼와 **같은 KST 오늘**에서 따로 산출한다(래퍼의 계산을 다시 부르면 그 계산이
 # 틀린 날 둘이 함께 틀린다. 값을 축어로 적으면 다음 달에 붉는다).
 RQ_MONTH="$(TZ=Asia/Seoul date +%Y-%m)"
-# 상한 셋은 **처방 값**이다(runbook §19.3 · 568 공고를 두 날에 나눈다).
+# 상한 셋은 **처방 값**이다(runbook §19.4 · 하루 300 은 포털 한도의 30% 이고 후보는 마감 창 전부다 —
+# 「568 을 두 날에」가 아니다, Codex r1 medium 보정).
 RQ_BASE=(--calls-per-day 300 --calls-total 9300 --deadline-window-days 30 \
   --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
 RQ_ARGS=("${RQ_BASE[@]}" --run-state-root "$RSROOT")
@@ -3906,7 +3911,7 @@ RQ_SCRIPT=./tools/prod-requirement-collection.sh
 # 러너가 내는 마침 줄 — **접두를 붙인다**(러너는 `logger.info` 로 내고 Spring Boot 기본 콘솔 패턴이
 # 앞에 붙는다. 줄 머리 앵커로 읽으면 운영에서 한 줄도 못 맞추는데 가드는 초록이다 — 16A vr r1 F1).
 RQ_LOG_PREFIX='2026-12-04T23:11:02.117Z  INFO 1 --- [           main] b.a.c.RequirementCollectionRunner        : '
-RQ_FINISH='requirement-collection finished candidates=31 pages=1 alreadyStored=4 skipped=0 fetched=27 unavailable=0 collected=27 parsedRows=52 unparsableRows=3 unrepresentable=0 budgetExhausted=false exit=0'
+RQ_FINISH='requirement-collection finished candidates=31 pages=1 alreadyStored=4 skipped=0 fetched=27 unavailable=0 collected=27 parsedRows=52 unparsableRows=3 unrepresentable=0 mismatched=0 halted=NONE budgetExhausted=false exit=0'
 
 _rq_reset() { rm -rf "${RQ_BRANCH:?}"; }
 _rq_reject() { # <라벨> <인자…>
@@ -4000,6 +4005,41 @@ _expect_text "마감 창 30일" "요건수집 — 창을 문면에 보인다"
 _expect_text "상한 300/일 9300/누적" "요건수집 — 상한 둘을 문면에 보인다"
 _op_argv_seq_check '요건수집' "$(_rq_expect_run "$RQ_MONTH")"
 
+# ── ⑤ 갈래 등록부 ↔ 래퍼 상수 **집합 등식** ──────────────────────────────────
+# 양쪽을 **기계로** 뽑는다(손 목록이면 등록부만 늘려도 초록이다). 래퍼 쪽은 상수 선언 줄에서,
+# 등록부 쪽은 `tools/prod-env.sh` 가 내는 배열에서 — 이 파일이 그 배열을 source 로 갖는다.
+_rq_wrapper_branches="$(
+  sed -n 's/^[A-Z_]*BRANCH_DIR=\([a-z0-9-]*\)$/\1/p' \
+    tools/prod-collection.sh tools/prod-opening-collection.sh \
+    tools/prod-award-collection.sh tools/prod-requirement-collection.sh | sort -u
+)"
+_rq_registry_branches="$(printf '%s\n' "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}" | sort -u)"
+_rq_branch_count="$(printf '%s\n' "$_rq_wrapper_branches" | wc -l | tr -d ' ')"
+if [ "$_rq_branch_count" -lt 5 ]; then
+  _bad "요건수집 — 래퍼 갈래 상수를 ${_rq_branch_count} 개만 뽑았다(다섯 미만이면 추출이 비었다 — 등식이 공허하다)"
+elif [ -z "$(comm -3 <(printf '%s\n' "$_rq_registry_branches") <(printf '%s\n' "$_rq_wrapper_branches"))" ]; then
+  _ok "요건수집 — 갈래 등록부와 래퍼 상수 집합이 같다(${_rq_branch_count} 개)"
+else
+  _bad "요건수집 — 갈래 집합이 어긋난다: 등록부 {$(printf '%s ' $_rq_registry_branches)} ↔ 래퍼 {$(printf '%s ' $_rq_wrapper_branches)}"
+fi
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_BASE[@]}" --run-state-root "$RQ_BRANCH"
+_expect_rc 3 "요건수집 — root 가 **이 갈래 디렉터리**를 가리키면 거절한다(등록부에 올라 있다)"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다"
+
+# ── ⑥ xtrace 누출 0 — 비밀값이 든 해석이 추적에 찍히지 않는다 ────────────────
+# 값을 **이 블록 전용 표식**으로 바꿔 쓴다(다른 단언의 `fixture` 와 섞이지 않게). 추적을 켜는 것은
+# `bash -x` 이고, 래퍼는 자기 맨 위에서 추적을 끄지 않는다 — 끄면 이 측정이 공허해지고 운영자의
+# 진단도 함께 사라진다. 끊는 자리는 **값을 만지는 공유 함수 하나**다(`tools/prod-env.sh`).
+printf 'BIDVECTOR_KONEPS_SERVICE_KEY=xtrace-probe-marker\n' > "$KONEPSENV"
+chmod 600 "$KONEPSENV"
+_rq_reset
+_run bash -x "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 추적을 켠 채로도 돈다"
+_expect_text '\+ *_prod_second_env_ok' "요건수집 — 추적이 실제로 돌았다(양성 대조 — 그 구간에 닿았다)"
+_expect_no_text 'xtrace-probe-marker' "요건수집 — 둘째 env 의 값이 추적에 0 회 나온다"
+_koneps_env
+
 # ── ③ 마침 줄 판독 — 그 계수가 이 갈래의 측정이다 ────────────────────────────
 # **단언의 앵커는 래퍼가 내는 줄이다**(변이 실측). 계수 문자열만 찾으면 **가짜 docker 의 stdout**
 # (러너의 그 줄 자신)이 `tee` 로 같은 자리에 흐르므로, 래퍼가 다시 내지 않아도 초록이다 — 판독을
@@ -4012,6 +4052,11 @@ _expect_rc 0 "요건수집 — 마침 줄이 있는 run 이 돈다"
 _expect_text "${RQ_COUNT_ANCHOR}.*unparsableRows=3" "요건수집 — 래퍼가 마침 줄의 계수를 **다시 낸다**(그 줄이 대응률 측정이다)"
 _expect_text "${RQ_COUNT_ANCHOR}.*parsedRows=52" "요건수집 — 대응한 행 수도 같은 줄에서 보인다"
 _expect_text '비를 \*\*읽는다\*\*' "요건수집 — 그 비를 읽으라는 걸음을 문면이 가리킨다"
+# **영구 실패가 쌓이는 칸은 `unparsableRows` 가 아니다**(cr r1 low) — 두 필드 혼재·순번 충돌은
+# `unrepresentable`, 다른 공고의 응답은 `mismatched` 로 선다. 문면이 그 둘을 가리키는지 잰다.
+_expect_text 'unrepresentable·mismatched 도 같은 줄에서' "요건수집 — 영구 실패 둘을 가리키는 걸음도 문면에 있다"
+_expect_text "${RQ_COUNT_ANCHOR}.*mismatched=0" "요건수집 — 다른 공고의 응답 수도 같은 줄에서 보인다"
+_expect_text "${RQ_COUNT_ANCHOR}.*halted=NONE" "요건수집 — 멈춤 사유가 같은 줄에서 보인다(없으면 NONE)"
 # **음성 대조** — 마침 줄이 없으면 「계수를 냈다」가 서지 않고, 그 사실을 말한다.
 _rq_reset
 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}requirement-collection start callsPerRun=300" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"

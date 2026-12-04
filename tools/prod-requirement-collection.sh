@@ -162,6 +162,11 @@ _report_counts() {
   if [ -n "$line" ]; then
     echo "requirement-collection: 계수 — ${line}"
     echo "requirement-collection: unparsableRows 의 비를 **읽는다**(runbook §19.6) — 높으면 다음 run 을 걸지 않고 멈춘다"
+    # **대량 실패가 쌓이는 칸이 둘이다**(cr r1 low). 두 요건 칸이 한 행에 함께 오거나 같은 순번이 두
+    # 그룹에 오면 그 공고는 `unrepresentable` 로 서고, 응답이 다른 공고의 것이면 `mismatched` 로
+    # 서며 **그 자리에서 멈춘다**. 둘 다 재실행으로 풀리지 않으므로(그 공고는 다시 후보가 되지
+    # 않거나 같은 응답을 받는다) 비율 판독은 이 셋을 함께 본다.
+    echo "requirement-collection: unrepresentable·mismatched 도 같은 줄에서 읽는다(runbook §19.6) — 0 이 아니면 켜 둔 채로 두지 않는다"
   else
     echo "requirement-collection: 마침 줄을 찾지 못했다 — 러너가 기동 전에 죽었거나 줄의 꼴이 바뀌었다(runbook §19.6)" >&2
   fi
@@ -172,7 +177,7 @@ _report_failed() {
 }
 
 _report_incomplete() {
-  echo "requirement-collection: 러너가 INCOMPLETE(2)로 끝났다 — 예산이 떨어졌거나 답하지 못한 호출이 있다. 남은 공고는 **다음 run 이 집는다**(저장된 요건이 있는 공고는 후보가 아니다 — 이어 돌기가 그 술어 하나에서 온다)" >&2
+  echo "requirement-collection: 러너가 INCOMPLETE(2)로 끝났다 — 이 run 이 후보 전부를 끝내지 못했다(예산 소진 · 답하지 못한 호출 · 저장할 수 없던 응답 · 다른 공고의 응답 · 멈춤). **어느 쪽인지는 계수가 말한다**(runbook §19.6 의 판독식) — 「다음 run 이 집는다」가 참인 것은 unavailable·budgetExhausted 쪽이다" >&2
 }
 
 _report_already_running() {

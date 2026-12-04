@@ -822,7 +822,14 @@ _prod_stub_trap_install() {
 # 돌려주는 코드: 0 해석함 · 1 **compose 가 거절했다**(그 파일의 일) · 2 그 밖의 도구가 어긋났다
 # (`mktemp`·`jq` — 그 파일의 일이 **아니다**, cr R-1). 호출자가 둘을 다른 문면으로 낸다.
 _prod_second_env_parsed_keys() { # <파일 절대 경로> <stub 디렉터리 — 부모가 만들어 준다>
-  local f="$1" stub="$2" out keys rc=0
+  # **추적을 이 함수 안에서만 끈다**(Codex r1 high). `out="$(docker compose … config --format json)"`
+  # 의 할당은 xtrace 아래에서 **치환된 값 전체**를 찍는다 — 그 JSON 에 둘째 env 파일의 값(서비스
+  # 키)이 들어 있다. `local -` 가 옵션을 함수 지역으로 만들어 반환 시 원래대로 돌아가므로, 호출자가
+  # `bash -x` 로 띄운 추적은 **이 구간만** 비고 나머지는 그대로 보인다. 래퍼마다 맨 위에서 `set +x`
+  # 를 하는 꼴(경보 스크립트)은 추적 전체를 지워 운영자의 진단도 함께 지우고, **값을 만지는 자리가
+  # 여기 하나**라 그 넓은 보호가 막는 것이 더 없다 — 대신 이 한 자리가 **네 수집 래퍼 전부**를 덮는다.
+  local - f="$1" stub="$2" out keys rc=0
+  set +x
   # **경로를 JSON 문자열로 넣는다**(v L-2). 따옴표 없이 넣으면 경로의 ` #' 이 YAML 주석이 되어
   # `config` 가 **다른 파일**을 읽는다 — 그러면 검사한 파일과 컨테이너가 받는 파일이 갈린다(실측).
   {
@@ -1227,7 +1234,10 @@ _prod_run_state_prepare() {
 # `opening-notice-list` 는 개찰 수집의 **선행 공고 목록** 자리다(M16/16A1b D-2) — 공고 갈래의
 # `notice-list/<달>` 과 **다른 갈래**인 사유는 상한 회계다: 선행 호출이 그 달의 원장에 들어가면 주기
 # 공고 수집의 일·누적 상한을 먹는다.
-BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening opening-notice-list award-list)
+# `requirement-fill` 은 면허 요건 갈래다(M17/17I) — 등록부에 없으면 운영자가 `--run-state-root` 를
+# 그 자리에 겹쳐 대도 **아무 층도 막지 않는다**(Codex r1 high). 갈래 이름의 자리는 이 배열 하나이고,
+# 래퍼가 갖는 것은 자기 상수다 — 둘의 **집합 등식**은 가드가 잰다.
+BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening opening-notice-list award-list requirement-fill)
 
 _prod_run_state_root_not_branch() { # <원문 root> <해소된 실경로> → 0/1 + `_PROD_RUN_STATE_ERR`
   # **경로를 두 번 풀지 않는다**(cr r2 A-R2-5 · 이 파일의 규율 R-2). 실경로는 [_prod_run_state_root_ok]
