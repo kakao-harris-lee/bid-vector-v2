@@ -16,8 +16,11 @@ import {
  * 버림을 흉내 낼 수 없다(같은 프로세스의 같은 객체를 다시 읽을 뿐이다).
  *
  * **무엇이 사실의 증인인가.** 되살림은 **요청을 다시 보내지 않는 것**으로 선다 —
- * `POST /api/bid-price-requests` 가 두 번째 방문에서 **0 회**이고, 그런데도 판정 자리가 서 있다.
+ * `POST /api/bid-price-requests` 가 **첫 방문 뒤로 0 회**이고, 그런데도 판정 자리가 서 있다.
  * 그 둘을 함께 재지 않으면 「다시 평가해서 같은 화면을 그렸다」와 구별할 수 없다.
+ *
+ * **방문 셋이다**(codex r1 H6 뒤): 평가 → 되살림(판정·건수·재요청 자리) → 그 위에서 초안 →
+ * 되살림(초안). 평가와 초안을 **다른 방문에서** 담으므로 되살림이 둘 다 따로 재어진다.
  *
  * **다른 여정과 섞지 않는다.** 여정 ③ 은 한 방문 안의 걸음을 재고, 이 파일은 **방문 둘 사이**를
  * 잰다 — 한 파일에 두면 로그아웃이 그 여정의 뒤 단언을 끊는다.
@@ -53,16 +56,6 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   expect((await priced).status()).toBe(200);
   await expect(page.getByTestId('verdict-outcome')).toBeVisible();
   await expect(page.getByTestId('grounds-restored')).toHaveCount(0);
-
-  await page.getByTestId('record-amount').fill('1050000000');
-  await page.getByTestId('record-vat').selectOption('INCLUSIVE');
-  const drafted = page.waitForResponse(
-    (one) => one.url().endsWith('/draft') && one.request().method() === 'POST',
-  );
-  await expect(page.getByTestId('worksheet-primary')).toHaveText('투찰 예정 초안');
-  await page.getByTestId('worksheet-primary').click();
-  await page.getByTestId('bid-confirm-accept').click();
-  expect((await drafted).status()).toBe(200);
 
   // ── 로그아웃: 브라우저가 쥔 것을 **버린다** ──────────────────────────────────
   // 머리글의 로그아웃은 `md` 이상에서만 그려진다(좁은 폭에서는 「더 보기」의 `sign-out-more` 다).
@@ -117,11 +110,53 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   // 그때 선언한 수가 그대로다 — 되살림이 수를 지어내면 이 등식이 깨진다.
   await expect(capacity).toContainText('2');
 
+  /**
+   * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 평가를 받은 건은 아직 `WATCHING`
+   * 이고(출하 코드에 `PRICE_RECEIVED` 로 가는 전이가 없다 — 실측), 다음 행동 표는 그 상태를
+   * **값 없이는** 요청 상태로 둔다. 되살린 값을 「보유」로 접으면 그 요청 걸음이 사라진다 —
+   * 지난 시각의 건수로 계산된 판정 위에서 **다시 물을 길이 없어진다.**
+   *
+   * 그 자리가 **서 있다는 것만으로는 아무것도 보내지 않는다** — 아래 계수 0 이 그 증인이다.
+   */
+  await expect(page.getByTestId('grounds-reask')).toBeVisible();
+  await expect(page.getByTestId('active-bids')).toBeVisible();
+
+  // ── 두 번째 방문에서 초안을 담는다(되살린 근거 위에서 이어 쓴다) ──────────────
+  await page.getByTestId('record-amount').fill('1050000000');
+  await page.getByTestId('record-vat').selectOption('INCLUSIVE');
+  const drafted = page.waitForResponse(
+    (one) => one.url().endsWith('/draft') && one.request().method() === 'POST',
+  );
+  await expect(page.getByTestId('worksheet-primary')).toHaveText('투찰 예정 초안');
+  await page.getByTestId('worksheet-primary').click();
+  await page.getByTestId('bid-confirm-accept').click();
+  expect((await drafted).status()).toBe(200);
+
+  // ── 두 번째 로그아웃·재방문: **초안까지** 이어 쓴다 ──────────────────────────
+  const signedOutAgain = page.waitForResponse(
+    (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
+  );
+  await page.getByTestId('sign-out').click();
+  expect((await signedOutAgain).status()).toBe(204);
+  await expect(page.getByTestId('screen-login')).toBeVisible();
+  await page.context().clearCookies();
+  await page.evaluate(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+  await page.reload();
+  await signIn(page);
+  await page.goto(worksheetUrl);
+  await expect(page.getByTestId('screen-worksheet')).toBeVisible();
+
   // 담아 둔 초안이 **폼을 다시 채웠다**.
   await expect(page.getByTestId('record-amount')).toHaveValue('1050000000');
   await expect(page.getByTestId('record-vat')).toHaveValue('INCLUSIVE');
   // 「담아 둔 초안이 없습니다」가 **서지 않는다** — 있는 초안을 없다고 말하지 않는다.
   await expect(page.getByTestId('draft-amount-not-readable')).toHaveCount(0);
+  // 그리고 그 상태(`BID_PLANNED`)에는 재요청 자리가 **없다** — 음성 대조. 표가 요청 상태로 두지
+  // 않은 건에 그 자리를 그리면 「다시 확인」이 아무 데나 서게 된다.
+  await expect(page.getByTestId('grounds-reask')).toHaveCount(0);
 
   expect(reEvaluations, '되살림이 아니라 재평가였다').toStrictEqual([]);
   expect(watched.outside).toStrictEqual([]);

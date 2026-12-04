@@ -911,6 +911,16 @@ export function WorksheetScreen() {
    * 실제로 서므로 **그 조회의 답**으로 센다: 다음 행동이 「제출함」인데 초안이 없다면 그것은
    * 되읽기 실패이거나 다른 경로로 담긴 건이고, 둘 다 운영자가 금액을 직접 적어야 한다.
    */
+  /**
+   * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 다음 행동 표는 `(상태, 값 보유)` 로
+   * 읽고 이 slice 가 되살린 값도 「보유」로 접었다 — 그 접음의 대가로 되살아난 건에서 요청 걸음이
+   * 사라졌다. 지난 평가는 **지난 시각의 건수·공고**로 계산된 것이라, 다시 묻는 길은 남아야 한다.
+   *
+   * 조건을 **표에서** 읽는다(상태 열거를 손으로 적지 않는다): 그 상태가 **값 없이는** 요청
+   * 상태였는가. primary 는 그대로 표의 판단(초안)이고, 더하는 것은 명시적 재요청 하나다.
+   */
+  const groundsCanBeReasked =
+    bidCase !== undefined && groundsAreRestored && nextActionOf(bidCase.state, false)?.kind === 'REQUEST_PRICE';
   const draftAmountUnreadable = draft.data === null && action !== null && action.kind === 'RECORD_BID';
   /**
    * 하한 대비 여유 — **투찰가 응답이 있어야** 하한율이 있다. 요청 전에는 자리 자체를 만들지
@@ -1099,13 +1109,26 @@ export function WorksheetScreen() {
               </p>
             ) : null}
             {/* 요청의 전제다 — 선언이 없으면 요청이 가지 않는다(CR H-1). */}
-            {action !== null && action.kind === 'REQUEST_PRICE' ? (
+            {(action !== null && action.kind === 'REQUEST_PRICE') || groundsCanBeReasked ? (
               <ActiveBidsDeclaration
                 value={activeBids}
                 onChange={setActiveBidsEdit}
                 blocked={activeBidsBlocked}
                 suggested={suggestion.data ?? null}
               />
+            ) : null}
+            {/* 되살린 자리의 **명시적** 재요청 — 아무것도 자동으로 보내지 않는다(codex r1 H6). */}
+            {groundsCanBeReasked ? (
+              <div className="mt-2">
+                <Button
+                  tone="secondary"
+                  testId="grounds-reask"
+                  onClick={sendPriceRequest}
+                  disabled={askPrice.isPending}
+                >
+                  지금 건수로 다시 확인
+                </Button>
+              </div>
             ) : null}
             {askPrice.isPending ? <Skeleton testId="price-loading" rows={2} /> : null}
             {priceFailure === null ? null : (

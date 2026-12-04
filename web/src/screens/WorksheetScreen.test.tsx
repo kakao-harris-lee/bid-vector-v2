@@ -373,6 +373,42 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
   });
 
   /**
+   * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 다음 행동 표는 `(상태, 값 보유)` 로
+   * 읽고 이 slice 가 **되살린 값도 「보유」로** 접었다 — 그래서 되살아난 `WATCHING` 건에서
+   * 「근거 확인」이 사라진다. 지난 평가는 지난 시각의 건수·공고로 계산된 것이므로, 되살림이
+   * 재평가를 **막는** 것은 이 slice 가 만든 거동 변화다.
+   *
+   * primary 는 그대로 「초안 담기」다(표의 판단을 뒤집지 않는다). 더하는 것은 **명시적 재요청**
+   * 하나다.
+   */
+  it('되살아난 건에서도 지금 건수로 다시 확인할 수 있다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, bidPriceMenuState: 'NOT_COMPUTED' });
+    renderScreen();
+
+    await screen.findByTestId('grounds-restored');
+    expect(screen.getByTestId('worksheet-primary').textContent).toBe('투찰 예정 초안');
+
+    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '5' } });
+    fireEvent.click(await screen.findByTestId('grounds-reask'));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledWith(
+        expect.objectContaining({ currentActiveBids: 5 }),
+      );
+    });
+  });
+
+  /** **음성 대조** — 재요청은 **되살린 자리에만** 선다(지금 답 위에 다시 묻는 자리를 만들지 않는다). */
+  it('이번 요청의 답이 선 자리에는 재확인 컨트롤이 없다 — 통제군', async () => {
+    renderScreen();
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('grounds-reask')).toBeNull();
+  });
+
+  /**
    * **음성 대조** — 이번 요청의 답이 선 자리에는 그 표지가 **없다**. 표지를 늘 그리면 지금 값을
    * 지난 값으로 읽게 해 같은 결함의 반대 방향이 되고, 「있다」만 재는 단언은 그것을 통과시킨다.
    */
