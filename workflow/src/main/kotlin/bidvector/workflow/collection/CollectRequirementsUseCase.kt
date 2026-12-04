@@ -240,7 +240,8 @@ class CollectRequirementsUseCase(
  * 절단 사유 → **이 run 의 멈춤**. 표는 **형제 개찰 갈래의 그 표**다(`TruncationCause?.openingDirective()`
  * — 같은 모듈·같은 패키지의 `internal`). 사본을 만들지 않는 이유가 그 표의 KDoc 에 적혀 있다: 사유가
  * 늘면 컴파일이 **한 자리**를 가리켜야 하고, 두 자리면 둘이 갈린다. 이름이 개찰 쪽인 것은 그 함수의
- * 다른 두 소비 자리가 이 slice 의 in_scope 밖이라 고치지 않은 대가다(이름 바꾸기는 그 slice 의 몫).
+ * 다른 두 소비 자리가 이 slice 의 in_scope 밖이라 고치지 않은 대가다 — 그 부채의 장부 자리는
+ * `OPEN-17I-HALT-TABLE-NAMING` 이고(cr r2 N-6), 거동은 없다.
  *
  * `null` = 멈추지 않는다(이 공고의 사실이거나 전송 실패 — 다음 후보로 간다).
  */

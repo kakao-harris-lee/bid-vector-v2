@@ -178,6 +178,8 @@ enum class FieldConcept {
     // [KonepsFieldContractRegistry.valueIn] 이 개념의 첫 계약만 읽으므로 서로 다른 일곱 금액이
     // 한 개념을 공유하면 그중 하나가 조용히 나머지를 가린다(`drwtNo1`·`drwtNo2` 가 개념을
     // 공유하는 것은 둘이 **같은 축의 두 슬롯**이기 때문이고 여기는 다른 축 일곱이다).
+    // 그 「조용히」와 요건 변환의 `cell()`(`single()` — 소리 내어 깨진다)이 어긋나 있다:
+    // `OPEN-17I-CONCEPT-CONTRACT-MULTIPLICITY`.
 
     /** 국민연금보험료(`npnInsrprm`). */
     A_NATIONAL_PENSION_PREMIUM,
