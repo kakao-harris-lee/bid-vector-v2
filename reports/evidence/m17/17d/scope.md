@@ -788,3 +788,34 @@ verifier 가 낸 열한 finding 도 **전제부터 실측**해 처분했다(처�
 
 **신설 파일 0** — `git diff --name-status <판정 SHA>..HEAD --diff-filter=A` 가 빈 출력이다(⑦ 분도
 기존 in_scope 행 안이고, 넓힌 한 줄은 **기존 파일**을 범위에 넣는 것이다).
+
+## 계약 갱신 ⑧ — 전건이 드러낸 여섯 (vr r1 수정 라운드의 측정, 2026-12-05)
+
+수정 여섯은 **거동을 바꾸지 않는다** — 새 열·새 제약이 민 **등재와 한도**를 따라간 것이다. 계약이
+움직인 자리는 아래 둘이고 나머지는 commands.md 가 든다.
+
+### 하네스 레인 변경 — 타입 하나 등재
+
+`config/quality/architecture-policy.properties` 의 `app.assembly.tier2.allowed-workflow-types` 에
+`bidvector.workflow.evaluation.NoticeEdition` 을 더했다. ⑥ 의 `bidvector.bidding` 과 **다른
+종류**다 — 그것은 패키지 넓힘이고 이것은 **타입 하나의 등재**다(목록이 타입 이름을 든다). 그 목록의
+집합 등식 test 가 관측과 목록을 맞대므로 **죽은 항목이 남지 않는다**: 이 타입의 참조가 사라지는 날
+그 test 가 붉는다.
+
+### 등재 두 자리 — CHECK 53 → 58 · 열 하나
+
+`CleanMigrationCheckTest`(표별 CHECK 수) · `EvaluationSnapshotColumnSpecs`(열 존재·타입·NOT NULL)는
+표의 모양을 **두 번째로 선언**하는 자리다. 내역: 배열 원소 제약 **넷**(F-6) + 판 번호 하한 **하나**
+(F-7) = 5. 이 표의 제약 **분해는 적지 않는다**(cr r1 L-3 의 처분 — 합만 등재하고 분해는 등식 자신이
+잰다).
+
+### 그 밖에 이 라운드가 고친 것 (계약 문면 밖)
+
+보존 seed 가 새 NOT NULL 열을 든다(전건 실패 ≈66 의 유일한 원인) · 조합 경계 게이트가 **주석의
+정규화 이름**을 참조로 읽는다는 실측과 그에 따른 주석 수정 · 51 줄 fixture 를 축별 helper 로(한도
+상향 없이, 그 파일의 관례) · 증인 둘의 사본을 helper 로 걷어 중복 래칫을 한도에 둔다(132/132).
+
+### 신설 OPEN 하나
+
+`OPEN-17D-EVALUATION-RETRY-DUPLICATE`(codex r1 H3 의 처분 — 근거 있는 거부 + 장부). 사유 넷과
+「열리는 날 = 스냅샷 행을 세는 축이 생기는 날」은 그 행과 commands.md 「H3 의 처분」이 든다.
