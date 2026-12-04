@@ -72,13 +72,13 @@ python3 tools/duplication-ratchet.py                                    # 같은
 |---|---|---|
 | `./gradlew --no-daemon check --continue` | §5 | §5 |
 | `python3 tools/duplication-ratchet.py` | §5 | §5 |
-| web `npm ci` ~ `gate:boundary-canary`(W-1~W-9) | 전부 `0` | vitest **79 파일 2141 test** 통과 · 생성 타입 바이트 등식 성립 · 번들 경계 두 그래프에서 활성 |
+| web `npm ci` ~ `gate:boundary-canary`(W-1~W-9) | 전부 `0` | vitest **79 파일 2151 test** 통과 · 생성 타입 바이트 등식 성립 · 번들 경계 두 그래프에서 활성 |
 | web `playwright install chromium` · `test:e2e`(W-10·W-11) | `0` | 스모크 **39 통과 · flaky 0 · 건너뜀 0 · spec 4/4**(등록부와 같다) |
 | `:app:bootJar` · `test:e2e:journey`(W-12·W-13) | §5 | §5 |
-| `./tools/prod-guards-check.sh` | `0` | `통과 1639 · 어긋남 0`(이 slice 가 더한 둘 포함) |
+| `./tools/prod-guards-check.sh` | `0` | `통과 1637 · 어긋남 0`(수정 r1 이 글자 등식 둘을 걷고 그 대조를 `:app:test` 로 옮겼다 — §5b) |
 | CI `container` job | — | **PR 의 CI 가 낸다**(이미지 빌드·compose 기동이 로컬 비용이 크다). 새 `/api` 뿌리 하나가 늘어 컨테이너 스모크의 경계를 지난다 |
 
-**전건이 붉은 자리를 넷 냈다.** 어느 것도 「꼴이 틀렸다」가 아니라 **등재·중복·형식**이었다.
+**전건이 붉은 자리를 다섯 냈다.** 어느 것도 「꼴이 틀렸다」가 아니라 **등재·중복·형식·크기**였다.
 ① 새 `src/display/*` 모듈의 내보낸 함수를 전수 분류하라는 web 게이트 둘(미분류 셋을 이름으로 냈다)
 → 등록부에 분류와 사유를 적고 렌더 층이 그 모듈을 들게 했다(계약 갱신 ②). ② 커널 패키지를 가른 뒤
 게이트 등록부의 FQCN 이 **옛 이름**으로 남았다 → 그 게이트는 이름으로 수집을 찾으므로 없는 class 를
@@ -87,6 +87,9 @@ python3 tools/duplication-ratchet.py                                    # 같은
 **한도를 올리지 않고** 공용 자리로 모았다. 그 과정에서 공용 파일 **안의** 사본도 하나 섰고(경로 탐색
 세 자리) 그것까지 한 자리로 걷었다. 전건 하나가 42 분이라, 붉은 자리는 `--continue` 로 **전수를 먼저
 세고** ktlint 와 래칫은 `ktlintCheck`·`cpdCheckObserved --rerun` 으로 싸게 닫은 뒤 전건을 다시 돌렸다.
+⑤ **소스 크기 래칫**(`:adapters:sizeGate`) — 덮임 질의에 더한 두 줄로 `Sql.kt` 가 502 줄이 됐다(한도
+500). 한도도 baseline 도 올리지 않고 그 질의를 자기 파일로 갈랐다 — 이 저장소가 outbox·자격 요건·
+공고 검색 SQL 을 각자의 파일에 두는 것과 같은 관례다.
 
 ## 4b. 게이트 허용 목록에 더한 등재 — 자리 · 사유 · 비공허 대조
 
@@ -101,63 +104,80 @@ python3 tools/duplication-ratchet.py                                    # 같은
 | `BranchFreshnessResponse` | 같은 파일 `app.injection.allowed-types` | 응답 값 객체가 **다른 값 객체를 담는다**(갈래 줄 목록). 꼴로 피하려면 깊이 1 객체를 포기하고 평탄 계약을 깨야 한다 — 계약 쪽이 더 큰 값이라 등재로 간다 | `AppHttpDependencyGateTest` 둘 FAILED — `DataFreshnessResponse 이 주입받는다 -> BranchFreshnessResponse` 와 주입 표면 집합 등식 |
 | `DataFreshnessResponse->name` · `SupportedScopeKt->CONSTRUCTION` · `->SERVICE` | 같은 파일 `collection.division-value.type-access-pairs`(축 ①) | 대분류 값을 얻는 자리를 **쌍으로** 센다. 지원 범위 정책의 초기값이 상수 둘을 읽고, 응답의 마지막 칸이 그 집합을 wire 어휘로 옮긴다 — 어느 쪽도 우회가 아니라 이 slice 가 새로 만든 정당한 획득 자리다 | `CollectionArchitectureGateTest` 둘 FAILED(축 ① 위반 + 관측 등식) |
 | `SupportedScopeKt->…#CONSTRUCTION` · `#SERVICE` | 같은 파일 `collection.division-value.acquisition-pairs`(축 ②) | 축 ① 과 **다른 축**이다(멤버 접근 ↔ 값 획득). 같은 자리가 두 축에 잡히므로 둘 다 적는다 | `CollectionArchitectureGateTest` 셋 FAILED(축 ② 관측 등식 + 축 ③ 포함) |
-| `DataFreshnessResponse` · `BranchFreshnessResponse` | `ConstantTimeComparisonStructureTest` 의 비교 허용 둘(어휘와 이름 집합) | data class 자동 `equals` 가 `Intrinsics.areEqual` 을 낸다. **패키지를 옮겨 이 보안 게이트를 피하지 않았다**(그 게이트의 KDoc 이 금지한다) — 대신 javap 으로 그 바이트코드가 자격증명 어휘를 **0 회** 참조함을 재고(같은 어휘로 `OperatorCredential` 은 33), 사유를 적어 등재했다 | §5c — 그 둘을 빼면 미등재 `areEqual` 로 붉는다 |
+| `DataFreshnessResponse` · `BranchFreshnessResponse` | `ConstantTimeComparisonStructureTest` 의 비교 허용 둘(어휘와 이름 집합) | data class 자동 `equals` 가 `Intrinsics.areEqual` 을 낸다. **패키지를 옮겨 이 보안 게이트를 피하지 않았다**(그 게이트의 KDoc 이 금지한다) — 대신 javap 으로 그 바이트코드가 자격증명 어휘를 **0 회** 참조함을 재고 사유를 적어 등재했다(그 수를 여기 적지 않는다 — 생성 코드가 바뀌면 조용히 거짓이 되고 어느 단언도 그것을 들지 않는다) | §5c — 그 둘을 빼면 미등재 `areEqual` 로 붉는다 |
 | `http/DataFreshnessController` | `AccountCarrierStructureTest` 의 계정 읽기 주체 | 계정 범위 읽기는 **typed 주체 접근자**로만 계정을 얻는다는 규약의 등록부다 | §5c — 빼면 관측 쪽에만 이 이름이 있어 등식이 붉는다 |
 
-## 5. 전건의 실측값 — 마지막 산출물 커밋에서
+## 5. 전건의 실측값 — 어느 HEAD 에서 무엇을 쟀는가
 
 손으로 적지 않는다. 아래 줄은 그 HEAD 에서 돌린 명령의 **출력에서 그대로 옮겨졌다**(로그의 표지
-줄 `### <이름>_EXIT=`).
+줄 `### <이름>_EXIT=`). 전건(`check --continue`)은 산출물이 다 들어간 HEAD 에서 돌았고 붉은 task 가
+**하나**였다.
 
 ```
-BUILD SUCCESSFUL in 42m 56s
-### CHECK_EXIT=0
+### HEAD=1b02f0065d48945dcd6d86c61db2c1dbbb5a90ea
+### PORCELAIN_BEFORE=0
+> Task :adapters:sizeGate FAILED
+BUILD FAILED in 48m 38s
+### CHECK_EXIT=1
+### CPD_EXIT=0
 ### RATCHET_EXIT=0
-Kotlin test CPD app: 132 / 허용 132
-BUILD SUCCESSFUL in 16s
-### W12_EXIT=0
-### W13_EXIT=0
-여정 레인: 통과 33 · flaky 0 · 건너뜀 0 · 중단 0 · spec 10/10(등록부와 같다)
 ```
 
-`--continue` 로 돌렸으므로 **첫 빨강에서 멈춘 판과 가른다** — 붉은 task 가 있었다면 전부 로그에
-섰다. 그 계수를 로그에서 센다:
+**그 하나가 전부라는 것은 로그에서 센다**(`--continue` 로 돌렸으므로 첫 빨강에서 멈춘 판과 가른다):
+
+```bash
+command grep -cE 'FAILED' <전건 로그>   # 2 — 그 task 줄과 BUILD 줄, 다른 FAILED 없음
+```
+
+고침은 **파일 가르기**였다(§4 ⑤ · 한도·baseline 을 올리지 않았다). 그 뒤 닿은 모듈의 게이트 열과
+표적 test, 래칫, 배포물·여정·가드를 다시 쟀다:
 
 ```
-command grep -cE '^> Task .* FAILED' <전건 로그>   # 0
+BUILD SUCCESSFUL in 1m 9s    # :adapters: 게이트 열 + 덮임 adapter test (100 task)
+Kotlin test CPD adapters: 152 / 허용 152
+### RATCHET_EXIT=0
+BUILD SUCCESSFUL in 19s      # :app:bootJar
+39 passed (16.7s)            # 스모크 — spec 4/4
+33 passed (2.3m)             # 여정 — spec 10/10
+prod-guards-check: 통과 1637 · 어긋남 0
 ```
+
+**전건은 다시 돌리지 않았다.** 붉은 것이 그 게이트 하나였고 고침이 파일 가르기(거동 0)여서, 판정
+SHA 의 전건은 **검증 레인과 CI** 가 돈다 — 이 문단이 그 사실을 숨기지 않는다.
 
 **per-test 계수는 이 evidence 에 싣지 않는다.** 전건 직후에는 리포트 XML 로 셀 수 있지만(그때 실패
-0 을 그렇게 확인했다), 뒤따른 **등재 비공허 대조**(§4b·§5c)가 `:app:test`·`:workflow:test` 를 표적
-필터로 다시 돌려 그 두 모듈의 XML 을 **덮는다**. 그래서 지금 디스크의 XML 을 세면 전건보다 작은 수가
-나오고, 그 수를 여기 적으면 **낡은 리포트를 실측으로 내는 것**이 된다. 재는 쪽은 acceptance 를 다시
-돌린 그 run 의 XML 을 센다(검증 레인이 그렇게 한다).
+0 을 그렇게 확인했다), 뒤따른 **등재 비공허 대조**(§4b·§5c)와 **변이 실측**(§5b)이 `:app:test`·
+`:workflow:test` 를 표적 필터로 다시 돌려 그 두 모듈의 XML 을 **덮는다**. 그래서 지금 디스크의 XML 을
+세면 전건보다 작은 수가 나오고, 그 수를 여기 적으면 **낡은 리포트를 실측으로 내는 것**이 된다. 재는
+쪽은 acceptance 를 다시 돌린 그 run 의 XML 을 센다(검증 레인이 그렇게 한다).
 
-### 5b. 문턱 변이 — wire 축
+### 5b. 변이 실측 — 값·갈래·처방·화면
 
-정책 데이터의 허용 지연을 **1 에서 2 로 바꿔치운다**(`git diff --numstat` = `1  1` — 더하기가
-아니다). 변이 전에 커밋했으므로 되돌림이 산출물을 지우지 않는다.
+변이는 **바꿔치우기**다(`git diff --numstat` 이 `1  1`). 변이 전 `git status --porcelain` 이 빈 출력
+임을 확인했고(미커밋 산출물을 되돌림이 지우지 않게), 되돌린 뒤에도 빈 출력이다.
+
+| 변이 | 무엇을 바꿔치웠나 | 붉은 단언 |
+|---|---|---|
+| 문턱 값 | 일일 갈래 `DailyLag(1)` → `DailyLag(2)` | 커널 2(`출하 문턱은 …` · `오늘의 경계는 KST …`) · endpoint 1(`지연 이틀은 지연 판정이다 — 출하 문턱이 응답에 닿는다`) · 처방 게이트 1(개정 전수 대조) |
+| 갈래 규칙 | 개찰 갈래 `NotJudged(MATURITY_CAMPAIGN)` → `DailyLag(1)`(첫 판의 거동) | 커널 3(`성숙 지연 캠페인 갈래는 …` · `판정하지 않음과 사유는 …` · 갈래 전수) · endpoint 2 · 처방 게이트 1 |
+| 덮임 바 | 요구 슬롯 수 `지원 업종 수` → `1` | endpoint 1(`덮임의 바가 갈래마다 지원 업종 수로 나간다`) |
+| 질의 바 | `succeeded_slots >= ?` → `>= least(?, 1)` | adapter 2(`업종 하나만 성공한 날은 …` · `잘린 슬롯은 덮임의 계수를 …`) |
+| 처방 위치 인자 | runbook `ExecStart` 에서 `--maturity-lag 28` 제거 | 처방 게이트 2 — 단서가 `개찰 처방에 성숙 지연이 없다` |
+| 둘째 개정 항목 | 정책에 느슨한 개정(`DailyLag(9)`) **추가** | 처방 게이트 1 — 단서가 그 항목을 지목한다(`개정 On(date=2026-12-01)`) |
+| 화면 폴백 | 표 조회를 맨 색인으로 되돌림 | 표시층 2(모르는 판정 · 프로토타입 이름) |
+| 빈 제안 문면 | 갈래 부재를 다시 상태 표로 보냄 | 표시층 1 · 화면 1(`신선도를 못 읽었으면 …`) |
+| 라벨 | `이 목록은 … 기준` → `내 제안 평가 …` | 표시층 1 · 화면 1(머리 줄 축어) |
+
+**둘째 개정 항목만 「추가」다.** 그 축의 방어가 「개정 **전수** 대조」이므로 항목이 느는 것이 그 축의
+변이다 — 바꿔치울 대상이 아직 없는 자리이고, 더하기가 방어를 비켜가지 않는지를 바로 그 변이가 잰다.
+
+**양성 대조**(되돌린 뒤 같은 명령): `:workflow:test` 는 `--rerun` 을 **그 task 에 붙여** 다시 돌렸다
+— `--rerun` 은 바로 앞 task 에만 걸리므로, 두 task 를 한 줄에 쓰면 앞 task 가 `FROM-CACHE` 로 지나가고
+그것은 실행이 아니다(실측에서 그 꼴을 한 번 봤고 다시 돌렸다).
 
 ```
-### MUT_TEST_EXIT=1
-### MUT_GUARD_EXIT=1
-prod-guards-check: 통과 1638 · 어긋남 1
-```
-
-붉은 test 는 **두 모듈에 걸쳐 셋**이다:
-
-```
-CollectionFreshnessTest > 출하 문턱은 어제까지 덮인 갈래를 신선으로 그제까지를 낡음으로 낸다() FAILED
-CollectionFreshnessTest > 오늘의 경계는 KST 달력일이다() FAILED
-DataFreshnessEndpointTest > 지연 이틀은 지연 판정이다 — 출하 문턱이 응답에 닿는다() FAILED
-```
-
-즉 **문턱이 응답에 닿는다** — 커널 단위(판정·KST 경계)와 **HTTP 응답**과 **운영 처방 등식**이 같은
-한 줄에 매달려 있다. 가드는 `통과 1638 · 어긋남 1` 로 **그 한 줄만** 어긋났다(되돌린 뒤 1639 · 0). 되돌린 뒤 같은 명령의 양성 대조(`--rerun` 으로 cache 적중을 배제):
-
-```
-### CTRL_TEST_EXIT=0
-### CTRL_GUARD_EXIT=0
+### CTRL_EXIT=0        # :app:test(--rerun) 초록
+### CTRL2_EXIT=0       # :workflow:test(--rerun) 초록 — 로그에 FROM-CACHE 가 없다
 ```
 
 ### 5c. test 쪽 등재 둘 — 빼면 붉는가
@@ -203,9 +223,10 @@ git status --porcelain -- <같은 경로들> reports/evidence/m17/17c/  # 3 줄
 ② **판정의 뜻은 「그 날짜까지 수집이 성공했다」이고 「그 날짜의 공고가 다 들어왔다」가 아니다.**
 빈 응답을 받은 날도 슬롯 행이 서므로 덮인 것으로 센다(`OPEN-17C-FRESHNESS-AXIS-IS-REFERENCE-DATE`).
 
-③ **지원 범위 네 칸은 wire 에 닿지만 오늘 어느 화면도 그리지 않는다.** 소비자는 17A 의 데이터 범위
+③ **지원 범위 다섯 칸은 wire 에 닿지만 오늘 어느 화면도 그리지 않는다.** 소비자는 17A 의 데이터 범위
 패널과 17M(공개 투영)이고, 17C 는 그 패널을 오늘의 공고에 복제하지 않는다(D-9). 그 칸들이 비는 변경을
-막는 것은 계약 대조 test(키 집합 등식 · 닫힌 어휘 여섯)다.
+막는 것은 계약 대조 test(키 집합 등식 · 닫힌 어휘 여섯)다. **그 사실은 `milestone-17.md` 의 결과 문단에도
+있다** — 계약이 요구한 칸은 두고, 읽는 자리가 없다는 것을 숨기지 않는다(「소비자 없는 표면」 규율의 처분).
 
 ④ **「내 제안 평가 시각」은 반만 섰다**(`OPEN-17C-EVALUATION-RUN-LEDGER`). 알림을 낳는 평가 run 의
 계정별 원장이 없어 사유 한 칸으로 낸다.
@@ -213,3 +234,15 @@ git status --porcelain -- <같은 경로들> reports/evidence/m17/17c/  # 3 줄
 ⑤ **`JdbcCollectionCoverage` 의 집계 둘이 어긋나면 `error` 를 던진다**(둘 다 비거나 둘 다 있다).
 그 자리는 같은 질의의 두 집계라 어긋날 수 없고, 어긋나면 표의 전제가 깨진 것이라 조용히 한쪽만
 내지 않는다. **business control flow 가 아니다**(판정 불가가 아니라 불가능한 상태다).
+
+⑥ **개찰 결과 갈래의 「돌았는가」를 이 표면이 말하지 않는다.** 그 갈래는 성숙 지연 캠페인이라 날짜
+지연으로 재지 않으므로(`NOT_JUDGED` + 사유), 그 갈래가 **멈춘** 상태는 날짜 축에 나타나지 않는다 —
+그 사실의 축은 unit 실행이고 17K 의 몫이다(`OPEN-17C-OPENING-BRANCH-NOT-JUDGED`).
+
+⑦ **덮임의 바는 집합이 아니라 계수다.** `collection_run` 에 업종 칸이 없어 「그 날 성공 슬롯이 지원
+업종 수만큼 있는가」로 센다 — 같은 업종이 두 번 성공한 날(되걷기·수동 재실행)은 계수로 바를 채운다
+(`OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET`). 첫 판보다는 좁다: 한 업종만 성공한 날은 이제 빠진다.
+
+⑧ **덮임 질의에 `source_endpoint` 색인이 없고**(`OPEN-17C-COVERAGE-QUERY-NO-ENDPOINT-INDEX`), **계약
+test 의 spec 읽기 보조가 공용 자리와 사본으로 함께 있다**(`OPEN-17C-OPENAPI-READER-COPIES`). 둘 다
+마이그레이션·정리 전용 후속이고 이 slice 의 범위 밖이다.
