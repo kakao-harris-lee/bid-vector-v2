@@ -113,6 +113,26 @@ service 는 실패하지 않는다. 복귀 뒤 `Persistent=true` 의 따라잡�
   수집을 켠 적 없는 날을 공백으로 세면 처음부터 영영 운다. 성공 행이 하나도 없으면 공백은
   **`unknown`**(0 이 아니다)이고 판정은 `NEVER_COLLECTED` 다. 개찰·낙찰 축은 날짜 공백을 세지
   않는다(한 주를 4~6 일에 받고 `2`(미작업)가 매일의 정상 결말이다).
+- **D-15 (걸음 3 정정 · 17C 최종본을 코드에서 읽고) 자료 축이 받는 것은 판정과 덮인 조회일 둘이고
+  「공백 일수」도 「마지막으로 돈 시각」도 아니다.** D-3·D-4 는 17C 머지 전의 판단이라 셋이 어긋났다.
+  ⓐ **「받지 않은 날의 수」는 저장소에 없다** — 덮임은 「잘림으로 끊기지 않은 연속 성공 구간」의 끝
+  (`coveredThrough`)이라, 그 뒤가 비었다는 한 가지 사실만 선다. 그래서 공백 계수를 지는 **형제
+  port 를 더하지 않았다**(D-3 의 대가 하나가 사라졌다). 발송 본문의 수 칸은 그 끝이 오늘에서 며칠
+  뒤처졌는가이고 **표시용**이다 — 판정은 17C 의 커널이 내리고 감시는 문턱을 다시 세우지 않는다.
+  ⓑ **개찰 결과 갈래는 `NOT_JUDGED`** 다(성숙 지연 캠페인). 그 갈래의 자료 축은 아무 판정도 보태지
+  않고 미실행은 **축 A 가 혼자** 진다 — D-4 의 「개찰 축은 날짜 공백을 세지 않는다」와 결론은 같고,
+  그 가름을 **17C 의 sealed 정책**이 들므로 감시 쪽에 조건이 없다. ⓒ **낙찰 수집에는 자료 갈래가
+  없다**(17C 의 `CollectionBranch` 는 둘이다). 걸음 2 의 지도에 `OPENING_AWARD_LIST` 가 있었는데 그
+  갈래의 줄은 영원히 오지 않으므로 **매 창 `UNKNOWN` 으로 거짓 경보가 되풀이**됐을 것이다 — 걷었다.
+  ⓓ **`lastRunAt` 을 받지 않는다**: 그 값은 덮인 날들 가운데 마지막 마침 시각이라 덮임의 바를 못
+  넘기는 수집이 돌아도 움직이지 않는다. 러너가 그 칸을 **찍지 않는** 것이 오독을 구조로 막는다.
+  ⓔ **완결 표식**(`freshness-report-complete branches=<N>`)을 더했다 — 표식이 없거나 수가 받은 줄
+  수와 다르면 자료 축을 읽지 않는다(끊김과 완결이 같은 모양이면 침묵이 초록이 된다).
+- **D-16 러너는 바를 세우지 않고 use case 를 부른다.** `RequiredSlots` 의 생성자가 닫혀 있고 바를
+  세우는 출하 자리는 신선도 use case 하나라는 **바이트코드 게이트**가 17C 에 있다. 러너는 그 use
+  case 빈을 받기만 하고(배선이 짓지 않는다) 문턱·기준일·구역을 고르지 않는다 — 고르면 경보와 화면이
+  다른 값을 말할 수 있다. 출력은 Spring 로거를 지나 접두를 달고 나오므로 감시는 **줄머리를 앵커로
+  쓰지 않는다**(가짜 러너도 접두를 달아 그 자리를 잰다).
 - **D-5 보내는 것은 발송기 안의 고정 틀이고 호출자는 칸을 넓힐 수 없다.** 유형 하나를
   `prod-alert-telegram.sh` 에 더한다: `--missed-run <갈래> --last-success <ISO|unknown>
   --gap-days <N|unknown>`. **text 인자가 없다**(구조로 닫는다) · 세 칸은 꼴 검사 + `_safe` 를 지난다 ·
@@ -200,6 +220,14 @@ rollback 이 되돌리지 않는 하네스 경로가 없고, `base..HEAD` 의 �
   축 A(systemd 결과 + 장부)가 혼자 진다 — 날짜가 성숙한 과거 주를 가리키는 갈래를 일일 문턱으로 재면
   **영구 STALE** 이 되어 경보가 소음이 되고, 소음이 된 경보는 꺼진다. 가짜 러너의 단언도 그때 한 줄
   늘어난다(지금의 셋은 그대로 둔다 — 값이 정해지기 전에 이름을 지으면 두 번 바꾼다).
-- **걸음 2 는 셸 축까지다.** D-3(Kotlin 러너)은 17C 머지 뒤에 짓는다 — 지금 서 있는 것은 **계약된
-  호출 자리**(인자 · 출력 한 줄 문법 · 종료 코드)이고 가짜로 단언했다. 그 커밋이 더할 in_scope 는
-  Kotlin 넷과 acceptance 의 `./gradlew check` 다.
+- **걸음 3 이 러너를 더했다**(17C 머지 `08b294bf7` 를 `--no-ff` 로 한 번 병합한 뒤). in_scope 에 든
+  새 파일 둘: `app/src/main/kotlin/bidvector/app/collection/FreshnessReportRunner.kt` ·
+  `app/src/main/kotlin/bidvector/app/wiring/FreshnessReportWiring.kt`. test 하나:
+  `app/src/test/kotlin/bidvector/app/collection/FreshnessReportRunnerTest.kt`. 등재 네 자리 —
+  `config/quality/architecture-policy.properties`(배선 tier① · 러너 tier③ · 러너 타입 참조 집합 ·
+  로거 사용 배선)와 `config/quality/gate-tests.properties`, 그리고
+  `app/src/test/kotlin/bidvector/app/architecture/AppHttpDependencyGateTest.kt` 의 면제 계수
+  (**그 수는 명령 출력으로 맞췄다**). acceptance 에 `./gradlew check` 가 들어온다.
+- **병합 충돌 셋은 합집합으로 풀었다**(`docs/discovery/capability-map.md` · `milestone-17.md` ·
+  `tools/prod-guards-check.sh`). 양쪽이 만진 파일 넷 전부에서 **각 쪽이 더한 줄이 하나도 빠지지
+  않았음**을 기계로 쟀다(병합 base 대비 `+` 줄 집합 ⊆ 병합 결과).
