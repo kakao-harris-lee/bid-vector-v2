@@ -352,6 +352,57 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect((await screen.findByTestId('saved-bid-view')).textContent).toContain('980,000,000');
   });
 
+  /**
+   * **스냅샷이 읽히면 자격 근거도 함께 선다**(codex r2 R1). 앞 판은 이 갈래에서 판정만 내고
+   * 자격 절을 **아예 내지 않았다** — 저장된 자격 근거가 있는데 화면이 그에 대해 아무 말도 하지
+   * 않는 것은 이 화면 자신의 「빈 자리는 사유를 든다」 규율과도 어긋난다.
+   */
+  it('공고가 파기된 뒤에도 저장된 자격 근거가 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-notice-gone');
+    expect(await screen.findByTestId('qualification'), '저장된 자격 근거를 숨겼다').not.toBeNull();
+    expect(await screen.findByTestId('license-verdict')).not.toBeNull();
+  });
+
+  /**
+   * **건이 없어도 스냅샷은 그때의 기록이다**(codex r2 R1). 공고도 건도 없는데 얼린 평가가 있는
+   * 조합 — 평가만 하고 건을 담지 않았고 그 뒤 공고가 파기된 자리다. 앞 판은 「찾지 못했습니다」
+   * 빈 얼굴로 끝냈다(건 가드가 `bidCase !== undefined` 였다).
+   */
+  it('공고도 건도 없지만 얼린 평가가 있으면 그 판정과 자격이 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    expect(await screen.findByTestId('worksheet-notice-gone')).not.toBeNull();
+    expect(screen.queryByTestId('worksheet-missing'), '남아 있는 것을 없다고 말했다').toBeNull();
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(await screen.findByTestId('qualification')).not.toBeNull();
+    // 건이 없으므로 상태 배지는 **서지 않는다**(상태를 지어내지 않는다).
+    expect(screen.queryByTestId('worksheet-case-state')).toBeNull();
+  });
+
+  /**
+   * **공고는 있고 건만 없는** 조합(codex r2 R1). 투찰함에 담기 전에 평가만 해 둔 공고를 다시 열면,
+   * 앞 판은 본문 가드(`bidCase === undefined ? null`)가 자격·투찰가 카드를 통째로 걷어 저장된
+   * 판정을 **다시 평가해야만** 볼 수 있었다.
+   */
+  it('건이 없고 얼린 평가만 있으면 판정과 자격이 보인다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(await screen.findByTestId('qualification')).not.toBeNull();
+    expect(await screen.findByTestId('grounds-restored')).not.toBeNull();
+    // 쓰는 걸음은 서지 않는다 — 건이 없으면 담을 자리가 없다.
+    expect(screen.queryByTestId('bid-amount-won')).toBeNull();
+  });
+
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
   it('근거를 확인하기 전에는 「3안이 아직」 문장이 없다', async () => {
     renderScreen();

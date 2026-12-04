@@ -810,12 +810,13 @@ export function WorksheetScreen() {
    * 공고를 쓰는 표면(머리·마감 카운트다운·나라장터 넘김·쓰기 걸음)은 **서지 않는다** — 없는
    * 사실을 지어내거나 할 수 없는 걸음을 약속하지 않는다.
    */
-  if (notice === undefined && bidCase !== undefined) {
+  if (notice === undefined && (bidCase !== undefined || price !== null)) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <div className={`${cardClass()} flex flex-col gap-3`}>
           <div className="flex flex-wrap items-center gap-2">
-            <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />
+            {/* 건이 없는 갈래에서는 배지가 **없다** — 상태를 지어내지 않는다(codex r2 R1). */}
+            {bidCase === undefined ? null : <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />}
             <span data-testid="worksheet-number" className="text-xs text-ink-soft">
               공고번호 {noticeNumber} · 차수 {noticeRound}
             </span>
@@ -827,12 +828,20 @@ export function WorksheetScreen() {
           <SavedBidView draft={draft.data ?? null} record={record.data ?? null} />
         </div>
         {price === null ? null : (
-          <div className={`${cardClass()} mt-4`}>
-            <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
-              지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
-            </p>
-            <WorksheetGrounds price={price} />
-          </div>
+          <>
+            {/* **여정의 차례**(자격 → 투찰가)를 이 갈래에서도 지킨다. 앞 판은 자격 절을 아예
+                내지 않아, 저장된 자격 근거가 **있는데** 화면이 그에 대해 아무 말도 하지 않았다
+                (codex r2 R1 — 그 침묵이 「판정했고 통과」로 읽힌다). */}
+            <div className="mt-4">
+              <WorksheetQualification price={price} />
+            </div>
+            <div className={`${cardClass()} mt-4`}>
+              <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
+                지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+              </p>
+              <WorksheetGrounds price={price} />
+            </div>
+          </>
         )}
       </section>
     );
@@ -1133,7 +1142,13 @@ export function WorksheetScreen() {
       {writeFailure === null || writeFailure.where !== 'body' ? null : (
         <WriteFailureFace what={writeFailure.what} error={writeFailure.error} onRetry={writeFailure.retry} />
       )}
-      {bidCase === undefined ? null : (
+      {/*
+        **읽는 표면은 건을 전제하지 않는다**(codex r2 R1). 스냅샷은 **그때의 기록**이고 지금 건이
+        입찰함에 있는지와 무관한 사실이다 — 앞 판은 이 가드가 자격·판정 카드까지 걷어, 평가만 하고
+        건을 담지 않은 공고에서 저장된 근거가 **없는 것처럼** 보였다. 건이 필요한 것은 **쓰는
+        걸음**(선언·초안·기록·넘김)이고 그 자리들은 `action`(건에서 유도된다)이 각자 가드한다.
+      */}
+      {bidCase === undefined && price === null ? null : (
         <>
           {/* **빈 자리는 사유를 든다**(v H-1 · cr D14) — 앞 판은 응답이 없으면 이 카드를
               통째로 걷어, 자격에 대해 **아무 말도 하지 않았다**. 그 침묵이 「판정했고 통과」로
@@ -1278,7 +1293,7 @@ export function WorksheetScreen() {
             {/* **그 상태에서만 선다**(cr L-7). 확인을 열어 둔 사이 건이 움직이면 그 확인은 이미
                 다른 상태의 것이고, 그대로 보내면 서버가 409 로 막는다 — 운영자에게는 「확인했는데
                 실패했다」로 보인다. 다음 행동이 초안이 아니면 패널 자체를 그리지 않는다. */}
-            {confirming === null || action?.kind !== 'DRAFT_BID' ? null : (
+            {confirming === null || action?.kind !== 'DRAFT_BID' || bidCase === undefined ? null : (
               <div
                 data-testid="bid-confirm"
                 role="group"
