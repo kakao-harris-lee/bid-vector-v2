@@ -86,7 +86,7 @@ internal object ProfileRequests {
     fun constructionCapacity(body: JsonNode): ConstructionCapacity {
         val payload = body.requireObject().requireKnownKeys(CAPACITY_KEYS)
         val licenseName = payload.requiredLicenseName()
-        val amountWon = payload.requiredLong("amountWon", minimum = 1L)
+        val amountWon = payload.requiredLong("amountWon", minimum = 1L, maximum = MAX_AMOUNT_WON)
         val assessmentYear = payload.requiredInt("assessmentYear", minimum = 0)
         return requestValue("constructionCapacity") {
             ConstructionCapacity(LicenseName(licenseName), amountWon, assessmentYear)

@@ -69,7 +69,7 @@ internal fun JsonNode.editValue(field: EditableField): EditValue {
     }
     return when (slot) {
         EditValueSlot.TERMS -> EditValue.Terms(requiredStringArray(slot.jsonKey))
-        EditValueSlot.AMOUNT_WON -> EditValue.AmountWon(requiredLong(slot.jsonKey, minimum = 0))
+        EditValueSlot.AMOUNT_WON -> EditValue.AmountWon(requiredLong(slot.jsonKey, minimum = 0, maximum = MAX_AMOUNT_WON))
         EditValueSlot.NUMBER -> EditValue.Number(requiredDecimal(slot.jsonKey))
         EditValueSlot.COUNT -> EditValue.Count(requiredInt(slot.jsonKey, minimum = Int.MIN_VALUE))
     }

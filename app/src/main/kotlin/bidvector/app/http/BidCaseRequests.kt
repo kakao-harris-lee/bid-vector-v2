@@ -87,7 +87,7 @@ internal object BidCaseRequests {
         return DraftInput(
             amount =
                 SubmittedBidAmount(
-                    won = payload.requiredLong("amountWon", minimum = 0L),
+                    won = payload.requiredLong("amountWon", minimum = 0L, maximum = MAX_AMOUNT_WON),
                     currency = Currency.KRW,
                     vatTreatment = payload.enumOf("vatTreatment", VatTreatment.entries),
                     origin = BidAmountOrigin.OperatorEntered,
@@ -99,7 +99,7 @@ internal object BidCaseRequests {
     /** 「제출함」 — retroactive · evidenceRetainUntil 자리가 **없다**(위 KDoc). */
     fun submission(body: JsonNode): BidSubmission {
         val payload = body.requireObject().requireKnownKeys(RECORD_KEYS)
-        val won = payload.requiredLong("amountWon", minimum = 0L)
+        val won = payload.requiredLong("amountWon", minimum = 0L, maximum = MAX_AMOUNT_WON)
         val vat = payload.enumOf("vatTreatment", VatTreatment.entries)
         // 금액 값 규칙은 생성자가 진다 — 판독기의 minimum 이 오늘 먼저 막지만, 규칙이 갈라지면 500 이 아니라 400 이다(C3-L7).
         val amount =

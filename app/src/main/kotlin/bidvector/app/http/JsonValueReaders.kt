@@ -38,9 +38,17 @@ internal fun JsonNode.requiredInt(
     return value
 }
 
+/**
+ * **상한을 호출자가 선언한다**(codex r1 H2). 기본값을 두지 않는 까닭: 이 읽기를 쓰는 칸은 모두
+ * 금액이고, 상한 없는 `Long` 은 **받는 쪽에서 다른 수가 된다** — 출하 web 은 이 값을 JSON 수로
+ * 읽고 JavaScript 의 수는 2^53 위에서 조용히 어긋난다. 그러면 적은 금액과 보이는 금액이 갈리고,
+ * 그 갈림을 **서버가** 만든 것이 된다. 값을 지어내지 않되 **받지도 않는다**(`MAX_DECIMAL_SCALE`
+ * 와 같은 규율).
+ */
 internal fun JsonNode.requiredLong(
     key: String,
     minimum: Long,
+    maximum: Long,
 ): Long {
     val node = requiredNode(key)
     if (!node.isIntegralNumber || !node.canConvertToLong()) {
@@ -48,8 +56,17 @@ internal fun JsonNode.requiredLong(
     }
     val value = node.longValue()
     if (value < minimum) throw InvalidEditRequestException("$key 는 $minimum 이상이어야 한다")
+    if (value > maximum) throw InvalidEditRequestException("$key 는 $maximum 이하여야 한다")
     return value
 }
+
+/**
+ * 금액 한 칸의 상한 — **형식 상한**이고 업무 판단이 아니다(어떤 낙찰·투찰 규칙도 이 숫자에
+ * 걸려 있지 않다). 값은 계약이 **이미 다른 금액 칸에 든 상한**과 같다(`maximum: 1e15`, 사업
+ * 평가·연 매출 선언) — 새 수를 고르지 않는다. 2^53 − 1 보다 작아 JSON 수로 왕복해도 어긋나지
+ * 않는다.
+ */
+internal const val MAX_AMOUNT_WON: Long = 1_000_000_000_000_000L
 
 /**
  * 척도를 깎지 않는다 — 문자열 표기 그대로 `BigDecimal` 로 읽는다(`EditSessionRow` 코덱과 같은

@@ -3144,6 +3144,7 @@ components:
         amountWon:
           type: integer
           format: int64
+          maximum: 1000000000000000
           description: 원 단위 정수.
         vatTreatment:
           type: string
@@ -3164,6 +3165,7 @@ components:
         amountWon:
           type: integer
           format: int64
+          maximum: 1000000000000000
         vatTreatment:
           type: string
           enum: [INCLUSIVE, EXCLUSIVE, UNKNOWN]
@@ -3484,6 +3486,7 @@ components:
           type: integer
           format: int64
           minimum: 0
+          maximum: 1000000000000000
           nullable: true
           description: >-
             null 은 명시적 비움이다 — 비움을 받는 field 는 MIN_BUDGET·MAX_BUDGET 둘뿐이고 그
@@ -4762,6 +4765,7 @@ components:
         amountWon:
           type: integer
           format: int64
+          maximum: 1000000000000000
         amountCurrency:
           type: string
           enum:
@@ -4810,6 +4814,7 @@ components:
         amountWon:
           type: integer
           format: int64
+          maximum: 1000000000000000
         amountCurrency:
           type: string
           enum:
