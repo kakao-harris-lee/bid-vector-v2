@@ -103,25 +103,9 @@ const mocked = vi.mocked(queries);
 /** 제안 목록의 계산 시각(M17/17C) — 계약이 required 로 선언한 헤더라 모든 mock 이 싣는다. */
 const COMPUTED_AT = '2026-12-04T01:00:00Z';
 
-/**
- * 수집 신선도(M17/17C) — 이 화면의 레일 미리보기가 같은 조립을 쓰므로 **읽기 하나가 더 돈다**.
- * 기본은 신선: 이 파일이 재는 축은 체크리스트이고, 신선도 축은 `freshnessDisplay`·화면 B 가 잰다.
- */
-const FRESHNESS: queries.DataFreshness = {
-  branches: [
-    { branch: 'NOTICE_LIST', coveredThrough: '2026-12-03', lastRunAt: '2026-12-04T00:30:00Z', verdict: 'FRESH' },
-  ],
-  notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
-  supportedBusinessDivisions: ['SERVICE', 'CONSTRUCTION'],
-  judgedQualificationAxes: ['QUAL_02_LICENSE'],
-  unjudgedQualificationAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'],
-  awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
-};
-
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
-  mocked.readDataFreshness.mockResolvedValue(FRESHNESS);
   mocked.readProfile.mockResolvedValue(emptyProfile());
   mocked.listConstructionCapacities.mockResolvedValue([]);
   mocked.readStrategy.mockResolvedValue(emptyStrategy());

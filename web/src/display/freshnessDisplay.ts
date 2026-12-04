@@ -28,15 +28,57 @@ export const COLLECTION_BRANCH_LABEL = {
   OPENING_RESULT_LIST: '개찰 결과 수집',
 } as const satisfies Record<BranchFreshness['branch'], string>;
 
-/** 낡음 판정의 어조 — 「낡았다」와 「아직 없다」는 다른 사실이다(둘 다 0 이 아니다). */
-export const FRESHNESS_VERDICT_DISPLAY = {
-  FRESH: { label: '최신', tone: 'good' },
-  STALE: { label: '지연', why: '마지막으로 받은 날이 예정보다 뒤처져 있습니다', tone: 'bad' },
-  NEVER_COLLECTED: { label: '수집 전', why: '아직 한 번도 받지 못했습니다', tone: 'absent' },
-} as const satisfies Record<FreshnessVerdict, StateDisplay>;
+/**
+ * 판정의 **낱말** — 머리 줄이 쓰는 한 자리다.
+ *
+ * 어조·사유 칸을 **두지 않는다**(수정 r1 · cr M-3). 앞 판은 `StateDisplay` 꼴로 `tone`·`why` 를
+ * 실었지만 이 줄을 그리는 자리는 한 줄 문면(`text-xs`)이고 색도 아랫단도 그릴 자리가 없었다 —
+ * 아무도 읽지 않는 칸은 「쓰이고 있다」는 착각을 만든다. 어조가 필요한 자리는 빈 제안 패널이고
+ * 그 표([NO_OPEN_NOTICES_BY_FRESHNESS])가 자기 어조를 든다. 머리 줄에서 **판정을 구별하는 것은
+ * 낱말**이고, 판정하지 않는 갈래는 아래 꼴 표에서 그 낱말을 아예 쓰지 않는다.
+ */
+export const FRESHNESS_VERDICT_LABEL = {
+  FRESH: '최신',
+  STALE: '지연',
+  NEVER_COLLECTED: '수집 전',
+  NOT_JUDGED: '모으는 중',
+} as const satisfies Record<FreshnessVerdict, string>;
 
 /** 날짜 칸이 없을 때의 문면 — 빈 문자열을 쓰면 화면이 아무 말도 하지 않는다. */
 const ABSENT_DAY = '없음';
+
+interface BranchLineParts {
+  readonly name: string;
+  readonly label: string;
+  readonly day: string;
+}
+
+/**
+ * 줄의 **꼴**이 판정마다 다르다(수정 r1 · vr F1 · cr H-1).
+ *
+ * 앞 판은 한 꼴이었고(`<갈래> <판정> · <날짜>까지`) 그래서 ⓐ 성숙 지연 캠페인 갈래가 「지연」이라는
+ * **거짓 진술**을 매 로드마다 냈고 ⓑ 날짜가 없는 갈래가 「없음까지」라고 말했다. 판정마다 **말할 수
+ * 있는 것**이 다르다 — 판정하지 않는 갈래에는 판정 낱말이 없고, 수집 전 갈래에는 날짜가 없다.
+ *
+ * 표가 판정 전수를 키로 가지므로 계약에 판정이 늘면 `tsc` 가 이 자리에서 멈춘다.
+ */
+const BRANCH_LINE_BY_VERDICT = {
+  FRESH: ({ name, label, day }: BranchLineParts) => `${name} ${label} · ${day}까지`,
+  STALE: ({ name, label, day }: BranchLineParts) => `${name} ${label} · ${day}까지`,
+  NEVER_COLLECTED: ({ name, label }: BranchLineParts) => `${name} ${label}`,
+  // 판정 낱말을 **쓰지 않는다** — 「최신」도 「지연」도 말하지 않고 어디까지 모았는지만 말한다.
+  NOT_JUDGED: ({ name, day }: BranchLineParts) => `${name} ${day}까지 모았습니다`,
+} as const satisfies Record<FreshnessVerdict, (parts: BranchLineParts) => string>;
+
+/**
+ * 표 밖 판정의 꼴(수정 r1 · vr F4 · cr H-2 · kimi MEDIUM) — **날짜 절을 쓰지 않는다.**
+ *
+ * 앞 판의 머리 줄은 표를 맨 색인으로 읽었다. 그래서 ⓐ 서버가 판정을 먼저 배포하면
+ * `undefined.label` 로 화면이 오류 경계에 가고 ⓑ `constructor` 같은 프로토타입 이름이 오면
+ * 프로토타입의 값이 문면 자리에 섰다. 모르는 판정에서는 덮인 날짜의 뜻도 모르므로(「…까지」가
+ * 참인지 알 수 없다) 코드만 보인다 — 빈 제안 패널의 [unknownStateDisplay] 와 같은 관례다.
+ */
+const UNKNOWN_VERDICT_LINE = ({ name, label }: BranchLineParts) => `${name} ${label}`;
 
 /**
  * 「그 갈래가 언제 것인가」 한 줄(M17/17C D-9 · 리뷰 §7.4).
@@ -45,18 +87,27 @@ const ABSENT_DAY = '없음';
  * 같은 기록을 쓰므로 그 시각은 일일 수집이 멈춘 날에도 방금이 된다(계약의 `lastRunAt` 설명).
  */
 export function branchFreshnessTextOf(branch: BranchFreshness): string {
-  const name = COLLECTION_BRANCH_LABEL[branch.branch];
-  const verdict = FRESHNESS_VERDICT_DISPLAY[branch.verdict];
-  return `${name} ${verdict.label} · ${branch.coveredThrough ?? ABSENT_DAY}까지`;
+  const name = Object.hasOwn(COLLECTION_BRANCH_LABEL, branch.branch)
+    ? COLLECTION_BRANCH_LABEL[branch.branch]
+    : `알 수 없는 갈래(${branch.branch})`;
+  const known = Object.hasOwn(FRESHNESS_VERDICT_LABEL, branch.verdict);
+  const label = known ? FRESHNESS_VERDICT_LABEL[branch.verdict] : unknownStateDisplay(branch.verdict).label;
+  const line = known ? BRANCH_LINE_BY_VERDICT[branch.verdict] : UNKNOWN_VERDICT_LINE;
+  return line({ name, label, day: branch.coveredThrough ?? ABSENT_DAY });
 }
 
 /**
- * 「내 제안 평가 시각」(리뷰 §7.4) — 제안 목록은 **조회가 곧 계산**이라 그 목록을 받은 시각이
- * 곧 평가 시각이다. 알림을 만드는 평가 run 의 계정별 시각은 서버에 원천이 없고, 이 줄은 그
- * 자리를 **대신하지 않는다**(계약의 `notificationEvaluationUnavailableReason`).
+ * 「이 목록이 언제 것인가」(리뷰 §7.4) — 제안 목록은 **조회가 곧 계산**이라 그 목록을 받은
+ * 시각이 곧 기준 시각이다.
+ *
+ * 문면이 **「평가」가 아니다**(수정 r1 · cr M-2). 앞 판은 「내 제안 평가 10:00」이었고, 그 값은
+ * 거의 `now()` 라서 운영자는 「내 조건 평가가 10:00 에 돌았다」로 읽었다 — 서버는 바로 그
+ * 사실의 원천이 없다고 판단해 시각을 지어내지 않고 사유(`RUN_LEDGER_ABSENT`)를 실었는데, 화면이
+ * 그 사유를 보이지 않고 다른 값에 그 라벨을 붙이면 **없는 사실을 말하는 것**이 된다. 알림을
+ * 낳는 평가 run 의 계정별 시각은 이 줄이 **대신하지 않는다**.
  */
-export function suggestionEvaluationTextOf(suggestions: ComputedListing): string {
-  return `내 제안 평가 ${instantDisplayOf(suggestions.computedAt).text}`;
+export function listingAsOfTextOf(suggestions: ComputedListing): string {
+  return `이 목록은 ${instantDisplayOf(suggestions.computedAt).text} 기준`;
 }
 
 /**
@@ -82,7 +133,24 @@ const NO_OPEN_NOTICES_BY_FRESHNESS = {
     why: '조건이 좁은 것이 아닙니다 — 첫 수집을 기다리는 중입니다',
     tone: 'absent' as const,
   }),
+  // 공고 갈래가 **판정 대상이 아닌** 날은 오지 않는다(일일 갈래는 날짜로 잰다). 그래도 표는 판정
+  // 전수를 요구하므로 자리를 비우지 않고, 그 날이 오면 「없다」를 단정하지 않는 쪽으로 간다.
+  NOT_JUDGED: () => ({
+    label: '조건에 맞는 열린 공고가 없습니다',
+    why: '이 갈래의 수집 상태는 날짜로 판정하지 않습니다',
+    tone: 'neutral' as const,
+  }),
 } as const satisfies Record<FreshnessVerdict, (coveredThrough: CoveredThrough) => StateDisplay>;
+
+/**
+ * 신선도를 **모를 때**의 빈 제안 문면(수정 r1 · kimi HIGH ⅱ) — 「없다」가 아니라 「확인하지
+ * 못했다」다. 어조는 `unjudged` 다: 통과(없음이 사실)로도 미달(수집 사고)로도 읽히면 안 된다.
+ */
+const UNKNOWN_FRESHNESS_EMPTY: StateDisplay = {
+  label: '조건에 맞는 공고를 찾지 못했습니다',
+  why: '수집 상태를 확인하지 못해 「없다」고 단정하지 않습니다 — 잠시 뒤 다시 보십시오',
+  tone: 'unjudged',
+};
 
 /**
  * 제안 목록이 빈 이유 — 서버의 두 판정을 **합치는 유일한 자리**다.
@@ -95,8 +163,15 @@ export function suggestionsEmptyDisplayOf(
   state: SuggestionsResultState,
   noticeBranch: BranchFreshness | undefined,
 ): StateDisplay {
-  if (state !== 'NO_OPEN_NOTICES' || noticeBranch === undefined) {
+  if (state !== 'NO_OPEN_NOTICES') {
     return displayOrUnknown(SUGGESTIONS_RESULT_STATE_DISPLAY, state);
+  }
+  // **신선도를 모르면 「없다」를 단정하지 않는다**(수정 r1 · kimi HIGH ⅱ). 갈래가 없는 경로는
+  // 셋이다: 신선도를 아직 읽는 중 · 읽기가 실패했다 · 응답에 공고 갈래가 없다(배포 비틀림).
+  // 앞 판은 그 셋 모두에서 「입찰 가능한 열린 공고가 없습니다」로 돌아갔다 — 수집이 멈춘 계정이
+  // 바로 그 문면을 보는 자리이고, 그것이 이 slice 가 고치려던 거짓 진술이다.
+  if (noticeBranch === undefined) {
+    return UNKNOWN_FRESHNESS_EMPTY;
   }
   // 표 **밖의 판정**은 배포 비틀림 하나로 온다(계약이 늘었고 번들이 아직 모른다). 그때 옛 문면을
   // 내면 「모르는데 열린 공고가 없다고 말하는」 자리가 되므로, 서버가 준 코드를 보인다.

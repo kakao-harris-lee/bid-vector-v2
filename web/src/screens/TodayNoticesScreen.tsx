@@ -20,7 +20,7 @@ import { isUnauthorized, SignedOutFace, WriteFailureFace } from '../components/W
 import {
   branchFreshnessTextOf,
   noticeBranchOf,
-  suggestionEvaluationTextOf,
+  listingAsOfTextOf,
   suggestionsEmptyDisplayOf,
 } from '../display/freshnessDisplay';
 import {
@@ -568,9 +568,12 @@ export function TodayNoticesScreen() {
         제안 목록이 있을 때만 — 그 값이 그 응답의 헤더다.
       */}
       {freshness.data === undefined ? null : (
-        <p data-testid="data-freshness" className="text-xs text-ink-soft">
+        // `role="status"`(= `aria-live="polite"`)다(수정 r1 · cr L-8): 이 줄은 **조회로 늦게
+        // 도착하고 다시 바뀐다** — 조용히 바뀌면 화면을 보지 않는 사람에게는 바뀌지 않은 것과
+        // 같다. `polite` 라 입력을 끊지 않는다.
+        <p data-testid="data-freshness" role="status" className="text-xs text-ink-soft">
           {freshness.data.branches.map(branchFreshnessTextOf).join(' · ')}
-          {suggestions.data === undefined ? '' : ` · ${suggestionEvaluationTextOf(suggestions.data)}`}
+          {suggestions.data === undefined ? '' : ` · ${listingAsOfTextOf(suggestions.data)}`}
         </p>
       )}
 

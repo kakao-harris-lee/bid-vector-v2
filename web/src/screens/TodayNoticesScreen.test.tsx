@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
-import { branchFreshnessTextOf, suggestionEvaluationTextOf } from '../display/freshnessDisplay';
 import { SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
@@ -99,10 +98,13 @@ const FRESHNESS: queries.DataFreshness = {
       verdict: 'FRESH',
     },
     {
+      // **운영에서 도달 가능한 꼴**(수정 r1 · vr F1): 성숙 지연 캠페인 갈래의 조회일은
+      // `--maturity-lag 28` 아래 늘 오늘-28 이하이고, 그 상태가 판정 대상이 아니다.
       branch: 'OPENING_RESULT_LIST',
-      coveredThrough: '2026-12-03',
+      coveredThrough: '2026-11-06',
       lastRunAt: '2026-12-04T00:40:00Z',
-      verdict: 'FRESH',
+      verdict: 'NOT_JUDGED',
+      notJudgedReason: 'MATURITY_CAMPAIGN',
     },
   ],
   notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
@@ -1363,8 +1365,9 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
  * **「지금 보는 목록이 언제 것인가」**(M17/17C · 리뷰 §7.4) — 수집 신선도가 목록 위에 서고,
  * 제안이 빌 때 그 뜻을 가른다.
  *
- * 문면을 test 가 다시 적지 않는다 — 표시층 함수의 산출과 맞댄다(사본을 두면 한쪽만 고치는 날이
- * 온다). 가르는 **축**은 값으로 옮긴다(판정을 바꿔 문면이 달라지는지 본다).
+ * 머리 줄의 기대는 **축어로** 적는다(수정 r1 · cr L-4 · kimi LOW). 앞 판은 화면이 쓰는 그
+ * 표시 함수로 기대를 만들어, 배선이 엉키거나 두 쪽이 함께 망가지는 회귀를 보지 못했다. 가르는
+ * **축**은 값으로 옮긴다(판정을 바꿔 문면이 달라지는지 본다).
  */
 describe('화면 B — 수집 신선도 (M17/17C)', () => {
   it('목록 위에 갈래별 덮인 날짜와 제안 평가 시각이 선다', async () => {
@@ -1373,8 +1376,23 @@ describe('화면 B — 수집 신선도 (M17/17C)', () => {
     const line = await screen.findByTestId('data-freshness');
 
     expect(line.textContent).toBe(
-      `${FRESHNESS.branches.map(branchFreshnessTextOf).join(' · ')} · ${suggestionEvaluationTextOf({ computedAt: COMPUTED_AT })}`,
+      '공고 수집 최신 · 2026-12-03까지 · 개찰 결과 수집 2026-11-06까지 모았습니다 · 이 목록은 2026-12-04 10:00 기준',
     );
+  });
+
+  /**
+   * **성숙 지연 캠페인 갈래를 나쁜 어조로 그리지 않는다**(수정 r1 · vr F1 · cr H-1).
+   *
+   * fixture 의 개찰 갈래는 운영에서 도달 가능한 꼴(오늘-28 이하)이다. 앞 판의 화면은 그 줄에
+   * 「지연」을 적었다 — 머리 줄에 **지연이라는 낱말 자체가 없는지**를 잰다(어조 축).
+   */
+  it('판정하지 않는 갈래는 지연이라고 말하지 않는다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('data-freshness');
+
+    expect(line.textContent).toContain('개찰 결과 수집 2026-11-06까지 모았습니다');
+    expect(line.textContent).not.toContain('개찰 결과 수집 지연');
   });
 
   /** 읽기가 실패하면 **아무 줄도 없다** — 「최신」도 「지연」도 지어내지 않는다. */
@@ -1385,6 +1403,37 @@ describe('화면 B — 수집 신선도 (M17/17C)', () => {
     await screen.findByTestId('suggestions-empty');
 
     expect(screen.queryByTestId('data-freshness')).toBeNull();
+  });
+
+  /**
+   * **신선도를 못 읽은 화면은 「없다」고 말하지 않는다**(수정 r1 · kimi HIGH ⅱ).
+   *
+   * 앞 판은 이 경로에서 「입찰 가능한 열린 공고가 없습니다」로 돌아갔다 — 수집이 멈춰 목록이
+   * 빈 계정이 바로 이 조합(읽기 실패 + 빈 제안)을 본다.
+   */
+  it('신선도를 못 읽었으면 빈 제안이 없음을 단정하지 않는다', async () => {
+    mocked.readDataFreshness.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [],
+      total: 0,
+      resultState: 'NO_OPEN_NOTICES',
+    });
+    renderScreen();
+
+    const empty = await screen.findByTestId('suggestions-empty');
+
+    expect(empty.textContent).not.toContain('없습니다');
+    expect(empty.textContent).toContain('단정하지 않습니다');
+  });
+
+  /** 머리 줄은 **늦게 도착하고 다시 바뀐다** — 보조기기가 그 변화를 듣는다(cr L-8). */
+  it('머리 줄은 상태 역할로 서서 변화를 알린다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('data-freshness');
+
+    expect(line.getAttribute('role')).toBe('status');
   });
 
   /**
