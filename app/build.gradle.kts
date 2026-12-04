@@ -248,6 +248,14 @@ tasks.test {
     )
 }
 
+// M17/17C(수정 r1 · vr F2·F3) — 신선도 정책의 **처방 대조**가 운영 runbook 원문을 읽는다. 문턱의
+// 유도는 수집 unit 의 주기이고 개찰 갈래의 「판정하지 않음」은 성숙 지연 처방이라, 그 둘이 사는
+// 자리가 이 문서다. 경로를 test 가 추측하지 않는다 — 위 `contractInput` 들과 같은 주입 관례이고,
+// 선언 입력이라 문서를 고치면 그 task 가 다시 돈다(UP-TO-DATE 거짓 초록을 막는다).
+tasks.test {
+    contractInput("productionRunbook", "bidvector.runbook.production", settingsFile("docs/runbook/m7-7f-production.md"))
+}
+
 // 해석만 재면 「호환」을 주장할 수 없다 — 그 버전의 API 로 컴파일되고 JVM 에서 로드되는지는
 // 테스트가 잰다. 두 층을 한 명령으로 묶는다.
 val compatibilitySmokeTest =

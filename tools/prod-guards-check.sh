@@ -6285,6 +6285,19 @@ if [ "$esp_prefixes" = "${BIDVECTOR_PROD_PROJECT} " ]; then
 else
   _bad "ExecStopPost 가 지우는 이름의 접두 집합이 {${BIDVECTOR_PROD_PROJECT}} 가 아니다: {${esp_prefixes}} — 프로젝트 이름이 다르면 그 줄도 함께 바꾼다(§9.2)"
 fi
+# ── M17/17C — 신선도 정책의 처방 대조는 **이 층이 아니다**(수정 r1 · vr F2·F3) ─────────
+#
+# 앞 판은 여기서 두 등식을 글자로 쟀다: ⓐ 정책의 허용 지연 == `--days-back`(**축이 다른 두 값**이라
+# 거짓 등식이었다 — 창은 한 run 이 다시 덮는 폭이고 문턱은 주기에서 온다) ⓑ `--categories` ↔
+# `BusinessDivision.*` 원문 grep(표기 하나로 열린다 — 상수로 빼거나 다른 이름으로 적으면 조용히
+# 초록이다). 둘 다 **정책 객체를 보지 않는 층**이었다.
+#
+# 그 대조는 `CollectionFreshnessPrescriptionTest`(`:app:test`)로 옮겼다. 그 test 는 이 문서를 선언
+# 입력으로 읽고 정책 **개정 항목 전수**의 규칙 표를 처방에서 유도한 표와 맞댄다 — 처방 줄의 인자를
+# 지우거나 옮기면 유도가 달라져 붉고, 둘째 개정 항목에 느슨한 규칙을 넣으면 그 항목에서 붉다.
+# 그래서 이 자리에 같은 등식을 **두 벌로 두지 않는다**(한쪽만 고치는 날이 온다). 운영 처방 쪽의
+# 모양(ExecStart·OnCalendar·env 키)은 위 블록들이 계속 본다.
+
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
   COL_LOG col_log_lines col_log_code col_log_install_n col_log_tee_n col_log_rm_n col_log_install_at col_log_tee_at \
