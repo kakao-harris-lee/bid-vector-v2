@@ -59,7 +59,7 @@ class LicenseShadowLineTest {
      */
     @Test
     fun `기록 실패 줄은 사실 하나만 싣는다`() {
-        licenseShadowRecordFailedLine() shouldBe "license-shadow record failed"
+        LICENSE_SHADOW_RECORD_FAILED_LINE shouldBe "license-shadow record failed"
     }
 }
 

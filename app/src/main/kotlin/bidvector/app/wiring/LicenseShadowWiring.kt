@@ -1,8 +1,8 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.requirement.LicenseShadowRecorder
+import bidvector.app.evaluation.LICENSE_SHADOW_RECORD_FAILED_LINE
 import bidvector.app.evaluation.licenseShadowLineFor
-import bidvector.app.evaluation.licenseShadowRecordFailedLine
 import org.slf4j.LoggerFactory
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -21,7 +21,7 @@ import org.springframework.context.annotation.Configuration
  *
  * **기록이 실패하면 그 사실도 여기서 말한다**(cr r2 N-3). 어댑터의 격리(`recordIsolated`)는 심사
  * 경로를 살리는 일만 하고 로거를 갖지 않으므로, 넘긴 책임이 실제로 서는 자리가 이 출구다 — 줄은
- * [licenseShadowRecordFailedLine] 이 정하고 process 당 한 번만 나간다.
+ * [LICENSE_SHADOW_RECORD_FAILED_LINE] 이 정하고 process 당 한 번만 나간다.
  */
 @Configuration
 open class LicenseShadowWiring {
@@ -39,7 +39,7 @@ open class LicenseShadowWiring {
                 // 로거를 가진 층은 이 출구다. 다시 던지지 않는다: 이 람다를 부르는 것이 심사 경로다.
                 // 잡은 값에서 **아무것도 꺼내지 않는** 사유는 줄 함수의 KDoc 에 있다(타입 이름도
                 // 리플렉션이고, 그 census 게이트의 쌍 목록은 이 slice 의 in_scope 밖이다).
-                failure.sayOnce { logger.warn(licenseShadowRecordFailedLine()) }
+                failure.sayOnce { logger.warn(LICENSE_SHADOW_RECORD_FAILED_LINE) }
             }
         }
     }

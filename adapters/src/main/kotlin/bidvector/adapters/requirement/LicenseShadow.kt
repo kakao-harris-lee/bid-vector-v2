@@ -65,7 +65,7 @@ fun interface LicenseShadowRecorder {
  * (그 결과를 읽어 무언가 바꾸면 그것이 곧 「shadow 가 거동을 바꾼다」다).
  *
  * 「기록하지 못했다」를 **말하는 자리는 기록 구현을 가진 층**이다 — `app` 출구(`LicenseShadowWiring`)가
- * 자기 로거로 process 당 한 줄을 낸다(`licenseShadowRecordFailedLine`). 이 모듈에 로거를 들이면 모듈의
+ * 자기 로거로 process 당 한 줄을 낸다(`LICENSE_SHADOW_RECORD_FAILED_LINE`). 이 모듈에 로거를 들이면 모듈의
  * 바깥 참조 허용 집합이 넓어지고, 그 허용은 다음 사람에게 **이미 열린 문**으로 보인다. 선례는 감사
  * 필터다(`RequestAuditFilter` — audit 을 dispatch 에서 끊는 그 꼴).
  */

@@ -65,7 +65,7 @@ internal fun licenseShadowSuppressedLine(diverged: Long): String =
  * process 당 **한 번만** 나간다(배선이 센다) — 갈림은 요청마다 다시 나므로 실패도 요청마다 나고,
  * 그 줄을 다 내면 실패한 출구가 로그를 메운다.
  */
-internal fun licenseShadowRecordFailedLine(): String = "license-shadow record failed"
+internal const val LICENSE_SHADOW_RECORD_FAILED_LINE = "license-shadow record failed"
 
 /**
  * 줄을 낼지 말지와 **무엇을 낼지**를 정하는 자리 — 배선의 lambda 가 아니라 여기다(상한의 거동을
