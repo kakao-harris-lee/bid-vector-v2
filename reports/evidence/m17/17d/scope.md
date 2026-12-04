@@ -560,3 +560,56 @@ codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("
 그 파일을 **실행 시점에** 읽으므로 그 라운드의 게이트 결과는 반쪽 상태를 읽은 것이고 측정으로
 쓸 수 없다. 이 slice 의 게이트 실측은 **그 뒤 라운드**의 것이다(장부를 고치는 라운드와 재는
 라운드를 겹치지 않는다).
+
+## 계약 갱신 ⑤ — 첫 실제 DB 왕복과 두 층 등식이 강제한 것
+
+`:adapters:test`(Testcontainers)가 이 slice 에서 **처음 끝까지 돌았다**. 메모리 이중체만 지나던
+자리가 표를 만나면서 계약의 전제 하나가 뒤집혔고, 게이트 하나가 in_scope 를 한 줄 넓히게 했다.
+
+### D-17D-26 이르른 평가는 점수 칸을 **들 수 없다** — 표가 옳고 fixture 가 틀렸다
+
+**실측.** 투영이 점수를 내는 자리는 탈락 사유 **둘**뿐이다(`snapshotScorePairOf` — 일치 점수
+미달 · 확률 점수 미달). 그런데 fixture 의 이르른 평가는 「nullable 칸을 전부 채운다」며 점수를
+들고 있었고, V32 의 짝 둘(`…_reached_has_no_drop_detail` · `…_score_reason_pair`)이 그 행을
+거부했다 — 적재가 `Failed` 가 되어 왕복 test 다섯이 함께 붉었다.
+
+**처분.** 표를 고치지 않는다. **「전부 채운 한 행」이라는 것이 애초에 없다** — 표의 짝들이 칸을
+결말로 **분할**하므로 이르른 모양과 탈락 모양은 서로 다른 칸 집합을 든다. fixture 의 그 주장을
+걷고, 점수 칸을 **드는** 모양(점수 문턱 탈락)을 fixture 로 더해 그 두 열과 두 짝의 **참 쪽**을
+잰다. 그 전에는 점수 칸의 왕복을 **아무 행도 재지 않았다**(거짓 쪽만 재는 게이트는 그 제약을
+지우는 편집을 통과시킨다).
+
+### D-17D-27 R-3 의 방어가 어댑터 층에 **없었다**
+
+적재 실패를 `Failed` 로 돌려주는 규약은 app 층 메모리 이중체만 지고 있었다. 표가 거부하는
+조합(ML 짝 위반 — Kotlin 타입은 두 칸을 따로 들어 그 조합을 **만들 수 있다**)을 넣어 결과 값과
+행 수 불변을 함께 재는 test 를 어댑터 층에 더한다.
+
+### D-17D-28 허용 뿌리는 **두 층에 함께** 등재한다 — in_scope 한 줄 확장
+
+새 adapters 패키지를 이름 층(정책 `source.scoped-allowed-roots.<축>`)에만 등재했고 바이트코드 층
+목록이 없었다. 두 층은 **집합 등식**이라 그것만으로 붉는다(`ScopedAllowedRootsParityTest`) —
+새 축을 선언할 자리는 그 레지스트리뿐이다.
+
+**in_scope 에 다음을 더한다** — `adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt`.
+그 파일에 더하는 것은 **별칭 import 한 줄과 표 한 줄**(식이 아니라 심볼 하나 — 그 등식이 값 식
+메꾸기도 막는다)이고 게이트의 술어는 바꾸지 않는다. 축 자신의 dependency test 는 기존 in_scope 행
+(`adapters/src/test/.../evaluationsnapshot/`) 안이다.
+
+**정책 한 줄을 실측으로 좁혔다.** 처음 판은 `bidvector.decision` 을 담고 있었는데 컴파일된 이
+패키지의 상수 풀에는 그 뿌리가 **없다**(하한율 신뢰 갈래를 스냅샷이 열거로 얼려 받으므로 투영이
+`workflow` 에서 끝난다). 두 층 모두 **여덟 뿌리**다. 넓은 쪽이 조용히 남는 것이 그 등식이 막으려는
+바로 그 꼴이라 좁혔다.
+
+### 신설 파일 ↔ in_scope (수정 라운드 사각 재점검)
+
+| 신설 파일 | in_scope 행 |
+|---|---|
+| `adapters/src/test/.../evaluationsnapshot/EvaluationSnapshotAdapterDependencyTest.kt` | 기존 행 안 |
+| `adapters/src/test/.../retention/RetentionSeedEvaluationSnapshot.kt` | 기존 행 안(보존 분류) |
+
+둘째 파일이 **따로 사는 이유는 크기 게이트다** — 보존 fixture 는 착수 base 에서 이미 **499/500**
+이었고(여러 레인이 함께 만지는 공유 파일이다) 표 하나의 seed 를 그 안에 적으면 517 이 됐다.
+표 하나의 모양과 그 모양의 **사유**가 한자리에 있는 편이 읽기에도 낫다. 공유 파일에 남는 것은
+참조 한 줄이고, 그래서 그 파일은 **500** 이다(한도는 넘기지 않지만 여유가 0 이라는 사실을 적어
+둔다 — 다음 레인의 한 줄이 그 게이트를 붉힌다).
