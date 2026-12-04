@@ -52,7 +52,6 @@ import bidvector.workflow.suggestion.SuggestionState
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.Test
 import java.time.Instant
@@ -96,7 +95,7 @@ class LicenseShadowTest {
 
         realVerdicts().forEach { real ->
             recordingGate(LicenseEnforcement.RecordOnly, LicenseGatePort { _, _ -> real })
-                .verdictFor(ACCOUNT, notice()) shouldBe absentVerdict()
+                .verdictFor(ACCOUNT, notice()) shouldEqualValue absentVerdict()
         }
     }
 
@@ -104,14 +103,14 @@ class LicenseShadowTest {
     fun `Enforcing 은 실제 판정을 그대로 낸다 — 음성 대조`() {
         realVerdicts().forEach { real ->
             recordingGate(LicenseEnforcement.Enforcing, LicenseGatePort { _, _ -> real })
-                .verdictFor(ACCOUNT, notice()) shouldBe real
+                .verdictFor(ACCOUNT, notice()) shouldEqualValue real
         }
     }
 
     @Test
     fun `RecordOnly 의 평가 봉투는 칸 전부가 요건 부재와 같다`() {
         recordingJudgement(LicenseEnforcement.RecordOnly, filledJudgementPort())
-            .judgementFor(ACCOUNT, notice()) shouldBe absentJudgement()
+            .judgementFor(ACCOUNT, notice()) shouldEqualValue absentJudgement()
     }
 
     /**
@@ -121,7 +120,7 @@ class LicenseShadowTest {
      */
     @Test
     fun `shadow 의 기준선은 보유 선언을 읽지 않고도 오늘의 값과 같다`() {
-        requirementAbsentJudgement(policy()) shouldBe absentJudgement()
+        requirementAbsentJudgement(policy()) shouldEqualValue absentJudgement()
     }
 
     @Test
@@ -129,13 +128,13 @@ class LicenseShadowTest {
         val port = recordingJudgement(LicenseEnforcement.Enforcing, filledJudgementPort())
         val envelope = port.judgementFor(ACCOUNT, notice())
 
-        envelope shouldNotBe absentJudgement()
+        envelope shouldDifferFromValue absentJudgement()
         envelope.requiredLicenses shouldBe listOf(LicenseName(REQUIRED_LICENSE))
     }
 
     @Test
     fun `제안 목록이 빈 요건 표와 찬 요건 표에서 같다`() {
-        suggestions(LicenseEnforcement.RecordOnly, filledGatePort()) shouldBe
+        suggestions(LicenseEnforcement.RecordOnly, filledGatePort()) shouldEqualValue
             suggestions(LicenseEnforcement.RecordOnly, emptyGatePort())
     }
 
@@ -144,7 +143,7 @@ class LicenseShadowTest {
         val filled = suggestions(LicenseEnforcement.Enforcing, filledGatePort())
         val empty = suggestions(LicenseEnforcement.Enforcing, emptyGatePort())
 
-        filled shouldNotBe empty
+        filled shouldDifferFromValue empty
         // 찬 쪽은 면허 미달로 떨어진다 — 그것이 켜짐의 뜻이고, RecordOnly 가 가리는 거동이다.
         filled.rows.shouldBeEmpty()
         empty.rows.shouldNotBeEmpty()
@@ -155,7 +154,7 @@ class LicenseShadowTest {
         val filled = evaluations(LicenseEnforcement.RecordOnly, filledGatePort())
         val empty = evaluations(LicenseEnforcement.RecordOnly, emptyGatePort())
 
-        filled.results shouldBe empty.results
+        filled.results shouldEqualValue empty.results
         // 하네스의 ML 이 부재라 요청은 둘 다 0 이다 — 그 사실을 단언해 하네스 변화를 잡는다.
         filled.requests shouldBe emptyList()
         empty.requests shouldBe emptyList()
@@ -163,7 +162,7 @@ class LicenseShadowTest {
 
     @Test
     fun `Enforcing 에서는 평가 결과가 갈린다 — 등식의 비공허`() {
-        evaluations(LicenseEnforcement.Enforcing, filledGatePort()).results shouldNotBe
+        evaluations(LicenseEnforcement.Enforcing, filledGatePort()).results shouldDifferFromValue
             evaluations(LicenseEnforcement.Enforcing, emptyGatePort()).results
     }
 
@@ -180,7 +179,7 @@ class LicenseShadowTest {
 
         gate.verdictFor(ACCOUNT, notice())
 
-        recorded shouldBe listOf(filledVerdict())
+        recorded shouldEqualValue listOf(filledVerdict())
     }
 
     @Test
