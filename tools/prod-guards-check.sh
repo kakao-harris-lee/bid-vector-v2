@@ -158,6 +158,14 @@ _cfg_json() { # <프로젝트 이름>
 }
 _cfg_json "$PROJ" > "$T/cfg.json"
 _cfg_json "${PROJ}-elsewhere" > "$T/cfg-othername.json"
+# **운영 env 통로로 금지 JVM 옵션이 들어온 꼴**(M17/17I 수정 라운드 3 · Codex r2 high). 이 키는 해석된
+# compose 가 운영 env 파일에서 받아 나르고, 그 값이 허용 형태가 아니면 **어느 래퍼도 돌지 않아야**
+# 한다. 변종을 `jq` 로 지어 그 축만 바꾼다(다른 축은 `cfg.json` 그대로 — 판정이 섞이지 않는다).
+jq '.services.app.environment.JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75 -Djdk.httpclient.HttpClient.log=all"' \
+  "$T/cfg.json" > "$T/cfg-jvmopt.json" || _die "JVM 옵션 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+[ "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg-jvmopt.json")" \
+  != "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg.json")" ] \
+  || _die "JVM 옵션 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -3928,6 +3936,21 @@ _expect_rc 3 "요건수집 — 다른 커밋의 트리에서는 수집하지 않
 _expect_no_log ' run --rm' "요건수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
 SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 3 "요건수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+# **운영 env 통로의 JVM 옵션**(수정 라운드 3 · Codex r2 high) — 앞 판은 호출자 셸과 둘째 env 파일만
+# 봤고, 컨테이너가 실제로 받는 통로(해석된 compose)의 **값**은 아무도 보지 않았다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-jvmopt.json" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 해석된 compose 의 JVM 옵션이 허용 형태가 아니면 수집하지 않는다"
+# **사유를 문면으로 고정한다** — rc 3 은 전제 실패 전부의 값이라 그것만으로는 「이 축에서 섰다」가
+# 서지 않는다(다른 전제가 먼저 끊어도 3 이다).
+_expect_text '해석된 compose 의 app JVM 옵션이 허용 형태가 아니다' "요건수집 — 선 자리가 그 축이다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절도 일회 컨테이너 앞에서 끝난다(호출 0)"
+_expect_no_text 'jdk.httpclient' "요건수집 — 거절 문면이 그 값을 옮기지 않는다"
+# **형제 넷이 같은 자리에서 함께 얻는다**(공유 술어 — 사본을 두지 않았다). 수집 래퍼로 대조한다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-jvmopt.json" _run ./tools/prod-collection.sh "${COL_ARGS[@]}"
+_expect_rc 3 "공고수집 — 같은 검사가 형제 래퍼에도 선다(공유 자리 하나)"
+_expect_text '해석된 compose 의 app JVM 옵션이 허용 형태가 아니다' "공고수집 — 선 자리도 그 축이다"
 SHIM_PS_FILE="$T/ps-residue" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 3 "요건수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
 SHIM_PS_NAME_HIT="deadbeefcafe" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"

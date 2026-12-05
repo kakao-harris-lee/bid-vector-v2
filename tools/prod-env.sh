@@ -256,6 +256,15 @@ _prod_config_surface_ok() {
   # 배선 조건이 `havingValue = "true"` 하나라 `true` 가 아닌 어떤 값도 **조용한 꺼짐**이고, 그 값은
   # 운영자가 고르는 것이 아니므로 「false 도 받는다」로 넓힐 이유가 없다. 끄는 길은 env 가 아니라
   # PR 이다(D-1) — 그 PR 이 이 줄을 함께 지나므로 게이트가 그 결정을 보게 된다.
+  # **값도 본다**(수정 라운드 3 · Codex r2 high). 앞 판은 키 집합과 shadow 리터럴만 봤고, 아래 머리말이
+  # 「허용 형태 하나로 묶었다」고 적은 그 검사(`_prod_jvm_options_ok`)는 **아무도 부르지 않는 함수**였다
+  # (실측: 호출부 0). 이 키는 해석된 compose 가 운영 env 파일에서 받아 나르므로, 그 통로로 `-D…` 가
+  # 들어오면 JDK 가 요청 URL 을 stderr 에 찍고 그 URL 은 자격을 싣는다(§13.3 과 같은 축). 이 자리에
+  # 세우면 **이 함수를 지나는 래퍼 전부**가 함께 얻는다 — 사본을 네 자리에 두지 않는다.
+  if ! _prod_jvm_options_ok "$(printf '%s' "$cfg" | jq -r '.services.app.environment.JAVA_TOOL_OPTIONS // empty')"; then
+    _PROD_SURFACE_ERR="해석된 compose 의 app JVM 옵션이 허용 형태가 아니다 — **값은 옮기지 않는다**(이 키에 자격을 실을 수 있다). runbook 「메모리」 표의 그 형태 하나만 받는다(그 형태에는 -D 가 들어갈 자리가 없다)"
+    return 1
+  fi
   if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_ML_SHADOW_ENABLED // empty')" != "true" ]; then
     _PROD_SURFACE_ERR="app 의 shadow 켜기 리터럴이 'true' 가 아니다 — 배선 조건이 리터럴 true 하나라 그 밖의 값은 **조용히 꺼진 채** 뜬다(기동은 정상이고 기록만 쉰다). 끄려면 운영 compose 를 고치는 PR 로 하고 그 PR 이 이 단언도 함께 고친다(16E D-1)"
     return 1
@@ -271,8 +280,10 @@ _prod_config_surface_ok() {
 # 래퍼가 **먼저** 끊는 이유: 기동 거부는 종료 1 이라 러너의 「예외」와 같은 값이다. 전제 실패(3)로
 # 가르면 journal 에서 둘이 구별된다 — 훑기가 손상된 `current` 를 앞에서 끊는 것과 같은 축이다.
 #
-# compose 축은 여기 없다 — `_prod_config_surface_ok` 가 `app.JAVA_TOOL_OPTIONS` 를 허용 형태 **하나**로
-# 이미 묶었다(그 형태에는 `-D` 가 들어갈 자리가 없다). 겹을 두 자리에 두지 않는다.
+# compose 축은 여기 없다 — `_prod_config_surface_ok` 가 `app.JAVA_TOOL_OPTIONS` 의 **값을**
+# `_prod_jvm_options_ok` 로 묶는다(그 형태에는 `-D` 가 들어갈 자리가 없다). 겹을 두 자리에 두지 않는다.
+# **그 호출이 수정 라운드 3 에 생겼다**(Codex r2 high) — 그전까지 이 문장은 거짓이었다: 허용 형태
+# 검사는 정의만 있고 호출부가 0 이었고, 표면 검사는 키 집합과 shadow 리터럴만 봤다.
 BIDVECTOR_PROD_HTTPCLIENT_LOG_PROPS=(jdk.httpclient.HttpClient.log jdk.internal.httpclient.debug)
 
 # 이 프로세스의 JVM 옵션 통로 셋에 그 속성이 있는가. 있으면 1 과 `_PROD_HTTPCLIENT_LOG_ERR`.
