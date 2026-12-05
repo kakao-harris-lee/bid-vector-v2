@@ -49,9 +49,15 @@ _need() { [ "$#" -ge 2 ] || _die "$1 값이 없다" 3; }
 . "$REPO_ROOT/tools/prod-env.sh"
 
 # **감시 대상의 기대 집합은 등재본이다**(D-10). 깔린 것 전수만 보면 **안 깔린 갈래가 조용히 빠지고**
-# (그것이 이 slice 가 닫으려는 바로 그 사각이다), 등재본만 보면 새로 깔린 열두째가 안 보인다.
+# (그것이 이 slice 가 닫으려는 바로 그 사각이다), 등재본만 보면 새로 깔린 열셋째가 안 보인다.
 # 둘을 **합집합으로 감시하고 차집합을 말한다** — 양쪽이 다 드러난다. 등재본 ↔ runbook 타이머 블록의
-# 등식은 `tools/prod-guards-check.sh` 가 잰다. 그래서 이 파일에 unit 이름이 리터럴로 없다.
+# 등식은 `tools/prod-guards-check.sh` 가 잰다.
+#
+# 그래서 이 파일에 **감시 대상의 열거**가 리터럴로 없다. 이름이 리터럴인 자리는 넷이고 전부 열거가
+# 아니라 **역할 연결**이다 — 자기 갈래(`SELF_UNIT`) · 자료 갈래 둘(17C 의 `CollectionBranch` 와의
+# 대응) · 백업 파일 축(`bidvector-backup`). 그 넷을 운영자가 rename 하면 등재본·runbook 을 같이
+# 고쳐도 **그 축이 조용히 빠지므로**, 가드가 이 파일에서 뽑은 이름 집합을 등재본 멤버십으로 묶는다
+# (뽑은 수까지 찍는다 — 0 개를 뽑고 초록인 판을 막는다).
 UNITS_FILE="$REPO_ROOT/config/quality/run-watch-units.txt"
 SELF_UNIT=bidvector-run-watch
 # 발송기는 **이 저장소의 것**이다. 감시는 compose 를 읽으므로 `<저장소>` 안에서 돌고(§8.7 의 백업
@@ -368,7 +374,7 @@ NEW_STATE_LINES=""
 
 for unit in $ALL_UNITS; do
   N_TOTAL=$((N_TOTAL + 1))
-  verdict="" reason="" last_success="" gap_days="-" threshold="" grace=""
+  verdict="" reason="" last_success="" gap_days="-" threshold="" grace="" live_codes="" send_failed_here=0
   timer_load="$(systemctl show -P LoadState -- "${unit}.timer" 2>/dev/null || true)"
   svc_load="$(systemctl show -P LoadState -- "${unit}.service" 2>/dev/null || true)"
   if [ "$timer_load" != loaded ] || [ "$svc_load" != loaded ]; then
@@ -527,11 +533,23 @@ for unit in $ALL_UNITS; do
         echo "run-watch: 보냈다 ${unit} ${prev} → ${verdict}"
       else
         SEND_FAILED=$((SEND_FAILED + 1))
+        send_failed_here=1
         echo "run-watch: 보내지 못했다 ${unit} ${prev} → ${verdict} — 발송기 종료 ${send_rc}(자격·통로는 runbook §13.2)" >&2
       fi
     fi
   fi
-  NEW_STATE_LINES="${NEW_STATE_LINES}branch ${unit} ${verdict} ${last_success:--} ${gap_days}"$'\n'
+  # **발송에 실패한 갈래는 앞 판정을 장부에 남긴다.** 새 판정을 쓰면 다음 창에 `prev == verdict` 라
+  # 전이가 없고 발송기를 다시 부르지 않는다 — 한 번의 `429`·`5xx`·일시적 DNS 실패가 그 갈래의
+  # 미실행 경보를 **영구히 삼킨다**(멈춘 갈래는 상태가 더 바뀌지 않는다). 앞 판정이 없던 첫
+  # 평가였으면 줄을 **쓰지 않는다** — 부재는 손상이 아니라 첫 평가이므로 다음 run 이 같은 전이를
+  # 다시 보고 다시 보낸다. 되풀이 상한은 타이머가 하루 두 번인 것으로 이미 서 있다. 마지막 성공·공백
+  # 칸은 **이 창의 값**을 그대로 쓴다(장부의 단조성은 발송 결과와 무관하다).
+  state_verdict="$verdict"
+  [ "$send_failed_here" = 0 ] || state_verdict="$prev"
+  case "$state_verdict" in
+    OK | STALE | GAP | UNKNOWN)
+      NEW_STATE_LINES="${NEW_STATE_LINES}branch ${unit} ${state_verdict} ${last_success:--} ${gap_days}"$'\n' ;;
+  esac
 done
 
 if [ -n "$EXTRA_UNITS" ]; then

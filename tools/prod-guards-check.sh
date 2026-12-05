@@ -6865,7 +6865,39 @@ _rw_list_baseline
 rm -f "$RW_STATE_FILE"
 RW_ALERT_RC=1 _rw_run_fresh
 _expect_rc 4 "보내야 했는데 보내지 못하면 **4** 다(통로가 죽은 것은 조용할 수 없다 — journal 이 정본이다)"
-_expect_text 'run-watch: 평가' "그 run 도 끝까지 평가하고 장부를 쓴다(한 통을 못 보낸 것이 나머지 갈래를 가리지 않는다)"
+_expect_text 'run-watch: 평가' "그 run 도 **끝까지 평가한다**(한 통을 못 보낸 것이 나머지 갈래의 평가를 멈추지 않는다)"
+
+# **발송에 실패한 갈래는 다음 창에 다시 보낸다**(cr r1 H-2). 새 판정을 장부에 쓰면 다음 창에
+# `prev == verdict` 라 전이가 없고, 한 번의 429·5xx·일시적 DNS 실패가 그 갈래의 미실행 경보를
+# **영구히 삼킨다**(멈춘 갈래는 상태가 더 바뀌지 않는다). 창 둘을 이어 **발송 계수**로 잰다.
+# 백업 파일 축을 **평상으로 되돌린다** — 앞 블록이 남긴 staging 자리가 그 갈래를 STALE 로 만들어
+# 발송 계수가 두 사실을 섞는다(이 블록이 세는 것은 수집 갈래의 전이 **하나**다).
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups"   || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+_rw_table "$rw_old" 0 inactive
+_rw_seed_state OK OK - "$rw_old"
+RW_ALERT_RC=1 _rw_run_fresh
+_expect_rc 4 "통로가 죽은 창은 4 로 끝난다(그 창의 전이 하나를 보내지 못했다)"
+_rw_expect_sends 1 "그 창은 한 통을 **시도했다**(발송기가 비-0 으로 끝났다)"
+_expect_text 'run-watch: 보내지 못했다' "못 보낸 사실을 journal 에 남긴다(자격·통로의 자리는 §13.2)"
+_rw_run_fresh
+_expect_rc 0 "통로가 살아난 다음 창은 0 이다"
+_rw_expect_sends 1 "다음 창이 **같은 전이를 다시 보낸다** — 발송 실패가 경보를 삼키지 않는다(앞 판정이 장부에 남아 전이가 살아 있다)"
+
+# ── 감시가 이름으로 부르는 갈래는 등재본 안이다(cr r1 M-1) ───────────────────
+# 감시 대상의 **열거**는 등재본이 지지만 **역할 연결**은 리터럴이다 — 자기 갈래 · 자료 갈래 둘(17C 의
+# `CollectionBranch` 와의 대응) · 백업 파일 축. 운영자가 그 넷 가운데 하나를 rename 하면 등재본과
+# runbook 을 같이 고쳐도 **그 축이 조용히 빠진다**(감시는 돌고 그 갈래만 안 본다). 그래서 멤버십을
+# 구조로 닫는다. 경로 꼴(`/etc/bidvector-v2/...`)은 unit 이름이 아니므로 앞 글자로 가른다.
+rw_lit="$(sed 's/#.*//' "$rw_src" | command grep -ohE '(^|[^/A-Za-z-])bidvector-[a-z-]+' \
+  | sed 's/.*\(bidvector-\)/\1/' | sort -u)"
+rw_lit_n="$(printf '%s\n' "$rw_lit" | command grep -c . || true)"
+rw_lit_extra="$(comm -23 <(printf '%s\n' "$rw_lit") \
+  <(sed -n '/^[[:space:]]*#/d; /^[[:space:]]*$/d; s/[[:space:]]*$//; p' config/quality/run-watch-units.txt | sort -u))"
+if [ "${rw_lit_n:-0}" -ge 4 ] && [ -z "$rw_lit_extra" ]; then
+  _ok "감시가 이름으로 부르는 갈래 ${rw_lit_n} 개가 전부 등재본 안이다(뽑은 수를 함께 센다 — 0 개를 뽑고 초록인 판을 막는다)"
+else
+  _bad "감시의 unit 이름 리터럴이 등재본 밖이다(뽑은 수 ${rw_lit_n:-0} · 밖: $(printf '%s' "$rw_lit_extra" | tr '\n' ' ')) — rename 이 한쪽만 움직이면 그 축이 조용히 빠진다"
+fi
 
 # ── 쓰기 0 · 운영 host 무접촉의 구조 ─────────────────────────────────────────
 if ! command grep -qE '(psql|docker exec|pg_dump|INSERT|UPDATE|DELETE)' "$rw_src"; then
