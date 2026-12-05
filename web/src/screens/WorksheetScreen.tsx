@@ -1136,6 +1136,7 @@ export function WorksheetScreen() {
           rateFraction: price.publishedFloorRateFraction,
           baseAmountWon: price.baseAmountWon,
           baseAmountVatTreatment: price.baseAmountVatTreatment,
+          baseAmountCurrency: price.baseAmountCurrency,
           bidAmountWon: amountWon,
           bidVatTreatment: form.vat,
         });

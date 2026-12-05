@@ -114,6 +114,10 @@ export interface CurrencyUnit {
 
 /**
  * 통화가 없으면 계약상 유일한 통화인 원으로 본다. 표에 없는 코드는 원문을 유지한다.
+ *
+ * **그 갈음은 「단위를 붙여 읽는」 자리의 것이다**(공고 카드·결과 카드). 장부의 금액을 그리는
+ * 자리는 그 갈음을 쓰지 않는다 — [savedAmountDisplayOf] 와 [isConfirmedKrw] 가 부재를 **사유**로
+ * 낸다(codex r4 M2).
  */
 export function currencyUnitOf(token: string | null | undefined): CurrencyUnit {
   if (token === null || token === undefined) {
@@ -154,9 +158,22 @@ export type SavedAmountDisplay =
 export const SAVED_AMOUNT_UNSHOWABLE = {
   tooLarge: '이 화면에서 정확히 표시할 수 없는 금액입니다 — 적힌 수가 이 화면의 정수 한계를 넘습니다.',
   otherCurrency: '표시할 수 없는 금액입니다 — 통화가 원이 아닙니다',
+  currencyAbsent: '표시할 수 없는 금액입니다 — 통화가 적히지 않아 단위를 모릅니다.',
 } as const;
 
+/**
+ * 통화가 **원으로 확인됐는가** — 부재는 확인이 아니다(codex r4 M2). 계약은 이 칸을 `null` 로 올 수
+ * 있게 선언했고, 그 `null` 을 원으로 갈음하면 화면이 **재지 않은 단위를 단정**한다. 금액의 단위를
+ * 추측하지 않는 도메인 규율이 표시층에도 같이 선다.
+ */
+export function isConfirmedKrw(token: string | null | undefined): boolean {
+  return token !== null && token !== undefined && displayOf<string>(AMOUNT_CURRENCY_DISPLAY, token) !== undefined;
+}
+
 export function savedAmountDisplayOf(won: number, currency: string | null | undefined): SavedAmountDisplay {
+  if (currency === null || currency === undefined) {
+    return { kind: 'unshowable', why: SAVED_AMOUNT_UNSHOWABLE.currencyAbsent };
+  }
   const unit = currencyUnitOf(currency);
   if (!unit.known) {
     return { kind: 'unshowable', why: `${SAVED_AMOUNT_UNSHOWABLE.otherCurrency}(${unit.text}).` };

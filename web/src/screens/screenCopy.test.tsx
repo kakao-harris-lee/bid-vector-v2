@@ -367,6 +367,7 @@ const HANDOFF_MARGIN = floorMargin.floorMarginOf({
   rateFraction: '0.87745',
   baseAmountWon: 1_200_000_000,
   baseAmountVatTreatment: 'INCLUSIVE',
+  baseAmountCurrency: 'KRW',
   bidAmountWon: 1_100_000_000,
   bidVatTreatment: 'INCLUSIVE',
 });

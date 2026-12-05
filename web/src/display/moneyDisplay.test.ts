@@ -385,8 +385,17 @@ describe('적힌 금액을 그릴 수 있는가 (codex r2 R2 ⓐ)', () => {
     expect(shown).toStrictEqual({ kind: 'shown', text: '1,050,000,000', korean: '10억 5000만원' });
   });
 
-  it('통화 칸이 비어 있으면 계약상 유일한 통화로 본다', () => {
-    expect(savedAmountDisplayOf(10_000, null).kind).toBe('shown');
+  /**
+   * **부재는 확인이 아니다**(codex r4 M2 — 앞 판의 주장을 뒤집는다). 계약이 이 칸을 `null` 로 올
+   * 수 있게 선언했고, 장부의 금액을 그리는 자리에서 그 `null` 을 원으로 갈음하면 화면이 **재지 않은
+   * 단위를 단정**한다. 「단위를 붙여 읽는」 자리(공고 카드)의 갈음은 그대로다 — 그 축은
+   * `currencyUnitOf` 가 지고 이 함수는 쓰지 않는다.
+   */
+  it('통화 칸이 비어 있으면 수를 그리지 않는다 — 부재를 원으로 갈음하지 않는다', () => {
+    const shown = savedAmountDisplayOf(10_000, null);
+
+    expect(shown.kind).toBe('unshowable');
+    expect(shown.kind === 'unshowable' ? shown.why : '').toContain('통화가 적히지 않아');
   });
 });
 

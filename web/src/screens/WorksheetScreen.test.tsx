@@ -104,6 +104,9 @@ const PRICE: queries.BidPriceRequestResponse = {
   licensePolicyEffectiveFrom: '2026-09-06',
   unjudgedAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'],
   baseAmountWon: 1_200_000_000,
+  // **서버는 이 칸을 싣는다** — 평가 응답의 통화 칸이고, 비어 있으면 화면이 단위를 모른다(codex
+  // r4 M2). 앞 판의 이 fixture 가 칸을 빠뜨린 채 여유를 재서, 「통화를 안 넘긴다」가 보이지 않았다.
+  baseAmountCurrency: 'KRW',
   baseAmountBasis: 'BASE_AMOUNT',
   baseAmountResolution: 'DIRECT',
   publishedFloorRateFraction: null,
@@ -2059,6 +2062,22 @@ describe('화면 C — 한글 금액 병기', () => {
 });
 
 describe('화면 C — 하한 대비 여유', () => {
+  /**
+   * **화면이 통화를 넘기는가**(codex r4 M2). 칸이 필수라 **빠뜨리면 컴파일이 멈추지만**, 자리에
+   * 리터럴 `'KRW'` 를 박으면 컴파일은 지난다 — 그 자리를 이 한 바퀴가 잡는다(응답의 값이 여유
+   * 판정에 **닿는가**).
+   */
+  it('기초금액의 통화가 원이 아니면 여유를 재지 않고 그 사유가 보인다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICED_WITH_FLOOR, baseAmountCurrency: 'USD' });
+    renderScreen();
+    await askPrice();
+    fillAmount('820000000');
+
+    const margin = await screen.findByTestId('floor-margin');
+    expect(margin.textContent).toContain('통화가 원이 아니라 재지 않습니다');
+    expect(margin.textContent, '단위가 다른 두 수를 견주었다').not.toContain('임계 사정률');
+  });
+
   it('근거가 서고 과세 축이 같으면 여유가 선다', async () => {
     mocked.requestBidPrice.mockResolvedValue(PRICED_WITH_FLOOR);
     renderScreen();
@@ -2678,10 +2697,14 @@ describe('화면 C — 네 절의 접기', () => {
     expect(shown).toContain('USD');
   });
 
-  /** 칸이 **없으면** 계약상 유일한 통화로 본다 — 그 갈음은 표시층이 한 자리에서 든다. */
-  it('기초금액의 통화 칸이 없으면 수를 그린다', async () => {
+  /**
+   * 칸이 **없으면 모르는 것**이다(codex r4 M2 — 앞 판의 주장을 뒤집는다). 「단위를 붙여 읽는」
+   * 자리의 원 갈음은 그대로지만, 장부의 금액을 그리는 자리는 재지 않은 단위를 단정하지 않는다.
+   */
+  it('기초금액의 통화 칸이 없으면 수를 그리지 않고 사유를 낸다', async () => {
     const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: null });
-    expect(shown).toContain('1,200,000,000');
+    expect(shown, '단위를 모르는 수에 「원」을 붙였다').not.toContain('1,200,000,000');
+    expect(shown).toContain('통화가 적히지 않아');
   });
 
   it('펼치면 접혀 있던 값이 그 자리에 있다', async () => {
