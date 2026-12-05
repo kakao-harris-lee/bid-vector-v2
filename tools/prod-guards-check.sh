@@ -6914,6 +6914,18 @@ _expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_NO_SELF}분" "감�
 _expect_text 'bidvector-run-watch UNKNOWN .*발화 간격을 재지 못했다' "그 사실은 감시 자기 갈래가 UNKNOWN 으로 따로 말한다(문턱만 좁히고 침묵하지 않는다)"
 printf '%s\n' "$rw_keep" > "$RW_TABLE"
 
+# ── 보관 벌 수 축을 재지 못하면 말한다(verifier L-3) ────────────────────────
+# `--keep` 을 unit 의 `ExecStart` 에서 못 읽으면 앞 판은 그 축을 **조용히 껐다**. 「재지 못했다」는
+# 「낡았다」가 아니므로 `UNKNOWN` 이고, 그 가름을 두 열로 잰다(양성 대조는 바로 아래 보관 블록의
+# 「벌이 --keep 를 넘으면 운다」다).
+_rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
+rw_keep="$(cat "$RW_TABLE")"
+printf '%s\n' "$rw_keep" | command grep -v 'bidvector-backup.service|ExecStart' > "$RW_TABLE"
+_rw_seed_state OK OK
+_rw_run_fresh
+_expect_text 'bidvector-backup UNKNOWN .*--keep 을 읽지 못했다' "보관 벌 수 축을 재지 못하면 **UNKNOWN 으로 말한다**(조용히 꺼지지 않는다 · fail-closed)"
+printf '%s\n' "$rw_keep" > "$RW_TABLE"
+
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive

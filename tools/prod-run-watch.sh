@@ -226,7 +226,14 @@ _backup_axis() {
   staging="$(_bk_count "$BK_STAGING_RE")"
   keep="$(systemctl show -P ExecStart -- bidvector-backup.service 2>/dev/null \
     | grep -oE '[-]-keep[ =][0-9]+' | grep -oE '[0-9]+' | head -n1)"
-  if [ -n "$keep" ] && [ "$sched" -gt "$keep" ]; then
+  # **못 읽으면 말한다**(fail-closed). 앞 판은 빈 값에서 보관 벌 수 축을 **조용히 껐다** — 그
+  # 자리가 지는 사실(「정리를 건너뛴 run 도 0 으로 끝난다」)은 아무도 대신 말하지 않는다. 「재지
+  # 못했다」는 「낡았다」가 아니므로 `UNKNOWN:` 접두로 가른다(호출자가 그 접두로 판정을 고른다).
+  if [ -z "$keep" ]; then
+    printf 'UNKNOWN:보관 벌 수 축을 재지 못했다 — unit 의 ExecStart 에서 --keep 을 읽지 못했다(꼴이 바뀌었으면 추출을 고친다)'
+    return 0
+  fi
+  if [ "$sched" -gt "$keep" ]; then
     printf '보관 %s 벌 > --keep %s — 보관 정리가 건너뛰어졌다(그 run 은 0 이라 아무것도 울지 않는다)' "$sched" "$keep"
     return 0
   fi
@@ -555,12 +562,20 @@ for unit in $ALL_UNITS; do
     bk="$(_backup_axis)"
     # 자료 축과 **같은 규율**이다 — 축 A 가 이미 나쁘면 파일 축이 그것을 내리지 않는다.
     # `UNKNOWN`(깔리지 않았다)을 `STALE` 로 덮으면 「돌지 않는다」가 「파일이 낡았다」로 가려진다.
-    if [ -n "$bk" ]; then
-      case "$verdict" in
-        OK) verdict=STALE; reason="${reason} · ${bk}" ;;
-        *) reason="${reason} · ${bk}" ;;
-      esac
-    fi
+    # 그리고 **「재지 못했다」와 「낡았다」를 가른다**(`UNKNOWN:` 접두 — verifier L-3).
+    case "$bk" in
+      '') ;;
+      UNKNOWN:*)
+        case "$verdict" in
+          OK) verdict=UNKNOWN; reason="${reason} · ${bk#UNKNOWN:}" ;;
+          *) reason="${reason} · ${bk#UNKNOWN:}" ;;
+        esac ;;
+      *)
+        case "$verdict" in
+          OK) verdict=STALE; reason="${reason} · ${bk}" ;;
+          *) reason="${reason} · ${bk}" ;;
+        esac ;;
+    esac
   fi
 
   case "$verdict" in
