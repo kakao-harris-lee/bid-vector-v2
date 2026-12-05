@@ -7005,6 +7005,32 @@ _rw_table - 4 inactive
 _rw_run_fresh
 _expect_text 'bidvector-collection UNKNOWN 마지막실행=unknown' "손상 장부에서는 **앞 줄의 값도 쓰지 않는다**(먼저 적힌 갈래만 이어받는 반쪽 상태가 없다)"
 
+# ── 미래 시작 시각은 유예를 늘 참으로 만들지 않는다(vr r3 M-1) ──────────────
+# `exit_ts` 쪽만 잠겨 있었고 `start_ts` 거름 줄을 지운 변이가 살아남았다. 그 줄이 없으면 앞으로 튄
+# 시계로 시작한 `activating` run 은 실제 시계가 그 시각을 지날 때까지 **「도는 중이다」로 조용하다**
+# — 매달린 run 이 유예 안에 있는 것으로 보인다. 지금 거동은 시작 시각을 **읽지 못한 것으로** 보고
+# 울린다(fail-closed). 사유 문면이 「넘겼다」로 찍히는 자리는 후속으로 등재했다(cr r3 L-4).
+_rw_table "$(( rw_now + 86400 ))" 0 activating
+_rw_seed_state OK OK
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE .*도는 중인데 유예' "미래 시작 시각은 유예를 늘 참으로 만들지 않는다 — 매달린 run 이 조용해지지 않는다"
+_rw_expect_sends 1 "그 전이로 한 통 간다"
+
+# ── 손상은 꼴이 틀린 branch 줄에서도 앞 값을 버린다(vr r3 L-1) ───────────────
+# 앞 라운드의 단언은 `_state_forget` 호출 넷 가운데 「모르는 줄」 하나만 쟀고, 「branch 줄의 꼴이
+# 아니다」 경로의 변이가 살아남았다. 그 경로는 **앞 줄이 이미 파싱된 뒤**에 서므로 반쪽 상태가 실제로
+# 생기는 자리다 — 먼저 적힌 갈래만 장부를 이어받는다. 마침 시각이 없는 꼴로 둬 장부 값만 보이게 한다.
+_rw_table - 4 inactive
+{
+  printf '# bidvector run-watch state v1\n'
+  printf 'watchedAt %s\n' "$rw_now"
+  printf 'branch bidvector-collection STALE %s 4\n' "$rw_old"
+  printf 'branch bidvector-backup OK %s\n' "$rw_now"
+} > "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-collection UNKNOWN 마지막실행=unknown' "꼴이 틀린 branch 줄에서도 **앞 줄의 값을 버린다**(먼저 적힌 갈래만 이어받는 반쪽 상태가 없다)"
+_expect_text '장부가 손상됐다(branch 줄의 꼴이 아니다)' "손상 사유를 그 꼴로 말한다"
+
 # ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
 # `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
 # 줄과 본문을 다른 뜻으로 읽는다. 보내는 쪽 셋에 옛 어휘가 **하나도 없는지** 세고, wire 플래그는
