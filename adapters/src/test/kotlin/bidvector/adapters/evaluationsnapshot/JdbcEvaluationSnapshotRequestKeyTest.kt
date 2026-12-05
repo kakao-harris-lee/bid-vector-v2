@@ -7,6 +7,7 @@ import bidvector.workflow.evaluation.SnapshotMlState
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import java.util.concurrent.CyclicBarrier
 import java.util.concurrent.Executors
@@ -164,6 +165,32 @@ class JdbcEvaluationSnapshotRequestKeyTest : PersistenceTestSupport() {
         withClue("각자 자기 행을 읽지 못한다") {
             store().byRequestKey(owner, key) shouldBe ownerSnapshot
             store().byRequestKey(other, key) shouldBe otherSnapshot
+        }
+    }
+
+    /**
+     * **키 없는 요청 둘은 서로 다른 행이다**(운영자 결정 2026-12-05 H4). 열이 NULL 을 받고, 유일
+     * 제약이 PostgreSQL 기본 `NULLS DISTINCT` 라 NULL 여럿이 충돌하지 않는다 — 그래서 키를 보내지
+     * 않는 옛 번들의 평가가 **적히기는 한다**(멱등만 서지 않는다). 둘 중 하나라도 어긋나면 그
+     * 요청의 적재가 통째로 실패하고 되살림이 영구 공백이 된다.
+     *
+     * **음성 대조는 위 ①** 이다(같은 **non-null** 키의 둘째 쓰기는 `AlreadyStored` 로 접힌다) —
+     * 그것이 없으면 이 단언은 「제약이 아예 없다」에서도 초록이다.
+     */
+    @Test
+    fun `요청 키 없이 적은 평가 둘은 각자 한 행이다 — NULL 은 서로 다르다`() {
+        val account = testAccount()
+        val first = reachedSnapshot(correlationId = "corr-h4-nokey-1")
+        val second = notReachedSnapshot(correlationId = "corr-h4-nokey-2")
+
+        store().store(account, null, first) shouldBe EvaluationSnapshotWrite.Stored
+        withClue("둘째 키 없는 적재가 멱등으로 접혔다 — 제약이 NULL 을 같은 값으로 봤다") {
+            store().store(account, null, second) shouldBe EvaluationSnapshotWrite.Stored
+        }
+
+        rowCount() shouldBe 2
+        withClue("공고 축 되읽기가 키 없는 행을 못 본다 — 되살림이 공백이다") {
+            store().latest(account, first.notice) shouldNotBe null
         }
     }
 

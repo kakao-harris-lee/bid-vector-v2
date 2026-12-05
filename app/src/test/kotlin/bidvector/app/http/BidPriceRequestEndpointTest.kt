@@ -201,8 +201,9 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
     @ParameterizedTest
     @ValueSource(
         strings = [
-            // **요청 키 축**(codex r3 R3) — 누락 · null · 비문자열 · 공백 · 대문자 · 비정규형.
-            """{"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            // **요청 키 축**(codex r3 R3) — null · 비문자열 · 공백 · 대문자 · 비정규형. **칸의 부재는
+            // 이 목록에 없다**(H4): 키 없는 요청은 멱등 없이 **받는다**(200). 그 자리는
+            // `BidWorksheetRestoreEndpointTest` 의 「요청 키 없이 보낸 평가」가 잰다.
             """{"requestKey":null,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
             """{"requestKey":7,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
             """{"requestKey":"   ","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",

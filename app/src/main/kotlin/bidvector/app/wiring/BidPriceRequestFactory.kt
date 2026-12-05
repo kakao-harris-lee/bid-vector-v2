@@ -179,7 +179,7 @@ class BidPriceRequestFactory(
      */
     fun recordSnapshot(
         account: AccountId,
-        requestKey: EvaluationRequestKey,
+        requestKey: EvaluationRequestKey?,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, requestKey, snapshot)
 

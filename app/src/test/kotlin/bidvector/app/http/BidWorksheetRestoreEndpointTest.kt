@@ -7,6 +7,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.BeforeEach
@@ -338,6 +339,27 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
+     * **요청 키 없이 보낸 평가는 받는다 — 멱등만 서지 않는다**(운영자 결정 2026-12-05 H4).
+     *
+     * 필수로 두면 배포 순간 열려 있던 탭의 옛 번들이 첫 평가 요청에서 400 을 받고, 그 운영자는
+     * 자기가 무엇을 잘못했는지 알 수 없다. 그래서 키 없는 요청을 **앞 판 거동으로** 받는다:
+     * 매번 평가하고 매번 적힌다. 두 응답의 상관 ID 가 **다른 것**이 「다시 평가했다」의 증인이다
+     * (행 수만 세면 「한 번 평가하고 두 번 적은 판」과 가르지 못한다).
+     */
+    @Test
+    fun `요청 키 없이 보낸 평가는 200 이고 매번 새로 적힌다`() {
+        val first = evaluate("17D-H4-NOKEY", requestKey = null)
+        val second = evaluate("17D-H4-NOKEY", requestKey = null)
+
+        withClue("키 없는 둘째 요청이 멱등으로 접혔다") { snapshots.storedCount() shouldBe 2 }
+        val firstCorrelation = requireNotNull(CORRELATION_ID.find(first)?.groupValues?.get(1))
+        val secondCorrelation = requireNotNull(CORRELATION_ID.find(second)?.groupValues?.get(1))
+        withClue("둘째 응답이 첫 결과를 되냈다 — 키가 없는데 멱등이 섰다") {
+            secondCorrelation shouldNotBe firstCorrelation
+        }
+    }
+
+    /**
      * **쓰기 **직전**에 남의 행이 도착하면 적힌 그 행으로 수렴한다**(verifier r4-F3).
      *
      * 직렬 재시도는 쓰기 **전**의 되읽기에서 갈리므로 컨트롤러의 수렴 경로를 **한 번도 지나지
@@ -399,18 +421,21 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     private fun evaluate(
         noticeNumber: String,
         extra: String = "",
-        requestKey: String = nextEvaluationRequestKey(),
+        requestKey: String? = nextEvaluationRequestKey(),
     ): String {
         notices.notice =
             bidPriceNotice(
                 id = bidPriceNoticeId(noticeNumber),
                 floorRate = publishedFloorRate("0.87745"),
             )
+        // 키가 `null` 이면 **칸 자체를 보내지 않는다** — H4 가 가르는 것은 칸의 부재이고,
+        // `"requestKey":null` 은 여전히 400 이다(`BidPriceRequestEndpointTest` 의 400 목록).
+        val keyField = requestKey?.let { """"requestKey":"$it",""" } ?: ""
         val response =
             session.post(
                 AccountScopedRoutes.BID_PRICE_REQUESTS,
                 """
-                {"requestKey":"$requestKey","noticeNumber":"$noticeNumber",
+                {$keyField"noticeNumber":"$noticeNumber",
                  "noticeRound":"000","currentActiveBids":0$extra}
                 """.trimIndent(),
             )
@@ -477,6 +502,7 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         val SUGGESTED = Regex("\"suggestedActiveBids\"\\s*:\\s*(\\d+)")
         val STATE_IN_LIST = Regex("\"state\"\\s*:\\s*\"([A-Z_]+)\"")
         val SNAPSHOT_FIELDS = Regex(",?\"snapshot(RecordState|NotRecordedReason)\":(\"[A-Z_]+\"|null)")
-        val CORRELATION_ID = Regex(",?\"correlationId\":\"[^\"]*\"")
+        // 두 쓰임을 한 정규식이 든다 — 지우기(`replace`)와 값 뽑기(`groupValues[1]`).
+        val CORRELATION_ID = Regex(",?\"correlationId\":\"([^\"]*)\"")
     }
 }

@@ -52,12 +52,13 @@ class BidPriceRequestController(
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
-        val requestKey = parseEvaluationRequestKey(body)
+        val requestKey = parseEvaluationRequestKeyOrNull(body)
         val noticeId = parseBidPriceNoticeId(body)
         val currentActiveBids = parseCurrentActiveBids(body)
         // **같은 요청은 한 번만 평가한다**(codex r3 R3). 응답만 유실된 요청을 다시 보내도 평가가
         // 돌지 않고 알림함에도 적히지 않는다 — 첫 결과를 그대로 낸다(같은 `correlationId`).
-        val stored = factory.snapshotByRequestKey(account, requestKey)
+        // **키가 없으면 그 보장이 없다**(H4) — 되읽을 이름이 없으므로 매번 평가한다.
+        val stored = requestKey?.let { factory.snapshotByRequestKey(account, it) }
         return if (stored != null) {
             ResponseEntity.ok(replayedResponseOf(stored, noticeId, currentActiveBids))
         } else {
@@ -106,7 +107,7 @@ class BidPriceRequestController(
 private fun convergedResponseOf(
     factory: BidPriceRequestFactory,
     account: AccountId,
-    requestKey: EvaluationRequestKey,
+    requestKey: EvaluationRequestKey?,
     write: EvaluationSnapshotWrite,
     noticeId: NoticeId,
     currentActiveBids: Int,
@@ -116,8 +117,11 @@ private fun convergedResponseOf(
         // 제약으로 못박았으므로 `AlreadyStored` 는 그 행의 존재를 뜻하고, 되읽기는 그 행을 찾거나
         // 예외로 난다. 앞 판은 이 자리에서 조용히 `null` 을 내보내 **지역 평가 결과**가
         // `AlreadyStored` 를 달고 나갔다 — 불변식이 깨진 것을 응답으로 덮는 꼴이다.
+        // 키 **없는** 요청은 이 자리에 올 수 없다 — 유일 제약이 `NULLS DISTINCT` 라 그 적재는
+        // 충돌하지 않고 늘 `Stored` 다(H4). 그래서 부재는 분기가 아니라 불변식이다.
+        val key = requireNotNull(requestKey) { "요청 키 없이 AlreadyStored 가 왔다" }
         val stored =
-            requireNotNull(factory.snapshotByRequestKey(account, requestKey)) {
+            requireNotNull(factory.snapshotByRequestKey(account, key)) {
                 "적재가 AlreadyStored 인데 그 요청 키의 행이 없다"
             }
         replayedResponseOf(stored, noticeId, currentActiveBids)
@@ -146,15 +150,24 @@ private fun replayedResponseOf(
 }
 
 /**
- * 요청 키 칸 — 꼴은 **소문자 정규형 UUID 하나**다([EvaluationRequestKey]). 문자열 칸의 거부 집합을
- * 먼저 지나고(누락·null·비문자열·공백·제어문자·길이), 그 뒤 꼴을 본다.
+ * 요청 키 칸 — 꼴은 **소문자 정규형 UUID 하나**다([EvaluationRequestKey]).
  *
- * **필수다.** 선택으로 두고 없을 때 서버가 지어내면 멱등이 「클라이언트가 보내 줄 때만」 서고,
- * 중복 적재 경로가 그대로 열린 채 남는다(`OPEN-17D-EVALUATION-RETRY-DUPLICATE` 가 닫히지 않는다).
- * 이 문서의 소비자는 **하나**이고(머리말) 그 소비자는 같은 산출물로 출하된다.
+ * **선택 항목이다**(운영자 결정 2026-12-05 H4). 필수로 두면 배포 순간 열려 있던 탭의 옛 번들이
+ * 첫 평가 요청에서 400 을 받는다 — 그 탭의 운영자는 자기가 무엇을 잘못했는지 알 수 없다.
+ *
+ * 그래서 **가르는 것은 「칸이 아예 없다」 하나뿐**이다(`null` 을 낸다). 칸이 **있으면** 문자열 칸의
+ * 거부 집합을 그대로 지나고(JSON `null`·비문자열·공백·제어문자·길이) 그 뒤 꼴을 본다 — 칸을 보낸
+ * 호출자는 **유효한 키를 보낸 것**이어야 한다. `null` 을 「없음」으로 접으면 꼴 검증을 비껴가는
+ * 셋째 길이 조용히 생긴다.
+ *
+ * 키가 없는 요청에는 멱등이 서지 않는다 — 매번 평가하고 매번 적힌다(H3 과 같은 중복 경로가 그
+ * 요청에는 열린 채다: `OPEN-17D-EVALUATION-RETRY-DUPLICATE` 는 **키를 보내는 요청에 대해** 닫혔다).
+ * 서버가 키를 지어내 채우지 않는다: 지어내면 그 열이 「어느 요청이 이 행을 만들었나」에 대해 아무
+ * 요청에도 없던 값을 답한다.
  */
-internal fun parseEvaluationRequestKey(body: JsonNode): EvaluationRequestKey {
+internal fun parseEvaluationRequestKeyOrNull(body: JsonNode): EvaluationRequestKey? {
     rejectBidPriceRequestIf(!body.isObject) { "요청 본문이 JSON object 가 아니다" }
+    if (body.get("requestKey") == null) return null
     val raw = body.bidPriceText("requestKey")
     return EvaluationRequestKey.ofOrNull(raw) ?: rejectBidPriceRequest { "requestKey 가 소문자 정규형 UUID 가 아니다" }
 }

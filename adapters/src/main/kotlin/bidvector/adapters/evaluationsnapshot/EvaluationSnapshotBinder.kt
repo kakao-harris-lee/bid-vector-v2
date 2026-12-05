@@ -35,7 +35,7 @@ internal class EvaluationSnapshotBinder(
 
     fun bind(
         account: AccountId,
-        requestKey: EvaluationRequestKey,
+        requestKey: EvaluationRequestKey?,
         snapshot: EvaluationSnapshot,
     ) {
         bindIdentity(account, requestKey, snapshot)
@@ -52,14 +52,15 @@ internal class EvaluationSnapshotBinder(
 
     private fun bindIdentity(
         account: AccountId,
-        requestKey: EvaluationRequestKey,
+        requestKey: EvaluationRequestKey?,
         snapshot: EvaluationSnapshot,
     ) {
         columns.long(account.value)
         columns.text(snapshot.notice.number.value)
         columns.text(snapshot.notice.round.value)
         columns.text(snapshot.correlationId.value)
-        columns.text(requestKey.value)
+        // 키 **부재는 NULL 로 적는다**(H4) — 지어낸 값을 채우지 않는다.
+        columns.nullableText(requestKey?.value)
         columns.instant(snapshot.evaluatedAt)
         columns.text(snapshot.noticeStatus.name)
         columns.long(snapshot.noticeRevisionNumber)

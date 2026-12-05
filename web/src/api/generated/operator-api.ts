@@ -1258,8 +1258,12 @@ export interface components {
             unjudgedAxes: ("QUAL_08_REGION" | "QUAL_10_PERFORMANCE" | "QUAL_11_CONSTRUCTION_CAPACITY")[];
         };
         BidPriceRequestBody: {
-            /** @description **논리적 요청 하나의 이름** — 호출자가 만든다(소문자 정규형 UUID). 같은 키의 둘째 요청은 평가를 다시 돌리지 않고 **첫 요청의 결과**를 그대로 낸다(같은 `correlationId`) — 응답만 유실된 요청을 다시 보내도 평가 행과 알림함 항목이 두 번 적히지 않는다. 재시도는 **같은 키**로, 새 평가는 **새 키**로 보낸다. 같은 키로 다른 `noticeNumber`·`noticeRound`·`currentActiveBids` 를 보내면 400 이다(재시도가 아니라 키 재사용이고, 그 요청에 다른 공고의 판정을 답으로 주지 않는다). 대문자·축약 꼴은 정규화하지 않고 400 이다 — 접으면 같은 요청이 두 이름을 갖는다. */
-            requestKey: string;
+            /**
+             * @description **논리적 요청 하나의 이름** — 호출자가 만든다(소문자 정규형 UUID). 같은 키의 둘째 요청은 평가를 다시 돌리지 않고 **첫 요청의 결과**를 그대로 낸다(같은 `correlationId`) — 응답만 유실된 요청을 다시 보내도 평가 행과 알림함 항목이 두 번 적히지 않는다. 재시도는 **같은 키**로, 새 평가는 **새 키**로 보낸다. 같은 키로 다른 `noticeNumber`·`noticeRound`·`currentActiveBids` 를 보내면 400 이다(재시도가 아니라 키 재사용이고, 그 요청에 다른 공고의 판정을 답으로 주지 않는다). 대문자·축약 꼴은 정규화하지 않고 400 이다 — 접으면 같은 요청이 두 이름을 갖는다.
+             *
+             *     **선택 항목이다.** 칸을 **아예 보내지 않으면** 서버는 그 요청에 멱등을 세우지 않고 매번 평가한다(평가 행과 알림함 항목이 요청마다 하나씩 늘어난다). 서버가 키를 지어내 채우지 않는다. 칸을 **보내면** 유효한 키여야 한다 — `null`·비문자열·꼴 불일치는 400 이다(그래야 꼴 검증을 비껴가는 셋째 길이 생기지 않는다). 새 소비자는 키를 보낸다.
+             */
+            requestKey?: string;
             /** @description 공고번호. 정규화(trim · ASCII 대문자화 · 내부 공백을 `-` 로 합침)는 서버가 한다. 공백만·제어 문자·길이 상한 초과는 400 이다. */
             noticeNumber: string;
             /** @description 차수 — 제로패딩 3자리 숫자(KONEPS `bidNtceOrd`). 그 밖은 400 이다. */
@@ -2036,7 +2040,7 @@ export interface operations {
                     "application/json": components["schemas"]["BidPriceRequestResponse"];
                 };
             };
-            /** @description 요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `requestKey`·`noticeNumber`· `noticeRound` 의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, `requestKey` 가 소문자 정규형 UUID 가 아님, 같은 `requestKey` 로 **다른 인자**(공고 키·선언 건수)를 보냄, `noticeRound` 가 제로패딩 3자리 숫자가 아님, `currentActiveBids` 가 0 이상의 JSON 정수(Int 범위)가 아님(문자열·소수의 조용한 강제 변환 없음). 어느 입력이 틀렸는지는 싣지 않는다. code: INVALID_REQUEST */
+            /** @description 요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `noticeNumber`·`noticeRound` 의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, **보낸** `requestKey` 의 null·비문자열·공백·제어 문자·길이 상한 초과(칸 자체의 부재는 400 이 아니다 — 멱등 없이 받는다), `requestKey` 가 소문자 정규형 UUID 가 아님, 같은 `requestKey` 로 **다른 인자**(공고 키·선언 건수)를 보냄, `noticeRound` 가 제로패딩 3자리 숫자가 아님, `currentActiveBids` 가 0 이상의 JSON 정수(Int 범위)가 아님(문자열·소수의 조용한 강제 변환 없음). 어느 입력이 틀렸는지는 싣지 않는다. code: INVALID_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;

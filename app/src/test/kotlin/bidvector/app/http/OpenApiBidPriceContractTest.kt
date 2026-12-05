@@ -181,10 +181,11 @@ class OpenApiBidPriceContractTest : HttpIntegrationTestBase() {
     fun `요청 스키마의 속성과 필수 집합이 구현과 같다`() {
         spec.propertyKeys("BidPriceRequestBody") shouldBe
             setOf("requestKey", "noticeNumber", "noticeRound", "currentActiveBids")
-        // `requestKey` 는 **필수**다(codex r3 R3) — 선택으로 두고 없을 때 서버가 지어내면 멱등이
-        // 「보내 줄 때만」 서고 중복 적재 경로가 그대로 열린 채 남는다.
+        // `requestKey` 는 **선택**이다(운영자 결정 2026-12-05 H4) — 필수로 두면 배포 순간 열려 있던
+        // 탭의 옛 번들이 첫 평가 요청에서 400 을 받는다. 키 없는 요청에는 멱등이 서지 않고, 서버가
+        // 키를 지어내지도 않는다(그 거동은 HTTP test 가 잰다).
         spec.requiredKeys("BidPriceRequestBody") shouldBe
-            setOf("requestKey", "noticeNumber", "noticeRound", "currentActiveBids")
+            setOf("noticeNumber", "noticeRound", "currentActiveBids")
     }
 
     /**

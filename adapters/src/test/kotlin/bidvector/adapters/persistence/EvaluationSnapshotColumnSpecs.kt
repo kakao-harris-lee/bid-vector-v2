@@ -21,7 +21,9 @@ internal val evaluationSnapshotColumns: List<ColumnSpec> =
         ColumnSpec("evaluation_snapshot", "correlation_id", "text", false),
         // 요청 키 — **요청자가 만드는 이름**이다(codex r3 R3). `correlation_id` 와 나란히 서지만
         // 축이 다르다: 상관 ID 는 서버가 요청마다 새로 짓고, 이 칸은 같은 논리 요청에서 같다.
-        ColumnSpec("evaluation_snapshot", "request_key", "text", false),
+        // `request_key` 만 **nullable** 이다 — 「요청자가 키를 보내지 않았다」(H4). 유일 제약이
+        // 기본 `NULLS DISTINCT` 라 그 행들은 서로 충돌하지 않는다.
+        ColumnSpec("evaluation_snapshot", "request_key", "text", true),
         ColumnSpec("evaluation_snapshot", "evaluated_at", "timestamp with time zone", false),
         ColumnSpec("evaluation_snapshot", "notice_status", "text", false),
         ColumnSpec("evaluation_snapshot", "notice_revision_number", "bigint", false),

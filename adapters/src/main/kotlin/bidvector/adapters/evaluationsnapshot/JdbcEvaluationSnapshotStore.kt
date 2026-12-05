@@ -30,7 +30,7 @@ class JdbcEvaluationSnapshotStore(
 
     override fun store(
         account: AccountId,
-        requestKey: EvaluationRequestKey,
+        requestKey: EvaluationRequestKey?,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite =
         try {

@@ -249,9 +249,10 @@ paths:
                 $ref: "#/components/schemas/BidPriceRequestResponse"
         "400":
           description: >-
-            요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `requestKey`·`noticeNumber`·
-            `noticeRound` 의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, `requestKey` 가
-            소문자 정규형 UUID 가 아님, 같은 `requestKey` 로 **다른 인자**(공고 키·선언 건수)를
+            요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `noticeNumber`·`noticeRound`
+            의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, **보낸** `requestKey` 의
+            null·비문자열·공백·제어 문자·길이 상한 초과(칸 자체의 부재는 400 이 아니다 — 멱등
+            없이 받는다), `requestKey` 가 소문자 정규형 UUID 가 아님, 같은 `requestKey` 로 **다른 인자**(공고 키·선언 건수)를
             보냄, `noticeRound`
             가 제로패딩 3자리 숫자가 아님, `currentActiveBids` 가 0 이상의 JSON 정수(Int 범위)가
             아님(문자열·소수의 조용한 강제 변환 없음). 어느 입력이 틀렸는지는 싣지 않는다.
@@ -3786,7 +3787,6 @@ components:
     BidPriceRequestBody:
       type: object
       required:
-        - requestKey
         - noticeNumber
         - noticeRound
         - currentActiveBids
@@ -3803,6 +3803,12 @@ components:
             `noticeNumber`·`noticeRound`·`currentActiveBids` 를 보내면 400 이다(재시도가 아니라
             키 재사용이고, 그 요청에 다른 공고의 판정을 답으로 주지 않는다). 대문자·축약 꼴은
             정규화하지 않고 400 이다 — 접으면 같은 요청이 두 이름을 갖는다.
+
+
+            **선택 항목이다.** 칸을 **아예 보내지 않으면** 서버는 그 요청에 멱등을 세우지 않고
+            매번 평가한다(평가 행과 알림함 항목이 요청마다 하나씩 늘어난다). 서버가 키를 지어내
+            채우지 않는다. 칸을 **보내면** 유효한 키여야 한다 — `null`·비문자열·꼴 불일치는 400
+            이다(그래야 꼴 검증을 비껴가는 셋째 길이 생기지 않는다). 새 소비자는 키를 보낸다.
         noticeNumber:
           type: string
           maxLength: 200

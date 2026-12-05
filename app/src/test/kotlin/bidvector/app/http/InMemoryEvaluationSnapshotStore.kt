@@ -22,7 +22,7 @@ import bidvector.workflow.event.CorrelationId
 class InMemoryEvaluationSnapshotStore(
     private val failing: Boolean = false,
 ) : EvaluationSnapshotStorePort {
-    private val rows = mutableListOf<Triple<AccountId, EvaluationRequestKey, EvaluationSnapshot>>()
+    private val rows = mutableListOf<Triple<AccountId, EvaluationRequestKey?, EvaluationSnapshot>>()
     private var raceCorrelationId: CorrelationId? = null
 
     /**
@@ -40,12 +40,15 @@ class InMemoryEvaluationSnapshotStore(
 
     override fun store(
         account: AccountId,
-        requestKey: EvaluationRequestKey,
+        requestKey: EvaluationRequestKey?,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite {
         // 멱등 키는 **(계정, 요청 키)** 다 — 전역이 아니다(계약 R-2 의 사유 그대로: 전역이면 한
         // 계정이 남의 키를 선점해 그 계정의 적재를 막는 통로가 된다).
-        val duplicate = rows.any { it.first == account && it.second == requestKey }
+        // **키가 없으면 중복이 아니다**(H4) — 실 DB 의 유일 제약은 PostgreSQL 기본 `NULLS DISTINCT`
+        // 라 NULL 여럿을 서로 다른 행으로 본다. 이중체가 `null == null` 로 접으면 그 요청의 둘째
+        // 적재가 여기서만 `AlreadyStored` 가 되어, HTTP 층 test 가 실 DB 와 반대를 잰다.
+        val duplicate = requestKey != null && rows.any { it.first == account && it.second == requestKey }
         val arriving = raceCorrelationId
         return when {
             failing -> {
