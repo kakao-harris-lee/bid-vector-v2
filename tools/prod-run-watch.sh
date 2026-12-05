@@ -390,12 +390,14 @@ for unit in $ALL_UNITS; do
       case "$exit_ts" in '' | *[!0-9]*) exit_ts="" ;; esac
       case "$start_ts" in '' | *[!0-9]*) start_ts="" ;; esac
 
-      # **장부를 먼저 갱신한다** — 「일을 한」 결말(`0`)로 끝난 run 의 마침 시각이 앞의 값보다
-      # 새로우면 그것이 마지막 성공이다. 단조다(뒤로 가지 않는다). 미룸(`SuccessExitStatus` 가 뺀
-      # 코드)은 **성공이 아니다** — 그 구별이 「미룸 사흘」을 미실행으로 세우는 자리다.
+      # **장부를 먼저 갱신한다** — 재는 것은 「일을 했는가」가 아니라 **「타이머가 떠서 run 이
+      # 끝났는가」**(liveness)다. 그 집합은 깔린 문면에서 유도한다(`_liveness_codes`) — 미룸만 빼므로
+      # 설계된 무작업(`2`)은 장부를 전진시키고 미룸(`4`·relay 의 `5`)은 전진시키지 않는다. 단조다
+      # (뒤로 가지 않는다). systemd 가 실패로 보는 코드는 §9.5 의 `OnFailure` 가 이미 운다.
       last_success="$(_prev_of "$PREV_SUCCESS" "$unit")"
       case "$last_success" in '' | '-' | *[!0-9]*) last_success="" ;; esac
-      if [ -n "$exit_ts" ] && [ "${exit_status:-x}" = 0 ]; then
+      live_codes="$(_liveness_codes "$unit")"
+      if [ -n "$exit_ts" ] && _in_code_set "${exit_status:-x}" "$live_codes"; then
         if [ -z "$last_success" ] || [ "$exit_ts" -gt "$last_success" ]; then last_success="$exit_ts"; fi
       fi
 

@@ -6588,11 +6588,13 @@ _rw_hold() { # <잠금 파일> — 획득을 **표식 파일로 확인**한다(�
   [ -e "$T/rw-held" ]
 }
 _rw_unhold() { rm -f "$T/rw-held"; wait "$RW_HOLDER" 2>/dev/null || true; RW_HOLDER=""; }
-_rw_seed_state() { # <수집 상태> <백업 상태> [수집 공백] — 전이 계수를 한 갈래로 좁힌다
+# `SuccessExitStatus` 를 표에 더한다 — **liveness 집합의 입력**이다(없으면 빈 줄이고 집합은 {0} 이다).
+_rw_ses() { printf '%s.service|SuccessExitStatus|%s\n' "$1" "$2" >> "$RW_TABLE"; }
+_rw_seed_state() { # <수집 상태> <백업 상태> [수집 공백] [수집 마지막성공] — 전이 계수를 한 갈래로 좁힌다
   {
     printf '# bidvector run-watch state v1\n'
     printf 'watchedAt %s\n' "$rw_now"
-    printf 'branch bidvector-collection %s %s %s\n' "$1" "$rw_now" "${3:--}"
+    printf 'branch bidvector-collection %s %s %s\n' "$1" "${4:-$rw_now}" "${3:--}"
     printf 'branch bidvector-backup %s %s -\n' "$2" "$rw_now"
     printf 'branch bidvector-notification-sweep UNKNOWN - -\n'
     printf 'branch bidvector-run-watch OK %s -\n' "$rw_now"
@@ -6795,6 +6797,38 @@ if _rw_hold "$GUARD_LOCK_DIR/prod.run-watch.excl.lock"; then
 else
   _bad "배제 잠금 양성 대조를 세우지 못했다 — 홀더가 잠금을 잡지 못했다(그 단언이 공허하다)"
   _rw_unhold
+fi
+
+# ── liveness 집합 — 「일을 했는가」가 아니라 **「돌았는가」**를 센다(cr r1 B-1) ───
+# `SuccessExitStatus` 는 실패에서 **빼는** 목록이 아니라 성공에 **더하는** 목록이고, 그 안에는 설계된
+# 무작업(개찰 수집·개찰 승격·낙찰 수집의 `2` = INCOMPLETE — runbook 이 「매일의 정상 결말」로 적는다)
+# 과 **미룸**이 섞여 있다. `0` 만 세면 그 갈래 셋이 **건강할 때** STALE 로 울고, 영구히 우는 경보는
+# 꺼진다. 그래서 장부는 ({0} ∪ SuccessExitStatus) − 미룸 으로 전진한다.
+_rw_table "$rw_now" 2 inactive
+_rw_ses bidvector-collection "2 4"
+_rw_seed_state OK OK - "$rw_old"
+_rw_run_fresh
+_expect_text 'bidvector-collection OK' "설계된 무작업(2)으로 끝난 run 도 **돌았다** — 성공 집합에 든 그 코드가 장부를 전진시킨다(앞 성공이 문턱보다 오래됐어도 OK 다)"
+_rw_expect_sends 0 "그 갈래는 건강하므로 **한 통도 가지 않는다**(거짓 미실행 경보가 서지 않는다)"
+# **음성 대조** — 같은 fixture 에서 미룸 코드면 여전히 운다. 없으면 위 둘은 「무엇이든 조용하다」의 산출이다.
+_rw_table "$rw_now" 4 inactive
+_rw_ses bidvector-collection "2 4"
+_rw_seed_state OK OK - "$rw_old"
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE' "미룸(4)은 장부를 전진시키지 않는다 — 「미룸이 사흘 이어짐」 탐지가 그대로 선다(음성 대조)"
+_rw_table "$rw_now" 5 inactive
+_rw_ses bidvector-collection "4 5"
+_rw_seed_state OK OK - "$rw_old"
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE' "relay 의 5(러너 LEASE_BUSY)도 미룸이라 전진하지 않는다 — 다른 갈래의 5(ALREADY_RUNNING)는 애초에 성공 집합 밖이라 전역으로 빼도 per-unit 과 같다"
+# 미룸 코드의 정본은 **이 파일 밖**이다 — 한쪽만 움직이면 건강한 무작업이 거짓 STALE 이 되거나 미룸이
+# 성공으로 센다. `4` 는 공유 잠금 술어의 경합 코드이고 `5` 는 relay 러너의 LEASE_BUSY(§13.2 표)다.
+if command grep -qE '_PROD_LOCK_EXIT=4' "$REPO_ROOT/tools/prod-env.sh" \
+  && command grep -qE '^DEFER_EXIT_CODES="4 5"$' "$rw_src" \
+  && command grep -qE 'SuccessExitStatus=4 5' "$RB"; then
+  _ok "미룸 코드의 정본이 셋 다 제자리다(공유 술어의 경합 코드 · 감시의 집합 · relay drop-in) — 감시가 그 둘을 같은 집합으로 든다"
+else
+  _bad "미룸 코드와 그 정본이 어긋났다 — 공유 술어의 경합 코드 · 감시의 집합 · relay 의 drop-in 가운데 하나만 움직였다"
 fi
 
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
