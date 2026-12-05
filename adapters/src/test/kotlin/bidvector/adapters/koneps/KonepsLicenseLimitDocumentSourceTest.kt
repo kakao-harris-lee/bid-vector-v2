@@ -1,5 +1,6 @@
 package bidvector.adapters.koneps
 
+import bidvector.procurement.CollectionDropReason
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
@@ -101,13 +102,50 @@ class KonepsLicenseLimitDocumentSourceTest {
         }
     }
 
+    /**
+     * **데이터 없음도 총수를 말한다**(수정 라운드 3 · Codex r2 high 의 짝). 요건 완결 술어가 「원천이
+     * 말한 총수 == 받은 수」를 요구하므로, 문서화된 `03` 이 총수를 **남기지 않으면** 그 공고가 매 run
+     * 재조회 대상이 된다. 어댑터가 그 자리에서 `0` 을 적는다는 사실을 여기서 잠근다.
+     */
     @Test
-    fun `resultCode 03 은 데이터 없음이다`() {
+    fun `resultCode 03 은 데이터 없음이다 — 총수 0 을 남긴다`() {
         MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, KonepsEnvelopeFixtures.NO_DATA))).use { server ->
             val batch = newSource(server).fetchQualificationText(fetchEvidence())
 
             batch.items.shouldBeEmpty()
+            batch.accounting.sourceTotal shouldBe 0
             batch.accounting.truncated shouldBe false
+        }
+    }
+
+    /**
+     * **차수 칸이 없는 행은 collection 경계에서 떨어진다**(수정 라운드 3 · Codex r2 high). 요청↔응답
+     * 대조가 「차수는 있을 때만 잰다」고 적혀 있어도 그 비교는 **이 꼴에 닿지 않는다** — 공고번호·차수
+     * 둘 중 하나라도 비면 `mapRawItem` 이 COL-01 로 먼저 떨어뜨리고, 잃은 행이 있는 배치는 요건
+     * 결말에서 **수집 실패**다(「항목이 전부 탈락한 배치는 요건 없음이 아니다」가 그 둘째 걸음을 든다).
+     *
+     * 그래서 운영 사전 확인(runbook §19.2)은 차수 부재를 **계수가 아니라 중단 조건**으로 둔다. 적히면
+     * 그 공고는 실패 헤더로 남아 다음 run 의 후보에서도 빠진다.
+     */
+    @Test
+    fun `차수 칸이 없는 행은 떨어진다 — 그 응답은 적을 것이 없다`() {
+        val rows =
+            listOf(
+                mapOf(
+                    "bidNtceNo" to NOTICE_ID.number.value,
+                    "lmtGrpNo" to "1",
+                    "lmtSno" to "000001",
+                    "lcnsLmtNm" to "토목공사업",
+                ),
+            )
+        val body = KonepsEnvelopeFixtures.success(rows, totalCount = 1, pageNo = 1, numOfRows = 100)
+        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+            val batch = newSource(server).fetchQualificationText(fetchEvidence())
+
+            batch.items.shouldBeEmpty()
+            batch.accounting.dropped shouldBe 1
+            batch.accounting.dropReasons shouldBe
+                mapOf(CollectionDropReason.CollectionMissingNoticeNumber to 1)
         }
     }
 
