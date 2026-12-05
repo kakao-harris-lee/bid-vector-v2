@@ -92,8 +92,22 @@ CASE_RC=""
 # 마지막 `pulse-check:` 줄의 표지. 줄이 없으면 빈 문자열이고 그때 등식이 붉는다 — 그 상태가
 # 바로 「스크립트가 아니라 jq 가 죽었다」다(verifier r1 L1).
 _case_tag() { command grep -oE 'pulse-check: \[[A-Z_0-9]+\]' "$WORK/out" | tail -1 | tr -d 'a-z-: []'; }
+# 경우 하나의 **판정**. 서버가 필요한 경우(`_case`)와 아닌 경우(`_config_case`)가 같은 꼴을 쓴다 —
+# 베껴 두면 한쪽만 고쳐지는 날이 오고(쌍 등식이 한 자리에서만 서는 상태), 중복 래칫이 그 사본을
+# 먼저 잡는다(실측: 셸 중복 5 → 6).
+_verdict() {
+  local name="$1" expect="$2" expect_tag="$3" rc="$4" tag
+  RAN=$((RAN + 1))
+  tag="$(_case_tag)"
+  if [ "$rc" = "$expect" ] && [ "$tag" = "$expect_tag" ]; then
+    echo "  ok  ${name} → ${rc} [${tag}]"
+  else
+    _fail "${name} — 기대 ${expect}[${expect_tag}] · 실제 ${rc}[${tag}]: $(tail -1 "$WORK/out")"
+  fi
+}
+
 _case() {
-  local name="$1" expect="$2" expect_tag="$3" fixture="$4" script="${5:-$SCRIPT}" port rc tag
+  local name="$1" expect="$2" expect_tag="$3" fixture="$4" script="${5:-$SCRIPT}" port rc
   printf '%s' "$fixture" > "$WORK/fixture.json"
   # **포트 파일을 먼저 비운다**(code review LOW-4). 비우지 않으면 배경 자식의 절단보다 부모의 첫
   # `cat` 이 앞설 수 있고, 그때 읽히는 것은 **앞 경우의 포트**다 — 그 서버는 이미 죽었으므로
@@ -119,13 +133,7 @@ _case() {
   SERVER_PID=""
 
   CASE_RC="$rc"
-  RAN=$((RAN + 1))
-  tag="$(_case_tag)"
-  if [ "$rc" = "$expect" ] && [ "$tag" = "$expect_tag" ]; then
-    echo "  ok  ${name} → ${rc} [${tag}]"
-  else
-    _fail "${name} — 기대 ${expect}[${expect_tag}] · 실제 ${rc}[${tag}]: $(tail -1 "$WORK/out")"
-  fi
+  _verdict "$name" "$expect" "$expect_tag" "$rc"
 }
 
 _body() { printf '{"branches":%s}' "$1"; }
@@ -211,19 +219,13 @@ echo "== 설정 축 — 연결 실패 · 평문 · 변수 부재"
 # 두면 인자 검사와 변수 부재가 같은 값이 되고, 그 둘은 처방이 다르다(운영자가 고치는 자리가 다르다).
 dead_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
 _config_case() {
-  local name="$1" expect="$2" expect_tag="$3" rc tag
+  local name="$1" expect="$2" expect_tag="$3" rc
   shift 3
   set +e
   "$SCRIPT" "$@" >"$WORK/out" 2>&1
   rc=$?
   set -e
-  RAN=$((RAN + 1))
-  tag="$(_case_tag)"
-  if [ "$rc" = "$expect" ] && [ "$tag" = "$expect_tag" ]; then
-    echo "  ok  ${name} → ${rc} [${tag}]"
-  else
-    _fail "${name} — 기대 ${expect}[${expect_tag}] · 실제 ${rc}[${tag}]: $(tail -1 "$WORK/out")"
-  fi
+  _verdict "$name" "$expect" "$expect_tag" "$rc"
 }
 _config_case "연결 실패" 4 UNREACHABLE --origin "https://127.0.0.1:${dead_port}"
 _config_case "평문 origin" 3 ORIGIN_NOT_HTTPS --origin "http://localhost:1"

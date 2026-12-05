@@ -21,6 +21,7 @@ in_scope:
   - config/quality/public-freshness-branches.txt # 신설 — 밖 감시가 읽는 필수 갈래 등재본
   - tools/pulse-workflow-contract.py             # 신설 — 워크플로 구조 판정(파서 부재는 exit 2)
   - tools/prod-guards-check.sh                   # runbook §9.7 종료 코드 표 등식(§9.6 블록 바로 뒤)
+  - config/quality/duplication-ratchet.toml      # 셸 축 유지 · app 한도 하향(132 → 131)
   - tools/prod-env.sh           # 해석된 compose 의 env 키 등식 + 공개 켜기 리터럴 값 단언
   - docker/compose.prod.yaml    # 공개 켜기 리터럴(지금은 "false")
   - docker/compose.local-tls.yaml # 스모크 프로필만 켠다
@@ -277,6 +278,14 @@ rollback: reports/evidence/m17/17m/rollback.md
 - **신설 파일 둘**: `config/quality/public-freshness-branches.txt`(셸이 읽는 갈래 등재본) ·
   `tools/pulse-workflow-permissions.py`(YAML 블록 전수 추출). 앞은 `app/build.gradle.kts` 의
   `contractInput` 으로 test 입력이 됐다 — 선언하지 않으면 등식 test 가 UP-TO-DATE 로 건너뛴다.
+
+**갱신 6 (전건 뒤 · 2026-12-06).** `config/quality/duplication-ratchet.toml` 을 더했다. 사유:
+가드의 (코드, 표지) 판정 꼬리를 `_case` 와 `_config_case` **두 자리에 베껴** 둬서 셸 중복 래칫이
+5 → 6 으로 붉었다(`python3 tools/duplication-ratchet.py` — Gradle `qualityBaseline` 과 **다른 축**
+이고, 값싼 묶음에 그 명령이 없어 전건에서야 드러났다). 짝의 **양쪽을 공유 자리**(`_verdict`)로
+옮겨 5 로 되돌렸고, 같은 파일의 `app` 한도는 래칫이 알려 준 대로 **132 → 131** 로 내렸다(17M 이
+전수 꼴을 `UnauthenticatedCensus` 한 자리로 모아 하나가 줄었다 — 내리지 않으면 그 한 칸이 다음
+사본의 자리로 남는다). 한도를 **올린 자리는 없다**.
 
 **갱신 5 (판정 셋 합류 라운드 · 2026-12-05).** 자리를 **둘** 더하고 **하나**를 지웠다.
 
