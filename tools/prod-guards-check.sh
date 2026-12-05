@@ -6508,6 +6508,8 @@ RW_UNCUT_MAX=$(( RW_GAP_WEEKLY + RW_WEEKLY_OFFSET - RW_GAP_UNIT * 3 ))
 # 문턱 둘째 열 — 가드가 **같은 재료로 따로 조립**한다. 스크립트가 찍는 수와 이것이 같아야 한다.
 RW_THRESHOLD_WANT=$(( RW_GAP_UNIT * 2 + RW_TSS_MIN + RW_GAP_SELF ))
 RW_THRESHOLD_NO_TSS=$(( RW_GAP_UNIT * 2 + RW_GAP_SELF ))
+# 감시 타이머의 발화 간격을 못 얻는 판 — 그 항이 **0** 이어야 한다(fail-closed · 문턱이 좁아진다).
+RW_THRESHOLD_NO_SELF=$(( RW_GAP_UNIT * 2 + RW_TSS_MIN ))
 # 평상 등재 목록 — 이름을 **한 자리**에만 둔다(두 자리에 적으면 갈래를 더하는 날 한쪽만 바뀐다).
 _rw_list_baseline() {
   printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
@@ -6899,6 +6901,18 @@ ${_rw_log_prefix}freshness-report OPENING_RESULT_LIST coveredThrough=2026-11-20 
 ${_rw_log_prefix}freshness-report-complete branches=2" _rw_run
 _expect_text 'bidvector-collection UNKNOWN .*성공 수집이 아직 없다' "한 번도 받지 않은 갈래는 **UNKNOWN 으로 운다**(축 A 가 초록이어도 자료가 0 이면 조용할 수 없다)"
 _rw_expect_sends 1 "그 전이로 한 통 간다"
+
+# ── 감시 간격을 못 얻으면 그 항은 0 이다(verifier M-2 ⓑ) ────────────────────
+# 문턱의 셋째 항은 **감시 지연**이고, 감시 타이머의 간격을 못 얻으면 **0**(fail-closed — 문턱이
+# 좁아진다)이다. 큰 수로 바꾼 변이가 앞 판에서 살아남았다 — 그 판에서는 문턱이 부풀어 **전 갈래가
+# 침묵**한다. 값이 만드는 거동(문턱 수와 감시 자기 갈래의 판정) 둘로 잠근다.
+rw_keep="$(cat "$RW_TABLE")"
+printf '%s\n' "$rw_keep" | command grep -v 'bidvector-run-watch.timer|OnCalendar' > "$RW_TABLE"
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_NO_SELF}분" "감시 간격을 못 얻으면 셋째 항이 0 이다(${RW_THRESHOLD_NO_SELF}분 = 2 × ${RW_GAP_UNIT} + ${RW_TSS_MIN}) — 큰 수로 부풀면 전 갈래가 침묵한다"
+_expect_text 'bidvector-run-watch UNKNOWN .*발화 간격을 재지 못했다' "그 사실은 감시 자기 갈래가 UNKNOWN 으로 따로 말한다(문턱만 좁히고 침묵하지 않는다)"
+printf '%s\n' "$rw_keep" > "$RW_TABLE"
 
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
