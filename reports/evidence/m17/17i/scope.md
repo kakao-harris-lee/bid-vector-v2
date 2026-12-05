@@ -666,6 +666,16 @@ compose 를 해석하는 구간을 `_prod_resolved_project` 로 뽑아 **그 구
 본다(이 조각을 source 하는 운영 스크립트 전부가 함께 얻는 거동 — 두 열 표로 실측). ③ 백틱 스캐너의
 **모집단 열거**에 신설 스크립트를 넣었다(열거는 새 파일을 안 본다 — 파일 수 등식이 그 사실을 든다).
 
+**acceptance 라운드가 만진 파일을 in_scope 와 또 대조했다**(전건이 중복 래칫·크기 게이트를 붉혀
+짝의 양쪽을 옮긴 뒤다 — 수정 라운드가 만드는 새 파일은 반복되는 사각이다). 만든 파일은 **하나**
+(`app/src/test/kotlin/bidvector/app/wiring/CollectionLedgerTestMoments.kt` — 원장의 시각·성공 줄
+helper 두 벌의 공유 자리)이고 `app/src/test/kotlin/bidvector/app/` 접두가 덮는다. test **class** 가
+아니므로 `gate-tests.properties` 등재 대상이 아니다(같은 패키지의 지원 파일 셋과 같은 꼴 —
+`:app:gateRegistrationGate` 초록이 그 사실을 든다). 고친 기존 파일 넷은 전부 in_scope 안이고, 그 중
+**둘은 형제 갈래의 것**이다 — 짝의 다른 쪽이기 때문이다(개찰 결과 어댑터 test · 수집 원장 표면
+test). 공유 fixture 한 자리(`adapters/.../koneps/KonepsEnvelopeFixtures.kt`)에 helper 하나를 더했다.
+**중복 한도는 내렸다**(app 130 유지 · adapters 152 → **151**) — 올린 자리는 없다.
+
 **신설 OPEN 하나.** `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` — verifier 가 자리값 env 로 실측한
 사실(해석된 compose JSON 은 자격 값을 **담는다**)을 받아 제한 21 의 문면을 고치고 남은 자리를 등재했다.
 **싸게 닫히지 않는다**: 호출부마다 JSON 에서 꺼내는 값이 달라 한 가림 함수로 합쳐지지 않고(값을 돌려주는
