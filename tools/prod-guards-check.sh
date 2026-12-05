@@ -6888,6 +6888,18 @@ else
   _bad "미래 값이 장부에 남았다 — 시계가 그 시각을 지날 때까지 그 갈래가 침묵한다: $(command grep -F 'branch bidvector-collection' "$RW_STATE_FILE" | head -n1)"
 fi
 
+# ── 한 번도 받지 않은 갈래는 조용할 수 없다(verifier M-2 ⓐ) ─────────────────
+# `NEVER_COLLECTED` 는 「성공 수집이 아직 없다」다. 그 가지의 `verdict=UNKNOWN` 을 지운 변이가 앞
+# 판의 가드에서 **살아남았다** — 축 A 가 초록이면 자료가 0 인 갈래가 조용해지는 자리다.
+_rw_table "$rw_now" 0 inactive
+_rw_seed_state OK OK
+SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" \
+  SHIM_RUN_STDOUT="${_rw_log_prefix}freshness-report NOTICE_LIST coveredThrough=none verdict=NEVER_COLLECTED notJudged=none
+${_rw_log_prefix}freshness-report OPENING_RESULT_LIST coveredThrough=2026-11-20 verdict=NOT_JUDGED notJudged=MATURITY_CAMPAIGN
+${_rw_log_prefix}freshness-report-complete branches=2" _rw_run
+_expect_text 'bidvector-collection UNKNOWN .*성공 수집이 아직 없다' "한 번도 받지 않은 갈래는 **UNKNOWN 으로 운다**(축 A 가 초록이어도 자료가 0 이면 조용할 수 없다)"
+_rw_expect_sends 1 "그 전이로 한 통 간다"
+
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
