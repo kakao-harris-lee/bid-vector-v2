@@ -4011,13 +4011,36 @@ sudo systemctl disable --now bidvector-sample-gauge.timer
 
 **후보는 마감 창 안의 공고 전부다 — 전략으로 좁힌 집합이 아니다.** 질의에 들어가는 조건은 마감
 구간 하나뿐이고(낱말·기관·금액 축은 비어 있다, `RequirementCollectionRunTest` 가 단언한다), 그래서
-하루 몫은 **마감이 가까운 쪽부터** 쓰인다. 수의 사실 셋을 그대로 적는다 — 열린 공고 **≈5,346**
-(17B 가 좁히기 **전**에 센 수, 2026-12-02) · 전략 사전 필터를 통과한 수 **568** · 일 신규
-**≈1,422**(17F census 외삽). 하루 300 이면 ⓐ 밀린 몫은 두 날이 아니라 **약 18 일**이고 ⓑ 일 신규가
-하루 몫보다 많아 **창 전체가 채워지는 상태는 오지 않는다**. 이 갈래가 주는 것은 **마감 우선의 부분
-적재**이고, 판정 경로가 실제로 읽는 집합(전략 통과 ≈10.6%)에 얼마나 겹치는지는 첫 실 run 의
-`candidates` 대 `fetched` 계수가 처음 재는 수다. 후보를 전략 통과 집합으로 좁히는 일 —
-그래야 하루 몫이 **읽히는 공고**에 쓰인다 — 은 `OPEN-17I-CANDIDATE-NARROWING` 이 받는다.
+하루 몫은 **마감이 가까운 쪽부터** 쓰인다.
+
+**이 갈래의 모집단은 아직 센 적이 없다**(수정 라운드 3 · Codex r2 medium — 앞 판은 다른 질의의 수를
+이 갈래의 수처럼 적었다). 가진 수들은 **17B census 의 것**이고 조건이 다르다: 그쪽은 상태
+`Open`·`Renoticed` 와 마감 **하한**으로 셌고, 이 갈래의 질의는 **상태 조건이 없고** 마감 **상한
+30일**을 둔다. 그래서 그 수들은 **참고치**로만 적는다 — 열린 공고 ≈5,346 · 전략 사전 필터 통과 568 ·
+일 신규 ≈1,422(17F census 외삽), 전부 2026-12-02 의 **다른 질의**다.
+
+그 참고치에서 읽을 수 있는 것은 **차수**뿐이다: 하루 몫 300 은 수천 규모의 모집단을 한 run 에 담지
+못하고(그래서 **마감 우선의 부분 적재**다), 일 신규가 하루 몫보다 많으면 창 전체가 채워지는 상태는
+오지 않는다. **며칠이 걸리는가는 미측정이다** — 이 갈래의 조건으로 센 모집단이 없으면 그 나눗셈에
+넣을 수가 없다. 전략 통과 집합과의 **겹침도 미측정**이다: `candidates`·`fetched` 두 계수에는 전략
+통과 여부가 없어 둘이 같아도 교집합은 0 부터 전건까지 가능하다.
+
+**첫 실 run 전에 이 갈래의 조건으로 센다**(§14.5 ④ 의 통로 — 읽기 전용):
+
+```bash
+if [ -n "$P" ] && [ "$P" != null ] \
+   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
+   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
+docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At <<'SQL'
+-- 이 갈래의 조건 그대로: 상태 조건 없음 · 마감 상한 30일(반개구간) · 지난 마감 제외
+SELECT 'requirement_candidates', count(*) FROM notice
+ WHERE deadline_at > now() AND deadline_at < now() + interval '30 days';
+SQL
+fi
+```
+
+후보를 전략 통과 집합으로 좁히는 일 — 그래야 하루 몫이 **읽히는 공고**에 쓰인다 — 은
+`OPEN-17I-CANDIDATE-NARROWING` 이 받고, 겹침의 실측도 그 자리에서 함께 선다.
 
 ### 19.1 선행 — 실행 상태 자리 · 서비스 키 (한 번)
 
@@ -4122,7 +4145,8 @@ User=deploy
 WorkingDirectory=<저장소>
 # **값의 근거**: 후보는 마감 창 안의 공고 **전부**다(머리말의 수 셋). 하루 300 은 포털 한도
 # 1,000/일의 30% 이고, 그 몫은 **마감이 가까운 쪽부터** 쓰인다 — 창 전체를 채우는 수가 아니다
-# (열린 ≈5,346 · 일 신규 ≈1,422). 300 을 고른 이유는 둘이다: ⓐ 첫 실 run 의 대응률을 **작은
+# (다른 질의의 참고치 — 열린 ≈5,346 · 일 신규 ≈1,422 · 이 갈래의 조건으로 센 수는 아직 없다,
+# §19 머리말). 300 을 고른 이유는 둘이다: ⓐ 첫 실 run 의 대응률을 **작은
 # 표본으로** 재고(§19.3 손 실행은 10) ⓑ 한 run 이 쥐는 잠금 시간을 한 시간 안에 둔다. 제한이 없는
 # 공고만큼 실제 호출은 줄어든다(상계다 — 플래그를 아직 읽지 않는다). 누적 9300 = 300 × 31 은
 # **그 달의** 몫이고 달이 바뀌면 자리가 바뀌어 회계가 새로 선다(§19.1) — 영구 상한이 아니다.
@@ -4297,22 +4321,71 @@ run 에만 주므로 상시 떠 있는 app 서비스에는 애초에 없다.
 **ⓑ 17I 앞 이미지로 되돌린다 — 요건 행을 먼저 처분한다(필수 선행).** 마이그레이션 차이가 0 이라
 이미지 되돌림 자체는 막히지 않으므로, 막는 것은 이 절차뿐이다.
 
+**통로는 §14.5 ④ 의 그 통로다**(수정 라운드 3 · Codex r2 high — 앞 판은 `BIDVECTOR_DB_URL` 을 썼다).
+그 변수는 **운영 템플릿에도 선행 절차에도 없고** 운영 PostgreSQL 은 host 포트를 공개하지 않는다 —
+비면 `psql` 이 로컬 기본 접속으로 가서 **다른 DB** 를 지울 수 있었다. 그래서 프로젝트·DB 를 해석된
+compose 에서 읽고 **컨테이너 안에서** 돈다.
+
 ```bash
-# 1) 이 갈래를 먼저 멈춘다(돌고 있으면 지우는 사이에 다시 적는다).
+# 1) 이 갈래를 멈춘다(돌고 있으면 지우는 사이에 다시 적는다).
 sudo systemctl disable --now bidvector-requirement-collection.timer
-systemctl is-active bidvector-requirement-collection.service   # inactive 여야 한다
 
-# 2) 지우기 전의 행 수를 적는다(지운 뒤의 0 과 짝지을 수 하나).
-#    역할: `bidvector_app` 에 이 두 표의 DELETE 권한이 있다(V13 의 GRANT) — 소유자 계정이 필요하지 않다.
-psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement'
+# 2) **자리를 해석한다** — §14.5 ④ 와 같은 꼴이다(리터럴로 적으면 `prod.env` 가 바뀌는 날 거짓이 된다).
+CFG="$(docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
+P="$(printf '%s' "$CFG" | jq -r .name)"
+PGUSER_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_USER')"
+PGDB_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_DB')"
 
-# 3) 헤더를 지우면 행은 ON DELETE CASCADE 로 함께 지워진다(V13).
-psql "$BIDVECTOR_DB_URL" -c 'DELETE FROM notice_requirement'
-
-# 4) 확인 — 둘 다 0 이어야 한다. 0 이 아니면 되돌리지 않고 보고한다.
-psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement'
-psql "$BIDVECTOR_DB_URL" -Atc 'SELECT count(*) FROM notice_requirement_row'
+# 3) **도는 run 이 없는 것을 확인한다.** `is-active` 만으로는 모른다 — §19.3 의 손 실행은 systemd 를
+#    지나지 않는다. 래퍼가 run 내내 쥐는 자리 셋을 본다. 셋 다 비어야 다음으로 간다.
+systemctl is-active bidvector-requirement-collection.service        # inactive
+flock -n "/run/lock/bidvector-v2/prod.${P}.lock" true && echo "프로젝트 잠금 빈다"
+flock -n /var/lib/bidvector-v2/.lock true && echo "상태 잠금 빈다"
+docker ps --filter "name=^${P}-app-run-requirement-collection$" --format '{{.Names}}'   # 빈 출력
 ```
+
+위 `flock` 둘은 **래퍼의 잠금**이다(타이머 run 이든 손 실행이든 같은 자리를 쥔다). 러너 자신의
+실행 상태 자물쇠(`requirement-fill/<달>/run.lock`)는 **여기서 보이지 않는다** — 그것은 JVM 의 POSIX
+잠금이고 `flock(1)` 은 BSD 잠금이라 리눅스에서 서로를 보지 못한다. 위 셋이 그 run 을 이미 덮으므로
+(래퍼를 지나지 않은 손 러너는 §19.6 의 `ALREADY_RUNNING` 이 가른다) 여기에 그 자리를 더하지 않는다.
+
+```bash
+# 4) 지우기 전의 수 둘을 적는다(지운 뒤의 0 과 짝지을 수). 역할: `bidvector_app` 에 이 두 표의
+#    DELETE 권한이 있다(V13 의 GRANT) — 소유자 계정이 필요하지 않다.
+#    **가드가 질의를 실제로 막는다**(§14.5 ④ 와 같은 사유 — 붙여넣는 셸에는 `set -e` 가 없다).
+if [ -n "$P" ] && [ "$P" != null ] \
+   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
+   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
+docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At <<'SQL'
+SELECT 'header', count(*) FROM notice_requirement;
+SELECT 'row', count(*) FROM notice_requirement_row;
+SQL
+fi
+
+# 5) 헤더를 지우면 행은 ON DELETE CASCADE 로 함께 지워진다(V13).
+if [ -n "$P" ] && [ "$P" != null ] \
+   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
+   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
+docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At -c 'DELETE FROM notice_requirement'
+fi
+
+# 6) 확인 — **같은 DB 의 두 표가 모두 0** 일 때만 다음으로 간다. 0 이 아니면 되돌리지 않고 보고한다.
+if [ -n "$P" ] && [ "$P" != null ] \
+   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
+   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
+docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At <<'SQL'
+SELECT 'header', count(*) FROM notice_requirement;
+SELECT 'row', count(*) FROM notice_requirement_row;
+SQL
+fi
+```
+
+**이 걸음들은 버릴 환경에서 실행해 적었다**(운영 DB 접촉 0 — 수정 라운드 3). 찬 fixture(헤더 2 ·
+행 4)에서 걸음 4 가 `header|2`·`row|4` 를 내고, 걸음 5 의 헤더 삭제가 `DELETE 2` 로 끝나며 걸음 6 이
+`header|0`·`row|0` 을 냈다(**행을 따로 지우지 않았다** — CASCADE 가 실물로 돌았다). 세 값 가운데
+하나를 비운 음성 대조에서는 가드가 막아 `docker exec` 호출이 **0** 이었다. `flock -n` 은 빈 자리에서
+통과하고 쥔 자리에서 거부했다(종료 1). 컨테이너 이름은 운영 이름이 아니라 **probe 이름**으로 쳤다 —
+문서의 `P` 는 걸음 2 가 해석한다.
 
 그 뒤에 §7 의 이미지 되돌림을 한다. **구조로 막지 못하는 이유**를 함께 적는다(더 나은 자리가 생기면
 이 절을 고친다): 요건은 V13 의 **공유 표**에 적히고 상태 어휘도 공유라, 앞 build 가 모르는 값으로
