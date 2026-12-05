@@ -33,6 +33,7 @@ in_scope:
   - app/src/test/kotlin/bidvector/app/
   - config/quality/                                                         # 새 test 클래스·배선 등재본
   - tools/prod-requirement-collection.sh                                    # 신설 — 운영 래퍼
+  - tools/prod-requirement-disposal.sh                                      # 신설(수정 라운드 4) — §19.7 ⓑ 적재 뒤 처분
   - tools/prod-env.sh                                                       # 공유 술어를 더 뽑을 때만(거동 무변경 — 빈 diff 또는 가드 계수로 증명)
   - tools/prod-guards-check.sh                                              # 새 거동의 단언
   - docs/runbook/m7-7f-production.md                                        # **§19** 요건 갈래 절 — unit·timer·활성화·끄는 법·종료 코드(§14~§18 이 이미 있어 다음 번호다)
@@ -58,6 +59,7 @@ acceptance_commands:
   # 낡고 presence 게이트가 그 낡음으로 붉는다). CI 는 깨끗한 트리라 이 인자가 필요 없다.
   - ./tools/prod-guards-check.sh
   - bash -n tools/prod-requirement-collection.sh   # 파일마다 한 호출(17J 계약 줄 — `bash -n f1 f2` 는 첫 파일만 본다)
+  - bash -n tools/prod-requirement-disposal.sh
   - bash -n tools/prod-env.sh
   - bash -n tools/prod-guards-check.sh
 rollback: reports/evidence/m17/17i/rollback.md
@@ -390,17 +392,43 @@ public 표면이 늘면 in_scope 와 대조한다).
     **즉시** 세운다). 종료 코드 `1` 과 `mismatched` 계수가 그 run 을 가리키므로 **발견은 한 run 늦지
     않는다**. 바꾸려면 「연속」이 아닌 **비율 술어**(후보 대비 불일치)를 들여야 하고 그 수는 첫 실
     표본 없이 정할 수 없다 — 그래서 이 라운드는 들이지 않았다.
-21. **`_prod_config_surface_ok` 를 직접 부르는 래퍼의 `cfg` 할당은 아직 추적에 보인다**(수정 라운드 3 ·
-    Codex r2 [2] 의 남은 표면). 가림은 `_prod_release_context` 가 쓰는 `_prod_resolved_project` 구간에
-    세웠다. 그 함수를 지나지 않고 표면 검사만 직접 부르는 래퍼에서 `bash -x` 를 켜면 해석된 compose 가
-    추적에 실린다 — 운영 절차에 `bash -x` 가 없고(가드가 그 사실을 단언한다) 그 JSON 은 자격 **값**을
-    담지 않지만(담는 자리는 `--env-file` 뒤의 파일이다), 같은 가림을 그 자리들에도 세우는 일은 호출부
-    전수를 손대는 일이라 이 slice 밖이다.
+21. **`_prod_config_surface_ok` 를 직접 부르는 래퍼의 `cfg` 할당은 아직 추적에 보이고, 그 JSON 은 자격
+    값을 담는다**(수정 라운드 3 · Codex r2 [2] 의 남은 표면 · 문면은 수정 라운드 4 에서 **사실로
+    고쳤다** — vr r4 R4-1). 가림은 `_prod_release_context` 가 쓰는 `_prod_resolved_project` 구간에
+    세웠다. 그 함수를 지나지 않고 해석을 직접 변수에 담는 스크립트에서 `bash -x` 를 켜면 해석된 compose 가
+    추적에 실리고, **그 JSON 에는 운영 env 파일이 준 값이 치환된 채 들어 있다** — verifier 가 자리값
+    env 로 실측했다(DB 비밀값 자리값 **2 회** · 운영자 자격 자리값 **1 회**). 라운드 3 의 이 줄은 그
+    JSON 이 자격 값을 「담지 않는다」고 **거꾸로** 적었다(같은 PR 의 `prod-env.sh` 주석과 가드 주석은
+    처음부터 사실 쪽이었다). 막는 것은 하나뿐이다 — **운영 절차에 `bash -x` 가 없다**(가드가 그 사실을
+    단언한다). 이 표면은 **17I 가 만든 것이 아니다**(그 앞부터 있었다). 같은 가림을 남은 자리들에 세우는
+    일은 값마다 쓰는 자리가 달라 한 함수로 통합되지 않고 호출부 전수를 손대는 일이라 이 slice 밖이다 —
+    `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` 로 등재했다(세는 자리는 등재 행의 명령이다).
 22. **V13 에 적히는 면허명이 응답 칸 그대로다**(수정 라운드 3 · Codex r2 [10]). 숫자 접미(`/2/1253`)를
     깎는 자리는 **비교 커널 하나**이고 어댑터는 원문을 적는다. 그래서 저장 값이 앞 판과 **다르고**
     (앞 판은 어댑터가 한 번 깎았다) 이미 적힌 행이 있다면 두 꼴이 섞인다 — 적재가 돈 적이 없으므로
     오늘은 섞이지 않는다(§14.5 ④ 가 그 전제를 재는 자리다). 두 자리에서 깎으면 `토목공사업/2/1253` 이
     `토목공사업/2` 로 남아 보유 비교가 **거짓 자격**을 낸다(음성 대조로 실측).
+    **그 꼴은 wire 를 지나 화면에 닿는다**(vr r4 R4-2). 저장 값 → 사용자 응답의 `licenseRequiredLicenses`
+    (OpenAPI: 「공고가 요구한 면허명」) → 근거 화면의 **「공고가 요구한 면허」** 행(`license-required`,
+    쉼표로 이어 붙인다). 그래서 거르기를 켜는 날 사용자는 **코드 접미를 단 원문**(`토목공사업/2/1253`)을
+    본다 — 오늘은 `RecordOnly` 라 그 칸이 `DataAbsent` 로 비어 **영향이 0** 이고(verifier 실측), 표시용
+    정규화는 **켜는 결정과 함께** 정한다. 비교 커널의 접미 제거를 표시에 재사용하면 안 된다 — 그것이
+    위 「두 자리에서 깎기」다.
+
+23. **수집 래퍼가 「유지보수 표식」에 선다 — 이 release 의 새 거동이다**(수정 라운드 4 · Codex r3 [5]
+    의 처분). `<run-state>/requirement-collection.halt` 가 **있으면** 요건 수집 래퍼는 전제 실패(`3`)로
+    서고 조달청 호출·DB 접촉이 0 이다. 만드는 것은 처분 스크립트(`tools/prod-requirement-disposal.sh`)와
+    운영자뿐이고 **걷는 것은 운영자의 `rm` 한 줄**이다 — 적재 뒤 되돌림(runbook §19.7 ⓑ)의 **마지막
+    걸음**이다. 걷지 않으면 타이머 run 과 손 실행이 **매번** `3` 으로 끝난다(문면이 표식의 절대 경로와
+    §19.7 ⓑ 를 가리킨다 · 잃는 것은 그 사이의 수집뿐 · 원장·DB·호출은 그대로다). 증상과 걷는 법은
+    runbook §19.7 ⓑ 에 있다. **형제 갈래 넷은 이 표식을 보지 않는다**(요건 갈래 전용이다).
+24. **기동일↔적재 기간 대조는 요건 갈래에만 선다**(수정 라운드 4 · Codex r3 [1] ⓐ). 요건 배선은 마운트된
+    run-state 잎의 기간(`accounting-period`, 달 꼴)이 기동일을 담지 않으면 **기동을 거부**한다 — 그래서
+    「지난 달 잎에 이번 달 몫이 새로 선다」가 불가능하다. 형제 갈래 셋(공고 수집은 달 잎 · 개찰·낙찰은
+    주 잎)에는 그 대조가 **없다**: 잎을 손으로 지난 기간으로 주면 그 기간의 원장이 새로 seed 되고
+    아무도 울지 않는다. 그 셋을 함께 고치는 일은 래퍼 셋과 배선 셋을 손대는 일이라 이 라운드 밖이다.
+    **대신 자정 경계는 넷 다 닫혔다** — 원장의 날 고정(⓵)과 전송 직전의 날 재확인(⓶)이 수집 갈래 넷이
+    모두 지나는 **공유 자리**(원장 · HTTP 관문 하나)에 있다. 남는 위험은 「기간이 어긋난 잎」 하나다.
 
 ## 팀장 확정 (2026-12-04 — 설계 검토 결과)
 
@@ -616,6 +644,33 @@ compose 를 해석하는 구간을 `_prod_resolved_project` 로 뽑아 **그 구
 **중복 래칫은 올리지 않았다.** 새 E2E·mock 이 늘린 다섯을 짝의 **양쪽**을 옮겨 걷었고 app 한도를
 132 → **130** 으로 **낮췄다**. 옮긴 자리는 공유 하네스(loopback 서버·질의 파라미터·격리 DB·일회
 기동)이므로 형제 갈래의 E2E 넷이 같은 자리를 함께 쓴다 — 계수와 재실측은 commands.md 다.
+
+### 수정 라운드 4 가 더한 것 (계약 갱신 · 아홉 번째 · 2026-12-05)
+
+**새 파일을 in_scope 와 대조했다 — 라운드 4 가 만든 파일은 둘이다**(`A` 29 → **60** · `M` 39 → **76**
+— 그 사이 main 병합 둘이 들어왔다). 하나는 `app/.../wiring/` 아래라 접두가 덮고, **접두 밖은 하나다** —
+`tools/prod-requirement-disposal.sh`. **in_scope 에 넣었고 acceptance 에 `bash -n` 한 줄을 더했다.**
+새 test class(`RequirementAccountingPeriodTest`)는 **만드는 커밋에서** `gate-tests.properties` 에 등재했다.
+
+**새 public 표면 — 전수**(값 획득 축). 라운드 4 가 저장소 밖에서 부를 수 있는 것을 셋 더했다.
+
+| 새 표면 | 무엇을 받고 무엇을 돌려주나 | 잘못 부르면 | 무엇이 잠그나 |
+|---|---|---|---|
+| `tools/prod-requirement-disposal.sh`(신설 스크립트) | 인자: `--confirm-delete-requirements` **필수** + 공유 수집 인자. 종료 `0` 두 표 0 행 · `3` 전제 실패(**아무것도 지우지 않았다**) · `4` 미뤘다(잠금 경합) · `5` 지웠으나 0 이 아니거나 수를 못 읽었다(표식 유지) | 확인 인자 없이 = `3`(질의 0 회) · release 식별 실패 = `3`(질의 0 회) · 수의 꼴이 아니면 = `3`/`5` | 가드의 여덟 갈래(fake docker·psql — 질의 0 회를 포함) · `bash -n`(acceptance) · runbook §19.7 ⓑ 의 종료 코드 표(산문 래칫) |
+| `--bidvector.requirement-collection.accounting-period`(수집 래퍼의 새 인자) | 마운트된 run-state 잎의 기간(달 꼴 `YYYY-MM`). **필수**다 — 없으면 기동이 선다 | 꼴이 아니면 속성 `require` 가 기동을 세운다 · 기동일이 그 달 밖이면 배선이 기동을 거부한다(제한 24) | `RequirementAccountingPeriodTest`(거부 · 같은 달 통과 통제군 · 몫 두 배 음성 대조) · `RequirementRunnerArgumentContractTest`(래퍼 argv ↔ 필수 키 **집합 등식**) · 가드의 argv 항목열 |
+| `_prod_resolved_project` 의 반환(공유 조각에 칸 둘 추가) | 앞 라운드의 `_PROD_RESOLVED_PROJECT` 에 **`_PROD_RESOLVED_PGUSER`·`_PROD_RESOLVED_PGDB`** 를 더한다 — 같은 가림 구간(`local -` + `set +x`) 안에서 해석하고 JSON 은 함수 밖으로 나가지 않는다 | 비면 처분 스크립트가 `3` 으로 선다(질의 0 회) | 가드의 처분 갈래(식별 실패 fixture) · `_prod_release_context` 의 기존 단언 |
+
+**게이트 술어를 셋 바꿨다 — 그래서 표적 재검증을 붙였다.** ① 가드의 문면 술어가 `grep` 종료 코드를
+**세 갈래**(0 있다 · 1 없다 · 그 밖 **판정 불가**)로 갈라진다(앞 판은 `!` 하나라 읽기 실패가 「없다」로
+초록이 됐다 — 자기 전제 넷을 같은 파일에서 단언한다). ② `_prod_jvm_options_ok` 가 **값의 꼴**까지
+본다(이 조각을 source 하는 운영 스크립트 전부가 함께 얻는 거동 — 두 열 표로 실측). ③ 백틱 스캐너의
+**모집단 열거**에 신설 스크립트를 넣었다(열거는 새 파일을 안 본다 — 파일 수 등식이 그 사실을 든다).
+
+**신설 OPEN 하나.** `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` — verifier 가 자리값 env 로 실측한
+사실(해석된 compose JSON 은 자격 값을 **담는다**)을 받아 제한 21 의 문면을 고치고 남은 자리를 등재했다.
+**싸게 닫히지 않는다**: 호출부마다 JSON 에서 꺼내는 값이 달라 한 가림 함수로 합쳐지지 않고(값을 돌려주는
+자리가 곧 가림의 경계다), 전수는 운영 스크립트 전부의 호출부를 고치는 일이다 — 그 slice 에서 형제 가드
+fixture 와 함께 닫는다.
 
 ## 블로커 판정 — 갈래 ⓐ (팀장 2026-12-04)
 
