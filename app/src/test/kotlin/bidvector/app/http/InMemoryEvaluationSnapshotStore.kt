@@ -6,6 +6,7 @@ import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
+import bidvector.workflow.event.CorrelationId
 
 /**
  * HTTP test 조립의 얼린 평가 이중체(M17/17D ①) — **멱등 키와 계정 격리를 실제로 진다.**
@@ -22,6 +23,20 @@ class InMemoryEvaluationSnapshotStore(
     private val failing: Boolean = false,
 ) : EvaluationSnapshotStorePort {
     private val rows = mutableListOf<Triple<AccountId, EvaluationRequestKey, EvaluationSnapshot>>()
+    private var raceCorrelationId: CorrelationId? = null
+
+    /**
+     * **되읽기와 쓰기 **사이**에 남의 행이 도착하는 순간**(verifier r4-F3). 그 자리는 같은 키의
+     * 동시 요청 둘에서만 생긴다 — 직렬 재시도는 쓰기 **전**의 되읽기에서 갈리므로 컨트롤러의
+     * 수렴 경로를 한 번도 지나지 않는다. 실 DB 에서도 타이밍으로 만들기 어려워 이중체가 든다
+     * (DB 쪽 동시성은 `JdbcEvaluationSnapshotRequestKeyTest` 가 따로 잰다).
+     *
+     * 도착한 행은 이 요청의 평가와 **상관 ID 만 다르다** — 그것이 「적힌 행으로 수렴했는가」의
+     * 증인이고, 다른 칸까지 흉내 낼 필요가 없다.
+     */
+    fun arriveDuringNextWrite(correlationId: CorrelationId) {
+        raceCorrelationId = correlationId
+    }
 
     override fun store(
         account: AccountId,
@@ -31,9 +46,16 @@ class InMemoryEvaluationSnapshotStore(
         // 멱등 키는 **(계정, 요청 키)** 다 — 전역이 아니다(계약 R-2 의 사유 그대로: 전역이면 한
         // 계정이 남의 키를 선점해 그 계정의 적재를 막는 통로가 된다).
         val duplicate = rows.any { it.first == account && it.second == requestKey }
+        val arriving = raceCorrelationId
         return when {
             failing -> {
                 EvaluationSnapshotWrite.Failed
+            }
+
+            arriving != null && !duplicate -> {
+                raceCorrelationId = null
+                rows += Triple(account, requestKey, snapshot.copy(correlationId = arriving))
+                EvaluationSnapshotWrite.AlreadyStored
             }
 
             duplicate -> {
@@ -53,6 +75,7 @@ class InMemoryEvaluationSnapshotStore(
      */
     fun clear() {
         rows.clear()
+        raceCorrelationId = null
     }
 
     /**

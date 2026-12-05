@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.occupiesBidCapacity
+import bidvector.workflow.event.CorrelationId
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
@@ -334,6 +335,28 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         val landed = snapshots.onlyStored().correlationId.value
         withClue("첫 응답이 적힌 그 평가가 아니다") { first shouldContain landed }
         withClue("둘째 응답이 첫 결과가 아니다 — 평가가 다시 돌았다") { second shouldContain landed }
+    }
+
+    /**
+     * **쓰기 **직전**에 남의 행이 도착하면 적힌 그 행으로 수렴한다**(verifier r4-F3).
+     *
+     * 직렬 재시도는 쓰기 **전**의 되읽기에서 갈리므로 컨트롤러의 수렴 경로를 **한 번도 지나지
+     * 않는다** — 그 경로를 끄는 변이가 초록이었다(verifier S4: `AlreadyStored` 가지를 늘 거짓으로).
+     * 계약은 그 경우 둘째 응답이 **적힌 그 판정**을 든다고 주장한다(두 탭이 같은 요청에 대해 다른
+     * 상관 ID 를 보지 않는다). 그 주장을 여기서 잠근다.
+     */
+    @Test
+    fun `쓰기 직전에 같은 키의 행이 도착하면 적힌 그 행으로 수렴한다`() {
+        val arriving = CorrelationId("17d-r4-arriving-correlation")
+        snapshots.arriveDuringNextWrite(arriving)
+
+        val body = evaluate("17D-R4-RACE")
+
+        withClue("행이 둘이다 — 수렴이 아니라 각자 적혔다") { snapshots.storedCount() shouldBe 1 }
+        withClue("자기 평가 결과를 냈다 — 적힌 행으로 수렴하지 않았다") { body shouldContain arriving.value }
+        withClue("음성 대조 — 적힌 행이 그 상관 ID 를 든다(단언이 공허하지 않다)") {
+            snapshots.onlyStored().correlationId shouldBe arriving
+        }
     }
 
     /**
