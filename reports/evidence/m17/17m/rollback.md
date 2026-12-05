@@ -14,7 +14,7 @@ SHA** 로 바꿔야 하고, 그때는 셋째 단언 — 복원 대상 blob 이 �
 git -C <저장소> diff --name-status 6eab77750..HEAD
 ```
 
-산출: **M 17 · A 9**(전건 뒤 갱신 — 무인증 전수의 두 자리가 더해졌다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
+산출: **M 17 · A 12**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
 복원하면 남은 파일이 조용히 되돌려지지 않는다. 등식 확인도 기계로 한다:
 
 ```
@@ -40,6 +40,7 @@ git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --s
   app/src/test/kotlin/bidvector/app/http/OpenApiPublicDataFreshnessContractTest.kt \
   app/src/test/kotlin/bidvector/app/http/OperatorAuthenticationTest.kt \
   app/src/test/kotlin/bidvector/app/http/ProductionAssemblyAuthAuditTest.kt \
+  app/src/test/kotlin/bidvector/app/http/UnauthenticatedCensus.kt \
   app/src/test/kotlin/bidvector/app/http/PublicDataFreshnessEndpointTest.kt \
   config/quality/architecture-policy.properties \
   config/quality/gate-tests.properties \
@@ -69,13 +70,14 @@ base 에 없던 파일(위 A 아홉 · 이 evidence 디렉터리 포함)은 그 
 | 단계 | 재는 것 | 결과 |
 |---|---|---|
 | ① | 복원 명령의 종료 코드 | `exit 0` |
-| ② | 복원 뒤 `git status --porcelain` 의 D/M 수 | `D 9 · M 17` (복원 대상 26) |
+| ② | 복원 뒤 `git status --porcelain` 의 D/M 수 | `D 12 · M 17` (복원 대상 29) |
 | ③ | 복원 뒤 `git diff <base> -- <경로들>` 이 빈 것 | `0` 줄 · 경로 한정 없이도 `0` 줄 |
 | ④ | 복원 뒤 컴파일 | base 트리와 **동일** → base 의 초록으로 갈음 |
 | ⑤ | 복원 뒤 test | base 트리와 **동일** → base 의 초록으로 갈음 |
 | ⑥ | 복원 뒤 **게이트** | base 트리와 **동일** → base 의 초록으로 갈음 |
 
-**실측 HEAD: `fefe28d8f11cf58e1f3e2209b33b379c5329a080`** (그 slice 의 마지막 산출물 커밋). 트리 해시 — base `c77b672495c0` · 복원 뒤 `c77b672495c0` (같다). 「내 표지 0」 복원 뒤 계수 `0/0/0/0`(ci·runbook·map·milestone 순, 전부 0). 「남의 표지 보존」 복원 뒤 `62/64/626/13` == base `62/64/626/13`. base 에 없던 파일 중 복원 뒤 남은 것 `0` 개.
+
+**실측 HEAD: `990cbefef957166bfb63b4fa4cd09ff3899dfc6b`** (그 slice 의 마지막 산출물 커밋). 트리 해시 — base `c77b672495c0` · 복원 뒤 `c77b672495c0` (같다). 「내 표지 0」 복원 뒤 계수 `0/0/0/0`(ci·runbook·map·milestone 순, 전부 0). 「남의 표지 보존」 복원 뒤 `62/64/626/13` == base `62/64/626/13`. base 에 없던 파일 중 복원 뒤 남은 것 `0` 개.
 
 **갈음은 「HEAD 가 초록이다」가 아니라 트리 동일성으로만 한다** — ④⑤⑥ 을 base 의 초록으로 갈음하려면
 복원 뒤 트리가 base 트리와 **같다**는 것을 먼저 보여야 한다(`git diff <base> --` 가 전 경로에서 빈
