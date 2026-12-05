@@ -2,12 +2,23 @@ package bidvector.adapters.requirement
 
 import bidvector.procurement.FieldConcept
 import bidvector.procurement.RawNoticeObservation
+import bidvector.qualification.LicenseAliasTable
+import bidvector.qualification.LicenseEligibility
+import bidvector.qualification.LicenseJudgement
+import bidvector.qualification.LicenseName
+import bidvector.qualification.LicenseQualificationPolicyData
+import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.LmtSno
+import bidvector.qualification.OperatorLicenses
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import bidvector.sharedkernel.EffectiveFrom
+import bidvector.sharedkernel.PolicyVersion
+import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.shouldFail
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 
 /**
@@ -54,8 +65,13 @@ class RawRequirementConversionTest {
         shouldFail { unparsable shouldBe parsed }
     }
 
+    /**
+     * **원문을 적고 접미 규칙은 비교 키가 한 번 적용한다**(수정 라운드 3 · Codex r2 medium —
+     * 주장을 뒤집었다). 앞 판은 이 자리에서 접미를 떼어 저장했고, 커널의 비교 키가 **같은 규칙을 한
+     * 번 더** 걸었다. 그 이중 적용이 보이는 꼴은 아래 왕복 test 다.
+     */
     @Test
-    fun `면허제한명 한 행 — 끝의 코드 접미만 뗀다`() {
+    fun `면허제한명 한 행 — 코드 접미를 단 원문을 적는다`() {
         val collection = convert(requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업/1001"))
 
         collection shouldBe
@@ -65,10 +81,39 @@ class RawRequirementConversionTest {
                         serialNo = "000001",
                         groupNo = "001",
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("토목공사업"),
+                        licenseNames = listOf("토목공사업/1001"),
                     ),
                 ),
             )
+    }
+
+    /**
+     * **접미 제거는 원문에서 판정 키까지 한 번이다**(수정 라운드 3 · Codex r2 medium). 두 번 걸리면
+     * 이름의 일부였던 `/2` 가 사라져 **더 짧은 보유 면허**가 그 요구를 충족한 것으로 접힌다 — 그룹
+     * 안이 AND 라 가짜 `Eligible` 쪽이고, 6F-5-a 가 「가장 비싼 방향의 오판」으로 닫은 그 방향이다.
+     *
+     * 이 test 는 **왕복으로** 잰다: 원문을 변환해 적고, 적힌 것으로 판정을 돌려 두 보유 꼴
+     * (`SYN/2` · `SYN`)이 **갈리는지** 본다. 두 번 걸리던 앞 판에서는 둘 다 `Eligible` 이었다.
+     */
+    @Test
+    fun `접미 규칙은 한 번만 걸린다 — 더 짧은 보유 면허와 구별된다`() {
+        val collection = convert(requirementRow(serialNo = "000020", groupNo = "001", licenseName = "SYN/2/1253"))
+
+        collection shouldBe
+            RequirementCollection.Collected(
+                listOf(
+                    parsedRequirementRow(
+                        serialNo = "000020",
+                        groupNo = "001",
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf("SYN/2/1253"),
+                    ),
+                ),
+            )
+        // **왕복 등식**: 적힌 것과 같은 원문을 보유로 선언하면 키가 같다(충족).
+        judgeWith(collection, held = "SYN/2/1253").verdict.shouldBeInstanceOf<LicenseVerdict.Eligible>()
+        // **더 짧은 보유는 다르다**: 두 번 걸리던 앞 판에서는 이 보유가 충족으로 접혔다(가짜 Eligible).
+        judgeWith(collection, held = "SYN").verdict.shouldBeInstanceOf<LicenseVerdict.Ineligible>()
     }
 
     @Test
@@ -115,7 +160,7 @@ class RawRequirementConversionTest {
                         serialNo = "000004",
                         groupNo = "002",
                         sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf("건설폐기물 중간처리업", "건설폐기물 수집운반업"),
+                        licenseNames = listOf("건설폐기물 중간처리업/1253", "건설폐기물 수집운반업/1254"),
                     ),
                 ),
             )
@@ -250,34 +295,56 @@ class RawRequirementConversionTest {
                         serialNo = "000012",
                         groupNo = null,
                         sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("건설폐기물 중간처리업"),
+                        licenseNames = listOf("건설폐기물 중간처리업/ 1253"),
                     ),
                 ),
             )
     }
 
+    /**
+     * **재는 자리를 옮겼다**(수정 라운드 3 · Codex r2 medium). 앞 판은 「계약의 구분자로 코드를 붙인
+     * 칸이 **이름만** 남는가」로 쟀는데, 이제 변환은 **원문을 적으므로** 저장된 이름으로는 두 글자가
+     * 같은지 볼 수 없다. 같은 상수를 보는 다른 거동이 **방향 판별**이다: 구분자가 갈리면 코드가 앞에
+     * 온 칸의 앞 성분을 끊지 못해 그 칸이 `Unparsable` 이 아니라 **이름으로** 적힌다.
+     */
     @Test
     fun `변환의 성분 구분자와 계약의 성분 구분자는 같은 글자다`() {
-        // 변환 쪽 상수는 private 이라 **거동으로** 잰다: 계약의 구분자로 코드를 붙인 칸이
-        // 이름만 남으면 두 글자가 같다(다르면 코드가 이름에 섞여 단언이 붉는다).
         val contract = REQUIREMENT_CONTRACTS.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).single()
         val separator = requireNotNull(contract.listComponentSeparator) { "허용업종 계약에 성분 구분자가 없다" }
-        val cell = "항만설계${separator}7001"
-        val collection = convert(requirementRow(serialNo = "000010", groupNo = null, permittedIndustries = cell))
+        val codeFirst = "7001${separator}항만설계"
+        val nameFirst = "항만설계${separator}7001"
 
-        collection shouldBe
+        // 코드가 앞이면 이름을 지어내지 않는다 — 구분자가 갈리면 이 단언이 붉는다(이름으로 적힌다).
+        convert(requirementRow(serialNo = "000010", groupNo = null, permittedIndustries = codeFirst)) shouldBe
+            RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000010"))))
+        // 통제군 — 같은 구분자의 거울 꼴은 이름으로 적힌다(위 단언이 「전부 Unparsable」이 아니다).
+        convert(requirementRow(serialNo = "000010", groupNo = null, permittedIndustries = nameFirst)) shouldBe
             RequirementCollection.Collected(
                 listOf(
                     parsedRequirementRow(
                         serialNo = "000010",
                         groupNo = null,
                         sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf("항만설계"),
+                        licenseNames = listOf(nameFirst),
                     ),
                 ),
             )
     }
 }
+
+/** 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(이 test 가 재는 축은 접미 규칙 하나다). */
+private fun judgeWith(
+    collection: RequirementCollection,
+    held: String,
+): LicenseJudgement =
+    LicenseEligibility.judge(
+        collection,
+        OperatorLicenses.Declared(listOf(LicenseName(held))),
+        Resolution.Resolved(
+            LicenseQualificationPolicyData(LicenseAliasTable(emptyList()), emptyList()),
+            PolicyVersion(EffectiveFrom.Initial, "17i-접미-왕복"),
+        ),
+    )
 
 private fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
     toRequirementCollection(observations.toList(), REQUIREMENT_CONTRACTS)

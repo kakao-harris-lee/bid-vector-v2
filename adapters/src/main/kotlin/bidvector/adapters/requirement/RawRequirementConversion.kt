@@ -158,8 +158,12 @@ private fun recordsOf(cell: String): List<String> =
  * 그래서 문서 방향(앞이 숫자)은 **뒤를 이름으로 집지 않고** `null` 로 떨어져 `Unparsable` 로
  * **계수된다**. 첫 실 run 의 그 수가 방향 판별이다(기대와 다르면 수가 말한다).
  *
- * 커널의 비교 키도 같은 규칙으로 접미만 뗀다(`licenseComparisonKey`, D-5) — 두 자리가 어긋나면
- * 저장한 이름과 비교 키가 다른 면허를 가리킨다.
+ * **규칙은 한 번만 적용된다 — 적용하는 자리는 비교 키다**(수정 라운드 3 · Codex r2 medium).
+ * 커널의 `licenseComparisonKey` 가 같은 함수로 접미를 떼므로, 이 자리에서 **뗀 값을 저장하면**
+ * 규칙이 두 번 걸린다: 원문 `SYN/2/1253` 의 키는 `syn2` 인데 저장한 `SYN/2` 의 키는 `syn` 이 됐고,
+ * `SYN` 만 보유한 계정이 그 요구를 충족한 것으로 접혔다(가짜 `Eligible` 쪽 — 가장 비싼 방향).
+ * 그래서 이 함수는 **원문을 그대로 낸다** — 뗀 값은 **방향을 읽는 데만** 쓴다(앞 성분이 숫자뿐인가).
+ * 저장과 키의 관계는 「원문을 적고 규칙은 키가 한 번 적용한다」다.
  */
 private fun nameOf(cell: String): String? {
     val withoutCode = stripLicenseCodeSuffix(cell)
@@ -169,7 +173,8 @@ private fun nameOf(cell: String): String? {
     // 술어가 거짓이 되고, 그러면 그 칸이 **코드까지 면허 이름으로** 저장된다(대응률이 부풀고
     // 비교 키가 다른 면허를 가리킨다). 빈 성분도 이름이 아니다(`"".all { … }` 는 참이다).
     val leading = withoutCode.substringBefore(COMPONENT_SEPARATOR).trim()
-    return if (leading.isEmpty() || leading.all { it.isDigit() }) null else withoutCode
+    if (leading.isEmpty() || leading.all { it.isDigit() }) return null
+    return cell.trim()
 }
 
 /** 행의 순번 — 두 꼴 모두 갖는다(충돌 검출이 `Parsed` 만 보지 않는다). */
