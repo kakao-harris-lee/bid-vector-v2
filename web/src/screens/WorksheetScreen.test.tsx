@@ -1359,9 +1359,11 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
   });
 
   /**
-   * **적은 글자가 이 화면의 한계를 넘는 자리** — 파싱 뒤에 재면 벽이 없다(`parseInt` 가 이미 깎인
-   * 수를 내고 그것은 `Number.isSafeInteger` 를 지난다). 그래서 판독이 **글자와 수의 등식**으로
-   * 센다. 사유는 「적지 않았다」와 다른 말이어야 한다(CR r3 L-4 와 같은 규율).
+   * **적은 글자가 이 화면의 한계를 넘는 자리** — 안전 정수 검사만으로는 벽이 서지 않는다
+   * (`parseInt` 가 이미 깎인 수를 내고 그 수는 안전 정수다). 그래서 판독이 **글자와 수의 등식**도
+   * 센다. 거꾸로 그 등식만으로도 서지 않는다 — 아래 「수는 같은데 본문 글자가 달라지는 금액」이
+   * 그 자리다(codex r4 H1). **두 축이 함께** 있어야 닫힌다. 사유는 「적지 않았다」와 다른 말이어야
+   * 한다(CR r3 L-4 와 같은 규율).
    */
   it('안전 정수 밖을 적으면 사유를 말하고 보내지 않는다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
@@ -1375,6 +1377,75 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
       expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
     });
     expect(mocked.recordBid).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **글자와 수의 등식만으로는 벽이 서지 않는다**(codex r4 H1). 안전 정수 밖에도 `parseInt` 가
+   * 적힌 글자와 **정확히 같은** 값을 내는 자리가 있다(그 크기에서 double 의 간격이 128 이고 적힌
+   * 수가 그 배수일 때). 그 값은 BigInt 등식을 지나지만 **본문에 적히는 글자**는 다르다 — 받는
+   * 쪽은 글자를 읽으므로 운영자가 적은 금액과 다른 금액이 기록된다. 그래서 두 축을 **함께** 센다:
+   * 글자와 수의 등식 **그리고** 그 수가 이 화면이 직렬화할 수 있는 수인가.
+   */
+  it('수는 같은데 본문 글자가 달라지는 금액은 보내지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    // 적힌 글자와 `parseInt` 의 값이 **같다**(BigInt 등식이 통과한다) — 그런데 직렬화하면 `…100`.
+    const exactAsDoubleButNotAsText = '1000000000000000128';
+    fireEvent.change(await screen.findByTestId('record-amount'), {
+      target: { value: exactAsDoubleButNotAsText },
+    });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    expect(mocked.recordBid, '본문에 다른 금액이 실릴 값을 보냈다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **긴 글자가 렌더를 깨지 않는다**(codex r4 H1 둘째 축). `parseInt` 가 `Infinity` 를 내면
+   * `BigInt(Infinity)` 가 던지고, 이 판독은 **렌더 중에도** 불린다 — 즉 화면 전체가 사라진다.
+   */
+  it('자릿수가 너무 긴 금액은 사유를 말하고 화면을 깨지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9'.repeat(309) } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    // 화면이 서 있다 — 판독이 던졌으면 이 자리가 비어 있다.
+    expect(screen.getByTestId('record-amount')).toBeTruthy();
+    expect(mocked.recordBid).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **보내는 글자를 적은 글자와 대조한다**(codex r4 H1). 값 비교(`toHaveBeenCalledWith`)는 JS 안의
+   * 왕복이라 이 결함을 숨긴다 — 같은 double 이 같은 double 로 돌아오기 때문이다. 받는 쪽이 읽는
+   * 것은 **직렬화된 글자**이므로 대조도 글자로 한다.
+   */
+  it('보낸 본문의 금액 글자가 적은 글자와 같다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.recordBid.mockResolvedValue({ ...CASE, state: 'BID_RECORDED', caseVersion: 2 });
+    renderScreen();
+
+    const typed = '1000000000000001';
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: typed } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.recordBid).toHaveBeenCalled();
+    });
+    const wire = JSON.stringify(mocked.recordBid.mock.calls[0]?.[1]);
+    const amountInWire = /"amountWon":(-?\d+)/.exec(wire)?.[1];
+    expect(amountInWire, '본문에 금액 칸이 없다 — 이 대조가 공허해진다').toBeDefined();
+    expect(amountInWire).toBe(typed);
   });
 
   it('과세 구분을 고르기 전에는 기록하지 않는다 — 기본값을 지어내지 않는다', async () => {

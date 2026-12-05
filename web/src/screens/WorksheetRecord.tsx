@@ -123,7 +123,12 @@ export function parseWon(raw: string): EnteredWon {
     return { kind: 'not-a-number' };
   }
   const parsed = Number.parseInt(digits, 10);
-  if (BigInt(digits) !== BigInt(parsed)) {
+  // 두 축을 **함께** 센다(codex r4 H1). ① 이 화면이 직렬화할 수 있는 수인가 — 안전 정수 밖에도
+  // 적힌 글자와 **정확히 같은** 값이 나오는 자리가 있고(그 크기의 double 간격이 128 이고 적힌 수가
+  // 그 배수일 때), 그 값이 본문에 적히는 글자는 다르다. ② 글자와 수가 같은가 — 안전 정수 안에서도
+  // `parseInt` 는 깎은 수를 조용히 낸다. ① 이 먼저여야 한다: `parseInt` 가 `Infinity` 를 내면
+  // `BigInt(Infinity)` 가 던지고 이 판독은 렌더 중에도 불린다.
+  if (!Number.isSafeInteger(parsed) || BigInt(digits) !== BigInt(parsed)) {
     return { kind: 'not-exact' };
   }
   return { kind: 'entered', value: parsed };
