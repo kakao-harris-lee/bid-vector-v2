@@ -164,9 +164,9 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
           hint="투찰 기준 금액. 추정가격과 다르다."
           testId="base-amount"
           // **얼린 기초금액도 같은 세 값으로 그린다**(codex r2 R2 ⓐ) — 복원 응답이 드는 수이고,
-          // 응답의 `maximum` 은 과거 행을 보증하지 않는다. 통화 칸이 없는 자리라 계약상 유일한
-          // 통화로 본다(그 함수의 `null` 갈래 — 화면이 단위를 지어내지 않는다).
-          value={baseAmountText(price.baseAmountWon)}
+          // 응답의 상한은 과거 행을 보증하지 않는다. 통화는 **응답이 든 칸**을 그대로 넘긴다
+          // (codex r3 신설 ② — 앞 판은 `null` 을 못박아 다른 통화의 수에 「원」을 붙였다).
+          value={baseAmountText(price.baseAmountWon, price.baseAmountCurrency)}
         />
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-ink-soft">기초금액이 정해진 방식</dt>
@@ -350,14 +350,18 @@ function Disclosures({ price }: { readonly price: BidPriceRequestResponse }) {
 }
 
 /**
- * 기초금액 글자 — 그릴 수 없는 수(안전 정수 밖)이면 **수 대신 사유**를 낸다. 값이 없으면 `null`
- * 이고 그 자리는 부재 표지가 든다(`KeyValueRow` 의 규율).
+ * 기초금액 글자 — 그릴 수 없는 수(안전 정수 밖)이거나 **아는 단위가 아닌 통화**이면 수 대신
+ * 사유를 낸다. 값이 없으면 `null` 이고 그 자리는 부재 표지가 든다(`KeyValueRow` 의 규율).
+ *
+ * 통화 칸이 **부재**일 때 계약상 유일한 통화로 갈음하는 판단은 표시층이 한 자리에서 든다 —
+ * 여기서 `null` 을 못박으면 응답이 든 코드가 그 갈음에 삼켜진다(codex r3 신설 ②).
  */
-function baseAmountText(won: number | null | undefined): string | null {
+function baseAmountText(won: number | null | undefined, currency: string | null | undefined): string | null {
   if (won === null || won === undefined) {
     return null;
   }
-  const shown = savedAmountDisplayOf(won, null);
+  const shown = savedAmountDisplayOf(won, currency);
+  // `shown` 갈래는 **아는 단위**만 지난다 — 그래서 「원」을 붙이는 것이 참이다.
   return shown.kind === 'shown' ? `${shown.text}원` : shown.why;
 }
 

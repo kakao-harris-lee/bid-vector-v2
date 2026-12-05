@@ -2532,6 +2532,39 @@ describe('화면 C — 네 절의 접기', () => {
     expect(shown, '화면이 틀린 금액을 그렸다').not.toContain('9,007,199,254,740,992');
   });
 
+  /**
+   * **통화 칸을 읽는다**(codex r3 신설 ②). 앞 판은 이 자리에 `null` 을 **못박아** 넘기고 그
+   * 근거를 「통화 칸이 없는 자리」라고 적었는데, 계약의 평가 응답에는 `baseAmountCurrency` 가
+   * **있다** — 다른 통화의 수에 화면이 「원」을 붙이는 거짓 진술이고, 금액의 단위를 추측하지
+   * 않는다는 도메인 규율과 정면으로 어긋난다. 세 갈래(아는 단위 · 모르는 코드 · 칸 부재)를 잰다.
+   */
+  async function openGroundsWith(price: queries.BidPriceRequestResponse): Promise<string> {
+    mocked.requestBidPrice.mockResolvedValue(price);
+    renderScreen();
+    await askPrice();
+    const section = await screen.findByTestId('grounds-section');
+    (section as HTMLDetailsElement).open = true;
+    return within(section).getByTestId('base-amount').textContent ?? '';
+  }
+
+  it('기초금액의 통화가 아는 단위면 그 단위로 그린다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: 'KRW' });
+    expect(shown).toContain('1,200,000,000');
+    expect(shown).toContain('원');
+  });
+
+  it('기초금액의 통화가 모르는 코드면 수를 그리지 않고 그 코드를 든다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: 'USD' });
+    expect(shown, '다른 통화의 수에 「원」을 붙였다').not.toContain('1,200,000,000');
+    expect(shown).toContain('USD');
+  });
+
+  /** 칸이 **없으면** 계약상 유일한 통화로 본다 — 그 갈음은 표시층이 한 자리에서 든다. */
+  it('기초금액의 통화 칸이 없으면 수를 그린다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: null });
+    expect(shown).toContain('1,200,000,000');
+  });
+
   it('펼치면 접혀 있던 값이 그 자리에 있다', async () => {
     renderScreen();
     await askPrice();
