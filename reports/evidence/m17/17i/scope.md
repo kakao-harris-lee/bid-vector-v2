@@ -60,6 +60,9 @@ acceptance_commands:
   - python3 tools/duplication-ratchet.py        # 같은 job (앞 check 가 남긴 observed CPD 리포트를 읽는다)
   # 로컬 전용 보정: 변이를 돌린 모듈의 CPD 쌍에 `--rerun` 을 붙인다(변이가 mtime 만 올리면 리포트가
   # 낡고 presence 게이트가 그 낡음으로 붉는다). CI 는 깨끗한 트리라 이 인자가 필요 없다.
+  - ./gradlew --no-daemon --max-workers=1 --continue mutationCheck   # CI `mutation` job 의 명령 + `--continue`
+  # `--continue` 는 로컬 전용이다: CI 는 그것이 없어 **첫 빨강에서 멈추고** 남은 모듈을 아예 돌리지
+  # 않는다(실측 — 실패 run 의 산출물에 네 모듈만 있었다). 고칠 자리를 한 번에 보려면 전수가 필요하다.
   - ./tools/prod-guards-check.sh
   - bash -n tools/prod-requirement-collection.sh   # 파일마다 한 호출(17J 계약 줄 — `bash -n f1 f2` 는 첫 파일만 본다)
   - bash -n tools/prod-requirement-disposal.sh
@@ -68,8 +71,16 @@ acceptance_commands:
 rollback: reports/evidence/m17/17i/rollback.md
 ```
 
-> Python `ml-engine` job 은 돌리지 않는다 — `ml-engine/**` 를 한 파일도 만지지 않고, 워크플로가 두 job 의
-> 소스가 겹치지 않는다고 스스로 선언한다. 줄이는 단위는 게이트가 아니라 **job** 이다.
+> **워크플로의 job 은 다섯이고 이 slice 는 그 전부를 지목한다**(수정 라운드 5 — 앞 판의 사각). 돌리는 것은
+> `check` 와 `mutation` 둘이다. `ml-engine` 은 `ml-engine/**` 를 한 파일도 만지지 않고 워크플로가 두 job 의
+> 소스가 겹치지 않는다고 스스로 선언한다. `web` 은 `web/**` 밖이다. `container` 는 이미지를 짓고 스모크를
+> 돌리는 job 이고 이 slice 는 `docker/**` 와 app 산출물의 **배선 한 자리**를 만지므로 CI 가 그것을 본다 —
+> 로컬에서 이미지를 짓지 않는 것은 그 job 이 러너의 도구·캐시에 묶여 있어서다(호스트 규율). 줄이는 단위는
+> 게이트가 아니라 **job** 이다.
+>
+> `mutation` 이 앞 네 라운드의 acceptance 에 **없었다**: in_scope 가 `procurement`·`qualification` 의 main 을
+> 담는데도 지목하지 않았고, 그래서 그 job 은 로컬에서 한 번도 돌지 않았다. 네 라운드가 초록이던 것은 측정이
+> 아니라 **여유**였다(라운드 4 판정 SHA 에서 처음 붉었다 — `qualification` 점수 축 하나).
 
 ## 무엇을 닫는가
 

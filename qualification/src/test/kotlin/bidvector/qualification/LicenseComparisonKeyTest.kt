@@ -77,4 +77,23 @@ class LicenseComparisonKeyTest {
     fun `슬래시 앞이 같고 뒤가 다르면 두 키다`() {
         keysOf("가/나", "가/다") shouldBe setOf(LicenseName("가나"), LicenseName("가다"))
     }
+
+    /**
+     * **비교할 글자가 남는가** — 커널이 그 술어를 갖고 어댑터가 요구 이름을 적기 전에 묻는다.
+     *
+     * 빈 키를 요구로 적으면 보유 쪽의 빈 키와 **같다고** 판정돼 요건을 하나도 읽지 못한 공고가
+     * `Eligible` 로 선다(그룹 안은 AND 라 가짜 충족 쪽 — 6F-5-a 가 「가장 비싼 방향」으로 닫은 그
+     * 방향이다).
+     *
+     * **단언이 양방향인 이유는 이 모듈이 그 술어의 주인이기 때문이다**(수정 라운드 5 · mutation).
+     * 거동을 어댑터 test 만 잠그던 동안 변이 분석은 이 함수의 변이 셋(참 반환 치환 · 경계 · 부정)을
+     * **아무도 죽이지 않는** 것으로 쟀다 — 변이는 모듈 자신의 test 로만 죽는다. 참·거짓 두 사례가
+     * 셋을 모두 죽인다(거짓 기대가 참 반환 치환을, 거짓 사례가 경계를, 둘 중 하나가 부정을).
+     */
+    @Test
+    fun `비교할 글자가 남는지가 요구 여부를 가른다`() {
+        listOf("---", "()", "", "   ").map(::hasComparableLicenseKey) shouldBe listOf(false, false, false, false)
+        listOf("토목공사업", "토목공사업/1001", "해양조사정보업(수로측량업)").map(::hasComparableLicenseKey) shouldBe
+            listOf(true, true, true)
+    }
 }
