@@ -71,6 +71,10 @@ acceptance_commands:
   - (web/) npm ci · lint · typecheck · gate:src-tree · api:types:check · test · gate:tests ·
     build · gate:boundary-canary · playwright install chromium · test:e2e ·
     ./gradlew --no-daemon :app:bootJar · test:e2e:journey
+  # ci.yml `mutation` job. **이 slice 가 `layer.domain` 의 main 둘을 고친다**(`ActiveBidCapacity.kt` ·
+  # `CollectionCoverage.kt`) — 그 층이 mutation job 의 모집단이다. acceptance 에 없으면 로컬에서
+  # **한 번도** 돌지 않고, 「CI 가 보니까 된다」는 그 job 이 붉어진 뒤에야 알게 된다.
+  - ./gradlew --no-daemon --max-workers=1 --continue mutationCheck
   # ci.yml `container` job. 컨테이너 스모크(S-23b)가 **자격 헤더로 출하 API 를 친다** — 이 slice 가
   # 계정 전용 뿌리에 GET 셋을 더하므로 그 경계 판정이 바뀔 수 있다. 이미지 빌드·compose 기동이
   # 필요해 로컬 실행 비용이 크므로 판정은 PR 의 CI 가 낸다.
