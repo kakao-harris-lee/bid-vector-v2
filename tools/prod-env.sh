@@ -461,6 +461,7 @@ _prod_resolved_project() {
   _PROD_RESOLVED_PROJECT=""
   _PROD_RESOLVED_PGUSER=""
   _PROD_RESOLVED_PGDB=""
+  _PROD_RESOLVED_APP_JDBC=""
   cfg="$("$@" config --format json 2>/dev/null)" || return 1
   _prod_config_surface_ok "$cfg" || return 2
   proj="$(printf '%s' "$cfg" | jq -r .name)"
@@ -474,6 +475,11 @@ _prod_resolved_project() {
   # 않는다 — 돌려주는 것은 사용자·DB 이름 둘이고 비밀번호는 이 함수 안에서 끝난다(위 KDoc).
   _PROD_RESOLVED_PGUSER="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_USER')"
   _PROD_RESOLVED_PGDB="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_DB')"
+  # **app 이 붙는 DB 도 같은 해석에서 나온다**(라운드 5 · Codex r4 high ②). 그 둘로 질의하는 쪽은
+  # 「지울 DB 가 수집 앱이 쓰는 DB 인가」를 대조해야 하고, 그 값을 호출부가 자기 `config` 로 다시
+  # 읽으면 위 KDoc 의 환경 우회가 그 자리에서 다시 열린다. 비밀값은 나가지 않는다 — 이 키의 값은
+  # URL 이고 자격은 `BIDVECTOR_PERSISTENCE_CREDENTIAL` 에 있다(그 키는 내지 않는다).
+  _PROD_RESOLVED_APP_JDBC="$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL')"
   return 0
 }
 
@@ -544,9 +550,10 @@ _prod_release_context() {
 
   _PROD_RELEASE_REL="$current"
   _PROD_RELEASE_PROJECT="$proj"
-  # 같은 해석에서 온 DB 식별자 둘 — 쓰는 자리는 요건 행 처분 하나다(빈 값 판정은 호출자가 한다).
+  # 같은 해석에서 온 DB 식별자 셋 — 쓰는 자리는 요건 행 처분 하나다(빈 값 판정은 호출자가 한다).
   _PROD_RELEASE_PGUSER="$_PROD_RESOLVED_PGUSER"
   _PROD_RELEASE_PGDB="$_PROD_RESOLVED_PGDB"
+  _PROD_RELEASE_APP_JDBC="$_PROD_RESOLVED_APP_JDBC"
   return 0
 }
 

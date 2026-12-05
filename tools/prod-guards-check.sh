@@ -151,6 +151,10 @@ _cfg_json() { # <프로젝트 이름>
     case "$key" in
       JAVA_TOOL_OPTIONS)            printf '"%s":"-XX:MaxRAMPercentage=75"' "$key" ;;
       BIDVECTOR_ML_SHADOW_ENABLED)  printf '"%s":"true"' "$key" ;;
+      # 요건 행 처분이 「app 이 붙는 DB == 지울 DB」를 **URL 전체**로 대조한다(M17/17I 라운드 5 ·
+      # Codex r4 high ②). 기대 형태는 `jdbc:postgresql://postgres:5432/<POSTGRES_DB>` 이고 이
+      # fixture 의 `POSTGRES_DB` 는 위 기본값 `x` 다 — 둘을 **같은 자리에서** 짓는다.
+      BIDVECTOR_PERSISTENCE_JDBCURL) printf '"%s":"jdbc:postgresql://postgres:5432/x"' "$key" ;;
       *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
@@ -173,6 +177,13 @@ grep -q 'cfg-xtrace-probe-marker' "$T/cfg-marker.json" \
 [ "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg-jvmopt.json")" \
   != "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg.json")" ] \
   || _die "JVM 옵션 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
+# **app 이 다른 DB 에 붙은 변종**(M17/17I 라운드 5 · Codex r4 high ②). 운영 env 가 반입 뒤 달라져
+# app 과 postgres 의 DB 가 갈린 꼴이다 — 그 세계에서 요건 행 처분은 **질의 0 회**로 끝나야 한다.
+jq '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql://postgres:5432/app_live"' \
+  "$T/cfg.json" > "$T/cfg-otherdb.json" || _die "다른 DB 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+[ "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb.json")" \
+  != "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg.json")" ] \
+  || _die "다른 DB 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -221,7 +232,13 @@ if [ "${1:-}" = compose ]; then
     esac
   done
   case "$sub" in
-    version) printf 'v%s\n' "${SHIM_COMPOSE_VER:-2.29.0}" ;;
+    version)
+      # **처분이 사전 검사의 창에서 끝나는 꼴**(M17/17I 라운드 5 · Codex r4 high ①). 수집 래퍼의
+      # 유지보수 표식 검사가 **잠금 뒤**에 있어야 이 순서가 막힌다 — 이 조회는 잠금 **앞**의 마지막
+      # docker 호출이므로, 여기서 표식을 남기면 「검사 통과 → 처분 완료 → 잠금 획득」 순서가 된다.
+      # 비어 있으면 앞 판 그대로다.
+      [ -z "${SHIM_HALT_MARK_ON_VERSION:-}" ] || : > "${SHIM_HALT_MARK_ON_VERSION}"
+      printf 'v%s\n' "${SHIM_COMPOSE_VER:-2.29.0}" ;;
     ps)
       # **M17/17J** — 백업 래퍼는 `compose ps -q postgres` 로, 복원 점검은 `compose ps -aq postgres` 로
       # 운영 postgres 를 찾는다. 비어 있으면 **앞 판 그대로**(출력 0)이고 호출자는 「찾지 못했다」로 끝난다.
@@ -464,7 +481,10 @@ case "${1:-}" in
           # 그 꼴이 「0 이 아니면 멈춘다」의 음성 대조다).
           *"FROM notice_requirement UNION ALL"*)
             if [ -n "${SHIM_RQ_DELETED_MARK:-}" ] && [ -e "${SHIM_RQ_DELETED_MARK}" ]; then
-              printf 'header|0\nrow|0\n'
+              # `SHIM_RQ_AFTER_ONE_LINE` — **지운 뒤 응답이 한 줄**인 세계(vr r5 L-r5-2). 부분 응답은
+              # `header|0` 만 와도 「두 표가 0」처럼 읽히므로, 꼴 검사가 없으면 0 이 아닌 표를 두고
+              # 이미지를 되돌리는 길이 열린다. 비어 있으면 앞 판 그대로 두 줄이다.
+              if [ -n "${SHIM_RQ_AFTER_ONE_LINE:-}" ]; then printf 'header|0\n'; else printf 'header|0\nrow|0\n'; fi
             else
               printf 'header|%s\nrow|%s\n' "${SHIM_RQ_HEADER_COUNT:-2}" "${SHIM_RQ_ROW_COUNT:-4}"
             fi ;;
@@ -4314,6 +4334,20 @@ _rq_reset
 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 0 "요건수집 — 표식을 걷으면 같은 인자로 다시 돈다"
 
+# ── ⑦b 그 검사는 **잠금을 쥔 채** 한다 (라운드 5 · Codex r4 high ①) ───────────
+# 창은 「검사 → 잠금」 사이다: 래퍼가 표식 없음을 보고 지나간 **직후** 처분이 잠금→표식→삭제→종료를
+# 마치면, 그 뒤 잠금을 잡은 래퍼가 그대로 돌아 **처분 직후에 행을 다시 적는다**. 가짜 compose 의 버전
+# 조회(잠금 앞의 마지막 docker 호출)가 그 순간 표식을 남겨 이 순서를 **결정적으로** 재현한다 —
+# 검사가 잠금 뒤면 창이 0 이라 래퍼가 선다.
+_rq_reset
+rm -f "$RQ_HALT_MARK"
+SHIM_HALT_MARK_ON_VERSION="$RQ_HALT_MARK" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 사전 검사 도중에 처분이 끝나도 돌지 않는다(표식 검사가 잠금 뒤다)"
+_expect_text 'runbook §19.7' "요건수집 — 그 거절도 표식을 걷는 자리를 가리킨다"
+_expect_no_log ' run --rm' "요건수집 — 그 순서에서도 compose run 이 0 회다"
+rm -f "$RQ_HALT_MARK"
+_rq_reset
+
 # ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
 _rq_reset
 SIG_SCRIPT="$RQ_SCRIPT"
@@ -4331,14 +4365,17 @@ RD_ARGS=(--confirm-delete-requirements --env-file "$T/env/prod.env" --state-dir 
 RD_DELETED_MARK="$T/rq-deleted"
 _rd_reset() { rm -f "$RD_DELETED_MARK" "$T/state/requirement-collection.halt"; }
 
-# ⓐ 전제가 서면 돈다 — 지우고 **0 을 확인**한다.
+# ⓐ 전제가 서면 돈다 — 지우고 **0 을 확인**한다. `SHIM_COMPOSE_PS_ID` 는 **해석된 컨테이너 ID** 다
+# (라운드 5 · Codex r4 high ②: 질의는 작명 관례가 아니라 그 ID 로 간다).
 _rd_reset
-SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
 _expect_rc 0 "요건처분 — 전제가 서면 지우고 0 을 확인한다"
 _expect_text 'header\|2 · row\|4' "요건처분 — 지우기 전의 수 둘을 낸다"
 _expect_text 'DELETE 2' "요건처분 — 헤더 삭제의 결과를 낸다"
 _expect_text 'header\|0 · row\|0' "요건처분 — 지운 뒤의 두 표가 0 이다(행은 CASCADE 로 함께 지워졌다)"
 _expect_log 'psql -U .* -d .* -At -c DELETE FROM notice_requirement' "요건처분 — 해석된 사용자·DB 로 그 한 표만 지운다"
+_expect_log 'docker exec -i pgfake psql' "요건처분 — 질의가 **해석된 컨테이너 ID** 로 간다(작명 관례가 아니다)"
+_expect_no_log "docker exec -i ${PROJ}-postgres-1" "요건처분 — 이름으로 짐작한 컨테이너에 가지 않는다"
 _expect_text "$T/state/requirement-collection.halt" "요건처분 — 유지보수 표식의 자리를 문면에 보인다"
 [ -e "$T/state/requirement-collection.halt" ] \
   && _ok "요건처분 — 표식을 남긴다(이미지 전환 구간을 덮는다 — 걷는 것은 runbook 의 마지막 걸음)" \
@@ -4346,7 +4383,7 @@ _expect_text "$T/state/requirement-collection.halt" "요건처분 — 유지보�
 
 # ⓑ **0 이 아니면 멈춘다**(음성 대조 — 삭제가 실물로 돌지 않은 세계). 표식은 남는다.
 _rd_reset
-SHIM_PG_OK=1 _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 _run "$RD_SCRIPT" "${RD_ARGS[@]}"
 _expect_rc 5 "요건처분 — 지운 뒤에도 0 이 아니면 멈춘다(이미지를 되돌리지 않는다)"
 _expect_text '0 이 아닌 표가 있다' "요건처분 — 그 사유를 말한다"
 [ -e "$T/state/requirement-collection.halt" ] \
@@ -4356,10 +4393,38 @@ _expect_text '0 이 아닌 표가 있다' "요건처분 — 그 사유를 말한
 # ⓕ **응답을 읽지 못하면 지우지 않는다** — `psql` 이 조용히 끝나는 세계(같은 라운드에 가드 술어에서
 # 고친 그 부류: 읽기 실패를 0 으로 접지 않는다). 삭제 **앞에서** 선다.
 _rd_reset
-_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+SHIM_COMPOSE_PS_ID=pgfake _run "$RD_SCRIPT" "${RD_ARGS[@]}"
 _expect_rc 3 "요건처분 — 지우기 전의 수를 읽지 못하면 지우지 않는다"
 _expect_text '두 표의 꼴이 아니다' "요건처분 — 그 사유가 「수를 모른다」다(0 이 아니다)"
+# 앵커는 **거절 문면의 것**이다 — 머리말 보고 줄에도 표식 경로가 있어 `표식` 하나로는 공허하다.
+_expect_text '수를 모르는 채로 지우지 않는다. 표식' "요건처분 — 그 거절이 **표식을 남겼음**을 말한다(아무것도 지우지 않았어도 래퍼가 선다)"
 _expect_no_log 'DELETE FROM notice_requirement' "요건처분 — 그 거절이 삭제 앞에서 끝난다"
+
+# ⓕ2 **지운 뒤 응답이 한 줄**이면 「0 이 됐다」고 말하지 않는다(vr r5 L-r5-2). 부분 응답은 `header|0`
+# 만으로도 0 처럼 읽히므로, 꼴 검사가 없으면 **0 이 아닌 행을 두고** 이미지를 되돌리는 길이 열린다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" SHIM_RQ_AFTER_ONE_LINE=1 \
+  _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 5 "요건처분 — 지운 뒤 응답이 한 줄이면 0 이 됐다고 말하지 않는다"
+_expect_text '0 이 됐다고 말할 수 없다' "요건처분 — 그 사유가 「꼴이 아니다」다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 그 멈춤에서도 표식이 남는다" \
+  || _bad "요건처분 — 한 줄 응답에서 멈췄는데 표식이 없다"
+
+# ⓖ **postgres 컨테이너를 찾지 못하면 질의하지 않는다** — 이름으로 짐작하던 앞 판은 그 세계에서도
+# `docker exec` 를 불렀다(그 호출이 **다른** 컨테이너에 닿을 수 있다).
+_rd_reset
+SHIM_COMPOSE_PS_ID="" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — postgres 컨테이너를 찾지 못하면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+
+# ⓗ **app 이 붙는 DB 가 지울 대상과 다르면 질의 0 회**(라운드 5 · Codex r4 high ②). 운영 env 가 반입
+# 뒤 달라진 세계다 — 지우면 **다른 DB** 의 요건이 지워지고 이 DB 의 요건은 그대로 남는다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — app 이 붙는 DB 가 지울 대상과 다르면 처분하지 않는다"
+_expect_text '다른 DB 의 요건을 지울 수 있다' "요건처분 — 그 사유를 말한다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다(질의 0 회)"
 
 # ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).
 _rd_reset

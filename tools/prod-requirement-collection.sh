@@ -97,14 +97,6 @@ unset _n
   || _die "--deadline-window-days 는 1 이상의 정수다: ${WINDOW_DAYS}" 3
 [ -r "$ENVF" ] || _die "env 파일을 읽지 못했다: $ENVF" 3
 
-# ── 유지보수 표식 — 처분·되돌림이 도는 동안은 돌지 않는다 ────────────────────
-# `tools/prod-requirement-disposal.sh` 가 남기고 runbook §19.7 ⓑ 의 마지막 걸음이 걷는다. 잠금은
-# 처분 **스크립트가 도는 동안**만 덮으므로, 처분과 이미지 전환 사이의 구간은 이 표식이 덮는다
-# (라운드 4 · Codex r3 high ③). 타이머 run 이든 손 실행이든 이 래퍼를 지나면 여기서 선다.
-REQUIREMENT_HALT_MARK="$STATE/requirement-collection.halt"
-[ ! -e "$REQUIREMENT_HALT_MARK" ] \
-  || _die "유지보수 표식이 있다(${REQUIREMENT_HALT_MARK}) — 요건 행 처분이나 이미지 되돌림이 도는 중이거나, 끝나고 표식을 걷지 않았다. 걷는 법은 runbook §19.7 ⓑ 의 마지막 걸음이다" 3
-
 # ── 실행 상태 자리 — 술어는 `tools/prod-env.sh` 가 한 벌로 갖는다 ──────────────
 _PROD_RUN_STATE_LEAF_LABEL="달 디렉터리"
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §19.1"
@@ -128,6 +120,20 @@ _prod_compose_version_ok || _die "$_PROD_COMPOSE_VER_ERR" 3
 # (M16/16B 가 뽑은 자리다 — 래퍼마다 그 갈림을 다시 적지 않는다).
 _prod_stack_locks "$STATE" "$PROJECT" || _die "$_PROD_LOCK_ERR" "$_PROD_LOCK_EXIT"
 PROJ_FOR_LOCK="$_PROD_LOCK_PROJECT"
+
+# ── 유지보수 표식 — 처분·되돌림이 도는 동안은 돌지 않는다 ────────────────────
+# `tools/prod-requirement-disposal.sh` 가 남기고 runbook §19.7 ⓑ 의 마지막 걸음이 걷는다. 잠금은
+# 처분 **스크립트가 도는 동안**만 덮으므로, 처분과 이미지 전환 사이의 구간은 이 표식이 덮는다
+# (라운드 4 · Codex r3 high ③). 타이머 run 이든 손 실행이든 이 래퍼를 지나면 여기서 선다.
+#
+# **이 자리가 잠금 뒤인 것이 술어의 일부다**(라운드 5 · Codex r4 high ① = vr r5 L-r5-1). 검사가
+# 잠금 **앞**이면 그 사이가 창이다: 래퍼가 표식 없음을 보고 지나간 직후 처분이 잠금→표식→삭제를
+# 마치면, 뒤이어 잠금을 잡은 이 run 이 그대로 돌아 **처분 직후에 행을 다시 적는다**(처분의 잠금은
+# 그 스크립트가 끝나는 순간 풀린다). 잠금을 쥔 채 읽으면 처분은 이 run 과 겹칠 수 없고, 겹치지
+# 않는 처분은 **이 검사 전에** 표식을 남긴 것이므로 여기서 걸린다.
+REQUIREMENT_HALT_MARK="$STATE/requirement-collection.halt"
+[ ! -e "$REQUIREMENT_HALT_MARK" ] \
+  || _die "유지보수 표식이 있다(${REQUIREMENT_HALT_MARK}) — 요건 행 처분이나 이미지 되돌림이 도는 중이거나, 끝나고 표식을 걷지 않았다. 걷는 법은 runbook §19.7 ⓑ 의 마지막 걸음이다" 3
 
 # ── release 문맥 — 반입 기록 · manifest · 트리 · compose 표면 · 잔존 ──────────
 # **한 줄이다**(PR #230 이 그 블록을 `tools/prod-env.sh` 로 뽑았다).
