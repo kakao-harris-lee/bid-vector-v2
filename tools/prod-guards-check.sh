@@ -6963,6 +6963,16 @@ for rw_case in 86400 21600; do
   _rw_expect_sends 0 "다음 창은 **조용하다**(+${rw_case}초) — OK ↔ UNKNOWN 진동이 서지 않는다"
 done
 
+# ── 성공 집합을 못 읽으면 liveness 는 {0} 이다(vr R2-L2) ─────────────────────
+# 기본값이 `2` 를 품으면 그 코드를 성공 집합에 두지 않은 unit 의 `2` 까지 「돌았다」가 되어 장부가
+# 전진한다 — 그 갈래의 미실행 경보가 사라진다(침묵 쪽으로 틀린다). `SuccessExitStatus` 행이 없는
+# 판에서 재는 fail-closed 꼴이다.
+_rw_table "$rw_now" 2 inactive
+_rw_seed_state OK OK - "$rw_old"
+_rw_run_fresh
+_expect_text 'bidvector-collection STALE 마지막실행' "성공 집합을 못 읽으면 liveness 는 {0} 이다 — 집합 밖의 2 는 장부를 전진시키지 않는다"
+_rw_expect_sends 1 "그 전이로 한 통 간다"
+
 # ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
 # `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
 # 줄과 본문을 다른 뜻으로 읽는다. 보내는 쪽 셋에 옛 어휘가 **하나도 없는지** 세고, wire 플래그는
