@@ -9,6 +9,7 @@ import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import bidvector.qualification.hasComparableLicenseKey
 import bidvector.qualification.stripLicenseCodeSuffix
 
 /**
@@ -172,7 +173,15 @@ private fun nameOf(cell: String): String? {
     // 술어가 거짓이 되고, 그러면 그 칸이 **코드까지 면허 이름으로** 저장된다(대응률이 부풀고
     // 비교 키가 다른 면허를 가리킨다). 빈 성분도 이름이 아니다(`"".all { … }` 는 참이다).
     val leading = withoutCode.substringBefore(COMPONENT_SEPARATOR).trim()
-    val unreadable = withoutCode.isEmpty() || leading.isEmpty() || leading.all { it.isDigit() }
+    // **비교할 글자가 남는가**(수정 라운드 4 · Codex r3 high)를 커널 술어에 묻는다 — 구분자뿐인
+    // 칸(`---`)은 키가 비고, 빈 키는 보유 쪽 빈 키와 **같다고** 판정돼 가짜 `Eligible` 이 된다.
+    // 규칙의 사본을 여기 두지 않는 이유는 `stripLicenseCodeSuffix` 와 같다(두 자리가 갈리면 조용히
+    // 다른 면허를 가리킨다).
+    val unreadable =
+        withoutCode.isEmpty() ||
+            leading.isEmpty() ||
+            leading.all { it.isDigit() } ||
+            !hasComparableLicenseKey(cell)
     return if (unreadable) null else cell.trim()
 }
 

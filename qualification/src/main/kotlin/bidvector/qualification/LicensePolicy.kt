@@ -153,6 +153,21 @@ fun stripLicenseCodeSuffix(value: String): String {
 }
 
 /**
+ * **이 이름으로 비교할 글자가 남는가**(M17/17I 수정 라운드 4 · Codex r3 high) — 요구 이름을
+ * 요건 행으로 적기 전에 어댑터가 묻는 자리다.
+ *
+ * 비교 키는 구분자·공백을 전부 떼므로 `---`·`()` 같은 칸의 키는 **빈 문자열**이다. 빈 키를 요구로
+ * 적으면 보유 쪽의 빈 키와 **같다고** 판정돼 요건을 하나도 읽지 못한 공고가 `Eligible` 로 선다
+ * (그룹 안은 AND 라 가짜 충족 쪽 — 6F-5-a 가 「가장 비싼 방향」으로 닫은 그 방향이다).
+ *
+ * **어댑터에 집합이 아니라 술어를 준다**: 정규화 규칙의 사본을 어댑터로 복사하면 두 자리가
+ * 갈리는 날 조용히 다른 면허를 가리킨다([stripLicenseCodeSuffix] 가 public 인 사유와 같다).
+ * 별칭표를 받지 않는 이유는 **빈 키에 맞을 별칭이 없기** 때문이다 — 별칭 항목의 canonical 도 같은
+ * 정규화를 지나므로 빈 키와 맞으려면 그 canonical 자신이 비어야 한다.
+ */
+fun hasComparableLicenseKey(value: String): Boolean = stripAndLowercase(stripLicenseCodeSuffix(value)).isNotEmpty()
+
+/**
  * 면허명 → 비교 키. 커널이 갖는 유일한 파싱이다(D-3) — 코드 상수 별칭 금지(R-QUAL-03),
  * 정책 데이터(`aliasTable`) 하나만 소비한다. 별칭 미등재 면허는 원문 정규화 키로 남는다
  * (legacy `test_unregistered_license_is_kept_as_raw_key_not_dropped`).

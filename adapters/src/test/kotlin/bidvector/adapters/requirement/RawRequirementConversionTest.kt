@@ -116,6 +116,43 @@ class RawRequirementConversionTest {
         judgeWith(collection, held = "SYN").verdict.shouldBeInstanceOf<LicenseVerdict.Ineligible>()
     }
 
+    /**
+     * **비교할 글자가 하나도 없는 이름은 요구가 아니다**(수정 라운드 4 · Codex r3 high).
+     * 커널의 비교 키는 구분자·공백을 전부 떼므로 `---` 같은 칸의 키는 **빈 문자열**이다. 빈 키를
+     * 요구로 적으면 보유 쪽의 빈 키(예: `()`)와 **같다고** 판정되어 `Eligible` 이 선다 — 요건을
+     * 하나도 읽지 못한 공고가 「충족」으로 집계되는 자리이고, 가장 비싼 방향의 오판이다.
+     *
+     * 그래서 이름을 읽는 자리에서 **커널과 같은 규칙**으로 키가 비는지 보고 `Unparsable` 로
+     * 계수한다(`parsedRows` 는 `Parsed` 행만 세므로 늘지 않는다 — 그 수가 첫 실 run 의 신호다).
+     */
+    @Test
+    fun `비교할 글자가 없는 이름은 Unparsable 이다 — 빈 키가 보유 면허를 충족하지 않는다`() {
+        val collection = convert(requirementRow(serialNo = "000030", groupNo = "001", licenseName = "---"))
+
+        collection shouldBe RequirementCollection.Collected(listOf(RequirementRow.Unparsable(LmtSno("000030"))))
+        // 보유 쪽도 키가 비는 선언이다 — 앞 판은 이 짝에서 `Eligible` 을 냈다(빈 키 == 빈 키).
+        judgeWith(collection, held = "()").verdict.shouldBeInstanceOf<LicenseVerdict.Uncertain>()
+    }
+
+    /** 통제군 — 같은 자리에서 **글자가 하나라도 남는** 이름은 그대로 요구로 선다. */
+    @Test
+    fun `구분자 사이에 글자가 있으면 그 이름은 요구로 남는다`() {
+        val collection = convert(requirementRow(serialNo = "000031", groupNo = "001", licenseName = "-가-"))
+
+        collection shouldBe
+            RequirementCollection.Collected(
+                listOf(
+                    parsedRequirementRow(
+                        serialNo = "000031",
+                        groupNo = "001",
+                        sourceField = RequirementSourceField.LcnsLmtNm,
+                        licenseNames = listOf("-가-"),
+                    ),
+                ),
+            )
+        judgeWith(collection, held = "()").verdict.shouldBeInstanceOf<LicenseVerdict.Ineligible>()
+    }
+
     @Test
     fun `이름 안의 슬래시는 이름의 일부다 — 좁은 이름으로 접지 않는다`() {
         val cell = "해양조사정보업(수로측량업/해도제작업/해양관측업)"
