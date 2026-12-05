@@ -20,6 +20,12 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  *
  * 우회 (4) — [OperatorCredentialAuthenticator]의 비교는 `MessageDigest.isEqual`만 쓴다
  * (`ConstantTimeComparisonStructureTest`가 구조로 잠근다, 이 test는 기능만 본다).
+ *
+ * **M17/17M — 전수의 예외가 하나 생겼다**(공개 신선도 투영 [PublicRoutes.DATA_FRESHNESS]).
+ * test 이름은 그대로 둔다(M7/7C① evidence 가 그 문면을 인용한다) — 예외는 **경로 하나의
+ * 정확 일치**로 닫히고, 그 사실을 전수 test 가 두 축으로 잰다. 같은 두 축이
+ * [ProductionAssemblyAuthAuditTest] 와 [BrowserSessionAuthenticationTest] 에도 선다 —
+ * 무인증 전수 단언은 이 저장소에 **세 자리**다(17M 설계가 한 자리로 셌고, 전건이 정정했다).
  */
 @SpringBootTest(
     classes = [HttpTestApplication::class],
@@ -54,10 +60,14 @@ class OperatorAuthenticationTest : HttpIntegrationTestBase() {
         // 놓치지 않도록 직접 단언한다.
         paths shouldContain "/error"
 
-        paths.forEach { path ->
-            val response = restTemplate.getForEntity(url(path), String::class.java)
-            response.statusCode.value() shouldBe 401
-        }
+        val statuses = paths.associateWith { restTemplate.getForEntity(url(it), String::class.java).statusCode.value() }
+
+        // M17/17M — 무인증 200 이 **하나** 생겼다(공개 신선도 투영). 「401 이 아니면 통과」로
+        // 넓히지 않는다: 두 축으로 가른다. ① 200 집합이 그 경로 **하나와 같다**(새 무인증 200 이
+        // 생기면 붉는다 · 이 경로가 매핑에서 빠지면 왼쪽이 비어 붉는다) ② 그 밖은 **전부 401**
+        // 이다(403·500 같은 다른 값도 붉는다 — 느슨해진 자리가 통과로 읽히지 않는다).
+        statuses.filterValues { it == 200 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
+        statuses.filterValues { it != 401 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
     }
 
     /**

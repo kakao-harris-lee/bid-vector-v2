@@ -6,6 +6,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain as shouldContainText
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
@@ -167,10 +168,29 @@ class ProductionAssemblyAuthAuditTest {
         // shouldNotBeEmpty()만으로 두지 않는다.
         paths shouldContain "/error"
 
-        paths.forEach { path ->
-            val response = restTemplate.getForEntity(url(path), String::class.java)
-            response.statusCode.value() shouldBe 401
-        }
+        val statuses = paths.associateWith { restTemplate.getForEntity(url(it), String::class.java).statusCode.value() }
+
+        // M17/17M — 두 축으로 가른다(OperatorAuthenticationTest 와 같은 꼴, 사유는 그 KDoc).
+        // 「401 이 아니면 통과」로 넓히지 않는다: 예외는 공개 경로 하나의 정확 일치다.
+        statuses.filterValues { it == 200 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
+        statuses.filterValues { it != 401 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
+    }
+
+    /**
+     * **M17/17M — 공개 경로의 양성 단언**: 위 전수는 「200 이 하나뿐」을 재고, 이 test 는 그 하나가
+     * **실제 production 조립에서 실제 투영을 낸다**는 것을 잰다. 둘을 나눈 이유는 전수가
+     * 상태 코드만 보기 때문이다 — 경로가 정적 자원이나 오류 화면으로 바뀌어도 200 은 200 이다.
+     *
+     * 감사 행도 함께 센다. 이 경로는 **감사에서 면제되지 않는다**(필터 순서상 audit 가 auth 를
+     * 감싼다) — commands.md 의 알려진 제한과 nginx 주석이 그 사실에 의존하므로 여기서 잠근다.
+     */
+    @Test
+    fun `M17-17M — production 조립에서 공개 신선도 투영은 무인증 200 이고 감사 행을 남긴다`() {
+        val response = restTemplate.getForEntity(url(PublicRoutes.DATA_FRESHNESS), String::class.java)
+
+        response.statusCode.value() shouldBe 200
+        response.body!!.shouldContainText("\"branches\"")
+        auditRowCountByStatus(200) shouldBe 1
     }
 
     @Test
