@@ -2503,7 +2503,9 @@ paths:
 
 
         **계정마다 같은 응답이다.** 갈래의 덮임도 지원 범위도 계정의 함수가 아니다. 그래도 세션
-        경로인 것은 인증 없는 투영의 칸을 따로 정해야 하기 때문이다(M17/17M).
+        경로인 것은 인증 없는 투영의 칸이 **따로 정해져 있기** 때문이다 —
+        `GET /api/public/data-freshness` 가 갈래 이름과 판정 둘만 내고(M17/17M), 이 operation 의
+        칸을 늘려도 그쪽은 따라 늘지 않는다. 두 꼴은 원천을 공유하고 **각자 닫힌다.**
       security:
         - browserSession: []
       responses:
@@ -2525,6 +2527,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
+        "500":
+          description: "내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+  /api/public/data-freshness:
+    get:
+      operationId: readPublicDataFreshness
+      summary: 공개 신선도 투영 — host 밖의 감시자가 읽는다. 인증이 없다(M17/17M)
+      description: >-
+        **이 문서에서 인증 없이 200 을 내는 유일한 operation 이다.** 운영 host 가 꺼져 있는 동안
+        그것을 아는 길은 밖에서 읽는 것뿐이고(host 는 밖으로 쏘지 않는다) 이 자리가 그 읽는
+        자리다. 질의 매개변수가 없고 쓰기가 없다.
+
+
+        **싣는 것은 갈래 이름과 판정 둘뿐이다.** 건수·계정·공고 식별자·오류 문면·판(release)
+        식별자는 싣지 않고, **날짜와 시각도 싣지 않는다** — 그러면 운영 리듬이 밖으로 나가고,
+        밖에서 문턱을 다시 재는 길이 열린다. 칸을 늘리는 것은 새 결정이다.
+
+
+        **문턱은 서버가 쥔다.** 판정은 인증된 `GET /api/data-freshness` 와 **같은 원천·같은
+        커널·같은 정책**에서 나오고 투영만 다르다. 그래서 호출자가 날짜를 받아 다시 재지 않으며,
+        감시 주기를 늘려도 문턱이 느슨해지지 않는다 — 주기가 정하는 것은 **발견 지연**뿐이다.
+
+
+        **상한에 걸리면 429 다. 그것은 「닿았다」이지 「낡았다」가 아니다.** 상한은 역프록시가
+        주소별로 걸고 이 operation 이 그 응답을 만들지 않는다. 감시자는 **도달성 축과 신선도
+        축을 갈라야** 한다: 429 는 도달성 OK · 신선도 미지이고, 한 번이면 조용하지만
+        **이어지면 그 자체가 경보 사유**다(신선도 감시가 조용히 꺼진 상태다).
+
+
+        **빈 `branches` 는 계약 위반이다.** 갈래 수는 서버가 정하지만 0 은 아니다 — 0 을 조용히
+        지나면 「낡은 갈래가 있는가」라는 물음이 **공허하게 참**이 되어 감시가 아무것도 보지 않는다.
+      security: []
+      responses:
+        "200":
+          description: 갈래별 판정. 칸은 둘이고 **비지 않는다**
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicDataFreshness"
+        "406":
+          description: "받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorBody"
+        "429":
+          description: >-
+            호출 빈도 상한(역프록시가 주소별로 센다). **이 서비스는 닿아 있다** — 감시자는 이
+            응답을 도달성 실패로 읽지 않는다. 본문은 역프록시의 것이고 `ErrorBody` 가 아니다.
         "500":
           description: "내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR"
           content:
@@ -4633,6 +4687,47 @@ components:
             없고 원문 라벨이 백 가지가 넘는다. PUBLISHED_FLOOR_REQUIRED = 게시 낙찰하한율이 있는
             공고에만 가격 경로가 선다.
           enum: [PUBLISHED_FLOOR_REQUIRED]
+    PublicDataFreshness:
+      type: object
+      description: >-
+        **인증 없이 나가는 투영**(M17/17M). `DataFreshness` 와 **원천은 같고 투영이 다르다** —
+        이 스키마를 그 스키마의 부분집합으로 **유도하지 않는다**: 그쪽이 칸을 늘릴 때(평가 run
+        원천이 서는 날) 이쪽이 함께 늘면 공개 범위가 아무 결정도 없이 자란다. 두 꼴은 각자
+        닫히고, 각자의 키 집합 등식 test 가 따로 선다.
+      required:
+        - branches
+      properties:
+        branches:
+          type: array
+          description: >-
+            수집 갈래마다 한 줄. **갈래 선언 순서**를 유지한다(서버가 정한다). **비지 않는다** —
+            0 이면 호출자의 「낡은 갈래가 있는가」가 공허하게 참이 되어 감시가 아무것도 보지 않는다.
+
+
+            그 성질을 `minItems` 로 적지 않는다. 평탄 속성 게이트의 배열 래퍼 키 허용 목록은
+            **닫혀 있고**(그 목록이 닫힌 이유는 `nullable` object 배열이라는 실제 우회였다),
+            문서의 장식 칸 하나를 위해 그 목록을 넓히는 것은 게이트를 약하게 만드는 쪽이다.
+            **빈 배열을 끊는 자리는 밖의 감시자의 술어**이고(`tools/pulse-check.sh`), 그 술어는
+            fixture 로 실측된다 — 끊는 힘은 선언이 아니라 그 자리에 있다.
+          items:
+            type: object
+            required:
+              - branch
+              - verdict
+            properties:
+              branch:
+                type: string
+                enum: [NOTICE_LIST, OPENING_RESULT_LIST]
+              verdict:
+                type: string
+                description: >-
+                  인증된 표면과 **같은 어휘·같은 커널**이 낸 값이다. FRESH(허용 지연 안) |
+                  STALE(마지막 덮인 날이 허용 지연을 넘김) | NEVER_COLLECTED(성공 수집 기록이
+                  하나도 없다) | NOT_JUDGED(날짜 지연으로 재지 않는 갈래).
+                  **넷을 접지 않는다** — 감시자가 「낡았다」와 「아직 수집되지 않았다」를 가르고
+                  「재지 않는 갈래」를 조용히 지나려면 그 셋이 서로 달라야 한다. 사유 칸은
+                  싣지 않는다(그 어휘는 화면의 문면이고 감시자는 `NOT_JUDGED` 하나로 족하다).
+                enum: [FRESH, STALE, NEVER_COLLECTED, NOT_JUDGED]
     ErrorBody:
       type: object
       required:

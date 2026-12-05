@@ -131,15 +131,23 @@ class RequestAuthenticationFilter(
         const val UNAUTHENTICATED_SUBJECT = "unauthenticated"
 
         /**
-         * **무인증으로 열리는 자리 전부.** 이 집합이 그 둘뿐이라는 것과, 그 밖 모든 등록 매핑이
+         * **무인증으로 열리는 자리 전부.** 이 집합이 그 셋뿐이라는 것과, 그 밖 모든 등록 매핑이
          * 401 이라는 것을 test 가 각각 잠근다.
          *
          * M7/7D 의 계약은 「로그인 endpoint 만」이었다. **M15/15B 가 둘째 자리를 열었다** —
          * 열린 가입(`POST /api/accounts`, 운영자 지시 2026-11-21 「초대 코드 + 운영자 승인 없이
          * 바로 가입」). 그 경로가 여는 것은 **계정 생성 하나**다: 그 뒤의 모든 요청은 다시 이
          * 필터를 지나고, 가입이 낸 세션도 쿠키 인증 경로로 판정된다.
+         *
+         * **M17/17M 이 셋째 자리를 열었고 그것은 앞의 둘과 종류가 다르다** — 이 저장소의 첫
+         * **무인증 200** 이다(앞의 둘은 열린 뒤에도 본문 검증에 걸려 통과하지 않는다). 그래서
+         * 전수 probe 가 「무인증 200」과 「그 밖의 비-401」을 **따로** 센다(계약 D-12): 한 집합만
+         * 늘리면 뒤에 누가 쓰기 경로를 무인증 200 으로 열어도 같은 집합 안이라 조용하다.
+         * 그 경로가 여는 것은 **읽기 하나**이고 질의 인자도 쓰기도 없다
+         * ([PublicDataFreshnessController] · 공개 칸은 갈래 이름과 판정 둘).
          */
-        val OPEN_ROUTES: Set<String> = setOf("POST /api/session", "POST $ACCOUNTS_PATH")
+        val OPEN_ROUTES: Set<String> =
+            setOf("POST /api/session", "POST $ACCOUNTS_PATH", "GET ${PublicRoutes.DATA_FRESHNESS}")
 
         fun routeOf(request: HttpServletRequest): String = "${request.method} ${request.requestURI}"
     }

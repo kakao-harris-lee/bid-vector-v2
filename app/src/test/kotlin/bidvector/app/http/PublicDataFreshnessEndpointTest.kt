@@ -175,6 +175,29 @@ class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {
         rawGet(port, "/api/public/anything-else", credential = null).status shouldBe 401
     }
 
+    /**
+     * **조회가 깨져도 본문에 내부 정보가 없다.** 이 성질은 새 방어가 아니라 이미 구조다 —
+     * 오류 본문은 코드·**고정 문구**·correlation id 셋뿐이고 매핑표 밖의 모든 예외가
+     * `INTERNAL_ERROR` 고정 문구로만 나간다. 그래도 **공개 경로에서** 재는 이유는 이 응답을
+     * 누구나 받기 때문이다: 재지 않으면 「막았다」와 「측정하지 않았다」가 같은 값이 된다.
+     *
+     * **양성 대조를 함께 둔다** — 씨앗이 비어 있거나 예외에 실리지 않았다면 아래 「본문에 없다」는
+     * **공허하게 참**이다. 그래서 씨앗이 실제로 예외에 들어 있음을 먼저 단언한다.
+     */
+    @Test
+    fun `조회가 깨지면 500 이고 본문에 예외 문면이 실리지 않는다`() {
+        val seed = "coverage-probe-seed-7f3a9c select from collection_run host=db.internal"
+        coverage.failure = IllegalStateException(seed)
+
+        seed.isNotBlank() shouldBe true
+        coverage.failure?.message shouldBe seed
+
+        val raw = rawGet(port, PublicRoutes.DATA_FRESHNESS, credential = null)
+
+        raw.status shouldBe 500
+        seed.split(" ").forEach { token -> raw.body.contains(token) shouldBe false }
+    }
+
     /** 회귀 — 17C 의 인증 표면은 **여전히** 익명에 401 이다(투영을 더했고 경계를 옮기지 않았다). */
     @Test
     fun `17C 의 인증 신선도 표면은 익명에 여전히 401 이다`() {
