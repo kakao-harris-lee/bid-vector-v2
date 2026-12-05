@@ -52,6 +52,13 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var snapshots: InMemoryEvaluationSnapshotStore
 
+    /**
+     * 알림함 이중체 — `record()` 호출마다 한 줄 쌓이므로 **평가가 몇 번 돌았는지**를 센다. 응답만
+     * 보면 둘째 평가가 돌고 결과를 버린 판과 가르지 못한다(그 응답은 적힌 행에서 조립되니 같다).
+     */
+    @Autowired
+    private lateinit var inbox: InMemoryNotificationInbox
+
     @Autowired
     private lateinit var deadlines: MovableNoticeDeadlines
 
@@ -65,6 +72,7 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         access.reset()
         deadlines.reset()
         snapshots.clear()
+        inbox.records.clear()
         strategyRepository.strategy = bidPriceStrategy()
         strategyRepository.loadFailure = null
         notices.notice = null
@@ -292,6 +300,9 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         val second = evaluate("17D-R3-SAME", requestKey = key)
 
         withClue("같은 요청이 두 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
+        withClue("둘째 요청이 평가를 다시 돌렸다 — 알림함이 한 번 더 움직인다") {
+            inbox.records.size shouldBe 1
+        }
         val landed = snapshots.onlyStored().correlationId.value
         withClue("첫 응답이 적힌 그 평가가 아니다") { first shouldContain landed }
         withClue("둘째 응답이 첫 결과가 아니다 — 평가가 다시 돌았다") { second shouldContain landed }
