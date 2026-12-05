@@ -149,6 +149,36 @@ class KonepsLicenseLimitDocumentSourceTest {
         batch.accounting.dropped shouldBe 0
     }
 
+    @Test
+    fun `면허명 칸이 JSON 불리언이면 그 행은 계약 위반으로 떨어진다`() {
+        val batch = fetchWithLicenseNameValue("false")
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+    }
+
+    /**
+     * **숫자도 이름이 아니다**(수정 라운드 4 · Codex r3 medium). 앞 판은 객체·배열만 떨어뜨려
+     * `-1.5` 가 `LicenseName("-1.5")` 로 섰고 그 비교 키는 `15` 였다 — P-17 이 **이름으로** 등재한
+     * 칸의 타입이 바뀐 것을 「대응 성공」으로 집계하는 자리다.
+     */
+    @Test
+    fun `면허명 칸이 JSON 숫자면 그 행은 계약 위반으로 떨어진다`() {
+        val batch = fetchWithLicenseNameValue("-1.5")
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+    }
+
+    /** `null` 은 타입 위반이 아니라 **부재**다 — 두 칸이 다 없으면 행 단위 `Unparsable` 로 간다. */
+    @Test
+    fun `면허명 칸이 JSON null 이면 떨어뜨리지 않고 부재로 둔다`() {
+        val batch = fetchWithLicenseNameValue("null")
+
+        batch.items.size shouldBe 1
+        batch.accounting.dropped shouldBe 0
+    }
+
     /**
      * 면허명 칸의 **JSON 값을 그대로** 실은 응답으로 한 번 걷는다 — 두 test 가 그 칸 하나만 달리
      * 주므로 본문을 짓는 자리는 하나다(둘로 두면 「같은 본문에서」가 문면만의 주장이 된다).

@@ -49,7 +49,7 @@ class KonepsLicenseLimitDocumentSource(
             // 자격 축 증거에는 공고 키 해시가 없다 — 6G 표본 축이 아니라 이어 돌기 대상이 아니다.
             noticeKeyHash = null,
         ) { item, itemPolicy, observedAt ->
-            if (item.hasStructuredRequirementText(itemPolicy)) {
+            if (item.hasNonTextRequirementValue(itemPolicy)) {
                 RawItemOutcome.Dropped(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE))
             } else {
                 // license-limit 은 한 공고에 제한그룹번호·제한순번 축으로
@@ -75,21 +75,28 @@ private val REQUIREMENT_TEXT_CONCEPTS =
     listOf(FieldConcept.LICENSE_LIMIT_NAME, FieldConcept.PERMITTED_INDUSTRY_LIST)
 
 /**
- * 요건 내용 칸이 **문자열이 아닌 구조**(객체·배열)로 왔는가 — 왔으면 그 행을 적지 않는다
- * (수정 라운드 3 · Codex r2 medium).
+ * 요건 내용 칸의 값이 **문자열이 아닌 꼴**로 왔는가 — 왔으면 그 행을 적지 않는다
+ * (수정 라운드 3 · Codex r2 medium → **수정 라운드 4 로 타입 전수** · Codex r3 medium).
  *
- * 공통 원문 매퍼는 구조를 **직렬화한 텍스트**로 옮긴다(「원문 그대로」 — 그 규칙 자체는 맞고 개찰
+ * 공통 원문 매퍼는 어떤 JSON 값이든 **텍스트로** 옮긴다(「원문 그대로」 — 그 규칙 자체는 맞고 개찰
  * 축의 객체 칸들이 그것에 기대 있다). 그래서 이 오퍼레이션에서 그 텍스트가 그대로 **면허 이름**이
- * 되는 것이 문제다: `{"name":"토목공사업"}` 이 이름으로 저장되고 대응 성공 행으로 세어지며 shadow
- * 판정의 비교 키가 된다. 형식 판단은 **JSON 타입이 보이는 자리**에서만 가능하므로 여기서 한다
- * (문자열 꼴 훑기로 흉내 내지 않는다 — `[` 는 허용업종 레코드의 울타리라 텍스트 술어로는 가를 수
- * 없다).
+ * 되는 것이 문제다: `{"name":"토목공사업"}` 은 물론 `false` 와 `-1.5` 도 이름으로 저장되고 대응
+ * 성공 행으로 세어지며 shadow 판정의 비교 키가 된다(`-1.5` 의 키는 `15` 였다 — 실측).
+ *
+ * **열거가 아니라 소진이다.** 라운드 3 은 객체·배열만 열거해 불리언·숫자가 그대로 통과했다. 지금은
+ * `when` 이 `JsonValue` 의 모든 꼴과 `null` 을 **소진**하므로, 새 JSON 꼴이 생기는 날 이 자리가
+ * **컴파일에서** 선다(열거는 다음 꼴에서 다시 열린다). 형식 판단은 **JSON 타입이 보이는 자리**
+ * 에서만 가능하므로 여기서 한다(문자열 꼴 훑기로 흉내 내지 않는다 — `[` 는 허용업종 레코드의
+ * 울타리라 텍스트 술어로는 가를 수 없다).
+ *
+ * **부재와 `null` 은 위반이 아니다** — 기존 부재 정책 그대로다(두 칸이 다 없으면 행 단위
+ * `Unparsable`, 하나만 있으면 그 칸으로 읽는다).
  *
  * 떨어진 행은 `dropped` 로 서고, 잃은 행이 있는 배치는 그 공고를 **수집 실패**로 적는다 —
  * `parsedRows` 가 늘지 않고 요건 표에 가짜 이름이 남지 않는다. 축은 `SCALE` 이다(계약이 이 칸을
  * `OPAQUE_TEXT` 로 선언한다).
  */
-private fun JsonValue.JsonObject.hasStructuredRequirementText(policy: KonepsCollectionPolicyData): Boolean =
+private fun JsonValue.JsonObject.hasNonTextRequirementValue(policy: KonepsCollectionPolicyData): Boolean =
     REQUIREMENT_TEXT_CONCEPTS.any { concept ->
         val rawKey =
             policy
@@ -98,7 +105,7 @@ private fun JsonValue.JsonObject.hasStructuredRequirementText(policy: KonepsColl
                 .single()
                 .rawName
         when (member(rawKey.name)) {
-            is JsonValue.JsonObject, is JsonValue.JsonArray -> true
-            else -> false
+            null, JsonValue.JsonNull, is JsonValue.JsonString -> false
+            is JsonValue.JsonObject, is JsonValue.JsonArray, is JsonValue.JsonNumber, is JsonValue.JsonBool -> true
         }
     }
