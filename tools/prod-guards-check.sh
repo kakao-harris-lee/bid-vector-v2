@@ -6987,6 +6987,19 @@ _expect_text 'bidvector-backup UNKNOWN .*staging 자리' "파일 축은 UNKNOWN 
 rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" \
   || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
 
+# ── 손상 장부에서는 앞 줄의 값도 쓰지 않는다(vr R2-L4) ───────────────────────
+# 손상 줄 **앞**까지 파싱된 값이 남으면 먼저 적힌 갈래만 장부를 이어받는 반쪽 상태가 된다(갈래마다
+# 임의로 다른 처우다). 마침 시각이 없는 꼴로 둬 **장부 값만** 보이게 하고 잰다.
+_rw_table - 4 inactive
+{
+  printf '# bidvector run-watch state v1\n'
+  printf 'watchedAt %s\n' "$rw_now"
+  printf 'branch bidvector-collection STALE %s 4\n' "$rw_old"
+  printf '이 줄은 모르는 줄이다\n'
+} > "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-collection UNKNOWN 마지막실행=unknown' "손상 장부에서는 **앞 줄의 값도 쓰지 않는다**(먼저 적힌 갈래만 이어받는 반쪽 상태가 없다)"
+
 # ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
 # `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
 # 줄과 본문을 다른 뜻으로 읽는다. 보내는 쪽 셋에 옛 어휘가 **하나도 없는지** 세고, wire 플래그는
