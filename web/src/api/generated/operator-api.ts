@@ -4381,14 +4381,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE */
+            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. **본문이 없다**(D-6A2b-29, 실측): JSON 을 받지 않겠다고 말한 요청에 `ErrorBody` 를 내는 것이 오히려 협상 위반이고, 「모든 오류는 `ErrorBody`」의 **유일한 예외**다. 추적은 감사 행이 진다. */
             406: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
+                content?: never;
             };
             /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
             500: {
@@ -4428,14 +4426,12 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorBody"];
                 };
             };
-            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE */
+            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. **본문이 없다**(D-6A2b-29, 실측): JSON 을 받지 않겠다고 말한 요청에 `ErrorBody` 를 내는 것이 오히려 협상 위반이고, 「모든 오류는 `ErrorBody`」의 **유일한 예외**다. 추적은 감사 행이 진다. */
             406: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
+                content?: never;
             };
             /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
             500: {
@@ -4466,14 +4462,12 @@ export interface operations {
                     "application/json": components["schemas"]["PublicDataFreshness"];
                 };
             };
-            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE */
+            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. **본문이 없다**(D-6A2b-29, 실측): JSON 을 받지 않겠다고 말한 요청에 `ErrorBody` 를 내는 것이 오히려 협상 위반이고, 「모든 오류는 `ErrorBody`」의 **유일한 예외**다. 추적은 감사 행이 진다. */
             406: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ErrorBody"];
-                };
+                content?: never;
             };
             /** @description 호출 빈도 상한(역프록시가 주소별로 센다). **이 서비스는 닿아 있다** — 감시자는 이 응답을 도달성 실패로 읽지 않는다. 본문은 역프록시의 것이고 `ErrorBody` 가 아니다. */
             429: {
