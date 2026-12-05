@@ -17,6 +17,7 @@ import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -24,6 +25,7 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
+import org.slf4j.LoggerFactory
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -82,7 +84,22 @@ class RequirementCollectionE2ETest {
 
     private val logs = ListAppender<ILoggingEvent>()
 
+    private var lastStdio: String = ""
+
     private fun capturedLog(): String = logs.list.joinToString("\n") { it.formattedMessage }
+
+    /**
+     * **부재 단언의 대상**(D-6G-73 · 수정 라운드 5 · Codex r4 medium) — 로거 **메시지**에 예외 cause
+     * 체인 전체와 표준 출력·오류를 더한다. 형제 갈래 셋이 이미 이 꼴이고 이 갈래만 메시지였다:
+     * 서비스 키가 새는 가장 흔한 길은 정상 로그가 아니라 **실패 경로의 스택 트레이스**다(전송 예외의
+     * 메시지에는 요청 URI 가 실리고 그 질의에 인코딩된 키가 있다).
+     *
+     * 이 대상이 메시지보다 **넓다는 대조**가 아래 「부재 단언의 대상은…」 test 다.
+     */
+    private fun capturedEverything(): String =
+        logs.list.joinToString("\n") { event ->
+            event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
+        } + "\n" + lastStdio
 
     @Test
     fun `출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다`() {
@@ -114,8 +131,9 @@ class RequirementCollectionE2ETest {
             // **원문과 URL 인코딩 양쪽**이 없어야 한다(수정 라운드 4 · Codex r3 medium) — 전송은
             // `serviceKey.urlEncoded` 를 쓰므로 원문만 보는 단언은 **실제로 실린 꼴**을 놓친다.
             // 합성 키의 `+`·`/`·`=` 가 인코딩에서 전부 바뀌어 원문 표식이 질의에 남지 않는다(실측).
-            finished shouldNotContain SERVICE_KEY
-            finished shouldNotContain ENCODED_SERVICE_KEY
+            // 대상은 메시지가 아니라 **메시지 + 예외 cause 체인 + 표준 출력·오류**다(라운드 5).
+            capturedEverything() shouldNotContain SERVICE_KEY
+            capturedEverything() shouldNotContain ENCODED_SERVICE_KEY
             // 그 부재가 공허하지 않다는 증인 — 키는 **wire 에 실제로 실렸고** 그 꼴이 인코딩이다.
             mock.queries.isNotEmpty() shouldBe true
             mock.queries.all { it.contains("serviceKey=" + ENCODED_SERVICE_KEY) } shouldBe true
@@ -133,6 +151,41 @@ class RequirementCollectionE2ETest {
             skipped shouldContain "fetched=0"
             skipped shouldContain "exit=0"
         }
+    }
+
+    /**
+     * **부재 단언의 대상이 메시지보다 넓다는 대조**(수정 라운드 5 · Codex r4 medium). 앞 판의 단언은
+     * `formattedMessage` 하나였다 — 그 축에서는 인코딩된 키를 담은 요청 URI 가 **예외 원인**이나
+     * 표준 오류로만 나간 누출이 통과한다(Codex 가 그 꼴로 실측했다).
+     *
+     * 재는 것은 거동이 아니라 **판독기**다: 표식을 예외 cause 체인과 표준 오류에만 심고, 좁은 축에서는
+     * 보이지 않고 넓은 축에서는 보이는 것을 함께 단언한다. 즉 「누출이 그 꼴로 생기면 위 test 의 부재
+     * 단언이 붉는다」가 이 test 의 주장이다(심는 자리가 test 이므로 출하 거동을 주장하지 않는다).
+     */
+    @Test
+    fun `부재 단언의 대상은 예외 cause 체인과 표준 오류까지다 — 메시지만 보면 놓친다`() {
+        attachRootLogCapture(logs)
+        logs.list.clear()
+        lastStdio = ""
+        val causeMarker = "req-e2e-leak-probe-in-cause"
+        val stdioMarker = "req-e2e-leak-probe-in-stdio"
+
+        capturingStdio({ lastStdio = it }) {
+            // 실패 경로의 꼴 — 전송 예외의 **원인** 메시지에 요청 URI 가 실린다(그 질의에 키가 있다).
+            LoggerFactory.getLogger(javaClass).error(
+                "requirement-collection transport failed",
+                IllegalStateException("wrapped", IllegalStateException("GET /mock/list?serviceKey=$causeMarker")),
+            )
+            // Boot 의 실패 보고는 로거가 아니라 이 채널로 나간다.
+            System.err.println("boot failure report: serviceKey=$stdioMarker")
+        }
+
+        // 좁은 축(메시지)은 둘 다 **보지 못한다** — 앞 판의 부재 단언이 이 축이었다.
+        capturedLog() shouldNotContain causeMarker
+        capturedLog() shouldNotContain stdioMarker
+        // 넓은 축은 둘 다 본다 — 위 test 의 부재 단언이 이 축이다.
+        capturedEverything() shouldContain causeMarker
+        capturedEverything() shouldContain stdioMarker
     }
 
     /** 후보가 되려면 공고 행이 있어야 한다 — 후보 질의는 마감 창만 본다(상태 조건이 없다). */
@@ -168,7 +221,11 @@ class RequirementCollectionE2ETest {
     ): List<Int> {
         logs.list.clear()
         E2E_FIXED_NOW.set(null)
-        return bootCollectionOnce(logs, baseProperties() + requirementProperties(baseUrl, runStateDir))
+        // 표준 출력·오류도 **이 실행 동안** 잡는다 — 부재 단언이 그 채널까지 본다(공용 자리의 KDoc 에
+        // 기동을 블록 안에 두는 사유가 있다).
+        return capturingStdio({ lastStdio = it }) {
+            bootCollectionOnce(logs, baseProperties() + requirementProperties(baseUrl, runStateDir))
+        }
     }
 
     private fun baseProperties(): Map<String, String> =

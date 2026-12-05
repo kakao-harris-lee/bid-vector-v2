@@ -22,6 +22,9 @@ import org.springframework.context.ApplicationListener
 import org.springframework.context.ConfigurableApplicationContext
 import org.testcontainers.postgresql.PostgreSQLContainer
 import org.testcontainers.utility.DockerImageName
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.ResultSet
@@ -175,6 +178,32 @@ internal fun attachRootLogCapture(sink: ListAppender<ILoggingEvent>) {
     (LoggerFactory.getLogger("com.sun.net.httpserver") as Logger).level = Level.WARN
     if (!sink.isStarted) sink.start()
     if (!root.isAttached(sink)) root.addAppender(sink)
+}
+
+/**
+ * 표준 출력·오류를 [run] 이 도는 동안 잡아 [into] 로 넘긴다(D-6G-73) — 서비스 키가 새는 가장 흔한
+ * 길은 정상 로그가 아니라 **실패 경로**이고, Boot 의 실패 보고는 로거가 아니라 이 채널로 나간다.
+ *
+ * **기동도 블록 안이다**(D-6G2c-19 (a)). 앞 판의 한 하네스는 `.run()` 을 `try` **밖**에 두어 기동이
+ * 던지면 `finally` 가 돌지 않았고, 그래서 잡은 출력이 **앞 실행의 것**으로 남아 실패 경로에 심은
+ * 누출 둘이 초록이었다. [into] 는 던지든 끝나든 **그 실행의** 출력을 받는다.
+ */
+internal fun <T> capturingStdio(
+    into: (String) -> Unit,
+    run: () -> T,
+): T {
+    val stdio = ByteArrayOutputStream()
+    val originalOut = System.out
+    val originalErr = System.err
+    System.setOut(PrintStream(stdio, true, StandardCharsets.UTF_8))
+    System.setErr(PrintStream(stdio, true, StandardCharsets.UTF_8))
+    return try {
+        run()
+    } finally {
+        System.setOut(originalOut)
+        System.setErr(originalErr)
+        into(stdio.toString(StandardCharsets.UTF_8))
+    }
 }
 
 /** 한 줄짜리 조회 — E2E 가 적재 결과를 실 DB 에서 센다. */
