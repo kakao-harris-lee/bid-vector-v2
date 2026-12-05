@@ -53,8 +53,13 @@ class PublicDataFreshnessController(
  *
  * 공유하는 것은 **원천**(use case 의 결과)이고 **wire 꼴이 아니다** — 계약의 「원천을 둘로
  * 만들지 않는다」가 요구하는 것이 앞의 것이다.
+ *
+ * **`data` 가 아니다.** 자동 생성 `equals` 는 칸마다 `Intrinsics.areEqual` 을 내고, 이 패키지는
+ * 그 심볼을 허용 목록으로만 통과시킨다([ConstantTimeComparisonStructureTest]) — 등재는 **class
+ * 단위**라 이 class 안의 모든 비교를 한꺼번에 열어 준다. 어느 칸도 비교할 일이 없으므로(직렬화는
+ * getter 로 한다) 비교를 **없앤다**: 열어 두고 「비밀이 없다」고 적는 쪽보다 좁다.
  */
-data class PublicDataFreshnessResponse(
+class PublicDataFreshnessResponse(
     val branches: List<PublicBranchFreshnessResponse>,
 ) {
     companion object {
@@ -73,8 +78,10 @@ data class PublicDataFreshnessResponse(
  *
  * 판정은 네 값을 **접지 않는다** — 감시자가 「낡았다」와 「아직 수집되지 않았다」를 가르고
  * 「재지 않는 갈래」를 조용히 지나가려면 그 셋이 서로 달라야 한다.
+ *
+ * [PublicDataFreshnessResponse] 와 같은 이유로 `data` 가 아니다.
  */
-data class PublicBranchFreshnessResponse(
+class PublicBranchFreshnessResponse(
     val branch: String,
     val verdict: String,
 ) {
