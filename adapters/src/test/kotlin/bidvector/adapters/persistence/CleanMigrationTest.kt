@@ -109,6 +109,10 @@ class CleanMigrationTest : PersistenceTestSupport() {
             // 선점해 B 의 적재를 막는 통로가 된다. 적재 경로는 `ON CONFLICT DO NOTHING` 이라
             // 이 제약이 요청을 500 으로 만들지 않는다.
             "evaluation_snapshot_correlation_unique",
+            // M17/17D(V32) — **멱등의 축**(codex r3 R3). 재시도를 가르는 것은 요청자가 들고 오는
+            // 이름이고, 그래서 `ON CONFLICT` 가 추론 대상으로 **이 제약**을 박아 쓴다. 계정으로
+            // 묶는 사유는 위와 같다(요청자가 고르는 값이라 전역 UNIQUE 면 선점 통로가 된다).
+            "evaluation_snapshot_request_key_unique",
         )
 
     @Test

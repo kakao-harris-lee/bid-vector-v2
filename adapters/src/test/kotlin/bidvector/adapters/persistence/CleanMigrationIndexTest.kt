@@ -183,7 +183,12 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "ml_shadow_prediction_retention_cutoff_idx",
                 "USING btree (created_at)",
             ),
-            // M17/17D(V32) — PK 하나 + 멱등 UNIQUE 하나 + 복원 질의 하나 + 보존 cutoff 하나.
+            // M17/17D(V32) — PK 하나 + 멱등 UNIQUE **둘** + 복원 질의 하나 + 보존 cutoff 하나.
+            // UNIQUE 가 둘인 것이 이 표의 요점이다(codex r3 R3): 요청 키가 **멱등의 축**이고
+            // (적재 경로의 `ON CONFLICT` 가 그 제약을 추론 대상으로 **박아** 쓴다) 상관 ID 쪽은
+            // 그 뒤로 **훼손 방어**다 — 서버가 짓는 ID 가 겹치면 그 적재는 조용히 지나가지 않고
+            // 실패한다. 두 제약이 서로를 잡는다: 요청 키 제약을 지우면 추론 대상이 사라져 적재
+            // 전부가 깨지고, `ON CONFLICT` 대상을 상관 ID 로 되돌리면 멱등 세 주장이 붉어진다.
             // 복원 질의는 **계정 + 공고 키 + 평가 시각 내림차순**이다(마지막 한 행을 읽는다).
             // **계정 단독 index 를 두지 않는다**(cr r1 L-2): btree 는 선두 열만의 술어로도
             // 탐색하므로 17E 탈퇴 파기의 `WHERE account_id = ?` 는 복원 index 를 탄다. 앞 판의
@@ -198,6 +203,11 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
                 "evaluation_snapshot",
                 "evaluation_snapshot_correlation_unique",
                 "USING btree (account_id, correlation_id)",
+            ),
+            IndexSpec(
+                "evaluation_snapshot",
+                "evaluation_snapshot_request_key_unique",
+                "USING btree (account_id, request_key)",
             ),
             IndexSpec(
                 "evaluation_snapshot",
