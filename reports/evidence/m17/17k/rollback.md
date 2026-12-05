@@ -76,7 +76,7 @@ A	tools/prod-run-watch.sh
 
 ## 실측
 
-`실측 HEAD: 10dca6fc4` (마지막 산출물 커밋 `259db1a58` 의 자손인 evidence `commands.md` 커밋 —
+`실측 HEAD: ed9645e26` (마지막 산출물 커밋 `29da2ebab` 의 자손인 evidence `commands.md` 커밋 —
 되돌림 대상이 가장 적게 움직이는 자리다: 이 뒤에 오는 커밋은 **이 문서의 커밋 하나뿐**이다)
 
 판정 SHA 와의 사이에서 **되돌림 대상이 움직였는가**를 본다:
@@ -88,7 +88,7 @@ A	tools/prod-run-watch.sh
 
 버릴 clone 에서 ①~⑥ 을 쟀다.
 
-- clone HEAD: 10dca6fc4 · 원천 08b294bf7
+- clone HEAD: ed9645e26 · 원천 08b294bf7
 - 복원 대상: M 12 개 · A(신설 — restore 가 지우지 않는다) 8 개
 - ① `git restore` exit 0 · `git rm -f`(신설) exit 0
 - ② 되돌림이 움직인 것: `8 D · 12 M` (기대 12 M + 8 D = 20)
