@@ -6974,6 +6974,32 @@ rm -f "$RW_STATE_FILE"
 RW_ALERT_RC=1 _rw_run_fresh
 _expect_rc 4 "보내야 했는데 보내지 못하면 **4** 다(통로가 죽은 것은 조용할 수 없다 — journal 이 정본이다)"
 _expect_text 'run-watch: 평가' "그 run 도 **끝까지 평가한다**(한 통을 못 보낸 것이 나머지 갈래의 평가를 멈추지 않는다)"
+# **첫 창(장부 없음)에서 못 보낸 전이도 다음 창이 보낸다**(verifier r1 H-2 의 재현 꼴). 장부가 있는
+# 창 둘은 아래에서 재지만, 첫 창은 앞 판정이 `미평가` 라 **다른 줄**이 진다 — 판정 어휘만 장부에
+# 쓰는 `case` 다. `미평가` 가 실리면 다음 run 의 장부 읽기가 그 줄을 모르는 줄로 보아 **장부 전체를
+# 손상**으로 판정하고 전 갈래가 `UNKNOWN` 으로 운다(한 번의 5xx 가 되풀이 경보가 된다).
+rw_fail1="$(_rw_sends)"
+if [ "${rw_fail1:-0}" -gt 0 ]; then
+  _ok "첫 창이 보낼 전이를 실제로 가졌다(시도 ${rw_fail1} 통) — 아래 재발송 비교가 공허하지 않다"
+else
+  _bad "첫 창에 보낼 전이가 0 이다 — 재발송을 잴 자리가 없다(fixture 가 비었다)"
+fi
+rw_bad_v="$(awk '$1 == "branch" && $3 !~ /^(OK|STALE|GAP|UNKNOWN)$/ {n++} END {print n+0}' "$RW_STATE_FILE")"
+if [ "$rw_bad_v" = 0 ]; then
+  _ok "못 보낸 첫 창은 장부에 **판정 어휘만** 남긴다(미평가가 실리면 다음 run 이 장부를 손상으로 보고 전 갈래가 운다)"
+else
+  _bad "장부에 판정 어휘 밖의 줄이 ${rw_bad_v} 개다: $(awk '$1 == "branch" && $3 !~ /^(OK|STALE|GAP|UNKNOWN)$/ {print; exit}' "$RW_STATE_FILE")"
+fi
+rw_eval_n="$(sed -n 's/.*run-watch: 평가 \([0-9][0-9]*\) .*/\1/p' "$T/out" | tail -n1)"
+rw_state_n="$(awk '$1 == "branch" {n++} END {print n+0}' "$RW_STATE_FILE")"
+if [ "$(( ${rw_eval_n:-0} - rw_state_n ))" = "$rw_fail1" ]; then
+  _ok "장부에서 빠진 갈래 수가 못 보낸 수와 같다(평가 ${rw_eval_n} − 장부 ${rw_state_n} = ${rw_fail1}) — 못 보낸 갈래만 앞 판정에 머문다"
+else
+  _bad "평가 ${rw_eval_n} − 장부 ${rw_state_n} 이 못 보낸 ${rw_fail1} 과 다르다 — 보낸 갈래를 빼먹거나 못 보낸 갈래를 전진시켰다"
+fi
+_rw_run_fresh
+_expect_rc 0 "통로가 살아난 다음 창은 0 이다"
+_rw_expect_sends "$rw_fail1" "첫 창에서 못 보낸 전이를 **다음 창이 같은 수로 다시 보낸다**(장부가 없던 창의 실패도 경보를 삼키지 않는다)"
 
 # **발송에 실패한 갈래는 다음 창에 다시 보낸다**(cr r1 H-2). 새 판정을 장부에 쓰면 다음 창에
 # `prev == verdict` 라 전이가 없고, 한 번의 429·5xx·일시적 DNS 실패가 그 갈래의 미실행 경보를
@@ -7023,7 +7049,7 @@ unset rw_src rw_tbl rw_code RW_UNITS_FILE rw_want rw_rb_units rw_missing rw_extr
   rw_now RW_GAP_UNIT RW_GAP_SELF RW_TSS_MIN RW_THRESHOLD_WANT RW_THRESHOLD_NO_TSS \
   rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST \
   RW_GAP_WEEKLY RW_WEEKLY_OFFSET RW_UNCUT_MAX rw_spec_n rw_lit rw_lit_n rw_lit_extra \
-  RW_THRESHOLD_NO_SELF rw_args_keep
+  RW_THRESHOLD_NO_SELF rw_args_keep rw_fail1 rw_bad_v rw_eval_n rw_state_n
 
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
