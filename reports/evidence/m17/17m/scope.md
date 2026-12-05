@@ -56,6 +56,18 @@ acceptance_commands:
   # 프록시를 지나 실측하는 유일한 자리**이고, 새 nginx 상한과 runbook 문면 가드도 여기 있다
   # (`prod-nginx-check.sh` · `prod-guards-check.sh` · `prod-alert-check.sh` 셋 다 이 job 소속 — 실측).
   - (CI) container job — 스모크 probe(무인증 200 · 형제 경로 401 · 17C 경로 401 유지) · prod-nginx-check · prod-guards-check
+  # CI job 다섯 중 `mutation` 은 **N/A** 다(17I 에서 실측된 사각 — 팀장 보정). 그 job 의 대상
+  # 집합 정본은 `config/quality/mutation-policy.properties` 의 `mutation.modules` 이고, 그 값은
+  # `layer.domain` 일곱(bidding·decision·procurement·qualification·settlement·shared-kernel·
+  # strategy)과 **같은 집합**이다 — `app` 은 들어 있지 않다. 이 slice 의 변경 경로에는 그 일곱이
+  # **어느 source set 으로도 0 건**이고(`git diff --name-only <base>..HEAD` 를 그 접두로 걸러 빈
+  # 출력 · 씨앗 하나를 심으면 걸리는 양성 대조 1회), `mutation-policy.properties` 도 건드리지
+  # 않았다 — 곧 그 job 의 입력이 하나도 움직이지 않았다. 일곱 중 하나라도 main 을 만지는 라운드가
+  # 생기면 `./gradlew --no-daemon --max-workers=1 --continue mutationCheck` 를 이 목록에 올린다
+  # (직렬 사유는 ci.yml 의 그 job 주석 — 병렬이면 PIT JVM 트리가 worker 수만큼 뜬다). 커널에
+  # 함수를 더하는 날 그 test 는 **그 모듈 자신의 test** 에 둔다(세 모듈은 탐지 못한 변이 하나에
+  # 붉는다).
+  #
   # 신설. 밖 감시 판정 술어를 가짜 응답 열 앞에서 잰다(실제 외부 호출 0).
   - ./tools/pulse-check-guard.sh
   - ./tools/pulse-workflow-check.sh
