@@ -7,25 +7,24 @@
 # 돌린다. 작업 트리의 워크플로를 제자리에서 고쳐 쓰지 않는다: 그 꼴은 중간에 끊기면 변이본이
 # 트리에 남고, 다음 커밋이 그것을 들고 간다.
 #
-# 이 감시의 값은 **돌고 있다는 것**에 있다. 그런데 감시를 끄는 가장 싼 길은 고장이 아니라 한 줄이다:
-#   · `if:` 한 줄 → step 이 영원히 skip 된다. **skip 은 실패가 아니라서 job 은 초록이다.**
-#   · `continue-on-error: true` → 술어가 붉어도 job 이 초록이다.
-#   · `cron` 삭제 → 예약 실행이 사라지고 `workflow_dispatch` 만 남는다(아무도 돌리지 않는다).
-#   · 술어 스크립트 호출이 사라짐 → 남는 것은 checkout 하나이고 **매 주기 초록**이다.
-#   · `permissions` 확대 → 감시가 쓰기 토큰을 든다(감시의 반경이 감시의 값보다 커진다).
-# 넷 모두 **고장과 달리 조용하다** — 그래서 CI 가 구조로 센다.
+# 이 감시의 값은 **돌고 있다는 것**에 있다. 그런데 감시를 끄는 가장 싼 길은 고장이 아니라 한 줄이고,
+# 그 한 줄들은 **고장과 달리 조용하다** — 꺼진 감시는 초록으로 보인다.
 #
-# **문자열 grep 이 아니라 꼴 등식으로 센다**: 「`if:` 가 없다」를 grep 부재로 적으면 들여쓰기나
-# 표기 하나로 열린다. 여기서는 (ⓐ) 조건 어휘의 **출현 수 0** (ⓑ) 호출 줄의 **존재** (ⓒ)
-# `permissions` 블록의 **키 집합 등식** (ⓓ) `cron` 줄의 존재를 함께 요구하고, 끝에 **변이 음성
-# 대조**를 둬 각 단언이 실제로 무언가를 지는지 보인다.
+# **텍스트 grep 으로 세지 않는다**(verifier r1 H2). 앞 판은 어휘 계수였고 변이 **일곱이 전부
+# 초록**이었다: 흐름 매핑 `- {if: false, …}`(앞 글자가 `{`) · 들여쓴 job 수준 `permissions` ·
+# `runs-on: no-such-label`(영원히 대기하고 실패하지 않는다) · `${{ vars.X || '…' }}` · 오지 않는
+# 날의 cron · `echo ./tools/pulse-check.sh`(호출 문자열은 있고 실행은 없다) · 최상위 키 중복.
+# 그래서 판정을 **YAML 파서를 통과한 구조**에 건다(`tools/pulse-workflow-contract.py`) — 우회하려면
+# YAML 의 뜻을 바꿔야 하고, 그러면 GitHub 이 읽는 것도 같이 바뀐다.
 #
+# 이 셸이 지는 것은 둘뿐이다: **파일을 넘는 등식**(인증서 임계 ↔ runbook)과 **변이 음성 대조**.
 # `steps.<id>` 참조 축은 `tools/workflow-step-refs-check.sh` 가 디렉터리 전체에서 본다.
 set -euo pipefail
 
 _die() { echo "pulse-workflow-check: $1" >&2; exit "${2:-1}"; }
 
 SELF="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
+TOOLS="$(cd "$(dirname "$0")" && pwd)"
 cd "$(dirname "$0")/.."
 WF="${1:-.github/workflows/pulse.yml}"
 [ -f "$WF" ] || _die "워크플로가 없다: $WF" 2
@@ -34,90 +33,36 @@ command -v python3 >/dev/null 2>&1 || _die "python3 가 필요하다" 2
 FAILS=0
 _fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
 
-# 주석을 뺀 본문만 센다 — 위 머리글이 설명하는 어휘(`if:` 등)가 계수에 들면 단언이 거짓이 된다.
-_body() { command grep -vE '^[[:space:]]*#' "$1"; }
+echo "== 구조 판정 — 파서를 통과한 문서에 대고 묻는다"
+# **판정 불가(2)를 통과로 읽지 않는다.** 파서가 없거나 문서가 파싱되지 않으면 이 게이트는 아무것도
+# 재지 못한 것이고, 그 상태는 초록이 아니다 — 그대로 밖으로 낸다(CI 가 붉는다).
+set +e
+"$TOOLS/pulse-workflow-contract.py" "$WF" \
+  --require ./tools/pulse-check.sh \
+  --require ./tools/prod-cert-check.sh
+contract_rc=$?
+set -e
+case "$contract_rc" in
+  0) : ;;
+  1) _fail "구조 판정에서 위반이 나왔다(위 FAIL 줄)" ;;
+  *) _die "구조 판정이 서지 않았다(종료 ${contract_rc}) — 재지 못한 것은 통과가 아니다" "$contract_rc" ;;
+esac
 
-echo "== ⓐ 조건·무시 어휘의 출현 수 0 (주석 밖)"
-# 키를 **따옴표로 싸는 꼴도 센다** — YAML 은 `if:` 와 `"if":` 를 같게 읽으므로, 맨 `if:` 만 찾는
-# 술어는 따옴표 하나로 열린다(이 게이트 자신의 우회다). 이름 자리를 `['"]?` 로 감싼다.
-for token in 'if' 'continue-on-error'; do
-  n="$(_body "$WF" | command grep -cE "(^|[[:space:]-])['\"]?${token}['\"]?[[:space:]]*:" || true)"
-  if [ "$n" = "0" ]; then
-    echo "  ok  ${token}: → 0"
-  else
-    _fail "${token}: 가 ${n} 번 있다 — 이 워크플로는 조건 없이 돈다(조건은 조용한 off 스위치다)"
-  fi
-done
-
-echo "== ⓑ 술어 스크립트 호출이 있다"
-for script in './tools/pulse-check.sh' './tools/prod-cert-check.sh'; do
-  if _body "$WF" | command grep -qF "$script"; then
-    echo "  ok  ${script} 호출 있음"
-  else
-    _fail "${script} 호출이 없다 — 술어 없는 감시는 매 주기 초록이다"
-  fi
-done
-
-echo "== ⓒ cron 과 permissions"
-cron="$(_body "$WF" | command grep -cE "^[[:space:]]*- cron:" || true)"
-[ "$cron" -ge 1 ] && echo "  ok  cron 줄 ${cron}" \
-  || _fail "cron 줄이 없다 — 예약 실행 없는 감시는 아무도 돌리지 않는다"
-
-# **키 집합 등식**이다(부분집합이 아니다): 권한이 늘면 붉는다.
-# **블록을 전부 본다**(Codex r1 ⑤). 앞 판은 열 0 의 `^permissions:` 하나만 읽어서, `jobs.<id>`
-# 아래에 들여쓴 **job 수준 `permissions`** 가 보이지 않았다 — job 수준은 최상위를 **덮으므로**
-# 그 한 블록이 쓰기 토큰을 들 수 있고 이 게이트는 초록이었다(변이로 실측했다).
-perms="$(python3 "$(dirname "$0")/pulse-workflow-permissions.py" "$WF")"
-perm_blocks="$(printf '%s' "$perms" | tr '|' '\n' | command grep -c . || true)"
-perm_other="$(printf '%s' "$perms" | tr '|' '\n' | command grep -vcx 'contents=read' || true)"
-if [ "$perm_blocks" -ge 1 ] && [ "$perm_other" = "0" ]; then
-  echo "  ok  permissions 블록 ${perm_blocks} 개 전부 → contents=read"
-else
-  _fail "permissions 블록이 ${perm_blocks} 개이고 contents=read 가 아닌 블록 ${perm_other} 개: [${perms}] — 감시의 반경을 넓히지 않는다(job 수준은 최상위를 덮는다)"
-fi
-
-echo "== ⓓ 실행되는 run 이 실패를 **전파**한다"
-# 호출 줄의 **존재**만 보면(ⓑ) 호출 뒤에 `|| true` 를 붙인 판본이 통과한다 — 술어는 돌지만 그
-# 판정이 job 의 코드에 닿지 않고 매 주기 초록이다(Codex r1 ⑤ 가 변이로 실측했다).
-for token in '|| true' '|| :' 'set +e' '|| exit 0' '; true'; do
-  n="$(_body "$WF" | command grep -cF "$token" || true)"
-  if [ "$n" = "0" ]; then
-    echo "  ok  '${token}' → 0"
-  else
-    _fail "'${token}' 가 ${n} 번 있다 — 실패를 삼키면 술어가 돌아도 job 은 초록이다"
-  fi
-done
-
-# 각 술어의 종료 코드가 **변수로 잡히고 그 변수가 exit 에 쓰인다**. 「`||` 가 없다」로 적을 수
-# 없는 사유: 두 축을 한 step 에서 재려면(④) 코드를 잡아야 하고 그 꼴은 `||` 를 쓴다. 그래서
-# 금지가 아니라 **잡아서 전파하는 꼴의 존재**를 요구한다.
-for script in 'pulse-check' 'prod-cert-check'; do
-  var="$(_body "$WF" | sed -nE "s@^.*[.]/tools/${script}[.]sh[^|]*[|][|][[:space:]]*(rc_[A-Za-z_]+)=[\$][?][[:space:]]*\$@\1@p" | head -1)"
-  if [ -z "$var" ]; then
-    _fail "${script}.sh 의 종료 코드를 rc_* 변수로 잡는 줄이 없다 — 실패가 전파되는지 알 수 없다"
-    continue
-  fi
-  if _body "$WF" | command grep -qE "exit \"[\$]\{?${var}\}?\""; then
-    echo "  ok  ${script}.sh → ${var} 로 잡고 exit 로 전파"
-  else
-    _fail "${var} 가 exit 에 쓰이지 않는다 — 잡은 코드를 버리면 삼킨 것과 같다"
-  fi
-done
-
-echo "== ⓔ 인증서 임계가 운영의 값과 **같다**"
+echo "== 인증서 임계가 운영의 값과 **같다**"
 # Codex r1 ③ — 워크플로가 임계를 주지 않아 `prod-cert-check.sh` 의 기본값 21 이 섰고, 운영은
 # 구매 인증서라 runbook §4.7-4 가 30 을 쓴다. **9 일이 밖에서 보이지 않는** 상태였다. 두 자리의
 # 수를 **집합 등식**으로 묶는다 — 어느 쪽을 고쳐도 다른 쪽을 고치지 않으면 붉는다.
 #
-# 범위를 `--min-days <수>` 라는 **실행 꼴**로 한정한다(산문의 「30일」까지 세면 보존 기간 같은
-# 무관한 수가 섞인다). 양쪽이 **각각 한 값**이어야 한다 — 두 값이면 어느 것이 운영의 값인지 이
-# 게이트가 말할 수 없고, 그 상태를 통과시키면 등식이 「아무 값이나 하나는 같다」로 약해진다.
+# 이 축은 **파일을 넘는다**(워크플로 ↔ runbook)므로 구조 판정 밖에 둔다. 범위를 `--min-days <수>`
+# 라는 **실행 꼴**로 한정한다(산문의 「30일」까지 세면 보존 기간 같은 무관한 수가 섞인다). 양쪽이
+# **각각 한 값**이어야 한다 — 두 값이면 어느 것이 운영의 값인지 이 게이트가 말할 수 없고, 그
+# 상태를 통과시키면 등식이 「아무 값이나 하나는 같다」로 약해진다.
 RUNBOOK="docs/runbook/m7-7f-production.md"
 _min_days() { command grep -oE '[-][-]min-days[[:space:]]+[0-9]+' | command grep -oE '[0-9]+' | sort -u; }
 if [ ! -f "$RUNBOOK" ]; then
   _fail "runbook 이 없다: $RUNBOOK — 임계 등식을 잴 수 없다"
 else
-  wf_days="$(_body "$WF" | _min_days)"
+  wf_days="$(command grep -vE '^[[:space:]]*#' "$WF" | _min_days)"
   rb_days="$(_min_days < "$RUNBOOK")"
   wf_n="$(printf '%s\n' "$wf_days" | command grep -c . || true)"
   rb_n="$(printf '%s\n' "$rb_days" | command grep -c . || true)"
@@ -130,7 +75,8 @@ fi
 
 echo "== 변이 음성 대조 — 각 단언이 실제로 무언가를 진다"
 # **바꿔치운다**(더하지 않는다). 변이본에서 그 단언이 **붉어져야** 한다. 붉어지지 않으면 위의
-# 초록은 「막았다」가 아니라 「재지 않았다」와 같은 값이다.
+# 초록은 「막았다」가 아니라 「재지 않았다」와 같은 값이다. 아래 열하나 중 **일곱은 verifier r1
+# 이 초록으로 통과시킨 것**이고(H2), 그 일곱이 이 판에서 붉는지가 이 수정의 유일한 증거다.
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 _mutate_and_expect_red() {
@@ -152,25 +98,45 @@ _mutate_and_expect_red() {
 if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   _mutate_and_expect_red "if: 를 심는다" \
     's|^    steps:$|    steps:\n      - if: false\n        run: "true"|'
-  # **따옴표 꼴도 잡히는지 잰다** — 패턴을 넓혔으면 그 넓힘이 실제로 무언가를 잡는지 보여야 한다.
-  # 이 대조가 없으면 넓힌 패턴과 안 넓힌 패턴이 측정에서 같은 값이다.
-  _mutate_and_expect_red '따옴표 친 "if": 를 심는다' \
-    's|^    steps:$|    steps:\n      - "if": false\n        run: "true"|'
+  # **흐름 매핑**이다(verifier H2 ④). 앞 판의 문자 클래스는 `if` 앞 글자가 `{` 라 비켜 갔다 —
+  # 파서는 같은 매핑으로 읽으므로 표기 차이가 사라진다.
+  _mutate_and_expect_red "흐름 매핑으로 if 를 심는다" \
+    's|^    steps:$|    steps:\n      - {if: false, run: "true"}|'
+  _mutate_and_expect_red "continue-on-error 를 심는다" \
+    's|^    runs-on: ubuntu-latest$|    runs-on: ubuntu-latest\n    continue-on-error: true|'
   _mutate_and_expect_red "술어 호출을 지운다" \
     's|^          ./tools/pulse-check.sh.*$|          true|'
-  _mutate_and_expect_red "cron 을 지운다" '/^    - cron:/d'
-  _mutate_and_expect_red "permissions 를 넓힌다(최상위)" \
-    's|^  contents: read$|  contents: read\n  issues: write|'
-  # Codex r1 ⑤ — 이 둘이 **앞 판에서 초록이었다.** 호출의 존재와 최상위 permissions 만 보던
-  # 술어는 ⓐ 실패를 삼키는 한 줄과 ⓑ job 수준 쓰기 권한을 둘 다 통과시켰다.
+  # **호출 문자열만 남긴다**(verifier H2 ②). 이름은 본문에 있고 실행은 없다 — 「존재」를 보던
+  # 앞 판은 이것을 통과시켰다.
+  _mutate_and_expect_red "호출을 echo 로 바꾼다" \
+    's@^          ./tools/pulse-check.sh@          echo ./tools/pulse-check.sh@'
   _mutate_and_expect_red "실패를 삼킨다(|| true)" \
-    's@^          ./tools/pulse-check.sh.*$@          ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || true@'
+    's@^          ./tools/pulse-check.sh.*$@&  || true@'
   _mutate_and_expect_red "잡은 코드를 버린다(exit 0)" \
     's|^          exit "$rc_cert"$|          exit 0|'
+  _mutate_and_expect_red "cron 을 지운다" '/^    - cron:/d'
+  # **오지 않는 날**과 **연 1 회**(verifier H2 ⑦). 「cron 줄이 있다」로는 둘 다 초록이었다.
+  _mutate_and_expect_red "오지 않는 날의 cron" "s|'7 \*/6 \* \* \*'|'0 0 30 2 *'|"
+  _mutate_and_expect_red "주기를 하루로 늘린다" "s|'7 \*/6 \* \* \*'|'7 7 * * *'|"
+  _mutate_and_expect_red "permissions 를 넓힌다(최상위)" \
+    's|^  contents: read$|  contents: read\n  issues: write|'
+  # **job 수준**은 최상위를 덮는다(verifier H2 ③ · code review #2). 들여쓴 블록이라 열 0 의
+  # 술어 밖이었다.
   _mutate_and_expect_red "job 수준 permissions 를 넓힌다" \
-    's|^  pulse:$|  pulse:\n    permissions:\n      contents: write|'
-  # Codex r1 ③ — 임계를 운영(runbook §4.7-4)과 어긋나게 하면 붉어야 한다. 앞 판에는 이 축의
-  # 게이트가 **없었고**, 그래서 기본값 21 과 운영의 30 이 갈린 채 초록이었다.
+    's|^  pulse:$|  pulse:\n    permissions: write-all|'
+  # **없는 라벨**의 job 은 큐에서 기다리다 사라진다 — 실패가 아니다(verifier H2 ⑤).
+  _mutate_and_expect_red "없는 러너 라벨" \
+    's|^    runs-on: ubuntu-latest$|    runs-on: no-such-runner-label|'
+  # **폴백**은 「변수 부재 → exit 3」을 영원히 오지 않게 만든다(verifier H2 ⑥).
+  _mutate_and_expect_red "변수에 기본값을 준다" \
+    "s@vars.BIDVECTOR_PUBLIC_ORIGIN }}@vars.BIDVECTOR_PUBLIC_ORIGIN || 'https://example.com' }}@"
+  _mutate_and_expect_red "변수를 run 본문에 보간한다" \
+    's@--origin "$BIDVECTOR_PUBLIC_ORIGIN"@--origin "${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}"@'
+  # **최상위 키 중복**(verifier L3). 파서가 조용히 마지막 값을 택하면 사람이 읽는 값과 갈린다 —
+  # 그 상태는 판정 불가(2)이고 2 는 초록이 아니다.
+  _mutate_and_expect_red "최상위 키를 중복시킨다" \
+    's|^permissions:$|permissions:\n  contents: read\npermissions:|'
+  # Codex r1 ③ — 임계를 운영(runbook §4.7-4)과 어긋나게 하면 붉어야 한다.
   _mutate_and_expect_red "인증서 임계를 운영과 어긋나게 한다" \
     's|--min-days 30|--min-days 21|'
 fi

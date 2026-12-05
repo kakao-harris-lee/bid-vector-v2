@@ -65,7 +65,15 @@ jobs:
           ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || rc_freshness=$?
           origin="${BIDVECTOR_PUBLIC_ORIGIN#https://}"
           domain="${origin%%/*}"
-          [ -n "$domain" ] || { echo "BIDVECTOR_PUBLIC_ORIGIN 에서 도메인을 읽지 못했다" >&2; exit 3; }
+          # 꼴을 **검사한다**(code review r1 LOW-6). D-7 은 값이 스킴 + 호스트라고 적지만 적는 것은
+          # 검사가 아니다 — 포트가 붙으면 `--connect "host:8443:443"` 과 `-servername host:8443` 이
+          # 되어 인증서 축이 **조용히 깨진다**(신선도 축은 그대로 돌아 job 이 반쯤 눈먼다).
+          case "$domain" in
+            "" | *:* | *[!a-zA-Z0-9.-]*)
+              echo "BIDVECTOR_PUBLIC_ORIGIN 에서 호스트를 읽지 못했다 — 값은 https://<호스트> 다(포트·경로·사용자 정보를 붙이지 않는다)" >&2
+              exit 3
+              ;;
+          esac
           rc_cert=0
           ./tools/prod-cert-check.sh "$domain" --connect "${domain}:443" --min-days 30 || rc_cert=$?
           echo "pulse: 신선도 종료 코드 ${rc_freshness} · 인증서 종료 코드 ${rc_cert}"
