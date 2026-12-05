@@ -5,18 +5,30 @@ milestone: M17
 slice: 17m-offhost-pulse
 base_sha: 6eab7775024c3dda6d753a2b14d47f7d58c148d3   # main, PR #241(17K) 머지 커밋
 head_sha: <리뷰 요청 시점에 기입>
+# 디렉터리 통째가 아니라 **개별 경로**다(팀장 보정 1 · 신설 파일 이름이 정해진 커밋에서 좁혔다) —
+# clean-tree 게이트와 rollback 복원 목록이 개별 인자를 요구한다.
 in_scope:
-  - app/src/main/kotlin/        # 공개 controller · 공개 DTO · 투영 함수 · 공개 뿌리 상수 · 배선
-  - app/src/test/kotlin/        # 공개 왕복 · 칸 집합 등식 · 경로 변형 음성 대조 · 허용 목록 셋 · 200 집합 · 오류 본문
-  - openapi/bidvector-operator-api.yaml   # 공개 operation 하나(`security: []`)
-  - config/quality/gate-tests.properties        # 새 test 클래스 등재(사전순 자리)
-  - config/quality/architecture-policy.properties  # 새 controller·DTO·배선의 tier · 면제 계수
+  - app/src/main/kotlin/bidvector/app/http/PublicRoutes.kt                    # 신설 — 공개 뿌리 상수
+  - app/src/main/kotlin/bidvector/app/http/PublicDataFreshnessController.kt   # 신설 — controller + 투영 DTO 둘
+  - app/src/main/kotlin/bidvector/app/http/RequestAuthentication.kt           # 허용 목록 한 줄(둘 → 셋)
+  - app/src/test/kotlin/bidvector/app/http/PublicDataFreshnessEndpointTest.kt # 신설 — 공개 왕복 · 경로 변형 · 오류 본문
+  - app/src/test/kotlin/bidvector/app/http/OpenApiPublicDataFreshnessContractTest.kt # 신설 — 문서 계약 등식
+  - app/src/test/kotlin/bidvector/app/http/BrowserSessionAuthenticationTest.kt # 허용 목록 셋 · 200 집합 축 분리
+  - app/src/test/kotlin/bidvector/app/http/MovableCollectionCoverage.kt       # 이중체에 실패 자리 하나(기본 null)
+  - openapi/bidvector-operator-api.yaml   # 공개 operation 하나(`security: []`) + 공개 스키마 하나
+  - web/src/api/generated/operator-api.ts # openapi 재생성 산출(손으로 쓰지 않는다 — `npm run api:types`)
+  - config/quality/gate-tests.properties        # 새 test 클래스 둘 등재(사전순 자리)
+  - config/quality/architecture-policy.properties  # 새 controller tier · 새 DTO 의 주입 허용 타입
   - deploy/nginx/zz-bidvector_kr.conf.template  # 새 zone 하나 + `location =` 하나
-  - tools/prod-nginx-check.sh   # 새 상한의 버스트·429·무영향 실측(N7 의 형제)
-  - tools/                      # 신설 — 밖 감시의 판정 술어 스크립트 + 그 가드(가짜 응답 열)
-  - .github/workflows/          # 신설 예약 워크플로 하나
-  - .github/workflows/ci.yml    # step-refs 게이트 호출 범위 확장 + 새 가드 step + 스모크 probe
-  - docs/runbook/m7-7f-production.md   # 새 §9.7 · §8.6 표 마지막 행 · §9.6 알려진 제한 1·2
+  - tools/prod-nginx-check.sh   # (N10) 새 상한의 버스트·429·**상류 도달 수**
+  - tools/local-tls-smoke.sh    # (C2) 끝에서 끝까지 무인증 200 · 형제 401 · 17C 401 · 날짜 꼴 0
+  - tools/pulse-check.sh        # 신설 — 밖 감시의 판정 술어(종료 코드가 처방을 가른다)
+  - tools/pulse-check-guard.sh  # 신설 — 그 술어를 fixture 로 재는 가드(실 TLS · 변이 음성 대조)
+  - tools/pulse-workflow-check.sh # 신설 — 워크플로의 끌 수 있는 자리를 구조로 잠근다
+  - tools/workflow-step-refs-check.sh # 인자를 파일 → 디렉터리로(새 워크플로가 게이트 밖에서 태어나지 않게)
+  - .github/workflows/pulse.yml # 신설 — 예약 감시 워크플로 하나
+  - .github/workflows/ci.yml    # step-refs 호출 범위 확장 + 새 가드 step 둘
+  - docs/runbook/m7-7f-production.md   # 새 §9.7 · §8.6 표 마지막 행 · §11 알려진 제한
   - docs/discovery/capability-map.md   # 신설 OPEN 등재
   - milestone-17.md             # 17M 결과 한 문단
   - reports/evidence/m17/17m/
@@ -42,7 +54,9 @@ acceptance_commands:
   # (`prod-nginx-check.sh` · `prod-guards-check.sh` · `prod-alert-check.sh` 셋 다 이 job 소속 — 실측).
   - (CI) container job — 스모크 probe(무인증 200 · 형제 경로 401 · 17C 경로 401 유지) · prod-nginx-check · prod-guards-check
   # 신설. 밖 감시 판정 술어를 가짜 응답 열 앞에서 잰다(실제 외부 호출 0).
-  - ./tools/<신설 밖-감시 가드>.sh
+  - ./tools/pulse-check-guard.sh
+  - ./tools/pulse-workflow-check.sh
+  - ./tools/workflow-step-refs-check.sh .github/workflows
 rollback: reports/evidence/m17/17m/rollback.md
 ```
 
@@ -198,7 +212,11 @@ rollback: reports/evidence/m17/17m/rollback.md
 표로 세우라**고 요구한다. 통합 리뷰 + verifier 를 붙이고, 게이트·계약형이라 **구현 전 설계
 검토**를 거쳤다(`_workspace/m17-17m/01_design-proposal.md` — 위협 모델 경계 · 우회 열 · 새 public
 표면 전수와 값 획득 축 · 과잉·미달). `openapi/**` 를 바꾸므로 계약 게이트 절차도 함께 본다.
-리뷰 레인은 팀장이 정한다.
+
+**레인 셋을 같은 판정 SHA 에 건다**(팀장 보정 2 · 운영자가 M17 에서 Codex 를 다시 쓰게 했다):
+`verifier` ∥ `code-reviewer`(호출 시 `model: sonnet` 명시) ∥ Codex. 저작 레인은 자기 결과를
+승인하지 않는다 — 이 셋 가운데 어느 것도 구현 대화를 받지 않는다. 판정 SHA 는 마지막 산출물
+커밋에서 동결하고, 그 뒤 HEAD 가 움직이면 「그 SHA 로 검증이 도는가」를 먼저 확인한다.
 
 ## 계약 갱신 (라운드마다 갱신)
 
