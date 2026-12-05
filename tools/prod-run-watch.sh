@@ -163,7 +163,7 @@ _liveness_codes() {
 _timer_max_gap_minutes() {
   local unit="$1" specs spec line cur prev gap out stamps max="" epochs="" spec_max limit=""
   specs="$(systemctl show -p TimersCalendar -- "${unit}.timer" 2>/dev/null \
-    | grep -oE 'OnCalendar=[^;}]*' | sed 's/^OnCalendar=//; s/[[:space:]]*$//')"
+    | command grep -oE 'OnCalendar=[^;}]*' | sed 's/^OnCalendar=//; s/[[:space:]]*$//')"
   [ -n "$specs" ] || { printf ''; return 0; }
   while IFS= read -r spec; do
     [ -n "$spec" ] || continue
@@ -198,7 +198,7 @@ _timer_max_gap_minutes() {
       if [ -z "$max" ] || [ "$gap" -gt "$max" ]; then max="$gap"; fi
     fi
     prev="$cur"
-  done < <(printf '%s' "$epochs" | grep -E '^[0-9]+$' | sort -n -u | awk -v L="$limit" 'L == "" || $1 <= L')
+  done < <(printf '%s' "$epochs" | command grep -E '^[0-9]+$' | sort -n -u | awk -v L="$limit" 'L == "" || $1 <= L')
   printf '%s' "${max:-}"
 }
 
@@ -217,7 +217,7 @@ BK_STAGING_RE="$(sed -n "s/^BK_STAGING_RE='\(.*\)'$/\1/p" "$BK_RE_SRC" | head -n
   || _die "백업 이름 꼴을 ${BK_RE_SRC} 에서 읽지 못했다 — 꼴이 바뀌었으면 추출을 고친다(판정 없이 지나가지 않는다)" 3
 
 # <정규식> → 보관 디렉터리의 **직계 자식** 가운데 그 꼴인 것의 수.
-_bk_count() { ls -1A "$BACKUP_DIR" 2>/dev/null | grep -cE "$1" || true; }
+_bk_count() { ls -1A "$BACKUP_DIR" 2>/dev/null | command grep -cE "$1" || true; }
 
 # → 백업 갈래의 이상 한 줄(없으면 빈 값). `--keep` 는 **unit 의 `ExecStart` 에서 유도**한다.
 _backup_axis() {
@@ -225,7 +225,7 @@ _backup_axis() {
   sched="$(_bk_count "$BK_SCHEDULED_RE")"
   staging="$(_bk_count "$BK_STAGING_RE")"
   keep="$(systemctl show -P ExecStart -- bidvector-backup.service 2>/dev/null \
-    | grep -oE '[-]-keep[ =][0-9]+' | grep -oE '[0-9]+' | head -n1)"
+    | command grep -oE '[-]-keep[ =][0-9]+' | command grep -oE '[0-9]+' | head -n1)"
   # **못 읽으면 말한다**(fail-closed). 앞 판은 빈 값에서 보관 벌 수 축을 **조용히 껐다** — 그
   # 자리가 지는 사실(「정리를 건너뛴 run 도 0 으로 끝난다」)은 아무도 대신 말하지 않는다. 「재지
   # 못했다」는 「낡았다」가 아니므로 `UNKNOWN:` 접두로 가른다(호출자가 그 접두로 판정을 고른다).
@@ -414,8 +414,8 @@ WANT_UNITS="$(sed -n '/^[[:space:]]*#/d; /^[[:space:]]*$/d; s/[[:space:]]*$//; p
 HAVE_UNITS="$(systemctl list-unit-files --no-legend --no-pager 'bidvector-*.timer' 2>/dev/null \
   | awk '{print $1}' | sed 's/\.timer$//' | sort -u || true)"
 ALL_UNITS="$(printf '%s\n%s\n' "$WANT_UNITS" "$HAVE_UNITS" \
-  | grep -E '^bidvector-[A-Za-z0-9@:._-]+$' | sort -u)"
-EXTRA_UNITS="$(comm -13 <(printf '%s\n' "$WANT_UNITS") <(printf '%s\n' "$HAVE_UNITS" | grep -E '^bidvector-' || true) || true)"
+  | command grep -E '^bidvector-[A-Za-z0-9@:._-]+$' | sort -u)"
+EXTRA_UNITS="$(comm -13 <(printf '%s\n' "$WANT_UNITS") <(printf '%s\n' "$HAVE_UNITS" | command grep -E '^bidvector-' || true) || true)"
 
 _data_axis_read
 
