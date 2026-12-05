@@ -43,42 +43,45 @@
 
 ### 전제
 
-- 복원 원천은 **고정 SHA** `08b294bf70fbd0c3c6aeb168ec6279c0a69614d8` 다 — 이 브랜치에 **마지막으로
-  병합한 main 커밋**(#237, 17C)이고 착수 base(`a0b4e5005…`)도 앞서 병합한 `642c21414`(#236)도
-  아니다. 움직이는 `origin/main` 을 쓰지 않는다. **원천은 병합마다 그 병합 커밋으로 옮긴다** —
-  옮기지 않으면 복원이 그 사이 trunk 가 더한 줄을 함께 지운다.
-- **원천을 바꿨으므로 셋째 단언을 다시 잰다**: 복원 대상의 blob 이 앞 원천(`642c21414`)과 새 원천에서
-  같은가. **일곱이 다르다** — `app/src/test/kotlin/bidvector/app/architecture/AppHttpDependencyGateTest.kt` ·
-  `config/quality/architecture-policy.properties` · `config/quality/gate-tests.properties` ·
-  `docs/discovery/capability-map.md` · `docs/runbook/m7-7f-production.md` · `milestone-17.md` ·
-  `tools/prod-guards-check.sh`. 그 일곱이 17C 와 **겹친 파일**이고(나머지 21 은 두 원천에서 같은
-  blob 이며 신설 26 은 어느 원천에도 없다 — 셋을 더하면 복원 대상 전부다), 그래서 **새 원천 기준으로
-  다시 셌다**(아래 ①~⑥ 전부 이 원천에서 쟀다). 앞 원천에서 복원하면 17C 의 줄이 사라진다 — 그것이
-  원천을 옮기는 이유다.
+- 복원 원천은 **고정 SHA** `6eab7775024c3dda6d753a2b14d47f7d58c148d3` 다 — 이 브랜치에 **마지막으로
+  병합한 main 커밋**(#241, 17K)이고 착수 base(`a0b4e5005…`)도 앞서 병합한 `642c21414`(#236) ·
+  `08b294bf7`(#237)도 아니다. 움직이는 `origin/main` 을 쓰지 않는다. **원천은 병합마다 그 병합
+  커밋으로 옮긴다** — 옮기지 않으면 복원이 그 사이 trunk 가 더한 줄을 함께 지운다.
+- **원천을 또 바꿨으므로 셋째 단언을 다시 잰다 — 이번에는 규율이 말하는 기준으로 쟀다**(vr r4 L-r4-1 ·
+  앞 라운드는 「앞 원천 대 새 원천」으로 적었다). 복원 대상의 blob 이 **착수 base 와 새 원천**에서
+  같은가: **열이 다르다**(`M` 아홉 + `A` 하나 — 그 `A` 는 17K 가 **만든** 등재본이고 base 에 없다).
+  같은 명령을 앞 원천 기준으로도 돌려 **아홉**을 얻었다(두 열을 함께 적는다 — 어느 기준인지가 수를
+  바꾼다). 두 열 전부 **기계 산출**이다:
+  `git diff --name-status <원천> 6eab77750 -- <복원 인자 전수>`. 그래서 아래 ①~⑥ 은 **새 원천
+  기준으로 다시 쟀다**. 앞 원천에서 복원하면 17K 의 줄이 사라진다 — 그것이 원천을 옮기는 이유다.
 - **복원 목록은 라운드마다 다시 산출한다** — 기계 산출의 자리가
-  `git diff --name-status 08b294bf7..HEAD` 다(그 집합이 곧 이 slice 의 변경이다). 병합은 내 변경
-  집합을 넓히지 않았지만 **수정 라운드 3 은 넓혔다**: `A` 26 → **29** · `M` 28 → **39**(68 파일 ·
-  인자 **60**). 늘어난 인자 열넷은 공유 호출 원장과 그 test · 공유 mock 넷과 E2E 하네스 · 중복 래칫
-  한도 파일 · 면허제한 매퍼와 호출 게이트 test 다. 양방향 집합 등식(기계 ∖ 손 · 손 ∖ 기계)은 둘 다
-  빈 출력이다.
+  `git diff --name-status 6eab77750..HEAD` 다(그 집합이 곧 이 slice 의 변경이다). **수정 라운드 4 가
+  또 넓혔다**: `A` 29 → **32** · `M` 39 → **44**(76 파일 · 인자 **68**). 늘어난 인자 여덟은 신설
+  처분 스크립트 · 기간 대조 test 와 그 공유 helper 파일 · 중복 짝을 함께 옮긴 형제 test 둘과 공유
+  fixture · 자정 재확인을 받은 호출 관문 · 17K 의 감시 등재본(내 타이머 한 줄을 올렸다)이다.
+  양방향 집합 등식(기계 ∖ 인자 · 인자 ∖ 기계)은 **둘 다 빈 출력**이고, 인자를 전개한 파일 집합이
+  기계 목록과 **크기까지 같다**(전개 76 = 기계 76).
 - 그 SHA 는 HEAD 의 **조상**이고 이 slice 의 **첫 산출물 커밋을 담지 않는다**(아래 실측).
 - **머지 전**을 전제한다. 머지 뒤의 되돌림은 그 PR 의 머지 커밋 revert 다 — 같은 복원은 머지 순간
   아무것도 지우지 않으면서 exit 0 을 낸다(의미가 뒤집힌다).
-- **하네스 경로(`CLAUDE.md`·`.claude/**`)는 되돌리지 않는다** — 이 slice 의 range 에 그 경로의 커밋이
-  **0 건**이다(`git log --oneline 08b294bf7..HEAD -- CLAUDE.md .claude/`). 그 경로가 이 라운드에
-  바뀐 것은 **병합이 trunk 의 판을 들여온 것**이고(17C 가 그 둘을 고쳤다) 내 커밋이 아니다 —
-  복원 목록에 넣으면 trunk 의 하네스를 되돌린다.
+- **하네스 경로(`CLAUDE.md`·`.claude/**`)는 되돌리지 않는다** — 원천과 HEAD 사이에 그 경로의 **diff
+  가 0 줄**이고(`git diff --name-only 6eab77750..HEAD -- CLAUDE.md .claude/`), 내 커밋 가운데 그
+  경로를 만진 것은 **0 건**이다(`git log --first-parent --no-merges`). 범위의 그 경로 커밋 한 건은
+  **내 병합 커밋**이고 trunk 의 판을 들여온 것이다 — 복원 목록에 넣으면 trunk 의 하네스를 되돌린다.
 
 ### 명령 — in_scope 경로 한정
 
 ```bash
-git restore --source=08b294bf70fbd0c3c6aeb168ec6279c0a69614d8 --staged --worktree -- \
+git restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --staged --worktree -- \
+  adapters/src/main/kotlin/bidvector/adapters/koneps/KonepsCallGate.kt \
   adapters/src/main/kotlin/bidvector/adapters/koneps/KonepsLicenseLimitDocumentSource.kt \
   adapters/src/main/kotlin/bidvector/adapters/requirement \
   adapters/src/main/kotlin/bidvector/adapters/retention/FieldConceptPiiAxis.kt \
   adapters/src/test/kotlin/bidvector/adapters/architecture/ScopedAllowedRoots.kt \
   adapters/src/test/kotlin/bidvector/adapters/koneps/KonepsCallGateTest.kt \
+  adapters/src/test/kotlin/bidvector/adapters/koneps/KonepsEnvelopeFixtures.kt \
   adapters/src/test/kotlin/bidvector/adapters/koneps/KonepsLicenseLimitDocumentSourceTest.kt \
+  adapters/src/test/kotlin/bidvector/adapters/koneps/KonepsOpeningResultSourceTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/requirement \
   app/src/main/kotlin/bidvector/app/collection/RequirementCollectionCandidates.kt \
   app/src/main/kotlin/bidvector/app/collection/RequirementCollectionProperties.kt \
@@ -103,11 +106,15 @@ git restore --source=08b294bf70fbd0c3c6aeb168ec6279c0a69614d8 --staged --worktre
   app/src/test/kotlin/bidvector/app/http/BidPriceRequestE2ETest.kt \
   app/src/test/kotlin/bidvector/app/http/RequirementShadowFixtures.kt \
   app/src/test/kotlin/bidvector/app/http/SuggestionProductionE2ETest.kt \
+  app/src/test/kotlin/bidvector/app/wiring/CollectionLedgerSurfaceTest.kt \
+  app/src/test/kotlin/bidvector/app/wiring/CollectionLedgerTestMoments.kt \
   app/src/test/kotlin/bidvector/app/wiring/CollectionWiringSleeperTest.kt \
   app/src/test/kotlin/bidvector/app/wiring/LicenseEnforcementWiringTest.kt \
+  app/src/test/kotlin/bidvector/app/wiring/RequirementAccountingPeriodTest.kt \
   config/quality/architecture-policy.properties \
   config/quality/duplication-ratchet.toml \
   config/quality/gate-tests.properties \
+  config/quality/run-watch-units.txt \
   config/quality/runbook-koneps-env-lines.txt \
   config/quality/runbook-prod-path-lines.txt \
   docs/discovery/capability-map.md \
@@ -131,6 +138,7 @@ git restore --source=08b294bf70fbd0c3c6aeb168ec6279c0a69614d8 --staged --worktre
   tools/prod-env.sh \
   tools/prod-guards-check.sh \
   tools/prod-requirement-collection.sh \
+  tools/prod-requirement-disposal.sh \
   workflow/src/main/kotlin/bidvector/workflow/collection/CollectRequirementsUseCase.kt \
   workflow/src/test/kotlin/bidvector/workflow/collection/CollectRequirementsUseCaseTest.kt
 ```
@@ -171,21 +179,21 @@ hunk 격리를 대신한다. 격리를 택하면 끝까지 실행되지 않는�
 
 ### 실측 ①~⑥ (버릴 clone)
 
-**실측 HEAD: `be946e8f21ced660936c934282160f8a8918b8f2`**(수정 라운드 3 의 **마지막 산출물 커밋**).
-앞 라운드들의 실측은 하나도 옮기지 않았다 — 라운드가 복원 목록 안의 파일을 고칠 때마다, 그리고
-원천이 바뀔 때마다 앞 실측은 그대로는 유효하지 않다. 라운드 3 은 그 목록의 파일 스물 넘게 고치고
-**인자를 열넷 늘렸다**(위 집합 등식이 그 증인이다).
+**실측 HEAD: `b2fb8bd0ae99fbbd3a3e8268747b735ae72de748`**(수정 라운드 4 의 **마지막 산출물 커밋** —
+main(#241) 병합 **뒤**의 커밋이다. 병합이 마지막 산출물 커밋 뒤에 오면 실측 자리가 그 병합 커밋이
+되지만, 이 라운드는 병합 뒤에 산출물 커밋이 하나 더 있다 — 가드가 잡은 두 자리를 고친 커밋이다).
+앞 라운드들의 실측은 하나도 옮기지 않았다 — 원천이 바뀌고 목록이 여덟 넓어졌다.
 
 | 걸음 | 결과 |
 |---|---|
 | ⓐ 원천이 HEAD 의 조상 | 참 (`merge-base --is-ancestor`) |
-| ⓑ 원천이 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 원천의 조상이 **아니다** |
-| ⓒ `rev-list --merges <원천>..HEAD` | **두 줄** — 이 브랜치가 main 을 병합한 커밋 **둘**(#236 · #237)이고 둘 다 이 브랜치의 것이다. 원천이 뒤의 것(#237)이므로 앞 병합은 원천 **안에** 없고 범위 안에 남는다 — 그 커밋의 충돌 해소 줄까지 **통째 복원이 걷는다**(hunk 격리를 쓰지 않는 이유) |
+| ⓑ 원천이 첫 산출물 커밋을 담지 않음 | 참 — 첫 산출물 커밋 `116aeb7d8` 이 원천의 조상이 **아니다**. **첫 커밋을 고르는 자리에 함정이 있다**: `git log --reverse <base>..HEAD \| head -1` 은 **병합이 들여온 trunk 커밋**(다른 slice 의 것)을 낸다 — 범위가 내 줄기만이 아니기 때문이다. `--first-parent` 로 걸어야 내 첫 커밋이 나온다(이 라운드에 그 어긋남을 실측했다) |
+| ⓒ `rev-list --merges <원천>..HEAD` | **세 줄** — 이 브랜치가 main 을 병합한 커밋 셋(#236 · #237 · #241)이고 전부 이 브랜치의 것이다. 원천이 마지막 것(#241)의 **main 쪽 커밋**이므로 내 병합 커밋 셋은 범위 안에 남는다 — 그 커밋들의 충돌 해소 줄까지 **통째 복원이 걷는다**(hunk 격리를 쓰지 않는 이유) |
 | ① 복원 명령 종료 코드 | **0** |
-| ② `git status --porcelain` D/M 수 | **D 29 · M 39 · 전체 68** — 인자는 **60** 이고 그 가운데 셋(신설 패키지 둘 · evidence 디렉터리)이 여러 파일을 담아 porcelain 이 더 많은 줄을 낸다. D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 위 복원 명령 뒤의 `git status --porcelain -- <인자 전수>` 가 낸다 |
-| ③ `git diff <원천> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `2e1d7efb390f921300ff00bf32ecb87afde307d8` = **원천(병합한 main 커밋 #237)의 tree 와 같다**(바이트 동일 — 라운드 3 에서 다시 쟀고 같은 해시다). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 이 slice 의 발자국이 그 인자들 안에 **전부** 들어 있고 trunk 의 것은 하나도 사라지지 않았다는 뜻이다 |
-| ④⑤ 되돌린 트리의 compile · test | **이 라운드에 돌리지 않았다** — ③ 의 트리 동일성이 그 자리를 갈음한다. 되돌린 트리는 원천 `08b294bf7…`(= main 의 #237 병합 커밋)의 트리와 **바이트로 같다**(`write-tree` 등식 — 원천이 바뀌었으므로 이 해시도 앞 라운드의 것과 다르다). 갈음의 근거는 「HEAD 초록」이 아니라 **트리 해시 등식** 하나다(같은 트리에 같은 명령은 같은 답을 낸다). 그 커밋 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
-| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1637 · 어긋남 0`(병합 뒤 실측 HEAD 에서 다시 쟀다 · **원천을 옮겨도 같은 수**다: 17C 가 그 파일에 더한 13 줄은 주석이라 단언을 늘리지 않았다 — 실측으로 확인했다)(= 원천의 계수 · trunk 가 그 파일에 더한 15 줄은 주석 정정이라 단언을 늘리지 않았다). `nohup` 없이 돌렸다 — **같은 트리를 `nohup` 아래에서 돌리면 `어긋남 36`** 이 나고 그 36 은 전부 신호 단언이다(HUP 로 죽어야 하는 네 자리 × 아홉 래퍼). 부하가 아니라 **SIGHUP 무시 상속**이다 — 이 라운드에 그 거짓 빨강을 **실측했다**(먼저 배경으로 돌렸다가 36 을 보고 전경에서 다시 쟀다) |
+| ② `git status --porcelain` D/M 수 | **D 32 · M 44 · 전체 76** — 인자 68 을 전개한 파일 수와 같다(디렉터리 인자 셋이 여러 파일을 담는다). D = 이 slice 의 신설 · M = 원천에 있던 공유 파일. **이 수는 손으로 적지 않는다** — 복원 명령 뒤의 `git status --porcelain -- <인자 전수>` 가 낸다 |
+| ③ `git diff <원천> -- <경로들>` 줄 수 · 트리 동일성 | diff **0 줄** · `write-tree` = `c77b672495c08182623b1771a1ccabdae3d8ff11` = **원천(병합한 main 커밋 #241)의 tree 와 같다**(바이트 동일). 트리는 `git add -A` 뒤에 쟀으므로 등식이 **복원 경로만이 아니라 트리 전체**를 말한다 — 이 slice 의 발자국이 그 인자들 안에 **전부** 들어 있고 trunk 의 것은 하나도 사라지지 않았다는 뜻이다 |
+| ④⑤ 되돌린 트리의 compile · test | **이 라운드에도 돌리지 않았다** — ③ 의 **트리 해시 등식**이 그 자리를 갈음한다(같은 트리에 같은 명령은 같은 답을 낸다). 갈음의 근거는 「HEAD 초록」이 아니다. 그 커밋 자신의 전건 결과는 그 PR 의 CI 가 낸 것이고 이 레인이 다시 재지 않았다 |
+| ⑥ 되돌린 트리의 `./tools/prod-guards-check.sh` | **exit 0** — `통과 1745 · 어긋남 0`(= 원천의 계수). 같은 트리의 현재 판은 `1893` 이다 — 차이가 이 slice 가 더한 단언이고 **손으로 적은 수가 아니다**. `nohup` 없이 전경에서 돌렸다(그 아래에서는 신호 단언이 거짓으로 붉는다 — 라운드 3 에 실측) |
 
 ### 되돌린 뒤 무엇이 남는가
 
@@ -196,18 +204,22 @@ hunk 격리를 대신한다. 격리를 택하면 끝까지 실행되지 않는�
   사라지므로 분할 등식은 복원 뒤에도 참이다 — 그 둘을 따로 되돌리면 그 게이트가 붉는다(한 묶음이다).
 - **비교 키의 collapse 가 되돌아온다**(D-5). 요건 표가 함께 비므로 **소비자가 없어 발화하지
   않는다**(그 수정이 요건보다 먼저 서야 했던 이유와 같은 논거의 뒤집음).
-- **형제 갈래가 라운드 3 의 세 수정을 함께 잃는다 — 이것이 이 되돌림의 가장 무거운 후퇴다.** 셋 다
-  공유 자리에 있고 요건 갈래만의 것이 아니다: ① 호출 원장이 **run 이 KST 자정을 넘으면 다시** 일
-  상한만큼 쓸 수 있게 된다(수집 갈래 넷 전부 · fail-closed 가 사라지는 방향) ② 해석된 compose 의 app
-  JVM 옵션 **값 검사**가 사라져 금지 옵션이 실린 판도 수집이 돈다(아홉 래퍼) ③ `_prod_release_context`
-  의 **xtrace 가림**이 사라져 `bash -x` 가 compose 해석 결과를 추적에 싣는다. 되돌리는 쪽이 이 셋을
-  **따로 보전할 수 없다** — 복원은 파일 단위다. 그래서 층 2 되돌림은 「요건 갈래를 끈다」가 아니라
-  **「형제 갈래의 방어를 라운드 3 이전으로 돌린다」**로 읽어야 하고, 층 0(timer·설정 한 줄)이 먼저
-  검토돼야 한다.
-- 가드의 통과 계수가 원천의 값으로 돌아간다 — **1753 → 1637**(둘 다 라운드 3 의 마지막 산출물
+- **형제 갈래가 라운드 3·4 의 수정 다섯을 함께 잃는다 — 이것이 이 되돌림의 가장 무거운 후퇴다.**
+  다섯 다 공유 자리에 있고 요건 갈래만의 것이 아니다: ① 호출 원장이 **run 이 KST 자정을 넘으면
+  다시** 일 상한만큼 쓸 수 있게 된다(수집 갈래 넷 전부 · fail-closed 가 사라지는 방향) ② 해석된
+  compose 의 app JVM 옵션 **값 검사**가 사라진다(그 조각을 source 하는 운영 스크립트 전부) ③
+  `_prod_release_context` 의 **xtrace 가림**이 사라져 `bash -x` 가 compose 해석 결과를 추적에 싣는다
+  ④ **전송 직전의 날 재확인**이 사라져 간격 대기가 자정을 넘긴 run 이 어제 몫으로 보낸다(수집 관문
+  하나 — 갈래 넷이 함께 잃는다) ⑤ 가드의 문면 술어가 **읽기 실패를 「없다」로** 읽는 판으로 돌아간다
+  (그 술어가 드는 단언 전부가 그만큼 약해진다). 되돌리는 쪽이 이 다섯을 **따로 보전할 수 없다** —
+  복원은 파일 단위다. 그래서 층 2 되돌림은 「요건 갈래를 끈다」가 아니라 **「형제 갈래의 방어를
+  라운드 3 이전으로 돌린다」**로 읽어야 하고, 층 0(timer·설정 한 줄)이 먼저 검토돼야 한다.
+- **17K 의 미실행 감시가 이 갈래를 보지 않게 된다** — 복원이 등재본에서 내 한 줄을 걷으므로 감시의
+  대상 집합이 17K 의 열둘로 돌아간다(그 파일은 **원천의 것**이라 사라지지 않는다 — 내 줄만 빠진다).
+  타이머를 이미 깔았다면 **깔린 전수** 쪽에서 여전히 보이고, 등재본에 없는 타이머로 문면에 뜬다.
+- 가드의 통과 계수가 원천의 값으로 돌아간다 — **1893 → 1745**(둘 다 라운드 4 의 마지막 산출물
   커밋에서 실측 — 앞의 것은 그 트리에서, 뒤의 것은 되돌린 트리에서). 이 slice 가 더한 단언은 그 둘의
-  차이이고 **손으로 적은 수가 아니다**. 라운드마다 값이 움직인다(라운드 2 에 1742 · 라운드 1 에
-  1739 · 그 앞에 1730) — 그래서 `milestone-17.md` 는 이 수를 더 적지 않고 이 자리를 가리킨다
-  (vr r2 L-r2-1).
+  차이이고 **손으로 적은 수가 아니다**. 라운드마다, 그리고 **병합마다** 값이 움직인다 — 그래서
+  `milestone-17.md` 는 이 수를 적지 않고 이 자리를 가리킨다(vr r2 L-r2-1).
 - **운영에는 아무 변화가 없다** — 이 slice 는 `/etc`·systemd 를 만지지 않았고 조달청 실호출 0 ·
   운영 DB 쓰기·읽기 0 이었다. 층 0 이 끝났으면 거기서도 남는 것이 없다.
