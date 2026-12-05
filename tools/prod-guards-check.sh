@@ -151,6 +151,12 @@ _cfg_json() { # <프로젝트 이름>
     case "$key" in
       JAVA_TOOL_OPTIONS)            printf '"%s":"-XX:MaxRAMPercentage=75"' "$key" ;;
       BIDVECTOR_ML_SHADOW_ENABLED)  printf '"%s":"true"' "$key" ;;
+      # M17/17M — 공개 신선도 켜기 리터럴. **위 주석이 예고한 그대로** 16E 의 사고가 되풀이됐다:
+      # 꼴 술어를 `prod-env.sh` 에 더하면서 이 case 를 늘리지 않아, `_prod_config_surface_ok` 를
+      # 지나는 **모든** 양성 대조가 그 술어에서 먼저 죽고(exit 3) 그 아래 축들이 BAD 다섯으로
+      # 가려졌다(실측: 반입 두 줄 · 훑기 셋). 기본값 쪽 값을 쓴다 — 여는 PR 이 그 단언과 이 줄을
+      # **함께** `true` 로 옮긴다.
+      BIDVECTOR_PUBLICFRESHNESS_ENABLED) printf '"%s":"false"' "$key" ;;
       *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
@@ -6372,6 +6378,27 @@ if [ -n "$rw_want" ] && [ -z "$rw_missing" ] && [ -z "$rw_extra" ]; then
   _ok "감시 대상 등재본이 runbook 의 타이머 블록 집합과 정확히 같다($(printf '%s\n' "$rw_want" | command grep -c '') 갈래 — 등재본이 감시의 기준이고 스크립트에 unit 이름 리터럴이 없다)"
 else
   _bad "등재본과 runbook 타이머 블록이 어긋났다 — runbook 에만: [${rw_missing}] · 등재본에만: [${rw_extra}]. 새 주기 타이머는 runbook 블록 · ${RW_UNITS_FILE} · 위 쌍 집합 넷을 **같은 커밋에서** 움직인다"
+fi
+
+# ── M17/17M — host 밖 맥박 수신(`tools/pulse-check.sh`) ───────────────────────
+# **종료 코드 표 등식** — §9.7 의 표 == 밖의 감시 술어가 낼 수 있는 집합(§9.6·§8.7 과 같은 처방).
+# 자리가 바로 위 블록 뒤인 사유: 같은 추출기(`_rb_code_table`)와 같은 꼴을 쓰고, §9.6 과 §9.7 은
+# **같은 축의 감시 둘**이다(host 안 · host 밖).
+#
+# 이 slice 가 그 표류를 **이미 한 번 보여 줬다**: §9.7 의 다른 수(가드 경우 수)가 수정 라운드에서
+# 늘었는데 문면은 열아홉에 남아 있었다. 등식이 없는 표는 조용히 낡고, 운영자는 낡은 표에서 처방을
+# 고른다. 거동은 `tools/pulse-check-guard.sh` 가 fixture 로 잰다(여기는 **문면 등식**만 본다).
+pc_src=tools/pulse-check.sh
+pc_tbl="$(_rb_code_table '### 9.7 ' || true)"
+# 성공 코드 0 은 리터럴로 서지 않는다(마지막 줄이 `_say OK` 이고 그때 종료는 0 이다) — §8.7·§9.6 과
+# 같이 집합에 넣는다. 그 밖은 `_die <표지> "<사유>" <코드>` 의 셋째 인자다(표지가 붙어 자리가
+# 하나 밀렸다 — 앞 판의 식은 이 꼴에서 아무 수도 뽑지 못한다).
+pc_code="$(printf '0\n'; sed -n 's/.*_die [A-Z_0-9]\+ "[^"]*" \([0-9]\+\).*/\1/p' "$pc_src" | LC_ALL=C sort -u)"
+pc_code="$(printf '%s\n' "$pc_code" | command grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ')"
+if [ -n "$pc_tbl" ] && [ "$pc_tbl" = "$pc_code" ]; then
+  _ok "밖의 맥박 감시 — runbook §9.7 표의 코드 집합이 술어가 낼 수 있는 집합과 같다(${pc_code})"
+else
+  _bad "밖의 맥박 감시 — §9.7 표의 코드 집합과 술어의 집합이 다르다: 표[${pc_tbl}] · 술어[${pc_code}] — 코드를 더했으면 표를 함께 고친다(운영자는 그 표에서 처방을 고른다)"
 fi
 
 # ── 가짜 트리와 가짜 도구 ─────────────────────────────────────────────────────
