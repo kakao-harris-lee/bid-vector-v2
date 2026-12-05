@@ -17,6 +17,7 @@ import bidvector.sharedkernel.EffectiveDatedPolicy
 import bidvector.sharedkernel.Resolution
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyPolicyData
+import bidvector.workflow.bidding.BidCaseWorkflow
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.freshness.COLLECTION_FRESHNESS_POLICY
@@ -228,8 +229,10 @@ open class HttpTestApplication {
      * 선다」를 공허하게 만든다.
      */
     @Bean
-    open fun bidWorksheetQuery(inMemoryBidCaseStore: InMemoryBidCaseStore): BidWorksheetQuery =
-        BidWorksheetQuery(inMemoryBidCaseStore, inMemoryBidCaseStore)
+    open fun bidWorksheetQuery(
+        inMemoryBidCaseStore: InMemoryBidCaseStore,
+        bidCaseWorkflow: BidCaseWorkflow,
+    ): BidWorksheetQuery = BidWorksheetQuery(inMemoryBidCaseStore, bidCaseWorkflow)
 
     /**
      * M17/17D ③ — 공고 단건 조회의 조립. 공급원은 **투찰가 요청과 같은 이중체**다

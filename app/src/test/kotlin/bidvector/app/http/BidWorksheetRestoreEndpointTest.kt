@@ -1,6 +1,10 @@
 package bidvector.app.http
 
+import bidvector.bidding.BidStateTag
+import bidvector.bidding.occupiesBidCapacity
 import io.kotest.assertions.withClue
+import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -226,6 +230,34 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
+     * **제안값과 입찰함 목록은 같은 기준으로 센다**(codex r4 M1). 목록 GET 은 **마감 판정을 먼저
+     * 적용한 뒤** 상태를 세는데(`BidCaseWorkflow.list`), 제안값이 저장된 상태를 바로 세면 마감이 막
+     * 지난 건 하나에서 둘이 갈린다 — 워크시트는 두 GET 을 **병렬로** 시작하므로 같은 화면이 「입찰함
+     * 에서는 마감, 선언값에서는 진행 중」을 함께 보인다.
+     *
+     * **순서가 측정이다.** 마감을 옮긴 뒤 제안값을 **먼저** 묻는다 — 목록을 먼저 물으면 그 호출이
+     * 판정을 적용해 버려서 저장된 상태를 바로 세는 판도 초록이 된다(그 순서로는 결함이 보이지 않는다).
+     */
+    @Test
+    fun `제안값은 입찰함 목록과 같은 기준으로 센다 — 마감 판정 뒤의 수다`() {
+        draftOn(openCase("17D-REST-DEADLINE"))
+        val occupyingBefore = occupyingInList()
+        withClue("비공허 — 여력을 차지하는 건이 없으면 이 test 가 아무것도 재지 않는다") {
+            occupyingBefore shouldBeGreaterThan 0
+        }
+        withClue("양성 대조 — 마감 전에는 두 수가 같다") { suggestion() shouldBe occupyingBefore }
+
+        deadlines.set(clock.now().minusSeconds(1))
+
+        val suggestedAfter = suggestion()
+        val occupyingAfter = occupyingInList()
+        withClue("마감 판정이 실제로 건을 옮겼다 — 이 비교가 공허하지 않다") {
+            occupyingAfter shouldBeLessThan occupyingBefore
+        }
+        withClue("제안값이 목록과 다른 기준으로 센다") { suggestedAfter shouldBe occupyingAfter }
+    }
+
+    /**
      * **실투찰만 센다**(vr r1 F-3). 페이퍼 건은 연습이고 여력을 차지하지 않는다 — §6.1 이 두 종류를
      * 같은 목록에 섞지 않는 규율이 계수에도 걸린다. 이 단언이 없던 판에서는 계수에 PAPER 를 더하는
      * 변이(M7b)가 초록이었고, 그러면 섞인 수가 **미리 채운 칸을 통해 선언으로 나가** `CAPACITY_HOLD`
@@ -363,6 +395,15 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         return response.body.orEmpty()
     }
 
+    /** 입찰함 목록이 **판정을 적용한 뒤** 낸 상태들 가운데 여력을 차지하는 건의 수. */
+    private fun occupyingInList(): Int {
+        val response = session.get("${AccountScopedRoutes.BID_CASES}?kind=REAL")
+        check(response.statusCode.value() == OK) { "목록 조회 실패: ${response.statusCode}" }
+        return STATE_IN_LIST
+            .findAll(response.body.orEmpty())
+            .count { BidStateTag.valueOf(it.groupValues[1]).occupiesBidCapacity }
+    }
+
     private fun suggestion(): Int {
         val response = session.get(BidPriceRestoreController.ACTIVE_BIDS_SUGGESTION)
         check(response.statusCode.value() == OK) { "제안값 조회 실패: ${response.statusCode}" }
@@ -411,6 +452,7 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         const val NOT_FOUND = 404
         val CASE_ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
         val SUGGESTED = Regex("\"suggestedActiveBids\"\\s*:\\s*(\\d+)")
+        val STATE_IN_LIST = Regex("\"state\"\\s*:\\s*\"([A-Z_]+)\"")
         val SNAPSHOT_FIELDS = Regex(",?\"snapshot(RecordState|NotRecordedReason)\":(\"[A-Z_]+\"|null)")
         val CORRELATION_ID = Regex(",?\"correlationId\":\"[^\"]*\"")
     }

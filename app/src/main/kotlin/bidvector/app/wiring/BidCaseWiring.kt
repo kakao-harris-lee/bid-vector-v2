@@ -51,13 +51,14 @@ open class BidCaseWiring {
 
     /**
      * M17/17D ② · ④ — 워크시트 조회기. 제한 층은 포트를 직접 받지 못하므로 이 빈을 지난다.
-     * 「진행 중 투찰 건수」 제안값이 건 목록을 세므로 건 저장소를 함께 받는다.
+     * 「진행 중 투찰 건수」 제안값은 **입찰함 목록과 같은 use case** 로 센다(codex r4 M1) — 건
+     * 저장소를 따로 받으면 마감 판정을 거치지 않는 둘째 기준이 생긴다.
      */
     @Bean
     open fun bidWorksheetQuery(
         bidWorksheetReadPort: BidWorksheetReadPort,
-        bidCaseStore: BidCaseStorePort,
-    ): BidWorksheetQuery = BidWorksheetQuery(bidWorksheetReadPort, bidCaseStore)
+        bidCaseWorkflow: BidCaseWorkflow,
+    ): BidWorksheetQuery = BidWorksheetQuery(bidWorksheetReadPort, bidCaseWorkflow)
 
     @Bean
     open fun noticeDeadlineQuery(dataSource: DataSource): NoticeDeadlineQueryPort = JdbcNoticeDeadlineQuery(dataSource)
