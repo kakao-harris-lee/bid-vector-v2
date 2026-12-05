@@ -282,10 +282,6 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
-     * 평가 한 번. **공고를 이 자리에서 심는다** — 이중체는 요청의 공고 id 로 답하므로, 한 번 심어
-     * 둔 공고로 다른 키를 평가하면 404 다(처음 판이 그렇게 실패했다).
-     */
-    /**
      * **R3 — 같은 요청 키의 둘째 평가는 적재되지 않고 첫 결과가 그대로 나간다**(codex r3).
      *
      * 응답만 유실된 요청을 운영자가 다시 보내는 자리다. 재는 것 셋: 행이 하나 · **같은
@@ -341,6 +337,10 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         withClue("거부가 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
     }
 
+    /**
+     * 평가 한 번. **공고를 이 자리에서 심는다** — 이중체는 요청의 공고 id 로 답하므로, 한 번 심어
+     * 둔 공고로 다른 키를 평가하면 404 다(처음 판이 그렇게 실패했다).
+     */
     private fun evaluate(
         noticeNumber: String,
         extra: String = "",

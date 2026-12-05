@@ -34,6 +34,7 @@ data class EvaluationRequestKey(
         private val CANONICAL_UUID = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
 
         /** 요청 문자열에서 — 꼴이 아니면 `null` 이고 표면이 그것을 400 으로 옮긴다. */
-        fun ofOrNull(raw: String): EvaluationRequestKey? = if (CANONICAL_UUID.matches(raw)) EvaluationRequestKey(raw) else null
+        fun ofOrNull(raw: String): EvaluationRequestKey? =
+            if (CANONICAL_UUID.matches(raw)) EvaluationRequestKey(raw) else null
     }
 }

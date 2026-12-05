@@ -48,6 +48,7 @@ import bidvector.workflow.event.CorrelationId
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 /** 7C ② test 가 공유하는 fixture·이중체. `@Test` 가 없어 게이트 등록부의 대상이 아니다. */
 val BID_PRICE_TEST_DEADLINE: Instant = Instant.parse("2026-12-01T00:00:00Z")
@@ -362,9 +363,9 @@ fun preparedBidPriceRun(
  * UUID 를 **만들지 않고 꼴만 맞춘다** — 난수를 쓰면 실패 재현이 실행마다 달라진다. 변종 4 ·
  * 변형 비트를 고정한 뒤 수를 세는 꼴이고, `EvaluationRequestKey` 의 정규식을 지난다.
  */
-private val evaluationRequestKeySequence = java.util.concurrent.atomic.AtomicLong()
+private val evaluationRequestKeySequence = AtomicLong()
 
 fun nextEvaluationRequestKey(): String {
-    val serial = evaluationRequestKeySequence.incrementAndGet().toString().padStart(12, '0')
-    return "00000000-0000-4000-8000-$serial"
+    val serial = evaluationRequestKeySequence.incrementAndGet()
+    return "00000000-0000-4000-8000-" + serial.toString().padStart(12, '0')
 }

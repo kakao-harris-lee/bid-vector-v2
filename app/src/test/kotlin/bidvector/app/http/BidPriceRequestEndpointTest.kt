@@ -206,8 +206,9 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
             """{"requestKey":null,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
             """{"requestKey":7,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
             """{"requestKey":"   ","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
-            """{"requestKey":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
-            """{"requestKey":"3f2504e0-4f89-41d3-9a0c-0305e82c33","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            // 대문자 정규형(접지 않고 거부한다) · 자리 수 부족
+            """{"requestKey":"3F2504E0-4F89-41D3-9A0C-0305E82C3301",""" + UUID_REJECT_TAIL,
+            """{"requestKey":"3f2504e0-4f89-41d3-9a0c-0305e82c33",""" + UUID_REJECT_TAIL,
             """{"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":null,"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":123,"noticeRound":"000","currentActiveBids":0}""",
@@ -274,3 +275,6 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
             Map::class.java,
         ) as ResponseEntity<Map<String, Any?>>
 }
+
+/** 요청 키 거부 표본의 **뒤쪽 절반** — 그 꼴만 바꿔 가며 쓰고, 한 줄 한도(120) 안에 들게 가른다. */
+private const val UUID_REJECT_TAIL = """"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}"""

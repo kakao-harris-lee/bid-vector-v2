@@ -57,41 +57,56 @@ class BidPriceRequestController(
         val currentActiveBids = parseCurrentActiveBids(body)
         // **같은 요청은 한 번만 평가한다**(codex r3 R3). 응답만 유실된 요청을 다시 보내도 평가가
         // 돌지 않고 알림함에도 적히지 않는다 — 첫 결과를 그대로 낸다(같은 `correlationId`).
-        factory.snapshotByRequestKey(account, requestKey)?.let { stored ->
-            return ResponseEntity.ok(replayedResponseOf(stored, noticeId, currentActiveBids))
-        }
-        return when (val outcome = factory.forRequest(account, noticeId, currentActiveBids)) {
-            // 표면이 404 로 옮긴다 — 오류 **형태**를 만드는 자리는 `ErrorBody.kt` 하나다.
-            BidPriceRequestOutcome.NoticeNotFound -> {
-                throw NoticeNotFoundException()
-            }
-
-            is BidPriceRequestOutcome.Prepared -> {
-                val evaluation = runBlocking { outcome.run.evaluate() }
-                // **평가가 끝난 뒤에만** 적는다 — 평가가 터진 요청은 알림함에 사실을 남기지 않는다.
-                // 시각은 **묶음이 나른다**(cr r1 L-5) — 이 요청의 세 사실이 같은 값을 든다.
-                val inbox = factory.recordInbox(account, noticeId, outcome.run.at)
-                // 같은 순서로 얼린다(M17/17D ①) — 적재 실패는 평가 응답을 되돌리지 않고 사유로 실린다.
-                val write =
-                    factory.recordSnapshot(
-                        account,
-                        requestKey,
-                        evaluationSnapshotOfRun(
-                            outcome.run,
-                            evaluation,
-                            currentActiveBids,
-                            inbox,
-                            outcome.run.at,
-                        ),
-                    )
-                ResponseEntity.ok(
-                    convergedResponseOf(factory, account, requestKey, write, noticeId, currentActiveBids)
-                        ?: bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
-                )
-            }
+        val stored = factory.snapshotByRequestKey(account, requestKey)
+        return if (stored != null) {
+            ResponseEntity.ok(replayedResponseOf(stored, noticeId, currentActiveBids))
+        } else {
+            evaluatedResponse(factory, account, requestKey, noticeId, currentActiveBids)
         }
     }
 }
+
+/**
+ * 이 요청 키로 적힌 것이 **없을 때**의 평가 한 번 — 표면의 바깥 함수인 것은 return 하나로 닫히기
+ * 때문이다(판정 분기를 안쪽에 두면 요청 메서드가 세 자리에서 빠져나간다).
+ */
+private fun evaluatedResponse(
+    factory: BidPriceRequestFactory,
+    account: AccountId,
+    requestKey: EvaluationRequestKey,
+    noticeId: NoticeId,
+    currentActiveBids: Int,
+): ResponseEntity<Any> =
+    when (val outcome = factory.forRequest(account, noticeId, currentActiveBids)) {
+        // 표면이 404 로 옮긴다 — 오류 **형태**를 만드는 자리는 `ErrorBody.kt` 하나다.
+        BidPriceRequestOutcome.NoticeNotFound -> {
+            throw NoticeNotFoundException()
+        }
+
+        is BidPriceRequestOutcome.Prepared -> {
+            val evaluation = runBlocking { outcome.run.evaluate() }
+            // **평가가 끝난 뒤에만** 적는다 — 평가가 터진 요청은 알림함에 사실을 남기지 않는다.
+            // 시각은 **묶음이 나른다**(cr r1 L-5) — 이 요청의 세 사실이 같은 값을 든다.
+            val inbox = factory.recordInbox(account, noticeId, outcome.run.at)
+            // 같은 순서로 얼린다(M17/17D ①) — 적재 실패는 평가 응답을 되돌리지 않고 사유로 실린다.
+            val write =
+                factory.recordSnapshot(
+                    account,
+                    requestKey,
+                    evaluationSnapshotOfRun(
+                        outcome.run,
+                        evaluation,
+                        currentActiveBids,
+                        inbox,
+                        outcome.run.at,
+                    ),
+                )
+            ResponseEntity.ok(
+                convergedResponseOf(factory, account, requestKey, write, noticeId, currentActiveBids)
+                    ?: bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
+            )
+        }
+    }
 
 /**
  * **동시에 온 같은 요청 둘이 한 결과로 수렴하는 자리**(codex r3 R3). 유일 제약에서 부딪힌 쪽은
