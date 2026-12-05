@@ -414,7 +414,7 @@ NEW_STATE_LINES=""
 
 for unit in $ALL_UNITS; do
   N_TOTAL=$((N_TOTAL + 1))
-  verdict="" reason="" last_success="" gap_days="-" threshold="" grace="" live_codes="" send_failed_here=0
+  verdict="" reason="" last_success="" gap_days="-" threshold="" grace="" live_codes="" send_failed_here=0 ledger_future=""
   timer_load="$(systemctl show -P LoadState -- "${unit}.timer" 2>/dev/null || true)"
   svc_load="$(systemctl show -P LoadState -- "${unit}.service" 2>/dev/null || true)"
   if [ "$timer_load" != loaded ] || [ "$svc_load" != loaded ]; then
@@ -442,6 +442,14 @@ for unit in $ALL_UNITS; do
       # (뒤로 가지 않는다). systemd 가 실패로 보는 코드는 §9.5 의 `OnFailure` 가 이미 운다.
       last_success="$(_prev_of "$PREV_SUCCESS" "$unit")"
       case "$last_success" in '' | '-' | *[!0-9]*) last_success="" ;; esac
+      # **미래 시각은 장부가 아니다.** 장부가 단조라 앞으로 튄 시계에서 끝난 run 하나가 값을 미래에
+      # 고정하면, 나이가 음수가 되어 문턱을 **영영 넘지 않고** 그 갈래가 침묵한다(이 host 류의 WSL2
+      # 에서 시계가 튄다). 그 값은 버리고 이 창은 `UNKNOWN` 으로 운다 — 다음 run 이 systemd 의
+      # 결말에서 다시 세운다(fail-closed · 자기 치유).
+      ledger_future=""
+      if [ -n "$last_success" ] && [ "$last_success" -gt "$NOW_EPOCH" ]; then
+        ledger_future="$last_success"; last_success=""
+      fi
       live_codes="$(_liveness_codes "$unit")"
       if [ -n "$exit_ts" ] && _in_code_set "${exit_status:-x}" "$live_codes"; then
         if [ -z "$last_success" ] || [ "$exit_ts" -gt "$last_success" ]; then last_success="$exit_ts"; fi
@@ -450,6 +458,10 @@ for unit in $ALL_UNITS; do
       if [ -n "$STATE_CORRUPT" ]; then
         verdict=UNKNOWN
         reason="상태 장부가 손상됐다(${STATE_CORRUPT}) — 무엇을 잃었는지 알 수 없다(이 run 이 장부를 다시 세운다)"
+      elif [ -n "$ledger_future" ]; then
+        verdict=UNKNOWN
+        reason="장부의 마지막 결말이 **미래**다($(TZ=Asia/Seoul date -d "@${ledger_future}" '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo "${ledger_future}")) — 앞으로 튄 시계가 남긴 값이라 이 run 이 그 값을 버린다(다음 run 이 systemd 의 결말에서 다시 세운다)"
+        last_success=""
       elif [ "$active_state" = activating ]; then
         # 도는 중인 긴 run 을 미실행으로 읽지 않는다. 유예는 `시작 + 상한`이고, 상한이 없는 unit
         # (`infinity`)에서는 **그 unit 의 주기**를 쓴다 — 제 주기를 넘겨 매달린 run 은 늦은 것이다.

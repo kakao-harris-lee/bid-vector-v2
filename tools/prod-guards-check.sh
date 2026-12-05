@@ -6873,6 +6873,21 @@ else
   _bad "미룸 코드와 그 정본이 어긋났다 — 공유 술어의 경합 코드 · 감시의 집합 · relay 의 drop-in 가운데 하나만 움직였다"
 fi
 
+# ── 미래 시각의 장부는 버린다(verifier M-1) ──────────────────────────────────
+# 장부가 단조라, 앞으로 튄 시계에서 끝난 run 하나가 값을 미래에 고정하면 나이가 음수가 되어 문턱을
+# **영영 넘지 않는다** — 그 갈래는 시계가 그 시각을 지날 때까지 침묵한다(설계 §2.3 #3 은 미래면
+# UNKNOWN 이라 적었고 구현은 꼴만 봤다). 재현 값은 verifier 가 쓴 2100-01-01 이다.
+_rw_table "$rw_now" 4 inactive
+_rw_ses bidvector-collection "2 4"
+_rw_seed_state OK OK - 4102444800
+_rw_run_fresh
+_expect_text 'bidvector-collection UNKNOWN .*미래' "미래 시각의 장부는 그 갈래를 영구히 OK 로 만들지 않는다 — 그 창은 UNKNOWN 으로 운다"
+if command grep -qE '^branch bidvector-collection UNKNOWN - ' "$RW_STATE_FILE"; then
+  _ok "그 run 이 미래 값을 **장부에서 버린다**(마지막 성공 칸이 빈 표식이다) — 다음 run 이 systemd 의 결말에서 다시 세운다(자기 치유)"
+else
+  _bad "미래 값이 장부에 남았다 — 시계가 그 시각을 지날 때까지 그 갈래가 침묵한다: $(command grep -F 'branch bidvector-collection' "$RW_STATE_FILE" | head -n1)"
+fi
+
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
