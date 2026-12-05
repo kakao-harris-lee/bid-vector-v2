@@ -222,6 +222,19 @@ tasks.test {
     contractInput("openApiSpec", "bidvector.openapi.spec", settingsFile("openapi/bidvector-operator-api.yaml"))
 }
 
+// M17/17M · Codex r1 ② — 밖의 감시자가 읽는 **필수 갈래 등재본**. 입력으로 선언해야 그 파일이
+// 바뀐 날 등식 test 가 다시 돈다(선언하지 않으면 UP-TO-DATE 로 건너뛰고 거짓 초록이 된다).
+// **블록을 따로 여는 것은 이 파일의 기존 관례**다(아래 두 블록의 주석과 같은 사유 — 앞 블록의
+// 50 줄 축을 건드리지 않는다). 처음에 앞 블록 안에 넣었더니 그 람다가 55 줄이 되어 `sizeGate` 가
+// 붉었다.
+tasks.test {
+    contractInput(
+        "publicFreshnessBranches",
+        "bidvector.public-freshness.branches",
+        settingsFile("config/quality/public-freshness-branches.txt"),
+    )
+}
+
 // D-6E2C-3 — 하한의 **효과**를 test 가 잰다. 기대값은 카탈로그 한 자리에서 오고(매직 넘버 금지)
 // 실제 값은 배포물 `BOOT-INF/lib` 에서 온다 — 선언이 효과를 냈는지가 그 둘의 일치다. `tasks.test`
 // 를 따로 여는 것은 위 블록의 50줄 축을 건드리지 않기 위해서다(이 파일의 기존 관례).

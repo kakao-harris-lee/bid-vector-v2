@@ -1,0 +1,81 @@
+# M17/17M — **host 밖 맥박 수신.** 운영 host 가 꺼져 있는 동안 그것을 아는 유일한 자리다.
+#
+# host 안의 감시(runbook §9.4~§9.6)는 host 와 함께 멈춘다 — **돌지 않은 감시는 실패하지 않는다.**
+# 그래서 이 워크플로는 저장소 쪽에서 돌고, 공개 투영을 읽어 판정한다. 술어는 YAML 안에 없고
+# `tools/pulse-check.sh` 하나가 진다(그 술어는 `tools/pulse-check-guard.sh` 가 fixture 로 잰다 —
+# 인라인 셸이면 어긋났을 때 아는 길이 없고, 그 고장은 운영 정지와 겹칠 때만 드러난다).
+#
+# **조건을 쓰지 않는다.** `if:` 도 `continue-on-error:` 도 없다 — 이 감시를 조용히 끄는 가장 싼
+# 길이 그 한 줄이고, 꺼진 감시는 초록으로 보인다. 그 부재를 `tools/pulse-workflow-check.sh` 가
+# 구조로 잠근다.
+#
+# **인증서 임계는 운영의 값과 같아야 한다**(Codex r1 ③). `prod-cert-check.sh` 의 기본값 21 은
+# certbot 시대의 수다(90 일 인증서를 잔여 30 일에 갱신하므로 21 미만은 「갱신이 9 일째 실패」다).
+# 지금 서빙 중인 것은 **구매 인증서**이고 자동 갱신이 없어 runbook §4.7-4 가 host 감시에
+# `--min-days 30` 을 쓰게 한다 — 밖의 감시가 기본값을 쓰면 그 **9 일이 밖에서 보이지 않는다**.
+# 그래서 여기서 임계를 명시하고, `tools/pulse-workflow-check.sh` 가 이 수와 runbook 의 수를
+# **집합 등식**으로 묶는다(두 자리가 갈리는 길을 게이트가 막는다).
+#
+# **토큰 반경을 넓히지 않는다**: `contents: read` 뿐이다. 알림은 GitHub 의 예약 실행 실패 통지가
+# 지므로 `issues: write` 가 필요 없다.
+#
+# 알려진 제한은 runbook §9.7 에 있다 — 요약하면 **「대개 6 시간 안에 안다」이고 「반드시」가
+# 아니다**: 예약 실행은 best-effort 이고, 오래 쉬는 저장소에서는 멈추며, **멈춘 감시는 실패
+# 통지를 내지 않는다**(§8.6 의 「돌지 않은 service 는 실패하지 않는다」와 같은 구조다).
+name: pulse
+
+on:
+  # 6 시간마다 · 정시를 피한다(정시는 예약 실행이 몰려 지연이 커진다).
+  schedule:
+    - cron: '7 */6 * * *'
+  # 운영자가 손으로 돌리는 자리 — 정지 리허설(runbook §9.7)이 이것을 쓴다.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    steps:
+      # 술어 스크립트 둘이 저장소에 있으므로 checkout 이 필요하다. 자격은 남기지 않는다 —
+      # 이 job 은 저장소에 쓰지 않는다.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+
+      # **변수를 `run:` 본문에 보간하지 않는다** — `env:` 로 받아 셸 변수로 읽는다. 보간하면
+      # 변수 값이 셸 조립에 섞이는 부류가 열린다(값을 정하는 사람이 저장소 주인이어도 그 꼴을
+      # 쓰지 않는다). 변수가 없으면 스크립트가 **exit 3 으로 실패한다** — 건너뛰지 않는다:
+      # 조용한 건너뜀은 감시의 부재이고 그 상태는 초록으로 보인다.
+      #
+      # **축 둘이 한 step 에 있다**(Codex r1 ④). 앞 판은 신선도와 인증서를 step 둘로 두었고,
+      # 신선도가 붉으면(`exit 6` — STALE·NEVER_COLLECTED) Actions 가 뒤 step 을 **건너뛰었다**:
+      # 수집이 오래 멈춘 동안 인증서 만료는 **한 번도 측정되지 않는다**. `if: always()` 는 이
+      # 워크플로의 「`if:` 0」 규칙(그 한 줄이 감시를 끄는 가장 싼 길이다)과 부딪히므로, 둘을 한
+      # 자리에서 **각각 재고 종료 코드를 합친다** — 둘 다 늘 돌고, 두 결과가 로그에 남는다.
+      #
+      # 합치는 규칙: **신선도 코드가 처방을 가르므로 그쪽이 먼저**다(runbook §9.7 의 표). 0 이면
+      # 인증서 코드가 job 의 코드다. 두 코드는 그 앞 줄에 **둘 다** 찍히므로 접히는 사실이 없다.
+      - name: 공개 투영과 서빙 인증서를 함께 잰다
+        env:
+          BIDVECTOR_PUBLIC_ORIGIN: ${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}
+        run: |
+          rc_freshness=0
+          ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || rc_freshness=$?
+          origin="${BIDVECTOR_PUBLIC_ORIGIN#https://}"
+          domain="${origin%%/*}"
+          # 꼴을 **검사한다**(code review r1 LOW-6). D-7 은 값이 스킴 + 호스트라고 적지만 적는 것은
+          # 검사가 아니다 — 포트가 붙으면 `--connect "host:8443:443"` 과 `-servername host:8443` 이
+          # 되어 인증서 축이 **조용히 깨진다**(신선도 축은 그대로 돌아 job 이 반쯤 눈먼다).
+          case "$domain" in
+            "" | *:* | *[!a-zA-Z0-9.-]*)
+              echo "BIDVECTOR_PUBLIC_ORIGIN 에서 호스트를 읽지 못했다 — 값은 https://<호스트> 다(포트·경로·사용자 정보를 붙이지 않는다)" >&2
+              exit 3
+              ;;
+          esac
+          rc_cert=0
+          ./tools/prod-cert-check.sh "$domain" --connect "${domain}:443" --min-days 30 || rc_cert=$?
+          echo "pulse: 신선도 종료 코드 ${rc_freshness} · 인증서 종료 코드 ${rc_cert}"
+          [ "$rc_freshness" -eq 0 ] || exit "$rc_freshness"
+          exit "$rc_cert"
