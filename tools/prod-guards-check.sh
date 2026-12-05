@@ -6973,6 +6973,20 @@ _rw_run_fresh
 _expect_text 'bidvector-collection STALE 마지막실행' "성공 집합을 못 읽으면 liveness 는 {0} 이다 — 집합 밖의 2 는 장부를 전진시키지 않는다"
 _rw_expect_sends 1 "그 전이로 한 통 간다"
 
+# ── 파일 축은 이미 비정상인 판정을 덮지 않는다(vr R2-L3) ─────────────────────
+# `UNKNOWN`(재지 못했다)을 `STALE`(낡았다)로 덮으면 「돌지 않는다」가 「파일이 낡았다」로 가려진다.
+# 그 규율을 세운 커밋이 그것을 잠그지 않아 변이가 살아남았다. 두 사실을 **함께** 말하는지 본다.
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" \
+  || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+: > "$T/rw-backups/.20261204T064000-scheduled.partial"
+_rw_table "$rw_now" 0 inactive
+_rw_seed_state OK OK
+sed -i 's/^branch bidvector-backup OK .*/branch bidvector-backup OK 4102444800 -/' "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text 'bidvector-backup UNKNOWN .*staging 자리' "파일 축은 UNKNOWN 을 STALE 로 덮지 않는다 — 재지 못한 사실과 남은 자리를 함께 말한다"
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" \
+  || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+
 # ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
 # `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
 # 줄과 본문을 다른 뜻으로 읽는다. 보내는 쪽 셋에 옛 어휘가 **하나도 없는지** 세고, wire 플래그는
