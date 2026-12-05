@@ -240,6 +240,31 @@ in_scope 밖 파일이고, 얻는 것은 처방을 가르지 않는 토큰이다
   사유를 남겼다) 단언을 늘리지 않는다. 되돌린 트리도 같은 이유로 **1637** 그대로다
 - cmd: `bash -n` × 3 · exit: **0 · 0 · 0**
 
+**수정 라운드 3 의 전건을 두 번 돌렸고, 첫 번째가 둘을 잡았다 — 둘 다 게이트가 설계대로 잡은
+것이다**(판정 HEAD `be946e8f2` = 라운드 3 의 마지막 산출물 커밋). ① `:app:unusedImportGate` — 중복
+짝의 **사본을 걷고 남은 import 넷**(ktlint·detekt 는 조용했다: 그 게이트가 보는 축이 따로 있다) ·
+② `./tools/prod-guards-check.sh` 의 **어긋남 둘** — §19.7 ⓑ 가 §14.5 ④ 의 해석 네 줄을 복사해 ④ 펜스
+등식의 **비공허 조건**(그 시작 표지가 문서에 한 번)이 섰고, 같은 복사가 경로 래칫에 새 줄을 냈다.
+고친 방향은 등재본을 늘리는 것이 **아니라 복사를 걷는 것**이다(처분표의 두 항목).
+
+- cmd: `./gradlew --no-daemon --continue check qualityBaseline`(CI job 의 명령 그대로) · exit: **0** —
+  `BUILD SUCCESSFUL in 43m 45s` · `424 actionable tasks: 40 executed, 384 up-to-date` · 붉은 task
+  **0**. 로그: `/tmp/claude-1000/s/612876285991/scratchpad/impl-17i/acceptance-r3d.log`.
+  **무엇이 돌았나**: `:app:test` 가 다시 돌았다(runbook 이 그 모듈의 계약 입력이다 — 17C 가 들여온
+  자리) · 나머지 모듈은 **같은 트리에서 몇 분 전에 돈 전건**(같은 명령 · `BUILD SUCCESSFUL in
+  44m 9s`)의 결과가 up-to-date 로 섰다. 결과 XML 합산 **5105 tests · failures 0 · errors 0 ·
+  skipped 4**(열한 모듈 · skipped 4 는 원천의 것) — app **1258** · adapters **1594** · workflow
+  **875** · procurement **349** · build-logic 461 · decision 272 · shared-kernel 94 · strategy 84 ·
+  settlement 51 · qualification 37 · bidding 30. 손으로 적은 수가 아니라 XML 합산이다
+- cmd: `python3 tools/duplication-ratchet.py` · exit: **0** — 열셋 축 전부 한도와 **같다**
+  (adapters 152/152 · app **130/130** · workflow 37/37 · procurement 10/10 · qualification 3/3 ·
+  셸 5/5) · **한도를 올린 축 0 · 내린 축 하나**(app 132 → 130)
+- cmd: `./tools/prod-guards-check.sh`(전경 · `nohup` 없이) · exit: **0** — `통과 1753 · 어긋남 0`
+  (라운드 2 의 1742 에서 올랐다 — **분해는 손으로 적지 않는다**: 어느 커밋이 몇을 더했는지는 그
+  커밋의 diff 가 든다). 되돌린 트리의 값은 `rollback.md` ⑥ 이고 **이 slice 가 더한 단언은 그 둘의
+  차이다**
+- cmd: `bash -n` × 3(요건 래퍼 · 공유 환경 술어 · 가드) · exit: **0 · 0 · 0**
+
 **병합의 합집합을 계수로 확인했다 — 두 번.** 첫 병합(#236)은 충돌 하나 · 자동 병합 넷이었고
 계수는 OPEN 표 행 334 · 가드 6502 줄 · runbook 4174 줄 · policy 키 172(중복 0)였다. 둘째 병합
 (#237 · 17C)의 계수와 해소는 **아래 「main(#237) 병합」 절**에 있다 — 그 절이 정본이고, 같은 수를
@@ -326,6 +351,57 @@ git 이 두 변경을 겹치지 않는 것으로 봤다는 뜻일 뿐이고, 같
 | 본문 접힘 | 없음 | 길이 20 자 넘는 **연속 동일 줄 0**(네 파일) · 고아 주석 줄 **0**(전 모듈 `.kt`) · 남은 충돌 표지 **0**(트리 전체) |
 | 컴파일·거동 | 전건 | 위 acceptance 절의 「병합 뒤 전건」 |
 
+## 수정 라운드 3 — 판정 셋의 findings 열여덟 (2026-12-05)
+
+verifier r3 `not-ready`(medium 1 · low 1) · code-reviewer r3 `approve`(medium 1 · low 3) ·
+**Codex r2 `request_changes`**(blocker 0 · high 7 · medium 5)를 한 묶음으로 닫았다. **finding 마다
+커밋 하나**다. Codex 판정 JSON 은 evidence 에 넣지 않는다 — 원문 한 문장이 누출 패턴 어휘를 담는다.
+
+| finding | 처분 | 실측 |
+|---|---|---|
+| **vr R3-1 · cr R3-2** 불일치의 「연속」 | **술어를 run 단위로** 바꿨다 — 불일치는 그 후보만 건너뛰고 순회는 끝까지 걷는다. run 이 끝날 때 `mismatched ≥ 문턱`(3 · 처방)이면 종료 `1`(FAILED)로 올려 경보가 운다. 「연속」 개념과 그 되돌림 규칙을 걷었다(문면 어긋남도 함께 사라졌다) | RED 선행 — workflow 셋(인접 불일치 뒤의 정상 후보가 **수집된다**) · app 둘(문턱 경계 · 멈춤 우선순위) 붉음 → 구현 뒤 초록. 래퍼 FAILED 문면 · 가드 단언 셋 · runbook §19.6 · 제한 13 을 같은 커밋에서 고쳤다 |
+| **cr R3-1** §19.2 no-go 선 | 공통 축 키 셋(`bidNtceNo`·`bidNtceOrd`·`lmtSno`)마다 **거동 사유**를 붙였다 — `bidNtceOrd` 는 Codex 가 옳았다(매퍼가 차수 없는 행을 collection 경계에서 떨어뜨린다) | 그 거동을 mock server test 로 잠갔다(항목 0 · 떨어짐 1 · `CollectionMissingNoticeNumber`) · 계수 칸(`lmtGrpNo`·`rgstDt`)은 no-go 가 아니라는 걸음을 더했다 |
+| **cr R3-3** 여정 증인의 정책 결합 | 복사 대신 **해소 결과를 쓰는 자리**를 고치고 `OPEN-17I-POLICY-CLOCK-MIRROR` 등재 | 여정 test 초록(거동 0) |
+| **cr R3-4** 단일 멤버 의존 | tripwire KDoc — 멤버가 늘면 `shouldBe` 가 공허해지는 자리를 그 파일에 적었다 | — (문면) |
+| **Codex [1]** 래퍼가 운영 env 통로의 JVM 옵션을 안 본다 | **실측 먼저**: 허용 형태 검사는 정의만 있고 **호출부가 0** 이었고(형제 넷 가운데 가진 래퍼 0) 표면 검사는 키 집합·shadow 리터럴만 봤다 → 머리말의 「이미 묶었다」가 거짓이었다. **공유 자리 하나**(`_prod_config_surface_ok`)에 값 검사를 세워 이 함수를 지나는 래퍼 전부가 함께 얻는다. 거절 문면은 값을 옮기지 않는다 | 가드 +6(금지 옵션 cfg 변종 · 치환 공허 검사 · 요건 래퍼 `3` · 일회 컨테이너 호출 0 · 문면에 값 0 · **형제 공고수집도 같은 자리에서 선다**) |
+| **Codex [2]** 공유 `_prod_release_context` 의 xtrace 가 Compose JSON 을 싣는다 | r1 의 그 수법(`local -`+`set +x`)으로 `_prod_resolved_project` 를 뽑아 **그 구간만** 가리고 **이름 하나만** 돌려준다(JSON 은 함수 밖으로 나가지 않는다). 명령 치환으로 감싸지 않은 이유는 서브셸이 `_PROD_SURFACE_ERR` 를 삼키기 때문이다 | **음성 대조**: 가림 없는 같은 할당은 추적에 표지 **3 줄**, 가린 쪽은 `+ <함수명>` 한 줄. 가드 +3(표지 실은 cfg 로 종료 0 · `+ _prod_resolved_project` 도달 · 표지 **0 회**). 가드가 결함 하나를 잡았다 — `if ! cmd` 안의 `$?` 는 **부정의 결과**라 사유가 전부 기본 가지로 떨어졌다(`||` 로 고쳤다) |
+| **Codex [3]** 총수 부재를 0 건 완결로 인정 | 완결 술어에 `sourceTotal == received` 를 더해 **재시도 가능 실패**로 돌린다(저장 0) | RED 선행 후 초록 · 쿼터 fixture 를 총수 있는 꼴로 다시 썼다 |
+| **Codex [4]** 자격 차단 코드가 멈추지 않는다 | **먼저 실측**: 공유 분류표는 운영자 승인 정책값(P-4 ②③)이고 `NOT_RETRYABLE` 을 범위 밖 runbook 과 형제 갈래 셋이 쓴다 → 팀장이 준 **좁은 갈래**로 갔다(이 갈래 전용 사전 분류 `requirementBranchRejection`). 거절 사유마다 **다른 멈춤 토큰**(원장 어휘 그대로) | 개찰 test 초록(공유 표 무변경) · app test 가 토큰 구별을 잰다 · 부채는 `OPEN-17I-NOT-RETRYABLE-SHARED-TABLE` 에 닫는 레시피와 함께 |
+| **Codex [5]** §19.2 「차수 없는 응답」 문면 | **코드가 정본** — 그 행은 비교에 닿지 않고 collection 경계에서 떨어진다. 문면을 그 거동으로 고쳤다 | 위 cr R3-1 과 같은 test |
+| **Codex [6]** 월 경계에서 일일 장부가 갈라진다 | **재현된다**(runbook 이 그 구멍을 제한 16·§14.6 에 적어 두고 받아들이고 있었다). 공유 자리에서 고쳤다 — 호출 원장의 기준일을 `val` 로 두고 날이 바뀌면 `Exhausted(DAILY)` 로 멈춘다. 수집 래퍼 넷이 함께 닫혔고 방향은 fail-closed | RED 선행(앞 판은 `Allowed`) · 기존 단언 하나는 **주장을 바꿨다**(같은 probe 로 거부를 재고 구역 축은 그대로 갈린다) · runbook 넷 자리 정정 |
+| **Codex [7]** 적재 뒤 되돌림 절차가 실재하지 않는 통로 | §14.5 ④ 의 통로로 다시 적었다(해석된 compose → `docker exec … psql`, 세 값 `if` 가드). 「도는 run 없음」은 래퍼가 쥐는 자리 셋으로 — 러너의 `run.lock` 은 **일부러 제외**(JVM POSIX 잠금을 `flock(1)` 이 보지 못한다, 그 사실을 문면에) | **버릴 환경에서 실행**(운영 DB·운영 컨테이너 무접촉): 찬 fixture 에서 `header|2`·`row|4` → `DELETE 2` → `header|0`·`row|0`(행을 따로 지우지 않았다 — CASCADE 실물) · 음성 대조에서 가드가 막아 `docker exec` **0 회** · `flock -n` 빈 자리 통과 · 쥔 자리 거부(1) |
+| **Codex [8]** 재시도 전 429 를 쿼터 초과로 센다 | 쿼터 판정을 **최종 실패**에만 걸어 재시도가 뚫은 응답을 버리지 않는다 | RED 선행(`429 → 429 → 200` 이 완전한 응답을 버렸다) 후 초록 |
+| **Codex [9]** 면허명 칸에 JSON 객체 | **JSON 타입이 보이는 경계**(이 오퍼레이션의 항목 매퍼 자리)에서 구조 값을 떨어뜨린다 — `CollectionContractViolation(SCALE)`(새 어휘 없음), 잃은 행이 있는 배치는 수집 실패라 `parsedRows` 가 늘지 않는다. 공통 매퍼의 「원문 그대로」 규칙은 **건드리지 않았다**(개찰 축의 객체 칸들이 그것에 기대 있다) | test 둘 — **같은 본문에서 그 칸만** 객체↔문자열로 바꿔 `dropped` 1 ↔ 행 1(본문을 짓는 자리는 하나다 — 둘로 두면 「같은 본문에서」가 문면만의 주장이 된다. fixture 의 항목 값이 문자열·`null` 뿐이라 본문은 손으로 짓는다) |
+| **Codex [10]** 숫자 접미 이중 제거 | 적용 자리를 **커널 하나**로 — 어댑터는 원문 칸을 그대로 저장한다. 저장 값의 거동 변화를 알려진 제한에 적었다 | 왕복 test 신설(`SYN/2/1253` 보유 → 충족 · `SYN` 보유 → 불충족) · **음성 대조**: 앞 판 거동을 심으면 `SYN` 보유가 `Eligible(satisfiedGroups=[Numbered(001)])` — 거짓 자격이 그 자리에서 난다 |
+| **Codex [11]** 출하 `mode=once` 를 지나는 시험이 없다 | 운영 인자로 **실제 러너 빈**을 켜는 E2E 신설(합성 조달청 응답 · 격리 DB · 출하 마이그레이션 구성) | 첫 run — 호출이 그 공고 하나 · V13 헤더 1(`COLLECTED`) · 면허 행 2 · 저장 면허명 집합 == 응답 · 마침 줄 계수 전수 · 서비스 키 0. 둘째 run(같은 차수) — **mock 이 받은 요청 그대로 1** · `alreadyStored=1` · `fetched=0` · 행 수 불변 |
+| **Codex [12]** 손으로 적은 건수 | 17B census 의 수들을 **다른 질의의 참고치**로 내리고 「약 18 일」 나눗셈을 걷었다. 겹침은 **미측정**(두 계수에 전략 통과 여부가 없다). 이 갈래의 조건으로 세는 **읽기 전용 질의**를 §19 머리말에 뒀다 | runbook·`milestone-17.md`·scope.md 의 같은 주장을 함께 고쳤다 |
+| **vr L-r3-1** 변이 되돌림에 `git checkout HEAD --` | 사실을 적는다: 라운드 2 의 변이 되돌림이 `git checkout --` 을 썼다(미커밋 산출물이 없던 자리라 손실 0). **이 라운드부터는 절삭**이다 — 라운드 3 의 음성 대조 둘은 python 으로 심고 python 으로 걷었고 `porcelain` 빈 출력으로 확인했다 | — |
+
+**변이 — 라운드 3**(바꿔치우기 · 되돌림은 절삭).
+
+| 변이 | 바꾼 것 | 구조·게이트 | 거동 |
+|---|---|---|---|
+| Codex [2] 음성 대조 | `_prod_resolved_project` 의 `local -`+`set +x` 가림을 **걷는다**(함수는 남는다) | — | 추적에 표지 **3 줄**(가린 판은 **0**) · 가드 단언 하나 어긋남 |
+| Codex [1] 치환 공허 검사 | 금지 옵션 cfg 를 짓는 `jq` 치환이 **아무것도 바꾸지 않으면** fixture 가 스스로 죽는다 | 가드 안의 `_die` — 양성 대조가 아니라 **공허 방지**다 | — |
+| Codex [10] 음성 대조 | 커널 앞 판 거동(어댑터가 접미를 한 번 더 깎는다)을 심는다 | — | `SYN` 보유가 `Eligible(satisfiedGroups=[Numbered(001)])` — **거짓 자격** |
+| Codex [6] RED | 날 경계 재시작을 되살린다(기준일을 `var` 로) | — | `CollectionCallBudgetTest` 의 새 단언 붉음(`Allowed`) |
+| 되돌림 | 셋 다 python 으로 심고 python 으로 걷었다 — `git checkout --` 을 쓰지 않는다(미커밋 산출물을 함께 지운다) | — | 각 변이 전후 `git status --porcelain` **빈 출력** |
+
+**중복 래칫 — 짝의 양쪽을 옮겼다(한도 상향 0).** 새 E2E 와 mock 이 중복을 늘렸다
+(`cpdCheckObserved --rerun-tasks` 뒤 adapters 152 → **155** · app 132 → **137** · 래칫 exit 1).
+한도를 올리는 대신 짝마다 **양쪽**을 공유 자리로 옮겼다 — `MockLoopbackJsonServer`(loopback 서버
+한 벌 · `respondJson`) · `mockQueryParam` · `e2ePostgres`·`e2eDataSource` · `bootCollectionOnce`,
+그리고 adapters 쪽은 본문을 짓는 자리를 하나로. mock 넷과 E2E 하네스 둘이 그 자리를 함께 쓴다.
+재실측: adapters **152/152** · app **130/132** → 래칫이 「130 으로 낮출 수 있다」를 냈고 그대로
+낮췄다. 같은 라운드에 `:app:unusedImportGate` 가 **사본을 걷고 남은 import 넷**을 잡았다(ktlint·
+detekt 는 조용했다 — 그 게이트가 보는 축이 따로 있다).
+
+**in_scope 대조(여섯째).** 라운드 3 이 더한 파일은 **셋**이다(`A` 26 → **29**) — 전부
+`app/src/test/kotlin/bidvector/app/collection/` 아래이고 in_scope 안이다. `M` 은 28 → **39** 이고 그
+가운데 `procurement/.../CollectionCallBudget.kt` **하나가 in_scope 밖이었다** — 공유 자리에서
+닫으라는 팀장 지시가 근거이고 `scope.md` 「수정 라운드 3」 절이 계약을 갱신한다. 복원 목록도
+라운드 3 기준으로 재산출했다(`rollback.md`).
+
 ## 비밀값 스캔
 
 - cmd: `grep -rniE -f config/quality/leak-patterns.txt` 를 이 slice 의 변경 경로에
@@ -334,6 +410,11 @@ git 이 두 변경을 겹치지 않는 것으로 봤다는 뜻일 뿐이고, 같
 - 라운드 2 재실측: evidence 세 파일에 **0 줄** · 같은 명령이 패턴 파일 자신에는 **4 줄**을 낸다
   (양성 대조 — 「0」이 도구가 조용한 것이 아니라 어휘가 없는 것임을 가른다). 라운드 2 가 더한 로그
   줄도 고정 문자열 하나다(예외 타입 이름조차 싣지 않는다)
+- 라운드 3 재실측: evidence 세 파일에 **0 줄**(양성 대조는 그대로 4 줄). 같은 명령을 runbook 에 돌리면
+  **둘**이 나오고 둘 다 **이 slice 가 더하지 않은 줄**이다(보관 권한 절 · 전달 자격 절 — 어휘를 말하는
+  산문이고 값이 아니다). 라운드 3 의 신설 test 둘은 **합성 자격 리터럴**을 쓰고 그 꼴은 형제 하네스의
+  것과 같다. **Codex 판정 JSON 은 evidence 에 커밋하지 않는다** — 원문 한 문장이 그 어휘를 축어로
+  담는다(`_workspace/` 의 레인 노트에만 있다)
 
 ## 알려진 제한
 
