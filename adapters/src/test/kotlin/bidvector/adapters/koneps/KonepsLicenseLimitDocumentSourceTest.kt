@@ -6,6 +6,8 @@ import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.QualificationFetchDecision
+import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.SourceBatch
 import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
 import bidvector.procurement.decideQualificationFetch
@@ -130,34 +132,38 @@ class KonepsLicenseLimitDocumentSourceTest {
      */
     @Test
     fun `면허명 칸이 JSON 객체면 그 행은 계약 위반으로 떨어진다`() {
-        val body =
-            """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"items":[""" +
-                """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":"1",""" +
-                """"lmtSno":"000001","lcnsLmtNm":{"name":"토목공사업"}}""" +
-                """],"numOfRows":100,"pageNo":1,"totalCount":1}}}"""
-        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
-            val batch = newSource(server).fetchQualificationText(fetchEvidence())
+        val batch = fetchWithLicenseNameValue("""{"name":"토목공사업"}""")
 
-            batch.items.shouldBeEmpty()
-            batch.accounting.dropped shouldBe 1
-            batch.accounting.dropReasons shouldBe
-                mapOf(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE) to 1)
-        }
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+        batch.accounting.dropReasons shouldBe
+            mapOf(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE) to 1)
     }
 
-    /** 통제군 — 같은 본문에서 그 칸만 문자열이면 행이 산다(위 단언이 「객체 때문」이라는 증거). */
+    /** 통제군 — **같은 본문에서 그 칸만** 문자열이면 행이 산다(위 단언이 「객체 때문」이라는 증거). */
     @Test
     fun `같은 본문에서 면허명이 문자열이면 그 행은 산다`() {
+        val batch = fetchWithLicenseNameValue(""""토목공사업"""")
+
+        batch.items.size shouldBe 1
+        batch.accounting.dropped shouldBe 0
+    }
+
+    /**
+     * 면허명 칸의 **JSON 값을 그대로** 실은 응답으로 한 번 걷는다 — 두 test 가 그 칸 하나만 달리
+     * 주므로 본문을 짓는 자리는 하나다(둘로 두면 「같은 본문에서」가 문면만의 주장이 된다).
+     *
+     * 본문을 손으로 짓는 이유는 fixture 의 항목 값이 문자열·`null` 뿐이라 이 축을 지을 수 없기
+     * 때문이다. 값은 **JSON 조각**으로 받는다(따옴표까지 호출부가 정한다).
+     */
+    private fun fetchWithLicenseNameValue(licenseNameJson: String): SourceBatch<RawNoticeObservation> {
         val body =
             """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"items":[""" +
                 """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":"1",""" +
-                """"lmtSno":"000001","lcnsLmtNm":"토목공사업"}""" +
+                """"lmtSno":"000001","lcnsLmtNm":$licenseNameJson}""" +
                 """],"numOfRows":100,"pageNo":1,"totalCount":1}}}"""
-        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
-            val batch = newSource(server).fetchQualificationText(fetchEvidence())
-
-            batch.items.size shouldBe 1
-            batch.accounting.dropped shouldBe 0
+        return MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+            newSource(server).fetchQualificationText(fetchEvidence())
         }
     }
 

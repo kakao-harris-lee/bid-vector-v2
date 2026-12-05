@@ -1,6 +1,11 @@
 package bidvector.app.collection
 
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.BidVectorApplication
+import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.wiring.CollectionTerminationTestConfiguration
+import bidvector.app.wiring.FixedClockTestConfiguration
+import bidvector.app.wiring.RecordingCollectionTermination
 import bidvector.procurement.AttemptKind
 import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.CollectionAttempt
@@ -9,7 +14,14 @@ import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.context.event.ApplicationPreparedEvent
+import org.springframework.context.ApplicationListener
+import org.springframework.context.ConfigurableApplicationContext
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.ResultSet
@@ -179,3 +191,60 @@ internal fun <T> queryOne(
             }
         }
     }
+
+/**
+ * E2E 의 **격리 DB 한 벌**(M17/17I 수정 라운드 3) — 컨테이너를 띄우고 그 자리를 가리키는
+ * `DataSource` 를 준다. 앞 판은 같은 열한 줄을 하네스마다 복사해 두었다(중복 래칫이 그것을 세웠다).
+ *
+ * 이미지 핀·계정 이름을 한 자리에 두는 것이 덤이 아니다: 갈래마다 다른 값을 쓰면 「운영과 같은 판」이
+ * 갈래마다 다른 뜻이 된다. **DB 이름만** 갈래가 정한다(한 JVM 에 여러 컨테이너가 함께 산다).
+ */
+internal fun e2ePostgres(databaseName: String): PostgreSQLContainer =
+    PostgreSQLContainer(DockerImageName.parse(E2E_POSTGRES_IMAGE))
+        .withDatabaseName(databaseName)
+        .withUsername(E2E_POSTGRES_USER)
+        .withPassword(E2E_POSTGRES_PASSWORD)
+        .also { it.start() }
+
+/** 그 컨테이너를 가리키는 `DataSource` — 심기와 세기가 러너와 **같은 DB** 를 본다. */
+internal fun e2eDataSource(container: PostgreSQLContainer): DataSource =
+    PGSimpleDataSource().apply {
+        setUrl(container.jdbcUrl)
+        user = container.username
+        password = container.password
+    }
+
+/**
+ * 일회 러너 하나를 **출하 조립으로** 띄우고 그 run 의 종료 코드를 돌려준다(M17/17I 수정 라운드 3 —
+ * 하네스마다 복사돼 있던 스물한 줄).
+ *
+ * `finally` 에서 닫는다: 기동이 던지는 판(상한 구성 오류·배선 거부)이 E2E 의 단언 대상이고, 그때
+ * 컨텍스트를 닫지 않으면 실패한 기동마다 풀과 스레드가 test JVM 에 남는다.
+ */
+internal fun bootCollectionOnce(
+    logs: ListAppender<ILoggingEvent>,
+    properties: Map<String, String>,
+): List<Int> {
+    var context: ConfigurableApplicationContext? = null
+    try {
+        context =
+            SpringApplicationBuilder(
+                BidVectorApplication::class.java,
+                CollectionTerminationTestConfiguration::class.java,
+                FixedClockTestConfiguration::class.java,
+            ).properties(PRODUCTION_DISPATCH_PROPERTIES + properties)
+                .listeners(ApplicationListener<ApplicationPreparedEvent> { attachRootLogCapture(logs) })
+                .run()
+        return context.getBean(RecordingCollectionTermination::class.java).exitCodes.toList()
+    } finally {
+        context?.close()
+    }
+}
+
+/** 운영과 같은 판으로 핀한다 — 갈래마다 다른 이미지를 쓰면 「같은 DB 판에서 돌았다」가 거짓이 된다. */
+private const val E2E_POSTGRES_IMAGE = "postgres:16.4"
+
+private const val E2E_POSTGRES_USER = "bidvector_admin"
+
+/** fixture 자격이다 — 운영 어디에도 없다(컨테이너는 test JVM 과 함께 죽는다). */
+private const val E2E_POSTGRES_PASSWORD = "bidvector_test_only"

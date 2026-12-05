@@ -17,6 +17,20 @@ internal fun mockKonepsEnvelope(
     return """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{$body}}}"""
 }
 
+/**
+ * 요청 질의에서 값 하나를 읽는다 — mock 들이 **요청이 실제로 실은 값**을 재는 자리다(응답 에코가
+ * 아니다). 앞 판은 같은 네 줄을 mock 셋에 복사해 두었다(중복 래칫이 그 사본들을 세웠다).
+ */
+internal fun mockQueryParam(
+    query: String,
+    name: String,
+): String? =
+    query
+        .split('&')
+        .firstOrNull { it.startsWith("$name=") }
+        ?.substringAfter('=')
+        ?.let { java.net.URLDecoder.decode(it, java.nio.charset.StandardCharsets.UTF_8) }
+
 private fun mockJsonObject(fields: Map<String, String>): String =
     fields.entries.joinToString(",", "{", "}") { (key, value) -> "\"$key\":\"$value\"" }
 

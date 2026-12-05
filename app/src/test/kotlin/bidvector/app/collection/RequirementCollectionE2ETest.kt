@@ -3,13 +3,8 @@ package bidvector.app.collection
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
-import bidvector.app.BidVectorApplication
-import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
-import bidvector.app.wiring.CollectionTerminationTestConfiguration
 import bidvector.app.wiring.E2E_FIXED_NOW
-import bidvector.app.wiring.FixedClockTestConfiguration
 import bidvector.app.wiring.PersistenceWiring
-import bidvector.app.wiring.RecordingCollectionTermination
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
 import bidvector.procurement.NOTICE_ROUND_RAW_KEY
@@ -28,19 +23,13 @@ import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.context.event.ApplicationPreparedEvent
-import org.springframework.context.ApplicationListener
-import org.springframework.context.ConfigurableApplicationContext
 import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
 import javax.sql.DataSource
 
-private const val POSTGRES_IMAGE = "postgres:16.4"
 private const val TEST_CREDENTIAL_VALUE = "requirement-e2e-test-fixture-credential"
 private const val SERVICE_KEY = "REQUIREMENT-E2E-SENTINEL+KEY/value="
 private const val REQUIREMENT_E2E_RELEASE_SHA = "requirement-e2e-release"
@@ -67,19 +56,9 @@ private val LICENSE_NAMES = listOf("토목공사업/2/1253", "건축공사업/2/
  */
 class RequirementCollectionE2ETest {
     companion object {
-        private val postgres: PostgreSQLContainer =
-            PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-                .withDatabaseName("bidvector_requirement_e2e_test")
-                .withUsername("bidvector_admin")
-                .withPassword("bidvector_test_only")
-                .also { it.start() }
+        private val postgres: PostgreSQLContainer = e2ePostgres("bidvector_requirement_e2e_test")
 
-        private val dataSource: DataSource =
-            org.postgresql.ds.PGSimpleDataSource().apply {
-                setUrl(postgres.jdbcUrl)
-                user = postgres.username
-                password = postgres.password
-            }
+        private val dataSource: DataSource = e2eDataSource(postgres)
 
         init {
             // **출하 마이그레이션 구성 그대로** — 심기가 기동보다 앞서므로 표가 먼저 있어야 한다
@@ -175,23 +154,7 @@ class RequirementCollectionE2ETest {
     ): List<Int> {
         logs.list.clear()
         E2E_FIXED_NOW.set(null)
-        var context: ConfigurableApplicationContext? = null
-        try {
-            context =
-                SpringApplicationBuilder(
-                    BidVectorApplication::class.java,
-                    CollectionTerminationTestConfiguration::class.java,
-                    FixedClockTestConfiguration::class.java,
-                ).properties(
-                    PRODUCTION_DISPATCH_PROPERTIES +
-                        baseProperties() +
-                        requirementProperties(baseUrl, runStateDir),
-                ).listeners(ApplicationListener<ApplicationPreparedEvent> { attachRootLogCapture(logs) })
-                    .run()
-            return context.getBean(RecordingCollectionTermination::class.java).exitCodes.toList()
-        } finally {
-            context?.close()
-        }
+        return bootCollectionOnce(logs, baseProperties() + requirementProperties(baseUrl, runStateDir))
     }
 
     private fun baseProperties(): Map<String, String> =

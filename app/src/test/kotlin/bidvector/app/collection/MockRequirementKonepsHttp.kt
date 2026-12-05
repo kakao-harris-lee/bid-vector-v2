@@ -1,12 +1,7 @@
 package bidvector.app.collection
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.net.URLDecoder
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 
 /**
  * 면허제한 목록 KONEPS mock(M17/17I) — loopback in-process(네트워크 0 · 실 조달청 호출 0).
@@ -23,29 +18,23 @@ internal class MockRequirementKonepsHttp(
     /** 한 공고가 내는 면허제한 행 — 제한그룹 하나에 순번 둘(묶음이 사는지 보는 자리). */
     private val licenseNames: List<String>,
 ) : AutoCloseable {
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val server = MockLoopbackJsonServer { exchange -> respond(exchange) }
 
     /** 받은 요청의 `bidNtceNo|bidNtceOrd` 전수 — 호출 수와 그 대상이 함께 선다. */
     val requestedNotices = CopyOnWriteArrayList<String>()
 
-    val baseUrl: String get() = "http://127.0.0.1:${server.address.port}/mock"
-
-    init {
-        server.createContext("/mock") { exchange -> respond(exchange) }
-        server.executor = Executors.newCachedThreadPool()
-        server.start()
-    }
+    val baseUrl: String get() = server.baseUrl
 
     override fun close() {
-        server.stop(0)
+        server.close()
     }
 
     private fun respond(exchange: HttpExchange) {
         val query = exchange.requestURI.rawQuery.orEmpty()
         val operation = exchange.requestURI.path.substringAfterLast('/')
         require(operation == LICENSE_LIMIT_MOCK_OPERATION) { "면허제한 목록 외의 오퍼레이션: $operation" }
-        val number = requireNotNull(paramOf(query, "bidNtceNo")) { "요청에 공고번호가 없다" }
-        val round = requireNotNull(paramOf(query, "bidNtceOrd")) { "요청에 차수가 없다" }
+        val number = requireNotNull(mockQueryParam(query, "bidNtceNo")) { "요청에 공고번호가 없다" }
+        val round = requireNotNull(mockQueryParam(query, "bidNtceOrd")) { "요청에 차수가 없다" }
         requestedNotices += "$number|$round"
         val items =
             licenseNames.mapIndexed { index, name ->
@@ -57,23 +46,8 @@ internal class MockRequirementKonepsHttp(
                     "lcnsLmtNm" to name,
                 )
             }
-        val bytes =
-            mockKonepsEnvelope(items, items.size, page = 1, rows = MOCK_DEFAULT_PAGE_ROWS)
-                .toByteArray(StandardCharsets.UTF_8)
-        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
-        exchange.sendResponseHeaders(MOCK_HTTP_OK, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
+        exchange.respondJson(mockKonepsEnvelope(items, items.size, page = 1, rows = MOCK_DEFAULT_PAGE_ROWS))
     }
-
-    private fun paramOf(
-        query: String,
-        name: String,
-    ): String? =
-        query
-            .split('&')
-            .firstOrNull { it.startsWith("$name=") }
-            ?.substringAfter('=')
-            ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
 }
 
 /**
@@ -82,5 +56,3 @@ internal class MockRequirementKonepsHttp(
  * mock 이 `require` 로 거부하므로 「경로가 조용히 바뀌었다」가 초록으로 지나가지 않는다.
  */
 internal const val LICENSE_LIMIT_MOCK_OPERATION = "getBidPblancListInfoLicenseLimit02"
-
-private const val MOCK_HTTP_OK = 200
