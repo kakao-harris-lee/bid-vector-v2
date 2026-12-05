@@ -1089,7 +1089,7 @@ else
 fi
 
 # ── ⑭ M17/17K — 미실행·회복 유형의 **고정 틀** ────────────────────────────────
-# 이 유형이 보내는 것은 **갈래 이름 · 마지막 성공 시각 · 공백 일수뿐**이다(runbook §9.5·§9.6).
+# 이 유형이 보내는 것은 **갈래 이름 · 마지막으로 돈 때 · 뒤처짐 일수뿐**이다(runbook §9.5·§9.6).
 # 재는 법이 ② 와 다르다 — ② 는 「그 칸이 있다」를 보지만 여기는 **본문 전문 등식**이다. 「있다」로
 # 재면 host 이름·`journalctl` 안내·journal 한 줄을 **더해도** 초록이고, 이 유형의 규칙은 바로
 # 「무엇이 **없다**」이기 때문이다. 틀이 이 파일 안에 있고 **문면 인자가 없으므로** 전문을 적을 수 있다.
@@ -1097,7 +1097,7 @@ RW_BRANCH=bidvector-collection
 RW_LAST=2026-12-01T07:12:03+0900
 RW_GAP=3
 _missed_want() { # <머리말> <갈래> <마지막 성공> <공백> — 받을 본문의 전문
-  printf 'bidvector 운영 경보 — %s\n갈래: %s\n마지막 성공: %s\n공백 일수: %s' "$1" "$2" "$3" "$4"
+  printf 'bidvector 운영 경보 — %s\n갈래: %s\n마지막으로 돈 때: %s\n뒤처짐 일수: %s' "$1" "$2" "$3" "$4"
 }
 _start_server ok
 _write_env "$T/relay-missed.env" yes yes
@@ -1155,8 +1155,8 @@ _alert_reject() { # <이름> <인자…>
 }
 _alert_reject "갈래 이름에 공백" --missed-run 'bad name' --last-success unknown --gap-days 0
 _alert_reject "마지막 성공이 ISO8601 도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success 2026-12-01 --gap-days 0
-_alert_reject "공백 일수가 수도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success unknown --gap-days three
-_alert_reject "공백 일수가 음수" --missed-run "$RW_BRANCH" --last-success unknown --gap-days -1
+_alert_reject "뒤처짐 일수가 수도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success unknown --gap-days three
+_alert_reject "뒤처짐 일수가 음수" --missed-run "$RW_BRANCH" --last-success unknown --gap-days -1
 # **꼴 검사가 실제로 타는 fixture**(cr r1 L-6). `--missed-run --last-success …` 은 갈래 자리에
 # `--last-success` 가 들어가고 그 뒤 `unknown` 이 루프에서 「알 수 없는 인자」로 죽는다 — 즉 앞 판은
 # `-` 로 시작하는 갈래 이름의 **꼴 검사를 한 번도 돌리지 않았다**. 두 경로를 따로 세운다.

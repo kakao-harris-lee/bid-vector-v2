@@ -62,7 +62,7 @@ _die() { echo "prod-alert-telegram: $1" >&2; exit "${2:-1}"; }
 # **위치 인자**로 주기 때문이다(`ExecStart=… %i`) — 그 경로는 글자 하나 바뀌지 않는다.
 #
 # **문면 인자가 없다.** 세 유형의 본문은 **이 파일 안의 고정 틀**이고 호출자는 칸을 넓힐 수 없다 —
-# 「보내는 것은 갈래 이름 · 마지막 성공 시각 · 공백 일수뿐」(runbook §9.5)을 필터가 아니라 **구조**로
+# 「보내는 것은 갈래 이름 · 마지막 성공 시각 · 뒤처짐 일수뿐」(runbook §9.5)을 필터가 아니라 **구조**로
 # 지는 자리다. 문면을 인자로 받으면 그 규칙은 호출자마다 다시 지켜야 하는 약속이 된다.
 KIND=unit-failure
 UNIT="" BRANCH="" LAST_SUCCESS="" GAP_DAYS=""
@@ -222,8 +222,8 @@ if [ "$KIND" = unit-failure ]; then
   TEXT="${TEXT}\n확인: journalctl -u ${UNIT_SAFE} -n 50"
   TEXT="${TEXT}\n(본문은 journal 에만 있다 — 이 메시지는 로그 줄을 싣지 않는다)"
 else
-  # **M17/17K — 미실행·회복의 본문은 칸이 셋이다**(runbook §9.5·§9.6): 갈래 이름 · 마지막 성공 시각 ·
-  # 공백 일수. host 이름 · `Result`/`ExecMainStatus` · `journalctl` 안내는 **이 유형에 없다** —
+  # **M17/17K — 미실행·회복의 본문은 칸이 셋이다**(runbook §9.5·§9.6): 갈래 이름 · 마지막으로 돈 때 ·
+  # 뒤처짐 일수. host 이름 · `Result`/`ExecMainStatus` · `journalctl` 안내는 **이 유형에 없다** —
   # 미실행은 「무엇이 깨졌는가」가 아니라 「무엇이 돌지 않았는가」이고, 진단은 journal 이 진다.
   # 그 열거가 필터가 아니라 **이 틀 자체**인 것이 구조다(문면 인자가 없다).
   BRANCH_SAFE="$(_safe "$BRANCH")"
@@ -235,8 +235,8 @@ else
     TEXT="bidvector 운영 경보 — 주기 갈래 회복"
   fi
   TEXT="${TEXT}\n갈래: ${BRANCH_SAFE}"
-  TEXT="${TEXT}\n마지막 성공: ${LAST_SAFE}"
-  TEXT="${TEXT}\n공백 일수: ${GAP_SAFE}"
+  TEXT="${TEXT}\n마지막으로 돈 때: ${LAST_SAFE}"
+  TEXT="${TEXT}\n뒤처짐 일수: ${GAP_SAFE}"
 fi
 
 CONFIG="url = \"${BASE_URL}/bot${CREDENTIAL}/sendMessage\"

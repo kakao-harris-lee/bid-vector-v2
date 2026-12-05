@@ -19,7 +19,7 @@
 # 이고, 간격은 **systemd 가 계산한다**(`systemd-analyze calendar` — 쉼표 목록·요일 지정·시간대를
 # 우리가 해석하지 않는다. 달력 문법 파서를 손으로 쓰면 그 열거가 다음 꼴에서 열린다).
 #
-# **보내는 것은 갈래 이름 · 마지막 성공 시각 · 공백 일수뿐이다**(runbook §9.5 의 규칙 그대로).
+# **보내는 것은 갈래 이름 · 마지막 성공 시각 · 뒤처짐 일수뿐이다**(runbook §9.5 의 규칙 그대로).
 # 문면은 이 스크립트가 만들지 않는다 — `tools/prod-alert-telegram.sh` 의 `--missed-run`·`--recovered`
 # 가 고정 틀을 갖고 있고 **거기에는 문면 인자가 없다**(호출자가 칸을 넓힐 수 없는 자리가 구조다).
 #
@@ -592,7 +592,7 @@ for unit in $ALL_UNITS; do
   fi
   gap_out=unknown
   [ "$gap_days" = - ] || gap_out="$gap_days"
-  echo "run-watch: ${unit} ${verdict} 마지막성공=${last_iso} 문턱=${threshold:-unknown}분 공백=${gap_out} — ${reason}"
+  echo "run-watch: ${unit} ${verdict} 마지막성공=${last_iso} 문턱=${threshold:-unknown}분 뒤처짐=${gap_out} — ${reason}"
 
   prev="$(_prev_of "$PREV_STATE" "$unit")"
   [ -n "$prev" ] || prev=미평가

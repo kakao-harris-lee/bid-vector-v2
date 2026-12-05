@@ -6771,7 +6771,7 @@ _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
 rm -f "$RW_STATE_FILE"
 _rw_run_fresh "$(_rw_stale_date)"
 _expect_text 'bidvector-collection GAP .*덮인 조회일이' "**자료 축은 독립 축이다** — 마지막 성공이 신선해도 덮인 조회일이 17C 의 문턱을 넘겼으면 운다(그 판정은 17C 의 커널이 내리고 이 셸은 문턱을 다시 세우지 않는다)"
-_expect_text 'bidvector-collection GAP .*공백=3' "발송 본문의 수 칸은 **덮인 조회일의 뒤처짐**이다(표시용 · 판정은 위 줄이 이미 했다)"
+_expect_text 'bidvector-collection GAP .*뒤처짐=3' "발송 본문의 수 칸은 **덮인 조회일의 뒤처짐**이다(표시용 · 판정은 위 줄이 이미 했다)"
 _expect_no_text '받지 않은 날이' "문면이 「받지 않은 날의 수」를 말하지 않는다 — 그 수는 저장소에 없다(덮임은 끊기지 않은 연속 성공 구간의 끝이다)"
 _expect_no_text '전 업종' "문면이 **전 업종 수집 확인을 함의하지 않는다**(덮임의 바는 슬롯 계수이고 업종 집합이 아니다 · OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET)"
 _expect_log "run .*--rm .*--pull never .*--name ${PROJ}-app-run-freshness-report" "자료 축은 계약된 이름의 **읽기 전용 일회 러너**가 진다(셸에 SQL 이 0 줄이다 — 정의를 둘로 만들지 않는다)"
