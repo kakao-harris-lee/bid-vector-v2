@@ -198,8 +198,11 @@ service 는 실패하지 않는다. 복귀 뒤 `Persistent=true` 의 따라잡�
 
 ## 하네스 레인 변경
 
-**없음**(걸음 1 시점). `git log --oneline <base>..HEAD -- CLAUDE.md .claude/` 가 0 건이다 — 그래서
-rollback 이 되돌리지 않는 하네스 경로가 없고, `base..HEAD` 의 커밋 집합이 곧 in_scope 경로의 변경이다.
+**이 slice 는 없다.** 다만 셈법이 걸음 3 에서 바뀌었다 — 17C 머지 커밋을 병합한 뒤로는
+`base..HEAD` 에 `CLAUDE.md` 와 `.claude/skills/codex-review-gate/SKILL.md` 가 **보인다**. 그 둘은 그
+병합이 들여온 main 의 변경이고 이 slice 가 만진 파일이 아니다. 그래서 「range = in_scope」가 성립하지
+않으며, 이 slice 의 경로 집합은 **`git diff --name-status 08b294bf7..HEAD`**(= 병합한 고정 main 커밋
+이후의 변경)로 센다. 그 산출에 `CLAUDE.md`·`.claude/` 가 없음이 하네스 레인 무변경의 실측이다.
 **라운드마다 다시 센다**(이 절은 상시다).
 
 ## 계약 갱신 (라운드마다 갱신)
@@ -231,3 +234,12 @@ rollback 이 되돌리지 않는 하네스 경로가 없고, `base..HEAD` 의 �
 - **병합 충돌 셋은 합집합으로 풀었다**(`docs/discovery/capability-map.md` · `milestone-17.md` ·
   `tools/prod-guards-check.sh`). 양쪽이 만진 파일 넷 전부에서 **각 쪽이 더한 줄이 하나도 빠지지
   않았음**을 기계로 쟀다(병합 base 대비 `+` 줄 집합 ⊆ 병합 결과).
+- **등재는 다섯 자리였고 빠진 자리는 없었다 — 어긋난 것은 자리였다.** 사전순을 요구하는 블록
+  (`gate.tests.app` · `app.assembly.tier1-bootstrap-classes`)에 새 항목을 끝에 붙여
+  `:app:gateRegistrationGate` 와 `GateRegistrationCensusTest` 가 붉었다. 어느 클래스가 왜 빠졌는지로
+  보자 **빠진 클래스가 없었다** — 블록 전수의 역순 쌍·중복을 세서 자리만 고쳤다. 같은 파일의
+  `tier3-collection-classes`·`app.runner.allowed-referencers`·`app.logging.allowed-users` 는 사전순이
+  아니므로(역순 쌍이 셋 다 0 이 아니다) 그 셋에는 자리 규칙이 없다.
+- **in_scope 최종 대조**(라운드가 만든 새 파일 포함): `08b294bf7..HEAD` 가 **12 수정 · 8 신설**이고
+  전부 계약의 열거 안이다. 신설 여덟은 러너·배선·러너 test · `config/quality/run-watch-units.txt` ·
+  `tools/prod-run-watch.sh` · 이 evidence 셋이다. 열거 밖 경로는 0 이다.
