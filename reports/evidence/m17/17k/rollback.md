@@ -76,18 +76,19 @@ A	tools/prod-run-watch.sh
 
 ## 실측
 
-`실측 HEAD: c93c4e34f` (이 slice 의 마지막 **산출물** 커밋 — evidence 커밋은 이 뒤에 온다)
+`실측 HEAD: 10dca6fc4` (마지막 산출물 커밋 `259db1a58` 의 자손인 evidence `commands.md` 커밋 —
+되돌림 대상이 가장 적게 움직이는 자리다: 이 뒤에 오는 커밋은 **이 문서의 커밋 하나뿐**이다)
 
 판정 SHA 와의 사이에서 **되돌림 대상이 움직였는가**를 본다:
 `git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 경로들>` 이 빈 출력이면 유효하다. 그 사이에 오는
-커밋은 **evidence 커밋뿐**이고, 그것이 만지는 경로는 전부 `reports/evidence/m17/17k/` 아래의 **원천에
-없는 신설 파일**이다(위 「원천 부재」 전수 확인이 그 전칭식을 든다 — 열거는 verifier 가 한다).
+커밋이 만지는 경로는 전부 `reports/evidence/m17/17k/` 아래의 **원천에 없는 신설 파일**이다(위 「원천
+부재」 전수 확인이 그 전칭식을 든다 — 열거는 verifier 가 한다).
 `git rev-list --merges <실측 HEAD>..<판정 SHA>` 도 빈 출력이어야 한다(그 사이에 main 병합이 오면 실측
 자리는 그 병합 커밋이다).
 
 버릴 clone 에서 ①~⑥ 을 쟀다.
 
-- clone HEAD: c93c4e34f · 원천 08b294bf7
+- clone HEAD: 10dca6fc4 · 원천 08b294bf7
 - 복원 대상: M 12 개 · A(신설 — restore 가 지우지 않는다) 8 개
 - ① `git restore` exit 0 · `git rm -f`(신설) exit 0
 - ② 되돌림이 움직인 것: `8 D · 12 M` (기대 12 M + 8 D = 20)
