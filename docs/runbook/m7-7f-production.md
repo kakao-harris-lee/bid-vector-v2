@@ -57,8 +57,9 @@
    - `BIDVECTOR_APP_JDBC_URL=jdbc:postgresql://postgres:5432/<BIDVECTOR_PG_DB 값>` — **이 형태 그대로**다.
      호스트·포트를 바꾸거나 `?currentSchema=…` 같은 매개변수를 붙이면 반입이 `exit 2` 로 멈춘다: 마이그레이션
      가드는 이 compose 의 `postgres` 를 읽으므로, app 이 다른 자리에 붙으면 **가드가 다른 DB 를 보고 통과시킨다.**
-   - `BIDVECTOR_APP_JAVA_TOOL_OPTIONS` 는 **`-XX:MaxRAMPercentage=<0..100>` 하나만** 받는다(§「메모리」 표의 그
-     형태). 다른 옵션을 더하면 반입이 `exit 2` · 주기 러너가 `exit 3` 으로 멈춘다 — 이 문자열의 `-D` 시스템
+   - `BIDVECTOR_APP_JAVA_TOOL_OPTIONS` 는 **`-XX:MaxRAMPercentage=<1..100>` 하나만** 받는다(§「메모리」 표의 그
+     형태 · `100` 의 소수부는 `0` 뿐이다 — 술어의 폭이 그만큼이다, cr r4 R4-3. 앞 판 문면의 `0..100` 은
+     술어가 받던 `0`·`00`·`100.5` 를 그대로 옮긴 것이었다). 다른 옵션을 더하면 반입이 `exit 2` · 주기 러너가 `exit 3` 으로 멈춘다 — 이 문자열의 `-D` 시스템
      속성은 compose 가 준 env 를 **이기므로**, 여기에 `-Dbidvector.persistence.jdbcUrl=…` 를 넣으면 위 JDBC
      등식을 통과한 채 app 만 다른 DB 로 간다. 힙 말고 다른 JVM 조정이 필요하면 **이 키가 아니라** compose
      파일과 그 게이트 목록을 함께 고친다.
@@ -114,6 +115,18 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 - allowlist 의 가장 이른 만료가 14일 안이면 release 가 멈춘다 — 6E runbook §8.5 의 만료 처리 먼저.
 
 ## 3. 반입
+
+**반입 전 한 줄 — JVM 옵션의 「꼴」만 본다**(cr r4 R4-4). 그 키의 꼴 검사는 **열 래퍼가 지나는 공유
+자리**(`_prod_config_surface_ok`)이고 실 운영 값은 운영자 파일에 있어 저장소가 보지 못한다. 어긋나면
+그 날 열 래퍼가 **한꺼번에** 전제 실패(`3`)로 서고 — 아무것도 건드리지 않지만 — 사유를 찾는 데 시간이
+간다. 아래는 **값을 찍지 않고** 저장소의 그 술어에게 묻는다(술어를 베끼지 않는다 — 꼴의 정본은
+`tools/prod-env.sh` 하나다).
+
+```bash
+( . ./tools/prod-env.sh
+  _v="$(grep -m1 '^BIDVECTOR_APP_JAVA_TOOL_OPTIONS=' /etc/bidvector-v2/prod.env | cut -d= -f2-)"
+  if _prod_jvm_options_ok "$_v"; then echo "JVM 옵션 꼴: 맞다"; else echo "JVM 옵션 꼴: 아니다 — 반입하지 않고 §2 의 그 줄로 고친다"; fi )
+```
 
 ```bash
 ./tools/prod-deploy.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --release "$REL"          # dry-run

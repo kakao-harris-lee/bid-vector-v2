@@ -106,3 +106,4 @@
 | stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
 | --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
 | rm /var/lib/bidvector-v2/requirement-collection.halt
+| _v="$(grep -m1 '^BIDVECTOR_APP_JAVA_TOOL_OPTIONS=' /etc/bidvector-v2/prod.env | cut -d= -f2-)"

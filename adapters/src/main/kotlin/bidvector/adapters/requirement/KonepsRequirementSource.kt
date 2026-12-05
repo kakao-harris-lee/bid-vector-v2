@@ -119,11 +119,15 @@ class KonepsRequirementSource(
  * 술어가 조용히 넓어지고, 그 결과는 「요건의 일부만 영구히 적힌 공고」다. 접속사는 그 불변에 기대지
  * 않겠다는 선언이고, 그것이 죽은 코드가 아니라 **재는 축**이라는 것은 test 가 든다
  * (`쪽이 남은 배치는 완결이 아니다`).
+ *
+ * **그 대칭으로 `truncationCause == null` 은 없다**(cr r4 R4-1). 그 함의는 다른 파일이 아니라
+ * **같은 타입의 `require`** 가 든다(`CollectionAccounting` 의 `require(truncated == (truncationCause
+ * != null))`) — 읽는 사람이 한 자리에서 확인할 수 있고, 느슨해지는 날은 그 생성자가 깨지는 날이다.
+ * 위의 `next` 와 가르는 선이 그것이다: 불변이 **밖에** 있으면 접속사를 둔다.
  */
 private fun SourceBatch<*>.answered(): Boolean =
     accounting.backoffSkipped == 0 &&
         !accounting.truncated &&
-        accounting.truncationCause == null &&
         next == null &&
         accounting.sourceTotal == accounting.received
 

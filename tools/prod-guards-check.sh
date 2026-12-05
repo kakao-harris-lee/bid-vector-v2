@@ -899,6 +899,37 @@ RUN_RC=0
 ) > "$T/out" 2> "$T/err" || RUN_RC=$?
 _expect_rc 0 "source 뒤 DOCKER_HOST 는 비고 DOCKER_CONTEXT 는 default 로 못박히고 DOCKER_CONFIG 는 남는다(11 안 비움 · 12 못박기 없음 · 13 과잉)"
 
+echo "== prod-env.sh JVM 옵션 술어 — 처방과 같은 폭인가 (cr r4 R4-3)"
+# **두 열로 잰다** — 받는 꼴과 거절하는 꼴을 **같은 표에서** 본다. 한 열만 있으면 「전부 받는다」나
+# 「전부 거절한다」가 통과한다(앞 판은 `0`·`00`·`100.5` 를 받았고, 거절 문면은 처방 등식을 주장했다).
+_jvm_ok_cases=(
+  '-XX:MaxRAMPercentage=70'
+  '-XX:MaxRAMPercentage=100'
+  '-XX:MaxRAMPercentage=100.0'
+  '-XX:MaxRAMPercentage=12.5'
+)
+_jvm_bad_cases=(
+  '-XX:MaxRAMPercentage=0'
+  '-XX:MaxRAMPercentage=00'
+  '-XX:MaxRAMPercentage=100.5'
+  '-XX:MaxRAMPercentage=007'
+  '-XX:MaxRAMPercentage=70 -Djdk.httpclient.HttpClient.log=all'
+  '-Xmx3g -XX:MaxRAMPercentage=70'
+  ''
+)
+_jvm_ok_hits=0 _jvm_bad_hits=0
+for _c in "${_jvm_ok_cases[@]}"; do
+  if _prod_jvm_options_ok "$_c"; then _jvm_ok_hits=$((_jvm_ok_hits + 1)); else _bad "JVM 옵션 술어 — 처방 꼴을 거절한다: ${_c}"; fi
+done
+for _c in "${_jvm_bad_cases[@]}"; do
+  if _prod_jvm_options_ok "$_c"; then _bad "JVM 옵션 술어 — 처방 밖을 받는다: ${_c:-(빈 값)}"; else _jvm_bad_hits=$((_jvm_bad_hits + 1)); fi
+done
+unset _c
+[ "$_jvm_ok_hits" = "${#_jvm_ok_cases[@]}" ] && [ "$_jvm_bad_hits" = "${#_jvm_bad_cases[@]}" ] \
+  && _ok "JVM 옵션 술어 — 처방 꼴 ${_jvm_ok_hits} 개를 받고 처방 밖 ${_jvm_bad_hits} 개를 거절한다(두 열이 다 비지 않았다)" \
+  || _bad "JVM 옵션 술어 — 두 열의 계수가 맞지 않는다(받음 ${_jvm_ok_hits}/${#_jvm_ok_cases[@]} · 거절 ${_jvm_bad_hits}/${#_jvm_bad_cases[@]})"
+unset _jvm_ok_hits _jvm_bad_hits _jvm_ok_cases _jvm_bad_cases
+
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
 MAN_ARG="$MAN"

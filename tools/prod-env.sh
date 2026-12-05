@@ -237,7 +237,11 @@ BIDVECTOR_PROD_SERVICE_ENV_KEYS=(
 # **일회 run 의 `-e` 키 집합 등식**(`tools/prod-guards-check.sh`)과 그 값의 꼴 검사(`_mem_mb`)다.
 # 상시 서비스의 통로는 여전히 이 키 하나다.
 _prod_jvm_options_ok() {
-  [[ "${1:-}" =~ ^-XX:MaxRAMPercentage=([0-9]{1,2}|100)(\.[0-9]+)?$ ]]
+  # **처방과 같은 폭이다**(cr r4 R4-3). 앞 판(`([0-9]{1,2}|100)(\.[0-9]+)?`)은 `0`·`00`·**`100.5`**
+  # 를 받았다 — 마지막은 JVM 이 기동에서 거부하는 값인데 거절 문면은 「그 형태 하나만 받는다」로
+  # **처방 등식**을 주장했다. 백분율은 1..100 이고 100 의 소수부는 0 뿐이다. 위협 모델(`-D` 주입)은
+  # 앞 판에서도 닫혀 있었다(이 꼴에 그 자리가 없다) — 좁히는 것은 **문면이 참이 되게** 하는 쪽이다.
+  [[ "${1:-}" =~ ^-XX:MaxRAMPercentage=([1-9][0-9]?(\.[0-9]+)?|100(\.0+)?)$ ]]
 }
 
 # <해석된 config json> → app 설정 통로가 기대대로인가. 어긋나면 1 과 `_PROD_SURFACE_ERR`.
@@ -262,7 +266,7 @@ _prod_config_surface_ok() {
   # 들어오면 JDK 가 요청 URL 을 stderr 에 찍고 그 URL 은 자격을 싣는다(§13.3 과 같은 축). 이 자리에
   # 세우면 **이 함수를 지나는 래퍼 전부**가 함께 얻는다 — 사본을 네 자리에 두지 않는다.
   if ! _prod_jvm_options_ok "$(printf '%s' "$cfg" | jq -r '.services.app.environment.JAVA_TOOL_OPTIONS // empty')"; then
-    _PROD_SURFACE_ERR="해석된 compose 의 app JVM 옵션이 허용 형태가 아니다 — **값은 옮기지 않는다**(이 키에 자격을 실을 수 있다). runbook 「메모리」 표의 그 형태 하나만 받는다(그 형태에는 -D 가 들어갈 자리가 없다)"
+    _PROD_SURFACE_ERR="해석된 compose 의 app JVM 옵션이 허용 형태가 아니다 — **값은 옮기지 않는다**(이 키에 자격을 실을 수 있다). 받는 것은 runbook 「메모리」 표의 그 꼴 하나다: -XX:MaxRAMPercentage= 뒤에 1..100 의 백분율(100 의 소수부는 0 뿐)이고 그 밖의 글자가 붙지 않는다 — 그 꼴에는 -D 가 들어갈 자리가 없다"
     return 1
   fi
   if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_ML_SHADOW_ENABLED // empty')" != "true" ]; then
