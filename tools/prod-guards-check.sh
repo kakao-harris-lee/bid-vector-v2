@@ -5490,13 +5490,13 @@ ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-backup|bidvector-alert@%n.service' \
   'bidvector-cert-check|bidvector-alert@%n.service' \
   'bidvector-collection|bidvector-alert@%n.service' \
-  'bidvector-run-watch|bidvector-alert@%n.service' \
   'bidvector-evaluation-commit|bidvector-alert@%n.service' \
   'bidvector-notification-relay|bidvector-alert@%n.service' \
   'bidvector-notification-sweep|bidvector-alert@%n.service' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
   'bidvector-opening-promote|bidvector-alert@%n.service' \
   'bidvector-opening-repromote|bidvector-alert@%n.service' \
+  'bidvector-run-watch|bidvector-alert@%n.service' \
   'bidvector-sample-gauge|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/20-alert\.conf$/ {

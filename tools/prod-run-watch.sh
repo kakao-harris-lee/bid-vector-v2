@@ -112,7 +112,9 @@ if ! _prod_project_lock "$WATCH_LOCK_PROJ"; then
   fi
   _die "$_PROD_LOCK_ERR" 3
 fi
-trap '_prod_unlock_all' EXIT
+# 임시 상태 파일도 함께 치운다 — `mktemp` 과 `mv` 사이에서 죽으면 그 자리(`/var/lib/...`)에
+# 형제 파일이 **영구히 쌓이고** 치우는 자리가 없다(다음 run 은 자기 임시 파일만 본다).
+trap '_prod_unlock_all; [ -z "${TMP_STATE:-}" ] || rm -f "$TMP_STATE"' EXIT
 
 NOW_EPOCH="$(date +%s)"
 
@@ -253,8 +255,11 @@ DATA_LINES="" DATA_ERR="" DATA_SKIP="" DATA_COMPLETE="" ONEOFF_NAME=""
 _data_axis_read() {
   local rc=0
   # **운영 잠금을 잡는 자리는 여기 하나다**(run 의 시작이 아니다 — 그때 잡으면 반입과 겹친 창이 전부
-  # 미룸이 되어 **감시가 없는 날**이 된다). 잡은 뒤로는 종료까지 쥔다(남은 일은 초 단위이고 상한은
-  # unit 의 `TimeoutStartSec` 이다). 묶음(프로젝트 + 상태)과 **미룸(4) ↔ 전제 실패(3) 의 갈림**은
+  # 미룸이 되어 **감시가 없는 날**이 된다). 잡은 뒤로는 **종료까지** 쥔다 — 그 뒤에 발송 루프가 오고
+  # `curl` 의 `--max-time` 이 15 초이므로 전이가 여럿인 창의 실제 상한은 **갈래 수 × 15 초**(지금
+  # 열둘이면 3 분)이고, 바깥 상한은 unit 의 `TimeoutStartSec` 이다. 그 창에 운영자의 `prod-deploy`·
+  # `prod-backup` 은 `flock -n` 으로 미룸(4)이 된다 — 공유 술어를 바꾸지 않고 잠금만 먼저 놓을 자리가
+  # 없어(해제는 묶음 전체다) 지금은 그 상한을 **적어 둔다**(runbook §9.6 의 알려진 제한). 묶음(프로젝트 + 상태)과 **미룸(4) ↔ 전제 실패(3) 의 갈림**은
   # 공유 술어가 진다(사본 금지 — 형제 래퍼 전부가 그 술어를 쓴다). 반입·주기 러너와 겹치면
   # **건너뛴다** — 울리지 않고 앞 상태를 그대로 둔다(반입 중에 「자료를 못 읽었다」로 우는 것은
   # 되풀이 경보를 가르치는 쪽이다). 축 A 는 이 결과와 무관하게 판정된다.
@@ -354,15 +359,19 @@ _data_field() {
 # 조용해지는 경우는 「그 갈래가 방금 성공했다」일 때뿐이고 그것은 참말이다.
 STATE_FILE="$STATE/$STATE_FILE_NAME"
 STATE_CORRUPT="" PREV_STATE="" PREV_SUCCESS="" PREV_GAP=""
+# **손상이면 앞의 값을 하나도 쓰지 않는다.** 손상 줄 **앞**까지 파싱된 값만 남기면 갈래마다 임의로
+# 다른 처우가 된다(먼저 적힌 갈래는 장부를 이어받고 뒤에 적힌 갈래는 못 받는다) — 「파일 전체를
+# 손상으로 본다」는 문면이 그 자리에서 깨진다.
+_state_forget() { PREV_STATE="" PREV_SUCCESS="" PREV_GAP=""; }
 _state_load() {
   local line rest key n=0
   [ -e "$STATE_FILE" ] || return 0
-  [ -r "$STATE_FILE" ] || { STATE_CORRUPT="읽지 못했다"; return 0; }
+  [ -r "$STATE_FILE" ] || { STATE_CORRUPT="읽지 못했다"; _state_forget; return 0; }
   while IFS= read -r line || [ -n "$line" ]; do
     n=$((n + 1))
     if [ "$n" -eq 1 ]; then
       [ "$line" = "# bidvector run-watch state v${STATE_FILE_VERSION}" ] \
-        || { STATE_CORRUPT="머리말이 v${STATE_FILE_VERSION} 가 아니다"; return 0; }
+        || { STATE_CORRUPT="머리말이 v${STATE_FILE_VERSION} 가 아니다"; _state_forget; return 0; }
       continue
     fi
     case "$line" in
@@ -376,10 +385,10 @@ _state_load() {
           PREV_GAP="${PREV_GAP}${key}=${BASH_REMATCH[4]}"$'\n'
         else
           STATE_CORRUPT="branch 줄의 꼴이 아니다"
-          return 0
+          _state_forget; return 0
         fi
         continue ;;
-      *) STATE_CORRUPT="모르는 줄이 있다"; return 0 ;;
+      *) STATE_CORRUPT="모르는 줄이 있다"; _state_forget; return 0 ;;
     esac
   done < "$STATE_FILE"
 }
@@ -486,6 +495,11 @@ for unit in $ALL_UNITS; do
         # (`STALE`·`UNKNOWN`) 자료 축이 그것을 내리지 않는다 — 「돌지 않았다」가 「받은 것이
         # 낡았다」보다 큰 사실이다. `case` 가 그 순서를 든다.
         case "$dv" in
+          FRESH)
+            # 판정은 보태지 않고 **수만 세운다** — 회복 경보의 `--gap-days` 가 이 자리에서 오지
+            # 않으면 늘 `unknown` 이고, 발송기 fixture 는 「회복은 수를 갖는다」를 전제한다.
+            gap_days="$(_lag_days "$dc")"
+            ;;
           NOT_JUDGED)
             # 17C 가 이 갈래를 **날짜로 재지 않는다**(성숙 지연 캠페인 — 덮인 조회일이 구조적으로
             # 과거다). 그러니 이 축은 아무 판정도 보태지 않고, 그 갈래의 미실행은 **축 A 가 혼자**
@@ -527,7 +541,14 @@ for unit in $ALL_UNITS; do
 
   if [ "$unit" = bidvector-backup ]; then
     bk="$(_backup_axis)"
-    [ -z "$bk" ] || { verdict=STALE; reason="${reason} · ${bk}"; }
+    # 자료 축과 **같은 규율**이다 — 축 A 가 이미 나쁘면 파일 축이 그것을 내리지 않는다.
+    # `UNKNOWN`(깔리지 않았다)을 `STALE` 로 덮으면 「돌지 않는다」가 「파일이 낡았다」로 가려진다.
+    if [ -n "$bk" ]; then
+      case "$verdict" in
+        OK) verdict=STALE; reason="${reason} · ${bk}" ;;
+        *) reason="${reason} · ${bk}" ;;
+      esac
+    fi
   fi
 
   case "$verdict" in

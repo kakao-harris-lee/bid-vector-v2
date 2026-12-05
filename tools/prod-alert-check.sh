@@ -61,7 +61,7 @@ _ok()  { PASS=$((PASS + 1)); echo "  ok   — $1"; }
 _bad() { FAIL=$((FAIL + 1)); echo "  BAD  — $1" >&2; }
 
 # 검사 수의 하한이자 상한 — 「전수」가 조용히 줄어드는 것을 막는다(공허한 전수 금지).
-EXPECTED_CHECKS=102
+EXPECTED_CHECKS=104
 
 T="$(mktemp -d)" || _die "임시 디렉터리를 만들지 못했다" 2
 SERVER_PID=""
@@ -1157,7 +1157,16 @@ _alert_reject "갈래 이름에 공백" --missed-run 'bad name' --last-success u
 _alert_reject "마지막 성공이 ISO8601 도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success 2026-12-01 --gap-days 0
 _alert_reject "공백 일수가 수도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success unknown --gap-days three
 _alert_reject "공백 일수가 음수" --missed-run "$RW_BRANCH" --last-success unknown --gap-days -1
-_alert_reject "갈래 자리에 플래그가 들어왔다" --missed-run --last-success unknown --gap-days 0
+# **꼴 검사가 실제로 타는 fixture**(cr r1 L-6). `--missed-run --last-success …` 은 갈래 자리에
+# `--last-success` 가 들어가고 그 뒤 `unknown` 이 루프에서 「알 수 없는 인자」로 죽는다 — 즉 앞 판은
+# `-` 로 시작하는 갈래 이름의 **꼴 검사를 한 번도 돌리지 않았다**. 두 경로를 따로 세운다.
+_alert_reject "갈래 자리에 플래그 꼴 이름이 들어왔다" --missed-run -weird --last-success unknown --gap-days 0
+if command grep -q '갈래 이름 모양이 아니다' "$T/out-reject.txt"; then
+  _ok "그 거절이 **꼴 검사**에서 났다(알 수 없는 인자 경로가 아니다 — 이 단언이 공허하지 않다)"
+else
+  _bad "거절 사유가 꼴 검사가 아니다 — 플래그 꼴 갈래 이름의 검사가 여전히 한 번도 돌지 않는다"
+fi
+_alert_reject "값 자리가 밀려 알 수 없는 인자가 남는다" --missed-run --last-success unknown --gap-days 0
 _alert_reject "유형을 섞었다(unit 실패 + 새 칸)" "$UNIT" --gap-days 0
 _stop_server
 unset RW_BRANCH RW_LAST RW_GAP
