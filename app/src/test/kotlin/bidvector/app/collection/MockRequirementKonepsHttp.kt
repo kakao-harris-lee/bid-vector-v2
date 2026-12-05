@@ -23,6 +23,13 @@ internal class MockRequirementKonepsHttp(
     /** 받은 요청의 `bidNtceNo|bidNtceOrd` 전수 — 호출 수와 그 대상이 함께 선다. */
     val requestedNotices = CopyOnWriteArrayList<String>()
 
+    /**
+     * 받은 요청의 **원시 질의 전수** — 서비스 키 부재 단언의 **비공허 증인**이다(수정 라운드 4 ·
+     * Codex r3 medium). 키가 실제로 wire 에 실린 꼴(URL 인코딩)을 여기서 읽으므로 「로그에 없다」가
+     * 「애초에 아무것도 보내지 않았다」와 갈린다.
+     */
+    val queries = CopyOnWriteArrayList<String>()
+
     val baseUrl: String get() = server.baseUrl
 
     override fun close() {
@@ -31,6 +38,7 @@ internal class MockRequirementKonepsHttp(
 
     private fun respond(exchange: HttpExchange) {
         val query = exchange.requestURI.rawQuery.orEmpty()
+        queries += query
         val operation = exchange.requestURI.path.substringAfterLast('/')
         require(operation == LICENSE_LIMIT_MOCK_OPERATION) { "면허제한 목록 외의 오퍼레이션: $operation" }
         val number = requireNotNull(mockQueryParam(query, "bidNtceNo")) { "요청에 공고번호가 없다" }

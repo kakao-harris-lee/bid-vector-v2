@@ -24,6 +24,8 @@ import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Test
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -32,6 +34,9 @@ import javax.sql.DataSource
 
 private const val TEST_CREDENTIAL_VALUE = "requirement-e2e-test-fixture-credential"
 private const val SERVICE_KEY = "REQUIREMENT-E2E-SENTINEL+KEY/value="
+
+/** 전송이 쓰는 꼴 — `URLEncoder` 로 **test 가 직접 짓는다**(배선의 값을 베끼면 등식이 공허해진다). */
+private val ENCODED_SERVICE_KEY: String = URLEncoder.encode(SERVICE_KEY, StandardCharsets.UTF_8)
 private const val REQUIREMENT_E2E_RELEASE_SHA = "requirement-e2e-release"
 private val REQUIREMENT_E2E_SEED_RELEASE = ReleaseIdentifier("requirement-e2e")
 
@@ -104,7 +109,14 @@ class RequirementCollectionE2ETest {
             finished shouldContain "unparsableRows=0"
             finished shouldContain "mismatched=0 halted=NONE"
             finished shouldContain "exit=0"
+            // **원문과 URL 인코딩 양쪽**이 없어야 한다(수정 라운드 4 · Codex r3 medium) — 전송은
+            // `serviceKey.urlEncoded` 를 쓰므로 원문만 보는 단언은 **실제로 실린 꼴**을 놓친다.
+            // 합성 키의 `+`·`/`·`=` 가 인코딩에서 전부 바뀌어 원문 표식이 질의에 남지 않는다(실측).
             finished shouldNotContain SERVICE_KEY
+            finished shouldNotContain ENCODED_SERVICE_KEY
+            // 그 부재가 공허하지 않다는 증인 — 키는 **wire 에 실제로 실렸고** 그 꼴이 인코딩이다.
+            mock.queries.isNotEmpty() shouldBe true
+            mock.queries.all { it.contains("serviceKey=" + ENCODED_SERVICE_KEY) } shouldBe true
 
             // **같은 차수로 다시** — 이미 적힌 공고는 후보에서 걸러지므로 호출이 늘지 않는다.
             val second = boot(mock.baseUrl, runStateDir)
