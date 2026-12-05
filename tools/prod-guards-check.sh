@@ -629,11 +629,36 @@ _expect_rc() { # <기대> <이름>
   if [ "$RUN_RC" = "$1" ]; then _ok "$2 (exit ${RUN_RC})"
   else _bad "$2 — exit ${RUN_RC} ≠ $1 · 마지막 줄: $(tail -n1 "$T/err" 2>/dev/null)"; fi
 }
+# **문면 일치는 `grep` 이 파일을 직접 읽는다**(M17/17I r4 · Codex r3 medium). 앞 판은
+# `cat "$T/out" "$T/err" | grep -q` 였고 `grep -q` 는 **일치 즉시** 끝나므로 `cat` 이 SIGPIPE(141)로
+# 죽는다 — `set -o pipefail` 아래에서 그 141 이 파이프의 상태가 되어 **일치했는데 「없다」로 읽혔다**
+# (실측: 400KB 문면의 **앞**에 표식 하나 → `PIPESTATUS=141 0` · 비누출 단언 PASS = 실제 누출이
+# 초록이었다. 표식이 **뒤**에 있으면 `cat` 이 끝까지 써서 발화하지 않는다 — 그 비대칭이 이 결함을
+# 조용하게 만든다). 파이프를 없애면 종료 코드가 **셋으로** 갈린다: 0 있다 · 1 없다 · 그 밖 판정 불가.
+# 읽기 실패를 「없다」로 접지 않는 것이 요점이다.
+_text_found() { # <정규식> [문면 파일…] — 기본은 마지막 _run 의 둘
+  local pattern="$1"
+  shift
+  if [ "$#" -eq 0 ]; then set -- "$T/out" "$T/err"; fi
+  grep -qE -- "$pattern" "$@"
+}
 _expect_text() { # <정규식> <이름>
-  if cat "$T/out" "$T/err" | grep -qE -- "$1"; then _ok "$2"; else _bad "$2 — 문면에 /$1/ 가 없다"; fi
+  local rc=0
+  _text_found "$1" || rc=$?
+  case "$rc" in
+    0) _ok "$2" ;;
+    1) _bad "$2 — 문면에 /$1/ 가 없다" ;;
+    *) _bad "$2 — 판정 불가: 문면 파일을 읽지 못했다(grep rc ${rc})" ;;
+  esac
 }
 _expect_no_text() { # <정규식> <이름>
-  if cat "$T/out" "$T/err" | grep -qE -- "$1"; then _bad "$2 — 문면에 /$1/ 가 있다"; else _ok "$2"; fi
+  local rc=0
+  _text_found "$1" || rc=$?
+  case "$rc" in
+    0) _bad "$2 — 문면에 /$1/ 가 있다" ;;
+    1) _ok "$2" ;;
+    *) _bad "$2 — 판정 불가: 문면 파일을 읽지 못했다(grep rc ${rc})" ;;
+  esac
 }
 _expect_log() { # <정규식> <이름>
   if grep -qE -- "$1" "$SHIM_LOG"; then _ok "$2"; else _bad "$2 — 가짜 docker 가 /$1/ 를 받지 않았다"; fi
@@ -649,6 +674,43 @@ _expect_rc 2 "잠금 자리가 없으면 판정 불가로 끝난다"
 _expect_text '운영 자리를 만들지 않는다' "문면이 사유와 고치는 명령을 보인다"
 _expect_no_text '잠금 자리 점검만 하고 끝낸다' "자리 점검을 건너뛰고 끝나지 않는다"
 if [ -e "$T/no-such-lock-dir" ]; then _bad "그 자리를 만들었다"; else _ok "그 자리를 만들지 않았다"; fi
+
+echo "== 검사 자신의 전제 — 비누출 단언이 긴 문면에서도 선다 (M17/17I r4, Codex r3 medium)"
+# 네 꼴을 **같은 술어**(`_text_found`)로 재고 문면 파일은 따로 쓴다(마지막 `_run` 의 둘을 건드리지
+# 않는다). ⓐ 와 ⓑ 가 앞 판에서 **갈렸다** — ⓐ 만 거짓 음성이었다.
+_SELF_MARK='GUARD-SELFTEST-LEAK-MARK'
+_self_filler() { head -c 400000 /dev/zero | tr '\0' 'x'; }
+_self_rc() { # <정규식> <파일> → 술어의 종료 코드를 그대로
+  local rc=0
+  _text_found "$1" "$2" || rc=$?
+  printf '%s' "$rc"
+}
+{ printf '%s\n' "$_SELF_MARK"; _self_filler; } > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 0 ]; then
+  _ok "ⓐ 긴 문면 **앞**의 표식을 찾는다(앞 판은 pipefail 의 141 을 「없다」로 읽어 누출을 통과시켰다)"
+else
+  _bad "ⓐ 긴 문면 앞의 표식을 놓친다 — 비누출 단언이 실제 누출을 통과시킨다"
+fi
+{ _self_filler; printf '\n%s\n' "$_SELF_MARK"; } > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 0 ]; then
+  _ok "ⓑ 긴 문면 **뒤**의 표식을 찾는다"
+else
+  _bad "ⓑ 긴 문면 뒤의 표식을 놓친다"
+fi
+# ⓒ 통제군 — 「언제나 있다」로 접히지 않는다(ⓐⓑ 가 공허하지 않다는 증인).
+_self_filler > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 1 ]; then
+  _ok "ⓒ 표식이 없는 같은 길이의 문면에서는 1 을 낸다 — 위 둘이 공허하지 않다"
+else
+  _bad "ⓒ 표식 없는 문면에서도 찾았다고 한다 — 위 두 단언이 공허하다"
+fi
+# ⓓ 문면을 읽지 못하면 **판정 불가**다 — 「없다」로 접으면 비누출 단언이 조용히 초록이 된다.
+rm -f "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" -ge 2 ]; then
+  _ok "ⓓ 문면 파일이 없으면 2 이상을 낸다 — 읽기 실패를 「없다」로 접지 않는다"
+else
+  _bad "ⓓ 문면 파일이 없는데 「없다」로 접었다"
+fi
 
 echo "== 코드의 살아 있는 백틱 — 인용 상태를 따라가는 스캐너 (M15/15V r2, vr M-a · cr L-2)"
 # 큰따옴표 안의 백틱 짝은 **명령 치환**이다. r1 이 더한 네 문면이 그 꼴이었고, 실측으로 **가짜 `sudo` 가
