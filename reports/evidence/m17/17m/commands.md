@@ -309,6 +309,28 @@ medium 5 · low 8). 셋이 같은 자리를 가리킨 곳은 **묶어서** 적�
 | `OpenApiPublicDataFreshnessContractTest` | 스키마 **정의 둘이 다르다** | + operation 의 200 `$ref` **등식** | 등식이라 셋째 스키마로도 열리지 않는다. 모집단(그 operation)이 사라지면 `operationOf` 가 던진다 |
 | `PublicDataFreshnessEndpointTest` | 본문 칸 등식 · 판정 어휘 · 문턱 거동 | + 응답 헤더 `Cache-Control` **등식** | 값 등식이라 `no-cache`·`max-age` 로 느슨해지는 변경도 붉는다 |
 
+## acceptance — 수정 라운드 1 뒤의 전건
+
+`1663f5b897c4e553d30f00199e54261666960e07` 에서 `./tools/one-command-check.sh`(그 안에서
+`./gradlew --no-daemon check` 가 먼저 돈다) → `qualityBaseline` → `python3 tools/duplication-ratchet.py`
+를 직렬로 돌렸다. **셋 다 0.**
+
+**web 전건과 여정 e2e 는 이 실행이 첫 측정이다.** 앞 두 전건은 `:app:sizeGate` 에서 21 초만에
+끊겨 S-20 이 품는 그 축이 한 번도 돌지 않았다(「붉었다」가 아니라 **재지 않았다**). 이번 로그에
+선 줄: eslint(W-2) · `tsc --noEmit` 두 설정 · `api:types:check` · vitest(W-6) · `gate:tests` ·
+`gate:boundary-canary` · `test:e2e`(playwright). 여정 레인은 **통과 33 · flaky 0 · 건너뜀 0 ·
+중단 0 · spec 10/10(등록부와 같다)**.
+
+`:app:test` 는 이 실행에서 **UP-TO-DATE** 다. 이 라운드의 변경이 셸 스크립트와 toml 이라 그 task 의
+선언 입력이 바뀌지 않았기 때문이고, Kotlin 축은 앞 전건에서 **1255 test · 실패 0** 으로 섰다
+(그 실행은 UP-TO-DATE·FROM-CACHE 가 아니었다 — verifier 가 로그 귀속까지 확인했다). 두 HEAD 의
+Kotlin 내용은 같다. 이 slice 의 Kotlin 축을 **다시** 재려면 `--rerun` 이 필요하다는 뜻이고, 그
+사실을 숨기지 않고 적는다.
+
+CI `container` job 은 로컬에서 돌지 않는다(알려진 제한 6). 그 job 소속 셋 가운데 둘은 전경에서
+직접 돌렸다 — `prod-nginx-check.sh`(앞 라운드 · 세 열 전부) · `prod-guards-check.sh`(**통과 1746 ·
+어긋남 0**). (C2) 스모크와 `prod-alert-check.sh` 는 docker 판이 필요해 CI 의 몫이다.
+
 ## 알려진 제한
 
 1. **이어지는 429 에서 신선도 축은 미지다.** 429 는 「닿았다」이고 「낡았다」가 아니다 — 한 번은
