@@ -14,7 +14,7 @@ SHA** 로 바꿔야 하고, 그때는 셋째 단언 — 복원 대상 blob 이 �
 git -C <저장소> diff --name-status 6eab77750..HEAD
 ```
 
-산출: **M 27 · A 14**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
+산출: **M 29 · A 14**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
 복원하면 남은 파일이 조용히 되돌려지지 않는다. 등식 확인도 기계로 한다:
 
 ```
@@ -50,6 +50,7 @@ git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --s
   app/src/test/kotlin/bidvector/app/http/PublicDataFreshnessEndpointTest.kt \
   app/src/test/kotlin/bidvector/app/http/UnauthenticatedCensus.kt \
   config/quality/architecture-policy.properties \
+  config/quality/duplication-ratchet.toml \
   config/quality/gate-tests.properties \
   config/quality/public-freshness-branches.txt \
   deploy/nginx/zz-bidvector_kr.conf.template \
@@ -64,11 +65,12 @@ git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --s
   reports/evidence/m17/17m/scope.md \
   tools/local-tls-smoke.sh \
   tools/prod-env.sh \
+  tools/prod-guards-check.sh \
   tools/prod-nginx-check.sh \
   tools/pulse-check-guard.sh \
   tools/pulse-check.sh \
   tools/pulse-workflow-check.sh \
-  tools/pulse-workflow-permissions.py \
+  tools/pulse-workflow-contract.py \
   tools/workflow-step-refs-check.sh \
   web/src/api/generated/operator-api.ts
 ```
@@ -91,16 +93,18 @@ base 에 없던 파일(위 복원 목록의 `A` 줄 전부 · 이 evidence 디�
 | ⑥ | 복원 뒤 **게이트** | base 트리와 **동일** → base 의 초록으로 갈음 |
 
 
-**이 절의 수치는 미검증이다 — Codex r1 수정 라운드 1 뒤에 다시 돈다.**
+**실측 HEAD: `1663f5b897c4e553d30f00199e54261666960e07`**(이 slice 의 **마지막 산출물 커밋** —
+셸 중복 래칫 수정. 뒤에 오는 evidence 커밋은 base 에 없는 파일만 건드린다).
 
-아래는 **라운드 0 의 실측**이고, 그 뒤 수정 라운드 1 이 복원 목록에 **열셋을 더했다**(M 17·A 12 →
-M 27·A 14). 그러므로 §4 의 유효성 술어
-(`git diff --name-only <실측 HEAD>..<판정 SHA> -- <복원 경로들>` 이 빈 출력)는 **지금 참이 아니다**.
-재실측은 **묶음이 닫힌 뒤**(verifier·code-review 판정 합류 뒤의 마지막 산출물 커밋)에 한 번 돈다 —
-라운드마다 clone 실측을 돌리면 그 사이의 커밋이 다시 목록 안 파일을 건드려 매번 낡는다
-(`rollback 실측은 마지막에`). 그때 이 문단은 지우고 새 수치로 바꾼다.
+버릴 clone(`git clone --no-local --no-hardlinks` 뒤 그 SHA 로 checkout)에서 복원 목록을 **그 자리에서
+기계 산출**해 돌렸다 — 이 파일의 열거를 쓰지 않는다. 결과: 복원 대상 **43**(A 14 · M 29) · 복원 명령
+`exit 0` · 복원 뒤 index 와 base 의 차이 **0 줄** · 미추적 잔존 **0** · `git diff <base>` **빈 출력** ·
+`write-tree` **`c77b672495c08182623b1771a1ccabdae3d8ff11`** == base tree(**같다**).
 
-**실측 HEAD: `990cbefef957166bfb63b4fa4cd09ff3899dfc6b`** (라운드 0 의 마지막 산출물 커밋). 트리 해시 — base `c77b672495c0` · 복원 뒤 `c77b672495c0` (같다). 「내 표지 0」 복원 뒤 계수 `0/0/0/0`(ci·runbook·map·milestone 순, 전부 0). 「남의 표지 보존」 복원 뒤 `62/64/626/13` == base `62/64/626/13`. base 에 없던 파일 중 복원 뒤 남은 것 `0` 개.
+「내 표지 0」: 이 slice 가 만든 자리 다섯(evidence 디렉터리 · `pulse-check.sh` ·
+`pulse-workflow-contract.py` · 갈래 등재본 · `pulse.yml`)의 복원 뒤 잔존 **0**. 「남의 표지 보존」:
+`ci.yml` **1191** 줄 · runbook **3515** 줄 · `milestone-17.md` **427** 줄이고 셋 다 base 의 같은 수와
+일치한다(어휘 grep 이 아니라 **항목 집합·계수**로 센다).
 
 **갈음은 「HEAD 가 초록이다」가 아니라 트리 동일성으로만 한다** — ④⑤⑥ 을 base 의 초록으로 갈음하려면
 복원 뒤 트리가 base 트리와 **같다**는 것을 먼저 보여야 한다(`git diff <base> --` 가 전 경로에서 빈
