@@ -1630,7 +1630,12 @@ ExecStart=<저장소>/tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.
 TimeoutStartSec=10m
 TimeoutStopSec=1m
 # 신호로 끝난 run 이 자료 축의 일회 컨테이너를 남기면 **다른 래퍼의 잔존 술어**가 다음 run 을 세운다.
-ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 3 ] || [ "$$EXIT_STATUS" = 4 ] || docker rm -f bidvector-v2-prod-app-run-freshness-report'
+# **제외 코드가 형제 래퍼와 다르다** — 이 감시의 코드 지도는 `2`=미룸(자기 배제 잠금 경합) ·
+# `3`=전제 실패 · `4`=발송 실패 · `5`=상태 파일 쓰기 실패다. `2` 로 끝난 run 은 **다른 run-watch 가
+# 돌고 있다**는 뜻이고 그 run 이 같은 이름의 일회 컨테이너를 쓰는 중일 수 있으므로, 미룬 쪽이
+# 치우면 **살아 있는 남의 컨테이너**를 지운다(겹침 창은 「거는 법 — 손 실행」의 손 run 과 타이머 run
+# 이다). `4`·`5` 는 컨테이너가 이미 `--rm` 으로 사라진 뒤라 둘 이유가 없다.
+ExecStopPost=-/bin/sh -c '[ "$$SERVICE_RESULT" = success ] || [ "$$EXIT_STATUS" = 2 ] || [ "$$EXIT_STATUS" = 3 ] || docker rm -f bidvector-v2-prod-app-run-freshness-report'
 ```
 
 ```ini

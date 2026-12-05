@@ -5509,18 +5509,26 @@ onfail_pairs="$(awk '
     print unit "|" line
   }' "$RB" | LC_ALL=C sort || true)"
 if [ "$onfail_pairs" = "$ONFAIL_WANT_SET" ]; then
-  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다($(printf '%s\n' "$onfail_pairs" | grep -c '') 쌍 — **인증서 감시·감시 자신 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
+  _ok "경보 drop-in 의 (unit, OnFailure) 쌍 집합이 기대와 정확히 같다($(printf '%s\n' "$onfail_pairs" | command grep -c '') 쌍 — **인증서 감시·감시 자신 포함**. 그 줄이 없으면 그 갈래의 모든 비-0 이 조용해진다)"
 else
   _bad "경보 drop-in 의 쌍 집합이 기대와 다르다 — 받은 것: [$(printf '%s' "$onfail_pairs" | tr '\n' ';')] · 기대: [$(printf '%s' "$ONFAIL_WANT_SET" | tr '\n' ';')]"
 fi
 unset ONFAIL_WANT_SET onfail_pairs
-ESP_WANT='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection|freshness-report)'
+# **제외 코드는 그 래퍼의 코드 지도에서 온다**(cr r1 M-3). 형제 래퍼는 `3`=전제 실패 · `4`=미룸이라
+# 그 둘을 뺀다. **감시는 지도가 다르다** — `2`=미룸(자기 배제 잠금 경합) · `3`=전제 실패 ·
+# `4`=발송 실패 · `5`=상태 파일 쓰기 실패. 빼야 하는 것은 `2`·`3` 이고, `2` 를 빼지 않으면 미룬 쪽이
+# **살아 있는 남의 일회 컨테이너**를 지운다. 꼴을 둘로 가른다 — 한 정규식에 코드 둘을 다 넣으면
+# 어느 unit 이 어느 지도를 쓰는지 보이지 않고, 틀린 조건을 축어로 잠그게 된다.
+ESP_HEAD='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| '
+ESP_TAIL_SIB='\[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection)'
+ESP_TAIL_WATCH='\[ "\$\$EXIT_STATUS" = 2 \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| .*docker rm -f [^ ]*-app-run-freshness-report'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
-esp_cond="$(grep -cE "$ESP_WANT" "$RB" || true)"
-if [ "$esp_n" -ge 1 ] && [ "$esp_n" = "$esp_cond" ]; then
-  _ok "runbook 의 ExecStopPost ${esp_n} 줄이 모두 조건식 전문과 같다(성공·exit 3·exit 4 건너뜀 · \$\$ 형태)"
+esp_sib="$(grep -cE "${ESP_HEAD}${ESP_TAIL_SIB}" "$RB" || true)"
+esp_watch="$(grep -cE "${ESP_HEAD}${ESP_TAIL_WATCH}" "$RB" || true)"
+if [ "$esp_sib" -ge 1 ] && [ "$esp_watch" -ge 1 ] && [ "$esp_n" = "$(( esp_sib + esp_watch ))" ]; then
+  _ok "runbook 의 ExecStopPost ${esp_n} 줄이 두 지도로 나뉘어 모두 조건식 전문과 같다(형제 ${esp_sib} 줄 = 성공·3·4 건너뜀 · 감시 ${esp_watch} 줄 = 성공·2·3 건너뜀 · \$\$ 형태)"
 else
-  _bad "runbook 의 ExecStopPost ${esp_n} 줄 중 ${esp_cond} 만 조건식 전문과 같다 — 조항이 빠지거나 \$\$ 형태가 아니면 남의 run 을 지우는 길이 다시 열린다"
+  _bad "runbook 의 ExecStopPost ${esp_n} 줄이 두 지도의 합(형제 ${esp_sib} + 감시 ${esp_watch})과 다르다 — 조항이 빠지거나 \$\$ 형태가 아니면 남의 run 을 지우는 길이 다시 열린다"
 fi
 # **러너 셋이 각자의 이름을 지운다** — 한 unit 의 줄이 남의 일회 컨테이너 이름을 들면 그 unit 의 실패가
 # 남의 run 을 지운다. 이름 집합의 크기로 센다(같은 이름 셋이면 1 이다).
@@ -6956,7 +6964,8 @@ unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konep
   q_expect_psql q_cmp_rc \
   ENVF_DIRECTIVE envf_relay envf_mentions \
   envkey_inline alert_block alert_service limitcore_vals alert_user_n alert_lc_verbatim \
-  esp_prefixes SES_WANT_SET ses_pairs AFTER_WANT_SET after_pairs \
+  esp_prefixes ESP_HEAD ESP_TAIL_SIB ESP_TAIL_WATCH esp_sib esp_watch \
+  SES_WANT_SET ses_pairs AFTER_WANT_SET after_pairs \
   ONCAL_WANT_SET oncal_pairs oncal_order_bad TSS_WANT_SET tss_pairs tss_ineq_bad tss_min_gap
 
 echo "prod-guards-check: 통과 ${PASS} · 어긋남 ${FAIL}"
