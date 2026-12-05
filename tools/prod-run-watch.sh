@@ -442,6 +442,14 @@ for unit in $ALL_UNITS; do
       exit_ts="${exit_ts#@}"; start_ts="${start_ts#@}"
       case "$exit_ts" in '' | *[!0-9]*) exit_ts="" ;; esac
       case "$start_ts" in '' | *[!0-9]*) start_ts="" ;; esac
+      # **미래 시각은 결말도 시작도 아니다.** 꼴 검사만 지나면 앞으로 튄 시계에서 끝난 run 의
+      # 마침 시각이 장부에 박히고, 다음 창은 그 장부를 미래로 보아 `UNKNOWN` 으로 울고 장부를
+      # 비운다 — 그 다음 창은 다시 `OK`(회복)다. 주기 2 로 **창마다 한 통**이 가는 진동이고,
+      # 되풀이 경보를 막는 것이 이 감시의 설계 전제다. 받지 않으면 두 창이 같은 판정이라 전이가
+      # 없어 한 통으로 끝난다. 미래의 `start_ts` 가 `activating` 유예를 늘 참으로 만드는 자리도
+      # 같이 닫힌다.
+      [ -z "$exit_ts" ] || [ "$exit_ts" -le "$NOW_EPOCH" ] || exit_ts=""
+      [ -z "$start_ts" ] || [ "$start_ts" -le "$NOW_EPOCH" ] || start_ts=""
 
       # **장부를 먼저 갱신한다** — 재는 것은 「일을 했는가」가 아니라 **「타이머가 떠서 run 이
       # 끝났는가」**(liveness)다. 그 집합은 깔린 문면에서 유도한다(`_liveness_codes`) — 미룸만 빼므로

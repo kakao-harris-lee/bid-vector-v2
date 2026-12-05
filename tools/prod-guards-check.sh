@@ -6944,6 +6944,25 @@ RW_ARGS=("${rw_args_keep[@]}")
 _rw_run_fresh
 _rw_expect_sends 1 "다음 **진짜** 창이 같은 전이를 보낸다 — 계획 run 이 경보를 삼키지 않는다(장부에 앞 판정이 남았다)"
 
+# ── systemd 가 준 미래 결말도 결말이 아니다(cr r2 M-1 · vr R2-M1) ────────────
+# 미래 검사가 **장부에만** 걸려 있으면 앞으로 튄 시계에서 끝난 run 의 마침 시각이 장부에 박히고,
+# 다음 창은 그 장부를 미래로 보아 울고 장부를 비우고, 그 다음 창은 다시 `OK`(회복)다 — 주기 2 로
+# **창마다 한 통**이 가는 진동이다. 받지 않으면 두 창이 같은 판정이라 전이가 없다. verifier 가
+# 재현한 두 꼴(먼 미래 · 여섯 시간 뒤)을 창 둘씩 센다.
+for rw_case in 86400 21600; do
+  rm -f "$RW_STATE_FILE"
+  _rw_table "$(( rw_now + rw_case ))" 0 inactive
+  _rw_run_fresh
+  _expect_text 'bidvector-collection UNKNOWN .*마지막 성공을 모른다' "미래 결말은 받지 않는다(+${rw_case}초) — 첫 창이 **모른다**로 선다"
+  if command grep -qE '^branch bidvector-collection UNKNOWN - ' "$RW_STATE_FILE"; then
+    _ok "그 창의 장부도 빈 표식이다(+${rw_case}초) — 다음 창이 그 값을 미래로 읽어 울 자리가 없다"
+  else
+    _bad "미래 결말이 장부에 박혔다(+${rw_case}초): $(command grep -F 'branch bidvector-collection' "$RW_STATE_FILE" | head -n1)"
+  fi
+  _rw_run_fresh
+  _rw_expect_sends 0 "다음 창은 **조용하다**(+${rw_case}초) — OK ↔ UNKNOWN 진동이 서지 않는다"
+done
+
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
