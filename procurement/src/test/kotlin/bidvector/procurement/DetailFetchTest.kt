@@ -239,6 +239,14 @@ class DecideQualificationFetchTest {
  * 통과하고 `==` 는 거짓이었다(실제 `Skip(InstitutionallyExcluded(…))` · 기대 `Skip(AlreadyHeld)`).
  * `DetailFetchSkipReason` 이 바로 그 꼴이다(`AlreadyHeld` 는 속성이 없고 형제 셋은 data class).
  * 같은 사유의 짝이 adapters test 에도 있고(`shouldEqualValue`) 모듈 경계 때문에 자리가 나뉜다.
+ *
+ * **같은 파일의 `Skip(NoRestriction)` 단언들은 왜 `shouldBe` 로 족한가**(cr r3 R3-4). 그 꼴도
+ * 「속성 없는 `data object` 를 감싼 data class」인데 공허하지 않은 **유일한 사유**는
+ * [QualificationFetchSkipReason] 의 멤버가 `NoRestriction` **하나**뿐이어서 섞일 형제가 없다는
+ * 것이다 — 공허는 **다른 하위형이 같다고 통과하는** 일이고 하위형이 하나면 그 일이 없다.
+ * 그 sealed 에 둘째 사유가 생기는 날 그 단언들이 **조용히** 공허해진다. 그때는 이 함수의 꼴로
+ * 옮긴다(`==` + 음성 대조). 지금 그쪽을 옮기지 않는 이유는 `shouldBe` 의 진단 메시지를 잃기
+ * 때문이고, 그 교환은 섞일 형제가 생길 때 값이 생긴다.
  */
 private infix fun DetailFetchDecision.shouldEqualDecision(expected: DetailFetchDecision) {
     withClue("actual=$this\nexpected=$expected") { (this == expected) shouldBe true }
