@@ -9,6 +9,13 @@
 # 길이 그 한 줄이고, 꺼진 감시는 초록으로 보인다. 그 부재를 `tools/pulse-workflow-check.sh` 가
 # 구조로 잠근다.
 #
+# **인증서 임계는 운영의 값과 같아야 한다**(Codex r1 ③). `prod-cert-check.sh` 의 기본값 21 은
+# certbot 시대의 수다(90 일 인증서를 잔여 30 일에 갱신하므로 21 미만은 「갱신이 9 일째 실패」다).
+# 지금 서빙 중인 것은 **구매 인증서**이고 자동 갱신이 없어 runbook §4.7-4 가 host 감시에
+# `--min-days 30` 을 쓰게 한다 — 밖의 감시가 기본값을 쓰면 그 **9 일이 밖에서 보이지 않는다**.
+# 그래서 여기서 임계를 명시하고, `tools/pulse-workflow-check.sh` 가 이 수와 runbook 의 수를
+# **집합 등식**으로 묶는다(두 자리가 갈리는 길을 게이트가 막는다).
+#
 # **토큰 반경을 넓히지 않는다**: `contents: read` 뿐이다. 알림은 GitHub 의 예약 실행 실패 통지가
 # 지므로 `issues: write` 가 필요 없다.
 #
@@ -41,19 +48,26 @@ jobs:
       # 변수 값이 셸 조립에 섞이는 부류가 열린다(값을 정하는 사람이 저장소 주인이어도 그 꼴을
       # 쓰지 않는다). 변수가 없으면 스크립트가 **exit 3 으로 실패한다** — 건너뛰지 않는다:
       # 조용한 건너뜀은 감시의 부재이고 그 상태는 초록으로 보인다.
-      - name: 공개 투영을 읽고 판정한다
-        env:
-          BIDVECTOR_PUBLIC_ORIGIN: ${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}
-        run: ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN"
-
-      # 남은 일수 임계는 **여기에 적지 않는다** — `prod-cert-check.sh` 의 기본값이 이 저장소의
-      # 단일 출처다(손으로 베끼면 두 자리가 갈린다). 접속 자리만 바꾼다: 그 스크립트의 기본은
-      # host 로컬(`127.0.0.1:443`)이고 여기서는 밖에서 도메인으로 붙는다.
-      - name: 서빙 인증서의 남은 일수
+      #
+      # **축 둘이 한 step 에 있다**(Codex r1 ④). 앞 판은 신선도와 인증서를 step 둘로 두었고,
+      # 신선도가 붉으면(`exit 6` — STALE·NEVER_COLLECTED) Actions 가 뒤 step 을 **건너뛰었다**:
+      # 수집이 오래 멈춘 동안 인증서 만료는 **한 번도 측정되지 않는다**. `if: always()` 는 이
+      # 워크플로의 「`if:` 0」 규칙(그 한 줄이 감시를 끄는 가장 싼 길이다)과 부딪히므로, 둘을 한
+      # 자리에서 **각각 재고 종료 코드를 합친다** — 둘 다 늘 돌고, 두 결과가 로그에 남는다.
+      #
+      # 합치는 규칙: **신선도 코드가 처방을 가르므로 그쪽이 먼저**다(runbook §9.7 의 표). 0 이면
+      # 인증서 코드가 job 의 코드다. 두 코드는 그 앞 줄에 **둘 다** 찍히므로 접히는 사실이 없다.
+      - name: 공개 투영과 서빙 인증서를 함께 잰다
         env:
           BIDVECTOR_PUBLIC_ORIGIN: ${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}
         run: |
+          rc_freshness=0
+          ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || rc_freshness=$?
           origin="${BIDVECTOR_PUBLIC_ORIGIN#https://}"
           domain="${origin%%/*}"
-          [ -n "$domain" ] || { echo "BIDVECTOR_PUBLIC_ORIGIN 에서 도메인을 읽지 못했다" >&2; exit 1; }
-          ./tools/prod-cert-check.sh "$domain" --connect "${domain}:443"
+          [ -n "$domain" ] || { echo "BIDVECTOR_PUBLIC_ORIGIN 에서 도메인을 읽지 못했다" >&2; exit 3; }
+          rc_cert=0
+          ./tools/prod-cert-check.sh "$domain" --connect "${domain}:443" --min-days 30 || rc_cert=$?
+          echo "pulse: 신선도 종료 코드 ${rc_freshness} · 인증서 종료 코드 ${rc_cert}"
+          [ "$rc_freshness" -eq 0 ] || exit "$rc_freshness"
+          exit "$rc_cert"

@@ -64,26 +64,68 @@ cron="$(_body "$WF" | command grep -cE "^[[:space:]]*- cron:" || true)"
   || _fail "cron 줄이 없다 — 예약 실행 없는 감시는 아무도 돌리지 않는다"
 
 # **키 집합 등식**이다(부분집합이 아니다): 권한이 늘면 붉는다.
-perms="$(python3 - "$WF" <<'PY'
-import sys, re
-lines = [l for l in open(sys.argv[1]) if not re.match(r"^\s*#", l)]
-out, inside = [], False
-for l in lines:
-    if re.match(r"^permissions:\s*$", l):
-        inside = True
-        continue
-    if inside:
-        m = re.match(r"^  ([A-Za-z-]+):\s*(\S+)\s*$", l)
-        if not m:
-            break
-        out.append(f"{m.group(1)}={m.group(2)}")
-print(",".join(sorted(out)))
-PY
-)"
-if [ "$perms" = "contents=read" ]; then
-  echo "  ok  permissions → ${perms}"
+# **블록을 전부 본다**(Codex r1 ⑤). 앞 판은 열 0 의 `^permissions:` 하나만 읽어서, `jobs.<id>`
+# 아래에 들여쓴 **job 수준 `permissions`** 가 보이지 않았다 — job 수준은 최상위를 **덮으므로**
+# 그 한 블록이 쓰기 토큰을 들 수 있고 이 게이트는 초록이었다(변이로 실측했다).
+perms="$(python3 "$(dirname "$0")/pulse-workflow-permissions.py" "$WF")"
+perm_blocks="$(printf '%s' "$perms" | tr '|' '\n' | command grep -c . || true)"
+perm_other="$(printf '%s' "$perms" | tr '|' '\n' | command grep -vcx 'contents=read' || true)"
+if [ "$perm_blocks" -ge 1 ] && [ "$perm_other" = "0" ]; then
+  echo "  ok  permissions 블록 ${perm_blocks} 개 전부 → contents=read"
 else
-  _fail "permissions 가 contents=read 하나가 아니다: [${perms}] — 감시의 반경을 넓히지 않는다"
+  _fail "permissions 블록이 ${perm_blocks} 개이고 contents=read 가 아닌 블록 ${perm_other} 개: [${perms}] — 감시의 반경을 넓히지 않는다(job 수준은 최상위를 덮는다)"
+fi
+
+echo "== ⓓ 실행되는 run 이 실패를 **전파**한다"
+# 호출 줄의 **존재**만 보면(ⓑ) 호출 뒤에 `|| true` 를 붙인 판본이 통과한다 — 술어는 돌지만 그
+# 판정이 job 의 코드에 닿지 않고 매 주기 초록이다(Codex r1 ⑤ 가 변이로 실측했다).
+for token in '|| true' '|| :' 'set +e' '|| exit 0' '; true'; do
+  n="$(_body "$WF" | command grep -cF "$token" || true)"
+  if [ "$n" = "0" ]; then
+    echo "  ok  '${token}' → 0"
+  else
+    _fail "'${token}' 가 ${n} 번 있다 — 실패를 삼키면 술어가 돌아도 job 은 초록이다"
+  fi
+done
+
+# 각 술어의 종료 코드가 **변수로 잡히고 그 변수가 exit 에 쓰인다**. 「`||` 가 없다」로 적을 수
+# 없는 사유: 두 축을 한 step 에서 재려면(④) 코드를 잡아야 하고 그 꼴은 `||` 를 쓴다. 그래서
+# 금지가 아니라 **잡아서 전파하는 꼴의 존재**를 요구한다.
+for script in 'pulse-check' 'prod-cert-check'; do
+  var="$(_body "$WF" | sed -nE "s@^.*[.]/tools/${script}[.]sh[^|]*[|][|][[:space:]]*(rc_[A-Za-z_]+)=[\$][?][[:space:]]*\$@\1@p" | head -1)"
+  if [ -z "$var" ]; then
+    _fail "${script}.sh 의 종료 코드를 rc_* 변수로 잡는 줄이 없다 — 실패가 전파되는지 알 수 없다"
+    continue
+  fi
+  if _body "$WF" | command grep -qE "exit \"[\$]\{?${var}\}?\""; then
+    echo "  ok  ${script}.sh → ${var} 로 잡고 exit 로 전파"
+  else
+    _fail "${var} 가 exit 에 쓰이지 않는다 — 잡은 코드를 버리면 삼킨 것과 같다"
+  fi
+done
+
+echo "== ⓔ 인증서 임계가 운영의 값과 **같다**"
+# Codex r1 ③ — 워크플로가 임계를 주지 않아 `prod-cert-check.sh` 의 기본값 21 이 섰고, 운영은
+# 구매 인증서라 runbook §4.7-4 가 30 을 쓴다. **9 일이 밖에서 보이지 않는** 상태였다. 두 자리의
+# 수를 **집합 등식**으로 묶는다 — 어느 쪽을 고쳐도 다른 쪽을 고치지 않으면 붉는다.
+#
+# 범위를 `--min-days <수>` 라는 **실행 꼴**로 한정한다(산문의 「30일」까지 세면 보존 기간 같은
+# 무관한 수가 섞인다). 양쪽이 **각각 한 값**이어야 한다 — 두 값이면 어느 것이 운영의 값인지 이
+# 게이트가 말할 수 없고, 그 상태를 통과시키면 등식이 「아무 값이나 하나는 같다」로 약해진다.
+RUNBOOK="docs/runbook/m7-7f-production.md"
+_min_days() { command grep -oE '[-][-]min-days[[:space:]]+[0-9]+' | command grep -oE '[0-9]+' | sort -u; }
+if [ ! -f "$RUNBOOK" ]; then
+  _fail "runbook 이 없다: $RUNBOOK — 임계 등식을 잴 수 없다"
+else
+  wf_days="$(_body "$WF" | _min_days)"
+  rb_days="$(_min_days < "$RUNBOOK")"
+  wf_n="$(printf '%s\n' "$wf_days" | command grep -c . || true)"
+  rb_n="$(printf '%s\n' "$rb_days" | command grep -c . || true)"
+  if [ "$wf_n" = "1" ] && [ "$rb_n" = "1" ] && [ "$wf_days" = "$rb_days" ]; then
+    echo "  ok  임계 ${wf_days} 일 — 워크플로 == runbook"
+  else
+    _fail "인증서 임계가 어긋났다 — 워크플로[${wf_days}] (값 ${wf_n} 개) · runbook[${rb_days}] (값 ${rb_n} 개). 밖의 감시가 운영보다 느슨하면 그 차이만큼 경보 창이 밖에서 보이지 않는다"
+  fi
 fi
 
 echo "== 변이 음성 대조 — 각 단언이 실제로 무언가를 진다"
@@ -115,10 +157,22 @@ if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   _mutate_and_expect_red '따옴표 친 "if": 를 심는다' \
     's|^    steps:$|    steps:\n      - "if": false\n        run: "true"|'
   _mutate_and_expect_red "술어 호출을 지운다" \
-    's|^        run: ./tools/pulse-check.sh.*$|        run: "true"|'
+    's|^          ./tools/pulse-check.sh.*$|          true|'
   _mutate_and_expect_red "cron 을 지운다" '/^    - cron:/d'
-  _mutate_and_expect_red "permissions 를 넓힌다" \
+  _mutate_and_expect_red "permissions 를 넓힌다(최상위)" \
     's|^  contents: read$|  contents: read\n  issues: write|'
+  # Codex r1 ⑤ — 이 둘이 **앞 판에서 초록이었다.** 호출의 존재와 최상위 permissions 만 보던
+  # 술어는 ⓐ 실패를 삼키는 한 줄과 ⓑ job 수준 쓰기 권한을 둘 다 통과시켰다.
+  _mutate_and_expect_red "실패를 삼킨다(|| true)" \
+    's@^          ./tools/pulse-check.sh.*$@          ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || true@'
+  _mutate_and_expect_red "잡은 코드를 버린다(exit 0)" \
+    's|^          exit "$rc_cert"$|          exit 0|'
+  _mutate_and_expect_red "job 수준 permissions 를 넓힌다" \
+    's|^  pulse:$|  pulse:\n    permissions:\n      contents: write|'
+  # Codex r1 ③ — 임계를 운영(runbook §4.7-4)과 어긋나게 하면 붉어야 한다. 앞 판에는 이 축의
+  # 게이트가 **없었고**, 그래서 기본값 21 과 운영의 30 이 갈린 채 초록이었다.
+  _mutate_and_expect_red "인증서 임계를 운영과 어긋나게 한다" \
+    's|--min-days 30|--min-days 21|'
 fi
 
 if [ "$FAILS" -gt 0 ]; then
