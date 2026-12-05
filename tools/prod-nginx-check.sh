@@ -195,6 +195,10 @@ cat > "$WORK/echo.Caddyfile" <<EOF
 	auto_https off
 }
 :${ECHO_PORT} {
+	# **접근 로그를 켠다**(Codex r1 ⑨) — 상류에 **실제로 닿은 요청**을 상류 쪽에서 세려면 응답
+	# 본문이 아니라 상류의 장부가 필요하다. 응답 표지만 세면 「표지를 가진 응답을 내는 가짜
+	# 전송」과 구별되지 않는다.
+	log
 	respond "xff=[{header.X-Forwarded-For}] xri=[{header.X-Real-IP}] host=[{host}] uri=[{uri}]" 200
 }
 EOF
@@ -495,10 +499,20 @@ else
 fi
 
 _step "(N10) 공개 신선도 투영의 유량 제한 — ${PUBLIC_BURST_SEND}건 중 ${PUBLIC_EXPECT_PASS}건 통과 · 상한을 넘은 요청은 상류에 닿지 않는다"
+# **열이 셋이다.** ① 상태 코드 분포 ② 응답 본문의 상류 표지 ③ **상류 자신의 접근 로그**. ③ 이
+# 필요한 사유(Codex r1 ⑨): ② 는 「클라이언트가 받은 본문」이라, 표지를 가진 200 다섯과 429 다섯을
+# 내면서 상류를 **한 번도 부르지 않는** 전송이 통과한다. ③ 은 상류가 자기 쪽에서 센 수다.
 # **두 열로 센다.** 상태 코드 분포만 보면 「429 를 냈다」까지이고, 이 slice 가 지켜야 하는 것은
 # 그보다 하나 더다: 끊긴 요청이 app 에 **닿지 않아** 조회 둘과 **감사 행 하나**를 만들지 않는 것.
 # 상류 echo 는 응답에 `uri=[…]` 를 싣고 nginx 의 429 본문에는 그 표지가 없으므로, **표지를 가진
 # 응답의 수 == 상류에 닿은 요청의 수**다. 그 수가 통과 수와 같으면 끊긴 요청의 상류 도달이 0 이다.
+# 상류 쪽 장부의 **버스트 전** 값. 이 수와 뒤의 차가 「상류에 닿은 요청 수」다 — 응답 본문의
+# 표지를 세는 아래 열과 **출처가 다르다**(Codex r1 ⑨: 표지를 가진 본문을 내는 가짜 전송은
+# 본문 쪽 열을 통과한다. 상류 장부는 nginx 가 실제로 전달했을 때만 늘어난다).
+_echo_lb_hits() {
+  docker logs "$C_ECHO_LB" 2>&1 | command grep -cF "\"uri\":\"${PUBLIC_FRESHNESS_PATH}\"" || true
+}
+pub_upstream_before="$(_echo_lb_hits)"
 pub_codes=""
 pub_reached=0
 for i in $(seq 1 "$PUBLIC_BURST_SEND"); do
@@ -515,10 +529,20 @@ pub_limited="$(printf '%s' "$pub_codes" | tr ' ' '\n' | grep -c '^429$' || true)
 [ "$pub_reached" -gt 0 ] || fail "상류에 닿은 응답 표지가 하나도 없다 — 이 단언이 공허하다(양성 대조 실패)"
 [ "$pub_reached" = "$pub_pass" ] \
   || fail "상한을 넘은 요청이 상류에 닿았다: 통과 ${pub_pass} · 상류 도달 ${pub_reached}"
+# **셋째 열 — 상류 자신의 장부**(Codex r1 ⑨). 로그는 비동기로 쓰이므로 기대값에 닿을 때까지
+# 잠깐 기다리되, 단언은 **등식**이다(넘치면 붉는다 — 끊긴 요청이 닿았다는 뜻이다).
+pub_upstream_delta=0
+for _ in $(seq 1 25); do
+  pub_upstream_delta="$(( $(_echo_lb_hits) - pub_upstream_before ))"
+  [ "$pub_upstream_delta" -ge "$PUBLIC_EXPECT_PASS" ] && break
+  sleep 0.2
+done
+[ "$pub_upstream_delta" = "$PUBLIC_EXPECT_PASS" ] \
+  || fail "상류 장부의 도달 수가 ${pub_upstream_delta} 이고 기대는 ${PUBLIC_EXPECT_PASS} 다 — 응답 본문의 표지와 상류의 장부는 **다른 출처**이고, 어긋나면 그 차이가 사실이다"
 # 대조: 같은 순간 다른 공개 뿌리 경로는 제한되지 않는다(존이 그 경로 하나에만 걸렸다).
 code="$(_https -o /dev/null -w '%{http_code}' "$(_u /api/public/other)" || true)"
 [ "$code" = "200" ] || fail "제한 직후 다른 /api/public 경로가 200 이 아니다: $code"
-echo "  통과 ${pub_pass} · 429 ${pub_limited} · 상류 도달 ${pub_reached}(= 통과)"
+echo "  통과 ${pub_pass} · 429 ${pub_limited} · 응답 표지 ${pub_reached}(= 통과) · 상류 장부 ${pub_upstream_delta}(= 기대 ${PUBLIC_EXPECT_PASS})"
 
 if [ "$FAILS" -gt 0 ]; then
   echo "prod-nginx-check: FAIL ${FAILS}" >&2
