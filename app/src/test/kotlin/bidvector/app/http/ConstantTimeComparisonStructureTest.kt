@@ -142,6 +142,15 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
         "BidPriceRequestController" to
             "단건 평가 컨트롤러 — 요청 결과 sealed 갈래(공고 없음/준비됨)를 소진 when 으로 가르는 참조 동일성. " +
             "인증은 앞단 필터가 지고 이 class 는 자격증명 타입을 받지도 참조하지도 않는다",
+        // M17/17D r3 — 같은 파일의 **최상위 함수** 셋이 자기 class 로 컴파일된다(표면 메서드의 길이·
+        // return 한도 때문에 분리했다). 비교 세 자리를 javap 으로 실측했다: 요청 결과 sealed 갈래
+        // (`evaluatedResponse`) · 적재 결과 sealed 갈래(`convergedResponseOf`) · **공고 식별자**
+        // (`replayedResponseOf` 의 `NoticeId` data class equals). 자격증명·CSRF·서명·세션 어휘 참조는
+        // **0** 이다(javap 실측). 게이트를 비껴가려 함수를 class 안으로 되돌리지 않았다 — 위치로
+        // 보안 게이트를 피하는 형태다(이 목록의 앞선 판단과 같다).
+        "BidPriceRequestControllerKt" to
+            "단건 평가 표면의 최상위 함수 파일 — 요청 결과·적재 결과 sealed 싱글턴 참조 동일성과 " +
+            "공고 식별자(`NoticeId`) data class equals 셋. 자격증명 값 없음(javap 확인)",
         // M7/7B — 입찰 건의 HTTP 층. 전부 data class 자동 equals 이거나 sealed 싱글턴
         // when 소진이고, `OperatorCredentialAuthenticator` 의 자격증명 좌표를 참조하지 않는다.
         "BidCaseResponse" to
@@ -308,6 +317,7 @@ private val ALLOWED_NAMES =
         "BidPriceQualificationLabelsKt",
         "BidPriceFactLabelsKt",
         "BidPriceRequestController",
+        "BidPriceRequestControllerKt",
         "BidCaseResponse",
         "BidCaseResponse\$Companion",
         "BidTimelineEntryResponse",
