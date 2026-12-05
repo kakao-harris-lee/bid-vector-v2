@@ -4330,11 +4330,11 @@ compose 에서 읽고 **컨테이너 안에서** 돈다.
 # 1) 이 갈래를 멈춘다(돌고 있으면 지우는 사이에 다시 적는다).
 sudo systemctl disable --now bidvector-requirement-collection.timer
 
-# 2) **자리를 해석한다** — §14.5 ④ 와 같은 꼴이다(리터럴로 적으면 `prod.env` 가 바뀌는 날 거짓이 된다).
-CFG="$(docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml -f docker/compose.prod.yaml --env-file /etc/bidvector-v2/prod.env config --format json)"
-P="$(printf '%s' "$CFG" | jq -r .name)"
-PGUSER_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_USER')"
-PGDB_="$(printf '%s' "$CFG" | jq -r '.services.postgres.environment.POSTGRES_DB')"
+# 2) **자리를 해석한다** — §14.5 ④ 의 해석 네 줄(`CFG=` 로 시작하는 토막)을 **그 절에서 그대로**
+#    돌려 `P`·`PGUSER_`·`PGDB_` 를 세운다. 여기에 같은 네 줄을 **복사하지 않는다**: 그 토막은
+#    config/quality/runbook-collection-step4-block.txt 에 등재돼 있고, 가드는 **문서에 그 시작
+#    표지가 한 번**인 것으로 「추출한 펜스가 바로 그 토막이다」를 단언한다 — 복사하면 추출이
+#    갈라져 그 단언이 선다(이 라운드에 실측했다). 리터럴로 적지 않는 사유는 그 절과 같다.
 
 # 3) **도는 run 이 없는 것을 확인한다.** `is-active` 만으로는 모른다 — §19.3 의 손 실행은 systemd 를
 #    지나지 않는다. 래퍼가 run 내내 쥐는 자리 셋을 본다. 셋 다 비어야 다음으로 간다.
