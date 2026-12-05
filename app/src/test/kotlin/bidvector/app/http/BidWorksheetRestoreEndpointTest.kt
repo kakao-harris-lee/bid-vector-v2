@@ -2,18 +2,13 @@ package bidvector.app.http
 
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.occupiesBidCapacity
-import bidvector.workflow.event.CorrelationId
 import io.kotest.assertions.withClue
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
-import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
-import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.boot.test.context.SpringBootTest
 
 /**
  * **되살림 다섯의 HTTP 거동**(M17/17D ① ② ③ ④) — 세션으로 실제로 부른다.
@@ -33,59 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest
  *  ⑦ **적힌 행이 요청 문맥의 값을 든다** — 평가 시각은 문맥의 시계, 판 번호는 포트가 낸 수다
  *    (둘 다 wire 에 닿지 않아 ② 의 등식이 지나가지 못하는 축이다).
  */
-@SpringBootTest(
-    classes = [HttpTestApplication::class],
-    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
-    properties = [
-        PROP_THROW_EXCEPTION_IF_NO_HANDLER_FOUND,
-        PROP_NO_STATIC_RESOURCE_MAPPINGS,
-        PROP_NO_MANAGEMENT_SERVER,
-    ],
-)
-class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
-    @Autowired
-    private lateinit var access: InMemoryBrowserAccessTransaction
-
-    @Autowired
-    private lateinit var notices: MutableNoticeByIdPort
-
-    @Autowired
-    private lateinit var judgements: MutableLicenseJudgementPort
-
-    @Autowired
-    private lateinit var strategyRepository: TestStrategyRepository
-
-    @Autowired
-    private lateinit var snapshots: InMemoryEvaluationSnapshotStore
-
-    /**
-     * 알림함 이중체 — `record()` 호출마다 한 줄 쌓이므로 **평가가 몇 번 돌았는지**를 센다. 응답만
-     * 보면 둘째 평가가 돌고 결과를 버린 판과 가르지 못한다(그 응답은 적힌 행에서 조립되니 같다).
-     */
-    @Autowired
-    private lateinit var inbox: InMemoryNotificationInbox
-
-    @Autowired
-    private lateinit var deadlines: MovableNoticeDeadlines
-
-    @Autowired
-    private lateinit var clock: FixedClock
-
-    private lateinit var session: SessionTestClient
-
-    @BeforeEach
-    fun signIn() {
-        access.reset()
-        deadlines.reset()
-        snapshots.clear()
-        inbox.reset()
-        strategyRepository.strategy = bidPriceStrategy()
-        strategyRepository.loadFailure = null
-        notices.notice = null
-        judgements.judgement = licenseJudgementFixture()
-        session = SessionTestClient(restTemplate, ::url).signIn()
-    }
-
+class BidWorksheetRestoreEndpointTest : BidPriceEvaluationHarness() {
     @Test
     fun `평가하지 않은 공고의 되살림은 404 이고 코드가 공고 부재와 다르다`() {
         val response = session.get(restorePath("17D-REST-1"))
@@ -315,134 +258,6 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         session.get(SingleNoticeController.PATH).statusCode.value() shouldBe BAD_REQUEST
     }
 
-    /**
-     * **R3 — 같은 요청 키의 둘째 평가는 적재되지 않고 첫 결과가 그대로 나간다**(codex r3).
-     *
-     * 응답만 유실된 요청을 운영자가 다시 보내는 자리다. 재는 것 셋: 행이 하나 · **같은
-     * `correlationId`**(둘째 응답이 그때 적힌 그 평가라는 증인) · 그 응답이 복원과 같은 꼴이다.
-     * 행 수만 세면 「둘째 평가가 돌고 결과만 버린 판」과 가르지 못한다 — 상관 ID 가 그것을 가른다.
-     */
-    @Test
-    fun `같은 요청 키의 둘째 평가는 적재하지 않고 첫 결과를 그대로 낸다`() {
-        val key = nextEvaluationRequestKey()
-
-        val first = evaluate("17D-R3-SAME", requestKey = key)
-        val second = evaluate("17D-R3-SAME", requestKey = key)
-
-        withClue("같은 요청이 두 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
-        withClue("둘째 요청이 평가를 다시 돌렸다 — 알림함이 한 번 더 움직인다") {
-            inbox.records.size shouldBe 1
-        }
-        val landed = snapshots.onlyStored().correlationId.value
-        withClue("첫 응답이 적힌 그 평가가 아니다") { first shouldContain landed }
-        withClue("둘째 응답이 첫 결과가 아니다 — 평가가 다시 돌았다") { second shouldContain landed }
-    }
-
-    /**
-     * **요청 키 없이 보낸 평가는 받는다 — 멱등만 서지 않는다**(운영자 결정 2026-12-05 H4).
-     *
-     * 필수로 두면 배포 순간 열려 있던 탭의 옛 번들이 첫 평가 요청에서 400 을 받고, 그 운영자는
-     * 자기가 무엇을 잘못했는지 알 수 없다. 그래서 키 없는 요청을 **앞 판 거동으로** 받는다:
-     * 매번 평가하고 매번 적힌다. 두 응답의 상관 ID 가 **다른 것**이 「다시 평가했다」의 증인이다
-     * (행 수만 세면 「한 번 평가하고 두 번 적은 판」과 가르지 못한다).
-     */
-    @Test
-    fun `요청 키 없이 보낸 평가는 200 이고 매번 새로 적힌다`() {
-        val first = evaluate("17D-H4-NOKEY", requestKey = null)
-        val second = evaluate("17D-H4-NOKEY", requestKey = null)
-
-        withClue("키 없는 둘째 요청이 멱등으로 접혔다") { snapshots.storedCount() shouldBe 2 }
-        val firstCorrelation = requireNotNull(CORRELATION_ID.find(first)?.groupValues?.get(1))
-        val secondCorrelation = requireNotNull(CORRELATION_ID.find(second)?.groupValues?.get(1))
-        withClue("둘째 응답이 첫 결과를 되냈다 — 키가 없는데 멱등이 섰다") {
-            secondCorrelation shouldNotBe firstCorrelation
-        }
-    }
-
-    /**
-     * **쓰기 **직전**에 남의 행이 도착하면 적힌 그 행으로 수렴한다**(verifier r4-F3).
-     *
-     * 직렬 재시도는 쓰기 **전**의 되읽기에서 갈리므로 컨트롤러의 수렴 경로를 **한 번도 지나지
-     * 않는다** — 그 경로를 끄는 변이가 초록이었다(verifier S4: `AlreadyStored` 가지를 늘 거짓으로).
-     * 계약은 그 경우 둘째 응답이 **적힌 그 판정**을 든다고 주장한다(두 탭이 같은 요청에 대해 다른
-     * 상관 ID 를 보지 않는다). 그 주장을 여기서 잠근다.
-     */
-    @Test
-    fun `쓰기 직전에 같은 키의 행이 도착하면 적힌 그 행으로 수렴한다`() {
-        val arriving = CorrelationId("17d-r4-arriving-correlation")
-        snapshots.arriveDuringNextWrite(arriving)
-
-        val body = evaluate("17D-R4-RACE")
-
-        withClue("행이 둘이다 — 수렴이 아니라 각자 적혔다") { snapshots.storedCount() shouldBe 1 }
-        withClue("자기 평가 결과를 냈다 — 적힌 행으로 수렴하지 않았다") { body shouldContain arriving.value }
-        withClue("음성 대조 — 적힌 행이 그 상관 ID 를 든다(단언이 공허하지 않다)") {
-            snapshots.onlyStored().correlationId shouldBe arriving
-        }
-    }
-
-    /**
-     * **같은 키로 다른 인자를 보내면 400 이다**(codex r3 R3). 요청 키는 논리적 요청 **하나**의
-     * 이름이고 유일 제약의 범위는 계정이다 — 키를 재사용해 다른 공고를 물으면 그것은 재시도가
-     * 아니다. 그 요청에 **앞 공고의 판정**을 답으로 주면 운영자는 지금 공고의 판정으로 읽는다.
-     */
-    @Test
-    fun `같은 요청 키로 다른 공고를 물으면 400 이고 앞 공고의 판정을 주지 않는다`() {
-        val key = nextEvaluationRequestKey()
-        val first = evaluate("17D-R3-REUSE-A", requestKey = key)
-        notices.notice =
-            bidPriceNotice(
-                id = bidPriceNoticeId("17D-R3-REUSE-B"),
-                floorRate = publishedFloorRate("0.87745"),
-            )
-
-        val response =
-            session.post(
-                AccountScopedRoutes.BID_PRICE_REQUESTS,
-                """
-                {"requestKey":"$key","noticeNumber":"17D-R3-REUSE-B",
-                 "noticeRound":"000","currentActiveBids":0}
-                """.trimIndent(),
-            )
-
-        response.statusCode.value() shouldBe BAD_REQUEST
-        response.body.orEmpty() shouldContain ErrorCode.INVALID_REQUEST
-        withClue("거부한 요청이 앞 공고의 판정을 실었다") {
-            response.body.orEmpty() shouldNotContain snapshots.onlyStored().correlationId.value
-        }
-        withClue("첫 평가는 그대로 서 있다") { first shouldContain "17D-R3-REUSE-A" }
-        withClue("거부가 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
-    }
-
-    /**
-     * 평가 한 번. **공고를 이 자리에서 심는다** — 이중체는 요청의 공고 id 로 답하므로, 한 번 심어
-     * 둔 공고로 다른 키를 평가하면 404 다(처음 판이 그렇게 실패했다).
-     */
-    private fun evaluate(
-        noticeNumber: String,
-        extra: String = "",
-        requestKey: String? = nextEvaluationRequestKey(),
-    ): String {
-        notices.notice =
-            bidPriceNotice(
-                id = bidPriceNoticeId(noticeNumber),
-                floorRate = publishedFloorRate("0.87745"),
-            )
-        // 키가 `null` 이면 **칸 자체를 보내지 않는다** — H4 가 가르는 것은 칸의 부재이고,
-        // `"requestKey":null` 은 여전히 400 이다(`BidPriceRequestEndpointTest` 의 400 목록).
-        val keyField = requestKey?.let { """"requestKey":"$it",""" } ?: ""
-        val response =
-            session.post(
-                AccountScopedRoutes.BID_PRICE_REQUESTS,
-                """
-                {$keyField"noticeNumber":"$noticeNumber",
-                 "noticeRound":"000","currentActiveBids":0$extra}
-                """.trimIndent(),
-            )
-        check(response.statusCode.value() == OK) { "평가 실패: ${response.statusCode} ${response.body}" }
-        return response.body.orEmpty()
-    }
-
     /** 입찰함 목록이 **판정을 적용한 뒤** 낸 상태들 가운데 여력을 차지하는 건의 수. */
     private fun occupyingInList(): Int {
         val response = session.get("${AccountScopedRoutes.BID_CASES}?kind=REAL")
@@ -495,14 +310,9 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
     private fun withoutSnapshotFields(body: String): String = body.replace(SNAPSHOT_FIELDS, "")
 
     private companion object {
-        const val OK = 200
-        const val BAD_REQUEST = 400
-        const val NOT_FOUND = 404
         val CASE_ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
         val SUGGESTED = Regex("\"suggestedActiveBids\"\\s*:\\s*(\\d+)")
         val STATE_IN_LIST = Regex("\"state\"\\s*:\\s*\"([A-Z_]+)\"")
         val SNAPSHOT_FIELDS = Regex(",?\"snapshot(RecordState|NotRecordedReason)\":(\"[A-Z_]+\"|null)")
-        // 두 쓰임을 한 정규식이 든다 — 지우기(`replace`)와 값 뽑기(`groupValues[1]`).
-        val CORRELATION_ID = Regex(",?\"correlationId\":\"([^\"]*)\"")
     }
 }
