@@ -102,6 +102,7 @@ private fun evaluatedResponse(
                     ),
                 )
             ResponseEntity.ok(
+                // `null` 은 「수렴할 것이 없다」다 — 이 요청이 적은 행이 그 요청의 결과다.
                 convergedResponseOf(factory, account, requestKey, write, noticeId, currentActiveBids)
                     ?: bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
             )
@@ -124,7 +125,15 @@ private fun convergedResponseOf(
     currentActiveBids: Int,
 ): BidPriceRequestResponse? =
     if (write == EvaluationSnapshotWrite.AlreadyStored) {
-        factory.snapshotByRequestKey(account, requestKey)?.let { replayedResponseOf(it, noticeId, currentActiveBids) }
+        // **없을 수 없는 자리다**(cr r4 L-2). `ON CONFLICT` 의 추론 대상을 (계정, 요청 키) 유일
+        // 제약으로 못박았으므로 `AlreadyStored` 는 그 행의 존재를 뜻하고, 되읽기는 그 행을 찾거나
+        // 예외로 난다. 앞 판은 이 자리에서 조용히 `null` 을 내보내 **지역 평가 결과**가
+        // `AlreadyStored` 를 달고 나갔다 — 불변식이 깨진 것을 응답으로 덮는 꼴이다.
+        val stored =
+            requireNotNull(factory.snapshotByRequestKey(account, requestKey)) {
+                "적재가 AlreadyStored 인데 그 요청 키의 행이 없다"
+            }
+        replayedResponseOf(stored, noticeId, currentActiveBids)
     } else {
         null
     }
