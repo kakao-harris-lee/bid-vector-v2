@@ -28,3 +28,5 @@
 | stat -c '%U %G %a' /etc/bidvector-v2/koneps.env # deploy deploy 600
 | sudo -e /etc/bidvector-v2/koneps.env # 또는 평소 쓰는 편집기로 — 값은 화면·history 에 남기지 않는다
 | sudo test -e /etc/bidvector-v2/koneps.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/koneps.env
+| ./tools/prod-requirement-collection.sh --calls-per-day 10 --calls-total 300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+| ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2

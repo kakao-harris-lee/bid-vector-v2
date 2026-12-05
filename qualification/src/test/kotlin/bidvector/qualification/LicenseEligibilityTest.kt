@@ -4,6 +4,7 @@ import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 
@@ -86,6 +87,29 @@ class LicenseEligibilityTest {
         val result = LicenseEligibility.judge(RequirementCollection.DataAbsent, declared("토목공사업"), resolvedPolicy)
         result.verdict shouldBe LicenseVerdict.Uncertain(UncertainReason.RequirementDataAbsent)
         result.requiredLicenses shouldBe null
+    }
+
+    /**
+     * **요건이 없는 두 갈래의 봉투는 보유 선언과 무관하다** — 칸 전부를 등식으로 잠근다(verdict 만
+     * 재면 `requiredLicenses`·`missingByGroup` 이 보유 선언을 보기 시작하는 변화를 놓친다).
+     *
+     * 이 사실에 기대는 자리가 있다: M17/17I 의 기록 전용 shadow 가 **프로필을 읽지 않고** 이 분기를
+     * 부른다(읽기 문장 수를 바꾸지 않기 위해서다). 그 분기가 보유 선언을 보기 시작하면 이 test 와
+     * 어댑터 쪽 등식이 **함께** 붉어야 한다.
+     */
+    @Test
+    fun `요건 부재와 수집 실패의 봉투는 보유 선언과 무관하다`() {
+        val holdings =
+            listOf(
+                OperatorLicenses.NotDeclared,
+                declared("토목공사업"),
+                declared("건축공사업", "토목공사업"),
+            )
+
+        listOf(RequirementCollection.DataAbsent, RequirementCollection.CollectionFailed).forEach { collection ->
+            val judgements = holdings.map { LicenseEligibility.judge(collection, it, resolvedPolicy) }
+            judgements.distinct() shouldHaveSize 1
+        }
     }
 
     @Test

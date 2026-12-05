@@ -1,12 +1,8 @@
 package bidvector.app.collection
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -37,7 +33,7 @@ internal class MockAwardKonepsHttp(
      */
     private val secondPageResultCode: String? = null,
 ) : AutoCloseable {
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val server = MockLoopbackJsonServer { exchange -> respond(exchange) }
     private val received = AtomicInteger()
 
     /** 받은 낙찰 목록 호출의 오퍼레이션 이름 — 업무마다 몇 번 불렸는가. */
@@ -46,18 +42,12 @@ internal class MockAwardKonepsHttp(
     /** 요청 URI 의 `inqryDiv` 전수 — 배선이 선언한 조회 축이 wire 에 닿았는가(응답 에코가 아니다). */
     val requestedInquiryDivisions = CopyOnWriteArrayList<String>()
 
-    val baseUrl: String get() = "http://127.0.0.1:${server.address.port}/mock"
+    val baseUrl: String get() = server.baseUrl
 
     fun requestCount(): Int = received.get()
 
-    init {
-        server.createContext("/mock") { exchange -> respond(exchange) }
-        server.executor = Executors.newCachedThreadPool()
-        server.start()
-    }
-
     override fun close() {
-        server.stop(0)
+        server.close()
     }
 
     private fun respond(exchange: HttpExchange) {
@@ -67,9 +57,9 @@ internal class MockAwardKonepsHttp(
         require(operation.startsWith(AWARD_LIST_OPERATION_PREFIX)) { "낙찰 목록 외의 오퍼레이션: $operation" }
         // 기간 조건 없이 목록을 걷는 요청은 창 전체를 받는다 — 그 요청이 나가면 mock 이 거부한다.
         require(query.contains("inqryBgnDt=") && query.contains("inqryEndDt=")) { "낙찰 목록은 기간창으로 걷는다" }
-        paramOf(query, "inqryDiv")?.let { requestedInquiryDivisions += it }
+        mockQueryParam(query, "inqryDiv")?.let { requestedInquiryDivisions += it }
         listCalls += operation
-        val page = paramOf(query, "pageNo")?.toIntOrNull() ?: 1
+        val page = mockQueryParam(query, "pageNo")?.toIntOrNull() ?: 1
         val all = (1..noticesPerSlot).map { index -> awardRow(operation, index) }
         val nonNormal = secondPageResultCode?.takeIf { page > 1 }
         val bytes =
@@ -128,16 +118,6 @@ internal class MockAwardKonepsHttp(
 
     private fun objectJson(fields: Map<String, String>): String =
         fields.entries.joinToString(",", "{", "}") { (key, value) -> "\"$key\":\"$value\"" }
-
-    private fun paramOf(
-        query: String,
-        name: String,
-    ): String? =
-        query
-            .split('&')
-            .firstOrNull { it.startsWith("$name=") }
-            ?.substringAfter('=')
-            ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
 }
 
 /**

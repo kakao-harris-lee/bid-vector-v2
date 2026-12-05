@@ -274,8 +274,7 @@ class KonepsOpeningResultSourceTest {
                     "plnprc" to "900000001",
                 ),
             )
-        val body = KonepsEnvelopeFixtures.success(rows, totalCount = 2, pageNo = 1, numOfRows = 100)
-        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+        servingSuccess(rows) { server ->
             val batch = newSource(server).fetchReservePrices(fetchEvidence())
 
             batch.items.size shouldBe 2

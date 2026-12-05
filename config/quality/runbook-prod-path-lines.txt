@@ -99,6 +99,14 @@
 | sudo test -e /etc/bidvector-v2/koneps.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/koneps.env
 | sudo test -e /etc/bidvector-v2/prod.env || sudo install -m 600 -o "$USER" docker/prod.env.template /etc/bidvector-v2/prod.env
 | sudo test -e /etc/bidvector-v2/relay.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/relay.env
+| ./tools/prod-requirement-collection.sh --calls-per-day 10 --calls-total 300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+| ExecStart=<저장소>/tools/prod-requirement-collection.sh --calls-per-day 300 --calls-total 9300 --deadline-window-days 30 --run-state-root /var/lib/bidvector-v2-run-state --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill # 2700 10001
+| stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill/$(TZ=Asia/Seoul date +%Y-%m) # 2770 10001
+| stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
+| --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
+| rm /var/lib/bidvector-v2/requirement-collection.halt
+| _v="$(grep -m1 '^BIDVECTOR_APP_JAVA_TOOL_OPTIONS=' /etc/bidvector-v2/prod.env | cut -d= -f2-)"
 | ./tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --relay-env-file /etc/bidvector-v2/relay.env --dry-run
 | ExecStart=<저장소>/tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups
 | sed -n 's/^watchedAt //p' /var/lib/bidvector-v2/run-watch.state | while read -r t; do echo "$(( ( $(date +%s) - t ) / 60 )) 분 전"; done

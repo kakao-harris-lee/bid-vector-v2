@@ -14,8 +14,11 @@ import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
+import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
+import bidvector.workflow.evaluation.NoticeByIdPort
+import bidvector.workflow.evaluation.OperatorProfilePort
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -53,6 +56,9 @@ private const val E2E_CANDIDATE_CAP = 200
  *    않고 읽힌 값만 보기 때문이다.
  *  ③ **계산 중 저장된 결과는 채택하지 않는다** — [SuggestionE2EProbes] 가 출하 조립의 `strategyRepository`
  *    빈을 감싸, 그 GET 의 N 번째 `load()` 직후 실 SQL 로 전략을 바꾼다(수정 라운드 1, cr H-1).
+ *
+ * ④ **면허 요건 표가 차도 사용자가 보는 본문이 같다**(M17/17I · vr r1 F-2) — 출하 배선이 기록 전용
+ *    이라는 사실을 같은 GET 의 본문으로 잰다.
  *
  * 덧붙여 GET 한 번의 읽기 문장 수(`6 + 2n + h`, cr M-2 · M15/15A 가 세션 조회 하나를 더했다)를 단언하고, 마감 임박 순서와 표시 상한이 마감
  * 임박 쪽을 남기는 것(cr M-3)을 잰다. 계산 예산(스캔 상한) 초과는 조용히 자르지 않고 409 이고, 상한까지
@@ -390,4 +396,45 @@ class SuggestionProductionE2ETest {
         response.headers.getFirst(TOTAL_COUNT_HEADER) shouldBe E2E_CANDIDATE_CAP.toString()
         println("[7c1b-cost] candidates=$E2E_CANDIDATE_CAP elapsedMillis=$elapsedMillis")
     }
+
+    /**
+     * **M17/17I — 출하 배선이 기록 전용이라는 사실을 거동으로 잰다**(vr r1 F-2 의 처방).
+     *
+     * 앞 판의 방어 둘은 간접이었다: 「빈 표 ↔ 찬 표」 등식은 **손 조립 단위 test** 였고 출하 배선
+     * 쪽은 `RecordOnly` 리터럴을 세는 **구조 단언**이었다. 그 둘 사이에 실 DB·실 조립·실 GET 이 있고,
+     * 거기서 거르기가 켜지면 **공고가 사용자 목록에서 사라진다**.
+     *
+     * 그래서 요건 표를 두 상태로 채우고 **같은 GET 의 본문**이 빈 표의 본문과 같은지 본다. 비공허
+     * 증인은 같은 DB·같은 정책의 **감싸지 않은 게이트**이고 그것은 두 상태에서 각각 `Ineligible`·
+     * `Eligible` 을 낸다 — 표는 읽히고 있다. 한쪽만 세우면 「찬 표가 영향이 없다」와 「찬 표가 읽히지
+     * 않는다」가 구별되지 않는다.
+     */
+    @Test
+    fun `요건 표가 어떻게 차 있어도 제안 본문이 빈 표일 때와 같다 — 출하 배선이 기록 전용이다`() {
+        confirmRequiredKeyword("포장", seenRevision = 0)
+        val notice = insertNotice("PAVE-1", "포장 1")
+        declareLicenses(HELD_LICENSE)
+
+        val baseline = suggestions().body.orEmpty()
+        baseline.single()["licenseVerdict"] shouldBe "UNCERTAIN"
+        baseline.single()["licenseUncertainReason"] shouldBe "REQUIREMENT_DATA_ABSENT"
+
+        assertFilledTableKeepsOutput(
+            baseline = baseline,
+            fill = { required -> storeRequirement(dataSource(), notice, required) },
+            unwrappedVerdict = { unwrappedVerdict(notice) },
+            observe = { suggestions().body.orEmpty() },
+        )
+    }
+
+    private fun declareLicenses(vararg names: String) = declareHeldLicenses(dataSource(), session.accountId, *names)
+
+    /** **감싸지 않은** 게이트의 판정 — 이 값이 기준선과 다를 때만 위 등식이 주장이 된다. */
+    private fun unwrappedVerdict(id: NoticeId): LicenseVerdict =
+        unwrappedGateVerdict(
+            dataSource(),
+            context.getBean(OperatorProfilePort::class.java),
+            session.accountId,
+            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" },
+        )
 }

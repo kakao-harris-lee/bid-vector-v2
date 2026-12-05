@@ -57,7 +57,19 @@ class CallBudgetLedger(
      */
     alreadySpent: CallSpend,
 ) {
-    private var day: LocalDate = startDay
+    /**
+     * **이 원장이 유효한 날** — 바뀌지 않는다(M17/17I 수정 라운드 3 · Codex r2 high).
+     *
+     * 앞 판은 `var` 였고 날이 바뀌면 오늘치를 0 으로 되돌렸다. 그 되돌림이 **승인 상한을 넘기는
+     * 길**이었다: 실행 상태 자리는 기간(달·주) 디렉터리이고 그 자리는 run 이 **시작할 때** 정해지므로,
+     * 기간 경계의 자정을 넘긴 run 이 쓴 다음 날 호출은 지난 기간의 원장에 남는다. 다음 run 은 새 기간
+     * 자리에서 같은 날을 0 에서 다시 세고, 하루 합계가 상한을 넘는다(실측: 일 상한 2 에 1+2 = 3 허가).
+     *
+     * 0 으로 되돌릴 근거가 애초에 없었다 — [alreadySpent] 는 **이 날의** 원장에서 왔고 다음 날에
+     * 대해서는 아무것도 말하지 않는다. 그래서 날이 바뀌면 [consume] 이 멈춘다(`Exhausted(DAILY)` —
+     * 이어 받는 것은 올바르게 seed 된 다음 run 의 원장이다).
+     */
+    private val day: LocalDate = startDay
 
     var spentToday: Int = alreadySpent.today
         private set
@@ -70,11 +82,14 @@ class CallBudgetLedger(
         calls: Int,
     ): BudgetOutcome {
         require(calls >= 0) { "호출 수는 음수일 수 없다: $calls" }
-        if (onDay != day) {
-            day = onDay
-            spentToday = 0
-        }
         return when {
+            // **이 원장의 날 밖이면 멈춘다** — 앞으로든 뒤로든(시계 되돌림·시간대 혼용도 0 재시작의
+            // 근거가 아니다). 같은 `DAILY` 로 내는 이유: 운영자의 다음 행동이 하루 상한과 같다
+            // (「다음 run 이 집는다」) — 코드를 늘리면 래퍼 넷의 판독 표가 함께 늘어난다.
+            onDay != day -> {
+                BudgetOutcome.Exhausted(BudgetLimit.DAILY)
+            }
+
             spentTotal + calls > budget.total -> {
                 BudgetOutcome.Exhausted(BudgetLimit.TOTAL)
             }

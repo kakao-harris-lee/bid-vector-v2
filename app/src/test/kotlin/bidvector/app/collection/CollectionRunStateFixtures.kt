@@ -1,6 +1,11 @@
 package bidvector.app.collection
 
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.BidVectorApplication
+import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.wiring.CollectionTerminationTestConfiguration
+import bidvector.app.wiring.FixedClockTestConfiguration
+import bidvector.app.wiring.RecordingCollectionTermination
 import bidvector.procurement.AttemptKind
 import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.CollectionAttempt
@@ -8,8 +13,19 @@ import bidvector.procurement.SourceEndpoint
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
+import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
+import org.springframework.boot.builder.SpringApplicationBuilder
+import org.springframework.boot.context.event.ApplicationPreparedEvent
+import org.springframework.context.ApplicationListener
+import org.springframework.context.ConfigurableApplicationContext
+import org.testcontainers.postgresql.PostgreSQLContainer
+import org.testcontainers.utility.DockerImageName
+import java.io.ByteArrayOutputStream
+import java.io.PrintStream
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.ResultSet
@@ -165,6 +181,49 @@ internal fun attachRootLogCapture(sink: ListAppender<ILoggingEvent>) {
     if (!root.isAttached(sink)) root.addAppender(sink)
 }
 
+/**
+ * 표준 출력·오류를 [run] 이 도는 동안 잡아 [into] 로 넘긴다(D-6G-73) — 서비스 키가 새는 가장 흔한
+ * 길은 정상 로그가 아니라 **실패 경로**이고, Boot 의 실패 보고는 로거가 아니라 이 채널로 나간다.
+ *
+ * **기동도 블록 안이다**(D-6G2c-19 (a)). 앞 판의 한 하네스는 `.run()` 을 `try` **밖**에 두어 기동이
+ * 던지면 `finally` 가 돌지 않았고, 그래서 잡은 출력이 **앞 실행의 것**으로 남아 실패 경로에 심은
+ * 누출 둘이 초록이었다. [into] 는 던지든 끝나든 **그 실행의** 출력을 받는다.
+ */
+internal fun <T> capturingStdio(
+    into: (String) -> Unit,
+    run: () -> T,
+): T {
+    val stdio = ByteArrayOutputStream()
+    val originalOut = System.out
+    val originalErr = System.err
+    System.setOut(PrintStream(stdio, true, StandardCharsets.UTF_8))
+    System.setErr(PrintStream(stdio, true, StandardCharsets.UTF_8))
+    return try {
+        run()
+    } finally {
+        System.setOut(originalOut)
+        System.setErr(originalErr)
+        into(stdio.toString(StandardCharsets.UTF_8))
+    }
+}
+
+/**
+ * **부재 단언의 대상** — 로거 **메시지**에 예외 cause 체인 전체와 그 실행의 표준 출력·오류를 더한다
+ * (D-6G-73). 서비스 키가 새는 가장 흔한 길은 정상 로그가 아니라 **실패 경로의 스택 트레이스**이고,
+ * 전송 예외의 메시지에는 요청 URI 가 실린다(그 질의에 인코딩된 키가 있다).
+ *
+ * **자리가 하나인 사유는 규율의 통일이다**(M17/17I 라운드 5). 갈래 셋이 같은 꼴을 각자 갖고 있었고
+ * 그 가운데 하나는 메시지만 보고 있었다 — 사본이 셋이면 다음 갈래가 어느 축을 보는지는 저자 몫이
+ * 되고, 한 자리면 갈릴 수 없다(중복 래칫이 그 사본 둘을 셌다).
+ */
+internal fun capturedEverythingOf(
+    logs: ListAppender<ILoggingEvent>,
+    stdio: String,
+): String =
+    logs.list.joinToString("\n") { event ->
+        event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
+    } + "\n" + stdio
+
 /** 한 줄짜리 조회 — E2E 가 적재 결과를 실 DB 에서 센다. */
 internal fun <T> queryOne(
     dataSource: DataSource,
@@ -179,3 +238,60 @@ internal fun <T> queryOne(
             }
         }
     }
+
+/**
+ * E2E 의 **격리 DB 한 벌**(M17/17I 수정 라운드 3) — 컨테이너를 띄우고 그 자리를 가리키는
+ * `DataSource` 를 준다. 앞 판은 같은 열한 줄을 하네스마다 복사해 두었다(중복 래칫이 그것을 세웠다).
+ *
+ * 이미지 핀·계정 이름을 한 자리에 두는 것이 덤이 아니다: 갈래마다 다른 값을 쓰면 「운영과 같은 판」이
+ * 갈래마다 다른 뜻이 된다. **DB 이름만** 갈래가 정한다(한 JVM 에 여러 컨테이너가 함께 산다).
+ */
+internal fun e2ePostgres(databaseName: String): PostgreSQLContainer =
+    PostgreSQLContainer(DockerImageName.parse(E2E_POSTGRES_IMAGE))
+        .withDatabaseName(databaseName)
+        .withUsername(E2E_POSTGRES_USER)
+        .withPassword(E2E_POSTGRES_PASSWORD)
+        .also { it.start() }
+
+/** 그 컨테이너를 가리키는 `DataSource` — 심기와 세기가 러너와 **같은 DB** 를 본다. */
+internal fun e2eDataSource(container: PostgreSQLContainer): DataSource =
+    PGSimpleDataSource().apply {
+        setUrl(container.jdbcUrl)
+        user = container.username
+        password = container.password
+    }
+
+/**
+ * 일회 러너 하나를 **출하 조립으로** 띄우고 그 run 의 종료 코드를 돌려준다(M17/17I 수정 라운드 3 —
+ * 하네스마다 복사돼 있던 스물한 줄).
+ *
+ * `finally` 에서 닫는다: 기동이 던지는 판(상한 구성 오류·배선 거부)이 E2E 의 단언 대상이고, 그때
+ * 컨텍스트를 닫지 않으면 실패한 기동마다 풀과 스레드가 test JVM 에 남는다.
+ */
+internal fun bootCollectionOnce(
+    logs: ListAppender<ILoggingEvent>,
+    properties: Map<String, String>,
+): List<Int> {
+    var context: ConfigurableApplicationContext? = null
+    try {
+        context =
+            SpringApplicationBuilder(
+                BidVectorApplication::class.java,
+                CollectionTerminationTestConfiguration::class.java,
+                FixedClockTestConfiguration::class.java,
+            ).properties(PRODUCTION_DISPATCH_PROPERTIES + properties)
+                .listeners(ApplicationListener<ApplicationPreparedEvent> { attachRootLogCapture(logs) })
+                .run()
+        return context.getBean(RecordingCollectionTermination::class.java).exitCodes.toList()
+    } finally {
+        context?.close()
+    }
+}
+
+/** 운영과 같은 판으로 핀한다 — 갈래마다 다른 이미지를 쓰면 「같은 DB 판에서 돌았다」가 거짓이 된다. */
+private const val E2E_POSTGRES_IMAGE = "postgres:16.4"
+
+private const val E2E_POSTGRES_USER = "bidvector_admin"
+
+/** fixture 자격이다 — 운영 어디에도 없다(컨테이너는 test JVM 과 함께 죽는다). */
+private const val E2E_POSTGRES_PASSWORD = "bidvector_test_only"

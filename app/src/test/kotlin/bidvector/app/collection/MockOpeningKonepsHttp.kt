@@ -1,13 +1,9 @@
 package bidvector.app.collection
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -53,7 +49,7 @@ internal class MockOpeningKonepsHttp(
 ) : AutoCloseable {
     private val secondPageFailurePending = AtomicBoolean(failOpeningCompleteSecondPageOnce)
     private val throttled = CopyOnWriteArrayList<String>()
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val server = MockLoopbackJsonServer { exchange -> respond(exchange) }
 
     val listCalls = CopyOnWriteArrayList<String>()
     val noticeListCalls = CopyOnWriteArrayList<String>()
@@ -79,7 +75,7 @@ internal class MockOpeningKonepsHttp(
     private val bidders: List<SyntheticBidder> =
         paging.biddersPerNotice?.let { count -> (1..count).map(::crowdedBidder) } ?: BIDDERS
 
-    val baseUrl: String get() = "http://127.0.0.1:${server.address.port}/mock"
+    val baseUrl: String get() = server.baseUrl
 
     fun detailCallCount(): Int =
         reservePriceNotices.size + openingCompleteNotices.size + baseAmountNotices.size + formulaANotices.size
@@ -91,9 +87,6 @@ internal class MockOpeningKonepsHttp(
         require(
             !(paging.respectsRequestedRows && (openingCompletePageSize > 0 || failOpeningCompleteSecondPageOnce)),
         ) { "요청 존중 판은 고정 쪽 크기·2쪽 실패 판과 함께 쓸 수 없다" }
-        server.createContext("/mock") { exchange -> respond(exchange) }
-        server.executor = Executors.newCachedThreadPool()
-        server.start()
     }
 
     /**
@@ -101,7 +94,7 @@ internal class MockOpeningKonepsHttp(
      * 실패로 적고 끝나, 「경로 이름이 바뀌었다」가 호출 계수 차이로만 보인다.
      */
     override fun close() {
-        server.stop(0)
+        server.close()
         require(unroutedCalls.isEmpty()) {
             "라우팅 표에 없는 오퍼레이션이 불렸다 — 기본 경로가 바뀌었는데 표가 따라오지 않았다: $unroutedCalls"
         }
@@ -119,11 +112,11 @@ internal class MockOpeningKonepsHttp(
         received.incrementAndGet()
         val query = exchange.requestURI.rawQuery.orEmpty()
         val operation = exchange.requestURI.path.substringAfterLast('/')
-        val requested = paramOf(query, "numOfRows")?.toIntOrNull()
+        val requested = mockQueryParam(query, "numOfRows")?.toIntOrNull()
         // 429·5xx 로 끊는 요청도 센다 — 「배선이 준 값」은 응답이 무엇이든 그 요청에 실려 나갔다.
         requestedRows += RequestedRows(operation, requested)
         val route = mockKonepsRouteOf(operation)
-        val page = paramOf(query, "pageNo")?.toIntOrNull() ?: 1
+        val page = mockQueryParam(query, "pageNo")?.toIntOrNull() ?: 1
         when (val refusal = refusalFor(operation, route, page)) {
             null -> writeItems(exchange, operation, requireNotNull(route), query, requested, page)
             else -> refuse(exchange, refusal)
@@ -174,7 +167,7 @@ internal class MockOpeningKonepsHttp(
         requested: Int?,
         page: Int,
     ) {
-        val noticeNumber = paramOf(query, "bidNtceNo")
+        val noticeNumber = mockQueryParam(query, "bidNtceNo")
         val all = itemsFor(operation, route, query, noticeNumber)
         val pageSize = pageSizeFor(route, requested)
         val bytes =
@@ -401,16 +394,6 @@ internal class MockOpeningKonepsHttp(
             "ntceNticeDt" to "2026-06-03 09:39:16",
             "bidPrceCalclAOpenDt" to "2026-06-11 09:00:00",
         )
-
-    private fun paramOf(
-        query: String,
-        name: String,
-    ): String? =
-        query
-            .split('&')
-            .firstOrNull { it.startsWith("$name=") }
-            ?.substringAfter('=')
-            ?.let { URLDecoder.decode(it, StandardCharsets.UTF_8) }
 
     private fun isPagedOpeningComplete(route: MockKonepsRoute): Boolean =
         openingCompletePageSize > 0 && route.axis == MockKonepsAxis.OPENING_COMPLETE
