@@ -55,20 +55,59 @@ KEY_BASE_URL=BIDVECTOR_NOTIFICATION_TELEGRAM_BASE_URL
 
 _die() { echo "prod-alert-telegram: $1" >&2; exit "${2:-1}"; }
 
-[ "$#" -ge 1 ] || _die "사용법: $0 <unit 이름> [--env-file <경로>]" 2
-UNIT="$1"; shift
+[ "$#" -ge 1 ] || _die "사용법: $0 <unit 이름> [--env-file <경로>] | $0 --missed-run|--recovered <갈래> --last-success <ISO|unknown> --gap-days <N|unknown> [--env-file <경로>]" 2
+
+# ── 유형 — 첫 인자가 가른다 ───────────────────────────────────────────────────
+# **M17/17K 가 유형 둘을 더했다**(미실행 · 회복). 가름이 첫 인자인 것은 systemd 템플릿이 unit 이름을
+# **위치 인자**로 주기 때문이다(`ExecStart=… %i`) — 그 경로는 글자 하나 바뀌지 않는다.
+#
+# **문면 인자가 없다.** 세 유형의 본문은 **이 파일 안의 고정 틀**이고 호출자는 칸을 넓힐 수 없다 —
+# 「보내는 것은 갈래 이름 · 마지막 실행 시각 · 뒤처짐 일수뿐」(runbook §9.5)을 필터가 아니라 **구조**로
+# 지는 자리다. 문면을 인자로 받으면 그 규칙은 호출자마다 다시 지켜야 하는 약속이 된다.
+KIND=unit-failure
+UNIT="" BRANCH="" LAST_SUCCESS="" GAP_DAYS=""
+case "${1:-}" in
+  --missed-run | --recovered)
+    case "$1" in
+      --missed-run) KIND=missed-run ;;
+      *) KIND=recovered ;;
+    esac
+    shift
+    [ "$#" -ge 1 ] || _die "${KIND}: 갈래 이름이 없다" 2
+    BRANCH="$1"; shift ;;
+  *) UNIT="$1"; shift ;;
+esac
+
 ENVF="$DEFAULT_ENV_FILE"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --env-file) [ "$#" -ge 2 ] || _die "--env-file 값이 없다" 2; ENVF="$2"; shift 2 ;;
+    --last-success) [ "$#" -ge 2 ] || _die "--last-success 값이 없다" 2; LAST_SUCCESS="$2"; shift 2 ;;
+    --gap-days) [ "$#" -ge 2 ] || _die "--gap-days 값이 없다" 2; GAP_DAYS="$2"; shift 2 ;;
     *) _die "알 수 없는 인자: $1" 2 ;;
   esac
 done
 
-# unit 이름 모양 — systemd 의 `%n`·`%i` 가 주는 꼴이다. 뒤에서 이 값은 메시지 문면과 `journalctl`
-# 안내 줄에 들어가므로, 모양을 먼저 막는다(아래 `_safe` 가 둘째 겹이다).
-[[ "$UNIT" =~ ^[A-Za-z0-9][A-Za-z0-9@:._-]{0,127}\.(service|timer|socket|path|mount|target)$ ]] \
-  || _die "unit 이름 모양이 아니다 — [A-Za-z0-9@:._-] 128자 이하 · .service·.timer 따위로 끝난다" 2
+if [ "$KIND" = unit-failure ]; then
+  [ -z "$LAST_SUCCESS" ] && [ -z "$GAP_DAYS" ] \
+    || _die "--last-success·--gap-days 는 --missed-run·--recovered 유형의 칸이다" 2
+  # unit 이름 모양 — systemd 의 `%n`·`%i` 가 주는 꼴이다. 뒤에서 이 값은 메시지 문면과 `journalctl`
+  # 안내 줄에 들어가므로, 모양을 먼저 막는다(아래 `_safe` 가 둘째 겹이다).
+  [[ "$UNIT" =~ ^[A-Za-z0-9][A-Za-z0-9@:._-]{0,127}\.(service|timer|socket|path|mount|target)$ ]] \
+    || _die "unit 이름 모양이 아니다 — [A-Za-z0-9@:._-] 128자 이하 · .service·.timer 따위로 끝난다" 2
+else
+  # 갈래 이름은 **접미가 없다**(`bidvector-collection`) — 감시가 `<이름>.timer`·`<이름>.service` 둘을
+  # 그 이름에서 만든다. 세 칸 모두 꼴을 먼저 막고(fail-closed) `_safe` 가 둘째 겹이다.
+  [[ "$BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9@:._-]{0,127}$ ]] \
+    || _die "갈래 이름 모양이 아니다 — [A-Za-z0-9@:._-] 128자 이하" 2
+  # `unknown` 은 **뜻 있는 값**이다(「마지막 실행을 모른다」) — 빈 값으로 보내면 받는 사람이 그
+  # 칸을 「없는 사실」이 아니라 「0」으로 읽는다. 그래서 축어로 요구한다.
+  [ "$LAST_SUCCESS" = unknown ] \
+    || [[ "$LAST_SUCCESS" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[+-][0-9]{4}$ ]] \
+    || _die "--last-success 는 ISO8601(YYYY-MM-DDThh:mm:ss±hhmm) 또는 'unknown' 이다" 2
+  [[ "$GAP_DAYS" =~ ^(unknown|[0-9]{1,4})$ ]] \
+    || _die "--gap-days 는 0~9999 또는 'unknown' 이다" 2
+fi
 
 # env 파일에서 한 키의 값을 읽는다. **파일을 실행하지 않는다** — `KEY=VALUE` 줄만 본다(마지막이
 # 이긴다). 값을 찍지 않는다. 파일을 읽지 못하면 빈 값으로 돌아가고 호출자가 환경을 본다.
@@ -152,34 +191,53 @@ fi
 
 command -v curl >/dev/null 2>&1 || _die "curl 이 필요하다" 2
 
-# 실패한 unit 의 종료 상태. 읽지 못하면 `unknown` 이다 — 경보가 멈추지 않는다(상태를 모르는 것보다
-# 「실패했다」를 늦게 아는 쪽이 나쁘다).
-RESULT=unknown
-EXIT_STATUS=unknown
-if command -v systemctl >/dev/null 2>&1; then
-  while IFS= read -r line; do
-    case "$line" in
-      Result=?*) RESULT="${line#*=}" ;;
-      ExecMainStatus=?*) EXIT_STATUS="${line#*=}" ;;
-    esac
-  done < <(systemctl show -p Result -p ExecMainStatus -- "$UNIT" 2>/dev/null || true)
+UNIT_SAFE=""
+if [ "$KIND" = unit-failure ]; then
+  # 실패한 unit 의 종료 상태. 읽지 못하면 `unknown` 이다 — 경보가 멈추지 않는다(상태를 모르는 것보다
+  # 「실패했다」를 늦게 아는 쪽이 나쁘다).
+  RESULT=unknown
+  EXIT_STATUS=unknown
+  if command -v systemctl >/dev/null 2>&1; then
+    while IFS= read -r line; do
+      case "$line" in
+        Result=?*) RESULT="${line#*=}" ;;
+        ExecMainStatus=?*) EXIT_STATUS="${line#*=}" ;;
+      esac
+    done < <(systemctl show -p Result -p ExecMainStatus -- "$UNIT" 2>/dev/null || true)
+  fi
+
+  UNIT_SAFE="$(_safe "$UNIT")"
+  HOST_SAFE="$(_safe "$(uname -n 2>/dev/null || echo unknown)")"
+  RESULT_SAFE="$(_safe "$RESULT")"
+  EXIT_SAFE="$(_safe "$EXIT_STATUS")"
+  WHEN_SAFE="$(_safe "$(TZ=Asia/Seoul date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo unknown)")"
+
+  # 고정 모양의 한 줄짜리 본문. `\n` 은 curl 설정의 인용 값이 푸는 줄바꿈이고, 동적 칸은 전부 `_safe`
+  # 를 지났으므로 인용을 깨는 글자가 없다.
+  TEXT="bidvector 운영 경보 — unit 실패"
+  TEXT="${TEXT}\nunit: ${UNIT_SAFE}"
+  TEXT="${TEXT}\nhost: ${HOST_SAFE}"
+  TEXT="${TEXT}\nresult: ${RESULT_SAFE} / exit ${EXIT_SAFE}"
+  TEXT="${TEXT}\n시각: ${WHEN_SAFE} (KST)"
+  TEXT="${TEXT}\n확인: journalctl -u ${UNIT_SAFE} -n 50"
+  TEXT="${TEXT}\n(본문은 journal 에만 있다 — 이 메시지는 로그 줄을 싣지 않는다)"
+else
+  # **M17/17K — 미실행·회복의 본문은 칸이 셋이다**(runbook §9.5·§9.6): 갈래 이름 · 마지막 실행 ·
+  # 뒤처짐 일수. host 이름 · `Result`/`ExecMainStatus` · `journalctl` 안내는 **이 유형에 없다** —
+  # 미실행은 「무엇이 깨졌는가」가 아니라 「무엇이 돌지 않았는가」이고, 진단은 journal 이 진다.
+  # 그 열거가 필터가 아니라 **이 틀 자체**인 것이 구조다(문면 인자가 없다).
+  BRANCH_SAFE="$(_safe "$BRANCH")"
+  LAST_SAFE="$(_safe "$LAST_SUCCESS")"
+  GAP_SAFE="$(_safe "$GAP_DAYS")"
+  if [ "$KIND" = missed-run ]; then
+    TEXT="bidvector 운영 경보 — 주기 갈래 미실행"
+  else
+    TEXT="bidvector 운영 경보 — 주기 갈래 회복"
+  fi
+  TEXT="${TEXT}\n갈래: ${BRANCH_SAFE}"
+  TEXT="${TEXT}\n마지막 실행: ${LAST_SAFE}"
+  TEXT="${TEXT}\n뒤처짐 일수: ${GAP_SAFE}"
 fi
-
-UNIT_SAFE="$(_safe "$UNIT")"
-HOST_SAFE="$(_safe "$(uname -n 2>/dev/null || echo unknown)")"
-RESULT_SAFE="$(_safe "$RESULT")"
-EXIT_SAFE="$(_safe "$EXIT_STATUS")"
-WHEN_SAFE="$(_safe "$(TZ=Asia/Seoul date '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo unknown)")"
-
-# 고정 모양의 한 줄짜리 본문. `\n` 은 curl 설정의 인용 값이 푸는 줄바꿈이고, 동적 칸은 전부 `_safe`
-# 를 지났으므로 인용을 깨는 글자가 없다.
-TEXT="bidvector 운영 경보 — unit 실패"
-TEXT="${TEXT}\nunit: ${UNIT_SAFE}"
-TEXT="${TEXT}\nhost: ${HOST_SAFE}"
-TEXT="${TEXT}\nresult: ${RESULT_SAFE} / exit ${EXIT_SAFE}"
-TEXT="${TEXT}\n시각: ${WHEN_SAFE} (KST)"
-TEXT="${TEXT}\n확인: journalctl -u ${UNIT_SAFE} -n 50"
-TEXT="${TEXT}\n(본문은 journal 에만 있다 — 이 메시지는 로그 줄을 싣지 않는다)"
 
 CONFIG="url = \"${BASE_URL}/bot${CREDENTIAL}/sendMessage\"
 data-urlencode = \"chat_id=${CHAT_ID}\"
@@ -211,4 +269,8 @@ case "$HTTP_SAFE" in
   2??) ;;
   *) _die "보내지 못했다 — HTTP ${HTTP_SAFE}(응답 본문은 적지 않는다 · 401·403 이면 runbook §13.2 의 두 값을 본다)" 1 ;;
 esac
-echo "prod-alert-telegram: ${UNIT_SAFE} 실패 경보를 보냈다(HTTP ${HTTP_SAFE})"
+case "$KIND" in
+  unit-failure) echo "prod-alert-telegram: ${UNIT_SAFE} 실패 경보를 보냈다(HTTP ${HTTP_SAFE})" ;;
+  missed-run) echo "prod-alert-telegram: ${BRANCH_SAFE} 미실행 경보를 보냈다(HTTP ${HTTP_SAFE})" ;;
+  *) echo "prod-alert-telegram: ${BRANCH_SAFE} 회복 경보를 보냈다(HTTP ${HTTP_SAFE})" ;;
+esac

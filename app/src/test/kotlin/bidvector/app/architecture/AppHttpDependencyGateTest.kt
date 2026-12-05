@@ -470,4 +470,4 @@ class AppHttpDependencyGateTest {
  * 그 뒤로도 **옮기지 않고 다시 센다**. 17C 의 수는 계약 파일의 세 목록을 기계로 읽어 센 것이고
  * (목록 안 중복 0 · 목록 사이 교차 중복 0 · 합 == 합집합), 아래 상수는 그 계수를 적은 것이다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 102
+private const val EXPECTED_EXEMPT_COUNT = 104

@@ -61,7 +61,7 @@ _ok()  { PASS=$((PASS + 1)); echo "  ok   — $1"; }
 _bad() { FAIL=$((FAIL + 1)); echo "  BAD  — $1" >&2; }
 
 # 검사 수의 하한이자 상한 — 「전수」가 조용히 줄어드는 것을 막는다(공허한 전수 금지).
-EXPECTED_CHECKS=87
+EXPECTED_CHECKS=104
 
 T="$(mktemp -d)" || _die "임시 디렉터리를 만들지 못했다" 2
 SERVER_PID=""
@@ -233,7 +233,8 @@ ALLOWED_PREFIX_ASSIGNS = {"IFS", "TZ"}
 # 「이 명령은 플래그를 쓰지 않는다」는 실측이다). 이 파일이 정의하는 함수 여섯은 여기 없다 —
 # 그 본문은 같은 술어가 전수로 보고, 인자는 메시지 문자열이라 `-` 로 시작하는 것도 있다.
 ARG_ALLOWED_FLAGS = {
-    "[": {"-n", "-r", "-eq", "-ge", "-gt"},
+    # `-z` 는 `-n` 과 같은 자리다(문자열 길이 — 산술 평가가 없다). M17/17K 가 유형 둘을 더하며 들었다.
+    "[": {"-n", "-z", "-r", "-eq", "-ge", "-gt"},
     "command": {"-v"},
     "curl": {"--config"},
     "date": set(),
@@ -1086,6 +1087,89 @@ if [ "$rc" -eq 2 ] && command grep -q '판정 불가' "$T/out-badver.txt"; then
 else
   _bad "shfmt 판 어긋남이 판정 불가(2)로 서지 않았다(종료 ${rc})"
 fi
+
+# ── ⑭ M17/17K — 미실행·회복 유형의 **고정 틀** ────────────────────────────────
+# 이 유형이 보내는 것은 **갈래 이름 · 마지막 실행 · 뒤처짐 일수뿐**이다(runbook §9.5·§9.6).
+# 재는 법이 ② 와 다르다 — ② 는 「그 칸이 있다」를 보지만 여기는 **본문 전문 등식**이다. 「있다」로
+# 재면 host 이름·`journalctl` 안내·journal 한 줄을 **더해도** 초록이고, 이 유형의 규칙은 바로
+# 「무엇이 **없다**」이기 때문이다. 틀이 이 파일 안에 있고 **문면 인자가 없으므로** 전문을 적을 수 있다.
+RW_BRANCH=bidvector-collection
+RW_LAST=2026-12-01T07:12:03+0900
+RW_GAP=3
+_missed_want() { # <머리말> <갈래> <마지막 실행> <공백> — 받을 본문의 전문
+  printf 'bidvector 운영 경보 — %s\n갈래: %s\n마지막 실행: %s\n뒤처짐 일수: %s' "$1" "$2" "$3" "$4"
+}
+_start_server ok
+_write_env "$T/relay-missed.env" yes yes
+rc=0; _run_alert "$T/out-missed.txt" --missed-run "$RW_BRANCH" \
+  --last-success "$RW_LAST" --gap-days "$RW_GAP" --env-file "$T/relay-missed.env" || rc=$?
+[ "$rc" -eq 0 ] && _ok "미실행 유형 — 2xx 는 종료 코드 0" || _bad "미실행 유형이 2xx 인데 종료 코드가 ${rc} 다"
+[ "$(_call_count)" -eq 1 ] && _ok "미실행 유형 — 요청은 한 번이다" || _bad "미실행 유형의 요청 수가 1 이 아니다: $(_call_count)"
+text="$(_call_field text)"
+if [ "$text" = "$(_missed_want '주기 갈래 미실행' "$RW_BRANCH" "$RW_LAST" "$RW_GAP")" ]; then
+  _ok "미실행 본문이 **전문 등식**으로 고정 틀과 같다(머리말 + 칸 셋 — 한 글자도 더 없다)"
+else
+  _bad "미실행 본문이 고정 틀과 다르다 — 칸을 더하거나 문면을 바꿨으면 이 등식도 함께 고친다(그 리뷰가 「무엇이 새로 나가는가」를 본다)"
+fi
+# **음성 대조 셋** — ② 가 요구하는 칸들이 이 유형에는 **없다**. 전문 등식이 이미 그것을 함의하지만,
+# 어긋날 때 **무엇이 새로 들어왔는지**를 이름으로 말하는 쪽이 고치기 쉽다.
+case "$text" in *"$(uname -n 2>/dev/null || echo unknown)"*) _bad "미실행 본문에 host 이름이 실렸다 — 미실행은 「무엇이 돌지 않았는가」이고 진단은 journal 이 진다" ;; *) _ok "미실행 본문에 host 이름이 없다" ;; esac
+case "$text" in *'journalctl'* | *'result: '* | *'exit '*) _bad "미실행 본문에 진단 어휘(journalctl·result·exit)가 실렸다" ;; *) _ok "미실행 본문에 진단 어휘가 없다(journalctl·result·exit)" ;; esac
+case "$text" in *"$FAKE_CREDENTIAL"*) _bad "미실행 본문에 자격이 실렸다" ;; *) _ok "미실행 본문에 자격이 없다" ;; esac
+if command grep -qF -- "$FAKE_CREDENTIAL" "$T/out-missed.txt"; then
+  _bad "미실행 갈래의 stdout·stderr 에 자격이 있다"
+else
+  _ok "미실행 갈래의 출력에 자격이 없다(③ 의 훑개와 같은 술어 · 양성 대조는 그 자리에서 섰다)"
+fi
+# **회복은 머리말만 다르고 칸은 같다** — 받는 사람이 경보와 회복을 가르는 축이 그 한 줄이다.
+_forget_calls
+rc=0; _run_alert "$T/out-recovered.txt" --recovered "$RW_BRANCH" \
+  --last-success "$RW_LAST" --gap-days 0 --env-file "$T/relay-missed.env" || rc=$?
+text="$(_call_field text)"
+if [ "$rc" -eq 0 ] && [ "$text" = "$(_missed_want '주기 갈래 회복' "$RW_BRANCH" "$RW_LAST" 0)" ]; then
+  _ok "회복 본문도 전문 등식으로 고정 틀과 같다(머리말만 다르다 — 칸 셋은 같은 자리다)"
+else
+  _bad "회복 본문이 고정 틀과 다르다(종료 ${rc})"
+fi
+# `unknown` 은 **뜻 있는 값**이다 — 빈 값으로 보내면 받는 사람이 그 칸을 「0」으로 읽는다.
+_forget_calls
+rc=0; _run_alert "$T/out-unknown.txt" --missed-run "$RW_BRANCH" \
+  --last-success unknown --gap-days unknown --env-file "$T/relay-missed.env" || rc=$?
+text="$(_call_field text)"
+if [ "$rc" -eq 0 ] && [ "$text" = "$(_missed_want '주기 갈래 미실행' "$RW_BRANCH" unknown unknown)" ]; then
+  _ok "모르는 칸은 축어 unknown 으로 실린다(빈 값으로 가면 「0 일 전」으로 읽힌다)"
+else
+  _bad "unknown 칸이 그대로 실리지 않았다(종료 ${rc})"
+fi
+# ── 꼴 거절 — **네트워크 호출 0** 과 함께 본다(거절이 발송 앞에서 끝난다) ──────
+_alert_reject() { # <이름> <인자…>
+  local name="$1"; shift
+  local rc2=0
+  _forget_calls
+  _run_alert "$T/out-reject.txt" "$@" --env-file "$T/relay-missed.env" || rc2=$?
+  if [ "$rc2" -eq 2 ] && [ "$(_call_count)" -eq 0 ]; then
+    _ok "${name} — 꼴 거절(2)이고 네트워크 호출 0 이다"
+  else
+    _bad "${name} — 종료 ${rc2}(2 이어야) · 호출 $(_call_count)(0 이어야)"
+  fi
+}
+_alert_reject "갈래 이름에 공백" --missed-run 'bad name' --last-success unknown --gap-days 0
+_alert_reject "마지막 실행이 ISO8601 도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success 2026-12-01 --gap-days 0
+_alert_reject "뒤처짐 일수가 수도 unknown 도 아니다" --missed-run "$RW_BRANCH" --last-success unknown --gap-days three
+_alert_reject "뒤처짐 일수가 음수" --missed-run "$RW_BRANCH" --last-success unknown --gap-days -1
+# **꼴 검사가 실제로 타는 fixture**(cr r1 L-6). `--missed-run --last-success …` 은 갈래 자리에
+# `--last-success` 가 들어가고 그 뒤 `unknown` 이 루프에서 「알 수 없는 인자」로 죽는다 — 즉 앞 판은
+# `-` 로 시작하는 갈래 이름의 **꼴 검사를 한 번도 돌리지 않았다**. 두 경로를 따로 세운다.
+_alert_reject "갈래 자리에 플래그 꼴 이름이 들어왔다" --missed-run -weird --last-success unknown --gap-days 0
+if command grep -q '갈래 이름 모양이 아니다' "$T/out-reject.txt"; then
+  _ok "그 거절이 **꼴 검사**에서 났다(알 수 없는 인자 경로가 아니다 — 이 단언이 공허하지 않다)"
+else
+  _bad "거절 사유가 꼴 검사가 아니다 — 플래그 꼴 갈래 이름의 검사가 여전히 한 번도 돌지 않는다"
+fi
+_alert_reject "값 자리가 밀려 알 수 없는 인자가 남는다" --missed-run --last-success unknown --gap-days 0
+_alert_reject "유형을 섞었다(unit 실패 + 새 칸)" "$UNIT" --gap-days 0
+_stop_server
+unset RW_BRANCH RW_LAST RW_GAP
 
 # ── 합계 ──────────────────────────────────────────────────────────────────────
 total=$((PASS + FAIL))
