@@ -3,6 +3,7 @@ package bidvector.app.wiring
 import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.procurement.AttemptKind
 import bidvector.procurement.BudgetOutcome
+import bidvector.procurement.CallBudgetLedger
 import bidvector.procurement.SourceEndpoint
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.throwables.shouldThrow
@@ -10,6 +11,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
+import java.nio.file.Path
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -69,37 +72,15 @@ class RequirementAccountingPeriodTest {
         val bootSameDay = ledgerMoment(newYearsDay, LocalTime.of(0, 5, 0))
 
         // ① 앞 판의 셈 — 12 월 자리에는 **그 달의** 줄만 있다(12-31 저녁의 호출 한 벌).
-        val decemberWriter = RunStateDirectory(december)
-        repeat(PERIOD_DAILY_CAP) {
-            decemberWriter.attempts.append(
-                succeededAttemptAt(
-                    ledgerMoment(LocalDate.of(2026, 12, 31), LocalTime.of(20, 0)),
-                    SourceEndpoint.LICENSE_LIMIT_DETAIL,
-                    AttemptKind.HTTP,
-                ),
-            )
-        }
-        decemberWriter.close()
+        fillWithDecemberEveningCalls(december)
 
-        val acrossBoundary = RunStateDirectory(december)
-        val wouldHaveBeenSeeded =
-            try {
-                seededBudget(acrossBoundary, PERIOD_DAILY_CAP, PERIOD_TOTAL_CAP, Clock { bootAcrossBoundary })
-            } finally {
-                acrossBoundary.close()
-            }
+        val wouldHaveBeenSeeded = budgetSeededAt(december, bootAcrossBoundary)
         // 12 월 원장에 1-1 줄이 없으므로 오늘치가 0 이다 — 하루 상한이 통째로 열린다.
         wouldHaveBeenSeeded.spentToday shouldBe 0
         repeat(PERIOD_DAILY_CAP) { wouldHaveBeenSeeded.consume(newYearsDay, 1) shouldBe BudgetOutcome.Allowed }
 
         // 같은 날 다음 run 은 **새 달** 자리에서 또 0 을 읽는다(두 자리가 서로를 보지 않는다).
-        val newMonth = RunStateDirectory(january)
-        val secondRun =
-            try {
-                seededBudget(newMonth, PERIOD_DAILY_CAP, PERIOD_TOTAL_CAP, Clock { bootSameDay })
-            } finally {
-                newMonth.close()
-            }
+        val secondRun = budgetSeededAt(january, bootSameDay)
         secondRun.spentToday shouldBe 0
         // 두 원장이 같은 날 허가한 합계 — 승인 상한의 **두 배**다. 그 수가 이 결함의 크기다.
         val allowedInSecondRun =
@@ -114,6 +95,34 @@ class RequirementAccountingPeriodTest {
             requireMountedPeriodHoldsBootDay("2026-12", Clock { bootAcrossBoundary })
         }
         requireMountedPeriodHoldsBootDay("2027-01", Clock { bootSameDay })
+    }
+
+    /** 12-31 저녁의 성공 호출 한 벌 — **그 달의 줄만** 있는 원장을 만든다. */
+    private fun fillWithDecemberEveningCalls(directory: Path) {
+        val writer = RunStateDirectory(directory)
+        repeat(PERIOD_DAILY_CAP) {
+            writer.attempts.append(
+                succeededAttemptAt(
+                    ledgerMoment(LocalDate.of(2026, 12, 31), LocalTime.of(20, 0)),
+                    SourceEndpoint.LICENSE_LIMIT_DETAIL,
+                    AttemptKind.HTTP,
+                ),
+            )
+        }
+        writer.close()
+    }
+
+    /** 그 자리의 원장을 **그 시각에** seed 한 결과. 자리는 읽고 바로 놓는다(run 둘이 겹치지 않는다). */
+    private fun budgetSeededAt(
+        directory: Path,
+        boot: Instant,
+    ): CallBudgetLedger {
+        val state = RunStateDirectory(directory)
+        return try {
+            seededBudget(state, PERIOD_DAILY_CAP, PERIOD_TOTAL_CAP, Clock { boot })
+        } finally {
+            state.close()
+        }
     }
 }
 
