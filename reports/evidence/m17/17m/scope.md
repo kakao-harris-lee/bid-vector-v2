@@ -1,0 +1,207 @@
+# M17 / 17M — host 밖 맥박 수신 (공개 신선도 투영 · 저장소 예약 감시)
+
+```yaml
+milestone: M17
+slice: 17m-offhost-pulse
+base_sha: 6eab7775024c3dda6d753a2b14d47f7d58c148d3   # main, PR #241(17K) 머지 커밋
+head_sha: <리뷰 요청 시점에 기입>
+in_scope:
+  - app/src/main/kotlin/        # 공개 controller · 공개 DTO · 투영 함수 · 공개 뿌리 상수 · 배선
+  - app/src/test/kotlin/        # 공개 왕복 · 칸 집합 등식 · 경로 변형 음성 대조 · 허용 목록 셋 · 200 집합 · 오류 본문
+  - openapi/bidvector-operator-api.yaml   # 공개 operation 하나(`security: []`)
+  - config/quality/gate-tests.properties        # 새 test 클래스 등재(사전순 자리)
+  - config/quality/architecture-policy.properties  # 새 controller·DTO·배선의 tier · 면제 계수
+  - deploy/nginx/zz-bidvector_kr.conf.template  # 새 zone 하나 + `location =` 하나
+  - tools/prod-nginx-check.sh   # 새 상한의 버스트·429·무영향 실측(N7 의 형제)
+  - tools/                      # 신설 — 밖 감시의 판정 술어 스크립트 + 그 가드(가짜 응답 열)
+  - .github/workflows/          # 신설 예약 워크플로 하나
+  - .github/workflows/ci.yml    # step-refs 게이트 호출 범위 확장 + 새 가드 step + 스모크 probe
+  - docs/runbook/m7-7f-production.md   # 새 §9.7 · §8.6 표 마지막 행 · §9.6 알려진 제한 1·2
+  - docs/discovery/capability-map.md   # 신설 OPEN 등재
+  - milestone-17.md             # 17M 결과 한 문단
+  - reports/evidence/m17/17m/
+out_of_scope:
+  - 운영 host·운영 DB·조달청·외부 서비스 **실접촉 0** · `sudo`·systemd·`/etc` **0**
+  - 저장소 변수의 **설정**(운영자) · 실제 정지 리허설(머지·반입 뒤 운영자)
+  - 17C 의 인증 표면·커널·정책·port **수정 0** — 읽고 부르기만 한다
+  - 17K 의 래퍼·상태 파일·등재본(`config/quality/run-watch-units.txt`) 수정 0 · 새 감시 갈래 0
+  - 공개 응답의 **세째 칸**(`watchedAt`·날짜·시각) — 새 결정이다(D-2 · OPEN 등재)
+  - 공개 **쓰기** 표면 · host 의 새 외부 호출 · host 의 새 자격 · Telegram 자격의 host 밖 사본
+  - 상태 전이에서만 우는 밖 감시 — GitHub 쪽 장부가 없다(D-6 의 알려진 제한)
+  - `SignUpThrottle` 의 키 축 교정(`OPEN-M15-SIGNUP-HARDENING`)
+acceptance_commands:
+  # CI `check` job 의 명령 그대로. ①② 와 ③ 을 **같은 worktree 에서 겹쳐 돌리지 않는다** —
+  # ③ 이 `./gradlew --no-daemon check` 를 다시 돌리므로 test-results 를 공유해 인프라 실패가 된다.
+  - ./gradlew --no-daemon check
+  - ./gradlew --no-daemon qualityBaseline
+  # 같은 job 의 S-20. 이 하나가 web job 의 전건(lint·typecheck·api:types:check·gate:tests·
+  # gate:boundary-canary·test:e2e)과 **여정 e2e**(`:app:bootJar` → `test:e2e:journey`)를 품는다.
+  - ./tools/one-command-check.sh
+  # CI `container` job. 인증 경계 slice 라 check 만으로 줄이지 않는다 — 이 job 이 **무인증 200 을
+  # 프록시를 지나 실측하는 유일한 자리**이고, 새 nginx 상한과 runbook 문면 가드도 여기 있다
+  # (`prod-nginx-check.sh` · `prod-guards-check.sh` · `prod-alert-check.sh` 셋 다 이 job 소속 — 실측).
+  - (CI) container job — 스모크 probe(무인증 200 · 형제 경로 401 · 17C 경로 401 유지) · prod-nginx-check · prod-guards-check
+  # 신설. 밖 감시 판정 술어를 가짜 응답 열 앞에서 잰다(실제 외부 호출 0).
+  - ./tools/<신설 밖-감시 가드>.sh
+rollback: reports/evidence/m17/17m/rollback.md
+```
+
+## 무엇을 닫는가
+
+`milestone-17.md` 17M · 「열린 결정」 6 · `OPEN-17G-NO-MISSED-RUN-ALERT` 의 마지막 몫.
+
+17K 의 감시자는 운영 host 에서 돈다. host 가 꺼져 있는 **동안**에는 그것도 꺼져 있다. 그 사각이
+지금 저장소의 **세 자리에 문면으로** 적혀 있고(아래 실측 ③) 이 slice 가 그 셋을 함께 고친다.
+꼴은 「host 가 밖으로 쏘지 않고, 밖이 안을 읽는다」 — 운영 host 에 **새 외부 호출도 새 자격도
+생기지 않는다.**
+
+## 실측한 사실 (착수 재측정 · base `6eab77750` · 문면과 코드만 · Gradle 0 회)
+
+걸음 1 설계는 17K **머지 전** worktree 에서 쟀다. 그 사실을 머지본에서 다시 쟀고 넷이 달라졌다.
+
+- **① 17K 상태 파일은 host 안에만 있다.** `tools/prod-run-watch.sh` 가 `--state-dir` 아래
+  `run-watch.state`(`STATE_FILE_VERSION=1`)를 원자적으로 바꿔 쓴다 — 머리말 + `watchedAt <epoch>` +
+  갈래마다 `branch <unit> <OK|STALE|GAP|UNKNOWN> <마지막성공epoch|-> <공백일수|->` · 권한 `0600`.
+  **러너가 읽을 길이 없고** host 는 밖으로 쏘지 않는다. 그래서 「밖의 맥박을 17K 가 읽는다」는
+  방향은 서지 않는다(D-2).
+- **② 등재본은 열둘이고 감시 자신을 포함한다.** `config/quality/run-watch-units.txt` 의 주석이
+  「**감시 자신(`bidvector-run-watch`)도 든다** … host 밖에서 보는 것은 17M 이다」라고 적는다.
+  이 slice 는 그 등재본을 **고치지 않는다**(새 감시 갈래 0).
+- **③ 17M 을 가리키는 문면이 셋이다** — runbook §8.6 표의 **마지막 행**(「**울지 않는다** — host
+  밖에서 보는 것은 **M17/17M** 이다」)과 §9.6 「알려진 제한」의 **1·2**(「꺼져 있는 **동안** 아는
+  것은 host 밖의 맥박 수신(**M17/17M**)이다」 · 「**감시 타이머 자신이 뜨지 않는 경우**는 같은
+  사각이다 … 같은 host 안에서 **닫히지는 않는다**」). 셋을 함께 고치고 새 절은 **§9.7** 이다
+  (§9.6 이 마지막 번호다). §9.6 의 제목은 「미실행 감시 — **마지막 실행의 나이**」다(걸음 1 문서가
+  「마지막 성공의 나이」로 적었다 — 제목 인용은 이쪽이 맞다).
+- **④ 17K 는 nginx 를 만지지 않았다.** `deploy/nginx/zz-bidvector_kr.conf.template` ·
+  `tools/prod-nginx-check.sh` 의 마지막 변경은 7F2 라운드의 커밋이다. 상한 선례
+  (`limit_req_zone $binary_remote_addr zone=bidvector_v2_session:10m rate=10r/m` +
+  `location = /api/session` 의 `burst=5 nodelay` · `limit_req_status 429`)와 그 실측(N7 —
+  「버스트 N 건 중 M 건 통과 · 나머지 429」)이 그대로 있다. 새 상한은 그 **형제**로 짓는다.
+- **⑤ acceptance 가 닿는 job 셋을 실측했다.** `prod-nginx-check.sh`·`prod-guards-check.sh`·
+  `prod-alert-check.sh` 는 전부 **`container` job** 소속이다. `one-command-check.sh` 는 Kotlin
+  전건 둘 + web 전건 + **여정 e2e**(`:app:bootJar` → `test:e2e:journey`)를 한 스크립트에 품는다 —
+  그래서 그 하나가 `web` job 을 갈음하고, 동시에 `./gradlew check` 를 **다시** 돌린다.
+- **⑥ container 스모크에 신선도 probe 가 없다.** 17C 가 `/api` 뿌리를 늘렸지만 스모크는 그 경로를
+  치지 않는다(`data-freshness` 문자열이 `.github/workflows/`·`tools/`·web test 에 **0 건**).
+  무인증 200 은 Kotlin test 만으로는 **프록시를 지나는 사실**이 아니므로 이 slice 가 probe 를 더한다.
+- **⑦ 저장소에 `secrets.`·`vars.` 참조가 0 건이다** — 17M 이 **첫 사용**이다. 도메인 리터럴도 없다
+  (`__BIDVECTOR_DOMAIN__` 자리 표식을 가진 파일은 템플릿과 렌더 스크립트 둘뿐이고 값은 저장소 밖).
+- **⑧ `workflow-step-refs-check.sh` 는 파일 하나를 인자로 받는다**(`ci.yml`). 액션 핀 게이트 둘은
+  디렉터리를 글롭하지만 이것은 아니다 — **새 워크플로가 그 게이트 밖에 남는다**. 호출 범위를 넓힌다.
+- **⑨ 무인증 요청도 감사 행을 쓴다.** `RequestAuditFilter` 가 **모든** 요청(허용 목록 포함)에
+  `api_request_audit` INSERT 를 내고, 실패하면 **fail-closed** 로 응답을 내보내지 않는다
+  (`D-6A1-17`). 그래서 ⓐ 공개 GET 는 요청당 **SELECT 2 + INSERT 1** 이고 무인증 **쓰기 증폭 축**이
+  하나 생긴다(상한이 그 축의 유일한 방어다 — app 에 닿으면 이미 썼다. 자라남은
+  `RetentionTableRegistry` 의 `api_request_audit` purge 가 끊는다) ⓑ DB 가 죽으면 공개 경로가 200 을
+  내지 못해 **밖의 감시가 DB 장애도 잡는다**(공짜로 얻는 축).
+- **⑩ 오류 본문의 내부 정보 0 은 이미 구조다.** `ErrorBody` 는 `code`·**고정 문구**·
+  `correlationId` 셋뿐이고(「예외 메시지·스택트레이스를 담지 않는다」 — `D-6A1-7` 우회 (3)),
+  `ErrorMapping` 이 매핑표 **밖의 모든 `Throwable`** 을 `INTERNAL_ERROR` + 고정 문구로만 옮긴다.
+  이 slice 의 test 는 **새 방어가 아니라 그 성질의 공개 경로 재측정**이다.
+- **⑪ 오늘 무인증 200 은 0 이다.** `BrowserSessionAuthenticationTest` 의 전수 probe 가 그 사실을
+  단언 문면으로 든다 — 허용 목록의 둘조차 「통과(201)가 아니라 **본문 검증**(400)에 걸린다. 즉
+  허용 목록이 여는 것은 **그 경로 둘**이고 그 경로의 인증 없는 성공이 아니다」. **17M 은 이
+  저장소의 첫 「무인증 200」을 만든다** — 위협 모델의 중심이고, 그 단언의 축을 가르는 근거다(D-12).
+
+## 결정 (팀장 확정 2026-12-05 · 걸음 1 제안 여덟 전부 추천안 채택)
+
+- **D-1 공개 투영은 `{branch, verdict}` 둘이고 그 밖 0 이다.** 동의가 허락한 「갈래 이름과 마지막
+  성공 시각」을 **네 값으로 접은 것**이라 시각보다 **덜 말한다**(좁히기이고 칸 증가가 아니다).
+  날짜를 보내 밖에서 재면 KST 달력일·`maxLagDays`·성숙 지연 캠페인 예외가 워크플로에 **두 번째
+  사본**으로 서고, 계약의 「원천을 둘로 만들지 않는다」가 문턱에서 깨진다.
+  **부수 효과 — 계약 문면의 전제 하나가 성립하지 않는다**: 「감시 주기가 갈래의 예정 주기보다
+  길면 **문턱이 그만큼 느슨해져야** 한다」는 밖이 문턱을 쥘 때의 말이다. 문턱을 host 가 쥐므로
+  감시 주기는 문턱과 무관하고, 주기가 정하는 것은 **발견 지연**뿐이다. 느슨해지는 것이 없다.
+- **D-2 세째 칸을 싣지 않는다** — 상호 감시는 이 slice 에서 서지 않는다.
+  「밖 → 안」의 길 셋이 전부 전제를 깬다(host 의 새 외부 호출 / 공개 쓰기 표면 + 감시자를 가릴
+  새 자격 / 지나가는 누구나 갱신하므로 「**감시자가** 읽었다」가 아님).
+  「안 → 밖」은 공개 칸 하나로 서지만 ⓐ 칸 증가는 새 결정이고 ⓑ 「운영자의 감시가 언제 멈췄는가」는
+  **공격자에게 감시 공백의 시각표**다 ⓒ **결과 있는 복합 사례는 이미 덮인다**(17K 사망 + 수집 정지
+  → 공개 판정이 `STALE` → 밖이 운다). 다만 실측 ⑨ 가 **새 칸 없는 길**을 보여 준다 — 공개 경로의
+  읽힘이 `api_request_audit` 에 남으므로 17K 가 그 표에서 「아무도 읽지 않았다」를 셀 수 있다
+  (「감시자가 읽었다」의 **필요조건**이고 충분조건은 아니다). 17K 를 만지므로 이 slice 밖이다 —
+  `OPEN-17M-WATCHER-MUTUAL-PULSE` 에 **그 길이 선다는 사실과 함께** 등재한다.
+- **D-3 빈도 상한은 nginx 다.** 선례와 실측 하네스가 있고(실측 ④) JVM 밖에서 끊어 app 스레드·DB
+  커넥션·**감사 쓰기**(실측 ⑨)를 쓰지 않는다. app 쪽 유일한 선례(`SignUpThrottle`)는 스스로
+  「프록시 뒤에서 키가 하나라 사실상 **전역** 버킷」이라 적는다 — 가용성 감시 endpoint 에 전역
+  버킷을 걸면 지나가는 요청이 **감시자를 막아 거짓 경보**를 만든다. 값은 `rate=12r/m`
+  `burst=4 nodelay` `limit_req_status 429`(감시 수요는 6 시간에 1 회 — 수십 배 여유).
+- **D-4 경로는 `/api/public/data-freshness` 이고 새 뿌리다.** `AccountScopedRoutes.covers()` 는
+  뿌리의 정확 일치 또는 `"$뿌리/"` 접두로 판정하므로 17C 뿌리 **아래** 두면 그 선언이 참이 되어
+  「계정 주체를 요구한다」와 실제 판정이 어긋난다(그 선언을 읽는 게이트 둘이 함께 거짓이 된다).
+  프록시는 `handle /api/*` **접두 매칭**이라 프록시·web 변경 **0**.
+- **D-5 워크플로는 checkout 을 쓰고 판정 술어는 저장소 스크립트가 진다.** YAML 인라인이면 그 술어를
+  **CI 에서 잴 방법이 없다**. 대가는 액션 핀 하나(`actions/checkout` · `persist-credentials: false` ·
+  기존 규율 그대로)이고 그 핀은 글롭 게이트 둘이 자동으로 본다.
+- **D-6 주기는 6 시간**(`cron: '7 */6 * * *'` — 정시를 피해 지연 쏠림을 줄인다).
+  **알려진 제한 셋**: 예약 실행은 늦게 뜬다 · 오래 쉬는 저장소에서는 멈춘다 · **멈춘 감시는 실패
+  통지를 내지 않는다**(돌지 않은 job 은 실패하지 않는다 — runbook §8.6 의 「돌지 않은 service 는
+  실패하지 않는다」와 **같은 구조**). 그래서 보장은 「**대개** 6 시간 안에 안다」이고 「반드시」가
+  아니다. GitHub 쪽 상태 장부가 없어 **상태 전이가 아니라 매 주기 운다**(하루 4 통 상한 · 울 때는
+  실제로 내려간 상태라 「조용해야 할 때 우는」 꼴이 아니다).
+- **D-7 주소는 `vars.BIDVECTOR_PUBLIC_ORIGIN`**(스킴 포함 · `secrets` 가 아니다 — 도메인은 DNS·CT 로
+  이미 공개이고 마스킹은 진단을 가린다). **부재면 exit 비-0**(건너뛰지 않는다 — 조용한 초록이
+  이 slice 가 막으려는 바로 그 꼴이다). 값은 읽지도 적지도 않는다.
+- **D-8 429 는 한 번이면 조용하고 이어지면 운다.** 429 = 「닿았다」이므로 도달성 축은 OK 이고
+  신선도 축만 미지다. 상한 키가 `$binary_remote_addr` 이고 nginx 가 **edge** 이므로(앞에 프록시가
+  없어 그 키는 진짜 클라이언트 주소다 — `X-Forwarded-For` 는 nginx 가 덮어쓰는 값이고 상한 키가
+  아니다) 남이 감시자의 버킷을 태우려면 **같은 출구 주소**여야 한다. 그래도 **이어지는 429 는
+  신선도 감시를 조용히 끈다** — 같은 실행 안 재시도 둘이 모두 429 면 비-0 으로 끊어 그 사각을 닫는다.
+  이것이 감시자가 거는 **유일한** 재시도다(도달 불가·5xx 는 즉시 운다 — 재시도로 가리면 짧은
+  정지를 못 본다).
+- **D-9 빈 `branches` 는 운다.** 갈래 수는 host 가 정하지만 **0 은 계약 위반**이다 — 0 을 조용히
+  지나면 「`STALE` 인 갈래 ≥ 1」 술어가 **공허하게 참**이 되어 감시가 아무것도 보지 않는다.
+- **D-10 공개 DTO 는 17C DTO 를 재사용하지 않는다.** 별도 DTO + 투영 함수이고 17C DTO 를 `import`
+  하지 않는다. 오늘은 같은 두 칸이라 무해해 보이지만 17C KDoc 이 「원천이 생기는 날(M17/17D) 시각
+  칸이 더해지고 … **additive 다**」라고 예고한다 — 같은 DTO 를 쓰면 그날 **공개가 함께 늘고 아무
+  게이트도 붉어지지 않는다.** 이 slice 의 가장 조용한 우회이고 구조적 핵심이다.
+- **D-11 공개 operation 의 상태 코드 선언은 `200`·`406`·`429`·`500`** 이다(17C 는
+  `200`·`401`·`406`·`500` 넷이고 그 집합을 test 가 등식으로 든다). 401 이 빠지고 429 가 든다 —
+  `429` 는 nginx 가 내고 app 이 내지 않지만, 감시자의 술어가 그것을 **특별히 다루므로**(D-8)
+  문서에 없으면 그 거동이 어느 계약에도 없다.
+- **D-12 무인증 집합 단언을 두 축으로 가른다.** 무인증 **200** 집합 ==
+  `{GET /api/public/data-freshness}` · 무인증 **비-401 비-200** 집합 == 기존 둘(400). 기존 전수
+  probe 의 `!= 401` 등식 하나만 늘리면 실측 ⑪ 의 논증(「허용 목록이 여는 것은 경로이고 인증 없는
+  **성공**이 아니다」)을 잃는다.
+
+## 게이트 (문자열이 아니라 구조로)
+
+| 게이트 | 무엇을 닫는가 |
+|---|---|
+| 공개 DTO 칸 집합 등식 | 응답 꼴을 **열거로** 고정 — DTO 반사 ↔ OpenAPI 키 집합 ↔ 실제 왕복 본문 셋이 같다 |
+| 공개 DTO 독립 | 17C DTO 가 칸을 늘려도 공개가 늘지 않는다(D-10) |
+| `OPEN_ROUTES` 집합 등식 셋 | 허용 목록이 **셋**이 됐음을 한 자리에서만 늘린다 |
+| 무인증 200 · 비-401 비-200 **두 집합** | 넷째 공개 자리가 조용히 들어오지 못한다(D-12) |
+| 경로 변형 음성 대조 | 후행 슬래시·대소문자·`;a=b` 가 200 을 내지 않는다(정확 일치 fail-closed 재측정) |
+| 공개 뿌리 형제 경로 | `/api/public/**` 아래 둘째 경로가 **자동으로 열리지 않는다** |
+| 공개 경로 오류 본문 | 스택·SQL·host·테이블 이름 0 — 어휘 단언의 **양성 대조**를 먼저 보인다(실측 ⑩) |
+| nginx 상한 실측 | 버스트 통과 · 429 · **다른 경로 무영향** · 감시 수요를 막지 않음(N7 의 형제) |
+| container 스모크 probe | 무인증 200 이 **프록시를 지나** 실측된다 · 형제 경로 401 · 17C 경로 401 유지(실측 ⑥) |
+| 밖 감시 술어 가드 | 가짜 응답 **열**(정상 · `STALE` · `NEVER_COLLECTED` · 칸 추가 · 어휘 밖 · **빈 배열** · 429 한 번 · 429 이어짐 · 5xx · 연결 실패) 앞의 종료 코드 + 바꿔치우는 음성 대조 |
+| 워크플로 정적 검사 | `continue-on-error` 0 · job/step `if:` 0 · `cron` 선언 존재 · `permissions` ≤ `contents: read` · 변수 부재 시 비-0 |
+| step-refs 게이트 범위 | 새 워크플로가 게이트 밖에 남지 않는다(실측 ⑧) |
+| 문턱 유도 등식 | TLS `--min-days` 가 runbook 의 요구와 **같은 값**(손으로 적은 수 0) |
+| 등재 장부 | 새 test 클래스 → `gate-tests.properties` **사전순 자리** · 새 배선·DTO → architecture-policy tier + 면제 계수 (**만드는 커밋에서 같이**) |
+
+## 하네스 레인 변경
+
+**없음.** 착수 시점에 쟀다 — `git log --oneline 6eab77750..HEAD -- CLAUDE.md .claude/` 가 **0 건**이다.
+그래서 rollback 이 되돌리지 않는 하네스 경로가 없고, 이 커밋 시점에는 `base..HEAD` 의 커밋 집합이
+곧 in_scope 경로의 변경이다. **라운드마다 다시 센다**(이 절은 상시다 — main 을 병합하면 그 병합이
+들여온 변경 때문에 「range = in_scope」가 깨지고, 그때는 병합한 **고정 main 커밋** 이후로 센다).
+
+## 리뷰 경로
+
+**되돌리기 어려운 경로다** — 인증 경계를 바꾼다(무인증 허용 목록 둘 → 셋, 그리고 실측 ⑪ 의
+**첫 무인증 200**). `milestone-17.md` 「리뷰 경로」 절이 17M 을 그렇게 분류하고 **값 획득 축을
+표로 세우라**고 요구한다. 통합 리뷰 + verifier 를 붙이고, 게이트·계약형이라 **구현 전 설계
+검토**를 거쳤다(`_workspace/m17-17m/01_design-proposal.md` — 위협 모델 경계 · 우회 열 · 새 public
+표면 전수와 값 획득 축 · 과잉·미달). `openapi/**` 를 바꾸므로 계약 게이트 절차도 함께 본다.
+리뷰 레인은 팀장이 정한다.
+
+## 계약 갱신 (라운드마다 갱신)
+
+착수 시점에는 없다. 목록 밖 경로는 **기계로 찾는다** —
+`git diff --name-only <base>..<head>` 와 in_scope 한정 목록의 `comm -23` 이 빈 출력이어야 한다.
+수정 라운드가 만드는 새 파일은 이 절에서 in_scope 와 대조해 갱신한다.
