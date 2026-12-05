@@ -90,9 +90,21 @@ class KonepsRequirementSource(
 }
 
 /**
- * 원천이 **답했다** — 거절 계수가 0 이고 절단이 없고 **원천이 말한 총수를 다 받았다**. 쪽이 남아
+ * 원천이 **답했다** — 절단이 없고(깃발·사유 둘 다) **원천이 말한 총수를 다 받았다**. 쪽이 남아
  * 있는 것(`next`)도 「덜 받았다」다: 이 갈래는 한 공고의 요건 **전부**를 한 호출로 받는 전제이고
  * (쪽 크기 999), 남은 쪽을 두고 적으면 그 공고의 요구 집합이 조용히 좁아진다.
+ *
+ * **총수 부재는 완결이 아니다**(수정 라운드 3 · Codex r2 high). 앞 판은 `sourceTotal == null` 을
+ * 통과 사유로 **명시**해 `totalCount` 없는 성공 봉투를 명시적 0 건과 같은 값으로 냈다 — 「받은 것이
+ * 전부인가」를 아무도 말하지 않은 상태를 0 건 완결로 적으면 그 공고가 다음 run 의 후보에서 빠져 그
+ * 거짓이 영구히 남는다. 문서화된 데이터 없음(`03`)은 이 꼴이 아니다: 그 분기는 어댑터가 총수를
+ * **0 으로** 적는다(`KonepsPageAccumulator.recordNoData`).
+ *
+ * **중간 시도의 쿼터 신호는 보지 않는다**(수정 라운드 3 · Codex r2 medium). `quotaExceeded` 는 최종
+ * 실패만 세는 칸이 아니라 **재시도 전에 받은 429** 도 센다(`429 → 429 → 200` 이
+ * `truncated=false, quotaExceeded=2`). 그 계수를 완결 술어에 두면 재시도가 뚫어 **이미 받은 완전한
+ * 응답**을 버리고 다음 run 이 같은 호출을 다시 태운다. 쿼터가 실제로 바닥난 run 은 절단이고
+ * (사유 `QuotaExhausted`) 성공 쪽이 없어 총수도 없으므로 **아래 두 축이 그대로 잡는다**.
  *
  * **`next == null` 은 오늘 앞의 `!truncated` 가 함의한다**(cr r2 N-4) — cursor 는 재개 가능한 절단에서만
  * 서고(`KonepsPageUriBuilder.nextCursor()`) 절단은 사유와 깃발을 함께 남긴다. 그래도 접속사를 지우지
@@ -102,11 +114,11 @@ class KonepsRequirementSource(
  * (`쪽이 남은 배치는 완결이 아니다`).
  */
 private fun SourceBatch<*>.answered(): Boolean =
-    accounting.quotaExceeded == 0 &&
-        accounting.backoffSkipped == 0 &&
+    accounting.backoffSkipped == 0 &&
         !accounting.truncated &&
+        accounting.truncationCause == null &&
         next == null &&
-        (accounting.sourceTotal == null || accounting.sourceTotal == accounting.received)
+        accounting.sourceTotal == accounting.received
 
 /** 받은 뒤 **잃은 행** — 탈락·중복은 결정적이다(재실행이 같은 답을 받는다). */
 private fun CollectionAccounting.lostRows(): Boolean = dropped > 0 || duplicate > 0

@@ -13,6 +13,7 @@ import bidvector.procurement.decideQualificationFetch
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementSourceField
 import bidvector.workflow.collection.RequirementFetchOutcome
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
@@ -96,11 +97,57 @@ class KonepsRequirementSourceTest {
         outcome.shouldBeInstanceOf<RequirementFetchOutcome.SourceUnavailable>().cause shouldBe null
     }
 
+    /**
+     * **총수 부재는 완결이 아니다**(수정 라운드 3 · Codex r2 high). 성공 봉투가 `totalCount` 를
+     * 싣지 않으면 「받은 것이 전부인가」를 **아무도 말하지 않은** 상태다 — 그것을 0 건 완결로 적으면
+     * 그 공고는 다음 run 의 후보에서 빠지고 그 거짓이 영구히 남는다. 앞 판은 `sourceTotal == null` 을
+     * 통과 사유로 **명시**해 명시적 `totalCount=0` 과 **같은 값**을 냈다.
+     *
+     * 문서화된 데이터 없음(`03`)은 이 꼴이 아니다 — 그 분기는 어댑터가 총수 `0` 을 적는다
+     * (`recordNoData`), 그래서 아래 「실제 0 건」과 같은 자리로 온다. 그 사실은 어댑터 test 가 든다.
+     */
+    @Test
+    fun `원천 총수를 말하지 않은 성공 응답은 적지 않는다 — 다음 run 이 다시 집는다`() {
+        val outcome = collect(items = emptyList(), sourceTotal = null)
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.SourceUnavailable>().cause shouldBe null
+    }
+
+    /**
+     * **쿼터가 바닥난 날의 꼴**(r1 Codex high · vr r1 F-3 이 세운 주장 — 수정 라운드 3 에서 fixture 를
+     * 실제 꼴로 바꿨다). 쿼터 소진은 절단이고, 절단은 사유와 깃발을 남기며 성공 쪽이 없으므로 총수도
+     * 없다. 그 run 에서 항목 0 을 「요건 없음」으로 적으면 전 공고가 「면허 제한 없음」이 되고 그
+     * 거짓은 영구다.
+     *
+     * 앞 판의 fixture 는 `quotaExceeded=1` 에 **총수 0 과 절단 없음**을 함께 줘 실제로는 오지 않는
+     * 꼴을 재고 있었고, 그 자리가 아래 「재시도 전 429」를 버리는 술어를 떠받쳤다.
+     */
     @Test
     fun `쿼터 초과는 적지 않는다`() {
-        val outcome = collect(items = emptyList(), sourceTotal = 0, quotaExceeded = 1)
+        val outcome =
+            collect(
+                items = emptyList(),
+                sourceTotal = null,
+                quotaExceeded = 1,
+                truncationCause = TruncationCause.QuotaExhausted,
+            )
 
-        outcome.shouldBeInstanceOf<RequirementFetchOutcome.SourceUnavailable>()
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.SourceUnavailable>().cause shouldBe
+            TruncationCause.QuotaExhausted
+    }
+
+    /**
+     * **재시도가 뚫은 429 는 완전한 응답을 버리지 않는다**(수정 라운드 3 · Codex r2 medium).
+     * `quotaExceeded` 는 **최종 실패만** 세는 칸이 아니다 — 재시도 전에 받은 HTTP 429 도 센다
+     * (전송 test 의 `429 → 429 → 200` 이 `truncated=false, quotaExceeded=2` 로 끝난다). 그 계수를
+     * 완결 술어에 넣으면 **이미 받은 완전한 응답을 버리고** 다음 run 이 같은 호출을 다시 태운다.
+     * 저장 여부는 **최종 응답의 완결성과 최종 절단 사유**가 정한다.
+     */
+    @Test
+    fun `재시도 전 429 가 있어도 최종 응답이 완전하면 적는다`() {
+        val outcome = collect(items = listOf(parsedObservation()), sourceTotal = 1, quotaExceeded = 2)
+
+        outcome.answeredCollection().shouldBeInstanceOf<RequirementCollection.Collected>().rows shouldHaveSize 1
     }
 
     @Test
