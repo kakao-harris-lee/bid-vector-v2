@@ -1321,7 +1321,12 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000_000_000));
     renderScreen();
 
-    await screen.findByTestId('record-amount');
+    // **그 수가 실제로 폼에 들어온 뒤에** 없음을 단언한다(vr r3-F2). 앞 판은 입력칸이 서자마자
+    // 쟀는데, 그때는 초안 조회가 아직 답하지 않아 술어가 보는 값이 `null` 이다 — `>` 를 `>=` 로
+    // 바꾸는 변이에서도 초록이었다(경계를 재지 않는 음성 대조).
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('1000000000000000');
+    });
     expect(screen.queryByTestId('saved-amount-unsendable')).toBeNull();
   });
 
@@ -1573,6 +1578,42 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     await waitFor(() => {
       expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
     });
+  });
+
+  /**
+   * **동의의 수명은 「확인할 수 없다」가 참인 동안이다**(cr r3 L-2). 앞 판의 플래그는 다음
+   * 전송까지 살아, 그 토스트가 사라지고 복원이 성한 뒤 한참 지나 누른 「다시 시도」도 확인을
+   * 건너뛰었다 — 운영자가 동의한 「한 번 더」의 범위를 넘는다. 사이에 복원을 **성공적으로** 다시
+   * 읽고(그 축의 「다시 불러오기」로) 그 동의가 걷히는지 잰다.
+   */
+  it('복원을 다시 읽을 수 있게 되면 「확인 없이 보낸다」 동의가 걷힌다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    // 보내기 전: 없다(비교할 수 있다) → 첫 확인: 실패 → 복원 축의 다시 읽기: 성공 →
+    // 그 뒤 확인: 다시 실패. 마지막 누름에서 **다시 물어야** 한다.
+    mocked.readLatestBidPrice.mockResolvedValueOnce(null);
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readLatestBidPrice.mockResolvedValueOnce(null);
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    await askPrice();
+    const failure = await screen.findByTestId('write-failure');
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+    expect((await screen.findByTestId('toast')).textContent).toContain('확인하지 못했습니다');
+
+    // 복원 축을 **성공적으로** 다시 읽는다 — 이제 확인할 수 있는 자리다.
+    fireEvent.click(await screen.findByTestId('restore-retry'));
+    await waitFor(() => {
+      expect(screen.queryByTestId('restore-failed')).toBeNull();
+    });
+
+    const sent = mocked.requestBidPrice.mock.calls.length;
+    fireEvent.click(within(await screen.findByTestId('write-failure')).getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('toast').textContent, '걷힌 동의로 확인 없이 보냈다').toContain('확인하지 못했습니다');
+    });
+    expect(mocked.requestBidPrice, '동의가 토스트보다 오래 살아 그대로 보냈다').toHaveBeenCalledTimes(sent);
   });
 
   /** CR r3 M-2 — 얼굴이 「다시 읽었습니다」라고 말하면 그 말이 사실이어야 한다. */

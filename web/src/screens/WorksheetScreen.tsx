@@ -242,8 +242,9 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  */
 const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다 — 금액을 직접 입력해 주십시오.';
 /**
- * **담아 둔 금액을 그대로는 보낼 수 없는 자리**(codex r2 R2 ⓑ). 계약의 상한(2^53−1)은 앞으로의
- * 쓰기만 묶으므로 그보다 큰 값이 이미 적혀 있을 수 있다. 그 값을 그대로 보내면 **서버가 400 으로
+ * **담아 둔 금액을 그대로는 보낼 수 없는 자리**(codex r2 R2 ⓑ). 계약의 금액 상한(1 천조 —
+ * `MAX_SENDABLE_AMOUNT_WON`, 안전 정수 2^53−1 과 **다른 수**다)은 앞으로의 쓰기만 묶으므로
+ * 그보다 큰 값이 이미 적혀 있을 수 있다. 그 값을 그대로 보내면 **서버가 400 으로
  * 막는다 — 그 400 은 유지한다**(화면이 수를 깎아 보내면 운영자가 적지 않은 금액이 나간다).
  * 화면이 할 일은 그 벽을 **미리 말하는** 것이다.
  */
@@ -777,6 +778,20 @@ export function WorksheetScreen() {
   const snapshotBeforeSend = useRef<KnownSnapshot>(UNKNOWN_SNAPSHOT);
   /** 그 재읽기가 **실패**했으면 셋째 값이다(닿았는지 모른다) — 한 번 더 누를 때만 그대로 보낸다. */
   const resendWithoutCheck = useRef(false);
+  /**
+   * 그 동의는 **확인할 수 없는 자리에서만** 받은 것이다(cr r3 L-2). 앞 판의 동의는 **다음
+   * 전송까지** 살아, 그 토스트가 사라지고 복원이 성한 뒤 한참 지나 누른 「다시 시도」도 확인을
+   * 건너뛰었다 — 동의한 범위를 넘는다. 복원을 어느 경로로든 다시 읽는 데 성공하면 걷는다.
+   *
+   * **증인이 `UNKNOWN_SNAPSHOT` 인 자리는 예외다**: 보내기 직전의 값을 모르면 성한 재읽기도
+   * 「닿았는가」를 풀지 못하므로(비교할 기준이 없다) 그 동의가 유일한 나아갈 길이다. 걷으면
+   * 「한 번 더 누르면 보냅니다」와 그 누름이 서로를 영원히 되부른다.
+   */
+  useEffect(() => {
+    if (restored.isSuccess && snapshotBeforeSend.current !== UNKNOWN_SNAPSHOT) {
+      resendWithoutCheck.current = false;
+    }
+  }, [restored.isSuccess, restored.dataUpdatedAt]);
 
   function sendPriceRequest(): void {
     if (bidCase === undefined) {
