@@ -625,6 +625,10 @@ for unit in $ALL_UNITS; do
   # 칸은 **이 창의 값**을 그대로 쓴다(장부의 단조성은 발송 결과와 무관하다).
   state_verdict="$verdict"
   [ "$send_failed_here" = 0 ] || state_verdict="$prev"
+  # **계획만 보는 run 도 전이를 소비하지 않는다.** runbook 의 「거는 법 — 손 실행」이 `--dry-run` 을
+  # 권하는데, 그 run 이 장부를 전진시키면 다음 타이머 창에 전이가 없어 **그 경보가 영구히 사라진다**
+  # (운영자가 손으로 한 번 들여다본 대가가 경보 하나다). 발송 실패와 같은 규율이다.
+  [ -z "$DRY" ] || state_verdict="$prev"
   case "$state_verdict" in
     OK | STALE | GAP | UNKNOWN)
       NEW_STATE_LINES="${NEW_STATE_LINES}branch ${unit} ${state_verdict} ${last_success:--} ${gap_days}"$'\n' ;;

@@ -6926,6 +6926,24 @@ _rw_run_fresh
 _expect_text 'bidvector-backup UNKNOWN .*--keep 을 읽지 못했다' "보관 벌 수 축을 재지 못하면 **UNKNOWN 으로 말한다**(조용히 꺼지지 않는다 · fail-closed)"
 printf '%s\n' "$rw_keep" > "$RW_TABLE"
 
+# ── 계획만 보는 run 은 전이를 소비하지 않는다(레인 발견 S-1) ─────────────────
+# `--dry-run` 경로에 단언이 **하나도 없었다**(전수 grep — 감시 쪽 일치 0). runbook 은 손 실행에 그
+# 꼴을 권하므로, 그 run 이 장부를 전진시키면 운영자가 한 번 들여다본 대가로 그 갈래의 미실행 경보가
+# 사라진다. 발송 실패(cr H-2)와 같은 부류이고 같은 자리다.
+rm -rf "$T/rw-backups"; install -d -m 0755 "$T/rw-backups" \
+  || _die "보관 fixture 를 다시 만들지 못했다 — 판정 불가" 2
+_rw_table "$rw_old" 0 inactive
+_rw_seed_state OK OK - "$rw_old"
+rw_args_keep=("${RW_ARGS[@]}")
+RW_ARGS+=(--dry-run)
+_rw_run_fresh
+_expect_rc 0 "계획만 보는 run 은 0 으로 끝난다"
+_rw_expect_sends 0 "그 창은 **한 통도 보내지 않는다**(발송기를 부르지 않는다)"
+_expect_text 'run-watch: 보내지 않았다' "무엇을 보내려 했는지는 journal 에 말한다"
+RW_ARGS=("${rw_args_keep[@]}")
+_rw_run_fresh
+_rw_expect_sends 1 "다음 **진짜** 창이 같은 전이를 보낸다 — 계획 run 이 경보를 삼키지 않는다(장부에 앞 판정이 남았다)"
+
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
@@ -7004,7 +7022,8 @@ unset rw_src rw_tbl rw_code RW_UNITS_FILE rw_want rw_rb_units rw_missing rw_extr
   RW_SH RW_TABLE RW_CAL_TABLE RW_LIST_FILE RW_STATE_FILE RW_ALERT_LOG RW_SYSCTL_LOG \
   rw_now RW_GAP_UNIT RW_GAP_SELF RW_TSS_MIN RW_THRESHOLD_WANT RW_THRESHOLD_NO_TSS \
   rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST \
-  RW_GAP_WEEKLY RW_WEEKLY_OFFSET RW_UNCUT_MAX rw_spec_n rw_lit rw_lit_n rw_lit_extra
+  RW_GAP_WEEKLY RW_WEEKLY_OFFSET RW_UNCUT_MAX rw_spec_n rw_lit rw_lit_n rw_lit_extra \
+  RW_THRESHOLD_NO_SELF rw_args_keep
 
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \
