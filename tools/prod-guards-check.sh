@@ -7029,7 +7029,8 @@ _rw_table - 4 inactive
 } > "$RW_STATE_FILE"
 _rw_run_fresh
 _expect_text 'bidvector-collection UNKNOWN 마지막실행=unknown' "꼴이 틀린 branch 줄에서도 **앞 줄의 값을 버린다**(먼저 적힌 갈래만 이어받는 반쪽 상태가 없다)"
-_expect_text '장부가 손상됐다(branch 줄의 꼴이 아니다)' "손상 사유를 그 꼴로 말한다"
+# `_expect_text` 는 ERE 다 — 괄호를 그대로 두면 **군(group)** 이 되어 같은 문면이 없는 패턴이 된다.
+_expect_text '장부가 손상됐다\(branch 줄의 꼴이 아니다\)' "손상 사유를 그 꼴로 말한다"
 
 # ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
 # `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
