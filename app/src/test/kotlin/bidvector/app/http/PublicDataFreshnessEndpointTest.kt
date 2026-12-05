@@ -176,6 +176,11 @@ class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {
         val statuses = probes.associateWith { rawGet(port, it, credential = null).status }
 
         statuses.filterValues { it == 200 } shouldBe emptyMap()
+        // **비공허 단언** — 위 등식은 「변형이 필터에 닿는다」에 기대고 있다. 전제가 깨지면(컨테이너가
+        // 다섯을 다 400 으로 끊는다면) 등식은 공허하게 참이 되고, 허용 목록이 접두 매칭으로 바뀌어도
+        // 초록이다. 적어도 하나가 **401** 이라는 것이 「닿았고 거부됐다」의 증거다(400·404 는 그 앞에서
+        // 끊긴 것이고 이 대조가 지키는 축이 아니다).
+        statuses.filterValues { it == 401 }.keys.shouldNotBeEmpty()
     }
 
     /**
@@ -210,7 +215,15 @@ class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {
         seed.split(" ").forEach { token -> raw.body.contains(token) shouldBe false }
     }
 
-    /** 회귀 — 17C 의 인증 표면은 **여전히** 익명에 401 이다(투영을 더했고 경계를 옮기지 않았다). */
+    /**
+     * 회귀 — 17C 의 인증 표면은 **여전히** 익명에 401 이다(투영을 더했고 경계를 옮기지 않았다).
+     *
+     * **이 초록이 무엇에 기대는지 실측했다**(변이 M3 — 17C 경로를 허용 목록에 더한다): 이 test 는
+     * **붉지 않는다.** 그 경로는 계정 전용 뿌리라 필터를 지나도 계정 해소 층이 익명을 거부하고,
+     * 두 거부는 같은 401 이라 HTTP 층에서 갈리지 않는다(D-6A1-6 — 사유를 나누지 않는다). 그래서
+     * 이 test 가 드는 것은 「익명은 401 이다」이고 **허용 목록 축이 아니다** — 그 축은 허용 목록
+     * **집합 등식** test 가 든다(M3 에서 붉는 유일한 자리다). 두 자리를 겹쳐 두는 이유가 이것이다.
+     */
     @Test
     fun `17C 의 인증 신선도 표면은 익명에 여전히 401 이다`() {
         rawGet(port, AccountScopedRoutes.DATA_FRESHNESS, credential = null).status shouldBe 401
