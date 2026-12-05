@@ -477,8 +477,14 @@ _prod_resolved_project() {
   _PROD_RESOLVED_PGDB="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_DB')"
   # **app 이 붙는 DB 도 같은 해석에서 나온다**(라운드 5 · Codex r4 high ②). 그 둘로 질의하는 쪽은
   # 「지울 DB 가 수집 앱이 쓰는 DB 인가」를 대조해야 하고, 그 값을 호출부가 자기 `config` 로 다시
-  # 읽으면 위 KDoc 의 환경 우회가 그 자리에서 다시 열린다. 비밀값은 나가지 않는다 — 이 키의 값은
-  # URL 이고 자격은 `BIDVECTOR_PERSISTENCE_CREDENTIAL` 에 있다(그 키는 내지 않는다).
+  # 읽으면 위 KDoc 의 환경 우회가 그 자리에서 다시 열린다.
+  #
+  # **자격 키는 내지 않는다**(`BIDVECTOR_PERSISTENCE_CREDENTIAL` 은 이 함수 밖으로 나가지 않는다).
+  # 다만 **이 URL 자체에 자격이 실릴 수 있다** — `//사용자:암호@호스트` 와 질의 매개변수 두 자리다
+  # (cr r6 R6-6). 대조가 존재하는 이유가 「값이 기대와 다를 수 있다」이므로 그런 값도 가림 구간
+  # **밖**의 전역으로 나간다: 읽는 쪽은 문면에 실을 때 그 두 자리를 **가리고**(요건 행 처분의 거절
+  # 줄), 추적(`bash -x`)에 보이는 자리는 `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` 와 **같은
+  # 계열**이다(막는 것은 「운영 절차에 `bash -x` 가 없다」는 가드 단언 하나다).
   _PROD_RESOLVED_APP_JDBC="$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL')"
   return 0
 }

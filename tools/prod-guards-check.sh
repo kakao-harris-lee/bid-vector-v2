@@ -184,6 +184,15 @@ jq '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql:/
 [ "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb.json")" \
   != "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg.json")" ] \
   || _die "다른 DB 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
+# **질의 매개변수에 자격이 실린 변종**(vr r6 L-r6-1). 거절 문면은 운영자가 티켓·채팅에 그대로
+# 복붙하는 자리라, 그 자리에서 URL 을 축어로 실으면 거기서 샌다. 표식은 **합성 값**이고 운영 어디에도
+# 없다 — 이 파일이 짓고 이 파일이 지운다.
+RD_CRED_PROBE=rq-guard-cred-probe-0000
+jq --arg u "jdbc:postgresql://postgres:5432/app_live?password=${RD_CRED_PROBE}" \
+   '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = $u' \
+  "$T/cfg.json" > "$T/cfg-otherdb-cred.json" || _die "자격 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+grep -q "$RD_CRED_PROBE" "$T/cfg-otherdb-cred.json" \
+  || _die "자격 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -4425,6 +4434,16 @@ SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb.json" _run "$RD_SCRIP
 _expect_rc 3 "요건처분 — app 이 붙는 DB 가 지울 대상과 다르면 처분하지 않는다"
 _expect_text '다른 DB 의 요건을 지울 수 있다' "요건처분 — 그 사유를 말한다"
 _expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다(질의 0 회)"
+
+# ⓗ2 **그 거절 문면이 질의 매개변수를 가린다**(vr r6 L-r6-1 — 가림은 코드에 있었고 **측정이 없었다**:
+# 가림을 지우는 변이에서 가드가 초록이었다). 자격이 실릴 수 있는 자리는 둘이고(`?` 뒤 · `@` 앞),
+# 여기서 재는 것은 앞의 하나다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb-cred.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 질의 매개변수가 붙은 URL 도 대조에서 걸린다"
+_expect_text '<매개변수 생략>' "요건처분 — 그 문면이 질의 매개변수를 **가린 자리**로 바꾼다"
+_expect_no_text "$RD_CRED_PROBE" "요건처분 — 가린 자리의 값이 문면에 축어로 나오지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
 
 # ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).
 _rd_reset
