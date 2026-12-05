@@ -5,6 +5,7 @@ import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.wiring.E2E_FIXED_NOW
 import bidvector.app.wiring.PersistenceWiring
+import bidvector.procurement.COLLECTION_BUDGET_ZONE
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
 import bidvector.procurement.NOTICE_ROUND_RAW_KEY
@@ -30,6 +31,7 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.sql.DataSource
 
 private const val TEST_CREDENTIAL_VALUE = "requirement-e2e-test-fixture-credential"
@@ -193,6 +195,10 @@ class RequirementCollectionE2ETest {
             "bidvector.requirement-collection.deadline-window-days" to "30",
             "bidvector.requirement-collection.page-size" to "100",
             "bidvector.requirement-collection.run-state-dir" to runStateDir.toString(),
+            // 래퍼가 하는 일과 **같은 규칙**으로 짓는다(`date +%Y-%m`, KST) — 이 값은 단언이 아니라
+            // 입력이다. 기동 대조는 붙은 달과 기동 날짜의 달이 같을 때 선다.
+            "bidvector.requirement-collection.accounting-period" to
+                YearMonth.now(COLLECTION_BUDGET_ZONE).toString(),
             "bidvector.koneps.service-key" to SERVICE_KEY,
             "bidvector.koneps.base-url" to baseUrl,
         )

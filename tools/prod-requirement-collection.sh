@@ -16,6 +16,10 @@
 #
 # **앞 셋과 다른 것은 셋이다.**
 #
+# ①a **붙인 달을 러너에 넘긴다** — 컨테이너 안의 경로는 고정이라 붙은 달이 경로에서 보이지 않는다.
+#    달 경계의 자정이 이 선택과 JVM 기동 사이에 지나면 러너는 지난 달 원장에서 오늘치 0 을 읽어
+#    승인 상한을 하루에 두 번 연다(라운드 4 · Codex r3 high). 그래서 `--…accounting-period` 로 넘기고
+#    러너가 기동 날짜의 달과 대조해 **갈리면 기동을 거부**한다(그 run 은 호출 0 · 다음 주기가 새 달로).
 # ① **실행 상태 자리가 달 디렉터리다**(`requirement-fill/<YYYY-MM>` — 공고 목록 갈래의 `notice-list/
 #    <YYYY-MM>` 와 **같은 꼴**이다). 주 축이 없는 갈래라 주 디렉터리를 쓸 자리가 없고, 자리를 **하나로**
 #    고정하면 `--calls-total` 이 영구 상한이 되어 그 수에 닿는 날 래퍼가 매일 호출 0 으로 끝난다(조용한
@@ -215,7 +219,8 @@ set +e
   --bidvector.requirement-collection.calls-total="$CALLS_TOTAL" \
   --bidvector.requirement-collection.deadline-window-days="$WINDOW_DAYS" \
   --bidvector.requirement-collection.page-size="$REQUIREMENT_PAGE_SIZE" \
-  --bidvector.requirement-collection.run-state-dir="$REQUIREMENT_RUN_STATE_IN_CONTAINER" 2>&1 | tee "$RUN_LOG"
+  --bidvector.requirement-collection.run-state-dir="$REQUIREMENT_RUN_STATE_IN_CONTAINER" \
+  --bidvector.requirement-collection.accounting-period="$REQUIREMENT_MONTH" 2>&1 | tee "$RUN_LOG"
 rc="${PIPESTATUS[0]}"
 set -e
 

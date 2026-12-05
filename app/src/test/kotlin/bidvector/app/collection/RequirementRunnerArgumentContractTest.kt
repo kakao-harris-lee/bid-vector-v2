@@ -35,6 +35,8 @@ private val WRAPPER_VARIABLE_SAMPLES =
         "calls-total" to "9300",
         "deadline-window-days" to "30",
         "run-state-dir" to "/var/lib/bidvector-run-state",
+        // 래퍼가 `date +%Y-%m`(KST)로 짓는 달 — 표본은 꼴만 맞으면 된다(값의 정당성은 기동 대조가 잰다).
+        "accounting-period" to "2026-12",
     )
 
 /**

@@ -302,6 +302,8 @@ private fun requirementProbeProperties(): RequirementCollectionProperties =
         deadlineWindowDays = 7,
         pageSize = 100,
         runStateDir = UNREAD_RUN_STATE_DIR,
+        // 이 probe 는 전송만 쥐고 상한 원장을 짓지 않는다 — 기동 대조를 지나지 않으므로 꼴만 맞춘다.
+        accountingPeriod = "2026-12",
     )
 
 /**

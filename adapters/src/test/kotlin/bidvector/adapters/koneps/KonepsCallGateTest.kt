@@ -93,6 +93,45 @@ class KonepsCallGateTest {
         // 멈춘 호출은 나가지 않았다 — 원장에 줄이 없다(「거부는 값이다」의 짝).
         ledger.appended shouldHaveSizeOf 0
     }
+
+    /**
+     * **간격 대기가 자정을 넘기면 보내지 않는다**(M17/17I 수정 라운드 4 · Codex r3 high).
+     *
+     * 허가와 전송 사이에 **벽시계가 흐르는 구간**이 하나 있다 — `awaitTurn()` 이다. 허가는 그 앞의
+     * 날로 셌으므로, 대기가 자정을 넘으면 **어제의 몫으로 오늘의 호출**이 나간다. 그 호출은 원장에
+     * 새 날의 줄로 남고(줄의 시각은 전송 시각이다), 다음 기동은 그 줄을 오늘치로 세므로 **같은 호출이
+     * 두 날에 한 번씩** 계상된다 — 하루 합계가 승인 상한을 넘는 길이다.
+     *
+     * 재는 꼴: KST 23:59:58 에 첫 호출이 나가 간격 하한을 2 초 뒤로 민다. 둘째 호출의 대기가 그 2 초를
+     * 태우면 전송 시각은 **다음 날 00:00:00** 이다. 관문은 그 시각을 다시 읽어 거부한다.
+     */
+    @Test
+    fun `간격 대기가 자정을 넘기면 보내지 않는다`() {
+        val justBeforeKstMidnight = Instant.parse("2026-09-23T14:59:58Z")
+        LocalDate.ofInstant(justBeforeKstMidnight, COLLECTION_BUDGET_ZONE) shouldBe LocalDate.of(2026, 9, 23)
+        var clock = justBeforeKstMidnight
+        val interval = Duration.ofSeconds(2)
+        val ledger = RecordingAttemptLedger()
+        val gate =
+            testCallGate(
+                perDay = 10,
+                total = 10,
+                now = justBeforeKstMidnight,
+                ledger = ledger,
+                nowSource = { clock },
+                // 기다림이 **벽시계를 민다** — 실제 `Thread.sleep` 이 하는 일을 값으로 둔 것이다.
+                pacer = KonepsCallPacer(interval, { clock }, { waited -> clock = clock.plus(waited) }),
+            )
+
+        gate.send(LIST_CALL, UNREACHABLE, TIMEOUT).shouldBeInstanceOf<KonepsGateOutcome.Sent>()
+        val afterMidnight = gate.send(LIST_CALL, UNREACHABLE, TIMEOUT)
+
+        LocalDate.ofInstant(clock, COLLECTION_BUDGET_ZONE) shouldBe LocalDate.of(2026, 9, 24)
+        afterMidnight.shouldBeInstanceOf<KonepsGateOutcome.Denied>().limit shouldBe BudgetLimit.DAILY
+        // 나간 호출은 **첫 하나**뿐이다 — 둘째는 의도 줄조차 적히지 않는다(나가지 않았다).
+        ledger.appended shouldHaveSizeOf 2
+        ledger.read().spend(Instant.EPOCH).total shouldBe 1
+    }
 }
 
 private infix fun <T> Collection<T>.shouldHaveSizeOf(expected: Int) {

@@ -34,6 +34,7 @@ import java.net.URI
 import java.nio.file.Path
 import java.time.Duration
 import java.time.LocalDate
+import java.time.YearMonth
 import javax.sql.DataSource
 
 /**
@@ -70,7 +71,10 @@ open class RequirementCollectionWiring {
         properties: RequirementCollectionProperties,
         requirementRunState: RunStateDirectory,
         clock: Clock,
-    ): CallBudgetLedger = seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, clock)
+    ): CallBudgetLedger {
+        requireMountedPeriodHoldsBootDay(properties.accountingPeriod, clock)
+        return seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, clock)
+    }
 
     @Bean
     open fun requirementSourcePort(
@@ -195,5 +199,35 @@ open class RequirementCollectionWiring {
             CollectionLog { logger.info(it) },
             termination,
         )
+    }
+}
+
+/**
+ * **붙은 달이 기동 날짜를 담지 않으면 기동을 거부한다**(M17/17I 라운드 4 · Codex r3 high).
+ *
+ * 래퍼는 자기 시각으로 `<갈래>/<yyyy-MM>` 을 고르고 그 디렉터리를 컨테이너의 **고정 경로**에
+ * 붙인다. 두 걸음 사이에 자정이(달 경계의 자정이) 지나면 러너는 **지난 달 원장**에서 오늘치를
+ * 읽는다 — 그 원장에 오늘 줄이 없으므로 `spentToday` 가 0 이고 하루 상한이 통째로 열린다. 같은 날
+ * 다음 run 은 새 달 디렉터리에서 **또 0** 을 읽으므로 하루 합계가 승인 상한의 두 배가 된다(실측:
+ * 상한 2 에 2 + 2 = 4).
+ *
+ * 날이 아니라 **달**로 재는 이유는 이 갈래의 자리가 달 디렉터리이기 때문이다 — 같은 달 안의 자정은
+ * 원장을 바꾸지 않고, 그 자정은 `CallBudgetLedger` 의 불변 `day` 와 관문의 전송 직전 확인이 잡는다.
+ *
+ * 거부는 **기동 거부**다(수집 전 구성 검증 — 거동의 분기가 아니다). 그 run 은 호출 0 으로 끝나고
+ * 다음 주기가 새 달 디렉터리로 돈다. 형제 갈래 둘(개찰·낙찰)은 **주** 디렉터리라 같은 노출이
+ * 주 경계에 있고, 공고 목록 갈래는 이 갈래와 **같은 달 꼴**이다 — 셋 다 이 slice 의 in_scope 밖이라
+ * 알려진 제한으로 등재한다(관문의 전송 직전 확인은 네 갈래 **전부**에 이미 걸린다).
+ */
+internal fun requireMountedPeriodHoldsBootDay(
+    accountingPeriod: String,
+    clock: Clock,
+) {
+    val mounted = YearMonth.parse(accountingPeriod)
+    val bootMonth = YearMonth.from(LocalDate.ofInstant(clock.now(), COLLECTION_BUDGET_ZONE))
+    require(mounted == bootMonth) {
+        "붙은 회계 기간($mounted)이 기동 날짜의 달($bootMonth)과 다르다 — 달 경계의 자정을 가로지른 " +
+            "기동이다. 그 원장에는 오늘 줄이 없어 승인 상한이 하루에 두 번 열린다. 다음 주기가 새 달 " +
+            "디렉터리로 돈다(이 run 은 호출 0)"
     }
 }

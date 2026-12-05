@@ -2,6 +2,7 @@ package bidvector.app.collection
 
 import bidvector.workflow.notice.NoticeSearchLimits
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.YearMonth
 
 /**
  * 요건 수집 갈래의 입력(M17/17I D-2 · D-8) — `bidvector.requirement-collection.mode=once` 일 때만
@@ -49,6 +50,18 @@ data class RequirementCollectionProperties(
      * (경로 오타 하나로 빈 디렉터리가 생기면 승인 상한이 0 에서 다시 시작한다).
      */
     val runStateDir: String,
+    /**
+     * **래퍼가 붙인 회계 기간**(`yyyy-MM`) — 상한 회계가 실제로 어느 달의 원장에서 seed 되는지를
+     * 러너가 알 수 있는 유일한 길이다(M17/17I 라운드 4 · Codex r3 high).
+     *
+     * 실행 상태 디렉터리는 host 쪽에서 `<갈래>/<yyyy-MM>` 이지만 **컨테이너 안의 경로는 고정**이라
+     * (`-v <달 디렉터리>:/var/lib/bidvector-run-state`) 붙은 달이 경로에서 보이지 않는다. 그래서
+     * 래퍼가 고른 달을 **값으로** 받아 기동 날짜와 대조한다 — 둘이 갈리는 기동(달 경계 자정을
+     * 가로지른 run)은 지난 달 원장에서 **오늘치 0** 을 읽어 승인 상한을 하루에 두 번 연다.
+     *
+     * 기본값이 없다 — 이 값이 없으면 대조가 조용히 사라진다(형제 필수 속성과 같은 규율).
+     */
+    val accountingPeriod: String,
 ) {
     init {
         require(callsPerDay >= 1) { "bidvector.requirement-collection.calls-per-day 는 1 이상이어야 한다: $callsPerDay" }
@@ -63,6 +76,9 @@ data class RequirementCollectionProperties(
             "bidvector.requirement-collection.rows-per-page 는 1..$KONEPS_MAX_ROWS_PER_PAGE 안이어야 한다: $rowsPerPage"
         }
         require(operationPath.isNotBlank()) { "bidvector.requirement-collection.operation-path 가 비어 있다" }
+        require(runCatching { YearMonth.parse(accountingPeriod) }.isSuccess) {
+            "bidvector.requirement-collection.accounting-period 가 yyyy-MM 꼴이 아니다: $accountingPeriod"
+        }
     }
 }
 

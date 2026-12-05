@@ -4087,6 +4087,10 @@ _rq_expect_run() { # <달>
   # 집합과 대조하고, 여기서는 **argv 항목열의 자리**를 잠근다.
   printf '\037--bidvector.requirement-collection.page-size=100'
   printf '\037--bidvector.requirement-collection.run-state-dir=%s' "$RQ_IN_CONTAINER"
+  # **붙인 달을 값으로 넘긴다**(라운드 4 · Codex r3 high) — 컨테이너 경로가 고정이라 붙은 달이
+  # 경로에서 보이지 않는다. 러너가 기동 날짜의 달과 대조해 갈리면 기동을 거부한다. 기대값이
+  # `$1` 인 것이 요점이다: **붙임의 달과 같은 값**이어야 한다(다른 달을 넘기면 이 항목열이 붉는다).
+  printf '\037--bidvector.requirement-collection.accounting-period=%s' "$1"
   printf '\n'
 }
 _rq_reset

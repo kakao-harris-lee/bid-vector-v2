@@ -77,7 +77,19 @@ class KonepsCallGate(
 
             BudgetOutcome.Allowed -> {
                 pacer.awaitTurn()
-                KonepsGateOutcome.Sent(sendAndRecord(context, uri, timeout))
+                // **간격 대기는 벽시계를 태운다** — 허가는 위의 `today` 로 셌으므로, 그 대기가 자정을
+                // 넘으면 **어제의 몫으로 오늘의 호출**이 나간다(M17/17I 라운드 4 · Codex r3 high).
+                // 그 호출의 원장 줄은 전송 시각으로 적히므로 다음 기동이 그것을 오늘치로 세고, 같은
+                // 호출이 두 날에 한 번씩 계상돼 하루 합계가 승인 상한을 넘는다.
+                //
+                // 소비는 되돌리지 않는다 — 되돌림은 「세고 안 쓴 몫」을 다시 열어 주는 쪽이고, 이 자리의
+                // 보수적 방향은 **쓰지 않은 채 센다**다. 거부 사유가 `DAILY` 인 이유는 원장의 날 밖
+                // 소비와 같다: 운영자의 다음 행동이 「다음 run 이 집는다」로 같다.
+                if (LocalDate.ofInstant(now(), COLLECTION_BUDGET_ZONE) != today) {
+                    KonepsGateOutcome.Denied(BudgetLimit.DAILY)
+                } else {
+                    KonepsGateOutcome.Sent(sendAndRecord(context, uri, timeout))
+                }
             }
         }
     }
