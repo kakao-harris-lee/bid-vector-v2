@@ -281,6 +281,21 @@ interface BidConfirmation {
  * (`suggestActiveBids`). 되살린 값은 **그대로 보내지지 않는다** — 폼의 초기값이고, 보낼 값은
  * 여전히 화면에 보이는 입력이다(운영자가 고칠 수 있어야 한다).
  */
+/**
+ * 복원 읽기의 **실패 축** — 공고 행과 입찰함 건의 유무와 **무관하게** 선다(codex r3 신설 ①).
+ * 스냅샷은 그때의 기록이고, 그것을 못 읽은 사실은 「담아 둔 것이 없다」와 다른 답이다.
+ */
+function RestoreReadFailure({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <p data-testid="restore-failed" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink">
+      지난 평가를 불러오지 못했습니다.
+      <Button tone="secondary" testId="restore-retry" onClick={onRetry}>
+        다시 불러오기
+      </Button>
+    </p>
+  );
+}
+
 /** 보내기 직전의 복원 읽기가 답하지 않았거나 실패했을 때의 증인 값 — 「없었다」와 다르다. */
 const UNKNOWN_SNAPSHOT = 'unknown' as const;
 
@@ -389,6 +404,17 @@ export function WorksheetScreen() {
     isFetching: record.isFetching,
     isError: record.isError,
     refetch: () => void record.refetch(),
+  });
+  /**
+   * **복원 축도 같은 네 값이다**(codex r3 신설 ①). 이 축이 `absent` 가 아니면 **할 말이 있다** —
+   * 아래 두 가드가 공고·건의 유무로 그 말을 가리면, 못 읽은 스냅샷이 「담아 둔 것이 없다」와
+   * 같은 침묵이 되고 되돌릴 자리도 사라진다.
+   */
+  const restoredState = savedRowStateOf({
+    data: restored.data,
+    isFetching: restored.isFetching,
+    isError: restored.isError,
+    refetch: () => void restored.refetch(),
   });
 
   /**
@@ -908,7 +934,7 @@ export function WorksheetScreen() {
    * 공고를 쓰는 표면(머리·마감 카운트다운·나라장터 넘김·쓰기 걸음)은 **서지 않는다** — 없는
    * 사실을 지어내거나 할 수 없는 걸음을 약속하지 않는다.
    */
-  if (notice === undefined && (bidCase !== undefined || price !== null)) {
+  if (notice === undefined && (bidCase !== undefined || price !== null || restoredState.kind !== 'absent')) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <div className={`${cardClass()} flex flex-col gap-3`}>
@@ -923,6 +949,8 @@ export function WorksheetScreen() {
             공고 정보가 없습니다 — 보존 기간이 지나 수집본에서 지워졌습니다. 아래는 그때 담아 둔
             평가와 값입니다.
           </p>
+          {/* 스냅샷을 **못 읽은 것**은 공고 행이 지워진 것과 다른 축이다(codex r3 신설 ①). */}
+          {restoredState.kind === 'unreadable' ? <RestoreReadFailure onRetry={restoredState.retry} /> : null}
           <SavedBidView draft={draftState} record={recordState} />
         </div>
         {price === null ? null : (
@@ -1252,7 +1280,7 @@ export function WorksheetScreen() {
         건을 담지 않은 공고에서 저장된 근거가 **없는 것처럼** 보였다. 건이 필요한 것은 **쓰는
         걸음**(선언·초안·기록·넘김)이고 그 자리들은 `action`(건에서 유도된다)이 각자 가드한다.
       */}
-      {bidCase === undefined && price === null ? null : (
+      {bidCase === undefined && price === null && restoredState.kind === 'absent' ? null : (
         <>
           {/* **빈 자리는 사유를 든다**(v H-1 · cr D14) — 앞 판은 응답이 없으면 이 카드를
               통째로 걷어, 자격에 대해 **아무 말도 하지 않았다**. 그 침묵이 「판정했고 통과」로
@@ -1275,12 +1303,11 @@ export function WorksheetScreen() {
             <h3 className="text-sm font-semibold">투찰가</h3>
             {/* **읽기 실패는 자기 자리에서 말하고 자기 재시도를 든다**(cr r1 M-2). 화면 전체를
                 오류 얼굴로 바꾸지 않는다 — 공고와 건은 읽혔고 나머지 걸음은 그대로 선다. */}
-            {restored.isError ? (
-              <p data-testid="restore-failed" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink">
-                지난 평가를 불러오지 못했습니다.
-                <Button tone="secondary" testId="restore-retry" onClick={() => void restored.refetch()}>
-                  다시 불러오기
-                </Button>
+            {restoredState.kind === 'unreadable' ? <RestoreReadFailure onRetry={restoredState.retry} /> : null}
+            {/* 아직 답하지 않은 자리도 **말한다** — 침묵은 「없다」로 읽힌다(codex r3 신설 ①). */}
+            {restoredState.kind === 'reading' && price === null ? (
+              <p data-testid="restore-loading" className="mt-1 text-xs text-ink-soft">
+                지난 평가를 불러오는 중입니다.
               </p>
             ) : null}
             {/* 요청의 전제다 — 선언이 없으면 요청이 가지 않는다(CR H-1). */}

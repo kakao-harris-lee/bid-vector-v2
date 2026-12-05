@@ -317,6 +317,57 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(screen.queryByTestId('snapshot-not-recorded')).toBeNull();
   });
 
+  /**
+   * **복원 읽기 상태는 공고·건의 유무에 묶이지 않는다**(codex r3 신설 ①). 앞 판은 본문 가드가
+   * `bidCase === undefined && price === null` 이면 투찰가 카드를 통째로 걷었고, 그 카드가 복원
+   * 실패 문장과 **다시 읽기를 담은 유일한 자리**였다 — 입찰함에 담지 않고 평가만 한 공고에서
+   * 그 GET 이 5xx 면 운영자는 아무 말도 듣지 못하고 되돌릴 길도 없었다. 「없다」와 「못 읽었다」가
+   * 여기서 같은 침묵이 된다.
+   */
+  it('입찰함에 없는 공고에서도 복원 실패가 서고 다시 읽기로 판정이 돌아온다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('restore-retry'));
+
+    // 다시 읽기로 **그때의 판정과 자격**이 돌아온다 — 되살림이지 재평가가 아니다.
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('qualification-absent')).toBeNull();
+    expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **파기된 공고에서도 같다**(codex r3 신설 ① 둘째 자리). 공고 행이 없고 건도 없는데 스냅샷
+   * 읽기가 실패하면, 앞 판은 「그 공고를 찾지 못했습니다」를 냈다 — 못 읽은 것을 **없다고 단정**
+   * 하는 문장이고, 그 얼굴에는 다시 읽을 자리가 없다.
+   */
+  it('파기된 공고에서 복원을 못 읽었으면 「찾지 못했다」로 단정하지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    const retry = await screen.findByTestId('restore-retry');
+    expect(screen.queryByTestId('worksheet-missing'), '못 읽은 것을 없다고 단정했다').toBeNull();
+
+    fireEvent.click(retry);
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+  });
+
+  /** 음성 대조 — **404 에서는** 그 얼굴이 옳다(위 가름이 「영원히 찾지 못한 척」이 되지 않는다). */
+  it('파기된 공고에 담아 둔 것이 정말 없으면 그 얼굴이 선다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    renderScreen();
+
+    expect(await screen.findByTestId('worksheet-missing')).not.toBeNull();
+  });
+
   /** 401 은 재시도가 영원히 실패한다 — 복원 축도 로그인 얼굴로 보낸다(cr r1 M-2). */
   it('복원 조회가 401 이면 로그인 얼굴이 뜬다', async () => {
     mocked.readLatestBidPrice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
