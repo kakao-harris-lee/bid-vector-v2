@@ -231,6 +231,9 @@ _backup_axis() {
   # 못했다」는 「낡았다」가 아니므로 `UNKNOWN:` 접두로 가른다(호출자가 그 접두로 판정을 고른다).
   if [ -z "$keep" ]; then
     printf 'UNKNOWN:보관 벌 수 축을 재지 못했다 — unit 의 ExecStart 에서 --keep 을 읽지 못했다(꼴이 바뀌었으면 추출을 고친다)'
+    # 이 축을 못 재는 것과 **staging 자리가 남은 것은 무관하다** — 그 사실을 함께 말하지 않으면
+    # 「한 축의 조용한 꺼짐」이 옆 축으로 옮겨간다(갈래는 울지만 자리 수는 사라진다).
+    [ "$staging" -gt 0 ] && printf ' · staging 자리 %s 개가 남아 있다(선 run 의 증거)' "$staging"
     return 0
   fi
   if [ "$sched" -gt "$keep" ]; then
