@@ -247,6 +247,13 @@ service 는 실패하지 않는다. 복귀 뒤 `Persistent=true` 의 따라잡�
   보자 **빠진 클래스가 없었다** — 블록 전수의 역순 쌍·중복을 세서 자리만 고쳤다. 같은 파일의
   `tier3-collection-classes`·`app.runner.allowed-referencers`·`app.logging.allowed-users` 는 사전순이
   아니므로(역순 쌍이 셋 다 0 이 아니다) 그 셋에는 자리 규칙이 없다.
+- **재작업 2/5 는 새 경로를 만들지 않았다** — 고친 자리는 전부 앞 라운드의 경로 안이다(감시 래퍼 ·
+  가드 · 경보 둘 · runbook · capability-map · milestone · 이 evidence 셋). `OPEN-17K-RESIDENT-NOWORK`
+  를 capability-map 에 신설했다(상주 무작업의 사각 — vr r2 M-2).
+- **후속으로 등재**(cr r2 L-5, 이 slice 범위 밖): 가드 하네스에는 경보 하네스의 `EXPECTED_CHECKS`
+  같은 **단언 수의 하한**이 없다. 블록이 조용히 사라져도 전건은 초록이다(「안 돌린 게이트」와 「통과한
+  게이트」가 같은 값). 이 slice 가 더한 단언만 하한을 가질 수는 없고(계수는 하네스 전체의 성질이다)
+  수를 손으로 적는 자리를 또 만드는 교환이 있어 **가드 전체의 셈법으로 따로** 다룬다.
 - **in_scope 최종 대조**(라운드가 만든 새 파일 포함): `08b294bf7..HEAD` 가 **12 수정 · 8 신설**이고
   전부 계약의 열거 안이다. 신설 여덟은 러너·배선·러너 test · `config/quality/run-watch-units.txt` ·
   `tools/prod-run-watch.sh` · 이 evidence 셋이다. 열거 밖 경로는 0 이다.
