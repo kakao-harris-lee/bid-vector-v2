@@ -1,25 +1,17 @@
 package bidvector.adapters.evaluationsnapshot
 
 import bidvector.adapters.persistence.PersistenceTestSupport
-import bidvector.sharedkernel.AccountId
-import bidvector.workflow.evaluation.EvaluationRequestKey
-import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.SnapshotMlAxes
 import bidvector.workflow.evaluation.SnapshotMlState
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeIn
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.postgresql.util.PSQLException
 import java.sql.SQLException
 import java.time.Instant
-import java.util.concurrent.CyclicBarrier
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * 얼린 평가의 저장소(M17/17D ①) — V32 의 표와 어댑터 매핑이 **서로를 잡는지**를 재는 자리다.
@@ -31,10 +23,9 @@ import java.util.concurrent.atomic.AtomicLong
  *  ③ **계정 격리** — 남의 계정이 얼린 행은 **없는 것과 같다**(`null`).
  *  ④ **correlation 유일 제약은 손상 방어다** — 같은 correlation ID 가 다른 요청 키로 오면 행이 늘지
  *    않고 **적재 실패**다(멱등은 ④' 의 요청 키가 진다).
- *  ④' **요청 키 멱등**(codex r3 R3) — 응답만 유실된 요청을 **같은 키로** 다시 보내도 행이 하나고,
- *    읽히는 것은 **첫 결과**다(둘째 평가 결과가 그 자리를 덮지 않는다). 키가 다르면 각자 한 행이고
- *    (음성 대조) 같은 키의 **동시** 둘도 한 행이다 — 그 축은 동시성으로만 갈린다(select-then-insert
- *    로 구현해도 직렬 test 는 전부 통과한다). 남의 계정 키로는 그 결과가 보이지 않는다.
+ *  ④' **요청 키 멱등**은 [JdbcEvaluationSnapshotRequestKeyTest] 가 진다(codex r3 R3) — 같은 파일에
+ *    두면 500 줄 한도를 넘는다. 이 클래스의 다른 축은 키를 **매번 새로** 들어(`storeFresh`) 그 제약이
+ *    자기 단언을 삼키지 않게 한다.
  *  ⑤ **추가 전용** — 소유자 연결로도 UPDATE 는 트리거가 거부한다(앱 역할의 권한 부재가 첫 겹,
  *    트리거가 둘째 겹).
  *  ⑥ **적재 시각을 앱이 지정할 수 없다** — INSERT 권한이 열 단위이고 `created_at` 과 `id` 가 그 집합
@@ -290,135 +281,7 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
             ?: throw AssertionError("제약 위반이 아닌 실패다: ${failure.message}")
     }
 
-    /**
-     * **R3 ① — 응답만 유실된 요청을 같은 키로 다시 보내면 행이 하나고 첫 결과가 읽힌다.**
-     *
-     * 둘째 쓰기는 **다른 평가 결과**를 든다(운영자가 다시 누르는 사이 공고가 바뀌었을 수 있다).
-     * 그래도 적힌 것은 첫 행이어야 한다 — 추가 전용 장부에서 「덮어쓰기 아님」은 행 수만으로
-     * 보이지 않는다(값까지 봐야 `DO UPDATE` 로 바뀐 판을 가른다).
-     */
-    @Test
-    fun `같은 요청 키로 다시 적으면 행이 늘지 않고 첫 결과가 그대로다`() {
-        val account = testAccount()
-        val key = freshRequestKey()
-        val first = reachedSnapshot(correlationId = "corr-r3-first")
-        val second = notReachedSnapshot(correlationId = "corr-r3-second")
-
-        store().store(account, key, first) shouldBe EvaluationSnapshotWrite.Stored
-        store().store(account, key, second) shouldBe EvaluationSnapshotWrite.AlreadyStored
-
-        rowCount() shouldBe 1
-        store().byRequestKey(account, key) shouldBe first
-    }
-
-    /**
-     * **R3 ② — 적재 전에 실패한 요청을 같은 키로 다시 보내면 그때 적힌다.**
-     *
-     * 멱등 키가 「요청을 한 번만 받아 준다」로 과잉이 되면 첫 시도가 실패한 요청이 **영영 적히지
-     * 않는다**(복원 화면이 영구 공백). 실패는 행을 남기지 않으므로 둘째 시도는 `Stored` 다.
-     */
-    @Test
-    fun `적재가 실패한 요청은 같은 키의 둘째 시도에서 적힌다`() {
-        val account = testAccount()
-        val key = freshRequestKey()
-        val rejected =
-            reachedSnapshot(correlationId = "corr-r3-rejected").let {
-                it.copy(ml = SnapshotMlAxes(state = SnapshotMlState.UNAVAILABLE, unavailableReason = null))
-            }
-
-        store().store(account, key, rejected) shouldBe EvaluationSnapshotWrite.Failed
-        store().store(account, key, reachedSnapshot(correlationId = "corr-r3-retried")) shouldBe
-            EvaluationSnapshotWrite.Stored
-
-        rowCount() shouldBe 1
-    }
-
-    /**
-     * **R3 ③ 음성 대조 — 키가 다르면 각자 한 행이다.** 다른 탭에서 새로 평가한 것은 재시도가
-     * 아니다. 이 자리가 없으면 위 단언이 「언제나 한 행」인 술어에서도 초록이다.
-     */
-    @Test
-    fun `키가 다른 두 평가는 각자 한 행이고 각자 자기 결과를 읽는다`() {
-        val account = testAccount()
-        val one = freshRequestKey()
-        val other = freshRequestKey()
-        val first = reachedSnapshot(correlationId = "corr-r3-tab-1")
-        val second = notReachedSnapshot(correlationId = "corr-r3-tab-2")
-
-        store().store(account, one, first) shouldBe EvaluationSnapshotWrite.Stored
-        store().store(account, other, second) shouldBe EvaluationSnapshotWrite.Stored
-
-        rowCount() shouldBe 2
-        store().byRequestKey(account, one) shouldBe first
-        store().byRequestKey(account, other) shouldBe second
-    }
-
-    /**
-     * **R3 ④ — 같은 키의 동시 두 쓰기 가운데 하나만 적힌다.** 이 축은 동시성으로만 갈린다:
-     * 멱등을 「읽어 보고 없으면 쓴다」로 구현해도 직렬 test 는 전부 통과하고, 그때 둘째는 유일
-     * 제약 위반으로 **실패**가 된다(계약은 실패가 아니라 「이미 적혔다」다 — 운영자의 두 탭이 같은
-     * 요청에 대해 한쪽은 오류를 보는 자리).
-     */
-    @Test
-    fun `같은 키를 동시에 적어도 행은 하나다 — 삽입 하나와 이미 적혔다 하나`() {
-        val account = testAccount()
-        val key = freshRequestKey()
-        val barrier = CyclicBarrier(CONCURRENT_WRITERS)
-        val pool = Executors.newFixedThreadPool(CONCURRENT_WRITERS)
-
-        val outcomes =
-            try {
-                (0 until CONCURRENT_WRITERS)
-                    .map { index ->
-                        pool.submit<EvaluationSnapshotWrite> {
-                            barrier.await(BARRIER_TIMEOUT_SECONDS, TimeUnit.SECONDS)
-                            store().store(account, key, reachedSnapshot(correlationId = "corr-r3-race-$index"))
-                        }
-                    }.map { it.get(TASK_TIMEOUT_SECONDS, TimeUnit.SECONDS) }
-            } finally {
-                pool.shutdownNow()
-            }
-
-        outcomes shouldContainExactlyInAnyOrder
-            listOf(EvaluationSnapshotWrite.Stored, EvaluationSnapshotWrite.AlreadyStored)
-        rowCount() shouldBe 1
-    }
-
-    /**
-     * **R3 값 획득 축 — 요청 키를 아는 것은 남의 결과를 읽는 권한이 아니다.** 키는 요청자가 짓는
-     * 값이라 추측·유출 둘 다 가능하다고 보아야 한다: 그 값만으로 읽히면 「남의 평가 결과」가
-     * 통째로 새는 통로가 된다(계정 술어가 서명에 있는 이유).
-     */
-    @Test
-    fun `남의 계정 키로는 그 평가 결과가 보이지 않는다`() {
-        val owner = testAccount()
-        val other = seedAccount(OTHER_SNAPSHOT_LOGIN)
-        val key = freshRequestKey()
-        store().store(owner, key, reachedSnapshot()) shouldBe EvaluationSnapshotWrite.Stored
-
-        store().byRequestKey(other, key) shouldBe null
-        withClue("음성 대조 — 주인에게는 보인다(단언이 공허하지 않다)") {
-            store().byRequestKey(owner, key) shouldBe reachedSnapshot()
-        }
-    }
-
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
-
-    /**
-     * 요청 키를 **이 test 가 신경 쓰지 않는** 자리의 쓰기 — 키마다 새 값이라 멱등 제약이 다른 축의
-     * 단언을 삼키지 않는다. 키를 재는 자리는 아래에서 키를 **직접** 든다.
-     */
-    private fun JdbcEvaluationSnapshotStore.storeFresh(
-        account: AccountId,
-        snapshot: EvaluationSnapshot,
-    ): EvaluationSnapshotWrite = store(account, freshRequestKey(), snapshot)
-
-    /**
-     * 꼴만 맞춘 요청 키 — 난수를 쓰지 않는다(실패가 실행마다 다른 값으로 재현된다). V32 의 CHECK 와
-     * `EvaluationRequestKey` 의 정규식을 지나는 최소 꼴이고, 수를 세어 서로 다르게 만든다.
-     */
-    private fun freshRequestKey(): EvaluationRequestKey =
-        EvaluationRequestKey("00000000-0000-4000-8000-" + requestKeys.incrementAndGet().toString().padStart(12, '0'))
 
     /**
      * 적법한 REACHED 행 하나를 복제한다. `id`·`created_at` 은 표가 짓는 칸이라 투영에서 뺀다.
@@ -486,15 +349,7 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
             }
         }
 
-    private fun rowCount(): Int =
-        dataSource().connection.use { connection ->
-            connection.createStatement().use { statement ->
-                statement.executeQuery("SELECT count(*) FROM evaluation_snapshot").use { rows ->
-                    rows.next()
-                    rows.getInt(1)
-                }
-            }
-        }
+    private fun rowCount(): Int = snapshotRowCount(dataSource())
 
     private fun insertableColumns(): Set<String> =
         dataSource().connection.use { connection ->
@@ -519,14 +374,6 @@ class JdbcEvaluationSnapshotStoreTest : PersistenceTestSupport() {
  * **꼴 제약 둘** — 상태에 따라 어느 배열이 비어야 하는지를 정한다(짝 ① · ③). 원소 방어를 재는
  * 단언은 이 둘에 걸려서는 안 된다: 그때 거부한 것은 그 열의 원소 방어가 아니라 행의 꼴이다.
  */
-/** 경합 쓰기 둘 — 같은 키의 동시 요청은 운영자의 두 탭이고, 둘이면 그 축이 갈린다. */
-private const val CONCURRENT_WRITERS = 2
-private const val BARRIER_TIMEOUT_SECONDS = 10L
-private const val TASK_TIMEOUT_SECONDS = 30L
-
-/** 요청 키 순번 — class 바깥이라 test 사이에서도 값이 겹치지 않는다. */
-private val requestKeys = AtomicLong()
-
 private val SHAPE_CONSTRAINTS =
     listOf(
         "evaluation_snapshot_reached_has_no_drop_detail",

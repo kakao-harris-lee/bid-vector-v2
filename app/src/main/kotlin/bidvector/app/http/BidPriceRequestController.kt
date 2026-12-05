@@ -6,6 +6,7 @@ import bidvector.app.wiring.BidPriceRequestOutcome
 import bidvector.app.wiring.NoticeNotFoundException
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
@@ -83,23 +84,35 @@ class BidPriceRequestController(
                             outcome.run.at,
                         ),
                     )
-                // **동시에 온 같은 요청 둘은 한 결과로 수렴한다**(codex r3 R3). 유일 제약에서 부딪힌
-                // 쪽은 자기 평가 결과를 버리고 **적힌 행**을 낸다 — 두 응답이 다른 `correlationId` 를
-                // 들면 운영자의 두 탭이 같은 요청에 대해 다른 판정을 보게 된다.
-                val landed =
-                    if (write == EvaluationSnapshotWrite.AlreadyStored) {
-                        factory.snapshotByRequestKey(account, requestKey)
-                    } else {
-                        null
-                    }
                 ResponseEntity.ok(
-                    landed?.let { replayedResponseOf(it, noticeId, currentActiveBids) }
+                    convergedResponseOf(factory, account, requestKey, write, noticeId, currentActiveBids)
                         ?: bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
                 )
             }
         }
     }
 }
+
+/**
+ * **동시에 온 같은 요청 둘이 한 결과로 수렴하는 자리**(codex r3 R3). 유일 제약에서 부딪힌 쪽은
+ * 자기 평가 결과를 버리고 **적힌 행**을 낸다 — 두 응답이 다른 `correlationId` 를 들면 운영자의 두
+ * 탭이 같은 요청에 대해 다른 판정을 보게 된다.
+ *
+ * `null` 은 「수렴할 것이 없다」다(이 요청이 적은 행이 그 요청의 결과다).
+ */
+private fun convergedResponseOf(
+    factory: BidPriceRequestFactory,
+    account: AccountId,
+    requestKey: EvaluationRequestKey,
+    write: EvaluationSnapshotWrite,
+    noticeId: NoticeId,
+    currentActiveBids: Int,
+): BidPriceRequestResponse? =
+    if (write == EvaluationSnapshotWrite.AlreadyStored) {
+        factory.snapshotByRequestKey(account, requestKey)?.let { replayedResponseOf(it, noticeId, currentActiveBids) }
+    } else {
+        null
+    }
 
 /**
  * 같은 요청 키로 **적힌 그 결과**(codex r3 R3) — 복원 GET 과 같은 조립이다(그 등식은
