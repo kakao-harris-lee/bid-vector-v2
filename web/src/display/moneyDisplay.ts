@@ -161,13 +161,20 @@ export const SAVED_AMOUNT_UNSHOWABLE = {
   currencyAbsent: '표시할 수 없는 금액입니다 — 통화가 적히지 않아 단위를 모릅니다.',
 } as const;
 
+/** 어휘가 바뀌면 이 줄이 **컴파일 오류**가 된다 — 아래 술어가 떠다니는 글자에 묶이지 않는 자리다. */
+const CONFIRMED_KRW: AmountCurrency = 'KRW';
+
 /**
  * 통화가 **원으로 확인됐는가** — 부재는 확인이 아니다(codex r4 M2). 계약은 이 칸을 `null` 로 올 수
  * 있게 선언했고, 그 `null` 을 원으로 갈음하면 화면이 **재지 않은 단위를 단정**한다. 금액의 단위를
  * 추측하지 않는 도메인 규율이 표시층에도 같이 선다.
+ *
+ * 묻는 것은 **원인가**이지 「표에 있는가」가 아니다(cr r5 L-1). 표 멤버십으로 물으면 계약에 통화가
+ * 하나 느는 순간 그 통화가 조용히 `true` 가 되고, 이 술어가 막고 있던 **단위가 다른 두 수의 비교**가
+ * 열린다 — 넓어지는 쪽이 조용하므로 기본을 닫힌 쪽에 둔다.
  */
 export function isConfirmedKrw(token: string | null | undefined): boolean {
-  return token !== null && token !== undefined && displayOf<string>(AMOUNT_CURRENCY_DISPLAY, token) !== undefined;
+  return token === CONFIRMED_KRW;
 }
 
 export function savedAmountDisplayOf(won: number, currency: string | null | undefined): SavedAmountDisplay {

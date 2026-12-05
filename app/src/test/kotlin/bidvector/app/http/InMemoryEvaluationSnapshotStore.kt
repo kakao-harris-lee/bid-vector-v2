@@ -91,6 +91,13 @@ class InMemoryEvaluationSnapshotStore(
     /** 적힌 행 수 — 「재시도가 행을 늘리지 않았다」를 HTTP 층에서도 센다(codex r3 R3). */
     fun storedCount(): Int = rows.size
 
+    /**
+     * 적힌 **요청 키들** — 「서버가 키를 지어내지 않는다」를 재는 자리다(verifier r5-F1). 응답만
+     * 보면 지어낸 무작위 키도 「행 둘 · 상관 ID 다름」을 만족하므로, 추가 전용 장부에 **아무 요청도
+     * 보낸 적 없는 값**이 적히는 회귀가 조용히 들어온다.
+     */
+    fun storedRequestKeys(): List<EvaluationRequestKey?> = rows.map { it.second }
+
     override fun byRequestKey(
         account: AccountId,
         requestKey: EvaluationRequestKey,

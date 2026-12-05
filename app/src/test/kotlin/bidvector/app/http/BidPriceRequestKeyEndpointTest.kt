@@ -67,6 +67,23 @@ class BidPriceRequestKeyEndpointTest : BidPriceEvaluationHarness() {
     }
 
     /**
+     * **서버는 키를 지어내지 않는다**(verifier r5-F1). 부재를 부재로 적는 것이 H4 의 사유다 —
+     * 추가 전용 장부의 그 열은 「어느 요청이 이 행을 만들었나」에 답하므로, 서버가 지은 값이 적히면
+     * **아무 요청도 보낸 적 없는 값**이 그 답이 된다.
+     *
+     * 이 주장은 응답으로는 서지 않는다: 지어낸 무작위 키도 「행 둘 · 상관 ID 다름」을 그대로
+     * 만족한다. 그래서 **적힌 열**을 읽는다.
+     */
+    @Test
+    fun `키 없이 보낸 요청의 적힌 키는 비어 있다 — 서버가 짓지 않는다`() {
+        evaluate("17D-R5-NOKEY-COLUMN", requestKey = null)
+
+        withClue("키 없는 요청이 적힌 키를 얻었다 — 서버가 지어냈다") {
+            snapshots.storedRequestKeys() shouldBe listOf(null)
+        }
+    }
+
+    /**
      * **쓰기 **직전**에 남의 행이 도착하면 적힌 그 행으로 수렴한다**(verifier r4-F3).
      *
      * 직렬 재시도는 쓰기 **전**의 되읽기에서 갈리므로 컨트롤러의 수렴 경로를 **한 번도 지나지
