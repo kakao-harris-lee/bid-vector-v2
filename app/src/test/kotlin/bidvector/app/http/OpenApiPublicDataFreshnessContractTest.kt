@@ -5,6 +5,7 @@ import bidvector.workflow.freshness.CollectionFreshnessVerdict
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.io.File
 
 /** 좌표 — **구현 상수에서 받는다**(리터럴을 쓰면 등식을 세우지 않고 말만 한다). */
 private const val SCHEMA = "PublicDataFreshness"
@@ -85,6 +86,30 @@ class OpenApiPublicDataFreshnessContractTest {
         spec.responseStatusCodes(PUBLIC_PATH, "get").sorted() shouldContainExactly
             listOf("200", "406", "429", "500")
         operation()["parameters"] shouldBe null
+    }
+
+    /**
+     * **셸이 읽는 등재본이 구현의 열거와 같다**(Codex r1 ②).
+     *
+     * 밖의 감시자(`tools/pulse-check.sh`)는 응답의 갈래 집합이 **등재본과 같은지** 본다 — 그
+     * 등식이 없으면 한 갈래가 응답에서 사라진 판을 통과시킨다(남은 갈래가 조용하면 전체가
+     * 조용하다). 셸은 OpenAPI YAML 도 `CollectionBranch` 도 읽을 수 없으므로 등재본이 필요하고,
+     * 그 등재본이 **정본의 투영**임을 이 등식이 잠근다. 위의 enum 등식과 합쳐 셋이 한 값이다.
+     *
+     * 갈래가 늘면 같은 커밋에서 등재본도 늘어야 한다 — 늘지 않으면 이 test 가 붉는다.
+     */
+    @Test
+    fun `공개 갈래 등재본이 CollectionBranch 의 열거와 같다`() {
+        val registry =
+            File(
+                requireNotNull(System.getProperty("bidvector.public-freshness.branches")) {
+                    "bidvector.public-freshness.branches 시스템 프로퍼티가 없다"
+                },
+            ).readLines()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() && !it.startsWith("#") }
+
+        registry shouldContainExactly CollectionBranch.entries.map { it.name }
     }
 
     /**

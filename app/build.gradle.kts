@@ -220,6 +220,14 @@ tasks.test {
     // `System.getProperty` 주입 관례(위 두 항목과 같은 이유 — 상대 경로를 test가 직접
     // 추측하지 않는다).
     contractInput("openApiSpec", "bidvector.openapi.spec", settingsFile("openapi/bidvector-operator-api.yaml"))
+
+    // M17/17M · Codex r1 ② — 밖의 감시자가 읽는 **필수 갈래 등재본**. 입력으로 선언해야 그 파일이
+    // 바뀐 날 등식 test 가 다시 돈다(선언하지 않으면 UP-TO-DATE 로 건너뛰고 거짓 초록이 된다).
+    contractInput(
+        "publicFreshnessBranches",
+        "bidvector.public-freshness.branches",
+        settingsFile("config/quality/public-freshness-branches.txt"),
+    )
 }
 
 // D-6E2C-3 — 하한의 **효과**를 test 가 잰다. 기대값은 카탈로그 한 자리에서 오고(매직 넘버 금지)

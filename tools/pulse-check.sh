@@ -21,6 +21,11 @@
 # 상태가 신선도 감시를 **조용히 끄는** 유일한 길이라서다(상한은 호출자 주소별이므로 남이 밖의
 # 감시자의 버킷을 태우려면 같은 주소여야 한다). 알려진 제한은 runbook §9.7 에 있다.
 #
+# **필수 갈래가 각각 정확히 한 번 있어야 한다**(Codex r1 ②). 앞 판은 「갈래 수 > 0」만 봤고, 그래서
+# `NOTICE_LIST` 가 응답에서 **통째로 사라진** 판을 통과시켰다 — 남은 갈래가 조용하면 전체가 조용하다.
+# 필요한 이름의 열거는 이 스크립트에 적지 않고 **등재본**(`config/quality/public-freshness-branches.txt`)
+# 에서 읽는다. 그 등재본과 `CollectionBranch`·OpenAPI enum 의 등식은 계약 test 가 잰다.
+#
 # **문턱을 여기서 재지 않는다.** 날짜도 시각도 받지 않고 판정만 받는다 — 문턱을 host 가 쥐므로
 # 밖에 그 사본이 서지 않고, 이 스크립트의 주기를 늘려도 문턱이 느슨해지지 않는다.
 set -euo pipefail
@@ -29,6 +34,16 @@ _say() { echo "pulse-check: $1"; }
 _die() { echo "pulse-check: $1" >&2; exit "${2:-1}"; }
 
 readonly PATH_SUFFIX="/api/public/data-freshness"
+# 등재본 자리 — **자기 위치 기준이 먼저**다(호출자의 작업 디렉터리에 기대지 않는다). 작업
+# 디렉터리 기준은 **사본으로 돌 때만** 쓰이는 되돌아보기다: 가드의 변이 음성 대조는 이 스크립트를
+# 임시 디렉터리로 복사해 돌리므로 자기 위치 옆에 저장소가 없다. 순서가 이렇게 된 이유가 그것이고,
+# 실제 배치(워크플로의 `./tools/pulse-check.sh`)에서는 **첫 자리가 늘 있다** — 되돌아보기는 그
+# 경로에서 닿지 않는다. 둘 다 없으면 **실패다**(exit 3): 등재본 없이 도는 판정은 갈래 집합 축이
+# 빠진 판정이다.
+readonly BRANCH_REGISTRY_RELATIVE="config/quality/public-freshness-branches.txt"
+BRANCH_REGISTRY="$(cd "$(dirname "$0")/.." && pwd)/$BRANCH_REGISTRY_RELATIVE"
+[ -f "$BRANCH_REGISTRY" ] || BRANCH_REGISTRY="$PWD/$BRANCH_REGISTRY_RELATIVE"
+readonly BRANCH_REGISTRY
 readonly FETCH_TIMEOUT_S=15
 readonly DEFAULT_RETRY_DELAY_S=20
 # 판정 어휘 — **닫혀 있다.** 여기 없는 값은 계약 어긋남이다(판과 감시자가 어긋난 상태이고,
@@ -59,6 +74,13 @@ esac
 [[ "$retry_delay" =~ ^[0-9]+$ ]] || _die "--retry-delay-seconds 는 정수다" 3
 command -v curl >/dev/null 2>&1 || _die "curl 이 필요하다" 3
 command -v jq >/dev/null 2>&1 || _die "jq 가 필요하다" 3
+[ -f "$BRANCH_REGISTRY" ] \
+  || _die "필수 갈래 등재본이 없다: ${BRANCH_REGISTRY_RELATIVE}" 3
+# 주석·빈 줄을 뺀 이름들. **비어 있으면 실패다** — 빈 등재본은 아래 집합 등식을 공허하게 만든다.
+REQUIRED_BRANCHES="$(command grep -vE '^[[:space:]]*(#|$)' "$BRANCH_REGISTRY" | tr -d ' \t')"
+readonly REQUIRED_BRANCHES
+[ -n "$REQUIRED_BRANCHES" ] \
+  || _die "필수 갈래 등재본이 비었다 — 빈 목록은 집합 등식을 공허하게 만든다" 3
 
 readonly URL="${origin%/}${PATH_SUFFIX}"
 
@@ -100,9 +122,14 @@ jq -e 'type == "object"' >/dev/null 2>&1 <<<"$BODY" \
 
 # 꼴 술어 넷. **열거가 아니라 등식**이다 — 「있어야 하는 칸이 있다」가 아니라 「칸이 정확히
 # 이것뿐이다」를 요구해야 칸이 늘어난 판을 잡는다(늘어난 칸은 동의 밖의 공개다).
-top_keys="$(jq -r 'keys | join(",")' <<<"$BODY")"
-[ "$top_keys" = "branches" ] \
-  || _die "계약 어긋남 — 최상위 칸이 branches 하나가 아니다: [${top_keys}]" 5
+# **계약 밖 값을 로그에 싣지 않는다**(Codex r1 ⑥) — 꼴이 깨진 응답의 키·판정 원문을 찍으면 그
+# 내용이 Actions 로그에 남는다(그 로그는 저장소 주인 밖에서도 보일 수 있고, 깨진 응답의 내용은
+# 우리가 정한 것이 아니다). 그래서 **고정된 사유와 계수·타입만** 낸다 — 어느 축이 어긋났는지는
+# 사유 문장이 가르고, 내용은 host 쪽 로그에서 본다.
+top_keys_n="$(jq -r 'keys | length' <<<"$BODY")"
+top_is_branches_only="$(jq -r '(keys == ["branches"]) | tostring' <<<"$BODY")"
+[ "$top_is_branches_only" = "true" ] \
+  || _die "계약 어긋남 — 최상위 칸이 branches 하나가 아니다(칸 ${top_keys_n} 개)" 5
 
 jq -e '.branches | type == "array"' >/dev/null 2>&1 <<<"$BODY" \
   || _die "계약 어긋남 — branches 가 배열이 아니다" 5
@@ -129,16 +156,31 @@ bad_branch_n="$(jq -r '[.branches[] | select((.branch | type != "string") or (.b
 [ "$bad_branch_n" = "0" ] \
   || _die "계약 어긋남 — 갈래 이름이 비어 있지 않은 문자열이 아닌 줄 ${bad_branch_n} 개" 5
 
-unknown="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
-  '($vocab | split(" ")) as $v | [.branches[] | select((.verdict | type != "string") or (.verdict as $x | $v | index($x) | not)) | (.branch | tostring) + "=" + (.verdict | tostring)] | join(" ")' \
-  <<<"$BODY")"
-# 어휘 밖 값이 빈 문자열일 수 있으므로 여기도 계수가 판정이고 문자열은 문면일 뿐이다.
+# 어휘 밖 값은 **계수만** 센다(⑥ — 그 값은 계약 밖이므로 원문을 로그에 싣지 않는다).
 unknown_n="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
   '($vocab | split(" ")) as $v | [.branches[] | select((.verdict | type != "string") or (.verdict as $x | $v | index($x) | not))] | length' \
   <<<"$BODY")"
 [ "$unknown_n" = "0" ] \
-  || _die "계약 어긋남 — 판정이 닫힌 어휘 밖인 줄 ${unknown_n} 개: ${unknown}" 5
+  || _die "계약 어긋남 — 판정이 닫힌 어휘 밖인 줄 ${unknown_n} 개(값은 싣지 않는다 — host 로그를 본다)" 5
 
+# **필수 갈래 집합 등식**(Codex r1 ②) — 각 이름이 **정확히 한 번**이다. 뺌·중복·덧붙임 모두
+# 계약 어긋남이다. 여기 와서야 재는 이유: 위의 줄 꼴 술어들이 먼저 통과해야 「이름」이라는 것이
+# 비어 있지 않은 문자열임이 보장되고, 그때 비로소 집합 비교가 뜻을 갖는다.
+#
+# **등식인 사유**: 부분집합(「필요한 것이 있다」)으로 두면 계약 밖 갈래가 조용히 늘고, 그것은
+# 동의 밖의 공개다. 반대로 상위집합만 보면 뺌이 조용하다 — 그 뺌이 이 finding 의 사고다.
+registry_sorted="$(printf '%s\n' "$REQUIRED_BRANCHES" | sort)"
+seen_sorted="$(jq -r '[.branches[].branch] | sort | .[]' <<<"$BODY")"
+if [ "$seen_sorted" != "$registry_sorted" ]; then
+  missing_n="$(comm -23 <(printf '%s\n' "$registry_sorted") <(printf '%s\n' "$seen_sorted") | command grep -c . || true)"
+  extra_n="$(comm -13 <(printf '%s\n' "$registry_sorted") <(printf '%s\n' "$seen_sorted") | command grep -c . || true)"
+  dup_n="$(printf '%s\n' "$seen_sorted" | uniq -d | command grep -c . || true)"
+  _die "계약 어긋남 — 갈래 집합이 등재본과 다르다(빠짐 ${missing_n} · 계약 밖 ${extra_n} · 중복 ${dup_n}). 운영에 올라간 판이 저장소보다 오래됐는가를 먼저 본다" 5
+fi
+
+# 이 보고는 이름과 판정을 **싣는다** — ⑥ 의 예외다. 이 자리에 오면 갈래 이름은 **등재본과
+# 집합 등식**을 통과했고 판정은 **닫힌 어휘** 안이다: 둘 다 우리가 정한 값이고 계약 밖 내용이
+# 섞일 자리가 없다. 그리고 그 두 값이 곧 처방이다(어느 갈래의 수집을 보는가).
 stale="$(jq -r --arg alarm "$ALARM_VERDICTS" \
   '($alarm | split(" ")) as $a | [.branches[] | select(.verdict as $x | $a | index($x)) | (.branch | tostring) + "=" + (.verdict | tostring)] | join(" ")' \
   <<<"$BODY")"
