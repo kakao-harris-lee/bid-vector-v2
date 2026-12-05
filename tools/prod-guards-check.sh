@@ -6550,8 +6550,13 @@ _rw_run() { # <추가 인자…> — 발송 기록을 비우고 한 번 돌린�
 # 끝에 완결 표식. 접두를 붙이는 것이 요점이다(줄머리 앵커로 읽던 판은 운영에서 아무 줄도 읽지
 # 못한다 — 그 자리를 이 가짜가 든다). 인자는 **덮인 조회일**이고 비면 오늘이다.
 _rw_log_prefix='2026-12-05T10:00:00.123+09:00  INFO 1 --- [           main] b.a.c.FreshnessReportRunner    : '
+# **날짜 fixture 는 KST 로 만든다**(cr r1 H-1) — 감시의 `_lag_days` 는 운영 host 의 시간대(KST)로
+# 오늘을 센다. 가드가 러너의 지역 시간으로 날짜를 만들면 UTC 러너의 15:00~24:00 구간에서 두 「오늘」
+# 이 하루 어긋나 **같은 fixture 가 하루의 3 분의 1 만 붉다** — 가장 나쁜 꼴의 깜빡임(「다시 돌리면
+# 초록」)이다. 두 자리를 같은 시간대로 묶는다.
+_rw_kst_today() { TZ=Asia/Seoul date '+%Y-%m-%d'; }
 _rw_fresh_line() {
-  local covered="${1:-$(date '+%Y-%m-%d')}" opening="${2:-NOT_JUDGED}" notjudged=none
+  local covered="${1:-$(_rw_kst_today)}" opening="${2:-NOT_JUDGED}" notjudged=none
   [ "$opening" != NOT_JUDGED ] || notjudged=MATURITY_CAMPAIGN
   printf '%sfreshness-report NOTICE_LIST coveredThrough=%s verdict=%s notJudged=none\n' \
     "$_rw_log_prefix" "$covered" "$(_rw_notice_verdict "$covered")"
@@ -6562,11 +6567,11 @@ _rw_fresh_line() {
 # 17C 의 커널과 같은 규칙(일일 갈래 허용 지연 1 일) — 가짜가 **판정을 지어내지 않게** 날짜에서 민다.
 _rw_notice_verdict() {
   local covered="$1" lag
-  lag=$(( ( $(date -d "$(date '+%Y-%m-%d') 00:00:00" +%s) - $(date -d "${covered} 00:00:00" +%s) ) / 86400 ))
+  lag=$(( ( $(TZ=Asia/Seoul date -d "$(_rw_kst_today) 00:00:00" +%s) - $(TZ=Asia/Seoul date -d "${covered} 00:00:00" +%s) ) / 86400 ))
   [ "$lag" -le 1 ] && printf FRESH || printf STALE
 }
-# 문턱(1 일)보다 뒤처진 덮임을 만드는 날짜 — 수를 적지 않고 날짜로 민다.
-_rw_stale_date() { date -d '3 days ago' '+%Y-%m-%d'; }
+# 문턱(1 일)보다 뒤처진 덮임을 만드는 날짜 — 수를 적지 않고 날짜로 민다(시간대는 위와 같은 사유로 KST).
+_rw_stale_date() { TZ=Asia/Seoul date -d '3 days ago' '+%Y-%m-%d'; }
 _rw_run_fresh() { # [덮인 조회일] [개찰 갈래 판정] — 평상 자료 축으로 한 번
   SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" \
     SHIM_RUN_STDOUT="$(_rw_fresh_line "${1:-}" "${2:-}")" _rw_run
@@ -6744,11 +6749,11 @@ _expect_text 'bidvector-collection UNKNOWN .*자료 축의 줄' "모르는 판�
 # ── 완결 표식 — 끊긴 출력을 초록으로 읽지 않는다 ─────────────────────────────
 rm -f "$RW_STATE_FILE"
 SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" \
-  SHIM_RUN_STDOUT="${_rw_log_prefix}freshness-report NOTICE_LIST coveredThrough=$(date '+%Y-%m-%d') verdict=FRESH notJudged=none" _rw_run
+  SHIM_RUN_STDOUT="${_rw_log_prefix}freshness-report NOTICE_LIST coveredThrough=$(_rw_kst_today) verdict=FRESH notJudged=none" _rw_run
 _expect_text 'bidvector-collection UNKNOWN .*완결 표식 없이' "표식 없이 끝난 보고는 **읽지 않는다** — 끊김과 완결이 같은 모양이면 침묵이 초록이 된다(그 한 줄은 그 자체로는 FRESH 다)"
 rm -f "$RW_STATE_FILE"
 SHIM_CONFIG_FILE="$T/cfg.json" SHIM_GIT_HEAD="$REL_SHA" \
-  SHIM_RUN_STDOUT="${_rw_log_prefix}freshness-report NOTICE_LIST coveredThrough=$(date '+%Y-%m-%d') verdict=FRESH notJudged=none
+  SHIM_RUN_STDOUT="${_rw_log_prefix}freshness-report NOTICE_LIST coveredThrough=$(_rw_kst_today) verdict=FRESH notJudged=none
 ${_rw_log_prefix}freshness-report-complete branches=2" _rw_run
 _expect_text 'bidvector-collection UNKNOWN .*줄 수가 표식과 다르다' "표식의 수와 받은 줄 수가 다르면 **읽지 않는다**(한 갈래가 빠진 보고를 그 갈래만 모르는 채 통과시키지 않는다)"
 
@@ -6766,7 +6771,7 @@ _expect_no_text 'bidvector-award-collection UNKNOWN' "없는 갈래의 줄을 **
 # **음성 대조** — 같은 자리에서 그 갈래가 일일 문턱으로 재지면 그때는 운다. 위 둘이 「그 갈래에는
 # 아무 일도 일어나지 않는다」의 산출이 아님을 이 한 줄이 보인다.
 _rw_seed_state OK OK
-_rw_run_fresh "$(date '+%Y-%m-%d')" STALE
+_rw_run_fresh "$(_rw_kst_today)" STALE
 _expect_text 'bidvector-opening-collection GAP .*덮인 조회일이' "같은 배선에서 그 갈래의 판정이 STALE 로 오면 **그때는 운다**(위 침묵이 공허하지 않다)"
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
 # **반입과 겹친 창은 건너뛴다** — 울지 않고 앞 상태를 그대로 둔다.
