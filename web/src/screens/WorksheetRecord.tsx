@@ -470,13 +470,33 @@ export function savedRowStateOf<Row>(query: {
   return query.isFetching ? { kind: 'reading' } : { kind: 'absent' };
 }
 
-/** 읽기 얼굴의 첫 줄 — 상태마다 **다른 문장**이고, 부재는 404 에서만 말한다. */
+/**
+ * 읽기 얼굴의 첫 줄 — 상태마다 **다른 문장**이고, 부재는 404 에서만 말한다.
+ *
+ * **값의 출처는 이 표가 말하지 않는다**(cr r3 M-1): 앞 판은 두 상태의 문장에 「아래는 담아 둔
+ * 초안 값입니다」를 섞어 적었는데, 그 절은 **초안이 실제로 그려질 때만** 참이다 — 초안이 없는
+ * 자리(소급 기록·초안 404)에서는 그 문장이 없는 값을 가리켰다. 출처는 아래 절이 따로 든다.
+ */
 const SAVED_RECORD_NOTE = {
   present: '제출로 기록한 값입니다.',
-  absent: '담아 둔 초안 값입니다 — 제출 기록은 없습니다.',
-  reading: '제출 기록을 불러오는 중입니다 — 아래는 담아 둔 초안 값입니다.',
+  absent: '제출 기록은 없습니다.',
+  reading: '제출 기록을 불러오는 중입니다.',
   unreadable: '제출 기록을 불러오지 못했습니다 — 기록이 없는지는 알 수 없습니다.',
 } as const satisfies Record<SavedRowState<unknown>['kind'], string>;
+
+/**
+ * 초안 축의 문장 — **읽기 상태만** 말한다. `present`·`absent` 는 기록 축 문장과 출처 절이 이미
+ * 덮으므로 비운다(같은 사실을 두 번 적지 않는다).
+ */
+const SAVED_DRAFT_NOTE = {
+  present: null,
+  absent: null,
+  reading: '담아 둔 초안을 불러오는 중입니다.',
+  unreadable: '담아 둔 초안을 불러오지 못했습니다 — 초안이 없는지는 알 수 없습니다.',
+} as const satisfies Record<SavedRowState<unknown>['kind'], string | null>;
+
+/** 그려진 수의 **출처** — 기록이 아니라 초안이면 그렇다고 말한다(초안을 제출 기록으로 읽히지 않게). */
+const SHOWN_IS_DRAFT_NOTE = '아래는 담아 둔 초안 값입니다.';
 
 /**
  * **끝난 건의 읽는 얼굴**(codex r1 H1). 다음 전이가 없는 상태에서 입력 넷을 걷은 것은 옳고
@@ -488,35 +508,54 @@ const SAVED_RECORD_NOTE = {
  * 추첨번호·메모는 기록에만 있는 칸이라 초안만 담긴 자리에서는 서지 않는다.
  *
  * **계약의 타입을 그대로 받는다**(cr r2 L-4) — 앞 판은 같은 꼴을 구조 타입으로 한 벌 더 적어,
- * 계약이 칸을 늘리거나 nullable 을 바꿀 때 이 자리가 조용히 어긋났다. 기록 쪽은 값이 아니라
+ * 계약이 칸을 늘리거나 nullable 을 바꿀 때 이 자리가 조용히 어긋났다. 두 축 **모두** 값이 아니라
  * **읽기 상태**(`SavedRowState`)를 받는다 — 부재를 404 에서만 말하기 위해서다(R5·R6).
+ *
+ * **조회 상태는 값과 다른 축이다**(cr r3 M-1 · codex r3 R5). 앞 판은 그릴 값이 없으면 얼굴을
+ * 통째로 반환하지 않아, 두 조회가 실패한 자리가 **실패 문장도 재시도도 없이 조용했다** — 끝난
+ * 건에서 기록 조회가 5xx 한 번이면 지나는 자리이고, 도메인은 초안 없는 소급 기록도 허용한다.
+ * 그래서 말하는 줄은 조기 반환 **앞**에 서고, 침묵은 **두 축이 모두 `absent` 일 때만** 한다.
  */
 export function SavedBidView({
   draft,
   record,
 }: {
-  readonly draft: BidDraftView | null;
+  readonly draft: SavedRowState<BidDraftView>;
   readonly record: SavedRowState<BidRecordView>;
 }) {
   const recorded = record.kind === 'present' ? record.row : null;
-  const shown = recorded ?? draft;
-  if (shown === null) {
+  const drafted = draft.kind === 'present' ? draft.row : null;
+  const shown: BidRecordView | BidDraftView | null = recorded ?? drafted;
+  if (shown === null && record.kind === 'absent' && draft.kind === 'absent') {
     return null;
   }
   const memo = recorded?.memo ?? null;
   // **수를 그릴 수 있는가**를 한 자리에서 판단한다(codex r2 R2 ⓐ · cr r2 L-2·L-3) — 앞 판은
   // 한글 병기만 끄고 숫자는 `toLocaleString` 으로 그려, 안전 정수 밖 값에서 **틀린 수**를 냈다.
-  const savedAmount = savedAmountDisplayOf(shown.amountWon, shown.amountCurrency);
+  const savedAmount = shown === null ? null : savedAmountDisplayOf(shown.amountWon, shown.amountCurrency);
+  const note = [
+    SAVED_RECORD_NOTE[record.kind],
+    recorded === null && drafted !== null ? SHOWN_IS_DRAFT_NOTE : null,
+    SAVED_DRAFT_NOTE[draft.kind],
+  ]
+    .filter((one): one is string => one !== null)
+    .join(' ');
   return (
     <div data-testid="saved-bid-view" className="mt-3">
       <p data-testid="saved-record-note" className="flex flex-wrap items-center gap-2 text-xs text-ink-soft">
-        {SAVED_RECORD_NOTE[record.kind]}
+        {note}
         {record.kind === 'unreadable' ? (
           <Button tone="secondary" testId="saved-record-retry" onClick={record.retry}>
-            다시 불러오기
+            제출 기록 다시 불러오기
+          </Button>
+        ) : null}
+        {draft.kind === 'unreadable' ? (
+          <Button tone="secondary" testId="saved-draft-retry" onClick={draft.retry}>
+            담아 둔 초안 다시 불러오기
           </Button>
         ) : null}
       </p>
+      {shown === null || savedAmount === null ? null : (
       <dl className="mt-2 flex flex-col gap-2">
         {/*
           **금액 글자를 화면이 짓지 않는다.** 숫자와 단위를 한 글자로 묶는 함수는 표시층 **속**
@@ -558,6 +597,7 @@ export function SavedBidView({
           </>
         )}
       </dl>
+      )}
     </div>
   );
 }

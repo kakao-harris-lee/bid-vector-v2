@@ -561,16 +561,32 @@ function renderAll() {
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
       />
       <SavedBidView
-        draft={savedDraftRow(1_050_000_000, 'INCLUSIVE')}
+        draft={{ kind: 'present', row: savedDraftRow(1_050_000_000, 'INCLUSIVE') }}
         record={{ kind: 'present', row: savedRecordRow(1_050_000_000) }}
       />
       {/* **네 상태가 모두 그려진다**(codex r2 R5·R6) — 한 상태만 그리면 나머지 문장이 미측정이다. */}
-      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'absent' }} />
-      <SavedBidView draft={savedDraftRow(980_000_000, 'EXCLUSIVE')} record={{ kind: 'reading' }} />
       <SavedBidView
-        draft={savedDraftRow(980_000_000, 'EXCLUSIVE')}
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'absent' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'reading' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
         record={{ kind: 'unreadable', retry: noopRetry }}
       />
+      {/*
+        **초안 축도 네 값이다**(cr r3 M-1). 앞 판은 네 모양 모두 초안을 `present` 로 줘서, 「값은
+        없고 말만 있는」 자리의 문면이 **미측정**이었다 — 그 자리가 바로 조기 반환이 삼킨 곳이다.
+      */}
+      <SavedBidView draft={{ kind: 'absent' }} record={{ kind: 'unreadable', retry: noopRetry }} />
+      <SavedBidView
+        draft={{ kind: 'unreadable', retry: noopRetry }}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
+      <SavedBidView draft={{ kind: 'reading' }} record={{ kind: 'absent' }} />
       <StrategyFieldRow field="MIN_BUDGET" strategy={strategy} disabled={false} onBegin={noop} />
       <StrategyEditPanel session={editSession(strategy)} strategy={strategy} />
       {[...screenSlots, notFoundSlot].map((slot) => (

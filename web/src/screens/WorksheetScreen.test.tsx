@@ -655,7 +655,10 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     renderScreen();
 
     const view = await screen.findByTestId('saved-bid-view');
-    expect(view.textContent).toContain('975,000,000');
+    // **적재가 끝난 뒤에 읽는다**(cr r3 M-1) — 「읽는 중」만 있는 창이 먼저 지나간다.
+    await waitFor(() => {
+      expect(view.textContent).toContain('975,000,000');
+    });
     expect(view.textContent).toContain('부가세 별도');
     expect(view.textContent).toContain('3, 11');
     expect(view.textContent).toContain('현장 확인 완료');
@@ -670,7 +673,9 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     renderScreen();
 
     const view = await screen.findByTestId('saved-bid-view');
-    expect(view.textContent).toContain('980,000,000');
+    await waitFor(() => {
+      expect(view.textContent).toContain('980,000,000');
+    });
     expect(view.textContent).toContain('초안');
   });
 
@@ -680,7 +685,10 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
 
     // 그 상태에는 primary 가 없다(표가 `null` 이다) — 카드가 선 것으로 렌더를 기다린다.
     await screen.findByTestId('worksheet-price-card');
-    expect(screen.queryByTestId('saved-bid-view')).toBeNull();
+    // 두 조회가 **404 로 가라앉은 뒤**에 없다 — 가라앉기 전에 「읽는 중」을 말하는 것은 옳다.
+    await waitFor(() => {
+      expect(screen.queryByTestId('saved-bid-view')).toBeNull();
+    });
   });
 
   /**
@@ -736,7 +744,11 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     renderScreen();
 
     const note = await screen.findByTestId('saved-record-note');
-    expect(note.textContent).toContain('불러오지 못했습니다');
+    // **적재가 끝난 뒤에 읽는다** — 이 얼굴은 이제 조회 **상태**도 그리므로(cr r3 M-1) 「읽는 중」
+    // 문장만 있는 창이 먼저 지나간다. 그 창에서 단언하면 재려던 축이 미측정이다.
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
     expect(note.textContent, '못 읽은 것을 없다고 단정했다').not.toContain('제출 기록은 없습니다');
 
     const before = mocked.readBidRecord.mock.calls.length;
@@ -752,7 +764,80 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     mocked.readBidDraft.mockResolvedValue(savedDraftAt(980_000_000));
     renderScreen();
 
-    expect((await screen.findByTestId('saved-record-note')).textContent).toContain('제출 기록은 없습니다');
+    const absent = await screen.findByTestId('saved-record-note');
+    await waitFor(() => {
+      expect(absent.textContent).toContain('제출 기록은 없습니다');
+    });
+  });
+
+  /**
+   * **조회 상태는 값과 다른 축이다**(cr r3 M-1 · codex r3 R5). 앞 판은 **그릴 값이 없으면**
+   * 얼굴을 통째로 반환하지 않았다(`shown === null` 조기 반환) — 그래서 두 조회가 실패한 자리는
+   * 실패 문장도, 재시도도 없이 **조용했다**. 그 침묵이 R5·R6 가 없애려던 바로 그 접음이다.
+   * 도메인이 초안 없는 소급 기록을 허용하므로(초안 404 + 기록 500) 좁은 창도 아니다.
+   */
+  it('초안이 없고 기록을 못 읽은 종단 건에서도 실패 문장과 재시도가 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(null);
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    // **적재가 끝난 뒤에 읽는다** — 이 얼굴은 이제 조회 **상태**도 그리므로(cr r3 M-1) 「읽는 중」
+    // 문장만 있는 창이 먼저 지나간다. 그 창에서 단언하면 재려던 축이 미측정이다.
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
+    expect(note.textContent, '못 읽은 것을 없다고 단정했다').not.toContain('제출 기록은 없습니다');
+
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(before);
+    });
+  });
+
+  /** 두 축이 **각자** 실패한다 — 재시도도 축마다 있어야 한다(한 버튼이 둘을 대신하지 않는다). */
+  it('초안과 기록을 둘 다 못 읽으면 축마다 다시 읽을 자리가 있다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readBidRecord.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    await waitFor(() => {
+      expect(view.textContent, '초안 축의 실패를 말하지 않았다').toContain('초안을 불러오지 못했습니다');
+    });
+    expect(view.textContent).toContain('제출 기록을 불러오지 못했습니다');
+
+    const draftCalls = mocked.readBidDraft.mock.calls.length;
+    fireEvent.click(screen.getByTestId('saved-draft-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidDraft.mock.calls.length).toBeGreaterThan(draftCalls);
+    });
+    const recordCalls = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(screen.getByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(recordCalls);
+    });
+  });
+
+  /**
+   * 기록을 못 읽었는데 초안이 있으면 금액 행에 **초안의 수**가 선다 — 그 상태의 문장이 출처를
+   * 밝히지 않으면 운영자가 그 수를 **제출 기록으로** 읽는다(cr r3 M-1 셋째 조각).
+   */
+  it('기록을 못 읽은 자리에 초안 값을 그리면 그 출처를 밝힌다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
+    expect(note.textContent, '초안 값을 그리면서 출처를 밝히지 않았다').toContain('초안');
+    expect((await screen.findByTestId('saved-amount')).textContent).toContain('980,000,000');
   });
 
   /**

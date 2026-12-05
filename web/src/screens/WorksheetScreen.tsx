@@ -902,7 +902,7 @@ export function WorksheetScreen() {
             공고 정보가 없습니다 — 보존 기간이 지나 수집본에서 지워졌습니다. 아래는 그때 담아 둔
             평가와 값입니다.
           </p>
-          <SavedBidView draft={draft.data ?? null} record={recordState} />
+          <SavedBidView draft={draftState} record={recordState} />
         </div>
         {price === null ? null : (
           <>
@@ -1330,7 +1330,7 @@ export function WorksheetScreen() {
               (3안 · 판정 · 고지)은 **읽는 표면**이라 이 가드 밖에 남는다.
             */}
             {/* **끝난 자리에서도 담긴 값은 보인다**(codex r1 H1) — 입력은 걷고 읽는 얼굴을 세운다. */}
-            {action !== null ? null : <SavedBidView draft={draft.data ?? null} record={recordState} />}
+            {action !== null ? null : <SavedBidView draft={draftState} record={recordState} />}
             {action === null ? null : (
               <>
                 {/* v L-1 — 이 문장은 **API 상태에서만** 나온다. 앞 판은 요청 전에도 늘 떠 있어

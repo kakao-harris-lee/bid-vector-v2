@@ -19,8 +19,9 @@ import {
  * `POST /api/bid-price-requests` 가 **첫 방문 뒤로 0 회**이고, 그런데도 판정 자리가 서 있다.
  * 그 둘을 함께 재지 않으면 「다시 평가해서 같은 화면을 그렸다」와 구별할 수 없다.
  *
- * **방문 셋이다**(codex r1 H6 뒤): 평가 → 되살림(판정·건수·재요청 자리) → 그 위에서 초안 →
- * 되살림(초안). 평가와 초안을 **다른 방문에서** 담으므로 되살림이 둘 다 따로 재어진다.
+ * **방문 넷이다**(codex r1 H6 · r3 R5 뒤): 평가 → 되살림(판정·건수·재요청 자리) → 그 위에서
+ * 초안 → 되살림(초안) → 그 위에서 **제출 기록** → 되살림(읽는 얼굴의 네 칸). 평가·초안·기록을
+ * **다른 방문에서** 담으므로 되살림이 셋 다 따로 재어진다.
  *
  * **다른 여정과 섞지 않는다.** 여정 ③ 은 한 방문 안의 걸음을 재고, 이 파일은 **방문 둘 사이**를
  * 잰다 — 한 파일에 두면 로그아웃이 그 여정의 뒤 단언을 끊는다.
@@ -157,6 +158,48 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   // 그리고 그 상태(`BID_PLANNED`)에는 재요청 자리가 **없다** — 음성 대조. 표가 요청 상태로 두지
   // 않은 건에 그 자리를 그리면 「다시 확인」이 아무 데나 서게 된다.
   await expect(page.getByTestId('grounds-reask')).toHaveCount(0);
+
+  // ── 셋째 방문: **제출로 기록한 뒤** 또 한 번 버리고, 읽는 얼굴을 잰다 ────────────
+  /**
+   * 앞 판의 이 여정은 **초안 금액·과세**에서 끝났다(codex r3 R5 · cr r3 M-1). 기록 쪽 네 칸
+   * (금액·과세·추첨번호·메모)이 서버에 남아 다시 그려지는지는 여정 밖이었고, 그 네 칸을 그리는
+   * 자리는 종단 상태에서 **입력이 걷힌 뒤** 서는 읽기 전용 얼굴이다 — 즉 이 arm 이 지나지 않으면
+   * 그 얼굴의 복원은 jsdom 이중체로만 재어진다(서버에 남았는지는 미측정이다).
+   */
+  await page.getByTestId('record-draw-numbers').fill('3, 11');
+  await page.getByTestId('record-memo').fill('현장 확인 완료');
+  const recorded = page.waitForResponse(
+    (one) => one.url().endsWith('/record') && one.request().method() === 'POST',
+  );
+  await expect(page.getByTestId('worksheet-primary')).toHaveText('제출함');
+  await page.getByTestId('worksheet-primary').click();
+  expect((await recorded).status(), '제출함 쓰기 응답').toBe(200);
+  await expect(page.getByTestId('write-failure')).toHaveCount(0);
+
+  const signedOutThird = page.waitForResponse(
+    (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
+  );
+  await page.getByTestId('sign-out').click();
+  expect((await signedOutThird).status()).toBe(204);
+  await expect(page.getByTestId('screen-login')).toBeVisible();
+  await page.context().clearCookies();
+  await page.evaluate(() => {
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
+  await page.reload();
+  await signIn(page);
+  await page.goto(worksheetUrl);
+  await expect(page.getByTestId('screen-worksheet')).toBeVisible();
+
+  // 적은 네 칸이 **읽는 얼굴로** 돌아왔다 — 입력은 걷혔고(다음 전이가 없다) 값은 남았다.
+  await expect(page.getByTestId('saved-amount')).toContainText('1,050,000,000');
+  await expect(page.getByTestId('saved-vat')).toContainText('부가세 포함');
+  await expect(page.getByTestId('saved-draw-numbers')).toContainText('3, 11');
+  await expect(page.getByTestId('saved-memo')).toContainText('현장 확인 완료');
+  // 그리고 그 값을 **제출 기록이라고** 말한다 — 있는 기록을 초안으로도, 부재로도 접지 않는다.
+  await expect(page.getByTestId('saved-record-note')).toContainText('제출로 기록한 값입니다');
+  await expect(page.getByTestId('record-amount')).toHaveCount(0);
 
   expect(reEvaluations, '되살림이 아니라 재평가였다').toStrictEqual([]);
   expect(watched.outside).toStrictEqual([]);
