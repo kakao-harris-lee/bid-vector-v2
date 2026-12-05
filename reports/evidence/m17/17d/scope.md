@@ -504,6 +504,8 @@ codec 이 **접두사로** 진다(`"G" + value` ↔ `UNGROUPED`) — `LmtGrpNo("
 | 신설 파일 | in_scope 행 |
 |---|---|
 | `app/src/test/kotlin/bidvector/app/http/BidWorksheetRestoreEndpointTest.kt` | `app/src/test/kotlin/bidvector/app/` |
+| `app/src/test/kotlin/bidvector/app/http/BidPriceRequestKeyEndpointTest.kt`(요청 키 축 분가) | 같은 행 |
+| `app/src/test/kotlin/bidvector/app/http/BidPriceEvaluationHarness.kt`(두 class 의 공용 조립) | 같은 행 |
 | `web/e2e/journey/worksheet-resume.spec.ts` | `web/e2e/` |
 | `bidding/src/main/kotlin/bidvector/bidding/ActiveBidCapacity.kt` | `bidding/src/main/kotlin/bidvector/bidding/` |
 | `bidding/src/test/kotlin/bidvector/bidding/ActiveBidCapacityTest.kt` | `bidding/src/test/kotlin/bidvector/bidding/` |
