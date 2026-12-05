@@ -14,6 +14,7 @@ import bidvector.sharedkernel.AccountId
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.WatchRuleId
 import bidvector.workflow.evaluation.EVALUATION_LADDER_POLICY_VERSION
+import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.EvaluationStage
@@ -228,7 +229,7 @@ class SnapshotRendersLikeLiveResponseTest {
                 evaluatedAt = clock.now(),
             )
         // 실패는 **이중체가 내는 것**이다 — 결과 값을 손으로 적으면 적재 경로를 지나지 않는다.
-        val write = failing.store(account, snapshot)
+        val write = failing.store(account, EvaluationRequestKey(nextEvaluationRequestKey()), snapshot)
         write shouldBe EvaluationSnapshotWrite.Failed
 
         val live = bidPriceRequestResponseOf(run, evaluation, 0, NotificationInboxOutcome.Created, write)
@@ -316,7 +317,7 @@ class SnapshotRendersLikeLiveResponseTest {
                 inbox = inbox,
                 evaluatedAt = clock.now(),
             )
-        val write = store.store(account, snapshot)
+        val write = store.store(account, EvaluationRequestKey(nextEvaluationRequestKey()), snapshot)
         write shouldBe EvaluationSnapshotWrite.Stored
         assertBranch(snapshot)
 

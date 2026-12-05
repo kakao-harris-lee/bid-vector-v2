@@ -297,11 +297,6 @@ function RestoreReadFailure({ onRetry }: { readonly onRetry: () => void }) {
   );
 }
 
-/** 보내기 직전의 복원 읽기가 답하지 않았거나 실패했을 때의 증인 값 — 「없었다」와 다르다. */
-const UNKNOWN_SNAPSHOT = 'unknown' as const;
-
-type KnownSnapshot = string | null | typeof UNKNOWN_SNAPSHOT;
-
 export function WorksheetScreen() {
   const params = useParams<{ noticeNumber: string; noticeRound: string }>();
   const noticeNumber = params.noticeNumber ?? '';
@@ -504,8 +499,17 @@ export function WorksheetScreen() {
 
   const askPrice = useMutation({
     // 선언된 값만 wire 에 닿는다 — 호출 자리에 리터럴이 없다(CR H-1 · v M-5).
-    mutationFn: (payload: { readonly currentActiveBids: number; readonly fromVersion: number }) =>
-      requestBidPrice({ noticeNumber, noticeRound, currentActiveBids: payload.currentActiveBids }),
+    mutationFn: (payload: {
+      readonly requestKey: string;
+      readonly currentActiveBids: number;
+      readonly fromVersion: number;
+    }) =>
+      requestBidPrice({
+        requestKey: payload.requestKey,
+        noticeNumber,
+        noticeRound,
+        currentActiveBids: payload.currentActiveBids,
+      }),
     // 근거 확인은 **읽기만 하는 요청이 아니다** — 알림함에 기록을 남긴다. 실패 얼굴이 「다시
     // 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
     //
@@ -758,40 +762,29 @@ export function WorksheetScreen() {
     return { amountWon, vat: form.vat };
   }
 
-  /** 근거 확인 한 자리 — 첫 누름과 재시도가 **같은 길**로 간다(CR r3 M-3). */
   /**
-   * **응답만 유실된 평가 요청을 두 번 보내지 않는다**(codex r2 R3).
+   * 보낸 진술과 **그 요청의 이름**(codex r3 R3). 서버는 같은 이름의 둘째 요청을 적재하지 않고 첫
+   * 결과를 그대로 내므로, 응답만 유실된 요청을 다시 보내도 평가 행과 알림함 항목이 두 번 적히지
+   * 않는다(앞 판의 「상관 ID 증인」 기구는 이 키가 대신한다 — 그 기구는 복원을 읽을 수 없는
+   * 자리에서 운영자에게 동의를 구해야 했고, 지금은 물을 것이 없다).
    *
-   * 건의 version 은 이 요청의 증인이 못 된다 — 평가는 건의 상태를 움직이지 않는다(위 `askPrice`
-   * 주석의 실측). 서버에는 논리 요청 키가 없고 이 slice 는 그 표면을 들이지 않는다
-   * (`OPEN-17D-EVALUATION-RETRY-DUPLICATE`). 그래서 증인을 **복원 응답이 이미 드는 상관 ID** 로
-   * 쓴다(계약에서 `required` 다): 보내기 직전에 화면이 아는 마지막 스냅샷의 상관 ID 를 적어 두고,
-   * 「다시 시도」는 보내기 전에 복원을 **먼저 다시 읽는다**. 그 값이 달라졌으면 앞 POST 가 닿아
-   * 행이 적힌 것이므로 그 스냅샷을 쓰고 보내지 않는다.
+   * 이름을 **진술로** 가른다: 같은 선언 건수를 다시 누르는 것은 같은 요청이고(닿았는지 모르는
+   * 재시도다), 고친 건수는 다른 요청이다. 성한 답을 받은 뒤의 **새 평가**는 이 자리가 아니라 새
+   * 방문이다 — 「근거 다시 확인」은 되살린 자리에만 서고(`groundsCanBeReasked`), 그 방문의 ref 는
+   * 비어 있어 새 이름을 짓는다. 그래서 이 ref 는 **모듈이 아니라 이 방문의 것**이어야 한다.
    */
-  /**
-   * 세 값이다(vr r3-F1 · cr r3 M-2): `null` 은 「서버에 없었다」(404 를 받았다)이고
-   * `UNKNOWN_SNAPSHOT` 은 「있었는지 모른다」(그 읽기가 실패했거나 아직 답하지 않았다)다. 둘을
-   * 접으면 아래 비교가 **옛 스냅샷을 이번 요청의 결과로** 읽어, 닿지 않은 요청이 「이미 닿았다」가
-   * 되고 지난 판정이 이번 판정으로 선다.
-   */
-  const snapshotBeforeSend = useRef<KnownSnapshot>(UNKNOWN_SNAPSHOT);
-  /** 그 재읽기가 **실패**했으면 셋째 값이다(닿았는지 모른다) — 한 번 더 누를 때만 그대로 보낸다. */
-  const resendWithoutCheck = useRef(false);
-  /**
-   * 그 동의는 **확인할 수 없는 자리에서만** 받은 것이다(cr r3 L-2). 앞 판의 동의는 **다음
-   * 전송까지** 살아, 그 토스트가 사라지고 복원이 성한 뒤 한참 지나 누른 「다시 시도」도 확인을
-   * 건너뛰었다 — 동의한 범위를 넘는다. 복원을 어느 경로로든 다시 읽는 데 성공하면 걷는다.
-   *
-   * **증인이 `UNKNOWN_SNAPSHOT` 인 자리는 예외다**: 보내기 직전의 값을 모르면 성한 재읽기도
-   * 「닿았는가」를 풀지 못하므로(비교할 기준이 없다) 그 동의가 유일한 나아갈 길이다. 걷으면
-   * 「한 번 더 누르면 보냅니다」와 그 누름이 서로를 영원히 되부른다.
-   */
-  useEffect(() => {
-    if (restored.isSuccess && snapshotBeforeSend.current !== UNKNOWN_SNAPSHOT) {
-      resendWithoutCheck.current = false;
+  const sentRequest = useRef<{ readonly key: string; readonly declared: number } | null>(null);
+
+  function requestKeyFor(declared: number): string {
+    const sent = sentRequest.current;
+    if (sent !== null && sent.declared === declared) {
+      return sent.key;
     }
-  }, [restored.isSuccess, restored.dataUpdatedAt]);
+    // 전략 편집의 `commandId` 와 같은 처방이다.
+    const key = crypto.randomUUID();
+    sentRequest.current = { key, declared };
+    return key;
+  }
 
   function sendPriceRequest(): void {
     if (bidCase === undefined) {
@@ -808,51 +801,28 @@ export function WorksheetScreen() {
       return;
     }
     setActiveBidsBlocked(null);
-    // **성한 읽기만** 「없었다」를 말할 수 있다 — 그 밖은 모른다(vr r3-F1).
-    snapshotBeforeSend.current = restored.isSuccess ? (restored.data?.correlationId ?? null) : UNKNOWN_SNAPSHOT;
-    resendWithoutCheck.current = false;
-    askPrice.mutate({ currentActiveBids: declared.value, fromVersion: bidCase.caseVersion });
-  }
-
-  /** 실패 얼굴의 「다시 시도」 한 자리 — 건이 움직였으면 멈추고, 그 밖은 복원을 먼저 읽는다. */
-  function onPriceRetry(): void {
-    if (alreadyLanded(askPrice.variables?.fromVersion)) {
-      askPrice.reset();
-      show({ text: '건이 그 사이 움직였습니다 — 중복 요청을 만들지 않으려고 보내지 않았습니다.' });
-      return;
-    }
-    void retryPriceRequest();
+    askPrice.mutate({
+      requestKey: requestKeyFor(declared.value),
+      currentActiveBids: declared.value,
+      fromVersion: bidCase.caseVersion,
+    });
   }
 
   /**
-   * 평가 요청의 **다시 시도** — 보내기 전에 복원을 다시 읽는다(codex r2 R3). 닿은 요청을 다시
-   * 보내면 같은 공고에 평가 행이 하나 더 적히고, 운영자는 알림함에서도 그것을 두 번 본다.
+   * 실패 얼굴의 「다시 시도」 — **보낸 그 진술을 그 이름으로** 다시 보낸다(codex r3 R3). 다른
+   * 쓰기의 재시도와 같은 처방이고(`writeRetry`), 다른 점은 닿았는지 **묻지 않는다**는 것이다:
+   * 같은 요청 키이므로 서버가 이미 적힌 요청이면 그 결과를 그대로 낸다.
+   *
+   * 그래서 **화면에서 선언값을 고친 뒤 누르는 자리는 이 버튼이 아니다** — 고친 값은 다른 진술이고
+   * 다른 요청이다(「근거 확인」이 그 자리이고 새 키로 간다). 같은 키로 다른 인자를 보내면 서버가
+   * 400 으로 거부한다(그 쪽이 조용히 앞 판정을 답으로 주는 것보다 낫다).
    */
-  async function retryPriceRequest(): Promise<void> {
-    const known = snapshotBeforeSend.current;
-    const latest = await restored.refetch();
-    // **비교할 수 없는 두 자리가 같은 답을 받는다**(vr r3-F1): 다시 읽기가 실패했거나, 보내기
-    // 직전의 읽기가 답하지 않아 **무엇과 비교할지 모르는** 경우다. 어느 쪽도 「닿았다」·
-    // 「안 닿았다」로 단정할 수 없다.
-    if (latest.isError || known === UNKNOWN_SNAPSHOT) {
-      // **「없다」와 「못 읽었다」를 가른다**: 못 읽은 것을 「안 닿았다」로 접으면 중복이 적힌다.
-      if (!resendWithoutCheck.current) {
-        resendWithoutCheck.current = true;
-        show({
-          text: '앞 요청이 닿았는지 확인하지 못했습니다 — 한 번 더 누르면 확인 없이 보냅니다(평가가 두 번 적힐 수 있습니다).',
-        });
-        return;
-      }
-      sendPriceRequest();
+  function onPriceRetry(): void {
+    const sent = askPrice.variables;
+    if (sent === undefined) {
       return;
     }
-    const landed = latest.data?.correlationId ?? null;
-    if (landed !== null && landed !== known) {
-      askPrice.reset();
-      show({ text: '앞 요청은 이미 닿아 있었습니다 — 그때 저장된 판정을 띄웠습니다. 다시 보내지 않았습니다.' });
-      return;
-    }
-    sendPriceRequest();
+    askPrice.mutate(sent);
   }
 
   function runPrimary(kind: NextActionKind, caseId: number, fromVersion: number): void {

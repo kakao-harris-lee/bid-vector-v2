@@ -18,6 +18,7 @@ import bidvector.strategy.OperatorStrategy
 import bidvector.workflow.evaluation.CandidateEvaluation
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.EvaluateCandidatesUseCase
+import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
@@ -155,17 +156,32 @@ class BidPriceRequestFactory(
     ): EvaluationSnapshot? = evaluationSnapshots.latest(account, notice)
 
     /**
+     * 그 계정이 **그 요청 키로** 얼린 평가 — 멱등의 읽기 쪽이다(codex r3 R3). 없으면 `null` 이고
+     * 그때 비로소 평가가 돈다. 키를 아는 것이 남의 결과를 읽는 권한이 되지 않는 것은 저장소가
+     * 계정 술어를 서명으로 받기 때문이다.
+     */
+    fun snapshotByRequestKey(
+        account: AccountId,
+        requestKey: EvaluationRequestKey,
+    ): EvaluationSnapshot? = evaluationSnapshots.byRequestKey(account, requestKey)
+
+    /**
      * 평가를 얼린다(M17/17D ①) — **[recordInbox] 와 같은 처방**이다: 주체를 인자로 받고, 실패를
      * **값으로** 낸다(계약 R-3). 평가 결과는 그대로 유효하고 잃은 것은 「다음에 복원할 수
      * 있다」뿐이므로, 그 사실은 응답의 사유 칸이 든다.
+     *
+     * **요청 키도 인자다**(codex r3 R3) — 같은 키의 둘째 쓰기는 행을 늘리지 않고
+     * [EvaluationSnapshotWrite.AlreadyStored] 가 된다. 그 값을 받은 호출부는 평가 결과를 버리고
+     * **첫 행을 읽어** 응답한다(같은 `correlationId` 가 그 수렴의 증인이다).
      *
      * `evaluatedAt` 은 이 클래스의 [clock] 에서 온다 — 요청이 시각을 실어 올 자리가 없다(먼
      * 과거·미래로 적어 복원 순서를 흔드는 길이 서명에 없다).
      */
     fun recordSnapshot(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
-    ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, snapshot)
+    ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, requestKey, snapshot)
 
     /**
      * 이 요청을 운영자의 알림함에 한 항목으로 적는다(M7/7C③-b · R-4 의 종착점).

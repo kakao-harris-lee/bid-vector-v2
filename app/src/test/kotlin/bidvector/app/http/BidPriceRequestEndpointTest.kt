@@ -39,8 +39,18 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var judgements: MutableLicenseJudgementPort
 
+    /**
+     * 알림함 이중체는 **같은 Spring 문맥을 쓰는 다른 class 와 공유한다** — 앞 class 가 같은 공고로
+     * 평가를 성공시키면 이 class 의 「새 항목으로 적힌다」가 `RECORDED_UPDATED` 를 받는다(실측:
+     * 같은 `BP-1` 을 쓰는 계약 test 가 먼저 도는 순서에서). 그 순서는 보장되지 않으므로 각 test 가
+     * 자기 자리에서 비운다.
+     */
+    @Autowired
+    private lateinit var inbox: InMemoryNotificationInbox
+
     @BeforeEach
     fun resetFixture() {
+        inbox.records.clear()
         strategyRepository.strategy = bidPriceStrategy()
         strategyRepository.loadFailure = null
         notices.notice = null
@@ -77,8 +87,14 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
         number: String = "BP-1",
         round: String = "000",
         currentActiveBids: Any? = 0,
+        requestKey: Any? = nextEvaluationRequestKey(),
     ): Map<String, Any?> =
-        mapOf("noticeNumber" to number, "noticeRound" to round, "currentActiveBids" to currentActiveBids)
+        mapOf(
+            "requestKey" to requestKey,
+            "noticeNumber" to number,
+            "noticeRound" to round,
+            "currentActiveBids" to currentActiveBids,
+        )
 
     @Test
     fun `우회 ① — 자격증명이 없으면 401 이고 본문은 ErrorBody 다`() {
@@ -185,6 +201,13 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
     @ParameterizedTest
     @ValueSource(
         strings = [
+            // **요청 키 축**(codex r3 R3) — 누락 · null · 비문자열 · 공백 · 대문자 · 비정규형.
+            """{"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":null,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":7,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":"   ","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":"3F2504E0-4F89-41D3-9A0C-0305E82C3301","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":"3f2504e0-4f89-41d3-9a0c-0305e82c33","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
             """{"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":null,"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":123,"noticeRound":"000","currentActiveBids":0}""",

@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.procurement.NoticeId
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
@@ -11,8 +12,8 @@ import bidvector.workflow.evaluation.EvaluationSnapshotWrite
  *
  * 늘 `Stored` 를 내는 이중체로 두면 표면의 `RECORDED` / `NOT_RECORDED` 갈래를 가를 수 없고,
  * 「남의 계정이 얼린 평가는 보이지 않는다」도 HTTP 층에서 미측정으로 남는다. 키는 V32 의 멱등
- * 제약과 같은 축이다(계정 · correlation ID) — 실 DB 의 `ON CONFLICT` 는 `adapters` 쪽 test 가
- * 따로 잰다.
+ * 제약과 같은 축이다(**계정 · 요청 키**, codex r3 R3) — 실 DB 의 `ON CONFLICT` 는 `adapters` 쪽
+ * test 가 따로 잰다.
  *
  * [failing] 이면 적재 실패를 흉내 낸다 — 표면이 `NOT_RECORDED` + `SNAPSHOT_WRITE_FAILED` 를
  * 내면서도 **평가 응답은 그대로 내는지** 재는 자리다(그 갈래는 실 DB 에서 만들기 어렵다).
@@ -20,15 +21,16 @@ import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 class InMemoryEvaluationSnapshotStore(
     private val failing: Boolean = false,
 ) : EvaluationSnapshotStorePort {
-    private val rows = mutableListOf<Pair<AccountId, EvaluationSnapshot>>()
+    private val rows = mutableListOf<Triple<AccountId, EvaluationRequestKey, EvaluationSnapshot>>()
 
     override fun store(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite {
-        // 멱등 키는 **(계정, 상관 ID)** 다 — 전역이 아니다(계약 R-2). 전역으로 두면 한 계정이
-        // 남의 상관 ID 를 선점해 그 계정의 적재를 막는 통로가 된다.
-        val duplicate = rows.any { it.first == account && it.second.correlationId == snapshot.correlationId }
+        // 멱등 키는 **(계정, 요청 키)** 다 — 전역이 아니다(계약 R-2 의 사유 그대로: 전역이면 한
+        // 계정이 남의 키를 선점해 그 계정의 적재를 막는 통로가 된다).
+        val duplicate = rows.any { it.first == account && it.second == requestKey }
         return when {
             failing -> {
                 EvaluationSnapshotWrite.Failed
@@ -39,7 +41,7 @@ class InMemoryEvaluationSnapshotStore(
             }
 
             else -> {
-                rows += account to snapshot
+                rows += Triple(account, requestKey, snapshot)
                 EvaluationSnapshotWrite.Stored
             }
         }
@@ -58,14 +60,22 @@ class InMemoryEvaluationSnapshotStore(
      * 실 PostgreSQL 쪽이 잰다). 행이 하나가 아니면 그 자리에서 터진다: 「없는데 초록」과 「둘인데
      * 하나를 읽음」을 둘 다 막는다.
      */
-    fun onlyStored(): EvaluationSnapshot = rows.map { it.second }.single()
+    fun onlyStored(): EvaluationSnapshot = rows.map { it.third }.single()
+
+    /** 적힌 행 수 — 「재시도가 행을 늘리지 않았다」를 HTTP 층에서도 센다(codex r3 R3). */
+    fun storedCount(): Int = rows.size
+
+    override fun byRequestKey(
+        account: AccountId,
+        requestKey: EvaluationRequestKey,
+    ): EvaluationSnapshot? = rows.firstOrNull { it.first == account && it.second == requestKey }?.third
 
     override fun latest(
         account: AccountId,
         notice: NoticeId,
     ): EvaluationSnapshot? =
         rows
-            .filter { it.first == account && it.second.notice == notice }
-            .maxByOrNull { it.second.evaluatedAt }
-            ?.second
+            .filter { it.first == account && it.third.notice == notice }
+            .maxByOrNull { it.third.evaluatedAt }
+            ?.third
 }

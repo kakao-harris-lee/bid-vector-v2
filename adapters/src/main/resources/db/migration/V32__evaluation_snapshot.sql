@@ -45,6 +45,17 @@ CREATE TABLE evaluation_snapshot (
     -- 계정 A 가 B 의 id 를 선점해 B 의 적재를 막는 통로가 된다(계약 R-2).
     correlation_id TEXT NOT NULL CHECK (correlation_id <> ''),
 
+    -- 이 평가 **요청**의 이름 — **요청자가 만든다**(codex r3 R3). `correlation_id` 는 요청마다 새로
+    -- 생기므로 「같은 요청인가」를 말하지 못한다: 응답만 유실된 요청을 다시 누르면 같은 평가가 두 번
+    -- 적혔고, 서버에는 그 둘을 한 요청으로 묶을 키가 없었다(`OPEN-17D-EVALUATION-RETRY-DUPLICATE`).
+    --
+    -- 꼴은 **소문자 정규형 UUID 하나**다 — Kotlin `EvaluationRequestKey` 의 정규식과 같은 어휘이고,
+    -- 한쪽만 고치면 적재가 거부된다(두 층이 서로를 잡는다). 대문자를 접지 않는 이유는 그 타입의
+    -- KDoc 이 든다: 접으면 같은 요청이 두 이름을 갖고 아래 유일 제약이 둘을 다른 행으로 본다.
+    request_key TEXT NOT NULL CHECK (
+        request_key ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+    ),
+
     -- 평가 시각 — **앱이 넘긴다**(clock 값). `created_at` 과 다른 축이다: 적재가 평가보다 늦을 수 있고,
     -- 보존 cutoff 가 보는 것은 적재다.
     evaluated_at TIMESTAMPTZ NOT NULL,
@@ -268,6 +279,18 @@ CREATE TABLE evaluation_snapshot (
     -- R-2 — 같은 계정의 같은 평가는 한 행이다. **계정으로 묶는다**(위 `correlation_id` 머리말).
     CONSTRAINT evaluation_snapshot_correlation_unique UNIQUE (account_id, correlation_id),
 
+    -- R3 (codex r3) — **같은 요청은 한 행이다.** 멱등의 바닥이 여기다: 응답을 잃은 요청을 다시
+    -- 보내도 두 행이 되지 않고, 동시에 온 둘 가운데 하나만 적힌다(`ON CONFLICT DO NOTHING` 이 그
+    -- 사실을 영향 행 0 으로 낸다).
+    --
+    -- **범위는 `account_id` 다** — 이 표의 소유 축이고(`account_id` 는 NOT NULL FK, 복원 index 의
+    -- 선두, 보존·탈퇴 파기의 축) 전역 UNIQUE 면 요청자가 값을 정하는 이 열에서 계정 A 가 B 의 키를
+    -- **선점해 B 의 적재를 막는** 통로가 된다(위 `correlation_id` 머리말과 같은 판단, 계약 R-2).
+    -- 건·공고로 묶지 않는 이유: 이 키는 요청의 이름이고 건·공고는 그 요청의 **인자**다 — 같은 키로
+    -- 다른 공고를 요청하면 그것은 같은 논리 요청의 재시도가 아니라 **다른 요청**이고, 그 둘이 한 행을
+    -- 다투게 하면 뒤의 요청이 조용히 앞의 결과를 받는다(인자가 다른데 같은 답을 내는 길).
+    CONSTRAINT evaluation_snapshot_request_key_unique UNIQUE (account_id, request_key),
+
     -- 짝 ① 판정과 탈락은 **배타적이다** — 「이르렀는데 탈락 단계가 있다」가 불가능해진다.
     CONSTRAINT evaluation_snapshot_outcome_pair CHECK (
         (outcome = 'REACHED') = (verdict IS NOT NULL)
@@ -437,6 +460,7 @@ GRANT INSERT (
     notice_number,
     notice_round,
     correlation_id,
+    request_key,
     evaluated_at,
     notice_status,
     notice_revision_number,

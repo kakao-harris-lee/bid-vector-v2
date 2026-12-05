@@ -354,3 +354,17 @@ fun preparedBidPriceRun(
         ).forRequest(account, notice.id, currentActiveBids)
     return (outcome as BidPriceRequestOutcome.Prepared).run
 }
+
+/**
+ * 평가 요청 키 — **호출마다 다른 값**이다(codex r3 R3). 같은 키는 재시도로 읽혀 평가가 돌지
+ * 않으므로, 두 평가를 재는 test 가 키를 공유하면 둘째 단언이 첫 결과를 보게 된다.
+ *
+ * UUID 를 **만들지 않고 꼴만 맞춘다** — 난수를 쓰면 실패 재현이 실행마다 달라진다. 변종 4 ·
+ * 변형 비트를 고정한 뒤 수를 세는 꼴이고, `EvaluationRequestKey` 의 정규식을 지난다.
+ */
+private val evaluationRequestKeySequence = java.util.concurrent.atomic.AtomicLong()
+
+fun nextEvaluationRequestKey(): String {
+    val serial = evaluationRequestKeySequence.incrementAndGet().toString().padStart(12, '0')
+    return "00000000-0000-4000-8000-$serial"
+}

@@ -277,9 +277,63 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
      * 평가 한 번. **공고를 이 자리에서 심는다** — 이중체는 요청의 공고 id 로 답하므로, 한 번 심어
      * 둔 공고로 다른 키를 평가하면 404 다(처음 판이 그렇게 실패했다).
      */
+    /**
+     * **R3 — 같은 요청 키의 둘째 평가는 적재되지 않고 첫 결과가 그대로 나간다**(codex r3).
+     *
+     * 응답만 유실된 요청을 운영자가 다시 보내는 자리다. 재는 것 셋: 행이 하나 · **같은
+     * `correlationId`**(둘째 응답이 그때 적힌 그 평가라는 증인) · 그 응답이 복원과 같은 꼴이다.
+     * 행 수만 세면 「둘째 평가가 돌고 결과만 버린 판」과 가르지 못한다 — 상관 ID 가 그것을 가른다.
+     */
+    @Test
+    fun `같은 요청 키의 둘째 평가는 적재하지 않고 첫 결과를 그대로 낸다`() {
+        val key = nextEvaluationRequestKey()
+
+        val first = evaluate("17D-R3-SAME", requestKey = key)
+        val second = evaluate("17D-R3-SAME", requestKey = key)
+
+        withClue("같은 요청이 두 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
+        val landed = snapshots.onlyStored().correlationId.value
+        withClue("첫 응답이 적힌 그 평가가 아니다") { first shouldContain landed }
+        withClue("둘째 응답이 첫 결과가 아니다 — 평가가 다시 돌았다") { second shouldContain landed }
+    }
+
+    /**
+     * **같은 키로 다른 인자를 보내면 400 이다**(codex r3 R3). 요청 키는 논리적 요청 **하나**의
+     * 이름이고 유일 제약의 범위는 계정이다 — 키를 재사용해 다른 공고를 물으면 그것은 재시도가
+     * 아니다. 그 요청에 **앞 공고의 판정**을 답으로 주면 운영자는 지금 공고의 판정으로 읽는다.
+     */
+    @Test
+    fun `같은 요청 키로 다른 공고를 물으면 400 이고 앞 공고의 판정을 주지 않는다`() {
+        val key = nextEvaluationRequestKey()
+        val first = evaluate("17D-R3-REUSE-A", requestKey = key)
+        notices.notice =
+            bidPriceNotice(
+                id = bidPriceNoticeId("17D-R3-REUSE-B"),
+                floorRate = publishedFloorRate("0.87745"),
+            )
+
+        val response =
+            session.post(
+                AccountScopedRoutes.BID_PRICE_REQUESTS,
+                """
+                {"requestKey":"$key","noticeNumber":"17D-R3-REUSE-B",
+                 "noticeRound":"000","currentActiveBids":0}
+                """.trimIndent(),
+            )
+
+        response.statusCode.value() shouldBe BAD_REQUEST
+        response.body.orEmpty() shouldContain ErrorCode.INVALID_REQUEST
+        withClue("거부한 요청이 앞 공고의 판정을 실었다") {
+            response.body.orEmpty() shouldNotContain snapshots.onlyStored().correlationId.value
+        }
+        withClue("첫 평가는 그대로 서 있다") { first shouldContain "17D-R3-REUSE-A" }
+        withClue("거부가 행을 만들었다") { snapshots.storedCount() shouldBe 1 }
+    }
+
     private fun evaluate(
         noticeNumber: String,
         extra: String = "",
+        requestKey: String = nextEvaluationRequestKey(),
     ): String {
         notices.notice =
             bidPriceNotice(
@@ -289,7 +343,10 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         val response =
             session.post(
                 AccountScopedRoutes.BID_PRICE_REQUESTS,
-                """{"noticeNumber":"$noticeNumber","noticeRound":"000","currentActiveBids":0$extra}""",
+                """
+                {"requestKey":"$requestKey","noticeNumber":"$noticeNumber",
+                 "noticeRound":"000","currentActiveBids":0$extra}
+                """.trimIndent(),
             )
         check(response.statusCode.value() == OK) { "평가 실패: ${response.statusCode} ${response.body}" }
         return response.body.orEmpty()

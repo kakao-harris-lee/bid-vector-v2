@@ -6,6 +6,7 @@ import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.export
+import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.SnapshotBaseAmountAxes
 import bidvector.workflow.evaluation.SnapshotEvaluationAxes
@@ -34,9 +35,10 @@ internal class EvaluationSnapshotBinder(
 
     fun bind(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
     ) {
-        bindIdentity(account, snapshot)
+        bindIdentity(account, requestKey, snapshot)
         bindEvaluation(snapshot.evaluation)
         bindLicense(snapshot.license)
         bindBaseAmount(snapshot.baseAmount)
@@ -50,12 +52,14 @@ internal class EvaluationSnapshotBinder(
 
     private fun bindIdentity(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
     ) {
         columns.long(account.value)
         columns.text(snapshot.notice.number.value)
         columns.text(snapshot.notice.round.value)
         columns.text(snapshot.correlationId.value)
+        columns.text(requestKey.value)
         columns.instant(snapshot.evaluatedAt)
         columns.text(snapshot.noticeStatus.name)
         columns.long(snapshot.noticeRevisionNumber)

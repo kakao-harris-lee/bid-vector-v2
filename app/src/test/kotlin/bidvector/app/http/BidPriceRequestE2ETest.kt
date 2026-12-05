@@ -138,6 +138,7 @@ class BidPriceRequestE2ETest {
             HttpMethod.POST,
             HttpEntity(
                 mapOf(
+                    "requestKey" to nextEvaluationRequestKey(),
                     "noticeNumber" to number,
                     "noticeRound" to round,
                     "currentActiveBids" to currentActiveBids,

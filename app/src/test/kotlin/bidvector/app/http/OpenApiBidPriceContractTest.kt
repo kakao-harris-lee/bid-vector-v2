@@ -56,7 +56,12 @@ class OpenApiBidPriceContractTest : HttpIntegrationTestBase() {
     private fun authorizedHeaders(): HttpHeaders = session.headers()
 
     private fun body(currentActiveBids: Any? = 0): Map<String, Any?> =
-        mapOf("noticeNumber" to "BP-1", "noticeRound" to "000", "currentActiveBids" to currentActiveBids)
+        mapOf(
+            "requestKey" to nextEvaluationRequestKey(),
+            "noticeNumber" to "BP-1",
+            "noticeRound" to "000",
+            "currentActiveBids" to currentActiveBids,
+        )
 
     private fun post(
         requestBody: Map<String, Any?> = body(),
@@ -175,9 +180,11 @@ class OpenApiBidPriceContractTest : HttpIntegrationTestBase() {
     @Test
     fun `요청 스키마의 속성과 필수 집합이 구현과 같다`() {
         spec.propertyKeys("BidPriceRequestBody") shouldBe
-            setOf("noticeNumber", "noticeRound", "currentActiveBids")
+            setOf("requestKey", "noticeNumber", "noticeRound", "currentActiveBids")
+        // `requestKey` 는 **필수**다(codex r3 R3) — 선택으로 두고 없을 때 서버가 지어내면 멱등이
+        // 「보내 줄 때만」 서고 중복 적재 경로가 그대로 열린 채 남는다.
         spec.requiredKeys("BidPriceRequestBody") shouldBe
-            setOf("noticeNumber", "noticeRound", "currentActiveBids")
+            setOf("requestKey", "noticeNumber", "noticeRound", "currentActiveBids")
     }
 
     /**

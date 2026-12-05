@@ -22,6 +22,7 @@ internal object EvaluationSnapshotSql {
             "notice_number",
             "notice_round",
             "correlation_id",
+            "request_key",
             "evaluated_at",
             "notice_status",
             "notice_revision_number",
@@ -69,14 +70,19 @@ internal object EvaluationSnapshotSql {
         )
 
     /**
-     * 멱등 무해(계약 R-2) — `ON CONFLICT … DO NOTHING`. 같은 `(계정, correlation id)` 의 둘째
+     * 멱등(계약 R-2 · codex r3 R3) — `ON CONFLICT … DO NOTHING`. 같은 `(계정, 요청 키)` 의 둘째
      * 쓰기는 **첫 행을 남기고 지나간다**: 영향 행 0 이 그 사실이고 호출부가 그것을 값으로 낸다.
      * 덮어쓰기(`DO UPDATE`)는 쓰지 않는다 — 그러면 추가 전용이 거짓이 된다.
+     *
+     * **추론 대상을 요청 키 제약으로 못박는다.** 대상 없는 `DO NOTHING` 은 이 표의 **모든** 유일
+     * 제약을 같은 침묵으로 삼킨다 — correlation 충돌(서버가 만드는 UUID 라 사실상 불가능하고,
+     * 일어났다면 행이 손상됐다는 뜻이다)까지 「이미 적혔다」로 읽으면 호출부가 요청 키로 읽어도
+     * 아무 행을 찾지 못해 조용히 모순된 상태로 들어간다. 그 쪽은 예외로 나가 적재 실패 사유가 된다.
      */
     val INSERT: String =
         "INSERT INTO evaluation_snapshot (${COLUMNS.joinToString(", ")}) " +
             "VALUES (${COLUMNS.joinToString(", ") { "?" }}) " +
-            "ON CONFLICT (account_id, correlation_id) DO NOTHING"
+            "ON CONFLICT (account_id, request_key) DO NOTHING"
 
     /**
      * 「내 계정이 이 공고에 대해 마지막으로 얼린 평가」 — `account_id` 가 **첫 술어**다(15A). 정렬은
@@ -87,6 +93,17 @@ internal object EvaluationSnapshotSql {
         "SELECT ${COLUMNS.joinToString(", ")} FROM evaluation_snapshot " +
             "WHERE account_id = ? AND notice_number = ? AND notice_round = ? " +
             "ORDER BY evaluated_at DESC, id DESC LIMIT 1"
+
+    /**
+     * 「내 계정이 **그 요청 키로** 얼린 평가」(codex r3 R3) — 멱등의 읽기 쪽이다. 유일 제약이
+     * `(account_id, request_key)` 라 결과는 0 또는 1 행이고, `LIMIT 1` 은 그 사실에 기대지 않는
+     * 방어가 아니라 계획을 못박는 상한이다.
+     *
+     * `account_id` 가 **첫 술어**다(15A) — 남의 키를 들고 와도 자기 계정의 행만 보인다.
+     */
+    val SELECT_BY_REQUEST_KEY: String =
+        "SELECT ${COLUMNS.joinToString(", ")} FROM evaluation_snapshot " +
+            "WHERE account_id = ? AND request_key = ? LIMIT 1"
 }
 
 /**

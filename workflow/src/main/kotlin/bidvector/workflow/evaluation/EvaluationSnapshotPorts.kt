@@ -14,17 +14,37 @@ import bidvector.sharedkernel.AccountId
  */
 interface EvaluationSnapshotStorePort {
     /**
-     * 얼린다 — **멱등 무해**다(계약 R-2). 같은 `(account, correlationId)` 가 다시 오면
+     * 얼린다 — **멱등이다**(계약 R-2 · codex r3 R3). 같은 `(account, requestKey)` 가 다시 오면
      * 행을 늘리지도 고치지도 않고 [EvaluationSnapshotWrite.AlreadyStored] 를 낸다. 재시도가 500 이
      * 되지 않아야 하고, 그렇다고 두 번째 값이 첫 값을 덮어쓰지도 않아야 한다(append-only).
+     *
+     * **요청 키가 서명에 있다** — 스냅샷의 칸이 아니다(그 타입은 「평가가 본 사실」이고 이 값은
+     * 요청의 이름이다). 그래서 「키 없이 얼린다」가 존재할 수 없고, 호출부가 그 값을 어디서
+     * 얻었는지(요청 본문)가 서명에 보인다.
      *
      * 실패는 **값으로 낸다**(계약 R-3) — 예외로 던지면 호출부가 평가 응답 전체를 잃는다.
      * 평가는 이미 끝났고 그 결과는 유효하다: 잃은 것은 「다음에 복원할 수 있다」뿐이다.
      */
     fun store(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite
+
+    /**
+     * 그 계정이 **그 요청 키로** 얼린 평가 — 없으면 `null`(codex r3 R3).
+     *
+     * 멱등의 읽기 쪽이다: 같은 키의 둘째 요청은 평가를 다시 돌리지 않고 이 값으로 응답한다
+     * (같은 `correlationId` 가 그 사실의 증인이다). 유일 제약에서 부딪힌 동시 요청도 같은 길로
+     * 수렴한다 — 그 쪽이 오류로 새면 운영자는 「닿았는지 모르는」 자리로 되돌아간다.
+     *
+     * **첫 인자가 주체다**(15A 관례) — 남의 계정 키를 들고 와도 자기 계정의 행만 보인다. 키를
+     * 아는 것이 남의 결과를 읽는 권한이 되지 않는다는 사실이 이 서명이다.
+     */
+    fun byRequestKey(
+        account: AccountId,
+        requestKey: EvaluationRequestKey,
+    ): EvaluationSnapshot?
 
     /**
      * 그 계정이 그 공고에 대해 마지막으로 얼린 평가 — 없으면 `null`. 남의 계정 행은 보이지 않는다
@@ -49,7 +69,7 @@ interface EvaluationSnapshotStorePort {
 sealed interface EvaluationSnapshotWrite {
     data object Stored : EvaluationSnapshotWrite
 
-    /** 같은 `(계정, correlation id)` 가 이미 있다 — 재시도이고, 행은 늘지 않았다. */
+    /** 같은 `(계정, 요청 키)` 가 이미 있다 — 재시도이고, 행은 늘지 않았다. */
     data object AlreadyStored : EvaluationSnapshotWrite
 
     data object Failed : EvaluationSnapshotWrite

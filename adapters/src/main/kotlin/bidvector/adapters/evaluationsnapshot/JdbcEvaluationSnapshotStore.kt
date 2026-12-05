@@ -4,6 +4,7 @@ import bidvector.adapters.persistence.ConnectionSource
 import bidvector.adapters.persistence.DataSourceConnectionSource
 import bidvector.procurement.NoticeId
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.evaluation.EvaluationRequestKey
 import bidvector.workflow.evaluation.EvaluationSnapshot
 import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
 import bidvector.workflow.evaluation.EvaluationSnapshotWrite
@@ -29,12 +30,13 @@ class JdbcEvaluationSnapshotStore(
 
     override fun store(
         account: AccountId,
+        requestKey: EvaluationRequestKey,
         snapshot: EvaluationSnapshot,
     ): EvaluationSnapshotWrite =
         try {
             connections.withConnection { connection ->
                 connection.prepareStatement(EvaluationSnapshotSql.INSERT).use { statement ->
-                    EvaluationSnapshotBinder(statement, connection).bind(account, snapshot)
+                    EvaluationSnapshotBinder(statement, connection).bind(account, requestKey, snapshot)
                     // `DO NOTHING` 이 걸리면 영향 행이 0 이다 — 재시도이고, 행은 늘지 않았다.
                     if (statement.executeUpdate() == 0) {
                         EvaluationSnapshotWrite.AlreadyStored
@@ -45,6 +47,26 @@ class JdbcEvaluationSnapshotStore(
             }
         } catch (_: SQLException) {
             EvaluationSnapshotWrite.Failed
+        }
+
+    /**
+     * 멱등의 읽기 쪽(codex r3 R3) — 같은 키의 둘째 요청과, 유일 제약에서 부딪힌 동시 요청이
+     * **같은 이 자리로** 수렴한다. 읽기이므로 실패를 값으로 접지 않는다: 못 읽은 것을 「없다」로
+     * 내면 호출부가 평가를 다시 돌려 중복을 적는다(이 slice 가 없애려는 바로 그 행이다).
+     */
+    override fun byRequestKey(
+        account: AccountId,
+        requestKey: EvaluationRequestKey,
+    ): EvaluationSnapshot? =
+        connections.withConnection { connection ->
+            connection.prepareStatement(EvaluationSnapshotSql.SELECT_BY_REQUEST_KEY).use { statement ->
+                var slot = 0
+                statement.setLong(++slot, account.value)
+                statement.setString(++slot, requestKey.value)
+                statement.executeQuery().use { rs ->
+                    if (rs.next()) readEvaluationSnapshot(rs) else null
+                }
+            }
         }
 
     override fun latest(

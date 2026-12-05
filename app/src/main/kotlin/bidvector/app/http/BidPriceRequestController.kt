@@ -7,6 +7,9 @@ import bidvector.app.wiring.NoticeNotFoundException
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.sharedkernel.NoticeRound
+import bidvector.workflow.evaluation.EvaluationRequestKey
+import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import jakarta.servlet.http.HttpServletRequest
 import kotlinx.coroutines.runBlocking
 import org.springframework.http.ResponseEntity
@@ -48,8 +51,14 @@ class BidPriceRequestController(
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
+        val requestKey = parseEvaluationRequestKey(body)
         val noticeId = parseBidPriceNoticeId(body)
         val currentActiveBids = parseCurrentActiveBids(body)
+        // **같은 요청은 한 번만 평가한다**(codex r3 R3). 응답만 유실된 요청을 다시 보내도 평가가
+        // 돌지 않고 알림함에도 적히지 않는다 — 첫 결과를 그대로 낸다(같은 `correlationId`).
+        factory.snapshotByRequestKey(account, requestKey)?.let { stored ->
+            return ResponseEntity.ok(replayedResponseOf(stored, noticeId, currentActiveBids))
+        }
         return when (val outcome = factory.forRequest(account, noticeId, currentActiveBids)) {
             // 표면이 404 로 옮긴다 — 오류 **형태**를 만드는 자리는 `ErrorBody.kt` 하나다.
             BidPriceRequestOutcome.NoticeNotFound -> {
@@ -65,6 +74,7 @@ class BidPriceRequestController(
                 val write =
                     factory.recordSnapshot(
                         account,
+                        requestKey,
                         evaluationSnapshotOfRun(
                             outcome.run,
                             evaluation,
@@ -73,12 +83,56 @@ class BidPriceRequestController(
                             outcome.run.at,
                         ),
                     )
+                // **동시에 온 같은 요청 둘은 한 결과로 수렴한다**(codex r3 R3). 유일 제약에서 부딪힌
+                // 쪽은 자기 평가 결과를 버리고 **적힌 행**을 낸다 — 두 응답이 다른 `correlationId` 를
+                // 들면 운영자의 두 탭이 같은 요청에 대해 다른 판정을 보게 된다.
+                val landed =
+                    if (write == EvaluationSnapshotWrite.AlreadyStored) {
+                        factory.snapshotByRequestKey(account, requestKey)
+                    } else {
+                        null
+                    }
                 ResponseEntity.ok(
-                    bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
+                    landed?.let { replayedResponseOf(it, noticeId, currentActiveBids) }
+                        ?: bidPriceRequestResponseOf(outcome.run, evaluation, currentActiveBids, inbox, write),
                 )
             }
         }
     }
+}
+
+/**
+ * 같은 요청 키로 **적힌 그 결과**(codex r3 R3) — 복원 GET 과 같은 조립이다(그 등식은
+ * `SnapshotRendersLikeLiveResponseTest` 가 잰다).
+ *
+ * **인자가 같은지 먼저 본다.** 요청 키는 「논리적 요청 하나」의 이름이고 유일 제약의 범위는
+ * 계정이다 — 같은 키로 **다른 공고·다른 선언 건수**를 보내는 것은 재시도가 아니라 클라이언트의
+ * 키 재사용 버그다. 그것을 그대로 받아들이면 운영자가 **다른 공고의 판정**을 지금 공고의 답으로
+ * 보게 되므로(조용한 오답) 400 으로 거부한다. 거부 코드를 새로 만들지 않는다 — 이 요청은
+ * 서버가 아는 그 키의 이력과 **모순된 요청**이고, 계약의 400 문면이 그 사유를 든다.
+ */
+private fun replayedResponseOf(
+    stored: EvaluationSnapshot,
+    noticeId: NoticeId,
+    currentActiveBids: Int,
+): BidPriceRequestResponse {
+    rejectBidPriceRequestIf(stored.notice != noticeId) { "같은 요청 키가 다른 공고로 왔다" }
+    rejectBidPriceRequestIf(stored.currentActiveBids != currentActiveBids) { "같은 요청 키가 다른 선언 건수로 왔다" }
+    return bidPriceResponseFromSnapshot(stored)
+}
+
+/**
+ * 요청 키 칸 — 꼴은 **소문자 정규형 UUID 하나**다([EvaluationRequestKey]). 문자열 칸의 거부 집합을
+ * 먼저 지나고(누락·null·비문자열·공백·제어문자·길이), 그 뒤 꼴을 본다.
+ *
+ * **필수다.** 선택으로 두고 없을 때 서버가 지어내면 멱등이 「클라이언트가 보내 줄 때만」 서고,
+ * 중복 적재 경로가 그대로 열린 채 남는다(`OPEN-17D-EVALUATION-RETRY-DUPLICATE` 가 닫히지 않는다).
+ * 이 문서의 소비자는 **하나**이고(머리말) 그 소비자는 같은 산출물로 출하된다.
+ */
+internal fun parseEvaluationRequestKey(body: JsonNode): EvaluationRequestKey {
+    rejectBidPriceRequestIf(!body.isObject) { "요청 본문이 JSON object 가 아니다" }
+    val raw = body.bidPriceText("requestKey")
+    return EvaluationRequestKey.ofOrNull(raw) ?: rejectBidPriceRequest { "requestKey 가 소문자 정규형 UUID 가 아니다" }
 }
 
 /**
