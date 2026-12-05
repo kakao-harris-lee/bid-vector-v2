@@ -378,7 +378,9 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     );
     renderScreen();
 
-    expect(await screen.findByTestId('worksheet-loading')).not.toBeNull();
+    // **이 표지는 이 갈래만 낸다** — 앞 골격과 같은 표지로 재면 「공고·건 조회가 아직 도는 중」을
+    // 집어 단언이 공허해진다(가드를 걷는 변이가 초록이었다).
+    expect(await screen.findByTestId('worksheet-restore-loading')).not.toBeNull();
     expect(screen.queryByTestId('worksheet-notice-gone'), '답하기 전에 지워졌다고 말했다').toBeNull();
     expect(screen.queryByTestId('worksheet-missing'), '답하기 전에 없다고 말했다').toBeNull();
 

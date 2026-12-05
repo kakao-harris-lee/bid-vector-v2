@@ -958,7 +958,9 @@ export function WorksheetScreen() {
   if (notice === undefined && bidCase === undefined && price === null && restoredState.kind === 'reading') {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
-        <Skeleton testId="worksheet-loading" />
+        {/* 표지가 **앞 골격과 다르다** — 같은 표지면 짝 test 가 「공고·건 조회가 아직 도는 중」과
+            이 자리를 가르지 못해, 가드를 걷는 변이가 초록이 된다(실측으로 확인했다). */}
+        <Skeleton testId="worksheet-restore-loading" />
       </section>
     );
   }
