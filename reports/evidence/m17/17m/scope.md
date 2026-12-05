@@ -10,7 +10,19 @@ head_sha: <리뷰 요청 시점에 기입>
 in_scope:
   - app/src/main/kotlin/bidvector/app/http/PublicRoutes.kt                    # 신설 — 공개 뿌리 상수
   - app/src/main/kotlin/bidvector/app/http/PublicDataFreshnessController.kt   # 신설 — controller + 투영 DTO 둘
-  - app/src/main/kotlin/bidvector/app/http/RequestAuthentication.kt           # 허용 목록 한 줄(둘 → 셋)
+  - app/src/main/kotlin/bidvector/app/http/RequestAuthentication.kt           # 허용 목록을 Boolean 하나에서 유도(기본 꺼짐)
+  - app/src/main/kotlin/bidvector/app/BidVectorApplication.kt                 # 설정 타입 하나 + 필터 조립에 전달
+  - app/src/test/kotlin/bidvector/app/http/HttpTestApplication.kt             # test 조립도 같은 속성을 읽는다
+  - app/src/test/kotlin/bidvector/app/http/HttpTestSupport.kt                 # 속성 상수 하나 · rawRequest(메서드 자유)
+  - app/src/test/kotlin/bidvector/app/http/ProductionApplicationTestSupport.kt # bootIsolated — 속성이 다른 출하 조립
+  - app/src/test/kotlin/bidvector/app/http/OpenApiSecurityContractTest.kt     # 허용 목록 집합 등식의 **둘째 자리**
+  - app/src/test/kotlin/bidvector/app/http/OpenApiContractTest.kt             # 문서 전체 — 406 본문 부재
+  - app/build.gradle.kts                                                      # 갈래 등재본을 test 입력으로
+  - config/quality/public-freshness-branches.txt # 신설 — 밖 감시가 읽는 필수 갈래 등재본
+  - tools/pulse-workflow-permissions.py          # 신설 — permissions 블록 전수 추출(들여쓴 job 수준까지)
+  - tools/prod-env.sh           # 해석된 compose 의 env 키 등식 + 공개 켜기 리터럴 값 단언
+  - docker/compose.prod.yaml    # 공개 켜기 리터럴(지금은 "false")
+  - docker/compose.local-tls.yaml # 스모크 프로필만 켠다
   - app/src/test/kotlin/bidvector/app/http/PublicDataFreshnessEndpointTest.kt # 신설 — 공개 왕복 · 경로 변형 · 오류 본문
   - app/src/test/kotlin/bidvector/app/http/OpenApiPublicDataFreshnessContractTest.kt # 신설 — 문서 계약 등식
   - app/src/test/kotlin/bidvector/app/http/BrowserSessionAuthenticationTest.kt # 허용 목록 셋 · 200 집합 축 분리
@@ -250,3 +262,24 @@ rollback: reports/evidence/m17/17m/rollback.md
 금지다). 꼴을 한 자리로 옮기고 두 자리는 호출만 한다 — 전수 자리 수는 그대로 **셋**이고(값은
 조립이 다른 데 있다) 같아진 것은 그 조립들에 대고 묻는 **주장**이다. 베껴 두면 다음 공개 경로가
 생기는 날 한 자리만 고쳐도 조용히 통과한다.
+
+**갱신 3 (Codex r1 수정 라운드 · 2026-12-05).** 자리를 **열셋** 더했다. 수정 라운드의 처분 둘이 **새 표면**을 만들었고, 그것이 in_scope 밖 파일을 끌어왔다. 반복 사각이라
+라운드 끝에서 `git diff --name-status <base>..HEAD` 와 위 목록을 대조해 갱신했다.
+
+- **① 의 처분이 설정 키 하나를 만들었다**(`bidvector.public-freshness.enabled`). 그 키는 조립
+  셋(`BidVectorApplication` · `HttpTestApplication` · 출하 조립 fixture)과 운영 compose 둘, 그리고
+  그 리터럴을 단언하는 `tools/prod-env.sh` 에 닿는다. **값 획득 축 표에 올렸다**(아래).
+- **②·⑧ 이 등식 자리를 둘 더 찾았다**: 허용 목록 집합 등식은 `BrowserSessionAuthenticationTest`
+  하나가 아니라 `OpenApiSecurityContractTest` 와 **둘**이었고(milestone-15 의 문면이 그렇게 적고
+  있었는데 17M 설계가 하나로 셌다 — 갱신 1 과 **같은 부류의 오산**이다), 406 본문 약속은 공개
+  operation 하나가 아니라 **문서 셋 자리**였다.
+- **신설 파일 둘**: `config/quality/public-freshness-branches.txt`(셸이 읽는 갈래 등재본) ·
+  `tools/pulse-workflow-permissions.py`(YAML 블록 전수 추출). 앞은 `app/build.gradle.kts` 의
+  `contractInput` 으로 test 입력이 됐다 — 선언하지 않으면 등식 test 가 UP-TO-DATE 로 건너뛴다.
+
+**갱신 4 (범위 판단 · 2026-12-05).** 406 본문 선언 **셋**을 함께 고쳤다. Codex ⑧ 은 **공개 operation 의** 406 을 지적했지만, 같은 거짓 선언이 문서에 **셋**이었다(둘은
+17M 밖 operation 이다). 셋을 함께 고친 사유: ⓐ 고침은 operation 마다 네 줄 삭제이고 생성 TypeScript
+재생성은 한 명령이다 ⓑ 둘을 남기면 문서 전체 등식(`OpenApiContractTest`)을 세울 수 없고, 그 자리에
+예외 둘을 등재하면 **거짓 약속을 영구 등재**하는 꼴이 된다 ⓒ 거동 변화 0 이다 — 실제 406 은 전부터
+본문이 없었고(`ResponseEntity<Void>`) `ProductionHttpSurfaceTest` 가 그것을 전수로 잰다. 바뀐 것은
+**문서가 참이 됐다**는 것뿐이다. 생성 TypeScript 의 406 본문 타입을 참조하는 web 코드는 0 이다.
