@@ -19,7 +19,8 @@ in_scope:
   - app/src/test/kotlin/bidvector/app/http/OpenApiContractTest.kt             # 문서 전체 — 406 본문 부재
   - app/build.gradle.kts                                                      # 갈래 등재본을 test 입력으로
   - config/quality/public-freshness-branches.txt # 신설 — 밖 감시가 읽는 필수 갈래 등재본
-  - tools/pulse-workflow-permissions.py          # 신설 — permissions 블록 전수 추출(들여쓴 job 수준까지)
+  - tools/pulse-workflow-contract.py             # 신설 — 워크플로 구조 판정(파서 부재는 exit 2)
+  - tools/prod-guards-check.sh                   # runbook §9.7 종료 코드 표 등식(§9.6 블록 바로 뒤)
   - tools/prod-env.sh           # 해석된 compose 의 env 키 등식 + 공개 켜기 리터럴 값 단언
   - docker/compose.prod.yaml    # 공개 켜기 리터럴(지금은 "false")
   - docker/compose.local-tls.yaml # 스모크 프로필만 켠다
@@ -276,6 +277,21 @@ rollback: reports/evidence/m17/17m/rollback.md
 - **신설 파일 둘**: `config/quality/public-freshness-branches.txt`(셸이 읽는 갈래 등재본) ·
   `tools/pulse-workflow-permissions.py`(YAML 블록 전수 추출). 앞은 `app/build.gradle.kts` 의
   `contractInput` 으로 test 입력이 됐다 — 선언하지 않으면 등식 test 가 UP-TO-DATE 로 건너뛴다.
+
+**갱신 5 (판정 셋 합류 라운드 · 2026-12-05).** 자리를 **둘** 더하고 **하나**를 지웠다.
+
+- `tools/prod-guards-check.sh` **in_scope 로 넓혔다**(code review r1 #6). §9.7 이 운영자가 처방을
+  고르는 종료 코드 표를 새로 세우는데 그 표와 술어의 집합을 맞대는 게이트가 없었고, **한 절 위
+  §9.6 에는 정확히 그 게이트가 있다**. 후속 등재(OPEN) 대신 지금 세운 사유: 선례가 같은 파일
+  같은 꼴이라 더하는 것이 **열 줄**이고, 등식 없는 표는 조용히 낡는데 이 slice 가 그 표류를 이미
+  한 번 보여 줬다(§9.7 의 다른 수가 라운드에서 늘었는데 문면은 안 따라갔다). 그 파일은 17I·17D 도
+  만지므로 **끝에 붙이지 않고 §9.6 블록 바로 뒤**에 자기 블록으로 넣었다(병합 충돌 면을 좁힌다).
+- `tools/pulse-workflow-contract.py` **신설** · `tools/pulse-workflow-permissions.py` **삭제**.
+  verifier H2 의 처방이 「열거를 늘리지 말고 구조로 판정」이므로, 블록 추출기 하나를 두고 그 위에
+  텍스트 술어를 쌓는 꼴을 **버렸다** — 파서를 통과한 문서에 대고 묻는 모듈 하나가 그 자리를 대신
+  한다. 파서 둘을 남기면 둘이 갈린다.
+- in_scope 밖 자리 **0** 을 라운드 끝에서 기계로 확인했다(`git diff --name-only base..HEAD` ↔
+  목록의 `comm -23`).
 
 **갱신 4 (범위 판단 · 2026-12-05).** 406 본문 선언 **셋**을 함께 고쳤다. Codex ⑧ 은 **공개 operation 의** 406 을 지적했지만, 같은 거짓 선언이 문서에 **셋**이었다(둘은
 17M 밖 operation 이다). 셋을 함께 고친 사유: ⓐ 고침은 operation 마다 네 줄 삭제이고 생성 TypeScript

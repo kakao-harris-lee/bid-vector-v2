@@ -1,7 +1,7 @@
 # M17 / 17M — rollback
 
 base: `6eab7775024c3dda6d753a2b14d47f7d58c148d3`(PR #241 · 17K 머지 커밋).
-실측 HEAD: `<마지막 산출물 커밋에서 기입>`
+실측 HEAD: 아래 「실측」 절이 적는다(머리에 두 벌로 두면 한쪽이 낡는다 — code review r1 LOW-2).
 
 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 이 브랜치는 main 을 병합하지 않았으므로
 `base..HEAD` 의 변경이 곧 이 slice 의 경로 집합이다(병합이 끼면 복원 원천을 **병합된 main 의 고정
@@ -73,7 +73,7 @@ git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --s
   web/src/api/generated/operator-api.ts
 ```
 
-base 에 없던 파일(위 A 아홉 · 이 evidence 디렉터리 포함)은 그 명령으로 **삭제**된다.
+base 에 없던 파일(위 복원 목록의 `A` 줄 전부 · 이 evidence 디렉터리 포함)은 그 명령으로 **삭제**된다.
 
 **머지 뒤에 되돌릴 때는 이 명령이 아니라 PR revert** 다. 머지 뒤의 `--source=<base>` 복원은 그
 사이 main 에 들어온 남의 변경까지 되돌릴 수 있다(공유 파일 넷: `.github/workflows/ci.yml` ·
