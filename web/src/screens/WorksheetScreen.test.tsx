@@ -868,6 +868,57 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
     expect(screen.queryByTestId('draft-amount-not-readable'), '성공 안내와 부재 안내가 함께 섰다').toBeNull();
   });
 
+  /**
+   * **타임라인이 멈춰 있어도 그 창이 열리지 않는다**(codex r3 R6). 위 test 는 **초안 재조회
+   * 자신**을 멈춰 세워 그 창을 쟀는데, 무효화를 차례로 `await` 하면 **앞 축 하나**가 멈추는 것으로
+   * 같은 창이 열린다 — `invalidateQueries` 는 진행 중 재조회를 기다리므로, 끝나지 않는 타임라인
+   * 읽기가 초안·기록의 무효화를 **영원히** 붙잡는다. 그러면 쓰기 전의 `null` 이 캐시에 남는다.
+   */
+  it('타임라인 읽기가 끝나지 않아도 초안의 부재 안내가 성공 안내와 함께 서지 않는다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([CASE]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    mocked.readBidDraft.mockResolvedValueOnce(null);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000));
+    // **첫 읽기는 답하고, 그 뒤 읽기가 끝나지 않는다** — 쓰기 뒤 무효화가 기다리는 자리다.
+    mocked.readTimeline.mockResolvedValueOnce([]);
+    mocked.readTimeline.mockReturnValue(new Promise<queries.BidTimelineEntry[]>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    expect((await screen.findByTestId('toast')).textContent).toContain('초안');
+    // 멈춘 타임라인 뒤에서도 초안 축이 **다시 읽혔다**(그 자리가 쓰기 전 답에 묶이지 않았다).
+    await waitFor(() => {
+      expect(mocked.readBidDraft.mock.calls.length).toBeGreaterThan(1);
+    });
+    expect(screen.queryByTestId('draft-amount-not-readable'), '성공 안내와 부재 안내가 함께 섰다').toBeNull();
+  });
+
+  /** 같은 창을 **기록 축**에서도 잰다 — 한 축만 재면 다른 축의 차례 의존이 남는다. */
+  it('타임라인 읽기가 끝나지 않아도 기록 축이 쓰기 전 답에 묶이지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValueOnce([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED', caseVersion: 1 }]);
+    mocked.recordBid.mockResolvedValue({ ...CASE, state: 'BID_RECORDED', caseVersion: 1 });
+    mocked.readBidRecord.mockResolvedValueOnce(null);
+    mocked.readTimeline.mockResolvedValueOnce([]);
+    mocked.readTimeline.mockReturnValue(new Promise<queries.BidTimelineEntry[]>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1100000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length, '멈춘 타임라인이 기록 축의 다시 읽기를 붙잡았다').toBeGreaterThan(before);
+    });
+  });
+
   it('초안도 기록도 없으면 폼이 비어 있다 — 통제군', async () => {
     renderScreen();
 

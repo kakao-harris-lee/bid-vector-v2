@@ -401,10 +401,16 @@ export function WorksheetScreen() {
    * 다른 건의 답은 그대로 낡는다.
    */
   async function refreshCase(): Promise<void> {
-    await queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) });
-    await queryClient.invalidateQueries({ queryKey: ['timeline'] });
-    await queryClient.invalidateQueries({ queryKey: ['bid-draft'] });
-    await queryClient.invalidateQueries({ queryKey: ['bid-record'] });
+    // **차례로 기다리지 않는다**(codex r3 R6). `invalidateQueries` 는 진행 중 재조회를 기다리므로,
+    // 앞 축의 읽기가 멈추면 뒤 축의 무효화가 **영원히** 출발하지 못하고 쓰기 전의 `null` 이
+    // 캐시에 남는다 — 「담아 둔 초안이 없습니다」가 방금 담은 초안을 부정하는 그 창이다.
+    // 넷을 함께 출발시키면 각 축의 무효화는 다른 축의 응답과 무관하게 **그 즉시** 적용된다.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['bid-draft'] }),
+      queryClient.invalidateQueries({ queryKey: ['bid-record'] }),
+      queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) }),
+      queryClient.invalidateQueries({ queryKey: ['timeline'] }),
+    ]);
   }
 
   /**
