@@ -177,11 +177,16 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
 
     /**
      * M15/15B — **둘이 됐다.** 열린 가입(`POST /api/accounts`)이 더해졌고, 그 자리는 계정 생성
-     * 하나만 연다(그 뒤의 모든 요청은 다시 이 필터를 지난다). 등식이라 셋째가 조용히 들어오지 못한다.
+     * 하나만 연다(그 뒤의 모든 요청은 다시 이 필터를 지난다).
+     *
+     * M17/17M — **셋이 됐다.** 공개 신선도 투영(`GET /api/public/data-freshness`)이 더해졌고,
+     * 그것이 이 저장소의 **첫 무인증 200** 이다 — 아래 두 축이 그 차이를 든다.
+     * 등식이라 넷째가 조용히 들어오지 못한다.
      */
     @Test
-    fun `우회 ⑦ — 무인증 허용 목록은 로그인과 가입 둘이다(집합 등식)`() {
-        RequestAuthenticationFilter.OPEN_ROUTES shouldBe setOf("POST $SESSION_PATH", "POST $ACCOUNTS_PATH")
+    fun `우회 ⑦ — 무인증 허용 목록은 로그인·가입·공개 투영 셋이다(집합 등식)`() {
+        RequestAuthenticationFilter.OPEN_ROUTES shouldBe
+            setOf("POST $SESSION_PATH", "POST $ACCOUNTS_PATH", "GET ${PublicRoutes.DATA_FRESHNESS}")
     }
 
     @Test
@@ -205,10 +210,14 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
                 exchange(path, HttpMethod.valueOf(method), headers = HttpHeaders(), body = "{}").statusCode.value()
             }
 
-        // 허용 목록의 **둘만** 401 이 아니다 — 그 둘도 통과(201)가 아니라 **본문 검증**(400)에
-        // 걸린다(빈 object 는 알려진 키를 갖지 않는다). 즉 허용 목록이 여는 것은 **그 경로 둘**이고
-        // 그 경로의 인증 없는 성공이 아니다.
-        statuses.filterValues { it != 401 }.keys shouldBe
+        // M17/17M — **축을 둘로 가른다**(계약 D-12). 앞 판은 「401 이 아닌 것」 하나만 봤고 그때
+        // 그 집합의 뜻은 「허용 목록이 여는 것은 **경로**이고 인증 없는 **성공**이 아니다」였다
+        // (둘 다 본문 검증 400 에 걸렸다). 공개 투영이 그 논증을 깬다 — 그것은 **실제로 200** 이다.
+        // 한 집합만 늘리면 그 논증이 사라지고, 뒤에 누가 쓰기 경로를 무인증 200 으로 열어도
+        // 같은 집합 안이라 조용하다. 그래서 **무인증 200** 과 **그 밖의 비-401** 을 따로 센다.
+        statuses.filterValues { it == 200 }.keys shouldBe
+            setOf("GET" to PublicRoutes.DATA_FRESHNESS)
+        statuses.filterValues { it != 401 && it != 200 }.keys shouldBe
             setOf("POST" to SESSION_PATH, "POST" to ACCOUNTS_PATH)
     }
 
