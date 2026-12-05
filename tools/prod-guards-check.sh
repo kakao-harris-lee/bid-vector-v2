@@ -6411,10 +6411,15 @@ while [ "$#" -gt 0 ]; do
 done
 case "$prop" in
   TimersCalendar)
+    # **spec 이 여럿이면 묶음도 여럿이다**(진짜 `show -p` 와 같은 꼴) — 한 묶음만 내면 감시의 여럿
+    # spec 경로가 가드에서 **아예 돌지 않고**, 그 경로의 결함은 운영에서만 드러난다.
     spec="$(awk -F'|' -v u="$unit" -v p=OnCalendar '$1 == u && $2 == p { print $3 }' "${RW_TABLE:-/dev/null}")"
     [ -z "$spec" ] && printf 'TimersCalendar={ }\n' && exit 0
     printf 'TimersCalendar='
-    printf '{ OnCalendar=%s ; next_elapse=n/a }' "$spec"
+    printf '%s\n' "$spec" | while IFS= read -r one; do
+      [ -n "$one" ] || continue
+      printf '{ OnCalendar=%s ; next_elapse=n/a } ' "$one"
+    done
     printf '\n'; exit 0 ;;
 esac
 awk -F'|' -v u="$unit" -v p="$prop" '$1 == u && $2 == p { v = $3 } END { print v }' \
@@ -6480,8 +6485,15 @@ _rw_cal_line() { # <첫 발화 epoch> <간격 분> <횟수>
 RW_GAP_UNIT=720
 RW_GAP_SELF=420
 RW_TSS_MIN=15
+# 주간 spec — 같은 iteration 수(4)에 **다른 주기**다. 이 둘을 한 타이머에 얹으면 합집합의 뒤쪽이
+# 주간 spec 끼리의 이웃만 남는다(아래 「spec 이 여럿인 타이머」 블록).
+RW_GAP_WEEKLY=10080
+RW_WEEKLY_OFFSET=60
+# 끊지 않은 합집합의 최댓값 — 일일 spec 의 마지막 발화(3 번째 간격 뒤)와 주간 spec 의 둘째 발화 사이다.
+RW_UNCUT_MAX=$(( RW_GAP_WEEKLY + RW_WEEKLY_OFFSET - RW_GAP_UNIT * 3 ))
 {
   printf 'CAL|SPEC-UNIT|%s\n' "$(_rw_cal_line "$rw_now" "$RW_GAP_UNIT" 4)"
+  printf 'CAL|SPEC-WEEKLY|%s\n' "$(_rw_cal_line "$(( rw_now + RW_WEEKLY_OFFSET * 60 ))" "$RW_GAP_WEEKLY" 4)"
   printf 'CAL|SPEC-SELF|%s\n' "$(_rw_cal_line "$rw_now" "$RW_GAP_SELF" 4)"
   printf 'TS|%sm|%s\n' "$RW_TSS_MIN" "$(( RW_TSS_MIN * 60000000 ))"
 } > "$RW_CAL_TABLE"
@@ -6664,6 +6676,23 @@ printf '%s\n' "$rw_keep" > "$RW_TABLE"
 rm -f "$RW_STATE_FILE"
 RW_CAL_UTC_HOST=1 _rw_run_fresh
 _expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_WANT}분" "달력 출력의 **둘째 꼴**(host 가 UTC — in UTC 줄이 없다)에서도 같은 문턱이 선다"
+
+# **spec 이 여럿인 타이머**(cr r1 M-2) — 깔린 열둘 가운데 감시 자신이 그 꼴이다(10:00 · 17:00). 지금
+# 깔린 여럿 spec 은 **주기가 같아** 부풀지 않지만, 주기가 다른 spec 이 섞이면 합집합의 뒤쪽에 **느린
+# spec 끼리의 이웃**만 남아 최댓값이 참값의 몇 배가 되고 문턱이 그만큼 느슨해진다(fail-open — 결과는
+# 침묵이다). 모의가 spec 하나만 되비추던 앞 판에서는 이 경로가 **아예 돌지 않았다**.
+_rw_table "$rw_now" 0 inactive
+printf 'bidvector-collection.timer|OnCalendar|SPEC-WEEKLY\n' >> "$RW_TABLE"
+rw_spec_n="$(PATH="$T/rw-bin:$PATH" systemctl show -p TimersCalendar -- bidvector-collection.timer \
+  | command grep -o 'OnCalendar=' | command grep -c . || true)"
+if [ "${rw_spec_n:-0}" = 2 ]; then
+  _ok "모의가 spec 둘을 되비춘다(OnCalendar 묶음 ${rw_spec_n} 개) — 여럿 spec 경로가 실제로 돈다(공허하지 않다)"
+else
+  _bad "모의가 spec 하나만 되비춘다(묶음 ${rw_spec_n:-0} 개) — 여럿 spec 경로가 아예 돌지 않고 그 결함은 운영에서만 드러난다"
+fi
+rm -f "$RW_STATE_FILE"
+_rw_run_fresh
+_expect_text "bidvector-collection OK .*문턱=${RW_THRESHOLD_WANT}분" "주기가 다른 spec 이 섞여도 문턱은 **참 간격**(${RW_GAP_UNIT}분)에서 선다 — 끊지 않으면 ${RW_UNCUT_MAX}분이 최댓값이 되어 문턱이 몇 배로 느슨해진다"
 
 # ── 장부 — 「미룸 사흘」과 「성공 한 번」을 가른다 ─────────────────────────────
 # 마지막 run 이 **미룸**(4)이고 장부에 앞의 성공이 있으면, 나이는 **그 성공**에서 센다.
@@ -6913,7 +6942,8 @@ fi
 unset rw_src rw_tbl rw_code RW_UNITS_FILE rw_want rw_rb_units rw_missing rw_extra \
   RW_SH RW_TABLE RW_CAL_TABLE RW_LIST_FILE RW_STATE_FILE RW_ALERT_LOG RW_SYSCTL_LOG \
   rw_now RW_GAP_UNIT RW_GAP_SELF RW_TSS_MIN RW_THRESHOLD_WANT RW_THRESHOLD_NO_TSS \
-  rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST
+  rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST \
+  RW_GAP_WEEKLY RW_WEEKLY_OFFSET RW_UNCUT_MAX rw_spec_n rw_lit rw_lit_n rw_lit_extra
 
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \

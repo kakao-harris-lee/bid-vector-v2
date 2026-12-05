@@ -131,11 +131,35 @@ _timespan_minutes() {
   esac
 }
 
+# **미룸 코드** — 「돌았지만 아무 일도 하지 않았고 다음 run 이 같은 일을 한다」. 정본은 둘 다 이
+# 파일 밖에 있다: `4` 는 공유 잠금 술어(`tools/prod-env.sh` 의 `_PROD_LOCK_EXIT`)가 경합에 쓰는
+# 코드이고, `5` 는 relay 러너의 `LEASE_BUSY`(runbook §13.2 표 — 「기다리면 풀린다」)다. 깔린 열둘
+# 가운데 `5` 를 성공 집합에 둔 것은 relay 뿐이고 다른 갈래의 `5`(`ALREADY_RUNNING`)는 성공 집합
+# 밖에서 **운다** — 그래서 전역으로 빼도 per-unit 과 같다(가드가 그 등가를 거동으로 잰다).
+DEFER_EXIT_CODES="4 5"
+_in_code_set() { case " $2 " in *" $1 "*) return 0 ;; esac; return 1; }
+# <unit 이름> → **liveness 집합** = ({0} ∪ `SuccessExitStatus`) − 미룸.
+#
+# `SuccessExitStatus` 는 실패에서 **빼는** 목록이 아니라 성공에 **더하는** 목록이고, 그 안에는
+# 「일은 못 했지만 돌았다」(설계된 무작업 — 개찰 수집·승격·낙찰 수집의 `2`)와 **미룸**이 섞여 있다.
+# `0` 만 세면 그 무작업이 **매일의 정상 결말**인 갈래 셋이 건강할 때 STALE 로 운다(영구히 우는 경보는
+# 꺼진다). 미룸만 빼면 ⓐ 그 거짓 경보가 없고 ⓑ 「미룸이 사흘 이어짐」은 그대로 선다. 집합을
+# **systemd 가 내므로** 이 파일에 unit 별 코드 목록이 없다. 이름 꼴(`SIGTERM`)은 버린다.
+_liveness_codes() {
+  local code out=" 0 "
+  for code in $(systemctl show -P SuccessExitStatus -- "${1}.service" 2>/dev/null || true); do
+    case "$code" in '' | *[!0-9]*) continue ;; esac
+    if _in_code_set "$code" "$DEFER_EXIT_CODES"; then continue; fi
+    out="${out}${code} "
+  done
+  printf '%s' "$out"
+}
+
 # <unit 이름> → 그 타이머의 **최대 연속 간격**(분). 달력 문법은 우리가 해석하지 않는다 —
 # `systemd-analyze calendar` 가 낸 발화 시각들의 합집합을 정렬해 이웃 차의 최댓값을 센다. 그래서
 # 쉼표 목록(`06,18:00:00`) · 요일 지정 · 시간대가 전부 저절로 맞는다. 못 얻으면 **빈 값**이다.
 _timer_max_gap_minutes() {
-  local unit="$1" specs spec line cur prev gap out stamps max="" epochs=""
+  local unit="$1" specs spec line cur prev gap out stamps max="" epochs="" spec_max limit=""
   specs="$(systemctl show -p TimersCalendar -- "${unit}.timer" 2>/dev/null \
     | grep -oE 'OnCalendar=[^;}]*' | sed 's/^OnCalendar=//; s/[[:space:]]*$//')"
   [ -n "$specs" ] || { printf ''; return 0; }
@@ -151,11 +175,18 @@ _timer_max_gap_minutes() {
     stamps="$(printf '%s\n' "$out" | sed -n 's/^[[:space:]]*(in UTC):[[:space:]]*//p')"
     [ -n "$stamps" ] || stamps="$(printf '%s\n' "$out" \
       | sed -n 's/^[[:space:]]*\(Next elapse\|Iteration #[0-9]*\):[[:space:]]*//p')"
+    spec_max=""
     while IFS= read -r line; do
       cur="$(date -u -d "$line" +%s 2>/dev/null || true)"
       case "$cur" in '' | *[!0-9]*) continue ;; esac
       epochs="${epochs}${cur}"$'\n'
+      if [ -z "$spec_max" ] || [ "$cur" -gt "$spec_max" ]; then spec_max="$cur"; fi
     done < <(printf '%s\n' "$stamps")
+    # **합집합의 시간선을 가장 먼저 끝나는 spec 에서 끊는다.** iteration 수가 같아도 주기가 다르면
+    # (일일 + 주간) 합집합의 뒤쪽에 「주간 spec 끼리의 이웃」만 남아 최댓값이 참값의 몇 배가 된다 —
+    # 문턱이 그만큼 느슨해지는 **fail-open** 이고 감시의 문턱이므로 결과는 침묵이다. 한 spec 안의
+    # 쉼표 목록·요일 지정은 iteration 이 참 순서를 내므로 영향이 없다(틀리는 것은 spec 이 여럿일 때다).
+    if [ -n "$spec_max" ] && { [ -z "$limit" ] || [ "$spec_max" -lt "$limit" ]; }; then limit="$spec_max"; fi
   done < <(printf '%s\n' "$specs")
   prev=""
   while IFS= read -r cur; do
@@ -165,7 +196,7 @@ _timer_max_gap_minutes() {
       if [ -z "$max" ] || [ "$gap" -gt "$max" ]; then max="$gap"; fi
     fi
     prev="$cur"
-  done < <(printf '%s' "$epochs" | grep -E '^[0-9]+$' | sort -n -u)
+  done < <(printf '%s' "$epochs" | grep -E '^[0-9]+$' | sort -n -u | awk -v L="$limit" 'L == "" || $1 <= L')
   printf '%s' "${max:-}"
 }
 

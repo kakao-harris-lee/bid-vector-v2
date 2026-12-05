@@ -91,13 +91,20 @@ service 는 실패하지 않는다. 복귀 뒤 `Persistent=true` 의 따라잡�
   `문턱(unit) = 2 × (그 unit 의 OnCalendar 최대 연속 간격) + TimeoutStartSec(없으면 0) + (감시
   타이머 자신의 최대 연속 간격)`. 원천은 `systemctl show <unit>.timer -p TimersCalendar`(깔린 현물 —
   운영자가 시각을 바꾸면 문턱이 따라간다). 받는 꼴은 `*-*-* HH:MM <TZ>` 하나이고 그 밖은 `UNKNOWN`
-  (「받는 꼴을 먼저 가르고 나머지는 빈 값」 — `_tss_minutes` 선례). **가드가 두 열로 문다**: 가짜
-  `systemctl` 이 runbook 값을 되비추게 하고 스크립트가 찍은 문턱과 runbook 추출에서 유도한 수를
-  비교한다(한 열만 보면 둘을 함께 바꾼 변이가 초록이다 — 15U r1).
-- **D-2 「성공」의 원천은 systemd + 감시자 장부다.** 축 A(11 갈래 전수)는 systemd 를 읽고 성공 집합은
-  **그 unit 의 `SuccessExitStatus` ∪ {0}**, 「일을 한」 집합은 **{0}** 이다. systemd 가 역사를 갖지
-  않으므로 감시자가 **마지막 성공 시각을 단조 장부로** 쥔다 — 그것이 「미룸 사흘」과 「성공 한 번」을
-  가르는 자리다. `ActiveState=activating` 은 `ExecMainStartTimestamp + TimeoutStartSec` 까지 유예다.
+  (「받는 꼴을 먼저 가르고 나머지는 빈 값」 — `_tss_minutes` 선례). **가드가 두 열로 문다**(cr r1 L-7
+  정정 — 구현이 둘로 나뉘었다): ⓐ **공식**은 합성 fixture(간격·상한·감시 간격을 가드가 세우고 같은
+  재료로 따로 조립한 수와 비교)로 재고, ⓑ **runbook 값**은 `OnCalendar`·`TimeoutStartSec` 의 쌍 집합
+  등식이 따로 못박는다. 두 열의 조합으로 닫히지만 「가짜가 runbook 값을 되비춘다」는 한 자리는
+  아니다. `OnCalendar` 가 여럿이면 합집합을 **가장 먼저 끝나는 spec 에서 끊는다**(cr r1 M-2 — 주기가
+  섞이면 느린 spec 끼리의 이웃이 최댓값을 부풀려 문턱이 느슨해진다).
+- **D-2 「돌았는가」의 원천은 systemd + 감시자 장부다**(cr r1 B-1 정정). 축 A 가 재는 것은 「일을
+  했는가」가 아니라 **liveness** 이고 집합은 `({0} ∪ 그 unit 의 SuccessExitStatus) − 미룸(4 · relay 의
+  5)` 이다 — `SuccessExitStatus` 는 실패에서 **빼는** 목록이 아니라 성공에 **더하는** 목록이고 그
+  안에 **설계된 무작업**(개찰 수집·개찰 승격·낙찰 수집의 `2`, 매일의 정상 결말)과 **미룸**이 섞여
+  있다. 앞 판의 「일을 한 집합 = {0}」은 그 갈래 셋이 **건강할 때 STALE 로 우는** 경보를 만들었다.
+  미룸 코드 둘의 정본은 밖이다(공유 잠금 술어의 경합 코드 · relay 러너의 `LEASE_BUSY`). systemd 가
+  역사를 갖지 않으므로 감시자가 **마지막 liveness 결말의 시각을 단조 장부로** 쥔다 — 그것이 「미룸
+  사흘」과 「돌았다 한 번」을 가르는 자리다. `ActiveState=activating` 은 `ExecMainStartTimestamp + TimeoutStartSec` 까지 유예다.
   축 A 와 축 B(자료)는 **접지 않는다**: 「돌았는데 자료가 없다」와 「돌지 않았다」는 다른 사실이다.
 - **D-3 (팀장 확정 대상) 공백·자료 축은 읽기 전용 app 러너 하나가 지고 셸에 SQL 이 0 줄이다.**
   `SampleGaugeRunner` 선례(쓰기 0)로 일회 컨테이너 러너를 더해 17C 의 port·커널·정책을 **그대로
