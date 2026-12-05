@@ -403,6 +403,12 @@ case "$body" in
   *coveredThrough*|*lastRunAt*|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*)
     fail "공개 투영 본문에 날짜·시각 꼴이 있다 — 공개 칸이 늘었다: ${body:0:160}" ;;
 esac
+# **저장을 금지하는 헤더가 프록시를 지나 온다**(code review r1 #5). Kotlin 쪽은 app 의 응답을
+# 보지만, 중간 캐시를 막는 축의 답은 **밖에서 받은 헤더**다 — 프록시가 그 헤더를 지우거나 덮으면
+# 밖의 감시가 낡은 판정을 받고 정지를 「아직 괜찮다」로 읽는다. `_hdr_value` 는 이 파일의 (D) 절
+# 아래에 선언되므로 여기서는 같은 꼴을 직접 쓴다.
+cc="$(printf '%s' "$(_hdrs /api/public/data-freshness)" | grep -i '^cache-control:' | head -n1 | sed 's/^[^:]*: *//' | tr -d '\r')"
+[ "$cc" = "no-store" ] || fail "공개 투영의 Cache-Control 이 no-store 가 아니다 — 중간 캐시가 낡은 판정을 되돌려 줄 수 있다: [${cc}]"
 code="$(_code /api/public/anything-else)"
 [ "$code" = "401" ] || fail "공개 뿌리의 형제 경로가 401 이 아니다 — 뿌리가 열렸다: $code"
 code="$(_code /api/data-freshness)"

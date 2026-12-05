@@ -30,6 +30,17 @@ class OpenApiPublicDataFreshnessContractTest {
 
     private fun operation(): Map<String, Any?> = spec.operationOf(PUBLIC_PATH, "get")
 
+    @Suppress("UNCHECKED_CAST")
+    private fun responseSchemaRef(
+        status: String,
+        mediaType: String = "application/json",
+    ): String? {
+        val response = (operation()["responses"] as? Map<String, Any?>)?.get(status) as? Map<String, Any?>
+        val content = response?.get("content") as? Map<String, Any?>
+        val schema = (content?.get(mediaType) as? Map<String, Any?>)?.get("schema") as? Map<String, Any?>
+        return schema?.get("\$ref") as? String
+    }
+
     private fun branchItem(): Map<String, Any?> = spec.propertyItemsSchema(SCHEMA, "branches")
 
     /**
@@ -86,6 +97,22 @@ class OpenApiPublicDataFreshnessContractTest {
         spec.responseStatusCodes(PUBLIC_PATH, "get").sorted() shouldContainExactly
             listOf("200", "406", "429", "500")
         operation()["parameters"] shouldBe null
+    }
+
+    /**
+     * **공개 operation 의 200 이 가리키는 것이 공개 스키마다**(code review r1 #4).
+     *
+     * 앞 판은 `components.schemas` 의 **두 정의가 다르다**만 재고, operation 의 `$ref` 가 그 중
+     * 어느 쪽을 가리키는지는 아무 test 도 읽지 않았다. 그래서 그 한 줄을 17C 스키마
+     * (`DataFreshness` · 여섯 칸)로 바꿔 끼워도 **네 test 가 전부 초록**이었다 — 문서와 생성
+     * TypeScript 가 공개 계약을 인증 표면으로 바꿔 적는데도 조용했다. D-10 이 막겠다고 적은
+     * 바로 그 꼴이다(실제 wire 는 `PublicDataFreshnessEndpointTest` 가 닫는다 — 이 축은 문서다).
+     *
+     * **「17C 가 아니다」가 아니라 등식**이다: 부정형으로 적으면 셋째 스키마로 열린다.
+     */
+    @Test
+    fun `공개 operation 의 200 스키마가 공개 정의를 가리킨다`() {
+        responseSchemaRef("200") shouldBe "#/components/schemas/PublicDataFreshness"
     }
 
     /**

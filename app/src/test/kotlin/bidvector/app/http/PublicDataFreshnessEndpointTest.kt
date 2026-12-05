@@ -102,6 +102,19 @@ class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
+     * **중간 캐시가 낡은 판정을 되돌려 주면 밖의 감시가 과거를 본다** — 정지를 「아직 괜찮다」로
+     * 읽는다. 컨트롤러가 `no-store` 를 싣는 사유가 그것이고, 그 한 줄을 **재는 자리가 없었다**
+     * (code review r1: Kotlin 0 · 스모크 0 · N10 0 · OpenAPI 0 — 지워도 아무것도 붉지 않았다).
+     *
+     * 값을 **등식**으로 든다: `no-cache` 로 느슨해지거나 `max-age` 가 붙는 변경도 붉어야 한다
+     * (둘 다 중간 캐시에 저장을 허락하는 꼴이다).
+     */
+    @Test
+    fun `공개 응답은 저장을 금지한다 — Cache-Control 등식`() {
+        anonymous().headers.cacheControl shouldBe "no-store"
+    }
+
+    /**
      * 갈래 한 줄은 **두 칸**이다. 날짜·시각·사유·건수는 싣지 않는다 — 그 부재가 공개 동의의
      * 범위이고, 칸이 늘어나면 이 등식이 먼저 붉어진다.
      */
