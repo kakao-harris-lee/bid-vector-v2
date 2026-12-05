@@ -180,22 +180,102 @@ class KonepsLicenseLimitDocumentSourceTest {
     }
 
     /**
+     * **식별자 칸도 같은 소진을 받는다**(수정 라운드 5 · Codex r4 high). 요건 **내용** 칸만 타입을
+     * 보던 앞 판에서 `lmtGrpNo` 가 불리언·객체로 오면 그 텍스트(`false`·`{}`)가 그대로 **그룹 이름**이
+     * 됐다. 그룹은 커널에서 **OR** 이므로 가짜 그룹 하나가 분기를 하나 더 열고, 그 분기의 요구를
+     * 보유하면 다른 그룹의 요구를 못 채워도 `Eligible` 이 선다(가짜 충족 — 가장 비싼 방향).
+     * 그 크기는 `RawRequirementConversionTest` 의 「가짜 그룹 이름이…」 가 값으로 적는다.
+     */
+    @Test
+    fun `제한그룹번호가 JSON 불리언이면 그 행은 계약 위반으로 떨어진다`() {
+        val batch = fetchRawRows(rawRowJson(groupNoJson = "false"))
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+        batch.accounting.dropReasons shouldBe
+            mapOf(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE) to 1)
+    }
+
+    @Test
+    fun `제한그룹번호가 JSON 객체면 그 행은 계약 위반으로 떨어진다`() {
+        val batch = fetchRawRows(rawRowJson(groupNoJson = """{"no":1}"""))
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+    }
+
+    /** 순번은 **행을 가리키는 이름**이다 — 구조화 값이 그 자리에 오면 행 키가 지어진 값이 된다. */
+    @Test
+    fun `제한순번이 JSON 객체면 그 행은 계약 위반으로 떨어진다`() {
+        val batch = fetchRawRows(rawRowJson(serialNoJson = "{}"))
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+    }
+
+    /**
+     * **통제군** — 식별자의 `null` 은 위반이 아니라 부재다(G-1 이 그 꼴을 `rowIdentifierIndeterminate`
+     * 로 센다). 이 단언이 없으면 「식별자를 늘 요구한다」도 위 셋을 통과하고, 그러면 그룹 없는 단일
+     * 그룹 공고가 통째로 수집 실패가 된다.
+     */
+    @Test
+    fun `제한그룹번호가 JSON null 이면 떨어뜨리지 않고 부재로 둔다`() {
+        val batch = fetchRawRows(rawRowJson(groupNoJson = "null"))
+
+        batch.items.size shouldBe 1
+        batch.accounting.dropped shouldBe 0
+    }
+
+    /**
+     * 섞인 복수 행 — **그 행만** 떨어지고, 잃은 행이 있는 배치는 요건 결말에서 **수집 실패**다
+     * (`KonepsRequirementSourceTest` 의 「일부 행만 탈락한 배치도 완결이 아니다」가 그 둘째 걸음이다).
+     * 그래서 남은 한 행으로 충족을 말하는 자리가 없다.
+     */
+    @Test
+    fun `잘못된 식별자가 섞인 복수 행은 그 행만 떨어진다`() {
+        val batch =
+            fetchRawRows(
+                rawRowJson(groupNoJson = "false", serialNoJson = """"000001"""", licenseNameJson = """"토목공사업""""),
+                rawRowJson(groupNoJson = """"2"""", serialNoJson = """"000002"""", licenseNameJson = """"건축공사업""""),
+            )
+
+        batch.items.size shouldBe 1
+        batch.accounting.dropped shouldBe 1
+    }
+
+    /**
      * 면허명 칸의 **JSON 값을 그대로** 실은 응답으로 한 번 걷는다 — 두 test 가 그 칸 하나만 달리
      * 주므로 본문을 짓는 자리는 하나다(둘로 두면 「같은 본문에서」가 문면만의 주장이 된다).
      *
      * 본문을 손으로 짓는 이유는 fixture 의 항목 값이 문자열·`null` 뿐이라 이 축을 지을 수 없기
      * 때문이다. 값은 **JSON 조각**으로 받는다(따옴표까지 호출부가 정한다).
      */
-    private fun fetchWithLicenseNameValue(licenseNameJson: String): SourceBatch<RawNoticeObservation> {
+    private fun fetchWithLicenseNameValue(licenseNameJson: String): SourceBatch<RawNoticeObservation> =
+        fetchRawRows(rawRowJson(licenseNameJson = licenseNameJson))
+
+    /**
+     * 행 JSON 조각들을 그대로 실은 응답으로 한 번 걷는다 — 칸의 **타입**을 주는 자리가 이 하나다
+     * (섞인 복수 행도 같은 자리에서 짓는다. 본문 짓는 블록을 둘로 두면 「같은 본문에서」가 문면만의
+     * 주장이 되고, 중복 래칫도 그 사본에서 자란다).
+     */
+    private fun fetchRawRows(vararg rowsJson: String): SourceBatch<RawNoticeObservation> {
         val body =
             """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"items":[""" +
-                """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":"1",""" +
-                """"lmtSno":"000001","lcnsLmtNm":$licenseNameJson}""" +
-                """],"numOfRows":100,"pageNo":1,"totalCount":1}}}"""
+                rowsJson.joinToString(",") +
+                """],"numOfRows":100,"pageNo":1,"totalCount":${rowsJson.size}}}}"""
         return MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
             newSource(server).fetchQualificationText(fetchEvidence())
         }
     }
+
+    /** 한 행 — 값은 **JSON 조각**으로 받는다(따옴표까지 호출부가 정한다). 기본은 전부 정상 문자열이다. */
+    private fun rawRowJson(
+        licenseNameJson: String = """"토목공사업"""",
+        groupNoJson: String = """"1"""",
+        serialNoJson: String = """"000001"""",
+    ): String =
+        """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":$groupNoJson,""" +
+            """"lmtSno":$serialNoJson,"lcnsLmtNm":$licenseNameJson}"""
 
     /**
      * **차수 칸이 없는 행은 collection 경계에서 떨어진다**(수정 라운드 3 · Codex r2 high). 요청↔응답

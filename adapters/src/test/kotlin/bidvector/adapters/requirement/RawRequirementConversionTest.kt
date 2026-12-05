@@ -339,6 +339,50 @@ class RawRequirementConversionTest {
     }
 
     /**
+     * **가짜 그룹 이름이 OR 분기를 하나 더 열던 자리**(수정 라운드 5 · Codex r4 high) — 값으로 적는다.
+     *
+     * 그룹 식별자의 JSON 타입을 보지 않던 앞 판에서 `lmtGrpNo` 가 불리언·객체로 오면 그 **텍스트**가
+     * 그룹 이름이 됐다. 그룹은 커널에서 **OR** 이라 그 이름이 분기를 하나 더 열고, 그 분기의 요구만
+     * 보유하면 **다른 그룹의 요구를 못 채워도** `Eligible` 이 선다(가짜 충족 쪽 — 6F-5-a 가 「가장 비싼
+     * 방향」으로 닫은 그 방향이다).
+     *
+     * 세 열이 그 크기와 **막는 자리**를 함께 적는다. ①②가 같은 값이라는 것이 핵심이다: 판정 쪽에는
+     * 가짜 그룹만 골라낼 근거가 없다(그룹 이름은 불투명한 식별자다) — 그래서 막는 자리는 **원문
+     * 타입이 보이는 곳**일 수밖에 없고, 지금 그 자리가 이 꼴을 떨어뜨린다
+     * (`KonepsLicenseLimitDocumentSourceTest` 의 「제한그룹번호가 JSON 불리언이면…」).
+     */
+    @Test
+    fun `그룹이 둘이면 한 쪽 충족으로 Eligible 이다 — 가짜 그룹 이름의 크기`() {
+        // ① 받았을 때 — 가짜 이름이 둘째 그룹이 되어 보유한 쪽 하나로 충족이 선다.
+        judgeWith(
+            convert(
+                requirementRow(serialNo = "000021", groupNo = "false", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000022", groupNo = "002", licenseName = "건축공사업"),
+            ),
+            held = "토목공사업",
+        ).verdict.shouldBeInstanceOf<LicenseVerdict.Eligible>()
+
+        // ② 통제군 — 두 그룹이 **정상 이름**이어도 값이 같다(OR 이라서다, 가짜라서가 아니다).
+        judgeWith(
+            convert(
+                requirementRow(serialNo = "000021", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000022", groupNo = "002", licenseName = "건축공사업"),
+            ),
+            held = "토목공사업",
+        ).verdict.shouldBeInstanceOf<LicenseVerdict.Eligible>()
+
+        // ③ 통제군 둘 — **같은 그룹** 안의 두 요구는 AND 다(같은 보유로 충족되지 않는다). 이 열이
+        //    없으면 ①②의 `Eligible` 이 「무엇이든 충족」으로도 설 수 있다.
+        judgeWith(
+            convert(
+                requirementRow(serialNo = "000021", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000022", groupNo = "001", licenseName = "건축공사업"),
+            ),
+            held = "토목공사업",
+        ).verdict.shouldBeInstanceOf<LicenseVerdict.Ineligible>()
+    }
+
+    /**
      * **재는 자리를 옮겼다**(수정 라운드 3 · Codex r2 medium). 앞 판은 「계약의 구분자로 코드를 붙인
      * 칸이 **이름만** 남는가」로 쟀는데, 이제 변환은 **원문을 적으므로** 저장된 이름으로는 두 글자가
      * 같은지 볼 수 없다. 같은 상수를 보는 다른 거동이 **방향 판별**이다: 구분자가 갈리면 코드가 앞에
