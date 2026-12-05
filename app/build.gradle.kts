@@ -220,9 +220,14 @@ tasks.test {
     // `System.getProperty` 주입 관례(위 두 항목과 같은 이유 — 상대 경로를 test가 직접
     // 추측하지 않는다).
     contractInput("openApiSpec", "bidvector.openapi.spec", settingsFile("openapi/bidvector-operator-api.yaml"))
+}
 
-    // M17/17M · Codex r1 ② — 밖의 감시자가 읽는 **필수 갈래 등재본**. 입력으로 선언해야 그 파일이
-    // 바뀐 날 등식 test 가 다시 돈다(선언하지 않으면 UP-TO-DATE 로 건너뛰고 거짓 초록이 된다).
+// M17/17M · Codex r1 ② — 밖의 감시자가 읽는 **필수 갈래 등재본**. 입력으로 선언해야 그 파일이
+// 바뀐 날 등식 test 가 다시 돈다(선언하지 않으면 UP-TO-DATE 로 건너뛰고 거짓 초록이 된다).
+// **블록을 따로 여는 것은 이 파일의 기존 관례**다(아래 두 블록의 주석과 같은 사유 — 앞 블록의
+// 50 줄 축을 건드리지 않는다). 처음에 앞 블록 안에 넣었더니 그 람다가 55 줄이 되어 `sizeGate` 가
+// 붉었다.
+tasks.test {
     contractInput(
         "publicFreshnessBranches",
         "bidvector.public-freshness.branches",
