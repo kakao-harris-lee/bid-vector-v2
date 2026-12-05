@@ -257,8 +257,7 @@ class KonepsLicenseLimitDocumentSourceTest {
                     "lcnsLmtNm" to "건축공사업",
                 ),
             )
-        val body = KonepsEnvelopeFixtures.success(rows, totalCount = 2, pageNo = 1, numOfRows = 100)
-        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+        servingSuccess(rows) { server ->
             val batch = newSource(server).fetchQualificationText(fetchEvidence())
 
             // 합집합으로 읽으면 세 칸이 다 보인다 — 그런데 받은 항목은 하나이고 하나는 떨어졌다.

@@ -2,10 +2,7 @@ package bidvector.app.wiring
 
 import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.procurement.AttemptKind
-import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.BudgetOutcome
-import bidvector.procurement.COLLECTION_BUDGET_ZONE
-import bidvector.procurement.CollectionAttempt
 import bidvector.procurement.SourceEndpoint
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.throwables.shouldThrow
@@ -13,10 +10,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZonedDateTime
 
 /**
  * **달 경계의 자정이 승인 상한을 하루에 두 번 열던 길**(M17/17I 라운드 4 · Codex r3 high).
@@ -32,7 +27,7 @@ import java.time.ZonedDateTime
 class RequirementAccountingPeriodTest {
     @Test
     fun `붙은 달이 기동 날짜의 달과 갈리면 기동을 거부한다`() {
-        val justAfterMonthBoundary = at(LocalDate.of(2027, 1, 1), LocalTime.of(0, 0, 30))
+        val justAfterMonthBoundary = ledgerMoment(LocalDate.of(2027, 1, 1), LocalTime.of(0, 0, 30))
 
         val refused =
             shouldThrow<IllegalArgumentException> {
@@ -51,8 +46,10 @@ class RequirementAccountingPeriodTest {
      */
     @Test
     fun `같은 달 안의 자정은 거부하지 않는다`() {
-        requireMountedPeriodHoldsBootDay("2026-12", Clock { at(LocalDate.of(2026, 12, 31), LocalTime.of(23, 59, 59)) })
-        requireMountedPeriodHoldsBootDay("2026-12", Clock { at(LocalDate.of(2026, 12, 1), LocalTime.of(0, 0, 0)) })
+        val lastMoment = ledgerMoment(LocalDate.of(2026, 12, 31), LocalTime.of(23, 59, 59))
+        requireMountedPeriodHoldsBootDay("2026-12", Clock { lastMoment })
+        val firstMoment = ledgerMoment(LocalDate.of(2026, 12, 1), LocalTime.of(0, 0, 0))
+        requireMountedPeriodHoldsBootDay("2026-12", Clock { firstMoment })
     }
 
     /**
@@ -68,13 +65,19 @@ class RequirementAccountingPeriodTest {
         val december = Files.createTempDirectory("17i-period-dec")
         val january = Files.createTempDirectory("17i-period-jan")
         val newYearsDay = LocalDate.of(2027, 1, 1)
-        val bootAcrossBoundary = at(newYearsDay, LocalTime.of(0, 0, 30))
-        val bootSameDay = at(newYearsDay, LocalTime.of(0, 5, 0))
+        val bootAcrossBoundary = ledgerMoment(newYearsDay, LocalTime.of(0, 0, 30))
+        val bootSameDay = ledgerMoment(newYearsDay, LocalTime.of(0, 5, 0))
 
         // ① 앞 판의 셈 — 12 월 자리에는 **그 달의** 줄만 있다(12-31 저녁의 호출 한 벌).
         val decemberWriter = RunStateDirectory(december)
         repeat(PERIOD_DAILY_CAP) {
-            decemberWriter.attempts.append(pendingAt(at(LocalDate.of(2026, 12, 31), LocalTime.of(20, 0))))
+            decemberWriter.attempts.append(
+                succeededAttemptAt(
+                    ledgerMoment(LocalDate.of(2026, 12, 31), LocalTime.of(20, 0)),
+                    SourceEndpoint.LICENSE_LIMIT_DETAIL,
+                    AttemptKind.HTTP,
+                ),
+            )
         }
         decemberWriter.close()
 
@@ -112,22 +115,6 @@ class RequirementAccountingPeriodTest {
         }
         requireMountedPeriodHoldsBootDay("2027-01", Clock { bootSameDay })
     }
-
-    private fun at(
-        day: LocalDate,
-        time: LocalTime,
-    ): Instant = ZonedDateTime.of(day, time, COLLECTION_BUDGET_ZONE).toInstant()
-
-    private fun pendingAt(moment: Instant) =
-        CollectionAttempt(
-            noticeKey = null,
-            axis = SourceEndpoint.LICENSE_LIMIT_DETAIL,
-            outcome = AttemptOutcome.Succeeded,
-            at = moment,
-            kind = AttemptKind.HTTP,
-            // HTTP 줄은 걷기를 갖지 않는다(AXIS 줄만 갖는다 — 원장의 양방향 `require`).
-            walk = null,
-        )
 }
 
 private const val PERIOD_DAILY_CAP = 3
