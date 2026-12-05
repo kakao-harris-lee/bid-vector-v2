@@ -228,6 +228,47 @@ class KonepsLicenseLimitDocumentSourceTest {
         }
     }
 
+    /**
+     * **섞인 응답** — 일부 항목만 공통 축을 싣는 꼴(수정 라운드 4 · Codex r3 medium). 사전 확인
+     * (runbook §19.2)이 그 셋을 **항목들의 합집합**으로 읽으면 이 응답이 go 로 보인다: 두 항목을
+     * 합치면 세 칸이 다 나온다. 거동은 **항목 단위**다 — 빠뜨린 항목만 COL-01 로 떨어지고, 잃은 행이
+     * 있는 배치는 요건 결말에서 수집 실패다(그 둘째 걸음은 `KonepsRequirementSourceTest` 의
+     * 「일부 행만 탈락한 배치도 완결이 아니다」가 든다). 그래서 그 절의 go 조건은 「세 칸 중 하나라도
+     * 비거나 없는 **항목 수가 0**」이고, 이 test 가 그 조건이 공허하지 않음을 잰다.
+     *
+     * 이 아래 형제는 **전부** 빠뜨린 꼴을 잰다 — 둘이 함께 있어야 「합집합으로 읽으면 통과한다」는
+     * 그 자리가 측정된다(전부 빠뜨린 꼴은 합집합으로도 붉는다).
+     */
+    @Test
+    fun `일부 항목만 차수를 실은 섞인 응답은 그 항목만 떨어진다 — 합집합으로 읽으면 통과한다`() {
+        val rows =
+            listOf(
+                mapOf(
+                    "bidNtceNo" to NOTICE_ID.number.value,
+                    "bidNtceOrd" to "000",
+                    "lmtGrpNo" to "1",
+                    "lmtSno" to "000001",
+                    "lcnsLmtNm" to "토목공사업",
+                ),
+                mapOf(
+                    "bidNtceNo" to NOTICE_ID.number.value,
+                    "lmtGrpNo" to "1",
+                    "lmtSno" to "000002",
+                    "lcnsLmtNm" to "건축공사업",
+                ),
+            )
+        val body = KonepsEnvelopeFixtures.success(rows, totalCount = 2, pageNo = 1, numOfRows = 100)
+        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+            val batch = newSource(server).fetchQualificationText(fetchEvidence())
+
+            // 합집합으로 읽으면 세 칸이 다 보인다 — 그런데 받은 항목은 하나이고 하나는 떨어졌다.
+            batch.items.size shouldBe 1
+            batch.accounting.dropped shouldBe 1
+            batch.accounting.dropReasons shouldBe
+                mapOf(CollectionDropReason.CollectionMissingNoticeNumber to 1)
+        }
+    }
+
     @Test
     fun `resultCode 08 은 필수값 입력 에러 — bidNtceOrd 누락 시나리오, 재시도 아님`() {
         val body = KonepsEnvelopeFixtures.failure("08", "필수값 입력 에러")
