@@ -63,6 +63,12 @@ class KonepsCallGateTest {
     /**
      * 하루의 경계는 **KST 자정**이다. 시계를 정오 근처에 두면 UTC 와 KST 의 날짜가 같아 이 회귀를
      * 잡지 못한다(vr H-2 KM4a 가 초록이던 이유) — 그래서 **KST 00:30**(= 전날 15:30Z)에 둔다.
+     *
+     * **주장이 바뀌었다**(M17/17I 수정 라운드 3 · Codex r2 high). 앞 판은 「하루가 바뀌어 새로
+     * 찬다」를 쟀는데, 그 되돌림이 기간 경계에서 승인 상한을 넘기는 길이었다(`CollectionCallBudget`
+     * 의 그 주석). 지금 원장은 **seed 된 날의 것**이라 날이 바뀌면 멈춘다 — 그래서 같은 probe 로
+     * 재는 것이 거부다. 구역 축은 그대로 갈린다: 쓴 몫 0 · 일 상한 1 에서 KST 관문은 **날이 다르므로**
+     * 거부하고, UTC 관문이라면 같은 날이라 **보낸다**.
      */
     @Test
     fun `일 상한의 하루는 KST 로 돈다 — 시계를 KST 자정 직후에 둔다`() {
@@ -71,18 +77,21 @@ class KonepsCallGateTest {
         // 같은 순간의 UTC 날짜는 하루 이르다 — 두 구역이 갈리는 자리다.
         LocalDate.ofInstant(justAfterKstMidnight, java.time.ZoneOffset.UTC) shouldBe LocalDate.of(2026, 9, 23)
 
-        // 원장은 9-23 에서 **일 상한을 이미 다 쓴 채** 시작한다. 지금이 KST 로 9-24 면 하루가
-        // 바뀌어 새로 차고, UTC 로 9-23 이면 그대로 막힌다 — 두 구역의 답이 갈리는 자리다.
+        val ledger = RecordingAttemptLedger()
         val gate =
             testCallGate(
                 perDay = 1,
                 total = 10,
                 now = justAfterKstMidnight,
                 startDay = LocalDate.of(2026, 9, 23),
-                alreadySpent = bidvector.procurement.CallSpend(total = 1, today = 1),
+                alreadySpent = bidvector.procurement.CallSpend(total = 0, today = 0),
+                ledger = ledger,
             )
 
-        gate.send(LIST_CALL, UNREACHABLE, TIMEOUT).shouldBeInstanceOf<KonepsGateOutcome.Sent>()
+        gate.send(LIST_CALL, UNREACHABLE, TIMEOUT).shouldBeInstanceOf<KonepsGateOutcome.Denied>().limit shouldBe
+            BudgetLimit.DAILY
+        // 멈춘 호출은 나가지 않았다 — 원장에 줄이 없다(「거부는 값이다」의 짝).
+        ledger.appended shouldHaveSizeOf 0
     }
 }
 
