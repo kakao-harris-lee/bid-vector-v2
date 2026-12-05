@@ -163,6 +163,13 @@ _cfg_json "${PROJ}-elsewhere" > "$T/cfg-othername.json"
 # 한다. 변종을 `jq` 로 지어 그 축만 바꾼다(다른 축은 `cfg.json` 그대로 — 판정이 섞이지 않는다).
 jq '.services.app.environment.JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75 -Djdk.httpclient.HttpClient.log=all"' \
   "$T/cfg.json" > "$T/cfg-jvmopt.json" || _die "JVM 옵션 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+# **해석된 compose 가 나르는 값에 표지를 박은 변종**(M17/17I 수정 라운드 3 · Codex r2 high). 운영
+# env 파일이 준 값은 `config` 출력에 **치환된 채** 들어오고, 그 변수 할당은 xtrace 아래에서 값 전체를
+# 찍는다. 표지는 그 누출을 **보이게** 만드는 자리값이다(자격이 아니다).
+jq '.services.app.environment.OPERATOR_CREDENTIAL_VALUE = "cfg-xtrace-probe-marker"' \
+  "$T/cfg.json" > "$T/cfg-marker.json" || _die "표지 cfg 변종을 짓지 못했다 — 판정 불가" 2
+grep -q 'cfg-xtrace-probe-marker' "$T/cfg-marker.json" \
+  || _die "표지 cfg 변종에 표지가 없다(치환 0 회) — 판정 불가" 2
 [ "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg-jvmopt.json")" \
   != "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg.json")" ] \
   || _die "JVM 옵션 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
@@ -4065,6 +4072,16 @@ _run bash -x "$RQ_SCRIPT" "${RQ_ARGS[@]}"
 _expect_rc 0 "요건수집 — 추적을 켠 채로도 돈다"
 _expect_text '\+ *_prod_second_env_ok' "요건수집 — 추적이 실제로 돌았다(양성 대조 — 그 구간에 닿았다)"
 _expect_no_text 'xtrace-probe-marker' "요건수집 — 둘째 env 의 값이 추적에 0 회 나온다"
+# **해석된 compose 가 나르는 값도 추적에 오지 않는다**(수정 라운드 3 · Codex r2 high). 앞 판은 둘째
+# env 파일의 해석 구간만 가렸고, 같은 run 이 **운영 compose 전체**를 변수에 담는 자리는 추적이 켜진
+# 채였다 — 그 JSON 에는 DB 비밀값·운영자 자격이 치환돼 있다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-marker.json" _run bash -x "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 표지를 실은 compose 로도 돈다(추적 켬)"
+_expect_text '\+ *_prod_resolved_project' "요건수집 — 추적이 그 구간 **앞까지** 왔다(양성 대조)"
+_expect_no_text 'cfg-xtrace-probe-marker' "요건수집 — 해석된 compose 의 값이 추적에 0 회 나온다"
+# **음성 대조** — 같은 표지가 그 구간을 가리지 않으면 보인다. 가림 없이 같은 할당을 돌려 표지가
+# 추적에 **실제로 나오는** 것을 쟀다(그 측정은 evidence 에 있다 — 여기서 가림을 끌 길은 두지 않는다).
 _koneps_env
 
 # ── ③ 마침 줄 판독 — 그 계수가 이 갈래의 측정이다 ────────────────────────────

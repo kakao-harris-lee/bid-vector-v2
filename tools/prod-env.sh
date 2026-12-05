@@ -441,11 +441,35 @@ _prod_oneoff_residue() {
   return 0
 }
 
+# <compose argv…> → 해석된 compose 의 **표면 검사 + 프로젝트 이름**. 성공 시 0 과
+# `_PROD_RESOLVED_PROJECT`, 어긋나면 1(해석 실패) · 2(표면 어긋남 — `_PROD_SURFACE_ERR`) · 3(이름 없음).
+#
+# **이 함수가 존재하는 이유는 추적 억제다**(수정 라운드 3 · Codex r2 high). 해석된 JSON 은 운영 env 가
+# 준 값(DB 비밀값·운영자 자격)을 치환된 채 담고, 그 변수 할당은 xtrace 아래에서 값 전체를 찍는다.
+# `local -` 가 옵션을 함수 지역으로 만들어 **이 구간만** 비고 호출자의 추적은 그대로 남는다(둘째 env
+# 파일 해석에 쓴 그 수법 — `_prod_second_env_parsed_keys`). 명령 치환(`$(…)`)으로 감싸지 않는 이유는
+# 그것이 서브셸이라 `_PROD_SURFACE_ERR` 가 호출자에게 돌아오지 않기 때문이다.
+#
+# JSON 은 이 함수 밖으로 **나가지 않는다** — 돌려주는 것은 이름 하나다.
+_prod_resolved_project() {
+  local - cfg proj
+  set +x
+  _PROD_RESOLVED_PROJECT=""
+  cfg="$("$@" config --format json 2>/dev/null)" || return 1
+  _prod_config_surface_ok "$cfg" || return 2
+  proj="$(printf '%s' "$cfg" | jq -r .name)"
+  if [ -z "$proj" ] || [ "$proj" = null ]; then
+    return 3
+  fi
+  _PROD_RESOLVED_PROJECT="$proj"
+  return 0
+}
+
 # <state> <project override> <env file> <locked project> → release·compose·프로젝트 전제를 검증한다.
 # 성공 시 `_PROD_RELEASE_REL`·`_PROD_RELEASE_COMPOSE`·`_PROD_RELEASE_PROJECT` 를 채운다.
 _prod_release_context() {
   local state="$1" project_override="$2" envf="$3" locked_project="$4"
-  local current pending man cfg proj
+  local current pending man proj
   _PROD_RELEASE_ERR=""
 
   current="$(cat "$state/current" 2>/dev/null || true)"
@@ -482,19 +506,21 @@ _prod_release_context() {
   [ -z "$project_override" ] || _PROD_RELEASE_COMPOSE+=(-p "$project_override")
   export BIDVECTOR_RELEASE_TAG="$current"
 
-  cfg="$("${_PROD_RELEASE_COMPOSE[@]}" config --format json 2>/dev/null)" || {
-    _PROD_RELEASE_ERR="운영 compose 를 해석하지 못했다"
+  # **해석된 compose 는 이 함수 안으로 들어오지 않는다**(수정 라운드 3 · Codex r2 high). 그 JSON 에는
+  # 운영 env 파일이 준 값(DB 비밀값·운영자 자격)이 **치환된 채** 들어 있고, 변수 할당은 xtrace 아래에서
+  # 그 값 전체를 추적에 찍는다. 아래 함수가 `local -`+`set +x` 로 그 구간만 가리고 **프로젝트 이름만**
+  # 돌려준다(둘째 env 파일에 쓴 그 꼴 — 사본이 아니라 같은 수법이다).
+  # `if ! cmd` 로 쓰지 않는다 — 그 안의 `$?` 는 **부정의 결과**(0)라 사유가 전부 기본 가지로 떨어진다
+  # (이 라운드에 가드가 잡았다 — rc 는 3 인데 문면이 「해석하지 못했다」였다).
+  _prod_resolved_project "${_PROD_RELEASE_COMPOSE[@]}" || {
+    case "$?" in
+      2) _PROD_RELEASE_ERR="${_PROD_SURFACE_ERR} — 수집하지 않는다" ;;
+      3) _PROD_RELEASE_ERR="해석된 compose 프로젝트 이름을 읽지 못했다" ;;
+      *) _PROD_RELEASE_ERR="운영 compose 를 해석하지 못했다" ;;
+    esac
     return 1
   }
-  if ! _prod_config_surface_ok "$cfg"; then
-    _PROD_RELEASE_ERR="${_PROD_SURFACE_ERR} — 수집하지 않는다"
-    return 1
-  fi
-  proj="$(printf '%s' "$cfg" | jq -r .name)"
-  if [ -z "$proj" ] || [ "$proj" = null ]; then
-    _PROD_RELEASE_ERR="해석된 compose 프로젝트 이름을 읽지 못했다"
-    return 1
-  fi
+  proj="$_PROD_RESOLVED_PROJECT"
   if [ "$proj" != "$locked_project" ]; then
     _PROD_RELEASE_ERR="해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${proj} ≠ ${locked_project} — 잠금과 잔존·일회 컨테이너 이름이 다른 자리를 본다"
     return 1
