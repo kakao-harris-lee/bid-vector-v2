@@ -281,9 +281,12 @@ case 를 부르는 **일회 Kotlin 러너**가 진다. 셸에 SQL 이 0 줄인 �
 ## 비밀값·누출
 
 - cmd: 참조형 누출 패턴을 **이 slice 가 더한 줄에만** — `command grep -niE -f config/quality/leak-patterns.txt`
-  (입력은 `git diff 08b294bf7..HEAD` 의 `+` 줄 — 신설 8 개는 그 diff 에서 **전문이 `+` 줄로** 들어온다)
+  (입력은 `git diff 08b294bf7..HEAD -- . ':(exclude)reports/evidence'` 의 `+` 줄 — 신설 산출물은 그
+  diff 에서 **전문이 `+` 줄로** 들어온다. evidence 를 뺀 것은 그 자리를 **Gradle 게이트가 트리째**
+  읽기 때문이고(`:leakPatternGate` 의 스캔 루트가 `reports/evidence/` 다 — 마지막 HEAD 에서 초록),
+  빼지 않으면 이 수가 **자기를 적는 커밋마다 움직인다**)
 - exit: 1(일치 0 줄)
-- 핵심 결과: **일치 0**(입력 2805 줄). 새 자격은 0 이고 통로는 §13.2 의 `relay.env` 그대로다(발송기가 자격을 argv 에 두지 않는 축은 `prod-alert-check.sh` 의 `/proc` 전수 단언이 이미 든다)
+- 핵심 결과: **일치 0**(입력 2244 줄). 새 자격은 0 이고 통로는 §13.2 의 `relay.env` 그대로다(발송기가 자격을 argv 에 두지 않는 축은 `prod-alert-check.sh` 의 `/proc` 전수 단언이 이미 든다)
 
 - cmd: 같은 패턴을 **파일 전문**에 (양성 대조 — 패턴이 실제로 무언가를 잡는지)
 - exit: 0(일치 11 줄)
