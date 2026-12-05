@@ -9,21 +9,31 @@ post-state 를 담을 수 없다). 아래 표는 그 직전까지다.
 CI 워크플로 job 의 명령 그대로다(`.github/workflows/ci.yml`). `container` job 은 **CI 가 든다** —
 로컬에서 이미지를 만들지 않는다.
 
+아래는 **main 고정 SHA 를 합친 트리의 마지막 커밋**에서 돌린 판이다(앞 라운드의 수를 옮기지 않았다).
+
 | # | 명령 | 종료 코드 |
 |---|---|---|
-| ① | `./gradlew --no-daemon :adapters:cpdCheck --rerun :adapters:cpdCheckObserved --rerun check --continue` | **0** |
-| ② | `python3 tools/duplication-ratchet.py` | **0** (13 축 전부 한도와 **같다** — 올리지 않았다) |
-| ③ | `./gradlew --no-daemon qualityBaseline` | **0** |
-| ④ | `./tools/one-command-check.sh` | **0** — 이 명령이 Kotlin 전건을 **한 번 더** 돌리고 `ci.yml` `web` job 을 **W-1~W-13 전수**로 돌린다: vitest 파일 78 · test 2150 · 셸 스모크 39 · `:app:bootJar` · 여정 34(flaky·건너뜀·중단 0 · spec 4/4·11/11 등록부와 같다) |
+| ① | `./gradlew --no-daemon leakPatternGate contractGate` | **0** |
+| ② | `./gradlew --no-daemon --no-build-cache --continue check qualityBaseline` + **test task 열하나 각각 `--rerun`** + 다섯 모듈의 `cpdCheck`·`cpdCheckObserved` 각각 `--rerun` | **0** (`BUILD SUCCESSFUL in 43m 30s`) |
+| ③ | `python3 tools/duplication-ratchet.py` | **0** — 13 축 전부 한도와 **같다**(올리지 않았다). web 축은 0/0 이고 이 라운드가 더한 하네스 fixture 둘은 `.test.` 제외라 그 축 밖이다 |
+| ④ | `./tools/one-command-check.sh` | **0** — `ci.yml` 의 세 job 을 묶어 돌린다: Kotlin 전건(② 뒤라 입력 불변 선언) · `ml-engine` · `web` **W-1~W-13 전수** |
 
-**① 의 test task 는 UP-TO-DATE 였다.** 실제 실행은 앞 두 run 이다 — `:app:test`(필터 없음) 한 번과
-`:workflow:test --rerun :adapters:test --rerun` 한 번(**task 마다** `--rerun` — 한 번만 쓰면 뒤 task 가
-UP-TO-DATE 로 지나간다). ① 의 초록은 그 실행의 **입력이 그대로다**는 선언이고 실행 자체가 아니다.
-그 둘을 가르게 한 사건은 아래 「한 worktree 에 Gradle 하나」다.
+**② 는 실행이다 — 선언이 아니다.** raw 로그의 task 줄로 셌다: `:<모듈>:test` 열하나가 각각 **한 번**
+나오고 `UP-TO-DATE`·`FROM-CACHE`·`NO-SOURCE`·`SKIPPED` 접미사가 붙은 test task 는 **0** 이다. 측정
+전에 `*/build/test-results/test` 를 지워 낡은 XML 이 계수에 섞이지 않게 했다. 앞 라운드에서 ① 의
+초록이 「입력 불변의 선언」이었던 자리를 이 판은 **같은 run 안에서** 닫는다.
 
-test 계수(모듈별 XML 합, ④ 의 run 뒤): adapters 1554 · app 1238 · workflow 845 · build-logic 461 ·
-procurement 340 · decision 272 · shared-kernel 94 · strategy 84 · settlement 51 · bidding 33 ·
-qualification 31 = **5003**, 실패·오류 **0**
+test 계수(모듈별 XML 합, ② 의 run): adapters 1568 · app 1263 · workflow 859 · build-logic 461 ·
+procurement 343 · decision 272 · shared-kernel 94 · strategy 84 · settlement 51 · bidding 33 ·
+qualification 31 = **5059**, 실패·오류 **0**, 건너뜀 **4**. 건너뜀 넷은 **ML 실 서버 통합**이고
+(컨테이너 전제가 없으면 건너뛴다) 이 slice 밖이다 — 게이트 등재 test 의 건너뜀은 `check` 안의 실행
+게이트가 **0** 으로 잠근다.
+
+④ 의 web job 계수: vitest 파일 **79** · test **2196** 통과 · 게이트 test 전수 통과(건너뜀·todo·실패 0)
+· 셸 스모크 **39**(flaky·건너뜀·중단 0 · spec 4/4) · 여정 **34**(flaky·건너뜀·중단 0 · spec 11/11,
+둘 다 등록부와 같다) · 생성 타입 바이트 등식(W-5)·컴파일 경계 전제(W-4)·번들 경계 카나리(W-9) 통과.
+`:app:bootJar` 는 **UP-TO-DATE** 였다 — 그 jar 가 지어진 뒤 이 브랜치가 더한 커밋은 adapters test
+하나와 evidence 뿐이고 jar 의 입력(main 소스·리소스)은 그대로다.
 
 ## 한 worktree 에 Gradle 하나 — 「인프라 실패」를 test 실패로 읽지 않는다
 
@@ -133,8 +143,8 @@ E′·E″ 가 양방향으로 각각 하나씩만 붉는 것이 그 표지의 �
 ## 누출 어휘 스캔
 
 `grep -rniE -f config/quality/leak-patterns.txt -- reports/evidence/m17/17d/` → **0**(게이트 의미 = 대소문자 구분). 게이트 자신의 리포트는 `patterns=7 · baseline=279 · matches=302 · new=0 · stale=0` 이고 그 `matches` 목록에 이 slice 의 evidence 경로는 **한 줄도 없다**. 참조형에 `-i` 를 얹으면 한 줄이 뜨는데 그것은 산문 낱말의 대소문자 접힘이고 게이트가 보는 집합 밖이다 — 어휘를 축어로 적지 않으므로 그 낱말은 여기 적지 않는다.
-(`check` 안의 `leakPatternGate` 가 같은 어휘로 `reports/evidence/` 전체를 훑는다 — ① 의 종료
-코드가 그 판정을 포함한다.)
+(`check` 안의 `leakPatternGate` 가 같은 어휘로 `reports/evidence/` 전체를 훑는다 — acceptance ①
+과 ② 의 종료 코드가 그 판정을 포함한다.)
 
 ## clean-tree
 
