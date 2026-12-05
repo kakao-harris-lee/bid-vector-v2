@@ -3,8 +3,6 @@ package bidvector.app.http
 import bidvector.app.adminDataSource
 import bidvector.app.productionApplication
 import io.kotest.matchers.collections.shouldBeEmpty
-import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -152,28 +150,9 @@ class ProductionAssemblyAuthAuditTest {
     @Test
     fun `D-6A1-27 — production 조립에서 등록된 모든 endpoint가 자격증명 없이는 401이다 — 기계 전수`() {
         val handlerMapping = context.getBean(RequestMappingHandlerMapping::class.java)
-        val paths =
-            handlerMapping.handlerMethods.keys
-                .mapNotNull { it.pathPatternsCondition }
-                .flatMap { it.patterns }
-                // 경로 변수를 가진 매핑이 생겼다(`/{sessionId}`). 패턴 문자열을 그대로
-                // URL 로 쓰면 RestTemplate 이 그것을 **템플릿**으로 보고 확장에 실패한다 — 고정
-                // 값으로 치환해 구체 경로를 만든다(어느 세션도 가리키지 않는다: 인증 경계만 잰다).
-                .map { it.patternString.replace(PATH_VARIABLE_PATTERN, "auth-probe") }
-                .toSet()
-
-        // 술어가 공허하게 참인 회귀를 막는다 — 최소 우리 endpoint 하나는 있어야 한다.
-        paths.shouldNotBeEmpty()
-        // code-reviewer MEDIUM 시정(OperatorAuthenticationTest와 같은 관례) — D-6A1-21 ①을
-        // shouldNotBeEmpty()만으로 두지 않는다.
-        paths shouldContain "/error"
-
-        val statuses = paths.associateWith { restTemplate.getForEntity(url(it), String::class.java).statusCode.value() }
-
-        // M17/17M — 두 축으로 가른다(OperatorAuthenticationTest 와 같은 꼴, 사유는 그 KDoc).
-        // 「401 이 아니면 통과」로 넓히지 않는다: 예외는 공개 경로 하나의 정확 일치다.
-        statuses.filterValues { it == 200 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
-        statuses.filterValues { it != 401 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
+        assertUnauthenticatedCensus(registeredPathPatterns(handlerMapping)) {
+            restTemplate.getForEntity(url(it), String::class.java).statusCode.value()
+        }
     }
 
     /**

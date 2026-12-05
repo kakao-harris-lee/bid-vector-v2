@@ -16,6 +16,7 @@ in_scope:
   - app/src/test/kotlin/bidvector/app/http/BrowserSessionAuthenticationTest.kt # 허용 목록 셋 · 200 집합 축 분리
   - app/src/test/kotlin/bidvector/app/http/OperatorAuthenticationTest.kt      # 전건 정정 — 무인증 전수의 둘째 자리(같은 두 축)
   - app/src/test/kotlin/bidvector/app/http/ProductionAssemblyAuthAuditTest.kt # 전건 정정 — 셋째 자리(두 축 + 실제 조립 양성 단언)
+  - app/src/test/kotlin/bidvector/app/http/UnauthenticatedCensus.kt         # 신설 — 전수 두 축의 공유 꼴(중복 래칫)
   - app/src/test/kotlin/bidvector/app/http/MovableCollectionCoverage.kt       # 이중체에 실패 자리 하나(기본 null)
   - openapi/bidvector-operator-api.yaml   # 공개 operation 하나(`security: []`) + 공개 스키마 하나
   - web/src/api/generated/operator-api.ts # openapi 재생성 산출(손으로 쓰지 않는다 — `npm run api:types`)
@@ -231,3 +232,9 @@ rollback: reports/evidence/m17/17m/rollback.md
 (2b)「새 public 표면 전수」를 **열거로** 세고 도출하지 않은 탓이다. 더한 것은 **같은 두 축**이고
 새 표면이 아니다(열리는 경로 수는 그대로 하나). commands.md「변경한 게이트 술어」가 세 술어의 전·후를
 적는다 — **verifier 표적**이다.
+
+**갱신 2 (acceptance 중 · 2026-12-05).** `UnauthenticatedCensus.kt` **신설**을 더했다. 사유:
+갱신 1 이 두 자리에 같은 꼴을 **베껴** 둬서 중복 래칫이 붉었다(`app` 132 → 133 · 한도 상향은
+금지다). 꼴을 한 자리로 옮기고 두 자리는 호출만 한다 — 전수 자리 수는 그대로 **셋**이고(값은
+조립이 다른 데 있다) 같아진 것은 그 조립들에 대고 묻는 **주장**이다. 베껴 두면 다음 공개 경로가
+생기는 날 한 자리만 고쳐도 조용히 통과한다.

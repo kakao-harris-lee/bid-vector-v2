@@ -1,7 +1,5 @@
 package bidvector.app.http
 
-import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -42,32 +40,9 @@ class OperatorAuthenticationTest : HttpIntegrationTestBase() {
 
     @Test
     fun `등록된 모든 endpoint가 자격증명 없이는 401이다 — 기계 전수`() {
-        val paths =
-            handlerMapping.handlerMethods.keys
-                .mapNotNull { it.pathPatternsCondition }
-                .flatMap { it.patterns }
-                // 경로 변수를 가진 매핑이 생겼다(`/{sessionId}`). 패턴 문자열을 그대로
-                // URL 로 쓰면 RestTemplate 이 그것을 **템플릿**으로 보고 확장에 실패한다 — 고정
-                // 값으로 치환해 구체 경로를 만든다(어느 세션도 가리키지 않는다: 인증 경계만 잰다).
-                .map { it.patternString.replace(PATH_VARIABLE_PATTERN, "auth-probe") }
-                .toSet()
-
-        // 술어가 공허하게 참인 회귀를 막는다 — 최소 우리 endpoint 하나는 있어야 한다.
-        paths.shouldNotBeEmpty()
-        // code-reviewer MEDIUM 시정 — shouldNotBeEmpty()만으로는 D-6A1-21 ①(Boot 자동 구성
-        // /error가 이 기계 전수에 들어오는지)을 확인하지 못한다. Boot 버전이 바뀌어 /error가
-        // handlerMethods 밖으로 나가면(예: 별도 dispatcher로) 이 test가 조용히 그 사실을
-        // 놓치지 않도록 직접 단언한다.
-        paths shouldContain "/error"
-
-        val statuses = paths.associateWith { restTemplate.getForEntity(url(it), String::class.java).statusCode.value() }
-
-        // M17/17M — 무인증 200 이 **하나** 생겼다(공개 신선도 투영). 「401 이 아니면 통과」로
-        // 넓히지 않는다: 두 축으로 가른다. ① 200 집합이 그 경로 **하나와 같다**(새 무인증 200 이
-        // 생기면 붉는다 · 이 경로가 매핑에서 빠지면 왼쪽이 비어 붉는다) ② 그 밖은 **전부 401**
-        // 이다(403·500 같은 다른 값도 붉는다 — 느슨해진 자리가 통과로 읽히지 않는다).
-        statuses.filterValues { it == 200 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
-        statuses.filterValues { it != 401 }.keys shouldBe setOf(PublicRoutes.DATA_FRESHNESS)
+        assertUnauthenticatedCensus(registeredPathPatterns(handlerMapping)) {
+            restTemplate.getForEntity(url(it), String::class.java).statusCode.value()
+        }
     }
 
     /**
