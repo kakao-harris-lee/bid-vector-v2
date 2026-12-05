@@ -9,31 +9,53 @@ post-state 를 담을 수 없다). 아래 표는 그 직전까지다.
 CI 워크플로 job 의 명령 그대로다(`.github/workflows/ci.yml`). `container` job 은 **CI 가 든다** —
 로컬에서 이미지를 만들지 않는다.
 
-아래는 **main 고정 SHA 를 합친 트리의 마지막 커밋**에서 돌린 판이다(앞 라운드의 수를 옮기지 않았다).
+아래는 **r3 결정분을 담은 마지막 산출물 커밋**에서 돌린 판이다(앞 라운드의 수를 옮기지 않았다).
+이 판은 **`clean` 에서 시작한다** — 그 사유는 아래 「끊긴 빌드가 남긴 것」 절이다.
 
 | # | 명령 | 종료 코드 |
 |---|---|---|
+| ⓞ | `./gradlew --no-daemon clean` | **0** |
 | ① | `./gradlew --no-daemon leakPatternGate contractGate` | **0** |
-| ② | `./gradlew --no-daemon --no-build-cache --continue check qualityBaseline` + **test task 열하나 각각 `--rerun`** + 다섯 모듈의 `cpdCheck`·`cpdCheckObserved` 각각 `--rerun` | **0** (`BUILD SUCCESSFUL in 43m 30s`) |
-| ③ | `python3 tools/duplication-ratchet.py` | **0** — 13 축 전부 한도와 **같다**(올리지 않았다). web 축은 0/0 이고 이 라운드가 더한 하네스 fixture 둘은 `.test.` 제외라 그 축 밖이다 |
-| ④ | `./tools/one-command-check.sh` | **0** — `ci.yml` 의 세 job 을 묶어 돌린다: Kotlin 전건(② 뒤라 입력 불변 선언) · `ml-engine` · `web` **W-1~W-13 전수** |
+| ② | `./gradlew --no-daemon --no-build-cache --continue check qualityBaseline` | **0** (`BUILD SUCCESSFUL in 46m 56s`) |
+| ③ | `./gradlew --no-daemon --no-build-cache -p build-logic test --rerun` | **0** (포함 빌드라 별도 호출이다) |
+| ④ | `python3 tools/duplication-ratchet.py` | **0** — 13 축 전부 한도와 **같다**(올리지 않았다). 이 라운드가 쪼갠 저장소 test 둘도 그 축을 올리지 않았다 — 공유 본문을 **복사하지 않고** 지원 파일로 뺐다 |
+| ⑤ | `./tools/one-command-check.sh` | **0** — `ci.yml` 의 세 job 을 묶어 돌린다: Kotlin 전건(② 뒤라 입력 불변 선언) · `ml-engine` · `web` **W-1~W-13 전수** |
 
-**② 는 실행이다 — 선언이 아니다.** raw 로그의 task 줄로 셌다: `:<모듈>:test` 열하나가 각각 **한 번**
-나오고 `UP-TO-DATE`·`FROM-CACHE`·`NO-SOURCE`·`SKIPPED` 접미사가 붙은 test task 는 **0** 이다. 측정
-전에 `*/build/test-results/test` 를 지워 낡은 XML 이 계수에 섞이지 않게 했다. 앞 라운드에서 ① 의
-초록이 「입력 불변의 선언」이었던 자리를 이 판은 **같은 run 안에서** 닫는다.
+**② 는 실행이다 — 선언이 아니다.** 앞 라운드는 test task 마다 `--rerun` 을 붙여 그것을 보였는데, 이
+판은 **`clean` 이 그 자리를 진다**: 지운 뒤에는 어떤 test task 도 UP-TO-DATE 가 될 수 없다. raw
+로그의 task 줄로 셌다 — ② 구간에서 `:<모듈>:test` **열하나**가 각각 한 번 나오고 `UP-TO-DATE`·
+`FROM-CACHE`·`NO-SOURCE`·`SKIPPED` 접미사가 붙은 test task 는 **0** 이다(접미사가 붙은 열은 전부
+⑤ 안의 둘째 `check` 구간이고, 그것이 「입력 불변」의 자리다).
 
-test 계수(모듈별 XML 합, ② 의 run): adapters 1568 · app 1263 · workflow 859 · build-logic 461 ·
+test 계수(모듈별 XML 합, ② 의 run): adapters 1573 · app 1271 · workflow 859 · build-logic 461 ·
 procurement 343 · decision 272 · shared-kernel 94 · strategy 84 · settlement 51 · bidding 33 ·
-qualification 31 = **5059**, 실패·오류 **0**, 건너뜀 **4**. 건너뜀 넷은 **ML 실 서버 통합**이고
+qualification 31 = **5072**, 실패·오류 **0**, 건너뜀 **4**. 건너뜀 넷은 **ML 실 서버 통합**이고
 (컨테이너 전제가 없으면 건너뛴다) 이 slice 밖이다 — 게이트 등재 test 의 건너뜀은 `check` 안의 실행
 게이트가 **0** 으로 잠근다.
 
-④ 의 web job 계수: vitest 파일 **79** · test **2196** 통과 · 게이트 test 전수 통과(건너뜀·todo·실패 0)
+⑤ 의 web job 계수: vitest 파일 **79** · test **2209** 통과 · 게이트 test 전수 통과(건너뜀·todo·실패 0)
 · 셸 스모크 **39**(flaky·건너뜀·중단 0 · spec 4/4) · 여정 **34**(flaky·건너뜀·중단 0 · spec 11/11,
-둘 다 등록부와 같다) · 생성 타입 바이트 등식(W-5)·컴파일 경계 전제(W-4)·번들 경계 카나리(W-9) 통과.
-`:app:bootJar` 는 **UP-TO-DATE** 였다 — 그 jar 가 지어진 뒤 이 브랜치가 더한 커밋은 adapters test
-하나와 evidence 뿐이고 jar 의 입력(main 소스·리소스)은 그대로다.
+둘 다 등록부와 같다) · 생성 타입 바이트 등식(W-5, 232,224 B)·컴파일 경계 전제(W-4)·번들 경계
+카나리(W-9) 통과.
+
+## 끊긴 빌드가 남긴 것 — 실패 238 을 산출물 결함으로 읽지 않는다
+
+이 라운드는 전건을 **두 번 끊었다**(첫 판은 lint 다섯이 붉어서, 둘째 판은 게이트 하나가 붉어서 —
+80 분을 버리는 대신 끊었다). 그 뒤 세 번째 판의 `:app:test` 가 **1271 중 238** 을 실패로 냈는데,
+서명이 전부 **workflow 의 중첩 class 를 못 찾는다**(`…$Companion` 류)와 그로 인한 500 이었다.
+
+| 센 것 | 결과 |
+|---|---|
+| jar 온전성 | `unzip -t` **exit 0** · 못 찾는다던 항목 전부 **존재** |
+| 그 빌드에서 workflow 의 compile·jar | **UP-TO-DATE**(그 run 이 덮어쓰지 않았다) |
+| earlyoom·dmesg 의 kill 기록 | **없다** |
+| `:app:test` **홀로** 재실행 | test 실패 줄 **0**(42m 57s 완주) — 끝의 결과 파일 정리에서만 `NoSuchFileException: …/binary/in-progress-results-generic.bin` |
+| `clean` 뒤 전건(위 ②) | **0** · 5072 통과 |
+
+처분: **끊은 빌드가 남긴 상태를 신뢰하지 않고 `clean` 에서 다시 쟀다.** `--rerun` 을 떼어낸 것도
+같은 판단이다(그 조합이 결과 바이너리 깨짐의 후보이고, clean 이 같은 보증을 더 싸게 준다). 이
+slice 가 같은 부류를 세 번째 만났다 — 아래 절의 「한 worktree 에 Gradle 하나」와 같은 자리이고,
+교훈은 **중간에 끊은 빌드의 산출물은 측정의 바닥이 아니다**로 넓혀진다.
 
 ## 한 worktree 에 Gradle 하나 — 「인프라 실패」를 test 실패로 읽지 않는다
 
