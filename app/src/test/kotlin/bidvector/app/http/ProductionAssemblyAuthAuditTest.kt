@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.app.adminDataSource
 import bidvector.app.productionApplication
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
@@ -71,7 +72,13 @@ class ProductionAssemblyAuthAuditTest {
             context =
                 fixture.boot(
                     builder = productionApplication(),
-                    additionalProperties = mapOf("management.server.port" to "0"),
+                    additionalProperties =
+                        mapOf(
+                            "management.server.port" to "0",
+                            // 이 class 의 전수·양성 단언은 **켜진** 표면을 잰다. 꺼진 쪽은 아래
+                            // 「속성이 없으면 401」 test 가 **같은 출하 조립을 하나 더 띄워** 잰다.
+                            "bidvector.public-freshness.enabled" to "true",
+                        ),
                 )
             port = fixture.port
         }
@@ -150,7 +157,10 @@ class ProductionAssemblyAuthAuditTest {
     @Test
     fun `D-6A1-27 — production 조립에서 등록된 모든 endpoint가 자격증명 없이는 401이다 — 기계 전수`() {
         val handlerMapping = context.getBean(RequestMappingHandlerMapping::class.java)
-        assertUnauthenticatedCensus(registeredPathPatterns(handlerMapping)) {
+        assertUnauthenticatedCensus(
+            registeredPathPatterns(handlerMapping),
+            openPaths = setOf(PublicRoutes.DATA_FRESHNESS),
+        ) {
             restTemplate.getForEntity(url(it), String::class.java).statusCode.value()
         }
     }
@@ -170,6 +180,74 @@ class ProductionAssemblyAuthAuditTest {
         response.statusCode.value() shouldBe 200
         response.body!!.shouldContainText("\"branches\"")
         auditRowCountByStatus(200) shouldBe 1
+    }
+
+    /**
+     * **Codex r1 ⑩ — 공개 경로가 여는 것은 `GET` 하나다.**
+     *
+     * 왜 이 자리인가: 이 경로의 변형 표기 probe 는 test 전용 조립에만 있었고, production 전수는
+     * `GET` 만 보낸다. 그리고 브라우저 전수의 모집단은 **명시적으로 등록된 메서드**라, Spring 이
+     * `GET` 매핑에 **암묵적으로** 붙이는 `HEAD`·`OPTIONS` 가 어느 전수에도 들지 않았다. 지금의
+     * 문자열 정확 일치는 그 둘을 거부하지만, 그 비교를 느슨하게 만드는 회귀는 **아무 데도 걸리지
+     * 않았다**.
+     *
+     * 원문 표기를 보존해야 하므로 소켓으로 쓴다([rawRequest]) — `URI`·`RestTemplate` 을 끼우면
+     * 퍼센트 이스케이프와 `;`·`/./` 가 정규화되어 **서버가 받는 바이트가 달라진다**.
+     */
+    @Test
+    fun `M17-17M — 공개 경로의 다른 메서드와 변형 표기는 production 조립에서 무인증 401 이다`() {
+        val probes =
+            listOf(
+                "HEAD" to PublicRoutes.DATA_FRESHNESS,
+                "OPTIONS" to PublicRoutes.DATA_FRESHNESS,
+                "POST" to PublicRoutes.DATA_FRESHNESS,
+                "PUT" to PublicRoutes.DATA_FRESHNESS,
+                "DELETE" to PublicRoutes.DATA_FRESHNESS,
+                "PATCH" to PublicRoutes.DATA_FRESHNESS,
+                // 퍼센트 인코딩 — `%64` 는 `d` 다. 컨테이너는 **디코딩한 경로로 매핑**하므로 이
+                // 요청은 핸들러까지 갈 수 있는 꼴이고, 허용 목록은 **원문**을 보므로 401 이다.
+                "GET" to "/api/public/%64ata-freshness",
+                "GET" to "${PublicRoutes.DATA_FRESHNESS}/",
+                "GET" to "${PublicRoutes.DATA_FRESHNESS};a=b",
+                "GET" to "/api/public/DATA-FRESHNESS",
+            )
+
+        val statuses = probes.associateWith { (method, target) -> rawRequest(port, method, target, null).status }
+
+        statuses.keys.shouldNotBeEmpty()
+        statuses.filterValues { it == 200 }.keys shouldBe emptySet()
+        statuses.values.toSet() shouldBe setOf(401)
+    }
+
+    /**
+     * **Codex r1 ① — 속성이 없는 출하 조립은 공개 투영도 닫는다.**
+     *
+     * 왜 이 자리에 또 띄우는가: 꺼짐을 재는 전수 둘(`OperatorAuthenticationTest`·
+     * `BrowserSessionAuthenticationTest`)은 **test 전용 조립**이고 그 조립은 필터 등록을 자기
+     * `@Bean` 으로 따로 든다. 그래서 그 둘이 초록인 채로 **출하 조립만** 속성을 무시하고 늘 열어
+     * 둘 수 있다(리터럴 `true` 를 넘기는 회귀). 그 축은 출하 조립을 **그 속성 없이** 띄워야만
+     * 보인다.
+     *
+     * 전수 두 축을 그대로 쓴다 — 무인증 200 집합이 **비어 있고**, 그 밖 전부 401 이다. 공개
+     * 경로가 그 안에 **매핑된 채로** 401 이라는 것도 같은 전수가 든다(모집단이 그 조립의
+     * 핸들러 매핑이므로, 404 로 사라졌다면 모집단에서 빠져 이 단언이 공허해지지 않는다).
+     */
+    @Test
+    fun `M17-17M — 속성이 없는 production 조립에서는 공개 투영도 무인증 401 이다`() {
+        fixture.bootIsolated(mapOf("management.server.port" to "0")).use { closed ->
+            val closedPort = fixture.portOf(closed)
+            val handlerMapping = closed.getBean(RequestMappingHandlerMapping::class.java)
+
+            assertUnauthenticatedCensus(
+                registeredPathPatterns(handlerMapping),
+                openPaths = emptySet(),
+            ) { path ->
+                restTemplate
+                    .getForEntity("http://localhost:$closedPort$path", String::class.java)
+                    .statusCode
+                    .value()
+            }
+        }
     }
 
     @Test

@@ -31,6 +31,10 @@ internal fun registeredPathPatterns(handlerMapping: RequestMappingHandlerMapping
  * 무인증 전수를 **두 축**으로 판정한다. probe 는 경로 하나를 **자격증명 없이** GET 해 상태 코드를
  * 내는 것이고, 조립마다 다르므로 호출자가 준다.
  *
+ * **[openPaths] 에 기본값을 두지 않는다**(Codex r1 ①) — 공개 투영이 열렸는지는 **조립의 속성**이
+ * 정하므로(`bidvector.public-freshness.enabled`), 자리마다 「이 조립에서 열린 것은 무엇인가」를
+ * 말해야 한다. 기본값을 두면 속성이 꺼진 조립에서 그 기본값이 조용히 거짓이 된다.
+ *
  * **「401 이 아니면 통과」로 넓히지 않는다.** ① 무인증 200 집합이 [openPaths] 와 **같다**(새
  * 무인증 200 이 생기면 붉고, 열린 경로가 매핑에서 빠지면 왼쪽이 비어 **역방향으로도** 붉는다)
  * ② 401 아닌 집합이 같은 집합과 같다(403·500 처럼 느슨해진 값도 붉는다).
@@ -41,7 +45,7 @@ internal fun registeredPathPatterns(handlerMapping: RequestMappingHandlerMapping
  */
 internal fun assertUnauthenticatedCensus(
     paths: Set<String>,
-    openPaths: Set<String> = setOf(PublicRoutes.DATA_FRESHNESS),
+    openPaths: Set<String>,
     probe: (String) -> Int,
 ) {
     paths.shouldNotBeEmpty()

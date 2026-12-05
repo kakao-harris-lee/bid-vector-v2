@@ -1791,24 +1791,67 @@ host 밖 사본도 생기지 않는다. 대신 host 가 **인증 없이 읽히�
 
 | 자리 | 무엇 | 비고 |
 |---|---|---|
-| app | `GET /api/public/data-freshness` — **인증 없이 200 을 내는 유일한 경로** | 싣는 것은 갈래 이름과 판정 둘. 질의 인자 0 · 쓰기 0(도메인 쓰기 0 — **감사 행은 요청마다 하나 남는다**) |
+| app | `GET /api/public/data-freshness` — **인증 없이 200 을 내는 유일한 경로** | 싣는 것은 갈래 이름과 판정 둘. 질의 인자 0 · 쓰기 0(도메인 쓰기 0 — **감사 행은 요청마다 하나 남는다**). **기본은 꺼짐**(401) — 여는 것은 운영 compose 의 리터럴 하나이고 아래 ② 가 그 걸음이다 |
 | host nginx | 그 경로에만 걸린 `limit_req`(주소별 · 분당 12 + 버스트 4 · `limit_req_status 429`) | app 앞에서 끊는다 — 끊긴 요청은 조회도 감사 행도 만들지 않는다 |
 | GitHub | `.github/workflows/pulse.yml` — 6 시간마다(`7 */6 * * *`) · `workflow_dispatch` 로 손 실행 | `contents: read` 뿐 · `if:`·`continue-on-error:` 0 |
 | 저장소 | `tools/pulse-check.sh` 가 판정 술어를 진다 | 술어가 YAML 안에 있으면 어긋났을 때 아는 길이 없다 |
 
-#### 운영자가 하는 일 — 한 번
+#### 운영자가 하는 일 — **순서가 있다**
 
-저장소 변수 하나를 설정한다(**비밀값이 아니다** — 공개 주소다. 그래서 secret 이 아니라 variable 이다).
+이 절의 걸음들은 **순서를 바꿀 수 없다.** 공개 표면이 열리기 전에 그 앞의 유량 제한이 서 있어야
+한다 — 기존 host 에서 `tools/prod-deploy.sh` 는 **host nginx 설정을 바꾸지 않으므로**(그 자리는
+`sudo` 가 필요한 운영자 걸음이다), 조각이 아직 없는 host 에 앱만 반입하면 그 경로가 상한 없는
+`location /` 로 전달된다.
+
+그 창은 **구조로 닫혀 있다**: 앱의 공개 표면은 **기본이 꺼짐**이고(`bidvector.public-freshness.enabled`),
+운영 compose 는 그 값을 `"false"` 리터럴로 둔다. 그래서 ① 을 잊은 반입에서도 그 경로는 **401** 이다 —
+아래 ② 가 별도의 PR·release 인 것이 이 순서의 강제 수단이다.
+
+**① host nginx 조각을 먼저 적용한다**(새 host 는 §4.1, 기존 host 는 조각 교체).
+
+```bash
+# 조각을 새 판으로 갈아낸 뒤
+sudo nginx -t && sudo systemctl reload nginx
+
+# **활성 설정**에 존과 location 이 실제로 있는지 덤프에서 센다(파일이 아니라 nginx 가 읽은 것)
+sudo nginx -T | grep -c 'zone=bidvector_v2_public_freshness'   # 2 — 존 선언 하나 + location 의 limit_req 하나
+sudo nginx -T | grep -n 'location = /api/public/data-freshness'
+```
+
+`nginx -t` 가 실패하면 reload 하지 않는다(§4.1 과 같은 규율). 덤프의 수가 2 가 아니면 조각이 활성
+설정에 들어오지 않은 것이다 — 링크 자리와 `include` 를 본다. **이 확인 없이 ② 로 가지 않는다.**
+
+**② 공개 표면을 켜는 PR + 새 release + 반입.** `docker/compose.prod.yaml` 의
+`BIDVECTOR_PUBLICFRESHNESS_ENABLED` 를 `"true"` 로 바꾸고, `tools/prod-env.sh` 의 같은 단언도 함께
+옮긴다(그 게이트가 이 결정을 보는 자리다 — 지우지 않는다). 그 뒤 §6 의 반입 절차.
+
+운영 env 파일은 **건드리지 않는다**: 이 켜기는 env 키가 아니라 운영 compose 의 리터럴이다(사유는
+그 파일의 주석 — 키가 늘면 운영자의 env 편집이 반입의 선행 걸음이 되고, 그 키를 모르는 이전
+release 로의 되돌림이 preflight 에서 막힌다).
+
+**③ 반입 뒤 그 경로가 실제로 200 인지 본다**(host 안에서 한 번).
+
+```bash
+curl -sS -o /dev/null -w '%{http_code}\n' https://<도메인>/api/public/data-freshness   # 200
+```
+
+`401` 이면 ② 가 반영되지 않은 것이다(옛 release 가 돌고 있거나 리터럴이 그대로다). `429` 는 상한이
+서 있다는 뜻이고 잠시 뒤 다시 보면 된다.
+
+**④ 저장소 변수 하나를 설정한다**(**비밀값이 아니다** — 공개 주소다. 그래서 secret 이 아니라
+variable 이다).
 
 - GitHub → 저장소 → Settings → Secrets and variables → Actions → **Variables** → New repository variable
 - 이름: `BIDVECTOR_PUBLIC_ORIGIN`
 - 값: 운영 서비스의 **origin**(`https://<도메인>`). 경로를 붙이지 않는다 — 스크립트가 경로를 안다.
 
 값이 없으면 워크플로는 **실패한다**(건너뛰지 않는다). 조용한 건너뜀은 감시의 부재이고 그 상태는
-초록으로 보인다.
+초록으로 보인다. 이 걸음을 ② 보다 **먼저** 하면 그 사이의 예약 run 이 `4`(도달 불가 — 401 은 200 이
+아니다)로 운다. 틀린 경보가 아니라 **아직 열지 않았다는 사실**이지만, 울음을 보고 싶지 않으면
+순서를 지킨다.
 
-설정한 뒤 **손으로 한 번 돌려** 초록을 본다: Actions → `pulse` → Run workflow. 그 run 이 초록이면
-감시가 선 것이다.
+**⑤ 손으로 한 번 돌려** 초록을 본다: Actions → `pulse` → Run workflow. 그 run 이 초록이면 감시가
+선 것이다.
 
 #### 경보를 받으면 — 종료 코드가 처방이다
 

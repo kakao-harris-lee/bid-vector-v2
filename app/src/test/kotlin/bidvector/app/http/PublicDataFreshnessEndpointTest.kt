@@ -41,6 +41,8 @@ import java.time.LocalDate
         PROP_THROW_EXCEPTION_IF_NO_HANDLER_FOUND,
         PROP_NO_STATIC_RESOURCE_MAPPINGS,
         PROP_NO_MANAGEMENT_SERVER,
+        // 이 class 가 재는 것은 **켜진** 표면이다 — 끄면 전부 401 이고, 그 상태는 전수 두 자리가 든다.
+        PROP_PUBLIC_FRESHNESS_ENABLED,
     ],
 )
 class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {

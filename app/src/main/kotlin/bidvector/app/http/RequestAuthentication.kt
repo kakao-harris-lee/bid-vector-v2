@@ -53,7 +53,17 @@ interface RequestAuthenticator {
  */
 class RequestAuthenticationFilter(
     private val authenticators: List<RequestAuthenticator>,
+    publicFreshnessEnabled: Boolean = false,
 ) : Filter {
+    /**
+     * 이 등록이 실제로 여는 집합 — 생성 시점에 **한 번** 정해지고 요청마다 다시 계산되지 않는다.
+     * 기본값이 **닫힘**인 이유가 Codex r1 ① 이다: 기존 운영 host 에서 `prod-deploy.sh` 는 nginx
+     * 조각을 바꾸지 않으므로, 앱만 먼저 반입되면 공개 GET 이 **상한 없는 `location /`** 로 열린다.
+     * 속성을 꺼짐으로 두면 그 순간 그 경로는 401 이고, 여는 걸음은 nginx 적용 **뒤에** 따로 온다
+     * (runbook §9.7). 순서를 문서가 아니라 **조립**이 강제한다.
+     */
+    private val openRoutes: Set<String> = openRoutes(publicFreshnessEnabled)
+
     init {
         require(authenticators.isNotEmpty()) {
             "인증 경로가 하나도 없는 등록은 모든 요청을 거부한다 — 조립 오류다"
@@ -70,7 +80,7 @@ class RequestAuthenticationFilter(
         // 계정 속성은 **이 판정만** 적는다 — 앞서 놓인 값이 있으면 판정 전에 지운다(fail-closed).
         httpRequest.removeAttribute(AUTHENTICATED_ACCOUNT_ATTRIBUTE)
 
-        if (OPEN_ROUTES.contains(routeOf(httpRequest))) {
+        if (openRoutes.contains(routeOf(httpRequest))) {
             // 로그인 자체는 아직 주체가 없다 — audit 행은 남고 라벨은 실패와 같은 값이다
             // (주체가 아니라 「신원 없음」을 뜻한다. 그 요청의 결과는 상태 코드가 가른다).
             httpRequest.setAttribute(AUDIT_SUBJECT_ATTRIBUTE, UNAUTHENTICATED_SUBJECT)
@@ -126,13 +136,31 @@ class RequestAuthenticationFilter(
      */
     internal val configuredAuthenticators: List<RequestAuthenticator> get() = authenticators
 
+    /**
+     * **조립 실측용 창** — 이 등록이 실제로 여는 집합이다. [configuredAuthenticators] 와 같은
+     * 사유로 둔다: 열리는 범위를 구성으로 받는 자리는 「다른 값을 꽂을 수 있다」는 뜻이므로,
+     * 출하 조립에 **실제로** 무엇이 열렸는지를 test 가 등식으로 재야 한다. production 의 어느
+     * 코드도 이 값을 읽지 않는다.
+     */
+    internal val configuredOpenRoutes: Set<String> get() = openRoutes
+
     companion object {
         /** audit 주체 라벨 — 신원이 없는 요청(실패·로그인 시도) 전부가 이 값이다. */
         const val UNAUTHENTICATED_SUBJECT = "unauthenticated"
 
+        /** 속성과 무관하게 늘 열린 둘 — 열려도 본문 검증에 걸려 통과하지 않는다. */
+        val ALWAYS_OPEN_ROUTES: Set<String> = setOf("POST /api/session", "POST $ACCOUNTS_PATH")
+
+        /** 속성이 켜질 때만 더해지는 셋째 — 이 저장소의 **유일한 무인증 200** 이다. */
+        val PUBLIC_FRESHNESS_ROUTE: String = "GET ${PublicRoutes.DATA_FRESHNESS}"
+
         /**
-         * **무인증으로 열리는 자리 전부.** 이 집합이 그 셋뿐이라는 것과, 그 밖 모든 등록 매핑이
-         * 401 이라는 것을 test 가 각각 잠근다.
+         * **무인증으로 열리는 자리 전부** — 열거는 이 함수가 유도하고, 집합 등식 test 가 두 상태를
+         * 각각 잠근다(그 밖 모든 등록 매핑이 401 이라는 것은 전수 probe 가 든다).
+         *
+         * 집합을 생성자로 받지 않는 이유: 받으면 「무엇이 열리는가」가 조립마다 달라질 수 있는
+         * **새 값 획득 축**이 된다. **Boolean 하나**만 받으면 켜고 끄는 자유뿐이고 열거는 여기
+         * 하나로 남는다.
          *
          * M7/7D 의 계약은 「로그인 endpoint 만」이었다. **M15/15B 가 둘째 자리를 열었다** —
          * 열린 가입(`POST /api/accounts`, 운영자 지시 2026-11-21 「초대 코드 + 운영자 승인 없이
@@ -144,10 +172,11 @@ class RequestAuthenticationFilter(
          * 전수 probe 가 「무인증 200」과 「그 밖의 비-401」을 **따로** 센다(계약 D-12): 한 집합만
          * 늘리면 뒤에 누가 쓰기 경로를 무인증 200 으로 열어도 같은 집합 안이라 조용하다.
          * 그 경로가 여는 것은 **읽기 하나**이고 질의 인자도 쓰기도 없다
-         * ([PublicDataFreshnessController] · 공개 칸은 갈래 이름과 판정 둘).
+         * ([PublicDataFreshnessController] · 공개 칸은 갈래 이름과 판정 둘). 그리고 그 셋째는
+         * **기본으로 닫혀 있다** — 여는 사유와 순서는 생성자 쪽 [openRoutes] 주석에 있다.
          */
-        val OPEN_ROUTES: Set<String> =
-            setOf("POST /api/session", "POST $ACCOUNTS_PATH", "GET ${PublicRoutes.DATA_FRESHNESS}")
+        fun openRoutes(publicFreshnessEnabled: Boolean): Set<String> =
+            if (publicFreshnessEnabled) ALWAYS_OPEN_ROUTES + PUBLIC_FRESHNESS_ROUTE else ALWAYS_OPEN_ROUTES
 
         fun routeOf(request: HttpServletRequest): String = "${request.method} ${request.requestURI}"
     }

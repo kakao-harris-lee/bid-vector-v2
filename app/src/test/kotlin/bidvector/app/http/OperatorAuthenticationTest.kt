@@ -40,7 +40,9 @@ class OperatorAuthenticationTest : HttpIntegrationTestBase() {
 
     @Test
     fun `등록된 모든 endpoint가 자격증명 없이는 401이다 — 기계 전수`() {
-        assertUnauthenticatedCensus(registeredPathPatterns(handlerMapping)) {
+        // 이 조립은 `bidvector.public-freshness.enabled` 를 주지 않는다 — **기본값이 꺼짐**이라
+        // 공개 투영도 401 이다(Codex r1 ①). 그래서 무인증 200 집합이 **비어 있다**.
+        assertUnauthenticatedCensus(registeredPathPatterns(handlerMapping), openPaths = emptySet()) {
             restTemplate.getForEntity(url(it), String::class.java).statusCode.value()
         }
     }
