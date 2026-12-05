@@ -4061,6 +4061,9 @@ _expect_text '비를 \*\*읽는다\*\*' "요건수집 — 그 비를 읽으라�
 _expect_text 'unrepresentable·mismatched 도 같은 줄에서' "요건수집 — 영구 실패 둘을 가리키는 걸음도 문면에 있다"
 _expect_text "${RQ_COUNT_ANCHOR}.*mismatched=0" "요건수집 — 다른 공고의 응답 수도 같은 줄에서 보인다"
 _expect_text "${RQ_COUNT_ANCHOR}.*halted=NONE" "요건수집 — 멈춤 사유가 같은 줄에서 보인다(없으면 NONE)"
+# **거절 사유를 가르는 걸음**(Codex r2 high) — 셋이 같은 토큰이면 운영자가 「기다린다」와 「자격을
+# 고친다」를 가를 수 없다. 문면이 그 토큰 표를 가리키는지 잰다.
+_expect_text '_ACCESS_BLOCKED·_NOT_RETRYABLE 은 활용 신청의 자격을 고친다' "요건수집 — 기다려도 풀리지 않는 거절을 문면이 가른다"
 # **음성 대조** — 마침 줄이 없으면 「계수를 냈다」가 서지 않고, 그 사실을 말한다.
 _rq_reset
 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}requirement-collection start callsPerRun=300" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"

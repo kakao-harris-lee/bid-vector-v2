@@ -169,6 +169,10 @@ _report_counts() {
     # 둘은 그 자리에서 갈래를 세웠다). **한 run 에서 그 수가 문턱 이상이면** 러너가 1 로 나 경보가
     # 운다(순회는 끝까지 걷는다 — 뒤 후보가 굶지 않는다).
     echo "requirement-collection: unrepresentable·mismatched 도 같은 줄에서 읽는다(runbook §19.6) — unrepresentable 은 0 이 아니면 보고하고, mismatched 는 그 공고를 §19.2 로 확인한다"
+    # **멈춤 토큰이 사유를 싣는다**(Codex r2 high) — `SOURCE_REJECTED_QUOTA_EXHAUSTED` 는 기다리면
+    # 풀리고, `_ACCESS_BLOCKED`·`_NOT_RETRYABLE` 은 포털의 활용 신청·키·IP 를 고쳐야 풀린다. 뒤 둘은
+    # 기다리는 동안 매일 같은 자리에서 끝난다.
+    echo "requirement-collection: halted= 뒤의 사유를 읽는다(runbook §19.6 의 토큰 표) — _QUOTA_EXHAUSTED 는 기다리고, _ACCESS_BLOCKED·_NOT_RETRYABLE 은 활용 신청의 자격을 고친다(기다려도 풀리지 않는다)"
   else
     echo "requirement-collection: 마침 줄을 찾지 못했다 — 러너가 기동 전에 죽었거나 줄의 꼴이 바뀌었다(runbook §19.6)" >&2
   fi

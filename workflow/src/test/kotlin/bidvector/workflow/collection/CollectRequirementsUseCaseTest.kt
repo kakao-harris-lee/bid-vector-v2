@@ -187,6 +187,15 @@ class CollectRequirementsUseCaseTest {
                     1,
                 ),
                 Triple(TruncationCause.BudgetExhausted(limit), RequirementCollectionHalt.Budget(limit), 1),
+                // **이 갈래 전용 사전 분류**(수정 라운드 3 · Codex r2 high): 비재시도 거절은 공유
+                // 표에서 「계속」인데 여기서는 원천 수준이다 — 후보마다 **같은 오퍼레이션·같은 키**를
+                // 부르므로 그 거절은 그 공고의 사실이 아니다(활용 미승인 20 · 미등록 키 30 · 만료
+                // 키 31 · 미등록 IP 32 · 오퍼레이션 부재 12 가 그 코드들이다).
+                Triple(
+                    TruncationCause.NotRetryable,
+                    RequirementCollectionHalt.SourceRejected(TruncationCause.NotRetryable),
+                    1,
+                ),
                 Triple(TruncationCause.TransportFailure, null, 2),
             )
 

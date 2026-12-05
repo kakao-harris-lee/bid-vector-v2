@@ -1,6 +1,7 @@
 package bidvector.app.collection
 
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.procurement.truncationCodeOf
 import bidvector.workflow.collection.CollectRequirementsUseCase
 import bidvector.workflow.collection.RequirementCollectionHalt
 import bidvector.workflow.collection.RequirementCollectionReport
@@ -80,8 +81,13 @@ internal fun requirementFinishLine(
 private fun haltToken(halt: RequirementCollectionHalt?): String =
     when (halt) {
         null -> "NONE"
+
         is RequirementCollectionHalt.Budget -> "BUDGET"
-        is RequirementCollectionHalt.SourceRejected -> "SOURCE_REJECTED"
+
+        // **거절 사유마다 다른 값**(수정 라운드 3 · Codex r2 high) — 쿼터 소진과 자격 차단이 같은
+        // 값이면 운영자가 「기다린다」와 「활용 신청의 자격을 고친다」를 가를 수 없다. 사유 어휘는
+        // 원장의 그 어휘를 **그대로** 쓴다(사본을 만들면 둘이 갈린다 · 소진 `when` 이 그쪽에 있다).
+        is RequirementCollectionHalt.SourceRejected -> "SOURCE_REJECTED_${truncationCodeOf(halt.cause)}"
     }
 
 /**

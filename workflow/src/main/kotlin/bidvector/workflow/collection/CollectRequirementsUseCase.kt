@@ -259,7 +259,49 @@ private fun haltOf(cause: TruncationCause?): RequirementCollectionHalt? =
     when (val directive = cause.openingDirective()) {
         is OpeningWalkDirective.HaltBudget -> RequirementCollectionHalt.Budget(directive.limit)
         is OpeningWalkDirective.HaltSource -> RequirementCollectionHalt.SourceRejected(directive.cause)
-        OpeningWalkDirective.Continue -> null
+        OpeningWalkDirective.Continue -> cause.requirementBranchRejection()
+    }
+
+/**
+ * **이 갈래 전용 사전 분류** — 공유 표가 「계속」이라 답한 사유 가운데 **이 갈래에서는 원천 수준**인
+ * 것(수정 라운드 3 · Codex r2 high).
+ *
+ * `NotRetryable` 이 그 하나다. 그 사유로 접히는 `resultCode` 는 활용 미승인(`20`) · 미등록 키(`30`) ·
+ * 기한만료 키(`31`) · 미등록 IP(`32`) · 오퍼레이션 부재(`12`)이고, **다섯 다 호출 자체의 사실**이다 —
+ * 이 run 은 후보마다 **같은 오퍼레이션을 같은 키로** 부르므로 다음 후보도 같은 답을 받는다. 앞 판은
+ * 공유 표의 「계속」을 그대로 받아 하루 상한을 전부 태웠고(후보마다 거절 하나), run 은 멈춤 없이
+ * 끝나 **경보도 울지 않았다**.
+ *
+ * **공유 표(`openingDirective`)를 고치지 않은 사유**: 그 표가 읽는 범주표
+ * (`KONEPS_OPERATIONAL_RESULT_CODE_CATEGORIES`)는 운영자 승인(P-4 ②③)으로 등재된 정책 값이고,
+ * `30`~`32` 가 `NOT_RETRYABLE` 이라는 사실을 **이 slice 의 in_scope 밖 runbook**
+ * (`docs/runbook/m6-6g-real-collection.md`)이 문면으로 든다. 범주를 옮기면 그 승인과 문면, 그리고
+ * 형제 셋(공고·개찰·낙찰)의 거동이 함께 움직인다 — 그 축은 이 slice 가 아니다. 그래서 **이 갈래의
+ * 판단만** 좁혀 세우고 그 부채를 `OPEN-17I-NOT-RETRYABLE-SHARED-TABLE` 로 등재했다.
+ *
+ * 소진 `when` — 새 사유가 생기면 컴파일이 이 자리도 가리킨다.
+ */
+private fun TruncationCause?.requirementBranchRejection(): RequirementCollectionHalt? =
+    when (this) {
+        TruncationCause.NotRetryable -> RequirementCollectionHalt.SourceRejected(this)
+
+        // 이 갈래에서도 공고 하나의 사실이거나(전송·서버·구조) 걷기 축의 사실이다(쪽·자기 조절).
+        // `InputError` 를 여기 두지 않는 사유: 요청의 변하는 부분이 **공고 키**라 그 거절이 그 공고의
+        // 사실일 수 있다(상한이 낭비를 묶는다).
+        null,
+        is TruncationCause.BudgetExhausted,
+        TruncationCause.QuotaExhausted,
+        TruncationCause.AccessBlocked,
+        TruncationCause.MaxPages,
+        TruncationCause.RepeatedPage,
+        TruncationCause.Timeout,
+        TruncationCause.TransportFailure,
+        TruncationCause.ServerError,
+        TruncationCause.InputError,
+        TruncationCause.Unclassified,
+        TruncationCause.StructureFailure,
+        TruncationCause.SelfThrottled,
+        -> null
     }
 
 /**

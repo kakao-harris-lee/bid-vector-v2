@@ -126,6 +126,32 @@ class RequirementCollectionRunTest {
         ) shouldBe CollectionExitCode.FAILED
     }
 
+    /**
+     * **거절 사유마다 다른 토큰**(수정 라운드 3 · Codex r2 high). 앞 판은 쿼터 소진과 자격 차단이
+     * 마침 줄에서 **같은 값**(`SOURCE_REJECTED`)이었다 — 운영자의 다음 행동이 「기다린다」와
+     * 「활용 신청의 자격을 고친다」로 갈리는데 줄이 그것을 말하지 않았다. 어휘는 원장의 그
+     * 어휘(`truncationCodeOf`)를 그대로 쓴다 — 사본을 만들면 둘이 갈린다.
+     */
+    @Test
+    fun `마침 줄이 거절 사유를 가른다`() {
+        val tokens =
+            listOf(
+                TruncationCause.QuotaExhausted,
+                TruncationCause.AccessBlocked,
+                TruncationCause.NotRetryable,
+            ).associateWith { cause ->
+                requirementFinishLine(
+                    reportOf(halted = RequirementCollectionHalt.SourceRejected(cause)),
+                    CollectionExitCode.INCOMPLETE,
+                ).substringAfter("halted=").substringBefore(" ")
+            }
+
+        tokens.values.toSet() shouldHaveSize tokens.size
+        tokens[TruncationCause.QuotaExhausted] shouldBe "SOURCE_REJECTED_QUOTA_EXHAUSTED"
+        tokens[TruncationCause.AccessBlocked] shouldBe "SOURCE_REJECTED_ACCESS_BLOCKED"
+        tokens[TruncationCause.NotRetryable] shouldBe "SOURCE_REJECTED_NOT_RETRYABLE"
+    }
+
     @Test
     fun `마침 줄이 대응률의 두 계수를 싣는다`() {
         val line = requirementFinishLine(reportOf(parsedRows = 17, unparsableRows = 2), CollectionExitCode.COMPLETE)

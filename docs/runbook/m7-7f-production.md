@@ -4201,7 +4201,7 @@ systemctl list-timers bidvector-requirement-collection.timer --all
 | `mismatched` | 공고 | 응답이 **다른 공고·차수**의 행을 실어 온 공고 수 | 그 공고만 건너뛴다(적지 않는다) — 0 이 아니면 그 공고를 §19.2 의 판독 기준으로 본다. **한 run 에서 세 건 이상**이면 순회는 끝까지 걷고 종료 코드가 `1` 이라 경보가 운다(아래) |
 | `parsedRows` · `unparsableRows` | 행 | **대응률 측정** | 아래 |
 | `budgetExhausted` | — | 그 run 이 상한에서 멈췄는가 | 밀린 몫을 빼는 동안은 `true` 가 정상이다 |
-| `halted` | — | run 이 **멈춘 사유**(`BUDGET` · `SOURCE_REJECTED` · 없으면 `NONE`) | `NONE` 이 아니면 아래 「멈춤」. 불일치는 **이 칸에 오지 않는다** — 멈추지 않기 때문이다 |
+| `halted` | — | run 이 **멈춘 사유**(`BUDGET` · `SOURCE_REJECTED_<사유>` · 없으면 `NONE`) | `NONE` 이 아니면 아래 「멈춤」. 불일치는 **이 칸에 오지 않는다** — 멈추지 않기 때문이다 |
 
 **판독식**: `fetched = unavailable + collected + unrepresentable + mismatched` (전부 공고 단위).
 `parsedRows`·`unparsableRows` 는 이 식에 **들어가지 않는다** — 행 단위다.
@@ -4212,10 +4212,24 @@ systemctl list-timers bidvector-requirement-collection.timer --all
   아니다(그 공고는 저장할 수 없다, D-4a). **2 인 이유**는 그 공고가 비어 남았다는 것이고, 재실행이
   같은 응답을 받으므로 **다음 run 이 집지 않는다** — 그 비가 높으면 아래 §19.7 로 간다.
 - 쿼터가 첫 호출에서 바닥난 run: `fetched=1 unavailable=1 collected=0 unrepresentable=0
-  halted=SOURCE_REJECTED exit=2` — 남은 후보는 **부르지 않았다**(그 날의 몫을 태우지 않는다).
+  halted=SOURCE_REJECTED_QUOTA_EXHAUSTED exit=2` — 남은 후보는 **부르지 않았다**(그 날의 몫을 태우지
+  않는다).
 
-**멈춤(`halted`)은 운영자 행동이 둘로 갈린다.** `BUDGET` 은 상한 조정(또는 다음 날) ·
-`SOURCE_REJECTED` 는 쿼터면 다음 날·차단(`403` 계열)이면 활용 신청의 자격이다.
+**멈춤(`halted`)은 운영자 행동을 가른다.** `BUDGET` 은 상한 조정(또는 다음 날)이고, 원천 거절은
+**사유를 토큰에 싣는다**(수정 라운드 3 · Codex r2 — 앞 판은 셋이 같은 값이라 운영자가 「기다린다」와
+「자격을 고친다」를 가를 수 없었다). 어휘는 수집 원장의 그 어휘다(`truncationCodeOf`).
+
+| 토큰 | 뜻 | 다음 행동 |
+|---|---|---|
+| `SOURCE_REJECTED_QUOTA_EXHAUSTED` | 일 트래픽 한도(`resultCode 22`) | 기다린다(다음 날 자리에서 재개) |
+| `SOURCE_REJECTED_ACCESS_BLOCKED` | HTTP `401`·`403` | 활용 신청의 자격·IP 를 고친다 |
+| `SOURCE_REJECTED_NOT_RETRYABLE` | 활용 미승인 `20` · 미등록 키 `30` · 만료 키 `31` · 미등록 IP `32` · 오퍼레이션 부재 `12` | 포털의 그 신청·키를 고친다. **기다려도 풀리지 않는다** |
+
+마지막 줄이 **이 갈래에서만 멈춤**이다(수정 라운드 3 · Codex r2 high). 형제 갈래의 공유 표는 그
+사유를 「계속」으로 두는데, 이 run 은 후보마다 **같은 오퍼레이션을 같은 키로** 부르므로 그 거절은 그
+공고의 사실이 아니다 — 앞 판은 후보마다 거절 하나를 내며 하루 상한을 전부 태우고도 멈춤 없이
+끝났다(경보도 울지 않았다). 공유 표를 고치지 않은 사유는 `OPEN-17I-NOT-RETRYABLE-SHARED-TABLE` 에
+있다.
 
 **불일치는 멈춤이 아니다 — 한 건이든 여럿이든**(수정 라운드 2 · vr r2 R2-1, 수정 라운드 3 ·
 vr r3 R3-1). 공고 하나의 응답이 어긋나면 그 공고만 건너뛰고 순회는 **끝까지** 간다. 앞 판 둘은 각각
