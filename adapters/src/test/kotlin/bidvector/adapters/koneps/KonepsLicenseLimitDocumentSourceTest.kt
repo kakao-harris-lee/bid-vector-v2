@@ -1,6 +1,7 @@
 package bidvector.adapters.koneps
 
 import bidvector.procurement.CollectionDropReason
+import bidvector.procurement.ContractViolationAxis
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
@@ -115,6 +116,48 @@ class KonepsLicenseLimitDocumentSourceTest {
             batch.items.shouldBeEmpty()
             batch.accounting.sourceTotal shouldBe 0
             batch.accounting.truncated shouldBe false
+        }
+    }
+
+    /**
+     * **요건 내용 칸이 구조로 오면 그 행을 적지 않는다**(수정 라운드 3 · Codex r2 medium). 공통 원문
+     * 매퍼는 객체·배열을 **직렬화한 텍스트**로 옮기고(그 규칙 자체는 맞다 — 개찰 축의 객체 칸들이
+     * 그것에 기대 있다), 이 오퍼레이션에서는 그 텍스트가 그대로 **면허 이름**이 된다. 그러면
+     * `{"name":…}` 이 대응 성공 행으로 세어지고 shadow 판정의 비교 키가 된다.
+     *
+     * 응답 본문을 **손으로** 짓는 이유는 fixture 의 항목 값이 문자열·`null` 뿐이기 때문이다(그 꼴로는
+     * 이 축을 지을 수 없다).
+     */
+    @Test
+    fun `면허명 칸이 JSON 객체면 그 행은 계약 위반으로 떨어진다`() {
+        val body =
+            """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"items":[""" +
+                """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":"1",""" +
+                """"lmtSno":"000001","lcnsLmtNm":{"name":"토목공사업"}}""" +
+                """],"numOfRows":100,"pageNo":1,"totalCount":1}}}"""
+        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+            val batch = newSource(server).fetchQualificationText(fetchEvidence())
+
+            batch.items.shouldBeEmpty()
+            batch.accounting.dropped shouldBe 1
+            batch.accounting.dropReasons shouldBe
+                mapOf(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE) to 1)
+        }
+    }
+
+    /** 통제군 — 같은 본문에서 그 칸만 문자열이면 행이 산다(위 단언이 「객체 때문」이라는 증거). */
+    @Test
+    fun `같은 본문에서 면허명이 문자열이면 그 행은 산다`() {
+        val body =
+            """{"response":{"header":{"resultCode":"00","resultMsg":"NORMAL SERVICE."},"body":{"items":[""" +
+                """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":"1",""" +
+                """"lmtSno":"000001","lcnsLmtNm":"토목공사업"}""" +
+                """],"numOfRows":100,"pageNo":1,"totalCount":1}}}"""
+        MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, body))).use { server ->
+            val batch = newSource(server).fetchQualificationText(fetchEvidence())
+
+            batch.items.size shouldBe 1
+            batch.accounting.dropped shouldBe 0
         }
     }
 

@@ -167,14 +167,13 @@ private fun recordsOf(cell: String): List<String> =
  */
 private fun nameOf(cell: String): String? {
     val withoutCode = stripLicenseCodeSuffix(cell)
-    if (withoutCode.isEmpty()) return null
     // 앞 성분이 숫자뿐이면 코드다 — 이름이 뒤에 있는 꼴(문서 방향)이거나 코드만 온 칸이다.
     // **성분의 공백을 떼고 본다**(cr r1 medium): `1253 /이름` 의 앞 성분은 `"1253 "` 이라 숫자
     // 술어가 거짓이 되고, 그러면 그 칸이 **코드까지 면허 이름으로** 저장된다(대응률이 부풀고
     // 비교 키가 다른 면허를 가리킨다). 빈 성분도 이름이 아니다(`"".all { … }` 는 참이다).
     val leading = withoutCode.substringBefore(COMPONENT_SEPARATOR).trim()
-    if (leading.isEmpty() || leading.all { it.isDigit() }) return null
-    return cell.trim()
+    val unreadable = withoutCode.isEmpty() || leading.isEmpty() || leading.all { it.isDigit() }
+    return if (unreadable) null else cell.trim()
 }
 
 /** 행의 순번 — 두 꼴 모두 갖는다(충돌 검출이 `Parsed` 만 보지 않는다). */
