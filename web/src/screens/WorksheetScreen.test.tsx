@@ -362,6 +362,48 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
     expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
   });
 
+  /**
+   * **답하기 전에는 두 얼굴 다 단정이다**(codex r4 M3). 공고가 404 고 건도 없는데 되살림 조회가
+   * **아직 도는 중**이면, 「지워졌습니다」와 「찾지 못했습니다」 둘 다 조회가 끝나기 전의 단정이다
+   * (존재한 적 없는 번호도, 담아 둔 평가가 있는 번호도 그 사이에는 같은 얼굴을 받는다).
+   */
+  it('되살림이 도는 동안에는 공고 부재의 두 얼굴이 서지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    let settlePrice: (value: queries.BidPriceRequestResponse | null) => void = () => undefined;
+    mocked.readLatestBidPrice.mockReturnValue(
+      new Promise<queries.BidPriceRequestResponse | null>((resolve) => {
+        settlePrice = resolve;
+      }),
+    );
+    renderScreen();
+
+    expect(await screen.findByTestId('worksheet-loading')).not.toBeNull();
+    expect(screen.queryByTestId('worksheet-notice-gone'), '답하기 전에 지워졌다고 말했다').toBeNull();
+    expect(screen.queryByTestId('worksheet-missing'), '답하기 전에 없다고 말했다').toBeNull();
+
+    // **양성 대조** — 답이 오면 그 얼굴이 선다(위 둘이 「영원히 로딩」이 아니다).
+    settlePrice(null);
+    await waitFor(() => {
+      expect(screen.queryByTestId('worksheet-missing')).not.toBeNull();
+    });
+  });
+
+  /**
+   * **공고 404 가 파기의 원인을 말해 주지 않는다**(codex r4 M3). 수집되지 않은 번호와 보존 기간이
+   * 지나 지워진 번호가 같은 404 를 낸다 — 운영자에게 원인을 단정해 주면 그 가운데 한쪽은 거짓이다.
+   */
+  it('공고가 없을 때 파기를 원인으로 단정하지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    const gone = (await screen.findByTestId('worksheet-notice-gone')).textContent ?? '';
+    expect(gone, '원인을 단정한다').not.toMatch(/보존 기간이 지나 수집본에서 지워졌습니다/u);
+    expect(gone).toContain('수집본에 이 번호·차수가 없습니다');
+    expect(gone, '두 갈래를 다 말한다').toContain('수집된 적이 없습니다');
+  });
+
   /** 음성 대조 — **404 에서는** 그 얼굴이 옳다(위 가름이 「영원히 찾지 못한 척」이 되지 않는다). */
   it('파기된 공고에 담아 둔 것이 정말 없으면 그 얼굴이 선다', async () => {
     mocked.readNotice.mockResolvedValue(null);
@@ -2351,6 +2393,32 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     settleDraft(null);
     await waitFor(() => {
       expect(screen.queryByTestId('draft-amount-not-readable'), '답이 온 뒤에는 안내가 선다').not.toBeNull();
+    });
+  });
+
+  /**
+   * **되살림이 도는 동안 부재의 사유를 세우지 않는다**(codex r4 M3). 앞 판은 공고만 있고 스냅샷
+   * GET 이 늦으면 「불러오는 중」과 「이 상태에서는 확인하지 않으므로 볼 수 없습니다」를 **함께**
+   * 보였다 — 뒤 문장은 조회가 404 로 끝났을 때의 사실이다. 초안 축이 이미 지는 규율과 같다.
+   */
+  it('되살림이 도는 동안에는 부재의 사유를 세우지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WON' }]);
+    let settlePrice: (value: queries.BidPriceRequestResponse | null) => void = () => undefined;
+    mocked.readLatestBidPrice.mockReturnValue(
+      new Promise<queries.BidPriceRequestResponse | null>((resolve) => {
+        settlePrice = resolve;
+      }),
+    );
+    renderScreen();
+
+    const reading = (await screen.findByTestId('qualification-absent')).textContent ?? '';
+    expect(reading, '답하기 전에 부재의 사유를 세웠다').not.toContain('확인한 화면에서만');
+    expect(reading).toContain('불러오는 중');
+
+    // **양성 대조** — 답이 404 로 오면 그 사유가 선다.
+    settlePrice(null);
+    await waitFor(() => {
+      expect(screen.getByTestId('qualification-absent').textContent ?? '').toContain('확인한 화면에서만');
     });
   });
 

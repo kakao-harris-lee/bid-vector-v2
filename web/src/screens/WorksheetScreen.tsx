@@ -211,6 +211,18 @@ const PRICE_RESTORE_FAILED: PriceAbsenceCopy = {
   floorMargin: '지난 평가를 불러오지 못해 하한 대비 여유를 잴 수 없습니다.',
 };
 
+/**
+ * 되살림 조회가 **아직 도는 동안**의 같은 셋(codex r4 M3). 답이 오기 전에 부재의 사유를 세우면
+ * 화면이 **묻지 않은 것에 답한다** — 「이 상태에서는 확인하지 않으므로 볼 수 없습니다」는 조회가
+ * 404 로 끝났을 때의 사실이고, 도는 중에는 **아직 모른다**. 초안 축이 같은 규율을 이미 진다
+ * (「답하기 전에 없다고 말하지 않는다」).
+ */
+const PRICE_RESTORE_READING: PriceAbsenceCopy = {
+  qualification: '지난 평가를 불러오는 중입니다 — 자격 판정이 없다고는 아직 말할 수 없습니다.',
+  price: '지난 평가를 불러오는 중입니다 — 투찰가 3안이 없다고는 아직 말할 수 없습니다.',
+  floorMargin: '지난 평가를 불러오는 중입니다 — 하한 대비 여유는 그 뒤에 잽니다.',
+};
+
 const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
   qualification: settled('자격 판정을 잴 수 없습니다'),
   price: settled('투찰가 3안과 그 근거를 볼 수 없습니다'),
@@ -937,6 +949,19 @@ export function WorksheetScreen() {
    * 공고를 쓰는 표면(머리·마감 카운트다운·나라장터 넘김·쓰기 걸음)은 **서지 않는다** — 없는
    * 사실을 지어내거나 할 수 없는 걸음을 약속하지 않는다.
    */
+  /**
+   * 공고가 없을 때의 두 얼굴(담아 둔 것이 있다 · 찾지 못했다)은 **확정된 404 뒤**에만 선다
+   * (codex r4 M3). 되살림 조회가 아직 도는 동안에는 「지워졌습니다」도 「찾지 못했습니다」도
+   * 단정이고, 그 둘은 운영자가 할 일이 다르다. 건이 손에 있으면 기다릴 것이 없다 — 그 자체가
+   * 담아 둔 것의 증거다.
+   */
+  if (notice === undefined && bidCase === undefined && price === null && restoredState.kind === 'reading') {
+    return (
+      <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
+        <Skeleton testId="worksheet-loading" />
+      </section>
+    );
+  }
   if (notice === undefined && (bidCase !== undefined || price !== null || restoredState.kind !== 'absent')) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
@@ -949,8 +974,8 @@ export function WorksheetScreen() {
             </span>
           </div>
           <p data-testid="worksheet-notice-gone" className="text-sm text-absent-ink">
-            공고 정보가 없습니다 — 보존 기간이 지나 수집본에서 지워졌습니다. 아래는 그때 담아 둔
-            평가와 값입니다.
+            공고 정보가 없습니다 — 수집본에 이 번호·차수가 없습니다(보존 기간이 지나 지워졌거나
+            수집된 적이 없습니다). 아래는 담아 둔 평가와 값입니다.
           </p>
           {/* 스냅샷을 **못 읽은 것**은 공고 행이 지워진 것과 다른 축이다(codex r3 신설 ①). */}
           {restoredState.kind === 'unreadable' ? <RestoreReadFailure onRetry={restoredState.retry} /> : null}
@@ -1082,7 +1107,10 @@ export function WorksheetScreen() {
       ? { kind: 'present', price }
       : restored.isError
         ? { kind: 'unknown', copy: PRICE_RESTORE_FAILED }
-        : { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] };
+        : // **답하기 전에는 부재가 아니다**(codex r4 M3) — 되살림 조회가 도는 동안의 사유는 따로다.
+          restoredState.kind === 'reading'
+          ? { kind: 'unknown', copy: PRICE_RESTORE_READING }
+          : { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] };
   const absence = priceView.kind === 'present' ? null : priceView.copy;
   const priceCardAbsence = absence === null ? null : absence.price;
   const marginAbsence = absence === null ? null : absence.floorMargin;
