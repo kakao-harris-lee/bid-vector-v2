@@ -97,6 +97,14 @@ unset _n
   || _die "--deadline-window-days 는 1 이상의 정수다: ${WINDOW_DAYS}" 3
 [ -r "$ENVF" ] || _die "env 파일을 읽지 못했다: $ENVF" 3
 
+# ── 유지보수 표식 — 처분·되돌림이 도는 동안은 돌지 않는다 ────────────────────
+# `tools/prod-requirement-disposal.sh` 가 남기고 runbook §19.7 ⓑ 의 마지막 걸음이 걷는다. 잠금은
+# 처분 **스크립트가 도는 동안**만 덮으므로, 처분과 이미지 전환 사이의 구간은 이 표식이 덮는다
+# (라운드 4 · Codex r3 high ③). 타이머 run 이든 손 실행이든 이 래퍼를 지나면 여기서 선다.
+REQUIREMENT_HALT_MARK="$STATE/requirement-collection.halt"
+[ ! -e "$REQUIREMENT_HALT_MARK" ] \
+  || _die "유지보수 표식이 있다(${REQUIREMENT_HALT_MARK}) — 요건 행 처분이나 이미지 되돌림이 도는 중이거나, 끝나고 표식을 걷지 않았다. 걷는 법은 runbook §19.7 ⓑ 의 마지막 걸음이다" 3
+
 # ── 실행 상태 자리 — 술어는 `tools/prod-env.sh` 가 한 벌로 갖는다 ──────────────
 _PROD_RUN_STATE_LEAF_LABEL="달 디렉터리"
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §19.1"

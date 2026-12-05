@@ -455,6 +455,8 @@ _prod_resolved_project() {
   local - cfg proj
   set +x
   _PROD_RESOLVED_PROJECT=""
+  _PROD_RESOLVED_PGUSER=""
+  _PROD_RESOLVED_PGDB=""
   cfg="$("$@" config --format json 2>/dev/null)" || return 1
   _prod_config_surface_ok "$cfg" || return 2
   proj="$(printf '%s' "$cfg" | jq -r .name)"
@@ -462,6 +464,12 @@ _prod_resolved_project() {
     return 3
   fi
   _PROD_RESOLVED_PROJECT="$proj"
+  # **DB 사용자·이름도 이 해석에서 나온다**(라운드 4 · Codex r3 high ②). 요건 행 처분이 그 둘을
+  # 호출자 셸의 `docker compose config` 로 따로 읽으면, `COMPOSE_PROJECT_NAME`·`DOCKER_CONTEXT` 가
+  # 살아 있는 환경에서 해석이 **성공하면서** 다른 프로젝트의 DB 를 가리킨다. 비밀값은 나가지
+  # 않는다 — 돌려주는 것은 사용자·DB 이름 둘이고 비밀번호는 이 함수 안에서 끝난다(위 KDoc).
+  _PROD_RESOLVED_PGUSER="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_USER')"
+  _PROD_RESOLVED_PGDB="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_DB')"
   return 0
 }
 
@@ -532,6 +540,9 @@ _prod_release_context() {
 
   _PROD_RELEASE_REL="$current"
   _PROD_RELEASE_PROJECT="$proj"
+  # 같은 해석에서 온 DB 식별자 둘 — 쓰는 자리는 요건 행 처분 하나다(빈 값 판정은 호출자가 한다).
+  _PROD_RELEASE_PGUSER="$_PROD_RESOLVED_PGUSER"
+  _PROD_RELEASE_PGDB="$_PROD_RESOLVED_PGDB"
   return 0
 }
 

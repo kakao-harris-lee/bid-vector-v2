@@ -4321,71 +4321,58 @@ run 에만 주므로 상시 떠 있는 app 서비스에는 애초에 없다.
 **ⓑ 17I 앞 이미지로 되돌린다 — 요건 행을 먼저 처분한다(필수 선행).** 마이그레이션 차이가 0 이라
 이미지 되돌림 자체는 막히지 않으므로, 막는 것은 이 절차뿐이다.
 
-**통로는 §14.5 ④ 의 그 통로다**(수정 라운드 3 · Codex r2 high — 앞 판은 `BIDVECTOR_DB_URL` 을 썼다).
-그 변수는 **운영 템플릿에도 선행 절차에도 없고** 운영 PostgreSQL 은 host 포트를 공개하지 않는다 —
-비면 `psql` 이 로컬 기본 접속으로 가서 **다른 DB** 를 지울 수 있었다. 그래서 프로젝트·DB 를 해석된
-compose 에서 읽고 **컨테이너 안에서** 돈다.
+**절차는 스크립트 하나다**(수정 라운드 4 · Codex r3 high ②③). 앞 판은 이 자리에 붙여넣는 토막
+여섯이었고 그 꼴에 구멍이 둘이었다.
+
+- **대상 식별** — 토막은 해석을 **호출자 셸에서** 돌렸다. 그 셸에 `COMPOSE_PROJECT_NAME`(compose
+  파일의 `name:` 을 이긴다)이나 다른 docker context 가 살아 있으면 해석은 **성공하면서** 다른
+  프로젝트·다른 데몬의 DB 를 가리키고, 그 DB 에도 같은 이름의 표가 있을 수 있다. 릴리즈 태그가
+  비어 있을 때의 실패는 그보다 낫다(아무것도 지우지 않는다).
+- **재기동 차단** — 토막의 `flock -n … true` 는 확인한 **그 순간**만 잠그고 바로 놓는다. 확인과
+  삭제 사이에 run 이 시작되면 지우는 사이에 다시 적힌다.
+
+스크립트는 `tools/prod-env.sh` 가 비운 환경에서 돌고(그 조각이 `COMPOSE_*`·`GIT_*` 를 비우고 docker
+context 와 프로젝트 이름을 못박는다), 잠금 둘을 **끝까지 쥔 채** 반입 기록의 태그·manifest 이미지·
+반입 트리의 커밋·해석된 프로젝트 == 잠금을 잡은 이름·일회 컨테이너 잔존을 모두 대조한 뒤에야
+질의한다. 어느 하나라도 서지 않으면 **질의 전에** 끝난다. 수집 래퍼 넷이 쓰는 그 술어들이다.
 
 ```bash
-# 1) 이 갈래를 멈춘다(돌고 있으면 지우는 사이에 다시 적는다).
+# 1) 이 갈래의 타이머를 끈다(스크립트의 잠금은 도는 run 을 막고, 표식은 다음 run 을 막는다 —
+#    타이머를 끄는 것은 그 둘과 별개로 「되돌린 뒤에도 켜지지 않는다」를 위한 걸음이다).
 sudo systemctl disable --now bidvector-requirement-collection.timer
 
-# 2) **자리를 해석한다** — §14.5 ④ 의 해석 네 줄(`CFG=` 로 시작하는 토막)을 **그 절에서 그대로**
-#    돌려 `P`·`PGUSER_`·`PGDB_` 를 세운다. 여기에 같은 네 줄을 **복사하지 않는다**: 그 토막은
-#    config/quality/runbook-collection-step4-block.txt 에 등재돼 있고, 가드는 **문서에 그 시작
-#    표지가 한 번**인 것으로 「추출한 펜스가 바로 그 토막이다」를 단언한다 — 복사하면 추출이
-#    갈라져 그 단언이 선다(이 라운드에 실측했다). 리터럴로 적지 않는 사유는 그 절과 같다.
-
-# 3) **도는 run 이 없는 것을 확인한다.** `is-active` 만으로는 모른다 — §19.3 의 손 실행은 systemd 를
-#    지나지 않는다. 래퍼가 run 내내 쥐는 자리 셋을 본다. 셋 다 비어야 다음으로 간다.
-systemctl is-active bidvector-requirement-collection.service        # inactive
-flock -n "/run/lock/bidvector-v2/prod.${P}.lock" true && echo "프로젝트 잠금 빈다"
-flock -n /var/lib/bidvector-v2/.lock true && echo "상태 잠금 빈다"
-docker ps --filter "name=^${P}-app-run-requirement-collection$" --format '{{.Names}}'   # 빈 출력
+# 2) 요건 행을 처분한다 — 지우기 전의 수 둘, 삭제 결과, 지운 뒤의 0 둘을 스스로 내고, **두 표가
+#    모두 0 일 때만** 0 으로 끝난다. 0 이 아니거나 수를 읽지 못하면 5 로 멈추고 되돌리지 말라고 한다.
+./tools/prod-requirement-disposal.sh --confirm-delete-requirements \
+  --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
 ```
 
-위 `flock` 둘은 **래퍼의 잠금**이다(타이머 run 이든 손 실행이든 같은 자리를 쥔다). 러너 자신의
-실행 상태 자물쇠(`requirement-fill/<달>/run.lock`)는 **여기서 보이지 않는다** — 그것은 JVM 의 POSIX
-잠금이고 `flock(1)` 은 BSD 잠금이라 리눅스에서 서로를 보지 못한다. 위 셋이 그 run 을 이미 덮으므로
-(래퍼를 지나지 않은 손 러너는 §19.6 의 `ALREADY_RUNNING` 이 가른다) 여기에 그 자리를 더하지 않는다.
+종료 코드: **0** 두 표가 0(다음으로 간다) · **3** 전제 실패(대상 식별 실패 · 확인 플래그 없음 ·
+수를 읽지 못했다 — **아무것도 지우지 않았다**) · **4** 도는 run 이 있어 미뤘다(끝나고 다시) ·
+**5** 지웠는데 0 이 아니다(**되돌리지 않는다** — 그 수를 §19.2 로 확인한다).
+
+지우는 것은 이 갈래가 적는 두 표뿐이다(V13 의 헤더와 그 행 — 행은 `ON DELETE CASCADE` 로 함께
+지워진다). 역할은 `bidvector_app` 의 `DELETE` 권한으로 족하고 소유자 계정이 필요하지 않다.
+
+**유지보수 표식** — 처분 스크립트는 질의보다 **먼저**
+`/var/lib/bidvector-v2/requirement-collection.halt` 를 남긴다. 잠금은 스크립트가 도는 동안만
+덮으므로 처분과 이미지 전환 사이의 구간을 그 표식이 덮는다: 표식이 있는 동안 수집 래퍼는 타이머
+run 이든 손 실행이든 `3` 으로 선다. 중간에 죽어도(헤더는 지워졌고 이미지는 아직 17I 판인 **가장
+위험한 상태**) 그대로 선다.
 
 ```bash
-# 4) 지우기 전의 수 둘을 적는다(지운 뒤의 0 과 짝지을 수). 역할: `bidvector_app` 에 이 두 표의
-#    DELETE 권한이 있다(V13 의 GRANT) — 소유자 계정이 필요하지 않다.
-#    **가드가 질의를 실제로 막는다**(§14.5 ④ 와 같은 사유 — 붙여넣는 셸에는 `set -e` 가 없다).
-if [ -n "$P" ] && [ "$P" != null ] \
-   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
-   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
-docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At <<'SQL'
-SELECT 'header', count(*) FROM notice_requirement;
-SELECT 'row', count(*) FROM notice_requirement_row;
-SQL
-fi
-
-# 5) 헤더를 지우면 행은 ON DELETE CASCADE 로 함께 지워진다(V13).
-if [ -n "$P" ] && [ "$P" != null ] \
-   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
-   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
-docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At -c 'DELETE FROM notice_requirement'
-fi
-
-# 6) 확인 — **같은 DB 의 두 표가 모두 0** 일 때만 다음으로 간다. 0 이 아니면 되돌리지 않고 보고한다.
-if [ -n "$P" ] && [ "$P" != null ] \
-   && [ -n "$PGUSER_" ] && [ "$PGUSER_" != null ] \
-   && [ -n "$PGDB_" ] && [ "$PGDB_" != null ]; then
-docker exec -i "${P}-postgres-1" psql -U "$PGUSER_" -d "$PGDB_" -At <<'SQL'
-SELECT 'header', count(*) FROM notice_requirement;
-SELECT 'row', count(*) FROM notice_requirement_row;
-SQL
-fi
+# 3) §7 의 이미지 되돌림. 표식이 있는 동안 수집은 서 있다.
+# 4) 되돌림이 끝나면 표식을 걷는다(이것이 마지막 걸음이다 — 걷지 않으면 다음 run 이 영구히 선다).
+rm /var/lib/bidvector-v2/requirement-collection.halt
 ```
 
-**이 걸음들은 버릴 환경에서 실행해 적었다**(운영 DB 접촉 0 — 수정 라운드 3). 찬 fixture(헤더 2 ·
-행 4)에서 걸음 4 가 `header|2`·`row|4` 를 내고, 걸음 5 의 헤더 삭제가 `DELETE 2` 로 끝나며 걸음 6 이
-`header|0`·`row|0` 을 냈다(**행을 따로 지우지 않았다** — CASCADE 가 실물로 돌았다). 세 값 가운데
-하나를 비운 음성 대조에서는 가드가 막아 `docker exec` 호출이 **0** 이었다. `flock -n` 은 빈 자리에서
-통과하고 쥔 자리에서 거부했다(종료 1). 컨테이너 이름은 운영 이름이 아니라 **probe 이름**으로 쳤다 —
-문서의 `P` 는 걸음 2 가 해석한다.
+**이 걸음들은 버릴 환경에서 가짜 docker 로 실행해 적었다**(운영 DB 접촉 0). 찬 fixture(헤더 2 ·
+행 4)에서 걸음 2 가 `header|2 · row|4` → `DELETE 2` → `header|0 · row|0` 을 내고 0 으로 끝났으며,
+삭제가 실물로 돌지 않은 음성 대조에서는 `5` 로 멈추고 표식을 남겼다. 수를 읽지 못하는 세계에서는
+삭제 **앞에서** `3` 으로 섰다(읽기 실패를 0 으로 접지 않는다). 해석된 프로젝트가 잠금과 다를 때 ·
+반입 기록이 빌 때 · 반입 트리가 다른 커밋일 때 · 확인 플래그가 없을 때는 모두 `psql` **호출 0** 이고,
+프로젝트 잠금이 잡혀 있으면 `4` 로 미뤘다. 표식이 있는 동안 수집 래퍼는 `3` 으로 서고 표식을 걷으면
+같은 인자로 다시 돌았다.
 
 그 뒤에 §7 의 이미지 되돌림을 한다. **구조로 막지 못하는 이유**를 함께 적는다(더 나은 자리가 생기면
 이 절을 고친다): 요건은 V13 의 **공유 표**에 적히고 상태 어휘도 공유라, 앞 build 가 모르는 값으로

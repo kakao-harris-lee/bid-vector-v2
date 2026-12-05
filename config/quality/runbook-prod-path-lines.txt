@@ -104,4 +104,5 @@
 | stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill # 2700 10001
 | stat -c '%a %g' /var/lib/bidvector-v2-run-state/requirement-fill/$(TZ=Asia/Seoul date +%Y-%m) # 2770 10001
 | stat -c '%U %g %a' /var/lib/bidvector-v2-run-state # deploy 10001 2700
-| flock -n /var/lib/bidvector-v2/.lock true && echo "상태 잠금 빈다"
+| --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
+| rm /var/lib/bidvector-v2/requirement-collection.halt

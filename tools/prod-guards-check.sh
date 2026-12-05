@@ -459,6 +459,18 @@ case "${1:-}" in
               shim_sep=","
             done
             printf '{%s}\n' "$shim_body" ;;
+          # **M17/17I 라운드 4** — 요건 행 처분(`prod-requirement-disposal.sh`)이 쓰는 셋. 삭제가
+          # 상태를 남기므로 표식 파일로 전·후를 가른다(없으면 지운 뒤에도 전과 같은 수를 낸다 —
+          # 그 꼴이 「0 이 아니면 멈춘다」의 음성 대조다).
+          *"FROM notice_requirement UNION ALL"*)
+            if [ -n "${SHIM_RQ_DELETED_MARK:-}" ] && [ -e "${SHIM_RQ_DELETED_MARK}" ]; then
+              printf 'header|0\nrow|0\n'
+            else
+              printf 'header|%s\nrow|%s\n' "${SHIM_RQ_HEADER_COUNT:-2}" "${SHIM_RQ_ROW_COUNT:-4}"
+            fi ;;
+          *"DELETE FROM notice_requirement"*)
+            [ -z "${SHIM_RQ_DELETED_MARK:-}" ] || : > "${SHIM_RQ_DELETED_MARK}"
+            printf 'DELETE %s\n' "${SHIM_RQ_HEADER_COUNT:-2}" ;;
           *information_schema.columns*)  printf '{}\n' ;;
           *pg_sequences*)                printf '{}\n' ;;
           *has_table_privilege*)         printf '{}\n' ;;
@@ -4251,6 +4263,20 @@ else
 fi
 unset _rq_leaves
 
+# ── ⑦ 유지보수 표식 — 처분·되돌림이 도는 동안은 돌지 않는다 (라운드 4 · Codex r3 high ③) ───
+_rq_reset
+RQ_HALT_MARK="$T/state/requirement-collection.halt"
+: > "$RQ_HALT_MARK"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 유지보수 표식이 있으면 돌지 않는다"
+_expect_text 'runbook §19.7' "요건수집 — 그 거절이 표식을 걷는 자리를 가리킨다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다(호출 0)"
+rm -f "$RQ_HALT_MARK"
+# **음성 대조** — 표식을 걷으면 같은 인자로 다시 돈다(「언제나 거절」이 아니다).
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 표식을 걷으면 같은 인자로 다시 돈다"
+
 # ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
 _rq_reset
 SIG_SCRIPT="$RQ_SCRIPT"
@@ -4259,6 +4285,77 @@ SIG_ARGS=("${RQ_ARGS[@]}")
 _signal_case TERM 143
 _signal_case HUP 129
 _rq_reset
+
+echo "== 요건 행 처분(prod-requirement-disposal.sh) — 대상 식별 · 잠금 유지 · 0 확인 (M17/17I 라운드 4)"
+# runbook §19.7 ⓑ 의 붙여넣는 토막이 지던 두 구멍을 **스크립트로** 옮겼기에 fixture 가 선다
+# (Codex r3 high ②③): 토막에는 fixture 를 걸 자리가 없었다.
+RD_SCRIPT=./tools/prod-requirement-disposal.sh
+RD_ARGS=(--confirm-delete-requirements --env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
+RD_DELETED_MARK="$T/rq-deleted"
+_rd_reset() { rm -f "$RD_DELETED_MARK" "$T/state/requirement-collection.halt"; }
+
+# ⓐ 전제가 서면 돈다 — 지우고 **0 을 확인**한다.
+_rd_reset
+SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 0 "요건처분 — 전제가 서면 지우고 0 을 확인한다"
+_expect_text 'header\|2 · row\|4' "요건처분 — 지우기 전의 수 둘을 낸다"
+_expect_text 'DELETE 2' "요건처분 — 헤더 삭제의 결과를 낸다"
+_expect_text 'header\|0 · row\|0' "요건처분 — 지운 뒤의 두 표가 0 이다(행은 CASCADE 로 함께 지워졌다)"
+_expect_log 'psql -U .* -d .* -At -c DELETE FROM notice_requirement' "요건처분 — 해석된 사용자·DB 로 그 한 표만 지운다"
+_expect_text "$T/state/requirement-collection.halt" "요건처분 — 유지보수 표식의 자리를 문면에 보인다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 표식을 남긴다(이미지 전환 구간을 덮는다 — 걷는 것은 runbook 의 마지막 걸음)" \
+  || _bad "요건처분 — 표식을 남기지 않았다 — 처분과 이미지 전환 사이에 run 이 설 수 있다"
+
+# ⓑ **0 이 아니면 멈춘다**(음성 대조 — 삭제가 실물로 돌지 않은 세계). 표식은 남는다.
+_rd_reset
+SHIM_PG_OK=1 _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 5 "요건처분 — 지운 뒤에도 0 이 아니면 멈춘다(이미지를 되돌리지 않는다)"
+_expect_text '0 이 아닌 표가 있다' "요건처분 — 그 사유를 말한다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 멈춘 자리에서도 표식이 남는다(가장 위험한 상태에서 run 이 서지 않는다)" \
+  || _bad "요건처분 — 멈췄는데 표식이 없다"
+
+# ⓕ **응답을 읽지 못하면 지우지 않는다** — `psql` 이 조용히 끝나는 세계(같은 라운드에 가드 술어에서
+# 고친 그 부류: 읽기 실패를 0 으로 접지 않는다). 삭제 **앞에서** 선다.
+_rd_reset
+_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 지우기 전의 수를 읽지 못하면 지우지 않는다"
+_expect_text '두 표의 꼴이 아니다' "요건처분 — 그 사유가 「수를 모른다」다(0 이 아니다)"
+_expect_no_log 'DELETE FROM notice_requirement' "요건처분 — 그 거절이 삭제 앞에서 끝난다"
+
+# ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).
+_rd_reset
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 해석된 프로젝트 이름이 잠금과 다르면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+_rd_reset
+_rd_saved_current="$(cat "$T/state/current")"
+: > "$T/state/current"
+_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 반입 기록이 비면 처분하지 않는다(릴리즈 태그를 읽지 못했다)"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다"
+printf '%s\n' "$_rd_saved_current" > "$T/state/current"
+unset _rd_saved_current
+_rd_reset
+SHIM_GIT_HEAD="$OTHER_SHA" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 다른 커밋의 트리에서는 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다"
+
+# ⓓ **확인 플래그가 없으면 지우지 않는다.**
+_rd_reset
+_run "$RD_SCRIPT" --env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ"
+_expect_rc 3 "요건처분 — 확인 플래그가 없으면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+
+# ⓔ **도는 run 이 있으면 미룬다**(4) — 잠금이 처분과 수집을 가른다(Codex r3 high ③의 짝).
+_rd_reset
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 4 "요건처분 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4)"
+_expect_no_log ' psql ' "요건처분 — 그 미룸이 psql 앞에서 끝난다"
+_release_lock
+_rd_reset
 
 echo "== 재승격 갈래(prod-opening-promote.sh --repromote) — 낙찰 표식이 고른다 · 평시 무변경 (M16/16A2 F-1)"
 # verifier F-1 의 처방 ⓒ. 재는 축은 다섯이다 —
