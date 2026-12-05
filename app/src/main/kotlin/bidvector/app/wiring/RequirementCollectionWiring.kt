@@ -72,8 +72,15 @@ open class RequirementCollectionWiring {
         requirementRunState: RunStateDirectory,
         clock: Clock,
     ): CallBudgetLedger {
-        requireMountedPeriodHoldsBootDay(properties.accountingPeriod, clock)
-        return seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, clock)
+        // **기동 시각을 한 번 읽어 두 걸음에 같은 값으로 준다**(수정 라운드 5 · Codex r4 high).
+        // 달 대조와 원장 seed 가 각각 읽으면 그 사이의 자정이 둘을 갈라놓는다: 대조는 지난 달을
+        // 보고 통과하고 원장은 새 날로 서서 **지난 달 자리에서 새 날의 하루 상한을 통째로** 연다.
+        // 고정 시계를 주는 이유는 `seededBudget` 이 형제 갈래 셋과 공유하는 자리라 서명을 갈래
+        // 하나 때문에 바꾸지 않기 때문이다 — 주입하는 값이 「한 번 읽은 시각」임을 여기서 적는다.
+        val boot = clock.now()
+        val bootClock = Clock { boot }
+        requireMountedPeriodHoldsBootDay(properties.accountingPeriod, bootClock)
+        return seededBudget(requirementRunState, properties.callsPerDay, properties.callsTotal, bootClock)
     }
 
     @Bean
