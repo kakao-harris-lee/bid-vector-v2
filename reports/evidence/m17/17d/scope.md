@@ -37,6 +37,8 @@ in_scope:
   - web/src/screens/
   - web/src/display/moneyDisplay.ts            # 금액 표시 세 값(⑨ codex r2 R2 ⓐ) — 디렉터리가 아니라 이 파일
   - web/src/display/moneyDisplay.test.ts
+  - web/src/display/floorMargin.ts             # 하한 여유의 통화 축(개정 ⑤ codex r4 M2) — 같은 규율, 같은 자리
+  - web/src/display/floorMargin.test.ts
   - web/e2e/
   - web/e2e/harness/fixtures/notice-list.json   # 완료 조건 4 여정의 자기 공고(개정 ③)
   - web/config/journey-specs.txt                # 여정 등록부 — 등식이라 신설 spec 은 여기도
@@ -1040,3 +1042,21 @@ R2 가 고친 16 개 경로와 등재 라운드가 고친 여섯 경로 전부 �
 - **키를 고르는 것은 클라이언트다.** 출하 화면은 `crypto.randomUUID()` 를 쓰지만, 다른 소비자가 상수
   하나를 보내면 그 계정의 평가는 한 번만 적힌다(그 계정의 자기 손해이고 남에게 닿지 않는다 — 범위가
   계정이다).
+
+### 개정 ⑤ — in_scope 에 하한 여유 표시 둘을 더한다 (codex r4 M2)
+
+codex r4 M2 는 **두 자리**를 든다. 장부의 금액(`moneyDisplay.ts`, 이미 in_scope)이 통화 부재를
+원으로 갈음하는 것과, **하한 여유**(`floorMargin.ts`)가 통화를 **아예 보지 않고** 두 수를 견주는
+것이다. 뒤 자리를 고치지 않으면 같은 지적의 절반이 남고, 그 절반이 더 멀다 — 갈음이 아니라
+**미측정**이다(USD 응답에도 여유가 섰다).
+
+in_scope 에 다음 둘을 더한다.
+
+```
+web/src/display/floorMargin.ts
+web/src/display/floorMargin.test.ts
+```
+
+`web/src/display/` 디렉터리를 통째로 넣지 않는다 — 이 slice 가 고치는 것은 **금액의 단위를 읽는
+자리**이고, 같은 디렉터리의 다른 표시 함수들은 이 축과 무관하다(앞 라운드가 `moneyDisplay.ts` 를
+파일로 집은 이유와 같다).
