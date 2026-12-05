@@ -6515,7 +6515,7 @@ _rw_list_baseline() {
   printf '%s.timer enabled enabled\n' bidvector-backup bidvector-collection bidvector-run-watch > "$RW_LIST_FILE"
 }
 _rw_list_baseline
-_rw_table() { # <마지막 성공 epoch|-> <ExecMainStatus> <ActiveState> — 수집 갈래의 마지막 run
+_rw_table() { # <마지막 실행 epoch|-> <ExecMainStatus> <ActiveState> — 수집 갈래의 마지막 run
   local succ="$1" st="$2" active="$3"
   {
     printf 'bidvector-collection.timer|LoadState|loaded\n'
@@ -6617,7 +6617,7 @@ _rw_hold() { # <잠금 파일> — 획득을 **표식 파일로 확인**한다(�
 _rw_unhold() { rm -f "$T/rw-held"; wait "$RW_HOLDER" 2>/dev/null || true; RW_HOLDER=""; }
 # `SuccessExitStatus` 를 표에 더한다 — **liveness 집합의 입력**이다(없으면 빈 줄이고 집합은 {0} 이다).
 _rw_ses() { printf '%s.service|SuccessExitStatus|%s\n' "$1" "$2" >> "$RW_TABLE"; }
-_rw_seed_state() { # <수집 상태> <백업 상태> [수집 공백] [수집 마지막성공] — 전이 계수를 한 갈래로 좁힌다
+_rw_seed_state() { # <수집 상태> <백업 상태> [수집 공백] [수집 마지막실행] — 전이 계수를 한 갈래로 좁힌다
   {
     printf '# bidvector run-watch state v1\n'
     printf 'watchedAt %s\n' "$rw_now"
@@ -6760,17 +6760,17 @@ done
 _rw_table "$rw_old" 4 inactive
 rm -f "$RW_STATE_FILE"
 _rw_run_fresh
-_expect_text 'bidvector-collection UNKNOWN .*마지막 성공을 모른다' "장부를 지운 자리에서 마지막 run 이 미룸이면 **여전히 운다**(UNKNOWN — 미룸은 성공이 아니다)"
+_expect_text 'bidvector-collection UNKNOWN .*마지막 실행을 모른다' "장부를 지운 자리에서 마지막 run 이 미룸이면 **여전히 운다**(UNKNOWN — 미룸은 성공이 아니다)"
 _rw_table "$rw_old" 0 inactive
 rm -f "$RW_STATE_FILE"
 _rw_run_fresh
-_expect_text 'bidvector-collection STALE' "장부를 지운 자리에서도 마지막 성공이 문턱을 넘겼으면 **여전히 운다**(STALE)"
+_expect_text 'bidvector-collection STALE' "장부를 지운 자리에서도 마지막 실행이 문턱을 넘겼으면 **여전히 운다**(STALE)"
 
 # ── 자료 축 — 축 A 를 **가리지 않는다** ──────────────────────────────────────
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
 rm -f "$RW_STATE_FILE"
 _rw_run_fresh "$(_rw_stale_date)"
-_expect_text 'bidvector-collection GAP .*덮인 조회일이' "**자료 축은 독립 축이다** — 마지막 성공이 신선해도 덮인 조회일이 17C 의 문턱을 넘겼으면 운다(그 판정은 17C 의 커널이 내리고 이 셸은 문턱을 다시 세우지 않는다)"
+_expect_text 'bidvector-collection GAP .*덮인 조회일이' "**자료 축은 독립 축이다** — 마지막 실행이 신선해도 덮인 조회일이 17C 의 문턱을 넘겼으면 운다(그 판정은 17C 의 커널이 내리고 이 셸은 문턱을 다시 세우지 않는다)"
 _expect_text 'bidvector-collection GAP .*뒤처짐=3' "발송 본문의 수 칸은 **덮인 조회일의 뒤처짐**이다(표시용 · 판정은 위 줄이 이미 했다)"
 _expect_no_text '받지 않은 날이' "문면이 「받지 않은 날의 수」를 말하지 않는다 — 그 수는 저장소에 없다(덮임은 끊기지 않은 연속 성공 구간의 끝이다)"
 _expect_no_text '전 업종' "문면이 **전 업종 수집 확인을 함의하지 않는다**(덮임의 바는 슬롯 계수이고 업종 집합이 아니다 · OPEN-17C-COVERAGE-SLOT-COUNT-NOT-SET)"
@@ -6852,19 +6852,19 @@ _rw_table "$rw_now" 2 inactive
 _rw_ses bidvector-collection "2 4"
 _rw_seed_state OK OK - "$rw_old"
 _rw_run_fresh
-_expect_text 'bidvector-collection OK 마지막성공' "설계된 무작업(2)으로 끝난 run 도 **돌았다** — 성공 집합에 든 그 코드가 장부를 전진시킨다(앞 성공이 문턱보다 오래됐어도 OK 다)"
+_expect_text 'bidvector-collection OK 마지막실행' "설계된 무작업(2)으로 끝난 run 도 **돌았다** — 성공 집합에 든 그 코드가 장부를 전진시킨다(앞 성공이 문턱보다 오래됐어도 OK 다)"
 _rw_expect_sends 0 "그 갈래는 건강하므로 **한 통도 가지 않는다**(거짓 미실행 경보가 서지 않는다)"
 # **음성 대조** — 같은 fixture 에서 미룸 코드면 여전히 운다. 없으면 위 둘은 「무엇이든 조용하다」의 산출이다.
 _rw_table "$rw_now" 4 inactive
 _rw_ses bidvector-collection "2 4"
 _rw_seed_state OK OK - "$rw_old"
 _rw_run_fresh
-_expect_text 'bidvector-collection STALE 마지막성공' "미룸(4)은 장부를 전진시키지 않는다 — 「미룸이 사흘 이어짐」 탐지가 그대로 선다(음성 대조)"
+_expect_text 'bidvector-collection STALE 마지막실행' "미룸(4)은 장부를 전진시키지 않는다 — 「미룸이 사흘 이어짐」 탐지가 그대로 선다(음성 대조)"
 _rw_table "$rw_now" 5 inactive
 _rw_ses bidvector-collection "4 5"
 _rw_seed_state OK OK - "$rw_old"
 _rw_run_fresh
-_expect_text 'bidvector-collection STALE 마지막성공' "relay 의 5(러너 LEASE_BUSY)도 미룸이라 전진하지 않는다 — 다른 갈래의 5(ALREADY_RUNNING)는 애초에 성공 집합 밖이라 전역으로 빼도 per-unit 과 같다"
+_expect_text 'bidvector-collection STALE 마지막실행' "relay 의 5(러너 LEASE_BUSY)도 미룸이라 전진하지 않는다 — 다른 갈래의 5(ALREADY_RUNNING)는 애초에 성공 집합 밖이라 전역으로 빼도 per-unit 과 같다"
 # 미룸 코드의 정본은 **이 파일 밖**이다 — 한쪽만 움직이면 건강한 무작업이 거짓 STALE 이 되거나 미룸이
 # 성공으로 센다. `4` 는 공유 잠금 술어의 경합 코드이고 `5` 는 relay 러너의 LEASE_BUSY(§13.2 표)다.
 if command grep -qE '_PROD_LOCK_EXIT=4' "$REPO_ROOT/tools/prod-env.sh" \
@@ -6885,7 +6885,7 @@ _rw_seed_state OK OK - 4102444800
 _rw_run_fresh
 _expect_text 'bidvector-collection UNKNOWN .*미래' "미래 시각의 장부는 그 갈래를 영구히 OK 로 만들지 않는다 — 그 창은 UNKNOWN 으로 운다"
 if command grep -qE '^branch bidvector-collection UNKNOWN - ' "$RW_STATE_FILE"; then
-  _ok "그 run 이 미래 값을 **장부에서 버린다**(마지막 성공 칸이 빈 표식이다) — 다음 run 이 systemd 의 결말에서 다시 세운다(자기 치유)"
+  _ok "그 run 이 미래 값을 **장부에서 버린다**(마지막 실행 칸이 빈 표식이다) — 다음 run 이 systemd 의 결말에서 다시 세운다(자기 치유)"
 else
   _bad "미래 값이 장부에 남았다 — 시계가 그 시각을 지날 때까지 그 갈래가 침묵한다: $(command grep -F 'branch bidvector-collection' "$RW_STATE_FILE" | head -n1)"
 fi
@@ -6953,7 +6953,7 @@ for rw_case in 86400 21600; do
   rm -f "$RW_STATE_FILE"
   _rw_table "$(( rw_now + rw_case ))" 0 inactive
   _rw_run_fresh
-  _expect_text 'bidvector-collection UNKNOWN .*마지막 성공을 모른다' "미래 결말은 받지 않는다(+${rw_case}초) — 첫 창이 **모른다**로 선다"
+  _expect_text 'bidvector-collection UNKNOWN .*마지막 실행을 모른다' "미래 결말은 받지 않는다(+${rw_case}초) — 첫 창이 **모른다**로 선다"
   if command grep -qE '^branch bidvector-collection UNKNOWN - ' "$RW_STATE_FILE"; then
     _ok "그 창의 장부도 빈 표식이다(+${rw_case}초) — 다음 창이 그 값을 미래로 읽어 울 자리가 없다"
   else
@@ -6962,6 +6962,25 @@ for rw_case in 86400 21600; do
   _rw_run_fresh
   _rw_expect_sends 0 "다음 창은 **조용하다**(+${rw_case}초) — OK ↔ UNKNOWN 진동이 서지 않는다"
 done
+
+# ── 축 A 의 이름은 한 어휘다(cr r2 M-2) ─────────────────────────────────────
+# `2`(설계된 무작업)가 장부를 전진시키므로 「마지막 성공」은 거짓말이다 — 받는 사람이 journal 의 판정
+# 줄과 본문을 다른 뜻으로 읽는다. 보내는 쪽 셋에 옛 어휘가 **하나도 없는지** 세고, wire 플래그는
+# 그대로인지 함께 본다(이름만 고치고 계약을 깨면 경보 하네스가 붉어진다 — 그 쪽은 본문 전문 등식).
+rw_vocab_src=("$REPO_ROOT/tools/prod-run-watch.sh" "$REPO_ROOT/tools/prod-alert-telegram.sh" \
+  "$REPO_ROOT/tools/prod-alert-check.sh")
+rw_vocab_old="$(command grep -h -o -e '마지막성공' -e '마지막 성공' "${rw_vocab_src[@]}" | command grep -c '' || true)"
+rw_vocab_new="$(command grep -h -o -e '마지막실행' -e '마지막 실행' "${rw_vocab_src[@]}" | command grep -c '' || true)"
+if [ "$rw_vocab_old" = 0 ] && [ "$rw_vocab_new" -ge 10 ]; then
+  _ok "축 A 의 이름 — 보내는 쪽 셋에 옛 어휘가 0 자리이고 새 어휘가 $rw_vocab_new 자리다(journal·본문·사유가 한 뜻)"
+else
+  _bad "축 A 의 이름이 갈렸다 — 옛 어휘 $rw_vocab_old 자리 · 새 어휘 $rw_vocab_new 자리(기대: 0 · 10 이상)"
+fi
+if command grep -q -- '--last-success' "$REPO_ROOT/tools/prod-run-watch.sh"; then
+  _ok "wire 플래그는 그대로다 — 어휘를 옮기면서 경보 스크립트와의 계약을 깨지 않았다"
+else
+  _bad "감시가 경보를 부르는 플래그 이름이 사라졌다(--last-success)"
+fi
 
 # ── 백업 갈래 — 17J 가 넘긴 축 둘(§8.7) ──────────────────────────────────────
 # 이름 꼴은 `tools/prod-backup.sh` 에서 읽는다(사본을 두면 꼴을 바꾸는 날 감시가 fail-open 이다).
@@ -7068,7 +7087,7 @@ unset rw_src rw_tbl rw_code RW_UNITS_FILE rw_want rw_rb_units rw_missing rw_extr
   rw_now RW_GAP_UNIT RW_GAP_SELF RW_TSS_MIN RW_THRESHOLD_WANT RW_THRESHOLD_NO_TSS \
   rw_keep rw_old rw_case rw_state_mode rw_i RW_ARGS RW_HOLDER RW_CAL_UTC_HOST \
   RW_GAP_WEEKLY RW_WEEKLY_OFFSET RW_UNCUT_MAX rw_spec_n rw_lit rw_lit_n rw_lit_extra \
-  RW_THRESHOLD_NO_SELF rw_args_keep rw_fail1 rw_bad_v rw_eval_n rw_state_n
+  RW_THRESHOLD_NO_SELF rw_args_keep rw_fail1 rw_bad_v rw_eval_n rw_state_n rw_vocab_src rw_vocab_old rw_vocab_new
 
 # 이 블록들이 쓴 임시값을 걷는다(cr L-8 — 같은 파일의 다른 임시값과 같은 관례).
 unset DIR_EXPECT RELAYENV_EXPECT KONEPSENV_EXPECT dir_lines relayenv_lines konepsenv_lines \

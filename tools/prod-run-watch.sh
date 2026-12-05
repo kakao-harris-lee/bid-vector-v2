@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# M17/17K — 주기 갈래의 **마지막 성공이 얼마나 오래됐는가**를 재고, 상태가 바뀔 때만 운다.
+# M17/17K — 주기 갈래의 **마지막 실행이 얼마나 오래됐는가**를 재고, 상태가 바뀔 때만 운다.
 #
 #     ./tools/prod-run-watch.sh --env-file <경로> --state-dir <경로> --backup-dir <경로> \
 #                               [--relay-env-file <경로>] [--dry-run]
@@ -7,11 +7,11 @@
 # 왜 있는가(runbook §8.6 · `OPEN-17G-NO-MISSED-RUN-ALERT`): 지금의 경보는 **돌다가 실패한 것**만
 # 안다. 타이머가 뜨지 않으면 service 가 돌지 않고 **돌지 않은 service 는 실패하지 않는다.** host 가
 # 며칠 멈췄다 돌아오면 `Persistent=true` 의 따라잡기 run 이 **`exit 0` 으로** 끝나 이틀치만 메우고
-# 조용하다(17G 실측). 재는 것을 「실패했는가」에서 「마지막 성공이 얼마나 오래됐는가」로 바꾼다.
+# 조용하다(17G 실측). 재는 것을 「실패했는가」에서 「마지막 실행이 얼마나 오래됐는가」로 바꾼다.
 #
 # **systemd 는 역사를 갖지 않는다.** `systemctl show` 가 주는 것은 **마지막 run 한 번**의 결과이고,
 # 그 run 이 미룸(`4`)이면 그 앞의 성공이 언제였는지 systemd 는 모른다. 그래서 이 스크립트가
-# 갈래마다 **마지막 성공 시각을 단조 장부로** 쥔다(상태 파일) — 그것이 「미룸 사흘」과 「성공 한 번」을
+# 갈래마다 **마지막 실행 시각을 단조 장부로** 쥔다(상태 파일) — 그것이 「미룸 사흘」과 「성공 한 번」을
 # 가르는 자리다.
 #
 # **문턱에 손으로 적은 수가 없다.** 갈래마다
@@ -19,7 +19,7 @@
 # 이고, 간격은 **systemd 가 계산한다**(`systemd-analyze calendar` — 쉼표 목록·요일 지정·시간대를
 # 우리가 해석하지 않는다. 달력 문법 파서를 손으로 쓰면 그 열거가 다음 꼴에서 열린다).
 #
-# **보내는 것은 갈래 이름 · 마지막 성공 시각 · 뒤처짐 일수뿐이다**(runbook §9.5 의 규칙 그대로).
+# **보내는 것은 갈래 이름 · 마지막 실행 시각 · 뒤처짐 일수뿐이다**(runbook §9.5 의 규칙 그대로).
 # 문면은 이 스크립트가 만들지 않는다 — `tools/prod-alert-telegram.sh` 의 `--missed-run`·`--recovered`
 # 가 고정 틀을 갖고 있고 **거기에는 문면 인자가 없다**(호출자가 칸을 넓힐 수 없는 자리가 구조다).
 #
@@ -349,12 +349,12 @@ _data_field() {
 
 # 상태 넷의 뜻(정본은 runbook §9.6):
 #   OK      — 돌았고 받은 것도 문턱 안이다
-#   STALE   — **축 A**: 마지막 성공이 문턱보다 오래됐다(또는 백업 파일 축이 말한다)
+#   STALE   — **축 A**: 마지막 실행이 문턱보다 오래됐다(또는 백업 파일 축이 말한다)
 #   GAP     — **자료 축**: 덮인 조회일이 17C 의 문턱을 넘겼다(「받지 않은 날의 수」가 아니다 —
 #             그 수는 저장소에 없다. 덮임은 끊기지 않은 연속 성공 구간의 끝이다)
 #   UNKNOWN — 재지 못했다(깔리지 않음 · 장부 손상 · 자료 축 읽기 실패 · 성공 수집 없음)
 #
-# ── 상태 파일 — 「앞서 무엇을 보냈는가」와 갈래별 마지막 성공의 장부 ─────────────
+# ── 상태 파일 — 「앞서 무엇을 보냈는가」와 갈래별 마지막 실행의 장부 ─────────────
 # 꼴은 줄 단위이고 **엄격하다**: 모르는 줄이 하나라도 있으면 파일 전체를 **손상**으로 보고 모든 갈래가
 # `UNKNOWN` 이 된다(손으로 고쳐 조용해지는 길을 두지 않는다 — 무엇을 잃었는지 알 수 없다).
 #
@@ -475,7 +475,7 @@ for unit in $ALL_UNITS; do
         reason="상태 장부가 손상됐다(${STATE_CORRUPT}) — 무엇을 잃었는지 알 수 없다(이 run 이 장부를 다시 세운다)"
       elif [ -n "$ledger_future" ]; then
         verdict=UNKNOWN
-        reason="장부의 마지막 결말이 **미래**다($(TZ=Asia/Seoul date -d "@${ledger_future}" '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo "${ledger_future}")) — 앞으로 튄 시계가 남긴 값이라 이 run 이 그 값을 버린다(다음 run 이 systemd 의 결말에서 다시 세운다)"
+        reason="장부의 마지막 실행이 **미래**다($(TZ=Asia/Seoul date -d "@${ledger_future}" '+%Y-%m-%dT%H:%M:%S%z' 2>/dev/null || echo "${ledger_future}")) — 앞으로 튄 시계가 남긴 값이라 이 run 이 그 값을 버린다(다음 run 이 systemd 의 결말에서 다시 세운다)"
         last_success=""
       elif [ "$active_state" = activating ]; then
         # 도는 중인 긴 run 을 미실행으로 읽지 않는다. 유예는 `시작 + 상한`이고, 상한이 없는 unit
@@ -488,12 +488,12 @@ for unit in $ALL_UNITS; do
         fi
       elif [ -z "$last_success" ]; then
         verdict=UNKNOWN
-        reason="마지막 성공을 모른다(장부에 없고 마지막 run 도 0 이 아니다 — 미룸이 이어지면 이 자리다)"
+        reason="마지막 실행을 모른다(장부에 없고 마지막 run 도 0 이 아니다 — 미룸이 이어지면 이 자리다)"
       elif [ $(( (NOW_EPOCH - last_success) / 60 )) -gt "$threshold" ]; then
         verdict=STALE
-        reason="마지막 성공이 $(( (NOW_EPOCH - last_success) / 60 ))분 전이고 문턱 ${threshold}분을 넘겼다"
+        reason="마지막 실행이 $(( (NOW_EPOCH - last_success) / 60 ))분 전이고 문턱 ${threshold}분을 넘겼다"
       else
-        verdict=OK; reason="마지막 성공이 문턱 ${threshold}분 안이다"
+        verdict=OK; reason="마지막 실행이 문턱 ${threshold}분 안이다"
       fi
     fi
   fi
@@ -600,7 +600,7 @@ for unit in $ALL_UNITS; do
   fi
   gap_out=unknown
   [ "$gap_days" = - ] || gap_out="$gap_days"
-  echo "run-watch: ${unit} ${verdict} 마지막성공=${last_iso} 문턱=${threshold:-unknown}분 뒤처짐=${gap_out} — ${reason}"
+  echo "run-watch: ${unit} ${verdict} 마지막실행=${last_iso} 문턱=${threshold:-unknown}분 뒤처짐=${gap_out} — ${reason}"
 
   prev="$(_prev_of "$PREV_STATE" "$unit")"
   [ -n "$prev" ] || prev=미평가
@@ -629,7 +629,7 @@ for unit in $ALL_UNITS; do
   # 전이가 없고 발송기를 다시 부르지 않는다 — 한 번의 `429`·`5xx`·일시적 DNS 실패가 그 갈래의
   # 미실행 경보를 **영구히 삼킨다**(멈춘 갈래는 상태가 더 바뀌지 않는다). 앞 판정이 없던 첫
   # 평가였으면 줄을 **쓰지 않는다** — 부재는 손상이 아니라 첫 평가이므로 다음 run 이 같은 전이를
-  # 다시 보고 다시 보낸다. 되풀이 상한은 타이머가 하루 두 번인 것으로 이미 서 있다. 마지막 성공·공백
+  # 다시 보고 다시 보낸다. 되풀이 상한은 타이머가 하루 두 번인 것으로 이미 서 있다. 마지막 실행·공백
   # 칸은 **이 창의 값**을 그대로 쓴다(장부의 단조성은 발송 결과와 무관하다).
   state_verdict="$verdict"
   [ "$send_failed_here" = 0 ] || state_verdict="$prev"
