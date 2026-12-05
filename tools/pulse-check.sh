@@ -1,0 +1,133 @@
+#!/usr/bin/env bash
+# M17/17M — **host 밖에서** 공개 신선도 투영을 읽고 판정한다(계약 D-5·D-8).
+#
+#     ./tools/pulse-check.sh --origin <https://도메인> [--retry-delay-seconds <N>]
+#
+# 운영 host 가 꺼져 있는 동안 그것을 아는 길은 밖에서 읽는 것뿐이다 — host 는 밖으로 쏘지 않고,
+# host 안의 감시(runbook §9.4~§9.6)는 host 와 함께 멈춘다. 이 스크립트가 그 밖의 자리다.
+#
+# **종료 코드가 곧 처방이다** — 운영자가 할 일이 다르기 때문에 사유마다 코드를 가른다.
+#   0 조용(전 갈래 FRESH 또는 NOT_JUDGED)
+#   3 설정 부재·사용법(변수가 없다 — **건너뛰지 않는다**. 조용한 건너뜀은 감시의 부재다)
+#   4 **도달 불가**: 연결·TLS 실패, 200 이 아닌 응답(429 를 뺀다) → 서비스가 없다(반입·재기동)
+#   5 **계약 어긋남**: 응답 꼴이 공개 계약과 다르다 → 판(release)과 감시자가 어긋났다
+#   6 **낡음**: STALE 또는 NEVER_COLLECTED 갈래 ≥ 1 → 서비스는 있고 자료가 낡았다(수집 확인)
+#   7 **이어지는 429**: 상한에 계속 걸린다 → 도달은 되지만 신선도 축이 무기한 미지다
+#
+# 4 와 6 을 가르는 것이 이 스크립트의 핵심이다. 둘을 접으면 「서비스가 내려갔다」와 「수집이
+# 멈췄다」가 같은 통지가 되고, 운영자가 둘 중 어느 처방을 꺼낼지 모른다.
+#
+# **429 는 도달 실패가 아니다.** 한 번은 조용히 한 번 더 시도하고, 두 번째도 429 면 운다 — 그
+# 상태가 신선도 감시를 **조용히 끄는** 유일한 길이라서다(상한은 호출자 주소별이므로 남이 밖의
+# 감시자의 버킷을 태우려면 같은 주소여야 한다). 알려진 제한은 runbook §9.7 에 있다.
+#
+# **문턱을 여기서 재지 않는다.** 날짜도 시각도 받지 않고 판정만 받는다 — 문턱을 host 가 쥐므로
+# 밖에 그 사본이 서지 않고, 이 스크립트의 주기를 늘려도 문턱이 느슨해지지 않는다.
+set -euo pipefail
+
+_say() { echo "pulse-check: $1"; }
+_die() { echo "pulse-check: $1" >&2; exit "${2:-1}"; }
+
+readonly PATH_SUFFIX="/api/public/data-freshness"
+readonly FETCH_TIMEOUT_S=15
+readonly DEFAULT_RETRY_DELAY_S=20
+# 판정 어휘 — **닫혀 있다.** 여기 없는 값은 계약 어긋남이다(판과 감시자가 어긋난 상태이고,
+# 모르는 값을 조용히 지나면 그 어긋남이 신선도 감시를 소리 없이 비운다).
+readonly QUIET_VERDICTS="FRESH NOT_JUDGED"
+readonly ALARM_VERDICTS="STALE NEVER_COLLECTED"
+
+origin="" retry_delay="$DEFAULT_RETRY_DELAY_S"
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --origin) [ "$#" -ge 2 ] || _die "--origin 값이 없다" 3; origin="$2"; shift 2 ;;
+    --retry-delay-seconds)
+      [ "$#" -ge 2 ] || _die "--retry-delay-seconds 값이 없다" 3; retry_delay="$2"; shift 2 ;;
+    *) _die "알 수 없는 인자: $1" 3 ;;
+  esac
+done
+
+# 변수 부재는 **실패다.** 워크플로가 이 자리에서 건너뛰면 감시가 없는 것과 같은 값이 되고,
+# 그 상태는 초록으로 보인다.
+[ -n "$origin" ] \
+  || _die "--origin 이 비었다 — 저장소 변수(BIDVECTOR_PUBLIC_ORIGIN)가 설정되지 않았다" 3
+# **https 를 요구한다.** 공개 자료라 비밀은 아니지만, 평문이면 중간에서 FRESH 를 위조해 경보를
+# 끌 수 있다 — 감시의 값은 「위조되지 않은 판정」에 달려 있다.
+case "$origin" in
+  https://*) ;;
+  *) _die "--origin 은 https:// 로 시작해야 한다 — 평문이면 판정을 위조해 경보를 끌 수 있다" 3 ;;
+esac
+[[ "$retry_delay" =~ ^[0-9]+$ ]] || _die "--retry-delay-seconds 는 정수다" 3
+command -v curl >/dev/null 2>&1 || _die "curl 이 필요하다" 3
+command -v jq >/dev/null 2>&1 || _die "jq 가 필요하다" 3
+
+readonly URL="${origin%/}${PATH_SUFFIX}"
+
+# 본문과 상태 코드를 한 번에 받는다. `--fail` 을 쓰지 않는다 — 비-200 의 **코드가 처방을 가르므로**
+# 코드를 봐야 한다. `-L` 도 쓰지 않는다: 평문으로의 redirect 를 따라가면 위의 https 요구가 무의미해진다.
+# `--proto '=https'` 로 첫 요청의 규약도 고정한다.
+BODY="" STATUS=""
+_fetch() {
+  local out rc
+  set +e
+  out="$(curl --silent --show-error --proto '=https' --max-time "$FETCH_TIMEOUT_S" \
+    --header 'Accept: application/json' --write-out '\n%{http_code}' "$URL" 2>/dev/null)"
+  rc=$?
+  set -e
+  [ "$rc" -eq 0 ] || return "$rc"
+  STATUS="${out##*$'\n'}"
+  BODY="${out%$'\n'*}"
+}
+
+if ! _fetch; then
+  _die "도달 불가 — 연결 또는 TLS 가 실패했다(서비스가 없다: 반입·재기동을 본다)" 4
+fi
+
+if [ "$STATUS" = "429" ]; then
+  _say "429 — 도달은 됐다(상한). ${retry_delay}초 뒤 한 번 더 본다"
+  sleep "$retry_delay"
+  if ! _fetch; then
+    _die "도달 불가 — 재시도에서 연결 또는 TLS 가 실패했다" 4
+  fi
+  [ "$STATUS" != "429" ] \
+    || _die "429 가 이어진다 — 도달은 되지만 신선도 축이 미지다(runbook §9.7 의 알려진 제한)" 7
+fi
+
+[ "$STATUS" = "200" ] \
+  || _die "도달 불가 — 200 이 아니다(${STATUS}). 서비스가 없거나 경로가 바뀌었다" 4
+
+jq -e 'type == "object"' >/dev/null 2>&1 <<<"$BODY" \
+  || _die "계약 어긋남 — 응답이 JSON 객체가 아니다" 5
+
+# 꼴 술어 넷. **열거가 아니라 등식**이다 — 「있어야 하는 칸이 있다」가 아니라 「칸이 정확히
+# 이것뿐이다」를 요구해야 칸이 늘어난 판을 잡는다(늘어난 칸은 동의 밖의 공개다).
+top_keys="$(jq -r 'keys | join(",")' <<<"$BODY")"
+[ "$top_keys" = "branches" ] \
+  || _die "계약 어긋남 — 최상위 칸이 branches 하나가 아니다: [${top_keys}]" 5
+
+jq -e '.branches | type == "array"' >/dev/null 2>&1 <<<"$BODY" \
+  || _die "계약 어긋남 — branches 가 배열이 아니다" 5
+
+# **빈 배열은 운다.** 갈래 수는 서버가 정하지만 0 은 계약 위반이고, 0 을 조용히 지나면 아래
+# 「낡은 갈래가 있는가」가 **공허하게 참**이 되어 감시가 아무것도 보지 않는다.
+count="$(jq -r '.branches | length' <<<"$BODY")"
+[ "$count" -gt 0 ] \
+  || _die "계약 어긋남 — branches 가 비었다(갈래 0 은 감시를 공허하게 만든다)" 5
+
+bad_keys="$(jq -r '[.branches[] | keys | join(",")] | map(select(. != "branch,verdict")) | join(" | ")' \
+  <<<"$BODY")"
+[ -z "$bad_keys" ] \
+  || _die "계약 어긋남 — 갈래 줄의 칸이 branch·verdict 둘이 아니다: [${bad_keys}]" 5
+
+unknown="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
+  '($vocab | split(" ")) as $v | [.branches[] | select((.verdict | type != "string") or (.verdict as $x | $v | index($x) | not)) | (.branch | tostring) + "=" + (.verdict | tostring)] | join(" ")' \
+  <<<"$BODY")"
+[ -z "$unknown" ] \
+  || _die "계약 어긋남 — 판정이 닫힌 어휘 밖이다: ${unknown}" 5
+
+stale="$(jq -r --arg alarm "$ALARM_VERDICTS" \
+  '($alarm | split(" ")) as $a | [.branches[] | select(.verdict as $x | $a | index($x)) | .branch + "=" + .verdict] | join(" ")' \
+  <<<"$BODY")"
+[ -z "$stale" ] \
+  || _die "낡음 — ${stale} (서비스는 있다: 수집 unit 과 공백을 본다)" 6
+
+_say "OK — 갈래 ${count} · 전부 조용(${QUIET_VERDICTS// /·})"

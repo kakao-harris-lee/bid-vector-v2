@@ -16,7 +16,9 @@
 #           단계 1 과 같다(응답 코드 + 응답한 server 블록의 인증서 표지) ⓑ **새 거동**: 테스트 도메인
 #           (`bidvector.test`) 80 → 301 · ACME 경로 200 · 443 → 운영 site 의 Caddy 를 지나 상류에 닿는다
 #           · 보안 헤더·HSTS 값 등식 · `Server` 에 버전 없음 · `/actuator*` 404 · 위조 XFF 가 상류에
-#           닿지 않음 · `/api/session` 버스트가 429 · 인증서 남은 일수 검사(`prod-cert-check.sh`).
+#           닿지 않음 · `/api/session` 버스트가 429 · 인증서 남은 일수 검사(`prod-cert-check.sh`)
+#           · **공개 신선도 투영의 버스트가 429 이고 끊긴 요청은 상류에 닿지 않는다**(M17/17M N10 —
+#           그 경로는 인증 없이 닿고 요청마다 감사 행을 만들므로, 「429 를 냈다」만으로는 모자라다).
 #
 # 상류는 대역이다: proxy(운영 site) 의 app·web 상류를 **요청 헤더를 되돌려 주는 echo**(proxy 와 같은
 # caddy 베이스)로 바꾼다 — app 은 XFF 를 읽지 않으므로 「상류가 무엇을 받았는가」는 echo 로만 잴 수
@@ -48,6 +50,11 @@ FORGED_XFF="203.0.113.66"
 # 조각의 limit_req: 분당 10 + 버스트 5 → 첫 6 건 통과, 그 뒤 429. 버스트를 넘겨 보낸다.
 SESSION_BURST_SEND=10
 SESSION_EXPECT_PASS=6
+# 공개 신선도 투영의 limit_req(M17/17M): 분당 12 + 버스트 4 → 첫 5 건 통과, 그 뒤 429.
+# 통과 수의 유도는 session 존과 같다(`1 + burst`) — 조각의 수를 베끼지 않고 그 등식만 쓴다.
+PUBLIC_FRESHNESS_PATH="/api/public/data-freshness"
+PUBLIC_BURST_SEND=10
+PUBLIC_EXPECT_PASS=5
 # 하네스가 만드는 테스트 인증서의 유효 일수 — 인증서 검사의 양성(임계 21 통과)·음성(임계 90 미달) 대조.
 TEST_CERT_DAYS=60
 EXPECT_HSTS="max-age=86400"
@@ -487,8 +494,34 @@ else
   [ "$FAILS" -gt "$n9_before" ] || echo "  nginx 출력: XFF == X-Real-IP == 접속 주소 · 위조 값 0"
 fi
 
+_step "(N10) 공개 신선도 투영의 유량 제한 — ${PUBLIC_BURST_SEND}건 중 ${PUBLIC_EXPECT_PASS}건 통과 · 상한을 넘은 요청은 상류에 닿지 않는다"
+# **두 열로 센다.** 상태 코드 분포만 보면 「429 를 냈다」까지이고, 이 slice 가 지켜야 하는 것은
+# 그보다 하나 더다: 끊긴 요청이 app 에 **닿지 않아** 조회 둘과 **감사 행 하나**를 만들지 않는 것.
+# 상류 echo 는 응답에 `uri=[…]` 를 싣고 nginx 의 429 본문에는 그 표지가 없으므로, **표지를 가진
+# 응답의 수 == 상류에 닿은 요청의 수**다. 그 수가 통과 수와 같으면 끊긴 요청의 상류 도달이 0 이다.
+pub_codes=""
+pub_reached=0
+for i in $(seq 1 "$PUBLIC_BURST_SEND"); do
+  out="$(_https -w '\n%{http_code}' "$(_u "$PUBLIC_FRESHNESS_PATH")" || printf '\n000')"
+  pub_codes+="${out##*$'\n'} "
+  case "${out%$'\n'*}" in *"uri=[${PUBLIC_FRESHNESS_PATH}]"*) pub_reached=$((pub_reached + 1)) ;; esac
+done
+pub_pass="$(printf '%s' "$pub_codes" | tr ' ' '\n' | grep -c '^200$' || true)"
+pub_limited="$(printf '%s' "$pub_codes" | tr ' ' '\n' | grep -c '^429$' || true)"
+[ "$pub_pass" = "$PUBLIC_EXPECT_PASS" ] && [ "$pub_limited" = "$((PUBLIC_BURST_SEND - PUBLIC_EXPECT_PASS))" ] \
+  || fail "공개 투영의 유량 제한 분포가 기대와 다르다: [${pub_codes% }]"
+# 둘째 열 — 상류 도달 수가 통과 수와 **같다**(끊긴 요청의 도달 0). 0 이면 양성 대조가 공허하므로
+# 「통과 수와 같다」와 「0 보다 크다」를 함께 요구한다.
+[ "$pub_reached" -gt 0 ] || fail "상류에 닿은 응답 표지가 하나도 없다 — 이 단언이 공허하다(양성 대조 실패)"
+[ "$pub_reached" = "$pub_pass" ] \
+  || fail "상한을 넘은 요청이 상류에 닿았다: 통과 ${pub_pass} · 상류 도달 ${pub_reached}"
+# 대조: 같은 순간 다른 공개 뿌리 경로는 제한되지 않는다(존이 그 경로 하나에만 걸렸다).
+code="$(_https -o /dev/null -w '%{http_code}' "$(_u /api/public/other)" || true)"
+[ "$code" = "200" ] || fail "제한 직후 다른 /api/public 경로가 200 이 아니다: $code"
+echo "  통과 ${pub_pass} · 429 ${pub_limited} · 상류 도달 ${pub_reached}(= 통과)"
+
 if [ "$FAILS" -gt 0 ]; then
   echo "prod-nginx-check: FAIL ${FAILS}" >&2
   exit 1
 fi
-echo "prod-nginx-check: OK — 불변 $(printf '%s\n' "$AFTER" | wc -l | tr -d ' ')표지 · 새 거동 N2~N9"
+echo "prod-nginx-check: OK — 불변 $(printf '%s\n' "$AFTER" | wc -l | tr -d ' ')표지 · 새 거동 N2~N10"

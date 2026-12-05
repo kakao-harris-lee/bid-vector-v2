@@ -470,9 +470,25 @@ jobs:
       # 먼저 잰다. r1 이 빌드 step 둘을 하나로 합치면서 취약점 게이트 둘의 조건이 옛 id 를 그대로
       # 가리켰고, 없는 step 의 `outcome` 은 null 이라 두 게이트가 **매 실행 조용히 skipped** 였다
       # (실패가 아니라 부재라 job 은 초록이었다). 가장 앞에 두어 비싼 step 앞에서 끊는다.
+      #
+      # **M17/17M — 인자가 파일에서 디렉터리로 바뀌었다.** 파일 이름을 CI 가 들고 있으면 새
+      # 워크플로는 아무 게이트에도 안 걸린 채 태어난다(예약 감시 `pulse.yml` 이 더해지는 순간이
+      # 그 사각이 열리는 순간이었다). 핀 게이트는 처음부터 디렉터리를 받았다.
       - name: 워크플로 step 참조 검사 — 매달린 steps.<id> 0 (S-20z)
         id: workflow_step_refs
-        run: ./tools/workflow-step-refs-check.sh .github/workflows/ci.yml
+        run: ./tools/workflow-step-refs-check.sh .github/workflows
+
+      # M17/17M — 예약 감시 워크플로의 **끌 수 있는 자리**를 잠근다(`if:`·`continue-on-error`·
+      # `cron` 부재·술어 호출 부재·권한 확대). 그 넷은 고장과 달리 조용하고, 꺼진 감시는
+      # 초록으로 보인다. 변이 음성 대조 넷을 스크립트가 자기 안에서 돌린다.
+      - name: 예약 감시 워크플로 검사 — 조건 0 · 술어 호출 · 권한 등식 (S-20z3)
+        run: ./tools/pulse-workflow-check.sh
+
+      # M17/17M — 밖의 감시 **술어**를 fixture 로 잰다(종료 코드 등식 19 + 변이 음성 대조 1).
+      # 술어가 YAML 인라인이면 어긋났을 때 아는 길이 없고, 그 고장은 운영 정지와 겹칠 때만
+      # 드러난다 — 그때 조용하다는 것이 바로 고장의 모양이다.
+      - name: 밖의 감시 술어 검사 — fixture 종료 코드 등식 (S-20z4)
+        run: ./tools/pulse-check-guard.sh
 
       # M15/15S(D-15S-2·7) — **이 워크플로가 부르는 액션이 전부 commit SHA 로 핀돼 있는가.**
       # 자리가 위 검사 바로 옆인 사유도 같다: 이 job 이 워크플로 게이트의 자리이고, 비싼 step

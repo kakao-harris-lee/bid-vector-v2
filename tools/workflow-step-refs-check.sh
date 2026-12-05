@@ -36,9 +36,24 @@
 #     ./tools/workflow-step-refs-check.sh .github/workflows/ci.yml
 set -euo pipefail
 
-WORKFLOW="${1:-}"
-[ -n "$WORKFLOW" ] || { echo "사용법: $0 <워크플로 yml>" >&2; exit 2; }
-[ -f "$WORKFLOW" ] || { echo "워크플로 파일이 없다: $WORKFLOW" >&2; exit 2; }
+# **파일 하나 또는 디렉터리를 받는다**(M17/17M). 디렉터리를 받는 쪽이 기본이어야 한다 — 파일
+# 이름을 CI 가 인자로 들고 있으면 **새 워크플로는 아무 게이트에도 안 걸린 채 태어난다**(이
+# 저장소의 핀 게이트가 처음부터 디렉터리를 받는 이유가 그것이다). 예약 감시 워크플로가 더해지는
+# 순간이 그 사각이 열리는 순간이었다.
+TARGET="${1:-}"
+[ -n "$TARGET" ] || { echo "사용법: $0 <워크플로 yml 또는 디렉터리>" >&2; exit 2; }
+WORKFLOW_FILES=()
+if [ -d "$TARGET" ]; then
+  while IFS= read -r _f; do WORKFLOW_FILES+=("$_f"); done < <(
+    find "$TARGET" -maxdepth 1 -type f \( -name '*.yml' -o -name '*.yaml' \) | sort
+  )
+  [ "${#WORKFLOW_FILES[@]}" -gt 0 ] \
+    || { echo "디렉터리에 워크플로 파일이 없다: $TARGET(판정 불가)" >&2; exit 2; }
+elif [ -f "$TARGET" ]; then
+  WORKFLOW_FILES=("$TARGET")
+else
+  echo "워크플로 파일도 디렉터리도 아니다: $TARGET" >&2; exit 2
+fi
 
 # 양성 대조 하한 — **현 실측(2026-11-06, `ci.yml`): job 5 · step id 15 · `steps.<id>` 참조 18.**
 # 앞 실측은 2026-10-19 의 job 4 · id 14 · 참조 17 이었고, M9/adr07-pitest 가 `mutation` job 을
@@ -47,11 +62,26 @@ WORKFLOW="${1:-}"
 # **「훑지 못했다」**다. 한두 개가 조용히 사라지는 경우는 하한이 아니라 위의 **exit 2 표기 거부**가
 # 받는다(cr R3-2·R3-4). 위 수를 갱신하는 이유는 모수를 읽는 독자가 틀린 수를 근거로 쓰지 않게 하는
 # 것뿐이다.
+#
+# **하한은 훑은 파일 전체의 합**이다(M17/17M). 파일마다 걸면 step id 도 참조도 0 인 작은
+# 워크플로(예약 감시)가 「훑지 못했다」로 읽혀, 하한이 잡으려던 것과 반대 방향으로 붉는다.
+# 합으로 두면 하한의 뜻이 그대로다 — 「이 검사가 아무것도 읽지 못한 상태를 통과시키지 않는다」.
 MIN_JOBS=2
 MIN_IDS=7
 MIN_REFS=8
 
-report="$(
+TOTAL_JOBS=0
+TOTAL_IDS=0
+TOTAL_REFS=0
+DANGLING_ALL=""
+
+# 파일 하나를 훑는다. **awk 는 파일마다 새로 돈다** — 한 호출에 여러 파일을 주면 `job` 상태와
+# `NR` 이 파일 경계를 넘어 흐르고, 다른 파일의 같은 이름 job 이 id 집합을 섞어 **매달린 참조를
+# 가린다**. 파서를 건드리지 않고 구동부만 돌린다.
+_scan_one() {
+  local WORKFLOW="$1" report counts njobs nids nrefs bad dangling
+
+  report="$(
   awk '
     function strip_comment(s,   i, c, q) {
       q = ""
@@ -140,29 +170,41 @@ report="$(
       }
       printf "COUNT\t%d\t%d\t%d\t%d\n", njobs, nids, nrefs, bad
     }
-  ' "$WORKFLOW"
-)"
+    ' "$WORKFLOW"
+  )"
 
-counts="$(printf '%s\n' "$report" | awk -F'\t' '$1=="COUNT" {print $2, $3, $4, $5}')"
-set -- $counts
-njobs="${1:-0}"; nids="${2:-0}"; nrefs="${3:-0}"; bad="${4:-0}"
+  counts="$(printf '%s\n' "$report" | awk -F'\t' '$1=="COUNT" {print $2, $3, $4, $5}')"
+  set -- $counts
+  njobs="${1:-0}"; nids="${2:-0}"; nrefs="${3:-0}"; bad="${4:-0}"
 
-if [ "$bad" != "0" ]; then
-  echo "워크플로에 이 검사가 읽지 못하는 표기가 있다 — 통과시키지 않고 정지한다(판정 불가):" >&2
-  printf '%s\n' "$report" | awk -F'\t' '$1=="UNSUPPORTED" {printf "  %d행: %s\n", $3, $2}' | sort -n >&2
+  if [ "$bad" != "0" ]; then
+    echo "워크플로에 이 검사가 읽지 못하는 표기가 있다 — 통과시키지 않고 정지한다(판정 불가): ${WORKFLOW}" >&2
+    printf '%s\n' "$report" | awk -F'\t' '$1=="UNSUPPORTED" {printf "  %d행: %s\n", $3, $2}' | sort -n >&2
+    exit 2
+  fi
+
+  dangling="$(printf '%s\n' "$report" \
+    | awk -F'\t' -v f="$WORKFLOW" '$1=="DANGLING" {printf "  %s %s행: job %s 의 식이 없는 step id 를 가리킨다: %s\n", f, $4, $2, $3}' \
+    | sort -n)"
+  [ -z "$dangling" ] || DANGLING_ALL="${DANGLING_ALL}${dangling}"$'\n'
+
+  TOTAL_JOBS=$((TOTAL_JOBS + njobs))
+  TOTAL_IDS=$((TOTAL_IDS + nids))
+  TOTAL_REFS=$((TOTAL_REFS + nrefs))
+  echo "  ${WORKFLOW}: job ${njobs} · id ${nids} · 참조 ${nrefs}"
+}
+
+for _wf in "${WORKFLOW_FILES[@]}"; do _scan_one "$_wf"; done
+
+if [ "$TOTAL_JOBS" -lt "$MIN_JOBS" ] || [ "$TOTAL_IDS" -lt "$MIN_IDS" ] || [ "$TOTAL_REFS" -lt "$MIN_REFS" ]; then
+  echo "워크플로를 훑지 못했다 — 합계 job ${TOTAL_JOBS}(하한 ${MIN_JOBS}) · id ${TOTAL_IDS}(하한 ${MIN_IDS}) · 참조 ${TOTAL_REFS}(하한 ${MIN_REFS}): ${TARGET}(판정 불가)" >&2
   exit 2
 fi
 
-if [ "$njobs" -lt "$MIN_JOBS" ] || [ "$nids" -lt "$MIN_IDS" ] || [ "$nrefs" -lt "$MIN_REFS" ]; then
-  echo "워크플로를 훑지 못했다 — job ${njobs}(하한 ${MIN_JOBS}) · id ${nids}(하한 ${MIN_IDS}) · 참조 ${nrefs}(하한 ${MIN_REFS}): ${WORKFLOW}(판정 불가)" >&2
-  exit 2
-fi
-
-dangling="$(printf '%s\n' "$report" | awk -F'\t' '$1=="DANGLING" {printf "  %s행: job %s 의 식이 없는 step id 를 가리킨다: %s\n", $4, $2, $3}' | sort -n)"
-if [ -n "$dangling" ]; then
+if [ -n "$DANGLING_ALL" ]; then
   echo "워크플로 step 참조 위반 — 없는 id 를 가리키는 조건은 **실패가 아니라 영원한 skip** 이다:" >&2
-  printf '%s\n' "$dangling" >&2
+  printf '%s' "$DANGLING_ALL" >&2
   exit 1
 fi
 
-echo "워크플로 step 참조 통과 — job ${njobs} · id ${nids} · steps.<id> 참조 ${nrefs} · 매달린 참조 0 (${WORKFLOW})"
+echo "워크플로 step 참조 통과 — 파일 ${#WORKFLOW_FILES[@]} · 합계 job ${TOTAL_JOBS} · id ${TOTAL_IDS} · steps.<id> 참조 ${TOTAL_REFS} · 매달린 참조 0 (${TARGET})"
