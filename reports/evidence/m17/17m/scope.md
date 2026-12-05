@@ -14,6 +14,8 @@ in_scope:
   - app/src/test/kotlin/bidvector/app/http/PublicDataFreshnessEndpointTest.kt # 신설 — 공개 왕복 · 경로 변형 · 오류 본문
   - app/src/test/kotlin/bidvector/app/http/OpenApiPublicDataFreshnessContractTest.kt # 신설 — 문서 계약 등식
   - app/src/test/kotlin/bidvector/app/http/BrowserSessionAuthenticationTest.kt # 허용 목록 셋 · 200 집합 축 분리
+  - app/src/test/kotlin/bidvector/app/http/OperatorAuthenticationTest.kt      # 전건 정정 — 무인증 전수의 둘째 자리(같은 두 축)
+  - app/src/test/kotlin/bidvector/app/http/ProductionAssemblyAuthAuditTest.kt # 전건 정정 — 셋째 자리(두 축 + 실제 조립 양성 단언)
   - app/src/test/kotlin/bidvector/app/http/MovableCollectionCoverage.kt       # 이중체에 실패 자리 하나(기본 null)
   - openapi/bidvector-operator-api.yaml   # 공개 operation 하나(`security: []`) + 공개 스키마 하나
   - web/src/api/generated/operator-api.ts # openapi 재생성 산출(손으로 쓰지 않는다 — `npm run api:types`)
@@ -220,6 +222,12 @@ rollback: reports/evidence/m17/17m/rollback.md
 
 ## 계약 갱신 (라운드마다 갱신)
 
-착수 시점에는 없다. 목록 밖 경로는 **기계로 찾는다** —
-`git diff --name-only <base>..<head>` 와 in_scope 한정 목록의 `comm -23` 이 빈 출력이어야 한다.
-수정 라운드가 만드는 새 파일은 이 절에서 in_scope 와 대조해 갱신한다.
+목록 밖 경로는 **기계로 찾는다** — `git diff --name-only <base>..<head>` 와 in_scope 한정 목록의
+`comm -23` 이 빈 출력이어야 한다. 수정 라운드가 만드는 새 파일은 이 절에서 in_scope 와 대조해 갱신한다.
+
+**갱신 1 (전건 뒤 · 2026-12-05).** `OperatorAuthenticationTest` · `ProductionAssemblyAuthAuditTest`
+**둘을 더했다.** 사유: 무인증 전수 단언이 이 저장소에 **세 자리**인데 착수 계약은 한 자리
+(`BrowserSessionAuthenticationTest`)만 셌다. 전건 `check` 가 나머지 둘을 붉혀 드러냈다 — 설계 검토
+(2b)「새 public 표면 전수」를 **열거로** 세고 도출하지 않은 탓이다. 더한 것은 **같은 두 축**이고
+새 표면이 아니다(열리는 경로 수는 그대로 하나). commands.md「변경한 게이트 술어」가 세 술어의 전·후를
+적는다 — **verifier 표적**이다.
