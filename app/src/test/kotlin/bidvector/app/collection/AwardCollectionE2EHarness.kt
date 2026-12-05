@@ -34,7 +34,6 @@ import bidvector.workflow.opening.resolveOpeningResultView
 import bidvector.workflow.result.ReconciliationVerdict
 import bidvector.workflow.result.reconcileBid
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.io.ByteArrayOutputStream
@@ -104,10 +103,7 @@ internal class AwardCollectionE2EHarness {
     fun capturedLog(): String = logs.list.joinToString("\n") { it.formattedMessage }
 
     /** 부재 단언의 대상 — 메시지·예외 cause 체인·표준 출력·오류 전부(형제 갈래와 같은 규율). */
-    fun capturedEverything(): String =
-        logs.list.joinToString("\n") { event ->
-            event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
-        } + "\n" + lastStdio
+    fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     /** 실행 상태 디렉터리의 파일 전부 — 원장·표본·장부에 표지가 적히지 않았는가. */
     fun runStateText(): String =

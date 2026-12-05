@@ -13,6 +13,7 @@ import bidvector.procurement.SourceEndpoint
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
@@ -205,6 +206,23 @@ internal fun <T> capturingStdio(
         into(stdio.toString(StandardCharsets.UTF_8))
     }
 }
+
+/**
+ * **부재 단언의 대상** — 로거 **메시지**에 예외 cause 체인 전체와 그 실행의 표준 출력·오류를 더한다
+ * (D-6G-73). 서비스 키가 새는 가장 흔한 길은 정상 로그가 아니라 **실패 경로의 스택 트레이스**이고,
+ * 전송 예외의 메시지에는 요청 URI 가 실린다(그 질의에 인코딩된 키가 있다).
+ *
+ * **자리가 하나인 사유는 규율의 통일이다**(M17/17I 라운드 5). 갈래 셋이 같은 꼴을 각자 갖고 있었고
+ * 그 가운데 하나는 메시지만 보고 있었다 — 사본이 셋이면 다음 갈래가 어느 축을 보는지는 저자 몫이
+ * 되고, 한 자리면 갈릴 수 없다(중복 래칫이 그 사본 둘을 셌다).
+ */
+internal fun capturedEverythingOf(
+    logs: ListAppender<ILoggingEvent>,
+    stdio: String,
+): String =
+    logs.list.joinToString("\n") { event ->
+        event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
+    } + "\n" + stdio
 
 /** 한 줄짜리 조회 — E2E 가 적재 결과를 실 DB 에서 센다. */
 internal fun <T> queryOne(

@@ -17,7 +17,6 @@ import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
@@ -96,10 +95,7 @@ class RequirementCollectionE2ETest {
      *
      * 이 대상이 메시지보다 **넓다는 대조**가 아래 「부재 단언의 대상은…」 test 다.
      */
-    private fun capturedEverything(): String =
-        logs.list.joinToString("\n") { event ->
-            event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
-        } + "\n" + lastStdio
+    private fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     @Test
     fun `출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다`() {
