@@ -1459,14 +1459,17 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
     renderScreen();
 
-    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9'.repeat(309) } });
+    // **310 자리다**(verifier r4-F1 의 재현 꼴). `parseInt` 가 `Infinity` 를 내고 그 판독이 렌더
+    // 중에 돌아, 앞 판에서는 워크시트 전체가 라우터 기본 ErrorBoundary 로 바뀌고 적던 값이 사라졌다.
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9'.repeat(310) } });
     fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     await waitFor(() => {
       expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
     });
-    // 화면이 서 있다 — 판독이 던졌으면 이 자리가 비어 있다.
+    // **화면이 서 있다** — 판독이 던졌으면 이 둘이 사라진다(그 얼굴이 증인이다).
+    expect(screen.getByTestId('screen-worksheet')).toBeTruthy();
     expect(screen.getByTestId('record-amount')).toBeTruthy();
     expect(mocked.recordBid).not.toHaveBeenCalled();
   });
