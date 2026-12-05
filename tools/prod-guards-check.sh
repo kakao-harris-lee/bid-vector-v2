@@ -6921,9 +6921,14 @@ printf '%s\n' "$rw_keep" > "$RW_TABLE"
 _rw_table "$(( rw_now - 100 * 60 ))" 0 inactive
 rw_keep="$(cat "$RW_TABLE")"
 printf '%s\n' "$rw_keep" | command grep -v 'bidvector-backup.service|ExecStart' > "$RW_TABLE"
+: > "$T/rw-backups/.20261204T064000-scheduled.partial"
 _rw_seed_state OK OK
 _rw_run_fresh
 _expect_text 'bidvector-backup UNKNOWN .*--keep 을 읽지 못했다' "보관 벌 수 축을 재지 못하면 **UNKNOWN 으로 말한다**(조용히 꺼지지 않는다 · fail-closed)"
+# 한 축을 못 재는 것과 **남은 자리**는 무관하다 — 조기 반환이 이미 센 수를 버리면 「갈래는 울지만
+# 자리 수는 사라지는」 반쪽 경보가 된다(cr r2 L-1).
+_expect_text 'bidvector-backup UNKNOWN .*--keep 을 읽지 못했다.*staging 자리 1 개' "축을 못 재도 남은 staging 자리는 함께 말한다"
+rm -f "$T/rw-backups/.20261204T064000-scheduled.partial"
 printf '%s\n' "$rw_keep" > "$RW_TABLE"
 
 # ── 계획만 보는 run 은 전이를 소비하지 않는다(레인 발견 S-1) ─────────────────
