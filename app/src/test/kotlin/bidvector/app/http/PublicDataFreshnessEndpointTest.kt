@@ -6,6 +6,7 @@ import bidvector.workflow.freshness.COLLECTION_FRESHNESS_ZONE
 import bidvector.workflow.freshness.CollectionFreshnessVerdict
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -52,6 +53,17 @@ class PublicDataFreshnessEndpointTest : HttpIntegrationTestBase() {
     @BeforeEach
     fun clearCoverage() {
         coverage.clear()
+    }
+
+    /**
+     * **던지는 이중체를 무장한 쪽이 해제한다.** 이 class 는 공유 bean 의 `failure` 를 세우는
+     * 유일한 자리다 — 그대로 두고 나가면 같은 조립을 쓰는 다음 class 가 **모든 요청이 깨지는**
+     * 이중체를 물려받고, 그 고장은 실행 순서에 따라만 나타난다. `put` 이 남기는 자료와 달리
+     * 이쪽은 요청 자체를 세우므로 되돌림을 여기서 보장한다.
+     */
+    @AfterEach
+    fun disarmFailure() {
+        coverage.failure = null
     }
 
     /** 판정 기준일 — **조립의 시계**에서 받는다(KST 달력일). 날짜 상수를 적으면 시계가 밀릴 때 낡는다. */
