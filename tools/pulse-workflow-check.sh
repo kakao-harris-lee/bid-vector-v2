@@ -38,12 +38,14 @@ _fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
 _body() { command grep -vE '^[[:space:]]*#' "$1"; }
 
 echo "== ⓐ 조건·무시 어휘의 출현 수 0 (주석 밖)"
-for token in 'if:' 'continue-on-error'; do
-  n="$(_body "$WF" | command grep -cE "(^|[[:space:]])${token}" || true)"
+# 키를 **따옴표로 싸는 꼴도 센다** — YAML 은 `if:` 와 `"if":` 를 같게 읽으므로, 맨 `if:` 만 찾는
+# 술어는 따옴표 하나로 열린다(이 게이트 자신의 우회다). 이름 자리를 `['"]?` 로 감싼다.
+for token in 'if' 'continue-on-error'; do
+  n="$(_body "$WF" | command grep -cE "(^|[[:space:]-])['\"]?${token}['\"]?[[:space:]]*:" || true)"
   if [ "$n" = "0" ]; then
-    echo "  ok  ${token} → 0"
+    echo "  ok  ${token}: → 0"
   else
-    _fail "${token} 가 ${n} 번 있다 — 이 워크플로는 조건 없이 돈다(조건은 조용한 off 스위치다)"
+    _fail "${token}: 가 ${n} 번 있다 — 이 워크플로는 조건 없이 돈다(조건은 조용한 off 스위치다)"
   fi
 done
 
@@ -108,6 +110,10 @@ _mutate_and_expect_red() {
 if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   _mutate_and_expect_red "if: 를 심는다" \
     's|^    steps:$|    steps:\n      - if: false\n        run: "true"|'
+  # **따옴표 꼴도 잡히는지 잰다** — 패턴을 넓혔으면 그 넓힘이 실제로 무언가를 잡는지 보여야 한다.
+  # 이 대조가 없으면 넓힌 패턴과 안 넓힌 패턴이 측정에서 같은 값이다.
+  _mutate_and_expect_red '따옴표 친 "if": 를 심는다' \
+    's|^    steps:$|    steps:\n      - "if": false\n        run: "true"|'
   _mutate_and_expect_red "술어 호출을 지운다" \
     's|^        run: ./tools/pulse-check.sh.*$|        run: "true"|'
   _mutate_and_expect_red "cron 을 지운다" '/^    - cron:/d'

@@ -76,7 +76,7 @@ FAILS=0
 # **돈 경우를 센다.** 종료 코드 0 은 「전부 통과」와 「아무것도 돌지 않았다」를 가르지 못한다 —
 # 끝에서 이 수를 기대값과 등식으로 맞대야 조용히 빠진 경우가 붉어진다.
 RAN=0
-EXPECT_CASES=19
+EXPECT_CASES=23
 _fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
 
 # 한 경우를 잰다: fixture(JSON 배열) → 임시 https 서버 → 스크립트 → **종료 코드 등식**.
@@ -129,6 +129,16 @@ _case "칸 추가(coveredThrough)" 5 \
   "$(_one 200 "$(_body '[{"branch":"NOTICE_LIST","verdict":"FRESH","coveredThrough":"2026-12-04"}]')")"
 _case "어휘 밖 판정" 5 \
   "$(_one 200 "$(_body \'[{"branch":"NOTICE_LIST","verdict":"PROBABLY_OK"}]\')")"
+# **빈 값 둘**(빈 판정 · 빈 키 집합)이 따로 있는 이유: 이 술어들의 앞 판은 위반을 **보고 문자열의
+# 비어 있지 않음**으로 판정해, 어긋난 값이 빈 문자열일 때 보고가 비고 위반 0 으로 읽혔다. 세 자리를
+# 계수로 바꿨으므로 세 자리마다 경우가 있어야 한다.
+_case "판정이 빈 문자열" 5 \
+  "$(_one 200 "$(_body '[{"branch":"NOTICE_LIST","verdict":""}]')")"
+_case "갈래 줄의 키 집합이 빈 객체" 5 "$(_one 200 "$(_body '[{}]')")"
+_case "갈래 이름이 숫자" 5 \
+  "$(_one 200 "$(_body '[{"branch":5,"verdict":"FRESH"}]')")"
+_case "갈래 이름이 빈 문자열" 5 \
+  "$(_one 200 "$(_body '[{"branch":"","verdict":"FRESH"}]')")"
 _case "빈 branches" 5 "$(_one 200 "$(_body '[]')")"
 _case "JSON 아님" 5 "$(_one 200 'not json at all')"
 _case "최상위 칸 교체" 5 "$(_one 200 '{"rows":[]}')"

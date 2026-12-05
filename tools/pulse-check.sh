@@ -113,21 +113,39 @@ count="$(jq -r '.branches | length' <<<"$BODY")"
 [ "$count" -gt 0 ] \
   || _die "계약 어긋남 — branches 가 비었다(갈래 0 은 감시를 공허하게 만든다)" 5
 
-bad_keys="$(jq -r '[.branches[] | keys | join(",")] | map(select(. != "branch,verdict")) | join(" | ")' \
+# 같은 부류의 함정을 피해 **계수**로 센다 — 키 집합이 비면(`{}`) 보고 문자열이 빌 수 있다.
+bad_keys_n="$(jq -r '[.branches[] | keys | join(",")] | map(select(. != "branch,verdict")) | length' \
   <<<"$BODY")"
-[ -z "$bad_keys" ] \
-  || _die "계약 어긋남 — 갈래 줄의 칸이 branch·verdict 둘이 아니다: [${bad_keys}]" 5
+[ "$bad_keys_n" = "0" ] \
+  || _die "계약 어긋남 — 갈래 줄의 칸이 branch·verdict 둘이 아닌 줄 ${bad_keys_n} 개" 5
+
+# **갈래 이름의 꼴도 본다** — 어휘는 닫지 않는다(갈래가 늘면 그 열거가 거짓 경보가 된다) 지만
+# **타입과 비어 있지 않음**은 요구한다: 숫자나 빈 문자열이 오면 wire 꼴이 깨진 것이고, 그 상태를
+# 지나가면 아래 판정 축이 「무엇의」 판정인지 모르는 채 돈다.
+# **계수로 센다, 보고 문자열로 세지 않는다**: 어긋난 값이 빈 문자열이면 보고가 비고, 「빈 보고 =
+# 위반 0」이라는 전제가 **그 값에서만** 거짓이 된다(가드의 fixture 가 이것을 잡았다).
+bad_branch_n="$(jq -r '[.branches[] | select((.branch | type != "string") or (.branch == ""))] | length' \
+  <<<"$BODY")"
+[ "$bad_branch_n" = "0" ] \
+  || _die "계약 어긋남 — 갈래 이름이 비어 있지 않은 문자열이 아닌 줄 ${bad_branch_n} 개" 5
 
 unknown="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
   '($vocab | split(" ")) as $v | [.branches[] | select((.verdict | type != "string") or (.verdict as $x | $v | index($x) | not)) | (.branch | tostring) + "=" + (.verdict | tostring)] | join(" ")' \
   <<<"$BODY")"
-[ -z "$unknown" ] \
-  || _die "계약 어긋남 — 판정이 닫힌 어휘 밖이다: ${unknown}" 5
+# 어휘 밖 값이 빈 문자열일 수 있으므로 여기도 계수가 판정이고 문자열은 문면일 뿐이다.
+unknown_n="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
+  '($vocab | split(" ")) as $v | [.branches[] | select((.verdict | type != "string") or (.verdict as $x | $v | index($x) | not))] | length' \
+  <<<"$BODY")"
+[ "$unknown_n" = "0" ] \
+  || _die "계약 어긋남 — 판정이 닫힌 어휘 밖인 줄 ${unknown_n} 개: ${unknown}" 5
 
 stale="$(jq -r --arg alarm "$ALARM_VERDICTS" \
-  '($alarm | split(" ")) as $a | [.branches[] | select(.verdict as $x | $a | index($x)) | .branch + "=" + .verdict] | join(" ")' \
+  '($alarm | split(" ")) as $a | [.branches[] | select(.verdict as $x | $a | index($x)) | (.branch | tostring) + "=" + (.verdict | tostring)] | join(" ")' \
   <<<"$BODY")"
-[ -z "$stale" ] \
-  || _die "낡음 — ${stale} (서비스는 있다: 수집 unit 과 공백을 본다)" 6
+stale_n="$(jq -r --arg alarm "$ALARM_VERDICTS" \
+  '($alarm | split(" ")) as $a | [.branches[] | select(.verdict as $x | $a | index($x))] | length' \
+  <<<"$BODY")"
+[ "$stale_n" = "0" ] \
+  || _die "낡음 — ${stale} (갈래 ${stale_n} · 서비스는 있다: 수집 unit 과 공백을 본다)" 6
 
 _say "OK — 갈래 ${count} · 전부 조용(${QUIET_VERDICTS// /·})"
