@@ -17,12 +17,15 @@ info:
     에 본문 없는 406 을 낸다 — `ProductionHttpSurfaceTest` 가 출하 조립의 등록된 매핑 전수로
     두 축을 함께 잰다.
 
-    **금액 칸의 `maximum`(1 천조)은 요청을 묶는 벽이고, 응답으로 나오는 과거 행을 보증하지
-    않는다**(M17/17D · D-17D-29). 그 상한이 생긴 뒤의 쓰기만 그 벽을 지난다 — 표의 열은 `NUMERIC`
-    이고 그 CHECK 상한은 2^63−1 이라, 상한보다 큰 값이 이미 적힌 행이 있을 수 있고 그 행을 읽는
-    응답은 상한을 넘는 수를 그대로 싣는다. 소비자는 그 가능성을 다뤄야 한다 — 출하 web 은 안전
-    정수 밖이면 수를 그리지 않고(「표시할 수 없는 금액」) 상한을 넘으면 「그대로 보내면 서버가
-    막는다」를 미리 말한다.
+    **금액 칸의 범위는 `int64` 다 — 계약은 그보다 좁은 벽을 세우지 않는다**(M17/17D · D-17D-29
+    개정, codex r3 R2). 한때 초안·기록·예산 요청에 1 천조 상한을 적었으나 걷었다: 그 벽은 **표가
+    이미 받아들인 값**(열은 `NUMERIC`, CHECK 상한 2^63−1)을 응답에서 그대로 내보내므로 소비자의
+    문제를 풀지 못하면서, 계약을 좁혀 이미 적법하게 적힌 금액을 고칠 수 없게 만들었다.
+
+    소비자가 다뤄야 하는 것은 **자기 수 표현의 한계**다. JSON 수를 IEEE 754 배정도로 읽는
+    클라이언트(브라우저가 그렇다)는 2^53−1 밖의 정수를 정확히 들 수 없다 — 출하 web 은 그런
+    금액을 **그리지도 고치지도 않는다**(「이 화면에서 정확히 표시할 수 없는 금액」). 그 벽은
+    클라이언트의 것이고 계약의 것이 아니다.
 servers:
   - url: /
 # 기본 인증 요구 — **읽기 operation 의 기본값**이다. 상태를 바꾸는 operation 은 이 기본을 쓰지
@@ -3215,7 +3218,6 @@ components:
         amountWon:
           type: integer
           format: int64
-          maximum: 1000000000000000
           description: 원 단위 정수.
         vatTreatment:
           type: string
@@ -3236,7 +3238,6 @@ components:
         amountWon:
           type: integer
           format: int64
-          maximum: 1000000000000000
         vatTreatment:
           type: string
           enum: [INCLUSIVE, EXCLUSIVE, UNKNOWN]
@@ -3557,7 +3558,6 @@ components:
           type: integer
           format: int64
           minimum: 0
-          maximum: 1000000000000000
           nullable: true
           description: >-
             null 은 명시적 비움이다 — 비움을 받는 field 는 MIN_BUDGET·MAX_BUDGET 둘뿐이고 그
@@ -4849,10 +4849,10 @@ components:
         amountWon:
           type: integer
           format: int64
-          maximum: 1000000000000000
           description: >-
-            적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서
-            머리말의 금액 규칙).
+            적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서
+            머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와
+            수정 양쪽에서** 다뤄야 한다.
 
         amountCurrency:
           type: string
@@ -4902,10 +4902,10 @@ components:
         amountWon:
           type: integer
           format: int64
-          maximum: 1000000000000000
           description: >-
-            적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서
-            머리말의 금액 규칙).
+            적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서
+            머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와
+            수정 양쪽에서** 다뤄야 한다.
 
         amountCurrency:
           type: string

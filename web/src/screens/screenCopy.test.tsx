@@ -549,14 +549,14 @@ function renderAll() {
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
         noticeRound="000"
-        amountWon={1_100_000_000}
+        entered={{ kind: 'entered', value: 1_100_000_000 }}
         margin={HANDOFF_MARGIN}
         marginAbsence={null}
       />
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
         noticeRound="000"
-        amountWon={null}
+        entered={{ kind: 'not-a-number' }}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
       />

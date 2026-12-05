@@ -72,7 +72,7 @@ class BidWorksheetRestoreEndpointTest : HttpIntegrationTestBase() {
         access.reset()
         deadlines.reset()
         snapshots.clear()
-        inbox.records.clear()
+        inbox.reset()
         strategyRepository.strategy = bidPriceStrategy()
         strategyRepository.loadFailure = null
         notices.notice = null

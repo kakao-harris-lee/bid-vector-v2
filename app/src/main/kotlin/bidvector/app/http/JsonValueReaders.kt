@@ -39,37 +39,31 @@ internal fun JsonNode.requiredInt(
 }
 
 /**
- * **상한을 호출자가 선언한다**(codex r1 H2). 기본값을 두지 않는 까닭: 이 읽기를 쓰는 칸은 모두
- * 금액이고, 상한 없는 `Long` 은 **받는 쪽에서 다른 수가 된다** — 출하 web 은 이 값을 JSON 수로
- * 읽고 JavaScript 의 수는 2^53 위에서 조용히 어긋난다. 그러면 적은 금액과 보이는 금액이 갈리고,
- * 그 갈림을 **서버가** 만든 것이 된다. 값을 지어내지 않되 **받지도 않는다**(`MAX_DECIMAL_SCALE`
- * 와 같은 규율).
+ * 정수 한 칸 — **범위는 `int64` 다**(codex r3 R2 가 r1 H2 의 처방을 뒤집었다).
+ *
+ * r1 은 여기에 **호출자가 선언하는 상한**을 두었다. 사유는 「출하 web 의 JSON 수가 2^53 위에서
+ * 어긋난다」였는데, 그 벽은 **소비자의 한계를 계약으로** 옮긴 것이었다: 표는 이미 더 큰 값을
+ * 받아들였고(열은 `NUMERIC`, CHECK 상한 2^63−1) 응답은 그 수를 그대로 싣는다 — 즉 벽은 읽는
+ * 쪽의 문제를 풀지 못하면서, 적법하게 적힌 금액을 **고칠 수 없게** 만들었다(그 행의 금액을 다시
+ * 보내면 400). 수 표현의 한계는 그것을 가진 클라이언트가 진다(출하 web 은 그런 금액을 그리지도
+ * 고치지도 않는다).
+ *
+ * **업무 상한은 도메인이 진다** — 시평액처럼 계약이 상한을 선언한 칸은 그 값 타입의 `require` 가
+ * 거부하고(`ProfileInputPolicy`) 그 거부가 400 으로 나간다. 그 수를 판독 자리에 또 적으면 두 벽이
+ * 갈릴 수 있다.
  */
 internal fun JsonNode.requiredLong(
     key: String,
     minimum: Long,
-    maximum: Long,
 ): Long {
     val node = requiredNode(key)
     if (!node.isIntegralNumber || !node.canConvertToLong()) {
         throw InvalidEditRequestException("$key 는 Long 범위의 JSON 정수여야 한다")
     }
     val value = node.longValue()
-    // 범위를 **한 단언**으로 — 두 쪽을 따로 던지면 같은 사실(「범위 밖이다」)이 두 갈래가 되고,
-    // 메시지는 응답에 실리지 않으므로 호출자가 그 둘을 가를 수도 없다.
-    if (value < minimum || value > maximum) {
-        throw InvalidEditRequestException("$key 는 $minimum 이상 $maximum 이하여야 한다")
-    }
+    if (value < minimum) throw InvalidEditRequestException("$key 는 $minimum 이상이어야 한다")
     return value
 }
-
-/**
- * 금액 한 칸의 상한 — **형식 상한**이고 업무 판단이 아니다(어떤 낙찰·투찰 규칙도 이 숫자에
- * 걸려 있지 않다). 값은 계약이 **이미 다른 금액 칸에 든 상한**과 같다(`maximum: 1e15`, 사업
- * 평가·연 매출 선언) — 새 수를 고르지 않는다. 2^53 − 1 보다 작아 JSON 수로 왕복해도 어긋나지
- * 않는다.
- */
-internal const val MAX_AMOUNT_WON: Long = 1_000_000_000_000_000L
 
 /**
  * 척도를 깎지 않는다 — 문자열 표기 그대로 `BigDecimal` 로 읽는다(`EditSessionRow` 코덱과 같은

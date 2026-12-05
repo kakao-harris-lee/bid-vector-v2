@@ -424,10 +424,10 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
   });
 
   /**
-   * **틀린 수를 자신 있게 그리지 않는다**(codex r2 R2 ⓐ · cr r2 L-2). 응답의 `maximum` 은 앞으로의
-   * 쓰기만 묶고, 표의 CHECK 상한은 2^63−1 이다 — 그 아래로 이미 적힌 행이 안전 정수를 넘으면
-   * 브라우저의 수는 그 값에 닿지 못한다(`…993` 이 `…992` 로 읽힌다). 앞 판은 한글 병기만 끄고
-   * 숫자는 그려, 운영자가 **틀린 금액**을 자기 투찰 값으로 읽었다.
+   * **틀린 수를 자신 있게 그리지 않는다**(codex r2 R2 ⓐ · cr r2 L-2). 계약은 금액에 벽을 세우지
+   * 않고(r3 R2 로 1 천조 상한을 걷었다) 표의 CHECK 상한은 2^63−1 이다 — 적힌 행이 안전 정수를
+   * 넘으면 브라우저의 수는 그 값에 닿지 못한다(`…993` 이 `…992` 로 읽힌다). 앞 판은 한글 병기만
+   * 끄고 숫자는 그려, 운영자가 **틀린 금액**을 자기 투찰 값으로 읽었다.
    */
   it('담아 둔 금액이 안전 정수를 넘으면 수를 그리지 않는다', async () => {
     mocked.readNotice.mockResolvedValue(null);
@@ -1295,41 +1295,86 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
   });
 
   /**
-   * **담아 둔 금액을 그대로는 보낼 수 없는 자리를 미리 말한다**(codex r2 R2 ⓑ). 서버의 400 은
-   * 유지한다 — 화면이 수를 깎아 보내면 운영자가 적지 않은 금액이 나간다. 앞 판은 그 벽을 말하지
-   * 않아 운영자가 「보내고 400 을 받는」 것으로만 알 수 있었다.
+   * **옛 벽 위의 금액은 그대로 다룬다**(codex r3 R2 — r1·r2 의 처분을 뒤집는다). 1 천조 상한을
+   * 걷었으므로 `1_000_000_000_000_001` 은 **적법하게 적힌 금액이고 고칠 수 있는 금액**이다:
+   * 폼에 그 수가 **정확히** 들어오고, 고치지 않은 전송은 원래 값과 **같은 수**로 나간다.
+   *
+   * 벽이 남아 있던 판에서는 이 자리가 「보낼 수 없습니다」를 띄우고 전송이 서버 400 이 됐다 —
+   * 즉 **한 번 적힌 금액을 아무도 고칠 수 없었다**.
    */
-  it('담아 둔 금액이 상한을 넘으면 그 사실을 입력칸 곁에서 말한다', async () => {
+  it('옛 상한 위의 담아 둔 금액은 폼에 정확히 들어오고 그대로 보낼 수 있다', async () => {
+    const justOverOldWall = 1_000_000_000_000_001;
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
-    // **안전 정수 안이면서 상한을 넘는** 값이다(codex r2 R2 가 든 수) — 그리기는 되고 보내기는
-    // 안 되는 구간이라, 술어를 안전 정수로 세면 이 자리가 조용히 빠진다.
-    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000_000_001));
-    mocked.recordBid.mockRejectedValue(new ApiError(400, 'INVALID_REQUEST'));
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(justOverOldWall));
     renderScreen();
 
-    expect((await screen.findByTestId('saved-amount-unsendable')).textContent).toContain('상한을 넘습니다');
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('1000000000000001');
+    });
+    expect(screen.queryByTestId('saved-amount-inexact'), '멀쩡한 금액을 막았다').toBeNull();
 
-    // **400 은 그대로다** — 화면이 클라이언트에서 막아 서버의 답을 가리지 않는다.
     fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
     await waitFor(() => {
-      expect(mocked.recordBid, '화면이 요청을 막아 서버의 400 을 가렸다').toHaveBeenCalled();
+      expect(mocked.recordBid).toHaveBeenCalledWith(
+        CASE.caseId,
+        expect.objectContaining({ amountWon: justOverOldWall }),
+      );
     });
   });
 
-  /** 경계의 음성 대조 — **상한 그 값**은 보낼 수 있다(안내가 서면 멀쩡한 금액을 막은 것이다). */
-  it('담아 둔 금액이 상한 그 값이면 안내가 서지 않는다', async () => {
+  /**
+   * **이 화면이 닿지 못하는 금액은 그리지도 고치지도 않는다**(codex r3 R2 · vr r3-F3). 안전 정수
+   * 밖의 값은 JSON 으로 오는 순간 **이미 다른 수**다(`…993` 이 `…992` 로 읽힌다). 그 수를 입력에
+   * 채우면 운영자가 **보지도 적지도 않은 금액**을 그 칸에서 그대로 보내게 된다 — 그 전송은 장부의
+   * 금액을 조용히 바꾼다. 그래서 ① 입력이 비고 ② 두 자리(읽는 카드 · 폼)가 그 사실을 말하고
+   * ③ 금액을 바꾸는 걸음이 서지 않는다.
+   *
+   * 벽은 **계약이 아니라 이 클라이언트**의 것이다 — 서버는 그 금액을 정상으로 받았고 응답에 그대로
+   * 싣는다(정확한 표시·수정은 `OPEN-17D-EXACT-AMOUNT-DISPLAY`).
+   */
+  it('안전 정수 밖의 담아 둔 금액은 입력을 채우지 않고 금액 전송을 막는다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
-    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000_000_000));
+    // **리터럴로 적을 수 없는 수**다 — 그 글자를 적는 것 자체가 정밀도를 잃는다(lint 가 그
+    // 사실을 든다). 적힌 수는 `…993` 이고 JSON 왕복이 내놓는 값이 `MAX_SAFE_INTEGER + 2`(`…992`)다.
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(Number.MAX_SAFE_INTEGER + 2));
     renderScreen();
 
-    // **그 수가 실제로 폼에 들어온 뒤에** 없음을 단언한다(vr r3-F2). 앞 판은 입력칸이 서자마자
-    // 쟀는데, 그때는 초안 조회가 아직 답하지 않아 술어가 보는 값이 `null` 이다 — `>` 를 `>=` 로
-    // 바꾸는 변이에서도 초록이었다(경계를 재지 않는 음성 대조).
+    expect((await screen.findByTestId('saved-amount-inexact')).textContent).toContain('정확히 표시할 수 없습니다');
+    const input = screen.getByTestId('record-amount') as HTMLInputElement;
+    expect(input.value, '깎인 수가 입력에 들어왔다').toBe('');
+    // 읽는 카드 쪽 축은 자기 자리가 잰다(「담아 둔 금액이 안전 정수를 넘으면 수를 그리지
+    // 않는다」) — 폼이 선 상태에서는 그 카드가 마운트되지 않는다(입력과 읽는 얼굴은 배타다).
+
+    // 금액을 적어 보내려 해도 그 걸음이 서지 않는다(어떤 수도 적힌 값과 다르다).
+    fireEvent.change(input, { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
     await waitFor(() => {
-      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('1000000000000000');
+      expect(screen.getByTestId('record-blocked').textContent).toContain('고칠 수 없습니다');
     });
-    expect(screen.queryByTestId('saved-amount-unsendable')).toBeNull();
+    expect(mocked.recordBid, '닿지 못하는 금액 위에 다른 수를 적었다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **적은 글자가 이 화면의 한계를 넘는 자리** — 파싱 뒤에 재면 벽이 없다(`parseInt` 가 이미 깎인
+   * 수를 내고 그것은 `Number.isSafeInteger` 를 지난다). 그래서 판독이 **글자와 수의 등식**으로
+   * 센다. 사유는 「적지 않았다」와 다른 말이어야 한다(CR r3 L-4 와 같은 규율).
+   */
+  it('안전 정수 밖을 적으면 사유를 말하고 보내지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9007199254740993' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    expect(mocked.recordBid).not.toHaveBeenCalled();
   });
 
   it('과세 구분을 고르기 전에는 기록하지 않는다 — 기본값을 지어내지 않는다', async () => {

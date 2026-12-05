@@ -53,7 +53,7 @@ import {
   savedRowStateOf,
   parseCount,
   parseDrawNumbers,
-  MAX_SENDABLE_AMOUNT_WON,
+  isExactWon,
   parseWon,
   type BidAmountForm,
   type VatTreatment,
@@ -242,14 +242,21 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  */
 const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다 — 금액을 직접 입력해 주십시오.';
 /**
- * **담아 둔 금액을 그대로는 보낼 수 없는 자리**(codex r2 R2 ⓑ). 계약의 금액 상한(1 천조 —
- * `MAX_SENDABLE_AMOUNT_WON`, 안전 정수 2^53−1 과 **다른 수**다)은 앞으로의 쓰기만 묶으므로
- * 그보다 큰 값이 이미 적혀 있을 수 있다. 그 값을 그대로 보내면 **서버가 400 으로
- * 막는다 — 그 400 은 유지한다**(화면이 수를 깎아 보내면 운영자가 적지 않은 금액이 나간다).
- * 화면이 할 일은 그 벽을 **미리 말하는** 것이다.
+ * **적힌 금액이 이 화면의 정수 한계 밖인 자리**(codex r3 R2 · vr r3-F3). 계약은 금액 범위를
+ * `int64` 로 두고 더 좁은 벽을 세우지 않는다 — 좁히면 적법하게 적힌 금액을 **고칠 수 없게** 되고,
+ * 그래도 응답은 그 수를 그대로 싣는다. 벽은 **클라이언트의 것**이다: 브라우저의 수는 2^53−1 밖의
+ * 정수에 닿지 못한다.
+ *
+ * 그래서 이 화면에서 그 금액은 **그리지도 고치지도 못한다**. 수를 깎아 보내면 운영자가 보지도
+ * 적지도 않은 금액이 장부에 들어간다 — 금액을 바꾸지 않는 걸음만 남긴다(정확한 표시·수정은
+ * 문자열 금액 칸이 필요하고 그 자리는 `OPEN-17D-EXACT-AMOUNT-DISPLAY` 다).
  */
-const SAVED_AMOUNT_UNSENDABLE =
-  '담아 둔 금액이 보낼 수 있는 상한을 넘습니다 — 그대로 보내면 서버가 막습니다. 금액을 직접 적어 주십시오.';
+const SAVED_AMOUNT_INEXACT =
+  '담아 둔 금액을 이 화면에서 정확히 표시할 수 없습니다 — 그 금액은 이 화면에서 고칠 수 없습니다.';
+
+/** 적은 글자가 이 화면의 정수 한계를 넘는 자리 — 보낸 수가 적은 수와 **다른 수**가 된다. */
+const ENTERED_AMOUNT_INEXACT =
+  '적은 금액이 이 화면에서 정확히 다룰 수 있는 크기를 넘습니다 — 그대로 보내면 다른 수가 적힙니다.';
 
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
@@ -749,11 +756,22 @@ export function WorksheetScreen() {
 
   /** 금액·과세가 **둘 다** 있어야 전이를 부른다 — 없으면 멈추고 무엇이 없는지 말한다. */
   function amountOrBlock(): { readonly amountWon: number; readonly vat: 'INCLUSIVE' | 'EXCLUSIVE' | 'UNKNOWN' } | null {
-    const amountWon = parseWon(form.amount);
-    if (amountWon === null) {
+    // **닿지 못하는 금액이 적혀 있으면 금액을 바꾸는 걸음을 보내지 않는다**(codex r3 R2) — 보낼
+    // 수 있는 어떤 수도 그 값과 다르고, 그 전송은 운영자가 고치려 하지 않은 금액을 바꾼다.
+    if (savedAmountInexact) {
+      setBlocked(SAVED_AMOUNT_INEXACT);
+      return null;
+    }
+    const entered = parseWon(form.amount);
+    if (entered.kind === 'not-a-number') {
       setBlocked('투찰 금액을 원 단위 정수로 적으십시오.');
       return null;
     }
+    if (entered.kind === 'not-exact') {
+      setBlocked(ENTERED_AMOUNT_INEXACT);
+      return null;
+    }
+    const amountWon = entered.value;
     if (form.vat === '') {
       setBlocked('과세 구분을 고르십시오.');
       return null;
@@ -1045,7 +1063,8 @@ export function WorksheetScreen() {
   const action = bidCase === undefined ? null : nextActionOf(bidCase.state, price !== null);
   /** 이 상태에서 열린 내려놓기 — **표에서 유도된다**(화면이 상태를 보고 고르지 않는다). */
   const exits = bidCase === undefined ? [] : exitsOf(bidCase.state);
-  const amountWon = parseWon(form.amount);
+  const enteredAmount = parseWon(form.amount);
+  const amountWon = enteredAmount.kind === 'entered' ? enteredAmount.value : null;
   /**
    * **응답이 손에 없는 자리 셋이 드는 사유** — 한 표에서 온다(cr r1 HIGH). 응답이 손에 있으면
    * 셋 다 사유가 없다(그 자리에 **값**이 선다).
@@ -1101,9 +1120,10 @@ export function WorksheetScreen() {
   // `reading` 이라, 「초안을 만들었습니다」와 「담아 둔 초안이 없습니다」가 함께 설 수 없다.
   const draftAmountUnreadable = draftState.kind === 'absent' && action !== null && action.kind === 'RECORD_BID';
   const savedAmountRow = record.data ?? draft.data ?? null;
-  // 상한을 **넘는가**로 센다 — 안전 정수로 세면 상한과 2^53−1 사이(그리기는 되고 보내기는 안 되는
-  // 구간)가 조용히 빠진다. 그 구간이 codex r2 R2 가 든 값(`1000000000000001`)이 사는 자리다.
-  const savedAmountUnsendable = savedAmountRow !== null && savedAmountRow.amountWon > MAX_SENDABLE_AMOUNT_WON;
+  // **이 화면이 그 수에 닿는가**로 센다(codex r3 R2). 계약에는 벽이 없고 벽은 브라우저의 안전
+  // 정수다 — 그 밖의 값은 읽는 카드에서도 그리지 못하고(`savedAmountDisplayOf`) 폼에서도 고치지
+  // 못한다. 두 자리가 **같은 술어**를 쓴다.
+  const savedAmountInexact = savedAmountRow !== null && !isExactWon(savedAmountRow.amountWon);
   /**
    * 하한 대비 여유 — **투찰가 응답이 있어야** 하한율이 있다. 요청 전에는 자리 자체를 만들지
    * 않는다(없는 축을 「재지 못함」으로 그리면 화면이 묻지 않은 것에 답한다).
@@ -1375,9 +1395,9 @@ export function WorksheetScreen() {
                 ) : null}
                 <p className="mt-1 text-xs text-ink-soft">초안과 기록이 같은 입력을 씁니다.</p>
                 {/* 되읽었는데 초안이 없다 — 그 사실이 **빈 입력 곁**에서 말한다. */}
-                {savedAmountUnsendable ? (
-                  <p data-testid="saved-amount-unsendable" className="mt-1 text-xs text-bad-ink">
-                    {SAVED_AMOUNT_UNSENDABLE}
+                {savedAmountInexact ? (
+                  <p data-testid="saved-amount-inexact" className="mt-1 text-xs text-bad-ink">
+                    {SAVED_AMOUNT_INEXACT}
                   </p>
                 ) : null}
                 {draftAmountUnreadable ? (
@@ -1467,7 +1487,7 @@ export function WorksheetScreen() {
           <KonepsHandoff
             noticeNumber={notice.noticeNumber}
             noticeRound={notice.noticeRound}
-            amountWon={amountWon}
+            entered={enteredAmount}
             margin={margin}
             marginAbsence={marginAbsence}
           />

@@ -50,7 +50,7 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
 
     @BeforeEach
     fun resetFixture() {
-        inbox.records.clear()
+        inbox.reset()
         strategyRepository.strategy = bidPriceStrategy()
         strategyRepository.loadFailure = null
         notices.notice = null

@@ -70,7 +70,7 @@ internal fun JsonNode.editValue(field: EditableField): EditValue {
     val key = slot.jsonKey
     return when (slot) {
         EditValueSlot.TERMS -> EditValue.Terms(requiredStringArray(key))
-        EditValueSlot.AMOUNT_WON -> EditValue.AmountWon(requiredLong(key, minimum = 0, maximum = MAX_AMOUNT_WON))
+        EditValueSlot.AMOUNT_WON -> EditValue.AmountWon(requiredLong(key, minimum = 0))
         EditValueSlot.NUMBER -> EditValue.Number(requiredDecimal(key))
         EditValueSlot.COUNT -> EditValue.Count(requiredInt(key, minimum = Int.MIN_VALUE))
     }

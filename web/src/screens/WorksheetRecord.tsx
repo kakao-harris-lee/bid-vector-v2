@@ -95,34 +95,51 @@ export function restoredBidForm(
     return EMPTY_BID_FORM;
   }
   return {
-    amount: String(amountSource.amountWon),
+    // **닿지 못하는 수는 채우지 않는다**(vr r3-F3) — 그 칸의 글자는 이미 다른 수다.
+    amount: isExactWon(amountSource.amountWon) ? String(amountSource.amountWon) : '',
     vat: vatChoiceOf(amountSource.amountVatTreatment),
     drawNumbers: record === null ? '' : record.drawNumbers.join(', '),
     memo: record?.memo ?? '',
   };
 }
 
-/** 원 단위 정수만 받는다 — 쉼표·공백은 걷고, 숫자가 아니면 `null`(지어내지 않는다). */
-export function parseWon(raw: string): number | null {
+/**
+ * 적은 금액 — **세 값**이다(`parseCount` 와 같은 처방, CR r3 L-4): 「적지 않았다」와 「이 화면이
+ * 그 수에 닿지 못한다」는 운영자가 할 일이 다르다.
+ *
+ * `not-exact` 는 **이 화면의 한계**다(codex r3 R2). 계약의 금액 범위는 `int64` 이고 벽이 없다 —
+ * 그런데 JSON 수를 IEEE 754 배정도로 읽는 브라우저는 2^53−1 밖의 정수에 닿지 못한다. 그 사실을
+ * **글자와 수의 등식**으로 센다: `Number.parseInt('9007199254740993')` 은 `…992` 를 조용히 내고
+ * 그 결과는 `Number.isSafeInteger` 를 **지난다**(파싱 뒤에 재면 벽이 없다).
+ */
+export type EnteredWon =
+  | { readonly kind: 'entered'; readonly value: number }
+  | { readonly kind: 'not-a-number' }
+  | { readonly kind: 'not-exact' };
+
+export function parseWon(raw: string): EnteredWon {
   const digits = raw.replaceAll(',', '').trim();
   if (!/^\d+$/.test(digits)) {
-    return null;
+    return { kind: 'not-a-number' };
   }
-  return Number.parseInt(digits, 10);
+  const parsed = Number.parseInt(digits, 10);
+  if (BigInt(digits) !== BigInt(parsed)) {
+    return { kind: 'not-exact' };
+  }
+  return { kind: 'entered', value: parsed };
+}
+
+/**
+ * 적힌 금액을 **이 화면이 정확히 다룰 수 있는가** — 표시와 수정 양쪽의 같은 벽이다
+ * (codex r3 R2 · vr r3-F3). 닿지 못하는 수를 입력에 채우면 운영자가 **보지도 적지도 않은 금액**을
+ * 그 칸에서 그대로 보내게 된다(그 전송은 원래 값을 조용히 바꾼다).
+ */
+export function isExactWon(won: number): boolean {
+  return Number.isSafeInteger(won) && won >= 0;
 }
 
 /** 계약의 정수 범위(int32) — 넘는 선언은 서버 400 이 되므로 입력에서 가른다. */
 const MAX_DECLARED_COUNT = 2_147_483_647;
-
-/**
- * **계약의 금액 상한**(1 천조) — 정본은 서버의 `MAX_AMOUNT_WON` 과 문서의 금액 칸 `maximum` 이고
- * 그 둘의 등식은 계약 게이트가 잰다(D-17D-29). 이 자리는 **그 벽을 미리 말하기 위한** 사본이다:
- * 상한은 앞으로의 쓰기만 묶으므로 그보다 큰 값이 이미 적혀 있을 수 있고(codex r2 R2), 그 값을
- * 그대로 보내면 서버가 400 으로 막는다. 생성 타입은 `number` 뿐이라 이 수를 싣지 않고, 이
- * 저장소의 web 에는 YAML 파서가 없어 test 가 문서에서 직접 읽어 대조할 수 없다 —
- * `MAX_DECLARED_COUNT`(int32 상한)와 같은 꼴의 계약 사본이고 같은 제약을 진다.
- */
-export const MAX_SENDABLE_AMOUNT_WON = 1_000_000_000_000_000;
 
 /**
  * 진행 중 투찰 건수의 선언 — **0 을 기본값으로 두지 않는다**(CR H-1 · v M-5). 계약이 「호출자가
@@ -241,14 +258,19 @@ interface CopyAttempt {
 export function KonepsHandoff({
   noticeNumber,
   noticeRound,
-  amountWon,
+  entered,
   margin,
   marginAbsence,
 }: {
   readonly noticeNumber: string;
   /** 공고 차수(제로패딩 세 자리) — 딥링크의 절반이다(D-3). 기본값을 두지 않는다. */
   readonly noticeRound: string;
-  readonly amountWon: number | null;
+  /**
+   * 입력칸의 금액 — **세 값 그대로** 받는다(codex r3 R2). 「적지 않았다」와 「이 화면이 그 수에
+   * 닿지 못한다」를 `null` 하나로 접으면, 21자리를 적은 운영자에게 이 카드가 **「적지 않았다」**
+   * 고 말한다(그 수는 복사도 병기도 할 수 없지만 적긴 적었다).
+   */
+  readonly entered: EnteredWon;
   /** 근거를 확인하기 **전에는 자리 자체가 없다** — 하한율이 아직 응답에 없다. */
   readonly margin: FloorMargin | null;
   /**
@@ -262,18 +284,18 @@ export function KonepsHandoff({
   readonly marginAbsence: string | null;
 }) {
   const [attempt, setAttempt] = useState<CopyAttempt | null>(null);
-  const shown = attempt !== null && attempt.amountWon === amountWon ? attempt : null;
   /**
-   * **다룰 수 없는 수는 그리지도 복사하지도 않는다**(cr M-5). 입력 파서의 상한은 M7 자리라 이
-   * slice 가 바꾸지 않지만, 안전 정수 밖 값은 이미 **운영자가 적지 않은 수**다 — 그것을 복사해
-   * 나라장터에 붙이면 서버를 지나지 않는 경로로 틀린 금액이 나간다. 병기가 꺼지는 자리와 같은
-   * 조건으로 묶어, 가장 많이 틀린 수에서 표지가 함께 꺼지지 않게 한다.
+   * **다룰 수 없는 수는 그리지도 복사하지도 않는다**(cr M-5). 안전 정수 밖 값은 이미 **운영자가
+   * 적은 수와 다른 수**다 — 그것을 복사해 나라장터에 붙이면 서버를 지나지 않는 경로로 틀린 금액이
+   * 나간다. 판독이 그 사실을 값으로 들고 오므로(`not-exact`) 이 카드는 **다시 재지 않는다**:
+   * 파싱 뒤에 `Number.isSafeInteger` 로 재면 **이미 깎인 수**가 그 검사를 지난다(codex r3 R2).
    */
-  const usable = amountWon !== null && Number.isSafeInteger(amountWon);
-  const korean = usable && amountWon !== null ? koreanAmountTextOf(amountWon) : null;
+  const amountWon = entered.kind === 'entered' ? entered.value : null;
+  const shown = attempt !== null && attempt.amountWon === amountWon ? attempt : null;
+  const korean = amountWon === null ? null : koreanAmountTextOf(amountWon);
 
   async function copyAmount(): Promise<void> {
-    if (amountWon === null || !usable) {
+    if (amountWon === null) {
       return;
     }
     // 브라우저가 클립보드를 **주지 않을 수 있다**(비보안 출처 · 권한 거부 · 구형). 선언을 넓혀 그
@@ -310,12 +332,12 @@ export function KonepsHandoff({
           {/* **이 칸은 응답의 칸이 아니라 위 입력칸을 비추는 읽기 자리**다(v L-3). 서버 축의
               사유(「응답은 왔고 그 칸이 비었다」)를 쓰면 화면이 서버에게 없는 빚을 지우고,
               운영자는 「기다리면 온다」로 읽는다 — 할 일은 자기가 적는 것이다. */}
-          {amountWon === null ? (
+          {entered.kind === 'not-a-number' ? (
             <AbsentValue reason="notEntered" />
-          ) : usable ? (
-            amountWon.toLocaleString('ko-KR')
-          ) : (
+          ) : entered.kind === 'not-exact' ? (
             <span className="text-bad-ink">적은 금액이 다룰 수 없는 크기입니다 — 자리 수를 다시 보십시오</span>
+          ) : (
+            entered.value.toLocaleString('ko-KR')
           )}
         </dd>
         {/* 병기는 **같은 수의 다른 읽기**다 — 자리 수를 세지 않아도 0 하나가 드러난다. */}
@@ -332,7 +354,7 @@ export function KonepsHandoff({
           onClick={() => {
             void copyAmount();
           }}
-          disabled={!usable}
+          disabled={amountWon === null}
         >
           금액 복사
         </Button>
@@ -349,7 +371,7 @@ export function KonepsHandoff({
         )}
       </div>
       {/* 거부에는 **손으로 할 길**이 있다. 포커스가 오면 전체를 골라 둔다. */}
-      {shown === null || shown.copied || amountWon === null || !usable ? null : (
+      {shown === null || shown.copied || amountWon === null ? null : (
         <input
           data-testid="koneps-copy-fallback"
           type="text"

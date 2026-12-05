@@ -94,34 +94,40 @@ class BidCaseRequestsTest {
     }
 
     /**
-     * **금액 상한을 넘는 선언은 400 이다**(codex r1 H2). 넘는 값을 받으면 그 수는 출하 web 의
-     * JSON 수 왕복에서 **다른 수가 된다**(2^53 위) — 적은 금액과 보이는 금액이 갈리고, 그 갈림을
-     * 서버가 만든 것이 된다. 상한 값 자체는 그대로 읽힌다(양성 대조 — 경계를 한 칸 안쪽으로
-     * 밀어 두면 이 단언이 상한을 재지 않는다).
+     * **계약을 좁히지 않는다**(codex r3 R2 — r1 H2 의 처분을 뒤집는다). 1 천조 벽은 걷었다:
+     * 그 벽은 표가 **이미 받아들인 값**(열은 `NUMERIC`, CHECK 상한 2^63−1)을 응답에서 그대로
+     * 내보내므로 소비자의 수 표현 문제를 풀지 못하면서, 적법하게 적힌 금액을 **고칠 수 없게**
+     * 만들었다(그 행의 금액을 다시 보내면 400).
+     *
+     * 두 값으로 잰다 — 옛 벽 바로 위(`1e15 + 1`)와 **안전 정수 밖**(2^53+1). 둘 다 읽히는 것이
+     * 「계약은 `int64` 다」의 거동이고, 소비자의 한계는 계약이 아니라 **클라이언트**가 진다
+     * (web 쪽 test 가 그 자리를 잰다 — 그리지도 고치지도 않는다).
      */
     @Test
-    fun `금액 상한을 넘으면 400 이고 상한 값은 그대로 읽힌다`() {
-        shouldThrow<InvalidEditRequestException> {
-            BidCaseRequests.submission(json(amountRecord(MAX_AMOUNT_WON + 1)))
-        }
-        shouldThrow<InvalidEditRequestException> {
-            BidCaseRequests.draft(json(amountDraft(MAX_AMOUNT_WON + 1)))
-        }
+    fun `옛 상한 위와 안전 정수 밖의 금액도 요청으로 읽힌다`() {
+        val justOverOldWall = 1_000_000_000_000_001L
+        val beyondSafeInteger = 9_007_199_254_740_993L
 
-        BidCaseRequests.submission(json(amountRecord(MAX_AMOUNT_WON))).amount.won shouldBe MAX_AMOUNT_WON
-        BidCaseRequests.draft(json(amountDraft(MAX_AMOUNT_WON))).amount.won shouldBe MAX_AMOUNT_WON
+        BidCaseRequests.submission(json(amountRecord(justOverOldWall))).amount.won shouldBe justOverOldWall
+        BidCaseRequests.draft(json(amountDraft(justOverOldWall))).amount.won shouldBe justOverOldWall
+        BidCaseRequests.submission(json(amountRecord(beyondSafeInteger))).amount.won shouldBe beyondSafeInteger
+        BidCaseRequests.draft(json(amountDraft(beyondSafeInteger))).amount.won shouldBe beyondSafeInteger
     }
 
     /**
-     * 문서의 `maximum` ↔ 서버 상한, **전수 등식**(codex r1 H2). 금액 칸을 문서에서 **찾아서**
-     * 비교한다 — 자리 수를 손으로 적지 않는다. 상한 없는 `amountWon` 이 새로 생기면 `distinct`
-     * 가 `null` 을 함께 들어 붉고, 한쪽 값만 바뀌어도 붉는다.
+     * **문서의 금액 상한은 어디에 있는가** — 집합 등식이다(codex r3 R2). 상한을 든 스키마는
+     * 시공능력 둘뿐이고, 그 둘은 **이 slice 전부터** 문서가 들고 있던 자리다(구현은 그 문면을
+     * 따라간다). 초안·기록·예산에 상한이 다시 생기면 이 등식이 붉는다 — 계약을 좁히는 변경은
+     * 소비자 전환 절차를 요구하므로 조용히 들어오면 안 된다.
+     *
+     * 이름을 손으로 적지 않고 **문서에서 찾는다**: 금액 칸이 새로 생겨도 그 자리가 상한을 들면
+     * 집합에 나타난다.
      */
     @Test
-    fun `문서의 모든 금액 칸은 서버와 같은 상한을 든다`() {
+    fun `문서에서 금액 상한을 든 스키마는 시공능력 둘뿐이다`() {
         @Suppress("UNCHECKED_CAST")
         val schemas = (loadOpenApiSpec()["components"] as Map<String, Any?>)["schemas"] as Map<String, Any?>
-        val documented =
+        val amountFields =
             schemas.mapNotNull { (name, schema) ->
                 @Suppress("UNCHECKED_CAST")
                 val properties = (schema as Map<String, Any?>)["properties"] as Map<String, Any?>?
@@ -132,9 +138,10 @@ class BidCaseRequestsTest {
             }
 
         withClue("문서에 금액 칸이 하나도 없다 — 이 등식이 공허하다") {
-            documented.shouldNotBeEmpty()
+            amountFields.shouldNotBeEmpty()
         }
-        documented.map { it.second }.distinct() shouldBe listOf(MAX_AMOUNT_WON)
+        amountFields.filter { it.second != null }.map { it.first }.toSet() shouldBe
+            setOf("ConstructionCapacity", "ConstructionCapacityRequest")
     }
 
     private fun amountRecord(won: Long): String =

@@ -1721,7 +1721,7 @@ export interface components {
         BidDraftView: {
             /**
              * Format: int64
-             * @description 적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서 머리말의 금액 규칙).
+             * @description 적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서 머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와 수정 양쪽에서** 다뤄야 한다.
              */
             amountWon: number;
             /** @enum {string} */
@@ -1748,7 +1748,7 @@ export interface components {
         BidRecordView: {
             /**
              * Format: int64
-             * @description 적혀 있는 값이다 — 위 `maximum` 은 **쓰기의 벽**이고 이 칸을 보증하지 않는다(문서 머리말의 금액 규칙).
+             * @description 적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서 머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와 수정 양쪽에서** 다뤄야 한다.
              */
             amountWon: number;
             /** @enum {string} */
