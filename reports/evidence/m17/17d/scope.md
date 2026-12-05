@@ -39,6 +39,7 @@ in_scope:
   - web/src/display/moneyDisplay.test.ts
   - web/src/display/floorMargin.ts             # 하한 여유의 통화 축(개정 ⑤ codex r4 M2) — 같은 규율, 같은 자리
   - web/src/display/floorMargin.test.ts
+  - web/scripts/screen-vocabulary-registry.mjs  # 표시층 등재 장부 — 등식이라 신설 export 는 여기도(개정 ⑤)
   - web/e2e/
   - web/e2e/harness/fixtures/notice-list.json   # 완료 조건 4 여정의 자기 공고(개정 ③)
   - web/config/journey-specs.txt                # 여정 등록부 — 등식이라 신설 spec 은 여기도
@@ -1060,3 +1061,12 @@ web/src/display/floorMargin.test.ts
 `web/src/display/` 디렉터리를 통째로 넣지 않는다 — 이 slice 가 고치는 것은 **금액의 단위를 읽는
 자리**이고, 같은 디렉터리의 다른 표시 함수들은 이 축과 무관하다(앞 라운드가 `moneyDisplay.ts` 를
 파일로 집은 이유와 같다).
+
+**장부 한 줄이 함께 따라온다.** 그 처분이 표시층에 export 하나(`isConfirmedKrw`)를 더하고,
+`web/scripts/screen-vocabulary-registry.mjs` 는 `src/display/**` **전수**와 등식이라 신설 export 를
+분류하지 않으면 붉는다(실측: `unclassified` 에 한 줄). 그래서 그 파일도 in_scope 다 — 이 slice 가
+고르는 것이 아니라 **등식이 요구하는 자리**다.
+
+```
+web/scripts/screen-vocabulary-registry.mjs
+```
