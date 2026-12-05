@@ -281,6 +281,11 @@ interface BidConfirmation {
  * (`suggestActiveBids`). 되살린 값은 **그대로 보내지지 않는다** — 폼의 초기값이고, 보낼 값은
  * 여전히 화면에 보이는 입력이다(운영자가 고칠 수 있어야 한다).
  */
+/** 보내기 직전의 복원 읽기가 답하지 않았거나 실패했을 때의 증인 값 — 「없었다」와 다르다. */
+const UNKNOWN_SNAPSHOT = 'unknown' as const;
+
+type KnownSnapshot = string | null | typeof UNKNOWN_SNAPSHOT;
+
 export function WorksheetScreen() {
   const params = useParams<{ noticeNumber: string; noticeRound: string }>();
   const noticeNumber = params.noticeNumber ?? '';
@@ -731,7 +736,13 @@ export function WorksheetScreen() {
    * 「다시 시도」는 보내기 전에 복원을 **먼저 다시 읽는다**. 그 값이 달라졌으면 앞 POST 가 닿아
    * 행이 적힌 것이므로 그 스냅샷을 쓰고 보내지 않는다.
    */
-  const snapshotBeforeSend = useRef<string | null>(null);
+  /**
+   * 세 값이다(vr r3-F1 · cr r3 M-2): `null` 은 「서버에 없었다」(404 를 받았다)이고
+   * `UNKNOWN_SNAPSHOT` 은 「있었는지 모른다」(그 읽기가 실패했거나 아직 답하지 않았다)다. 둘을
+   * 접으면 아래 비교가 **옛 스냅샷을 이번 요청의 결과로** 읽어, 닿지 않은 요청이 「이미 닿았다」가
+   * 되고 지난 판정이 이번 판정으로 선다.
+   */
+  const snapshotBeforeSend = useRef<KnownSnapshot>(UNKNOWN_SNAPSHOT);
   /** 그 재읽기가 **실패**했으면 셋째 값이다(닿았는지 모른다) — 한 번 더 누를 때만 그대로 보낸다. */
   const resendWithoutCheck = useRef(false);
 
@@ -750,7 +761,8 @@ export function WorksheetScreen() {
       return;
     }
     setActiveBidsBlocked(null);
-    snapshotBeforeSend.current = restored.data?.correlationId ?? null;
+    // **성한 읽기만** 「없었다」를 말할 수 있다 — 그 밖은 모른다(vr r3-F1).
+    snapshotBeforeSend.current = restored.isSuccess ? (restored.data?.correlationId ?? null) : UNKNOWN_SNAPSHOT;
     resendWithoutCheck.current = false;
     askPrice.mutate({ currentActiveBids: declared.value, fromVersion: bidCase.caseVersion });
   }
@@ -772,7 +784,10 @@ export function WorksheetScreen() {
   async function retryPriceRequest(): Promise<void> {
     const known = snapshotBeforeSend.current;
     const latest = await restored.refetch();
-    if (latest.isError) {
+    // **비교할 수 없는 두 자리가 같은 답을 받는다**(vr r3-F1): 다시 읽기가 실패했거나, 보내기
+    // 직전의 읽기가 답하지 않아 **무엇과 비교할지 모르는** 경우다. 어느 쪽도 「닿았다」·
+    // 「안 닿았다」로 단정할 수 없다.
+    if (latest.isError || known === UNKNOWN_SNAPSHOT) {
       // **「없다」와 「못 읽었다」를 가른다**: 못 읽은 것을 「안 닿았다」로 접으면 중복이 적힌다.
       if (!resendWithoutCheck.current) {
         resendWithoutCheck.current = true;

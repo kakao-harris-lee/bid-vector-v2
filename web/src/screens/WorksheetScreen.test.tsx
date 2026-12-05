@@ -1440,6 +1440,39 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     });
   });
 
+  /**
+   * **보내기 전의 「모른다」를 「없었다」로 접지 않는다**(cr r3 M-2 · vr r3-F1). 증인을 적는
+   * 자리가 `data?.correlationId ?? null` 이라, 보내기 직전의 복원 읽기가 **실패했거나 아직 답하지
+   * 않았을 때도** 「스냅샷이 없었다」로 적혔다. 그 뒤 다시 읽기가 성한 스냅샷을 내면 그것이
+   * **이번 요청이 낳은 행**으로 읽혀, 닿지 않은 요청을 「이미 닿았다」로 단정하고 **지난 판정을
+   * 이번 판정으로** 띄웠다. 세 값(모른다 · 없다 · 있다)을 가른다.
+   */
+  it('보내기 전 복원 읽기가 실패했으면 다시 시도가 「이미 닿았다」로 단정하지 않는다', async () => {
+    // 보내기 전: 복원 읽기 **실패**(있었는지 없었는지 모른다).
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    // 그 뒤 다시 읽기는 성하고, **이 요청과 무관한** 옛 스냅샷이 서버에 있다.
+    mocked.readLatestBidPrice.mockResolvedValue({ ...PRICE, correlationId: 'corr-old' });
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderScreen();
+
+    await askPrice();
+    const failure = await screen.findByTestId('write-failure');
+    expect(mocked.requestBidPrice).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent, '모르는 것을 닿았다고 단정했다').not.toContain('이미 닿아 있었습니다');
+    expect(toast.textContent).toContain('확인하지 못했습니다');
+    expect(mocked.requestBidPrice, '확인하지 못한 채 보냈다').toHaveBeenCalledTimes(1);
+
+    // 음성 대조 — 한 번 더 누르면 **나아갈 길이 있다**(가드가 영원한 벽이 되지 않는다).
+    fireEvent.click(within(await screen.findByTestId('write-failure')).getByRole('button', { name: '다시 시도' }));
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
+    });
+  });
+
   /** CR r3 M-2 — 얼굴이 「다시 읽었습니다」라고 말하면 그 말이 사실이어야 한다. */
   it('근거 확인 실패도 서버 상태를 다시 읽는다', async () => {
     mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
