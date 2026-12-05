@@ -142,6 +142,31 @@ class JdbcEvaluationSnapshotRequestKeyTest : PersistenceTestSupport() {
         }
     }
 
+    /**
+     * **유일 제약의 범위가 계정이라는 것을 거동으로 잰다**(verifier r4-F4). 그 사실은 지금까지
+     * index **정의 문자열** test 로만 섰다 — 범위가 전역이면 한 계정이 키를 선점해 **남의 적재를
+     * 막는 통로**가 되고(계약 R-2 의 사유), 그 통로는 문자열이 아니라 두 계정의 쓰기로 드러난다.
+     */
+    @Test
+    fun `남이 쓴 요청 키로 내 평가도 적힌다 — 유일 제약의 범위는 계정이다`() {
+        val owner = testAccount()
+        val other = seedAccount(OTHER_SNAPSHOT_LOGIN)
+        val key = freshRequestKey()
+        val ownerSnapshot = reachedSnapshot(correlationId = "corr-r4-scope-owner")
+        val otherSnapshot = notReachedSnapshot(correlationId = "corr-r4-scope-other")
+
+        store().store(owner, key, ownerSnapshot) shouldBe EvaluationSnapshotWrite.Stored
+        withClue("남의 키가 내 적재를 막았다 — 제약의 범위가 전역이다") {
+            store().store(other, key, otherSnapshot) shouldBe EvaluationSnapshotWrite.Stored
+        }
+
+        rowCount() shouldBe 2
+        withClue("각자 자기 행을 읽지 못한다") {
+            store().byRequestKey(owner, key) shouldBe ownerSnapshot
+            store().byRequestKey(other, key) shouldBe otherSnapshot
+        }
+    }
+
     private fun store() = JdbcEvaluationSnapshotStore(dataSource())
 
     private fun rowCount(): Int = snapshotRowCount(dataSource())
