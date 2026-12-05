@@ -480,4 +480,4 @@ class AppHttpDependencyGateTest {
  * 자리라 class 하나로 센다). 여덟 다 조립·러너 층이고 HTTP 진입점은 0 이다 — 위 단언 셋째가
  * 그것을 잰다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 109
+private const val EXPECTED_EXEMPT_COUNT = 111

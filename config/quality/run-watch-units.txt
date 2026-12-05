@@ -1,0 +1,30 @@
+# M17/17K — **감시 대상 주기 unit 의 기대 집합**(`tools/prod-run-watch.sh` 가 읽는다).
+#
+# 왜 파일인가: 감시가 「깔린 것 전수」만 보면 **안 깔린 갈래가 조용히 빠진다** — 그것이 이 slice 가
+# 닫으려는 바로 그 사각이다(백업 타이머는 2026-12-01 까지 깔린 적이 없었고 아무것도 울지 않았다).
+# 반대로 이 목록만 보면 새로 깔린 **열셋째**가 안 보인다(이 목록이 이미 열둘이다). 그래서 감시는 **둘의 합집합**을 돌고
+# 차집합(= 깔렸는데 등재본에 없는 것)을 문면으로 말한다.
+#
+# 왜 스크립트 안의 리터럴이 아닌가: 이 집합은 runbook 의 타이머 블록과 **같은 사실**이고,
+# `tools/prod-guards-check.sh` 가 그 둘의 **집합 등식**을 잰다 — 한쪽만 늘어나는 자리가 없다.
+# 새 주기 타이머를 들이면 runbook 블록 · 이 파일 · 가드의 쌍 집합 셋이 **같은 커밋에서** 움직인다.
+#
+# 꼴: `bidvector-` 로 시작하는 unit 의 **접미 없는 이름** 한 줄에 하나. `#` 주석과 빈 줄은 건너뛴다.
+# 감시는 이름마다 `<이름>.timer` 와 `<이름>.service` 둘의 `LoadState` 를 보고, 둘 중 하나라도
+# `loaded` 가 아니면 그 갈래는 `UNKNOWN` 이다(「깔리지 않았다」).
+#
+# **감시 자신(`bidvector-run-watch`)도 든다.** 같은 host 안에서 닫히지 않는 사각이지만(host 가 꺼져
+# 있는 동안 · 감시 타이머가 뜨지 않는 경우 — runbook §9.6 의 알려진 제한), 다른 갈래의 run 이
+# 감시의 신선도를 보는 겹 하나는 선다. host 밖에서 보는 것은 17M 이다.
+bidvector-award-collection
+bidvector-backup
+bidvector-cert-check
+bidvector-collection
+bidvector-evaluation-commit
+bidvector-notification-relay
+bidvector-notification-sweep
+bidvector-opening-collection
+bidvector-opening-promote
+bidvector-opening-repromote
+bidvector-run-watch
+bidvector-sample-gauge

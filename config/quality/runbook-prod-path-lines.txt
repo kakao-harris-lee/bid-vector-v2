@@ -107,3 +107,6 @@
 | --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
 | rm /var/lib/bidvector-v2/requirement-collection.halt
 | _v="$(grep -m1 '^BIDVECTOR_APP_JAVA_TOOL_OPTIONS=' /etc/bidvector-v2/prod.env | cut -d= -f2-)"
+| ./tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --relay-env-file /etc/bidvector-v2/relay.env --dry-run
+| ExecStart=<저장소>/tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups
+| sed -n 's/^watchedAt //p' /var/lib/bidvector-v2/run-watch.state | while read -r t; do echo "$(( ( $(date +%s) - t ) / 60 )) 분 전"; done
