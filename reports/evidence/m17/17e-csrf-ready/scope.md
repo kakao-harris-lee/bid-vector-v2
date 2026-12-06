@@ -11,13 +11,15 @@ in_scope:
   - web/src/screens/AccountSecuritySection.tsx
   - web/src/screens/AccountSecuritySection.test.tsx
   - web/e2e/journey/withdrawal.spec.ts
+  - web/config/gate-tests.txt             # 훅 test 등재 한 줄(D-8)
   - reports/evidence/m17/17e-csrf-ready/
 out_of_scope:
   - app/ · workflow/ · adapters/ (서버는 그대로다 — 값 없는 쓰기를 401 로 거부하는 것이 맞는 거동이다)
   - web/src/api/client.ts 의 쓰기 미들웨어(7E-1 결정: 미들웨어 안에서 네트워크를 타지 않는다)
   - web/playwright.journey.config.ts (`retries: 0` 을 올리지 않는다)
   - 다른 화면의 쓰기 자리(같은 꼴이 있으면 고치지 않고 보고한다)
-acceptance_commands:   # job `web` 그대로(cwd: web/) — 입력이 바뀌는 job 은 이것 하나다
+acceptance_commands:   # job `web` 그대로(cwd: web/). job `check` 는 CI 가 정본이다 — 이 slice 의 입력이
+                       # 닿는 그 job 의 축 둘(중복 래칫 · evidence 누출)만 끝에서 미리 잰다
   - npm run lint
   - npm run typecheck
   - npm run gate:src-tree
@@ -29,7 +31,9 @@ acceptance_commands:   # job `web` 그대로(cwd: web/) — 입력이 바뀌는 
   - npm run test:e2e
   - ./gradlew --no-daemon :app:bootJar      # 여정의 입력(저장소 루트, 빌드 래퍼로)
   - npm run test:e2e:journey
-  - ./gradlew --no-daemon leakPatternGate   # evidence 를 읽는 `check` 의 축(전건은 CI)
+  - ./gradlew --no-daemon cpdCheckObserved --rerun   # 아래 래칫의 입력
+  - python3 tools/duplication-ratchet.py    # `web/src` 를 읽는 `check` 의 축
+  - ./gradlew --no-daemon leakPatternGate   # evidence 를 읽는 `check` 의 축
 rollback: reports/evidence/m17/17e-csrf-ready/rollback.md
 review_lane: verifier ∥ code-reviewer(sonnet)
 ```
@@ -52,6 +56,12 @@ CSRF 값은 메모리에만 있어 새로고침하면 사라지고, `useSessionC
 - **D-3 — 잠그는 자리는 하나다.** 버튼마다 조건을 달지 않는다 — 그 절에 조작이 더해져도 같은
   자리가 덮는다.
 - **D-4 — 조용히 영영 잠기지 않는다.** 세션 조회가 실패로 끝난 경우의 얼굴을 정하고 test 로 잠근다.
+- **D-6 — 「읽지 못했다」는 읽기 실패에만 선다.** 세션이 없다는 답(401)은 그 얼굴이 아니라 로그인
+  얼굴로 간다 — 로그인이 필요한 사람에게 새로고침을 권하지 않는다.
+- **D-7 — 늦게 닿은 응답은 기억하지 않는다.** 취소되거나 캐시에서 버려진 조회의 응답이 그 뒤의
+  로그인이 쥔 값을 덮지 못한다.
+- **D-8 — D-2 를 혼자 잠그는 test 는 등록부에 든다.** 기억을 effect 로 되돌리는 변이를 잡는 것이
+  훅 test 하나뿐이다 — 그 파일이 수집에서 조용히 빠지면 등식이 함께 사라진다.
 - **D-5 — 여정이 그 경합을 매번 만든다.** 탈퇴 여정이 세션 조회 응답을 늦춰, 고치기 전 트리에서는
   **항상** 붉고 고친 트리에서는 초록임을 잰다(구판 RED 선행).
 
