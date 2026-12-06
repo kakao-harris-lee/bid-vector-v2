@@ -279,6 +279,28 @@ self-service 비밀번호 변경은 `GRANT UPDATE (passphrase_hash, updated_at) 
 얻는 것이 self-service 라 그 교환을 받는다 — 근본은 `OPEN-17E-SESSION-ROW-FORGERY`(RLS 부재와 같은
 축이고 이 slice 가 열 수 없다).
 
+## (2b) 값 획득 축 — 이 slice 가 더한 public 표면 전수
+
+「밖에 무엇을 허락하는가」를 표면마다 적는다. **「경계로 처리」 행도 실측했다** — 그 문장이 참인
+근거를 같은 줄에 둔다.
+
+| 표면 | 밖에 허락하는 것 | 무엇이 막는가(실측) |
+| --- | --- | --- |
+| `POST /api/account/sessions/revoke-all` | 그 계정의 세션 행을 폐기한다 | 권한을 **줄이기만** 한다. 계정은 인증이 낸 `AccountId` 뿐이고 요청 값으로 그 타입을 짓는 길은 `AccountBindingGuard` 가 **짓는 층에서** 막는다. 자격 헤더 주체는 401(계정 전용 뿌리) |
+| `POST /api/account/passphrase` | 자격을 바꾼다 — **이 slice 가 요청 경로에 들인 가장 큰 권한** | **행 조건**: 「지금 저장된 해시 == 검증 때 읽은 해시」일 때만 쓴다. 세션을 훔쳐도 현재 비밀 문구를 모르면 0 행(실 PostgreSQL 실측, `AccessPrivilegeTest`). 실패는 로그인과 같은 계수·잠금 |
+| `POST /api/account/withdrawal` | 계정을 **되돌릴 수 없게** 닫는다 | 같은 행 조건 + V33 트리거(값 → NULL·값 → 다른 값 모두 거부, 소유자에게도). 비소유자가 닫으면 시각을 **DB 가** 찍는다(창을 미래로 못 민다) |
+| `AccountSelfService`(workflow) | 인증된 계정이 자기 것에 하는 일 | 세션을 만드는 포트를 **쥐지 않는다**(`BrowserSessionKeySource`·`SignInCompletionPort`·`AccountSignUpPort` 0) — 「세션을 만드는 함수는 `signIn` 하나」가 열거가 아니라 **포트 부재**로 선다 |
+| `AccountSelfWritePort`(workflow) | 자격 교체·닫기 두 쓰기 | 두 메서드 다 `verified` 를 받는다 — 조건 없는 교체(`AccountProvisioningPort.replaceHash`)는 **여전히 소유자 연결 전용**이다 |
+| `AccountErasureRegistry`(adapters, `internal`) | 표마다 「지움·보존」 분류 | 카탈로그 술어 셋(스키마 분할 등식 · FK 자식 포함 · **선언 열 == 카탈로그 열**). 분류 없는 `account_id` 표가 들어오면 붉는다 — 17D 의 `evaluation_snapshot` 이 실제로 그렇게 잡혔다 |
+| `accountErasureStore(dataSource)`(adapters, 공개 팩토리) | 계정 소유 행 **전수**를 지우는 능력 | 구현 class·레지스트리는 `internal`. 부르는 자리는 조건부 배선 하나이고 그 배선은 빈을 남기지 않는다. 앱 역할에는 DELETE 권한이 없고 입찰 이력 셋은 트리거가 **표 소유자만** 통과시킨다(둘 다 실측) |
+| `ownerDataSource(properties, name)`(app.wiring, `internal`) | 표 소유자 자격의 연결 | 반환 타입이 **`DataSource`**(구현 타입이 아니다) — 호출자가 URL·자격을 **다시 쓰는** 표면에 닿지 못한다. 게이트 둘: 타입을 이름 부르는 class == 이 파일 하나 · **부르는 class == 등재된 배선 넷**(바이트코드 참조 · 다섯째 호출자 변이에서 붉음 실측) |
+| `tools/prod-account-purge.sh`(운영 래퍼) | 운영 DB 에서 되돌릴 수 없는 삭제를 **시작**한다 | 공유 전제 묶음(잠금 둘 · 반입 기록·트리 · 설정 통로 · 일회 컨테이너 · host 여력) + **「지울 DB == 이 스택의 DB」**. 어긋나면 질의 0 회로 3. 자격 값은 `-e NAME` 으로 이름만 싣는다(argv·`set -x` 어디에도 없다). 종료 코드 세 갈래 등식(러너 ↔ `case` ↔ runbook 표) |
+| `_prod_app_db_matches`(prod-env.sh, 공유 술어) | URL 전체 대조와 **자격 가림** | 17I 가 두 자리에 둔 사본을 모았다. 가림 **두 축**(`?매개변수` · `//사용자:암호@호스트`)을 가드가 잰다 — 뒤 축은 17I 때 미측정이었고(R6-7) 이 slice 가 변종 fixture 로 세웠다(그 URL 에 `?` 가 없어야 그 축이 측정된다) |
+
+**새 무인증 표면은 0 이다** — `OPEN_ROUTES` 불변이고, 무인증 전수 세 자리(두 축 등식: 무인증 200
+집합 · 401 아닌 집합)가 병합 뒤에도 초록이다. 계정 전용 뿌리라 POST 전용 경로도 405 로 새지 않는다
+(필터가 디스패치 **전에** 401 을 낸다).
+
 ## 하네스 레인 변경
 
 없음. 계약·evidence·구현만 만지고 `.claude/**` 는 건드리지 않는다.
