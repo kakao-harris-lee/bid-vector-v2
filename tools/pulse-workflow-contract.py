@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
-"""예약 감시 워크플로의 **끌 수 있는 자리**를 YAML 구조로 판정한다 (M17/17M · verifier r1 H2).
+"""예약 감시 워크플로를 **정본 구조와 등식**으로 잠근다 (M17/17M · verifier r2 H2r2).
 
-앞 판은 텍스트 grep 이었고 **변이 일곱이 전부 초록**이었다. 들여쓰기·흐름 매핑·따옴표 하나가
-술어를 비켜 가고, 비켜 간 자리마다 감시가 조용히 꺼진다:
+세 판을 거쳤고 앞 둘이 같은 자리에서 열렸다.
 
-  · `- {if: false, run: "true"}`  — 흐름 매핑이라 `if` 앞 글자가 `{` 다
-  · job 수준 `permissions: write-all` — 열 0 의 블록만 읽는 술어 밖이다
-  · `runs-on: no-such-label`        — 영원히 대기하고 **실패하지 않는다**
-  · `${{ vars.X || 'https://…' }}`  — 「변수 부재 → exit 3」이 영원히 오지 않는다
-  · `cron: '0 0 30 2 *'`            — 2 월 30 일은 **오지 않는다**
-  · `run: echo ./tools/pulse-check.sh …` — 호출 **문자열**은 있고 실행은 없다
-  · 최상위 키 중복                   — 파서가 조용히 마지막 값을 택한다
+  1판 텍스트 계수 — 들여쓰기·흐름 매핑·따옴표 하나로 변이 일곱이 초록이었다.
+  2판 축별 구조 술어 — YAML 축은 닫혔지만 `run:` **스칼라 안**은 파서에게 그냥 문자열이라,
+      그 안을 정규식으로 읽는 술어를 비켜 가는 편집 다섯이 다시 초록이었다(전파 줄 앞의 `exit 0` ·
+      캡처 뒤 `rc_*=0` 재대입 · 호출되지 않는 함수 안의 전파 · 항진 조건 · `shell:` 교체).
+      step 을 **더하는** 꼴(checkout 뒤에 저장소 스크립트를 덮어쓰는 step)과 `env:` 값을 리터럴
+      주소로 바꾸는 꼴도 축별 술어의 밖이었다.
 
-그래서 열거를 늘리지 않고 **파서를 통과한 구조**에 대고 묻는다. 우회하려면 YAML 의 뜻 자체를
-바꿔야 하고, 그러면 GitHub 이 읽는 것도 같이 바뀐다.
+**그래서 축을 늘리지 않는다.** 셸 의미를 쫓는 대신 문서 전체를 **정본과 같은가**로 묻는다. 본문
+논리는 `tools/pulse-run.sh` 로 옮겼고 그 거동은 가드가 fixture 로 잰다 — 이 파일이 지는 것은
+「워크플로가 **그 스크립트를 부르는 한 줄**인가」뿐이다. 더 할 수 있는 일이 없으면 끌 자리도 없다.
 
-종료 코드: 0 전부 통과 · 1 위반(줄로 보고) · 2 **판정 불가**(파서 부재·파싱 실패). 2 는 초록이
-아니다 — 「도구가 없어 재지 못했다」를 통과로 읽으면 게이트가 없는 것과 같다.
+정본에서 **값이 고정되지 않는 자리는 둘**이고, 그 둘만 뜻에서 유도한 술어가 받는다.
+  · `on.schedule[*].cron` — 보장(「대개 6 시간 안에」)에서 유도한 **최장 공백 ≤ 6 시간**.
+  · checkout 의 `uses` — 핀의 **꼴**(`actions/checkout@<40 자리 16진수>`). 어느 SHA 인지는
+    저장소의 액션 핀 게이트가 디렉터리 전체에서 본다(그 축을 두 벌로 두지 않는다).
+
+종료 코드: 0 등식 성립 · 1 어긋남(줄로 보고) · 2 **판정 불가**(파서 부재·파싱 실패·구조 이상).
+2 는 초록이 아니다 — 「도구가 없어 재지 못했다」를 통과로 읽으면 게이트가 없는 것과 같다.
 """
 
 from __future__ import annotations
@@ -34,21 +38,44 @@ except ModuleNotFoundError:  # 판정 불가 — 초록이 아니다
     )
     raise SystemExit(2)
 
-# 감시의 보장은 「대개 **6 시간** 안에」다(milestone-17 · runbook §9.7). 그 수가 이 축의 유일한
-# 입력이다 — 주기가 길어지면 보장이 조용히 약해지고, 그 변경은 문면 어디에도 서지 않는다.
+# 감시의 보장은 「대개 **6 시간** 안에」다(milestone-17 · runbook §9.7). 주기가 길어지면 보장이
+# 조용히 약해지고 그 변경은 문면 어디에도 서지 않는다.
 MAX_GAP_HOURS = 6
-ALLOWED_RUNNER_LABELS = ("ubuntu-latest",)
-SWALLOWING_TOKENS = ("|| true", "|| :", "|| exit 0", "set +e", "; true", "|| rc=0")
-FORBIDDEN_KEYS = ("if", "continue-on-error")
-EXPRESSION = re.compile(r"\$\{\{(.*?)\}\}", re.DOTALL)
+CHECKOUT_PIN = re.compile(r"^actions/checkout@[0-9a-f]{40}$")
+CRON_PLACEHOLDER = "<유도 술어가 받는다>"
+
+# **정본.** 워크플로는 이것과 같아야 한다 — 키 하나가 늘어도, 값 한 글자가 달라도 어긋남이다.
+CANONICAL = {
+    "name": "pulse",
+    "on": {
+        "schedule": [{"cron": CRON_PLACEHOLDER}],
+        "workflow_dispatch": None,
+    },
+    "permissions": {"contents": "read"},
+    "jobs": {
+        "pulse": {
+            "runs-on": "ubuntu-latest",
+            "steps": [
+                {
+                    "uses": CHECKOUT_PIN,
+                    "with": {"persist-credentials": False},
+                },
+                {
+                    "name": "공개 투영과 서빙 인증서를 함께 잰다",
+                    "env": {"BIDVECTOR_PUBLIC_ORIGIN": "${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}"},
+                    "run": "./tools/pulse-run.sh",
+                },
+            ],
+        }
+    },
+}
 
 
 class StrictLoader(yaml.SafeLoader):
     """같은 매핑에 같은 키가 두 번 오면 거절한다.
 
-    `yaml.safe_load` 는 **조용히 마지막 값**을 택한다. 그래서 `permissions: {contents: read}` 를
-    남겨 둔 채 아래에 둘째 `permissions` 를 더하면, 이 게이트가 읽는 값과 GitHub 이 읽는 값이
-    같아도 **사람이 읽는 값이 다르다** — 그 상태를 통과시키면 리뷰가 거짓 근거 위에 선다.
+    `yaml.safe_load` 는 **조용히 마지막 값**을 택한다. 그러면 이 게이트가 읽는 값과 GitHub 이 읽는
+    값이 같아도 **사람이 읽는 값이 다르다** — 그 상태를 통과시키면 리뷰가 거짓 근거 위에 선다.
     """
 
 
@@ -70,19 +97,30 @@ StrictLoader.add_constructor(
 )
 
 
-def walk(node, path=()):
-    """문서의 모든 매핑·열을 (경로, 값) 으로 낸다 — 깊이와 꼴에 **무관하게** 본다."""
-    yield path, node
-    if isinstance(node, dict):
-        for key, value in node.items():
-            yield from walk(value, path + (str(key),))
-    elif isinstance(node, list):
-        for index, value in enumerate(node):
-            yield from walk(value, path + (f"[{index}]",))
+def normalize_top_keys(document: dict, fails: list[str]) -> dict:
+    """YAML 1.1 은 맨 `on` 을 **불리언 True** 로 읽는다. GitHub 은 둘 다 `on` 으로 읽는다.
+
+    그래서 `"on":` 과 `on:` 을 **함께** 두면 PyYAML 에게는 다른 키 둘이라 중복 키 로더를 지나고,
+    GitHub 에게는 같은 키가 두 번이라 워크플로가 무효가 된다 — 예약이 사라지고 **실패 통지도 없다**
+    (verifier r2 H2r2 ⑧). 두 꼴이 함께 있으면 거절하고, 하나뿐이면 `on` 으로 모은다.
+    """
+    has_bool = True in document
+    has_text = "on" in document
+    if has_bool and has_text:
+        fails.append(
+            '최상위에 `on:`(불리언으로 읽히는 맨 키)과 `"on":`(문자열)이 **함께** 있다 — '
+            "GitHub 은 둘 다 `on` 으로 읽어 워크플로가 무효가 되고, 무효가 된 예약은 "
+            "실패 통지조차 내지 않는다"
+        )
+        return document
+    if has_bool:
+        document = dict(document)
+        document["on"] = document.pop(True)
+    return document
 
 
 def hours_matched(field: str) -> list[int]:
-    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위."""
+    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위. 칸 범위를 벗어나면 빈 목록."""
     if field == "*":
         return list(range(24))
     hours: set = set()
@@ -90,183 +128,102 @@ def hours_matched(field: str) -> list[int]:
         step = 1
         if "/" in part:
             part, raw_step = part.split("/", 1)
+            if not raw_step.isdigit() or int(raw_step) == 0:
+                return []
             step = int(raw_step)
         if part in ("*", ""):
             start, end = 0, 23
         elif "-" in part:
-            start, end = (int(x) for x in part.split("-", 1))
-        else:
+            bounds = part.split("-", 1)
+            if not all(bound.isdigit() for bound in bounds):
+                return []
+            start, end = (int(bound) for bound in bounds)
+        elif part.isdigit():
             start = end = int(part)
+        else:
+            return []
+        if not (0 <= start <= 23 and 0 <= end <= 23 and start <= end):
+            return []
         hours.update(range(start, end + 1, step))
     return sorted(hours)
 
 
-def max_gap_hours(cron: str) -> float:
-    """이 cron 이 **실제로 도는** 최장 공백(시간). 돌지 않으면 무한이다."""
+def cron_fault(cron: str) -> str | None:
+    """이 cron 이 **실제로 도는가**. 돌지 않거나 보장보다 성기면 사유를, 성하면 None 을 낸다.
+
+    사유를 **갈라서** 낸다(code review r2 LOW-2): 앞 판은 분 칸이 `*/5` 인 판(보장을 **강화**하는
+    변경)에도 「날짜를 고정한 cron 은 오지 않는 날을 기다린다」를 찍어 입력을 오진했다.
+    """
     fields = cron.split()
     if len(fields) != 5:
-        return float("inf")
+        return f"칸이 다섯이 아니다({len(fields)})"
     minute, hour, dom, month, dow = fields
-    # 날짜·월·요일을 고정하면 「도는 꼴」이 아니다 — `0 0 30 2 *` 는 2 월 30 일을 기다린다.
+    if not re.fullmatch(r"\d{1,2}", minute) or int(minute) > 59:
+        return (
+            f"분 칸이 **고정된 0~59 의 수**가 아니다(`{minute}`) — 정시 쏠림을 피해 한 분에 고정한다"
+            " · 범위를 벗어난 값은 GitHub 이 무효로 거절한다"
+        )
     if (dom, month, dow) != ("*", "*", "*"):
-        return float("inf")
-    if not re.fullmatch(r"\d{1,2}", minute):
-        return float("inf")
-    try:
-        hours = hours_matched(hour)
-    except ValueError:
-        return float("inf")
+        return f"날짜·월·요일을 고정했다(`{dom} {month} {dow}`) — 오지 않는 날을 기다리는 꼴이다"
+    hours = hours_matched(hour)
     if not hours:
-        return float("inf")
-    gaps = [b - a for a, b in zip(hours, hours[1:])]
+        return f"시 칸이 24 시간 안의 꼴이 아니다(`{hour}`)"
+    gaps = [later - earlier for earlier, later in zip(hours, hours[1:])]
     gaps.append(24 - hours[-1] + hours[0])
-    return max(gaps)
+    gap = max(gaps)
+    if gap > MAX_GAP_HOURS:
+        return f"최장 공백이 {gap} 시간이다 — 보장은 「대개 {MAX_GAP_HOURS} 시간 안에」다"
+    return None
 
 
-def check(document: dict, required_scripts: list[str]) -> tuple[list[str], list[str]]:
-    oks: list[str] = []
-    fails: list[str] = []
-
-    # ① 조건·무시 키는 **어느 깊이에도** 없다(흐름 매핑도 파서가 같은 매핑으로 읽는다).
-    for key in FORBIDDEN_KEYS:
-        found = [
-            "." + ".".join(path)
-            for path, node in walk(document)
-            if isinstance(node, dict) and key in node
-        ]
-        if found:
+def compare(canonical, actual, path: str, fails: list[str]) -> None:
+    """정본과 **같은가**. 값이 고정되지 않는 자리만 유도 술어가 받는다."""
+    if isinstance(canonical, re.Pattern):
+        if not isinstance(actual, str) or not canonical.fullmatch(actual):
+            fails.append(f"{path} 가 정본의 꼴(`{canonical.pattern}`)과 다르다: {actual!r}")
+        return
+    if canonical == CRON_PLACEHOLDER:
+        if not isinstance(actual, str):
+            fails.append(f"{path} 가 문자열이 아니다: {actual!r}")
+            return
+        fault = cron_fault(actual)
+        if fault:
+            fails.append(f"{path}(`{actual}`) — {fault}")
+        return
+    if isinstance(canonical, dict):
+        if not isinstance(actual, dict):
+            fails.append(f"{path} 가 매핑이 아니다: {type(actual).__name__}")
+            return
+        extra = sorted(str(key) for key in set(actual) - set(canonical))
+        missing = sorted(str(key) for key in set(canonical) - set(actual))
+        if extra or missing:
             fails.append(
-                f"'{key}' 키가 {len(found)} 자리에 있다({', '.join(found)}) — "
-                "조건과 무시는 조용한 off 스위치다(skip 은 실패가 아니라 job 이 초록이다)"
+                f"{path} 의 키 집합이 정본과 다르다 — 정본에 없는 키 {extra} · 빠진 키 {missing}"
             )
-        else:
-            oks.append(f"'{key}' 키 → 0 (모든 깊이)")
-
-    # ② `permissions` 는 **모든 수준**에서 `{contents: read}` 와 같다(job 수준이 최상위를 덮는다).
-    blocks = [
-        ("." + ".".join(path) if path else "<최상위>", node["permissions"])
-        for path, node in walk(document)
-        if isinstance(node, dict) and "permissions" in node
-    ]
-    if not blocks:
-        fails.append("`permissions` 블록이 없다 — 기본 토큰은 저장소 설정이 정하고 그것은 이 파일 밖이다")
-    else:
-        wrong = [f"{where}={value!r}" for where, value in blocks if value != {"contents": "read"}]
-        if wrong:
+        for key in sorted(set(canonical) & set(actual), key=str):
+            compare(canonical[key], actual[key], f"{path}.{key}", fails)
+        return
+    if isinstance(canonical, list):
+        if not isinstance(actual, list):
+            fails.append(f"{path} 가 열이 아니다: {type(actual).__name__}")
+            return
+        if len(canonical) != len(actual):
             fails.append(
-                f"`permissions` 가 `{{contents: read}}` 가 아닌 자리 {len(wrong)}: {', '.join(wrong)} — "
-                "감시의 반경을 감시의 값보다 크게 만들지 않는다"
+                f"{path} 의 항목 수가 정본과 다르다(정본 {len(canonical)} · 실제 {len(actual)}) — "
+                "**목록 등식**이다: step 을 더하는 꼴도 어긋남이고, 더한 step 은 checkout 뒤에서 "
+                "저장소 스크립트를 덮어쓸 수 있다"
             )
-        else:
-            oks.append(f"`permissions` 블록 {len(blocks)} 개 전부 == {{contents: read}}")
-
-    # ③ 예약이 **실제로 돈다** — 보장이 「대개 6 시간」이므로 최장 공백이 그 수 이하다.
-    schedules = (document.get("on") or document.get(True) or {}).get("schedule") or []
-    crons = [entry.get("cron") for entry in schedules if isinstance(entry, dict)]
-    if not crons:
-        fails.append("`on.schedule.cron` 이 없다 — 예약 없는 감시는 아무도 돌리지 않는다")
-    else:
-        gaps = {cron: max_gap_hours(cron) for cron in crons}
-        worst = min(gaps.values())
-        if worst > MAX_GAP_HOURS:
-            fails.append(
-                f"예약의 최장 공백이 {gaps} 시간이다 — 보장은 「대개 {MAX_GAP_HOURS} 시간 안에」이고 "
-                "날짜를 고정한 cron 은 **오지 않는 날**을 기다린다"
-            )
-        else:
-            oks.append(f"예약 최장 공백 {worst} 시간 ≤ {MAX_GAP_HOURS}")
-
-    # ④ 러너 라벨 — 없는 라벨은 **영원히 대기하고 실패하지 않는다**(조용한 off 스위치).
-    jobs = document.get("jobs") or {}
-    bad_runner = [
-        f"{name}={job.get('runs-on')!r}"
-        for name, job in jobs.items()
-        if isinstance(job, dict) and job.get("runs-on") not in ALLOWED_RUNNER_LABELS
-    ]
-    if bad_runner:
-        fails.append(
-            f"`runs-on` 이 허용 라벨 {ALLOWED_RUNNER_LABELS} 밖인 job {len(bad_runner)}: "
-            f"{', '.join(bad_runner)} — 없는 라벨의 job 은 큐에서 기다리다 사라진다(실패가 아니다)"
-        )
-    else:
-        oks.append(f"`runs-on` {len(jobs)} job 전부 ∈ {ALLOWED_RUNNER_LABELS}")
-
-    # ⑤ `${{ }}` 표현식: 폴백 금지 + 변수는 `env:` 에서만.
-    fallbacks: list[str] = []
-    in_run: list[str] = []
-    for path, node in walk(document):
-        if not isinstance(node, str):
-            continue
-        for expression in EXPRESSION.findall(node):
-            where = "." + ".".join(path)
-            if "||" in expression:
-                fallbacks.append(where)
-            if ("vars." in expression or "secrets." in expression) and path and path[-1] == "run":
-                in_run.append(where)
-    if fallbacks:
-        fails.append(
-            f"`${{{{ … || … }}}}` 폴백이 {len(fallbacks)} 자리에 있다({', '.join(fallbacks)}) — "
-            "기본값을 주면 「변수 부재 → exit 3」이 **영원히 오지 않고** 감시가 남의 주소를 본다"
-        )
-    else:
-        oks.append("표현식 폴백(`||`) → 0")
-    if in_run:
-        fails.append(
-            f"변수·비밀이 `run:` 본문에 보간된다({', '.join(in_run)}) — 값이 셸 조립에 섞인다. "
-            "`env:` 로 받아 셸 변수로 읽는다"
-        )
-    else:
-        oks.append("`run:` 본문의 변수 보간 → 0")
-
-    # ⑥ 술어가 **실제로 실행되고** 실패가 job 의 코드로 전파된다.
-    runs = [
-        (".".join(path), node["run"])
-        for path, node in walk(document)
-        if isinstance(node, dict) and isinstance(node.get("run"), str)
-    ]
-    body = "\n".join(run for _, run in runs)
-    swallowed = [token for token in SWALLOWING_TOKENS if token in body]
-    if swallowed:
-        fails.append(
-            f"실패를 삼키는 꼴 {swallowed} 가 `run:` 본문에 있다 — 술어가 돌아도 job 은 초록이다"
-        )
-    else:
-        oks.append(f"삼키는 꼴 {len(SWALLOWING_TOKENS)} 종 → 0")
-
-    for script in required_scripts:
-        # **줄 머리**의 호출만 실행이다: `echo ./tools/x.sh …` 는 문자열이고 아무것도 재지 않는다.
-        invocation = re.compile(
-            r"^\s*" + re.escape(script) + r"\b[^\n]*?\|\|\s*(rc_[A-Za-z_]+)=\$\?\s*$",
-            re.MULTILINE,
-        )
-        captured = {match.group(1) for _, run in runs for match in invocation.finditer(run)}
-        if not captured:
-            mentioned = script in body
-            fails.append(
-                f"{script} 를 **줄 머리에서 실행하고** 코드를 `rc_*` 로 잡는 줄이 없다"
-                + (" — 이름은 본문에 있다(문자열일 뿐 실행이 아니다)" if mentioned else "")
-            )
-            continue
-        propagated = {
-            variable
-            for variable in captured
-            if re.search(r'exit\s+"\$\{?' + variable + r'\}?"', body)
-        }
-        if propagated:
-            oks.append(f"{script} → {sorted(propagated)} 로 잡고 `exit` 로 전파")
-        else:
-            fails.append(
-                f"{script} 의 코드를 {sorted(captured)} 로 잡고 `exit` 에 쓰지 않는다 — "
-                "잡은 코드를 버리면 삼킨 것과 같다"
-            )
-
-    return oks, fails
+            return
+        for index, (left, right) in enumerate(zip(canonical, actual)):
+            compare(left, right, f"{path}[{index}]", fails)
+        return
+    if canonical != actual:
+        fails.append(f"{path} 가 정본과 다르다 — 정본 {canonical!r} · 실제 {actual!r}")
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("workflow")
-    parser.add_argument("--require", action="append", default=[], metavar="SCRIPT")
     args = parser.parse_args()
 
     try:
@@ -282,12 +239,18 @@ def main() -> int:
         sys.stderr.write("pulse-workflow-contract: 워크플로가 매핑이 아니다(판정 불가)\n")
         return 2
 
-    oks, fails = check(document, args.require)
-    for line in oks:
-        print(f"  ok  {line}")
-    for line in fails:
-        print(f"  FAIL: {line}", file=sys.stderr)
-    return 1 if fails else 0
+    fails: list[str] = []
+    document = normalize_top_keys(document, fails)
+    if not fails:
+        compare(CANONICAL, document, "<워크플로>", fails)
+
+    if fails:
+        for line in fails:
+            print(f"  FAIL: {line}", file=sys.stderr)
+        return 1
+    print("  ok  문서 전체가 정본 구조와 같다(값이 고정되지 않는 자리는 cron·checkout 핀 둘뿐)")
+    print(f"  ok  예약이 실제로 돈다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간")
+    return 0
 
 
 if __name__ == "__main__":

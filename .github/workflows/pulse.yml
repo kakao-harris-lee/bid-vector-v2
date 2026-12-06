@@ -1,9 +1,10 @@
 # M17/17M — **host 밖 맥박 수신.** 운영 host 가 꺼져 있는 동안 그것을 아는 유일한 자리다.
 #
 # host 안의 감시(runbook §9.4~§9.6)는 host 와 함께 멈춘다 — **돌지 않은 감시는 실패하지 않는다.**
-# 그래서 이 워크플로는 저장소 쪽에서 돌고, 공개 투영을 읽어 판정한다. 술어는 YAML 안에 없고
-# `tools/pulse-check.sh` 하나가 진다(그 술어는 `tools/pulse-check-guard.sh` 가 fixture 로 잰다 —
-# 인라인 셸이면 어긋났을 때 아는 길이 없고, 그 고장은 운영 정지와 겹칠 때만 드러난다).
+# 그래서 이 워크플로는 저장소 쪽에서 돌고, 공개 투영을 읽어 판정한다. **술어도 그 둘을 합치는
+# 규칙도 YAML 안에 없다** — `tools/pulse-run.sh` 한 줄이 전부이고 그 안에서 `tools/pulse-check.sh`
+# 와 `tools/prod-cert-check.sh` 가 돈다. 둘 다 `tools/pulse-check-guard.sh` 가 fixture 로 잰다
+# (인라인 셸이면 어긋났을 때 아는 길이 없고, 그 고장은 운영 정지와 겹칠 때만 드러난다).
 #
 # **조건을 쓰지 않는다.** `if:` 도 `continue-on-error:` 도 없다 — 이 감시를 조용히 끄는 가장 싼
 # 길이 그 한 줄이고, 꺼진 감시는 초록으로 보인다. 그 부재를 `tools/pulse-workflow-check.sh` 가
@@ -44,38 +45,17 @@ jobs:
         with:
           persist-credentials: false
 
-      # **변수를 `run:` 본문에 보간하지 않는다** — `env:` 로 받아 셸 변수로 읽는다. 보간하면
-      # 변수 값이 셸 조립에 섞이는 부류가 열린다(값을 정하는 사람이 저장소 주인이어도 그 꼴을
-      # 쓰지 않는다). 변수가 없으면 스크립트가 **exit 3 으로 실패한다** — 건너뛰지 않는다:
-      # 조용한 건너뜀은 감시의 부재이고 그 상태는 초록으로 보인다.
+      # **본문 논리는 이 YAML 에 없다**(verifier r2 H2r2). `run:` 스칼라 안은 YAML 파서에게 그냥
+      # 문자열이라, 구조 판정이 그 안을 정규식으로 읽는 한 감시를 조용히 끄는 편집이 계속 열린다
+      # (전파 줄 앞의 `exit 0` · 캡처 뒤 재대입 · 호출되지 않는 함수 안의 전파 · 항진 조건 ·
+      # `shell:` 교체 — 다섯 다 실측으로 초록이었다). 그래서 한 걸음을 `tools/pulse-run.sh` 로 옮겼고
+      # **이 step 의 꼴 전체**(키 집합 · env · run 한 줄)를 `tools/pulse-workflow-contract.py` 가
+      # 정본 구조와 등식으로 잠근다. 본문 논리는 `tools/pulse-check-guard.sh` 가 fixture 로 잰다.
       #
-      # **축 둘이 한 step 에 있다**(Codex r1 ④). 앞 판은 신선도와 인증서를 step 둘로 두었고,
-      # 신선도가 붉으면(`exit 6` — STALE·NEVER_COLLECTED) Actions 가 뒤 step 을 **건너뛰었다**:
-      # 수집이 오래 멈춘 동안 인증서 만료는 **한 번도 측정되지 않는다**. `if: always()` 는 이
-      # 워크플로의 「`if:` 0」 규칙(그 한 줄이 감시를 끄는 가장 싼 길이다)과 부딪히므로, 둘을 한
-      # 자리에서 **각각 재고 종료 코드를 합친다** — 둘 다 늘 돌고, 두 결과가 로그에 남는다.
-      #
-      # 합치는 규칙: **신선도 코드가 처방을 가르므로 그쪽이 먼저**다(runbook §9.7 의 표). 0 이면
-      # 인증서 코드가 job 의 코드다. 두 코드는 그 앞 줄에 **둘 다** 찍히므로 접히는 사실이 없다.
+      # **변수를 `run:` 본문에 보간하지 않는다** — `env:` 로 받아 셸 변수로 읽는다. 보간하면 변수
+      # 값이 셸 조립에 섞이는 부류가 열린다. 변수가 없으면 술어가 **exit 3 으로 실패한다** —
+      # 건너뛰지 않는다: 조용한 건너뜀은 감시의 부재이고 그 상태는 초록으로 보인다.
       - name: 공개 투영과 서빙 인증서를 함께 잰다
         env:
           BIDVECTOR_PUBLIC_ORIGIN: ${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}
-        run: |
-          rc_freshness=0
-          ./tools/pulse-check.sh --origin "$BIDVECTOR_PUBLIC_ORIGIN" || rc_freshness=$?
-          origin="${BIDVECTOR_PUBLIC_ORIGIN#https://}"
-          domain="${origin%%/*}"
-          # 꼴을 **검사한다**(code review r1 LOW-6). D-7 은 값이 스킴 + 호스트라고 적지만 적는 것은
-          # 검사가 아니다 — 포트가 붙으면 `--connect "host:8443:443"` 과 `-servername host:8443` 이
-          # 되어 인증서 축이 **조용히 깨진다**(신선도 축은 그대로 돌아 job 이 반쯤 눈먼다).
-          case "$domain" in
-            "" | *:* | *[!a-zA-Z0-9.-]*)
-              echo "BIDVECTOR_PUBLIC_ORIGIN 에서 호스트를 읽지 못했다 — 값은 https://<호스트> 다(포트·경로·사용자 정보를 붙이지 않는다)" >&2
-              exit 3
-              ;;
-          esac
-          rc_cert=0
-          ./tools/prod-cert-check.sh "$domain" --connect "${domain}:443" --min-days 30 || rc_cert=$?
-          echo "pulse: 신선도 종료 코드 ${rc_freshness} · 인증서 종료 코드 ${rc_cert}"
-          [ "$rc_freshness" -eq 0 ] || exit "$rc_freshness"
-          exit "$rc_cert"
+        run: ./tools/pulse-run.sh
