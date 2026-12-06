@@ -1,7 +1,15 @@
 # M17 / 17e-csrf-ready — commands
 
-**실측 HEAD**: `9c4df1d8a55bb5ecd2062dacd0557827790f1dfb` — 아래 acceptance 전건을 그 트리에서
-쟀다(evidence 커밋은 그 뒤다. rollback.md 도 같은 어휘로 같은 값을 든다).
+**실측 HEAD**: `9c4df1d8a55bb5ecd2062dacd0557827790f1dfb`(마지막 산출물 커밋) — 아래 acceptance
+전건을 그 트리에서 쟀다.
+
+그 뒤 **main 을 병합했다**(`db8ce27ec63812386703b535a94a4a3347885a0d` — 브랜치 보호가 최신 main
+반영을 요구한다). 전건을 다시 돌리지 않고 **트리 동일성으로 갈음한다**: 그 병합이 바꾼 것은 문서
+다섯뿐이고, `git diff --stat <실측 HEAD>..<병합 커밋> -- web app gradle build.gradle.kts
+settings.gradle.kts build-logic config tools` 가 **빈 출력**이다 — `web` job 과 그 입력이 바이트
+하나 달라지지 않았으므로 위 표의 열셋은 그 트리에서 돈 것과 같다. 입력이 실제로 바뀐 축은
+evidence 를 읽는 마지막 줄 하나뿐이라 그것만 병합 커밋에서 다시 돌렸다(exit **0**).
+rollback 은 복원 원천이 그 병합된 main 으로 바뀌므로 rollback.md 가 **병합 커밋에서 다시 쟀다**.
 
 ## 구판 RED (고치기 전 제품에서 **항상** 붉다)
 
