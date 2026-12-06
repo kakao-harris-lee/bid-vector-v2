@@ -3,16 +3,22 @@ package bidvector.app.wiring
 import bidvector.adapters.evaluation.JdbcCandidateSource
 import bidvector.adapters.evaluation.JdbcNoticeById
 import bidvector.adapters.evaluation.NoticeWatchSubjectPort
+import bidvector.adapters.evaluationsnapshot.JdbcEvaluationSnapshotStore
 import bidvector.adapters.ml.UnavailableMlAnalysis
 import bidvector.adapters.profile.JdbcOperatorProfileRepository
 import bidvector.adapters.qualification.JdbcRequirementStore
 import bidvector.adapters.qualification.StoredRequirementLicenseGate
 import bidvector.adapters.qualification.StoredRequirementLicenseJudgement
+import bidvector.adapters.requirement.LicenseEnforcement
+import bidvector.adapters.requirement.LicenseShadowRecorder
+import bidvector.adapters.requirement.RecordingLicenseGate
+import bidvector.adapters.requirement.RecordingLicenseJudgement
 import bidvector.qualification.LICENSE_QUALIFICATION_POLICY
 import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.evaluation.CandidateSourcePort
 import bidvector.workflow.evaluation.CorrelationIdFactory
+import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
 import bidvector.workflow.evaluation.LicenseGatePort
 import bidvector.workflow.evaluation.LicenseJudgementPort
 import bidvector.workflow.evaluation.MlAnalysisPort
@@ -60,12 +66,24 @@ open class EvaluationWiring {
     open fun operatorProfilePort(dataSource: DataSource): OperatorProfilePort =
         JdbcOperatorProfileRepository(dataSource)
 
+    /**
+     * **M17/17I — 출하 값은 [LicenseEnforcement.RecordOnly] 다.** 요건 표가 차도 심사·표시·알림이
+     * 보는 값은 요건 부재와 같은 갈래이고(오늘과 같다), 실제 판정은 기록으로만 나간다. 켜는 것은
+     * 실 표본 대조 뒤의 별도 결정이다 — 이 한 자리를 [LicenseEnforcement.Enforcing] 으로 바꾸면
+     * 두 경로가 함께 켜진다.
+     */
     @Bean
     open fun licenseGatePort(
         dataSource: DataSource,
         operatorProfilePort: OperatorProfilePort,
+        licenseShadowRecorder: LicenseShadowRecorder,
     ): LicenseGatePort =
-        StoredRequirementLicenseGate(JdbcRequirementStore(dataSource), operatorProfilePort, resolvedLicensePolicy)
+        RecordingLicenseGate(
+            StoredRequirementLicenseGate(JdbcRequirementStore(dataSource), operatorProfilePort, resolvedLicensePolicy),
+            resolvedLicensePolicy,
+            LicenseEnforcement.RecordOnly,
+            licenseShadowRecorder,
+        )
 
     /**
      * M7/7C ② — 자격 판정 **봉투**를 내는 포트. [licenseGatePort] 와 같은 세 입력(요건 저장소·
@@ -77,11 +95,17 @@ open class EvaluationWiring {
     open fun licenseJudgementPort(
         dataSource: DataSource,
         operatorProfilePort: OperatorProfilePort,
+        licenseShadowRecorder: LicenseShadowRecorder,
     ): LicenseJudgementPort =
-        StoredRequirementLicenseJudgement(
-            JdbcRequirementStore(dataSource),
-            operatorProfilePort,
+        RecordingLicenseJudgement(
+            StoredRequirementLicenseJudgement(
+                JdbcRequirementStore(dataSource),
+                operatorProfilePort,
+                resolvedLicensePolicy,
+            ),
             resolvedLicensePolicy,
+            LicenseEnforcement.RecordOnly,
+            licenseShadowRecorder,
         )
 
     /** M7/7C ② — 공고 한 행을 키로 읽는 포트(쓰기 능력이 조립 그래프에 들어오지 않는다). */
@@ -153,6 +177,7 @@ open class EvaluationWiring {
         correlationIdFactory: CorrelationIdFactory,
         clock: Clock,
         notificationInboxPort: NotificationInboxPort,
+        evaluationSnapshotStorePort: EvaluationSnapshotStorePort,
     ): BidPriceRequestFactory =
         BidPriceRequestFactory(
             notices = noticeByIdPort,
@@ -164,7 +189,19 @@ open class EvaluationWiring {
             clock = clock,
             // 쓰기 빈은 `NotificationInboxWiring` 한 자리다(D-7C3B-2) — 이 경로가 R-4 의 종착점이다.
             notificationInbox = notificationInboxPort,
+            // M17/17D ① — 얼린 평가. 앱 역할에 UPDATE·DELETE 권한이 없으므로 이 빈이 쥔 능력은
+            // **추가뿐**이다(V32 의 GRANT). 파기는 소유자 연결의 일이다.
+            evaluationSnapshots = evaluationSnapshotStorePort,
         )
+
+    /** M17/17D ① — 얼린 평가의 저장소. 추가 전용 INSERT 하나와 복원 SELECT 하나를 든다. */
+    @Bean
+    open fun evaluationSnapshotStorePort(dataSource: DataSource): EvaluationSnapshotStorePort =
+        JdbcEvaluationSnapshotStore(dataSource)
+
+    /** M17/17D ③ — 공고 단건 조회기. 포트를 새로 만들지 않고 단건 평가와 같은 빈을 읽는다. */
+    @Bean
+    open fun singleNoticeQuery(noticeByIdPort: NoticeByIdPort): SingleNoticeQuery = SingleNoticeQuery(noticeByIdPort)
 }
 
 /**

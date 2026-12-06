@@ -3,11 +3,13 @@ package bidvector.app.http
 import bidvector.adapters.evaluation.NoticeWatchSubjectPort
 import bidvector.adapters.ml.UnavailableMlAnalysis
 import bidvector.app.PublicFreshnessProperties
+import bidvector.app.wiring.BidWorksheetQuery
 import bidvector.app.wiring.BrowserAccessExecutor
 import bidvector.app.wiring.EvaluationDryRunFactory
 import bidvector.app.wiring.NoticeSearchQuery
 import bidvector.app.wiring.NotificationInboxQuery
 import bidvector.app.wiring.OpeningResultQuery
+import bidvector.app.wiring.SingleNoticeQuery
 import bidvector.app.wiring.StrategyEditExecutor
 import bidvector.app.wiring.StrategyQuery
 import bidvector.app.wiring.SuggestionQuery
@@ -16,6 +18,7 @@ import bidvector.sharedkernel.EffectiveDatedPolicy
 import bidvector.sharedkernel.Resolution
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyPolicyData
+import bidvector.workflow.bidding.BidCaseWorkflow
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.OperatorProfilePort
 import bidvector.workflow.freshness.COLLECTION_FRESHNESS_POLICY
@@ -224,6 +227,26 @@ open class HttpTestApplication {
         notificationInbox,
         movableNoticeProjections,
     )
+
+    /**
+     * M17/17D ② ④ — 워크시트 되읽기의 조립. **이중체가 하나**다(`InMemoryBidCaseStore` 가 쓰기와
+     * 읽기를 함께 진다) — 둘로 두면 POST 로 담은 초안이 GET 에 보이지 않고, 그 어긋남이 「되읽기가
+     * 선다」를 공허하게 만든다.
+     */
+    @Bean
+    open fun bidWorksheetQuery(
+        inMemoryBidCaseStore: InMemoryBidCaseStore,
+        bidCaseWorkflow: BidCaseWorkflow,
+    ): BidWorksheetQuery = BidWorksheetQuery(inMemoryBidCaseStore, bidCaseWorkflow)
+
+    /**
+     * M17/17D ③ — 공고 단건 조회의 조립. 공급원은 **투찰가 요청과 같은 이중체**다
+     * (`BidPriceTestWiring.mutableNoticeByIdPort`) — 한 fixture 가 두 경로를 먹이므로 「평가가 본
+     * 공고와 화면이 읽는 공고가 같다」를 한자리에서 잴 수 있다.
+     */
+    @Bean
+    open fun singleNoticeQuery(mutableNoticeByIdPort: MutableNoticeByIdPort): SingleNoticeQuery =
+        SingleNoticeQuery(mutableNoticeByIdPort)
 
     /**
      * M17/17C — 신선도 표면의 이중체와 조립. **정책은 출하와 같은 값**을 쓴다(저장소의 정책

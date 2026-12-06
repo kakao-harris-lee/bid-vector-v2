@@ -3,21 +3,16 @@ package bidvector.app.wiring
 import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.adapters.snapshot.RunStateLock
 import bidvector.procurement.AttemptKind
-import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.BudgetOutcome
-import bidvector.procurement.COLLECTION_BUDGET_ZONE
 import bidvector.procurement.CallBudgetLedger
-import bidvector.procurement.CollectionAttempt
 import bidvector.procurement.SourceEndpoint
 import bidvector.workflow.strategy.Clock
 import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.nio.file.Files
-import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
-import java.time.ZonedDateTime
 import kotlin.reflect.KVisibility
 import kotlin.reflect.full.primaryConstructor
 
@@ -75,10 +70,11 @@ class CollectionLedgerSurfaceTest {
     fun `어제 저녁의 호출은 오늘치에 들지 않는다 — 하루 경계가 KST 다`() {
         val directory = Files.createTempDirectory("6g2c-budget-zone")
         val today = LocalDate.of(2026, 9, 24)
-        val yesterdayEvening = at(today.minusDays(1), LocalTime.of(20, 0))
-        val bootAt = at(today, LocalTime.of(0, 30))
+        val yesterdayEvening = ledgerMoment(today.minusDays(1), LocalTime.of(20, 0))
+        val bootAt = ledgerMoment(today, LocalTime.of(0, 30))
         val seeded = RunStateDirectory(directory)
-        repeat(DAILY_CAP) { seeded.attempts.append(pendingAt(yesterdayEvening)) }
+        val yesterdayRow = succeededAttemptAt(yesterdayEvening, SourceEndpoint.OPENING_RESULT_LIST, AttemptKind.PENDING)
+        repeat(DAILY_CAP) { seeded.attempts.append(yesterdayRow) }
         seeded.close()
 
         // 바로 위 형제와 같이 **닫는다**(PR #59 R) — 열어 둔 인스턴스가 잠금을 쥐면 같은 JVM 의 뒤
@@ -96,21 +92,6 @@ class CollectionLedgerSurfaceTest {
         budget.spentTotal shouldBe DAILY_CAP
         budget.consume(today, 1) shouldBe BudgetOutcome.Allowed
     }
-
-    private fun at(
-        day: LocalDate,
-        time: LocalTime,
-    ): Instant = ZonedDateTime.of(day, time, COLLECTION_BUDGET_ZONE).toInstant()
-
-    private fun pendingAt(moment: Instant) =
-        CollectionAttempt(
-            noticeKey = null,
-            axis = SourceEndpoint.OPENING_RESULT_LIST,
-            outcome = AttemptOutcome.Succeeded,
-            at = moment,
-            kind = AttemptKind.PENDING,
-            walk = null,
-        )
 }
 
 /** 일 상한 — seed 한 어제치와 같은 수로 둔다(오늘치로 섞이면 한 호출도 남지 않는다). */

@@ -18,7 +18,31 @@ import bidvector.sharedkernel.AccountId
  * 「조건 없이 전부」와 「정확히 이것」이 같은 메서드의 두 모드가 된다.
  */
 fun interface NoticeByIdPort {
-    fun find(id: NoticeId): Notice?
+    fun find(id: NoticeId): NoticeEdition?
+}
+
+/**
+ * 공고 한 행과 **그 판 번호**(M17/17D, 계약 D-17D-1 「공고 **판 번호**와 **상태**는 값으로
+ * 얼린다」 · vr r1 F-7).
+ *
+ * **왜 봉투인가.** [Notice] 에는 판 번호 칸이 없다 — 그 타입은 「지금의 공고」이고 판 번호는 그
+ * 행의 **개정 횟수**다(V1 `notice.revision` — 초안이 얼리는 공고 스냅샷도 같은 수를 든다).
+ * 그 이웃 모듈의 타입 이름을 여기 적지 않는다 — 이 패키지의 조합 경계 게이트는 **소스 줄**을
+ * 보므로 주석의 정규화 이름도 참조로 읽힌다(실측: 이름을 적은 판에서 그 게이트가 붉었다).
+ * 스냅샷은 「그때 그 판」을 적어야 하므로 그 수가 필요하고, **두 번째 조회로 집으면 그 사이 공고가
+ * 개정돼 평가가 본 판과 다른 수를 얼릴 수 있다**. 그래서 같은 읽기가 둘을 함께 낸다(어댑터는 이미
+ * 같은 행에서 그 칸을 읽고 복원에서 버리고 있었다).
+ *
+ * [Notice] 에 칸을 더하지 않는 이유: 그러면 도메인 커널의 모든 공고 값이 「몇 번째 판인가」를
+ * 나르고, 판정 규칙이 그 수를 볼 수 있게 된다 — 판정은 판 번호를 쓰지 않는다.
+ */
+data class NoticeEdition(
+    val notice: Notice,
+    val revisionNumber: Long,
+) {
+    init {
+        require(revisionNumber >= 1L) { "공고 판 번호는 1 이상이다: $revisionNumber" }
+    }
 }
 
 /**

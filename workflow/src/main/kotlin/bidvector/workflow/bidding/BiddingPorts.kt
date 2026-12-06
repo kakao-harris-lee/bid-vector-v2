@@ -4,7 +4,9 @@ import bidvector.bidding.ActorKind
 import bidvector.bidding.BidCase
 import bidvector.bidding.BidCaseId
 import bidvector.bidding.BidCommandTag
+import bidvector.bidding.BidDraft
 import bidvector.bidding.BidKind
+import bidvector.bidding.BidRecordEntry
 import bidvector.bidding.BidState
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NoticeKey
@@ -222,4 +224,27 @@ fun interface NoticeSnapshotQueryPort {
         notice: bidvector.bidding.NoticeKey,
         takenAt: Instant,
     ): bidvector.bidding.NoticeSnapshot?
+}
+
+/**
+ * 담아 둔 초안과 기록을 **되읽는다**(M17/17D ②) — 지금까지 둘은 쓰기 전용이었고, 그래서 재접속
+ * 뒤 제출 폼이 빈 칸으로 섰다(`DRAFT_AMOUNT_NOT_READABLE`).
+ *
+ * 첫 인자가 주체다(15A) — 남의 건이면 `null` 이고 존재 여부를 흘리지 않는다([BidCaseStorePort.load]
+ * 와 같은 규약).
+ *
+ * **초안은 append-only 이므로 「마지막」을 돌려준다**(`bid_draft` 의 트리거가 UPDATE·DELETE 를
+ * 거부한다 — V21). 여러 번 제시한 건은 행이 여러 개이고, 폼이 다시 채울 것은 마지막 제시다.
+ * 기록은 건마다 하나다.
+ */
+interface BidWorksheetReadPort {
+    fun latestDraft(
+        account: AccountId,
+        caseId: BidCaseId,
+    ): BidDraft?
+
+    fun record(
+        account: AccountId,
+        caseId: BidCaseId,
+    ): BidRecordEntry?
 }

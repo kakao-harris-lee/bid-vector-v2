@@ -120,7 +120,7 @@ private fun EvaluationDropReason.reasonCode(): String =
         is EvaluationDropReason.BelowMinimumProbabilityScore -> "BELOW_MINIMUM_PROBABILITY_SCORE"
     }
 
-private fun stageCode(stage: EvaluationStage): String =
+internal fun stageCode(stage: EvaluationStage): String =
     when (stage) {
         EvaluationStage.NoticeLifecycle -> "NOTICE_LIFECYCLE"
         EvaluationStage.WatchGate -> "WATCH_GATE"

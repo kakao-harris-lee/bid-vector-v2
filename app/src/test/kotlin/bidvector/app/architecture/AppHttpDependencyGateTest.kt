@@ -464,10 +464,27 @@ class AppHttpDependencyGateTest {
  * ## 지금의 수
  *
  * 병합(ops-migrations ← main `70406318`, 2026-11-08)에서 양쪽이 **88 과 94** 로 갈려 충돌했다.
- * 위 규율대로 숫자를 옮기지 않고 병합된 세 목록을 기계로 다시 셌다: 41 + 11 + 43 = **95**
- * (목록 안 중복 0 · 목록 사이 교차 중복 0).
+ * 그때 세운 규율은 **숫자를 옮기지 않고 세 목록을 기계로 다시 센다**는 것이다 — 아래 수는 그렇게
+ * 센 값이고, 세 층의 계수는 `app.assembly.tier{1-bootstrap,2-request-scoped,3-collection}-classes`
+ * 가 가진다. 그 계수를 이 주석에 옮겨 적지 않는다(옮기면 두 자리가 갈리고, 갈린 쪽을 아무도
+ * 안 센다 — M17/17D 에 101 과 「41 + 11 + 43 = 95」가 나란히 있었다).
  *
- * 그 뒤로도 **옮기지 않고 다시 센다**. 17C 의 수는 계약 파일의 세 목록을 기계로 읽어 센 것이고
- * (목록 안 중복 0 · 목록 사이 교차 중복 0 · 합 == 합집합), 아래 상수는 그 계수를 적은 것이다.
+ * 17C(main) 와 17D 의 병합에서 양쪽이 **102 와 103** 으로 갈렸다. 어느 쪽도 옮기지 않고 병합된
+ * 세 목록을 다시 세어 아래 수를 적었다(목록 안 중복 0 · 목록 사이 교차 중복 0 · 합 == 합집합).
+ *
+ * 그 뒤 17K 와의 병합은 **충돌조차 없이** 어긋났다(17D r4 실측): 공통 base 102 에 두 갈래가 **각각
+ * 둘**을 더해 양쪽이 `104` 라는 **같은 수**였으니 이 줄에는 충돌이 날 자리가 없었고, 실제 집합만
+ * 106 이 됐다. 이 게이트가 그 어긋남을 잡는다 — 수는 눈으로 더하지 않고 기계로 다시 센다.
+ *
+ * 17I ← 17D(main `86ec39ebf`, 2026-12-06)에서 또 갈렸다(**111 과 106**). 역시 고르지 않고 병합된
+ * 목록을 기계로 다시 셌다 — **분해가 서는지까지** 봤다: 공통 base **104** + 17I 증분 **일곱** +
+ * 17D 증분 **둘**(`BidWorksheetQuery` · `SingleNoticeQuery`)이고 교차 중복 0 · 지운 것 0 이다.
+ * 그래서 아래 수는 그 합집합이다.
+ *
+ * 17I 의 일곱은 tier1 에 배선 둘(`RequirementCollectionWiring` · `LicenseShadowWiring`), tier3 에
+ * 다섯(`RequirementCollectionProperties` · `RequirementCollectionPropertiesKt` ·
+ * `RequirementCollectionCandidates` · `RequirementCollectionRunner` · `RequirementCollectionRunnerKt`
+ * — 뒤의 둘은 **파일 class** 다: 같은 파일의 최상위 함수가 모이는 자리라 class 하나로 센다).
+ * M17/17C 의 하나까지 **여덟 다 조립·러너 층이고 HTTP 진입점은 0** 이다 — 위 단언 셋째가 그것을 잰다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 104
+private const val EXPECTED_EXEMPT_COUNT = 113

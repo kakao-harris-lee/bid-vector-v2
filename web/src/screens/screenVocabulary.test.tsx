@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import type { BidDraftView, BidPriceRequestResponse, BidRecordView } from '../api/queries';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -35,7 +36,8 @@ import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
-import { KonepsHandoff } from './WorksheetRecord';
+import { WorksheetGrounds } from './WorksheetGrounds';
+import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
 /**
@@ -89,6 +91,98 @@ const COMMAND_VALUES = Object.keys(BID_COMMAND_DISPLAY) as readonly BidCommandTo
  * 과세 셋을 돌려 쓴다. 조합 108 장을 그리는 것이 목적이 아니라 **모든 토큰이 한 번은 그려지는
  * 것**이 목적이다.
  */
+
+/** 읽기 얼굴의 재시도 — 이 harness 는 누르지 않는다(문면만 잰다). */
+const noopRetry = (): void => undefined;
+
+/**
+ * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
+ * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
+ */
+function savedDraftRow(amountWon: number, vat: 'INCLUSIVE' | 'EXCLUSIVE'): BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: vat,
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+function savedRecordRow(amountWon: number): BidRecordView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    submittedAt: '2026-12-01T01:00:00Z',
+    confirmedAt: '2026-12-01T01:00:00Z',
+    retroactive: false,
+    drawNumbers: [2, 7],
+    evidenceRef: null,
+    evidenceRetainUntil: null,
+    memo: '현장 설명회 참석',
+  };
+}
+
+/**
+ * 근거 카드 fixture — 이 카드는 **기초금액 한 줄에서 표시층 어휘를 쓴다**(codex r2 R2 ⓐ). 그래서
+ * 카드 의무 집합에 들고, 이 하네스가 그려야 그 글자가 어휘 스윕에 든다. 계약의 required 전수를
+ * 주고 카드가 읽는 선택 칸은 **근거가 선 쪽**으로 준다.
+ */
+function priceRow(): BidPriceRequestResponse {
+  return {
+    noticeNumber: 'SYN-M17-GROUNDS-1',
+    noticeRound: '000',
+    correlationId: 'SYN-M17-CORR-1',
+    strategyRevision: 1,
+    currentActiveBids: 0,
+    maxActiveBids: 5,
+    outcome: 'NOT_REACHED',
+    verdict: null,
+    verdictReasonCodes: [],
+    dropStage: 'WATCH_GATE',
+    dropReasonCode: 'WATCH_GATE_NOT_CONFIGURED',
+    noticeStatus: 'Open',
+    failedWatchRuleIds: [],
+    wouldNotify: false,
+    inboxRecordState: 'RECORDED_NEW',
+    inboxRecordNotRecordedReason: null,
+    snapshotRecordState: 'RECORDED',
+    snapshotNotRecordedReason: null,
+    licenseVerdict: 'UNCERTAIN',
+    licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
+    licenseRequirementSourceFields: [],
+    licenseGroupsSatisfied: [],
+    licenseGroupsMissing: [],
+    licenseMissingLicenses: [],
+    licenseMissingDetailState: 'NOT_APPLICABLE',
+    licenseUnparsableRowCount: 0,
+    licenseValidity: 'NOT_VERIFIED',
+    licensePolicySource: '합성 정책 출처',
+    licensePolicyEffectiveFrom: '2026-09-06',
+    unjudgedAxes: ['QUAL_08_REGION'],
+    baseAmountWon: 1_200_000_000,
+    baseAmountBasis: 'BASE_AMOUNT',
+    baseAmountResolution: 'DIRECT',
+    publishedFloorRateFraction: null,
+    floorRateGroundsState: 'ABSENT',
+    floorShortfallState: 'NOT_COMPUTED',
+    floorShortfallNotComputedReason: 'SHORTFALL_POLICY_NOT_PUBLISHED',
+    mlAnalysisState: 'NOT_REACHED',
+    mlUnavailableReason: null,
+    confidenceState: 'NOT_AVAILABLE',
+    confidenceNotAvailableReason: 'EVALUATION_NOT_REACHED_ML_STAGE',
+    bidPriceMenuState: 'NOT_COMPUTED',
+    bidPriceMenuNotComputedReason: 'MENU_PATH_NOT_WIRED',
+    disclosures: ['YEGA_DRAWN_PRIVATELY', 'NOT_AUTO_SUBMITTED'],
+  };
+}
+
 function noticeRows(): readonly NoticeSummary[] {
   return BASIS_VALUES.map((basis, index) => ({
     noticeNumber: `SYN-M9-${index}`,
@@ -328,6 +422,43 @@ function renderCards() {
         <BidBoxCard bidCase={bidCaseRow()} pending={false} onSend={() => undefined} />
       </ul>
       <ResultCardHarness />
+      {/*
+        **M17/17D — 적어 둔 투찰의 읽기 전용 얼굴.** 두 모양을 함께 그린다: 기록이 있는 모양(추첨
+        번호·메모까지)과 **기록 없이 초안만** 있는 모양(그 둘이 부재 사유를 그리는 자리다). 한
+        모양만 그리면 다른 모양의 글자가 미측정으로 남는다.
+      */}
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(1_050_000_000, 'INCLUSIVE') }}
+        record={{ kind: 'present', row: savedRecordRow(1_050_000_000) }}
+      />
+      {/* **네 상태가 모두 그려진다**(codex r2 R5·R6) — 한 상태만 그리면 나머지 문장이 미측정이다. */}
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'absent' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'reading' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
+      {/*
+        **초안 축도 네 값이다**(cr r3 M-1). 앞 판은 네 모양 모두 초안을 `present` 로 줘서, 「값은
+        없고 말만 있는」 자리의 문면이 **미측정**이었다 — 그 자리가 바로 조기 반환이 삼킨 곳이다.
+      */}
+      <SavedBidView draft={{ kind: 'absent' }} record={{ kind: 'unreadable', retry: noopRetry }} />
+      <SavedBidView
+        draft={{ kind: 'unreadable', retry: noopRetry }}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
+      <SavedBidView draft={{ kind: 'reading' }} record={{ kind: 'absent' }} />
+      {/*
+        **근거 카드**(M17/17D) — 기초금액 한 줄이 표시층 함수를 지나므로 카드 의무 등식이 이 자리를
+        요구한다.
+      */}
+      <WorksheetGrounds price={priceRow()} />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가
@@ -337,7 +468,7 @@ function renderCards() {
       <KonepsHandoff
         noticeNumber="SYN-M13-HANDOFF-1"
         noticeRound="000"
-        amountWon={1_050_000_000}
+        entered={{ kind: 'entered', value: 1_050_000_000 }}
         margin={{
           kind: 'measured',
           standing: 'ABOVE_ONE',
@@ -386,6 +517,11 @@ export const GATE_MOUNTED_CARDS: readonly string[] = [
   'screens/strategyEdit.tsx#StrategyEditPanel',
   // M13/13C — 나라장터 넘김 카드. 한글 금액 병기가 들어와 금액 어휘에 닿는다.
   'screens/WorksheetRecord.tsx#KonepsHandoff',
+  // M17/17D r1 — 적어 둔 투찰의 **읽기 전용 얼굴**(codex r1 H1). 금액 병기와 부재 사유를 그려
+  // 금액·부재 어휘에 닿는다.
+  'screens/WorksheetRecord.tsx#SavedBidView',
+  // M17/17D 마무리 — 근거 카드. 얼린 기초금액 한 줄이 표시층 금액 함수를 지난다(codex r2 R2 ⓐ).
+  'screens/WorksheetGrounds.tsx#WorksheetGrounds',
 ];
 
 /** 화면 E 카드는 질의 결과를 받으므로 적재가 끝나기를 기다린 뒤 글자를 읽는다. */

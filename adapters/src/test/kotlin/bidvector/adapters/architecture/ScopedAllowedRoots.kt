@@ -3,6 +3,7 @@ package bidvector.adapters.architecture
 import java.io.File
 import bidvector.adapters.audit.ALLOWED_ROOTS as AUDIT_ROOTS
 import bidvector.adapters.evaluation.ALLOWED_ROOTS as EVALUATION_ROOTS
+import bidvector.adapters.evaluationsnapshot.ALLOWED_ROOTS as EVALUATION_SNAPSHOT_ROOTS
 import bidvector.adapters.event.ALLOWED_ROOTS as EVENT_ROOTS
 import bidvector.adapters.extraction.ALLOWED_ROOTS as EXTRACTION_ROOTS
 import bidvector.adapters.koneps.ALLOWED_ROOTS as KONEPS_ROOTS
@@ -14,6 +15,7 @@ import bidvector.adapters.persistence.ALLOWED_ROOTS as PERSISTENCE_ROOTS
 import bidvector.adapters.profile.ALLOWED_ROOTS as PROFILE_ROOTS
 import bidvector.adapters.qualification.ALLOWED_ROOTS as QUALIFICATION_ROOTS
 import bidvector.adapters.relay.ALLOWED_ROOTS as RELAY_ROOTS
+import bidvector.adapters.requirement.ALLOWED_ROOTS as REQUIREMENT_ROOTS
 import bidvector.adapters.strategy.ALLOWED_ROOTS as STRATEGY_ROOTS
 
 /**
@@ -43,6 +45,7 @@ internal object ScopedAllowedRoots {
         mapOf(
             "bidvector.adapters.audit" to AUDIT_ROOTS,
             "bidvector.adapters.evaluation" to EVALUATION_ROOTS,
+            "bidvector.adapters.evaluationsnapshot" to EVALUATION_SNAPSHOT_ROOTS,
             "bidvector.adapters.event" to EVENT_ROOTS,
             "bidvector.adapters.extraction" to EXTRACTION_ROOTS,
             "bidvector.adapters.koneps" to KONEPS_ROOTS,
@@ -54,6 +57,7 @@ internal object ScopedAllowedRoots {
             "bidvector.adapters.profile" to PROFILE_ROOTS,
             "bidvector.adapters.qualification" to QUALIFICATION_ROOTS,
             "bidvector.adapters.relay" to RELAY_ROOTS,
+            "bidvector.adapters.requirement" to REQUIREMENT_ROOTS,
             "bidvector.adapters.strategy" to STRATEGY_ROOTS,
         )
 

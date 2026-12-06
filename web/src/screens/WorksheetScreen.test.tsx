@@ -79,6 +79,9 @@ const PRICE: queries.BidPriceRequestResponse = {
   wouldNotify: false,
   inboxRecordState: 'RECORDED_NEW',
   inboxRecordNotRecordedReason: null,
+  // M17/17D — 이 평가를 얼린 결과. 복원 응답에서는 늘 `RECORDED` 다.
+  snapshotRecordState: 'RECORDED',
+  snapshotNotRecordedReason: null,
   licenseVerdict: 'UNCERTAIN',
   licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
   licenseRequirementSourceFields: [],
@@ -101,6 +104,9 @@ const PRICE: queries.BidPriceRequestResponse = {
   licensePolicyEffectiveFrom: '2026-09-06',
   unjudgedAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'],
   baseAmountWon: 1_200_000_000,
+  // **서버는 이 칸을 싣는다** — 평가 응답의 통화 칸이고, 비어 있으면 화면이 단위를 모른다(codex
+  // r4 M2). 앞 판의 이 fixture 가 칸을 빠뜨린 채 여유를 재서, 「통화를 안 넘긴다」가 보이지 않았다.
+  baseAmountCurrency: 'KRW',
   baseAmountBasis: 'BASE_AMOUNT',
   baseAmountResolution: 'DIRECT',
   publishedFloorRateFraction: null,
@@ -140,6 +146,20 @@ function renderScreen(at: Pick<queries.NoticeSummary, 'noticeNumber' | 'noticeRo
 
 const mocked = vi.mocked(queries);
 
+/** 담아 둔 초안 한 행 — 금액만 다른 자리가 셋이라 꼴은 한 자리에서 든다. */
+function savedDraftAt(amountWon: number): queries.BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
 /** 자격·하한 근거 확인 경로 — 진행 중 건수를 **적은 뒤** primary 를 누른다(CR H-1). */
 async function askPrice(declared = '2'): Promise<void> {
   fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: declared } });
@@ -154,8 +174,18 @@ afterEach(() => {
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
-  mocked.searchNotices.mockResolvedValue({ rows: [NOTICE], total: 1, resultState: 'MATCHED' });
+  // M17/17D ③ — 워크시트는 **키로 공고 하나**를 읽는다(검색을 100건 불러 찾아내지 않는다).
+  mocked.readNotice.mockResolvedValue(NOTICE);
   mocked.listBidCases.mockResolvedValue([CASE]);
+  /**
+   * M17/17D — 되살림 셋의 **기본값은 「없다」**다. 기본을 「있다」로 두면 이 파일의 2천 개
+   * 단언이 전부 복원된 화면을 보게 되고, 「요청 전에는 근거가 없다」를 재는 자리들이 조용히
+   * 뜻을 잃는다. 되살림을 재는 test 가 자기 자리에서 값을 세운다.
+   */
+  mocked.readLatestBidPrice.mockResolvedValue(null);
+  mocked.readBidDraft.mockResolvedValue(null);
+  mocked.readBidRecord.mockResolvedValue(null);
+  mocked.suggestActiveBids.mockResolvedValue(0);
   mocked.readTimeline.mockResolvedValue([
     { caseVersion: 0, fromState: null, toState: 'WATCHING', command: 'ADD_TO_BID_BOX', actorKind: 'USER', retroactive: false, occurredAt: '2026-10-29T05:00:00Z' },
   ]);
@@ -216,7 +246,7 @@ describe('화면 C — 머리와 다음 행동 하나', () => {
 describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
   /** CR r2 L-6 — 떠 있는 화면에서 세션이 끝나면 읽기가 401 이다. 그 재시도는 영원히 실패한다. */
   it('읽기가 401 이면 로그인 얼굴이 뜬다', async () => {
-    mocked.searchNotices.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    mocked.readNotice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
     renderScreen();
 
     expect(await screen.findByTestId('signed-out')).not.toBeNull();
@@ -232,25 +262,283 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
   });
 
   it('로딩 중에는 스켈레톤이 뜬다', () => {
-    mocked.searchNotices.mockReturnValue(new Promise(() => undefined));
+    mocked.readNotice.mockReturnValue(new Promise(() => undefined));
     renderScreen();
 
     expect(screen.getByTestId('worksheet-loading')).not.toBeNull();
   });
 
   it('읽기 오류에는 재시도가 있다', async () => {
-    mocked.searchNotices.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readNotice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
     renderScreen();
 
     const face = await screen.findByTestId('worksheet-error');
     expect(within(face).getByRole('button', { name: '다시 시도' })).not.toBeNull();
   });
 
-  it('그 공고가 수집본에 없으면 이유 있는 빈 얼굴이다', async () => {
-    mocked.searchNotices.mockResolvedValue({ rows: [], total: 0, resultState: 'NO_MATCH' });
+  /**
+   * **「불러오지 못했다」와 「평가한 적 없다」는 다른 사실이다**(cr r1 M-2). 복원 조회는 404 만
+   * `null` 로 접고 그 밖은 올린다 — 데이터에는 갈라져 있는데 앞 판의 화면이 그 구별을 버려,
+   * 복원 5xx 가 「아직 확인하지 않았다」와 **똑같이** 보였다.
+   */
+  it('복원 조회가 실패하면 「불러오지 못했다」를 말하고 다시 불러올 수 있다', async () => {
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('restore-failed');
+    expect(note.textContent).toContain('불러오지 못했습니다');
+    expect(screen.getByTestId('restore-retry')).not.toBeNull();
+    // 그리고 「확인하면 온다」를 **말하지 않는다** — 이미 있는 평가를 못 읽은 것일 수 있다.
+    expect(screen.getByTestId('qualification-absent-why').textContent).not.toContain(
+      '하면 자격 판정이 함께 옵니다',
+    );
+  });
+
+  /**
+   * **저장되지 않은 평가는 그 사실을 말한다**(codex r1 H7). 적재 실패에도 POST 는 설계대로 200 을
+   * 내고(R-3) 응답 두 칸이 사유를 싣는데, 앞 판의 화면은 그 두 칸을 **읽지 않았다** — 운영자는
+   * 정상 판정을 보고 초안까지 담은 뒤 로그아웃하고, 다음 방문에서 그 평가가 사라진다.
+   */
+  it('이번 평가가 저장되지 않았으면 복원되지 않는다고 말한다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({
+      ...PRICE,
+      snapshotRecordState: 'NOT_RECORDED',
+      snapshotNotRecordedReason: 'SNAPSHOT_WRITE_FAILED',
+    });
+    renderScreen();
+    await askPrice();
+
+    const note = await screen.findByTestId('snapshot-not-recorded');
+    expect(note.textContent).toContain('저장되지 않았습니다');
+  });
+
+  it('저장된 평가에는 그 표지가 없다 — 통제군', async () => {
+    renderScreen();
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('snapshot-not-recorded')).toBeNull();
+  });
+
+  /**
+   * **복원 읽기 상태는 공고·건의 유무에 묶이지 않는다**(codex r3 신설 ①). 앞 판은 본문 가드가
+   * `bidCase === undefined && price === null` 이면 투찰가 카드를 통째로 걷었고, 그 카드가 복원
+   * 실패 문장과 **다시 읽기를 담은 유일한 자리**였다 — 입찰함에 담지 않고 평가만 한 공고에서
+   * 그 GET 이 5xx 면 운영자는 아무 말도 듣지 못하고 되돌릴 길도 없었다. 「없다」와 「못 읽었다」가
+   * 여기서 같은 침묵이 된다.
+   */
+  it('입찰함에 없는 공고에서도 복원 실패가 서고 다시 읽기로 판정이 돌아온다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('restore-retry'));
+
+    // 다시 읽기로 **그때의 판정과 자격**이 돌아온다 — 되살림이지 재평가가 아니다.
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('qualification-absent')).toBeNull();
+    expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **파기된 공고에서도 같다**(codex r3 신설 ① 둘째 자리). 공고 행이 없고 건도 없는데 스냅샷
+   * 읽기가 실패하면, 앞 판은 「그 공고를 찾지 못했습니다」를 냈다 — 못 읽은 것을 **없다고 단정**
+   * 하는 문장이고, 그 얼굴에는 다시 읽을 자리가 없다.
+   */
+  it('파기된 공고에서 복원을 못 읽었으면 「찾지 못했다」로 단정하지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockRejectedValueOnce(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    const retry = await screen.findByTestId('restore-retry');
+    expect(screen.queryByTestId('worksheet-missing'), '못 읽은 것을 없다고 단정했다').toBeNull();
+
+    fireEvent.click(retry);
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **답하기 전에는 두 얼굴 다 단정이다**(codex r4 M3). 공고가 404 고 건도 없는데 되살림 조회가
+   * **아직 도는 중**이면, 「지워졌습니다」와 「찾지 못했습니다」 둘 다 조회가 끝나기 전의 단정이다
+   * (존재한 적 없는 번호도, 담아 둔 평가가 있는 번호도 그 사이에는 같은 얼굴을 받는다).
+   */
+  it('되살림이 도는 동안에는 공고 부재의 두 얼굴이 서지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    let settlePrice: (value: queries.BidPriceRequestResponse | null) => void = () => undefined;
+    mocked.readLatestBidPrice.mockReturnValue(
+      new Promise<queries.BidPriceRequestResponse | null>((resolve) => {
+        settlePrice = resolve;
+      }),
+    );
+    renderScreen();
+
+    // **이 표지는 이 갈래만 낸다** — 앞 골격과 같은 표지로 재면 「공고·건 조회가 아직 도는 중」을
+    // 집어 단언이 공허해진다(가드를 걷는 변이가 초록이었다).
+    expect(await screen.findByTestId('worksheet-restore-loading')).not.toBeNull();
+    expect(screen.queryByTestId('worksheet-notice-gone'), '답하기 전에 지워졌다고 말했다').toBeNull();
+    expect(screen.queryByTestId('worksheet-missing'), '답하기 전에 없다고 말했다').toBeNull();
+
+    // **양성 대조** — 답이 오면 그 얼굴이 선다(위 둘이 「영원히 로딩」이 아니다).
+    settlePrice(null);
+    await waitFor(() => {
+      expect(screen.queryByTestId('worksheet-missing')).not.toBeNull();
+    });
+  });
+
+  /**
+   * **공고 404 가 파기의 원인을 말해 주지 않는다**(codex r4 M3). 수집되지 않은 번호와 보존 기간이
+   * 지나 지워진 번호가 같은 404 를 낸다 — 운영자에게 원인을 단정해 주면 그 가운데 한쪽은 거짓이다.
+   */
+  it('공고가 없을 때 파기를 원인으로 단정하지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    const gone = (await screen.findByTestId('worksheet-notice-gone')).textContent ?? '';
+    expect(gone, '원인을 단정한다').not.toMatch(/보존 기간이 지나 수집본에서 지워졌습니다/u);
+    expect(gone).toContain('수집본에 이 번호·차수가 없습니다');
+    expect(gone, '두 갈래를 다 말한다').toContain('수집된 적이 없습니다');
+  });
+
+  /** 음성 대조 — **404 에서는** 그 얼굴이 옳다(위 가름이 「영원히 찾지 못한 척」이 되지 않는다). */
+  it('파기된 공고에 담아 둔 것이 정말 없으면 그 얼굴이 선다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    renderScreen();
+
+    expect(await screen.findByTestId('worksheet-missing')).not.toBeNull();
+  });
+
+  /** 401 은 재시도가 영원히 실패한다 — 복원 축도 로그인 얼굴로 보낸다(cr r1 M-2). */
+  it('복원 조회가 401 이면 로그인 얼굴이 뜬다', async () => {
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    renderScreen();
+
+    expect(await screen.findByTestId('signed-out')).not.toBeNull();
+  });
+
+  /**
+   * **담아 둔 것도 없을 때**의 얼굴이다(codex r1 H5 뒤 전제를 명시했다). 앞 판은 건 목록의
+   * 기본 mock(건 하나 있음)에 기대 「공고가 없다」와 「아무것도 없다」를 같은 자리에서 쟀다 —
+   * 그 둘은 서버에 남은 것이 다르고 운영자가 할 일도 다르다.
+   */
+  it('그 공고도 담아 둔 건도 없으면 이유 있는 빈 얼굴이다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
     renderScreen();
 
     expect((await screen.findByTestId('worksheet-missing')).textContent).toContain('찾지 못했습니다');
+    expect(screen.queryByTestId('worksheet-notice-gone')).toBeNull();
+  });
+
+  /**
+   * **공고가 파기돼도 담아 둔 것은 남아 있다**(codex r1 H5). 실측 둘이 그 자리를 보증한다:
+   * ① `bid_case` 는 공고 키를 **사본**으로 들고 `notice` 로 가는 외래키가 없다(V21) — 공고 행이
+   * 파기돼도 건은 목록에 남고 그 카드가 이 화면으로 온다. ② 보존 기간은 표마다 다른 값이 아니라
+   * **하나**이고(`RETENTION_POLICY` 365일) `bid_case` 는 파기 제외(운영자 장부)다 — 1년 넘은 건은
+   * **모두** 이 자리를 지난다.
+   *
+   * 앞 판은 그때 「그 공고를 찾지 못했습니다」만 내고 멈췄다 — 서버에 남아 있는 평가와 초안을
+   * 화면이 **없는 것처럼** 말한다. 얼린 평가는 공고 사실을 자기 안에 들고 있어(응답 셋) 공고 행이
+   * 없어도 그대로 선다.
+   */
+  it('공고가 파기된 뒤에도 담아 둔 평가와 값이 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.readBidDraft.mockResolvedValue({
+      amountWon: 980_000_000,
+      amountCurrency: 'KRW',
+      amountVatTreatment: 'INCLUSIVE',
+      amountOrigin: 'OPERATOR_ENTERED',
+      chosenOptionRef: null,
+      presentedAt: '2026-12-01T00:00:00Z',
+      snapshotNoticeRevision: 1,
+      snapshotTakenAt: '2026-12-01T00:00:00Z',
+    });
+    renderScreen();
+
+    const face = await screen.findByTestId('worksheet-notice-gone');
+    expect(face.textContent).toContain('공고 정보가 없습니다');
+    expect(screen.queryByTestId('worksheet-missing'), '남아 있는 것을 없다고 말했다').toBeNull();
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect((await screen.findByTestId('saved-bid-view')).textContent).toContain('980,000,000');
+  });
+
+  /**
+   * **틀린 수를 자신 있게 그리지 않는다**(codex r2 R2 ⓐ · cr r2 L-2). 계약은 금액에 벽을 세우지
+   * 않고(r3 R2 로 1 천조 상한을 걷었다) 표의 CHECK 상한은 2^63−1 이다 — 적힌 행이 안전 정수를
+   * 넘으면 브라우저의 수는 그 값에 닿지 못한다(`…993` 이 `…992` 로 읽힌다). 앞 판은 한글 병기만
+   * 끄고 숫자는 그려, 운영자가 **틀린 금액**을 자기 투찰 값으로 읽었다.
+   */
+  it('담아 둔 금액이 안전 정수를 넘으면 수를 그리지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    // 적힌 수는 `…993` 이지만 JSON 의 수는 그 값에 닿지 못한다 — `MAX_SAFE_INTEGER + 2` 가 그
+    // 왕복이 내놓는 값이고(`…992`), 「적힌 수」와 다르다는 그 사실이 이 자리의 전제다.
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(Number.MAX_SAFE_INTEGER + 2));
+    renderScreen();
+
+    const saved = await screen.findByTestId('saved-bid-view');
+    expect((await screen.findByTestId('saved-amount-unshowable')).textContent).toContain('표시할 수 없는 금액');
+    // 틀린 수가 **어디에도** 서지 않는다(`…993` 은 `…992` 로 읽혀 그 글자로 그려졌다).
+    expect(saved.textContent, '화면이 틀린 금액을 그렸다').not.toContain('9,007,199,254,740,992');
+  });
+
+  /**
+   * **스냅샷이 읽히면 자격 근거도 함께 선다**(codex r2 R1). 앞 판은 이 갈래에서 판정만 내고
+   * 자격 절을 **아예 내지 않았다** — 저장된 자격 근거가 있는데 화면이 그에 대해 아무 말도 하지
+   * 않는 것은 이 화면 자신의 「빈 자리는 사유를 든다」 규율과도 어긋난다.
+   */
+  it('공고가 파기된 뒤에도 저장된 자격 근거가 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-notice-gone');
+    expect(await screen.findByTestId('qualification'), '저장된 자격 근거를 숨겼다').not.toBeNull();
+    expect(await screen.findByTestId('license-verdict')).not.toBeNull();
+  });
+
+  /**
+   * **건이 없어도 스냅샷은 그때의 기록이다**(codex r2 R1). 공고도 건도 없는데 얼린 평가가 있는
+   * 조합 — 평가만 하고 건을 담지 않았고 그 뒤 공고가 파기된 자리다. 앞 판은 「찾지 못했습니다」
+   * 빈 얼굴로 끝냈다(건 가드가 `bidCase !== undefined` 였다).
+   */
+  it('공고도 건도 없지만 얼린 평가가 있으면 그 판정과 자격이 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    expect(await screen.findByTestId('worksheet-notice-gone')).not.toBeNull();
+    expect(screen.queryByTestId('worksheet-missing'), '남아 있는 것을 없다고 말했다').toBeNull();
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(await screen.findByTestId('qualification')).not.toBeNull();
+    // 건이 없으므로 상태 배지는 **서지 않는다**(상태를 지어내지 않는다).
+    expect(screen.queryByTestId('worksheet-case-state')).toBeNull();
+  });
+
+  /**
+   * **공고는 있고 건만 없는** 조합(codex r2 R1). 투찰함에 담기 전에 평가만 해 둔 공고를 다시 열면,
+   * 앞 판은 본문 가드(`bidCase === undefined ? null`)가 자격·투찰가 카드를 통째로 걷어 저장된
+   * 판정을 **다시 평가해야만** 볼 수 있었다.
+   */
+  it('건이 없고 얼린 평가만 있으면 판정과 자격이 보인다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(await screen.findByTestId('qualification')).not.toBeNull();
+    expect(await screen.findByTestId('grounds-restored')).not.toBeNull();
+    // 쓰는 걸음은 서지 않는다 — 건이 없으면 담을 자리가 없다. 표지는 **실재하는** 입력칸이다
+    // (없는 testId 로 적으면 쓰기 표면이 서 있어도 통과하는 공허한 단언이 된다).
+    expect(screen.queryByTestId('record-amount'), '건 없이 쓰기 입력이 섰다').toBeNull();
   });
 
   /** v L-1 — 「3안이 아직 …」은 **API 상태에서만** 나온다(요청 전에는 그 문장이 없다). */
@@ -270,6 +558,474 @@ describe('화면 C — 빈·로딩·오류 세 얼굴', () => {
 });
 
 /** v L-4 — 판정과 멈춘 단계·사유가 화면에 있다(`OUTCOME_DISPLAY` 가 가리키던 칸이다). */
+describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
+  const DRAFT: queries.BidDraftView = {
+    amountWon: 980_000_000,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+
+  const RECORD: queries.BidRecordView = {
+    amountWon: 975_000_000,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'EXCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    submittedAt: '2026-12-01T01:00:00Z',
+    confirmedAt: '2026-12-01T01:05:00Z',
+    retroactive: false,
+    drawNumbers: [3, 11],
+    evidenceRef: null,
+    evidenceRetainUntil: null,
+    memo: '현장 확인 완료',
+  };
+
+  /**
+   * 핵심 거동 — **다시 묻지 않고** 그때의 근거가 선다. 「근거 확인」을 누르지 않았는데 판정이
+   * 보이는 것이 그 사실이고, 요청이 **한 번도 나가지 않았다**는 것이 그 증인이다.
+   */
+  it('얼린 평가가 있으면 다시 묻지 않고 그때의 근거가 선다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    expect((await screen.findByTestId('verdict-outcome')).textContent).toContain('판정 전에 멈춤');
+    expect(mocked.requestBidPrice, '복원이 평가를 다시 돌렸다').not.toHaveBeenCalled();
+    expect(
+      (await screen.findByTestId('grounds-restored')).textContent,
+      '지난 판정이 지금 판정과 같은 얼굴로 섰다 — 운영자가 가를 수 없다',
+    ).toContain('지금 값이 아닙니다');
+  });
+
+  /**
+   * **「평가한 판」과 「지금 판」을 가른다**(codex r1 H4). 공고는 같은 번호·차수에서 정정되고
+   * (`notice.revision`), 얼린 평가는 그때의 공고 사실을 자기 안에 들고 있다. 그 둘이 어긋나면
+   * 운영자가 **지금 공고에 대한 판정으로 읽는다** — 표지가 「지난 평가」라고만 말하면 그 어긋남은
+   * 보이지 않는다.
+   *
+   * 비교는 화면이 **이미 쥔 두 값**으로 한다(새 wire 칸을 만들지 않는다): 얼린 응답의 공고
+   * 상태·기초금액 ↔ 지금 공고의 같은 두 칸.
+   */
+  it('되살린 평가 뒤 공고가 바뀌었으면 그 사실을 말한다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue({ ...PRICE, baseAmountWon: 1_100_000_000 });
+    renderScreen();
+
+    const note = await screen.findByTestId('grounds-notice-changed');
+    expect(note.textContent).toContain('바뀌었습니다');
+  });
+
+  it('공고가 그대로면 그 표지가 없다 — 통제군', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+
+    await screen.findByTestId('grounds-restored');
+    expect(screen.queryByTestId('grounds-notice-changed')).toBeNull();
+  });
+
+  /**
+   * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 다음 행동 표는 `(상태, 값 보유)` 로
+   * 읽고 이 slice 가 **되살린 값도 「보유」로** 접었다 — 그래서 되살아난 `WATCHING` 건에서
+   * 「근거 확인」이 사라진다. 지난 평가는 지난 시각의 건수·공고로 계산된 것이므로, 되살림이
+   * 재평가를 **막는** 것은 이 slice 가 만든 거동 변화다.
+   *
+   * primary 는 그대로 「초안 담기」다(표의 판단을 뒤집지 않는다). 더하는 것은 **명시적 재요청**
+   * 하나다.
+   */
+  it('되살아난 건에서도 지금 건수로 다시 확인할 수 있다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, bidPriceMenuState: 'NOT_COMPUTED' });
+    renderScreen();
+
+    await screen.findByTestId('grounds-restored');
+    expect(screen.getByTestId('worksheet-primary').textContent).toBe('투찰 예정 초안');
+
+    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '5' } });
+    fireEvent.click(await screen.findByTestId('grounds-reask'));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledWith(
+        expect.objectContaining({ currentActiveBids: 5 }),
+      );
+    });
+  });
+
+  /** **음성 대조** — 재요청은 **되살린 자리에만** 선다(지금 답 위에 다시 묻는 자리를 만들지 않는다). */
+  it('이번 요청의 답이 선 자리에는 재확인 컨트롤이 없다 — 통제군', async () => {
+    renderScreen();
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('grounds-reask')).toBeNull();
+  });
+
+  /**
+   * **음성 대조** — 이번 요청의 답이 선 자리에는 그 표지가 **없다**. 표지를 늘 그리면 지금 값을
+   * 지난 값으로 읽게 해 같은 결함의 반대 방향이 되고, 「있다」만 재는 단언은 그것을 통과시킨다.
+   */
+  it('이번 요청의 답이 서면 복원 표지가 없다 — 통제군', async () => {
+    renderScreen();
+
+    await askPrice();
+
+    expect(await screen.findByTestId('verdict-outcome')).not.toBeNull();
+    expect(screen.queryByTestId('grounds-restored'), '지금 값에 지난 평가 표지가 섰다').toBeNull();
+  });
+
+  it('얼린 평가가 없으면 근거 자리가 비어 있다 — 통제군', async () => {
+    renderScreen();
+
+    await screen.findByTestId('active-bids');
+    expect(screen.queryByTestId('verdict-outcome'), '없는 판정이 그려졌다').toBeNull();
+  });
+
+  /** 금액·과세는 **기록**에서(마지막으로 적은 진술), 메모·추첨번호도 기록에서 온다(D-17D-15). */
+  it('적어 둔 기록이 제출 폼을 다시 채운다', async () => {
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    mocked.readBidRecord.mockResolvedValue(RECORD);
+    renderScreen();
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('975000000');
+    });
+    expect((screen.getByTestId('record-vat') as HTMLSelectElement).value).toBe('EXCLUSIVE');
+    expect((screen.getByTestId('record-draw-numbers') as HTMLInputElement).value).toBe('3, 11');
+    expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('현장 확인 완료');
+  });
+
+  /** 기록이 없으면 **초안**이 금액·과세를 채운다 — 메모는 초안에 없으므로 빈 채로 남는다. */
+  it('기록이 없으면 담아 둔 초안이 금액과 과세를 채운다', async () => {
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    renderScreen();
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('980000000');
+    });
+    expect((screen.getByTestId('record-vat') as HTMLSelectElement).value).toBe('INCLUSIVE');
+    expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('');
+  });
+
+  /**
+   * **막 담은 초안을 「없습니다」라고 말하지 않는다**(cr r1 M-1 · codex r1 H9). 이 slice 가 그
+   * 안내의 근거를 「투찰가 응답의 부재」에서 **초안 조회의 답**으로 옮겼고, 그 조회는 쓰기 뒤에
+   * 무효화되지 않았다 — 쓰기 **전**의 `null` 이 캐시에 남아 다음 틱부터 거짓을 낸다.
+   *
+   * 고정값 mock 으로는 이 자리를 지날 수 없다. **쓰기 전후로 답이 달라지는** mock 이어야
+   * 무효화가 재진다(앞 판의 두 자리는 `mockResolvedValue` 하나였다).
+   */
+  it('초안을 담은 직후에는 「담아 둔 초안이 없습니다」가 서지 않는다', async () => {
+    mocked.readBidDraft.mockResolvedValueOnce(null).mockResolvedValue(DRAFT);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([{ ...CASE, state: 'PRICE_RECEIVED' }]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1100000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    // 상태가 옮겨간 뒤를 잰다 — 그 전이가 이 안내의 술어(`RECORD_BID`)를 참으로 만든다.
+    await waitFor(() => {
+      expect(screen.getByTestId('worksheet-primary').textContent).toBe('제출함');
+    });
+    expect(
+      screen.queryByTestId('draft-amount-not-readable'),
+      '방금 담은 초안을 없다고 말했다 — 쓰기 뒤 초안 조회가 무효화되지 않는다',
+    ).toBeNull();
+  });
+
+  /**
+   * **끝난 건에서도 담긴 값이 보인다**(codex r1 H1). 입력 넷은 다음 전이가 없는 상태에서
+   * **일부러** 걷었고(cr N-4 — 누를 자리가 없는데 보낼 칸이 서면 거짓 약속이다) 그 걷음이 읽는
+   * 길까지 함께 걷었다. 그래서 기록을 남긴 뒤에는 **자기가 적은 금액을 화면에서 볼 수 없다.**
+   *
+   * 그 상태에 **실제로 있는 건**에서 잰다 — 입력이 걷히는 조건이 상태 표에서 오므로, 그 표가
+   * `null` 을 내는 상태가 아니면 이 자리를 지나지 않는다.
+   */
+  it('기록을 남긴 건에서는 담긴 금액·과세·추첨번호·메모가 읽는 얼굴로 보인다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidRecord.mockResolvedValue(RECORD);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    // **적재가 끝난 뒤에 읽는다**(cr r3 M-1) — 「읽는 중」만 있는 창이 먼저 지나간다.
+    await waitFor(() => {
+      expect(view.textContent).toContain('975,000,000');
+    });
+    expect(view.textContent).toContain('부가세 별도');
+    expect(view.textContent).toContain('3, 11');
+    expect(view.textContent).toContain('현장 확인 완료');
+    // 읽는 얼굴이다 — 보낼 칸은 서지 않는다(cr N-4 의 걷음은 그대로다).
+    expect(screen.queryByTestId('record-amount')).toBeNull();
+  });
+
+  /** 담긴 것이 초안뿐이면 **초안이라고** 말한다 — 제출 기록을 지어내지 않는다. */
+  it('기록 없이 초안만 담긴 끝난 건에서는 초안 값임을 밝힌다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'DEADLINE_PASSED_UNRECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    await waitFor(() => {
+      expect(view.textContent).toContain('980,000,000');
+    });
+    expect(view.textContent).toContain('초안');
+  });
+
+  it('담긴 것이 없는 끝난 건에는 그 얼굴이 아예 없다 — 통제군', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    renderScreen();
+
+    // 그 상태에는 primary 가 없다(표가 `null` 이다) — 카드가 선 것으로 렌더를 기다린다.
+    await screen.findByTestId('worksheet-price-card');
+    // 두 조회가 **404 로 가라앉은 뒤**에 없다 — 가라앉기 전에 「읽는 중」을 말하는 것은 옳다.
+    await waitFor(() => {
+      expect(screen.queryByTestId('saved-bid-view')).toBeNull();
+    });
+  });
+
+  /**
+   * **손댄 칸만 이긴다**(codex r1 H8). 앞 판의 편집본은 **폼 전체**였다 — 조회가 끝나기 전에 메모
+   * 한 칸을 적으면 빈 금액·과세까지 편집본에 얼어붙고, 뒤늦게 도착한 초안이 그 빈 칸을 채우지
+   * 못했다. 느린 조회를 **실제로** 만들어 그 순서를 잰다(해소된 promise 로는 이 자리를 지날 수
+   * 없다).
+   */
+  it('조회가 끝나기 전에 적은 메모는 뒤늦게 온 초안 금액을 지우지 않는다', async () => {
+    let settleDraft: (value: queries.BidDraftView) => void = () => undefined;
+    mocked.readBidDraft.mockReturnValue(
+      new Promise<queries.BidDraftView>((resolve) => {
+        settleDraft = resolve;
+      }),
+    );
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-memo'), { target: { value: '팩스 제출' } });
+    settleDraft(DRAFT);
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('980000000');
+    });
+    expect((screen.getByTestId('record-vat') as HTMLSelectElement).value).toBe('INCLUSIVE');
+    // 손댄 칸은 **그대로다** — 늦게 온 답이 적은 값을 덮지 않는다(반대 방향).
+    expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('팩스 제출');
+  });
+
+  /**
+   * **「없다」와 「못 읽었다」를 폼 곁에서도 가른다**(codex r1 H8). 조회가 500 이면 `data` 는
+   * `undefined` 라 「담아 둔 초안이 없습니다」는 서지 않지만(그건 옳다) 빈 폼만 남아 운영자는
+   * 복원 실패를 **빈 초안과 구별할 수 없다**.
+   */
+  it('초안·기록 조회가 실패하면 폼 곁에서 그 사실을 말하고 다시 읽을 수 있다', async () => {
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-form-unreadable');
+    expect(note.textContent).toContain('불러오지 못했습니다');
+    expect(screen.getByTestId('saved-form-retry')).not.toBeNull();
+    expect(screen.queryByTestId('draft-amount-not-readable')).toBeNull();
+  });
+
+  /**
+   * **읽기 전용 얼굴에서도 「없다」와 「못 읽었다」가 다르다**(codex r2 R5). 종단 건에서는 다음
+   * 전이가 없어 폼도 폼 곁의 실패 얼굴도 서지 않는다 — 앞 판은 그 자리에서 기록 조회 500 을
+   * `null` 로 접어 **「제출 기록은 없습니다」라고 단정**했고, 되돌릴 길도 없었다.
+   */
+  it('종단 건에서 기록 조회가 실패하면 부재를 단정하지 않고 다시 읽을 수 있다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(980_000_000));
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    // **적재가 끝난 뒤에 읽는다** — 이 얼굴은 이제 조회 **상태**도 그리므로(cr r3 M-1) 「읽는 중」
+    // 문장만 있는 창이 먼저 지나간다. 그 창에서 단언하면 재려던 축이 미측정이다.
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
+    expect(note.textContent, '못 읽은 것을 없다고 단정했다').not.toContain('제출 기록은 없습니다');
+
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(before);
+    });
+  });
+
+  /** 음성 대조 — **404 에서는** 부재를 말한다(위 가름이 「영원히 모른다」가 되지 않는다). */
+  it('종단 건에서 기록이 없으면 그 부재를 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(980_000_000));
+    renderScreen();
+
+    const absent = await screen.findByTestId('saved-record-note');
+    await waitFor(() => {
+      expect(absent.textContent).toContain('제출 기록은 없습니다');
+    });
+  });
+
+  /**
+   * **조회 상태는 값과 다른 축이다**(cr r3 M-1 · codex r3 R5). 앞 판은 **그릴 값이 없으면**
+   * 얼굴을 통째로 반환하지 않았다(`shown === null` 조기 반환) — 그래서 두 조회가 실패한 자리는
+   * 실패 문장도, 재시도도 없이 **조용했다**. 그 침묵이 R5·R6 가 없애려던 바로 그 접음이다.
+   * 도메인이 초안 없는 소급 기록을 허용하므로(초안 404 + 기록 500) 좁은 창도 아니다.
+   */
+  it('초안이 없고 기록을 못 읽은 종단 건에서도 실패 문장과 재시도가 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(null);
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    // **적재가 끝난 뒤에 읽는다** — 이 얼굴은 이제 조회 **상태**도 그리므로(cr r3 M-1) 「읽는 중」
+    // 문장만 있는 창이 먼저 지나간다. 그 창에서 단언하면 재려던 축이 미측정이다.
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
+    expect(note.textContent, '못 읽은 것을 없다고 단정했다').not.toContain('제출 기록은 없습니다');
+
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(before);
+    });
+  });
+
+  /** 두 축이 **각자** 실패한다 — 재시도도 축마다 있어야 한다(한 버튼이 둘을 대신하지 않는다). */
+  it('초안과 기록을 둘 다 못 읽으면 축마다 다시 읽을 자리가 있다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readBidRecord.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderScreen();
+
+    const view = await screen.findByTestId('saved-bid-view');
+    await waitFor(() => {
+      expect(view.textContent, '초안 축의 실패를 말하지 않았다').toContain('초안을 불러오지 못했습니다');
+    });
+    expect(view.textContent).toContain('제출 기록을 불러오지 못했습니다');
+
+    const draftCalls = mocked.readBidDraft.mock.calls.length;
+    fireEvent.click(screen.getByTestId('saved-draft-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidDraft.mock.calls.length).toBeGreaterThan(draftCalls);
+    });
+    const recordCalls = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(screen.getByTestId('saved-record-retry'));
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length).toBeGreaterThan(recordCalls);
+    });
+  });
+
+  /**
+   * 기록을 못 읽었는데 초안이 있으면 금액 행에 **초안의 수**가 선다 — 그 상태의 문장이 출처를
+   * 밝히지 않으면 운영자가 그 수를 **제출 기록으로** 읽는다(cr r3 M-1 셋째 조각).
+   */
+  it('기록을 못 읽은 자리에 초안 값을 그리면 그 출처를 밝힌다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED' }]);
+    mocked.readBidDraft.mockResolvedValue(DRAFT);
+    mocked.readBidRecord.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const note = await screen.findByTestId('saved-record-note');
+    await waitFor(() => {
+      expect(note.textContent).toContain('불러오지 못했습니다');
+    });
+    expect(note.textContent, '초안 값을 그리면서 출처를 밝히지 않았다').toContain('초안');
+    expect((await screen.findByTestId('saved-amount')).textContent).toContain('980,000,000');
+  });
+
+  /**
+   * **쓰기 전의 404 를 쓰기 뒤의 부재로 쓰지 않는다**(codex r2 R6). 초안 POST 가 성공하면 건
+   * 목록·타임라인·초안을 다시 읽는데, 그 재조회가 끝나기 전에는 캐시에 쓰기 **전**의 `null` 이
+   * 남아 있다 — 앞 판은 그 값을 부재의 근거로 써서 「초안을 만들었습니다」와 「담아 둔 초안이
+   * 없습니다」가 **함께** 떴다. 느린 재조회를 실제로 만들어 그 창을 잰다.
+   */
+  it('초안을 만든 직후 재조회가 끝나기 전에도 부재 안내가 함께 서지 않는다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([CASE]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    // 첫 조회는 404(초안 없음), 재조회는 **끝나지 않는다** — 그 창이 이 지적의 자리다.
+    mocked.readBidDraft.mockResolvedValueOnce(null);
+    mocked.readBidDraft.mockReturnValue(new Promise<queries.BidDraftView>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    expect((await screen.findByTestId('toast')).textContent).toContain('초안');
+    await waitFor(() => {
+      expect(screen.getByTestId('worksheet-primary').textContent).toBe('제출함');
+    });
+    expect(screen.queryByTestId('draft-amount-not-readable'), '성공 안내와 부재 안내가 함께 섰다').toBeNull();
+  });
+
+  /**
+   * **타임라인이 멈춰 있어도 그 창이 열리지 않는다**(codex r3 R6). 위 test 는 **초안 재조회
+   * 자신**을 멈춰 세워 그 창을 쟀는데, 무효화를 차례로 `await` 하면 **앞 축 하나**가 멈추는 것으로
+   * 같은 창이 열린다 — `invalidateQueries` 는 진행 중 재조회를 기다리므로, 끝나지 않는 타임라인
+   * 읽기가 초안·기록의 무효화를 **영원히** 붙잡는다. 그러면 쓰기 전의 `null` 이 캐시에 남는다.
+   */
+  it('타임라인 읽기가 끝나지 않아도 초안의 부재 안내가 성공 안내와 함께 서지 않는다', async () => {
+    mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.draftBid.mockResolvedValue({ ...CASE, state: 'BID_PLANNED', caseVersion: 1 });
+    mocked.listBidCases.mockResolvedValueOnce([CASE]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED', caseVersion: 1 }]);
+    mocked.readBidDraft.mockResolvedValueOnce(null);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(1_000_000_000));
+    // **첫 읽기는 답하고, 그 뒤 읽기가 끝나지 않는다** — 쓰기 뒤 무효화가 기다리는 자리다.
+    mocked.readTimeline.mockResolvedValueOnce([]);
+    mocked.readTimeline.mockReturnValue(new Promise<queries.BidTimelineEntry[]>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    fireEvent.click(await screen.findByTestId('bid-confirm-accept'));
+
+    expect((await screen.findByTestId('toast')).textContent).toContain('초안');
+    // 멈춘 타임라인 뒤에서도 초안 축이 **다시 읽혔다**(그 자리가 쓰기 전 답에 묶이지 않았다).
+    await waitFor(() => {
+      expect(mocked.readBidDraft.mock.calls.length).toBeGreaterThan(1);
+    });
+    expect(screen.queryByTestId('draft-amount-not-readable'), '성공 안내와 부재 안내가 함께 섰다').toBeNull();
+  });
+
+  /** 같은 창을 **기록 축**에서도 잰다 — 한 축만 재면 다른 축의 차례 의존이 남는다. */
+  it('타임라인 읽기가 끝나지 않아도 기록 축이 쓰기 전 답에 묶이지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValueOnce([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_RECORDED', caseVersion: 1 }]);
+    mocked.recordBid.mockResolvedValue({ ...CASE, state: 'BID_RECORDED', caseVersion: 1 });
+    mocked.readBidRecord.mockResolvedValueOnce(null);
+    mocked.readTimeline.mockResolvedValueOnce([]);
+    mocked.readTimeline.mockReturnValue(new Promise<queries.BidTimelineEntry[]>(() => undefined));
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '1100000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    const before = mocked.readBidRecord.mock.calls.length;
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.readBidRecord.mock.calls.length, '멈춘 타임라인이 기록 축의 다시 읽기를 붙잡았다').toBeGreaterThan(before);
+    });
+  });
+
+  it('초안도 기록도 없으면 폼이 비어 있다 — 통제군', async () => {
+    renderScreen();
+
+    await screen.findByTestId('record-amount');
+    expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('');
+    expect((screen.getByTestId('record-memo') as HTMLTextAreaElement).value).toBe('');
+  });
+});
+
 describe('화면 C — 판정과 멈춘 자리', () => {
   it('판정·멈춘 단계·사유를 응답이 준 코드 그대로 보인다', async () => {
     renderScreen();
@@ -282,15 +1038,61 @@ describe('화면 C — 판정과 멈춘 자리', () => {
 });
 
 describe('화면 C — 진행 중 투찰 건수는 적은 값이다(지어내지 않는다)', () => {
-  it('적기 전에는 근거를 확인하지 않고 무엇이 없는지 말한다', async () => {
+  /**
+   * M17/17D ④ — 서버 제안값이 **빈 칸을 채운다**(리뷰 §7.5). 그래서 「비어 있으면 막는다」의
+   * 전제를 만들려면 **지운 뒤** 눌러야 한다. 그 가드는 여전히 선다: 제안 읽기가 실패한 경로와
+   * 운영자가 칸을 비운 경로가 그 자리다.
+   */
+  it('칸을 비우면 근거를 확인하지 않고 무엇이 없는지 말한다', async () => {
     renderScreen();
 
+    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '' } });
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     await waitFor(() => {
       expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중인 투찰 건수');
     });
     expect(mocked.requestBidPrice).not.toHaveBeenCalled();
+  });
+
+  /** 제안 읽기가 실패하면 칸이 **빈 채로** 남는다 — 지어낸 0 을 채우지 않는다. */
+  it('제안 읽기가 실패하면 칸이 비어 있고 요청이 막힌다', async () => {
+    mocked.suggestActiveBids.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    expect(((await screen.findByTestId('active-bids')) as HTMLInputElement).value).toBe('');
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중인 투찰 건수');
+    });
+    expect(mocked.requestBidPrice).not.toHaveBeenCalled();
+  });
+
+  /** 제안값이 **칸에 들어온다** — 운영자가 매번 직접 세지 않는다(리뷰 §7.5 가 바꾼 사실). */
+  it('서버 제안값이 칸을 채우고 그 수가 문면에도 선다', async () => {
+    mocked.suggestActiveBids.mockResolvedValue(4);
+    renderScreen();
+
+    const input = (await screen.findByTestId('active-bids')) as HTMLInputElement;
+    await waitFor(() => {
+      expect(input.value).toBe('4');
+    });
+    const noteId = input.getAttribute('aria-describedby');
+    expect(document.getElementById(noteId ?? '')?.textContent).toContain('서버가 센 수는 4건');
+  });
+
+  /** 제안값이 와도 **적은 값을 덮지 않는다** — 늦게 도착한 읽기가 고친 수를 되돌리면 안 된다. */
+  it('이미 적은 값은 제안값이 덮지 않는다', async () => {
+    renderScreen();
+
+    const input = await screen.findByTestId('active-bids');
+    fireEvent.change(input, { target: { value: '9' } });
+
+    await waitFor(() => {
+      expect((input as HTMLInputElement).value).toBe('9');
+    });
+    expect((input as HTMLInputElement).value).toBe('9');
   });
 
   it('선언한 값이 그대로 요청에 실린다 — 0 을 기본값으로 두지 않는다', async () => {
@@ -300,7 +1102,9 @@ describe('화면 C — 진행 중 투찰 건수는 적은 값이다(지어내지
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     await waitFor(() => {
+      // 요청 키는 누를 때마다 새로 지어지는 값이라 등식에 넣지 않는다 — 그 축은 자기 test 가 잰다.
       expect(mocked.requestBidPrice).toHaveBeenCalledWith({
+        requestKey: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown as string,
         noticeNumber: NOTICE.noticeNumber,
         noticeRound: NOTICE.noticeRound,
         currentActiveBids: 3,
@@ -481,10 +1285,14 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
    * **화면이 그 공고의 차수를 넘기는가**(vr F-1 의 M2b — 호출부가 `'000'` 을 고정하는 변이).
    * 위 함수 등식은 함수만 본다. 이 자리는 **라우트의 쌍이 href 에 닿는지**를 보고, 차수를
    * 리터럴 `002` 로 적어 호출부가 접는 길을 막는다.
+   *
+   * **공고를 먹이는 자리가 17D 에서 바뀌었다**(main 병합) — 화면은 검색 100 행이 아니라 단건
+   * 조회(`readNotice`)로 그 쌍을 읽는다. 그래서 이 test 의 공급원도 그쪽이다. 재는 것은 그대로다:
+   * **라우트의 차수가 href 에 닿는가**.
    */
   it('차수가 000 이 아닌 공고는 그 차수로 링크를 만든다', async () => {
     const corrected = { ...NOTICE, noticeRound: '002' };
-    mocked.searchNotices.mockResolvedValue({ rows: [corrected], total: 1, resultState: 'MATCHED' });
+    mocked.readNotice.mockResolvedValue(corrected);
     mocked.listBidCases.mockResolvedValue([{ ...CASE, noticeRound: corrected.noticeRound }]);
     renderScreen(corrected);
 
@@ -531,6 +1339,163 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
         expect.objectContaining({ amountWon: 1_100_000_000, vatTreatment: 'INCLUSIVE' }),
       );
     });
+  });
+
+  /**
+   * **옛 벽 위의 금액은 그대로 다룬다**(codex r3 R2 — r1·r2 의 처분을 뒤집는다). 1 천조 상한을
+   * 걷었으므로 `1_000_000_000_000_001` 은 **적법하게 적힌 금액이고 고칠 수 있는 금액**이다:
+   * 폼에 그 수가 **정확히** 들어오고, 고치지 않은 전송은 원래 값과 **같은 수**로 나간다.
+   *
+   * 벽이 남아 있던 판에서는 이 자리가 「보낼 수 없습니다」를 띄우고 전송이 서버 400 이 됐다 —
+   * 즉 **한 번 적힌 금액을 아무도 고칠 수 없었다**.
+   */
+  it('옛 상한 위의 담아 둔 금액은 폼에 정확히 들어오고 그대로 보낼 수 있다', async () => {
+    const justOverOldWall = 1_000_000_000_000_001;
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(justOverOldWall));
+    renderScreen();
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('1000000000000001');
+    });
+    expect(screen.queryByTestId('saved-amount-inexact'), '멀쩡한 금액을 막았다').toBeNull();
+
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.recordBid).toHaveBeenCalledWith(
+        CASE.caseId,
+        expect.objectContaining({ amountWon: justOverOldWall }),
+      );
+    });
+  });
+
+  /**
+   * **이 화면이 닿지 못하는 금액은 그리지도 고치지도 않는다**(codex r3 R2 · vr r3-F3). 안전 정수
+   * 밖의 값은 JSON 으로 오는 순간 **이미 다른 수**다(`…993` 이 `…992` 로 읽힌다). 그 수를 입력에
+   * 채우면 운영자가 **보지도 적지도 않은 금액**을 그 칸에서 그대로 보내게 된다 — 그 전송은 장부의
+   * 금액을 조용히 바꾼다. 그래서 ① 입력이 비고 ② 두 자리(읽는 카드 · 폼)가 그 사실을 말하고
+   * ③ 금액을 바꾸는 걸음이 서지 않는다.
+   *
+   * 벽은 **계약이 아니라 이 클라이언트**의 것이다 — 서버는 그 금액을 정상으로 받았고 응답에 그대로
+   * 싣는다(정확한 표시·수정은 `OPEN-17D-EXACT-AMOUNT-DISPLAY`).
+   */
+  it('안전 정수 밖의 담아 둔 금액은 입력을 채우지 않고 금액 전송을 막는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    // **리터럴로 적을 수 없는 수**다 — 그 글자를 적는 것 자체가 정밀도를 잃는다(lint 가 그
+    // 사실을 든다). 적힌 수는 `…993` 이고 JSON 왕복이 내놓는 값이 `MAX_SAFE_INTEGER + 2`(`…992`)다.
+    mocked.readBidDraft.mockResolvedValue(savedDraftAt(Number.MAX_SAFE_INTEGER + 2));
+    renderScreen();
+
+    expect((await screen.findByTestId('saved-amount-inexact')).textContent).toContain('정확히 표시할 수 없습니다');
+    const input = screen.getByTestId('record-amount') as HTMLInputElement;
+    expect(input.value, '깎인 수가 입력에 들어왔다').toBe('');
+    // 읽는 카드 쪽 축은 자기 자리가 잰다(「담아 둔 금액이 안전 정수를 넘으면 수를 그리지
+    // 않는다」) — 폼이 선 상태에서는 그 카드가 마운트되지 않는다(입력과 읽는 얼굴은 배타다).
+
+    // 금액을 적어 보내려 해도 그 걸음이 서지 않는다(어떤 수도 적힌 값과 다르다).
+    fireEvent.change(input, { target: { value: '1000000000' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('고칠 수 없습니다');
+    });
+    expect(mocked.recordBid, '닿지 못하는 금액 위에 다른 수를 적었다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **적은 글자가 이 화면의 한계를 넘는 자리** — 안전 정수 검사만으로는 벽이 서지 않는다
+   * (`parseInt` 가 이미 깎인 수를 내고 그 수는 안전 정수다). 그래서 판독이 **글자와 수의 등식**도
+   * 센다. 거꾸로 그 등식만으로도 서지 않는다 — 아래 「수는 같은데 본문 글자가 달라지는 금액」이
+   * 그 자리다(codex r4 H1). **두 축이 함께** 있어야 닫힌다. 사유는 「적지 않았다」와 다른 말이어야
+   * 한다(CR r3 L-4 와 같은 규율).
+   */
+  it('안전 정수 밖을 적으면 사유를 말하고 보내지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9007199254740993' } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    expect(mocked.recordBid).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **글자와 수의 등식만으로는 벽이 서지 않는다**(codex r4 H1). 안전 정수 밖에도 `parseInt` 가
+   * 적힌 글자와 **정확히 같은** 값을 내는 자리가 있다(그 크기에서 double 의 간격이 128 이고 적힌
+   * 수가 그 배수일 때). 그 값은 BigInt 등식을 지나지만 **본문에 적히는 글자**는 다르다 — 받는
+   * 쪽은 글자를 읽으므로 운영자가 적은 금액과 다른 금액이 기록된다. 그래서 두 축을 **함께** 센다:
+   * 글자와 수의 등식 **그리고** 그 수가 이 화면이 직렬화할 수 있는 수인가.
+   */
+  it('수는 같은데 본문 글자가 달라지는 금액은 보내지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    // 적힌 글자와 `parseInt` 의 값이 **같다**(BigInt 등식이 통과한다) — 그런데 직렬화하면 `…100`.
+    const exactAsDoubleButNotAsText = '1000000000000000128';
+    fireEvent.change(await screen.findByTestId('record-amount'), {
+      target: { value: exactAsDoubleButNotAsText },
+    });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    expect(mocked.recordBid, '본문에 다른 금액이 실릴 값을 보냈다').not.toHaveBeenCalled();
+  });
+
+  /**
+   * **긴 글자가 렌더를 깨지 않는다**(codex r4 H1 둘째 축). `parseInt` 가 `Infinity` 를 내면
+   * `BigInt(Infinity)` 가 던지고, 이 판독은 **렌더 중에도** 불린다 — 즉 화면 전체가 사라진다.
+   */
+  it('자릿수가 너무 긴 금액은 사유를 말하고 화면을 깨지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+
+    // **310 자리다**(verifier r4-F1 의 재현 꼴). `parseInt` 가 `Infinity` 를 내고 그 판독이 렌더
+    // 중에 돌아, 앞 판에서는 워크시트 전체가 라우터 기본 ErrorBoundary 로 바뀌고 적던 값이 사라졌다.
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: '9'.repeat(310) } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('record-blocked').textContent).toContain('다른 수가 적힙니다');
+    });
+    // **화면이 서 있다** — 판독이 던졌으면 이 둘이 사라진다(그 얼굴이 증인이다).
+    expect(screen.getByTestId('screen-worksheet')).toBeTruthy();
+    expect(screen.getByTestId('record-amount')).toBeTruthy();
+    expect(mocked.recordBid).not.toHaveBeenCalled();
+  });
+
+  /**
+   * **보내는 글자를 적은 글자와 대조한다**(codex r4 H1). 값 비교(`toHaveBeenCalledWith`)는 JS 안의
+   * 왕복이라 이 결함을 숨긴다 — 같은 double 이 같은 double 로 돌아오기 때문이다. 받는 쪽이 읽는
+   * 것은 **직렬화된 글자**이므로 대조도 글자로 한다.
+   */
+  it('보낸 본문의 금액 글자가 적은 글자와 같다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.recordBid.mockResolvedValue({ ...CASE, state: 'BID_RECORDED', caseVersion: 2 });
+    renderScreen();
+
+    const typed = '1000000000000001';
+    fireEvent.change(await screen.findByTestId('record-amount'), { target: { value: typed } });
+    fireEvent.change(await screen.findByTestId('record-vat'), { target: { value: 'INCLUSIVE' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.recordBid).toHaveBeenCalled();
+    });
+    const wire = JSON.stringify(mocked.recordBid.mock.calls[0]?.[1]);
+    const amountInWire = /"amountWon":(-?\d+)/.exec(wire)?.[1];
+    expect(amountInWire, '본문에 금액 칸이 없다 — 이 대조가 공허해진다').toBeDefined();
+    expect(amountInWire).toBe(typed);
   });
 
   it('과세 구분을 고르기 전에는 기록하지 않는다 — 기본값을 지어내지 않는다', async () => {
@@ -660,10 +1625,87 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
   });
 
   /**
-   * CR r3 M-3 — 선언은 「그때 적었던 것」이 아니라 **지금 적혀 있는 것**이다. 앞 판은 누를 때의
-   * 값을 다시 보내, 화면이 보이는 수와 wire 에 간 수가 갈릴 수 있었다.
+   * **같은 진술을 다시 누르는 것은 같은 요청이다**(codex r3 R3). 실패 얼굴에는 「다시 시도」가
+   * 있지만 운영자는 「근거 확인」을 다시 누를 수도 있다 — 그 누름이 새 이름으로 가면 앞 요청이
+   * 닿아 있던 경우 평가 행과 알림함 항목이 **두 번** 적힌다(이 slice 가 없애려는 그 행이다).
+   *
+   * 키의 꼴도 함께 잰다 — 서버의 CHECK 와 계약의 `pattern` 이 소문자 정규형 UUID 하나만 받으므로,
+   * 생성기를 바꿔치우면 **통합 자리에서만** 400 이 된다.
    */
-  it('투찰가 재시도는 지금 화면에 보이는 선언값을 보낸다', async () => {
+  it('같은 선언으로 다시 누르면 같은 요청 키로 가고 그 꼴이 계약을 지난다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderScreen();
+
+    await askPrice();
+    await screen.findByTestId('write-failure');
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
+    });
+    const keys = mocked.requestBidPrice.mock.calls.map((one) => one[0].requestKey);
+    expect(keys[1], '같은 진술이 두 이름으로 갔다 — 닿았던 요청이면 두 번 적힌다').toBe(keys[0]);
+    for (const key of keys) {
+      expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+    }
+  });
+
+  /**
+   * **고친 선언은 다른 요청이다** — 음성 대조다. 이 자리가 없으면 위 단언은 「요청 키가 방문마다
+   * 하나뿐」인 판에서도 초록이고, 그 판에서는 **고친 건수로 다시 물을 수 없다**(서버가 첫 결과를
+   * 그대로 내거나 인자 불일치로 400 이다).
+   */
+  it('선언을 고쳐 다시 누르면 새 요청 키로 간다 — 음성 대조', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderScreen();
+
+    await askPrice('2');
+    await screen.findByTestId('write-failure');
+    fireEvent.change(screen.getByTestId('active-bids'), { target: { value: '4' } });
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
+    });
+    const keys = mocked.requestBidPrice.mock.calls.map((one) => one[0].requestKey);
+    expect(keys[1]).not.toBe(keys[0]);
+  });
+
+  /**
+   * **다음 방문의 평가는 새 요청이다** — 이름을 들고 있는 자리가 모듈 수준이면(한 번 지어 계속
+   * 쓰면) 다시 찾아와 다시 묻는 평가가 **영원히 첫 결과를 되받는다**(서버가 멱등이므로 조용히
+   * 성공한다 — 화면에는 지난 판정이 선다).
+   */
+  it('다음 방문의 같은 선언은 새 요청 키로 간다', async () => {
+    mocked.requestBidPrice.mockResolvedValue(PRICE);
+    renderScreen();
+    await askPrice('2');
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(1);
+    });
+
+    cleanup();
+    renderScreen();
+    await askPrice('2');
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
+    });
+    const keys = mocked.requestBidPrice.mock.calls.map((one) => one[0].requestKey);
+    expect(keys[1], '방문이 바뀌어도 같은 이름으로 물었다').not.toBe(keys[0]);
+  });
+
+  /**
+   * **다시 시도는 같은 요청이다**(codex r3 R3) — 보낸 그 진술을 **그 이름으로** 다시 보낸다.
+   * 다른 쓰기의 재시도와 같은 처방이고(`writeRetry`), 서버가 같은 키를 멱등으로 받으므로 닿았는지
+   * 묻지 않는다.
+   *
+   * **앞 판을 뒤집는다**(CR r3 M-3 은 「지금 화면에 보이는 선언값을 보낸다」였다): 화면에서 고친
+   * 선언은 **다른 진술이고 다른 요청**이다. 같은 키로 고친 값을 보내면 서버가 400 으로 거부하고
+   * (인자 불일치), 거부하지 않는 판이라면 운영자는 **고친 수로 평가되지 않은 판정**을 자기가 고친
+   * 수의 답으로 읽는다. 고친 값의 자리는 「근거 확인」이다 — 새 키로 간다(위 test).
+   */
+  it('투찰가 재시도는 보낸 그 진술을 같은 요청 키로 다시 보낸다', async () => {
     mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
     renderScreen();
 
@@ -678,7 +1720,28 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     await waitFor(() => {
       expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
     });
-    expect(mocked.requestBidPrice.mock.calls[1]?.[0]).toMatchObject({ currentActiveBids: 4 });
+    expect(mocked.requestBidPrice.mock.calls[1]).toStrictEqual(mocked.requestBidPrice.mock.calls[0]);
+  });
+
+  /**
+   * **복원을 못 읽어도 다시 시도가 멈추지 않는다** — 앞 판의 증인 기구(상관 ID 비교 · 「한 번 더
+   * 누르면 확인 없이 보냅니다」 동의)는 **서버에 요청 키가 없어서** 있던 것이다. 지금은 같은 키가
+   * 중복을 막으므로 운영자에게 물을 것이 없다: 이 자리는 그 기구가 **돌아오지 않았음**을 잰다
+   * (돌아오면 복원이 실패하는 동안 재시도가 한 번 막힌다).
+   */
+  it('복원을 못 읽는 동안에도 다시 시도가 바로 보낸다', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    mocked.readLatestBidPrice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    await askPrice();
+    const failure = await screen.findByTestId('write-failure');
+    fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice, '확인을 기다리며 멈췄다 — 운영자가 한 번 더 눌러야 했다').toHaveBeenCalledTimes(2);
+    });
+    expect(screen.queryByTestId('toast'), '물을 것이 없는데 물었다').toBeNull();
   });
 
   /** CR r3 M-2 — 얼굴이 「다시 읽었습니다」라고 말하면 그 말이 사실이어야 한다. */
@@ -738,12 +1801,14 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     const input = await screen.findByTestId('active-bids');
     const noteId = input.getAttribute('aria-describedby');
     expect(noteId, 'aria-describedby 가 없으면 안내가 입력과 끊긴 것이다').not.toBeNull();
-    // 안내가 드는 사실은 그대로다 — **자동으로 채우지 않으므로 직접 적는다**(M17/17A D-2 가
-    // 바꾼 것은 그 사실을 말하는 낱말이지 사실이 아니다).
-    expect(document.getElementById(noteId ?? '')?.textContent).toContain('자동으로 채우지 않으니');
+    // **사실이 바뀌었다**(M17/17D ④): 서버가 수를 센다. 그래서 단언을 「자동으로 채우지
+    // 않는다」에서 「여력을 이 수로 계산한다」로 옮긴다 — 안내가 입력에 묶인다는 주제는 그대로다.
+    expect(document.getElementById(noteId ?? '')?.textContent).toContain('남은 투찰 여력을 이 수로 계산합니다');
     expect(input.getAttribute('aria-invalid')).toBeNull();
 
-    // 적지 않고 누르면 차단이 선다 — 그때 입력 자신이 그 사실을 들고 있어야 한다.
+    // 비워 두고 누르면 차단이 선다 — 그때 입력 자신이 그 사실을 들고 있어야 한다. 비우는
+    // 걸음이 필요한 이유는 M17/17D ④ 가 제안값으로 칸을 채우기 때문이다.
+    fireEvent.change(input, { target: { value: '' } });
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     expect((await screen.findByTestId('active-bids')).getAttribute('aria-invalid')).toBe('true');
@@ -807,7 +1872,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
    * r3 L-2 가 적은 상황을 그대로 쓴다 — **공고 읽기 500 + 건 목록 401**.
    */
   it('앞의 오류가 비 401 이어도 뒤의 401 을 보고 로그인 얼굴을 낸다', async () => {
-    mocked.searchNotices.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    mocked.readNotice.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
     mocked.listBidCases.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
     renderScreen();
 
@@ -1044,6 +2109,22 @@ describe('화면 C — 한글 금액 병기', () => {
 });
 
 describe('화면 C — 하한 대비 여유', () => {
+  /**
+   * **화면이 통화를 넘기는가**(codex r4 M2). 칸이 필수라 **빠뜨리면 컴파일이 멈추지만**, 자리에
+   * 리터럴 `'KRW'` 를 박으면 컴파일은 지난다 — 그 자리를 이 한 바퀴가 잡는다(응답의 값이 여유
+   * 판정에 **닿는가**).
+   */
+  it('기초금액의 통화가 원이 아니면 여유를 재지 않고 그 사유가 보인다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICED_WITH_FLOOR, baseAmountCurrency: 'USD' });
+    renderScreen();
+    await askPrice();
+    fillAmount('820000000');
+
+    const margin = await screen.findByTestId('floor-margin');
+    expect(margin.textContent).toContain('통화가 원이 아니라 재지 않습니다');
+    expect(margin.textContent, '단위가 다른 두 수를 견주었다').not.toContain('임계 사정률');
+  });
+
   it('근거가 서고 과세 축이 같으면 여유가 선다', async () => {
     mocked.requestBidPrice.mockResolvedValue(PRICED_WITH_FLOOR);
     renderScreen();
@@ -1234,6 +2315,14 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
   });
 
   /**
+   * 기대값을 **리터럴로** 박는다(cr r1 L-8). 산출 함수에서 뽑으면 그 표가 회귀할 때 기대값이 함께
+   * 움직여 이 자리가 조용히 공허해진다 — 표 자체는 `caseDisplay.test.ts` 가 따로 잠그고 있지만
+   * (`WATCHING` 두 축 · `BID_PLANNED` 문면 · 끝난 상태 `null`), 그 잠금에 기대는 것과 이 자리가
+   * 스스로 서는 것은 다른 일이다.
+   */
+  const DRAFT_NOTE_STATES: readonly queries.BidCase['state'][] = ['BID_PLANNED'];
+
+  /**
    * **「다시 적으십시오」는 초안이 있는 자리에서만**(v F5). 담아 두고 바로 「나중에」로 내려놓은
    * 건에는 초안도 응답도 없었는데 앞 판이 「**다시** 적으십시오」라고 말했다. 다음 걸음이
    * 「제출함」이라는 것이 곧 초안이 있다는 뜻이다(상태 표의 `why`).
@@ -1242,11 +2331,100 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
     renderScreen();
     await screen.findByTestId('worksheet-case-state');
+    // **되읽기를 기다린다**(M17/17D ②) — 조회가 답하기 전에 「없다」를 말하면 그것은 지어낸
+    // 사실이다. 그래서 안내가 서는 시점이 조회 뒤로 옮겨졌다.
+    await waitFor(() => {
+      expect(mocked.readBidDraft).toHaveBeenCalled();
+    });
 
-    expect(
-      screen.queryByTestId('draft-amount-not-readable') !== null,
-      '초안 금액 안내',
-    ).toBe(nextActionOf(state)?.kind === 'RECORD_BID');
+    await waitFor(() => {
+      expect(
+        screen.queryByTestId('draft-amount-not-readable') !== null,
+        '초안 금액 안내',
+      ).toBe(DRAFT_NOTE_STATES.includes(state));
+    });
+  });
+
+  /** 되읽은 초안이 **있으면** 그 안내가 서지 않는다 — 음성 대조(M17/17D ②). */
+  it('담아 둔 초안이 있으면 초안 금액 안내가 서지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.readBidDraft.mockResolvedValue({
+      amountWon: 1_000_000,
+      amountCurrency: 'KRW',
+      amountVatTreatment: 'INCLUSIVE',
+      amountOrigin: 'OPERATOR_ENTERED',
+      chosenOptionRef: null,
+      presentedAt: '2026-12-01T00:00:00Z',
+      snapshotNoticeRevision: 1,
+      snapshotTakenAt: '2026-12-01T00:00:00Z',
+    });
+    renderScreen();
+
+    await waitFor(() => {
+      expect((screen.getByTestId('record-amount') as HTMLInputElement).value).toBe('1000000');
+    });
+    expect(screen.queryByTestId('draft-amount-not-readable'), '있는 초안을 없다고 말했다').toBeNull();
+  });
+
+  /**
+   * **「없다」와 「못 읽었다」는 안내가 서는 상태에서 갈라야 한다**(vr r1 F-5). 앞 판의 실패 test 는
+   * 기본 상태(다음 걸음이 「제출함」이 아니다)에서 돌아 `toBeNull()` 이 **공허**했고, 그래서 전제를
+   * `undefined` 까지 넓히는 변이(`draft.data === null` → `== null`)가 초록이었다. 그 변이는 조회
+   * 실패·대기 중에 「담아 둔 초안이 없습니다」를 띄운다 — 못 읽은 것을 없다고 말하는 거짓이다.
+   */
+  it('초안 조회가 실패하면 「없다」가 아니라 「못 읽었다」가 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    mocked.readBidDraft.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    expect((await screen.findByTestId('saved-form-unreadable')).textContent).toContain('불러오지 못했습니다');
+    expect(screen.queryByTestId('draft-amount-not-readable'), '못 읽은 것을 없다고 말했다').toBeNull();
+  });
+
+  /** 같은 축의 나머지 반쪽 — **답하기 전**에도 「없다」를 말하지 않는다(vr r1 F-5 · 양성 대조 포함). */
+  it('초안 조회가 답하기 전에는 「없다」를 말하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    let settleDraft: (value: queries.BidDraftView | null) => void = () => undefined;
+    mocked.readBidDraft.mockReturnValue(
+      new Promise<queries.BidDraftView | null>((resolve) => {
+        settleDraft = resolve;
+      }),
+    );
+    renderScreen();
+
+    await screen.findByTestId('record-amount');
+    expect(screen.queryByTestId('draft-amount-not-readable'), '답하기 전에 없다고 말했다').toBeNull();
+
+    settleDraft(null);
+    await waitFor(() => {
+      expect(screen.queryByTestId('draft-amount-not-readable'), '답이 온 뒤에는 안내가 선다').not.toBeNull();
+    });
+  });
+
+  /**
+   * **되살림이 도는 동안 부재의 사유를 세우지 않는다**(codex r4 M3). 앞 판은 공고만 있고 스냅샷
+   * GET 이 늦으면 「불러오는 중」과 「이 상태에서는 확인하지 않으므로 볼 수 없습니다」를 **함께**
+   * 보였다 — 뒤 문장은 조회가 404 로 끝났을 때의 사실이다. 초안 축이 이미 지는 규율과 같다.
+   */
+  it('되살림이 도는 동안에는 부재의 사유를 세우지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WON' }]);
+    let settlePrice: (value: queries.BidPriceRequestResponse | null) => void = () => undefined;
+    mocked.readLatestBidPrice.mockReturnValue(
+      new Promise<queries.BidPriceRequestResponse | null>((resolve) => {
+        settlePrice = resolve;
+      }),
+    );
+    renderScreen();
+
+    const reading = (await screen.findByTestId('qualification-absent')).textContent ?? '';
+    expect(reading, '답하기 전에 부재의 사유를 세웠다').not.toContain('확인한 화면에서만');
+    expect(reading).toContain('불러오는 중');
+
+    // **양성 대조** — 답이 404 로 오면 그 사유가 선다.
+    settlePrice(null);
+    await waitFor(() => {
+      expect(screen.getByTestId('qualification-absent').textContent ?? '').toContain('확인한 화면에서만');
+    });
   });
 
   /** 전제가 **받았다고 단정하지 않는다**(v F5) — 응답을 받은 적 없는 건에도 서는 글자다. */
@@ -1301,18 +2479,21 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
   });
 
   /**
-   * 기록할 금액을 다시 적어야 하는 사실도 그 자리에서 말한다 — 저장된 초안을 불러올 길이 없다.
+   * 기록할 금액을 직접 적어야 하는 사실도 그 자리에서 말한다 — **읽어 봤는데 초안이 없다**.
    *
-   * **글자가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8): 사실(불러올 수 없다)과 다음 걸음
-   * (다시 적는다)은 그대로이고, 「되읽는 표면이 계약에 없습니다」라는 내부 어휘가 걷혔다.
+   * **글자가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8): 내부 어휘(「표면」·「계약」)가 걷힌
+   * 것은 그대로이고, M17/17D 가 되읽기를 들이면서 사실 자체가 「없다」로 좁아졌다.
    */
-  it('투찰 예정 건의 투찰가 카드가 저장된 초안을 불러올 수 없다고 말한다', async () => {
+  it('투찰 예정 건의 투찰가 카드가 담아 둔 초안이 없다고 말한다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
     renderScreen();
 
     const card = await screen.findByTestId('worksheet-price-card');
-    expect(card.textContent).toContain('저장된 초안을 불러올 수 없어');
-    expect(card.textContent).toContain('다시 입력해 주십시오');
+    // M17/17D ② — 사실이 「불러올 수 없다」에서 「읽어 봤고 없다」로 바뀌었다.
+    await waitFor(() => {
+      expect(card.textContent).toContain('담아 둔 초안이 없습니다');
+    });
+    expect(card.textContent).toContain('직접 입력해 주십시오');
     // 걷어 낸 내부 어휘가 돌아오지 않는다 — 더하기만 한 변경이면 위 두 줄은 초록이다.
     for (const retired of ['표면', '계약']) {
       expect(card.textContent ?? '', `내부 어휘 「${retired}」가 남았다`).not.toContain(retired);
@@ -1545,6 +2726,60 @@ describe('화면 C — 네 절의 접기', () => {
     expect(within(section).getByTestId('grounds-section-summary').textContent).toContain('게시 하한율');
   });
 
+  /**
+   * **얼린 기초금액도 그릴 수 없으면 수를 내지 않는다**(codex r2 R2 ⓐ). 복원 응답이 드는 수이고
+   * 응답의 `maximum` 은 과거 행을 보증하지 않는다 — 담아 둔 금액과 같은 축이다.
+   */
+  it('기초금액이 안전 정수를 넘으면 수 대신 사유가 선다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, baseAmountWon: Number.MAX_SAFE_INTEGER + 2 });
+    renderScreen();
+    await askPrice();
+    const section = await screen.findByTestId('grounds-section');
+
+    (section as HTMLDetailsElement).open = true;
+
+    const shown = within(section).getByTestId('base-amount').textContent ?? '';
+    expect(shown).toContain('표시할 수 없는 금액');
+    expect(shown, '화면이 틀린 금액을 그렸다').not.toContain('9,007,199,254,740,992');
+  });
+
+  /**
+   * **통화 칸을 읽는다**(codex r3 신설 ②). 앞 판은 이 자리에 `null` 을 **못박아** 넘기고 그
+   * 근거를 「통화 칸이 없는 자리」라고 적었는데, 계약의 평가 응답에는 `baseAmountCurrency` 가
+   * **있다** — 다른 통화의 수에 화면이 「원」을 붙이는 거짓 진술이고, 금액의 단위를 추측하지
+   * 않는다는 도메인 규율과 정면으로 어긋난다. 세 갈래(아는 단위 · 모르는 코드 · 칸 부재)를 잰다.
+   */
+  async function openGroundsWith(price: queries.BidPriceRequestResponse): Promise<string> {
+    mocked.requestBidPrice.mockResolvedValue(price);
+    renderScreen();
+    await askPrice();
+    const section = await screen.findByTestId('grounds-section');
+    (section as HTMLDetailsElement).open = true;
+    return within(section).getByTestId('base-amount').textContent ?? '';
+  }
+
+  it('기초금액의 통화가 아는 단위면 그 단위로 그린다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: 'KRW' });
+    expect(shown).toContain('1,200,000,000');
+    expect(shown).toContain('원');
+  });
+
+  it('기초금액의 통화가 모르는 코드면 수를 그리지 않고 그 코드를 든다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: 'USD' });
+    expect(shown, '다른 통화의 수에 「원」을 붙였다').not.toContain('1,200,000,000');
+    expect(shown).toContain('USD');
+  });
+
+  /**
+   * 칸이 **없으면 모르는 것**이다(codex r4 M2 — 앞 판의 주장을 뒤집는다). 「단위를 붙여 읽는」
+   * 자리의 원 갈음은 그대로지만, 장부의 금액을 그리는 자리는 재지 않은 단위를 단정하지 않는다.
+   */
+  it('기초금액의 통화 칸이 없으면 수를 그리지 않고 사유를 낸다', async () => {
+    const shown = await openGroundsWith({ ...PRICE, baseAmountCurrency: null });
+    expect(shown, '단위를 모르는 수에 「원」을 붙였다').not.toContain('1,200,000,000');
+    expect(shown).toContain('통화가 적히지 않아');
+  });
+
   it('펼치면 접혀 있던 값이 그 자리에 있다', async () => {
     renderScreen();
     await askPrice();
@@ -1611,8 +2846,10 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
   });
 
   /** 빈 얼굴이 **다음 걸음**을 든다(계약 받는 항목 7 — 오늘 그 자리를 넘기는 호출부가 0 이다). */
+  /** 담아 둔 건도 없을 때의 얼굴이다 — 건이 남아 있으면 그 자리는 「공고 정보 없음」이다(H5). */
   it('공고를 찾지 못한 빈 얼굴에 다음 걸음이 있다', async () => {
-    mocked.searchNotices.mockResolvedValue({ rows: [], total: 0, resultState: 'NO_MATCH' });
+    mocked.readNotice.mockResolvedValue(null);
+    mocked.listBidCases.mockResolvedValue([]);
     renderScreen();
 
     const face = await screen.findByTestId('worksheet-missing');
@@ -1988,11 +3225,7 @@ describe('화면 C — 와이어프레임 배치(M14/14C)', () => {
 /** 14A cr L-5 — 출처가 없는 기초금액이 `1,234,000 ()` 로 섰다. */
 describe('화면 C — 출처 없는 기초금액 (14A cr L-5)', () => {
   it('출처가 없으면 빈 괄호를 그리지 않는다', async () => {
-    mocked.searchNotices.mockResolvedValue({
-      rows: [{ ...NOTICE, baseAmountBasis: null, baseAmountVatTreatment: null, baseAmountProvenance: null }],
-      total: 1,
-      resultState: 'MATCHED',
-    });
+    mocked.readNotice.mockResolvedValue({ ...NOTICE, baseAmountBasis: null, baseAmountVatTreatment: null, baseAmountProvenance: null });
     renderScreen();
 
     const amount = await screen.findByTestId('worksheet-amount');
@@ -2056,11 +3289,7 @@ describe('화면 C — 빈 글자 기관명 (cr M-1)', () => {
     ['빈 글자', ''],
     ['공백뿐', '   '],
   ])('%s 이면 부재 문면이 선다 — 조용한 빈칸이 아니다', async (_label, blank) => {
-    mocked.searchNotices.mockResolvedValue({
-      rows: [{ ...NOTICE, demandAgencyName: blank, noticeAgencyName: blank }],
-      total: 1,
-      resultState: 'MATCHED',
-    });
+    mocked.readNotice.mockResolvedValue({ ...NOTICE, demandAgencyName: blank, noticeAgencyName: blank });
     renderScreen();
 
     const agency = await screen.findByTestId('worksheet-agency');
@@ -2071,11 +3300,7 @@ describe('화면 C — 빈 글자 기관명 (cr M-1)', () => {
   });
 
   it('둘째 기관명이 성하면 그것이 선다 — 첫 칸이 비었다고 부재로 접지 않는다', async () => {
-    mocked.searchNotices.mockResolvedValue({
-      rows: [{ ...NOTICE, demandAgencyName: '  ', noticeAgencyName: '합성 공고기관' }],
-      total: 1,
-      resultState: 'MATCHED',
-    });
+    mocked.readNotice.mockResolvedValue({ ...NOTICE, demandAgencyName: '  ', noticeAgencyName: '합성 공고기관' });
     renderScreen();
 
     expect((await screen.findByTestId('worksheet-agency')).textContent).toBe('합성 공고기관');

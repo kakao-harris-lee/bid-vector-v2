@@ -4,9 +4,9 @@ import bidvector.adapters.persistence.Sql
 import bidvector.adapters.persistence.queryNoticeScoped
 import bidvector.adapters.persistence.reconstructNotice
 import bidvector.adapters.persistence.toNoticeRow
-import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.workflow.evaluation.NoticeByIdPort
+import bidvector.workflow.evaluation.NoticeEdition
 import javax.sql.DataSource
 
 /**
@@ -31,8 +31,13 @@ import javax.sql.DataSource
 class JdbcNoticeById(
     private val dataSource: DataSource,
 ) : NoticeByIdPort {
-    override fun find(id: NoticeId): Notice? =
+    override fun find(id: NoticeId): NoticeEdition? =
         dataSource.connection.use { connection ->
-            connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs -> id.reconstructNotice(rs.toNoticeRow()) }
+            connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs ->
+                // 판 번호는 **같은 행에서** 온다(M17/17D, vr r1 F-7) — 둘째 조회로 집으면 그 사이의
+                // 개정이 평가가 본 판과 다른 수를 얼린다. 복원이 그 칸을 버리고 있었을 뿐이다.
+                val row = rs.toNoticeRow()
+                NoticeEdition(id.reconstructNotice(row), row.revision)
+            }
         }
 }

@@ -361,6 +361,7 @@ internal val RETENTION_SEEDS: List<TableSeed> =
                     "VALUES ('ret-$tag', 'ret-fixture-hash-value', '$at', '$at', 0)",
             )
         },
+        EVALUATION_SNAPSHOT_SEED,
         // M16/16C — `account` 뒤다(FK). 결말은 값 칸이 없는 `BASE_AMOUNT_ABSENT` — 재는 축이
         // **삭제**라 값 칸은 무관하고 그것이 짝 CHECK 넷을 지나는 가장 짧은 행이다.
         TableSeed("ml_shadow_prediction") { tag, at ->

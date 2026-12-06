@@ -87,6 +87,7 @@ class BidPriceRequestDifferentialTest {
             correlationIds = SequentialCorrelationIdFactory(),
             clock = clock,
             notificationInbox = InMemoryNotificationInbox(),
+            evaluationSnapshots = InMemoryEvaluationSnapshotStore(),
         ).forRequest(TEST_BID_ACCOUNT, id, currentActiveBids)
 
     private fun unavailable(): MlAnalysisOutcome = MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided)
@@ -180,15 +181,11 @@ class BidPriceRequestDifferentialTest {
     fun `자격 판정은 요청당 정확히 한 번 돈다 — 응답 근거와 커널 판정이 같은 값이다`() {
         val judgements = FakeLicenseJudgementPort()
         val factory =
-            BidPriceRequestFactory(
+            bidPriceRequestFactory(
                 notices = FakeNoticeByIdPort(allNotices.associateBy { it.id }),
-                strategyRepository = TestStrategyRepository(strategy()),
                 licenseJudgements = judgements,
-                watchSubjects = NoticeWatchSubjectPort(),
-                mlAnalysis = CountingMlAnalysisPort(unavailable()),
-                correlationIds = SequentialCorrelationIdFactory(),
                 clock = clock,
-                notificationInbox = InMemoryNotificationInbox(),
+                strategy = strategy(),
             )
 
         val prepared = factory.forRequest(TEST_BID_ACCOUNT, biddable.id, 0) as BidPriceRequestOutcome.Prepared
@@ -208,15 +205,13 @@ class BidPriceRequestDifferentialTest {
         val watch = CountingWatchSubjectPort(NoticeWatchSubjectPort())
         val ml = CountingMlAnalysisPort(unavailable())
         val factory =
-            BidPriceRequestFactory(
+            bidPriceRequestFactory(
                 notices = notices,
-                strategyRepository = TestStrategyRepository(strategy()),
                 licenseJudgements = FakeLicenseJudgementPort(),
+                clock = clock,
+                strategy = strategy(),
                 watchSubjects = watch,
                 mlAnalysis = ml,
-                correlationIds = SequentialCorrelationIdFactory(),
-                clock = clock,
-                notificationInbox = InMemoryNotificationInbox(),
             )
 
         val prepared = factory.forRequest(TEST_BID_ACCOUNT, biddable.id, 0) as BidPriceRequestOutcome.Prepared

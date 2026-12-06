@@ -7,6 +7,7 @@ import {
   type CriticalRateStanding,
   type FloorMarginReason,
 } from './floorMargin';
+import { AMOUNT_CURRENCY_DISPLAY } from './moneyDisplay';
 import type { StateDisplay } from './stateDisplay';
 
 /**
@@ -27,11 +28,52 @@ const measurable = {
   rateFraction: '0.8',
   baseAmountWon: 1_000_000_000,
   baseAmountVatTreatment: 'INCLUSIVE',
+  // 통화는 **필수 칸**이다(codex r4 M2) — 부르는 자리가 적지 않으면 컴파일이 멈춘다. 빠뜨린
+  // 호출이 「원으로 갈음」에 삼켜지던 자리라, 선택 칸으로 두면 같은 결함이 다시 선다.
+  baseAmountCurrency: 'KRW',
   bidAmountWon: 820_000_000,
   bidVatTreatment: 'INCLUSIVE',
 } as const;
 
 describe('재지 않는 자리 — 근거가 서지 않으면 빈 자리다', () => {
+  /**
+   * **통화 축**(codex r4 M2) — 부재와 다른 코드를 **다른 사유**로 가른다(과세 축의 `UNKNOWN`·
+   * `DIFFERS` 와 같은 규율). 앞 판은 통화를 아예 받지 않아 USD 기초금액에도 여유를 재서 냈다.
+   */
+  it('기초금액의 통화가 비어 있으면 재지 않는다 — 원으로 갈음하지 않는다', () => {
+    expect(floorMarginOf({ ...measurable, baseAmountCurrency: null })).toStrictEqual({
+      kind: 'unmeasurable',
+      reason: 'BASE_CURRENCY_UNKNOWN',
+    });
+  });
+
+  it('기초금액의 통화가 원이 아니면 재지 않는다', () => {
+    expect(floorMarginOf({ ...measurable, baseAmountCurrency: 'USD' })).toStrictEqual({
+      kind: 'unmeasurable',
+      reason: 'BASE_CURRENCY_NOT_KRW',
+    });
+  });
+
+  /**
+   * **표가 늘어도 원이 아닌 것은 원이 아니다**(cr r5 L-1). 앞 판의 술어는 「표시 표에 있는가」를
+   * 물었고, 표의 키 집합은 계약 어휘와 **등식으로 묶여 있다** — 그래서 계약에 통화가 하나 느는
+   * 순간 그 통화가 조용히 「원으로 확인됨」이 되어 **단위가 다른 두 수의 비교**가 열린다. 그 미래를
+   * 지금 재려면 표를 실제로 늘려 봐야 한다(늘리지 않은 판에서는 둘이 우연히 같은 답을 낸다).
+   */
+  it('표시 표에 통화가 늘어도 그 통화로는 여유를 재지 않는다', () => {
+    const table = AMOUNT_CURRENCY_DISPLAY as unknown as Record<string, StateDisplay>;
+    try {
+      table.JPY = { label: '엔', tone: 'neutral' };
+      expect(floorMarginOf({ ...measurable, baseAmountCurrency: 'JPY' })).toStrictEqual({
+        kind: 'unmeasurable',
+        reason: 'BASE_CURRENCY_NOT_KRW',
+      });
+    } finally {
+      delete table.JPY;
+    }
+    expect(Object.keys(AMOUNT_CURRENCY_DISPLAY)).toStrictEqual(['KRW']);
+  });
+
   it.each(['ABSENT', 'IMPLAUSIBLE', 'ORIGIN_NOT_PUBLISHED'])('%s 상태에서는 재지 않는다', (state) => {
     expect(floorMarginOf({ ...measurable, groundsState: state })).toStrictEqual({
       kind: 'unmeasurable',
@@ -231,6 +273,8 @@ describe('표 — 전수와 문면', () => {
       'RATE_NOT_READABLE',
       'RATE_OUT_OF_RANGE',
       'BASE_AMOUNT_ABSENT',
+      'BASE_CURRENCY_UNKNOWN',
+      'BASE_CURRENCY_NOT_KRW',
       'BID_AMOUNT_ABSENT',
       'BID_AMOUNT_NOT_READABLE',
       'BID_VAT_NOT_CHOSEN',

@@ -15,6 +15,7 @@ import {
   KOREAN_UNIT_NAMES,
   compactAmountTextOf,
   koreanAmountTextOf,
+  savedAmountDisplayOf,
   vatTreatmentDisplayOf,
   type AmountBasis,
   type AmountCurrency,
@@ -357,6 +358,47 @@ describe('한글 금액 병기', () => {
  * 그래서 **버렸다는 사실 자체가 문면의 일부**다: 자리를 내림하고(지어낸 큰 수를 보이지 않는다),
  * 버린 것이 있으면 「약」을 앞에 세운다.
  */
+describe('적힌 금액을 그릴 수 있는가 (codex r2 R2 ⓐ)', () => {
+  /**
+   * 응답의 `maximum` 은 **앞으로의 쓰기만** 묶는다 — 표의 CHECK 상한은 2^63−1 이고 그 아래로 이미
+   * 적힌 행이 있을 수 있다. 그 수가 JSON 으로 오면 브라우저의 수는 값에 닿지 못하므로
+   * (`…993` → `…992`) 수를 그리는 것 자체가 **틀린 진술**이다.
+   */
+  it('안전 정수 밖이면 수를 그리지 않는다', () => {
+    const shown = savedAmountDisplayOf(Number.MAX_SAFE_INTEGER + 2, 'KRW');
+
+    expect(shown.kind).toBe('unshowable');
+    expect(shown.kind === 'unshowable' ? shown.why : '').toContain('표시할 수 없는 금액');
+  });
+
+  it('통화가 표에 없으면 수를 그리지 않는다 — 원이라고 적을 수 없다', () => {
+    const shown = savedAmountDisplayOf(1_050_000_000, 'USD');
+
+    expect(shown.kind).toBe('unshowable');
+    expect(shown.kind === 'unshowable' ? shown.why : '').toContain('USD');
+  });
+
+  /** 음성 대조 — 그릴 수 있는 값은 **수와 병기 둘 다** 낸다(위 둘이 전칭이 되면 이 단언이 붉다). */
+  it('그릴 수 있는 값은 수와 한글 병기를 낸다', () => {
+    const shown = savedAmountDisplayOf(1_050_000_000, 'KRW');
+
+    expect(shown).toStrictEqual({ kind: 'shown', text: '1,050,000,000', korean: '10억 5000만원' });
+  });
+
+  /**
+   * **부재는 확인이 아니다**(codex r4 M2 — 앞 판의 주장을 뒤집는다). 계약이 이 칸을 `null` 로 올
+   * 수 있게 선언했고, 장부의 금액을 그리는 자리에서 그 `null` 을 원으로 갈음하면 화면이 **재지 않은
+   * 단위를 단정**한다. 「단위를 붙여 읽는」 자리(공고 카드)의 갈음은 그대로다 — 그 축은
+   * `currencyUnitOf` 가 지고 이 함수는 쓰지 않는다.
+   */
+  it('통화 칸이 비어 있으면 수를 그리지 않는다 — 부재를 원으로 갈음하지 않는다', () => {
+    const shown = savedAmountDisplayOf(10_000, null);
+
+    expect(shown.kind).toBe('unshowable');
+    expect(shown.kind === 'unshowable' ? shown.why : '').toContain('통화가 적히지 않아');
+  });
+});
+
 describe('압축 금액 꼴 (M14/14B)', () => {
   /**
    * 자리 이름은 **`koreanAmountTextOf` 와 같은 표**에서 온다 — 두 꼴이 서로 다른 자리 이름을

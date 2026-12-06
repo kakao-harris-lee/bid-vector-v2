@@ -409,6 +409,20 @@ class CleanMigrationPrivilegeTest : PersistenceTestSupport() {
                     references = false,
                     trigger = false,
                 ),
+            // M17/17D 얼린 평가(V32) — 같은 꼴이다. `insert = false` 는 **열 단위**라는 뜻이고
+            // (`created_at` 과 `id` 를 빼서 추가 시각을 속일 수 없게 한다), UPDATE·DELETE·
+            // TRUNCATE 가 전부 false 인 것이 이 행에서 읽히는 핵심이다 — 복원은 SELECT 로 서고
+            // 파기는 소유자 연결의 일이다(R-1 실측: `RetentionWiring.ownerDataSource`).
+            "evaluation_snapshot" to
+                TablePrivileges(
+                    select = true,
+                    insert = false,
+                    update = false,
+                    delete = false,
+                    truncate = false,
+                    references = false,
+                    trigger = false,
+                ),
         )
 
     @Test

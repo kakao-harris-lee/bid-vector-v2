@@ -224,6 +224,15 @@ internal val RETENTION_TABLE_RULES: List<RetentionRule> =
         //     **추가 전용 표인데 파기 대상이다** — 모순이 아니다. V31 의 트리거는 UPDATE 만
         //     거부한다(DELETE 까지 거부하면 「기한이 지나면 사라진다」가 이 표에서 거짓이 된다).
         RetentionRule.Purge("ml_shadow_prediction", "created_at", PurgeCondition.TimeOnly),
+        // --- 파기(M17/17D 얼린 평가 — V32) — 같은 사유다: 이 행은 **관측**이고 쓸모에 기한이 있다.
+        //     복원이 재접속을 잇는 자리라 수명은 「그 공고를 아직 쓰는 동안」이고 보존 1년이 그
+        //     상계다. [ExemptReason] 중 `OPERATOR_BID_HISTORY` 가 **아닌** 것이 중요하다 — 투찰
+        //     이력(`bid_case` 들)은 운영자의 장부라 보존 제외지만, 평가 스냅샷은 그 장부가 아니라
+        //     장부를 적기 전의 화면 입력이다(건을 담지 않은 평가가 대부분이다).
+        //
+        //     **추가 전용 표인데 파기 대상이다** — V31 과 같은 이유로 모순이 아니다. V32 의 트리거는
+        //     UPDATE 만 거부하고, 파기는 소유자 연결이 돈다(계약 D-17D-7 ②, 실측 R-1).
+        RetentionRule.Purge("evaluation_snapshot", "created_at", PurgeCondition.TimeOnly),
         // --- 부모와 함께 사라진다(FK ON DELETE CASCADE) — 단 기한 안쪽 행은 부모를 남긴다 ---
         RetentionRule.CascadeWithParent(
             table = "notice_requirement_row",

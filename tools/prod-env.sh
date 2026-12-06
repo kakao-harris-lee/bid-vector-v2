@@ -240,7 +240,11 @@ BIDVECTOR_PROD_SERVICE_ENV_KEYS=(
 # **일회 run 의 `-e` 키 집합 등식**(`tools/prod-guards-check.sh`)과 그 값의 꼴 검사(`_mem_mb`)다.
 # 상시 서비스의 통로는 여전히 이 키 하나다.
 _prod_jvm_options_ok() {
-  [[ "${1:-}" =~ ^-XX:MaxRAMPercentage=([0-9]{1,2}|100)(\.[0-9]+)?$ ]]
+  # **처방과 같은 폭이다**(cr r4 R4-3). 앞 판(`([0-9]{1,2}|100)(\.[0-9]+)?`)은 `0`·`00`·**`100.5`**
+  # 를 받았다 — 마지막은 JVM 이 기동에서 거부하는 값인데 거절 문면은 「그 형태 하나만 받는다」로
+  # **처방 등식**을 주장했다. 백분율은 1..100 이고 100 의 소수부는 0 뿐이다. 위협 모델(`-D` 주입)은
+  # 앞 판에서도 닫혀 있었다(이 꼴에 그 자리가 없다) — 좁히는 것은 **문면이 참이 되게** 하는 쪽이다.
+  [[ "${1:-}" =~ ^-XX:MaxRAMPercentage=([1-9][0-9]?(\.[0-9]+)?|100(\.0+)?)$ ]]
 }
 
 # <해석된 config json> → app 설정 통로가 기대대로인가. 어긋나면 1 과 `_PROD_SURFACE_ERR`.
@@ -259,6 +263,15 @@ _prod_config_surface_ok() {
   # 배선 조건이 `havingValue = "true"` 하나라 `true` 가 아닌 어떤 값도 **조용한 꺼짐**이고, 그 값은
   # 운영자가 고르는 것이 아니므로 「false 도 받는다」로 넓힐 이유가 없다. 끄는 길은 env 가 아니라
   # PR 이다(D-1) — 그 PR 이 이 줄을 함께 지나므로 게이트가 그 결정을 보게 된다.
+  # **값도 본다**(수정 라운드 3 · Codex r2 high). 앞 판은 키 집합과 shadow 리터럴만 봤고, 아래 머리말이
+  # 「허용 형태 하나로 묶었다」고 적은 그 검사(`_prod_jvm_options_ok`)는 **아무도 부르지 않는 함수**였다
+  # (실측: 호출부 0). 이 키는 해석된 compose 가 운영 env 파일에서 받아 나르므로, 그 통로로 `-D…` 가
+  # 들어오면 JDK 가 요청 URL 을 stderr 에 찍고 그 URL 은 자격을 싣는다(§13.3 과 같은 축). 이 자리에
+  # 세우면 **이 함수를 지나는 래퍼 전부**가 함께 얻는다 — 사본을 네 자리에 두지 않는다.
+  if ! _prod_jvm_options_ok "$(printf '%s' "$cfg" | jq -r '.services.app.environment.JAVA_TOOL_OPTIONS // empty')"; then
+    _PROD_SURFACE_ERR="해석된 compose 의 app JVM 옵션이 허용 형태가 아니다 — **값은 옮기지 않는다**(이 키에 자격을 실을 수 있다). 받는 것은 runbook 「메모리」 표의 그 꼴 하나다: -XX:MaxRAMPercentage= 뒤에 1..100 의 백분율(100 의 소수부는 0 뿐)이고 그 밖의 글자가 붙지 않는다 — 그 꼴에는 -D 가 들어갈 자리가 없다"
+    return 1
+  fi
   if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_ML_SHADOW_ENABLED // empty')" != "true" ]; then
     _PROD_SURFACE_ERR="app 의 shadow 켜기 리터럴이 'true' 가 아니다 — 배선 조건이 리터럴 true 하나라 그 밖의 값은 **조용히 꺼진 채** 뜬다(기동은 정상이고 기록만 쉰다). 끄려면 운영 compose 를 고치는 PR 로 하고 그 PR 이 이 단언도 함께 고친다(16E D-1)"
     return 1
@@ -282,8 +295,10 @@ _prod_config_surface_ok() {
 # 래퍼가 **먼저** 끊는 이유: 기동 거부는 종료 1 이라 러너의 「예외」와 같은 값이다. 전제 실패(3)로
 # 가르면 journal 에서 둘이 구별된다 — 훑기가 손상된 `current` 를 앞에서 끊는 것과 같은 축이다.
 #
-# compose 축은 여기 없다 — `_prod_config_surface_ok` 가 `app.JAVA_TOOL_OPTIONS` 를 허용 형태 **하나**로
-# 이미 묶었다(그 형태에는 `-D` 가 들어갈 자리가 없다). 겹을 두 자리에 두지 않는다.
+# compose 축은 여기 없다 — `_prod_config_surface_ok` 가 `app.JAVA_TOOL_OPTIONS` 의 **값을**
+# `_prod_jvm_options_ok` 로 묶는다(그 형태에는 `-D` 가 들어갈 자리가 없다). 겹을 두 자리에 두지 않는다.
+# **그 호출이 수정 라운드 3 에 생겼다**(Codex r2 high) — 그전까지 이 문장은 거짓이었다: 허용 형태
+# 검사는 정의만 있고 호출부가 0 이었고, 표면 검사는 키 집합과 shadow 리터럴만 봤다.
 BIDVECTOR_PROD_HTTPCLIENT_LOG_PROPS=(jdk.httpclient.HttpClient.log jdk.internal.httpclient.debug)
 
 # 이 프로세스의 JVM 옵션 통로 셋에 그 속성이 있는가. 있으면 1 과 `_PROD_HTTPCLIENT_LOG_ERR`.
@@ -441,11 +456,55 @@ _prod_oneoff_residue() {
   return 0
 }
 
+# <compose argv…> → 해석된 compose 의 **표면 검사 + 프로젝트 이름**. 성공 시 0 과
+# `_PROD_RESOLVED_PROJECT`, 어긋나면 1(해석 실패) · 2(표면 어긋남 — `_PROD_SURFACE_ERR`) · 3(이름 없음).
+#
+# **이 함수가 존재하는 이유는 추적 억제다**(수정 라운드 3 · Codex r2 high). 해석된 JSON 은 운영 env 가
+# 준 값(DB 비밀값·운영자 자격)을 치환된 채 담고, 그 변수 할당은 xtrace 아래에서 값 전체를 찍는다.
+# `local -` 가 옵션을 함수 지역으로 만들어 **이 구간만** 비고 호출자의 추적은 그대로 남는다(둘째 env
+# 파일 해석에 쓴 그 수법 — `_prod_second_env_parsed_keys`). 명령 치환(`$(…)`)으로 감싸지 않는 이유는
+# 그것이 서브셸이라 `_PROD_SURFACE_ERR` 가 호출자에게 돌아오지 않기 때문이다.
+#
+# JSON 은 이 함수 밖으로 **나가지 않는다** — 돌려주는 것은 이름 하나다.
+_prod_resolved_project() {
+  local - cfg proj
+  set +x
+  _PROD_RESOLVED_PROJECT=""
+  _PROD_RESOLVED_PGUSER=""
+  _PROD_RESOLVED_PGDB=""
+  _PROD_RESOLVED_APP_JDBC=""
+  cfg="$("$@" config --format json 2>/dev/null)" || return 1
+  _prod_config_surface_ok "$cfg" || return 2
+  proj="$(printf '%s' "$cfg" | jq -r .name)"
+  if [ -z "$proj" ] || [ "$proj" = null ]; then
+    return 3
+  fi
+  _PROD_RESOLVED_PROJECT="$proj"
+  # **DB 사용자·이름도 이 해석에서 나온다**(라운드 4 · Codex r3 high ②). 요건 행 처분이 그 둘을
+  # 호출자 셸의 `docker compose config` 로 따로 읽으면, `COMPOSE_PROJECT_NAME`·`DOCKER_CONTEXT` 가
+  # 살아 있는 환경에서 해석이 **성공하면서** 다른 프로젝트의 DB 를 가리킨다. 비밀값은 나가지
+  # 않는다 — 돌려주는 것은 사용자·DB 이름 둘이고 비밀번호는 이 함수 안에서 끝난다(위 KDoc).
+  _PROD_RESOLVED_PGUSER="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_USER')"
+  _PROD_RESOLVED_PGDB="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_DB')"
+  # **app 이 붙는 DB 도 같은 해석에서 나온다**(라운드 5 · Codex r4 high ②). 그 둘로 질의하는 쪽은
+  # 「지울 DB 가 수집 앱이 쓰는 DB 인가」를 대조해야 하고, 그 값을 호출부가 자기 `config` 로 다시
+  # 읽으면 위 KDoc 의 환경 우회가 그 자리에서 다시 열린다.
+  #
+  # **자격 키는 내지 않는다**(`BIDVECTOR_PERSISTENCE_CREDENTIAL` 은 이 함수 밖으로 나가지 않는다).
+  # 다만 **이 URL 자체에 자격이 실릴 수 있다** — `//사용자:암호@호스트` 와 질의 매개변수 두 자리다
+  # (cr r6 R6-6). 대조가 존재하는 이유가 「값이 기대와 다를 수 있다」이므로 그런 값도 가림 구간
+  # **밖**의 전역으로 나간다: 읽는 쪽은 문면에 실을 때 그 두 자리를 **가리고**(요건 행 처분의 거절
+  # 줄), 추적(`bash -x`)에 보이는 자리는 `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` 와 **같은
+  # 계열**이다(막는 것은 「운영 절차에 `bash -x` 가 없다」는 가드 단언 하나다).
+  _PROD_RESOLVED_APP_JDBC="$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL')"
+  return 0
+}
+
 # <state> <project override> <env file> <locked project> → release·compose·프로젝트 전제를 검증한다.
 # 성공 시 `_PROD_RELEASE_REL`·`_PROD_RELEASE_COMPOSE`·`_PROD_RELEASE_PROJECT` 를 채운다.
 _prod_release_context() {
   local state="$1" project_override="$2" envf="$3" locked_project="$4"
-  local current pending man cfg proj
+  local current pending man proj
   _PROD_RELEASE_ERR=""
 
   current="$(cat "$state/current" 2>/dev/null || true)"
@@ -482,19 +541,21 @@ _prod_release_context() {
   [ -z "$project_override" ] || _PROD_RELEASE_COMPOSE+=(-p "$project_override")
   export BIDVECTOR_RELEASE_TAG="$current"
 
-  cfg="$("${_PROD_RELEASE_COMPOSE[@]}" config --format json 2>/dev/null)" || {
-    _PROD_RELEASE_ERR="운영 compose 를 해석하지 못했다"
+  # **해석된 compose 는 이 함수 안으로 들어오지 않는다**(수정 라운드 3 · Codex r2 high). 그 JSON 에는
+  # 운영 env 파일이 준 값(DB 비밀값·운영자 자격)이 **치환된 채** 들어 있고, 변수 할당은 xtrace 아래에서
+  # 그 값 전체를 추적에 찍는다. 아래 함수가 `local -`+`set +x` 로 그 구간만 가리고 **프로젝트 이름만**
+  # 돌려준다(둘째 env 파일에 쓴 그 꼴 — 사본이 아니라 같은 수법이다).
+  # `if ! cmd` 로 쓰지 않는다 — 그 안의 `$?` 는 **부정의 결과**(0)라 사유가 전부 기본 가지로 떨어진다
+  # (이 라운드에 가드가 잡았다 — rc 는 3 인데 문면이 「해석하지 못했다」였다).
+  _prod_resolved_project "${_PROD_RELEASE_COMPOSE[@]}" || {
+    case "$?" in
+      2) _PROD_RELEASE_ERR="${_PROD_SURFACE_ERR} — 수집하지 않는다" ;;
+      3) _PROD_RELEASE_ERR="해석된 compose 프로젝트 이름을 읽지 못했다" ;;
+      *) _PROD_RELEASE_ERR="운영 compose 를 해석하지 못했다" ;;
+    esac
     return 1
   }
-  if ! _prod_config_surface_ok "$cfg"; then
-    _PROD_RELEASE_ERR="${_PROD_SURFACE_ERR} — 수집하지 않는다"
-    return 1
-  fi
-  proj="$(printf '%s' "$cfg" | jq -r .name)"
-  if [ -z "$proj" ] || [ "$proj" = null ]; then
-    _PROD_RELEASE_ERR="해석된 compose 프로젝트 이름을 읽지 못했다"
-    return 1
-  fi
+  proj="$_PROD_RESOLVED_PROJECT"
   if [ "$proj" != "$locked_project" ]; then
     _PROD_RELEASE_ERR="해석된 프로젝트 이름이 잠금을 잡은 이름과 다르다: ${proj} ≠ ${locked_project} — 잠금과 잔존·일회 컨테이너 이름이 다른 자리를 본다"
     return 1
@@ -506,6 +567,10 @@ _prod_release_context() {
 
   _PROD_RELEASE_REL="$current"
   _PROD_RELEASE_PROJECT="$proj"
+  # 같은 해석에서 온 DB 식별자 셋 — 쓰는 자리는 요건 행 처분 하나다(빈 값 판정은 호출자가 한다).
+  _PROD_RELEASE_PGUSER="$_PROD_RESOLVED_PGUSER"
+  _PROD_RELEASE_PGDB="$_PROD_RESOLVED_PGDB"
+  _PROD_RELEASE_APP_JDBC="$_PROD_RESOLVED_APP_JDBC"
   return 0
 }
 
@@ -546,6 +611,50 @@ _prod_common_args() {
       *)
         _PROD_ARG_ERR="알 수 없는 인자: $1"
         return 1
+        ;;
+    esac
+  done
+  return 0
+}
+
+# <인자…> → **수집 래퍼가 공유하는 플래그 다섯**을 집고, 그 밖의 인자는 `_PROD_ARG_REST` 에 **순서
+# 그대로** 남긴다(호출자가 자기 플래그만 다시 돈다 — 두 돌기의 `case` 가 겹치지 않는다). 성공 시
+# `_PROD_ARG_RUN_STATE_ROOT`·`_PROD_ARG_ENVF`·`_PROD_ARG_KONEPSENVF`·`_PROD_ARG_STATE`·
+# `_PROD_ARG_PROJECT` 를 채운다. 실패는 1 과 `_PROD_ARG_ERR`.
+#
+# `_prod_common_args` 와 **다른 함수**인 이유: 저쪽은 플래그 셋만 받는 래퍼의 **전부**를 파싱하고
+# (모르는 인자가 곧 오류다) 이쪽은 **일부**를 집는다. 둘을 하나로 묶으면 「모르는 인자」의 뜻이
+# 호출자마다 갈린다.
+#
+# 값 없는 플래그와 모르는 플래그를 **가른다** — 전자는 `shift 2` 가 `set -e` 아래에서 스크립트를
+# 아무 말 없이 죽이는 자리였다(M15/15Q cr H-1). 남긴 인자에서도 그 갈림은 호출자의 `_need` 가 든다.
+_prod_collection_args() {
+  _PROD_ARG_ERR=""
+  _PROD_ARG_RUN_STATE_ROOT=""
+  _PROD_ARG_ENVF=""
+  _PROD_ARG_KONEPSENVF=""
+  _PROD_ARG_STATE=""
+  _PROD_ARG_PROJECT=""
+  _PROD_ARG_REST=()
+  while [ "$#" -gt 0 ]; do
+    case "$1" in
+      --run-state-root | --env-file | --koneps-env-file | --state-dir | --project)
+        if [ "$#" -lt 2 ]; then
+          _PROD_ARG_ERR="$1 에 값이 없다 — 플래그 뒤에 값을 둔다"
+          return 1
+        fi
+        case "$1" in
+          --run-state-root) _PROD_ARG_RUN_STATE_ROOT="$2" ;;
+          --env-file) _PROD_ARG_ENVF="$2" ;;
+          --koneps-env-file) _PROD_ARG_KONEPSENVF="$2" ;;
+          --state-dir) _PROD_ARG_STATE="$2" ;;
+          --project) _PROD_ARG_PROJECT="$2" ;;
+        esac
+        shift 2
+        ;;
+      *)
+        _PROD_ARG_REST+=("$1")
+        shift
         ;;
     esac
   done
@@ -789,7 +898,14 @@ _prod_stub_trap_install() {
 # 돌려주는 코드: 0 해석함 · 1 **compose 가 거절했다**(그 파일의 일) · 2 그 밖의 도구가 어긋났다
 # (`mktemp`·`jq` — 그 파일의 일이 **아니다**, cr R-1). 호출자가 둘을 다른 문면으로 낸다.
 _prod_second_env_parsed_keys() { # <파일 절대 경로> <stub 디렉터리 — 부모가 만들어 준다>
-  local f="$1" stub="$2" out keys rc=0
+  # **추적을 이 함수 안에서만 끈다**(Codex r1 high). `out="$(docker compose … config --format json)"`
+  # 의 할당은 xtrace 아래에서 **치환된 값 전체**를 찍는다 — 그 JSON 에 둘째 env 파일의 값(서비스
+  # 키)이 들어 있다. `local -` 가 옵션을 함수 지역으로 만들어 반환 시 원래대로 돌아가므로, 호출자가
+  # `bash -x` 로 띄운 추적은 **이 구간만** 비고 나머지는 그대로 보인다. 래퍼마다 맨 위에서 `set +x`
+  # 를 하는 꼴(경보 스크립트)은 추적 전체를 지워 운영자의 진단도 함께 지우고, **값을 만지는 자리가
+  # 여기 하나**라 그 넓은 보호가 막는 것이 더 없다 — 대신 이 한 자리가 **네 수집 래퍼 전부**를 덮는다.
+  local - f="$1" stub="$2" out keys rc=0
+  set +x
   # **경로를 JSON 문자열로 넣는다**(v L-2). 따옴표 없이 넣으면 경로의 ` #' 이 YAML 주석이 되어
   # `config` 가 **다른 파일**을 읽는다 — 그러면 검사한 파일과 컨테이너가 받는 파일이 갈린다(실측).
   {
@@ -1194,7 +1310,10 @@ _prod_run_state_prepare() {
 # `opening-notice-list` 는 개찰 수집의 **선행 공고 목록** 자리다(M16/16A1b D-2) — 공고 갈래의
 # `notice-list/<달>` 과 **다른 갈래**인 사유는 상한 회계다: 선행 호출이 그 달의 원장에 들어가면 주기
 # 공고 수집의 일·누적 상한을 먹는다.
-BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening opening-notice-list award-list)
+# `requirement-fill` 은 면허 요건 갈래다(M17/17I) — 등록부에 없으면 운영자가 `--run-state-root` 를
+# 그 자리에 겹쳐 대도 **아무 층도 막지 않는다**(Codex r1 high). 갈래 이름의 자리는 이 배열 하나이고,
+# 래퍼가 갖는 것은 자기 상수다 — 둘의 **집합 등식**은 가드가 잰다.
+BIDVECTOR_RUN_STATE_BRANCH_DIRS=(notice-list opening opening-notice-list award-list requirement-fill)
 
 _prod_run_state_root_not_branch() { # <원문 root> <해소된 실경로> → 0/1 + `_PROD_RUN_STATE_ERR`
   # **경로를 두 번 풀지 않는다**(cr r2 A-R2-5 · 이 파일의 규율 R-2). 실경로는 [_prod_run_state_root_ok]
