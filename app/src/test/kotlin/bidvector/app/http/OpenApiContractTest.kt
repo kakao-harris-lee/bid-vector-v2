@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.adapters.strategy.InvalidStoredStrategyException
 import bidvector.strategy.StrategyViolation
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.BeforeEach
@@ -103,6 +104,34 @@ class OpenApiContractTest : HttpIntegrationTestBase() {
     fun `D-6A1-20 ⓑ — 계약의 모든 속성 정의가 평탄한 형태(허용 목록)만 쓴다`() {
         collectNonFlatProperties() shouldBe emptyList()
     }
+
+    /**
+     * **406 은 본문이 없다 — 문서 전체**(D-6A2b-29 · Codex r1 ⑧).
+     *
+     * 실제 응답은 `ResponseEntity<Void>` 라 본문이 없고 그 사실은 `ProductionHttpSurfaceTest` 가
+     * 전수로 잰다. 그런데 문서는 세 자리에서 `ErrorBody` 를 **약속**하고 있었고, 생성된
+     * TypeScript 도 그 거짓을 물려받았다 — 클라이언트는 받지 못하는 본문을 기대하게 된다.
+     *
+     * 열거가 아니라 **집합 등식**이다(본문을 선언한 406 이 하나도 없다) — 새 operation 이 같은
+     * 거짓을 더하면 붉는다. 모집단의 비어 있지 않음을 **함께** 요구한다: 문서에서 406 이 전부
+     * 사라지면 위 등식은 공허하게 참이 된다.
+     */
+    @Test
+    fun `D-6A2b-29 — 문서의 어떤 406 도 본문을 선언하지 않는다`() {
+        val declared = operationsDeclaring("406")
+
+        declared.shouldNotBeEmpty()
+        declared.filter { (_, response) -> response["content"] != null }.map { it.first } shouldBe emptyList()
+    }
+
+    /** `<메서드> <경로>` 와 그 응답 정의 — 상태 코드 하나를 선언한 operation 전부. */
+    private fun operationsDeclaring(status: String): List<Pair<String, Map<String, Any?>>> =
+        (spec["paths"] as Map<String, Any?>).flatMap { (path, methods) ->
+            (methods as Map<String, Any?>).entries.mapNotNull { (method, operation) ->
+                val responses = (operation as? Map<String, Any?>)?.get("responses") as? Map<String, Any?>
+                (responses?.get(status) as? Map<String, Any?>)?.let { "$method $path" to it }
+            }
+        }
 
     /**
      * 양성 대조 — [isFlatPropertyDefinition]을 실제 YAML 파싱을 거치지 않고 직접 재서,

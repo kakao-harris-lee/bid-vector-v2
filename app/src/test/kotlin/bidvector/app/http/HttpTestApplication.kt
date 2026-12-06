@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.adapters.evaluation.NoticeWatchSubjectPort
 import bidvector.adapters.ml.UnavailableMlAnalysis
+import bidvector.app.PublicFreshnessProperties
 import bidvector.app.wiring.BidWorksheetQuery
 import bidvector.app.wiring.BrowserAccessExecutor
 import bidvector.app.wiring.EvaluationDryRunFactory
@@ -30,6 +31,7 @@ import bidvector.workflow.result.ReadMyBidResults
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.suggestion.ListSuggestionsUseCase
 import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
 import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
@@ -53,6 +55,9 @@ import java.time.LocalDate
  * [bidvector.app.wiring.ProductionPoolRoleTest] 의 빈 개수 단언이 잠근다).
  */
 @SpringBootApplication(exclude = [DataSourceAutoConfiguration::class])
+// **병합 주의**: `@EnableConfigurationProperties` 도 반복할 수 없다 — 레인이 각자 설정 타입을
+// 들이면 충돌 해소는 **한 줄의 합집합**이다(위 `@Import` 와 같은 사유).
+@EnableConfigurationProperties(PublicFreshnessProperties::class)
 // **병합 주의**: `@Import` 는 반복할 수 없는 애너테이션이다. 레인이 각자 자기 이중체 조립을 들이므로
 // 충돌 해소는 **두 줄이 아니라 한 줄의 합집합**이다(7C② 의 입찰가 조립과 7C④ 의 프로필 조립).
 @Import(BidPriceTestWiring::class, ProfileTestWiring::class)
@@ -336,6 +341,7 @@ open class HttpTestApplication {
     open fun requestAuthenticationFilterRegistration(
         browserAccessExecutor: BrowserAccessExecutor,
         sessionCookieWriter: SessionCookieWriter,
+        publicFreshnessProperties: PublicFreshnessProperties,
     ): FilterRegistrationBean<RequestAuthenticationFilter> =
         FilterRegistrationBean(
             RequestAuthenticationFilter(
@@ -343,6 +349,7 @@ open class HttpTestApplication {
                     OperatorCredentialAuthenticator(OperatorCredential.of(TEST_CREDENTIAL)),
                     BrowserSessionAuthenticator(browserAccessExecutor, sessionCookieWriter),
                 ),
+                publicFreshnessEnabled = publicFreshnessProperties.enabled,
             ),
         ).apply {
             urlPatterns = listOf("/*")

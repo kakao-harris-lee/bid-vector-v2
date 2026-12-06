@@ -384,6 +384,36 @@ code="$(_code /api/notices)"
 code="$(_auth_code /api/notices)"
 [ "$code" = "200" ] || fail "인증 /api/notices 가 200 이 아니다 — /api 가 app 에 닿지 않는다: $code"
 
+# ---- (C2) 공개 신선도 투영 — 무인증 200 **하나**뿐이다 (M17/17M) ----
+# **왜 여기서 또 재는가**: Kotlin 쪽 전수 probe 는 app 을 직접 두드린다. 그 경로가 프록시를 지나
+# 끝에서 끝까지 200 인지는 다른 축이고(`handle /api/*` 접두 일치·헤더 처리), 밖의 감시자가 실제로
+# 받는 것은 이 축의 답이다. 그리고 형제 경로와 17C 경로를 **같은 자리에서** 재야 「공개 뿌리가
+# 생겼다」가 그 아래를 열지 않았음이 끝에서 끝까지 고정된다.
+_step "(C2) 공개 신선도 투영 — 무인증 200 · 형제 경로 401 · 17C 인증 경로 401 (M17/17M)"
+code="$(_code /api/public/data-freshness)"
+[ "$code" = "200" ] || fail "무인증 공개 투영이 200 이 아니다 — 밖의 감시가 닿지 못한다: $code"
+body="$(_body /api/public/data-freshness)"
+# 본문까지 본다 — 200 만 보면 프록시가 스스로 낸 200 과 app 의 판정이 구별되지 않는다.
+case "$body" in
+  *'"branches"'*) ;;
+  *) fail "공개 투영 본문에 branches 가 없다: ${body:0:120}" ;;
+esac
+# **날짜·시각이 실리지 않는다**(공개 칸은 갈래 이름과 판정 둘). 끝에서 끝까지 재는 자리가 여기다.
+case "$body" in
+  *coveredThrough*|*lastRunAt*|*[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]*)
+    fail "공개 투영 본문에 날짜·시각 꼴이 있다 — 공개 칸이 늘었다: ${body:0:160}" ;;
+esac
+# **저장을 금지하는 헤더가 프록시를 지나 온다**(code review r1 #5). Kotlin 쪽은 app 의 응답을
+# 보지만, 중간 캐시를 막는 축의 답은 **밖에서 받은 헤더**다 — 프록시가 그 헤더를 지우거나 덮으면
+# 밖의 감시가 낡은 판정을 받고 정지를 「아직 괜찮다」로 읽는다. `_hdr_value` 는 이 파일의 (D) 절
+# 아래에 선언되므로 여기서는 같은 꼴을 직접 쓴다.
+cc="$(printf '%s' "$(_hdrs /api/public/data-freshness)" | grep -i '^cache-control:' | head -n1 | sed 's/^[^:]*: *//' | tr -d '\r')"
+[ "$cc" = "no-store" ] || fail "공개 투영의 Cache-Control 이 no-store 가 아니다 — 중간 캐시가 낡은 판정을 되돌려 줄 수 있다: [${cc}]"
+code="$(_code /api/public/anything-else)"
+[ "$code" = "401" ] || fail "공개 뿌리의 형제 경로가 401 이 아니다 — 뿌리가 열렸다: $code"
+code="$(_code /api/data-freshness)"
+[ "$code" = "401" ] || fail "17C 인증 신선도 경로가 무인증에 401 이 아니다: $code"
+
 # ---- (D) 보안 헤더 ----
 _step "(D) 보안 헤더 — 값 등식 · 이름마다 1개 · Server·HSTS 부재 · **/api 응답도 같다**"
 # 앞 판은 `/` 하나에서 **존재만** 보았다(값 단언은 `nosniff` 와 CSP 접두뿐). 그래서

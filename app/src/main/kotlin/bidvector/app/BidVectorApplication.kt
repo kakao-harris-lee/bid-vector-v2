@@ -79,6 +79,7 @@ import javax.sql.DataSource
     OperatorCredentialProperties::class,
     AccessCookieProperties::class,
     SignUpThrottleProperties::class,
+    PublicFreshnessProperties::class,
 )
 open class BidVectorApplication {
     @Bean
@@ -107,6 +108,7 @@ open class BidVectorApplication {
         properties: OperatorCredentialProperties,
         browserAccessExecutor: BrowserAccessExecutor,
         sessionCookieWriter: SessionCookieWriter,
+        publicFreshnessProperties: PublicFreshnessProperties,
     ): FilterRegistrationBean<RequestAuthenticationFilter> =
         FilterRegistrationBean(
             RequestAuthenticationFilter(
@@ -114,6 +116,7 @@ open class BidVectorApplication {
                     OperatorCredentialAuthenticator(OperatorCredential.of(properties.value)),
                     BrowserSessionAuthenticator(browserAccessExecutor, sessionCookieWriter),
                 ),
+                publicFreshnessEnabled = publicFreshnessProperties.enabled,
             ),
         ).apply {
             urlPatterns = listOf("/*")
@@ -219,6 +222,26 @@ class OperatorCredentialProperties(
 @ConfigurationProperties(prefix = "bidvector.access")
 class AccessCookieProperties(
     val cookieSecure: Boolean = true,
+)
+
+/**
+ * 공개 신선도 투영을 **여는 손잡이 하나**(M17/17M · Codex r1 ①) — 정책 데이터가 아니라 환경 값이다.
+ *
+ * 기본이 **꺼짐**인 이유: 이 경로는 이 저장소의 유일한 **무인증 200** 이고, 남용을 막는 것은 앱이
+ * 아니라 reverse proxy 의 요청 상한이다(runbook §9.7 의 nginx 조각). 기존 운영 host 의 반입
+ * 스크립트는 nginx 설정을 바꾸지 않으므로, 앱이 먼저 반입되고 조각이 아직 없으면 그 경로가
+ * **상한 없는 `location /`** 로 열린다. 기본값을 꺼짐에 두면 그 창이 **구조상 존재하지 않는다** —
+ * 여는 걸음은 조각 적용·활성 설정 확인 **뒤에** 오는 별도의 걸음이다.
+ *
+ * 왜 「nginx 를 앱이 확인한다」가 아닌가: 앱은 자기 앞의 proxy 설정을 알 수 없고, 조각이 넣는
+ * 헤더를 신뢰하는 꼴은 조각이 **없는** host 에서 `location /` 가 클라이언트 헤더를 그대로
+ * 통과시키므로 바로 그 상황에서 fail-open 이다.
+ *
+ * **`data class` 가 아니다** — 이 파일의 다른 설정 타입과 같은 규율이다.
+ */
+@ConfigurationProperties(prefix = "bidvector.public-freshness")
+class PublicFreshnessProperties(
+    val enabled: Boolean = false,
 )
 
 /**

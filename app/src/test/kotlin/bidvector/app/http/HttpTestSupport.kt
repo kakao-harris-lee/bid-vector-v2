@@ -70,6 +70,16 @@ const val PROP_NO_STATIC_RESOURCE_MAPPINGS = "spring.web.resources.add-mappings=
 const val PROP_NO_MANAGEMENT_SERVER = "management.server.port=-1"
 
 /**
+ * **공개 신선도 투영을 켜는 속성 하나**(M17/17M · Codex r1 ①). 기본값은 **꺼짐**이므로, 그 경로의
+ * 무인증 200 을 재는 test 만 이 줄을 싣는다 — 싣지 않은 조립에서 그 경로는 401 이고, 그것이
+ * 기본값의 실측이다(`OperatorAuthenticationTest`·`BrowserSessionAuthenticationTest` 의 전수).
+ *
+ * 문자열을 test 마다 적지 않고 여기 한 줄로 두는 이유: 속성 **이름**이 바뀌는 날, 사본이 흩어져
+ * 있으면 어느 조립은 켜지고 어느 조립은 조용히 꺼진 채 초록이 된다.
+ */
+const val PROP_PUBLIC_FRESHNESS_ENABLED = "bidvector.public-freshness.enabled=true"
+
+/**
  * `TestRestTemplate`을 **직접 만든다** — Boot 4.1의 `@AutoConfigureTestRestTemplate`
  * 자동 배선이 `@ConditionalOnMissingBean`의 타입 추론에서 예외를 던지는 것을 실측했다
  * (`org.springframework.boot.resttestclient.autoconfigure.TestRestTemplateTestAutoConfiguration
@@ -106,6 +116,21 @@ fun rawGet(
     target: String,
     credential: String?,
     sessionCookie: String? = null,
+): RawHttpResponse = rawRequest(port, "GET", target, credential, sessionCookie)
+
+/**
+ * [rawGet] 과 같은 소켓 경로이고 **메서드만 인자**다(M17/17M · Codex r1 ⑩). 공개 경로가 여는
+ * 것이 `GET` 하나라는 사실은 **다른 메서드로 두드려야** 보이고, `RestTemplate` 은 `HEAD` 와
+ * `OPTIONS` 에서 자기 처리를 끼우므로 요청 줄을 직접 쓴다.
+ *
+ * 둘을 한 몸통으로 둔다 — 소켓 꼴을 두 벌 두면 한쪽만 고쳐지는 날이 온다.
+ */
+fun rawRequest(
+    port: Int,
+    method: String,
+    target: String,
+    credential: String?,
+    sessionCookie: String? = null,
 ): RawHttpResponse =
     Socket("localhost", port).use { socket ->
         val credentialLine =
@@ -116,7 +141,7 @@ fun rawGet(
         val cookieLine =
             sessionCookie?.let { "${HttpHeaders.COOKIE}: ${SessionCookieWriter.HOST_PREFIXED_NAME}=$it\r\n" } ?: ""
         val request =
-            "GET $target HTTP/1.1\r\nHost: localhost\r\n$credentialLine${cookieLine}Connection: close\r\n\r\n"
+            "$method $target HTTP/1.1\r\nHost: localhost\r\n$credentialLine${cookieLine}Connection: close\r\n\r\n"
         socket.getOutputStream().apply {
             write(request.toByteArray(Charsets.ISO_8859_1))
             flush()

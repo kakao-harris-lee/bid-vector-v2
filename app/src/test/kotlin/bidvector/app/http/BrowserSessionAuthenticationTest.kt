@@ -6,6 +6,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import jakarta.servlet.http.HttpServletRequest
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -222,11 +223,23 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
 
     /**
      * M15/15B — **둘이 됐다.** 열린 가입(`POST /api/accounts`)이 더해졌고, 그 자리는 계정 생성
-     * 하나만 연다(그 뒤의 모든 요청은 다시 이 필터를 지난다). 등식이라 셋째가 조용히 들어오지 못한다.
+     * 하나만 연다(그 뒤의 모든 요청은 다시 이 필터를 지난다).
+     *
+     * M17/17M — **셋이 됐다.** 공개 신선도 투영(`GET /api/public/data-freshness`)이 더해졌고,
+     * 그것이 이 저장소의 **첫 무인증 200** 이다 — 아래 두 축이 그 차이를 든다.
+     * 등식이라 넷째가 조용히 들어오지 못한다.
      */
     @Test
-    fun `우회 ⑦ — 무인증 허용 목록은 로그인과 가입 둘이다(집합 등식)`() {
-        RequestAuthenticationFilter.OPEN_ROUTES shouldBe setOf("POST $SESSION_PATH", "POST $ACCOUNTS_PATH")
+    fun `우회 ⑦ — 무인증 허용 목록은 로그인·가입·공개 투영 셋이다(집합 등식)`() {
+        // **두 상태를 다 잠근다**(Codex r1 ①). 켜짐만 재면 「언제나 켜져 있다」는 회귀가 조용하고,
+        // 꺼짐만 재면 켜는 길이 사라진 회귀가 조용하다. 꺼짐이 **기본값**이라는 것은 아래 셋째
+        // 단언이 든다 — 인자 없이 만든 필터가 공개 경로를 열지 않는다.
+        RequestAuthenticationFilter.openRoutes(publicFreshnessEnabled = true) shouldBe
+            setOf("POST $SESSION_PATH", "POST $ACCOUNTS_PATH", "GET ${PublicRoutes.DATA_FRESHNESS}")
+        RequestAuthenticationFilter.openRoutes(publicFreshnessEnabled = false) shouldBe
+            setOf("POST $SESSION_PATH", "POST $ACCOUNTS_PATH")
+        RequestAuthenticationFilter(listOf(DenyEverything)).configuredOpenRoutes shouldBe
+            RequestAuthenticationFilter.openRoutes(publicFreshnessEnabled = false)
     }
 
     @Test
@@ -250,10 +263,16 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
                 exchange(path, HttpMethod.valueOf(method), headers = HttpHeaders(), body = "{}").statusCode.value()
             }
 
-        // 허용 목록의 **둘만** 401 이 아니다 — 그 둘도 통과(201)가 아니라 **본문 검증**(400)에
-        // 걸린다(빈 object 는 알려진 키를 갖지 않는다). 즉 허용 목록이 여는 것은 **그 경로 둘**이고
-        // 그 경로의 인증 없는 성공이 아니다.
-        statuses.filterValues { it != 401 }.keys shouldBe
+        // M17/17M — **축을 둘로 가른다**(계약 D-12). 앞 판은 「401 이 아닌 것」 하나만 봤고 그때
+        // 그 집합의 뜻은 「허용 목록이 여는 것은 **경로**이고 인증 없는 **성공**이 아니다」였다
+        // (둘 다 본문 검증 400 에 걸렸다). 공개 투영이 그 논증을 깬다 — 그것은 **실제로 200** 이다.
+        // 한 집합만 늘리면 그 논증이 사라지고, 뒤에 누가 쓰기 경로를 무인증 200 으로 열어도
+        // 같은 집합 안이라 조용하다. 그래서 **무인증 200** 과 **그 밖의 비-401** 을 따로 센다.
+        // 이 조립도 속성을 주지 않아 **꺼짐**이다(Codex r1 ①) — 무인증 200 이 하나도 없다.
+        // 비어 있는 등식은 공허하지 않다: 켜진 조립에서 그 집합이 공개 경로 하나라는 것을
+        // `PublicDataFreshnessEndpointTest` 가, 꺼짐·켜짐의 차이를 위 집합 등식 test 가 든다.
+        statuses.filterValues { it == 200 }.keys shouldBe emptySet()
+        statuses.filterValues { it != 401 && it != 200 }.keys shouldBe
             setOf("POST" to SESSION_PATH, "POST" to ACCOUNTS_PATH)
     }
 
@@ -435,4 +454,12 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
         val cookie: String,
         val stamp: String,
     )
+}
+
+/**
+ * 기본값 단언 전용 이중체 — 늘 거부한다. 이 test 가 재는 것은 **열리는 집합의 기본값**이고
+ * 인증 경로의 거동이 아니다(필터는 인증 경로가 비면 조립을 거부하므로 하나는 있어야 한다).
+ */
+private object DenyEverything : RequestAuthenticator {
+    override fun authenticate(request: HttpServletRequest): AuthenticationResult = AuthenticationResult.Denied
 }

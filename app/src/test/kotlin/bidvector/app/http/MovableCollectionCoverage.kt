@@ -24,9 +24,19 @@ class MovableCollectionCoverage : CollectionCoveragePort {
         rows[branch] = coverage
     }
 
+    /**
+     * 조회가 **깨지는** 자리(M17/17M) — 기본값 `null` 이라 앞선 test 들의 거동은 그대로다.
+     *
+     * 왜 필요한가: 공개 경로는 인증 없이 닿으므로 **오류 본문도 누구나 받는다.** 그 본문에
+     * 예외 문면이 실리지 않는다는 성질은 이미 구조로 서 있지만(고정 문구 매핑), 그 성질을
+     * **공개 경로에서** 재는 자리가 없으면 「재지 않았다」와 「막았다」가 같은 값이 된다.
+     */
+    var failure: RuntimeException? = null
+
     fun clear() {
         rows.clear()
         askedRequired.clear()
+        failure = null
     }
 
     override fun coverageOf(
@@ -34,6 +44,7 @@ class MovableCollectionCoverage : CollectionCoveragePort {
         required: RequiredSlots,
     ): CollectionCoverage? {
         askedRequired += required
+        failure?.let { throw it }
         return rows[branch]
     }
 }

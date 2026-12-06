@@ -1,0 +1,61 @@
+# M17/17M — **host 밖 맥박 수신.** 운영 host 가 꺼져 있는 동안 그것을 아는 유일한 자리다.
+#
+# host 안의 감시(runbook §9.4~§9.6)는 host 와 함께 멈춘다 — **돌지 않은 감시는 실패하지 않는다.**
+# 그래서 이 워크플로는 저장소 쪽에서 돌고, 공개 투영을 읽어 판정한다. **술어도 그 둘을 합치는
+# 규칙도 YAML 안에 없다** — `tools/pulse-run.sh` 한 줄이 전부이고 그 안에서 `tools/pulse-check.sh`
+# 와 `tools/prod-cert-check.sh` 가 돈다. 둘 다 `tools/pulse-check-guard.sh` 가 fixture 로 잰다
+# (인라인 셸이면 어긋났을 때 아는 길이 없고, 그 고장은 운영 정지와 겹칠 때만 드러난다).
+#
+# **조건을 쓰지 않는다.** `if:` 도 `continue-on-error:` 도 없다 — 이 감시를 조용히 끄는 가장 싼
+# 길이 그 한 줄이고, 꺼진 감시는 초록으로 보인다. 그 부재를 `tools/pulse-workflow-check.sh` 가
+# 구조로 잠근다.
+#
+# **인증서 임계는 운영의 값과 같아야 한다**(Codex r1 ③). `prod-cert-check.sh` 의 기본값 21 은
+# certbot 시대의 수다(90 일 인증서를 잔여 30 일에 갱신하므로 21 미만은 「갱신이 9 일째 실패」다).
+# 지금 서빙 중인 것은 **구매 인증서**이고 자동 갱신이 없어 runbook §4.7-4 가 host 감시에
+# `--min-days 30` 을 쓰게 한다 — 밖의 감시가 기본값을 쓰면 그 **9 일이 밖에서 보이지 않는다**.
+# 그래서 여기서 임계를 명시하고, `tools/pulse-workflow-check.sh` 가 이 수와 runbook 의 수를
+# **집합 등식**으로 묶는다(두 자리가 갈리는 길을 게이트가 막는다).
+#
+# **토큰 반경을 넓히지 않는다**: `contents: read` 뿐이다. 알림은 GitHub 의 예약 실행 실패 통지가
+# 지므로 `issues: write` 가 필요 없다.
+#
+# 알려진 제한은 runbook §9.7 에 있다 — 요약하면 **「대개 6 시간 안에 안다」이고 「반드시」가
+# 아니다**: 예약 실행은 best-effort 이고, 오래 쉬는 저장소에서는 멈추며, **멈춘 감시는 실패
+# 통지를 내지 않는다**(§8.6 의 「돌지 않은 service 는 실패하지 않는다」와 같은 구조다).
+name: pulse
+
+on:
+  # 6 시간마다 · 정시를 피한다(정시는 예약 실행이 몰려 지연이 커진다).
+  schedule:
+    - cron: '7 */6 * * *'
+  # 운영자가 손으로 돌리는 자리 — 정지 리허설(runbook §9.7)이 이것을 쓴다.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pulse:
+    runs-on: ubuntu-latest
+    steps:
+      # 술어 스크립트 둘이 저장소에 있으므로 checkout 이 필요하다. 자격은 남기지 않는다 —
+      # 이 job 은 저장소에 쓰지 않는다.
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5.1.0
+        with:
+          persist-credentials: false
+
+      # **본문 논리는 이 YAML 에 없다**(verifier r2 H2r2). `run:` 스칼라 안은 YAML 파서에게 그냥
+      # 문자열이라, 구조 판정이 그 안을 정규식으로 읽는 한 감시를 조용히 끄는 편집이 계속 열린다
+      # (전파 줄 앞의 `exit 0` · 캡처 뒤 재대입 · 호출되지 않는 함수 안의 전파 · 항진 조건 ·
+      # `shell:` 교체 — 다섯 다 실측으로 초록이었다). 그래서 한 걸음을 `tools/pulse-run.sh` 로 옮겼고
+      # **이 step 의 꼴 전체**(키 집합 · env · run 한 줄)를 `tools/pulse-workflow-contract.py` 가
+      # 정본 구조와 등식으로 잠근다. 본문 논리는 `tools/pulse-check-guard.sh` 가 fixture 로 잰다.
+      #
+      # **변수를 `run:` 본문에 보간하지 않는다** — `env:` 로 받아 셸 변수로 읽는다. 보간하면 변수
+      # 값이 셸 조립에 섞이는 부류가 열린다. 변수가 없으면 술어가 **exit 3 으로 실패한다** —
+      # 건너뛰지 않는다: 조용한 건너뜀은 감시의 부재이고 그 상태는 초록으로 보인다.
+      - name: 공개 투영과 서빙 인증서를 함께 잰다
+        env:
+          BIDVECTOR_PUBLIC_ORIGIN: ${{ vars.BIDVECTOR_PUBLIC_ORIGIN }}
+        run: ./tools/pulse-run.sh
