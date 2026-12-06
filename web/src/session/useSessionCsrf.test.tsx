@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
@@ -32,13 +32,14 @@ function Probe() {
   return <p data-testid="probe">{`${csrf}|${String(signedIn)}`}</p>;
 }
 
-function renderProbe() {
+function renderProbe(): QueryClient {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
     <QueryClientProvider client={client}>
       <Probe />
     </QueryClientProvider>,
   );
+  return client;
 }
 
 const face = (): string => screen.getByTestId('probe').textContent ?? '';
@@ -104,5 +105,61 @@ describe('세션 CSRF 신호 — 「쓸 수 있다」는 기억한 뒤에만 참
     await waitFor(() => expect(face()).toBe('unavailable|false'));
     expect(hasCsrf()).toBe(false);
     expect(seen.filter((one) => one.csrf === 'ready')).toStrictEqual([]);
+  });
+
+  /**
+   * **D-6 — 브라우저에서 401 은 「세션 없음」이다**(cr r1 MEDIUM). `GET /api/session` 은 서버의
+   * 무인증 허용 목록 밖이라 쿠키가 없거나 폐기된 요청을 **인증 필터가 401 로 끊는다**. 404 는
+   * 운영자 자격 헤더로 인증을 지난 경우뿐이고 화면은 그 헤더를 보내지 않는다 — 그러니 화면이
+   * 실제로 받는 「세션 없음」의 답은 401 이다.
+   *
+   * 그 답을 「읽기 실패」로 읽으면 `signedIn` 이 영영 `null` 이라 설정 화면의 로그인 가드가
+   * 서지 못하고, 로그인이 필요한 사람에게 「새로고침하십시오」가 뜬다.
+   */
+  it('조회가 401 이면 세션 없음으로 읽는다 — 읽기 실패가 아니다', async () => {
+    mocked.readSession.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    renderProbe();
+
+    await waitFor(() => expect(face()).toBe('unavailable|false'));
+    expect(hasCsrf()).toBe(false);
+  });
+
+  /**
+   * **D-7 — 늦게 닿은 응답은 기억하지 않는다**(vr r1 L-1).
+   *
+   * 뒤처리(`endSessionLocally`)는 쥔 값을 버리고 캐시를 비운다. 그런데 기억이 조회 함수 안에
+   * 있으므로 **비운 캐시가 그 기억을 막지 못한다** — 그 사이 새 로그인이 쥔 값을 살아남은 옛
+   * 조회의 응답이 지우거나 옛 값으로 덮는다. 캐시에서 버려진 조회의 응답은 기억하지 않아야 한다.
+   *
+   * 관찰자가 떠난 판과 남은 판을 **둘 다** 잰다: 뒤처리는 이동과 함께 오지만 이동이 막힐 수도
+   * 있고(그 함수의 `finally` 가 그 자리다), 두 판에서 캐시 항목의 운명이 다르다.
+   */
+  it.each([
+    ['관찰자가 떠난 뒤', true],
+    ['관찰자가 남은 채', false],
+  ])('%s 늦게 닿은 조회가 새 로그인의 값을 건드리지 않는다', async (_label, unmount) => {
+    let release!: (value: queries.SessionResponse | null) => void;
+    mocked.readSession.mockReturnValue(
+      new Promise<queries.SessionResponse | null>((done) => {
+        release = done;
+      }),
+    );
+    const client = renderProbe();
+
+    // 뒤처리의 걸음 그대로 — 값을 버리고, (이동으로) 화면이 떠나고, 캐시를 비운다.
+    rememberCsrf(null);
+    if (unmount) {
+      cleanup();
+    }
+    client.clear();
+    // 그 뒤의 새 로그인이 쥔 값.
+    rememberCsrf('replacement-value');
+
+    await act(async () => {
+      release(null);
+      await new Promise((settle) => setTimeout(settle, 20));
+    });
+
+    expect(hasCsrf(), '늦게 닿은 응답이 새 로그인의 값을 지웠다').toBe(true);
   });
 });

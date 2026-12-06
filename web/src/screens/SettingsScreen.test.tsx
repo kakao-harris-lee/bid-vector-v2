@@ -773,4 +773,23 @@ describe('설정 — 계정 보안 절은 값을 쥔 뒤에만 열린다', () =>
     expect(unlocked()).toStrictEqual([]);
     expect(hasCsrf()).toBe(false);
   });
+
+  /**
+   * **D-6 — 로그인이 필요한 사람에게 새로고침을 권하지 않는다**(cr r1 MEDIUM).
+   *
+   * 브라우저에서 세션이 없다는 답은 401 이다(그 경로는 서버의 무인증 허용 목록 밖이라 인증
+   * 필터가 끊는다). 그것이 「읽기 실패」로 읽히면 이 화면의 로그인 가드가 서지 못해 계정 보안
+   * 절이 `role="alert"` 로 「새로고침하십시오」를 낸다.
+   *
+   * **전략 읽기는 성공시킨다** — 그쪽도 401 이면 둘째 가드가 대신 서 주고, 그러면 이 단언은
+   * 401 의 뜻이 아니라 그 가드를 재게 된다.
+   */
+  it('세션 조회가 401 이면 로그인 얼굴로 가고 「읽지 못했다」가 뜨지 않는다', async () => {
+    mocked.readSession.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    renderScreen();
+
+    expect(await screen.findByTestId('signed-out')).toBeTruthy();
+    expect(screen.queryByTestId('account-security-unavailable')).toBeNull();
+    expect(screen.queryByTestId('settings-account-security')).toBeNull();
+  });
 });
