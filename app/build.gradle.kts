@@ -228,9 +228,13 @@ tasks.test {
 // 50 줄 축을 건드리지 않는다). 처음에 앞 블록 안에 넣었더니 그 람다가 55 줄이 되어 `sizeGate` 가
 // 붉었다.
 tasks.test {
+    // 이름이 **Spring 설정 prefix 밖**이다(code review r2 LOW-4). `bidvector.public-freshness.*` 는
+    // `PublicFreshnessProperties` 의 prefix 라, 그 아래에 하네스 키를 넣으면 `:app:test` 의 **모든**
+    // Spring 조립이 그 prefix 밖 키 하나를 보게 된다. 오늘 안전한 이유는 바인딩이 관대하기 때문뿐이고
+    // 그것은 설정이 아니라 기본값이다 — 다른 `contractInput` 셋처럼 어느 prefix 와도 겹치지 않게 둔다.
     contractInput(
         "publicFreshnessBranches",
-        "bidvector.public-freshness.branches",
+        "bidvector.quality.public-freshness-branches",
         settingsFile("config/quality/public-freshness-branches.txt"),
     )
 }

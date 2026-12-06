@@ -129,8 +129,8 @@ class OpenApiPublicDataFreshnessContractTest {
     fun `공개 갈래 등재본이 CollectionBranch 의 열거와 같다`() {
         val registry =
             File(
-                requireNotNull(System.getProperty("bidvector.public-freshness.branches")) {
-                    "bidvector.public-freshness.branches 시스템 프로퍼티가 없다"
+                requireNotNull(System.getProperty("bidvector.quality.public-freshness-branches")) {
+                    "bidvector.quality.public-freshness-branches 시스템 프로퍼티가 없다"
                 },
             ).readLines()
                 .map { it.trim() }
