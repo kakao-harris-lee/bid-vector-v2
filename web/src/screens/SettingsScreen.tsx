@@ -27,7 +27,7 @@ const NOT_READY = [
  * (계약에 직접 쓰는 길이 없다) 프로필은 절·행 단위 교체다.
  */
 export function SettingsScreen() {
-  const { signedIn } = useSessionCsrf();
+  const { signedIn, csrf } = useSessionCsrf();
   // 세션 판정을 전략 읽기와 **같은 질의**로 본다 — 두 번 읽지 않는다.
   const strategy = useQuery({ queryKey: STRATEGY_QUERY_KEY, queryFn: readStrategy });
 
@@ -47,7 +47,8 @@ export function SettingsScreen() {
 
       <ProfileSection />
 
-      <AccountSecuritySection />
+      {/* 그 절의 조작은 **CSRF 값을 쥔 뒤에만** 열린다 — 신호를 건네는 자리가 여기다. */}
+      <AccountSecuritySection csrf={csrf} />
 
       <section data-testid="settings-not-ready" className="flex flex-col gap-2">
         <h3 className="text-base font-semibold">준비 중</h3>

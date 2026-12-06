@@ -5,6 +5,7 @@ import { changePassphrase, requestWithdrawal, revokeAllSessions } from '../api/q
 import { Button } from '../components/Button';
 import { WriteFailureFace } from '../components/WriteFailure';
 import { endSessionLocally, type SessionEndReason } from '../session/endSession';
+import type { SessionCsrfState } from '../session/useSessionCsrf';
 
 /**
  * 계정 보안 절(M17/17E) — 전체 세션 종료 · 비밀번호 변경 · 탈퇴 셋.
@@ -18,8 +19,15 @@ import { endSessionLocally, type SessionEndReason } from '../session/endSession'
  * **화면의 확인은 방어가 아니다.** 자격을 바꾸는 둘(변경·탈퇴)은 **서버가** 현재 비밀번호를
  * 요구한다 — 세션을 훔친 쪽은 이 화면을 지나지 않기 때문이다. 여기 입력 칸이 있는 이유도
  * 그것이지 확인 절차 때문이 아니다.
+ *
+ * **CSRF 값을 쥐기 전에는 셋 다 잠근다**(M17/17e-csrf-ready). 그 값은 메모리에만 있어
+ * 새로고침하면 사라지고 `GET /api/session` 이 다시 준다 — 응답보다 먼저 눌린 쓰기는 헤더 없이
+ * 나가 서버가 401 로 답한다. 잠그는 자리는 **하나**(D-3): 조작마다 조건을 달면 이 절에 조작이
+ * 더해지는 날 그 조건을 잊는다. `<fieldset disabled>` 가 자손 전부를 덮고,
+ * `display: contents` 라 상자가 레이아웃에 끼지 않는다(기본 테두리·여백·`min-width` 도 함께
+ * 사라진다).
  */
-export function AccountSecuritySection() {
+export function AccountSecuritySection({ csrf }: { readonly csrf: SessionCsrfState }) {
   const navigate = useNavigate();
   const [asking, setAsking] = useState(false);
   const [running, setRunning] = useState(false);
@@ -65,38 +73,51 @@ export function AccountSecuritySection() {
   return (
     <section data-testid="settings-account-security" className="flex flex-col gap-2">
       <h3 className="text-base font-semibold">계정 보안</h3>
-      <div className="rounded-md border border-line p-3">
-        <p className="text-sm">모든 기기에서 로그아웃</p>
-        <p className="mt-1 text-xs text-ink-soft">
-          이 계정의 모든 세션이 끊깁니다 — <strong>지금 쓰는 기기도 포함</strong>입니다. 끝나면 로그인 화면으로
-          돌아갑니다.
+      {csrf === 'pending' ? (
+        <p data-testid="account-security-waiting" role="status" className="text-xs text-ink-soft">
+          세션을 확인하는 동안 잠가 둡니다 — 확인되면 열립니다.
         </p>
-        {asking ? (
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <p className="text-xs">지금 쓰는 기기까지 끊고 로그인 화면으로 돌아갑니다. 계속하시겠습니까?</p>
-            {/* 실패 얼굴도 **확인 단계 안**이다 — 밖에 두면 취소한 뒤에도 재시도가 남는다. */}
-            {failure === null ? null : (
-              <div className="w-full">
-                <WriteFailureFace what="모든 기기에서 로그아웃하지" error={failure} onRetry={() => void run()} />
-              </div>
-            )}
-            <Button tone="danger" onClick={() => void run()} disabled={running} testId="revoke-all-confirm">
-              모두 로그아웃
-            </Button>
-            <Button tone="secondary" onClick={stopAsking} disabled={running} testId="revoke-all-cancel">
-              그만두기
-            </Button>
-          </div>
-        ) : (
-          <div className="mt-3">
-            <Button tone="secondary" onClick={() => setAsking(true)} testId="revoke-all">
-              모든 기기에서 로그아웃
-            </Button>
-          </div>
-        )}
-      </div>
-      <PassphraseChangeBlock onDone={endLocally} />
-      <WithdrawalBlock onDone={endLocally} />
+      ) : null}
+      {/* **조용히 영영 잠기지 않는다**(D-4) — 기다려도 열리지 않는 자리는 그 사실을 말한다. */}
+      {csrf === 'unavailable' ? (
+        <p data-testid="account-security-unavailable" role="alert" className="text-xs text-bad-ink">
+          세션 상태를 읽지 못해 계정 보안 조작을 열지 못했습니다. 새로고침한 뒤 다시 시도하십시오.
+        </p>
+      ) : null}
+      <fieldset disabled={csrf !== 'ready'} className="contents">
+        <div className="rounded-md border border-line p-3">
+          <p className="text-sm">모든 기기에서 로그아웃</p>
+          <p className="mt-1 text-xs text-ink-soft">
+            이 계정의 모든 세션이 끊깁니다 — <strong>지금 쓰는 기기도 포함</strong>입니다. 끝나면 로그인 화면으로
+            돌아갑니다.
+          </p>
+          {asking ? (
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <p className="text-xs">지금 쓰는 기기까지 끊고 로그인 화면으로 돌아갑니다. 계속하시겠습니까?</p>
+              {/* 실패 얼굴도 **확인 단계 안**이다 — 밖에 두면 취소한 뒤에도 재시도가 남는다. */}
+              {failure === null ? null : (
+                <div className="w-full">
+                  <WriteFailureFace what="모든 기기에서 로그아웃하지" error={failure} onRetry={() => void run()} />
+                </div>
+              )}
+              <Button tone="danger" onClick={() => void run()} disabled={running} testId="revoke-all-confirm">
+                모두 로그아웃
+              </Button>
+              <Button tone="secondary" onClick={stopAsking} disabled={running} testId="revoke-all-cancel">
+                그만두기
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <Button tone="secondary" onClick={() => setAsking(true)} testId="revoke-all">
+                모든 기기에서 로그아웃
+              </Button>
+            </div>
+          )}
+        </div>
+        <PassphraseChangeBlock onDone={endLocally} />
+        <WithdrawalBlock onDone={endLocally} />
+      </fieldset>
     </section>
   );
 }

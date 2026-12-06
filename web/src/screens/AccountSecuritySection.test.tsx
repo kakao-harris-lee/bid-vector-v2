@@ -425,7 +425,7 @@ describe('계정 보안 절 — 값을 쥐기 전에는 잠겨 있다 (M17/17e-c
   });
 
   /** 이 절 안의 **조작 전수** — 버튼과 입력칸 둘 다다(비밀번호 칸은 `textbox` 역할이 아니다). */
-  function controls(): HTMLElement[] {
+  function controls(): Element[] {
     return [...screen.getByTestId('settings-account-security').querySelectorAll('button, input')];
   }
 
