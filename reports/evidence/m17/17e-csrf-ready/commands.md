@@ -1,6 +1,6 @@
 # M17 / 17e-csrf-ready — commands
 
-**실측 HEAD**: `235e8a0a376d6488ed7bc550a20a4675880f1f81` — 아래 acceptance 전건을 그 트리에서
+**실측 HEAD**: `a73075c5a92948401047587ac262f3ff81cd95ad` — 아래 acceptance 전건을 그 트리에서
 쟀다(evidence 커밋은 그 뒤다. rollback.md 도 같은 어휘로 같은 값을 든다).
 
 ## 구판 RED (고치기 전 제품에서 **항상** 붉다)
@@ -13,6 +13,7 @@
 | D-5 여정 `withdrawal` | exit **1** — `expect(locator).toBeDisabled() failed` · `Locator: getByTestId('withdrawal-start')` · `Received: enabled`. 세션 조회 응답을 붙잡아 둔 동안 탈퇴 시작이 눌린다 |
 | D-6 vitest (두 파일) | `Tests 4 failed \| 43 passed (47)` 가운데 둘 — 훅은 `expected 'unavailable\|null' to be 'unavailable\|false'`(401 을 읽기 실패로 읽는다), 설정 화면은 로그인 얼굴을 찾지 못해 시간 초과한다 |
 | D-7 vitest (같은 실행의 나머지 둘) | `늦게 닿은 응답이 새 로그인의 값을 지웠다: expected false to be true` — 관찰자가 떠난 판·남은 판 모두 |
+| D-6 의 **수단** vitest | `expected 'unavailable\|false' to be 'pending\|null'` — 401 을 성공 `null` 로 바꾸면 그 답이 캐시에 data 로 남아, 로그인한 뒤 마운트한 화면이 묵은 「세션 없음」을 먼저 말한다 |
 
 RED 는 **붙잡고 놓는 순서**로만 만들었다 — spec 에 타이머·고정 지연·재시도를 더하지 않았고
 `retries` 도 그대로다(0).
@@ -28,7 +29,7 @@ cwd 는 `web/`, Gradle 셋만 저장소 루트이고 빌드 래퍼를 거쳤다
 | `npm run typecheck` | 0 | 앱·e2e 두 프로젝트 모두 |
 | `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 |
 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 바이트까지 같다 |
-| `npm run test` | 0 | `Test Files 81 passed (81)` · `Tests 2253 passed (2253)` |
+| `npm run test` | 0 | `Test Files 81 passed (81)` · `Tests 2254 passed (2254)` |
 | `npm run gate:tests` | 0 | 등록부 기준 수집에 있고 skipped/todo 0 · failed 0 |
 | `npm run build` | 0 | — |
 | `npm run gate:boundary-canary` | 0 | 번들 그래프 경계가 활성 |
@@ -37,7 +38,7 @@ cwd 는 `web/`, Gradle 셋만 저장소 루트이고 빌드 래퍼를 거쳤다
 | `npm run test:e2e:journey` | 0 | `35 passed` · flaky 0 · 건너뜀 0 · spec 12/12(등록부와 같다) |
 | `./gradlew --no-daemon cpdCheckObserved --rerun` | 0 | `cpdCheckObserved` task 줄 **10** — 아래 래칫의 입력을 이 실행이 다시 썼다 |
 | `python3 tools/duplication-ratchet.py` | 0 | 그 스크립트가 내는 **web 축 줄이 `0 / 허용 0`** — 이 slice 의 입력이 닿는 축이다(그 줄의 문면은 옮기지 않는다: 누출 스캔 어휘와 겹쳐 그 게이트가 붉어진다) |
-| `./gradlew --no-daemon leakPatternGate` | 0 | `BUILD SUCCESSFUL` |
+| `./gradlew --no-daemon leakPatternGate` | 0 | 선언 입력이 그대로면 `UP-TO-DATE` 로 지나므로 **`--rerun` 을 붙여 한 번 더** 돌려 task 가 실제로 실행된 것을 보고 판정했다 |
 
 ## 결정이 선 자리
 
@@ -53,9 +54,14 @@ cwd 는 `web/`, Gradle 셋만 저장소 루트이고 빌드 래퍼를 거쳤다
 - **D-5** — 여정이 세션 조회를 붙잡아 경합을 매번 만들고, 놓은 뒤 그 route 를 걷는다(뒤쪽
   걸음이 같은 화면을 다시 읽는다).
 - **D-6** — 브라우저가 받는 「세션 없음」의 답은 401 이다(그 경로는 서버의 무인증 허용 목록 밖이라
-  인증 필터가 끊고, 컨트롤러의 404 는 운영자 자격 헤더로 인증을 지난 경우뿐이다). 조회 함수가 그
-  401 만 접어 `signedIn` 을 거짓으로 내고 설정 화면의 로그인 가드가 선다. **전략 읽기를 성공시킨
-  채로** 재서 둘째 가드가 대신 서 주는 길을 막았다.
+  인증 필터가 끊고, 컨트롤러의 404 는 운영자 자격 헤더로 인증을 지난 경우뿐이다). 그 401 을
+  **오류로 둔 채 훅이 유도한다** — data 가 없고 오류가 401 이면 「세션 없음」, 그 밖의 오류면
+  「읽지 못했다」다. 성공 `null` 로 **바꾸지 않는** 이유는 그러면 그 답이 캐시에 data 로 남아,
+  캐시를 비우지 않는 로그인 자리를 지난 사람의 다음 화면이 묵은 답을 먼저 말하기 때문이다(위
+  RED 표의 마지막 줄이 그 실측이다). data 없는 오류는 다시 걸리는 순간 `pending` 으로 돌아간다.
+  그래서 401 에서는 조회 함수가 기억에 닿기 전에 던져 **메모리를 건드리지 않는다**(앞 판 effect 도
+  data 없는 오류에서 같았다). 화면 쪽 단언은 **전략 읽기를 성공시킨 채로** 재서, 둘째 가드가 대신
+  서 주는 길을 막았다.
 - **D-7** — 조회가 속한 **캐시 항목의 동일성**으로 버려진 조회를 가린다. 뒤처리가 캐시를 비운 뒤에
   닿은 응답은 기억하지 않으므로 그 사이의 새 로그인이 쥔 값을 지우지 못한다. 「있는가」가 아니라
   동일성인 이유는, 관찰자가 남아 다음 조회가 **새 항목**을 세우는 판을 「있다」가 그냥 지나가기
