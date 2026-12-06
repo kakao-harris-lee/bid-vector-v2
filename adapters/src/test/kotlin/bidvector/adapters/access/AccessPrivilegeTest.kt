@@ -81,17 +81,112 @@ class AccessPrivilegeTest : PersistenceTestSupport() {
      * V20 의 기존 경계, 이쪽은 **V29 뒤에도 그대로인가**를 묻는다).
      */
     @Test
-    fun `가입이 열려도 해시 교체와 파기는 그대로 막혀 있다 — V29 가 열지 않은 것`() {
-        refused("UPDATE account SET passphrase_hash = 'overwritten'")
+    fun `가입이 열려도 계정 파기는 그대로 막혀 있다 — V29 도 V33 도 열지 않은 것`() {
         refused("DELETE FROM account")
         refused("TRUNCATE TABLE account")
     }
 
+    /**
+     * **V33 이 이 경계를 바꿨다.** 앞 판은 「해시 열은 덮어쓸 수 없다」가 열 권한으로 섰다 —
+     * self-service 비밀 문구 변경(D-17E-8)이 그 열을 열면서 그 단언은 **사실이 아니게** 됐다.
+     * 등재를 고쳐 초록으로 만들지 않고, 그 test 가 지키던 성질이 **V33 뒤에 어떤 꼴로 서는지**를
+     * 아래 셋으로 다시 잠근다.
+     *
+     * 여기 남는 것은 **열리지 않은 열들**이다. `login_name` 이 특히 중요하다 — 그 열이 열리면
+     * 앱 역할이 계정의 **이름을 바꿔치울** 수 있고, 그것은 해시를 바꾸는 것과 같은 탈취다.
+     * `updated_at` 은 V20 의 경계 그대로이고 V33 의 트리거가 대신 찍는다.
+     */
     @Test
-    fun `앱 역할은 비밀 문구 해시와 로그인 식별자를 덮어쓸 수 없다 — 열 단위 UPDATE`() {
-        refused("UPDATE account SET passphrase_hash = 'overwritten'")
+    fun `앱 역할은 로그인 식별자도 갱신 시각도 덮어쓸 수 없다 — 열 단위 UPDATE`() {
         refused("UPDATE account SET login_name = 'renamed'")
         refused("UPDATE account SET updated_at = now()")
+    }
+
+    /**
+     * **열린 것을 열렸다고 적는다**(음성 → 양성 뒤집힘은 조용히 지우지 않는다). V33 의
+     * `GRANT UPDATE (passphrase_hash, closed_at)` 이 이 두 열을 열었고, 열 권한 층에서는
+     * 조건 없는 UPDATE 도 통과한다 — 그 사실을 숨기면 다음 사람이 「막혀 있다」로 읽는다.
+     *
+     * 막는 것은 이제 **권한이 아니라 행 조건**이다(아래 test).
+     */
+    @Test
+    fun `V33 이 연 두 열은 앱 역할이 쓸 수 있다 — 권한 층의 사실`() {
+        allowed("UPDATE account SET passphrase_hash = 'rotated-by-self-service'")
+        allowed("UPDATE account SET closed_at = now()")
+    }
+
+    /**
+     * **자격 교체를 막는 것은 행 조건이다**(계약 D-17E-8 · 우회 ⑤). production 문장은 「지금 저장된
+     * 해시가 **검증 때 읽은 그 해시**일 때만」 쓰므로, 세션을 훔쳐 그 문장을 쏘아도 현재 비밀 문구를
+     * 모르면 **0 행**이다. 그 성질을 앱 역할로 직접 쏘아 잰다.
+     *
+     * 조건을 **뺀** 문장이 통과한다는 것은 위 test 가 이미 적었다 — 그래서 이 경계의 값은
+     * 「production 이 그 조건을 단다」에 있고, 그 사실은 `AccessSql` 의 상수 하나가 진다(사본 0).
+     */
+    @Test
+    fun `자격 교체는 검증 때 읽은 해시와 같을 때만 선다 — 행 조건`() {
+        val id = probeAccountId()
+
+        appConnection().use { connection ->
+            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
+                var index = 1
+                statement.setString(index++, "replacement-hash")
+                statement.setLong(index++, id)
+                statement.setString(index++, "a-hash-this-account-does-not-have")
+                statement.setTimestamp(index, Timestamp.from(Instant.now()))
+                statement.executeQuery().use { rows -> rows.next() shouldBe false }
+            }
+            connection.rollback()
+        }
+
+        appConnection().use { connection ->
+            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
+                var index = 1
+                statement.setString(index++, "replacement-hash")
+                statement.setLong(index++, id)
+                statement.setString(index++, "not-a-real-hash-value")
+                statement.setTimestamp(index, Timestamp.from(Instant.now()))
+                statement.executeQuery().use { rows -> rows.next() shouldBe true }
+            }
+            connection.rollback()
+        }
+    }
+
+    /**
+     * **남의 계정은 건드리지 않는다** — production 문장이 식별자로 한 행을 집으므로, 그 조건을
+     * 지나도 바뀌는 것은 그 계정 하나다. 계정 둘을 두고 **다른 계정의 해시가 그대로인지** 센다.
+     */
+    @Test
+    fun `자격 교체는 그 계정 하나만 바꾼다`() {
+        val mine = probeAccountId()
+        dataSource().connection.use { connection ->
+            connection.createStatement().use {
+                it.execute(
+                    "INSERT INTO account (login_name, passphrase_hash, created_at, updated_at, failed_attempts) " +
+                        "VALUES ('privilege-probe-other', 'other-hash-value', now(), now(), 0)",
+                )
+            }
+        }
+
+        appConnection().use { connection ->
+            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
+                var index = 1
+                statement.setString(index++, "replacement-hash")
+                statement.setLong(index++, mine)
+                statement.setString(index++, "not-a-real-hash-value")
+                statement.setTimestamp(index, Timestamp.from(Instant.now()))
+                statement.executeQuery().use { rows -> rows.next() shouldBe true }
+            }
+            connection.prepareStatement(
+                "SELECT passphrase_hash FROM account WHERE login_name = 'privilege-probe-other'",
+            ).use { statement ->
+                statement.executeQuery().use { rows ->
+                    rows.next()
+                    rows.getString(1) shouldBe "other-hash-value"
+                }
+            }
+            connection.rollback()
+        }
     }
 
     /**

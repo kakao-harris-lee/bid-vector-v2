@@ -115,7 +115,6 @@ class CleanMigrationTriggerTest : PersistenceTestSupport() {
      */
     private val expectedAppendOnlyFunctions =
         mapOf(
-            TriggerSpec("account", "account_closure_guard") to "account_closure_guard",
             TriggerSpec("raw_observation", "raw_observation_append_only") to "reject_mutation_except_masking",
             TriggerSpec("notice_audit", "notice_audit_append_only") to "reject_mutation",
             // M7/7B — append-only 셋(V21). `bid_case` 에는 트리거가 없다 —
