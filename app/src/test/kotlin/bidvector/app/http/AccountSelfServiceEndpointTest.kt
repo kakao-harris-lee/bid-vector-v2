@@ -47,7 +47,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `비밀 문구 변경은 204 와 쿠키 삭제를 내고 새 값으로만 로그인된다`() {
-         val response = changePassphrase(TEST_PASSPHRASE, NEW_PASSPHRASE)
+        val response = changePassphrase(TEST_PASSPHRASE, NEW_PASSPHRASE)
 
         response.statusCode.value() shouldBe 204
         response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
@@ -62,7 +62,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
      */
     @Test
     fun `현재 값이 틀리면 403 이고 자격도 세션도 그대로다 — 우회 ⑤`() {
-         changePassphrase("wrong-passphrase-value", NEW_PASSPHRASE).statusCode.value() shouldBe 403
+        changePassphrase("wrong-passphrase-value", NEW_PASSPHRASE).statusCode.value() shouldBe 403
 
         session.get(SESSION_PATH).statusCode.value() shouldBe 200
         signInWith(TEST_PASSPHRASE).statusCode.value() shouldBe 201
@@ -70,7 +70,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `새 값이 정책 밖이면 400 이다`() {
-         changePassphrase(TEST_PASSPHRASE, "short").statusCode.value() shouldBe 400
+        changePassphrase(TEST_PASSPHRASE, "short").statusCode.value() shouldBe 400
     }
 
     @Test
@@ -86,7 +86,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `탈퇴 요청은 204 와 쿠키 삭제를 내고 그 뒤로는 로그인도 서지 않는다`() {
-         val response = withdraw(TEST_PASSPHRASE)
+        val response = withdraw(TEST_PASSPHRASE)
 
         response.statusCode.value() shouldBe 204
         response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
@@ -96,7 +96,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `현재 값이 틀리면 탈퇴하지 않는다 — 세션만 훔친 쪽이 계정을 파기시킬 수 없다`() {
-         withdraw("wrong-passphrase-value").statusCode.value() shouldBe 403
+        withdraw("wrong-passphrase-value").statusCode.value() shouldBe 403
 
         signInWith(TEST_PASSPHRASE).statusCode.value() shouldBe 201
     }
@@ -106,9 +106,9 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
     fun `자격 헤더로는 자격 변경도 탈퇴도 닿지 않는다`() {
         val headers =
             HttpHeaders().apply {
-         contentType = MediaType.APPLICATION_JSON
-         set(OperatorCredentialAuthenticator.CREDENTIAL_HEADER, TEST_CREDENTIAL)
-         set(BrowserSessionAuthenticator.CSRF_HEADER, "any-stamp")
+                contentType = MediaType.APPLICATION_JSON
+                set(OperatorCredentialAuthenticator.CREDENTIAL_HEADER, TEST_CREDENTIAL)
+                set(BrowserSessionAuthenticator.CSRF_HEADER, "any-stamp")
             }
 
         post(PASSPHRASE_PATH, headers, """{"currentPassphrase":"a","newPassphrase":"b"}""")
@@ -132,8 +132,8 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
             url(SESSION_PATH),
             HttpMethod.POST,
             HttpEntity(
-         """{"loginName":"$TEST_LOGIN","passphrase":"$passphrase"}""",
-         HttpHeaders().apply { contentType = MediaType.APPLICATION_JSON },
+                """{"loginName":"$TEST_LOGIN","passphrase":"$passphrase"}""",
+                HttpHeaders().apply { contentType = MediaType.APPLICATION_JSON },
             ),
             String::class.java,
         )

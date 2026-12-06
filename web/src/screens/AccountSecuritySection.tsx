@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router';
 import { changePassphrase, requestWithdrawal, revokeAllSessions } from '../api/queries';
 import { Button } from '../components/Button';
 import { WriteFailureFace } from '../components/WriteFailure';
-import { endSessionLocally } from '../session/endSession';
+import { endSessionLocally, type SessionEndReason } from '../session/endSession';
 
 /**
  * 계정 보안 절(M17/17E) — 전체 세션 종료 · 비밀번호 변경 · 탈퇴 셋.
@@ -38,12 +38,17 @@ export function AccountSecuritySection() {
     } finally {
       setRunning(false);
     }
-    await endLocally();
+    await endLocally('revoked-all');
   }
 
-  /** 셋이 함께 쓰는 뒤처리 — 사본을 두면 한쪽만 고쳐지는 날이 온다. */
-  async function endLocally(): Promise<void> {
-    await endSessionLocally((to) => navigate(to));
+  /**
+   * 셋이 함께 쓰는 뒤처리 — 사본을 두면 한쪽만 고쳐지는 날이 온다.
+   *
+   * **사유를 함께 보낸다**: 셋 다 현재 세션을 끊으므로 사용자는 로그인 자리에서 「왜 쫓겨났나」를
+   * 묻게 된다. 말하지 않으면 그 자리가 결함처럼 보인다(계약 D-17E-17 의 대가를 화면이 갚는 자리).
+   */
+  async function endLocally(reason: SessionEndReason): Promise<void> {
+    await endSessionLocally((to, options) => navigate(to, options), reason);
   }
 
   return (
@@ -114,7 +119,7 @@ function SecretField({
  * 비밀번호 변경 — 성공하면 **다시 로그인해야 한다**(계약 D-17E-17). 그 사실을 누르기 전에 적는다:
  * 적지 않으면 「바꿨더니 쫓겨났다」가 결함으로 읽힌다.
  */
-function PassphraseChangeBlock({ onDone }: { onDone: () => Promise<void> }) {
+function PassphraseChangeBlock({ onDone }: { onDone: (reason: SessionEndReason) => Promise<void> }) {
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [running, setRunning] = useState(false);
@@ -131,7 +136,7 @@ function PassphraseChangeBlock({ onDone }: { onDone: () => Promise<void> }) {
     } finally {
       setRunning(false);
     }
-    await onDone();
+    await onDone('passphrase-changed');
   }
 
   return (
@@ -165,7 +170,7 @@ function PassphraseChangeBlock({ onDone }: { onDone: () => Promise<void> }) {
  * 탈퇴 — **되돌릴 수 없다.** 두 걸음으로 두고, 창(하루)과 재가입 조건을 누르기 전에 적는다
  * (계약 D-17E-10: 같은 아이디의 재가입은 파기 뒤에 열린다).
  */
-function WithdrawalBlock({ onDone }: { onDone: () => Promise<void> }) {
+function WithdrawalBlock({ onDone }: { onDone: (reason: SessionEndReason) => Promise<void> }) {
   const [asking, setAsking] = useState(false);
   const [passphrase, setPassphrase] = useState('');
   const [running, setRunning] = useState(false);
@@ -182,7 +187,7 @@ function WithdrawalBlock({ onDone }: { onDone: () => Promise<void> }) {
     } finally {
       setRunning(false);
     }
-    await onDone();
+    await onDone('withdrawn');
   }
 
   return (

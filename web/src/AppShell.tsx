@@ -280,7 +280,7 @@ function ShellFrame() {
     }
     // 정리는 **한 자리**다(M17/17E) — 설정의 전체 세션 종료가 같은 정리를 쓴다(그쪽도 현재
     // 세션을 끊는다). 순서와 `finally` 의 사유는 그 함수의 KDoc 이 든다.
-    await endSessionLocally(navigate);
+    await endSessionLocally(navigate, 'signed-out');
   }
 
   const moreActive = MORE_SLOTS.some((slot) => slot.path === pathname);

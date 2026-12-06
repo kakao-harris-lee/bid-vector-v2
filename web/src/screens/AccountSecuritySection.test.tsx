@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { createMemoryRouter, RouterProvider } from 'react-router';
+import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
 import { rememberCsrf } from '../api/client';
 import * as queries from '../api/queries';
 import { queryClient } from '../queryClient';
+import { SESSION_END_REASONS, sessionEndMessage } from '../session/endSession';
 
 import { AccountSecuritySection } from './AccountSecuritySection';
 
@@ -29,13 +30,25 @@ const LOGIN_PATH = '/login';
  * (`AppShell` 이 `QueryClientProvider` 에 주는 그 값이다), 여기서 새 instance 를 만들어 주면
  * 「비웠다」가 **다른 그릇**에서 측정돼 언제나 거짓이 된다 — 첫 판이 실제로 그렇게 실패했다.
  */
+/** 로그인 자리가 사유를 읽는 꼴 — 출하 화면과 **같은 표**를 쓴다(사본 문면을 두지 않는다). */
+function EndedNote() {
+  const { state } = useLocation();
+  const reason = (state as { readonly ended?: unknown } | null)?.ended;
+  return <p data-testid="session-ended-note">{sessionEndMessage(reason) ?? '사유 없음'}</p>;
+}
+
 function renderSection() {
   const client = queryClient;
   client.setQueryData(['probe'], 'before');
   const router = createMemoryRouter(
     [
       { path: '/settings', element: <AccountSecuritySection /> },
-      { path: LOGIN_PATH, element: <p>로그인 자리</p> },
+      // **사유를 그리는 자리**(M17/17E) — 실제 로그인 화면과 같은 어휘를 쓴다. 여기서 사유를
+      // 그리지 않으면 「로그인으로 보냈다」만 재고 「왜인지 말했다」는 재지 못한다.
+      {
+        path: LOGIN_PATH,
+        element: <EndedNote />,
+      },
     ],
     { initialEntries: ['/settings'] },
   );
@@ -223,5 +236,70 @@ describe('계정 보안 절 — 탈퇴(M17/17E)', () => {
       expect(screen.getByTestId('write-failure')).toBeTruthy();
     });
     expect(router.state.location.pathname).toBe('/settings');
+  });
+});
+
+describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 (M17/17E)', () => {
+  beforeEach(() => {
+    vi.mocked(queries.revokeAllSessions).mockResolvedValue(undefined);
+    vi.mocked(queries.changePassphrase).mockResolvedValue(undefined);
+    vi.mocked(queries.requestWithdrawal).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+    queryClient.clear();
+  });
+
+  /**
+   * **D-17E-17 의 대가를 화면이 갚는 자리.** 비밀번호를 바꾸면 세션이 전부 끊기고 재발급이 없다 —
+   * 말하지 않으면 그 자리가 결함처럼 보인다.
+   */
+  it('비밀번호를 바꾸면 새 비밀번호로 다시 로그인하라고 말한다', async () => {
+    renderSection();
+
+    fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'current-value-xx' } });
+    fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.click(screen.getByTestId('passphrase-change-submit'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session-ended-note').textContent).toBe(
+        SESSION_END_REASONS['passphrase-changed'],
+      );
+    });
+  });
+
+  it('탈퇴하면 파기 창과 재가입 조건을 말한다', async () => {
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    fireEvent.change(screen.getByTestId('withdrawal-passphrase'), { target: { value: 'current-value-xx' } });
+    fireEvent.click(screen.getByTestId('withdrawal-confirm'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session-ended-note').textContent).toBe(SESSION_END_REASONS.withdrawn);
+    });
+  });
+
+  it('전체 세션 종료도 사유를 말한다', async () => {
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('revoke-all'));
+    fireEvent.click(screen.getByTestId('revoke-all-confirm'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('session-ended-note').textContent).toBe(SESSION_END_REASONS['revoked-all']);
+    });
+  });
+
+  /**
+   * **모르는 키에 폴백이 없다** — `표[k] ?? k` 였다면 표에서 빠진 키가 화면이 틀릴 때만 맞는
+   * 단언이 된다(13D 가 그 꼴로 한 번 틀렸다).
+   */
+  it('모르는 사유는 아무것도 말하지 않는다', () => {
+    expect(sessionEndMessage('made-up-reason')).toBeNull();
+    expect(sessionEndMessage(undefined)).toBeNull();
+    expect(sessionEndMessage(42)).toBeNull();
   });
 });
