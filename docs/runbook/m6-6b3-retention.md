@@ -403,14 +403,19 @@ SELECT count(*) FROM raw_observation WHERE pii_masked_at >= '<run 시작 시각>
    쓰기를 멈춘 창에서 **그대로 재시도**하면 선다. 쓰기를 멈춘 창에서도 반복해 같은 코드로 실패하면
    그때는 멈추고 보고한다(ⓒ 가 비어 있는데 실패한다면 전제가 틀렸다는 뜻이다).
 
-## 4.5 탈퇴 파기 레인 (M17/17E) — **다른 레인이다**
+### 4.5 탈퇴 파기 레인 (M17/17E) — **다른 레인이다**
 
 보존 레인과 **같은 꼴**이지만 **다른 설정 키·다른 unit** 이다. 한 키로 묶지 않은 이유는 둘이 다른
 질문에 답하기 때문이다: 보존은 「오래된 행」을, 파기는 「탈퇴한 계정의 행」을 지운다. 묶으면 둘 중
 하나만 켜는 운영이 불가능하고, **보존이 운영에서 아직 한 번도 돌지 않았다는 실측** 위에서 그것은
 「파기도 안 돈다」를 뜻한다(계약 R-1).
 
-### 4.5.1 무엇이 사라지는가
+**그 실측이 이 절의 모양도 정했다.** 보존 레인은 repo 래퍼도 unit 도 없이 「운영자가 host 에 스크립트를
+두면 된다」로 적혀 있었고, 그래서 **한 번도 돌지 않았다**. 파기를 그 꼴로 두면 완료 조건 5 의
+「파기된다」가 운영에서 서지 않는 것이 기본 상태가 된다 — 그래서 `tools/prod-account-purge.sh` 를
+저장소에 두고 다른 운영 래퍼 일곱과 같은 가드·같은 등식 아래 세운다.
+
+#### 무엇이 사라지는가
 
 `closed_at` 이 **하루** 넘게 지난 계정의 행 전수다 — 분류는 `AccountErasureRegistry` 한 자리에 있고,
 카탈로그 술어 셋이 그 분류를 잠근다(스키마와의 분할 등식 · `account` 참조 FK 자식의 포함 · 선언한
@@ -423,58 +428,96 @@ SELECT count(*) FROM raw_observation WHERE pii_masked_at >= '<run 시작 시각>
 남는 것은 공용 수집 자료(공고·원문 관측·개찰), 시간 축이 지우는 감사·알림 장부, 그리고 소유 축이
 없는 outbox·inbox 다.
 
-### 4.5.2 실행
+#### 실행
 
-러너는 기본 꺼짐이고 `bidvector.purge.mode=once` 하나로 켜진다. 보존 러너와 **같은 프로세스에 켤 수
+```sh
+./tools/prod-account-purge.sh \
+  --env-file /etc/bidvector-v2/prod.env \
+  --state-dir /var/lib/bidvector-v2 \
+  --owner-credential-file /etc/bidvector-v2/owner.credential \
+  --owner-username <표 소유자>
+```
+
+러너는 기본 꺼짐이고 래퍼가 `bidvector.purge.mode=once` 로 켠다. 보존 러너와 **같은 프로세스에 켤 수
 없다**(`OneShotRunnerGuard` — 먼저 끝난 쪽이 JVM 을 끝내 나머지가 조용히 안 돈다). 그래서 unit 도
 타이머도 따로다.
 
-자격 취급은 §2 와 **같다** — 값은 환경변수로만, 셸 줄에도 적지 않는다. 접속 사용자는 **표 소유자**
-여야 한다: 앱 역할에는 계정 소유 표의 DELETE 권한이 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력
-셋은 트리거가 소유자만 통과시킨다. 두 겹이고 파기 레인만 둘 다 지난다.
+**소유자 자격으로 돈다.** 파기는 런타임 풀을 지나지 않는다 — 앱 역할에는 계정 소유 표의 DELETE
+권한이 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력 셋은 트리거가 표 소유자만 통과시킨다. 자격
+**값**은 `0400` 파일에서 읽어 `-e NAME` 으로 이름만 싣는다 — argv·프로세스 표·`set -x` 어디에도 값이
+없다(§2·§12 의 규약 그대로). 사용자 이름은 자격이 아니므로 인자로 둔다.
 
-```sh
-# /opt/bidvector/run-account-purge.sh — §2 의 보존 래퍼와 같은 꼴, 켜는 키만 다르다.
-set -eu
-. /etc/bidvector/retention.env   # BIDVECTOR_JDBC_URL · BIDVECTOR_DB_OWNER · BIDVECTOR_RELEASE_SHA
-BIDVECTOR_PERSISTENCE_CREDENTIAL="$(cat /etc/bidvector/owner.credential)"   # 0400, 운영자 소유
-export BIDVECTOR_PERSISTENCE_CREDENTIAL
-SPRING_MAIN_WEB_APPLICATION_TYPE=none exec java -jar /opt/bidvector/app.jar \
-  --bidvector.purge.mode=once \
-  --bidvector.persistence.jdbc-url="$BIDVECTOR_JDBC_URL" \
-  --bidvector.persistence.username="$BIDVECTOR_DB_OWNER" \
-  --bidvector.release.sha="$BIDVECTOR_RELEASE_SHA"
-```
+래퍼가 지나는 전제는 다른 운영 래퍼와 **같은 공유 술어**다: compose 판 하한 · 잠금 둘 · 반입 기록 ·
+끝나지 않은 반입 · manifest 이미지 ID · **반입 트리 == 그 release 의 커밋** · 설정 통로 · 일회 컨테이너
+이름 충돌 · host 여력 · 신호 trap. 하나라도 어긋나면 **한 행도 지우기 전에** `3` 으로 선다.
+
+**아직 비어 있는 전제 하나** — 「지우려는 DB 가 이 스택이 가리키는 그 DB 인가」. 그 술어는 17I 가
+세워 main 에 들여오고, 이 래퍼는 사본을 짓지 않고 **그 자리에서** 부른다(래퍼 안에 표시해 두었다).
+**그 전까지 이 레인을 운영에 설치하지 않는다.**
+
+#### 주기와 설치 — 운영자 걸음
 
 주기는 **하루**다 — 창과 같은 값이라야 「최대 하루」가 참이다. 세션 이름표는
 `bidvector-account-purge` 이고, 운영자가 `pg_stat_activity` 에서 보존·migration·앱 풀과 가를 때 쓴다.
 
+```ini
+# /etc/systemd/system/bidvector-account-purge.service
+[Unit]
+Description=bid-vector 탈퇴 파기(하루 한 번) — 되돌릴 수 없는 삭제
+OnFailure=bidvector-alert@%n.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/srv/bidvector-v2
+ExecStart=/srv/bidvector-v2/tools/prod-account-purge.sh \
+  --env-file /etc/bidvector-v2/prod.env \
+  --state-dir /var/lib/bidvector-v2 \
+  --owner-credential-file /etc/bidvector-v2/owner.credential \
+  --owner-username %i
+# **미룸(4)은 실패가 아니다** — 수집·승격·반입이 도는 동안 잠금을 못 잡은 run 이고 다음 타이머가
+# 다시 집는다. 그 코드를 성공으로 보지 않으면 경보가 매일 운다.
+SuccessExitStatus=4
+```
+
+```ini
+# /etc/systemd/system/bidvector-account-purge.timer
+[Unit]
+Description=bid-vector 탈퇴 파기 타이머(하루 한 번)
+
+[Timer]
+OnCalendar=*-*-* 05:10:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
 **설치는 운영자 걸음이다**(17J·17K·17M 과 같은 꼴) — 이 slice 는 unit 도 타이머도 설치하지 않았고,
-운영 DB 에서 한 번도 돌리지 않았다.
+운영 DB 에서 한 번도 돌리지 않았다. 설치 전에 위 「아직 비어 있는 전제」가 채워져야 한다.
 
-### 4.5.3 종료 코드
+#### 종료 코드
 
-| 코드 | 뜻 | 처분 |
-| --- | --- | --- |
-| `0` | 대상 전부를 지웠다(대상이 0 이어도 0 이다) | 없음 |
-| `1` | 예외로 끝났다 — 정제된 원인 코드만 로그에 남는다 | 원인을 본 뒤 다시 돌린다 |
-| `2` | 계정 하나 이상이 실패했거나 FK 순환으로 아무것도 지우지 못했다 | 마침 줄의 `failed` 와 `cause` 를 본다 |
+| 코드 | 뜻 | 경보 |
+|---|---|---|
+| `0` | 창이 지난 계정 전수를 지웠다. **대상이 0 이어도 `0`** 이다 | — |
+| `1` | 러너가 예외로 끝났다 — 정제된 원인 코드만 로그에 남는다. **계정마다 한 트랜잭션**이라 반쯤 지워진 계정은 없다 | 운다 |
+| `2` | 계정 하나 이상이 실패했거나 FK 순환으로 **한 행도** 못 지웠다. 남은 계정은 다음 run 이 집는다 — **`0` 으로 접지 않는 이유**가 그것이다 | 운다 |
+| `3` | **래퍼의 전제 실패** — 인자 · 자격 파일 · compose · 반입 기록·트리 · 이름 충돌 · host 여력. **한 행도 지우지 않았다** | 운다 |
+| `4` | **미뤘다**(잠금 경합 — 설계된 정상) | **—**(`SuccessExitStatus`) |
+| `7` | **모르는 코드** — 러너의 셋 밖(`docker run` 자신의 실패 125·126·127 · 신호로 죽어 돌아온 128+n · cgroup OOM 137). 그때까지 커밋된 계정은 완결이다 | 운다 |
 
-**`2` 를 `0` 으로 접지 않는다** — 접으면 타이머가 조용해지고 그 계정은 영영 남는다. 한 계정의 실패는
-그 계정만 롤백되고 run 은 다음 계정으로 간다(부분 파기가 커밋되지 않는다).
+이 표의 코드 집합은 가드가 **래퍼가 낼 수 있는 집합과 등식으로** 잰다 — 코드를 더하면 표를 함께
+고쳐야 초록이다.
 
-마침 줄은 `account-purge result=… cutoff=… purged=N failed=N rows=표=N,…` 이다. **계정 식별자는
-싣지 않는다** — 탈퇴한 사람의 식별자를 로그에 남기지 않는다.
-
-### 4.5.4 창이 만드는 사실
+#### 창이 만드는 사실
 
 닫기와 파기 사이의 **하루** 동안 그 계정의 행은 DB 에 있고 **그날의 덤프에 실린다**. 「유예」가
 아니라 레인 지연이다 — 복구 경로는 짓지 않았다(운영자의 DB 개입뿐). 화면 문면도 그렇게 적는다.
 
 이 수는 **개인정보처리방침·17L 보관 기간과 같은 값으로 말해야 한다**(`OPEN-17E-RETENTION-PROSE-PARITY`).
 
-창을 넘겨 아직 안 지워진 계정은 이 질의로 센다(17K 의 경보 축에 올릴 값이다 —
-`OPEN-17E-PURGE-LAG-WATCH`):
+창을 넘겨 아직 안 지워진 계정은 이 질의로 센다(`OPEN-17E-PURGE-LAG-WATCH` — **17K 등재본에 올리지
+않는다**. 받는 자리가 정해지면 그 OPEN 이 닫힌다):
 
 ```sql
 SELECT count(*) FROM account

@@ -728,6 +728,7 @@ BACKTICK_FILES=(
   tools/prod-restore-check.sh
   tools/prod-run-watch.sh
   tools/prod-alert-telegram.sh
+  tools/prod-account-purge.sh
 )
 # **실값을 주석에 베껴 적지 않는다**(승인 전 묶음 — cr L-3·L-4 · vr L-3). 이 slice 에서 손으로 적은
 # 수가 세 라운드 연속 어긋났다(507↔508 · 212↔216 · 2805↔2809). 게이트가 실값을 **찍으므로** 주석의
@@ -771,10 +772,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 11 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+if [ "${#BACKTICK_FILES[@]}" = 12 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
   _ok "백틱 스캐너의 모집단이 열한 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(11 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(12 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -2680,6 +2681,11 @@ _exit_code_equation_check 개찰수집 CollectionExitCode \
   app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-opening-collection.sh
 _exit_code_equation_check 개찰승격 CollectionExitCode \
   app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-opening-promote.sh
+
+# M17/17E — 탈퇴 파기. 러너 쪽 열거가 **제 파일에 산다**(`AccountPurgeExitCode`) — 다른 러너들이
+# `*Lines.kt` 에 두는 것과 자리가 다를 뿐, 등식이 읽는 꼴은 같다.
+_exit_code_equation_check 탈퇴파기 AccountPurgeExitCode \
+  app/src/main/kotlin/bidvector/app/retention/AccountPurgeRunner.kt tools/prod-account-purge.sh
 
 # ── 잠금 — 미룸(4) ↔ 전제 실패(3) ──────────────────────────────────────────────
 _op_reset
@@ -5425,14 +5431,16 @@ RB=docs/runbook/m7-7f-production.md
 # **그 절의 몸통을 먼저 잘라** 그 안에서 표를 읽는다 — 다음 `### ` 또는 `## ` 가 경계다.
 # 머리말은 **축어 접두**로 찾는다(정규식이 아니다 — `awk` 의 `~` 에 `\.` 를 넘기면 경고가 나고 그
 # 점이 아무 글자나 받는다). 끝 경계는 다음 `## `·`### ` 머리말이다.
-_rb_section() { # <절 머리말의 축어 접두> — 그 절의 몸통만
+_rb_section() { # <절 머리말의 축어 접두> [<runbook 파일 — 기본 $RB>] — 그 절의 몸통만
+  # **파일을 인자로 받는다**(M17/17E) — 탈퇴 파기 절은 보존 runbook 에 산다. 사본 helper 를
+  # 두지 않고 기본값만 `$RB` 로 두어 기존 호출자는 그대로다.
   awk -v pat="$1" '
     index($0, pat) == 1 { inb = 1; next }
     inb && /^#{2,3} / { inb = 0 }
-    inb' "$RB"
+    inb' "${2:-$RB}"
 }
-_rb_code_table() { # <절 머리말의 축어 접두> — 그 절의 「종료 코드」 표가 든 코드 집합
-  _rb_section "$1" | sed -n '/^#### 종료 코드/,/^#### /p' \
+_rb_code_table() { # <절 머리말의 축어 접두> [<runbook 파일>] — 그 절의 「종료 코드」 표가 든 코드 집합
+  _rb_section "$1" "${2:-$RB}" | sed -n '/^#### 종료 코드/,/^#### /p' \
     | sed -n 's/^| `\([0-9]*\)` |.*/\1/p' | LC_ALL=C sort -u | tr '\n' ' '
 }
 bk_src=tools/prod-backup.sh
@@ -5449,6 +5457,33 @@ else
   _bad "백업 — runbook §8.7 표의 코드 집합과 래퍼의 집합이 다르다: 표[${bk_tbl}] · 래퍼[${bk_code}] — 코드를 더했으면 표를 함께 고친다"
 fi
 unset bk_src bk_tbl bk_code bk_out_n bk_out_u bk_before
+
+# ── M17/17E — 탈퇴 파기 래퍼의 세 갈래 등식 ───────────────────────────────────
+# 러너 ↔ 래퍼 `case` 는 위 `_exit_code_equation_check` 가 이미 잰다. 여기서 재는 것은 **runbook 표**다.
+# 절이 보존 runbook 에 살아서 `_rb_code_table` 에 파일을 넘긴다(그 helper 는 이 라운드에 인자를 받게
+# 됐고 기본값은 `$RB` 그대로다).
+#
+# 래퍼가 낼 수 있는 집합 = 정상 종료 `0` + `_die … N` 리터럴 + `case` 가지의 `exit N` +
+# **잠금 갈래가 내는 값**. 마지막이 `_die "$_PROD_LOCK_ERR" "$_PROD_LOCK_EXIT"` 라 리터럴이 아니다 —
+# 그 변수를 **정하는 공유 술어**(`_prod_stack_locks`)의 수까지 모아야 집합이 닫힌다(백업 래퍼가
+# 같은 자리에서 배운 것이다).
+ap_rb=docs/runbook/m6-6b3-retention.md
+ap_src=tools/prod-account-purge.sh
+ap_tbl="$(_rb_code_table '### 4.5 ' "$ap_rb" || true)"
+ap_case="$(awk '/^case "\$rc" in$/ {inb = 1; next} inb && /^esac$/ {exit} inb' "$ap_src")"
+ap_code="$(printf '0\n'
+  sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' "$ap_src"
+  # **그대로 흘려보내는 값**(`exit "$rc"`)은 가지 라벨이 곧 그 집합이다 — 러너 값을 손으로 적지 않는다.
+  printf '%s\n' "$ap_case" | sed -nE 's/^  ([0-9|]+)\).*/\1/p' | tr '|' '\n'
+  printf '%s\n' "$ap_case" | command grep -oE 'exit [0-9]+' | awk '{print $2}'
+  sed -n '/^_prod_stack_locks()/,/^}/s/.*_PROD_LOCK_EXIT=\([0-9]\+\).*/\1/p' tools/prod-env.sh)"
+ap_code="$(printf '%s\n' "$ap_code" | command grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ')"
+if [ -n "$ap_tbl" ] && [ "$ap_tbl" = "$ap_code" ]; then
+  _ok "탈퇴 파기 — runbook §4.5 표의 코드 집합이 래퍼가 낼 수 있는 집합과 같다(${ap_code})"
+else
+  _bad "탈퇴 파기 — runbook §4.5 표의 코드 집합과 래퍼의 집합이 다르다: 표[${ap_tbl}] · 래퍼[${ap_code}] — 코드를 더했으면 표를 함께 고친다"
+fi
+unset ap_rb ap_src ap_tbl ap_code ap_case
 
 # **§8.1(복원 점검) 표에도 같은 등식을 세운다**(code-review r2 L-10). 이 라운드가 그 래퍼에 코드
 # **둘**(`2`·`11`)을 더하고 `9` 의 뜻을 넓혔다 — §8.7 쪽은 등식이 있어 다음에 더하는 사람이 표를
