@@ -45,6 +45,33 @@ function renderProbe(client = new QueryClient({ defaultOptions: { queries: { ret
 
 const face = (): string => screen.getByTestId('probe').textContent ?? '';
 
+interface Deferred<T> {
+  readonly promise: Promise<T>;
+  readonly settle: (value: T) => void;
+}
+
+function deferred<T>(): Deferred<T> {
+  let settle!: (value: T) => void;
+  const promise = new Promise<T>((done) => {
+    settle = done;
+  });
+  return { promise, settle };
+}
+
+/**
+ * 응답을 놓고 **그 응답을 따라간다** — 고정 지연을 두지 않는다(cr r1 LOW).
+ *
+ * 조회 함수가 그 promise 에 **먼저** 매달렸으므로 여기서 같은 promise 를 기다리면 우리 차례는
+ * 그 속행 뒤에 온다. 속행은 기억할지 건너뛸지를 동기로 끝내므로, 이 기다림이 풀린 시점에는
+ * 그 판정이 이미 났다.
+ */
+async function releaseAndFollow<T>(one: Deferred<T>, value: T): Promise<void> {
+  await act(async () => {
+    one.settle(value);
+    await one.promise;
+  });
+}
+
 describe('세션 CSRF 신호 — 「쓸 수 있다」는 기억한 뒤에만 참이다 (M17/17e-csrf-ready)', () => {
   beforeEach(() => {
     vi.resetAllMocks();
@@ -180,12 +207,8 @@ describe('세션 CSRF 신호 — 「쓸 수 있다」는 기억한 뒤에만 참
     ['관찰자가 떠난 뒤', true],
     ['관찰자가 남은 채', false],
   ])('%s 늦게 닿은 조회가 새 로그인의 값을 건드리지 않는다', async (_label, unmount) => {
-    let release!: (value: queries.SessionResponse | null) => void;
-    mocked.readSession.mockReturnValue(
-      new Promise<queries.SessionResponse | null>((done) => {
-        release = done;
-      }),
-    );
+    const stale = deferred<queries.SessionResponse | null>();
+    mocked.readSession.mockReturnValue(stale.promise);
     const client = renderProbe();
 
     // 뒤처리의 걸음 그대로 — 값을 버리고, (이동으로) 화면이 떠나고, 캐시를 비운다.
@@ -197,11 +220,45 @@ describe('세션 CSRF 신호 — 「쓸 수 있다」는 기억한 뒤에만 참
     // 그 뒤의 새 로그인이 쥔 값.
     rememberCsrf('replacement-value');
 
-    await act(async () => {
-      release(null);
-      await new Promise((settle) => setTimeout(settle, 20));
-    });
+    await releaseAndFollow(stale, null);
 
     expect(hasCsrf(), '늦게 닿은 응답이 새 로그인의 값을 지웠다').toBe(true);
+  });
+
+  /**
+   * **동일성이 실제로 가르는 판**(vr r2 M-1). 위 두 갈래는 캐시를 비운 뒤 그 키에 아무것도
+   * 서지 않은 채로 옛 응답을 받으므로, 술어를 「캐시에 **있는가**」로 약화해도 막힌다 — 그 둘만
+   * 있으면 약화 변이가 초록이다.
+   *
+   * 그 사이에 **새 화면이 마운트해** 같은 키에 새 항목을 세우고 그 조회가 끝나기까지 한 다음
+   * 옛 응답이 닿는 판이 동일성을 요구한다. 조회가 **두 번** 나갔다는 것을 함께 세어, 그 새 항목이
+   * 실제로 섰음을 비공허로 받는다(서지 않으면 이 갈래가 위 둘과 같은 판이 된다).
+   *
+   * 이 갈래는 「덮지 않았다」 꼴 단언의 **양성 대조**이기도 하다: 같은 꼴에서 속행이 실제로
+   * 기억에 닿는 판이고(약화하면 그 기억이 값을 지운다), 그래서 위 둘의 초록이 「속행이 아예 돌지
+   * 않아서」가 아니다.
+   */
+  it('새 화면이 새 조회를 세운 뒤에 닿은 옛 응답도 기억하지 않는다', async () => {
+    const stale = deferred<queries.SessionResponse | null>();
+    const fresh = deferred<queries.SessionResponse | null>();
+    mocked.readSession.mockReturnValueOnce(stale.promise).mockReturnValueOnce(fresh.promise);
+    const client = renderProbe();
+
+    rememberCsrf(null);
+    cleanup();
+    client.clear();
+    rememberCsrf('replacement-value');
+
+    // 새 화면 — 같은 그릇에 **새 항목**이 서고 조회가 한 번 더 나간다.
+    renderProbe(client);
+    await waitFor(() => expect(mocked.readSession).toHaveBeenCalledTimes(2));
+    fresh.settle({ csrf: 'replacement-value', expiresAt: '2099-01-01T00:00:00Z' });
+    await waitFor(() => expect(face()).toBe('ready|true'));
+
+    // 이제야 옛 응답이 닿는다 — 그 키에 항목이 **있으므로** 「있는가」로는 걸러지지 않는다.
+    await releaseAndFollow(stale, null);
+
+    expect(hasCsrf(), '옛 응답이 새 값을 지웠다').toBe(true);
+    expect(face()).toBe('ready|true');
   });
 });
