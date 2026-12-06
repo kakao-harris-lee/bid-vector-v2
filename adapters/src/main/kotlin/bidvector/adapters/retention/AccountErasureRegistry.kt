@@ -128,6 +128,10 @@ internal val ACCOUNT_ERASURE_RULES: List<AccountErasureRule> =
         // --- 계정별 알림함·관측 ---
         AccountErasureRule.EraseByAccount("notification_inbox", ACCOUNT_OWNER_COLUMN),
         AccountErasureRule.EraseByAccount("ml_shadow_prediction", ACCOUNT_OWNER_COLUMN),
+        // M17/17D 가 더한 표 — **이 분류를 게이트가 요구했다**: 17D 를 병합한 순간 술어 ①②가
+        // 붉었다(카탈로그에 `account_id` 가 있는데 분류가 없다). 얼린 평가는 공고 같은 공공
+        // 사실이 아니라 **그 계정이 만든 것**이라 탈퇴와 함께 사라진다.
+        AccountErasureRule.EraseByAccount("evaluation_snapshot", ACCOUNT_OWNER_COLUMN),
         // --- 공용 수집·공고 자료 — 남는다 ---
         AccountErasureRule.Retain("raw_observation", RetainReason.PUBLIC_COLLECTION),
         AccountErasureRule.Retain("notice", RetainReason.PUBLIC_COLLECTION),
