@@ -224,7 +224,9 @@ rollback: reports/evidence/m17/17d/rollback.md
 ## 리뷰 경로
 
 `milestone-17.md` 「리뷰 경로」 — **되돌리기 어려운 경로(마이그레이션)**라 `verifier` 와 함께
-**Codex 대체 sonnet 독립 통합 리뷰**를 붙이고 PR 코멘트에 「Codex 대체」로 적는다.
+**Codex 대체 sonnet 독립 통합 리뷰**를 붙이고 PR 코멘트에 「Codex 대체」로 적는다 — 착수 때의
+계획이다. 운영자가 2026-12-04 에 Codex 를 다시 쓰게 해 **이 slice 는 Codex 를 탔다**(네 라운드 ·
+사실은 `milestone-17.md` 「M17 종결」).
 `openapi/**` 를 바꾸므로 계약 게이트 절차를 따른다. 게이트·계약형이라 **구현 전 설계 검토**를
 거친다(이 문서의 「위협 모델 경계」 절과 `_workspace/m17-17d/01_design-proposal.md` §4 가 그
 입력이다).
