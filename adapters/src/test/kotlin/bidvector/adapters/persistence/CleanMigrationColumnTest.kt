@@ -321,6 +321,8 @@ class CleanMigrationColumnTest : PersistenceTestSupport() {
             ColumnSpec("account", "updated_at", "timestamp with time zone", false, true),
             ColumnSpec("account", "failed_attempts", "integer", false, true),
             ColumnSpec("account", "locked_until", "timestamp with time zone", true),
+            // M17/17E — 닫힌 시각. NULL 이면 살아 있는 계정이고, 값이면 파기 창이 그 시각에서 센다.
+            ColumnSpec("account", "closed_at", "timestamp with time zone", true),
             ColumnSpec("browser_session", "session_digest", "text", false),
             ColumnSpec("browser_session", "account_id", "bigint", false),
             ColumnSpec("browser_session", "csrf_digest", "text", false),

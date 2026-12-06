@@ -29,10 +29,22 @@ class AccountColumnPrivilegeTest : PersistenceTestSupport() {
         grantedColumns("account", "INSERT") shouldContainExactlyInAnyOrder listOf("login_name", "passphrase_hash")
     }
 
-    /** V20 의 경계가 **V29 뒤에도 그대로**인가 — 가입이 열렸다고 해서 해시 교체가 열리지 않는다. */
+    /**
+     * **M17/17E 가 둘을 더했다** — self-service 비밀 문구 변경과 탈퇴(닫기)다. 열린 열은 넷이고
+     * 그 밖은 여전히 0 이다.
+     *
+     * `passphrase_hash` 가 이 slice 가 여는 가장 큰 권한이다. **그 권한만으로는 계정을 가져갈 수
+     * 없다**: 그 쓰기는 「지금 저장된 해시가 검증 때 읽은 그 해시일 때만」이라는 행 조건 아래
+     * 돌아서, 세션을 탈취해도 **현재 비밀 문구를 모르면** 바꾸지 못한다. 조건 없는 교체
+     * (`AccountProvisioningPort.replaceHash`)는 여전히 소유자 연결 전용이다.
+     *
+     * **`updated_at` 은 여기 없다** — V20 의 경계 그대로다. 자격 변경 시각은 V33 의 트리거가
+     * 비소유자 UPDATE 에 찍으므로 권한이 필요 없고, 주면 요청 경로가 그 열을 임의로 쓸 수 있다.
+     */
     @Test
-    fun `앱 역할이 계정 표에서 갱신할 수 있는 열은 실패 계수와 잠금 둘뿐이다`() {
-        grantedColumns("account", "UPDATE") shouldContainExactlyInAnyOrder listOf("failed_attempts", "locked_until")
+    fun `앱 역할이 계정 표에서 갱신할 수 있는 열은 넷뿐이다 — 자격 변경과 닫기까지`() {
+        grantedColumns("account", "UPDATE") shouldContainExactlyInAnyOrder
+            listOf("failed_attempts", "locked_until", "passphrase_hash", "closed_at")
     }
 
     /**
