@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { hasCsrf, rememberCsrf } from '../api/client';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { EDIT_SESSION_STATE_DISPLAY, STRATEGY_FIELD_DISPLAY } from '../display/editSessionDisplay';
@@ -714,5 +715,62 @@ describe('설정 — 다른 칸의 「고치기」가 닫히는 조건', () => {
     await waitFor(() => expect(screen.queryByTestId('edit-session-dismiss')).toBeNull());
     expect(screen.getAllByTestId('edit-session')).toHaveLength(1);
     expect(fixButton('MAX_ACTIVE_BIDS').disabled).toBe(true);
+  });
+});
+
+/**
+ * **계정 보안 절은 CSRF 값을 쥔 뒤에만 열린다**(M17/17e-csrf-ready).
+ *
+ * 값은 메모리에만 있어 새로고침하면 사라지고 `GET /api/session` 이 그것을 다시 준다. 그 응답이
+ * 닿기 전에도 절이 열려 있던 앞 판에서는 쓰기가 헤더 없이 나가 서버가 401 로 답했다(PR #244 의
+ * `web` job 에서 탈퇴 여정이 그것을 실측했다). 여기서 재는 것은 **배선**이다 — 화면이 그 신호를
+ * 절에 실제로 건네는가, 그리고 열린 **그 순간** 값이 있는가.
+ *
+ * `../api/client` 는 대역으로 바꾸지 않는다 — 기억한 값이 그 모듈의 전역이고, 바꾸면 등식의
+ * 한쪽이 다른 그릇에서 측정된다.
+ */
+describe('설정 — 계정 보안 절은 값을 쥔 뒤에만 열린다', () => {
+  beforeEach(() => {
+    rememberCsrf(null);
+  });
+
+  afterEach(() => {
+    rememberCsrf(null);
+  });
+
+  const unlocked = (): string[] =>
+    [...screen.getByTestId('settings-account-security').querySelectorAll('button, input')]
+      .filter((one) => !one.matches(':disabled'))
+      .map((one) => one.getAttribute('data-testid') ?? one.outerHTML);
+
+  it('세션 조회가 끝나기 전에는 잠겨 있고, 열리는 순간 값을 쥐고 있다', async () => {
+    let release!: (value: queries.SessionResponse) => void;
+    mocked.readSession.mockReturnValue(
+      new Promise<queries.SessionResponse>((done) => {
+        release = done;
+      }),
+    );
+    renderScreen();
+
+    const section = await screen.findByTestId('settings-account-security');
+    expect(section.querySelectorAll('button, input').length).toBeGreaterThan(0);
+    expect(unlocked()).toStrictEqual([]);
+    expect(hasCsrf()).toBe(false);
+
+    release({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
+
+    await waitFor(() => expect(screen.getByTestId('withdrawal-start').matches(':disabled')).toBe(false));
+    // **그 렌더의 순간**이다 — 이 등식이 깨지는 틈에 눌린 쓰기가 헤더 없이 나간다.
+    expect(hasCsrf()).toBe(true);
+  });
+
+  /** 실패로 끝나도 **조용하지 않다** — 사유가 서고 절은 잠긴 채다(D-4). */
+  it('세션 조회가 실패로 끝나면 사유가 서고 절은 잠긴 채다', async () => {
+    mocked.readSession.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    expect(await screen.findByTestId('account-security-unavailable')).toBeTruthy();
+    expect(unlocked()).toStrictEqual([]);
+    expect(hasCsrf()).toBe(false);
   });
 });
