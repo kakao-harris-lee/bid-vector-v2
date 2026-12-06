@@ -21,8 +21,9 @@ import {
  *
  * 재는 것 셋 — 어느 하나도 jsdom 에서는 설 수 없다(실 쿠키·실 서버·실 이동이 필요하다).
  *   ① 탈퇴하면 로그인 자리로 가고 **왜인지 말한다**(계약 D-17E-17 의 대가를 화면이 갚는다)
- *   ② **그 세션으로 보호 화면에 들어가지 못한다** — 남은 쿠키에 서버가 401 로 답하고 화면이
- *      「세션 없음」 얼굴을 낸다(제품은 자동으로 떠밀지 않는다 — 그 계약을 여기서 잰다)
+ *   ② **그 세션으로 보호 화면에 들어가지 못한다** — 탈퇴 **전에 붙잡아 둔** 쿠키를 다시 실어도
+ *      서버가 401 로 답하고 화면이 「세션 없음」 얼굴을 낸다(제품은 자동으로 떠밀지 않는다 — 그
+ *      계약도 여기서 잰다). 붙잡지 않으면 탈퇴 응답의 쿠키 삭제 때문에 「쿠키 없음」을 재게 된다
  *   ③ **같은 자격으로 다시 로그인되지 않는다** — 닫힌 계정은 없는 것으로 읽힌다
  */
 const PASSPHRASE = 'journey-withdrawal-passphrase';
@@ -41,6 +42,12 @@ test('탈퇴하면 그 세션도 그 자격도 더 이상 서지 않는다', asy
   await page.goto('/settings');
   await expect(page.getByTestId('screen-settings')).toBeVisible();
 
+  // **탈퇴 전에 세션 쿠키를 붙잡아 둔다**(verifier r2 N-4). 탈퇴 응답이 쿠키를 지우므로(`Max-Age=0`)
+  // 브라우저는 그 뒤로 옛 쿠키를 보내지 않는다 — 그대로 두면 아래 ②가 재는 것은 「쿠키 없음」의
+  // 401 이지 **폐기된 쿠키의 거부**가 아니다. 붙잡아 두었다가 다시 실어야 그 뜻이 선다.
+  const sessionCookies = await page.context().cookies();
+  expect(sessionCookies.length).toBeGreaterThan(0);
+
   // 두 걸음이다 — 되돌릴 수 없는 조작이라 한 번 누름으로 끝나지 않는다.
   await page.getByTestId('withdrawal-start').click();
   await page.getByTestId('withdrawal-passphrase').fill(PASSPHRASE);
@@ -56,10 +63,13 @@ test('탈퇴하면 그 세션도 그 자격도 더 이상 서지 않는다', asy
   expect(new URL(page.url()).pathname).toBe('/login');
   await expect(page.getByTestId('session-ended-note')).toContainText('탈퇴');
 
-  // ② 남은 쿠키가 서지 않는다. **제품은 보호 경로에서 자동으로 떠밀지 않는다** — 서버가 401 로
-  //    답하고 화면이 「세션 없음」 얼굴과 로그인으로 가는 길을 낸다(`SignedOutFace` — 화면 test 들이
-  //    같은 얼굴을 잰다). 그래서 쿠키가 서지 않는다는 사실은 **401 응답으로 직접** 재고, 그 길을
-  //    따라가 로그인 자리에 서는 것까지 잰다(앞 판은 있지도 않은 리다이렉트를 기다렸다).
+  // ② **붙잡아 둔 그 쿠키를 다시 실어도** 서지 않는다. 서버가 401 로 답하고 화면이 「세션 없음」
+  //    얼굴과 로그인으로 가는 길을 낸다(`SignedOutFace` — 화면 test 들이 같은 얼굴을 잰다. 제품은
+  //    보호 경로에서 자동으로 떠밀지 않는다). 쿠키가 서지 않는다는 사실은 **401 응답으로 직접**
+  //    재고, 그 길을 따라가 로그인 자리에 서는 것까지 잰다.
+  await page.context().addCookies(sessionCookies);
+  expect((await page.context().cookies()).length).toBe(sessionCookies.length);
+
   const refusedRead = page.waitForResponse((one) => one.url().includes('/api/') && one.status() === 401);
   await page.goto('/settings');
   await expect(page.getByTestId('signed-out')).toBeVisible();

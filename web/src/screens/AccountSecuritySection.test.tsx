@@ -130,6 +130,27 @@ describe('계정 보안 절 — 전체 세션 종료(M17/17E)', () => {
     expect(rememberCsrf).not.toHaveBeenCalled();
     expect(client.getQueryData(['probe'])).toBe('before');
   });
+
+  /**
+   * **그만두기가 재시도를 지운다**(cr r2 LOW — 탈퇴 블록에서 고친 꼴이 여기만 남아 있었다).
+   * 앞 판은 `asking` 만 내려, 실패 얼굴이 카드에 남고 그 버튼이 확인 단계를 거치지 않은 채
+   * 전체 세션 종료를 실행했다. 호출 수가 **첫 실패 하나뿐**임을 센다.
+   */
+  it('실패 뒤 그만두면 재시도 버튼이 남지 않는다', async () => {
+    vi.mocked(queries.revokeAllSessions).mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderSection();
+
+    pressRevokeAll();
+    await waitFor(() => {
+      expect(screen.getByTestId('write-failure')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId('revoke-all-cancel'));
+
+    expect(screen.queryByTestId('write-failure')).toBeNull();
+    expect(screen.queryByTestId('revoke-all-confirm')).toBeNull();
+    expect(queries.revokeAllSessions).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('계정 보안 절 — 비밀번호 변경(M17/17E)', () => {

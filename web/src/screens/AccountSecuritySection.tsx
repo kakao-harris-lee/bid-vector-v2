@@ -51,6 +51,17 @@ export function AccountSecuritySection() {
     await endSessionLocally((to, options) => navigate(to, options), reason);
   }
 
+  /**
+   * 그만두기는 **확인 단계를 통째로 버린다**(cr r2 LOW — 탈퇴 블록과 **같은 꼴**이다). 앞 판은
+   * `asking` 만 내려, 실패 얼굴이 카드에 남고 그 「다시 시도」가 확인 단계를 거치지 않은 채 전체
+   * 세션 종료를 실행했다. 되돌릴 수 없는 조작은 아니지만, 두 걸음을 둔 이유(「다른 기기를
+   * 정리하려다 자기가 쫓겨나는」)가 반만 선다.
+   */
+  function stopAsking(): void {
+    setAsking(false);
+    setFailure(null);
+  }
+
   return (
     <section data-testid="settings-account-security" className="flex flex-col gap-2">
       <h3 className="text-base font-semibold">계정 보안</h3>
@@ -60,18 +71,19 @@ export function AccountSecuritySection() {
           이 계정의 모든 세션이 끊깁니다 — <strong>지금 쓰는 기기도 포함</strong>입니다. 끝나면 로그인 화면으로
           돌아갑니다.
         </p>
-        {failure === null ? null : (
-          <div className="mt-3">
-            <WriteFailureFace what="모든 기기에서 로그아웃하지" error={failure} onRetry={() => void run()} />
-          </div>
-        )}
         {asking ? (
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <p className="text-xs">지금 쓰는 기기까지 끊고 로그인 화면으로 돌아갑니다. 계속하시겠습니까?</p>
+            {/* 실패 얼굴도 **확인 단계 안**이다 — 밖에 두면 취소한 뒤에도 재시도가 남는다. */}
+            {failure === null ? null : (
+              <div className="w-full">
+                <WriteFailureFace what="모든 기기에서 로그아웃하지" error={failure} onRetry={() => void run()} />
+              </div>
+            )}
             <Button tone="danger" onClick={() => void run()} disabled={running} testId="revoke-all-confirm">
               모두 로그아웃
             </Button>
-            <Button tone="secondary" onClick={() => setAsking(false)} disabled={running} testId="revoke-all-cancel">
+            <Button tone="secondary" onClick={stopAsking} disabled={running} testId="revoke-all-cancel">
               그만두기
             </Button>
           </div>
