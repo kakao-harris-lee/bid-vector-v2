@@ -362,3 +362,18 @@ class InMemorySelfWrite(
             }
         }
 }
+
+/**
+ * 접근 정책 한 벌 — **test 가 둘이 됐을 때 공유 자리로 옮겼다**(중복 래칫). 값은 거동을 재는 데
+ * 쓰이는 창·상한이고, 두 test 가 같은 창을 전제하므로 사본을 두면 한쪽만 고쳐지는 날 두 파일의
+ * 단언이 서로 다른 세계를 잰다.
+ */
+val TEST_ACCESS_POLICY: BrowserAccessPolicyData =
+    BrowserAccessPolicyData(
+        idleWindow = Duration.ofMinutes(30),
+        absoluteWindow = Duration.ofHours(12),
+        maxFailedAttempts = 5,
+        lockWindow = Duration.ofMinutes(15),
+        hashCost = 12,
+        lockWait = Duration.ofMillis(500),
+    )

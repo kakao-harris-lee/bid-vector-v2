@@ -47,11 +47,9 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `비밀 문구 변경은 204 와 쿠키 삭제를 내고 새 값으로만 로그인된다`() {
-        val response = changePassphrase(TEST_PASSPHRASE, NEW_PASSPHRASE)
+        expectSessionEnded(changePassphrase(TEST_PASSPHRASE, NEW_PASSPHRASE))
 
-        response.statusCode.value() shouldBe 204
-        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
-        session.get(SESSION_PATH).statusCode.value() shouldBe 401
+        // 옛 값으로는 서지 않고 **새 값으로만** 선다 — 교체가 실제로 자격을 옮겼다.
         signInWith(TEST_PASSPHRASE).statusCode.value() shouldBe 401
         signInWith(NEW_PASSPHRASE).statusCode.value() shouldBe 201
     }
@@ -86,11 +84,9 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
 
     @Test
     fun `탈퇴 요청은 204 와 쿠키 삭제를 내고 그 뒤로는 로그인도 서지 않는다`() {
-        val response = withdraw(TEST_PASSPHRASE)
+        expectSessionEnded(withdraw(TEST_PASSPHRASE))
 
-        response.statusCode.value() shouldBe 204
-        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
-        session.get(SESSION_PATH).statusCode.value() shouldBe 401
+        // 닫힌 계정은 **없는 것으로** 읽히므로 같은 자격으로도 서지 않는다.
         signInWith(TEST_PASSPHRASE).statusCode.value() shouldBe 401
     }
 
@@ -115,6 +111,16 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
             .statusCode
             .value() shouldBe 401
         post(WITHDRAWAL_PATH, headers, """{"passphrase":"a"}""").statusCode.value() shouldBe 401
+    }
+
+    /**
+     * 세션이 끝난 응답의 **한 모양** — 204 · 쿠키 삭제 · 그 쿠키가 다시 통하지 않는다. 셋이
+     * 같이 서야 「끝났다」이고, 조작마다 사본을 두면 한쪽만 고쳐지는 날 그 셋이 갈린다.
+     */
+    private fun expectSessionEnded(response: ResponseEntity<String>) {
+        response.statusCode.value() shouldBe 204
+        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
+        session.get(SESSION_PATH).statusCode.value() shouldBe 401
     }
 
     private fun changePassphrase(

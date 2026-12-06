@@ -13,16 +13,6 @@ private const val WRONG = "wrong-passphrase-value"
 private const val REPLACEMENT = "replacement-passphrase-value"
 private val START: Instant = Instant.parse("2026-12-06T00:00:00Z")
 
-private val POLICY =
-    BrowserAccessPolicyData(
-        idleWindow = Duration.ofMinutes(30),
-        absoluteWindow = Duration.ofHours(12),
-        maxFailedAttempts = 5,
-        lockWindow = Duration.ofMinutes(15),
-        hashCost = 12,
-        lockWait = Duration.ofMillis(500),
-    )
-
 /**
  * 자기 관리 use case 의 **거동** 측정(M17/17E) — HTTP 없이 값과 fake 포트뿐이다(mock framework 0).
  *
@@ -41,7 +31,7 @@ class AccountSelfServiceTest {
     private val writes = InMemorySelfWrite(accounts, sessions)
 
     private fun service(): AccountSelfService =
-        AccountSelfService(accounts, writes, sessions, hasher, clock, POLICY, shippedSignUpPolicy())
+        AccountSelfService(accounts, writes, sessions, hasher, clock, TEST_ACCESS_POLICY, shippedSignUpPolicy())
 
     private fun change(
         current: String = RIGHT,
@@ -86,11 +76,11 @@ class AccountSelfServiceTest {
      */
     @Test
     fun `상한까지 틀리면 잠기고 그 뒤에는 올바른 값도 거부된다`() {
-        repeat(POLICY.maxFailedAttempts) { change(current = WRONG) }
+        repeat(TEST_ACCESS_POLICY.maxFailedAttempts) { change(current = WRONG) }
 
         change() shouldBe PassphraseChangeOutcome.Refused
 
-        clock.advance(POLICY.lockWindow.plusSeconds(1))
+        clock.advance(TEST_ACCESS_POLICY.lockWindow.plusSeconds(1))
         change() shouldBe PassphraseChangeOutcome.Changed
     }
 
@@ -162,8 +152,8 @@ class AccountSelfServiceTest {
                 account = ACCOUNT,
                 csrfDigest = key.deriveStamp().digest(),
                 startedAt = START,
-                idleExpiresAt = START.plus(POLICY.idleWindow),
-                absoluteExpiresAt = START.plus(POLICY.absoluteWindow),
+                idleExpiresAt = START.plus(TEST_ACCESS_POLICY.idleWindow),
+                absoluteExpiresAt = START.plus(TEST_ACCESS_POLICY.absoluteWindow),
             ),
         )
         return key.digest()

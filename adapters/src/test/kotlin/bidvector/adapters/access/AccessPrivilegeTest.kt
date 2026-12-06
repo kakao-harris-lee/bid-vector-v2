@@ -127,29 +127,8 @@ class AccessPrivilegeTest : PersistenceTestSupport() {
     fun `자격 교체는 검증 때 읽은 해시와 같을 때만 선다 — 행 조건`() {
         val id = probeAccountId()
 
-        appConnection().use { connection ->
-            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
-                var index = 1
-                statement.setString(index++, "replacement-hash")
-                statement.setLong(index++, id)
-                statement.setString(index++, "a-hash-this-account-does-not-have")
-                statement.setTimestamp(index, Timestamp.from(Instant.now()))
-                statement.executeQuery().use { rows -> rows.next() shouldBe false }
-            }
-            connection.rollback()
-        }
-
-        appConnection().use { connection ->
-            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
-                var index = 1
-                statement.setString(index++, "replacement-hash")
-                statement.setLong(index++, id)
-                statement.setString(index++, "not-a-real-hash-value")
-                statement.setTimestamp(index, Timestamp.from(Instant.now()))
-                statement.executeQuery().use { rows -> rows.next() shouldBe true }
-            }
-            connection.rollback()
-        }
+        replacedWith(id, "a-hash-this-account-does-not-have") shouldBe false
+        replacedWith(id, "not-a-real-hash-value") shouldBe true
     }
 
     /**
@@ -168,15 +147,10 @@ class AccessPrivilegeTest : PersistenceTestSupport() {
             }
         }
 
-        appConnection().use { connection ->
-            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
-                var index = 1
-                statement.setString(index++, "replacement-hash")
-                statement.setLong(index++, mine)
-                statement.setString(index++, "not-a-real-hash-value")
-                statement.setTimestamp(index, Timestamp.from(Instant.now()))
-                statement.executeQuery().use { rows -> rows.next() shouldBe true }
-            }
+        replacedWith(mine, "not-a-real-hash-value") shouldBe true
+
+        // 바뀐 것은 그 계정 하나다 — **롤백 밖에서** 남의 행을 읽는다(위 helper 가 되돌린 뒤다).
+        dataSource().connection.use { connection ->
             val otherHash = "SELECT passphrase_hash FROM account WHERE login_name = 'privilege-probe-other'"
             connection.prepareStatement(otherHash).use { statement ->
                 statement.executeQuery().use { rows ->
@@ -184,9 +158,30 @@ class AccessPrivilegeTest : PersistenceTestSupport() {
                     rows.getString(1) shouldBe "other-hash-value"
                 }
             }
-            connection.rollback()
         }
     }
+
+    /**
+     * production 의 자격 교체 문장을 **앱 역할로** 한 번 쏜다 — 행이 바뀌었으면 `true`.
+     * 언제나 롤백하므로 뒤 단언이 앞 호출의 쓰기를 보지 않는다(사본을 두면 그 규율이 갈린다).
+     */
+    private fun replacedWith(
+        account: Long,
+        verified: String,
+    ): Boolean =
+        appConnection().use { connection ->
+            val applied =
+                connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
+                    var index = 1
+                    statement.setString(index++, "replacement-hash")
+                    statement.setLong(index++, account)
+                    statement.setString(index++, verified)
+                    statement.setTimestamp(index, Timestamp.from(Instant.now()))
+                    statement.executeQuery().use { rows -> rows.next() }
+                }
+            connection.rollback()
+            applied
+        }
 
     /**
      * verifier r1 F6 — **적재 시각 열**. 열 GRANT 를 `created_at` 쪽으로 넓혀도 이 class 가
