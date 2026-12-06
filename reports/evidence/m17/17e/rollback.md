@@ -13,8 +13,8 @@
   0** 이다(존재를 **먼저** 묻는다: `rev-parse` 는 없는 경로에도 값을 내는 꼴이 있어 수를 틀리게
   한다).
 
-**복원 원천을 착수 base(`01bc01c30`)에서 이 SHA 로 바꿨으므로 셋째 단언을 쟀다**: 복원 대상 55 개
-가운데 **21 개는 두 원천에서 blob 이 다르고**, 1 개(`tools/prod-requirement-disposal.sh`)는 착수
+**복원 원천을 착수 base(`01bc01c30`)에서 이 SHA 로 바꿨으므로 셋째 단언을 쟀다**: 복원 대상 56 개
+가운데 **22 개는 두 원천에서 blob 이 다르고**, 1 개(`tools/prod-requirement-disposal.sh`)는 착수
 base 에 **아예 없다**(17I 가 만들었다). 그래서 아래 목록·수·실측은 **전부 새 원천 기준**으로 산출했다.
 
 **목록은 수정 라운드 1 에서 재산출했다** — `git diff --name-status <원천>..HEAD` 의 기계 출력이고
@@ -22,7 +22,7 @@ base 에 **아예 없다**(17I 가 만들었다). 그래서 아래 목록·수·
 
 **머지 뒤에 되돌리는 길은 PR revert** 이고 이 문서가 아니다.
 
-## 복원 — 고친 파일 55
+## 복원 — 고친 파일 56
 
 ```bash
 git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktree -- \
@@ -52,6 +52,7 @@ git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktre
   app/src/test/kotlin/bidvector/app/http/AccessTestSupport.kt \
   app/src/test/kotlin/bidvector/app/http/AccountCarrierStructureTest.kt \
   app/src/test/kotlin/bidvector/app/http/BrowserSessionAuthenticationTest.kt \
+  app/src/test/kotlin/bidvector/app/http/HttpTestApplication.kt \
   app/src/test/kotlin/bidvector/app/http/OpenApiRequestBodyContractTest.kt \
   app/src/test/kotlin/bidvector/app/http/ProductionHttpSurfaceTest.kt \
   app/src/test/kotlin/bidvector/app/http/SessionTestClient.kt \
@@ -183,8 +184,8 @@ COMMIT;
 되돌림이 되돌리는 것이 바로 그 둘(열 단위 GRANT · 입찰 이력 트리거의 함수)이라, 그 축을 빼고
 비교하면 ⑤ 가 그 자리에서 공허해진다.
 
-**V33 은 수정 라운드 2 에 바뀌지 않았다** — `git diff 2070323b1..<실측 HEAD> -- <그 파일>` 이 빈
-출력이다. 그래서 위 실측은 **그대로 유효하다**(다시 돌리지 않았다는 사실을 그대로 적는다).
+**V33 은 수정 라운드 2·3 에 바뀌지 않았다** — `git diff 2070323b1..<실측 HEAD> -- <그 파일>` 이
+빈 출력이다. 그래서 위 실측은 **그대로 유효하다**(다시 돌리지 않았다는 사실을 그대로 적는다).
 
 ## 되돌림 자체의 실측 (버릴 clone)
 
@@ -193,7 +194,7 @@ COMMIT;
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 스테이징의 D/M 수 | **D 29 · M 55** — 두 목록과 같다 |
+| ② 스테이징의 D/M 수 | **D 29 · M 56** — 두 목록과 같다 |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 남은 미추적 **0** |
 | ④⑤⑥ compile · test · 게이트 | **트리 동일성으로 갈음**(아래) |
 
@@ -202,9 +203,9 @@ COMMIT;
 다르지 않으므로 그 트리에서 compile·test·게이트를 다시 돌리는 것은 원천 커밋에서 돌리는 것과 같은
 일이다.
 
-**실측 HEAD**: `a4cdd7e9a41bd6dca8386fedaed8101b2a1dec74`(이 slice 의 **마지막 산출물 커밋**).
+**실측 HEAD**: `5186a9eac0b582957677691d1a9bde6cdec95df8`(이 slice 의 **마지막 산출물 커밋**).
 
-**목록은 그 HEAD 에서 기계 산출이고 문서와 양방향 등식이다** — 복원 55 · 삭제 29 가 각각
+**목록은 그 HEAD 에서 기계 산출이고 문서와 양방향 등식이다** — 복원 56 · 삭제 29 가 각각
 `git diff --name-status <원천>..<실측 HEAD>` 의 `M`·`A` 전수와 **차집합 양쪽이 공집합**이다.
 `M`·`A` 밖의 상태는 0 이고, `git rev-list --merges` 도 빈 출력이다.
 
