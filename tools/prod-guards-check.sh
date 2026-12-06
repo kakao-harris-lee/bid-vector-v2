@@ -4583,6 +4583,16 @@ _expect_rc 3 "탈퇴파기 — env 의 DB 이름과 JDBC 가 **함께** 바뀌�
 _expect_text '돌고 있는 app 이 붙은 DB' "탈퇴파기 — 그 사유가 **실측 대조**의 것이다"
 _expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
 
+# ⓒ2 **해석값 대조는 따로 선다**(변이로 드러난 자리). 위 ⓑⓒ 는 **실측 대조**가 지므로 그 하나만
+# 남겨도 초록이다 — 둘을 가르는 세계는 「해석된 설정은 다른 DB 를 가리키는데 돌고 있는 app 은
+# 아직 옳은 DB 에 있다」이고, 그때 거절하는 것은 해석값 대조뿐이다. 다음 기동이 app 을 다른 DB 로
+# 옮길 설정 위에서 되돌릴 수 없는 삭제를 돌리지 않는다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_CONFIG_FILE="$T/cfg-otherdb.json" SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 해석된 설정이 다른 DB 를 가리키면 지우지 않는다(돌고 있는 app 이 옳아도)"
+_expect_text 'app 이 붙는 DB 가 지울 대상과 다르다' "탈퇴파기 — 그 사유가 **해석값 대조**의 것이다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
+
 # ⓓ~ⓕ **판정 불가는 「같다」가 아니다** — 셋을 각각 잰다.
 SHIM_COMPOSE_PS_ID="" _run "$AP_SCRIPT" "${AP_ARGS[@]}"
 _expect_rc 3 "탈퇴파기 — 실행 중인 app 컨테이너가 없으면 지우지 않는다"

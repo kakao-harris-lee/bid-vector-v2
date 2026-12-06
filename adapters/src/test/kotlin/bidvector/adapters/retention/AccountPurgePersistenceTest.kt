@@ -113,7 +113,11 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         before.getValue("api_request_audit") shouldBe 1L
 
         close(mine, longClosed())
-        purge().run().shouldBeCompleted().report.purged.map { it.value } shouldContainExactly listOf(mine.value)
+        purge()
+            .run()
+            .shouldBeCompleted()
+            .report.purged
+            .map { it.value } shouldContainExactly listOf(mine.value)
 
         countsOf(mine).filterValues { it > 0 } shouldBe emptyMap()
         retainedCounts() shouldBe before
@@ -154,9 +158,16 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
     fun `같은 run 을 다시 돌려도 지울 것이 없다`() {
         val mine = seedEverything("purge-idempotent")
         close(mine, longClosed())
-        purge().run().shouldBeCompleted().report.purged.size shouldBe 1
+        purge()
+            .run()
+            .shouldBeCompleted()
+            .report.purged.size shouldBe 1
 
-        val second = purge().run().shouldBeCompleted().report
+        val second =
+            purge()
+                .run()
+                .shouldBeCompleted()
+                .report
 
         second.purged shouldBe emptyList()
         second.failed shouldBe emptyList()
@@ -178,7 +189,10 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         targets.forEach { countsOf(it).values.sum() shouldBe ERASED_TABLES.size }
 
         // 같은 fixture 에서 상한만 올리면 그 run 은 지운다 — 거절이 「대상 수」 때문임을 가른다.
-        purge(maxPerRun = targets.size).run().shouldBeCompleted().report.purged.size shouldBe targets.size
+        purge(maxPerRun = targets.size)
+            .run()
+            .shouldBeCompleted()
+            .report.purged.size shouldBe targets.size
     }
 
     /**
@@ -192,7 +206,10 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         close(mine, longClosed())
         accountRowsNamed("purge-rename") shouldBe 1L
 
-        purge().run().shouldBeCompleted().report.purged.size shouldBe 1
+        purge()
+            .run()
+            .shouldBeCompleted()
+            .report.purged.size shouldBe 1
 
         accountRowsNamed("purge-rename") shouldBe 0L
         val reborn = seedAccount("purge-rename")

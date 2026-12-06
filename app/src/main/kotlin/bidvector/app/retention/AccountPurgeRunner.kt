@@ -35,8 +35,14 @@ enum class AccountPurgeExitCode(
      * 「사람이 보기 전에는 다음 run 도 같은 자리에 선다」다. 둘을 한 수로 접으면 대량 닫힘이
      * 평범한 실패와 같은 얼굴로 지나간다.
      */
-    REFUSED_TOO_MANY(5),
+    REFUSED_TOO_MANY(REFUSED_TOO_MANY_EXIT_CODE),
 }
+
+/**
+ * 제동의 종료 코드 — 상수로 두는 것은 `RelayExitCode` 와 같은 관례다(그 열거도 러너 밖 값을
+ * 이름 있는 상수로 둔다). 가드의 세 갈래 등식이 이 이름을 따라와 값을 읽는다.
+ */
+private const val REFUSED_TOO_MANY_EXIT_CODE = 5
 
 /**
  * 일회성 탈퇴 파기 러너(M17/17E, D-17E-13) — `bidvector.purge.mode=once` 일 때만 빈으로

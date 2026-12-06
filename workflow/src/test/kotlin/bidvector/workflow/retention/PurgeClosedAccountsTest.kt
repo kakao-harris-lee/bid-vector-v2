@@ -91,7 +91,9 @@ class PurgeClosedAccountsTest {
 
         val outcome = purge(store, maxPerRun = targets).run()
 
-        outcome.shouldBeInstanceOf<AccountPurgeOutcome.Completed>().report.purged.size shouldBe targets
+        outcome
+            .shouldBeInstanceOf<AccountPurgeOutcome.Completed>()
+            .report.purged.size shouldBe targets
         store.erasedIds.size shouldBe targets
     }
 

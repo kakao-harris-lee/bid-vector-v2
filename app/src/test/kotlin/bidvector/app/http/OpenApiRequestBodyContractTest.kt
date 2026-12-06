@@ -154,6 +154,7 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
     @Test
     fun `현재 자격 칸은 로그인과 같고 새 값 칸은 가입과 같다`() {
         val schemas = (spec["components"] as Map<String, Any?>)["schemas"] as Map<String, Any?>
+
         fun property(
             schema: String,
             name: String,
