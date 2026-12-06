@@ -9,16 +9,20 @@
 - **첫 산출물 커밋이 그 SHA 의 조상이 아니다** — V33 을 담은 첫 커밋 `079119882` 로
   `git merge-base --is-ancestor` 가 exit 1(조상 아님). 그러므로 이 복원이 머지 순간 아무것도
   지우지 않는다.
-- **신설 25 개가 그 SHA 에 하나도 없다** — `git cat-file -e` 전수(존재를 **먼저** 묻는다:
-  `rev-parse` 는 없는 경로에도 값을 내는 꼴이 있어 수를 틀리게 한다).
+- **신설 전수가 그 SHA 에 하나도 없다** — `git cat-file -e` 로 29 개를 모두 물었고 **있는 것이
+  0** 이다(존재를 **먼저** 묻는다: `rev-parse` 는 없는 경로에도 값을 내는 꼴이 있어 수를 틀리게
+  한다).
 
-**복원 원천을 착수 base(`01bc01c30`)에서 이 SHA 로 바꿨으므로 셋째 단언을 쟀다**: 복원 대상 48 개
-가운데 **19 개는 두 원천에서 blob 이 다르고**, 1 개(`tools/prod-requirement-disposal.sh`)는 착수
+**복원 원천을 착수 base(`01bc01c30`)에서 이 SHA 로 바꿨으므로 셋째 단언을 쟀다**: 복원 대상 53 개
+가운데 **20 개는 두 원천에서 blob 이 다르고**, 1 개(`tools/prod-requirement-disposal.sh`)는 착수
 base 에 **아예 없다**(17I 가 만들었다). 그래서 아래 목록·수·실측은 **전부 새 원천 기준**으로 산출했다.
+
+**목록은 수정 라운드 1 에서 재산출했다** — `git diff --name-status <원천>..HEAD` 의 기계 출력이고
+손으로 고치지 않았다(라운드가 파일을 더하면 이 목록이 함께 움직인다).
 
 **머지 뒤에 되돌리는 길은 PR revert** 이고 이 문서가 아니다.
 
-## 복원 — 고친 파일 48
+## 복원 — 고친 파일 53
 
 ```bash
 git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktree -- \
@@ -26,9 +30,13 @@ git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktre
   adapters/src/main/kotlin/bidvector/adapters/access/BrowserAccessTransaction.kt \
   adapters/src/main/kotlin/bidvector/adapters/access/JdbcAccountStore.kt \
   adapters/src/main/kotlin/bidvector/adapters/access/JdbcSignInCompletion.kt \
+  adapters/src/main/kotlin/bidvector/adapters/access/SignInConnections.kt \
   adapters/src/main/kotlin/bidvector/adapters/notificationinbox/JdbcNotificationAudience.kt \
+  adapters/src/test/kotlin/bidvector/adapters/access/AccessConcurrencyTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/access/AccessPrivilegeTest.kt \
+  adapters/src/test/kotlin/bidvector/adapters/access/AccessStorePersistenceTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/access/AccountColumnPrivilegeTest.kt \
+  adapters/src/test/kotlin/bidvector/adapters/notificationinbox/NotificationInboxPersistenceTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/CleanMigrationColumnTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/CleanMigrationTriggerTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/MigrationLockTimeoutTest.kt \
@@ -65,6 +73,7 @@ git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktre
   web/src/api/approvedOperations.ts \
   web/src/api/generated/operator-api.ts \
   web/src/api/queries.ts \
+  web/src/paths.ts \
   web/src/screens/SettingsScreen.tsx \
   workflow/src/main/kotlin/bidvector/workflow/access/AccessPorts.kt \
   workflow/src/main/kotlin/bidvector/workflow/access/BrowserAccessWorkflow.kt \
@@ -72,7 +81,7 @@ git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktre
   workflow/src/test/kotlin/bidvector/workflow/access/BrowserAccessWorkflowTest.kt
 ```
 
-## 삭제 — 신설 25
+## 삭제 — 신설 29
 
 `git restore` 는 원천에 없는 파일을 지우지 않는다. 아래 목록은 `git diff --name-status` 산출이라
 **아직 추적되지 않은 파일을 보지 못한다** — 이 문서 자신(`rollback.md`)이 생성 시점에 그랬다. 그래서
@@ -83,9 +92,11 @@ git restore --source=691b926ef8f043ea1e0334e9422869e64d4faf0e --staged --worktre
 git rm -f --quiet -- \
   adapters/src/main/kotlin/bidvector/adapters/access/AccessStatements.kt \
   adapters/src/main/kotlin/bidvector/adapters/access/JdbcAccountSelfWrite.kt \
+  adapters/src/main/kotlin/bidvector/adapters/persistence/LockWait.kt \
   adapters/src/main/kotlin/bidvector/adapters/retention/AccountErasureRegistry.kt \
   adapters/src/main/kotlin/bidvector/adapters/retention/JdbcAccountErasureStore.kt \
   adapters/src/main/resources/db/migration/V33__account_closure.sql \
+  adapters/src/test/kotlin/bidvector/adapters/access/AccessConcurrencyHarness.kt \
   adapters/src/test/kotlin/bidvector/adapters/access/AccountClosurePrivilegeTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/AccountAndProfileColumnSpecs.kt \
   adapters/src/test/kotlin/bidvector/adapters/retention/AccountErasureRegistryTest.kt \
@@ -97,6 +108,7 @@ git rm -f --quiet -- \
   app/src/test/kotlin/bidvector/app/http/AccountSelfServiceEndpointTest.kt \
   app/src/test/kotlin/bidvector/app/wiring/AccountPurgeWiringTest.kt \
   reports/evidence/m17/17e/commands.md \
+  reports/evidence/m17/17e/rollback.md \
   reports/evidence/m17/17e/scope.md \
   tools/prod-account-purge.sh \
   web/e2e/journey/withdrawal.spec.ts \
@@ -105,10 +117,11 @@ git rm -f --quiet -- \
   web/src/session/endSession.ts \
   workflow/src/main/kotlin/bidvector/workflow/access/AccountSelfService.kt \
   workflow/src/main/kotlin/bidvector/workflow/retention/PurgeClosedAccounts.kt \
-  workflow/src/test/kotlin/bidvector/workflow/access/AccountSelfServiceTest.kt
+  workflow/src/test/kotlin/bidvector/workflow/access/AccountSelfServiceTest.kt \
+  workflow/src/test/kotlin/bidvector/workflow/retention/PurgeClosedAccountsTest.kt
 ```
 
-## V33 되돌림 — SQL (실측 **아직 안 했다**)
+## V33 되돌림 — SQL (실측했다)
 
 `git restore` 는 **이미 적용된 마이그레이션을 되돌리지 않는다**. V33 이 돌아간 DB 는 아래로 되돌린다.
 순서가 정해져 있다 — 트리거를 먼저 내리고 함수를 지운다(함수를 먼저 지우면 트리거가 막는다).
@@ -149,5 +162,27 @@ COMMIT;
 선다. 파기 레인이 이미 지운 행은 **어느 쪽으로도 돌아오지 않는다**(백업 복원뿐이다). 그래서 이
 되돌림은 「파기 레인이 한 번도 돌지 않았다」가 참일 때만 뜻이 있다.
 
-**아직 실측하지 않았다** — 전건이 끝난 뒤 로컬 실 PostgreSQL 에서 ①~⑥(명령 exit · D/M 수 · diff 빈
-것 · compile · test · 게이트)을 버릴 clone 에서 돌리고, 그 결과와 `실측 HEAD` 를 여기 적는다.
+### 그 SQL 의 실측 (버릴 PostgreSQL 컨테이너 둘)
+
+**문서에서 뽑아 돌렸다** — 위 블록을 손으로 베끼지 않고 이 파일에서 그대로 추출했다(베끼면 문서와
+실측이 갈린다). 시나리오마다 컨테이너가 따로인 것은 `CREATE ROLE` 이 클러스터 전역이라 같은
+클러스터에서 두 번 적용하면 둘째가 「이미 있다」로 죽기 때문이다.
+
+| 잰 것 | 결과 |
+| --- | --- |
+| ① V32 까지만 적용한 **기준** 상태 | 스키마 덤프 + 열 권한 + 트리거→함수 사상 |
+| ② V33 까지 적용 | 기준 대비 바뀐 줄 **76** |
+| ③ 되돌림 SQL | `exit 0` · 마지막 출력 `COMMIT` |
+| ④ Flyway 장부 | 버전 33 의 행 **1 → 0** |
+| ⑤ **되돌린 상태 == 기준 상태** | `diff` **빈 출력** |
+| ⑥ 음성 대조 | 되돌리지 않은 상태는 기준과 **다르다** — ⑤ 가 공허하지 않다 |
+
+권한과 트리거를 따로 센 이유는 `pg_dump --no-acl` 이 그 둘을 덤프 **밖**에 두기 때문이다 — 이
+되돌림이 되돌리는 것이 바로 그 둘(열 단위 GRANT · 입찰 이력 트리거의 함수)이라, 그 축을 빼고
+비교하면 ⑤ 가 그 자리에서 공허해진다.
+
+**실측 HEAD**: `2070323b1dd1ea96953bd2b8d46badee76b8253a`(이 slice 의 마지막 산출물 커밋).
+
+**이 뒤에 오는 커밋은 evidence 뿐이고, 그 파일은 전부 위 「삭제」 목록의 디렉터리 아래에 있다** —
+원천에 없는 신설이므로 되돌림 대상이 움직이지 않는다(전칭식: `reports/evidence/m17/17e/` 전체가
+신설이다. 열거와 원천 부재 확인은 verifier 가 한다).
