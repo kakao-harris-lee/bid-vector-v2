@@ -435,6 +435,7 @@ class SuggestionProductionE2ETest {
             dataSource(),
             context.getBean(OperatorProfilePort::class.java),
             session.accountId,
-            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" },
+            // 17D 의 판 번호 봉투에서 공고만 꺼낸다(형제 E2E 와 같은 사유 — 판정은 판 번호를 쓰지 않는다).
+            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" }.notice,
         )
 }

@@ -7,12 +7,16 @@ import {
   deferCase,
   draftBid,
   listBidCases,
+  readBidDraft,
+  readBidRecord,
+  readLatestBidPrice,
+  readNotice,
   readTimeline,
   recordBid,
   requestBidPrice,
   resumeCase,
-  searchNotices,
   skipCase,
+  suggestActiveBids,
   type BidCase,
   type BidPriceRequestResponse,
 } from '../api/queries';
@@ -43,10 +47,13 @@ import { WorksheetGrounds, WorksheetQualification } from './WorksheetGrounds';
 import {
   ActiveBidsDeclaration,
   BidAmountFields,
-  EMPTY_BID_FORM,
+  restoredBidForm,
   KonepsHandoff,
+  SavedBidView,
+  savedRowStateOf,
   parseCount,
   parseDrawNumbers,
+  isExactWon,
   parseWon,
   type BidAmountForm,
   type VatTreatment,
@@ -198,6 +205,24 @@ const PRICE_ABSENCE = {
  * 자격 축만 이 갈래를 쓰고 투찰가 카드는 「확인할 수 없어」를 재사용해, 결과는 같은데
  * 주장이 갈렸다).
  */
+const PRICE_RESTORE_FAILED: PriceAbsenceCopy = {
+  qualification: '지난 평가를 불러오지 못해 자격 판정을 보일 수 없습니다.',
+  price: '지난 평가를 불러오지 못해 투찰가 3안과 그 근거를 볼 수 없습니다.',
+  floorMargin: '지난 평가를 불러오지 못해 하한 대비 여유를 잴 수 없습니다.',
+};
+
+/**
+ * 되살림 조회가 **아직 도는 동안**의 같은 셋(codex r4 M3). 답이 오기 전에 부재의 사유를 세우면
+ * 화면이 **묻지 않은 것에 답한다** — 「이 상태에서는 확인하지 않으므로 볼 수 없습니다」는 조회가
+ * 404 로 끝났을 때의 사실이고, 도는 중에는 **아직 모른다**. 초안 축이 같은 규율을 이미 진다
+ * (「답하기 전에 없다고 말하지 않는다」).
+ */
+const PRICE_RESTORE_READING: PriceAbsenceCopy = {
+  qualification: '지난 평가를 불러오는 중입니다 — 자격 판정이 없다고는 아직 말할 수 없습니다.',
+  price: '지난 평가를 불러오는 중입니다 — 투찰가 3안이 없다고는 아직 말할 수 없습니다.',
+  floorMargin: '지난 평가를 불러오는 중입니다 — 하한 대비 여유는 그 뒤에 잽니다.',
+};
+
 const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
   qualification: settled('자격 판정을 잴 수 없습니다'),
   price: settled('투찰가 3안과 그 근거를 볼 수 없습니다'),
@@ -222,7 +247,28 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  * 과 나란히 선다 — 한 카드에서 두 입력을 연달아 틀리면 두 문장이 다른 말투로 돌아온다. D-2 가
  * 요구한 것은 「사용자 말」이지 어조 교체가 아니고, 저장소의 부드러운 청유형 선례도 합쇼체다.
  */
-const DRAFT_AMOUNT_NOT_READABLE = '저장된 초안을 불러올 수 없어 금액을 다시 입력해 주십시오.';
+/**
+ * **사실이 바뀌었다**(M17/17D ②) — 앞 판은 초안을 되읽는 표면이 아예 없어 「불러올 수 없다」가
+ * 사실이었다. 이제 되읽으므로 이 글자는 **읽어 봤고 없었다**를 말한다: 담지 않고 제출한 건,
+ * 또는 다른 경로로 들어온 건이 그 자리다. 운영자가 할 일(직접 적는다)은 그대로다.
+ */
+const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다 — 금액을 직접 입력해 주십시오.';
+/**
+ * **적힌 금액이 이 화면의 정수 한계 밖인 자리**(codex r3 R2 · vr r3-F3). 계약은 금액 범위를
+ * `int64` 로 두고 더 좁은 벽을 세우지 않는다 — 좁히면 적법하게 적힌 금액을 **고칠 수 없게** 되고,
+ * 그래도 응답은 그 수를 그대로 싣는다. 벽은 **클라이언트의 것**이다: 브라우저의 수는 2^53−1 밖의
+ * 정수에 닿지 못한다.
+ *
+ * 그래서 이 화면에서 그 금액은 **그리지도 고치지도 못한다**. 수를 깎아 보내면 운영자가 보지도
+ * 적지도 않은 금액이 장부에 들어간다 — 금액을 바꾸지 않는 걸음만 남긴다(정확한 표시·수정은
+ * 문자열 금액 칸이 필요하고 그 자리는 `OPEN-17D-EXACT-AMOUNT-DISPLAY` 다).
+ */
+const SAVED_AMOUNT_INEXACT =
+  '담아 둔 금액을 이 화면에서 정확히 표시할 수 없습니다 — 그 금액은 이 화면에서 고칠 수 없습니다.';
+
+/** 적은 글자가 이 화면의 정수 한계를 넘는 자리 — 보낸 수가 적은 수와 **다른 수**가 된다. */
+const ENTERED_AMOUNT_INEXACT =
+  '적은 금액이 이 화면에서 정확히 다룰 수 있는 크기를 넘습니다 — 그대로 보내면 다른 수가 적힙니다.';
 
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
@@ -246,9 +292,30 @@ interface BidConfirmation {
  * 화면 C — 공고 워크시트(§6.2 C). ②③④를 한 화면에 둔다: 머리 → 자격·근거 → 나라장터 이동 →
  * 투찰 기록 → 타임라인.
  *
- * **공고 단건 조회 operation 이 계약에 없다**(요구표 ⓑ, 담당 7C①) — 그래서 검색으로 한 건을
- * 고른다(`q=<공고번호>` 뒤 번호·차수 일치). 알려진 제한으로 등재하고 7C① 후속으로 보고한다.
+ * **공고를 키로 읽는다**(M17/17D ③ — `readNotice`). 앞 판은 공고 단건 operation 이 계약에 없어
+ * 검색을 `size=100` 으로 부르고 그 결과에서 번호·차수가 맞는 행을 **찾아냈다**. 그것은 우연히
+ * 같은 페이지에 있기를 바라는 것이었고 공고가 많은 날에는 찾지 못했다.
+ *
+ * **재접속 뒤 세 가지가 되살아난다**(M17/17D, 리뷰 §8.3 과제 4). 얼린 평가(`readLatestBidPrice`) ·
+ * 담아 둔 초안·적어 둔 기록(`readBidDraft`·`readBidRecord`) · 진행 중 건수의 서버 제안값
+ * (`suggestActiveBids`). 되살린 값은 **그대로 보내지지 않는다** — 폼의 초기값이고, 보낼 값은
+ * 여전히 화면에 보이는 입력이다(운영자가 고칠 수 있어야 한다).
  */
+/**
+ * 복원 읽기의 **실패 축** — 공고 행과 입찰함 건의 유무와 **무관하게** 선다(codex r3 신설 ①).
+ * 스냅샷은 그때의 기록이고, 그것을 못 읽은 사실은 「담아 둔 것이 없다」와 다른 답이다.
+ */
+function RestoreReadFailure({ onRetry }: { readonly onRetry: () => void }) {
+  return (
+    <p data-testid="restore-failed" className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink">
+      지난 평가를 불러오지 못했습니다.
+      <Button tone="secondary" testId="restore-retry" onClick={onRetry}>
+        다시 불러오기
+      </Button>
+    </p>
+  );
+}
+
 export function WorksheetScreen() {
   const params = useParams<{ noticeNumber: string; noticeRound: string }>();
   const noticeNumber = params.noticeNumber ?? '';
@@ -276,10 +343,21 @@ export function WorksheetScreen() {
   useEffect(() => {
     exitUndoable.current = toast?.undo !== undefined;
   }, [toast]);
-  const [form, setForm] = useState<BidAmountForm>(EMPTY_BID_FORM);
-  // 진행 중 투찰 건수의 **선언** — 기본값이 없다(CR H-1). 빈 칸이면 요청 경로가 막힌다.
-  const [activeBids, setActiveBids] = useState('');
-  const [price, setPrice] = useState<BidPriceRequestResponse | null>(null);
+  /**
+   * 폼의 **편집본**이다 — `null` 은 「아직 손대지 않았다」이고, 그때 화면이 쓰는 값은 되살림이
+   * 낸다(M17/17D ②). 서버 값을 effect 로 **밀어 넣지 않는** 이유: 그러면 늦게 도착한 읽기가
+   * 이미 적은 수를 덮을 수 있고(순서 의존), 렌더 연쇄도 생긴다. 합성은 순함수라 그 둘이 없다.
+   */
+  /**
+   * **손댄 칸만** 든다(codex r1 H8). 폼 전체를 편집본으로 들면, 조회가 끝나기 전에 한 칸을 적는
+   * 순간 **빈 나머지까지** 얼어붙어 뒤늦게 도착한 초안이 그 칸을 채우지 못한다.
+   */
+  const [formEdit, setFormEdit] = useState<Partial<BidAmountForm>>({});
+  /**
+   * 진행 중 투찰 건수의 **선언** — 지어낸 기본값은 없다(CR H-1). 빈 칸이면 요청 경로가 막힌다.
+   * 서버 제안값(M17/17D ④)은 **손대지 않은 동안만** 보인다 — 비우면 `''` 가 되어 가드가 선다.
+   */
+  const [activeBidsEdit, setActiveBidsEdit] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [activeBidsBlocked, setActiveBidsBlocked] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BidConfirmation | null>(null);
@@ -292,15 +370,20 @@ export function WorksheetScreen() {
   // 「지금」으로 날을 센다. 벽시계를 읽는 자리는 `timeDisplay` 하나다.
   const [now] = useState(readClock);
 
+  const noticeKey = { noticeNumber, noticeRound };
   const notices = useQuery({
     queryKey: ['notice', noticeNumber, noticeRound],
-    queryFn: () => searchNotices({ q: noticeNumber, size: 100 }),
+    queryFn: () => readNotice(noticeKey),
   });
   const cases = useQuery({ queryKey: bidCasesQueryKey(BID_KIND), queryFn: () => listBidCases(BID_KIND) });
+  /** 얼린 평가 — 없으면 `null` 이고 그때 화면은 「근거 확인」 버튼만 보인다. */
+  const restored = useQuery({
+    queryKey: ['bid-price-latest', noticeNumber, noticeRound],
+    queryFn: () => readLatestBidPrice(noticeKey),
+  });
+  const suggestion = useQuery({ queryKey: ['active-bids-suggestion'], queryFn: suggestActiveBids });
 
-  const notice = notices.data?.rows.find(
-    (row) => row.noticeNumber === noticeNumber && row.noticeRound === noticeRound,
-  );
+  const notice = notices.data ?? undefined;
   const bidCase = (cases.data ?? []).find(
     (row) => row.noticeNumber === noticeNumber && row.noticeRound === noticeRound,
   );
@@ -312,18 +395,71 @@ export function WorksheetScreen() {
     queryKey: ['timeline', caseId],
     queryFn: caseId === undefined ? skipToken : () => readTimeline(caseId),
   });
+  const draft = useQuery({
+    queryKey: ['bid-draft', caseId],
+    queryFn: caseId === undefined ? skipToken : () => readBidDraft(caseId),
+  });
+  const record = useQuery({
+    queryKey: ['bid-record', caseId],
+    queryFn: caseId === undefined ? skipToken : () => readBidRecord(caseId),
+  });
 
+  /**
+   * **읽기 상태를 네 값으로 든다**(codex r2 R5·R6) — 「없다」와 「못 읽었다」와 「읽는 중」을
+   * 가르는 자리가 여기 하나다. 아래 모든 부재 문장은 `absent` 에서만 선다.
+   */
+  const draftState = savedRowStateOf({
+    data: draft.data,
+    isFetching: draft.isFetching,
+    isError: draft.isError,
+    refetch: () => void draft.refetch(),
+  });
+  const recordState = savedRowStateOf({
+    data: record.data,
+    isFetching: record.isFetching,
+    isError: record.isError,
+    refetch: () => void record.refetch(),
+  });
+  /**
+   * **복원 축도 같은 네 값이다**(codex r3 신설 ①). 이 축이 `absent` 가 아니면 **할 말이 있다** —
+   * 아래 두 가드가 공고·건의 유무로 그 말을 가리면, 못 읽은 스냅샷이 「담아 둔 것이 없다」와
+   * 같은 침묵이 되고 되돌릴 자리도 사라진다.
+   */
+  const restoredState = savedRowStateOf({
+    data: restored.data,
+    isFetching: restored.isFetching,
+    isError: restored.isError,
+    refetch: () => void restored.refetch(),
+  });
+
+  /**
+   * 쓰기 뒤 **다시 읽을 것 전부**를 무효화한다(cr r1 M-1 · codex r1 H9). 초안·기록 조회는 이
+   * slice 가 더한 읽기이고, 그 답이 쓰기의 **결과**다 — 무효화하지 않으면 쓰기 전의 답(`null`)이
+   * 캐시에 남아 「담아 둔 초안이 없습니다」가 방금 담은 초안을 부정한다. 창 포커스 재조회도
+   * 꺼져 있어(`queryClient.ts`) 그 답은 스스로 낡지 않는다.
+   *
+   * 키는 **접두**로 준다 — `caseId` 를 붙이면 이 화면이 보는 건 하나만 덮고, 같은 캐시에 남은
+   * 다른 건의 답은 그대로 낡는다.
+   */
   async function refreshCase(): Promise<void> {
-    await queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) });
-    await queryClient.invalidateQueries({ queryKey: ['timeline'] });
+    // **차례로 기다리지 않는다**(codex r3 R6). `invalidateQueries` 는 진행 중 재조회를 기다리므로,
+    // 앞 축의 읽기가 멈추면 뒤 축의 무효화가 **영원히** 출발하지 못하고 쓰기 전의 `null` 이
+    // 캐시에 남는다 — 「담아 둔 초안이 없습니다」가 방금 담은 초안을 부정하는 그 창이다.
+    // 넷을 함께 출발시키면 각 축의 무효화는 다른 축의 응답과 무관하게 **그 즉시** 적용된다.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['bid-draft'] }),
+      queryClient.invalidateQueries({ queryKey: ['bid-record'] }),
+      queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) }),
+      queryClient.invalidateQueries({ queryKey: ['timeline'] }),
+    ]);
   }
 
   /**
    * 입력이 바뀌면 **열어 둔 확인은 닫는다** — 확인한 금액과 보낼 금액이 갈리지 않게 한다.
    * 어느 칸이 바뀌어도 닫는다: 과세 구분도 보낼 진술의 일부다.
    */
-  function changeForm(next: BidAmountForm): void {
-    setForm(next);
+  function changeForm(patch: Partial<BidAmountForm>): void {
+    setFormEdit((edited) => ({ ...edited, ...patch }));
     setConfirming(null);
   }
 
@@ -367,13 +503,32 @@ export function WorksheetScreen() {
     };
   }
 
+  /** 손대지 않은 동안 보이는 수 — 제안값이 아직 없으면 빈 칸이다(지어낸 0 을 넣지 않는다). */
+  const activeBids = activeBidsEdit ?? (suggestion.data === undefined ? '' : String(suggestion.data));
+  /**
+   * 보이는 폼 — **되살린 값 위에 손댄 칸을 덮는다**. 손대지 않은 칸은 그대로 서버 값을 따라가고,
+   * 손댄 칸은 늦게 도착한 답이 덮지 않는다(양방향 — 둘 다 회귀 test 가 잰다).
+   */
+  const form: BidAmountForm = { ...restoredBidForm(draft.data ?? null, record.data ?? null), ...formEdit };
+  /**
+   * **「담아 둔 값이 없다」와 「못 읽었다」가 다르다**(codex r1 H8). 조회가 실패하면 `data` 가
+   * `undefined` 라 안내 문장은 서지 않지만(그건 옳다) 빈 폼만 남아 운영자는 그 둘을 가를 수 없다.
+   */
+  const savedFormUnreadable = draftState.kind === 'unreadable' || recordState.kind === 'unreadable';
+
   const askPrice = useMutation({
     // 선언된 값만 wire 에 닿는다 — 호출 자리에 리터럴이 없다(CR H-1 · v M-5).
-    mutationFn: (payload: { readonly currentActiveBids: number; readonly fromVersion: number }) =>
-      requestBidPrice({ noticeNumber, noticeRound, currentActiveBids: payload.currentActiveBids }),
-    onSuccess: (result) => {
-      setPrice(result);
-    },
+    mutationFn: (payload: {
+      readonly requestKey: string;
+      readonly currentActiveBids: number;
+      readonly fromVersion: number;
+    }) =>
+      requestBidPrice({
+        requestKey: payload.requestKey,
+        noticeNumber,
+        noticeRound,
+        currentActiveBids: payload.currentActiveBids,
+      }),
     // 근거 확인은 **읽기만 하는 요청이 아니다** — 알림함에 기록을 남긴다. 실패 얼굴이 「다시
     // 읽었습니다」라고 말하므로 그 말이 사실이어야 한다(CR r3 M-2).
     //
@@ -388,6 +543,23 @@ export function WorksheetScreen() {
   });
 
   /**
+   * 화면이 보이는 근거 — **이번 요청의 답이 있으면 그것**이고, 없으면 **얼린 평가**다(M17/17D ①).
+   * 상태로 두지 않는 이유는 위 두 합성과 같다: 두 출처 가운데 하나를 고르는 것은 순함수이고,
+   * 상태로 두면 「요청이 끝났는데 아직 옛 답이 보인다」가 가능해진다.
+   */
+  const price: BidPriceRequestResponse | null = askPrice.data ?? restored.data ?? null;
+
+  /**
+   * 보이는 근거가 **이번 요청의 답인가 얼린 평가인가**(설계 검토 우회 8). 둘을 같은 얼굴로 내면
+   * 운영자는 지난 판정을 지금 판정으로 읽는다 — 그 사이 공고·전략·정책이 바뀌었어도 그렇다.
+   *
+   * wire 로는 가를 수 없다(그리고 **가르지 않는 것이 설계다**): 복원 응답은 살아 있는 응답과 같은
+   * 타입이고 평가 시각 칸이 없다. 가를 수 있는 것은 **어느 질의가 이겼는가**이고 그것은 화면의
+   * 지역 사실이라 위 합성과 같은 자리에서 순함수로 낸다.
+   */
+  const groundsAreRestored = askPrice.data === undefined && price !== null;
+
+  /**
    * 근거 확인은 **POST 인데 옛 읽기 얼굴**을 쓰고 있었다(CR r2 L-5) — 세션이 중간에 끝나면
    * 그 자리에서 영원히 재시도한다. 쓰기 넷과 같은 얼굴·같은 401 갈래로 모은다.
    */
@@ -399,15 +571,11 @@ export function WorksheetScreen() {
          * **지금 화면에 보이는 선언값**을 보낸다(CR r3 M-3) — 누를 때의 값을 다시 보내면
          * 운영자가 그 사이 고친 수와 보낸 수가 갈린다. 선언은 「그때 적었던 것」이 아니라
          * 「지금 적혀 있는 것」이다.
+         *
+         * 자리는 **선언된 함수**다 — 이 누름이 ref 를 읽으므로(codex r2 R3 의 가드) 렌더 중에
+         * 만들어지는 화살표에 담으면 `react-hooks/refs` 가 「렌더 중 ref 접근」으로 읽는다.
          */
-        retry: () => {
-          if (alreadyLanded(askPrice.variables?.fromVersion)) {
-            askPrice.reset();
-            show({ text: '건이 그 사이 움직였습니다 — 중복 요청을 만들지 않으려고 보내지 않았습니다.' });
-            return;
-          }
-          sendPriceRequest();
-        },
+        retry: onPriceRetry,
       }
     : null;
 
@@ -600,11 +768,22 @@ export function WorksheetScreen() {
 
   /** 금액·과세가 **둘 다** 있어야 전이를 부른다 — 없으면 멈추고 무엇이 없는지 말한다. */
   function amountOrBlock(): { readonly amountWon: number; readonly vat: 'INCLUSIVE' | 'EXCLUSIVE' | 'UNKNOWN' } | null {
-    const amountWon = parseWon(form.amount);
-    if (amountWon === null) {
+    // **닿지 못하는 금액이 적혀 있으면 금액을 바꾸는 걸음을 보내지 않는다**(codex r3 R2) — 보낼
+    // 수 있는 어떤 수도 그 값과 다르고, 그 전송은 운영자가 고치려 하지 않은 금액을 바꾼다.
+    if (savedAmountInexact) {
+      setBlocked(SAVED_AMOUNT_INEXACT);
+      return null;
+    }
+    const entered = parseWon(form.amount);
+    if (entered.kind === 'not-a-number') {
       setBlocked('투찰 금액을 원 단위 정수로 적으십시오.');
       return null;
     }
+    if (entered.kind === 'not-exact') {
+      setBlocked(ENTERED_AMOUNT_INEXACT);
+      return null;
+    }
+    const amountWon = entered.value;
     if (form.vat === '') {
       setBlocked('과세 구분을 고르십시오.');
       return null;
@@ -613,7 +792,30 @@ export function WorksheetScreen() {
     return { amountWon, vat: form.vat };
   }
 
-  /** 근거 확인 한 자리 — 첫 누름과 재시도가 **같은 길**로 간다(CR r3 M-3). */
+  /**
+   * 보낸 진술과 **그 요청의 이름**(codex r3 R3). 서버는 같은 이름의 둘째 요청을 적재하지 않고 첫
+   * 결과를 그대로 내므로, 응답만 유실된 요청을 다시 보내도 평가 행과 알림함 항목이 두 번 적히지
+   * 않는다(앞 판의 「상관 ID 증인」 기구는 이 키가 대신한다 — 그 기구는 복원을 읽을 수 없는
+   * 자리에서 운영자에게 동의를 구해야 했고, 지금은 물을 것이 없다).
+   *
+   * 이름을 **진술로** 가른다: 같은 선언 건수를 다시 누르는 것은 같은 요청이고(닿았는지 모르는
+   * 재시도다), 고친 건수는 다른 요청이다. 성한 답을 받은 뒤의 **새 평가**는 이 자리가 아니라 새
+   * 방문이다 — 「근거 다시 확인」은 되살린 자리에만 서고(`groundsCanBeReasked`), 그 방문의 ref 는
+   * 비어 있어 새 이름을 짓는다. 그래서 이 ref 는 **모듈이 아니라 이 방문의 것**이어야 한다.
+   */
+  const sentRequest = useRef<{ readonly key: string; readonly declared: number } | null>(null);
+
+  function requestKeyFor(declared: number): string {
+    const sent = sentRequest.current;
+    if (sent !== null && sent.declared === declared) {
+      return sent.key;
+    }
+    // 전략 편집의 `commandId` 와 같은 처방이다.
+    const key = crypto.randomUUID();
+    sentRequest.current = { key, declared };
+    return key;
+  }
+
   function sendPriceRequest(): void {
     if (bidCase === undefined) {
       return;
@@ -629,7 +831,28 @@ export function WorksheetScreen() {
       return;
     }
     setActiveBidsBlocked(null);
-    askPrice.mutate({ currentActiveBids: declared.value, fromVersion: bidCase.caseVersion });
+    askPrice.mutate({
+      requestKey: requestKeyFor(declared.value),
+      currentActiveBids: declared.value,
+      fromVersion: bidCase.caseVersion,
+    });
+  }
+
+  /**
+   * 실패 얼굴의 「다시 시도」 — **보낸 그 진술을 그 이름으로** 다시 보낸다(codex r3 R3). 다른
+   * 쓰기의 재시도와 같은 처방이고(`writeRetry`), 다른 점은 닿았는지 **묻지 않는다**는 것이다:
+   * 같은 요청 키이므로 서버가 이미 적힌 요청이면 그 결과를 그대로 낸다.
+   *
+   * 그래서 **화면에서 선언값을 고친 뒤 누르는 자리는 이 버튼이 아니다** — 고친 값은 다른 진술이고
+   * 다른 요청이다(「근거 확인」이 그 자리이고 새 키로 간다). 같은 키로 다른 인자를 보내면 서버가
+   * 400 으로 거부한다(그 쪽이 조용히 앞 판정을 답으로 주는 것보다 낫다).
+   */
+  function onPriceRetry(): void {
+    const sent = askPrice.variables;
+    if (sent === undefined) {
+      return;
+    }
+    askPrice.mutate(sent);
   }
 
   function runPrimary(kind: NextActionKind, caseId: number, fromVersion: number): void {
@@ -684,7 +907,7 @@ export function WorksheetScreen() {
   // CR r2 L-6 — 마운트 시점의 `signedIn` 뿐 아니라 **읽기 401**(떠 있는 화면에서 세션이
   // 끝난 경우)도 같은 답이다. 그 재시도는 영원히 실패한다.
   // `??` 연쇄는 **첫 오류 하나**만 봤다(CR r3 L-2). 둘 가운데 하나라도 401 이면 그 답이다.
-  if (signedIn === false || [notices.error, cases.error].some(isUnauthorized)) {
+  if (signedIn === false || [notices.error, cases.error, restored.error].some(isUnauthorized)) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <SignedOutFace />
@@ -708,6 +931,74 @@ export function WorksheetScreen() {
             void cases.refetch();
           }}
         />
+      </section>
+    );
+  }
+  /**
+   * 공고가 없을 때의 두 얼굴(담아 둔 것이 있다 · 찾지 못했다)은 **확정된 404 뒤**에만 선다
+   * (codex r4 M3). 되살림 조회가 아직 도는 동안에는 「지워졌습니다」도 「찾지 못했습니다」도
+   * 단정이고, 그 둘은 운영자가 할 일이 다르다. 건이 손에 있으면 기다릴 것이 없다 — 그 자체가
+   * 담아 둔 것의 증거다.
+   */
+  if (notice === undefined && bidCase === undefined && price === null && restoredState.kind === 'reading') {
+    return (
+      <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
+        {/* 표지가 **앞 골격과 다르다** — 같은 표지면 짝 test 가 「공고·건 조회가 아직 도는 중」과
+            이 자리를 가르지 못해, 가드를 걷는 변이가 초록이 된다(실측으로 확인했다). */}
+        <Skeleton testId="worksheet-restore-loading" />
+      </section>
+    );
+  }
+  /**
+   * **공고 행이 없어도 담아 둔 것은 남아 있다**(codex r1 H5).
+   *
+   * 실측 둘이 이 자리를 보증한다. ① `bid_case` 는 공고 키를 **사본**으로 들고 `notice` 로 가는
+   * 외래키가 없다(V21) — 공고가 파기돼도 건은 목록에 남고 그 카드가 이 화면으로 온다.
+   * ② 보존 기간은 표마다 다른 값이 아니라 **하나**이고(365일) `bid_case` 는 파기 제외(운영자
+   * 장부)다 — 1년 넘은 건은 **모두** 이 자리를 지난다. 좁은 창이 아니다.
+   *
+   * 그런데도 앞 판은 「그 공고를 찾지 못했습니다」만 내고 멈췄다 — 서버에 남아 있는 평가와 초안을
+   * 화면이 **없는 것처럼** 말한다. 얼린 평가는 공고 사실(상태·기초금액·하한)을 **자기 안에**
+   * 들고 있으므로 공고 행 없이 그대로 선다.
+   *
+   * 공고를 쓰는 표면(머리·마감 카운트다운·나라장터 넘김·쓰기 걸음)은 **서지 않는다** — 없는
+   * 사실을 지어내거나 할 수 없는 걸음을 약속하지 않는다.
+   */
+  if (notice === undefined && (bidCase !== undefined || price !== null || restoredState.kind !== 'absent')) {
+    return (
+      <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
+        <div className={`${cardClass()} flex flex-col gap-3`}>
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 건이 없는 갈래에서는 배지가 **없다** — 상태를 지어내지 않는다(codex r2 R1). */}
+            {bidCase === undefined ? null : <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />}
+            <span data-testid="worksheet-number" className="text-xs text-ink-soft">
+              공고번호 {noticeNumber} · 차수 {noticeRound}
+            </span>
+          </div>
+          <p data-testid="worksheet-notice-gone" className="text-sm text-absent-ink">
+            공고 정보가 없습니다 — 수집본에 이 번호·차수가 없습니다(보존 기간이 지나 지워졌거나
+            수집된 적이 없습니다). 아래는 담아 둔 평가와 값입니다.
+          </p>
+          {/* 스냅샷을 **못 읽은 것**은 공고 행이 지워진 것과 다른 축이다(codex r3 신설 ①). */}
+          {restoredState.kind === 'unreadable' ? <RestoreReadFailure onRetry={restoredState.retry} /> : null}
+          <SavedBidView draft={draftState} record={recordState} />
+        </div>
+        {price === null ? null : (
+          <>
+            {/* **여정의 차례**(자격 → 투찰가)를 이 갈래에서도 지킨다. 앞 판은 자격 절을 아예
+                내지 않아, 저장된 자격 근거가 **있는데** 화면이 그에 대해 아무 말도 하지 않았다
+                (codex r2 R1 — 그 침묵이 「판정했고 통과」로 읽힌다). */}
+            <div className="mt-4">
+              <WorksheetQualification price={price} />
+            </div>
+            <div className={`${cardClass()} mt-4`}>
+              <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
+                지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+              </p>
+              <WorksheetGrounds price={price} />
+            </div>
+          </>
+        )}
       </section>
     );
   }
@@ -799,23 +1090,70 @@ export function WorksheetScreen() {
   const action = bidCase === undefined ? null : nextActionOf(bidCase.state, price !== null);
   /** 이 상태에서 열린 내려놓기 — **표에서 유도된다**(화면이 상태를 보고 고르지 않는다). */
   const exits = bidCase === undefined ? [] : exitsOf(bidCase.state);
-  const amountWon = parseWon(form.amount);
+  const enteredAmount = parseWon(form.amount);
+  const amountWon = enteredAmount.kind === 'entered' ? enteredAmount.value : null;
   /**
    * **응답이 손에 없는 자리 셋이 드는 사유** — 한 표에서 온다(cr r1 HIGH). 응답이 손에 있으면
    * 셋 다 사유가 없다(그 자리에 **값**이 선다).
    */
-  const priceView: { readonly kind: 'present'; readonly price: BidPriceRequestResponse } | { readonly kind: 'absent'; readonly copy: PriceAbsenceCopy } =
-    price === null
-      ? { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] }
-      : { kind: 'present', price };
-  const absence = priceView.kind === 'absent' ? priceView.copy : null;
+  /**
+   * **「없다」와 「모른다」가 갈린다**(cr r1 M-2). 복원 조회는 404 만 `null` 로 접고 그 밖은
+   * 올린다 — 그 구별이 데이터에 있으므로 화면이 버리지 않는다. 버리면 복원 5xx 가 「아직
+   * 확인하지 않았다」와 같은 얼굴이 되고, 운영자는 이미 있는 평가 위에 **쓰기**를 한 번 더 한다.
+   */
+  const priceView:
+    | { readonly kind: 'present'; readonly price: BidPriceRequestResponse }
+    | { readonly kind: 'absent'; readonly copy: PriceAbsenceCopy }
+    | { readonly kind: 'unknown'; readonly copy: PriceAbsenceCopy } =
+    price !== null
+      ? { kind: 'present', price }
+      : restored.isError
+        ? { kind: 'unknown', copy: PRICE_RESTORE_FAILED }
+        : // **답하기 전에는 부재가 아니다**(codex r4 M3) — 되살림 조회가 도는 동안의 사유는 따로다.
+          restoredState.kind === 'reading'
+          ? { kind: 'unknown', copy: PRICE_RESTORE_READING }
+          : { kind: 'absent', copy: action === null ? PRICE_ABSENCE_SETTLED : PRICE_ABSENCE[action.kind] };
+  const absence = priceView.kind === 'present' ? null : priceView.copy;
   const priceCardAbsence = absence === null ? null : absence.price;
   const marginAbsence = absence === null ? null : absence.floorMargin;
   /**
-   * 초안 금액을 되읽지 못한다는 사실은 **초안이 있는 자리에서만** 선다(v F5) — 다음 행동이
-   * 「제출함」이라는 것이 곧 초안이 있다는 뜻이다.
+   * **초안을 되읽는다**(M17/17D ②) — 앞 판은 그 조회 표면이 없어 「초안 금액을 되읽지 못한다」를
+   * 화면이 고지했고, 그 술어는 투찰가 응답의 부재(`price === null`)로 근사했다. 이제 초안 조회가
+   * 실제로 서므로 **그 조회의 답**으로 센다: 다음 행동이 「제출함」인데 초안이 없다면 그것은
+   * 되읽기 실패이거나 다른 경로로 담긴 건이고, 둘 다 운영자가 금액을 직접 적어야 한다.
    */
-  const draftAmountUnreadable = price === null && action !== null && action.kind === 'RECORD_BID';
+  /**
+   * **되살림이 재평가 경로를 덮지 않는다**(codex r1 H6). 다음 행동 표는 `(상태, 값 보유)` 로
+   * 읽고 이 slice 가 되살린 값도 「보유」로 접었다 — 그 접음의 대가로 되살아난 건에서 요청 걸음이
+   * 사라졌다. 지난 평가는 **지난 시각의 건수·공고**로 계산된 것이라, 다시 묻는 길은 남아야 한다.
+   *
+   * 조건을 **표에서** 읽는다(상태 열거를 손으로 적지 않는다): 그 상태가 **값 없이는** 요청
+   * 상태였는가. primary 는 그대로 표의 판단(초안)이고, 더하는 것은 명시적 재요청 하나다.
+   */
+  /**
+   * **「평가한 판」과 「지금 판」이 다른가**(codex r1 H4). 공고는 같은 번호·차수에서 정정되고,
+   * 얼린 평가는 그때의 공고 사실을 자기 안에 들고 있다. 그 둘이 어긋나면 운영자는 지난 판정을
+   * **지금 공고에 대한 판정으로** 읽는다.
+   *
+   * 비교는 화면이 **이미 쥔 두 값**으로 한다 — 얼린 응답의 공고 상태·기초금액 ↔ 지금 공고의 같은
+   * 두 칸(새 wire 칸을 만들지 않는다). 그래서 이 표지는 **그 두 축의 정정만** 본다: 마감·제목만
+   * 바뀐 정정은 여기 걸리지 않는다(장부 쪽 식별은 행의 정책 version 짝이 든다).
+   */
+  const noticeChangedSinceEvaluation =
+    price !== null &&
+    groundsAreRestored &&
+    notice !== undefined &&
+    (price.noticeStatus !== notice.status || (price.baseAmountWon ?? null) !== (notice.baseAmountWon ?? null));
+  const groundsCanBeReasked =
+    bidCase !== undefined && groundsAreRestored && nextActionOf(bidCase.state, false)?.kind === 'REQUEST_PRICE';
+  // **쓰기 전의 404 를 쓰기 뒤의 부재로 쓰지 않는다**(codex r2 R6) — 재조회가 떠 있는 동안은
+  // `reading` 이라, 「초안을 만들었습니다」와 「담아 둔 초안이 없습니다」가 함께 설 수 없다.
+  const draftAmountUnreadable = draftState.kind === 'absent' && action !== null && action.kind === 'RECORD_BID';
+  const savedAmountRow = record.data ?? draft.data ?? null;
+  // **이 화면이 그 수에 닿는가**로 센다(codex r3 R2). 계약에는 벽이 없고 벽은 브라우저의 안전
+  // 정수다 — 그 밖의 값은 읽는 카드에서도 그리지 못하고(`savedAmountDisplayOf`) 폼에서도 고치지
+  // 못한다. 두 자리가 **같은 술어**를 쓴다.
+  const savedAmountInexact = savedAmountRow !== null && !isExactWon(savedAmountRow.amountWon);
   /**
    * 하한 대비 여유 — **투찰가 응답이 있어야** 하한율이 있다. 요청 전에는 자리 자체를 만들지
    * 않는다(없는 축을 「재지 못함」으로 그리면 화면이 묻지 않은 것에 답한다).
@@ -828,6 +1166,7 @@ export function WorksheetScreen() {
           rateFraction: price.publishedFloorRateFraction,
           baseAmountWon: price.baseAmountWon,
           baseAmountVatTreatment: price.baseAmountVatTreatment,
+          baseAmountCurrency: price.baseAmountCurrency,
           bidAmountWon: amountWon,
           bidVatTreatment: form.vat,
         });
@@ -971,7 +1310,13 @@ export function WorksheetScreen() {
       {writeFailure === null || writeFailure.where !== 'body' ? null : (
         <WriteFailureFace what={writeFailure.what} error={writeFailure.error} onRetry={writeFailure.retry} />
       )}
-      {bidCase === undefined ? null : (
+      {/*
+        **읽는 표면은 건을 전제하지 않는다**(codex r2 R1). 스냅샷은 **그때의 기록**이고 지금 건이
+        입찰함에 있는지와 무관한 사실이다 — 앞 판은 이 가드가 자격·판정 카드까지 걷어, 평가만 하고
+        건을 담지 않은 공고에서 저장된 근거가 **없는 것처럼** 보였다. 건이 필요한 것은 **쓰는
+        걸음**(선언·초안·기록·넘김)이고 그 자리들은 `action`(건에서 유도된다)이 각자 가드한다.
+      */}
+      {bidCase === undefined && price === null && restoredState.kind === 'absent' ? null : (
         <>
           {/* **빈 자리는 사유를 든다**(v H-1 · cr D14) — 앞 판은 응답이 없으면 이 카드를
               통째로 걷어, 자격에 대해 **아무 말도 하지 않았다**. 그 침묵이 「판정했고 통과」로
@@ -992,9 +1337,36 @@ export function WorksheetScreen() {
           )}
           <section data-testid="worksheet-price-card" className={cardClass()}>
             <h3 className="text-sm font-semibold">투찰가</h3>
+            {/* **읽기 실패는 자기 자리에서 말하고 자기 재시도를 든다**(cr r1 M-2). 화면 전체를
+                오류 얼굴로 바꾸지 않는다 — 공고와 건은 읽혔고 나머지 걸음은 그대로 선다. */}
+            {restoredState.kind === 'unreadable' ? <RestoreReadFailure onRetry={restoredState.retry} /> : null}
+            {/* 아직 답하지 않은 자리도 **말한다** — 침묵은 「없다」로 읽힌다(codex r3 신설 ①). */}
+            {restoredState.kind === 'reading' && price === null ? (
+              <p data-testid="restore-loading" className="mt-1 text-xs text-ink-soft">
+                지난 평가를 불러오는 중입니다.
+              </p>
+            ) : null}
             {/* 요청의 전제다 — 선언이 없으면 요청이 가지 않는다(CR H-1). */}
-            {action !== null && action.kind === 'REQUEST_PRICE' ? (
-              <ActiveBidsDeclaration value={activeBids} onChange={setActiveBids} blocked={activeBidsBlocked} />
+            {(action !== null && action.kind === 'REQUEST_PRICE') || groundsCanBeReasked ? (
+              <ActiveBidsDeclaration
+                value={activeBids}
+                onChange={setActiveBidsEdit}
+                blocked={activeBidsBlocked}
+                suggested={suggestion.data ?? null}
+              />
+            ) : null}
+            {/* 되살린 자리의 **명시적** 재요청 — 아무것도 자동으로 보내지 않는다(codex r1 H6). */}
+            {groundsCanBeReasked ? (
+              <div className="mt-2">
+                <Button
+                  tone="secondary"
+                  testId="grounds-reask"
+                  onClick={sendPriceRequest}
+                  disabled={askPrice.isPending}
+                >
+                  지금 건수로 다시 확인
+                </Button>
+              </div>
             ) : null}
             {askPrice.isPending ? <Skeleton testId="price-loading" rows={2} /> : null}
             {priceFailure === null ? null : (
@@ -1002,6 +1374,26 @@ export function WorksheetScreen() {
             )}
             {price === null ? null : (
               <div className="mt-3">
+                {/* **저장되지 않은 평가는 그 사실을 말한다**(codex r1 H7). 적재 실패에도 이 응답은
+                    200 이고(R-3 — 평가를 되돌리지 않는다) 사유는 응답의 두 칸에 실린다. 그 두
+                    칸을 읽지 않으면 운영자는 정상 판정을 보고 초안까지 담은 뒤 다음 방문에서
+                    이 평가가 사라진 것을 본다. 판정 자체는 **계속 보인다** — 평가는 일어났다. */}
+                {price.snapshotRecordState === 'NOT_RECORDED' ? (
+                  <p data-testid="snapshot-not-recorded" className="mb-2 text-xs text-absent-ink">
+                    이번 평가는 저장되지 않았습니다 — 판정은 아래 그대로이고, 다시 들어오면 복원되지
+                    않습니다.
+                  </p>
+                ) : null}
+                {groundsAreRestored ? (
+                  <p data-testid="grounds-restored" className="mb-2 text-xs text-ink-soft">
+                    지난 평가를 다시 불러왔습니다 — 지금 값이 아닙니다.
+                  </p>
+                ) : null}
+                {noticeChangedSinceEvaluation ? (
+                  <p data-testid="grounds-notice-changed" className="mb-2 text-xs text-absent-ink">
+                    그 뒤 공고의 상태나 기초금액이 바뀌었습니다 — 아래 근거는 바뀌기 전의 값입니다.
+                  </p>
+                ) : null}
                 <WorksheetGrounds price={price} />
               </div>
             )}
@@ -1021,6 +1413,8 @@ export function WorksheetScreen() {
               조건은 **다음 전이의 표**에서 온다(넘김·기록 카드와 같은 가드다). 근거 절
               (3안 · 판정 · 고지)은 **읽는 표면**이라 이 가드 밖에 남는다.
             */}
+            {/* **끝난 자리에서도 담긴 값은 보인다**(codex r1 H1) — 입력은 걷고 읽는 얼굴을 세운다. */}
+            {action !== null ? null : <SavedBidView draft={draftState} record={recordState} />}
             {action === null ? null : (
               <>
                 {/* v L-1 — 이 문장은 **API 상태에서만** 나온다. 앞 판은 요청 전에도 늘 떠 있어
@@ -1031,10 +1425,34 @@ export function WorksheetScreen() {
                   </p>
                 ) : null}
                 <p className="mt-1 text-xs text-ink-soft">초안과 기록이 같은 입력을 씁니다.</p>
-                {/* 초안 금액을 되읽는 표면이 없다 — 그 사실이 **빈 입력 곁**에서 말한다. */}
+                {/* 되읽었는데 초안이 없다 — 그 사실이 **빈 입력 곁**에서 말한다. */}
+                {savedAmountInexact ? (
+                  <p data-testid="saved-amount-inexact" className="mt-1 text-xs text-bad-ink">
+                    {SAVED_AMOUNT_INEXACT}
+                  </p>
+                ) : null}
                 {draftAmountUnreadable ? (
                   <p data-testid="draft-amount-not-readable" className="mt-1 text-xs text-absent-ink">
-                    {DRAFT_AMOUNT_NOT_READABLE}
+                    {DRAFT_AMOUNT_NOT_FOUND}
+                  </p>
+                ) : null}
+                {/* 못 읽은 것은 **못 읽었다고** 말하고 자기 재시도를 든다(codex r1 H8). */}
+                {savedFormUnreadable ? (
+                  <p
+                    data-testid="saved-form-unreadable"
+                    className="mt-1 flex flex-wrap items-center gap-2 text-xs text-absent-ink"
+                  >
+                    담아 둔 값을 불러오지 못했습니다 — 아래 칸은 비어 있을 수 있습니다.
+                    <Button
+                      tone="secondary"
+                      testId="saved-form-retry"
+                      onClick={() => {
+                        void draft.refetch();
+                        void record.refetch();
+                      }}
+                    >
+                      다시 불러오기
+                    </Button>
                   </p>
                 ) : null}
                 <div className="mt-3">
@@ -1047,7 +1465,7 @@ export function WorksheetScreen() {
             {/* **그 상태에서만 선다**(cr L-7). 확인을 열어 둔 사이 건이 움직이면 그 확인은 이미
                 다른 상태의 것이고, 그대로 보내면 서버가 409 로 막는다 — 운영자에게는 「확인했는데
                 실패했다」로 보인다. 다음 행동이 초안이 아니면 패널 자체를 그리지 않는다. */}
-            {confirming === null || action?.kind !== 'DRAFT_BID' ? null : (
+            {confirming === null || action?.kind !== 'DRAFT_BID' || bidCase === undefined ? null : (
               <div
                 data-testid="bid-confirm"
                 role="group"
@@ -1100,7 +1518,7 @@ export function WorksheetScreen() {
           <KonepsHandoff
             noticeNumber={notice.noticeNumber}
             noticeRound={notice.noticeRound}
-            amountWon={amountWon}
+            entered={enteredAmount}
             margin={margin}
             marginAbsence={marginAbsence}
           />

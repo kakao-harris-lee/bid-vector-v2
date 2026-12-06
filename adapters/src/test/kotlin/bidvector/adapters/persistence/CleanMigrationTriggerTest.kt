@@ -77,6 +77,10 @@ class CleanMigrationTriggerTest : PersistenceTestSupport() {
             // 「UPDATE 만 거부한다」의 거동 증인은 `JdbcMlShadowRecordStoreTest`(소유자 UPDATE 거부)와
             // `RetentionSweepTest`(기한 지난 행이 실제로 사라진다) 둘이다.
             TriggerSpec("ml_shadow_prediction", "ml_shadow_prediction_no_update"),
+            // M17/17D(V32) — 같은 꼴이다: **UPDATE 만** 거부하고 DELETE 는 열어 둔다(보존 파기와
+            // 탈퇴 파기가 그 경로다). 거동 증인은 `JdbcEvaluationSnapshotStoreTest`(소유자 UPDATE
+            // 거부)와 `RetentionSweepTest`(기한 지난 행이 실제로 사라진다) 둘이다.
+            TriggerSpec("evaluation_snapshot", "evaluation_snapshot_no_update"),
         )
 
     @Test

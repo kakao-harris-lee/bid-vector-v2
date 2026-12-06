@@ -22,6 +22,16 @@ class InMemoryNotificationInbox(
     val records = mutableListOf<NotificationInboxRecord>()
     private val seen = mutableSetOf<Pair<Long, NotificationItemKey>>()
 
+    /**
+     * **두 축을 함께 비운다** — `records` 만 비우면 중복 억제의 기억(`seen`)이 남아 다음 class 의
+     * 첫 기록이 `Updated` 가 된다(실측: 같은 `BP-1` 을 쓰는 두 class 가 한 Spring 문맥을 공유해
+     * 실행 순서에 따라 붉었다). 이중체를 공유하는 모든 class 가 자기 자리에서 이것을 부른다.
+     */
+    fun reset() {
+        records.clear()
+        seen.clear()
+    }
+
     override fun record(record: NotificationInboxRecord): NotificationInboxOutcome {
         if (failing) return NotificationInboxOutcome.Failed
         records += record

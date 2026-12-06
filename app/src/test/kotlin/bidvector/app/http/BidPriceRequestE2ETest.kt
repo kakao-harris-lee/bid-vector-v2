@@ -142,6 +142,7 @@ class BidPriceRequestE2ETest {
             HttpMethod.POST,
             HttpEntity(
                 mapOf(
+                    "requestKey" to nextEvaluationRequestKey(),
                     "noticeNumber" to number,
                     "noticeRound" to round,
                     "currentActiveBids" to currentActiveBids,
@@ -272,7 +273,10 @@ class BidPriceRequestE2ETest {
             dataSource(),
             context.getBean(OperatorProfilePort::class.java),
             session.accountId,
-            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" },
+            // 17D 가 이 포트를 **판 번호 봉투**로 넓혔다(`NoticeEdition`) — 판정은 판 번호를 쓰지
+            // 않으므로 그 자리에서 공고만 꺼낸다(두 번째 조회로 집지 않는다 — 그 사이의 개정이
+            // 평가가 본 판과 갈린다).
+            requireNotNull(context.getBean(NoticeByIdPort::class.java).find(id)) { "공고를 읽지 못했다" }.notice,
         ).verdict
 
     @Test

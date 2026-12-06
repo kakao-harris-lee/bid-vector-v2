@@ -2213,6 +2213,30 @@ U-5로 **새로 닫는다**고 적었으나 **2026-08-26에 이미 닫혀 있었
 
 ---
 
+### 12.3 얼린 평가의 수 칸 — **사본은 축을 잃지 않는다**(M17/17D)
+
+M17/17D 가 표 하나(`evaluation_snapshot`)를 더했다. 그 표는 **새 도메인 숫자를 만들지 않는다** —
+투찰가 평가 한 번이 **본 수**를 그때의 축과 함께 사본으로 적는다. 그래서 §12.1·§12.2 의 색인에 새
+행이 들어오지 않고, 이 절은 「사본이 축을 어떻게 지니는가」만 적는다.
+
+- **금액은 네 칸이 한 벌이다** — `base_amount_won`(원, 정수) · `…_currency` · `…_vat` ·
+  `…_provenance`(+ `…_provenance_detail`). `Money` 가 나르는 unit·basis·provenance 를 한 칸으로
+  접지 않는다(§1.2 의 요구를 표가 그대로 진다). 짝 CHECK 가 「값만 있고 축이 없는 행」을 막는다.
+- **율은 분수 하나와 출처 둘이다** — `floor_rate_fraction`(무차원 분수, `Rate` 의 carrier) ·
+  `floor_rate_origin_kind`·`…_detail`. 백분율로 적지 않는다(§1.4.2 의 율 타입과 같은 carrier).
+- **점수 둘은 문턱과 실측이다** — `score_threshold`·`score_actual`(무차원, 같은 축에서만 비교).
+- **셈 셋은 건수다** — `current_active_bids`·`max_active_bids`(진행 중 투찰 건) ·
+  `license_unparsable_row_count`(요건 원문 행). 금액·율과 섞이는 축이 아니다.
+- **판 번호 둘은 수지만 크기 비교의 축이 아니다** — `strategy_revision`(전략 판) ·
+  `notice_revision_number`(공고 판). 뜻을 갖는 비교는 「같은가 다른가」뿐이고, 둘 다 1 이상이다.
+- **시각 둘을 가른다** — `evaluated_at`(평가의 시계, 화면이 「그때」로 읽는다) · `created_at`(적재
+  시각, **보존 cutoff 축**이다 — 보존 정책 A-2).
+
+**이 절은 셈도 열 목록도 적지 않는다**(§12.2 의 마지막 문장과 같은 규율) — 열 전수와 그 제약은
+`V32__evaluation_snapshot.sql` 과 그 표를 **카탈로그에서** 읽는 등식 test 가 낸다.
+
+---
+
 ## 13. 인계
 
 ### 13.1 fixture-curator

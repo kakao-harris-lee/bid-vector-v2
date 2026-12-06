@@ -18,6 +18,10 @@ import bidvector.strategy.OperatorStrategy
 import bidvector.workflow.evaluation.CandidateEvaluation
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.EvaluateCandidatesUseCase
+import bidvector.workflow.evaluation.EvaluationRequestKey
+import bidvector.workflow.evaluation.EvaluationSnapshot
+import bidvector.workflow.evaluation.EvaluationSnapshotStorePort
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.LicenseJudgementPort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.MlAnalysisPort
@@ -31,6 +35,7 @@ import bidvector.workflow.notificationinbox.NotificationInboxPort
 import bidvector.workflow.notificationinbox.NotificationInboxRecord
 import bidvector.workflow.strategy.Clock
 import bidvector.workflow.strategy.StrategyReader
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
@@ -59,6 +64,19 @@ class BidPriceRequestRun(
      * 읽지 않기 때문이다 — 해소는 [BidPriceRequestFactory] 한 자리에서 요청당 한 번이다.
      */
     val floorTrustPolicy: Resolution.Resolved<PublishedFloorTrustPolicyData>,
+    /**
+     * **이 요청의 시각 — 요청당 한 번 읽는다**(cr r1 L-5). 앞 판은 하한 정책 해소 · 알림함 기록 ·
+     * 스냅샷의 `evaluated_at` 이 각자 `clock.now()` 를 불러 **세 값이 달랐다**. 「평가의 시계」라는
+     * 열 뜻과 어긋나고(스냅샷 쪽이 알림함 쓰기 **뒤**였다) 고정 시계 test 가 그 차를 가린다.
+     *
+     * 정책 해소와 같은 자리에서 같은 값을 쓴다 — 그래야 「그 시각의 정책으로 판정했다」가 참이다.
+     */
+    val at: Instant,
+    /**
+     * **이 평가가 본 공고의 판 번호**(M17/17D, vr r1 F-7) — 스냅샷이 얼리는 축이고 응답에는 닿지
+     * 않는다. 포트가 공고와 함께 내므로 「평가가 읽은 판」과 「얼린 판」이 같은 읽기에서 온다.
+     */
+    val noticeRevisionNumber: Long,
 ) {
     /**
      * 평가 한 번 — 커널이 후보 **하나**를 돌려주므로 결과도 하나다. 그 불변식을 여기서
@@ -126,7 +144,45 @@ class BidPriceRequestFactory(
     private val correlationIds: CorrelationIdFactory,
     private val clock: Clock,
     private val notificationInbox: NotificationInboxPort,
+    private val evaluationSnapshots: EvaluationSnapshotStorePort,
 ) {
+    /**
+     * 그 계정이 그 공고에 대해 마지막으로 얼린 평가 — 복원 표면이 읽는 자리다(M17/17D ①).
+     * 저장소가 계정 술어를 서명으로 받으므로 「계정 없이 남의 스냅샷을 읽는다」가 존재할 수 없다.
+     */
+    fun latestSnapshot(
+        account: AccountId,
+        notice: NoticeId,
+    ): EvaluationSnapshot? = evaluationSnapshots.latest(account, notice)
+
+    /**
+     * 그 계정이 **그 요청 키로** 얼린 평가 — 멱등의 읽기 쪽이다(codex r3 R3). 없으면 `null` 이고
+     * 그때 비로소 평가가 돈다. 키를 아는 것이 남의 결과를 읽는 권한이 되지 않는 것은 저장소가
+     * 계정 술어를 서명으로 받기 때문이다.
+     */
+    fun snapshotByRequestKey(
+        account: AccountId,
+        requestKey: EvaluationRequestKey,
+    ): EvaluationSnapshot? = evaluationSnapshots.byRequestKey(account, requestKey)
+
+    /**
+     * 평가를 얼린다(M17/17D ①) — **[recordInbox] 와 같은 처방**이다: 주체를 인자로 받고, 실패를
+     * **값으로** 낸다(계약 R-3). 평가 결과는 그대로 유효하고 잃은 것은 「다음에 복원할 수
+     * 있다」뿐이므로, 그 사실은 응답의 사유 칸이 든다.
+     *
+     * **요청 키도 인자다**(codex r3 R3) — 같은 키의 둘째 쓰기는 행을 늘리지 않고
+     * [EvaluationSnapshotWrite.AlreadyStored] 가 된다. 그 값을 받은 호출부는 평가 결과를 버리고
+     * **첫 행을 읽어** 응답한다(같은 `correlationId` 가 그 수렴의 증인이다).
+     *
+     * `evaluatedAt` 은 이 클래스의 [clock] 에서 온다 — 요청이 시각을 실어 올 자리가 없다(먼
+     * 과거·미래로 적어 복원 순서를 흔드는 길이 서명에 없다).
+     */
+    fun recordSnapshot(
+        account: AccountId,
+        requestKey: EvaluationRequestKey?,
+        snapshot: EvaluationSnapshot,
+    ): EvaluationSnapshotWrite = evaluationSnapshots.store(account, requestKey, snapshot)
+
     /**
      * 이 요청을 운영자의 알림함에 한 항목으로 적는다(M7/7C③-b · R-4 의 종착점).
      *
@@ -147,13 +203,14 @@ class BidPriceRequestFactory(
     fun recordInbox(
         account: AccountId,
         notice: NoticeId,
+        at: Instant,
     ): NotificationInboxOutcome =
         notificationInbox.record(
             NotificationInboxRecord(
                 account,
                 NotificationGroupKey(notice, NotificationBidKind.NONE),
                 NotificationFact.BidPriceRequestRecorded,
-                clock.now(),
+                at,
             ),
         )
 
@@ -166,7 +223,11 @@ class BidPriceRequestFactory(
         if (currentActiveBids < 0) {
             throw InvalidEvaluationRequestException("currentActiveBids는 음수일 수 없다: $currentActiveBids")
         }
-        val notice = notices.find(id) ?: return BidPriceRequestOutcome.NoticeNotFound
+        // **요청의 시각을 한 번 읽는다**(cr r1 L-5) — 정책 해소 · 알림함 기록 · 스냅샷의 평가 시각이
+        // 모두 이 값이다. 셋이 각자 시계를 읽으면 같은 요청의 세 사실이 다른 시각을 든다.
+        val at = clock.now()
+        val edition = notices.find(id) ?: return BidPriceRequestOutcome.NoticeNotFound
+        val notice = edition.notice
         val strategy = strategyRepository.load(account)
         val maxActiveBids = strategy.maxActiveBids?.value ?: throw MaxActiveBidsNotConfiguredException()
         val judgement = licenseJudgements.judgementFor(account, notice)
@@ -194,7 +255,9 @@ class BidPriceRequestFactory(
                 strategy,
                 notice,
                 judgement,
-                resolvedFloorTrustPolicy(),
+                resolvedFloorTrustPolicy(at),
+                at,
+                edition.revisionNumber,
             ),
         )
     }
@@ -208,8 +271,8 @@ class BidPriceRequestFactory(
      * 못했다」는 다섯째 상태를 만들지 않았다. 항목이 날짜로 바뀌는 날 화면이 조용히 틀린 상태를
      * 내는 대신 이 자리가 멈추고, 그 전제 자체는 `BidPriceRequestResponseTest` 가 잠근다.
      */
-    private fun resolvedFloorTrustPolicy(): Resolution.Resolved<PublishedFloorTrustPolicyData> {
-        val referenceDate = LocalDate.ofInstant(clock.now(), ZoneOffset.UTC)
+    private fun resolvedFloorTrustPolicy(at: Instant): Resolution.Resolved<PublishedFloorTrustPolicyData> {
+        val referenceDate = LocalDate.ofInstant(at, ZoneOffset.UTC)
         return when (val resolution = PUBLISHED_FLOOR_TRUST_POLICY.resolve(referenceDate)) {
             is Resolution.Resolved -> {
                 resolution

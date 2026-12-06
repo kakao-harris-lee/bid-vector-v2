@@ -1,6 +1,6 @@
 import type { components } from '../api/generated/operator-api';
 
-import { VAT_TREATMENT_DISPLAY } from './moneyDisplay';
+import { isConfirmedKrw, VAT_TREATMENT_DISPLAY } from './moneyDisplay';
 import type { StateDisplay } from './stateDisplay';
 
 type Response = components['schemas']['BidPriceRequestResponse'];
@@ -29,6 +29,8 @@ export type FloorMarginReason =
   | 'RATE_NOT_READABLE'
   | 'RATE_OUT_OF_RANGE'
   | 'BASE_AMOUNT_ABSENT'
+  | 'BASE_CURRENCY_UNKNOWN'
+  | 'BASE_CURRENCY_NOT_KRW'
   | 'BID_AMOUNT_ABSENT'
   | 'BID_AMOUNT_NOT_READABLE'
   | 'BID_VAT_NOT_CHOSEN'
@@ -95,6 +97,16 @@ export const FLOOR_MARGIN_REASON_DISPLAY = {
   BASE_AMOUNT_ABSENT: {
     label: '기초금액이 없어 재지 않습니다',
     why: '투찰율은 기초금액에서 나오므로 그 값이 없으면 셀 것이 없다',
+    tone: 'absent',
+  },
+  BASE_CURRENCY_UNKNOWN: {
+    label: '기초금액의 통화를 몰라 재지 않습니다',
+    why: '통화 칸이 비어 있다 — 단위를 모르는 수를 원으로 갈음해 견주면 그 갈음만큼 틀린 여유가 나온다',
+    tone: 'absent',
+  },
+  BASE_CURRENCY_NOT_KRW: {
+    label: '기초금액의 통화가 원이 아니라 재지 않습니다',
+    why: '운영자가 적는 투찰 금액은 원이고, 단위가 다른 두 수의 비교는 뜻을 잃는다',
     tone: 'absent',
   },
   BID_AMOUNT_ABSENT: { label: '투찰 금액을 적으면 여유를 보여 드립니다', tone: 'absent' },
@@ -200,6 +212,11 @@ export function floorMarginOf(input: {
   readonly rateFraction: string | null | undefined;
   readonly baseAmountWon: number | null | undefined;
   readonly baseAmountVatTreatment: string | null | undefined;
+  /**
+   * 기초금액의 통화 — **없으면 모르는 것**이고 원이 아니면 견줄 수 없다(codex r4 M2). 계약이 이
+   * 칸을 `null` 로 올 수 있게 선언하므로 부재와 다른 코드를 **다른 사유**로 가른다.
+   */
+  readonly baseAmountCurrency: string | null | undefined;
   readonly bidAmountWon: number | null;
   readonly bidVatTreatment: string;
 }): FloorMargin {
@@ -220,6 +237,12 @@ export function floorMarginOf(input: {
   }
   if (!isWon(input.baseAmountWon) || input.baseAmountWon === 0) {
     return unmeasurable('BASE_AMOUNT_ABSENT');
+  }
+  if (input.baseAmountCurrency === null || input.baseAmountCurrency === undefined) {
+    return unmeasurable('BASE_CURRENCY_UNKNOWN');
+  }
+  if (!isConfirmedKrw(input.baseAmountCurrency)) {
+    return unmeasurable('BASE_CURRENCY_NOT_KRW');
   }
   if (input.bidAmountWon === null) {
     return unmeasurable('BID_AMOUNT_ABSENT');

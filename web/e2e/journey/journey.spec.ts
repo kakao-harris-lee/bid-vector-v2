@@ -161,20 +161,25 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   await ensureInBidBox(page, card);
 
   // 워크시트로 — 그 화면이 스스로 공고와 건을 읽는다. 두 응답을 **이 실행에서** 받아 둔다.
-  const worksheetNotices = page.waitForResponse(
-    (one) =>
-      one.url().includes('/api/notices') &&
-      new URL(one.url()).searchParams.get('q') === target.noticeNumber &&
-      one.status() === 200,
-  );
+  //
+  // **M17/17D ③ — 공고를 키로 하나 읽는다.** 앞 판은 검색(`?q=`)을 100건 불러 그 안에서 찾아냈고,
+  // 그래서 이 포착도 검색 질의를 기다렸다. 지금 기다리는 것은 단건 조회이고, 질의 인자가 공고 키
+  // 둘이라 **이 공고의 응답임을 질의에서** 확인한다(목록에서 골라내지 않는다).
+  const worksheetNotice = page.waitForResponse((one) => {
+    const url = new URL(one.url());
+    return (
+      url.pathname === '/api/notices/one' &&
+      url.searchParams.get('noticeNumber') === target.noticeNumber &&
+      one.status() === 200
+    );
+  });
   const worksheetCases = page.waitForResponse(
     (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
   );
   await card.getByTestId('notice-title').click();
   await expect(page.getByTestId('screen-worksheet')).toBeVisible();
-  const noticeRows = (await (await worksheetNotices).json()) as NoticeRow[];
+  const notice = (await (await worksheetNotice).json()) as NoticeRow;
   const caseRows = (await (await worksheetCases).json()) as BidCaseRow[];
-  const notice = noticeRows.find((row) => row.noticeNumber === target.noticeNumber)!;
   const bidCase = caseRows.find((row) => row.noticeNumber === target.noticeNumber)!;
 
   // 머리 — **다섯 축을 전부** 응답과 대조한다(v M-2: 리터럴 다섯이 지나갔던 자리).
@@ -219,6 +224,8 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   // 자격·하한 근거 확인 — 진행 중 건수를 **적어야** 간다(CR H-1). 기대 글자는 이 spec 이
   // 적는다(wire probe 라 출하 표를 들여오지 않는다 — 들여오면 같은 출처를 자기와 비교한다).
   await expect(page.getByTestId('worksheet-primary')).toHaveText('자격·하한 근거 확인');
+  // M17/17D ④ — 칸에는 **서버 제안값**이 이미 들어 있다. 이 여정은 운영자가 그것을 고치는
+  // 자리를 재므로 `fill` 로 바꿔 쓴다(선언이 그대로 wire 에 닿는지는 아래 등식이 든다).
   await page.getByTestId('active-bids').fill('2');
   const priced = page.waitForResponse(
     (one) => one.url().includes('/api/bid-price-requests') && one.request().method() === 'POST',

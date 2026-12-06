@@ -86,6 +86,9 @@ internal object ProfileRequests {
     fun constructionCapacity(body: JsonNode): ConstructionCapacity {
         val payload = body.requireObject().requireKnownKeys(CAPACITY_KEYS)
         val licenseName = payload.requiredLicenseName()
+        // 상한은 **도메인이 진다**(`ProfileInputPolicy.CAPACITY_AMOUNT_MAX_WON` — 문서의
+        // `maximum` 과 같은 값이고 `ConstructionCapacity` 의 `require` 가 거부한다). 판독 자리에
+        // 같은 수를 또 적으면 두 벽이 갈릴 수 있다 — 아래 `requestValue` 가 그 거부를 400 으로 옮긴다.
         val amountWon = payload.requiredLong("amountWon", minimum = 1L)
         val assessmentYear = payload.requiredInt("assessmentYear", minimum = 0)
         return requestValue("constructionCapacity") {

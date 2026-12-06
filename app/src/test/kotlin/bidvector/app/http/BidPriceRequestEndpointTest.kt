@@ -39,8 +39,18 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var judgements: MutableLicenseJudgementPort
 
+    /**
+     * 알림함 이중체는 **같은 Spring 문맥을 쓰는 다른 class 와 공유한다** — 앞 class 가 같은 공고로
+     * 평가를 성공시키면 이 class 의 「새 항목으로 적힌다」가 `RECORDED_UPDATED` 를 받는다(실측:
+     * 같은 `BP-1` 을 쓰는 계약 test 가 먼저 도는 순서에서). 그 순서는 보장되지 않으므로 각 test 가
+     * 자기 자리에서 비운다.
+     */
+    @Autowired
+    private lateinit var inbox: InMemoryNotificationInbox
+
     @BeforeEach
     fun resetFixture() {
+        inbox.reset()
         strategyRepository.strategy = bidPriceStrategy()
         strategyRepository.loadFailure = null
         notices.notice = null
@@ -77,8 +87,14 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
         number: String = "BP-1",
         round: String = "000",
         currentActiveBids: Any? = 0,
+        requestKey: Any? = nextEvaluationRequestKey(),
     ): Map<String, Any?> =
-        mapOf("noticeNumber" to number, "noticeRound" to round, "currentActiveBids" to currentActiveBids)
+        mapOf(
+            "requestKey" to requestKey,
+            "noticeNumber" to number,
+            "noticeRound" to round,
+            "currentActiveBids" to currentActiveBids,
+        )
 
     @Test
     fun `우회 ① — 자격증명이 없으면 401 이고 본문은 ErrorBody 다`() {
@@ -185,6 +201,15 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
     @ParameterizedTest
     @ValueSource(
         strings = [
+            // **요청 키 축**(codex r3 R3) — null · 비문자열 · 공백 · 대문자 · 비정규형. **칸의 부재는
+            // 이 목록에 없다**(H4): 키 없는 요청은 멱등 없이 **받는다**(200). 그 자리는
+            // `BidWorksheetRestoreEndpointTest` 의 「요청 키 없이 보낸 평가」가 잰다.
+            """{"requestKey":null,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":7,"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            """{"requestKey":"   ","noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}""",
+            // 대문자 정규형(접지 않고 거부한다) · 자리 수 부족
+            """{"requestKey":"3F2504E0-4F89-41D3-9A0C-0305E82C3301",""" + UUID_REJECT_TAIL,
+            """{"requestKey":"3f2504e0-4f89-41d3-9a0c-0305e82c33",""" + UUID_REJECT_TAIL,
             """{"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":null,"noticeRound":"000","currentActiveBids":0}""",
             """{"noticeNumber":123,"noticeRound":"000","currentActiveBids":0}""",
@@ -223,17 +248,34 @@ class BidPriceRequestEndpointTest : HttpIntegrationTestBase() {
         post(validBody(number = long)).statusCode.value() shouldBe 400
     }
 
+    /**
+     * **주장이 바뀐 자리다**(M17/17D). 같은 경로에 GET 이 생겼다 — 되살림이다. 그래서 「GET 은
+     * 매핑되지 않았다」(405)는 더 이상 사실이 아니다. **바뀌지 않은 사실 둘**을 그대로 잰다:
+     * 키 없는 GET 은 **400 이고 500 이 아니다** · 매핑이 없는 메서드는 여전히 **405** 다.
+     *
+     * 뒤 축을 DELETE 로 남기는 이유는 이 test 가 지키던 것이 「GET」이 아니라 **「매핑 밖 메서드가
+     * 500 으로 새지 않는다」**였기 때문이다 — 그 축을 잃지 않는다.
+     */
     @Test
-    fun `GET 으로는 닿지 않는다 — 매핑은 POST 하나다`() {
-        val response =
-            restTemplate.exchange(
-                url("/api/bid-price-requests"),
-                HttpMethod.GET,
-                HttpEntity<Void>(authorizedHeaders()),
-                Map::class.java,
-            ) as ResponseEntity<Map<String, Any?>>
+    fun `키 없는 GET 은 400 이고 매핑 없는 메서드는 405 다`() {
+        val keyless = exchangeWithoutBody(HttpMethod.GET)
+        val unmapped = exchangeWithoutBody(HttpMethod.DELETE)
 
-        response.statusCode.value() shouldBe 405
-        response.body?.get("code") shouldBe ErrorCode.METHOD_NOT_ALLOWED
+        keyless.statusCode.value() shouldBe 400
+        keyless.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+        unmapped.statusCode.value() shouldBe 405
+        unmapped.body?.get("code") shouldBe ErrorCode.METHOD_NOT_ALLOWED
     }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun exchangeWithoutBody(method: HttpMethod): ResponseEntity<Map<String, Any?>> =
+        restTemplate.exchange(
+            url("/api/bid-price-requests"),
+            method,
+            HttpEntity<Void>(authorizedHeaders()),
+            Map::class.java,
+        ) as ResponseEntity<Map<String, Any?>>
 }
+
+/** 요청 키 거부 표본의 **뒤쪽 절반** — 그 꼴만 바꿔 가며 쓰고, 한 줄 한도(120) 안에 들게 가른다. */
+private const val UUID_REJECT_TAIL = """"noticeNumber":"BP-1","noticeRound":"000","currentActiveBids":0}"""
