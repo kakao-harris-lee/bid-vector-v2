@@ -18,7 +18,7 @@
 #
 # ② **되돌릴 수 없는 삭제를 한다.** 다른 일회 러너는 틀리면 다시 돌리면 되지만 이 러너가 지운 행은
 #    백업 복원 말고는 돌아오지 않는다. 그래서 전제 하나가 더 있다 — **지우려는 DB 가 이 스택이
-#    가리키는 그 DB 인가**. 아니면 한 행도 지우기 전에 선다.
+#    가리키는 그 DB 인가**(`_prod_app_db_matches`). 아니면 한 행도 지우기 전에 선다.
 #
 # 종료 코드 — 러너 셋(0·1·2)과 이 래퍼의 셋(3·4·7)이 **겹치지 않는다**(가드가 등식으로 잰다).
 #
@@ -84,13 +84,14 @@ rel="$_PROD_RELEASE_REL"
 COMPOSE=("${_PROD_RELEASE_COMPOSE[@]}")
 PROJ="$_PROD_RELEASE_PROJECT"
 
-# ── 지울 DB == 이 스택이 가리키는 DB 인가 ─────────────────────────────────────────
-# **아직 비어 있다.** 17I 가 Codex high 로 그 술어를 세워 main 에 들여온다(「지울 DB ≠ 앱이 가리키는
-# DB 면 삭제 전에 거절 · 자격은 출력에 싣지 않는다」). 사본을 짓지 않는다 — 17I 를 병합한 뒤 그
-# 공유 술어를 **이 자리에서** 부른다. 그때까지 이 래퍼는 운영에 설치되지 않는다(설치는 운영자
-# 걸음이고 runbook §4.5 가 그 선후를 적는다).
+# ── 지울 DB == 이 스택이 가리키는 DB 인가 ─────────────────────────────────────
+# **되돌릴 수 없는 삭제 앞의 마지막 전제다.** 운영 env 가 반입 뒤 달라져 app 이 **다른 DB** 에 붙어
+# 있으면, 소유자 자격을 쥔 이 러너는 그 다른 DB 의 계정 행을 지우고 「다 지웠다」고 보고한다.
 #
-#   TODO(17I 병합 뒤): _prod_target_db_matches_stack "$ENVF" "$OWNER_USER" || _die "$_PROD_TARGET_DB_ERR" 3
+# 술어와 가림은 `tools/prod-env.sh` 한 자리다 — 17I 가 두 자리에 사본으로 두었던 것을 이 slice 가
+# 뽑았고(code-review 17I R6-1), 이 래퍼가 셋째 사용처다. 사본을 짓지 않는다.
+_prod_app_db_matches "$_PROD_RELEASE_APP_JDBC" "$_PROD_RELEASE_PGDB" \
+  || _die "app 이 붙는 DB 가 지울 대상과 다르다(${_PROD_APP_DB_SHOWN} ≠ ${_PROD_APP_DB_WANT}) — 다른 DB 의 계정 행을 지울 수 있다. 지우지 않았다(질의 0 회)" 3
 
 ONEOFF_NAME="${PROJ}-app-run-account-purge"
 _prod_oneoff_name_free "$ONEOFF_NAME" || _die "$_PROD_ONEOFF_NAME_ERR" 3

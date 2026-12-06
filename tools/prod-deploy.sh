@@ -224,19 +224,11 @@ PG_DB="$(printf '%s' "$cfg" | jq -r '.services.postgres.environment.POSTGRES_DB 
 # 다른 서버로 간다), `?currentSchema=shadow` 면 가드가 `public` 을 보고 「이력 표가 아직 없다」로 통과했다.
 # 기대 형태는 운영자가 고를 수 있는 것이 아니다 — 가드가 `docker exec` 로 **이 compose 의 postgres**
 # 를 읽으므로, app 도 같은 서비스·같은 DB·매개변수 없이 붙어야 둘이 같은 자리를 본다.
-PG_SERVICE=postgres   # compose 서비스 이름 = 이 망 안에서의 호스트 이름
-PG_PORT=5432          # 컨테이너 안 포트(운영 compose 는 publish 하지 않는다)
+# 술어와 가림은 `tools/prod-env.sh` 한 자리다(M17/17E · 17I R6-1) — 끊는 문면과 종료 코드만 여기 남는다.
 app_jdbc="$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL // empty')"
 [ -n "$app_jdbc" ] || _die "app 의 JDBC URL 을 읽지 못했다(판정 불가)" 2
-want_jdbc="jdbc:postgresql://${PG_SERVICE}:${PG_PORT}/${PG_DB}"
-if [ "$app_jdbc" != "$want_jdbc" ]; then
-  # 자격이 실릴 수 있는 두 자리를 **둘 다** 가린다 — 쿼리 매개변수와 authority(`//사용자:암호@호스트`).
-  # 앞 판은 `?` 뒤만 덮어서, `?` 가 없는 authority 꼴은 축어 그대로 stderr·journal 에 남았다(CR L-3).
-  # 이 문면은 운영자가 티켓·채팅에 그대로 복붙하는 자리다.
-  shown="${app_jdbc%%\?*}"; [ "$shown" = "$app_jdbc" ] || shown="${shown}?<매개변수 생략>"
-  case "$shown" in *@*) shown="jdbc:postgresql://<자격 생략>@${shown#*@}" ;; esac
-  _die "app 의 JDBC URL 이 기대 형태와 다르다(${shown} ≠ ${want_jdbc}) — 가드는 이 compose 의 ${PG_SERVICE} 를 읽는다. 호스트·포트·DB·쿼리 매개변수가 모두 같아야 둘이 같은 자리를 본다(판정 불가)" 2
-fi
+_prod_app_db_matches "$app_jdbc" "$PG_DB" \
+  || _die "app 의 JDBC URL 이 기대 형태와 다르다(${_PROD_APP_DB_SHOWN} ≠ ${_PROD_APP_DB_WANT}) — 가드는 이 compose 의 ${PROD_PG_SERVICE} 를 읽는다. 호스트·포트·DB·쿼리 매개변수가 모두 같아야 둘이 같은 자리를 본다(판정 불가)" 2
 
 # 읽기 결과를 **세 갈래**로 가른다: ok(버전 목록) · notable(이력 표 없음) · unreadable(접속·질의 실패).
 # 앞 판은 셋이 한 갈래였고, `grep` 의 「매치 0」이 `pipefail` 로 올라와 **빈 기록도 읽기 실패**가 됐다

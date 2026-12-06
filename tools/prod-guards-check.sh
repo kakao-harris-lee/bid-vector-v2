@@ -193,6 +193,18 @@ jq --arg u "jdbc:postgresql://postgres:5432/app_live?password=${RD_CRED_PROBE}" 
   "$T/cfg.json" > "$T/cfg-otherdb-cred.json" || _die "자격 변종 fixture 를 짓지 못했다 — 판정 불가" 2
 grep -q "$RD_CRED_PROBE" "$T/cfg-otherdb-cred.json" \
   || _die "자격 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
+# **authority 에 자격이 실린 변종**(M17/17E · code-review 17I R6-7 — 그 축은 가림이 코드에 있었고
+# **측정이 없었다**). `?` 가 **없어야** 이 변종이 그 축을 잰다: `?` 가 있으면 앞의 가림이 먼저 잘라
+# 내어 authority 가림을 지우는 변이에서도 초록이 된다.
+RD_AUTH_PROBE=rq-guard-auth-probe-0000
+jq --arg u "jdbc:postgresql://app:${RD_AUTH_PROBE}@postgres:5432/app_live" \
+   '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = $u' \
+  "$T/cfg.json" > "$T/cfg-otherdb-auth.json" || _die "authority 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+grep -q "$RD_AUTH_PROBE" "$T/cfg-otherdb-auth.json" \
+  || _die "authority 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
+case "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb-auth.json")" in
+  *\?*) _die "authority 변종에 '?' 가 섞였다 — 그러면 매개변수 가림이 먼저 잘라 이 축을 못 잰다. 판정 불가" 2 ;;
+esac
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -4449,6 +4461,16 @@ SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb-cred.json" _run "$RD_
 _expect_rc 3 "요건처분 — 질의 매개변수가 붙은 URL 도 대조에서 걸린다"
 _expect_text '<매개변수 생략>' "요건처분 — 그 문면이 질의 매개변수를 **가린 자리**로 바꾼다"
 _expect_no_text "$RD_CRED_PROBE" "요건처분 — 가린 자리의 값이 문면에 축어로 나오지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
+
+# ⓗ3 **그 거절 문면이 authority 의 자격도 가린다**(M17/17E · 17I R6-7 의 미측정 축). 위가 `?` 뒤를
+# 쟀다면 여기는 `//사용자:암호@호스트` 쪽이다 — `?` 가 없는 URL 이라 앞의 가림이 아무것도 자르지
+# 않고, authority 가림을 지우면 표식이 문면에 축어로 나온다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb-auth.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — authority 에 자격이 실린 URL 도 대조에서 걸린다"
+_expect_text '<자격 생략>' "요건처분 — 그 문면이 authority 를 **가린 자리**로 바꾼다"
+_expect_no_text "$RD_AUTH_PROBE" "요건처분 — authority 의 값이 문면에 축어로 나오지 않는다"
 _expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
 
 # ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).

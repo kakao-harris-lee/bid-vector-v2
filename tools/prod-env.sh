@@ -564,6 +564,41 @@ _prod_release_context() {
 }
 
 # ---------------------------------------------------------------------------
+# M17/17E — **「app 이 붙는 DB == 내가 손댈 DB」 술어 한 자리**(code-review 17I R6-1).
+#
+# 17I 가 이 술어를 두 자리에 **사본**으로 두었다(반입 가드 · 요건 행 처분). 17E 의 탈퇴 파기가
+# 셋째 사용처가 되므로 여기서 뽑는다 — 사본 셋은 한쪽만 고쳐지는 날이 오고, 그날 틀리는 쪽은
+# **다른 DB 의 행을 지우는** 자리다.
+#
+# 술어는 URL 의 마지막 조각이 아니라 **URL 전체**다. DB 이름만 비교하면 두 축으로 열린다(17I 의
+# v V4-3 실측): 호스트가 다른 서버여도 통과하고, `?currentSchema=shadow` 면 질의는 `public` 을
+# 보는데 app 은 다른 스키마에 붙는다. 기대 형태는 운영자가 고를 수 있는 것이 아니다 — 질의가
+# `docker exec` 로 **이 compose 의 postgres** 에 가므로, app 도 같은 서비스·같은 DB·매개변수 없이
+# 붙어야 둘이 같은 자리를 본다.
+#
+# **끊는 자리는 호출자다**(이 파일의 관례) — 문면과 종료 코드가 래퍼마다 다르기 때문이다(반입은
+# 「판정 불가」 2, 처분·파기는 「지우지 않았다」 3). 여기서는 판정과 **가린 표시값**만 낸다.
+PROD_PG_SERVICE=postgres   # compose 서비스 이름 = 이 망 안에서의 호스트 이름
+PROD_PG_PORT=5432          # 컨테이너 안 포트(운영 compose 는 publish 하지 않는다)
+
+# <app 이 붙는 JDBC URL> <기대 DB 이름> → 0(같다) / 1(다르다)
+#   다를 때만 `_PROD_APP_DB_SHOWN`(자격을 가린 표시값)을 채운다. `_PROD_APP_DB_WANT` 는 양쪽 다.
+_prod_app_db_matches() {
+  local app_jdbc="$1" db="$2" shown
+  _PROD_APP_DB_SHOWN=""
+  _PROD_APP_DB_WANT="jdbc:postgresql://${PROD_PG_SERVICE}:${PROD_PG_PORT}/${db}"
+  [ "$app_jdbc" = "$_PROD_APP_DB_WANT" ] && return 0
+  # 자격이 실릴 수 있는 **두 자리를 둘 다** 가린다 — 질의 매개변수와 authority(`//사용자:암호@호스트`).
+  # 앞 판(17I 이전)은 `?` 뒤만 덮어서 `?` 없는 authority 꼴이 축어 그대로 stderr·journal 에 남았다.
+  # 이 문면은 운영자가 티켓·채팅에 그대로 복붙하는 자리다.
+  shown="${app_jdbc%%\?*}"
+  [ "$shown" = "$app_jdbc" ] || shown="${shown}?<매개변수 생략>"
+  case "$shown" in *@*) shown="jdbc:postgresql://<자격 생략>@${shown#*@}" ;; esac
+  _PROD_APP_DB_SHOWN="$shown"
+  return 1
+}
+
+# ---------------------------------------------------------------------------
 # M16/16B — 래퍼 사이에 축어로 반복되던 블록 셋. #230 이 `_prod_release_context` 로 한 것과 **같은
 # 이유·같은 꼴**이다(실패는 `_die` 가 아니라 `return 1` + 사유 변수 — 끊는 자리는 호출자다).
 # 중복 래칫(`tools/duplication-ratchet.py` 의 셸 축)이 그 반복을 수로 센다.
