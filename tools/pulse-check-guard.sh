@@ -228,13 +228,13 @@ _config_case() {
   local name="$1" expect="$2" expect_tag="$3" script="$SCRIPT" rc
   shift 3
   # `--script <경로>` 는 **이 가드의 인자**이고 술어에 넘기지 않는다(스크립트에 우회 표면을
-  # 더하지 않는다 — 그 인자가 곧 가짜 응답을 먹이는 길이 된다).
-  if [ "${1:-}" = "--script" ] || [ "${3:-}" = "--script" ]; then
-    local args=() ; while [ "$#" -gt 0 ]; do
-      if [ "$1" = "--script" ]; then script="$2"; shift 2; else args+=("$1"); shift; fi
-    done
-    set -- "${args[@]}"
-  fi
+  # 더하지 않는다 — 그 인자가 곧 가짜 응답을 먹이는 길이 된다). **자리를 보지 않고 전수로**
+  # 거른다(code review r3): 위치로 보면 인자 순서를 바꾸는 날 조용히 술어에 넘어간다.
+  local args=()
+  while [ "$#" -gt 0 ]; do
+    if [ "$1" = "--script" ]; then script="$2"; shift 2; else args+=("$1"); shift; fi
+  done
+  set -- ${args[@]+"${args[@]}"}
   set +e
   "$script" "$@" >"$WORK/out" 2>&1
   rc=$?
@@ -288,9 +288,23 @@ exit "${FAKE_RC_CERT:-0}"
 FAKE
 chmod +x "$STEP/pulse-check.sh" "$STEP/prod-cert-check.sh"
 
-# (이름, 기대 코드, 신선도 코드, 인증서 코드, origin, 기대 인증서 호출 수)
+# **임계는 runbook 이 정본**이다(verifier r3 M2). 가드가 리터럴 30 을 들면 그 수가 셋째 사본이
+# 된다 — 여기서는 runbook 에서 읽고, 「한 걸음 ↔ runbook」 텍스트 등식은 `pulse-workflow-check.sh`
+# 가 따로 든다. 두 축이 사슬로 묶인다: 한 걸음이 다른 수를 넘기면 **이 등식**이 붉고, 한 걸음과
+# runbook 이 갈리면 **그 등식**이 붉는다.
+RB_MIN_DAYS="$(command grep -oE '[-][-]min-days[[:space:]]+[0-9]+' docs/runbook/m7-7f-production.md \
+  | command grep -oE '[0-9]+' | LC_ALL=C sort -u)"
+[ "$(printf '%s\n' "$RB_MIN_DAYS" | command grep -c .)" = "1" ] \
+  || _die "runbook 의 --min-days 가 한 값이 아니다 — 기대 인자를 만들 수 없다(판정 불가)" 2
+
+# (이름, 기대 코드, 신선도 코드, 인증서 코드, origin, 기대 **술어** 호출 수, 기대 **인증서** 호출 수)
+#
+# **받은 인자를 등식으로 단언한다**(verifier r3 M2). 호출 **수**만 세면 임계를 1 로 바꾸거나 술어에
+# 리터럴 주소를 넘기는 변이가 지나간다 — 둘 다 「돌긴 돈다」이고 수로는 같다. 기대 로그는 두 줄
+# 전부이고(술어 · 인증서), 인증서를 부르지 않는 경우는 첫 줄만이다.
 _step_case() {
-  local name="$1" expect="$2" fresh="$3" cert="$4" origin="$5" want_cert="$6" rc calls
+  local name="$1" expect="$2" fresh="$3" cert="$4" origin="$5" want_check="$6" want_cert="$7"
+  local rc calls checks want_log got_log
   : > "$WORK/step.log"
   set +e
   STEP_LOG="$WORK/step.log" FAKE_RC_FRESHNESS="$fresh" FAKE_RC_CERT="$cert" \
@@ -298,29 +312,47 @@ _step_case() {
   rc=$?
   set -e
   calls="$(command grep -c '^fake-cert ' "$WORK/step.log" || true)"
+  checks="$(command grep -c '^fake-pulse-check ' "$WORK/step.log" || true)"
+  want_log=""
+  [ "$want_check" = "0" ] || want_log="fake-pulse-check --origin ${origin}"
+  if [ "$want_cert" != "0" ]; then
+    local host="${origin#https://}"
+    host="${host%%/*}"
+    [ -z "$want_log" ] || want_log="${want_log}
+"
+    want_log="${want_log}fake-cert ${host} --connect ${host}:443 --min-days ${RB_MIN_DAYS}"
+  fi
+  # 꼬리 공백만 다듬는다(빈 origin 은 `$*` 에서 꼬리 공백 하나를 남긴다).
+  got_log="$(sed 's/[[:space:]]*$//' "$WORK/step.log")"
+  want_log="$(printf '%s' "$want_log" | sed 's/[[:space:]]*$//')"
   RAN=$((RAN + 1))
-  if [ "$rc" = "$expect" ] && [ "$calls" = "$want_cert" ]; then
-    echo "  ok  ${name} → ${rc} · 인증서 호출 ${calls}"
+  if [ "$rc" = "$expect" ] && [ "$calls" = "$want_cert" ] && [ "$checks" = "$want_check" ] \
+    && [ "$got_log" = "$want_log" ]; then
+    echo "  ok  ${name} → ${rc} · 술어 ${checks} · 인증서 ${calls} · 인자 등식"
   else
-    _fail "${name} — 기대 ${expect}/인증서 ${want_cert} · 실제 ${rc}/인증서 ${calls}: $(tail -1 "$WORK/out")"
+    _fail "${name} — 기대 ${expect}/술어 ${want_check}/인증서 ${want_cert} · 실제 ${rc}/${checks}/${calls}; 인자 기대[${want_log}] 실제[${got_log}]"
   fi
 }
 ORIGIN_OK="https://pulse.example.test"
-_step_case "둘 다 성하다" 0 0 0 "$ORIGIN_OK" 1
+_step_case "둘 다 성하다" 0 0 0 "$ORIGIN_OK" 1 1
 # **이 한 줄이 Codex ④ 의 요점이다**: 신선도가 붉어도 인증서를 **잰다**. 앞 판에서 step 둘을 두면
 # Actions 가 뒤를 건너뛰어, 수집이 오래 멈춘 동안 만료가 한 번도 측정되지 않았다.
-_step_case "신선도가 붉어도 인증서를 잰다" 6 6 0 "$ORIGIN_OK" 1
-_step_case "인증서만 붉다" 1 0 1 "$ORIGIN_OK" 1
+_step_case "신선도가 붉어도 인증서를 잰다" 6 6 0 "$ORIGIN_OK" 1 1
+_step_case "인증서만 붉다" 1 0 1 "$ORIGIN_OK" 1 1
 # 둘 다 붉으면 **신선도 코드**가 선다(runbook §9.7 의 표가 그 코드로 처방을 가른다).
-_step_case "둘 다 붉으면 신선도가 먼저다" 6 6 1 "$ORIGIN_OK" 1
-_step_case "도달 불가 + 인증서 판정 불가" 4 4 2 "$ORIGIN_OK" 1
+_step_case "둘 다 붉으면 신선도가 먼저다" 6 6 1 "$ORIGIN_OK" 1 1
+_step_case "도달 불가 + 인증서 판정 불가" 4 4 2 "$ORIGIN_OK" 1 1
 # 꼴이 깨진 주소는 **인증서를 재기 전에** 끊는다(포트가 붙으면 `--connect host:port:443` 이 된다).
-_step_case "origin 에 포트가 붙었다" 3 0 0 "https://pulse.example.test:8443" 0
-_step_case "origin 이 비었다" 3 3 0 "" 0
+_step_case "origin 에 포트가 붙었다" 3 0 0 "https://pulse.example.test:8443" 1 0
+_step_case "origin 이 비었다" 3 3 0 "" 1 0
 # **재지 못하면 초록이 아니다**: 술어가 자리에 없으면 그 코드가 그대로 나간다(127).
+cp "$STEP/pulse-check.sh" "$WORK/fake-pulse-check.sh"
 rm -f "$STEP/pulse-check.sh"
-_step_case "술어가 자리에 없다" 127 0 0 "$ORIGIN_OK" 1
-cp "$SCRIPT" "$STEP/pulse-check.sh" 2>/dev/null || true
+_step_case "술어가 자리에 없다" 127 0 0 "$ORIGIN_OK" 0 1
+# **가짜를 되돌려 놓는다**(code review r3). 진짜 술어를 그 자리에 두면 뒤에 오는 경우가 실물을
+# 부르고, 실물은 밖으로 TLS 를 연다 — 이 가드의 「밖으로 나가는 호출 0」이 그 한 줄로 깨진다.
+cp "$WORK/fake-pulse-check.sh" "$STEP/pulse-check.sh"
+chmod +x "$STEP/pulse-check.sh"
 
 echo "== 변이 음성 대조 — 어휘를 넓힌 판본은 「어휘 밖」에서 조용해진다"
 # **바꿔치운다**(더하지 않는다): 닫힌 어휘 줄에 어휘 밖 값을 보태면 그 경우가 통과해야 한다.

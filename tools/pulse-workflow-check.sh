@@ -28,7 +28,10 @@ cd "$(dirname "$0")/.."
 WF="${1:-.github/workflows/pulse.yml}"
 RUNNER="${2:-tools/pulse-run.sh}"
 [ -f "$WF" ] || _die "워크플로가 없다: $WF" 2
+# **`-x` 다**(code review r3): 파일이 있어도 실행 비트가 빠지면 워크플로의 `./tools/pulse-run.sh`
+# 가 126 으로 죽고, 그 사실은 **다음 예약 실행에야** 보인다. 게이트가 먼저 본다.
 [ -f "$RUNNER" ] || _die "한 걸음 스크립트가 없다: $RUNNER" 2
+[ -x "$RUNNER" ] || _die "한 걸음 스크립트에 실행 비트가 없다: $RUNNER — 워크플로가 126 으로 죽는다" 2
 command -v python3 >/dev/null 2>&1 || _die "python3 가 필요하다" 2
 
 FAILS=0
@@ -74,14 +77,17 @@ fi
 
 echo "== 변이 음성 대조 — 각 단언이 실제로 무언가를 진다"
 # **바꿔치운다**(더하지 않는다). 변이본에서 그 단언이 **붉어져야** 한다. 붉어지지 않으면 위의
-# 초록은 「막았다」가 아니라 「재지 않았다」와 같은 값이다. 아래 스물둘 가운데 **열넷은 앞선 두
-# 판정이 초록으로 통과시킨 것**이다(r1 일곱 · r2 다섯 + step 추가 + env 리터럴).
+# 초록은 「막았다」가 아니라 「재지 않았다」와 같은 값이다. **수를 여기 적지 않는다** — 변이는
+# 라운드마다 늘고 손으로 적은 수는 그때마다 낡는다(실제로 낡았다). 끝 줄이 **센 수**를 적는다.
+# 그 가운데 앞선 판정들이 **초록으로 통과시킨 것**이 r1 일곱 · r2 다섯 + step 추가 + env 리터럴 ·
+# r3 의 `on` 철자 셋이다.
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
 # 변이 **하나**의 꼴. 바꾸는 대상만 다르고(워크플로 · 한 걸음 스크립트) 나머지는 같으므로 한 자리에
 # 둔다 — 두 벌로 두면 한쪽만 고쳐지는 날이 오고, 셸 중복 래칫이 그 사본을 먼저 잡는다(실측 5 → 6).
 # 사본을 가리켜 **같은 술어**를 다시 돌린다(술어를 두 벌 쓰면 둘이 갈린다).
+MUTATIONS_RED=0
 _mutate_and_expect_red() {
   local name="$1" target="$2" sed_expr="$3" src wf="$WF" runner="$RUNNER" mutant rc
   case "$target" in
@@ -91,12 +97,23 @@ _mutate_and_expect_red() {
   esac
   sed "$sed_expr" "$src" > "$mutant"
   cmp -s "$src" "$mutant" && { _fail "변이 '${name}' 가 아무것도 바꾸지 않았다 — 앵커가 어긋났다"; return; }
-  if [ "$target" = "wf" ]; then wf="$mutant"; else runner="$mutant"; fi
+  # **사본에 실행 비트를 준다**(`runner` 변이에 한해). 주지 않으면 모든 runner 변이가 실행 비트
+  # 술어에서 2 로 죽어 **제 축이 아닌 사유로** 붉는다 — 「맞는 코드, 틀린 사유」다. 비트 축 자체를
+  # 재는 변이만 `nobit` 로 그 걸음을 건너뛴다.
+  if [ "$target" = "wf" ]; then
+    wf="$mutant"
+  else
+    runner="$mutant"
+    # 사본 파일은 변이마다 **재사용**되므로 비트를 명시적으로 세운다/지운다 — 앞 변이가 남긴
+    # 비트가 다음 변이의 전제가 되면 그 경우는 제 축을 재지 못한다.
+    if [ "${4:-bit}" = "nobit" ]; then chmod -x "$mutant"; else chmod +x "$mutant"; fi
+  fi
   set +e
   PULSE_WORKFLOW_CHECK_NO_MUTATION=1 "$SELF" "$wf" "$runner" >/dev/null 2>&1
   rc=$?
   set -e
   if [ "$rc" != "0" ]; then
+    MUTATIONS_RED=$((MUTATIONS_RED + 1))
     echo "  ok  ${name} → 변이본에서 붉다(${rc})"
   else
     _fail "${name} — 변이본이 초록이다: 그 단언은 아무것도 지지 않는다"
@@ -105,6 +122,8 @@ _mutate_and_expect_red() {
 
 _mutate_wf() { _mutate_and_expect_red "$1" wf "$2"; }
 _mutate_runner() { _mutate_and_expect_red "$1" runner "$2"; }
+# 비트 축 전용 — 사본에 실행 비트를 주지 않는다(`sed` 가 만든 그대로).
+_mutate_runner_nobit() { _mutate_and_expect_red "$1" runner "$2" nobit; }
 
 if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   # ── 조건·무시 (r1) ────────────────────────────────────────────────────────
@@ -158,12 +177,26 @@ if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
     's|^permissions:$|permissions:\n  contents: read\npermissions:|'
   _mutate_wf '따옴표 친 "on" 을 함께 둔다' \
     's|^on:$|"on":\n  workflow_dispatch:\non:|'
+  # **철자 셋**(verifier r3 M1). YAML 1.1 은 `ON`·`On`·`yes` 를 전부 불리언 True 로 읽어 값으로는
+  # `on` 과 구별되지 않는다 — GitHub 은 그 철자를 `on` 으로 읽지 않아 **트리거가 사라진다**.
+  # 그래서 최상위 키는 값이 아니라 **토큰**으로 본다.
+  _mutate_wf "on 을 ON 으로 쓴다" 's|^on:$|ON:|'
+  _mutate_wf "on 을 On 으로 쓴다" 's|^on:$|On:|'
+  _mutate_wf "on 을 yes 로 쓴다" 's|^on:$|yes:|'
   # ── 파일을 넘는 등식 (r1 ③) ──────────────────────────────────────────────
   _mutate_runner "인증서 임계를 운영과 어긋나게 한다" 's|--min-days 30|--min-days 21|'
+  # ── 실행 비트 (code review r3) ───────────────────────────────────────────
+  # 사본은 `sed` 로 만들어지므로 비트가 **처음부터 없다** — 그 자체가 이 축의 변이다. 내용을
+  # 바꾸지 않고(주석 한 줄만 더해 `cmp` 를 지나게 한다) 비트만 없는 판이 붉는지 본다.
+  _mutate_runner_nobit "실행 비트가 없다" '1a\# 실행 비트 축의 변이(사본은 비트 없이 만들어진다)'
 fi
 
 if [ "$FAILS" -gt 0 ]; then
   echo "pulse-workflow-check: FAIL ${FAILS}" >&2
   exit 1
 fi
-echo "pulse-workflow-check: OK"
+if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" = "1" ]; then
+  echo "pulse-workflow-check: OK (변이 대조 없이 — 사본 판정)"
+else
+  echo "pulse-workflow-check: OK — 정본 구조 등식 · 임계 등식 · 변이 음성 대조 ${MUTATIONS_RED} 전부 붉음"
+fi

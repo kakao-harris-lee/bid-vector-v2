@@ -26,6 +26,7 @@
 from __future__ import annotations
 
 import argparse
+import pathlib
 import re
 import sys
 
@@ -97,23 +98,47 @@ StrictLoader.add_constructor(
 )
 
 
-def normalize_top_keys(document: dict, fails: list[str]) -> dict:
-    """YAML 1.1 은 맨 `on` 을 **불리언 True** 로 읽는다. GitHub 은 둘 다 `on` 으로 읽는다.
+def top_key_tokens(text: str, fails: list[str]) -> None:
+    """최상위 키를 **토큰 그대로** 읽어 철자 등식으로 본다.
 
-    그래서 `"on":` 과 `on:` 을 **함께** 두면 PyYAML 에게는 다른 키 둘이라 중복 키 로더를 지나고,
-    GitHub 에게는 같은 키가 두 번이라 워크플로가 무효가 된다 — 예약이 사라지고 **실패 통지도 없다**
-    (verifier r2 H2r2 ⑧). 두 꼴이 함께 있으면 거절하고, 하나뿐이면 `on` 으로 모은다.
+    값으로 읽으면 안 되는 이유: YAML 1.1 의 implicit resolver 는 `on`·`ON`·`On`·`yes`·`true` 를
+    **모두 불리언 True** 로 읽는다. 그래서 「불리언 키는 `on` 이다」로 모으면 `ON:`·`yes:` 로 쓴
+    사본이 정본 등식을 **지난다**(verifier r3 M1 이 실측). GitHub 은 그 철자를 `on` 으로 읽지
+    않으므로 그 워크플로는 **트리거가 없는** 무효 판이 되고, 예약도 실패 통지도 없다.
+
+    `yaml.compose` 는 생성자를 돌리지 않고 노드 그래프만 만든다 — 키 노드의 `value` 가 **쓰인
+    그대로의 문자열**이다(`on:` 과 `"on":` 은 둘 다 `on`, `ON:` 은 `ON`). 그래서 여기서는
+    ⓐ 같은 철자가 두 번인가 ⓑ 철자 집합이 정본의 키 집합과 같은가 둘만 본다.
     """
-    has_bool = True in document
-    has_text = "on" in document
-    if has_bool and has_text:
+    try:
+        root = yaml.compose(text, Loader=StrictLoader)
+    except yaml.YAMLError as error:  # 본문 파싱에서 같은 오류를 다시 낸다
+        fails.append(f"최상위 키를 토큰으로 읽지 못했다: {error}")
+        return
+    if not isinstance(root, yaml.MappingNode):
+        fails.append("최상위가 매핑이 아니다")
+        return
+    tokens = [key.value for key, _ in root.value]
+    duplicated = sorted({token for token in tokens if tokens.count(token) > 1})
+    if duplicated:
         fails.append(
-            '최상위에 `on:`(불리언으로 읽히는 맨 키)과 `"on":`(문자열)이 **함께** 있다 — '
-            "GitHub 은 둘 다 `on` 으로 읽어 워크플로가 무효가 되고, 무효가 된 예약은 "
-            "실패 통지조차 내지 않는다"
+            f"최상위에 같은 키가 두 번 있다: {duplicated} — PyYAML 에게는 다른 키여도 "
+            "GitHub 에게는 같은 키이고, 그 워크플로는 무효가 된다(무효가 된 예약은 실패 통지조차 "
+            "내지 않는다)"
         )
-        return document
-    if has_bool:
+    extra = sorted(set(tokens) - set(CANONICAL))
+    missing = sorted(set(CANONICAL) - set(tokens))
+    if extra or missing:
+        fails.append(
+            f"최상위 키의 **철자**가 정본과 다르다 — 정본에 없는 철자 {extra} · 빠진 철자 "
+            f"{missing}. `ON`·`On`·`yes` 는 YAML 에게 `on` 과 같은 값이지만 GitHub 에게는 "
+            "**다른 키**다(트리거가 사라진다)"
+        )
+
+
+def normalize_top_keys(document: dict) -> dict:
+    """토큰 검사를 지난 문서의 불리언 키 `True` 를 값 비교를 위해 `on` 으로 되돌린다."""
+    if True in document:
         document = dict(document)
         document["on"] = document.pop(True)
     return document
@@ -227,8 +252,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        with open(args.workflow, encoding="utf-8") as handle:
-            document = yaml.load(handle, Loader=StrictLoader)
+        text = pathlib.Path(args.workflow).read_text(encoding="utf-8")
+        document = yaml.load(text, Loader=StrictLoader)
     except OSError as error:
         sys.stderr.write(f"pulse-workflow-contract: 워크플로를 읽지 못했다: {error}\n")
         return 2
@@ -240,9 +265,9 @@ def main() -> int:
         return 2
 
     fails: list[str] = []
-    document = normalize_top_keys(document, fails)
+    top_key_tokens(text, fails)
     if not fails:
-        compare(CANONICAL, document, "<워크플로>", fails)
+        compare(CANONICAL, normalize_top_keys(document), "<워크플로>", fails)
 
     if fails:
         for line in fails:
