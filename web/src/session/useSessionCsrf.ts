@@ -21,32 +21,22 @@ export type SessionCsrfState = 'pending' | 'ready' | 'unavailable';
 const SESSION_QUERY_KEY = ['session'] as const;
 
 /**
- * 「세션 없음」의 답은 **브라우저에서 401 이다**(D-6). `GET /api/session` 은 서버의 무인증 허용
- * 목록 밖이라 쿠키가 없거나 폐기된 요청을 인증 필터가 끊는다 — 컨트롤러의 404 는 운영자 자격
- * 헤더로 인증을 지난 경우뿐이고 화면은 그 헤더를 보내지 않는다.
- *
- * 그래서 그 401 을 읽기 실패로 올리지 않는다. 올리면 「세션이 없다」가 「읽지 못했다」로 읽혀,
- * 로그인이 필요한 사람에게 새로고침을 권하게 된다. 그 밖의 실패는 그대로 올린다.
- */
-async function readSessionOrNone(): Promise<SessionResponse | null> {
-  try {
-    return await readSession();
-  } catch (error) {
-    if (isUnauthorized(error)) {
-      return null;
-    }
-    throw error;
-  }
-}
-
-/**
  * 쓰기를 하는 화면이 **새로고침 뒤에도 CSRF 값을 쥐게** 한다(M7/7E-1 — 7A 가 알려진 제한으로
  * 남긴 cr r2 L-1).
  *
  * CSRF 값은 메모리에만 있어 새로고침하면 사라진다. 서버는 `GET /api/session` 으로 쥔 쿠키에서
- * 그 값을 다시 유도해 주고 읽기는 CSRF 면제다. 세션이 없으면(그 답은 401 이다 —
- * [readSessionOrNone]) `signedIn` 이 거짓이고 그때는 **값을 기억하지 않는다**(fail-closed —
- * 서버가 쓰기를 거부한다).
+ * 그 값을 다시 유도해 주고 읽기는 CSRF 면제다.
+ *
+ * **「세션 없음」의 답은 브라우저에서 401 이다**(D-6). 그 경로는 서버의 무인증 허용 목록 밖이라
+ * 쿠키가 없거나 폐기된 요청을 인증 필터가 끊는다 — 컨트롤러의 404 는 운영자 자격 헤더로 인증을
+ * 지난 경우뿐이고 화면은 그 헤더를 보내지 않는다. 그 401 을 **오류로 둔 채 여기서 유도한다**:
+ * 성공 `null` 로 바꾸면 그 답이 캐시에 **data 로** 남고, 로그인 자리는 캐시를 비우지 않으므로
+ * 방금 로그인한 사람의 다음 화면이 그 묵은 답을 먼저 본다(실측으로 그 얼굴이 섰다). data 없는
+ * 오류는 다시 걸리는 순간 `pending` 으로 돌아가므로 그 자리가 생기지 않는다.
+ *
+ * 세션이 없으면 **값을 기억하지 않는다**(fail-closed — 서버가 쓰기를 거부한다). 401 에서는 조회
+ * 함수가 기억에 닿기 전에 던지므로 **메모리를 건드리지 않는다**: 쥔 값을 그 답으로 지우는 것은
+ * 이 훅의 일이 아니고(세션을 끝내는 뒤처리가 그 자리다), 값이 남아도 그 쓰기는 서버가 거부한다.
  *
  * 쓰기 미들웨어 안에서 네트워크를 타지 않는 이유: 숨은 호출은 「어느 요청이 세션을 조회하는가」를
  * 호출자에게서 감춘다. 화면이 뜰 때 한 번 부르는 쪽이 그 자리를 드러낸다.
@@ -66,7 +56,7 @@ export function useSessionCsrf(): {
     queryFn: async ({ client }): Promise<SessionResponse | null> => {
       const cache = client.getQueryCache();
       const mine = cache.find({ queryKey: SESSION_QUERY_KEY, exact: true });
-      const read = await readSessionOrNone();
+      const read = await readSession();
       if (mine === undefined || cache.find({ queryKey: SESSION_QUERY_KEY, exact: true }) !== mine) {
         // **버려진 조회의 늦은 응답은 기억하지 않는다**(D-7). 세션을 끝내는 뒤처리가 캐시를
         // 비우고 나면 이 조회의 항목은 사라진다 — 그 뒤에 닿은 응답이 기억까지 하면 그 사이에
@@ -83,9 +73,12 @@ export function useSessionCsrf(): {
   });
 
   if (session.data === undefined) {
+    if (!session.isError) {
+      return { signedIn: null, csrf: 'pending' };
+    }
     // 실패로 끝난 조회는 **기다려도 열리지 않는다** — `pending` 에 두면 그 절이 조용히 영영
-    // 잠긴다(D-4).
-    return { signedIn: null, csrf: session.isError ? 'unavailable' : 'pending' };
+    // 잠긴다(D-4). 그 가운데 401 만 「세션 없음」이고(D-6), 나머지는 「읽지 못했다」다.
+    return { signedIn: isUnauthorized(session.error) ? false : null, csrf: 'unavailable' };
   }
   // 세션이 없으면 **값을 기억하지 않았다**(fail-closed) — 그래서 `ready` 도 아니다.
   return { signedIn: session.data !== null, csrf: session.data === null ? 'unavailable' : 'ready' };
