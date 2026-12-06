@@ -4,6 +4,7 @@ import bidvector.adapters.persistence.ConnectionSource
 import bidvector.adapters.persistence.OwnTransactionConnectionSource
 import bidvector.adapters.persistence.TransactionBoundary
 import bidvector.workflow.access.AccountProvisioning
+import bidvector.workflow.access.AccountSelfService
 import bidvector.workflow.access.BrowserAccessPolicyData
 import bidvector.workflow.access.BrowserAccessWorkflow
 import bidvector.workflow.access.BrowserSessionKey
@@ -49,6 +50,20 @@ interface BrowserAccessTransaction {
      * 긴 작업이 이 느슨한 경계로 들어오려면 게이트 설정을 먼저 바꿔야 한다.
      */
     fun <T> inSignInScope(action: (BrowserAccessWorkflow) -> T): T
+
+    /**
+     * 계정 보안 자기 관리(M17/17E) — **빌려주는 use case 가 다른 타입**이다
+     * ([AccountSelfService]). 이름이 따로인 것은 JVM 서명이 겹쳐서가 아니라 의도다: 이 자리로
+     * 들어온 호출자는 세션을 만드는 포트에 닿을 수 없다(그 class 가 그것을 쥐지 않는다).
+     *
+     * 커밋 경계는 짧은 경로와 같다 — 지금 여기 있는 일은 `UPDATE` 한 문장이라 묶을 쌍이 없다.
+     * KDF 를 돌리는 자기 관리 쓰기(17E 의 비밀 문구 변경)가 오면 [inSignInScope] 의 사유가 그대로
+     * 적용되므로 그 라운드가 **그 경로의 공급원을 따로 정한다** — 이 자리를 조용히 느슨하게
+     * 바꾸는 쪽이 아니다.
+     *
+     * 이 자리를 부를 수 있는 호출자도 하나로 못박힌다(`app.adapter.member-call-pairs`).
+     */
+    fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T
 }
 
 /** 운영자 명령 경로의 같은 경계 — **다른 타입**이라 요청 경로가 이것을 주입받을 수 없다. */
@@ -80,6 +95,27 @@ class JdbcBrowserAccessTransaction(
         transactions.inTransaction { action(assemble(transactions)) }
 
     override fun <T> inSignInScope(action: (BrowserAccessWorkflow) -> T): T = action(assemble(perStatement))
+
+    /**
+     * 자기 관리도 **문장마다 제 트랜잭션**이다([inSignInScope] 와 같은 공급원) — 비밀 문구 변경이
+     * KDF 를 둘 돌리기 때문이다(현재 값 검증 + 새 값 해싱). 그 느린 구간이 풀 커넥션을 쥐면
+     * 로그인과 같은 증폭이 선다. 한 커밋이 필요한 묶음은 포트 **한 호출** 안에 있다
+     * (`AccountSelfWritePort` 의 조건부 UPDATE + 세션 폐기) — 경계가 느슨해져도 쪼개질 쌍이 없다.
+     */
+    override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T {
+        val bounded = SignInConnections(perStatement, policy.lockWait)
+        return action(
+            AccountSelfService(
+                accounts = JdbcAccountStore(bounded),
+                writes = JdbcAccountSelfWrite(bounded),
+                sessions = JdbcBrowserSessionStore(perStatement),
+                hasher = hasher,
+                clock = clock,
+                policy = policy,
+                signUpPolicy = signUpPolicy,
+            ),
+        )
+    }
 
     /**
      * 계정 행을 잠그는 문장은 **전부** 대기 상한 아래 선다(code-review r4 M-1) — 확정뿐 아니라

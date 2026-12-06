@@ -4,6 +4,7 @@ import { readStrategy } from '../api/queries';
 import { isUnauthorized, SignedOutFace } from '../components/WriteFailure';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
+import { AccountSecuritySection } from './AccountSecuritySection';
 import { ProfileSection } from './ProfileSection';
 import { STRATEGY_QUERY_KEY } from './strategyEdit';
 import { StrategySection } from './StrategySection';
@@ -45,6 +46,8 @@ export function SettingsScreen() {
       <StrategySection />
 
       <ProfileSection />
+
+      <AccountSecuritySection />
 
       <section data-testid="settings-not-ready" className="flex flex-col gap-2">
         <h3 className="text-base font-semibold">준비 중</h3>

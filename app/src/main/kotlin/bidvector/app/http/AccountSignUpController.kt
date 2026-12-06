@@ -53,7 +53,7 @@ class AccountSignUpController(
         // **상한이 KDF 보다 앞**이다 — 뒤에 두면 거부당할 요청도 해시를 한 번 돌리고, 그 비용이
         // 무인증으로 닿는 자리의 증폭이 된다. 그 순서를 endpoint test 가 잠근다.
         if (!throttle.admit(request.remoteAddr.orEmpty())) {
-            return refused(request, HttpStatus.TOO_MANY_REQUESTS, ErrorCode.SIGN_UP_RATE_LIMITED, "가입 시도가 너무 잦다")
+            return refusedWith(request, HttpStatus.TOO_MANY_REQUESTS, ErrorCode.SIGN_UP_RATE_LIMITED, "가입 시도가 너무 잦다")
         }
         return respond(access.signUp(login, clear), request)
     }
@@ -75,22 +75,22 @@ class AccountSignUpController(
             }
 
             is SignUpOutcome.RefusedLoginNameShape -> {
-                refused(request, HttpStatus.BAD_REQUEST, ErrorCode.LOGIN_NAME_INVALID, "아이디의 형식이 올바르지 않다")
+                refusedWith(request, HttpStatus.BAD_REQUEST, ErrorCode.LOGIN_NAME_INVALID, "아이디의 형식이 올바르지 않다")
             }
 
             is SignUpOutcome.RefusedPassphraseShape -> {
-                refused(request, HttpStatus.BAD_REQUEST, ErrorCode.PASSPHRASE_INVALID, "비밀번호의 형식이 올바르지 않다")
+                refusedWith(request, HttpStatus.BAD_REQUEST, ErrorCode.PASSPHRASE_INVALID, "비밀번호의 형식이 올바르지 않다")
             }
 
             // **다른 정보를 함께 내지 않는다** — 그 계정이 언제 생겼는지·누구인지 0.
             is SignUpOutcome.RefusedDuplicate -> {
-                refused(request, HttpStatus.CONFLICT, ErrorCode.ACCOUNT_EXISTS, "이미 쓰이는 아이디다")
+                refusedWith(request, HttpStatus.CONFLICT, ErrorCode.ACCOUNT_EXISTS, "이미 쓰이는 아이디다")
             }
 
             // 계정은 섰는데 세션이 서지 않았다 — **계정을 지우지 않는다**(권한이 새는 방향이
             // 아니다). 그 사람은 로그인으로 들어올 수 있으므로 화면이 그렇게 안내한다.
             is SignUpOutcome.SessionUnavailable -> {
-                refused(
+                refusedWith(
                     request,
                     HttpStatus.SERVICE_UNAVAILABLE,
                     ErrorCode.SIGN_UP_SESSION_UNAVAILABLE,
@@ -98,15 +98,4 @@ class AccountSignUpController(
                 )
             }
         }
-
-    /** 거부 응답 하나 — 문면에 입력값을 싣지 않는다([ErrorBody] 의 규율 그대로). */
-    private fun refused(
-        request: HttpServletRequest,
-        status: HttpStatus,
-        code: String,
-        message: String,
-    ): ResponseEntity<Any> =
-        ResponseEntity
-            .status(status)
-            .body(ErrorBody(code, message, request.correlationIdOrUnknown()))
 }

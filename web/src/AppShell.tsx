@@ -2,7 +2,6 @@ import { QueryClientProvider, useQuery } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 
-import { rememberCsrf } from './api/client';
 import { listBidCases, listNotifications, readProfile, signOut } from './api/queries';
 import { bidCasesQueryKey, notificationsUnreadQueryKey, PROFILE_QUERY_KEY } from './api/queryKeys';
 import { openCaseCountOf } from './display/bidBoxDisplay';
@@ -10,11 +9,10 @@ import { AbsentValue } from './components/AbsentValue';
 import { Button } from './components/Button';
 import { queryClient } from './queryClient';
 import { notFoundSlot, PRE_SESSION_PATHS, screenSlots, type ScreenSlot } from './routes';
+import { endSessionLocally } from './session/endSession';
 
 /** 셸의 이름 — 문서 제목도 이 한 자리를 쓴다(머리글과 탭 이름이 갈리지 않는다). */
 const APP_NAME = 'bid-vector 운영자';
-
-const LOGIN_PATH = '/login';
 
 /** 하단 탭이 칸을 주는 자리와 「더 보기」가 품는 자리 — 분류는 자리 표가 든다(`routes.tsx`). */
 const PRIMARY_SLOTS = screenSlots.filter((slot) => slot.nav === 'primary');
@@ -280,16 +278,9 @@ function ShellFrame() {
     } finally {
       setSigningOut(false);
     }
-    rememberCsrf(null);
-    try {
-      // **이동 뒤에** 비운다(cr L-10). 비우기가 먼저면 아직 로그인 자리가 아닌 찰나에 배지
-      // 질의가 한 번 더 나가 세션 없는 401 을 받는다.
-      await navigate(LOGIN_PATH);
-    } finally {
-      // 그래도 **어떤 경우에도** 비운다(cr N-5) — 이동이 거부돼도 앞 사람의 서버 상태가
-      // 다음 화면에 남지 않는다. 캐시는 계정의 것이다.
-      queryClient.clear();
-    }
+    // 정리는 **한 자리**다(M17/17E) — 설정의 전체 세션 종료가 같은 정리를 쓴다(그쪽도 현재
+    // 세션을 끊는다). 순서와 `finally` 의 사유는 그 함수의 KDoc 이 든다.
+    await endSessionLocally(navigate, 'signed-out');
   }
 
   const moreActive = MORE_SLOTS.some((slot) => slot.path === pathname);

@@ -190,6 +190,17 @@ jq '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql:/
 [ "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb.json")" \
   != "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg.json")" ] \
   || _die "다른 DB 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
+# **두 값이 함께 움직인 변종**(M17/17E 수정 라운드 1 · Codex r1 blocker). 운영 env 가 반입 뒤 바뀌면서
+# `POSTGRES_DB` 와 app 의 JDBC URL 이 **함께** 옮겨 간 꼴이다 — 해석된 둘만 보면 여전히 같으므로
+# `_prod_app_db_matches` 는 통과한다. 이 세계에서 **돌고 있는** app 은 옛 DB 를 쓰고, 그 어긋남을
+# 보는 것은 컨테이너 실측뿐이다.
+jq '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql://postgres:5432/app_live"
+    | .services.postgres.environment.POSTGRES_DB = "app_live"' \
+  "$T/cfg.json" > "$T/cfg-bothdb.json" || _die "두 값 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+[ "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-bothdb.json")" \
+  = "jdbc:postgresql://postgres:5432/$(jq -r '.services.postgres.environment.POSTGRES_DB' "$T/cfg-bothdb.json")" ] \
+  || _die "두 값 변종이 서로 어긋난다 — 그러면 앞 대조에서 먼저 걸려 이 축을 못 잰다. 판정 불가" 2
+
 # **질의 매개변수에 자격이 실린 변종**(vr r6 L-r6-1). 거절 문면은 운영자가 티켓·채팅에 그대로
 # 복붙하는 자리라, 그 자리에서 URL 을 축어로 실으면 거기서 샌다. 표식은 **합성 값**이고 운영 어디에도
 # 없다 — 이 파일이 짓고 이 파일이 지운다.
@@ -199,6 +210,18 @@ jq --arg u "jdbc:postgresql://postgres:5432/app_live?password=${RD_CRED_PROBE}" 
   "$T/cfg.json" > "$T/cfg-otherdb-cred.json" || _die "자격 변종 fixture 를 짓지 못했다 — 판정 불가" 2
 grep -q "$RD_CRED_PROBE" "$T/cfg-otherdb-cred.json" \
   || _die "자격 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
+# **authority 에 자격이 실린 변종**(M17/17E · code-review 17I R6-7 — 그 축은 가림이 코드에 있었고
+# **측정이 없었다**). `?` 가 **없어야** 이 변종이 그 축을 잰다: `?` 가 있으면 앞의 가림이 먼저 잘라
+# 내어 authority 가림을 지우는 변이에서도 초록이 된다.
+RD_AUTH_PROBE=rq-guard-auth-probe-0000
+jq --arg u "jdbc:postgresql://app:${RD_AUTH_PROBE}@postgres:5432/app_live" \
+   '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = $u' \
+  "$T/cfg.json" > "$T/cfg-otherdb-auth.json" || _die "authority 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+grep -q "$RD_AUTH_PROBE" "$T/cfg-otherdb-auth.json" \
+  || _die "authority 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
+case "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb-auth.json")" in
+  *\?*) _die "authority 변종에 '?' 가 섞였다 — 그러면 매개변수 가림이 먼저 잘라 이 축을 못 잰다. 판정 불가" 2 ;;
+esac
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -442,6 +465,15 @@ case "${1:-}" in
           fi ;;
         # **M17/17J** — 사본이 **지금 도는가**(code-review r1 H-1 의 축). 비어 있으면 앞 판 그대로다.
         *State.Running*) printf '%s\n' "${SHIM_COPY_RUNNING:-}" ;;
+        # **M17/17E 수정 라운드 1** — 탈퇴 파기 래퍼가 **돌고 있는 app 의 연결 설정**을 묻는 자리.
+        # 진짜 서식은 `.Config.Env` 를 돌며 이름 하나만 거르므로 가짜도 **그 하나만** 낸다 —
+        # 다른 변수를 함께 내면 「전체 env 덤프를 하지 않는다」 단언이 가짜의 관대함 위에서
+        # 초록이 된다. `SHIM_APP_ENV_RC` 는 조회 자체가 실패하는 세계(판정 불가)이고
+        # `SHIM_APP_ENV_DUP` 는 값이 둘로 나오는 세계다.
+        *Config.Env*)
+          [ -z "${SHIM_APP_ENV_RC:-}" ] || exit "${SHIM_APP_ENV_RC}"
+          [ -z "${SHIM_APP_ENV_JDBC:-}" ] || printf '%s\n' "${SHIM_APP_ENV_JDBC}"
+          [ -z "${SHIM_APP_ENV_DUP:-}" ] || printf '%s\n' "${SHIM_APP_ENV_DUP}" ;;
         *) [ -z "${SHIM_TYPED_INSPECT_RC:-}" ] || exit "${SHIM_TYPED_INSPECT_RC}" ;;
       esac
     else
@@ -660,6 +692,8 @@ export SHIM_TYPED_INSPECT_RC="" SHIM_INSPECT_IMAGE="" SHIM_INSPECT_LABEL=""
 export SHIM_LABELS_RC="" SHIM_LABELS_JSON="" SHIM_RM_RC="" SHIM_PG_RESTORE_ERR=""
 export SHIM_IMAGE_INSPECT_RC="" SHIM_LABEL_INSPECT_RC="" SHIM_PS_LABEL_HIT="" SHIM_COMPOSE_PS_ALL_ONLY=""
 export SHIM_DOCKER_ROOT="" SHIM_COPY_RUNNING=""
+# **M17/17E** — 탈퇴 파기 래퍼의 「돌고 있는 app 의 연결」 자리. 전부 빈 값이 앞 판 그대로다.
+export SHIM_APP_ENV_JDBC="" SHIM_APP_ENV_DUP="" SHIM_APP_ENV_RC=""
 # `_run` 과 `: > "$SHIM_LOG"` 자리마다 차례도 되감는다 — 그 둘을 한 함수로 묶는다.
 _shim_seq_reset() { : > "$SHIM_RUN_SEQ_FILE"; }
 _shim_seq_reset
@@ -857,6 +891,7 @@ BACKTICK_FILES=(
   tools/prod-restore-check.sh
   tools/prod-run-watch.sh
   tools/prod-alert-telegram.sh
+  tools/prod-account-purge.sh
 )
 # **실값을 주석에 베껴 적지 않는다**(승인 전 묶음 — cr L-3·L-4 · vr L-3). 이 slice 에서 손으로 적은
 # 수가 세 라운드 연속 어긋났다(507↔508 · 212↔216 · 2805↔2809). 게이트가 실값을 **찍으므로** 주석의
@@ -900,10 +935,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 13 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 열세 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 14 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 열넷 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(13 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(14 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -2841,6 +2876,11 @@ _exit_code_equation_check 개찰수집 CollectionExitCode \
 _exit_code_equation_check 개찰승격 CollectionExitCode \
   app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-opening-promote.sh
 
+# M17/17E — 탈퇴 파기. 러너 쪽 열거가 **제 파일에 산다**(`AccountPurgeExitCode`) — 다른 러너들이
+# `*Lines.kt` 에 두는 것과 자리가 다를 뿐, 등식이 읽는 꼴은 같다.
+_exit_code_equation_check 탈퇴파기 AccountPurgeExitCode \
+  app/src/main/kotlin/bidvector/app/retention/AccountPurgeRunner.kt tools/prod-account-purge.sh
+
 # ── 잠금 — 미룸(4) ↔ 전제 실패(3) ──────────────────────────────────────────────
 _op_reset
 # 승격의 미룸은 **수집이 그 자리를 만든 뒤**가 실제 꼴이다(수집이 잠금을 쥐고 도는 동안 승격 타이머가
@@ -4451,6 +4491,16 @@ _expect_text '<매개변수 생략>' "요건처분 — 그 문면이 질의 매�
 _expect_no_text "$RD_CRED_PROBE" "요건처분 — 가린 자리의 값이 문면에 축어로 나오지 않는다"
 _expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
 
+# ⓗ3 **그 거절 문면이 authority 의 자격도 가린다**(M17/17E · 17I R6-7 의 미측정 축). 위가 `?` 뒤를
+# 쟀다면 여기는 `//사용자:암호@호스트` 쪽이다 — `?` 가 없는 URL 이라 앞의 가림이 아무것도 자르지
+# 않고, authority 가림을 지우면 표식이 문면에 축어로 나온다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb-auth.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — authority 에 자격이 실린 URL 도 대조에서 걸린다"
+_expect_text '<자격 생략>' "요건처분 — 그 문면이 authority 를 **가린 자리**로 바꾼다"
+_expect_no_text "$RD_AUTH_PROBE" "요건처분 — authority 의 값이 문면에 축어로 나오지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
+
 # ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).
 _rd_reset
 SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
@@ -4483,6 +4533,156 @@ _expect_rc 4 "요건처분 — 프로젝트 잠금이 잡혀 있으면 **미룬�
 _expect_no_log ' psql ' "요건처분 — 그 미룸이 psql 앞에서 끝난다"
 _release_lock
 _rd_reset
+
+echo "== 탈퇴 파기(prod-account-purge.sh) — 지울 DB 실측 · 자격 비노출 · 제동 (M17/17E 수정 라운드 1)"
+# **r1 까지 이 래퍼의 거동을 재는 경우가 0 이었다**(verifier r1 F-5): 가드가 보던 것은 종료 코드
+# 등식과 백틱 모집단뿐이라, 「지울 DB 대조」 호출을 통째로 지워도 초록이었다. 여기서 재는 축은 넷이다 —
+#   ① **지울 DB 가 돌고 있는 app 의 DB 인가**(해석값이 아니라 컨테이너 실측 · 판정 불가 갈래 전수)
+#   ② **자격이 추적에도 나오지 않는가**(xtrace 를 실제로 켜고 합성 표식을 찾는다 · 양성 대조 포함)
+#   ③ **자격 파일 권한**
+#   ④ **제동 코드 5 와 상한 인자**
+# 거절은 전부 **컨테이너 실행 전**이어야 한다 — 그 사실을 `run --rm` 의 부재로 센다.
+AP_SCRIPT=./tools/prod-account-purge.sh
+AP_CRED="$T/owner.credential"
+AP_CRED_LOOSE="$T/owner-loose.credential"
+# 합성 자격 표식 — 운영 어디에도 없다. 이 파일이 짓고 이 파일이 지운다.
+AP_CRED_PROBE=ap-guard-owner-cred-probe-0000
+# URL 의 authority 에 실린 자격 — 소유자 자격과 **다른 축**이다(verifier r2 N-2). 합성 값이다.
+AP_URL_PROBE=ap-guard-url-cred-probe-0000
+AP_OWNER=ap_guard_owner_role
+printf '%s\n' "$AP_CRED_PROBE" > "$AP_CRED"
+chmod 400 "$AP_CRED"
+printf '%s\n' "$AP_CRED_PROBE" > "$AP_CRED_LOOSE"
+chmod 644 "$AP_CRED_LOOSE"
+AP_ARGS=(--env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ"
+  --owner-credential-file "$AP_CRED" --owner-username "$AP_OWNER")
+# fixture 의 기대 URL — `POSTGRES_DB` 기본값(`x`)에서 **유도한다**(손으로 적지 않는다).
+AP_LIVE_JDBC="jdbc:postgresql://postgres:5432/$(jq -r '.services.postgres.environment.POSTGRES_DB' "$T/cfg.json")"
+
+# ⓐ 전제가 서면 **일회 컨테이너를 띄운다** — 자격은 **이름만** 실린다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 0 "탈퇴파기 — 전제가 서면 돈다"
+_expect_log 'run --rm' "탈퇴파기 — 일회 컨테이너를 띄운다"
+_expect_log '\-e BIDVECTOR_PERSISTENCE_CREDENTIAL' "탈퇴파기 — 자격은 **이름만** 싣는다"
+_expect_log '\-e BIDVECTOR_PERSISTENCE_JDBCURL' "탈퇴파기 — 검증한 대상을 러너에 **고정**한다"
+_expect_no_log "$AP_CRED_PROBE" "탈퇴파기 — 자격 **값**이 argv 에 없다"
+_expect_log 'bidvector.purge.mode=once' "탈퇴파기 — 러너를 켠다"
+_expect_no_log 'max-accounts' "탈퇴파기 — 상한을 주지 않으면 그 인자를 싣지 않는다(기본은 러너의 정책 값)"
+
+# ⓑ **돌고 있는 app 이 다른 DB** — 해석값은 멀쩡한데 컨테이너가 옛 DB 를 쓰는 세계다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC='jdbc:postgresql://postgres:5432/app_live' \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 돌고 있는 app 이 다른 DB 면 지우지 않는다"
+_expect_text '돌고 있는 app 이 붙은 DB' "탈퇴파기 — 그 사유를 말한다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 **컨테이너 실행 전**에 끝난다"
+
+# ⓒ **env 의 두 값이 함께 바뀐 세계**(Codex r1 blocker 의 바로 그 꼴). 해석된 둘끼리는 여전히 같아
+# 앞 대조가 통과하고, 어긋남을 보는 것은 **컨테이너 실측**뿐이다. 이 경우가 없으면 그 blocker 의
+# 처방이 측정 밖이다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_CONFIG_FILE="$T/cfg-bothdb.json" SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — env 의 DB 이름과 JDBC 가 **함께** 바뀌어도 걸린다"
+_expect_text '돌고 있는 app 이 붙은 DB' "탈퇴파기 — 그 사유가 **실측 대조**의 것이다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
+
+# ⓒ2 **해석값 대조는 따로 선다**(변이로 드러난 자리). 위 ⓑⓒ 는 **실측 대조**가 지므로 그 하나만
+# 남겨도 초록이다 — 둘을 가르는 세계는 「해석된 설정은 다른 DB 를 가리키는데 돌고 있는 app 은
+# 아직 옳은 DB 에 있다」이고, 그때 거절하는 것은 해석값 대조뿐이다. 다음 기동이 app 을 다른 DB 로
+# 옮길 설정 위에서 되돌릴 수 없는 삭제를 돌리지 않는다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_CONFIG_FILE="$T/cfg-otherdb.json" SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 해석된 설정이 다른 DB 를 가리키면 지우지 않는다(돌고 있는 app 이 옳아도)"
+_expect_text 'app 이 붙는 DB 가 지울 대상과 다르다' "탈퇴파기 — 그 사유가 **해석값 대조**의 것이다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
+
+# ⓓ~ⓕ **판정 불가는 「같다」가 아니다** — 셋을 각각 잰다.
+SHIM_COMPOSE_PS_ID="" _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 실행 중인 app 컨테이너가 없으면 지우지 않는다"
+_expect_text '실행 중인 app 컨테이너가 없다' "탈퇴파기 — 그 사유를 말한다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+SHIM_COMPOSE_PS_ID="$(printf 'appfake\nappfake2')" SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — app 컨테이너가 둘이면 판정 불가로 선다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_RC=1 _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 컨테이너 설정을 읽지 못하면 판정 불가로 선다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="" _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 그 변수가 비어 있으면 판정 불가로 선다(빈 값을 「같다」로 접지 않는다)"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" SHIM_APP_ENV_DUP="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기 — 그 변수가 둘로 나오면 판정 불가로 선다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+# ⓖ **자격 파일 권한** — runbook 이 `0400` 으로 적고 설치가 그렇게 둔다. 넓으면 거절이다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" --env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ" \
+  --owner-credential-file "$AP_CRED_LOOSE" --owner-username "$AP_OWNER"
+_expect_rc 3 "탈퇴파기 — 자격 파일 권한이 0400 이 아니면 지우지 않는다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+# ⓗ **추적을 켜도 자격 값이 나오지 않는다**(code-review r1 MEDIUM · Codex r1 high). 앞 판은
+# `VAR="$(cat …)"` 였고 bash 의 xtrace 는 대입을 **확장된 값으로** 찍는다.
+#
+# **양성 대조가 같은 run 에 있다**: 자격이 아닌 값(소유자 이름)은 추적에 **보여야** 한다 — 안 보이면
+# 이 단언은 「추적이 아예 안 켜졌다」와 구별되지 않는다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run bash -x "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 0 "탈퇴파기(xtrace) — 추적을 켜도 그대로 돈다"
+_expect_text "$AP_OWNER" "탈퇴파기(xtrace) — **추적이 실제로 켜졌다**(자격 아닌 값은 보인다)"
+_expect_no_text "$AP_CRED_PROBE" "탈퇴파기(xtrace) — 자격 **값**이 추적에 나오지 않는다"
+
+# ⓘ **상한 인자** — 주면 러너에 실리고, 모양이 틀리면 전제 실패(3)다. 러너까지 가서 바인딩으로
+# 죽으면 그 run 은 `1`(러너 예외)이 되어 운영자가 「파기가 터졌다」로 읽는다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts 9
+_expect_rc 0 "탈퇴파기 — 상한을 주면 그대로 돈다"
+_expect_log 'bidvector.purge.max-accounts=9' "탈퇴파기 — 그 값이 러너 인자로 실린다"
+
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts 0
+_expect_rc 3 "탈퇴파기 — 상한 0 은 전제 실패다(러너 예외로 흘리지 않는다)"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts many
+_expect_rc 3 "탈퇴파기 — 상한이 정수가 아니면 전제 실패다"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+# ⓘ2 **자릿수 상한**(cr r2 LOW) — 「비었나 · 숫자 아닌가 · 0 인가」 셋은 `99999999999999` 를
+# 통과시키고 그 값은 러너의 `Int` 바인딩에서 죽어 **1**(러너 예외)이 된다. 인자 실수는 전제 실패여야
+# 한다 — 운영자가 보는 것이 「파기가 터졌다」면 안 된다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts 99999999999999
+_expect_rc 3 "탈퇴파기 — 상한이 Int 범위를 넘으면 전제 실패다(러너 예외로 흘리지 않는다)"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
+
+# ⓗ2 **거부 경로의 xtrace 에도 URL 의 자격이 나오지 않는다**(verifier r2 N-2). 문면 가림
+# (`<자격 생략>`)은 추적 아래에서 무력하다 — 대조 호출과 고정 대입이 추적 꺼진 범위 **안**에
+# 있어야 닫힌다. 돌고 있는 app 의 URL 에 자격이 실린 세계로 잰다(그 값은 기대 꼴과 달라 거부로 간다).
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="jdbc:postgresql://app:${AP_URL_PROBE}@postgres:5432/app_live" \
+  _run bash -x "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기(xtrace) — 자격이 실린 URL 의 거부도 전제 실패다"
+_expect_text "$AP_OWNER" "탈퇴파기(xtrace · 거부) — **추적이 실제로 켜졌다**(자격 아닌 값은 보인다)"
+_expect_text '<자격 생략>' "탈퇴파기(xtrace · 거부) — 거절 문면이 authority 를 가린 자리로 바꾼다"
+_expect_no_text "$AP_URL_PROBE" "탈퇴파기(xtrace · 거부) — URL 에 실린 자격이 추적에도 나오지 않는다"
+_expect_no_log 'run --rm' "탈퇴파기(xtrace · 거부) — 그 거절이 컨테이너 실행 전에 끝난다"
+
+# ⓙ **제동 코드** — 러너가 `5` 를 내면 래퍼는 그 값을 그대로 내고 처치를 말한다(번역하지 않는다).
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" SHIM_RUN_RC=5 \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 5 "탈퇴파기 — 러너의 제동 코드를 그대로 낸다"
+_expect_text 'max-accounts' "탈퇴파기 — 그 문면이 처치(상한을 그 run 에 한해 올린다)를 말한다"
+
+# ⓚ **러너의 코드 밖은 7 로 번역한다** — 제동 코드를 더해도 그 번역이 그대로 선다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" SHIM_RUN_RC=137 \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 7 "탈퇴파기 — 러너의 셋 밖은 7 로 낸다"
 
 echo "== 재승격 갈래(prod-opening-promote.sh --repromote) — 낙찰 표식이 고른다 · 평시 무변경 (M16/16A2 F-1)"
 # verifier F-1 의 처방 ⓒ. 재는 축은 다섯이다 —
@@ -6026,14 +6226,16 @@ RB=docs/runbook/m7-7f-production.md
 # **그 절의 몸통을 먼저 잘라** 그 안에서 표를 읽는다 — 다음 `### ` 또는 `## ` 가 경계다.
 # 머리말은 **축어 접두**로 찾는다(정규식이 아니다 — `awk` 의 `~` 에 `\.` 를 넘기면 경고가 나고 그
 # 점이 아무 글자나 받는다). 끝 경계는 다음 `## `·`### ` 머리말이다.
-_rb_section() { # <절 머리말의 축어 접두> — 그 절의 몸통만
+_rb_section() { # <절 머리말의 축어 접두> [<runbook 파일 — 기본 $RB>] — 그 절의 몸통만
+  # **파일을 인자로 받는다**(M17/17E) — 탈퇴 파기 절은 보존 runbook 에 산다. 사본 helper 를
+  # 두지 않고 기본값만 `$RB` 로 두어 기존 호출자는 그대로다.
   awk -v pat="$1" '
     index($0, pat) == 1 { inb = 1; next }
     inb && /^#{2,3} / { inb = 0 }
-    inb' "$RB"
+    inb' "${2:-$RB}"
 }
-_rb_code_table() { # <절 머리말의 축어 접두> — 그 절의 「종료 코드」 표가 든 코드 집합
-  _rb_section "$1" | sed -n '/^#### 종료 코드/,/^#### /p' \
+_rb_code_table() { # <절 머리말의 축어 접두> [<runbook 파일>] — 그 절의 「종료 코드」 표가 든 코드 집합
+  _rb_section "$1" "${2:-$RB}" | sed -n '/^#### 종료 코드/,/^#### /p' \
     | sed -n 's/^| `\([0-9]*\)` |.*/\1/p' | LC_ALL=C sort -u | tr '\n' ' '
 }
 bk_src=tools/prod-backup.sh
@@ -6050,6 +6252,62 @@ else
   _bad "백업 — runbook §8.7 표의 코드 집합과 래퍼의 집합이 다르다: 표[${bk_tbl}] · 래퍼[${bk_code}] — 코드를 더했으면 표를 함께 고친다"
 fi
 unset bk_src bk_tbl bk_code bk_out_n bk_out_u bk_before
+
+# ── M17/17E — 탈퇴 파기 래퍼의 세 갈래 등식 ───────────────────────────────────
+# 러너 ↔ 래퍼 `case` 는 위 `_exit_code_equation_check` 가 이미 잰다. 여기서 재는 것은 **runbook 표**다.
+# 절이 보존 runbook 에 살아서 `_rb_code_table` 에 파일을 넘긴다(그 helper 는 이 라운드에 인자를 받게
+# 됐고 기본값은 `$RB` 그대로다).
+#
+# 래퍼가 낼 수 있는 집합 = 정상 종료 `0` + `_die … N` 리터럴 + `case` 가지의 `exit N` +
+# **잠금 갈래가 내는 값**. 마지막이 `_die "$_PROD_LOCK_ERR" "$_PROD_LOCK_EXIT"` 라 리터럴이 아니다 —
+# 그 변수를 **정하는 공유 술어**(`_prod_stack_locks`)의 수까지 모아야 집합이 닫힌다(백업 래퍼가
+# 같은 자리에서 배운 것이다).
+ap_rb=docs/runbook/m6-6b3-retention.md
+ap_src=tools/prod-account-purge.sh
+ap_tbl="$(_rb_code_table '### 4.5 ' "$ap_rb" || true)"
+ap_case="$(awk '/^case "\$rc" in$/ {inb = 1; next} inb && /^esac$/ {exit} inb' "$ap_src")"
+ap_code="$(printf '0\n'
+  sed -n 's/.*_die "[^"]*" \([0-9]\+\).*/\1/p' "$ap_src"
+  # **그대로 흘려보내는 값**(`exit "$rc"`)은 가지 라벨이 곧 그 집합이다 — 러너 값을 손으로 적지 않는다.
+  printf '%s\n' "$ap_case" | sed -nE 's/^  ([0-9|]+)\).*/\1/p' | tr '|' '\n'
+  printf '%s\n' "$ap_case" | command grep -oE 'exit [0-9]+' | awk '{print $2}'
+  sed -n '/^_prod_stack_locks()/,/^}/s/.*_PROD_LOCK_EXIT=\([0-9]\+\).*/\1/p' tools/prod-env.sh)"
+ap_code="$(printf '%s\n' "$ap_code" | command grep -v '^$' | LC_ALL=C sort -u | tr '\n' ' ')"
+if [ -n "$ap_tbl" ] && [ "$ap_tbl" = "$ap_code" ]; then
+  _ok "탈퇴 파기 — runbook §4.5 표의 코드 집합이 래퍼가 낼 수 있는 집합과 같다(${ap_code})"
+else
+  _bad "탈퇴 파기 — runbook §4.5 표의 코드 집합과 래퍼의 집합이 다르다: 표[${ap_tbl}] · 래퍼[${ap_code}] — 코드를 더했으면 표를 함께 고친다"
+fi
+unset ap_rb ap_src ap_tbl ap_code ap_case
+
+# **M17/17E 수정 라운드 1 — 파기 unit 의 문면**(Codex r1 high ②). 그 unit 은 **인스턴스가 아닌데**
+# `ExecStart` 가 `%i` 를 썼고, systemd 는 그 자리를 **빈 문자열**로 확장한다 — 그대로 설치하면 래퍼가
+# 사용법(3)으로 매일 선다. `User=` 도 없어 root 로 돌고, 그러면 `_prod_project_lock` 이 잠금 디렉터리
+# 소유자와 UID 가 달라 거절한다. 둘 다 **설치해 봐야** 드러나는 꼴이라 문면에서 잰다.
+#
+# 모집단은 그 절의 `.service` 블록 하나다 — `%n`(OnFailure 의 unit 이름)은 인스턴스 지정자가 아니므로
+# 보지 않는다.
+ap_unit="$(awk '/^# \/etc\/systemd\/system\/bidvector-account-purge\.service$/ {inb = 1}
+                inb && /^```$/ {exit}
+                inb {print}' docs/runbook/m6-6b3-retention.md)"
+if [ -z "$ap_unit" ]; then
+  _die "파기 unit 블록을 읽지 못했다(절이 옮겨졌다 — 추출을 고친다) · 판정 불가" 2
+fi
+ap_exec="$(printf '%s\n' "$ap_unit" | awk '/^ExecStart=/ {inb = 1} inb {print} inb && !/\\$/ {exit}')"
+case "$ap_exec" in
+  *%i*|*%I*) _bad "탈퇴 파기 — unit 의 ExecStart 가 인스턴스 지정자를 쓴다 — 이 unit 은 인스턴스가 아니라 그 자리가 **빈 문자열**이 된다" ;;
+  *) _ok "탈퇴 파기 — unit 의 ExecStart 에 인스턴스 지정자가 없다(리터럴 인자다)" ;;
+esac
+printf '%s\n' "$ap_unit" | grep -qE '^User=[a-z_][a-z0-9_-]*$' \
+  && _ok "탈퇴 파기 — unit 이 실행 사용자를 적는다(root 로 돌면 잠금 소유자와 UID 가 다르다)" \
+  || _bad "탈퇴 파기 — unit 에 User= 가 없다 — 시스템 service 는 root 로 돌고 잠금이 매일 거절한다"
+printf '%s\n' "$ap_unit" | grep -qE '^TimeoutStartSec=' \
+  && _ok "탈퇴 파기 — unit 에 전체 실행 시간 상한이 있다(공유 잠금 보유 시간을 제한한다)" \
+  || _bad "탈퇴 파기 — unit 에 TimeoutStartSec= 가 없다 — 한 계정의 경합이 수집·백업·반입을 함께 민다"
+printf '%s\n' "$ap_unit" | grep -qE -- '--owner-username [A-Za-z_][A-Za-z0-9_]*$' \
+  && _ok "탈퇴 파기 — unit 이 소유자 이름을 **리터럴로** 넘긴다" \
+  || _bad "탈퇴 파기 — unit 의 --owner-username 뒤가 리터럴이 아니다 — 확장 결과가 비면 래퍼가 사용법(3)으로 선다"
+unset ap_unit ap_exec
 
 # **§8.1(복원 점검) 표에도 같은 등식을 세운다**(code-review r2 L-10). 이 라운드가 그 래퍼에 코드
 # **둘**(`2`·`11`)을 더하고 `9` 의 뜻을 넓혔다 — §8.7 쪽은 등식이 있어 다음에 더하는 사람이 표를

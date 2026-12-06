@@ -275,6 +275,73 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/account/sessions/revoke-all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 전체 세션 종료 — 이 계정의 모든 브라우저 세션 폐기(M17/17E)
+         * @description **현재 세션도 끊는다**(계약 D-17E-9). 침해 대응 기능이라 기본값을 전부 끊는 쪽으로 두고 「다른 기기만」을 두지 않는다 — 현재 세션을 남기려면 그것을 가리키는 식별자가 폐기 질의에 들어가야 하고, 그러면 그 값을 쥔 쪽이 자기 세션을 살려 두는 경로가 생긴다.
+         *     **계정은 요청에서 받지 않는다** — 세션 인증이 낸 주체뿐이다. 본문도 받지 않는다(받을 값이 없고, 없으면 Content-Type 협상·키 검사·바인딩 표면이 함께 없다). 상태를 바꾸는 메서드라 CSRF 헤더를 요구한다.
+         *     **운영자 자격 헤더로는 닿지 않는다** — `/api/account` 는 계정 범위 뿌리이고 그 경로의 자격 헤더 주체는 계정 행이 없다(401). 응답은 로그아웃과 같은 모양이다: 204 와 쿠키 삭제. 멱등이라 살아 있는 세션이 없어도 같은 204 다.
+         */
+        post: operations["revokeAllSessions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/passphrase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 내 비밀번호 변경(M17/17E)
+         * @description **현재 비밀번호를 함께 받는다**(계약 D-17E-8 · 우회 ⑤). 화면의 확인 단계는 오조작을 줄일 뿐이고 세션을 훔친 쪽은 화면을 지나지 않는다 — 재확인은 서버가 요구한다. 저장 층의 쓰기가 「지금 저장된 해시가 검증 때 읽은 그 해시일 때만」이라는 행 조건 아래 돌아서, 세션만 쥔 쪽은 현재 값을 모르면 바꾸지 못한다.
+         *     새 값은 **가입과 같은 정책**을 지난다 — 가입에서 거부되는 값이 변경으로 들어오는 길을 두지 않는다.
+         *     **성공하면 다시 로그인해야 한다**(D-17E-17). 자격이 바뀐 순간 그 계정의 세션은 예외 없이 끊기고, 응답은 로그아웃과 같은 모양이다(204 와 쿠키 삭제). 재확인 실패는 **403** 이고 사유를 나누지 않는다 — 401 로 내면 화면이 「로그아웃됐다」로 읽는다.
+         */
+        post: operations["changePassphrase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/account/withdrawal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 탈퇴 요청 — 계정을 닫는다(M17/17E)
+         * @description **두 단계의 첫 단계다**(계약 D-17E-1). 이 요청은 계정을 **닫고** 세션을 전부 폐기한다. 남은 행을 지우는 것은 이 경로가 아니라 **소유자 권한의 일회성 레인**이다 — 출하 프로세스에 파기 능력을 두지 않는다.
+         *     **닫기는 되돌릴 수 없다**(표 트리거가 NULL → 값 한 방향만 허용한다). 그래서 현재 비밀번호 재확인이 오조작 방지가 아니라 권한 경계다: 세션만 훔친 쪽이 계정을 파기시킬 수 있으면 그것은 파괴 경로다.
+         *     **메서드가 `DELETE /api/account` 가 아닌 이유**는 본문이다 — 재확인 값을 실어야 하는데 DELETE 본문은 중간 계층이 떨어뜨릴 수 있고, 표면 전수 게이트의 모집단이 POST 매핑이라 DELETE 로 두면 본문 거부 꼴을 재는 자리 밖에 선다.
+         *     **알려진 제한**: 닫기와 파기 사이의 창(하루) 동안 그 계정의 행은 DB 에 있고 그날의 덤프에 실린다. 「유예」가 아니라 레인 지연이다 — 복구 경로는 짓지 않았다.
+         */
+        post: operations["requestWithdrawal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/notices": {
         parameters: {
             query?: never;
@@ -1155,6 +1222,13 @@ export interface components {
             /** @description 정정은 **사유가 필수**다 — 원본은 타임라인에 남는다(500자 상한). */
             reason: string;
         };
+        PassphraseChangeRequest: {
+            currentPassphrase: string;
+            newPassphrase: string;
+        };
+        WithdrawalRequest: {
+            passphrase: string;
+        };
         SignUpRequest: {
             loginName: string;
             passphrase: string;
@@ -1882,7 +1956,7 @@ export interface components {
         };
         ErrorBody: {
             /** @enum {string} */
-            code: "UNAUTHENTICATED" | "NOT_FOUND" | "NOTICE_NOT_FOUND" | "EVALUATION_SNAPSHOT_NOT_FOUND" | "INVALID_STORED_STRATEGY" | "INTERNAL_ERROR" | "MAX_ACTIVE_BIDS_NOT_CONFIGURED" | "CANDIDATE_CAP_EXCEEDED" | "INVALID_REQUEST" | "STRATEGY_CHANGED_DURING_COMPUTATION" | "SESSION_NOT_FOUND" | "SESSION_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "ACTOR_MISMATCH" | "SYSTEM_ACTOR_NOT_PERMITTED" | "STALE_REVISION" | "INVALID_TRANSITION" | "SESSION_ALREADY_ACTIVE" | "EDIT_SESSION_CONFLICT" | "STRATEGY_VALUE_INVALID" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "NOTICE_SNAPSHOT_UNAVAILABLE" | "CAPACITY_ROWS_EXCEEDED" | "LOGIN_NAME_INVALID" | "PASSPHRASE_INVALID" | "ACCOUNT_EXISTS" | "SIGN_UP_RATE_LIMITED" | "SIGN_UP_SESSION_UNAVAILABLE";
+            code: "UNAUTHENTICATED" | "NOT_FOUND" | "NOTICE_NOT_FOUND" | "EVALUATION_SNAPSHOT_NOT_FOUND" | "INVALID_STORED_STRATEGY" | "INTERNAL_ERROR" | "MAX_ACTIVE_BIDS_NOT_CONFIGURED" | "CANDIDATE_CAP_EXCEEDED" | "INVALID_REQUEST" | "STRATEGY_CHANGED_DURING_COMPUTATION" | "SESSION_NOT_FOUND" | "SESSION_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "ACTOR_MISMATCH" | "SYSTEM_ACTOR_NOT_PERMITTED" | "STALE_REVISION" | "INVALID_TRANSITION" | "SESSION_ALREADY_ACTIVE" | "EDIT_SESSION_CONFLICT" | "STRATEGY_VALUE_INVALID" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "NOTICE_SNAPSHOT_UNAVAILABLE" | "CAPACITY_ROWS_EXCEEDED" | "LOGIN_NAME_INVALID" | "PASSPHRASE_INVALID" | "ACCOUNT_EXISTS" | "SIGN_UP_RATE_LIMITED" | "SIGN_UP_SESSION_UNAVAILABLE" | "REAUTHENTICATION_FAILED";
             message: string;
             correlationId: string;
         };
@@ -2900,6 +2974,158 @@ export interface operations {
                 };
             };
             /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    revokeAllSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 폐기 완료(본문 없음). 쿠키 삭제가 함께 온다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아님** — 둘을 구분하지 않는다. code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패. code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    changePassphrase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PassphraseChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description 바뀌었다(본문 없음). 쿠키 삭제가 함께 오고 모든 세션이 끊겼다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 본문의 꼴이 아니거나 새 비밀번호가 정책 밖이다. code: INVALID_REQUEST · PASSPHRASE_INVALID */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아님** — 둘을 구분하지 않는다. code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 재확인 실패 — 현재 비밀번호 불일치·잠김·경합·그 사이의 자격 이동을 **구분하지 않는다**. code: REAUTHENTICATION_FAILED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패. code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    requestWithdrawal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawalRequest"];
+            };
+        };
+        responses: {
+            /** @description 닫혔다(본문 없음). 쿠키 삭제가 함께 오고 모든 세션이 끊겼다 */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description 본문의 꼴이 아니다. code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아님** — 둘을 구분하지 않는다. code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 재확인 실패 — 사유를 나누지 않는다. code: REAUTHENTICATION_FAILED */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패. code: INTERNAL_ERROR */
             500: {
                 headers: {
                     [name: string]: unknown;

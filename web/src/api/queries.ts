@@ -233,6 +233,50 @@ export async function signOut(): Promise<void> {
   }
 }
 
+/**
+ * 전체 세션 종료(M17/17E) — **현재 세션도 끊긴다**(계약 D-17E-9). 그래서 호출부는 로그아웃과
+ * 같은 정리를 돌려야 한다(`endSessionLocally`).
+ *
+ * 204 라 성공을 상태로 판정하는 것도, 실패를 **삼키지 않는** 것도 `signOut` 과 같은 사유다 —
+ * 폐기되지 않았는데 끊긴 것처럼 보이면 사용자가 살아 있는 세션을 남긴 채 떠난다. 본문을 보내지
+ * 않는다(서버가 받지 않는다 — 받을 값이 없다).
+ */
+export async function revokeAllSessions(): Promise<void> {
+  const { error, response } = await apiClient.POST('/api/account/sessions/revoke-all');
+  if (!response.ok) {
+    raise(response.status, error);
+  }
+}
+
+/**
+ * 비밀번호 변경(M17/17E) — **현재 값을 함께 보낸다**(서버가 재확인을 요구한다). 성공하면 그
+ * 계정의 세션이 전부 끊기므로 호출부는 로그아웃과 같은 뒤처리를 한다.
+ *
+ * 실패를 삼키지 않는 사유는 위와 같다 — 바뀌지 않았는데 바뀐 것처럼 보이면 사용자가 옛 값을
+ * 버린다.
+ */
+export async function changePassphrase(current: string, replacement: string): Promise<void> {
+  const { error, response } = await apiClient.POST('/api/account/passphrase', {
+    body: { currentPassphrase: current, newPassphrase: replacement },
+  });
+  if (!response.ok) {
+    raise(response.status, error);
+  }
+}
+
+/**
+ * 탈퇴 요청(M17/17E) — 계정을 **닫는다**. 되돌릴 수 없고, 남은 행은 하루 안에 파기된다.
+ * 현재 비밀번호를 함께 보내는 것은 서버의 요구다(화면 확인은 방어가 아니다).
+ */
+export async function requestWithdrawal(passphrase: string): Promise<void> {
+  const { error, response } = await apiClient.POST('/api/account/withdrawal', {
+    body: { passphrase },
+  });
+  if (!response.ok) {
+    raise(response.status, error);
+  }
+}
+
 export async function searchNotices(query: NoticeSearchQuery): Promise<Listed<NoticeSummary, NoticesResultState>> {
   const { data, error, response } = await apiClient.GET('/api/notices', { params: { query } });
   return {

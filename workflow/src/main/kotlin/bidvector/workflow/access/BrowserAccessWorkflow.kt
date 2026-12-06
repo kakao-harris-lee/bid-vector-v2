@@ -84,6 +84,10 @@ class SessionDescription(
  *
  * 거부는 전부 같은 모양이다 — 계정 부재·잠금·해시 불일치·세션 부재·폐기·만료·CSRF 불일치가
  * 호출부에 구분되어 나가지 않는다(사유를 나누면 무엇이 존재하는지가 새어 나간다).
+ *
+ * **인증 뒤에 자기 계정에 하는 일은 여기 없다** — [AccountSelfService] 다(전체 세션 종료 ·
+ * 17E 가 더할 비밀 문구 변경·탈퇴 요청). 그 class 는 세션을 만드는 포트를 받지 않으므로 위의
+ * 「[signIn] 하나」 단언이 그 표면이 늘어도 그대로 선다.
  */
 class BrowserAccessWorkflow(
     private val accounts: AccountStorePort,

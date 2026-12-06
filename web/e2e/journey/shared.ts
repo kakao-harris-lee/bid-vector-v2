@@ -744,3 +744,40 @@ export async function driveToRecorded(page: Page, noticeNumber: string): Promise
     return (await response.json()) as BidCaseRow;
   }
 }
+
+/**
+ * **화면을 지나 가입한다**(M15/15B · M17/17E) — 로그인 자리의 「계정 만들기」에서 출발해 새
+ * 아이디로 계정을 세우고 가입 응답의 상태 코드를 낸다.
+ *
+ * 공유 자리에 둔 이유: **자기 계정을 스스로 만드는 여정이 둘**이 됐다(가입 · 탈퇴). 탈퇴는
+ * 되돌릴 수 없어 공유 fixture 계정을 쓸 수 없고, 그래서 둘 다 이 걸음으로 출발한다. 사본을
+ * 두면 가입 화면의 칸 이름이 바뀌는 날 한쪽만 고쳐진다.
+ *
+ * 아이디는 **부르는 쪽이 짓는다** — 여정마다 접두가 달라야 한 실행 안에서 서로의 이름과 겹치지
+ * 않는다([freshJourneyLogin]).
+ */
+export async function signUpThroughScreen(page: Page, loginName: string, passphrase: string): Promise<number> {
+  await page.goto('/login');
+  await page.getByTestId('go-signup').click();
+  await expect(page.getByTestId('screen-signup')).toBeVisible();
+
+  await page.fill('input[name="loginName"]', loginName);
+  await page.fill('input[name="passphrase"]', passphrase);
+  await page.fill('input[name="passphraseConfirm"]', passphrase);
+
+  const created = page.waitForResponse(
+    (one) => one.url().endsWith('/api/accounts') && one.request().method() === 'POST',
+  );
+  await page.getByTestId('signup-submit').click();
+  return (await created).status();
+}
+
+/**
+ * 실행마다 새 아이디 — 하네스의 Postgres 는 실행마다 버려지지만 **한 실행 안에서 재시도가 돌면**
+ * 같은 이름이 409 가 되고, 그러면 재는 축이 아니라 이름 충돌을 보게 된다.
+ *
+ * 계약의 글자 집합(`[a-z0-9._-]`) 안에서만 짓는다 — 밖으로 나가면 400 이고 그것은 다른 축이다.
+ */
+export function freshJourneyLogin(prefix: string): string {
+  return `journey-${prefix}-${Date.now().toString(36)}`;
+}

@@ -24,6 +24,9 @@ import java.util.function.Supplier
 import javax.sql.DataSource
 
 private const val OWNER_DATA_SOURCE_TYPE = "org.postgresql.ds.PGSimpleDataSource"
+
+/** 소유자 연결을 **만드는** 유일한 자리(M17/17E) — 네 배선의 사본을 여기로 모았다. */
+private const val OWNER_DATA_SOURCE_FACTORY = "bidvector.app.wiring.OwnerDataSourceKt"
 private const val RETENTION_WIRING_CLASS = "bidvector.app.wiring.RetentionWiring"
 private const val RETENTION_WORKFLOW_PACKAGE = "bidvector.workflow.retention"
 private const val ZONE_ID_TYPE = "java.time.ZoneId"
@@ -33,19 +36,25 @@ private const val RETENTION_CUTOFF_TYPE = "bidvector.workflow.retention.Retentio
 /**
  * **소유자 권한 연결을 쥐어도 되는 자리**(설계 검토 (2b) 「소유자 연결 팩토리」) — **셋**이다.
  * migration(`PersistenceWiring.migrateAsOwner`) · 보존(`RetentionWiring`) · 계정 명령
- * (`AccountCommandWiring`, M7/7D)이다. 넷째가 생기면 이 등식이 붉어진다.
+ * (`AccountCommandWiring`, M7/7D)·넷(`AccountPurgeWiring`, M17/17E)이다. 다섯째가 생기면 이 등식이 붉어진다.
  *
  * **셋째의 근거**: 계정 생성과 비밀 문구 교체는 **앱 역할이 권한을 갖지 않는 일**이다(V20 의
  * 열 단위 GRANT — 앱 역할은 `account` 에 INSERT 가 없고 해시 열에 UPDATE 가 없다). 그래서 그
  * 명령만 소유자 연결로 돌고, 그 배선은 **조건부**다(`bidvector.account.mode` 가 없으면 설정
  * 자체가 올라오지 않는다 — 평소 기동에는 이 자리가 존재하지 않는다). 연결은 `PersistenceWiring`
  * 과 같은 관례로 **지역 객체**이고 빈으로 노출되지 않는다.
+ *
+ * **넷째의 근거**(M17/17E): 탈퇴 파기는 앱 역할이 권한을 갖지 않는 일이다 — 계정 소유 표의
+ * DELETE 가 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력 셋은 트리거가 **표 소유자만**
+ * 통과시킨다. 그 배선도 조건부이고(`bidvector.purge.mode`), 연결은 같은 관례로 지역 객체다.
+ * 이 능력은 **계정 소유 행 전수**를 지우므로 셋째보다 더 좁게 둘 이유가 있지 둘 이유가 없다.
  */
 private val OWNER_CONNECTION_HOLDERS =
     listOf(
         "bidvector.app.wiring.PersistenceWiring",
         "bidvector.app.wiring.RetentionWiring",
         "bidvector.app.wiring.AccountCommandWiring",
+        "bidvector.app.wiring.AccountPurgeWiring",
     )
 
 /**
@@ -258,15 +267,35 @@ class RetentionWiringTest {
         }
     }
 
+    /**
+     * **경계가 두 자리로 나뉘었다**(M17/17E). 네 배선이 같은 여섯 줄을 들고 있던 것을 공유
+     * 자리로 모으면서, 「소유자 연결을 쥔 자리」 한 집합이던 것이 ⓐ **타입을 이름 부르는 자리**와
+     * ⓑ **그 능력을 쓰는 자리**로 갈렸다. 둘 다 재야 사본이던 때만큼 좁다 — ⓐ 만 재면 공유
+     * 자리를 아무나 부를 수 있고, ⓑ 만 재면 누가 타입을 직접 이름 불러 또 만들 수 있다.
+     */
     @Test
-    fun `소유자 연결 타입을 참조하는 production 클래스는 등재된 배선뿐이다`() {
-        val holders =
+    fun `소유자 연결 타입을 이름 부르는 production 클래스는 그 한 자리뿐이다`() {
+        val namers =
             productionClasses()
                 .filter { candidate ->
                     candidate.directDependenciesFromSelf.any { it.targetClass.fullName == OWNER_DATA_SOURCE_TYPE }
                 }.map { it.fullName }
 
-        holders shouldContainExactlyInAnyOrder OWNER_CONNECTION_HOLDERS
+        namers shouldContainExactlyInAnyOrder listOf(OWNER_DATA_SOURCE_FACTORY)
+    }
+
+    @Test
+    fun `소유자 연결을 만드는 자리를 부르는 production 클래스는 등재된 배선뿐이다`() {
+        val callers =
+            productionClasses()
+                .filter { candidate ->
+                    candidate.fullName != OWNER_DATA_SOURCE_FACTORY &&
+                        candidate.directDependenciesFromSelf.any {
+                            it.targetClass.fullName == OWNER_DATA_SOURCE_FACTORY
+                        }
+                }.map { it.fullName }
+
+        callers shouldContainExactlyInAnyOrder OWNER_CONNECTION_HOLDERS
     }
 
     /**

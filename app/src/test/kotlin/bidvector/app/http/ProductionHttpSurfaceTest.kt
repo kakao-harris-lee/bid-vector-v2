@@ -143,6 +143,23 @@ class ProductionHttpSurfaceTest {
      */
     private fun signIn(): ProbeSession {
         seedProbeAccount()
+        return logIn()
+    }
+
+    /**
+     * 심은 계정으로 **세션을 하나 더** 낸다(계정 행은 다시 심지 않는다).
+     *
+     * 이 자리가 필요해진 이유(M17/17E) — 표면 전수는 「쓰레기 본문으로 두드리면 부작용이 없다」를
+     * 전제했다. 경로 변수를 가진 매핑은 없는 id 로 404 가 되고, 본문을 읽는 매핑은 `{}` 로 400 이
+     * 되기 때문이다. **입력을 아예 받지 않는 상태 변경**(전체 세션 종료)이 생기면서 그 전제가
+     * 깨졌다: 그 매핑을 세션 축으로 두드리면 **두드리는 세션 자신이 폐기된다**. 그러면 그 뒤의
+     * 계정 전용 경로가 전부 401 이 되어 「닿지 않는 매핑」으로 잘못 세어진다(실측: 계정 전용
+     * 스물둘이 그렇게 셌다).
+     *
+     * 그래서 전제를 되살리는 대신 **측정을 경로마다 독립**으로 만든다 — 두드림마다 새 세션이다.
+     * 탈퇴(17E V33)가 같은 성질의 매핑을 하나 더 더하므로 이 꼴이 그때도 선다.
+     */
+    private fun logIn(): ProbeSession {
         val headers = HttpHeaders().apply { contentType = MediaType.APPLICATION_JSON }
         val response =
             restTemplate.exchange(
@@ -290,8 +307,9 @@ class ProductionHttpSurfaceTest {
         // **모집단을 판정으로 가른다**(M7/7B, 팀장 결정 2026-10-22 (b) 조건 1) — 경로 문자열을 손으로
         // 적지 않는다. 인증 경로가 둘이고(자격 헤더 · 세션) 계정을 내는 것은 세션뿐이라,
         // 어떤 매핑은 자격 헤더로 닿지 않는다. **어느 축이 닿는지는 실제 401 이 말해 준다.**
-        val session = signIn()
-        val reach = postPaths.associateWith { reachOf(it, session) }
+        // 세션은 **경로마다 새로** 낸다 — 두드림이 부작용을 내는 매핑이 있어서다([logIn] 의 사유).
+        signIn()
+        val reach = postPaths.associateWith { reachOf(it, logIn()) }
 
         // 조건 2 — 두 모집단의 **합집합이 POST 매핑 전수**다. 어느 축에도 안 걸리는 매핑이
         // 하나라도 있으면 그것은 커버리지 구멍이고(아무 인증으로도 못 부르는 endpoint),
@@ -317,7 +335,7 @@ class ProductionHttpSurfaceTest {
         bodyPaths.shouldNotBeEmpty()
         postPaths.shouldContainAll(bodyPaths)
         assertBodyRejectionShape(bodyPaths) { path ->
-            if (reach.getValue(path).byCredential) headers(null) else sessionHeaders(session)
+            if (reach.getValue(path).byCredential) headers(null) else sessionHeaders(logIn())
         }
     }
 

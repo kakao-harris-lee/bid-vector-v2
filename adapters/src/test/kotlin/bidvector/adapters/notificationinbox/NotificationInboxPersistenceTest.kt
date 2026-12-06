@@ -1,6 +1,7 @@
 package bidvector.adapters.notificationinbox
 
 import bidvector.workflow.notificationinbox.AwardResult
+import bidvector.workflow.notificationinbox.NotificationAudience
 import bidvector.workflow.notificationinbox.NotificationBidKind
 import bidvector.workflow.notificationinbox.NotificationDetail
 import bidvector.workflow.notificationinbox.NotificationFact
@@ -15,6 +16,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.date.shouldBeAfter
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -435,6 +437,37 @@ internal class NotificationInboxPersistenceTest : NotificationInboxTestSupport()
 
         rowCount() shouldBe 2L
         store().list(account, page()).unreadCount shouldBe 0L
+    }
+
+    // =========================================================================
+    // 청중(M17/17E, R-2 · scope ⑫)
+    // =========================================================================
+
+    /**
+     * **닫힌 계정은 체계 알림의 청중이 아니다.**
+     *
+     * 계약 ⑫ 가 「test 로 잠근다」고 적었는데 r1 까지 그 test 가 없었다(vr F-4 — 질의에서 술어를
+     * 지우는 변이가 저장 층·app 양쪽에서 초록이었다). 술어가 사는 자리가 SQL 한 줄이므로 재는
+     * 자리도 **실 DB** 여야 한다.
+     *
+     * 두 계정인 것이 요점이다 — 닫힌 쪽이 빠졌다는 것만 보면 「아무도 안 돌려준다」와 구별되지
+     * 않는다. 살아 있는 쪽이 **들어 있다**는 것을 같은 단언이 함께 센다.
+     *
+     * 비교는 `value` 로 한다 — [bidvector.sharedkernel.AccountId] 에 값 동등성이 없다(식별자를
+     * `==` 로 비교하는 코드를 막는 선택).
+     */
+    @Test
+    fun `닫힌 계정은 체계 알림의 청중에 들어가지 않는다`() {
+        val live = insertAccount("audience-live")
+        val closed = insertAccount("audience-closed")
+        execute("UPDATE account SET closed_at = now() WHERE id = ${closed.value}")
+
+        val audience = JdbcNotificationAudience(dataSource()).accounts()
+
+        audience
+            .shouldBeInstanceOf<NotificationAudience.Accounts>()
+            .accounts
+            .map { it.value } shouldContainExactly listOf(live.value)
     }
 
     private fun page(unreadOnly: Boolean = false) =

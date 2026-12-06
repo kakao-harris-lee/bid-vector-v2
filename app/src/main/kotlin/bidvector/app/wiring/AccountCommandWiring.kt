@@ -12,7 +12,6 @@ import bidvector.workflow.access.BrowserAccessPolicyData
 import bidvector.workflow.access.ClearPassphrase
 import bidvector.workflow.access.LoginName
 import bidvector.workflow.strategy.Clock
-import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
 import org.springframework.boot.ExitCodeGenerator
 import org.springframework.boot.SpringApplication
@@ -48,7 +47,7 @@ open class AccountCommandWiring {
         resolvedBrowserAccessPolicy: BrowserAccessPolicyData,
     ): AccountProvisioningTransaction =
         JdbcAccountProvisioningTransaction(
-            transactions = TransactionBoundary(ownerDataSource(persistence)),
+            transactions = TransactionBoundary(ownerDataSource(persistence, OWNER_APPLICATION_NAME)),
             hasher = BcryptPassphraseHasher(resolvedBrowserAccessPolicy.hashCost),
             clock = clock,
         )
@@ -76,18 +75,6 @@ open class AccountCommandWiring {
     open fun accountCommandTermination(context: ConfigurableApplicationContext): AccountCommandTermination =
         AccountCommandTermination { exitCode ->
             exitProcess(SpringApplication.exit(context, ExitCodeGenerator { exitCode }))
-        }
-
-    /**
-     * 비풀링 소유자 연결 — `PersistenceWiring` 의 migration 연결과 같은 모양이고 같은 이유로
-     * 지역이다. 이름표를 달아 운영자가 `pg_stat_activity` 에서 이 명령의 세션을 가를 수 있게 한다.
-     */
-    private fun ownerDataSource(persistence: PersistenceProperties): PGSimpleDataSource =
-        PGSimpleDataSource().apply {
-            setUrl(persistence.jdbcUrl)
-            user = persistence.username
-            password = persistence.credential
-            applicationName = OWNER_APPLICATION_NAME
         }
 
     private companion object {

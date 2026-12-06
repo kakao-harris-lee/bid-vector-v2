@@ -19,18 +19,49 @@ internal class SessionTestClient(
     private var stamp: String = ""
 
     /** 로그인 — 실패하면 그 자리에서 터진다(뒤의 단언이 「로그인 실패」를 다른 실패로 읽지 않게). */
-    fun signIn(): SessionTestClient {
-        val response =
+    fun signIn(): SessionTestClient =
+        adopt(
+            "로그인",
             exchange(
                 "/api/session",
                 HttpMethod.POST,
                 json(HttpHeaders()),
                 """{"loginName":"$TEST_LOGIN","passphrase":"$TEST_PASSPHRASE"}""",
-            )
-        check(response.statusCode.value() == CREATED_STATUS) { "로그인 실패: ${response.statusCode}" }
+            ),
+        )
+
+    /**
+     * **자기 계정을 스스로 만들어 그 세션을 든다**(M17/17E 수정 라운드 2).
+     *
+     * 계정을 **닫거나 자격을 바꾸는** test 가 공유 fixture 계정을 쓰면 그 상태가 같은 Spring
+     * 컨텍스트를 뒤에 쓰는 class 로 새어 나간다 — r2 의 표적 묶음에서 계약 test 열일곱이 전부
+     * 「로그인 실패 401」로 무너진 것이 그 꼴이다. 되돌림으로 때울 수 없다(닫기는 단방향이고,
+     * 애초에 공유 상태를 바꾸지 않는 것이 처방이다).
+     *
+     * 가입 응답은 로그인과 **같은 모양**이다(201 · 쿠키 · `csrf`) — 그래서 뒤처리도 같은 자리다.
+     */
+    fun signUp(
+        login: String,
+        passphrase: String,
+    ): SessionTestClient =
+        adopt(
+            "가입",
+            exchange(
+                ACCOUNTS_PATH,
+                HttpMethod.POST,
+                json(HttpHeaders()),
+                """{"loginName":"$login","passphrase":"$passphrase"}""",
+            ),
+        )
+
+    private fun adopt(
+        what: String,
+        response: ResponseEntity<String>,
+    ): SessionTestClient {
+        check(response.statusCode.value() == CREATED_STATUS) { "$what 실패: ${response.statusCode}" }
         val setCookie = requireNotNull(response.headers.getFirst(HttpHeaders.SET_COOKIE)) { "Set-Cookie 가 없다" }
         cookie = setCookie.substringAfter("${SessionCookieWriter.HOST_PREFIXED_NAME}=").substringBefore(";")
-        stamp = requireNotNull(CSRF.find(response.body.orEmpty())?.groupValues?.get(1)) { "로그인 응답에 csrf 가 없다" }
+        stamp = requireNotNull(CSRF.find(response.body.orEmpty())?.groupValues?.get(1)) { "$what 응답에 csrf 가 없다" }
         return this
     }
 

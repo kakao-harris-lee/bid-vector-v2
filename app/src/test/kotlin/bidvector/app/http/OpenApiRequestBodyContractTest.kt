@@ -78,7 +78,14 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
                 .filterValues { !it }
                 .keys
                 .filterNot { it.substringBefore(' ') in READ_METHODS }
-        bodyless.toSet() shouldBe setOf("DELETE /api/session", "POST /api/bid-cases/{caseId}/resume")
+        // M17/17E — 전체 세션 종료는 **입력을 아예 받지 않는** 상태 변경이다(주체는 인증이 낸다).
+        // 그래서 이 모집단에 든다: 본문 없이 불러 문서의 204 를 내는지 아래가 실제로 부른다.
+        bodyless.toSet() shouldBe
+            setOf(
+                "DELETE /api/session",
+                "POST /api/account/sessions/revoke-all",
+                "POST /api/bid-cases/{caseId}/resume",
+            )
 
         // 검토 r5 V5-L2 — 표본은 둘이다: test 클라이언트 그대로와, 브라우저처럼 `Origin` 을 실은 요청. 헤더에 따라 본문을 요구하는
         // 핸들러(N2k)는 앞의 것만으로는 초록이다.
@@ -131,6 +138,38 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
             .filter { it.startsWith("2") }
             .single()
             .toInt()
+    }
+
+    /**
+     * **현재 자격을 받는 칸은 로그인이 받는 그 자격과 같은 모양이다**(M17/17E r1 · Codex medium).
+     *
+     * 앞 판은 `currentPassphrase` 와 탈퇴의 `passphrase` 에 **가입 정책의 길이**를 선언했다. 그런데
+     * 운영자 명령(`create`·`rotate`)은 그 길이를 요구하지 않으므로, 그렇게 발급된 자격으로 로그인한
+     * 사람은 계약을 검증하는 클라이언트에서 **전송 전에** 거절당한다 — 그 계정은 자기 비밀번호를
+     * 바꿀 수도, 탈퇴할 수도 없다.
+     *
+     * 등식으로 잰다(수를 손으로 적지 않는다): 현재 자격 두 칸 == 로그인의 자격 칸 · 새 값 ==
+     * 가입의 자격 칸. 마지막 줄이 **양성 대조**다 — 그 둘이 같아지면 앞 단언들이 공허해진다.
+     */
+    @Test
+    fun `현재 자격 칸은 로그인과 같고 새 값 칸은 가입과 같다`() {
+        val schemas = (spec["components"] as Map<String, Any?>)["schemas"] as Map<String, Any?>
+
+        fun property(
+            schema: String,
+            name: String,
+        ): Map<String, Any?> {
+            val properties = (schemas[schema] as Map<String, Any?>)["properties"] as Map<String, Any?>
+            return properties[name] as Map<String, Any?>
+        }
+
+        val signIn = property("SignInRequest", "passphrase")
+        val signUp = property("SignUpRequest", "passphrase")
+
+        property("PassphraseChangeRequest", "currentPassphrase") shouldBe signIn
+        property("WithdrawalRequest", "passphrase") shouldBe signIn
+        property("PassphraseChangeRequest", "newPassphrase") shouldBe signUp
+        (signIn == signUp) shouldBe false
     }
 
     /**

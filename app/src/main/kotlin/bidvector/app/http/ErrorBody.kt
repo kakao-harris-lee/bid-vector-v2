@@ -94,6 +94,31 @@ internal fun HttpServletRequest.correlationIdOrUnknown(): String =
     getAttribute(CORRELATION_ID_ATTRIBUTE) as? String ?: "unknown"
 
 /**
+ * 탈퇴 요청의 감사 주체를 **비계정 고정 라벨**로 바꾼다(M17/17E · D-17E-5).
+ *
+ * `api_request_audit` 는 보존 대상이라 계정이 파기된 뒤에도 보존 기간 동안 남는다. 주체가
+ * `account:<번호>` 면 「그 번호가 탈퇴했다」가 그 기간 내내 남고, 그것은 이 slice 가 파기로
+ * 끊으려는 바로 그 연결이다.
+ *
+ * **조작이 여기 있는 이유는 키다**(수정 라운드 2). 속성 키를 아는 자리는 「적는 필터 · 감사 필터 ·
+ * 이 파일」 셋으로 못박혀 있고(`AccountCarrierStructureTest`), handler 가 키를 직접 쓰면 그 집합이
+ * 늘어 **다음 handler 도 같은 길로 들어온다**. handler 는 이 좁은 조작 하나만 부른다 — 바꿀 수
+ * 있는 것이 「탈퇴 라벨로」 하나뿐이라, 다른 주체를 임의로 적는 길이 생기지 않는다.
+ *
+ * **성공한 탈퇴에만** 부른다(verifier r2 N-5). 거부된 시도(틀린 비밀 문구 403 · 잘못된 본문 400)에도
+ * 붙이면 세션을 훔친 쪽의 재확인 두드리기가 감사에서 그 계정과 이어지지 않는다.
+ */
+internal fun HttpServletRequest.auditAsAccountWithdrawal() {
+    setAttribute(AUDIT_SUBJECT_ATTRIBUTE, WITHDRAWAL_AUDIT_SUBJECT)
+}
+
+/**
+ * 그 고정 라벨 — 계정 식별자가 들어가지 않고, 인증 필터의 `unauthenticated` 와도 `account:<번호>`
+ * 와도 겹치지 않는 어휘라 장부를 읽는 쪽이 그 행을 가릴 수 있다.
+ */
+internal const val WITHDRAWAL_AUDIT_SUBJECT = "account-withdrawal"
+
+/**
  * 오류 응답 형태(D-6A1-7 우회 (3)) — 코드·고정 문구·correlation id 셋뿐이다. 예외 메시지·
  * 스택트레이스를 담지 않는다.
  */
@@ -162,7 +187,35 @@ object ErrorCode {
     const val ACCOUNT_EXISTS = "ACCOUNT_EXISTS"
     const val SIGN_UP_RATE_LIMITED = "SIGN_UP_RATE_LIMITED"
     const val SIGN_UP_SESSION_UNAVAILABLE = "SIGN_UP_SESSION_UNAVAILABLE"
+
+    /**
+     * M17/17E — 자격을 바꾸는 조작의 **재확인 실패**. 현재 비밀 문구 불일치·잠김·경합·그 사이의
+     * 자격 이동을 **구분하지 않는다**(무엇이 참인지 말하지 않는 로그인의 규율).
+     *
+     * 401 이 아니라 403 이다: 세션은 멀쩡하고 모자란 것은 재확인이다. 401 로 내면 화면이
+     * 「로그아웃됐다」로 읽고 로그인으로 보내 버린다.
+     */
+    const val REAUTHENTICATION_FAILED = "REAUTHENTICATION_FAILED"
 }
+
+/**
+ * 거부 응답 하나 — 문면에 입력값을 싣지 않는다([ErrorBody] 의 규율 그대로).
+ *
+ * **공유 자리다**(M17/17E — CPD 가 사본 둘을 잡았다). 거부를 내는 controller 가 둘이 됐고,
+ * 사본을 두면 한쪽만 고쳐지는 날 그 controller 의 거부만 상관 id 를 잃거나 입력값을 싣는다.
+ *
+ * `internal` 이다(cr r1 LOW) — 부르는 자리가 이 모듈의 controller 둘뿐이라 같은 라운드에 뽑은
+ * 다른 공유 자리(`claimedBy` · `ownerDataSource` · 파기 저장소)와 같은 넓이로 둔다.
+ */
+internal fun refusedWith(
+    request: HttpServletRequest,
+    status: HttpStatus,
+    code: String,
+    message: String,
+): ResponseEntity<Any> =
+    ResponseEntity
+        .status(status)
+        .body(ErrorBody(code, message, request.correlationIdOrUnknown()))
 
 /**
  * 도메인 실패를 HTTP로 옮기는 **유일한** 매핑표(scope.md in_scope 「매핑표는 이 파일

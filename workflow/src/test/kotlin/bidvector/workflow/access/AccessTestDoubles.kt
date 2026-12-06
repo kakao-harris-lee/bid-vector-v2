@@ -66,7 +66,14 @@ class InMemoryAccountStore(
     val recordedFailures: MutableList<Int> = mutableListOf()
     private var attempts: Int = 0
 
-    override fun byLogin(login: LoginName): AccountSnapshot? = snapshot.takeIf { login.value == knownLogin.value }
+    /** 닫힌 계정은 **없는 것으로** 읽힌다(실물의 `closed_at IS NULL`). */
+    var closed: Boolean = false
+
+    override fun byLogin(login: LoginName): AccountSnapshot? =
+        snapshot.takeIf { !closed && login.value == knownLogin.value }
+
+    override fun byId(account: AccountId): AccountSnapshot? =
+        snapshot.takeIf { !closed && it.id.value == account.value }
 
     override fun registerFailure(
         account: AccountId,
@@ -81,6 +88,11 @@ class InMemoryAccountStore(
         } else {
             attempts = next
         }
+    }
+
+    /** 자기 관리 교체가 쓰는 자리 — 실물에서는 같은 조건부 UPDATE 의 SET 절이다. */
+    fun replaceHashForSelf(replacement: PassphraseHash) {
+        snapshot = AccountSnapshot(snapshot.id, replacement, null)
     }
 
     /**
@@ -259,6 +271,9 @@ class SignUpBackedAccountStore(
         return AccountSnapshot(id, requireNotNull(signUps.hashOf(login)), null)
     }
 
+    /** 가입 축의 이중체라 식별자 읽기는 쓰지 않는다 — 부르면 그 사실이 드러나게 둔다. */
+    override fun byId(account: AccountId): AccountSnapshot? = null
+
     override fun registerFailure(
         account: AccountId,
         attemptLimit: Int,
@@ -292,3 +307,73 @@ class ContendedCompletion : SignInCompletionPort {
         at: Instant,
     ): SignInWrite = SignInWrite.Contended
 }
+
+/**
+ * 자기 관리 쓰기의 이중체 — 실물과 **같은 행 조건** 위에 선다(자격이 그대로 · 잠기지 않음 ·
+ * 닫히지 않음). 조건이 깨지면 아무것도 바꾸지 않고 세션도 그대로다.
+ *
+ * [contended] 로 경합 갈래를 세울 수 있다 — use case 가 그 갈래를 거부로 접는지 재는 자리다.
+ */
+class InMemorySelfWrite(
+    private val accounts: InMemoryAccountStore,
+    private val sessions: InMemorySessionStore,
+) : AccountSelfWritePort {
+    var contended: Boolean = false
+
+    /** 교체된 해시 — 「무엇으로 바뀌었나」를 use case test 가 단언한다. */
+    var replaced: PassphraseHash? = null
+
+    override fun replacePassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        at: Instant,
+    ): SelfWrite =
+        applied(account, verified, at) {
+            replaced = replacement
+            accounts.replaceHashForSelf(replacement)
+        }
+
+    override fun close(
+        account: AccountId,
+        verified: PassphraseHash,
+        at: Instant,
+    ): SelfWrite = applied(account, verified, at) { accounts.closed = true }
+
+    private fun applied(
+        account: AccountId,
+        verified: PassphraseHash,
+        at: Instant,
+        change: () -> Unit,
+    ): SelfWrite =
+        when {
+            contended -> {
+                SelfWrite.Contended
+            }
+
+            accounts.byId(account)?.hash?.encoded != verified.encoded -> {
+                SelfWrite.CredentialMoved
+            }
+
+            else -> {
+                change()
+                sessions.revokeAllOf(account, at)
+                SelfWrite.Applied
+            }
+        }
+}
+
+/**
+ * 접근 정책 한 벌 — **test 가 둘이 됐을 때 공유 자리로 옮겼다**(중복 래칫). 값은 거동을 재는 데
+ * 쓰이는 창·상한이고, 두 test 가 같은 창을 전제하므로 사본을 두면 한쪽만 고쳐지는 날 두 파일의
+ * 단언이 서로 다른 세계를 잰다.
+ */
+val TEST_ACCESS_POLICY: BrowserAccessPolicyData =
+    BrowserAccessPolicyData(
+        idleWindow = Duration.ofMinutes(30),
+        absoluteWindow = Duration.ofHours(12),
+        maxFailedAttempts = 5,
+        lockWindow = Duration.ofMinutes(15),
+        hashCost = 12,
+        lockWait = Duration.ofMillis(500),
+    )

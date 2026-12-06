@@ -5,23 +5,12 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
-import java.time.Duration
 import java.time.Instant
 
 private val LOGIN = LoginName("operator")
 private const val RIGHT = "right-passphrase-value"
 private const val WRONG = "wrong-passphrase-value"
 private val START: Instant = Instant.parse("2026-10-16T00:00:00Z")
-
-private val POLICY =
-    BrowserAccessPolicyData(
-        idleWindow = Duration.ofMinutes(30),
-        absoluteWindow = Duration.ofHours(12),
-        maxFailedAttempts = 5,
-        lockWindow = Duration.ofMinutes(15),
-        hashCost = 12,
-        lockWait = Duration.ofMillis(500),
-    )
 
 /**
  * 검증 **도중에** 저장된 자격이 바뀌는 상황을 단일 스레드로 만든다 — 실 DB 의 교체 경합과 같은
@@ -72,9 +61,18 @@ class BrowserAccessWorkflowTest {
             hasher,
             keys,
             clock,
-            POLICY,
+            TEST_ACCESS_POLICY,
             shippedSignUpPolicy(),
         )
+
+    /**
+     * 자기 관리 use case 는 **같은 저장소 위**에 선다 — 폐기의 효과를 재는 자리가
+     * [BrowserAccessWorkflow.authenticate] 이므로 두 class 가 한 fixture 를 본다.
+     */
+    private val selfWrites = InMemorySelfWrite(accounts, sessions)
+
+    private fun selfService(): AccountSelfService =
+        AccountSelfService(accounts, selfWrites, sessions, hasher, clock, TEST_ACCESS_POLICY, shippedSignUpPolicy())
 
     private fun signIn(value: String = RIGHT): SignInOutcome = workflow().signIn(LOGIN, ClearPassphrase.wrap(value))
 
@@ -84,7 +82,7 @@ class BrowserAccessWorkflowTest {
     fun `올바른 값이면 세션을 발급하고 절대 만료 시각을 싣는다`() {
         val issued = granted()
 
-        issued.absoluteExpiresAt shouldBe START.plus(POLICY.absoluteWindow)
+        issued.absoluteExpiresAt shouldBe START.plus(TEST_ACCESS_POLICY.absoluteWindow)
         workflow()
             .authenticate(issued.key, CsrfDemand.Exempt)
             .shouldBeInstanceOf<AccessVerdict.Granted>()
@@ -95,6 +93,52 @@ class BrowserAccessWorkflowTest {
     fun `틀린 값은 거부하고 세션을 만들지 않는다`() {
         signIn(WRONG) shouldBe SignInOutcome.Refused
         sessions.openCount shouldBe 0
+    }
+
+    /**
+     * 심은 세션 — **남의 계정 행이 그대로 남는가**를 재려면 계정이 둘이어야 한다. 로그인은 그
+     * 계정의 기존 세션을 전부 폐기하므로 둘째 계정의 살아 있는 세션을 로그인으로는 만들 수 없다.
+     * 생성자가 `internal` 이라 이 모듈 안에서만 되는 일이고, 그것이 그 경계의 뜻이다.
+     */
+    private fun plantSession(account: AccountId): BrowserSessionKey {
+        val key = keys.newKey()
+        sessions.put(
+            NewBrowserSession(
+                digest = key.digest(),
+                account = account,
+                csrfDigest = key.deriveStamp().digest(),
+                startedAt = START,
+                idleExpiresAt = START.plus(TEST_ACCESS_POLICY.idleWindow),
+                absoluteExpiresAt = START.plus(TEST_ACCESS_POLICY.absoluteWindow),
+            ),
+        )
+        return key
+    }
+
+    @Test
+    fun `전체 세션 종료는 현재 세션도 끊는다 — D-17E-9`() {
+        val issued = granted()
+        workflow().authenticate(issued.key, CsrfDemand.Exempt).shouldBeInstanceOf<AccessVerdict.Granted>()
+
+        selfService().signOutEverywhere(AccountId(1))
+
+        workflow().authenticate(issued.key, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+    }
+
+    @Test
+    fun `전체 세션 종료는 그 계정의 세션 전부를 끊고 남의 계정 세션은 그대로 둔다`() {
+        val mine = granted()
+        val alsoMine = plantSession(AccountId(1))
+        val theirs = plantSession(AccountId(2))
+
+        selfService().signOutEverywhere(AccountId(1))
+
+        workflow().authenticate(mine.key, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+        workflow().authenticate(alsoMine, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
+        workflow()
+            .authenticate(theirs, CsrfDemand.Exempt)
+            .shouldBeInstanceOf<AccessVerdict.Granted>()
+            .account.value shouldBe 2L
     }
 
     @Test
@@ -111,7 +155,7 @@ class BrowserAccessWorkflowTest {
     fun `우회 ④ — 유휴 창을 넘기면 거부한다`() {
         val issued = granted()
 
-        clock.advance(POLICY.idleWindow.plusSeconds(1))
+        clock.advance(TEST_ACCESS_POLICY.idleWindow.plusSeconds(1))
 
         workflow().authenticate(issued.key, CsrfDemand.Exempt) shouldBe AccessVerdict.Denied
     }
@@ -128,7 +172,7 @@ class BrowserAccessWorkflowTest {
     @Test
     fun `우회 ④ — 쉼 없이 써도 절대 창을 넘기면 거부한다`() {
         val issued = granted()
-        val step = POLICY.idleWindow.dividedBy(2)
+        val step = TEST_ACCESS_POLICY.idleWindow.dividedBy(2)
 
         while (clock.now().plus(step).isBefore(issued.absoluteExpiresAt)) {
             clock.advance(step)
@@ -152,18 +196,18 @@ class BrowserAccessWorkflowTest {
 
     @Test
     fun `우회 ⑥ — 연속 실패가 상한에 닿으면 올바른 값도 잠금 창 동안 거부한다`() {
-        repeat(POLICY.maxFailedAttempts) { signIn(WRONG) shouldBe SignInOutcome.Refused }
+        repeat(TEST_ACCESS_POLICY.maxFailedAttempts) { signIn(WRONG) shouldBe SignInOutcome.Refused }
 
         signIn() shouldBe SignInOutcome.Refused
-        accounts.recordedFailures.size shouldBe POLICY.maxFailedAttempts
+        accounts.recordedFailures.size shouldBe TEST_ACCESS_POLICY.maxFailedAttempts
 
-        clock.advance(POLICY.lockWindow.plusSeconds(1))
+        clock.advance(TEST_ACCESS_POLICY.lockWindow.plusSeconds(1))
         signIn().shouldBeInstanceOf<SignInOutcome.Granted>()
     }
 
     @Test
     fun `우회 ⑥ — 상한 직전까지는 잠기지 않는다(상한이 실제로 그 수다)`() {
-        repeat(POLICY.maxFailedAttempts - 1) { signIn(WRONG) shouldBe SignInOutcome.Refused }
+        repeat(TEST_ACCESS_POLICY.maxFailedAttempts - 1) { signIn(WRONG) shouldBe SignInOutcome.Refused }
 
         signIn().shouldBeInstanceOf<SignInOutcome.Granted>()
     }
@@ -202,7 +246,7 @@ class BrowserAccessWorkflowTest {
                 rotating,
                 keys,
                 clock,
-                POLICY,
+                TEST_ACCESS_POLICY,
                 shippedSignUpPolicy(),
             )
 
@@ -213,10 +257,10 @@ class BrowserAccessWorkflowTest {
 
     @Test
     fun `성공하면 실패 계수를 비운다`() {
-        repeat(POLICY.maxFailedAttempts - 1) { signIn(WRONG) }
+        repeat(TEST_ACCESS_POLICY.maxFailedAttempts - 1) { signIn(WRONG) }
         granted()
 
-        repeat(POLICY.maxFailedAttempts - 1) { signIn(WRONG) shouldBe SignInOutcome.Refused }
+        repeat(TEST_ACCESS_POLICY.maxFailedAttempts - 1) { signIn(WRONG) shouldBe SignInOutcome.Refused }
         signIn().shouldBeInstanceOf<SignInOutcome.Granted>()
     }
 }

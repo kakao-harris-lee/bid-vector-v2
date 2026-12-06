@@ -2,6 +2,8 @@ package bidvector.app.http
 
 import bidvector.adapters.access.BrowserAccessTransaction
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.access.AccountSelfService
+import bidvector.workflow.access.AccountSelfWritePort
 import bidvector.workflow.access.AccountSignUpPort
 import bidvector.workflow.access.AccountSnapshot
 import bidvector.workflow.access.AccountStorePort
@@ -17,6 +19,7 @@ import bidvector.workflow.access.LoginName
 import bidvector.workflow.access.NewBrowserSession
 import bidvector.workflow.access.PassphraseHash
 import bidvector.workflow.access.PassphraseHasher
+import bidvector.workflow.access.SelfWrite
 import bidvector.workflow.access.SignInCompletionPort
 import bidvector.workflow.access.SignInWrite
 import bidvector.workflow.access.SignUpPolicyData
@@ -50,6 +53,15 @@ val TEST_SIGN_UP_WINDOW: Duration = Duration.ofHours(1)
 
 /** 추적 주소 상한의 test 값 — 이 레인의 요청은 모두 한 주소라 그 축을 재는 것은 순수 test 다. */
 const val TEST_TRACKED_ADDRESS_LIMIT = 100
+
+/**
+ * HTTP test 들이 공유하는 **기준 시각** — `testClock` 이 이 값에서 시작한다.
+ *
+ * 상수로 둔 이유는 이것이 **공유 가변 fixture** 라서다(M17/17E 수정 라운드 3). 어떤 class 가
+ * 시계를 민 채 끝나면 같은 컨텍스트의 뒤 class 가 그 시각을 본다 — 그 사고가 실제로 났고,
+ * 「시계가 기준 시각이다」를 단언하는 자리가 이 값을 **손으로 적지 않게** 한다.
+ */
+val TEST_CLOCK_INSTANT: Instant = Instant.parse("2026-09-19T00:00:00Z")
 
 /** 출하 정책과 **같은 모양**의 값 — 쿠키 Max-Age·만료 단언이 이 값을 읽는다. */
 val TEST_ACCESS_POLICY: BrowserAccessPolicyData =
@@ -89,6 +101,20 @@ class InMemoryBrowserAccessTransaction(
      * 제 트랜잭션)는 실 DB 위에서만 보이고, 그 축은 `AccessConcurrencyTest` 가 잰다.
      */
     override fun <T> inSignInScope(action: (BrowserAccessWorkflow) -> T): T = action(workflow())
+
+    /** 자기 관리 use case 도 **실물**이다 — 바뀌는 것은 저장 경계뿐이라는 위의 선택 그대로다. */
+    override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T =
+        action(
+            AccountSelfService(
+                accounts = accounts,
+                writes = MutableSelfWrite(accounts, sessions),
+                sessions = sessions,
+                hasher = FakeHasher(),
+                clock = clock,
+                policy = TEST_ACCESS_POLICY,
+                signUpPolicy = TEST_SIGN_UP_POLICY,
+            ),
+        )
 
     private fun workflow(): BrowserAccessWorkflow =
         BrowserAccessWorkflow(
@@ -137,7 +163,11 @@ class MutableAccountStore(
         reset()
     }
 
-    override fun byLogin(login: LoginName): AccountSnapshot? = rows[login.value]?.snapshot()
+    override fun byLogin(login: LoginName): AccountSnapshot? =
+        rows[login.value]?.takeIf { it.closedAt == null }?.snapshot()
+
+    override fun byId(account: AccountId): AccountSnapshot? =
+        rows.values.firstOrNull { it.id == account.value && it.closedAt == null }?.snapshot()
 
     override fun registerFailure(
         account: AccountId,
@@ -169,6 +199,42 @@ class MutableAccountStore(
         return claimable
     }
 
+    /** 자격 교체 — 성립하면 해시가 바뀌고 실패 계수·잠금이 비워진다. */
+    fun replaceSelfPassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        now: Instant,
+    ): Boolean = claimSelf(account, verified, now) { it.hash = replacement }
+
+    /** 닫기 — 성립하면 그 뒤로 이 계정은 읽기 둘에서 **없는 것으로** 보인다. */
+    fun closeSelf(
+        account: AccountId,
+        verified: PassphraseHash,
+        now: Instant,
+    ): Boolean = claimSelf(account, verified, now) { it.closedAt = now }
+
+    /**
+     * 자기 관리 쓰기의 **행 조건** — 실물의 `WHERE id = ? AND passphrase_hash = ? AND closed_at IS
+     * NULL AND (잠금 조건)` 과 같은 술어다. 이 술어가 이중체에서도 서야 「현재 비밀 문구를 모르면
+     * 못 바꾼다」를 HTTP 층 test 가 잴 수 있다.
+     */
+    private fun claimSelf(
+        account: AccountId,
+        verified: PassphraseHash,
+        now: Instant,
+        apply: (MutableRow) -> Unit,
+    ): Boolean =
+        rows.values
+            .firstOrNull { it.id == account.value }
+            ?.takeIf {
+                it.hash.encoded == verified.encoded && it.closedAt == null && it.lockedUntil?.isAfter(now) != true
+            }?.also { row ->
+                row.attempts = 0
+                row.lockedUntil = null
+                apply(row)
+            } != null
+
     /** 가입이 부르는 자리 — 이름이 비어 있을 때만 행이 선다(실물의 `ON CONFLICT DO NOTHING`). */
     fun addIfAbsent(
         login: LoginName,
@@ -191,10 +257,13 @@ class MutableAccountStore(
 
     private class MutableRow(
         val id: Long,
-        val hash: PassphraseHash,
+        var hash: PassphraseHash,
     ) {
         var attempts: Int = 0
         var lockedUntil: Instant? = null
+
+        /** M17/17E — 닫힌 계정은 **없는 것으로 읽힌다**(실물의 `closed_at IS NULL` 조건). */
+        var closedAt: Instant? = null
 
         fun snapshot(): AccountSnapshot = AccountSnapshot(AccountId(id), hash, lockedUntil)
     }
@@ -335,4 +404,39 @@ class SequentialKeySource : BrowserSessionKeySource {
     fun reset() {
         issued = 0
     }
+}
+
+/**
+ * 자기 관리 쓰기의 이중체 — **조건부 쓰기와 세션 폐기를 한 단위로** 둔다(실물의 한 트랜잭션).
+ * 조건이 성립하지 않으면 세션은 그대로다: 「자격은 안 바뀌었는데 세션만 끊겼다」가 이중체에서도
+ * 생기지 않아야 그 쌍을 HTTP test 가 믿을 수 있다.
+ */
+class MutableSelfWrite(
+    private val accounts: MutableAccountStore,
+    private val sessions: MutableSessionStore,
+) : AccountSelfWritePort {
+    override fun replacePassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        at: Instant,
+    ): SelfWrite = revokedIfApplied(account, at) { accounts.replaceSelfPassphrase(account, verified, replacement, at) }
+
+    override fun close(
+        account: AccountId,
+        verified: PassphraseHash,
+        at: Instant,
+    ): SelfWrite = revokedIfApplied(account, at) { accounts.closeSelf(account, verified, at) }
+
+    private fun revokedIfApplied(
+        account: AccountId,
+        at: Instant,
+        claim: () -> Boolean,
+    ): SelfWrite =
+        if (!claim()) {
+            SelfWrite.CredentialMoved
+        } else {
+            sessions.revokeAllOf(account, at)
+            SelfWrite.Applied
+        }
 }

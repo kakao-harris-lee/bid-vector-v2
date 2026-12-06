@@ -1,6 +1,12 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 
-import { assertOnlyAllowedOperations, templated, watchRequests } from './shared';
+import {
+  assertOnlyAllowedOperations,
+  freshJourneyLogin,
+  signUpThroughScreen,
+  templated,
+  watchRequests,
+} from './shared';
 
 /**
  * 여정 — **열린 가입**(M15/15B). 로그인 화면의 「계정 만들기」에서 출발해 새 아이디로 가입하고,
@@ -36,26 +42,7 @@ const SCREENS = [
   { path: '/settings', testId: 'screen-settings' },
 ] as const;
 
-function freshLoginName(): string {
-  // 계약의 글자 집합(`[a-z0-9._-]`) 안에서만 짓는다 — 밖으로 나가면 400 이고 그것은 다른 축이다.
-  return `journey-signup-${Date.now().toString(36)}`;
-}
-
-async function signUpThroughScreen(page: Page, loginName: string): Promise<number> {
-  await page.goto('/login');
-  await page.getByTestId('go-signup').click();
-  await expect(page.getByTestId('screen-signup')).toBeVisible();
-
-  await page.fill('input[name="loginName"]', loginName);
-  await page.fill('input[name="passphrase"]', PASSPHRASE);
-  await page.fill('input[name="passphraseConfirm"]', PASSPHRASE);
-
-  const created = page.waitForResponse(
-    (one) => one.url().endsWith('/api/accounts') && one.request().method() === 'POST',
-  );
-  await page.getByTestId('signup-submit').click();
-  return (await created).status();
-}
+const freshLoginName = (): string => freshJourneyLogin('signup');
 
 test.describe.configure({ mode: 'serial' });
 
@@ -63,7 +50,7 @@ test('가입하면 곧장 시작하기에 서고, 빈 설정으로도 화면 전
   const watched = watchRequests(page);
   const loginName = freshLoginName();
 
-  expect(await signUpThroughScreen(page, loginName)).toBe(201);
+  expect(await signUpThroughScreen(page, loginName, PASSPHRASE)).toBe(201);
 
   // 계약의 문장 — **따로 로그인하지 않는다.** 가입 응답의 세션으로 바로 보호 화면이 선다.
   await expect(page.getByTestId('screen-onboarding')).toBeVisible();
@@ -91,7 +78,7 @@ test('가입하면 곧장 시작하기에 서고, 빈 설정으로도 화면 전
  */
 test('가입한 계정이 설정을 저장하고 오늘의 공고로 간다', async ({ page }) => {
   const loginName = freshLoginName();
-  expect(await signUpThroughScreen(page, loginName)).toBe(201);
+  expect(await signUpThroughScreen(page, loginName, PASSPHRASE)).toBe(201);
   await expect(page.getByTestId('screen-onboarding')).toBeVisible();
 
   await page.goto('/settings');
@@ -114,10 +101,10 @@ test('가입한 계정이 설정을 저장하고 오늘의 공고로 간다', as
 
 test('같은 아이디로 다시 가입하면 아이디 칸 옆에 문장이 서고 세션이 서지 않는다', async ({ page }) => {
   const loginName = freshLoginName();
-  expect(await signUpThroughScreen(page, loginName)).toBe(201);
+  expect(await signUpThroughScreen(page, loginName, PASSPHRASE)).toBe(201);
   await expect(page.getByTestId('screen-onboarding')).toBeVisible();
 
-  expect(await signUpThroughScreen(page, loginName)).toBe(409);
+  expect(await signUpThroughScreen(page, loginName, PASSPHRASE)).toBe(409);
 
   await expect(page.getByTestId('signup-error-login-name')).toBeVisible();
   await expect(page.getByTestId('signup-error-login-name')).toContainText('이미 쓰이는 아이디');

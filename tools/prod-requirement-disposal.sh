@@ -90,14 +90,9 @@ unset _v
 # 매개변수로 스키마를 바꿔도 통과한다). 기대 형태는 운영자가 고를 수 있는 것이 아니다 — 질의는
 # 이 compose 의 postgres 컨테이너에 `docker exec` 로 가므로, app 도 같은 서비스·같은 DB·매개변수
 # 없이 붙어야 둘이 같은 자리를 본다.
-WANT_JDBC="jdbc:postgresql://postgres:5432/${PGDB_}"
-if [ "$APP_JDBC" != "$WANT_JDBC" ]; then
-  # 자격이 실릴 수 있는 두 자리를 **둘 다** 가린다(질의 매개변수 · `//사용자:암호@호스트`) — 이
-  # 문면은 운영자가 티켓·채팅에 그대로 복붙하는 자리다.
-  _shown="${APP_JDBC%%\?*}"; [ "$_shown" = "$APP_JDBC" ] || _shown="${_shown}?<매개변수 생략>"
-  case "$_shown" in *@*) _shown="jdbc:postgresql://<자격 생략>@${_shown#*@}" ;; esac
-  _die "app 이 붙는 DB 가 지울 대상과 다르다(${_shown} ≠ ${WANT_JDBC}) — 다른 DB 의 요건을 지울 수 있다. 처분하지 않았다(질의 0 회)" 3
-fi
+# 술어와 가림은 `tools/prod-env.sh` 한 자리다(M17/17E · 17I R6-1) — 끊는 문면과 종료 코드만 여기 남는다.
+_prod_app_db_matches "$APP_JDBC" "$PGDB_" \
+  || _die "app 이 붙는 DB 가 지울 대상과 다르다(${_PROD_APP_DB_SHOWN} ≠ ${_PROD_APP_DB_WANT}) — 다른 DB 의 요건을 지울 수 있다. 처분하지 않았다(질의 0 회)" 3
 
 # **질의할 컨테이너는 이름이 아니라 해석된 ID 다**(같은 라운드·같은 finding). `${PROJ}-postgres-1` 은
 # compose 의 작명 **관례**일 뿐이라 `container_name`·배수 기동에서 어긋나고, 어긋난 이름으로 가는

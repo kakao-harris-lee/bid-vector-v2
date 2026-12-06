@@ -8,7 +8,6 @@ import bidvector.workflow.retention.PurgeExpiredData
 import bidvector.workflow.retention.RETENTION_CALENDAR_ZONE
 import bidvector.workflow.retention.RETENTION_POLICY
 import bidvector.workflow.strategy.Clock
-import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
@@ -68,7 +67,7 @@ open class RetentionWiring {
         // 레지스트리도, 기준일도 넘기지 않는다** — 레지스트리는 D-6F8-6 게이트가 닫아 둔 「원문 값
         // 획득」 표면이고(그 게이트가 이 자리를 실제로 막았다), 기준일은 마스킹 키 집합을 run
         // 날짜에 묶는 입력이다(cr M-2). 유도는 전 개정 합집합이라 날짜가 필요 없다.
-        val store = JdbcRetentionStore(ownerDataSource(properties))
+        val store = JdbcRetentionStore(ownerDataSource(properties, RETENTION_APPLICATION_NAME))
         val logger = LoggerFactory.getLogger(RetentionRunner::class.java)
         return RetentionRunner(
             purge = PurgeExpiredData(store, clock, policy),
@@ -76,20 +75,6 @@ open class RetentionWiring {
             termination = termination,
         )
     }
-
-    /**
-     * 파기 전용 소유자 연결 — **지역 객체**다. `PGSimpleDataSource` 는 연결을 보관하지 않으므로
-     * 이 함수가 돌아간 뒤 그 세션을 다시 얻을 경로가 컨텍스트에 없다. 이름표를 다는 이유는
-     * 운영자가 `pg_stat_activity` 에서 보존 세션을 앱 풀·migration 과 가를 수 있어야 하기
-     * 때문이다(`PersistenceWiring` 의 두 이름표와 같은 축).
-     */
-    private fun ownerDataSource(properties: PersistenceProperties): PGSimpleDataSource =
-        PGSimpleDataSource().apply {
-            setUrl(properties.jdbcUrl)
-            user = properties.username
-            password = properties.credential
-            applicationName = RETENTION_APPLICATION_NAME
-        }
 
     companion object {
         /** `pg_stat_activity.application_name` 에 실리는 이름표 — runbook 의 보존 절이 든다. */

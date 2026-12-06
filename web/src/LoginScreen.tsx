@@ -5,6 +5,7 @@ import { rememberCsrf } from './api/client';
 import { signIn } from './api/queries';
 import { Button, LinkButton } from './components/Button';
 import { LOGIN_PATH, SIGN_UP_PATH } from './paths';
+import { sessionEndMessage } from './session/endSession';
 
 /**
  * 실패 문면은 **하나**다(M7/7D) — 계정 부재·비밀 문구 불일치·연속 실패 잠금을 화면이
@@ -137,9 +138,18 @@ export function LoginScreen() {
     await navigate(safeReturnPath((location.state as { readonly from?: unknown } | null)?.from));
   }
 
+  // **왜 이 자리로 왔는가**(M17/17E) — 세션을 끝낸 조작이 이동 상태에 사유를 싣는다. 모르는
+  // 값이면 `null` 이고 아무것도 그리지 않는다(폴백으로 키를 그대로 내보내지 않는다).
+  const endedNote = sessionEndMessage((location.state as { readonly ended?: unknown } | null)?.ended);
+
   return (
     <section data-testid="screen-login" className="p-6">
       <h2 className="text-lg font-semibold">로그인</h2>
+      {endedNote === null ? null : (
+        <p data-testid="session-ended-note" className="mt-2 max-w-sm text-sm text-ink-soft">
+          {endedNote}
+        </p>
+      )}
       <form className="mt-4 flex max-w-sm flex-col gap-3" onSubmit={submit}>
         <label className="flex flex-col gap-1 text-sm">
           <span>로그인 식별자</span>

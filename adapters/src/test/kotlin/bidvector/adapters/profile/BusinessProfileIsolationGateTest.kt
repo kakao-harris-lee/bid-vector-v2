@@ -34,6 +34,13 @@ private val TABLE_NAME_SOURCES =
         "bidvector/adapters/profile/BusinessProfileSql.kt",
         "bidvector/adapters/profile/JdbcBusinessProfileStore.kt",
         "bidvector/adapters/retention/RetentionTableRegistry.kt",
+        // M17/17E — 파기 축의 분류 자료. 보존 축의 `RetentionTableRegistry` 와 **같은 사유**로 든다
+        // (위 문면의 「등재한다」): 계정 소유 행을 지우는 결정은 표마다 사람이 내려야 하고, 그 결정은
+        // 표 이름으로 적힌다. 이름을 **들지 않는 꼴**(카탈로그에서 `account_id` 보유 표를 뽑아 지움)도
+        // 가능하지만 택하지 않았다 — ⓐ 분류되지 않은 새 표를 조용히 지우기 시작하고 ⓑ 실행 시 조립한
+        // 이름은 이 게이트의 **선언된 사각**(N5)이라, 실제로 V22 행을 지우는 경로가 게이트에 안 보이게
+        // 된다. 등재는 그 접근을 숨기지 않고 드러낸다.
+        "bidvector/adapters/retention/AccountErasureRegistry.kt",
     )
 
 /** V22 값 타입을 봐도 되는 자리 하나(같은 키 형태). */
