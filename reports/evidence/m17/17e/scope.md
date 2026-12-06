@@ -101,9 +101,10 @@ acceptance_commands:
   - ./tools/image-hygiene-check.sh bidvector/app:local config/quality/image-hygiene-policy-app.properties
   - ./tools/local-tls-build.sh
 rollback: reports/evidence/m17/17e/rollback.md
-review_lane: verifier ∥ code-reviewer(sonnet) + **Codex 대체 sonnet 독립 통합 리뷰**
+review_lane: verifier ∥ code-reviewer(sonnet) ∥ Codex(한 라운드)
   # 되돌리기 어려운 경로(인증 · 데이터 파기 · 마이그레이션) — milestone-17 「리뷰 경로」.
-  # PR 코멘트에 「Codex 대체」로 적는다(운영자 결정 2026-11-25).
+  # 착수 때는 「Codex 대체 sonnet 독립 통합 리뷰」로 적었다(운영자 결정 2026-11-25). 운영자가
+  # 2026-12-04 에 Codex 를 다시 쓰게 해 이 slice 는 Codex 를 탔다 — 사실은 milestone-17 「M17 종결」.
 ```
 
 - rollback: 공통 규율대로(원천 = 병합된 main 커밋 SHA 고정, 내 커밋만, 결과 트리 동일성).
