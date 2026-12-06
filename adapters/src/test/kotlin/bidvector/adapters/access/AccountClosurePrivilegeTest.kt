@@ -11,6 +11,13 @@ private const val INSUFFICIENT_PRIVILEGE = "42501"
 private const val TRIGGER_REFUSAL = "P0001"
 
 /**
+ * **비파괴 확인** — runbook §4.5 의 사고 처치 절이 받아 적는 질의와 같은 것이다(verifier r2 N-1).
+ * 가드가 섰는지를 「닫아 보고」 확인하면 그 한 줄이 실제 계정을 영영 닫는다.
+ */
+private const val GUARD_ENABLED =
+    "SELECT tgenabled = 'O' FROM pg_trigger WHERE tgname = 'account_closure_guard'"
+
+/**
  * V33 이 세운 경계의 **실측**(M17/17E) — R-5 가 요구한 「양쪽 다 재라」다.
  *
  * 재는 것은 넷이다.
@@ -107,9 +114,25 @@ class AccountClosurePrivilegeTest : PersistenceTestSupport() {
         asOwner("ALTER TABLE account ENABLE TRIGGER account_closure_guard")
 
         scalar("SELECT closed_at IS NULL FROM account WHERE id = $id") shouldBe true
-        // 가드가 다시 선다 — 닫고 되돌리면 또 거부다.
-        asOwner("UPDATE account SET closed_at = now() WHERE id = $id")
-        reopening(id, "NULL") shouldBe TRIGGER_REFUSAL
+        // **가드가 다시 섰는지는 표에 묻는다**(verifier r2 N-1). 「닫고 되돌려 본다」로 확인하면
+        // runbook 을 글자대로 따르는 운영자가 **실제 계정 하나를 영영 닫는다** — 닫기는 되돌릴 수
+        // 없고 하루 뒤 파기다. 그래서 절차도 이 test 도 같은 비파괴 확인을 쓴다.
+        scalar(GUARD_ENABLED) shouldBe true
+    }
+
+    /**
+     * 위 확인이 **공허하지 않다**는 증인(음성 대조) — 내려간 가드에서는 같은 질의가 거짓이다.
+     * 이것이 없으면 `tgenabled` 조회는 「언제나 참」과 구별되지 않는다.
+     */
+    @Test
+    fun `가드를 내린 동안에는 그 비파괴 확인이 거짓이다`() {
+        asOwner("ALTER TABLE account DISABLE TRIGGER account_closure_guard")
+        try {
+            scalar(GUARD_ENABLED) shouldBe false
+        } finally {
+            asOwner("ALTER TABLE account ENABLE TRIGGER account_closure_guard")
+        }
+        scalar(GUARD_ENABLED) shouldBe true
     }
 
     /**

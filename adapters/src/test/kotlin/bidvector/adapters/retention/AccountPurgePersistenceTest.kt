@@ -1,7 +1,9 @@
 package bidvector.adapters.retention
 
+import bidvector.adapters.persistence.LOCK_NOT_AVAILABLE
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.retention.ACCOUNT_PURGE_LOCK_WAIT
 import bidvector.workflow.retention.ACCOUNT_PURGE_MAX_PER_RUN
 import bidvector.workflow.retention.ACCOUNT_PURGE_WINDOW
 import bidvector.workflow.retention.AccountPurgeOutcome
@@ -12,6 +14,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
+import java.time.Duration
 import java.time.Instant
 
 /**
@@ -172,6 +175,38 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         second.purged shouldBe emptyList()
         second.failed shouldBe emptyList()
         second.tallies.values.sum() shouldBe 0
+    }
+
+    /**
+     * **잠금 상한이 그 계정 하나만 접는다**(verifier r2 N-3 — 그 줄을 지우는 변이가 초록이었다:
+     * 거동은 옳은데 재는 자리가 없었다).
+     *
+     * 다른 연결이 한 계정의 `bid_case` 행을 쥔 채 파기를 돌린다. 상한이 없으면 그 계정에서 run 이
+     * **무한정 선다** — 그동안 운영 래퍼는 잠금 둘을 쥐고 있어 수집·백업·반입이 함께 밀린다.
+     * 상한이 있으면 그 계정만 `55P03` 으로 접히고(통째 롤백) 다음 계정이 지워진다.
+     *
+     * 홀더는 **스스로 끝난다**(`idle_in_transaction_session_timeout`) — test 가 어떻게 되든 잠금이
+     * 유한 시간에 풀린다(`AccessConcurrencyTest` 가 같은 사유로 같은 수법을 쓴다).
+     */
+    @Test
+    fun `행을 쥔 계정은 상한 안에 사유 코드로 접히고 나머지는 지워진다`() {
+        val blocked = seedEverything("purge-blocked")
+        val other = seedEverything("purge-other")
+        listOf(blocked, other).forEach { close(it, longClosed()) }
+        val blockedBefore = countsOf(blocked)
+
+        val started = System.nanoTime()
+        val report = holdingBidCaseRow(blocked) { purge().run().shouldBeCompleted().report }
+        val waited = Duration.ofNanos(System.nanoTime() - started)
+
+        report.failed.map { it.value } shouldContainExactly listOf(blocked.value)
+        report.failedCauses shouldBe mapOf(LOCK_NOT_AVAILABLE to 1)
+        report.purged.map { it.value } shouldContainExactly listOf(other.value)
+        // 쥔 계정은 **통째로** 남는다(앞 표의 삭제도 되돌아간다) · 다른 계정은 사라진다.
+        countsOf(blocked) shouldBe blockedBefore
+        countsOf(other).filterValues { it > 0 } shouldBe emptyMap()
+        // 상한 안에서 끝났다 — 무한 대기가 아니다(여유는 왕복과 나머지 계정의 삭제).
+        (waited < ACCOUNT_PURGE_LOCK_WAIT.plus(LOCK_WAIT_SLACK)) shouldBe true
     }
 
     /**
@@ -348,6 +383,35 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
 
     /**
+     * 그 계정의 `bid_case` 행을 **쥔 채** [action] 을 돌린다. 쥐는 문장은 값을 바꾸지 않는
+     * `FOR UPDATE` 라 행의 내용은 그대로이고 잠금만 선다.
+     *
+     * 상한을 **서버에** 건다 — 홀더의 트랜잭션이 [HOLD_MS] 넘게 유휴면 PostgreSQL 이 그 백엔드를
+     * 끝내고 잠금을 놓는다. 그래야 이 test 가 어떤 이유로 끊겨도 다음 test 의 `TRUNCATE` 가 그
+     * 뒤에서 막히지 않는다.
+     */
+    private fun <T> holdingBidCaseRow(
+        account: AccountId,
+        action: () -> T,
+    ): T {
+        require(HOLD_MS > ACCOUNT_PURGE_LOCK_WAIT.toMillis()) {
+            "홀더가 파기의 대기 상한보다 먼저 놓으면 「상한에 걸렸다」와 「통과했다」를 가를 수 없다"
+        }
+        return dataSource().connection.use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use {
+                it.execute("SET LOCAL idle_in_transaction_session_timeout = '${HOLD_MS}ms'")
+                it.executeQuery("SELECT id FROM bid_case WHERE account_id = ${account.value} FOR UPDATE").close()
+            }
+            try {
+                action()
+            } finally {
+                runCatching { connection.rollback() }
+            }
+        }
+    }
+
+    /**
      * 중간 표에서 **소유자에게도** 터지는 트리거 — 파기 레인은 소유자로 도므로, 소유자를 비껴가는
      * 가드로는 이 갈래가 서지 않는다. `P0001` 은 보고의 사유 코드로 그대로 올라온다.
      */
@@ -365,5 +429,13 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
     private fun dropRaiseOnBidCaseDelete() {
         execute("DROP TRIGGER IF EXISTS purge_test_block_bid_case ON bid_case")
         execute("DROP FUNCTION IF EXISTS purge_test_block_bid_case()")
+    }
+
+    private companion object {
+        /** 홀더가 쥐는 **상한** — 파기의 대기 상한보다 길어야 「상한에 걸렸다」가 성립한다. */
+        const val HOLD_MS = 20_000L
+
+        /** 대기 상한 위의 여유 — 나머지 계정의 삭제와 왕복 몇 번이 그 안에 든다. */
+        val LOCK_WAIT_SLACK: Duration = Duration.ofSeconds(15)
     }
 }
