@@ -55,6 +55,8 @@ function pressRevokeAll() {
 describe('계정 보안 절 — 전체 세션 종료(M17/17E)', () => {
   beforeEach(() => {
     vi.mocked(queries.revokeAllSessions).mockResolvedValue(undefined);
+    vi.mocked(queries.changePassphrase).mockResolvedValue(undefined);
+    vi.mocked(queries.requestWithdrawal).mockResolvedValue(undefined);
     vi.mocked(rememberCsrf).mockClear();
   });
 
@@ -114,5 +116,112 @@ describe('계정 보안 절 — 전체 세션 종료(M17/17E)', () => {
     expect(router.state.location.pathname).toBe('/settings');
     expect(rememberCsrf).not.toHaveBeenCalled();
     expect(client.getQueryData(['probe'])).toBe('before');
+  });
+});
+
+describe('계정 보안 절 — 비밀번호 변경(M17/17E)', () => {
+  beforeEach(() => {
+    vi.mocked(queries.changePassphrase).mockResolvedValue(undefined);
+    vi.mocked(rememberCsrf).mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+    queryClient.clear();
+  });
+
+  it('두 칸이 비어 있으면 누를 수 없다 — 서버가 현재 값을 요구한다', () => {
+    renderSection();
+
+    expect(screen.getByTestId('passphrase-change-submit').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('현재 값과 새 값을 함께 보내고, 끝나면 로그인 자리로 옮긴다', async () => {
+    const { client, router } = renderSection();
+
+    fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'current-value-xx' } });
+    fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.click(screen.getByTestId('passphrase-change-submit'));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(LOGIN_PATH);
+    });
+    expect(queries.changePassphrase).toHaveBeenCalledWith('current-value-xx', 'replacement-value');
+    expect(rememberCsrf).toHaveBeenCalledWith(null);
+    expect(client.getQueryData(['probe'])).toBeUndefined();
+  });
+
+  /** 재확인 실패(403)는 **자리를 옮기지 않는다** — 세션은 멀쩡하고 모자란 것은 현재 값이다. */
+  it('재확인 실패면 자리를 옮기지 않고 실패 얼굴을 낸다', async () => {
+    vi.mocked(queries.changePassphrase).mockRejectedValue(new ApiError(403, 'REAUTHENTICATION_FAILED'));
+    const { router } = renderSection();
+
+    fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'wrong-value-xxxx' } });
+    fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.click(screen.getByTestId('passphrase-change-submit'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('write-failure')).toBeTruthy();
+    });
+    expect(router.state.location.pathname).toBe('/settings');
+    expect(rememberCsrf).not.toHaveBeenCalled();
+  });
+});
+
+describe('계정 보안 절 — 탈퇴(M17/17E)', () => {
+  beforeEach(() => {
+    vi.mocked(queries.requestWithdrawal).mockResolvedValue(undefined);
+    vi.mocked(rememberCsrf).mockClear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+    queryClient.clear();
+  });
+
+  it('한 번 누름으로는 부르지 않는다 — 되돌릴 수 없는 조작이다', () => {
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+
+    expect(queries.requestWithdrawal).not.toHaveBeenCalled();
+    expect(screen.getByTestId('withdrawal-passphrase')).toBeTruthy();
+  });
+
+  it('비밀번호를 적기 전에는 확정을 누를 수 없다', () => {
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+
+    expect(screen.getByTestId('withdrawal-confirm').hasAttribute('disabled')).toBe(true);
+  });
+
+  it('확정하면 탈퇴를 부르고 로그인 자리로 옮긴다', async () => {
+    const { router } = renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    fireEvent.change(screen.getByTestId('withdrawal-passphrase'), { target: { value: 'current-value-xx' } });
+    fireEvent.click(screen.getByTestId('withdrawal-confirm'));
+
+    await waitFor(() => {
+      expect(router.state.location.pathname).toBe(LOGIN_PATH);
+    });
+    expect(queries.requestWithdrawal).toHaveBeenCalledWith('current-value-xx');
+  });
+
+  it('실패하면 자리를 옮기지 않는다', async () => {
+    vi.mocked(queries.requestWithdrawal).mockRejectedValue(new ApiError(403, 'REAUTHENTICATION_FAILED'));
+    const { router } = renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    fireEvent.change(screen.getByTestId('withdrawal-passphrase'), { target: { value: 'wrong-value-xxxx' } });
+    fireEvent.click(screen.getByTestId('withdrawal-confirm'));
+
+    await waitFor(() => {
+      expect(screen.getByTestId('write-failure')).toBeTruthy();
+    });
+    expect(router.state.location.pathname).toBe('/settings');
   });
 });

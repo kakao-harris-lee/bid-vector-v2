@@ -403,6 +403,84 @@ SELECT count(*) FROM raw_observation WHERE pii_masked_at >= '<run 시작 시각>
    쓰기를 멈춘 창에서 **그대로 재시도**하면 선다. 쓰기를 멈춘 창에서도 반복해 같은 코드로 실패하면
    그때는 멈추고 보고한다(ⓒ 가 비어 있는데 실패한다면 전제가 틀렸다는 뜻이다).
 
+## 4.5 탈퇴 파기 레인 (M17/17E) — **다른 레인이다**
+
+보존 레인과 **같은 꼴**이지만 **다른 설정 키·다른 unit** 이다. 한 키로 묶지 않은 이유는 둘이 다른
+질문에 답하기 때문이다: 보존은 「오래된 행」을, 파기는 「탈퇴한 계정의 행」을 지운다. 묶으면 둘 중
+하나만 켜는 운영이 불가능하고, **보존이 운영에서 아직 한 번도 돌지 않았다는 실측** 위에서 그것은
+「파기도 안 돈다」를 뜻한다(계약 R-1).
+
+### 4.5.1 무엇이 사라지는가
+
+`closed_at` 이 **하루** 넘게 지난 계정의 행 전수다 — 분류는 `AccountErasureRegistry` 한 자리에 있고,
+카탈로그 술어 셋이 그 분류를 잠근다(스키마와의 분할 등식 · `account` 참조 FK 자식의 포함 · 선언한
+소유 열과 실제 FK 자식 열의 일치). **`account_id` 를 가진 새 표가 분류 없이 들어오면 빌드가 붉는다** —
+17D 의 `evaluation_snapshot` 이 실제로 그렇게 잡혔다.
+
+**입찰 이력도 사라진다**(계약 D-17E-6, 위임에 따라 팀장이 추천안으로 닫았다). 법무 확인 항목이
+`OPEN-17E-BID-HISTORY-LEGAL-HOLD` 로 열려 있다.
+
+남는 것은 공용 수집 자료(공고·원문 관측·개찰), 시간 축이 지우는 감사·알림 장부, 그리고 소유 축이
+없는 outbox·inbox 다.
+
+### 4.5.2 실행
+
+러너는 기본 꺼짐이고 `bidvector.purge.mode=once` 하나로 켜진다. 보존 러너와 **같은 프로세스에 켤 수
+없다**(`OneShotRunnerGuard` — 먼저 끝난 쪽이 JVM 을 끝내 나머지가 조용히 안 돈다). 그래서 unit 도
+타이머도 따로다.
+
+자격 취급은 §2 와 **같다** — 값은 환경변수로만, 셸 줄에도 적지 않는다. 접속 사용자는 **표 소유자**
+여야 한다: 앱 역할에는 계정 소유 표의 DELETE 권한이 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력
+셋은 트리거가 소유자만 통과시킨다. 두 겹이고 파기 레인만 둘 다 지난다.
+
+```sh
+# /opt/bidvector/run-account-purge.sh — §2 의 보존 래퍼와 같은 꼴, 켜는 키만 다르다.
+set -eu
+. /etc/bidvector/retention.env   # BIDVECTOR_JDBC_URL · BIDVECTOR_DB_OWNER · BIDVECTOR_RELEASE_SHA
+BIDVECTOR_PERSISTENCE_CREDENTIAL="$(cat /etc/bidvector/owner.credential)"   # 0400, 운영자 소유
+export BIDVECTOR_PERSISTENCE_CREDENTIAL
+SPRING_MAIN_WEB_APPLICATION_TYPE=none exec java -jar /opt/bidvector/app.jar \
+  --bidvector.purge.mode=once \
+  --bidvector.persistence.jdbc-url="$BIDVECTOR_JDBC_URL" \
+  --bidvector.persistence.username="$BIDVECTOR_DB_OWNER" \
+  --bidvector.release.sha="$BIDVECTOR_RELEASE_SHA"
+```
+
+주기는 **하루**다 — 창과 같은 값이라야 「최대 하루」가 참이다. 세션 이름표는
+`bidvector-account-purge` 이고, 운영자가 `pg_stat_activity` 에서 보존·migration·앱 풀과 가를 때 쓴다.
+
+**설치는 운영자 걸음이다**(17J·17K·17M 과 같은 꼴) — 이 slice 는 unit 도 타이머도 설치하지 않았고,
+운영 DB 에서 한 번도 돌리지 않았다.
+
+### 4.5.3 종료 코드
+
+| 코드 | 뜻 | 처분 |
+| --- | --- | --- |
+| `0` | 대상 전부를 지웠다(대상이 0 이어도 0 이다) | 없음 |
+| `1` | 예외로 끝났다 — 정제된 원인 코드만 로그에 남는다 | 원인을 본 뒤 다시 돌린다 |
+| `2` | 계정 하나 이상이 실패했거나 FK 순환으로 아무것도 지우지 못했다 | 마침 줄의 `failed` 와 `cause` 를 본다 |
+
+**`2` 를 `0` 으로 접지 않는다** — 접으면 타이머가 조용해지고 그 계정은 영영 남는다. 한 계정의 실패는
+그 계정만 롤백되고 run 은 다음 계정으로 간다(부분 파기가 커밋되지 않는다).
+
+마침 줄은 `account-purge result=… cutoff=… purged=N failed=N rows=표=N,…` 이다. **계정 식별자는
+싣지 않는다** — 탈퇴한 사람의 식별자를 로그에 남기지 않는다.
+
+### 4.5.4 창이 만드는 사실
+
+닫기와 파기 사이의 **하루** 동안 그 계정의 행은 DB 에 있고 **그날의 덤프에 실린다**. 「유예」가
+아니라 레인 지연이다 — 복구 경로는 짓지 않았다(운영자의 DB 개입뿐). 화면 문면도 그렇게 적는다.
+
+이 수는 **개인정보처리방침·17L 보관 기간과 같은 값으로 말해야 한다**(`OPEN-17E-RETENTION-PROSE-PARITY`).
+
+창을 넘겨 아직 안 지워진 계정은 이 질의로 센다(17K 의 경보 축에 올릴 값이다 —
+`OPEN-17E-PURGE-LAG-WATCH`):
+
+```sql
+SELECT count(*) FROM account
+WHERE closed_at IS NOT NULL AND closed_at <= now() - interval '1 day';
+```
+
 ## 5. 알려진 제한
 
 1. **`outbox` 의 `FAILED`·`ISOLATED` 행은 영구히 남는다.** 둘 다 종단이지만 **한 번도 보내지지
