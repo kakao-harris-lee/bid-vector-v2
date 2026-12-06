@@ -177,9 +177,8 @@ class AccessPrivilegeTest : PersistenceTestSupport() {
                 statement.setTimestamp(index, Timestamp.from(Instant.now()))
                 statement.executeQuery().use { rows -> rows.next() shouldBe true }
             }
-            connection.prepareStatement(
-                "SELECT passphrase_hash FROM account WHERE login_name = 'privilege-probe-other'",
-            ).use { statement ->
+            val otherHash = "SELECT passphrase_hash FROM account WHERE login_name = 'privilege-probe-other'"
+            connection.prepareStatement(otherHash).use { statement ->
                 statement.executeQuery().use { rows ->
                     rows.next()
                     rows.getString(1) shouldBe "other-hash-value"
