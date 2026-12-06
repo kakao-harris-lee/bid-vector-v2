@@ -9,6 +9,7 @@ import { rememberCsrf } from '../api/client';
 import * as queries from '../api/queries';
 import { queryClient } from '../queryClient';
 import { SESSION_END_REASONS, sessionEndMessage } from '../session/endSession';
+import type { SessionCsrfState } from '../session/useSessionCsrf';
 
 import { AccountSecuritySection } from './AccountSecuritySection';
 
@@ -37,12 +38,12 @@ function EndedNote() {
   return <p data-testid="session-ended-note">{sessionEndMessage(reason) ?? '사유 없음'}</p>;
 }
 
-function renderSection() {
+function renderSection(csrf: SessionCsrfState = 'ready') {
   const client = queryClient;
   client.setQueryData(['probe'], 'before');
   const router = createMemoryRouter(
     [
-      { path: '/settings', element: <AccountSecuritySection /> },
+      { path: '/settings', element: <AccountSecuritySection csrf={csrf} /> },
       // **사유를 그리는 자리**(M17/17E) — 실제 로그인 화면과 같은 어휘를 쓴다. 여기서 사유를
       // 그리지 않으면 「로그인으로 보냈다」만 재고 「왜인지 말했다」는 재지 못한다.
       {
@@ -395,5 +396,92 @@ describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 
   it('탈퇴 문면이 보장할 수 없는 상한을 약속하지 않는다', () => {
     expect(SESSION_END_REASONS.withdrawn).toContain('24시간');
     expect(SESSION_END_REASONS.withdrawn).not.toContain('하루 안에');
+  });
+});
+
+/**
+ * **CSRF 값을 쥐기 전에는 이 절의 조작이 눌리지 않는다**(M17/17e-csrf-ready D-3).
+ *
+ * 잠그는 자리가 **하나**라는 것이 계약이므로, 단언도 버튼 세 개를 이름으로 세지 않고 **이 절
+ * 안의 조작 전수**를 센다 — 그래야 조작이 하나 더해져도 같은 단언이 그것을 덮는다.
+ *
+ * 술어는 `:disabled` 다. 요소 자신의 속성이 아니라 **실제로 잠겼는가**(조상 `fieldset` 포함)를
+ * 묻는 것이 HTML 의 뜻이고, 실제 브라우저가 클릭을 막는 축도 그것이다. jsdom 에서 조작을 눌러
+ * 재지 않는 이유는 그 축이 **거기서는 측정되지 않기** 때문이다(실측: 꺼진 `fieldset` 안의 버튼에
+ * `fireEvent.click` 을 하면 React 핸들러가 그대로 돈다 — 실제 브라우저에서는 돌지 않는다).
+ * 여정은 **실제 브라우저에서 그 꺼짐 상태**를 잰다(`toBeDisabled`/`toBeEnabled` 와 Playwright 의
+ * 조작 가능성 대기) — 「눌러도 핸들러가 돌지 않는다」를 직접 재는 자리는 어느 레인에도 없고,
+ * 그 축은 HTML 규정이 받친다.
+ *
+ * **모집단에서 `<a>` 는 일부러 뺀다**(cr r1 LOW). `fieldset` 은 네이티브 폼 컨트롤만 덮으므로
+ * 링크는 잠기지 않는데, 이 절에서 링크가 설 자리는 실패 얼굴의 로그인 길 하나이고 그것은 **잠긴
+ * 동안에도 열려 있어야 하는 탈출구**다(쓰기가 아니라 이동이다). `[role="button"]` 은 반대로
+ * **든다** — 그 꼴이 들어오는 날 잠기지도 않고 단언에도 안 걸리는 사각이 남지 않게.
+ */
+const CONTROL_SELECTOR = 'button, input, select, textarea, [role="button"]';
+
+describe('계정 보안 절 — 값을 쥐기 전에는 잠겨 있다 (M17/17e-csrf-ready)', () => {
+  beforeEach(() => {
+    vi.mocked(queries.revokeAllSessions).mockResolvedValue(undefined);
+    vi.mocked(queries.changePassphrase).mockResolvedValue(undefined);
+    vi.mocked(queries.requestWithdrawal).mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.resetAllMocks();
+    queryClient.clear();
+  });
+
+  function controls(): Element[] {
+    return [...screen.getByTestId('settings-account-security').querySelectorAll(CONTROL_SELECTOR)];
+  }
+
+  const unlocked = (): string[] =>
+    controls()
+      .filter((one) => !one.matches(':disabled'))
+      .map((one) => one.getAttribute('data-testid') ?? one.outerHTML);
+
+  it.each([
+    ['pending' as const, 'account-security-waiting'],
+    ['unavailable' as const, 'account-security-unavailable'],
+  ])('%s 이면 절의 조작이 하나도 열려 있지 않고 사유가 선다', (csrf, faceTestId) => {
+    renderSection(csrf);
+
+    // 모집단이 비면 「전부 잠겼다」가 공허하게 참이다.
+    expect(controls().length).toBeGreaterThan(0);
+    expect(unlocked()).toStrictEqual([]);
+    expect(screen.getByTestId(faceTestId)).toBeTruthy();
+  });
+
+  /**
+   * **음성 대조** — 값을 쥔 뒤에는 열린다. 이것이 없으면 위 단언은 「절을 영영 잠가도 초록」이다.
+   * 비밀번호 바꾸기 버튼은 빈 칸 때문에 그대로 잠겨 있다(그 축은 이 slice 가 바꾸지 않았다).
+   */
+  it('ready 면 세 조작의 입구가 열리고 사유가 서지 않는다', () => {
+    renderSection('ready');
+
+    expect(unlocked().sort()).toStrictEqual(
+      ['passphrase-again', 'passphrase-current', 'passphrase-new', 'revoke-all', 'withdrawal-start'].sort(),
+    );
+    expect(screen.queryByTestId('account-security-waiting')).toBeNull();
+    expect(screen.queryByTestId('account-security-unavailable')).toBeNull();
+  });
+
+  /**
+   * **확인 단계로 들어간 뒤에 잠겨도 같은 자리가 덮는다.** 버튼마다 조건을 달던 꼴이면 확인
+   * 단계에서 새로 그려지는 조작(확정·그만두기·비밀번호 칸)이 그 조건을 잊는다.
+   */
+  it('확인 단계의 조작도 같은 자리가 덮는다', () => {
+    renderSection('pending');
+
+    // jsdom 은 꺼진 `fieldset` 안의 클릭을 막지 않으므로(위 주석의 실측) 이 두 번 누름이 확인
+    // 단계의 조작들을 **실제로 그려 준다** — 모집단을 넓히는 데 그 성질을 쓴다.
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    fireEvent.click(screen.getByTestId('revoke-all'));
+    expect(screen.getByTestId('withdrawal-confirm')).toBeTruthy();
+    expect(screen.getByTestId('revoke-all-confirm')).toBeTruthy();
+
+    expect(unlocked()).toStrictEqual([]);
   });
 });
