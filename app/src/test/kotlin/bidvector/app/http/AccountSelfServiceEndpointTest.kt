@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -11,6 +12,10 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import java.util.concurrent.atomic.AtomicInteger
+
+/** 아이디를 겹치지 않게 — 같은 컨텍스트에서 이 class 가 여러 번 돈다. */
+private val OWN_ACCOUNT_SEQ = AtomicInteger()
 
 private const val SESSION_PATH = "/api/session"
 private val PASSPHRASE_PATH = "${AccountScopedRoutes.ACCOUNT}${AccountScopedRoutes.ACCOUNT_PASSPHRASE}"
@@ -41,12 +46,44 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var auditSink: RecordingAuditSink
 
+    /** 가입 상한의 창을 미는 자리 — 이 class 는 test 마다 계정을 하나 만든다. */
+    @Autowired
+    private lateinit var clock: FixedClock
+
     private lateinit var session: SessionTestClient
 
+    /** **이 test 의 계정** — 공유 fixture 가 아니다(아래 `@BeforeEach` 의 사유). */
+    private lateinit var ownLogin: String
+
+    /**
+     * **자기 계정을 스스로 만든다**(M17/17E 수정 라운드 2).
+     *
+     * 이 class 의 거의 모든 test 가 계정을 **닫거나 자격을 바꾼다**. 공유 fixture 계정으로 그것을
+     * 하면 상태가 같은 Spring 컨텍스트를 뒤에 쓰는 class 로 새어 나간다 — r2 표적 묶음에서 계약
+     * test 열일곱이 전부 「로그인 실패 401」로 무너진 것이 그 꼴이고, 그 실패는 **자기 자리에서
+     * 보이지 않는다**(순서를 바꾸면 사라진다). 되돌림으로 때우지 않는다: 닫기는 단방향이고,
+     * 처방은 애초에 공유 상태를 건드리지 않는 것이다.
+     *
+     * 창을 미는 것은 가입 상한 때문이다 — 상한은 주소마다 창 안의 **시도 수**이고 시계가
+     * `FixedClock` 이라 test 가 창을 밀어 계수를 비운다(`AccountSignUpEndpointTest` 와 같은 수법 ·
+     * production 의 「창 밖은 잊는다」와 같은 경로다).
+     */
     @BeforeEach
     fun resetState() {
         access.reset()
-        session = SessionTestClient(restTemplate, ::url).signIn()
+        clock.advance(TEST_SIGN_UP_WINDOW.toMillis() + 1)
+        ownLogin = "self-service-${OWN_ACCOUNT_SEQ.incrementAndGet()}"
+        session = SessionTestClient(restTemplate, ::url).signUp(ownLogin, TEST_PASSPHRASE)
+    }
+
+    /**
+     * **공유 fixture 계정을 건드리지 않았다.** 이 단언이 없으면 같은 부류가 조용히 다시 들어온다 —
+     * 이 class 는 초록인데 **뒤에 오는 class** 가 로그인부터 무너지고, 그 실패의 원인이 여기라는
+     * 것이 그 자리에서는 보이지 않는다.
+     */
+    @AfterEach
+    fun sharedFixtureAccountStaysUsable() {
+        signInAs(TEST_LOGIN, TEST_PASSPHRASE).statusCode.value() shouldBe 201
     }
 
     @Test
@@ -102,29 +139,43 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
-     * **탈퇴 요청의 감사 주체는 계정 식별자를 담지 않는다**(D-17E-5 · r1 Codex high · cr MEDIUM).
+     * **성공한 탈퇴의 감사 주체만 계정 식별자를 지운다**(D-17E-5 · r1 Codex high · cr MEDIUM ·
+     * r2 verifier N-5).
      *
-     * `api_request_audit` 는 보존 대상이라 계정이 파기된 뒤에도 보존 기간 동안 남는다. 주체가
-     * `account:<번호>` 면 「그 번호가 탈퇴했다」가 그 기간 내내 남고, 그것은 이 slice 가 파기로
-     * 끊으려는 바로 그 연결이다.
+     * `api_request_audit` 는 보존 대상이라 계정이 파기된 뒤에도 보존 기간 동안 남는다. 성공한
+     * 탈퇴의 주체가 `account:<번호>` 면 「그 번호가 탈퇴했다」가 그 기간 내내 남고, 그것은 이
+     * slice 가 파기로 끊으려는 바로 그 연결이다.
+     *
+     * **거부된 시도는 반대다.** 틀린 비밀 문구로 막힌 요청까지 라벨을 덮으면 세션을 훔친 쪽의
+     * 재확인 두드리기가 감사에서 그 계정과 이어지지 않는다 — 계수·잠금은 서지만 장부가 「누가
+     * 두드렸나」를 잃는다. 그래서 라벨은 **성공한 갈래에만** 붙고, 거부 두 갈래(403 · 400)가
+     * 그 사실의 양성 대조다.
      *
      * **실제 감사 필터를 지난 저장 행**으로 잰다 — 요청 속성을 직접 들여다보면 「필터가 그 속성을
-     * 언제 읽는가」가 측정 밖이다. 비밀번호 변경이 **양성 대조**다: 같은 계정 범위 요청인데 그쪽
-     * 주체에는 계정 라벨이 그대로 남아야 「탈퇴만 덮었다」가 선다.
+     * 언제 읽는가」가 측정 밖이다.
      */
     @Test
-    fun `탈퇴 요청의 감사 주체는 계정 식별자를 담지 않는다 — 변경 요청은 그대로다`() {
-        auditSink.records.clear()
-        changePassphrase("wrong-passphrase-value", NEW_PASSPHRASE).statusCode.value() shouldBe 403
-        val changeSubject = auditSink.records.single().subject
-
+    fun `성공한 탈퇴만 계정 식별자를 지운다 — 거부된 시도는 계정 라벨로 남는다`() {
         auditSink.records.clear()
         withdraw("wrong-passphrase-value").statusCode.value() shouldBe 403
-        val withdrawalSubject = auditSink.records.single().subject
+        val refusedSubject = auditSink.records.single().subject
 
-        withdrawalSubject shouldBe AccountSecurityController.WITHDRAWAL_AUDIT_SUBJECT
+        auditSink.records.clear()
+        session
+            .post(WITHDRAWAL_PATH, """{"passphrase":"$TEST_PASSPHRASE","unknown":"x"}""")
+            .statusCode
+            .value() shouldBe 400
+        val malformedSubject = auditSink.records.single().subject
+
+        auditSink.records.clear()
+        expectSessionEnded(withdraw(TEST_PASSPHRASE))
+        // 탈퇴 요청의 행만 본다 — `expectSessionEnded` 가 세션 조회를 한 번 더 쳐 행이 둘이다.
+        val withdrawalSubject = auditSink.records.first { it.path == WITHDRAWAL_PATH }.subject
+
+        withdrawalSubject shouldBe WITHDRAWAL_AUDIT_SUBJECT
         withdrawalSubject.contains("account:") shouldBe false
-        changeSubject.startsWith("account:") shouldBe true
+        refusedSubject.startsWith("account:") shouldBe true
+        malformedSubject.startsWith("account:") shouldBe true
     }
 
     /** 계정 범위 뿌리라 자격 헤더 주체는 닿지 않는다 — 전체 세션 종료와 같은 경계다. */
@@ -163,12 +214,17 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
         session.post(WITHDRAWAL_PATH, """{"passphrase":"$passphrase"}""")
 
     /** 로그인 자체를 다시 두드린다 — 자격이 바뀌었는지는 **로그인이 서는가**로만 잰다. */
-    private fun signInWith(passphrase: String): ResponseEntity<String> =
+    private fun signInWith(passphrase: String): ResponseEntity<String> = signInAs(ownLogin, passphrase)
+
+    private fun signInAs(
+        login: String,
+        passphrase: String,
+    ): ResponseEntity<String> =
         restTemplate.exchange(
             url(SESSION_PATH),
             HttpMethod.POST,
             HttpEntity(
-                """{"loginName":"$TEST_LOGIN","passphrase":"$passphrase"}""",
+                """{"loginName":"$login","passphrase":"$passphrase"}""",
                 HttpHeaders().apply { contentType = MediaType.APPLICATION_JSON },
             ),
             String::class.java,

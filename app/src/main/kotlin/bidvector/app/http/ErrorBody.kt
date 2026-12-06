@@ -94,6 +94,31 @@ internal fun HttpServletRequest.correlationIdOrUnknown(): String =
     getAttribute(CORRELATION_ID_ATTRIBUTE) as? String ?: "unknown"
 
 /**
+ * 탈퇴 요청의 감사 주체를 **비계정 고정 라벨**로 바꾼다(M17/17E · D-17E-5).
+ *
+ * `api_request_audit` 는 보존 대상이라 계정이 파기된 뒤에도 보존 기간 동안 남는다. 주체가
+ * `account:<번호>` 면 「그 번호가 탈퇴했다」가 그 기간 내내 남고, 그것은 이 slice 가 파기로
+ * 끊으려는 바로 그 연결이다.
+ *
+ * **조작이 여기 있는 이유는 키다**(수정 라운드 2). 속성 키를 아는 자리는 「적는 필터 · 감사 필터 ·
+ * 이 파일」 셋으로 못박혀 있고(`AccountCarrierStructureTest`), handler 가 키를 직접 쓰면 그 집합이
+ * 늘어 **다음 handler 도 같은 길로 들어온다**. handler 는 이 좁은 조작 하나만 부른다 — 바꿀 수
+ * 있는 것이 「탈퇴 라벨로」 하나뿐이라, 다른 주체를 임의로 적는 길이 생기지 않는다.
+ *
+ * **성공한 탈퇴에만** 부른다(verifier r2 N-5). 거부된 시도(틀린 비밀 문구 403 · 잘못된 본문 400)에도
+ * 붙이면 세션을 훔친 쪽의 재확인 두드리기가 감사에서 그 계정과 이어지지 않는다.
+ */
+internal fun HttpServletRequest.auditAsAccountWithdrawal() {
+    setAttribute(AUDIT_SUBJECT_ATTRIBUTE, WITHDRAWAL_AUDIT_SUBJECT)
+}
+
+/**
+ * 그 고정 라벨 — 계정 식별자가 들어가지 않고, 인증 필터의 `unauthenticated` 와도 `account:<번호>`
+ * 와도 겹치지 않는 어휘라 장부를 읽는 쪽이 그 행을 가릴 수 있다.
+ */
+internal const val WITHDRAWAL_AUDIT_SUBJECT = "account-withdrawal"
+
+/**
  * 오류 응답 형태(D-6A1-7 우회 (3)) — 코드·고정 문구·correlation id 셋뿐이다. 예외 메시지·
  * 스택트레이스를 담지 않는다.
  */

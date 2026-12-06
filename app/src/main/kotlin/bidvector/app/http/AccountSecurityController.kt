@@ -100,17 +100,18 @@ class AccountSecurityController(
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
-        // **이 요청의 감사 주체만 비계정 어휘다**(D-17E-5). `api_request_audit` 는 보존 대상이라
-        // 계정이 파기된 뒤에도 보존 기간 동안 남는데, 주체가 `account:<번호>` 면 「그 번호가
-        // 탈퇴했다」가 그 기간 내내 남는다. 인증과 계정 바인딩은 그대로이고 바뀌는 것은 **장부에
-        // 적히는 이름** 하나다 — 인증 필터가 심어 둔 값을 덮는다(감사 필터는 dispatch 가 끝난
-        // 뒤에 그 속성을 읽는다). 재확인이 실패한 시도도 같은 이유로 같은 라벨이다.
-        request.setAttribute(AUDIT_SUBJECT_ATTRIBUTE, WITHDRAWAL_AUDIT_SUBJECT)
         val payload = body.requireObject().requireKnownKeys(setOf("passphrase"))
         val outcome =
             access.requestWithdrawal(account, ClearPassphrase.wrap(payload.requiredNonBlankText("passphrase")))
         return when (outcome) {
             is WithdrawalOutcome.Closed -> {
+                // **성공한 탈퇴의 감사 주체만 비계정 어휘다**(D-17E-5 · verifier r2 N-5). 거부된
+                // 시도에도 붙이면 세션을 훔친 쪽의 재확인 두드리기가 감사에서 그 계정과 이어지지
+                // 않는다 — 계수·잠금은 서지만 장부가 「누가 두드렸나」를 잃는다.
+                //
+                // 속성 키는 이 class 가 **모른다**: 좁은 조작 하나를 부를 뿐이다(수정 라운드 2 —
+                // 키를 아는 자리가 늘면 다음 handler 도 같은 길로 들어온다. `AccountCarrierStructureTest`).
+                request.auditAsAccountWithdrawal()
                 endedSession()
             }
 
@@ -130,13 +131,4 @@ class AccountSecurityController(
     /** 재확인 실패 — **사유를 나누지 않는다**(불일치·잠김·경합·자격 이동이 한 답이다). */
     private fun reauthenticationFailed(request: HttpServletRequest): ResponseEntity<Any> =
         refusedWith(request, HttpStatus.FORBIDDEN, ErrorCode.REAUTHENTICATION_FAILED, "현재 비밀번호를 다시 확인하라")
-
-    internal companion object {
-        /**
-         * 탈퇴 요청의 감사 주체(D-17E-5) — **계정 식별자가 들어가지 않는 고정 라벨**이다.
-         * 인증 필터의 `unauthenticated` 와도, `account:<번호>` 와도 겹치지 않는 어휘라 장부를
-         * 읽는 쪽이 그 행을 가릴 수 있다.
-         */
-        internal const val WITHDRAWAL_AUDIT_SUBJECT = "account-withdrawal"
-    }
 }

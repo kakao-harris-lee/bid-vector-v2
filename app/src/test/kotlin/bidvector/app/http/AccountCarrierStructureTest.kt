@@ -58,6 +58,19 @@ class AccountCarrierStructureTest {
         classesWithUtf8 { it == AUDIT_SUBJECT_ATTRIBUTE } shouldBe SUBJECT_KEY_HOLDERS
     }
 
+    /**
+     * M17/17E 수정 라운드 2 — **탈퇴 라벨을 적는 조작을 부르는 자리는 하나다.**
+     *
+     * 앞 판은 handler 가 속성 키를 직접 써서 위 등식이 붉었다. 등재를 늘려 초록으로 만들면 그
+     * 자리는 「주체를 **아무 값으로나** 적는 handler」가 되고 다음 handler 가 같은 길로 들어온다.
+     * 조작을 좁혀 키 보유자를 셋으로 되돌렸으니, 이제 **그 조작의 호출자**가 늘지 않는 것이 같은
+     * 축의 방어다 — 부를 수 있는 것은 「탈퇴 라벨로」 하나뿐이다.
+     */
+    @Test
+    fun `탈퇴 감사 라벨을 적는 조작을 부르는 자리는 탈퇴 핸들러 하나다`() {
+        callersOf(WITHDRAWAL_AUDIT_MARKER) shouldBe setOf("http/AccountSecurityController")
+    }
+
     @Test
     fun `계정 범위 핸들러는 typed 접근자를 쓴다`() {
         callersOf(ACCOUNT_ACCESSOR) shouldBe ACCOUNT_READERS
@@ -161,6 +174,9 @@ class AccountCarrierStructureTest {
     private companion object {
         const val ACCOUNT_LABEL_PREFIX = "account:"
         const val SUBJECT_ACCESSOR = "bidvector/app/http/ErrorBodyKt.authenticatedSubject:"
+
+        /** 탈퇴 라벨을 적는 **좁은 조작** — 키를 아는 자리(위 셋) 안에 있고 바깥은 이것만 부른다. */
+        const val WITHDRAWAL_AUDIT_MARKER = "bidvector/app/http/ErrorBodyKt.auditAsAccountWithdrawal:"
         const val ACCOUNT_ACCESSOR = "bidvector/app/http/AuthenticatedAccountKt.authenticatedAccount:"
 
         /** 소유자(타입)와 무관한 **메서드 서명** — 요청 · 래퍼 · 하위 타입 어느 것으로 불러도 같은 서명이다(V2-N1). */
