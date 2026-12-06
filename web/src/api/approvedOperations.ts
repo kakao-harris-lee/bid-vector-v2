@@ -58,6 +58,8 @@ export const APPROVED_OPERATIONS = [
   // 계정의 전부를 끊는다(현재 것 포함, D-17E-9). 경로만 좁히는 판이었다면 둘이 한 능력으로
   // 접혔을 것이고, 그것이 위 로그아웃 줄이 적어 둔 그 사고의 모양이다.
   { method: 'POST', path: '/api/account/sessions/revoke-all' },
+  { method: 'POST', path: '/api/account/passphrase' },
+  { method: 'POST', path: '/api/account/withdrawal' },
 
   { method: 'GET', path: '/api/bid-cases/{caseId}/timeline' },
   { method: 'POST', path: '/api/bid-cases/{caseId}/draft' },

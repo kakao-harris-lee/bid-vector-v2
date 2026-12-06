@@ -34,6 +34,14 @@ internal class JdbcAccountStore(
             }
         }
 
+    override fun byId(account: AccountId): AccountSnapshot? =
+        connections.withConnection { connection ->
+            connection.prepareStatement(AccessSql.SELECT_ACCOUNT_BY_ID).use { statement ->
+                statement.setLong(1, account.value)
+                statement.executeQuery().use { rs -> if (rs.next()) rs.toAccountSnapshot() else null }
+            }
+        }
+
     override fun registerFailure(
         account: AccountId,
         attemptLimit: Int,

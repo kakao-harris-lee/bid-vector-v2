@@ -1,18 +1,23 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router';
 
-import { revokeAllSessions } from '../api/queries';
+import { changePassphrase, requestWithdrawal, revokeAllSessions } from '../api/queries';
 import { Button } from '../components/Button';
 import { WriteFailureFace } from '../components/WriteFailure';
 import { endSessionLocally } from '../session/endSession';
 
 /**
- * 계정 보안 절(M17/17E) — 이 slice 가 여는 것은 **전체 세션 종료** 하나다. 비밀번호 변경과
- * 탈퇴는 서버 쪽 새 열·권한을 기다린다(계약 걸음 절).
+ * 계정 보안 절(M17/17E) — 전체 세션 종료 · 비밀번호 변경 · 탈퇴 셋.
+ *
+ * **셋 다 끝나면 로그인 화면으로 돌아간다.** 셋 다 그 계정의 세션을 전부 끊기 때문이고, 그
+ * 뒤처리는 로그아웃과 **같은 한 자리**를 쓴다(`endSessionLocally`).
  *
  * **두 걸음으로 누르게 한다.** 현재 세션까지 끊기므로(계약 D-17E-9) 한 번 누름으로 끝내면 「다른
- * 기기를 정리하려다 자기가 쫓겨나는」 일이 생긴다. 재확인은 화면의 일이고 **방어가 아니다** —
- * 서버는 세션과 CSRF 만 보고, 그것이 경계다.
+ * 기기를 정리하려다 자기가 쫓겨나는」 일이 생긴다.
+ *
+ * **화면의 확인은 방어가 아니다.** 자격을 바꾸는 둘(변경·탈퇴)은 **서버가** 현재 비밀번호를
+ * 요구한다 — 세션을 훔친 쪽은 이 화면을 지나지 않기 때문이다. 여기 입력 칸이 있는 이유도
+ * 그것이지 확인 절차 때문이 아니다.
  */
 export function AccountSecuritySection() {
   const navigate = useNavigate();
@@ -33,6 +38,11 @@ export function AccountSecuritySection() {
     } finally {
       setRunning(false);
     }
+    await endLocally();
+  }
+
+  /** 셋이 함께 쓰는 뒤처리 — 사본을 두면 한쪽만 고쳐지는 날이 온다. */
+  async function endLocally(): Promise<void> {
     await endSessionLocally((to) => navigate(to));
   }
 
@@ -68,6 +78,149 @@ export function AccountSecuritySection() {
           </div>
         )}
       </div>
+      <PassphraseChangeBlock onDone={endLocally} />
+      <WithdrawalBlock onDone={endLocally} />
     </section>
+  );
+}
+
+/** 자격을 바꾸는 두 블록이 쓰는 입력 한 칸 — 꼴이 갈리지 않게 한 자리에 둔다. */
+function SecretField({
+  label,
+  value,
+  onChange,
+  testId,
+}: {
+  label: string;
+  value: string;
+  onChange: (next: string) => void;
+  testId: string;
+}) {
+  return (
+    <label className="mt-2 flex flex-col gap-1 text-xs">
+      {label}
+      <input
+        type="password"
+        className="rounded-md border border-line px-2 py-1 text-sm"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        data-testid={testId}
+      />
+    </label>
+  );
+}
+
+/**
+ * 비밀번호 변경 — 성공하면 **다시 로그인해야 한다**(계약 D-17E-17). 그 사실을 누르기 전에 적는다:
+ * 적지 않으면 「바꿨더니 쫓겨났다」가 결함으로 읽힌다.
+ */
+function PassphraseChangeBlock({ onDone }: { onDone: () => Promise<void> }) {
+  const [current, setCurrent] = useState('');
+  const [next, setNext] = useState('');
+  const [running, setRunning] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+
+  async function run(): Promise<void> {
+    setRunning(true);
+    setFailure(null);
+    try {
+      await changePassphrase(current, next);
+    } catch (error) {
+      setFailure(error);
+      return;
+    } finally {
+      setRunning(false);
+    }
+    await onDone();
+  }
+
+  return (
+    <div className="rounded-md border border-line p-3" data-testid="passphrase-change">
+      <p className="text-sm">비밀번호 변경</p>
+      <p className="mt-1 text-xs text-ink-soft">
+        바꾸면 <strong>모든 기기의 로그인이 끊기고</strong> 새 비밀번호로 다시 로그인해야 합니다.
+      </p>
+      <SecretField label="현재 비밀번호" value={current} onChange={setCurrent} testId="passphrase-current" />
+      <SecretField label="새 비밀번호" value={next} onChange={setNext} testId="passphrase-new" />
+      {failure === null ? null : (
+        <div className="mt-3">
+          <WriteFailureFace what="비밀번호를 바꾸지" error={failure} onRetry={() => void run()} />
+        </div>
+      )}
+      <div className="mt-3">
+        <Button
+          tone="secondary"
+          onClick={() => void run()}
+          disabled={running || current === '' || next === ''}
+          testId="passphrase-change-submit"
+        >
+          비밀번호 바꾸기
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * 탈퇴 — **되돌릴 수 없다.** 두 걸음으로 두고, 창(하루)과 재가입 조건을 누르기 전에 적는다
+ * (계약 D-17E-10: 같은 아이디의 재가입은 파기 뒤에 열린다).
+ */
+function WithdrawalBlock({ onDone }: { onDone: () => Promise<void> }) {
+  const [asking, setAsking] = useState(false);
+  const [passphrase, setPassphrase] = useState('');
+  const [running, setRunning] = useState(false);
+  const [failure, setFailure] = useState<unknown>(null);
+
+  async function run(): Promise<void> {
+    setRunning(true);
+    setFailure(null);
+    try {
+      await requestWithdrawal(passphrase);
+    } catch (error) {
+      setFailure(error);
+      return;
+    } finally {
+      setRunning(false);
+    }
+    await onDone();
+  }
+
+  return (
+    <div className="rounded-md border border-line p-3" data-testid="withdrawal">
+      <p className="text-sm">탈퇴</p>
+      <p className="mt-1 text-xs text-ink-soft">
+        계정을 닫습니다. <strong>되돌릴 수 없고</strong> 입찰 기록을 포함한 이 계정의 자료는 하루 안에 파기됩니다.
+        같은 아이디로 다시 가입하는 것은 파기가 끝난 뒤에 됩니다.
+      </p>
+      {failure === null ? null : (
+        <div className="mt-3">
+          <WriteFailureFace what="탈퇴하지" error={failure} onRetry={() => void run()} />
+        </div>
+      )}
+      {asking ? (
+        <>
+          <SecretField label="현재 비밀번호" value={passphrase} onChange={setPassphrase} testId="withdrawal-passphrase" />
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <Button
+              tone="danger"
+              onClick={() => void run()}
+              disabled={running || passphrase === ''}
+              testId="withdrawal-confirm"
+            >
+              탈퇴하기
+            </Button>
+            <Button tone="secondary" onClick={() => setAsking(false)} disabled={running} testId="withdrawal-cancel">
+              그만두기
+            </Button>
+          </div>
+        </>
+      ) : (
+        <div className="mt-3">
+          <Button tone="secondary" onClick={() => setAsking(true)} testId="withdrawal-start">
+            탈퇴하기
+          </Button>
+        </div>
+      )}
+    </div>
   );
 }

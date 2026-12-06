@@ -162,6 +162,15 @@ object ErrorCode {
     const val ACCOUNT_EXISTS = "ACCOUNT_EXISTS"
     const val SIGN_UP_RATE_LIMITED = "SIGN_UP_RATE_LIMITED"
     const val SIGN_UP_SESSION_UNAVAILABLE = "SIGN_UP_SESSION_UNAVAILABLE"
+
+    /**
+     * M17/17E — 자격을 바꾸는 조작의 **재확인 실패**. 현재 비밀 문구 불일치·잠김·경합·그 사이의
+     * 자격 이동을 **구분하지 않는다**(무엇이 참인지 말하지 않는 로그인의 규율).
+     *
+     * 401 이 아니라 403 이다: 세션은 멀쩡하고 모자란 것은 재확인이다. 401 로 내면 화면이
+     * 「로그아웃됐다」로 읽고 로그인으로 보내 버린다.
+     */
+    const val REAUTHENTICATION_FAILED = "REAUTHENTICATION_FAILED"
 }
 
 /**

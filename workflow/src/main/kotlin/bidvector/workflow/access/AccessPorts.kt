@@ -16,6 +16,15 @@ interface AccountStorePort {
     fun byLogin(login: LoginName): AccountSnapshot?
 
     /**
+     * 식별자로 한 계정을 읽는다 — 인증이 **이미 낸** 주체로만 부른다(M17/17E).
+     *
+     * 새 권한이 아니다: 이 식별자를 쥐려면 그 계정의 세션이 있어야 하고, 돌려주는 것은
+     * [byLogin] 과 같은 스냅숏이다. **닫힌 계정은 없는 것으로 읽는다**(R-2) — 닫힌 뒤에는
+     * 세션이 전부 폐기되어 닿을 길이 먼저 막히지만, 겹을 둘로 둔다.
+     */
+    fun byId(account: AccountId): AccountSnapshot?
+
+    /**
      * 실패 하나를 적는다 — 계수를 **하나 올리고**, 그 올린 값이 [attemptLimit] 에 닿으면 같은
      * 갱신에서 [lockUntil] 까지 싣는다.
      *
@@ -82,6 +91,55 @@ interface SignInCompletionPort {
 }
 
 /**
+ * 인증된 계정이 **자기 자격에** 하는 쓰기의 결과(M17/17E) — [SignInWrite] 와 같은 세 갈래다.
+ * 같은 조건(자격이 그대로 · 잠기지 않음 · 행 잠금을 상한 안에 얻음) 위에 서기 때문이다.
+ */
+sealed interface SelfWrite {
+    data object Applied : SelfWrite
+
+    /** 그 사이에 자격이 바뀌었거나 잠겼거나 **계정이 닫혔다**. */
+    data object CredentialMoved : SelfWrite
+
+    /** 계정 행 잠금을 대기 상한 안에 얻지 못했다. */
+    data object Contended : SelfWrite
+}
+
+/**
+ * 계정 보안 자기 관리의 쓰기 둘(M17/17E) — 비밀 문구 변경과 닫기.
+ *
+ * **이 포트가 요청 경로에 해시 교체 능력을 들인다.** 그래서 [AccountProvisioningPort.replaceHash]
+ * 와 무엇이 다른지가 이 포트의 전부다: 두 메서드 다 **[verified] 를 받고**, 구현은 「지금 저장된
+ * 자격이 바로 그 값일 때만」이라는 **행 조건** 아래 쓴다. 즉 세션을 훔친 쪽은 현재 비밀 문구를
+ * 모르면 아무것도 바꾸지 못한다(우회 ⑤ — 재확인은 화면이 아니라 서버가 요구한다). 운영자 경로에는
+ * 그 조건이 없고, 그래서 그쪽은 여전히 소유자 연결 전용이다.
+ *
+ * **계정을 고를 수 없다**: 받는 것이 [LoginName] 이 아니라 인증이 낸 [AccountId] 다.
+ *
+ * 두 쓰기 모두 **세션 전부 폐기를 같은 트랜잭션에 담는다**(D-17E-8 · D-17E-1). 나누면 자격만
+ * 바뀌고 옛 세션이 살아 있는 중간 상태가 커밋된다 — [SignInCompletionPort] 가 셋을 한 호출에
+ * 둔 것과 같은 이유다.
+ */
+interface AccountSelfWritePort {
+    /** 자격을 [replacement] 로 바꾸고 그 계정의 세션을 전부 폐기한다. */
+    fun replacePassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        at: Instant,
+    ): SelfWrite
+
+    /**
+     * 계정을 닫고 그 계정의 세션을 전부 폐기한다. 닫힌 시각은 **DB 가 정한다** — 앱 역할의
+     * UPDATE 에는 V33 의 트리거가 `now()` 를 덮어 싣는다(요청이 창을 미래로 밀 수 없다).
+     */
+    fun close(
+        account: AccountId,
+        verified: PassphraseHash,
+        at: Instant,
+    ): SelfWrite
+}
+
+/**
  * 운영자 명령 경로 전용 — 계정 생성과 해시 교체. 요청 경로의 조립에는 이 포트의 구현이
  * **들어가지 않는다**(배선이 소유자 연결 위에서만 만든다, `JdbcRetentionStore` 선례).
  */
@@ -115,9 +173,14 @@ interface AccountProvisioningPort {
  * **만드는 것 말고는 못 한다**는 사실을 타입이 진다.
  *
  * [AccountProvisioningPort] 와 **다른 포트**로 둔다: 그쪽에는 [AccountProvisioningPort.replaceHash]
- * 가 있고 그것은 계정 탈취의 서명이다. 요청 경로의 조립이 받는 것은 이 포트뿐이라, 인증 결함
- * 하나가 **해시 교체**로 번지는 길이 오늘도 타입에 없다. 같은 경계를 V29 의 열 단위 GRANT 가 한 겹
- * 더 진다(`login_name`·`passphrase_hash` 의 INSERT 만, UPDATE 는 여전히 0).
+ * 가 있고 그것은 계정 탈취의 서명이다 — **조건 없이** 이름 하나로 해시를 바꾼다. 요청 경로의
+ * 조립은 그 포트를 받지 않는다.
+ *
+ * **M17/17E 가 요청 경로에 자격 쓰기를 하나 들였다**([AccountSelfWritePort]) — 그래서 이 문단의
+ * 경계는 「요청 경로에 자격 쓰기가 없다」가 아니라 **「조건 없는 자격 쓰기가 없다」**로 좁아졌다.
+ * 그쪽 쓰기는 현재 자격을 행 조건으로 요구하므로 인증 결함 하나만으로는 성립하지 않는다.
+ * V29·V33 의 열 단위 GRANT 가 같은 경계를 한 겹 더 진다(이 포트가 쓰는 열은 `login_name`·
+ * `passphrase_hash` 의 INSERT 뿐이다).
  */
 interface AccountSignUpPort {
     /**

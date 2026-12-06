@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.adapters.access.BrowserAccessTransaction
 import bidvector.sharedkernel.AccountId
 import bidvector.workflow.access.AccountSelfService
+import bidvector.workflow.access.AccountSelfWritePort
 import bidvector.workflow.access.AccountSignUpPort
 import bidvector.workflow.access.AccountSnapshot
 import bidvector.workflow.access.AccountStorePort
@@ -18,6 +19,7 @@ import bidvector.workflow.access.LoginName
 import bidvector.workflow.access.NewBrowserSession
 import bidvector.workflow.access.PassphraseHash
 import bidvector.workflow.access.PassphraseHasher
+import bidvector.workflow.access.SelfWrite
 import bidvector.workflow.access.SignInCompletionPort
 import bidvector.workflow.access.SignInWrite
 import bidvector.workflow.access.SignUpPolicyData
@@ -93,7 +95,17 @@ class InMemoryBrowserAccessTransaction(
 
     /** 자기 관리 use case 도 **실물**이다 — 바뀌는 것은 저장 경계뿐이라는 위의 선택 그대로다. */
     override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T =
-        action(AccountSelfService(sessions = sessions, clock = clock))
+        action(
+            AccountSelfService(
+                accounts = accounts,
+                writes = MutableSelfWrite(accounts, sessions),
+                sessions = sessions,
+                hasher = FakeHasher(),
+                clock = clock,
+                policy = TEST_ACCESS_POLICY,
+                signUpPolicy = TEST_SIGN_UP_POLICY,
+            ),
+        )
 
     private fun workflow(): BrowserAccessWorkflow =
         BrowserAccessWorkflow(
@@ -142,7 +154,11 @@ class MutableAccountStore(
         reset()
     }
 
-    override fun byLogin(login: LoginName): AccountSnapshot? = rows[login.value]?.snapshot()
+    override fun byLogin(login: LoginName): AccountSnapshot? =
+        rows[login.value]?.takeIf { it.closedAt == null }?.snapshot()
+
+    override fun byId(account: AccountId): AccountSnapshot? =
+        rows.values.firstOrNull { it.id == account.value && it.closedAt == null }?.snapshot()
 
     override fun registerFailure(
         account: AccountId,
@@ -174,6 +190,42 @@ class MutableAccountStore(
         return claimable
     }
 
+    /** 자격 교체 — 성립하면 해시가 바뀌고 실패 계수·잠금이 비워진다. */
+    fun replaceSelfPassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        now: Instant,
+    ): Boolean = claimSelf(account, verified, now) { it.hash = replacement }
+
+    /** 닫기 — 성립하면 그 뒤로 이 계정은 읽기 둘에서 **없는 것으로** 보인다. */
+    fun closeSelf(
+        account: AccountId,
+        verified: PassphraseHash,
+        now: Instant,
+    ): Boolean = claimSelf(account, verified, now) { it.closedAt = now }
+
+    /**
+     * 자기 관리 쓰기의 **행 조건** — 실물의 `WHERE id = ? AND passphrase_hash = ? AND closed_at IS
+     * NULL AND (잠금 조건)` 과 같은 술어다. 이 술어가 이중체에서도 서야 「현재 비밀 문구를 모르면
+     * 못 바꾼다」를 HTTP 층 test 가 잴 수 있다.
+     */
+    private fun claimSelf(
+        account: AccountId,
+        verified: PassphraseHash,
+        now: Instant,
+        apply: (MutableRow) -> Unit,
+    ): Boolean {
+        val row = rows.values.firstOrNull { it.id == account.value } ?: return false
+        if (row.hash.encoded != verified.encoded || row.closedAt != null || row.lockedUntil?.isAfter(now) == true) {
+            return false
+        }
+        row.attempts = 0
+        row.lockedUntil = null
+        apply(row)
+        return true
+    }
+
     /** 가입이 부르는 자리 — 이름이 비어 있을 때만 행이 선다(실물의 `ON CONFLICT DO NOTHING`). */
     fun addIfAbsent(
         login: LoginName,
@@ -196,10 +248,13 @@ class MutableAccountStore(
 
     private class MutableRow(
         val id: Long,
-        val hash: PassphraseHash,
+        var hash: PassphraseHash,
     ) {
         var attempts: Int = 0
         var lockedUntil: Instant? = null
+
+        /** M17/17E — 닫힌 계정은 **없는 것으로 읽힌다**(실물의 `closed_at IS NULL` 조건). */
+        var closedAt: Instant? = null
 
         fun snapshot(): AccountSnapshot = AccountSnapshot(AccountId(id), hash, lockedUntil)
     }
@@ -340,4 +395,39 @@ class SequentialKeySource : BrowserSessionKeySource {
     fun reset() {
         issued = 0
     }
+}
+
+/**
+ * 자기 관리 쓰기의 이중체 — **조건부 쓰기와 세션 폐기를 한 단위로** 둔다(실물의 한 트랜잭션).
+ * 조건이 성립하지 않으면 세션은 그대로다: 「자격은 안 바뀌었는데 세션만 끊겼다」가 이중체에서도
+ * 생기지 않아야 그 쌍을 HTTP test 가 믿을 수 있다.
+ */
+class MutableSelfWrite(
+    private val accounts: MutableAccountStore,
+    private val sessions: MutableSessionStore,
+) : AccountSelfWritePort {
+    override fun replacePassphrase(
+        account: AccountId,
+        verified: PassphraseHash,
+        replacement: PassphraseHash,
+        at: Instant,
+    ): SelfWrite = revokedIfApplied(account, at) { accounts.replaceSelfPassphrase(account, verified, replacement, at) }
+
+    override fun close(
+        account: AccountId,
+        verified: PassphraseHash,
+        at: Instant,
+    ): SelfWrite = revokedIfApplied(account, at) { accounts.closeSelf(account, verified, at) }
+
+    private fun revokedIfApplied(
+        account: AccountId,
+        at: Instant,
+        claim: () -> Boolean,
+    ): SelfWrite =
+        if (!claim()) {
+            SelfWrite.CredentialMoved
+        } else {
+            sessions.revokeAllOf(account, at)
+            SelfWrite.Applied
+        }
 }

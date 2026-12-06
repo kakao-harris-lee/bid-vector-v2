@@ -23,8 +23,11 @@ internal object NotificationAudienceSql {
      *
      * `ORDER BY id` 는 **결정적 순서**를 위한 것이다. 순서가 없으면 알림함 기록의 순서가 실행마다
      * 달라지고, 그 비결정성이 test 의 단언을 흔든다(기록 자체는 멱등이라 결과는 같다).
+     *
+     * **닫힌 계정은 청중이 아니다**(M17/17E, R-2). 탈퇴한 사람의 알림함에 새 행을 쌓으면 그
+     * 행들은 파기 레인이 지울 때까지 늘기만 하고, 보여 줄 화면은 이미 없다.
      */
-    const val SELECT_ACCOUNT_IDS: String = "SELECT id FROM account ORDER BY id"
+    const val SELECT_ACCOUNT_IDS: String = "SELECT id FROM account WHERE closed_at IS NULL ORDER BY id"
 }
 
 /**

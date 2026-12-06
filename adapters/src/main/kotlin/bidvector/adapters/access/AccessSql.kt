@@ -9,8 +9,21 @@ package bidvector.adapters.access
  * 없다 — 열 단위 GRANT 가 1차 방어이고 이 파일이 2차다(둘 중 하나만으로는 조용히 열린다).
  */
 internal object AccessSql {
+    /**
+     * 로그인이 읽는 한 행 — **닫힌 계정은 없는 것으로 읽는다**(M17/17E, R-2).
+     *
+     * 사유를 나누지 않는 거부 하나([bidvector.workflow.access.SignInOutcome.Refused])로 접히므로
+     * 「그 계정이 닫혔다」가 응답으로 새지 않는다 — 없는 이름과 **같은 답**이다.
+     */
     const val SELECT_ACCOUNT_BY_LOGIN =
-        "SELECT id, passphrase_hash, locked_until FROM account WHERE login_name = ?"
+        "SELECT id, passphrase_hash, locked_until FROM account WHERE login_name = ? AND closed_at IS NULL"
+
+    /**
+     * 자기 관리가 읽는 한 행 — 인증이 낸 식별자로만 부른다. 닫힌 계정을 빼는 것은 같은 이유이고,
+     * 닫힌 뒤에는 세션이 전부 폐기되어 닿을 길이 먼저 막힌다(겹이 둘).
+     */
+    const val SELECT_ACCOUNT_BY_ID =
+        "SELECT id, passphrase_hash, locked_until FROM account WHERE id = ? AND closed_at IS NULL"
 
     /**
      * 실패 하나 — **한 문장**이다(code-review r1 H-1). 계수는 애플리케이션이 읽어 둔 값이 아니라
@@ -56,7 +69,41 @@ internal object AccessSql {
             "WHERE id = ? AND passphrase_hash = ? AND (locked_until IS NULL OR locked_until <= ?) " +
             "RETURNING id"
 
+    /**
+     * 가입 중복 판정 — **닫힌 계정도 본다**(R-3 · D-17E-10). 위 둘과 달리 `closed_at` 조건이
+     * **일부러 없다**: 닫힌 계정이 파기되기 전까지 그 이름의 행은 아직 있고, `login_name` 의
+     * UNIQUE 가 둘째 행을 어차피 거부한다. 조건을 넣으면 이 질의만 「비어 있다」고 답한 뒤
+     * INSERT 가 제약 위반으로 터진다 — 판정과 제약이 어긋나는 자리가 된다.
+     *
+     * 같은 이름의 재가입은 **파기 뒤에** 열린다. 그 문면은 기존 중복 거부와 같다(무엇이 참인지
+     * 말하지 않는다).
+     */
     const val SELECT_ACCOUNT_EXISTS_BY_LOGIN = "SELECT EXISTS (SELECT 1 FROM account WHERE login_name = ?)"
+
+    /**
+     * 자기 관리의 자격 교체(M17/17E) — [CLAIM_ACCOUNT_FOR_SIGN_IN] 과 **같은 조건** 위에 선다
+     * (자격이 그대로 · 잠기지 않음 · 닫히지 않음). 그 조건이 이 문장의 안전성 전부다: 세션을
+     * 훔쳐도 **현재 비밀 문구를 모르면** `passphrase_hash = ?` 가 0 행을 낸다.
+     *
+     * 성공한 교체는 실패 계수·잠금도 비운다(로그인 성공과 같은 자리). `updated_at` 은 적지
+     * 않는다 — 권한이 없고 V33 의 트리거가 찍는다.
+     */
+    const val REPLACE_PASSPHRASE_FOR_SELF =
+        "UPDATE account SET passphrase_hash = ?, failed_attempts = 0, locked_until = NULL " +
+            "WHERE id = ? AND passphrase_hash = ? AND closed_at IS NULL " +
+            "AND (locked_until IS NULL OR locked_until <= ?) RETURNING id"
+
+    /**
+     * 탈퇴 요청의 닫기(M17/17E) — 같은 조건 위에 선다. `closed_at IS NULL` 이 **멱등성과 단방향성**
+     * 둘 다를 낸다(이미 닫힌 계정은 0 행이고, 트리거가 되돌림을 막는다).
+     *
+     * 싣는 값은 호출자의 시계지만 **DB 가 덮어쓴다** — V33 의 트리거가 비소유자 UPDATE 에
+     * `now()` 를 싣는다. 요청이 파기 창을 미래로 미는 길이 없다.
+     */
+    const val CLOSE_ACCOUNT_FOR_SELF =
+        "UPDATE account SET closed_at = ? " +
+            "WHERE id = ? AND passphrase_hash = ? AND closed_at IS NULL " +
+            "AND (locked_until IS NULL OR locked_until <= ?) RETURNING id"
 
     /**
      * 열린 가입의 **유일한 쓰기**(M15/15B) — 적는 열이 V29 의 GRANT 와 정확히 같다. 시각 세 열은

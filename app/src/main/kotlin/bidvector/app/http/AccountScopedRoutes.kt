@@ -33,6 +33,17 @@ object AccountScopedRoutes {
     /** 계정 하위 경로 — controller 와 OpenAPI 가 **같은 문자열**을 쓴다(위 프로필과 같은 규율). */
     const val ACCOUNT_SESSIONS_REVOKE_ALL: String = "/sessions/revoke-all"
 
+    /** 내 비밀 문구 변경(M17/17E, D-17E-8). */
+    const val ACCOUNT_PASSPHRASE: String = "/passphrase"
+
+    /**
+     * 탈퇴 요청(M17/17E, D-17E-1 의 ①) — **`DELETE /api/account` 가 아니라 POST 하위 경로**다.
+     * 이 조작은 현재 비밀 문구를 본문으로 받아야 하는데(우회 ⑤), DELETE 본문은 중간 계층이
+     * 떨어뜨릴 수 있고 무엇보다 **표면 전수 게이트의 모집단이 POST 매핑**이라 DELETE 로 두면
+     * 본문 거부 꼴(415·400)을 재는 자리 밖에 선다.
+     */
+    const val ACCOUNT_WITHDRAWAL: String = "/withdrawal"
+
     /** 알림함의 뿌리(M7/7C③) — `NotificationInboxController` 의 `@RequestMapping` 이 쓴다. */
     const val NOTIFICATIONS: String = "/api/notifications"
 

@@ -1,16 +1,29 @@
 package bidvector.app.http
 
 import bidvector.app.wiring.BrowserAccessExecutor
+import bidvector.workflow.access.ClearPassphrase
+import bidvector.workflow.access.PassphraseChangeOutcome
+import bidvector.workflow.access.WithdrawalOutcome
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpStatus
+import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.PostMapping
+import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RestController
+import tools.jackson.databind.JsonNode
 
 /**
- * 내 계정의 보안 조작(M17/17E) — 이 slice 가 여는 것은 **전체 세션 종료** 하나다. 비밀번호 변경과
- * 탈퇴는 `account` 표의 새 열·권한을 요구해서 V33 뒤에 이 클래스에 붙는다(계약 걸음 절).
+ * 내 계정의 보안 조작(M17/17E) — 전체 세션 종료 · 비밀 문구 변경 · 탈퇴 요청 셋.
+ *
+ * **셋 다 응답이 같은 모양이다**: 204 와 **쿠키 삭제**. 셋 다 그 계정의 세션을 전부 폐기하기
+ * 때문이고(자격이 바뀌었거나 계정이 닫혔으면 더욱), 그래서 화면의 뒤처리도 로그아웃과 같은
+ * 한 자리를 쓴다.
+ *
+ * **자격을 바꾸는 둘은 현재 비밀 문구를 본문으로 받는다**(우회 ⑤) — 화면의 확인 단계는 오조작을
+ * 줄일 뿐이고 세션을 훔친 쪽은 화면을 지나지 않는다. 재확인 실패의 사유는 나누지 않는다.
  *
  * **계정은 요청에서 오지 않는다.** [HttpServletRequest.authenticatedAccount] 가 세션 인증이 적어
  * 둔 요청 속성에서만 꺼내고, 요청 본문·쿼리·경로로 `AccountId` 를 짓는 길은 [AccountBindingGuard] 가
@@ -39,9 +52,84 @@ class AccountSecurityController(
     fun revokeAllSessions(request: HttpServletRequest): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
         access.signOutEverywhere(account)
-        return ResponseEntity
+        return endedSession()
+    }
+
+    /**
+     * 비밀 문구 변경(D-17E-8) — 성공하면 **다시 로그인해야 한다**(D-17E-17). 이 use case 는 세션을
+     * 만드는 포트를 쥐지 않으므로 새 세션을 내줄 수 없고, 그 선택의 값은 자격이 바뀐 순간 그
+     * 계정의 세션이 **예외 없이** 끊긴다는 것이다.
+     */
+    @PostMapping(AccountScopedRoutes.ACCOUNT_PASSPHRASE, consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun changePassphrase(
+        @RequestBody body: JsonNode,
+        request: HttpServletRequest,
+    ): ResponseEntity<Any> {
+        val account = request.authenticatedAccount() ?: return unauthenticated(request)
+        val payload = body.requireObject().requireKnownKeys(setOf("currentPassphrase", "newPassphrase"))
+        val outcome =
+            access.changePassphrase(
+                account,
+                ClearPassphrase.wrap(payload.requiredNonBlankText("currentPassphrase")),
+                ClearPassphrase.wrap(payload.requiredNonBlankText("newPassphrase")),
+            )
+        return when (outcome) {
+            is PassphraseChangeOutcome.Changed -> {
+                endedSession()
+            }
+
+            is PassphraseChangeOutcome.RefusedShape -> {
+                refused(request, HttpStatus.BAD_REQUEST, ErrorCode.PASSPHRASE_INVALID, "비밀번호의 형식이 올바르지 않다")
+            }
+
+            is PassphraseChangeOutcome.Refused -> {
+                reauthenticationFailed(request)
+            }
+        }
+    }
+
+    /**
+     * 탈퇴 요청(D-17E-1 의 ①) — 계정을 **닫는다**. 지우는 것은 이 경로가 아니라 소유자 레인이고,
+     * 그 사이의 창 동안 행은 DB 에 남아 있다(알려진 제한). 닫기는 되돌릴 수 없다.
+     */
+    @PostMapping(AccountScopedRoutes.ACCOUNT_WITHDRAWAL, consumes = [MediaType.APPLICATION_JSON_VALUE])
+    fun requestWithdrawal(
+        @RequestBody body: JsonNode,
+        request: HttpServletRequest,
+    ): ResponseEntity<Any> {
+        val account = request.authenticatedAccount() ?: return unauthenticated(request)
+        val payload = body.requireObject().requireKnownKeys(setOf("passphrase"))
+        val outcome =
+            access.requestWithdrawal(account, ClearPassphrase.wrap(payload.requiredNonBlankText("passphrase")))
+        return when (outcome) {
+            is WithdrawalOutcome.Closed -> {
+                endedSession()
+            }
+
+            is WithdrawalOutcome.Refused -> {
+                reauthenticationFailed(request)
+            }
+        }
+    }
+
+    /** 세션이 끝난 응답 하나 — 204 와 쿠키 삭제. 셋이 같은 자리를 쓴다(사본을 두지 않는다). */
+    private fun endedSession(): ResponseEntity<Any> =
+        ResponseEntity
             .noContent()
             .header(HttpHeaders.SET_COOKIE, cookies.cleared())
             .build()
-    }
+
+    /** 재확인 실패 — **사유를 나누지 않는다**(불일치·잠김·경합·자격 이동이 한 답이다). */
+    private fun reauthenticationFailed(request: HttpServletRequest): ResponseEntity<Any> =
+        refused(request, HttpStatus.FORBIDDEN, ErrorCode.REAUTHENTICATION_FAILED, "현재 비밀번호를 다시 확인하라")
+
+    private fun refused(
+        request: HttpServletRequest,
+        status: HttpStatus,
+        code: String,
+        message: String,
+    ): ResponseEntity<Any> =
+        ResponseEntity
+            .status(status)
+            .body(ErrorBody(code, message, request.correlationIdOrUnknown()))
 }

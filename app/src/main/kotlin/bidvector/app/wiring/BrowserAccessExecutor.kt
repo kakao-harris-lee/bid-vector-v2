@@ -7,9 +7,11 @@ import bidvector.workflow.access.BrowserSessionKey
 import bidvector.workflow.access.ClearPassphrase
 import bidvector.workflow.access.CsrfDemand
 import bidvector.workflow.access.LoginName
+import bidvector.workflow.access.PassphraseChangeOutcome
 import bidvector.workflow.access.SessionDescription
 import bidvector.workflow.access.SignInOutcome
 import bidvector.workflow.access.SignUpOutcome
+import bidvector.workflow.access.WithdrawalOutcome
 
 /**
  * HTTP 가 부르는 유일한 접근 실행기(M7/7D, `StrategyEditExecutor` 와 같은 자리·같은 이유) —
@@ -74,4 +76,20 @@ class BrowserAccessExecutor(
     fun signOutEverywhere(account: AccountId) {
         transaction.inSelfServiceScope { it.signOutEverywhere(account) }
     }
+
+    /**
+     * 비밀 문구 변경(D-17E-8) — **현재 값을 함께 받는다.** 그 재확인이 이 표면의 권한 경계다:
+     * 세션만 쥔 쪽은 현재 값을 모르면 바꾸지 못한다(저장 층의 행 조건이 그 판정을 진다).
+     */
+    fun changePassphrase(
+        account: AccountId,
+        current: ClearPassphrase,
+        replacement: ClearPassphrase,
+    ): PassphraseChangeOutcome = transaction.inSelfServiceScope { it.changePassphrase(account, current, replacement) }
+
+    /** 탈퇴 요청(D-17E-1 의 ①) — **닫기까지**다. 지우는 능력은 이 프로세스에 없다. */
+    fun requestWithdrawal(
+        account: AccountId,
+        current: ClearPassphrase,
+    ): WithdrawalOutcome = transaction.inSelfServiceScope { it.requestWithdrawal(account, current) }
 }

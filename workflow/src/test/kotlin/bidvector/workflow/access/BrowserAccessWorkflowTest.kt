@@ -80,7 +80,10 @@ class BrowserAccessWorkflowTest {
      * 자기 관리 use case 는 **같은 저장소 위**에 선다 — 폐기의 효과를 재는 자리가
      * [BrowserAccessWorkflow.authenticate] 이므로 두 class 가 한 fixture 를 본다.
      */
-    private fun selfService(): AccountSelfService = AccountSelfService(sessions, clock)
+    private val selfWrites = InMemorySelfWrite(accounts, sessions)
+
+    private fun selfService(): AccountSelfService =
+        AccountSelfService(accounts, selfWrites, sessions, hasher, clock, POLICY, shippedSignUpPolicy())
 
     private fun signIn(value: String = RIGHT): SignInOutcome = workflow().signIn(LOGIN, ClearPassphrase.wrap(value))
 

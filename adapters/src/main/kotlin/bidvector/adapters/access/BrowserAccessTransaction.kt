@@ -96,15 +96,26 @@ class JdbcBrowserAccessTransaction(
 
     override fun <T> inSignInScope(action: (BrowserAccessWorkflow) -> T): T = action(assemble(perStatement))
 
-    override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T =
-        transactions.inTransaction {
-            action(
-                AccountSelfService(
-                    sessions = JdbcBrowserSessionStore(transactions),
-                    clock = clock,
-                ),
-            )
-        }
+    /**
+     * 자기 관리도 **문장마다 제 트랜잭션**이다([inSignInScope] 와 같은 공급원) — 비밀 문구 변경이
+     * KDF 를 둘 돌리기 때문이다(현재 값 검증 + 새 값 해싱). 그 느린 구간이 풀 커넥션을 쥐면
+     * 로그인과 같은 증폭이 선다. 한 커밋이 필요한 묶음은 포트 **한 호출** 안에 있다
+     * (`AccountSelfWritePort` 의 조건부 UPDATE + 세션 폐기) — 경계가 느슨해져도 쪼개질 쌍이 없다.
+     */
+    override fun <T> inSelfServiceScope(action: (AccountSelfService) -> T): T {
+        val bounded = SignInConnections(perStatement, policy.lockWait)
+        return action(
+            AccountSelfService(
+                accounts = JdbcAccountStore(bounded),
+                writes = JdbcAccountSelfWrite(bounded),
+                sessions = JdbcBrowserSessionStore(perStatement),
+                hasher = hasher,
+                clock = clock,
+                policy = policy,
+                signUpPolicy = signUpPolicy,
+            ),
+        )
+    }
 
     /**
      * 계정 행을 잠그는 문장은 **전부** 대기 상한 아래 선다(code-review r4 M-1) — 확정뿐 아니라
