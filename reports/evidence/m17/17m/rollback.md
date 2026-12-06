@@ -1,24 +1,27 @@
 # M17 / 17M — rollback
 
-base: `6eab7775024c3dda6d753a2b14d47f7d58c148d3`(PR #241 · 17K 머지 커밋).
+착수 base: `6eab7775024c3dda6d753a2b14d47f7d58c148d3`(PR #241 · 17K 머지 커밋).
+**복원 원천: `85c5f8e85b22c4be18dd1b6c41311e3f06ab3f0a`**(17D #240 · 17I #238 을 담은 main 의
+**고정 SHA** — 움직이는 `origin/main` 이 아니다). 이 브랜치가 그 SHA 를 병합했으므로 되돌림의
+뜻은 「착수 시점으로」가 아니라 **「main 은 그대로 두고 17M 만 없앤다」**이다.
 실측 HEAD: 아래 「실측」 절이 적는다(머리에 두 벌로 두면 한쪽이 낡는다 — code review r1 LOW-2).
 
-**range revert 가 아니라 in_scope 경로 한정 복원**이다. 이 브랜치는 main 을 병합하지 않았으므로
-`base..HEAD` 의 변경이 곧 이 slice 의 경로 집합이다(병합이 끼면 복원 원천을 **병합된 main 의 고정
-SHA** 로 바꿔야 하고, 그때는 셋째 단언 — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가 — 를
-다시 잰다).
+**range revert 가 아니라 in_scope 경로 한정 복원**이다. 이 브랜치는 이제 main 을 **병합했으므로**
+경로 집합은 `<원천>..HEAD` 의 변경이다(병합 뒤에는 그것이 곧 17M 이 더한 전부다). 원천을 바꿨으니
+**셋째 단언**도 잰다 — 복원 대상 blob 이 착수 base 와 새 원천에서 같은가. 다른 경로는 **main 도
+바꾼 자리**이고, 그 자리에서 새 원천을 쓰는 것이 바로 「main 은 그대로 두고 17M 만 없앤다」다.
 
 ## 복원 목록 (기계 산출 · 라운드마다 재산출)
 
 ```
-git -C <저장소> diff --name-status 6eab77750..HEAD
+git -C <저장소> diff --name-status 85c5f8e85..HEAD
 ```
 
 산출: **M 29 · A 15**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
 복원하면 남은 파일이 조용히 되돌려지지 않는다. 등식 확인도 기계로 한다:
 
 ```
-git diff --name-only 6eab77750..HEAD | sort > /tmp/changed
+git diff --name-only 85c5f8e85..HEAD | sort > /tmp/changed
 # in_scope 열거를 scope.md 의 YAML 에서 뽑아 정렬 → /tmp/inscope
 comm -23 /tmp/changed /tmp/inscope
 ```
@@ -29,7 +32,7 @@ comm -23 /tmp/changed /tmp/inscope
 ## 되돌리는 명령
 
 ```
-git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --staged --worktree -- \
+git -C <저장소> restore --source=85c5f8e85b22c4be18dd1b6c41311e3f06ab3f0a --staged --worktree -- \
   .github/workflows/ci.yml \
   .github/workflows/pulse.yml \
   app/build.gradle.kts \
@@ -94,24 +97,7 @@ base 에 없던 파일(위 복원 목록의 `A` 줄 전부 · 이 evidence 디�
 | ⑥ | 복원 뒤 **게이트** | base 트리와 **동일** → base 의 초록으로 갈음 |
 
 
-**이 SHA 에서는 ①~⑥ 재실측 **전**이다 — 사실로 적는다.** 수정 라운드 2 가 복원 목록에 자리를
-하나 더했고(`tools/pulse-run.sh` 신설), 아래 수치는 **라운드 1 의 마지막 산출물 커밋**에서 잰 것이다.
-그러므로 §4 유효성 술어는 지금 **참이 아니다**(실측 HEAD 뒤에 산출물 커밋이 더 왔다). 재실측은
-팀장 지시대로 **main 병합(17D·17I 머지분) 뒤 전건과 한 번에** 돈다 — 그때 이 문단을 지우고 새
-수치로 바꾼다. 복원 **목록**은 라운드마다 기계로 다시 뽑으므로 위 열거는 이 SHA 의 것이다.
-
-**실측 HEAD: `1663f5b897c4e553d30f00199e54261666960e07`**(이 slice 의 **마지막 산출물 커밋** —
-셸 중복 래칫 수정. 뒤에 오는 evidence 커밋은 base 에 없는 파일만 건드린다).
-
-버릴 clone(`git clone --no-local --no-hardlinks` 뒤 그 SHA 로 checkout)에서 복원 목록을 **그 자리에서
-기계 산출**해 돌렸다 — 이 파일의 열거를 쓰지 않는다. 결과: 복원 대상 **43**(A 14 · M 29) · 복원 명령
-`exit 0` · 복원 뒤 index 와 base 의 차이 **0 줄** · 미추적 잔존 **0** · `git diff <base>` **빈 출력** ·
-`write-tree` **`c77b672495c08182623b1771a1ccabdae3d8ff11`** == base tree(**같다**).
-
-「내 표지 0」: 이 slice 가 만든 자리 다섯(evidence 디렉터리 · `pulse-check.sh` ·
-`pulse-workflow-contract.py` · 갈래 등재본 · `pulse.yml`)의 복원 뒤 잔존 **0**. 「남의 표지 보존」:
-`ci.yml` **1191** 줄 · runbook **3515** 줄 · `milestone-17.md` **427** 줄이고 셋 다 base 의 같은 수와
-일치한다(어휘 grep 이 아니라 **항목 집합·계수**로 센다).
+**실측: 아래 절이 적는다(main 병합 뒤 다시 돈다).**
 
 **갈음은 「HEAD 가 초록이다」가 아니라 트리 동일성으로만 한다** — ④⑤⑥ 을 base 의 초록으로 갈음하려면
 복원 뒤 트리가 base 트리와 **같다**는 것을 먼저 보여야 한다(`git diff <base> --` 가 전 경로에서 빈
