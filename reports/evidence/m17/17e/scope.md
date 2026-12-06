@@ -146,7 +146,7 @@ review_lane: verifier ∥ code-reviewer(sonnet) + **Codex 대체 sonnet 독립 �
 | D-17E-2 | V33 은 입찰 이력 셋의 트리거를 「DELETE 는 표 소유자만」으로 좁힌다 — V18 의 카탈로그 allow-list 꼴(`pg_has_role(current_user, relowner, 'USAGE')`). **GRANT 는 넓히지 않는다** | **확정** |
 | D-17E-3 | `account.closed_at` 은 NULL → 값으로 **한 번만** 간다(트리거) — 열 단위 GRANT 만으로는 되돌림이 열린다 | **확정** |
 | D-17E-4 | 「계정 소유 표 전수」를 **술어 셋**으로 닫는다 — ① 레지스트리 ↔ `information_schema` 분할 등식 ② 카탈로그 FK(`readForeignKeyEdges`)의 `account` 참조 집합 ⊆ 파기 분류 ③ fixture 전수 심기 + 파기 뒤 계수. **열 이름 grep 0** | **확정** |
-| D-17E-5 | 간접 참조 셋(`api_request_audit`·`outbox`·`inbox`)은 `Retain` — 시간 축이 지운다. `Deidentify` 분기는 짓지 않는다. 단 **탈퇴 요청 자신의 audit 주체**는 비계정 어휘로 | **확정** |
+| D-17E-5 | 간접 참조 셋(`api_request_audit`·`outbox`·`inbox`)은 `Retain` — 시간 축이 지운다. `Deidentify` 분기는 짓지 않는다. 단 **탈퇴 요청 자신의 audit 주체**는 비계정 어휘로 — **성공한 탈퇴만**이다. 거부된 시도(재확인 실패)는 계정 라벨로 남는다: 세션을 쥔 쪽의 재확인 두드리기가 장부에서 그 계정과 끊기지 않게 하려는 것이다. 그 대가로 오타 뒤 성공한 탈퇴는 「그 번호가 탈퇴를 시도했다」는 행 하나를 감사 보존 기간 동안 남긴다(알려진 제한 · cr CR3-2) | **확정** |
 | D-17E-6 | 입찰 이력 넷도 파기 대상이다 — R-5 는 계정이 있는 동안의 규칙이고, 결제·제출확인서 저장소가 범위 밖이라 법정 보존 대상이 없다 | **확정 — 위임에 따라 팀장이 추천안으로 닫았다.** 법무 확인 항목 추가는 `OPEN-17E-BID-HISTORY-LEGAL-HOLD` |
 | D-17E-7 | 비밀번호 찾기는 **표면도 토큰 수명도 짓지 않는다** — 기존 `AccountProvisioning.rotate` 를 쓰는 운영자 재설정 절차를 runbook 에 둔다(새 코드 0) | **확정** |
 | D-17E-8 | 비밀번호 변경은 운영 명령(`rotate`)이 아니라 좁은 포트. `SIGN_UP_POLICY` 적용 · 현재 비밀번호 재확인(실패는 로그인과 같은 계수·잠금) · 성공 시 전체 폐기 + 재발급(`JdbcSignInCompletion.complete` 재사용) | **확정** |
@@ -331,13 +331,15 @@ self-service 비밀번호 변경은 `GRANT UPDATE (passphrase_hash, updated_at) 
 - **요건 행 처분 래퍼(17I)에 같은 부류의 틈이 남는다.** `tools/prod-requirement-disposal.sh` 가
   대조하는 두 값도 같은 `compose config --env-file` 산물이라, DB 이름과 app 의 JDBC URL 이 **함께**
   바뀌면 통과한다(이 라운드가 파기 래퍼에서 닫은 바로 그 꼴). 팀장 지시로 공유 술어의 다른 두
-  호출부는 건드리지 않았다 — M17 종결 PR 에서 OPEN 으로 올린다.
+  호출부는 건드리지 않았다 — M17 종결 PR 이 `OPEN-17I-DISPOSAL-TARGET-DB-ANCHOR` 로 올렸다.
 - **xtrace 아래의 URL 자격은 반입·요건 처분 호출부에 그대로 남는다**(verifier r2 N-2 ·
   `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` 와 같은 계열). 공유 술어를 `bash -x` 로 부르면 그
   호출 줄과 함수 안의 지역 대입이 URL 을 축어로 찍는다 — 문면 가림은 추적 아래에서 무력하다.
-  **파기 래퍼 몫은 이 라운드가 닫았고**(대조와 고정이 추적 꺼진 범위 안이다 · 가드가 거부 경로에서
-  그것을 잰다) 다른 두 호출부는 같은 지시로 건드리지 않았다. 막는 것은 지금도 「운영 절차에
-  `bash -x` 가 없다」는 가드 단언 하나다.
+  **파기 래퍼에서 닫은 것은 자격 파일과 실측 URL 몫이다**(대조와 고정이 추적 꺼진 범위 안이다 ·
+  가드가 거부 경로에서 그것을 잰다). **해석값 URL 몫은 닫지 않았다** — 공유
+  `_prod_release_context` 가 가림 밖에서 그 값을 대입하고 파기 래퍼의 첫 대조도 그것을 인자로
+  받는다(cr CR3-1). 그 자리는 위 OPEN 이 그대로 받는다. 다른 두 호출부는 같은 지시로 건드리지
+  않았다. 막는 것은 지금도 「운영 절차에 `bash -x` 가 없다」는 가드 단언 하나다.
 
 ## 하네스 레인 변경
 
