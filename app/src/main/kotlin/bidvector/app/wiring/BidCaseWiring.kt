@@ -1,12 +1,14 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.bidding.JdbcBidCaseStore
+import bidvector.adapters.bidding.JdbcBidWorksheetRead
 import bidvector.adapters.bidding.JdbcNoticeDeadlineQuery
 import bidvector.adapters.bidding.JdbcNoticeProjectionQuery
 import bidvector.adapters.bidding.JdbcNoticeSnapshotQuery
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.bidding.BidCaseStorePort
 import bidvector.workflow.bidding.BidCaseWorkflow
+import bidvector.workflow.bidding.BidWorksheetReadPort
 import bidvector.workflow.bidding.EVIDENCE_RETENTION_POLICY
 import bidvector.workflow.bidding.EvidenceRetentionPolicyData
 import bidvector.workflow.bidding.NoticeDeadlineQueryPort
@@ -42,6 +44,21 @@ open class BidCaseWiring {
 
     @Bean
     open fun bidCaseStore(dataSource: DataSource): BidCaseStorePort = JdbcBidCaseStore(dataSource)
+
+    /** M17/17D ② — 초안·기록 되읽기. 쓰기 능력이 없다(SELECT 둘). */
+    @Bean
+    open fun bidWorksheetReadPort(dataSource: DataSource): BidWorksheetReadPort = JdbcBidWorksheetRead(dataSource)
+
+    /**
+     * M17/17D ② · ④ — 워크시트 조회기. 제한 층은 포트를 직접 받지 못하므로 이 빈을 지난다.
+     * 「진행 중 투찰 건수」 제안값은 **입찰함 목록과 같은 use case** 로 센다(codex r4 M1) — 건
+     * 저장소를 따로 받으면 마감 판정을 거치지 않는 둘째 기준이 생긴다.
+     */
+    @Bean
+    open fun bidWorksheetQuery(
+        bidWorksheetReadPort: BidWorksheetReadPort,
+        bidCaseWorkflow: BidCaseWorkflow,
+    ): BidWorksheetQuery = BidWorksheetQuery(bidWorksheetReadPort, bidCaseWorkflow)
 
     @Bean
     open fun noticeDeadlineQuery(dataSource: DataSource): NoticeDeadlineQueryPort = JdbcNoticeDeadlineQuery(dataSource)

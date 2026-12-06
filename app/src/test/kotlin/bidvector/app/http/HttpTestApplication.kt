@@ -2,20 +2,27 @@ package bidvector.app.http
 
 import bidvector.adapters.evaluation.NoticeWatchSubjectPort
 import bidvector.adapters.ml.UnavailableMlAnalysis
+import bidvector.app.wiring.BidWorksheetQuery
 import bidvector.app.wiring.BrowserAccessExecutor
 import bidvector.app.wiring.EvaluationDryRunFactory
 import bidvector.app.wiring.NoticeSearchQuery
 import bidvector.app.wiring.NotificationInboxQuery
 import bidvector.app.wiring.OpeningResultQuery
+import bidvector.app.wiring.SingleNoticeQuery
 import bidvector.app.wiring.StrategyEditExecutor
 import bidvector.app.wiring.StrategyQuery
 import bidvector.app.wiring.SuggestionQuery
 import bidvector.settlement.AwardMatchingPolicyData
+import bidvector.sharedkernel.EffectiveDatedPolicy
 import bidvector.sharedkernel.Resolution
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyPolicyData
+import bidvector.workflow.bidding.BidCaseWorkflow
 import bidvector.workflow.evaluation.CorrelationIdFactory
 import bidvector.workflow.evaluation.OperatorProfilePort
+import bidvector.workflow.freshness.COLLECTION_FRESHNESS_POLICY
+import bidvector.workflow.freshness.ReadDataFreshnessUseCase
+import bidvector.workflow.freshness.SUPPORTED_SCOPE_POLICY
 import bidvector.workflow.opening.OPENING_PROGRESS_POLICY
 import bidvector.workflow.opening.ReadOpeningResult
 import bidvector.workflow.profile.operatorTradeNameOf
@@ -216,6 +223,46 @@ open class HttpTestApplication {
         movableNoticeProjections,
     )
 
+    /**
+     * M17/17D ② ④ — 워크시트 되읽기의 조립. **이중체가 하나**다(`InMemoryBidCaseStore` 가 쓰기와
+     * 읽기를 함께 진다) — 둘로 두면 POST 로 담은 초안이 GET 에 보이지 않고, 그 어긋남이 「되읽기가
+     * 선다」를 공허하게 만든다.
+     */
+    @Bean
+    open fun bidWorksheetQuery(
+        inMemoryBidCaseStore: InMemoryBidCaseStore,
+        bidCaseWorkflow: BidCaseWorkflow,
+    ): BidWorksheetQuery = BidWorksheetQuery(inMemoryBidCaseStore, bidCaseWorkflow)
+
+    /**
+     * M17/17D ③ — 공고 단건 조회의 조립. 공급원은 **투찰가 요청과 같은 이중체**다
+     * (`BidPriceTestWiring.mutableNoticeByIdPort`) — 한 fixture 가 두 경로를 먹이므로 「평가가 본
+     * 공고와 화면이 읽는 공고가 같다」를 한자리에서 잴 수 있다.
+     */
+    @Bean
+    open fun singleNoticeQuery(mutableNoticeByIdPort: MutableNoticeByIdPort): SingleNoticeQuery =
+        SingleNoticeQuery(mutableNoticeByIdPort)
+
+    /**
+     * M17/17C — 신선도 표면의 이중체와 조립. **정책은 출하와 같은 값**을 쓴다(저장소의 정책
+     * 데이터를 해소한다) — test 전용 문턱을 꽂으면 「출하 문턱이 응답에 닿는가」를 이 조립이
+     * 재지 못한다. 문턱이 만드는 거동은 커널 test 가 값으로 따로 잠근다.
+     */
+    @Bean
+    open fun movableCollectionCoverage(): MovableCollectionCoverage = MovableCollectionCoverage()
+
+    @Bean
+    open fun readDataFreshnessUseCase(
+        movableCollectionCoverage: MovableCollectionCoverage,
+        clock: FixedClock,
+    ): ReadDataFreshnessUseCase =
+        ReadDataFreshnessUseCase(
+            coverage = movableCollectionCoverage,
+            clock = clock,
+            freshnessPolicy = resolvedNow(COLLECTION_FRESHNESS_POLICY),
+            supportedScope = resolvedNow(SUPPORTED_SCOPE_POLICY),
+        )
+
     /** 7C①b — 제안 목록의 이중체 원천(기본 빈 목록)과 면허 게이트(기본 미결). */
     @Bean
     open fun fakeSuggestionCandidates(): FakeSuggestionCandidates = FakeSuggestionCandidates()
@@ -313,3 +360,13 @@ open class HttpTestApplication {
             order = Ordered.HIGHEST_PRECEDENCE
         }
 }
+
+/**
+ * 오늘 자 정책 값 — 해소되지 않으면 **던진다**(M17/17C). 기본값으로 메우면 「출하 값이 응답에
+ * 닿는가」를 재는 표면 test 가 test 전용 값을 재게 된다.
+ */
+private fun <T> resolvedNow(policy: EffectiveDatedPolicy<T>): T =
+    when (val resolution = policy.resolve(LocalDate.now())) {
+        is Resolution.Resolved -> resolution.value
+        is Resolution.NotApplicable -> error("정책이 해소되지 않았다: ${resolution.reason}")
+    }

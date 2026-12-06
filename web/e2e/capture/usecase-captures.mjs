@@ -12,7 +12,7 @@
 // 같은 질문을 던지고, 하나라도 걸리면 **파일을 쓰지 않고 멈춘다** — 찍고 나서 지우는 순서가
 // 아니다(지우기 전에 프로세스가 죽으면 파일이 남는다).
 import { spawn, spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, resolve } from 'node:path';
@@ -317,6 +317,7 @@ async function seedCase(call) {
   const iso = (days) => new Date(Date.now() + days * 86_400_000).toISOString();
 
   await call('POST', '/api/bid-price-requests', {
+    requestKey: randomUUID(),
     noticeNumber: NOTICE,
     noticeRound: round,
     currentActiveBids: 1,
@@ -353,6 +354,7 @@ async function seedSecondCase(call, notice) {
   const money = { amountWon: 980_000_000, vatTreatment: 'INCLUSIVE' };
   const now = new Date().toISOString();
   await call('POST', '/api/bid-price-requests', {
+    requestKey: randomUUID(),
     noticeNumber: notice,
     noticeRound: found.noticeRound,
     currentActiveBids: 2,

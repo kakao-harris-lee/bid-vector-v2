@@ -5,6 +5,7 @@ import { AbsentValue } from '../components/AbsentValue';
 import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
+import { savedAmountDisplayOf } from '../display/moneyDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -162,7 +163,10 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
           label="기초금액"
           hint="투찰 기준 금액. 추정가격과 다르다."
           testId="base-amount"
-          value={price.baseAmountWon === null || price.baseAmountWon === undefined ? null : `${price.baseAmountWon.toLocaleString('ko-KR')}원`}
+          // **얼린 기초금액도 같은 세 값으로 그린다**(codex r2 R2 ⓐ) — 복원 응답이 드는 수이고,
+          // 응답의 상한은 과거 행을 보증하지 않는다. 통화는 **응답이 든 칸**을 그대로 넘긴다
+          // (codex r3 신설 ② — 앞 판은 `null` 을 못박아 다른 통화의 수에 「원」을 붙였다).
+          value={baseAmountText(price.baseAmountWon, price.baseAmountCurrency)}
         />
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-ink-soft">기초금액이 정해진 방식</dt>
@@ -343,6 +347,22 @@ function Disclosures({ price }: { readonly price: BidPriceRequestResponse }) {
       </ul>
     </DisclosureSection>
   );
+}
+
+/**
+ * 기초금액 글자 — 그릴 수 없는 수(안전 정수 밖)이거나 **아는 단위가 아닌 통화**이면 수 대신
+ * 사유를 낸다. 값이 없으면 `null` 이고 그 자리는 부재 표지가 든다(`KeyValueRow` 의 규율).
+ *
+ * 통화 칸이 **부재**일 때 계약상 유일한 통화로 갈음하는 판단은 표시층이 한 자리에서 든다 —
+ * 여기서 `null` 을 못박으면 응답이 든 코드가 그 갈음에 삼켜진다(codex r3 신설 ②).
+ */
+function baseAmountText(won: number | null | undefined, currency: string | null | undefined): string | null {
+  if (won === null || won === undefined) {
+    return null;
+  }
+  const shown = savedAmountDisplayOf(won, currency);
+  // `shown` 갈래는 **아는 단위**만 지난다 — 그래서 「원」을 붙이는 것이 참이다.
+  return shown.kind === 'shown' ? `${shown.text}원` : shown.why;
 }
 
 /**

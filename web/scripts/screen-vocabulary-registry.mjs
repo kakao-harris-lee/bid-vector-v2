@@ -84,6 +84,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '부재 사유의 문면 — 금액 토큰·명령 토큰·시각 원문이 아니다. 값을 받지 않고 사유만 받는다',
   },
+  {
+    // M17/17D codex r4 M2 — 통화 칸이 **확인된 원인가**를 내는 술어. 「없으면 원으로 본다」를 쓰지
+    // 않는 자리(장부 금액·하한 여유)가 이것으로 묻는다.
+    key: 'display/moneyDisplay.ts#isConfirmedKrw',
+    kind: OTHER_AXIS,
+    why: '통화 확인 술어 — 참·거짓을 내고 글자를 만들지 않는다. 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
   { key: 'display/timeDisplay.ts#daysUntil', kind: OTHER_AXIS, why: '달력일 차를 수로 낸다. 글자를 만들지 않는다' },
   { key: 'display/timeDisplay.ts#dayCountText', kind: OTHER_AXIS, why: 'D-day 문면. 시각 원문을 그리는 자리가 아니다' },
   {
@@ -273,6 +280,30 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/bidBoxDisplay.ts#stateMeaningsOf',
     kind: OTHER_AXIS,
     why: '보이는 상태의 라벨과 뜻을 **상태 표에서** 골라 낸다. 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
+
+  // ── 수집 신선도 축(M17/17C) ────────────────────────────────────────────────
+  // 세 함수가 내는 것은 **갈래 이름·낡음 판정·덮인 달력일**이고, 이 게이트가 금지하는 셋(금액
+  // 토큰·명령 토큰·시각 원문)이 아니다. 달력일은 이 게이트의 금지 꼴이 아니다 — 렌더 층의
+  // 음성 대조가 `'2026-11-18'` 을 **걸리지 않아야 하는 값**으로 지명한다.
+  //
+  // 같은 모듈의 `listingAsOfTextOf` 는 여기 없다: 그것은 시각을 그리고 씨앗
+  // (`instantDisplayOf`)을 지나므로 **폐포가 설명한다**. 그 둘이 한 모듈에 있는 것이 요점이다 —
+  // 시각 칸은 씨앗을 지나고 날짜 칸은 지나지 않는다는 사실이 분류로 드러난다.
+  {
+    key: 'display/freshnessDisplay.ts#branchFreshnessTextOf',
+    kind: OTHER_AXIS,
+    why: '수집 갈래 한 줄 — 이름·판정 라벨과 **덮인 달력일**을 낸다. 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
+  {
+    key: 'display/freshnessDisplay.ts#suggestionsEmptyDisplayOf',
+    kind: OTHER_AXIS,
+    why: '빈 제안의 상태 축 — 상태 표의 문면과 덮인 달력일을 낸다(`noticeStatusDisplayOf` 와 같은 축)',
+  },
+  {
+    key: 'display/freshnessDisplay.ts#noticeBranchOf',
+    kind: OTHER_AXIS,
+    why: '응답에서 공고 갈래 한 줄을 고른다. 글자를 만들지 않는다',
   },
 
   // ── 표 조회의 틀 ───────────────────────────────────────────────────────────

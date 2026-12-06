@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 
 import { BUTTON_TONES, controlClass } from '../../src/components/Button';
@@ -306,7 +307,12 @@ async function seedCase(page: Page, csrf: string, noticeNumber: string): Promise
    * 공고 열둘 가운데 마감이 남은 것이 넷뿐이고 그 넷은 다른 여정이 쓴다.
    */
   if (added.state === 'WATCHING') {
-    await write('/api/bid-price-requests', { noticeNumber, noticeRound, currentActiveBids: 1 });
+    await write('/api/bid-price-requests', {
+      requestKey: randomUUID(),
+      noticeNumber,
+      noticeRound,
+      currentActiveBids: 1,
+    });
     await write(`/api/bid-cases/${caseId}/draft`, { ...money, presentedAt: iso(0) });
   } else {
     expect(

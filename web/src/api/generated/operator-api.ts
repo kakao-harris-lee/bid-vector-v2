@@ -45,7 +45,14 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 얼린 평가의 복원 — 이 공고의 마지막 평가(M17/17D ①)
+         * @description 재접속·새로고침 뒤 **그때 본 화면을 그대로** 낸다. 다시 평가하지 않는다 — 얼린 행을 읽어 `requestBidPrice` 와 **같은 응답 모양**으로 복원한다. 그래서 가격 세 축이 그때처럼 `NOT_AVAILABLE` 로 서고, 그 사이 공고·전략·정책이 바뀌어도 값이 흔들리지 않는다(얼린 뜻이 그것이다).
+         *     **이 응답은 지금의 판정이 아니다.** 지금 값을 알려면 `requestBidPrice` 를 다시 부른다.
+         *     계정 범위다 — 남의 계정이 얼린 평가는 **없는 것과 같다**(같은 404). 같은 공고를 여러 번 평가했으면 **마지막**(평가 시각 내림차순)이다.
+         *     `snapshotRecordState` 는 복원 응답에서 늘 `RECORDED` 다 — 읽어 낸 행이 그 사실이다.
+         */
+        get: operations["getLatestBidPriceRequest"];
         put?: never;
         /**
          * 투찰가 요청 — 공고 단건·운영자 요청 평가(M7/7C ②)
@@ -59,6 +66,27 @@ export interface paths {
          *     **「근거 원문」은 (출처 필드 + 요건 면허명 + 정책 version)이다** — 원시 관측 blob· 공고명·기관명·사업자번호는 이 응답에 자리가 없다.
          */
         post: operations["requestBidPrice"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bid-price-requests/active-bids-suggestion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 「진행 중 투찰 건수」의 서버 제안값(M17/17D ④)
+         * @description 지금까지 운영자가 요청마다 **직접 입력**하던 수를 서버가 제안한다(리뷰 §7.5). 실투찰 건 중 투찰에 들어갔고 결과가 확정되지 않은 건을 센다 — 페이퍼 건은 세지 않는다(§6.1).
+         *     **제안이고 판정이 아니다.** `requestBidPrice` 의 여력 판정은 여전히 요청이 실어 온 선언값으로 돈다 — 사용자가 이 수를 확인·수정할 수 있어야 하기 때문이다.
+         */
+        get: operations["suggestActiveBids"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -220,6 +248,28 @@ export interface paths {
          * @description **서버 쪽 폐기가 본체**이고 쿠키 삭제가 뒤따른다(쿠키만 지우면 그 값으로 다시 통한다). 상태를 바꾸는 메서드라 CSRF 헤더를 요구한다. 쿠키가 없는 요청(운영자 자격 헤더 경로)도 같은 204 다 — 멱등이고 「세션이 있었는지」를 응답으로 알리지 않는다.
          */
         delete: operations["signOut"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/notices/one": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 공고 단건 조회(M17/17D ③)
+         * @description **키로 공고 하나를 읽는다.** 지금 워크시트는 검색을 `size=100` 으로 부르고 그 결과에서 공고를 찾아내는데, 그것은 우연히 같은 페이지에 있기를 바라는 것이고 공고가 많은 날에는 찾지 못한다(리뷰 §6.2 D).
+         *     **응답은 검색 행과 같은 타입이다**(`NoticeSummary`) — 같은 사실에 두 모양을 만들지 않는다. 계정 축이 없다: 공고는 사용자 소유 데이터가 아니라 공공 사실이다.
+         *     **인증 선언을 덮어쓰지 않는다** — 문서 기본(자격 헤더 **또는** 세션)을 그대로 쓴다. 검색(`/api/notices`)과 같은 자리이고, 계정 전용 뿌리가 아니므로 자격 헤더 대안을 적지 않으면 문서가 구현보다 **좁아진다**(필터는 그 헤더를 받는다).
+         */
+        get: operations["readNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -399,7 +449,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 담아 둔 초안 하나(M17/17D ②)
+         * @description **마지막 제시**를 낸다 — 초안은 추가 전용이라 한 건에 행이 여럿이고, 제출 폼이 다시 채울 것은 마지막이다. 「이 초안대로 냈다」는 뜻은 아니다. 초안이 없거나 남의 건이면 **같은 404** 다(존재 여부를 흘리지 않는다). 메모는 이 응답에 없다 — 메모는 제출 진술의 일부이고 `readBidCaseRecord` 가 낸다.
+         */
+        get: operations["readBidCaseDraft"];
         put?: never;
         /**
          * 투찰 예정 초안 만들기·수정(M7/7B)
@@ -419,7 +473,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * 적어 둔 기록 하나(M17/17D ②)
+         * @description 제출 폼의 **메모·추첨번호·증빙 참조**가 여기서 온다. 기록이 없거나 남의 건이면 같은 404 다. 증빙 참조 보관 기한은 정책으로 계산된 값이고 이 응답이 그대로 나른다.
+         */
+        get: operations["readBidCaseRecord"];
         put?: never;
         /**
          * 「제출함」 기록·갱신·소급 확인(M7/7B)
@@ -820,6 +878,36 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/data-freshness": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * 데이터 신선도와 지원 범위 — 「지금 보는 목록이 언제 것인가」와 「없는 것인가 안 들어온 것인가」(M17/17C)
+         * @description 수집 갈래마다 **성공으로 덮인 마지막 대상일**과 그 갈래가 마지막으로 돈 시각, 그리고 낡음 판정을 낸다. 질의 매개변수가 없고 쓰기가 없다.
+         *
+         *     **판정 축은 덮인 대상일이고 마지막으로 돈 시각이 아니다.** 공고 목록은 두 갈래가 돈다 — 일일 수집과 개찰 캠페인의 선행 목록(과거 주를 되걷는다) — 그래서 「마지막으로 돈 시각」은 일일 수집이 멈춘 날에도 방금이 된다. 조회일은 캠페인이 과거를 걷는 한 오늘로 밀 수 없다. `lastRunAt` 은 참고 값이다.
+         *
+         *     **「성공」은 그 조회일을 다 받았다는 뜻이다.** 슬롯이 끝까지 돈 기록이 있고 잘리지 않은 것이 성공이며, 받은 건수 0 도 성공이다(「그 날 공고가 없었다」와 「그 날을 받지 않았다」는 다른 사실이다). 포털 한도 소진·백오프 건너뜀은 성공을 깨지 않는다 — 건너뛴 항목은 다음 run 에 다시 온다.
+         *
+         *     **`NEVER_COLLECTED` 와 `STALE` 는 다른 상태다.** 앞은 성공 수집 기록이 하나도 없는 것이고 날짜가 비며, 뒤는 마지막 덮인 날이 허용 지연을 넘긴 것이다. `GET /api/suggestions` 의 `X-Result-State` 가 `NO_OPEN_NOTICES` 일 때 이 판정이 「열린 공고가 없다」와 「아직 수집되지 않았다」를 가른다.
+         *
+         *     **내 제안 평가 시각은 이 응답에 없다** — 제안 목록은 조회가 곧 계산이라 그 시각이 `GET /api/suggestions` 의 `X-Computed-At` 으로 이미 나온다. 알림을 만드는 평가 run 의 계정별 시각은 **원천이 없고**(그 run 은 영속 행을 남기지 않는다) `notificationEvaluationUnavailableReason` 이 그 사실을 나른다 — 지어낸 시각을 싣지 않는다.
+         *
+         *     **계정마다 같은 응답이다.** 갈래의 덮임도 지원 범위도 계정의 함수가 아니다. 그래도 세션 경로인 것은 인증 없는 투영의 칸을 따로 정해야 하기 때문이다(M17/17M).
+         */
+        get: operations["readDataFreshness"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/{unmatched}": {
         parameters: {
             query?: never;
@@ -1192,6 +1280,12 @@ export interface components {
             unjudgedAxes: ("QUAL_08_REGION" | "QUAL_10_PERFORMANCE" | "QUAL_11_CONSTRUCTION_CAPACITY")[];
         };
         BidPriceRequestBody: {
+            /**
+             * @description **논리적 요청 하나의 이름** — 호출자가 만든다(소문자 정규형 UUID). 같은 키의 둘째 요청은 평가를 다시 돌리지 않고 **첫 요청의 결과**를 그대로 낸다(같은 `correlationId`) — 응답만 유실된 요청을 다시 보내도 평가 행과 알림함 항목이 두 번 적히지 않는다. 재시도는 **같은 키**로, 새 평가는 **새 키**로 보낸다. 같은 키로 다른 `noticeNumber`·`noticeRound`·`currentActiveBids` 를 보내면 400 이다(재시도가 아니라 키 재사용이고, 그 요청에 다른 공고의 판정을 답으로 주지 않는다). 대문자·축약 꼴은 정규화하지 않고 400 이다 — 접으면 같은 요청이 두 이름을 갖는다.
+             *
+             *     **선택 항목이다.** 칸을 **아예 보내지 않으면** 서버는 그 요청에 멱등을 세우지 않고 매번 평가한다(평가 행과 알림함 항목이 요청마다 하나씩 늘어난다). 서버가 키를 지어내 채우지 않는다. 칸을 **보내면** 유효한 키여야 한다 — `null`·비문자열·꼴 불일치는 400 이다(그래야 꼴 검증을 비껴가는 셋째 길이 생기지 않는다). 새 소비자는 키를 보낸다.
+             */
+            requestKey?: string;
             /** @description 공고번호. 정규화(trim · ASCII 대문자화 · 내부 공백을 `-` 로 합침)는 서버가 한다. 공백만·제어 문자·길이 상한 초과는 400 이다. */
             noticeNumber: string;
             /** @description 차수 — 제로패딩 3자리 숫자(KONEPS `bidNtceOrd`). 그 밖은 400 이다. */
@@ -1346,6 +1440,16 @@ export interface components {
              * @enum {string}
              */
             bidPriceMenuNotComputedReason: "MENU_PATH_NOT_WIRED";
+            /**
+             * @description 이 평가를 **얼린 결과**(M17/17D ①). `RECORDED` 면 재접속 뒤 `getLatestBidPriceRequest` 로 같은 응답이 복원된다 — 재시도로 이미 있던 행을 만난 경우도 같다(추가 전용이라 덮어쓰지 않는다). 평가 결과는 이 칸과 무관하게 유효하다.
+             * @enum {string}
+             */
+            snapshotRecordState: "RECORDED" | "NOT_RECORDED";
+            /**
+             * @description 얼리지 못한 사유 — 얼렸으면 `null` 이다. **형제 축(`inboxRecordNotRecordedReason`)의 `NO_ACCOUNT_SUBJECT` 가 여기 없다**: 이 operation 은 계정이 필수라(M15/15A) 주체 없는 요청이 평가에 닿지 않는다. `SNAPSHOT_WRITE_FAILED` 는 저장이 실패한 것이고 그때 잃은 것은 「다음에 복원할 수 있다」뿐이다 — 조용히 삼키지 않는다.
+             * @enum {string|null}
+             */
+            snapshotNotRecordedReason?: null | "SNAPSHOT_WRITE_FAILED";
             /** @description **전수를 늘 싣는다** — 예정가격은 개찰 전 비공개 추첨으로 결정되어 정확한 낙찰하한을 보장할 수 없음 · 자동 제출·확정 낙찰이 아님 · 법정 하한율 미해석 · 가격 적합도는 확률이 아님. 코드만 나르고 **문장은 표면이 짓는다**(계산이 바뀐 뒤에도 옛 문구가 남는 것을 막는다). */
             disclosures: ("YEGA_DRAWN_PRIVATELY" | "NOT_AUTO_SUBMITTED" | "STATUTORY_FLOOR_RATE_NOT_INTERPRETED" | "PRICE_FITNESS_IS_NOT_PROBABILITY")[];
         };
@@ -1640,9 +1744,120 @@ export interface components {
                 prerequisite: "TRADE_NAME" | "NARA_READINESS" | "BUSINESS_TYPES" | "LICENSES" | "HEADQUARTERS_REGION" | "CONSTRUCTION_CAPACITY" | "BUDGET_RANGE" | "WATCH_CONDITIONS";
             }[];
         };
+        BidDraftView: {
+            /**
+             * Format: int64
+             * @description 적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서 머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와 수정 양쪽에서** 다뤄야 한다.
+             */
+            amountWon: number;
+            /** @enum {string} */
+            amountCurrency: "KRW";
+            /** @enum {string} */
+            amountVatTreatment: "INCLUSIVE" | "EXCLUSIVE" | "UNKNOWN";
+            /**
+             * @description 이 금액이 어디서 왔는가. 출하 경로에는 `OPERATOR_ENTERED` 만 있다 — 투찰가 메뉴 (DEC-05)로 담는 경로가 아직 없다.
+             * @enum {string}
+             */
+            amountOrigin: "OPERATOR_ENTERED" | "PRICE_MENU";
+            /** @description 메뉴에서 고른 안의 참조 — 출처가 `PRICE_MENU` 일 때만 있다. */
+            chosenOptionRef?: string | null;
+            /** Format: date-time */
+            presentedAt: string;
+            /**
+             * Format: int64
+             * @description 초안을 담을 때 얼린 공고의 판 번호. 지금 공고가 더 높은 판이면 값이 바뀌었을 수 있다.
+             */
+            snapshotNoticeRevision: number;
+            /** Format: date-time */
+            snapshotTakenAt: string;
+        };
+        BidRecordView: {
+            /**
+             * Format: int64
+             * @description 적혀 있는 값이다 — 범위는 `int64` 이고 계약이 그보다 좁은 벽을 세우지 않는다(문서 머리말의 금액 규칙). 2^53−1 밖의 정수를 정확히 들 수 없는 소비자는 그 사실을 **표시와 수정 양쪽에서** 다뤄야 한다.
+             */
+            amountWon: number;
+            /** @enum {string} */
+            amountCurrency: "KRW";
+            /** @enum {string} */
+            amountVatTreatment: "INCLUSIVE" | "EXCLUSIVE" | "UNKNOWN";
+            /** @enum {string} */
+            amountOrigin: "OPERATOR_ENTERED" | "PRICE_MENU";
+            chosenOptionRef?: string | null;
+            /**
+             * Format: date-time
+             * @description 운영자가 적은 제출 시각.
+             */
+            submittedAt: string;
+            /**
+             * Format: date-time
+             * @description 서버가 기록을 확인한 시각 — 제출 시각과 **따로** 남는다.
+             */
+            confirmedAt: string;
+            /** @description 마감 지남(미확인)에서 온 소급 기록인가. **서버가 판정한다**(Q-11). */
+            retroactive: boolean;
+            drawNumbers: number[];
+            evidenceRef?: string | null;
+            /**
+             * Format: date
+             * @description 증빙 참조의 보관 기한 — 정책(R-5)으로 계산된 값이고 이 응답이 그대로 나른다.
+             */
+            evidenceRetainUntil?: string | null;
+            memo?: string | null;
+        };
+        ActiveBidsSuggestion: {
+            /**
+             * Format: int32
+             * @description 실투찰 건 중 **투찰에 들어갔고 결과가 확정되지 않은** 건의 수. 페이퍼 건은 세지 않는다(§6.1). 사용자가 확인·수정하므로 요청의 여력 판정은 여전히 선언값으로 돈다.
+             */
+            suggestedActiveBids: number;
+        };
+        DataFreshness: {
+            /** @description 수집 갈래마다 한 줄. **갈래 선언 순서**를 유지한다(서버가 정한다 — 화면이 정렬하지 않는다). 어휘가 닫혀 있고 갈래가 늘면 이 열거가 함께 는다. */
+            branches: {
+                /** @enum {string} */
+                branch: "NOTICE_LIST" | "OPENING_RESULT_LIST";
+                /**
+                 * Format: date
+                 * @description 성공으로 덮인 **마지막 대상일**(KST 달력일). `verdict` 가 `NEVER_COLLECTED` 면 없다. 「덮였다」는 **잘림으로 끊기지 않은 연속 성공 구간에서 끝난 슬롯이 요구 수만큼 섰다**는 뜻이다(그 수는 지원 업무 대분류의 수다). 구간의 경계는 **잘린 기록뿐이고 수집 호출의 경계가 아니다**. 회계 기록에 업종 칸이 없으므로 이 값은 **「모든 업종이 들어왔다」를 뜻하지 않는다** — 같은 업종이 여러 호출에서 성공하고 다른 업종이 그 사이에 기록을 남기지 않으면 가려지지 않는다.
+                 */
+                coveredThrough?: string | null;
+                /**
+                 * Format: date-time
+                 * @description **덮인 날들 가운데 마지막 마침 시각**(원값) — 「그 갈래가 마지막으로 돈 시각」이 아니다. 요구 슬롯 수를 못 넘긴 조회일의 run 은 이 집계에도 들지 않는다. **낡음 판정에 쓰이지 않고 liveness 신호도 아니다** — 과거를 되걷는 갈래가 같은 기록을 쓰므로 이 값은 일일 수집이 멈춘 날에도 방금이 되고, 반대로 수집이 돌아도 바를 못 넘기면 움직이지 않는다. 「그 갈래가 돌았는가」는 unit 실행 축이다. `coveredThrough` 와 **같은 행이 아니다**(같은 성공 집합의 다른 집계다).
+                 */
+                lastRunAt?: string | null;
+                /**
+                 * @description FRESH(허용 지연 안) | STALE(마지막 덮인 날이 허용 지연을 넘김) | NEVER_COLLECTED(성공 수집 기록이 하나도 없다 — 날짜가 비는 것이 이 상태다) | NOT_JUDGED(날짜 지연으로 재지 않는 갈래 — 사유는 `notJudgedReason`)
+                 * @enum {string}
+                 */
+                verdict: "FRESH" | "STALE" | "NEVER_COLLECTED" | "NOT_JUDGED";
+                /**
+                 * @description `verdict` 가 `NOT_JUDGED` 일 때의 사유이고 그때만 있다. MATURITY_CAMPAIGN(성숙 지연 캠페인 — 걷는 대상이 구조적으로 과거다. 그 갈래가 **돌았는가**는 날짜 축이 아니라 unit 실행 축이고 M17/17K 의 몫이다)
+                 * @enum {string|null}
+                 */
+                notJudgedReason?: "MATURITY_CAMPAIGN" | null;
+            }[];
+            /**
+             * @description 알림을 만드는 평가 run 의 **계정별 시각이 없는 사유**. 그 run 은 영속 행을 남기지 않아 「평가했다」를 말할 원천이 없다 — 지어낸 시각을 싣지 않는다. 제안 목록의 계산 시각은 이 축이 아니다(`GET /api/suggestions` 의 `X-Computed-At`).
+             * @enum {string}
+             */
+            notificationEvaluationUnavailableReason: "RUN_LEDGER_ABSENT";
+            /** @description 판정이 서는 업무 대분류. **저장소가 선언하는 범위**이고 운영 설정을 비추지 않는다 — 둘의 등식은 운영 가드가 잰다. */
+            supportedBusinessDivisions: ("GOODS" | "SERVICE" | "CONSTRUCTION" | "FOREIGN")[];
+            /** @description 실제로 **판정하는** 자격 축. */
+            judgedQualificationAxes: "QUAL_02_LICENSE"[];
+            /** @description **판정하지 않는** 자격 축. 제안 목록의 `unjudgedAxes` 와 같은 집합이다(사본이 아니라 같은 원천이다) — 면허 통과를 자격 전체 통과로 읽지 않게 한다. */
+            unjudgedQualificationAxes: ("QUAL_08_REGION" | "QUAL_10_PERFORMANCE" | "QUAL_11_CONSTRUCTION_CAPACITY")[];
+            /**
+             * @description 낙찰 방식의 지원 범위를 말하는 **술어**. 라벨 열거가 아니다 — canonical 공고에 그 칸이 없고 원문 라벨이 백 가지가 넘는다. PUBLISHED_FLOOR_REQUIRED = 게시 낙찰하한율이 있는 공고에만 가격 경로가 선다.
+             * @enum {string}
+             */
+            awardMethodScope: "PUBLISHED_FLOOR_REQUIRED";
+        };
         ErrorBody: {
             /** @enum {string} */
-            code: "UNAUTHENTICATED" | "NOT_FOUND" | "NOTICE_NOT_FOUND" | "INVALID_STORED_STRATEGY" | "INTERNAL_ERROR" | "MAX_ACTIVE_BIDS_NOT_CONFIGURED" | "CANDIDATE_CAP_EXCEEDED" | "INVALID_REQUEST" | "STRATEGY_CHANGED_DURING_COMPUTATION" | "SESSION_NOT_FOUND" | "SESSION_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "ACTOR_MISMATCH" | "SYSTEM_ACTOR_NOT_PERMITTED" | "STALE_REVISION" | "INVALID_TRANSITION" | "SESSION_ALREADY_ACTIVE" | "EDIT_SESSION_CONFLICT" | "STRATEGY_VALUE_INVALID" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "NOTICE_SNAPSHOT_UNAVAILABLE" | "CAPACITY_ROWS_EXCEEDED" | "LOGIN_NAME_INVALID" | "PASSPHRASE_INVALID" | "ACCOUNT_EXISTS" | "SIGN_UP_RATE_LIMITED" | "SIGN_UP_SESSION_UNAVAILABLE";
+            code: "UNAUTHENTICATED" | "NOT_FOUND" | "NOTICE_NOT_FOUND" | "EVALUATION_SNAPSHOT_NOT_FOUND" | "INVALID_STORED_STRATEGY" | "INTERNAL_ERROR" | "MAX_ACTIVE_BIDS_NOT_CONFIGURED" | "CANDIDATE_CAP_EXCEEDED" | "INVALID_REQUEST" | "STRATEGY_CHANGED_DURING_COMPUTATION" | "SESSION_NOT_FOUND" | "SESSION_EXPIRED" | "IDEMPOTENCY_CONFLICT" | "ACTOR_MISMATCH" | "SYSTEM_ACTOR_NOT_PERMITTED" | "STALE_REVISION" | "INVALID_TRANSITION" | "SESSION_ALREADY_ACTIVE" | "EDIT_SESSION_CONFLICT" | "STRATEGY_VALUE_INVALID" | "METHOD_NOT_ALLOWED" | "UNSUPPORTED_MEDIA_TYPE" | "NOTICE_SNAPSHOT_UNAVAILABLE" | "CAPACITY_ROWS_EXCEEDED" | "LOGIN_NAME_INVALID" | "PASSPHRASE_INVALID" | "ACCOUNT_EXISTS" | "SIGN_UP_RATE_LIMITED" | "SIGN_UP_SESSION_UNAVAILABLE";
             message: string;
             correlationId: string;
         };
@@ -1764,6 +1979,67 @@ export interface operations {
             };
         };
     };
+    getLatestBidPriceRequest: {
+        parameters: {
+            query: {
+                /** @description 공고번호. **질의다**(경로 변수가 아니다) — 공고번호에 `/`·`;` 가 들어오면 경로 segment·matrix 변수 구분자로 해석돼 키가 잘린다. */
+                noticeNumber: string;
+                /** @description 제로패딩 3자리 차수(`000` 꼴). POST 본문과 **같은 거부 규칙**을 지난다. */
+                noticeRound: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 그때 얼린 판정과 근거 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BidPriceRequestResponse"];
+                };
+            };
+            /** @description `noticeNumber`·`noticeRound` 의 누락·공백·제어 문자·길이 상한 초과, `noticeRound` 가 제로패딩 3자리 숫자가 아님, 같은 매개변수 반복. code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 세션이 없거나 틀림(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 이 계정이 그 공고를 평가한 적이 없다(또는 보존 기간이 지나 파기됐다). 공고 자체의 부재(`NOTICE_NOT_FOUND`)와 **다른 코드**다 — 이 표면은 공고를 읽지 않는다. code: EVALUATION_SNAPSHOT_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     requestBidPrice: {
         parameters: {
             query?: never;
@@ -1786,7 +2062,7 @@ export interface operations {
                     "application/json": components["schemas"]["BidPriceRequestResponse"];
                 };
             };
-            /** @description 요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `noticeNumber`· `noticeRound` 의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, `noticeRound` 가 제로패딩 3자리 숫자가 아님, `currentActiveBids` 가 0 이상의 JSON 정수(Int 범위)가 아님(문자열·소수의 조용한 강제 변환 없음). 어느 입력이 틀렸는지는 싣지 않는다. code: INVALID_REQUEST */
+            /** @description 요청 본문이 유효하지 않다 — 본문이 JSON object 가 아님, `noticeNumber`·`noticeRound` 의 누락·null·비문자열·공백·제어 문자·길이 상한 초과, **보낸** `requestKey` 의 null·비문자열·공백·제어 문자·길이 상한 초과·소문자 정규형 UUID 불일치(칸 자체의 부재는 400 이 아니다 — 멱등 없이 받는다), 같은 `requestKey` 로 **다른 인자**(공고 키·선언 건수)를 보냄, `noticeRound` 가 제로패딩 3자리 숫자가 아님, `currentActiveBids` 가 0 이상의 JSON 정수(Int 범위)가 아님(문자열·소수의 조용한 강제 변환 없음). 어느 입력이 틀렸는지는 싣지 않는다. code: INVALID_REQUEST */
             400: {
                 headers: {
                     [name: string]: unknown;
@@ -1832,6 +2108,44 @@ export interface operations {
                 };
             };
             /** @description 내부 오류(저장된 전략이 유효하지 않음 포함) 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INVALID_STORED_STRATEGY | INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    suggestActiveBids: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 제안값 하나 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActiveBidsSuggestion"];
+                };
+            };
+            /** @description 세션이 없거나 틀림, 또는 **계정 주체가 아닌 인증**. code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
             500: {
                 headers: {
                     [name: string]: unknown;
@@ -2510,6 +2824,67 @@ export interface operations {
             };
         };
     };
+    readNotice: {
+        parameters: {
+            query: {
+                /** @description 공고번호. **질의다**(경로 변수가 아니다) — 공고번호에 `/`·`;` 가 들어오면 경로 segment·matrix 변수 구분자로 해석돼 키가 잘린다. */
+                noticeNumber: string;
+                /** @description 제로패딩 3자리 차수(`000` 꼴). POST 본문과 **같은 거부 규칙**을 지난다. */
+                noticeRound: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 공고 하나 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoticeSummary"];
+                };
+            };
+            /** @description `noticeNumber`·`noticeRound` 의 누락·공백·제어 문자·길이 상한 초과, `noticeRound` 가 제로패딩 3자리 숫자가 아님, 같은 매개변수 반복. code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 세션이 없거나 틀림(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 그 키의 공고가 없다. code: NOTICE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     revokeAllSessions: {
         parameters: {
             query?: never;
@@ -3077,6 +3452,64 @@ export interface operations {
             };
         };
     };
+    readBidCaseDraft: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: components["parameters"]["BidCaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 담아 둔 초안 하나 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BidDraftView"];
+                };
+            };
+            /** @description 건 식별자 형식 오류. code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아닌 인증**. 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 건이 없거나 남의 건이거나 **초안이 아직 없다** — 셋을 같은 코드로 낸다. code: BID_CASE_NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
     draftBidCase: {
         parameters: {
             query?: never;
@@ -3139,6 +3572,64 @@ export interface operations {
             };
             /** @description 요청 본문이 application/json 이 아니다. code: UNSUPPORTED_MEDIA_TYPE */
             415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readBidCaseRecord: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: components["parameters"]["BidCaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 적어 둔 기록 하나 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BidRecordView"];
+                };
+            };
+            /** @description 건 식별자 형식 오류. code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아닌 인증**. 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 건이 없거나 남의 건이거나 **기록이 아직 없다** — 셋을 같은 코드로 낸다. code: BID_CASE_NOT_FOUND */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -4313,6 +4804,53 @@ export interface operations {
                 };
             };
             /** @description 인증 실패 또는 **계정 주체가 아닌 인증**(결과 조회는 계정 경로 전용이다). 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 받아들일 수 없는 Accept — 협상이 매핑 단계에서 끊긴다. code: NOT_ACCEPTABLE */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    readDataFreshness: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 갈래별 신선도와 지원 범위 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DataFreshness"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아닌 인증**(신선도는 계정 경로 전용이다). 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
             401: {
                 headers: {
                     [name: string]: unknown;

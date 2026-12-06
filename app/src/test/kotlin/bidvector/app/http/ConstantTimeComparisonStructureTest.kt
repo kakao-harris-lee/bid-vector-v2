@@ -142,6 +142,15 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
         "BidPriceRequestController" to
             "단건 평가 컨트롤러 — 요청 결과 sealed 갈래(공고 없음/준비됨)를 소진 when 으로 가르는 참조 동일성. " +
             "인증은 앞단 필터가 지고 이 class 는 자격증명 타입을 받지도 참조하지도 않는다",
+        // M17/17D r3 — 같은 파일의 **최상위 함수** 셋이 자기 class 로 컴파일된다(표면 메서드의 길이·
+        // return 한도 때문에 분리했다). 비교 세 자리를 javap 으로 실측했다: 요청 결과 sealed 갈래
+        // (`evaluatedResponse`) · 적재 결과 sealed 갈래(`convergedResponseOf`) · **공고 식별자**
+        // (`replayedResponseOf` 의 `NoticeId` data class equals). 자격증명·CSRF·서명·세션 어휘 참조는
+        // **0** 이다(javap 실측). 게이트를 비껴가려 함수를 class 안으로 되돌리지 않았다 — 위치로
+        // 보안 게이트를 피하는 형태다(이 목록의 앞선 판단과 같다).
+        "BidPriceRequestControllerKt" to
+            "단건 평가 표면의 최상위 함수 파일 — 요청 결과·적재 결과 sealed 싱글턴 참조 동일성과 " +
+            "공고 식별자(`NoticeId`) data class equals 셋. 자격증명 값 없음(javap 확인)",
         // M7/7B — 입찰 건의 HTTP 층. 전부 data class 자동 equals 이거나 sealed 싱글턴
         // when 소진이고, `OperatorCredentialAuthenticator` 의 자격증명 좌표를 참조하지 않는다.
         "BidCaseResponse" to
@@ -181,6 +190,14 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
             "질의 매개변수 하나의 값 객체(data class) 자동 생성 equals — 칸 이름과 그 원문 값 목록뿐, 자격증명 값 없음",
         "BidPriceRequestResponseKt" to
             "알림함 기록 결과(NotificationInboxOutcome) sealed 싱글턴 셋의 when 소진 — 값 비교가 아니라 객체 동일성이고 자격증명 좌표 0(javap 확인)",
+        // M17/17C — 신선도 응답 **둘**. 성격은 data class 자동 equals 하나이고 **자격증명 어휘 좌표
+        // 0** 이다. 손으로 적은 수를 두지 않는다(수정 r1 · cr L-7): 생성 코드가 바뀌면 그 수는 조용히
+        // 거짓이 되고 어느 단언도 그것을 들지 않았다. 성질 쪽은 이 게이트가 매 실행에서 센다.
+        "DataFreshnessResponse" to
+            "신선도 응답 값 객체(data class) 자동 생성 equals — 갈래 줄 목록과 지원 범위 어휘(업무 대분류·자격 축·낙찰 방식 술어)·" +
+            "원천 부재 사유뿐이고, 이 표면은 자유 문자열 칸이 없으므로 운반할 비밀이 애초에 없다",
+        "BranchFreshnessResponse" to
+            "갈래 한 줄의 값 객체(data class) 자동 생성 equals — 갈래 이름·덮인 날짜·마지막 run 시각·판정 토큰뿐, 자격증명 값 없음",
         "DeclaredValueKt" to
             "계약이 든 **이름**으로 질의 값을 찾는 비교(`firstValue`) — 비교 대상이 칸 이름이지 자격증명 값이 아니다",
         // M7/7C⑤-b — 결과 조회의 HTTP 층. 성격은 위와 같다(data class 자동 equals · sealed
@@ -211,6 +228,22 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
             "선행 대기 짝 응답 값 객체(data class) 자동 생성 equals — 항목 이름 둘(닫힌 어휘)뿐, 자격증명 값 없음",
         "ProfileHttp" to
             "쓰기 결과 → 상태 코드 매핑의 sealed 싱글턴 when 소진(StorageWriteOutcome.Written) — 객체 동일성, 자격증명 좌표 0",
+        // M17/17D — 되살림의 HTTP 층 다섯. 성격은 위와 같다(data class 자동 equals · sealed 싱글턴
+        // when 소진). 다섯 전부 javap 으로 실측했다: 자격증명·CSRF·서명 어휘 참조 **0** ·
+        // `String.equals` **0**(`Signature:` 속성 줄은 JVM 의 제네릭 서명이고 암호 서명이 아니다 —
+        // 어휘 계수에서 뺀다). 패키지를 옮겨 이 게이트를 비껴가는 선택은 하지 않았다.
+        "SnapshotFields" to
+            "적재 결과 묶음(data class) 자동 생성 equals — 기록 상태·미기록 사유 코드 둘뿐, 자격증명 값 없음",
+        "BidPriceSnapshotFieldsKt" to
+            "적재 결과 → 응답 어휘 둘의 sealed 싱글턴 when 소진" +
+            "(EvaluationSnapshotWrite.Stored·.AlreadyStored·.Failed) — " +
+            "객체 동일성이고 값 비교가 아니다, 자격증명 좌표 0",
+        "BidDraftResponse" to
+            "담아 둔 초안 응답 값 객체(data class) 자동 생성 equals — 금액·통화·과세·출처·제시 시각·공고 스냅샷 칸뿐, 자격증명 값 없음",
+        "BidRecordResponse" to
+            "적어 둔 기록 응답 값 객체(data class) 자동 생성 equals — 제출 진술·메모·추첨번호·증빙 참조·확인 시각뿐, 자격증명 값 없음",
+        "BidWorksheetResponsesKt" to
+            "제출 금액 출처 어휘의 sealed 싱글턴 when 소진(BidAmountOrigin) — 객체 동일성, 자격증명 좌표 0",
     )
 
 private const val MESSAGE_DIGEST_IS_EQUAL = "java/security/MessageDigest.isEqual"
@@ -255,6 +288,12 @@ private fun javap(classFile: File): String {
  */
 private val ALLOWED_NAMES =
     setOf(
+        // M17/17D — 되살림 HTTP 층 다섯(사유는 위 표에 클래스마다 있다).
+        "SnapshotFields",
+        "BidPriceSnapshotFieldsKt",
+        "BidDraftResponse",
+        "BidRecordResponse",
+        "BidWorksheetResponsesKt",
         "ApiAuditRecord",
         "ErrorBody",
         "StrategyReadResponse",
@@ -278,6 +317,7 @@ private val ALLOWED_NAMES =
         "BidPriceQualificationLabelsKt",
         "BidPriceFactLabelsKt",
         "BidPriceRequestController",
+        "BidPriceRequestControllerKt",
         "BidCaseResponse",
         "BidCaseResponse\$Companion",
         "BidTimelineEntryResponse",
@@ -303,4 +343,7 @@ private val ALLOWED_NAMES =
         "MyBidResultResponsesKt",
         // M7/7C③-b — 알림함 기록 결과 sealed 싱글턴 셋의 `when` 소진(응답 조립 파일).
         "BidPriceRequestResponseKt",
+        // M17/17C — 신선도 응답 둘.
+        "DataFreshnessResponse",
+        "BranchFreshnessResponse",
     )

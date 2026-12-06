@@ -1,9 +1,15 @@
 package bidvector.app.http
 
+import bidvector.adapters.evaluation.NoticeWatchSubjectPort
+import bidvector.app.wiring.BidPriceRequestFactory
+import bidvector.app.wiring.BidPriceRequestOutcome
+import bidvector.app.wiring.BidPriceRequestRun
+import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticeTitle
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
@@ -35,12 +41,14 @@ import bidvector.workflow.evaluation.LicenseJudgementPort
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.evaluation.MlAnalysisPort
 import bidvector.workflow.evaluation.NoticeByIdPort
+import bidvector.workflow.evaluation.NoticeEdition
 import bidvector.workflow.evaluation.WatchSubjectOutcome
 import bidvector.workflow.evaluation.WatchSubjectPort
 import bidvector.workflow.event.CorrelationId
 import java.math.BigDecimal
 import java.time.Instant
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 
 /** 7C ② test 가 공유하는 fixture·이중체. `@Test` 가 없어 게이트 등록부의 대상이 아니다. */
 val BID_PRICE_TEST_DEADLINE: Instant = Instant.parse("2026-12-01T00:00:00Z")
@@ -60,10 +68,13 @@ fun bidPriceNotice(
     baseAmountWon: Long? = 1_500L,
     floorRate: FloorRate? = null,
     deadlineAt: Instant? = BID_PRICE_TEST_DEADLINE,
+    /** 공고명 — 감시 키워드 축이 이 값을 본다(기본 `null` 이면 그 축은 공허하다). */
+    title: String? = null,
 ): Notice =
     Notice.collected(
         NoticeCollected(
             id = id,
+            title = title?.let(NoticeTitle::of),
             businessCategory = null,
             baseAmount =
                 baseAmountWon?.let {
@@ -133,6 +144,8 @@ fun licenseJudgementFixture(
 fun bidPriceStrategy(
     maxActiveBids: Int? = 10,
     candidateLimit: Int? = null,
+    /** 제외 키워드 — 기본값은 **통과하는** 규칙이고, 거절 갈래를 재는 test 가 공고명에 든 낱말을 준다. */
+    excludeKeywordTerms: List<String> = listOf("이-문구는-공고에-없다"),
 ): OperatorStrategy {
     val policy = STRATEGY_POLICY.resolve(LocalDate.now()) as Resolution.Resolved<StrategyPolicyData>
     val draft =
@@ -141,7 +154,7 @@ fun bidPriceStrategy(
             // 업무 분류가 비어 있어 거절되고(그러면 ML 단계에 영원히 닿지 않는다), 규칙을 아예 비우면
             // `NoGate` 로 떨어진다 — 둘 다 통과가 아니다. 공고에 나타날 수 없는 제외 키워드 하나만
             // 채우면 규칙이 서면서 그 축은 항상 통과한다(실 DB E2E 가 쓰는 것과 같은 기법).
-            excludeKeywordTerms = listOf("이-문구는-공고에-없다"),
+            excludeKeywordTerms = excludeKeywordTerms,
             // 사다리 임계가 없으면 `ThresholdConfiguration` 에서 멈춘다 — 역시 ML 에 닿지 않는다.
             bidNowThreshold = java.math.BigDecimal("0.80"),
             reviewThreshold = java.math.BigDecimal("0.50"),
@@ -154,16 +167,25 @@ fun bidPriceStrategy(
     }
 }
 
-/** 공고를 식별자로 내는 이중체 — 호출 계수를 센다(요청당 상한 측정). */
+/**
+ * 공고를 식별자로 내는 이중체 — 호출 계수를 센다(요청당 상한 측정).
+ *
+ * 판 번호는 **공고마다 다른 수**를 낸다(vr r1 F-7) — 전부 같은 수로 두면 「얼린 판 == 읽은 판」이
+ * 상수 하나로 성립해 그 이음매가 끊겨도 초록이다. 등재 순서로 **2 부터** 올린다(1 은 「어딘가의
+ * 기본값을 그대로 썼다」와 구별되지 않는다).
+ */
 class FakeNoticeByIdPort(
     private val notices: Map<NoticeId, Notice> = emptyMap(),
 ) : NoticeByIdPort {
+    private val editions: Map<NoticeId, NoticeEdition> =
+        notices.entries.mapIndexed { index, entry -> entry.key to NoticeEdition(entry.value, index + 2L) }.toMap()
+
     var callCount: Int = 0
         private set
 
-    override fun find(id: NoticeId): Notice? {
+    override fun find(id: NoticeId): NoticeEdition? {
         callCount += 1
-        return notices[id]
+        return editions[id]
     }
 }
 
@@ -175,7 +197,12 @@ class MutableNoticeByIdPort : NoticeByIdPort {
     @Volatile
     var notice: Notice? = null
 
-    override fun find(id: NoticeId): Notice? = notice?.takeIf { it.id == id }
+    /** 판 번호도 움직일 수 있다 — 기본값은 1 이 아니라 **3** 이다(상수 1 은 기본값과 구별되지 않는다). */
+    @Volatile
+    var revisionNumber: Long = 3L
+
+    override fun find(id: NoticeId): NoticeEdition? =
+        notice?.takeIf { it.id == id }?.let { NoticeEdition(it, revisionNumber) }
 }
 
 /** 같은 목적의 자격 판정 이중체 — 기본값은 통과 판정이다. */
@@ -250,6 +277,7 @@ fun bidPriceResponseFieldNames(): List<String> {
             BaseAmountFields::class.java,
             FloorRateFields::class.java,
             PriceAxesFields::class.java,
+            SnapshotFields::class.java,
         )
     val unwrapped = groups.flatMap { type -> type.declaredFields.map { it.name } }
     val topLevel =
@@ -259,6 +287,85 @@ fun bidPriceResponseFieldNames(): List<String> {
     return topLevel + unwrapped
 }
 
-/** 펴지는 묶음 프로퍼티의 이름 — 이 이름들은 **wire 에 나타나지 않는다**(펴진다). */
+/**
+ * 펴지는 묶음 프로퍼티의 이름 — 이 이름들은 **wire 에 나타나지 않는다**(펴진다).
+ *
+ * M17/17D 가 `snapshot` 을 더했다. 빠뜨리면 「묶음 이름이 본문에 없다」 등식이 그 이름을 **기대
+ * 쪽에만** 담아 붉는다 — 그 자리가 이 목록의 존재 이유다(묶음이 늘 때 알려 준다).
+ */
 val BID_PRICE_GROUP_PROPERTY_NAMES: Set<String> =
-    setOf("evaluation", "notification", "qualification", "baseAmount", "floorRate", "priceAxes")
+    setOf("evaluation", "notification", "qualification", "baseAmount", "floorRate", "priceAxes", "snapshot")
+
+/**
+ * 평가 팩토리를 **한 자리에서** 조립한다 — 포트 아홉을 test 마다 적으면 포트가 하나 늘 때 모든
+ * 자리를 고쳐야 하고, 고치지 않은 자리는 **옛 조립으로 초록**이다(그 자리는 새 포트가 하는 일을
+ * 영영 보지 않는다).
+ *
+ * 기본값은 「이 축을 재지 않는다」는 뜻이다. 계수 이중체를 끼우는 test 는 그 자리만 바꿔 넣는다.
+ */
+fun bidPriceRequestFactory(
+    notices: NoticeByIdPort,
+    licenseJudgements: LicenseJudgementPort,
+    clock: FixedClock,
+    strategy: OperatorStrategy = bidPriceStrategy(),
+    watchSubjects: WatchSubjectPort = NoticeWatchSubjectPort(),
+    mlAnalysis: MlAnalysisPort = CountingMlAnalysisPort(UNAVAILABLE_ML_ANALYSIS),
+    evaluationSnapshots: InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore(),
+): BidPriceRequestFactory =
+    BidPriceRequestFactory(
+        notices = notices,
+        strategyRepository = TestStrategyRepository(strategy),
+        licenseJudgements = licenseJudgements,
+        watchSubjects = watchSubjects,
+        mlAnalysis = mlAnalysis,
+        correlationIds = SequentialCorrelationIdFactory(),
+        clock = clock,
+        notificationInbox = InMemoryNotificationInbox(),
+        evaluationSnapshots = evaluationSnapshots,
+    )
+
+/** 「점수를 주지 않았다」 — ML 축을 재지 않는 test 들의 기본 결과다. */
+val UNAVAILABLE_ML_ANALYSIS: MlAnalysisOutcome =
+    MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided)
+
+/**
+ * 공고 하나 · 판정 하나로 **준비된 실행**까지 간다 — 위 조립의 가장 흔한 쓰임이다.
+ *
+ * 준비되지 않은 갈래는 이 입력으로 생길 수 없다(공고가 있고 전략이 유효하다) — 그 갈래를 재는
+ * test 는 `forRequest` 를 직접 부른다.
+ */
+fun preparedBidPriceRun(
+    notice: Notice,
+    judgement: LicenseJudgement,
+    clock: FixedClock,
+    account: AccountId,
+    currentActiveBids: Int = 0,
+    ml: MlAnalysisOutcome = UNAVAILABLE_ML_ANALYSIS,
+    snapshots: InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore(),
+    strategy: OperatorStrategy = bidPriceStrategy(),
+): BidPriceRequestRun {
+    val outcome =
+        bidPriceRequestFactory(
+            notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
+            licenseJudgements = FakeLicenseJudgementPort(judgement),
+            clock = clock,
+            strategy = strategy,
+            mlAnalysis = CountingMlAnalysisPort(ml),
+            evaluationSnapshots = snapshots,
+        ).forRequest(account, notice.id, currentActiveBids)
+    return (outcome as BidPriceRequestOutcome.Prepared).run
+}
+
+/**
+ * 평가 요청 키 — **호출마다 다른 값**이다(codex r3 R3). 같은 키는 재시도로 읽혀 평가가 돌지
+ * 않으므로, 두 평가를 재는 test 가 키를 공유하면 둘째 단언이 첫 결과를 보게 된다.
+ *
+ * UUID 를 **만들지 않고 꼴만 맞춘다** — 난수를 쓰면 실패 재현이 실행마다 달라진다. 변종 4 ·
+ * 변형 비트를 고정한 뒤 수를 세는 꼴이고, `EvaluationRequestKey` 의 정규식을 지난다.
+ */
+private val evaluationRequestKeySequence = AtomicLong()
+
+fun nextEvaluationRequestKey(): String {
+    val serial = evaluationRequestKeySequence.incrementAndGet()
+    return "00000000-0000-4000-8000-" + serial.toString().padStart(12, '0')
+}

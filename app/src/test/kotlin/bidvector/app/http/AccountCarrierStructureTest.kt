@@ -228,6 +228,20 @@ class AccountCarrierStructureTest {
                 "http/StrategyEditController",
                 "http/SuggestionController",
                 "http/EvaluationDryRunController",
+                // M17/17C — 신선도 읽기도 계정 전용 뿌리다. 이 표면에는 **계정 축이 없지만**(두
+                // 계정이 같은 본문을 받는다 — `DataFreshnessEndpointTest` 가 등식으로 든다) 주체를
+                // 얻는 길은 같은 접근자 하나이고, 주체 라벨(`account:`)을 읽는 자리는 늘지 않았다.
+                "http/DataFreshnessController",
+                // M17/17D — 되살림 둘이 계정 전용 뿌리다. 하나는 얼린 평가(공고 키 축), 하나는
+                // 초안·기록(건 id 축)이고 둘 다 주체를 얻는 길은 같은 접근자 하나다. 주체
+                // 라벨(`account:`)을 읽는 자리는 늘지 않았다 — 위 세 등식이 그대로 초록이다.
+                //
+                // **공고 단건 조회는 여기 없다**(`SingleNoticeController`). 공고는 사용자 소유가
+                // 아니라 공공 사실이고 검색(`/api/notices`)이 이미 전건 열람을 허용한다 — 계정 축을
+                // 더하면 같은 사실에 두 규율이 생긴다. 그 경로가 새로 흘리는 것이 없음은 **칸 집합이
+                // 검색 행과 같은 타입**이라는 사실이 진다(우회 7).
+                "http/BidPriceRestoreController",
+                "http/BidWorksheetReadController",
                 // M17/17E — 계정 보안 자기 관리도 계정 전용 뿌리다(`AccountScopedRoutes.ACCOUNT`).
                 // 주체를 얻는 길은 **이 접근자 하나**이고(요청 본문·질의·경로에서 `AccountId` 를 짓지
                 // 않는다 — 그 길은 `AccountBindingGuard` 가 막는다), 주체 라벨(`account:`)을 읽는

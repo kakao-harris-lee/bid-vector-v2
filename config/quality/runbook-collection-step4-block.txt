@@ -21,8 +21,13 @@ SELECT 'candidates', count(*) FROM notice WHERE status IN ('Open','Renoticed') A
 SELECT 'raw_observation', count(*) FROM raw_observation;
 -- ⓓ 수집 회계 행(보존 러너의 파기 대상이 아니다 — 수집 장부로 등재돼 있다)
 SELECT 'collection_run', count(*) FROM collection_run;
--- ⓔ **구멍 재기** — 최근 30일 가운데 수집 회계가 덮은 날짜 수. 30 보다 작으면 그만큼이 구멍이다
---    (host 가 이틀 넘게 꺼져 있으면 `Persistent=true` 가 run 하나를 따라잡을 뿐 창을 넓히지 않는다).
+-- ⓔ **구멍 재기(사람이 읽는 참고다 — 경보의 정의가 아니다)** — 최근 30일 가운데 수집 회계가 덮은
+--    날짜 수. 30 보다 작으면 그만큼이 구멍이다(host 가 이틀 넘게 꺼져 있으면 `Persistent=true` 가
+--    run 하나를 따라잡을 뿐 창을 넓히지 않는다).
+--    **이 수는 많게 센다**(M17/17K 가 세 정의를 대조해 적었다): 갈래를 접고 `truncated` 를 보지
+--    않으므로 **잘린 run 의 날짜도 덮인 것으로** 세고, 한 갈래만 받은 날도 1 로 센다. 경보가 쓰는
+--    정본 정의는 **17C 의 읽기 커널**(갈래마다 `truncated = false` 인 행)이고 그 수를 내는 자리는
+--    §9.6 의 감시다 — 둘이 다르면 **§9.6 쪽이 맞다.**
 SELECT 'covered_days', count(DISTINCT reference_date) FROM collection_run
   WHERE reference_date > current_date - 30;
 SQL

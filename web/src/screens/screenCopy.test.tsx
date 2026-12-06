@@ -6,6 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import type {
   BidCase,
+  BidDraftView,
+  BidPriceRequestResponse,
+  BidRecordView,
   BidTimelineEntry,
   NoticeSummary,
   OpeningResultView,
@@ -24,6 +27,7 @@ import * as caseDisplay from '../display/caseDisplay';
 import * as editSessionDisplay from '../display/editSessionDisplay';
 import * as featureNames from '../display/featureNames';
 import * as floorMargin from '../display/floorMargin';
+import * as freshnessDisplay from '../display/freshnessDisplay';
 import * as moneyDisplay from '../display/moneyDisplay';
 import * as myBidResultDisplay from '../display/myBidResultDisplay';
 import * as noticeDisplay from '../display/noticeDisplay';
@@ -41,7 +45,8 @@ import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
 import { cannotAskHere } from './WorksheetScreen';
-import { KonepsHandoff } from './WorksheetRecord';
+import { WorksheetGrounds } from './WorksheetGrounds';
+import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
 /**
@@ -123,6 +128,44 @@ const SHAPES: readonly { readonly name: string; readonly source: string }[] = CO
 const RETIRED_COPY: readonly string[] = featureNames.RETIRED_COPY;
 
 /** 한 조각에서 걸린 꼴 전수. 조각 **하나씩** 본다 — 그것이 「텍스트 노드 단위」의 구현이다. */
+
+/** 읽기 얼굴의 재시도 — 이 harness 는 누르지 않는다(문면만 잰다). */
+const noopRetry = (): void => undefined;
+
+/**
+ * 담아 둔 값의 **계약 꼴** fixture — `SavedBidView` 가 계약 타입을 받으므로(cr r2 L-4) 이 자리도
+ * 응답 전체를 든다. 앞 판은 그릴 칸만 든 구조 타입이라 계약에 없는 모양으로도 초록이었다.
+ */
+function savedDraftRow(amountWon: number, vat: 'INCLUSIVE' | 'EXCLUSIVE'): BidDraftView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: vat,
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    presentedAt: '2026-12-01T00:00:00Z',
+    snapshotNoticeRevision: 1,
+    snapshotTakenAt: '2026-12-01T00:00:00Z',
+  };
+}
+
+function savedRecordRow(amountWon: number): BidRecordView {
+  return {
+    amountWon,
+    amountCurrency: 'KRW',
+    amountVatTreatment: 'INCLUSIVE',
+    amountOrigin: 'OPERATOR_ENTERED',
+    chosenOptionRef: null,
+    submittedAt: '2026-12-01T01:00:00Z',
+    confirmedAt: '2026-12-01T01:00:00Z',
+    retroactive: false,
+    drawNumbers: [2, 7],
+    evidenceRef: null,
+    evidenceRetainUntil: null,
+    memo: '현장 설명회 참석',
+  };
+}
+
 function forbiddenIn(piece: string): readonly string[] {
   return SHAPES.flatMap((shape) => {
     const hits = piece.match(new RegExp(shape.source, 'gu'));
@@ -180,6 +223,7 @@ const DISPLAY_MODULES: Readonly<Record<string, Readonly<Record<string, unknown>>
   'editSessionDisplay.ts': editSessionDisplay,
   'featureNames.ts': featureNames,
   'floorMargin.ts': floorMargin,
+  'freshnessDisplay.ts': freshnessDisplay,
   'moneyDisplay.ts': moneyDisplay,
   'myBidResultDisplay.ts': myBidResultDisplay,
   'noticeDisplay.ts': noticeDisplay,
@@ -264,11 +308,66 @@ const noop = () => undefined;
  * 넘김 카드의 하한 여유 fixture — **근거가 선 쪽**을 준다. 빈 자리만 그리면 그 카드의 문면
  * 절반이 미측정으로 남으므로, 아래 비공허 단언이 이 값이 실제로 재어졌는지 본다.
  */
+/**
+ * 근거 카드 fixture — 이 카드는 **기초금액 한 줄에서 표시층 어휘를 쓴다**(codex r2 R2 ⓐ). 그래서
+ * 카드 의무 집합에 들고, 렌더 층이 그려야 그 글자가 스윕에 든다. 계약의 required 전수를 주고
+ * 카드가 읽는 선택 칸은 **근거가 선 쪽**으로 준다 — 빈 자리만 그리면 문면 절반이 미측정이다.
+ */
+function priceRow(): BidPriceRequestResponse {
+  return {
+    noticeNumber: NOTICE_NUMBER,
+    noticeRound: ROUND,
+    correlationId: COMMAND_ID,
+    strategyRevision: 1,
+    currentActiveBids: 0,
+    maxActiveBids: 5,
+    outcome: 'NOT_REACHED',
+    verdict: null,
+    verdictReasonCodes: [],
+    dropStage: 'WATCH_GATE',
+    dropReasonCode: 'WATCH_GATE_NOT_CONFIGURED',
+    noticeStatus: 'Open',
+    failedWatchRuleIds: [],
+    wouldNotify: false,
+    inboxRecordState: 'RECORDED_NEW',
+    inboxRecordNotRecordedReason: null,
+    snapshotRecordState: 'RECORDED',
+    snapshotNotRecordedReason: null,
+    licenseVerdict: 'UNCERTAIN',
+    licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
+    licenseRequirementSourceFields: [],
+    licenseGroupsSatisfied: [],
+    licenseGroupsMissing: [],
+    licenseMissingLicenses: [],
+    licenseMissingDetailState: 'NOT_APPLICABLE',
+    licenseUnparsableRowCount: 0,
+    licenseValidity: 'NOT_VERIFIED',
+    licensePolicySource: '합성 정책 출처',
+    licensePolicyEffectiveFrom: '2026-09-06',
+    unjudgedAxes: ['QUAL_08_REGION'],
+    baseAmountWon: 1_200_000_000,
+    baseAmountBasis: 'BASE_AMOUNT',
+    baseAmountResolution: 'DIRECT',
+    publishedFloorRateFraction: null,
+    floorRateGroundsState: 'ABSENT',
+    floorShortfallState: 'NOT_COMPUTED',
+    floorShortfallNotComputedReason: 'SHORTFALL_POLICY_NOT_PUBLISHED',
+    mlAnalysisState: 'NOT_REACHED',
+    mlUnavailableReason: null,
+    confidenceState: 'NOT_AVAILABLE',
+    confidenceNotAvailableReason: 'EVALUATION_NOT_REACHED_ML_STAGE',
+    bidPriceMenuState: 'NOT_COMPUTED',
+    bidPriceMenuNotComputedReason: 'MENU_PATH_NOT_WIRED',
+    disclosures: ['YEGA_DRAWN_PRIVATELY', 'NOT_AUTO_SUBMITTED'],
+  };
+}
+
 const HANDOFF_MARGIN = floorMargin.floorMarginOf({
   groundsState: 'USABLE',
   rateFraction: '0.87745',
   baseAmountWon: 1_200_000_000,
   baseAmountVatTreatment: 'INCLUSIVE',
+  baseAmountCurrency: 'KRW',
   bidAmountWon: 1_100_000_000,
   bidVatTreatment: 'INCLUSIVE',
 });
@@ -422,6 +521,12 @@ function renderAll() {
         <BidBoxCard bidCase={bidCaseRow()} pending={false} onSend={noop} />
       </ul>
       <ResultCardHarness />
+      {/*
+        **근거 카드**(M17/17D) — 기초금액 한 줄이 표시층 함수를 지나므로 카드 의무 등식이 이 자리를
+        요구한다. 한 모양으로 족하다: 그 줄이 그리는 세 값 가운데 「그릴 수 없다」 두 갈래는
+        `SavedBidView` 의 네 상태가 이미 그린다.
+      */}
+      <WorksheetGrounds price={priceRow()} />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **13C 가 세운 카드**(머지 차례에 들어왔다). 카드 의무 등식이 이 자리를 요구한다 — 새
@@ -445,17 +550,44 @@ function renderAll() {
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
         noticeRound="000"
-        amountWon={1_100_000_000}
+        entered={{ kind: 'entered', value: 1_100_000_000 }}
         margin={HANDOFF_MARGIN}
         marginAbsence={null}
       />
       <KonepsHandoff
         noticeNumber={TITLELESS_NUMBER}
         noticeRound="000"
-        amountWon={null}
+        entered={{ kind: 'not-a-number' }}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
       />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(1_050_000_000, 'INCLUSIVE') }}
+        record={{ kind: 'present', row: savedRecordRow(1_050_000_000) }}
+      />
+      {/* **네 상태가 모두 그려진다**(codex r2 R5·R6) — 한 상태만 그리면 나머지 문장이 미측정이다. */}
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'absent' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'reading' }}
+      />
+      <SavedBidView
+        draft={{ kind: 'present', row: savedDraftRow(980_000_000, 'EXCLUSIVE') }}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
+      {/*
+        **초안 축도 네 값이다**(cr r3 M-1). 앞 판은 네 모양 모두 초안을 `present` 로 줘서, 「값은
+        없고 말만 있는」 자리의 문면이 **미측정**이었다 — 그 자리가 바로 조기 반환이 삼킨 곳이다.
+      */}
+      <SavedBidView draft={{ kind: 'absent' }} record={{ kind: 'unreadable', retry: noopRetry }} />
+      <SavedBidView
+        draft={{ kind: 'unreadable', retry: noopRetry }}
+        record={{ kind: 'unreadable', retry: noopRetry }}
+      />
+      <SavedBidView draft={{ kind: 'reading' }} record={{ kind: 'absent' }} />
       <StrategyFieldRow field="MIN_BUDGET" strategy={strategy} disabled={false} onBegin={noop} />
       <StrategyEditPanel session={editSession(strategy)} strategy={strategy} />
       {[...screenSlots, notFoundSlot].map((slot) => (

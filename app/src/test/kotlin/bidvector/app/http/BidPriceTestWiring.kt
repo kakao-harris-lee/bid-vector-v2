@@ -36,6 +36,13 @@ open class BidPriceTestWiring {
     @Bean
     open fun notificationInbox(): InMemoryNotificationInbox = InMemoryNotificationInbox()
 
+    /**
+     * 얼린 평가 쓰기 이중체(M17/17D ①) — **멱등 키와 계정 격리를 진다**. 출하 조립은 여기서
+     * `EvaluationWiring` 의 빈을 받고, test 조립은 실 DB 없이 같은 자리를 메운다.
+     */
+    @Bean
+    open fun evaluationSnapshots(): InMemoryEvaluationSnapshotStore = InMemoryEvaluationSnapshotStore()
+
     @Bean
     open fun bidPriceRequestFactory(
         strategyRepository: TestStrategyRepository,
@@ -44,6 +51,7 @@ open class BidPriceTestWiring {
         clock: Clock,
         correlationIdFactory: CorrelationIdFactory,
         notificationInbox: InMemoryNotificationInbox,
+        evaluationSnapshots: InMemoryEvaluationSnapshotStore,
     ): BidPriceRequestFactory =
         BidPriceRequestFactory(
             notices = noticeByIdPort,
@@ -54,5 +62,6 @@ open class BidPriceTestWiring {
             correlationIds = correlationIdFactory,
             clock = clock,
             notificationInbox = notificationInbox,
+            evaluationSnapshots = evaluationSnapshots,
         )
 }

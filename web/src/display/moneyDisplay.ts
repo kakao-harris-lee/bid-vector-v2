@@ -114,6 +114,10 @@ export interface CurrencyUnit {
 
 /**
  * 통화가 없으면 계약상 유일한 통화인 원으로 본다. 표에 없는 코드는 원문을 유지한다.
+ *
+ * **그 갈음은 「단위를 붙여 읽는」 자리의 것이다**(공고 카드·결과 카드). 장부의 금액을 그리는
+ * 자리는 그 갈음을 쓰지 않는다 — [savedAmountDisplayOf] 와 [isConfirmedKrw] 가 부재를 **사유**로
+ * 낸다(codex r4 M2).
  */
 export function currencyUnitOf(token: string | null | undefined): CurrencyUnit {
   if (token === null || token === undefined) {
@@ -128,6 +132,63 @@ export function amountTextOf(won: number, token: string | null | undefined): str
   const unit = currencyUnitOf(token);
   const formatted = won.toLocaleString('ko-KR');
   return unit.known ? `${formatted}${unit.text}` : `${formatted} ${unit.text}`;
+}
+
+/**
+ * **적힌 금액을 그대로 그릴 수 있는가**(codex r2 R2 ⓐ · cr r2 L-2·L-3 · codex r3 R2).
+ *
+ * 서버의 표는 원 단위 정수를 `NUMERIC(20, 0)` 으로 들고 그 CHECK 상한은 2^63−1 이다. **계약은 그
+ * 보다 좁은 벽을 세우지 않는다**(r1 이 더한 1 천조 상한은 r3 에서 걷었다 — 벽은 적법하게 적힌
+ * 금액을 고칠 수 없게 만들면서 응답의 수를 묶지도 못했다). 그래서 이 함수가 보는 벽은 **브라우저의
+ * 안전 정수**(2^53−1) 하나이고, 그것은 계약의 것이 아니라 **이 클라이언트의 것**이다. 안전 정수
+ * 위의 수가 JSON 으로 오면 브라우저의 수는 그 값에 닿지 못하고(`…993` 이 `…992` 로 읽힌다)
+ * `toLocaleString` 은 **틀린 수를 자신 있게** 그린다. 자리 수를 잘못 읽는 것이 이 값에서 가장 비싼
+ * 실수이므로, 그 자리에 수를 그리지 않고 **그릴 수 없다는 사실**을 그린다.
+ *
+ * 같은 벽이 **수정 쪽**에도 선다(`isExactWon` — 입력을 채우지 않고 금액 전송을 막는다). 정확한
+ * 표시·수정은 문자열 금액 칸이 필요하고 그 자리는 `OPEN-17D-EXACT-AMOUNT-DISPLAY` 다.
+ *
+ * 통화도 같은 축이다 — 칸 이름이 「원」인 자리에 다른 통화의 수를 그리면 화면이 **거짓 진술**을
+ * 한다(금액의 단위를 추측하지 않는다는 도메인 규율과 같다).
+ */
+export type SavedAmountDisplay =
+  | { readonly kind: 'shown'; readonly text: string; readonly korean: string | null }
+  | { readonly kind: 'unshowable'; readonly why: string };
+
+export const SAVED_AMOUNT_UNSHOWABLE = {
+  tooLarge: '이 화면에서 정확히 표시할 수 없는 금액입니다 — 적힌 수가 이 화면의 정수 한계를 넘습니다.',
+  otherCurrency: '표시할 수 없는 금액입니다 — 통화가 원이 아닙니다',
+  currencyAbsent: '표시할 수 없는 금액입니다 — 통화가 적히지 않아 단위를 모릅니다.',
+} as const;
+
+/** 어휘가 바뀌면 이 줄이 **컴파일 오류**가 된다 — 아래 술어가 떠다니는 글자에 묶이지 않는 자리다. */
+const CONFIRMED_KRW: AmountCurrency = 'KRW';
+
+/**
+ * 통화가 **원으로 확인됐는가** — 부재는 확인이 아니다(codex r4 M2). 계약은 이 칸을 `null` 로 올 수
+ * 있게 선언했고, 그 `null` 을 원으로 갈음하면 화면이 **재지 않은 단위를 단정**한다. 금액의 단위를
+ * 추측하지 않는 도메인 규율이 표시층에도 같이 선다.
+ *
+ * 묻는 것은 **원인가**이지 「표에 있는가」가 아니다(cr r5 L-1). 표 멤버십으로 물으면 계약에 통화가
+ * 하나 느는 순간 그 통화가 조용히 `true` 가 되고, 이 술어가 막고 있던 **단위가 다른 두 수의 비교**가
+ * 열린다 — 넓어지는 쪽이 조용하므로 기본을 닫힌 쪽에 둔다.
+ */
+export function isConfirmedKrw(token: string | null | undefined): boolean {
+  return token === CONFIRMED_KRW;
+}
+
+export function savedAmountDisplayOf(won: number, currency: string | null | undefined): SavedAmountDisplay {
+  if (currency === null || currency === undefined) {
+    return { kind: 'unshowable', why: SAVED_AMOUNT_UNSHOWABLE.currencyAbsent };
+  }
+  const unit = currencyUnitOf(currency);
+  if (!unit.known) {
+    return { kind: 'unshowable', why: `${SAVED_AMOUNT_UNSHOWABLE.otherCurrency}(${unit.text}).` };
+  }
+  if (!Number.isSafeInteger(won) || won < 0) {
+    return { kind: 'unshowable', why: SAVED_AMOUNT_UNSHOWABLE.tooLarge };
+  }
+  return { kind: 'shown', text: won.toLocaleString('ko-KR'), korean: koreanAmountTextOf(won) };
 }
 
 /**

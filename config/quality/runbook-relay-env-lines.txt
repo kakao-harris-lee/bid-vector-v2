@@ -21,3 +21,4 @@
 | sudo chmod 600 /etc/bidvector-v2/relay.env
 | sudo chown "$USER:$USER" /etc/bidvector-v2/relay.env
 | sudo test -e /etc/bidvector-v2/relay.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/relay.env
+| ./tools/prod-run-watch.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --backup-dir /var/lib/bidvector-v2/backups --relay-env-file /etc/bidvector-v2/relay.env --dry-run
