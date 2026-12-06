@@ -41,16 +41,14 @@ _say() { echo "pulse-check: [$1] $2"; }
 _die() { echo "pulse-check: [$1] $2" >&2; exit "${3:-1}"; }
 
 readonly PATH_SUFFIX="/api/public/data-freshness"
-# 등재본 자리 — **자기 위치 기준이 먼저**다(호출자의 작업 디렉터리에 기대지 않는다). 작업
-# 디렉터리 기준은 **사본으로 돌 때만** 쓰이는 되돌아보기다: 가드의 변이 음성 대조는 이 스크립트를
-# 임시 디렉터리로 복사해 돌리므로 자기 위치 옆에 저장소가 없다. 순서가 이렇게 된 이유가 그것이고,
-# 실제 배치(워크플로의 `./tools/pulse-check.sh`)에서는 **첫 자리가 늘 있다** — 되돌아보기는 그
-# 경로에서 닿지 않는다. 둘 다 없으면 **실패다**(exit 3): 등재본 없이 도는 판정은 갈래 집합 축이
-# 빠진 판정이다.
+# 등재본 자리 — **자기 위치 기준 한 자리**다(호출자의 작업 디렉터리에 기대지 않는다). 앞 판은
+# 작업 디렉터리 기준 되돌아보기를 하나 더 뒀는데, 그 분기가 필요했던 유일한 이유는 가드가 변이
+# 사본을 임시 디렉터리에 두었기 때문이다 — 가드가 사본을 `tools/` 아래에 두고 `config/` 를 그 옆에
+# 복사하도록 바꾸면서 지웠다(code review r2 LOW-7: 허용 목록 성격의 파일을 cwd 에서 찾는 분기를
+# production 스크립트에 두지 않는다). 없으면 **실패다**(exit 3): 등재본 없이 도는 판정은 갈래 집합
+# 축이 빠진 판정이다.
 readonly BRANCH_REGISTRY_RELATIVE="config/quality/public-freshness-branches.txt"
-BRANCH_REGISTRY="$(cd "$(dirname "$0")/.." && pwd)/$BRANCH_REGISTRY_RELATIVE"
-[ -f "$BRANCH_REGISTRY" ] || BRANCH_REGISTRY="$PWD/$BRANCH_REGISTRY_RELATIVE"
-readonly BRANCH_REGISTRY
+readonly BRANCH_REGISTRY="$(cd "$(dirname "$0")/.." && pwd)/$BRANCH_REGISTRY_RELATIVE"
 readonly FETCH_TIMEOUT_S=15
 readonly DEFAULT_RETRY_DELAY_S=20
 # 판정 어휘 — **닫혀 있다.** 여기 없는 값은 계약 어긋남이다(판과 감시자가 어긋난 상태이고,
@@ -84,7 +82,11 @@ command -v jq >/dev/null 2>&1 || _die NEED_JQ "jq 가 필요하다" 3
 [ -f "$BRANCH_REGISTRY" ] \
   || _die REGISTRY_MISSING "필수 갈래 등재본이 없다: ${BRANCH_REGISTRY_RELATIVE}" 3
 # 주석·빈 줄을 뺀 이름들. **비어 있으면 실패다** — 빈 등재본은 아래 집합 등식을 공허하게 만든다.
-REQUIRED_BRANCHES="$(command grep -vE '^[[:space:]]*(#|$)' "$BRANCH_REGISTRY" | tr -d ' \t')"
+# `|| true` 가 **필요하다**: `grep -v` 는 남는 줄이 없으면 종료 1 이고 `pipefail` 아래에서 이
+# 대입이 스크립트를 **문면 없이** 죽인다 — 그러면 바로 아래 `REGISTRY_EMPTY` 는 닿을 수 없는 분기가
+# 된다(실측: 빈 등재본에서 rc=1 · 출력 0 줄. 가드에 그 경우가 없어 보이지 않았다). 삼키는 것이
+# 아니다: 비어 있음은 **다음 줄이 명시적으로** 거절한다.
+REQUIRED_BRANCHES="$(command grep -vE '^[[:space:]]*(#|$)' "$BRANCH_REGISTRY" | tr -d ' \t' || true)"
 readonly REQUIRED_BRANCHES
 [ -n "$REQUIRED_BRANCHES" ] \
   || _die REGISTRY_EMPTY "필수 갈래 등재본이 비었다 — 빈 목록은 집합 등식을 공허하게 만든다" 3
@@ -188,13 +190,16 @@ unknown_n="$(jq -r --arg vocab "${QUIET_VERDICTS} ${ALARM_VERDICTS}" \
 #
 # **등식인 사유**: 부분집합(「필요한 것이 있다」)으로 두면 계약 밖 갈래가 조용히 늘고, 그것은
 # 동의 밖의 공개다. 반대로 상위집합만 보면 뺌이 조용하다 — 그 뺌이 이 finding 의 사고다.
-registry_sorted="$(printf '%s\n' "$REQUIRED_BRANCHES" | sort)"
-seen_sorted="$(jq -r '[.branches[].branch] | sort | .[]' <<<"$BODY")"
-if [ "$seen_sorted" != "$registry_sorted" ]; then
-  missing_n="$(comm -23 <(printf '%s\n' "$registry_sorted") <(printf '%s\n' "$seen_sorted") | command grep -c . || true)"
-  extra_n="$(comm -13 <(printf '%s\n' "$registry_sorted") <(printf '%s\n' "$seen_sorted") | command grep -c . || true)"
-  dup_n="$(printf '%s\n' "$seen_sorted" | uniq -d | command grep -c . || true)"
-  _die BRANCH_SET "계약 어긋남 — 갈래 집합이 등재본과 다르다(빠짐 ${missing_n} · 계약 밖 ${extra_n} · 중복 ${dup_n}). 운영에 올라간 판이 저장소보다 오래됐는가를 먼저 본다" 5
+# **줄이 아니라 값으로 비교한다**(verifier r2 L1). 줄 단위 비교는 이름에 **개행이 든 한 줄**을
+# 등재본 둘과 같게 만든다 — 갈래 하나가 사라진 응답이 그 꼴로 조용히 통과했다(실측). 양쪽을 jq 의
+# 배열 값으로 만들면 원소 경계가 데이터 안의 문자와 무관해지고, **정렬도 한 쪽 규칙**(jq 의
+# 코드포인트)으로 모인다(셸 `sort` 의 로케일과 섞이지 않는다).
+registry_json="$(printf '%s\n' "$REQUIRED_BRANCHES" | jq -Rsc 'split("\n") | map(select(length > 0)) | sort')"
+seen_json="$(jq -c '[.branches[].branch] | sort' <<<"$BODY")"
+if [ "$seen_json" != "$registry_json" ]; then
+  counts="$(jq -nr --argjson reg "$registry_json" --argjson seen "$seen_json" \
+    '"\(($reg - $seen) | length) \(($seen - $reg) | length) \((($seen | length) - ($seen | unique | length)))"')"
+  _die BRANCH_SET "계약 어긋남 — 갈래 집합이 등재본과 다르다(빠짐·계약 밖·중복 = ${counts}). 운영에 올라간 판이 저장소보다 오래됐는가를 먼저 본다" 5
 fi
 
 # 이 보고는 이름과 판정을 **싣는다** — ⑥ 의 예외다. 이 자리에 오면 갈래 이름은 **등재본과

@@ -16,7 +16,8 @@
 # 재는 것: 정상 · NOT_JUDGED 섞임 · STALE · NEVER_COLLECTED · 칸 추가 · 어휘 밖 · **필수 갈래
 # 빠짐·중복·계약 밖 갈래**(Codex r1 ②) · **계약 밖 값의 로그 비노출**(⑥) · 빈 배열 ·
 # JSON 아님 · 최상위 칸 교체 · 429 한 번(뒤가 정상이면 조용) · 429 이어짐 · 5xx · 연결 실패 ·
-# 평문 origin · 변수 부재.
+# 평문 origin · 변수 부재 · **등재본 부재·빈 등재본** · **한 걸음(`tools/pulse-run.sh`)이 두 축을
+# 다 재고 코드를 합치는가**.
 #
 # **경우마다 (종료 코드, 사유 표지) 쌍을 단언한다**(verifier r1 H1). 코드만 보면 안 되는 사유:
 # 계약 위반 사유가 **전부 코드 5** 라서 등식이 「맞는 코드, **틀린 사유**」를 통과시킨다. 실제로
@@ -83,7 +84,7 @@ FAILS=0
 # **돈 경우를 센다.** 종료 코드 0 은 「전부 통과」와 「아무것도 돌지 않았다」를 가르지 못한다 —
 # 끝에서 이 수를 기대값과 등식으로 맞대야 조용히 빠진 경우가 붉어진다.
 RAN=0
-EXPECT_CASES=33
+EXPECT_CASES=44
 _fail() { echo "  FAIL: $1" >&2; FAILS=$((FAILS + 1)); }
 
 # 한 경우를 잰다: fixture(JSON 배열) → 임시 https 서버 → 스크립트 → **종료 코드 등식**.
@@ -177,6 +178,11 @@ _case "필수 갈래 하나 빠짐(남은 갈래는 조용)" 5 BRANCH_SET \
   "$(_one 200 "$(_body '[{"branch":"OPENING_RESULT_LIST","verdict":"FRESH"}]')")"
 _case "같은 갈래 두 번" 5 BRANCH_SET \
   "$(_one 200 "$(_body '[{"branch":"NOTICE_LIST","verdict":"FRESH"},{"branch":"NOTICE_LIST","verdict":"FRESH"},{"branch":"OPENING_RESULT_LIST","verdict":"FRESH"}]')")"
+# **개행이 든 이름**(verifier r2 L1). 줄 단위로 비교하던 앞 판에서는 이 한 줄이 등재본 **둘**과
+# 같아져 `rc=0 [OK] 갈래 1` 이었다 — 갈래 하나가 사라진 응답이 조용히 통과했다. 집합 등식을 JSON
+# 값 비교로 올렸으므로 이제 이름 **하나**로 센다.
+_case "갈래 이름에 개행이 들었다" 5 BRANCH_SET \
+  "$(_one 200 "$(_body '[{"branch":"NOTICE_LIST\nOPENING_RESULT_LIST","verdict":"FRESH"}]')")"
 _case "계약 밖 갈래가 늘었다" 5 BRANCH_SET \
   "$(printf '[{"code":200,"body":%s}]' "$(jq -Rs . <<<"$(_body '[{"branch":"NOTICE_LIST","verdict":"FRESH"},{"branch":"OPENING_RESULT_LIST","verdict":"FRESH"},{"branch":"SOMETHING_NEW","verdict":"FRESH"}]')")")"
 
@@ -219,10 +225,18 @@ echo "== 설정 축 — 연결 실패 · 평문 · 변수 부재"
 # 두면 인자 검사와 변수 부재가 같은 값이 되고, 그 둘은 처방이 다르다(운영자가 고치는 자리가 다르다).
 dead_port="$(python3 -c 'import socket;s=socket.socket();s.bind(("127.0.0.1",0));print(s.getsockname()[1]);s.close()')"
 _config_case() {
-  local name="$1" expect="$2" expect_tag="$3" rc
+  local name="$1" expect="$2" expect_tag="$3" script="$SCRIPT" rc
   shift 3
+  # `--script <경로>` 는 **이 가드의 인자**이고 술어에 넘기지 않는다(스크립트에 우회 표면을
+  # 더하지 않는다 — 그 인자가 곧 가짜 응답을 먹이는 길이 된다).
+  if [ "${1:-}" = "--script" ] || [ "${3:-}" = "--script" ]; then
+    local args=() ; while [ "$#" -gt 0 ]; do
+      if [ "$1" = "--script" ]; then script="$2"; shift 2; else args+=("$1"); shift; fi
+    done
+    set -- "${args[@]}"
+  fi
   set +e
-  "$SCRIPT" "$@" >"$WORK/out" 2>&1
+  "$script" "$@" >"$WORK/out" 2>&1
   rc=$?
   set -e
   _verdict "$name" "$expect" "$expect_tag" "$rc"
@@ -234,11 +248,90 @@ _config_case "정수 아닌 지연" 3 RETRY_DELAY_NOT_INT --origin "https://loca
 _config_case "알 수 없는 인자" 3 ARG_UNKNOWN --origin "https://localhost:1" --nope
 _config_case "인자 값 누락" 3 ARG_MISSING_VALUE --origin
 
+echo "== 등재본 축 — 없는 자리 · 빈 등재본"
+# Codex r1 ② 가 세운 축의 **실패 처방**이 측정 밖이었다(code review r2 LOW-6). 사본을 `tools/`
+# 아래에 두고 `config/` 를 그 옆에 둔다 — 스크립트는 자기 위치 기준으로 등재본을 찾으므로 그 자리를
+# 비우거나 비워 두면 각각의 표지가 선다.
+REG_REL="config/quality/public-freshness-branches.txt"
+mkdir -p "$WORK/noreg/tools"
+cp "$SCRIPT" "$WORK/noreg/tools/pulse-check.sh"
+chmod +x "$WORK/noreg/tools/pulse-check.sh"
+mkdir -p "$WORK/emptyreg/tools" "$WORK/emptyreg/$(dirname "$REG_REL")"
+cp "$SCRIPT" "$WORK/emptyreg/tools/pulse-check.sh"
+chmod +x "$WORK/emptyreg/tools/pulse-check.sh"
+: > "$WORK/emptyreg/$REG_REL"
+_config_case "등재본이 없다" 3 REGISTRY_MISSING --origin "https://localhost:1" \
+  --script "$WORK/noreg/tools/pulse-check.sh"
+_config_case "등재본이 비었다" 3 REGISTRY_EMPTY --origin "https://localhost:1" \
+  --script "$WORK/emptyreg/tools/pulse-check.sh"
+
+echo "== 한 걸음(pulse-run.sh) — 두 축을 다 재고 코드를 합친다"
+# **왜 여기서 재는가**(verifier r2 H2r2): 이 논리는 워크플로의 `run:` 본문에 있었고, YAML 파서에게
+# 그 안은 그냥 문자열이라 구조 판정이 정규식으로 읽을 수밖에 없었다 — 그 층에서 감시를 조용히 끄는
+# 편집 다섯이 초록이었다. 논리를 저장소 스크립트로 옮겼으니 **여기서 fixture 로 잰다**.
+#
+# 술어 둘을 **가짜 형제**로 둔다(`$0` 옆에서 찾는다). 진짜 `prod-cert-check.sh` 는 밖으로 TLS 를
+# 열므로 이 자리에서 부르지 않는다 — 재는 것은 **합치는 규칙**이지 인증서 판정이 아니다.
+STEP="$WORK/step"
+mkdir -p "$STEP"
+cp tools/pulse-run.sh "$STEP/pulse-run.sh"
+chmod +x "$STEP/pulse-run.sh"
+cat > "$STEP/pulse-check.sh" <<'FAKE'
+#!/usr/bin/env bash
+echo "fake-pulse-check $*" >> "$STEP_LOG"
+exit "${FAKE_RC_FRESHNESS:-0}"
+FAKE
+cat > "$STEP/prod-cert-check.sh" <<'FAKE'
+#!/usr/bin/env bash
+echo "fake-cert $*" >> "$STEP_LOG"
+exit "${FAKE_RC_CERT:-0}"
+FAKE
+chmod +x "$STEP/pulse-check.sh" "$STEP/prod-cert-check.sh"
+
+# (이름, 기대 코드, 신선도 코드, 인증서 코드, origin, 기대 인증서 호출 수)
+_step_case() {
+  local name="$1" expect="$2" fresh="$3" cert="$4" origin="$5" want_cert="$6" rc calls
+  : > "$WORK/step.log"
+  set +e
+  STEP_LOG="$WORK/step.log" FAKE_RC_FRESHNESS="$fresh" FAKE_RC_CERT="$cert" \
+    BIDVECTOR_PUBLIC_ORIGIN="$origin" "$STEP/pulse-run.sh" >"$WORK/out" 2>&1
+  rc=$?
+  set -e
+  calls="$(command grep -c '^fake-cert ' "$WORK/step.log" || true)"
+  RAN=$((RAN + 1))
+  if [ "$rc" = "$expect" ] && [ "$calls" = "$want_cert" ]; then
+    echo "  ok  ${name} → ${rc} · 인증서 호출 ${calls}"
+  else
+    _fail "${name} — 기대 ${expect}/인증서 ${want_cert} · 실제 ${rc}/인증서 ${calls}: $(tail -1 "$WORK/out")"
+  fi
+}
+ORIGIN_OK="https://pulse.example.test"
+_step_case "둘 다 성하다" 0 0 0 "$ORIGIN_OK" 1
+# **이 한 줄이 Codex ④ 의 요점이다**: 신선도가 붉어도 인증서를 **잰다**. 앞 판에서 step 둘을 두면
+# Actions 가 뒤를 건너뛰어, 수집이 오래 멈춘 동안 만료가 한 번도 측정되지 않았다.
+_step_case "신선도가 붉어도 인증서를 잰다" 6 6 0 "$ORIGIN_OK" 1
+_step_case "인증서만 붉다" 1 0 1 "$ORIGIN_OK" 1
+# 둘 다 붉으면 **신선도 코드**가 선다(runbook §9.7 의 표가 그 코드로 처방을 가른다).
+_step_case "둘 다 붉으면 신선도가 먼저다" 6 6 1 "$ORIGIN_OK" 1
+_step_case "도달 불가 + 인증서 판정 불가" 4 4 2 "$ORIGIN_OK" 1
+# 꼴이 깨진 주소는 **인증서를 재기 전에** 끊는다(포트가 붙으면 `--connect host:port:443` 이 된다).
+_step_case "origin 에 포트가 붙었다" 3 0 0 "https://pulse.example.test:8443" 0
+_step_case "origin 이 비었다" 3 3 0 "" 0
+# **재지 못하면 초록이 아니다**: 술어가 자리에 없으면 그 코드가 그대로 나간다(127).
+rm -f "$STEP/pulse-check.sh"
+_step_case "술어가 자리에 없다" 127 0 0 "$ORIGIN_OK" 1
+cp "$SCRIPT" "$STEP/pulse-check.sh" 2>/dev/null || true
+
 echo "== 변이 음성 대조 — 어휘를 넓힌 판본은 「어휘 밖」에서 조용해진다"
 # **바꿔치운다**(더하지 않는다): 닫힌 어휘 줄에 어휘 밖 값을 보태면 그 경우가 통과해야 한다.
 # 통과하지 않으면 위의 「어휘 밖 → 5」가 그 줄 때문에 붉은 것이 아니라는 뜻이고, 이 게이트는
 # 무엇이든 통과시키는 상태와 구별되지 않는다.
-MUTANT="$WORK/mutant.sh"
+# **변이 사본도 `tools/` 아래에 둔다**: 술어가 등재본을 자기 위치 기준 한 자리에서만 찾으므로
+# (code review r2 LOW-7 로 되돌아보기 분기를 지웠다) 사본 옆에 저장소와 같은 꼴을 세운다.
+MUT_ROOT="$WORK/mut"
+mkdir -p "$MUT_ROOT/tools" "$MUT_ROOT/$(dirname "$REG_REL")"
+cp "$REG_REL" "$MUT_ROOT/$REG_REL"
+MUTANT="$MUT_ROOT/tools/mutant.sh"
 sed 's/^readonly QUIET_VERDICTS="FRESH NOT_JUDGED"$/readonly QUIET_VERDICTS="FRESH NOT_JUDGED PROBABLY_OK"/' \
   "$SCRIPT" > "$MUTANT"
 chmod +x "$MUTANT"
@@ -249,8 +342,8 @@ _case "변이 판본 · 어휘 밖" 0 OK "$(_one 200 "$UNKNOWN_VERDICT_BODY")" "
 
 # **둘째 변이**(Codex r1 ②의 통제군) — 집합 등식 판정을 끄면 「필수 갈래 빠짐」이 조용해져야 한다.
 # 조용해지지 않으면 위의 그 경우는 다른 줄 때문에 붉은 것이고, 집합 등식은 아무것도 지지 않는다.
-MUTANT_SET="$WORK/mutant-set.sh"
-sed 's/^if \[ "$seen_sorted" != "$registry_sorted" \]; then$/if false; then/' "$SCRIPT" > "$MUTANT_SET"
+MUTANT_SET="$MUT_ROOT/tools/mutant-set.sh"
+sed 's/^if \[ "$seen_json" != "$registry_json" \]; then$/if false; then/' "$SCRIPT" > "$MUTANT_SET"
 chmod +x "$MUTANT_SET"
 cmp -s "$SCRIPT" "$MUTANT_SET" && _fail "집합 등식 변이가 아무것도 바꾸지 않았다 — 앵커가 어긋났다"
 _case "변이 판본 · 필수 갈래 빠짐" 0 OK \
