@@ -39,7 +39,10 @@ class OpenApiSecurityContractTest : HttpIntegrationTestBase() {
     fun `문서가 무인증으로 여는 operation 집합은 기본 거부 필터의 허용 목록과 같다 — 메서드 무관 전수`() {
         val openInDocument = operationSecurity().filterValues { it?.isEmpty() == true }.keys
 
-        openInDocument shouldBe RequestAuthenticationFilter.OPEN_ROUTES
+        // **문서는 켜진 표면의 계약이다**(Codex r1 ①). 공개 operation 의 `security: []` 는 조건부가
+        // 아니므로 비교 대상도 **켜짐** 집합이다 — 속성이 꺼져 있을 때 그 경로가 401 이라는 사실은
+        // 전수 probe 가 들고, 문서가 그 상태를 따로 말하지 않는다는 것이 이 등식의 뜻이다.
+        openInDocument shouldBe RequestAuthenticationFilter.openRoutes(publicFreshnessEnabled = true)
     }
 
     /**
@@ -142,7 +145,9 @@ class OpenApiSecurityContractTest : HttpIntegrationTestBase() {
 
     /** 무인증으로 연 자리를 뺀 나머지 — 「인증을 요구한다」고 문서가 말하는 operation 전부. */
     private fun authenticatedOperations(): Map<String, List<Map<String, Any?>>?> =
-        operationSecurity().filterKeys { it !in RequestAuthenticationFilter.OPEN_ROUTES }
+        operationSecurity().filterKeys {
+            it !in RequestAuthenticationFilter.openRoutes(publicFreshnessEnabled = true)
+        }
 
     private fun stateChanging(route: String): Boolean =
         route.substringBefore(' ') !in BrowserSessionAuthenticator.CSRF_EXEMPT_METHODS
