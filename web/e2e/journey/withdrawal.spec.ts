@@ -43,7 +43,7 @@ test('탈퇴하면 그 세션도 그 자격도 더 이상 서지 않는다', asy
   //    사라지고 `GET /api/session` 이 그것을 다시 준다 — 그 응답을 **붙잡아 두면** 경합이 매번
   //    선다. 고치기 전 제품에서는 이 사이에 탈퇴를 누를 수 있었고 그 POST 가 헤더 없이 나가
   //    401 이었다(PR #244 의 `web` job 실측). 타이머·고정 지연 없이 **붙잡고 놓는 순서**로만 잰다.
-  let release = (): void => {};
+  let release!: () => void;
   const held = new Promise<void>((resolve) => {
     release = resolve;
   });

@@ -738,8 +738,14 @@ describe('설정 — 계정 보안 절은 값을 쥔 뒤에만 열린다', () =>
     rememberCsrf(null);
   });
 
+  /**
+   * 조작 전수 — `<a>` 는 일부러 뺀다(실패 얼굴의 로그인 길은 잠긴 동안에도 열려 있어야 하는
+   * 탈출구다). 사유 전문은 `AccountSecuritySection.test.tsx` 의 같은 선택자 옆에 있다.
+   */
+  const CONTROL_SELECTOR = 'button, input, select, textarea, [role="button"]';
+
   const unlocked = (): string[] =>
-    [...screen.getByTestId('settings-account-security').querySelectorAll('button, input')]
+    [...screen.getByTestId('settings-account-security').querySelectorAll(CONTROL_SELECTOR)]
       .filter((one) => !one.matches(':disabled'))
       .map((one) => one.getAttribute('data-testid') ?? one.outerHTML);
 
@@ -753,14 +759,16 @@ describe('설정 — 계정 보안 절은 값을 쥔 뒤에만 열린다', () =>
     renderScreen();
 
     const section = await screen.findByTestId('settings-account-security');
-    expect(section.querySelectorAll('button, input').length).toBeGreaterThan(0);
+    expect(section.querySelectorAll(CONTROL_SELECTOR).length).toBeGreaterThan(0);
     expect(unlocked()).toStrictEqual([]);
     expect(hasCsrf()).toBe(false);
 
     release({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
 
     await waitFor(() => expect(screen.getByTestId('withdrawal-start').matches(':disabled')).toBe(false));
-    // **그 렌더의 순간**이다 — 이 등식이 깨지는 틈에 눌린 쓰기가 헤더 없이 나간다.
+    // 이 자리가 재는 것은 **배선**이다 — 절이 열린 뒤에 값이 있다. 「열린 그 렌더의 순간」이라는
+    // 더 센 등식은 `waitFor` 뒤라 여기서 서지 않고(그 사이의 렌더를 보지 못한다), 그것을 잠그는
+    // 자리는 훅 test 의 렌더 전수 단언이다.
     expect(hasCsrf()).toBe(true);
   });
 

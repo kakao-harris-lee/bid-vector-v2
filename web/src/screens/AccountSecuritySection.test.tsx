@@ -409,8 +409,17 @@ describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 
  * 묻는 것이 HTML 의 뜻이고, 실제 브라우저가 클릭을 막는 축도 그것이다. jsdom 에서 조작을 눌러
  * 재지 않는 이유는 그 축이 **거기서는 측정되지 않기** 때문이다(실측: 꺼진 `fieldset` 안의 버튼에
  * `fireEvent.click` 을 하면 React 핸들러가 그대로 돈다 — 실제 브라우저에서는 돌지 않는다).
- * 그 거동을 재는 자리는 여정이다(`e2e/journey/withdrawal.spec.ts`).
+ * 여정은 **실제 브라우저에서 그 꺼짐 상태**를 잰다(`toBeDisabled`/`toBeEnabled` 와 Playwright 의
+ * 조작 가능성 대기) — 「눌러도 핸들러가 돌지 않는다」를 직접 재는 자리는 어느 레인에도 없고,
+ * 그 축은 HTML 규정이 받친다.
+ *
+ * **모집단에서 `<a>` 는 일부러 뺀다**(cr r1 LOW). `fieldset` 은 네이티브 폼 컨트롤만 덮으므로
+ * 링크는 잠기지 않는데, 이 절에서 링크가 설 자리는 실패 얼굴의 로그인 길 하나이고 그것은 **잠긴
+ * 동안에도 열려 있어야 하는 탈출구**다(쓰기가 아니라 이동이다). `[role="button"]` 은 반대로
+ * **든다** — 그 꼴이 들어오는 날 잠기지도 않고 단언에도 안 걸리는 사각이 남지 않게.
  */
+const CONTROL_SELECTOR = 'button, input, select, textarea, [role="button"]';
+
 describe('계정 보안 절 — 값을 쥐기 전에는 잠겨 있다 (M17/17e-csrf-ready)', () => {
   beforeEach(() => {
     vi.mocked(queries.revokeAllSessions).mockResolvedValue(undefined);
@@ -424,9 +433,8 @@ describe('계정 보안 절 — 값을 쥐기 전에는 잠겨 있다 (M17/17e-c
     queryClient.clear();
   });
 
-  /** 이 절 안의 **조작 전수** — 버튼과 입력칸 둘 다다(비밀번호 칸은 `textbox` 역할이 아니다). */
   function controls(): Element[] {
-    return [...screen.getByTestId('settings-account-security').querySelectorAll('button, input')];
+    return [...screen.getByTestId('settings-account-security').querySelectorAll(CONTROL_SELECTOR)];
   }
 
   const unlocked = (): string[] =>

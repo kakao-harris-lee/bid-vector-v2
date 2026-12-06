@@ -145,10 +145,12 @@ function SecretField({
   return (
     <label className="mt-2 flex flex-col gap-1 text-xs">
       {label}
+      {/* `disabled:` 변형은 `:disabled` 가상 클래스라 **조상 `fieldset` 의 잠금에도 걸린다** —
+          공유 `Button` 과 같은 쌍을 둬, 잠긴 동안 한 상자 안에서 얼굴이 갈리지 않게 한다. */}
       <input
         type="password"
         autoComplete={autoComplete}
-        className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
+        className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         data-testid={testId}

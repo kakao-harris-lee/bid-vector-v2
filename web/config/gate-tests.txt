@@ -283,3 +283,8 @@ scripts/e2e-typecheck-coverage.test.mjs
 # 이 test 가 있었으면 자동으로 RED 였다. 거동이 아니라 **유효 설정 등식**으로 재고(거동만 보면 옵션이
 # 느슨해지는 축을 못 본다), 비공허 한 칸과 음성 대조가 같은 파일에 있다.
 scripts/ban-ts-comment-reach.test.mjs
+# M17/17e-csrf-ready (vr r1 L-3) — D-2 의 등식(「쓸 수 있다」가 참인 렌더에서 CSRF 값을 쥐고 있다)을
+# **혼자** 잠그는 자리다. 기억을 조회 함수에서 effect 로 되돌리는 변이를 붉히는 test 가 이 파일
+# 하나뿐이고(화면 쪽 단언은 `waitFor` 뒤라 그 변이에 초록이다), 수집에서 조용히 빠지면 등식이
+# 함께 사라진다. 늦게 닿은 응답을 기억하지 않는다는 D-7 의 술어도 같은 파일에 있다.
+src/session/useSessionCsrf.test.tsx

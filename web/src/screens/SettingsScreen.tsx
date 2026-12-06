@@ -47,7 +47,6 @@ export function SettingsScreen() {
 
       <ProfileSection />
 
-      {/* 그 절의 조작은 **CSRF 값을 쥔 뒤에만** 열린다 — 신호를 건네는 자리가 여기다. */}
       <AccountSecuritySection csrf={csrf} />
 
       <section data-testid="settings-not-ready" className="flex flex-col gap-2">
