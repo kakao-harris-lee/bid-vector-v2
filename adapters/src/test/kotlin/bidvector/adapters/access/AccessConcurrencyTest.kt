@@ -2,15 +2,19 @@ package bidvector.adapters.access
 
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.TransactionBoundary
+import bidvector.sharedkernel.AccountId
+import bidvector.workflow.access.AccessVerdict
 import bidvector.workflow.access.BrowserAccessPolicyData
 import bidvector.workflow.access.BrowserSessionKey
 import bidvector.workflow.access.BrowserSessionKeySource
 import bidvector.workflow.access.ClearPassphrase
+import bidvector.workflow.access.CsrfDemand
 import bidvector.workflow.access.LoginName
 import bidvector.workflow.access.PassphraseHash
 import bidvector.workflow.access.PassphraseHasher
 import bidvector.workflow.access.ProvisionOutcome
 import bidvector.workflow.access.SignInOutcome
+import bidvector.workflow.access.WithdrawalOutcome
 import bidvector.workflow.strategy.Clock
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
@@ -227,6 +231,54 @@ class AccessConcurrencyTest : PersistenceTestSupport() {
             late.join(JOIN_TIMEOUT_SECONDS * MILLIS_PER_SECOND)
             slot.value.shouldBeInstanceOf<SignInOutcome.Granted>()
         }
+    }
+
+    /**
+     * **탈퇴가 검증 한가운데서 커밋되면 그 로그인은 세션을 받지 못한다**(M17/17E r1 — 판정 셋이
+     * 독립으로 같은 자리를 집었다).
+     *
+     * 로그인은 세 걸음이고(계정 조회 → KDF → 확정) 앞 판은 **첫 걸음에만** 닫힘 술어를 두었다.
+     * 그래서 느린 검증이 도는 사이에 탈퇴가 커밋되면 확정의 조건이 전부 그대로 성립한다 — 해시가
+     * 바뀌지 않았고 잠기지도 않았다. 그 결과 **닫힌 계정에 새 세션이 선다**. 바로 아래 test 와
+     * 같은 모양·같은 기제이고 축만 다르다(계정 닫힘 ↔ 자격 이동).
+     */
+    @Test
+    fun `탈퇴가 검증 중에 커밋되면 그 로그인은 세션을 받지 못한다`() {
+        createAccount()
+        val gated = GatedPassphraseHasher(hasher)
+        val outcome = SignInSlot()
+        val late = startSignIn(gated, RIGHT, outcome)
+        gated.awaitEntry()
+
+        withdraw() shouldBe WithdrawalOutcome.Closed
+        gated.release()
+        late.join(JOIN_TIMEOUT_SECONDS * MILLIS_PER_SECOND)
+
+        outcome.value shouldBe SignInOutcome.Refused
+        liveSessionCount() shouldBe 0
+    }
+
+    /**
+     * **둘째 겹** — 닫힌 계정의 세션 행이 살아 있어도 그 세션으로는 인증되지 않는다(같은 라운드).
+     *
+     * 계약(설계 §2.11 ④ · scope R-2)은 「닫힘을 두 겹으로 본다」고 적는데 앞 판의 겹은 하나였다:
+     * 세션 조회가 `browser_session` 만 읽고 계정을 보지 않았다. 그래서 어떤 경로로든 세션 행이
+     * 닫힘보다 뒤에 남으면 계정 범위 API 전부가 그 행으로 선다.
+     *
+     * 세션 행을 **일부러 폐기하지 않는다** — 살아 있는 행 하나를 남긴 채 거부되는 것이 이 겹의
+     * 정의다([liveSessionCount] 가 그 전제를 같은 자리에서 잰다. 폐기로 접히면 이 단언은
+     * 공허해진다).
+     */
+    @Test
+    fun `닫힌 계정의 살아 있는 세션으로는 인증되지 않는다`() {
+        createAccount()
+        val granted = signIn(hasher, RIGHT).shouldBeInstanceOf<SignInOutcome.Granted>()
+        closeAccountRowOnly()
+
+        val verdict = access(hasher).inTransaction { it.authenticate(granted.session.key, CsrfDemand.Exempt) }
+
+        verdict shouldBe AccessVerdict.Denied
+        liveSessionCount() shouldBe 1
     }
 
     @Test
@@ -446,6 +498,22 @@ class AccessConcurrencyTest : PersistenceTestSupport() {
 
     private fun rotateTo(value: String): ProvisionOutcome =
         provisioning().inTransaction { it.rotate(ACCOUNT, ClearPassphrase.wrap(value)) }
+
+    /** 요청 경로의 탈퇴 — production 조립 그대로다(닫기와 세션 폐기가 한 포트 호출 안에 있다). */
+    private fun withdraw(): WithdrawalOutcome =
+        access(hasher).inSelfServiceScope { it.requestWithdrawal(onlyAccount(), ClearPassphrase.wrap(RIGHT)) }
+
+    /**
+     * **닫기만** 한다 — 세션은 건드리지 않는다. 요청 경로는 둘을 함께 하지만, 경합이 남길 수
+     * 있는 상태(닫힌 계정 + 살아 있는 세션)를 재려면 그 둘을 갈라야 한다. 소유자 연결이라
+     * V33 의 트리거가 시각을 덮지 않는다.
+     */
+    private fun closeAccountRowOnly() =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { it.executeUpdate("UPDATE account SET closed_at = now()") }
+        }
+
+    private fun onlyAccount(): AccountId = AccountId(queryStrings("SELECT id FROM account").single().toLong())
 
     private fun liveSessionCount(): Int =
         queryStrings("SELECT COUNT(*) FROM browser_session WHERE revoked_at IS NULL").single().toInt()

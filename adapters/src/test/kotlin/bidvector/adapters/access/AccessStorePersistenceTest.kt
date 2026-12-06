@@ -249,6 +249,31 @@ class AccessStorePersistenceTest : PersistenceTestSupport() {
     }
 
     /**
+     * **닫힌 계정은 없는 이름과 같은 답이고 같은 흔적이다**(M17/17E, R-2 · r1 vr F-4).
+     *
+     * 결과만 보면 이 축은 **미측정으로 남는다** — 로그인 확정에도 닫힘 조건이 있어서(수정 라운드
+     * 1), 첫 걸음의 술어를 지워도 답은 여전히 거부다. 두 방어가 겹친 자리에서 앞의 것을 재는
+     * 방법은 **흔적**이다: 조회가 닫힌 행을 보지 않으므로 틀린 값으로 쳐도 실패 계수가 오르지
+     * 않는다(없는 아이디와 같다). 술어를 지우면 그 행이 조회에 들어와 계수가 오르고 이 단언이
+     * 붉는다.
+     *
+     * 흔적이 남지 않는 것 자체가 계약이기도 하다 — 계수가 오르면 「그 이름의 계정이 있다」가
+     * 잠금 거동으로 샌다.
+     */
+    @Test
+    fun `닫힌 계정의 로그인 시도는 행에 흔적을 남기지 않는다 — 없는 이름과 같다`() {
+        createAccount()
+        closeAccount()
+
+        access().inSignInScope { it.signIn(LOGIN, ClearPassphrase.wrap(SECOND)) } shouldBe SignInOutcome.Refused
+        access().inSignInScope { it.signIn(LOGIN, ClearPassphrase.wrap(FIRST)) } shouldBe SignInOutcome.Refused
+
+        failedAttempts() shouldBe 0
+        lockedUntil() shouldBe null
+        storedDigests() shouldBe emptySet()
+    }
+
+    /**
      * 같은 축의 반대 방향 — **성공의 초기화**도 자기 계정에만 닿는다(확정 문장의 `WHERE id = ?`).
      */
     @Test
@@ -366,6 +391,12 @@ class AccessStorePersistenceTest : PersistenceTestSupport() {
             .inSignInScope { it.signIn(LOGIN, ClearPassphrase.wrap(FIRST)) }
             .shouldBeInstanceOf<SignInOutcome.Granted>()
             .session
+
+    /** 소유자 연결로 닫는다 — 요청 경로의 탈퇴가 **함께 하는 세션 폐기**를 섞지 않는다. */
+    private fun closeAccount() =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { it.executeUpdate("UPDATE account SET closed_at = now()") }
+        }
 
     private fun storedDigests(): Set<String> = queryStrings("SELECT session_digest FROM browser_session").toSet()
 

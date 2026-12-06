@@ -58,6 +58,11 @@ internal object AccessSql {
      *    느린 KDF 가 도는 사이에 교체가 커밋되면 이 조건이 깨져 0 행이고, 그 로그인은 세션을
      *    받지 못한다. 비교가 코드가 아니라 **행 조건**이라 제시값이 섞이지 않는다.
      *  · `locked_until …` — 그 사이에 잠기지 않았을 때만(code-review r1 H-1 의 조건 그대로).
+     *  · `closed_at IS NULL` — 그 사이에 **탈퇴가 커밋되지 않았을 때만**(M17/17E r1 — 판정 셋이
+     *    독립으로 집은 자리). 첫 걸음([SELECT_ACCOUNT_BY_LOGIN])의 술어만으로는 부족하다: 닫기는
+     *    해시를 바꾸지도 계정을 잠그지도 않으므로 **다른 두 조건이 전부 성립한 채** 통과한다.
+     *    0 행은 기존 거부([bidvector.workflow.access.SignInWrite.CredentialMoved])로 접히므로
+     *    새 갈래도 새 문면도 없다 — 닫기 UPDATE 와 **같은 행 잠금** 아래 직렬화된다.
      *  · `UPDATE … WHERE id` 가 거는 **행 잠금**이 동시 로그인 둘과 비밀 문구 교체를 이 단위와
      *    직렬화한다(code-review r2 M-1). 뒤에 선 쪽은 READ COMMITTED 재평가로 바뀐 행을 다시
      *    보고, 통과하면 **새 스냅숏**으로 폐기 문장을 돌아 앞사람의 세션을 본다.
@@ -66,7 +71,8 @@ internal object AccessSql {
      */
     const val CLAIM_ACCOUNT_FOR_SIGN_IN =
         "UPDATE account SET failed_attempts = 0, locked_until = NULL " +
-            "WHERE id = ? AND passphrase_hash = ? AND (locked_until IS NULL OR locked_until <= ?) " +
+            "WHERE id = ? AND passphrase_hash = ? AND closed_at IS NULL " +
+            "AND (locked_until IS NULL OR locked_until <= ?) " +
             "RETURNING id"
 
     /**
@@ -137,9 +143,24 @@ internal object AccessSql {
             "(session_digest, account_id, csrf_digest, last_used_at, idle_expires_at, absolute_expires_at) " +
             "VALUES (?, ?, ?, ?, ?, ?)"
 
+    /**
+     * 요청 인증이 읽는 한 행 — **닫힌 계정의 세션은 없는 것으로 읽는다**(M17/17E r1).
+     *
+     * 이것이 계약(설계 §2.11 ④ · scope R-2)이 말하는 **둘째 겹**이다. 첫 겹은 「닫기가 그 계정의
+     * 세션을 전부 폐기한다」인데, 그것만으로는 **폐기 스냅숏보다 뒤에 생긴 행**이 남는다(로그인
+     * 확정과의 경합). 첫 겹을 고쳐도 겹은 하나이므로 여기서 한 겹을 더 둔다 — 세션 행이 어떤
+     * 경로로 생겼든, 계정이 닫혀 있으면 이 조회가 비고 [bidvector.workflow.access.AccessVerdict.Denied]
+     * 가 된다.
+     *
+     * **열거가 아니라 구성이다**: 계정 범위 endpoint 가 하나 늘어도 이 조회를 지나므로 새 자리를
+     * 등재할 필요가 없다. 비용은 `account` 의 기본 키 한 번이고, 앱 역할은 그 표의 SELECT 를
+     * 이미 가지고 있다(V20).
+     */
     const val SELECT_BROWSER_SESSION =
         "SELECT session_digest, account_id, csrf_digest, last_used_at, idle_expires_at, absolute_expires_at, " +
-            "revoked_at FROM browser_session WHERE session_digest = ?"
+            "revoked_at FROM browser_session WHERE session_digest = ? " +
+            "AND EXISTS (SELECT 1 FROM account WHERE account.id = browser_session.account_id " +
+            "AND account.closed_at IS NULL)"
 
     const val TOUCH_BROWSER_SESSION =
         "UPDATE browser_session SET last_used_at = ?, idle_expires_at = ? WHERE session_digest = ?"
