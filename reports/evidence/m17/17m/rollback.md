@@ -14,7 +14,7 @@ SHA** 로 바꿔야 하고, 그때는 셋째 단언 — 복원 대상 blob 이 �
 git -C <저장소> diff --name-status 6eab77750..HEAD
 ```
 
-산출: **M 29 · A 14**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
+산출: **M 29 · A 15**(라운드마다 재산출 — 이 수는 측정 스크립트의 출력이다). 열거를 이 파일에 베끼지 않는다 — 베낀 목록은 라운드마다 낡고, 낡은 목록으로
 복원하면 남은 파일이 조용히 되돌려지지 않는다. 등식 확인도 기계로 한다:
 
 ```
@@ -69,6 +69,7 @@ git -C <저장소> restore --source=6eab7775024c3dda6d753a2b14d47f7d58c148d3 --s
   tools/prod-nginx-check.sh \
   tools/pulse-check-guard.sh \
   tools/pulse-check.sh \
+  tools/pulse-run.sh \
   tools/pulse-workflow-check.sh \
   tools/pulse-workflow-contract.py \
   tools/workflow-step-refs-check.sh \
@@ -92,6 +93,12 @@ base 에 없던 파일(위 복원 목록의 `A` 줄 전부 · 이 evidence 디�
 | ⑤ | 복원 뒤 test | base 트리와 **동일** → base 의 초록으로 갈음 |
 | ⑥ | 복원 뒤 **게이트** | base 트리와 **동일** → base 의 초록으로 갈음 |
 
+
+**이 SHA 에서는 ①~⑥ 재실측 **전**이다 — 사실로 적는다.** 수정 라운드 2 가 복원 목록에 자리를
+하나 더했고(`tools/pulse-run.sh` 신설), 아래 수치는 **라운드 1 의 마지막 산출물 커밋**에서 잰 것이다.
+그러므로 §4 유효성 술어는 지금 **참이 아니다**(실측 HEAD 뒤에 산출물 커밋이 더 왔다). 재실측은
+팀장 지시대로 **main 병합(17D·17I 머지분) 뒤 전건과 한 번에** 돈다 — 그때 이 문단을 지우고 새
+수치로 바꾼다. 복원 **목록**은 라운드마다 기계로 다시 뽑으므로 위 열거는 이 SHA 의 것이다.
 
 **실측 HEAD: `1663f5b897c4e553d30f00199e54261666960e07`**(이 slice 의 **마지막 산출물 커밋** —
 셸 중복 래칫 수정. 뒤에 오는 evidence 커밋은 base 에 없는 파일만 건드린다).

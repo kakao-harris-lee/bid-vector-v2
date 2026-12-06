@@ -1794,7 +1794,7 @@ host 밖 사본도 생기지 않는다. 대신 host 가 **인증 없이 읽히�
 | app | `GET /api/public/data-freshness` — **인증 없이 200 을 내는 유일한 경로** | 싣는 것은 갈래 이름과 판정 둘. 질의 인자 0 · 쓰기 0(도메인 쓰기 0 — **감사 행은 요청마다 하나 남는다**). **기본은 꺼짐**(401) — 여는 것은 운영 compose 의 리터럴 하나이고 아래 ② 가 그 걸음이다 |
 | host nginx | 그 경로에만 걸린 `limit_req`(주소별 · 분당 12 + 버스트 4 · `limit_req_status 429`) | app 앞에서 끊는다 — 끊긴 요청은 조회도 감사 행도 만들지 않는다 |
 | GitHub | `.github/workflows/pulse.yml` — 6 시간마다(`7 */6 * * *`) · `workflow_dispatch` 로 손 실행 | `contents: read` 뿐 · `if:`·`continue-on-error:` 0 |
-| 저장소 | `tools/pulse-check.sh` 가 판정 술어를 진다 | 술어가 YAML 안에 있으면 어긋났을 때 아는 길이 없다 |
+| 저장소 | `tools/pulse-run.sh` 가 한 걸음(신선도 + 인증서)을 지고, 판정 술어는 `tools/pulse-check.sh` 다 | 술어도 합치는 규칙도 YAML 안에 있으면 어긋났을 때 아는 길이 없다 — 워크플로는 그 스크립트를 부르는 한 줄이고, 그 꼴은 정본 구조 등식이 잠근다 |
 
 #### 운영자가 하는 일 — **순서가 있다**
 

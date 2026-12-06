@@ -20,6 +20,7 @@ in_scope:
   - app/build.gradle.kts                                                      # 갈래 등재본을 test 입력으로
   - config/quality/public-freshness-branches.txt # 신설 — 밖 감시가 읽는 필수 갈래 등재본
   - tools/pulse-workflow-contract.py             # 신설 — 워크플로 구조 판정(파서 부재는 exit 2)
+  - tools/pulse-run.sh                           # 신설 — 밖의 감시가 한 걸음에 하는 일(가드가 fixture 로 잰다)
   - tools/prod-guards-check.sh                   # runbook §9.7 종료 코드 표 등식(§9.6 블록 바로 뒤)
   - config/quality/duplication-ratchet.toml      # 셸 축 유지 · app 한도 하향(132 → 131)
   - tools/prod-env.sh           # 해석된 compose 의 env 키 등식 + 공개 켜기 리터럴 값 단언
@@ -234,6 +235,23 @@ rollback: reports/evidence/m17/17m/rollback.md
 곧 in_scope 경로의 변경이다. **라운드마다 다시 센다**(이 절은 상시다 — main 을 병합하면 그 병합이
 들여온 변경 때문에 「range = in_scope」가 깨지고, 그때는 병합한 **고정 main 커밋** 이후로 센다).
 
+## 후속 등재 (이 slice 에서 닫지 않는다 — 종결 PR 몫)
+
+판정 둘이 **등재만** 으로 남긴 자리다(팀장 확정). 각 줄은 「무엇이 열려 있는가」와 「왜 지금
+닫지 않는가」다.
+
+- **vr r2 L2 — §9.7 표 등식이 `_die` 리터럴만 센다.** `_die` 를 거치지 않는 종료(`{ echo …; exit 9; }`)는
+  표 등식을 통과한다. 거동 쪽은 가드가 (코드, 표지) 쌍으로 잡으므로 이중 방어가 있다.
+- **cr r2 LOW-1 — `runs-on: [ubuntu-latest]` 배열 꼴을 거부한다.** 정본 등식이 **축어 한 꼴**을
+  요구하므로 뜻이 같은 다른 표기는 붉는다. 지금은 그것이 설계다(정본이 한 자리이므로) — 배열 꼴을
+  받으려면 정본 쪽을 집합으로 바꿔야 하고 그 선택은 종결 PR 에서 한다.
+- **cr r2 LOW-3 — `MAX_GAP_HOURS = 6` 에 문면 등식이 없다.** 보장의 수가 코드 상수와 runbook·
+  milestone 산문에 각각 있고 둘을 묶는 자리가 없다(`--min-days` 축에는 있다).
+- **cr r2 LOW-5 — collation.** 이 라운드의 JSON 집합 등식이 양쪽을 jq 한 쪽 규칙으로 모아 **사실상
+  닫혔다**(셸 `sort` 는 등재본을 읽는 자리에만 남는다). 남은 것은 그 자리의 `LC_ALL=C` 한 줄이다.
+- **cr r2 LOW-8 — N10 셋째 열의 대기 루프가 첫 도달에서 멈춘다.** 늦게 쓰인 여섯째 줄을 놓칠 수
+  있다. `prod-nginx-check.sh` 는 docker 판이 필요해 로컬에서 돌지 않는다(알려진 제한 6).
+
 ## 리뷰 경로
 
 **되돌리기 어려운 경로다** — 인증 경계를 바꾼다(무인증 허용 목록 둘 → 셋, 그리고 실측 ⑪ 의
@@ -278,6 +296,19 @@ rollback: reports/evidence/m17/17m/rollback.md
 - **신설 파일 둘**: `config/quality/public-freshness-branches.txt`(셸이 읽는 갈래 등재본) ·
   `tools/pulse-workflow-permissions.py`(YAML 블록 전수 추출). 앞은 `app/build.gradle.kts` 의
   `contractInput` 으로 test 입력이 됐다 — 선언하지 않으면 등식 test 가 UP-TO-DATE 로 건너뛴다.
+
+**갱신 7 (수정 라운드 2 · 2026-12-06).** `tools/pulse-run.sh` **신설**을 더했다. 사유: verifier r2
+H2r2 의 처방이 「셸 의미를 정규식으로 쫓지 말고 step 목록 전체를 정본 등식으로」이고, 그러려면
+`run:` 본문의 **논리가 YAML 밖에** 있어야 한다. 워크플로는 그 스크립트를 부르는 한 줄이 되고,
+거동은 가드가 fixture 로 잰다 — **층이 둘로 갈렸다**(꼴은 구조 등식, 거동은 fixture).
+
+함께 움직인 자리: `.github/workflows/pulse.yml`(한 줄 step) · `tools/pulse-workflow-contract.py`
+(축별 술어 → 정본 등식) · `tools/pulse-workflow-check.sh`(임계 축이 한 걸음 스크립트로 옮겨 갔고
+변이가 24 로) · `tools/pulse-check-guard.sh`(한 걸음 여덟 경우 · 등재본 둘 · 개행 하나) ·
+`tools/pulse-check.sh`(JSON 집합 등식 · `$PWD` 분기 제거 · 빈 등재본에서 닿을 수 없던 분기) ·
+`openapi/**` 와 생성 TS(기본 꺼짐 한 문단) · `app/build.gradle.kts` 와 계약 test(system property
+이름을 Spring prefix 밖으로). **전부 이미 in_scope 에 있던 자리**이고 새로 더한 것은 그 스크립트
+하나다.
 
 **갱신 6 (전건 뒤 · 2026-12-06).** `config/quality/duplication-ratchet.toml` 을 더했다. 사유:
 가드의 (코드, 표지) 판정 꼬리를 `_case` 와 `_config_case` **두 자리에 베껴** 둬서 셸 중복 래칫이
