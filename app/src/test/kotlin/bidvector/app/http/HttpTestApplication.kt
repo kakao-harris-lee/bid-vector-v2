@@ -37,7 +37,6 @@ import org.springframework.boot.web.servlet.FilterRegistrationBean
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
 import org.springframework.core.Ordered
-import java.time.Instant
 import java.time.LocalDate
 
 /**
@@ -109,7 +108,7 @@ open class HttpTestApplication {
         )
 
     @Bean
-    open fun testClock(): FixedClock = FixedClock(Instant.parse("2026-09-19T00:00:00Z"))
+    open fun testClock(): FixedClock = FixedClock(TEST_CLOCK_INSTANT)
 
     @Bean
     open fun correlationIdFactory(): CorrelationIdFactory = SequentialCorrelationIdFactory()

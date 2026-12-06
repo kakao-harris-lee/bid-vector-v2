@@ -28,6 +28,12 @@ private const val NEW_PASSPHRASE = "replacement-passphrase-value"
  * 세션을 **세우는** 축(`BrowserSessionAuthenticationTest`)과 파일을 나눈 이유는 주제다: 그쪽은
  * 쿠키·CSRF·허용 목록이 인증을 어떻게 만드는가를 재고, 이쪽은 **이미 인증된 주체가 자기 자격에
  * 무엇을 할 수 있는가**를 잰다. 재확인이 실제로 쓰기를 막는다는 단언이 이 파일의 축이다(우회 ⑤).
+ *
+ * **이 class 가 건드리는 공유 가변 fixture 는 넷이고 전부 처분이 있다**(수정 라운드 3의 전수).
+ *  · 접근 이중체 — `@BeforeEach` 에서 비우고, 닫고 바꾸는 것은 **자기 계정**뿐이다(아래 단언).
+ *  · 시계 — **읽기만** 한다(앞 판은 밀었고 그것이 뒤 class 를 붉혔다. 아래 단언).
+ *  · 가입 상한의 계수 — test 마다 가입 한 번이고 상한 안이다. 자기 레인이라 밖으로 새지 않는다.
+ *  · 감사 장부 — 재는 자리에서 비우고 읽는다. 쌓아 두지 않으므로 다음 test 가 그 행을 보지 않는다.
  */
 @SpringBootTest(
     classes = [HttpTestApplication::class],
@@ -36,6 +42,11 @@ private const val NEW_PASSPHRASE = "replacement-passphrase-value"
         PROP_THROW_EXCEPTION_IF_NO_HANDLER_FOUND,
         PROP_NO_STATIC_RESOURCE_MAPPINGS,
         PROP_NO_MANAGEMENT_SERVER,
+        // **자기 컨텍스트에서 돈다**(수정 라운드 3). 이 class 는 계정을 만들고 닫고 자격을
+        // 바꾼다 — 공유 컨텍스트에서는 그 변화가 **뒤에 오는 class** 로 샌다. 가입 상한의 계수와
+        // 시계도 같은 컨텍스트의 빈이라 같은 축이다(`AccountSignUpEndpointTest` 가 같은 사유로
+        // 같은 한 줄을 쓴다).
+        "bidvector.test.lane=self-service",
     ],
 )
 class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
@@ -46,7 +57,7 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var auditSink: RecordingAuditSink
 
-    /** 가입 상한의 창을 미는 자리 — 이 class 는 test 마다 계정을 하나 만든다. */
+    /** 공유 시계 — **밀지 않는다**(아래 `@AfterEach` 가 그 사실을 잰다). */
     @Autowired
     private lateinit var clock: FixedClock
 
@@ -64,26 +75,32 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
      * 보이지 않는다**(순서를 바꾸면 사라진다). 되돌림으로 때우지 않는다: 닫기는 단방향이고,
      * 처방은 애초에 공유 상태를 건드리지 않는 것이다.
      *
-     * 창을 미는 것은 가입 상한 때문이다 — 상한은 주소마다 창 안의 **시도 수**이고 시계가
-     * `FixedClock` 이라 test 가 창을 밀어 계수를 비운다(`AccountSignUpEndpointTest` 와 같은 수법 ·
-     * production 의 「창 밖은 잊는다」와 같은 경로다).
+     * **가입 상한의 창을 밀지 않는다**(수정 라운드 3). 앞 판은 창을 밀어 계수를 비웠는데, 그
+     * 시계는 **컨텍스트를 공유하는 모든 class 의 시계**다 — 뒤에 오는 class 가 8 시간 밀린 시각을
+     * 보고 붉었다(공유 계정 오염을 고치면서 같은 부류를 시계에서 다시 만든 것이다). 이제 이
+     * class 는 자기 레인에서 돌고 시계를 그대로 둔다: test 마다 가입 **한 번**이라 상한 안이고,
+     * 넘는 날은 이 class 의 가입이 그 자리에서 실패한다(멀리서 터지지 않는다).
      */
     @BeforeEach
     fun resetState() {
         access.reset()
-        clock.advance(TEST_SIGN_UP_WINDOW.toMillis() + 1)
         ownLogin = "self-service-${OWN_ACCOUNT_SEQ.incrementAndGet()}"
         session = SessionTestClient(restTemplate, ::url).signUp(ownLogin, TEST_PASSPHRASE)
     }
 
     /**
-     * **공유 fixture 계정을 건드리지 않았다.** 이 단언이 없으면 같은 부류가 조용히 다시 들어온다 —
-     * 이 class 는 초록인데 **뒤에 오는 class** 가 로그인부터 무너지고, 그 실패의 원인이 여기라는
-     * 것이 그 자리에서는 보이지 않는다.
+     * **공유 가변 fixture 를 건드린 채 끝나지 않았다.** 이 단언들이 없으면 같은 부류가 조용히 다시
+     * 들어온다 — 이 class 는 초록인데 **뒤에 오는 class** 가 무너지고, 그 실패의 원인이 여기라는
+     * 것이 그 자리에서는 보이지 않는다. 이 slice 가 그 사고를 **두 번** 겪었다: 처음은 닫힌 공유
+     * 계정, 다음은 8 시간 밀린 공유 시계.
+     *
+     * 자기 레인이 생긴 지금 그 둘은 컨텍스트 경계가 이미 막는다 — 이 단언은 **그 경계가 사라지는
+     * 날**을 위한 것이다(레인 한 줄을 지우면 여기서 붉는다, 저 멀리가 아니라).
      */
     @AfterEach
-    fun sharedFixtureAccountStaysUsable() {
+    fun sharedFixturesStayUntouched() {
         signInAs(TEST_LOGIN, TEST_PASSPHRASE).statusCode.value() shouldBe 201
+        clock.now() shouldBe TEST_CLOCK_INSTANT
     }
 
     @Test

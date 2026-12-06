@@ -54,6 +54,15 @@ val TEST_SIGN_UP_WINDOW: Duration = Duration.ofHours(1)
 /** 추적 주소 상한의 test 값 — 이 레인의 요청은 모두 한 주소라 그 축을 재는 것은 순수 test 다. */
 const val TEST_TRACKED_ADDRESS_LIMIT = 100
 
+/**
+ * HTTP test 들이 공유하는 **기준 시각** — `testClock` 이 이 값에서 시작한다.
+ *
+ * 상수로 둔 이유는 이것이 **공유 가변 fixture** 라서다(M17/17E 수정 라운드 3). 어떤 class 가
+ * 시계를 민 채 끝나면 같은 컨텍스트의 뒤 class 가 그 시각을 본다 — 그 사고가 실제로 났고,
+ * 「시계가 기준 시각이다」를 단언하는 자리가 이 값을 **손으로 적지 않게** 한다.
+ */
+val TEST_CLOCK_INSTANT: Instant = Instant.parse("2026-09-19T00:00:00Z")
+
 /** 출하 정책과 **같은 모양**의 값 — 쿠키 Max-Age·만료 단언이 이 값을 읽는다. */
 val TEST_ACCESS_POLICY: BrowserAccessPolicyData =
     BrowserAccessPolicyData(
