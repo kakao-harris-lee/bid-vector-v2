@@ -124,6 +124,31 @@ class AccountClosurePrivilegeTest : PersistenceTestSupport() {
     }
 
     /**
+     * **반대 방향** — 자격도 닫힘도 바뀌지 않는 UPDATE 는 그 열을 움직이지 않는다(code-review r1
+     * LOW). 앱 역할의 `account` UPDATE 는 셋이고 그 가운데 하나가 **로그인 실패 계수 갱신**이다.
+     * 조건이 없으면 실패 한 번도 「자격 변경 시각」을 밀어, 열의 뜻이 「앱이 마지막으로 건드린
+     * 시각」으로 넓어진다.
+     *
+     * 위 test 와 쌍이다 — 하나는 움직이는 갈래, 하나는 움직이지 않는 갈래이고, 둘이 함께여야
+     * 「범위가 그만큼이다」가 선다.
+     */
+    @Test
+    fun `앱 역할의 실패 계수 갱신은 갱신 시각을 움직이지 않는다`() {
+        val id = seedAccount("stamp-untouched").value
+        asOwner("UPDATE account SET updated_at = now() - interval '7 days' WHERE id = $id")
+
+        appConnection().use { connection ->
+            connection.createStatement().use {
+                it.executeUpdate("UPDATE account SET failed_attempts = failed_attempts + 1 WHERE id = $id")
+            }
+            connection.commit()
+        }
+
+        scalar("SELECT updated_at < now() - interval '6 days' FROM account WHERE id = $id") shouldBe true
+        scalar("SELECT failed_attempts = 1 FROM account WHERE id = $id") shouldBe true
+    }
+
+    /**
      * 계정 하나와 그 계정의 입찰 이력 한 벌 — 트리거가 **돌 수 있는** 상태를 만든다.
      * 돌려주는 것은 계정 식별자이고, 각 test 가 자기 계정만 상대한다(남의 행을 건드리지 않는다).
      */

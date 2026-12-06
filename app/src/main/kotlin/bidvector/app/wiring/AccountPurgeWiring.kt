@@ -4,11 +4,14 @@ import bidvector.adapters.retention.accountErasureStore
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
 import bidvector.app.retention.AccountPurgeRunner
+import bidvector.workflow.retention.ACCOUNT_PURGE_MAX_PER_RUN
 import bidvector.workflow.retention.ACCOUNT_PURGE_WINDOW
 import bidvector.workflow.retention.PurgeClosedAccounts
 import bidvector.workflow.strategy.Clock
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
+import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.context.annotation.Import
@@ -28,6 +31,7 @@ import org.springframework.context.annotation.Import
  */
 @Configuration
 @Import(CollectionTerminationWiring::class)
+@EnableConfigurationProperties(AccountPurgeProperties::class)
 @ConditionalOnProperty(prefix = "bidvector.purge", name = ["mode"], havingValue = "once")
 open class AccountPurgeWiring {
     /**
@@ -38,6 +42,7 @@ open class AccountPurgeWiring {
     @Bean
     open fun accountPurgeRunner(
         properties: PersistenceProperties,
+        purgeProperties: AccountPurgeProperties,
         clock: Clock,
         termination: CollectionTermination,
     ): AccountPurgeRunner {
@@ -48,6 +53,7 @@ open class AccountPurgeWiring {
                     accountErasureStore(ownerDataSource(properties, ACCOUNT_PURGE_APPLICATION_NAME)),
                     clock,
                     ACCOUNT_PURGE_WINDOW,
+                    purgeProperties.maxAccounts,
                 ),
             log = CollectionLog { logger.info(it) },
             termination = termination,
@@ -57,5 +63,24 @@ open class AccountPurgeWiring {
     companion object {
         /** `pg_stat_activity.application_name` 에 실리는 이름표 — runbook 의 파기 절이 든다. */
         internal const val ACCOUNT_PURGE_APPLICATION_NAME = "bidvector-account-purge"
+    }
+}
+
+/**
+ * 파기 제동의 상한 — **기본값이 정책 값**이고([ACCOUNT_PURGE_MAX_PER_RUN]) 운영자가 그 run 에
+ * 한해 `--bidvector.purge.max-accounts=N` 으로 올린다.
+ *
+ * 기본값을 이 자리에 숫자로 적지 않는 것이 요점이다. 적으면 정책 값이 두 벌이 되고, 그날부터
+ * 「계약이 말하는 상한」과 「배선이 쓰는 상한」이 조용히 갈린다.
+ *
+ * **`mode` 를 선언하지 않는다** — `@ConditionalOnProperty` 가 Environment 에서 직접 읽는다
+ * (`EvaluationCommitProperties` 와 같은 가름).
+ */
+@ConfigurationProperties(prefix = "bidvector.purge")
+class AccountPurgeProperties(
+    val maxAccounts: Int = ACCOUNT_PURGE_MAX_PER_RUN,
+) {
+    init {
+        require(maxAccounts >= 1) { "bidvector.purge.max-accounts 는 1 이상이어야 한다: $maxAccounts" }
     }
 }

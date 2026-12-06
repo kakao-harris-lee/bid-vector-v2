@@ -26,6 +26,16 @@ enum class AccountPurgeExitCode(
      * 0 을 내면 타이머가 조용해지고 그 계정은 다음 run 까지 남는다.
      */
     INCOMPLETE(2),
+
+    /**
+     * **제동이 섰다** — 창이 지난 대상이 상한을 넘어 한 행도 지우지 않았다
+     * ([bidvector.workflow.retention.ACCOUNT_PURGE_MAX_PER_RUN]).
+     *
+     * [INCOMPLETE] 와 **다른 수**인 것이 요점이다: 미완은 「다음 run 이 집는다」이고 이쪽은
+     * 「사람이 보기 전에는 다음 run 도 같은 자리에 선다」다. 둘을 한 수로 접으면 대량 닫힘이
+     * 평범한 실패와 같은 얼굴로 지나간다.
+     */
+    REFUSED_TOO_MANY(5),
 }
 
 /**
@@ -46,7 +56,9 @@ class AccountPurgeRunner(
 ) : ApplicationRunner {
     @Suppress("TooGenericExceptionCaught")
     override fun run(args: ApplicationArguments) {
-        log.write("account-purge start")
+        // 시작 줄이 **그 run 의 정책 값**을 싣는다 — 제동이 섰을 때 「상한이 몇이었나」를 로그
+        // 하나에서 읽는다(운영자가 올린 값으로 돈 run 도 그 사실이 남는다).
+        log.write("account-purge start window=${purge.window} limit=${purge.maxPerRun}")
         val outcome =
             try {
                 purge.run()
@@ -73,17 +85,24 @@ class AccountPurgeRunner(
                 log.write("account-purge result=refused cause=cyclic tables=$tables")
                 AccountPurgeExitCode.INCOMPLETE
             }
+
+            // **제동** — 수와 상한만 싣는다(어느 계정인지는 싣지 않는다. 운영자는 DB 에서 센다).
+            is AccountPurgeOutcome.RefusedTooMany -> {
+                log.write(
+                    "account-purge result=refused cause=too-many " +
+                        "targets=${outcome.targets} limit=${outcome.limit}",
+                )
+                AccountPurgeExitCode.REFUSED_TOO_MANY
+            }
         }
 
     /**
-     * 마침 줄 — 운영자가 읽는 것은 「몇 계정이 사라졌나 · 몇이 남았나 · 표별 몇 행」이다.
+     * 마침 줄 — 운영자가 읽는 것은 「몇 계정이 사라졌나 · 몇이 남았나 · **왜** · 표별 몇 행」이다.
      * 계정 식별자는 싣지 않는다(탈퇴한 사람의 식별자를 로그에 남기지 않는다).
      *
-     * **`sortedBy` 를 쓰지 않는다**(`SampleGaugeLines` 와 같은 처방). 그 inline 함수는 비교자
-     * 클래스를 하나 낳고 그 클래스의 `SourceFile` 은 stdlib 의 것이라 배포물 내용 게이트
-     * (`jarContentGate`·`packageOwnershipGate`)가 거부한다 — 「이 모듈의 산출물은 이 모듈이
-     * 게이트를 통과한 소스에서만 나온다」가 그 게이트의 뜻이다. 표 이름이 `String` 이므로
-     * 키를 `sorted()`(inline 이 아니다) 한 뒤 값을 찾아 쓰면 족하다.
+     * `causes` 가 이 라운드에 생겼다(code-review r1) — 앞 판의 운영자가 보는 것은 「exit 2 ·
+     * failed=1」뿐이었고 처방을 가르는 값(권한 42501 / 트리거 P0001 / 잠금 55P03)은 어디에도
+     * 닿지 않았다. 래퍼의 안내가 「마침 줄의 failed 를 본다」인데 그 줄에 원인이 없었다.
      */
     private fun finishLine(
         report: AccountPurgeReport,
@@ -91,9 +110,19 @@ class AccountPurgeRunner(
     ): String =
         "account-purge result=${exitCode.name.lowercase()} cutoff=${report.cutoff} " +
             "purged=${report.purged.size} failed=${report.failed.size} " +
-            "rows=${report.tallies.keys.sorted().joinToString(",") { "$it=${report.tallies.getValue(it)}" }}"
+            "causes=${counted(report.failedCauses)} rows=${counted(report.tallies)}"
 }
 
 /** 실패한 계정이 하나라도 있으면 **0 이 아니다** — 그 계정은 다음 run 까지 남아 있다. */
 internal fun exitCodeOf(report: AccountPurgeReport): AccountPurgeExitCode =
     if (report.failed.isEmpty()) AccountPurgeExitCode.COMPLETE else AccountPurgeExitCode.INCOMPLETE
+
+/**
+ * `키=수` 를 키 순서로 — 표별 삭제 행 수와 실패 SQLSTATE 계수가 **같은 꼴**로 나간다.
+ *
+ * `sortedBy` 를 쓰지 않는다(`SampleGaugeLines` 와 같은 처방): 그 inline 함수는 비교자 클래스를
+ * 낳고 그 클래스의 `SourceFile` 은 stdlib 의 것이라 배포물 내용 게이트(`jarContentGate` ·
+ * `packageOwnershipGate`)가 거부한다. 키가 `String` 이므로 `sorted()` 뒤에 값을 찾아 쓰면 족하다.
+ */
+private fun counted(values: Map<String, Int>): String =
+    values.keys.sorted().joinToString(",") { "$it=${values.getValue(it)}" }

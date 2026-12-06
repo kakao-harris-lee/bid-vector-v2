@@ -37,6 +37,11 @@ ALTER TABLE account ADD COLUMN closed_at TIMESTAMPTZ;
 -- UPDATE 문이 **이름을 적은** 열에만 걸리므로, BEFORE 트리거의 대입은 그 권한과 무관하다
 -- (V18 이 비소유자 INSERT 의 `inserted_at` 을 같은 방식으로 찍는다). 그래서 요청 경로는
 -- 시각을 **고를 수 없고**, 고르지 않아도 시각이 남는다.
+--
+-- **찍는 범위는 자격·닫힘이 바뀔 때뿐이다**(code-review r1 LOW). 조건이 없으면 앱 역할의
+-- `account` UPDATE 셋(실패 계수 갱신·자격 교체·닫기) 가운데 **로그인 실패 한 번도** 이 열을
+-- 움직여, 열의 뜻이 「자격·계정이 바뀐 시각」에서 「앱이 마지막으로 건드린 시각」으로 조용히
+-- 넓어진다.
 -- =============================================================================
 CREATE FUNCTION account_closure_guard() RETURNS trigger AS $closure$
 BEGIN
@@ -46,7 +51,10 @@ BEGIN
     END IF;
 
     IF NOT pg_has_role(current_user, (SELECT relowner FROM pg_class WHERE oid = TG_RELID), 'USAGE') THEN
-        NEW.updated_at := now();
+        IF NEW.passphrase_hash IS DISTINCT FROM OLD.passphrase_hash
+            OR NEW.closed_at IS DISTINCT FROM OLD.closed_at THEN
+            NEW.updated_at := now();
+        END IF;
 
         -- 비소유자는 닫는 시각도 고르지 못한다 — 미래로 밀어 파기 창을 늦추는 길을 막는다.
         IF NEW.closed_at IS NOT NULL AND OLD.closed_at IS NULL THEN
@@ -68,11 +76,23 @@ CREATE TRIGGER account_closure_guard
 -- **`updated_at` 은 주지 않는다** — 위 트리거가 찍으므로 권한이 필요 없고, 주면 요청 경로가
 -- 그 열을 임의로 쓸 수 있게 된다(계약의 괄호보다 좁다).
 --
--- `passphrase_hash` 가 열리는 것이 이 slice 가 여는 가장 큰 권한이다. **그 권한만으로는
--- 계정을 가져갈 수 없다**: 쓰기가 「지금 저장된 해시가 검증 때 읽은 그 해시일 때만」이라는
--- 행 조건 아래 돌기 때문이다(`AccountCredentialChangePort`). 즉 세션을 탈취해도 **현재 비밀
--- 문구를 모르면** 바꾸지 못한다. 운영자 경로(`AccountProvisioning.replaceHash`)는 그 조건이
--- 없고, 그래서 그쪽은 여전히 소유자 연결 전용이다.
+-- `passphrase_hash` 가 열리는 것이 이 slice 가 여는 가장 큰 권한이다.
+--
+-- **행 조건은 앱 SQL 에만 있다**(verifier r1 F-2 의 정정 — 앞 판의 이 주석은 「그 권한만으로는
+-- 계정을 가져갈 수 없다」고 적었고 그것은 **DB 층에서 거짓**이다). 자기 관리 경로의 쓰기는
+-- 「지금 저장된 해시가 검증 때 읽은 그 해시일 때만」이라는 조건 아래 돌지만, 그 조건을 지는
+-- 것은 **문장을 짓는 코드**다. 출하 프로세스를 손에 넣은 쪽은 조건 없는 UPDATE 를 그대로
+-- 쏠 수 있고, 권한 층은 그것을 막지 않는다 — 열 단위 GRANT 는 「어느 열을 쓸 수 있는가」만
+-- 말한다.
+--
+-- 그 사실을 받아들이는 근거와 방어는 다른 자리에 있다.
+--   · 세션 행 위조(`OPEN-17E-SESSION-ROW-FORGERY`)가 **이미 더 넓게** 열려 있다 — 이 GRANT 가
+--     여는 길은 그보다 좁다.
+--   · 닫기가 **파기로 이어지는 쪽**은 파기 러너의 제동이 막는다
+--     (`ACCOUNT_PURGE_MAX_PER_RUN` — 창 안에 닫힌 수가 상한을 넘으면 한 행도 지우지 않는다).
+--
+-- 운영자 경로(`AccountProvisioning.replaceHash`)는 조건이 없고, 그래서 그쪽은 여전히 소유자
+-- 연결 전용이다.
 -- =============================================================================
 GRANT UPDATE (passphrase_hash, closed_at) ON account TO bidvector_app;
 

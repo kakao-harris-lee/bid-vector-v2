@@ -157,3 +157,11 @@ internal val ERASED_TABLES: Map<String, String> =
     ACCOUNT_ERASURE_RULES
         .filterIsInstance<AccountErasureRule.EraseByAccount>()
         .associate { it.table to it.accountColumn }
+
+/**
+ * **지우지 않는** 표 전수 — 술어 ③ 의 둘째 계수가 읽는 자리다(「[ERASED_TABLES] 에서 0」만
+ * 세면 「전부 지우는」 구현과 구별되지 않는다). 같은 분류에서 유도하므로 분류가 바뀌면
+ * 두 집합이 함께 움직인다.
+ */
+internal val RETAINED_TABLES: List<String> =
+    ACCOUNT_ERASURE_RULES.filterIsInstance<AccountErasureRule.Retain>().map { it.table }

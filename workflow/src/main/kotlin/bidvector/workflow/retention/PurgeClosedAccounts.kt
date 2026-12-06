@@ -19,6 +19,33 @@ import java.time.Instant
 val ACCOUNT_PURGE_WINDOW: Duration = Duration.ofDays(1)
 
 /**
+ * 한 run 이 지울 수 있는 계정 수의 **상한**(M17/17E 수정 라운드 1 — verifier r1 F-2 에 대한 제동).
+ *
+ * **왜 제동이 필요한가.** V33 은 앱 역할에 `closed_at` UPDATE 를 **모든 행**에 열었고, 행 조건은
+ * 앱 SQL 에만 있다. 그래서 출하 프로세스를 손에 넣은 쪽은 전 계정을 닫을 수 있고, 창이 지나면
+ * 그 닫힘이 **되돌릴 수 없는 파기**가 된다. 닫는 것을 DB 층에서 막는 길은 이 slice 에 없다
+ * (`OPEN-17E-SESSION-ROW-FORGERY` 와 같은 축이다) — 그래서 **지우는 쪽**에 제동을 둔다.
+ *
+ * 넘으면 **한 행도 지우지 않는다**(부분 파기 금지). 운영자가 수를 확인한 뒤 그 run 에 한해
+ * `bidvector.purge.max-accounts` 로 올린다 — 조용한 기본 우회가 없다는 것이 이 값의 요점이다.
+ *
+ * **테스트 단계 값**이다. 실제 탈퇴가 하루 다섯을 넘는 단계가 오면 그때 정책 데이터로 옮긴다.
+ */
+const val ACCOUNT_PURGE_MAX_PER_RUN: Int = 5
+
+/**
+ * 계정 하나의 파기 트랜잭션이 잠금을 기다리는 **상한**.
+ *
+ * 없으면 대상 행을 쥔 트랜잭션 하나가 **첫 계정에서** run 을 멈춰 세운다 — 그동안 래퍼는
+ * 프로젝트·상태 디렉터리 잠금을 쥐고 있으므로 수집·백업·반입까지 함께 밀린다(Codex r1 high).
+ * 상한을 두면 그 계정만 `55P03` 으로 접히고(롤백) 다음 계정으로 간다.
+ *
+ * 값은 V33 의 마이그레이션 상한과 같다 — 같은 표를 상대로 「사람이 보는 사이」가 아니라 「다른
+ * 트랜잭션이 끝나는 사이」를 기다리는 자리라 초 단위면 족하다.
+ */
+val ACCOUNT_PURGE_LOCK_WAIT: Duration = Duration.ofSeconds(5)
+
+/**
  * 한 계정을 지운 결과 — 실패를 **값으로** 낸다(business control flow 에 예외를 쓰지 않는다).
  *
  * 실패가 run 을 멈추지 않는 것이 이 축의 핵심이다: 한 계정의 파기가 터져도 그 계정만 롤백되고
@@ -30,8 +57,14 @@ sealed interface AccountErasure {
         val tallies: Map<String, Int>,
     ) : AccountErasure
 
+    /**
+     * 실패의 **분류 코드만** 싣는다 — SQLSTATE 다(권한 `42501` · 트리거 `P0001` · 잠금 `55P03`
+     * 처럼 처방이 갈리는 값이다). 드라이버 메시지에는 **행 값이 실릴 수 있어** 담지 않는다
+     * (code-review r1 — 앞 판은 메시지를 담고도 아무도 읽지 않았다. 읽히지 않는 값이 누출
+     * 대기 상태로 앉아 있던 자리다).
+     */
     data class Failed(
-        val reason: String,
+        val sqlState: String,
     ) : AccountErasure
 }
 
@@ -70,6 +103,8 @@ data class AccountPurgeReport(
     val deletionOrder: List<String>,
     val purged: List<AccountId>,
     val failed: List<AccountId>,
+    /** SQLSTATE → 그 코드로 실패한 계정 수. 식별자는 싣지 않는다(코드가 처방을 가른다). */
+    val failedCauses: Map<String, Int>,
     val tallies: Map<String, Int>,
 )
 
@@ -81,6 +116,18 @@ sealed interface AccountPurgeOutcome {
     /** FK 간선에 순환이 있어 자식 → 부모 순서가 없다 — **아무것도 지우지 않는다**. */
     data class CyclicDependencies(
         val tables: Set<String>,
+    ) : AccountPurgeOutcome
+
+    /**
+     * 창이 지난 대상이 [ACCOUNT_PURGE_MAX_PER_RUN] 을 넘었다 — **한 행도 지우지 않는다**.
+     *
+     * 부분 파기로 접지 않는 것이 요점이다: 「상한까지만 지운다」면 공격자는 며칠에 걸쳐 같은
+     * 결과를 얻고, 그동안 보고는 매일 정상으로 보인다. 아무것도 지우지 않고 **울어야** 사람이
+     * 본다.
+     */
+    data class RefusedTooMany(
+        val targets: Int,
+        val limit: Int,
     ) : AccountPurgeOutcome
 }
 
@@ -97,11 +144,20 @@ sealed interface AccountPurgeOutcome {
  *
  * **계정 하나가 한 트랜잭션**이다(R-4). 전체를 한 트랜잭션에 묶으면 한 계정의 실패가 그날
  * 파기된 모두를 되돌리고, 묶지 않으면 반쯤 지워진 계정이 커밋된다.
+ *
+ * **대상 수에 제동이 있다**([ACCOUNT_PURGE_MAX_PER_RUN]) — 닫는 능력이 출하 프로세스에 있다는
+ * 사실이 그 제동의 사유다.
  */
 class PurgeClosedAccounts(
     private val store: AccountErasureStorePort,
     private val clock: Clock,
-    private val window: Duration,
+    /**
+     * 조립을 지난 **그 한 벌**이다 — 러너가 시작 줄에 싣고 배선 test 가 같은 자리를 읽는다.
+     * 값을 읽을 수 없으면 「정책 값 한 벌」은 산문으로만 남고, r1 의 배선 test 가 실제로 그랬다
+     * (제목은 창을 말하는데 단언은 창을 보지 않았다 — vr F-9).
+     */
+    val window: Duration,
+    val maxPerRun: Int,
 ) {
     fun run(): AccountPurgeOutcome {
         val cutoff = clock.now().minus(window)
@@ -111,19 +167,37 @@ class PurgeClosedAccounts(
             }
 
             is DeletionOrder.Ordered -> {
-                AccountPurgeOutcome.Completed(erased(cutoff, order.tables))
+                braked(cutoff, order.tables)
             }
+        }
+    }
+
+    /**
+     * **대상을 먼저 세고 나서 지운다** — 제동이 삭제 **앞**에 서야 「한 행도 지우지 않았다」가
+     * 참이 된다. 세는 질의와 지우는 반복이 한 자리에 있는 것이 그 순서의 보장이다.
+     */
+    private fun braked(
+        cutoff: Instant,
+        order: List<String>,
+    ): AccountPurgeOutcome {
+        val targets = store.closedBefore(cutoff)
+        return if (targets.size > maxPerRun) {
+            AccountPurgeOutcome.RefusedTooMany(targets.size, maxPerRun)
+        } else {
+            AccountPurgeOutcome.Completed(erased(cutoff, order, targets))
         }
     }
 
     private fun erased(
         cutoff: Instant,
         order: List<String>,
+        targets: List<AccountId>,
     ): AccountPurgeReport {
         val purged = mutableListOf<AccountId>()
         val failed = mutableListOf<AccountId>()
+        val causes = mutableMapOf<String, Int>()
         val tallies = order.associateWith { 0 }.toMutableMap()
-        store.closedBefore(cutoff).forEach { account ->
+        targets.forEach { account ->
             when (val outcome = store.erase(account, order)) {
                 is AccountErasure.Erased -> {
                     purged += account
@@ -132,9 +206,10 @@ class PurgeClosedAccounts(
 
                 is AccountErasure.Failed -> {
                     failed += account
+                    causes[outcome.sqlState] = (causes[outcome.sqlState] ?: 0) + 1
                 }
             }
         }
-        return AccountPurgeReport(cutoff, order, purged.toList(), failed.toList(), tallies.toMap())
+        return AccountPurgeReport(cutoff, order, purged.toList(), failed.toList(), causes.toMap(), tallies.toMap())
     }
 }

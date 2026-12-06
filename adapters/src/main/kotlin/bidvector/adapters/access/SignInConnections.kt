@@ -1,6 +1,8 @@
 package bidvector.adapters.access
 
 import bidvector.adapters.persistence.ConnectionSource
+import bidvector.adapters.persistence.LOCK_NOT_AVAILABLE
+import bidvector.adapters.persistence.applyLockWait
 import java.sql.Connection
 import java.sql.SQLException
 import java.time.Duration
@@ -41,7 +43,7 @@ internal class SignInConnections(
     fun <T : Any> withBoundedConnection(block: (Connection) -> T): T? =
         try {
             connections.withConnection { connection ->
-                applyLockWait(connection)
+                connection.applyLockWait(lockWait)
                 block(connection)
             }
         } catch (failure: SQLException) {
@@ -57,24 +59,7 @@ internal class SignInConnections(
      */
     fun <T> withConnection(block: (Connection) -> T): T =
         connections.withConnection { connection ->
-            applyLockWait(connection)
+            connection.applyLockWait(lockWait)
             block(connection)
         }
-
-    /**
-     * 이 **트랜잭션 안에서만** 사는 상한이다 — 셋째 인자 `true` 가 `LOCAL` 이다. 평문
-     * `SET lock_timeout` 이었다면 풀로 돌아간 커넥션에 값이 눌어붙어 다음 차용자 전부에게
-     * 조용히 적용됐을 것이다.
-     */
-    private fun applyLockWait(connection: Connection) {
-        connection.prepareStatement(AccessSql.SET_LOCAL_LOCK_WAIT).use { statement ->
-            statement.setString(1, "${lockWait.toMillis()}ms")
-            statement.executeQuery().use { rs -> rs.next() }
-        }
-    }
-
-    private companion object {
-        /** PostgreSQL 이 `lock_timeout` 초과에 내는 SQLState — 「지금은 못 잡는다」의 표준 신호다. */
-        const val LOCK_NOT_AVAILABLE = "55P03"
-    }
 }

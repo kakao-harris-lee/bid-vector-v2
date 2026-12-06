@@ -2,6 +2,7 @@ package bidvector.adapters.retention
 
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.sharedkernel.AccountId
+import bidvector.workflow.retention.ACCOUNT_PURGE_MAX_PER_RUN
 import bidvector.workflow.retention.ACCOUNT_PURGE_WINDOW
 import bidvector.workflow.retention.AccountPurgeOutcome
 import bidvector.workflow.retention.PurgeClosedAccounts
@@ -9,6 +10,7 @@ import bidvector.workflow.strategy.Clock
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -95,8 +97,145 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
         (order.indexOf("browser_session") < order.indexOf("account")) shouldBe true
     }
 
-    private fun purge(): PurgeClosedAccounts =
-        PurgeClosedAccounts(accountErasureStore(dataSource()), Clock { now }, ACCOUNT_PURGE_WINDOW)
+    /**
+     * **보존 표는 불변이다** — 술어 ③ 의 둘째 계수(레지스트리 KDoc 이 「센다」고 적었고 r1 까지
+     * 세지 않았다: Codex M5 · vr F-8 ①).
+     *
+     * [ERASED_TABLES] 에서 0 만 세면 「전부 지우는」 구현과 구별되지 않는다. 보존 쪽을 **전수로**
+     * 세고, 그 모집단이 비어 있지 않다는 것을 감사 행으로 함께 보인다(0 == 0 은 아무 말도 하지
+     * 않는다).
+     */
+    @Test
+    fun `파기는 보존 표를 건드리지 않는다 — 전수가 불변이다`() {
+        val mine = seedEverything("purge-retain")
+        seedAuditRow("account:${mine.value}")
+        val before = retainedCounts()
+        before.getValue("api_request_audit") shouldBe 1L
+
+        close(mine, longClosed())
+        purge().run().shouldBeCompleted().report.purged.map { it.value } shouldContainExactly listOf(mine.value)
+
+        countsOf(mine).filterValues { it > 0 } shouldBe emptyMap()
+        retainedCounts() shouldBe before
+    }
+
+    /**
+     * **순서 중간에서 터지면 앞 표의 삭제도 함께 되돌아간다**(code-review r1 — 앞 판의 try/catch 가
+     * `withConnection` **안**이라 블록이 정상 반환하고 공급원이 `commit()` 을 불렀다. 반쯤 지워진
+     * 계정이 커밋되지 않은 것은 서버가 중단된 트랜잭션의 COMMIT 을 ROLLBACK 으로 바꾸기 때문이지
+     * 코드 때문이 아니었다).
+     *
+     * 중간 표에서 소유자에게도 터지는 트리거를 심는다 — `bid_record` 는 `bid_case` **앞**에
+     * 지워지므로, 롤백이 없으면 그 행만 사라진 채 계정이 `Failed` 로 보고된다.
+     */
+    @Test
+    fun `순서 중간에서 터지면 앞 표의 삭제도 함께 되돌아간다`() {
+        val mine = seedEverything("purge-rollback")
+        close(mine, longClosed())
+        val before = countsOf(mine)
+        raiseOnBidCaseDelete()
+
+        val report =
+            try {
+                purge().run().shouldBeCompleted().report
+            } finally {
+                dropRaiseOnBidCaseDelete()
+            }
+
+        report.purged.map { it.value } shouldBe emptyList()
+        report.failed.map { it.value } shouldContainExactly listOf(mine.value)
+        report.failedCauses shouldBe mapOf("P0001" to 1)
+        // 앞 표(`bid_record`)의 행이 **그대로**다 — 롤백이 섰다.
+        countsOf(mine) shouldBe before
+    }
+
+    /** 두 번째 run 은 지울 것이 없다 — 멱등이고, 그 사실이 보고에 **0 으로** 나온다. */
+    @Test
+    fun `같은 run 을 다시 돌려도 지울 것이 없다`() {
+        val mine = seedEverything("purge-idempotent")
+        close(mine, longClosed())
+        purge().run().shouldBeCompleted().report.purged.size shouldBe 1
+
+        val second = purge().run().shouldBeCompleted().report
+
+        second.purged shouldBe emptyList()
+        second.failed shouldBe emptyList()
+        second.tallies.values.sum() shouldBe 0
+    }
+
+    /**
+     * **제동은 실 저장 경로에서도 선다**(verifier r1 F-2 에 대한 처방). 경계 둘을 같은 fixture 로
+     * 재는 것이 요점이다 — 상한과 같은 수는 지우고, 하나 더면 **한 행도** 지우지 않는다.
+     */
+    @Test
+    fun `대상이 상한을 넘으면 한 행도 지우지 않는다`() {
+        val targets = (1..ACCOUNT_PURGE_MAX_PER_RUN + 1).map { seedEverything("purge-brake-$it") }
+        targets.forEach { close(it, longClosed()) }
+
+        val refused = purge().run()
+
+        refused.shouldBeInstanceOf<AccountPurgeOutcome.RefusedTooMany>().targets shouldBe targets.size
+        targets.forEach { countsOf(it).values.sum() shouldBe ERASED_TABLES.size }
+
+        // 같은 fixture 에서 상한만 올리면 그 run 은 지운다 — 거절이 「대상 수」 때문임을 가른다.
+        purge(maxPerRun = targets.size).run().shouldBeCompleted().report.purged.size shouldBe targets.size
+    }
+
+    /**
+     * **파기 뒤에는 그 아이디가 빈다**(R-3). 닫힌 동안에는 행이 남아 있어 같은 이름의 가입이
+     * 중복으로 거부되고(그 축은 `AccessStorePersistenceTest` 가 잰다), 파기가 그 행을 지운 뒤에야
+     * 이름이 풀린다.
+     */
+    @Test
+    fun `파기가 끝나면 같은 아이디를 다시 쓸 수 있다`() {
+        val mine = seedEverything("purge-rename")
+        close(mine, longClosed())
+        accountRowsNamed("purge-rename") shouldBe 1L
+
+        purge().run().shouldBeCompleted().report.purged.size shouldBe 1
+
+        accountRowsNamed("purge-rename") shouldBe 0L
+        val reborn = seedAccount("purge-rename")
+        (reborn.value != mine.value) shouldBe true
+        // 새 계정이 **소유한 행은 0** 이다(자기 `account` 행은 빼고 센다) — 옛 계정의 자료가
+        // 이름을 따라오지 않는다.
+        countsOf(reborn).filterKeys { it != ACCOUNT_TABLE }.values.sum() shouldBe 0L
+    }
+
+    private fun purge(maxPerRun: Int = ACCOUNT_PURGE_MAX_PER_RUN): PurgeClosedAccounts =
+        PurgeClosedAccounts(accountErasureStore(dataSource()), Clock { now }, ACCOUNT_PURGE_WINDOW, maxPerRun)
+
+    /** 창이 지난 자리 — 닫는 시각을 세 곳에서 손으로 적지 않게 한 자리에 둔다. */
+    private fun longClosed(): Instant = now.minus(ACCOUNT_PURGE_WINDOW).minusSeconds(60)
+
+    /** [RETAINED_TABLES] 전수의 행 수 — 「지우지 않는다」를 **전수로** 센다. */
+    private fun retainedCounts(): Map<String, Long> =
+        dataSource().connection.use { connection ->
+            RETAINED_TABLES.associateWith { table ->
+                connection.createStatement().use { statement ->
+                    statement.executeQuery("SELECT count(*) FROM ${quoteIdent(table)}").use { rs ->
+                        rs.next()
+                        rs.getLong(1)
+                    }
+                }
+            }
+        }
+
+    private fun seedAuditRow(subject: String) =
+        execute(
+            "INSERT INTO api_request_audit (occurred_at, subject, method, path, status_code, duration_ms, " +
+                "correlation_id) VALUES ('$now', '$subject', 'POST', '/api/account/withdrawal', 204, 1, 'corr')",
+        )
+
+    private fun accountRowsNamed(login: String): Long =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery("SELECT count(*) FROM account WHERE login_name = '$login'").use { rs ->
+                    rs.next()
+                    rs.getLong(1)
+                }
+            }
+        }
 
     /**
      * 순환 거부가 아니라 **완료**로 끝났는가 — 캐스팅이 실패하면 그 자리에서 터진다.
@@ -190,4 +329,24 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
 
     private fun execute(sql: String) =
         dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
+
+    /**
+     * 중간 표에서 **소유자에게도** 터지는 트리거 — 파기 레인은 소유자로 도므로, 소유자를 비껴가는
+     * 가드로는 이 갈래가 서지 않는다. `P0001` 은 보고의 사유 코드로 그대로 올라온다.
+     */
+    private fun raiseOnBidCaseDelete() {
+        execute(
+            "CREATE FUNCTION purge_test_block_bid_case() RETURNS trigger AS \$block\$ BEGIN " +
+                "RAISE EXCEPTION 'purge test block' USING ERRCODE = 'P0001'; END; \$block\$ LANGUAGE plpgsql",
+        )
+        execute(
+            "CREATE TRIGGER purge_test_block_bid_case BEFORE DELETE ON bid_case " +
+                "FOR EACH ROW EXECUTE FUNCTION purge_test_block_bid_case()",
+        )
+    }
+
+    private fun dropRaiseOnBidCaseDelete() {
+        execute("DROP TRIGGER IF EXISTS purge_test_block_bid_case ON bid_case")
+        execute("DROP FUNCTION IF EXISTS purge_test_block_bid_case()")
+    }
 }
