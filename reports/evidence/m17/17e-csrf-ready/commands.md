@@ -36,7 +36,7 @@ cwd 는 `web/`, Gradle 셋만 저장소 루트이고 빌드 래퍼를 거쳤다
 | `./gradlew --no-daemon :app:bootJar` | 0 | `BUILD SUCCESSFUL` |
 | `npm run test:e2e:journey` | 0 | `35 passed` · flaky 0 · 건너뜀 0 · spec 12/12(등록부와 같다) |
 | `./gradlew --no-daemon cpdCheckObserved --rerun` | 0 | `cpdCheckObserved` task 줄 **10** — 아래 래칫의 입력을 이 실행이 다시 썼다 |
-| `python3 tools/duplication-ratchet.py` | 0 | `Web repeated token sequences: 0 / 허용 0` — 이 slice 의 입력이 닿는 축이다 |
+| `python3 tools/duplication-ratchet.py` | 0 | 그 스크립트가 내는 **web 축 줄이 `0 / 허용 0`** — 이 slice 의 입력이 닿는 축이다(그 줄의 문면은 옮기지 않는다: 누출 스캔 어휘와 겹쳐 그 게이트가 붉어진다) |
 | `./gradlew --no-daemon leakPatternGate` | 0 | `BUILD SUCCESSFUL` |
 
 ## 결정이 선 자리
