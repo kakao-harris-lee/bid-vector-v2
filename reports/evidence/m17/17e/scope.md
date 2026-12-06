@@ -46,6 +46,21 @@ in_scope:
   - docs/discovery/capability-map.md               # OPEN 행의 상태
   - milestone-17.md                                # 17E 결과 한 문단
   - reports/evidence/m17/17e/
+  # ↓ 계약 갱신 ② (수정 라운드 1·2, 2026-12-06) — 판정 셋을 닫으며 **밖에 있던 경로**를 등재한다.
+  #   in_scope 는 장식이 아니라 세 술어의 입력이다(커밋 스테이징 · clean-tree 게이트 · 「slice 의
+  #   커밋 집합은 range 가 아니라 in_scope 경로의 변경」). 밖에 있는 파일은 그 게이트가 **더러움을
+  #   보지 못한다** — 신설 production 파일 하나가 실제로 그 밖에 있었다.
+  - app/src/main/kotlin/bidvector/app/retention/   # 신설 파기 러너(종료 코드 열거 · 마침 줄)
+  - web/config/journey-specs.txt                   # 여정 등록부 — 새 spec 은 그 집합 등식이 받는다
+  - adapters/src/main/kotlin/bidvector/adapters/persistence/       # 신설 LockWait.kt — 잠금 상한을 쓰는 자리가 둘이 되어 뽑았다
+  - adapters/src/main/kotlin/bidvector/adapters/notificationinbox/ # R-2 질의 셋의 셋째(청중)
+  - adapters/src/test/kotlin/bidvector/adapters/notificationinbox/ # 그 질의를 실 DB 로 잠그는 자리
+  - adapters/src/test/kotlin/bidvector/adapters/profile/           # V33 뒤 격리 게이트의 등재 사유
+  - tools/prod-env.sh                              # 공유 술어를 모은 자리(17I 의 사본 둘 → 하나)
+  - tools/prod-deploy.sh                           # 그 술어의 호출부(반입) — 두 열 대조로 동등성 실측
+  - tools/prod-requirement-disposal.sh             # 그 술어의 호출부(요건 처분)
+  - web/src/paths.ts                               # LOGIN_PATH 한 자리(새 사본을 지웠다)
+  - web/src/LoginScreen.tsx                        # 세션 종료 사유 문면(D-17E-17)
 out_of_scope:
   - 실제 전자우편 발송 0 — 발송 통로는 열린 결정 ②가 「M17 에 들이지 않는다」로 닫았다(운영자 승인 2026-12-01).
   - 비밀번호 찾기의 재설정 토큰 표면·수명 정책 0 (계약 D-17E-7) — 전달할 수 없는 토큰을 발급하는 공개 API 를 짓지 않는다.
@@ -317,6 +332,12 @@ self-service 비밀번호 변경은 `GRANT UPDATE (passphrase_hash, updated_at) 
   대조하는 두 값도 같은 `compose config --env-file` 산물이라, DB 이름과 app 의 JDBC URL 이 **함께**
   바뀌면 통과한다(이 라운드가 파기 래퍼에서 닫은 바로 그 꼴). 팀장 지시로 공유 술어의 다른 두
   호출부는 건드리지 않았다 — M17 종결 PR 에서 OPEN 으로 올린다.
+- **xtrace 아래의 URL 자격은 반입·요건 처분 호출부에 그대로 남는다**(verifier r2 N-2 ·
+  `OPEN-17I-CONFIG-JSON-CREDENTIALS-IN-XTRACE` 와 같은 계열). 공유 술어를 `bash -x` 로 부르면 그
+  호출 줄과 함수 안의 지역 대입이 URL 을 축어로 찍는다 — 문면 가림은 추적 아래에서 무력하다.
+  **파기 래퍼 몫은 이 라운드가 닫았고**(대조와 고정이 추적 꺼진 범위 안이다 · 가드가 거부 경로에서
+  그것을 잰다) 다른 두 호출부는 같은 지시로 건드리지 않았다. 막는 것은 지금도 「운영 절차에
+  `bash -x` 가 없다」는 가드 단언 하나다.
 
 ## 하네스 레인 변경
 
