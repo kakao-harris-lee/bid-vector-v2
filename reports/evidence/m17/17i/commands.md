@@ -582,6 +582,39 @@ verifier r6 `ready-for-review` · code-reviewer r6 `approve`(판정 SHA `d4a472c
 
 cr R6-1·R6-2·R6-3·R6-4 는 **종결 PR 후속으로 팀장이 등재**한다(이 묶음에서 하지 않는다).
 
+## main(#240 · 17D) 병합 — 합집합 검사와 전건 (2026-12-06)
+
+머지 전 head 최신화로 **고정 SHA** `86ec39ebf` 를 병합했다(`--no-ff` · 부모 둘 · stash 미사용).
+겹친 파일은 여덟이고 **둘이 충돌**했으며, **충돌 없이 깨진 자리가 둘** 있었다.
+
+| 자리 | 갈린 것 | 해소 |
+|---|---|---|
+| `source.scoped-packages` | 양쪽이 **각각 하나**를 더했다(`adapters.requirement` · `adapters.evaluationsnapshot`) | **둘 다 남겼다** |
+| `EXPECTED_EXEMPT_COUNT` | **111 과 106** | 어느 쪽도 옮기지 않고 병합된 세 목록을 기계로 다시 셌다(목록 안 중복 0 · 교차 중복 0 · 합 == 합집합). **분해가 서는지**까지 봤다 — 공통 base + 내 증분 + 17D 증분 둘(`BidWorksheetQuery` · `SingleNoticeQuery`) · 양쪽이 지운 것 0. 주석은 17D 의 규율 문면(계수를 주석에 옮겨 적지 않는다)을 받았다 — 내 쪽 문면의 층별 수는 그 규율이 금지하는 사본이고 이미 낡아 있었다 |
+| **조용히 깨진 둘** — 요청 E2E 와 제안 E2E | 17D 가 `NoticeByIdPort.find` 를 **판 번호 봉투**로 넓혔고 내 두 자리가 그 결과를 공고 자리에 그대로 넘기고 있었다 | 봉투에서 공고만 꺼낸다(판정은 판 번호를 쓰지 않는다). **자동 병합은 조용했고 컴파일이 잡았다** — 충돌 0 이 보존의 증거가 아니라는 그 부류다 |
+
+**합집합 점검은 전부 기계다**: 충돌 표지 0 · properties 중복 키 0(네 파일) · `gate-tests` 의 열
+전부 사전순·중복 0 · OpenAPI 중복 키 0(로드 OK) · Flyway 버전 중복 0(이 slice 는 마이그레이션 0) ·
+공유 파일 여덟의 줄 수가 `base + 내 증분 + 17D 증분`과 **차이 0**(게이트 test 하나만 +1 이고 그것이
+위 수기 해소다) · 가드의 백틱 모집단은 손댈 것이 없다(17D 가 `tools/`·`docker/` 를 만지지 않았다).
+
+**전건 — 병합 뒤**(`clean` 선행 · `--no-build-cache` · 직렬 · `setsid` · 가드는 묶음 밖).
+
+- cmd: `clean` → `--continue --no-build-cache check` → `qualityBaseline` → `--max-workers=1
+  --continue mutationCheck` → `cpdCheckObserved --rerun` → `python3 tools/duplication-ratchet.py`
+  → `bash tools/one-command-check.sh` · exit **0 · 0 · 0 · 0 · 0 · 0 · 0**
+  (`check` 는 `BUILD SUCCESSFUL in 49m 32s` · `433 actionable tasks: 402 executed, 31 up-to-date`).
+- **무엇이 실제로 돌았나**(결과 XML 합산): tests **5208** · failures **0** · errors **0** ·
+  skipped **4**(원천의 것) · 결과 XML **635**. 모듈별 adapters 1641 · app 1310 · workflow 875 ·
+  build-logic 461 · procurement 349 · decision 272 · shared-kernel 94 · strategy 84 · settlement 51 ·
+  qualification 38 · bidding 33. 꼬리표가 붙은 test task 는 **`:build-logic:test` 하나**이고, 그것은
+  같은 트리에서 값싼 묶음이 **실행해** 초록을 낸 뒤라 선언 입력이 그대로다.
+- `one-command-check` 는 Kotlin 전건에 더해 **Python 열둘**(S-1~S-12)과 **web 열셋**(W-1~W-13 —
+  마지막이 **여정 e2e**)을 돌았고 마지막 줄이 「완료」다.
+- qualification mutation: **133 생성 · 108 죽임 · 81%**(바닥 77%).
+- 중복 래칫: adapters **151 / 허용 151** · app **129 / 허용 129** · 셸 짝 **5 / 허용 5** · exit 0.
+- 가드(**전경** · 묶음 밖): exit 0 · `통과 1911 · 어긋남 0`.
+
 ## 비밀값 스캔
 
 - cmd: `grep -rniE -f config/quality/leak-patterns.txt` 를 이 slice 의 변경 경로에
