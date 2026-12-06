@@ -56,7 +56,12 @@ class OpenApiBidPriceContractTest : HttpIntegrationTestBase() {
     private fun authorizedHeaders(): HttpHeaders = session.headers()
 
     private fun body(currentActiveBids: Any? = 0): Map<String, Any?> =
-        mapOf("noticeNumber" to "BP-1", "noticeRound" to "000", "currentActiveBids" to currentActiveBids)
+        mapOf(
+            "requestKey" to nextEvaluationRequestKey(),
+            "noticeNumber" to "BP-1",
+            "noticeRound" to "000",
+            "currentActiveBids" to currentActiveBids,
+        )
 
     private fun post(
         requestBody: Map<String, Any?> = body(),
@@ -175,7 +180,10 @@ class OpenApiBidPriceContractTest : HttpIntegrationTestBase() {
     @Test
     fun `요청 스키마의 속성과 필수 집합이 구현과 같다`() {
         spec.propertyKeys("BidPriceRequestBody") shouldBe
-            setOf("noticeNumber", "noticeRound", "currentActiveBids")
+            setOf("requestKey", "noticeNumber", "noticeRound", "currentActiveBids")
+        // `requestKey` 는 **선택**이다(운영자 결정 2026-12-05 H4) — 필수로 두면 배포 순간 열려 있던
+        // 탭의 옛 번들이 첫 평가 요청에서 400 을 받는다. 키 없는 요청에는 멱등이 서지 않고, 서버가
+        // 키를 지어내지도 않는다(그 거동은 HTTP test 가 잰다).
         spec.requiredKeys("BidPriceRequestBody") shouldBe
             setOf("noticeNumber", "noticeRound", "currentActiveBids")
     }

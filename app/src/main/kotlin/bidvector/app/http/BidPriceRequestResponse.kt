@@ -4,9 +4,11 @@ import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.PublishedFloorTrustPolicyData
 import bidvector.decision.trustPublishedFloorRate
 import bidvector.procurement.Notice
+import bidvector.sharedkernel.BaseAmount
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.export
 import bidvector.workflow.evaluation.CandidateEvaluation
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import com.fasterxml.jackson.annotation.JsonUnwrapped
@@ -44,6 +46,11 @@ data class BidPriceRequestResponse(
     @get:JsonUnwrapped val baseAmount: BaseAmountFields,
     @get:JsonUnwrapped val floorRate: FloorRateFields,
     @get:JsonUnwrapped val priceAxes: PriceAxesFields,
+    /**
+     * **이 평가가 얼려졌는가**(M17/17D, 계약 R-3) — 평가의 사실이 아니라 **이 요청**의 사실이다.
+     * 복원 응답에서는 늘 `RECORDED` 이고, 그래서 복원 등식이 이 묶음만 빼고 선다.
+     */
+    @get:JsonUnwrapped val snapshot: SnapshotFields,
     val disclosures: List<String>,
 )
 
@@ -130,6 +137,7 @@ fun bidPriceRequestResponseOf(
     evaluation: CandidateEvaluation,
     currentActiveBids: Int,
     inbox: NotificationInboxOutcome?,
+    snapshotWrite: EvaluationSnapshotWrite,
 ): BidPriceRequestResponse =
     BidPriceRequestResponse(
         noticeNumber = run.notice.id.number.value,
@@ -144,9 +152,14 @@ fun bidPriceRequestResponseOf(
         evaluation = evaluationDetailFieldsOf(evaluation, run.notice),
         notification = notificationFieldsOf(run, inbox),
         qualification = qualificationFieldsOf(run.licenseJudgement),
-        baseAmount = baseAmountFieldsOf(run.notice),
+        baseAmount =
+            baseAmountFieldsOf(
+                amount = run.notice.baseAmount?.amount,
+                resolutionLabel = run.notice.baseAmount?.let(::baseAmountResolutionLabel),
+            ),
         floorRate = floorRateFieldsOf(run.notice, run.floorTrustPolicy),
         priceAxes = priceAxesFieldsOf(run.mlOutcome()),
+        snapshot = snapshotFieldsOf(snapshotWrite),
         disclosures = BidPriceDisclosure.entries.map { it.name },
     )
 
@@ -166,7 +179,7 @@ private fun notificationFieldsOf(
     )
 
 /** 포트의 결과 → 표시 상태. 소진 `when` 이라 결과 갈래가 늘면 답을 주지 않고는 컴파일되지 않는다. */
-private fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordState =
+internal fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordState =
     when (inbox) {
         NotificationInboxOutcome.Created -> InboxRecordState.RECORDED_NEW
         NotificationInboxOutcome.Updated -> InboxRecordState.RECORDED_UPDATED
@@ -174,7 +187,7 @@ private fun inboxRecordStateOf(inbox: NotificationInboxOutcome?): InboxRecordSta
     }
 
 /** 사유는 기록하지 않은 갈래에만 있다 — 기록된 응답에 사유 칸이 서면 화면이 둘을 함께 읽는다. */
-private fun inboxNotRecordedReasonOf(inbox: NotificationInboxOutcome?): InboxRecordNotRecordedReason? =
+internal fun inboxNotRecordedReasonOf(inbox: NotificationInboxOutcome?): InboxRecordNotRecordedReason? =
     when (inbox) {
         null -> InboxRecordNotRecordedReason.NO_ACCOUNT_SUBJECT
         NotificationInboxOutcome.Failed -> InboxRecordNotRecordedReason.INBOX_WRITE_FAILED
@@ -195,15 +208,25 @@ private fun priceAxesFieldsOf(mlOutcome: MlAnalysisOutcome?): PriceAxesFields {
     )
 }
 
-private fun baseAmountFieldsOf(notice: Notice): BaseAmountFields {
-    val exported = notice.baseAmount?.amount?.export()
+/**
+ * 기초금액 칸 — **살아 있는 조립과 복원이 같은 함수를 쓴다**(M17/17D). 두 벌로 두면 칸이 하나 늘 때
+ * 한쪽만 고쳐지고, 그 어긋남은 「복원 화면이 그때와 다르다」로 나타난다.
+ *
+ * 해석 라벨을 **인자로 받는** 이유: 살아 있는 쪽은 `ResolvedBaseAmount` 에서 라벨을 뜨고 복원 쪽은
+ * 얼린 열거의 `name` 을 쓴다. 그 둘이 같은 낱말이라는 것은 호출부가 아니라 어휘 등식 test 가 진다.
+ */
+internal fun baseAmountFieldsOf(
+    amount: BaseAmount?,
+    resolutionLabel: String?,
+): BaseAmountFields {
+    val exported = amount?.export()
     return BaseAmountFields(
         baseAmountWon = exported?.won,
         baseAmountCurrency = exported?.currency?.name,
         baseAmountBasis = exported?.basis?.name,
         baseAmountVatTreatment = exported?.vatTreatment?.name,
         baseAmountProvenance = exported?.provenance?.let(::provenanceLabel),
-        baseAmountResolution = notice.baseAmount?.let(::baseAmountResolutionLabel),
+        baseAmountResolution = resolutionLabel,
     )
 }
 

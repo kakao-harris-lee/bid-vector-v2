@@ -78,7 +78,10 @@ class NotificationTriggerEndpointTest : HttpIntegrationTestBase() {
         val response =
             session.post(
                 "/api/bid-price-requests",
-                """{"noticeNumber":"$number","noticeRound":"000","currentActiveBids":0}""",
+                """
+                {"requestKey":"${nextEvaluationRequestKey()}","noticeNumber":"$number",
+                 "noticeRound":"000","currentActiveBids":0}
+                """.trimIndent(),
             )
         response.statusCode.value() shouldBe OK_STATUS
         return response.body.orEmpty()

@@ -3,6 +3,7 @@ package bidvector.adapters.architecture
 import java.io.File
 import bidvector.adapters.audit.ALLOWED_ROOTS as AUDIT_ROOTS
 import bidvector.adapters.evaluation.ALLOWED_ROOTS as EVALUATION_ROOTS
+import bidvector.adapters.evaluationsnapshot.ALLOWED_ROOTS as EVALUATION_SNAPSHOT_ROOTS
 import bidvector.adapters.event.ALLOWED_ROOTS as EVENT_ROOTS
 import bidvector.adapters.extraction.ALLOWED_ROOTS as EXTRACTION_ROOTS
 import bidvector.adapters.koneps.ALLOWED_ROOTS as KONEPS_ROOTS
@@ -43,6 +44,7 @@ internal object ScopedAllowedRoots {
         mapOf(
             "bidvector.adapters.audit" to AUDIT_ROOTS,
             "bidvector.adapters.evaluation" to EVALUATION_ROOTS,
+            "bidvector.adapters.evaluationsnapshot" to EVALUATION_SNAPSHOT_ROOTS,
             "bidvector.adapters.event" to EVENT_ROOTS,
             "bidvector.adapters.extraction" to EXTRACTION_ROOTS,
             "bidvector.adapters.koneps" to KONEPS_ROOTS,

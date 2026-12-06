@@ -1,8 +1,5 @@
 package bidvector.app.http
 
-import bidvector.adapters.evaluation.NoticeWatchSubjectPort
-import bidvector.app.wiring.BidPriceRequestFactory
-import bidvector.app.wiring.BidPriceRequestOutcome
 import bidvector.app.wiring.BidPriceRequestRun
 import bidvector.decision.MlUnavailableReason
 import bidvector.decision.PUBLISHED_FLOOR_TRUST_POLICY
@@ -16,6 +13,7 @@ import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.FloorRate
 import bidvector.sharedkernel.Resolution
+import bidvector.workflow.evaluation.EvaluationSnapshotWrite
 import bidvector.workflow.evaluation.MlAnalysisOutcome
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.assertions.withClue
@@ -42,10 +40,11 @@ class BidPriceRequestResponseTest {
         ml: MlAnalysisOutcome = MlAnalysisOutcome.Unavailable(MlUnavailableReason.ScoreNotProvided),
         currentActiveBids: Int = 0,
         inbox: NotificationInboxOutcome? = NotificationInboxOutcome.Created,
+        snapshotWrite: EvaluationSnapshotWrite = EvaluationSnapshotWrite.Stored,
     ): BidPriceRequestResponse {
         val run = runFor(notice, judgement, ml, currentActiveBids)
         val evaluation = runBlocking { run.evaluate() }
-        return bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox)
+        return bidPriceRequestResponseOf(run, evaluation, currentActiveBids, inbox, snapshotWrite)
     }
 
     private fun runFor(
@@ -53,20 +52,7 @@ class BidPriceRequestResponseTest {
         judgement: bidvector.qualification.LicenseJudgement,
         ml: MlAnalysisOutcome,
         currentActiveBids: Int,
-    ): BidPriceRequestRun {
-        val outcome =
-            BidPriceRequestFactory(
-                notices = FakeNoticeByIdPort(mapOf(notice.id to notice)),
-                strategyRepository = TestStrategyRepository(bidPriceStrategy()),
-                licenseJudgements = FakeLicenseJudgementPort(judgement),
-                watchSubjects = NoticeWatchSubjectPort(),
-                mlAnalysis = CountingMlAnalysisPort(ml),
-                correlationIds = SequentialCorrelationIdFactory(),
-                clock = clock,
-                notificationInbox = InMemoryNotificationInbox(),
-            ).forRequest(TEST_BID_ACCOUNT, notice.id, currentActiveBids)
-        return (outcome as BidPriceRequestOutcome.Prepared).run
-    }
+    ): BidPriceRequestRun = preparedBidPriceRun(notice, judgement, clock, TEST_BID_ACCOUNT, currentActiveBids, ml)
 
     @Test
     fun `가격 세 축은 값이 아니라 상태와 사유로 답한다 — 값 필드가 없다`() {

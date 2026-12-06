@@ -84,6 +84,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '부재 사유의 문면 — 금액 토큰·명령 토큰·시각 원문이 아니다. 값을 받지 않고 사유만 받는다',
   },
+  {
+    // M17/17D codex r4 M2 — 통화 칸이 **확인된 원인가**를 내는 술어. 「없으면 원으로 본다」를 쓰지
+    // 않는 자리(장부 금액·하한 여유)가 이것으로 묻는다.
+    key: 'display/moneyDisplay.ts#isConfirmedKrw',
+    kind: OTHER_AXIS,
+    why: '통화 확인 술어 — 참·거짓을 내고 글자를 만들지 않는다. 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
   { key: 'display/timeDisplay.ts#daysUntil', kind: OTHER_AXIS, why: '달력일 차를 수로 낸다. 글자를 만들지 않는다' },
   { key: 'display/timeDisplay.ts#dayCountText', kind: OTHER_AXIS, why: 'D-day 문면. 시각 원문을 그리는 자리가 아니다' },
   {

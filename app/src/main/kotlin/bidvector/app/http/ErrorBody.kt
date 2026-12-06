@@ -117,6 +117,9 @@ object ErrorCode {
      */
     const val NOTICE_NOT_FOUND = "NOTICE_NOT_FOUND"
 
+    /** M17/17D ① — 그 공고에 대해 얼린 평가가 없다. 공고 부재와 **다른 사실**이라 코드를 가른다. */
+    const val EVALUATION_SNAPSHOT_NOT_FOUND = "EVALUATION_SNAPSHOT_NOT_FOUND"
+
     // D-6A3-4·D-6A3-7·D-6A3-5 — 평가 dry-run endpoint 셋(전부 409/400).
     const val MAX_ACTIVE_BIDS_NOT_CONFIGURED = "MAX_ACTIVE_BIDS_NOT_CONFIGURED"
     const val CANDIDATE_CAP_EXCEEDED = "CANDIDATE_CAP_EXCEEDED"
@@ -230,6 +233,11 @@ object ErrorMapping {
                 ErrorCode.NOTICE_NOT_FOUND to "요청한 공고를 찾을 수 없다"
             }
 
+            // M17/17D ① — 그 공고에 대해 얼린 평가가 없다(「아직 평가하지 않았다」).
+            is NoEvaluationSnapshotException -> {
+                ErrorCode.EVALUATION_SNAPSHOT_NOT_FOUND to "얼린 평가가 없다"
+            }
+
             // 네 표면의 형식 오류가 한 갈래다(사유는 이 함수 KDoc).
             is InvalidEvaluationRequestException,
             is InvalidNoticeSearchException,
@@ -295,6 +303,7 @@ class GlobalErrorHandler {
     @ExceptionHandler(
         NoHandlerFoundException::class,
         NoticeNotFoundException::class,
+        NoEvaluationSnapshotException::class,
     )
     fun notFound(
         exception: Throwable,

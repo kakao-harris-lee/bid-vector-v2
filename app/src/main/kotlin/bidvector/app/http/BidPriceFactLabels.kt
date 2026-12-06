@@ -97,7 +97,7 @@ internal fun mlUnavailableReasonLabelOf(outcome: MlAnalysisOutcome?): String? =
     (outcome as? MlAnalysisOutcome.Unavailable)
         ?.let { mlUnavailableReasonCode(it.reason) }
 
-private fun mlUnavailableReasonCode(reason: MlUnavailableReason): String =
+internal fun mlUnavailableReasonCode(reason: MlUnavailableReason): String =
     when (reason) {
         MlUnavailableReason.ScoreNotProvided -> "SCORE_NOT_PROVIDED"
         MlUnavailableReason.DeadlineExceeded -> "DEADLINE_EXCEEDED"

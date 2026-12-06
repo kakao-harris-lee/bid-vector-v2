@@ -114,6 +114,26 @@ internal object BiddingSql {
     const val LATEST_DRAFT_ID =
         "SELECT id FROM bid_draft WHERE account_id = ? AND case_id = ? ORDER BY draft_seq DESC LIMIT 1"
 
+    /**
+     * 되읽기(M17/17D ②) — **계정 술어가 먼저**다(15A). `draft_seq DESC` 가 마지막 제시를 고르고,
+     * 그 열은 `UNIQUE (case_id, draft_seq)` 라 정렬이 전순서다(동률이 없다).
+     */
+    const val SELECT_LATEST_DRAFT =
+        "SELECT amount_won, amount_currency, amount_vat, amount_provenance, chosen_option_ref, " +
+            "presented_at, snapshot_notice_revision, snapshot_taken_at, snapshot_deadline_at, " +
+            "snapshot_floor_rate_fraction, snapshot_floor_rate_origin_kind, " +
+            "snapshot_floor_rate_origin_detail, snapshot_base_amount_won, " +
+            "snapshot_base_amount_currency, snapshot_base_amount_vat, " +
+            "snapshot_base_amount_provenance, snapshot_base_amount_provenance_detail " +
+            "FROM bid_draft WHERE account_id = ? AND case_id = ? ORDER BY draft_seq DESC LIMIT 1"
+
+    /** 건마다 기록은 하나다 — 그래도 `record_seq DESC LIMIT 1` 로 적어 정정 경로가 생겨도 선다. */
+    const val SELECT_RECORD =
+        "SELECT amount_won, amount_currency, amount_vat, amount_provenance, chosen_option_ref, " +
+            "submitted_at, confirmed_at, retroactive, draw_numbers, evidence_ref, " +
+            "evidence_retain_until, memo " +
+            "FROM bid_record WHERE account_id = ? AND case_id = ? ORDER BY record_seq DESC LIMIT 1"
+
     const val INSERT_RECORD =
         "INSERT INTO bid_record (" +
             "case_id, account_id, record_seq, amount_won, amount_currency, amount_vat, " +

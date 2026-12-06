@@ -190,6 +190,10 @@ class OpenApiBidPriceVocabularyTest {
             "bidPriceMenuNotComputedReason" to BidPriceMenuNotComputedReason.entries.names(),
             "disclosures" to BidPriceDisclosure.entries.names(),
             "unjudgedAxes" to UnjudgedQualificationAxis.entries.names(),
+            // M17/17D — 적재 결과 둘. 문서가 enum 을 선언한 칸마다 구현 어휘를 재는 표가 있어야
+            // 한다는 등식이 이 둘을 요구했다(라운드 2 실측: 문서 23 · 표 21).
+            "snapshotRecordState" to SnapshotRecordState.entries.names(),
+            "snapshotNotRecordedReason" to SnapshotNotRecordedReason.entries.names(),
         )
 
     private fun List<Enum<*>>.names(): Set<String> = map { it.name }.toSet()

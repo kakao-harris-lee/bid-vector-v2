@@ -79,7 +79,8 @@ abstract class PrefilterProbeSupport : CandidatePrefilterDbSupport() {
         source: PrefilterSource,
         id: NoticeId,
     ): List<String> {
-        val notice = requireNotNull(JdbcNoticeById(dataSource()).find(id)) { "심은 행을 복원하지 못했다: $id" }
+        val notice =
+            requireNotNull(JdbcNoticeById(dataSource()).find(id)) { "심은 행을 복원하지 못했다: $id" }.notice
         val subject = (NoticeWatchSubjectPort().subjectFor(notice) as WatchSubjectOutcome.Found).subject
         val fromText = listOf(subject.keywordText.value, subject.fullText.value).filter { it.isNotEmpty() }
         val fromCategories = subject.categories.map { it.value }
