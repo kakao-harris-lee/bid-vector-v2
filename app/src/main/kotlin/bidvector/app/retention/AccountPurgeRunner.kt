@@ -78,6 +78,12 @@ class AccountPurgeRunner(
     /**
      * 마침 줄 — 운영자가 읽는 것은 「몇 계정이 사라졌나 · 몇이 남았나 · 표별 몇 행」이다.
      * 계정 식별자는 싣지 않는다(탈퇴한 사람의 식별자를 로그에 남기지 않는다).
+     *
+     * **`sortedBy` 를 쓰지 않는다**(`SampleGaugeLines` 와 같은 처방). 그 inline 함수는 비교자
+     * 클래스를 하나 낳고 그 클래스의 `SourceFile` 은 stdlib 의 것이라 배포물 내용 게이트
+     * (`jarContentGate`·`packageOwnershipGate`)가 거부한다 — 「이 모듈의 산출물은 이 모듈이
+     * 게이트를 통과한 소스에서만 나온다」가 그 게이트의 뜻이다. 표 이름이 `String` 이므로
+     * 키를 `sorted()`(inline 이 아니다) 한 뒤 값을 찾아 쓰면 족하다.
      */
     private fun finishLine(
         report: AccountPurgeReport,
@@ -85,7 +91,7 @@ class AccountPurgeRunner(
     ): String =
         "account-purge result=${exitCode.name.lowercase()} cutoff=${report.cutoff} " +
             "purged=${report.purged.size} failed=${report.failed.size} " +
-            "rows=${report.tallies.entries.sortedBy { it.key }.joinToString(",") { "${it.key}=${it.value}" }}"
+            "rows=${report.tallies.keys.sorted().joinToString(",") { "$it=${report.tallies.getValue(it)}" }}"
 }
 
 /** 실패한 계정이 하나라도 있으면 **0 이 아니다** — 그 계정은 다음 run 까지 남아 있다. */
