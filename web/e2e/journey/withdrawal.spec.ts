@@ -21,7 +21,8 @@ import {
  *
  * 재는 것 셋 — 어느 하나도 jsdom 에서는 설 수 없다(실 쿠키·실 서버·실 이동이 필요하다).
  *   ① 탈퇴하면 로그인 자리로 가고 **왜인지 말한다**(계약 D-17E-17 의 대가를 화면이 갚는다)
- *   ② **그 세션으로 보호 화면에 들어가지 못한다** — 남은 쿠키가 서지 않는다
+ *   ② **그 세션으로 보호 화면에 들어가지 못한다** — 남은 쿠키에 서버가 401 로 답하고 화면이
+ *      「세션 없음」 얼굴을 낸다(제품은 자동으로 떠밀지 않는다 — 그 계약을 여기서 잰다)
  *   ③ **같은 자격으로 다시 로그인되지 않는다** — 닫힌 계정은 없는 것으로 읽힌다
  */
 const PASSPHRASE = 'journey-withdrawal-passphrase';
@@ -55,8 +56,16 @@ test('탈퇴하면 그 세션도 그 자격도 더 이상 서지 않는다', asy
   expect(new URL(page.url()).pathname).toBe('/login');
   await expect(page.getByTestId('session-ended-note')).toContainText('탈퇴');
 
-  // ② 남은 쿠키가 서지 않는다 — 보호 화면을 직접 치면 로그인으로 떠밀린다.
+  // ② 남은 쿠키가 서지 않는다. **제품은 보호 경로에서 자동으로 떠밀지 않는다** — 서버가 401 로
+  //    답하고 화면이 「세션 없음」 얼굴과 로그인으로 가는 길을 낸다(`SignedOutFace` — 화면 test 들이
+  //    같은 얼굴을 잰다). 그래서 쿠키가 서지 않는다는 사실은 **401 응답으로 직접** 재고, 그 길을
+  //    따라가 로그인 자리에 서는 것까지 잰다(앞 판은 있지도 않은 리다이렉트를 기다렸다).
+  const refusedRead = page.waitForResponse((one) => one.url().includes('/api/') && one.status() === 401);
   await page.goto('/settings');
+  await expect(page.getByTestId('signed-out')).toBeVisible();
+  expect((await refusedRead).status()).toBe(401);
+
+  await page.getByRole('link', { name: '로그인 화면으로' }).click();
   await expect(page.getByTestId('screen-login')).toBeVisible();
   expect(new URL(page.url()).pathname).toBe('/login');
 

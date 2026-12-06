@@ -178,8 +178,11 @@ object ErrorCode {
  *
  * **공유 자리다**(M17/17E — CPD 가 사본 둘을 잡았다). 거부를 내는 controller 가 둘이 됐고,
  * 사본을 두면 한쪽만 고쳐지는 날 그 controller 의 거부만 상관 id 를 잃거나 입력값을 싣는다.
+ *
+ * `internal` 이다(cr r1 LOW) — 부르는 자리가 이 모듈의 controller 둘뿐이라 같은 라운드에 뽑은
+ * 다른 공유 자리(`claimedBy` · `ownerDataSource` · 파기 저장소)와 같은 넓이로 둔다.
  */
-fun refusedWith(
+internal fun refusedWith(
     request: HttpServletRequest,
     status: HttpStatus,
     code: String,

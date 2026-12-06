@@ -31,8 +31,7 @@ import tools.jackson.databind.JsonNode
  * 않는다 — 열거가 아니라 구성이다.
  *
  * **CSRF 는 이 클래스가 보지 않는다.** [RequestAuthenticationFilter] 가 안전하지 않은 메서드
- * 전부에서 요구하므로 `POST` 인 것으로 충분하다. 본문을 받지 않는 것도 의도다 — 받을 값이 없고,
- * 없으면 `Content-Type` 협상·키 검사·바인딩 표면이 함께 없다.
+ * 전부에서 요구하므로 `POST` 인 것으로 충분하다.
  */
 @RestController
 @RequestMapping(AccountScopedRoutes.ACCOUNT)
@@ -47,6 +46,9 @@ class AccountSecurityController(
      *
      * 멱등이다 — 살아 있는 세션이 없어도 같은 204 다(「세션이 있었는지」를 응답으로 알리지 않는
      * 것은 로그아웃과 같은 규율이다).
+     *
+     * **본문을 받지 않는 것도 의도다** — 받을 값이 없고, 없으면 `Content-Type` 협상·키 검사·
+     * 바인딩 표면이 함께 없다. 자격을 바꾸는 둘은 현재 비밀 문구가 필요해 본문을 받는다.
      */
     @PostMapping(AccountScopedRoutes.ACCOUNT_SESSIONS_REVOKE_ALL)
     fun revokeAllSessions(request: HttpServletRequest): ResponseEntity<Any> {
@@ -98,6 +100,12 @@ class AccountSecurityController(
         request: HttpServletRequest,
     ): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
+        // **이 요청의 감사 주체만 비계정 어휘다**(D-17E-5). `api_request_audit` 는 보존 대상이라
+        // 계정이 파기된 뒤에도 보존 기간 동안 남는데, 주체가 `account:<번호>` 면 「그 번호가
+        // 탈퇴했다」가 그 기간 내내 남는다. 인증과 계정 바인딩은 그대로이고 바뀌는 것은 **장부에
+        // 적히는 이름** 하나다 — 인증 필터가 심어 둔 값을 덮는다(감사 필터는 dispatch 가 끝난
+        // 뒤에 그 속성을 읽는다). 재확인이 실패한 시도도 같은 이유로 같은 라벨이다.
+        request.setAttribute(AUDIT_SUBJECT_ATTRIBUTE, WITHDRAWAL_AUDIT_SUBJECT)
         val payload = body.requireObject().requireKnownKeys(setOf("passphrase"))
         val outcome =
             access.requestWithdrawal(account, ClearPassphrase.wrap(payload.requiredNonBlankText("passphrase")))
@@ -122,4 +130,13 @@ class AccountSecurityController(
     /** 재확인 실패 — **사유를 나누지 않는다**(불일치·잠김·경합·자격 이동이 한 답이다). */
     private fun reauthenticationFailed(request: HttpServletRequest): ResponseEntity<Any> =
         refusedWith(request, HttpStatus.FORBIDDEN, ErrorCode.REAUTHENTICATION_FAILED, "현재 비밀번호를 다시 확인하라")
+
+    internal companion object {
+        /**
+         * 탈퇴 요청의 감사 주체(D-17E-5) — **계정 식별자가 들어가지 않는 고정 라벨**이다.
+         * 인증 필터의 `unauthenticated` 와도, `account:<번호>` 와도 겹치지 않는 어휘라 장부를
+         * 읽는 쪽이 그 행을 가릴 수 있다.
+         */
+        internal const val WITHDRAWAL_AUDIT_SUBJECT = "account-withdrawal"
+    }
 }

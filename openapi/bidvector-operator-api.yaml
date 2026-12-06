@@ -3512,10 +3512,13 @@ components:
           type: string
           maxLength: 500
           description: 정정은 **사유가 필수**다 — 원본은 타임라인에 남는다(500자 상한).
-    # M15/15B — 가입 요청. 길이·글자 규칙은 operation description 이 정본이고, 여기서는 계약의
-    # 상한만 적는다(서버가 정책 데이터로 판정한다 — 이 문서가 그 판정을 대신하지 않는다).
-    # M17/17E — 비밀번호 변경. 두 키뿐이고 알려진 키 밖은 400 이다. 새 값의 길이 범위는
-    # 가입과 **같은 수**다(정책이 한 벌이라 그 수가 두 자리에 갈리지 않는다).
+    # M17/17E — 비밀번호 변경. 두 키뿐이고 알려진 키 밖은 400 이다.
+    #
+    # **길이 정책은 새 값에만 건다**(code-review r1 · Codex r1 medium). 현재 값은 **이미 발급된**
+    # 자격이고, 운영자 명령(`create`·`rotate`)은 가입 정책의 길이를 요구하지 않는다 — 그 자격으로
+    # 로그인한 사람이 비밀번호를 바꾸려는데 계약을 검증하는 클라이언트가 **전송 전에** 거절하면
+    # 그 계정은 자기 비밀번호를 바꿀 수 없다. 그래서 현재 값 칸은 `SignInRequest.passphrase` 와
+    # 같은 모양이다(제약 없음). 새 값은 가입과 **같은 수**다(정책이 한 벌이다).
     PassphraseChangeRequest:
       type: object
       required:
@@ -3524,13 +3527,12 @@ components:
       properties:
         currentPassphrase:
           type: string
-          minLength: 10
-          maxLength: 1024
         newPassphrase:
           type: string
           minLength: 10
           maxLength: 1024
-    # M17/17E — 탈퇴 요청. 재확인 값 한 칸뿐이다.
+    # M17/17E — 탈퇴 요청. 재확인 값 한 칸뿐이고, 그 칸은 **현재 자격**이라 위와 같은 이유로
+    # 길이 제약을 두지 않는다.
     WithdrawalRequest:
       type: object
       required:
@@ -3538,8 +3540,8 @@ components:
       properties:
         passphrase:
           type: string
-          minLength: 10
-          maxLength: 1024
+    # M15/15B — 가입 요청. 길이·글자 규칙은 operation description 이 정본이고, 여기서는 계약의
+    # 상한만 적는다(서버가 정책 데이터로 판정한다 — 이 문서가 그 판정을 대신하지 않는다).
     SignUpRequest:
       type: object
       required:

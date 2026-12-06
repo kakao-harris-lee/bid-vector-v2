@@ -37,6 +37,10 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
     @Autowired
     private lateinit var access: InMemoryBrowserAccessTransaction
 
+    /** 감사 장부 — **실제 필터가 쓴 행**을 본다(요청 속성을 들여다보지 않는다). */
+    @Autowired
+    private lateinit var auditSink: RecordingAuditSink
+
     private lateinit var session: SessionTestClient
 
     @BeforeEach
@@ -95,6 +99,32 @@ class AccountSelfServiceEndpointTest : HttpIntegrationTestBase() {
         withdraw("wrong-passphrase-value").statusCode.value() shouldBe 403
 
         signInWith(TEST_PASSPHRASE).statusCode.value() shouldBe 201
+    }
+
+    /**
+     * **탈퇴 요청의 감사 주체는 계정 식별자를 담지 않는다**(D-17E-5 · r1 Codex high · cr MEDIUM).
+     *
+     * `api_request_audit` 는 보존 대상이라 계정이 파기된 뒤에도 보존 기간 동안 남는다. 주체가
+     * `account:<번호>` 면 「그 번호가 탈퇴했다」가 그 기간 내내 남고, 그것은 이 slice 가 파기로
+     * 끊으려는 바로 그 연결이다.
+     *
+     * **실제 감사 필터를 지난 저장 행**으로 잰다 — 요청 속성을 직접 들여다보면 「필터가 그 속성을
+     * 언제 읽는가」가 측정 밖이다. 비밀번호 변경이 **양성 대조**다: 같은 계정 범위 요청인데 그쪽
+     * 주체에는 계정 라벨이 그대로 남아야 「탈퇴만 덮었다」가 선다.
+     */
+    @Test
+    fun `탈퇴 요청의 감사 주체는 계정 식별자를 담지 않는다 — 변경 요청은 그대로다`() {
+        auditSink.records.clear()
+        changePassphrase("wrong-passphrase-value", NEW_PASSPHRASE).statusCode.value() shouldBe 403
+        val changeSubject = auditSink.records.single().subject
+
+        auditSink.records.clear()
+        withdraw("wrong-passphrase-value").statusCode.value() shouldBe 403
+        val withdrawalSubject = auditSink.records.single().subject
+
+        withdrawalSubject shouldBe AccountSecurityController.WITHDRAWAL_AUDIT_SUBJECT
+        withdrawalSubject.contains("account:") shouldBe false
+        changeSubject.startsWith("account:") shouldBe true
     }
 
     /** 계정 범위 뿌리라 자격 헤더 주체는 닿지 않는다 — 전체 세션 종료와 같은 경계다. */

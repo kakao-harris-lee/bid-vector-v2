@@ -155,6 +155,7 @@ describe('계정 보안 절 — 비밀번호 변경(M17/17E)', () => {
 
     fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'current-value-xx' } });
     fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.change(screen.getByTestId('passphrase-again'), { target: { value: 'replacement-value' } });
     fireEvent.click(screen.getByTestId('passphrase-change-submit'));
 
     await waitFor(() => {
@@ -165,6 +166,24 @@ describe('계정 보안 절 — 비밀번호 변경(M17/17E)', () => {
     expect(client.getQueryData(['probe'])).toBeUndefined();
   });
 
+  /**
+   * **확인 값이 다르면 보내지 않는다**(cr r1 MEDIUM). 성공하면 모든 세션이 끊기는데 이 slice 는
+   * 비밀번호 찾기를 짓지 않았으므로(D-17E-7), 오타 하나가 곧 로그인 수단 상실이다.
+   *
+   * 음성 대조다 — 호출 **0 회**를 센다(「버튼이 disabled 다」만 보면 값이 바뀌는 다른 길에서 샌다).
+   */
+  it('새 비밀번호 확인이 다르면 보내지 않는다', () => {
+    renderSection();
+
+    fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'current-value-xx' } });
+    fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.change(screen.getByTestId('passphrase-again'), { target: { value: 'replacement-valuX' } });
+    fireEvent.click(screen.getByTestId('passphrase-change-submit'));
+
+    expect(queries.changePassphrase).not.toHaveBeenCalled();
+    expect(screen.getByTestId('passphrase-mismatch')).toBeTruthy();
+  });
+
   /** 재확인 실패(403)는 **자리를 옮기지 않는다** — 세션은 멀쩡하고 모자란 것은 현재 값이다. */
   it('재확인 실패면 자리를 옮기지 않고 실패 얼굴을 낸다', async () => {
     vi.mocked(queries.changePassphrase).mockRejectedValue(new ApiError(403, 'REAUTHENTICATION_FAILED'));
@@ -172,6 +191,7 @@ describe('계정 보안 절 — 비밀번호 변경(M17/17E)', () => {
 
     fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'wrong-value-xxxx' } });
     fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.change(screen.getByTestId('passphrase-again'), { target: { value: 'replacement-value' } });
     fireEvent.click(screen.getByTestId('passphrase-change-submit'));
 
     await waitFor(() => {
@@ -237,6 +257,37 @@ describe('계정 보안 절 — 탈퇴(M17/17E)', () => {
     });
     expect(router.state.location.pathname).toBe('/settings');
   });
+
+  /**
+   * **그만두기는 확인 단계를 통째로 버린다**(cr r1 MEDIUM · Codex r1 medium).
+   *
+   * 앞 판은 `asking` 만 내렸다. 실패 얼굴이 확인 영역 **밖**에 그려져 있었으므로 취소한 뒤에도
+   * 「다시 시도」가 남았고, 입력한 비밀번호도 그대로였다 — 일시 장애가 풀린 뒤 그 버튼 하나면
+   * 사용자가 **취소한 탈퇴**가 확인 화면을 다시 거치지 않고 실행된다.
+   *
+   * 실패 → 취소 → (재시도 없음) 순서로 재고, 그 run 의 호출 수가 **첫 실패 하나뿐**임을 센다.
+   */
+  it('실패 뒤 그만두면 재시도도 비밀번호도 남지 않는다', async () => {
+    vi.mocked(queries.requestWithdrawal).mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    fireEvent.change(screen.getByTestId('withdrawal-passphrase'), { target: { value: 'current-value-xx' } });
+    fireEvent.click(screen.getByTestId('withdrawal-confirm'));
+    await waitFor(() => {
+      expect(screen.getByTestId('write-failure')).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByTestId('withdrawal-cancel'));
+
+    expect(screen.queryByTestId('write-failure')).toBeNull();
+    expect(screen.queryByTestId('withdrawal-passphrase')).toBeNull();
+    // 다시 확인 단계로 들어가도 **빈 칸**이다 — 앞의 값이 남지 않는다.
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+    expect((screen.getByTestId('withdrawal-passphrase') as HTMLInputElement).value).toBe('');
+    expect(screen.getByTestId('withdrawal-confirm').hasAttribute('disabled')).toBe(true);
+    expect(queries.requestWithdrawal).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 (M17/17E)', () => {
@@ -261,6 +312,7 @@ describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 
 
     fireEvent.change(screen.getByTestId('passphrase-current'), { target: { value: 'current-value-xx' } });
     fireEvent.change(screen.getByTestId('passphrase-new'), { target: { value: 'replacement-value' } });
+    fireEvent.change(screen.getByTestId('passphrase-again'), { target: { value: 'replacement-value' } });
     fireEvent.click(screen.getByTestId('passphrase-change-submit'));
 
     await waitFor(() => {
@@ -301,5 +353,26 @@ describe('세션이 끝난 사유를 로그인 자리가 말한다 — D-17E-17 
     expect(sessionEndMessage('made-up-reason')).toBeNull();
     expect(sessionEndMessage(undefined)).toBeNull();
     expect(sessionEndMessage(42)).toBeNull();
+  });
+
+  /**
+   * **프로토타입 키도 모르는 사유다**(vr r1 F-7). `in` 은 프로토타입 사슬을 보므로 이 넷이 참이
+   * 되고, 표 조회가 **문자열이 아닌 값**(함수·객체)을 돌려준다 — 「모르는 키에 폴백 없음」의
+   * 구멍이다. 자기 키 판정(`Object.hasOwn`)이 그것을 닫는다.
+   */
+  it('프로토타입 키도 아무것도 말하지 않는다', () => {
+    for (const key of ['toString', 'constructor', 'hasOwnProperty', '__proto__']) {
+      expect(sessionEndMessage(key)).toBeNull();
+    }
+  });
+
+  /**
+   * **문면이 정책과 같은 말을 한다**(Codex r1 medium · vr r1 F-6). 대상 조건이
+   * `closed_at <= now − 1일` 이고 타이머가 하루 한 번이라 실제 삭제는 **[1일, 2일)** 에 떨어진다 —
+   * 「하루 안에」는 보장할 수 없는 상한이고, 개인정보 약속 문면이 거동보다 짧으면 안 된다.
+   */
+  it('탈퇴 문면이 보장할 수 없는 상한을 약속하지 않는다', () => {
+    expect(SESSION_END_REASONS.withdrawn).toContain('24시간');
+    expect(SESSION_END_REASONS.withdrawn).not.toContain('하루 안에');
   });
 });
