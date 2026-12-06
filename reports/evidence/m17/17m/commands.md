@@ -364,6 +364,40 @@ verifier r3 = `ready-for-review`(게이트 범위) · code review r3 = `approve`
 | `pulse-check.sh` 의 갈래 집합 | 줄 단위 문자열 비교 | **JSON 배열 값 비교**(계수도 jq 로) | 원소 경계가 데이터 안의 문자와 무관하다. 정렬이 한 쪽 규칙으로 모여 로케일 차이가 사라진다 |
 | `pulse-check.sh` 의 등재본 자리 | 자기 위치 → **`$PWD` 되돌아보기** | 자기 위치 **한 자리** | 되돌아보기가 필요했던 유일한 이유(가드의 임시 사본)를 가드 쪽에서 없앴다. 없으면 exit 3 으로 fail-closed 다 |
 
+## acceptance — main 병합 뒤의 전건 (사실대로)
+
+`d0b77aba64527d79ed3300cb68b073e495374d15`(main `85c5f8e85` 병합 뒤)에서 `check` →
+`qualityBaseline` → `mutationCheck`(`--max-workers=1`) → `one-command-check.sh` →
+`python3 tools/duplication-ratchet.py` 를 직렬로 돌렸다. **다섯 다 0.**
+
+**`clean` 에서 시작한 전건이 아니다** — `check` 가 5m32s 였고 Gradle 이 캐시를 썼다. 무엇이
+실행이고 무엇이 아니었는지 **모듈 test task 열하나의 꼬리표**로 적는다.
+
+| 꼬리표 | 모듈 | 이 SHA 에서 그 축이 선 근거 |
+|---|---|---|
+| **실행 4** | `adapters` · `build-logic` · `qualification` · `workflow` | 이 실행이 직접 돌렸다 |
+| **UP-TO-DATE 5** | `app` · `decision` · `settlement` · `shared-kernel` · `strategy` | `app` 은 **같은 병합 커밋**(`1a4d2dd1c`)의 값싼 묶음에서 **실행**으로 섰다 — `:app:test` **1332 · 실패 0** · XML 165 파일 · 43m50s(UP-TO-DATE·FROM-CACHE 아님). 그 뒤 유일한 커밋은 `duplication-ratchet.toml` 하나이고 그것은 그 task 의 입력이 아니다. 나머지 넷은 아래 사유 |
+| **FROM-CACHE 2** | `bidding` · `procurement` | 아래 사유 |
+
+**UP-TO-DATE·FROM-CACHE 로 지나간 모듈 여섯은 17M 이 만지지 않은 모듈이다** — 기계로 확인했다:
+`git diff --name-only 85c5f8e85..HEAD -- <모듈>/` 이 `bidding`·`procurement`·`decision`·
+`settlement`·`shared-kernel`·`strategy` 에서 **전부 0 줄**이다(17M 이 바꾼 것은 `app` 17 ·
+`tools` 10 · `config` 4 · `reports` 3 · `docs` 2 · `docker` 2 · `.github` 2 · `web` 1 ·
+`openapi` 1 · `deploy` 1 · `milestone-17.md` 1). 그 여섯의 test 입력은 main 과 **같고**, 그
+실행 측정은 main 쪽에서 이미 섰다. 이 SHA 에서 그 축을 다시 **실행으로** 재는 것은 **CI 가 한다** —
+갈음이 아니라 사실이다(로컬에서 돌리지 않았다는 뜻이다).
+
+**web·여정 축은 이번에 실제로 돌았다**: vitest **2219 통과** · `gate:tests` · e2e **39 통과** ·
+여정 레인 **통과 34 · flaky 0 · 건너뜀 0 · 중단 0 · spec 11/11(등록부와 같다)**. 여정 레인은
+「지난 판정 리포트를 지웠다 — 이 실행이 낸 것만 읽는다」를 로그에 남긴다.
+
+`mutationCheck` 는 CI 와 같은 `--max-workers=1` 로 돌렸다(EXIT 0). 래칫을 **마지막 걸음**으로
+묶음에 넣었다 — 병합 직후 TOML 표식이 그 래칫을 **판정 불가로 죽였고**(「중복이 늘었다」가 아니다)
+그 부류는 Gradle 쪽 어느 표지에도 서지 않기 때문이다.
+
+CI `container` job 은 로컬에서 돌지 않는다(알려진 제한 6). 그 job 소속 셋 가운데 둘은 전경에서
+직접 돌렸다 — `prod-nginx-check.sh`(앞 라운드) · `prod-guards-check.sh`(**통과 1912 · 어긋남 0**).
+
 ## acceptance — 수정 라운드 1 뒤의 전건
 
 `1663f5b897c4e553d30f00199e54261666960e07` 에서 `./tools/one-command-check.sh`(그 안에서
