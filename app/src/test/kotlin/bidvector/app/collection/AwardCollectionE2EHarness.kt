@@ -6,12 +6,7 @@ import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.adapters.result.JdbcAwardWinnerNameView
 import bidvector.adapters.result.JdbcBatchOpeningFactsView
 import bidvector.adapters.snapshot.RunStateDirectory
-import bidvector.app.BidVectorApplication
-import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
-import bidvector.app.wiring.CollectionTerminationTestConfiguration
 import bidvector.app.wiring.E2E_FIXED_NOW
-import bidvector.app.wiring.FixedClockTestConfiguration
-import bidvector.app.wiring.RecordingCollectionTermination
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
@@ -39,14 +34,8 @@ import bidvector.workflow.opening.resolveOpeningResultView
 import bidvector.workflow.result.ReconciliationVerdict
 import bidvector.workflow.result.reconcileBid
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.boot.context.event.ApplicationPreparedEvent
-import org.springframework.context.ApplicationListener
-import org.springframework.context.ConfigurableApplicationContext
 import org.testcontainers.postgresql.PostgreSQLContainer
-import org.testcontainers.utility.DockerImageName
 import java.io.ByteArrayOutputStream
 import java.io.PrintStream
 import java.nio.charset.StandardCharsets
@@ -63,7 +52,6 @@ internal const val AWARD_NOTICES_PER_SLOT = 3
 /** 낙찰자 상호 표지 — 원문에는 남고 **로그에는 없어야** 한다. */
 internal const val AWARD_WINNER_NAME = "SYN-낙찰업체-이름"
 
-private const val POSTGRES_IMAGE = "postgres:16.4"
 private const val TEST_CREDENTIAL_VALUE = "award-e2e-test-fixture-credential"
 private const val SERVICE_KEY = "AWARD-E2E-SENTINEL+KEY/value="
 private const val AWARD_E2E_RELEASE_SHA = "award-e2e-release"
@@ -85,19 +73,9 @@ private val AWARD_E2E_SEED_RELEASE = ReleaseIdentifier("award-e2e")
  * 바깥 호출은 전부 loopback in-process mock 으로 간다(실 조달청 호출 0).
  */
 internal class AwardCollectionE2EHarness {
-    private val postgres: PostgreSQLContainer =
-        PostgreSQLContainer(DockerImageName.parse(POSTGRES_IMAGE))
-            .withDatabaseName("bidvector_award_e2e_test")
-            .withUsername("bidvector_admin")
-            .withPassword("bidvector_test_only")
-            .also { it.start() }
+    private val postgres: PostgreSQLContainer = e2ePostgres("bidvector_award_e2e_test")
 
-    private val dataSource: DataSource =
-        org.postgresql.ds.PGSimpleDataSource().apply {
-            setUrl(postgres.jdbcUrl)
-            user = postgres.username
-            password = postgres.password
-        }
+    private val dataSource: DataSource = e2eDataSource(postgres)
 
     private val today: LocalDate = LocalDate.now(OPENING_DATE_ZONE)
 
@@ -125,10 +103,7 @@ internal class AwardCollectionE2EHarness {
     fun capturedLog(): String = logs.list.joinToString("\n") { it.formattedMessage }
 
     /** 부재 단언의 대상 — 메시지·예외 cause 체인·표준 출력·오류 전부(형제 갈래와 같은 규율). */
-    fun capturedEverything(): String =
-        logs.list.joinToString("\n") { event ->
-            event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
-        } + "\n" + lastStdio
+    fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     /** 실행 상태 디렉터리의 파일 전부 — 원장·표본·장부에 표지가 적히지 않았는가. */
     fun runStateText(): String =
@@ -283,22 +258,8 @@ internal class AwardCollectionE2EHarness {
         }
     }
 
-    private fun boot(properties: Map<String, String>): List<Int> {
-        var context: ConfigurableApplicationContext? = null
-        try {
-            context =
-                SpringApplicationBuilder(
-                    BidVectorApplication::class.java,
-                    CollectionTerminationTestConfiguration::class.java,
-                    FixedClockTestConfiguration::class.java,
-                ).properties(PRODUCTION_DISPATCH_PROPERTIES + baseProperties() + properties)
-                    .listeners(ApplicationListener<ApplicationPreparedEvent> { attachRootLogCapture(logs) })
-                    .run()
-            return context.getBean(RecordingCollectionTermination::class.java).exitCodes.toList()
-        } finally {
-            context?.close()
-        }
-    }
+    private fun boot(properties: Map<String, String>): List<Int> =
+        bootCollectionOnce(logs, baseProperties() + properties)
 
     private fun baseProperties(): Map<String, String> =
         mapOf(

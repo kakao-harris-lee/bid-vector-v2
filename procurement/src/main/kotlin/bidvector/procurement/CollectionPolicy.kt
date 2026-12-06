@@ -263,6 +263,18 @@ private val KONEPS_OPERATIONAL_FIELD_ROWS: List<FieldContractRow> =
             VatTreatment.UNKNOWN,
             FieldProvenanceTemplate.NOT_APPLICABLE,
         ),
+        // M17/17I D-3b(P-17 · 운영자 승인 2026-12-04) — 업종제한여부. **공고 목록 축**이라 이 열에 선다
+        // (§1.9.5 「서브콜 0회 판단의 입력이 목록 응답에 이미 있다」). 값이 아니라 술어이고
+        // 원문 `Y`/`N` 을 그대로 나른다 — 참·거짓 해석은 읽는 쪽(`decideQualificationFetch`)이 한다.
+        FieldContractRow(
+            rawName = RawKey("indstrytyLmtYn"),
+            concept = FieldConcept.INDUSTRY_RESTRICTION_FLAG,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+        ),
         // D-3A-8·§5.5 — 시공능력평가금액목록. 형식(`^` 구분, `[...]` 레코드)만 authoritative
         // (policy-values.md §1.5) — 단위·과세는 미확정(OPEN-QUAL-10)이라 수집 형태만 연다.
         FieldContractRow(

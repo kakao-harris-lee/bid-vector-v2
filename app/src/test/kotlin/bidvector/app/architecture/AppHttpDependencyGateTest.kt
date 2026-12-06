@@ -475,5 +475,16 @@ class AppHttpDependencyGateTest {
  * 그 뒤 17K 와의 병합은 **충돌조차 없이** 어긋났다(17D r4 실측): 공통 base 102 에 두 갈래가 **각각
  * 둘**을 더해 양쪽이 `104` 라는 **같은 수**였으니 이 줄에는 충돌이 날 자리가 없었고, 실제 집합만
  * 106 이 됐다. 이 게이트가 그 어긋남을 잡는다 — 수는 눈으로 더하지 않고 기계로 다시 센다.
+ *
+ * 17I ← 17D(main `86ec39ebf`, 2026-12-06)에서 또 갈렸다(**111 과 106**). 역시 고르지 않고 병합된
+ * 목록을 기계로 다시 셌다 — **분해가 서는지까지** 봤다: 공통 base **104** + 17I 증분 **일곱** +
+ * 17D 증분 **둘**(`BidWorksheetQuery` · `SingleNoticeQuery`)이고 교차 중복 0 · 지운 것 0 이다.
+ * 그래서 아래 수는 그 합집합이다.
+ *
+ * 17I 의 일곱은 tier1 에 배선 둘(`RequirementCollectionWiring` · `LicenseShadowWiring`), tier3 에
+ * 다섯(`RequirementCollectionProperties` · `RequirementCollectionPropertiesKt` ·
+ * `RequirementCollectionCandidates` · `RequirementCollectionRunner` · `RequirementCollectionRunnerKt`
+ * — 뒤의 둘은 **파일 class** 다: 같은 파일의 최상위 함수가 모이는 자리라 class 하나로 센다).
+ * M17/17C 의 하나까지 **여덟 다 조립·러너 층이고 HTTP 진입점은 0** 이다 — 위 단언 셋째가 그것을 잰다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 110
+private const val EXPECTED_EXEMPT_COUNT = 117

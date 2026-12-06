@@ -8,7 +8,6 @@ import bidvector.app.wiring.FixedClockTestConfiguration
 import bidvector.app.wiring.RecordingCollectionTermination
 import bidvector.workflow.evaluation.OPENING_DATE_ZONE
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import ch.qos.logback.core.read.ListAppender
 import org.springframework.boot.builder.SpringApplicationBuilder
 import org.springframework.boot.context.event.ApplicationPreparedEvent
@@ -107,10 +106,7 @@ internal class OpeningCollectionE2EHarness {
      * 더한다. 공고 목록 갈래는 처음부터 이 셋을 함께 봤고 이 갈래는 메시지만 봤다: 서비스 키가
      * 새는 가장 흔한 길은 정상 로그가 아니라 **실패 경로의 스택 트레이스**다.
      */
-    fun capturedEverything(): String =
-        logs.list.joinToString("\n") { event ->
-            event.formattedMessage + "\n" + event.throwableProxy?.let(ThrowableProxyUtil::asString).orEmpty()
-        } + "\n" + lastStdio
+    fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     /** 실행 상태 디렉터리의 파일 전부 — 원장·표본·장부에 키가 적히지 않았는가. */
     fun runStateText(): String =

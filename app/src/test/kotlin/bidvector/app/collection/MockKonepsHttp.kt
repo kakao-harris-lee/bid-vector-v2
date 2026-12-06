@@ -1,11 +1,7 @@
 package bidvector.app.collection
 
 import com.sun.net.httpserver.HttpExchange
-import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.nio.charset.StandardCharsets
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -16,16 +12,10 @@ import java.util.concurrent.atomic.AtomicInteger
 internal class MockKonepsHttp(
     private val itemsFor: (operation: String, day: String) -> List<Map<String, String>>,
 ) : AutoCloseable {
-    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private val server = MockLoopbackJsonServer { exchange -> respond(exchange) }
     val queries = CopyOnWriteArrayList<String>()
 
-    val baseUrl: String get() = "http://127.0.0.1:${server.address.port}/mock"
-
-    init {
-        server.createContext("/mock") { exchange -> respond(exchange) }
-        server.executor = Executors.newCachedThreadPool()
-        server.start()
-    }
+    val baseUrl: String get() = server.baseUrl
 
     /**
      * **이 서버가 실제로 받은 요청 수**(D-6G-56) — 429·5xx·본문을 끝까지 읽지 않은 것까지 전부다.
@@ -41,11 +31,7 @@ internal class MockKonepsHttp(
         queries += query
         val operation = exchange.requestURI.path.substringAfterLast('/')
         val day = query.substringAfter("inqryBgnDt=").take(DAY_DIGITS)
-        val items = itemsFor(operation, day)
-        val bytes = envelope(items).toByteArray(StandardCharsets.UTF_8)
-        exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
-        exchange.sendResponseHeaders(200, bytes.size.toLong())
-        exchange.responseBody.use { it.write(bytes) }
+        exchange.respondJson(envelope(itemsFor(operation, day)))
     }
 
     private fun envelope(items: List<Map<String, String>>): String {
@@ -58,8 +44,7 @@ internal class MockKonepsHttp(
         fields.entries.joinToString(",", "{", "}") { (key, value) -> "\"$key\":\"${value.replace("\"", "\\\"")}\"" }
 
     override fun close() {
-        server.stop(0)
-        (server.executor as? java.util.concurrent.ExecutorService)?.shutdownNow()
+        server.close()
     }
 
     private companion object {

@@ -46,7 +46,7 @@ class PortsTest {
                 }
             }
 
-        val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = false)
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.NotRestricted)
         if (decision is QualificationFetchDecision.Fetch) fake.fetchQualificationText(decision)
 
         callCount shouldBe 0
@@ -66,7 +66,7 @@ class PortsTest {
                 }
             }
 
-        val decision = decideQualificationFetch(NOTICE_ID, industryRestricted = true)
+        val decision = decideQualificationFetch(NOTICE_ID, IndustryRestrictionAxis.Restricted)
         if (decision is QualificationFetchDecision.Fetch) fake.fetchQualificationText(decision)
 
         callCount shouldBe 1
