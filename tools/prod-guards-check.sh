@@ -151,6 +151,10 @@ _cfg_json() { # <프로젝트 이름>
     case "$key" in
       JAVA_TOOL_OPTIONS)            printf '"%s":"-XX:MaxRAMPercentage=75"' "$key" ;;
       BIDVECTOR_ML_SHADOW_ENABLED)  printf '"%s":"true"' "$key" ;;
+      # 요건 행 처분이 「app 이 붙는 DB == 지울 DB」를 **URL 전체**로 대조한다(M17/17I 라운드 5 ·
+      # Codex r4 high ②). 기대 형태는 `jdbc:postgresql://postgres:5432/<POSTGRES_DB>` 이고 이
+      # fixture 의 `POSTGRES_DB` 는 위 기본값 `x` 다 — 둘을 **같은 자리에서** 짓는다.
+      BIDVECTOR_PERSISTENCE_JDBCURL) printf '"%s":"jdbc:postgresql://postgres:5432/x"' "$key" ;;
       *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
@@ -158,6 +162,37 @@ _cfg_json() { # <프로젝트 이름>
 }
 _cfg_json "$PROJ" > "$T/cfg.json"
 _cfg_json "${PROJ}-elsewhere" > "$T/cfg-othername.json"
+# **운영 env 통로로 금지 JVM 옵션이 들어온 꼴**(M17/17I 수정 라운드 3 · Codex r2 high). 이 키는 해석된
+# compose 가 운영 env 파일에서 받아 나르고, 그 값이 허용 형태가 아니면 **어느 래퍼도 돌지 않아야**
+# 한다. 변종을 `jq` 로 지어 그 축만 바꾼다(다른 축은 `cfg.json` 그대로 — 판정이 섞이지 않는다).
+jq '.services.app.environment.JAVA_TOOL_OPTIONS = "-XX:MaxRAMPercentage=75 -Djdk.httpclient.HttpClient.log=all"' \
+  "$T/cfg.json" > "$T/cfg-jvmopt.json" || _die "JVM 옵션 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+# **해석된 compose 가 나르는 값에 표지를 박은 변종**(M17/17I 수정 라운드 3 · Codex r2 high). 운영
+# env 파일이 준 값은 `config` 출력에 **치환된 채** 들어오고, 그 변수 할당은 xtrace 아래에서 값 전체를
+# 찍는다. 표지는 그 누출을 **보이게** 만드는 자리값이다(자격이 아니다).
+jq '.services.app.environment.OPERATOR_CREDENTIAL_VALUE = "cfg-xtrace-probe-marker"' \
+  "$T/cfg.json" > "$T/cfg-marker.json" || _die "표지 cfg 변종을 짓지 못했다 — 판정 불가" 2
+grep -q 'cfg-xtrace-probe-marker' "$T/cfg-marker.json" \
+  || _die "표지 cfg 변종에 표지가 없다(치환 0 회) — 판정 불가" 2
+[ "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg-jvmopt.json")" \
+  != "$(jq -r '.services.app.environment.JAVA_TOOL_OPTIONS' "$T/cfg.json")" ] \
+  || _die "JVM 옵션 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
+# **app 이 다른 DB 에 붙은 변종**(M17/17I 라운드 5 · Codex r4 high ②). 운영 env 가 반입 뒤 달라져
+# app 과 postgres 의 DB 가 갈린 꼴이다 — 그 세계에서 요건 행 처분은 **질의 0 회**로 끝나야 한다.
+jq '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = "jdbc:postgresql://postgres:5432/app_live"' \
+  "$T/cfg.json" > "$T/cfg-otherdb.json" || _die "다른 DB 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+[ "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg-otherdb.json")" \
+  != "$(jq -r '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL' "$T/cfg.json")" ] \
+  || _die "다른 DB 변종이 원본과 같다(치환 0 회) — 판정 불가" 2
+# **질의 매개변수에 자격이 실린 변종**(vr r6 L-r6-1). 거절 문면은 운영자가 티켓·채팅에 그대로
+# 복붙하는 자리라, 그 자리에서 URL 을 축어로 실으면 거기서 샌다. 표식은 **합성 값**이고 운영 어디에도
+# 없다 — 이 파일이 짓고 이 파일이 지운다.
+RD_CRED_PROBE=rq-guard-cred-probe-0000
+jq --arg u "jdbc:postgresql://postgres:5432/app_live?password=${RD_CRED_PROBE}" \
+   '.services.app.environment.BIDVECTOR_PERSISTENCE_JDBCURL = $u' \
+  "$T/cfg.json" > "$T/cfg-otherdb-cred.json" || _die "자격 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+grep -q "$RD_CRED_PROBE" "$T/cfg-otherdb-cred.json" \
+  || _die "자격 변종에 표식이 없다(치환 0 회) — 판정 불가" 2
 jq -e . "$T/cfg.json" >/dev/null || _die "compose config fixture 가 JSON 이 아니다 — 판정 불가" 2
 
 # ── 가짜 docker · git ──────────────────────────────────────────────────────────
@@ -206,7 +241,13 @@ if [ "${1:-}" = compose ]; then
     esac
   done
   case "$sub" in
-    version) printf 'v%s\n' "${SHIM_COMPOSE_VER:-2.29.0}" ;;
+    version)
+      # **처분이 사전 검사의 창에서 끝나는 꼴**(M17/17I 라운드 5 · Codex r4 high ①). 수집 래퍼의
+      # 유지보수 표식 검사가 **잠금 뒤**에 있어야 이 순서가 막힌다 — 이 조회는 잠금 **앞**의 마지막
+      # docker 호출이므로, 여기서 표식을 남기면 「검사 통과 → 처분 완료 → 잠금 획득」 순서가 된다.
+      # 비어 있으면 앞 판 그대로다.
+      [ -z "${SHIM_HALT_MARK_ON_VERSION:-}" ] || : > "${SHIM_HALT_MARK_ON_VERSION}"
+      printf 'v%s\n' "${SHIM_COMPOSE_VER:-2.29.0}" ;;
     ps)
       # **M17/17J** — 백업 래퍼는 `compose ps -q postgres` 로, 복원 점검은 `compose ps -aq postgres` 로
       # 운영 postgres 를 찾는다. 비어 있으면 **앞 판 그대로**(출력 0)이고 호출자는 「찾지 못했다」로 끝난다.
@@ -444,6 +485,21 @@ case "${1:-}" in
               shim_sep=","
             done
             printf '{%s}\n' "$shim_body" ;;
+          # **M17/17I 라운드 4** — 요건 행 처분(`prod-requirement-disposal.sh`)이 쓰는 셋. 삭제가
+          # 상태를 남기므로 표식 파일로 전·후를 가른다(없으면 지운 뒤에도 전과 같은 수를 낸다 —
+          # 그 꼴이 「0 이 아니면 멈춘다」의 음성 대조다).
+          *"FROM notice_requirement UNION ALL"*)
+            if [ -n "${SHIM_RQ_DELETED_MARK:-}" ] && [ -e "${SHIM_RQ_DELETED_MARK}" ]; then
+              # `SHIM_RQ_AFTER_ONE_LINE` — **지운 뒤 응답이 한 줄**인 세계(vr r5 L-r5-2). 부분 응답은
+              # `header|0` 만 와도 「두 표가 0」처럼 읽히므로, 꼴 검사가 없으면 0 이 아닌 표를 두고
+              # 이미지를 되돌리는 길이 열린다. 비어 있으면 앞 판 그대로 두 줄이다.
+              if [ -n "${SHIM_RQ_AFTER_ONE_LINE:-}" ]; then printf 'header|0\n'; else printf 'header|0\nrow|0\n'; fi
+            else
+              printf 'header|%s\nrow|%s\n' "${SHIM_RQ_HEADER_COUNT:-2}" "${SHIM_RQ_ROW_COUNT:-4}"
+            fi ;;
+          *"DELETE FROM notice_requirement"*)
+            [ -z "${SHIM_RQ_DELETED_MARK:-}" ] || : > "${SHIM_RQ_DELETED_MARK}"
+            printf 'DELETE %s\n' "${SHIM_RQ_HEADER_COUNT:-2}" ;;
           *information_schema.columns*)  printf '{}\n' ;;
           *pg_sequences*)                printf '{}\n' ;;
           *has_table_privilege*)         printf '{}\n' ;;
@@ -614,11 +670,36 @@ _expect_rc() { # <기대> <이름>
   if [ "$RUN_RC" = "$1" ]; then _ok "$2 (exit ${RUN_RC})"
   else _bad "$2 — exit ${RUN_RC} ≠ $1 · 마지막 줄: $(tail -n1 "$T/err" 2>/dev/null)"; fi
 }
+# **문면 일치는 `grep` 이 파일을 직접 읽는다**(M17/17I r4 · Codex r3 medium). 앞 판은
+# `cat "$T/out" "$T/err" | grep -q` 였고 `grep -q` 는 **일치 즉시** 끝나므로 `cat` 이 SIGPIPE(141)로
+# 죽는다 — `set -o pipefail` 아래에서 그 141 이 파이프의 상태가 되어 **일치했는데 「없다」로 읽혔다**
+# (실측: 400KB 문면의 **앞**에 표식 하나 → `PIPESTATUS=141 0` · 비누출 단언 PASS = 실제 누출이
+# 초록이었다. 표식이 **뒤**에 있으면 `cat` 이 끝까지 써서 발화하지 않는다 — 그 비대칭이 이 결함을
+# 조용하게 만든다). 파이프를 없애면 종료 코드가 **셋으로** 갈린다: 0 있다 · 1 없다 · 그 밖 판정 불가.
+# 읽기 실패를 「없다」로 접지 않는 것이 요점이다.
+_text_found() { # <정규식> [문면 파일…] — 기본은 마지막 _run 의 둘
+  local pattern="$1"
+  shift
+  if [ "$#" -eq 0 ]; then set -- "$T/out" "$T/err"; fi
+  grep -qE -- "$pattern" "$@"
+}
 _expect_text() { # <정규식> <이름>
-  if cat "$T/out" "$T/err" | grep -qE -- "$1"; then _ok "$2"; else _bad "$2 — 문면에 /$1/ 가 없다"; fi
+  local rc=0
+  _text_found "$1" || rc=$?
+  case "$rc" in
+    0) _ok "$2" ;;
+    1) _bad "$2 — 문면에 /$1/ 가 없다" ;;
+    *) _bad "$2 — 판정 불가: 문면 파일을 읽지 못했다(grep rc ${rc})" ;;
+  esac
 }
 _expect_no_text() { # <정규식> <이름>
-  if cat "$T/out" "$T/err" | grep -qE -- "$1"; then _bad "$2 — 문면에 /$1/ 가 있다"; else _ok "$2"; fi
+  local rc=0
+  _text_found "$1" || rc=$?
+  case "$rc" in
+    0) _bad "$2 — 문면에 /$1/ 가 있다" ;;
+    1) _ok "$2" ;;
+    *) _bad "$2 — 판정 불가: 문면 파일을 읽지 못했다(grep rc ${rc})" ;;
+  esac
 }
 _expect_log() { # <정규식> <이름>
   if grep -qE -- "$1" "$SHIM_LOG"; then _ok "$2"; else _bad "$2 — 가짜 docker 가 /$1/ 를 받지 않았다"; fi
@@ -634,6 +715,43 @@ _expect_rc 2 "잠금 자리가 없으면 판정 불가로 끝난다"
 _expect_text '운영 자리를 만들지 않는다' "문면이 사유와 고치는 명령을 보인다"
 _expect_no_text '잠금 자리 점검만 하고 끝낸다' "자리 점검을 건너뛰고 끝나지 않는다"
 if [ -e "$T/no-such-lock-dir" ]; then _bad "그 자리를 만들었다"; else _ok "그 자리를 만들지 않았다"; fi
+
+echo "== 검사 자신의 전제 — 비누출 단언이 긴 문면에서도 선다 (M17/17I r4, Codex r3 medium)"
+# 네 꼴을 **같은 술어**(`_text_found`)로 재고 문면 파일은 따로 쓴다(마지막 `_run` 의 둘을 건드리지
+# 않는다). ⓐ 와 ⓑ 가 앞 판에서 **갈렸다** — ⓐ 만 거짓 음성이었다.
+_SELF_MARK='GUARD-SELFTEST-LEAK-MARK'
+_self_filler() { head -c 400000 /dev/zero | tr '\0' 'x'; }
+_self_rc() { # <정규식> <파일> → 술어의 종료 코드를 그대로
+  local rc=0
+  _text_found "$1" "$2" || rc=$?
+  printf '%s' "$rc"
+}
+{ printf '%s\n' "$_SELF_MARK"; _self_filler; } > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 0 ]; then
+  _ok "ⓐ 긴 문면 **앞**의 표식을 찾는다(앞 판은 pipefail 의 141 을 「없다」로 읽어 누출을 통과시켰다)"
+else
+  _bad "ⓐ 긴 문면 앞의 표식을 놓친다 — 비누출 단언이 실제 누출을 통과시킨다"
+fi
+{ _self_filler; printf '\n%s\n' "$_SELF_MARK"; } > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 0 ]; then
+  _ok "ⓑ 긴 문면 **뒤**의 표식을 찾는다"
+else
+  _bad "ⓑ 긴 문면 뒤의 표식을 놓친다"
+fi
+# ⓒ 통제군 — 「언제나 있다」로 접히지 않는다(ⓐⓑ 가 공허하지 않다는 증인).
+_self_filler > "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" = 1 ]; then
+  _ok "ⓒ 표식이 없는 같은 길이의 문면에서는 1 을 낸다 — 위 둘이 공허하지 않다"
+else
+  _bad "ⓒ 표식 없는 문면에서도 찾았다고 한다 — 위 두 단언이 공허하다"
+fi
+# ⓓ 문면을 읽지 못하면 **판정 불가**다 — 「없다」로 접으면 비누출 단언이 조용히 초록이 된다.
+rm -f "$T/self-out"
+if [ "$(_self_rc "$_SELF_MARK" "$T/self-out")" -ge 2 ]; then
+  _ok "ⓓ 문면 파일이 없으면 2 이상을 낸다 — 읽기 실패를 「없다」로 접지 않는다"
+else
+  _bad "ⓓ 문면 파일이 없는데 「없다」로 접었다"
+fi
 
 echo "== 코드의 살아 있는 백틱 — 인용 상태를 따라가는 스캐너 (M15/15V r2, vr M-a · cr L-2)"
 # 큰따옴표 안의 백틱 짝은 **명령 치환**이다. r1 이 더한 네 문면이 그 꼴이었고, 실측으로 **가짜 `sudo` 가
@@ -723,6 +841,11 @@ BACKTICK_FILES=(
   tools/prod-opening-collection.sh
   tools/prod-opening-promote.sh
   tools/prod-award-collection.sh
+  tools/prod-requirement-collection.sh
+  # 라운드 4 의 신설 — 이 자리에 넣지 않으면 그 스크립트는 **훑이지 않는다**(모집단은 열거다).
+  # 아래 둘은 17K 가 더했다 — **수 등식은 병합에서 손으로 맞춰야 한다**(열거는 합집합으로 자동 병합
+  # 되지만 그 수는 한쪽 값이 이긴다. 그 어긋남을 가드가 잡았다).
+  tools/prod-requirement-disposal.sh
   tools/prod-sample-gauge.sh
   tools/prod-backup.sh
   tools/prod-restore-check.sh
@@ -771,10 +894,10 @@ else
 fi
 bt_out="$(_bt_scan "${BACKTICK_FILES[@]}")"
 bt_scanned="$(_bt_num SCANNED "$bt_out")"
-if [ "${#BACKTICK_FILES[@]}" = 11 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
-  _ok "백틱 스캐너의 모집단이 열한 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
+if [ "${#BACKTICK_FILES[@]}" = 13 ] && [ "$bt_scanned" -ge "$BACKTICK_FLOOR" ]; then
+  _ok "백틱 스캐너의 모집단이 열세 in_scope 스크립트의 ${bt_scanned} 줄이다(하한 ${BACKTICK_FLOOR}) — 주석·문면 자리만이 아니라 **모든 줄**이다"
 else
-  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(11 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
+  _bad "백틱 스캐너의 모집단이 무너졌다 — 파일 ${#BACKTICK_FILES[@]} 개(13 이어야) · 훑은 줄 ${bt_scanned}(하한 ${BACKTICK_FLOOR}). 파일을 빼거나 크게 줄였으면 열거와 하한을 함께 고친다"
 fi
 bt_live="$(_bt_num LIVE "$bt_out")"
 bt_stop="$(_bt_num STOP "$bt_out")"
@@ -810,6 +933,37 @@ RUN_RC=0
   [ "${DOCKER_CONFIG:-}" = "$T/dockercfg" ] || exit 13
 ) > "$T/out" 2> "$T/err" || RUN_RC=$?
 _expect_rc 0 "source 뒤 DOCKER_HOST 는 비고 DOCKER_CONTEXT 는 default 로 못박히고 DOCKER_CONFIG 는 남는다(11 안 비움 · 12 못박기 없음 · 13 과잉)"
+
+echo "== prod-env.sh JVM 옵션 술어 — 처방과 같은 폭인가 (cr r4 R4-3)"
+# **두 열로 잰다** — 받는 꼴과 거절하는 꼴을 **같은 표에서** 본다. 한 열만 있으면 「전부 받는다」나
+# 「전부 거절한다」가 통과한다(앞 판은 `0`·`00`·`100.5` 를 받았고, 거절 문면은 처방 등식을 주장했다).
+_jvm_ok_cases=(
+  '-XX:MaxRAMPercentage=70'
+  '-XX:MaxRAMPercentage=100'
+  '-XX:MaxRAMPercentage=100.0'
+  '-XX:MaxRAMPercentage=12.5'
+)
+_jvm_bad_cases=(
+  '-XX:MaxRAMPercentage=0'
+  '-XX:MaxRAMPercentage=00'
+  '-XX:MaxRAMPercentage=100.5'
+  '-XX:MaxRAMPercentage=007'
+  '-XX:MaxRAMPercentage=70 -Djdk.httpclient.HttpClient.log=all'
+  '-Xmx3g -XX:MaxRAMPercentage=70'
+  ''
+)
+_jvm_ok_hits=0 _jvm_bad_hits=0
+for _c in "${_jvm_ok_cases[@]}"; do
+  if _prod_jvm_options_ok "$_c"; then _jvm_ok_hits=$((_jvm_ok_hits + 1)); else _bad "JVM 옵션 술어 — 처방 꼴을 거절한다: ${_c}"; fi
+done
+for _c in "${_jvm_bad_cases[@]}"; do
+  if _prod_jvm_options_ok "$_c"; then _bad "JVM 옵션 술어 — 처방 밖을 받는다: ${_c:-(빈 값)}"; else _jvm_bad_hits=$((_jvm_bad_hits + 1)); fi
+done
+unset _c
+[ "$_jvm_ok_hits" = "${#_jvm_ok_cases[@]}" ] && [ "$_jvm_bad_hits" = "${#_jvm_bad_cases[@]}" ] \
+  && _ok "JVM 옵션 술어 — 처방 꼴 ${_jvm_ok_hits} 개를 받고 처방 밖 ${_jvm_bad_hits} 개를 거절한다(두 열이 다 비지 않았다)" \
+  || _bad "JVM 옵션 술어 — 두 열의 계수가 맞지 않는다(받음 ${_jvm_ok_hits}/${#_jvm_ok_cases[@]} · 거절 ${_jvm_bad_hits}/${#_jvm_bad_cases[@]})"
+unset _jvm_ok_hits _jvm_bad_hits _jvm_ok_cases _jvm_bad_cases
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
@@ -3883,6 +4037,447 @@ _aw_reset
 unset SHIM_RUN_STDOUT
 export SHIM_RUN_STDOUT=""
 
+echo "== 요건 수집 래퍼(prod-requirement-collection.sh) — 달 자리 · argv 등식 · 마침 줄 판독 (M17/17I)"
+# M17/17I D-8. 앞 수집 래퍼 셋이 받는 단언을 **같은 모양으로** 받고(트리 축 · 프로젝트 이름 · 잔존 ·
+# 이름 충돌 · 미룸(4) ↔ 전제 실패(3) · 금지 JVM 옵션 · 신호 trap · 달 디렉터리 두 층), 더해지는 축은
+# 넷이다 —
+#   ① **상한 셋에 기본값이 없다** — 셋 중 하나라도 없으면 사용법으로 끝낸다(승인 범위 밖의 실 호출을
+#      래퍼가 메우지 않는다) · 0 도 받지 않는다(꺼짐은 `mode` 와 타이머가 한다)
+#   ② **argv 항목열 등식** — 상한 셋·마감 창·달 붙임·`mode=once` 가 wire 에 닿는가 · 호출 0 회 대조
+#   ③ **마침 줄을 래퍼가 읽어 다시 낸다** — 그 줄의 계수가 **대응률 측정**이고(저장소에 실 응답 표본이
+#      0 이다) 줄이 없으면 그 사실을 말한다(조용히 넘기면 「측정했다」가 거짓이 된다)
+#   ④ **자리가 달마다 선다** — 날마다 갈면 하루 몫 회계가 날마다 0 에서 다시 서고, 하나로 고정하면
+#      누적 상한에 닿는 날 조용한 무작동이 된다
+#   ⑤ **갈래 등록부 ↔ 래퍼 상수 집합 등식**(수정 라운드 1) — 등록부에 없는 갈래는 `--run-state-root`
+#      오지정을 **아무 층도 막지 않는다**. 둘 중 하나만 늘면 붉는다(기계 산출 · 양쪽에서)
+#   ⑥ **xtrace 누출 0**(같은 라운드) — 둘째 env 파일의 해석은 치환된 JSON 에 서비스 키를 싣는다.
+#      `bash -x` 로 띄워 **그 값이 추적에 0 회** 나오는지 재고, 추적이 실제로 돌았다는 양성 대조를 붙인다
+RQ_IN_CONTAINER=/var/lib/bidvector-run-state
+RQ_BRANCH="$RSROOT/requirement-fill"
+# 이 검사가 도는 달 — 래퍼와 **같은 KST 오늘**에서 따로 산출한다(래퍼의 계산을 다시 부르면 그 계산이
+# 틀린 날 둘이 함께 틀린다. 값을 축어로 적으면 다음 달에 붉는다).
+RQ_MONTH="$(TZ=Asia/Seoul date +%Y-%m)"
+# 상한 셋은 **처방 값**이다(runbook §19.4 · 하루 300 은 포털 한도의 30% 이고 후보는 마감 창 전부다 —
+# 「568 을 두 날에」가 아니다, Codex r1 medium 보정).
+RQ_BASE=(--calls-per-day 300 --calls-total 9300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ")
+RQ_ARGS=("${RQ_BASE[@]}" --run-state-root "$RSROOT")
+RQ_SCRIPT=./tools/prod-requirement-collection.sh
+# 러너가 내는 마침 줄 — **접두를 붙인다**(러너는 `logger.info` 로 내고 Spring Boot 기본 콘솔 패턴이
+# 앞에 붙는다. 줄 머리 앵커로 읽으면 운영에서 한 줄도 못 맞추는데 가드는 초록이다 — 16A vr r1 F1).
+RQ_LOG_PREFIX='2026-12-04T23:11:02.117Z  INFO 1 --- [           main] b.a.c.RequirementCollectionRunner        : '
+RQ_FINISH='requirement-collection finished candidates=31 pages=1 alreadyStored=4 skipped=0 fetched=27 unavailable=0 collected=27 parsedRows=52 unparsableRows=3 unrepresentable=0 mismatched=0 halted=NONE budgetExhausted=false exit=0'
+
+_rq_reset() { rm -rf "${RQ_BRANCH:?}"; }
+_rq_reject() { # <라벨> <인자…>
+  local name="$1"; shift
+  _run "$RQ_SCRIPT" "$@"
+  _expect_rc 3 "요건수집 — 인자 ${name}: 거절한다"
+  _expect_no_log ' run --rm' "요건수집 — 인자 ${name}: 그 거절이 compose run 앞에서 끝난다"
+}
+
+# ── 수집 래퍼가 받는 **같은 전제** ─────────────────────────────────────────────
+_rq_reset
+SHIM_GIT_HEAD="$OTHER_SHA" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 다른 커밋의 트리에서는 수집하지 않는다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 일회 컨테이너 앞에서 끝난다"
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 해석된 프로젝트 이름이 잠금과 다르면 수집하지 않는다"
+# **운영 env 통로의 JVM 옵션**(수정 라운드 3 · Codex r2 high) — 앞 판은 호출자 셸과 둘째 env 파일만
+# 봤고, 컨테이너가 실제로 받는 통로(해석된 compose)의 **값**은 아무도 보지 않았다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-jvmopt.json" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 해석된 compose 의 JVM 옵션이 허용 형태가 아니면 수집하지 않는다"
+# **사유를 문면으로 고정한다** — rc 3 은 전제 실패 전부의 값이라 그것만으로는 「이 축에서 섰다」가
+# 서지 않는다(다른 전제가 먼저 끊어도 3 이다).
+_expect_text '해석된 compose 의 app JVM 옵션이 허용 형태가 아니다' "요건수집 — 선 자리가 그 축이다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절도 일회 컨테이너 앞에서 끝난다(호출 0)"
+_expect_no_text 'jdk.httpclient' "요건수집 — 거절 문면이 그 값을 옮기지 않는다"
+# **형제 넷이 같은 자리에서 함께 얻는다**(공유 술어 — 사본을 두지 않았다). 수집 래퍼로 대조한다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-jvmopt.json" _run ./tools/prod-collection.sh "${COL_ARGS[@]}"
+_expect_rc 3 "공고수집 — 같은 검사가 형제 래퍼에도 선다(공유 자리 하나)"
+_expect_text '해석된 compose 의 app JVM 옵션이 허용 형태가 아니다' "공고수집 — 선 자리도 그 축이다"
+SHIM_PS_FILE="$T/ps-residue" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 지난 run 의 일회 컨테이너가 남아 있으면 수집하지 않는다"
+SHIM_PS_NAME_HIT="deadbeefcafe" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 일회 컨테이너 이름이 전역에서 이미 쓰이면 수집하지 않는다"
+JAVA_TOOL_OPTIONS='-Djdk.httpclient.HttpClient.log=all' _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — JAVA_TOOL_OPTIONS 에 JDK HttpClient 내부 로그 속성이 있으면 수집하지 않는다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다(JVM 옵션 축)"
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 4 "요건수집 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4) — 전제 실패(3)가 아니다"
+_expect_no_log ' run --rm' "요건수집 — 그 미룸이 일회 컨테이너 앞에서 끝난다"
+_release_lock
+_hold_lock "$T/state/.lock"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 4 "요건수집 — 상태 디렉터리 잠금이 잡혀 있으면 **미룬다**(4)"
+_release_lock
+
+# ── ① 상한 셋에 기본값이 없다 ─────────────────────────────────────────────────
+_rq_reject '값 없는 플래그(--calls-per-day)' --calls-per-day
+_rq_reject '값 없는 공유 플래그(--run-state-root)' --run-state-root
+_rq_reject '알 수 없는 인자' --what-is-this 1
+_rq_reject '하루 상한 결손' --calls-total 9300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '누적 상한 결손' --calls-per-day 300 --deadline-window-days 30 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '마감 창 결손' --calls-per-day 300 --calls-total 9300 \
+  --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ" \
+  --run-state-root "$RSROOT"
+_rq_reject '실행 상태 root 결손' "${RQ_BASE[@]}"
+for _bad_n in 0 007 -1 '1 2' x 12345678; do
+  _rq_reject "하루 상한 ${_bad_n:-(빈 값)}" --calls-per-day "$_bad_n" --calls-total 9300 \
+    --deadline-window-days 30 --run-state-root "$RSROOT" --env-file "$T/env/prod.env" \
+    --koneps-env-file "$KONEPSENV" --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_n
+# **누적이 하루보다 작으면 거절한다** — 예산 소진은 총 상한을 먼저 보므로 그 꼴은 매 run 이 즉시
+# 미완으로 끝난다(조용한 무작동).
+_rq_reject '누적 < 하루' --calls-per-day 300 --calls-total 299 --deadline-window-days 30 \
+  --run-state-root "$RSROOT" --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+  --state-dir "$T/state" --project "$PROJ"
+for _bad_w in 0 -7 x 1000; do
+  _rq_reject "마감 창 ${_bad_w}" --calls-per-day 300 --calls-total 9300 --deadline-window-days "$_bad_w" \
+    --run-state-root "$RSROOT" --env-file "$T/env/prod.env" --koneps-env-file "$KONEPSENV" \
+    --state-dir "$T/state" --project "$PROJ"
+done
+unset _bad_w
+
+# ── ② argv 항목열 등식 — 값이 wire 에 닿는가 ─────────────────────────────────
+# 기대 항목열을 **한 자리에서** 짓는다(손으로 두 번 적지 않는다). 앞머리는 `_op_run_argv_head` 가
+# 단일 출처다.
+_rq_expect_run() { # <달>
+  _op_run_argv_head
+  printf 'run\037--rm\037-T\037--no-deps\037--pull\037never\037--name\037%s-app-run-requirement-collection' "$PROJ"
+  printf '\037-v\037%s/requirement-fill/%s:%s' "$RSROOT" "$1" "$RQ_IN_CONTAINER"
+  printf '\037--env-from-file\037%s' "$KONEPSENV_REAL"
+  printf '\037-e\037SPRING_MAIN_WEB_APPLICATION_TYPE=none\037app'
+  printf '\037--bidvector.requirement-collection.mode=once'
+  printf '\037--bidvector.requirement-collection.calls-per-day=300'
+  printf '\037--bidvector.requirement-collection.calls-total=9300'
+  printf '\037--bidvector.requirement-collection.deadline-window-days=30'
+  # **쪽 크기는 운영자 플래그가 아니라 래퍼의 상수**다 — 기본값이 없는 속성이라 빠지면 러너가
+  # 바인딩에서 죽는다(vr r1 F-1 · Codex r1 blocker). 그 등식은 Kotlin test 가 러너의 필수 키
+  # 집합과 대조하고, 여기서는 **argv 항목열의 자리**를 잠근다.
+  printf '\037--bidvector.requirement-collection.page-size=100'
+  printf '\037--bidvector.requirement-collection.run-state-dir=%s' "$RQ_IN_CONTAINER"
+  # **붙인 달을 값으로 넘긴다**(라운드 4 · Codex r3 high) — 컨테이너 경로가 고정이라 붙은 달이
+  # 경로에서 보이지 않는다. 러너가 기동 날짜의 달과 대조해 갈리면 기동을 거부한다. 기대값이
+  # `$1` 인 것이 요점이다: **붙임의 달과 같은 값**이어야 한다(다른 달을 넘기면 이 항목열이 붉는다).
+  printf '\037--bidvector.requirement-collection.accounting-period=%s' "$1"
+  printf '\n'
+}
+_rq_reset
+: > "$SHIM_ARGV_LOG"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 전제가 서면 돈다"
+_expect_text "마감 창 30일" "요건수집 — 창을 문면에 보인다"
+_expect_text "상한 300/일 9300/누적" "요건수집 — 상한 둘을 문면에 보인다"
+_op_argv_seq_check '요건수집' "$(_rq_expect_run "$RQ_MONTH")"
+
+# ── ⑤ 갈래 등록부 ↔ 래퍼 상수 **집합 등식** ──────────────────────────────────
+# 양쪽을 **기계로** 뽑는다(손 목록이면 등록부만 늘려도 초록이다). 래퍼 쪽은 상수 선언 줄에서,
+# 등록부 쪽은 `tools/prod-env.sh` 가 내는 배열에서 — 이 파일이 그 배열을 source 로 갖는다.
+_rq_wrapper_branches="$(
+  sed -n 's/^[A-Z_]*BRANCH_DIR=\([a-z0-9-]*\)$/\1/p' \
+    tools/prod-collection.sh tools/prod-opening-collection.sh \
+    tools/prod-award-collection.sh tools/prod-requirement-collection.sh | sort -u
+)"
+_rq_registry_branches="$(printf '%s\n' "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}" | sort -u)"
+# **하한은 「추출이 비지 않았다」의 뜻만 진다**(cr r2 N-8). 앞 판은 `-lt 5` 라 **오늘의 갈래 수**를
+# 하한에 박아 두었다 — 갈래가 넷으로 줄는 날 추출은 멀쩡한데 이 줄이 「추출이 비었다」로 붉는다.
+# 수는 집합 등식이 든다(양쪽을 기계로 뽑아 `comm -3` 가 빈 출력인가) — 하한이 셀 일이 아니다.
+_rq_branch_count="$(printf '%s\n' "$_rq_wrapper_branches" | sed '/^$/d' | wc -l | tr -d ' ')"
+_rq_registry_count="$(printf '%s\n' "$_rq_registry_branches" | sed '/^$/d' | wc -l | tr -d ' ')"
+if [ "$_rq_branch_count" -eq 0 ] || [ "$_rq_registry_count" -eq 0 ]; then
+  _bad "요건수집 — 갈래 상수 추출이 비었다(래퍼 ${_rq_branch_count} · 등록부 ${_rq_registry_count}) — 등식이 공허하다"
+elif [ -z "$(comm -3 <(printf '%s\n' "$_rq_registry_branches") <(printf '%s\n' "$_rq_wrapper_branches"))" ]; then
+  _ok "요건수집 — 갈래 등록부와 래퍼 상수 집합이 같다(래퍼 ${_rq_branch_count} · 등록부 ${_rq_registry_count})"
+else
+  _bad "요건수집 — 갈래 집합이 어긋난다: 등록부 {$(printf '%s ' $_rq_registry_branches)} ↔ 래퍼 {$(printf '%s ' $_rq_wrapper_branches)}"
+fi
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_BASE[@]}" --run-state-root "$RQ_BRANCH"
+_expect_rc 3 "요건수집 — root 가 **이 갈래 디렉터리**를 가리키면 거절한다(등록부에 올라 있다)"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다"
+
+# ── ⑥ xtrace 누출 0 — 비밀값이 든 해석이 추적에 찍히지 않는다 ────────────────
+# 값을 **이 블록 전용 표식**으로 바꿔 쓴다(다른 단언의 `fixture` 와 섞이지 않게). 추적을 켜는 것은
+# `bash -x` 이고, 래퍼는 자기 맨 위에서 추적을 끄지 않는다 — 끄면 이 측정이 공허해지고 운영자의
+# 진단도 함께 사라진다. 끊는 자리는 **값을 만지는 공유 함수 하나**다(`tools/prod-env.sh`).
+printf 'BIDVECTOR_KONEPS_SERVICE_KEY=xtrace-probe-marker\n' > "$KONEPSENV"
+chmod 600 "$KONEPSENV"
+_rq_reset
+_run bash -x "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 추적을 켠 채로도 돈다"
+_expect_text '\+ *_prod_second_env_ok' "요건수집 — 추적이 실제로 돌았다(양성 대조 — 그 구간에 닿았다)"
+_expect_no_text 'xtrace-probe-marker' "요건수집 — 둘째 env 의 값이 추적에 0 회 나온다"
+# **해석된 compose 가 나르는 값도 추적에 오지 않는다**(수정 라운드 3 · Codex r2 high). 앞 판은 둘째
+# env 파일의 해석 구간만 가렸고, 같은 run 이 **운영 compose 전체**를 변수에 담는 자리는 추적이 켜진
+# 채였다 — 그 JSON 에는 DB 비밀값·운영자 자격이 치환돼 있다.
+_rq_reset
+SHIM_CONFIG_FILE="$T/cfg-marker.json" _run bash -x "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 표지를 실은 compose 로도 돈다(추적 켬)"
+_expect_text '\+ *_prod_resolved_project' "요건수집 — 추적이 그 구간 **앞까지** 왔다(양성 대조)"
+_expect_no_text 'cfg-xtrace-probe-marker' "요건수집 — 해석된 compose 의 값이 추적에 0 회 나온다"
+# **음성 대조** — 같은 표지가 그 구간을 가리지 않으면 보인다. 가림 없이 같은 할당을 돌려 표지가
+# 추적에 **실제로 나오는** 것을 쟀다(그 측정은 evidence 에 있다 — 여기서 가림을 끌 길은 두지 않는다).
+_koneps_env
+
+# ── ③ 마침 줄 판독 — 그 계수가 이 갈래의 측정이다 ────────────────────────────
+# **단언의 앵커는 래퍼가 내는 줄이다**(변이 실측). 계수 문자열만 찾으면 **가짜 docker 의 stdout**
+# (러너의 그 줄 자신)이 `tee` 로 같은 자리에 흐르므로, 래퍼가 다시 내지 않아도 초록이다 — 판독을
+# 떼어 낸 변이가 그 꼴에서 **네 단언 중 하나만** 붉혔다. 앵커를 `requirement-collection: 계수 —`
+# 로 바꾸면 그 줄은 래퍼만 낼 수 있다(러너의 어휘에 없다).
+RQ_COUNT_ANCHOR='requirement-collection: 계수 —'
+_rq_reset
+SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 마침 줄이 있는 run 이 돈다"
+_expect_text "${RQ_COUNT_ANCHOR}.*unparsableRows=3" "요건수집 — 래퍼가 마침 줄의 계수를 **다시 낸다**(그 줄이 대응률 측정이다)"
+_expect_text "${RQ_COUNT_ANCHOR}.*parsedRows=52" "요건수집 — 대응한 행 수도 같은 줄에서 보인다"
+_expect_text '비를 \*\*읽는다\*\*' "요건수집 — 그 비를 읽으라는 걸음을 문면이 가리킨다"
+# **영구 실패가 쌓이는 칸은 `unparsableRows` 가 아니다**(cr r1 low) — 두 필드 혼재·순번 충돌은
+# `unrepresentable`, 다른 공고의 응답은 `mismatched` 로 선다. 문면이 그 둘을 가리키는지 잰다.
+_expect_text 'unrepresentable·mismatched 도 같은 줄에서' "요건수집 — 영구 실패 둘을 가리키는 걸음도 문면에 있다"
+_expect_text "${RQ_COUNT_ANCHOR}.*mismatched=0" "요건수집 — 다른 공고의 응답 수도 같은 줄에서 보인다"
+_expect_text "${RQ_COUNT_ANCHOR}.*halted=NONE" "요건수집 — 멈춤 사유가 같은 줄에서 보인다(없으면 NONE)"
+# **거절 사유를 가르는 걸음**(Codex r2 high) — 셋이 같은 토큰이면 운영자가 「기다린다」와 「자격을
+# 고친다」를 가를 수 없다. 문면이 그 토큰 표를 가리키는지 잰다.
+_expect_text '_ACCESS_BLOCKED·_NOT_RETRYABLE 은 활용 신청의 자격을 고친다' "요건수집 — 기다려도 풀리지 않는 거절을 문면이 가른다"
+# **음성 대조** — 마침 줄이 없으면 「계수를 냈다」가 서지 않고, 그 사실을 말한다.
+_rq_reset
+SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}requirement-collection start callsPerRun=300" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 마침 줄이 없어도 러너의 코드를 그대로 낸다"
+_expect_text '마침 줄을 찾지 못했다' "요건수집 — 줄이 없으면 그 사실을 말한다(조용히 넘기지 않는다)"
+_expect_no_text "$RQ_COUNT_ANCHOR" "요건수집 — 없는 계수를 지어내지 않는다"
+# **미완(2)에서도 계수를 낸다** — 예산이 떨어진 run 의 계수가 다음 상한을 정한다.
+_rq_reset
+SHIM_RUN_RC=2 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 2 "요건수집 — 러너 2 는 그대로 2 다"
+_expect_text "${RQ_COUNT_ANCHOR}.*unparsableRows=3" "요건수집 — 미완 run 에서도 계수를 낸다"
+_expect_text '다음 run 이 집는다' "요건수집 — 미완의 뜻을 문면이 말한다"
+unset SHIM_RUN_STDOUT
+export SHIM_RUN_STDOUT=""
+
+# **한 run 의 불일치가 문턱 이상이면 1 이다**(vr r3 R3-1) — 2 는 `SuccessExitStatus=2 4` 안이라
+# 경보가 울지 않는다. 그 run 은 **끝까지 걸었으므로** 멈춤이 없고(`halted=NONE`) 마침 줄이 있다 —
+# 그래서 이 표본은 멈춤 토큰이 아니라 **계수**로 그 상태를 말한다. FAILED 갈래도 계수를 내야 판독이
+# 선다. 표본의 꼴이 바뀌어 치환이 0 회가 되면 그 사실이 먼저 붉는다(치환 공허 검사).
+_rq_reset
+RQ_FINISH_MISMATCH="${RQ_FINISH/mismatched=0/mismatched=3}"
+RQ_FINISH_MISMATCH="${RQ_FINISH_MISMATCH/exit=0/exit=1}"
+if [ "$RQ_FINISH_MISMATCH" = "$RQ_FINISH" ]; then
+  _bad "요건수집 — 불일치 마침 줄 표본을 만들지 못했다(치환이 0 회 — 줄의 꼴이 바뀌었다)"
+fi
+case "$RQ_FINISH_MISMATCH" in
+  *"halted=NONE"*) : ;;
+  *) _bad "요건수집 — 불일치 표본이 멈춘 run 이다(문턱 판정은 멈춤과 무관해야 한다)" ;;
+esac
+SHIM_RUN_RC=1 SHIM_RUN_STDOUT="${RQ_LOG_PREFIX}${RQ_FINISH_MISMATCH}" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 1 "요건수집 — 한 run 의 불일치가 문턱 이상이면 1 이다(경보가 운다)"
+_expect_text "${RQ_COUNT_ANCHOR}.*mismatched=3" "요건수집 — FAILED 갈래도 계수를 낸다(그 run 은 후보를 걸었다)"
+_expect_text 'mismatched 가 문턱 이상인 run' "요건수집 — 1 의 두 사유를 문면이 가른다"
+_expect_text 'halted 는 NONE 일 수 있다' "요건수집 — 문턱 판정이 멈춤과 무관하다고 문면이 말한다"
+unset SHIM_RUN_STDOUT RQ_FINISH_MISMATCH
+export SHIM_RUN_STDOUT=""
+
+# ── ④ 종료 코드 — 러너 다섯과 래퍼 둘이 겹치지 않게 옮겼다 ──────────────────
+for _rc_pair in "0 0" "1 1" "2 2" "3 5" "4 6" "5 7" "125 7" "127 7" "137 7" "143 7" "255 7"; do
+  _rc_in="${_rc_pair%% *}" _rc_want="${_rc_pair##* }"
+  _rq_reset
+  SHIM_RUN_RC="$_rc_in" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+  _expect_rc "$_rc_want" "요건수집 — 러너 종료 ${_rc_in} → 래퍼 ${_rc_want}"
+done
+unset _rc_pair _rc_in _rc_want
+_rq_reset
+SHIM_RUN_RC=3 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text 'ALREADY_RUNNING' "요건수집 — 그 줄이 옮긴 코드의 원래 이름을 보인다"
+_rq_reset
+SHIM_RUN_RC=4 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text 'UNLOCKABLE' "요건수집 — 그 줄이 옮긴 코드의 원래 이름을 보인다"
+_rq_reset
+SHIM_RUN_RC=137 _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_text '예상 밖의 종료 코드 137' "요건수집 — 모르는 코드는 **원래 값을 문면에 담아** 7 로 난다"
+_exit_code_equation_check 요건수집 CollectionExitCode \
+  app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt tools/prod-requirement-collection.sh
+
+# ── ④ 달 디렉터리 두 층 · 자리가 달마다 선다 ─────────────────────────────────
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 달 디렉터리를 지어 돈다"
+_rq_bm="$(stat -c '%a' "$RQ_BRANCH" 2>/dev/null || true)"
+_rq_lm="$(stat -c '%a' "$RQ_BRANCH/$RQ_MONTH" 2>/dev/null || true)"
+if [ "$_rq_bm" = 2700 ] && [ "$_rq_lm" = 2770 ]; then
+  _ok "요건수집 — 갈래 2700 · 달 2770 이다(공유 술어를 그대로 쓴다)"
+else
+  _bad "요건수집 — 갈래 ${_rq_bm:-?} · 달 ${_rq_lm:-?} 다(2700 · 2770 이어야 한다)"
+fi
+unset _rq_bm _rq_lm
+# **같은 달의 두 run 은 같은 자리를 쓴다** — 날마다 갈리면 하루 몫 회계가 날마다 0 에서 다시 선다.
+# 자리의 **집합**으로 잰다(이름 하나를 보면 날짜 꼴로 바뀐 변이를 놓친다).
+: > "$SHIM_ARGV_LOG"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_rq_leaves="$(find "$RQ_BRANCH" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' 2>/dev/null | LC_ALL=C sort | tr '\n' ' ' || true)"
+if [ "$_rq_leaves" = "${RQ_MONTH} " ]; then
+  _ok "요건수집 — 두 run 뒤에도 자리가 그 달 하나다(${_rq_leaves}) — 날마다 갈리지 않는다"
+else
+  _bad "요건수집 — 자리 집합이 {${RQ_MONTH}} 가 아니다: {${_rq_leaves}} — 날짜 꼴이면 하루 몫 회계가 날마다 0 에서 다시 선다"
+fi
+unset _rq_leaves
+
+# ── ⑦ 유지보수 표식 — 처분·되돌림이 도는 동안은 돌지 않는다 (라운드 4 · Codex r3 high ③) ───
+_rq_reset
+RQ_HALT_MARK="$T/state/requirement-collection.halt"
+: > "$RQ_HALT_MARK"
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 유지보수 표식이 있으면 돌지 않는다"
+_expect_text 'runbook §19.7' "요건수집 — 그 거절이 표식을 걷는 자리를 가리킨다"
+_expect_no_log ' run --rm' "요건수집 — 그 거절이 compose run 앞에서 끝난다(호출 0)"
+rm -f "$RQ_HALT_MARK"
+# **음성 대조** — 표식을 걷으면 같은 인자로 다시 돈다(「언제나 거절」이 아니다).
+_rq_reset
+_run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 0 "요건수집 — 표식을 걷으면 같은 인자로 다시 돈다"
+
+# ── ⑦b 그 검사는 **잠금을 쥔 채** 한다 (라운드 5 · Codex r4 high ①) ───────────
+# 창은 「검사 → 잠금」 사이다: 래퍼가 표식 없음을 보고 지나간 **직후** 처분이 잠금→표식→삭제→종료를
+# 마치면, 그 뒤 잠금을 잡은 래퍼가 그대로 돌아 **처분 직후에 행을 다시 적는다**. 가짜 compose 의 버전
+# 조회(잠금 앞의 마지막 docker 호출)가 그 순간 표식을 남겨 이 순서를 **결정적으로** 재현한다 —
+# 검사가 잠금 뒤면 창이 0 이라 래퍼가 선다.
+_rq_reset
+rm -f "$RQ_HALT_MARK"
+SHIM_HALT_MARK_ON_VERSION="$RQ_HALT_MARK" _run "$RQ_SCRIPT" "${RQ_ARGS[@]}"
+_expect_rc 3 "요건수집 — 사전 검사 도중에 처분이 끝나도 돌지 않는다(표식 검사가 잠금 뒤다)"
+_expect_text 'runbook §19.7' "요건수집 — 그 거절도 표식을 걷는 자리를 가리킨다"
+_expect_no_log ' run --rm' "요건수집 — 그 순서에서도 compose run 이 0 회다"
+rm -f "$RQ_HALT_MARK"
+_rq_reset
+
+# ── 신호 — 자기 일회 컨테이너만 치운다 ────────────────────────────────────────
+_rq_reset
+SIG_SCRIPT="$RQ_SCRIPT"
+SIG_ONEOFF_SUFFIX=requirement-collection
+SIG_ARGS=("${RQ_ARGS[@]}")
+_signal_case TERM 143
+_signal_case HUP 129
+_rq_reset
+
+echo "== 요건 행 처분(prod-requirement-disposal.sh) — 대상 식별 · 잠금 유지 · 0 확인 (M17/17I 라운드 4)"
+# runbook §19.7 ⓑ 의 붙여넣는 토막이 지던 두 구멍을 **스크립트로** 옮겼기에 fixture 가 선다
+# (Codex r3 high ②③): 토막에는 fixture 를 걸 자리가 없었다.
+RD_SCRIPT=./tools/prod-requirement-disposal.sh
+RD_ARGS=(--confirm-delete-requirements --env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ")
+RD_DELETED_MARK="$T/rq-deleted"
+_rd_reset() { rm -f "$RD_DELETED_MARK" "$T/state/requirement-collection.halt"; }
+
+# ⓐ 전제가 서면 돈다 — 지우고 **0 을 확인**한다. `SHIM_COMPOSE_PS_ID` 는 **해석된 컨테이너 ID** 다
+# (라운드 5 · Codex r4 high ②: 질의는 작명 관례가 아니라 그 ID 로 간다).
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 0 "요건처분 — 전제가 서면 지우고 0 을 확인한다"
+_expect_text 'header\|2 · row\|4' "요건처분 — 지우기 전의 수 둘을 낸다"
+_expect_text 'DELETE 2' "요건처분 — 헤더 삭제의 결과를 낸다"
+_expect_text 'header\|0 · row\|0' "요건처분 — 지운 뒤의 두 표가 0 이다(행은 CASCADE 로 함께 지워졌다)"
+_expect_log 'psql -U .* -d .* -At -c DELETE FROM notice_requirement' "요건처분 — 해석된 사용자·DB 로 그 한 표만 지운다"
+_expect_log 'docker exec -i pgfake psql' "요건처분 — 질의가 **해석된 컨테이너 ID** 로 간다(작명 관례가 아니다)"
+_expect_no_log "docker exec -i ${PROJ}-postgres-1" "요건처분 — 이름으로 짐작한 컨테이너에 가지 않는다"
+_expect_text "$T/state/requirement-collection.halt" "요건처분 — 유지보수 표식의 자리를 문면에 보인다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 표식을 남긴다(이미지 전환 구간을 덮는다 — 걷는 것은 runbook 의 마지막 걸음)" \
+  || _bad "요건처분 — 표식을 남기지 않았다 — 처분과 이미지 전환 사이에 run 이 설 수 있다"
+
+# ⓑ **0 이 아니면 멈춘다**(음성 대조 — 삭제가 실물로 돌지 않은 세계). 표식은 남는다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 5 "요건처분 — 지운 뒤에도 0 이 아니면 멈춘다(이미지를 되돌리지 않는다)"
+_expect_text '0 이 아닌 표가 있다' "요건처분 — 그 사유를 말한다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 멈춘 자리에서도 표식이 남는다(가장 위험한 상태에서 run 이 서지 않는다)" \
+  || _bad "요건처분 — 멈췄는데 표식이 없다"
+
+# ⓕ **응답을 읽지 못하면 지우지 않는다** — `psql` 이 조용히 끝나는 세계(같은 라운드에 가드 술어에서
+# 고친 그 부류: 읽기 실패를 0 으로 접지 않는다). 삭제 **앞에서** 선다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 지우기 전의 수를 읽지 못하면 지우지 않는다"
+_expect_text '두 표의 꼴이 아니다' "요건처분 — 그 사유가 「수를 모른다」다(0 이 아니다)"
+# 앵커는 **거절 문면의 것**이다 — 머리말 보고 줄에도 표식 경로가 있어 `표식` 하나로는 공허하다.
+_expect_text '수를 모르는 채로 지우지 않는다. 표식' "요건처분 — 그 거절이 **표식을 남겼음**을 말한다(아무것도 지우지 않았어도 래퍼가 선다)"
+_expect_no_log 'DELETE FROM notice_requirement' "요건처분 — 그 거절이 삭제 앞에서 끝난다"
+
+# ⓕ2 **지운 뒤 응답이 한 줄**이면 「0 이 됐다」고 말하지 않는다(vr r5 L-r5-2). 부분 응답은 `header|0`
+# 만으로도 0 처럼 읽히므로, 꼴 검사가 없으면 **0 이 아닌 행을 두고** 이미지를 되돌리는 길이 열린다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_PG_OK=1 SHIM_RQ_DELETED_MARK="$RD_DELETED_MARK" SHIM_RQ_AFTER_ONE_LINE=1 \
+  _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 5 "요건처분 — 지운 뒤 응답이 한 줄이면 0 이 됐다고 말하지 않는다"
+_expect_text '0 이 됐다고 말할 수 없다' "요건처분 — 그 사유가 「꼴이 아니다」다"
+[ -e "$T/state/requirement-collection.halt" ] \
+  && _ok "요건처분 — 그 멈춤에서도 표식이 남는다" \
+  || _bad "요건처분 — 한 줄 응답에서 멈췄는데 표식이 없다"
+
+# ⓖ **postgres 컨테이너를 찾지 못하면 질의하지 않는다** — 이름으로 짐작하던 앞 판은 그 세계에서도
+# `docker exec` 를 불렀다(그 호출이 **다른** 컨테이너에 닿을 수 있다).
+_rd_reset
+SHIM_COMPOSE_PS_ID="" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — postgres 컨테이너를 찾지 못하면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+
+# ⓗ **app 이 붙는 DB 가 지울 대상과 다르면 질의 0 회**(라운드 5 · Codex r4 high ②). 운영 env 가 반입
+# 뒤 달라진 세계다 — 지우면 **다른 DB** 의 요건이 지워지고 이 DB 의 요건은 그대로 남는다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — app 이 붙는 DB 가 지울 대상과 다르면 처분하지 않는다"
+_expect_text '다른 DB 의 요건을 지울 수 있다' "요건처분 — 그 사유를 말한다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다(질의 0 회)"
+
+# ⓗ2 **그 거절 문면이 질의 매개변수를 가린다**(vr r6 L-r6-1 — 가림은 코드에 있었고 **측정이 없었다**:
+# 가림을 지우는 변이에서 가드가 초록이었다). 자격이 실릴 수 있는 자리는 둘이고(`?` 뒤 · `@` 앞),
+# 여기서 재는 것은 앞의 하나다.
+_rd_reset
+SHIM_COMPOSE_PS_ID=pgfake SHIM_CONFIG_FILE="$T/cfg-otherdb-cred.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 질의 매개변수가 붙은 URL 도 대조에서 걸린다"
+_expect_text '<매개변수 생략>' "요건처분 — 그 문면이 질의 매개변수를 **가린 자리**로 바꾼다"
+_expect_no_text "$RD_CRED_PROBE" "요건처분 — 가린 자리의 값이 문면에 축어로 나오지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다(질의 0 회)"
+
+# ⓒ **대상 식별이 실패하면 질의 전에 끝난다** — 셋을 각각 잰다(Codex r3 high ②).
+_rd_reset
+SHIM_CONFIG_FILE="$T/cfg-othername.json" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 해석된 프로젝트 이름이 잠금과 다르면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+_rd_reset
+_rd_saved_current="$(cat "$T/state/current")"
+: > "$T/state/current"
+_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 반입 기록이 비면 처분하지 않는다(릴리즈 태그를 읽지 못했다)"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다"
+printf '%s\n' "$_rd_saved_current" > "$T/state/current"
+unset _rd_saved_current
+_rd_reset
+SHIM_GIT_HEAD="$OTHER_SHA" _run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 3 "요건처분 — 다른 커밋의 트리에서는 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절도 psql 앞에서 끝난다"
+
+# ⓓ **확인 플래그가 없으면 지우지 않는다.**
+_rd_reset
+_run "$RD_SCRIPT" --env-file "$T/env/prod.env" --state-dir "$T/state" --project "$PROJ"
+_expect_rc 3 "요건처분 — 확인 플래그가 없으면 처분하지 않는다"
+_expect_no_log ' psql ' "요건처분 — 그 거절이 psql 앞에서 끝난다"
+
+# ⓔ **도는 run 이 있으면 미룬다**(4) — 잠금이 처분과 수집을 가른다(Codex r3 high ③의 짝).
+_rd_reset
+_hold_lock "${BIDVECTOR_PROD_LOCK_DIR}/prod.${PROJ}.lock"
+_run "$RD_SCRIPT" "${RD_ARGS[@]}"
+_expect_rc 4 "요건처분 — 프로젝트 잠금이 잡혀 있으면 **미룬다**(4)"
+_expect_no_log ' psql ' "요건처분 — 그 미룸이 psql 앞에서 끝난다"
+_release_lock
+_rd_reset
+
 echo "== 재승격 갈래(prod-opening-promote.sh --repromote) — 낙찰 표식이 고른다 · 평시 무변경 (M16/16A2 F-1)"
 # verifier F-1 의 처방 ⓒ. 재는 축은 다섯이다 —
 #   ① **평시 갈래가 낙찰 상태를 읽지 않는다** — 낙찰 표식 네 상태에서 평시 선택과 argv 가 **같다**
@@ -5496,6 +6091,7 @@ ONFAIL_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|bidvector-alert@%n.service' \
   'bidvector-opening-promote|bidvector-alert@%n.service' \
   'bidvector-opening-repromote|bidvector-alert@%n.service' \
+  'bidvector-requirement-collection|bidvector-alert@%n.service' \
   'bidvector-run-watch|bidvector-alert@%n.service' \
   'bidvector-sample-gauge|bidvector-alert@%n.service' | LC_ALL=C sort)"
 onfail_pairs="$(awk '
@@ -5520,7 +6116,7 @@ unset ONFAIL_WANT_SET onfail_pairs
 # **살아 있는 남의 일회 컨테이너**를 지운다. 꼴을 둘로 가른다 — 한 정규식에 코드 둘을 다 넣으면
 # 어느 unit 이 어느 지도를 쓰는지 보이지 않고, 틀린 조건을 축어로 잠그게 된다.
 ESP_HEAD='^ExecStopPost=-/bin/sh -c .\[ "\$\$SERVICE_RESULT" = success \] \|\| '
-ESP_TAIL_SIB='\[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection)'
+ESP_TAIL_SIB='\[ "\$\$EXIT_STATUS" = 3 \] \|\| \[ "\$\$EXIT_STATUS" = 4 \] \|\| .*docker rm -f [^ ]*-app-run-(sweep|evaluation|relay|collection|opening-collection|opening-notice-list|opening-promote|sample-gauge|award-collection|requirement-collection)'
 ESP_TAIL_WATCH='\[ "\$\$EXIT_STATUS" = 2 \] \|\| \[ "\$\$EXIT_STATUS" = 3 \] \|\| .*docker rm -f [^ ]*-app-run-freshness-report'
 esp_n="$(grep -cE '^ExecStopPost=' "$RB" || true)"
 esp_sib="$(grep -cE "${ESP_HEAD}${ESP_TAIL_SIB}" "$RB" || true)"
@@ -5549,10 +6145,10 @@ esp_names="$(grep -E '^ExecStopPost=' "$RB" | grep -oE 'docker rm -f [^ ]*-app-r
 # **열째는 미실행 감시의 자료 축이다**(M17/17K) — 감시는 읽기 전용이고 운영 잠금을 처음부터 쥐지
 # 않지만, 신호로 끝난 run 이 그 일회 컨테이너를 남기면 **운영 DB 자격을 받은** 컨테이너가 떠 있고
 # 다른 래퍼의 잔존 술어가 다음 run 을 세운다. 감시가 감시를 막는 꼴이라 더 비싸다.
-if [ "$esp_names" = "award-collection collection evaluation freshness-report opening-collection opening-notice-list opening-promote relay sample-gauge sweep " ]; then
+if [ "$esp_names" = "award-collection collection evaluation freshness-report opening-collection opening-notice-list opening-promote relay requirement-collection sample-gauge sweep " ]; then
   _ok "runbook 의 ExecStopPost 가 일회 이름 열을 **서로 다르게** 지운다(${esp_names})"
 else
-  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, freshness-report, opening-collection, opening-notice-list, opening-promote, relay, sample-gauge, sweep} 가 아니다: ${esp_names}"
+  _bad "runbook 의 ExecStopPost 가 지우는 이름 집합이 {award-collection, collection, evaluation, freshness-report, opening-collection, opening-notice-list, opening-promote, relay, requirement-collection, sample-gauge, sweep} 가 아니다: ${esp_names}"
 fi
 
 # M15/15M(cr H-1) — **`SuccessExitStatus=4` 가 drop-in 에 있어야** 미룸이 `OnFailure` 를 끌지 않는다.
@@ -5622,6 +6218,7 @@ ONCAL_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|*-*-* 00:30 Asia/Seoul' \
   'bidvector-opening-promote|*-*-* 05:30 Asia/Seoul' \
   'bidvector-opening-repromote|*-*-* 15:30 Asia/Seoul' \
+  'bidvector-requirement-collection|*-*-* 08:10 Asia/Seoul' \
   'bidvector-run-watch|*-*-* 10:00 Asia/Seoul' \
   'bidvector-run-watch|*-*-* 17:00 Asia/Seoul' \
   'bidvector-sample-gauge|*-*-* 06:10 Asia/Seoul' | sort)"
@@ -5655,8 +6252,13 @@ if [ "$oncal_order_bad" -eq 0 ]; then
 else
   _bad "수집 시각이 뒤 러너보다 앞이 아닌 쌍이 ${oncal_order_bad} 개다 — 그 주기의 평가는 이 run 의 공고를 보지 못한다"
 fi
-# **시작 상한** — 네 unit 전부 같은 값이고, 그 값은 수집 창(07:10)과 훑기(07:30) 사이 20 분보다 작아야
-# 그 주기의 사슬이 굶지 않는다. 값 집합과 그 부등식을 함께 본다.
+# **시작 상한** — 공고 수집 사슬의 네 unit 은 같은 값이고, 그 값은 수집 창(07:10)과 훑기(07:30) 사이
+# 20 분보다 작아야 그 주기의 사슬이 굶지 않는다. 값 집합과 그 부등식을 함께 본다.
+# 요건 적재(`bidvector-requirement-collection`)는 **그 사슬 밖**이다 — 아침 사슬이 끝난 뒤 혼자 돌고
+# (08:10) 뒤에 매달린 unit 이 없다. 그래서 상한이 사슬의 20 분이 아니라 **승인 상한을 다 쓰는 run 이
+# 끝날 수 있는 값**(60m · 최악 종료 09:10 < 오후 사슬의 머리 13:10 — 근거는 runbook §19.4 의 같은
+# 줄)이다. 20m 이면 상한 안의 호출이 남았는데 unit 이 먼저 잘려, 운영자는 **미완도 보지 못한
+# 상태**로 다음 날을 맞는다(§19.6 의 판독식이 그 run 의 마침 줄에 기대고 있다).
 # `bidvector-alert@` 는 경보 unit 이고 값이 다르다(2m — 경보가 매달려 자리를 쥐지 않게 한다, §9.5).
 # 그 줄도 이 등식에 들어온다 — 모집단을 「unit 블록 전수」로 두는 쪽이 새 unit 을 놓치지 않는다.
 TSS_WANT_SET="$(printf '%s\n' \
@@ -5667,6 +6269,7 @@ TSS_WANT_SET="$(printf '%s\n' \
   'bidvector-notification-relay|15m' 'bidvector-notification-sweep|15m' \
   'bidvector-opening-collection|3h' 'bidvector-opening-promote|1h' \
   'bidvector-opening-repromote|1h' \
+  'bidvector-requirement-collection|60m' \
   'bidvector-run-watch|10m' \
   'bidvector-sample-gauge|20m' | sort)"
 tss_pairs="$(awk '
@@ -5793,6 +6396,7 @@ SES_WANT_SET="$(printf '%s\n' \
   'bidvector-opening-collection|2 4' \
   'bidvector-opening-promote|2 4' \
   'bidvector-opening-repromote|2 4' \
+  'bidvector-requirement-collection|2 4' \
   'bidvector-sample-gauge|4' | sort)"
 ses_pairs="$(awk '
   /^# \/etc\/systemd\/system\/[a-z-]+\.service\.d\/10-defer\.conf$/ {

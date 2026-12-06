@@ -11,12 +11,19 @@ import bidvector.app.collection.KonepsEndpointProperties
 import bidvector.app.collection.KonepsOpeningEndpointProperties
 import bidvector.app.collection.MockKonepsHttp
 import bidvector.app.collection.OpeningCollectionProperties
+import bidvector.app.collection.RequirementCollectionProperties
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CallBudgetLedger
 import bidvector.procurement.CallSpend
 import bidvector.procurement.CollectionCallBudget
 import bidvector.procurement.CollectionReferenceDate
+import bidvector.procurement.IndustryRestrictionAxis
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
+import bidvector.procurement.QualificationFetchDecision
+import bidvector.procurement.decideQualificationFetch
 import bidvector.sharedkernel.EffectiveDatedPolicy
+import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.collection.AWARD_COLLECTION_RANGE_POLICY
 import bidvector.workflow.collection.COLLECTION_RANGE_POLICY
@@ -212,6 +219,7 @@ private val CALL_SITE_PROBES: Map<String, (String) -> List<() -> Unit>> =
         censusNameOf(CollectionWiring::class.java) to ::noticeCalls,
         censusNameOf(OpeningCollectionWiring::class.java) to ::openingCalls,
         censusNameOf(AwardCollectionWiring::class.java) to ::awardCalls,
+        censusNameOf(RequirementCollectionWiring::class.java) to ::requirementCalls,
     )
 
 /** 클래스 심볼 → [appProductionConstantPools] 가 내는 이름(경로 형태). 둘이 같은 접두를 쓴다. */
@@ -246,6 +254,57 @@ private fun awardCalls(baseUrl: String): List<() -> Unit> {
     val day = CollectionReferenceDate(PROBE_DAY)
     return productionAwardSources(baseUrl).all.map { source -> { source.port.fetchNotices(day, null) } }
 }
+
+/**
+ * 요건 수집 자리 — **소스가 하나인 갈래**다(M17/17I). 형제 셋은 업종 둘의 소스가 관문을 공유해 간격
+ * 축을 계수 축에서 떼어 내는데, 이 갈래에는 그 둘이 없다. 그래서 **전송 빈을 한 번** 짓고 그 전송으로
+ * **소스 포트를 두 번** 지어 같은 꼴을 만든다 — 관문은 하나이고 rate limiter 는 소스마다 비어 있다.
+ * 전송을 짓는 그 자리가 `konepsTransportFor` 호출이므로 `sleeper = { }` 변이는 둘째 호출의 하한을
+ * 깨고 이 탐침이 붉어진다.
+ *
+ * 조회 증거는 **술어로 짓는다**(생성자가 `internal`) — 두 호출이 같은 공고를 쓰면 관문 밖 캐시가 없어
+ * 둘 다 실제로 나간다.
+ */
+private fun requirementCalls(baseUrl: String): List<() -> Unit> {
+    val wiring = RequirementCollectionWiring()
+    val properties = requirementProbeProperties()
+    val transport =
+        wiring.requirementTransportFor(
+            credential = KonepsCredentialProperties("TRANSPORT-PROBE-KEY"),
+            runState = probeRunState("m17-requirement-run-state"),
+            budget = probeBudget(),
+            clock = Clock { PROBE_NOW },
+        )
+    val evidence =
+        decideQualificationFetch(
+            NoticeId(NoticeNumber.of("20260924001"), NoticeRound.of("000")),
+            IndustryRestrictionAxis.Restricted,
+        ) as QualificationFetchDecision.Fetch
+    return List(2) {
+        val port =
+            wiring.requirementSourceFrom(
+                properties = properties,
+                endpoints = KonepsEndpointProperties(baseUrl = baseUrl),
+                transport = transport,
+                clock = Clock { PROBE_NOW },
+            )
+
+        fun() {
+            port.collect(evidence)
+        }
+    }
+}
+
+private fun requirementProbeProperties(): RequirementCollectionProperties =
+    RequirementCollectionProperties(
+        callsPerDay = 10,
+        callsTotal = 10,
+        deadlineWindowDays = 7,
+        pageSize = 100,
+        runStateDir = UNREAD_RUN_STATE_DIR,
+        // 이 probe 는 전송만 쥐고 상한 원장을 짓지 않는다 — 기동 대조를 지나지 않으므로 꼴만 맞춘다.
+        accountingPeriod = "2026-12",
+    )
 
 /**
  * **production 조립 메서드가 낸 소스들** — 이 slice 가 재려는 「실제로 쓰이는 전송」이 그 안에 있다.

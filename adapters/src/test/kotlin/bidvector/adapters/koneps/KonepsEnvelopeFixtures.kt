@@ -43,3 +43,20 @@ internal object KonepsEnvelopeFixtures {
             if (value == null) "\"$key\":null" else "\"$key\":\"${value.replace("\"", "\\\"")}\""
         }
 }
+
+/**
+ * 성공 봉투 한 응답을 세운 mock server 를 블록에 넘긴다. 「행 목록 → 봉투 → 서버 한 응답 → 한 번
+ * 받기」 네 줄이 수집 갈래마다 글자까지 같아서 CPD 가 짝으로 잡는다(수정 라운드 4 — 한도를 올리는
+ * 대신 짝의 **양쪽**을 여기로 옮긴다). 갈래마다 다른 것은 **무엇을 받는지** 한 줄뿐이므로 그 줄만
+ * 호출부에 남는다.
+ */
+internal fun <T> servingSuccess(
+    rows: List<Map<String, String?>>,
+    totalCount: Int? = rows.size,
+    pageNo: Int = 1,
+    numOfRows: Int = 100,
+    receive: (MockKonepsServer) -> T,
+): T =
+    KonepsEnvelopeFixtures
+        .success(rows, totalCount, pageNo, numOfRows)
+        .let { envelope -> MockKonepsServer.start(listOf(MockKonepsResponse.Reply(200, envelope))).use(receive) }

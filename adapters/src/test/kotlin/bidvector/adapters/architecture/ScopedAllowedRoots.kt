@@ -15,6 +15,7 @@ import bidvector.adapters.persistence.ALLOWED_ROOTS as PERSISTENCE_ROOTS
 import bidvector.adapters.profile.ALLOWED_ROOTS as PROFILE_ROOTS
 import bidvector.adapters.qualification.ALLOWED_ROOTS as QUALIFICATION_ROOTS
 import bidvector.adapters.relay.ALLOWED_ROOTS as RELAY_ROOTS
+import bidvector.adapters.requirement.ALLOWED_ROOTS as REQUIREMENT_ROOTS
 import bidvector.adapters.strategy.ALLOWED_ROOTS as STRATEGY_ROOTS
 
 /**
@@ -56,6 +57,7 @@ internal object ScopedAllowedRoots {
             "bidvector.adapters.profile" to PROFILE_ROOTS,
             "bidvector.adapters.qualification" to QUALIFICATION_ROOTS,
             "bidvector.adapters.relay" to RELAY_ROOTS,
+            "bidvector.adapters.requirement" to REQUIREMENT_ROOTS,
             "bidvector.adapters.strategy" to STRATEGY_ROOTS,
         )
 

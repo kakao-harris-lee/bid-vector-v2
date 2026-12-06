@@ -77,7 +77,19 @@ class KonepsCallGate(
 
             BudgetOutcome.Allowed -> {
                 pacer.awaitTurn()
-                KonepsGateOutcome.Sent(sendAndRecord(context, uri, timeout))
+                // **간격 대기는 벽시계를 태운다** — 허가는 위의 `today` 로 셌으므로, 그 대기가 자정을
+                // 넘으면 **어제의 몫으로 오늘의 호출**이 나간다(M17/17I 라운드 4 · Codex r3 high).
+                // 그 호출의 원장 줄은 전송 시각으로 적히므로 다음 기동이 그것을 오늘치로 세고, 같은
+                // 호출이 두 날에 한 번씩 계상돼 하루 합계가 승인 상한을 넘는다.
+                //
+                // 소비는 되돌리지 않는다 — 되돌림은 「세고 안 쓴 몫」을 다시 열어 주는 쪽이고, 이 자리의
+                // 보수적 방향은 **쓰지 않은 채 센다**다. 거부 사유가 `DAILY` 인 이유는 원장의 날 밖
+                // 소비와 같다: 운영자의 다음 행동이 「다음 run 이 집는다」로 같다.
+                if (LocalDate.ofInstant(now(), COLLECTION_BUDGET_ZONE) != today) {
+                    KonepsGateOutcome.Denied(BudgetLimit.DAILY)
+                } else {
+                    sendAndRecord(context, uri, timeout, today)
+                }
             }
         }
     }
@@ -85,16 +97,28 @@ class KonepsCallGate(
     /**
      * **선기록**(D-6G-61) — 호출 전에 의도를 적고 호출 뒤에 결말을 붙인다. 호출 뒤에만 적으면 그
      * 사이에 죽었을 때 나간 호출이 원장에 없어 다음 기동의 상한이 되감긴다.
+     *
+     * **그 쓰기도 벽시계를 태운다**(M17/17I 수정 라운드 5 · Codex r4 high) — 파일 열기·fsync·잠금
+     * 대기다. 간격 대기 뒤의 확인은 이 쓰기 **앞**에 있으므로, 쓰기가 자정을 넘기면 다시 「어제의
+     * 몫으로 오늘의 호출」이 나간다. 그래서 전송 **직전에** 허가 날짜를 한 번 더 본다.
+     *
+     * 적힌 의도 줄은 **지우지 않는다** — 보수적 방향은 「쓰지 않은 채 센다」이고(위 `send` 의 주석),
+     * 그 줄이 남아야 다음 기동의 상한이 되감기지 않는다. 마지막 확인과 소켓 쓰기 사이의 틈은 구조상
+     * 0 이 아니다(`OPEN-17I-GATE-SEND-INSTANT-RESIDUAL-GAP`).
      */
     private fun sendAndRecord(
         context: KonepsCallContext,
         uri: URI,
         timeout: Duration,
-    ): KonepsTransportOutcome {
+        permittedDay: LocalDate,
+    ): KonepsGateOutcome {
         attempts.append(lineOf(context, AttemptOutcome.Succeeded, AttemptKind.PENDING))
+        if (LocalDate.ofInstant(now(), COLLECTION_BUDGET_ZONE) != permittedDay) {
+            return KonepsGateOutcome.Denied(BudgetLimit.DAILY)
+        }
         val transport = sendKonepsRequest(httpClient, uri, timeout)
         attempts.append(lineOf(context, transportOutcomeOf(transport), AttemptKind.HTTP))
-        return transport
+        return KonepsGateOutcome.Sent(transport)
     }
 
     private fun lineOf(
