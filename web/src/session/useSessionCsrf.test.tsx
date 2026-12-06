@@ -20,6 +20,7 @@ const mocked = vi.mocked(queries);
 
 interface Seen {
   readonly csrf: SessionCsrfState;
+  readonly signedIn: boolean | null;
   /** 그 렌더 **그 순간**의 `hasCsrf()` — 나중에 한 번 재면 틈을 보지 못한다. */
   readonly held: boolean;
 }
@@ -28,12 +29,12 @@ let seen: Seen[] = [];
 
 function Probe() {
   const { csrf, signedIn } = useSessionCsrf();
-  seen.push({ csrf, held: hasCsrf() });
+  seen.push({ csrf, signedIn, held: hasCsrf() });
   return <p data-testid="probe">{`${csrf}|${String(signedIn)}`}</p>;
 }
 
-function renderProbe(): QueryClient {
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+/** 캐시를 **두 마운트에 걸쳐** 쓰는 test 가 있으므로 그릇을 받을 수 있게 둔다. */
+function renderProbe(client = new QueryClient({ defaultOptions: { queries: { retry: false } } })): QueryClient {
   render(
     <QueryClientProvider client={client}>
       <Probe />
@@ -122,6 +123,47 @@ describe('세션 CSRF 신호 — 「쓸 수 있다」는 기억한 뒤에만 참
 
     await waitFor(() => expect(face()).toBe('unavailable|false'));
     expect(hasCsrf()).toBe(false);
+  });
+
+  /**
+   * **「세션 없음」은 캐시에 남아서는 안 된다**(D-6 의 수단 쪽 조건).
+   *
+   * 로그인 자리는 받은 값을 기억만 하고 **캐시를 비우지 않는다**. 그래서 로그아웃 상태로
+   * 보호 화면을 한 번 열어 둔 사람이 로그인하면, 다음 화면이 마운트하는 순간 그 묵은 답을 먼저
+   * 본다 — 「세션 없음」이 **data 로** 캐시에 들어 있으면 방금 로그인한 사람에게 로그인 얼굴이
+   * 선다(배경 재조회가 닿기 전까지). 오류로 남아 있으면 그 자리에서 `pending` 으로 돌아간다.
+   *
+   * 붙잡고 놓는 순서로만 잰다 — 타이머를 쓰지 않는다.
+   */
+  it('로그인한 뒤 새 화면이 묵은 「세션 없음」을 다시 말하지 않는다', async () => {
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+
+    // ⓐ 로그아웃 상태로 보호 화면을 연다 — 조회가 401 이고, 그 답이 캐시에 남는다.
+    mocked.readSession.mockRejectedValue(new ApiError(401, 'UNAUTHENTICATED'));
+    renderProbe(client);
+    await waitFor(() => expect(face()).toBe('unavailable|false'));
+    // **음성 대조** — 이 단계에서는 실제로 「세션 없음」이었다(ⓒ 가 공허하지 않다).
+    expect(seen.some((one) => one.signedIn === false)).toBe(true);
+    cleanup();
+
+    // ⓑ 로그인했다 — 로그인 자리가 하는 그대로 값만 기억하고 캐시는 그대로 둔다.
+    rememberCsrf('csrf-value');
+    let release!: (value: queries.SessionResponse) => void;
+    mocked.readSession.mockReturnValue(
+      new Promise<queries.SessionResponse>((done) => {
+        release = done;
+      }),
+    );
+    seen = [];
+    renderProbe(client);
+
+    // ⓒ 응답을 놓기 **전** — 묵은 답이 한 번도 서지 않는다.
+    expect(face()).toBe('pending|null');
+    expect(seen.filter((one) => one.signedIn === false)).toStrictEqual([]);
+
+    // ⓓ 놓으면 열린다.
+    release({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
+    await waitFor(() => expect(face()).toBe('ready|true'));
   });
 
   /**
