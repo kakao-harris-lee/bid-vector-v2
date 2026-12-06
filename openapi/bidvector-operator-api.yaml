@@ -5280,6 +5280,7 @@ components:
             - ACCOUNT_EXISTS
             - SIGN_UP_RATE_LIMITED
             - SIGN_UP_SESSION_UNAVAILABLE
+            - REAUTHENTICATION_FAILED
         message:
           type: string
         correlationId:

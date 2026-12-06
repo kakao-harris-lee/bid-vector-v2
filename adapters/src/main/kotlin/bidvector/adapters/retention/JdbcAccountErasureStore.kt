@@ -68,7 +68,10 @@ internal class JdbcAccountErasureStore(
             try {
                 AccountErasure.Erased(deleteRows(connection, account, order))
             } catch (failure: SQLException) {
-                AccountErasure.Failed(failure.message ?: failure.javaClass.simpleName)
+                // **리플렉션을 쓰지 않는다**(`javaClass.simpleName`) — 그 호출은 게이트가 등재 쌍으로
+                // 막는 축이고, 여기서 필요한 것은 타입 이름이 아니라 **운영자가 원인을 찾을 값**이다.
+                // SQLSTATE 가 그 값이다(권한 42501 · 트리거 P0001 처럼 처방이 갈리는 코드다).
+                AccountErasure.Failed(failure.message ?: "SQLSTATE=${failure.sqlState}")
             }
         }
 

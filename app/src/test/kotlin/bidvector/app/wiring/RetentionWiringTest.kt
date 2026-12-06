@@ -33,19 +33,25 @@ private const val RETENTION_CUTOFF_TYPE = "bidvector.workflow.retention.Retentio
 /**
  * **소유자 권한 연결을 쥐어도 되는 자리**(설계 검토 (2b) 「소유자 연결 팩토리」) — **셋**이다.
  * migration(`PersistenceWiring.migrateAsOwner`) · 보존(`RetentionWiring`) · 계정 명령
- * (`AccountCommandWiring`, M7/7D)이다. 넷째가 생기면 이 등식이 붉어진다.
+ * (`AccountCommandWiring`, M7/7D)·넷(`AccountPurgeWiring`, M17/17E)이다. 다섯째가 생기면 이 등식이 붉어진다.
  *
  * **셋째의 근거**: 계정 생성과 비밀 문구 교체는 **앱 역할이 권한을 갖지 않는 일**이다(V20 의
  * 열 단위 GRANT — 앱 역할은 `account` 에 INSERT 가 없고 해시 열에 UPDATE 가 없다). 그래서 그
  * 명령만 소유자 연결로 돌고, 그 배선은 **조건부**다(`bidvector.account.mode` 가 없으면 설정
  * 자체가 올라오지 않는다 — 평소 기동에는 이 자리가 존재하지 않는다). 연결은 `PersistenceWiring`
  * 과 같은 관례로 **지역 객체**이고 빈으로 노출되지 않는다.
+ *
+ * **넷째의 근거**(M17/17E): 탈퇴 파기는 앱 역할이 권한을 갖지 않는 일이다 — 계정 소유 표의
+ * DELETE 가 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력 셋은 트리거가 **표 소유자만**
+ * 통과시킨다. 그 배선도 조건부이고(`bidvector.purge.mode`), 연결은 같은 관례로 지역 객체다.
+ * 이 능력은 **계정 소유 행 전수**를 지우므로 셋째보다 더 좁게 둘 이유가 있지 둘 이유가 없다.
  */
 private val OWNER_CONNECTION_HOLDERS =
     listOf(
         "bidvector.app.wiring.PersistenceWiring",
         "bidvector.app.wiring.RetentionWiring",
         "bidvector.app.wiring.AccountCommandWiring",
+        "bidvector.app.wiring.AccountPurgeWiring",
     )
 
 /**

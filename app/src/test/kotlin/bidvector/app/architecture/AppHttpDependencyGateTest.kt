@@ -476,4 +476,4 @@ class AppHttpDependencyGateTest {
  * 둘**을 더해 양쪽이 `104` 라는 **같은 수**였으니 이 줄에는 충돌이 날 자리가 없었고, 실제 집합만
  * 106 이 됐다. 이 게이트가 그 어긋남을 잡는다 — 수는 눈으로 더하지 않고 기계로 다시 센다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 106
+private const val EXPECTED_EXEMPT_COUNT = 110
