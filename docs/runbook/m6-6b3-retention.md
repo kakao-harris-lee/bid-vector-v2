@@ -435,7 +435,8 @@ SELECT count(*) FROM raw_observation WHERE pii_masked_at >= '<run 시작 시각>
   --env-file /etc/bidvector-v2/prod.env \
   --state-dir /var/lib/bidvector-v2 \
   --owner-credential-file /etc/bidvector-v2/owner.credential \
-  --owner-username <표 소유자>
+  --owner-username <표 소유자> \
+  [--max-accounts <N>]        # 제동을 그 run 에 한해 올린다(아래 「제동」)
 ```
 
 러너는 기본 꺼짐이고 래퍼가 `bidvector.purge.mode=once` 로 켠다. 보존 러너와 **같은 프로세스에 켤 수
@@ -444,23 +445,40 @@ SELECT count(*) FROM raw_observation WHERE pii_masked_at >= '<run 시작 시각>
 
 **소유자 자격으로 돈다.** 파기는 런타임 풀을 지나지 않는다 — 앱 역할에는 계정 소유 표의 DELETE
 권한이 없고(V33 은 GRANT 를 넓히지 않았다) 입찰 이력 셋은 트리거가 표 소유자만 통과시킨다. 자격
-**값**은 `0400` 파일에서 읽어 `-e NAME` 으로 이름만 싣는다 — argv·프로세스 표·`set -x` 어디에도 값이
-없다(§2·§12 의 규약 그대로). 사용자 이름은 자격이 아니므로 인자로 둔다.
+**값**은 `0400` 파일에서 읽어 `-e NAME` 으로 이름만 싣는다 — argv·프로세스 표 어디에도 값이 없고,
+읽기와 빈 값 검사를 **추적이 꺼진 범위**에 가두므로 `bash -x` 로 돌려도 값이 나오지 않는다(그
+단언은 가드가 합성 표식으로 잰다). 앞 판은 `VAR="$(cat …)"` 였고 bash 의 xtrace 는 대입을
+**확장된 값으로** 찍는다 — 이 문단이 안전을 약속하면서 그 축만 열려 있던 자리였다. 사용자 이름은
+자격이 아니므로 인자로 둔다.
 
 래퍼가 지나는 전제는 다른 운영 래퍼와 **같은 공유 술어**다: compose 판 하한 · 잠금 둘 · 반입 기록 ·
 끝나지 않은 반입 · manifest 이미지 ID · **반입 트리 == 그 release 의 커밋** · 설정 통로 · 일회 컨테이너
 이름 충돌 · host 여력 · 신호 trap. 하나라도 어긋나면 **한 행도 지우기 전에** `3` 으로 선다.
 
-**되돌릴 수 없는 삭제 앞의 마지막 전제** — 「지우려는 DB 가 이 스택이 가리키는 그 DB 인가」.
-운영 env 가 반입 뒤 달라져 app 이 다른 DB 에 붙어 있으면, 소유자 자격을 쥔 이 러너는 **그 다른
-DB 의 계정 행을 지우고** 「다 지웠다」고 보고한다. 술어는 URL 의 마지막 조각이 아니라 **URL
-전체**이고, 어긋나면 **질의 0 회**로 `3` 이다. 그 술어는 반입 가드·요건 행 처분과 **같은 한
-자리**(`tools/prod-env.sh` 의 `_prod_app_db_matches`)이고 거절 문면은 자격을 가린다.
+**되돌릴 수 없는 삭제 앞의 마지막 전제는 둘이다** — 둘 다 「지우려는 DB 가 그 DB 인가」이고,
+어긋나면 **질의 0 회**로 `3` 이다.
+
+1. **이 스택이 가리키는 DB 인가.** 운영 env 가 반입 뒤 달라져 app 이 다른 DB 에 붙어 있으면,
+   소유자 자격을 쥔 이 러너는 **그 다른 DB 의 계정 행을 지우고** 「다 지웠다」고 보고한다. 술어는
+   URL 의 마지막 조각이 아니라 **URL 전체**다. 그 술어는 반입 가드·요건 행 처분과 **같은 한
+   자리**(`tools/prod-env.sh` 의 `_prod_app_db_matches`)이고 거절 문면은 자격을 가린다.
+2. **돌고 있는 app 이 실제로 붙은 DB 인가.** 1 만으로는 닫히지 않는다 — 비교하는 두 값이 같은
+   `compose config` 에서 나오므로 **DB 이름과 JDBC URL 이 함께 바뀌면** 둘은 여전히 같다. 그때
+   실행 중인 app 은 옛 DB 를 쓰고 이 러너는 새 DB 를 지운다. 그래서 해석값이 아니라 **돌고 있는
+   컨테이너의 설정을 실측**해 같은 술어에 건다(변수 하나만 꺼낸다 — 전체 env 덤프는 다른 자격을
+   함께 끌고 온다). 실측한 그 값을 러너 실행에 **고정**하므로 검사와 실행 사이의 창도 없다.
+   컨테이너가 없거나(스택이 내려가 있다) 둘 이상이거나 값이 비면 **판정 불가라 `3`** 이다 —
+   모르는 것을 통과로 접지 않는다. 그러므로 **파기는 스택이 떠 있을 때만 돈다**.
 
 #### 주기와 설치 — 운영자 걸음
 
-주기는 **하루**다 — 창과 같은 값이라야 「최대 하루」가 참이다. 세션 이름표는
-`bidvector-account-purge` 이고, 운영자가 `pg_stat_activity` 에서 보존·migration·앱 풀과 가를 때 쓴다.
+주기는 **하루**다. 그렇다고 「최대 하루 안에 파기된다」가 참이 되지는 않는다 — 대상이 되는 조건이
+`closed_at <= now − 1일` 이고 타이머가 하루 한 번이므로, 닫힌 시각에 따라 실제 삭제는 **[1일, 2일)**
+에 떨어진다(05:10 직후에 닫으면 다음 날 05:10 에는 아직 대상이 아니다). 화면 문면도 「24 시간이 지난
+뒤 다음 파기 작업에서」로 적는다 — 보장할 수 없는 상한을 약속하지 않는다.
+
+세션 이름표는 `bidvector-account-purge` 이고, 운영자가 `pg_stat_activity` 에서 보존·migration·앱
+풀과 가를 때 쓴다.
 
 ```ini
 # /etc/systemd/system/bidvector-account-purge.service
@@ -470,16 +488,29 @@ OnFailure=bidvector-alert@%n.service
 
 [Service]
 Type=oneshot
+# **인스턴스 unit 이 아니다** — `%i` 를 쓰면 **빈 문자열**로 확장되어 래퍼가 사용법(`3`)으로 매일
+# 선다. `OWNER_ROLE` 자리에 운영 env 의 `POSTGRES_USER` 값(그 DB 의 소유자 계정)을 리터럴로 적는다.
+User=deploy
 WorkingDirectory=/srv/bidvector-v2
 ExecStart=/srv/bidvector-v2/tools/prod-account-purge.sh \
   --env-file /etc/bidvector-v2/prod.env \
   --state-dir /var/lib/bidvector-v2 \
   --owner-credential-file /etc/bidvector-v2/owner.credential \
-  --owner-username %i
+  --owner-username OWNER_ROLE
 # **미룸(4)은 실패가 아니다** — 수집·승격·반입이 도는 동안 잠금을 못 잡은 run 이고 다음 타이머가
 # 다시 집는다. 그 코드를 성공으로 보지 않으면 경보가 매일 운다.
 SuccessExitStatus=4
+# **전체 실행 시간 상한** — 이 run 은 프로젝트·상태 디렉터리 잠금 **둘을** 쥔다. 상한이 없으면 한
+# 계정의 경합이 수집·백업·반입을 함께 민다(계정별 트랜잭션에도 잠금 대기 상한이 따로 있다).
+# 값은 같은 일회 컨테이너를 쓰는 표본 계기판(`20m`)의 절반이다 — 파기는 질의가 가볍다.
+TimeoutStartSec=10m
 ```
+
+> **`User=` 와 자격 파일.** `User=` 는 §1 에서 반입을 돌린 사용자와 **같아야 한다** — docker 소켓
+> 접근이 필요하고, `_prod_project_lock` 이 잠금 디렉터리 소유자와 **같은 UID** 를 요구한다(다르면
+> 그 run 은 매일 거절된다). 그 사용자가 자격 파일을 **직접 읽으므로**
+> `/etc/bidvector-v2/owner.credential` 은 `deploy:deploy 0400` 이어야 한다 — 래퍼가 그 권한을
+> 확인하고 넓으면 전제 실패 `3` 이다.
 
 ```ini
 # /etc/systemd/system/bidvector-account-purge.timer
@@ -506,10 +537,50 @@ WantedBy=timers.target
 | `2` | 계정 하나 이상이 실패했거나 FK 순환으로 **한 행도** 못 지웠다. 남은 계정은 다음 run 이 집는다 — **`0` 으로 접지 않는 이유**가 그것이다 | 운다 |
 | `3` | **래퍼의 전제 실패** — 인자 · 자격 파일 · compose · 반입 기록·트리 · 이름 충돌 · host 여력. **한 행도 지우지 않았다** | 운다 |
 | `4` | **미뤘다**(잠금 경합 — 설계된 정상) | **—**(`SuccessExitStatus`) |
+| `5` | **제동** — 창이 지난 대상이 상한을 넘어 **한 행도 지우지 않았다**. 아래 「제동」 절 | 운다 |
 | `7` | **모르는 코드** — 러너의 셋 밖(`docker run` 자신의 실패 125·126·127 · 신호로 죽어 돌아온 128+n · cgroup OOM 137). 그때까지 커밋된 계정은 완결이다 | 운다 |
 
 이 표의 코드 집합은 가드가 **래퍼가 낼 수 있는 집합과 등식으로** 잰다 — 코드를 더하면 표를 함께
 고쳐야 초록이다.
+
+#### 제동 — 한 run 이 지우는 계정 수에 상한이 있다
+
+**사유.** 계정을 닫는 능력은 요청 경로(앱 역할)에 있다. V33 은 그 역할에 `closed_at` UPDATE 를
+**모든 행**에 열었고, 「자기 계정만」이라는 조건은 앱이 짓는 SQL 에만 있다 — 출하 프로세스를 손에
+넣은 쪽은 전 계정을 닫을 수 있고, 창이 지나면 그 닫힘이 **되돌릴 수 없는 파기**가 된다. 닫는 쪽을
+DB 층에서 막는 길은 아직 없다(`OPEN-17E-SESSION-ROW-FORGERY` 와 같은 축). 그래서 **지우는 쪽**에
+제동을 둔다.
+
+창이 지난 대상이 상한을 넘으면 러너는 **한 행도 지우지 않고** `5` 로 끝난다. 「상한까지만 지운다」가
+아닌 이유는 그러면 며칠에 걸쳐 같은 결과가 나오고 그동안 보고가 매일 정상으로 보이기 때문이다.
+
+**처치.** 먼저 닫힌 계정 수를 센다(아래 질의). 수가 **설명되면** 그 run 에 한해 올린다.
+
+```sh
+./tools/prod-account-purge.sh … --max-accounts <N>
+```
+
+기본값은 올리지 않는다 — 올리는 순간 이 제동은 없는 것과 같다. 수가 설명되지 않으면 **파기를 돌리지
+말고** 아래 「사고 처치」로 간다.
+
+#### 사고 처치 — 악의로 닫힌 계정을 창 안에 되살린다
+
+창(하루) 안이라면 행이 아직 DB 에 있다. 되살리는 것은 **소유자 걸음**이고, 단방향 가드는
+**소유자에게도** 서므로 가드를 잠시 내렸다 다시 단다(그 순서는 test 가 실측한다 —
+`AccountClosurePrivilegeTest`).
+
+```sql
+BEGIN;
+ALTER TABLE account DISABLE TRIGGER account_closure_guard;
+UPDATE account SET closed_at = NULL WHERE id IN (…);   -- 되살릴 계정만
+ALTER TABLE account ENABLE TRIGGER account_closure_guard;
+COMMIT;
+```
+
+**가드를 다시 다는 줄을 같은 트랜잭션에 둔다** — 내린 채로 끝나면 그 사고 처치가 다음 사고의
+입구다. 되돌린 뒤에는 가드가 그대로 서는지 한 번 확인한다(닫고 되돌려 보면 `P0001` 이다).
+
+파기가 **이미 지운** 행은 이 절차로 돌아오지 않는다 — 백업 복원뿐이다.
 
 #### 창이 만드는 사실
 

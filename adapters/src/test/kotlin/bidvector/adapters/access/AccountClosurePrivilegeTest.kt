@@ -87,6 +87,32 @@ class AccountClosurePrivilegeTest : PersistenceTestSupport() {
     }
 
     /**
+     * **사고 처치의 실측**(M17/17E 수정 라운드 1 — runbook §4.5 의 「악의로 닫힌 계정 되살리기」).
+     *
+     * 단방향 가드는 **소유자에게도** 서므로(바로 위 test), 창 안에 되살리려면 소유자가 트리거를
+     * 잠시 내렸다 다시 달아야 한다. 그 순서를 산문으로만 두면 다음 사람이 그 자리에서 `P0001` 을
+     * 만나고, 그때는 파기 창이 돌고 있다.
+     *
+     * **다시 단 뒤에 가드가 그대로 서는 것**까지 같은 test 가 센다 — 되살림이 가드를 영구히
+     * 걷어내는 절차가 되면 그 사고 처치가 다음 사고의 입구다.
+     */
+    @Test
+    fun `소유자는 가드를 내렸다 다시 달아 닫힌 계정을 되살린다 — 그리고 가드는 그대로 선다`() {
+        val id = seedAccount("closure-revive").value
+        asOwner("UPDATE account SET closed_at = now() WHERE id = $id")
+        reopening(id, "NULL") shouldBe TRIGGER_REFUSAL
+
+        asOwner("ALTER TABLE account DISABLE TRIGGER account_closure_guard")
+        asOwner("UPDATE account SET closed_at = NULL WHERE id = $id")
+        asOwner("ALTER TABLE account ENABLE TRIGGER account_closure_guard")
+
+        scalar("SELECT closed_at IS NULL FROM account WHERE id = $id") shouldBe true
+        // 가드가 다시 선다 — 닫고 되돌리면 또 거부다.
+        asOwner("UPDATE account SET closed_at = now() WHERE id = $id")
+        reopening(id, "NULL") shouldBe TRIGGER_REFUSAL
+    }
+
+    /**
      * 비소유자가 닫으면 **시각을 고르지 못한다** — 요청이 먼 미래를 실어 파기 창을 늦추는 길이
      * 없다. 그 값이 그대로 들어가면 이 단언이 붉는다.
      */
