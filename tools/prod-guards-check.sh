@@ -4547,6 +4547,8 @@ AP_CRED="$T/owner.credential"
 AP_CRED_LOOSE="$T/owner-loose.credential"
 # 합성 자격 표식 — 운영 어디에도 없다. 이 파일이 짓고 이 파일이 지운다.
 AP_CRED_PROBE=ap-guard-owner-cred-probe-0000
+# URL 의 authority 에 실린 자격 — 소유자 자격과 **다른 축**이다(verifier r2 N-2). 합성 값이다.
+AP_URL_PROBE=ap-guard-url-cred-probe-0000
 AP_OWNER=ap_guard_owner_role
 printf '%s\n' "$AP_CRED_PROBE" > "$AP_CRED"
 chmod 400 "$AP_CRED"
@@ -4651,6 +4653,25 @@ SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
   _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts many
 _expect_rc 3 "탈퇴파기 — 상한이 정수가 아니면 전제 실패다"
 _expect_no_log 'run --rm' "탈퇴파기 — 그 거절이 컨테이너 실행 전에 끝난다"
+
+# ⓘ2 **자릿수 상한**(cr r2 LOW) — 「비었나 · 숫자 아닌가 · 0 인가」 셋은 `99999999999999` 를
+# 통과시키고 그 값은 러너의 `Int` 바인딩에서 죽어 **1**(러너 예외)이 된다. 인자 실수는 전제 실패여야
+# 한다 — 운영자가 보는 것이 「파기가 터졌다」면 안 된다.
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" \
+  _run "$AP_SCRIPT" "${AP_ARGS[@]}" --max-accounts 99999999999999
+_expect_rc 3 "탈퇴파기 — 상한이 Int 범위를 넘으면 전제 실패다(러너 예외로 흘리지 않는다)"
+_expect_no_log 'run --rm' "탈퇴파기 — 그 거절도 컨테이너 실행 전에 끝난다"
+
+# ⓗ2 **거부 경로의 xtrace 에도 URL 의 자격이 나오지 않는다**(verifier r2 N-2). 문면 가림
+# (`<자격 생략>`)은 추적 아래에서 무력하다 — 대조 호출과 고정 대입이 추적 꺼진 범위 **안**에
+# 있어야 닫힌다. 돌고 있는 app 의 URL 에 자격이 실린 세계로 잰다(그 값은 기대 꼴과 달라 거부로 간다).
+SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="jdbc:postgresql://app:${AP_URL_PROBE}@postgres:5432/app_live" \
+  _run bash -x "$AP_SCRIPT" "${AP_ARGS[@]}"
+_expect_rc 3 "탈퇴파기(xtrace) — 자격이 실린 URL 의 거부도 전제 실패다"
+_expect_text "$AP_OWNER" "탈퇴파기(xtrace · 거부) — **추적이 실제로 켜졌다**(자격 아닌 값은 보인다)"
+_expect_text '<자격 생략>' "탈퇴파기(xtrace · 거부) — 거절 문면이 authority 를 가린 자리로 바꾼다"
+_expect_no_text "$AP_URL_PROBE" "탈퇴파기(xtrace · 거부) — URL 에 실린 자격이 추적에도 나오지 않는다"
+_expect_no_log 'run --rm' "탈퇴파기(xtrace · 거부) — 그 거절이 컨테이너 실행 전에 끝난다"
 
 # ⓙ **제동 코드** — 러너가 `5` 를 내면 래퍼는 그 값을 그대로 내고 처치를 말한다(번역하지 않는다).
 SHIM_COMPOSE_PS_ID=appfake SHIM_APP_ENV_JDBC="$AP_LIVE_JDBC" SHIM_RUN_RC=5 \

@@ -91,14 +91,15 @@ internal class JdbcAccountErasureStore(
      * 첫 계정에서 run 을 세우고, 그동안 래퍼가 쥔 운영 잠금 둘이 수집·백업·반입을 함께 민다.
      * 상한을 넘으면 PostgreSQL 이 `55P03` 으로 끊고 위의 catch 가 그 계정만 접는다.
      *
-     * 바인딩으로 거는 이유는 로그인 경로와 같다(`AccessSql.SET_LOCAL_LOCK_WAIT`) — 유틸리티
-     * 문장인 `SET` 은 매개변수를 받지 않아 정책 값이 SQL 문면에 섞인다.
+     * 바인딩으로 거는 이유는 로그인 경로와 같다(`applyLockWait` 의 KDoc) — 유틸리티 문장인 `SET`
+     * 은 매개변수를 받지 않아 정책 값이 SQL 문면에 섞인다.
      *
-     * [ERASED_TABLES] 조회에 `requireNotNull` 을 두지 않는다(code-review r1 LOW): [order] 는
+     * [ERASED_TABLES] 조회는 **분류에 있는 표를 전제한다.** [order] 는
      * `deletionOrderOf(store.erasureTargets(), …)` 가 내고 그 함수는 입력 밖의 표를 결과에 넣지
-     * 않으므로 오늘 null 이 될 수 없고, 만약 성립하면 `IllegalArgumentException` 이라 위의
-     * `catch (SQLException)` 을 **지나쳐** run 전체를 죽인다 — 「한 계정의 실패는 값으로 접는다」와
-     * 반대 방향이다. 분류에 없는 표가 들어오는 길은 카탈로그 술어가 빌드에서 먼저 막는다.
+     * 않으므로 오늘 닿지 않는 자리이고, 분류 없는 표가 들어오는 길은 카탈로그 술어가 빌드에서
+     * 먼저 막는다. **그래도 들어오면 `getValue` 가 던지고 그 예외는 run 을 끝낸다** — 위
+     * `catch (SQLException)` 에 걸리지 않아 한 계정으로 접히지 않는다(code-review r2 LOW: 앞 판은
+     * `requireNotNull` 을 뺀 사유로 바로 그 성질을 들었는데, 바뀐 것은 예외 타입과 메시지뿐이었다).
      */
     private fun deleteRows(
         connection: Connection,

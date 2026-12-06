@@ -64,7 +64,7 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 [ -n "$ENVF" ] && [ -n "$STATE" ] && [ -n "$OWNER_CRED_FILE" ] && [ -n "$OWNER_USER" ] \
-  || _die "사용법: $0 --env-file <운영 env> --state-dir <디렉터리> --owner-credential-file <파일> --owner-username <표 소유자> [--project <이름>]" 3
+  || _die "사용법: $0 --env-file <운영 env> --state-dir <디렉터리> --owner-credential-file <파일> --owner-username <표 소유자> [--project <이름>] [--max-accounts <N>]" 3
 [ -r "$ENVF" ] || _die "운영 env 파일을 읽지 못했다: $ENVF" 3
 [ -r "$OWNER_CRED_FILE" ] || _die "소유자 자격 파일을 읽지 못했다: $OWNER_CRED_FILE" 3
 # **모양을 여기서 거른다** — 러너까지 가서 바인딩 실패로 죽으면 그 run 은 `1`(러너 예외)이 되고,
@@ -72,6 +72,9 @@ done
 case "${MAX_ACCOUNTS:-1}" in
   ''|*[!0-9]*|0) _die "--max-accounts 는 1 이상의 정수여야 한다: $MAX_ACCOUNTS" 3 ;;
 esac
+# **자릿수에도 상한을 둔다**(cr r2 LOW). 위 셋은 `99999999999999` 를 통과시키고, 그 값은 러너의
+# `Int` 바인딩에서 죽어 `1`(러너 예외)이 된다 — 바로 위 주석이 배제한다고 적은 그 결말이다.
+[ "${#MAX_ACCOUNTS}" -le 9 ] || _die "--max-accounts 가 너무 크다(자릿수 ${#MAX_ACCOUNTS}): $MAX_ACCOUNTS" 3
 
 # 자격 파일의 권한은 **0400** 이다(runbook §4.5 가 그렇게 적고 설치가 그렇게 둔다). 넓으면
 # 거절한다 — 반입 사용자 말고 누구든 읽을 수 있는 자격으로 되돌릴 수 없는 삭제를 돌리지 않는다.
@@ -143,6 +146,13 @@ _purge_running_app_jdbc() { # <컨테이너 id> → `_PURGE_RUNNING_JDBC`
   out="$(docker inspect --type container -f "$_PURGE_ENV_TEMPLATE" "$cid" 2>/dev/null)" || return 2
   [ "$(printf '%s' "$out" | command grep -c .)" = 1 ] || return 3
   _PURGE_RUNNING_JDBC="$(printf '%s' "$out" | command grep . | head -n1)"
+  # **대조와 고정도 이 안에서 한다**(cr r2 LOW · verifier r2 N-2). 밖에 두면 추적을 켠 세계에서
+  # `+ _prod_app_db_matches <URL 전문>` 과 `+ BIDVECTOR_PERSISTENCE_JDBCURL=<URL 전문>` 이 찍힌다 —
+  # 그 URL 에 자격이 실릴 수 있다는 것이 이 대조가 존재하는 이유 그 자체다(문면 가림은 xtrace
+  # 아래에서 무력하다). 판정과 고정이 한 자리에 있으므로 「검증한 값만 러너에 간다」도 그대로다.
+  _prod_app_db_matches "$_PURGE_RUNNING_JDBC" "$_PROD_RELEASE_PGDB" || return 4
+  BIDVECTOR_PERSISTENCE_JDBCURL="$_PURGE_RUNNING_JDBC"
+  export BIDVECTOR_PERSISTENCE_JDBCURL
   return 0
 }
 # 서식은 `.Config.Env` 를 돌며 **이름이 같은 항목 하나**의 값만 낸다. `index … 1` 로 끝내면 값
@@ -153,14 +163,11 @@ APP_CID="$("${COMPOSE[@]}" ps -q app 2>/dev/null || true)"
 [ -n "$APP_CID" ] || _die "실행 중인 app 컨테이너가 없다 — 지울 DB 를 실측할 수 없다. 지우지 않았다(질의 0 회)" 3
 [ "$(printf '%s\n' "$APP_CID" | command grep -c .)" = 1 ] \
   || _die "app 컨테이너가 둘 이상이다 — 어느 연결이 참인지 판정할 수 없다. 지우지 않았다(질의 0 회)" 3
-_purge_running_app_jdbc "$APP_CID" \
-  || _die "돌고 있는 app 의 연결 설정을 읽지 못했다(컨테이너 ${APP_CID}) — 판정 불가라 지우지 않았다(질의 0 회)" 3
-_prod_app_db_matches "$_PURGE_RUNNING_JDBC" "$_PROD_RELEASE_PGDB" \
-  || _die "돌고 있는 app 이 붙은 DB 가 지울 대상과 다르다(${_PROD_APP_DB_SHOWN} ≠ ${_PROD_APP_DB_WANT}) — 반입 뒤 설정이 바뀌어 **다른 DB** 의 계정 행을 지울 수 있다. 지우지 않았다(질의 0 회)" 3
-# 검증한 그 값을 러너에 **고정한다** — 검사와 실행 사이에 compose 가 env 를 다시 읽는 창을 닫는다.
-# 이름만 싣는다(URL 에 자격이 실릴 수 있다).
-BIDVECTOR_PERSISTENCE_JDBCURL="$_PURGE_RUNNING_JDBC"
-export BIDVECTOR_PERSISTENCE_JDBCURL
+# 갈래를 **종료 코드로** 가른다 — 둘 다 전제 실패(3)지만 운영자가 읽는 사유가 다르다.
+_purge_running_app_jdbc "$APP_CID" || case "$?" in
+  4) _die "돌고 있는 app 이 붙은 DB 가 지울 대상과 다르다(${_PROD_APP_DB_SHOWN} ≠ ${_PROD_APP_DB_WANT}) — 반입 뒤 설정이 바뀌어 **다른 DB** 의 계정 행을 지울 수 있다. 지우지 않았다(질의 0 회)" 3 ;;
+  *) _die "돌고 있는 app 의 연결 설정을 읽지 못했다(컨테이너 ${APP_CID}) — 판정 불가라 지우지 않았다(질의 0 회)" 3 ;;
+esac
 
 ONEOFF_NAME="${PROJ}-app-run-account-purge"
 _prod_oneoff_name_free "$ONEOFF_NAME" || _die "$_PROD_ONEOFF_NAME_ERR" 3
@@ -215,7 +222,7 @@ _purge_report_refused_too_many() {
 }
 
 _purge_report_unknown() {
-  echo "account-purge: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 파기는 0·1·2 만 낸다. 'docker run' 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n · cgroup OOM(137)이 여기 온다. 그때까지 커밋된 계정은 완결이다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §4.5 의 표)" >&2
+  echo "account-purge: 러너가 예상 밖의 종료 코드 ${1} 를 냈다 — 파기는 0·1·2·5 만 낸다. 'docker run' 자신의 실패(125·126·127) · 일회 컨테이너가 신호로 죽어 돌아온 128+n · cgroup OOM(137)이 여기 온다. 그때까지 커밋된 계정은 완결이다. **7** 로 낸다(SuccessExitStatus 밖이라 경보가 운다 — runbook §4.5 의 표)" >&2
 }
 
 case "$rc" in
