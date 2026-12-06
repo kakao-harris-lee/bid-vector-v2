@@ -121,7 +121,8 @@ class CleanMigrationTriggerTest : PersistenceTestSupport() {
             // M7/7B — append-only 셋(V21). `bid_case` 에는 트리거가 없다 —
             // 그 표는 전이가 상태를 바꾸므로 UPDATE 가 정당하고, 대신 열 단위 GRANT 가
             // 바꿀 수 있는 열을 여덟으로 좁힌다.
-            TriggerSpec("bid_case_transition", "bid_case_transition_append_only") to "reject_mutation_except_owner_delete",
+            TriggerSpec("bid_case_transition", "bid_case_transition_append_only") to
+                "reject_mutation_except_owner_delete",
             TriggerSpec("bid_draft", "bid_draft_append_only") to "reject_mutation_except_owner_delete",
             TriggerSpec("bid_record", "bid_record_append_only") to "reject_mutation_except_owner_delete",
         )

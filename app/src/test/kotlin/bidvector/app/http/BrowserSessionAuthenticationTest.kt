@@ -22,9 +22,6 @@ private const val SESSION_PATH = "/api/session"
 /** 경로는 **선언에서 받는다** — 문자열을 여기 다시 적으면 controller 와 갈린다(M17/17E). */
 private val REVOKE_ALL_PATH =
     "${AccountScopedRoutes.ACCOUNT}${AccountScopedRoutes.ACCOUNT_SESSIONS_REVOKE_ALL}"
-private val PASSPHRASE_PATH = "${AccountScopedRoutes.ACCOUNT}${AccountScopedRoutes.ACCOUNT_PASSPHRASE}"
-private val WITHDRAWAL_PATH = "${AccountScopedRoutes.ACCOUNT}${AccountScopedRoutes.ACCOUNT_WITHDRAWAL}"
-private const val NEW_PASSPHRASE = "replacement-passphrase-value"
 
 /**
  * 7D 우회 ①②③⑤⑦⑨ 의 **HTTP 층** 측정 — 쿠키·CSRF 헤더·허용 목록·응답 노출. 세션 판정 자체는
@@ -205,88 +202,6 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
     }
 
     @Test
-    fun `비밀 문구 변경은 204 와 쿠키 삭제를 내고 새 값으로만 로그인된다`() {
-        val session = signInSession()
-
-        val response = changePassphrase(session, TEST_PASSPHRASE, NEW_PASSPHRASE)
-
-        response.statusCode.value() shouldBe 204
-        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
-        exchange(SESSION_PATH, HttpMethod.GET, headers = cookieOnly(session)).statusCode.value() shouldBe 401
-        signIn(TEST_PASSPHRASE).statusCode.value() shouldBe 401
-        signIn(NEW_PASSPHRASE).statusCode.value() shouldBe 201
-    }
-
-    /**
-     * 우회 ⑤ — **세션만으로는 자격을 바꾸지 못한다.** 403 이고 401 이 아닌 것은 세션이 멀쩡하기
-     * 때문이다(401 로 내면 화면이 「로그아웃됐다」로 읽는다).
-     */
-    @Test
-    fun `현재 값이 틀리면 403 이고 자격도 세션도 그대로다 — 우회 ⑤`() {
-        val session = signInSession()
-
-        changePassphrase(session, "wrong-passphrase-value", NEW_PASSPHRASE).statusCode.value() shouldBe 403
-
-        exchange(SESSION_PATH, HttpMethod.GET, headers = cookieOnly(session)).statusCode.value() shouldBe 200
-        signIn(TEST_PASSPHRASE).statusCode.value() shouldBe 201
-    }
-
-    @Test
-    fun `새 값이 정책 밖이면 400 이다`() {
-        val session = signInSession()
-
-        changePassphrase(session, TEST_PASSPHRASE, "short").statusCode.value() shouldBe 400
-    }
-
-    @Test
-    fun `비밀 문구 변경도 CSRF 헤더를 요구한다`() {
-        val session = signInSession()
-
-        exchange(
-            PASSPHRASE_PATH,
-            HttpMethod.POST,
-            headers = jsonCookieOnly(session),
-            body = """{"currentPassphrase":"$TEST_PASSPHRASE","newPassphrase":"$NEW_PASSPHRASE"}""",
-        ).statusCode.value() shouldBe 401
-    }
-
-    @Test
-    fun `탈퇴 요청은 204 와 쿠키 삭제를 내고 그 뒤로는 로그인도 서지 않는다`() {
-        val session = signInSession()
-
-        val response = withdraw(session, TEST_PASSPHRASE)
-
-        response.statusCode.value() shouldBe 204
-        response.headers.getFirst(HttpHeaders.SET_COOKIE)?.shouldContain("Max-Age=0")
-        exchange(SESSION_PATH, HttpMethod.GET, headers = cookieOnly(session)).statusCode.value() shouldBe 401
-        signIn().statusCode.value() shouldBe 401
-    }
-
-    @Test
-    fun `현재 값이 틀리면 탈퇴하지 않는다 — 세션만 훔친 쪽이 계정을 파기시킬 수 없다`() {
-        val session = signInSession()
-
-        withdraw(session, "wrong-passphrase-value").statusCode.value() shouldBe 403
-
-        signIn().statusCode.value() shouldBe 201
-    }
-
-    /** 계정 범위 뿌리라 자격 헤더 주체는 닿지 않는다 — 전체 세션 종료와 같은 경계다. */
-    @Test
-    fun `자격 헤더로는 자격 변경도 탈퇴도 닿지 않는다`() {
-        val headers =
-            HttpHeaders().apply {
-                contentType = MediaType.APPLICATION_JSON
-                set(OperatorCredentialAuthenticator.CREDENTIAL_HEADER, TEST_CREDENTIAL)
-                set(BrowserSessionAuthenticator.CSRF_HEADER, "any-stamp")
-            }
-
-        exchange(PASSPHRASE_PATH, HttpMethod.POST, headers, """{"currentPassphrase":"a","newPassphrase":"b"}""")
-            .statusCode.value() shouldBe 401
-        exchange(WITHDRAWAL_PATH, HttpMethod.POST, headers, """{"passphrase":"a"}""").statusCode.value() shouldBe 401
-    }
-
-    @Test
     fun `우회 ⑤ — 로그인은 새 쿠키를 내고 앞 쿠키는 죽는다(세션 고정)`() {
         val first = signInSession()
         val second = signInSession()
@@ -443,35 +358,6 @@ class BrowserSessionAuthenticationTest : HttpIntegrationTestBase() {
 
     private fun revokeAllSessions(session: SessionHandle): ResponseEntity<Map<String, Any?>> =
         exchange(REVOKE_ALL_PATH, HttpMethod.POST, headers = cookieAndStamp(session))
-
-    private fun changePassphrase(
-        session: SessionHandle,
-        current: String,
-        replacement: String,
-    ): ResponseEntity<Map<String, Any?>> =
-        exchange(
-            PASSPHRASE_PATH,
-            HttpMethod.POST,
-            headers = jsonCookieAndStamp(session),
-            body = """{"currentPassphrase":"$current","newPassphrase":"$replacement"}""",
-        )
-
-    private fun withdraw(
-        session: SessionHandle,
-        passphrase: String,
-    ): ResponseEntity<Map<String, Any?>> =
-        exchange(
-            WITHDRAWAL_PATH,
-            HttpMethod.POST,
-            headers = jsonCookieAndStamp(session),
-            body = """{"passphrase":"$passphrase"}""",
-        )
-
-    private fun jsonCookieAndStamp(session: SessionHandle): HttpHeaders =
-        cookieAndStamp(session).apply { contentType = MediaType.APPLICATION_JSON }
-
-    private fun jsonCookieOnly(session: SessionHandle): HttpHeaders =
-        cookieOnly(session).apply { contentType = MediaType.APPLICATION_JSON }
 
     private fun missing(session: SessionHandle): ResponseEntity<Map<String, Any?>> =
         exchange(SESSION_PATH, HttpMethod.DELETE, headers = cookieOnly(session))

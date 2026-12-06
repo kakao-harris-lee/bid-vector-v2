@@ -101,7 +101,7 @@ function SecretField({
       {label}
       <input
         type="password"
-        className="rounded-md border border-line px-2 py-1 text-sm"
+        className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
         value={value}
         onChange={(event) => onChange(event.target.value)}
         data-testid={testId}

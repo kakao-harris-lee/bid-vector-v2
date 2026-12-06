@@ -347,8 +347,14 @@ class InMemorySelfWrite(
         change: () -> Unit,
     ): SelfWrite =
         when {
-            contended -> SelfWrite.Contended
-            accounts.byId(account)?.hash?.encoded != verified.encoded -> SelfWrite.CredentialMoved
+            contended -> {
+                SelfWrite.Contended
+            }
+
+            accounts.byId(account)?.hash?.encoded != verified.encoded -> {
+                SelfWrite.CredentialMoved
+            }
+
             else -> {
                 change()
                 sessions.revokeAllOf(account, at)

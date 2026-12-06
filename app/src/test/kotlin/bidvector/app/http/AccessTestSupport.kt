@@ -215,16 +215,16 @@ class MutableAccountStore(
         verified: PassphraseHash,
         now: Instant,
         apply: (MutableRow) -> Unit,
-    ): Boolean {
-        val row = rows.values.firstOrNull { it.id == account.value } ?: return false
-        if (row.hash.encoded != verified.encoded || row.closedAt != null || row.lockedUntil?.isAfter(now) == true) {
-            return false
-        }
-        row.attempts = 0
-        row.lockedUntil = null
-        apply(row)
-        return true
-    }
+    ): Boolean =
+        rows.values
+            .firstOrNull { it.id == account.value }
+            ?.takeIf {
+                it.hash.encoded == verified.encoded && it.closedAt == null && it.lockedUntil?.isAfter(now) != true
+            }?.also { row ->
+                row.attempts = 0
+                row.lockedUntil = null
+                apply(row)
+            } != null
 
     /** 가입이 부르는 자리 — 이름이 비어 있을 때만 행이 선다(실물의 `ON CONFLICT DO NOTHING`). */
     fun addIfAbsent(

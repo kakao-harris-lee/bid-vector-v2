@@ -137,8 +137,8 @@ class AccountClosurePrivilegeTest : PersistenceTestSupport() {
         asOwner(
             "INSERT INTO bid_case_transition (case_id, account_id, case_version, from_state, to_state, " +
                 "command, actor_kind, actor_detail, reason, retroactive, occurred_at) " +
-                "SELECT id, account_id, 1, 'WATCHING', 'WATCHING', 'ADD_TO_BID_BOX', 'USER', NULL, NULL, false, now() " +
-                "FROM bid_case WHERE account_id = $account",
+                "SELECT id, account_id, 1, 'WATCHING', 'WATCHING', 'ADD_TO_BID_BOX', 'USER', " +
+                "NULL, NULL, false, now() FROM bid_case WHERE account_id = $account",
         )
         asOwner(
             "INSERT INTO bid_record (case_id, account_id, record_seq, amount_won, amount_currency, amount_vat, " +

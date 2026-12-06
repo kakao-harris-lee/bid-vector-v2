@@ -88,17 +88,20 @@ class AccountSelfService(
         account: AccountId,
         current: ClearPassphrase,
         replacement: ClearPassphrase,
-    ): PassphraseChangeOutcome {
+    ): PassphraseChangeOutcome =
+        // 꼴 거부가 **먼저**라 틀린 입력에 KDF 가 돌지 않는다 — 그 순서를 식의 모양이 든다.
         if (!signUpPolicy.accepts(replacement)) {
-            return PassphraseChangeOutcome.RefusedShape
+            PassphraseChangeOutcome.RefusedShape
+        } else {
+            val now = clock.now()
+            reconfirm(account, current, now)
+                ?.let { verified ->
+                    when (writes.replacePassphrase(account, verified, hasher.hash(replacement), now)) {
+                        SelfWrite.Applied -> PassphraseChangeOutcome.Changed
+                        SelfWrite.CredentialMoved, SelfWrite.Contended -> PassphraseChangeOutcome.Refused
+                    }
+                } ?: PassphraseChangeOutcome.Refused
         }
-        val now = clock.now()
-        val verified = reconfirm(account, current, now) ?: return PassphraseChangeOutcome.Refused
-        return when (writes.replacePassphrase(account, verified, hasher.hash(replacement), now)) {
-            SelfWrite.Applied -> PassphraseChangeOutcome.Changed
-            SelfWrite.CredentialMoved, SelfWrite.Contended -> PassphraseChangeOutcome.Refused
-        }
-    }
 
     /**
      * 탈퇴 요청(D-17E-1 의 ①) — 현재 값 재확인 → **닫고 전체 폐기**. 지우는 것은 이 경로가
@@ -110,14 +113,16 @@ class AccountSelfService(
     fun requestWithdrawal(
         account: AccountId,
         current: ClearPassphrase,
-    ): WithdrawalOutcome {
-        val now = clock.now()
-        val verified = reconfirm(account, current, now) ?: return WithdrawalOutcome.Refused
-        return when (writes.close(account, verified, now)) {
-            SelfWrite.Applied -> WithdrawalOutcome.Closed
-            SelfWrite.CredentialMoved, SelfWrite.Contended -> WithdrawalOutcome.Refused
+    ): WithdrawalOutcome =
+        clock.now().let { now ->
+            reconfirm(account, current, now)
+                ?.let { verified ->
+                    when (writes.close(account, verified, now)) {
+                        SelfWrite.Applied -> WithdrawalOutcome.Closed
+                        SelfWrite.CredentialMoved, SelfWrite.Contended -> WithdrawalOutcome.Refused
+                    }
+                } ?: WithdrawalOutcome.Refused
         }
-    }
 
     /**
      * 현재 비밀 문구 재확인 — 통과하면 **검증 때 읽은 해시**를 낸다(쓰기의 행 조건이 될 값이다).

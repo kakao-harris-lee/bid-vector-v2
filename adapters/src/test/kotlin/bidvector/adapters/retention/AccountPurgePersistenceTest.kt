@@ -36,7 +36,10 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
 
         val outcome = purge().run()
 
-        outcome.shouldBeCompleted().report.purged.map { it.value } shouldContainExactly listOf(mine.value)
+        outcome
+            .shouldBeCompleted()
+            .report.purged
+            .map { it.value } shouldContainExactly listOf(mine.value)
         countsOf(mine).filterValues { it > 0 } shouldBe emptyMap()
         countsOf(theirs) shouldBe before
     }
@@ -52,7 +55,10 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
 
         val outcome = purge().run()
 
-        outcome.shouldBeCompleted().report.purged.map { it.value } shouldBe emptyList()
+        outcome
+            .shouldBeCompleted()
+            .report.purged
+            .map { it.value } shouldBe emptyList()
         countsOf(fresh).values.sum() shouldBe ERASED_TABLES.size
     }
 
@@ -61,7 +67,11 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
     fun `닫히지 않은 계정은 대상이 아니다`() {
         val live = seedEverything("purge-live")
 
-        purge().run().shouldBeCompleted().report.purged.map { it.value } shouldBe emptyList()
+        purge()
+            .run()
+            .shouldBeCompleted()
+            .report.purged
+            .map { it.value } shouldBe emptyList()
 
         countsOf(live).values.sum() shouldBe ERASED_TABLES.size
     }
@@ -73,7 +83,11 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
      */
     @Test
     fun `삭제 순서는 자식이 부모보다 앞선다`() {
-        val order = purge().run().shouldBeCompleted().report.deletionOrder
+        val order =
+            purge()
+                .run()
+                .shouldBeCompleted()
+                .report.deletionOrder
         order.shouldNotBeEmpty()
 
         (order.indexOf("bid_record") < order.indexOf("bid_case")) shouldBe true
@@ -103,8 +117,9 @@ class AccountPurgePersistenceTest : PersistenceTestSupport() {
             ERASED_TABLES.entries.associate { (table, column) ->
                 connection.createStatement().use { statement ->
                     statement
-                        .executeQuery("SELECT count(*) FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} = ${account.value}")
-                        .use { rs ->
+                        .executeQuery(
+                            "SELECT count(*) FROM ${quoteIdent(table)} WHERE ${quoteIdent(column)} = ${account.value}",
+                        ).use { rs ->
                             rs.next()
                             table to rs.getLong(1)
                         }

@@ -69,7 +69,8 @@ class AccountPurgeRunner(
             // **아무것도 지우지 않았다** — 순서가 없으면 지우는 것이 곧 FK 위반이고, 그 위반은
             // 부분 파기로 끝난다. 분류·FK 를 사람이 본 뒤에 다시 돌린다.
             is AccountPurgeOutcome.CyclicDependencies -> {
-                log.write("account-purge result=refused cause=cyclic tables=${outcome.tables.sorted().joinToString(",")}")
+                val tables = outcome.tables.sorted().joinToString(",")
+                log.write("account-purge result=refused cause=cyclic tables=$tables")
                 AccountPurgeExitCode.INCOMPLETE
             }
         }
