@@ -3,7 +3,6 @@ package bidvector.workflow.access
 import bidvector.sharedkernel.AccountId
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.time.Duration
 import java.time.Instant
 
 private val ACCOUNT = AccountId(1)

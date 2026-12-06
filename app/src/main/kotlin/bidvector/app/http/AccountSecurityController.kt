@@ -79,7 +79,7 @@ class AccountSecurityController(
             }
 
             is PassphraseChangeOutcome.RefusedShape -> {
-                refused(request, HttpStatus.BAD_REQUEST, ErrorCode.PASSPHRASE_INVALID, "비밀번호의 형식이 올바르지 않다")
+                refusedWith(request, HttpStatus.BAD_REQUEST, ErrorCode.PASSPHRASE_INVALID, "비밀번호의 형식이 올바르지 않다")
             }
 
             is PassphraseChangeOutcome.Refused -> {
@@ -121,15 +121,5 @@ class AccountSecurityController(
 
     /** 재확인 실패 — **사유를 나누지 않는다**(불일치·잠김·경합·자격 이동이 한 답이다). */
     private fun reauthenticationFailed(request: HttpServletRequest): ResponseEntity<Any> =
-        refused(request, HttpStatus.FORBIDDEN, ErrorCode.REAUTHENTICATION_FAILED, "현재 비밀번호를 다시 확인하라")
-
-    private fun refused(
-        request: HttpServletRequest,
-        status: HttpStatus,
-        code: String,
-        message: String,
-    ): ResponseEntity<Any> =
-        ResponseEntity
-            .status(status)
-            .body(ErrorBody(code, message, request.correlationIdOrUnknown()))
+        refusedWith(request, HttpStatus.FORBIDDEN, ErrorCode.REAUTHENTICATION_FAILED, "현재 비밀번호를 다시 확인하라")
 }

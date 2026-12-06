@@ -32,13 +32,12 @@ internal class JdbcAccountSelfWrite(
         at: Instant,
     ): SelfWrite =
         applied(account, at) { connection ->
-            connection.prepareStatement(AccessSql.REPLACE_PASSPHRASE_FOR_SELF).use { statement ->
+            connection.claimedBy(AccessSql.REPLACE_PASSPHRASE_FOR_SELF) { statement ->
                 var index = 1
                 statement.setString(index++, replacement.encoded)
                 statement.setLong(index++, account.value)
                 statement.setString(index++, verified.encoded)
                 statement.setTimestamp(index, Timestamp.from(at))
-                statement.executeQuery().use { rs -> rs.next() }
             }
         }
 
@@ -48,13 +47,12 @@ internal class JdbcAccountSelfWrite(
         at: Instant,
     ): SelfWrite =
         applied(account, at) { connection ->
-            connection.prepareStatement(AccessSql.CLOSE_ACCOUNT_FOR_SELF).use { statement ->
+            connection.claimedBy(AccessSql.CLOSE_ACCOUNT_FOR_SELF) { statement ->
                 var index = 1
                 statement.setTimestamp(index++, Timestamp.from(at))
                 statement.setLong(index++, account.value)
                 statement.setString(index++, verified.encoded)
                 statement.setTimestamp(index, Timestamp.from(at))
-                statement.executeQuery().use { rs -> rs.next() }
             }
         }
 

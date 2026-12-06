@@ -487,4 +487,4 @@ class AppHttpDependencyGateTest {
  * — 뒤의 둘은 **파일 class** 다: 같은 파일의 최상위 함수가 모이는 자리라 class 하나로 센다).
  * M17/17C 의 하나까지 **여덟 다 조립·러너 층이고 HTTP 진입점은 0** 이다 — 위 단언 셋째가 그것을 잰다.
  */
-private const val EXPECTED_EXEMPT_COUNT = 117
+private const val EXPECTED_EXEMPT_COUNT = 118

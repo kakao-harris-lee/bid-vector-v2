@@ -7,7 +7,6 @@ import bidvector.app.retention.AccountPurgeRunner
 import bidvector.workflow.retention.ACCOUNT_PURGE_WINDOW
 import bidvector.workflow.retention.PurgeClosedAccounts
 import bidvector.workflow.strategy.Clock
-import org.postgresql.ds.PGSimpleDataSource
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.context.annotation.Bean
@@ -44,23 +43,16 @@ open class AccountPurgeWiring {
     ): AccountPurgeRunner {
         val logger = LoggerFactory.getLogger(AccountPurgeRunner::class.java)
         return AccountPurgeRunner(
-            purge = PurgeClosedAccounts(accountErasureStore(ownerDataSource(properties)), clock, ACCOUNT_PURGE_WINDOW),
+            purge =
+                PurgeClosedAccounts(
+                    accountErasureStore(ownerDataSource(properties, ACCOUNT_PURGE_APPLICATION_NAME)),
+                    clock,
+                    ACCOUNT_PURGE_WINDOW,
+                ),
             log = CollectionLog { logger.info(it) },
             termination = termination,
         )
     }
-
-    /**
-     * 파기 전용 소유자 연결 — **지역 객체**다. 이름표를 다는 이유는 운영자가
-     * `pg_stat_activity` 에서 파기 세션을 앱 풀·보존·migration 과 가를 수 있어야 해서다.
-     */
-    private fun ownerDataSource(properties: PersistenceProperties): PGSimpleDataSource =
-        PGSimpleDataSource().apply {
-            setUrl(properties.jdbcUrl)
-            user = properties.username
-            password = properties.credential
-            applicationName = ACCOUNT_PURGE_APPLICATION_NAME
-        }
 
     companion object {
         /** `pg_stat_activity.application_name` 에 실리는 이름표 — runbook 의 파기 절이 든다. */

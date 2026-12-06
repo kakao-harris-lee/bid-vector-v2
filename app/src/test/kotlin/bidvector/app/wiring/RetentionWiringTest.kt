@@ -24,6 +24,9 @@ import java.util.function.Supplier
 import javax.sql.DataSource
 
 private const val OWNER_DATA_SOURCE_TYPE = "org.postgresql.ds.PGSimpleDataSource"
+
+/** 소유자 연결을 **만드는** 유일한 자리(M17/17E) — 네 배선의 사본을 여기로 모았다. */
+private const val OWNER_DATA_SOURCE_FACTORY = "bidvector.app.wiring.OwnerDataSourceKt"
 private const val RETENTION_WIRING_CLASS = "bidvector.app.wiring.RetentionWiring"
 private const val RETENTION_WORKFLOW_PACKAGE = "bidvector.workflow.retention"
 private const val ZONE_ID_TYPE = "java.time.ZoneId"
@@ -264,15 +267,35 @@ class RetentionWiringTest {
         }
     }
 
+    /**
+     * **경계가 두 자리로 나뉘었다**(M17/17E). 네 배선이 같은 여섯 줄을 들고 있던 것을 공유
+     * 자리로 모으면서, 「소유자 연결을 쥔 자리」 한 집합이던 것이 ⓐ **타입을 이름 부르는 자리**와
+     * ⓑ **그 능력을 쓰는 자리**로 갈렸다. 둘 다 재야 사본이던 때만큼 좁다 — ⓐ 만 재면 공유
+     * 자리를 아무나 부를 수 있고, ⓑ 만 재면 누가 타입을 직접 이름 불러 또 만들 수 있다.
+     */
     @Test
-    fun `소유자 연결 타입을 참조하는 production 클래스는 등재된 배선뿐이다`() {
-        val holders =
+    fun `소유자 연결 타입을 이름 부르는 production 클래스는 그 한 자리뿐이다`() {
+        val namers =
             productionClasses()
                 .filter { candidate ->
                     candidate.directDependenciesFromSelf.any { it.targetClass.fullName == OWNER_DATA_SOURCE_TYPE }
                 }.map { it.fullName }
 
-        holders shouldContainExactlyInAnyOrder OWNER_CONNECTION_HOLDERS
+        namers shouldContainExactlyInAnyOrder listOf(OWNER_DATA_SOURCE_FACTORY)
+    }
+
+    @Test
+    fun `소유자 연결을 만드는 자리를 부르는 production 클래스는 등재된 배선뿐이다`() {
+        val callers =
+            productionClasses()
+                .filter { candidate ->
+                    candidate.fullName != OWNER_DATA_SOURCE_FACTORY &&
+                        candidate.directDependenciesFromSelf.any {
+                            it.targetClass.fullName == OWNER_DATA_SOURCE_FACTORY
+                        }
+                }.map { it.fullName }
+
+        callers shouldContainExactlyInAnyOrder OWNER_CONNECTION_HOLDERS
     }
 
     /**

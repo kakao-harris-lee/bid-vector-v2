@@ -55,12 +55,11 @@ internal class JdbcSignInCompletion(
         verified: PassphraseHash,
         at: Instant,
     ): Boolean =
-        connection.prepareStatement(AccessSql.CLAIM_ACCOUNT_FOR_SIGN_IN).use { statement ->
+        connection.claimedBy(AccessSql.CLAIM_ACCOUNT_FOR_SIGN_IN) { statement ->
             var index = 1
             statement.setLong(index++, account.value)
             statement.setString(index++, verified.encoded)
             statement.setTimestamp(index, Timestamp.from(at))
-            statement.executeQuery().use { rs -> rs.next() }
         }
 
     private fun revokeLiveSessions(

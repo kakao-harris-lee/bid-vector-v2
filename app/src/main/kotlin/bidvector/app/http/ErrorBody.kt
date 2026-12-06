@@ -174,6 +174,22 @@ object ErrorCode {
 }
 
 /**
+ * 거부 응답 하나 — 문면에 입력값을 싣지 않는다([ErrorBody] 의 규율 그대로).
+ *
+ * **공유 자리다**(M17/17E — CPD 가 사본 둘을 잡았다). 거부를 내는 controller 가 둘이 됐고,
+ * 사본을 두면 한쪽만 고쳐지는 날 그 controller 의 거부만 상관 id 를 잃거나 입력값을 싣는다.
+ */
+fun refusedWith(
+    request: HttpServletRequest,
+    status: HttpStatus,
+    code: String,
+    message: String,
+): ResponseEntity<Any> =
+    ResponseEntity
+        .status(status)
+        .body(ErrorBody(code, message, request.correlationIdOrUnknown()))
+
+/**
  * 도메인 실패를 HTTP로 옮기는 **유일한** 매핑표(scope.md in_scope 「매핑표는 이 파일
  * 하나」) — 이 표에 없는 [Throwable]은 전부 [ErrorCode.INTERNAL_ERROR] 고정 문구로만
  * 응답한다(우회 (3) 폐쇄). `throwable.message`를 응답에 실을 수 있는 분기를 이 표

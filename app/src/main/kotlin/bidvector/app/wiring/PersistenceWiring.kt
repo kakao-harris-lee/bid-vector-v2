@@ -8,7 +8,6 @@ import bidvector.workflow.strategy.StrategyRepository
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import org.flywaydb.core.Flyway
-import org.postgresql.ds.PGSimpleDataSource
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -112,14 +111,7 @@ open class PersistenceWiring {
      * 끝난다 — [MIGRATION_APPLICATION_NAME] 이름표가 그 부재를 **셀 수 있게** 한다.
      */
     private fun migrateAsOwner(properties: PersistenceProperties) {
-        val owner =
-            PGSimpleDataSource().apply {
-                setUrl(properties.jdbcUrl)
-                user = properties.username
-                password = properties.credential
-                applicationName = MIGRATION_APPLICATION_NAME
-            }
-        ownerMigration(owner).migrate()
+        ownerMigration(ownerDataSource(properties, MIGRATION_APPLICATION_NAME)).migrate()
     }
 
     companion object {
