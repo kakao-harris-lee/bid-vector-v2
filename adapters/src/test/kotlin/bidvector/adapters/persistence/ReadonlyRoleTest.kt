@@ -206,6 +206,37 @@ class ReadonlyRoleTest {
     }
 
     @Test
+    fun `수렴은 등식이다 — 역할이 스스로 남긴 것을 다시 치면 발자국이 처음과 같다`() {
+        // 「역할이 스스로 바꿀 수 있는 것」의 **목록**은 세 라운드 연속으로 깨졌다(비밀번호 · 역할 설정 ·
+        // DB 를 지정한 설정 · 자기 기본 권한). 그래서 계약 갱신 ⑤ 는 수렴을 **등식**으로 정했고, 이
+        // test 는 그 등식을 **실 마이그레이션 스키마 위에서** 잰다(하네스는 최소 표본에서 잰다).
+        applyRoleSql()
+        val first = footprint()
+        first.any { it.startsWith("role|") } shouldBe true
+
+        // 소유자가 `SET ROLE` 로 그 역할이 되어 친다 — 재는 대상이 「역할이 할 수 있는 일」이다.
+        asRole { connection ->
+            connection.createStatement().use {
+                it.execute("ALTER ROLE $ROLE PASSWORD '$NETWORK_PROBE_PASSWORD'")
+                it.execute("ALTER ROLE $ROLE SET statement_timeout = '1s'")
+                it.execute("ALTER ROLE $ROLE IN DATABASE ${container.databaseName} SET search_path = pg_temp")
+                it.execute("ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO bidvector_app")
+                it.execute("ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC")
+            }
+            connection.commit()
+        }
+        withClue("역할이 남긴 것이 발자국에 보여야 한다 — 보이지 않으면 아래 등식이 공허하다") {
+            (footprint() == first) shouldBe false
+        }
+
+        applyRoleSql()
+        footprint() shouldBe first
+    }
+
+    /** 소유자 접속으로만 읽힌다 — `pg_authid` 가 그 역할에게 닫혀 있고 비밀번호의 유무가 한 칸이다. */
+    private fun footprint(): List<String> = queryStrings(footprintSqlPath.readText())
+
+    @Test
     fun `실 스키마 위에서 자세는 유효 기한 말고는 어긋나지 않는다 — 거짓 양성 0`() {
         // 자세 질의는 **그 역할의 접속**으로만 뜻이 선다(`session_user` 를 본다). 그 역할은 망으로
         // 들어올 수 없으므로 망 경로를 연 채 재고 끝에 다시 쳐서 닫는다 — 그 상태에서 어긋나야 하는
@@ -344,6 +375,13 @@ class ReadonlyRoleTest {
             "SELECT COALESCE(d.datname, '0') FROM pg_catalog.pg_db_role_setting s " +
                 "LEFT JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase " +
                 "WHERE s.setrole = '$ROLE'::regrole ORDER BY 1"
+
+        private val footprintSqlPath: Path =
+            Path.of(
+                requireNotNull(System.getProperty("bidvector.census.footprintSql")) {
+                    "bidvector.census.footprintSql 이 없다 — adapters/build.gradle.kts 가 선언 입력으로 넘긴다"
+                },
+            )
 
         private val postureSqlPath: Path =
             Path.of(

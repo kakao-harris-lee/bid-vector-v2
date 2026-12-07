@@ -158,6 +158,11 @@ tasks.test {
     val readonlyRolePostureSql = layout.settingsDirectory.file("tools/census/readonly-role-posture.sql")
     inputs.file(readonlyRolePostureSql).withPropertyName("readonlyRolePostureSql")
     systemProperty("bidvector.census.postureSql", readonlyRolePostureSql.asFile.absolutePath)
+    // 발자국 질의도 같은 꼴로 건다 — 수렴은 목록이 아니라 **등식**이고(계약 갱신 ⑤) 그 등식을
+    // 실 마이그레이션 스키마 위에서 재는 자리가 `ReadonlyRoleTest` 다.
+    val readonlyRoleFootprintSql = layout.settingsDirectory.file("tools/census/readonly-role-footprint.sql")
+    inputs.file(readonlyRoleFootprintSql).withPropertyName("readonlyRoleFootprintSql")
+    systemProperty("bidvector.census.footprintSql", readonlyRoleFootprintSql.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
