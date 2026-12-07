@@ -214,7 +214,8 @@ class ReadonlyRoleTest {
         val first = footprint()
         first.any { it.startsWith("role|") } shouldBe true
 
-        // 소유자가 `SET ROLE` 로 그 역할이 되어 친다 — 재는 대상이 「역할이 할 수 있는 일」이다.
+        // `asRole` 이 **그 역할로 전환한 채** 블록을 돈다 — 재는 대상이 「역할이 할 수 있는 일」이고,
+        // 소유자로 치면 그 역할의 기본 권한이 아니라 소유자의 것이 바뀌어 등식이 그 축을 재지 못한다.
         asRole { connection ->
             connection.createStatement().use {
                 it.execute("ALTER ROLE $ROLE PASSWORD '$NETWORK_PROBE_PASSWORD'")
@@ -294,12 +295,7 @@ class ReadonlyRoleTest {
         statement: String,
     ): Boolean {
         connection.rollback()
-        connection.createStatement().use {
-            it.execute("SET ROLE $ROLE")
-            it.execute("SET transaction_read_only = off")
-        }
-        val subject = queryStrings(connection, "SELECT current_user || '/' || current_setting('transaction_read_only')")
-        check(subject == listOf("$ROLE/off")) { "주체·그물이 기대와 다르다: $subject" }
+        becomeRole(connection)
         return try {
             connection.createStatement().use { it.execute(statement) }
             false
@@ -308,14 +304,34 @@ class ReadonlyRoleTest {
         }
     }
 
+    /**
+     * 소유자 접속을 열어 **그 역할로 전환한 채** 블록을 돈다. 소유자는 멤버십 없이도 어느 역할로든
+     * 전환할 수 있고, 그 역할은 망으로 들어올 수 없으며 컨테이너 소켓은 이 JVM 밖이라 권한 축을 재는
+     * 길이 이것뿐이다. 권한 판정은 `current_user` 로 가므로 전환한 주체의 권한이 그대로 선다.
+     *
+     * **전환을 이 자리에서 한다** — 앞 판은 이름만 `asRole` 이고 전환은 [refused] 안에만 있어서,
+     * 이 블록을 쓰는 수렴 등식 test 가 **소유자로** 쳤다(그 판에서 `DROP OWNED BY` 를 걷은 변이가
+     * 초록이었다 — 재지 못하면서 잰다고 말한 자리다).
+     */
     private fun asRole(block: (Connection) -> Unit) =
         ownerSource.connection.use { connection ->
-            // 소유자는 멤버십 없이도 어느 역할로든 전환할 수 있다 — 그 역할은 망으로 들어올 수 없고
-            // (아래 test) 컨테이너 소켓은 이 JVM 밖이라, 권한 축을 재는 길이 이것뿐이다. 권한 판정은
-            // `current_user` 로 가므로 전환한 주체의 권한이 그대로 선다.
             connection.autoCommit = false
+            becomeRole(connection)
             block(connection)
         }
+
+    /**
+     * 주체와 그물을 세우고 **그 자리에서 확인한다**. `SET ROLE` 과 읽기 전용 GUC 는 둘 다 트랜잭션
+     * 범위라 `rollback` 이 함께 되돌린다 — 그래서 [refused] 가 문장마다 이 함수를 다시 부른다.
+     */
+    private fun becomeRole(connection: Connection) {
+        connection.createStatement().use {
+            it.execute("SET ROLE $ROLE")
+            it.execute("SET transaction_read_only = off")
+        }
+        val subject = queryStrings(connection, "SELECT current_user || '/' || current_setting('transaction_read_only')")
+        check(subject == listOf("$ROLE/off")) { "주체·그물이 기대와 다르다: $subject" }
+    }
 
     private fun readableColumns(table: String): Set<String> =
         queryStrings(

@@ -609,9 +609,42 @@ apply_rc="$(_rc _apply --apply)"
 [ "$apply_rc" = 9 ] && _ok "역할이 객체를 소유하면 적용이 9 로 선다" || _bad "소유 객체 가드 → 9 여야 하는데 $apply_rc"
 _err_has 'readonly-role-guard' && _ok "가드가 사유를 말한다" || _bad "가드의 사유 문면이 없다"
 [ "$(_owner "SELECT count(*) FROM guard_probe")" = 1 ] && _ok "그 표와 행이 그대로다" || _bad "가드가 섰는데 표·행이 사라졌다"
-_owner "ALTER TABLE guard_probe OWNER TO bv_owner; DROP TABLE guard_probe" >/dev/null
+# **정리 줄이 `set -e` 로 끝나지 않게 한다** — 가드를 걷은 변이에서는 표가 이미 지워져 있어 이 줄이
+# 실패하고, 그러면 종말 줄 없이 끝난다(verifier r4 L-2). 실패도 BAD 줄로 세운다.
+_rc _owner "ALTER TABLE IF EXISTS guard_probe OWNER TO bv_owner" >/dev/null
+if [ "$(_rc _owner "DROP TABLE IF EXISTS guard_probe")" = 0 ]; then
+  _ok "가드 탐침을 치웠다"
+else
+  _bad "가드 탐침을 치우지 못했다(가드가 서지 않아 이미 지워졌는가)"
+fi
 apply_rc="$(_rc _apply --apply)"
 [ "$apply_rc" = 0 ] && _ok "소유권을 되돌리면 적용이 다시 선다(양성 대조)" || _bad "되돌림 뒤 적용이 $apply_rc"
+
+echo "== 14b. 가드는 소유를 열거하지 않고 여집합으로 선다 =="
+# 통째로 걷는 그 명령은 소유 객체만이 아니라 **그 역할만 겨냥한 행 보안 정책**도 지운다(verifier r4 M-1).
+# 가드는 「소유」를 세지 않고 **부여 항목과 그 역할 자신의 기본 권한 행이 아닌 것**을 센다.
+_policy_case() { # <이름> <정책 SQL> <기대 정책 수>
+  local label="$1" policy_sql="$2" want="$3" apply_rc
+  _owner "$policy_sql" >/dev/null
+  apply_rc="$(_rc _apply --apply)"
+  if [ "$apply_rc" = 9 ]; then _ok "$label → 적용이 9 로 선다"; else _bad "$label → 9 여야 하는데 $apply_rc"; fi
+  if [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_policy WHERE polname = 'guard_policy'")" = "$want" ]; then
+    _ok "$label → 정책이 그대로다"
+  else
+    _bad "$label → 정책이 사라졌다(다시 치기가 남의 제한을 걷었다)"
+  fi
+  if [ "$(_rc _owner "DROP POLICY IF EXISTS guard_policy ON notice")" = 0 ]; then
+    _ok "$label → 정책을 치웠다"
+  else
+    _bad "$label → 정책을 치우지 못했다"
+  fi
+  apply_rc="$(_rc _apply --apply)"
+  [ "$apply_rc" = 0 ] && _ok "$label 되돌림 → 적용이 다시 선다(양성 대조)" || _bad "$label 되돌림 뒤 적용이 $apply_rc"
+}
+_policy_case "그 역할만 겨냥한 정책" \
+  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly USING (true)" 1
+_policy_case "그 역할과 다른 역할을 함께 겨냥한 정책" \
+  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly, bidvector_app USING (true)" 1
 
 echo ""
 echo "readonly-role-check: ok=${PASS} bad=${FAIL}"
