@@ -338,6 +338,11 @@ _mutate "역할이 소유한 스키마" \
 _mutate "모든 역할 앞의 자격 표 읽기" \
   "GRANT SELECT ON account TO PUBLIC" \
   "REVOKE SELECT ON account FROM PUBLIC" "column-read-without-grant"
+# **시스템 스키마 안의 관계**는 두 축의 모집단 밖이라, 가장 날카로운 꼴 하나를 그 표에 대해 직접 잰다 —
+# 역할 카탈로그의 검증자 표를 모든 역할이 읽게 한 판은 경계 ⓓ 에 바로 닿는다(cr r3 L-14).
+_mutate "모든 역할 앞의 역할 카탈로그 읽기" \
+  "GRANT SELECT ON pg_catalog.pg_authid TO PUBLIC" \
+  "REVOKE SELECT ON pg_catalog.pg_authid FROM PUBLIC" "credential-catalog-read"
 
 echo "== 5c. 다시 치기가 걷는 범위와 자세만 세우는 범위를 가른다 =="
 # 역할 SQL 이 걷는 것은 **public 의 표·그 밖의 관계·함수와 그 스키마·그 DB** 에 그 역할 앞으로 난
@@ -372,10 +377,33 @@ _clears "DB CREATE" \
   "REVOKE ALL ON DATABASE bv_check FROM bidvector_readonly" yes
 _clears "다른 스키마 표 INSERT" \
   "GRANT INSERT ON elsewhere.t TO bidvector_readonly" \
-  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" no
+  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" yes
 _clears "카탈로그 표 SELECT" \
   "GRANT SELECT ON pg_catalog.pg_authid TO bidvector_readonly" \
-  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" no
+  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" yes
+_clears "테이블스페이스 CREATE" \
+  "GRANT CREATE ON TABLESPACE pg_default TO bidvector_readonly" \
+  "REVOKE ALL ON TABLESPACE pg_default FROM bidvector_readonly" yes
+# 역할이 **스스로** 남기는 기본 권한 — 소유자 대행이 아니라 그 역할의 접속으로 친다(재는 대상이
+# 「역할이 할 수 있는 일」이다). 조사 질의 하나로 통로를 영구히 세울 수 있던 자리다.
+_as_role "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO bidvector_app" >/dev/null
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$rc" = 5 ] && _ok "역할 자신의 기본 권한 → 통로가 선다" || _bad "역할 자신의 기본 권한 → 5 여야 하는데 $rc"
+apply_rc="$(_rc _apply --apply)"
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$apply_rc" = 0 ] && _ok "역할 자신의 기본 권한 → 적용이 0 으로 끝난다" || _bad "역할 자신의 기본 권한 → 적용이 $apply_rc"
+[ "$rc" = 0 ] && _ok "역할 자신의 기본 권한 → 다시 치기가 걷는다" || _bad "역할 자신의 기본 권한 → 다시 쳤는데 $rc"
+
+# **걷지 않는 쪽은 다른 DB 뿐이다** — 그 DB 에 닿는 것은 이 SQL 의 일이 아니고(통로도 닿지 않는다),
+# 자세가 세운다. `_clears` 의 소유자 접속은 이 DB 뿐이라 따로 친다.
+_owner_db postgres "GRANT CREATE ON SCHEMA public TO bidvector_readonly" >/dev/null
+apply_rc="$(_rc _apply --apply)"
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$apply_rc" = 7 ] && _ok "다른 DB 의 부여 → 적용이 7 로 끝난다" || _bad "다른 DB 의 부여 → 적용이 7 이어야 하는데 $apply_rc"
+[ "$rc" = 5 ] && _ok "다른 DB 의 부여 → 다시 쳐도 남는다(자세가 세운다)" || _bad "다른 DB 의 부여 → 5 여야 하는데 $rc"
+_owner_db postgres "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" >/dev/null
+apply_rc="$(_rc _apply --apply)"
+[ "$apply_rc" = 0 ] || _bad "다른 DB 되돌림 뒤 적용이 $apply_rc"
 
 echo "== 5d. 뷰는 읽기 범위 밖이다 =="
 # 뷰는 **뷰 소유자의 권한으로** 돌아 통짜 부여가 보류 열을 다시 연다(cr r1 M-6). 부여 대상은 표뿐이다.
@@ -500,6 +528,83 @@ else
   _ok "운영 이름이 든 호출은 한 번도 없었다(가드보다 먼저 적는 로그에서 센다)"
 fi
 [ ! -s "$SHIM_REFUSALS" ] && _ok "가짜 docker 의 거절 0 회(바꿔치기가 매번 섰다)" || _bad "가짜 docker 가 거절한 호출이 있다"
+
+echo "== 13. 발자국 등식 — 수렴은 목록이 아니라 등식이다 =="
+# 「역할이 스스로 바꿀 수 있는 것」의 목록은 세 라운드 연속으로 깨졌다(비밀번호 · 설정 · DB 를 지정한
+# 설정 · 자기 기본 권한). 그래서 수렴을 **등식**으로 잰다(계약 갱신 ⑤): 다시 친 직후의 발자국은,
+# 그 사이에 역할이 무엇을 했든 처음 친 직후의 것과 **바이트로 같다**.
+FOOTPRINT_SQL=tools/census/readonly-role-footprint.sql
+_footprint() { # <출력 파일>
+  local out="$1" rc
+  set +e
+  "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bv_owner -d bv_check -q -At -v ON_ERROR_STOP=1 \
+    -c "$(cat "$FOOTPRINT_SQL")" > "$out" 2> "$out.err"
+  rc=$?
+  set -e
+  # **빈 출력·오류를 통과로 접지 않는다** — 질의가 서면 두 빈 파일이 「같다」로 나온다.
+  if [ "$rc" -ne 0 ] || ! command grep -q '^role|' "$out"; then
+    _bad "발자국 질의가 서지 않았다(rc=$rc · $(head -c 200 "$out.err"))"
+    return 1
+  fi
+  return 0
+}
+
+_apply --apply > "$T/out" 2> "$T/err" || _bad "발자국 기준을 뜨기 전 적용이 실패했다"
+_footprint "$T/fp-base" && _ok "발자국 기준을 떴다($(command grep -c '' "$T/fp-base") 줄)" || true
+
+# 역할이 **그 역할 자신으로** 남길 수 있는 것을 한꺼번에 친다.
+for s in \
+  "ALTER ROLE bidvector_readonly PASSWORD 'self-set'" \
+  "ALTER ROLE bidvector_readonly SET statement_timeout = '1s'" \
+  "ALTER ROLE bidvector_readonly IN DATABASE bv_check SET search_path = pg_temp" \
+  "ALTER DEFAULT PRIVILEGES GRANT SELECT ON TABLES TO bidvector_app" \
+  "ALTER DEFAULT PRIVILEGES REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC" \
+  "ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO bidvector_app"; do
+  if _as_role "$s" >/dev/null 2>&1; then _ok "역할이 스스로 남긴다: ${s%% *} …"; else _bad "역할이 남기지 못했다(변이가 서지 않았다): $s"; fi
+done
+
+# **거절돼야 하는 시도들** — 이 목록이 초록이면 위 여섯이 「할 수 있는 것의 전부」라는 주장이 선다.
+for s in \
+  "CREATE TABLE census_probe_t (id int)" \
+  "CREATE SCHEMA census_probe_s" \
+  "CREATE DATABASE census_probe_d" \
+  "COMMENT ON TABLE notice IS 'probe'" \
+  "GRANT SELECT ON notice TO bidvector_readonly" \
+  "ALTER ROLE bidvector_readonly RENAME TO census_probe_role" \
+  "ALTER ROLE bidvector_readonly CONNECTION LIMIT 10" \
+  "ALTER ROLE bidvector_app SET statement_timeout = '1s'" \
+  "SELECT lo_create(991199)"; do
+  if _as_role "$s" >/dev/null 2>&1; then _bad "거절돼야 하는데 섰다: $s"; else _ok "거절된다: ${s%% *} ${s#* }"; fi
+done
+
+_footprint "$T/fp-dirty" && {
+  if cmp -s "$T/fp-base" "$T/fp-dirty"; then
+    _bad "역할이 남긴 것이 발자국에 보이지 않는다 — 등식이 공허하다"
+  else
+    _ok "역할이 남긴 것이 발자국을 바꿨다(음성 대조)"
+  fi
+} || true
+
+apply_rc="$(_rc _apply --apply)"
+[ "$apply_rc" = 0 ] && _ok "다시 치기가 0 으로 끝난다" || _bad "다시 치기가 $apply_rc"
+_footprint "$T/fp-after" && {
+  if cmp -s "$T/fp-base" "$T/fp-after"; then
+    _ok "발자국이 처음 친 직후와 **바이트로 같다**(수렴 등식)"
+  else
+    _bad "발자국이 달라졌다 — 수렴이 서지 않는다"
+    diff "$T/fp-base" "$T/fp-after" >&2 || true
+  fi
+} || true
+
+echo "== 14. 소유 객체 가드 — 다시 치기가 남의 객체를 지우지 않는다 =="
+_owner "CREATE TABLE guard_probe (id int); ALTER TABLE guard_probe OWNER TO bidvector_readonly; INSERT INTO guard_probe VALUES (7)" >/dev/null
+apply_rc="$(_rc _apply --apply)"
+[ "$apply_rc" = 9 ] && _ok "역할이 객체를 소유하면 적용이 9 로 선다" || _bad "소유 객체 가드 → 9 여야 하는데 $apply_rc"
+_err_has 'readonly-role-guard' && _ok "가드가 사유를 말한다" || _bad "가드의 사유 문면이 없다"
+[ "$(_owner "SELECT count(*) FROM guard_probe")" = 1 ] && _ok "그 표와 행이 그대로다" || _bad "가드가 섰는데 표·행이 사라졌다"
+_owner "ALTER TABLE guard_probe OWNER TO bv_owner; DROP TABLE guard_probe" >/dev/null
+apply_rc="$(_rc _apply --apply)"
+[ "$apply_rc" = 0 ] && _ok "소유권을 되돌리면 적용이 다시 선다(양성 대조)" || _bad "되돌림 뒤 적용이 $apply_rc"
 
 echo ""
 echo "readonly-role-check: ok=${PASS} bad=${FAIL}"
