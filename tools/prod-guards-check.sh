@@ -33,7 +33,7 @@ cd "$REPO_ROOT"
 
 _die() { echo "prod-guards-check: $1" >&2; exit "${2:-1}"; }
 
-for t in jq git flock mktemp setsid ps sed awk docker; do
+for t in jq git flock mktemp setsid ps sed awk docker python3; do
   command -v "$t" >/dev/null 2>&1 || _die "$t 가 필요하다" 2
 done
 # 가짜 `docker` 를 PATH 앞에 꽂기 **전에** 진짜 자리를 잡아 둔다 — 채널 env 해석만은 그것으로
@@ -1018,6 +1018,9 @@ echo "== prod-env.sh 공개 신선도 켜기 리터럴 — 네 경우를 양방�
 # 문면으로 고정한다 — 「선다」만 재면 두 축 가운데 하나가 사라져도 남은 쪽이 그 자리를 덮어 조용하다.
 _predicate_pubfresh() { # <cfg 파일> — 공유 술어를 그 입력으로 직접 돌린다
   RUN_RC=0
+  # 형제 helper(`_run`·`_predicate_git`)와 같은 꼴로 로그를 비운다 — 이 블록은 가짜 docker 단언을
+  # 쓰지 않지만, 비우지 않으면 뒤에 그런 단언이 붙는 날 **앞 블록이 남긴 로그**를 읽는다.
+  : > "$SHIM_LOG"
   ( _prod_config_surface_ok "$(cat "$1")" || { printf '%s\n' "$_PROD_SURFACE_ERR" >&2; exit 1; } ) \
     > "$T/out" 2> "$T/err" || RUN_RC=$?
 }
@@ -1036,9 +1039,19 @@ _pubfresh_value() { # <cfg 파일> — 그 키의 값(키가 없으면 표식 �
   jq -r "${PF_ENV} // \"(키 없음)\"" "$1"
 }
 _pubfresh_variant() { # <jq 식> — $PF_VARIANT 에 변종을 짓는다
+  local got want
   jq "$1" "$T/cfg.json" > "$PF_VARIANT" \
     || _die "공개 신선도 변종 fixture 를 짓지 못했다 — 판정 불가" 2
-  [ "$(_pubfresh_value "$PF_VARIANT")" != "$(_pubfresh_value "$T/cfg.json")" ] \
+  # **읽기 실패를 「바뀌었다」로 접지 않는다**: `[ "$(…)" != "$(…)" ]` 꼴에서는 `jq` 가 죽어도 빈
+  # 문자열이 될 뿐이고, 피연산자 자리라 `set -e` 가 발화하지 않는다 — 변종 쪽만 못 읽어도
+  # 「달라졌다」가 참이 되어 치환 0 회 가드가 **공허하게 통과**한다. 먼저 **대입**으로 받는다:
+  # `var=$(cmd)` 의 종료 코드는 그 명령의 것이므로 읽기 실패가 여기서 멈춘다. 「비어 있지 않음」으로
+  # 가르지 않는 사유는 **빈 값이 재는 경우 가운데 하나**라서다(빈 문자열은 정당한 입력이다).
+  got="$(_pubfresh_value "$PF_VARIANT")" \
+    || _die "공개 신선도 변종에서 그 키를 읽지 못했다 — 판정 불가" 2
+  want="$(_pubfresh_value "$T/cfg.json")" \
+    || _die "공개 신선도 원본에서 그 키를 읽지 못했다 — 판정 불가" 2
+  [ "$got" != "$want" ] \
     || _die "공개 신선도 변종의 그 키 값이 원본과 같다(치환 0 회) — 판정 불가" 2
 }
 _predicate_pubfresh "$T/cfg.json"
@@ -1055,8 +1068,101 @@ _pubfresh_variant "del(${PF_ENV})"
 _predicate_pubfresh "$PF_VARIANT"
 _expect_rc 1 "음성 — 키가 통째로 없으면 거절한다(없음을 통과로 읽지 않는다)"
 _expect_text '빠짐\[app\.BIDVECTOR_PUBLICFRESHNESS_ENABLED' "음성 — 키 부재는 앞에 선 키 집합 등식이 잡는다(그 문면이 빠진 키를 든다)"
-unset PF_ENV PF_VARIANT
-unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh
+
+echo "== 운영 compose 의 켜기 리터럴 ↔ 그 단언 — 두 파일을 맞댄다 (M17/17M 켜기 · cr r1 HIGH-2)"
+# 위 블록은 **해석된** JSON 만 본다. `docker/compose.prod.yaml` **자신**이 그 키를 들고 있는가는 그
+# 축 밖이고, 거기에 실제 사고 경로가 있다: 운영 조립은 compose 를 **순서대로** 싣고
+# (`BIDVECTOR_PROD_COMPOSE_FILES`) **가운데 파일**이 같은 키를 참으로 둔다. 그래서 운영 compose 에서
+# 그 줄을 **지우면** 앞 파일의 참이 남아 경로가 열린 채이고 위 단언은 **초록**이다(값이 참이니까).
+# 닫는 것은 앱의 기본값이 아니라 **명시적 거짓 리터럴**이다 — 지우는 것이 아니라 바꾸는 것이다.
+#
+# 실측(이 블록을 세우기 전): 그 줄을 지운 판도, compose 만 거짓으로 바꾼 판도 이 파일과 운영 env 키
+# 등식 걸음이 **둘 다 exit 0** 이었다. 아무도 보지 않던 축이다.
+#
+# 그래서 둘을 맞댄다. ⓐ 그 키가 운영 compose 의 app 환경에 **명시적으로** 있는가 ⓑ 거기 적힌 리터럴을
+# 그대로 실은 cfg 가 **그 단언을 통과하는가**. ⓑ 는 기대값을 베껴 적지 않는다 — `prod-env.sh` 의 그
+# 술어를 **직접 부른다**. 사본을 두면 둘이 갈리는 날이 오고, 그 갈림이 이 게이트가 잡으려는 것이다.
+#
+# 읽기는 **YAML 파서**다(텍스트 계수가 아니다). 꼴을 열거하면 다른 꼴로 다시 열린다 — 흐름 매핑·
+# 따옴표 친 키·다른 들여쓰기가 전부 같은 값을 뜻한다. 파서가 없으면 **exit 2 로 멈춘다**: 재지 못한
+# 것은 통과가 아니다(예약 감시 워크플로 검사와 같은 규율 — 그 걸음도 같은 job 에서 같은 파서를 쓴다).
+PF_KEY=BIDVECTOR_PUBLICFRESHNESS_ENABLED
+PF_PROD_COMPOSE=docker/compose.prod.yaml
+PF_OVERLAY_COMPOSE=docker/compose.local-tls.yaml
+_pf_compose_literal() { # <compose 파일> <키> — services.app.environment 의 그 값. 3 파서 없음 · 4 키 부재 · 5 꼴
+  python3 -I - "$1" "$2" <<'PY'
+import sys
+
+try:
+    import yaml
+except ImportError:
+    sys.exit(3)
+
+
+class Loader(yaml.SafeLoader):
+    pass
+
+
+def tagged(loader, suffix, node):
+    # compose 확장 태그(`!override` 따위)를 **값으로** 받는다. 모르는 태그에서 멈추면 이 축이
+    # 그 파일에서 영영 재지 못하는 것이 되고, 그것은 통과도 거절도 아니다.
+    if isinstance(node, yaml.ScalarNode):
+        return loader.construct_scalar(node)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_mapping(node, deep=True)
+
+
+Loader.add_multi_constructor("!", tagged)
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        document = yaml.load(handle, Loader=Loader)
+except Exception:
+    sys.exit(5)
+
+services = (document or {}).get("services")
+if not isinstance(services, dict):
+    sys.exit(5)
+environment = (services.get("app") or {}).get("environment")
+if not isinstance(environment, dict):
+    sys.exit(5)
+if sys.argv[2] not in environment:
+    sys.exit(4)
+value = environment[sys.argv[2]]
+sys.stdout.write("" if value is None else str(value))
+PY
+}
+pf_rc=0
+pf_literal="$(_pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY")" || pf_rc=$?
+case "$pf_rc" in
+  3) _die "PyYAML 이 없다 — 운영 compose 의 그 리터럴을 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
+  5) _die "운영 compose 를 파서로 읽었으나 services.app.environment 가 매핑이 아니다 — 판정 불가" 2 ;;
+esac
+if [ "$pf_rc" = 4 ]; then
+  _bad "운영 compose 가 그 켜기 키를 **명시적으로** 들지 않는다 — 지우면 닫히지 않는다: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 닫을 때는 값을 'false' 로 **바꾼다**"
+elif [ "$pf_rc" != 0 ]; then
+  _die "운영 compose 의 그 리터럴을 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2
+else
+  _ok "운영 compose 가 그 켜기 키를 명시적으로 든다(파서가 읽은 매핑에 그 이름이 있다)"
+  jq --arg v "$pf_literal" "${PF_ENV} = \$v" "$T/cfg.json" > "$PF_VARIANT" \
+    || _die "운영 compose 의 리터럴을 실은 cfg 를 짓지 못했다 — 판정 불가" 2
+  [ "$(_pubfresh_value "$PF_VARIANT")" = "$pf_literal" ] \
+    || _die "그 리터럴이 cfg 에 실리지 않았다(치환 0 회) — 판정 불가" 2
+  _predicate_pubfresh "$PF_VARIANT"
+  _expect_rc 0 "운영 compose 의 리터럴이 preflight 단언이 요구하는 값과 같다(기대값을 베껴 적지 않고 그 술어를 직접 불렀다)"
+fi
+# **이 축이 사는 전제**: 앞 파일이 같은 키를 든다. 그 줄이 사라지면 「지우면 닫히지 않는다」가 거짓이
+# 되고 위 문면과 compose·runbook 의 경고가 함께 낡는다. 전제를 단언으로 세워 둔다.
+pf_rc=0
+_pf_compose_literal "$PF_OVERLAY_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
+if [ "$pf_rc" = 0 ]; then
+  _ok "앞 조립 파일도 같은 키를 든다 — 운영 compose 의 그 줄을 지우면 이 값이 남는다는 경고의 전제가 선다"
+else
+  _bad "앞 조립 파일(${PF_OVERLAY_COMPOSE})이 그 키를 들지 않는다(rc ${pf_rc}) — 운영 compose·runbook 의 「지우면 닫히지 않는다」 경고가 그 순간 거짓이다. 둘을 같은 커밋에서 본다"
+fi
+unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc pf_literal
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
