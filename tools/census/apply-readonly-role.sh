@@ -113,10 +113,10 @@ _census_posture_report() { # <머리말>
 
 if [ "$_census_write" -eq 0 ]; then
   echo "${_census_speaker}: 쓰지 않는다 — 지금 자세만 보고한다(치려면 --apply)" >&2
-  set +e
-  _census_posture_report "지금 자세(역할 ${_census_role})"
-  _census_report_rc=$?
-  set -e
+  # `_census_posture_report` 는 제 안에서 `set -e` 를 되돌리므로 호출자의 `set +e` 로는 감싸지지
+  # 않는다 — `||` 목록 안의 명령은 errexit 가 보지 않는다.
+  _census_report_rc=0
+  _census_posture_report "지금 자세(역할 ${_census_role})" || _census_report_rc=$?
   case "$_census_report_rc" in
     0) echo "${_census_speaker}: 자세가 맞다 — 칠 것이 없다(그래도 --apply 는 수렴이라 안전하다)" >&2 ;;
     4) echo "${_census_speaker}: 자세를 **재지 못했다** — 역할이 아직 없거나 접속이 거절된다. 세우려면 --apply" >&2 ;;
@@ -138,10 +138,8 @@ fi
 echo "${_census_speaker}: ${_census_head} 의 ${_census_role_sql} 을 쳤다"
 
 # 확인 ① 역할의 자세.
-set +e
-_census_posture_report "적용 뒤 자세(역할 ${_census_role})"
-_census_posture_rc=$?
-set -e
+_census_posture_rc=0
+_census_posture_report "적용 뒤 자세(역할 ${_census_role})" || _census_posture_rc=$?
 
 # 확인 ② 접속 규칙에서 **비밀번호를 묻지 않는** 항목 수(D-3 의 전제).
 #

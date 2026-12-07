@@ -115,7 +115,7 @@ BEGIN
       -- 열이 **전부** 보류면 `cols` 가 NULL 이고 `GRANT SELECT ()` 는 구문 오류다. fail-closed 이긴
       -- 하나 문면이 원인을 말하지 않으므로, 위 「보류 열이 없으면 선다」와 같은 꼴로 여기서 선다.
       IF cols IS NULL THEN
-        RAISE EXCEPTION '표 %% 의 열이 전부 보류다 — 그 표는 분류를 다시 해야 한다(읽히는 열이 0 이다)', t.relname;
+        RAISE EXCEPTION '표 % 의 열이 전부 보류다 — 그 표는 분류를 다시 해야 한다(읽히는 열이 0 이다)', t.relname;
       END IF;
       EXECUTE format('GRANT SELECT (%s) ON TABLE public.%I TO bidvector_readonly', cols, t.relname);
     ELSE
