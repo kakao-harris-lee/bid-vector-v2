@@ -143,6 +143,18 @@ tasks.test {
     )
 }
 
+// M17/17F-role — `ReadonlyRoleTest` 가 **운영자가 치는 바로 그 파일**을 읽어 실 마이그레이션 스키마
+// 위에 적용한다(문면의 사본을 test 가 들지 않는다). 위 `contractPolicy`·`architecturePolicy` 와 같은
+// 사유·같은 형태로 **선언 입력**이다 — 아니면 그 SQL 만 고친 실행에서 이 task 가 UP-TO-DATE 로
+// 건너뛰어, 분류가 어긋난 채 초록이 된다. 별도 블록인 것은 위 `tasks.test {}` 가 이미 50줄 한도에
+// 닿아 있기 때문이고(이 파일의 `dependencies {}` 분할과 같은 사유), Gradle 은 같은 스크립트 안의
+// `tasks.test {}` 를 누적 적용한다.
+tasks.test {
+    val readonlyRoleSql = layout.settingsDirectory.file("tools/census/readonly-role.sql")
+    inputs.file(readonlyRoleSql).withPropertyName("readonlyRoleSql")
+    systemProperty("bidvector.census.readonlyRoleSql", readonlyRoleSql.asFile.absolutePath)
+}
+
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
 // 돈다(로컬 실측 1회, D-2D-3 (a)). 같은 test 소스셋을 재사용하되 이 class 하나만 포함한다.
 // **실측** — Gradle 은 `Test` 타입 task 를 `group`·이름과 무관하게 `check`의
