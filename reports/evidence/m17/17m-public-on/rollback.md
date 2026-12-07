@@ -57,7 +57,7 @@ git restore --source=b2e635b0e40f0f73d4ba5d11633a81e0bc397089 --staged --worktre
 되돌린 트리는 HEAD 가 아니다. 생성 TypeScript 도 그 트리에서 **그 커밋의 공개 API 계약과 짝**이라 바이트
 등식 게이트가 따로 깨지지 않는다. 트리 동일성이 서는 까닭은 **되돌림 목록이 base..실측 HEAD 의 변경 전부**라는 데 있다(기계 산출 열하나를 복원 인자 아홉이 덮는다 — evidence 셋이 디렉터리 하나로 들어간다).
 
-**실측 HEAD**: `b319c55cc72f42ed364606484e3b9991cdd7d456`(수정 라운드 1 의 **마지막 산출물 커밋**).
+**실측 HEAD**: `827dea39d30c27e6baace9dab50f4385cb7dd99d`(수정 라운드 1 의 **마지막 산출물 커밋**).
 **이 뒤에 오는 커밋은 evidence 뿐이고 그 파일은 전부 원천에 없는 신설이다** — 전칭식:
 `reports/evidence/m17/17m-public-on/` **전체가 원천에 없다**. 그래서 `git diff --name-only <실측
 HEAD>..<판정 SHA>` 가 그 디렉터리의 경로를 내더라도 되돌린 트리는 달라지지 않는다(열거와 원천 부재
