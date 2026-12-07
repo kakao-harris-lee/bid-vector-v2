@@ -13,10 +13,14 @@
 -- 그래서 「비밀번호가 없다」가 아니라 「`VALID UNTIL` 이 과거다」를 본다 — 망 경로의 무력화가 그 값
 -- 하나에 걸려 있고, 그 값은 역할 자신이 바꿀 수 없다.
 --
--- **권한 항목은 ACL 전수다.** 그 역할을 수혜자로 둔 항목은 전부 public 스키마의 표(또는 그 열)에 대한
--- SELECT 여야 한다. 역할 SQL 이 **걷는** 범위(public 의 관계·함수와 그 스키마·그 DB)보다 이 술어가
--- **넓다** — 다른 스키마·카탈로그·다른 DB·기본 권한의 손 부여는 걷히지 않고 여기서 서고, 그 부여를 낼
--- 수 있는 것은 소유자뿐이다(경계 밖). 그 가름은 runbook §20 이 함께 적는다.
+-- **권한 항목은 열거가 아니라 구조 원천이다.** `pg_catalog.pg_shdepend` 는 어떤 객체의 ACL 이 한 역할을
+-- 들면 **종류와 DB 를 가리지 않고** 행을 세운다 — 그래서 「다음에 생기는 ACL 자리」를 놓치지 않는다.
+-- 허용은 하나뿐이다: 지금 DB 의 `pg_class` 객체이고 그것이 **부여 대상 표**인 행. 그 위에서 권한 종류가
+-- SELECT 뿐인지는 `relacl`·`attacl` 이 따로 센다(`pg_shdepend` 가 종류를 싣지 않기 때문이다).
+--
+-- 역할 SQL 이 **걷는** 범위(public 의 관계·함수와 그 스키마·그 DB)보다 이 술어가 **넓다** — 다른
+-- 스키마·카탈로그·다른 DB·기본 권한·서버 설정 매개변수·large object·테이블스페이스의 손 부여는 걷히지
+-- 않고 여기서 서고, 그 부여를 낼 수 있는 것은 소유자뿐이다(경계 밖). 그 가름은 runbook §20 이 함께 적는다.
 --
 -- 출력은 **한 줄 요약이 먼저**다.
 --   · 맞으면  `posture|ok|<읽히지 않는 표 수>|<세션 주체>`  한 줄뿐이다.
@@ -39,35 +43,38 @@ WITH me AS (
   -- 거짓이라, 그 술어만 쓰면 보류 열을 가진 표가 늘 「읽히지 않는다」로 세어진다.
   SELECT pg_catalog.count(*) AS n FROM granted_tables
    WHERE NOT pg_catalog.has_any_column_privilege(cid, 'SELECT')
-), acl_items AS (
-  -- **열거가 아니라 전수다.** 앞 판은 「public 의 표·뷰에 SELECT 밖의 권한 0」이었고, 그 술어는 시퀀스 ·
-  -- 스키마 · DB · 함수 · 다른 스키마의 관계 · 기본 권한을 하나도 보지 못했다(17F-role 리뷰 라운드 1 에서
-  -- 그 여섯 자리가 전부 `ok` 로 지나갔다). 지금은 그 역할을 **수혜자로 둔 권한 항목 전수**를 센다.
-  SELECT 'relation'::text AS kind, c.oid AS relid, x.grantee, x.privilege_type AS priv
-    FROM pg_catalog.pg_class c, LATERAL pg_catalog.aclexplode(c.relacl) x
+), acl_deps AS (
+  -- **구조 원천이다.** 앞 판은 카탈로그 여섯(`pg_class`·`pg_attribute`·`pg_namespace`·`pg_proc`·
+  -- `pg_database`·`pg_default_acl`)을 합쳐 셌고, 그것도 결국 **열거**라 그 합집합 밖의 ACL 자리를
+  -- 보지 못했다 — 서버 설정 매개변수(`GRANT ALTER SYSTEM ON PARAMETER …`, 경계 ⓒ 에 바로 닿는다) ·
+  -- large object · 테이블스페이스 · **다른 DB** 의 부여 넷이 전부 `ok` 로 지나갔다(17F-role 라운드 2
+  -- 보강 측정). 지금 원천은 `pg_shdepend` 다: 어떤 객체의 ACL 이 한 역할을 들면 **종류와 DB 를 가리지
+  -- 않고** `deptype = 'a'` 행이 선다. 공유 카탈로그라 다른 DB 의 것도 보이고, 그 역할의 접속으로 읽힌다.
+  SELECT s.dbid, s.classid, s.objid
+    FROM pg_catalog.pg_shdepend s, me
+   WHERE s.deptype = 'a'
+     AND s.refclassid = 'pg_catalog.pg_authid'::regclass
+     AND s.refobjid = me.rid
+), beyond_tables AS (
+  -- 허용은 **하나**다: 지금 DB 의 `pg_class` 객체이고 그것이 **부여 대상 표**다(열 단위 부여도 같은
+  -- 행을 쓰고 `objsubid` 만 다르다). 그 밖의 행이 하나라도 있으면 어긋남이다.
+  SELECT d.classid::regclass::text AS site
+    FROM acl_deps d
+   WHERE NOT (d.dbid = (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database())
+              AND d.classid = 'pg_catalog.pg_class'::regclass
+              AND d.objid IN (SELECT cid FROM granted_tables))
+), beyond_select AS (
+  -- `pg_shdepend` 는 **권한 종류를 싣지 않는다**. 그래서 관계·열의 ACL 원천은 허용된 표 위에서
+  -- 「종류가 SELECT 뿐인가」를 재는 데만 남긴다.
+  SELECT x.privilege_type AS priv
+    FROM pg_catalog.pg_class c, LATERAL pg_catalog.aclexplode(c.relacl) x, me
+   WHERE c.oid IN (SELECT cid FROM granted_tables)
+     AND x.grantee = me.rid AND x.privilege_type <> 'SELECT'
   UNION ALL
-  SELECT 'column', a.attrelid, x.grantee, x.privilege_type
-    FROM pg_catalog.pg_attribute a, LATERAL pg_catalog.aclexplode(a.attacl) x
-  UNION ALL
-  SELECT 'schema', NULL, x.grantee, x.privilege_type
-    FROM pg_catalog.pg_namespace s, LATERAL pg_catalog.aclexplode(s.nspacl) x
-  UNION ALL
-  SELECT 'routine', NULL, x.grantee, x.privilege_type
-    FROM pg_catalog.pg_proc p, LATERAL pg_catalog.aclexplode(p.proacl) x
-  UNION ALL
-  SELECT 'database', NULL, x.grantee, x.privilege_type
-    FROM pg_catalog.pg_database d, LATERAL pg_catalog.aclexplode(d.datacl) x
-  UNION ALL
-  SELECT 'default', NULL, x.grantee, x.privilege_type
-    FROM pg_catalog.pg_default_acl da, LATERAL pg_catalog.aclexplode(da.defaclacl) x
-), beyond AS (
-  -- 허용은 **하나뿐**이다: public 스키마의 **표**(또는 그 열)에 대한 SELECT. 그 밖의 항목이 하나라도
-  -- 있으면 어긋남이다 — 다음에 생기는 권한 종류를 열거가 놓치는 길을 닫는다.
-  SELECT i.kind, i.priv
-    FROM acl_items i, me
-   WHERE i.grantee = me.rid
-     AND NOT (i.priv = 'SELECT' AND i.kind IN ('relation', 'column')
-              AND i.relid IN (SELECT cid FROM granted_tables))
+  SELECT x.privilege_type
+    FROM pg_catalog.pg_attribute a, LATERAL pg_catalog.aclexplode(a.attacl) x, me
+   WHERE a.attrelid IN (SELECT cid FROM granted_tables)
+     AND x.grantee = me.rid AND x.privilege_type <> 'SELECT'
 ), violation(item, detail) AS (
   SELECT 'session-subject', session_user || '/' || current_user
    WHERE session_user <> 'bidvector_readonly' OR current_user <> 'bidvector_readonly'
@@ -95,10 +102,14 @@ WITH me AS (
    WHERE s.setrole = me.rid
   HAVING pg_catalog.count(*) > 0
   UNION ALL
+  SELECT 'acl-beyond-tables',
+         pg_catalog.count(*)::text || ' ' || pg_catalog.string_agg(DISTINCT site, ',')
+    FROM beyond_tables
+  HAVING pg_catalog.count(*) > 0
+  UNION ALL
   SELECT 'acl-beyond-select',
-         pg_catalog.count(*)::text || ' ' ||
-         pg_catalog.string_agg(DISTINCT kind || '/' || priv, ',')
-    FROM beyond
+         pg_catalog.count(*)::text || ' ' || pg_catalog.string_agg(DISTINCT priv, ',')
+    FROM beyond_select
   HAVING pg_catalog.count(*) > 0
   UNION ALL
   SELECT 'large-object-execute',
