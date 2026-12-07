@@ -5,9 +5,10 @@
 -- 되돌림 창을 닫는다(runbook 「DB 를 넘는 경우」). 표 권한을 **표 전수에 대한 수렴**으로 주므로
 -- 마이그레이션마다 부여 줄을 요구하지도 않는다.
 --
--- **수렴형이다.** 몇 번을 쳐도 같은 상태에 닿고, 역할이 스스로 바꿔 둘 수 있는 둘(자기 비밀번호 ·
--- 자기 역할 설정 — 이 판의 PostgreSQL 에서 막는 길이 없다)을 지운다. 한 트랜잭션이라 중간에 서면
--- 아무것도 남지 않는다.
+-- **수렴형이다.** 몇 번을 쳐도 같은 상태에 닿는다 — 그 뜻은 목록이 아니라 **등식**이다(계약 갱신 ⑤):
+-- 이 파일을 친 직후의 「역할의 발자국」은 그 사이에 역할이 무엇을 했든 처음 친 직후와 같다. 역할이
+-- 스스로 남길 수 있는 것을 열거하지 않는 이유는 그 목록이 세 라운드 연속으로 깨졌기 때문이다.
+-- 한 트랜잭션이라 중간에 서면 아무것도 남지 않는다.
 --
 -- **비밀번호를 두지 않는다**(D-3). 접속은 컨테이너 안의 소켓으로만 서고 그 길은 비밀번호를 묻지
 -- 않는다. 망 경로는 비밀번호 없음과 **과거 시각의 유효 기한**으로 닫는다 — 역할이 스스로 비밀번호를
@@ -69,6 +70,37 @@ BEGIN
 END
 $members$;
 
+-- ②b **그 역할이 지금 DB 에서 가진 것을 통째로 걷는다**(계약 갱신 ⑤). 수렴을 「역할이 스스로 바꿀
+--    수 있는 것」의 **목록**으로 정한 판은 세 라운드 연속으로 깨졌다 — 비밀번호 · 역할 설정 · DB 를
+--    지정한 역할 설정 · **자기 기본 권한**이 차례로 나왔고(마지막 것은 조사 질의 하나로 통로를 영구히
+--    세웠다), 넷째가 없다는 보장은 열거로 서지 않는다. 그래서 목록이 아니라 **등식**으로 간다: 이
+--    파일을 친 직후의 「역할의 발자국」은 그 사이에 역할이 무엇을 했든 처음 친 직후와 같다
+--    (`tools/census/readonly-role-footprint.sql` 이 그 발자국을 뜨고 test 가 등식을 잰다).
+--
+--    `DROP OWNED BY` 하나가 **지금 DB 와 공유 객체 위의** 그 역할 소유 객체 · 그 역할 앞으로 난 부여 ·
+--    그 역할의 기본 권한을 함께 걷는다(실측). 걷지 **못하는** 것은 **다른 DB** 의 부여뿐이고, 그것은
+--    자세가 세운다 — 통로는 그 DB 에 닿지 않는다. 역할 설정은 이 명령 밖이라 위 `$settings$` 가 진다.
+--
+--    **먼저 본다**: 그 명령은 그 역할이 **소유한 객체를 지운다**. 누가 실 객체의 소유권을 이 역할로
+--    옮겨 두었다면 다시 치기가 그것을 지우는 길이 되므로, 기본 권한 행 밖의 소유가 하나라도 있으면
+--    **아무것도 걷지 않고 선다**. 그 판은 사람이 본다(적용 스크립트가 그 사유로 고유 코드를 낸다).
+DO $sweep$
+DECLARE owned text;
+BEGIN
+  SELECT string_agg(DISTINCT s.classid::regclass::text, ', ') INTO owned
+    FROM pg_catalog.pg_shdepend s
+   WHERE s.deptype = 'o'
+     AND s.refclassid = 'pg_catalog.pg_authid'::regclass
+     AND s.refobjid = 'bidvector_readonly'::regrole
+     AND s.classid <> 'pg_catalog.pg_default_acl'::regclass
+     AND s.dbid IN (0, (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()));
+  IF owned IS NOT NULL THEN
+    RAISE EXCEPTION 'readonly-role-guard: 역할이 객체를 소유하고 있다(%) — 아무것도 걷지 않았다. 누가 소유권을 옮겨 두었는지 사람이 보고, 소유권을 되돌린 뒤에 다시 친다', owned;
+  END IF;
+  DROP OWNED BY bidvector_readonly;
+END
+$sweep$;
+
 -- ③ 읽기 범위 — public 의 **표**에서 자격 재료 열을 뺀 것(D-4). **뷰는 들어오지 않는다**(아래).
 --
 --    보류하는 셋은 「그 값을 읽으면 다른 주체로 행세할 수 있다」는 축이다: 계정의 비밀 문구 해시와
@@ -125,66 +157,7 @@ BEGIN
 END
 $grants$;
 
--- ④ **그 역할 앞으로 난 그 밖의 부여를 걷는다**(계약 갱신 ③ D-8). 앞 판은 표만 걷어, 손으로 들어온
---    시퀀스 `USAGE`(→ `nextval` 이 선다) · 스키마 `CREATE` · DB `CREATE` · 함수 `EXECUTE` 가 **다시
---    치기로도 지워지지 않았다**(17F-role verifier r1 M-1 재현).
---
---    걷는 범위는 **public 의 관계·함수와 그 스키마·그 DB** 다. 그 밖(다른 스키마의 관계 · 카탈로그 ·
---    다른 DB · 그 역할을 겨냥한 기본 권한)은 **걷지 않고 자세 점검이 세운다** — 그런 부여를 낼 수 있는
---    것은 소유자뿐이라 경계 밖이고, 걷으려면 이 파일이 클러스터 전체를 손대야 한다. 그 가름은
---    `tools/census/readonly-role-posture.sql` 의 `acl-beyond-select` 항목과 runbook §20 이 함께 적는다.
---
---    **ACL 이 비어 있는 객체는 건드리지 않는다** — 통짜 `REVOKE … ON ALL …` 은 그 객체의 ACL 을 기본값
---    으로 **펼쳐 적어** 카탈로그를 바꾼다(효력은 같지만 바뀐 줄이 남는다). 그 역할이 수혜자로 든 것만 돈다.
-DO $elsewhere$
-DECLARE o record;
-BEGIN
-  FOR o IN SELECT c.relname, c.relkind
-             FROM pg_catalog.pg_class c
-             JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
-            WHERE n.nspname = 'public' AND c.relkind NOT IN ('r', 'p')
-              -- **관계 ACL 과 열 ACL 을 둘 다 본다** — 뷰에 열 단위로만 준 SELECT 는 `relacl` 이
-              -- 비어 있어 앞 판의 고리가 그 관계를 고르지 않았고, 자세는 서는데 다시 치기가 걷지
-              -- 못했다(17F-role verifier r2 L-1).
-              AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
-                            WHERE x.grantee = 'bidvector_readonly'::regrole)
-                   OR EXISTS (SELECT FROM pg_catalog.pg_attribute a,
-                                   LATERAL pg_catalog.aclexplode(a.attacl) x
-                               WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
-                                 AND x.grantee = 'bidvector_readonly'::regrole)) LOOP
-    IF o.relkind = 'S' THEN
-      EXECUTE format('REVOKE ALL PRIVILEGES ON SEQUENCE public.%I FROM bidvector_readonly', o.relname);
-    ELSE
-      EXECUTE format('REVOKE ALL PRIVILEGES ON TABLE public.%I FROM bidvector_readonly', o.relname);
-    END IF;
-  END LOOP;
-
-  FOR o IN SELECT p.oid::regprocedure AS sig, p.prokind
-             FROM pg_catalog.pg_proc p
-             JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
-            WHERE n.nspname = 'public'
-              AND EXISTS (SELECT FROM pg_catalog.aclexplode(p.proacl) x
-                           WHERE x.grantee = 'bidvector_readonly'::regrole) LOOP
-    IF o.prokind = 'p' THEN
-      EXECUTE format('REVOKE ALL PRIVILEGES ON PROCEDURE %s FROM bidvector_readonly', o.sig);
-    ELSE
-      EXECUTE format('REVOKE ALL PRIVILEGES ON FUNCTION %s FROM bidvector_readonly', o.sig);
-    END IF;
-  END LOOP;
-
-  IF EXISTS (SELECT FROM pg_catalog.pg_namespace n, LATERAL pg_catalog.aclexplode(n.nspacl) x
-              WHERE n.nspname = 'public' AND x.grantee = 'bidvector_readonly'::regrole) THEN
-    REVOKE ALL PRIVILEGES ON SCHEMA public FROM bidvector_readonly;
-  END IF;
-
-  IF EXISTS (SELECT FROM pg_catalog.pg_database d, LATERAL pg_catalog.aclexplode(d.datacl) x
-              WHERE d.datname = current_database() AND x.grantee = 'bidvector_readonly'::regrole) THEN
-    EXECUTE format('REVOKE ALL PRIVILEGES ON DATABASE %I FROM bidvector_readonly', current_database());
-  END IF;
-END
-$elsewhere$;
-
--- ⑤ large object 생성 셋의 PUBLIC 실행권을 걷는다(D-6). 표 권한이 **0 인** 역할이 그 함수로 세션
+-- ④ large object 생성 셋의 PUBLIC 실행권을 걷는다(D-6). **모든 역할 앞의 부여라 위 걷기 밖이다.** 표 권한이 **0 인** 역할이 그 함수로 세션
 --    뒤에도 남는 쓰기를 했다(17F-role 실측). 걷는 대상이 PUBLIC 이라 앱 역할에도 걸리고, 전제는
 --    **출하 코드가 large object 를 쓰지 않는다**이다(착수 때 다시 재서 0 건).
 REVOKE EXECUTE ON FUNCTION pg_catalog.lo_create(oid), pg_catalog.lo_creat(integer),

@@ -40,7 +40,7 @@ SELECT line FROM (
   -- 그 역할에 의존하는 **모든 객체**의 의존 행 — 종류 · 의존 꼴 · 객체. 소유(`o`)와 부여(`a`)가
   -- 여기 함께 들어오고, 기본 권한 행도 소유 꼴로 선다.
   SELECT 4, 'depend|' || s.dbid::text || '|' || s.classid::regclass::text || '|' || s.objid::text
-             || '|' || s.objsubid::text || '|' || s.deptype
+             || '|' || s.objsubid::text || '|' || s.deptype::text
     FROM pg_catalog.pg_shdepend s
    WHERE s.refclassid = 'pg_catalog.pg_authid'::regclass
      AND s.refobjid = 'bidvector_readonly'::regrole

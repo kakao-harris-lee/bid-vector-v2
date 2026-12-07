@@ -154,6 +154,14 @@ WITH me AS (
     FROM pg_catalog.pg_shdepend s, me
    WHERE s.deptype = 'o' AND s.refclassid = 'pg_catalog.pg_authid'::regclass AND s.refobjid = me.rid
   UNION ALL
+  -- **시스템 스키마 안의 관계는 위 모집단 밖이다**(카탈로그는 모든 역할 읽기가 기본값이라 넣으면 자세가
+  -- 영구히 어긋난다). 그 가운데 경계 ⓓ 에 바로 닿는 **자격 재료 표 둘**만 직접 잰다 — 모든 역할 앞으로
+  -- 난 읽기 부여든 이 역할 앞의 것이든, 읽히면 어긋남이다(그 둘은 기본값에서 닫혀 있다).
+  SELECT 'credential-catalog-read', c.relname
+    FROM pg_catalog.pg_class c
+   WHERE c.oid IN ('pg_catalog.pg_authid'::regclass, 'pg_catalog.pg_shadow'::regclass)
+     AND pg_catalog.has_table_privilege(c.oid, 'SELECT')
+  UNION ALL
   SELECT 'parameter-all-roles', pa.parname
     FROM pg_catalog.pg_parameter_acl pa, LATERAL pg_catalog.aclexplode(pa.paracl) x
    WHERE x.grantee = 0
