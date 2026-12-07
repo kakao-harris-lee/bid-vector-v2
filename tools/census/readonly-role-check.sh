@@ -564,8 +564,11 @@ for s in \
 done
 
 # **거절돼야 하는 시도들** — 이 목록이 초록이면 위 여섯이 「할 수 있는 것의 전부」라는 주장이 선다.
+# 표 생성은 **스키마를 한정해서** 친다. 앞 묶음이 그 역할의 `search_path` 를 `pg_temp` 로 바꿔 두므로,
+# 한정하지 않은 `CREATE TABLE` 은 **임시 표**가 되어 선다(계약의 「남는 것」이고 거절이 아니다 — 실측:
+# 그 한 줄 때문에 이 목록이 거짓으로 붉었다).
 for s in \
-  "CREATE TABLE census_probe_t (id int)" \
+  "CREATE TABLE public.census_probe_t (id int)" \
   "CREATE SCHEMA census_probe_s" \
   "CREATE DATABASE census_probe_d" \
   "COMMENT ON TABLE notice IS 'probe'" \
