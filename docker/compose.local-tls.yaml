@@ -37,9 +37,15 @@ services:
     ports: !override []
     environment:
       # M17/17M · Codex r1 ① — 이 프로필의 스모크가 재는 것은 **켜진** 공개 투영이다(무인증 200 ·
-      # 요청 상한 · 조각의 location). 운영 compose 는 같은 자리를 `"false"` 로 둔다 — 여는 걸음이
-      # nginx 조각 적용 뒤에 오는 별도 걸음이기 때문이다. 여기서 켜는 것은 **로컬 조각이 이 저장소
-      # 안에 있고 compose 가 함께 세우기** 때문이다(순서가 한 명령 안에서 지켜진다).
+      # 요청 상한 · 조각의 location). 여기서 켜는 것은 **로컬 조각이 이 저장소 안에 있고 compose 가
+      # 함께 세우기** 때문이다(순서가 한 명령 안에서 지켜진다).
+      #
+      # **이 파일은 운영 조립에도 실린다**(`tools/prod-env.sh` 의 `BIDVECTOR_PROD_COMPOSE_FILES` —
+      # `compose.yaml` → **이 파일** → `compose.prod.yaml`). 운영 조립도 2026-12-07 부터 같은 값이고
+      # 그 자리는 `compose.prod.yaml` 이다. 중요한 것은 **그 파일이 이 키를 덮지 않으면 여기 값이
+      # 운영에 남는다**는 것이다 — 운영에서 닫을 때 거기서 줄을 **지우면** 이 `"true"` 가 그대로
+      # 서고 반입 preflight 는 초록이다. 닫는 쪽은 그 값을 `"false"` 로 **바꾼다**(runbook §9.7
+      # 「급히 닫는 법」 · `tools/prod-guards-check.sh` 가 그 둘을 맞댄다).
       BIDVECTOR_PUBLICFRESHNESS_ENABLED: "true"
 
   # 이 프로필의 스모크는 ml-serving 을 띄우지 않는다(상류가 아니다). 그래도 비워 둔다 —
