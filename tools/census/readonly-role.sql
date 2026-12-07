@@ -143,8 +143,15 @@ BEGIN
              FROM pg_catalog.pg_class c
              JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
             WHERE n.nspname = 'public' AND c.relkind NOT IN ('r', 'p')
-              AND EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
-                           WHERE x.grantee = 'bidvector_readonly'::regrole) LOOP
+              -- **관계 ACL 과 열 ACL 을 둘 다 본다** — 뷰에 열 단위로만 준 SELECT 는 `relacl` 이
+              -- 비어 있어 앞 판의 고리가 그 관계를 고르지 않았고, 자세는 서는데 다시 치기가 걷지
+              -- 못했다(17F-role verifier r2 L-1).
+              AND (EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
+                            WHERE x.grantee = 'bidvector_readonly'::regrole)
+                   OR EXISTS (SELECT FROM pg_catalog.pg_attribute a,
+                                   LATERAL pg_catalog.aclexplode(a.attacl) x
+                               WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+                                 AND x.grantee = 'bidvector_readonly'::regrole)) LOOP
     IF o.relkind = 'S' THEN
       EXECUTE format('REVOKE ALL PRIVILEGES ON SEQUENCE public.%I FROM bidvector_readonly', o.relname);
     ELSE

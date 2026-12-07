@@ -15,11 +15,13 @@
 # **역할 접속**으로 보낸 것이다 — 소유자의 눈으로 재면 「세션 주체가 그 역할이다」가 애초에 거짓이라
 # 아무것도 재지 못한다.
 #
-# **적용 뒤 확인 출력은 둘이다**: 역할의 자세와, **접속 규칙에서 비밀번호를 묻지 않는 항목 수**.
+# **적용 뒤 확인 출력은 둘이다**: 역할의 자세와, **접속 규칙에서 역할의 비밀번호·기한을 검사하지 않는 항목 수**.
 # 뒤의 것은 D-3 의 전제다 — 비밀번호를 두지 않는 선택이 서려면 망에서 그 역할로 들어오는 길이 없어야
-# 한다. **「무인증」을 열거하지 않는다**: `VALID UNTIL` 은 비밀번호 계열 인증에서만 검사되므로,
-# `ident`·`cert`·`gss` 처럼 비밀번호를 묻지 않는 방식은 `trust` 가 아니면서도 기한을 보지 않는다.
-# 그래서 세는 것은 **loopback 밖에서 오고, 비밀번호를 묻지 않으며, 거절도 아닌** 줄이다. loopback
+# 한다. **「무인증」을 열거하지 않는다**: `VALID UNTIL` 은 **그 역할의** 비밀번호 계열 인증에서만
+# 검사되므로, `ident`·`cert`·`gss` 처럼 역할의 비밀번호를 묻지 않는 방식은 `trust` 가 아니면서도 기한을
+# 보지 않는다(`ldap`·`pam`·`radius` 는 비밀번호를 묻되 **역할의 것이 아니다** — 역시 센다).
+# 그래서 세는 것은 **loopback 밖에서 오고, 역할의 비밀번호·유효 기한을 검사하지 않으며, 거절도 아닌**
+# 줄이다. loopback
 # 판정은 주소와 **넷마스크를 함께** 본다. 그 값은 운영 클러스터에서 아직 아무도 읽지 않았고 이 걸음이
 # 처음 읽는다. 0 이 아니거나 읽지 못하면 **0 이 아닌 코드로 끝난다**(이 스크립트는 접속 규칙을 고치지
 # 않는다 — 운영자 판단이다).
@@ -159,7 +161,7 @@ _census_hba="$(printf '%s\n' "SELECT 'hba|' || pg_catalog.count(*) FILTER (
                  WHEN r.address ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}\$' AND r.netmask ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}\$'
                    THEN (r.netmask::inet & '255.0.0.0'::inet) = '255.0.0.0'::inet
                         AND (r.address::inet & r.netmask::inet) <<= '127.0.0.0/8'::inet
-                 WHEN r.address ~ '^[0-9a-fA-F:]+\$' AND r.netmask ~ '^[0-9a-fA-F:]+\$'
+                 WHEN r.address ~ '^[0-9a-fA-F:]*:[0-9a-fA-F:]*\$' AND r.netmask ~ '^[0-9a-fA-F:]*:[0-9a-fA-F:]*\$'
                    THEN r.netmask::inet = 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'::inet
                         AND (r.address::inet & r.netmask::inet) = '::1'::inet
                  ELSE false
@@ -169,14 +171,14 @@ _census_hba="$(printf '%s\n' "SELECT 'hba|' || pg_catalog.count(*) FILTER (
 _census_hba_rc=$?
 set -e
 [ "$_census_hba_rc" -eq 0 ] || _census_hba="hba|읽지 못했다(${_census_hba_rc})|${_census_hba}"
-echo "${_census_speaker}: 접속 규칙 — ${_census_hba}  (hba|<비밀번호를 묻지 않는 항목 수>|<읽지 못한 줄 수>)"
+echo "${_census_speaker}: 접속 규칙 — ${_census_hba}  (hba|<역할의 비밀번호·기한을 검사하지 않는 항목 수>|<읽지 못한 줄 수>)"
 
 _census_hba_ok=0
 if [ "$_census_hba" = 'hba|0|0' ]; then
-  echo "${_census_speaker}: 비밀번호를 묻지 않는 줄 0 · 읽지 못한 줄 0 — 비밀번호 없는 역할의 망 경로가 닫혀 있다(D-3 의 전제가 선다)"
+  echo "${_census_speaker}: 역할의 비밀번호·기한을 검사하지 않는 줄 0 · 읽지 못한 줄 0 — 비밀번호 없는 역할의 망 경로가 닫혀 있다(D-3 의 전제가 선다)"
 else
   _census_hba_ok=8
-  echo "${_census_speaker}: **접속 규칙의 전제가 서지 않는다** — 비밀번호를 묻지 않는 줄이 있거나 그 규칙을 읽지 못했다. 비밀번호 없는 역할이 망에서 들어올 수 있다. 이 스크립트는 접속 규칙을 고치지 않는다(운영자 판단이다)" >&2
+  echo "${_census_speaker}: **접속 규칙의 전제가 서지 않는다** — 역할의 비밀번호·기한을 검사하지 않는 줄이 있거나 그 규칙을 읽지 못했다. 비밀번호 없는 역할이 망에서 들어올 수 있다. 이 스크립트는 접속 규칙을 고치지 않는다(운영자 판단이다)" >&2
 fi
 
 # 셋을 **다 내놓은 뒤에** 코드를 고른다 — 먼저 서면 뒤의 확인이 운영자에게 닿지 않는다.

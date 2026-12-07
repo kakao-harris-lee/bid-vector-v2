@@ -22,6 +22,14 @@
 -- 스키마·카탈로그·다른 DB·기본 권한·서버 설정 매개변수·large object·테이블스페이스의 손 부여는 걷히지
 -- 않고 여기서 서고, 그 부여를 낼 수 있는 것은 소유자뿐이다(경계 밖). 그 가름은 runbook §20 이 함께 적는다.
 --
+-- **그런데 구조 원천 하나로는 모자란다.** 그 원천은 「누가 **이 역할 앞으로** 부여를 냈는가」만 보므로
+-- 모든 역할 앞으로 난 부여와 그 역할이 소유한 객체를 싣지 않는다. 그래서 **둘째 축**을 둔다 —
+-- `effective-privileges` 는 「그 역할이 결국 무엇을 할 수 있는가」를 `has_*_privilege` 로 잰다(계약
+-- 갱신 ④ ⓐ~ⓔ). 두 축은 서로를 대체하지 못하고, 둘 다 있어야 회귀가 닫힌다.
+--
+-- **보지 못하는 것도 적는다**: 모든 역할 앞으로 난 부여 가운데 그 다섯 축 밖의 것(테이블스페이스 ·
+-- large object · 타입 · 언어 등)과 임시 표. 그런 부여를 낼 수 있는 것은 소유자뿐이다.
+--
 -- 출력은 **한 줄 요약이 먼저**다.
 --   · 맞으면  `posture|ok|<읽히지 않는 표 수>|<세션 주체>`  한 줄뿐이다.
 --   · 어긋나면 `posture|bad|<어긋난 항목 수>` 뒤에 항목마다 `bad|<항목>|<자세한 값>` 이 붙는다.
@@ -75,6 +83,68 @@ WITH me AS (
     FROM pg_catalog.pg_attribute a, LATERAL pg_catalog.aclexplode(a.attacl) x, me
    WHERE a.attrelid IN (SELECT cid FROM granted_tables)
      AND x.grantee = me.rid AND x.privilege_type <> 'SELECT'
+), own_relations AS (
+  -- 시스템 스키마 밖의 관계 전부(`pg_%` 는 카탈로그·toast·그 세션의 임시 스키마를 함께 뺀다).
+  SELECT c.oid AS cid, c.relkind, c.relname
+    FROM pg_catalog.pg_class c
+    JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
+   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+), effective(axis, detail) AS (
+  -- **둘째 축: 그 역할이 결국 무엇을 할 수 있는가**(계약 갱신 ④). 구조 원천은 「누가 **이 역할
+  -- 앞으로** 부여를 냈는가」를 보므로 **모든 역할 앞으로 난 부여**와 **그 역할이 소유한 객체**를 싣지
+  -- 않는다 — 그 아홉 가지에서 자세가 맞다고 나왔고 역할이 실제로 썼다(17F-role verifier r2 재현).
+  -- `has_*_privilege` 는 모든 역할 경로와 멤버십을 함께 푼다.
+  SELECT 'relation-write', relname
+    FROM own_relations
+   WHERE relkind IN ('r', 'p', 'v', 'm', 'f')
+     AND (pg_catalog.has_table_privilege(cid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+          OR pg_catalog.has_any_column_privilege(cid, 'INSERT,UPDATE,REFERENCES'))
+  UNION ALL
+  SELECT 'sequence-use', relname
+    FROM own_relations
+   WHERE relkind = 'S' AND pg_catalog.has_sequence_privilege(cid, 'USAGE,UPDATE')
+  UNION ALL
+  -- **직접 부여 없이 읽히는 열** — 모든 역할 앞으로 난 읽기 부여가 보류 열을 여는 길이다. 보류 열
+  -- 목록을 여기 다시 적지 않는다(사본 0): 「유효 SELECT 가 참인데 그 역할 앞의 표·열 ACL 항목이
+  -- 없다」로 잰다.
+  SELECT 'column-read-without-grant', r.relname || '.' || a.attname
+    FROM own_relations r
+    JOIN pg_catalog.pg_class c ON c.oid = r.cid
+    JOIN pg_catalog.pg_attribute a ON a.attrelid = r.cid AND a.attnum > 0 AND NOT a.attisdropped,
+         me
+   WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
+     AND pg_catalog.has_column_privilege(r.cid, a.attnum, 'SELECT')
+     AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
+                      WHERE x.grantee = me.rid AND x.privilege_type = 'SELECT')
+     AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(a.attacl) x
+                      WHERE x.grantee = me.rid AND x.privilege_type = 'SELECT')
+  UNION ALL
+  SELECT 'schema-create', n.nspname
+    FROM pg_catalog.pg_namespace n
+   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+     AND pg_catalog.has_schema_privilege(n.oid, 'CREATE')
+  UNION ALL
+  -- **TEMP 는 세지 않는다** — 임시 표는 계약의 「남는 것」이고 모든 역할의 기본값이라, 넣으면 자세가
+  -- 영구히 어긋난다.
+  SELECT 'database-create', d.datname
+    FROM pg_catalog.pg_database d
+   WHERE pg_catalog.has_database_privilege(d.oid, 'CREATE')
+  UNION ALL
+  SELECT 'definer-function', n.nspname || '.' || p.proname
+    FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+   WHERE n.nspname NOT LIKE 'pg\_%' AND n.nspname <> 'information_schema'
+     AND p.prosecdef AND p.prorettype <> 'pg_catalog.trigger'::regtype
+     AND pg_catalog.has_function_privilege(p.oid, 'EXECUTE')
+  UNION ALL
+  -- 소유한 객체는 ACL 이 없어도 전권이다 — 구조 원천의 **소유 의존** 행으로 센다.
+  SELECT 'owned-object', s.classid::regclass::text
+    FROM pg_catalog.pg_shdepend s, me
+   WHERE s.deptype = 'o' AND s.refclassid = 'pg_catalog.pg_authid'::regclass AND s.refobjid = me.rid
+  UNION ALL
+  SELECT 'parameter-all-roles', pa.parname
+    FROM pg_catalog.pg_parameter_acl pa, LATERAL pg_catalog.aclexplode(pa.paracl) x
+   WHERE x.grantee = 0
 ), violation(item, detail) AS (
   SELECT 'session-subject', session_user || '/' || current_user
    WHERE session_user <> 'bidvector_readonly' OR current_user <> 'bidvector_readonly'
@@ -110,6 +180,11 @@ WITH me AS (
   SELECT 'acl-beyond-select',
          pg_catalog.count(*)::text || ' ' || pg_catalog.string_agg(DISTINCT priv, ',')
     FROM beyond_select
+  HAVING pg_catalog.count(*) > 0
+  UNION ALL
+  SELECT 'effective-privileges',
+         pg_catalog.count(*)::text || ' ' || pg_catalog.string_agg(DISTINCT axis, ',')
+    FROM effective
   HAVING pg_catalog.count(*) > 0
   UNION ALL
   SELECT 'large-object-execute',
