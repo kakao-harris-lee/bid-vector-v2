@@ -15,14 +15,21 @@
 # **역할 접속**으로 보낸 것이다 — 소유자의 눈으로 재면 「세션 주체가 그 역할이다」가 애초에 거짓이라
 # 아무것도 재지 못한다.
 #
-# **적용 뒤 확인 출력은 둘이다**: 역할의 자세와, **접속 규칙에서 loopback 밖의 무인증 항목 수**.
-# 뒤의 것은 D-3 의 전제다 — 비밀번호를 두지 않는 선택이 서려면 망에서 무인증으로 들어오는 길이
-# 없어야 한다. 그 값은 운영 클러스터에서 아직 아무도 읽지 않았고, 이 걸음이 처음 읽는다. 0 이 아니면
-# **그 사실을 크게 말한다**(이 스크립트는 접속 규칙을 고치지 않는다 — 운영자 판단이다).
+# **적용 뒤 확인 출력은 둘이다**: 역할의 자세와, **접속 규칙에서 비밀번호를 묻지 않는 항목 수**.
+# 뒤의 것은 D-3 의 전제다 — 비밀번호를 두지 않는 선택이 서려면 망에서 그 역할로 들어오는 길이 없어야
+# 한다. **「무인증」을 열거하지 않는다**: `VALID UNTIL` 은 비밀번호 계열 인증에서만 검사되므로,
+# `ident`·`cert`·`gss` 처럼 비밀번호를 묻지 않는 방식은 `trust` 가 아니면서도 기한을 보지 않는다.
+# 그래서 세는 것은 **loopback 밖에서 오고, 비밀번호를 묻지 않으며, 거절도 아닌** 줄이다. loopback
+# 판정은 주소와 **넷마스크를 함께** 본다. 그 값은 운영 클러스터에서 아직 아무도 읽지 않았고 이 걸음이
+# 처음 읽는다. 0 이 아니거나 읽지 못하면 **0 이 아닌 코드로 끝난다**(이 스크립트는 접속 규칙을 고치지
+# 않는다 — 운영자 판단이다).
 #
 # 종료 코드: 0 · 2 = 보내기 전 거절(인자·blob — 접속 0 회) · 3 = 환경을 읽지 못했다 ·
-# 4 = 자세를 재지 못했다 · 6 = 적용이 실패했다(역할 SQL 은 한 트랜잭션이라 아무것도 남지 않는다) ·
-# 7 = 적용은 섰는데 **적용 뒤 자세가 어긋난다**(사람이 본다).
+# 4 = **적용 뒤 자세를 재지 못했다**(접속이 거절된다) · 6 = 적용이 실패했다(역할 SQL 은 한 트랜잭션이라
+# 아무것도 남지 않는다) · 7 = 적용은 섰는데 **적용 뒤 자세가 어긋난다** · 8 = 적용은 섰는데 **접속 규칙의
+# 전제가 서지 않는다**(비밀번호를 묻지 않는 줄이 있거나 그 규칙을 읽지 못했다). 플래그 없는 보고 모드는
+# **언제나 0** 이고, 재지 못한 것과 어긋난 것을 **문면으로** 가른다. 그 밖의 코드는 git 쪽 실패다
+# (예: 128 — `pipefail` 아래에서 blob 흘리기가 실패하면 그 코드가 올라온다 · fail-closed).
 set -euo pipefail
 
 _census_speaker="apply-readonly-role"
@@ -88,8 +95,9 @@ _census_as_role() {
     sh -c 'psql -X -U bidvector_readonly -d "$POSTGRES_DB" -q -v ON_ERROR_STOP=1 -At -F "|" -c "$(cat)"'
 }
 
-# 보고하고, **재지 못했거나 어긋나면** 0 이 아닌 코드를 낸다 — 자세가 어긋날 때 psql 은 0 을 내므로
-# 종료 코드만 보면 「ok」와 구별되지 않는다(요약 줄을 함께 읽는다).
+# 보고하고 **셋을 가른다**: 0 잰 결과가 ok · 4 재지 못했다(접속이 거절된다) · 7 쟀는데 어긋났다.
+# 자세가 어긋날 때 psql 은 0 을 내므로 종료 코드만 보면 「ok」와 구별되지 않는다 — 요약 줄을 함께 읽는다.
+# 앞 판은 그 둘을 한 코드로 접었고, 머리말이 적은 `4` 를 내는 길이 아예 없었다(cr r1 M-4).
 _census_posture_report() { # <머리말>
   local posture rc summary
   set +e
@@ -99,16 +107,21 @@ _census_posture_report() { # <머리말>
   echo "${_census_speaker}: ${1}"
   printf '%s\n' "$posture" | sed 's/^/  /'
   summary="$(printf '%s\n' "$posture" | head -n1)"
-  [ "$rc" -eq 0 ] || return "$rc"
-  [ "${summary#posture|ok|}" != "$summary" ] || return 1
+  [ "$rc" -eq 0 ] && [ "${summary#posture|}" != "$summary" ] || return 4
+  [ "${summary#posture|ok|}" != "$summary" ] || return 7
 }
 
 if [ "$_census_write" -eq 0 ]; then
   echo "${_census_speaker}: 쓰지 않는다 — 지금 자세만 보고한다(치려면 --apply)" >&2
-  _census_posture_report "지금 자세(역할 ${_census_role})" || {
-    echo "${_census_speaker}: 자세를 재지 못했다 — 역할이 아직 없거나 접속이 거절된다. 세우려면 --apply" >&2
-    exit 0
-  }
+  set +e
+  _census_posture_report "지금 자세(역할 ${_census_role})"
+  _census_report_rc=$?
+  set -e
+  case "$_census_report_rc" in
+    0) echo "${_census_speaker}: 자세가 맞다 — 칠 것이 없다(그래도 --apply 는 수렴이라 안전하다)" >&2 ;;
+    4) echo "${_census_speaker}: 자세를 **재지 못했다** — 역할이 아직 없거나 접속이 거절된다. 세우려면 --apply" >&2 ;;
+    *) echo "${_census_speaker}: 역할은 있는데 **자세가 어긋났다**(위 항목 줄을 본다). 다시 치려면 --apply" >&2 ;;
+  esac
   exit 0
 fi
 
@@ -125,27 +138,57 @@ fi
 echo "${_census_speaker}: ${_census_head} 의 ${_census_role_sql} 을 쳤다"
 
 # 확인 ① 역할의 자세.
-_census_posture_ok=1
-_census_posture_report "적용 뒤 자세(역할 ${_census_role})" || _census_posture_ok=0
+set +e
+_census_posture_report "적용 뒤 자세(역할 ${_census_role})"
+_census_posture_rc=$?
+set -e
 
-# 확인 ② 접속 규칙에서 **loopback 밖의 무인증 항목 수**(D-3 의 전제). 읽히지 않는 꼴의 주소
-# (`all`·`samehost`·이름)는 **loopback 이 아닌 쪽**으로 센다 — 보수적으로 틀린다.
+# 확인 ② 접속 규칙에서 **비밀번호를 묻지 않는** 항목 수(D-3 의 전제).
+#
+# 「무인증」을 열거하지 않고 **비밀번호를 묻는 방식의 양성 목록**으로 닫는다 — 열거는 다음에 생기는
+# 방식을 놓치고, 그것이 이 파일의 ② 가 멤버십에서 이미 피한 함정이다. loopback 판정은 주소와
+# 넷마스크를 함께 본다: 마스크가 `/8` 보다 성기면(`127.0.0.1/0` 같은 줄) 그 줄은 전 주소 범위를
+# 받으므로 loopback 이 아니다. IP 꼴이 아닌 주소(`all`·`samehost`·`samenet`·호스트 이름)는
+# **loopback 이 아닌 쪽**으로 센다 — 보수적으로 틀린다.
+#
+# **이 질의도 `set +e` 안이다.** 앞 판은 이 한 줄만 밖에 두어, psql 이 서면 errexit 가 스크립트를
+# 그 자리에서 끝냈다 — 적용한 뒤인데 종료 코드가 「접속 0 회」를 뜻하는 2 로 나왔다(cr r1 M-1).
+set +e
 _census_hba="$(printf '%s\n' "SELECT 'hba|' || pg_catalog.count(*) FILTER (
-         WHERE r.auth_method = 'trust' AND r.type <> 'local'
-           AND NOT (r.address ~ '^[0-9a-fA-F:.]+\$' AND r.netmask ~ '^[0-9a-fA-F:.]+\$'
-                    AND (pg_catalog.set_masklen(r.address::inet, pg_catalog.masklen(r.netmask::inet)) <<= '127.0.0.0/8'::inet
-                      OR pg_catalog.set_masklen(r.address::inet, pg_catalog.masklen(r.netmask::inet)) <<= '::1/128'::inet))
+         WHERE r.type <> 'local'
+           AND r.auth_method NOT IN ('scram-sha-256', 'md5', 'password', 'reject')
+           AND NOT CASE
+                 WHEN r.address ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}\$' AND r.netmask ~ '^[0-9]{1,3}(\.[0-9]{1,3}){3}\$'
+                   THEN (r.netmask::inet & '255.0.0.0'::inet) = '255.0.0.0'::inet
+                        AND (r.address::inet & r.netmask::inet) <<= '127.0.0.0/8'::inet
+                 WHEN r.address ~ '^[0-9a-fA-F:]+\$' AND r.netmask ~ '^[0-9a-fA-F:]+\$'
+                   THEN r.netmask::inet = 'ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff'::inet
+                        AND (r.address::inet & r.netmask::inet) = '::1'::inet
+                 ELSE false
+               END
        )::text || '|' || pg_catalog.count(*) FILTER (WHERE r.error IS NOT NULL)::text
   FROM pg_catalog.pg_hba_file_rules r" | _census_as_owner 2>&1)"
-echo "${_census_speaker}: 접속 규칙 — ${_census_hba}  (hba|<loopback 밖 무인증 항목 수>|<읽지 못한 줄 수>)"
-case "$_census_hba" in
-  'hba|0|0')
-    echo "${_census_speaker}: loopback 밖의 무인증 항목 0 — 비밀번호 없는 역할의 망 경로가 닫혀 있다(D-3 의 전제가 선다)" ;;
-  *)
-    echo "${_census_speaker}: **loopback 밖의 무인증 항목이 0 이 아니거나 접속 규칙을 읽지 못했다** — 비밀번호 없는 역할이 망에서 들어올 수 있다. 이 스크립트는 접속 규칙을 고치지 않는다(운영자 판단이다)" >&2 ;;
-esac
+_census_hba_rc=$?
+set -e
+[ "$_census_hba_rc" -eq 0 ] || _census_hba="hba|읽지 못했다(${_census_hba_rc})|${_census_hba}"
+echo "${_census_speaker}: 접속 규칙 — ${_census_hba}  (hba|<비밀번호를 묻지 않는 항목 수>|<읽지 못한 줄 수>)"
 
-[ "$_census_posture_ok" -eq 1 ] || {
-  echo "${_census_speaker}: 적용은 섰는데 **적용 뒤 자세가 어긋난다** — 위 보고를 사람이 본다" >&2
-  exit 7
-}
+_census_hba_ok=0
+if [ "$_census_hba" = 'hba|0|0' ]; then
+  echo "${_census_speaker}: 비밀번호를 묻지 않는 줄 0 · 읽지 못한 줄 0 — 비밀번호 없는 역할의 망 경로가 닫혀 있다(D-3 의 전제가 선다)"
+else
+  _census_hba_ok=8
+  echo "${_census_speaker}: **접속 규칙의 전제가 서지 않는다** — 비밀번호를 묻지 않는 줄이 있거나 그 규칙을 읽지 못했다. 비밀번호 없는 역할이 망에서 들어올 수 있다. 이 스크립트는 접속 규칙을 고치지 않는다(운영자 판단이다)" >&2
+fi
+
+# 셋을 **다 내놓은 뒤에** 코드를 고른다 — 먼저 서면 뒤의 확인이 운영자에게 닿지 않는다.
+case "${_census_posture_rc}:${_census_hba_ok}" in
+  0:0) exit 0 ;;
+  4:*)
+    echo "${_census_speaker}: 적용은 섰는데 **적용 뒤 자세를 재지 못했다** — 위 보고를 사람이 본다" >&2
+    exit 4 ;;
+  7:*)
+    echo "${_census_speaker}: 적용은 섰는데 **적용 뒤 자세가 어긋난다** — 위 보고를 사람이 본다" >&2
+    exit 7 ;;
+  *) exit 8 ;;
+esac

@@ -138,6 +138,9 @@ FIXTURE
 # `log_connections` 의 인증 줄과 `log_statement` 의 조사 질의 줄을 **따로** 센다.
 _authorized() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | command grep -c 'connection authorized: user=bidvector_readonly' || true; }
 _census_queries() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | command grep -c 'SHOW server_encoding' || true; }
+# 역할이 없으면 세션이 **서지 못한다**. `connection authorized` 는 이 판에서도 찍히므로(trust 인증이
+# 역할 조회보다 앞이다 — 실측) 그 계수로는 「섰는가」를 가를 수 없다. 서지 못한 사실은 이 줄이 든다.
+_role_absent() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | command grep -c 'role "bidvector_readonly" does not exist' || true; }
 
 CENSUS_SQL=tools/census/server-encoding.sql
 ROLE_SQL=tools/census/readonly-role.sql
@@ -172,11 +175,11 @@ _hba_pop() { "$REAL_DOCKER" exec "$THROWAWAY" bash -c "sed -i '\$d' /var/lib/pos
 # 역할이 **그 역할 자신으로** 치는 자리(자기 설정·자기 비밀번호는 역할 자신이 걸 수 있다).
 _as_role() { "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bidvector_readonly -d bv_check -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 
-echo "== 1. 역할이 없을 때 — 접속 전에 선다 =="
-_a0="$(_authorized)" _q0="$(_census_queries)"
+echo "== 1. 역할이 없을 때 — 조사 질의 전에 선다 =="
+_f0="$(_role_absent)" _q0="$(_census_queries)"
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 4 ] && _ok "역할 없음 → 종료 코드 4" || _bad "역할 없음 → 종료 코드 4 여야 하는데 $rc"
-[ "$(_authorized)" = "$_a0" ] && _ok "역할 없음 → 인증된 접속 0 회(접속 전에 섰다)" || _bad "역할이 없는데 인증된 접속이 늘었다"
+[ "$(_role_absent)" -gt "$_f0" ] && _ok "역할 없음 → 서버가 세션을 세우지 못했다(거절의 사유가 역할 부재다)" || _bad "역할 부재의 사유 줄이 늘지 않았다"
 [ "$(_census_queries)" = "$_q0" ] && _ok "역할 없음 → 조사 질의 0 회" || _bad "역할 없음인데 조사 질의가 서버에 닿았다"
 _err_has 'bidvector_readonly' && _ok "거절 문면이 역할 이름을 댄다" || _bad "거절 문면이 역할 이름을 대지 않는다"
 
