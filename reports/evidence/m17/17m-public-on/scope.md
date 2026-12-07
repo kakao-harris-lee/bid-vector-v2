@@ -12,12 +12,16 @@ in_scope:
   - docs/runbook/m7-7f-production.md       # 「꺼짐」을 전제로 적힌 문장들 · 끄는 법
   - config/quality/                        # runbook 줄 등재본이 그 편집으로 움직일 때만
   - milestone-17.md                        # 종결 절의 「꺼진 채」 문장 · 운영자 걸음 6 행
+  - openapi/bidvector-operator-api.yaml    # 계약 갱신 ① — 「운영 리터럴은 꺼짐 · 운영에서 401」 단락
+  - web/src/api/generated/operator-api.ts  # 계약 갱신 ① — 위 파일의 생성물(재생성 · 바이트 등식 게이트)
+  - docker/compose.local-tls.yaml          # 계약 갱신 ① — **주석만**(값은 그대로다)
+  - tools/prod-env-keys-check.sh           # 계약 갱신 ① — 리터럴 ↔ 단언 등식을 여기서 닫기로 할 때만
   - reports/evidence/m17/17m-public-on/
 out_of_scope:
   - app/ · workflow/ · adapters/ (앱의 기본값은 꺼짐 그대로다 — 여는 것은 운영 조립이다)
   - deploy/nginx/ (상한 조각은 17M 이 지었고 운영 host 에는 이미 적용됐다 — 아래 「선행 사실」)
   - .github/workflows/pulse.yml 과 그 활성 상태(다시 켜는 것은 반입 뒤 운영자 걸음이다)
-  - docker/compose.local-tls.yaml (로컬 조립은 이미 켜져 있다)
+  - docker/compose.local-tls.yaml 의 **값**(로컬 조립은 이미 켜져 있다)
   - 저장소 변수 · 운영 env 파일 · 운영 host
 acceptance_commands:   # job `container` 는 CI 가 정본이다(이미지 빌드 포함). 이 slice 의 입력이 닿는 걸음을 미리 잰다
   - ./tools/prod-env-keys-check.sh
@@ -71,6 +75,28 @@ review_lane: verifier ∥ code-reviewer(sonnet)
 않는다). 바뀌는 것은 「운영 조립에서 그 경로가 열려 있다」 하나이고, 그것을 손에 넣은 주체(인터넷의
 누구나)가 얻는 것은 갈래 이름과 판정 둘이다 — 17M 의 계약이 닫은 범위 그대로다. 상한 밖의 경로 변형이
 만드는 감사 행은 17M 의 알려진 제한이고 이 slice 가 넓히지 않는다.
+
+## 계약 갱신
+
+① **리뷰 라운드 1 뒤(팀장).** code-reviewer 가 낸 차단 지적 둘을 받았다. 판정 전문은 PR 코멘트에 있다.
+
+- **D-3 이 든 「꺼진 채」 문장은 세 자리였다.** 공개 API 계약 문서의 그 경로 설명이 「운영 compose 의 리터럴은
+  꺼짐이고 운영에서 401」이라고 적는다 — 17M 이 상태를 말하려고 일부러 더한 자리이고, 그 생성물이 web
+  번들에 실린다. 계약이 그 경로를 in_scope 에도 out_of_scope 에도 두지 않은 것은 사각이었다. 같은 PR 에서
+  고치고 생성물을 다시 만든다. 로컬 조립 compose 의 주석 한 줄(「운영은 같은 자리를 꺼짐으로 둔다」)도 같다.
+- **D-4 를 고친다 — 끄는 길은 그 줄을 지우는 것이 아니라 값을 거짓으로 바꾸는 것이다.** 운영 조립은 compose
+  파일 셋을 순서대로 싣고 **가운데 파일(로컬 조립)이 같은 키를 참으로 둔다.** 그래서 운영의 「꺼짐」은 앱의
+  기본값에서 온 적이 없다 — 운영 compose 의 명시적 거짓이 가운데 파일의 참을 덮고 있었다. 그 줄을 지우면
+  참이 남고, 단언은 초록이다. compose 주석 · runbook · rollback 의 사유 문면을 이 사실로 고친다.
+- **그 틈을 구조로 닫는다.** 「운영 compose 가 그 키를 **명시적으로** 들고, 그 리터럴이 단언이 요구하는 값과
+  같다」를 CI 가 이미지 없이 도는 걸음에서 잰다 — 삭제(키 부재)와 한쪽만 바꾼 판이 둘 다 붉어야 한다.
+  자리는 레인이 정한다(운영 env 키 등식 걸음이나 운영 가드 가운데).
+- 「값이 앱까지 닿는가」(D-2 의 뒤 고리)는 **CI 가 이미 잰다** — 로컬 조립이 같은 키·같은 값으로 뜨고 그
+  스모크가 그 경로의 200 을 끝에서 끝까지 본다. 두 조립의 차이는 그 키를 **어느 덧쓰기 파일이 쓰는가**
+  하나다. evidence 의 알려진 제한을 그 사실로 좁힌다.
+
+그 밖의 지적(새 host 가 조각을 까는 절의 포인터 · 급히 닫는 nginx 손 편집이 다음 렌더에 덮인다는 사실 ·
+반입 뒤 401 의 진단 문장 · 가드 helper 의 조용한 실패 둘)은 계약을 바꾸지 않는다 — 같은 라운드에서 고친다.
 
 ## 하네스 레인 변경
 
