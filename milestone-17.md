@@ -768,7 +768,7 @@ release 를 새로 반입 · 백업 복원)은 그 절이 적는 대로 운영�
 | 4 | 17I 사전 확인 → 첫 실 run → 요건 타이머 | runbook §19.2 ~ §19.5 | 거르기 켜기는 그 뒤 별도 결정 |
 | 5 | 17H 넘김 링크 기기 확인 | `OPEN-17H-DEVICE-CHECK` | 데스크톱 · 모바일 웹 · 공식 앱 |
 | 6 | 17M: nginx 상한 적용 → 공개 표면 켜는 PR → 반입 → 200 확인 → 저장소 변수 → 워크플로 재활성화 → 손 실행 · 리허설 | runbook §9.7 | 그 전까지 `pulse` 는 비활성 |
-| 7 | 조사 전용 읽기 role 생성 | `OPEN-17F-READONLY-ROLE` | 운영 DB 쓰기라 운영자 터미널이다 · 통로 전환은 그 뒤 후속 slice |
+| 7 | 조사 전용 읽기 role 생성 — `bash tools/census/apply-readonly-role.sh --apply` | runbook §20.1 | 운영 DB 쓰기라 운영자 터미널이다. **통로 전환·역할 SQL·runbook 은 M17/17F-role 이 들여놨다**(`OPEN-17F-READONLY-ROLE` 닫힘) — 그 걸음 전까지 조사 질의는 `4` 로 서고 소유자로 물러서지 않는다. 확인할 두 줄은 `posture|ok|…` 과 `hba|0|0` |
 | 오픈 준비 | 17J 백업 타이머 · 17K 감시 unit · 17E 파기 타이머 · 17L 재개 | runbook §8.7 · §9.6 · 보존 runbook §4.5 | 가입을 밖에 열기 전에 파기 타이머는 반드시 선다 |
 
 17K 감시를 17J·17I 타이머보다 먼저 깔면 타이머가 없는 갈래가 상시 `UNKNOWN` 으로 운다 — 함께 깐다.
@@ -790,7 +790,7 @@ M17 이 남긴 것 가운데 운영자 몫이 있는 것과, 레인이 닫지만
 | `OPEN-17D-SNAPSHOT-RETENTION-VS-LINKAGE` | 얼린 평가의 보존 기간이 그것을 가리키는 기록보다 짧을 수 있다 | 보존·감사 slice 에서 정한다 |
 | `OPEN-17D-EXACT-AMOUNT-DISPLAY` | 안전 정수 밖의 금액은 화면에서 고칠 수 없다 | 그런 행이 운영에 있는지 계수를 먼저 낸다 |
 | `OPEN-17F-NOTICE-STATUS-TRANSITION` | 운영 DB 의 공고 상태가 전이하지 않는다 — 정정 적용률을 무엇으로 셀지 | 첫 정책 팩을 정할 때 함께(「열린 결정」 1) |
-| `OPEN-17F-READONLY-ROLE` | 조사 전용 로그인 role 을 운영 DB 에 만든다 — 위임으로 닫은 결정이고 생성은 운영자 터미널이다 | 다음 조사 질의 전에(위 표 7 행) |
+| `OPEN-17F-READONLY-ROLE`(닫힘) | 조사 전용 로그인 role 을 운영 DB 에 만든다 — 17F-role 이 역할 SQL·통로·runbook §20 을 들여놨고 **치는 걸음만** 남았다. 자격은 운영 env 에 **키 0 · 비밀번호 0** 으로 섰다(등재 문면의 「새 키 둘」을 그 slice 가 고쳤다) | 다음 조사 질의 전에(위 표 7 행) |
 | `OPEN-17E-RETENTION-PROSE-PARITY` · `OPEN-17E-BID-HISTORY-LEGAL-HOLD` | 방침 문면이 파기 창과 같은 값을 말해야 한다 · 입찰 이력의 법정 보존 | 법무 확인 항목에 더한다 |
 | `OPEN-17E-RESET-IDENTITY-PROOF` | 운영자 재설정에 신원 확인 층이 없다 | 외부 발송 통로 결정(「열린 결정」 2)과 함께 |
 | `OPEN-17E-PURGE-LAG-WATCH` | 창을 넘겨 파기되지 않은 닫힌 계정을 17K 가 감시 갈래로 받을지 | 파기 타이머를 깔 때 함께 |
