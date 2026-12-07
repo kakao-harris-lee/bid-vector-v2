@@ -172,6 +172,9 @@ _err_has() { command grep -q -- "$1" "$T/err"; }
 _hba_push() { "$REAL_DOCKER" exec "$THROWAWAY" bash -c "printf '%s\n' \"$1\" >> /var/lib/postgresql/data/pg_hba.conf"; }
 _hba_pop() { "$REAL_DOCKER" exec "$THROWAWAY" bash -c "sed -i '\$d' /var/lib/postgresql/data/pg_hba.conf"; }
 
+# 소유자로 **다른 DB** 에 치는 자리 — ACL 은 DB 를 가리지 않고 공유 카탈로그에 매달린다.
+_owner_db() { "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bv_owner -d "$1" -q -At -v ON_ERROR_STOP=1 -c "$2"; }
+
 # 역할이 **그 역할 자신으로** 치는 자리(자기 설정·자기 비밀번호는 역할 자신이 걸 수 있다).
 _as_role() { "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bidvector_readonly -d bv_check -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 
@@ -253,19 +256,43 @@ echo "== 5b. 권한 항목은 열거가 아니라 ACL 전수다 =="
 # 보지 못했다(verifier r1 M-1 · cr r1 M-5). 다섯을 하나씩 바꿔치운다.
 _mutate "시퀀스 USAGE" \
   "GRANT USAGE ON SEQUENCE notice_id_seq TO bidvector_readonly" \
-  "REVOKE ALL ON SEQUENCE notice_id_seq FROM bidvector_readonly" "acl-beyond-select"
+  "REVOKE ALL ON SEQUENCE notice_id_seq FROM bidvector_readonly" "acl-beyond-tables"
 _mutate "스키마 CREATE" \
   "GRANT CREATE ON SCHEMA public TO bidvector_readonly" \
-  "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" "acl-beyond-select"
+  "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" "acl-beyond-tables"
 _mutate "DB CREATE" \
   "GRANT CREATE ON DATABASE bv_check TO bidvector_readonly" \
-  "REVOKE ALL ON DATABASE bv_check FROM bidvector_readonly" "acl-beyond-select"
+  "REVOKE ALL ON DATABASE bv_check FROM bidvector_readonly" "acl-beyond-tables"
 _mutate "다른 스키마 표 INSERT" \
   "GRANT INSERT ON elsewhere.t TO bidvector_readonly" \
-  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" "acl-beyond-select"
+  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" "acl-beyond-tables"
 _mutate "카탈로그 표 SELECT" \
   "GRANT SELECT ON pg_catalog.pg_authid TO bidvector_readonly" \
-  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" "acl-beyond-select"
+  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" "acl-beyond-tables"
+
+# **여섯 카탈로그를 합친 열거도 열거다**(팀장 측정, 라운드 2 보강). 아래 넷은 그 합집합 **밖**의 ACL
+# 자리이고, 앞 판은 넷 다 `ok` 로 지나갔다. 구조 원천은 `pg_shdepend` 다 — 어떤 객체의 ACL 이 한 역할을
+# 들면 종류와 DB 를 가리지 않고 그 행이 선다.
+_mutate "서버 설정 매개변수" \
+  "GRANT ALTER SYSTEM ON PARAMETER work_mem TO bidvector_readonly" \
+  "REVOKE ALL ON PARAMETER work_mem FROM bidvector_readonly" "acl-beyond-tables"
+_mutate "large object" \
+  "SELECT lo_create(424242); GRANT UPDATE ON LARGE OBJECT 424242 TO bidvector_readonly" \
+  "REVOKE ALL ON LARGE OBJECT 424242 FROM bidvector_readonly; SELECT lo_unlink(424242)" "acl-beyond-tables"
+_mutate "테이블스페이스 CREATE" \
+  "GRANT CREATE ON TABLESPACE pg_default TO bidvector_readonly" \
+  "REVOKE ALL ON TABLESPACE pg_default FROM bidvector_readonly" "acl-beyond-tables"
+
+# ⓓ **다른 DB** 의 부여 — `_mutate` 의 소유자 접속은 이 DB 뿐이라 따로 친다.
+_q0="$(_census_queries)"
+_owner_db postgres "GRANT CREATE ON SCHEMA public TO bidvector_readonly" >/dev/null
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$rc" = 5 ] && _ok "다른 DB 의 스키마 CREATE → 종료 코드 5" || _bad "다른 DB 의 스키마 CREATE → 5 여야 하는데 $rc"
+_err_has 'acl-beyond-tables' && _ok "다른 DB 의 스키마 CREATE → 사유가 'acl-beyond-tables'" || _bad "다른 DB 의 부여를 사유로 대지 않는다"
+[ "$(_census_queries)" = "$_q0" ] && _ok "다른 DB 의 스키마 CREATE → 조사 질의 0 회" || _bad "조사 질의가 닿았다"
+_owner_db postgres "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" >/dev/null
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$rc" = 0 ] && _ok "다른 DB 의 스키마 CREATE 되돌림 → 다시 통과(양성 대조)" || _bad "되돌림 뒤에도 $rc"
 
 echo "== 5c. 다시 치기가 걷는 범위와 자세만 세우는 범위를 가른다 =="
 # 역할 SQL 이 걷는 것은 **public 의 표·그 밖의 관계·함수와 그 스키마·그 DB** 에 그 역할 앞으로 난
