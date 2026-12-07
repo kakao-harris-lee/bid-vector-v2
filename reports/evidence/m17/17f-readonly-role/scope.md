@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17f-readonly-role
 base_sha: b2e635b0e40f0f73d4ba5d11633a81e0bc397089   # main, PR #245 머지 커밋
-head_sha: <리뷰 요청 시점에 기입>
+head_sha: <evidence 커밋이 동결 HEAD 다 — 보고의 40자>
 in_scope:
   - tools/census/                         # 역할 SQL(신설) · 적용 스크립트(신설) · 통로 · 통로 점검 하네스(신설)
   - adapters/src/test/kotlin/bidvector/adapters/persistence/   # 실 스키마 위 역할 카탈로그 test(신설 파일)
@@ -26,7 +26,7 @@ out_of_scope:
 acceptance_commands:   # job `check` 그대로 · job `container` 는 CI 가 정본이고 이 slice 의 입력이 닿는 걸음만 미리 잰다
   - ./tools/one-command-check.sh            # job `check`(빌드 래퍼로)
   - python3 tools/duplication-ratchet.py    # job `check` — 셸 축은 Gradle 묶음 밖이다
-  - <신설 통로 점검 하네스>                 # job `container` 의 새 걸음. 이름은 레인이 정하고 계약 갱신으로 적는다
+  - ./tools/census/readonly-role-check.sh   # job `container` 의 새 걸음(step 이름 S-27f) — 레인이 정한 이름, 계약 갱신 ①
   - ./tools/prod-guards-check.sh            # job `container` — `tools/prod-env.sh` 를 source 하는 자리의 술어
   - ./tools/workflow-step-refs-check.sh .github/workflows     # job `container` — ci.yml 편집
   - ./tools/workflow-action-pins-check.sh .github/workflows
@@ -124,6 +124,16 @@ review_lane: verifier ∥ code-reviewer(sonnet). Codex 는 운영자 요청이 �
   옮기지 않는다.
 - 반입이 새 표를 들일 때마다 그 SQL 을 다시 쳐야 조사 질의가 그 표를 읽는다(D-5). runbook 의 반입 뒤
   걸음에 한 줄로 적는다.
+
+## 계약 갱신
+
+① **통로 점검 하네스의 이름**: `tools/census/readonly-role-check.sh`(CI `container` job 의 step
+`S-27f`). acceptance 목록의 `<신설 통로 점검 하네스>` 자리를 그 이름이 채운다.
+
+② **in_scope 에 `tools/census/` 아래 신설 다섯이 들어왔다**(그 경로는 이미 in_scope 다 — 열거만
+적는다): 역할 SQL · 자세 점검 질의 · 적용 스크립트 · 통로 점검 하네스 · **커밋된 blob 을 집는 공유
+조각**. 마지막 것은 계약이 예고하지 않은 파일이고, 사유는 셸 중복 래칫이다 — 통로와 적용 스크립트가
+같은 술어를 각자 들면 그 축(8줄 창)에 바로 걸린다.
 
 ## 하네스 레인 변경
 
