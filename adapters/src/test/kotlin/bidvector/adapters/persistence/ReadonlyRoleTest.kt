@@ -206,6 +206,30 @@ class ReadonlyRoleTest {
     }
 
     @Test
+    fun `실 스키마 위에서 자세는 유효 기한 말고는 어긋나지 않는다 — 거짓 양성 0`() {
+        // 자세 질의는 **그 역할의 접속**으로만 뜻이 선다(`session_user` 를 본다). 그 역할은 망으로
+        // 들어올 수 없으므로 망 경로를 연 채 재고 끝에 다시 쳐서 닫는다 — 그 상태에서 어긋나야 하는
+        // 것은 **유효 기한 하나뿐**이고, 그것이 유효 권한 축(계약 갱신 ④ ⓐ~ⓔ)이 실 스키마에서
+        // 거짓 양성을 내지 않는다는 증인이다(정의자 권한 함수는 전부 트리거다 · 모든 역할 앞의 부여 0).
+        try {
+            owner("ALTER ROLE $ROLE VALID UNTIL 'infinity' PASSWORD '$NETWORK_PROBE_PASSWORD'")
+            postureAsRole() shouldBe listOf("posture|bad|1", "bad|valid-until|infinity")
+        } finally {
+            applyRoleSql()
+        }
+    }
+
+    /** 운영자와 test 가 **같은 질의**를 읽는다 — 문면의 사본을 두지 않는다. */
+    private fun postureAsRole(): List<String> =
+        PGSimpleDataSource()
+            .apply {
+                setUrl(container.jdbcUrl)
+                user = ROLE
+                password = NETWORK_PROBE_PASSWORD
+            }.connection
+            .use { queryStrings(it, postureSqlPath.readText()) }
+
+    @Test
     fun `비밀번호 없음과 과거의 유효 기한이 망 경로를 닫는다 — 기한을 풀면 같은 비밀번호로 들어간다`() {
         networkConnects(NETWORK_PROBE_PASSWORD) shouldBe false
 
@@ -320,6 +344,13 @@ class ReadonlyRoleTest {
             "SELECT COALESCE(d.datname, '0') FROM pg_catalog.pg_db_role_setting s " +
                 "LEFT JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase " +
                 "WHERE s.setrole = '$ROLE'::regrole ORDER BY 1"
+
+        private val postureSqlPath: Path =
+            Path.of(
+                requireNotNull(System.getProperty("bidvector.census.postureSql")) {
+                    "bidvector.census.postureSql 이 없다 — adapters/build.gradle.kts 가 선언 입력으로 넘긴다"
+                },
+            )
 
         private val roleSqlPath: Path =
             Path.of(

@@ -153,6 +153,11 @@ tasks.test {
     val readonlyRoleSql = layout.settingsDirectory.file("tools/census/readonly-role.sql")
     inputs.file(readonlyRoleSql).withPropertyName("readonlyRoleSql")
     systemProperty("bidvector.census.readonlyRoleSql", readonlyRoleSql.asFile.absolutePath)
+    // 자세 점검 질의도 같은 꼴로 건다 — 실 마이그레이션 스키마 위에서 그 질의가 **거짓 양성을 내지
+    // 않는지**를 같은 test 가 잰다(계약 갱신 ④ 의 유효 권한 축이 들어온 자리).
+    val readonlyRolePostureSql = layout.settingsDirectory.file("tools/census/readonly-role-posture.sql")
+    inputs.file(readonlyRolePostureSql).withPropertyName("readonlyRolePostureSql")
+    systemProperty("bidvector.census.postureSql", readonlyRolePostureSql.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
