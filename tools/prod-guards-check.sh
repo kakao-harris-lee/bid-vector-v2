@@ -1006,6 +1006,57 @@ unset _c
   || _bad "JVM 옵션 술어 — 두 열의 계수가 맞지 않는다(받음 ${_jvm_ok_hits}/${#_jvm_ok_cases[@]} · 거절 ${_jvm_bad_hits}/${#_jvm_bad_cases[@]})"
 unset _jvm_ok_hits _jvm_bad_hits _jvm_ok_cases _jvm_bad_cases
 
+echo "== prod-env.sh 공개 신선도 켜기 리터럴 — 네 경우를 양방향으로 (M17/17M 켜기)"
+# 운영 조립에서 그 경로가 **열려 있다**가 이 켜기의 전부이고, 해석된 compose 가 그 사실을 나르는
+# 자리는 이 키 하나다. 끄는 길이 운영 env 가 아니라 **PR** 이므로(17M D-1) 그 PR 이 지나는 게이트는
+# 이 단언뿐이다 — 그만큼 한 열로는 모자란다. 참일 때 통과하는 것만 재면 **값을 아예 보지 않는 판**이
+# 같은 초록을 낸다(앞 JVM 축에서 실제로 그랬다: 호출부 0 인 함수가 머리말만으로 「묶었다」였다).
+#
+# **네 경우를 같은 자리에서** 센다 — 참 · 꺼짐 값 · 빈 값 · 키 부재. 마지막 둘은 **다른 축이 잡는다**:
+# 빈 값은 값 단언이, 키 부재는 그보다 **앞에 선 키 집합 등식**이 잡는다. 어느 축이 잡는지까지
+# 문면으로 고정한다 — 「선다」만 재면 두 축 가운데 하나가 사라져도 남은 쪽이 그 자리를 덮어 조용하다.
+_predicate_pubfresh() { # <cfg 파일> — 공유 술어를 그 입력으로 직접 돌린다
+  RUN_RC=0
+  ( _prod_config_surface_ok "$(cat "$1")" || { printf '%s\n' "$_PROD_SURFACE_ERR" >&2; exit 1; } ) \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+}
+# **바꿔치운다**(더하지 않는다) — 그 축만 옮긴 변종을 짓고 **실제로 바뀌었는지** 먼저 본다.
+# 치환이 0 회면 변종은 원본이고, 그 위의 「거절한다」는 재지 않은 것과 같은 값이다.
+#
+# 대조는 **파일 바이트가 아니라 그 키의 값**이다(형제 변종들과 같은 꼴). `jq` 는 받은 JSON 을 다시
+# 찍으므로 fixture 의 조밀한 꼴과 바이트로 **언제나** 달라진다 — 파일을 비교하면 식이 엉뚱한 자리를
+# 가리켜 값이 그대로여도 「바뀌었다」가 되어 그 단언이 공허해진다.
+#
+# 변종 경로를 **값으로 돌려주지 않는다**: `$(…)` 안의 `_die` 는 서브셸만 끝내고 검사는 그대로
+# 이어진다(전제 실패가 조용히 통과가 된다). 고정 자리에 짓고 호출자가 그 자리를 읽는다.
+PF_ENV='.services.app.environment.BIDVECTOR_PUBLICFRESHNESS_ENABLED'
+PF_VARIANT="$T/cfg-pubfresh.json"
+_pubfresh_value() { # <cfg 파일> — 그 키의 값(키가 없으면 표식 — 빈 값과 가른다)
+  jq -r "${PF_ENV} // \"(키 없음)\"" "$1"
+}
+_pubfresh_variant() { # <jq 식> — $PF_VARIANT 에 변종을 짓는다
+  jq "$1" "$T/cfg.json" > "$PF_VARIANT" \
+    || _die "공개 신선도 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+  [ "$(_pubfresh_value "$PF_VARIANT")" != "$(_pubfresh_value "$T/cfg.json")" ] \
+    || _die "공개 신선도 변종의 그 키 값이 원본과 같다(치환 0 회) — 판정 불가" 2
+}
+_predicate_pubfresh "$T/cfg.json"
+_expect_rc 0 "양성 — 켜기 리터럴이 계약 값이면 통과한다(그 값은 이 파일의 fixture case 와 prod-env.sh 의 단언이 함께 쥔다)"
+_pubfresh_variant "${PF_ENV} = \"false\""
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 꺼짐 값이면 거절한다(끄는 길은 운영 env 가 아니라 그 줄을 되돌리는 PR 이다)"
+_expect_text '공개 신선도 켜기 리터럴' "음성 — 꺼짐 값이 선 자리가 그 축이다"
+_pubfresh_variant "${PF_ENV} = \"\""
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 빈 값이면 거절한다(빈 값은 기동을 막지 않는 조용한 꺼짐이다)"
+_expect_text '공개 신선도 켜기 리터럴' "음성 — 빈 값이 선 자리도 같은 축이다"
+_pubfresh_variant "del(${PF_ENV})"
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 키가 통째로 없으면 거절한다(없음을 통과로 읽지 않는다)"
+_expect_text '빠짐\[app\.BIDVECTOR_PUBLICFRESHNESS_ENABLED' "음성 — 키 부재는 앞에 선 키 집합 등식이 잡는다(그 문면이 빠진 키를 든다)"
+unset PF_ENV PF_VARIANT
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh
+
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
 MAN_ARG="$MAN"
