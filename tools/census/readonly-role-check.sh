@@ -227,11 +227,17 @@ echo "== 6. 읽히지 않는 표 — 수와 처방을 말하고 질의는 통과
 _owner "CREATE TABLE arrived_later (id int)" >/dev/null
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 0 ] && _ok "읽히지 않는 표가 있어도 질의는 통과한다" || _bad "읽히지 않는 표에 $rc 로 섰다"
-_err_has '읽히지 않는 표' && _ok "읽히지 않는 표의 수를 말한다" || _bad "읽히지 않는 표를 말하지 않는다"
+# 경고 줄은 「읽히지 않는 표**가** N 개 있다」이고, 자세 ok 줄은 「읽히지 않는 표 0」이다 — 뒤의 줄이
+# 늘 있으므로 앞 꼴로 가른다(앞 판은 두 줄을 같은 문자열로 찾아 음성 대조가 공허했다).
+_err_has '읽히지 않는 표가' && _ok "읽히지 않는 표의 수를 말한다" || _bad "읽히지 않는 표를 말하지 않는다"
 _err_has "$APPLY" && _ok "처방(다시 치기)을 말한다" || _bad "처방을 말하지 않는다"
 _apply --apply >/dev/null 2>&1
 rc="$(_rc _tunnel "$CENSUS_SQL")"
-[ "$rc" = 0 ] && ! _err_has '읽히지 않는 표' && _ok "다시 친 뒤 그 말이 사라진다" || _bad "다시 쳤는데 읽히지 않는 표가 남았다"
+if [ "$rc" = 0 ] && ! _err_has '읽히지 않는 표가'; then
+  _ok "다시 친 뒤 그 말이 사라진다"
+else
+  _bad "다시 쳤는데 읽히지 않는 표가 남았다(종료 코드 $rc)"
+fi
 _owner "DROP TABLE arrived_later" >/dev/null
 _apply --apply >/dev/null 2>&1
 
