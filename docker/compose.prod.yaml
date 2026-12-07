@@ -82,14 +82,23 @@ services:
       # env 편집이 반입의 선행 걸음이 되고, 그 키를 모르는 이전 release 로의 되돌림이 preflight 의
       # 키 집합 등식에서 막힌다.
       #
-      # **지금의 계약은 꺼짐이다.** 이 경로의 남용을 막는 것은 앱이 아니라 host nginx 의 요청 상한
-      # 이고(`deploy/nginx/` 조각 · runbook §9.7), 기존 host 의 반입 스크립트는 nginx 설정을 바꾸지
-      # 않는다. 그래서 여는 걸음은 **조각 적용 → 활성 설정 확인 → 이 줄을 `"true"` 로 바꾸는 PR +
-      # 새 release** 다. 순서를 문서가 아니라 **배포 단위**가 강제한다.
+      # **지금의 계약은 켜짐이다.** 그 앞에 서야 하는 것은 앱이 아니라 host nginx 의 요청 상한이고
+      # (`deploy/nginx/` 조각 · runbook §9.7 ①), 기존 host 의 반입 스크립트는 nginx 설정을 바꾸지
+      # 않는다. 그 조각은 **2026-12-07 운영 host 의 활성 설정에 섰고 그 경로를 실제로 끊는 것까지
+      # 확인됐다** — 이 줄이 참이 된 것은 그 확인 **뒤**다. 순서를 문서가 아니라 **배포 단위**가
+      # 강제했다: 조각은 `sudo` 가 드는 운영자 걸음이고 이 줄은 PR + 새 release 다.
       #
-      # `tools/prod-env.sh` 의 `_prod_config_surface_ok` 가 이 값을 단언한다 — 여는 PR 은 그 단언을
-      # `true` 로 **옮긴다**(지우지 않는다: 지우면 이 값을 다시 아무도 보지 않는다).
-      BIDVECTOR_PUBLICFRESHNESS_ENABLED: "false"
+      # **새 host 는 §4.1 이 그 조각을 함께 깐다.** 그 걸음을 건너뛴 host 에서는 이 줄이 참이므로
+      # 그 경로가 **상한 없이** 열린다 — 앱의 기본값이 닫아 주던 창은 이 조립에 더는 없다.
+      #
+      # **끄는 길은 env 가 아니라 이 줄을 되돌리는 PR + 새 release** 다. 운영자가 host 에서 끌 자리는
+      # 없고, 급히 닫아야 하면 nginx 조각에서 그 경로를 막는 것이 유일한 host 쪽 수단이다(역시 `sudo`
+      # 가 드는 운영자 걸음 — runbook §9.7 「급히 닫는 법」). 긴급 스위치를 짓지 않는 사유는 16E 와
+      # 같다: 이 표면이 싣는 것은 갈래 이름과 판정 둘뿐이라 급히 꺼야 하는 **판정** 거동이 없다.
+      #
+      # `tools/prod-env.sh` 의 `_prod_config_surface_ok` 가 이 값을 단언한다 — 되돌리는 PR 은 그
+      # 단언도 함께 `false` 로 **옮긴다**(지우지 않는다: 지우면 이 값을 다시 아무도 보지 않는다).
+      BIDVECTOR_PUBLICFRESHNESS_ENABLED: "true"
     mem_limit: ${BIDVECTOR_APP_MEM_LIMIT:?BIDVECTOR_APP_MEM_LIMIT 환경변수가 필요합니다}
     restart: unless-stopped
     logging: *bidvector-logging

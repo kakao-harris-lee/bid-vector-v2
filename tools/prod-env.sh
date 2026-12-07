@@ -276,12 +276,14 @@ _prod_config_surface_ok() {
     _PROD_SURFACE_ERR="app 의 shadow 켜기 리터럴이 'true' 가 아니다 — 배선 조건이 리터럴 true 하나라 그 밖의 값은 **조용히 꺼진 채** 뜬다(기동은 정상이고 기록만 쉰다). 끄려면 운영 compose 를 고치는 PR 로 하고 그 PR 이 이 단언도 함께 고친다(16E D-1)"
     return 1
   fi
-  # M17/17M · Codex r1 ① — 공개 신선도 투영의 켜기. **지금의 계약은 꺼짐**이다: 이 경로의 남용을
-  # 막는 것은 host nginx 의 요청 상한이고, 기존 host 의 반입은 nginx 설정을 바꾸지 않는다. 여는
-  # 걸음은 조각 적용·활성 설정 확인 **뒤에** 오는 PR 이고, 그 PR 이 이 단언을 `true` 로 **옮긴다**
-  # (지우지 않는다 — 지우면 이 값이 다시 아무도 보지 않는 자리가 된다). runbook §9.7.
-  if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PUBLICFRESHNESS_ENABLED // empty')" != "false" ]; then
-    _PROD_SURFACE_ERR="app 의 공개 신선도 켜기 리터럴이 'false' 가 아니다 — 여는 걸음은 host nginx 조각 적용·활성 설정 확인 뒤에 오는 별도의 PR 이고, 그 PR 이 이 단언도 함께 'true' 로 옮긴다(17M · runbook §9.7)"
+  # M17/17M · Codex r1 ① — 공개 신선도 투영의 켜기. **지금의 계약은 켜짐**이다(2026-12-07): 그 앞에
+  # 서야 하는 host nginx 의 요청 상한이 운영 host 의 활성 설정에 섰고 실제로 끊는 것까지 확인된 뒤에
+  # 이 값이 옮겨졌다. **끄는 길은 운영 env 가 아니라 운영 compose 를 되돌리는 PR** 이고, 그 PR 이 이
+  # 단언도 함께 `false` 로 **옮긴다**(지우지 않는다 — 지우면 이 값이 다시 아무도 보지 않는 자리가
+  # 된다). 값 등식인 사유는 바로 위 shadow 축과 같다: 배선 조건이 리터럴 하나라 그 밖의 값은 전부
+  # **조용한 꺼짐**이고, 그 값은 운영자가 고르는 것이 아니다. runbook §9.7.
+  if [ "$(printf '%s' "$cfg" | jq -r '.services.app.environment.BIDVECTOR_PUBLICFRESHNESS_ENABLED // empty')" != "true" ]; then
+    _PROD_SURFACE_ERR="app 의 공개 신선도 켜기 리터럴이 'true' 가 아니다 — 그 밖의 값은 조용한 꺼짐이라 기동은 정상이고 공개 경로만 401 로 남는다(밖의 예약 감시는 그 상태를 도달 불가로 읽는다). 끄려면 운영 compose 를 되돌리는 PR 로 하고 그 PR 이 이 단언도 함께 'false' 로 옮긴다(17M · runbook §9.7)"
     return 1
   fi
   return 0

@@ -158,9 +158,10 @@ _cfg_json() { # <프로젝트 이름>
       # M17/17M — 공개 신선도 켜기 리터럴. **위 주석이 예고한 그대로** 16E 의 사고가 되풀이됐다:
       # 꼴 술어를 `prod-env.sh` 에 더하면서 이 case 를 늘리지 않아, `_prod_config_surface_ok` 를
       # 지나는 **모든** 양성 대조가 그 술어에서 먼저 죽고(exit 3) 그 아래 축들이 BAD 다섯으로
-      # 가려졌다(실측: 반입 두 줄 · 훑기 셋). 기본값 쪽 값을 쓴다 — 여는 PR 이 그 단언과 이 줄을
-      # **함께** `true` 로 옮긴다.
-      BIDVECTOR_PUBLICFRESHNESS_ENABLED) printf '"%s":"false"' "$key" ;;
+      # 가려졌다(실측: 반입 두 줄 · 훑기 셋). 그래서 이 값은 **운영 조립의 계약 값**을 따라간다 —
+      # 2026-12-07 켜기 PR 이 `prod-env.sh` 의 단언과 이 줄을 **함께** 옮겼다. 둘이 갈리면 이 파일의
+      # 모든 양성 대조가 그 축에서 먼저 죽으므로, 어긋남은 다음 run 에서 바로 드러난다.
+      BIDVECTOR_PUBLICFRESHNESS_ENABLED) printf '"%s":"true"' "$key" ;;
       *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
