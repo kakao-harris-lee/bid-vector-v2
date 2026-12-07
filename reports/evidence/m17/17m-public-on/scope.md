@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17m-public-on
 base_sha: b2e635b0e40f0f73d4ba5d11633a81e0bc397089   # main, PR #245 머지 커밋
-head_sha: e6e7a246d6a1ae5a49cd1623e9bac93392e20d77   # 수정 라운드 1 의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
+head_sha: b319c55cc72f42ed364606484e3b9991cdd7d456   # 수정 라운드 1 의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
 in_scope:
   - docker/compose.prod.yaml               # 켜기 리터럴 한 줄과 그 위 주석 블록
   - tools/prod-env.sh                      # 그 리터럴의 단언 — 옮긴다(지우지 않는다)
