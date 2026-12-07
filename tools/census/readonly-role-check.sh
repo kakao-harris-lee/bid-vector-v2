@@ -166,6 +166,23 @@ _apply_with_env() { # <KEY=VALUE…> -- <인자…>
 _rc() { set +e; "$@"; local rc=$?; set -e; printf '%s' "$rc"; }
 _err_has() { command grep -q -- "$1" "$T/err"; }
 
+FOOTPRINT_SQL=tools/census/readonly-role-footprint.sql
+_footprint() { # <출력 파일>
+  local out="$1" rc
+  set +e
+  "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bv_owner -d bv_check -q -At -v ON_ERROR_STOP=1 \
+    -c "$(cat "$FOOTPRINT_SQL")" > "$out" 2> "$out.err"
+  rc=$?
+  set -e
+  # **빈 출력·오류를 통과로 접지 않는다** — 질의가 서면 두 빈 파일이 「같다」로 나온다.
+  if [ "$rc" -ne 0 ] || ! command grep -q '^role|' "$out"; then
+    _bad "발자국 질의가 서지 않았다(rc=$rc · $(head -c 200 "$out.err"))"
+    return 1
+  fi
+  return 0
+}
+
+
 
 # 접속 규칙 줄을 버릴 컨테이너의 파일에 **더하고 걷는다**. `pg_hba_file_rules` 는 호출마다 파일을 다시
 # 읽으므로 reload 가 필요 없다(실측).
@@ -199,6 +216,10 @@ rc="$(_rc _apply --apply)"
 [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname = 'bidvector_readonly'")" = 1 ] \
   && _ok "역할이 섰다" || _bad "역할이 서지 않았다"
 command grep -q 'hba|0|0' "$T/out" && _ok "확인 출력이 접속 규칙의 수를 낸다(이 컨테이너는 0|0)" || _bad "확인 출력에 접속 규칙의 수가 없다"
+# **발자국의 기준은 여기서 뜬다** — 「처음 친 직후」가 계약의 등식이 말하는 자리이고, 이 run 에서
+# 컨테이너가 깨끗한 유일한 시점이다. 뒤에서 뜨면 앞 절이 남긴 것이 기준에 섞여 등식이 공허해진다
+# (실측: 설정 범위 고리를 걷은 변이에서 그 공허한 등식이 초록이었다).
+_footprint "$T/fp-first" && _ok "발자국 기준을 떴다($(command grep -c '' "$T/fp-first") 줄)" || true
 
 echo "== 4. 맞는 역할 — 질의가 통과한다 =="
 _q0="$(_census_queries)"
@@ -533,25 +554,7 @@ echo "== 13. 발자국 등식 — 수렴은 목록이 아니라 등식이다 =="
 # 「역할이 스스로 바꿀 수 있는 것」의 목록은 세 라운드 연속으로 깨졌다(비밀번호 · 설정 · DB 를 지정한
 # 설정 · 자기 기본 권한). 그래서 수렴을 **등식**으로 잰다(계약 갱신 ⑤): 다시 친 직후의 발자국은,
 # 그 사이에 역할이 무엇을 했든 처음 친 직후의 것과 **바이트로 같다**.
-FOOTPRINT_SQL=tools/census/readonly-role-footprint.sql
-_footprint() { # <출력 파일>
-  local out="$1" rc
-  set +e
-  "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bv_owner -d bv_check -q -At -v ON_ERROR_STOP=1 \
-    -c "$(cat "$FOOTPRINT_SQL")" > "$out" 2> "$out.err"
-  rc=$?
-  set -e
-  # **빈 출력·오류를 통과로 접지 않는다** — 질의가 서면 두 빈 파일이 「같다」로 나온다.
-  if [ "$rc" -ne 0 ] || ! command grep -q '^role|' "$out"; then
-    _bad "발자국 질의가 서지 않았다(rc=$rc · $(head -c 200 "$out.err"))"
-    return 1
-  fi
-  return 0
-}
-
 _apply --apply > "$T/out" 2> "$T/err" || _bad "발자국 기준을 뜨기 전 적용이 실패했다"
-_footprint "$T/fp-base" && _ok "발자국 기준을 떴다($(command grep -c '' "$T/fp-base") 줄)" || true
-
 # 역할이 **그 역할 자신으로** 남길 수 있는 것을 한꺼번에 친다.
 for s in \
   "ALTER ROLE bidvector_readonly PASSWORD 'self-set'" \
@@ -581,7 +584,7 @@ for s in \
 done
 
 _footprint "$T/fp-dirty" && {
-  if cmp -s "$T/fp-base" "$T/fp-dirty"; then
+  if cmp -s "$T/fp-first" "$T/fp-dirty"; then
     _bad "역할이 남긴 것이 발자국에 보이지 않는다 — 등식이 공허하다"
   else
     _ok "역할이 남긴 것이 발자국을 바꿨다(음성 대조)"
@@ -591,11 +594,11 @@ _footprint "$T/fp-dirty" && {
 apply_rc="$(_rc _apply --apply)"
 [ "$apply_rc" = 0 ] && _ok "다시 치기가 0 으로 끝난다" || _bad "다시 치기가 $apply_rc"
 _footprint "$T/fp-after" && {
-  if cmp -s "$T/fp-base" "$T/fp-after"; then
+  if cmp -s "$T/fp-first" "$T/fp-after"; then
     _ok "발자국이 처음 친 직후와 **바이트로 같다**(수렴 등식)"
   else
     _bad "발자국이 달라졌다 — 수렴이 서지 않는다"
-    diff "$T/fp-base" "$T/fp-after" >&2 || true
+    diff "$T/fp-first" "$T/fp-after" >&2 || true
   fi
 } || true
 
