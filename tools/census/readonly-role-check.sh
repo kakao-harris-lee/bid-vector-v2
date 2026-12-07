@@ -207,6 +207,10 @@ rc="$(_rc _tunnel "$CENSUS_SQL")"
 command grep -q 'UTF8' "$T/out" && _ok "질의 결과가 나왔다" || _bad "질의 결과가 나오지 않았다"
 [ "$(_census_queries)" -gt "$_q0" ] && _ok "조사 질의가 서버에 닿았다" || _bad "조사 질의가 서버에 닿지 않았다"
 
+# 보고 모드의 세 문면 가운데 **「자세가 맞다」** 를 여기서 한 번 탄다(§2 는 「재지 못했다」를 탔다).
+rc="$(_rc _apply)"
+[ "$rc" = 0 ] && _err_has '자세가 맞다' && _ok "보고 모드 — 자세가 맞으면 그 문면이 나온다" || _bad "보고 모드의 「자세가 맞다」 문면이 없다(rc=$rc)"
+
 echo "== 5. 자세 변이 — 항목 하나씩 바꿔치운다 =="
 # 「질의 전 거절」은 **점검 접속이 실제로 섰다**까지 단언한다(종료 코드 5 만으로는 접속 전과 갈리지
 # 않는다 — 머리말이 로그의 두 수로 가른다고 적은 그 자리다).
@@ -227,6 +231,11 @@ _mutate() { # <이름> <변이 SQL> <되돌림 SQL> <기대 사유 항목>
 _mutate "권한 속성" \
   "ALTER ROLE bidvector_readonly CREATEDB" \
   "ALTER ROLE bidvector_readonly NOCREATEDB" "privilege-attributes"
+# 보고 모드의 셋째 문면 — **역할은 있는데 어긋났다**. 변이를 다시 세우고 플래그 없이 친다.
+_owner "ALTER ROLE bidvector_readonly CREATEDB" >/dev/null
+rc="$(_rc _apply)"
+[ "$rc" = 0 ] && _err_has '자세가 어긋났다' && _ok "보고 모드 — 역할이 있고 어긋나면 그 문면이 나온다" || _bad "보고 모드의 「어긋났다」 문면이 없다(rc=$rc)"
+_owner "ALTER ROLE bidvector_readonly NOCREATEDB" >/dev/null
 _mutate "유효 기한" \
   "ALTER ROLE bidvector_readonly VALID UNTIL 'infinity'" \
   "ALTER ROLE bidvector_readonly VALID UNTIL '2000-01-01'" "valid-until"
@@ -294,18 +303,58 @@ _owner_db postgres "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" >/dev/n
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 0 ] && _ok "다른 DB 의 스키마 CREATE 되돌림 → 다시 통과(양성 대조)" || _bad "되돌림 뒤에도 $rc"
 
+echo "== 5e. 유효 권한 축 — 그 역할이 결국 무엇을 할 수 있는가 =="
+# 구조 원천은 「누가 **이 역할 앞으로** 부여를 냈는가」를 본다. 그래서 **모든 역할 앞으로 난 부여**와
+# 그 역할이 **소유한** 객체를 싣지 않는다 — verifier 재현에서 아래 아홉이 전부 `posture|ok` 였고 역할이
+# 실제로 썼다(계약 갱신 ④). 두 축은 서로를 대체하지 못한다.
+_mutate "모든 역할 앞의 TRUNCATE" \
+  "GRANT TRUNCATE ON notice TO PUBLIC" \
+  "REVOKE TRUNCATE ON notice FROM PUBLIC" "relation-write"
+_mutate "모든 역할 앞의 INSERT" \
+  "GRANT INSERT ON notice TO PUBLIC" \
+  "REVOKE INSERT ON notice FROM PUBLIC" "relation-write"
+_mutate "모든 역할 앞의 열 UPDATE" \
+  "GRANT UPDATE (notice_number) ON notice TO PUBLIC" \
+  "REVOKE UPDATE (notice_number) ON notice FROM PUBLIC" "relation-write"
+_mutate "모든 역할 앞의 시퀀스 사용" \
+  "GRANT USAGE ON SEQUENCE notice_id_seq TO PUBLIC" \
+  "REVOKE USAGE ON SEQUENCE notice_id_seq FROM PUBLIC" "sequence-use"
+_mutate "모든 역할 앞의 스키마 생성" \
+  "GRANT CREATE ON SCHEMA public TO PUBLIC" \
+  "REVOKE CREATE ON SCHEMA public FROM PUBLIC" "schema-create"
+_mutate "모든 역할 앞의 DB 생성" \
+  "GRANT CREATE ON DATABASE bv_check TO PUBLIC" \
+  "REVOKE CREATE ON DATABASE bv_check FROM PUBLIC" "database-create"
+_mutate "모든 역할 앞의 매개변수 SET" \
+  "GRANT SET ON PARAMETER log_statement TO PUBLIC" \
+  "REVOKE SET ON PARAMETER log_statement FROM PUBLIC" "parameter-all-roles"
+_mutate "정의자 권한 쓰기 함수" \
+  "CREATE FUNCTION public.definer_probe() RETURNS int LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'" \
+  "DROP FUNCTION public.definer_probe()" "definer-function"
+_mutate "역할이 소유한 스키마" \
+  "CREATE SCHEMA owned_by_role AUTHORIZATION bidvector_readonly" \
+  "DROP SCHEMA owned_by_role" "owned-object"
+# 그 역할 앞의 부여가 **없는데도** 보류 열이 읽히는 길 — 모든 역할 앞의 표 읽기 부여다.
+_mutate "모든 역할 앞의 자격 표 읽기" \
+  "GRANT SELECT ON account TO PUBLIC" \
+  "REVOKE SELECT ON account FROM PUBLIC" "column-read-without-grant"
+
 echo "== 5c. 다시 치기가 걷는 범위와 자세만 세우는 범위를 가른다 =="
 # 역할 SQL 이 걷는 것은 **public 의 표·그 밖의 관계·함수와 그 스키마·그 DB** 에 그 역할 앞으로 난
 # 부여까지다. 다른 스키마의 손 부여와 카탈로그의 손 부여는 **걷지 않고 자세가 세운다** — 그런 부여를
 # 낼 수 있는 것은 소유자뿐이고 경계 밖이다(계약 갱신 ③ D-8).
 _clears() { # <이름> <변이 SQL> <되돌림 SQL> <다시 치면 걷히는가: yes|no>
-  local label="$1" apply_sql="$2" revert_sql="$3" expect="$4" rc
+  local label="$1" apply_sql="$2" revert_sql="$3" expect="$4" apply_rc rc
   _owner "$apply_sql" >/dev/null
-  rc="$(_rc _apply --apply)"
+  # **적용의 종료 코드를 센다** — 걷히지 않는 두 경우에서 그 값(7 = 적용 뒤 자세가 어긋난다)이
+  # 「다시 쳐도 남는다」의 가장 직접적인 증거다. 앞 판은 그 값을 다음 줄에서 덮어썼다(cr r2 L-8).
+  apply_rc="$(_rc _apply --apply)"
   rc="$(_rc _tunnel "$CENSUS_SQL")"
   if [ "$expect" = yes ]; then
+    if [ "$apply_rc" = 0 ]; then _ok "$label → 적용이 0 으로 끝난다"; else _bad "$label → 적용이 0 이어야 하는데 $apply_rc"; fi
     if [ "$rc" = 0 ]; then _ok "$label → 다시 치기가 걷는다"; else _bad "$label → 다시 쳤는데 $rc"; fi
   else
+    if [ "$apply_rc" = 7 ]; then _ok "$label → 적용이 7 로 끝난다(쳤는데 자세가 어긋난 채다)"; else _bad "$label → 적용이 7 이어야 하는데 $apply_rc"; fi
     if [ "$rc" = 5 ]; then _ok "$label → 다시 쳐도 남는다(자세가 세운다 · 소유자만 낼 수 있는 부여다)"; else _bad "$label → 5 여야 하는데 $rc"; fi
   fi
   _owner "$revert_sql" >/dev/null
@@ -410,29 +459,35 @@ echo "== 11. 망 경로의 전제 — 비밀번호를 묻지 않는 접속 규�
 # 세는 것은 「무인증」 열거가 아니라 **loopback 밖에서 오고 비밀번호를 묻지 않는(거절도 아닌)** 줄이다.
 # `VALID UNTIL` 은 비밀번호 계열 인증에서만 검사되므로, `ident`·`cert` 같은 줄은 기한도 비밀번호도 보지
 # 않는다(cr r1 M-3). loopback 판정은 주소와 **넷마스크를 함께** 본다(verifier r1 M-2).
-_hba_case() { # <줄> <세어져야 하는가: yes|no>
-  local line="$1" expect="$2" rc
+# 종료 코드 8 로 가는 길은 **둘**이다(센 줄이 있다 · 읽지 못한 줄이 있다). 코드 하나로는 그 둘이
+# 갈리지 않아, `127.0.0.1/0` 이 꼴 오류로 집혀도 초록이 된다(cr r2 L-9). 그래서 꼴마다 **수 쌍**을
+# 못박는다 — 기대 쌍이 `hba|0|0` 이면 종료 코드도 0 이어야 한다.
+_hba_case() { # <줄> <기대 수 쌍: hba|<센 줄>|<읽지 못한 줄>>
+  local line="$1" pair="$2" rc want=8
+  [ "$pair" = 'hba|0|0' ] && want=0
   _hba_push "$line"
   rc="$(_rc _apply --apply)"
-  if [ "$expect" = yes ]; then
-    if [ "$rc" = 8 ] && _err_has '접속 규칙'; then _ok "접속 규칙 '$line' → 센다(종료 코드 8)"; else _bad "'$line' → 8 이어야 하는데 $rc"; fi
-  else
-    if [ "$rc" = 0 ]; then _ok "접속 규칙 '$line' → 세지 않는다"; else _bad "'$line' → 0 이어야 하는데 $rc"; fi
-  fi
+  if [ "$rc" = "$want" ]; then _ok "접속 규칙 '$line' → 종료 코드 $want"; else _bad "'$line' → $want 여야 하는데 $rc"; fi
+  if command grep -q -- "$pair" "$T/out"; then _ok "접속 규칙 '$line' → 수 쌍 $pair"; else _bad "'$line' → 수 쌍이 $pair 가 아니다"; fi
   _hba_pop
 }
-_hba_case "host all all 127.0.0.0/8 trust" no
-_hba_case "host all all 127.0.0.1/0 trust" yes
-_hba_case "host all all 10.0.0.0/8 trust" yes
-_hba_case "host all all all trust" yes
-_hba_case "host all all samehost trust" yes
-_hba_case "host all all samenet trust" yes
-_hba_case "host all all some.host.example trust" yes
-_hba_case "host all all 10.0.0.0/8 ident" yes
-_hba_case "host all all 10.0.0.0/8 scram-sha-256" no
-_hba_case "host all all 10.0.0.0/8 reject" no
+_hba_case "host all all 127.0.0.0/8 trust" 'hba|0|0'
+_hba_case "host all all 127.0.0.1/32 trust" 'hba|0|0'
+_hba_case "host all all 127.0.0.1/0 trust" 'hba|1|0'
+_hba_case "host all all 10.0.0.0/8 trust" 'hba|1|0'
+_hba_case "host all all all trust" 'hba|1|0'
+_hba_case "host all all samehost trust" 'hba|1|0'
+_hba_case "host all all samenet trust" 'hba|1|0'
+_hba_case "host all all some.host.example trust" 'hba|1|0'
+# 16진 글자로만 된 호스트 이름 — IPv6 가지가 `:` 를 요구하지 않으면 캐스트에서 질의가 선다(cr r2 L-13).
+_hba_case "host all all cafe trust" 'hba|1|0'
+_hba_case "host all all ::1/128 trust" 'hba|0|0'
+_hba_case "host all all ::/0 trust" 'hba|1|0'
+_hba_case "host all all 10.0.0.0/8 ident" 'hba|1|0'
+_hba_case "host all all 10.0.0.0/8 scram-sha-256" 'hba|0|0'
+_hba_case "host all all 10.0.0.0/8 reject" 'hba|0|0'
 # 읽지 못한 줄도 같은 쪽이다 — `cert` 는 `host` 줄에서 형식 오류이고 그 줄은 판정 불가다.
-_hba_case "host all all 10.0.0.0/8 cert" yes
+_hba_case "host all all 10.0.0.0/8 cert" 'hba|0|1'
 rc="$(_rc _apply --apply)"
 [ "$rc" = 0 ] && _ok "줄을 걷으면 다시 0 으로 끝난다(양성 대조)" || _bad "걷은 뒤에도 $rc"
 
