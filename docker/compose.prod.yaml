@@ -75,8 +75,8 @@ services:
       BIDVECTOR_ML_SHADOW_ENABLED: "true"
       BIDVECTOR_ML_SHADOW_ADDRESS: ml-serving:50051
       # M17/17M · Codex r1 ① — 공개 신선도 투영(`GET /api/public/data-freshness`)의 **켜기 하나**.
-      # 앱의 기본값도 꺼짐이고(`PublicFreshnessProperties`), 이 줄은 그 결정을 **운영 조립에서
-      # 보이게** 둔다.
+      # 앱의 기본값은 꺼짐이지만(`PublicFreshnessProperties`) **운영 조립의 값은 이 줄이 정한다** —
+      # 앞 조립 파일도 같은 키를 두므로 그 기본값은 운영에서 한 번도 답이 된 적이 없다(아래).
       #
       # **리터럴인 사유는 16E 와 같은 셋**이다(위 블록 ⓐⓑⓒ): 켜기가 env 키가 되면 운영자의 운영
       # env 편집이 반입의 선행 걸음이 되고, 그 키를 모르는 이전 release 로의 되돌림이 preflight 의
@@ -90,7 +90,8 @@ services:
       #
       # **새 host 는 §4 의 렌더·설치 걸음(§4.2·§4.4)이 그 조각을 함께 깐다**(§4.1 은 host 쓰기 0 의
       # 배치 전 검증이고 깔지 않는다). 그 걸음을 건너뛴 host 에서는 이 줄이 참이므로 그 경로가
-      # **상한 없이** 열린다 — 앱의 기본값이 닫아 주던 창은 이 조립에 더는 없다.
+      # **상한 없이** 열린다 — 그 창을 닫아 주던 것은 앱의 기본값이 아니라 **이 줄의 옛 거짓**이었고,
+      # 지금은 그것도 없다.
       #
       # **이 줄을 지우면 닫히지 않는다.** 운영 조립은 compose 를 `BIDVECTOR_PROD_COMPOSE_FILES` 의
       # 순서로 싣고 **가운데 `docker/compose.local-tls.yaml` 이 같은 키를 `"true"` 로 둔다** — 뒤

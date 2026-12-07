@@ -1069,19 +1069,20 @@ _predicate_pubfresh "$PF_VARIANT"
 _expect_rc 1 "음성 — 키가 통째로 없으면 거절한다(없음을 통과로 읽지 않는다)"
 _expect_text '빠짐\[app\.BIDVECTOR_PUBLICFRESHNESS_ENABLED' "음성 — 키 부재는 앞에 선 키 집합 등식이 잡는다(그 문면이 빠진 키를 든다)"
 
-echo "== 운영 compose 의 켜기 리터럴 ↔ 그 단언 — 두 파일을 맞댄다 (M17/17M 켜기 · cr r1 HIGH-2)"
-# 위 블록은 **해석된** JSON 만 본다. `docker/compose.prod.yaml` **자신**이 그 키를 들고 있는가는 그
-# 축 밖이고, 거기에 실제 사고 경로가 있다: 운영 조립은 compose 를 **순서대로** 싣고
-# (`BIDVECTOR_PROD_COMPOSE_FILES`) **가운데 파일**이 같은 키를 참으로 둔다. 그래서 운영 compose 에서
-# 그 줄을 **지우면** 앞 파일의 참이 남아 경로가 열린 채이고 위 단언은 **초록**이다(값이 참이니까).
-# 닫는 것은 앱의 기본값이 아니라 **명시적 거짓 리터럴**이다 — 지우는 것이 아니라 바꾸는 것이다.
+echo "== 운영 compose 가 그 켜기 키를 명시적으로 드는가 (M17/17M 켜기 · vr M-2)"
+# **열려 있던 축은 이것 하나다.** 운영 조립은 compose 를 `BIDVECTOR_PROD_COMPOSE_FILES` 의 순서로
+# 싣고 **가운데 `docker/compose.local-tls.yaml` 이 같은 키를 참으로 둔다**. 그래서 운영 compose 에서
+# 그 줄을 **지우면** 해석값이 그 참으로 남아 — 실 compose 를 해석하는 걸음도, 운영 env 키 등식도,
+# 위 fixture 축도 전부 **초록**이다(실측). 닫는 것은 앱의 기본값이 아니라 운영 compose 의 **명시적
+# 거짓**이므로, 「지우면 기본값(꺼짐)으로 돌아간다」고 믿고 줄을 지우는 끄기 시도에서 경로는 열린 채
+# 남는다. 그 믿음은 이 파일의 주석이 막지 못한다 — 구조가 막아야 한다.
 #
-# 실측(이 블록을 세우기 전): 그 줄을 지운 판도, compose 만 거짓으로 바꾼 판도 이 파일과 운영 env 키
-# 등식 걸음이 **둘 다 exit 0** 이었다. 아무도 보지 않던 축이다.
+# **값 등식은 여기서 재지 않는다.** 그 축은 `tools/prod-proxy-sites-check.sh` 가 매 PR 에서 **실
+# compose 를 해석해** 같은 술어(`_prod_config_surface_ok`)로 이미 잰다 — 사본을 두지 않는다. 여기서
+# 재는 것은 그 해석이 **볼 수 없는 것**, 곧 이 파일 자신이 그 키를 들고 있는가뿐이다.
 #
-# 그래서 둘을 맞댄다. ⓐ 그 키가 운영 compose 의 app 환경에 **명시적으로** 있는가 ⓑ 거기 적힌 리터럴을
-# 그대로 실은 cfg 가 **그 단언을 통과하는가**. ⓑ 는 기대값을 베껴 적지 않는다 — `prod-env.sh` 의 그
-# 술어를 **직접 부른다**. 사본을 두면 둘이 갈리는 날이 오고, 그 갈림이 이 게이트가 잡으려는 것이다.
+# **위 블록의 「키 부재」 경우와는 다른 축이다.** 그쪽은 **해석된** config 에서 키가 사라진 상태이고,
+# 이 삭제는 해석값을 바꾸지 않는다 — 두 경우는 서로 대응하지 않는다.
 #
 # 읽기는 **YAML 파서**다(텍스트 계수가 아니다). 꼴을 열거하면 다른 꼴로 다시 열린다 — 흐름 매핑·
 # 따옴표 친 키·다른 들여쓰기가 전부 같은 값을 뜻한다. 파서가 없으면 **exit 2 로 멈춘다**: 재지 못한
@@ -1134,34 +1135,15 @@ sys.stdout.write("" if value is None else str(value))
 PY
 }
 pf_rc=0
-pf_literal="$(_pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY")" || pf_rc=$?
+_pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
 case "$pf_rc" in
-  3) _die "PyYAML 이 없다 — 운영 compose 의 그 리터럴을 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
+  0) _ok "운영 compose 가 그 켜기 키를 명시적으로 든다(파서가 읽은 app 환경 매핑에 그 이름이 있다 — 값은 여기서 보지 않는다)" ;;
+  4) _bad "운영 compose 가 그 켜기 키를 **명시적으로** 들지 않는다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**" ;;
+  3) _die "PyYAML 이 없다 — 운영 compose 를 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
   5) _die "운영 compose 를 파서로 읽었으나 services.app.environment 가 매핑이 아니다 — 판정 불가" 2 ;;
+  *) _die "운영 compose 의 그 키를 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2 ;;
 esac
-if [ "$pf_rc" = 4 ]; then
-  _bad "운영 compose 가 그 켜기 키를 **명시적으로** 들지 않는다 — 지우면 닫히지 않는다: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 닫을 때는 값을 'false' 로 **바꾼다**"
-elif [ "$pf_rc" != 0 ]; then
-  _die "운영 compose 의 그 리터럴을 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2
-else
-  _ok "운영 compose 가 그 켜기 키를 명시적으로 든다(파서가 읽은 매핑에 그 이름이 있다)"
-  jq --arg v "$pf_literal" "${PF_ENV} = \$v" "$T/cfg.json" > "$PF_VARIANT" \
-    || _die "운영 compose 의 리터럴을 실은 cfg 를 짓지 못했다 — 판정 불가" 2
-  [ "$(_pubfresh_value "$PF_VARIANT")" = "$pf_literal" ] \
-    || _die "그 리터럴이 cfg 에 실리지 않았다(치환 0 회) — 판정 불가" 2
-  _predicate_pubfresh "$PF_VARIANT"
-  _expect_rc 0 "운영 compose 의 리터럴이 preflight 단언이 요구하는 값과 같다(기대값을 베껴 적지 않고 그 술어를 직접 불렀다)"
-fi
-# **이 축이 사는 전제**: 앞 파일이 같은 키를 든다. 그 줄이 사라지면 「지우면 닫히지 않는다」가 거짓이
-# 되고 위 문면과 compose·runbook 의 경고가 함께 낡는다. 전제를 단언으로 세워 둔다.
-pf_rc=0
-_pf_compose_literal "$PF_OVERLAY_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
-if [ "$pf_rc" = 0 ]; then
-  _ok "앞 조립 파일도 같은 키를 든다 — 운영 compose 의 그 줄을 지우면 이 값이 남는다는 경고의 전제가 선다"
-else
-  _bad "앞 조립 파일(${PF_OVERLAY_COMPOSE})에서 그 키를 찾지 못했다 — rc 4 는 키 부재, 5 는 app 환경이 매핑이 아님, 3 은 파서 부재다(받은 rc ${pf_rc}). 4·5 라면 운영 compose·runbook 의 「지우면 닫히지 않는다」 경고가 그 순간 거짓이므로 둘을 같은 커밋에서 본다"
-fi
-unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc pf_literal
+unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc
 unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
