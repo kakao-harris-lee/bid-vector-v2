@@ -44,12 +44,20 @@ class ReadonlyRoleTest {
         mapOf(
             "account" to
                 ColumnSplit(
-                    readable = setOf("id", "login_name", "created_at", "updated_at", "failed_attempts", "locked_until", "closed_at"),
+                    readable =
+                        setOf(
+                            "id", "login_name", "created_at", "updated_at",
+                            "failed_attempts", "locked_until", "closed_at",
+                        ),
                     withheld = setOf("passphrase_hash"),
                 ),
             "browser_session" to
                 ColumnSplit(
-                    readable = setOf("account_id", "created_at", "last_used_at", "idle_expires_at", "absolute_expires_at", "revoked_at"),
+                    readable =
+                        setOf(
+                            "account_id", "created_at", "last_used_at",
+                            "idle_expires_at", "absolute_expires_at", "revoked_at",
+                        ),
                     withheld = setOf("session_digest", "csrf_digest"),
                 ),
         )
