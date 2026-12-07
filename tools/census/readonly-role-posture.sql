@@ -45,6 +45,21 @@ WITH me AS (
   -- 그 여섯 자리가 전부 `ok` 로 지나갔다). 지금은 그 역할을 **수혜자로 둔 권한 항목 전수**를 센다.
   SELECT 'relation'::text AS kind, c.oid AS relid, x.grantee, x.privilege_type AS priv
     FROM pg_catalog.pg_class c, LATERAL pg_catalog.aclexplode(c.relacl) x
+  UNION ALL
+  SELECT 'column', a.attrelid, x.grantee, x.privilege_type
+    FROM pg_catalog.pg_attribute a, LATERAL pg_catalog.aclexplode(a.attacl) x
+  UNION ALL
+  SELECT 'schema', NULL, x.grantee, x.privilege_type
+    FROM pg_catalog.pg_namespace s, LATERAL pg_catalog.aclexplode(s.nspacl) x
+  UNION ALL
+  SELECT 'routine', NULL, x.grantee, x.privilege_type
+    FROM pg_catalog.pg_proc p, LATERAL pg_catalog.aclexplode(p.proacl) x
+  UNION ALL
+  SELECT 'database', NULL, x.grantee, x.privilege_type
+    FROM pg_catalog.pg_database d, LATERAL pg_catalog.aclexplode(d.datacl) x
+  UNION ALL
+  SELECT 'default', NULL, x.grantee, x.privilege_type
+    FROM pg_catalog.pg_default_acl da, LATERAL pg_catalog.aclexplode(da.defaclacl) x
 ), beyond AS (
   -- 허용은 **하나뿐**이다: public 스키마의 **표**(또는 그 열)에 대한 SELECT. 그 밖의 항목이 하나라도
   -- 있으면 어긋남이다 — 다음에 생기는 권한 종류를 열거가 놓치는 길을 닫는다.
