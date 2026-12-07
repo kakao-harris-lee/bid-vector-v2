@@ -1159,7 +1159,7 @@ _pf_compose_literal "$PF_OVERLAY_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
 if [ "$pf_rc" = 0 ]; then
   _ok "앞 조립 파일도 같은 키를 든다 — 운영 compose 의 그 줄을 지우면 이 값이 남는다는 경고의 전제가 선다"
 else
-  _bad "앞 조립 파일(${PF_OVERLAY_COMPOSE})이 그 키를 들지 않는다(rc ${pf_rc}) — 운영 compose·runbook 의 「지우면 닫히지 않는다」 경고가 그 순간 거짓이다. 둘을 같은 커밋에서 본다"
+  _bad "앞 조립 파일(${PF_OVERLAY_COMPOSE})에서 그 키를 찾지 못했다 — rc 4 는 키 부재, 5 는 app 환경이 매핑이 아님, 3 은 파서 부재다(받은 rc ${pf_rc}). 4·5 라면 운영 compose·runbook 의 「지우면 닫히지 않는다」 경고가 그 순간 거짓이므로 둘을 같은 커밋에서 본다"
 fi
 unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc pf_literal
 unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
