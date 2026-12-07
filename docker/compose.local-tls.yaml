@@ -45,7 +45,8 @@ services:
       # 그 자리는 `compose.prod.yaml` 이다. 중요한 것은 **그 파일이 이 키를 덮지 않으면 여기 값이
       # 운영에 남는다**는 것이다 — 운영에서 닫을 때 거기서 줄을 **지우면** 이 `"true"` 가 그대로
       # 서고 반입 preflight 는 초록이다. 닫는 쪽은 그 값을 `"false"` 로 **바꾼다**(runbook §9.7
-      # 「급히 닫는 법」 · `tools/prod-guards-check.sh` 가 그 둘을 맞댄다).
+      # 「급히 닫는 법」). 그 삭제를 보는 것은 `tools/prod-guards-check.sh` 뿐이다 — 그 걸음만
+      # `compose.prod.yaml` **파일**을 읽고, 해석된 compose 를 보는 걸음에는 이 값이 남아 보인다.
       BIDVECTOR_PUBLICFRESHNESS_ENABLED: "true"
 
   # 이 프로필의 스모크는 ml-serving 을 띄우지 않는다(상류가 아니다). 그래도 비워 둔다 —
