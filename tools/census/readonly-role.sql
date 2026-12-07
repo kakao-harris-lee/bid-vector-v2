@@ -85,17 +85,22 @@ $members$;
 --    옮겨 두었다면 다시 치기가 그것을 지우는 길이 되므로, 기본 권한 행 밖의 소유가 하나라도 있으면
 --    **아무것도 걷지 않고 선다**. 그 판은 사람이 본다(적용 스크립트가 그 사유로 고유 코드를 낸다).
 DO $sweep$
-DECLARE owned text;
+DECLARE held text;
 BEGIN
-  SELECT string_agg(DISTINCT s.classid::regclass::text, ', ') INTO owned
+  -- 가드는 **「소유」를 열거하지 않고 여집합으로** 선다. 그 명령이 지우는 것은 소유 객체만이 아니다 —
+  -- 그 역할을 겨냥한 **행 보안 정책**도 함께 지운다(의존 꼴 `r`, 실측). 소유자가 그 역할의 행을 좁히려
+  -- 제한 정책을 두는 날, 「소유」만 세는 가드는 다시 치기가 그 제한을 조용히 걷게 둔다. 그래서 **부여
+  -- 항목(`a`)과 그 역할 자신의 기본 권한 행이 아닌 것**이 하나라도 있으면 아무것도 걷지 않고 선다 —
+  -- 다음에 생기는 의존 꼴도 같은 쪽으로 떨어진다.
+  SELECT string_agg(DISTINCT s.deptype::text || '/' || s.classid::regclass::text, ', ') INTO held
     FROM pg_catalog.pg_shdepend s
-   WHERE s.deptype = 'o'
-     AND s.refclassid = 'pg_catalog.pg_authid'::regclass
+   WHERE s.refclassid = 'pg_catalog.pg_authid'::regclass
      AND s.refobjid = 'bidvector_readonly'::regrole
-     AND s.classid <> 'pg_catalog.pg_default_acl'::regclass
-     AND s.dbid IN (0, (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()));
-  IF owned IS NOT NULL THEN
-    RAISE EXCEPTION 'readonly-role-guard: 역할이 객체를 소유하고 있다(%) — 아무것도 걷지 않았다. 누가 소유권을 옮겨 두었는지 사람이 보고, 소유권을 되돌린 뒤에 다시 친다', owned;
+     AND s.dbid IN (0, (SELECT oid FROM pg_catalog.pg_database WHERE datname = current_database()))
+     AND s.deptype <> 'a'
+     AND NOT (s.deptype = 'o' AND s.classid = 'pg_catalog.pg_default_acl'::regclass);
+  IF held IS NOT NULL THEN
+    RAISE EXCEPTION 'readonly-role-guard: 역할이 걷기 밖의 것을 가리키고 있다(%) — 아무것도 걷지 않았다. 소유권이나 정책을 누가 두었는지 사람이 보고, 되돌린 뒤에 다시 친다', held;
   END IF;
   DROP OWNED BY bidvector_readonly;
 END
