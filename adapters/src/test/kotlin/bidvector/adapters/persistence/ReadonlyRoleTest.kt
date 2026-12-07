@@ -46,8 +46,13 @@ class ReadonlyRoleTest {
                 ColumnSplit(
                     readable =
                         setOf(
-                            "id", "login_name", "created_at", "updated_at",
-                            "failed_attempts", "locked_until", "closed_at",
+                            "id",
+                            "login_name",
+                            "created_at",
+                            "updated_at",
+                            "failed_attempts",
+                            "locked_until",
+                            "closed_at",
                         ),
                     withheld = setOf("passphrase_hash"),
                 ),
@@ -55,8 +60,12 @@ class ReadonlyRoleTest {
                 ColumnSplit(
                     readable =
                         setOf(
-                            "account_id", "created_at", "last_used_at",
-                            "idle_expires_at", "absolute_expires_at", "revoked_at",
+                            "account_id",
+                            "created_at",
+                            "last_used_at",
+                            "idle_expires_at",
+                            "absolute_expires_at",
+                            "revoked_at",
                         ),
                     withheld = setOf("session_digest", "csrf_digest"),
                 ),
