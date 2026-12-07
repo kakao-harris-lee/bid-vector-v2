@@ -33,7 +33,7 @@ cd "$REPO_ROOT"
 
 _die() { echo "prod-guards-check: $1" >&2; exit "${2:-1}"; }
 
-for t in jq git flock mktemp setsid ps sed awk docker; do
+for t in jq git flock mktemp setsid ps sed awk docker python3; do
   command -v "$t" >/dev/null 2>&1 || _die "$t 가 필요하다" 2
 done
 # 가짜 `docker` 를 PATH 앞에 꽂기 **전에** 진짜 자리를 잡아 둔다 — 채널 env 해석만은 그것으로
@@ -158,9 +158,10 @@ _cfg_json() { # <프로젝트 이름>
       # M17/17M — 공개 신선도 켜기 리터럴. **위 주석이 예고한 그대로** 16E 의 사고가 되풀이됐다:
       # 꼴 술어를 `prod-env.sh` 에 더하면서 이 case 를 늘리지 않아, `_prod_config_surface_ok` 를
       # 지나는 **모든** 양성 대조가 그 술어에서 먼저 죽고(exit 3) 그 아래 축들이 BAD 다섯으로
-      # 가려졌다(실측: 반입 두 줄 · 훑기 셋). 기본값 쪽 값을 쓴다 — 여는 PR 이 그 단언과 이 줄을
-      # **함께** `true` 로 옮긴다.
-      BIDVECTOR_PUBLICFRESHNESS_ENABLED) printf '"%s":"false"' "$key" ;;
+      # 가려졌다(실측: 반입 두 줄 · 훑기 셋). 그래서 이 값은 **운영 조립의 계약 값**을 따라간다 —
+      # 2026-12-07 켜기 PR 이 `prod-env.sh` 의 단언과 이 줄을 **함께** 옮겼다. 둘이 갈리면 이 파일의
+      # 모든 양성 대조가 그 축에서 먼저 죽으므로, 어긋남은 다음 run 에서 바로 드러난다.
+      BIDVECTOR_PUBLICFRESHNESS_ENABLED) printf '"%s":"true"' "$key" ;;
       *)                            printf '"%s":"x"' "$key" ;;
     esac
   done
@@ -1005,6 +1006,145 @@ unset _c
   && _ok "JVM 옵션 술어 — 처방 꼴 ${_jvm_ok_hits} 개를 받고 처방 밖 ${_jvm_bad_hits} 개를 거절한다(두 열이 다 비지 않았다)" \
   || _bad "JVM 옵션 술어 — 두 열의 계수가 맞지 않는다(받음 ${_jvm_ok_hits}/${#_jvm_ok_cases[@]} · 거절 ${_jvm_bad_hits}/${#_jvm_bad_cases[@]})"
 unset _jvm_ok_hits _jvm_bad_hits _jvm_ok_cases _jvm_bad_cases
+
+echo "== prod-env.sh 공개 신선도 켜기 리터럴 — 네 경우를 양방향으로 (M17/17M 켜기)"
+# 운영 조립에서 그 경로가 **열려 있다**가 이 켜기의 전부이고, 해석된 compose 가 그 사실을 나르는
+# 자리는 이 키 하나다. 끄는 길이 운영 env 가 아니라 **PR** 이므로(17M D-1) 그 PR 이 지나는 게이트는
+# 이 단언뿐이다 — 그만큼 한 열로는 모자란다. 참일 때 통과하는 것만 재면 **값을 아예 보지 않는 판**이
+# 같은 초록을 낸다(앞 JVM 축에서 실제로 그랬다: 호출부 0 인 함수가 머리말만으로 「묶었다」였다).
+#
+# **네 경우를 같은 자리에서** 센다 — 참 · 꺼짐 값 · 빈 값 · 키 부재. 마지막 둘은 **다른 축이 잡는다**:
+# 빈 값은 값 단언이, 키 부재는 그보다 **앞에 선 키 집합 등식**이 잡는다. 어느 축이 잡는지까지
+# 문면으로 고정한다 — 「선다」만 재면 두 축 가운데 하나가 사라져도 남은 쪽이 그 자리를 덮어 조용하다.
+_predicate_pubfresh() { # <cfg 파일> — 공유 술어를 그 입력으로 직접 돌린다
+  RUN_RC=0
+  # 형제 helper(`_run`·`_predicate_git`)와 같은 꼴로 로그를 비운다 — 이 블록은 가짜 docker 단언을
+  # 쓰지 않지만, 비우지 않으면 뒤에 그런 단언이 붙는 날 **앞 블록이 남긴 로그**를 읽는다.
+  : > "$SHIM_LOG"
+  ( _prod_config_surface_ok "$(cat "$1")" || { printf '%s\n' "$_PROD_SURFACE_ERR" >&2; exit 1; } ) \
+    > "$T/out" 2> "$T/err" || RUN_RC=$?
+}
+# **바꿔치운다**(더하지 않는다) — 그 축만 옮긴 변종을 짓고 **실제로 바뀌었는지** 먼저 본다.
+# 치환이 0 회면 변종은 원본이고, 그 위의 「거절한다」는 재지 않은 것과 같은 값이다.
+#
+# 대조는 **파일 바이트가 아니라 그 키의 값**이다(형제 변종들과 같은 꼴). `jq` 는 받은 JSON 을 다시
+# 찍으므로 fixture 의 조밀한 꼴과 바이트로 **언제나** 달라진다 — 파일을 비교하면 식이 엉뚱한 자리를
+# 가리켜 값이 그대로여도 「바뀌었다」가 되어 그 단언이 공허해진다.
+#
+# 변종 경로를 **값으로 돌려주지 않는다**: `$(…)` 안의 `_die` 는 서브셸만 끝내고 검사는 그대로
+# 이어진다(전제 실패가 조용히 통과가 된다). 고정 자리에 짓고 호출자가 그 자리를 읽는다.
+PF_ENV='.services.app.environment.BIDVECTOR_PUBLICFRESHNESS_ENABLED'
+PF_VARIANT="$T/cfg-pubfresh.json"
+_pubfresh_value() { # <cfg 파일> — 그 키의 값(키가 없으면 표식 — 빈 값과 가른다)
+  jq -r "${PF_ENV} // \"(키 없음)\"" "$1"
+}
+_pubfresh_variant() { # <jq 식> — $PF_VARIANT 에 변종을 짓는다
+  local got want
+  jq "$1" "$T/cfg.json" > "$PF_VARIANT" \
+    || _die "공개 신선도 변종 fixture 를 짓지 못했다 — 판정 불가" 2
+  # **읽기 실패를 「바뀌었다」로 접지 않는다**: `[ "$(…)" != "$(…)" ]` 꼴에서는 `jq` 가 죽어도 빈
+  # 문자열이 될 뿐이고, 피연산자 자리라 `set -e` 가 발화하지 않는다 — 변종 쪽만 못 읽어도
+  # 「달라졌다」가 참이 되어 치환 0 회 가드가 **공허하게 통과**한다. 먼저 **대입**으로 받는다:
+  # `var=$(cmd)` 의 종료 코드는 그 명령의 것이므로 읽기 실패가 여기서 멈춘다. 「비어 있지 않음」으로
+  # 가르지 않는 사유는 **빈 값이 재는 경우 가운데 하나**라서다(빈 문자열은 정당한 입력이다).
+  got="$(_pubfresh_value "$PF_VARIANT")" \
+    || _die "공개 신선도 변종에서 그 키를 읽지 못했다 — 판정 불가" 2
+  want="$(_pubfresh_value "$T/cfg.json")" \
+    || _die "공개 신선도 원본에서 그 키를 읽지 못했다 — 판정 불가" 2
+  [ "$got" != "$want" ] \
+    || _die "공개 신선도 변종의 그 키 값이 원본과 같다(치환 0 회) — 판정 불가" 2
+}
+_predicate_pubfresh "$T/cfg.json"
+_expect_rc 0 "양성 — 켜기 리터럴이 계약 값이면 통과한다(그 값은 이 파일의 fixture case 와 prod-env.sh 의 단언이 함께 쥔다)"
+_pubfresh_variant "${PF_ENV} = \"false\""
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 꺼짐 값이면 거절한다(끄는 길은 운영 env 가 아니라 그 줄을 되돌리는 PR 이다)"
+_expect_text '공개 신선도 켜기 리터럴' "음성 — 꺼짐 값이 선 자리가 그 축이다"
+_pubfresh_variant "${PF_ENV} = \"\""
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 빈 값이면 거절한다(빈 값은 기동을 막지 않는 조용한 꺼짐이다)"
+_expect_text '공개 신선도 켜기 리터럴' "음성 — 빈 값이 선 자리도 같은 축이다"
+_pubfresh_variant "del(${PF_ENV})"
+_predicate_pubfresh "$PF_VARIANT"
+_expect_rc 1 "음성 — 키가 통째로 없으면 거절한다(없음을 통과로 읽지 않는다)"
+_expect_text '빠짐\[app\.BIDVECTOR_PUBLICFRESHNESS_ENABLED' "음성 — 키 부재는 앞에 선 키 집합 등식이 잡는다(그 문면이 빠진 키를 든다)"
+
+echo "== 운영 compose 가 그 켜기 키를 명시적으로 드는가 (M17/17M 켜기 · vr M-2)"
+# **열려 있던 축은 이것 하나다.** 운영 조립은 compose 를 `BIDVECTOR_PROD_COMPOSE_FILES` 의 순서로
+# 싣고 **가운데 `docker/compose.local-tls.yaml` 이 같은 키를 참으로 둔다**. 그래서 운영 compose 에서
+# 그 줄을 **지우면** 해석값이 그 참으로 남아 — 실 compose 를 해석하는 걸음도, 운영 env 키 등식도,
+# 위 fixture 축도 전부 **초록**이다(실측). 닫는 것은 앱의 기본값이 아니라 운영 compose 의 **명시적
+# 거짓**이므로, 「지우면 기본값(꺼짐)으로 돌아간다」고 믿고 줄을 지우는 끄기 시도에서 경로는 열린 채
+# 남는다. 그 믿음은 이 파일의 주석이 막지 못한다 — 구조가 막아야 한다.
+#
+# **값 등식은 여기서 재지 않는다.** 그 축은 `tools/prod-proxy-sites-check.sh` 가 매 PR 에서 **실
+# compose 를 해석해** 같은 술어(`_prod_config_surface_ok`)로 이미 잰다 — 사본을 두지 않는다. 여기서
+# 재는 것은 그 해석이 **볼 수 없는 것**, 곧 이 파일 자신이 그 키를 들고 있는가뿐이다.
+#
+# **위 블록의 「키 부재」 경우와는 다른 축이다.** 그쪽은 **해석된** config 에서 키가 사라진 상태이고,
+# 이 삭제는 해석값을 바꾸지 않는다 — 두 경우는 서로 대응하지 않는다.
+#
+# 읽기는 **YAML 파서**다(텍스트 계수가 아니다). 꼴을 열거하면 다른 꼴로 다시 열린다 — 흐름 매핑·
+# 따옴표 친 키·다른 들여쓰기가 전부 같은 값을 뜻한다. 파서가 없으면 **exit 2 로 멈춘다**: 재지 못한
+# 것은 통과가 아니다(예약 감시 워크플로 검사와 같은 규율 — 그 걸음도 같은 job 에서 같은 파서를 쓴다).
+PF_KEY=BIDVECTOR_PUBLICFRESHNESS_ENABLED
+PF_PROD_COMPOSE=docker/compose.prod.yaml
+PF_OVERLAY_COMPOSE=docker/compose.local-tls.yaml
+_pf_compose_literal() { # <compose 파일> <키> — services.app.environment 의 그 값. 3 파서 없음 · 4 키 부재 · 5 꼴
+  python3 -I - "$1" "$2" <<'PY'
+import sys
+
+try:
+    import yaml
+except ImportError:
+    sys.exit(3)
+
+
+class Loader(yaml.SafeLoader):
+    pass
+
+
+def tagged(loader, suffix, node):
+    # compose 확장 태그(`!override` 따위)를 **값으로** 받는다. 모르는 태그에서 멈추면 이 축이
+    # 그 파일에서 영영 재지 못하는 것이 되고, 그것은 통과도 거절도 아니다.
+    if isinstance(node, yaml.ScalarNode):
+        return loader.construct_scalar(node)
+    if isinstance(node, yaml.SequenceNode):
+        return loader.construct_sequence(node, deep=True)
+    return loader.construct_mapping(node, deep=True)
+
+
+Loader.add_multi_constructor("!", tagged)
+
+try:
+    with open(sys.argv[1], encoding="utf-8") as handle:
+        document = yaml.load(handle, Loader=Loader)
+except Exception:
+    sys.exit(5)
+
+services = (document or {}).get("services")
+if not isinstance(services, dict):
+    sys.exit(5)
+environment = (services.get("app") or {}).get("environment")
+if not isinstance(environment, dict):
+    sys.exit(5)
+if sys.argv[2] not in environment:
+    sys.exit(4)
+value = environment[sys.argv[2]]
+sys.stdout.write("" if value is None else str(value))
+PY
+}
+pf_rc=0
+_pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
+case "$pf_rc" in
+  0) _ok "운영 compose 가 그 켜기 키를 명시적으로 든다(파서가 읽은 app 환경 매핑에 그 이름이 있다 — 값은 여기서 보지 않는다)" ;;
+  4) _bad "운영 compose 가 그 켜기 키를 **명시적으로** 들지 않는다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**" ;;
+  3) _die "PyYAML 이 없다 — 운영 compose 를 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
+  5) _die "운영 compose 를 파서로 읽었으나 services.app.environment 가 매핑이 아니다 — 판정 불가" 2 ;;
+  *) _die "운영 compose 의 그 키를 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2 ;;
+esac
+unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
