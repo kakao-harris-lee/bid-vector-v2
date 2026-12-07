@@ -94,15 +94,24 @@ WITH me AS (
   -- 앞으로** 부여를 냈는가」를 보므로 **모든 역할 앞으로 난 부여**와 **그 역할이 소유한 객체**를 싣지
   -- 않는다 — 그 아홉 가지에서 자세가 맞다고 나왔고 역할이 실제로 썼다(17F-role verifier r2 재현).
   -- `has_*_privilege` 는 모든 역할 경로와 멤버십을 함께 푼다.
+  -- **술어를 `CASE` 안에 둔다.** `WHERE relkind = … AND has_…_privilege(…)` 는 평가 순서를 보장하지
+  -- 않아, 시퀀스 술어가 인덱스·제약에도 불려 질의가 통째로 선다(실측: `"account_pkey" is not a
+  -- sequence`). `CASE` 는 필요한 가지만 평가한다.
   SELECT 'relation-write', relname
     FROM own_relations
-   WHERE relkind IN ('r', 'p', 'v', 'm', 'f')
-     AND (pg_catalog.has_table_privilege(cid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
-          OR pg_catalog.has_any_column_privilege(cid, 'INSERT,UPDATE,REFERENCES'))
+   WHERE CASE
+           WHEN relkind IN ('r', 'p', 'v', 'm', 'f')
+             THEN pg_catalog.has_table_privilege(cid, 'INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER')
+                  OR pg_catalog.has_any_column_privilege(cid, 'INSERT,UPDATE,REFERENCES')
+           ELSE false
+         END
   UNION ALL
   SELECT 'sequence-use', relname
     FROM own_relations
-   WHERE relkind = 'S' AND pg_catalog.has_sequence_privilege(cid, 'USAGE,UPDATE')
+   WHERE CASE
+           WHEN relkind = 'S' THEN pg_catalog.has_sequence_privilege(cid, 'USAGE,UPDATE')
+           ELSE false
+         END
   UNION ALL
   -- **직접 부여 없이 읽히는 열** — 모든 역할 앞으로 난 읽기 부여가 보류 열을 여는 길이다. 보류 열
   -- 목록을 여기 다시 적지 않는다(사본 0): 「유효 SELECT 가 참인데 그 역할 앞의 표·열 ACL 항목이
@@ -112,8 +121,11 @@ WITH me AS (
     JOIN pg_catalog.pg_class c ON c.oid = r.cid
     JOIN pg_catalog.pg_attribute a ON a.attrelid = r.cid AND a.attnum > 0 AND NOT a.attisdropped,
          me
-   WHERE r.relkind IN ('r', 'p', 'v', 'm', 'f')
-     AND pg_catalog.has_column_privilege(r.cid, a.attnum, 'SELECT')
+   WHERE CASE
+           WHEN r.relkind IN ('r', 'p', 'v', 'm', 'f')
+             THEN pg_catalog.has_column_privilege(r.cid, a.attnum, 'SELECT')
+           ELSE false
+         END
      AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(c.relacl) x
                       WHERE x.grantee = me.rid AND x.privilege_type = 'SELECT')
      AND NOT EXISTS (SELECT FROM pg_catalog.aclexplode(a.attacl) x
