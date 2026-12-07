@@ -40,7 +40,7 @@ _bad() { FAIL=$((FAIL + 1)); echo "  BAD  — $1" >&2; }
 # ── 전제 ① 이미지 핀은 `docker/compose.yaml` 이 든다(사본을 적지 않는다) ─────────────────
 IMAGE="$(sed -n 's/^[[:space:]]*image:[[:space:]]*\(postgres:[^[:space:]]*\)[[:space:]]*$/\1/p' docker/compose.yaml)"
 [ -n "$IMAGE" ] || _die "docker/compose.yaml 에서 postgres 이미지 줄을 읽지 못했다" 2
-[ "$(printf '%s\n' "$IMAGE" | grep -c '')" -eq 1 ] || _die "postgres 이미지 줄이 하나가 아니다: $IMAGE" 2
+[ "$(printf '%s\n' "$IMAGE" | command grep -c '')" -eq 1 ] || _die "postgres 이미지 줄이 하나가 아니다: $IMAGE" 2
 case "$IMAGE" in
   *@sha256:*) : ;;
   *) _die "postgres 이미지 핀에 digest 가 없다: $IMAGE" 2 ;;
@@ -55,6 +55,7 @@ PROD_TARGET="${BIDVECTOR_PROD_PROJECT}-postgres-1"
 T="$(mktemp -d)" || _die "임시 디렉터리를 만들지 못했다" 2
 THROWAWAY="bv-readonly-role-check-$$"
 SHIM_LOG="$T/docker-calls.log"
+SHIM_REFUSALS="$T/docker-refusals.log"
 
 _cleanup() {
   "$REAL_DOCKER" rm -f -v "$THROWAWAY" >/dev/null 2>&1 || true
@@ -66,19 +67,24 @@ mkdir -p "$T/bin"
 cat > "$T/bin/docker" <<SHIM
 #!/usr/bin/env bash
 # 운영 컨테이너 이름을 버릴 이름으로 **바꿔친다**. 바꿔치지 못한 채 운영 이름이 남으면 **선다**.
+#
+# **적는 것이 가드보다 앞이다.** 가드 뒤에 적으면 「운영 이름이 실 docker 로 나갔다」가 구성상 로그에
+# 나타날 수 없어 그 단언이 영원히 초록이 된다(cr r1 L-3). 지금은 **보내려던 argv** 를 먼저 적고,
+# 거절한 호출은 거절 줄을 따로 남긴다 — 둘 다 셀 수 있다.
 set -uo pipefail
 args=()
 for a in "\$@"; do
   if [ "\$a" = "${PROD_TARGET}" ]; then args+=("${THROWAWAY}"); else args+=("\$a"); fi
 done
+printf '%s\n' "\${args[*]}" >> "${SHIM_LOG}"
 for a in "\${args[@]}"; do
   case "\$a" in
     *${BIDVECTOR_PROD_PROJECT}*)
       echo "readonly-role-check shim: 운영 이름이 인자에 남았다(\$a) — 실 docker 를 부르지 않는다" >&2
+      printf 'REFUSED %s\n' "\${args[*]}" >> "${SHIM_REFUSALS}"
       exit 97 ;;
   esac
 done
-printf '%s\n' "\${args[*]}" >> "${SHIM_LOG}"
 exec "${REAL_DOCKER}" "\${args[@]}"
 SHIM
 chmod 0755 "$T/bin/docker"
@@ -118,6 +124,8 @@ CREATE TABLE notice (
   notice_number TEXT NOT NULL
 );
 CREATE VIEW notice_open AS SELECT id, notice_number FROM notice;
+CREATE SCHEMA elsewhere;
+CREATE TABLE elsewhere.t (id int);
 GRANT SELECT ON account TO bidvector_app;
 INSERT INTO account (login_name, passphrase_hash, created_at) VALUES ('fixture', 'hash-value', now());
 INSERT INTO browser_session (session_digest, account_id, csrf_digest, created_at)
@@ -128,8 +136,8 @@ FIXTURE
 
 # ── 로그 계수 — 접속 전/질의 전을 가르는 두 수 ───────────────────────────────────────────
 # `log_connections` 의 인증 줄과 `log_statement` 의 조사 질의 줄을 **따로** 센다.
-_authorized() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | grep -c 'connection authorized: user=bidvector_readonly' || true; }
-_census_queries() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | grep -c 'SHOW server_encoding' || true; }
+_authorized() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | command grep -c 'connection authorized: user=bidvector_readonly' || true; }
+_census_queries() { "$REAL_DOCKER" logs "$THROWAWAY" 2>&1 | command grep -c 'SHOW server_encoding' || true; }
 
 CENSUS_SQL=tools/census/server-encoding.sql
 ROLE_SQL=tools/census/readonly-role.sql
@@ -153,12 +161,22 @@ _apply_with_env() { # <KEY=VALUE…> -- <인자…>
   ( export "${assignments[@]}"; _apply "$@" )
 }
 _rc() { set +e; "$@"; local rc=$?; set -e; printf '%s' "$rc"; }
-_err_has() { grep -q -- "$1" "$T/err"; }
+_err_has() { command grep -q -- "$1" "$T/err"; }
+
+
+# 접속 규칙 줄을 버릴 컨테이너의 파일에 **더하고 걷는다**. `pg_hba_file_rules` 는 호출마다 파일을 다시
+# 읽으므로 reload 가 필요 없다(실측).
+_hba_push() { "$REAL_DOCKER" exec "$THROWAWAY" bash -c "printf '%s\n' \"$1\" >> /var/lib/postgresql/data/pg_hba.conf"; }
+_hba_pop() { "$REAL_DOCKER" exec "$THROWAWAY" bash -c "sed -i '\$d' /var/lib/postgresql/data/pg_hba.conf"; }
+
+# 역할이 **그 역할 자신으로** 치는 자리(자기 설정·자기 비밀번호는 역할 자신이 걸 수 있다).
+_as_role() { "$REAL_DOCKER" exec -i "$THROWAWAY" psql -X -U bidvector_readonly -d bv_check -q -At -v ON_ERROR_STOP=1 -c "$1"; }
 
 echo "== 1. 역할이 없을 때 — 접속 전에 선다 =="
 _a0="$(_authorized)" _q0="$(_census_queries)"
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 4 ] && _ok "역할 없음 → 종료 코드 4" || _bad "역할 없음 → 종료 코드 4 여야 하는데 $rc"
+[ "$(_authorized)" = "$_a0" ] && _ok "역할 없음 → 인증된 접속 0 회(접속 전에 섰다)" || _bad "역할이 없는데 인증된 접속이 늘었다"
 [ "$(_census_queries)" = "$_q0" ] && _ok "역할 없음 → 조사 질의 0 회" || _bad "역할 없음인데 조사 질의가 서버에 닿았다"
 _err_has 'bidvector_readonly' && _ok "거절 문면이 역할 이름을 댄다" || _bad "거절 문면이 역할 이름을 대지 않는다"
 
@@ -167,29 +185,33 @@ rc="$(_rc _apply)"
 [ "$rc" = 0 ] && _ok "플래그 없는 실행 → 종료 코드 0" || _bad "플래그 없는 실행 → 0 이어야 하는데 $rc"
 [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname = 'bidvector_readonly'")" = 0 ] \
   && _ok "플래그 없는 실행 뒤에도 역할이 없다(쓰지 않았다)" || _bad "플래그 없는 실행이 역할을 만들었다"
+_err_has '재지 못했다' && _ok "재지 못한 것을 어긋남과 다른 문면으로 말한다" || _bad "재지 못함의 문면이 없다"
 
 echo "== 3. 적용 — 커밋된 그 파일 하나를 보낸다 =="
 rc="$(_rc _apply --apply)"
 [ "$rc" = 0 ] && _ok "--apply → 종료 코드 0" || { _bad "--apply → 0 이어야 하는데 $rc"; cat "$T/err" >&2; }
 [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_roles WHERE rolname = 'bidvector_readonly'")" = 1 ] \
   && _ok "역할이 섰다" || _bad "역할이 서지 않았다"
-grep -q 'hba' "$T/out" "$T/err" && _ok "확인 출력이 접속 규칙의 수를 낸다" || _bad "확인 출력에 접속 규칙의 수가 없다"
+command grep -q 'hba|0|0' "$T/out" && _ok "확인 출력이 접속 규칙의 수를 낸다(이 컨테이너는 0|0)" || _bad "확인 출력에 접속 규칙의 수가 없다"
 
 echo "== 4. 맞는 역할 — 질의가 통과한다 =="
 _q0="$(_census_queries)"
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 0 ] && _ok "자세가 맞으면 종료 코드 0" || { _bad "자세가 맞는데 $rc"; cat "$T/err" >&2; }
-grep -q 'UTF8' "$T/out" && _ok "질의 결과가 나왔다" || _bad "질의 결과가 나오지 않았다"
+command grep -q 'UTF8' "$T/out" && _ok "질의 결과가 나왔다" || _bad "질의 결과가 나오지 않았다"
 [ "$(_census_queries)" -gt "$_q0" ] && _ok "조사 질의가 서버에 닿았다" || _bad "조사 질의가 서버에 닿지 않았다"
 
 echo "== 5. 자세 변이 — 항목 하나씩 바꿔치운다 =="
+# 「질의 전 거절」은 **점검 접속이 실제로 섰다**까지 단언한다(종료 코드 5 만으로는 접속 전과 갈리지
+# 않는다 — 머리말이 로그의 두 수로 가른다고 적은 그 자리다).
 _mutate() { # <이름> <변이 SQL> <되돌림 SQL> <기대 사유 항목>
-  local label="$1" apply_sql="$2" revert_sql="$3" item="$4" q0 rc
+  local label="$1" apply_sql="$2" revert_sql="$3" item="$4" q0 a0 rc
   _owner "$apply_sql" >/dev/null
-  q0="$(_census_queries)"
+  q0="$(_census_queries)" a0="$(_authorized)"
   rc="$(_rc _tunnel "$CENSUS_SQL")"
   if [ "$rc" = 5 ]; then _ok "$label → 종료 코드 5(질의 전 거절)"; else _bad "$label → 5 여야 하는데 $rc"; fi
   if _err_has "$item"; then _ok "$label → 사유가 '$item'"; else _bad "$label → 사유에 '$item' 이 없다"; fi
+  if [ "$(_authorized)" -gt "$a0" ]; then _ok "$label → 점검 접속은 섰다"; else _bad "$label → 점검 접속이 서지 않았다(접속 전 거절이다)"; fi
   if [ "$(_census_queries)" = "$q0" ]; then _ok "$label → 조사 질의 0 회"; else _bad "$label → 조사 질의가 닿았다"; fi
   _owner "$revert_sql" >/dev/null
   rc="$(_rc _tunnel "$CENSUS_SQL")"
@@ -210,10 +232,10 @@ _mutate "역할 설정" \
   "ALTER ROLE bidvector_readonly RESET ALL" "role-settings"
 _mutate "표 쓰기 권한" \
   "GRANT INSERT ON notice TO bidvector_readonly" \
-  "REVOKE INSERT ON notice FROM bidvector_readonly" "write-privileges"
+  "REVOKE INSERT ON notice FROM bidvector_readonly" "acl-beyond-select"
 _mutate "열 단위 쓰기 권한" \
   "GRANT UPDATE (notice_number) ON notice TO bidvector_readonly" \
-  "REVOKE UPDATE (notice_number) ON notice FROM bidvector_readonly" "write-privileges"
+  "REVOKE UPDATE (notice_number) ON notice FROM bidvector_readonly" "acl-beyond-select"
 _mutate "large object 생성 실행권" \
   "GRANT EXECUTE ON FUNCTION pg_catalog.lo_create(oid) TO PUBLIC" \
   "REVOKE EXECUTE ON FUNCTION pg_catalog.lo_create(oid) FROM PUBLIC" "large-object-execute"
@@ -223,6 +245,71 @@ _mutate "세션 주체" \
   "ALTER ROLE bidvector_readonly RESET ALL; REVOKE bidvector_app FROM bidvector_readonly; ALTER ROLE bidvector_readonly NOINHERIT" \
   "session-subject"
 
+echo "== 5b. 권한 항목은 열거가 아니라 ACL 전수다 =="
+# 앞 판의 술어는 「public 의 표·뷰에 SELECT 밖의 권한 0」이라 시퀀스·스키마·DB·다른 스키마·카탈로그를
+# 보지 못했다(verifier r1 M-1 · cr r1 M-5). 다섯을 하나씩 바꿔치운다.
+_mutate "시퀀스 USAGE" \
+  "GRANT USAGE ON SEQUENCE notice_id_seq TO bidvector_readonly" \
+  "REVOKE ALL ON SEQUENCE notice_id_seq FROM bidvector_readonly" "acl-beyond-select"
+_mutate "스키마 CREATE" \
+  "GRANT CREATE ON SCHEMA public TO bidvector_readonly" \
+  "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" "acl-beyond-select"
+_mutate "DB CREATE" \
+  "GRANT CREATE ON DATABASE bv_check TO bidvector_readonly" \
+  "REVOKE ALL ON DATABASE bv_check FROM bidvector_readonly" "acl-beyond-select"
+_mutate "다른 스키마 표 INSERT" \
+  "GRANT INSERT ON elsewhere.t TO bidvector_readonly" \
+  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" "acl-beyond-select"
+_mutate "카탈로그 표 SELECT" \
+  "GRANT SELECT ON pg_catalog.pg_authid TO bidvector_readonly" \
+  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" "acl-beyond-select"
+
+echo "== 5c. 다시 치기가 걷는 범위와 자세만 세우는 범위를 가른다 =="
+# 역할 SQL 이 걷는 것은 **public 의 표·그 밖의 관계·함수와 그 스키마·그 DB** 에 그 역할 앞으로 난
+# 부여까지다. 다른 스키마의 손 부여와 카탈로그의 손 부여는 **걷지 않고 자세가 세운다** — 그런 부여를
+# 낼 수 있는 것은 소유자뿐이고 경계 밖이다(계약 갱신 ③ D-8).
+_clears() { # <이름> <변이 SQL> <되돌림 SQL> <다시 치면 걷히는가: yes|no>
+  local label="$1" apply_sql="$2" revert_sql="$3" expect="$4" rc
+  _owner "$apply_sql" >/dev/null
+  rc="$(_rc _apply --apply)"
+  rc="$(_rc _tunnel "$CENSUS_SQL")"
+  if [ "$expect" = yes ]; then
+    if [ "$rc" = 0 ]; then _ok "$label → 다시 치기가 걷는다"; else _bad "$label → 다시 쳤는데 $rc"; fi
+  else
+    if [ "$rc" = 5 ]; then _ok "$label → 다시 쳐도 남는다(자세가 세운다 · 소유자만 낼 수 있는 부여다)"; else _bad "$label → 5 여야 하는데 $rc"; fi
+  fi
+  _owner "$revert_sql" >/dev/null
+  rc="$(_rc _apply --apply)"
+  [ "$rc" = 0 ] || _bad "$label 되돌림 뒤 적용이 $rc"
+}
+_clears "시퀀스 USAGE" \
+  "GRANT USAGE ON SEQUENCE notice_id_seq TO bidvector_readonly" \
+  "REVOKE ALL ON SEQUENCE notice_id_seq FROM bidvector_readonly" yes
+_clears "스키마 CREATE" \
+  "GRANT CREATE ON SCHEMA public TO bidvector_readonly" \
+  "REVOKE ALL ON SCHEMA public FROM bidvector_readonly" yes
+_clears "DB CREATE" \
+  "GRANT CREATE ON DATABASE bv_check TO bidvector_readonly" \
+  "REVOKE ALL ON DATABASE bv_check FROM bidvector_readonly" yes
+_clears "다른 스키마 표 INSERT" \
+  "GRANT INSERT ON elsewhere.t TO bidvector_readonly" \
+  "REVOKE ALL ON elsewhere.t FROM bidvector_readonly" no
+_clears "카탈로그 표 SELECT" \
+  "GRANT SELECT ON pg_catalog.pg_authid TO bidvector_readonly" \
+  "REVOKE ALL ON pg_catalog.pg_authid FROM bidvector_readonly" no
+
+echo "== 5d. 뷰는 읽기 범위 밖이다 =="
+# 뷰는 **뷰 소유자의 권한으로** 돌아 통짜 부여가 보류 열을 다시 연다(cr r1 M-6). 부여 대상은 표뿐이다.
+_owner "CREATE VIEW credential_peek AS SELECT passphrase_hash FROM account" >/dev/null
+rc="$(_rc _apply --apply)"
+[ "$rc" = 0 ] && _ok "뷰가 있어도 적용은 선다" || _bad "뷰가 있는데 적용이 $rc"
+[ "$(_owner "SELECT pg_catalog.has_any_column_privilege('bidvector_readonly', 'public.credential_peek', 'SELECT')::text")" = false ] \
+  && _ok "그 뷰는 역할에게 읽히지 않는다" || _bad "뷰가 읽힌다 — 보류 열이 그 길로 열렸다"
+rc="$(_rc _tunnel "$CENSUS_SQL")"
+[ "$rc" = 0 ] && _ok "뷰는 「읽히지 않는 표」 계수에도 들지 않는다(자세 ok)" || _bad "뷰 때문에 통로가 $rc"
+_owner "DROP VIEW credential_peek" >/dev/null
+_apply --apply > "$T/out" 2> "$T/err" || _bad "뷰를 지운 뒤 적용이 실패했다"
+
 echo "== 6. 읽히지 않는 표 — 수와 처방을 말하고 질의는 통과한다 =="
 _owner "CREATE TABLE arrived_later (id int)" >/dev/null
 rc="$(_rc _tunnel "$CENSUS_SQL")"
@@ -231,7 +318,8 @@ rc="$(_rc _tunnel "$CENSUS_SQL")"
 # 늘 있으므로 앞 꼴로 가른다(앞 판은 두 줄을 같은 문자열로 찾아 음성 대조가 공허했다).
 _err_has '읽히지 않는 표가' && _ok "읽히지 않는 표의 수를 말한다" || _bad "읽히지 않는 표를 말하지 않는다"
 _err_has "$APPLY" && _ok "처방(다시 치기)을 말한다" || _bad "처방을 말하지 않는다"
-_apply --apply >/dev/null 2>&1
+rc="$(_rc _apply --apply)"
+[ "$rc" = 0 ] || _bad "다시 치기가 $rc 로 끝났다"
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 if [ "$rc" = 0 ] && ! _err_has '읽히지 않는 표가'; then
   _ok "다시 친 뒤 그 말이 사라진다"
@@ -239,7 +327,8 @@ else
   _bad "다시 쳤는데 읽히지 않는 표가 남았다(종료 코드 $rc)"
 fi
 _owner "DROP TABLE arrived_later" >/dev/null
-_apply --apply >/dev/null 2>&1
+rc="$(_rc _apply --apply)"
+[ "$rc" = 0 ] || _bad "표를 지운 뒤 적용이 $rc"
 
 echo "== 7. 사용자 이름을 바꾸려는 인자·환경 =="
 rc="$(_rc _tunnel_with_env PGUSER=bv_owner PGDATABASE=postgres -- "$CENSUS_SQL")"
@@ -260,20 +349,72 @@ echo "== 9. 적용 스크립트는 다른 경로를 받지 않는다 =="
 _a0="$(_authorized)"
 rc="$(_rc _apply --apply "$CENSUS_SQL")"
 [ "$rc" = 2 ] && _ok "경로 인자 → 종료 코드 2" || _bad "경로 인자 → 2 여야 하는데 $rc"
+[ "$(_authorized)" = "$_a0" ] && _ok "경로 인자 → 접속 0 회" || _bad "경로 인자인데 접속했다"
+# 환경 축의 음성 대조는 **보낸 것이 역할 SQL 임을 함께 센다**(cr r1 M-2): 그 환경을 듣는 판에서는
+# 조사 질의가 소유자 접속으로 서서 질의 계수가 는다. `rc = 0` 하나만 보면 변이를 심어도 초록이다.
+_q0="$(_census_queries)"
 rc="$(_rc _apply_with_env BIDVECTOR_CENSUS_ROLE_SQL="$CENSUS_SQL" -- --apply)"
-[ "$rc" = 0 ] && _ok "경로를 주려는 환경변수는 듣지 않는다" || _bad "경로 환경변수에 $rc"
+if [ "$rc" = 0 ] && [ "$(_census_queries)" = "$_q0" ]; then
+  _ok "경로를 주려는 환경변수는 듣지 않는다(보낸 것은 역할 SQL 이다)"
+else
+  _bad "경로 환경변수에 rc=$rc · 조사 질의 계수가 움직였다"
+fi
 
 echo "== 10. 수렴 — 역할이 스스로 바꾼 것을 다시 치기가 지운다 =="
-_owner "ALTER ROLE bidvector_readonly PASSWORD 'self-set'; ALTER ROLE bidvector_readonly SET statement_timeout = '1s'" >/dev/null
-_apply --apply >/dev/null 2>&1
+# 역할이 **자기 자신으로** 건다(소유자가 대신 걸면 역할이 할 수 있는 일을 재는 것이 아니다).
+_as_role "ALTER ROLE bidvector_readonly PASSWORD 'self-set'" >/dev/null
+_as_role "ALTER ROLE bidvector_readonly SET statement_timeout = '1s'" >/dev/null
+_as_role "ALTER ROLE bidvector_readonly IN DATABASE bv_check SET search_path = pg_temp" >/dev/null
+[ "$(_owner "SELECT count(*) FROM pg_catalog.pg_db_role_setting WHERE setrole = 'bidvector_readonly'::regrole AND setdatabase <> 0")" = 1 ] \
+  && _ok "역할이 DB 한정 설정을 걸 수 있다(변이가 실제로 섰다)" || _bad "DB 한정 설정 변이가 서지 않았다"
+rc="$(_rc _apply --apply)"
+[ "$rc" = 0 ] || _bad "다시 치기가 $rc 로 끝났다"
 [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_db_role_setting WHERE setrole = 'bidvector_readonly'::regrole")" = 0 ] \
-  && _ok "다시 치기가 역할 설정을 지운다" || _bad "역할 설정이 남았다"
+  && _ok "다시 치기가 역할 설정을 **범위와 무관하게** 지운다" || _bad "역할 설정이 남았다(DB 한정 포함)"
+[ "$(_owner "SELECT (rolpassword IS NULL)::text FROM pg_catalog.pg_authid WHERE rolname = 'bidvector_readonly'")" = true ] \
+  && _ok "다시 치기가 역할이 스스로 단 비밀번호를 지운다" || _bad "비밀번호가 남았다"
 rc="$(_rc _tunnel "$CENSUS_SQL")"
 [ "$rc" = 0 ] && _ok "다시 친 뒤 통로가 선다" || _bad "다시 친 뒤 $rc"
 
-echo "== 11. 가짜 docker 가 실제로 섰다 =="
-grep -q "$THROWAWAY" "$SHIM_LOG" && _ok "통로·적용의 docker 호출이 버릴 컨테이너로 갔다" || _bad "가짜 docker 호출 기록이 없다"
-grep -q "$BIDVECTOR_PROD_PROJECT" "$SHIM_LOG" && _bad "운영 이름이 실 docker 로 나갔다" || _ok "운영 이름은 한 번도 실 docker 로 나가지 않았다"
+echo "== 11. 망 경로의 전제 — 비밀번호를 묻지 않는 접속 규칙을 센다 =="
+# 세는 것은 「무인증」 열거가 아니라 **loopback 밖에서 오고 비밀번호를 묻지 않는(거절도 아닌)** 줄이다.
+# `VALID UNTIL` 은 비밀번호 계열 인증에서만 검사되므로, `ident`·`cert` 같은 줄은 기한도 비밀번호도 보지
+# 않는다(cr r1 M-3). loopback 판정은 주소와 **넷마스크를 함께** 본다(verifier r1 M-2).
+_hba_case() { # <줄> <세어져야 하는가: yes|no>
+  local line="$1" expect="$2" rc
+  _hba_push "$line"
+  rc="$(_rc _apply --apply)"
+  if [ "$expect" = yes ]; then
+    if [ "$rc" = 8 ] && _err_has '접속 규칙'; then _ok "접속 규칙 '$line' → 센다(종료 코드 8)"; else _bad "'$line' → 8 이어야 하는데 $rc"; fi
+  else
+    if [ "$rc" = 0 ]; then _ok "접속 규칙 '$line' → 세지 않는다"; else _bad "'$line' → 0 이어야 하는데 $rc"; fi
+  fi
+  _hba_pop
+}
+_hba_case "host all all 127.0.0.0/8 trust" no
+_hba_case "host all all 127.0.0.1/0 trust" yes
+_hba_case "host all all 10.0.0.0/8 trust" yes
+_hba_case "host all all all trust" yes
+_hba_case "host all all samehost trust" yes
+_hba_case "host all all samenet trust" yes
+_hba_case "host all all some.host.example trust" yes
+_hba_case "host all all 10.0.0.0/8 ident" yes
+_hba_case "host all all 10.0.0.0/8 scram-sha-256" no
+_hba_case "host all all 10.0.0.0/8 reject" no
+# 읽지 못한 줄도 같은 쪽이다 — `cert` 는 `host` 줄에서 형식 오류이고 그 줄은 판정 불가다.
+_hba_case "host all all 10.0.0.0/8 cert" yes
+rc="$(_rc _apply --apply)"
+[ "$rc" = 0 ] && _ok "줄을 걷으면 다시 0 으로 끝난다(양성 대조)" || _bad "걷은 뒤에도 $rc"
+
+echo "== 12. 가짜 docker 가 실제로 섰다 =="
+command grep -q "$THROWAWAY" "$SHIM_LOG" && _ok "통로·적용의 docker 호출이 버릴 컨테이너로 갔다" || _bad "가짜 docker 호출 기록이 없다"
+# 가짜는 **보내려던 argv 를 가드보다 먼저** 적는다 — 그래서 이 단언은 붉어질 수 있다.
+if command grep -q "$BIDVECTOR_PROD_PROJECT" "$SHIM_LOG"; then
+  _bad "운영 이름이 든 호출이 있었다"
+else
+  _ok "운영 이름이 든 호출은 한 번도 없었다(가드보다 먼저 적는 로그에서 센다)"
+fi
+[ ! -s "$SHIM_REFUSALS" ] && _ok "가짜 docker 의 거절 0 회(바꿔치기가 매번 섰다)" || _bad "가짜 docker 가 거절한 호출이 있다"
 
 echo ""
 echo "readonly-role-check: ok=${PASS} bad=${FAIL}"

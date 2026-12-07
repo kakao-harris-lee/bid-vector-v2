@@ -1,5 +1,6 @@
 package bidvector.adapters.persistence
 
+import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
@@ -30,15 +31,34 @@ import kotlin.io.path.readText
 @Testcontainers(disabledWithoutDocker = false)
 class ReadonlyRoleTest {
     /**
-     * **보류하는 열**(D-4) — 「그 값을 읽으면 다른 주체로 행세할 수 있다」는 축이다. 이 표가 역할 SQL
-     * 안의 배열을 **다시 적은 것이 아니다**: 아래 등식은 「SQL 을 적용한 뒤의 **실제 권한**」과 이 분류를
-     * 맞대고, 둘이 갈리면 붉어진다.
+     * **자격 재료를 든 표는 열을 못박는다**(계약 갱신 ③ D-4) — 읽히는 열과 보류하는 열을 **둘 다**
+     * 적고, 그 합집합이 그 표의 **모든 열**과 같아야 한다. 앞 판은 보류 열만 적고 기대값을
+     * `allColumns − withheld` 로 뽑아, **기존 표에 더해진 새 자격 열이 조용히 읽히는** 쪽으로
+     * 미끄러졌다(verifier r1 M-3 재현: `account` 에 열을 더해도 초록이었다). 지금은 그 표에 열이
+     * 하나라도 더해지면 분류하기 전에는 붉다.
+     *
+     * 이 표가 역할 SQL 안의 배열을 다시 적은 것이 아니다: 등식은 「SQL 을 적용한 뒤의 **실제 권한**」과
+     * 이 분류를 맞댄다.
      */
-    private val withheldColumns: Map<String, Set<String>> =
+    private val credentialTables: Map<String, ColumnSplit> =
         mapOf(
-            "account" to setOf("passphrase_hash"),
-            "browser_session" to setOf("session_digest", "csrf_digest"),
+            "account" to
+                ColumnSplit(
+                    readable = setOf("id", "login_name", "created_at", "updated_at", "failed_attempts", "locked_until", "closed_at"),
+                    withheld = setOf("passphrase_hash"),
+                ),
+            "browser_session" to
+                ColumnSplit(
+                    readable = setOf("account_id", "created_at", "last_used_at", "idle_expires_at", "absolute_expires_at", "revoked_at"),
+                    withheld = setOf("session_digest", "csrf_digest"),
+                ),
         )
+
+    /** 읽히는 열과 보류하는 열. 합집합이 그 표의 모든 열이어야 하고, 겹치는 열이 있으면 분류가 모순이다. */
+    private data class ColumnSplit(
+        val readable: Set<String>,
+        val withheld: Set<String>,
+    )
 
     /**
      * 나머지 전부 — **열거다.** 새 마이그레이션이 표를 들이면 이 목록과 스키마가 갈려 붉어진다(D-4
@@ -79,20 +99,58 @@ class ReadonlyRoleTest {
 
     @Test
     fun `D-4 분류 등식 — public 의 표 집합이 분류의 합집합이고, 읽히는 열이 분류와 정확히 같다`() {
-        val discovered = queryStrings(PUBLIC_RELATIONS)
-        discovered shouldContainExactlyInAnyOrder (fullyReadableTables + withheldColumns.keys)
+        val discovered = queryStrings(GRANTED_TABLES)
+        discovered shouldContainExactlyInAnyOrder (fullyReadableTables + credentialTables.keys)
 
         val actual = discovered.associateWith { readableColumns(it) }
         val expected =
             discovered.associateWith { table ->
-                allColumns(table) - withheldColumns.getOrDefault(table, emptySet())
+                credentialTables[table]?.readable ?: allColumns(table)
             }
         actual shouldBe expected
 
-        // 보류 열이 **실제로 존재하는** 열이어야 한다 — 없는 열을 뺀 분류는 아무것도 보류하지 않는다.
-        withheldColumns.forEach { (table, columns) ->
-            allColumns(table).containsAll(columns) shouldBe true
+        // 자격 재료를 든 표는 **열 전수**가 분류와 같아야 한다 — 새 열이 분류 없이 들어오면 여기서 붉다.
+        val columnCensus = credentialTables.mapValues { (_, split) -> split.readable + split.withheld }
+        columnCensus shouldBe credentialTables.keys.associateWith { allColumns(it) }
+        credentialTables.forEach { (table, split) ->
+            (split.readable intersect split.withheld).shouldBeEmpty()
+            withClue("$table 의 보류 열이 실제로 읽히지 않아야 한다") {
+                split.withheld.none { readableColumns(table).contains(it) } shouldBe true
+            }
         }
+    }
+
+    @Test
+    fun `뷰는 읽기 범위 밖이다 — 통짜 부여가 보류 열을 다시 열지 않는다`() {
+        // 뷰는 **뷰 소유자의 권한으로** 돈다. 통짜 `GRANT SELECT` 를 주면 열 단위로 보류한 재료가 그
+        // 뷰를 지나 읽힌다(cr r1 M-6). 부여 대상이 표뿐이라는 것을 **그 길로** 잰다.
+        owner("CREATE VIEW credential_peek AS SELECT passphrase_hash FROM account")
+        try {
+            applyRoleSql()
+            queryStrings(
+                "SELECT pg_catalog.has_any_column_privilege('$ROLE', 'public.credential_peek', 'SELECT')::text",
+            ) shouldBe listOf("false")
+        } finally {
+            owner("DROP VIEW credential_peek")
+            applyRoleSql()
+        }
+    }
+
+    @Test
+    fun `수렴 — 역할이 스스로 건 것은 범위와 무관하게 지워진다`() {
+        // 역할은 자기에게 **DB 를 지정한 설정**도 걸 수 있고, 지정 없는 되돌림은 그것을 지우지 않았다
+        // (verifier r1 H-1). 소유자가 그 자리를 재현하고 다시 치기가 둘 다 지우는지 본다.
+        owner("ALTER ROLE $ROLE SET statement_timeout = '3s'")
+        owner("ALTER ROLE $ROLE IN DATABASE ${container.databaseName} SET search_path = pg_temp")
+        owner("ALTER ROLE $ROLE PASSWORD '$NETWORK_PROBE_PASSWORD'")
+        try {
+            queryStrings(SETTING_SCOPES) shouldBe listOf("0", "${container.databaseName}")
+        } finally {
+            applyRoleSql()
+        }
+        queryStrings(SETTING_SCOPES).shouldBeEmpty()
+        queryStrings("SELECT (rolpassword IS NULL)::text FROM pg_catalog.pg_authid WHERE rolname = '$ROLE'") shouldBe
+            listOf("true")
     }
 
     @Test
@@ -235,10 +293,16 @@ class ReadonlyRoleTest {
         private const val NETWORK_PROBE_PASSWORD = "readonly-role-network-probe"
 
         /** 역할 SQL 이 부여를 도는 모집단과 **같은 relkind 집합**이다(그 파일과 이 술어가 갈리면 등식이 공허해진다). */
-        private const val PUBLIC_RELATIONS =
+        private const val GRANTED_TABLES =
             "SELECT c.relname FROM pg_catalog.pg_class c " +
                 "JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace " +
-                "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p', 'v', 'm')"
+                "WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')"
+
+        /** 그 역할에 걸린 설정의 **범위**(`0` 은 DB 를 가리지 않는 설정, 그 밖은 DB 이름). */
+        private const val SETTING_SCOPES =
+            "SELECT COALESCE(d.datname, '0') FROM pg_catalog.pg_db_role_setting s " +
+                "LEFT JOIN pg_catalog.pg_database d ON d.oid = s.setdatabase " +
+                "WHERE s.setrole = '$ROLE'::regrole ORDER BY 1"
 
         private val roleSqlPath: Path =
             Path.of(
