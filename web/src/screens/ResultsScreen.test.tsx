@@ -214,6 +214,20 @@ describe('화면 E — 결과 단계 건만, 서버 상태 그대로', () => {
     expect(at.getAttribute('dateTime')).toBe('2099-01-03T00:00:00Z');
   });
 
+  /**
+   * **머리글이 화면의 이름이다**(L-18 · 지침 §4 「그대로 두는 말」 · cr r1 LOW 9).
+   *
+   * 라우트 표의 `label` 이 정본이고, 그 표를 화면이 import 하면 화면 → 표 → 화면 고리가 생겨
+   * 글자로 적는다 — 그래서 **그 글자를 잠그는 단언**이 여기 선다. 두 자리를 묶는 단언은 아직
+   * 없다(commands.md 의 제한). 「결과 확인」으로 되돌리면 이 줄이 붉는다.
+   */
+  it('머리글이 탐색 라벨과 같은 이름이다', async () => {
+    renderScreen();
+
+    expect((await screen.findByTestId('results-header')).textContent).toContain('결과');
+    expect((await screen.findByTestId('results-header')).textContent).not.toContain('결과 확인');
+  });
+
   it('건이 없으면 빈 얼굴이고 「결과가 없다」로 접지 않는다', async () => {
     mocked.listBidCases.mockResolvedValue([]);
     renderScreen();

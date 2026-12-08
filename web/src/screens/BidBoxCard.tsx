@@ -225,7 +225,7 @@ export function ActionForm({
       ) : null}
       {tooLong ? (
         <p data-testid="action-too-long" role="alert" className="mt-2 text-xs text-bad-ink">
-          {input.label} 이(가) 너무 깁니다. 줄여서 다시 보내 주세요 — 잘라서 보내지 않습니다.
+          {input.label} 이(가) 너무 깁니다. 줄여서 다시 보내 주세요. 잘라서 보내지 않습니다.
         </p>
       ) : null}
       {confirming ? (
