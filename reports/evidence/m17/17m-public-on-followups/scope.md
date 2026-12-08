@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17m-public-on-followups
 base_sha: 1bf7eb7d25333fa21b8a5394567e2cf4bd8fc897   # main, PR #247 머지 커밋
-head_sha: 039ce0a39fdfadcae16156dcd2b8a832e6bb4534   # 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
+head_sha: 4fe5204a9f0d304822c69a00069c51b7e2454277   # 둘째 걸음의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
 in_scope:
   - tools/prod-guards-check.sh             # 새 게이트의 술어 · 파일 열기 실패의 사유 가름
   - tools/prod-env.sh                      # 단언 사유 문면(빈 값 갈래) — 문면만
