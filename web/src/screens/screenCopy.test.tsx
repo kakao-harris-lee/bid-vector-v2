@@ -137,8 +137,16 @@ export const COPY_SENTENCE_BREAK = String.raw`[.!?\n·—,;:(]`;
  * 문장 끝에서 **깎는 기호**. 꼴·끊는 자리와 **같은 관례로 한 선언**이다(D-27 · cr r1 MEDIUM 6) —
  * 앞 판은 두 층에 글자까지 같은 사본으로 있었고, 한 층에만 기호를 더하면 두 층이 서로 다른 문장
  * 집합을 재면서 **한 층이 조용해진다**(「한 층만 붉는다」가 아니다).
+ *
+ * **그 집합을 양성 대조가 잰다**(D-32 · cr r2 MEDIUM A). 「비면 던진다」·「길이가 0 이 아니다」는
+ * **비공허이고 옳음이 아니다** — 이 선언을 공백만 깎는 꼴로 바꿔도 두 층 전건이 초록이었고,
+ * 같은 모집단의 적중은 다섯 줄었다. 끝 기호를 **깎아야만** 붉는 문장을 두 층의 대조에 둔다:
+ * 이 집합은 「여는 괄호로 끊은 **뒤** 절」과 「낫표·줄임표·물결로 끝나는 절」을 받는 자리다.
+ *
+ * 묶음표(`】`·`〕`·`〉`)를 함께 든다(cr r2 LOW G) — 오늘 그 글자를 쓰는 문구는 0 이지만 낫표와
+ * 같은 자리의 기호다.
  */
-export const COPY_SENTENCE_TRIM = String.raw`[\s"'\u0060,)\]}」』»…:;~\-([{「『]*$`;
+export const COPY_SENTENCE_TRIM = String.raw`[\s"'\u0060,)\]}」』»】〕〉…:;~\-([{「『]*$`;
 
 /**
  * 평서형의 예외를 **받침으로** 가른다(D-25 · cr r1 HIGH 1).
@@ -159,6 +167,49 @@ export const COPY_STYLE_SHAPES = [
   { name: '해요체 서술', source: String.raw`(?<!주세)요$` },
   // 요청의 꼴은 하나다(지침 §1 셋째 줄).
   { name: '「십시오」·「하세요」', source: String.raw`십시오|하세요` },
+] as const;
+
+/**
+ * **두 층이 같은 표본에 같은 판정을 낸다**(D-32 · cr r2 LOW B).
+ *
+ * 로직은 두 벌이고 **합칠 수 없다**: 렌더 층은 `src` 안이고 소스 층은 `web/scripts` 인데, W-4 가
+ * 「프로그램 파일이 `web/src`·`web/node_modules` 밖」을 떨어뜨리므로 렌더 층이 그 모듈을 import
+ * 하지 못한다. 반대 방향은 test 파일을 import 해 describe 를 두 번 등록하는 길이라 쓰지 않는다.
+ *
+ * 그래서 **등식이 둘을 묶는다** — 표본마다 걸려야 하는 술어의 이름을 적고(빈 글자는 「걸리지
+ * 않는다」), 두 층이 **각자** 그 표와 맞댄다. 출력을 서로 비교하는 것보다 센 자리다: 기대 판정이
+ * 표에 박히므로 두 층이 **함께 틀리는** 꼴도 잡힌다.
+ *
+ * 다듬기 집합이 없으면 성립하지 않는 표본 둘이 이 표에 있다(낫표로 끝나는 절 · 괄호로 싼 절).
+ */
+export const COPY_STYLE_SAMPLES = [
+  // 지침이 쓰라고 한 꼴 — 걸리지 않는다.
+  { text: '아직 받지 못했습니다', shapes: '' },
+  { text: '금액을 직접 입력해 주세요', shapes: '' },
+  { text: '로그아웃하시겠습니까?', shapes: '' },
+  { text: '판정 보류', shapes: '' },
+  // 쓰지 않는 꼴 셋.
+  { text: '아직 판정하지 않는다', shapes: '평서형 서술' },
+  { text: '정보를 채우면 더 정확히 골라드려요', shapes: '해요체 서술' },
+  { text: '금액을 직접 입력하십시오.', shapes: '「십시오」·「하세요」' },
+  // 받침으로 가르는 자리(D-25) — 「니다」로 끝나도 ㅂ 받침이 없으면 평서형이다.
+  { text: '낙찰자가 내가 아니다', shapes: '평서형 서술' },
+  { text: '그 칸은 사유를 지니다', shapes: '평서형 서술' },
+  { text: '투찰의 기준이 되는 금액입니다', shapes: '' },
+  // 끊긴 앞 절(D-14 · D-26) — 마지막 절만 고친 줄.
+  { text: '낙찰자가 없다 — 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다, 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다; 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다: 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  /*
+    **다듬기 집합이 없으면 이 둘이 조용하다**(D-32). 앞은 낫표를 깎아야 「다」가 문장 끝에 서고,
+    뒤는 여는 괄호로 끊은 **뒤** 절의 닫는 괄호를 깎아야 선다.
+  */
+  { text: '값이 없다」', shapes: '평서형 서술' },
+  { text: '(판정하지 않는다)', shapes: '평서형 서술' },
+  // 이름도 「다」·「요」로 끝내지 않는다(D-31) — 오탐이 아니라 양성이다.
+  { text: '추가 입력 필요', shapes: '해요체 서술' },
+  { text: '추가 입력이 필요함', shapes: '' },
 ] as const;
 
 const STYLE_SHAPES: readonly {
@@ -865,34 +916,43 @@ describe('문체 게이트 — 양성·음성 대조 (렌더 층)', () => {
   });
 
   /**
-   * **평서형의 예외는 받침이다**(D-25 · cr r1 HIGH 1). 앞 판은 「니다」로 끝나면 받았고, 그래서
-   * 지침이 **본보기로 든 꼴**(「빈 값이 아니다」)이 게이트를 지났다 — 사전에 넷 살아 있었다.
+   * **표본 전수가 선언의 판정과 같다**(D-32 · cr r2 LOW B). 이 표가 두 층을 묶는 등식이고,
+   * 소스 층이 **같은 선언을 AST 로 읽어** 같은 주장을 든다 — 로직이 두 벌인 동안 그 등식이
+   * 「같은 표본에 같은 판정」을 지킨다.
+   *
+   * 표본에는 **다듬기 집합이 없으면 조용해지는 둘**이 있다(D-32 · 낫표로 끝나는 절 · 괄호로 싼
+   * 절). 그 집합을 공백만 깎는 꼴로 바꿔치우면 이 단언이 붉는다.
    */
-  it.each(['낙찰자가 내가 아니다', '그 칸은 사유를 지니다'])('「니다」로 끝나도 받침이 없으면 붉는다 — %s', (planted) => {
-    const hits = styleHitsIn(planted);
-    expect(hits.length).toBeGreaterThan(0);
-    expect(hits[0]).toContain('[평서형 서술]');
+  it.each(COPY_STYLE_SAMPLES)('표본의 판정이 선언과 같다 — $text', ({ text, shapes }) => {
+    const expected = shapes === '' ? [] : shapes.split(' · ');
+    const names = styleHitsIn(text).map((one) => /^\[([^\]]+)\]/u.exec(one)?.[1] ?? '');
+    expect([...new Set(names)].sort()).toEqual([...expected].sort());
   });
 
-  it.each(['아직 받지 못했습니다', '투찰의 기준이 되는 금액입니다', '개찰이 지나야 견줄 결과가 생깁니다'])(
-    '「ㅂ니다」 꼴은 걸리지 않는다 — %s',
-    (kept) => {
-      expect(styleHitsIn(kept)).toEqual([]);
-    },
-  );
+  /** 표본 집합이 **두 쪽을 다** 든다 — 한쪽만 있으면 위 전수가 반쪽이다. */
+  it('표본에 걸리는 것과 걸리지 않는 것이 함께 있다', () => {
+    const hit = COPY_STYLE_SAMPLES.filter((one) => one.shapes !== '');
+    const kept = COPY_STYLE_SAMPLES.filter((one) => one.shapes === '');
+    expect(hit.length).toBeGreaterThanOrEqual(10);
+    expect(kept.length).toBeGreaterThanOrEqual(4);
+    // 술어 셋이 **각각** 표본에 적어도 한 번 선다 — 축 하나가 비면 그 축의 등식이 공허하다.
+    for (const shape of STYLE_SHAPES) {
+      expect(hit.some((one) => one.shapes.includes(shape.name)), shape.name).toBe(true);
+    }
+  });
 
   /**
-   * **명사구 이름이 「요」·「다」로 끝나면 붉는 것이 맞다**(D-31 · cr r1 MEDIUM 7 의 오탐 변이).
-   * 지침 §1 이 그 꼴을 금지하는 쪽으로 닫혔으므로 이것은 **오탐이 아니다** — 게이트의 모집단을
-   * 가르지 않는 대신 정본이 범주를 좁혔다(가름은 그 자체가 우회 축이다).
+   * **다듬기 집합이 일을 한다**(D-32). 끝 기호를 깎아야만 서는 문장 둘이고, 그 집합을 공백만
+   * 깎는 꼴로 바꿔치우면 **이 둘이 조용해진다**(변이로 실측). 「비면 던진다」가 재지 못하는 자리다.
    */
-  it.each(['추가 입력 필요', '확인이 더 필요하다'])('「요」·「다」로 끝나는 이름은 붉는다 — %s', (planted) => {
-    expect(styleHitsIn(planted).length).toBeGreaterThan(0);
-  });
-
-  it.each(['추가 입력이 필요함', '판정 보류', '다시 불러오기', '담기'])('지침이 든 이름의 꼴은 걸리지 않는다 — %s', (kept) => {
-    expect(styleHitsIn(kept)).toEqual([]);
-  });
+  it.each(['값이 없다」', '(판정하지 않는다)', '판정하지 않는다…', '값이 없다~'])(
+    '끝 기호를 깎아야 서는 문장이 붉는다 — %s',
+    (planted) => {
+      const hits = styleHitsIn(planted);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0]).toContain('[평서형 서술]');
+    },
+  );
 
   /** 지침이 쓰라고 한 꼴은 걸리지 않는다 — 넓어지는 변이는 이쪽이 잡는다. */
   it('지침의 꼴 넷이 걸리지 않는다', () => {

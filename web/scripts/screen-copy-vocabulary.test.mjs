@@ -46,6 +46,76 @@ const RETIRED_DECLARATION = 'display/featureNames.ts';
  *
  * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고, 그 상태에서 게이트는 초록을 보고한다.
  */
+/**
+ * 리터럴 하나의 글자 — **폴백을 두지 않는다**(cr r2 LOW B). `String.raw` 태그 템플릿에서
+ * `rawText` 가 없으면 이스케이프가 해석된 `text` 로 **조용히 약해진다**(`\\s` 가 `s` 가 된다).
+ * 그 자리를 던지게 둔다.
+ */
+function literalTextOf(value, where) {
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+    return value.text;
+  }
+  if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
+    if (value.template.rawText === undefined) {
+      throw new Error(`${where} 의 태그 템플릿에서 rawText 를 읽지 못했다 — 해석된 글자로 갈음하지 않는다`);
+    }
+    return value.template.rawText;
+  }
+  throw new Error(`${where} 가 리터럴이 아니다`);
+}
+
+/**
+ * 선언 하나의 **객체 리터럴 배열**을 읽는다. 금지 꼴 · 문체 꼴 · 표본 표가 같은 자리를 쓴다.
+ * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고 그 상태에서 게이트는 초록을 보고한다.
+ */
+export function objectLiteralsOf(text, name, required, optional = []) {
+  const source = sourceOf(RENDER_LAYER, text);
+  let found = null;
+  ts.forEachChild(source, (node) => {
+    if (!ts.isVariableStatement(node)) {
+      return;
+    }
+    for (const declaration of node.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || declaration.initializer === undefined) {
+        continue;
+      }
+      const array = ts.isAsExpression(declaration.initializer) ? declaration.initializer.expression : declaration.initializer;
+      if (!ts.isArrayLiteralExpression(array)) {
+        continue;
+      }
+      found = array.elements.map((element) => {
+        if (!ts.isObjectLiteralExpression(element)) {
+          throw new Error(`${name} 선언의 원소가 객체 리터럴이 아니다`);
+        }
+        const read = (key, isOptional) => {
+          const property = element.properties.find(
+            (one) => ts.isPropertyAssignment(one) && one.name.getText(source) === key,
+          );
+          if (property === undefined || !ts.isPropertyAssignment(property)) {
+            if (isOptional) {
+              return undefined;
+            }
+            throw new Error(`${name} 선언에 ${key} 가 없다`);
+          }
+          return literalTextOf(property.initializer, `${name}.${key}`);
+        };
+        const record = {};
+        for (const key of required) {
+          record[key] = read(key, false);
+        }
+        for (const key of optional) {
+          record[key] = read(key, true);
+        }
+        return record;
+      });
+    }
+  });
+  if (found === null || found.length === 0) {
+    throw new Error(`렌더 층에서 선언(${name})을 읽지 못했다`);
+  }
+  return found;
+}
+
 export function shapesOf(text, name = 'COPY_FORBIDDEN_SHAPES') {
   const source = sourceOf(RENDER_LAYER, text);
   let shapes = null;
@@ -182,12 +252,7 @@ export function sentencePatternOf(text, name) {
       if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || declaration.initializer === undefined) {
         continue;
       }
-      const value = declaration.initializer;
-      if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
-        found = value.template.rawText ?? value.template.text;
-      } else if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-        found = value.text;
-      }
+      found = literalTextOf(declaration.initializer, name);
     }
   });
   if (found === null || found === '') {
@@ -443,6 +508,7 @@ const shapes = shapesOf(renderLayer);
 const styleShapes = shapesOf(renderLayer, 'COPY_STYLE_SHAPES');
 const sentenceBreak = sentencePatternOf(renderLayer, 'COPY_SENTENCE_BREAK');
 const sentenceTrim = sentencePatternOf(renderLayer, 'COPY_SENTENCE_TRIM');
+const styleSamples = objectLiteralsOf(renderLayer, 'COPY_STYLE_SAMPLES', ['text', 'shapes']);
 const retiredDeclaration = retiredDeclarationElementsOf(readFileSync(resolve(srcDir, RETIRED_DECLARATION), 'utf8'));
 const retired = retiredDeclaration.map((one) => one.value);
 // **모듈 꼭대기에서 부른다**(선례 `screen-card-coverage.test.mjs` 와 같은 자리). 이 호출은 TS
@@ -641,19 +707,39 @@ describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
   });
 
   /**
-   * **평서형의 예외는 받침이다**(D-25). 「니다」로 끝나면 받던 앞 판은 지침이 **본보기로 든 꼴**을
-   * 지나보냈다 — 「아니다」·「지니다」가 그것이다.
+   * **표본 전수가 선언의 판정과 같다**(D-32 · cr r2 LOW B). 렌더 층이 **같은 선언**을 두고 같은
+   * 주장을 들므로, 이 등식이 「두 층이 같은 표본에 같은 판정을 낸다」를 묶는다 — 로직은 두 벌이고
+   * 합칠 수 없다(W-4 가 `src` 밖 import 를 떨어뜨린다).
+   *
+   * 표본에는 **다듬기 집합이 없으면 조용해지는 둘**이 있다(낫표로 끝나는 절 · 괄호로 싼 절).
    */
-  it.each(['낙찰자가 내가 아니다', '그 칸은 사유를 지니다'])('「니다」로 끝나도 받침이 없으면 붉는다 — %s', (planted) => {
-    const hits = styleHitsIn(planted, styleShapes, sentenceBreak, sentenceTrim);
-    expect(hits.length).toBeGreaterThan(0);
-    expect(hits[0]).toContain('[평서형 서술]');
+  it.each(styleSamples)('표본의 판정이 선언과 같다 — $text', ({ text, shapes }) => {
+    const expected = shapes === '' ? [] : shapes.split(' · ');
+    const names = styleHitsIn(text, styleShapes, sentenceBreak, sentenceTrim).map(
+      (one) => /^\[([^\]]+)\]/u.exec(one)?.[1] ?? '',
+    );
+    expect([...new Set(names)].sort()).toEqual([...expected].sort());
   });
 
-  it.each(['아직 받지 못했습니다', '투찰의 기준이 되는 금액입니다', '개찰이 지나야 견줄 결과가 생깁니다'])(
-    '「ㅂ니다」 꼴은 걸리지 않는다 — %s',
-    (kept) => {
-      expect(styleHitsIn(kept, styleShapes, sentenceBreak, sentenceTrim)).toEqual([]);
+  it('표본에 걸리는 것과 걸리지 않는 것이 함께 있다', () => {
+    const hit = styleSamples.filter((one) => one.shapes !== '');
+    expect(hit.length).toBeGreaterThanOrEqual(10);
+    expect(styleSamples.filter((one) => one.shapes === '').length).toBeGreaterThanOrEqual(4);
+    for (const shape of styleShapes) {
+      expect(hit.some((one) => one.shapes.includes(shape.name)), shape.name).toBe(true);
+    }
+  });
+
+  /**
+   * **다듬기 집합이 일을 한다**(D-32 · cr r2 MEDIUM A). 「비면 던진다」는 비공허이고 옳음이
+   * 아니다 — 그 집합을 공백만 깎는 꼴로 바꿔치우면 이 넷이 조용해진다(변이로 실측).
+   */
+  it.each(['값이 없다」', '(판정하지 않는다)', '판정하지 않는다…', '값이 없다~'])(
+    '끝 기호를 깎아야 서는 문장이 붉는다 — %s',
+    (planted) => {
+      const hits = styleHitsIn(planted, styleShapes, sentenceBreak, sentenceTrim);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0]).toContain('[평서형 서술]');
     },
   );
 
