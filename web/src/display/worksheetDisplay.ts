@@ -241,6 +241,13 @@ export const BASE_AMOUNT_RESOLUTION_DISPLAY = {
 } as const satisfies Record<Present<Response['baseAmountResolution']>, StateDisplay>;
 
 /**
+ * 진행 중 건수 줄(M18/18A D-6) — **세는 것을 그대로 말한다**. 서버는 이 서비스에 기록된 투찰만
+ * 세고, 화면은 그 수를 읽기 전용으로 쓴다(입력 요소가 없다). 앞 판의 「서버가 센 수로 남은 투찰
+ * 여력을 계산합니다」는 주어가 내부의 말이었고 「여력」을 계산한다고 과장했다.
+ */
+export const ACTIVE_BIDS_COUNT_NOTE = '이 서비스에 기록한 투찰만 셉니다.';
+
+/**
  * R-4 — 채널 발송은 없고 **알림함 기록까지**다. 「처음 적혔다」와 「이미 있던 항목을 갱신했다」를
  * 가른다: 후자는 중복 억제가 작동해 항목이 늘지 않았다는 뜻이고, 같은 공고를 다시 물은 운영자가
  * 알림함이 쌓이지 않는 이유를 그 자리에서 본다.

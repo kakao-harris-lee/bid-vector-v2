@@ -64,6 +64,13 @@ export function amountBasisDisplayOf(token: string): StateDisplay {
 }
 
 /**
+ * 기초금액 칸의 **용어 설명** — 화면 셋(제안·검색 카드 · 워크시트 머리 · 워크시트 근거)이 같은
+ * 글자를 쓴다. 앞 판은 세 자리에 같은 리터럴이 박혀 있어 한 자리만 고치면 셋이 갈렸다
+ * (M18/18A D-7).
+ */
+export const BASE_AMOUNT_TERM_HINT = '투찰의 기준이 되는 금액입니다. 추정가격과 다릅니다.';
+
+/**
  * 금액 출처의 어휘(D-3). 출처는 `procurement` 의 `ProvenanceKind` 이고 wire 값은
  * `provenanceLabel(…)` 이 내는 그 이름들이다.
  *

@@ -76,7 +76,7 @@ describe('자격 사실의 세 상태', () => {
   /** 빈 목록은 **신고된 빈 값이 아니다** — 그 구분이 이 세 상태의 요점이다. */
   it('미설정이면 빈 목록이 신고된 빈 값이 아니다', () => {
     expect(qualificationStateOf(profile({ qualificationDeclared: false }))).toBe('UNSET');
-    expect(QUALIFICATION_STATE_DISPLAY.UNSET.why).toContain('신고된 빈 값이 아니다');
+    expect(QUALIFICATION_STATE_DISPLAY.UNSET.why).toContain('아직 입력 전입니다');
   });
 
   it('신고했고 면허가 없으면 「면허 미신고」다 — 미설정과 다른 얼굴이다', () => {

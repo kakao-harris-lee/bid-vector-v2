@@ -52,6 +52,13 @@ export const SUGGESTIONS_RESULT_STATE_DISPLAY = {
 export const SUGGESTIONS_ORDER_TEXT = '마감이 가까운 공고부터 보입니다';
 
 /**
+ * 검색 결과 카드의 자격 자리 — **이 목록은 면허 판정을 싣지 않는다**.
+ * `NoticeSummary` 에 `licenseVerdict` 칸이 아예 없으므로 「판정 보류」는 사실이 아니었다
+ * (M18/18A U-3 · 지침 §3 — 물음표는 확인하려다 보류된 것에만 쓴다).
+ */
+export const SEARCH_LICENSE_NOT_JUDGED_TEXT = '이 목록은 면허 판정을 싣지 않습니다';
+
+/**
  * 제안 카드는 **면허 축만** 판정한다 — 두 값이고 판정 불가가 미달이 아니다.
  *
  * **표는 워크시트 쪽 하나다**(M18/18A D-10). 여기서 하는 일은 그 표를 **제 좁은 키 타입으로
