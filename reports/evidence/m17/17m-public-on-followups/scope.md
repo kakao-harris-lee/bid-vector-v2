@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17m-public-on-followups
 base_sha: 1bf7eb7d25333fa21b8a5394567e2cf4bd8fc897   # main, PR #247 머지 커밋
-head_sha: 4fe5204a9f0d304822c69a00069c51b7e2454277   # 둘째 걸음의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
+head_sha: 995a326b6f17f4200af5514a3dd8902afaa7354f   # 셋째 걸음의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
 in_scope:
   - tools/prod-guards-check.sh             # 새 게이트의 술어 · 파일 열기 실패의 사유 가름
   - tools/prod-env.sh                      # 단언 사유 문면(빈 값 갈래) — 문면만
@@ -87,6 +87,13 @@ review_lane: verifier ∥ code-reviewer(sonnet)
 - **운영자 걸음 표에 실행된 사실을 적는다.** 2026-12-07 ~ 08 에 운영자가 친 걸음과 팀장이 확인한 결과다 —
   사실은 팀장 메모(`_workspace/m17-17m-public-on-followups/05_operator-steps-facts.md`)가 들고, 레인은
   그것을 옮기되 **확인되지 않은 것은 적지 않는다**(특히 예약 감시는 「손 실행 초록」까지만 확인됐다).
+
+② **PR #248 리뷰 라운드 1 뒤(팀장 · 2026-12-08).** code-reviewer 가 `approve` 와 함께 낸 **MEDIUM 1 ·
+LOW 6** 을 **이 PR 에서 전부 닫는다**(이 PR 자체가 후속 묶음이라 다시 넘기지 않는다). **in_scope 는 바뀌지
+않는다** — 일곱이 가리키는 파일(runbook · `tools/prod-guards-check.sh` · `tools/census/readonly-role-check.sh` ·
+`milestone-17.md`)이 모두 이미 그 목록 안이다. LOW 1(게이트 술어)은 값싼 쪽(주석)이 아니라 **구조 쪽**으로
+받는다. 같은 걸음에서 main(web 리디자인 한 커밋)을 병합하고, 운영자 걸음 6 행의 예약 실행 사실을 팀장 메모의
+새 절(「갱신 — 2026-12-08 22:22 KST」)로 갱신한다 — 역시 **메모에 없는 것은 적지 않는다**.
 
 ## 하네스 레인 변경
 
