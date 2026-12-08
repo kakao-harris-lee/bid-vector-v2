@@ -141,6 +141,60 @@ test('불투명도로 흐린 글자를 심으면 붉는다 — 음성 대조', a
 });
 
 /**
+ * **비활성 컨트롤의 예외가 상태로 선다 — 양성·음성 한 쌍**(M18/18R-2).
+ *
+ * 기준 자신이 그 예외를 든다(WCAG 1.4.3 — 「비활성 사용자 인터페이스 구성요소의 일부인 글자」).
+ * 실측으로 찾은 자리가 있다: 비밀번호 바꾸기 버튼이 **비활성일 때** 공유 버튼의 표지(반투명)로
+ * 3.31:1 이었다. 그것을 위반으로 세면 게이트가 기준이 요구하지 않는 것을 요구하고, 만족시키는
+ * 길은 **비활성의 표지를 바꾸는 것**뿐이다(이 slice 는 보이는 것을 바꾸지 않는다).
+ *
+ * 예외가 **조용하지 않게** 두 쪽을 함께 잰다: 같은 색·같은 글자를 **비활성** 컨트롤에 심으면
+ * 빠지고(빠진 수가 늘고), **살아 있는** 컨트롤에 심으면 걸린다. 그래서 이 예외가 「클래스 글자
+ * 하나로 열리는 구멍」이 아니라 상태의 축임이 선다.
+ */
+test('비활성 컨트롤은 모집단 밖이고 살아 있는 컨트롤은 걸린다', async ({ page }) => {
+  await signIn(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const plant = async (disabled: boolean) =>
+    page.evaluate((isDisabled) => {
+      document.querySelector('[data-plant]')?.remove();
+      const host = document.querySelector('[data-testid="screen-home"]');
+      const button = document.createElement('button');
+      button.setAttribute('data-plant', '');
+      button.setAttribute('data-testid', 'plant-probe');
+      button.type = 'button';
+      button.textContent = '심은 글자';
+      button.style.color = '#bfbfbf';
+      button.style.backgroundColor = '#ffffff';
+      button.style.display = 'inline-block';
+      button.style.padding = '8px';
+      if (isDisabled) {
+        button.disabled = true;
+      }
+      host?.append(button);
+    }, disabled);
+
+  await plant(true);
+  const whenDisabled = await page.evaluate(measureContrastInPage);
+
+  await plant(false);
+  const whenEnabled = await page.evaluate(measureContrastInPage);
+
+  // **음성** — 비활성이면 모집단 밖이고, 빠진 수가 그 사실을 센다(조용히 사라지지 않는다).
+  expect(whenDisabled.texts.filter((one) => one.where.includes('#plant-probe'))).toStrictEqual([]);
+  expect(whenDisabled.inactive, '비활성 글자를 세지 않았다').toBeGreaterThan(whenEnabled.inactive);
+
+  // **양성** — 같은 색·같은 글자가 살아 있는 컨트롤에서는 걸린다.
+  const caught = whenEnabled.texts.filter((one) => one.where.includes('#plant-probe'));
+  expect(caught, '살아 있는 컨트롤의 떨어뜨린 쌍을 보지 못했다').toHaveLength(1);
+  expect(caught[0]!.ratio).toBeLessThan(TEXT_RATIO);
+});
+
+/**
  * **글자 크기가 사용자의 설정을 따른다**(계약 D-4′ · 사후 리뷰 M-21).
  *
  * 뿌리 크기를 올리고 **비율**을 단언한다 — 수를 손으로 적지 않는다. 착수 실측(이 slice 전): 여섯

@@ -30,6 +30,13 @@ export interface ContrastMeasurement {
   readonly texts: readonly MeasuredText[];
   /** 서로 다른 (전경, 배경) 쌍의 수 — 모집단이 한 쌍으로 접히지 않았는가. */
   readonly distinctPairs: number;
+  /**
+   * **비활성 컨트롤 안이라 빠진** 글자의 수 — 그 예외가 조용하지 않게 센다.
+   *
+   * 기준 자신이 그 예외를 든다(WCAG 1.4.3 — 「비활성 사용자 인터페이스 구성요소의 일부인 글자」).
+   * 세지 않으면 「위반 0」이 「막았다」와 「전부 비활성이었다」를 가르지 못한다.
+   */
+  readonly inactive: number;
 }
 
 /**
@@ -94,6 +101,7 @@ export function measureContrastInPage(): ContrastMeasurement {
 
   const texts: MeasuredText[] = [];
   const pairs = new Set<string>();
+  let inactive = 0;
 
   for (const node of document.querySelectorAll('body *')) {
     const own = [...node.childNodes]
@@ -109,6 +117,24 @@ export function measureContrastInPage(): ContrastMeasurement {
     }
     const style = getComputedStyle(node);
     if (style.visibility === 'hidden' || style.display === 'none') {
+      continue;
+    }
+
+    /*
+      **비활성 컨트롤의 글자는 모집단 밖이다** — 기준 자신이 그 예외를 든다(WCAG 1.4.3: 「비활성
+      사용자 인터페이스 구성요소의 일부인 글자」). 이 저장소의 공유 버튼은 비활성일 때 글자를
+      반투명하게 가라앉히고(그것이 「누를 수 없다」의 표지다) 그 상태의 비는 3.3:1 이다 — 그것을
+      위반으로 세면 게이트가 기준이 요구하지 않는 것을 요구하고, 만족시키는 길은 **비활성의 표지를
+      바꾸는 것**뿐이다.
+
+      **상태로 가른다 — 클래스 이름이 아니다**: `:disabled` 는 `<fieldset disabled>` 가 덮은 자손도
+      받고, `aria-disabled` 는 요소를 살려 두고 비활성을 말하는 꼴을 받는다. 클래스 글자로 빼면
+      그 글자 하나로 모집단이 열린다.
+
+      빠진 수를 **센다** — 그 예외가 조용하지 않게(짝 spec 이 그 수로 양성·음성을 가른다).
+    */
+    if (node.closest(':disabled, [aria-disabled="true"]') !== null) {
+      inactive += 1;
       continue;
     }
 
@@ -166,5 +192,5 @@ export function measureContrastInPage(): ContrastMeasurement {
     pairs.add(`${hex(front)}|${hex(background)}`);
   }
 
-  return { texts, distinctPairs: pairs.size };
+  return { texts, distinctPairs: pairs.size, inactive };
 }

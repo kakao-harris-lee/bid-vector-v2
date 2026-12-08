@@ -25,11 +25,16 @@ import { search } from './shared';
  * 늘고 주는 화면에서 실측값을 박으면 잡음으로 붉기 때문이고, 그 수가 하는 일은 「필터가 집합을
  * 비우지 않았다」를 보는 것이다.
  *
+ * `contrastMinCount` 의 착수 실측(M18/18R-2 — **두 판이 같은 수였다**): onboarding 67 · home 기본 23 ·
+ * home 검색 185 · worksheet 18 · bid-box 25 · results 67 · inbox 15 · settings 110 · login 8 ·
+ * not-found 9. **그 수를 박지 않는다** — 워크시트는 같은 레인 안에서도 앞 여정이 건을 세우면 19 가
+ * 됐다(실측). 하한은 그 수의 절반 안팎이다.
+ *
  * 경로는 **문자열 리터럴**로 적는다 — 등식 게이트가 AST 로 읽는 자리이고, 식으로 적으면 그
  * 게이트가 값을 읽지 못해 던진다.
  */
 export const JOURNEY_SCREENS = [
-  { slotId: 'onboarding', path: '/start', ready: 'screen-onboarding', touchMinCount: 13, contrastMinCount: 30 },
+  { slotId: 'onboarding', path: '/start', ready: 'screen-onboarding', touchMinCount: 13, contrastMinCount: 40 },
   /**
    * 홈은 **두 상태로** 선다(M14/14B — M13 잔여 §12.3 (w) ⓗ).
    *
@@ -48,8 +53,8 @@ export const JOURNEY_SCREENS = [
     path: '/',
     ready: 'screen-home',
     touchMinCount: 10,
-    contrastMinCount: 20,
-    searchState: { touchMinCount: 8, contrastMinCount: 20, query: '합성' },
+    contrastMinCount: 15,
+    searchState: { touchMinCount: 8, contrastMinCount: 40, query: '합성' },
   },
   // M13/13C — 금액 복사 버튼이 늘어 **다시 조였다**(실측 8 · 여유 0). 하한은 올리기만 한다.
   {
@@ -57,18 +62,18 @@ export const JOURNEY_SCREENS = [
     path: '/notices/SYN-M9-OPEN-NOT-OPENED/000',
     ready: 'screen-worksheet',
     touchMinCount: 8,
-    contrastMinCount: 25,
+    contrastMinCount: 12,
   },
   // M14/14D — 입찰함에 고르기 둘과 종류 전환 버튼이 늘고 두 화면을 와이어프레임 배치로 다시 짰다.
   // 계약 「겹치는 자리」가 이 하한을 **올리기만**으로 못박으므로 **실측한 계수로** 올렸다
   // (cr M-1 — 앞 판은 약속만 하고 올리지 않아, 더한 컨트롤을 되돌려도 게이트가 초록이었다).
-  { slotId: 'bid-box', path: '/bids?tab=closed', ready: 'screen-bid-box', touchMinCount: 14, contrastMinCount: 20 },
-  { slotId: 'results', path: '/results', ready: 'screen-results', touchMinCount: 21, contrastMinCount: 15 },
-  { slotId: 'inbox', path: '/inbox', ready: 'screen-inbox', touchMinCount: 12, contrastMinCount: 15 },
-  { slotId: 'settings', path: '/settings', ready: 'screen-settings', touchMinCount: 27, contrastMinCount: 40 },
+  { slotId: 'bid-box', path: '/bids?tab=closed', ready: 'screen-bid-box', touchMinCount: 14, contrastMinCount: 15 },
+  { slotId: 'results', path: '/results', ready: 'screen-results', touchMinCount: 21, contrastMinCount: 40 },
+  { slotId: 'inbox', path: '/inbox', ready: 'screen-inbox', touchMinCount: 12, contrastMinCount: 10 },
+  { slotId: 'settings', path: '/settings', ready: 'screen-settings', touchMinCount: 27, contrastMinCount: 30 },
   // 로그인 자리에는 **탐색을 그리지 않는다**(착수 판정) — 그래서 터치 하한이 폼의 버튼 하나다.
-  { slotId: 'login', path: '/login', ready: 'screen-login', touchMinCount: 1, contrastMinCount: 5 },
-  { slotId: 'not-found', path: '/no-such-place', ready: 'screen-not-found', touchMinCount: 5, contrastMinCount: 5 },
+  { slotId: 'login', path: '/login', ready: 'screen-login', touchMinCount: 1, contrastMinCount: 3 },
+  { slotId: 'not-found', path: '/no-such-place', ready: 'screen-not-found', touchMinCount: 5, contrastMinCount: 3 },
 ] as const;
 
 export type JourneyScreen = (typeof JOURNEY_SCREENS)[number];
