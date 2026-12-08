@@ -23,9 +23,6 @@ import bidvector.workflow.suggestion.SuggestionOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
-import java.net.URI
-import java.time.Instant
-import java.time.LocalDate
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -35,6 +32,9 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.ExceptionHandler
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * `GET /api/suggestions` 의 HTTP 층 거동 — 카드 형태(평탄·위임)·면허 축 값·신선도 헤더·표시 상한·인증.
@@ -297,14 +297,14 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
      */
     @Test
     fun `400 처리기 목록이 InvalidRequestShape 의 봉인된 하위 타입 전부를 든다`() {
-        val sealedSubtypes = InvalidRequestShape::class.sealedSubclasses.map { it.java }.toSet()
-        val handled =
+        val sealedSubtypes: Set<Class<*>> = InvalidRequestShape::class.sealedSubclasses.map { it.java }.toSet()
+        val handled: Set<Class<*>> =
             GlobalErrorHandler::class.java.methods
                 .flatMap { it.getAnnotation(ExceptionHandler::class.java)?.value?.map { k -> k.java } ?: emptyList() }
                 .toSet()
 
         sealedSubtypes.shouldNotBeEmpty()
-        sealedSubtypes - handled shouldBe emptySet()
+        (sealedSubtypes - handled) shouldBe emptySet<Class<*>>()
         handled.filter { InvalidRequestShape::class.java.isAssignableFrom(it) }.toSet() shouldBe sealedSubtypes
     }
 }

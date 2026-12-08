@@ -95,6 +95,7 @@ class CollectNoticesTallyTest {
     @Test
     fun `종류를 싣고 있던 행 수를 센다 — 키가 사라지면 그 수가 준다`() {
         val numbers = listOf("N-KIND-1", "N-KIND-2", "N-NO-KIND")
+
         fun tallyWhen(carried: (String) -> StatusObservationOutcome): WriteTally {
             val fixture =
                 CollectionFixture(
