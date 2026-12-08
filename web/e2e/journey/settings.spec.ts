@@ -75,13 +75,13 @@ async function setRequiredKeyword(page: Page, raw: string): Promise<{ readonly s
   const panel = page.getByTestId('edit-session');
   await expect(panel).toBeVisible();
   // 세션 상태는 **서버가 준 값**이다 — 화면이 단계를 지어내지 않는다.
-  await expect(panel.getByTestId('edit-session-state')).toContainText('값을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('값 입력 대기');
 
   await panel.getByRole('textbox').fill(raw);
   const valued = page.waitForResponse((one) => one.url().includes('/value') && one.request().method() === 'POST');
   await panel.getByRole('button', { name: '값 보내기' }).click();
   expect((await valued).status()).toBe(200);
-  await expect(panel.getByTestId('edit-session-state')).toContainText('확인을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('확인 대기');
 
   // 확인 화면이 보이는 것은 **보낸 값**이다(세션 응답에 초안이 없다 — 계약).
   // 비워 보낸 것은 **「비움」이라고 말한다** — 빈 칸으로 그리면 「아직 안 보냄」과 같아 보인다.

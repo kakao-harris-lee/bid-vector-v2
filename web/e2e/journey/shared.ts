@@ -275,16 +275,20 @@ export const AMOUNT_CURRENCY_LABEL: Readonly<Record<string, string>> = {
 };
 export const AMOUNT_PROVENANCE_LABEL: Readonly<Record<string, string>> = {
   PUBLISHED: '공고 게시값',
-  DERIVED_FROM_OPENING: '개찰 역산값',
+  DERIVED_FROM_OPENING: '개찰 결과로 계산',
   FILLED_FROM_BUDGET_KEY: '예산 항목에서 채운 값',
   COPIED_FROM_BASE_AMOUNT: '기초금액에서 복사한 값',
-  OPERATOR_DECLARED: '운영자 선언값',
-  UNDECLARED: '출처 미선언',
+  OPERATOR_DECLARED: '직접 입력한 값',
+  UNDECLARED: '출처 표시 없음',
 };
+/**
+ * **M18/18A D-3 — 물음표 표지를 떼었다.** 이 셋은 확인하려다 보류된 것이 아니라 아직 지원하지
+ * 않는 일이고, 물음표는 곧 풀릴 것처럼 읽혔다(지침 §3).
+ */
 export const UNJUDGED_LABEL: Readonly<Record<string, string>> = {
-  QUAL_08_REGION: '? 지역',
-  QUAL_10_PERFORMANCE: '? 실적',
-  QUAL_11_CONSTRUCTION_CAPACITY: '? 시평액',
+  QUAL_08_REGION: '지역',
+  QUAL_10_PERFORMANCE: '실적',
+  QUAL_11_CONSTRUCTION_CAPACITY: '시평액',
 };
 
 /**

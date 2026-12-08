@@ -106,7 +106,7 @@ function SummaryTiles({ aggregate, cases }: { readonly aggregate: MyBidAggregate
         ))}
       </div>
       <p className="mt-3 border-t border-dashed border-line pt-3 text-xs text-ink-soft">
-        서버 대사 기준은 아래 상세 집계에서 함께 확인할 수 있습니다.
+        자동 대조 기준은 아래 상세 집계에서 함께 확인할 수 있습니다.
       </p>
     </section>
   );
