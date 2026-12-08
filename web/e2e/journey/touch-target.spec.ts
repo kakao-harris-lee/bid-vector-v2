@@ -94,7 +94,32 @@ test.use({ viewport: { ...VIEWPORT } });
 
 /** 손가락이 닿아야 하는 최소 변(§6.5 — 모바일 우선). */
 const MIN_TOUCH_PX = 44;
+
+/**
+ * **낮은 하한을 받는 자리 — 접두사가 아니라 열거된 testId 다**(M18/18R-2 · 계약 D-1 · 사후 리뷰 M-11).
+ *
+ * 리디자인이 조건 칩의 하한을 44 에서 내렸고, 그 술어가 **`chip-` 접두사 매칭**이라 앞으로
+ * `chip-` 으로 시작하는 **모든 새 testId** 가 조용히 낮은 하한을 받았다. 열거로 바꾸면 새 이름은
+ * 전수 하한을 받고, 낮은 하한을 주려면 이 목록을 고치는 **결정**이 선다.
+ *
+ * **이 목록은 승인이 아니다.** 리디자인이 그렇게 두었고 이 slice 는 되돌리지 않았다 — 칩을 44 로
+ * 되돌릴지는 생김새의 결정이라 운영자가 정한다. 이 slice 가 고치는 것은 **게이트가 사실을 말하는
+ * 것**뿐이다(앞 판은 36 으로 재고 실패 문면이 44 라 보고했다).
+ */
 const CHIP_TOUCH_PX = 36;
+const CHIP_TOUCH_TEST_IDS: readonly string[] = [
+  'chip-all',
+  'chip-agency',
+  'chip-amount',
+  'chip-deadline',
+  'chip-clear-agency',
+  'chip-clear-amount',
+  'chip-clear-deadline',
+];
+
+/** 그 자리에 **적용된** 하한 — 실패 문면이 이 값을 말한다(재는 수와 보고하는 수가 같다). */
+const touchFloorOf = (testId: string): number =>
+  CHIP_TOUCH_TEST_IDS.includes(testId) ? CHIP_TOUCH_PX : MIN_TOUCH_PX;
 
 /**
  * 이 spec **자기 fixture** 의 공고 둘 — 다른 여정이 건을 세우지 않는 자리다(공유 하네스에서
@@ -358,6 +383,7 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
    * 테두리 없는 버튼만 선 화면이 있어서 화면별 하한은 거짓으로 붉는다. 모집단 전체로 센다.
    */
   let borderedControls = 0;
+  const seenTestIds = new Set<string>();
   /**
    * **그려진 경계에 실제로 맞은 허용 색**(cr M-1). 앞 판은 「표에서 읽은 색 수」를 셌는데, 그
    * 수는 화면을 한 번도 보지 않고도 선다 — 허용이 틀려도(색 꼴이 어긋나도) 알 수 없었다.
@@ -405,15 +431,23 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
        * **두 변을 함께 잰다**(M14/14A — M13 잔여 §12.3 (w) ⓑ). 앞 판은 **세로만** 보았고, 측정
        * 함수는 가로도 내는데 아무도 단언하지 않았다. 짧은 라벨의 알약 버튼은 세로만 키우면
        * 44×40 꼴이 되어 손가락이 옆으로 빗나간다 — 하한은 「최소 **변**」이므로 두 변 모두다.
-       * 이 축을 더하는 것은 하한을 **올리는** 변경이다(계약 「올리기만」).
+       * 이 축을 더하는 것은 하한을 **올리는** 변경이다(계약 「올리기만」) — 그 뒤 리디자인이
+       * 조건 칩의 하한을 내렸고, 이 slice 는 그것을 되돌리지 않고 **게이트가 적용한 수를 말하게**
+       * 했다(계약 D-1 · 사후 리뷰 M-11). 칩을 되돌릴지는 생김새의 결정이다.
+       *
+       * **실패 문면이 적용된 하한을 말한다** — 앞 판은 36 으로 재고 44 라 보고했다(진단이 틀린 수를
+       * 말하는 자리였다).
        */
-      const small = targets.filter((one) => {
-        const floor = one.testId.startsWith('chip-') ? CHIP_TOUCH_PX : MIN_TOUCH_PX;
-        return one.height < floor || one.width < floor;
-      });
+      for (const one of targets) {
+        seenTestIds.add(one.testId);
+      }
+      const small = targets
+        .map((one) => ({ ...one, floor: touchFloorOf(one.testId) }))
+        .filter((one) => one.height < one.floor || one.width < one.floor);
       expect(
-        small.map((one) => `${one.tag} ${one.width}x${one.height}px "${one.name}"`),
-        `${where}: 터치 타깃의 변이 ${MIN_TOUCH_PX}px 에 못 미친다(보이는 전수 ${targets.length})`,
+        small.map((one) => `${one.tag} ${one.width}x${one.height}px < ${one.floor}px "${one.name}"`),
+        `${where}: 터치 타깃의 변이 그 자리에 적용된 하한에 못 미친다(전수 하한 ${MIN_TOUCH_PX}px · ` +
+          `열거된 ${CHIP_TOUCH_TEST_IDS.length} 자리는 ${CHIP_TOUCH_PX}px · 보이는 전수 ${targets.length})`,
       ).toStrictEqual([]);
       /**
        * ③ 가로 넘침 0 — 모바일에서 옆으로 밀리는 화면을 만들지 않는다.
@@ -465,6 +499,19 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
    * 맞지 않았다는 뜻이고, 그때 위 전수 단언은 「전부 위반」이거나 「허용이 공허」 둘 중 하나다.
    */
   expect(matchedAllowed.size, '허용 색이 그려진 경계와 한 번도 맞지 않았다').toBeGreaterThan(0);
+  /**
+   * **열거가 죽지 않았는가**(M18/18R-2). 낮은 하한을 받는 자리를 열거로 바꾸면 그 목록이 **낡을**
+   * 수 있다 — 이름이 바뀐 자리는 전수 하한을 받아 시끄럽게 붉지만(안전한 방향), 사라진 이름이
+   * 목록에 남는 쪽은 조용하다. 그래서 그 목록이 이 훑기에서 **적어도 한 자리**와 맞았는지 센다.
+   *
+   * 전부를 요구하지 않는 이유: 지우기 칩은 그 조건에 값이 있을 때만 서고 이 훑기의 두 상태는 한
+   * 조건만 채운다 — 전수를 요구하면 fixture 를 그 게이트에 맞춰 늘리게 된다.
+   */
+  const matchedChips = CHIP_TOUCH_TEST_IDS.filter((one) => seenTestIds.has(one));
+  expect(
+    matchedChips.length,
+    `낮은 하한을 받는 열거가 이 훑기에서 한 자리도 맞지 않았다 — 목록이 낡았을 수 있다(본 testId ${seenTestIds.size})`,
+  ).toBeGreaterThan(0);
 });
 
 /**

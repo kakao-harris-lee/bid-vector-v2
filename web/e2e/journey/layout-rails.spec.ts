@@ -136,7 +136,10 @@ test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제
 });
 
 /**
- * **압축 금액은 좁은 화면의 것이다**(팀장 판정 ⑤ · v MEDIUM).
+ * **두 금액 꼴이 두 폭에서 함께 선다**(M18/18R-1 — 리디자인의 설계 변경).
+ *
+ * 이 주석은 앞 판의 판정(「압축 금액은 좁은 화면의 것이다」)을 그대로 말하고 있었고, test 는 이미
+ * 두 폭에서 **둘 다 선다**를 재고 있었다 — 코드와 어긋난 진술이라 사실로 고쳤다(사후 리뷰 M-12 덧).
  *
  * jsdom 은 CSS 를 풀지 않아 그 자리를 **클래스 이름**으로 쟀는데, 그 단언은 스타일 변종을
  * 지나보냈다(실측): `md:hidden` 을 그대로 둔 채 `md:inline-flex!` 를 더하면 출하 CSS 가
@@ -388,9 +391,10 @@ test('마감 도장의 테두리가 선언값으로 선다', async ({ page }) =>
  * 두 단이 되지도 않는다. 그래서 **상자 좌표**로 줄 수와 칸 폭을 센다(클래스 글자로 재면 스타일
  * 변종 하나가 지나간다 — 바로 위 test 가 그 함정을 실측한 자리다).
  *
- * **17A 가 타일을 둘로 줄였다**(D-4): 숫자 없이 사유만 들던 둘이 데이터 범위 패널로 내려갔다.
- * 그래서 두 폭 모두 한 줄이고, **눌림을 막는 축은 그대로 칸의 폭 하한**이다 — 그 하한이 이
- * test 가 처음부터 재려던 것이고, 줄 수는 그 하한이 서는 방식일 뿐이다.
+ * **지금 타일은 넷이다**(M18/18R-1 D-17 — 기록 축 네 칸). 17A 가 둘로 줄인 뒤 18R-1 이 네 칸으로
+ * 다시 세웠고, 이 주석은 그때까지 「둘로 줄였다」고 말하고 있었다. 두 폭 모두 한 줄이고, **눌림을
+ * 막는 축은 그대로 칸의 폭**이다 — 그 축이 이 test 가 처음부터 재려던 것이고, 줄 수는 그 축이
+ * 서는 방식일 뿐이다.
  *
  * 타일은 **집계 응답이 서면** 그려지므로(건이 0 건이어도 선다) 이 test 는 씨앗을 심지 않는다.
  */
@@ -414,9 +418,59 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
   expect(narrow.length, '좁은 화면에서 성적표 네 칸이 아니다').toBe(4);
   expect(rowCountOf(narrow), '좁은 화면에서 성적표 네 칸이 한 줄에 서지 않았다').toBe(1);
   /**
-   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 **폭
-   * 하한**이 이 단언의 축이다 — 390px 에서 2열이면 한 칸이 적어도 화면의 3분의 1 은 된다.
+   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 폭이 이 단언의
+   * 축이고, 그 하한을 **칸 수에서 유도한다**(M18/18R-2 · 계약 D-2 · 사후 리뷰 M-12).
+   *
+   * 앞 판은 하한이 상수 `60` 이었고 그 위의 주석은 **130px 의 근거**(「화면의 3분의 1」)를 그대로
+   * 말했다 — 리디자인이 그 수를 반 이하로 내리면서 주석을 남겼고, 60 은 **라벨이 쪼개지는 꼴을
+   * 통과시킨다**(이 test 가 처음부터 막으려던 그 꼴이다. 앞 사고: 칸 ≈70px · 사유 한 줄이 다섯 줄로).
+   *
+   * 그래서 축이 둘이고 **둘 다 유도된다**:
+   *   ⓐ 칸이 **제 몫**을 갖는다 — 묶음의 안쪽 폭에서 간격을 뺀 뒤 칸 수로 나눈 값. 줄어드는 자식
+   *     (`flex-shrink`)으로 돌아가면 이 축이 붉는다(14F 가 당한 꼴이다).
+   *   ⓑ 라벨이 **한 줄에 선다** — 글자의 영역을 범위로 집어 사각형 수를 센다(블록 요소는 상자가
+   *     하나뿐이라 상자 높이로는 쪼개짐을 못 본다). 이것이 리뷰가 이름 붙인 축이다.
    */
-  const tooNarrow = narrow.filter((one) => one.width < 60);
-  expect(tooNarrow, `좁은 화면에서 타일이 눌렸다: ${JSON.stringify(narrow)}`).toStrictEqual([]);
+  const squeezed = await page.evaluate(() => {
+    const group = document.querySelector('[data-testid="results-tiles"]');
+    if (group === null) {
+      throw new Error('성적표 묶음을 찾지 못했다 — 아래 단언이 공허해진다');
+    }
+    const style = getComputedStyle(group);
+    const inner =
+      group.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    const cells = [...group.children];
+    const gap = Number.parseFloat(style.columnGap);
+    const share = (inner - (Number.isFinite(gap) ? gap : 0) * (cells.length - 1)) / cells.length;
+    let lines = 0;
+    const rows = cells.map((node) => {
+      const texts = [...node.querySelectorAll('*')].filter(
+        (one) => one.children.length === 0 && (one.textContent ?? '').trim() !== '',
+      );
+      const wrapped: string[] = [];
+      for (const one of texts) {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        const count = range.getClientRects().length;
+        lines += count;
+        if (count > 1) {
+          wrapped.push(`${(one.textContent ?? '').trim()} (${count} 줄)`);
+        }
+      }
+      return { width: Math.round(node.getBoundingClientRect().width * 10) / 10, wrapped };
+    });
+    return { share: Math.round(share * 10) / 10, lines, rows };
+  });
+
+  // **비공허가 비교 앞에 선다** — 몫이나 글자를 못 읽었으면 아래 둘이 공집합 위에서 참이다.
+  expect(squeezed.share, '칸의 몫을 읽지 못했다').toBeGreaterThan(0);
+  expect(squeezed.lines, '칸 안에서 글자를 하나도 찾지 못했다').toBeGreaterThan(squeezed.rows.length);
+  expect(
+    squeezed.rows.filter((one) => one.width < squeezed.share - 1),
+    `좁은 화면에서 타일이 제 몫(${squeezed.share}px)보다 좁다: ${JSON.stringify(squeezed.rows)}`,
+  ).toStrictEqual([]);
+  expect(
+    squeezed.rows.flatMap((one) => one.wrapped),
+    '좁은 화면에서 타일의 글자가 쪼개졌다',
+  ).toStrictEqual([]);
 });
