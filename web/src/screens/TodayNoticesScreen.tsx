@@ -313,64 +313,89 @@ function nextStepNode(step: NextStep | null, onClear: () => void): ReactNode {
   }
 }
 
-/** 조건 칩 하나 — 누르면 자기 칸이 펼쳐지고, 값이 서면 그 값과 지우기를 보인다. */
-function FilterChip({
+/** 칩 하나의 펼침 칸 id — 버튼과 칸이 **다른 자리에 서므로** 이름을 한 함수가 짓는다. */
+function chipPanelIdOf(axis: ChipAxis): string {
+  return `chip-panel-${axis.id}`;
+}
+
+/**
+ * 조건 칩의 **버튼 묶음** — 누르면 자기 칸이 펼쳐지고, 값이 서면 그 값과 지우기를 보인다.
+ *
+ * **펼침 칸은 이 안에 없다**(M18/18R-1). 앞 판은 칸을 자기 자식으로 그렸고 그 묶음이 가로 스크롤
+ * 상자 **안**에 있어서, 펼친 칸의 오른쪽이 보이는 상자 밖으로 26~98px 나갔다(실측 — 마감일 칩은
+ * 입력칸의 42%가 잘렸고, 스크롤바를 숨겨 두어 밀 수 있다는 표지도 없었다). 조건 입력칸은 이
+ * 화면의 검색 경로이고, 그것이 잘리는 것은 스타일이 아니라 기능의 상실이다. 입찰함 탭이 이미
+ * 같은 모양이다 — 탭 줄만 스크롤 상자이고 패널은 그 **형제**다.
+ */
+function FilterChipButton({
   axis,
-  form,
   applied,
   expanded,
   onToggle,
-  onEdit,
   onClear,
 }: {
   readonly axis: ChipAxis;
-  readonly form: SearchForm;
   readonly applied: SearchForm;
   readonly expanded: boolean;
   readonly onToggle: () => void;
-  readonly onEdit: (field: FieldId, value: string) => void;
   readonly onClear: () => void;
 }) {
-  const panelId = `chip-panel-${axis.id}`;
   const summary = chipSummaryOf(axis, applied);
   return (
-    <span className="inline-flex shrink-0 flex-col items-start">
-      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-1">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-card px-1">
+      <button
+        type="button"
+        data-testid={`chip-${axis.id}`}
+        aria-expanded={expanded}
+        aria-controls={chipPanelIdOf(axis)}
+        onClick={onToggle}
+        className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
+      >
+        {summary === null ? axis.label : `${axis.label} ${summary}`}
+      </button>
+      {summary === null ? null : (
         <button
           type="button"
-          data-testid={`chip-${axis.id}`}
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={onToggle}
-          className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
+          data-testid={`chip-clear-${axis.id}`}
+          aria-label={`${axis.label} 조건 지우기`}
+          onClick={onClear}
+          className="inline-flex min-h-9 min-w-9 items-center justify-center px-2 text-sm"
         >
-          {summary === null ? axis.label : `${axis.label} ${summary}`}
+          ×
         </button>
-        {summary === null ? null : (
-          <button
-            type="button"
-            data-testid={`chip-clear-${axis.id}`}
-            aria-label={`${axis.label} 조건 지우기`}
-            onClick={onClear}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center px-2 text-sm"
-          >
-            ×
-          </button>
-        )}
-      </span>
-      {/*
-        접힌 칸은 **DOM 에 두고 숨긴다**. 지우면 `aria-controls` 가 없는 자리를 가리켜 보조기기가
-        「무엇을 펼치는 버튼인지」를 잃는다. 숨기는 수단이 `hidden` **속성**인 것이 요점이다 —
-        전역 CSS 가 그 속성에 `display:none` 을 `!important` 로 걸어 두어 이 칸의 `flex` 가 그것을
-        덮지 못하고(실측), 그래서 접힌 칸은 터치 타깃 모집단에서도 빠진다.
-      */}
-      <span
-        id={panelId}
-        data-testid={panelId}
-        hidden={!expanded}
-        className="mt-1 flex flex-col gap-2 rounded-md border border-line p-2"
-      >
-        {axis.fields.map((one) => (
+      )}
+    </span>
+  );
+}
+
+/**
+ * 조건 칩의 **펼침 칸** — 칩 줄의 형제로 선다(위 KDoc).
+ *
+ * 접힌 칸은 **DOM 에 두고 숨긴다**. 지우면 `aria-controls` 가 없는 자리를 가리켜 보조기기가
+ * 「무엇을 펼치는 버튼인지」를 잃는다. 숨기는 수단이 `hidden` **속성**인 것이 요점이다 — 전역
+ * CSS 가 그 속성에 `display:none` 을 `!important` 로 걸어 두어 이 칸의 `flex` 가 그것을 덮지
+ * 못하고(실측), 그래서 접힌 칸은 터치 타깃 모집단에서도 빠진다.
+ */
+function FilterChipPanel({
+  axis,
+  form,
+  expanded,
+  onEdit,
+}: {
+  readonly axis: ChipAxis;
+  readonly form: SearchForm;
+  readonly expanded: boolean;
+  readonly onEdit: (field: FieldId, value: string) => void;
+}) {
+  const panelId = chipPanelIdOf(axis);
+  return (
+    <span
+      id={panelId}
+      data-testid={panelId}
+      hidden={!expanded}
+      className="flex flex-col gap-2 rounded-md border border-line p-2"
+    >
+      {axis.fields.map((one) => (
           /*
             레이블이 터치 타깃 하한을 **자기도** 든다(13B 의 레이블 축). 그 게이트는 입력의
             종류를 **증명하지 못하면** 체크박스·라디오와 같은 의무를 씌우는데, 여기서 종류는
@@ -394,7 +419,6 @@ function FilterChip({
             />
           </label>
         ))}
-      </span>
     </span>
   );
 }
@@ -606,18 +630,31 @@ export function TodayNoticesScreen() {
             전체
           </button>
           {FILTER_CHIPS.map((axis) => (
-            <FilterChip
+            <FilterChipButton
               key={axis.id}
               axis={axis}
-              form={form}
               applied={submitted}
               expanded={openChip === axis.id}
               onToggle={() => setOpenChip(openChip === axis.id ? null : axis.id)}
-              onEdit={(field, value) => setForm({ ...form, [field]: value })}
               onClear={() => clearChip(axis)}
             />
           ))}
         </div>
+        {/*
+          **펼침 칸은 칩 줄의 형제다**(M18/18R-1 — 입찰함 탭이 이미 그 모양이다). 스크롤 상자 안에
+          두면 펼친 칸의 오른쪽이 잘리고, 그 상자는 스크롤바를 숨겨 두어 잘렸다는 표지도 없다.
+          칸은 **늘 그린다** — 접힌 동안 `hidden` 이라 접근성 트리와 포커스 순서에서 함께 빠지고,
+          `aria-controls` 가 가리키는 자리는 사라지지 않는다.
+        */}
+        {FILTER_CHIPS.map((axis) => (
+          <FilterChipPanel
+            key={axis.id}
+            axis={axis}
+            form={form}
+            expanded={openChip === axis.id}
+            onEdit={(field, value) => setForm({ ...form, [field]: value })}
+          />
+        ))}
         {/*
           적은 것이 **사라지는 것보다 사라졌다고 말하는 쪽**이 낫다 — 조용히 걷거나 절삭하지
           않고 그대로 두고 사유를 보인다(서버 계약과 같은 방향).

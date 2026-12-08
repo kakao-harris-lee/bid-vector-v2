@@ -165,6 +165,55 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
+ * **조건 입력칸이 가로 스크롤 상자에 갇히지 않는다**(M18/18R-1).
+ *
+ * 리디자인은 칩의 펼침 칸을 칩 줄(가로 스크롤 상자) **안**에 두었다. 실측에서 펼친 칸의 오른쪽이
+ * 보이는 상자 밖으로 26~98px 나갔고(마감일 칩은 입력칸의 42%), 그 상자는 스크롤바를 숨겨 두어
+ * **잘렸다는 표지도 없었다**. 조건 입력칸은 이 화면의 검색 경로다.
+ *
+ * 축이 둘이다: ⓐ 펼친 칸이 그 스크롤 상자의 **자손이 아니다**(구조 — 왜 안 잘리는지를 말한다)
+ * ⓑ 펼친 칸의 상자가 **뷰포트 가로 안**에 든다(사람이 보는 사실). 구조만 재면 다른 조상이 또
+ * 자르는 날을 못 보고, 기하만 재면 왜 그런지를 잃는다.
+ */
+test('조건 칩의 펼침 칸이 칩 줄 밖에 서고 잘리지 않는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await expect(page.getByTestId('chip-deadline')).toBeVisible();
+
+  const measured: { readonly axis: string; readonly inside: boolean; readonly clippedRight: number }[] = [];
+  for (const axis of ['agency', 'amount', 'deadline']) {
+    await page.getByTestId(`chip-${axis}`).click();
+    await expect(page.getByTestId(`chip-panel-${axis}`)).toBeVisible();
+    measured.push(
+      await page.getByTestId(`chip-panel-${axis}`).evaluate((panel) => {
+        const strip = document.querySelector('.bv-chips')!;
+        const box = panel.getBoundingClientRect();
+        return {
+          axis: (panel as HTMLElement).dataset.testid ?? '',
+          inside: strip.contains(panel),
+          // 뷰포트 가로 밖으로 나간 픽셀 — 0 이하면 다 보인다.
+          clippedRight: Math.round(box.right - document.documentElement.clientWidth),
+        };
+      }),
+    );
+    // 다음 칩을 재기 전에 접는다 — 한 번에 하나만 펼쳐지는 것이 이 칩의 계약이다.
+    await page.getByTestId(`chip-${axis}`).click();
+  }
+
+  // **비공허가 비교 앞에 선다** — 칩을 하나도 펼치지 못했으면 아래는 공허하다.
+  expect(measured, '펼친 칩을 하나도 재지 못했다').toHaveLength(3);
+  expect(
+    measured.filter((one) => one.inside),
+    '펼침 칸이 가로 스크롤 상자 안에 있다',
+  ).toStrictEqual([]);
+  expect(
+    measured.filter((one) => one.clippedRight > 0),
+    '펼침 칸이 화면 밖으로 나갔다',
+  ).toStrictEqual([]);
+});
+
+/**
  * **고정 넘김 버튼이 하단 탭바에 가려지지 않는다**(M18/18R-1).
  *
  * 리디자인은 그 버튼을 뷰포트 밑(`bottom-0`)에 붙였고 탭바가 그 위를 덮었다 — 실측에서 겹침이
