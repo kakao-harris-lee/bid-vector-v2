@@ -357,7 +357,13 @@ export function StrategyFieldRow({
   const view = STRATEGY_FIELD_VALUE[field](strategy);
   return (
     <div data-testid={`strategy-row-${field}`} className="rounded-md border border-line p-3">
-      <KeyValueRow label={display.label} value={view.text} hint={display.why} testId={`strategy-value-${field}`} />
+      <KeyValueRow
+        label={display.label}
+        value={view.text}
+        hint={display.why}
+        testId={`strategy-value-${field}`}
+        absence="notEntered"
+      />
       {view.qualifier === undefined ? null : (
         <p data-testid={`strategy-qualifier-${field}`} className="mt-1 text-xs text-ink-soft">
           {view.qualifier}
@@ -470,8 +476,8 @@ export function StrategyEditPanel({
         <div className="mt-3 flex flex-col gap-2">
           {/* 보이는 값 둘 — **지금 값**(서버)과 **보낸 값**(운영자 입력)뿐이다. */}
           <dl className="grid gap-2 sm:grid-cols-2">
-            <KeyValueRow label="지금 값" value={currentView.text} testId="edit-current-value" />
-            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" />
+            <KeyValueRow label="지금 값" value={currentView.text} testId="edit-current-value" absence="notEntered" />
+            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" absence="notEntered" />
           </dl>
           <div className="flex flex-wrap gap-2">
             <Button tone="primary" disabled={session.busy} onClick={session.onConfirm}>

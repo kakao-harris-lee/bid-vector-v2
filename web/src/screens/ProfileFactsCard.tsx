@@ -68,16 +68,19 @@ export function ProfileFactsCard({
             label="업종"
             value={profile.businessTypes.length === 0 ? null : profile.businessTypes.join(', ')}
             testId="profile-business-types"
+            absence="notEntered"
           />
           <KeyValueRow
             label="면허"
             value={profile.licenseNames.length === 0 ? null : profile.licenseNames.join(', ')}
             testId="profile-licenses"
+            absence="notEntered"
           />
           <KeyValueRow
             label="지역어"
             value={profile.regionTerms.length === 0 ? null : profile.regionTerms.join(', ')}
             testId="profile-region-terms"
+            absence="notEntered"
           />
         </dl>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">

@@ -351,7 +351,7 @@ function ShellFrame() {
               <div className="mt-auto hidden flex-col gap-2 px-4 py-4 md:flex">
                 {profile.data === undefined ? null : (
                   <p data-testid="nav-trade-name" className="text-sm break-words text-ink-soft">
-                    {profile.data.tradeName ?? <AbsentValue reason="notSent" />}
+                    {profile.data.tradeName ?? <AbsentValue reason="notEntered" />}
                   </p>
                 )}
                 {signOutButton}

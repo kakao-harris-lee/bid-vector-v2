@@ -563,13 +563,13 @@ export function SavedBidView({
           <>
             <SavedRow label={BID_FIELD_LABEL.drawNumbers} testId="saved-draw-numbers">
               {recorded.drawNumbers.length === 0 ? (
-                <AbsentValue reason="notSent" className="text-sm" />
+                <AbsentValue reason="notEntered" className="text-sm" />
               ) : (
                 recorded.drawNumbers.join(', ')
               )}
             </SavedRow>
             <SavedRow label={BID_FIELD_LABEL.memo} testId="saved-memo">
-              {memo === null || memo === '' ? <AbsentValue reason="notSent" className="text-sm" /> : memo}
+              {memo === null || memo === '' ? <AbsentValue reason="notEntered" className="text-sm" /> : memo}
             </SavedRow>
           </>
         )}

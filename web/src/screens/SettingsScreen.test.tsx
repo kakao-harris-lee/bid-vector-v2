@@ -93,7 +93,9 @@ describe('설정 — 전략의 지금 값은 API 가 준 값이다', () => {
     renderScreen();
 
     const row = await screen.findByTestId('strategy-value-MAX_ACTIVE_BIDS');
-    expect(row.textContent).toBe(absenceTextOf('notSent'));
+    // **전략 값은 운영자가 정하는 칸이다**(H-4) — 서버가 빚진 것이 없으므로 사유가 운영자 축이다.
+    expect(row.textContent).toBe(absenceTextOf('notEntered'));
+    expect(row.textContent).not.toBe(absenceTextOf('notSent'));
   });
 
   /**

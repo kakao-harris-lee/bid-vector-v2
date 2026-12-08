@@ -69,7 +69,9 @@ describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
     expect((await screen.findByTestId('qualification-state')).textContent).toContain(
       QUALIFICATION_STATE_DISPLAY.UNSET.label,
     );
-    expect((await screen.findByTestId('profile-business-types')).textContent).toBe(absenceTextOf('notSent'));
+    // **프로필 값은 운영자가 적는 칸이다**(H-4) — 빈 자리의 사유가 서버 축이 아니다.
+    expect((await screen.findByTestId('profile-business-types')).textContent).toBe(absenceTextOf('notEntered'));
+    expect((await screen.findByTestId('profile-business-types')).textContent).not.toBe(absenceTextOf('notSent'));
   });
 
   /** 빈 목록은 **신고된 빈 값이 아니다** — 두 얼굴이 달라야 한다. */

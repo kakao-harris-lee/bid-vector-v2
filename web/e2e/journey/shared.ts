@@ -110,7 +110,7 @@ export function sameOrigin(): string {
  * 양쪽을 한 자리에서 끌어오면 그 자리가 틀려도 대조가 초록이다. 사유는 「응답이 그 칸을 싣지
  * 않았다」이고, **응답 전**(적재 중)은 다른 글자라 이 상수로 대조하지 않는다(M14/14A ④).
  */
-export const ABSENT = '아직 입력 전';
+export const ABSENT = '정보 없음';
 
 /**
  * 화면이 보일 **KST 표기의 독립 기댓값**(M9 D-1 — `YYYY-MM-DD HH:mm`, 초 이하 절삭).

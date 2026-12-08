@@ -537,11 +537,19 @@ describe('사이드바의 사업자명 (M14/14A)', () => {
   });
 
   /** 미설정은 **값**이다 — 빈 자리로 두면 운영자가 그 칸이 있는 줄도 모른다. */
-  it('상호가 비었으면 사유를 그린다', async () => {
+  /**
+    * **상호는 운영자가 적는 칸이다**(M18/18A · 사후 리뷰 H-4). 응답은 왔고 그 칸이 빈 것이지만,
+    * 그 칸을 채우는 일은 **서버의 몫이 아니다** — 그래서 사유가 `notEntered` 다. 앞 판은
+    * `notSent` 였고, 리디자인이 그 문면을 「아직 입력 전」으로 바꾸면서 **글자는 맞고 사유는
+    * 틀린** 상태가 됐다(같은 글자가 공고 마감의 빈 자리에도 섰다).
+    */
+  it('상호가 비었으면 운영자 축의 사유를 그린다', async () => {
     stub({ tradeName: null });
     await renderAt('/');
 
-    await waitFor(() => expect(screen.getByTestId('nav-trade-name').textContent).toBe(absenceTextOf('notSent')));
+    await waitFor(() => expect(screen.getByTestId('nav-trade-name').textContent).toBe(absenceTextOf('notEntered')));
+    // 서버 축의 글자가 아니다 — 두 사유가 다시 같은 말을 하면 이 줄이 붉는다.
+    expect(screen.getByTestId('nav-trade-name').textContent).not.toBe(absenceTextOf('notSent'));
   });
 
   /**
