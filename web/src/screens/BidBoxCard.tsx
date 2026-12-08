@@ -172,7 +172,7 @@ export function ActionForm({
               13B 가 고친다). 암묵 레이블이 `min-h-11` 을 들고 컨트롤은 기본 크기다.
             */}
             {(input.choices ?? []).map((choice) => (
-              <label key={choice.value} className="flex min-h-11 items-center gap-1 text-sm">
+              <label key={choice.value} className="flex min-h-11 min-w-11 items-center gap-1 text-sm">
                 <input
                   type="radio"
                   name={groupId}

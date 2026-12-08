@@ -798,7 +798,7 @@ describe('문면 게이트 — 양성·음성 대조', () => {
     const { container } = renderAll();
     const drawn = piecesOf(container);
     for (const offset of DEADLINE_OFFSETS_IN_DAYS) {
-      const expected = timeDisplay.dayCountText(offset);
+      const expected = offset === 0 ? '오늘' : timeDisplay.dayCountText(offset);
       expect(expected).not.toBeNull();
       expect(drawn.some((piece) => piece.includes(expected ?? ''))).toBe(true);
     }

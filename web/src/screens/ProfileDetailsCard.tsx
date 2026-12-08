@@ -208,7 +208,7 @@ export function ProfileDetailsCard({
             <div className="mt-1 flex flex-wrap gap-3">
               {/* 손가락이 닿는 상자는 **레이블**이다(M13/13B cr P-3) — 암묵 레이블이 `min-h-11` 을 든다. */}
               {Object.entries(NARA_FIELD_DISPLAY).map(([value, display]) => (
-                <label key={value} className="flex min-h-11 items-center gap-1 text-sm">
+                <label key={value} className="flex min-h-11 min-w-11 items-center gap-1 text-sm">
                   <input
                     type="checkbox"
                     checked={form.naraRegisteredFields.includes(value as NaraField)}

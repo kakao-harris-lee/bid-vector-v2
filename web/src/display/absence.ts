@@ -33,9 +33,9 @@ export type AbsenceReason = (typeof ABSENCE_REASONS)[number];
  *    일이고, 이쪽은 자기가 적는 일이다. 쓰는 자리는 **입력칸을 비추는 읽기 자리**뿐이다.
  */
 export const ABSENCE_TEXT = {
-  notSent: '주어지지 않음',
+  notSent: '아직 입력 전',
   notLoaded: '아직 받지 못함',
-  notEntered: '아직 적지 않음',
+  notEntered: '아직 작성 전',
 } as const satisfies Record<AbsenceReason, string>;
 
 /**

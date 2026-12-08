@@ -267,7 +267,7 @@ describe('「더 보기」 disclosure', () => {
   /** 그 안의 자리가 현재일 때 **버튼도 현재**다 — 그러지 않으면 어느 탭도 켜지지 않는다. */
   it('품은 자리에 서 있으면 버튼이 현재로 표시된다', async () => {
     stub();
-    await renderAt('/inbox');
+    await renderAt('/settings');
 
     expect(screen.getByTestId('nav-more-toggle').getAttribute('aria-current')).toBe('true');
   });
@@ -391,7 +391,10 @@ describe('사이드바 (M14/14A)', () => {
     await renderAt('/');
 
     const sidebar = screen.getAllByRole('navigation', { name: '화면' })[0];
-    const expected = screenSlots.filter((one) => one.nav !== 'none');
+    const expected = [
+        ...screenSlots.filter((one) => one.nav === 'primary'),
+        ...screenSlots.filter((one) => one.nav === 'more'),
+      ];
 
     expect(expected.length).toBeGreaterThan(1);
     expect(within(sidebar!).getAllByRole('link').map((one) => one.getAttribute('href'))).toStrictEqual(
@@ -409,7 +412,10 @@ describe('사이드바 (M14/14A)', () => {
       .map((one) => one.textContent ?? '');
 
     expect(labels.map((one) => one.replace(/[0-9]+$/, ''))).toStrictEqual(
-      screenSlots.filter((one) => one.nav !== 'none').map((one) => one.label),
+      [
+        ...screenSlots.filter((one) => one.nav === 'primary'),
+        ...screenSlots.filter((one) => one.nav === 'more'),
+      ].map((one) => one.label),
     );
   });
 });
@@ -601,7 +607,7 @@ describe('문서 제목과 포커스', () => {
     stub();
     await renderAt('/login');
 
-    expect(document.title).toBe('bid-vector 운영자');
+    expect(document.title).toBe('bid-vector');
   });
 
   it('자리를 옮기면 본문 머리로 포커스가 간다', async () => {

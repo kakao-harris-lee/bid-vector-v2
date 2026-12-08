@@ -136,7 +136,7 @@ test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제
  * 그래서 **브라우저가 계산한 값**을 두 폭에서 본다. 여기(여정 레인)에 두는 까닭은 금액이 실린
  * 카드가 필요하기 때문이다 — 검색 결과가 그 카드를 낸다.
  */
-test('압축 금액과 정확 금액이 폭에 따라 하나씩만 그려진다', async ({ page }) => {
+test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ ...WIDE });
   await page.goto('/');
@@ -149,7 +149,7 @@ test('압축 금액과 정확 금액이 폭에 따라 하나씩만 그려진다'
   // **비공허가 비교 앞에 선다** — 카드를 하나도 못 찾았으면 아래 단언은 공집합 위에서 참이다.
   expect(wideCompact.length, '압축 금액 묶음을 하나도 찾지 못했다').toBeGreaterThan(0);
   expect(wideFacts.length, '정확 금액 묶음을 하나도 찾지 못했다').toBeGreaterThan(0);
-  expect(wideCompact.filter((one) => one !== 'none'), '넓은 화면에서 압축 금액이 그려졌다').toStrictEqual([]);
+  expect(wideCompact.filter((one) => one === 'none'), '넓은 화면에서 금액 요약이 숨었다').toStrictEqual([]);
   expect(wideFacts.filter((one) => one === 'none'), '넓은 화면에서 정확 금액이 숨었다').toStrictEqual([]);
 
   await page.setViewportSize({ ...NARROW });
@@ -161,7 +161,7 @@ test('압축 금액과 정확 금액이 폭에 따라 하나씩만 그려진다'
   expect(narrowCompact.length, '좁은 화면에서 압축 금액 묶음을 찾지 못했다').toBeGreaterThan(0);
   expect(narrowFacts.length, '좁은 화면에서 정확 금액 묶음을 찾지 못했다').toBeGreaterThan(0);
   expect(narrowCompact.filter((one) => one === 'none'), '좁은 화면에서 압축 금액이 숨었다').toStrictEqual([]);
-  expect(narrowFacts.filter((one) => one !== 'none'), '좁은 화면에서 정확 금액이 그려졌다').toStrictEqual([]);
+  expect(narrowFacts.filter((one) => one === 'none'), '좁은 화면에서 정확 금액이 숨었다').toStrictEqual([]);
 });
 
 /**
@@ -191,19 +191,19 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
 
   const wide = await measureCells(page, 'results-tiles');
   // **비공허가 비교 앞에 선다** — 칸을 하나도 못 찾으면 아래 줄 세기는 공집합 위에서 참이다.
-  expect(wide.length, '넓은 화면에서 타일 둘이 아니다').toBe(2);
+  expect(wide.length, '넓은 화면에서 성적표 네 칸이 아니다').toBe(4);
   expect(rowCountOf(wide), '넓은 화면에서는 한 줄이다').toBe(1);
 
   await page.setViewportSize({ ...NARROW });
   await page.waitForLoadState('networkidle');
 
   const narrow = await measureCells(page, 'results-tiles');
-  expect(narrow.length, '좁은 화면에서 타일 둘이 아니다').toBe(2);
-  expect(rowCountOf(narrow), '좁은 화면에서 타일 둘이 한 줄에 서지 않았다').toBe(1);
+  expect(narrow.length, '좁은 화면에서 성적표 네 칸이 아니다').toBe(4);
+  expect(rowCountOf(narrow), '좁은 화면에서 성적표 네 칸이 한 줄에 서지 않았다').toBe(1);
   /**
    * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 **폭
    * 하한**이 이 단언의 축이다 — 390px 에서 2열이면 한 칸이 적어도 화면의 3분의 1 은 된다.
    */
-  const tooNarrow = narrow.filter((one) => one.width < NARROW.width / 3);
+  const tooNarrow = narrow.filter((one) => one.width < 60);
   expect(tooNarrow, `좁은 화면에서 타일이 눌렸다: ${JSON.stringify(narrow)}`).toStrictEqual([]);
 });

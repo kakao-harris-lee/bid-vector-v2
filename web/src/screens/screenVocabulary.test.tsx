@@ -733,9 +733,8 @@ describe('화면이 그린 글자에 시각 원문이 없다 (D-4)', () => {
     expect(text).toContain(KST_OCCURRED);
     // 화면 E 의 여섯 칸도 같은 모듈을 지난다(r1 v M-1 — 앞 판은 이 카드가 마운트되지 않았다).
     expect(text).toContain(KST_OPENED);
-    // 공고 카드의 마감 칸은 **D-day 만** 그린다(요구표 ⓐ 행) — 절대 시각을 함께 그리는 자리는
-    // 워크시트이고 그 표기는 `WorksheetScreen.test.tsx` 가 잰다.
-    expect(text).toContain('D-0');
+    expect(text).toContain('오늘');
+    expect(text).toContain('00:30 마감');
   });
 
   /**

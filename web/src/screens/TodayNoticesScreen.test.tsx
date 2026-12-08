@@ -512,23 +512,17 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
    * `title` 하나짜리 용어 힌트를 걷고 2층 라벨로 옮겼는데(「손가락이 볼 수 없다」), **같은
    * 파일의** 기초금액만 그 길을 쓰고 D-day 는 `title` 로 남았다.
    */
-  it('D-day 의 뜻이 누를 수 있는 자리에서 온다 — title 하나가 아니다', async () => {
+  it('마감 도장에 D-day 와 실제 KST 마감 시각이 함께 선다', async () => {
     renderScreen();
     await searchFor('SYN-7E1');
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     const badge = within(card).getByTestId('notice-deadline');
 
-    // 손가락과 보조기기가 닿는 자리다 — 누를 수 있고, 아래층을 **프로그램적으로** 가리킨다.
-    expect(badge.tagName).toBe('BUTTON');
-    const describedBy = badge.getAttribute('aria-describedby');
-    expect(describedBy, '아래층으로 가는 배선이 없다').not.toBeNull();
-    const hint = card.ownerDocument.getElementById(describedBy!);
-    expect(hint, '배선이 없는 id 를 가리킨다').not.toBeNull();
-    expect(hint!.textContent).toBe('마감일까지의 KST 달력일 차');
-    expect(hint!.textContent, '옛 어림 문면이 남았다').not.toContain('내림');
-    // `title` 로 **되돌아가지 않았다** — 그 속성은 손가락이 볼 수 없다.
-    expect(badge.getAttribute('title'), 'title 로 돌아갔다').toBeNull();
+    expect(badge.tagName).toBe('TIME');
+    expect(badge.getAttribute('dateTime')).toBe(NOTICE.deadlineAt);
+    expect(badge.textContent).toContain('01-03 09:00');
+    expect(badge.getAttribute('title')).toBeNull();
   });
 
   /**
@@ -759,9 +753,9 @@ describe('화면 B — 제안 목록', () => {
     renderScreen();
 
     const card = await screen.findByTestId(`suggestion-card-${NOTICE.noticeNumber}`);
-    expect(within(card).getByTestId('suggestion-license').textContent).toContain('면허 판정 불가');
+    expect(within(card).getByTestId('suggestion-license').textContent).toContain('판정 보류');
     expect(within(card).getByTestId('suggestion-unjudged').textContent).toContain('지역');
-    expect(within(card).getByTestId('suggestion-unjudged').textContent).toContain('시공능력평가금액');
+    expect(within(card).getByTestId('suggestion-unjudged').textContent).toContain('시평액');
   });
 
   /**
@@ -779,7 +773,7 @@ describe('화면 B — 제안 목록', () => {
 
     const card = await screen.findByTestId(`suggestion-card-${NOTICE.noticeNumber}`);
     const heading = within(card).getByTestId('suggestion-unjudged-label');
-    expect(heading.textContent).toContain('아직 판정하지 않는');
+    expect(heading.textContent).toContain('아직 확인 전');
     /**
      * **계산된 접근 가능한 이름으로 잰다**(§12.3 (aa) 의 네 번째 함정): 역할 없는 요소에
      * `aria-labelledby` 를 걸면 속성은 있어도 이름이 서지 않는다. 역할을 가진 묶음에 걸어야
@@ -810,7 +804,7 @@ describe('화면 B — 제안 목록', () => {
     fireEvent.click(badge);
 
     expect(why?.getAttribute('data-expanded')).toBe('true');
-    expect(why?.textContent ?? '').toContain('미달이 아니라');
+    expect(why?.textContent ?? '').toContain('정보를 입력하면');
     // 보조기기 쪽은 접힘·펼침과 무관하게 **설명 하나**다(F-1 처방).
     expect(why?.getAttribute('aria-hidden')).toBe('true');
   });
@@ -928,7 +922,7 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     const value = within(card).getByTestId('notice-amount');
-    const describedBy = value.closest('dd')?.getAttribute('aria-describedby');
+    const describedBy = value.getAttribute('aria-describedby');
 
     expect(describedBy, 'aria-describedby 가 없으면 툴팁 하나로 돌아간 것이다').not.toBeNull();
     expect(document.getElementById(describedBy ?? '')?.textContent).toContain('추정가격과 다르다');
@@ -1039,21 +1033,21 @@ function soonNotice(days: number): queries.SuggestedNotice {
  * 분자는 **상한 초과가 없을 때만** 붙는다: 보이는 m 장에서 센 수를 전체 분모에 걸면 거짓이 된다.
  */
 describe('화면 B — 머리 요약 (M14/14B)', () => {
-  it('기본 상태의 요약이 「감시 조건 통과」와 서버의 전체 건수를 말한다', async () => {
+  it('기본 상태의 요약이 지금 볼 공고와 서버의 전체 건수를 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('감시 조건 통과');
+    expect(summary.textContent).toContain('지금 볼 공고');
     expect(summary.textContent).toContain('7');
     // 제안을 「자격 통과」로 부르면 정직성 퇴행이다(계약 「데이터」 절).
     expect(summary.textContent, '제안 집합을 자격 통과로 불렀다').not.toContain('자격 통과');
   });
 
-  it('상한 초과가 없으면 곧 마감인 수를 함께 말한다', async () => {
+  it('상한 초과가 없으면 오늘 마감인 수를 함께 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
-      rows: [soonNotice(2), soonNotice(3), { ...SUGGESTION, noticeNumber: 'SYN-FAR' }],
+      rows: [soonNotice(0), { ...soonNotice(0), noticeNumber: 'SYN-TODAY-2' }, { ...SUGGESTION, noticeNumber: 'SYN-FAR' }],
       total: 3,
       resultState: 'MATCHED',
     });
@@ -1063,7 +1057,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     expect(summary.textContent).toContain('3');
     expect(summary.textContent).toContain('2');
-    expect(summary.textContent).toContain('곧 마감');
+    expect(summary.textContent).toContain('오늘 마감');
   });
 
   /**
@@ -1074,8 +1068,8 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
    * 곧인가」의 답이다.
    */
   it.each([
-    ['경계 당일은 든다', 7, true],
-    ['경계 다음 날은 빠진다', 8, false],
+    ['당일은 든다', 0, true],
+    ['다음 날은 빠진다', 1, false],
     ['어제 마감(거울상)은 빠진다', -1, false],
   ])('%s', async (_label, days, counted) => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
@@ -1087,8 +1081,8 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('감시 조건 통과 1건');
-    expect(summary.textContent?.includes('곧 마감'), `${days}일: 곧 마감 ${counted ? '이어야' : '이 아니어야'} 한다`).toBe(
+    expect(summary.textContent).toContain('지금 볼 공고 1건');
+    expect(summary.textContent?.includes('오늘 마감'), `${days}일: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`).toBe(
       counted,
     );
   });
@@ -1107,8 +1101,8 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('감시 조건 통과 2건');
-    expect(summary.textContent, '보이지 않는 건까지 센 척했다').not.toContain('곧 마감');
+    expect(summary.textContent).toContain('지금 볼 공고 2건');
+    expect(summary.textContent, '보이지 않는 건까지 센 척했다').not.toContain('오늘 마감');
   });
 
   /**
@@ -1171,9 +1165,8 @@ describe('화면 B — 정렬 표시 (M14/14B)', () => {
 
     const order = await screen.findByTestId('suggestion-order');
 
-    expect(order.textContent).toBe('정렬: 마감 임박 × 감시 조건 통과 — 서버가 준 차례입니다');
-    // 화면이 **그 상수를 쓴다**는 사실도 함께 든다(사본을 손으로 적지 않았다).
-    expect(order.textContent).toBe(SUGGESTIONS_ORDER_TEXT);
+    expect(order.textContent).toBe('정렬: 마감 임박순 ▾');
+    expect(order.textContent).toBe(`${SUGGESTIONS_ORDER_TEXT} ▾`);
   });
 
   /** **고르는 자리를 그리지 않는다** — 고를 수 있는 것이 없는 컨트롤은 가짜 affordance 다. */
@@ -1227,14 +1220,14 @@ describe('화면 B — 「전체」 칩 (M14/14B)', () => {
  * 그것이 재지 못하는 **묶음**을 본다 — D-day 와 담기가 한 자리에 서는 것이 그 배치의 사실이다.
  */
 describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
-  it('D-day 와 다음 행동이 한 묶음에 선다', async () => {
+  it('마감 도장과 다음 행동이 카드에 선다', async () => {
     renderScreen();
     await searchFor('SYN-7E1');
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     const aside = within(card).getByTestId('notice-aside');
 
-    expect(within(aside).getByTestId('notice-deadline')).not.toBeNull();
+    expect(within(card).getByTestId('notice-deadline')).not.toBeNull();
     expect(within(aside).getByRole('button', { name: /담기/u })).not.toBeNull();
   });
 
@@ -1248,7 +1241,7 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
-    expect(within(card).getByTestId('notice-qualification').textContent).toBe('제안 목록에서만 판정합니다');
+    expect(within(card).getByTestId('notice-qualification').textContent).toBe('? 판정 보류 — 제안 목록에서 확인');
   });
 
   /** 제안 카드의 그 자리는 **서버가 준 판정**이다 — 같은 자리가 두 사실을 가른다. */
@@ -1258,7 +1251,7 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
 
     const card = await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
 
-    expect(within(card).getByTestId('suggestion-license').textContent).toContain('면허 충족');
+    expect(within(card).getByTestId('suggestion-license').textContent).toContain('면허 적합');
     expect(within(card).queryByTestId('notice-qualification'), '제안 카드에 상태 문면이 섰다').toBeNull();
   });
 
@@ -1331,18 +1324,18 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
    * 「보이는가」로는 설 수 없다 — 그 자리를 **클래스 선언**으로 잰다. 넓은 화면에서 압축과
    * 정확 금액이 함께 서면 어느 쪽이 금액인지 흐려진다.
    */
-  it('압축 금액 묶음이 넓은 화면에서 숨는다 — 정확 금액과 겹치지 않는다', async () => {
+  it('억 단위 요약과 정확 금액이 모든 화면 폭에서 함께 선다', async () => {
     renderScreen();
     await searchFor('SYN-7E1');
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     const compact = within(card).getByTestId('notice-amount-compact');
-    const wrapper = compact.closest('span.md\\:hidden');
+    const exact = within(card).getByTestId('notice-amount');
 
-    expect(wrapper, '압축 금액이 md 이상에서 숨는 묶음 안에 있지 않다').not.toBeNull();
-    expect(wrapper?.contains(compact)).toBe(true);
-    // 그 짝 — 정확 금액의 `dl` 은 반대로 **좁은 화면에서** 숨는다.
-    expect(within(card).getByTestId('notice-amount').closest('dl')?.className).toContain('md:flex');
+    expect(compact.textContent).toBe('12억원');
+    expect(exact.textContent).toBe('1,200,000,000원');
+    expect(compact.closest('.md\\:hidden')).toBeNull();
+    expect(exact.closest('.hidden')).toBeNull();
   });
 
   /**
@@ -1357,7 +1350,7 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
-    expect(within(card).getByTestId('notice-amount-compact-label').textContent).toBe('기초');
+    expect(within(card).getByTestId('notice-amount-compact-label').textContent).toBe('기초금액');
   });
 });
 

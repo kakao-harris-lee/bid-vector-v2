@@ -64,12 +64,12 @@ export function PageHeader({
 }) {
   return (
     <div data-testid={testId} className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-        <h2 data-testid={slotTestId(testId, 'title')} className="text-xl font-bold tracking-tight">
+      <div className="min-w-0">
+        <h2 data-testid={slotTestId(testId, 'title')} className="text-[21px] font-extrabold leading-[1.35] tracking-tight">
           {title}
         </h2>
         {isBlankNode(summary) ? null : (
-          <p data-testid={slotTestId(testId, 'summary')} className="text-sm text-ink-soft">
+          <p data-testid={slotTestId(testId, 'summary')} className="mt-1 text-[13px] text-ink-soft">
             {summary}
           </p>
         )}

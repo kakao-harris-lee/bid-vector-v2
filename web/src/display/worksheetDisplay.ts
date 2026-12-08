@@ -27,7 +27,7 @@ export const OUTCOME_DISPLAY = {
 export const BID_PRICE_MENU_DISPLAY = {
   NOT_COMPUTED: {
     label: '아직 산출 안 함',
-    why: '근거가 서지 않아 금액을 내지 않는다 — 빈 값이 아니라 아직 산출하지 않았다는 답이다',
+    why: '추천 투찰가는 아직 산출하지 않습니다 — 금액은 직접 입력해 주십시오',
     tone: 'absent',
   },
 } as const satisfies Record<Response['bidPriceMenuState'], StateDisplay>;
@@ -114,9 +114,9 @@ export const CONFIDENCE_REASON_DISPLAY = {
 
 /** QUAL-01 · 03 — **판정 불가는 미달이 아니다**. 두 값이 같은 어조를 쓰지 않는다. */
 export const LICENSE_VERDICT_DISPLAY = {
-  ELIGIBLE: { label: '면허 충족', tone: 'good' },
-  INELIGIBLE: { label: '면허 미달', tone: 'bad' },
-  UNCERTAIN: { label: '면허 판정 불가', why: '미달이 아니라 판정하지 못했다', tone: 'unjudged' },
+  ELIGIBLE: { label: '✓ 면허 적합', tone: 'good' },
+  INELIGIBLE: { label: '✕ 조건 미달', tone: 'bad' },
+  UNCERTAIN: { label: '? 판정 보류', why: '정보를 입력하면 판정해 드려요', tone: 'unjudged' },
 } as const satisfies Record<Response['licenseVerdict'], StateDisplay>;
 
 /** COL-04 — 「요건 없음」과 「수집 실패」를 가른다. */
@@ -145,9 +145,9 @@ export const LICENSE_VALIDITY_DISPLAY = {
 
 /** QUAL-08 · QUAL-10 · QUAL-11 — 「판정했고 통과」와 「판정하지 않음」을 가른다. */
 export const UNJUDGED_AXIS_DISPLAY = {
-  QUAL_08_REGION: { label: '지역', why: '아직 판정하지 않는 축이다', tone: 'unjudged' },
-  QUAL_10_PERFORMANCE: { label: '수행실적', why: '아직 판정하지 않는 축이다', tone: 'unjudged' },
-  QUAL_11_CONSTRUCTION_CAPACITY: { label: '시공능력평가금액', why: '아직 판정하지 않는 축이다', tone: 'unjudged' },
+  QUAL_08_REGION: { label: '? 지역', why: '아직 확인 전', tone: 'unjudged' },
+  QUAL_10_PERFORMANCE: { label: '? 실적', why: '아직 확인 전', tone: 'unjudged' },
+  QUAL_11_CONSTRUCTION_CAPACITY: { label: '? 시평액', why: '아직 확인 전', tone: 'unjudged' },
 } as const satisfies Record<Response['unjudgedAxes'][number], StateDisplay>;
 
 /** DEC-01 — 기초금액이 **어떻게 정해졌나**. 파생이 원본을 덮지 않는다는 사실이 이 칸으로 보인다. */

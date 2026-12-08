@@ -20,7 +20,7 @@ export type UnjudgedAxis = Profile['unjudgedAxes'][number];
  * 때문이다: 묻지 않은 것과 아니라고 답한 것은 같은 사실이 아니다.
  */
 export const NARA_REGISTRATION_DISPLAY = {
-  UNANSWERED: { label: '미응답', why: '아직 답하지 않았다 — 「미등록」과 다른 사실이다', tone: 'absent' },
+  UNANSWERED: { label: '답변 전', why: '아직 답하지 않았습니다 — 「미등록」과 다른 사실입니다', tone: 'absent' },
   REGISTERED: { label: '등록', tone: 'good' },
   NOT_REGISTERED: { label: '미등록', why: '등록하지 않았다고 답했다', tone: 'neutral' },
 } as const satisfies Record<NaraRegistration, StateDisplay>;

@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useState } from 'react';
 
 import type { BidDraftView, BidRecordView } from '../api/queries';
 import { AbsentValue } from '../components/AbsentValue';
@@ -104,7 +104,7 @@ export function restoredBidForm(
 }
 
 /**
- * 적은 금액 — **세 값**이다(`parseCount` 와 같은 처방, CR r3 L-4): 「적지 않았다」와 「이 화면이
+ * 적은 금액 — **세 값**이다: 「적지 않았다」와 「이 화면이
  * 그 수에 닿지 못한다」는 운영자가 할 일이 다르다.
  *
  * `not-exact` 는 **이 화면의 한계**다(codex r3 R2). 계약의 금액 범위는 `int64` 이고 벽이 없다 —
@@ -143,36 +143,6 @@ export function isExactWon(won: number): boolean {
   return Number.isSafeInteger(won) && won >= 0;
 }
 
-/** 계약의 정수 범위(int32) — 넘는 선언은 서버 400 이 되므로 입력에서 가른다. */
-const MAX_DECLARED_COUNT = 2_147_483_647;
-
-/**
- * 진행 중 투찰 건수의 선언 — **0 을 기본값으로 두지 않는다**(CR H-1 · v M-5). 계약이 「호출자가
- * 선언한다, 서버가 0 으로 지어내지 않는다」로 둔 칸이고, 그 수를 **서버가 세어 주는 표면이 계약에
- * 없다**(실측: `listBidCases` 에 집계도 `X-Total-Count` 도 없다). 클라이언트가 상태를 「진행 중」
- * 으로 분류해 세는 것은 계약에 없는 정의를 화면이 만드는 것이라 D-7E-4 위반이다. 그래서 운영자가
- * 적고, 적지 않으면 요청하지 않는다.
- *
- * **왜 `null` 하나가 아닌가**(CR r3 L-4): 「적지 않았다」와 「범위를 넘었다」는 운영자가 할 일이
- * 다르다. 하나로 접으면 21자리를 적은 사람에게 「0 이상의 정수로 적으라」는 **틀린 말**을 한다.
- */
-export type DeclaredCount =
-  | { readonly kind: 'declared'; readonly value: number }
-  | { readonly kind: 'not-declared' }
-  | { readonly kind: 'out-of-range'; readonly max: number };
-
-export function parseCount(raw: string): DeclaredCount {
-  const digits = raw.trim();
-  if (!/^\d+$/.test(digits)) {
-    return { kind: 'not-declared' };
-  }
-  const parsed = Number.parseInt(digits, 10);
-  if (!Number.isSafeInteger(parsed) || parsed > MAX_DECLARED_COUNT) {
-    return { kind: 'out-of-range', max: MAX_DECLARED_COUNT };
-  }
-  return { kind: 'declared', value: parsed };
-}
-
 /** 추첨번호는 정수 여럿 — 빈 칸이면 빈 배열이고 형식이 어긋나면 `null` 이다. */
 export function parseDrawNumbers(raw: string): number[] | null {
   const trimmed = raw.trim();
@@ -184,57 +154,34 @@ export function parseDrawNumbers(raw: string): number[] | null {
   return parsed.some(Number.isNaN) ? null : parsed;
 }
 
-/**
- * 진행 중 투찰 건수를 **적는 자리**. 확인의 전제이므로 근거 확인 버튼 옆에 둔다.
- * 기본값이 없고, 비어 있으면 그 경로가 막힌다.
- *
- * **라벨과 안내가 사용자의 말이다**(M17/17A D-2 · 리뷰 §7.8). 「(선언)」은 계약의 낱말이고
- * 운영자에게는 괄호 안의 수수께끼다 — 라벨은 무엇을 적는지 말하고, 자동으로 채우지 않는다는
- * 사실은 안내 줄이 든다. 적지 않으면 막힌다는 **거동은 그대로다**.
- *
- * 안내는 「**계산합니다**」다(r1 cr ⑪) — 계약이 「사다리의 여력 축이 이 값을 쓴다」로 둔 자리라
- * 「가늠」의 추정 뉘앙스는 **운영자가 적은 수가 판정에 그대로 들어간다**는 사실을 흐린다.
- * 어조는 같은 카드의 다른 문구와 맞춘 합쇼체다(r1 cr ②).
- */
+/** 서버가 센 진행 중 건수를 읽기 전용으로 보인다. */
 export function ActiveBidsDeclaration({
-  value,
-  onChange,
   blocked,
   suggested,
+  failed,
+  onRetry,
 }: {
-  readonly value: string;
-  readonly onChange: (next: string) => void;
   readonly blocked: string | null;
-  /** 서버가 센 수(M17/17D ④) — 아직 받지 못했으면 `null` 이다. */
   readonly suggested: number | null;
+  readonly failed: boolean;
+  readonly onRetry: () => void;
 }) {
-  // CR r2 L-7 — 안내 문면을 입력에 **프로그램적으로** 묶고, 차단 상태를 `aria-invalid` 로 드러낸다.
-  const generatedId = useId();
-  const noteId = `active-bids-note-${generatedId}`;
   return (
-    <div className="mt-3 flex flex-col gap-1">
-      <label className="flex flex-col gap-1">
-        <span className="text-xs text-ink-soft">
-          현재 진행 중인 투찰 건수
-        </span>
-        <input
-          data-testid="active-bids"
-          name="currentActiveBids"
-          inputMode="numeric"
-          value={value}
-          aria-describedby={noteId}
-          aria-invalid={blocked === null ? undefined : true}
-          onChange={(event) => onChange(event.target.value)}
-          className="min-h-11 w-32 rounded-md border border-control-line bg-card px-3 font-numeric text-sm"
-        />
-      </label>
-      <p id={noteId} className="text-xs text-ink-soft">
-        {suggested === null
-          ? '남은 투찰 여력을 이 수로 계산합니다. 직접 확인해 적어 주십시오.'
-          : `남은 투찰 여력을 이 수로 계산합니다. 서버가 센 수는 ${String(suggested)}건입니다 — 확인하고 고쳐 주십시오.`}
-      </p>
+    <div className="mt-3 rounded-xl border border-line bg-page p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-ink-soft">현재 진행 중인 투찰 건수</span>
+        <output data-testid="active-bids" className="font-numeric text-lg font-extrabold" aria-live="polite">
+          {suggested === null ? '확인 중' : `${suggested}건`}
+        </output>
+      </div>
+      <p className="mt-1 text-xs text-ink-soft">서버가 센 수로 남은 투찰 여력을 계산합니다.</p>
+      {failed ? (
+        <Button tone="secondary" testId="active-bids-retry" onClick={onRetry}>
+          건수 다시 불러오기
+        </Button>
+      ) : null}
       {blocked === null ? null : (
-        <p data-testid="active-bids-blocked" role="alert" className="text-xs text-bad-ink">
+        <p data-testid="active-bids-blocked" role="alert" className="mt-2 text-xs text-bad-ink">
           {blocked}
         </p>
       )}
@@ -352,9 +299,11 @@ export function KonepsHandoff({
           </dd>
         )}
       </dl>
-      <div className="mt-3 flex flex-wrap items-center gap-2">
+      <div className="bv-sticky-cta sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-page/95 p-2">
         {/* **없는 값을 복사하지 않는다** — 금액을 적기 전에는 누를 자리가 막혀 있다. */}
         <Button
+          tone="danger"
+          fullWidth
           testId="koneps-copy"
           onClick={() => {
             void copyAmount();

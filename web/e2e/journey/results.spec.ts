@@ -186,7 +186,7 @@ async function transitionInBidBox(
     // **탐색 landmark 안에서 고른다**(M14/14A). 사이드바의 입찰함 자리가 **개수 배지**를 달면서
     // 그 링크의 접근 이름이 「내 입찰함 <수>」가 됐다 — 축어 이름으로 고르던 앞 판은 배지가 서는
     // 순간 아무것도 집지 못한다(실측: 이 자리에서 timeout). 알림함 자리가 이미 쓰던 꼴을 따른다.
-    await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '내 입찰함' }).click();
+    await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '입찰함' }).click();
     await expect(page.getByTestId('screen-bid-box')).toBeVisible();
 
     const tab = CASE_TAB_LABEL[fromState];
@@ -272,7 +272,7 @@ test('여정 ⑤ — 제출함 → 개찰 대기 → 개찰 → 심사 → 확�
       new URL(one.url()).searchParams.get('noticeNumber') === NOTICE &&
       one.status() === 200,
   );
-  await page.getByRole('link', { name: '결과 확인', exact: true }).click();
+  await page.getByRole('link', { name: '결과', exact: true }).click();
   await expect(page.getByTestId('screen-results')).toBeVisible();
 
   const rows = (await (await listed).json()) as BidCaseRow[];
@@ -432,7 +432,7 @@ test('여정 ⑤ — 제출함 → 개찰 대기 → 개찰 → 심사 → 확�
     (one) =>
       one.url().includes('/api/bid-results') && one.request().method() === 'GET' && one.status() === 200,
   );
-  await page.getByRole('link', { name: '결과 확인', exact: true }).click();
+  await page.getByRole('link', { name: '결과', exact: true }).click();
   const finalRows = (await (await relisted).json()) as BidCaseRow[];
   const settled = finalRows.find((row) => row.caseId === caseId)!;
   expect(settled.state).toBe('WON');
@@ -591,7 +591,7 @@ test('알림함 — 앞선 여정이 실제로 만든 항목을 서버 값 그�
       one.status() === 200 &&
       new URL(one.url()).searchParams.get('page') !== null,
   );
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '알림함' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '알림' }).click();
   await expect(page.getByTestId('screen-inbox')).toBeVisible();
 
   const response = await listed;

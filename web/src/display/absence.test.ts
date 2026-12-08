@@ -60,9 +60,9 @@ describe('문면 — 축어로 한 자리에 박는다 (cr M-3)', () => {
    * 않는다.)
    */
   it('사유 셋의 글자가 이것이다', () => {
-    expect(absenceTextOf('notSent')).toBe('주어지지 않음');
+    expect(absenceTextOf('notSent')).toBe('아직 입력 전');
     expect(absenceTextOf('notLoaded')).toBe('아직 받지 못함');
-    expect(absenceTextOf('notEntered')).toBe('아직 적지 않음');
+    expect(absenceTextOf('notEntered')).toBe('아직 작성 전');
   });
 });
 

@@ -31,7 +31,7 @@ const PADDING_CLASS = {
   lg: 'p-6',
 } as const satisfies Record<CardPadding, string>;
 
-const BASE_CLASS = 'rounded-lg border border-line bg-card';
+const BASE_CLASS = 'bv-mcard rounded-2xl border border-line bg-card';
 
 /**
  * 카드 한 장의 클래스 — `Card` 가 받을 수 없는 자리(자기 포커스 배선을 쥔 행)가 같은 표를 쓴다.
@@ -45,13 +45,19 @@ export function Card({
   children,
   testId,
   padding = 'md',
+  muted = false,
 }: {
   readonly as: CardElement;
   readonly children: ReactNode;
   readonly testId?: string;
   readonly padding?: CardPadding;
+  readonly muted?: boolean;
 }) {
   // `createElement` 로 그린다 — 내장 태그 **유니온**을 JSX 태그 자리에 그대로 둘 수 없고,
   // 분기 넷으로 펴면 같은 본문이 네 번 선다(그 사본이 갈리는 자리다).
-  return createElement(as, { 'data-testid': testId, className: cardClass(padding) }, children);
+  return createElement(
+    as,
+    { 'data-testid': testId, className: `${cardClass(padding)}${muted ? ' opacity-60' : ''}` },
+    children,
+  );
 }

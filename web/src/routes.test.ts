@@ -10,12 +10,11 @@ import { fallbackRoute, loginRoute, PRE_SESSION_PATHS, screenRoutes, screenSlots
 const EXPECTED_PATHS = [
   '/start',
   '/',
-  '/notices/:noticeNumber/:noticeRound',
   '/bids',
   '/results',
   '/inbox',
-  // M7/7E-2 — 설정 자리(D-7E2-9). 요구표의 「설정」 행이고 화면 다섯과 다른 축이다.
   '/settings',
+  '/notices/:noticeNumber/:noticeRound',
 ] as const;
 
 describe('화면 자리 표', () => {
@@ -75,11 +74,11 @@ describe('이 slice 가 채운 자리', () => {
     expect(implemented).toEqual([
       'onboarding',
       'home',
-      'worksheet',
       'bid-box',
       'results',
       'inbox',
       'settings',
+      'worksheet',
     ]);
     expect(screenSlots.filter((slot) => slot.element === undefined)).toStrictEqual([]);
   });

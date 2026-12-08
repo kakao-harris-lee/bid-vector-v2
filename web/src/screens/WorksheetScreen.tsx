@@ -38,7 +38,7 @@ import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
 import { koreanAmountTextOf } from '../display/moneyDisplay';
 import { amountDisplayOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
-import { dayCountText, daysUntil, instantDisplayOf, localInputToIso, readClock } from '../display/timeDisplay';
+import { instantDisplayOf, localInputToIso, readClock, remainingTimeDisplayOf } from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { ActionForm, type ActionPayload } from './BidBoxCard';
@@ -51,7 +51,6 @@ import {
   KonepsHandoff,
   SavedBidView,
   savedRowStateOf,
-  parseCount,
   parseDrawNumbers,
   isExactWon,
   parseWon,
@@ -353,11 +352,6 @@ export function WorksheetScreen() {
    * 순간 **빈 나머지까지** 얼어붙어 뒤늦게 도착한 초안이 그 칸을 채우지 못한다.
    */
   const [formEdit, setFormEdit] = useState<Partial<BidAmountForm>>({});
-  /**
-   * 진행 중 투찰 건수의 **선언** — 지어낸 기본값은 없다(CR H-1). 빈 칸이면 요청 경로가 막힌다.
-   * 서버 제안값(M17/17D ④)은 **손대지 않은 동안만** 보인다 — 비우면 `''` 가 되어 가드가 선다.
-   */
-  const [activeBidsEdit, setActiveBidsEdit] = useState<string | null>(null);
   const [blocked, setBlocked] = useState<string | null>(null);
   const [activeBidsBlocked, setActiveBidsBlocked] = useState<string | null>(null);
   const [confirming, setConfirming] = useState<BidConfirmation | null>(null);
@@ -366,9 +360,12 @@ export function WorksheetScreen() {
   const exitFormId = `worksheet-exit-form-${useId()}`;
   /** 카운트다운의 라벨 id — 값 노드가 `aria-labelledby` 로 그것을 든다(cr L-2). */
   const deadlineLabelId = `worksheet-deadline-label-${useId()}`;
-  // **한 번 읽고 내린다**(M9 D-1) — 렌더마다 다시 읽으면 같은 화면의 두 칸이 서로 다른
-  // 「지금」으로 날을 센다. 벽시계를 읽는 자리는 `timeDisplay` 하나다.
-  const [now] = useState(readClock);
+  // 마감 카운트다운은 1분마다 갱신한다. 벽시계는 timeDisplay 한 곳에서 읽는다.
+  const [now, setNow] = useState(readClock);
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(readClock()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const noticeKey = { noticeNumber, noticeRound };
   const notices = useQuery({
@@ -503,8 +500,6 @@ export function WorksheetScreen() {
     };
   }
 
-  /** 손대지 않은 동안 보이는 수 — 제안값이 아직 없으면 빈 칸이다(지어낸 0 을 넣지 않는다). */
-  const activeBids = activeBidsEdit ?? (suggestion.data === undefined ? '' : String(suggestion.data));
   /**
    * 보이는 폼 — **되살린 값 위에 손댄 칸을 덮는다**. 손대지 않은 칸은 그대로 서버 값을 따라가고,
    * 손댄 칸은 늦게 도착한 답이 덮지 않는다(양방향 — 둘 다 회귀 test 가 잰다).
@@ -568,9 +563,7 @@ export function WorksheetScreen() {
         what: `${GROUNDS_CHECK_VERB_STEM}하지`,
         error: askPrice.error,
         /**
-         * **지금 화면에 보이는 선언값**을 보낸다(CR r3 M-3) — 누를 때의 값을 다시 보내면
-         * 운영자가 그 사이 고친 수와 보낸 수가 갈린다. 선언은 「그때 적었던 것」이 아니라
-         * 「지금 적혀 있는 것」이다.
+         * 요청에 실린 서버 건수와 요청 키를 그대로 재시도한다.
          *
          * 자리는 **선언된 함수**다 — 이 누름이 ref 를 읽으므로(codex r2 R3 의 가드) 렌더 중에
          * 만들어지는 화살표에 담으면 `react-hooks/refs` 가 「렌더 중 ref 접근」으로 읽는다.
@@ -798,8 +791,7 @@ export function WorksheetScreen() {
    * 않는다(앞 판의 「상관 ID 증인」 기구는 이 키가 대신한다 — 그 기구는 복원을 읽을 수 없는
    * 자리에서 운영자에게 동의를 구해야 했고, 지금은 물을 것이 없다).
    *
-   * 이름을 **진술로** 가른다: 같은 선언 건수를 다시 누르는 것은 같은 요청이고(닿았는지 모르는
-   * 재시도다), 고친 건수는 다른 요청이다. 성한 답을 받은 뒤의 **새 평가**는 이 자리가 아니라 새
+   * 같은 서버 건수의 재시도는 같은 요청이고, 조회된 건수가 바뀌면 다른 요청이다. 성한 답을 받은 뒤의 **새 평가**는 이 자리가 아니라 새
    * 방문이다 — 「근거 다시 확인」은 되살린 자리에만 서고(`groundsCanBeReasked`), 그 방문의 ref 는
    * 비어 있어 새 이름을 짓는다. 그래서 이 ref 는 **모듈이 아니라 이 방문의 것**이어야 한다.
    */
@@ -820,20 +812,19 @@ export function WorksheetScreen() {
     if (bidCase === undefined) {
       return;
     }
-    const declared = parseCount(activeBids);
-    // 사유를 그 자리에서 말한다(CR r3 L-4) — 「적지 않았다」와 「범위를 넘었다」는 다른 답이다.
-    if (declared.kind === 'not-declared') {
-      setActiveBidsBlocked('현재 진행 중인 투찰 건수를 0 이상의 정수로 적어 주십시오 — 이 수는 자동으로 채우지 않습니다.');
-      return;
-    }
-    if (declared.kind === 'out-of-range') {
-      setActiveBidsBlocked(`적을 수 있는 건수는 ${declared.max.toLocaleString('ko-KR')} 까지입니다.`);
+    const declared = suggestion.data;
+    if (declared === undefined) {
+      setActiveBidsBlocked(
+        suggestion.isError
+          ? '서버가 센 진행 중인 투찰 건수를 불러오지 못했습니다 — 다시 불러온 뒤 확인해 주십시오.'
+          : '서버가 진행 중인 투찰 건수를 확인하는 중입니다 — 잠시만 기다려 주십시오.',
+      );
       return;
     }
     setActiveBidsBlocked(null);
     askPrice.mutate({
-      requestKey: requestKeyFor(declared.value),
-      currentActiveBids: declared.value,
+      requestKey: requestKeyFor(declared),
+      currentActiveBids: declared,
       fromVersion: bidCase.caseVersion,
     });
   }
@@ -843,9 +834,7 @@ export function WorksheetScreen() {
    * 쓰기의 재시도와 같은 처방이고(`writeRetry`), 다른 점은 닿았는지 **묻지 않는다**는 것이다:
    * 같은 요청 키이므로 서버가 이미 적힌 요청이면 그 결과를 그대로 낸다.
    *
-   * 그래서 **화면에서 선언값을 고친 뒤 누르는 자리는 이 버튼이 아니다** — 고친 값은 다른 진술이고
-   * 다른 요청이다(「근거 확인」이 그 자리이고 새 키로 간다). 같은 키로 다른 인자를 보내면 서버가
-   * 400 으로 거부한다(그 쪽이 조용히 앞 판정을 답으로 주는 것보다 낫다).
+   * 재시도는 처음 보낸 건수와 키를 그대로 사용한다. 같은 키로 다른 인자를 보내면 서버가 거부한다.
    */
   function onPriceRetry(): void {
     const sent = askPrice.variables;
@@ -907,7 +896,7 @@ export function WorksheetScreen() {
   // CR r2 L-6 — 마운트 시점의 `signedIn` 뿐 아니라 **읽기 401**(떠 있는 화면에서 세션이
   // 끝난 경우)도 같은 답이다. 그 재시도는 영원히 실패한다.
   // `??` 연쇄는 **첫 오류 하나**만 봤다(CR r3 L-2). 둘 가운데 하나라도 401 이면 그 답이다.
-  if (signedIn === false || [notices.error, cases.error, restored.error].some(isUnauthorized)) {
+  if (signedIn === false || [notices.error, cases.error, restored.error, suggestion.error].some(isUnauthorized)) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <SignedOutFace />
@@ -1080,7 +1069,7 @@ export function WorksheetScreen() {
   const amount = amountDisplayOf(notice);
   // 마감은 **절대 시각과 남은 날이 한 칸**이다 — 둘 다 `timeDisplay` 를 지난다(M9 D-1·D-2).
   const deadline = instantDisplayOf(notice.deadlineAt);
-  const deadlineDays = dayCountText(daysUntil(notice.deadlineAt, now));
+  const remaining = remainingTimeDisplayOf(notice.deadlineAt, now);
   /**
    * 다음 확인 시점의 표기. **레일이 서는 전제는 「건이 있는가」다**(cr L-3) — 앞 판은 이 값의
    * null 여부로 레일을 가렸는데, 오늘 그 둘은 동치지만 뒤 라운드가 이 값을 「없으면 null」로
@@ -1182,8 +1171,7 @@ export function WorksheetScreen() {
       ? amount.amount
       : `${amount.amount} (${amount.provenance})`;
   /** 마감 한 칸 — 절대 시각과 남은 날이 **같은 노드**다(M9 D-1·D-2). */
-  const deadlineText =
-    deadline.kind === 'absent' ? null : `${deadline.text}${deadlineDays === null ? '' : ` (${deadlineDays})`}`;
+  const deadlineText = deadline.kind === 'absent' ? null : deadline.text;
   /**
    * 발주기관 — **부재 판정을 글자 기준으로** 한다(cr M-1).
    *
@@ -1201,7 +1189,7 @@ export function WorksheetScreen() {
   const primaryNode =
     action === null || bidCase === undefined ? null : (
       <Button
-        tone="primary"
+        tone="danger"
         size="lg"
         testId="worksheet-primary"
         onClick={() => runPrimary(action.kind, bidCase.caseId, bidCase.caseVersion)}
@@ -1262,12 +1250,17 @@ export function WorksheetScreen() {
         <div
           role="group"
           aria-labelledby={deadlineLabelId}
-          className={`${cardClass('sm')} flex w-full flex-col gap-1 md:w-auto md:shrink-0`}
+          className="bv-count flex w-full items-center justify-between gap-4 md:w-auto md:shrink-0"
         >
-          <span id={deadlineLabelId} className="text-xs text-ink-soft">
-            투찰 마감까지
-          </span>
-          <span data-testid="worksheet-deadline" className="font-numeric text-base font-semibold">
+          <div>
+            <span id={deadlineLabelId} className="text-xs font-bold text-accent">
+              투찰 마감까지
+            </span>
+            <span data-testid="worksheet-deadline" className="n mt-1 block font-numeric">
+              {remaining ?? <AbsentValue reason="notSent" />}
+            </span>
+          </div>
+          <span data-testid="worksheet-deadline-at" className="text-right text-[11px] text-ink-soft">
             {deadlineText === null ? <AbsentValue reason="notSent" /> : deadlineText}
           </span>
         </div>
@@ -1346,13 +1339,13 @@ export function WorksheetScreen() {
                 지난 평가를 불러오는 중입니다.
               </p>
             ) : null}
-            {/* 요청의 전제다 — 선언이 없으면 요청이 가지 않는다(CR H-1). */}
+            {/* 서버 건수가 확인되기 전에는 평가를 요청하지 않는다. */}
             {(action !== null && action.kind === 'REQUEST_PRICE') || groundsCanBeReasked ? (
               <ActiveBidsDeclaration
-                value={activeBids}
-                onChange={setActiveBidsEdit}
                 blocked={activeBidsBlocked}
                 suggested={suggestion.data ?? null}
+                failed={suggestion.isError}
+                onRetry={() => void suggestion.refetch()}
               />
             ) : null}
             {/* 되살린 자리의 **명시적** 재요청 — 아무것도 자동으로 보내지 않는다(codex r1 H6). */}

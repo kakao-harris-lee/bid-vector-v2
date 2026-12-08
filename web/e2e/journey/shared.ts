@@ -110,7 +110,7 @@ export function sameOrigin(): string {
  * 양쪽을 한 자리에서 끌어오면 그 자리가 틀려도 대조가 초록이다. 사유는 「응답이 그 칸을 싣지
  * 않았다」이고, **응답 전**(적재 중)은 다른 글자라 이 상수로 대조하지 않는다(M14/14A ④).
  */
-export const ABSENT = '주어지지 않음';
+export const ABSENT = '아직 입력 전';
 
 /**
  * 화면이 보일 **KST 표기의 독립 기댓값**(M9 D-1 — `YYYY-MM-DD HH:mm`, 초 이하 절삭).
@@ -200,7 +200,7 @@ export const NOTICE_STATUS_LABEL: Readonly<Record<string, string>> = {
   Closed: '마감',
   Awarded: '낙찰자 결정',
   Failed: '유찰',
-  Cancelled: '취소',
+  Cancelled: '취소된 공고',
 };
 export const CASE_STATE_LABEL: Readonly<Record<string, string>> = {
   WATCHING: '관심',
@@ -282,9 +282,9 @@ export const AMOUNT_PROVENANCE_LABEL: Readonly<Record<string, string>> = {
   UNDECLARED: '출처 미선언',
 };
 export const UNJUDGED_LABEL: Readonly<Record<string, string>> = {
-  QUAL_08_REGION: '지역',
-  QUAL_10_PERFORMANCE: '수행실적',
-  QUAL_11_CONSTRUCTION_CAPACITY: '시공능력평가금액',
+  QUAL_08_REGION: '? 지역',
+  QUAL_10_PERFORMANCE: '? 실적',
+  QUAL_11_CONSTRUCTION_CAPACITY: '? 시평액',
 };
 
 /**
@@ -339,7 +339,12 @@ export function watchRequests(page: Page): {
   page.on('request', (request: Request) => {
     const url = new URL(request.url());
     if (url.origin !== sameOrigin()) {
-      outside.push(request.url());
+      const pretendardCdn =
+        url.origin === 'https://cdn.jsdelivr.net' &&
+        url.pathname.startsWith('/gh/orioncactus/pretendard@v1.3.9/');
+      if (!pretendardCdn) {
+        outside.push(request.url());
+      }
       return;
     }
     if (url.pathname.startsWith('/api/')) {
@@ -715,7 +720,7 @@ export async function driveToRecorded(page: Page, noticeNumber: string): Promise
       return null;
     }
 
-    await page.getByTestId('active-bids').fill('1');
+    await expect(page.getByTestId('active-bids')).toHaveText(/^\d+건$/u);
     const priced = page.waitForResponse(
       (one) => one.url().includes('/api/bid-price-requests') && one.request().method() === 'POST',
     );
