@@ -13,21 +13,23 @@ Gradle 을 거치는 것은 빌드 래퍼를 지났다(`~/.local/bin/bv-build.sh
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `./tools/one-command-check.sh` | **0** | 마침 줄 「완료 — Kotlin 전건 + Python 전건 + web 전건 통과」 · `BUILD SUCCESSFUL in 46m 43s`. 단계 전수가 돌았다: Kotlin `check`·`qualityBaseline` · 다언어 중복 래칫 · Python S-1 ~ S-12 · web W-1 ~ W-13 |
+| `./tools/one-command-check.sh` | **0** | 마침 줄 「완료 — Kotlin 전건 + Python 전건 + web 전건 통과」 · `BUILD SUCCESSFUL in 46m 4s`. 단계 전수가 돌았다: Kotlin `check`·`qualityBaseline` · 다언어 중복 래칫 · Python S-1 ~ S-12 · web W-1 ~ W-13 |
 | job `web` 의 명령 전부 | **0** | 그 스크립트의 W-1 ~ W-13 이 곧 그 job 의 명령이다(단계 13 개). 생성 타입은 **바이트 등식**(W-5 · 252717 bytes) · vitest 81 파일 통과(W-6) · 게이트 test 수집 확인(W-7) · 셸 스모크 39 · **여정 35 · flaky 0 · spec 12/12**(W-13) |
 | job `container` 의 저장소 파일만 읽는 명령 **일곱** | **0** 전부 | **닿는다 — 측정했다**(D-17′). 아래 표가 명령별로 가른다 |
 | job `container` 의 나머지(이미지 빌드 · 취약점 훑기 · compose 스택 · 실서버 교차) | — | **CI 에 넘겼다** — 사유는 아래 표 |
 
 **전수 실행의 증거는 두 자리에 있다.**
 
-- **수정 라운드 1 의 전건**(판정 트리): `check` 가 433 중 **156 실행 · 277 up-to-date**
-  이고, 실행된 test task 는 `:adapters:test`·`:app:test`·`:workflow:test`·`:build-logic:test` 다.
-  나머지 일곱(`procurement`·`bidding`·`decision`·`qualification`·`settlement`·`shared-kernel`·
-  `strategy`)은 up-to-date 로 재사용됐고, 그 마지막 실행은 **같은 입력에서 초록이었다**(이 라운드의
-  정적 묶음 — 그 뒤 그 모듈들의 입력이 바뀌지 않았다). `gateExecutionGate` 도 이 전건 안에서 돌았다.
-- **앞 판정 SHA(`bb70d3325`)의 CI**: `check` **SUCCESS**(러너는 캐시가 없어 **전수 실행**이다) ·
-  `web`·`ml-engine`·`mutation` **SUCCESS** · `container` **FAILURE**. 그 하나가 이 라운드가 닫은
-  가드이고, 그 실패가 「`container` 는 닿지 않는다」를 사실로 반증했다(D-17′).
+- **판정 트리의 전건**: `check` 가 424 중 **85 실행 · 339 up-to-date** 이고 `:app:test` 가 그 안에서
+  실행됐다. **모듈마다 전건 실행이 있다** — 리포트의 클래스 수와 마지막 실행 시각으로 셌다: `app` 167 ·
+  `adapters` 248 · `workflow` 97 · `procurement` 40 · `decision` 31 · `shared-kernel` 9 · `strategy` 6 ·
+  `bidding`·`settlement` 5 · `qualification` 3. `adapters` 의 그 실행 뒤에 온 커밋은 **evidence 문서
+  하나**이고 Kotlin 입력이 아니다(`git log --since` 로 확인). `gateExecutionGate` 와 CPD presence
+  게이트도 이 전건 안에서 돌았다.
+- **수정 라운드 1 판정 SHA(`bf868c4ae`)의 CI 가 다섯 전부 SUCCESS 다** — `check` · `container` ·
+  `web` · `ml-engine` · `mutation`. 러너는 캐시가 없어 **전수 실행**이고, 그 `container` 초록이
+  D-17′ 가 닫은 가드의 종말 판정이다. 그 앞 SHA(`bb70d3325`)에서는 그 job 이 **FAILURE** 였고, 그
+  실패가 「`container` 는 닿지 않는다」를 사실로 반증했다.
 
 ## 이 slice 가 전건에서 배운 두 가지 (사실)
 
