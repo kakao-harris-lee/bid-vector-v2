@@ -1,7 +1,6 @@
 package bidvector.adapters.persistence
 
 import bidvector.procurement.NoticeCollected
-import bidvector.procurement.NoticeStatus
 import bidvector.sharedkernel.Money
 import bidvector.sharedkernel.export
 import java.math.BigDecimal
@@ -82,10 +81,17 @@ internal fun ResultSet.toNoticeRow(): NoticeRow =
 /** `shared-kernel`이 `won`을 `internal`로 닫아 다른 모듈은 export 경로로만 값을 읽는다(`Money.export()`). */
 private fun Money.exportWon(): Long = this.export().won
 
-/** [NoticeCollected]를 신규 행 형태로 편다 — `Sql.INSERT_NOTICE`의 열 순서와 맞춘다(status 고정 "Open"). */
-internal fun NoticeCollected.toNoticeRow(): NoticeRow =
+/**
+ * [NoticeCollected]를 신규 행 형태로 편다 — `Sql.INSERT_NOTICE`의 열 순서와 맞춘다.
+ *
+ * **[status]에 기본값을 두지 않는다**(M18/18C 수정 라운드 1, cr r1 LOW-3). 앞 판은 여기서
+ * `NoticeStatus.Open`을 리터럴로 싣고 호출부 둘이 그 칸을 덮거나 쓰지 않았다 — 거동은 옳았지만
+ * 도메인의 진입 상태가 바뀌는 날 이 줄이 조용히 그것과 어긋나고, 그 어긋남을 아무것도 붉히지
+ * 않는다. 받게 하면 삽입 경로는 전이 함수가 낸 값을, merge 경로는 잠근 행의 지금 값을 싣는다.
+ */
+internal fun NoticeCollected.toNoticeRow(status: String): NoticeRow =
     NoticeRow(
-        status = NoticeStatus.Open.name,
+        status = status,
         businessCategoryCode = businessCategory?.code?.value,
         businessCategoryLabel = businessCategory?.label?.value,
         baseAmountWon = baseAmount?.amount?.let { BigDecimal.valueOf(it.exportWon()) },

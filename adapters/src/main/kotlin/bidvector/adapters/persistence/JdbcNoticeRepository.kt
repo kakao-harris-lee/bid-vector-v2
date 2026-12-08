@@ -65,7 +65,7 @@ class JdbcNoticeRepository(
         observationKey: ObservationKey,
     ): NoticePersistResult {
         val decision = decideStatus(Notice.collected(command).status, command.noticeKind)
-        val row = command.toNoticeRow().copy(status = decision.status.name)
+        val row = command.toNoticeRow(status = decision.status.name)
         connection.prepareStatement(Sql.INSERT_NOTICE).use { statement ->
             bindNoticeColumns(statement, command.id, row, observationKey, includeId = true)
             statement.executeUpdate()

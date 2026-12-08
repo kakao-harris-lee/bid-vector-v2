@@ -105,8 +105,10 @@ private fun compareDeadline(
 }
 
 /**
- * 정렬 키로 쓰는 금액 — **응답이 싣는 값과 같은 자리**에서 읽는다(`NoticeSummaryResponse.baseAmountWon`).
- * 통화가 원이 아닌 건은 `null` 이다: 다른 통화의 수를 원과 한 줄에 세우면 화면이 거짓이 된다.
+ * 정렬 키로 쓰는 금액 — 응답이 싣는 그 값이고(`NoticeSummaryResponse.baseAmountWon`), **통화가 원인
+ * 건에 한해** 정렬 키가 된다. 두 자리가 같은 값을 읽는 것은 아니다: 응답은 통화와 무관하게 그 수를
+ * 싣고 통화를 별 칸으로 내지만, 정렬 쪽은 한 겹 더 좁아 원이 아닌 건을 `null` 로 떨군다 — 다른
+ * 통화의 수를 원과 한 줄에 세우면 화면이 거짓이 된다(cr r1 LOW-4 가 그 괄호를 정정했다).
  */
 private fun Suggestion.displayAmountWon(): Long? =
     notice.baseAmount

@@ -128,7 +128,7 @@ internal fun mergeNoticeRow(
     existing: NoticeRow,
     incoming: NoticeCollected,
 ): NoticeRow {
-    val incomingRow = incoming.toNoticeRow()
+    val incomingRow = incoming.toNoticeRow(status = existing.status)
     val base = mergeBaseAmount(existing, incomingRow, incoming.baseAmount?.amount?.provenance)
     val estimated = mergeEstimatedAmount(existing, incomingRow, incoming.estimatedAmount?.amount?.provenance)
     val allocated = mergeAllocatedBudget(existing, incomingRow, incoming.allocatedBudget?.provenance)
