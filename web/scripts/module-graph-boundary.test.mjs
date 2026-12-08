@@ -13,6 +13,7 @@ import {
   isAllowedAssetKind,
   isAllowedModuleKind,
   isFontAsset,
+  fontOriginPrefix,
   graphImporters,
   classifyModuleId,
   isInsideRoot,
@@ -298,6 +299,26 @@ describe('서체 자산의 원천과 수', () => {
     expect(findings.offenders).toHaveLength(1);
     expect(findings.offenders[0]).toContain('Other-abc.woff2');
     expect(findings.count).toBe(2);
+  });
+
+  /**
+   * **우리 트리에 같은 이름의 디렉터리를 만든 변이**(수정 라운드 1 — cr r1 L-1). 앞 판은 원천
+   * 이름의 **부분 문자열**을 봤고, 그래서 이 꼴이 위반 0 이었다.
+   */
+  it('우리 트리의 같은 이름 디렉터리에서 온 서체는 위반이다 — 접두로 잰다', () => {
+    const disguised = {
+      type: 'asset',
+      fileName: 'assets/Evil-abc.woff2',
+      originalFileNames: [`src/vendor/${FONT_ASSET_DIR}/evil.woff2`],
+    };
+    expect(fontAssetFindings({ a: disguised }).offenders).toHaveLength(1);
+    // 음성 대조 — 설치본의 그 자리에서 온 것은 통과한다(절대 경로 꼴도 같다).
+    const absolute = {
+      type: 'asset',
+      fileName: 'assets/Pretendard-abc.woff2',
+      originalFileNames: [`/repo/web/${fontOriginPrefix()}PretendardVariable.subset.0.woff2`],
+    };
+    expect(fontAssetFindings({ a: absolute }).offenders).toStrictEqual([]);
   });
 
   it('원천을 모르는 자산은 위반이다 — 모르는 것을 통과시키지 않는다', () => {

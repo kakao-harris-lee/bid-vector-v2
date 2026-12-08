@@ -114,27 +114,41 @@ export function remoteCssOffenders(cssText) {
   return offenders;
 }
 
-/**
- * 진입 문서가 **부수자원**으로 바깥을 가리키는 자리. 사람이 눌러서 가는 `<a href>` 는 이 축이
- * 아니다 — 재는 것은 「적재가 저절로 불러오는가」다.
- */
-const HTML_SUBRESOURCE_ATTRIBUTE = /\b(src|srcset|poster|data|codebase)\s*=\s*(['"])(.*?)\2/giu;
-const HTML_LINK_HREF = /<link\b[^>]*?\bhref\s*=\s*(['"])(.*?)\1/giu;
+/** 사람이 눌러서 가는 링크 — `<a>` 의 주소 **하나만** 덜어낸다(값만 비우고 태그는 남긴다). */
+const ANCHOR_HREF = /(<a\b[^>]*?\bhref\s*=\s*)(['"])(.*?)\2/giu;
 
-export function remoteHtmlSubresources(html) {
-  const offenders = [];
-  const consider = (attribute, value) => {
-    if (remoteOriginsOf(value).size > 0) {
-      offenders.push(`${attribute}=${value}`);
-    }
-  };
-  for (const match of html.matchAll(HTML_SUBRESOURCE_ATTRIBUTE)) {
-    consider(match[1].toLowerCase(), match[3]);
-  }
-  for (const match of html.matchAll(HTML_LINK_HREF)) {
-    consider('link href', match[2]);
-  }
-  return offenders;
+/**
+ * 진입 문서가 가리키는 **바깥 출처** — 문서 **전문**을 본다.
+ *
+ * 앞 판은 속성 다섯과 `<link>` 의 주소만 세는 **열거**였고, 그래서 인라인 `<script>` 안의 주소와
+ * `<use>` 의 스프라이트 주소가 조용히 지나갔다(수정 라운드 1 — cr r1 M-2 의 변이 둘). 이 저장소가
+ * 스스로 적은 「열거로 막으면 다음 접미 하나로 다시 열린다」에 걸리는 꼴이다.
+ *
+ * 이제 스타일시트 축과 **같은 규율**이다: 글자 전수를 보고 덜어내는 것은 하나뿐 — 사람이 눌러서
+ * 가는 `<a href>`. 그 하나를 덜어내는 이유는 그것이 「적재가 저절로 불러오는 것」이 아니기
+ * 때문이고, 음성 대조가 그 자리를 지킨다. 주석이나 글자에 적힌 주소에 붉는 실패 모양은 **시끄러운
+ * 거짓 빨강**이라 그 자리에서 드러난다 — 조용한 통과가 아니다.
+ */
+export function remoteHtmlOrigins(html) {
+  const scanned = html.replace(ANCHOR_HREF, (_whole, head, quote) => `${head}${quote}${quote}`);
+  return [...remoteOriginsOf(scanned)];
+}
+
+/**
+ * **주소를 조립하는 꼴**(수정 라운드 1 — cr r1 M-3). 스킴만 있고 호스트가 빈 조각이다.
+ *
+ * 바깥 출처의 집합 등식은 `scheme://host` 를 세는데, 템플릿 머리 조각(`` `https://${…}` ``)이나
+ * 이어 붙이는 첫 토막(`'https://' + …`)은 `://` 뒤가 비어 있어 **출처로 세어지지 않았다**. 그
+ * 등식이 막아야 하는 것은 「다음 한 줄로 바깥이 들어오는 것」이고 조립은 한 줄이다.
+ *
+ * **알려진 한계**: 스킴 자체를 쪼개는 꼴(`'https:/' + '/host'`)은 이 술어가 보지 못한다 — 리터럴
+ * 어디에도 `://` 가 남지 않기 때문이다. 그 축은 여정의 외부 요청 0 이 받는다(실제로 부르는
+ * 순간에).
+ */
+const SCHEME_WITHOUT_HOST = /\b([a-z][a-z0-9+.-]*):\/\/(?![a-z0-9])/giu;
+
+export function assembledOriginFragments(text) {
+  return [...text.matchAll(SCHEME_WITHOUT_HOST)].map((match) => `${match[1]}://`);
 }
 
 /**

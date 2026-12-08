@@ -266,14 +266,28 @@ export function assetOffenders(bundle) {
  *
  * 원천은 번들러가 자산에 적어 주는 목록(`originalFileNames`)으로 본다. 그것이 **비어 있으면
  * 위반**이다: 원천을 모르는 자산은 분류할 수 없고, 모르는 것을 통과시키지 않는다.
+ *
+ * **경로의 접두로 잰다 — 부분 문자열이 아니다**(수정 라운드 1 — cr r1 L-1). 앞 판은 「원천 이름에
+ * 그 디렉터리 이름이 들어 있는가」였고, 그러면 **우리 트리에 같은 이름의 디렉터리를 만들면** 그
+ * 축이 통과했다(실측: `src/vendor/dist/web/variable/woff2-dynamic-subset/evil.woff2` 위반 0).
+ * 이제 설치본 안의 그 자리인가를 본다 — 같은 파일의 경계 술어가 쓰는 꼴이다.
  */
+export function fontOriginPrefix(assetDir = FONT_ASSET_DIR) {
+  return `node_modules/${FONT_PACKAGE}/${assetDir.replaceAll('\\', '/')}/`;
+}
+
 export function fontAssetFindings(bundle, { assetDir = FONT_ASSET_DIR } = {}) {
   const fonts = Object.values(bundle).filter((one) => one.type === 'asset' && isFontAsset(one.fileName));
-  const marker = `${assetDir.replaceAll('\\', '/')}/`;
+  const prefix = fontOriginPrefix(assetDir);
+  const fromPackage = (name) => {
+    // 상대·절대 어느 꼴로 적히든 **설치본의 그 자리**인가를 본다(경로 성분 경계로).
+    const path = name.replaceAll('\\', '/').replace(/^\.\//u, '');
+    return path.startsWith(prefix) || path.includes(`/${prefix}`);
+  };
   const offenders = fonts
     .filter((one) => {
       const origins = one.originalFileNames ?? [];
-      return origins.length === 0 || !origins.every((name) => name.replaceAll('\\', '/').includes(marker));
+      return origins.length === 0 || !origins.every(fromPackage);
     })
     .map((one) => `${one.fileName} ← ${(one.originalFileNames ?? []).join(' · ') || '(원천 없음)'}`);
   return { offenders, count: fonts.length };
