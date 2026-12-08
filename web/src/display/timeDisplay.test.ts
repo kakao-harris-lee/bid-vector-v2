@@ -6,8 +6,10 @@ import {
   UNREADABLE_INSTANT,
   dayCountText,
   daysUntil,
+  deadlineStampOf,
   instantDisplayOf,
   readClock,
+  remainingTimeDisplayOf,
 } from './timeDisplay';
 
 /**
@@ -272,5 +274,50 @@ describe('벽시계 읽기는 한 자리다', () => {
 
     expect(read).toBeInstanceOf(Date);
     expect(read.getTime()).toBeGreaterThan(Date.parse('2026-01-01T00:00:00Z'));
+  });
+});
+
+
+describe('모바일 마감 도장과 카운트다운', () => {
+  it('당일은 오늘·마감 시각·긴급 도장으로 보인다', () => {
+    const display = deadlineStampOf('2026-12-08T01:00:00Z', new Date('2026-12-08T00:35:00Z'));
+
+    expect(display).toMatchObject({ day: '오늘', time: '10:00 마감', tone: 'urgent' });
+  });
+
+  it('D-2 는 날짜·시각과 임박 도장, D-5 는 차분한 도장이다', () => {
+    const now = new Date('2026-12-08T00:35:00Z');
+
+    expect(deadlineStampOf('2026-12-10T05:00:00Z', now)).toMatchObject({
+      day: 'D-2',
+      time: '12-10 14:00',
+      tone: 'soon',
+    });
+    expect(deadlineStampOf('2026-12-13T02:00:00Z', now).tone).toBe('calm');
+  });
+
+  it('지난 달력일은 D+1 의 차분한 도장이다 — 당일 긴급으로 접지 않는다', () => {
+    const display = deadlineStampOf('2026-12-07T01:00:00Z', new Date('2026-12-08T00:35:00Z'));
+
+    expect(display).toMatchObject({ day: 'D+1', tone: 'calm' });
+  });
+
+  it('D-1 이하는 시간 단위이고 그보다 멀면 D-day 다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+
+    expect(remainingTimeDisplayOf('2026-12-08T01:00:00Z', now)).toBe('14분');
+    expect(remainingTimeDisplayOf('2026-12-08T03:00:00Z', now)).toBe('2시간 14분');
+    expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now)).toBe('24시간 14분');
+    expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now)).toBe('D-2');
+  });
+
+  it('지난 마감·없는 시각·읽지 못한 시각을 구분한다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+
+    expect(remainingTimeDisplayOf('2026-12-08T00:00:00Z', now)).toBe('마감됨');
+    expect(remainingTimeDisplayOf(null, now)).toBeNull();
+    expect(remainingTimeDisplayOf('어제쯤', now)).toBeNull();
+    expect(deadlineStampOf(null, now).kind).toBe('absent');
+    expect(deadlineStampOf('어제쯤', now).kind).toBe('unreadable');
   });
 });

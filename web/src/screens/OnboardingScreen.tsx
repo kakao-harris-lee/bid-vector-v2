@@ -271,11 +271,13 @@ function OnboardingWizard({ checklist }: { readonly checklist: OnboardingCheckli
     <OnboardingFrame
       // 저장 뒤 이 수가 바뀐다 — 보조기술이 그 변화를 읽게 한다(§6.5 · CR r1 LOW).
       summary={
-        <span data-testid="onboarding-progress" aria-live="polite">
-          <span className="font-numeric">
-            {progress.done} / {progress.total}
-          </span>{' '}
-          완료
+        <span data-testid="onboarding-progress" aria-live="polite" className="flex min-w-56 items-center gap-3">
+          <span className="shrink-0 font-numeric">
+            {progress.done} / {progress.total} 완료
+          </span>
+          <span className="bv-track min-w-20 flex-1" aria-hidden="true">
+            <span style={{ width: `${progress.total === 0 ? 0 : (progress.done / progress.total) * 100}%` }} />
+          </span>
         </span>
       }
       body={
@@ -671,16 +673,29 @@ export function OnboardingBanner() {
   const checklist = useQuery({ queryKey: ONBOARDING_QUERY_KEY, queryFn: readOnboardingChecklist });
   const pending = checklist.data?.pending.length ?? 0;
 
-  if (pending === 0) {
+  if (checklist.data === undefined || pending === 0) {
     return null;
   }
+  const progress = progressOf(checklist.data);
+  const percent = progress.total === 0 ? 0 : Math.round((progress.done / progress.total) * 100);
   return (
-    <div data-testid="onboarding-banner" className={cardClass('sm')}>
-      <p className="text-sm">
-        시작하기에서 아직 채우지 않은 항목이 <span className="font-numeric">{pending}</span>개 있습니다.
-      </p>
-      <Link to="/start" className={`mt-2 ${controlClass('secondary', 'md')}`}>
-        시작하기로
+    <div data-testid="onboarding-banner" className="bv-obanner flex items-center gap-3">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13.5px] font-bold">자격 판정에 필요한 정보 {pending}개가 남았어요</p>
+        <small className="mt-0.5 block text-[11.5px]">정보를 채우면 맞는 공고를 더 정확히 골라드려요</small>
+        <div
+          className="bv-track mt-2"
+          role="progressbar"
+          aria-label="시작하기 진행률"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={percent}
+        >
+          <span style={{ width: `${percent}%` }} />
+        </div>
+      </div>
+      <Link to="/start" className={`shrink-0 ${controlClass('danger', 'md')}`}>
+        {pending}개 입력
       </Link>
     </div>
   );

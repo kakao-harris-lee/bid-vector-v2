@@ -160,9 +160,9 @@ function savedDraftAt(amountWon: number): queries.BidDraftView {
   };
 }
 
-/** 자격·하한 근거 확인 경로 — 진행 중 건수를 **적은 뒤** primary 를 누른다(CR H-1). */
+/** 자격·하한 근거 확인 경로 — 서버가 센 건수가 도착한 뒤 primary 를 누른다. */
 async function askPrice(declared = '2'): Promise<void> {
-  fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: declared } });
+  await waitFor(() => expect(screen.getByTestId('active-bids').textContent).toBe(`${declared}건`));
   fireEvent.click(await screen.findByTestId('worksheet-primary'));
 }
 
@@ -185,7 +185,7 @@ beforeEach(() => {
   mocked.readLatestBidPrice.mockResolvedValue(null);
   mocked.readBidDraft.mockResolvedValue(null);
   mocked.readBidRecord.mockResolvedValue(null);
-  mocked.suggestActiveBids.mockResolvedValue(0);
+  mocked.suggestActiveBids.mockResolvedValue(2);
   mocked.readTimeline.mockResolvedValue([
     { caseVersion: 0, fromState: null, toState: 'WATCHING', command: 'ADD_TO_BID_BOX', actorKind: 'USER', retroactive: false, occurredAt: '2026-10-29T05:00:00Z' },
   ]);
@@ -208,10 +208,10 @@ describe('화면 C — 머리와 다음 행동 하나', () => {
     renderScreen();
 
     const deadline = (await screen.findByTestId('worksheet-deadline')).textContent ?? '';
-    expect(deadline).toContain('2099-01-03 09:00');
-    expect(deadline, 'ISO 원문이 화면에 남았다').not.toContain(NOTICE.deadlineAt as string);
-    // D-day 는 그 자리에 **함께** 선다(요구표 ⓐ 행 — 클라이언트 계산으로 승인된 유일한 축).
-    expect(deadline).toMatch(/\(D[-+]\d+\)/);
+    const deadlineAt = (await screen.findByTestId('worksheet-deadline-at')).textContent ?? '';
+    expect(deadlineAt).toContain('2099-01-03 09:00');
+    expect(deadlineAt, 'ISO 원문이 화면에 남았다').not.toContain(NOTICE.deadlineAt as string);
+    expect(deadline).toMatch(/D[-+]\d+/);
 
     const checkpoint = (await screen.findByTestId('worksheet-checkpoint')).textContent ?? '';
     expect(checkpoint).toContain('2099-01-03 09:00');
@@ -637,13 +637,14 @@ describe('화면 C — 재접속 뒤 되살림 (M17/17D)', () => {
    */
   it('되살아난 건에서도 지금 건수로 다시 확인할 수 있다', async () => {
     mocked.readLatestBidPrice.mockResolvedValue(PRICE);
+    mocked.suggestActiveBids.mockResolvedValue(5);
     mocked.requestBidPrice.mockResolvedValue({ ...PRICE, bidPriceMenuState: 'NOT_COMPUTED' });
     renderScreen();
 
     await screen.findByTestId('grounds-restored');
     expect(screen.getByTestId('worksheet-primary').textContent).toBe('투찰 예정 초안');
 
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '5' } });
+    await waitFor(() => expect(screen.getByTestId('active-bids').textContent).toBe('5건'));
     fireEvent.click(await screen.findByTestId('grounds-reask'));
 
     await waitFor(() => {
@@ -1037,105 +1038,67 @@ describe('화면 C — 판정과 멈춘 자리', () => {
   });
 });
 
-describe('화면 C — 진행 중 투찰 건수는 적은 값이다(지어내지 않는다)', () => {
-  /**
-   * M17/17D ④ — 서버 제안값이 **빈 칸을 채운다**(리뷰 §7.5). 그래서 「비어 있으면 막는다」의
-   * 전제를 만들려면 **지운 뒤** 눌러야 한다. 그 가드는 여전히 선다: 제안 읽기가 실패한 경로와
-   * 운영자가 칸을 비운 경로가 그 자리다.
-   */
-  it('칸을 비우면 근거를 확인하지 않고 무엇이 없는지 말한다', async () => {
-    renderScreen();
-
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
-
-    await waitFor(() => {
-      expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중인 투찰 건수');
-    });
-    expect(mocked.requestBidPrice).not.toHaveBeenCalled();
-  });
-
-  /** 제안 읽기가 실패하면 칸이 **빈 채로** 남는다 — 지어낸 0 을 채우지 않는다. */
-  it('제안 읽기가 실패하면 칸이 비어 있고 요청이 막힌다', async () => {
+describe('화면 C — 진행 중 투찰 건수는 서버가 센 값이다', () => {
+  it('조회가 실패하면 재시도를 보이고 평가 요청을 보내지 않는다', async () => {
     mocked.suggestActiveBids.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
     renderScreen();
 
-    expect(((await screen.findByTestId('active-bids')) as HTMLInputElement).value).toBe('');
+    expect((await screen.findByTestId('active-bids')).textContent).toBe('확인 중');
+    expect(screen.getByTestId('active-bids-retry')).not.toBeNull();
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
-    await waitFor(() => {
-      expect(screen.getByTestId('active-bids-blocked').textContent).toContain('진행 중인 투찰 건수');
-    });
+    expect((await screen.findByTestId('active-bids-blocked')).textContent).toContain('불러오지 못했습니다');
     expect(mocked.requestBidPrice).not.toHaveBeenCalled();
   });
 
-  /** 제안값이 **칸에 들어온다** — 운영자가 매번 직접 세지 않는다(리뷰 §7.5 가 바꾼 사실). */
-  it('서버 제안값이 칸을 채우고 그 수가 문면에도 선다', async () => {
+  it('조회 중에는 값이 확인되기 전임을 말하고 요청을 보내지 않는다', async () => {
+    mocked.suggestActiveBids.mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+
+    expect((await screen.findByTestId('active-bids-blocked')).textContent).toContain('확인하는 중');
+    expect(mocked.requestBidPrice).not.toHaveBeenCalled();
+  });
+
+  it('서버가 센 수를 읽기 전용으로 보이고 수동 입력칸은 없다', async () => {
     mocked.suggestActiveBids.mockResolvedValue(4);
     renderScreen();
 
-    const input = (await screen.findByTestId('active-bids')) as HTMLInputElement;
-    await waitFor(() => {
-      expect(input.value).toBe('4');
-    });
-    const noteId = input.getAttribute('aria-describedby');
-    expect(document.getElementById(noteId ?? '')?.textContent).toContain('서버가 센 수는 4건');
+    const output = await screen.findByTestId('active-bids');
+    await waitFor(() => expect(output.textContent).toBe('4건'));
+    expect(output.tagName).toBe('OUTPUT');
+    expect(screen.queryByRole('textbox', { name: /진행 중인 투찰 건수/u })).toBeNull();
   });
 
-  /** 제안값이 와도 **적은 값을 덮지 않는다** — 늦게 도착한 읽기가 고친 수를 되돌리면 안 된다. */
-  it('이미 적은 값은 제안값이 덮지 않는다', async () => {
+  it.each([3, 0])('서버가 센 %s건이 그대로 요청에 실린다', async (count) => {
+    mocked.suggestActiveBids.mockResolvedValue(count);
     renderScreen();
 
-    const input = await screen.findByTestId('active-bids');
-    fireEvent.change(input, { target: { value: '9' } });
-
-    await waitFor(() => {
-      expect((input as HTMLInputElement).value).toBe('9');
-    });
-    expect((input as HTMLInputElement).value).toBe('9');
-  });
-
-  it('선언한 값이 그대로 요청에 실린다 — 0 을 기본값으로 두지 않는다', async () => {
-    renderScreen();
-
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '3' } });
+    await waitFor(() => expect(screen.getByTestId('active-bids').textContent).toBe(`${count}건`));
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     await waitFor(() => {
-      // 요청 키는 누를 때마다 새로 지어지는 값이라 등식에 넣지 않는다 — 그 축은 자기 test 가 잰다.
       expect(mocked.requestBidPrice).toHaveBeenCalledWith({
         requestKey: expect.stringMatching(/^[0-9a-f-]{36}$/) as unknown as string,
         noticeNumber: NOTICE.noticeNumber,
         noticeRound: NOTICE.noticeRound,
-        currentActiveBids: 3,
+        currentActiveBids: count,
       });
     });
   });
 
-  it('0 을 선언하는 것은 가능하다 — 다만 그것은 운영자의 선언이다', async () => {
-    renderScreen();
-
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '0' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
-
-    await waitFor(() => {
-      expect(mocked.requestBidPrice).toHaveBeenCalledWith(
-        expect.objectContaining({ currentActiveBids: 0 }),
-      );
-    });
-  });
-
-  it('응답이 되돌려 준 선언값과 여력 상한을 근거에 보인다', async () => {
+  it('응답이 되돌려 준 건수와 여력 상한을 근거에 보인다', async () => {
+    mocked.suggestActiveBids.mockResolvedValue(3);
     mocked.requestBidPrice.mockResolvedValue({ ...PRICE, currentActiveBids: 3, maxActiveBids: 5 });
     renderScreen();
 
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '3' } });
+    await waitFor(() => expect(screen.getByTestId('active-bids').textContent).toBe('3건'));
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
     const capacity = await screen.findByTestId('capacity');
     expect(capacity.textContent).toContain('3');
     expect(capacity.textContent).toContain('5');
-    expect(capacity.textContent).toContain('선언');
   });
 });
 
@@ -1210,7 +1173,7 @@ describe('화면 C — 자격 카드(G2 13)', () => {
 
   it('판정 불가가 미달로 읽히지 않는다', async () => {
     const card = await screen.findByTestId('qualification');
-    expect(within(card).getByTestId('license-verdict').textContent).toContain('면허 판정 불가');
+    expect(within(card).getByTestId('license-verdict').textContent).toContain('판정 보류');
   });
 
   it('COL-04 — 「요건 없음」과 「수집 실패」가 다른 문면이다', async () => {
@@ -1226,8 +1189,8 @@ describe('화면 C — 자격 카드(G2 13)', () => {
   it('QUAL-08 · QUAL-11 — 아직 판정하지 않은 축 셋이 전부 보인다', async () => {
     const axes = await screen.findByTestId('unjudged-axes');
     expect(axes.textContent).toContain('지역');
-    expect(axes.textContent).toContain('수행실적');
-    expect(axes.textContent).toContain('시공능력평가금액');
+    expect(axes.textContent).toContain('실적');
+    expect(axes.textContent).toContain('시평액');
   });
 
   it('고지 넷이 전부 문장으로 보인다 — 법정 하한율 미해석 포함', async () => {
@@ -1651,27 +1614,6 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
   });
 
   /**
-   * **고친 선언은 다른 요청이다** — 음성 대조다. 이 자리가 없으면 위 단언은 「요청 키가 방문마다
-   * 하나뿐」인 판에서도 초록이고, 그 판에서는 **고친 건수로 다시 물을 수 없다**(서버가 첫 결과를
-   * 그대로 내거나 인자 불일치로 400 이다).
-   */
-  it('선언을 고쳐 다시 누르면 새 요청 키로 간다 — 음성 대조', async () => {
-    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
-    renderScreen();
-
-    await askPrice('2');
-    await screen.findByTestId('write-failure');
-    fireEvent.change(screen.getByTestId('active-bids'), { target: { value: '4' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
-
-    await waitFor(() => {
-      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
-    });
-    const keys = mocked.requestBidPrice.mock.calls.map((one) => one[0].requestKey);
-    expect(keys[1]).not.toBe(keys[0]);
-  });
-
-  /**
    * **다음 방문의 평가는 새 요청이다** — 이름을 들고 있는 자리가 모듈 수준이면(한 번 지어 계속
    * 쓰면) 다시 찾아와 다시 묻는 평가가 **영원히 첫 결과를 되받는다**(서버가 멱등이므로 조용히
    * 성공한다 — 화면에는 지난 판정이 선다).
@@ -1709,12 +1651,10 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
     renderScreen();
 
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '2' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
+    await askPrice('2');
     const failure = await screen.findByTestId('write-failure');
     expect(mocked.requestBidPrice.mock.calls[0]?.[0]).toMatchObject({ currentActiveBids: 2 });
 
-    fireEvent.change(screen.getByTestId('active-bids'), { target: { value: '4' } });
     fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
 
     await waitFor(() => {
@@ -1795,39 +1735,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
    * CR r3 L-5 — 앞 라운드의 a11y 수정 둘에 **잠금이 없었다**(지우면 전 층이 초록이었다).
    * 선언 입력의 보조 문면이 **프로그램적으로** 묶이는지와, 차단이 `aria-invalid` 로 드러나는지.
    */
-  it('건수 입력의 안내 문면이 입력에 묶이고, 차단은 aria-invalid 로 드러난다', async () => {
-    renderScreen();
-
-    const input = await screen.findByTestId('active-bids');
-    const noteId = input.getAttribute('aria-describedby');
-    expect(noteId, 'aria-describedby 가 없으면 안내가 입력과 끊긴 것이다').not.toBeNull();
-    // **사실이 바뀌었다**(M17/17D ④): 서버가 수를 센다. 그래서 단언을 「자동으로 채우지
-    // 않는다」에서 「여력을 이 수로 계산한다」로 옮긴다 — 안내가 입력에 묶인다는 주제는 그대로다.
-    expect(document.getElementById(noteId ?? '')?.textContent).toContain('남은 투찰 여력을 이 수로 계산합니다');
-    expect(input.getAttribute('aria-invalid')).toBeNull();
-
-    // 비워 두고 누르면 차단이 선다 — 그때 입력 자신이 그 사실을 들고 있어야 한다. 비우는
-    // 걸음이 필요한 이유는 M17/17D ④ 가 제안값으로 칸을 채우기 때문이다.
-    fireEvent.change(input, { target: { value: '' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
-
-    expect((await screen.findByTestId('active-bids')).getAttribute('aria-invalid')).toBe('true');
-    expect(mocked.requestBidPrice).not.toHaveBeenCalled();
-  });
-
   /** CR r3 L-4 — 범위를 넘긴 선언은 **사유가 다르다**(「0 이상의 정수로」는 그에게 틀린 말이다). */
-  it('범위를 넘긴 선언은 그 사유로 막는다', async () => {
-    renderScreen();
-
-    fireEvent.change(await screen.findByTestId('active-bids'), { target: { value: '99999999999999999999' } });
-    fireEvent.click(await screen.findByTestId('worksheet-primary'));
-
-    const blocked = await screen.findByTestId('active-bids-blocked');
-    expect(blocked.textContent).toContain('2,147,483,647');
-    expect(blocked.textContent).not.toContain('0 이상의 정수');
-    expect(mocked.requestBidPrice).not.toHaveBeenCalled();
-  });
-
   /**
    * CR r3 L-5 — 표 밖 코드로 목록이 그려지는지(r2 M-6 의 잠금). 직접 색인이 돌아오면 `undefined`
    * 가 렌더되어 **빈 항목**이 서는데, 그것은 「고지가 없다」로 읽힌다.
@@ -2702,7 +2610,7 @@ describe('화면 C — 네 절의 접기', () => {
   const sections = [
     ['판정', 'verdict', '판정 전에 멈춤'],
     ['3안 자리', 'bid-price-menu', '아직 산출 안 함'],
-    ['자격', 'qualification', '면허 판정 불가'],
+    ['자격', 'qualification', '판정 보류'],
     ['고지', 'disclosures-section', '고지'],
   ] as const;
 
@@ -3602,15 +3510,14 @@ describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)
    * §7.8 의 라벨(r1 변이 ⓔ 가 지나간 자리). 걷어 낸 것은 **괄호 안의 계약 낱말**이고, 그 부재를
    * 재는 자리가 없어 옛 라벨로 되돌리는 변이가 전건에서 초록이었다.
    */
-  it('진행 중 건수 라벨에 「(선언)」이 없다', async () => {
+  it('진행 중 건수 안내에 「(선언)」이 없고 읽기 전용 값이다', async () => {
     renderScreen();
 
-    const input = await screen.findByTestId('active-bids');
-    const label = input.closest('label');
-    expect(label, '입력에 묶인 라벨이 없다').not.toBeNull();
-    const text = label!.textContent ?? '';
-    // 비공허: 라벨이 무엇을 적는 자리인지 말한다.
+    const output = await screen.findByTestId('active-bids');
+    const text = output.parentElement?.parentElement?.textContent ?? '';
     expect(text).toContain('진행 중인 투찰 건수');
-    expect(text, '계약 낱말이 라벨에 남았다').not.toContain('(선언)');
+    expect(text).toContain('서버가 센 수');
+    expect(text).not.toContain('(선언)');
+    expect(output.tagName).toBe('OUTPUT');
   });
 });

@@ -123,7 +123,7 @@ async function readSuggestions(page: Page): Promise<SuggestionsRead> {
   const read = page.waitForResponse(
     (one) => one.url().endsWith('/api/suggestions') && one.request().method() === 'GET' && one.status() === 200,
   );
-  await page.getByRole('link', { name: '오늘의 공고', exact: true }).click();
+  await page.getByRole('link', { name: '오늘', exact: true }).click();
   await expect(page.getByTestId('screen-home')).toBeVisible();
   const response = await read;
   return {
@@ -335,7 +335,7 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
     await expect(card).toBeVisible();
     // 제안 카드의 제목은 **워크시트로 가는 링크**다(`notice-title` 를 쓰는 검색 카드와 다른
     // 컴포넌트다 — 첫 실행이 그 차이로 붉었다). 접근 가능한 이름을 응답의 값과 대조한다.
-    await expect(card.getByRole('link')).toHaveText(row.title ?? row.noticeNumber);
+    await expect(card.getByTestId('notice-title')).toHaveText(row.title ?? row.noticeNumber);
   }
 
   // ④ 조건을 **다시 비운다** — 빈 얼굴로 돌아오는 것이 이 여정의 마지막 단언이고, 그래서 이
@@ -611,7 +611,7 @@ test('사업자번호 — 저장한 뒤 재진입·다른 화면에서도 그 �
   await assertNoPrivateValues(page);
 
   // ② 재진입 — 서버에서 다시 읽어 그린 화면에서도 같다.
-  await goToScreen(page, '오늘의 공고', 'screen-home');
+  await goToScreen(page, '오늘', 'screen-home');
   await assertNoPrivateValues(page);
   await openSettings(page);
   await expect(page.getByTestId(OWN_BUSINESS_REGISTRATION_NUMBER)).toHaveValue(PLANTED_NUMBER);
@@ -620,9 +620,9 @@ test('사업자번호 — 저장한 뒤 재진입·다른 화면에서도 그 �
   // ③ 다른 화면들 — 같은 카드가 서는 시작하기와, 카드가 없는 화면 셋.
   for (const [label, screen] of [
     ['시작하기', 'screen-onboarding'],
-    ['내 입찰함', 'screen-bid-box'],
-    ['결과 확인', 'screen-results'],
-    ['알림함', 'screen-inbox'],
+    ['입찰함', 'screen-bid-box'],
+    ['결과', 'screen-results'],
+    ['알림', 'screen-inbox'],
   ] as const) {
     await goToScreen(page, label, screen);
     await assertNoPrivateValues(page);

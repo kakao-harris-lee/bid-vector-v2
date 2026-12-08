@@ -19,29 +19,29 @@ export const BUTTON_TONES = ['primary', 'secondary', 'danger'] as const;
  */
 export type ButtonTone = (typeof BUTTON_TONES)[number];
 
-/** 크기 둘 — 둘 다 터치 타깃 하한(44px) 위다. `lg` 는 그 화면의 **다음 행동 하나**가 쓴다. */
+/** 크기 둘 — 최소 48px, 다음 행동은 52px다. */
 export const BUTTON_SIZES = ['md', 'lg'] as const;
 
 export type ButtonSize = (typeof BUTTON_SIZES)[number];
 
 const TONE_CLASS = {
-  primary: 'bg-accent text-accent-ink hover:opacity-90',
+  primary: 'bg-ink text-card hover:opacity-90',
   secondary: 'border border-control-line bg-card text-ink hover:bg-neutral-skin',
-  danger: 'border border-bad-ink/40 bg-bad-skin text-bad-ink hover:opacity-90',
+  danger: 'border border-bad-ink/40 bg-accent text-accent-ink hover:opacity-90',
 } as const satisfies Record<ButtonTone, string>;
 
 /**
- * `min-h-11` 은 44px 이고 `min-h-12` 는 48px 이다(Tailwind 의 기본 간격 눈금 — 0.25rem 배수).
- * **상자 높이의 정본은 이 표**이고, 그것이 실제로 44px 인지는 터치 타깃 게이트가 390px 에서
+ * `min-h-12` 는 48px 이고 `min-h-13` 은 52px 다.
+ * **상자 높이의 정본은 이 표**이고, 실제 크기는 터치 타깃 게이트가 390px 에서
  * 잰다(클래스 글자를 세는 단언은 그 축을 재지 못한다).
  */
 const SIZE_CLASS = {
-  md: 'min-h-11 px-4 py-2 text-sm',
-  lg: 'min-h-12 px-5 py-3 text-base',
+  md: 'min-h-12 px-4 py-2 text-sm',
+  lg: 'min-h-13 px-5 py-3 text-base',
 } as const satisfies Record<ButtonSize, string>;
 
 const BASE_CLASS =
-  'inline-flex items-center justify-center gap-2 rounded-md font-medium disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex items-center justify-center gap-2 rounded-xl font-bold disabled:cursor-not-allowed disabled:opacity-50';
 
 /**
  * 어조·크기 한 쌍의 클래스 — **한 자리**다.

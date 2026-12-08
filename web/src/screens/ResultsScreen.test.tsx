@@ -774,6 +774,7 @@ describe('로딩·오류 얼굴 (r1 CR M-2 · v M-2·M-3)', () => {
     // 양성 표지(로딩)를 먼저 기다린 뒤 음성 단언을 한 번 한다.
     expect(await screen.findByTestId('results-loading')).toBeTruthy();
     expect(screen.queryByTestId('results-empty'), '적재 중을 「건이 없다」로 접었다').toBeNull();
+    expect(screen.queryByTestId('results-tiles'), '아직 모른 개찰 대기 수를 0 으로 그렸다').toBeNull();
   });
 
   it('목록이 실패하면 오류 얼굴이고 「다시 시도」가 다시 읽는다', async () => {
@@ -924,7 +925,7 @@ describe('개찰 결과의 칸 전수 (r1 CR M-3)', () => {
 
 /* ── M14/14D — 와이어프레임 E 의 요약 타일과 잠정 1위 경고 ───────────────────── */
 
-describe('화면 E — 요약 타일 둘 (M17/17A D-4)', () => {
+describe('화면 E — 모바일 성적표 네 칸', () => {
   it('투찰 타일이 서버의 표본 수이고 그 정의를 함께 적는다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults([myBidCase()], { sampleSize: 12 }));
@@ -956,22 +957,31 @@ describe('화면 E — 요약 타일 둘 (M17/17A D-4)', () => {
     expect(screen.queryByTestId(testId), '기본 요약에 미제공 타일이 남았다').toBeNull();
   });
 
-  /** 남은 타일은 **값이 있는 둘**이다 — 숫자 없는 칸이 요약에 다시 생기면 여기서 멈춘다. */
-  it('요약에 선 타일이 둘이고 둘 다 값을 든다', async () => {
+  it('요약에 투찰·낙찰·패찰·개찰 대기 네 칸이 선다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
     renderScreen();
 
     const tiles = await screen.findByTestId('results-tiles');
-    expect(tiles.children.length, '요약 타일 수가 둘이 아니다').toBe(2);
+    expect(tiles.children.length, '요약 칸 수가 넷이 아니다').toBe(4);
     expect(within(tiles).queryAllByTestId(/-unavailable$/u), '요약에 사유 타일이 남았다').toStrictEqual([]);
   });
 
-  /**
-   * **낙찰 타일은 두 축 병기다**(계약 · 등록부 게이트). 한 축만 그리면 운영자가 그 수를 유일한
-   * 사실로 읽는다 — 두 축은 서로 다른 수를 낼 수 있다.
-   */
-  it('낙찰 타일이 두 축을 나란히 낸다 — 한 축으로 접지 않는다', async () => {
+  it('개찰 대기 타일은 다른 미확정 상태를 섞지 않고 AWAITING_OPENING 만 센다', async () => {
+    mocked.listBidCases.mockResolvedValue([
+      bidCase({ caseId: 51, state: 'AWAITING_OPENING' }),
+      bidCase({ caseId: 52, noticeNumber: 'SYN-7E3-RESULT-52', state: 'OPENED_PROVISIONAL_FIRST' }),
+      bidCase({ caseId: 53, noticeNumber: 'SYN-7E3-RESULT-53', state: 'UNDER_QUALIFICATION_REVIEW' }),
+    ]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults(undefined, { recordedUndecidedCount: 7 }));
+    renderScreen();
+
+    const tile = await screen.findByTestId('tile-pending-value');
+    expect(tile.textContent).toBe('1');
+  });
+
+  /** 요약의 낙찰 수를 바꿔도 기록·대사 두 축의 상세 집계는 그대로 남는다. */
+  it('요약은 기록 기준 낙찰 수를 내고 두 축 상세 집계는 그대로 둔다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(
       myBidResults([myBidCase()], { recordedWonCount: 2, reconciledWonCount: 1 }),
@@ -979,10 +989,9 @@ describe('화면 E — 요약 타일 둘 (M17/17A D-4)', () => {
     renderScreen();
 
     const tile = await screen.findByTestId('tile-won');
-    expect(within(tile).getByTestId('tile-won-axis-0').textContent).toBe('2');
-    expect(within(tile).getByTestId('tile-won-axis-1').textContent).toBe('1');
-    // 두 축 얼굴이라 `beside`(같은 한 값의 일부) 자리로 새지 않는다.
-    expect(within(tile).queryByTestId('tile-won-value')).toBeNull();
+    expect(within(tile).getByTestId('tile-won-value').textContent).toBe('2');
+    expect(await screen.findByTestId('rate-axis-recorded')).not.toBeNull();
+    expect(screen.getByTestId('rate-axis-reconciled')).not.toBeNull();
   });
 
   it('집계를 받기 전에는 타일이 서지 않는다 — 받지 못한 수를 0 으로 그리지 않는다', async () => {

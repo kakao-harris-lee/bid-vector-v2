@@ -132,7 +132,7 @@ test('여정 ② — 로그인 → 검색 → 카드 → 담기', async ({ page 
     await expect(toast).toContainText('입찰함에 담았습니다');
     await expect(toast.getByRole('button', { name: '실행 취소' })).toHaveCount(0);
   } else {
-    await expect(card).toContainText('담긴 건');
+    await expect(card).toContainText('입찰함에서 보기');
   }
   await expect(page.getByTestId('write-failure')).toHaveCount(0);
 
@@ -224,9 +224,9 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   // 자격·하한 근거 확인 — 진행 중 건수를 **적어야** 간다(CR H-1). 기대 글자는 이 spec 이
   // 적는다(wire probe 라 출하 표를 들여오지 않는다 — 들여오면 같은 출처를 자기와 비교한다).
   await expect(page.getByTestId('worksheet-primary')).toHaveText('자격·하한 근거 확인');
-  // M17/17D ④ — 칸에는 **서버 제안값**이 이미 들어 있다. 이 여정은 운영자가 그것을 고치는
-  // 자리를 재므로 `fill` 로 바꿔 쓴다(선언이 그대로 wire 에 닿는지는 아래 등식이 든다).
-  await page.getByTestId('active-bids').fill('2');
+  const activeBids = page.getByTestId('active-bids');
+  await expect(activeBids).toHaveText(/^\d+건$/u);
+  const declared = Number((await activeBids.textContent())!.replace('건', ''));
   const priced = page.waitForResponse(
     (one) => one.url().includes('/api/bid-price-requests') && one.request().method() === 'POST',
   );
@@ -246,7 +246,7 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   }
 
   // 선언한 값이 그대로 실려 되돌아오고 화면이 그것을 보인다(CR H-1).
-  expect(price.currentActiveBids).toBe(2);
+  expect(price.currentActiveBids).toBe(declared);
   const capacity = page.getByTestId('capacity');
   await expect(capacity).toContainText(String(price.currentActiveBids));
   await expect(capacity).toContainText(String(price.maxActiveBids));
@@ -264,7 +264,7 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
 
   // 자격 — 판정 불가·유효기간 미검증·아직 판정하지 않는 축 전수.
   expect(price.licenseVerdict).toBe('UNCERTAIN');
-  await expect(page.getByTestId('license-verdict')).toContainText('면허 판정 불가');
+  await expect(page.getByTestId('license-verdict')).toContainText('판정 보류');
   expect(price.licenseValidity).toBe('NOT_VERIFIED');
   await expect(page.getByTestId('license-validity')).toContainText('유효기간 미검증');
   expect(price.unjudgedAxes.length).toBeGreaterThan(0);
@@ -440,7 +440,7 @@ test('여정 ④ — 내 입찰함: 상태 탭 · 다음 확인 시점 · 개찰
   // **탐색 landmark 안에서 고른다**(M14/14A). 사이드바의 입찰함 자리가 **개수 배지**를 달면서
   // 그 링크의 접근 이름이 「내 입찰함 <수>」가 됐다 — 축어 이름으로 고르던 앞 판은 배지가 서는
   // 순간 아무것도 집지 못한다(실측: 이 자리에서 timeout). 알림함 자리가 이미 쓰던 꼴을 따른다.
-  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '내 입찰함' }).click();
+  await page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '입찰함' }).click();
   await expect(page.getByTestId('screen-bid-box')).toBeVisible();
   const rows = (await (await listed).json()) as BidCaseRow[];
   expect(rows.map((row) => row.noticeNumber), '내 입찰함에 이 여정의 건이 없다').toContain('SYN-7E2-BIDBOX');

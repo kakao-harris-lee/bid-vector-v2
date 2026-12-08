@@ -12,9 +12,9 @@ import { notFoundSlot, PRE_SESSION_PATHS, screenSlots, type ScreenSlot } from '.
 import { endSessionLocally } from './session/endSession';
 
 /** 셸의 이름 — 문서 제목도 이 한 자리를 쓴다(머리글과 탭 이름이 갈리지 않는다). */
-const APP_NAME = 'bid-vector 운영자';
+const APP_NAME = 'bid-vector';
 
-/** 하단 탭이 칸을 주는 자리와 「더 보기」가 품는 자리 — 분류는 자리 표가 든다(`routes.tsx`). */
+/** 하단 주 탭과 설정 패널의 자리 — 분류는 자리 표가 든다. */
 const PRIMARY_SLOTS = screenSlots.filter((slot) => slot.nav === 'primary');
 const MORE_SLOTS = screenSlots.filter((slot) => slot.nav === 'more');
 
@@ -22,10 +22,7 @@ const MORE_SLOTS = screenSlots.filter((slot) => slot.nav === 'more');
  * 넓은 화면의 **왼쪽 사이드바**(M14/14A · 와이어프레임의 공통 셸). 좁은 화면에서 둘로 갈리는
  * 것이 같은 집합의 **배치**일 뿐임을 보인다 — 앞 판은 같은 집합이 상단 한 줄이었다.
  *
- * **항목이 여섯이다**(계약의 이탈 하나). 와이어프레임이 「시작하기」를 뺀 것은 그 일이 끝난
- * 뒤의 모습이고, 체크리스트가 남은 계정에게는 그 자리가 첫 걸음이다. 차례는 **자리 표의 배열
- * 순서**를 그대로 쓴다 — 자리 표의 순서는 다른 등식이 이미 들고 있어, 셸이 자기 차례를 따로
- * 들면 그 둘이 갈릴 자리가 생긴다.
+ * 주 화면을 먼저 두고 시작하기·설정을 뒤에 둔다.
  */
 const SIDEBAR_SLOTS = [...PRIMARY_SLOTS, ...MORE_SLOTS];
 
@@ -35,7 +32,7 @@ const SIDEBAR_SLOTS = [...PRIMARY_SLOTS, ...MORE_SLOTS];
  */
 const TITLE_SLOTS: readonly ScreenSlot[] = [...screenSlots, notFoundSlot];
 
-/** 알림함 자리가 배지를 단다 — 좁은 화면에서는 그 자리가 「더 보기」 안이라 탭에도 함께 선다. */
+/** 알림 자리는 읽지 않은 수를 배지로 보인다. */
 const INBOX_SLOT_ID = 'inbox';
 
 /**
@@ -44,6 +41,22 @@ const INBOX_SLOT_ID = 'inbox';
  * 따로 보기이고, 그래서 이 배지는 서버 변경 없이 선다.
  */
 const BID_BOX_SLOT_ID = 'bid-box';
+
+function ScreenIcon({ slotId }: { readonly slotId: string }) {
+  const paths: Readonly<Record<string, string>> = {
+    home: 'M4 5h16v15H4zM8 3v4M16 3v4M4 10h16',
+    'bid-box': 'M3 8h18v12H3zM8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3',
+    results: 'M4 20V4M4 20h17M8 15l4-4 3 2 5-7',
+    inbox: 'M18 9a6 6 0 0 0-12 0c0 6-3 8-3 8h18s-3-2-3-8M10 21h4',
+    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+    onboarding: 'M5 4h14v16H5zM8 9l2 2 4-4M8 16h8',
+  };
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={paths[slotId] ?? paths.settings} />
+    </svg>
+  );
+}
 
 /** 사이드바가 세는 종류 — 입찰함 화면과 **같은 질의 키**라 담기·전이의 무효화가 배지에 닿는다. */
 const BADGE_BID_KIND = 'REAL';
@@ -61,8 +74,8 @@ function sidebarLinkClass({ isActive }: { readonly isActive: boolean }): string 
 }
 
 function tabLinkClass({ isActive }: { readonly isActive: boolean }): string {
-  const tone = isActive ? 'font-medium text-neutral-ink' : 'text-ink-soft';
-  return `flex min-h-14 w-full flex-col items-center justify-center gap-0.5 rounded-md px-1 text-xs ${tone}`;
+  const tone = isActive ? 'font-bold text-ink' : 'font-medium text-ink-soft';
+  return `bv-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] ${tone}`;
 }
 
 /**
@@ -134,8 +147,8 @@ function SlotBadge({
 /**
  * 공통 셸 — **모바일 우선 반응형 하나**다(§6.5).
  *
- * 탐색이 폭에 따라 두 모양이다: `md` 미만은 **하단 탭**(주 화면 넷 + 「더 보기」), 이상은 **상단
- * 줄**이다. 둘을 함께 그리고 CSS 로 가린다 — 숨는 쪽은 `display:none` 이라 접근성 트리에서도
+ * 탐색이 폭에 따라 두 모양이다: `md` 미만은 주 화면 넷과 설정 탭, 이상은 좌측 사이드바다.
+ * 둘을 함께 그리고 CSS 로 가린다 — 숨는 쪽은 `display:none` 이라 접근성 트리에서도
  * 빠지고(같은 이름이 둘로 겹치지 않는다) 미디어 질의를 JS 가 읽지 않으므로 첫 렌더가 흔들리지
  * 않는다.
  *
@@ -285,7 +298,7 @@ function ShellFrame() {
 
   const moreActive = MORE_SLOTS.some((slot) => slot.path === pathname);
   /**
-   * 로그아웃은 **두 자리**에 있다(머리글 · 「더 보기」 패널). 같은 `testId` 를 두 번 그리면
+   * 로그아웃은 **두 자리**에 있다(사이드바 · 설정 패널). 같은 `testId` 를 두 번 그리면
    * 여정이 `getByTestId('sign-out')` 를 쓰는 순간 strict mode 위반이다(cr L-1) — 자리로 가른다.
    */
   const signOutButtonAt = (testId: string) => (
@@ -317,13 +330,14 @@ function ShellFrame() {
       <div className="md:flex md:min-h-screen md:items-stretch">
         <div className="flex flex-col border-b border-line md:w-54 md:shrink-0 md:border-r md:border-b-0">
           <header className="px-4 py-3 sm:px-6 md:px-4">
-            <h1 className="text-lg font-bold">{APP_NAME}</h1>
+            <h1 className="text-base font-extrabold tracking-tight">bid<span className="text-accent">-</span>vector</h1>
           </header>
           {atLogin ? null : (
             <>
               <nav aria-label="화면" className="hidden flex-col gap-1 px-2 md:flex">
                 {SIDEBAR_SLOTS.map((slot) => (
                   <NavLink key={slot.id} to={slot.path} end={slot.path === '/'} className={sidebarLinkClass}>
+                    <ScreenIcon slotId={slot.id} />
                     {slot.label}
                     <SlotBadge slotId={slot.id} unread={unreadCount} bidBox={bidBoxCount} place="nav" />
                   </NavLink>
@@ -384,7 +398,7 @@ function ShellFrame() {
       {atLogin ? null : (
         <nav
           aria-label="화면"
-          className="fixed inset-x-0 bottom-0 z-20 flex flex-col-reverse border-t border-line bg-card md:hidden"
+          className="bv-tabbar fixed inset-x-0 bottom-0 z-20 flex flex-col-reverse border-t border-line md:hidden"
         >
           <ul className="flex items-stretch">
             {PRIMARY_SLOTS.map((slot) => (
@@ -400,15 +414,15 @@ function ShellFrame() {
                     이미 세로 묶음이라 안쪽 한 줄 묶음을 걷으면 둘이 쌓이고, 라벨 혼자는 그 폭에
                     들어간다. 상자(`min-h-14`)와 타깃 수는 그대로다.
                   */}
-                  {slot.label}
+                  <ScreenIcon slotId={slot.id} />
+                  <span>{slot.label}</span>
                   <SlotBadge slotId={slot.id} unread={unreadCount} bidBox={bidBoxCount} place="nav-tab" />
                 </NavLink>
               </li>
             ))}
             <li className="flex flex-1 items-stretch">
               {/*
-                「더 보기」는 disclosure 다. 그 안의 자리가 현재일 때 **버튼도 현재로 표시**한다 —
-                그러지 않으면 알림함에 서 있는데 어느 탭도 켜지지 않는다.
+                설정 탭은 disclosure 다. 시작하기·설정에 있을 때 버튼도 현재로 표시한다.
               */}
               <button
                 type="button"
@@ -420,10 +434,8 @@ function ShellFrame() {
                 data-testid="nav-more-toggle"
                 className={tabLinkClass({ isActive: moreActive })}
               >
-                <span className="inline-flex items-center gap-1">
-                  더 보기
-                  <CountBadge count={unreadCount} testId="nav-tab-unread" tone="alarm" />
-                </span>
+                <ScreenIcon slotId="settings" />
+                <span>설정</span>
               </button>
             </li>
           </ul>
@@ -432,6 +444,7 @@ function ShellFrame() {
               {MORE_SLOTS.map((slot) => (
                 <li key={slot.id}>
                   <NavLink to={slot.path} className={navLinkClass}>
+                    <ScreenIcon slotId={slot.id} />
                     {slot.label}
                     <SlotBadge slotId={slot.id} unread={unreadCount} bidBox={bidBoxCount} place="nav-more" />
                   </NavLink>

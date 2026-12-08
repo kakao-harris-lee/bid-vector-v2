@@ -148,12 +148,12 @@ describe('화면 C 의 G2 13 행 문면', () => {
     expect(validity.tone).toBe('unjudged');
   });
 
-  it('QUAL-08 · QUAL-11 — 지역·시공능력은 「아직 판정하지 않음」이다', () => {
+  it('QUAL-08 · QUAL-11 — 지역·시평액은 「아직 확인 전」이다', () => {
     expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_08_REGION').label).toContain('지역');
-    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_11_CONSTRUCTION_CAPACITY').label).toContain('시공능력');
+    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_11_CONSTRUCTION_CAPACITY').label).toContain('시평액');
     for (const axis of Object.values(UNJUDGED_AXIS_DISPLAY)) {
       expect(axis.tone).toBe('unjudged');
-      expect(axis.why).toContain('아직 판정하지 않');
+      expect(axis.why).toContain('아직 확인 전');
     }
   });
 

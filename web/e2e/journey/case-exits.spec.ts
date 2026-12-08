@@ -45,7 +45,7 @@ async function openOwnCase(page: Page): Promise<{ readonly row: BidCaseRow; read
   // 부분 문자열이고 셸이 탐색을 둘 그리므로, 라벨이 짧아지면 같은 이름이 링크 둘에 걸려
   // strict mode 로 죽는다. 그 실패는 vitest 가 초록인 채 **여정에서만** 난다. 계수를 먼저 재면
   // 라벨이 어느 쪽이든 사유가 문면으로 남는다.
-  const toBidBox = page.getByRole('link', { name: /내 입찰함/u });
+  const toBidBox = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /입찰함/u });
   await expect(toBidBox, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
 
   const listed = page.waitForResponse(

@@ -50,7 +50,7 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   const worksheetUrl = page.url();
 
   // ── 첫 방문: 근거를 확인하고 초안을 담는다 ───────────────────────────────────
-  await page.getByTestId('active-bids').fill('2');
+  await expect(page.getByTestId('active-bids')).toHaveText(/^\d+건$/u);
   const priced = page.waitForResponse(
     (one) => one.url().includes('/api/bid-price-requests') && one.request().method() === 'POST',
   );

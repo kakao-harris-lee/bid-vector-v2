@@ -5,7 +5,7 @@ test('빌드된 번들에서 운영자 셸이 뜬다', async ({ page }) => {
   await page.goto('/');
 
   await expect(page.getByTestId('app-shell')).toBeVisible();
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText('bid-vector 운영자');
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('bid-vector');
   // '/' 는 B 오늘의 공고 자리다.
   await expect(page.getByTestId('screen-home')).toBeVisible();
 });

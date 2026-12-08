@@ -40,6 +40,7 @@ export const VOCABULARY_DECLARATIONS = [
   // 의무로 끌려온다 — 오늘 그리는 자리는 화면이고, 화면은 자기 test 가 같은 주장을 든다.
   'display/myBidResultDisplay.ts#submittedAmountTextById',
   'display/timeDisplay.ts#instantDisplayOf',
+  'display/timeDisplay.ts#remainingTimeDisplayOf',
 ];
 
 /** 표시층 내부의 조립자 — 화면이 **직접** 부르지 않는다는 사실에 구조 의무가 붙는다. */

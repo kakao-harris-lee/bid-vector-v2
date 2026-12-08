@@ -37,7 +37,7 @@ import {
  * 가 두 글자를 맞댄다(여기 적은 토큰이 그 표와 갈리면 붉는다). 상자로도 재려면 390px 여정이 이
  * 절을 **펼친 상태**로 그려야 하는데 그 fixture 가 없다 — 알려진 제한으로 등재한다.
  */
-export const SECTION_SUMMARY_CLASS = 'flex min-h-11 cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold';
+export const SECTION_SUMMARY_CLASS = 'flex min-h-12 cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold';
 
 /**
  * **펼침 표지**(cr M-3). 요약 줄의 display 를 `flex` 로 덮으면 브라우저 기본 마커(`list-item`)가
@@ -224,8 +224,8 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
       {/* CR H-1 — **주장한 값을 보인다**. 응답이 되돌려 준 선언값과 여력 상한을 나란히 두어,
           운영자가 「무엇이 주장됐는지」를 화면에서 확인할 수 있게 한다. */}
       <p data-testid="capacity" className="mt-3 text-xs text-ink-soft">
-        여력: 진행 중 <span className="font-numeric">{price.currentActiveBids}</span>건으로{' '}
-        <strong>선언</strong>함 · 상한 <span className="font-numeric">{price.maxActiveBids}</span>
+        여력: 진행 중 <span className="font-numeric">{price.currentActiveBids}</span>건 ·{' '}
+        <strong>확인에 사용한 수</strong> · 상한 <span className="font-numeric">{price.maxActiveBids}</span>
       </p>
       <p data-testid="inbox-record" className="mt-3 text-xs text-ink-soft">
         알림함: {displayOrUnknown(INBOX_RECORD_STATE_DISPLAY, price.inboxRecordState).label}

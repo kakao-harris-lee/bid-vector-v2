@@ -336,7 +336,7 @@ export function BidBoxScreen() {
                 `aria-selected` 까지만 두어 보조기술이 「탭 1/n, 선택됨」이라 읽고도 **그 탭이
                 무엇을 여는지 말할 수 없었다**. `aria-controls` ↔ `tabpanel` 로 묶고, 비선택
                 탭은 tab 순서에서 빼고(roving tabindex) 좌우 화살표로 옮긴다. */}
-            <div role="tablist" aria-label="상태" className="flex flex-wrap gap-1 text-sm">
+            <div role="tablist" aria-label="상태" className="bv-chips flex gap-2 overflow-x-auto pb-1 text-sm">
               {BID_BOX_SELECTIONS.map((one, index) => {
                 const count = rows.filter((row) => selectionShows(one.id, row.state)).length;
                 const selected = tab === one.id;
@@ -375,8 +375,8 @@ export function BidBoxScreen() {
                     aria-label={`${one.label} ${count}건`}
                     // 탭은 자기 ARIA 배선(선택·방향키·패널)을 쥐므로 공유 `Button` 이 아니다 —
                     // **터치 타깃 하한만** 같이 쓴다(M13/13B).
-                    className={`inline-flex min-h-11 shrink-0 items-center rounded-md px-2.5 ${
-                      selected ? 'bg-neutral-skin font-medium text-neutral-ink' : 'text-ink-soft hover:bg-neutral-skin'
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[13px] ${
+                      selected ? 'border-control-line bg-ink font-semibold text-card' : 'border-control-line bg-card text-ink-soft'
                     }`}
                   >
                     {/* 받은 행의 수다 — 계약에 총수 헤더가 없으므로 「전체 몇 건」이라 말하지 않는다. */}

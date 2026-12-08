@@ -43,12 +43,12 @@ export const SUGGESTIONS_RESULT_STATE_DISPLAY = {
  * 문면이 **표시층 상수 하나**인 것이 요점이다: 화면이 자기 자리에서 지어내면 서버의 차례가
  * 바뀔 때 두 말이 갈린다.
  */
-export const SUGGESTIONS_ORDER_TEXT = '정렬: 마감 임박 × 감시 조건 통과 — 서버가 준 차례입니다';
+export const SUGGESTIONS_ORDER_TEXT = '정렬: 마감 임박순';
 
 /** 제안 카드는 **면허 축만** 판정한다 — 두 값이고 판정 불가가 미달이 아니다. */
 export const SUGGESTION_LICENSE_VERDICT_DISPLAY = {
-  ELIGIBLE: { label: '면허 충족', tone: 'good' },
-  UNCERTAIN: { label: '면허 판정 불가', why: '미달이 아니라 판정하지 못했다', tone: 'unjudged' },
+  ELIGIBLE: { label: '✓ 면허 적합', tone: 'good' },
+  UNCERTAIN: { label: '? 판정 보류', why: '정보를 입력하면 판정해 드려요', tone: 'unjudged' },
 } as const satisfies Record<Suggestion['licenseVerdict'], StateDisplay>;
 
 /**
@@ -62,7 +62,7 @@ export const NOTICE_STATUS_DISPLAY: Readonly<Record<string, StateDisplay>> = {
   Closed: { label: '마감', tone: 'neutral' },
   Awarded: { label: '낙찰자 결정', tone: 'neutral' },
   Failed: { label: '유찰', tone: 'neutral' },
-  Cancelled: { label: '취소', tone: 'neutral' },
+  Cancelled: { label: '취소된 공고', tone: 'absent' },
 };
 
 /**

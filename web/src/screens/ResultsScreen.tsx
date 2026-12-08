@@ -7,6 +7,7 @@ import {
   readOpeningResult,
   type BidCase,
   type MyBidAggregate,
+  type MyBidCase,
 } from '../api/queries';
 import { bidCasesQueryKey, MY_BID_RESULTS_QUERY_KEY, openingResultQueryKey } from '../api/queryKeys';
 import { AbsentValue } from '../components/AbsentValue';
@@ -15,10 +16,9 @@ import { Card } from '../components/Card';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { StatusPill } from '../components/StatusPill';
-import { SummaryTile, tileTwoAxis, tileValue } from '../components/SummaryTile';
 import { isUnauthorized, SignedOutFace } from '../components/WriteFailure';
 import { BID_CASE_STATE_DISPLAY, NOTICE_ROW_ABSENT_TEXT } from '../display/caseDisplay';
-import { caseResultsById, rateAxesOf, SAMPLE_NOTE, type CaseResult } from '../display/myBidResultDisplay';
+import { caseResultsById, type CaseResult } from '../display/myBidResultDisplay';
 import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
@@ -35,8 +35,8 @@ const QUERY_KEY = bidCasesQueryKey(BID_KIND);
  * 것이 아니라 **결과를 기다리는 건이 아직 없다**(제출 전이거나 담기 전이다).
  */
 const EMPTY_DISPLAY = {
-  label: '결과를 기다리는 건이 없습니다.',
-  why: '「제출함」으로 기록하고 개찰 대기로 넘기면 여기에 섭니다',
+  label: '아직 확인할 결과가 없습니다',
+  why: '입찰함에서 투찰을 기록하면 이곳에서 결과를 확인할 수 있습니다',
   tone: 'absent',
 } as const;
 
@@ -78,51 +78,51 @@ function DataScope() {
 }
 
 /**
- * 요약 타일 **둘** — 값이 있는 자리만 선다(M17/17A D-4 · 리뷰 §7.7).
- *
- * 와이어프레임의 넷 가운데 둘(적격 계수 · 하한 대비 위치 중앙값)은 응답에 칸이 없어 숫자 대신
- * 사유를 들고 있었다. 그 사유는 **지워지지 않았고** 데이터 범위 패널로 내려갔다 — 기본 요약은
- * 낙찰·패찰·미확정과 다음 행동을 먼저 보이는 자리이고, 그 절반이 「없다」면 그 일을 하지 못한다.
- *
- * 남은 타일 ②(낙찰)는 **두 축 병기**다. `beside` 가 아니라 `twoAxis` 얼굴에 넣는다 — `beside`
- * 의 뜻은 「분모처럼 같은 한 값의 일부」이고 거기에 둘째 **축**을 넣는 것은 그 뜻을 깬다
- * (14A 인계). 축이 길이 둘의 튜플이라 한 축으로 부르는 것은 **타입에서 서지 않는다**.
+ * 요약 네 칸 — 투찰·낙찰·패찰은 기록 축 집계를 그대로 낸다. 집계의
+ * `recordedUndecidedCount`는 미확정·판정 불가 전체이므로 개찰 대기 타일에는 쓰지 않는다.
+ * 대신 현재 결과 목록의 `AWAITING_OPENING` 만 센다. 목록을 받기 전에는 요약을 세우지 않는다.
  */
-function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
-  const [recorded, reconciled] = rateAxesOf(aggregate);
-
+function SummaryTiles({ aggregate, cases }: { readonly aggregate: MyBidAggregate; readonly cases: readonly BidCase[] }) {
+  const cells = [
+    { id: 'tile-submitted', label: '투찰', value: aggregate.sampleSize, tone: '' },
+    { id: 'tile-won', label: '낙찰', value: aggregate.recordedWonCount, tone: 'text-accent' },
+    { id: 'tile-lost', label: '패찰', value: aggregate.recordedLostCount, tone: '' },
+    {
+      id: 'tile-pending',
+      label: '개찰 대기',
+      value: cases.filter((one) => one.state === 'AWAITING_OPENING').length,
+      tone: '',
+    },
+  ] as const;
   return (
-    /*
-      **격자다 — `flex-wrap` 이 아니다**(cr D2 · v M-2). 앞 판은 `flex flex-wrap` 이었고 타일이
-      `min-w-0 flex-1` 이라 0 까지 줄어들 수 있었다: 그러면 **wrap 이 영영 발화하지 않는다**.
-      390px 에서 칸 하나가 ≈70px 가 되어 사유 한 줄이 다섯 줄로 쪼개졌다.
+    <section className="rounded-2xl border border-line bg-card p-4">
+      <h3 className="text-sm font-bold">내가 기록한 결과</h3>
+      <div data-testid="results-tiles" className="bv-res-grid mt-3">
+        {cells.map((cell) => (
+          <div key={cell.id} data-testid={cell.id}>
+            <div data-testid={`${cell.id}-value`} className={`n ${cell.tone}`}>{cell.value}</div>
+            <div className="l">{cell.label}</div>
+          </div>
+        ))}
+      </div>
+      <p className="mt-3 border-t border-dashed border-line pt-3 text-xs text-ink-soft">
+        서버 대사 기준은 아래 상세 집계에서 함께 확인할 수 있습니다.
+      </p>
+    </section>
+  );
+}
 
-      격자는 **칸 수를 폭이 정한다** — 줄바꿈이 「칸이 더 줄어들 수 없을 때」가 아니라 선언으로
-      일어난다. 타일 쪽(`SummaryTile`)은 건드리지 않는다: 격자 자식에게 `flex-1` 은 아무 일도
-      하지 않고, 그 원시 요소를 쓰는 화면은 오늘 이 하나다.
-
-      **두 칸으로 못박는다**(M17/17A D-4): 타일이 둘이 된 뒤 `sm:grid-cols-4` 를 남겨 두면 넓은
-      화면에서 칸 둘이 격자의 절반만 쓰고 오른쪽 절반이 빈다. 좁은 화면의 하한(칸 하나가 화면의
-      3분의 1 이상)은 그대로 여정 레인이 상자 좌표로 잰다 — 클래스 글자를 읽는 단언은 스타일
-      변종 하나로 열린다.
-    */
-    <div data-testid="results-tiles" className="grid grid-cols-2 gap-3">
-      <SummaryTile
-        label="투찰 (기록됨)"
-        face={tileValue(String(aggregate.sampleSize), { note: SAMPLE_NOTE })}
-        testId="tile-submitted"
-      />
-      <SummaryTile
-        label="낙찰"
-        face={tileTwoAxis(
-          [
-            { label: recorded.label, text: String(recorded.wonCount) },
-            { label: reconciled.label, text: String(reconciled.wonCount) },
-          ],
-          { note: '두 축은 서로 다른 수를 낼 수 있습니다 — 아래 집계가 분모까지 보입니다.' },
-        )}
-        testId="tile-won"
-      />
+function WinningStamp({ cases, results }: { readonly cases: readonly BidCase[]; readonly results: readonly MyBidCase[] }) {
+  const won = results.find((one) => one.reconciledOutcome === 'WON');
+  if (won === undefined) {
+    return null;
+  }
+  const bidCase = cases.find((one) => one.caseId === won.caseId);
+  const title = bidCase?.noticeKnown === true ? bidCase.noticeTitle : null;
+  return (
+    <div data-testid="winning-stamp" className="bv-res-stamp mx-auto mt-2">
+      <strong>낙 찰</strong>
+      <span>{title ?? won.noticeNumber}</span>
     </div>
   );
 }
@@ -171,8 +171,8 @@ function ProvisionalFirstWarning({ cases }: { readonly cases: readonly BidCase[]
  * 하나뿐이고, 결과 기록 전이는 그것을 가진 화면 D 로 보낸다.
  *
  * 보이는 값은 전부 서버가 준 것이다 — 상태·다음 확인 시점은 `GET /api/bid-cases` 가, 개찰
- * 결과의 아홉 갈래와 두 금액 축은 `GET /api/opening-results` 가 준다. 화면이 세거나 고르거나
- * 빼는 자리가 없다(집계 자리가 빈 것도 그 때문이다 — 목록을 세어 낙찰률을 짓지 않는다).
+ * 결과의 아홉 갈래와 두 금액 축은 `GET /api/opening-results` 가 준다. 개찰 대기 수는 목록의
+ * 서버 상태만 센 것이고, 낙찰률처럼 서버가 내지 않은 집계를 새로 만들지는 않는다.
  */
 export function ResultsScreen() {
   const { signedIn } = useSessionCsrf();
@@ -233,15 +233,17 @@ export function ResultsScreen() {
 
 
   return (
-    <section data-testid="screen-results" className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
+    <section data-testid="screen-results" className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
       <PageHeader
         title="결과 확인"
         summary="실측만 셉니다. 페이퍼(가상)는 섞지 않습니다."
         testId="results-header"
       />
 
-      {/* 타일은 **집계 응답이 선 뒤**에만 선다 — 받지 못한 수를 0 으로 그리지 않는다. */}
-      {results.isSuccess ? <SummaryTiles aggregate={results.data.aggregate} /> : null}
+      {results.isSuccess ? <WinningStamp cases={cases.data ?? []} results={results.data.cases} /> : null}
+      {results.isSuccess && cases.isSuccess ? (
+        <SummaryTiles aggregate={results.data.aggregate} cases={shown} />
+      ) : null}
 
       {/* 잠정 1위 경고는 **목록이 선 뒤**다. 그 상태의 건이 없으면 카드 자체가 없다. */}
       {cases.isSuccess ? <ProvisionalFirstWarning cases={shown} /> : null}
@@ -267,7 +269,7 @@ export function ResultsScreen() {
       {sessionGone ? <SignedOutFace /> : null}
 
       {shown.length === 0 ? null : (
-        <ul className="flex flex-col gap-3">
+        <ul className="grid content-start gap-3 md:grid-cols-2">
           {shown.map((row, index) => (
             <ResultCard
               key={row.caseId}

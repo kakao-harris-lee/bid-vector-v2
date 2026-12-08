@@ -42,21 +42,7 @@ const PAGE_SIZE = 20;
 const BID_KIND: BidCase['bidKind'] = 'REAL';
 
 /**
- * 「곧 마감」의 경계 — **표시층의 값 하나**다(M14/14B · 팀장 판정 ④).
- *
- * 와이어프레임은 「이번 주 마감」이라고 적지만 **주의 경계는 서버가 선언한 축이 아니다**(요일
- * 기준도, 달력 주도 계약에 없다). 그래서 화면이 주를 짓는 대신 **날 수**로 말한다 — 셈은
- * `daysUntil` 하나(KST 달력일 차)를 지나고, 이 값이 그 셈의 유일한 문턱이다.
- *
- * 질의 인자가 아니다: 이 수는 **요약 한 줄의 문면**에만 쓰이고 서버로 나가지 않는다(마감일
- * 칩은 운영자가 적은 값을 그대로 보낸다). 칩 프리셋을 두지 않는 13E 의 판단과 어긋나지 않는
- * 이유가 그것이다.
- */
-const DEADLINE_SOON_DAYS = 7;
-
-/**
- * 머리 요약 한 줄(와이어프레임 B 의 머리) — **감시 조건을 통과한 전체 건수**와, 셀 수 있을
- * 때에만 그 가운데 곧 마감인 수.
+ * 머리 요약 한 줄 — 지금 볼 공고 수와, 전체를 받았을 때만 오늘 마감인 수.
  *
  * 이름이 「감시 조건 통과」인 것이 계약의 조건이다(「데이터」 절): 제안의 면허 판정은
  * `ELIGIBLE | UNCERTAIN` 둘이고 **판정 불가는 미달이 아니므로**, 이 집합을 「자격 통과」로
@@ -70,16 +56,12 @@ function watchSummaryTextOf(
   listed: { readonly rows: readonly { readonly deadlineAt?: string | null }[]; readonly total: number },
   now: Date,
 ): string {
-  const head = `감시 조건 통과 ${listed.total}건`;
+  const head = `지금 볼 공고 ${listed.total}건`;
   if (listed.total !== listed.rows.length) {
     return head;
   }
-  const soon = listed.rows.filter((row) => {
-    const days = daysUntil(row.deadlineAt, now);
-    // 이미 지난 마감(`D+1`)은 「곧」이 아니다 — 거울상을 같은 수에 섞지 않는다.
-    return days !== null && days >= 0 && days <= DEADLINE_SOON_DAYS;
-  }).length;
-  return soon === 0 ? head : `${head} · 그 가운데 ${soon}건이 곧 마감`;
+  const today = listed.rows.filter((row) => daysUntil(row.deadlineAt, now) === 0).length;
+  return today === 0 ? head : `오늘 마감 ${today}건 · ${head}`;
 }
 
 /** 운영자가 적는 칸 — **서버 파라미터 이름 그대로**다(사본을 두면 둘이 갈린다). */
@@ -346,15 +328,15 @@ function FilterChip({
   const panelId = `chip-panel-${axis.id}`;
   const summary = chipSummaryOf(axis, applied);
   return (
-    <span className="inline-flex flex-col items-start">
-      <span className="inline-flex items-center gap-1 rounded-full border border-line px-1">
+    <span className="inline-flex shrink-0 flex-col items-start">
+      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-1">
         <button
           type="button"
           data-testid={`chip-${axis.id}`}
           aria-expanded={expanded}
           aria-controls={panelId}
           onClick={onToggle}
-          className="inline-flex min-h-11 items-center px-2 text-sm"
+          className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
         >
           {summary === null ? axis.label : `${axis.label} ${summary}`}
         </button>
@@ -364,7 +346,7 @@ function FilterChip({
             data-testid={`chip-clear-${axis.id}`}
             aria-label={`${axis.label} 조건 지우기`}
             onClick={onClear}
-            className="inline-flex min-h-11 items-center px-2 text-sm"
+            className="inline-flex min-h-9 min-w-9 items-center justify-center px-2 text-sm"
           >
             ×
           </button>
@@ -516,18 +498,26 @@ export function TodayNoticesScreen() {
 
   /** 카드의 **다음 행동 하나**(§6.5) — 검색 결과와 제안이 같은 버튼을 쓴다(§6.2 B). */
   function actionFor(notice: NoticeSummary): ReactNode {
-    if (inBox.has(`${notice.noticeNumber}\u0000${notice.noticeRound}`)) {
-      return <span className="text-xs text-ink-soft">담긴 건</span>;
+    if (notice.status === 'Cancelled') {
+      return null;
     }
+    if (inBox.has(`${notice.noticeNumber}\u0000${notice.noticeRound}`)) {
+      return (
+        <LinkButton to="/bids" fullWidth>
+          입찰함에서 보기
+        </LinkButton>
+      );
+    }
+    const dueToday = daysUntil(notice.deadlineAt, now) === 0;
     return (
       <Button
-        tone="primary"
+        tone={dueToday ? 'danger' : 'primary'}
+        fullWidth
         disabled={add.isPending}
         onClick={() => add.mutate(notice)}
-        // CR L-8 — 스크린리더의 버튼 목록에서 어느 공고의 담기인지 구별된다.
         ariaLabel={`${notice.title ?? notice.noticeNumber} 입찰함에 담기`}
       >
-        담기
+        {dueToday ? '입찰함에 담기' : '담기'}
       </Button>
     );
   }
@@ -547,7 +537,7 @@ export function TodayNoticesScreen() {
   }
 
   return (
-    <section data-testid="screen-home" className="mx-auto flex max-w-3xl flex-col gap-6 p-4">
+    <section data-testid="screen-home" className="mx-auto flex max-w-6xl flex-col gap-5 p-4 sm:p-6">
       {/*
         머리는 **한 자리**다(M14/14A 의 원시 요소). 요약은 **기본 상태에서만** 선다 — 검색 중에는
         그 자리의 답이 제안 수가 아니라 결과 건수이고, 그것은 목록 위의 공시가 말한다. 빈 자리로
@@ -590,7 +580,7 @@ export function TodayNoticesScreen() {
             className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
           />
         </label>
-        <div className="flex flex-wrap items-start gap-2">
+        <div className="bv-chips flex items-start gap-2 overflow-x-auto pb-1">
           {/*
             **「전체」 칩**(M14/14B · 팀장 판정 ②) — 와이어프레임 칩 줄의 맨 왼쪽이고, 뜻은 이미
             있는 `clearAll` 이다. 새 질의 인자도 새 정책 상수도 없다.
@@ -603,8 +593,8 @@ export function TodayNoticesScreen() {
             data-testid="chip-all"
             aria-pressed={!searching}
             onClick={clearAll}
-            className={`inline-flex min-h-11 items-center rounded-full border border-control-line px-3 text-sm ${
-              searching ? '' : 'bg-neutral-skin font-medium text-neutral-ink'
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-[13px] ${
+              searching ? 'text-ink-soft' : 'bg-ink font-semibold text-card'
             }`}
           >
             전체
@@ -676,7 +666,7 @@ export function TodayNoticesScreen() {
                   action={nextStepNode(NOTICES_NEXT_STEP[noticeSummary.resultState] ?? null, clearAll)}
                 />
               ) : (
-                <ul className="flex flex-col gap-3">
+                <ul className="grid content-start gap-3 md:grid-cols-2">
                   {noticeRows.map((notice) => (
                     <NoticeCard
                       key={`${notice.noticeNumber}/${notice.noticeRound}`}
@@ -703,7 +693,7 @@ export function TodayNoticesScreen() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-semibold">제안 — 감시 조건을 통과한 공고</h3>
+          <h3 className="text-sm font-bold">감시 조건을 통과한 공고</h3>
           {suggestions.isPending ? <Skeleton testId="suggestions-loading" rows={2} /> : null}
           {suggestions.isError ? (
             <ErrorFace testId="suggestions-error" onRetry={() => void suggestions.refetch()} />
@@ -734,10 +724,10 @@ export function TodayNoticesScreen() {
                 사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
                 없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
               */}
-              <p data-testid="suggestion-order" className="text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT}
+              <p data-testid="suggestion-order" className="self-start rounded-md border border-line bg-card px-3 py-1.5 text-xs text-ink-soft">
+                {SUGGESTIONS_ORDER_TEXT} ▾
               </p>
-              <ul className="flex flex-col gap-3">
+              <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (
                   <SuggestionCard
                     key={`${suggestion.noticeNumber}/${suggestion.noticeRound}`}

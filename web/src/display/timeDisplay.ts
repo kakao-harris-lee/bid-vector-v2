@@ -159,6 +159,50 @@ export function dayCountText(days: number | null): string | null {
   return days >= 0 ? `D-${days}` : `D+${-days}`;
 }
 
+export interface DeadlineStampDisplay {
+  readonly kind: InstantKind;
+  readonly day: string;
+  readonly time: string;
+  readonly tone: 'urgent' | 'soon' | 'calm';
+  readonly machine: string | null;
+}
+
+export function deadlineStampOf(deadlineAt: string | null | undefined, now: Date): DeadlineStampDisplay {
+  const instant = instantDisplayOf(deadlineAt);
+  if (instant.kind !== 'readable') {
+    return { kind: instant.kind, day: '마감', time: instant.text, tone: 'calm', machine: null };
+  }
+  const days = daysUntil(deadlineAt, now);
+  const day = days === 0 ? '오늘' : dayCountText(days) ?? instant.text;
+  const time = days === 0 ? `${instant.text.slice(11)} 마감` : instant.text.slice(5);
+  const tone = days === 0 ? 'urgent' : days !== null && days >= 1 && days <= 3 ? 'soon' : 'calm';
+  return { kind: 'readable', day, time, tone, machine: instant.machine };
+}
+
+export function remainingTimeDisplayOf(deadlineAt: string | null | undefined, now: Date): string | null {
+  if (deadlineAt === null || deadlineAt === undefined) {
+    return null;
+  }
+  const deadline = parseInstant(deadlineAt);
+  if (deadline === null) {
+    return null;
+  }
+  const days = daysUntil(deadlineAt, now);
+  if (days !== null && days > 1) {
+    return dayCountText(days);
+  }
+  const remainingMinutes = Math.floor((deadline - now.getTime()) / 60_000);
+  if (remainingMinutes < 0) {
+    return '마감됨';
+  }
+  const hours = Math.floor(remainingMinutes / 60);
+  const minutes = remainingMinutes % 60;
+  if (hours === 0) {
+    return `${minutes}분`;
+  }
+  return minutes === 0 ? `${hours}시간` : `${hours}시간 ${minutes}분`;
+}
+
 /**
  * 운영자가 `datetime-local` 로 적은 **지역 시각**을 wire 의 ISO 순간으로 바꾼다.
  *

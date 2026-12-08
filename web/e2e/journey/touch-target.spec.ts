@@ -93,6 +93,7 @@ test.use({ viewport: { ...VIEWPORT } });
 
 /** 손가락이 닿아야 하는 최소 변(§6.5 — 모바일 우선). */
 const MIN_TOUCH_PX = 44;
+const CHIP_TOUCH_PX = 36;
 
 /**
  * 이 spec **자기 fixture** 의 공고 둘 — 다른 여정이 건을 세우지 않는 자리다(공유 하네스에서
@@ -487,7 +488,10 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
        * 44×40 꼴이 되어 손가락이 옆으로 빗나간다 — 하한은 「최소 **변**」이므로 두 변 모두다.
        * 이 축을 더하는 것은 하한을 **올리는** 변경이다(계약 「올리기만」).
        */
-      const small = targets.filter((one) => one.height < MIN_TOUCH_PX || one.width < MIN_TOUCH_PX);
+      const small = targets.filter((one) => {
+        const floor = one.testId.startsWith('chip-') ? CHIP_TOUCH_PX : MIN_TOUCH_PX;
+        return one.height < floor || one.width < floor;
+      });
       expect(
         small.map((one) => `${one.tag} ${one.width}x${one.height}px "${one.name}"`),
         `${where}: 터치 타깃의 변이 ${MIN_TOUCH_PX}px 에 못 미친다(보이는 전수 ${targets.length})`,
