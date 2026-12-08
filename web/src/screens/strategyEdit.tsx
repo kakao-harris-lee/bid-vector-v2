@@ -397,7 +397,8 @@ export function StrategyEditPanel({
   const currentView = STRATEGY_FIELD_VALUE[open.field](strategy);
   /**
    * 보낸 값의 문면. 둘을 가른다.
-   *  · `open.sent === null` — **아직 값을 보내지 않았다** → `KeyValueRow` 가 **부재 어휘**를 낸다(사유: 응답이 그 칸을 싣지 않았다).
+   *  · `open.sent === null` — **이 화면이 그 값을 쥐고 있지 않다** → `KeyValueRow` 가 **부재 어휘**를
+   *    낸다(사유: 응답이 그 칸을 싣지 않았다 — 아래 묶음 주석이 그 자리를 적는다).
    *  · 보냈는데 그 본문의 값이 비었다(어휘 0개) — **조건을 지우려고 비워 보낸 것**이다. 빈 칸으로
    *    그리면 위와 같은 얼굴이 되어 무엇을 적용하려는지 말하지 못한다(여정이 잡은 자리).
    *
