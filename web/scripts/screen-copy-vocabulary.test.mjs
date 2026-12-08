@@ -46,7 +46,7 @@ const RETIRED_DECLARATION = 'display/featureNames.ts';
  *
  * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고, 그 상태에서 게이트는 초록을 보고한다.
  */
-export function shapesOf(text) {
+export function shapesOf(text, name = 'COPY_FORBIDDEN_SHAPES') {
   const source = sourceOf(RENDER_LAYER, text);
   let shapes = null;
   ts.forEachChild(source, (node) => {
@@ -56,7 +56,7 @@ export function shapesOf(text) {
     for (const declaration of node.declarationList.declarations) {
       if (
         !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== 'COPY_FORBIDDEN_SHAPES' ||
+        declaration.name.text !== name ||
         declaration.initializer === undefined
       ) {
         continue;
@@ -93,7 +93,7 @@ export function shapesOf(text) {
     }
   });
   if (shapes === null || shapes.length === 0) {
-    throw new Error('렌더 층에서 금지 꼴 선언을 읽지 못했다');
+    throw new Error(`렌더 층에서 꼴 선언(${name})을 읽지 못했다`);
   }
   return shapes;
 }
@@ -160,6 +160,60 @@ export function forbiddenIn(value, shapes) {
     }
   }
   return found;
+}
+
+/**
+ * 문장 끊는 꼴의 원문 — 정본은 렌더 층의 `COPY_SENTENCE_BREAK` 하나다(M18/18A D-14).
+ * 사본을 두면 한 층의 줄표 추가가 다른 층에 닿지 않는다. **비면 던진다.**
+ */
+export function sentenceBreakOf(text) {
+  const source = sourceOf(RENDER_LAYER, text);
+  let found = null;
+  ts.forEachChild(source, (node) => {
+    if (!ts.isVariableStatement(node)) {
+      return;
+    }
+    for (const declaration of node.declarationList.declarations) {
+      if (
+        !ts.isIdentifier(declaration.name) ||
+        declaration.name.text !== 'COPY_SENTENCE_BREAK' ||
+        declaration.initializer === undefined
+      ) {
+        continue;
+      }
+      const value = declaration.initializer;
+      if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
+        found = value.template.rawText ?? value.template.text;
+      } else if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+        found = value.text;
+      }
+    }
+  });
+  if (found === null || found === '') {
+    throw new Error('렌더 층에서 문장 끊는 꼴(COPY_SENTENCE_BREAK)을 읽지 못했다');
+  }
+  return found;
+}
+
+/**
+ * 한 조각의 문장들 — 소스 층의 조각은 **노드 단위**라 치환 자리가 이미 갈려 있다(템플릿의
+ * head·middle·tail 이 각자 조각이다). 그래서 이 층에는 데이터 경계가 없다: 리터럴은 전부 이
+ * 제품이 쓴 글자다.
+ */
+export function sentencesOf(value, breakSource) {
+  return value
+    .split(new RegExp(breakSource, 'u'))
+    .map((one) => one.replace(/[\s"'`,)\]}」』»…:;~\-([{「『]*$/u, '').trim())
+    .filter((one) => /[\uac00-\ud7a3]/u.test(one));
+}
+
+/** 한 조각에서 걸린 문체 술어 전수 — 첫 적중에서 멈추지 않는다. */
+export function styleHitsIn(value, styleShapes, breakSource) {
+  return sentencesOf(value, breakSource).flatMap((sentence) =>
+    styleShapes
+      .filter((shape) => new RegExp(shape.source, 'u').test(sentence))
+      .map((shape) => `[${shape.name}] ${sentence}`),
+  );
 }
 
 /* ── 등록부의 유도 — capability map §0.6 ──────────────────────────────────────── */
@@ -353,6 +407,8 @@ export function renderedElementsOf(text, path = RENDER_LAYER) {
 
 const renderLayer = readFileSync(resolve(srcDir, RENDER_LAYER), 'utf8');
 const shapes = shapesOf(renderLayer);
+const styleShapes = shapesOf(renderLayer, 'COPY_STYLE_SHAPES');
+const sentenceBreak = sentenceBreakOf(renderLayer);
 const retiredDeclaration = retiredDeclarationElementsOf(readFileSync(resolve(srcDir, RETIRED_DECLARATION), 'utf8'));
 const retired = retiredDeclaration.map((one) => one.value);
 // **모듈 꼭대기에서 부른다**(선례 `screen-card-coverage.test.mjs` 와 같은 자리). 이 호출은 TS
@@ -469,6 +525,85 @@ describe('문면 게이트 — 걷어 낸 문구가 화면에 돌아오지 않�
     expect(kept.length, '선언 파일이 통째로 빠졌다 — 차감이 파일 단위다').toBeGreaterThan(0);
     // 비공허: 남은 것 가운데 적어도 하나가 **렌더되는 사전 값**이다.
     expect(kept.map((one) => one.value)).toContain('자격·하한 근거 확인');
+  });
+});
+
+describe('문체 게이트 — src 전수가 한 문체로 선다 (M18/18A D-8 · D-13)', () => {
+  /**
+   * **모집단이 전수다**(D-13). 빼는 것은 걷어 낸 문구 장부의 **선언 하나**뿐이고(그 차감은 위
+   * 절이 파일 아닌 **원소 노드**로 좁혀 두었다 — 같은 `scanned` 를 쓴다), 그 밖의 차감을 하나 더
+   * 두면 그것이 곧 우회 축이 된다.
+   *
+   * **`throw` 의 문면도 모집단 안이다.** 지침 §1 끝이 개발 오류 문면에도 같은 문체를 요구하는
+   * 이유가 이것이다: 게이트가 「화면에 닿지 않는 문장」을 따로 가르면 그 가름이 우회로가 된다
+   * (문장을 `throw` 안으로 옮기면 지나간다).
+   */
+  it('src 전수의 DOM 에 닿을 수 있는 문장이 지침의 문체를 벗어나지 않는다', () => {
+    const hits = scanned
+      .flatMap((one) =>
+        styleHitsIn(one.value, styleShapes, sentenceBreak).map((found) => `${one.file}:${one.line} ${found}`),
+      )
+      .sort();
+    expect(hits).toEqual([]);
+  });
+
+  /** 술어와 **끊어 낸 문장**의 하한 — 0 이면 위 판정이 공허하다(늘어나는 쪽은 자유다). */
+  it('술어 셋 · 끊어 낸 문장의 하한', () => {
+    expect(styleShapes.length).toBe(3);
+    expect(sentenceBreak).toContain('—');
+    const sentences = scanned.flatMap((one) => sentencesOf(one.value, sentenceBreak));
+    expect(sentences.length).toBeGreaterThanOrEqual(700);
+  });
+});
+
+describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
+  /**
+   * 심은 세 줄이 **모집단을 지나** 붉는다 — 정규식만 재는 대조가 아니다(합성 원문이 같은 추출
+   * 경로를 지난다). `throw` 안의 평서형도 같은 모집단이라는 것을 넷째 조각이 든다(D-13).
+   */
+  it('심은 네 줄이 모집단을 지나 붉는다', () => {
+    const planted = new Map([
+      [
+        '__style_probe__.tsx',
+        'export const A = () => <p>판정하지 않는다</p>;\n' +
+          'export const B = () => <p>정보를 채우면 더 정확히 골라드려요</p>;\n' +
+          'export const C = () => <p>금액을 직접 입력하십시오.</p>;\n' +
+          'export function D() {\n  throw new Error("시각을 읽지 못했다");\n}\n',
+      ],
+    ]);
+    const probed = domReachableStringsOf(srcDir, planted).filter((one) => one.file.includes('probe'));
+    expect(probed.length, '합성 원문이 모집단을 지나지 못했다').toBeGreaterThanOrEqual(4);
+    const names = new Set(
+      probed.flatMap((one) =>
+        styleHitsIn(one.value, styleShapes, sentenceBreak).map((found) => /^\[([^\]]+)\]/u.exec(found)?.[1] ?? ''),
+      ),
+    );
+    expect([...names].sort()).toEqual(['「십시오」·「하세요」', '평서형 서술', '해요체 서술'].sort());
+    // `throw` 의 문면이 **같은 모집단**이다 — 그 조각 하나가 평서형으로 걸린다.
+    const inThrow = probed.filter((one) => one.value.includes('시각을 읽지 못했다'));
+    expect(inThrow.length).toBe(1);
+    expect(styleHitsIn(inThrow[0].value, styleShapes, sentenceBreak).length).toBeGreaterThan(0);
+  });
+
+  /** **줄표 앞 절도 본다**(D-14) — 마지막 절만 고친 줄이 지나가지 않는다. */
+  it('마지막 절만 고친 줄이 붉는다', () => {
+    const hits = styleHitsIn('낙찰자가 없다 — 판정하지 못한 것과 다릅니다', styleShapes, sentenceBreak);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toContain('[평서형 서술]');
+  });
+
+  /** 지침이 쓰라고 한 꼴과 **데이터가 아닌 식별자**는 걸리지 않는다 — 넓어지는 변이를 잡는다. */
+  it('지침의 꼴과 코드 토막이 걸리지 않는다', () => {
+    const kept = [
+      '아직 받지 못했습니다',
+      '금액을 직접 입력해 주세요',
+      '로그아웃하시겠습니까?',
+      '담기 · 다시 불러오기 · 판정 보류',
+      'REQUIREMENT_DATA_ABSENT',
+      'suggestion-order',
+      'flex min-h-12 items-center',
+    ];
+    expect(kept.filter((one) => styleHitsIn(one, styleShapes, sentenceBreak).length > 0)).toEqual([]);
   });
 });
 

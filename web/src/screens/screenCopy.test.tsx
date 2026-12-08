@@ -117,6 +117,72 @@ export const COPY_FORBIDDEN_SHAPES = [
 const SHAPES: readonly { readonly name: string; readonly source: string }[] = COPY_FORBIDDEN_SHAPES;
 
 /**
+ * **문체 술어의 정본이 이 둘이다**(M18/18A D-8 · 지침 §1 끝). 금지 꼴과 **같은 관례**로 둔다 —
+ * 소스 층(`scripts/screen-copy-vocabulary.test.mjs`)이 이 파일을 AST 로 읽어 같은 집합을 쓴다.
+ *
+ * 술어는 **문장 하나**에 걸린다. 문장을 끊는 자리에 **줄표가 든다**(D-14): 술어가 문장 끝만
+ * 보므로, 줄표로 이어진 앞 절을 평서형으로 두면 마지막 절만 고쳐도 조용했다(걸음 1 실측 — 그
+ * 꼴이 사전에 열세 줄 있었다).
+ *
+ * 「십시오」·「하세요」는 끝이 아니라 **어디든** 문다. 지침이 요청의 꼴을 「~해 주세요」 하나로
+ * 정했으므로 그 둘은 문장 가운데 있어도 틀린 꼴이다.
+ */
+export const COPY_SENTENCE_BREAK = String.raw`[.!?\n·—]`;
+
+export const COPY_STYLE_SHAPES = [
+  // 문장 끝의 「다」 앞은 「니」다 — 「~습니다」·「~입니다」만 남는다.
+  { name: '평서형 서술', source: String.raw`(?<!니)다$` },
+  // 문장 끝의 「요」 앞은 「주세」다 — 해요체 서술(「남았어요」·「골라드려요」)과 「~가요?」를 문다.
+  { name: '해요체 서술', source: String.raw`(?<!주세)요$` },
+  // 요청의 꼴은 하나다(지침 §1 셋째 줄).
+  { name: '「십시오」·「하세요」', source: String.raw`십시오|하세요` },
+] as const;
+
+const STYLE_SHAPES: readonly { readonly name: string; readonly source: string }[] = COPY_STYLE_SHAPES;
+
+/**
+ * **데이터로 오는 글자** — 공고 제목 · 수요기관 이름 · 운영자가 적은 메모. 문체 게이트의 경계가
+ * 이 셋을 읽는다(D-8). 메모를 **평서형으로** 둔 것이 그 경계를 지게 한다: 운영자가 적은 말은
+ * 이 지침의 대상이 아니므로, 경계를 걷으면 그 메모 한 줄에서 게이트가 붉어야 한다(음성 대조).
+ */
+const NOTICE_TITLE = '합성 공고';
+const DEMAND_AGENCY_NAME = '합성 수요기관';
+const OPERATOR_MEMO = '현장 설명회에 참석했다';
+
+/**
+ * **데이터 자리** — 이 게이트의 대상은 **이 제품이 쓴 문장**이고 공고 제목·기관명·운영자가 적은
+ * 메모는 대상이 아니다(D-8). 그 경계를 DOM 표지가 아니라 **fixture 가 준 값**으로 가른다:
+ * 표지는 저자가 달 수 있으므로 「문장을 데이터 자리로 표시한다」가 우회로가 된다.
+ *
+ * 값을 **지운 뒤** 문장을 끊는다 — 통째로 빼면 같은 텍스트 노드에 붙은 제품 문장까지 함께
+ * 빠진다(「<제목> 입찰함에 담기」의 뒷 절).
+ */
+const FIXTURE_DATA_TEXTS: readonly string[] = [NOTICE_TITLE, DEMAND_AGENCY_NAME, OPERATOR_MEMO];
+
+const withoutFixtureData = (piece: string): string =>
+  FIXTURE_DATA_TEXTS.reduce((text, data) => text.split(data).join(''), piece);
+
+/** 한 조각의 문장들 — 데이터를 지우고 끊은 뒤 한글이 든 것만 남긴다. */
+function sentencesOf(piece: string): readonly string[] {
+  return withoutFixtureData(piece)
+    .split(new RegExp(COPY_SENTENCE_BREAK, 'u'))
+    .map((one) => one.replace(/[\s"'`,)\]}」』»…:;~\-([{「『]*$/u, '').trim())
+    .filter((one) => /[\uac00-\ud7a3]/u.test(one));
+}
+
+/** 한 조각에서 걸린 문체 술어 전수 — 첫 적중에서 멈추지 않는다(진단이 흐려진다). */
+export function styleHitsIn(piece: string): readonly string[] {
+  return sentencesOf(piece).flatMap((sentence) =>
+    STYLE_SHAPES.filter((shape) => new RegExp(shape.source, 'u').test(sentence)).map(
+      (shape) => `[${shape.name}] ${sentence}`,
+    ),
+  );
+}
+
+const styleSweep = (root: ParentNode): readonly string[] =>
+  piecesOf(root).flatMap((piece) => styleHitsIn(piece).map((found) => `${found} :: ${piece.trim().slice(0, 70)}`));
+
+/**
  * **걷어 낸 문구의 정본은 이 파일이 아니다**(M17/17A 리뷰 r1 cr ③) — `display/featureNames.ts`
  * 의 `RETIRED_COPY` 하나이고, 그것을 읽는 자리가 셋이다: 이 층 · 화면 C 의 test · 소스 층
  * 게이트. 앞 판은 선언이 여기 있었고 화면 C 가 같은 글자를 **다시 적어**, 사전을 만든 바로 그
@@ -162,7 +228,7 @@ function savedRecordRow(amountWon: number): BidRecordView {
     drawNumbers: [2, 7],
     evidenceRef: null,
     evidenceRetainUntil: null,
-    memo: '현장 설명회 참석',
+    memo: OPERATOR_MEMO,
   };
 }
 
@@ -377,8 +443,8 @@ function noticeRow(offsetDays: number): NoticeSummary {
     noticeNumber: `${NOTICE_NUMBER}-${offsetDays}`,
     noticeRound: ROUND,
     status: 'Open',
-    title: '합성 공고',
-    demandAgencyName: '합성 수요기관',
+    title: NOTICE_TITLE,
+    demandAgencyName: DEMAND_AGENCY_NAME,
     noticeAgencyName: null,
     baseAmountWon: 1_200_000_000,
     baseAmountCurrency: 'KRW',
@@ -684,6 +750,87 @@ describe('문면 게이트 — 렌더한 DOM 에 개발 코드가 0 이다', () 
   it('라우트 오류 경계', () => {
     const { container } = renderRouteBoundary();
     expect(sweep(container)).toEqual([]);
+  });
+});
+
+describe('문체 게이트 — 렌더한 DOM 이 한 문체로 선다 (M18/18A D-8)', () => {
+  it('카드 · 표 전수 · 빈 자리 전수', () => {
+    const { container } = renderAll();
+    expect(styleSweep(container)).toEqual([]);
+  });
+
+  it('라우트 오류 경계', () => {
+    const { container } = renderRouteBoundary();
+    expect(styleSweep(container)).toEqual([]);
+  });
+
+  /**
+   * **술어와 모집단이 비지 않았다.** 하한은 오늘 실측의 바닥이고(늘어나는 쪽은 자유다) 그 수가
+   * 0 이면 위 두 단언이 공허하다.
+   */
+  it('술어 셋 · 끊어 낸 문장의 하한', () => {
+    expect(STYLE_SHAPES.length).toBe(3);
+    const { container } = renderAll();
+    const sentences = piecesOf(container).flatMap((piece) => sentencesOf(piece));
+    expect(sentences.length).toBeGreaterThanOrEqual(200);
+  });
+});
+
+describe('문체 게이트 — 양성·음성 대조 (렌더 층)', () => {
+  /** 술어 셋이 각각 **제 꼴만** 문다. 심은 세 줄이 같은 조립 경로(`styleHitsIn`)를 지난다. */
+  it.each([
+    ['평서형 서술', '판정하지 않는다'],
+    ['해요체 서술', '정보를 채우면 더 정확히 골라드려요'],
+    ['「십시오」·「하세요」', '금액을 직접 입력하십시오.'],
+  ])('심은 %s 한 줄이 붉는다', (name, planted) => {
+    const hits = styleHitsIn(planted);
+    expect(hits.length, `${planted} 가 어느 술어에도 걸리지 않았다`).toBeGreaterThan(0);
+    expect(hits.some((one) => one.startsWith(`[${name}]`)), `${name} 이 아니라 ${hits.join(' / ')} 로 걸렸다`).toBe(true);
+  });
+
+  /**
+   * **줄표 앞의 절도 같은 술어를 받는다**(D-14). 마지막 절을 지침의 꼴로 고치고 앞 절을 평서형으로
+   * 두는 것이 이 게이트의 우회로였다 — 앞 판의 술어는 그 줄을 지나쳤다.
+   */
+  it('마지막 절만 고친 줄이 붉는다 — 줄표 앞 절을 본다', () => {
+    const hits = styleHitsIn('낙찰자가 없다 — 판정하지 못한 것과 다릅니다');
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toContain('[평서형 서술]');
+    expect(hits[0]).toContain('낙찰자가 없다');
+  });
+
+  /** 지침이 쓰라고 한 꼴은 걸리지 않는다 — 넓어지는 변이는 이쪽이 잡는다. */
+  it('지침의 꼴 넷이 걸리지 않는다', () => {
+    const kept = [
+      '아직 받지 못했습니다',
+      '금액을 직접 입력해 주세요',
+      '로그아웃하시겠습니까?',
+      '담기 · 다시 불러오기 · 판정 보류',
+      '이 금액은 그 추첨이 기초금액과 같게 뽑혀도 하한에 못 미칩니다. 공고문에서 직접 확인해 주세요',
+    ];
+    expect(kept.filter((one) => styleHitsIn(one).length > 0)).toEqual([]);
+  });
+
+  /**
+   * **데이터 자리는 대상이 아니다**(D-8) — 그 경계가 fixture 가 준 값에서 온다. 운영자가 적은
+   * 메모는 평서형이고, 경계가 그것을 지워야 이 단언이 선다.
+   *
+   * **경계가 공허하지 않다**: 같은 글자를 fixture 밖에서 주면 붉는다. 즉 면제는 「메모라고
+   * 표시했으니까」가 아니라 「그 값이 fixture 가 준 데이터이니까」다.
+   */
+  it('운영자 메모는 걸리지 않고, 같은 글자가 데이터 밖에 서면 걸린다', () => {
+    expect(OPERATOR_MEMO).toMatch(/[^니]다$/u);
+    expect(styleHitsIn(OPERATOR_MEMO)).toEqual([]);
+    expect(styleHitsIn(`메모: ${OPERATOR_MEMO}`)).toEqual([]);
+    // 데이터 밖의 같은 꼴 — 한 글자만 다르게 해도 경계를 지나지 못한다.
+    expect(styleHitsIn('현장 설명회에 참석했다고 적었다').length).toBeGreaterThan(0);
+  });
+
+  /** 데이터를 **지우고** 끊으므로 같은 노드에 붙은 제품 문장은 그대로 재어진다. */
+  it('데이터 옆의 제품 문장은 경계를 지나지 않는다', () => {
+    const hits = styleHitsIn(`${NOTICE_TITLE} 입찰함에 담았다`);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]).toContain('[평서형 서술]');
   });
 });
 
