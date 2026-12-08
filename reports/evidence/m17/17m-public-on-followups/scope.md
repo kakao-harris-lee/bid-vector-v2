@@ -14,6 +14,10 @@ in_scope:
   - docker/compose.prod.yaml               # 게이트가 받는 꼴이 바뀌면 그 주석(값·줄은 그대로다)
   - app/src/main/kotlin/bidvector/app/BidVectorApplication.kt   # 설정 타입 KDoc 한 문장(주석만)
   - config/quality/                        # runbook 줄 등재본이 그 편집으로 움직일 때만
+  - tools/census/apply-readonly-role.sh    # 계약 갱신 ① — 가드의 런타임 문면(문면만)
+  - tools/census/readonly-role-check.sh    # 계약 갱신 ① — 정리 단언 둘 · 정책 보조 단언
+  - docs/discovery/capability-map.md       # 계약 갱신 ① — 읽기 범위 OPEN 행에 한 줄
+  - milestone-17.md                        # 계약 갱신 ① — 운영자 걸음 표에 실행된 사실
   - reports/evidence/m17/17m-public-on-followups/
 out_of_scope:
   - 운영 compose 의 켜기 **값**과 그 단언의 값(이미 켜져 있고 운영에 반입됐다)
@@ -66,6 +70,23 @@ review_lane: verifier ∥ code-reviewer(sonnet)
 ## 값 획득 축
 
 새 공개 표면이 없다. 게이트가 받는 입력이 좁아질 뿐이다.
+
+## 계약 갱신
+
+① **#246 머지 뒤(팀장 · 2026-12-08).** 이 slice 에 둘을 얹는다 — CI 한 바퀴가 한 시간을 넘어 후속을 한 PR 로
+묶는다. 이 브랜치는 그 머지를 담은 main 을 병합한다.
+
+- **#246 의 마지막 리뷰가 남긴 낮은 등급 셋과 관찰 하나**(그 PR 의 조치 코멘트가 목록을 든다). ⓐ 가드의
+  문면이 세 자리(적용 스크립트의 런타임 문면 · runbook 의 다시 치기 절과 종료 코드 절)에서 「소유」로 남았다
+  — 술어는 「걷기 밖의 것」(소유 객체 · 행 보안 정책 등)으로 넓어졌다. **문면만** 고친다(하네스가 거는
+  표지는 SQL 쪽 문자열이고 이 셋이 아니다) ⓑ 하네스의 정리 단언 둘이 공허하다(있든 없든 0 으로 끝나는
+  명령의 종료 코드를 센다) — 지우기 **전에** 탐침이 있는지를 재게 한다 ⓒ 두 역할을 함께 겨냥한 정책의 보조
+  단언이 둔하다(그 걷기는 정책을 지우지 않고 역할만 뺀다 — 행 수가 아니라 **겨냥한 역할 집합**을 본다)
+  ⓓ 읽기 범위 OPEN 행에 한 줄 — 행 보안 정책으로 좁히는 처방을 고르면 가드와 다시 치기의 순서를 함께
+  정해야 한다. 역할 SQL · 자세 질의 · 통로는 **건드리지 않는다**.
+- **운영자 걸음 표에 실행된 사실을 적는다.** 2026-12-07 ~ 08 에 운영자가 친 걸음과 팀장이 확인한 결과다 —
+  사실은 팀장 메모(`_workspace/m17-17m-public-on-followups/05_operator-steps-facts.md`)가 들고, 레인은
+  그것을 옮기되 **확인되지 않은 것은 적지 않는다**(특히 예약 감시는 「손 실행 초록」까지만 확인됐다).
 
 ## 하네스 레인 변경
 
