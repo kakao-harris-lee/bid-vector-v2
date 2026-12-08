@@ -28,7 +28,7 @@ git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktre
 ④⑤⑥ **트리 동일성으로 갈음**: `git write-tree` == `git rev-parse <원천>^{tree}`. 갈음 근거는 그 등식 하나이고(「HEAD 가 초록이다」가
 아니다) 복원 목록이 원천..실측 HEAD 의 변경 전부라서 선다.
 
-**실측 HEAD**: `995a326b6f17f4200af5514a3dd8902afaa7354f`(마지막 산출물 커밋 · 둘째 병합 커밋은 그보다 앞). 뒤에 오는 커밋은 evidence 뿐이고
+**실측 HEAD**: `47e5a5c29648afc950da721604a3f5580e51c571`(마지막 산출물 커밋 · 둘째 병합 커밋은 그보다 앞). 뒤에 오는 커밋은 evidence 뿐이고
 **`reports/evidence/m17/17m-public-on-followups/` 전체가 원천에 없다** — 그래서 `git diff --name-only <실측 HEAD>..<판정 SHA>` 가 그 경로를
 내도 되돌린 트리는 달라지지 않는다(열거와 원천 부재 확인은 verifier 가 한다). 그 예외를 쓰면 ② 의 **D 수는 판정 SHA 에서 다시 센다**.
 `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인 것도 함께 본다.
