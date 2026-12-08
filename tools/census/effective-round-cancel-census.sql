@@ -328,9 +328,14 @@ UNION ALL SELECT 'F.p2_oldest_observed',
            WHERE u.observation_key IN (SELECT observation_key FROM p2)
 ORDER BY 1;
 
--- ── G. 실행 계획 — **D-2 술어를 얹은 후보 질의** ──────────────────────────────
--- 출하 질의(`Sql.selectOpenCandidates`)의 안쪽 목록 질의와 **같은 모양**이고, 거기에 D-2 의 술어를
--- 상관 `NOT EXISTS` 로 얹었다. 그 꼴이 쓰는 색인은 `notice` 의 PK(`notice_number, notice_round`)이고
+-- ── G. 실행 계획 — **D-2 술어를 얹은 후보 질의** (두 꼴) ─────────────────────
+-- 출하 문장은 **목록**과 **계수**를 함께 내므로 두 꼴을 각각 본다(cr r1 LOW-5: 앞 판은 목록 꼴만
+-- 쟀는데 evidence 가 「운영 실행 계획」을 단수로 적어, 잰 것보다 넓게 말했다). 목록 꼴에는
+-- `ORDER BY … LIMIT` 이 있어 조기 종료가 가능하지만 **계수 꼴에는 상한도 정렬도 없다** — 상태·마감을
+-- 통과한 행 전부에 상관 `NOT EXISTS` 가 돈다. 그래서 두 꼴의 계획이 같다고 가정하지 않는다.
+--
+-- G-1. 목록 꼴 — 출하 질의(`Sql.selectOpenCandidates`)의 안쪽 목록 질의와 **같은 모양**이고, 거기에
+-- D-2 의 술어를 상관 `NOT EXISTS` 로 얹었다. 그 꼴이 쓰는 색인은 `notice` 의 PK(`notice_number, notice_round`)이고
 -- 접두가 공고번호라 번호 하나의 더 높은 차수 조회가 색인 한 번이다. 상한 리터럴은 출하 상한 + 1 의
 -- 자리이고(지금 운영 값은 `BIDVECTOR_APP_CANDIDATE_CAP`) 계획을 보려고 하나 둔다.
 EXPLAIN
@@ -345,5 +350,18 @@ SELECT notice_number, notice_round, deadline_at
        )
  ORDER BY n.deadline_at ASC, n.notice_number ASC, n.notice_round ASC
  LIMIT 20001;
+
+-- G-2. 계수 꼴 — 같은 문장의 바깥 `count(*)` 부분질의와 같은 모양이다. 상한도 정렬도 없어 조기
+-- 종료가 없고, 통과한 행마다 PK 색인 조회가 한 번씩 돈다(C0 의 `A.candidates` 가 그 횟수의 자리).
+EXPLAIN
+SELECT count(*)
+  FROM notice n
+ WHERE n.status = ANY (ARRAY['Open', 'Renoticed'])
+   AND n.deadline_at > now()
+   AND NOT EXISTS (
+         SELECT 1 FROM notice higher
+          WHERE higher.notice_number = n.notice_number
+            AND higher.notice_round > n.notice_round
+       );
 
 COMMIT;
