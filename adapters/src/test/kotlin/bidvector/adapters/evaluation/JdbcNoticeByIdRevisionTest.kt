@@ -6,6 +6,7 @@ import bidvector.adapters.persistence.noticeObservation
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeTitle
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.PersistOutcome
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -35,11 +36,11 @@ class JdbcNoticeByIdRevisionTest : PersistenceTestSupport() {
         editionOf(port, id) shouldBe (1L to first)
 
         val second = titleOf("정보시스템 유지보수 용역(1차 정정)")
-        reobserve(id, second, firstObservedAt.plusSeconds(3_600)) shouldBe PersistOutcome.Updated(2L)
+        reobserve(id, second, firstObservedAt.plusSeconds(3_600)).write shouldBe PersistOutcome.Updated(2L)
         editionOf(port, id) shouldBe (2L to second)
 
         val third = titleOf("정보시스템 유지보수 용역(2차 정정)")
-        reobserve(id, third, firstObservedAt.plusSeconds(7_200)) shouldBe PersistOutcome.Updated(3L)
+        reobserve(id, third, firstObservedAt.plusSeconds(7_200)).write shouldBe PersistOutcome.Updated(3L)
         editionOf(port, id) shouldBe (3L to third)
     }
 
@@ -56,7 +57,7 @@ class JdbcNoticeByIdRevisionTest : PersistenceTestSupport() {
         id: NoticeId,
         title: NoticeTitle,
         observedAt: Instant,
-    ): PersistOutcome {
+    ): NoticePersistResult {
         val observation = noticeObservation(id, observedAt)
         val command =
             NoticeCollected(

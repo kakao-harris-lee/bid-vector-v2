@@ -3,6 +3,7 @@ package bidvector.adapters.persistence
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
@@ -78,7 +79,7 @@ class BaseAmountMergeGuardTest : PersistenceTestSupport() {
             raw = raw,
         )
 
-    private fun persist(command: NoticeCollected): PersistOutcome =
+    private fun persist(command: NoticeCollected): NoticePersistResult =
         repository.persist(command, appendRawObservation(command.raw))
 
     private fun publishedBaseAmount(
@@ -100,11 +101,11 @@ class BaseAmountMergeGuardTest : PersistenceTestSupport() {
         val published = publishedBaseAmount(id, 1_234_000L)
 
         val first = observationOf(id, "notice-list", SourceEndpoint.NOTICE_LIST)
-        persist(commandOf(id, first, baseAmount = published)) shouldBe PersistOutcome.Inserted
+        persist(commandOf(id, first, baseAmount = published)).write shouldBe PersistOutcome.Inserted
 
         // ② 아무 값도 싣지 않은 개찰 pass — write 자체가 없다.
         val emptyPass = observationOf(id, "opening-empty", SourceEndpoint.OPENING_RESULT)
-        persist(commandOf(id, emptyPass)) shouldBe PersistOutcome.Unchanged
+        persist(commandOf(id, emptyPass)).write shouldBe PersistOutcome.Unchanged
         requireNotNull(repository.find(id)).baseAmount shouldBe published
 
         // ③ 예정가만 실은 개찰 pass — 행은 갱신되고 기초금액 열은 그대로다.
@@ -129,7 +130,7 @@ class BaseAmountMergeGuardTest : PersistenceTestSupport() {
         val corrected = publishedBaseAmount(id, 9_876_000L)
 
         val first = observationOf(id, "first", SourceEndpoint.NOTICE_LIST)
-        persist(commandOf(id, first, baseAmount = published)) shouldBe PersistOutcome.Inserted
+        persist(commandOf(id, first, baseAmount = published)).write shouldBe PersistOutcome.Inserted
 
         val second = observationOf(id, "corrected", SourceEndpoint.NOTICE_LIST)
         persist(commandOf(id, second, baseAmount = corrected))

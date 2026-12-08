@@ -214,7 +214,7 @@ class EvaluationDryRunE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 
@@ -256,7 +256,7 @@ class EvaluationDryRunE2ETest {
                 noticeAgency = agency,
                 title = requireNotNull(NoticeTitle.of(title)),
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 

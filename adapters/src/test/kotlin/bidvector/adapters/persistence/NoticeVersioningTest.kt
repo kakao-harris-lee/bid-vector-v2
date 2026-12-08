@@ -76,14 +76,14 @@ class NoticeVersioningTest : PersistenceTestSupport() {
         val firstCommand = command(1_000_000L, "first", Instant.parse("2026-09-07T00:00:00Z"))
         val key = appendRaw(firstCommand.raw)
 
-        repository.persist(firstCommand, key) shouldBe PersistOutcome.Inserted
+        repository.persist(firstCommand, key).write shouldBe PersistOutcome.Inserted
 
         // 재시도(같은 raw 내용) — RawObservationStore.append이 같은 ObservationKey를 내고
         // ON CONFLICT DO NOTHING으로 raw 행이 늘지 않는다(③). canonical persist도 같은 값의
         // 재시도이므로 Unchanged다.
         val retriedKey = appendRaw(firstCommand.raw)
         retriedKey shouldBe key
-        repository.persist(firstCommand, retriedKey) shouldBe PersistOutcome.Unchanged
+        repository.persist(firstCommand, retriedKey).write shouldBe PersistOutcome.Unchanged
 
         rawObservationRowCount() shouldBe 1L
         noticeRowCount() shouldBe 1L
@@ -114,7 +114,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
         // provenance)`).
         val repository = JdbcNoticeRepository(dataSource())
         val withoutBudget = command(null, "first", Instant.parse("2026-09-07T00:00:00Z"))
-        repository.persist(withoutBudget, appendRaw(withoutBudget.raw)) shouldBe PersistOutcome.Inserted
+        repository.persist(withoutBudget, appendRaw(withoutBudget.raw)).write shouldBe PersistOutcome.Inserted
 
         val undeclaredRaw =
             RawNoticeObservation.of(

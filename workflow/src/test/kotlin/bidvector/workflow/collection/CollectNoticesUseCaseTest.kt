@@ -8,6 +8,7 @@ import bidvector.procurement.NoticeTitle
 import bidvector.procurement.PageCursor
 import bidvector.procurement.ParseFailureKind
 import bidvector.procurement.PersistOutcome
+import bidvector.procurement.StatusObservationOutcome
 import bidvector.procurement.RejectionReason
 import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
@@ -196,7 +197,61 @@ class CollectNoticesUseCaseTest {
         slot.accounting.normalized shouldBe 2
         slot.accounting.duplicate shouldBe 2
         slot.accounting.dropped shouldBe 0
-        slot.writes shouldBe WriteTally(inserted = 1, updated = 1, unchanged = 1, rejected = 1)
+        slot.writes shouldBe
+            WriteTally(
+                inserted = 1,
+                updated = 1,
+                unchanged = 1,
+                rejected = 1,
+                statusMoved = 0,
+                unknownNoticeKind = 0,
+                statusRejected = 0,
+            )
+    }
+
+    /**
+     * **M18/18C D-9 · D-10′** — 상태 축 처분 셋이 슬롯 계수로 올라온다. 「묻지 않았다」·「사건
+     * 없음」·「이미 그 상태였다」는 세지 않고(정상 경로의 다수), 「움직였다」·「어휘 밖」·「거부」만 센다.
+     * **「움직였다」는 쓰기가 섰을 때만 센다**: 저장이 거부되면 트랜잭션이 되감기므로 상태도 쓰이지
+     * 않았다 — 그 표본(`N-MOVED-REJECTED`)이 그 경계를 잰다.
+     */
+    @Test
+    fun `상태 축 처분 셋이 슬롯 계수로 올라온다 — 움직임은 쓰기가 섰을 때만 센다`() {
+        val statuses =
+            mapOf(
+                "N-ABSENT" to StatusObservationOutcome.NOT_OBSERVED,
+                "N-NO-EVENT" to StatusObservationOutcome.NO_EVENT,
+                "N-ALREADY" to StatusObservationOutcome.ALREADY,
+                "N-MOVED" to StatusObservationOutcome.MOVED,
+                "N-MOVED-REJECTED" to StatusObservationOutcome.MOVED,
+                "N-UNKNOWN-KIND" to StatusObservationOutcome.UNRECOGNIZED,
+                "N-TRANSITION-REJECTED" to StatusObservationOutcome.REJECTED,
+            )
+        val fixture =
+            CollectionFixture(
+                notices =
+                    RecordingNoticeRepository(
+                        outcomeFor = { command ->
+                            if (command.id.number.value == "N-MOVED-REJECTED") {
+                                PersistOutcome.Rejected(RejectionReason.NON_AUTHORITATIVE_OVERWRITE)
+                            } else {
+                                PersistOutcome.Inserted
+                            }
+                        },
+                        statusFor = { statuses.getValue(it.id.number.value) },
+                    ),
+            )
+        val source = ScriptedSource { _, _ -> batchOf(statuses.keys.map { observation(it) }) }
+
+        val slot =
+            fixture.useCase
+                .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(construction, source)))
+                .slots
+                .single()
+
+        slot.writes.statusMoved shouldBe 1
+        slot.writes.unknownNoticeKind shouldBe 1
+        slot.writes.statusRejected shouldBe 1
     }
 
     @Test

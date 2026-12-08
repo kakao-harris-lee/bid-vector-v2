@@ -303,7 +303,7 @@ class PrecedenceMutationTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = rawObservation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return key
     }
 
@@ -354,7 +354,7 @@ class PrecedenceMutationTest : PersistenceTestSupport() {
                 raw = RawNoticeObservation.of(emptyMap(), SourceEndpoint.NOTICE_LIST, FIXED_INSTANT),
             )
         val key = appendRawObservation(emptyBaseAmountCommand.raw)
-        JdbcNoticeRepository(dataSource()).persist(emptyBaseAmountCommand, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(emptyBaseAmountCommand, key).write shouldBe PersistOutcome.Inserted
 
         appConnection().use { connection ->
             shouldThrow<PSQLException> {

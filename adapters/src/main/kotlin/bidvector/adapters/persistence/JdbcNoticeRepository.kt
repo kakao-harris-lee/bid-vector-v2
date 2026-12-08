@@ -3,10 +3,18 @@ package bidvector.adapters.persistence
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeKindObservation
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeRepository
+import bidvector.procurement.NoticeStatus
 import bidvector.procurement.ObservationKey
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RejectionReason
+import bidvector.procurement.StatusObservationOutcome
+import bidvector.procurement.TransitionResult
+import bidvector.procurement.observedEvent
+import bidvector.procurement.statusesReachedBy
+import bidvector.procurement.transition
 import org.postgresql.util.PSQLException
 import java.sql.Connection
 import java.sql.PreparedStatement
@@ -28,58 +36,72 @@ class JdbcNoticeRepository(
     override fun persist(
         command: NoticeCollected,
         observationKey: ObservationKey,
-    ): PersistOutcome {
+    ): NoticePersistResult {
         dataSource.connection.use { connection ->
             connection.autoCommit = false
             val existing =
                 connection.queryNoticeScoped(Sql.SELECT_NOTICE_FOR_UPDATE, command.id) { rs -> rs.toNoticeRow() }
-            val outcome =
+            val result =
                 if (existing == null) {
                     insertNotice(connection, command, observationKey)
                 } else {
                     updateNotice(connection, command.id, existing, command, observationKey)
                 }
             connection.commit()
-            return outcome
+            return result
         }
     }
 
     override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id)
 
+    /**
+     * 첫 진입의 상태도 **도메인이 정한다**(M18/18C D-10′) — 진입 상태는 `Notice.collected` 가 내고
+     * 관측된 종류가 그 위에서 전이를 돈다. 이 클래스에 상태 리터럴이 없는 것이 그 규율의 표면이다.
+     */
     private fun insertNotice(
         connection: Connection,
         command: NoticeCollected,
         observationKey: ObservationKey,
-    ): PersistOutcome {
-        val row = command.toNoticeRow()
+    ): NoticePersistResult {
+        val decision = decideStatus(Notice.collected(command).status, command.noticeKind)
+        val row = command.toNoticeRow().copy(status = decision.status.name)
         connection.prepareStatement(Sql.INSERT_NOTICE).use { statement ->
-            bindNoticeColumns(statement, command.id, row, observationKey, includeStatusAndId = true)
+            bindNoticeColumns(statement, command.id, row, observationKey, includeId = true)
             statement.executeUpdate()
         }
-        return PersistOutcome.Inserted
+        return NoticePersistResult(PersistOutcome.Inserted, decision.outcome)
     }
 
+    /**
+     * 갱신 경로의 상태는 **병합 행의 칸**이다(D-10′) — 별 문장을 두지 않는다([Sql.UPDATE_NOTICE] KDoc 의
+     * 가드 사유). 사건이 없으면 결정이 잠근 행의 지금 값을 그대로 내므로 `merged == existing` 판정도,
+     * 가드의 「축이 바뀌었는가」도 상태를 보지 않는다 — 사건 없는 재수집은 상태를 움직일 수 없다.
+     */
     private fun updateNotice(
         connection: Connection,
         id: NoticeId,
         existing: NoticeRow,
         command: NoticeCollected,
         observationKey: ObservationKey,
-    ): PersistOutcome {
-        val merged = mergeNoticeRow(existing, command)
-        if (merged == existing) return PersistOutcome.Unchanged
+    ): NoticePersistResult {
+        val decision = decideStatus(NoticeStatus.valueOf(existing.status), command.noticeKind)
+        val merged = mergeNoticeRow(existing, command).copy(status = decision.status.name)
+        if (merged == existing) return NoticePersistResult(PersistOutcome.Unchanged, decision.outcome)
         return try {
             connection.prepareStatement(Sql.UPDATE_NOTICE).use { statement ->
-                bindNoticeColumns(statement, id, merged, observationKey, includeStatusAndId = false)
+                bindNoticeColumns(statement, id, merged, observationKey, includeId = false)
                 statement.executeUpdate()
             }
-            PersistOutcome.Updated(existing.revision + 1)
+            NoticePersistResult(PersistOutcome.Updated(existing.revision + 1), decision.outcome)
         } catch (rejection: PSQLException) {
             connection.rollback()
             connection.autoCommit = false
             recordRejection(connection, id, observationKey, merged, rejection)
             connection.commit()
-            PersistOutcome.Rejected(RejectionReason.NON_AUTHORITATIVE_OVERWRITE)
+            NoticePersistResult(
+                PersistOutcome.Rejected(RejectionReason.NON_AUTHORITATIVE_OVERWRITE),
+                decision.outcome,
+            )
         }
     }
 
@@ -101,20 +123,25 @@ class JdbcNoticeRepository(
         }
     }
 
+    /**
+     * **상태는 두 문장 모두의 칸이다**(D-10′) — 삽입은 식별자 뒤, 갱신은 `SET` 의 첫 자리다. 그래서
+     * 이 바인더는 식별자 자리만 갈라 보고 상태는 **언제나** 싣는다. 앞 판은 그 둘을 한 플래그로 묶어
+     * 갱신에서 상태를 건너뛰었다.
+     */
     @Suppress("LongParameterList")
     private fun bindNoticeColumns(
         statement: PreparedStatement,
         id: NoticeId,
         row: NoticeRow,
         observationKey: ObservationKey,
-        includeStatusAndId: Boolean,
+        includeId: Boolean,
     ) {
         var index = 1
-        if (includeStatusAndId) {
+        if (includeId) {
             statement.setString(index++, id.number.value)
             statement.setString(index++, id.round.value)
-            statement.setString(index++, row.status)
         }
+        statement.setString(index++, row.status)
         statement.setString(index++, row.businessCategoryCode)
         statement.setString(index++, row.businessCategoryLabel)
         statement.setBigDecimal(index++, row.baseAmountWon)
@@ -144,7 +171,7 @@ class JdbcNoticeRepository(
         statement.setString(index++, row.mainConstructionType)
         index = bindDeadline(statement, index, row)
         statement.setString(index++, observationKey.value)
-        if (!includeStatusAndId) {
+        if (!includeId) {
             statement.setString(index++, id.number.value)
             statement.setString(index, id.round.value)
         }
@@ -164,6 +191,46 @@ class JdbcNoticeRepository(
         return index + 1
     }
 }
+
+/** 상태 축 판정 하나 — **쓸 상태**와 **처분**. 쓸 상태는 전이 함수가 내거나 잠근 행의 지금 값이다. */
+private data class StatusDecision(
+    val status: NoticeStatus,
+    val outcome: StatusObservationOutcome,
+)
+
+/**
+ * 관측된 종류 하나를 상태 축 판정으로 옮긴다(M18/18C D-9 · D-10′) — **상태 리터럴이 없다.**
+ *
+ * 「이미 그 상태다」와 「전이표가 거부했다」를 가르는 입력은 `statusesReachedBy(event)` 이고, 그 집합은
+ * 전이표에서 기계 산출된다 — 어느 상태가 취소인가를 이 파일이 알지 못한다. 거부는 **쓰지 않고**
+ * 센다(수집 run 의 마침 줄).
+ */
+private fun decideStatus(
+    current: NoticeStatus,
+    observation: NoticeKindObservation,
+): StatusDecision {
+    val event = observation.observedEvent() ?: return StatusDecision(current, observation.withoutEventOutcome())
+    return when (val result = transition(current, event)) {
+        is TransitionResult.Moved -> StatusDecision(result.to, StatusObservationOutcome.MOVED)
+        is TransitionResult.Rejected ->
+            StatusDecision(
+                current,
+                if (current in statusesReachedBy(event)) {
+                    StatusObservationOutcome.ALREADY
+                } else {
+                    StatusObservationOutcome.REJECTED
+                },
+            )
+    }
+}
+
+/** 사건을 일으키지 않은 관측의 처분 — 소진 `when` 이라 관측 꼴이 늘면 여기서 멈춘다. */
+private fun NoticeKindObservation.withoutEventOutcome(): StatusObservationOutcome =
+    when (this) {
+        NoticeKindObservation.NotPresent -> StatusObservationOutcome.NOT_OBSERVED
+        NoticeKindObservation.Unrecognized -> StatusObservationOutcome.UNRECOGNIZED
+        is NoticeKindObservation.Recognized -> StatusObservationOutcome.NO_EVENT
+    }
 
 /**
  * 공고 복원의 **유일한 자리**(M16/16C 계약 갱신 ⑤) — 저장소와 읽기 전용 구현

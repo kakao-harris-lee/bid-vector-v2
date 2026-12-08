@@ -120,9 +120,17 @@ internal object Sql {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         """
 
+    /**
+     * **상태가 이 문장의 첫 칸이다**(M18/18C D-10′). 싣는 값은 전이 함수가 낸 값이고, 사건이 없거나
+     * 전이가 거부되면 **잠근 행에서 읽은 지금 값**이다 — 값이 같으면 상태 가드(V2)가 아무것도 요구하지
+     * 않는다. 별 문장으로 두지 않는 이유가 그 가드다: 한 관측의 키는 하나인데 상태 축과 금액·하한율
+     * 축이 **각각** 새 관측 키를 요구하므로 두 문장으로 쓰면 둘째가 선다(계약 갱신 ② — 버릴 컨테이너
+     * 탐침 셋). 한 문장이면 키가 한 번만 움직여 두 축이 함께 쓰인다.
+     */
     const val UPDATE_NOTICE =
         """
         UPDATE notice SET
+            status = ?,
             business_category_code = ?, business_category_label = ?,
             base_amount_won = ?, base_amount_currency = ?, base_amount_vat = ?,
             base_amount_provenance = ?, base_amount_provenance_detail = ?,
