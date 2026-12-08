@@ -356,7 +356,7 @@ function FilterChipButton({
         aria-expanded={expanded}
         aria-controls={chipPanelIdOf(axis)}
         onClick={onToggle}
-        className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
+        className="inline-flex min-h-9 items-center px-3 text-13 font-semibold text-ink-soft"
       >
         {summary === null ? axis.label : `${axis.label} ${summary}`}
       </button>
@@ -635,7 +635,7 @@ export function TodayNoticesScreen() {
             data-testid="chip-all"
             aria-pressed={!searching}
             onClick={clearAll}
-            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-[13px] ${
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-13 ${
               searching ? 'text-ink-soft' : 'bg-ink font-semibold text-card'
             }`}
           >

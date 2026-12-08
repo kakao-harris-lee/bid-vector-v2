@@ -21,7 +21,14 @@
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';
 
-@theme {
+/*
+  **`static` 인 것이 뜻이다**(M18/18R-2). 생성기는 **쓰이지 않는 테마 변수를 출하하지 않는다** —
+  「쓰임」은 그것이 읽는 파일(이 파일과 훑는 `.tsx`)에서만 센다. 리디자인 스타일시트는 그 집합
+  밖이라, 그 파일만 쓰는 눈금은 조용히 사라지고 `var()` 가 풀리지 않아 **그 선언이 통째로 죽는다**
+  (실측: 그림자를 `@theme` 에 두었더니 계산값이 `none` 이 됐다). 오늘 이 블록의 색 토큰은 전부
+  유틸리티가 쓰므로 `static` 이 출하 바이트를 늘리지 않고, 글자 크기 눈금만 그 덕으로 선다.
+*/
+@theme static {
   --color-page: #faf7f2;
   --color-card: #ffffff;
   /*
@@ -58,6 +65,35 @@
   --color-good-ink: #356b43;
   --color-bad-skin: #fbebe8;
   --color-bad-ink: #b72f22;
+  /*
+    **글자 크기의 눈금**(M18/18R-2 · 사후 리뷰 M-21). 앞 판은 뿌리가 절대 px 이고 화면에 px 리터럴
+    열여섯 · 스타일시트에 아홉이 박혀 있어서, 운영자가 브라우저의 기본 글자 크기를 키워도 화면이
+    **변하지 않았다**(착수 실측: 여섯 화면의 보이는 글자 299 가운데 **99 가 뿌리를 따르지 않았다** —
+    그 크기별 계수가 리터럴 목록과 정확히 일치했다). WCAG 1.4.4 의 방향과 반대다.
+
+    **이름은 기본 설정에서의 크기**다(계약 D-4′) — `p` 는 소수점이다(`13p5` = 기본 13.5px). 그 수가
+    이 디자인의 사실이고, 역할 이름 열넷은 자리마다 뜻이 겹친다. 변환(`N / 16`)이 값에 한 번 서므로
+    눈금을 손으로 나눈 수가 없다.
+
+    **행간 짝을 두지 않는다.** 짝이 없으면 생성기가 `line-height` 선언을 **아예 내지 않고**(실측),
+    그래서 `text-[Npx]` 에서 옮겨 오는 것이 행간을 건드리지 않는다. 짝이 있는 프레임워크 기본 단
+    (`text-xs`·`text-2xl`)을 섞으면 그 행간이 유틸리티 층에서 스타일시트의 행간을 **이긴다** —
+    `.bv-count .n{line-height:1.2}` 같은 자리가 조용히 달라지므로 섞지 않는다.
+  */
+  --text-10: calc(10 / 16 * 1rem);
+  --text-11: calc(11 / 16 * 1rem);
+  --text-11p5: calc(11.5 / 16 * 1rem);
+  --text-12: calc(12 / 16 * 1rem);
+  --text-12p5: calc(12.5 / 16 * 1rem);
+  --text-13: calc(13 / 16 * 1rem);
+  --text-13p5: calc(13.5 / 16 * 1rem);
+  --text-14: calc(14 / 16 * 1rem);
+  --text-15: calc(15 / 16 * 1rem);
+  --text-16p5: calc(16.5 / 16 * 1rem);
+  --text-20: calc(20 / 16 * 1rem);
+  --text-21: calc(21 / 16 * 1rem);
+  --text-24: calc(24 / 16 * 1rem);
+  --text-34: calc(34 / 16 * 1rem);
   --font-sans:
     'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo',
     'Malgun Gothic', sans-serif;
@@ -134,7 +170,12 @@
     background-color: var(--color-page);
     color: var(--color-ink);
     font-family: var(--font-sans);
-    font-size: 14px;
+    /*
+      **뿌리의 크기를 절대 단위로 박지 않는다**(M18/18R-2 · 사후 리뷰 M-21). 앞 판은 `14px` 이라
+      이 값을 물려받는 글자가 운영자의 브라우저 설정을 따르지 않았다. 눈금의 이름이 **기본
+      설정에서의 크기**이므로 그 설정이 16px 인 장비에서 계산값은 앞 판과 같다.
+    */
+    font-size: var(--text-14);
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }

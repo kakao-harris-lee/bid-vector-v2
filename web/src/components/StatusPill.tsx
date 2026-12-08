@@ -25,7 +25,7 @@ export const PILL_TONE_CLASS = {
  */
 export const PILL_TONES = ['neutral', 'absent', 'unjudged', 'good', 'bad'] as const satisfies readonly DisplayTone[];
 
-const PILL_SHAPE_CLASS = 'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold';
+const PILL_SHAPE_CLASS = 'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-11 font-bold';
 
 /**
  * 알약 하나의 클래스 — **한 자리**다. `StatusPill` 이 받을 수 없는 자리(2층 라벨의 버튼 안쪽)가

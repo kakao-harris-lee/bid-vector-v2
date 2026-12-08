@@ -1267,7 +1267,7 @@ export function WorksheetScreen() {
               {remaining.text}
             </span>
           </div>
-          <span data-testid="worksheet-deadline-at" className="text-right text-[11px] text-ink-soft">
+          <span data-testid="worksheet-deadline-at" className="text-right text-11 text-ink-soft">
             {deadlineText === null ? <AbsentValue reason="notSent" /> : deadlineText}
           </span>
         </div>

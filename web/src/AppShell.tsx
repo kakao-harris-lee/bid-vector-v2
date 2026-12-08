@@ -75,7 +75,7 @@ function sidebarLinkClass({ isActive }: { readonly isActive: boolean }): string 
 
 function tabLinkClass({ isActive }: { readonly isActive: boolean }): string {
   const tone = isActive ? 'font-bold text-ink' : 'font-medium text-ink-soft';
-  return `bv-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] ${tone}`;
+  return `bv-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1 text-10 ${tone}`;
 }
 
 /**

@@ -38,7 +38,7 @@ function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readon
   const display = deadlineStampOf(notice.deadlineAt, now);
   if (display.shape === 'line') {
     return (
-      <span data-testid="notice-deadline" className="shrink-0 text-right text-[11px] text-ink-soft">
+      <span data-testid="notice-deadline" className="shrink-0 text-right text-11 text-ink-soft">
         {display.text}
       </span>
     );
@@ -72,10 +72,10 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
           기초금액과 추정가격을 혼동하면 **투찰 금액이 틀린다** — 그 혼동의 비용이 이 한 줄의
           이유다. 짝 단언은 「보이는가」를 잰다(글자만 재면 다시 내려가도 초록이다).
         */}
-        <span data-testid="notice-amount-compact-label" className="text-[11.5px] text-ink-soft">
+        <span data-testid="notice-amount-compact-label" className="text-11p5 text-ink-soft">
           기초금액
         </span>
-        <strong className="text-[21px] font-extrabold tracking-tight">
+        <strong className="text-21 font-extrabold tracking-tight">
           {!amount.present ? (
             <AbsentValue reason="notSent" testId="notice-amount-compact-absent" />
           ) : compact === null ? (
@@ -85,13 +85,13 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
           )}
         </strong>
         {compactHint.hintNode}
-        <span className="text-[11.5px] text-ink-soft">
+        <span className="text-11p5 text-ink-soft">
           {amountHint.termNode(amount.amount)}
           {amountHint.hintNode}
         </span>
       </div>
       {amount.provenance === null ? null : (
-        <p data-testid="notice-amount-provenance" className="mt-1 text-[11px] text-ink-soft">
+        <p data-testid="notice-amount-provenance" className="mt-1 text-11 text-ink-soft">
           {amount.provenance}
         </p>
       )}
@@ -141,7 +141,7 @@ function NoticeCardBody({
             발주기관은 **값만** 보인다(와이어프레임의 사실 줄) — 라벨은 보조기기에만 남긴다.
             앞 판은 그 라벨까지 걷어, 스크린리더가 제목 다음 기관명을 **아무 설명 없이** 읽었다.
           */}
-          <p data-testid="notice-agency" className="mt-1 break-words text-[12.5px] text-ink-soft">
+          <p data-testid="notice-agency" className="mt-1 break-words text-12p5 text-ink-soft">
             <span className="sr-only">{NOTICE_AGENCY_LABEL} </span>
             {agency ?? <AbsentValue reason="notSent" />}
           </p>
