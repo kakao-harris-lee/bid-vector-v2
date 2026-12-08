@@ -74,6 +74,16 @@ cwd 는 `web/`(Gradle 만 저장소 루트). Gradle 은 빌드 래퍼를 지났�
 - **D-30 — 보류 사유 다섯이 모두 「판정하지 못했습니다」 틀이다.** 결합 규칙 사유에 「아직 지원하지
   않습니다」를 달면 그 설명을 쓰는 알약의 라벨이 「? 판정 보류」라서 **한 알약이 두 「모름」**을
   말한다(지침 §3).
+- **D-32 — 다듬기 집합은 양성 대조가 잰다.** 「비면 던진다」·「길이가 0 이 아니다」는 **비공허이고
+  옳음이 아니다**: 그 선언을 공백만 깎는 꼴로 바꿔도 두 층 전건이 초록이었고 같은 모집단의 적중은
+  다섯 줄었다(cr r2 MEDIUM A 의 실측). 끝 기호를 **깎아야만** 붉는 문장 넷을 두 층의 대조에 두고,
+  **두 층이 같은 표본에 같은 판정을 낸다**는 등식도 한 선언으로 세웠다 — 기대 판정이 표에 박히므로
+  두 층이 **함께 틀리는** 꼴도 잡힌다. 묶음표(`】`·`〕`·`〉`)를 집합에 더했다(오늘 그 글자를 쓰는
+  문구는 0 이지만 낫표와 같은 자리다).
+- **D-33 — 낱말 축은 화면에 서는 문구에만 건다.** `throw` 의 문면에는 **문체만** 걸린다(D-13) —
+  개발자가 읽는 불변식 문장이 코드의 말(「전이」)을 쓰는 것은 틀리지 않다. 그래서 §4 의 세는
+  명령에 남는 적중은 **셋으로 갈린다**: 되돌림 장부의 선언 · 18B 로 넘긴 시작하기 항목 설명 ·
+  `throw` 문면. **그 밖은 0** 이어야 하고, 그 수를 위 명령이 낸다.
 - **D-31 — 이름도 「다」·「요」로 끝내지 않는다.** 지침이 그 범주를 좁혔으므로 명사구 「추가 입력
   필요」가 붉는 것은 **오탐이 아니다** — 두 층의 대조에 양성으로 적었다. 게이트의 모집단은
   가르지 않는다(가름이 그 자체로 우회 축이다).
@@ -125,6 +135,7 @@ cwd 는 `web/`(Gradle 만 저장소 루트). Gradle 은 빌드 래퍼를 지났�
 | 같은 꼴을 **쌍반점**으로 | 소스 층 · 렌더 층 둘 다 |
 | 같은 꼴을 **여는 괄호**로 | 소스 층 · 렌더 층 둘 다 |
 | 평서형 술어를 **옛 꼴(`(?<!니)다$`)로 되돌림** | 두 층의 **「아니다」·「지니다」 대조**가 붉는다 — 그 축을 지금 술어가 든다는 실측 |
+| **다듬기 집합을 공백만 깎는 꼴로** 바꿔치움 | 두 층의 **끝 기호 대조 넷**과 **표본 등식 둘**이 붉는다(D-32 — 앞 판에서는 전건이 초록이었다) |
 
 ## 수를 내는 명령 (손으로 옮기지 않는다)
 
@@ -157,11 +168,48 @@ for f in glob.glob('web/src/**/*.tsx', recursive=True):
 print('호출', total, '· 사유를 적은 자리', withabs)
 EOF
 
-# 지침 §4 좌열 낱말이 **그려지는 자리**에 남았는가 — 「0」이라 적지 않고 센다(D-28)
-#   적중은 되돌림 장부(`RETIRED_COPY`)의 원소와 **주석·test 이름·생성 타입**뿐이어야 한다.
-command grep -rnE '신고|선언|대사|역산|임계|서버가' web/src --include='*.ts' --include='*.tsx' \
-  | command grep -v '\.test\.' | command grep -v '/api/generated/' \
-  | command grep -vE '^\S+:[0-9]+: *(\*|//|/\*)'
+# 지침 §4 **좌열 전부**가 그려지는 자리에 남았는가 — 「0」이라 적지 않고 **수**를 낸다(D-28 · D-33).
+#   게이트와 같은 모집단을 쓴다: `src/**` 비-test 의 문자열·템플릿 조각·JSX 글자(AST). 주석은
+#   AST 에 없으므로 저절로 빠지고(앞 판은 블록 주석의 이어지는 줄을 못 걸러 열아홉 줄을 쏟았다),
+#   생성 타입은 out_of_scope 라 뺀다. 한 글자 낱말(「축」)은 **낱말 경계**로 센다.
+node --input-type=module -e "
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join, relative } from 'node:path';
+import ts from 'typescript';
+const W = ['서버가 센','서버가 준','서버가 내지 않는','축','판정 축','판정하지 않는다','선언',
+  '선언값','미응답','미설정','주어지지 않음','신고된 값','빈 값','신고','신고함','미신고','대사',
+  '서버 대사','승격','정규화','수집 갈래','임계','임계 사정률','운영자가','운영자 선언값',
+  '출발 상태','전이','종단','계약','표면','칸이 없다','KST 달력일 차','달력일','역산'];
+const files = (d, o = []) => (readdirSync(d).forEach((n) => {
+  const p = join(d, n);
+  if (statSync(p).isDirectory()) { if (n !== 'generated') files(p, o); }
+  else if (/[.](ts|tsx)\$/.test(n) && !/[.]test[.](ts|tsx)\$/.test(n)) o.push(p);
+}), o);
+const lit = (n) => ts.isStringLiteral(n) || ts.isNoSubstitutionTemplateLiteral(n) || ts.isTemplateHead(n)
+  || ts.isTemplateMiddle(n) || ts.isTemplateTail(n) || ts.isJsxText(n) ? n.text : undefined;
+const inThrow = (n) => { let c = n.parent; while (c && !ts.isSourceFile(c)) { if (ts.isThrowStatement(c)) return true; c = c.parent; } return false; };
+const hits = [];
+for (const f of files('src')) {
+  const rel = relative('src', f);
+  const src = ts.createSourceFile(rel, readFileSync(f, 'utf8'), ts.ScriptTarget.Latest, true,
+    /[.]tsx\$/.test(f) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+  (function visit(n) {
+    const v = lit(n);
+    if (v && v.trim()) {
+      const found = W.filter((w) => w.length === 1
+        ? new RegExp('(^|[^가-힣])' + w + '([^가-힣]|\$)', 'u').test(v) : v.includes(w));
+      if (found.length) hits.push({ rel, v, found, dev: inThrow(n) });
+    }
+    ts.forEachChild(n, visit);
+  })(src);
+}
+const bucket = (h) => h.rel === 'display/featureNames.ts' ? '되돌림 장부'
+  : h.dev ? 'throw 문면' : h.rel === 'display/onboardingDisplay.ts' ? '18B 항목 설명' : '그 밖';
+const n = {};
+for (const h of hits) n[bucket(h)] = (n[bucket(h)] ?? 0) + 1;
+console.log('적중', hits.length, n);
+for (const h of hits) console.log(' [' + bucket(h) + ']', h.rel, '(' + h.found.join('·') + ')', '::', h.v.replace(/\n\s+/g, ' '));
+"
 
 # 앞·뒤 캡처에서 바뀐 장 수(저장소 밖 산출물)
 W=_workspace/m18-18a/captures
@@ -187,9 +235,9 @@ evidence 파일에서 비밀값 스캔 적중이 **0** 이다:
 ## 알려진 제한
 
 - **§4 낱말은 게이트로 서지 않는다**(D-15). 「잔여 0」이라 **적지 않는다** — 그 문장이 r1 에서
-  거짓이었다(그려지는 「신고」가 넷 남아 있었다). 위 「수를 내는 명령」의 셋째가 그 자리를 세고,
-  적중은 되돌림 장부의 원소와 주석·test 이름·생성 타입뿐이어야 한다. **되돌림을 잡는 술어는
-  없다** — 사실을 어긴 문면 넷만 되돌림 장부에 들었다.
+  거짓이었다(그려지는 「신고」가 넷 남아 있었다). 위 「수를 내는 명령」의 셋째가 §4 **좌열 전부**를
+  세고, 남는 적중은 **선언된 셋**뿐이다(되돌림 장부 · 18B 항목 설명 · `throw` 문면 — D-33).
+  **되돌림을 잡는 술어는 없다** — 사실을 어긴 문면 넷만 되돌림 장부에 들었다.
 - **소스 층은 리터럴을 쪼개 이어 붙이는 꼴을 못 본다**(기존 경계 그대로). 렌더 층이 그 화면을
   그리면 잡힌다. **CSS 가 만드는 글자**도 모집단 밖인데, 오늘 그 꼴은 0 이다(`content` 선언과
   `::before`·`::after` 가 두 스타일시트에 없다 — 착수 때 쟀다).
