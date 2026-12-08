@@ -13,16 +13,21 @@ Gradle 을 거치는 것은 빌드 래퍼를 지났다(`~/.local/bin/bv-build.sh
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `./tools/one-command-check.sh` | **0** | 마침 줄 「완료 — Kotlin 전건 + Python 전건 + web 전건 통과」. 단계 전수가 돌았다: Kotlin `check`·`qualityBaseline` · 다언어 중복 래칫 · Python S-1 ~ S-12 · web W-1 ~ W-13 |
-| job `web` 의 명령 전부 | **0** | 그 스크립트의 W-1 ~ W-13 이 곧 그 job 의 명령이다. 생성 타입은 **바이트 등식**(W-5) · vitest 81 파일 통과(W-6) · 게이트 test 수집 확인(W-7) · 셸 스모크 39 · **여정 35 · flaky 0 · spec 12/12**(W-13) |
+| `./tools/one-command-check.sh` | **0** | 마침 줄 「완료 — Kotlin 전건 + Python 전건 + web 전건 통과」 · `BUILD SUCCESSFUL in 46m 43s`. 단계 전수가 돌았다: Kotlin `check`·`qualityBaseline` · 다언어 중복 래칫 · Python S-1 ~ S-12 · web W-1 ~ W-13 |
+| job `web` 의 명령 전부 | **0** | 그 스크립트의 W-1 ~ W-13 이 곧 그 job 의 명령이다(단계 13 개). 생성 타입은 **바이트 등식**(W-5 · 252717 bytes) · vitest 81 파일 통과(W-6) · 게이트 test 수집 확인(W-7) · 셸 스모크 39 · **여정 35 · flaky 0 · spec 12/12**(W-13) |
 | job `container` 의 저장소 파일만 읽는 명령 **일곱** | **0** 전부 | **닿는다 — 측정했다**(D-17′). 아래 표가 명령별로 가른다 |
 | job `container` 의 나머지(이미지 빌드 · 취약점 훑기 · compose 스택 · 실서버 교차) | — | **CI 에 넘겼다** — 사유는 아래 표 |
 
-**이 전건은 증분 실행이다.** 판정 트리의 `check` 는 424 중 **36 을 실행하고 388 을 up-to-date 로
-재사용**했다. 재사용된 test task 의 마지막 실행은 **Kotlin 입력이 바이트로 같은** 트리에서 났다 —
-그 뒤의 유일한 변경이 `web/src/api/queries.ts` 되돌림이고, 그 앞 커밋의 Kotlin 변경은 ktlint 꼴
-(공백·체인)이라 ABI 가 움직이지 않았다(그래서 Gradle 이 컴파일을 건너뛰었다). **전수 실행의 정본은
-판정 SHA 에서 도는 CI** 이고 이 문서는 그 자리에 로컬 수를 적지 않는다.
+**전수 실행의 증거는 두 자리에 있다.**
+
+- **수정 라운드 1 의 전건**(판정 트리): `check` 가 433 중 **156 실행 · 277 up-to-date**
+  이고, 실행된 test task 는 `:adapters:test`·`:app:test`·`:workflow:test`·`:build-logic:test` 다.
+  나머지 일곱(`procurement`·`bidding`·`decision`·`qualification`·`settlement`·`shared-kernel`·
+  `strategy`)은 up-to-date 로 재사용됐고, 그 마지막 실행은 **같은 입력에서 초록이었다**(이 라운드의
+  정적 묶음 — 그 뒤 그 모듈들의 입력이 바뀌지 않았다). `gateExecutionGate` 도 이 전건 안에서 돌았다.
+- **앞 판정 SHA(`bb70d3325`)의 CI**: `check` **SUCCESS**(러너는 캐시가 없어 **전수 실행**이다) ·
+  `web`·`ml-engine`·`mutation` **SUCCESS** · `container` **FAILURE**. 그 하나가 이 라운드가 닫은
+  가드이고, 그 실패가 「`container` 는 닿지 않는다」를 사실로 반증했다(D-17′).
 
 ## 이 slice 가 전건에서 배운 두 가지 (사실)
 
@@ -106,8 +111,8 @@ grep -E "^C\.key\.P1\.($KEYS)\|" "$O"                  # D-1 ② 일곱 부류�
 
 | 명령 | exit | 한 줄 |
 | --- | --- | --- |
-| `python3 tools/duplication-ratchet.py` | 0 | 한도 상향 **0** — 이 slice 가 늘린 짝 둘을 양쪽에서 걷어 원래 수로 돌렸다 |
-| `./gradlew --continue <정적 게이트 묶음>` | 0(고친 뒤) | 크기·스타일·허용 목록·중복을 전건 앞에서 한 번에 봤다 |
+| `python3 tools/duplication-ratchet.py` | 0 | 한도 상향 **0** — 이 slice 가 늘린 짝 둘을 양쪽에서 걷어 원래 수로 돌렸다. 수정 라운드 뒤에도 그대로다(`workflow` 37/37 · `procurement` 10/10 · 셸 5/5 · web 0/0) |
+| `./gradlew --continue <정적 게이트 묶음>` | 0(고친 뒤) | 크기·스타일·허용 목록·중복을 전건 앞에서 한 번에 봤다. Python pytest 1762 통과는 전건 안의 S-5 다 |
 | 조사 질의 — 버릴 컨테이너 + 조사 역할 | 0 | 심은 행 71 에서 기대 = 실제. 음성 대조: 취소 최고 차수 한 행을 지우면 `drop_by_collected_top` 2→1 · `numbers_emptied` 1→0. 그 역할은 공고 표에 쓰지 못한다(권한 거절) |
 | C0 경량화 앞·뒤 대조 | 0 | 같은 입력에서 `diff` 가 **실행 시각 한 줄**만 냈다(78줄 · 표지 집합 동일) |
 
@@ -155,6 +160,15 @@ runbook 코드 블록에 **두 번** 서 있었다(§14.7 · 이 slice 의 §14.
 으로 서서 다중집합에 민감하므로 복사본 하나가 「새로 생긴 줄」로 났다. 같은 줄을 한 번 더 등재하면
 초록이 되지만 그것은 다중집합 기벽을 등재본에 새기는 일이라, **복사를 걷고 참조로** 고쳤다(그 절의
 산문이 이미 「§14.7 과 같은 명령이고 창만 다르다」고 적고 있었다). 고친 뒤 코드 블록 횟수 **1**.
+
+| 수정 라운드의 전건 `./tools/one-command-check.sh` | **0** | `BUILD SUCCESSFUL in 46m 43s` · 433 중 156 실행. Kotlin 이 바뀌었으므로 test 가 실제로 돌았다(위 「전수 실행의 증거」) |
+| 표적 재검증 `:workflow:ktlintCheck :app:ktlintCheck :app:test --tests '…FloorTrustGateTest'` | **0** | `BUILD SUCCESSFUL in 35s`. **표적이 비지 않았다** — 리포트 XML 로 `tests=11 failures=0 errors=0` 확인 |
+| 정적 게이트 묶음 `--continue` | 1 → 고친 뒤 표적 0 | `Build completed with 3 failures`. `:app:test` 의 실패는 **둘**이고(1358 중 2) `at` 줄 전수로 전부 `FloorTrustGateTest` 의 ⓑ·ⓑ′ 였다 — 다른 클래스 0 |
+
+**사전 점검 묶음은 `gateRegistrationGate` 도 빼야 값싸다**(`--dry-run` 실측). 그 task 가 모듈 열의
+`:<모듈>:test` 를 계획으로 끌어온다 — 그 하나를 빼면 계획의 test task 가 **10 → 0** 이다. 그래서
+`gateExecutionGate` 없이 돌린 이 라운드의 「값싼」 묶음도 48분 40초가 걸렸다. 빠지는 대가는 새 test
+클래스 등재 누락을 사전에 못 잡는 것이고, 이 라운드의 새 test 클래스는 **0** 이다.
 
 **이 라운드의 새 public 표면 0.** 더한 선언은 처분 enum 의 파생 술어 하나, 슬롯 계수의 칸 하나,
 `app` 모듈 `internal` 전처리 하나다. HTTP 표면·응답 칸·쓰기 표면 **0**.

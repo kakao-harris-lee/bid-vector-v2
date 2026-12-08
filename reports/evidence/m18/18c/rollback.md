@@ -5,14 +5,17 @@
 
 - **ⓐ 그 SHA 에 이 slice 가 없다** — 첫 산출물 커밋으로 `git merge-base --is-ancestor <첫 커밋> <원천>`
   이 exit **1**(조상 아님). 그러므로 이 복원이 머지 순간 아무것도 지우지 않는다.
-- **ⓑ 셋째 단언 — 원천 선택이 결과를 바꾸지 않는다.** 복원 목록 **57** 파일이 착수 base 와 **그 사이에
-  움직인 main**(계약 PR 머지분)에서 **같은 blob** 이다(다른 파일 **0**). 그래서 「머지 전이면 병합된
-  main 에서 복원」 규율과 이 문서의 원천이 같은 트리를 낸다. **머지 뒤에는 그 병합 커밋을 원천으로
-  다시 센다** — 그때 이 단언을 재측정한다.
-- **삭제 목록 여덟은 원천에 없다**(각각 `git cat-file -e <원천>:<경로>` 실패) · evidence 디렉터리도
+- **ⓑ 셋째 단언 — 원천 선택이 결과를 바꾸지 않는다.** 복원 목록 **63** 파일이 착수 base 와 **그 사이에
+  움직인 main**(계약 PR 머지분)에서 **같은 blob** 이다(다른 파일 **0** · 원천에 없는 파일 **0**). 그래서
+  「머지 전이면 병합된 main 에서 복원」 규율과 이 문서의 원천이 같은 트리를 낸다. **머지 뒤에는 그 병합
+  커밋을 원천으로 다시 센다** — 그때 이 단언을 재측정한다.
+- **삭제 목록 열하나는 원천에 없다**(각각 `git cat-file -e <원천>:<경로>` 실패) · evidence 디렉터리도
   원천의 `ls-tree` 에 **빈 출력**이다.
 - **목록은 기계 산출이다** — `git diff --name-only --diff-filter=M|A <원천>..<실측 HEAD>` 의 출력이고
   손으로 고치지 않았다. 이름 변경·삭제(`D`·`R`·`C`)는 **0** 이라 목록 꼴이 둘로 끝난다.
+- **수정 라운드 1 에서 목록이 자랐다** — 복원 57 → **63**(그 라운드가 고친 여섯: 공고 행 편성과 merge,
+  질의 값 전처리와 그것을 쓰는 세 컨트롤러), 삭제 8 → **11**(앞 라운드가 커밋한 evidence 세 파일).
+  빠진 항목은 **0** 이다(앞 목록과 `comm` 양방향 대조).
 
 **머지 뒤에 되돌리는 길은 PR revert** 이고 이 문서가 아니다.
 
@@ -21,12 +24,14 @@ DB 에 닿지 않았다. 운영자가 **재수집 걸음을 이미 돈 뒤**에 
 사라지지는 않는다 — 남는 것은 `notice` 의 상태 칸이 몇 행에서 취소가 된 것이고, 복원된 코드에서 그
 상태는 **후보 술어가 이미 제외하는 값**이라(입찰 가능 상태 집합 밖) 목록에 더 드러나는 것이 없다.
 
-## 복원 — 고친 파일 57
+## 복원 — 고친 파일 63
 
 ```bash
 git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/evaluation/JdbcCandidateSource.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/JdbcNoticeRepository.kt \
+  adapters/src/main/kotlin/bidvector/adapters/persistence/NoticeRow.kt \
+  adapters/src/main/kotlin/bidvector/adapters/persistence/NoticeRowMerge.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt \
   adapters/src/main/kotlin/bidvector/adapters/retention/FieldConceptPiiAxis.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/JdbcCandidateSourceTest.kt \
@@ -43,8 +48,12 @@ git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktre
   adapters/src/test/kotlin/bidvector/adapters/persistence/PrecedenceLabelColumnTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/PrecedenceMutationTest.kt \
   app/src/main/kotlin/bidvector/app/collection/CollectionLines.kt \
+  app/src/main/kotlin/bidvector/app/http/BidPriceRequestController.kt \
   app/src/main/kotlin/bidvector/app/http/BidWorksheetResponses.kt \
+  app/src/main/kotlin/bidvector/app/http/DeclaredValue.kt \
   app/src/main/kotlin/bidvector/app/http/ErrorBody.kt \
+  app/src/main/kotlin/bidvector/app/http/NoticeSearchController.kt \
+  app/src/main/kotlin/bidvector/app/http/OpeningResultController.kt \
   app/src/main/kotlin/bidvector/app/http/SuggestionController.kt \
   app/src/main/kotlin/bidvector/app/wiring/SuggestionQuery.kt \
   app/src/test/kotlin/bidvector/app/collection/CollectionRunnerTest.kt \
@@ -84,7 +93,7 @@ git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktre
   workflow/src/test/kotlin/bidvector/workflow/suggestion/ListSuggestionsUseCaseTest.kt
 ```
 
-## 삭제 — 신설 여덟과 evidence 디렉터리
+## 삭제 — 신설 열하나와 evidence 디렉터리
 
 `git restore` 는 원천에 없는 파일을 지우지 않는다. 아래 목록은 `git diff --name-status` 산출이라
 **아직 추적되지 않은 파일을 보지 못한다** — 이 문서 자신이 생성 시점에 그랬다. 그래서 전칭식으로
@@ -110,7 +119,7 @@ git rm -rf --quiet -- \
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 57 · D 8** — 복원 목록과 삭제 목록 그대로다(삭제 여덟 가운데 하나는 evidence 디렉터리의 계약 문서다) |
+| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 63 · D 11** — 복원 목록과 삭제 목록 그대로다 |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 스테이징 diff **0 줄** · 남은 미추적 **0** |
 | ④·⑤ 컴파일·test | **트리 동일성으로 갈음한다**(아래 ⑥) — 복원된 트리가 원천 커밋의 트리와 **같은 객체**라 그 자리에서 돌리는 컴파일·test 는 이 복원이 아니라 원천을 재는 것이다. 다시 돌리지 않았다 |
 | ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 `8c374f2508f960ed53910f94c58f7d79245f2d80` |
@@ -123,13 +132,16 @@ git rm -rf --quiet -- \
 | 내 표지 — slice 표지가 나오는 추적 파일 수 | **0** |
 | 내 표지 — 공고 종류 타입 이름이 나오는 파일 수 | **0** |
 | 내 표지 — 표시 순서 타입 이름이 나오는 파일 수 | **0** |
+| 내 표지 — 반복 거부 전처리 이름이 나오는 파일 수(수정 라운드가 더한 것) | **0** |
 | 내 표지 — C0 조사 질의 파일 | **없다** |
+| 내 표지 — 종류 관측 계수 술어 이름이 나오는 파일 수 | **0** |
+| 내 표지 — 거부 표면 봉인 interface 이름이 나오는 파일 수 | **0** |
 | 남의 표지 — 17I 가 등재한 업종제한 계약 행 | **1 줄**(그대로) |
 | 남의 표지 — 17F-role 의 조사 통로 스크립트 | **있다**(그대로) |
 | 남의 표지 — main 의 web 리디자인 화면이 제안 목록을 부르는 줄 | **2 줄**(그대로) |
 
-**실측 HEAD**: `d68feae038e0041578f4bcc7db1994e52700f863`(이 slice 의 마지막 산출물 커밋). 이 40자는
-`git rev-parse --verify` 의 출력을 옮긴 것이다.
+**실측 HEAD**: `9c9d66a661b58b7a599aea33933b788ade1ec8b5`(이 slice 의 마지막 산출물 커밋 — 수정 라운드 1 의 마지막
+산출물 커밋이다). 이 40자는 `git rev-parse --verify` 의 출력을 옮긴 것이다.
 
 **이 뒤에 오는 커밋은 evidence 뿐이고, 그 파일은 전부 위 「삭제」 목록의 디렉터리 아래에 있다** —
 원천에 없는 신설이므로 되돌림 대상이 움직이지 않는다(전칭식: `reports/evidence/m18/18c/` 전체가
