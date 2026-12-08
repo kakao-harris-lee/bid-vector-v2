@@ -21,13 +21,28 @@ export function worksheetPathOf(notice: Pick<NoticeSummary, 'noticeNumber' | 'no
   return `/notices/${encodeURIComponent(notice.noticeNumber)}/${encodeURIComponent(notice.noticeRound)}`;
 }
 
+/**
+ * 마감 도장 — **갈래가 둘**이다(M18/18R-1).
+ *
+ * 마감이 없거나 읽히지 않으면 도장 꼴을 쓰지 않는다: 도장의 큰 글자는 D-day 를 말하는 자리이고,
+ * 앞 판은 그 자리에 「마감」을 세워 **그 공고가 마감되었다**고 읽히게 했다(실측에서 마감을 받지
+ * 못한 공고가 「마감 / 아직 입력 전」이라 적혔다). 문면은 표시층의 사전에서 오고 이 카드가 고르지
+ * 않는다.
+ */
 function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readonly now: Date }) {
   const display = deadlineStampOf(notice.deadlineAt, now);
+  if (display.shape === 'line') {
+    return (
+      <span data-testid="notice-deadline" className="shrink-0 text-right text-[11px] text-ink-soft">
+        {display.text}
+      </span>
+    );
+  }
   const toneClass = display.tone === 'urgent' ? '' : display.tone === 'soon' ? ' is-soon' : ' is-calm';
   return (
     <time
       data-testid="notice-deadline"
-      dateTime={display.machine ?? undefined}
+      dateTime={display.machine}
       className={`bv-ddstamp${toneClass}`}
       aria-label={`${display.day} ${display.time}`}
     >

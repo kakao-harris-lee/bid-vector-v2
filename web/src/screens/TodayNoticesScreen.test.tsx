@@ -15,6 +15,12 @@ import {
 } from '../display/worksheetDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
+import {
+  DEADLINE_ABSENT_TEXT,
+  DEADLINE_PAST_TEXT,
+  DEADLINE_UNREADABLE_TEXT,
+} from '../display/timeDisplay';
+
 import { FIELD_INPUT, TodayNoticesScreen } from './TodayNoticesScreen';
 
 vi.mock('../api/queries');
@@ -1036,6 +1042,29 @@ function soonNotice(days: number): queries.SuggestedNotice {
   };
 }
 
+/** 지금의 KST 달력일 안의 한 시각 — 당일 축의 두 fixture 가 **같은 날**에 서게 하는 자리다. */
+function kstTodayAt(hour: number, minute: number): string {
+  const shifted = new Date(Date.now() + 9 * 3_600_000);
+  const kst = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), hour, minute);
+  return new Date(kst - 9 * 3_600_000).toISOString();
+}
+
+/**
+ * **당일 축은 두 갈래다**(사후 리뷰 M-1). 달력일로만 세면 아침에 끝난 공고가 저녁까지 「오늘
+ * 마감」에 들어 운영자가 아직 할 수 있는 일로 읽는다.
+ *
+ * 두 fixture 를 **같은 달력일의 양 끝**에 둔다 — 하나는 그 날이 끝날 때까지 남은 마감, 하나는 그
+ * 날이 시작할 때 이미 끝난 마감이다. 둘의 달력일 차는 **똑같이 0** 이므로, 머리 요약이 그 둘을
+ * 가른다면 그것은 달력일이 아니라 **순간**으로 가른 것이다.
+ */
+function todayOpenNotice(): queries.SuggestedNotice {
+  return { ...SUGGESTION, noticeNumber: 'SYN-TODAY-OPEN', deadlineAt: kstTodayAt(23, 59) };
+}
+
+function todayPastNotice(): queries.SuggestedNotice {
+  return { ...SUGGESTION, noticeNumber: 'SYN-TODAY-PAST', deadlineAt: kstTodayAt(0, 0) };
+}
+
 /**
  * **머리 요약**(M14/14B · 와이어프레임 B 의 머리 한 줄).
  *
@@ -1058,7 +1087,11 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
   it('상한 초과가 없으면 오늘 마감인 수를 함께 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
-      rows: [soonNotice(0), { ...soonNotice(0), noticeNumber: 'SYN-TODAY-2' }, { ...SUGGESTION, noticeNumber: 'SYN-FAR' }],
+      rows: [
+        todayOpenNotice(),
+        { ...todayOpenNotice(), noticeNumber: 'SYN-TODAY-OPEN-2' },
+        { ...SUGGESTION, noticeNumber: 'SYN-FAR' },
+      ],
       total: 3,
       resultState: 'MATCHED',
     });
@@ -1072,6 +1105,46 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
   });
 
   /**
+   * **같은 날 지난 마감의 다음 행동**(사후 리뷰 M-1). 앞 판은 달력일만 보아 아침에 끝난 공고에도
+   * 급한 문면(「입찰함에 담기」)과 붉은 어조를 달았다 — 그 시점에 투찰할 수 없는 건이다.
+   *
+   * 두 fixture 의 달력일 차가 똑같이 0 이라, 문면이 갈리면 그것은 **순간**으로 가른 것이다.
+   */
+  it('같은 날 지난 마감의 다음 행동은 급한 문면을 쓰지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
+      rows: [todayOpenNotice(), todayPastNotice()],
+      total: 2,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    const open = await screen.findByTestId('suggestion-card-SYN-TODAY-OPEN');
+    const past = await screen.findByTestId('suggestion-card-SYN-TODAY-PAST');
+
+    expect(within(open).getByRole('button', { name: /담기/u }).textContent, '남은 당일 마감').toBe('입찰함에 담기');
+    expect(within(past).getByRole('button', { name: /담기/u }).textContent, '지난 당일 마감').toBe('담기');
+  });
+
+  /**
+   * **같은 달력일의 지난 마감은 세지 않는다**(사후 리뷰 M-1). 두 fixture 의 달력일 차가 똑같이
+   * 0 이라 이 단언은 「달력일로 세는가 · 순간으로 세는가」를 가른다 — 달력일로 세면 둘을 세어
+   * 「2건」이 된다.
+   */
+  it('같은 날이지만 이미 지난 마감은 오늘 마감에서 빠진다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
+      rows: [todayOpenNotice(), todayPastNotice()],
+      total: 2,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    const summary = await screen.findByTestId('home-header-summary');
+
+    expect(summary.textContent).toContain('오늘 마감 1건');
+    expect(summary.textContent, '지난 당일 건까지 세었다').not.toContain('오늘 마감 2건');
+  });
+
+  /**
    * **경계를 양쪽에서 밟는다**(v M-1 · cr M-2). 앞 판은 +2·+3 과 2099 만 보아, 그 사이의 어떤
    * 값도 같은 답을 냈다 — 상수를 27 년으로 올리거나 `>= 0` 을 지워도 조용했다(실측).
    *
@@ -1079,12 +1152,13 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
    * 곧인가」의 답이다.
    */
   it.each([
-    ['당일은 든다', 0, true],
-    ['다음 날은 빠진다', 1, false],
-    ['어제 마감(거울상)은 빠진다', -1, false],
-  ])('%s', async (_label, days, counted) => {
+    ['당일의 남은 마감은 든다', todayOpenNotice, true],
+    ['당일의 지난 마감은 빠진다', todayPastNotice, false],
+    ['다음 날은 빠진다', () => soonNotice(1), false],
+    ['어제 마감(거울상)은 빠진다', () => soonNotice(-1), false],
+  ])('%s', async (_label, rowOf, counted) => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
-      rows: [soonNotice(days)],
+      rows: [rowOf()],
       total: 1,
       resultState: 'MATCHED',
     });
@@ -1093,9 +1167,10 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
     const summary = await screen.findByTestId('home-header-summary');
 
     expect(summary.textContent).toContain('지금 볼 공고 1건');
-    expect(summary.textContent?.includes('오늘 마감'), `${days}일: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`).toBe(
-      counted,
-    );
+    expect(
+      summary.textContent?.includes('오늘 마감'),
+      `${_label}: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`,
+    ).toBe(counted);
   });
 
   /**
@@ -1536,5 +1611,51 @@ describe('화면 B — 수집 신선도 (M17/17C)', () => {
     const empty = await screen.findByTestId('suggestions-empty');
 
     expect(empty.textContent).toContain('입찰 가능한 열린 공고가 없습니다');
+  });
+});
+
+/**
+ * **마감 칸의 세 갈래**(M18/18R-1 · 사후 리뷰 M-2 · M-3).
+ *
+ * 도장의 큰 글자는 D-day 를 말하는 자리다. 앞 판은 마감을 받지 못한 공고에도 그 자리에 「마감」을
+ * 세워 **그 공고가 마감되었다**고 읽히게 했고, 작은 글자에는 운영자 입력 어휘(「아직 입력 전」)가
+ * 섰다 — 공고 마감은 운영자가 적는 값이 아니다.
+ *
+ * 문면을 이 test 에 적지 않는다: 표시층의 사전에서 받아 맞댄다(사본을 두면 한쪽만 고쳐진다).
+ */
+describe('화면 B — 마감 칸의 갈래', () => {
+  it.each([
+    ['마감이 없으면', null, DEADLINE_ABSENT_TEXT],
+    ['마감을 읽지 못하면', '어제쯤', DEADLINE_UNREADABLE_TEXT],
+  ])('%s 도장 꼴을 쓰지 않고 한 줄로 말한다', async (_label, deadlineAt, expected) => {
+    mocked.searchNotices.mockResolvedValue({ rows: [{ ...NOTICE, deadlineAt }], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const slot = within(card).getByTestId('notice-deadline');
+
+    expect(slot.textContent).toBe(expected);
+    // **도장 꼴이 아니다** — 큰 글자 자리가 없으면 「마감되었다」로 읽힐 자리도 없다.
+    expect(slot.tagName.toLowerCase(), '읽지 못한 값이 기계 칸에 실렸다').toBe('span');
+    expect(slot.querySelector('strong'), '도장의 큰 글자 자리가 남았다').toBeNull();
+  });
+
+  it('지난 마감은 달력 사실과 지남을 함께 말한다 — 급한 어조를 쓰지 않는다', async () => {
+    mocked.searchNotices.mockResolvedValue({
+      rows: [{ ...NOTICE, deadlineAt: kstTodayAt(0, 0) }],
+      total: 1,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const slot = within(card).getByTestId('notice-deadline');
+
+    expect(slot.textContent).toContain(DEADLINE_PAST_TEXT);
+    expect(slot.textContent, '지난 당일에 오늘을 썼다').not.toContain('오늘');
+    // 어조는 클래스가 나른다 — 급한 어조는 수식 없는 기본 꼴이고, 차분한 쪽이 표지를 든다.
+    expect(slot.className, '지난 마감을 급한 어조로 그렸다').toContain('is-calm');
   });
 });

@@ -28,7 +28,7 @@ import {
   SUGGESTIONS_ORDER_TEXT,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
 } from '../display/noticeDisplay';
-import { daysUntil, instantDisplayOf, localInputToIso, readClock } from '../display/timeDisplay';
+import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock } from '../display/timeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
@@ -66,7 +66,14 @@ function watchSummaryTextOf(
   if (listed.total !== listed.rows.length) {
     return head;
   }
-  const today = listed.rows.filter((row) => daysUntil(row.deadlineAt, now) === 0).length;
+  /*
+    **이미 지난 건은 세지 않는다**(M18/18R-1). 달력일만 보면 아침에 끝난 공고가 저녁까지 「오늘
+    마감」에 들어 운영자가 아직 할 수 있는 일로 읽는다. 「지났는가」의 술어는 표시층 한 자리이고
+    카드의 어조·다음 행동이 같은 답을 쓴다 — 머리 요약이 그 둘과 다른 수를 말할 자리가 없다.
+  */
+  const today = listed.rows.filter(
+    (row) => daysUntil(row.deadlineAt, now) === 0 && !isPastDeadline(row.deadlineAt, now),
+  ).length;
   return today === 0 ? head : `오늘 마감 ${today}건 · ${head}`;
 }
 
@@ -538,7 +545,12 @@ export function TodayNoticesScreen() {
         </LinkButton>
       );
     }
-    const dueToday = daysUntil(notice.deadlineAt, now) === 0;
+    /*
+      **지난 마감은 급한 건이 아니다**(M18/18R-1). 앞 판은 달력일만 보아서, 아침에 끝난 공고가
+      저녁까지 붉은 「입찰함에 담기」를 달고 있었다 — 그 시점에 투찰할 수 없는 건이다. 어조와
+      도장이 **같은 술어**를 쓴다.
+    */
+    const dueToday = daysUntil(notice.deadlineAt, now) === 0 && !isPastDeadline(notice.deadlineAt, now);
     return (
       <Button
         tone={dueToday ? 'danger' : 'primary'}
