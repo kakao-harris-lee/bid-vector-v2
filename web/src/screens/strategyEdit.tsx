@@ -474,10 +474,19 @@ export function StrategyEditPanel({
 
       {phase === 'CONFIRM' ? (
         <div className="mt-3 flex flex-col gap-2">
-          {/* 보이는 값 둘 — **지금 값**(서버)과 **보낸 값**(운영자 입력)뿐이다. */}
+          {/*
+            **보이는 값 둘의 출처**: 「지금 값」은 지금 적용된 전략에서, 「보낸 값」은 이 편집
+            세션이 쥐고 있는 입력에서 온다.
+
+            **빈 자리의 사유는 출처가 아니라 「누가 채우는가」로 고른다**(D-29 · cr r1 MEDIUM 4).
+            전략 값은 운영자가 정하므로 「지금 값」이 비면 **아직 입력 전**이다. 반면 「보낸 값」이
+            비는 것은 **이 화면이 그 값을 쥐고 있지 않다**는 뜻이다 — 확인 단계는 값이 이미
+            보내진 뒤에만 서고(409 뒤 세션 재독 · 확인·취소 뒤의 지역 정리) 세션 응답은 초안을
+            싣지 않는다. 거기에 「아직 입력 전」을 쓰면 **이미 한 일을 다시 하라고 가리킨다**.
+          */}
           <dl className="grid gap-2 sm:grid-cols-2">
             <KeyValueRow label="지금 값" value={currentView.text} testId="edit-current-value" absence="notEntered" />
-            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" absence="notEntered" />
+            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" absence="notSent" />
           </dl>
           <div className="flex flex-wrap gap-2">
             <Button tone="primary" disabled={session.busy} onClick={session.onConfirm}>

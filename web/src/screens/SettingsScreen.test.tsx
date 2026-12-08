@@ -328,6 +328,30 @@ describe('설정 — 전략은 편집 세션으로만 바뀐다', () => {
   });
 
   /**
+   * **확인 단계에서 보낸 값이 없으면 서버 축이다**(D-29 · cr r1 MEDIUM 4).
+   *
+   * 그 자리는 **값이 이미 보내진 뒤**에만 선다 — 이 fixture 는 이어받은 세션이 벌써 「확인 대기」인
+   * 경우이고, 그때 화면은 그 값을 쥐고 있지 않다(세션 응답이 초안을 싣지 않는다). 거기에 「아직
+   * 입력 전」을 쓰면 **이미 한 일을 다시 하라고 가리킨다**.
+   *
+   * 같은 묶음의 「지금 값」은 운영자가 정하는 칸이라 **운영자 축 그대로**다 — 한 `<dl>` 안에서
+   * 두 사유가 갈리는 것이 이 단언의 요점이다.
+   */
+  it('이어받은 확인 단계에서 보낸 값은 서버 축의 부재다 — 지금 값과 사유가 갈린다', async () => {
+    mocked.readStrategy.mockResolvedValue(strategy({ maxActiveBids: null }));
+    mocked.beginEditSession.mockResolvedValue(
+      session({ field: 'MAX_ACTIVE_BIDS', state: 'WAITING_FOR_CONFIRMATION' }),
+    );
+    renderScreen();
+    await beginEdit('MAX_ACTIVE_BIDS');
+
+    expect((await screen.findByTestId('edit-sent-value')).textContent).toBe(absenceTextOf('notSent'));
+    expect((await screen.findByTestId('edit-current-value')).textContent).toBe(absenceTextOf('notEntered'));
+    // 두 글자가 같아지면 이 단언이 공허하다 — 부재 사전의 test 가 그 축을 든다.
+    expect(absenceTextOf('notSent')).not.toBe(absenceTextOf('notEntered'));
+  });
+
+  /**
    * **설정 화면에서도 금액대를 비울 수 있다**(M9 D-2 · cr L-5). 위 어휘 비움의 짝이고, 금액 칸은
    * 비우는 표기가 다르다(`terms: []` ↔ `amountWon: null`) — 그래서 **보낸 본문까지** 센다.
    *

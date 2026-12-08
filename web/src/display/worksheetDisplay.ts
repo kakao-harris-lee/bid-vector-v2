@@ -146,6 +146,11 @@ interface ReasonDisplay extends StateDisplay {
  * 「면허를 입력하면 판정합니다」를 쓰지 않는다 — 입력 뒤에도 결합 규칙 사유가 남을 수 있어
  * **약속**이 된다(지침 §2). `REQUIREMENT_DATA_ABSENT` 에 「아직 받지 못했습니다」도 쓰지 않는다:
  * 커널은 저장된 요건 행이 0 일 때 이 값을 내고 「받기 전」과 「공고에 없음」을 가르지 못한다.
+ *
+ * **다섯 다 「판정하지 못했습니다」의 틀이다**(D-30 · cr r1 MEDIUM 5). 결합 규칙 사유에 「아직
+ * 지원하지 않습니다」를 달면 그 설명을 쓰는 알약의 라벨이 「? 판정 보류」라서 **한 알약이 두
+ * 「모름」을 말한다**(지침 §3 — 물음표는 확인하려다 보류된 것에만 쓰고, 한 알약은 한 사실만
+ * 말한다). 이 사유도 **그 공고를 두고 판정을 시도했고 결론을 내지 못한** 자리다.
  */
 export const LICENSE_UNCERTAIN_REASON_DISPLAY = {
   REQUIREMENT_DATA_ABSENT: {
@@ -170,7 +175,7 @@ export const LICENSE_UNCERTAIN_REASON_DISPLAY = {
   },
   PERMITTED_INDUSTRY_COMBINATION_RULE_UNDECIDED: {
     label: '복수 업종 요건',
-    why: '여러 업종이 함께 걸린 요건의 판정은 아직 지원하지 않습니다. 공고문에서 직접 확인해 주세요',
+    why: '여러 업종이 함께 걸린 요건이라 판정하지 못했습니다. 공고문에서 직접 확인해 주세요',
     tone: 'unjudged',
   },
 } as const satisfies Record<Present<Response['licenseUncertainReason']>, ReasonDisplay>;
@@ -230,7 +235,12 @@ export const UNJUDGED_AXIS_DISPLAY = {
 /** 미판정 축 줄의 **머리말** — 화면 셋이 같은 글자를 쓰므로 사전에 둔다(D-7). */
 export const UNJUDGED_AXES_HEADING = '아직 지원하지 않는 조건';
 
-/** 미판정 축이 **빈** 자리 — 0 을 0 이라고 쓴다(지침 §3). */
+/**
+ * 미판정 축이 **빈** 자리 — 0 을 0 이라고 쓴다(지침 §3).
+ *
+ * 계약은 이 목록을 **늘 싣는다**(「입력이 있든 없든 V2 에 판정이 없는 축」 셋) — 그래서 목록이
+ * 비는 날은 그 조건에 판정이 생긴 날이고 이 문장이 참이다.
+ */
 export const UNJUDGED_AXES_EMPTY_TEXT = '지원하지 않는 조건은 없습니다.';
 
 /** DEC-01 — 기초금액이 **어떻게 정해졌나**. 파생이 원본을 덮지 않는다는 사실이 이 칸으로 보인다. */
