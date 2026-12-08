@@ -73,7 +73,7 @@ export const PROVISIONAL_RANK_ONE_DISPLAY = {
   NOT_OBSERVED: { label: '투찰 행 미관측', tone: 'absent' },
   RANK_MISSING: {
     label: '순위 1 없음',
-    why: '어느 행도 순위 1이 아니다',
+    why: '어느 행도 순위 1이 아닙니다',
     tone: 'unjudged',
   },
   RANK_DUPLICATED: {

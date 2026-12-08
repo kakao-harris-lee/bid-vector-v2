@@ -126,19 +126,71 @@ const SHAPES: readonly { readonly name: string; readonly source: string }[] = CO
  *
  * 「십시오」·「하세요」는 끝이 아니라 **어디든** 문다. 지침이 요청의 꼴을 「~해 주세요」 하나로
  * 정했으므로 그 둘은 문장 가운데 있어도 틀린 꼴이다.
+ *
+ * **끊는 자리는 쉼표·쌍점·쌍반점·여는 괄호까지다**(계약 갱신 ④ D-26 · cr r1 HIGH 2). D-14 가
+ * 줄표로 닫은 틈의 형제다 — 쉼표로 이은 앞 절을 평서형으로 두면 술어가 보지 못했고, 그것은
+ * 고의 회피가 아니라 **평범하게 쓰는 꼴**이라 조용히 들어온다.
  */
-export const COPY_SENTENCE_BREAK = String.raw`[.!?\n·—]`;
+export const COPY_SENTENCE_BREAK = String.raw`[.!?\n·—,;:(]`;
 
+/**
+ * 문장 끝에서 **깎는 기호**. 꼴·끊는 자리와 **같은 관례로 한 선언**이다(D-27 · cr r1 MEDIUM 6) —
+ * 앞 판은 두 층에 글자까지 같은 사본으로 있었고, 한 층에만 기호를 더하면 두 층이 서로 다른 문장
+ * 집합을 재면서 **한 층이 조용해진다**(「한 층만 붉는다」가 아니다).
+ */
+export const COPY_SENTENCE_TRIM = String.raw`[\s"'\u0060,)\]}」』»…:;~\-([{「『]*$`;
+
+/**
+ * 평서형의 예외를 **받침으로** 가른다(D-25 · cr r1 HIGH 1).
+ *
+ * 앞 판의 술어는 `(?<!니)다$` 였고, 「~습니다」를 지나보내려 둔 그 lookbehind 가 **「~아니다」·
+ * 「~지니다」도 함께** 지나보냈다 — 지침이 **본보기로 든 꼴**이 게이트를 지났고, 되돌림을 잡는
+ * 축이 없었다(사전에 넷 살아 있었다).
+ *
+ * `exceptLike` 는 **표본 한 글자 + 꼬리**다: 꼬리로 끝나는 문장 가운데 그 **앞 글자의 종성이
+ * 표본의 종성과 같은 것**만 서술로 받는다. 종성은 유니코드 한글 음절에서 센다
+ * (`(코드 - 0xAC00) % 28`) — 받침을 가진 음절을 열거하면(사백 자) 그 목록이 곧 우회 축이고,
+ * 낱말을 열거하면 다음 낱말이 조용히 지나간다.
+ */
 export const COPY_STYLE_SHAPES = [
-  // 문장 끝의 「다」 앞은 「니」다 — 「~습니다」·「~입니다」만 남는다.
-  { name: '평서형 서술', source: String.raw`(?<!니)다$` },
+  // 문장 끝의 「다」는 「ㅂ니다」 꼴이다 — 「습니다」·「입니다」·「합니다」만 받는다.
+  { name: '평서형 서술', source: String.raw`다$`, exceptLike: '습니다' },
   // 문장 끝의 「요」 앞은 「주세」다 — 해요체 서술(「남았어요」·「골라드려요」)과 「~가요?」를 문다.
   { name: '해요체 서술', source: String.raw`(?<!주세)요$` },
   // 요청의 꼴은 하나다(지침 §1 셋째 줄).
   { name: '「십시오」·「하세요」', source: String.raw`십시오|하세요` },
 ] as const;
 
-const STYLE_SHAPES: readonly { readonly name: string; readonly source: string }[] = COPY_STYLE_SHAPES;
+const STYLE_SHAPES: readonly {
+  readonly name: string;
+  readonly source: string;
+  readonly exceptLike?: string;
+}[] = COPY_STYLE_SHAPES;
+
+/** 한글 음절의 **종성 색인** — 같은 받침인가를 두 층이 같은 산술로 센다. */
+const HANGUL_SYLLABLE_BASE = 0xac00;
+const HANGUL_JONGSEONG_COUNT = 28;
+
+const jongseongOf = (syllable: string): number | null => {
+  const code = syllable.codePointAt(0);
+  if (code === undefined) {
+    return null;
+  }
+  const offset = code - HANGUL_SYLLABLE_BASE;
+  return offset < 0 || offset >= 11172 ? null : offset % HANGUL_JONGSEONG_COUNT;
+};
+
+/** 꼴의 예외에 걸리는가 — 꼬리가 같고 **그 앞 글자의 받침**이 표본과 같을 때만 참이다. */
+function matchesExcept(sentence: string, exceptLike: string): boolean {
+  const tail = exceptLike.slice(1);
+  if (!sentence.endsWith(tail) || sentence.length <= tail.length) {
+    return false;
+  }
+  const before = sentence.at(-(tail.length + 1));
+  const sample = jongseongOf(exceptLike);
+  const actual = before === undefined ? null : jongseongOf(before);
+  return sample !== null && actual !== null && sample === actual;
+}
 
 /**
  * **데이터로 오는 글자** — 공고 제목 · 수요기관 이름 · 운영자가 적은 메모. 문체 게이트의 경계가
@@ -166,16 +218,18 @@ const withoutFixtureData = (piece: string): string =>
 function sentencesOf(piece: string): readonly string[] {
   return withoutFixtureData(piece)
     .split(new RegExp(COPY_SENTENCE_BREAK, 'u'))
-    .map((one) => one.replace(/[\s"'`,)\]}」』»…:;~\-([{「『]*$/u, '').trim())
+    .map((one) => one.replace(new RegExp(COPY_SENTENCE_TRIM, 'u'), '').trim())
     .filter((one) => /[\uac00-\ud7a3]/u.test(one));
 }
 
 /** 한 조각에서 걸린 문체 술어 전수 — 첫 적중에서 멈추지 않는다(진단이 흐려진다). */
 export function styleHitsIn(piece: string): readonly string[] {
   return sentencesOf(piece).flatMap((sentence) =>
-    STYLE_SHAPES.filter((shape) => new RegExp(shape.source, 'u').test(sentence)).map(
-      (shape) => `[${shape.name}] ${sentence}`,
-    ),
+    STYLE_SHAPES.filter(
+      (shape) =>
+        new RegExp(shape.source, 'u').test(sentence) &&
+        !(shape.exceptLike !== undefined && matchesExcept(sentence, shape.exceptLike)),
+    ).map((shape) => `[${shape.name}] ${sentence}`),
   );
 }
 
@@ -768,8 +822,13 @@ describe('문체 게이트 — 렌더한 DOM 이 한 문체로 선다 (M18/18A D
    * **술어와 모집단이 비지 않았다.** 하한은 오늘 실측의 바닥이고(늘어나는 쪽은 자유다) 그 수가
    * 0 이면 위 두 단언이 공허하다.
    */
-  it('술어 셋 · 끊어 낸 문장의 하한', () => {
+  it('술어 셋 · 끊는 자리 · 다듬기 집합 · 끊어 낸 문장의 하한', () => {
     expect(STYLE_SHAPES.length).toBe(3);
+    // 끊는 자리와 다듬기 집합이 **한 선언**이다(D-26 · D-27). 소스 층이 이 선언을 AST 로 읽는다.
+    for (const mark of ['—', ',', ';', ':', '(']) {
+      expect(COPY_SENTENCE_BREAK, `끊는 자리에 ${mark} 가 없다`).toContain(mark);
+    }
+    expect(COPY_SENTENCE_TRIM.length).toBeGreaterThan(0);
     const { container } = renderAll();
     const sentences = piecesOf(container).flatMap((piece) => sentencesOf(piece));
     expect(sentences.length).toBeGreaterThanOrEqual(200);
@@ -792,11 +851,47 @@ describe('문체 게이트 — 양성·음성 대조 (렌더 층)', () => {
    * **줄표 앞의 절도 같은 술어를 받는다**(D-14). 마지막 절을 지침의 꼴로 고치고 앞 절을 평서형으로
    * 두는 것이 이 게이트의 우회로였다 — 앞 판의 술어는 그 줄을 지나쳤다.
    */
-  it('마지막 절만 고친 줄이 붉는다 — 줄표 앞 절을 본다', () => {
-    const hits = styleHitsIn('낙찰자가 없다 — 판정하지 못한 것과 다릅니다');
+  it.each([
+    ['줄표', '낙찰자가 없다 — 판정하지 못한 것과 다릅니다'],
+    ['쉼표', '낙찰자가 없다, 판정하지 못한 것과 다릅니다'],
+    ['쌍점', '낙찰자가 없다: 판정하지 못한 것과 다릅니다'],
+    ['쌍반점', '낙찰자가 없다; 판정하지 못한 것과 다릅니다'],
+    ['여는 괄호', '낙찰자가 없다(판정하지 못한 것과 다릅니다)'],
+  ])('마지막 절만 고친 줄이 붉는다 — %s 앞 절을 본다', (_mark, planted) => {
+    const hits = styleHitsIn(planted);
     expect(hits).toHaveLength(1);
     expect(hits[0]).toContain('[평서형 서술]');
     expect(hits[0]).toContain('낙찰자가 없다');
+  });
+
+  /**
+   * **평서형의 예외는 받침이다**(D-25 · cr r1 HIGH 1). 앞 판은 「니다」로 끝나면 받았고, 그래서
+   * 지침이 **본보기로 든 꼴**(「빈 값이 아니다」)이 게이트를 지났다 — 사전에 넷 살아 있었다.
+   */
+  it.each(['낙찰자가 내가 아니다', '그 칸은 사유를 지니다'])('「니다」로 끝나도 받침이 없으면 붉는다 — %s', (planted) => {
+    const hits = styleHitsIn(planted);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]).toContain('[평서형 서술]');
+  });
+
+  it.each(['아직 받지 못했습니다', '투찰의 기준이 되는 금액입니다', '개찰이 지나야 견줄 결과가 생깁니다'])(
+    '「ㅂ니다」 꼴은 걸리지 않는다 — %s',
+    (kept) => {
+      expect(styleHitsIn(kept)).toEqual([]);
+    },
+  );
+
+  /**
+   * **명사구 이름이 「요」·「다」로 끝나면 붉는 것이 맞다**(D-31 · cr r1 MEDIUM 7 의 오탐 변이).
+   * 지침 §1 이 그 꼴을 금지하는 쪽으로 닫혔으므로 이것은 **오탐이 아니다** — 게이트의 모집단을
+   * 가르지 않는 대신 정본이 범주를 좁혔다(가름은 그 자체가 우회 축이다).
+   */
+  it.each(['추가 입력 필요', '확인이 더 필요하다'])('「요」·「다」로 끝나는 이름은 붉는다 — %s', (planted) => {
+    expect(styleHitsIn(planted).length).toBeGreaterThan(0);
+  });
+
+  it.each(['추가 입력이 필요함', '판정 보류', '다시 불러오기', '담기'])('지침이 든 이름의 꼴은 걸리지 않는다 — %s', (kept) => {
+    expect(styleHitsIn(kept)).toEqual([]);
   });
 
   /** 지침이 쓰라고 한 꼴은 걸리지 않는다 — 넓어지는 변이는 이쪽이 잡는다. */

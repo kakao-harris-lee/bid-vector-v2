@@ -28,7 +28,7 @@ export type AwardRateState = MyBidAggregate['recordedRateState'];
  */
 export const RECONCILED_OUTCOME_DISPLAY = {
   WON: { label: '낙찰(자동 대조)', why: '내 상호가 낙찰자와 맞았습니다', tone: 'good' },
-  LOST: { label: '패찰(자동 대조)', why: '낙찰자가 내가 아니다', tone: 'bad' },
+  LOST: { label: '패찰(자동 대조)', why: '낙찰자가 내가 아닙니다', tone: 'bad' },
   FAILED_BID: { label: '유찰', why: '낙찰자 없이 끝났습니다. 판정하지 못한 것과 다릅니다', tone: 'neutral' },
   REBID: { label: '재입찰', why: '재공고는 새 공고라 새 건이 됩니다', tone: 'neutral' },
   UNDECIDABLE: {
@@ -127,7 +127,7 @@ export const AWARD_RATE_STATE_DISPLAY = {
   },
   ABSENT_NO_DECIDED_CASES: {
     label: '분모에 드는 건이 없음',
-    why: '표본은 있으나 전부 분모 밖이다(유찰·재입찰 · 판정 불가 · 미확정)',
+    why: '표본은 있으나 전부 분모 밖입니다(유찰·재입찰 · 판정 불가 · 미확정)',
     tone: 'absent',
   },
 } as const satisfies Record<AwardRateState, StateDisplay>;
@@ -138,7 +138,7 @@ export const AWARD_RATE_STATE_DISPLAY = {
  * 읽는다).
  */
 export const SUBMITTED_AMOUNT_ORIGIN_DISPLAY = {
-  OPERATOR_ENTERED: { label: '직접 입력', why: '메뉴에서 고른 것이 아니다', tone: 'neutral' },
+  OPERATOR_ENTERED: { label: '직접 입력', why: '메뉴에서 고른 것이 아닙니다', tone: 'neutral' },
   PRICE_MENU: { label: '추천 메뉴에서 고름', tone: 'neutral' },
 } as const satisfies Record<SubmittedAmountOrigin, StateDisplay>;
 

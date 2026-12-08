@@ -57,7 +57,7 @@ export const NOTIFICATION_DETAIL_DISPLAY = {
  */
 export const NOTIFICATION_BID_KIND_DISPLAY = {
   REAL: { label: '실투찰', why: '실제로 투찰한 건의 소식', tone: 'neutral' },
-  PAPER: { label: '서면 연습', why: '가상 연습이고 실제 결과가 아니다', tone: 'absent' },
+  PAPER: { label: '서면 연습', why: '가상 연습이고 실제 결과가 아닙니다', tone: 'absent' },
   NONE: { label: '공고 소식', why: '건이 아니라 공고에 붙은 소식', tone: 'neutral' },
 } as const satisfies Record<NotificationBidKind, StateDisplay>;
 
