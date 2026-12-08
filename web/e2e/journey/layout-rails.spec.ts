@@ -165,6 +165,45 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
+ * **눈에 보여야 하는 둘이 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-7 · H-9).
+ *
+ * 리디자인은 금액의 축 이름과 미판정 축의 표제를 **시각 은폐**로 내렸고(실측: 두 상자가 1×1px)
+ * 짝 단언은 **글자**만 재서 그것을 지나보냈다. 기초금액과 추정가격을 혼동하면 투찰 금액이
+ * 틀리고, 표제가 없으면 조건 이름 셋이 「확인했고 통과」로 읽힌다.
+ *
+ * jsdom 은 CSS 를 풀지 않으므로 그 층은 **꼴**(클래스)을 막고, **상자**는 여기서 잰다 — 1×1 은
+ * 시각 은폐의 서명이고, 다른 수단으로 숨겨도 상자가 사라지면 같은 단언에 걸린다.
+ */
+test('금액의 축 이름과 미판정 축의 표제가 상자를 갖는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await page.waitForLoadState('networkidle');
+
+  const boxes = await page.evaluate(() => {
+    const read = (testId: string) => {
+      const node = document.querySelector(`[data-testid="${testId}"]`);
+      if (node === null) {
+        return { testId, present: false, width: 0, height: 0 };
+      }
+      const box = node.getBoundingClientRect();
+      return { testId, present: true, width: Math.round(box.width), height: Math.round(box.height) };
+    };
+    return [read('suggestion-unjudged-label'), read('notice-amount-compact-label')];
+  });
+
+  // **비공허가 비교 앞에 선다** — 노드가 없으면 「1×1 이 아니다」가 공허하다.
+  expect(
+    boxes.filter((one) => !one.present),
+    '재야 하는 노드가 화면에 없다',
+  ).toStrictEqual([]);
+  expect(
+    boxes.filter((one) => one.width <= 1 || one.height <= 1),
+    '눈에 보여야 하는 글자가 시각 은폐로 서 있다',
+  ).toStrictEqual([]);
+});
+
+/**
  * **조건 입력칸이 가로 스크롤 상자에 갇히지 않는다**(M18/18R-1).
  *
  * 리디자인은 칩의 펼침 칸을 칩 줄(가로 스크롤 상자) **안**에 두었다. 실측에서 펼친 칸의 오른쪽이

@@ -15,6 +15,7 @@ import {
 } from '../display/worksheetDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
+import { NOTICE_AGENCY_LABEL } from '../display/noticeDisplay';
 import {
   DEADLINE_ABSENT_TEXT,
   DEADLINE_PAST_TEXT,
@@ -492,7 +493,7 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
     expect(within(card).getByTestId('notice-title').textContent).toBe(NOTICE.title);
-    expect(within(card).getByTestId('notice-agency').textContent).toBe(NOTICE.demandAgencyName);
+    expect(within(card).getByTestId('notice-agency').textContent).toBe(`${NOTICE_AGENCY_LABEL} ${NOTICE.demandAgencyName}`);
     expect(within(card).getByTestId('notice-amount').textContent).toContain('1,200,000,000원');
     expect(within(card).getByTestId('notice-status').textContent).toBe('입찰 중');
   });
@@ -553,7 +554,7 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
     await searchFor('SYN-7E1');
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
-    expect(within(card).getByTestId('notice-agency').textContent).toBe('합성 공고기관');
+    expect(within(card).getByTestId('notice-agency').textContent).toBe(`${NOTICE_AGENCY_LABEL} 합성 공고기관`);
   });
 
   it('두 기관 칸이 다 공백뿐이면 조용한 빈칸이 아니라 부재 어휘다', async () => {
@@ -566,7 +567,7 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
     await searchFor('SYN-7E1');
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
-    expect(within(card).getByTestId('notice-agency').textContent).toBe(absenceTextOf('notSent'));
+    expect(within(card).getByTestId('notice-agency').textContent).toBe(`${NOTICE_AGENCY_LABEL} ${absenceTextOf('notSent')}`);
   });
 
   it('금액이 없는 공고는 0 이 아니라 부재 어휘다', async () => {
@@ -1657,5 +1658,79 @@ describe('화면 B — 마감 칸의 갈래', () => {
     expect(slot.textContent, '지난 당일에 오늘을 썼다').not.toContain('오늘');
     // 어조는 클래스가 나른다 — 급한 어조는 수식 없는 기본 꼴이고, 차분한 쪽이 표지를 든다.
     expect(slot.className, '지난 마감을 급한 어조로 그렸다').toContain('is-calm');
+  });
+});
+
+/**
+ * **되돌아간 자리를 다시 세운다**(M18/18R-1 — 사후 리뷰 H-6 · H-7 · H-9 · M-18 · M-22 · M-24).
+ *
+ * 네 단언이 **구조**를 본다: 글자만 재면 같은 글자를 다시 `sr-only` 로 내려도 초록이고(앞 판이
+ * 그렇게 지나갔다) 불투명도도 글자를 바꾸지 않는다. jsdom 은 CSS 를 풀지 않으므로 「보이는가」의
+ * **상자**는 390px 여정이 재고, 이 층은 그 상자를 없애는 **꼴**을 막는다.
+ */
+describe('화면 B — 되돌아간 자리', () => {
+  const cancelled: queries.SuggestedNotice = { ...SUGGESTION, noticeNumber: 'SYN-CANCELLED', status: 'Cancelled' };
+
+  it('취소 카드를 불투명도로 흐리지 않는다 — 글자가 바탕과 합성되지 않게', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [cancelled], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+
+    const card = await screen.findByTestId(`suggestion-card-${cancelled.noticeNumber}`);
+
+    expect(card.className, '카드 전체를 흐렸다').not.toMatch(/\bopacity-/u);
+    // **음성 대조** — 가라앉히기 자체가 사라진 것은 아니다(면이 그 일을 한다).
+    expect(card.className, '가라앉힌 카드가 보통 카드와 같은 면이다').toContain('bg-neutral-skin');
+  });
+
+  it('취소 공고에서도 판정 슬롯이 선다 — 빈 자리는 통과로 읽힌다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [cancelled], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+
+    const card = await screen.findByTestId(`suggestion-card-${cancelled.noticeNumber}`);
+
+    expect(within(card).getByTestId('suggestion-license')).toBeTruthy();
+  });
+
+  it('금액의 축 이름이 시각 은폐가 아니다', async () => {
+    mocked.searchNotices.mockResolvedValue({ rows: [NOTICE], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const label = within(card).getByTestId('notice-amount-compact-label');
+
+    expect(label.className, '금액의 축 이름을 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+  });
+
+  it('미판정 축의 표제가 시각 은폐가 아니고 축이 설명을 펼친다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [{ ...SUGGESTION, unjudgedAxes: ['QUAL_08_REGION'] }],
+      total: 1,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    const card = await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+    const heading = within(card).getByTestId('suggestion-unjudged-label');
+
+    expect(heading.className, '표제를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+    // 알약이어야 설명으로 가는 길이 있다 — 맨 글자는 손가락이 갈 곳이 없다.
+    const axis = within(within(card).getByTestId('suggestion-unjudged')).getByRole('button');
+    expect(axis.getAttribute('aria-pressed'), '축이 알약이 아니다').toBe('false');
+    fireEvent.click(axis);
+    expect(axis.getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('발주기관 값에 보조기기 라벨이 붙는다', async () => {
+    mocked.searchNotices.mockResolvedValue({ rows: [NOTICE], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const agency = within(card).getByTestId('notice-agency');
+
+    const label = agency.querySelector('.sr-only');
+    expect(label?.textContent?.trim(), '기관명이 설명 없이 읽힌다').toBe(NOTICE_AGENCY_LABEL);
   });
 });
