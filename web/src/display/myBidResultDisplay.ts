@@ -1,6 +1,7 @@
 import type { MyBidAggregate, MyBidCase } from '../api/queries';
 
 import { amountTextOf } from './moneyDisplay';
+import { OPENING_ABSENCE_WHY } from './openingResultDisplay';
 import type { StateDisplay } from './stateDisplay';
 
 /**
@@ -26,13 +27,13 @@ export type AwardRateState = MyBidAggregate['recordedRateState'];
  * 기대한 결과인지를 한눈에 가르는 것이고, 유찰·재입찰은 **자기 결말**이라 중립이다.
  */
 export const RECONCILED_OUTCOME_DISPLAY = {
-  WON: { label: '낙찰(대사)', why: '내 상호가 낙찰자와 맞았다', tone: 'good' },
-  LOST: { label: '패찰(대사)', why: '낙찰자가 내가 아니다', tone: 'bad' },
-  FAILED_BID: { label: '유찰', why: '낙찰자가 없다 — 판정 불가가 아니라 결말이다', tone: 'neutral' },
-  REBID: { label: '재입찰', why: '재공고는 새 공고라 새 건이 된다', tone: 'neutral' },
+  WON: { label: '낙찰(자동 대조)', why: '내 상호가 낙찰자와 맞았습니다', tone: 'good' },
+  LOST: { label: '패찰(자동 대조)', why: '낙찰자가 내가 아니다', tone: 'bad' },
+  FAILED_BID: { label: '유찰', why: '낙찰자 없이 끝났습니다. 판정하지 못한 것과 다릅니다', tone: 'neutral' },
+  REBID: { label: '재입찰', why: '재공고는 새 공고라 새 건이 됩니다', tone: 'neutral' },
   UNDECIDABLE: {
     label: '아직 판정 못 함',
-    why: '견줄 상호나 개찰 결과가 아직 없다 — 패찰이 아니다',
+    why: '견줄 상호나 개찰 결과가 아직 없습니다. 패찰이 아닙니다',
     tone: 'unjudged',
   },
 } as const satisfies Record<ReconciledOutcome, StateDisplay>;
@@ -45,42 +46,42 @@ export const RECONCILED_OUTCOME_DISPLAY = {
  * 상호 축 둘은 프로필을 고치면 풀린다. 「판정 불가」 하나로 뭉치면 그 구별이 화면에서 사라진다.
  */
 export const RECONCILIATION_BLOCKER_DISPLAY = {
-  NOTICE_ABSENT: { label: '공고를 모름', why: '그 공고를 수집한 적이 없다', tone: 'absent' },
-  NOT_OPENED_YET: { label: '아직 개찰 전', why: '개찰이 지나야 견줄 결과가 생긴다', tone: 'neutral' },
-  NOT_COLLECTED: { label: '개찰 자료 없음', why: '개찰 축 원문도 결과도 아직 없다', tone: 'absent' },
+  NOTICE_ABSENT: { label: '공고를 모름', why: OPENING_ABSENCE_WHY.NOTICE_ABSENT, tone: 'absent' },
+  NOT_OPENED_YET: { label: '아직 개찰 전', why: '개찰이 지나야 견줄 결과가 생깁니다', tone: 'neutral' },
+  NOT_COLLECTED: { label: '개찰 자료 없음', why: OPENING_ABSENCE_WHY.NOT_COLLECTED, tone: 'absent' },
   OBSERVED_NOT_PROMOTED: {
     label: '원문만 적재됨',
-    why: '개찰 축 원문은 있으나 결과로 승격되지 않았다',
+    why: OPENING_ABSENCE_WHY.OBSERVED_NOT_PROMOTED,
     tone: 'unjudged',
   },
   PROGRESS_UNRECOGNIZED: {
     label: '진행구분 미등재',
-    why: '상류가 등재 어휘 밖 라벨을 보냈다 — 개찰완료로 접지 않는다',
+    why: OPENING_ABSENCE_WHY.PROGRESS_UNRECOGNIZED,
     tone: 'unjudged',
   },
   PROGRESS_ABSENT: {
     label: '진행구분 없음',
-    why: '결과 행은 있으나 진행구분 칸이 비었다',
+    why: OPENING_ABSENCE_WHY.PROGRESS_ABSENT,
     tone: 'unjudged',
   },
   OPERATOR_NAME_NOT_DECLARED: {
-    label: '내 상호 미설정',
-    why: '설정에서 상호를 적으면 이 사유는 풀린다',
+    label: '내 상호 입력 전',
+    why: '설정에서 상호를 적으면 이 사유는 풀립니다',
     tone: 'unjudged',
   },
   OPERATOR_NAME_NORMALIZES_TO_EMPTY: {
-    label: '내 상호가 빈 값',
-    why: '「주식회사」 같은 법인 표기만 남아 견줄 이름이 없다 — 설정에서 고칠 수 있다',
+    label: '내 상호에 이름 없음',
+    why: '「주식회사」 같은 법인 표기만 남아 견줄 이름이 없습니다. 설정에서 고칠 수 있습니다',
     tone: 'unjudged',
   },
   WINNER_NAME_NOT_PUBLISHED: {
     label: '낙찰자 상호 미공개',
-    why: '낙찰자가 아니라는 뜻이 아니다 — 견줄 이름이 아직 공개되지 않았다',
+    why: '낙찰자가 아니라는 뜻이 아닙니다. 견줄 이름이 아직 공개되지 않았습니다',
     tone: 'absent',
   },
   WINNER_NAME_NORMALIZES_TO_EMPTY: {
-    label: '낙찰자 상호가 빈 값',
-    why: '공개된 이름이 「주식회사」 같은 법인 표기뿐이라 견줄 수 없다',
+    label: '낙찰자 상호에 이름 없음',
+    why: '공개된 이름이 「주식회사」 같은 법인 표기뿐이라 견줄 수 없습니다',
     tone: 'absent',
   },
 } as const satisfies Record<ReconciliationBlocker, StateDisplay>;
@@ -93,12 +94,12 @@ export const OUTCOME_AGREEMENT_DISPLAY = {
   AGREE: { label: '내 기록과 같음', tone: 'good' },
   DISAGREE: {
     label: '내 기록과 다름',
-    why: '어느 쪽이 틀렸다는 판정이 아니다 — 둘이 다르다는 사실이다',
+    why: '어느 쪽이 틀렸다는 판정이 아닙니다. 둘이 다르다는 사실입니다',
     tone: 'unjudged',
   },
   NOT_COMPARABLE: {
     label: '견줄 수 없음',
-    why: '한쪽이 아직 확정이 아니다 — 없는 어긋남을 만들지 않는다',
+    why: '한쪽이 아직 확정이 아닙니다. 없는 어긋남을 만들지 않습니다',
     tone: 'unjudged',
   },
 } as const satisfies Record<OutcomeAgreement, StateDisplay>;
@@ -108,7 +109,7 @@ export const GAP_STATE_DISPLAY = {
   COMPUTED: { label: '차이 있음', tone: 'neutral' },
   AWARD_ABSENT: {
     label: '확정 낙찰가가 없어 뺄 수 없음',
-    why: '잠정 금액으로 채우지 않는다',
+    why: '잠정 금액으로 채우지 않습니다',
     tone: 'absent',
   },
 } as const satisfies Record<GapState, StateDisplay>;
@@ -121,7 +122,7 @@ export const AWARD_RATE_STATE_DISPLAY = {
   MEASURED: { label: '잰 값', tone: 'neutral' },
   ABSENT_NO_RECORDED_BIDS: {
     label: '셀 것이 없음',
-    why: '투찰 기록이 있는 실투찰 건 자체가 없다',
+    why: '투찰을 기록한 실제 투찰이 아직 없습니다',
     tone: 'absent',
   },
   ABSENT_NO_DECIDED_CASES: {
@@ -262,7 +263,7 @@ export function rateAxesOf(aggregate: MyBidAggregate): readonly [RateAxis, RateA
     {
       id: 'recorded',
       label: '내가 적은 결과 기준',
-      why: '운영자가 입찰함에 기록한 상태를 센다',
+      why: '입찰함에 기록한 상태를 셉니다',
       state: aggregate.recordedRateState,
       rate: aggregate.recordedAwardRate,
       wonCount: aggregate.recordedWonCount,
@@ -273,8 +274,8 @@ export function rateAxesOf(aggregate: MyBidAggregate): readonly [RateAxis, RateA
     },
     {
       id: 'reconciled',
-      label: '서버 대사 기준',
-      why: '공개된 낙찰 결과와 내 상호를 견준 판정을 센다',
+      label: '자동 대조 기준',
+      why: '공개된 낙찰 결과와 내 상호를 견준 판정을 셉니다',
       state: aggregate.reconciledRateState,
       rate: aggregate.reconciledAwardRate,
       wonCount: aggregate.reconciledWonCount,

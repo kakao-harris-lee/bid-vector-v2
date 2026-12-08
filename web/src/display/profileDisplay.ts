@@ -1,6 +1,7 @@
 import type { components } from '../api/generated/operator-api';
 
 import type { StateDisplay } from './stateDisplay';
+import { UNJUDGED_AXIS_DISPLAY as WORKSHEET_UNJUDGED_AXIS_DISPLAY } from './worksheetDisplay';
 
 type Profile = components['schemas']['Profile'];
 type BusinessDetailsRequest = components['schemas']['BusinessDetailsRequest'];
@@ -22,7 +23,7 @@ export type UnjudgedAxis = Profile['unjudgedAxes'][number];
 export const NARA_REGISTRATION_DISPLAY = {
   UNANSWERED: { label: '답변 전', why: '아직 답하지 않았습니다 — 「미등록」과 다른 사실입니다', tone: 'absent' },
   REGISTERED: { label: '등록', tone: 'good' },
-  NOT_REGISTERED: { label: '미등록', why: '등록하지 않았다고 답했다', tone: 'neutral' },
+  NOT_REGISTERED: { label: '미등록', why: '등록하지 않았다고 답했습니다', tone: 'neutral' },
 } as const satisfies Record<NaraRegistration, StateDisplay>;
 
 export const NARA_FIELD_DISPLAY = {
@@ -53,14 +54,14 @@ export const REGION_DISPLAY = {
 } as const satisfies Record<HeadquartersRegion, StateDisplay>;
 
 /**
- * **아직 판정하지 않는 자격 축**(M7 완료 조건 G2) — 입력이 있든 없든 V2 에 판정이 없는 축이다.
- * 화면은 **이 목록에서** 그 문면을 그린다(클라이언트가 어느 축이 미판정인지 추론하지 않는다).
+ * **아직 지원하지 않는 자격 조건**(M7 완료 조건 G2) — 입력이 있든 없든 V2 에 판정이 없다.
+ * 화면은 **이 목록에서** 그 문면을 그린다(클라이언트가 어느 조건이 미판정인지 추론하지 않는다).
+ *
+ * **표는 워크시트 쪽 하나다**(M18/18A D-12). 여기서 하는 일은 그 표를 **제 키 타입으로 읽는**
+ * 것뿐이다 — 프로필 응답과 워크시트 응답의 값 집합이 갈리면 이 줄이 컴파일에서 멈춘다.
+ * 앞 판은 두 사전이 라벨도 설명도 다르게 들어, 같은 세 조건이 화면마다 다른 말을 했다.
  */
-export const UNJUDGED_AXIS_DISPLAY = {
-  QUAL_08_REGION: { label: '지역', why: '아직 판정하지 않는다', tone: 'unjudged' },
-  QUAL_10_PERFORMANCE: { label: '수행실적', why: '아직 판정하지 않는다', tone: 'unjudged' },
-  QUAL_11_CONSTRUCTION_CAPACITY: { label: '시공능력평가금액', why: '아직 판정하지 않는다', tone: 'unjudged' },
-} as const satisfies Record<UnjudgedAxis, StateDisplay>;
+export const UNJUDGED_AXIS_DISPLAY: Readonly<Record<UnjudgedAxis, StateDisplay>> = WORKSHEET_UNJUDGED_AXIS_DISPLAY;
 
 /**
  * 자격 사실의 **세 상태**(계약) — `qualificationDeclared` 와 `licensesDeclared` 짝이 가른다.
@@ -71,8 +72,12 @@ export const UNJUDGED_AXIS_DISPLAY = {
 export type QualificationState = 'UNSET' | 'LICENSES_NOT_DECLARED' | 'DECLARED';
 
 export const QUALIFICATION_STATE_DISPLAY = {
-  UNSET: { label: '프로필 미설정', why: '빈 목록은 신고된 빈 값이 아니다', tone: 'absent' },
-  LICENSES_NOT_DECLARED: { label: '면허 미신고', why: '업종·지역어는 신고했고 면허는 아직이다', tone: 'absent' },
+  UNSET: { label: '프로필 입력 전', why: '아직 입력 전입니다', tone: 'absent' },
+  LICENSES_NOT_DECLARED: {
+    label: '면허 미신고',
+    why: '업종·지역어는 입력했고 면허는 아직 입력 전입니다',
+    tone: 'absent',
+  },
   DECLARED: { label: '신고함', tone: 'neutral' },
 } as const satisfies Record<QualificationState, StateDisplay>;
 

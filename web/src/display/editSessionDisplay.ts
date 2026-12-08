@@ -14,6 +14,9 @@ export type StrategyField = NonNullable<components['schemas']['EditSessionBeginR
 
 export type EditSessionState = EditSessionResponse['state'];
 
+/** 제외 규칙 둘이 **같은 사실**을 말한다 — 사본을 두지 않는다(M18/18A D-7). */
+const EXCLUDE_WINS_WHY = '하나라도 맞으면 제외합니다';
+
 /**
  * 설정 화면의 세 표(M7/7E-2, D-7E2-2).
  *
@@ -25,9 +28,9 @@ export type EditSessionState = EditSessionResponse['state'];
 export const STRATEGY_FIELD_DISPLAY: Record<StrategyField, StateDisplay> = {
   FOCUS_CATEGORY: { label: '관심 업종', why: '분류 코드 완전일치', tone: 'neutral' },
   FOCUS_REGION: { label: '관심 지역어', why: '공고문 지역 표기의 부분문자열', tone: 'neutral' },
-  EXCLUDE_REGION: { label: '제외 지역어', why: '하나라도 맞으면 제외가 이긴다', tone: 'neutral' },
-  REQUIRED_KEYWORD: { label: '필수 키워드', why: '모두 맞아야 통과한다', tone: 'neutral' },
-  EXCLUDE_KEYWORD: { label: '제외 키워드', why: '하나라도 맞으면 제외가 이긴다', tone: 'neutral' },
+  EXCLUDE_REGION: { label: '제외 지역어', why: EXCLUDE_WINS_WHY, tone: 'neutral' },
+  REQUIRED_KEYWORD: { label: '필수 키워드', why: '모두 맞아야 통과합니다', tone: 'neutral' },
+  EXCLUDE_KEYWORD: { label: '제외 키워드', why: EXCLUDE_WINS_WHY, tone: 'neutral' },
   MIN_BUDGET: { label: '예산 하한', why: '기초금액 기준(원)', tone: 'neutral' },
   MAX_BUDGET: { label: '예산 상한', why: '기초금액 기준(원)', tone: 'neutral' },
   MINIMUM_MATCH_SCORE: { label: '최소 적합도', tone: 'neutral' },
@@ -35,17 +38,17 @@ export const STRATEGY_FIELD_DISPLAY: Record<StrategyField, StateDisplay> = {
   // 낙찰 확률이 아니다. 라벨이 길어도 그 구분을 지우지 않는다.
   MINIMUM_PROBABILITY_SCORE: {
     label: '최소 적격 점수',
-    why: '낙찰 확률이 아니다 — 하한 이상에 들 가능성 쪽 점수다',
+    why: '낙찰 확률이 아닙니다. 하한 이상에 들 가능성 쪽 점수입니다',
     tone: 'neutral',
   },
-  BID_NOW_THRESHOLD: { label: '즉시 투찰 임계', tone: 'neutral' },
-  REVIEW_THRESHOLD: { label: '검토 임계', tone: 'neutral' },
-  CANDIDATE_LIMIT: { label: '후보 상한', why: '목록에 보이는 수의 상한이다', tone: 'neutral' },
+  BID_NOW_THRESHOLD: { label: '즉시 투찰 기준 점수', tone: 'neutral' },
+  REVIEW_THRESHOLD: { label: '검토 기준 점수', tone: 'neutral' },
+  CANDIDATE_LIMIT: { label: '후보 상한', why: '목록에 보이는 수의 상한입니다', tone: 'neutral' },
   // 기능 이름은 **사전에서 온다**(M17/17A D-1·D-3). 「거부된다」도 걷었다 — 운영자가 보는
   // 것은 서버의 판정이 아니라 **자기가 할 수 없는 일**이다.
   MAX_ACTIVE_BIDS: {
     label: '활성 투찰 상한',
-    why: `이 값이 없으면 ${GROUNDS_CHECK_VERB_STEM}할 수 없다`,
+    why: `이 값이 없으면 ${GROUNDS_CHECK_VERB_STEM}할 수 없습니다`,
     tone: 'neutral',
   },
 };
@@ -115,11 +118,11 @@ type AmountWonField = {
 
 /** 세션 상태 다섯 전수 — 종단 셋과 진행 둘이 어조로 갈린다. */
 export const EDIT_SESSION_STATE_DISPLAY = {
-  WAITING_FOR_VALUE: { label: '값을 기다린다', tone: 'neutral' },
-  WAITING_FOR_CONFIRMATION: { label: '확인을 기다린다', tone: 'neutral' },
-  APPLIED: { label: '적용됐다', tone: 'good' },
-  CANCELLED: { label: '취소됐다', why: '재개는 새 세션이다', tone: 'absent' },
-  EXPIRED: { label: '만료됐다', why: '서버가 접근 시점에 접은 판정이다', tone: 'absent' },
+  WAITING_FOR_VALUE: { label: '값 입력 대기', tone: 'neutral' },
+  WAITING_FOR_CONFIRMATION: { label: '확인 대기', tone: 'neutral' },
+  APPLIED: { label: '적용됨', tone: 'good' },
+  CANCELLED: { label: '취소됨', why: '다시 하려면 처음부터 시작해 주세요', tone: 'absent' },
+  EXPIRED: { label: '만료됨', why: '열어 본 시점에 이미 만료였습니다', tone: 'absent' },
 } as const satisfies Record<EditSessionState, StateDisplay>;
 
 /**
@@ -140,7 +143,7 @@ export const EDIT_SESSION_STATE_DISPLAY = {
  * 이유는 이 표가 **편집 세션의 사유만** 든다는 것이다(23 가운데 여덟).
  */
 export const EDIT_SESSION_CONFLICT_DISPLAY: Readonly<Record<string, StateDisplay>> = {
-  SESSION_EXPIRED: { label: '세션이 만료됐습니다', why: '새로 시작하십시오', tone: 'absent' },
+  SESSION_EXPIRED: { label: '세션이 만료됐습니다', why: '새로 시작해 주세요', tone: 'absent' },
   IDEMPOTENCY_CONFLICT: {
     label: '같은 명령에 다른 값이 왔습니다',
     why: '앞서 보낸 명령과 값이 다릅니다',
@@ -150,12 +153,12 @@ export const EDIT_SESSION_CONFLICT_DISPLAY: Readonly<Record<string, StateDisplay
   SYSTEM_ACTOR_NOT_PERMITTED: { label: '시스템 주체로는 할 수 없습니다', tone: 'bad' },
   STALE_REVISION: {
     label: '그동안 전략이 바뀌었습니다',
-    why: '지금 값을 다시 읽고 처음부터 고치십시오',
+    why: '지금 값을 다시 읽고 처음부터 고쳐 주세요',
     tone: 'bad',
   },
   INVALID_TRANSITION: { label: '지금 단계에서 할 수 없습니다', tone: 'bad' },
   SESSION_ALREADY_ACTIVE: { label: '이미 진행 중인 세션이 있습니다', tone: 'bad' },
-  EDIT_SESSION_CONFLICT: { label: '동시 편집이 부딪쳤습니다', why: '다시 시도하십시오', tone: 'bad' },
+  EDIT_SESSION_CONFLICT: { label: '동시 편집이 부딪쳤습니다', why: '다시 시도해 주세요', tone: 'bad' },
 } satisfies Partial<Record<ErrorCode, StateDisplay>>;
 
 /**

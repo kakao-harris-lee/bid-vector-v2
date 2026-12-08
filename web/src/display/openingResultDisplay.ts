@@ -3,6 +3,19 @@ import type { OpeningResultView } from '../api/queries';
 import type { StateDisplay } from './stateDisplay';
 
 /**
+ * 개찰 결과를 **아직 보지 못한 사유**의 문면 — 결과 화면의 두 사전(이 파일과
+ * `myBidResultDisplay`)이 **같은 사실**을 말하므로 한 자리에 둔다(M18/18A D-7). 앞 판은 같은
+ * 문장이 두 벌이었고, 한쪽만 고치면 두 카드가 서로 다른 말을 했다.
+ */
+export const OPENING_ABSENCE_WHY = {
+  NOTICE_ABSENT: '그 공고를 아직 받지 못했습니다',
+  NOT_COLLECTED: '개찰 결과를 아직 받지 못했습니다',
+  OBSERVED_NOT_PROMOTED: '개찰 결과를 받았으나 아직 반영되지 않았습니다',
+  PROGRESS_ABSENT: '결과는 받았으나 진행 구분이 비어 있습니다',
+  PROGRESS_UNRECOGNIZED: '처음 보는 진행 구분입니다. 개찰완료로 보지 않습니다',
+} as const;
+
+/**
  * 개찰 결과의 표시(M7/7E-3a, SET-02 표시 절반).
  *
  * **아홉 갈래를 접지 않는다**(D-7E3a-7). 계약이 「데이터가 없다 · 결과가 없다 · 아직 개찰
@@ -19,22 +32,22 @@ export type ProvisionalRankOneState = OpeningResultView['provisionalRankOneState
 export const OPENING_RESULT_STATE_DISPLAY = {
   NOTICE_ABSENT: {
     label: '공고를 모름',
-    why: '그 공고를 수집한 적이 없다',
+    why: OPENING_ABSENCE_WHY.NOTICE_ABSENT,
     tone: 'absent',
   },
   NOT_OPENED_YET: {
     label: '아직 개찰 전',
-    why: '투찰 마감이 아직 지나지 않았다',
+    why: '투찰 마감이 아직 지나지 않았습니다',
     tone: 'neutral',
   },
   NOT_COLLECTED: {
     label: '개찰 자료 없음',
-    why: '개찰 축 원문도 결과도 아직 없다',
+    why: OPENING_ABSENCE_WHY.NOT_COLLECTED,
     tone: 'absent',
   },
   OBSERVED_NOT_PROMOTED: {
     label: '원문만 적재됨',
-    why: '개찰 축 원문은 있으나 결과로 승격되지 않았다',
+    why: OPENING_ABSENCE_WHY.OBSERVED_NOT_PROMOTED,
     tone: 'unjudged',
   },
   OPENED: { label: '개찰 완료', tone: 'neutral' },
@@ -42,12 +55,12 @@ export const OPENING_RESULT_STATE_DISPLAY = {
   REBID: { label: '재입찰', tone: 'neutral' },
   PROGRESS_UNRECOGNIZED: {
     label: '진행구분 미등재',
-    why: '라벨이 등재 어휘 밖이다 — 개찰완료로 접지 않는다',
+    why: OPENING_ABSENCE_WHY.PROGRESS_UNRECOGNIZED,
     tone: 'unjudged',
   },
   PROGRESS_ABSENT: {
     label: '진행구분 없음',
-    why: '결과 행은 있으나 진행구분 칸이 비었다',
+    why: OPENING_ABSENCE_WHY.PROGRESS_ABSENT,
     tone: 'unjudged',
   },
 } as const satisfies Record<OpeningResultState, StateDisplay>;
@@ -65,7 +78,7 @@ export const PROVISIONAL_RANK_ONE_DISPLAY = {
   },
   RANK_DUPLICATED: {
     label: '순위 1이 여럿',
-    why: '동값을 임의로 깨지 않는다',
+    why: '같은 금액이 둘 이상이라 1위를 임의로 정하지 않습니다',
     tone: 'unjudged',
   },
   DETERMINED: { label: '잠정 1위 확인', tone: 'neutral' },

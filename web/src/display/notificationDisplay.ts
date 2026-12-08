@@ -3,6 +3,9 @@ import type { NotificationItem } from '../api/queries';
 import { GROUNDS_CHECK_NAME } from './featureNames';
 import type { StateDisplay } from './stateDisplay';
 
+/** 마감 알림 둘이 **같은 사실**을 말한다 — 사본을 두지 않는다(M18/18A D-7). */
+const BID_NOT_RECORDED_WHY = '아직 투찰을 기록하지 않았습니다';
+
 /**
  * 알림함의 표시(M7/7E-3a, NOTI-10).
  *
@@ -15,13 +18,13 @@ export type NotificationDetail = NonNullable<NotificationItem['detail']>;
 export type NotificationBidKind = NotificationItem['bidKind'];
 
 export const NOTIFICATION_KIND_DISPLAY = {
-  NEW_CANDIDATE: { label: '새 후보', why: '자격을 통과한 공고가 생겼다', tone: 'good' },
-  BID_DEADLINE_IMMINENT: { label: '투찰 마감 D-1', why: '아직 투찰을 기록하지 않았다', tone: 'bad' },
-  BID_DEADLINE_TODAY: { label: '투찰 마감 당일', why: '아직 투찰을 기록하지 않았다', tone: 'bad' },
+  NEW_CANDIDATE: { label: '새 후보', why: '조건에 맞는 새 공고가 생겼습니다', tone: 'good' },
+  BID_DEADLINE_IMMINENT: { label: '투찰 마감 D-1', why: BID_NOT_RECORDED_WHY, tone: 'bad' },
+  BID_DEADLINE_TODAY: { label: '투찰 마감 당일', why: BID_NOT_RECORDED_WHY, tone: 'bad' },
   DOCUMENT_DEADLINE_IMMINENT: { label: '서류 기한 D-2', tone: 'bad' },
   OPENING_COMPLETED: { label: '개찰 완료', tone: 'neutral' },
   AWARD_DECIDED: { label: '낙찰 여부 확정', tone: 'neutral' },
-  NOTICE_REVISED: { label: '공고 변경', why: '정정공고가 떴다', tone: 'neutral' },
+  NOTICE_REVISED: { label: '공고 변경', why: '정정공고가 떴습니다', tone: 'neutral' },
   // 이름은 **사전에서 온다**(M17/17A D-1·D-3) — 버튼과 알림이 같은 기능을 다른 이름으로
   // 부르면 운영자가 알림함에서 자기가 누른 것을 찾지 못한다.
   BID_PRICE_REQUEST_RECORDED: { label: `${GROUNDS_CHECK_NAME} 기록`, tone: 'neutral' },

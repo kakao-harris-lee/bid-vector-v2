@@ -72,7 +72,7 @@ export const ONBOARDING_ITEM_STEP = {
 } as const satisfies Record<OnboardingItem, OnboardingStepId>;
 
 export const ONBOARDING_ITEM_DISPLAY = {
-  TRADE_NAME: { label: '상호', why: '법인 표기 — 공고문 대사의 운영자 쪽 입력입니다', tone: 'neutral' },
+  TRADE_NAME: { label: '상호', why: '개찰 결과의 낙찰자 이름과 자동 대조하는 데 씁니다', tone: 'neutral' },
   NARA_READINESS: {
     label: '나라장터 준비',
     why: '등록 여부 · 등록분야 · 인증서 만료일 — 자기 신고입니다',
