@@ -120,12 +120,27 @@ describe('진입 문서의 바깥 출처 — 전문에서', () => {
     ]);
   });
 
-  it('사람이 눌러서 가는 링크는 이 축이 아니다 — 음성 대조', () => {
-    expect(remoteHtmlOrigins('<a href="https://www.g2b.go.kr/x">열기</a>')).toStrictEqual([]);
-    // 그 태그의 **다른 속성**은 여전히 본다 — 덜어내는 것은 주소 하나다.
-    expect(remoteHtmlOrigins('<a href="https://www.g2b.go.kr/x" ping="https://evil.example.test">열기</a>')).toStrictEqual([
+  /**
+   * **면제가 없다**(cr r2 D-22′). 앞 판은 `<a href>` 의 값을 비웠고, 그 면제가 글자라 그 꼴로
+   * 위장한 문자열이 함께 비워졌다 — 아래 둘이 그 변이다.
+   */
+  it('앵커 꼴로 위장한 문자열도 센다 — 면제가 없다', () => {
+    expect(remoteHtmlOrigins('<script>go("<a href=\'https://evil.example.test/x\'>")</script>')).toStrictEqual([
       'https://evil.example.test',
     ]);
+    expect(remoteHtmlOrigins('<!-- <a href="https://evil.example.test/x">메모</a> -->')).toStrictEqual([
+      'https://evil.example.test',
+    ]);
+  });
+
+  it('사람이 눌러서 가는 링크도 이제 센다 — 오늘 이 문서에는 링크가 없다', () => {
+    expect(remoteHtmlOrigins('<a href="https://www.g2b.go.kr/x">열기</a>')).toStrictEqual([
+      'https://www.g2b.go.kr',
+    ]);
+  });
+
+  it('우리 출처의 상대 주소는 위반이 아니다 — 음성 대조', () => {
+    expect(remoteHtmlOrigins('<a href="/notices/1">열기</a><img src="/logo.svg" />')).toStrictEqual([]);
   });
 
   it('우리 출처의 진입 스크립트는 위반이 아니다 — 음성 대조', () => {
@@ -141,6 +156,15 @@ describe('조립된 주소', () => {
 
   it('호스트가 따라오면 이 축이 아니다 — 그 쪽은 출처 집합이 센다', () => {
     expect(assembledOriginFragments('https://www.g2b.go.kr/link')).toStrictEqual([]);
+  });
+
+  /**
+   * **일부러 세지 않는 꼴**(cr r2 L-8). 프로토콜 상대 조각을 위반으로 세면 이 저장소의 **방어
+   * 자체**가 붉는다 — 되돌아갈 주소 가드가 그 꼴을 막으려고 같은 글자를 리터럴로 쓴다.
+   */
+  it('프로토콜 상대 조각은 이 축이 보지 않는다 — 방어가 그 글자를 쓴다', () => {
+    expect(assembledOriginFragments("raw.startsWith('//')")).toStrictEqual([]);
+    expect(assembledOriginFragments('//')).toStrictEqual([]);
   });
 
   it('스킴 꼴이 아닌 글자에는 붉지 않는다 — 음성 대조', () => {

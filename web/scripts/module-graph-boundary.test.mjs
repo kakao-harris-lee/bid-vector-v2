@@ -13,7 +13,7 @@ import {
   isAllowedAssetKind,
   isAllowedModuleKind,
   isFontAsset,
-  fontOriginPrefix,
+  fontOriginDir,
   graphImporters,
   classifyModuleId,
   isInsideRoot,
@@ -305,20 +305,26 @@ describe('서체 자산의 원천과 수', () => {
    * **우리 트리에 같은 이름의 디렉터리를 만든 변이**(수정 라운드 1 — cr r1 L-1). 앞 판은 원천
    * 이름의 **부분 문자열**을 봤고, 그래서 이 꼴이 위반 0 이었다.
    */
-  it('우리 트리의 같은 이름 디렉터리에서 온 서체는 위반이다 — 접두로 잰다', () => {
-    const disguised = {
-      type: 'asset',
-      fileName: 'assets/Evil-abc.woff2',
-      originalFileNames: [`src/vendor/${FONT_ASSET_DIR}/evil.woff2`],
-    };
-    expect(fontAssetFindings({ a: disguised }).offenders).toHaveLength(1);
-    // 음성 대조 — 설치본의 그 자리에서 온 것은 통과한다(절대 경로 꼴도 같다).
-    const absolute = {
-      type: 'asset',
-      fileName: 'assets/Pretendard-abc.woff2',
-      originalFileNames: [`/repo/web/${fontOriginPrefix()}PretendardVariable.subset.0.woff2`],
-    };
-    expect(fontAssetFindings({ a: absolute }).offenders).toStrictEqual([]);
+  /**
+   * **위장한 원천 둘**(cr r1 L-1 · cr r2 L-9). ①같은 이름의 디렉터리, ②한 칸 깊은 중첩
+   * `node_modules`. 둘째는 접두 포함 판정을 지나갔다 — 이제 프로젝트 뿌리에서 푼 경로로 잰다.
+   */
+  it.each([
+    ['같은 이름의 디렉터리', `src/vendor/${FONT_ASSET_DIR}/evil.woff2`],
+    ['중첩된 node_modules', `src/vendor/node_modules/${FONT_PACKAGE}/${FONT_ASSET_DIR}/evil.woff2`],
+  ])('우리 트리의 %s 에서 온 서체는 위반이다', (_name, origin) => {
+    const disguised = { type: 'asset', fileName: 'assets/Evil-abc.woff2', originalFileNames: [origin] };
+    expect(fontAssetFindings({ a: disguised }, { webRootReal: '/repo/web' }).offenders).toHaveLength(1);
+  });
+
+  it('설치본의 그 자리에서 온 서체는 통과한다 — 음성 대조(상대·절대 두 꼴)', () => {
+    for (const origin of [
+      `node_modules/${FONT_PACKAGE}/${FONT_ASSET_DIR}/PretendardVariable.subset.0.woff2`,
+      `${fontOriginDir('/repo/web')}/PretendardVariable.subset.1.woff2`,
+    ]) {
+      const asset = { type: 'asset', fileName: 'assets/Pretendard-abc.woff2', originalFileNames: [origin] };
+      expect(fontAssetFindings({ a: asset }, { webRootReal: '/repo/web' }).offenders, origin).toStrictEqual([]);
+    }
   });
 
   it('원천을 모르는 자산은 위반이다 — 모르는 것을 통과시키지 않는다', () => {
