@@ -267,22 +267,26 @@ export function assetOffenders(bundle) {
  * 원천은 번들러가 자산에 적어 주는 목록(`originalFileNames`)으로 본다. 그것이 **비어 있으면
  * 위반**이다: 원천을 모르는 자산은 분류할 수 없고, 모르는 것을 통과시키지 않는다.
  *
- * **경로의 접두로 잰다 — 부분 문자열이 아니다**(수정 라운드 1 — cr r1 L-1). 앞 판은 「원천 이름에
- * 그 디렉터리 이름이 들어 있는가」였고, 그러면 **우리 트리에 같은 이름의 디렉터리를 만들면** 그
- * 축이 통과했다(실측: `src/vendor/dist/web/variable/woff2-dynamic-subset/evil.woff2` 위반 0).
- * 이제 설치본 안의 그 자리인가를 본다 — 같은 파일의 경계 술어가 쓰는 꼴이다.
+ * **프로젝트 뿌리에서 푼 절대 경로로 잰다**(cr r1 L-1 → cr r2 L-9). 판이 둘 틀렸다: ①처음에는
+ * 「원천 이름에 그 디렉터리 이름이 들어 있는가」라 **우리 트리에 같은 이름의 디렉터리**를 만들면
+ * 통과했고, ②다음에는 「접두로 시작하거나 `/접두`를 포함」이라 **한 칸 깊은 중첩**
+ * (`src/vendor/node_modules/<패키지>/…`)이 통과했다 — 이 저장소의 무시 목록은 그 이름을 `/web/`
+ * 로 앵커하므로 그런 경로는 커밋될 수 있다.
+ *
+ * 이제 같은 파일의 경계 술어와 **같은 꼴**이다: 원천을 프로젝트 뿌리에서 풀어 설치본의 그
+ * 디렉터리 **아래인가**를 본다. 글자가 아니라 경로다.
  */
-export function fontOriginPrefix(assetDir = FONT_ASSET_DIR) {
-  return `node_modules/${FONT_PACKAGE}/${assetDir.replaceAll('\\', '/')}/`;
+export function fontOriginDir(webRootReal, assetDir = FONT_ASSET_DIR) {
+  return resolve(webRootReal, 'node_modules', FONT_PACKAGE, assetDir);
 }
 
-export function fontAssetFindings(bundle, { assetDir = FONT_ASSET_DIR } = {}) {
+export function fontAssetFindings(bundle, { assetDir = FONT_ASSET_DIR, webRootReal } = {}) {
   const fonts = Object.values(bundle).filter((one) => one.type === 'asset' && isFontAsset(one.fileName));
-  const prefix = fontOriginPrefix(assetDir);
+  const root = webRootReal ?? realpathSync(process.cwd());
+  const expected = fontOriginDir(root, assetDir) + sep;
   const fromPackage = (name) => {
-    // 상대·절대 어느 꼴로 적히든 **설치본의 그 자리**인가를 본다(경로 성분 경계로).
-    const path = name.replaceAll('\\', '/').replace(/^\.\//u, '');
-    return path.startsWith(prefix) || path.includes(`/${prefix}`);
+    const path = resolve(root, name.replaceAll('\\', '/'));
+    return path.startsWith(expected);
   };
   const offenders = fonts
     .filter((one) => {
@@ -381,7 +385,7 @@ export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
         );
       }
 
-      const fonts = fontAssetFindings(bundle);
+      const fonts = fontAssetFindings(bundle, { webRootReal: realpathSync(webRoot) });
       if (fonts.offenders.length > 0) {
         this.error(
           `번들의 서체 자산이 **${FONT_PACKAGE} 의 ${FONT_ASSET_DIR}** 밖에서 왔다 — 자산의 ` +

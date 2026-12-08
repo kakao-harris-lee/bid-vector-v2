@@ -4,6 +4,8 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { PILL_TONE_CLASS } from '../src/components/StatusPill';
+
 import {
   CARD_SEPARATION_FLOOR,
   NON_TEXT_RATIO,
@@ -247,16 +249,28 @@ const MUTED_CARD_PAIRS = [
 ];
 
 /**
- * **가라앉힌 면이 알약의 면과 접히지 않는다**(수정 라운드 1 — cr r1 M-1).
+ * **가라앉힌 면이 어느 면과도 접히지 않는다**(수정 라운드 1 — cr r1 M-1 · 라운드 2 — M-4).
  *
  * 첫 판은 가라앉힌 카드에 중립 어조의 면을 빌렸는데, 중립·부재 알약의 바탕이 **같은 토큰**이라
  * 그 카드 위의 배지가 바탕과 한 면이 되어 알약의 모양이 사라졌다 — 이 slice 가 사이드바에서 닫은
  * 접힘과 같은 꼴이다. 하한과 사유는 현재 자리의 면과 같다.
+ *
+ * **모집단은 어조 표에서 유도한다**(라운드 2). 첫 고침은 손으로 고른 둘(중립·부재)만 보았고,
+ * 그래서 어두운 판에서 **적합 알약과 1.001** 로 접힌 것을 단언이 보지 못했다 — D-2 가 취소
+ * 카드에서도 판정 슬롯을 세우라 했으므로 「취소 + 면허 적합」이 바로 그 그림이다. 화면 test 가
+ * 금지 클래스 집합을 유도하는 **같은 표**를 여기서도 읽어, 어조가 늘면 이 단언도 함께 는다.
  */
-const MUTED_SURFACE_PAIRS = [
-  { name: '가라앉힌 면 ↔ 중립 알약의 면', other: 'neutral-skin' },
-  { name: '가라앉힌 면 ↔ 부재 알약의 면', other: 'absent-skin' },
+const PILL_SURFACE_TOKENS = [
+  ...new Set(
+    Object.values(PILL_TONE_CLASS)
+      .flatMap((one) => one.split(' '))
+      .filter((one) => one.startsWith('bg-'))
+      .map((one) => one.slice('bg-'.length)),
+  ),
 ];
+
+/** 알약의 면 전부 + 보통 카드 · 바탕 · 현재 자리의 면. */
+const MUTED_SURFACE_OTHERS = [...PILL_SURFACE_TOKENS, 'card', 'page', 'selected-skin'];
 
 /**
  * **선택 어조는 다른 면이다**(사후 리뷰 M-15). 「지금 서 있는 자리」가 중립·부재와 같은 값이면
@@ -309,14 +323,17 @@ describe('리디자인이 만든 쌍 — 두 판에서 직접', () => {
     expect(failing.map((pair) => `${pair.name} ${pair.ratio.toFixed(2)} < ${pair.floor}`)).toStrictEqual([]);
   });
 
-  it.each(['light', 'dark'])('%s 에서 가라앉힌 면이 알약의 면과 접히지 않는다', (mode) => {
+  it.each(['light', 'dark'])('%s 에서 가라앉힌 면이 어느 면과도 접히지 않는다', (mode) => {
     const tokens = palette[mode];
     const muted = tokenOf(tokens, 'card-muted', '가라앉힌 면');
 
-    expect(MUTED_SURFACE_PAIRS.length, '표가 비면 아래가 공허하다').toBeGreaterThan(1);
-    const collapsed = MUTED_SURFACE_PAIRS.map((pair) => {
-      const other = tokenOf(tokens, pair.other, pair.name);
-      return { ...pair, value: other, ratio: contrastOf(muted, other) };
+    // **비공허 선행** — 어조 표의 행마다 면 하나를 받았는가(둘이 같은 면을 쓰면 여기서 붉는다).
+    expect(PILL_SURFACE_TOKENS, '어조 표에서 면을 전부 받지 못했다').toHaveLength(
+      Object.keys(PILL_TONE_CLASS).length,
+    );
+    const collapsed = MUTED_SURFACE_OTHERS.map((name) => {
+      const other = tokenOf(tokens, name, `가라앉힌 면 ↔ ${name}`);
+      return { name, value: other, ratio: contrastOf(muted, other) };
     }).filter((pair) => pair.value === muted || pair.ratio < CARD_SEPARATION_FLOOR);
 
     expect(collapsed.map((pair) => `${pair.name} ${pair.ratio.toFixed(3)}`)).toStrictEqual([]);
