@@ -119,8 +119,8 @@ grep -E "^C\.key\.P1\.($KEYS)\|" "$O"                  # D-1 ② 일곱 부류�
 ## job `container` — 어느 명령을 돌렸고 어느 것을 넘겼는가 (D-17′)
 
 판정은 열거가 아니라 **종료 코드**다. 이 slice 가 그 job 에 넣는 입력은 **runbook §14.7b** 하나이고,
-그것을 읽는 명령은 가드·예약 감시·밖의 감시 술어 **셋**이다(저장소 전수: runbook 을 읽는 스크립트
-다섯 가운데 그 job 이 부르는 것이 그 셋이다).
+그것을 읽는 명령은 가드·예약 감시·밖의 감시 술어 **셋**이다 — 저장소 전수로 그 runbook 을 **언급하는**
+스크립트가 다섯이고, 파일을 **실제로 읽는** 것은 그 셋이다(나머지 둘은 주석에서 이름만 댄다).
 
 | 명령 | exit | 한 줄 |
 | --- | --- | --- |
@@ -161,6 +161,8 @@ runbook 코드 블록에 **두 번** 서 있었다(§14.7 · 이 slice 의 §14.
 초록이 되지만 그것은 다중집합 기벽을 등재본에 새기는 일이라, **복사를 걷고 참조로** 고쳤다(그 절의
 산문이 이미 「§14.7 과 같은 명령이고 창만 다르다」고 적고 있었다). 고친 뒤 코드 블록 횟수 **1**.
 
+| 명령 | exit | 한 줄 |
+| --- | --- | --- |
 | 수정 라운드의 전건 `./tools/one-command-check.sh` | **0** | `BUILD SUCCESSFUL in 46m 43s` · 433 중 156 실행. Kotlin 이 바뀌었으므로 test 가 실제로 돌았다(위 「전수 실행의 증거」) |
 | 표적 재검증 `:workflow:ktlintCheck :app:ktlintCheck :app:test --tests '…FloorTrustGateTest'` | **0** | `BUILD SUCCESSFUL in 35s`. **표적이 비지 않았다** — 리포트 XML 로 `tests=11 failures=0 errors=0` 확인 |
 | 정적 게이트 묶음 `--continue` | 1 → 고친 뒤 표적 0 | `Build completed with 3 failures`. `:app:test` 의 실패는 **둘**이고(1358 중 2) `at` 줄 전수로 전부 `FloorTrustGateTest` 의 ⓑ·ⓑ′ 였다 — 다른 클래스 0 |
@@ -172,3 +174,17 @@ runbook 코드 블록에 **두 번** 서 있었다(§14.7 · 이 slice 의 §14.
 
 **이 라운드의 새 public 표면 0.** 더한 선언은 처분 enum 의 파생 술어 하나, 슬롯 계수의 칸 하나,
 `app` 모듈 `internal` 전처리 하나다. HTTP 표면·응답 칸·쓰기 표면 **0**.
+
+## 수정 라운드 2 (cr r2 `approve` 뒤의 장부·문면 정리) — 2026-12-09
+
+| 명령 | exit | 한 줄 |
+| --- | --- | --- |
+| `./tools/prod-guards-check.sh`(§14.7b 를 두 블록으로 가른 뒤, 전경) | **0** | 통과 **1981** · 어긋남 **0** — 줄 집합을 건드리지 않았다(세 경로 가족을 담은 코드 블록 줄 수 불변) |
+| 바뀐 test 셋 표적(`SuggestionEndpointTest` · `FloorTrustGateTest` · `NoticeKindTransitionTest`) | **0** | `BUILD SUCCESSFUL in 45s` · 세 클래스 모두 **11/11** · 실패·오류 0(리포트 XML 로 표적이 비지 않음을 확인) |
+| 값싼 정적 묶음 `--continue`(`--dry-run` 으로 계획에 test 0 을 먼저 확인) | **0** | `BUILD SUCCESSFUL in 22s` · 계획 237 task · **test task 0**. `gateExecutionGate`·`gateRegistrationGate` 를 둘 다 뺀 묶음이 처음으로 분 단위 아래로 내려왔다 |
+
+**변이 ④ — LOW-c 가 닫은 경계를 직접 쟀다.** 하위 타입 하나를 400 목록에서 **404 목록으로 옮겼다**
+(바꿔치우기 · numstat `1/1`). 앞 판의 등식은 이 변이에서 **초록이었다**(처리기 전부의 합집합을 봤다).
+좁힌 뒤에는 **그 등식이 붉는다** — `SuggestionEndpointTest` 11 중 **4 실패**(등식 하나 + 거동 셋).
+변이 전 `git status --porcelain` 빈 출력을 확인했고(evidence 변경은 `stash` 로 치웠다) 변이를
+`git checkout --` 로 되돌린 뒤 다시 빈 출력을 확인했다.
