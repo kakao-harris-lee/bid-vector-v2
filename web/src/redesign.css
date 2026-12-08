@@ -104,11 +104,17 @@
     background: color-mix(in srgb, var(--color-card) 20%, transparent);
   }
 
+  /*
+    **뒤집힌 면의 글자색이 채움이다**(M18/18R-1 · 사후 리뷰 M-14). 이 띠는 어두운 면 위에 서고
+    (`.bv-obanner` 가 `ink` 면이다) 어두운 판에서는 그 면이 **밝은 크림**으로 뒤집힌다 — 앞 판은
+    거기에 밝은 살구색 강조를 올려 2.16:1 이었다(비텍스트 기준 3). 보조기술은 `aria-valuenow` 로
+    괜찮았고 **보는 사람만 못 봤다**.
+  */
   .bv-track > span {
     display: block;
     height: 100%;
     border-radius: inherit;
-    background: var(--color-accent);
+    background: var(--color-card);
   }
 
   .bv-count {
@@ -118,8 +124,13 @@
     padding: 14px 16px;
   }
 
+  /*
+    **같은 어조의 짝을 쓴다**(M18/18R-1 · 사후 리뷰 M-13). 앞 판은 옅은 경고 면 위에 강조색을
+    올려 밝은 판에서 4.31:1 이었고(본문 기준 4.5), 그 조합은 대비 게이트가 유도하는 쌍 밖이라
+    CI 는 초록이었다. 어조의 짝(`*-skin`/`*-ink`)은 게이트가 재는 쌍이다.
+  */
   .bv-count .n {
-    color: var(--color-accent);
+    color: var(--color-bad-ink);
     font-size: 24px;
     font-weight: 800;
     line-height: 1.2;

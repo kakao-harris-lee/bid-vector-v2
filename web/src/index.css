@@ -30,7 +30,12 @@
   --color-control-line: #8b8478;
   --color-accent: #c93e2e;
   --color-accent-ink: #ffffff;
-  --color-selected-skin: #f0ece4;
+  /*
+    **「지금 서 있는 자리」는 다른 면이다**(M18/18R-1 · 사후 리뷰 M-15). 앞 판은 이 값이 중립·부재와
+    **같았고**, 그래서 비활성 항목에 마우스를 올리면 활성 항목과 같은 면이 됐다 — 보조기술은
+    `aria-current` 로 괜찮았고 보는 사람이 현재 자리를 잃었다. 짝 단언이 두 판에서 그 접힘을 센다.
+  */
+  --color-selected-skin: #e4ded2;
   --color-selected-ink: #1c1a17;
   --color-neutral-skin: #f0ece4;
   --color-neutral-ink: #4a4843;
@@ -65,7 +70,7 @@
       --color-control-line: #a79e90;
       --color-accent: #f08a7b;
       --color-accent-ink: #24110d;
-      --color-selected-skin: #3a342d;
+      --color-selected-skin: #413a32;
       --color-selected-ink: #f5f1e9;
       --color-neutral-skin: #35302a;
       --color-neutral-ink: #e9e3d8;

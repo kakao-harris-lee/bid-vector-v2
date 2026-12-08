@@ -1254,7 +1254,9 @@ export function WorksheetScreen() {
           className="bv-count flex w-full items-center justify-between gap-4 md:w-auto md:shrink-0"
         >
           <div>
-            <span id={deadlineLabelId} className="text-xs font-bold text-accent">
+            {/* 글자색은 **그 면의 어조 짝**이다(M18/18R-1) — 앞 판은 옅은 경고 면 위의 강조색이라
+                12px 에서 4.31:1 이었다. 수 쪽은 스타일시트가 같은 처분을 든다. */}
+            <span id={deadlineLabelId} className="text-xs font-bold text-bad-ink">
               투찰 마감까지
             </span>
             {/* 문면은 **표시층이 고른다**(M18/18R-1) — 앞 판은 「보내지 않음」과 「읽지 못함」을
