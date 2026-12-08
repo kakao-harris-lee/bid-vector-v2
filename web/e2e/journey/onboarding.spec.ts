@@ -443,7 +443,7 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   // **`exact`** — 부분 일치면 전략 패널의 `관심 업종` 입력도 같은 패턴에 걸린다(CR r1 LOW).
   // 오늘은 단계마다 카드 하나뿐이라 지나가지만, 화면 전체 locator 가 남의 건을 집는 자리다.
   await page.getByLabel('업종(쉼표)', { exact: true }).fill('토목공사업');
-  await page.getByLabel('면허를 신고함').check();
+  await page.getByTestId('licenses-declared').check();
   await page.getByLabel('면허(쉼표)', { exact: true }).fill('토목건축공사업');
   await page.getByLabel('지역어(쉼표)', { exact: true }).fill('서울');
   const afterFacts = await saveAndReread(page, reads, '자격 사실 저장');
@@ -532,7 +532,7 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   // ③ 과 같은 사유로 `exact` 다(CR r1 지적이 ③ 만 닫혔던 자리 — CR r2 LOW).
   await page.getByLabel('업종(쉼표)', { exact: true }).fill('');
   await page.getByLabel('지역어(쉼표)', { exact: true }).fill('');
-  await page.getByLabel('면허를 신고함').uncheck();
+  await page.getByTestId('licenses-declared').uncheck();
   const afterFactsCleared = await saveAndReread(page, reads, '자격 사실 저장');
 
   expect(afterFactsCleared.pending).toContain('BUSINESS_TYPES');

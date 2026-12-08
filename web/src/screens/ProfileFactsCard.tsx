@@ -116,12 +116,18 @@ export function ProfileFactsCard({
           라운드 2 에서도 바뀌지 않았다.
         */}
         <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
+          {/*
+            **문구에 묶인 locator 를 testId 로 옮긴다**(D-20). 이 라벨의 글자가 바뀌면
+            (「신고」 → 「입력」 · D-28) 라벨로 잡던 세 자리가 함께 깨진다 — 여정 둘과 단위 하나가
+            그것이었다. 암묵 레이블과 접근 이름은 그대로다(글자만 바뀐다).
+          */}
           <input
             type="checkbox"
+            data-testid="licenses-declared"
             checked={form.licensesDeclared}
             onChange={(event) => setFacts({ ...form, licensesDeclared: event.target.checked })}
           />
-          면허를 신고함
+          면허를 입력함
           <span className="text-xs text-ink-soft">(끄면 면허 목록을 비워 보냅니다)</span>
         </label>
         <div className="mt-2">

@@ -168,7 +168,7 @@ describe('프로필 — 쓰기는 계약의 모양을 지킨다', () => {
     mocked.replaceQualificationFacts.mockResolvedValue(profile());
     renderSection();
 
-    fireEvent.click(await screen.findByLabelText(/면허를 신고함/u));
+    fireEvent.click(await screen.findByTestId('licenses-declared'));
     fireEvent.click(screen.getByRole('button', { name: '자격 사실 저장' }));
 
     await waitFor(() => expect(mocked.replaceQualificationFacts).toHaveBeenCalled());

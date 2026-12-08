@@ -74,11 +74,11 @@ export type QualificationState = 'UNSET' | 'LICENSES_NOT_DECLARED' | 'DECLARED';
 export const QUALIFICATION_STATE_DISPLAY = {
   UNSET: { label: '프로필 입력 전', why: '아직 입력 전입니다', tone: 'absent' },
   LICENSES_NOT_DECLARED: {
-    label: '면허 미신고',
+    label: '면허 입력 전',
     why: '업종·지역어는 입력했고 면허는 아직 입력 전입니다',
     tone: 'absent',
   },
-  DECLARED: { label: '신고함', tone: 'neutral' },
+  DECLARED: { label: '입력함', tone: 'neutral' },
 } as const satisfies Record<QualificationState, StateDisplay>;
 
 /** 판정은 **서버가 준 두 boolean** 에서만 나온다 — 목록의 길이로 추론하지 않는다. */
