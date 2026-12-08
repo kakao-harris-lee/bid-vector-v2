@@ -133,17 +133,19 @@ function Verdict({ price }: { readonly price: BidPriceRequestResponse }) {
         </p>
       )}
       <dl className="grid gap-3 sm:grid-cols-2">
-        <KeyValueRow label="멈춘 단계" testId="drop-stage" value={price.dropStage ?? null} />
-        <KeyValueRow label="멈춘 사유" testId="drop-reason" value={price.dropReasonCode ?? null} />
+        <KeyValueRow label="멈춘 단계" testId="drop-stage" value={price.dropStage ?? null} absence="notSent" />
+        <KeyValueRow label="멈춘 사유" testId="drop-reason" value={price.dropReasonCode ?? null} absence="notSent" />
         <KeyValueRow
           label="판정 사유 코드"
           testId="verdict-reasons"
           value={price.verdictReasonCodes.length === 0 ? null : price.verdictReasonCodes.join(', ')}
+        absence="notSent"
         />
         <KeyValueRow
           label="걸린 감시 규칙"
           testId="failed-watch-rules"
           value={price.failedWatchRuleIds.length === 0 ? null : price.failedWatchRuleIds.join(', ')}
+        absence="notSent"
         />
       </dl>
     </DisclosureSection>
@@ -170,6 +172,7 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
           // 응답의 상한은 과거 행을 보증하지 않는다. 통화는 **응답이 든 칸**을 그대로 넘긴다
           // (codex r3 신설 ② — 앞 판은 `null` 을 못박아 다른 통화의 수에 「원」을 붙였다).
           value={baseAmountText(price.baseAmountWon, price.baseAmountCurrency)}
+        absence="notSent"
         />
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-ink-soft">기초금액이 정해진 방식</dt>
@@ -306,6 +309,7 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
           label="요건이 온 필드"
           testId="license-source-fields"
           value={price.licenseRequirementSourceFields.length === 0 ? null : price.licenseRequirementSourceFields.join(', ')}
+        absence="notSent"
         />
         <KeyValueRow
           label="공고가 요구한 면허"
@@ -315,16 +319,19 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
               ? null
               : price.licenseRequiredLicenses.join(', ')
           }
+        absence="notSent"
         />
         <KeyValueRow
           label="충족한 제한그룹"
           testId="license-groups-satisfied"
           value={price.licenseGroupsSatisfied.length === 0 ? null : price.licenseGroupsSatisfied.join(', ')}
+        absence="notSent"
         />
         <KeyValueRow
           label="미충족 제한그룹"
           testId="license-groups-missing"
           value={price.licenseGroupsMissing.length === 0 ? null : price.licenseGroupsMissing.join(', ')}
+        absence="notSent"
         />
         {/* **원문을 그리지 않는다**(팀장 판정 2026-11-18). 서버의 출처 문자열은 QUAL-05 의
             **재현용 값**이라 개발 식별자를 담는다 — 그것은 사용자 문면이 아니다. 운영자가 알아야
@@ -335,8 +342,9 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
           hint="면허 판정에 쓴 규칙표의 판입니다. 규칙이 바뀌어도 지난 판정을 그 판으로 되짚을 수 있습니다."
           testId="license-policy"
           value={policyVersionTextOf(price.licensePolicyEffectiveFrom)}
+        absence="notSent"
         />
-        <KeyValueRow label="읽지 못한 요건 행" testId="license-unparsable" value={`${price.licenseUnparsableRowCount}`} />
+        <KeyValueRow label="읽지 못한 요건 행" testId="license-unparsable" value={`${price.licenseUnparsableRowCount}`} absence="notSent" />
       </dl>
       <p className="mt-2">
         <StateBadge display={displayOrUnknown(LICENSE_MISSING_DETAIL_DISPLAY, price.licenseMissingDetailState)} />

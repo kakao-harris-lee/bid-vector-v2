@@ -52,8 +52,14 @@ function AbsenceSample() {
   return (
     <div>
       <dl>
-        <KeyValueRow label="상호" value={null} testId="trade-name" />
-        <KeyValueRow label="본사 소재지" value="" testId="region" />
+        {/*
+          **같은 원시 요소가 두 축을 그린다**(M18/18A 계약 갱신 ③ D-24). 프로필 값은 운영자가
+          적는 칸이고(사후 리뷰 H-4) 응답의 칸은 서버 축이다 — 이 표본이 **그 둘을 다** 이
+          요소로 그려야 아래 「사유 전수」 단언이 이 길에서도 공허하지 않다.
+        */}
+        <KeyValueRow label="상호" value={null} testId="trade-name" absence="notEntered" />
+        <KeyValueRow label="본사 소재지" value="" testId="region" absence="notEntered" />
+        <KeyValueRow label="멈춘 단계" value={null} testId="drop-stage" absence="notSent" />
       </dl>
       <SummaryTile label="적격" face={tileUnavailable('서버가 계수를 내지 않는다')} testId="eligible" />
       <SummaryTile label="투찰" face={tileValue('12')} testId="submitted" />

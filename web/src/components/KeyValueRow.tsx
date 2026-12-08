@@ -85,20 +85,23 @@ export function useTermHint(
  * 적는 칸**(프로필의 상호·업종·면허 · 전략의 값). 사유를 하나로 못박으면 뒤쪽 칸이 「응답이
  * 싣지 않았다」로 읽히고, 그것은 화면이 서버에게 없는 빚을 지우는 꼴이다.
  *
- * 기본값은 `notSent` 다 — 오늘 부르는 자리의 다수이고, 더하는 쪽(운영자 축)이 명시한다.
+ * **기본값을 두지 않는다**(계약 갱신 ③ D-24 · `AbsentValue.reason` 과 같은 사유). 기본값이
+ * 「응답이 싣지 않았다」면, 운영자가 넣는 칸을 새로 그리며 인자를 빠뜨린 자리가 **조용히 틀린
+ * 말을 한다** — H-4 가 지적한 접힘이 다시 서는 길이다. 필수로 두면 빠뜨린 자리에서 타입 검사가
+ * 멈춘다(증인: 인자를 뺀 호출 하나로 `typecheck` 가 붉는다).
  */
 export function KeyValueRow({
   label,
   value,
   hint,
   testId,
-  absence = 'notSent',
+  absence,
 }: {
   readonly label: string;
   readonly value: string | null;
   readonly hint?: string;
   readonly testId?: string;
-  readonly absence?: AbsenceReason;
+  readonly absence: AbsenceReason;
 }) {
   const { describedBy, termNode, hintNode } = useTermHint(hint);
   return (

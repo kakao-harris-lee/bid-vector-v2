@@ -1237,6 +1237,7 @@ export function WorksheetScreen() {
               testId="worksheet-amount"
               hint={BASE_AMOUNT_TERM_HINT}
               value={amountText}
+            absence="notSent"
             />
           </dl>
         </div>
