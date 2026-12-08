@@ -114,8 +114,12 @@ emptied_reason AS (
 ),
 
 -- ── 원문 모집단 둘 ────────────────────────────────────────────────────────────
+-- **원문 본문(`payload`)을 이 절에서 끌지 않는다**(D-18). 이 CTE 는 공고 목록 갈래 **전건**을 실체화하고
+-- 본문은 행마다 수 KB 다 — 끌면 고르기 전에 전건의 본문이 실체화된다. 그래서 이 절은 **가벼운 칸만**
+-- 들고, 본문은 아래 `pop` 이 **고른 행에만** PK 로 붙인다. 첫 판의 운영 실행이 문장 시간 상한(180s)에
+-- 가까웠던 자리다.
 raw_list AS MATERIALIZED (
-  SELECT r.observation_key, r.payload, r.observed_at, r.inserted_at, r.pii_masked_at,
+  SELECT r.observation_key, r.observed_at, r.inserted_at, r.pii_masked_at,
          r.payload_fields ->> 'bidNtceNo'  AS no,
          r.payload_fields ->> 'bidNtceOrd' AS ord
     FROM raw_observation r
@@ -124,22 +128,27 @@ raw_list AS MATERIALIZED (
 unmasked AS MATERIALIZED (
   SELECT * FROM raw_list WHERE pii_masked_at IS NULL
 ),
--- P1 — 후보마다 가장 늦은 걷기 한 행(승자 규칙은 머리말).
+-- P1 — 후보마다 가장 늦은 걷기 한 행(승자 규칙은 머리말). 관측 키와 차수 표지만 든다.
 p1 AS MATERIALIZED (
   SELECT DISTINCT ON (u.no, u.ord)
-         u.observation_key, u.payload, c.is_top_collected, c.is_top_candidate
+         u.observation_key, c.is_top_collected, c.is_top_candidate
     FROM unmasked u
     JOIN cand_flagged c ON c.notice_number = u.no AND c.notice_round = u.ord
    ORDER BY u.no, u.ord, u.observed_at DESC, u.inserted_at ASC, u.observation_key ASC
 ),
 -- P2 — 가장 늦게 걷힌 미마스킹 행의 커밋된 상한.
 p2 AS MATERIALIZED (
-  SELECT observation_key, payload FROM unmasked ORDER BY observed_at DESC, observation_key ASC LIMIT 20000
+  SELECT observation_key FROM unmasked ORDER BY observed_at DESC, observation_key ASC LIMIT 20000
 ),
+-- 본문은 **여기서 한 번만** 붙는다 — `raw_observation` 의 PK(`observation_key`)로 고른 행만 읽는다.
 pop AS MATERIALIZED (
-  SELECT 'P1' AS pop, observation_key, payload FROM p1
-  UNION ALL
-  SELECT 'P2' AS pop, observation_key, payload FROM p2
+  SELECT k.pop, k.observation_key, r.payload
+    FROM (
+      SELECT 'P1' AS pop, observation_key FROM p1
+      UNION ALL
+      SELECT 'P2' AS pop, observation_key FROM p2
+    ) k
+    JOIN raw_observation r USING (observation_key)
 ),
 -- **판독 실패를 조용히 접지 않는다.** `payload` 는 TEXT(원문 바이트 그대로)라 JSON 으로 서지 않는
 -- 행이 있을 수 있고, 그대로 `::jsonb` 를 걸면 질의 전체가 **한 행 때문에** 선다. 판정은
