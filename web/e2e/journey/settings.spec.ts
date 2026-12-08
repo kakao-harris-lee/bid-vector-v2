@@ -14,7 +14,7 @@ import { teardownMessage, teardownStep } from './teardown';
 import { nameSourcesInPage } from './touchMeasure';
 
 import {
-  ABSENT,
+  ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
   journeyContext,
   signIn,
@@ -344,7 +344,8 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
   const cleared = await setRequiredKeyword(page, '');
   expect(cleared.state).toBe('APPLIED');
   expect(cleared.revision, '지우는 것도 쓰기다 — 개정이 또 오른다').toBeGreaterThan(revisionAfterSet);
-  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT);
+  // **전략 값은 운영자가 정하는 칸이다**(H-4) — 서버 축의 글자가 아니다.
+  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT_NOT_ENTERED);
 
   const after = await readSuggestions(page);
   expect(after.resultState, '조건을 지우면 그 빈 얼굴로 돌아온다').toBe('WATCH_NOT_CONFIGURED');
