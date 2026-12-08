@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import { assertDistRoot, bundleAssetPaths, EXPECTED_ASSET_SHAPE } from './bundle-shape.mjs';
+import { NOTICES_FILE_NAME } from '../../scripts/third-party-notices.mjs';
 
 /**
  * v r4 M-2 · CR r4 L-5 — 여정의 자산 허용 집합이 **산출물에서 그냥 파생**되면 자산이 늘 때
@@ -71,15 +72,25 @@ describe('dist 루트 모양', () => {
   const dir = (name) => ({ name, isFile: () => false });
 
   it('진입 문서와 자산 디렉터리 둘이면 통과한다', () => {
-    expect(assertDistRoot([file('index.html'), dir('assets')])).toStrictEqual(['assets', 'index.html']);
+    expect(assertDistRoot([file('index.html'), dir('assets'), file(NOTICES_FILE_NAME)])).toStrictEqual([
+      'assets',
+      'index.html',
+      NOTICES_FILE_NAME,
+    ]);
   });
 
   it('복사된 파일이 하나라도 있으면 그 이름을 적어 멈춘다', () => {
-    expect(() => assertDistRoot([file('index.html'), dir('assets'), file('rows.json')])).toThrow(/rows\.json/u);
+    expect(() =>
+      assertDistRoot([file('index.html'), dir('assets'), file(NOTICES_FILE_NAME), file('rows.json')]),
+    ).toThrow(/rows\.json/u);
+    // **고지가 사라지는 쪽도 붉는다** — 받는 것은 이름 하나이고 그 하나가 빠지면 등식이 깨진다.
+    expect(() => assertDistRoot([file('index.html'), dir('assets')])).toThrow(/third-party-notices/u);
   });
 
   it('복사된 디렉터리도 센다', () => {
-    expect(() => assertDistRoot([file('index.html'), dir('assets'), dir('static')])).toThrow(/static/u);
+    expect(() =>
+      assertDistRoot([file('index.html'), dir('assets'), file(NOTICES_FILE_NAME), dir('static')]),
+    ).toThrow(/static/u);
   });
 
   it('빈 루트는 통과하지 않는다 — 빌드가 아무것도 내지 않은 것도 사실이다', () => {
