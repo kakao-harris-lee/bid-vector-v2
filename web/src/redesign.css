@@ -6,8 +6,13 @@
     font-variant-numeric: tabular-nums;
   }
 
+  /*
+    그림자의 색은 **토큰에서 온다**(M18/18R-2 — 사후 리뷰 M-25). 앞 판은 이 자리에 16진 리터럴을
+    적었고, 대비 게이트가 읽는 파일 밖이라 아무도 그 색을 보지 않았다. 알파까지 토큰이 드는
+    이유는 그 파일의 주석이 적는다 — 출하되던 바이트를 그대로 둔다.
+  */
   .bv-mcard {
-    box-shadow: 0 1px 0 rgb(28 26 23 / 0.03);
+    box-shadow: 0 1px 0 var(--color-shadow);
   }
 
   .bv-mtitle {
