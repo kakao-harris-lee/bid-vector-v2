@@ -40,11 +40,14 @@ const RETIRED_DECLARATION = 'display/featureNames.ts';
 /* ── 금지 꼴 — 두 층이 읽는 한 자리 ───────────────────────────────────────────── */
 
 /**
- * 금지 꼴을 **렌더 층의 선언에서** 읽는다(AST — 문자열 grep 은 주석 한 줄로 열린다). 정본이 그
- * 파일에 있는 이유는 경계다: `src` 의 TS 프로그램에는 node 타입이 없어 그 층이 데이터 파일을
- * 읽을 수 없다. 사본을 두는 대신 **한 선언을 두 층이 나눠 쓴다**.
+ * 금지 꼴·문체 꼴을 **렌더 층의 선언에서** 읽는다(AST — 문자열 grep 은 주석 한 줄로 열린다).
+ * 정본이 그 파일에 있는 이유는 경계다: `src` 의 TS 프로그램에는 node 타입이 없어 그 층이 데이터
+ * 파일을 읽을 수 없다. 사본을 두는 대신 **한 선언을 두 층이 나눠 쓴다**.
  *
- * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고, 그 상태에서 게이트는 초록을 보고한다.
+ * **reader 는 한 벌이다**(cr r3 LOW 2). 앞 판은 이 함수가 「선언 찾기 → `as` 벗기기 → 원소 순회 →
+ * 키 읽기 → 비면 던지기」를 [objectLiteralsOf] 와 같은 모양으로 **다시 썼다** — 「로직이 두 벌」을
+ * 고치던 라운드가 세 벌째를 더한 꼴이었다. 필수 키·선택 키를 인자로 받는 하나로 접었고, 이
+ * 함수는 그 호출의 이름만 남는다(비면 그쪽이 던진다).
  */
 /**
  * 리터럴 하나의 글자 — **폴백을 두지 않는다**(cr r2 LOW B). `String.raw` 태그 템플릿에서
@@ -117,59 +120,7 @@ export function objectLiteralsOf(text, name, required, optional = []) {
 }
 
 export function shapesOf(text, name = 'COPY_FORBIDDEN_SHAPES') {
-  const source = sourceOf(RENDER_LAYER, text);
-  let shapes = null;
-  ts.forEachChild(source, (node) => {
-    if (!ts.isVariableStatement(node)) {
-      return;
-    }
-    for (const declaration of node.declarationList.declarations) {
-      if (
-        !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== name ||
-        declaration.initializer === undefined
-      ) {
-        continue;
-      }
-      const array = ts.isAsExpression(declaration.initializer)
-        ? declaration.initializer.expression
-        : declaration.initializer;
-      if (!ts.isArrayLiteralExpression(array)) {
-        continue;
-      }
-      shapes = array.elements.map((element) => {
-        if (!ts.isObjectLiteralExpression(element)) {
-          throw new Error('금지 꼴 선언의 원소가 객체 리터럴이 아니다');
-        }
-        const read = (key, optional = false) => {
-          const property = element.properties.find(
-            (one) => ts.isPropertyAssignment(one) && one.name.getText(source) === key,
-          );
-          if (property === undefined || !ts.isPropertyAssignment(property)) {
-            if (optional) {
-              return undefined;
-            }
-            throw new Error(`금지 꼴 선언에 ${key} 가 없다`);
-          }
-          const value = property.initializer;
-          if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-            return value.text;
-          }
-          // `String.raw` 태그 템플릿 — 이스케이프를 그대로 쓰려고 그 꼴로 적는다.
-          if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
-            return value.template.rawText ?? value.template.text;
-          }
-          throw new Error(`금지 꼴 선언의 ${key} 가 리터럴이 아니다`);
-        };
-        // `exceptLike` 는 문체 꼴에만 있다(D-25) — 금지 꼴에는 없으므로 선택이다.
-        return { name: read('name'), source: read('source'), exceptLike: read('exceptLike', true) };
-      });
-    }
-  });
-  if (shapes === null || shapes.length === 0) {
-    throw new Error(`렌더 층에서 꼴 선언(${name})을 읽지 못했다`);
-  }
-  return shapes;
+  return objectLiteralsOf(text, name, ['name', 'source'], ['exceptLike']);
 }
 
 /**
@@ -709,7 +660,8 @@ describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
   /**
    * **표본 전수가 선언의 판정과 같다**(D-32 · cr r2 LOW B). 렌더 층이 **같은 선언**을 두고 같은
    * 주장을 들므로, 이 등식이 「두 층이 같은 표본에 같은 판정을 낸다」를 묶는다 — 로직은 두 벌이고
-   * 합칠 수 없다(W-4 가 `src` 밖 import 를 떨어뜨린다).
+   * 합칠 수 없다(`src` 밖 모듈은 TS 프로그램에 들지 않아 그 import 가 **`typecheck` 에서**
+   * 멈춘다 — W-4 는 그 불변식을 단언하는 쪽이다).
    *
    * 표본에는 **다듬기 집합이 없으면 조용해지는 둘**이 있다(낫표로 끝나는 절 · 괄호로 싼 절).
    */
