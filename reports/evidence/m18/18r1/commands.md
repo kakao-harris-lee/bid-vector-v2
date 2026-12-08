@@ -3,6 +3,10 @@
 acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.yml`). 아래 수는 전부 명령의
 출력에서 왔고, 손으로 옮긴 수는 없다. 출력 전문은 싣지 않는다(핵심 결과 한 줄).
 
+**아래 표는 수정 라운드 1 의 마지막 산출물 커밋에서 다시 돌린 결과다.** `web` job 은 전부 다시
+돌렸고(여정 포함), `container` 는 이 라운드가 **닿는 명령**만 다시 돌렸다 — 어느 쪽인지는 그
+절이 열로 가른다.
+
 ## `web` job — 전부 돌았다
 
 | # | 명령 | exit | 결과 한 줄 |
@@ -12,7 +16,7 @@ acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.ym
 | W-3 | `npm run typecheck` | 0 | 두 프로그램 모두 출력 없음 |
 | W-4 | `npm run gate:src-tree` | 0 | 경계 전제 성립(한 줄 요약) |
 | W-5 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 와 바이트까지 같다 |
-| W-6 | `npm run test` | 0 | 파일 82 · test 2402 통과 |
+| W-6 | `npm run test` | 0 | 파일 82 · test 2410 통과 |
 | W-7 | `npm run gate:tests` | 0 | 등록부 기준 skipped/todo/failed 0 |
 | W-8 | `npm run build` | 0 | 산출물 94(js 1 · css 1 · woff2 92) |
 | W-9 | `npm run gate:boundary-canary` | 0 | 메인·워커 두 그래프에서 거부 |
@@ -20,32 +24,38 @@ acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.ym
 | W-11 | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | BUILD SUCCESSFUL |
 | W-12 | `npm run test:e2e:journey` | 0 | 여정 39 통과 · flaky 0 · 건너뜀 0 · spec 12/12 |
 
-`npm run test` 의 수는 착수 때 2337 이었다 — 이 slice 가 더한 단언이 그 차이다.
+`npm run test` 의 수는 착수 때 2337 이었다 — 이 slice 가 더한 단언이 그 차이다(수정 라운드 1 이
+여덟을 더했다).
 
 ## `container` job — 이 slice 가 **닿는 명령**을 돌았다
 
 web 이미지는 번들을 자기 안에서 굽고 서체 라이선스 원문을 함께 싣는다. 그래서 그 이미지를 만드는
 명령과 그것을 재는 게이트가 이 slice 의 대상이고, 아래가 그 전부다.
 
-| 단계 | 명령 | exit | 결과 한 줄 |
-| --- | --- | --- | --- |
-| S-20z | `./tools/workflow-step-refs-check.sh .github/workflows` | 0 | 매달린 `steps.<id>` 0 |
-| S-20z3 | `./tools/pulse-workflow-check.sh` | 0 | 구조·임계 등식 |
-| S-20z4 | `./tools/pulse-check-guard.sh` | 0 | 경우 44/44 |
-| S-20z2 | `./tools/workflow-action-pins-check.sh .github/workflows` | 0 | `uses` 25 건 전부 핀 |
-| S-21a | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | 위 W-11 과 같은 산출물 |
-| S-21b | `docker build -f docker/app.Dockerfile -t bidvector/app:local .` | 0 | 이미지 생성 |
-| S-21c | `./tools/local-tls-build.sh` | 0 | web·proxy 두 이미지 · caddy 바이너리 해시 일치 |
-| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | `/srv` 파일 95 · size 76,411,065 / cap 90,000,000 |
-| S-22b3 | `./tools/image-hygiene-check.sh bidvector/proxy:local …-proxy.properties` | 0 | 통과 |
-| S-22e2 | `./tools/vuln-scan-check.sh bidvector/web:local web …` | 0 | 차단 후보(HIGH·CRITICAL, only-fixed) **0** · 미등재 0 |
-| S-26 | `./tools/local-tls-smoke.sh` | 0 | 로컬 패키징 스모크 통과 |
-| S-27 | `./tools/prod-env-keys-check.sh` | 0 | 키 18개 등식 |
-| S-27b | `./tools/prod-proxy-sites-check.sh --proxy-image bidvector/proxy:local` | 0 | 하위 라우트 4개 등식 |
-| S-27c | `./tools/prod-nginx-check.sh --proxy-image bidvector/proxy:local` | 0 | 불변 3표지 · 새 거동 |
-| S-27f | `./tools/census/readonly-role-check.sh` | 0 | ok=257 bad=0 |
-| S-27d | `./tools/prod-guards-check.sh` | 0 | 통과 |
-| S-27e | `./tools/prod-alert-check.sh` | 0 | 통과 |
+「라운드」 열이 이 라운드에 **다시 돌린 것**과 앞 라운드 결과를 **그대로 두는 것**을 가른다. 다시
+돌린 넷은 web 번들이 바뀌었기 때문이다(이미지가 번들을 자기 안에서 굽는다). 그대로 두는 것들은
+이 라운드의 변경이 그 산출물에 닿지 않는다 — 이 라운드는 `web/src`·`web/scripts`·고지 문서만
+만졌다(`docker/**`·`.github/**`·`tools/**` 변경 0).
+
+| 단계 | 명령 | exit | 라운드 | 결과 한 줄 |
+| --- | --- | --- | --- | --- |
+| S-20z | `./tools/workflow-step-refs-check.sh .github/workflows` | 0 | 그대로 | 매달린 `steps.<id>` 0 |
+| S-20z3 | `./tools/pulse-workflow-check.sh` | 0 | 그대로 | 구조·임계 등식 |
+| S-20z4 | `./tools/pulse-check-guard.sh` | 0 | 그대로 | 경우 44/44 |
+| S-20z2 | `./tools/workflow-action-pins-check.sh .github/workflows` | 0 | 그대로 | `uses` 25 건 전부 핀 |
+| S-21a | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | 그대로 | 위 W-11 과 같은 산출물 |
+| S-21b | `docker build -f docker/app.Dockerfile -t bidvector/app:local .` | 0 | 그대로 | 이미지 생성 |
+| S-21c | `./tools/local-tls-build.sh` | 0 | **다시** | web·proxy 두 이미지 · caddy 바이너리 해시 일치 |
+| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | **다시** | `/srv` 파일 95 · size 76,411,088 / cap 90,000,000 |
+| S-22b3 | `./tools/image-hygiene-check.sh bidvector/proxy:local …-proxy.properties` | 0 | 그대로 | 통과 |
+| S-22e2 | `./tools/vuln-scan-check.sh bidvector/web:local web …` | 0 | **다시** | 차단 후보(HIGH·CRITICAL, only-fixed) **0** · 미등재 0 |
+| S-26 | `./tools/local-tls-smoke.sh` | 0 | **다시** | 로컬 패키징 스모크 통과 |
+| S-27 | `./tools/prod-env-keys-check.sh` | 0 | 그대로 | 키 18개 등식 |
+| S-27b | `./tools/prod-proxy-sites-check.sh --proxy-image bidvector/proxy:local` | 0 | 그대로 | 하위 라우트 4개 등식 |
+| S-27c | `./tools/prod-nginx-check.sh --proxy-image bidvector/proxy:local` | 0 | 그대로 | 불변 3표지 · 새 거동 |
+| S-27f | `./tools/census/readonly-role-check.sh` | 0 | 그대로 | ok=257 bad=0 |
+| S-27d | `./tools/prod-guards-check.sh` | 0 | 그대로 | 통과 |
+| S-27e | `./tools/prod-alert-check.sh` | 0 | 그대로 | 통과 |
 
 ### 돌리지 않은 `container` 단계와 사유
 
@@ -91,6 +101,13 @@ CI 는 같은 job 안에서 그 이미지를 굽는다(S-21b). 굽고 다시 돌
 | D-7 | 네 칸의 합 == 표본 · 화면이 센 칸 부재 · 도장이 같은 축 | **붉음**(넷째 칸이 화면의 셈) |
 | D-9 | 스타일시트가 **쓰는** 쌍이 두 판에서 기준을 넘는다 | **붉음**(밝은 판 `accent/bad-skin` 4.31 · 어두운 판 `accent/ink` 2.16) |
 | D-9 | 현재 자리의 면이 중립·부재와 접히지 않는다 | **붉음**(두 쌍 모두 1.000) |
+| D-21 | 가라앉힌 면이 알약의 면과 접히지 않는다(두 판) | **붉음**(두 쌍 모두 1.000 — 같은 토큰이었다) |
+| D-22 | 진입 문서의 바깥 출처 0(전문) | **붉음**(인라인 스크립트·`use` 변이 둘) |
+| D-23 | 우리 원문이 주소를 조립하지 않는다 | **붉음**(템플릿·이어 붙이기 변이 둘) |
+| D-24 | 설명 한 줄이 넷째 칸의 이름을 부른다 | **붉음**(이름만 고친 변이) |
+
+위 넷은 **수정 라운드 1** 의 것이다 — 단언을 먼저 쓰고, 고치기 전 판(또는 그 판으로 되돌린
+변이)에서 붉은 것을 확인한 뒤 고쳤다.
 
 ## 게이트 변이 — 설계 검토의 다섯 행
 
@@ -111,6 +128,28 @@ CI 는 같은 job 안에서 그 이미지를 굽는다(S-21b). 굽고 다시 돌
 D-9 의 단언도 같은 축으로 섰다: 전경·배경 토큰을 **스타일시트에서 읽으므로**, 앞 판의 토큰으로
 되돌리는 변이가 그 자리에서 붉는다(위 표의 「고치기 전」이 그 측정이다).
 
+### 수정 라운드 1 — 리뷰어가 고안한 우회와 재측정
+
+리뷰 r1 의 변이 열 중 **둘이 통과**했다(진입 문서의 인라인 주소 · 조립한 주소). 그 둘이 이
+라운드의 M-2·M-3 이고, 술어를 바꾼 뒤 같은 자리를 다시 쟀다. 술어가 바뀌었으므로 **그 술어가
+받던 기존 두 행도 다시** 쟀다. 전부 한 줄 교체(1/1)이거나 한 줄 더하기(1/0)이고, 되돌린 뒤
+porcelain 빈 출력을 확인했다(스크립트 마지막 줄).
+
+| 행 | 변이 | 잡은 자리 |
+| --- | --- | --- |
+| 새 1 인라인 스크립트 | 진입 문서에 `<script>` 안의 원격 주소 | 원문 게이트(진입 문서 전문) — 앞 판에서는 **통과했다** |
+| 새 2 `use` 의 주소 | 진입 문서에 `<use href>` 의 원격 주소 | 같은 자리 — 앞 판에서는 **통과했다** |
+| 새 3 템플릿 조립 | 표시층에서 `` `https://${host}/…` `` | 원문 게이트(조립 꼴) — 앞 판에서는 **통과했다** |
+| 새 4 이어 붙이기 | 표시층에서 `'https://' + host + …` | 같은 자리 — 앞 판에서는 **통과했다** |
+| 새 5 면을 되돌림 | 가라앉힌 면의 토큰 값 → 중립 알약의 면 값 | 대비 test(접힘, 밝은 판에서 1.000) |
+| 새 6 이름만 고침 | 넷째 칸의 이름만 다른 값으로 | 화면 test(설명이 그 이름을 부르지 않는다) |
+| 재측정 4 | 앞 판의 CDN 한 줄로 되돌린다 | 원문 게이트 둘 · 번들 게이트(바깥 출처) |
+| 재측정 2′ | 서체 자산의 원천 디렉터리 교체 | 번들 게이트(원천 밖에서 왔다 — 이제 **경로 접두**로 판정) |
+
+L-1 의 변이(우리 트리에 같은 이름의 디렉터리)는 번들러가 실제로 그 자리에서 자산을 읽어야 하는
+꼴이라 **단위 자리에서** 쟀다: 같은 이름의 디렉터리에서 온 원천은 위반 1, 설치본의 그 자리에서
+온 원천은 위반 0(절대 경로 꼴 포함).
+
 ## 캡처
 
 `_workspace/m18-18r/captures/{before,after}/` — 같은 스텁·같은 뷰포트(390×844, DPR 2)·같은 차례로
@@ -121,4 +160,7 @@ D-9 의 단언도 같은 축으로 섰다: 전경·배경 토큰을 **스타일�
 | `01-home.png` | 마감 도장의 테두리·여백 · 금액의 축 이름 · 미판정 축의 표제와 알약 · 취소 카드(불투명도 → 면, 판정 슬롯) · 마감 없는 공고의 한 줄 · 머리 요약의 「오늘 마감」 |
 | `02-start.png` | 시작하기 띠의 여백 · 진행률 채움의 색 |
 | `03-worksheet.png` | 카운트다운 카드의 테두리·여백·글자색 · 고정 넘김 버튼의 자리 |
-| `04-results.png` | 성적표 네 칸과 절 머리의 표본 · 낙찰 도장의 건수 |
+| `04-results.png` | 성적표 네 칸과 절 머리의 표본 · 낙찰 도장의 건수 · 넷째 칸의 이름과 보이는 설명 한 줄 |
+
+`after` 는 **수정 라운드 1 의 마지막 산출물 커밋**에서 다시 찍었다(가라앉힌 카드의 면과 성적표
+넷째 칸이 그 라운드에 바뀐다). `before` 는 base 그대로라 다시 찍지 않았다.
