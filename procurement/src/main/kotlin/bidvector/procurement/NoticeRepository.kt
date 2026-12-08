@@ -51,4 +51,24 @@ enum class StatusObservationOutcome {
 
     /** 전이표가 거부했다 — 쓰지 않고 센다(D-10′). 오늘의 전이표에서는 종단 상태(낙찰·실패)에서만 난다. */
     REJECTED,
+    ;
+
+    /**
+     * 그 원문이 공고 종류를 **싣고 있었는가**(M18/18C D-20). 「어휘 밖」도 싣고 있었다 — 값이 있었고
+     * 읽지 못한 것이다.
+     *
+     * 이 축을 세는 이유는 [UNRECOGNIZED] 가 덮지 못하는 회귀가 있기 때문이다. 상류가 **키 자체를**
+     * 응답에서 빼면 모든 관측이 [NOT_OBSERVED] 로 가고 상태 축 계수 셋이 전부 0 으로 평온해진다 —
+     * 100% 에서 0% 로 가는 변화를 아무 줄도 말하지 않는다. C0 은 그 키가 열린 후보 **전건**에 실려
+     * 있음을 보였으므로, 이 수가 0 으로 떨어지는 것이 그 회귀의 증인이다.
+     *
+     * 소진 `when` 으로 적는다 — 처분이 하나 늘면 컴파일러가 그 자리에서 분류를 강제한다(부정 술어
+     * 하나로 쓰면 새 처분이 조용히 「실려 있었다」로 들어온다).
+     */
+    val carriedNoticeKind: Boolean
+        get() =
+            when (this) {
+                NOT_OBSERVED -> false
+                NO_EVENT, MOVED, ALREADY, UNRECOGNIZED, REJECTED -> true
+            }
 }

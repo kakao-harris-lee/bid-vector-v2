@@ -18,6 +18,7 @@ internal class SlotTally {
     private var updated = 0
     private var unchanged = 0
     private var rejected = 0
+    private var noticeKindCarried = 0
     private var statusMoved = 0
     private var unknownNoticeKind = 0
     private var statusRejected = 0
@@ -45,10 +46,13 @@ internal class SlotTally {
     /**
      * 상태 축 처분을 센다(M18/18C D-9 · D-10′). **「움직였다」는 쓰기가 섰을 때만 센다** — 저장이
      * 거부되면 트랜잭션이 되감기므로 상태도 쓰이지 않았다(그 행은 [rejected] 가 이미 센다).
-     * 「묻지 않았다」·「사건 없음」·「이미 그 상태였다」는 세지 않는다 — 정상 경로의 다수이고, 세면
-     * 마침 줄이 모집단을 되읊는다.
+     * 「사건 없음」·「이미 그 상태였다」는 세지 않는다 — 정상 경로의 다수이고, 세면 마침 줄이 모집단을
+     * 되읊는다. **「묻지 않았다」는 세는 대신 뒤집어 센다**(D-20): 종류를 싣고 있던 행 수를 올려,
+     * 상류가 그 키를 통째로 빼는 회귀가 0 으로 드러나게 한다. 어느 처분이 「싣고 있었다」인가는
+     * [StatusObservationOutcome.carriedNoticeKind] 가 소진 `when` 으로 정한다.
      */
     private fun countStatus(result: NoticePersistResult) {
+        if (result.status.carriedNoticeKind) noticeKindCarried++
         when (result.status) {
             StatusObservationOutcome.NOT_OBSERVED,
             StatusObservationOutcome.NO_EVENT,
@@ -64,7 +68,16 @@ internal class SlotTally {
     }
 
     fun writes(): WriteTally =
-        WriteTally(inserted, updated, unchanged, rejected, statusMoved, unknownNoticeKind, statusRejected)
+        WriteTally(
+            inserted,
+            updated,
+            unchanged,
+            rejected,
+            noticeKindCarried,
+            statusMoved,
+            unknownNoticeKind,
+            statusRejected,
+        )
 
     fun toAccounting(): CollectionAccounting =
         source.toAccounting(

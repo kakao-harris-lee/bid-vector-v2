@@ -40,6 +40,7 @@ class CollectNoticesTallyTest {
                 updated = 1,
                 unchanged = 1,
                 rejected = 1,
+                noticeKindCarried = 0,
                 statusMoved = 0,
                 unknownNoticeKind = 0,
                 statusRejected = 0,
@@ -83,5 +84,44 @@ class CollectNoticesTallyTest {
         slot.writes.statusMoved shouldBe 1
         slot.writes.unknownNoticeKind shouldBe 1
         slot.writes.statusRejected shouldBe 1
+    }
+
+    /**
+     * **M18/18C D-20** — 상류가 공고 종류 키를 응답에서 **통째로 빼면** 상태 축 계수 셋이 전부 0 으로
+     * 평온해진다. 그 회귀를 증언하는 것은 「종류를 싣고 있던 행 수」뿐이므로, 같은 표본을 두 번 돌려
+     * **그 수만 다르고 나머지는 같음**을 잰다(계수가 모집단을 되읊지 않는다는 것도 함께 선다 —
+     * 싣고 있던 수는 모집단보다 작다).
+     */
+    @Test
+    fun `종류를 싣고 있던 행 수를 센다 — 키가 사라지면 그 수가 준다`() {
+        val numbers = listOf("N-KIND-1", "N-KIND-2", "N-NO-KIND")
+        fun tallyWhen(carried: (String) -> StatusObservationOutcome): WriteTally {
+            val fixture =
+                CollectionFixture(
+                    notices =
+                        RecordingNoticeRepository(
+                            outcomeFor = { PersistOutcome.Inserted },
+                            statusFor = { carried(it.id.number.value) },
+                        ),
+                )
+            return fixture.singleSlotFor(construction, numbers).writes
+        }
+
+        val withKey =
+            tallyWhen { number ->
+                if (number == "N-NO-KIND") {
+                    StatusObservationOutcome.NOT_OBSERVED
+                } else {
+                    StatusObservationOutcome.NO_EVENT
+                }
+            }
+        val keyGone = tallyWhen { StatusObservationOutcome.NOT_OBSERVED }
+
+        withKey.noticeKindCarried shouldBe 2
+        withKey.noticeKindCarried shouldBe numbers.size - 1
+        keyGone.noticeKindCarried shouldBe 0
+        keyGone shouldBe withKey.copy(noticeKindCarried = 0)
+        StatusObservationOutcome.entries.filterNot { it.carriedNoticeKind } shouldBe
+            listOf(StatusObservationOutcome.NOT_OBSERVED)
     }
 }

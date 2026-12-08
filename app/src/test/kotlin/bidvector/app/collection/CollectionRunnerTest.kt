@@ -250,9 +250,9 @@ class CollectionRunnerTest {
                 "collection slot date=2026-09-01 source=construction received=2 normalized=2 duplicate=0 " +
                     "dropped=0 dropReasons={} sourceTotal=2 pages=1 truncated=none unknownFields=0 " +
                     "quotaExceeded=0 backoffSkipped=0 inserted=2 updated=0 unchanged=0 rejected=0 " +
-                    "statusMoved=0 unknownNoticeKind=0 statusRejected=0",
-                "collection finished slots=1 truncatedSlots=0 statusMoved=0 unknownNoticeKind=0 " +
-                    "statusRejected=0 halted=false exit=0",
+                    "noticeKindCarried=0 statusMoved=0 unknownNoticeKind=0 statusRejected=0",
+                "collection finished slots=1 truncatedSlots=0 noticeKindCarried=0 statusMoved=0 " +
+                    "unknownNoticeKind=0 statusRejected=0 halted=false exit=0",
             )
         exits.codes shouldContainExactly listOf(0)
     }
@@ -271,8 +271,8 @@ class CollectionRunnerTest {
 
         truncatedExits.codes shouldContainExactly listOf(2)
         truncated.written.last() shouldBe
-            "collection finished slots=1 truncatedSlots=1 statusMoved=0 unknownNoticeKind=0 " +
-            "statusRejected=0 halted=false exit=2"
+            "collection finished slots=1 truncatedSlots=1 noticeKindCarried=0 statusMoved=0 " +
+            "unknownNoticeKind=0 statusRejected=0 halted=false exit=2"
         quotaExits.codes shouldContainExactly listOf(2)
         quota.written.any {
             it.startsWith("collection halted cause=QuotaExhausted date=2026-09-01 source=construction")
@@ -297,8 +297,8 @@ class CollectionRunnerTest {
         ).run(DefaultApplicationArguments())
 
         lines.written.last() shouldBe
-            "collection finished slots=1 truncatedSlots=0 statusMoved=0 unknownNoticeKind=2 " +
-            "statusRejected=0 halted=false exit=0"
+            "collection finished slots=1 truncatedSlots=0 noticeKindCarried=2 statusMoved=0 " +
+            "unknownNoticeKind=2 statusRejected=0 halted=false exit=0"
     }
 
     @Test

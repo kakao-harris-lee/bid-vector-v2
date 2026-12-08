@@ -28,7 +28,8 @@ internal fun slotLine(report: CollectionSlotReport): String {
         "pages=${accounting.pagesFetched} truncated=${accounting.truncationCause ?: "none"} " +
         "unknownFields=${accounting.unknownFields} quotaExceeded=${accounting.quotaExceeded} " +
         "backoffSkipped=${accounting.backoffSkipped} inserted=${writes.inserted} updated=${writes.updated} " +
-        "unchanged=${writes.unchanged} rejected=${writes.rejected} statusMoved=${writes.statusMoved} " +
+        "unchanged=${writes.unchanged} rejected=${writes.rejected} " +
+        "noticeKindCarried=${writes.noticeKindCarried} statusMoved=${writes.statusMoved} " +
         "unknownNoticeKind=${writes.unknownNoticeKind} statusRejected=${writes.statusRejected}"
 }
 
@@ -44,6 +45,7 @@ internal fun finishLine(
     exitCode: CollectionExitCode,
 ): String =
     "collection finished slots=${report.slots.size} truncatedSlots=${report.slots.count { it.accounting.truncated }} " +
+        "noticeKindCarried=${report.slots.sumOf { it.writes.noticeKindCarried }} " +
         "statusMoved=${report.slots.sumOf { it.writes.statusMoved }} " +
         "unknownNoticeKind=${report.slots.sumOf { it.writes.unknownNoticeKind }} " +
         "statusRejected=${report.slots.sumOf { it.writes.statusRejected }} " +
