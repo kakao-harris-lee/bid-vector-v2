@@ -3201,18 +3201,25 @@ cd <저장소>
 닫는 길은 **새 관측**이다. 관측 키의 재료에 관측 시각이 들어 있어, 같은 공고를 다시 걷으면 새 키가 서고
 갱신 경로가 전이를 돈다. 그래서 **그 게시 창을 한 번 다시 수집한다** — §14.7 과 **같은 명령**이고 창만
 다르다(새 스크립트·새 플래그가 없다). **그 명령 줄을 여기 옮겨 적지 않는다** — 운영 경로·자격 파일을
-입에 담은 코드 블록 줄은 가드가 줄 집합 등식으로 받고, 같은 줄이 두 절에 서면 그 등식이 선다. §14.7 에서
-읽어 `--from/--to` 만 이 창으로 바꾼다.
+입에 담은 코드 블록 줄은 가드가 줄 집합 등식으로 받고, 같은 줄이 두 절에 서면 그 등식이 선다.
+
+**걸음은 셋이고 가운데 하나는 블록 밖이다.** 아래 블록은 **앞뒤로 재는 블록**이다(①·③) — 통째로 붙여
+돌려도 되고, 그 자체로는 아무것도 바꾸지 않는다. **그 사이에 §14.7 의 수집 명령을 이 창으로 한 번
+돌린다**(②): 그 절의 블록을 그대로 쓰고 `--from <YYYY-MM-DD> --to <YYYY-MM-DD>` 두 인자만 이 구간으로
+바꾼다(창은 31일 이하 · 넓으면 나눠 차례로 · 멱등 · 같은 실행 상태 디렉터리). 블록 안에 그 줄을 두지
+않는 사유가 위 문단이다.
 
 ```bash
 cd <저장소>
 # ① 지금 수를 잰다 — 조사 질의를 읽기 통로로 돌린다(쓰기 0).
 bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-before.txt
 grep -E '^(A\.candidates|B\.candidates_after|D\.value\.ntceKindNm\.)' /tmp/c0-before.txt
+```
 
-# ② 그 창을 다시 걷는다 — §14.7 의 수집 명령 그대로이고 창만 이 구간이다
-#    (31일 이하 · 넓으면 나눠 차례로 · 멱등). 그 줄은 §14.7 에서 읽는다.
+**여기서 ② 를 돈다**(위 문단 — §14.7 의 명령, 창만 이 구간). 끝난 뒤 아래를 돌린다.
 
+```bash
+cd <저장소>
 # ③ 다시 잰다 — 취소 값의 행 수가 줄고(그 행이 후보에서 빠졌다) 마침 줄의 statusMoved 가 그 수를 말한다.
 bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-after.txt
 grep -E '^(A\.candidates|B\.candidates_after|D\.value\.ntceKindNm\.)' /tmp/c0-after.txt
