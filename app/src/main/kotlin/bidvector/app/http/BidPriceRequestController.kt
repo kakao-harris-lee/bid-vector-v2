@@ -205,8 +205,7 @@ internal fun parseBidPriceNoticeIdFromQuery(request: HttpServletRequest): Notice
         } catch (failure: IllegalStateException) {
             throw InvalidEvaluationRequestException("질의를 해석할 수 없다").apply { initCause(failure) }
         }
-    val repeated = values.repeatedNames()
-    rejectBidPriceRequestIf(repeated.isNotEmpty()) { "같은 매개변수가 반복됐다: $repeated" }
+    values.rejectingRepeats { reason -> rejectBidPriceRequest { reason } }
     return bidPriceNoticeIdOf(
         values.bidPriceQueryText("noticeNumber"),
         values.bidPriceQueryText("noticeRound"),
