@@ -82,12 +82,11 @@ private fun baseAmountOrder(descending: Boolean): Comparator<Suggestion> =
 private val TIE_BREAK: Comparator<Suggestion> =
     Comparator { left, right ->
         val byDeadline = compareDeadline(left, right)
-        if (byDeadline != 0) {
-            byDeadline
-        } else {
-            val byNumber = left.notice.id.number.value.compareTo(right.notice.id.number.value)
-            if (byNumber != 0) byNumber else left.notice.id.round.value.compareTo(right.notice.id.round.value)
-        }
+        if (byDeadline != 0) return@Comparator byDeadline
+        val leftId = left.notice.id
+        val rightId = right.notice.id
+        val byNumber = leftId.number.value.compareTo(rightId.number.value)
+        if (byNumber != 0) byNumber else leftId.round.value.compareTo(rightId.round.value)
     }
 
 /** 마감이 없는 건은 뒤다(`NULLS LAST` — 공고 검색의 정렬 관례와 같다). 후보는 마감이 있어야 후보다. */

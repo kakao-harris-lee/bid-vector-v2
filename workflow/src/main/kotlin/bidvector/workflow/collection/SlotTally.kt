@@ -56,7 +56,9 @@ internal class SlotTally {
             -> Unit
 
             StatusObservationOutcome.MOVED -> if (result.write !is PersistOutcome.Rejected) statusMoved++
+
             StatusObservationOutcome.UNRECOGNIZED -> unknownNoticeKind++
+
             StatusObservationOutcome.REJECTED -> statusRejected++
         }
     }

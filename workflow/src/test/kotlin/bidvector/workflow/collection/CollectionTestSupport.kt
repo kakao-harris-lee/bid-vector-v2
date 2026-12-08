@@ -195,6 +195,21 @@ internal class CollectionFixture(
         )
 }
 
+/**
+ * 표본 키마다 관측 하나를 내는 원천으로 **한 조회일**을 돌려 슬롯 하나를 받는다(M18/18C) — 계수 test
+ * 둘이 같은 토막을 들고 있었고 중복 래칫이 그 짝을 세웠다. 세는 축만 다르므로 토막은 한 자리다.
+ */
+internal fun CollectionFixture.singleSlotFor(
+    source: CollectionSourceName,
+    numbers: Collection<String>,
+): CollectionSlotReport {
+    val scripted = ScriptedSource { _, _ -> batchOf(numbers.map { observation(it) }) }
+    return useCase
+        .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(source, scripted)))
+        .slots
+        .single()
+}
+
 internal fun rangeOf(
     from: String,
     to: String,
