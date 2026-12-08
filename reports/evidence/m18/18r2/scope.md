@@ -6,7 +6,7 @@
 ```yaml
 milestone: M18
 slice: 18r2-gates-tokens-assertions
-base_sha: a73211f98f8991da5deb9e97c4c9334c10f13be9   # 18R-1(PR #252)의 head — 머지 전의 임시 base
+base_sha: dbdec9aa6a6064f574c6d93c1b389cd767a4756b   # 18R-1(PR #252)의 동결 head — 머지 전의 임시 base(구현 전에 이 head 를 병합했다)
 head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다>
 in_scope:
   - web/src/                      # 스타일시트 둘 · 컴포넌트 · 화면 · 표시층 · 그 test
