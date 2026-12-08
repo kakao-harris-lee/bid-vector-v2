@@ -5,8 +5,8 @@ import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.noticeObservation
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
-import bidvector.procurement.NoticeTitle
 import bidvector.procurement.NoticePersistResult
+import bidvector.procurement.NoticeTitle
 import bidvector.procurement.PersistOutcome
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test

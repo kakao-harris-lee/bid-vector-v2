@@ -4,9 +4,9 @@ import bidvector.app.wiring.SuggestionQuery
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.UncertainReason
 import bidvector.workflow.suggestion.SUGGESTION_UNJUDGED_AXES
-import bidvector.workflow.suggestion.SuggestionOrder
 import bidvector.workflow.suggestion.Suggestion
 import bidvector.workflow.suggestion.SuggestionList
+import bidvector.workflow.suggestion.SuggestionOrder
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -59,13 +59,20 @@ class SuggestionController(
             try {
                 readDeclaredValues(DECLARED_PARAMETERS)
             } catch (failure: IllegalStateException) {
-                throw InvalidSuggestionQueryException("질의를 해석할 수 없다").apply { initCause(failure) }
+                unreadableQuery(failure)
             }
         val repeated = values.repeatedNames()
-        if (repeated.isNotEmpty()) throw InvalidSuggestionQueryException("같은 매개변수가 반복됐다: $repeated")
+        if (repeated.isNotEmpty()) rejectQuery("같은 매개변수가 반복됐다: $repeated")
         val raw = values.firstValue(SORT_PARAMETER) ?: return SuggestionOrder.DEFAULT
-        return SuggestionOrder.of(raw) ?: throw InvalidSuggestionQueryException("sort 가 어휘 밖이다")
+        return SuggestionOrder.of(raw) ?: rejectQuery("sort 가 어휘 밖이다")
     }
+
+    /** 거부 하나를 만드는 **유일한 자리** — 400 `INVALID_REQUEST`(거부 갈래 셋이 같은 예외로 간다). */
+    private fun rejectQuery(reason: String): Nothing = throw InvalidSuggestionQueryException(reason)
+
+    /** 질의 해석 자체가 깨진 경우 — 원래 실패를 `initCause` 로 단다(응답에는 닿지 않는다). */
+    private fun unreadableQuery(failure: Throwable): Nothing =
+        throw InvalidSuggestionQueryException("질의를 해석할 수 없다").apply { initCause(failure) }
 }
 
 /** 계약이 든 질의 매개변수 이름 — 되풀이 거부의 판정 대상이다(공고 검색과 같은 꼴). */

@@ -109,7 +109,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
                 MainConstructionType.of("전기공사업"),
                 serviceCategory,
             ),
-        ) shouldBe PersistOutcome.Inserted
+        ).write shouldBe PersistOutcome.Inserted
 
         columnsOf(id) shouldBe
             mapOf(
@@ -160,7 +160,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
 
         persist(
             commandOf(id, BusinessDivision.CONSTRUCTION, ServiceDivision.of("기술용역"), MainConstructionType.of("토목공사업")),
-        ).shouldBeInstanceOf<PersistOutcome.Updated>()
+        ).write.shouldBeInstanceOf<PersistOutcome.Updated>()
 
         columnsOf(
             id,
@@ -195,9 +195,11 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
 
         persist(commandOf(serviceLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
         persist(commandOf(serviceLast, BusinessDivision.SERVICE, service = technicalService))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
         persist(commandOf(constructionLast, BusinessDivision.SERVICE, service = technicalService))
         persist(commandOf(constructionLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
 
         columnsOf(serviceLast)["business_division"] shouldBe "용역"
@@ -206,6 +208,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
             mapOf("service_division" to "기술용역", "main_construction_type" to "전기공사업")
 
         persist(commandOf(serviceLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
         columnsOf(serviceLast)["business_division"] shouldBe "공사"
     }

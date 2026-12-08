@@ -22,9 +22,6 @@ import bidvector.strategy.validate
 import bidvector.workflow.suggestion.SuggestionOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
-import java.net.URI
-import java.time.Instant
-import java.time.LocalDate
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -33,6 +30,9 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
 
 /**
  * `GET /api/suggestions` 의 HTTP 층 거동 — 카드 형태(평탄·위임)·면허 축 값·신선도 헤더·표시 상한·인증.

@@ -76,7 +76,9 @@ class NoticeKindTest {
 
         reached shouldBe
             NoticeStatus.entries
-                .mapNotNull { from -> (transition(from, NoticeEvent.CancellationObserved) as? TransitionResult.Moved)?.to }
+                .map { from -> transition(from, NoticeEvent.CancellationObserved) }
+                .filterIsInstance<TransitionResult.Moved>()
+                .map { moved -> moved.to }
                 .toSet()
         reached shouldBe setOf(NoticeStatus.Cancelled)
     }

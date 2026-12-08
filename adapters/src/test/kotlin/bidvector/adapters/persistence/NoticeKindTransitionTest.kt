@@ -5,8 +5,8 @@ import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.KonepsCollectionPolicyData
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeKind
-import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeStatus
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey

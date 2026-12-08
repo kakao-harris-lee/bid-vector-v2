@@ -2,8 +2,8 @@ package bidvector.app.wiring
 
 import bidvector.sharedkernel.AccountId
 import bidvector.workflow.suggestion.ListSuggestionsUseCase
-import bidvector.workflow.suggestion.SuggestionOrder
 import bidvector.workflow.suggestion.SuggestionList
+import bidvector.workflow.suggestion.SuggestionOrder
 
 /**
  * 제안 목록 조회기(M7/7C①b — `app.http` 는 use case 가 아니라 조회기를 받는다,

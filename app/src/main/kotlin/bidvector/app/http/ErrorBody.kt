@@ -28,6 +28,21 @@ class InvalidEditRequestException(
 ) : RuntimeException(message)
 
 /**
+ * **이 층이 내는 요청 형식·어휘 오류의 공통 축**(M18/18C) — 매핑표가 이 넷을 **한 갈래**로 받는다.
+ *
+ * 앞 판은 그 사실이 매핑표의 `is` 다섯 줄과 주석 한 줄로만 있었고, 표면이 하나 늘 때마다 그 함수가
+ * 두 줄씩 길어졌다(18C 가 다섯째를 더하며 **함수 50 줄 한도를 넘겼다**). 타입으로 세우면 표면이
+ * 늘어도 매핑표는 한 줄이고, 새 표면이 이 축을 잇지 않으면 그 갈래에 들어오지 못한다.
+ *
+ * 평가 요청의 거부(`InvalidEvaluationRequestException`)는 **다른 모듈**(`adapters.evaluation`)이라
+ * 이 `sealed` 축에 들어올 수 없다 — 그래서 매핑표에 자기 줄로 남는다(그 줄이 그 사실의 표면이다).
+ *
+ * 예외 타입을 **갈라 두는** 이유는 그대로다: 코드·고정 문구가 같아도 **어느 표면이 거부했는가**가
+ * 타입에 남아야 진단이 성립한다. Spring 의 처리기 열거는 구체 class 를 요구하므로 그 목록은 그대로다.
+ */
+sealed interface InvalidRequestShape
+
+/**
  * 공고 검색 질의의 형식·범위 오류(M7/7C ①) — 400 `INVALID_REQUEST`. 메시지는 거부 사유
  * 어휘(`NoticeSearchRejection`)를 진단용으로 나르고 **응답에는 실리지 않는다**(아래
  * [ErrorMapping] 이 고정 문구로만 옮긴다 — 어느 입력이 틀렸는지는 싣지 않는다).
@@ -39,7 +54,8 @@ class InvalidEditRequestException(
  */
 class InvalidNoticeSearchException(
     message: String,
-) : RuntimeException(message)
+) : RuntimeException(message),
+    InvalidRequestShape
 
 /**
  * 알림함 요청의 형식·범위 오류(M7/7C③) — 400 `INVALID_REQUEST`. 메시지는 거부 사유 어휘
@@ -56,7 +72,8 @@ class InvalidNoticeSearchException(
  */
 class InvalidNotificationRequestException(
     message: String,
-) : RuntimeException(message)
+) : RuntimeException(message),
+    InvalidRequestShape
 
 /**
  * 개찰 결과 조회 질의의 형식 오류(M7/7C⑤-a) — 400 `INVALID_REQUEST`. 메시지는 거부 사유 어휘
@@ -68,7 +85,8 @@ class InvalidNotificationRequestException(
  */
 class InvalidOpeningResultQueryException(
     message: String,
-) : RuntimeException(message)
+) : RuntimeException(message),
+    InvalidRequestShape
 
 /**
  * 제안 목록 질의의 형식·어휘 오류(M18/18C D-13) — 400 `INVALID_REQUEST`. 메시지는 거부 사유를
@@ -80,7 +98,8 @@ class InvalidOpeningResultQueryException(
  */
 class InvalidSuggestionQueryException(
     message: String,
-) : RuntimeException(message)
+) : RuntimeException(message),
+    InvalidRequestShape
 
 /**
  * 요청 attribute 키 — [RequestAuditFilter]가 요청마다 한 번 발급한 correlation id·
@@ -303,12 +322,8 @@ object ErrorMapping {
                 ErrorCode.EVALUATION_SNAPSHOT_NOT_FOUND to "얼린 평가가 없다"
             }
 
-            // 다섯 표면의 형식 오류가 한 갈래다(사유는 이 함수 KDoc).
             is InvalidEvaluationRequestException,
-            is InvalidNoticeSearchException,
-            is InvalidNotificationRequestException,
-            is InvalidOpeningResultQueryException,
-            is InvalidSuggestionQueryException,
+            is InvalidRequestShape,
             -> {
                 ErrorCode.INVALID_REQUEST to "요청 값이 유효하지 않다"
             }

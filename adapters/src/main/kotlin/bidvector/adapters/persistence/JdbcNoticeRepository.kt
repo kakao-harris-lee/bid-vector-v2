@@ -2,6 +2,7 @@ package bidvector.adapters.persistence
 
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeEvent
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeKindObservation
 import bidvector.procurement.NoticePersistResult
@@ -211,18 +212,29 @@ private fun decideStatus(
 ): StatusDecision {
     val event = observation.observedEvent() ?: return StatusDecision(current, observation.withoutEventOutcome())
     return when (val result = transition(current, event)) {
-        is TransitionResult.Moved -> StatusDecision(result.to, StatusObservationOutcome.MOVED)
-        is TransitionResult.Rejected ->
-            StatusDecision(
-                current,
-                if (current in statusesReachedBy(event)) {
-                    StatusObservationOutcome.ALREADY
-                } else {
-                    StatusObservationOutcome.REJECTED
-                },
-            )
+        is TransitionResult.Moved -> {
+            StatusDecision(result.to, StatusObservationOutcome.MOVED)
+        }
+
+        is TransitionResult.Rejected -> {
+            StatusDecision(current, rejectedOutcomeOf(current, event))
+        }
     }
 }
+
+/**
+ * 거부의 뜻 둘을 가른다 — **이미 그 사건이 데려가는 상태에 있으면 무변경**이고 거부가 아니다(D-10′).
+ * 그 집합은 전이표에서 기계 산출되므로 이 파일이 어느 상태가 취소인지 알지 못한다.
+ */
+private fun rejectedOutcomeOf(
+    current: NoticeStatus,
+    event: NoticeEvent,
+): StatusObservationOutcome =
+    if (current in statusesReachedBy(event)) {
+        StatusObservationOutcome.ALREADY
+    } else {
+        StatusObservationOutcome.REJECTED
+    }
 
 /** 사건을 일으키지 않은 관측의 처분 — 소진 `when` 이라 관측 꼴이 늘면 여기서 멈춘다. */
 private fun NoticeKindObservation.withoutEventOutcome(): StatusObservationOutcome =

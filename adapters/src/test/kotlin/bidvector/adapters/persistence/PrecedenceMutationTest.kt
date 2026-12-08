@@ -66,7 +66,7 @@ class PrecedenceMutationTest : PersistenceTestSupport() {
                 raw = rawObservation,
             )
         val outcome = JdbcNoticeRepository(dataSource()).persist(command, key)
-        outcome shouldBe PersistOutcome.Inserted
+        outcome.write shouldBe PersistOutcome.Inserted
         return key
     }
 
@@ -410,7 +410,7 @@ class PrecedenceMutationTest : PersistenceTestSupport() {
 
         val outcome = JdbcNoticeRepository(dataSource()).persist(downgradedCommand, secondKey)
 
-        outcome shouldBe PersistOutcome.Unchanged
+        outcome.write shouldBe PersistOutcome.Unchanged
         currentBaseAmountWon() shouldBe before
     }
 }

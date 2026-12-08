@@ -112,6 +112,7 @@ class BaseAmountMergeGuardTest : PersistenceTestSupport() {
         val derived = derivedEstimatedAmount(2_345_000L)
         val yegaPass = observationOf(id, "opening-yega", SourceEndpoint.OPENING_RESULT)
         persist(commandOf(id, yegaPass, estimatedAmount = derived))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
         val afterPass = requireNotNull(repository.find(id))
         afterPass.baseAmount shouldBe published
@@ -134,6 +135,7 @@ class BaseAmountMergeGuardTest : PersistenceTestSupport() {
 
         val second = observationOf(id, "corrected", SourceEndpoint.NOTICE_LIST)
         persist(commandOf(id, second, baseAmount = corrected))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
 
         requireNotNull(repository.find(id)).baseAmount shouldBe corrected

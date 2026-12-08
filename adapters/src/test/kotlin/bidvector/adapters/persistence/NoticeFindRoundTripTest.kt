@@ -326,7 +326,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, firstObservation, demandAgency = demand, noticeAgency = notice),
                 appendRawObservation(firstObservation),
             )
-        firstOutcome shouldBe PersistOutcome.Inserted
+        firstOutcome.write shouldBe PersistOutcome.Inserted
 
         val secondObservation = mergeGuardObservation(mergeGuardId, "second", Instant.parse("2026-09-17T01:00:00Z"))
         val secondOutcome =
@@ -334,7 +334,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, secondObservation),
                 appendRawObservation(secondObservation),
             )
-        secondOutcome shouldBe PersistOutcome.Unchanged
+        secondOutcome.write shouldBe PersistOutcome.Unchanged
         val afterSecond = requireNotNull(repository.find(mergeGuardId))
         afterSecond.demandAgency shouldBe demand
         afterSecond.noticeAgency shouldBe notice
@@ -346,7 +346,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, thirdObservation, demandAgency = newDemand),
                 appendRawObservation(thirdObservation),
             )
-        thirdOutcome shouldBe PersistOutcome.Updated(2L)
+        thirdOutcome.write shouldBe PersistOutcome.Updated(2L)
         val afterThird = requireNotNull(repository.find(mergeGuardId))
         afterThird.demandAgency shouldBe newDemand
         afterThird.noticeAgency shouldBe notice
@@ -373,7 +373,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, firstObservation, title = firstTitle),
                 appendRawObservation(firstObservation),
             )
-        firstOutcome shouldBe PersistOutcome.Inserted
+        firstOutcome.write shouldBe PersistOutcome.Inserted
 
         val secondObservation =
             mergeGuardObservation(mergeGuardTitleId, "second", Instant.parse("2026-09-19T01:00:00Z"))
@@ -382,7 +382,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, secondObservation),
                 appendRawObservation(secondObservation),
             )
-        secondOutcome shouldBe PersistOutcome.Unchanged
+        secondOutcome.write shouldBe PersistOutcome.Unchanged
         requireNotNull(repository.find(mergeGuardTitleId)).title shouldBe firstTitle
 
         val newTitle = requireNotNull(NoticeTitle.of("정보시스템 유지보수 용역(정정)"))
@@ -393,7 +393,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, thirdObservation, title = newTitle),
                 appendRawObservation(thirdObservation),
             )
-        thirdOutcome shouldBe PersistOutcome.Updated(2L)
+        thirdOutcome.write shouldBe PersistOutcome.Updated(2L)
         requireNotNull(repository.find(mergeGuardTitleId)).title shouldBe newTitle
     }
 }

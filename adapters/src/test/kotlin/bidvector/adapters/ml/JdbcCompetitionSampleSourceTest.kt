@@ -12,9 +12,9 @@ import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeRepository
 import bidvector.procurement.ObservationKey
-import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint

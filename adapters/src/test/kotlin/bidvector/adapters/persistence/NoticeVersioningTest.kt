@@ -100,7 +100,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
         val secondCommand = command(2_000_000L, "second", Instant.parse("2026-09-07T01:00:00Z"))
         val outcome = repository.persist(secondCommand, appendRaw(secondCommand.raw))
 
-        outcome shouldBe PersistOutcome.Updated(2L)
+        outcome.write shouldBe PersistOutcome.Updated(2L)
         auditRowCount() shouldBe 1L
         currentRevision() shouldBe 2L
     }
@@ -138,7 +138,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
 
         val outcome = repository.persist(undeclaredCommand, undeclaredKey)
 
-        outcome shouldBe PersistOutcome.Updated(2L)
+        outcome.write shouldBe PersistOutcome.Updated(2L)
     }
 
     private fun rawObservationRowCount(): Long =
