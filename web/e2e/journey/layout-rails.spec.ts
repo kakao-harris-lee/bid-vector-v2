@@ -165,6 +165,90 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
+ * **고정 넘김 버튼이 하단 탭바에 가려지지 않는다**(M18/18R-1).
+ *
+ * 리디자인은 그 버튼을 뷰포트 밑(`bottom-0`)에 붙였고 탭바가 그 위를 덮었다 — 실측에서 겹침이
+ * **버튼 높이 전부**였고 가운데를 눌러도 탭바가 받았다. 그 꼴은 **터치 타깃 게이트에 걸리지
+ * 않는다**: 그 게이트는 상자의 좌표만 재고 **가려짐은 재지 않는다**.
+ *
+ * 재는 자리는 **붙어 있는 동안**이다. 흐름 속의 상자는 스크롤에 실려 고정 띠 **아래를 지나가고**
+ * (그 띠 아래로 지나가는 것은 이 화면의 모든 글자가 그렇다), 이 결함은 그 통과가 아니라 버튼이
+ * 띠 **안에 주차하는** 것이었다 — 앞 판은 275px 구간을 그 안에서 머물렀다(실측). 그래서 축이
+ * 넷이다. ⓐ 스타일시트가 예약한 높이가 탭바의 실제 상자를 **덮는가**(값이 모자라면 그만큼 다시
+ * 가려진다) ⓑ 붙는 자리가 **있는가**(없으면 아래 둘이 공허하다) ⓒ 붙은 자리마다 두 상자가
+ * 겹치지 않는가 ⓓ 붙은 자리마다 버튼 가운데의 **맨 위 요소**가 그 버튼인가(상자가 겹치지 않아도
+ * 다른 층이 덮을 수 있다).
+ */
+test('고정 넘김 버튼이 어느 스크롤 자리에서도 탭바에 가려지지 않는다', async ({ page }) => {
+  await signIn(page);
+  const noticeRound = await seedOwnCase(page);
+  const worksheet = shippedAddresses({ noticeNumber: OWN_NOTICE, noticeRound }).find(
+    (one) => one.id === 'worksheet',
+  );
+  expect(worksheet, '자리 표에 워크시트 주소가 없다').toBeDefined();
+
+  await page.setViewportSize({ ...NARROW });
+  await page.goto(worksheet!.address);
+  await expect(page.getByTestId('koneps-copy')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const measured = await page.evaluate(async () => {
+    const copy = document.querySelector('[data-testid="koneps-copy"]')!;
+    const cta = copy.closest('.bv-sticky-cta')!;
+    const tabbar = document.querySelector('.bv-tabbar')!;
+    const frame = () => new Promise((settle) => requestAnimationFrame(() => requestAnimationFrame(settle)));
+    const reserved = getComputedStyle(document.documentElement).getPropertyValue('--bv-tabbar-h').trim();
+    const reservedPx = Number.parseFloat(reserved);
+    const parked: { readonly y: number; readonly overlap: number; readonly hit: string }[] = [];
+    const limit = document.documentElement.scrollHeight - window.innerHeight;
+    for (let y = 0; y <= limit; y += 25) {
+      window.scrollTo(0, y);
+      await frame();
+      // **붙어 있는가** — 스타일시트가 예약한 만큼 뷰포트 밑에서 떠 있으면 그 자리다.
+      const anchored = Math.abs(cta.getBoundingClientRect().bottom - (window.innerHeight - reservedPx)) <= 1;
+      if (!anchored) {
+        continue;
+      }
+      const button = copy.getBoundingClientRect();
+      const bar = tabbar.getBoundingClientRect();
+      const top = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+      parked.push({
+        y,
+        overlap: Math.round(Math.min(button.bottom, bar.bottom) - Math.max(button.top, bar.top)),
+        hit: top === null ? '(없음)' : copy.contains(top) ? 'button' : top.tagName.toLowerCase(),
+      });
+    }
+    window.scrollTo(0, 0);
+    await frame();
+    return {
+      samples: Math.floor(limit / 25) + 1,
+      reserved,
+      reservedPx,
+      tabbarHeight: Math.round(tabbar.getBoundingClientRect().height * 100) / 100,
+      parked,
+    };
+  });
+
+  // **비공허가 비교 앞에 선다** — 훑은 자리나 예약 값이 없으면 아래는 공허하다.
+  expect(measured.samples, '스크롤을 훑은 자리가 없다').toBeGreaterThan(1);
+  expect(measured.reserved, '스타일시트의 예약 높이를 읽지 못했다').not.toBe('');
+  expect(Number.isFinite(measured.reservedPx), `예약 높이가 길이가 아니다: ${measured.reserved}`).toBe(true);
+  expect(measured.parked.length, '고정 버튼이 붙는 자리가 하나도 없다 — 아래 둘이 공허해진다').toBeGreaterThan(0);
+
+  expect(measured.tabbarHeight, '탭바가 예약한 높이보다 높다 — 그만큼 버튼이 가려진다').toBeLessThanOrEqual(
+    measured.reservedPx,
+  );
+  expect(
+    measured.parked.filter((one) => one.overlap > 0),
+    '붙어 있는 동안 고정 버튼이 탭바와 겹친다',
+  ).toStrictEqual([]);
+  expect(
+    measured.parked.filter((one) => one.hit !== 'button'),
+    '붙어 있는 동안 고정 버튼 가운데를 다른 층이 덮는다',
+  ).toStrictEqual([]);
+});
+
+/**
  * **스타일시트에 적힌 것이 실제로 선다**(M18/18R-1).
  *
  * 리디자인은 제3자 CDN 을 가리키는 at-rule 한 줄과 함께 들어왔고, 그 한 줄이 CSS 레이어의 차례를
