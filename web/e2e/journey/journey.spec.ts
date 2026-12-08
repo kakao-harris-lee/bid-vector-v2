@@ -5,6 +5,7 @@ import { exitTargetsOf, measureInPage } from './touchMeasure';
 
 import {
   ABSENT,
+  AGENCY_LABEL,
   AMOUNT_BASIS_LABEL,
   AMOUNT_PROVENANCE_LABEL,
   assertOnlyAllowedOperations,
@@ -65,8 +66,9 @@ async function assertCardsMatch(page: Page, rows: readonly NoticeRow[]): Promise
     await expect(card).toBeVisible();
     await expect(card.getByTestId('notice-title')).toHaveText(row.title ?? row.noticeNumber);
     await expect(card.getByTestId('notice-status')).toHaveText(NOTICE_STATUS_LABEL[row.status] ?? row.status);
+    // 라벨은 **보조기기에만** 남는다 — 그려진 글자는 「라벨 + 값」이고 값은 응답의 값이다.
     await expect(card.getByTestId('notice-agency')).toHaveText(
-      row.demandAgencyName ?? row.noticeAgencyName ?? ABSENT,
+      `${AGENCY_LABEL} ${row.demandAgencyName ?? row.noticeAgencyName ?? ABSENT}`,
     );
 
     if (row.baseAmountWon === null) {

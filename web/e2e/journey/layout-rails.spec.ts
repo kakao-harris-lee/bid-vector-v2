@@ -48,28 +48,38 @@ const NARROW = { width: 390, height: 844 } as const;
  */
 const OWN_NOTICE = 'SYN-M9-OPEN-UNPROMOTED';
 
+/**
+ * **고정 넘김 버튼을 재는 자리의 자기 공고**(M18/18R-1 — 하네스 레인 변경).
+ *
+ * 위 공고는 마감이 **이미 지난** 설계라 담는 순간 건이 종단 상태가 되고, 종단에서는 앞으로 갈
+ * 걸음(나라장터 넘김)을 그리지 않는다 — 그래서 그 버튼이 화면에 서지 않는다. 다른 여정의 공고를
+ * 빌리면 그쪽 씨앗이 409 를 받아 깨지므로(그 spec 들은 `ok()` 를 단언한다) 공고 하나를 더한다.
+ * 마감이 뒤에 있고 **아무도 쓰지 않는** 공고다.
+ */
+const STICKY_NOTICE = 'SYN-18R-STICKY';
+
 /** 레일을 **그려야 하는** 자리 전수 — 소스에서 구성된다(이 파일에 이름을 적지 않는다). */
 const RAIL_SLOT_IDS: readonly string[] = railScreenSlots(
   new URL('../../', import.meta.url).pathname,
 ).map((one: { readonly id: string }) => one.id);
 
 /** 자기 공고의 차수를 찾아 건을 연다 — 출하 API 로만(여정의 씨앗과 같은 규율). */
-async function seedOwnCase(page: Page): Promise<string> {
+async function seedOwnCase(page: Page, noticeNumber: string = OWN_NOTICE): Promise<string> {
   const session = await page.request.get('/api/session');
   expect(session.status(), '세션 조회').toBe(200);
   const { csrf } = (await session.json()) as { readonly csrf: string };
 
-  const listed = await page.request.get('/api/notices', { params: { q: OWN_NOTICE } });
-  expect(listed.status(), `${OWN_NOTICE} 검색`).toBe(200);
+  const listed = await page.request.get('/api/notices', { params: { q: noticeNumber } });
+  expect(listed.status(), `${noticeNumber} 검색`).toBe(200);
   const rows = (await listed.json()) as readonly { readonly noticeNumber: string; readonly noticeRound: string }[];
-  const target = rows.find((one) => one.noticeNumber === OWN_NOTICE);
+  const target = rows.find((one) => one.noticeNumber === noticeNumber);
   // 없으면 **사유를 말하고** 멈춘다 — 하네스 수집이 달라진 것과 레일이 안 그려진 것은 다른 일이다.
-  expect(target, `하네스 수집에 ${OWN_NOTICE} 가 없다 — 이 spec 의 fixture 가 사라졌다`).toBeDefined();
+  expect(target, `하네스 수집에 ${noticeNumber} 가 없다 — 이 spec 의 fixture 가 사라졌다`).toBeDefined();
   const noticeRound = target!.noticeRound;
 
   const added = await page.request.post('/api/bid-cases', {
     headers: { 'X-Operator-Csrf': csrf },
-    data: { noticeNumber: OWN_NOTICE, noticeRound, bidKind: 'REAL' },
+    data: { noticeNumber, noticeRound, bidKind: 'REAL' },
   });
   // 이미 담겨 있으면 409 다 — 그것도 「건이 있다」는 뜻이라 받아들인다(`--repeat-each` 둘째 회차).
   expect([200, 201, 409], `담기: ${added.status()}`).toContain(added.status());
@@ -165,38 +175,33 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
- * **눈에 보여야 하는 둘이 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-7 · H-9).
+ * **금액의 축 이름이 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-7).
  *
- * 리디자인은 금액의 축 이름과 미판정 축의 표제를 **시각 은폐**로 내렸고(실측: 두 상자가 1×1px)
- * 짝 단언은 **글자**만 재서 그것을 지나보냈다. 기초금액과 추정가격을 혼동하면 투찰 금액이
- * 틀리고, 표제가 없으면 조건 이름 셋이 「확인했고 통과」로 읽힌다.
+ * 리디자인은 그 라벨을 **시각 은폐**로 내렸고(실측: 상자 1×1px) 짝 단언은 **글자**만 재서
+ * 그것을 지나보냈다. 기초금액과 추정가격을 혼동하면 투찰 금액이 틀린다 — 그 혼동의 비용이
+ * 이 한 줄의 이유다.
  *
- * jsdom 은 CSS 를 풀지 않으므로 그 층은 **꼴**(클래스)을 막고, **상자**는 여기서 잰다 — 1×1 은
- * 시각 은폐의 서명이고, 다른 수단으로 숨겨도 상자가 사라지면 같은 단언에 걸린다.
+ * jsdom 은 CSS 를 풀지 않으므로 그 층은 **꼴**(클래스)을 막고 **상자**는 여기서 잰다: 1×1 은
+ * 시각 은폐의 서명이고, 다른 수단으로 숨겨도 상자가 사라지면 같은 단언에 걸린다. 같은 축의
+ * 짝(미판정 축의 표제)은 제안 카드에만 서므로 그 카드가 **보장되는** 여정이 잰다.
  */
-test('금액의 축 이름과 미판정 축의 표제가 상자를 갖는다', async ({ page }) => {
+test('금액의 축 이름이 상자를 갖는다', async ({ page }) => {
   await signIn(page);
   await page.setViewportSize({ ...NARROW });
   await page.goto('/');
+  await search(page, '합성');
   await page.waitForLoadState('networkidle');
 
   const boxes = await page.evaluate(() => {
-    const read = (testId: string) => {
-      const node = document.querySelector(`[data-testid="${testId}"]`);
-      if (node === null) {
-        return { testId, present: false, width: 0, height: 0 };
-      }
+    const nodes = [...document.querySelectorAll('[data-testid="notice-amount-compact-label"]')];
+    return nodes.map((node) => {
       const box = node.getBoundingClientRect();
-      return { testId, present: true, width: Math.round(box.width), height: Math.round(box.height) };
-    };
-    return [read('suggestion-unjudged-label'), read('notice-amount-compact-label')];
+      return { width: Math.round(box.width), height: Math.round(box.height) };
+    });
   });
 
-  // **비공허가 비교 앞에 선다** — 노드가 없으면 「1×1 이 아니다」가 공허하다.
-  expect(
-    boxes.filter((one) => !one.present),
-    '재야 하는 노드가 화면에 없다',
-  ).toStrictEqual([]);
+  // **비공허가 비교 앞에 선다** — 카드를 하나도 못 찾았으면 아래는 공허하다.
+  expect(boxes.length, '금액의 축 이름을 하나도 찾지 못했다').toBeGreaterThan(0);
   expect(
     boxes.filter((one) => one.width <= 1 || one.height <= 1),
     '눈에 보여야 하는 글자가 시각 은폐로 서 있다',
@@ -269,8 +274,8 @@ test('조건 칩의 펼침 칸이 칩 줄 밖에 서고 잘리지 않는다', as
  */
 test('고정 넘김 버튼이 어느 스크롤 자리에서도 탭바에 가려지지 않는다', async ({ page }) => {
   await signIn(page);
-  const noticeRound = await seedOwnCase(page);
-  const worksheet = shippedAddresses({ noticeNumber: OWN_NOTICE, noticeRound }).find(
+  const noticeRound = await seedOwnCase(page, STICKY_NOTICE);
+  const worksheet = shippedAddresses({ noticeNumber: STICKY_NOTICE, noticeRound }).find(
     (one) => one.id === 'worksheet',
   );
   expect(worksheet, '자리 표에 워크시트 주소가 없다').toBeDefined();
