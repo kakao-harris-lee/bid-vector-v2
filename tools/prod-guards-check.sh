@@ -1119,56 +1119,72 @@ except OSError:
 try:
     with handle:
         root = yaml.compose(handle, Loader=yaml.SafeLoader)
-except yaml.YAMLError:
+except (yaml.YAMLError, UnicodeDecodeError):
+    # 디코딩 실패도 「파서가 그 파일을 거부했다」와 같은 자리다 — 안 가르면 traceback 과 rc 1 로
+    # 빠져나가 셸의 `*)` 가지가 엉뚱한 사유를 찍는다(cr r1 LOW).
     sys.exit(8)
 
 
-def direct_child(node, name):
+def direct_children(node, name):
     # **직접** 있는 키만 본다. `compose` 는 병합 키(`<<:`)를 풀지 않으므로 그것으로 들어온 값은
     # 여기서 보이지 않는다 — 그 꼴이 거절되는 것은 열거가 아니라 이 층의 성질이다.
-    for key_node, value_node in node.value:
-        if (
-            isinstance(key_node, yaml.ScalarNode)
-            and key_node.tag == STR_TAG
-            and key_node.value == name
-        ):
-            return value_node
-    return None
+    #
+    # **첫 일치가 아니라 전부 모은다**(cr r1 LOW). 같은 이름이 둘이면 「첫 항목」을 보는 술어는 값을
+    # **정하는 쪽**을 보지 않는다 — 실측: `K: "true"` 뒤에 `K: !reset null` 을 두면 앞 판이 초록이고
+    # 순서를 뒤집으면 붉었다. 그 꼴은 `docker compose config` 도 거부하지만(중복 매핑 키) 그 거부를
+    # 전제로 삼지 않고 **여기서 센다** — 이 저장소에는 「병합이 키를 두 번 넣는」 이력이 있다.
+    return [
+        value_node
+        for key_node, value_node in node.value
+        if isinstance(key_node, yaml.ScalarNode)
+        and key_node.tag == STR_TAG
+        and key_node.value == name
+    ]
 
 
 cursor = root
 for name in ("services", "app", "environment"):
     if not isinstance(cursor, yaml.MappingNode):
         sys.exit(5)
-    cursor = direct_child(cursor, name)
-    if cursor is None:
+    found = direct_children(cursor, name)
+    if len(found) != 1:
         sys.exit(5)
+    cursor = found[0]
 if not isinstance(cursor, yaml.MappingNode):
     sys.exit(5)
 
-target = direct_child(cursor, KEY)
-if target is None:
+found = direct_children(cursor, KEY)
+if not found:
     sys.exit(4)
+if len(found) != 1:
+    sys.exit(7)
+target = found[0]
 if not isinstance(target, yaml.ScalarNode) or target.tag != STR_TAG:
     sys.exit(7)
 
 # **태그를 쓴 자리는 거절한다.** 노드의 태그만 보면 `!!str` 은 암묵 해석과 구별되지 않는다 —
-# 이벤트 층에서 「태그를 썼는가」를 따로 거둬 그 자리의 바이트 위치로 맞댄다.
+# 이벤트 층에서 「태그를 썼는가」를 따로 거둬 그 자리의 바이트 위치로 맞댄다. 두 층은 같은 스캐너에서
+# 나오므로 그 위치가 구성상 일치한다.
 try:
-    with open(PATH, encoding="utf-8") as handle:
+    handle = open(PATH, encoding="utf-8")
+except OSError:
+    sys.exit(6)
+try:
+    with handle:
         tagged = {
             event.start_mark.index
             for event in yaml.parse(handle)
             if isinstance(event, yaml.ScalarEvent) and event.tag is not None
         }
-except yaml.YAMLError:
+except (yaml.YAMLError, UnicodeDecodeError):
     sys.exit(8)
 if target.start_mark.index in tagged:
     sys.exit(7)
 
 # **별칭으로 온 값도 거절한다.** 별칭은 앵커와 **같은 노드 객체**로 합성되므로, 그 노드가 문서에서
-# 두 번 이상 자식으로 나타나면 값이 이 자리에서 오지 않았다는 뜻이다(컨테이너는 한 번만 펼쳐
-# 순환에서도 멈춘다).
+# 두 번 이상 자식으로 나타나면 **값이 이 자리에만 매여 있지 않다**는 뜻이다 — 앵커가 여기 있든 저기
+# 있든 같다(계수가 세는 것은 「이 노드가 공유됐다」이고 「값이 딴 데서 왔다」가 아니다). 받는 꼴은
+# 이 자리에만 있는 스칼라 하나다. 컨테이너는 한 번만 펼쳐 순환에서도 멈춘다.
 seen = 0
 visited = set()
 stack = [root]
@@ -1199,15 +1215,51 @@ _pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
 case "$pf_rc" in
   0) _ok "운영 compose 가 그 켜기 값을 정한다(app 환경 매핑에 그 키가 직접 있고 값이 태그 없는 문자열 스칼라다 — 값 자체는 여기서 보지 않는다)" ;;
   4) _bad "운영 compose 의 app 환경에 그 켜기 키가 **직접** 없다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**(병합 키로 들어온 값도 여기서는 「직접」이 아니다)" ;;
-  7) _bad "운영 compose 가 그 키를 들지만 **값을 정하지 않는다** — 받는 꼴은 태그 없는 문자열 스칼라 하나다. 태그(!reset·!override·!!str)·별칭·null·~·빈 값·따옴표 없는 불리언·컬렉션은 전부 이 자리에서 선다. 그런 꼴은 줄을 지운 것과 **같은 상태**이고(해석값은 ${PF_OVERLAY_COMPOSE} 의 값이 남는다) 실 compose 를 보는 걸음에는 보이지 않는다" ;;
+  7) _bad "운영 compose 가 그 키를 들지만 **값을 정하지 않는다** — 받는 꼴은 태그 없는 문자열 스칼라 하나다. 태그(!reset·!override·!!str)·별칭·null·~·빈 값·따옴표 없는 불리언·컬렉션, 그리고 **app 환경에 같은 키가 둘 이상**인 꼴이 전부 이 자리에서 선다. 그런 꼴은 줄을 지운 것과 **같은 상태**이고(해석값은 ${PF_OVERLAY_COMPOSE} 의 값이 남는다) 실 compose 를 보는 걸음에는 보이지 않는다" ;;
   3) _die "PyYAML 이 없다 — 운영 compose 를 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
-  5) _die "운영 compose 의 구조가 기대와 다르다 — services.app.environment 를 매핑으로 따라가지 못했다(목록 꼴 environment 포함). 파일은 읽었고 YAML 로도 읽혔다(판정 불가)" 2 ;;
+  5) _die "운영 compose 의 구조가 기대와 다르다 — services.app.environment 를 매핑으로 하나씩 따라가지 못했다(목록 꼴 environment · 그 경로 걸음에 **같은 키가 둘 이상**인 꼴 포함). 파일은 읽었고 YAML 로도 읽혔다(판정 불가)" 2 ;;
   6) _die "운영 compose 파일을 열지 못했다: ${PF_PROD_COMPOSE} — 경로와 권한을 본다(판정 불가)" 2 ;;
-  8) _die "운영 compose 를 YAML 로 읽지 못했다 — 파서가 그 파일을 거부했다(판정 불가)" 2 ;;
+  8) _die "운영 compose 를 YAML 로 읽지 못했다 — 파서가 그 파일을 거부했다(YAML 꼴이 아니거나 UTF-8 로 디코딩되지 않는다 · 판정 불가)" 2 ;;
   *) _die "운영 compose 의 그 키를 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2 ;;
 esac
+# **합성 입력으로 꼴 축을 함께 센다.** 실 파일로는 만들 수 없는 꼴이 있고(그 파일을 고치면 운영
+# 조립이 바뀐다) 그 가운데 **같은 키가 둘**은 앞 판에서 초록이었다(실측 — 첫 일치만 봤다). 받는 꼴
+# 하나와 그 변형을 같은 자리에서 돌려 **양성 대조와 거절을 두 열로** 둔다.
+_pf_case() { # <이름> <YAML> <기대 rc>
+  local rc=0
+  printf '%s' "$2" > "$T/pf-case.yaml"
+  _pf_compose_literal "$T/pf-case.yaml" "$PF_KEY" > /dev/null || rc=$?
+  [ "$rc" = "$3" ] && _ok "합성 입력 — $1(rc ${rc})" \
+    || _bad "합성 입력 — $1: rc ${rc} ≠ $3"
+}
+_pf_case '받는 꼴(따옴표 친 문자열 스칼라)' "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+" 0
+_pf_case 'app 환경에 같은 키가 둘 — 뒤가 값을 내려놓는다' "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+      ${PF_KEY}: !reset null
+" 7
+_pf_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+      ${PF_KEY}: \"true\"
+" 7
+_pf_case '경로 걸음에 같은 키가 둘(services)' "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+" 5
 unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc
-unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal _pf_case
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
