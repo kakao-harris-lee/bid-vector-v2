@@ -71,6 +71,18 @@ class InvalidOpeningResultQueryException(
 ) : RuntimeException(message)
 
 /**
+ * 제안 목록 질의의 형식·어휘 오류(M18/18C D-13) — 400 `INVALID_REQUEST`. 메시지는 거부 사유를
+ * 진단용으로 나르고 **응답에는 실리지 않는다**.
+ *
+ * 형제 셋과 **다른 타입**인 이유는 같다: 코드·고정 문구가 같아도 **어느 표면이 거부했는가**가 타입에
+ * 남아야 진단이 성립한다. 생성자가 문구 하나만 받는 것도 같은 사유다(주입 표면 게이트 — 원인은
+ * `initCause` 로 단다).
+ */
+class InvalidSuggestionQueryException(
+    message: String,
+) : RuntimeException(message)
+
+/**
  * 요청 attribute 키 — [RequestAuditFilter]가 요청마다 한 번 발급한 correlation id·
  * [RequestAuthenticationFilter]가 판정한 subject 라벨을 필터 체인과 [GlobalErrorHandler]가
  * 공유하는 유일한 통로다(전역 상태가 아니라 요청 스코프 attribute — DI 대상이 아닌 값을
@@ -291,11 +303,12 @@ object ErrorMapping {
                 ErrorCode.EVALUATION_SNAPSHOT_NOT_FOUND to "얼린 평가가 없다"
             }
 
-            // 네 표면의 형식 오류가 한 갈래다(사유는 이 함수 KDoc).
+            // 다섯 표면의 형식 오류가 한 갈래다(사유는 이 함수 KDoc).
             is InvalidEvaluationRequestException,
             is InvalidNoticeSearchException,
             is InvalidNotificationRequestException,
             is InvalidOpeningResultQueryException,
+            is InvalidSuggestionQueryException,
             -> {
                 ErrorCode.INVALID_REQUEST to "요청 값이 유효하지 않다"
             }
@@ -395,6 +408,7 @@ class GlobalErrorHandler {
         InvalidNoticeSearchException::class,
         InvalidNotificationRequestException::class,
         InvalidOpeningResultQueryException::class,
+        InvalidSuggestionQueryException::class,
     )
     fun badRequest(
         exception: Throwable,

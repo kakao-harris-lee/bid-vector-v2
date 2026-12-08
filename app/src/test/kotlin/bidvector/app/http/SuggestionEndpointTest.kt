@@ -19,7 +19,12 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.suggestion.SuggestionOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldNotContain
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -28,9 +33,6 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
-import java.net.URI
-import java.time.Instant
-import java.time.LocalDate
 
 /**
  * `GET /api/suggestions` 의 HTTP 층 거동 — 카드 형태(평탄·위임)·면허 축 값·신선도 헤더·표시 상한·인증.
@@ -130,6 +132,51 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         response.body?.get("code") shouldBe ErrorCode.UNAUTHENTICATED
     }
 
+    private fun getError(query: String): ResponseEntity<Map<String, Any?>> =
+        restTemplate.exchange(
+            URI.create(url("/api/suggestions$query")),
+            HttpMethod.GET,
+            HttpEntity<Void>(authorizedHeaders()),
+            Map::class.java,
+        ) as ResponseEntity<Map<String, Any?>>
+
+    /** **M18/18C D-13** — 모르는 정렬 값을 기본으로 접지 않는다. */
+    @Test
+    fun `sort 가 어휘 밖이면 400 이고 어느 입력이 틀렸는지 싣지 않는다`() {
+        candidates.notices = listOf(paving)
+
+        val response = getError("?sort=BASE_AMOUNT")
+
+        response.statusCode.value() shouldBe 400
+        response.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+        response.body?.get("message").toString() shouldNotContain "sort"
+    }
+
+    /** **M18/18C D-13** — 같은 매개변수를 되풀이하면 조용히 합치지 않고 거부한다. */
+    @Test
+    fun `sort 를 두 번 보내면 400 이다`() {
+        candidates.notices = listOf(paving)
+
+        val response = getError("?sort=BASE_AMOUNT_DESC&sort=BASE_AMOUNT_ASC")
+
+        response.statusCode.value() shouldBe 400
+        response.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+    }
+
+    /** 어휘 안 값은 200 이고, 값이 없으면 기본 갈래로 돈다(둘 다 같은 건수를 낸다 — 정렬은 거르지 않는다). */
+    @Test
+    fun `sort 를 주지 않아도 주어도 200 이고 건수가 같다`() {
+        candidates.notices = listOf(paving, sewer)
+
+        val withoutSort = get()
+        val withSort = get("?sort=${SuggestionOrder.BASE_AMOUNT_DESC.name}")
+
+        withoutSort.statusCode.value() shouldBe 200
+        withSort.statusCode.value() shouldBe 200
+        withSort.headers.getFirst(TOTAL_COUNT_HEADER) shouldBe withoutSort.headers.getFirst(TOTAL_COUNT_HEADER)
+        withSort.body?.size shouldBe withoutSort.body?.size
+    }
+
     @Test
     fun `감시를 통과한 공고만 평탄한 카드로 내고 신선도 헤더를 싣는다`() {
         candidates.notices = listOf(paving, sewer)
@@ -210,20 +257,29 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         return (validate(StrategyDraft(), StrategyRevision(2), policy) as StrategyValidation.Valid).strategy
     }
 
+    /**
+     * **M18/18C D-13 — 주장이 바뀌었다.** 앞 판은 「질의를 읽지 않으므로 틀린 이스케이프도 거동을
+     * 바꾸지 않는다」였다. 이제 이 경로는 `sort` 하나를 **핸들러 안에서** 읽으므로 그 전제가 깨졌다 —
+     * 표본은 그대로 두고 주장을 바꾼다.
+     *
+     * 갈라지는 자리 둘: **계약 밖 이름**은 여전히 판정 대상이 아니고(200 · 되풀이 거부도 계약이 든
+     * 이름만 본다), **읽기 자체가 깨지는 입력**은 전역 폴백(500)이 아니라 요청 거부(400)로 간다.
+     * 서블릿 컨테이너가 질의 **전체**를 한 번에 해석하므로 깨진 이스케이프가 계약 밖 이름에 있어도
+     * 읽기가 깨진다 — 그래서 `foo=%G1` 이 400 이다(`readDeclaredValues` KDoc).
+     */
     @Test
-    fun `질의를 읽지 않으므로 계약 밖 매개변수나 틀린 이스케이프도 거동을 바꾸지 않는다`() {
+    fun `계약 밖 매개변수는 거동을 바꾸지 않고 틀린 이스케이프는 400 이다`() {
         candidates.notices = listOf(paving)
 
         get("?candidateLimit=999").body?.size shouldBe 1
-        // M15/15A — 제안은 계정 전용 뿌리다. 같은 세션으로 두드려야 「질의를 읽지 않는다」가
-        // 200 으로 보인다(자격 헤더 축은 401 이고 그것은 이 test 의 축이 아니다).
+        // M15/15A — 제안은 계정 전용 뿌리다. 같은 세션으로 두드려야 자격 축(401)과 섞이지 않는다.
         rawGet(
             port,
             "/api/suggestions?foo=%G1",
             credential = null,
             sessionCookie = session.cookieValue(),
         ).status shouldBe
-            200
+            400
     }
 }
 

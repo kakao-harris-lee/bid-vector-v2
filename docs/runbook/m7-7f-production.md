@@ -3190,6 +3190,39 @@ cd <저장소>
 `--from/--to` 갈래의 달 디렉터리는 **`to` 의 달**이다 — 메우기를 그 달의 회계에 붙인다. 지난 달을 메우면
 그 달의 누적이 다시 움직이므로, 두 달에 걸친 구멍은 **달마다 나눠** 돌린다.
 
+### 14.7b 이미 든 취소 차수를 닫는다 — 한 번의 재수집 (M18/18C D-11′)
+
+18C 뒤의 수집은 공고 종류가 취소인 원문을 보면 공고를 **취소 상태로** 들인다(삽입 경로는 그 자리에서,
+갱신 경로는 다음 걷기에서). 그런데 **18C 반입 전에 이미 들어온** 취소 차수는 상태가 「열림」이라 제안
+목록에 남는다. 그 행을 **저장된 원문으로는 고칠 수 없다**: 그 행의 관측 키가 이미 그 취소 관측의 키이고,
+같은 관측으로 상태를 바꾸는 쓰기는 상태 가드(V2)가 **설계대로** 거부한다(가드를 비켜 가는 경로를 두지
+않는다 — 그 거부를 `NoticeKindTransitionTest` 가 잰다).
+
+닫는 길은 **새 관측**이다. 관측 키의 재료에 관측 시각이 들어 있어, 같은 공고를 다시 걷으면 새 키가 서고
+갱신 경로가 전이를 돈다. 그래서 **그 게시 창을 한 번 다시 수집한다** — §14.7 과 **같은 명령**이고 창만
+다르다(새 스크립트·새 플래그가 없다).
+
+```bash
+cd <저장소>
+# ① 지금 수를 잰다 — 조사 질의를 읽기 통로로 돌린다(쓰기 0).
+bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-before.txt
+grep -E '^(A\.candidates|B\.candidates_after|D\.value\.ntceKindNm\.)' /tmp/c0-before.txt
+
+# ② 그 창을 다시 걷는다(31일 이하 · 넓으면 나눠 차례로 · 멱등).
+./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --from <YYYY-MM-DD> --to <YYYY-MM-DD> --categories construction,service --calls-per-day 1000 --calls-total 31000
+
+# ③ 다시 잰다 — 취소 값의 행 수가 줄고(그 행이 후보에서 빠졌다) 마침 줄의 statusMoved 가 그 수를 말한다.
+bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-after.txt
+grep -E '^(A\.candidates|B\.candidates_after|D\.value\.ntceKindNm\.)' /tmp/c0-after.txt
+```
+
+**창을 어디로 잡는가.** C0 의 취소 값 분포(`D.value.ntceKindNm.*`)는 **열린 후보**만 센다 — 그 후보의
+마감이 아직 남았다는 뜻이고, 공고 게시일은 그보다 앞이다. 창은 ②를 **마감이 남은 공고가 게시된 구간**으로
+잡는다(실무: 지난 한 달). 창을 좁게 잡아 남는 행은 **마감이 지나며 후보에서 저절로 빠진다** — 이 걸음은
+그것을 앞당기는 일이고, 돌리지 않아도 목록이 틀리지는 않는다(흐려질 뿐이다).
+
+**한도.** 이 걸음은 조달청 실호출이다(§8 의 한도 셈을 함께 본다). 타이머를 고치지 않고 **한 번** 돈다.
+
 ### 14.8 끄는 법
 
 ```bash

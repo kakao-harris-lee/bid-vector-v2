@@ -16,15 +16,19 @@ import bidvector.procurement.NoticeStatus
 import bidvector.procurement.NoticeTransitionOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.Fact
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.PolicyVersion
+import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.ReasonCode
 import bidvector.sharedkernel.Resolution
+import bidvector.sharedkernel.VatTreatment
 import bidvector.strategy.BudgetBoundInclusivity
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.ScoreRange
@@ -100,6 +104,12 @@ internal fun testNotice(
     // 조회가 업종 부재로 먼저 빠져서, 「기초금액이 없으면 조회하지 않는다」를 재는 test 가 조회 순서를
     // 바꾸는 변이에 초록이 된다. 기본값 null 은 기존 호출부와 바이트 동일하다.
     businessCategory: BusinessCategory? = null,
+    /**
+     * 기초금액 축(M18/18C D-12) — 표시 순서 test 가 쓰는 자리다. 통화는 원이고 과세 구분은 **운영
+     * 계약과 같은 「모름」**이다(`bssamt` 행이 그렇게 고정한다) — 그래서 이 표본으로 재는 정렬이
+     * 운영에서 실제로 마주치는 값 꼴과 같다. `null` 이면 기존 호출부와 바이트 동일하다.
+     */
+    baseAmountWon: Long? = null,
 ): Notice {
     val observation =
         RawNoticeObservation.of(
@@ -112,7 +122,15 @@ internal fun testNotice(
             NoticeCollected(
                 id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
                 businessCategory = businessCategory,
-                baseAmount = null,
+                baseAmount =
+                    baseAmountWon?.let { won ->
+                        ResolvedBaseAmount.Direct.of(
+                            won,
+                            Currency.KRW,
+                            VatTreatment.UNKNOWN,
+                            Provenance.Published(NoticeRound.of("000")),
+                        )
+                    },
                 estimatedAmount = null,
                 allocatedBudget = null,
                 floorRate = null,

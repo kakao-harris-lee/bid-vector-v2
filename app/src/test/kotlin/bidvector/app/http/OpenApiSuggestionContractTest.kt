@@ -19,6 +19,7 @@ import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
 import bidvector.workflow.suggestion.SUGGESTION_UNJUDGED_AXES
+import bidvector.workflow.suggestion.SuggestionOrder
 import bidvector.workflow.suggestion.SuggestionState
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -122,7 +123,21 @@ class OpenApiSuggestionContractTest : HttpIntegrationTestBase() {
 
     @Test
     fun `선언된 상태 코드 집합이 계약과 일치한다`() {
-        spec.responseStatusCodes(SUGGESTIONS_PATH, "get") shouldBe setOf("200", "401", "409", "500")
+        spec.responseStatusCodes(SUGGESTIONS_PATH, "get") shouldBe setOf("200", "400", "401", "409", "500")
+    }
+
+    /**
+     * **M18/18C D-13** — 계약이 든 질의 매개변수는 `sort` 하나이고 그 어휘·기본값이 **구현의 전수와
+     * 같다**. 어휘를 문서에만 더하거나 코드에만 더하면 이 등식이 붉는다.
+     */
+    @Test
+    fun `질의 매개변수는 sort 하나이고 어휘와 기본값이 구현과 같다`() {
+        val parameters = spec.suggestionQueryParameters()
+
+        parameters.map { it["name"] as String } shouldBe listOf("sort")
+        val schema = parameters.single()["schema"] as Map<String, Any?>
+        schema["enum"] shouldBe SuggestionOrder.entries.map { it.name }
+        schema["default"] shouldBe SuggestionOrder.DEFAULT.name
     }
 
     @Test
@@ -191,6 +206,14 @@ class OpenApiSuggestionContractTest : HttpIntegrationTestBase() {
 }
 
 /** `RequirementDataAbsent` → `REQUIREMENT_DATA_ABSENT`. */
+@Suppress("UNCHECKED_CAST")
+private fun Map<String, Any?>.suggestionQueryParameters(): List<Map<String, Any?>> {
+    val paths = this["paths"] as Map<String, Any?>
+    val operation = (paths[SUGGESTIONS_PATH] as Map<String, Any?>)["get"] as Map<String, Any?>
+    val parameters = operation["parameters"] as? List<Map<String, Any?>> ?: emptyList()
+    return parameters.filter { it["in"] == "query" }
+}
+
 private fun String.screamingSnake(): String = replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
 
 @Suppress("UNCHECKED_CAST")
