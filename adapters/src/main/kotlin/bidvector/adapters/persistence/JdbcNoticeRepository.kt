@@ -65,7 +65,7 @@ class JdbcNoticeRepository(
         observationKey: ObservationKey,
     ): NoticePersistResult {
         val decision = decideStatus(Notice.collected(command).status, command.noticeKind)
-        val row = command.toNoticeRow(status = decision.status.name)
+        val row = command.toNoticeRow(decision.status)
         connection.prepareStatement(Sql.INSERT_NOTICE).use { statement ->
             bindNoticeColumns(statement, command.id, row, observationKey, includeId = true)
             statement.executeUpdate()
@@ -86,7 +86,7 @@ class JdbcNoticeRepository(
         observationKey: ObservationKey,
     ): NoticePersistResult {
         val decision = decideStatus(NoticeStatus.valueOf(existing.status), command.noticeKind)
-        val merged = mergeNoticeRow(existing, command).copy(status = decision.status.name)
+        val merged = mergeNoticeRow(existing, command, decision.status)
         if (merged == existing) return NoticePersistResult(PersistOutcome.Unchanged, decision.outcome)
         return try {
             connection.prepareStatement(Sql.UPDATE_NOTICE).use { statement ->

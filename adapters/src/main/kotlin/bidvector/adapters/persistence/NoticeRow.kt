@@ -1,6 +1,7 @@
 package bidvector.adapters.persistence
 
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeStatus
 import bidvector.sharedkernel.Money
 import bidvector.sharedkernel.export
 import java.math.BigDecimal
@@ -87,11 +88,15 @@ private fun Money.exportWon(): Long = this.export().won
  * **[status]에 기본값을 두지 않는다**(M18/18C 수정 라운드 1, cr r1 LOW-3). 앞 판은 여기서
  * `NoticeStatus.Open`을 리터럴로 싣고 호출부 둘이 그 칸을 덮거나 쓰지 않았다 — 거동은 옳았지만
  * 도메인의 진입 상태가 바뀌는 날 이 줄이 조용히 그것과 어긋나고, 그 어긋남을 아무것도 붉히지
- * 않는다. 받게 하면 삽입 경로는 전이 함수가 낸 값을, merge 경로는 잠근 행의 지금 값을 싣는다.
+ * 않는다. 받게 하면 호출부가 **전이 함수가 낸 값**을 싣는다.
+ *
+ * **타입은 도메인의 상태다**(cr r2 LOW-e). `String` 으로 받으면 다음 호출부가 리터럴을 넘기는 것을
+ * 컴파일러가 막지 못해 LOW-3 이 모은 출처가 다시 갈린다. 행의 칸은 `String` 그대로이고 변환은 이
+ * 함수 안에서 한 번 일어난다.
  */
-internal fun NoticeCollected.toNoticeRow(status: String): NoticeRow =
+internal fun NoticeCollected.toNoticeRow(status: NoticeStatus): NoticeRow =
     NoticeRow(
-        status = status,
+        status = status.name,
         businessCategoryCode = businessCategory?.code?.value,
         businessCategoryLabel = businessCategory?.label?.value,
         baseAmountWon = baseAmount?.amount?.let { BigDecimal.valueOf(it.exportWon()) },
