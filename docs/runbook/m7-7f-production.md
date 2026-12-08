@@ -3200,7 +3200,9 @@ cd <저장소>
 
 닫는 길은 **새 관측**이다. 관측 키의 재료에 관측 시각이 들어 있어, 같은 공고를 다시 걷으면 새 키가 서고
 갱신 경로가 전이를 돈다. 그래서 **그 게시 창을 한 번 다시 수집한다** — §14.7 과 **같은 명령**이고 창만
-다르다(새 스크립트·새 플래그가 없다).
+다르다(새 스크립트·새 플래그가 없다). **그 명령 줄을 여기 옮겨 적지 않는다** — 운영 경로·자격 파일을
+입에 담은 코드 블록 줄은 가드가 줄 집합 등식으로 받고, 같은 줄이 두 절에 서면 그 등식이 선다. §14.7 에서
+읽어 `--from/--to` 만 이 창으로 바꾼다.
 
 ```bash
 cd <저장소>
@@ -3208,8 +3210,8 @@ cd <저장소>
 bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-before.txt
 grep -E '^(A\.candidates|B\.candidates_after|D\.value\.ntceKindNm\.)' /tmp/c0-before.txt
 
-# ② 그 창을 다시 걷는다(31일 이하 · 넓으면 나눠 차례로 · 멱등).
-./tools/prod-collection.sh --env-file /etc/bidvector-v2/prod.env --koneps-env-file /etc/bidvector-v2/koneps.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --from <YYYY-MM-DD> --to <YYYY-MM-DD> --categories construction,service --calls-per-day 1000 --calls-total 31000
+# ② 그 창을 다시 걷는다 — §14.7 의 수집 명령 그대로이고 창만 이 구간이다
+#    (31일 이하 · 넓으면 나눠 차례로 · 멱등). 그 줄은 §14.7 에서 읽는다.
 
 # ③ 다시 잰다 — 취소 값의 행 수가 줄고(그 행이 후보에서 빠졌다) 마침 줄의 statusMoved 가 그 수를 말한다.
 bash tools/census/run-readonly.sh tools/census/effective-round-cancel-census.sql > /tmp/c0-after.txt
