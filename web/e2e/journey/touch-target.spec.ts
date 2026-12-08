@@ -3,7 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BUTTON_TONES, controlClass } from '../../src/components/Button';
 
-import { journeyContext, search, signIn } from './shared';
+import { JOURNEY_SCREENS, statesOf } from './screens';
+import { journeyContext, signIn } from './shared';
 import { computeBorderColorsInPage, measureControlBordersInPage } from './controlBorderMeasure';
 import { measureInPage, type Measurement } from './touchMeasure';
 
@@ -105,93 +106,11 @@ const CHIP_TOUCH_PX = 36;
 const OWN_NOTICES = ['SYN-M9-OPEN-NOT-OPENED', 'SYN-M9-OPEN-REBID'] as const;
 
 /**
- * 도는 화면과 **화면별 계수 하한**(팀장 착수 판정 2026-11-16).
+ * 도는 화면과 그 화면의 **상태** — 표는 여정의 공유 모듈 한 자리다(M18/18R-2 — `./screens`).
  *
- * 하한이 전수 단언 **앞에** 선다 — 「보이는 것」 필터가 집합을 비우면 전수 단언은 조용히
- * 초록이 된다(공집합의 모든 원소가 44px 이상이다).
- *
- * `slotId` 는 `src/routes.tsx` 의 자리 표와 **등식**으로 묶인다
- * (`scripts/journey-screen-table.test.mjs`) — 새 화면이 자리 표에 들어오면 이 표가 모를 때 붉는다.
+ * 하한이 전수 단언 **앞에** 선다: 「보이는 것」 필터가 집합을 비우면 전수 단언은 조용히 초록이
+ * 된다(공집합의 모든 원소가 44px 이상이다). 이 spec 이 읽는 하한은 `touchMinCount` 다.
  */
-export const TOUCH_TARGET_SCREENS = [
-  { slotId: 'onboarding', path: '/start', ready: 'screen-onboarding', minCount: 13 },
-  /**
-   * 홈은 **두 상태로** 선다(M14/14B — M13 잔여 §12.3 (w) ⓗ).
-   *
-   * 앞 판은 측정 **전에** 검색을 걸어 **검색 결과 상태만** 쟀다. 그런데 운영자가 매일 여는 것은
-   * 기본 상태(제안 목록)이고, 그 상태의 카드·칩은 이 게이트의 눈 밖이었다 — 거기에 하한에 못
-   * 미치는 컨트롤이 있어도 아무도 붉지 않았다.
-   *
-   * 화면 모집단은 자리 표와 **집합 등식**이라(`journey-screen-table.test.mjs`) 행을 더할 수 없다.
-   * 그래서 **한 행 안에서 두 상태**를 돈다 — `minCount` 는 기본 상태의 하한이고, `searchState` 가
-   * 그 뒤에 이어 도는 둘째 상태와 그 하한을 든다. 검색 상태의 하한 8 은 **앞 판 그대로**다
-   * (하한은 올리기만 한다 — 실측 49 라 여유가 넉넉하고, 그 수를 하한으로 박으면 카드 속내가
-   * 바뀔 때마다 이 줄이 흔들린다).
-   *
-   * 기본 상태의 하한 10 은 **실측 12 보다 낮게** 둔다(`borderedControls` 하한과 같은 판단).
-   * 이 수가 하는 일은 「보이는 것」 필터가 집합을 비우지 않았음을 보는 것이고, 제안 목록은
-   * 계정의 감시 조건에 매여 **한 장 늘고 주는** 자리라 실측값을 박으면 잡음으로 붉는다.
-   * 셸의 하단 탭 다섯과 검색 폼만으로도 이 하한을 넘으므로 공허해지지 않는다.
-   */
-  {
-    slotId: 'home',
-    path: '/',
-    ready: 'screen-home',
-    minCount: 10,
-    searchState: { minCount: 8, query: '합성' },
-  },
-  // 경로를 **문자열 리터럴**로 적는다 — 등식 게이트가 AST 로 읽는 자리이고, 식으로 적으면 그
-  // 게이트가 값을 읽지 못한다. 씨앗과 어긋나지 않는 것은 아래 첫 단언이 든다.
-  // M13/13C — 금액 복사 버튼이 늘어 **다시 조였다**(실측 8 · 여유 0). 하한은 올리기만 한다.
-  { slotId: 'worksheet', path: '/notices/SYN-M9-OPEN-NOT-OPENED/000', ready: 'screen-worksheet', minCount: 8 },
-  // M14/14D — 이 slice 가 입찰함에 고르기 둘(「전체」·「투찰 예정」)과 종류 전환 버튼을 더했고,
-  // 두 화면을 와이어프레임 배치로 다시 짰다. 계약 「겹치는 자리」가 이 하한을 **올리기만**으로
-  // 못박으므로 **실측한 계수로** 올린다(cr M-1 — 앞 판은 약속만 하고 올리지 않아, 더한 컨트롤을
-  // 되돌려도 게이트가 초록이었다). 수는 하네스 씨앗에 달려 있고 이 SHA 에서 쟀다.
-  { slotId: 'bid-box', path: '/bids?tab=closed', ready: 'screen-bid-box', minCount: 14 },
-  { slotId: 'results', path: '/results', ready: 'screen-results', minCount: 21 },
-  { slotId: 'inbox', path: '/inbox', ready: 'screen-inbox', minCount: 12 },
-  { slotId: 'settings', path: '/settings', ready: 'screen-settings', minCount: 27 },
-  // 로그인 자리에는 **탐색을 그리지 않는다**(착수 판정) — 그래서 하한이 폼의 버튼 하나다.
-  { slotId: 'login', path: '/login', ready: 'screen-login', minCount: 1 },
-  { slotId: 'not-found', path: '/no-such-place', ready: 'screen-not-found', minCount: 5 },
-] as const;
-
-/**
- * 화면 하나가 **서는 상태** — 들어가는 걸음과 그 상태의 하한.
- *
- * 상태가 둘인 화면은 자기 행이 `searchState` 를 **선언한다**. 루프가 자리 이름을 열거하지 않는
- * 것이 요점이다 — 뒤 레인이 다른 화면에 둘째 상태를 붙여도 루프를 고치지 않는다.
- */
-interface ScreenState {
-  /** 실패 메시지에 붙는 이름. 상태가 하나뿐인 화면은 빈 글자라 앞 판과 같은 메시지가 선다. */
-  readonly id: string;
-  readonly minCount: number;
-  readonly enter: (page: Page) => Promise<void>;
-}
-
-function statesOf(screen: (typeof TOUCH_TARGET_SCREENS)[number]): readonly ScreenState[] {
-  const base: ScreenState = {
-    id: 'searchState' in screen ? '기본' : '',
-    minCount: screen.minCount,
-    enter: async () => undefined,
-  };
-  if (!('searchState' in screen)) {
-    return [base];
-  }
-  const { minCount, query } = screen.searchState;
-  return [
-    base,
-    {
-      id: '검색 결과',
-      minCount,
-      // 빈 목록은 카드 안의 타깃을 하나도 내지 않는다 — 그래서 둘째 상태는 **검색을 지난다**.
-      enter: async (page) => {
-        await search(page, query);
-      },
-    },
-  ];
-}
 
 /**
  * 프로필 한 벌 가운데 **이 spec 이 덮는 축**. 두 쓰기(사업 정보 · 자격 사실)가 통째로 교체하는
@@ -428,7 +347,7 @@ test('이 레인은 모바일 폭으로 돌고, 워크시트 자리가 이 spec 
   expect(page.viewportSize()).toStrictEqual({ width: VIEWPORT.width, height: VIEWPORT.height });
   // 경로가 리터럴이라 씨앗과 갈릴 수 있다 — 그 한 자리를 여기서 묶는다(워크시트는 **그 건이
   // 있어야** 값이 선다).
-  const worksheet = TOUCH_TARGET_SCREENS.find((one) => one.slotId === 'worksheet');
+  const worksheet = JOURNEY_SCREENS.find((one) => one.slotId === 'worksheet');
   expect(worksheet?.path).toBe(`/notices/${OWN_NOTICES[0]}/000`);
 });
 
@@ -444,7 +363,7 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
    * 수는 화면을 한 번도 보지 않고도 선다 — 허용이 틀려도(색 꼴이 어긋나도) 알 수 없었다.
    */
   let matchedAllowed = new Set<string>();
-  for (const screen of TOUCH_TARGET_SCREENS) {
+  for (const screen of JOURNEY_SCREENS) {
     for (const state of statesOf(screen)) {
       const where = `${screen.slotId}${state.id === '' ? '' : `/${state.id}`}`;
       await page.goto(screen.path);
@@ -477,8 +396,8 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
       ).toStrictEqual([]);
 
       // ① **비공허** — 보이는 것 필터가 집합을 비우면 아래 전수 단언이 조용히 초록이 된다.
-      expect(targets.length, `${where}: 보이는 타깃 ${targets.length} 이 하한 ${state.minCount} 에 못 미친다`).toBeGreaterThanOrEqual(
-        state.minCount,
+      expect(targets.length, `${where}: 보이는 타깃 ${targets.length} 이 하한 ${state.touchMinCount} 에 못 미친다`).toBeGreaterThanOrEqual(
+        state.touchMinCount,
       );
       /**
        * ② 전수 — 이름으로 고르지 않는다.
