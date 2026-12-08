@@ -1,4 +1,22 @@
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+/*
+  서체는 **우리 출처에서 준다** — 런타임 외부 요청 0.
+
+  앞 판은 제3자 CDN 을 가리키는 한 줄이었고, 번들러가 그것을 걷지 않아 출하 CSS 의 첫 바이트에
+  그대로 남았다. 운영자가 사업자번호와 투찰 금액을 다루는 화면이 적재마다 바깥에 흔적을 남기고,
+  이 꼴은 무결성 해시를 실을 수 없어 핀을 걸 길도 없었다. 같은 서체·같은 판을 패키지로 들이면
+  번들이 자산을 함께 내고, 핀은 자물쇠 파일의 무결성 해시가 든다(바이트가 같다는 것은 착수
+  실측이 보였다 — 서체로 인한 시각 변화가 0 이다).
+
+  **이 한 줄이 레이어의 차례를 함께 정한다.** 이 at-rule 은 규칙보다 앞에 와야 하므로, 바깥을
+  가리키는 줄이 남아 있는 동안 번들러가 레이어 선언을 그 곁으로 끌어올려 `components` 가
+  **맨 앞 = 가장 약한 층**에 섰다. 그래서 리디자인 스타일시트의 여백·테두리 선언이 전부 뿌리
+  되돌림(`*{margin:0;padding:0;border:0}`)에 져서 출하에서 죽어 있었다. 지금은
+  `theme → base → components → utilities` 차례이고, 그 차례를 짝 단언이 출하 CSS 에서 센다.
+
+  **이 주석에 바깥 주소를 적지 않는다**: 짝 게이트는 스타일시트의 글자를 전수로 읽고 주석을
+  걷지 않는다(걷는 사본을 두는 대신 시끄러운 거짓 빨강을 택한 자리다 — 대비 게이트와 같은 규율).
+*/
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 @import 'tailwindcss' source(none);
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';

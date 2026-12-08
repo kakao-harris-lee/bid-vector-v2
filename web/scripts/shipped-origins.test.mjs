@@ -1,0 +1,242 @@
+// 출하물이 가리키는 출처의 **술어와 실물**을 함께 잠근다.
+//
+// 두 층이다: 아래 `describe` 넷은 술어 자신을 합성 표본으로 재고(음성 대조 포함), 마지막 하나는
+// **저장소의 실제 파일**을 그 술어로 읽는다. 술어만 재면 그 술어가 아무것도 보지 않는 날을 모르고,
+// 실물만 재면 왜 붉은지 모른다.
+import { readFileSync, readdirSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+import {
+  ALLOWED_CSS_IMPORTS,
+  FONT_ASSET_DIR,
+  FONT_ASSET_EXTENSION,
+  FONT_PACKAGE,
+  FONT_STYLESHEET_PATH,
+  FONT_STYLESHEET_SPECIFIER,
+  LAYER_ORDER,
+  OUR_REMOTE_ORIGINS,
+  cssImportsOf,
+  declaredFontAssetCount,
+  layerFirstIndexOf,
+  layerOrderOffender,
+  literalTextsOf,
+  remoteCssOffenders,
+  remoteHtmlSubresources,
+  remoteOriginsOf,
+  versionPinViolation,
+} from './shipped-origins.mjs';
+
+const webRoot = resolve(import.meta.dirname, '..');
+const srcDir = resolve(webRoot, 'src');
+
+/** `src/**` 전수 — 모집단을 디렉터리 걷기로 든다(열거하면 새 파일이 조용히 빠진다). */
+function sourceFilesIn(dir) {
+  const found = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isDirectory()) {
+      for (const nested of sourceFilesIn(resolve(dir, entry.name))) {
+        found.push(join(entry.name, nested));
+      }
+      continue;
+    }
+    if (/\.test\.tsx?$/u.test(entry.name)) {
+      continue;
+    }
+    if (/\.(tsx?|css)$/u.test(entry.name)) {
+      found.push(entry.name);
+    }
+  }
+  return found.sort();
+}
+
+describe('스타일시트의 @import 지정자', () => {
+  it('꼴 둘을 읽는다 — 글자 그대로와 url() 꼴', () => {
+    expect(cssImportsOf("@import 'tailwindcss' source(none);")).toStrictEqual(['tailwindcss']);
+    expect(cssImportsOf('@import url("https://example.test/a.css");')).toStrictEqual([
+      'https://example.test/a.css',
+    ]);
+    expect(cssImportsOf('@import url(./a.css);')).toStrictEqual(['./a.css']);
+  });
+
+  it('여러 줄을 전수로 센다 — 하나만 읽고 멈추지 않는다', () => {
+    expect(cssImportsOf("@import 'a';\n@import 'b';\n@import 'c';")).toStrictEqual(['a', 'b', 'c']);
+  });
+
+  it('@import 가 없으면 빈 배열이다 — 음성 대조', () => {
+    expect(cssImportsOf('.a { color: red }')).toStrictEqual([]);
+  });
+});
+
+describe('바깥 출처 읽기', () => {
+  it('스킴이 있는 URL 을 출처로 접는다 — 경로는 버린다', () => {
+    expect([...remoteOriginsOf('url(https://Cdn.Example.test/a/b.woff2)')]).toStrictEqual([
+      'https://cdn.example.test',
+    ]);
+  });
+
+  it('프로토콜 상대 URL 도 센다 — 스킴만 지워도 같은 바깥이다', () => {
+    expect([...remoteOriginsOf('url(//cdn.example.test/a.css)')]).toStrictEqual(['//cdn.example.test']);
+  });
+
+  it('우리 출처의 루트 상대 경로는 바깥이 아니다 — 음성 대조', () => {
+    expect([...remoteOriginsOf('url(/assets/PretendardVariable.subset.0-abc.woff2)')]).toStrictEqual([]);
+    expect([...remoteOriginsOf('url(./a.woff2)')]).toStrictEqual([]);
+  });
+
+  it('출하 CSS 의 위반은 @import 와 바깥 출처 둘을 함께 든다', () => {
+    const offenders = remoteCssOffenders("@import url('https://cdn.example.test/a.css');");
+    expect(offenders).toContain('@import https://cdn.example.test/a.css');
+    expect(offenders).toContain('https://cdn.example.test');
+  });
+
+  it('펼쳐진 CSS 는 위반이 0 이다 — 음성 대조', () => {
+    expect(remoteCssOffenders('@font-face{src:url(/assets/a-abc.woff2)}')).toStrictEqual([]);
+  });
+});
+
+describe('진입 문서의 부수자원', () => {
+  it('바깥을 가리키는 script·link 를 센다', () => {
+    expect(remoteHtmlSubresources('<script src="https://cdn.example.test/a.js"></script>')).toStrictEqual([
+      'src=https://cdn.example.test/a.js',
+    ]);
+    expect(remoteHtmlSubresources('<link rel="stylesheet" href="//cdn.example.test/a.css" />')).toStrictEqual([
+      'link href=//cdn.example.test/a.css',
+    ]);
+  });
+
+  it('사람이 눌러서 가는 링크는 이 축이 아니다 — 음성 대조', () => {
+    expect(remoteHtmlSubresources('<a href="https://www.g2b.go.kr/x">열기</a>')).toStrictEqual([]);
+  });
+
+  it('우리 출처의 진입 스크립트는 위반이 아니다 — 음성 대조', () => {
+    expect(remoteHtmlSubresources('<script type="module" src="/src/main.tsx"></script>')).toStrictEqual([]);
+  });
+});
+
+describe('출하 CSS 의 레이어 차례', () => {
+  it('이름이 처음 나온 자리가 차례다 — 블록의 물리적 위치가 아니다', () => {
+    const first = layerFirstIndexOf('@layer base{a{}}@layer components;@layer utilities{b{}}@layer components{c{}}');
+    expect(first.get('base')).toBeLessThan(first.get('components'));
+    expect(first.get('components')).toBeLessThan(first.get('utilities'));
+  });
+
+  it('쉼표로 적은 선언문의 이름 전수를 읽는다', () => {
+    const first = layerFirstIndexOf('@layer theme, base, components, utilities;');
+    expect([...first.keys()]).toStrictEqual(['theme', 'base', 'components', 'utilities']);
+  });
+
+  it('base → components → utilities 차례면 통과다', () => {
+    expect(layerOrderOffender('@layer base{}@layer components{}@layer utilities{}')).toBeUndefined();
+  });
+
+  it('components 가 base 앞에 서면 위반이다 — 리디자인이 들어온 그 상태다', () => {
+    const offender = layerOrderOffender('@layer components;@layer theme{}@layer base{}@layer utilities{}');
+    expect(offender).toMatch(/차례가 어긋났다/u);
+    expect(offender).toContain('components');
+  });
+
+  it('utilities 가 components 앞에 서면 위반이다 — 반대 방향도 센다', () => {
+    expect(layerOrderOffender('@layer base{}@layer utilities{}@layer components{}')).toMatch(/차례가 어긋났다/u);
+  });
+
+  it('이름 하나가 없으면 위반이다 — 없는 층은 차례를 말할 수 없다', () => {
+    expect(layerOrderOffender('@layer base{}@layer utilities{}')).toMatch(/선언이 없다/u);
+    expect(layerOrderOffender('.a{color:red}')).toMatch(/선언이 없다/u);
+  });
+
+  it('차례의 축은 셋이다 — 늘리거나 줄이면 그것은 설계 변경이다', () => {
+    expect(LAYER_ORDER).toStrictEqual(['base', 'components', 'utilities']);
+  });
+});
+
+describe('글자 리터럴 모집단', () => {
+  it('문자열 · 템플릿 조각 · JSX 텍스트를 모은다', () => {
+    const texts = literalTextsOf(
+      'const a = "https://a.test"; const b = `앞 ${a} 뒤`; const c = <p>본문</p>;',
+      'sample.tsx',
+    );
+    expect(texts).toContain('https://a.test');
+    expect(texts).toContain('앞 ');
+    expect(texts).toContain(' 뒤');
+    expect(texts).toContain('본문');
+  });
+
+  it('주석은 모집단 밖이다 — 바깥 주소를 설명하는 문장에 붉지 않는다', () => {
+    const texts = literalTextsOf('// https://cdn.example.test 를 쓰지 않는다\nconst a = 1;', 'sample.ts');
+    expect(texts.flatMap((one) => [...remoteOriginsOf(one)])).toStrictEqual([]);
+  });
+});
+
+describe('서체 자산 수와 판 고정', () => {
+  it('선언한 url() 수를 센다', () => {
+    expect(declaredFontAssetCount('@font-face{src:url(a.woff2)}@font-face{src:url(b.woff2)}')).toBe(2);
+  });
+
+  it('선언이 0 이면 던진다 — 읽지 못한 파일을 0 으로 세지 않는다', () => {
+    expect(() => declaredFontAssetCount('')).toThrow(/0 이다/u);
+  });
+
+  it('범위 표기는 위반이고 정확한 판은 통과다', () => {
+    expect(versionPinViolation('1.3.9')).toBeUndefined();
+    for (const spec of ['^1.3.9', '~1.3.9', '1.3.x', '>=1.3.9', 'latest', '', undefined]) {
+      expect(versionPinViolation(spec), String(spec)).toBeDefined();
+    }
+  });
+});
+
+describe('저장소의 실물', () => {
+  const files = sourceFilesIn(srcDir);
+
+  it('모집단이 비지 않았다 — 아래 단언이 공허해지는 자리다', () => {
+    expect(files.length).toBeGreaterThan(50);
+    expect(files.filter((one) => one.endsWith('.css')).length).toBeGreaterThan(0);
+  });
+
+  it('스타일시트가 들이는 것은 틀 하나와 서체 하나다', () => {
+    const imports = files
+      .filter((one) => one.endsWith('.css'))
+      .flatMap((one) => cssImportsOf(readFileSync(resolve(srcDir, one), 'utf8')));
+    expect([...imports].sort()).toStrictEqual([...ALLOWED_CSS_IMPORTS].sort());
+  });
+
+  it('우리 원문이 적은 바깥 출처는 나라장터 하나다', () => {
+    const origins = new Set();
+    for (const one of files) {
+      const text = readFileSync(resolve(srcDir, one), 'utf8');
+      // CSS 는 글자 전수를 보고, TS·TSX 는 **글자 리터럴**만 본다(주석은 모집단 밖이다).
+      const samples = one.endsWith('.css') ? [text] : literalTextsOf(text, one);
+      for (const sample of samples) {
+        for (const origin of remoteOriginsOf(sample)) {
+          origins.add(origin);
+        }
+      }
+    }
+    expect([...origins].sort()).toStrictEqual([...OUR_REMOTE_ORIGINS].sort());
+  });
+
+  it('진입 문서가 바깥에서 불러오는 것이 없다', () => {
+    expect(remoteHtmlSubresources(readFileSync(resolve(webRoot, 'index.html'), 'utf8'))).toStrictEqual([]);
+  });
+
+  it('서체 패키지는 정확한 판이고 자물쇠가 무결성 해시를 든다', () => {
+    const manifest = JSON.parse(readFileSync(resolve(webRoot, 'package.json'), 'utf8'));
+    expect(versionPinViolation(manifest.dependencies?.[FONT_PACKAGE])).toBeUndefined();
+
+    const lock = JSON.parse(readFileSync(resolve(webRoot, 'package-lock.json'), 'utf8'));
+    const entry = lock.packages?.[`node_modules/${FONT_PACKAGE}`];
+    expect(entry?.version).toBe(manifest.dependencies[FONT_PACKAGE]);
+    expect(entry?.integrity).toMatch(/^sha\d+-/u);
+  });
+
+  it('설치본의 스타일시트와 자산 디렉터리가 그 자리에 있다', () => {
+    const stylesheet = readFileSync(resolve(webRoot, 'node_modules', FONT_PACKAGE, FONT_STYLESHEET_PATH), 'utf8');
+    const declared = declaredFontAssetCount(stylesheet);
+    const assets = readdirSync(resolve(webRoot, 'node_modules', FONT_PACKAGE, FONT_ASSET_DIR));
+
+    // 선언한 수와 **디스크의 파일 수**가 같다 — 둘 중 하나만 보면 부분집합이 갈린 판을 지나간다.
+    expect(assets.filter((one) => one.endsWith(`.${FONT_ASSET_EXTENSION}`))).toHaveLength(declared);
+    expect(FONT_STYLESHEET_SPECIFIER).toBe(`${FONT_PACKAGE}/${FONT_STYLESHEET_PATH}`);
+  });
+});

@@ -165,6 +165,42 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
+ * **스타일시트에 적힌 것이 실제로 선다**(M18/18R-1).
+ *
+ * 리디자인은 제3자 CDN 을 가리키는 at-rule 한 줄과 함께 들어왔고, 그 한 줄이 CSS 레이어의 차례를
+ * 뒤집어 그 층의 **여백·테두리 선언 전부가 뿌리 되돌림에 졌다** — 선언은 있고 화면에는 0 이었다.
+ * 출하 CSS 의 차례는 번들 게이트가 세고, **계산값이 선언값과 같은가**는 브라우저만 안다.
+ *
+ * 기대값을 여기 적지 않는다: 스타일시트가 그 값을 사용자 정의 속성으로 들고 있고, 그 속성은
+ * 되돌림의 대상이 아니라 차례가 뒤집혀도 살아 있다 — 그래서 **둘이 갈리는 순간**이 이 단언에
+ * 보인다(계산 테두리 0 · 선언 2px).
+ */
+test('마감 도장의 테두리가 선언값으로 선다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await search(page, '합성');
+  await page.waitForLoadState('networkidle');
+
+  const measured = await page
+    .getByTestId('notice-deadline')
+    .first()
+    .evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        declared: style.getPropertyValue('--bv-ddstamp-border').trim(),
+        computed: style.borderTopWidth,
+        paddingTop: style.paddingTop,
+      };
+    });
+
+  // **비공허가 비교 앞에 선다** — 속성을 못 읽었으면 아래 등식은 빈 글자끼리 참이 된다.
+  expect(measured.declared, '도장의 테두리 선언을 읽지 못했다').not.toBe('');
+  expect(measured.computed, '도장의 테두리가 선언값과 다르다').toBe(measured.declared);
+  expect(measured.paddingTop, '도장의 안쪽 여백이 서지 않았다').not.toBe('0px');
+});
+
+/**
  * **요약 타일이 어느 폭에서도 눌리지 않는다**(M14/14F · cr D2 · v M-2 · M17/17A D-4).
  *
  * 14F 의 앞 판은 타일 넷이 390px 에서 **한 줄에 눌려** 칸 하나가 ≈70px 였고, 사유 한 줄이 다섯

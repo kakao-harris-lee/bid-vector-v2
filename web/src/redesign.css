@@ -22,12 +22,21 @@
   }
 
   .bv-ddstamp {
+    /*
+      **적힌 테두리가 실제로 서는가**를 재는 자리. 이 층의 여백·테두리 선언은 레이어 차례가
+      뒤집힌 동안 전부 뿌리 되돌림에 져서 출하되지 않았다(선언만 남고 화면에는 0 이었다). 값을
+      사용자 정의 속성에 두면 여정이 **선언값과 계산값을 맞댈 수 있다** — 사용자 정의 속성은
+      되돌림의 대상이 아니라 차례가 뒤집혀도 살아 있고, 그래서 둘이 갈리는 순간이 보인다.
+      기대값을 test 에 손으로 적지 않는 자리이기도 하다.
+    */
+    --bv-ddstamp-border: 2px;
+
     display: flex;
     min-width: 68px;
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    border: 2px solid var(--color-accent);
+    border: var(--bv-ddstamp-border) solid var(--color-accent);
     border-radius: 8px;
     background: var(--color-card);
     color: var(--color-accent);

@@ -354,12 +354,10 @@ export function watchRequests(page: Page): {
   page.on('request', (request: Request) => {
     const url = new URL(request.url());
     if (url.origin !== sameOrigin()) {
-      const pretendardCdn =
-        url.origin === 'https://cdn.jsdelivr.net' &&
-        url.pathname.startsWith('/gh/orioncactus/pretendard@v1.3.9/');
-      if (!pretendardCdn) {
-        outside.push(request.url());
-      }
+      // **구멍이 없다**(M18/18R-1). 앞 판은 서체 CDN 하나를 이 집합에서 빼 주었고, 그러면 다음
+      // 외부 요청은 그 구멍을 넓히는 한 줄로 들어온다. 서체가 번들로 들어온 지금 여기서 빼
+      // 줄 것이 없다 — 바깥 출처는 전부 위반이다.
+      outside.push(request.url());
       return;
     }
     if (url.pathname.startsWith('/api/')) {
