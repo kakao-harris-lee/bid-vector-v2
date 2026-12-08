@@ -16,6 +16,8 @@ import {
   RECONCILED_OUTCOME_DISPLAY,
   RECONCILIATION_BLOCKER_DISPLAY,
   SUBMITTED_AMOUNT_ORIGIN_DISPLAY,
+  TALLY_SUM_NOTE,
+  recordedTallyCellsOf,
 } from '../display/myBidResultDisplay';
 import {
   OPENING_RESULT_STATE_DISPLAY,
@@ -974,15 +976,77 @@ describe('개찰 결과의 칸 전수 (r1 CR M-3)', () => {
 /* ── M14/14D — 와이어프레임 E 의 요약 타일과 잠정 1위 경고 ───────────────────── */
 
 describe('화면 E — 모바일 성적표 네 칸', () => {
-  it('투찰 타일이 서버의 표본 수이고 그 정의를 함께 적는다', async () => {
+  /**
+   * **표본은 절 머리에 선다**(M18/18R-1 · 사후 리뷰 M-5) — 한 줄에 선 네 수는 더해 보라는
+   * 초대이고, 표본은 그 합이지 그 가운데 하나가 아니다.
+   */
+  it('표본 수가 절 머리에 서고 타일 한 칸을 차지하지 않는다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults([myBidCase()], { sampleSize: 12 }));
     renderScreen();
 
-    const tile = await screen.findByTestId('tile-submitted');
-    expect(within(tile).getByTestId('tile-submitted-value').textContent).toBe('12');
+    expect((await screen.findByTestId('results-sample-size')).textContent).toBe('12');
+    const tiles = await screen.findByTestId('results-tiles');
+    expect(within(tiles).queryByTestId('tile-submitted'), '표본이 타일 한 칸을 차지한다').toBeNull();
     // 「최근 90일」 같은 창을 **지어내지 않는다** — 서버가 그 창을 선언하지 않는다.
-    expect(tile.textContent).not.toContain('90일');
+    expect(tiles.textContent).not.toContain('90일');
+  });
+
+  /**
+   * **네 칸의 합이 표본이다**(서버의 불변식). 앞 판의 넷째 칸은 화면이 목록을 세어 만든 수라
+   * 모집단이 달랐고, 그래서 네 수가 더해지지 않았다 — 그 사실을 말하는 글자도 없었다.
+   *
+   * 집계가 **합이 맞는 값**을 주는 fixture 로 잰다: 화면이 다시 세지 않는다면 네 칸의 합이 곧
+   * 표본이다. 어긋나는 값을 그리는 변경은 이 단언에서 멈춘다.
+   */
+  it('네 칸의 합이 표본 수이고 그 등식을 한 줄로 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(
+      myBidResults([myBidCase()], {
+        sampleSize: 9,
+        recordedWonCount: 2,
+        recordedLostCount: 3,
+        recordedFailedOrRebidCount: 1,
+        recordedUndecidedCount: 3,
+      }),
+    );
+    renderScreen();
+
+    const tiles = await screen.findByTestId('results-tiles');
+    const values = within(tiles)
+      .queryAllByTestId(/^tile-.*-value$/u)
+      .map((one) => Number(one.textContent));
+
+    expect(values, '요약 칸 값이 넷이 아니다').toHaveLength(4);
+    expect(values.reduce((sum, one) => sum + one, 0)).toBe(
+      Number((await screen.findByTestId('results-sample-size')).textContent),
+    );
+    expect((await screen.findByTestId('results-tally-note')).textContent).toBe(TALLY_SUM_NOTE);
+  });
+
+  /** **화면이 세지 않는다** — 건 목록을 바꿔도 요약의 네 수는 집계 그대로다(사후 리뷰 M-5). */
+  it('건 목록이 달라도 요약의 네 수는 집계 그대로다', async () => {
+    const aggregate = {
+      sampleSize: 4,
+      recordedWonCount: 1,
+      recordedLostCount: 1,
+      recordedFailedOrRebidCount: 1,
+      recordedUndecidedCount: 1,
+    };
+    mocked.readMyBidResults.mockResolvedValue(myBidResults([myBidCase()], aggregate));
+    mocked.listBidCases.mockResolvedValue([
+      bidCase({ caseId: 61, state: 'AWAITING_OPENING' }),
+      bidCase({ caseId: 62, noticeNumber: 'SYN-7E3-RESULT-62', state: 'AWAITING_OPENING' }),
+      bidCase({ caseId: 63, noticeNumber: 'SYN-7E3-RESULT-63', state: 'UNDER_QUALIFICATION_REVIEW' }),
+    ]);
+    renderScreen();
+
+    const tiles = await screen.findByTestId('results-tiles');
+    const values = within(tiles)
+      .queryAllByTestId(/^tile-.*-value$/u)
+      .map((one) => one.textContent);
+
+    expect(values).toStrictEqual(['1', '1', '1', '1']);
   });
 
   /**
@@ -1001,21 +1065,32 @@ describe('화면 E — 모바일 성적표 네 칸', () => {
 
     const tiles = await screen.findByTestId('results-tiles');
     // 비공허: 요약 자체는 섰다(아무것도 안 그린 화면에서 부재는 거저 참이다).
-    expect(within(tiles).getByTestId('tile-submitted')).not.toBeNull();
+    expect(within(tiles).getByTestId('tile-won')).not.toBeNull();
     expect(screen.queryByTestId(testId), '기본 요약에 미제공 타일이 남았다').toBeNull();
   });
 
-  it('요약에 투찰·낙찰·패찰·개찰 대기 네 칸이 선다', async () => {
+  it('요약에 기록 축 네 칸이 선다 — 이름은 표시층의 표에서 온다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
     renderScreen();
 
     const tiles = await screen.findByTestId('results-tiles');
+    const expected = recordedTallyCellsOf(myBidResults().aggregate);
+
     expect(tiles.children.length, '요약 칸 수가 넷이 아니다').toBe(4);
+    expect(expected.length, '표가 비면 아래가 공허하다').toBe(4);
+    for (const cell of expected) {
+      expect(within(tiles).getByTestId(cell.id).textContent, `${cell.id} 의 이름`).toContain(cell.label);
+    }
     expect(within(tiles).queryAllByTestId(/-unavailable$/u), '요약에 사유 타일이 남았다').toStrictEqual([]);
   });
 
-  it('개찰 대기 타일은 다른 미확정 상태를 섞지 않고 AWAITING_OPENING 만 센다', async () => {
+  /**
+   * **「개찰 대기」 칸은 사라졌다**(M18/18R-1 · 사후 리뷰 M-5) — 그 수를 내는 칸이 계약에 없고,
+   * 화면이 목록을 세어 만드는 것이 이 결함이었다. 지우기만 하면 「요약이 비었다」도 초록이므로
+   * **부재와 대체를 함께** 잰다.
+   */
+  it('화면이 센 개찰 대기 칸이 사라지고 그 자리에 집계의 미확정 수가 선다', async () => {
     mocked.listBidCases.mockResolvedValue([
       bidCase({ caseId: 51, state: 'AWAITING_OPENING' }),
       bidCase({ caseId: 52, noticeNumber: 'SYN-7E3-RESULT-52', state: 'OPENED_PROVISIONAL_FIRST' }),
@@ -1024,8 +1099,8 @@ describe('화면 E — 모바일 성적표 네 칸', () => {
     mocked.readMyBidResults.mockResolvedValue(myBidResults(undefined, { recordedUndecidedCount: 7 }));
     renderScreen();
 
-    const tile = await screen.findByTestId('tile-pending-value');
-    expect(tile.textContent).toBe('1');
+    expect((await screen.findByTestId('tile-undecided-value')).textContent).toBe('7');
+    expect(screen.queryByTestId('tile-pending-value'), '화면이 센 칸이 남았다').toBeNull();
   });
 
   /** 요약의 낙찰 수를 바꿔도 기록·대사 두 축의 상세 집계는 그대로 남는다. */

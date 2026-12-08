@@ -236,6 +236,60 @@ export type CaseResult =
    */
   | { readonly kind: 'AMBIGUOUS'; readonly count: number };
 
+/**
+ * 요약 한 줄의 칸 — **한 축에서 온다**(M18/18R-1 · 사후 리뷰 M-5).
+ *
+ * 앞 판은 네 칸 가운데 셋이 집계였고 넷째는 **화면이 목록을 세어 만든 수**였다. 모집단이 달라
+ * 네 수가 더해지지 않았는데, 한 줄에 선 수는 **더해 보라는 초대**다 — 어긋나는 사유는 화면에
+ * 없었다. 그 셈 자체가 「계약에 없는 정의를 화면이 만드는」 꼴(D-7E-4)이기도 하다.
+ *
+ * 이제 넷이 전부 기록 축의 서버 값이고 **합이 표본과 같다** — 그것은 서버의 불변식이다(집계의
+ * 표본 수는 네 칸의 합으로 **파생**되고, 두 축의 표본이 전체와 같은지를 조립 시점에 단언한다).
+ * 「개찰 대기」는 사라졌다: 그 수를 내는 칸이 계약에 없고, 화면이 세는 것이 이 결함이었다.
+ */
+export interface RecordedTallyCell {
+  readonly id: string;
+  readonly label: string;
+  /** 이 칸이 **무엇을 세는가** — 한 줄. 표의 글자이고 화면이 짓지 않는다. */
+  readonly counts: string;
+  readonly value: number;
+  /** 눈에 띄게 그릴 칸인가 — 어조가 아니라 강조의 축이다. */
+  readonly accent: boolean;
+}
+
+/** 표본 수를 말하는 자리의 이름 — 절 머리로 올라갔다(타일 한 칸을 차지하지 않는다). */
+export const SAMPLE_HEAD_LABEL = '투찰 기록';
+
+/**
+ * 네 칸과 표본의 **등식을 말하는 한 줄**. 서버의 불변식이라 이 문장은 참이고, 그래서 운영자가
+ * 더해 보는 것이 옳은 일이 된다.
+ */
+export const TALLY_SUM_NOTE = `네 칸을 더하면 ${SAMPLE_HEAD_LABEL} 수입니다`;
+
+export function recordedTallyCellsOf(
+  aggregate: MyBidAggregate,
+): readonly [RecordedTallyCell, RecordedTallyCell, RecordedTallyCell, RecordedTallyCell] {
+  return [
+    { id: 'tile-won', label: '낙찰', counts: '낙찰로 적은 건', value: aggregate.recordedWonCount, accent: true },
+    { id: 'tile-lost', label: '패찰', counts: '패찰로 적은 건', value: aggregate.recordedLostCount, accent: false },
+    {
+      id: 'tile-failed',
+      label: '유찰·재입찰',
+      counts: '낙찰자 없이 끝나거나 재공고가 된 건',
+      value: aggregate.recordedFailedOrRebidCount,
+      accent: false,
+    },
+    {
+      // 기록 축의 「미확정」은 **운영자가 아직 결과를 적지 않은 것**이다(판정이 불가한 것이 아니다).
+      id: 'tile-undecided',
+      label: '결과 입력 전',
+      counts: '아직 결과를 적지 않은 건',
+      value: aggregate.recordedUndecidedCount,
+      accent: false,
+    },
+  ];
+}
+
 /** 집계 한 축 — 응답의 접두사를 벗긴 꼴. */
 export interface RateAxis {
   readonly id: 'recorded' | 'reconciled';

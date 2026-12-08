@@ -175,6 +175,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '집계의 비율 축 둘을 고른다. 비율 표기는 이 게이트가 금지하는 셋이 아니다',
   },
+  {
+    // M18/18R-1 — 요약 한 줄의 네 칸. 집계의 계수 넷에 이름을 붙인다(화면이 세지 않는다).
+    key: 'display/myBidResultDisplay.ts#recordedTallyCellsOf',
+    kind: OTHER_AXIS,
+    why: '집계의 계수 넷을 칸으로 고른다. 계수와 칸 이름은 이 게이트가 금지하는 셋이 아니다',
+  },
 
   // ── 알림 축 ────────────────────────────────────────────────────────────────
   {
