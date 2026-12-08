@@ -58,14 +58,6 @@ export interface NotificationPage {
 type NoticesResultState = operations['searchNotices']['responses']['200']['headers']['X-Result-State'];
 type SuggestionsResultState = operations['listSuggestions']['responses']['200']['headers']['X-Result-State'];
 export type NoticeSearchQuery = NonNullable<operations['searchNotices']['parameters']['query']>;
-
-/**
- * 제안 목록의 표시 순서(M18/18C) — **생성 타입에서 끌어온다**(어휘를 화면이 다시 적지 않는다).
- * 화면의 조작은 18B 머지 뒤에 얹는다 — 지금은 질의 함수가 그 값을 나를 수 있는 데까지다.
- */
-export type SuggestionsSort = NonNullable<
-  NonNullable<operations['listSuggestions']['parameters']['query']>['sort']
->;
 /** 공고 키 질의 — **생성 타입에서 유도한다**(두 표면이 같은 두 칸을 받는다). */
 export type NoticeKeyQuery = NonNullable<operations['readNotice']['parameters']['query']>;
 
@@ -299,10 +291,8 @@ export async function searchNotices(query: NoticeSearchQuery): Promise<Listed<No
  * 「내 제안 평가 시각」이다(리뷰 §7.4). 계약이 required 로 선언한 헤더라 없으면 지어내지 않고
  * 던진다 — 다른 두 헤더와 같은 규율이다([headerState]).
  */
-export async function listSuggestions(sort?: SuggestionsSort): Promise<SuggestionListing> {
-  const { data, error, response } = await apiClient.GET('/api/suggestions', {
-    params: { query: sort === undefined ? {} : { sort } },
-  });
+export async function listSuggestions(): Promise<SuggestionListing> {
+  const { data, error, response } = await apiClient.GET('/api/suggestions');
   return {
     rows: requiredData({ data, error, response }),
     total: headerNumber(response, 'X-Total-Count'),
