@@ -1215,7 +1215,7 @@ _pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
 case "$pf_rc" in
   0) _ok "운영 compose 가 그 켜기 값을 정한다(app 환경 매핑에 그 키가 직접 있고 값이 태그 없는 문자열 스칼라다 — 값 자체는 여기서 보지 않는다)" ;;
   4) _bad "운영 compose 의 app 환경에 그 켜기 키가 **직접** 없다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**(병합 키로 들어온 값도 여기서는 「직접」이 아니다)" ;;
-  7) _bad "운영 compose 가 그 키를 들지만 **값을 정하지 않는다** — 받는 꼴은 태그 없는 문자열 스칼라 하나다. 태그(!reset·!override·!!str)·별칭·null·~·빈 값·따옴표 없는 불리언·컬렉션, 그리고 **app 환경에 같은 키가 둘 이상**인 꼴이 전부 이 자리에서 선다. 그런 꼴은 줄을 지운 것과 **같은 상태**이고(해석값은 ${PF_OVERLAY_COMPOSE} 의 값이 남는다) 실 compose 를 보는 걸음에는 보이지 않는다" ;;
+  7) _bad "운영 compose 가 그 키를 들지만 **값을 정하지 않는다** — 받는 꼴은 태그 없는 문자열 스칼라 하나다. 태그(!reset·!override·!!str)·**값 자리의** 별칭·null·~·빈 값·따옴표 없는 불리언·컬렉션, 그리고 **app 환경에 같은 키가 둘 이상**인 꼴이 전부 이 자리에서 선다. 그런 꼴은 줄을 지운 것과 **같은 상태**이고(해석값은 ${PF_OVERLAY_COMPOSE} 의 값이 남는다) 실 compose 를 보는 걸음에는 보이지 않는다" ;;
   3) _die "PyYAML 이 없다 — 운영 compose 를 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
   5) _die "운영 compose 의 구조가 기대와 다르다 — services.app.environment 를 매핑으로 하나씩 따라가지 못했다(목록 꼴 environment · 그 경로 걸음에 **같은 키가 둘 이상**인 꼴 포함). 파일은 읽었고 YAML 로도 읽혔다(판정 불가)" 2 ;;
   6) _die "운영 compose 파일을 열지 못했다: ${PF_PROD_COMPOSE} — 경로와 권한을 본다(판정 불가)" 2 ;;
@@ -1232,23 +1232,40 @@ _pf_case() { # <이름> <YAML> <기대 rc>
   [ "$rc" = "$3" ] && _ok "합성 입력 — $1(rc ${rc})" \
     || _bad "합성 입력 — $1: rc ${rc} ≠ $3"
 }
-_pf_case '받는 꼴(따옴표 친 문자열 스칼라)' "services:
+# 틀은 한 자리에 두고 **바뀌는 자리만 인자로** 받는다 — 호출마다 YAML 리터럴을 되풀이하면 셸 중복
+# 래칫의 창에 걸리고, 틀이 갈리는 날 어느 호출이 무엇을 재는지도 흐려진다.
+_pf_value_case() { # <이름> <값 자리 텍스트> <기대 rc>
+  _pf_case "$1" "services:
+  app:
+    environment:
+      ${PF_KEY}: $2
+" "$3"
+}
+_pf_dup_case() { # <이름> <둘째 항목의 값 자리> <기대 rc> — 같은 키를 두 번 두고 둘째만 바꾼다
+  _pf_case "$1" "services:
   app:
     environment:
       ${PF_KEY}: \"true\"
-" 0
-_pf_case 'app 환경에 같은 키가 둘 — 뒤가 값을 내려놓는다' "services:
+      ${PF_KEY}: $2
+" "$3"
+}
+# **거절 꼴마다 다른 술어가 선다**(cr r2 MEDIUM). 앞 판의 호출 넷은 「같은 키가 둘」 축만 재서, 태그·
+# 별칭·불리언 축에는 **매 run 에 서는 단언이 하나도 없었다** — 그 축을 확인한 것은 일회 변이표였고
+# 그것은 세션과 함께 죽는다. 아래 넷은 술어를 **하나씩** 가른다: 따옴표 없는 불리언은 **노드 태그**
+# 검사가, `!!str` 은 **이벤트 층** 태그 검사가(노드 태그만 보면 `!!str` 은 암묵 해석과 구별되지 않아
+# 조용하다), 값 자리의 별칭은 **공유 계수**가 잡는다. `!reset null` 은 두 태그 축 어느 쪽에서도 선다.
+_pf_value_case '받는 꼴(따옴표 친 문자열 스칼라) — 양성 대조' '\"true\"' 0
+_pf_value_case '태그 — !reset null' '!reset null' 7
+_pf_value_case '태그 — !!str(이벤트 층 축)' '!!str \"true\"' 7
+_pf_value_case '따옴표 없는 불리언(노드 태그 축)' 'true' 7
+_pf_case '값 자리의 스칼라 별칭(공유 계수 축)' "x-pf: &pf \"true\"
+services:
   app:
     environment:
-      ${PF_KEY}: \"true\"
-      ${PF_KEY}: !reset null
+      ${PF_KEY}: *pf
 " 7
-_pf_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' "services:
-  app:
-    environment:
-      ${PF_KEY}: \"true\"
-      ${PF_KEY}: \"true\"
-" 7
+_pf_dup_case 'app 환경에 같은 키가 둘 — 뒤가 값을 내려놓는다' '!reset null' 7
+_pf_dup_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' '\"true\"' 7
 _pf_case '경로 걸음에 같은 키가 둘(services)' "services:
   app:
     environment:
@@ -1259,7 +1276,7 @@ services:
       ${PF_KEY}: \"true\"
 " 5
 unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc
-unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal _pf_case
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal _pf_case _pf_value_case _pf_dup_case
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"
