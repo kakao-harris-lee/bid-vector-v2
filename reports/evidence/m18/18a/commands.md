@@ -37,7 +37,7 @@ cwd 는 `web/`(Gradle 만 저장소 루트). Gradle 은 빌드 래퍼를 지났�
 | `npm run build` | 0 | |
 | `npm run gate:boundary-canary` | 0 | 메인·워커 두 그래프에서 경계 플러그인이 거부 |
 | `npm run test:e2e` | 0 | flaky 0 · 건너뜀 0 · spec 전수가 등록부와 같다 |
-| `./gradlew --no-daemon :app:bootJar` | 0 | BUILD SUCCESSFUL |
+| `./gradlew --no-daemon :app:bootJar` | 0 | BUILD SUCCESSFUL · 마지막 라운드에서는 **전부 UP-TO-DATE** 였다 — 이 slice 가 Kotlin 입력을 한 줄도 열지 않았다는 쪽의 실측이다(「서버 거동 0」) |
 | `npm run test:e2e:journey` | 0 | flaky 0 · 건너뜀 0 · spec 전수가 등록부와 같다 |
 
 호스트 점검 셋(돌고 있는 Gradle · `free` · RSS 상위)은 빌드마다 **별도 호출로 먼저** 돌렸다. 그
@@ -80,6 +80,14 @@ cwd 는 `web/`(Gradle 만 저장소 루트). Gradle 은 빌드 래퍼를 지났�
   **두 층이 같은 표본에 같은 판정을 낸다**는 등식도 한 선언으로 세웠다 — 기대 판정이 표에 박히므로
   두 층이 **함께 틀리는** 꼴도 잡힌다. 묶음표(`】`·`〕`·`〉`)를 집합에 더했다(오늘 그 글자를 쓰는
   문구는 0 이지만 낫표와 같은 자리다).
+- **D-34 — 선언을 읽는 reader 를 한 벌로 접는다.** 폴백 금지를 세운 라운드가 그 규칙을 **두 reader
+  가운데 하나**에만 걸었고, 걸리지 않은 쪽이 읽는 글자가 **이스케이프를 더 많이 담았다**(금지 꼴의
+  `\b`·`\d`·`(?:…)` — 폴백이 떨어지면 `\b` 는 백스페이스가 되고 `\d` 는 글자 `d` 가 된다). 그
+  자리에는 다른 대조가 서 있어 **구멍은 아니었다**(폴백을 강제로 떨어뜨리면 세 test 가 붉었다). 같은
+  라운드가 세운 새 reader 는 그 함수와 **같은 모양의 몸통**이기도 했다 — 「로직이 두 벌」을 고치던
+  라운드가 세 벌째를 더한 꼴이다. 필수 키·선택 키를 인자로 받는 하나로 접었고, 이제 `rawText` 를 읽는
+  자리는 **던지는 한 자리**뿐이다. 접은 뒤 두 층의 전건과 표본 등식이 그대로 초록이고, 변이 두 줄이
+  그 자리를 양쪽에서 잰다(해석된 글자로 바꿔치우면 붉고, 폴백만 되살리면 초록이다 — 뒤가 음성 대조다).
 - **D-33 — 낱말 축은 화면에 서는 문구에만 건다.** `throw` 의 문면에는 **문체만** 걸린다(D-13) —
   개발자가 읽는 불변식 문장이 코드의 말(「전이」)을 쓰는 것은 틀리지 않다. 그래서 §4 의 세는
   명령에 남는 적중은 **셋으로 갈린다**: 되돌림 장부의 선언 · 18B 로 넘긴 시작하기 항목 설명 ·
@@ -136,12 +144,18 @@ cwd 는 `web/`(Gradle 만 저장소 루트). Gradle 은 빌드 래퍼를 지났�
 | 같은 꼴을 **여는 괄호**로 | 소스 층 · 렌더 층 둘 다 |
 | 평서형 술어를 **옛 꼴(`(?<!니)다$`)로 되돌림** | 두 층의 **「아니다」·「지니다」 대조**가 붉는다 — 그 축을 지금 술어가 든다는 실측 |
 | **다듬기 집합을 공백만 깎는 꼴로** 바꿔치움 | 두 층의 **끝 기호 대조 넷**과 **표본 등식 둘**이 붉는다(D-32 — 앞 판에서는 전건이 초록이었다) |
+| 선언을 읽는 자리를 **해석된 글자**로 바꿔치움(폴백이 실제로 떨어진 판) | 소스 층 — **다섯 자리**가 붉는다(모집단 전수 · 하한 · 심은 네 줄 · 끊는 자리 대조 · capability map 전수). 접은 reader 하나가 두 선언을 함께 들므로 금지 꼴의 `\b`·`\d` 와 문체 꼴의 `\s` 가 **같은 자리에서** 무너진다 |
+| 같은 자리에 **`?? text` 폴백만 되살림**(글자는 그대로) | **초록**(음성 대조) — 오늘 선언은 전부 `rawText` 를 내므로 폴백 가지가 서지 않는다. 그래서 LOW 1 은 구멍이 아니라 **잠재된 약화**이고, 던지는 쪽으로 닫은 것이 그 가지를 영원히 없앤 것이다 |
 
 ## 수를 내는 명령 (손으로 옮기지 않는다)
 
+**cwd 는 저장소 루트다**(cr r3 LOW 5) — 다섯 블록 모두 거기서 그대로 붙여 돌아간다. `web/` 안에서
+돌려야 하는 둘(첫 블록 · §4 를 세는 넷째)은 **괄호로 싸** 셸을 그 자리에 두지 않는다 — 뒤 블록의
+`web/src`·`_workspace` 경로가 살아 있어야 하고, 넷째의 `typescript` 는 `web/node_modules` 에만 있다.
+
 ```sh
 # 문체 술어 셋의 적중 — 지금 트리에서 0 이어야 한다(두 층이 같은 선언을 읽는다)
-cd web && npx vitest run scripts/screen-copy-vocabulary.test.mjs src/screens/screenCopy.test.tsx
+(cd web && npx vitest run scripts/screen-copy-vocabulary.test.mjs src/screens/screenCopy.test.tsx)
 
 # 부재 사유별 쓰는 자리 수(비-test · 사전 선언 제외)
 for r in notSent notEntered notLoaded; do
@@ -172,7 +186,7 @@ EOF
 #   게이트와 같은 모집단을 쓴다: `src/**` 비-test 의 문자열·템플릿 조각·JSX 글자(AST). 주석은
 #   AST 에 없으므로 저절로 빠지고(앞 판은 블록 주석의 이어지는 줄을 못 걸러 열아홉 줄을 쏟았다),
 #   생성 타입은 out_of_scope 라 뺀다. 한 글자 낱말(「축」)은 **낱말 경계**로 센다.
-node --input-type=module -e "
+(cd web && node --input-type=module -e "
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import ts from 'typescript';
@@ -209,7 +223,7 @@ const n = {};
 for (const h of hits) n[bucket(h)] = (n[bucket(h)] ?? 0) + 1;
 console.log('적중', hits.length, n);
 for (const h of hits) console.log(' [' + bucket(h) + ']', h.rel, '(' + h.found.join('·') + ')', '::', h.v.replace(/\n\s+/g, ' '));
-"
+")
 
 # 앞·뒤 캡처에서 바뀐 장 수(저장소 밖 산출물)
 W=_workspace/m18-18a/captures
