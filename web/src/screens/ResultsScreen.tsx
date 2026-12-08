@@ -34,9 +34,17 @@ const QUERY_KEY = bidCasesQueryKey(BID_KIND);
  * 결과 단계 건이 하나도 없을 때의 문면. **「결과가 없다」로 접지 않는다** — 결과가 없는
  * 것이 아니라 **결과를 기다리는 건이 아직 없다**(제출 전이거나 담기 전이다).
  */
+/**
+ * 빈 얼굴은 **다음 걸음을 준다** — 그래서 그 걸음이 사실이어야 한다(사후 리뷰 M-7).
+ *
+ * 리디자인은 「개찰 대기로 넘기면」을 지우고 「투찰을 기록하면」만 남겼는데, `RESULT_STAGE` 는
+ * `BID_RECORDED: false` · `AWAITING_OPENING: true` 다 — **기록만으로는 이 화면에 서지 않는다.**
+ * 운영자가 기록을 하고 돌아와도 화면이 여전히 비어 있었다. 짝 test 가 이 문면을 그 표에서
+ * 유도한 사실과 맞댄다(문구가 표와 갈리면 붉는다).
+ */
 const EMPTY_DISPLAY = {
   label: '아직 확인할 결과가 없습니다',
-  why: '입찰함에서 투찰을 기록하면 이곳에서 결과를 확인할 수 있습니다',
+  why: '입찰함에서 투찰을 기록하고 개찰 대기로 넘기면 여기에서 결과를 확인할 수 있습니다',
   tone: 'absent',
 } as const;
 
@@ -84,7 +92,10 @@ function DataScope() {
  */
 function SummaryTiles({ aggregate, cases }: { readonly aggregate: MyBidAggregate; readonly cases: readonly BidCase[] }) {
   const cells = [
-    { id: 'tile-submitted', label: '투찰', value: aggregate.sampleSize, tone: '' },
+    // **「투찰」이 아니라 「투찰 기록」이다**(사후 리뷰 L-7). 계약의 `sampleSize` 는 「투찰 기록이
+    // 있는 실투찰 건의 수」이고, 「투찰」만 적으면 실제 투찰 수로 읽힌다. 그 사실을 길게 말하는
+    // 줄(`SAMPLE_NOTE`)은 아래 상세 집계에 산다 — 타일 곁으로 되살리는 일은 18R 의 몫이다.
+    { id: 'tile-submitted', label: '투찰 기록', value: aggregate.sampleSize, tone: '' },
     { id: 'tile-won', label: '낙찰', value: aggregate.recordedWonCount, tone: 'text-accent' },
     { id: 'tile-lost', label: '패찰', value: aggregate.recordedLostCount, tone: '' },
     {
@@ -235,7 +246,11 @@ export function ResultsScreen() {
   return (
     <section data-testid="screen-results" className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
       <PageHeader
-        title="결과 확인"
+        /* **화면의 이름을 쓴다**(사후 리뷰 L-18 · 지침 §4 「그대로 두는 말」). 탐색 라벨이
+           「결과」로 짧아졌는데 머리글만 「결과 확인」으로 남아 같은 화면이 두 이름을 가졌다.
+           정본은 라우트 표의 `label` 이다(그 표를 import 하면 화면 → 표 → 화면 고리가 생겨
+           글자로 적는다 — 두 자리를 묶는 단언은 아직 없다). */
+        title="결과"
         summary="실측만 셉니다. 페이퍼(가상)는 섞지 않습니다."
         testId="results-header"
       />
@@ -260,7 +275,7 @@ export function ResultsScreen() {
           testId="results-empty"
           action={
             <LinkButton to="/bids" tone="primary" testId="results-empty-action">
-              내 입찰함 열기
+              입찰함 열기
             </LinkButton>
           }
         />

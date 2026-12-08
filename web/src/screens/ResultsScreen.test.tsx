@@ -22,7 +22,7 @@ import {
   PROVISIONAL_RANK_ONE_DISPLAY,
   type OpeningResultState,
 } from '../display/openingResultDisplay';
-import { RESULT_PENDING_SLOTS } from '../display/resultDisplay';
+import { RESULT_PENDING_SLOTS, RESULT_STAGE, isResultStage } from '../display/resultDisplay';
 
 import { ResultsScreen } from './ResultsScreen';
 
@@ -219,6 +219,32 @@ describe('화면 E — 결과 단계 건만, 서버 상태 그대로', () => {
     renderScreen();
 
     expect(await screen.findByTestId('results-empty')).toBeTruthy();
+  });
+
+  /**
+   * **빈 얼굴의 걸음이 사실이어야 한다**(M18/18A · 사후 리뷰 M-7).
+   *
+   * 리디자인은 「개찰 대기로 넘기면」을 지우고 「투찰을 기록하면」만 남겼다 — 그러면 운영자가
+   * 기록을 하고 돌아와도 화면이 비어 있다. 기대값을 **`RESULT_STAGE` 표에서 유도**하므로
+   * 문구가 표와 갈리면 붉는다: 기록만으로 서는 상태가 아니고(`BID_RECORDED: false`), 서는
+   * 첫 상태의 이름(`AWAITING_OPENING` → 「개찰 대기」)이 문면에 들어야 한다.
+   */
+  it('빈 얼굴의 걸음이 결과 단계 표와 맞는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    renderScreen();
+
+    const why = (await screen.findByTestId('results-empty')).textContent ?? '';
+
+    // 표에서 유도한다 — 수를 손으로 적지 않는다.
+    expect(isResultStage('BID_RECORDED'), '기록만으로 이 화면에 선다면 이 단언이 공허하다').toBe(false);
+    expect(isResultStage('AWAITING_OPENING')).toBe(true);
+    const firstShownState = (Object.keys(RESULT_STAGE) as (keyof typeof RESULT_STAGE)[]).find(
+      (state) => RESULT_STAGE[state],
+    );
+    expect(firstShownState).toBe('AWAITING_OPENING');
+    expect(why).toContain(BID_CASE_STATE_DISPLAY[firstShownState!].label);
+    // 기록 **하나로** 선다고 말하지 않는다(그 꼴이 리디자인이 만든 어긋남이다).
+    expect(why).not.toMatch(/투찰을 기록하면 (이곳|여기)/u);
   });
 
   /** 빈 얼굴이 **다음 걸음**을 준다(M13/13D, 항목 7) — 사유는 이미 있었고 길이 없었다. */

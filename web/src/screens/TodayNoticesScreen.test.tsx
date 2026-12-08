@@ -1186,6 +1186,29 @@ describe('화면 B — 정렬 표시 (M14/14B)', () => {
     expect(order.textContent).not.toContain('▾');
   });
 
+  /**
+   * **모양 단언**(M18/18A · 사후 리뷰 M-9). 글리프만 걷는 것으로는 모자랐다 — 테두리 + 둥근
+   * 모서리 + 카드 바탕이 그 자체로 드롭다운의 교과서적 표지이고, 역할을 재는 test 는 그것을
+   * 보지 못한다(여전히 `button`·`combobox` 가 아니므로 통과한다). **눈으로 보는 사람만 속는다.**
+   *
+   * 역할 축과 함께 둔다: 고를 수 없는 자리는 **역할도 모양도** 고르는 자리가 아니다.
+   */
+  it('정렬 줄이 고르는 자리의 모양을 갖지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+
+    const order = await screen.findByTestId('suggestion-order');
+
+    // 역할 — 누를 수 있는 것이 아니다.
+    expect(order.tagName).toBe('P');
+    expect(order.getAttribute('role')).toBeNull();
+    // 모양 — 상자 꼴의 세 표지가 없다.
+    const shapeClasses = ['border', 'rounded', 'bg-card'];
+    expect(shapeClasses.filter((one) => order.className.includes(one)), order.className).toEqual([]);
+    // 비공허 짝: 클래스 글자가 비면 위 단언이 거저 참이다.
+    expect(order.className.trim()).not.toBe('');
+  });
+
   /** **고르는 자리를 그리지 않는다** — 고를 수 있는 것이 없는 컨트롤은 가짜 affordance 다. */
   it('정렬 표시에 컨트롤이 없다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
