@@ -1189,7 +1189,7 @@ export function WorksheetScreen() {
   const primaryNode =
     action === null || bidCase === undefined ? null : (
       <Button
-        tone="danger"
+        tone="emphasis"
         size="lg"
         testId="worksheet-primary"
         onClick={() => runPrimary(action.kind, bidCase.caseId, bidCase.caseVersion)}

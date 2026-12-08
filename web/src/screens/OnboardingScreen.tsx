@@ -706,7 +706,7 @@ export function OnboardingBanner() {
           <span style={{ width: `${percent}%` }} />
         </div>
       </div>
-      <Link to="/start" className={`shrink-0 ${controlClass('danger', 'md')}`}>
+      <Link to="/start" className={`shrink-0 ${controlClass('emphasis', 'md')}`}>
         {pending}개 입력
       </Link>
     </div>

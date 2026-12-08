@@ -553,7 +553,7 @@ export function TodayNoticesScreen() {
     const dueToday = daysUntil(notice.deadlineAt, now) === 0 && !isPastDeadline(notice.deadlineAt, now);
     return (
       <Button
-        tone={dueToday ? 'danger' : 'primary'}
+        tone={dueToday ? 'emphasis' : 'primary'}
         fullWidth
         disabled={add.isPending}
         onClick={() => add.mutate(notice)}
