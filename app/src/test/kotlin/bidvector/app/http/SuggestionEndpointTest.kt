@@ -20,8 +20,12 @@ import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
 import bidvector.workflow.suggestion.SuggestionOrder
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldNotContain
+import java.net.URI
+import java.time.Instant
+import java.time.LocalDate
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -30,9 +34,7 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
-import java.net.URI
-import java.time.Instant
-import java.time.LocalDate
+import org.springframework.web.bind.annotation.ExceptionHandler
 
 /**
  * `GET /api/suggestions` 의 HTTP 층 거동 — 카드 형태(평탄·위임)·면허 축 값·신선도 헤더·표시 상한·인증.
@@ -280,6 +282,30 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
             sessionCookie = session.cookieValue(),
         ).status shouldBe
             400
+    }
+
+    /**
+     * **cr r1 LOW-2** — 400 을 내는 `@ExceptionHandler` 목록이 [InvalidRequestShape] 의 봉인된 하위
+     * 타입 **전부**를 든다.
+     *
+     * 새 표면이 그 interface 만 잇고 목록에 들지 않으면 [ErrorMapping] 은 400 `INVALID_REQUEST` 를
+     * 내는데 Spring 은 fallback 으로 보내 **500** 을 낸다 — 본문의 코드는 `INVALID_REQUEST` 인데
+     * 상태 코드가 500 인 조용한 어긋남이다. 18C 가 매핑표를 타입 축으로 옮겨 그 축은 자동으로
+     * 자라지만 반대쪽 목록은 손으로만 자라므로, 그 둘의 **집합 등식**을 여기서 잠근다(한쪽은
+     * 봉인되어 전수가 공짜다). 이 test 가 제안 목록의 test 에 사는 이유는 그 사각을 **닿을 수 있게
+     * 만든 표면이 여기**이기 때문이다.
+     */
+    @Test
+    fun `400 처리기 목록이 InvalidRequestShape 의 봉인된 하위 타입 전부를 든다`() {
+        val sealedSubtypes = InvalidRequestShape::class.sealedSubclasses.map { it.java }.toSet()
+        val handled =
+            GlobalErrorHandler::class.java.methods
+                .flatMap { it.getAnnotation(ExceptionHandler::class.java)?.value?.map { k -> k.java } ?: emptyList() }
+                .toSet()
+
+        sealedSubtypes.shouldNotBeEmpty()
+        sealedSubtypes - handled shouldBe emptySet()
+        handled.filter { InvalidRequestShape::class.java.isAssignableFrom(it) }.toSet() shouldBe sealedSubtypes
     }
 }
 
