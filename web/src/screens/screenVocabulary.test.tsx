@@ -31,6 +31,7 @@ import {
 } from '../display/moneyDisplay';
 
 import { sentValueView } from '../display/editSessionDisplay';
+import { deadlineStampOf } from '../display/timeDisplay';
 
 import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
@@ -741,8 +742,15 @@ describe('화면이 그린 글자에 시각 원문이 없다 (D-4)', () => {
     expect(text).toContain(KST_OCCURRED);
     // 화면 E 의 여섯 칸도 같은 모듈을 지난다(r1 v M-1 — 앞 판은 이 카드가 마운트되지 않았다).
     expect(text).toContain(KST_OPENED);
-    expect(text).toContain('오늘');
-    expect(text).toContain('00:30 마감');
+    /*
+      **기대 글자를 손으로 적지 않는다**(M18/18R-2 · 계약 D-7 · 사후 리뷰 L-5). 표시 함수가 그
+      글자의 출처인데 이 단언은 사본을 들고 있었다 — 함수를 고치면 둘이 갈리고, 그때 이 자리는
+      조용히 옛 글자를 요구한다(「실측값을 손으로 적지 마라」와 같은 부류다).
+    */
+    const stamp = deadlineStampOf(ISO_DEADLINE, CARD_NOW);
+    expect(stamp.shape, '도장 꼴이 아니면 아래 두 칸이 없다').toBe('stamp');
+    expect(text).toContain(stamp.shape === 'stamp' ? stamp.day : '');
+    expect(text).toContain(stamp.shape === 'stamp' ? stamp.time : '');
   });
 
   /**
