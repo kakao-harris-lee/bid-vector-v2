@@ -38,14 +38,21 @@ export function pillClass(tone: DisplayTone): string {
 export function StatusPill({
   tone,
   label,
+  spokenLabel,
   testId,
 }: {
   readonly tone: DisplayTone;
+  /** **보이는** 글자 — 표지가 있으면 이미 이어 붙은 것이다(`pillTextOf`). */
   readonly label: string;
+  /**
+   * 낭독에 쓰는 이름 — **표지를 뗀 낱말**(M18/18R-2 · 사후 리뷰 L-16). 표지가 없는 알약은 주지
+   * 않는다(이름을 두 번 적으면 그 둘이 갈릴 자리가 생긴다).
+   */
+  readonly spokenLabel?: string;
   readonly testId?: string;
 }) {
   return (
-    <span data-testid={testId} className={pillClass(tone)}>
+    <span data-testid={testId} className={pillClass(tone)} aria-label={spokenLabel}>
       {label}
     </span>
   );

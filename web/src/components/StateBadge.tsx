@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 
-import { unknownStateDisplay, type StateDisplay } from '../display/stateDisplay';
+import { pillTextOf, unknownStateDisplay, type StateDisplay } from '../display/stateDisplay';
 
 import { StatusPill, pillClass } from './StatusPill';
 
@@ -52,7 +52,14 @@ export function StateBadge({
   // **아래층이 없으면 펼칠 것이 없다** — 빈 펼침 버튼을 두면 운영자가 눌러 보고 아무 일도
   // 일어나지 않는다(가짜 affordance). 그 배지는 앞 판 그대로 글자다.
   if (shown.why === undefined) {
-    return <StatusPill tone={shown.tone} label={shown.label} testId={testId} />;
+    return (
+      <StatusPill
+        tone={shown.tone}
+        label={pillTextOf(shown)}
+        spokenLabel={shown.glyph === undefined ? undefined : shown.label}
+        testId={testId}
+      />
+    );
   }
 
   const whyId = `state-why-${generatedId}`;
@@ -77,7 +84,10 @@ export function StateBadge({
         onClick={() => setExpanded((open) => !open)}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md"
       >
-        <span className={pillClass(shown.tone)}>{shown.label}</span>
+        {/* 표지는 눈의 것이고 낭독은 낱말이다(M18/18R-2 · 사후 리뷰 L-16) — 보이는 글자는 그대로다. */}
+        <span className={pillClass(shown.tone)} aria-label={shown.glyph === undefined ? undefined : shown.label}>
+          {pillTextOf(shown)}
+        </span>
       </button>
       {/*
         **한 노드다.** 접히면 시각 은폐, 펼치면 보이는 글자 — 바뀌는 것은 **보는 사람의 몫**이고

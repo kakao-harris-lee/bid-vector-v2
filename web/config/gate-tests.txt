@@ -184,7 +184,6 @@ scripts/contrast.test.mjs
 scripts/control-line.test.mjs
 src/components/TwoColumn.test.tsx
 src/components/PageHeader.test.tsx
-src/components/SummaryTile.test.tsx
 src/components/StatusPill.test.tsx
 # M13/13B — 터치 타깃 게이트의 **모집단을 벗어나는 길**을 요소 쪽에서 닫는 축(설계 검토 우회 2 ·
 # 팀장 판정 2026-11-16). 포인터·키 핸들러는 내장 상호작용 요소나 공유 `Button` 이 든다 —

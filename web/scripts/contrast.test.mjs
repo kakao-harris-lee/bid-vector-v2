@@ -407,6 +407,27 @@ describe('토큰끼리의 접힘 — 두 판에서 (18R-1)', () => {
    * 이 토큰이 `@theme` 가 아니라 저작 CSS 의 `:root` 에 사는 이유는 그 파일의 주석이 적는다
    * (유틸리티 팔레트의 일부가 아니고, 테마에 두면 생성기가 걷어 그림자가 죽는다 — 실측).
    */
+  /**
+   * **진입 문서의 껍질 색이 토큰과 같다**(M18/18R-2 · 계약 D-9 · 사후 리뷰 L-8).
+   *
+   * 그 자리는 생성기가 토큰을 풀어 주지 않는 자리라(문서의 `<head>`) 값이 **사본**으로 산다. 사본을
+   * 두는 것 자체는 피할 수 없고, 묶지 않으면 바탕 토큰을 고치는 날 껍질만 옛 색으로 남는다 —
+   * 앞 판은 어두운 짝조차 없어 어두운 화면에 밝은 띠가 붙어 있었다.
+   */
+  it('진입 문서의 껍질 색이 두 판의 바탕 토큰과 같다', () => {
+    const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+    const declared = new Map(
+      [...html.matchAll(/<meta\s+name="theme-color"\s+media="\(prefers-color-scheme:\s*(light|dark)\)"\s+content="(#[0-9a-f]{6})"/gu)].map(
+        (one) => [one[1], one[2]],
+      ),
+    );
+
+    // **비공허가 비교 앞에 선다** — 선언을 못 읽었으면 아래 등식이 없는 값끼리 참이 된다.
+    expect([...declared.keys()].sort(), '껍질 색 선언 둘을 읽지 못했다').toStrictEqual(['dark', 'light']);
+    expect(declared.get('light')).toBe(palette.light.get('page'));
+    expect(declared.get('dark')).toBe(palette.dark.get('page'));
+  });
+
   it('그림자 토큰이 한 번만 선언되고 색 구성 질의 밖에 있다', () => {
     const cssText = readFileSync(cssPath, 'utf8');
     const declarations = [...cssText.matchAll(/^[ \t]*--color-shadow\s*:/gmu)];

@@ -60,7 +60,7 @@ export function stateDisplayOf(state: string): StateDisplay {
 }
 
 /**
- * 보이는 글자가 있는가 — 집 안 원시 요소(`KeyValueRow`·`SummaryTile`)와 **같은 술어**다
+ * 보이는 글자가 있는가 — 집 안 원시 요소(`KeyValueRow`)와 **같은 술어**다
  * (cr LOW). `=== null` 하나로는 `''`·공백뿐인 값이 지나가고, 그 값은 닿을 수 있다:
  * 기관명 칸에는 공백류 CHECK 가 없다(제목 칸만 그것을 진다).
  */

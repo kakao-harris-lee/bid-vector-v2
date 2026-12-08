@@ -124,6 +124,12 @@
   --font-numeric:
     'Pretendard Variable', Pretendard, -apple-system, BlinkMacSystemFont, system-ui, 'Apple SD Gothic Neo',
     'Malgun Gothic', sans-serif;
+  /*
+    **숫자 꼴을 토큰이 든다**(M18/18R-2 · 사후 리뷰 L-14). 생성기가 이 짝을 그 서체 유틸리티에 함께
+    실으므로, 리디자인 스타일시트가 같은 이름의 클래스를 **손으로 가리던** 자리가 없어진다.
+    `tnum` 은 `font-variant-numeric: tabular-nums` 가 켜는 그 기능이다(값이 아니라 자리가 바뀌었다).
+  */
+  --font-numeric--font-feature-settings: 'tnum';
 }
 
 @layer base {

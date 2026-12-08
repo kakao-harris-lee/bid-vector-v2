@@ -44,6 +44,19 @@ function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readon
     );
   }
   const toneClass = display.tone === 'urgent' ? '' : display.tone === 'soon' ? ' is-soon' : ' is-calm';
+  /*
+    **D-day 의 뜻을 말하는 아래층을 되살리지 않는다 — 곁의 작은 글자로 갈음한다**
+    (M18/18R-2 · 계약 D-9 · 사후 리뷰 L-20).
+
+    앞선 리뷰가 세운 아래층(「마감일까지의 KST 달력일 차」)이 리디자인과 함께 사라져, 「D-2」·
+    「오늘」이 달력일 차인지 남은 시간인지 말하는 글자가 카드에서 없어졌다. 되살리지 않는 판단의
+    근거: 이 도장의 **작은 글자가 이미 절대 시각을 든다**(당일이면 「HH:mm 마감」, 그 밖이면
+    「MM-DD HH:mm」) — 그 수와 큰 글자를 나란히 보면 큰 글자가 날을 센다는 것이 읽힌다.
+
+    아래층을 되살리면 도장이 **누를 수 있는 자리**가 되어 터치 하한·접근 이름 축이 함께 움직인다 —
+    그것은 조작을 더하는 일이고 이 slice 의 범위 밖이다. 뜻을 글자로 말하는 쪽이 필요하면 그 결정은
+    문구·기능 slice 의 자리다.
+  */
   return (
     <time
       data-testid="notice-deadline"
