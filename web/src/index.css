@@ -24,6 +24,17 @@
 @theme {
   --color-page: #faf7f2;
   --color-card: #ffffff;
+  /*
+    **가라앉힌 카드의 면**(M18/18R-1 수정 라운드 1 — cr r1 M-1). 취소 카드를 중립 어조의 면으로
+    가라앉혔더니 그 위에 선 중립·부재 알약이 바탕과 **같은 값**이 되어 알약의 모양이 사라졌다 —
+    이 slice 가 사이드바에서 닫은 접힘과 같은 꼴을 다른 자리에 하나 만든 것이다.
+
+    **이름이 `-skin` 이 아닌 것이 뜻이다**: 어조 다섯의 면이 아니라 **카드의 면**이고(그래서
+    `card` 곁에 산다), 어조 짝(`*-ink`)을 갖지 않는다 — 그 위의 글자는 제 토큰을 그대로 쓴다
+    (D-2 의 문면). 대비 게이트의 쌍 유도는 `*-skin` 만 보므로 이 토큰과 글자의 쌍은 리디자인
+    쌍 표가 두 판에서 직접 잰다.
+  */
+  --color-card-muted: #ebe5de;
   --color-ink: #1c1a17;
   --color-ink-soft: #6b655c;
   --color-line: #e9e3d8;
@@ -64,6 +75,7 @@
     :root {
       --color-page: #1c1a17;
       --color-card: #27231f;
+      --color-card-muted: #2f2a25;
       --color-ink: #f5f1e9;
       --color-ink-soft: #c9c2b6;
       --color-line: #4a433a;

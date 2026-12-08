@@ -39,13 +39,18 @@ const BASE_CLASS = 'bv-mcard rounded-2xl border border-line';
  * 계산 — 밝은 판 2.78 · 어두운 판 4.00, 둘 다 본문 기준 미달). 불투명도는 토큰이 아니라서 대비
  * 게이트의 쌍 모집단 밖이고, 그래서 CI 는 초록이었다.
  *
- * 가라앉히는 축을 **면 한 겹**으로 옮긴다 — 글자는 제 토큰을 그대로 쓰고(그 쌍은 게이트가 재는
- * 쌍이다) 카드가 다른 면이라는 사실만 보인다.
+ * 가라앉히는 축을 **면 한 겹**으로 옮긴다 — 글자는 제 토큰을 그대로 쓰고 카드가 다른 면이라는
+ * 사실만 보인다.
+ *
+ * **그 면은 알약의 면과 접히지 않는다**(수정 라운드 1 — cr r1 M-1). 첫 판은 중립 어조의 면을
+ * 빌렸는데 중립·부재 알약의 바탕이 같은 토큰이라, 취소 카드 위의 「취소된 공고」 배지와 부재 값
+ * 배지가 바탕과 한 면이 되어 **알약이라는 사실**이 사라졌다. 전용 토큰으로 두고 접힘을 대비
+ * test 가 두 판에서 센다.
  *
  * **바탕을 배타적으로 준다**: 한 요소에 `bg-*` 둘을 붙이면 승부가 생성된 CSS 의 차례에 달리고,
  * 그 차례는 토큰 선언 순서를 따른다 — 이 저장소가 이미 한 번 밟은 자리다.
  */
-const SURFACE_CLASS = { card: 'bg-card', muted: 'bg-neutral-skin' } as const;
+const SURFACE_CLASS = { card: 'bg-card', muted: 'bg-card-muted' } as const;
 
 type CardSurface = keyof typeof SURFACE_CLASS;
 

@@ -241,8 +241,21 @@ const REDESIGN_RULE_PAIRS = [
  * 않는다 · 그 면을 쓴다」는 꼴은 화면 test 가 구조로 든다(두 층이 겹쳐 닫는다).
  */
 const MUTED_CARD_PAIRS = [
-  { name: '가라앉힌 카드의 글자', foreground: 'ink-soft', background: 'neutral-skin', floor: TEXT_RATIO },
-  { name: '가라앉힌 카드의 부재 글자', foreground: 'absent-ink', background: 'neutral-skin', floor: TEXT_RATIO },
+  { name: '가라앉힌 카드의 제목', foreground: 'ink', background: 'card-muted', floor: TEXT_RATIO },
+  { name: '가라앉힌 카드의 글자', foreground: 'ink-soft', background: 'card-muted', floor: TEXT_RATIO },
+  { name: '가라앉힌 카드의 부재 글자', foreground: 'absent-ink', background: 'card-muted', floor: TEXT_RATIO },
+];
+
+/**
+ * **가라앉힌 면이 알약의 면과 접히지 않는다**(수정 라운드 1 — cr r1 M-1).
+ *
+ * 첫 판은 가라앉힌 카드에 중립 어조의 면을 빌렸는데, 중립·부재 알약의 바탕이 **같은 토큰**이라
+ * 그 카드 위의 배지가 바탕과 한 면이 되어 알약의 모양이 사라졌다 — 이 slice 가 사이드바에서 닫은
+ * 접힘과 같은 꼴이다. 하한과 사유는 현재 자리의 면과 같다.
+ */
+const MUTED_SURFACE_PAIRS = [
+  { name: '가라앉힌 면 ↔ 중립 알약의 면', other: 'neutral-skin' },
+  { name: '가라앉힌 면 ↔ 부재 알약의 면', other: 'absent-skin' },
 ];
 
 /**
@@ -294,6 +307,19 @@ describe('리디자인이 만든 쌍 — 두 판에서 직접', () => {
     })).filter((pair) => pair.ratio < pair.floor);
 
     expect(failing.map((pair) => `${pair.name} ${pair.ratio.toFixed(2)} < ${pair.floor}`)).toStrictEqual([]);
+  });
+
+  it.each(['light', 'dark'])('%s 에서 가라앉힌 면이 알약의 면과 접히지 않는다', (mode) => {
+    const tokens = palette[mode];
+    const muted = tokenOf(tokens, 'card-muted', '가라앉힌 면');
+
+    expect(MUTED_SURFACE_PAIRS.length, '표가 비면 아래가 공허하다').toBeGreaterThan(1);
+    const collapsed = MUTED_SURFACE_PAIRS.map((pair) => {
+      const other = tokenOf(tokens, pair.other, pair.name);
+      return { ...pair, value: other, ratio: contrastOf(muted, other) };
+    }).filter((pair) => pair.value === muted || pair.ratio < CARD_SEPARATION_FLOOR);
+
+    expect(collapsed.map((pair) => `${pair.name} ${pair.ratio.toFixed(3)}`)).toStrictEqual([]);
   });
 
   it.each(['light', 'dark'])('%s 에서 현재 자리의 면이 중립·부재와 접히지 않는다', (mode) => {
