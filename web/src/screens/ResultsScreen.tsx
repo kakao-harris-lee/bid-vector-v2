@@ -112,7 +112,7 @@ function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
       </div>
       <div data-testid="results-tiles" className="bv-res-grid mt-3">
         {cells.map((cell) => (
-          <div key={cell.id} data-testid={cell.id} title={cell.counts}>
+          <div key={cell.id} data-testid={cell.id}>
             <div data-testid={`${cell.id}-value`} className={`n ${cell.accent ? 'text-accent' : ''}`}>
               {cell.value}
             </div>

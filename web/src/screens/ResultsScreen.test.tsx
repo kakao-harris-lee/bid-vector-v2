@@ -1021,7 +1021,15 @@ describe('화면 E — 모바일 성적표 네 칸', () => {
     expect(values.reduce((sum, one) => sum + one, 0)).toBe(
       Number((await screen.findByTestId('results-sample-size')).textContent),
     );
-    expect((await screen.findByTestId('results-tally-note')).textContent).toBe(TALLY_SUM_NOTE);
+    const note = await screen.findByTestId('results-tally-note');
+    expect(note.textContent).toBe(TALLY_SUM_NOTE);
+    /*
+      **그 한 줄이 넷째 칸의 이름을 부른다**(수정 라운드 1 — cr r1 L-2·L-6). 그 칸이 무엇을
+      품는지는 툴팁이 아니라 이 글자가 말하므로, 칸 이름만 고치고 글자를 두면 설명이 가리키는
+      자리가 사라진다. 이름을 **표에서 받아** 맞댄다(손으로 적으면 둘이 갈린다).
+    */
+    const cells = recordedTallyCellsOf(myBidResults().aggregate);
+    expect(note.textContent, '설명이 넷째 칸의 이름을 부르지 않는다').toContain(cells[3].label);
   });
 
   /** **화면이 세지 않는다** — 건 목록을 바꿔도 요약의 네 수는 집계 그대로다(사후 리뷰 M-5). */

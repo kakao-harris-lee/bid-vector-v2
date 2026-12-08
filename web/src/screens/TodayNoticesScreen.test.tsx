@@ -15,6 +15,7 @@ import {
 } from '../display/worksheetDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
+import { PILL_TONE_CLASS } from '../components/StatusPill';
 import { NOTICE_AGENCY_LABEL } from '../display/noticeDisplay';
 import {
   DEADLINE_ABSENT_TEXT,
@@ -1043,7 +1044,29 @@ function soonNotice(days: number): queries.SuggestedNotice {
   };
 }
 
-/** 지금의 KST 달력일 안의 한 시각 — 당일 축의 두 fixture 가 **같은 날**에 서게 하는 자리다. */
+/**
+ * **당일 축이 보는 「지금」**(수정 라운드 1 — cr r1 L-3).
+ *
+ * 앞 판은 화면이 **호스트 시계**를 읽게 두고 fixture 만 그 날의 양 끝에 두었다. 그러면 23:59 KST
+ * 이후에 돌릴 때 「남은 당일 마감」이 지난 마감이 되어 세 test 가 **틀린 이유로** 붉는다(하루
+ * 1분 창). 시계를 고정하면 「양 끝」이 언제 돌려도 같은 답을 낸다.
+ *
+ * 고른 값은 KST 의 한낮이다 — 그 날의 00:00 은 분명히 지났고 23:59 는 분명히 오지 않았다.
+ */
+const FIXED_NOW = new Date('2026-12-09T03:00:00Z'); // 12:00 KST
+
+/** 시계를 고정하는 자리 — 타이머는 실제로 흐르게 둔다(조회가 멈추면 화면이 서지 않는다). */
+function freezeClock(): void {
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(FIXED_NOW);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+}
+
+/** 고정된 「지금」의 KST 달력일 안의 한 시각 — 당일 축의 두 fixture 가 **같은 날**에 선다. */
 function kstTodayAt(hour: number, minute: number): string {
   const shifted = new Date(Date.now() + 9 * 3_600_000);
   const kst = Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth(), shifted.getUTCDate(), hour, minute);
@@ -1074,6 +1097,8 @@ function todayPastNotice(): queries.SuggestedNotice {
  * 분자는 **상한 초과가 없을 때만** 붙는다: 보이는 m 장에서 센 수를 전체 분모에 걸면 거짓이 된다.
  */
 describe('화면 B — 머리 요약 (M14/14B)', () => {
+  freezeClock();
+
   it('기본 상태의 요약이 지금 볼 공고와 서버의 전체 건수를 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
@@ -1625,6 +1650,8 @@ describe('화면 B — 수집 신선도 (M17/17C)', () => {
  * 문면을 이 test 에 적지 않는다: 표시층의 사전에서 받아 맞댄다(사본을 두면 한쪽만 고쳐진다).
  */
 describe('화면 B — 마감 칸의 갈래', () => {
+  freezeClock();
+
   it.each([
     ['마감이 없으면', null, DEADLINE_ABSENT_TEXT],
     ['마감을 읽지 못하면', '어제쯤', DEADLINE_UNREADABLE_TEXT],
@@ -1678,8 +1705,22 @@ describe('화면 B — 되돌아간 자리', () => {
     const card = await screen.findByTestId(`suggestion-card-${cancelled.noticeNumber}`);
 
     expect(card.className, '카드 전체를 흐렸다').not.toMatch(/\bopacity-/u);
+
+    const surface = card.className.split(' ').filter((one) => one.startsWith('bg-'));
     // **음성 대조** — 가라앉히기 자체가 사라진 것은 아니다(면이 그 일을 한다).
-    expect(card.className, '가라앉힌 카드가 보통 카드와 같은 면이다').toContain('bg-neutral-skin');
+    expect(surface, '가라앉힌 카드에 면이 없다').toHaveLength(1);
+    expect(surface[0], '가라앉힌 카드가 보통 카드와 같은 면이다').not.toBe('bg-card');
+    /*
+      **알약의 면과 같은 클래스가 아니다**(수정 라운드 1 — cr r1 M-1). 첫 판은 중립 어조의 면을
+      빌렸고, 그 위의 중립·부재 알약이 바탕과 한 면이 되어 알약의 모양이 사라졌다. 금지 집합을
+      알약의 어조 표에서 **유도한다** — 손으로 적으면 어조가 늘 때 조용히 뒤처진다. 값이 같아지는
+      쪽(다른 클래스에 같은 hex)은 대비 test 가 두 판에서 따로 센다.
+    */
+    const pillSurfaces = Object.values(PILL_TONE_CLASS).flatMap((one) =>
+      one.split(' ').filter((token) => token.startsWith('bg-')),
+    );
+    expect(pillSurfaces.length, '알약 어조 표가 비면 아래가 공허하다').toBeGreaterThan(1);
+    expect(pillSurfaces, '가라앉힌 카드가 알약과 같은 면 클래스를 쓴다').not.toContain(surface[0]);
   });
 
   it('취소 공고에서도 판정 슬롯이 선다 — 빈 자리는 통과로 읽힌다', async () => {

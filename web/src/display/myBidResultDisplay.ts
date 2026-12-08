@@ -250,8 +250,6 @@ export type CaseResult =
 export interface RecordedTallyCell {
   readonly id: string;
   readonly label: string;
-  /** 이 칸이 **무엇을 세는가** — 한 줄. 표의 글자이고 화면이 짓지 않는다. */
-  readonly counts: string;
   readonly value: number;
   /** 눈에 띄게 그릴 칸인가 — 어조가 아니라 강조의 축이다. */
   readonly accent: boolean;
@@ -261,29 +259,37 @@ export interface RecordedTallyCell {
 export const SAMPLE_HEAD_LABEL = '투찰 기록';
 
 /**
- * 네 칸과 표본의 **등식을 말하는 한 줄**. 서버의 불변식이라 이 문장은 참이고, 그래서 운영자가
- * 더해 보는 것이 옳은 일이 된다.
+ * 요약 아래의 **보이는 한 줄** — 두 문장이다.
+ *
+ * 첫 문장은 네 칸과 표본의 등식이다(서버의 불변식이라 참이고, 그래서 운영자가 더해 보는 것이
+ * 옳은 일이 된다). 둘째 문장은 넷째 칸이 **무엇을 품는가**다.
+ *
+ * **툴팁 속성에 두지 않는다**(수정 라운드 1 — cr r1 L-2). 이 저장소는 2026-11-18 에 툴팁 속성을
+ * 걷었다 — 손가락과 마우스가 같은 길을 쓰므로 할 일이 없고, 같은 문면이 세 곳에 사는 꼴을 없앤
+ * 판정이다. 이 화면의 주 폭은 390px 이고 거기서 그 글자는 **볼 길이 없다**.
  */
-export const TALLY_SUM_NOTE = `네 칸을 더하면 ${SAMPLE_HEAD_LABEL} 수입니다`;
+export const TALLY_SUM_NOTE =
+  `네 칸을 더하면 ${SAMPLE_HEAD_LABEL} 수입니다. ` +
+  '결과 대기에는 개찰 전인 건과 결과를 아직 적지 않은 건이 함께 듭니다.';
 
 export function recordedTallyCellsOf(
   aggregate: MyBidAggregate,
 ): readonly [RecordedTallyCell, RecordedTallyCell, RecordedTallyCell, RecordedTallyCell] {
   return [
-    { id: 'tile-won', label: '낙찰', counts: '낙찰로 적은 건', value: aggregate.recordedWonCount, accent: true },
-    { id: 'tile-lost', label: '패찰', counts: '패찰로 적은 건', value: aggregate.recordedLostCount, accent: false },
+    { id: 'tile-won', label: '낙찰', value: aggregate.recordedWonCount, accent: true },
+    { id: 'tile-lost', label: '패찰', value: aggregate.recordedLostCount, accent: false },
+    { id: 'tile-failed', label: '유찰·재입찰', value: aggregate.recordedFailedOrRebidCount, accent: false },
     {
-      id: 'tile-failed',
-      label: '유찰·재입찰',
-      counts: '낙찰자 없이 끝나거나 재공고가 된 건',
-      value: aggregate.recordedFailedOrRebidCount,
-      accent: false,
-    },
-    {
-      // 기록 축의 「미확정」은 **운영자가 아직 결과를 적지 않은 것**이다(판정이 불가한 것이 아니다).
+      /*
+        **「결과 대기」다**(수정 라운드 1 — cr r1 L-6). 이 칸은 **결과가 아직 있을 수 없는 건**
+        (제출함 · 개찰 대기)과 **있는데 아직 적지 않은 건**(개찰 뒤 잠정 1위 · 순위 밖 · 적격심사
+        중)을 함께 품는다 — 표본이 「투찰 기록이 있는 실투찰 건」이므로 담기만 한 건과 건너뛴 건은
+        애초에 들어오지 않는다(서버의 질의와 전이 표를 읽어 확인했다). 앞 이름(「결과 입력 전」)은
+        뒤쪽만 말해 「내가 할 일」로 읽혔다. 무엇을 품는지는 아래 [TALLY_SUM_NOTE] 의 둘째 문장이
+        **보이는 글자**로 말한다.
+      */
       id: 'tile-undecided',
-      label: '결과 입력 전',
-      counts: '아직 결과를 적지 않은 건',
+      label: '결과 대기',
       value: aggregate.recordedUndecidedCount,
       accent: false,
     },
