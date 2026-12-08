@@ -111,6 +111,31 @@ function blockAt(text, open) {
   return null;
 }
 
+
+/**
+ * 규칙을 **여는** 중괄호 — 그 줄의 **마지막 글자**인 자리만 받는다.
+ *
+ * **주석을 걷지 않는 이유**는 짝 모듈과 같다(`contrast.mjs` 의 머리): 주석 표지를 인자로 자르는
+ * 꼴은 이 저장소에서 「걷기 사본」으로 세고(Kotlin 원문 걷기의 소유 게이트가 그 표기를 잡는다),
+ * 그 층을 내 편의로 느슨하게 하지 않는다. 그래서 **꼴**로 가른다: 이 저장소의 스타일시트에서 규칙을
+ * 여는 중괄호는 늘 줄 끝이고(서식기가 그렇게 둔다), 주석 안에 인용된 중괄호(`*{margin:0}` 따위)는
+ * 줄 가운데다.
+ *
+ * **알려진 제한**: 주석 줄이 중괄호로 끝나면 그 줄이 규칙 머리로 읽히고, 주석 안에서 짝이 맞지
+ * 않는 중괄호는 블록 경계를 흔든다. 두 경우의 실패 모양은 **시끄러운 거짓 빨강**이다(엉뚱한
+ * 선택자나 못 읽은 블록이 그 자리에서 붉는다) — 조용한 통과가 아니므로 그 자리에서 드러난다.
+ */
+export function openingBraceAt(text, from) {
+  for (let at = text.indexOf('{', from); at !== -1; at = text.indexOf('{', at + 1)) {
+    const lineEnd = text.indexOf('\n', at);
+    const rest = lineEnd === -1 ? text.slice(at + 1) : text.slice(at + 1, lineEnd);
+    if (rest.trim() === '') {
+      return at;
+    }
+  }
+  return -1;
+}
+
 /**
  * 규칙 전수 — at-rule 을 **펼친다**.
  *
@@ -120,13 +145,10 @@ function blockAt(text, open) {
  */
 export function rulesOf(cssText) {
   const rules = [];
-  // **주석을 전문에서 걷는다** — 이 저장소의 주석에는 코드 인용이 들어 있고(`*{margin:0}` 따위)
-  // 그 중괄호가 규칙 경계를 흔든다(실측: 머리 주석 하나가 규칙 하나로 섰다).
-  const text0 = cssText.replace(/\/\*[\s\S]*?\*\//gu, '');
   const walk = (text, within) => {
     let at = 0;
     while (at < text.length) {
-      const open = text.indexOf('{', at);
+      const open = openingBraceAt(text, at);
       if (open === -1) {
         return;
       }
@@ -136,13 +158,20 @@ export function rulesOf(cssText) {
       }
       // 블록 없는 at-rule(`@import`·`@source`·레이어 차례)이 머리에 섞이므로 **마지막 `;` 뒤**를
       // 선택자로 읽는다. 주석도 걷는다 — 주석 안의 중괄호는 이 층이 보지 않는다(알려진 제한).
-      // 블록 없는 at-rule(`@import`·`@source`·레이어 차례)이 머리에 섞이므로 **마지막 `;` 뒤**를
-      // 선택자로 읽는다.
+      // 선택자는 **앞의 것이 끝난 자리 뒤**다 — 블록 없는 at-rule(`@import`·`@source`·레이어 차례)
+      // 은 `;` 로, 앞 규칙은 `}` 로, 설명 주석은 `*/` 로 끝난다. 주석을 **걷지 않고** 그 끝만
+      // 찾는다(걷는 사본을 두지 않는다 — 위 [openingBraceAt] 의 사유).
       const head = text.slice(at, open);
-      const selector = head.slice(head.lastIndexOf(';') + 1).replace(/\s+/gu, ' ').trim();
+      const after = (marker) => {
+        const found = head.lastIndexOf(marker);
+        return found === -1 ? 0 : found + marker.length;
+      };
+      const selector = head.slice(Math.max(after(';'), after('}'), after('*/'))).replace(/\s+/gu, ' ').trim();
       if (selector.startsWith('@')) {
-        // 선언을 바로 담는 at-rule 인가 — 안쪽에 블록이 있으면 규칙 묶음이다.
-        if (block.body.includes('{')) {
+        // 선언을 바로 담는 at-rule 인가 — 안쪽에 **규칙을 여는** 중괄호가 있으면 규칙 묶음이다.
+        // `includes('{')` 로 보면 주석 안의 중괄호가 그 판정을 뒤집어 그 at-rule 이 **통째로**
+        // 모집단에서 사라진다(실측: `@theme` 의 토큰 선언 전수가 조용히 빠졌다).
+        if (openingBraceAt(block.body, 0) !== -1) {
           walk(block.body, [...within, selector]);
         } else {
           rules.push({ selector, body: block.body, within });
@@ -153,24 +182,29 @@ export function rulesOf(cssText) {
       at = block.end + 1;
     }
   };
-  walk(text0, []);
+  walk(cssText, []);
   return rules;
 }
 
-/** 선언 전수 — 주석을 걷고 `속성: 값` 으로 가른다(규칙 안에 중첩 블록이 없는 층을 전제한다). */
+/**
+ * 선언 전수 — **줄 머리에서만** 읽는다(`속성: 값;` 한 줄).
+ *
+ * 주석을 걷지 않는 이유는 위 [openingBraceAt] 와 같다. 줄 머리 규칙이면 주석 **처리한 선언**은
+ * 같은 줄 앞에 표지가 있어 들어오지 않는다 — 짝 모듈의 토큰 읽기가 쓰는 그 규칙이다.
+ *
+ * **알려진 제한**: 여러 줄 주석 **안**에서 줄 머리에 선언 꼴을 적으면 그 줄은 읽힌다. 값이 여러
+ * 줄에 걸친 선언(`--font-sans` 꼴)도 읽지 못한다 — 색을 내는 속성에는 그 꼴이 없고, 생기면 그
+ * 선언이 모집단에서 빠지는 대신 **위반으로** 세는 쪽이 아니라 조용히 빠지므로 이 자리에 적는다.
+ */
 export function declarationsOf(body) {
-  return body
-    .replace(/\/\*[\s\S]*?\*\//gu, '')
-    .split(';')
-    .map((one) => one.trim())
-    .filter((one) => one !== '')
-    .map((one) => {
-      const colon = one.indexOf(':');
-      return colon === -1
-        ? null
-        : { property: one.slice(0, colon).trim().toLowerCase(), value: one.slice(colon + 1).trim() };
-    })
-    .filter((one) => one !== null);
+  const found = [];
+  for (const line of body.split('\n')) {
+    const match = /^[ \t]*(--[a-z0-9-]+|[a-z-]+)\s*:\s*([^;]+);/u.exec(line);
+    if (match !== null) {
+      found.push({ property: match[1].toLowerCase(), value: match[2].trim() });
+    }
+  }
+  return found;
 }
 
 /** 값이 가리키는 색 토큰 이름들 — 차례대로. */
@@ -206,7 +240,8 @@ const isCustomProperty = (property) => property.startsWith('--');
 export function literalOffenders(cssText, { tokenSelectors = ['@theme', ':root'] } = {}) {
   const offenders = [];
   for (const rule of rulesOf(cssText)) {
-    const isTokenSite = tokenSelectors.includes(rule.selector);
+    // at-rule 은 **이름**으로 가른다 — `@theme static` 처럼 꾸밈말이 붙는다.
+    const isTokenSite = tokenSelectors.includes(rule.selector.split(/\s+/u)[0]);
     for (const declaration of declarationsOf(rule.body)) {
       if (isCustomProperty(declaration.property) && isTokenSite) {
         continue;
