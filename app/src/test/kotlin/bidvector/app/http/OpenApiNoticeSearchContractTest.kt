@@ -128,7 +128,7 @@ class OpenApiNoticeSearchContractTest : HttpIntegrationTestBase() {
 
     @Test
     fun `선언된 한계 수치가 Kotlin 상수와 같다 — 상한이 두 자리에서 갈라지지 않는다`() {
-        val parameters = spec.queryParameters(NOTICES_PATH, "get")
+        val parameters = spec.queryParametersOf(NOTICES_PATH, "get")
 
         parameters.schemaOf("q")["maxLength"] shouldBe NoticeSearchLimits.MAX_TEXT_LENGTH
         parameters.schemaOf("agency")["maxLength"] shouldBe NoticeSearchLimits.MAX_TEXT_LENGTH
@@ -167,7 +167,7 @@ class OpenApiNoticeSearchContractTest : HttpIntegrationTestBase() {
                 "page" to "3",
                 "size" to "7",
             )
-        val declared = spec.queryParameters(NOTICES_PATH, "get").map { it["name"] as String }.toSet()
+        val declared = spec.queryParametersOf(NOTICES_PATH, "get").map { it["name"] as String }.toSet()
 
         declared shouldBe probes.keys
 
@@ -181,18 +181,6 @@ class OpenApiNoticeSearchContractTest : HttpIntegrationTestBase() {
             probed shouldNotBe base
         }
     }
-}
-
-/** `paths.<path>.<method>.parameters` 의 `in: query` 항목들. */
-@Suppress("UNCHECKED_CAST")
-private fun Map<String, Any?>.queryParameters(
-    path: String,
-    method: String,
-): List<Map<String, Any?>> {
-    val pathItem = (this["paths"] as Map<String, Any?>)[path] as Map<String, Any?>
-    val operation = pathItem[method] as Map<String, Any?>
-    val parameters = operation["parameters"] as List<Map<String, Any?>>
-    return parameters.filter { it["in"] == "query" }
 }
 
 @Suppress("UNCHECKED_CAST")

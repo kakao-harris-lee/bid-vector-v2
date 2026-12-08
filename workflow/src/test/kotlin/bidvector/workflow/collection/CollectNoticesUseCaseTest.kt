@@ -173,6 +173,18 @@ class CollectNoticesUseCaseTest {
         command.estimatedAmount shouldBe null
     }
 
+    /**
+     * 표본 키마다 관측 하나를 내는 원천으로 한 조회일을 돌려 **슬롯 하나**를 받는다 — 두 계수 test 가
+     * 같은 토막을 들고 있었고(중복 래칫이 그 짝을 세웠다) 세는 축만 다르다.
+     */
+    private fun CollectionFixture.singleSlotFor(numbers: Collection<String>): CollectionSlotReport {
+        val source = ScriptedSource { _, _ -> batchOf(numbers.map { observation(it) }) }
+        return useCase
+            .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(construction, source)))
+            .slots
+            .single()
+    }
+
     @Test
     fun `저장 결과가 Inserted·Updated 면 정규화, Unchanged 는 중복, Rejected 는 중복이면서 거부 건수로도 센다`() {
         val outcomes =
@@ -186,13 +198,7 @@ class CollectNoticesUseCaseTest {
             CollectionFixture(
                 notices = RecordingNoticeRepository(outcomeFor = { outcomes.getValue(it.id.number.value) }),
             )
-        val source = ScriptedSource { _, _ -> batchOf(outcomes.keys.map { observation(it) }) }
-
-        val slot =
-            fixture.useCase
-                .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(construction, source)))
-                .slots
-                .single()
+        val slot = fixture.singleSlotFor(outcomes.keys)
 
         slot.accounting.normalized shouldBe 2
         slot.accounting.duplicate shouldBe 2
@@ -241,13 +247,7 @@ class CollectNoticesUseCaseTest {
                         statusFor = { statuses.getValue(it.id.number.value) },
                     ),
             )
-        val source = ScriptedSource { _, _ -> batchOf(statuses.keys.map { observation(it) }) }
-
-        val slot =
-            fixture.useCase
-                .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(construction, source)))
-                .slots
-                .single()
+        val slot = fixture.singleSlotFor(statuses.keys)
 
         slot.writes.statusMoved shouldBe 1
         slot.writes.unknownNoticeKind shouldBe 1

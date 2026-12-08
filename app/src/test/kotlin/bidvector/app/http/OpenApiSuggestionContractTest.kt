@@ -132,7 +132,7 @@ class OpenApiSuggestionContractTest : HttpIntegrationTestBase() {
      */
     @Test
     fun `질의 매개변수는 sort 하나이고 어휘와 기본값이 구현과 같다`() {
-        val parameters = spec.suggestionQueryParameters()
+        val parameters = spec.queryParametersOf(SUGGESTIONS_PATH, "get")
 
         parameters.map { it["name"] as String } shouldBe listOf("sort")
         val schema = parameters.single()["schema"] as Map<String, Any?>
@@ -206,14 +206,6 @@ class OpenApiSuggestionContractTest : HttpIntegrationTestBase() {
 }
 
 /** `RequirementDataAbsent` → `REQUIREMENT_DATA_ABSENT`. */
-@Suppress("UNCHECKED_CAST")
-private fun Map<String, Any?>.suggestionQueryParameters(): List<Map<String, Any?>> {
-    val paths = this["paths"] as Map<String, Any?>
-    val operation = (paths[SUGGESTIONS_PATH] as Map<String, Any?>)["get"] as Map<String, Any?>
-    val parameters = operation["parameters"] as? List<Map<String, Any?>> ?: emptyList()
-    return parameters.filter { it["in"] == "query" }
-}
-
 private fun String.screamingSnake(): String = replace(Regex("(?<=[a-z0-9])(?=[A-Z])"), "_").uppercase()
 
 @Suppress("UNCHECKED_CAST")
