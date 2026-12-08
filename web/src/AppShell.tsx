@@ -373,7 +373,7 @@ function ShellFrame() {
               role="alert"
               className="border-b border-line px-4 py-2 text-sm text-bad-ink sm:px-6"
             >
-              로그아웃하지 못했습니다. 다시 시도하십시오.
+              로그아웃하지 못했습니다. 다시 시도해 주세요.
             </p>
           ) : null}
           {/*

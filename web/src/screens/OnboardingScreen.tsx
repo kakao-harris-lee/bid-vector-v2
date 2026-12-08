@@ -34,6 +34,9 @@ import {
   nextStepWithPending,
   ITEM_STATE_DISPLAY,
   itemRowsOf,
+  ONBOARDING_BANNER_PENDING_PREFIX,
+  ONBOARDING_BANNER_PENDING_SUFFIX,
+  ONBOARDING_BANNER_WHY,
   ONBOARDING_ITEM_DISPLAY,
   ONBOARDING_ITEM_STEP,
   ONBOARDING_STEPS,
@@ -681,8 +684,17 @@ export function OnboardingBanner() {
   return (
     <div data-testid="onboarding-banner" className="bv-obanner flex items-center gap-3">
       <div className="min-w-0 flex-1">
-        <p className="text-[13.5px] font-bold">자격 판정에 필요한 정보 {pending}개가 남았어요</p>
-        <small className="mt-0.5 block text-[11.5px]">정보를 채우면 맞는 공고를 더 정확히 골라드려요</small>
+        {/*
+          **세는 것을 그대로 말한다**(M18/18A D-4). 앞 판은 「자격 판정에 필요한 정보 N개」였고,
+          여덟 항목 가운데 면허 판정이 읽는 것은 **면허 하나**다 — 그 N 은 판정에 필요한 수가
+          아니었다. 둘째 줄의 약속(「더 정확히 골라드려요」)도 걷고 **좁히는 값과 판정이 읽는 값**을
+          항목 이름으로 댄다. 두 문면은 사전에서 온다(D-7).
+        */}
+        <p className="text-[13.5px] font-bold">
+          {ONBOARDING_BANNER_PENDING_PREFIX} {pending}
+          {ONBOARDING_BANNER_PENDING_SUFFIX}
+        </p>
+        <small className="mt-0.5 block text-[11.5px]">{ONBOARDING_BANNER_WHY}</small>
         <div
           className="bv-track mt-2"
           role="progressbar"

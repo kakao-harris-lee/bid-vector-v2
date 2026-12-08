@@ -9,6 +9,7 @@ import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { NARA_REGISTRATION_DISPLAY, QUALIFICATION_STATE_DISPLAY } from '../display/profileDisplay';
 
+import { UNJUDGED_AXES_EMPTY_TEXT } from '../display/worksheetDisplay';
 import { ProfileSection } from './ProfileSection';
 
 vi.mock('../api/queries');
@@ -122,7 +123,7 @@ describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
     renderSection();
 
     const box = await screen.findByTestId('unjudged-axes');
-    expect(box.textContent).toContain('비워 보냈습니다');
+    expect(box.textContent).toContain(UNJUDGED_AXES_EMPTY_TEXT);
     expect(within(box).queryByTestId('unjudged-QUAL_08_REGION')).toBeNull();
   });
 });

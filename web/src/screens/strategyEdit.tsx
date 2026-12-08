@@ -437,7 +437,7 @@ export function StrategyEditPanel({
           </p>
           {session.missing ? (
             <p data-testid="edit-value-missing" role="alert" className="text-xs text-bad-ink">
-              {input.accepts} 을(를) 적으십시오 — 자리 구분 쉼표·단위·꼬리 문자가 있으면 보내지
+              {input.accepts} 을(를) 적어 주세요. 자리 구분 쉼표·단위·꼬리 문자가 있으면 보내지
               않습니다(잘린 수가 저장되지 않게).
             </p>
           ) : null}

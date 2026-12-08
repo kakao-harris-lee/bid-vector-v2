@@ -196,10 +196,10 @@ function problemsOf(form: SearchForm): readonly FilterProblem[] {
         continue;
       }
       if (field.kind === 'numeric' && numericInputToInt(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주세요` });
       }
       if (field.kind === 'instant' && localInputToIso(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주세요` });
       }
     }
   }
@@ -723,9 +723,13 @@ export function TodayNoticesScreen() {
                 **차례를 말한다**(cr M-4 · 와이어프레임 B 의 정렬 표시). 고르는 자리가 아니라
                 사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
                 없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
+
+                **M18/18A D-5 — 「▾」를 걷었다.** 앞 판은 위 사유를 적어 두고도 드롭다운 표지를
+                달아, 눌리지 않는 자리를 고르는 자리로 보이게 했다. 이제 이 자리의 글자는 **사전의
+                문구 그대로**이고 뒤에 아무것도 붙지 않는다 — 그 등식을 이 화면의 test 가 든다(D-16).
               */}
               <p data-testid="suggestion-order" className="self-start rounded-md border border-line bg-card px-3 py-1.5 text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT} ▾
+                {SUGGESTIONS_ORDER_TEXT}
               </p>
               <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (

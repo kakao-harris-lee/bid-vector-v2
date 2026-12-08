@@ -23,7 +23,7 @@ export function RouteError() {
   return (
     <section data-testid="route-error" className="p-6">
       <h2 className="text-lg font-semibold">화면을 열지 못했습니다</h2>
-      <p className="mt-2 text-sm text-ink-soft">일시적인 문제일 수 있습니다. 다시 시도해 주십시오.</p>
+      <p className="mt-2 text-sm text-ink-soft">일시적인 문제일 수 있습니다. 다시 시도해 주세요.</p>
       <div className="mt-3">
         <Button
           onClick={() => {

@@ -84,7 +84,7 @@ const ALL_COUNT_NOTE = '「전체」는 종료한 건까지 셉니다. 탐색의
 /** 탭이 비었을 때의 문면 — 「이 묶음에 건이 없다」는 **사실**이고 사유를 지어내지 않는다. */
 const EMPTY_TAB_DISPLAY = {
   label: '이 묶음에 건이 없습니다.',
-  why: '다른 탭을 보거나 오늘의 공고에서 담으십시오',
+  why: '다른 탭을 보거나 오늘의 공고에서 담아 주세요',
   tone: 'absent',
 } as const;
 
@@ -97,7 +97,7 @@ interface Sent {
 function instantOrRefuse(value: string): string {
   const iso = localInputToIso(value);
   if (iso === null) {
-    throw new Error('시각을 읽지 못했다 — 날짜와 시각을 다시 적으십시오.');
+    throw new Error('시각을 읽지 못했습니다. 날짜와 시각을 다시 적어 주세요.');
   }
   return iso;
 }
@@ -124,7 +124,7 @@ function send({ caseId, payload }: Sent): Promise<BidCase> {
       return recordOutcome(caseId, { outcome: payload.outcome });
     case 'OPEN_WORKSHEET':
       // 화면 이동은 서버를 부르지 않는다 — 이 자리에 닿을 길이 없다(`ActionButton` 이 링크다).
-      throw new Error('전이가 아닌 행동이 전송에 닿았다: OPEN_WORKSHEET');
+      throw new Error('전이가 아닌 행동이 전송에 닿았습니다: OPEN_WORKSHEET');
     default: {
       // 종류가 늘면 **이 자리가 컴파일에서 멈춘다** — 기본 분기가 값을 지어내지 않는다.
       const unreachable: never = payload;

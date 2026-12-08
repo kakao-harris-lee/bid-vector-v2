@@ -7,7 +7,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
-import { SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
+import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
+import { SEARCH_LICENSE_NOT_JUDGED_TEXT, SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
+import {
+  LICENSE_UNCERTAIN_REASON_DISPLAY,
+  UNJUDGED_AXES_HEADING,
+} from '../display/worksheetDisplay';
 import { localInputToIso } from '../display/timeDisplay';
 
 import { FIELD_INPUT, TodayNoticesScreen } from './TodayNoticesScreen';
@@ -773,7 +778,7 @@ describe('화면 B — 제안 목록', () => {
 
     const card = await screen.findByTestId(`suggestion-card-${NOTICE.noticeNumber}`);
     const heading = within(card).getByTestId('suggestion-unjudged-label');
-    expect(heading.textContent).toContain('아직 확인 전');
+    expect(heading.textContent).toContain(UNJUDGED_AXES_HEADING);
     /**
      * **계산된 접근 가능한 이름으로 잰다**(§12.3 (aa) 의 네 번째 함정): 역할 없는 요소에
      * `aria-labelledby` 를 걸면 속성은 있어도 이름이 서지 않는다. 역할을 가진 묶음에 걸어야
@@ -804,7 +809,13 @@ describe('화면 B — 제안 목록', () => {
     fireEvent.click(badge);
 
     expect(why?.getAttribute('data-expanded')).toBe('true');
-    expect(why?.textContent ?? '').toContain('정보를 입력하면');
+    /**
+     * **설명이 사유의 설명이다**(M18/18A D-11). 앞 판은 사유와 무관한 약속 한 줄이 모든 카드에
+     * 같이 섰다 — 이 fixture 의 사유(`REQUIREMENT_DATA_ABSENT`)는 **공고 쪽**이라 사용자가
+     * 무엇을 넣어도 풀리지 않는다. 기대값은 사전에서 오고 폴백을 두지 않는다(D-7).
+     */
+    expect(why?.textContent).toBe(LICENSE_UNCERTAIN_REASON_DISPLAY.REQUIREMENT_DATA_ABSENT.why);
+    expect(why?.textContent).not.toContain('입력하면 판정');
     // 보조기기 쪽은 접힘·펼침과 무관하게 **설명 하나**다(F-1 처방).
     expect(why?.getAttribute('aria-hidden')).toBe('true');
   });
@@ -925,9 +936,9 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
     const describedBy = value.getAttribute('aria-describedby');
 
     expect(describedBy, 'aria-describedby 가 없으면 툴팁 하나로 돌아간 것이다').not.toBeNull();
-    expect(document.getElementById(describedBy ?? '')?.textContent).toContain('추정가격과 다르다');
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(BASE_AMOUNT_TERM_HINT);
     // 값 단언이 설명까지 읽지 않는다 — 그 둘이 한 요소에 있으면 금액 대조가 망가진다.
-    expect(value.textContent).not.toContain('추정가격과 다르다');
+    expect(value.textContent).not.toContain('추정가격과');
   });
 
   /** CR M-2 — 401 은 일시 장애와 다른 답이다: 재시도로 풀리지 않으므로 로그인으로 보낸다. */
@@ -1165,8 +1176,14 @@ describe('화면 B — 정렬 표시 (M14/14B)', () => {
 
     const order = await screen.findByTestId('suggestion-order');
 
-    expect(order.textContent).toBe('정렬: 마감 임박순 ▾');
-    expect(order.textContent).toBe(`${SUGGESTIONS_ORDER_TEXT} ▾`);
+    expect(order.textContent).toBe('마감이 가까운 공고부터 보입니다');
+    /**
+     * **D-16 — 사전의 문구와 같다.** 뒤에 붙는 글자가 없다는 것이 이 단언의 몫이다: 앞 판은
+     * 「▾」를 달아 고를 수 없는 자리를 고르는 자리로 보이게 했다(D-5). 축어 한 줄은 그대로
+     * 둔다 — 상수와의 등식만 두면 상수를 어긋난 말로 바꿔도 초록이다.
+     */
+    expect(order.textContent).toBe(SUGGESTIONS_ORDER_TEXT);
+    expect(order.textContent).not.toContain('▾');
   });
 
   /** **고르는 자리를 그리지 않는다** — 고를 수 있는 것이 없는 컨트롤은 가짜 affordance 다. */
@@ -1241,7 +1258,9 @@ describe('화면 B — 카드의 배치와 자격 슬롯 (M14/14B)', () => {
 
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
-    expect(within(card).getByTestId('notice-qualification').textContent).toBe('? 판정 보류 — 제안 목록에서 확인');
+    expect(within(card).getByTestId('notice-qualification').textContent).toBe(SEARCH_LICENSE_NOT_JUDGED_TEXT);
+    // **보류가 아니다**(U-3): `NoticeSummary` 에 판정 칸이 없어 이 목록은 판정을 싣지 않는다.
+    expect(within(card).getByTestId('notice-qualification').textContent).not.toContain('보류');
   });
 
   /** 제안 카드의 그 자리는 **서버가 준 판정**이다 — 같은 자리가 두 사실을 가른다. */

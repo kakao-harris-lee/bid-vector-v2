@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 
 import type { BidPriceRequestResponse } from '../api/queries';
 import { AbsentValue } from '../components/AbsentValue';
+import { LinkButton } from '../components/Button';
 import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
-import { savedAmountDisplayOf } from '../display/moneyDisplay';
+import { BASE_AMOUNT_TERM_HINT, savedAmountDisplayOf } from '../display/moneyDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -21,12 +22,14 @@ import {
   INBOX_RECORD_REASON_DISPLAY,
   INBOX_RECORD_STATE_DISPLAY,
   LICENSE_MISSING_DETAIL_DISPLAY,
+  LICENSE_REASON_SOLVED_BY_INPUT,
   LICENSE_UNCERTAIN_REASON_DISPLAY,
   LICENSE_VALIDITY_DISPLAY,
-  LICENSE_VERDICT_DISPLAY,
+  licenseVerdictDisplayOf,
   ML_ANALYSIS_STATE_DISPLAY,
   ML_UNAVAILABLE_REASON_DISPLAY,
   OUTCOME_DISPLAY,
+  UNJUDGED_AXES_HEADING,
   UNJUDGED_AXIS_DISPLAY,
 } from '../display/worksheetDisplay';
 
@@ -161,7 +164,7 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
       <dl className="grid gap-4 sm:grid-cols-2">
         <KeyValueRow
           label="기초금액"
-          hint="투찰 기준 금액. 추정가격과 다르다."
+          hint={BASE_AMOUNT_TERM_HINT}
           testId="base-amount"
           // **얼린 기초금액도 같은 세 값으로 그린다**(codex r2 R2 ⓐ) — 복원 응답이 드는 수이고,
           // 응답의 상한은 과거 행을 보증하지 않는다. 통화는 **응답이 든 칸**을 그대로 넘긴다
@@ -270,7 +273,10 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
       // 요약에 **면허 판정**을 둔다 — 「판정 불가」가 「미달」로 읽히지 않는 것이 이 카드의 축이고,
       // 접힌 상태에서도 그 사실이 보여야 한다.
       summary={
-        <StateBadge display={displayOrUnknown(LICENSE_VERDICT_DISPLAY, price.licenseVerdict)} testId="license-verdict" />
+        <StateBadge
+          display={licenseVerdictDisplayOf(price.licenseVerdict, reason)}
+          testId="license-verdict"
+        />
       }
     >
       <p className="flex flex-wrap items-center gap-2">
@@ -279,6 +285,22 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
         )}
         <StateBadge display={displayOrUnknown(LICENSE_VALIDITY_DISPLAY, price.licenseValidity)} testId="license-validity" />
       </p>
+      {/*
+        **입력으로 가는 길은 이 사유 하나에만 선다**(M18/18A D-2 · U-1). 보류 사유 다섯 가운데
+        사용자가 풀 수 있는 것은 「내 면허를 입력하지 않음」뿐이고(커널의 면허 판정은 운영자 쪽
+        입력으로 `OperatorLicenses` 만 받는다), 나머지 넷은 공고 쪽 사유라 무엇을 넣어도 풀리지
+        않는다. 사유 값은 **사전의 상수**에서 온다 — 화면이 값을 손으로 적지 않는다.
+
+        가는 곳은 시작하기가 「면허」 항목에 이미 쓰는 경로다(새 경로를 만들지 않는다 — D-9).
+        목록 쪽(제안 카드)에는 세우지 않는다: 카드마다 되풀이되고 목록 머리의 배너가 그 길이다.
+      */}
+      {reason === LICENSE_REASON_SOLVED_BY_INPUT ? (
+        <p className="mt-2">
+          <LinkButton to="/start" testId="license-input-link">
+            면허 입력하기
+          </LinkButton>
+        </p>
+      ) : null}
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <KeyValueRow
           label="요건이 온 필드"
@@ -310,7 +332,7 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
             서버에 그대로 남으므로 재현성은 잃지 않는다. */}
         <KeyValueRow
           label="자격 판정에 쓴 규칙 판본"
-          hint="면허 판정에 쓴 규칙표가 어느 판인지. 규칙이 바뀌어도 지난 판정을 그 판으로 되짚을 수 있다."
+          hint="면허 판정에 쓴 규칙표의 판입니다. 규칙이 바뀌어도 지난 판정을 그 판으로 되짚을 수 있습니다."
           testId="license-policy"
           value={policyVersionTextOf(price.licensePolicyEffectiveFrom)}
         />
@@ -319,7 +341,7 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
       <p className="mt-2">
         <StateBadge display={displayOrUnknown(LICENSE_MISSING_DETAIL_DISPLAY, price.licenseMissingDetailState)} />
       </p>
-      <h4 className="mt-4 text-xs font-semibold text-ink-soft">아직 판정하지 않는 축</h4>
+      <h4 className="mt-4 text-xs font-semibold text-ink-soft">{UNJUDGED_AXES_HEADING}</h4>
       <p data-testid="unjudged-axes" className="mt-1 flex flex-wrap gap-1">
         {price.unjudgedAxes.map((axis) => (
           <StateBadge key={axis} display={displayOrUnknown(UNJUDGED_AXIS_DISPLAY, axis)} />
