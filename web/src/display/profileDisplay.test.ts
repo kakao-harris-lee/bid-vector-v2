@@ -17,6 +17,7 @@ import {
   UNJUDGED_AXIS_DISPLAY,
   type BusinessDetailsForm,
 } from './profileDisplay';
+import { UNJUDGED_AXIS_DISPLAY as WORKSHEET_UNJUDGED_AXIS_DISPLAY } from './worksheetDisplay';
 
 type Profile = components['schemas']['Profile'];
 
@@ -61,7 +62,18 @@ describe('프로필 표 — 계약 enum 전수', () => {
     expect(Object.keys(REGION_DISPLAY)).toHaveLength(17);
   });
 
-  it('아직 판정하지 않는 축 셋이 전부 표에 있고 어조가 unjudged 다', () => {
+  /**
+   * **M18/18A D-12 — 미판정 조건의 표가 하나다.** 앞 판은 이 모듈과 `worksheetDisplay` 가 각자
+   * 표를 들어 라벨도 설명도 달랐고, 같은 세 조건이 프로필 절과 제안 카드에서 다른 말을 했다.
+   *
+   * 키 집합의 등식만 두면 **표를 다시 갈라도 초록**이다(같은 키로 적으면 된다) — 그래서 같은
+   * 객체인지를 센다. 타입 쪽 잠금(값 집합이 갈리면 컴파일이 멈춘다)은 이 모듈의 선언이 든다.
+   */
+  it('미판정 조건의 표가 워크시트 쪽과 같은 객체다', () => {
+    expect(UNJUDGED_AXIS_DISPLAY).toBe(WORKSHEET_UNJUDGED_AXIS_DISPLAY);
+  });
+
+  it('아직 지원하지 않는 조건 셋이 전부 표에 있고 어조가 unjudged 다', () => {
     expect(Object.keys(UNJUDGED_AXIS_DISPLAY).sort()).toStrictEqual(
       ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'].sort(),
     );
