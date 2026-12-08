@@ -635,8 +635,15 @@ export function TodayNoticesScreen() {
             data-testid="chip-all"
             aria-pressed={!searching}
             onClick={clearAll}
-            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-13 ${
-              searching ? 'text-ink-soft' : 'bg-ink font-semibold text-card'
+            /*
+              **바탕을 분기마다 하나만 준다**(M18/18R-2 · 계약 D-6 · 사후 리뷰 M-20). 앞 판은 기본
+              클래스에 `bg-card` 를 두고 켜진 분기에 `bg-ink` 를 더해, 한 요소에 `bg-*` 둘이 붙었다 —
+              승부는 class 속성의 차례가 아니라 **생성된 CSS 의 차례**가 가르고 그 차례는 토큰 선언
+              순서를 따른다. 오늘은 맞지만 `index.css` 의 두 토큰 순서를 바꾸면 **활성 칩이 조용히
+              흰색이 된다**. 입찰함 탭이 이미 배타적인 꼴이다.
+            */
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line px-4 text-13 ${
+              searching ? 'bg-card text-ink-soft' : 'bg-ink font-semibold text-card'
             }`}
           >
             전체
