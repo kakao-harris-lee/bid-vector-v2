@@ -1254,9 +1254,9 @@ _pf_dup_case() { # <이름> <둘째 항목의 값 자리> <기대 rc> — 같은
 # 그것은 세션과 함께 죽는다. 아래 넷은 술어를 **하나씩** 가른다: 따옴표 없는 불리언은 **노드 태그**
 # 검사가, `!!str` 은 **이벤트 층** 태그 검사가(노드 태그만 보면 `!!str` 은 암묵 해석과 구별되지 않아
 # 조용하다), 값 자리의 별칭은 **공유 계수**가 잡는다. `!reset null` 은 두 태그 축 어느 쪽에서도 선다.
-_pf_value_case '받는 꼴(따옴표 친 문자열 스칼라) — 양성 대조' '\"true\"' 0
+_pf_value_case '받는 꼴(따옴표 친 문자열 스칼라) — 양성 대조' '"true"' 0
 _pf_value_case '태그 — !reset null' '!reset null' 7
-_pf_value_case '태그 — !!str(이벤트 층 축)' '!!str \"true\"' 7
+_pf_value_case '태그 — !!str(이벤트 층 축)' '!!str "true"' 7
 _pf_value_case '따옴표 없는 불리언(노드 태그 축)' 'true' 7
 _pf_case '값 자리의 스칼라 별칭(공유 계수 축)' "x-pf: &pf \"true\"
 services:
@@ -1265,7 +1265,7 @@ services:
       ${PF_KEY}: *pf
 " 7
 _pf_dup_case 'app 환경에 같은 키가 둘 — 뒤가 값을 내려놓는다' '!reset null' 7
-_pf_dup_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' '\"true\"' 7
+_pf_dup_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' '"true"' 7
 _pf_case '경로 걸음에 같은 키가 둘(services)' "services:
   app:
     environment:
