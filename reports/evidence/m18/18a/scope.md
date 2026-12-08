@@ -20,7 +20,6 @@ in_scope:
   - web/e2e/                     # 문구에 묶인 locator
   - web/scripts/                 # 문구 게이트(소스 층)
   - web/config/                  # 새 test 파일의 등재
-  - docs/usecase/captures/       # 캡처와 manifest
   - reports/evidence/m18/18a/
 out_of_scope:
   - openapi/** 와 web/src/api/generated/** — 계약 설명의 낡은 문장은 18C 가 고친다
@@ -138,3 +137,18 @@ review_lane: verifier ∥ code-reviewer(sonnet)
 
 - **2a** 문면 적용 · 표 접기 · 게이트와 변이 · test. 끝나면 멈추고 보고한다.
 - **2b** 리디자인 사후 리뷰의 지적 반영 · 캡처 · evidence · rollback. 캡처는 화면이 더 바뀌지 않을 때 찍는다.
+
+## 계약 갱신 ② — 걸음 2a 의 보고와 리디자인 사후 리뷰를 읽고 (2026-12-08)
+
+- **D-21 `docs/usecase/captures/` 는 이 slice 가 다시 찍지 않는다**(in_scope 에서 뺐다). 사후 리뷰가 낸 회귀를
+  닫는 다음 slice 들이 같은 화면을 또 바꾼다 — 이 release 묶음의 마지막 web slice 가 한 번 찍는다. 이 slice 의
+  「거동 0」 증인은 여정 e2e 와 저장소 밖(`_workspace/m18-18a/captures/`)의 앞·뒤 캡처다.
+- **D-22 사후 리뷰의 문구·사실 축만 이 slice 가 닫는다.** 입력은 `_workspace/m18-18a/02_cr-redesign.md` 이고
+  (전문은 다음 slice 가 `docs/discovery/` 에 싣는다), 이 slice 의 몫은 `_workspace/m18-18a/04_step2b.md` 의 표다:
+  판정 보류의 두 사실 · 부재 어휘의 가름(「서버가 싣지 않았다」와 「내가 넣지 않았다」가 같은 말을 하지 않는다) ·
+  결과 화면의 빈 얼굴 · 정렬 줄의 상자 꼴 · 머리 요약 곁의 낡은 주석. 구조·대비·시각 계산·게이트·토큰은 손대지
+  않는다.
+- **D-23 사실이 확정 문면과 달랐던 셋은 사실 쪽으로 적는다**(걸음 2a 의 보고). 배너 둘째 줄은 항목의 이름을
+  명시한다 — 제안 목록을 좁히는 것은 프로필의 업종이 아니라 감시 조건의 두 항목이다. 검색 결과 카드는 「이 목록은
+  면허 판정을 싣지 않습니다」다 — 워크시트를 열어도 근거 확인을 누르기 전에는 판정이 서지 않는다. 사정률의 경계
+  문장은 「아래」가 아니라 「이 사정률」이다 — 그 값이 늘 아래에 그려지지 않는다.
