@@ -183,6 +183,14 @@ runbook 코드 블록에 **두 번** 서 있었다(§14.7 · 이 slice 의 §14.
 | 바뀐 test 셋 표적(`SuggestionEndpointTest` · `FloorTrustGateTest` · `NoticeKindTransitionTest`) | **0** | `BUILD SUCCESSFUL in 45s` · 세 클래스 모두 **11/11** · 실패·오류 0(리포트 XML 로 표적이 비지 않음을 확인) |
 | 값싼 정적 묶음 `--continue`(`--dry-run` 으로 계획에 test 0 을 먼저 확인) | **0** | `BUILD SUCCESSFUL in 22s` · 계획 237 task · **test task 0**. `gateExecutionGate`·`gateRegistrationGate` 를 둘 다 뺀 묶음이 처음으로 분 단위 아래로 내려왔다 |
 
+**전건이 한 번 붉었고 원인은 코드가 아니었다 — 낡은 CPD 리포트다(로컬 전용).** `:app:cpdReportPresenceGate`
+가 「리포트가 잴 소스보다 낡았다」로 섰다(6분 19초 · 그 뒤 task 미측정). 변이 ④ 를 되돌린 `git checkout --`
+가 소스의 mtime 을 올렸고, `cpdCheck` 는 **내용 해시**로 UP-TO-DATE 라 리포트를 다시 내지 않았다 —
+mtime 을 비교하는 presence 게이트만 그 차이를 본다. `:app:cpdCheck --rerun` · `:app:cpdCheckObserved --rerun`
+(각 task 에 따로 — `--rerun` 은 앞 task 에만 붙는다) 뒤 그 게이트 둘이 **exit 0** 이고, 다시 난 리포트의
+**크기가 앞과 같다**(중복 내용이 바뀌지 않았다는 증인). 중복 래칫도 전 축이 한도와 같다 — **상향 0**.
+CI 는 깨끗한 러너에서 돌아 이 함정에 걸리지 않는다.
+
 **변이 ④ — LOW-c 가 닫은 경계를 직접 쟀다.** 하위 타입 하나를 400 목록에서 **404 목록으로 옮겼다**
 (바꿔치우기 · numstat `1/1`). 앞 판의 등식은 이 변이에서 **초록이었다**(처리기 전부의 합집합을 봤다).
 좁힌 뒤에는 **그 등식이 붉는다** — `SuggestionEndpointTest` 11 중 **4 실패**(등식 하나 + 거동 셋).
