@@ -72,7 +72,6 @@ open class PersistenceWiring {
      * 다른 정책 인스턴스(그리고 자정을 넘기면 다른 값)를 쥘 여지가 생긴다. 정책 파일의
      * 독자를 하나로 둔다 — 해소되지 않으면 지어내지 않고 기동을 실패시킨다.
      */
-
     @Bean
     open fun resolvedStrategyPolicy(): Resolution.Resolved<StrategyPolicyData> {
         val resolution = STRATEGY_POLICY.resolve(LocalDate.now())

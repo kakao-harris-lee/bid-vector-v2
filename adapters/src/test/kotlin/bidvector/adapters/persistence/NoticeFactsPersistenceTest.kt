@@ -99,10 +99,9 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         value: String,
     ) {
         dataSource().connection.use { connection ->
+            val sql = "UPDATE notice SET construction_site_region = ? WHERE notice_number = ? AND notice_round = ?"
             connection
-                .prepareStatement(
-                    "UPDATE notice SET construction_site_region = ? WHERE notice_number = ? AND notice_round = ?",
-                )
+                .prepareStatement(sql)
                 .use { statement ->
                     statement.setString(1, value)
                     statement.setString(2, id.number.value)
@@ -239,7 +238,7 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
 
     /** 존재 가드 — 유입에 값이 없으면 **기존을 지킨다**(서술 축과 같은 규칙). */
     @Test
-    fun `재수집에 값이 없으면 기존 사실을 지운지 않는다`() {
+    fun `재수집에 값이 없으면 기존 사실을 지우지 않는다`() {
         val id = idOf("FACTS-KEEP")
         walk(id, firstObservedAt, allFive)
 

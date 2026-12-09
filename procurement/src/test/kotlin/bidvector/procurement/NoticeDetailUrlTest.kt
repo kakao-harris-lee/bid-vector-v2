@@ -238,10 +238,16 @@ class NoticeDetailUrlTest {
     }
 
     @Test
-    fun `허용 목록은 비어 있을 수도 대문자일 수도 없다`() {
+    fun `허용 목록의 원소는 꼴의 호스트 글자 집합 안이어야 한다`() {
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(emptySet()) }
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("WWW.G2B.GO.KR")) }
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf(" ")) }
+        shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("")) }
+        // 꼴의 호스트 자리가 받지 않는 글자 — 등재해 두면 **영원히 일치하지 않는** 조용한 무효 원소다.
+        shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("한글.kr")) }
+        shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("host:8443")) }
+        shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("user@host")) }
+        shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("host/path")) }
     }
 
     /**
@@ -282,8 +288,8 @@ class NoticeDetailUrlTest {
         val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000)
 
         NoticeDetailUrl.restore(long, HOSTS)?.value shouldBe long
-        NoticeDetailUrl.from(observationWith(long), contractFor(FieldConcept.NOTICE_DETAIL_URL), HOSTS)
-            ?.value shouldBe long
+        val fromPath = NoticeDetailUrl.from(observationWith(long), contractFor(FieldConcept.NOTICE_DETAIL_URL), HOSTS)
+        fromPath?.value shouldBe long
     }
 
     /** 같은 길이에 **집합 밖 글자**를 단 값은 거부다 — 거부도 던지지 않고 부재로 답한다(D-24). */

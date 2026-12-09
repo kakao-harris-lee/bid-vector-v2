@@ -27,13 +27,26 @@ data class AllowedNoticeUrlHosts(
 ) {
     init {
         require(values.isNotEmpty()) { "허용 호스트 집합은 비어 있을 수 없다 — 비면 주소 축이 조용히 전부 거부다" }
-        require(values.all { host -> host.isNotBlank() && host.none { ch -> ch in 'A'..'Z' } }) {
-            "허용 호스트는 공백이 아닌 ASCII 소문자여야 한다: $values"
+        // 원소는 **꼴의 호스트 글자 집합(소문자)** 안이어야 한다(M18/18D D-30). 그 밖의 원소는 꼴이
+        // 호스트 자리에 그런 글자를 두지 않으므로 **영원히 일치하지 않는 조용한 무효 원소**다 — 예컨대
+        // 비ASCII 이름을 원문 꼴로 등재하면 그 줄은 아무것도 허용하지 않는다. 등재 시점에 거절한다.
+        require(
+            values.all { host ->
+                host.isNotEmpty() && host.all { ch -> ch in 'a'..'z' || ch in '0'..'9' || ch == '.' || ch == '-' }
+            },
+        ) {
+            "허용 호스트는 꼴의 호스트 글자 집합(소문자) 안이어야 한다: $values"
         }
     }
 
-    /** 정확 일치 하나 — 접미·부분 일치 술어를 짓지 않도록 묻는 쪽이 이 함수를 쓴다. */
-    fun allows(host: String): Boolean = values.any { allowed -> allowed.equals(host, ignoreCase = true) }
+    /**
+     * 정확 일치 하나 — 접미·부분 일치 술어를 짓지 않도록 묻는 쪽이 이 함수를 쓴다.
+     *
+     * **모듈 안이다**(M18/18D D-30). 이 함수 **혼자서는** 접히는 글자를 같다고 한다(D-22 ③) — 안전은
+     * 「꼴이 먼저 돈다」는 **호출 순서**에 걸려 있고, 그 순서는 이 파일의 [NoticeDetailUrl.accepted] 하나가
+     * 진다. 모듈 밖에서 부를 수 있게 두면 그 순서 의존이 공개 표면이 된다.
+     */
+    internal fun allows(host: String): Boolean = values.any { allowed -> allowed.equals(host, ignoreCase = true) }
 }
 
 /**

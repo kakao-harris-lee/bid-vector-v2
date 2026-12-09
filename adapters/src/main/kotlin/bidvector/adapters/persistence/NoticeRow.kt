@@ -93,6 +93,9 @@ internal data class NoticeFactColumns(
      * 열 묶음 → 도메인 묶음(M18/18D). **주소는 같은 네 축을 다시 지난다**(D-13) — 축을 못 지난 값은
      * **부재**로 읽고 던지지 않는다(그 행의 다른 사실은 멀쩡하다). 복원이 이 타입 곁에 있는 이유는
      * 병합과 같다: 열을 아는 자리가 하나다.
+     * **서술 축 셋의 조용한 부재는 도달 불가다** — 그 열의 CHECK 가 공백뿐인 값을 막으므로 손으로 심는
+     * 길 말고는 닿지 않는다. 형제 축처럼 던지게 바꾸지 않는다: 닿는 날에도 그 **칸만** 부재가 되고 그 행의
+     * 다른 사실은 산다(주소는 조용한 부재가 설계다 — D-13).
      */
     fun restored(allowedUrlHosts: AllowedNoticeUrlHosts): NoticeFacts =
         NoticeFacts(
