@@ -1205,6 +1205,25 @@ describe('화면 E — 잠정 1위 경고 카드', () => {
  * 세 번 했다.
  */
 describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
+  /**
+   * **요약 전수가 펼침 표지를 든다**(cr r2 L-3) — 모집단은 손 목록이 아니라 **수집**이다.
+   * 이 화면의 요약은 D-18 이 사본을 걷기 전까지 그 표지를 재는 단언의 모집단 밖이었다.
+   */
+  it('이 화면의 요약 전수가 펼침 표지를 든다', async () => {
+    const { container } = renderScreen();
+
+    await screen.findByTestId('results-pending-summary');
+    const summaries = [...container.querySelectorAll('details > summary')];
+
+    expect(summaries.length, '요약을 하나도 거두지 못했다').toBeGreaterThanOrEqual(1);
+    expect(
+      summaries
+        .filter((one) => one.querySelector('[data-testid="disclosure-marker"]') === null)
+        .map((one) => one.getAttribute('data-testid') ?? one.textContent),
+      '표지 없는 요약이 있다',
+    ).toStrictEqual([]);
+  });
+
   it('요약에서 내려온 둘이 이 패널에 있다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
@@ -1252,6 +1271,9 @@ describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
     const count = screen.getByTestId('results-pending-count');
     expect(RESULT_PENDING_SLOTS.length, '표가 비면 아래 단언이 공허하다').toBeGreaterThan(0);
     expect(count.textContent).toBe(dataScopeSummaryTextOf());
+    // **그 수가 표의 길이와 같은 수다**(cr r2 L-4). 위 등식은 호출부와 이 자리가 같은 무인자
+    // 호출을 쓰므로 동어반복에 가깝다 — 그려진 글자에서 수를 **다시 뽑아** 표의 길이와 맞댄다.
+    expect(count.textContent?.match(/\d+/u)?.[0]).toBe(String(RESULT_PENDING_SLOTS.length));
     // 수가 **보인다** — 시각 은폐로 내리면 접힌 요약이 아무것도 말하지 않는다.
     expect(count.className, '수를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
     // 요약 **안**에 있다 — 본문으로 내리면 접힌 동안 보이지 않는다.

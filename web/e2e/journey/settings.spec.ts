@@ -718,35 +718,48 @@ test('설정 — 시평액 입력 셋의 라벨이 눈에 보인다', async ({ p
 });
 
 /**
- * **접힌 「고급」의 그 문장이 좁은 폭에서 보이고 넘치지 않는다**(M18/18B D-16 · cr r1 M-2).
+ * **접힘 밖의 그 문장이 좁은 폭에서 보이고 넘치지 않는다**(M18/18B D-16 · D-20 · cr r2 M-1).
  *
  * 왜 여정인가: 「보인다」는 글자의 존재가 아니라 **상자**다. jsdom 은 CSS 가 없어 시각 은폐를
- * class 로만 가를 수 있고(단위 층이 그 축을 든다), 좁은 폭에서 **요약 줄이 넘치는지**는 브라우저
- * 에서만 선다 — 그 문장은 요약의 `flex-wrap` 안에서 제 줄로 떨어져야 한다.
+ * class 로만 가를 수 있고(단위 층이 그 축을 든다), 좁은 폭에서 **그 줄이 넘치는지**는 브라우저
+ * 에서만 선다.
+ *
+ * **표지만 옮겼다**: 앞 판은 그 문장이 요약 **안**에 있어 「요약 상자를 넘지 않는다」를 쟀는데,
+ * D-20 이 그것을 접힘 **밖·바로 위**로 올렸다. 재는 것은 그대로다 — 상자가 서고, 눈에 보이는
+ * 크기이고, 자기 둘레(설정 절)를 가로로 넘지 않는다.
  */
-test('좁은 폭에서 「고급」 요약의 그 문장이 상자를 갖고 넘치지 않는다', async ({ page }) => {
+test('좁은 폭에서 접힘 밖의 그 문장이 상자를 갖고 넘치지 않는다', async ({ page }) => {
   await signIn(page);
   // **좁히는 것은 화면에 선 뒤다** — 390px 에서는 전역 탐색이 「더 보기」로 접혀 그 링크가 없다
   // (셸 여정이 그 사실을 따로 잰다). 데스크톱 폭에서 한 화면 가고 그 자리에서 폭을 좁힌다.
   await openSettings(page);
   await page.setViewportSize({ width: 390, height: 844 });
 
+  const details = page.getByTestId('strategy-advanced');
   const summary = page.getByTestId('strategy-advanced-summary');
   const why = page.getByTestId('strategy-advanced-why');
   await expect(summary).toBeVisible();
   await expect(why).toBeVisible();
+  // **수를 읽기 전에 그 상자를 한 번 더 단언한다**(cr r2 L-5) — 폭을 바꾼 직후의 레이아웃이
+  // 안정되기를 기다리는 자리가 `toBeVisible()` 하나뿐이면 상자 수를 이른 틈에 읽을 수 있다.
+  await expect(why).not.toBeEmpty();
+  await expect(summary).toBeVisible();
 
-  const outer = await summary.boundingBox();
+  const outer = await details.boundingBox();
   const inner = await why.boundingBox();
-  expect(outer, '요약이 상자를 갖지 않는다').not.toBeNull();
+  const head = await summary.boundingBox();
+  expect(outer, '접힘이 상자를 갖지 않는다').not.toBeNull();
   expect(inner, '그 문장이 상자를 갖지 않는다 — 시각 은폐로 서 있다').not.toBeNull();
+  expect(head, '요약이 상자를 갖지 않는다').not.toBeNull();
   // **눈에 보이는 크기**다(1×1px 시각 은폐가 아니다).
   expect(inner!.width, '그 문장의 폭이 1px 이다').toBeGreaterThan(1);
   expect(inner!.height, '그 문장의 높이가 1px 이다').toBeGreaterThan(1);
-  // 요약 상자 **안**에 있고 가로로 넘치지 않는다(제 줄로 떨어진다).
+  // 가로로 넘치지 않고(자기 둘레 안) 접힘 **위**에 선다.
   expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
-  expect(inner!.y, '그 문장이 알약과 같은 줄에 겹쳤다').toBeGreaterThan(outer!.y);
+  expect(inner!.y + inner!.height, '그 문장이 접힘 아래로 내려갔다').toBeLessThanOrEqual(head!.y + 1);
 
   // 요약 안에 **누를 것이 없다**(D-16) — 보조기기의 펼침 버튼 안의 버튼을 만들지 않는다.
   expect(await summary.locator('button, a[href], input, select, textarea, [tabindex]').count()).toBe(0);
+  // 그 문장도 요약 **안**이 아니다(D-20) — 펼침 버튼의 이름이 그것을 품지 않는다.
+  expect(await summary.getByTestId('strategy-advanced-why').count()).toBe(0);
 });

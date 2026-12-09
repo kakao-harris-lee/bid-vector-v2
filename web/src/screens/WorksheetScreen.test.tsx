@@ -2835,18 +2835,27 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
  * M13/13C 수정 라운드 1 — code-review M-3 · M-5 · L-7.
  */
 describe('화면 C — 접힌 절의 펼침 표지 (cr M-3)', () => {
-  it('요약마다 펼침 표지가 있다 — 커서만으로는 손가락에 보이지 않는다', async () => {
-    renderScreen();
+  /**
+   * **모집단을 수집으로 센다**(cr r2 L-3). 앞 판은 요약 다섯을 **손으로 적은 목록**이었고, 그
+   * 뒤에 생긴 요약은 그 집합에 들지 않아 표지 없이 서도 초록이었다(실제로 D-18 이 걷은 사본 둘이
+   * 그 꼴이었다). 이제 그린 DOM 에서 요약을 **전부 거둬** 센다 — 새 요약은 자동으로 모집단이다.
+   */
+  it('요약 전수가 펼침 표지를 든다 — 커서만으로는 손가락에 보이지 않는다', async () => {
+    const { container } = renderScreen();
     await askPrice();
+    // 기다리는 자리는 **앵커 하나**다(모집단이 아니다) — 절이 서기 전에 거두면 집합이 빈다.
+    await screen.findByTestId('verdict-summary');
 
-    for (const testId of ['verdict', 'bid-price-menu', 'qualification', 'grounds-section', 'disclosures-section']) {
-      const summary = within(await screen.findByTestId(testId)).getByTestId(`${testId}-summary`);
+    const summaries = [...container.querySelectorAll('details > summary')];
 
-      expect(
-        within(summary).queryByTestId('disclosure-marker'),
-        `${testId} 의 요약에 펼침 표지가 없다`,
-      ).not.toBeNull();
-    }
+    // 모집단이 비면 아래가 공허하다(앞 판의 손 목록이 들던 수가 하한이다).
+    expect(summaries.length, '요약을 하나도 거두지 못했다').toBeGreaterThanOrEqual(5);
+    expect(
+      summaries
+        .filter((one) => one.querySelector('[data-testid="disclosure-marker"]') === null)
+        .map((one) => one.getAttribute('data-testid') ?? one.textContent),
+      '표지 없는 요약이 있다',
+    ).toStrictEqual([]);
   });
 });
 

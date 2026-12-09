@@ -148,11 +148,21 @@ describe('항목의 설명 — 사실과 같은 집합을 가리킨다 (D-1′)'
     expect(why).not.toContain('없다고 답한 것도');
   });
 
-  /** 끈 상태의 덧말은 **그 상태의 이름**을 쓴다 — 요청의 모양이 아니라 운영자가 얻는 상태다. */
+  /**
+   * 끈 상태의 덧말은 **잃는 것과 얻는 상태를 함께** 말한다(D-19) — 앞 판 둘이 각자 반쪽이었다.
+   *
+   * 그 손실을 **재는** 자리는 본문이 비는 것을 재는 test 와 같은 곳이다(`ProfileSection`).
+   * 여기서는 상수 층에서 상태의 이름이 그 표에서 오는지를 본다 — 라벨이 비면 그 포함이
+   * 공허하므로 가드를 먼저 둔다(cr r2 L-2).
+   */
   it('끈 상태의 덧말이 그 상태의 표시와 같은 낱말을 쓴다', () => {
-    expect(LICENSES_DECLARED_OFF_NOTE).toContain(QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label);
-    // 앞 판의 문면(요청의 모양)이 돌아오지 않는다.
+    const label = QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label;
+
+    expect(label.length, '상태 라벨이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
+    expect(LICENSES_DECLARED_OFF_NOTE).toContain(label);
+    // 앞 판 둘의 문면이 돌아오지 않는다 — 요청의 모양(ⓐ)도, 거짓인 낱말(ⓑ)도.
     expect(LICENSES_DECLARED_OFF_NOTE).not.toContain('비워 보냅니다');
+    expect(LICENSES_DECLARED_OFF_NOTE, '이미 적은 계정에게 거짓인 낱말이다').not.toContain('남아');
   });
 
   /** 항목 전수에 설명이 있다 — 그리는 자리가 빈 줄을 만들지 않는다. */

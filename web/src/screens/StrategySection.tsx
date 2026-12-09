@@ -3,13 +3,14 @@ import { useQuery } from '@tanstack/react-query';
 import { readStrategy, type StrategyReadResponse } from '../api/queries';
 import { ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { StatusPill } from '../components/StatusPill';
-import type { StateDisplay } from '../display/stateDisplay';
+import { pillTextOf, type StateDisplay } from '../display/stateDisplay';
 import { isUnauthorized } from '../components/WriteFailure';
 import { DisclosureMarker, SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
 
 import {
   ADVANCED_STRATEGY_FIELDS,
   ADVANCED_STRATEGY_HEADING,
+  ADVANCED_STRATEGY_WHY_ID,
   ADVANCED_STRATEGY_LEAD,
   ADVANCED_STRATEGY_STATE_DISPLAY,
   advancedStrategyStateOf,
@@ -106,34 +107,53 @@ function StrategyFields({ strategy }: { readonly strategy: StrategyReadResponse 
         **열린 절을 기억하지 않는다**(같은 관례) — 기억하면 화면 밖의 숨은 설정이 되어 두 사람이
         같은 자리를 다르게 본다.
       */}
+      {/*
+        **미설정의 문장은 접힘 밖에 선다**(M18/18B D-20 · cr r2 M-1). 앞 판은 그것을 요약 안의
+        보이는 글자로 뒀는데, `<summary>` 는 **그 내용에서 이름을 계산**하므로 펼침 버튼 하나의
+        이름이 쉰 자가 되고 설명 문장 전체를 품었다. 더 나쁘게, 이름 계산은 보이는 간격(`gap-2`)을
+        **넣지 않아** 「입력 전」과 「두 값이」가 붙어 **「전두」** 가 한 낱말로 읽혔다.
+
+        그래서 문장을 접힘 **바로 위**로 올린다. D-5′ 의 「접힌 채로도 그 사실이 드러난다」는
+        그대로다 — 이 자리는 접힘 밖이라 늘 보인다. 요약의 이름은 묶음의 이름과 상태만 남고,
+        그 둘 사이에도 **글자 흐름의 공백**을 둔다(간격에 기대지 않는다). 요약과 이 문장은
+        설명 관계로 잇는다.
+      */}
+      {advanced.why === undefined ? null : (
+        <p
+          id={ADVANCED_STRATEGY_WHY_ID}
+          data-testid="strategy-advanced-why"
+          className="mb-2 text-xs text-ink-soft"
+        >
+          {advanced.why}
+        </p>
+      )}
       <details data-testid="strategy-advanced" className="group rounded-lg border border-line p-3">
-        <summary data-testid="strategy-advanced-summary" className={SECTION_SUMMARY_CLASS}>
+        <summary
+          data-testid="strategy-advanced-summary"
+          className={SECTION_SUMMARY_CLASS}
+          aria-describedby={advanced.why === undefined ? undefined : ADVANCED_STRATEGY_WHY_ID}
+        >
           {/* **이미 있는 것을 쓴다**(M18/18B D-18) — 표지와 요약 class 를 베끼면 그 둘이 바뀌는
               날 세 자리를 각자 고쳐야 하고, 베낀 자리는 표지로 재는 단언의 모집단 밖이다. */}
           <DisclosureMarker />
-          <span>{ADVANCED_STRATEGY_HEADING}</span>
           {/*
             **요약 안에는 누를 것을 두지 않는다**(M18/18B D-16 · cr r1 M-2). 앞 판은 2층 라벨을
             썼는데 그 사전 행이 `why` 를 들어 **`<button>`** 으로 그려졌다 — `<summary>` 는 보조
             기기에 펼침 버튼으로 노출되므로 버튼 안의 버튼이고, 키보드 차례에서 두 조작이 한 줄에
             겹친다(이 저장소의 다른 두 요약은 `span` 만 든다).
 
-            그래서 알약은 **글자만** 든다. 그리고 비워 둔 계정이 읽어야 하는 문장은 그 2층 라벨의
-            **숨은 층**에 있었다 — 접힌 채로는 `sr-only` 라, 눈으로 보려면 그 버튼을 눌러야 했다.
-            D-5′ 의 「접힌 채로도 그 사실이 드러난다」를 문면 그대로 세우려면 그 문장이 요약 안의
-            **보이는 글자**여야 한다(아래 둘째 줄).
+            **이름에 실제 공백을 둔다**(D-20): 아래 두 `span` 사이의 공백은 글자 흐름의 일부라
+            이름 계산에도 들어간다 — 보이는 간격(`gap-2`)은 들어가지 않는다.
           */}
-          <StatusPill tone={advanced.tone} label={advanced.label} testId="strategy-advanced-state" />
-          {/*
-            **읽어야 하는 문장은 보이는 글자다.** 좁은 폭에서 넘치지 않게 요약의 **제 줄**로
-            내린다(`basis-full` — 요약이 `flex-wrap` 이라 그 줄이 알약 아래로 떨어진다).
-            말할 것이 없는 상태(입력함)에는 이 자리가 서지 않는다.
-          */}
-          {advanced.why === undefined ? null : (
-            <span data-testid="strategy-advanced-why" className="basis-full text-xs font-normal text-ink-soft">
-              {advanced.why}
-            </span>
-          )}
+          <span>{ADVANCED_STRATEGY_HEADING}</span>{' '}
+          {/* 표지를 이어 붙이는 자리는 **하나**다(cr r2 L-1) — 그 표에 표지가 생기는 날 이 자리만
+              빠지지 않게, 배지가 하는 그대로 `pillTextOf` 를 지나고 낭독 이름을 가른다. */}
+          <StatusPill
+            tone={advanced.tone}
+            label={pillTextOf(advanced)}
+            spokenLabel={advanced.glyph === undefined ? undefined : advanced.label}
+            testId="strategy-advanced-state"
+          />
         </summary>
 
         <div className="mt-3 flex flex-col gap-3">

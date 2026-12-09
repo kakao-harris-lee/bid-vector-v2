@@ -10,6 +10,7 @@ import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import {
   ADVANCED_STRATEGY_FIELDS,
+  ADVANCED_STRATEGY_HEADING,
   ADVANCED_STRATEGY_LEAD,
   ADVANCED_STRATEGY_STATE_DISPLAY,
   EDIT_SESSION_STATE_DISPLAY,
@@ -863,26 +864,84 @@ describe('설정 — 고급 묶음 (18B D-5′)', () => {
   });
 
   /**
-   * **접힌 채로도 그 사실이 「보인다」**(M18/18B D-16 · cr r1 M-2).
+   * **접힌 채로도 그 사실이 「보인다」**(M18/18B D-16 · D-20).
    *
-   * 앞 판은 그 문장이 2층 라벨의 **숨은 층**에 있었고(접힌 채로는 `sr-only`) 단언은
-   * `summary.textContent` 를 봤다 — `textContent` 는 시각 은폐와 보이는 글자를 **가르지
-   * 못하므로** 「시각 은폐로 내리는 변이」가 초록이었다. 이제 숨김 class 의 **부재**로 잰다
-   * (같은 라운드의 항목 설명 자리가 이미 그 축을 쓴다). 상자는 좁은 폭 여정이 잰다.
+   * 두 라운드를 거친 자리다. ① 처음엔 2층 라벨의 **숨은 층**이었고(접힌 채로는 `sr-only`)
+   * 단언은 `summary.textContent` 를 봤다 — 그것은 시각 은폐와 보이는 글자를 **가르지 못한다**.
+   * ② 다음엔 요약 **안**의 보이는 글자였는데, `<summary>` 가 그 내용에서 이름을 계산하므로
+   * 펼침 버튼 하나의 이름이 설명 문장 전체를 품었다. 이제 그 문장은 접힘 **바로 위**에 선다.
+   *
+   * 「보인다」는 숨김 class 의 **부재**로 재고(여기), 상자는 좁은 폭 여정이 잰다.
    */
-  it('비워 둔 계정은 접힌 요약에서 그 문장을 보이는 글자로 읽는다', async () => {
+  it('비워 둔 계정은 접힘 밖에서 그 문장을 보이는 글자로 읽는다', async () => {
     renderScreen();
 
     const summary = await screen.findByTestId('strategy-advanced-summary');
+    const details = screen.getByTestId('strategy-advanced');
     const badge = screen.getByTestId('strategy-advanced-state');
     const why = screen.getByTestId('strategy-advanced-why');
 
     expect(summary.contains(badge), '상태 알약이 요약 밖으로 내려갔다').toBe(true);
     expect(badge.textContent).toContain(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.label);
-    // 문장이 요약 **안**에 있고 **시각 은폐가 아니다**.
-    expect(summary.contains(why), '그 문장이 요약 밖으로 내려갔다').toBe(true);
+    // 그 문장은 접힘 **밖**이고(요약 안으로 되돌리는 변이가 이 자리에서 붉는다) 시각 은폐가 아니다.
+    expect(details.contains(why), '그 문장을 접힘 안으로 되돌렸다').toBe(false);
     expect(why.textContent).toBe(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why);
     expect(why.className, '그 문장을 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+    // 요약과 그 문장이 **설명 관계**로 이어져 있다.
+    expect(why.id.length, 'id 가 비면 아래 등식이 공허하다').toBeGreaterThan(0);
+    expect(summary.getAttribute('aria-describedby')).toBe(why.id);
+  });
+
+  /**
+   * **펼침 버튼의 이름은 묶음의 이름과 상태만 든다**(D-20).
+   *
+   * 앞 판의 이름은 쉰 자였고 설명 문장 전체를 품었다. 더 나쁘게, 이름 계산은 보이는 간격
+   * (`gap-2`)을 **넣지 않아** 상태와 그 문장이 붙어 **「전두」** 가 한 낱말로 읽혔다.
+   *
+   * **재는 자리**: 이 요약은 이 환경에서 질의 가능한 역할을 갖지 않는다(실측 — `group` 으로
+   * 잡히는 것은 `<details>` 쪽이고 그 이름은 빈 글자다). 그래서 역할 질의의 이름 짝맞춤으로는
+   * 닿지 못하고, 이름 계산 구현은 **선언된 의존이 아니다**(이행 의존이라 타입이 서지 않는다).
+   *
+   * 대신 그 알고리즘이 **읽는 글자**를 같은 자리에서 잰다. 이 요약에는 `aria-label` 이 없으므로
+   * 이름은 자손의 글자를 이어 붙인 것이고, **붙이는 자리에 공백을 넣지 않는다** — 그 점이
+   * `textContent` 와 같다. 즉 이 단언은 그 결함(붙어 읽힘)에 대해 같은 판정을 낸다. 실제
+   * 브라우저·구현의 글자는 구현 보고가 한 번 재서 적는다.
+   */
+  it('펼침 버튼이 읽는 글자가 묶음의 이름과 상태를 떨어진 낱말로 든다', async () => {
+    renderScreen();
+
+    const summary = await screen.findByTestId('strategy-advanced-summary');
+    const read = summary.textContent ?? '';
+    const label = ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.label;
+    const why = ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why;
+
+    expect(read).toContain(`${ADVANCED_STRATEGY_HEADING} ${label}`);
+    // 붙어 읽히는 꼴(간격에만 기댄 앞 판)이 돌아오지 않는다.
+    expect(read, '묶음의 이름과 상태가 붙어 한 낱말로 읽힌다').not.toContain(
+      `${ADVANCED_STRATEGY_HEADING}${label}`,
+    );
+    // 설명 문장은 그 글자에 **없다** — 그것은 설명 관계로 따라온다.
+    expect(why.length, '설명 문장이 비면 아래 부재가 공허하다').toBeGreaterThan(0);
+    expect(read, '펼침 버튼이 읽는 글자가 설명 문장을 품었다').not.toContain(why);
+  });
+
+  /**
+   * **요약 전수가 펼침 표지를 든다**(cr r2 L-3) — 모집단은 손 목록이 아니라 **수집**이다.
+   * 이 화면의 요약은 D-18 이 사본을 걷기 전까지 그 표지를 재는 단언의 모집단 밖이었다.
+   */
+  it('이 화면의 요약 전수가 펼침 표지를 든다', async () => {
+    const { container } = renderScreen();
+
+    await screen.findByTestId('strategy-advanced-summary');
+    const summaries = [...container.querySelectorAll('details > summary')];
+
+    expect(summaries.length, '요약을 하나도 거두지 못했다').toBeGreaterThanOrEqual(1);
+    expect(
+      summaries
+        .filter((one) => one.querySelector('[data-testid="disclosure-marker"]') === null)
+        .map((one) => one.getAttribute('data-testid') ?? one.textContent),
+      '표지 없는 요약이 있다',
+    ).toStrictEqual([]);
   });
 
   /**

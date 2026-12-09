@@ -133,9 +133,13 @@ export function ProfileFactsCard({
             onChange={(event) => setFacts({ ...form, licensesDeclared: event.target.checked })}
           />
           {LICENSES_DECLARED_TOGGLE_NAME}
-          {/* 덧말은 **끈 상태가 만드는 것**을 말한다(M18/18B D-17) — 앞 판은 요청의 모양
-              (「면허 목록을 비워 보냅니다」)을 말하고 운영자가 얻는 상태를 말하지 않았다. */}
-          <span className="text-xs text-ink-soft">{LICENSES_DECLARED_OFF_NOTE}</span>
+          {/* 덧말은 **끄고 저장하면 잃는 것과 얻는 상태를 함께** 말한다(M18/18B D-19) — 앞 판
+              둘이 각자 반쪽이었다(손실만 · 상태만). 이 절은 **통째로 갈아 끼우므로** 적어 둔
+              면허가 지워지고, 그 손실은 다시 적는 것 말고 되돌릴 길이 없다. 그 사실을 재는
+              단언은 본문이 비는 것을 재는 test 와 **같은 자리**에 있다. */}
+          <span data-testid="licenses-declared-note" className="text-xs text-ink-soft">
+            {LICENSES_DECLARED_OFF_NOTE}
+          </span>
         </label>
         <div className="mt-2">
           <Button

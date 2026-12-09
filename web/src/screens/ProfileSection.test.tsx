@@ -177,6 +177,39 @@ describe('프로필 — 쓰기는 계약의 모양을 지킨다', () => {
     expect(body.licenseNames).toStrictEqual([]);
   });
 
+  /**
+   * **누르기 전에 그 손실을 말한다**(M18/18B D-19 · cr r2 H-1).
+   *
+   * 위 test 가 재는 것이 바로 그 손실이다 — 면허를 적은 계정이 그 체크상자를 끄고 저장하면
+   * 본문의 목록이 **빈 채로** 나가고, 서버는 그 절을 병합하지 않고 갈아 끼운다. 그래서 이
+   * 단언을 **같은 자리**에 둔다: 손실을 재는 test 와 그 손실을 말하는 글자가 함께 움직인다.
+   *
+   * 앞 판의 덧말은 「입력 전으로 **남아**」였고, 그 낱말은 이미 적은 계정에게 거짓이었다
+   * (남는 것이 아니라 지워지고 돌아간다) — 그 낱말이 돌아오면 이 자리가 붉다.
+   */
+  it('면허를 적은 계정이 보는 덧말이 그 손실과 돌아가는 상태를 함께 말한다', async () => {
+    mocked.readProfile.mockResolvedValue(
+      profile({ qualificationDeclared: true, licensesDeclared: true, licenseNames: ['토목공사업'] }),
+    );
+    renderSection();
+
+    await screen.findByTestId('licenses-declared');
+    const note = screen.getByTestId('licenses-declared-note');
+
+    // 손실을 말한다 — 「지워진다」가 그 낱말이다(앞 판의 「남아」는 서지 못한다).
+    expect(note.textContent).toContain('지워지고');
+    expect(note.textContent, '이미 적은 계정에게 거짓인 낱말이 돌아왔다').not.toContain('남아');
+    // 돌아가는 상태의 이름은 **그 상태의 표시**에서 온다(빈 라벨이면 아래가 공허하다).
+    const label = QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label;
+    expect(label.length, '상태 라벨이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
+    expect(note.textContent).toContain(label);
+    // 「저장」은 이 절의 보내는 버튼이 쓰는 낱말이다 — 그 버튼의 글자와 맞댄다.
+    const save = screen.getByRole('button', { name: '자격 사실 저장' }).textContent ?? '';
+    const saveWord = '저장';
+    expect(save, '보내는 버튼이 그 낱말을 쓰지 않는다').toContain(saveWord);
+    expect(note.textContent, '덧말이 가리키는 조작이 그 버튼의 낱말과 다르다').toContain(saveWord);
+  });
+
   /** 등록이 아니면 두 칸은 **열리지도 않고 가지도 않는다**. */
   it('미응답이면 등록 분야·인증서 칸이 없고 본문에도 없다', async () => {
     mocked.replaceBusinessDetails.mockResolvedValue(profile());

@@ -81,16 +81,6 @@ export type QualificationState = 'UNSET' | 'LICENSES_NOT_DECLARED' | 'DECLARED';
  */
 export const LICENSES_DECLARED_TOGGLE_NAME = '면허를 입력함';
 
-/**
- * 그 조작을 **끄면 무엇이 되는가**(D-17) — 체크상자 곁의 덧말이다.
- *
- * 앞 판은 「(끄면 면허 목록을 비워 보냅니다)」였다. 그것은 **요청의 모양**을 말하고 운영자가
- * 얻는 상태를 말하지 않는다: 끈 상태는 「미신고」로 가고(서버가 그 세 상태를 요청에서도
- * 보존한다) 그 상태의 면허 판정은 **서지 않는다**([QUALIFICATION_STATE_DISPLAY] 의
- * `LICENSES_NOT_DECLARED` 가 그 표시다). 그래서 덧말이 그 사실을 말한다.
- */
-export const LICENSES_DECLARED_OFF_NOTE = '(끄면 면허 입력 전으로 남아 면허 판정을 하지 못합니다)';
-
 export const QUALIFICATION_STATE_DISPLAY = {
   UNSET: { label: '프로필 입력 전', why: '아직 입력 전입니다', tone: 'absent' },
   LICENSES_NOT_DECLARED: {
@@ -100,6 +90,24 @@ export const QUALIFICATION_STATE_DISPLAY = {
   },
   DECLARED: { label: '입력함', tone: 'neutral' },
 } as const satisfies Record<QualificationState, StateDisplay>;
+
+/**
+ * 그 조작을 **끄면 무엇을 잃고 무엇이 되는가**(D-19) — 체크상자 곁의 덧말이다.
+ *
+ * **셋째 거동**: 끄고 저장하면 적어 둔 면허가 **지워진다**. 폼이 끈 상태에서 빈 목록을 보내고
+ * (저장소에 그 단언이 이미 있다 — 면허를 적은 계정이 끄면 본문의 목록이 빈다), 서버는 그 절을
+ * **병합하지 않고 갈아 끼운다**. 다시 적는 것 말고 되돌릴 길이 없다.
+ *
+ * 그래서 이 덧말은 **잃는 것과 얻는 상태를 함께** 말한다. 두 판이 각자 반쪽이었다:
+ *  · 「(끄면 면허 목록을 비워 보냅니다)」 — 손실은 말하지만 **요청의 모양**으로 말하고, 운영자가
+ *    얻는 상태를 말하지 않았다.
+ *  · 「(끄면 면허 입력 전으로 남아 …)」 — 상태는 말하지만 **손실이 사라졌고**, 「남아」가 이미
+ *    면허를 적은 계정에게는 **거짓**이었다(그 계정은 남는 것이 아니라 지워지고 돌아간다).
+ *
+ * 「저장」은 이 절의 보내는 버튼의 글자(「자격 사실 저장」)가 쓰는 낱말이고, 상태의 이름은
+ * [QUALIFICATION_STATE_DISPLAY] 의 그 행에서 온다 — 그 표시가 바뀌면 이 덧말도 함께 움직인다.
+ */
+export const LICENSES_DECLARED_OFF_NOTE = `(끄고 저장하면 적어 둔 면허가 지워지고 「${QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label}」으로 돌아가 면허 판정을 하지 못합니다)`;
 
 /** 판정은 **서버가 준 두 boolean** 에서만 나온다 — 목록의 길이로 추론하지 않는다. */
 export function qualificationStateOf(profile: Profile): QualificationState {

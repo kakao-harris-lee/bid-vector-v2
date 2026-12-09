@@ -410,6 +410,15 @@ export const ADVANCED_STRATEGY_FIELDS = [
 export const ADVANCED_STRATEGY_HEADING = '고급';
 
 /**
+ * 접힘 **바로 위**의 그 문장을 요약과 잇는 설명 관계의 자리(M18/18B D-20).
+ *
+ * 왜 상수인가: 두 자리(문장의 `id` 와 요약의 `aria-describedby`)가 같은 글자를 써야 관계가
+ * 선다 — 둘을 따로 적으면 한쪽만 바뀌는 날 관계가 **조용히 끊긴다**(끊긴 관계는 화면에서
+ * 보이지 않는다).
+ */
+export const ADVANCED_STRATEGY_WHY_ID = 'strategy-advanced-why';
+
+/**
  * 펼친 묶음의 **머리 두 줄**(D-5′).
  *
  * 첫 줄이 **오늘의 사실**이다. 두 값을 채워도 그 경계가 쓰이지 않는다 — 판정 사다리는 분석 점수가
