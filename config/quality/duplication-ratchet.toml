@@ -61,9 +61,11 @@
 # 읽기」 네 줄과 「축이 전부 빈 수집 명령」 열 줄을 도우미 둘로. 그래서 base 보다도 셋이 줄었다.
 # `app` 은 좁은 컨텍스트 test 넷에 빈 등록 한 줄을 더한 것이 반복 블록을 끊어 하나가 줄었다.
 #   **정정**: 먼저 커밋한 주석은 착수 기준선을 153 이라 적었고 그것은 **틀렸다**. 그 측정이
-#   `git checkout <base> -- adapters/src` 로만 되돌려, **base 에 없는 이 slice 의 새 파일 셋이 트리에
-#   남은** 채로 셌다(그 꼴의 checkout 은 base 에 없는 파일을 지우지 않는다). 새 파일까지 지우고 다시
-#   재면 **151** 이고, 그 수는 base head 의 CI `check` 가 같은 래칫으로 찍은 수와 같다.
+#   `git checkout <base> -- adapters/src` 로만 되돌려, **base 에 없는 이 slice 의 새 파일이 트리에
+#   남은** 채로 셌다(그 꼴의 checkout 은 base 에 없는 파일을 지우지 않는다). 남은 것은 **넷**이고
+#   (Kotlin test 둘 · test 지원 하나 · 마이그레이션 SQL 하나) 그 가운데 이 축의 모집단에 드는 것은
+#   **Kotlin test 셋**이다(SQL 은 lexer 에 들지 않는다). 새 파일까지 지우고 다시 재면 **151** 이고,
+#   그 수는 base head 의 CI `check` 가 같은 래칫으로 찍은 수와 같다.
 #   측정 절차: `cpdCheck --rerun` + `cpdCheckObserved --rerun` 뒤 `python3 tools/duplication-ratchet.py`
 #   의 출력 그대로 적는다(리포트가 소스보다 낡으면 presence 게이트가 먼저 붉는다).
 adapters = 148
