@@ -302,6 +302,15 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         plantAwardMethodName(id, "가".repeat(AwardMethodName.MAX_LENGTH))
 
         shouldThrow<PSQLException> { plantAwardMethodName(id, "가".repeat(AwardMethodName.MAX_LENGTH + 1)) }
+
+        // **수는 같고 단위가 다르다** — 값 객체는 UTF-16 코드 단위(`length`)로, CHECK 는 글자 수로 잰다.
+        // 보조 평면 글자는 코드 단위 둘이라 두 수가 갈리고, 방향은 「값 객체가 더 좁다」다: 값 객체가
+        // 부재로 읽는 길이를 DB 는 받는다(fail-closed — 쓰기가 터지지 않고 D-16 ⓐ 가 센다).
+        // 코드 단위로는 상한을 **넘고**(2×(700/2+1) = 702) 글자 수로는 **안 넘는다**(351).
+        val supplementary = "\uD835\uDC00".repeat(AwardMethodName.MAX_LENGTH / 2 + 1)
+        supplementary.length shouldBe AwardMethodName.MAX_LENGTH + 2
+        AwardMethodName.of(supplementary).shouldBeNull()
+        plantAwardMethodName(id, supplementary)
     }
 
     /**
