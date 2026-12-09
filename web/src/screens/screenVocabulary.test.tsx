@@ -197,6 +197,7 @@ function noticeRows(): readonly NoticeSummary[] {
     baseAmountVatTreatment: VAT_VALUES[index % VAT_VALUES.length],
     baseAmountProvenance: PROVENANCE_VALUES[index],
     deadlineAt: ISO_DEADLINE,
+    noticeFactsState: 'NOT_OBSERVED',
   }));
 }
 
