@@ -6,7 +6,7 @@
 ```yaml
 milestone: M18
 slice: 18b-show-what-we-have
-base_sha: 2ba71c4935780cd39005fd311a5893bfe1494cb6   # 18R-2(PR #253)의 동결 head — 머지 전의 임시 base(구현 전에 이 head 를 병합했다)
+base_sha: b53a9d9751ed23bc6145101193512e09fd5f45d6   # 18R-2(PR #253)의 **최종** 동결 head — 머지 전의 임시 base(계약 갱신 ③ D-15 로 옮겼다 · 그 head 를 병합했다)
 head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다>
 in_scope:
   - web/src/                      # 화면 · 표시층 · 컴포넌트 · 그 test

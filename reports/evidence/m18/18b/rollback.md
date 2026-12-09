@@ -7,18 +7,44 @@
 
 ```
 $ git rev-parse HEAD
-b6d06fcde4c39440c0819fb8a99f0a8c60ab1384
-$ git cat-file -t b6d06fcde4c39440c0819fb8a99f0a8c60ab1384
+7ffbfa6ce0ea3a9bacf74d9042842548540d9ec9
+$ git cat-file -t 7ffbfa6ce0ea3a9bacf74d9042842548540d9ec9
 commit
-$ git rev-parse 2ba71c4935780cd39005fd311a5893bfe1494cb6
-2ba71c4935780cd39005fd311a5893bfe1494cb6
-$ git cat-file -t 2ba71c4935780cd39005fd311a5893bfe1494cb6
+$ git rev-parse b53a9d9751ed23bc6145101193512e09fd5f45d6
+b53a9d9751ed23bc6145101193512e09fd5f45d6
+$ git cat-file -t b53a9d9751ed23bc6145101193512e09fd5f45d6
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(캡처 커밋)이다.
-- **복원 원천**: 위 셋째 줄의 커밋 — scope.md 가 `base_sha` 로 선언한 **18R-2 의 동결 head** 다.
-  그 head 는 구현 전에 이 브랜치에 병합됐다.
+- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(재촬영 커밋)이다.
+- **복원 원천**: 위 셋째 줄의 커밋 — scope.md 가 `base_sha` 로 선언한 **18R-2 의 최종 동결 head** 다.
+  계약 갱신 ③(D-15)이 원천을 그 head 로 **옮겼고**, 그 head 는 이 브랜치에 병합됐다.
+
+```
+$ git merge-base --is-ancestor <이 slice 의 첫 산출물 커밋> <복원 원천>
+exit=1
+```
+
+**새 원천에 이 slice 의 첫 산출물 커밋이 없다** — 그래서 이 원천으로 복원하는 것이 이 slice 의
+산출물을 되돌리고 앞 slice 의 것을 되돌리지 않는다.
+
+## 셋째 단언 — 복원 원천이 바뀌었다
+
+원천을 바꾸면 재는 것은 「복원 대상 blob 이 **앞 원천과 새 원천에서 같은가**」다. 다르면 새 원천
+기준으로 **다시 센다**. in_scope 일곱 가운데 **셋이 다르다**:
+
+| in_scope 경로 | 앞 원천 ↔ 새 원천 |
+| --- | --- |
+| `web/src` · `web/e2e` · `web/scripts` | **다르다** — 18R-2 가 리뷰 두 라운드로 그 아래를 고쳤다 |
+| `web/config` · `docs/usecase/captures` · `docs/usecase/copy-guide.md` | 같다 |
+| `reports/evidence/m18/18b` | 같다(두 원천 모두 **없다** — `--verify --quiet` 로 읽어야 양쪽이 `MISSING` 이다) |
+
+```
+$ git diff --name-only <앞 원천> <새 원천> -- <in_scope 경로들> | grep -c ''
+17
+```
+
+**그래서 ①~⑥ 을 새 원천 기준으로 다시 쟀다**(아래). 앞 라운드의 실측을 옮기지 않았다.
 
 ## 실측 HEAD 와 판정 SHA 사이
 
@@ -29,7 +55,7 @@ commit
 원천에 있는 파일은 0** 이다:
 
 ```
-$ git ls-tree --name-only -r 2ba71c4935780cd39005fd311a5893bfe1494cb6 -- reports/evidence/m18/18b/ | grep -c ''
+$ git ls-tree --name-only -r b53a9d9751ed23bc6145101193512e09fd5f45d6 -- reports/evidence/m18/18b/ | grep -c ''
 0
 ```
 
@@ -40,7 +66,7 @@ $ git ls-tree --name-only -r 2ba71c4935780cd39005fd311a5893bfe1494cb6 -- reports
 ## 되돌리는 명령
 
 ```
-git restore --source=2ba71c4935780cd39005fd311a5893bfe1494cb6 --staged --worktree -- \
+git restore --source=b53a9d9751ed23bc6145101193512e09fd5f45d6 --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/usecase/captures docs/usecase/copy-guide.md \
   reports/evidence/m18/18b
@@ -61,21 +87,21 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 
 | 축 | 결과 |
 | --- | --- |
-| ② 되돌릴 목록(기계 산출) | **58 줄** — 신설 **2**(`A`) · 수정 **56**(`M`) |
+| ② 되돌릴 목록(기계 산출) | **61 줄** — 신설 **5**(`A`) · 수정 **56**(`M`) |
 | ① 복원 명령 | exit **0** |
 | ①b 복원 직후 추적되지 않은 잔여 | `??` **0 줄** |
 | ③ 복원 뒤 원천과의 diff | **0 줄** |
 | 트리 동일성(`git diff-index --quiet <원천> -- <in_scope>`) | exit **0** |
-| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **58 줄** · 목록에만 **0** · 되돌림에만 **0** |
+| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **61 줄** · 목록에만 **0** · 되돌림에만 **0** |
 | ④ 컴파일(`npm run typecheck`) | exit **0** |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,475**(실측 HEAD 의 2,565 에서 이 slice 가 더한 90 이 그대로 빠진 수) |
+| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,495**(실측 HEAD 의 2,587 에서 이 slice 가 더한 92 가 그대로 빠진 수) |
 | ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:tests` 0 · `build` 0 · `gate:boundary-canary` 0 |
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
 ③ · `comm` 양쪽 · `diff-index` **셋**이다.
 
-복원 원천은 라운드 중에 **바뀌지 않았다**(착수부터 이 실측까지 `base_sha` 가 한 값이다) — 그래서
-「셋째 단언」(복원 대상 blob 이 앞 원천과 새 원천에서 같은가)을 잴 자리가 없다.
+복원 원천이 **바뀌었으므로** 위 「셋째 단언」을 쟀고, 다른 셋이 나왔으므로 ①~⑥ 을 새 원천
+기준으로 다시 셌다.
 
 ## 비활성화 — 되돌리지 않고 끄는 길
 
