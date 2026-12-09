@@ -1,8 +1,10 @@
 package bidvector.app.collection
 
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.AttemptKind
 import bidvector.procurement.AttemptOutcome
+import bidvector.procurement.AwardMethodName
 import bidvector.procurement.CollectionAccounting
 import bidvector.procurement.CollectionAttempt
 import bidvector.procurement.CollectionReferenceDate
@@ -81,6 +83,19 @@ class CollectionRunnerTest {
         SourceEndpoint.NOTICE_LIST,
         Instant.EPOCH,
     )
+
+    /** 검증을 지난 주소 하나 + 상한을 넘는 낙찰 방식 하나 — 두 계수가 **다른 입력**에서 움직인다. */
+    private fun factsObservation(number: String) =
+        RawNoticeObservation.of(
+            mapOf(
+                RawKey("bidNtceNo") to number,
+                RawKey("bidNtceOrd") to "000",
+                RawKey("bidNtceDtlUrl") to "https://${TEST_NOTICE_URL_HOSTS.values.single()}/link/x",
+                RawKey("sucsfbidMthdNm") to "가".repeat(AwardMethodName.MAX_LENGTH + 1),
+            ),
+            SourceEndpoint.NOTICE_LIST,
+            Instant.EPOCH,
+        )
 
     private fun accounting(
         normalized: Int,
@@ -250,9 +265,11 @@ class CollectionRunnerTest {
                 "collection slot date=2026-09-01 source=construction received=2 normalized=2 duplicate=0 " +
                     "dropped=0 dropReasons={} sourceTotal=2 pages=1 truncated=none unknownFields=0 " +
                     "quotaExceeded=0 backoffSkipped=0 inserted=2 updated=0 unchanged=0 rejected=0 " +
-                    "noticeKindCarried=0 statusMoved=0 unknownNoticeKind=0 statusRejected=0",
+                    "noticeKindCarried=0 statusMoved=0 unknownNoticeKind=0 statusRejected=0 " +
+                    "rejectedFactValues=0 noticeDetailUrlsCarried=0",
                 "collection finished slots=1 truncatedSlots=0 noticeKindCarried=0 statusMoved=0 " +
-                    "unknownNoticeKind=0 statusRejected=0 halted=false exit=0",
+                    "unknownNoticeKind=0 statusRejected=0 rejectedFactValues=0 noticeDetailUrlsCarried=0 " +
+                    "halted=false exit=0",
             )
         exits.codes shouldContainExactly listOf(0)
     }
@@ -272,7 +289,8 @@ class CollectionRunnerTest {
         truncatedExits.codes shouldContainExactly listOf(2)
         truncated.written.last() shouldBe
             "collection finished slots=1 truncatedSlots=1 noticeKindCarried=0 statusMoved=0 " +
-            "unknownNoticeKind=0 statusRejected=0 halted=false exit=2"
+            "unknownNoticeKind=0 statusRejected=0 rejectedFactValues=0 noticeDetailUrlsCarried=0 " +
+            "halted=false exit=2"
         quotaExits.codes shouldContainExactly listOf(2)
         quota.written.any {
             it.startsWith("collection halted cause=QuotaExhausted date=2026-09-01 source=construction")
@@ -298,7 +316,28 @@ class CollectionRunnerTest {
 
         lines.written.last() shouldBe
             "collection finished slots=1 truncatedSlots=0 noticeKindCarried=2 statusMoved=0 " +
-            "unknownNoticeKind=2 statusRejected=0 halted=false exit=0"
+            "unknownNoticeKind=2 statusRejected=0 rejectedFactValues=0 noticeDetailUrlsCarried=0 " +
+            "halted=false exit=0"
+    }
+
+    /**
+     * **M18/18D D-16** — 공고 사실 계수 **둘**이 마침 줄에 값으로 실린다. 위 셋은 0 만 보므로 「자리는
+     * 있는데 늘 0 을 싣는다」와 「자리가 센다」를 가르지 못한다(상태 축에서 세운 것과 같은 규율).
+     *
+     * 한 관측에 **검증을 지난 주소**와 **상한을 넘는 라벨**을 함께 심는다 — 한 쪽만 심으면 두 수가 같은
+     * 입력에서 움직여 뭉쳐 세는 판과 구별되지 않는다.
+     */
+    @Test
+    fun `마침 줄이 공고 사실 계수 둘을 값으로 싣는다`() {
+        val lines = Lines()
+
+        runner(useCase(), listOf(source(listOf(factsObservation("N-1")))), lines, Exits())
+            .run(DefaultApplicationArguments())
+
+        lines.written.last() shouldBe
+            "collection finished slots=1 truncatedSlots=0 noticeKindCarried=0 statusMoved=0 " +
+            "unknownNoticeKind=0 statusRejected=0 rejectedFactValues=1 noticeDetailUrlsCarried=1 " +
+            "halted=false exit=0"
     }
 
     @Test

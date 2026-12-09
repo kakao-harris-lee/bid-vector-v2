@@ -30,7 +30,9 @@ internal fun slotLine(report: CollectionSlotReport): String {
         "backoffSkipped=${accounting.backoffSkipped} inserted=${writes.inserted} updated=${writes.updated} " +
         "unchanged=${writes.unchanged} rejected=${writes.rejected} " +
         "noticeKindCarried=${writes.noticeKindCarried} statusMoved=${writes.statusMoved} " +
-        "unknownNoticeKind=${writes.unknownNoticeKind} statusRejected=${writes.statusRejected}"
+        "unknownNoticeKind=${writes.unknownNoticeKind} statusRejected=${writes.statusRejected} " +
+        "rejectedFactValues=${writes.rejectedFactValues} " +
+        "noticeDetailUrlsCarried=${writes.noticeDetailUrlsCarried}"
 }
 
 internal fun haltLine(halt: CollectionHalt): String =
@@ -49,6 +51,8 @@ internal fun finishLine(
         "statusMoved=${report.slots.sumOf { it.writes.statusMoved }} " +
         "unknownNoticeKind=${report.slots.sumOf { it.writes.unknownNoticeKind }} " +
         "statusRejected=${report.slots.sumOf { it.writes.statusRejected }} " +
+        "rejectedFactValues=${report.slots.sumOf { it.writes.rejectedFactValues }} " +
+        "noticeDetailUrlsCarried=${report.slots.sumOf { it.writes.noticeDetailUrlsCarried }} " +
         "halted=${report.halted != null} exit=${exitCode.value}"
 
 internal fun failureLine(causeCode: String): String = "collection failed cause=$causeCode"
