@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
 import { rememberCsrf } from '../api/client';
+import { controlClass } from '../components/Button';
 import * as queries from '../api/queries';
 import { queryClient } from '../queryClient';
 import { SESSION_END_REASONS, sessionEndMessage } from '../session/endSession';
@@ -251,6 +252,28 @@ describe('계정 보안 절 — 탈퇴(M17/17E)', () => {
     fireEvent.click(screen.getByTestId('withdrawal-start'));
 
     expect(screen.getByTestId('withdrawal-confirm').hasAttribute('disabled')).toBe(true);
+  });
+
+  /**
+   * **여정이 재는 버튼과 단위 test 가 묶은 칸이 같은 칸이다**(M18/18R-3 · 계약 D-18 · cr r1 M-2).
+   *
+   * 계약 D-14 는 「건너뜀의 확인 실행은 **같은 어조 표의 같은 칸**을 입으므로 그려진 실측을 탈퇴의
+   * 확인 버튼이 갈음한다」로 두 버튼을 묶었다. 그 등식은 **건너뜀 쪽에만** 있었다 — 여정은 이
+   * 버튼의 **계산된 색**만 재고, 그 색이 어조 표의 그 칸에서 왔다는 사실은 어느 단언도 들지
+   * 않았다. 이 버튼의 어조를 다른 값으로 바꾸면 여정의 두 단언(하한 통과 · 강조와 면이 다르다)이
+   * 그대로 초록일 수 있고, 그 순간 건너뜀 버튼이 입는 칸의 **그려진** 값이 어디서도 재어지지 않는다.
+   *
+   * 그래서 이 한 줄이 다리의 **나머지 한쪽**을 짚는다. 클래스 글자를 손으로 적지 않는다 — 표에서
+   * 받는다(그래야 표를 고치는 편집이 이 줄을 데리고 간다).
+   */
+  it('탈퇴의 확인 실행이 어조 표의 위험 칸을 입는다', () => {
+    renderSection();
+
+    fireEvent.click(screen.getByTestId('withdrawal-start'));
+
+    expect(screen.getByTestId('withdrawal-confirm').className).toBe(controlClass('danger', 'md'));
+    // 두 어조가 **다른 클래스**다 — 접히면 위 단언이 강조 버튼에서도 참이 된다.
+    expect(controlClass('danger', 'md')).not.toBe(controlClass('emphasis', 'md'));
   });
 
   it('확정하면 탈퇴를 부르고 로그인 자리로 옮긴다', async () => {
