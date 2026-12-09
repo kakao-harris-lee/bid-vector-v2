@@ -29,7 +29,13 @@ import {
   FRESHNESS_UNKNOWN_TEXT,
   openingBranchOf,
 } from '../display/freshnessDisplay';
-import { RESULT_PENDING_SLOTS, RESULT_STAGE, isResultStage } from '../display/resultDisplay';
+import {
+  DATA_SCOPE_HEADING,
+  dataScopeSummaryTextOf,
+  RESULT_PENDING_SLOTS,
+  RESULT_STAGE,
+  isResultStage,
+} from '../display/resultDisplay';
 
 import { screenSlots } from '../routes';
 import { ResultsScreen } from './ResultsScreen';
@@ -1214,16 +1220,42 @@ describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
     }
   });
 
+  /**
+   * **제목은 요약 줄에 있다**(M18/18B D-7′ — 의도한 변화). 패널이 `details` 가 되면서 제목이
+   * `heading` 역할의 요소가 아니라 `summary` 안의 글자다 — 그 자리를 **글자로** 잰다(워크시트의
+   * 점진적 공개 관례와 같다: 그 요약도 제목을 `span` 으로 든다).
+   */
   it('제목이 데이터 범위이고 앞 제목이 남아 있지 않다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
     renderScreen();
 
     const panel = await screen.findByTestId('results-pending');
-    expect(within(panel).getByRole('heading').textContent).toBe('데이터 범위');
+    expect(screen.getByTestId('results-pending-summary').textContent).toContain(DATA_SCOPE_HEADING);
     expect(panel.textContent ?? '', '앞 제목이 남았다').not.toContain('아직 없는 자리');
     // 걷어 낸 내부 어휘 — 「서버가 …을 내지 않습니다」가 사유로 돌아오지 않는다.
     expect(panel.textContent ?? '').not.toContain('서버가');
+  });
+
+  /**
+   * **접었지만 숨기지 않았다**(D-7′). 요약이 **수**를 말하므로 접힌 채로도 「아직 없는 것이
+   * 있다」는 사실이 선다. 그 수는 표의 길이에서 나온다 — 손으로 적으면 자리를 더하는 날 갈린다.
+   */
+  it('기본이 접힘이고 요약이 그 수를 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const panel = (await screen.findByTestId('results-pending')) as HTMLDetailsElement;
+    expect(panel.open, '기본이 펼침이면 줄인 것이 아니다').toBe(false);
+
+    const count = screen.getByTestId('results-pending-count');
+    expect(RESULT_PENDING_SLOTS.length, '표가 비면 아래 단언이 공허하다').toBeGreaterThan(0);
+    expect(count.textContent).toBe(dataScopeSummaryTextOf(RESULT_PENDING_SLOTS.length));
+    // 수가 **보인다** — 시각 은폐로 내리면 접힌 요약이 아무것도 말하지 않는다.
+    expect(count.className, '수를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+    // 요약 **안**에 있다 — 본문으로 내리면 접힌 동안 보이지 않는다.
+    expect(screen.getByTestId('results-pending-summary').contains(count)).toBe(true);
   });
 });
 

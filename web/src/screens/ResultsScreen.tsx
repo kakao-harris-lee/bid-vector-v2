@@ -26,7 +26,13 @@ import {
   winningStampNameOf,
   type CaseResult,
 } from '../display/myBidResultDisplay';
-import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
+import {
+  DATA_SCOPE_HEADING,
+  dataScopeSummaryTextOf,
+  RESULT_PENDING_SLOTS,
+  isResultStage,
+  pendingBadgeOf,
+} from '../display/resultDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { FreshnessLine } from './FreshnessLine';
@@ -73,9 +79,31 @@ const EMPTY_DISPLAY = {
  */
 function DataScope() {
   return (
-    <section data-testid="results-pending" className="rounded-lg border border-dashed border-line p-4">
-      <h3 className="text-sm font-medium">데이터 범위</h3>
-      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+    /*
+      **한 줄과 접힌 도움말로 줄였다**(M18/18B D-7′ · 지침 §5). 자리 넷이 전부 같은 분류라
+      배지도 같고, 여덟 줄이 한 사실을 네 번 되풀이했다 — 결과 화면에서 먼저 읽을 것은 결과다.
+
+      꼴은 워크시트의 점진적 공개와 **같은 관례**다(`details`/`summary` + 장식 표지). 그 자리의
+      규율도 함께 온다: **요약이 핵심 상태를 든다**(접기가 사실을 숨기면 은폐다) — 여기서는
+      그 **수**가 그 상태이고, 수는 표의 길이에서 나온다.
+
+      **표지는 `results-pending` 그대로다** — e2e 와 단위 test 가 그 id 로 집고 있어 이름만
+      바꾸면 거동 0 의 증인이 함께 움직인다(17A r1 cr ⑨ 의 처방).
+    */
+    <details data-testid="results-pending" className="group rounded-lg border border-dashed border-line p-4">
+      <summary
+        data-testid="results-pending-summary"
+        className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 text-sm font-medium"
+      >
+        <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">
+          ▸
+        </span>
+        <span>{DATA_SCOPE_HEADING}</span>
+        <span data-testid="results-pending-count" className="text-xs font-normal text-ink-soft">
+          {dataScopeSummaryTextOf(RESULT_PENDING_SLOTS.length)}
+        </span>
+      </summary>
+      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
         {RESULT_PENDING_SLOTS.map((slot) => (
           <div key={slot.id} data-testid={`pending-${slot.id}`} className="flex flex-col gap-0.5">
             <dt className="text-xs font-medium">
@@ -89,7 +117,7 @@ function DataScope() {
           </div>
         ))}
       </dl>
-    </section>
+    </details>
   );
 }
 

@@ -316,6 +316,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '빈 자리 분류 → 배지 낱말. 이 게이트가 금지하는 어휘를 그리지 않는다',
   },
+  // M18/18B D-7′ — 접힌 요약의 한 줄. **수를 세어 문면에 넣지만 금액도 시각도 아니다**(그 수는
+  // 표의 길이다). 이 게이트가 금지하는 셋과 다른 축이다.
+  {
+    key: 'display/resultDisplay.ts#dataScopeSummaryTextOf',
+    kind: OTHER_AXIS,
+    why: '아직 지원하지 않는 지표의 수 한 줄 — 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
 
   // ── 입찰함의 고르기·레일 축(M14/14D) ──────────────────────────────────────
   {
