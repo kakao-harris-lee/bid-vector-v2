@@ -46,7 +46,7 @@
 | 표면 | 무엇 | 밖에 허락하는 것 |
 | --- | --- | --- |
 | `scripts/shipped-origins.mjs` | 출하물이 가리키는 출처의 술어 모듈(신설) | 게이트 레인만 부른다. 번들 플러그인과 짝 test 가 호출부 전부다 — 출하 번들에 들어가지 않는다(모듈 그래프 경계가 `src` 밖을 막는다) |
-| `contrast.mjs#declaredTokenOf` | 규칙이 쓰는 색 토큰 읽기 | 같다 — 게이트 레인 전용 |
+| `contrast.mjs` 의 선언값 읽기 함수(이름은 그 모듈에 있다) | 규칙이 쓰는 색을 스타일시트에서 읽는다 | 같다 — 게이트 레인 전용 |
 | `module-graph-boundary.mjs` 의 네 export | 서체 자산·출하 CSS 판정 | 같다 |
 | `timeDisplay` 의 `isPastDeadline`·세 문면·`RemainingTimeDisplay` | 표시층의 술어와 사전 | 화면이 **문면을 고르지 않게** 하는 쪽으로만 넓어졌다(어휘 등재가 그 사실을 든다) |
 | `myBidResultDisplay#recordedTallyCellsOf` 와 두 상수 | 요약 칸의 표 | 화면이 **세지 않게** 하는 쪽으로만 넓어졌다. 수정 라운드 1 이 `RecordedTallyCell.counts` 를 **걷었다**(툴팁이 사라지며 읽는 자리가 없어졌다) |
