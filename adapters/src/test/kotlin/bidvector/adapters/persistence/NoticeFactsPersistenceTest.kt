@@ -3,6 +3,7 @@ package bidvector.adapters.persistence
 import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.AwardMethodName
 import bidvector.procurement.CanonicalizationOutcome
+import bidvector.procurement.ConstructionSiteRegion
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.KonepsCollectionPolicyData
 import bidvector.procurement.Notice
@@ -20,6 +21,7 @@ import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -91,6 +93,53 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         )
 
     private val host = TEST_NOTICE_URL_HOSTS.values.single()
+
+    private fun updateRegionDirect(
+        id: NoticeId,
+        value: String,
+    ) {
+        dataSource().connection.use { connection ->
+            connection
+                .prepareStatement(
+                    "UPDATE notice SET construction_site_region = ? WHERE notice_number = ? AND notice_round = ?",
+                )
+                .use { statement ->
+                    statement.setString(1, value)
+                    statement.setString(2, id.number.value)
+                    statement.setString(3, id.round.value)
+                    statement.executeUpdate()
+                }
+        }
+    }
+
+    /**
+     * **공백류 클래스의 등식을 정의에서 유도해 잰다**(D-26). 새 넷의 CHECK 는 같은 문자열 클래스를 쓰므로
+     * **한 열에서 재면 넷이 닫힌다**(그 동일성은 선례와 같은 escape 표기가 눈으로 보이게 한다). 값 객체의
+     * KDoc 이 「그 등식은 실 DB test 가 잰다」고 적는데 공고명 한 열에만 있던 자리를 메운다.
+     *
+     * 표본을 손으로 고르지 않는다 — `Char.isWhitespace()` 가 **production 이 쓰는 정의**이고 거기서
+     * 뽑는다(공고명 선례와 같은 꼴). 손으로 고른 목록이 VT·FF·CR 를 빠뜨려 CHECK 가 그 셋을 통과시킨
+     * 사고가 이 저장소에 있었다.
+     */
+    @Test
+    fun `새 열의 CHECK 와 값 객체는 정의에서 유도한 공백 전체 집합에 같은 답을 낸다`() {
+        val id = idOf("FACTS-WS-CHECK")
+        walk(id, firstObservedAt, allFive).first.write shouldBe PersistOutcome.Inserted
+
+        val whitespaceCodePoints = (0x0000..0x3001).filter { it.toChar().isWhitespace() }
+        whitespaceCodePoints shouldContainAll listOf(0x000B, 0x000C, 0x000D)
+
+        val rejected = listOf("") + whitespaceCodePoints.map { it.toChar().toString() } + listOf("\r\n")
+        rejected.forEach { value ->
+            withClue("codepoints=${value.map { it.code }}") {
+                shouldThrow<PSQLException> { updateRegionDirect(id, value) }
+                ConstructionSiteRegion.of(value).shouldBeNull()
+            }
+        }
+
+        updateRegionDirect(id, "서울특별시 강남구")
+        ConstructionSiteRegion.of("서울특별시 강남구")?.value shouldBe "서울특별시 강남구"
+    }
 
     /**
      * **값 객체가 받는 주소는 DB 도 받는다**(D-25). 둘째 겹(CHECK)이 첫째 겹(값 객체)보다 좁으면, 그 꼴이

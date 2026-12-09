@@ -19,7 +19,14 @@
 --
 -- 표지 열만 `NOT NULL DEFAULT FALSE` 인 이유: 「아직 관측되지 않았다」가 **값**이어야 하고(세 값이 아니다),
 -- 옛 행 전부가 그 값이다. PostgreSQL 11 부터 상수 DEFAULT 를 가진 열 추가는 표를 다시 쓰지 않는다
--- (카탈로그만 바뀐다) — 그래서 이 ALTER 는 큰 표에서도 짧은 ACCESS EXCLUSIVE 하나다.
+-- (카탈로그만 바뀐다).
+--
+-- **그 「다시 쓰지 않는다」는 재작성 축만의 참이다**(M18/18D D-27). 이 ALTER 는 그 위에 CHECK 넷을
+-- 더하고, CHECK 추가는 기존 행이 제약을 지키는지 **표를 훑어 검증한다** — 재작성은 아니지만 순차 스캔이고
+-- 그동안 ACCESS EXCLUSIVE 를 **쥔 채로** 있다. 아래 `lock_timeout` 은 **잠금을 얻기까지의 대기**에만
+-- 걸리고 얻은 뒤 쥐는 시간에는 걸리지 않는다. 그래서 반입 창의 크기는 행 수에 비례한다 — 그 수와 근거는
+-- runbook 의 반입 절이 든다. 검증을 `NOT VALID` + 별 문장으로 떼는 일은 이 크기에서는 하지 않는다
+-- (제약 수 게이트와 관례가 그 자리에 닿는다). 표가 자릿수로 커지면 다시 본다.
 --
 -- ── CHECK — 선례의 **문자 클래스 그대로** ────────────────────────────────────────
 --
@@ -60,17 +67,17 @@ SET LOCAL lock_timeout = '5s';
 ALTER TABLE notice
     ADD COLUMN construction_site_region TEXT
         CHECK (construction_site_region IS NULL
-            OR construction_site_region ~ '[^\u0009-\u000D\u001C-\u001F    -     　]'),
+            OR construction_site_region ~ '[^\u0009-\u000D\u001C-\u001F\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'),
     ADD COLUMN award_method_name TEXT
         CHECK (award_method_name IS NULL
-            OR (award_method_name ~ '[^\u0009-\u000D\u001C-\u001F    -     　]'
+            OR (award_method_name ~ '[^\u0009-\u000D\u001C-\u001F\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'
                 AND char_length(award_method_name) <= 700)),
     ADD COLUMN briefing_at TIMESTAMPTZ,
     ADD COLUMN briefing_place TEXT
         CHECK (briefing_place IS NULL
-            OR briefing_place ~ '[^\u0009-\u000D\u001C-\u001F    -     　]'),
+            OR briefing_place ~ '[^\u0009-\u000D\u001C-\u001F\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'),
     ADD COLUMN notice_detail_url TEXT
         CHECK (notice_detail_url IS NULL
-            OR (notice_detail_url ~ '[^\u0009-\u000D\u001C-\u001F    -     　]'
+            OR (notice_detail_url ~ '[^\u0009-\u000D\u001C-\u001F\u0020\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]'
                 AND notice_detail_url ~ '^[Hh][Tt][Tt][Pp][Ss]://')),
     ADD COLUMN notice_facts_observed BOOLEAN NOT NULL DEFAULT FALSE;
