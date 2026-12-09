@@ -9,6 +9,7 @@ import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { ACTION_OPERATION, BID_BOX_TABS, STATE_TAB, tabOf, type BidBoxActionKind } from '../display/bidBoxDisplay';
 import { BID_CASE_STATE_DISPLAY, NEXT_CHECKPOINT_DISPLAY, type BidCaseState } from '../display/caseDisplay';
+import { branchFreshnessTextOf, FRESHNESS_UNKNOWN_TEXT, openingBranchOf } from '../display/freshnessDisplay';
 
 import { BidBoxScreen } from './BidBoxScreen';
 
@@ -137,11 +138,27 @@ function emptyMyBidResults(): queries.MyBidResults {
   };
 }
 
+/** 수집 신선도 — 공고 갈래를 함께 싣는다(화면이 **자기 갈래만** 고르는지 재는 자리다). */
+function freshness(): queries.DataFreshness {
+  return {
+    branches: [
+      { branch: 'NOTICE_LIST', coveredThrough: '2026-12-08', lastRunAt: null, verdict: 'FRESH' },
+      { branch: 'OPENING_RESULT_LIST', coveredThrough: null, lastRunAt: null, verdict: 'NEVER_COLLECTED' },
+    ],
+    notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
+    supportedBusinessDivisions: ['SERVICE'],
+    judgedQualificationAxes: ['QUAL_02_LICENSE'],
+    unjudgedQualificationAxes: ['QUAL_08_REGION'],
+    awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
   mocked.listBidCases.mockResolvedValue([bidCase()]);
   mocked.readMyBidResults.mockResolvedValue(emptyMyBidResults());
+  mocked.readDataFreshness.mockResolvedValue(freshness());
 });
 
 afterEach(() => {
@@ -1217,5 +1234,44 @@ describe('화면 D — 두 수를 화해시키는 문장은 폭마다 하나다 
     expect(beside.className, '탭 곁의 것이 넓은 폭에서도 선다').toContain('md:hidden');
     expect(rail.className, '레일의 것이 좁은 폭에서도 선다').toContain('hidden');
     expect(rail.className).toContain('md:block');
+  });
+});
+
+/**
+ * **「개찰 결과가 어디까지 반영됐는가」 한 줄**(M18/18B D-2′). 개찰 대기로 넘긴 건이 그대로
+ * 있는 날, 그 까닭이 수집인지 내 건인지를 이 줄이 가른다.
+ *
+ * 이 화면에서 재는 것은 **자리와 갈래**다(문면의 꼴 전수는 표시층의 test 가 든다).
+ * 고정물의 개찰 갈래가 「한 번도 받지 못했다」라, 겹친 낱말을 걷은 문면이 여기서도 선다.
+ */
+describe('화면 D — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
+  it('개찰 갈래의 줄이 서고 문면이 표시 함수의 것과 같다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('bid-box-freshness');
+    const branch = openingBranchOf(freshness());
+
+    expect(branch).toBeDefined();
+    await waitFor(() => expect(line.textContent).toBe(branchFreshnessTextOf(branch!)));
+    expect(line.textContent).not.toContain('공고 수집');
+    // 겹친 낱말을 걷은 꼴이 이 화면에서도 선다(D-2′ — 표시층 한 자리에서 왔다).
+    expect(line.textContent).toBe('개찰 결과를 아직 받지 못했습니다');
+    expect(line.getAttribute('role')).toBe('status');
+  });
+
+  it('개찰 갈래가 없으면 확인하지 못했다고 말한다', async () => {
+    mocked.readDataFreshness.mockResolvedValue({ ...freshness(), branches: [] });
+    renderScreen();
+
+    const line = await screen.findByTestId('bid-box-freshness');
+    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
+  });
+
+  /** 「읽는 중」은 「확인하지 못했다」가 아니다 — 노드는 서고 글자는 비어 있다. */
+  it('가라앉기 전에는 그 자리가 아무 말도 하지 않는다', async () => {
+    mocked.readDataFreshness.mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+
+    expect((await screen.findByTestId('bid-box-freshness')).textContent).toBe('');
   });
 });

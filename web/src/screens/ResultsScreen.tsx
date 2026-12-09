@@ -29,6 +29,7 @@ import {
 import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
+import { FreshnessLine } from './FreshnessLine';
 import { ResultCard } from './ResultCard';
 import { ResultsAggregate } from './ResultsAggregate';
 
@@ -276,6 +277,13 @@ export function ResultsScreen() {
         summary="실측만 셉니다. 페이퍼(가상)는 섞지 않습니다."
         testId="results-header"
       />
+
+      {/*
+        **「개찰 결과가 어디까지 반영됐는가」**(M18/18B D-2′) — 머리 바로 아래 · 목록 **위**다.
+        아래 두면 빈 목록을 먼저 읽고 운영자가 자기 기록을 의심한다. 그 까닭이 수집인 날
+        이 줄이 그 답이다.
+      */}
+      <FreshnessLine testId="results-freshness" />
 
       {/* 도장과 요약이 **같은 값**을 읽으므로 둘의 전제가 하나다 — 집계가 손에 있는가. 앞 판은
           요약만 건 목록을 더 기다렸고, 그래서 둘이 서는 시점이 달랐다. */}

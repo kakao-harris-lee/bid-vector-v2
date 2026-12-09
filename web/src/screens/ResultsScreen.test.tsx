@@ -24,6 +24,11 @@ import {
   PROVISIONAL_RANK_ONE_DISPLAY,
   type OpeningResultState,
 } from '../display/openingResultDisplay';
+import {
+  branchFreshnessTextOf,
+  FRESHNESS_UNKNOWN_TEXT,
+  openingBranchOf,
+} from '../display/freshnessDisplay';
 import { RESULT_PENDING_SLOTS, RESULT_STAGE, isResultStage } from '../display/resultDisplay';
 
 import { screenSlots } from '../routes';
@@ -160,12 +165,37 @@ function renderScreen() {
 
 const mocked = vi.mocked(queries);
 
+/**
+ * 수집 신선도 — **두 갈래가 든 응답**(M18/18B D-2′). 공고 갈래를 함께 싣는 이유는 화면이 자기
+ * 갈래만 고르는지를 재려는 것이다(한 갈래만 주면 그 단언이 공허하다).
+ */
+function freshness(overrides: Partial<queries.BranchFreshness> = {}): queries.DataFreshness {
+  return {
+    branches: [
+      { branch: 'NOTICE_LIST', coveredThrough: '2026-12-08', lastRunAt: null, verdict: 'FRESH' },
+      {
+        branch: 'OPENING_RESULT_LIST',
+        coveredThrough: '2026-12-01',
+        lastRunAt: null,
+        verdict: 'STALE',
+        ...overrides,
+      },
+    ],
+    notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
+    supportedBusinessDivisions: ['SERVICE'],
+    judgedQualificationAxes: ['QUAL_02_LICENSE'],
+    unjudgedQualificationAxes: ['QUAL_08_REGION'],
+    awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
   mocked.listBidCases.mockResolvedValue([bidCase()]);
   mocked.readOpeningResult.mockResolvedValue(opening());
   mocked.readMyBidResults.mockResolvedValue(myBidResults());
+  mocked.readDataFreshness.mockResolvedValue(freshness());
 });
 
 afterEach(() => {
@@ -1261,5 +1291,66 @@ describe('화면 E — 수정 라운드 1 의 자리', () => {
 
     await screen.findByTestId('result-case-51');
     expect(screen.queryByTestId('result-demand-agency-51'), '공백뿐인 값이 자리를 만들었다').toBeNull();
+  });
+});
+
+/**
+ * **「개찰 결과가 어디까지 반영됐는가」 한 줄**(M18/18B D-2′ · 운영자의 UX·운영성 리뷰).
+ *
+ * 서버가 이미 주는 사실인데 오늘의 공고에만 서 있었다. 이 화면이 비어 있거나 건이 그대로일 때
+ * 그 까닭이 수집인지 내 기록인지를 운영자가 알 길이 없었다.
+ *
+ * 세 축을 잰다: **자기 갈래**를 고른다(공고 갈래가 섞여 있어야 공허하지 않다) · 문면이 표시
+ * 함수의 것과 **같다**(손으로 적지 않는다) · 못 읽었으면 **말한다**(침묵이 「반영이 끝났다」로
+ * 읽히는 자리다).
+ */
+describe('화면 E — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
+  it('개찰 갈래의 줄이 서고 문면이 표시 함수의 것과 같다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    const branch = openingBranchOf(freshness());
+
+    expect(branch).toBeDefined();
+    await waitFor(() => expect(line.textContent).toBe(branchFreshnessTextOf(branch!)));
+    // **자기 갈래만** 본다 — 공고 수집까지 말하면 이 화면이 답하지 않는 물음에 답한다.
+    expect(line.textContent).not.toContain('공고 수집');
+  });
+
+  /** 늦게 도착해 다시 바뀌는 값이라 **조용히 바뀌지 않는다**. */
+  it('그 줄이 상태 영역이다', async () => {
+    renderScreen();
+
+    expect((await screen.findByTestId('results-freshness')).getAttribute('role')).toBe('status');
+  });
+
+  /**
+   * **「읽는 중」은 「확인하지 못했다」가 아니다**(실측에서 걸렸다 — 첫 렌더가 실패 문면을
+   * 내밀었다). 노드는 live region 이라 **늘 서 있고**, 가라앉기 전에는 **아무 말도 하지
+   * 않는다**. 이 음성 대조가 그 둘을 한 값으로 접는 변이를 잡는다.
+   */
+  it('가라앉기 전에는 그 자리가 아무 말도 하지 않는다', async () => {
+    mocked.readDataFreshness.mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    expect(line.textContent).toBe('');
+    expect(line.getAttribute('role')).toBe('status');
+  });
+
+  it('개찰 갈래가 없으면 확인하지 못했다고 말한다 — 비우지 않는다', async () => {
+    mocked.readDataFreshness.mockResolvedValue({ ...freshness(), branches: [] });
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
+  });
+
+  it('신선도를 읽지 못해도 그 자리가 비지 않는다', async () => {
+    mocked.readDataFreshness.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
   });
 });

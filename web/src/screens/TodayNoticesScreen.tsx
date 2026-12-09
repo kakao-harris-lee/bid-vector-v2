@@ -11,7 +11,7 @@ import {
   type NoticeSearchQuery,
   type NoticeSummary,
 } from '../api/queries';
-import { bidCasesQueryKey } from '../api/queryKeys';
+import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY } from '../api/queryKeys';
 import { Button, LinkButton } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
@@ -492,7 +492,7 @@ export function TodayNoticesScreen() {
    * 결과든 같은 사실이고, 수집이 멈춘 날 검색 결과 0 건을 「조건이 좁다」로 읽는 것이 이 slice 가
    * 고치려는 자리다.
    */
-  const freshness = useQuery({ queryKey: ['data-freshness'], queryFn: readDataFreshness });
+  const freshness = useQuery({ queryKey: DATA_FRESHNESS_QUERY_KEY, queryFn: readDataFreshness });
   const cases = useQuery({ queryKey: bidCasesQueryKey(BID_KIND), queryFn: () => listBidCases(BID_KIND) });
 
   const add = useMutation({
