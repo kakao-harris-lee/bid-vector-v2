@@ -510,8 +510,13 @@ test('리뷰어의 탐침 열둘이 걸리거나 빠진 수로 세이거나 던�
  */
 test('숫자 꼴 유틸리티를 입은 자리에서 등간 숫자가 켜진다', async ({ page }) => {
   await signIn(page);
-  await page.goto('/bids?tab=closed');
-  await expect(page.getByTestId('screen-bid-box')).toBeVisible();
+  /*
+    **앞선 여정에 기대지 않는 화면**을 고른다. 입찰함은 앞 여정이 건을 세워야 카드가 서고, 이
+    spec 을 단독으로 돌리면 그 자리가 비어 비공허 단언이 붉는다(실측 — 전건 레인에서는 통과했다).
+    워크시트는 하네스가 씨앗으로 두는 공고 하나로 서고 그 화면의 마감 자리가 이 유틸리티를 입는다.
+  */
+  await page.goto('/notices/SYN-M9-OPEN-NOT-OPENED/000');
+  await expect(page.getByTestId('screen-worksheet')).toBeVisible();
   await page.waitForLoadState('networkidle');
 
   const found = await page.evaluate((token) => {
@@ -595,7 +600,14 @@ test('불투명도 사슬이 합성한 값이 손으로 센 기대값과 같다'
     }
     const got = probe[0]!;
     const expected = Math.round(contrastOf(row.front, '#ffffff') * 100) / 100;
-    if (got.foreground !== row.front || Math.abs(got.ratio - expected) > 0.02) {
+    /*
+      **전경 hex 는 정확히**, 비는 반올림 폭만큼 느슨하게 본다. 측정은 반올림 **전**의 합성값
+      (예: 127.5)으로 비를 세고 `contrastOf` 는 반올림한 hex(128)로 세므로 둘이 0.05 안에서
+      갈린다(실측: 3.98 ↔ 3.95). 날카로운 축은 hex 쪽이고 — 제곱 결함은 hex 를 `#808080` 에서
+      `#bfbfbf` 로 **바꿔 버린다** — 비는 그 결함에서 2 이상 움직이므로 이 허용이 판별력을 깎지
+      않는다.
+    */
+    if (got.foreground !== row.front || Math.abs(got.ratio - expected) > 0.05) {
       wrong.push(
         `${row.id}: 전경 ${got.foreground}(기대 ${row.front}) · 비 ${got.ratio}(기대 ${expected})`,
       );
