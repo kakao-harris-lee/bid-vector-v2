@@ -6,7 +6,6 @@ import {
   ancestorSelectorOf,
   colorRefsOf,
   compose,
-  declarationsOf,
   importedStylesheetsOf,
   leftoverOf,
   literalOffenders,
@@ -81,14 +80,47 @@ describe('규칙 읽기', () => {
 
     expect(rest).toStrictEqual([]);
     expect(found.selector).toBe('@theme static');
-    expect(declarationsOf(found.body)).toStrictEqual([{ property: '--color-a', value: '#000000' }]);
+    expect(found.declarations).toStrictEqual([{ property: '--color-a', value: '#000000' }]);
   });
 
-  /** 선언은 **줄 머리**에서만 — 주석 처리한 선언은 같은 줄 앞에 표지가 있어 들어오지 않는다. */
+  /**
+   * 주석 처리한 선언은 들어오지 않는다 — **해석기가 주석을 주석 노드로** 두기 때문이고, 꼴(줄
+   * 머리)에 기대지 않는다. 그래서 주석을 걷는 사본도 두지 않는다.
+   */
   it('주석 처리한 선언을 읽지 않는다', () => {
-    expect(declarationsOf('  /* color: #ff0000; */\n  color: var(--color-ink);')).toStrictEqual([
+    const [found] = rulesOf(rule('.a', '/* color: #ff0000; */\n  color: var(--color-ink);'));
+
+    expect(found.declarations).toStrictEqual([{ property: 'color', value: 'var(--color-ink)' }]);
+  });
+
+  /**
+   * **r1 H-1 의 조용한 통과 셋** — 앞 판은 이 세 꼴을 블록째로 건너뛰어 변이가 81 통과로 지났다.
+   * 구문으로 읽으면 세 꼴이 모두 같은 선언으로 선다.
+   */
+  it('한 줄 규칙의 선언을 읽는다', () => {
+    const [found] = rulesOf('.a { color: var(--color-ink); background: var(--color-card); }');
+
+    expect(found.selector).toBe('.a');
+    expect(found.declarations).toStrictEqual([
       { property: 'color', value: 'var(--color-ink)' },
+      { property: 'background', value: 'var(--color-card)' },
     ]);
+  });
+
+  it('블록 마지막 선언의 세미콜론이 없어도 읽는다', () => {
+    const [found] = rulesOf(['.a {', '  color: var(--color-ink);', '  background: var(--color-card)', '}'].join('\n'));
+
+    expect(found.declarations.map((one) => one.property)).toStrictEqual(['color', 'background']);
+  });
+
+  it('값이 다음 줄에 있어도 읽는다', () => {
+    const [found] = rulesOf(['.a {', '  color:', '    var(--color-ink);', '}'].join('\n'));
+
+    expect(found.declarations).toStrictEqual([{ property: 'color', value: 'var(--color-ink)' }]);
+  });
+
+  it('해석하지 못하는 입력은 던진다 — 건너뛰지 않는다', () => {
+    expect(() => rulesOf('.a { color: var(--color-ink);')).toThrow();
   });
 
   it('중첩 at-rule 을 펼쳐 안쪽 규칙을 낸다', () => {
@@ -97,8 +129,10 @@ describe('규칙 읽기', () => {
     expect(rulesOf(css).map((one) => one.selector)).toStrictEqual([':root']);
   });
 
-  it('선언을 속성과 값으로 가른다 — 주석은 걷는다', () => {
-    expect(declarationsOf('  /* 왜 */\n  color: var(--color-ink);\n  border: 1px solid var(--color-line);')).toStrictEqual([
+  it('선언을 속성과 값으로 가른다', () => {
+    const [found] = rulesOf(rule('.a', '/* 왜 */\n  color: var(--color-ink);\n  border: 1px solid var(--color-line);'));
+
+    expect(found.declarations).toStrictEqual([
       { property: 'color', value: 'var(--color-ink)' },
       { property: 'border', value: '1px solid var(--color-line)' },
     ]);

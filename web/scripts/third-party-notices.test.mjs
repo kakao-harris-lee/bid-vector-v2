@@ -4,14 +4,21 @@ import { join } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
+import { EXPECTED_DIST_ROOT } from '../e2e/harness/bundle-shape.mjs';
+
 import {
   NOTICES_FILE_NAME,
+  NOTICES_POINTER,
   assetOriginsOf,
   bundledPackagesOf,
+  closureVerdict,
+  emptyRuntimeOf,
   missingSections,
   noticeOf,
   packageNameOfPath,
   renderNotices,
+  runtimeClosureOf,
+  sectionNamesOf,
   sectionHeadingOf,
 } from './third-party-notices.mjs';
 
@@ -161,5 +168,111 @@ describe('문서와 절', () => {
 
   it('파일 이름이 한 자리다 — 번들 꼴 게이트의 허용이 이 이름을 든다', () => {
     expect(NOTICES_FILE_NAME).toBe('third-party-notices.txt');
+  });
+});
+
+describe('자물쇠 파일의 실행 의존 닫힘 — 재는 쪽의 입력 (D-16)', () => {
+  const lock = JSON.stringify({
+    packages: {
+      '': { dependencies: { a: '1.0.0' }, devDependencies: { z: '1.0.0' } },
+      'node_modules/a': { version: '1.0.0', dependencies: { b: '1.0.0' } },
+      'node_modules/b': { version: '1.0.0' },
+      'node_modules/z': { version: '1.0.0', dependencies: { y: '1.0.0' } },
+      'node_modules/y': { version: '1.0.0' },
+    },
+  });
+
+  it('뿌리의 실행 의존에서 타고 내려간다 — 개발 의존은 들지 않는다', () => {
+    expect(runtimeClosureOf(lock)).toStrictEqual(['a', 'b']);
+  });
+
+  it('고리가 있어도 멈춘다', () => {
+    const cyclic = JSON.stringify({
+      packages: {
+        '': { dependencies: { a: '1.0.0' } },
+        'node_modules/a': { dependencies: { b: '1.0.0' } },
+        'node_modules/b': { dependencies: { a: '1.0.0' } },
+      },
+    });
+
+    expect(runtimeClosureOf(cyclic)).toStrictEqual(['a', 'b']);
+  });
+
+  it('뿌리 패키지가 없으면 던진다 — 빈 집합을 통과로 세지 않는다', () => {
+    expect(() => runtimeClosureOf(JSON.stringify({ packages: {} }))).toThrow();
+  });
+
+  it('절 이름을 뽑는다', () => {
+    expect(sectionNamesOf(['머리말', '', '## b', '원문', '## a', '원문'].join('\n'))).toStrictEqual(['a', 'b']);
+  });
+
+  it('닫힘에 있는데 절이 없으면 빠짐이다', () => {
+    const verdict = closureVerdict({ closure: ['a', 'b'], sections: ['a'], webRoot: '/없는자리' });
+
+    expect(verdict.missing).toStrictEqual(['b']);
+    expect(verdict.invented).toStrictEqual([]);
+  });
+
+  it('절은 있는데 닫힘에 없으면 지어낸 절이다 — 만드는 쪽의 이름 유도가 어긋났다', () => {
+    const verdict = closureVerdict({ closure: ['a'], sections: ['a', 'c'], webRoot: '/없는자리' });
+
+    expect(verdict.missing).toStrictEqual([]);
+    expect(verdict.invented).toStrictEqual(['c']);
+  });
+
+  /**
+   * **허용을 선언으로 두지 않고 잰다** — 타입만 담은 패키지는 실행 진입이 주석뿐이다. 그 사실을
+   * 디스크에서 읽어 받는다(지금 트리에 그런 패키지가 하나 있다 — 자물쇠 파일의 닫힘 열하나,
+   * 고지의 절 열).
+   */
+  it('실행 진입이 비면 빠짐으로 세지 않는다', () => {
+    const root = mkdtempSync(join(tmpdir(), '18r2-notices-'));
+    const dir = join(root, 'node_modules', 'types-only');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'types-only', main: './index.mjs' }));
+    writeFileSync(join(dir, 'index.mjs'), '\n//# sourceMappingURL=index.mjs.map\n');
+
+    expect(emptyRuntimeOf(root, 'types-only')).toBe(true);
+    expect(closureVerdict({ closure: ['types-only'], sections: [], webRoot: root }).missing).toStrictEqual([]);
+
+    writeFileSync(join(dir, 'index.mjs'), 'export const a = 1;\n');
+    expect(emptyRuntimeOf(root, 'types-only')).toBe(false);
+    expect(closureVerdict({ closure: ['types-only'], sections: [], webRoot: root }).missing).toStrictEqual([
+      'types-only',
+    ]);
+
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('포인터 한 줄은 법적 주석 꼴이고 고지 파일 이름을 담는다', () => {
+    expect(NOTICES_POINTER.startsWith('/*!')).toBe(true);
+    expect(NOTICES_POINTER).toContain(NOTICES_FILE_NAME);
+  });
+
+  /**
+   * **포인터가 가리키는 자리에 그 파일이 있는가**(cr r2 N-4). 앞 판은 `./` 로 적었는데 진입 덩이는
+   * `assets/` 안에서 서브되므로 그 기준의 `./` 는 `assets/` 이고 거기에는 그 파일이 없었다 —
+   * 꼴 단언(`/*!` 로 열고 이름을 담는다)만으로는 그 거짓이 보이지 않는다.
+   *
+   * **출하물 루트의 모양을 든 상수와 묶는다** — 두 상수가 같은 이름을 들어야 포인터가 풀린다.
+   */
+  it('포인터의 경로가 출하물 루트의 그 파일을 가리킨다', () => {
+    const [path] = /\s(\S*third-party-notices\.txt)\s/u.exec(NOTICES_POINTER)?.slice(1) ?? [];
+
+    expect(path, '포인터에서 경로를 읽지 못했다').toBeDefined();
+    // 뿌리 기준이어야 한다 — 상대 경로는 서브되는 자리(`assets/`)를 기준으로 풀린다.
+    expect(path.startsWith('/'), `포인터의 경로가 뿌리 기준이 아니다: ${path}`).toBe(true);
+    expect(EXPECTED_DIST_ROOT, '출하물 루트 모양에 그 이름이 없다').toContain(path.slice(1));
+  });
+
+  it('진입 모듈을 읽지 못하면 던진다 — 실행 코드 없음으로 세지 않는다', () => {
+    const root = mkdtempSync(join(tmpdir(), '18r2-notices-'));
+    const dir = join(root, 'node_modules', 'gone');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'gone', main: './dist/index.mjs' }));
+
+    expect(() => emptyRuntimeOf(root, 'gone')).toThrow();
+
+    rmSync(root, { recursive: true, force: true });
   });
 });

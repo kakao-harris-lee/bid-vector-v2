@@ -13,11 +13,14 @@ import {
   pairingOf,
   readStylesheet,
   resolvedHexOf,
+  effectOffenders,
+  rulesOf,
   stylesheetPathsOf,
 } from './stylesheet-colors.mjs';
 
 import {
   CARD_SEPARATION_FLOOR,
+  NUMERIC_FIGURE_TOKEN,
   NON_TEXT_RATIO,
   TEXT_RATIO,
   contrastOf,
@@ -271,6 +274,12 @@ const STYLESHEET_TABLE = {
       why: '탭바는 바탕 위에 떠 있다',
     },
     {
+      selector: '.bv-tabbar',
+      property: 'backdrop-filter',
+      axis: 'decoration',
+      why: '고정 띠가 뒤를 흐린다 — **이 층도 둘째 층도 그 뒷면을 모른다**(화면에서 그 뒤에 놓인 것은 DOM 조상이 아니다). 재지 않는 자리임을 표가 들어 둔다(r1 H-2 · 알려진 제한)',
+    },
+    {
       selector: '.bv-res-grid .l',
       property: 'color',
       against: [{ token: 'card' }],
@@ -353,6 +362,17 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
   });
 
   /** **표 밖에 남은 색 선언 0** — 이 층의 힘이 여기 있다(새 규칙이 조용히 모집단을 벗어나지 못한다). */
+  /**
+   * **색 속성 밖에서 보이는 색을 바꾸는 선언**도 표가 설명해야 한다(계약 D-14 · r1 H-1).
+   *
+   * 앞 판에서 `filter: contrast(0.25)` 를 글자 규칙에 심은 변이가 81 통과로 지났다 — 그 값은
+   * 토큰도 리터럴도 아니라 두 축 모두의 눈 밖이었다. 값을 묻지 않고 **그 자리를 누가 알고
+   * 두었는가**를 묻는다.
+   */
+  it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 효과 선언이 없다', (name) => {
+    expect(effectOffenders(readStylesheet(srcDir, name), STYLESHEET_TABLE[name])).toStrictEqual([]);
+  });
+
   it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 선언이 없다', (name) => {
     const { unexplained, colorDeclarations } = pairingOf(readStylesheet(srcDir, name), STYLESHEET_TABLE[name]);
 
@@ -426,6 +446,23 @@ describe('토큰끼리의 접힘 — 두 판에서 (18R-1)', () => {
     expect([...declared.keys()].sort(), '껍질 색 선언 둘을 읽지 못했다').toStrictEqual(['dark', 'light']);
     expect(declared.get('light')).toBe(palette.light.get('page'));
     expect(declared.get('dark')).toBe(palette.dark.get('page'));
+  });
+
+  /**
+   * **숫자 꼴의 축은 토큰 하나가 든다**(cr r1 M-2 · 계약 D-18). L-14 가 손으로 적은 유틸리티
+   * 클래스를 걷은 뒤 그 축을 재는 자리가 없었다 — 그 토큰을 지우면 `var()` 가 풀리지 않아
+   * 열한 화면의 숫자 자리에서 등간 숫자가 **조용히 꺼진다**(글자 폭이 바뀐다).
+   *
+   * 여기서 드는 것은 「선언돼 있고 값이 비지 않았다」다. 「그 유틸리티를 입은 노드에서 실제로
+   * 켜진다」는 여정 층이 든다(계산값으로 — 생성기가 내는 유틸리티는 저작 CSS 에 없다).
+   */
+  it('숫자 꼴 토큰이 선언돼 있고 값이 비지 않았다', () => {
+    const declared = rulesOf(readFileSync(cssPath, 'utf8')).flatMap((rule) =>
+      rule.declarations.filter((one) => one.property === `--${NUMERIC_FIGURE_TOKEN}`),
+    );
+
+    expect(declared, `--${NUMERIC_FIGURE_TOKEN} 토큰이 없다`).toHaveLength(1);
+    expect(declared[0].value.trim()).not.toBe('');
   });
 
   it('그림자 토큰이 한 번만 선언되고 색 구성 질의 밖에 있다', () => {
