@@ -477,6 +477,40 @@ describe('토큰끼리의 접힘 — 두 판에서 (18R-1)', () => {
     expect(pairsOf(palette.light).map((one) => one.name).join(' ')).not.toContain('shadow');
   });
 
+  /**
+   * **어두운 판에서 카드의 가장자리는 테두리가 진다**(M18/18R-3 · 계약 D-10).
+   *
+   * 「선이 둘이다」(팀장 판정 2026-11-20)는 그대로다 — 카드 선은 내용을 **묶는** 선이라 WCAG
+   * 1.4.11 의 대상이 아니고, 그래서 유도된 쌍 모집단 밖이다(바로 위 「카드 테두리는 측정
+   * 모집단에 없다」가 그 사실을 든다). 이 단언은 기준을 흉내 내는 것이 아니라 **어두운 판 하나에
+   * 스스로 거는 래칫**이고, 사유는 측정이다:
+   *
+   *  · 어두운 판에서 그림자가 **접힌다** — 알파 3% 의 거의 검은 색을 어두운 면에 올리면 8비트
+   *    바이트가 같아져 비 1.00 이다. 그러면 테두리가 카드의 **유일한** 가장자리다.
+   *  · 면의 밝기 차로는 메울 수 없다 — **양쪽이 막혀 있다**: 카드 면을 올리면 알약·현재 자리의
+   *    면과 접히고(실측 1.00 까지 내려간다) 바탕을 내리면 가라앉힌 면과 접힌다(1.02). 그 두 접힘은
+   *    18R-1·18R-2 가 리뷰 지적으로 두 번 고친 자리이고, 아래 두 단언이 지금 그것을 지킨다.
+   *
+   * 밝은 판에는 걸지 않는다 — 거기서는 면 차와 그림자가 **함께** 서므로 테두리가 유일한
+   * 가장자리가 아니고, 걸면 와이어프레임의 얇은 카드가 성립하지 않는다(그 사유는 `index.css` 가
+   * 든다). 값을 여기 적지 않는다 — 면 이름만 적고 색은 그 파일에서 읽는다.
+   */
+  it('어두운 판에서 카드 테두리가 면·바탕 둘 다에 대해 비글자 하한을 넘는다', () => {
+    const tokens = palette.dark;
+    const line = tokenOf(tokens, 'line', '어두운 판의 카드 선');
+    const surfaces = ['card', 'page'];
+
+    // **비공허가 비교 앞에 선다** — 견줄 면이 비면 아래 전수 단언이 공집합 위에서 참이다.
+    expect(surfaces, '카드 선을 견줄 면이 둘이 아니다').toHaveLength(2);
+    const failing = surfaces
+      .map((name) => ({ name, ratio: contrastOf(line, tokenOf(tokens, name, `카드 선 ↔ ${name}`)) }))
+      .filter((one) => one.ratio < NON_TEXT_RATIO);
+
+    expect(
+      failing.map((one) => `line ↔ ${one.name} ${one.ratio.toFixed(2)} < ${NON_TEXT_RATIO}`),
+    ).toStrictEqual([]);
+  });
+
   it.each(['light', 'dark'])('%s 에서 가라앉힌 카드의 글자가 기준을 넘는다', (mode) => {
     const tokens = palette[mode];
 
