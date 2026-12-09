@@ -149,20 +149,22 @@ describe('항목의 설명 — 사실과 같은 집합을 가리킨다 (D-1′)'
   });
 
   /**
-   * 끈 상태의 덧말은 **잃는 것과 얻는 상태를 함께** 말한다(D-19) — 앞 판 둘이 각자 반쪽이었다.
+   * 끈 상태의 덧말은 **선행 상태 넷 모두에서 참인 낱말**로 적는다(D-21) — 그 덧말은 조건 없이
+   * 늘 그려지므로 조건부로만 참인 낱말은 그 자리에 설 수 없다(앞 판 셋이 각자 반쪽이었다).
    *
-   * 그 손실을 **재는** 자리는 본문이 비는 것을 재는 test 와 같은 곳이다(`ProfileSection`).
+   * 그 거동을 **재는** 자리는 본문의 목록이 비는 것을 재는 test 와 같은 곳이다(`ProfileSection`).
    * 여기서는 상수 층에서 상태의 이름이 그 표에서 오는지를 본다 — 라벨이 비면 그 포함이
-   * 공허하므로 가드를 먼저 둔다(cr r2 L-2).
+   * 공허하므로 가드를 먼저 둔다.
    */
   it('끈 상태의 덧말이 그 상태의 표시와 같은 낱말을 쓴다', () => {
     const label = QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label;
 
     expect(label.length, '상태 라벨이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
     expect(LICENSES_DECLARED_OFF_NOTE).toContain(label);
-    // 앞 판 둘의 문면이 돌아오지 않는다 — 요청의 모양(ⓐ)도, 거짓인 낱말(ⓑ)도.
+    // 앞 판 셋의 문면이 돌아오지 않는다 — 요청의 모양(ⓐ)도, 조건부로만 참인 낱말 둘(ⓑ·ⓒ)도.
     expect(LICENSES_DECLARED_OFF_NOTE).not.toContain('비워 보냅니다');
     expect(LICENSES_DECLARED_OFF_NOTE, '이미 적은 계정에게 거짓인 낱말이다').not.toContain('남아');
+    expect(LICENSES_DECLARED_OFF_NOTE, '미신고·미설정 계정에게 거짓인 낱말이다').not.toContain('돌아가');
   });
 
   /** 항목 전수에 설명이 있다 — 그리는 자리가 빈 줄을 만들지 않는다. */

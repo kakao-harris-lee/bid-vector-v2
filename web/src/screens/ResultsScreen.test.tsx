@@ -1273,7 +1273,11 @@ describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
     expect(count.textContent).toBe(dataScopeSummaryTextOf());
     // **그 수가 표의 길이와 같은 수다**(cr r2 L-4). 위 등식은 호출부와 이 자리가 같은 무인자
     // 호출을 쓰므로 동어반복에 가깝다 — 그려진 글자에서 수를 **다시 뽑아** 표의 길이와 맞댄다.
-    expect(count.textContent?.match(/\d+/u)?.[0]).toBe(String(RESULT_PENDING_SLOTS.length));
+    // 뽑는 자리가 **하나임을 함께 단언한다**(cr r3 L-3) — 그 문면에 수가 둘이 되는 날 첫 매치가
+    // 조용히 앞의 것을 집는다.
+    const numbers = count.textContent?.match(/\d+/gu) ?? [];
+    expect(numbers, '그 문면의 수가 하나가 아니다 — 첫 매치가 뜻을 잃는다').toHaveLength(1);
+    expect(numbers[0]).toBe(String(RESULT_PENDING_SLOTS.length));
     // 수가 **보인다** — 시각 은폐로 내리면 접힌 요약이 아무것도 말하지 않는다.
     expect(count.className, '수를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
     // 요약 **안**에 있다 — 본문으로 내리면 접힌 동안 보이지 않는다.

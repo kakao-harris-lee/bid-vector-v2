@@ -178,16 +178,17 @@ describe('프로필 — 쓰기는 계약의 모양을 지킨다', () => {
   });
 
   /**
-   * **누르기 전에 그 손실을 말한다**(M18/18B D-19 · cr r2 H-1).
+   * **누르기 전에 그 결과를 말한다 — 선행 상태 넷 모두에서 참인 낱말로**(M18/18B D-21).
    *
-   * 위 test 가 재는 것이 바로 그 손실이다 — 면허를 적은 계정이 그 체크상자를 끄고 저장하면
-   * 본문의 목록이 **빈 채로** 나가고, 서버는 그 절을 병합하지 않고 갈아 끼운다. 그래서 이
-   * 단언을 **같은 자리**에 둔다: 손실을 재는 test 와 그 손실을 말하는 글자가 함께 움직인다.
+   * 위 test 가 재는 것이 바로 그 결과다 — 그 체크상자를 끄고 저장하면 본문의 목록이 **빈 채로**
+   * 나가고, 서버는 그 절을 병합하지 않고 갈아 끼운다. 그래서 이 단언을 **같은 자리**에 둔다:
+   * 거동을 재는 test 와 그 거동을 말하는 글자가 함께 움직인다. 폼이 끈 상태에서 목록을
+   * **보존해** 보내게 바꾸면 위 test 가 붉고, 그러면 이 글자도 거짓이 된다.
    *
-   * 앞 판의 덧말은 「입력 전으로 **남아**」였고, 그 낱말은 이미 적은 계정에게 거짓이었다
-   * (남는 것이 아니라 지워지고 돌아간다) — 그 낱말이 돌아오면 이 자리가 붉다.
+   * 앞 판 둘의 낱말이 돌아오지 않는다 — 「남아」(이미 적은 계정에게 거짓)와
+   * 「돌아가」(미신고·미설정 계정에게 거짓: 머물거나 나아간다).
    */
-  it('면허를 적은 계정이 보는 덧말이 그 손실과 돌아가는 상태를 함께 말한다', async () => {
+  it('끈 상태의 덧말이 목록이 비워지는 것과 되는 상태를 함께 말한다', async () => {
     mocked.readProfile.mockResolvedValue(
       profile({ qualificationDeclared: true, licensesDeclared: true, licenseNames: ['토목공사업'] }),
     );
@@ -196,10 +197,12 @@ describe('프로필 — 쓰기는 계약의 모양을 지킨다', () => {
     await screen.findByTestId('licenses-declared');
     const note = screen.getByTestId('licenses-declared-note');
 
-    // 손실을 말한다 — 「지워진다」가 그 낱말이다(앞 판의 「남아」는 서지 못한다).
-    expect(note.textContent).toContain('지워지고');
+    // 무엇이 일어나는가 — 「비워진다」가 그 낱말이다(네 상태 모두에서 참이다).
+    expect(note.textContent).toContain('비워지고');
+    // 조건부로만 참인 앞 판의 낱말 둘이 돌아오지 않는다.
     expect(note.textContent, '이미 적은 계정에게 거짓인 낱말이 돌아왔다').not.toContain('남아');
-    // 돌아가는 상태의 이름은 **그 상태의 표시**에서 온다(빈 라벨이면 아래가 공허하다).
+    expect(note.textContent, '미신고·미설정 계정에게 거짓인 낱말이 돌아왔다').not.toContain('돌아가');
+    // 되는 상태의 이름은 **그 상태의 표시**에서 온다(빈 라벨이면 아래가 공허하다).
     const label = QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label;
     expect(label.length, '상태 라벨이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
     expect(note.textContent).toContain(label);
