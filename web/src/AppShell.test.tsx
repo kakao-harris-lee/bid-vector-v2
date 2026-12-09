@@ -629,7 +629,20 @@ describe('로그아웃', () => {
     expect(screen.getByTestId('sign-out-confirm').textContent).toContain('로그아웃');
   });
 
-  it('취소하면 요청을 내지 않고 그 자리가 되돌아온다', async () => {
+  /** 물러서는 버튼의 낱말은 **형제 다섯과 같다**(D-13) — 한 일을 두 낱말로 부르지 않는다. */
+  it('물러서는 버튼의 낱말이 형제들과 같다', async () => {
+    stub({ signOutStatus: 204 });
+    await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+
+    expect(screen.getByTestId('sign-out-cancel').textContent).toContain('그만두기');
+    expect(screen.getByTestId('sign-out-cancel').textContent).not.toContain('취소');
+  });
+
+  it('물러서면 요청을 내지 않고 그 자리가 되돌아온다', async () => {
     stub({ signOutStatus: 204 });
     const router = await renderAt('/');
 
@@ -640,7 +653,7 @@ describe('로그아웃', () => {
       screen.getByTestId('sign-out-cancel').click();
     });
 
-    expect(signOutCalls(), '취소가 세션을 끊었다').toBe(0);
+    expect(signOutCalls(), '물러서는 버튼이 세션을 끊었다').toBe(0);
     expect(router.state.location.pathname).toBe('/');
     expect(screen.queryByTestId('sign-out-confirm-box')).toBeNull();
     // 포커스가 **연 버튼으로** 돌아온다 — 돌려보내지 않으면 키보드 운영자가 자리를 잃는다.
