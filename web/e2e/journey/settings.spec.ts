@@ -726,8 +726,10 @@ test('설정 — 시평액 입력 셋의 라벨이 눈에 보인다', async ({ p
  */
 test('좁은 폭에서 「고급」 요약의 그 문장이 상자를 갖고 넘치지 않는다', async ({ page }) => {
   await signIn(page);
-  await page.setViewportSize({ width: 390, height: 844 });
+  // **좁히는 것은 화면에 선 뒤다** — 390px 에서는 전역 탐색이 「더 보기」로 접혀 그 링크가 없다
+  // (셸 여정이 그 사실을 따로 잰다). 데스크톱 폭에서 한 화면 가고 그 자리에서 폭을 좁힌다.
   await openSettings(page);
+  await page.setViewportSize({ width: 390, height: 844 });
 
   const summary = page.getByTestId('strategy-advanced-summary');
   const why = page.getByTestId('strategy-advanced-why');
