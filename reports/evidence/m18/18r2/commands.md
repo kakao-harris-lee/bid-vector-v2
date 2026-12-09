@@ -5,7 +5,54 @@
 
 실측은 **마지막 산출물 커밋**에서 돌았다. 그 SHA 는 `rollback.md` 가 명령 출력으로 든다.
 
-## `web` job — 전부 돌았다
+## 라운드 둘이다 — 무엇을 다시 쟀는가
+
+계약 갱신 ②(D-13 · acceptance 에 누출 게이트)를 받아 둘째 라운드를 돌았다. 그 사이 이 브랜치에
+**18R-1 의 누출 게이트 수정이 병합**되었다(그 레인이 자기 evidence 한 줄을 고쳤다 — evidence 두
+파일뿐) 그리고 **복원 원천(base)이 18R-1 의 새 head 로 갱신**되었다.
+
+둘째 라운드가 바꾼 것은 `web/e2e/journey/` 의 세 파일뿐이다:
+
+```
+$ git diff --name-only <앞 라운드 실측 커밋> <새 마지막 산출물 커밋> -- web/
+web/e2e/journey/contrast.spec.ts
+web/e2e/journey/contrastMeasure.ts
+web/e2e/journey/screens.ts
+```
+
+그래서 `web` job 의 명령을 **입력이 바뀐 것**과 **앞 라운드 결과를 가리는 것**으로 가른다.
+
+| 다시 돌린 명령 | 사유(입력이 바뀌었다) |
+| --- | --- |
+| `npm run lint` | `.` 를 훑는다 — e2e 를 담는다 |
+| `npm run typecheck` | e2e 프로그램이 그 셋을 담는다 |
+| `npm run test` | 화면 표를 **AST 로 읽는** 짝 test 가 수집에 있다 |
+| `npm run gate:tests` | 수집과 등록부를 다시 본다 |
+| `./gradlew --no-daemon :app:bootJar` | 여정의 입력 — `app/**` 는 안 바뀌었지만 다시 돌렸다 |
+| `npm run test:e2e:journey` | 바뀐 것이 이 레인의 spec 이다 |
+
+| 가린 명령 | 그 명령의 입력이 바뀌지 않았다 |
+| --- | --- |
+| `npm ci` | `web/package.json` · `web/package-lock.json` 위 diff 밖 |
+| `npm run api:types:check` | `openapi/**` · 생성 타입 위 diff 밖 |
+| `npm run gate:src-tree` | `web/src/**` · tsconfig 위 diff 밖 |
+| `npm run build` | `web/src/**` · `index.html` · `vite.config.ts` 위 diff 밖 |
+| `npm run gate:boundary-canary` | 같음(그 빌드의 산출물을 읽는다) |
+| `npm run test:e2e` | 스모크 설정이 `testIgnore: ['journey/**']` 로 여정을 **빼므로** 바뀐 셋이 그 수집에 없다 |
+
+## 둘째 라운드의 결과
+
+| 명령 | exit | 핵심 결과 |
+| --- | --- | --- |
+| `npm run lint` | 0 | 경고 0 |
+| `npm run typecheck` | 0 | — |
+| `npm run test` | 0 | 파일 **83** · test **2,475**(첫 라운드와 같은 수 — 바뀐 셋이 여정 레인의 spec 이고, 화면 표를 읽는 짝 test 의 수는 그대로다) |
+| `npm run gate:tests` | 0 | 등록부 기준 전부 · skipped/todo 0 |
+| `./gradlew --no-daemon :app:bootJar` | 0 | 래퍼 + 호스트 점검 셋 뒤 |
+| `npm run test:e2e:journey` | 0 | **44 통과** · flaky 0 · 건너뜀 0 · 중단 0 · spec 13/13(등록부와 같다) |
+| **`./gradlew --no-daemon leakPatternGate`** | **0** | **baseline 밖 새 매치 0 · 낡은 baseline 항목 0** — 물려받았던 빨강이 18R-1 의 수정 병합으로 닫혔다 |
+
+## `web` job — 첫 라운드에 전부 돌았다
 
 | 단계 | 명령 | exit | 핵심 결과 |
 | --- | --- | --- | --- |
@@ -80,6 +127,22 @@ RSS 상위에 다른 프로젝트의 상주 python 둘(빌드가 아니다).
 | ⑦ 반투명한 면의 뒷면 선언을 지운다 | **3 실패**(모르는 것을 통과로 세지 않는다) |
 | ⑧ 눈금을 `@theme static` → `@theme` 로 | 빌드 exit 0 인데 **눈금 토큰이 출하되지 않고 그 규칙이 사라진다** — 게이트가 아니라 `static` 이 막는 자리다(알려진 제한 8) |
 
+### 비활성 예외(D-13) — 변이 둘 + 죽은 변이 하나
+
+통제군은 「변이 없음」의 대비 spec 단독 실행이다.
+
+| 변이 | 결과 |
+| --- | --- |
+| ⓞ 변이 없음(통제군) | **5 통과** |
+| ① 설정 화면의 **살아 있는** 컨트롤 하나를 비활성으로 바꿔치운다 | 그 화면의 **등식이 붉는다**(선언 1 ↔ 센 2) |
+| ② 예외를 그 속성(`aria-disabled`)까지 **다시 넓힌다** | **붉는다** — 「그 속성만 단 컨트롤이 모집단에서 빠졌다 — 속성 하나로 게이트가 열린다」 |
+
+**죽은 변이 하나를 기록으로 남긴다.** 첫 판의 ① 은 알림 화면의 버튼을 늘 비활성으로 바꿨는데
+**조용히 초록**이었다. 결함이 아니라 **표적이 그려지지 않았다** — 대비 spec 을 단독으로 돌리면
+앞선 여정이 세우는 알림 행이 없다(그 레인의 spec 들은 상태를 공유한다). 표적을 그 실행에서
+반드시 그려지는 자리(설정 화면)로 옮겨 다시 쟀다. 변이가 초록이면 **먼저 표적이 있었는지**
+의심한다.
+
 ### 대비 게이트 둘째 층(여정) — 같은 spec 안의 대조 셋
 
 | 대조 | 결과 |
@@ -97,10 +160,6 @@ RSS 상위에 다른 프로젝트의 상주 python 둘(빌드가 아니다).
 | ③ 절 하나를 뺀다 | 빌드 실패 — 「빠진 절이 있다(번들이 싣는 패키지 10)」 |
 | ④ 원문을 비운다 | 빌드 실패 — 「라이선스 원문이 비어 있다」 |
 | ⑤ 다른 이름의 글 파일을 낸다 | 빌드 실패 — 「받지 않는 자산」(허용이 **종류가 아니라 이름**이다) |
-
-### 터치·배치 게이트(D-1 · D-2)
-
-(아래 「변이 — 여정 레인」)
 
 ### 터치·배치 게이트(D-1 · D-2) — 여정 레인
 
@@ -148,9 +207,10 @@ Dockerfile 에 줄을 더하지 않았다 — 이미 있는 `COPY --from=builder
 `check`(Kotlin) · `ml-engine` · `mutation` job 은 **이 slice 의 acceptance 가 아니다**
 (`web/**` · `docker/web.Dockerfile` 밖을 만지지 않았다 — 「산출물 ↔ in_scope」 참조).
 
-## 최종 재실측 — 마지막 산출물 커밋에서
+## 첫 라운드의 재실측 — 그 라운드의 마지막 산출물 커밋에서
 
-`web` job 의 명령 아홉을 그 HEAD 에서 **한 번 더** 돌렸다(실측 자리는 rollback.md).
+`web` job 의 명령 아홉을 그 HEAD 에서 **한 번 더** 돌렸다. 둘째 라운드가 다시 돌린 것과 가린
+것은 맨 앞의 두 표가 든다.
 
 | 명령 | exit | 핵심 결과 |
 | --- | --- | --- |
