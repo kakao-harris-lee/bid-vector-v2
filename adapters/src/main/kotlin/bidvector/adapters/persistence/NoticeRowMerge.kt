@@ -109,6 +109,24 @@ private fun NoticeRow.keepingClassificationWhereAbsentIn(incoming: NoticeRow): N
         mainConstructionType = incoming.mainConstructionType ?: mainConstructionType,
     )
 
+/**
+ * 공고 사실 축(M18/18D D-2)의 존재 가드 — 위 [keepingClassificationWhereAbsentIn] 과 **같은 규칙**이고
+ * 같은 사유로 한 자리에 모았다(열마다 규칙을 따로 쓰면 새 열 하나가 가드를 빠뜨려도 초록이다).
+ *
+ * **표지는 존재 가드가 아니라 논리합이다**(D-10) — 「공고 목록 관측으로 쓰인 적이 있다」는 **한 번 서면
+ * 내려가지 않는다**. 다른 갈래의 관측이 이 공고를 갱신해도(그 갈래는 사실 다섯을 싣지 않는다) 표지가
+ * 거짓으로 되돌아가면 이미 받은 사실이 「아직 모른다」로 읽힌다.
+ */
+private fun NoticeRow.keepingNoticeFactsWhereAbsentIn(incoming: NoticeRow): NoticeRow =
+    copy(
+        constructionSiteRegion = incoming.constructionSiteRegion ?: constructionSiteRegion,
+        awardMethodName = incoming.awardMethodName ?: awardMethodName,
+        briefingAt = incoming.briefingAt ?: briefingAt,
+        briefingPlace = incoming.briefingPlace ?: briefingPlace,
+        noticeDetailUrl = incoming.noticeDetailUrl ?: noticeDetailUrl,
+        factsObserved = incoming.factsObserved || factsObserved,
+    )
+
 /** 서술 축(발주기관 넷·공고명)의 존재 가드 — 위 [keepingClassificationWhereAbsentIn] 과 같은 규칙. */
 private fun NoticeRow.keepingDescriptionWhereAbsentIn(incoming: NoticeRow): NoticeRow =
     copy(
@@ -164,4 +182,5 @@ internal fun mergeNoticeRow(
             deadlineAt = incomingRow.deadlineAt ?: existing.deadlineAt,
         ).keepingClassificationWhereAbsentIn(incomingRow)
         .keepingDescriptionWhereAbsentIn(incomingRow)
+        .keepingNoticeFactsWhereAbsentIn(incomingRow)
 }

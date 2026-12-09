@@ -40,7 +40,10 @@ internal object Sql {
         allocated_budget_won, allocated_budget_provenance, allocated_budget_provenance_detail,
         floor_rate_fraction, floor_rate_origin_kind, floor_rate_origin_detail,
         demand_agency_code, demand_agency_name, notice_agency_code, notice_agency_name,
-        notice_title, business_division, service_division, main_construction_type, deadline_at, revision
+        notice_title, business_division, service_division, main_construction_type,
+        construction_site_region, award_method_name, briefing_at, briefing_place, notice_detail_url,
+        notice_facts_observed,
+        deadline_at, revision
         """
 
     const val SELECT_NOTICE_FOR_UPDATE =
@@ -60,8 +63,14 @@ internal object Sql {
             floor_rate_fraction, floor_rate_origin_kind, floor_rate_origin_detail,
             demand_agency_code, demand_agency_name, notice_agency_code, notice_agency_name,
             notice_title, business_division, service_division, main_construction_type,
+            construction_site_region, award_method_name, briefing_at, briefing_place, notice_detail_url,
+            notice_facts_observed,
             deadline_at, revision, observation_key
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
+        ) VALUES (
+            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+            ?, ?, ?, ?, ?, ?,
+            ?, 1, ?
+        )
         """
 
     /**
@@ -84,6 +93,8 @@ internal object Sql {
             floor_rate_fraction = ?, floor_rate_origin_kind = ?, floor_rate_origin_detail = ?,
             demand_agency_code = ?, demand_agency_name = ?, notice_agency_code = ?, notice_agency_name = ?,
             notice_title = ?, business_division = ?, service_division = ?, main_construction_type = ?,
+            construction_site_region = ?, award_method_name = ?, briefing_at = ?, briefing_place = ?,
+            notice_detail_url = ?, notice_facts_observed = ?,
             deadline_at = ?, observation_key = ?
         WHERE notice_number = ? AND notice_round = ?
         """

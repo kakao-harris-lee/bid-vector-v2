@@ -40,7 +40,7 @@ import java.time.Instant
  * ③ 이 있어야 ② 의 초록이 「아무것도 쓰지 못하는 구현」에서 온 것이 아님을 말할 수 있다.
  */
 class BaseAmountMergeGuardTest : PersistenceTestSupport() {
-    private val repository get() = JdbcNoticeRepository(dataSource())
+    private val repository get() = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
 
     private var observedSeconds = 0L
 

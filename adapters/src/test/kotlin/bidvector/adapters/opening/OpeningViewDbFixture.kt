@@ -4,6 +4,7 @@ import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningRawAxisSource
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.AxisConclusion
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
@@ -68,7 +69,7 @@ abstract class OpeningViewDbFixture : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, appendRawObservation(observation)).write shouldBe
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, appendRawObservation(observation)).write shouldBe
             PersistOutcome.Inserted
     }
 

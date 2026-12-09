@@ -1,5 +1,6 @@
 package bidvector.adapters.persistence
 
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeEvent
@@ -21,6 +22,7 @@ import java.sql.Connection
 import java.sql.PreparedStatement
 import java.sql.Timestamp
 import java.sql.Types
+import java.time.Instant
 import javax.sql.DataSource
 
 /**
@@ -33,6 +35,11 @@ import javax.sql.DataSource
  */
 class JdbcNoticeRepository(
     private val dataSource: DataSource,
+    /**
+     * 저장된 주소를 되살릴 때 지나는 **허용 호스트**(M18/18D D-13) — 기본값을 두지 않는다. 배선은 수집
+     * 정책 한 자리에서 읽고(`requireNoticeUrlHosts`), 없으면 기동이 선다.
+     */
+    private val allowedUrlHosts: AllowedNoticeUrlHosts,
 ) : NoticeRepository {
     override fun persist(
         command: NoticeCollected,
@@ -53,7 +60,7 @@ class JdbcNoticeRepository(
         }
     }
 
-    override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id)
+    override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id, allowedUrlHosts)
 
     /**
      * 첫 진입의 상태도 **도메인이 정한다**(M18/18C D-10′) — 진입 상태는 `Notice.collected` 가 내고
@@ -170,7 +177,8 @@ class JdbcNoticeRepository(
         statement.setString(index++, row.businessDivision)
         statement.setString(index++, row.serviceDivision)
         statement.setString(index++, row.mainConstructionType)
-        index = bindDeadline(statement, index, row)
+        index = bindNoticeFacts(statement, index, row)
+        index = bindTimestamp(statement, index, row.deadlineAt)
         statement.setString(index++, observationKey.value)
         if (!includeId) {
             statement.setString(index++, id.number.value)
@@ -178,14 +186,30 @@ class JdbcNoticeRepository(
         }
     }
 
-    private fun bindDeadline(
+    /** 공고 사실 다섯 + 표지(M18/18D) — 두 문장의 같은 자리라 바인더도 한 자리다. */
+    private fun bindNoticeFacts(
         statement: PreparedStatement,
         index: Int,
         row: NoticeRow,
     ): Int {
-        val deadlineAt = row.deadlineAt
-        if (deadlineAt != null) {
-            statement.setTimestamp(index, Timestamp.from(deadlineAt))
+        var next = index
+        statement.setString(next++, row.constructionSiteRegion)
+        statement.setString(next++, row.awardMethodName)
+        next = bindTimestamp(statement, next, row.briefingAt)
+        statement.setString(next++, row.briefingPlace)
+        statement.setString(next++, row.noticeDetailUrl)
+        statement.setBoolean(next++, row.factsObserved)
+        return next
+    }
+
+    /** 시각 칸 하나 — 부재는 `NULL` 이다(마감·현장설명 일시가 같은 자리를 쓴다). */
+    private fun bindTimestamp(
+        statement: PreparedStatement,
+        index: Int,
+        instant: Instant?,
+    ): Int {
+        if (instant != null) {
+            statement.setTimestamp(index, Timestamp.from(instant))
         } else {
             statement.setNull(index, Types.TIMESTAMP)
         }
@@ -251,7 +275,10 @@ private fun NoticeKindObservation.withoutEventOutcome(): StatusObservationOutcom
 internal fun selectNotice(
     dataSource: DataSource,
     id: NoticeId,
+    allowedUrlHosts: AllowedNoticeUrlHosts,
 ): Notice? =
     dataSource.connection.use { connection ->
-        connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs -> id.reconstructNotice(rs.toNoticeRow()) }
+        connection.queryNoticeScoped(Sql.SELECT_NOTICE, id) { rs ->
+            id.reconstructNotice(rs.toNoticeRow(), allowedUrlHosts)
+        }
     }

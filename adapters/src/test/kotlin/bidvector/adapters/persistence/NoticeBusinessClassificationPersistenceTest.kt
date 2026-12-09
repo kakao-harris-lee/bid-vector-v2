@@ -31,7 +31,7 @@ import java.time.Instant
  * 열을 낳지 않는다(P-7 · 우회 2·3).
  */
 class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
-    private val repository get() = JdbcNoticeRepository(dataSource())
+    private val repository get() = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
 
     private fun idOf(suffix: String) = NoticeId(NoticeNumber.of("CLASSIFY-6F9-$suffix"), NoticeRound.of("000"))
 

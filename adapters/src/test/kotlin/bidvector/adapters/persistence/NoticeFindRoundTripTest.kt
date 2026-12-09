@@ -74,9 +74,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
 
         found.id shouldBe id
         found.businessCategory shouldBe BusinessCategory(CategoryCode.of("0411"), CategoryLabel("기술용역"))
@@ -108,9 +108,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 noticeAgency = Agency(AgencyCode.of("7654321"), AgencyName.of("공고기관")),
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
 
         found.demandAgency shouldBe Agency(AgencyCode.of("1234567"), AgencyName.of("수요 기관"))
         found.noticeAgency shouldBe Agency(AgencyCode.of("7654321"), AgencyName.of("공고기관"))
@@ -135,9 +135,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
 
         found.demandAgency shouldBe null
         found.noticeAgency shouldBe null
@@ -163,9 +163,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 title = NoticeTitle.of("  2026년 정보시스템 유지보수 용역  "),
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
 
         found.title shouldBe NoticeTitle.of("2026년 정보시스템 유지보수 용역")
     }
@@ -189,9 +189,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
 
         found.title shouldBe null
     }
@@ -223,7 +223,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         // BMP 범위(0x0000..0x3001, V4가 선언한 상한과 같다)에서 Char.isWhitespace()가 true인
         // 코드포인트 전부 — 하드코딩 목록이 아니라 production이 쓰는 정의 자체에서 뽑는다.
@@ -316,7 +316,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
      */
     @Test
     fun `발주기관은 결측 재관측에 지워지지 않고 값 있는 재관측에만 교체된다 — 역할 간 누출 0`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val demand = Agency(AgencyCode.of("1111111"), AgencyName.of("수요기관"))
         val notice = Agency(AgencyCode.of("2222222"), AgencyName.of("공고기관"))
 
@@ -363,7 +363,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
      */
     @Test
     fun `공고명은 결측 재관측에 지워지지 않고 값 있는 재관측에만 교체된다`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val firstTitle = requireNotNull(NoticeTitle.of("정보시스템 유지보수 용역"))
 
         val firstObservation =

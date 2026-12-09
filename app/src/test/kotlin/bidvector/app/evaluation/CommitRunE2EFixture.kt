@@ -5,6 +5,7 @@ import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.BidVectorApplication
 import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.decision.MlUnavailableReason
 import bidvector.decision.PublishedFloorExclusion
 import bidvector.decision.UnitScore
@@ -218,7 +219,7 @@ internal class CommitRunE2EFixture(
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 }

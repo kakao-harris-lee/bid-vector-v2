@@ -27,6 +27,14 @@ internal val NOTICE_SNAPSHOT_CLASSIFIED_COLUMNS: Set<String> =
         "service_division",
         "main_construction_type",
         "notice_title",
+        // M18/18D D-2 · D-10 — 공고 사실 다섯 + 관측 표지. **발주 대상의 지역·장소·일시·공개 포털
+        // 딥링크**이고 담당자 PII 가 아니다(그 자리는 조달청이 정한다). 표지는 불리언이다.
+        "construction_site_region",
+        "award_method_name",
+        "briefing_at",
+        "briefing_place",
+        "notice_detail_url",
+        "notice_facts_observed",
         // 금액 축 셋(값 + 통화·과세·provenance 라벨)
         "base_amount_won",
         "base_amount_currency",

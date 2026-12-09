@@ -3,6 +3,7 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.Sql
 import bidvector.adapters.persistence.queryNoticeScoped
 import bidvector.adapters.persistence.reconstructNotice
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.adapters.persistence.toNoticeRow
 import bidvector.procurement.NoticeId
 import bidvector.workflow.evaluation.NoticeByIdPort
@@ -30,6 +31,11 @@ import javax.sql.DataSource
  */
 class JdbcNoticeById(
     private val dataSource: DataSource,
+    /**
+     * 저장된 주소를 되살릴 때 지나는 **허용 호스트**(M18/18D D-13) — 기본값을 두지 않는다. 배선은 수집
+     * 정책 한 자리에서 읽고(`requireNoticeUrlHosts`), 없으면 기동이 선다.
+     */
+    private val allowedUrlHosts: AllowedNoticeUrlHosts,
 ) : NoticeByIdPort {
     override fun find(id: NoticeId): NoticeEdition? =
         dataSource.connection.use { connection ->
@@ -37,7 +43,7 @@ class JdbcNoticeById(
                 // 판 번호는 **같은 행에서** 온다(M17/17D, vr r1 F-7) — 둘째 조회로 집으면 그 사이의
                 // 개정이 평가가 본 판과 다른 수를 얼린다. 복원이 그 칸을 버리고 있었을 뿐이다.
                 val row = rs.toNoticeRow()
-                NoticeEdition(id.reconstructNotice(row), row.revision)
+                NoticeEdition(id.reconstructNotice(row, allowedUrlHosts), row.revision)
             }
         }
 }

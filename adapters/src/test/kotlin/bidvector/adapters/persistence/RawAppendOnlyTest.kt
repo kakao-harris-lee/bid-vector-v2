@@ -46,7 +46,7 @@ class RawAppendOnlyTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key)
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key)
         return key
     }
 
@@ -70,7 +70,7 @@ class RawAppendOnlyTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = raw,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, nextKey)
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, nextKey)
     }
 
     @Test

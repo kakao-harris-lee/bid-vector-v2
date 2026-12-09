@@ -67,11 +67,11 @@ class NoticeKindTransitionTest : PersistenceTestSupport() {
         val key = appendRawObservation(observation)
         val outcome = canonicalize(observation, policy)
         val normalized = outcome as CanonicalizationOutcome.Normalized
-        return JdbcNoticeRepository(dataSource()).persist(normalized.command, key)
+        return JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(normalized.command, key)
     }
 
     private fun statusOf(id: NoticeId): NoticeStatus =
-        requireNotNull(JdbcNoticeRepository(dataSource()).find(id)) { "공고 행이 없다: $id" }.status
+        requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id)) { "공고 행이 없다: $id" }.status
 
     private fun idOf(number: String) = NoticeId(NoticeNumber.of(number), NoticeRound.of("001"))
 
@@ -273,7 +273,7 @@ class NoticeKindTransitionTest : PersistenceTestSupport() {
         result.write shouldBe PersistOutcome.Updated(2L)
         result.status shouldBe StatusObservationOutcome.MOVED
         statusOf(id) shouldBe NoticeStatus.Cancelled
-        val restored = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val restored = requireNotNull(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id))
         requireNotNull(restored.baseAmount).amount.export().won shouldBe 2_000L
         rejectedWriteCount(id) shouldBe 0
     }

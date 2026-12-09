@@ -1,6 +1,9 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.strategy.JdbcStrategyRepository
+import bidvector.procurement.AllowedNoticeUrlHosts
+import bidvector.procurement.CollectionReferenceDate
+import bidvector.procurement.requireNoticeUrlHosts
 import bidvector.sharedkernel.Resolution
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyPolicyData
@@ -69,6 +72,18 @@ open class PersistenceWiring {
      * 다른 정책 인스턴스(그리고 자정을 넘기면 다른 값)를 쥘 여지가 생긴다. 정책 파일의
      * 독자를 하나로 둔다 — 해소되지 않으면 지어내지 않고 기동을 실패시킨다.
      */
+    /**
+     * **M18/18D D-13 — 허용 호스트의 유일한 해소 자리.** 저장된 원문 주소를 되살리는 어댑터 넷이 이
+     * 빈을 받는다. 위 전략 정책과 **같은 규율**이다: 해소는 조립에서 한 번이고(두 자리가 각자 부르면
+     * 자정 경계에서 서로 다른 정책 판을 쥔다), 해소되지 않으면 값을 지어내지 않고 **기동을 실패시킨다**.
+     *
+     * 이 자리가 `CollectionWiring`(수집 모드 조건부)이 아닌 이유: 주소를 **읽는** 경로는 수집이 꺼진
+     * 기동에서도 돌아야 한다(container 스모크가 그 모양이다).
+     */
+    @Bean
+    open fun allowedNoticeUrlHosts(): AllowedNoticeUrlHosts =
+        collectionPolicyAt(CollectionReferenceDate(LocalDate.now())).requireNoticeUrlHosts()
+
     @Bean
     open fun resolvedStrategyPolicy(): Resolution.Resolved<StrategyPolicyData> {
         val resolution = STRATEGY_POLICY.resolve(LocalDate.now())

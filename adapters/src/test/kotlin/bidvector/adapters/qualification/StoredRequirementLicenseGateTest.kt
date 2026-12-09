@@ -2,6 +2,7 @@ package bidvector.adapters.qualification
 
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.NoticeId
 import bidvector.qualification.LicenseAliasTable
 import bidvector.qualification.LicenseName
@@ -57,7 +58,7 @@ class StoredRequirementLicenseGateTest : PersistenceTestSupport() {
     /** 공고 한 행 — 심는 법은 공용 하네스 하나다(`PersistenceTestSupport.seedNotice`). */
     private fun insertNotice(number: String): NoticeId = seedNotice(number, observedAt = now)
 
-    private fun findNotice(id: NoticeId) = JdbcNoticeRepository(dataSource()).find(id)!!
+    private fun findNotice(id: NoticeId) = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).find(id)!!
 
     /**
      * **두 어댑터가 같은 판정을 낸다**(M7/7C ②) — 이 게이트와 [StoredRequirementLicenseJudgement]

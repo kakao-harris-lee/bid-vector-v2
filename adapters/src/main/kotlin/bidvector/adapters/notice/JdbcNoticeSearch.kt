@@ -1,6 +1,7 @@
 package bidvector.adapters.notice
 
 import bidvector.adapters.persistence.reconstructNotice
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.adapters.persistence.toNoticeRow
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
@@ -35,6 +36,11 @@ import javax.sql.DataSource
  */
 class JdbcNoticeSearch(
     private val dataSource: DataSource,
+    /**
+     * 저장된 주소를 되살릴 때 지나는 **허용 호스트**(M18/18D D-13) — 기본값을 두지 않는다. 배선은 수집
+     * 정책 한 자리에서 읽고(`requireNoticeUrlHosts`), 없으면 기동이 선다.
+     */
+    private val allowedUrlHosts: AllowedNoticeUrlHosts,
 ) : NoticeSearchPort {
     override fun search(criteria: NoticeSearchCriteria): NoticeSearchPage {
         val statement = noticeSearchStatement(criteria)
@@ -78,7 +84,7 @@ class JdbcNoticeSearch(
         }
 
     private fun ResultSet.readNotices(): List<Notice> =
-        generateSequence { if (next()) rowId().reconstructNotice(toNoticeRow()) else null }.toList()
+        generateSequence { if (next()) rowId().reconstructNotice(toNoticeRow(), allowedUrlHosts) else null }.toList()
 
     private fun ResultSet.rowId(): NoticeId =
         NoticeId(NoticeNumber(getString("notice_number")), NoticeRound(getString("notice_round")))

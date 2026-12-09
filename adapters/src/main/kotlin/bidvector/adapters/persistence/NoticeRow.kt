@@ -1,6 +1,7 @@
 package bidvector.adapters.persistence
 
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeStatus
 import bidvector.sharedkernel.Money
 import bidvector.sharedkernel.export
@@ -41,6 +42,16 @@ internal data class NoticeRow(
     val businessDivision: String?,
     val serviceDivision: String?,
     val mainConstructionType: String?,
+    // M18/18D D-2 · D-10 — 공고 사실 다섯 + 관측 표지(V34). provenance 컬럼 없음(서술 축과 같다).
+    // 주소는 **행에서는 문자열**이다 — 타입의 불변식은 복원이 다시 세운다(`reconstructNotice` 가 같은 네
+    // 축을 지난다, D-13). 여기서 `NoticeDetailUrl` 을 들면 「저장된 것은 이미 검증됐다」가 되어 그 축이
+    // 사라진다.
+    val constructionSiteRegion: String?,
+    val awardMethodName: String?,
+    val briefingAt: Instant?,
+    val briefingPlace: String?,
+    val noticeDetailUrl: String?,
+    val factsObserved: Boolean,
     val deadlineAt: Instant?,
     val revision: Long,
 )
@@ -75,6 +86,12 @@ internal fun ResultSet.toNoticeRow(): NoticeRow =
         businessDivision = getString("business_division"),
         serviceDivision = getString("service_division"),
         mainConstructionType = getString("main_construction_type"),
+        constructionSiteRegion = getString("construction_site_region"),
+        awardMethodName = getString("award_method_name"),
+        briefingAt = getTimestamp("briefing_at")?.toInstant(),
+        briefingPlace = getString("briefing_place"),
+        noticeDetailUrl = getString("notice_detail_url"),
+        factsObserved = getBoolean("notice_facts_observed"),
         deadlineAt = getTimestamp("deadline_at")?.toInstant(),
         revision = getLong("revision"),
     )
@@ -124,6 +141,13 @@ internal fun NoticeCollected.toNoticeRow(status: NoticeStatus): NoticeRow =
         businessDivision = businessDivision?.label,
         serviceDivision = serviceDivision?.value,
         mainConstructionType = mainConstructionType?.value,
+        constructionSiteRegion = constructionSiteRegion?.value,
+        awardMethodName = awardMethodName?.value,
+        briefingAt = briefingAt,
+        briefingPlace = briefingPlace?.value,
+        noticeDetailUrl = noticeDetailUrl?.value,
+        // 표지는 **관측 갈래가 정한다**(D-10) — 어댑터가 불리언 리터럴을 적지 않는다.
+        factsObserved = factsObservation == NoticeFactsObservation.OBSERVED,
         deadlineAt = deadlineAt,
         revision = 1L,
     )

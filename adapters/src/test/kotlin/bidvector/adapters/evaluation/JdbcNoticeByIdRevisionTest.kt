@@ -2,6 +2,7 @@ package bidvector.adapters.evaluation
 
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.adapters.persistence.noticeObservation
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
@@ -29,7 +30,7 @@ class JdbcNoticeByIdRevisionTest : PersistenceTestSupport() {
 
     @Test
     fun `포트는 공고 행의 지금 판 번호를 공고 값과 같은 행에서 낸다`() {
-        val port = JdbcNoticeById(dataSource())
+        val port = JdbcNoticeById(dataSource(), TEST_NOTICE_URL_HOSTS)
         val first = titleOf("정보시스템 유지보수 용역")
         val id = seedNotice("NOTICE-EDITION-001", observedAt = firstObservedAt, title = first)
 
@@ -72,7 +73,7 @@ class JdbcNoticeByIdRevisionTest : PersistenceTestSupport() {
                 raw = observation,
                 title = title,
             )
-        return JdbcNoticeRepository(dataSource()).persist(command, appendRawObservation(observation))
+        return JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, appendRawObservation(observation))
     }
 
     private fun titleOf(value: String): NoticeTitle = requireNotNull(NoticeTitle.of(value))

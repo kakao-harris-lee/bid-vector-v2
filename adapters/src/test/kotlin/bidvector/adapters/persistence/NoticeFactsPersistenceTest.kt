@@ -1,0 +1,260 @@
+package bidvector.adapters.persistence
+
+import bidvector.procurement.AllowedNoticeUrlHosts
+import bidvector.procurement.AwardMethodName
+import bidvector.procurement.CanonicalizationOutcome
+import bidvector.procurement.KONEPS_COLLECTION_POLICY
+import bidvector.procurement.KonepsCollectionPolicyData
+import bidvector.procurement.Notice
+import bidvector.procurement.NoticeFactsObservation
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
+import bidvector.procurement.PersistOutcome
+import bidvector.procurement.RawKey
+import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.SourceEndpoint
+import bidvector.procurement.canonicalize
+import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.Resolution
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.matchers.nulls.shouldBeNull
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.postgresql.util.PSQLException
+import java.time.Instant
+import java.time.LocalDate
+
+private val OBSERVED_URL = "https://${TEST_NOTICE_URL_HOSTS.values.single()}/link/PNPE027_01/single/?bidPbancNo=X"
+
+/**
+ * **공고 사실 다섯과 관측 표지의 전 경로**(M18/18D D-2 · D-10 · D-13 · D-16)를 실 DB 위에서 잰다:
+ * 원문 → `canonicalize` → `persist` → 열 → 복원 → 도메인.
+ *
+ * 하네스를 손으로 짓지 않는다(`NoticeKindTransitionTest` 와 같은 규율) — 원문은 **운영 필드 계약이 아는
+ * 키**로만 만들고 명령은 **운영 정규화**가 만든다. 그래서 「등재됐는가」와 「정규화가 읽는가」가 이 test 를
+ * 지나는 전제이고, 등재를 빼면 전건이 붉는다.
+ */
+class NoticeFactsPersistenceTest : PersistenceTestSupport() {
+    private val policy: KonepsCollectionPolicyData
+        get() = (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 9, 7)) as Resolution.Resolved).value
+
+    private val firstObservedAt = Instant.parse("2026-12-01T00:00:00Z")
+
+    private fun idOf(number: String) = NoticeId(NoticeNumber.of(number), NoticeRound.of("001"))
+
+    private fun observationOf(
+        id: NoticeId,
+        observedAt: Instant,
+        facts: Map<String, String>,
+        endpoint: SourceEndpoint = SourceEndpoint.NOTICE_LIST,
+    ): RawNoticeObservation =
+        RawNoticeObservation.of(
+            buildMap {
+                put(RawKey("bidNtceNo"), id.number.value)
+                put(RawKey("bidNtceOrd"), id.round.value)
+                facts.forEach { (key, value) -> put(RawKey(key), value) }
+            },
+            endpoint,
+            observedAt,
+        )
+
+    private fun walk(
+        id: NoticeId,
+        observedAt: Instant,
+        facts: Map<String, String>,
+        endpoint: SourceEndpoint = SourceEndpoint.NOTICE_LIST,
+    ): Pair<NoticePersistResult, CanonicalizationOutcome.Normalized> {
+        val observation = observationOf(id, observedAt, facts, endpoint)
+        val key = appendRawObservation(observation)
+        val normalized = canonicalize(observation, policy) as CanonicalizationOutcome.Normalized
+        return repository().persist(normalized.command, key) to normalized
+    }
+
+    private fun repository(hosts: AllowedNoticeUrlHosts = TEST_NOTICE_URL_HOSTS) =
+        JdbcNoticeRepository(dataSource(), hosts)
+
+    private fun stored(
+        id: NoticeId,
+        hosts: AllowedNoticeUrlHosts = TEST_NOTICE_URL_HOSTS,
+    ): Notice = requireNotNull(repository(hosts).find(id)) { "공고 행이 없다: $id" }
+
+    private val allFive =
+        mapOf(
+            "cnstrtsiteRgnNm" to "서울특별시 강남구",
+            "sucsfbidMthdNm" to "적격심사제-추정가격 2억원 미만인 용역",
+            "dcmtgOprtnDt" to "2026-12-15 14:00:00",
+            "dcmtgOprtnPlce" to "강남구청 3층 회의실",
+            "bidNtceDtlUrl" to OBSERVED_URL,
+        )
+
+    @Test
+    fun `다섯이 열에 서고 복원이 같은 값을 낸다 — 표지는 참이다`() {
+        val id = idOf("FACTS-ROUNDTRIP")
+
+        val (result, normalized) = walk(id, firstObservedAt, allFive)
+
+        result.write shouldBe PersistOutcome.Inserted
+        normalized.factTally.rejectedValues shouldBe 0
+        normalized.factTally.carriedDetailUrls shouldBe 1
+        val notice = stored(id)
+        notice.constructionSiteRegion?.value shouldBe "서울특별시 강남구"
+        notice.awardMethodName?.value shouldBe "적격심사제-추정가격 2억원 미만인 용역"
+        notice.briefingAt shouldBe Instant.parse("2026-12-15T05:00:00Z")
+        notice.briefingPlace?.value shouldBe "강남구청 3층 회의실"
+        notice.noticeDetailUrl?.value shouldBe OBSERVED_URL
+        notice.factsObservation shouldBe NoticeFactsObservation.OBSERVED
+    }
+
+    /** 다섯이 하나도 없는 관측도 **항목은 산다** — 표지는 그래도 참이다(공고 목록을 걷었다). */
+    @Test
+    fun `사실이 없는 공고 목록 관측도 표지를 세운다 — 칸은 비어 있다`() {
+        val id = idOf("FACTS-EMPTY")
+
+        val (_, normalized) = walk(id, firstObservedAt, emptyMap())
+
+        normalized.factTally.rejectedValues shouldBe 0
+        normalized.factTally.carriedDetailUrls shouldBe 0
+        val notice = stored(id)
+        notice.noticeDetailUrl.shouldBeNull()
+        notice.briefingAt.shouldBeNull()
+        notice.factsObservation shouldBe NoticeFactsObservation.OBSERVED
+    }
+
+    /**
+     * **표지는 공고 목록 관측만 세운다**(D-10). 다른 갈래의 관측은 사실 다섯을 싣지 않으므로 표지도
+     * 세우지 않는다 — 세우면 그 공고의 빈 칸이 「원문에 없었다」로 읽힌다.
+     */
+    @Test
+    fun `다른 갈래 관측은 표지를 세우지 않는다`() {
+        val id = idOf("FACTS-OTHER-ENDPOINT")
+
+        walk(id, firstObservedAt, allFive, SourceEndpoint.OPENING_RESULT_LIST)
+
+        stored(id).factsObservation shouldBe NoticeFactsObservation.NOT_OBSERVED
+    }
+
+    /** 존재 가드 — 유입에 값이 없으면 **기존을 지킨다**(서술 축과 같은 규칙). */
+    @Test
+    fun `재수집에 값이 없으면 기존 사실을 지운지 않는다`() {
+        val id = idOf("FACTS-KEEP")
+        walk(id, firstObservedAt, allFive)
+
+        walk(id, firstObservedAt.plusSeconds(3600), emptyMap())
+
+        val notice = stored(id)
+        notice.noticeDetailUrl?.value shouldBe OBSERVED_URL
+        notice.briefingPlace?.value shouldBe "강남구청 3층 회의실"
+    }
+
+    /** 표지는 **한 번 서면 내려가지 않는다**(D-10) — 다른 갈래의 갱신이 그것을 거짓으로 되돌리지 않는다. */
+    @Test
+    fun `표지는 내려가지 않는다`() {
+        val id = idOf("FACTS-FLAG-STICKY")
+        walk(id, firstObservedAt, allFive)
+
+        walk(id, firstObservedAt.plusSeconds(3600), emptyMap(), SourceEndpoint.OPENING_RESULT_LIST)
+
+        stored(id).factsObservation shouldBe NoticeFactsObservation.OBSERVED
+    }
+
+    /**
+     * **버리고 센다 — 자르지 않는다**(D-12 · D-16 ⓐ). 상한을 넘는 라벨과 축을 못 지난 주소와 꼴을 어긴
+     * 일시가 한 관측에 함께 와도 **공고는 산다**(현장설명 일시의 해석 실패가 항목을 떨구지 않는다 —
+     * 마감·개찰과 다른 점).
+     */
+    @Test
+    fun `상한 초과·축 밖 주소·꼴 어긴 일시는 그 칸만 비우고 세 자리가 센다`() {
+        val id = idOf("FACTS-REJECTED")
+        val bad =
+            mapOf(
+                "sucsfbidMthdNm" to "가".repeat(AwardMethodName.MAX_LENGTH + 1),
+                "bidNtceDtlUrl" to "https://evil.example/a",
+                "dcmtgOprtnDt" to "2026년 12월 15일 오후 두 시",
+                "cnstrtsiteRgnNm" to "서울특별시",
+            )
+
+        val (result, normalized) = walk(id, firstObservedAt, bad)
+
+        result.write shouldBe PersistOutcome.Inserted
+        normalized.factTally.rejectedValues shouldBe 3
+        normalized.factTally.carriedDetailUrls shouldBe 0
+        val notice = stored(id)
+        notice.awardMethodName.shouldBeNull()
+        notice.noticeDetailUrl.shouldBeNull()
+        notice.briefingAt.shouldBeNull()
+        // 멀쩡한 칸은 그대로 — 거부가 항목을 오염시키지 않는다.
+        notice.constructionSiteRegion?.value shouldBe "서울특별시"
+    }
+
+    /**
+     * **값 객체의 상한과 DB CHECK 가 같은 수다**(V34 · `AwardMethodName.MAX_LENGTH`). 두 자리에 사는 값
+     * 이라 어긋나면 한쪽만 막는다 — 상한까지는 저장되고 **한 글자를 넘기면 DB 가 거절한다**를 직접 잰다
+     * (운영 경로로는 값 객체가 먼저 막으므로 이 단언은 SQL 로 심는다).
+     */
+    @Test
+    fun `낙찰 방식 길이 CHECK 는 값 객체의 상한과 같은 수다`() {
+        val id = idOf("FACTS-CHECK-LIMIT")
+        walk(id, firstObservedAt, emptyMap())
+
+        plantAwardMethodName(id, "가".repeat(AwardMethodName.MAX_LENGTH))
+
+        shouldThrow<PSQLException> { plantAwardMethodName(id, "가".repeat(AwardMethodName.MAX_LENGTH + 1)) }
+    }
+
+    /**
+     * **우회 16 · 값 획득 축 ⓒ** — 허용 목록 **밖** 호스트를 직접 SQL 로 심어도 그 행은 응답에 실리지
+     * 않는다. 열의 CHECK 는 스킴만 보므로(호스트 축은 일부러 SQL 에 없다) 심는 것 자체는 선다 — 막는
+     * 것은 **복원이 같은 네 축을 다시 지난다**는 사실이다(D-13).
+     */
+    @Test
+    fun `허용 목록 밖 호스트를 심은 행은 복원이 부재로 읽는다`() {
+        val id = idOf("FACTS-PLANTED-HOST")
+        walk(id, firstObservedAt, allFive)
+
+        plantDetailUrl(id, "https://evil.example/a")
+
+        stored(id).noticeDetailUrl.shouldBeNull()
+    }
+
+    /** 같은 꼴로 **허용 목록이 좁아진 뒤**의 옛 값도 되살아나지 않는다(D-13 의 첫째 사유). */
+    @Test
+    fun `허용 목록이 좁아지면 저장된 값이 되살아나지 않는다`() {
+        val id = idOf("FACTS-NARROWED")
+        walk(id, firstObservedAt, allFive)
+
+        val narrowed = AllowedNoticeUrlHosts(setOf("other.example"))
+
+        stored(id, narrowed).noticeDetailUrl.shouldBeNull()
+        stored(id).noticeDetailUrl?.value shouldBe OBSERVED_URL
+    }
+
+    private fun plantDetailUrl(
+        id: NoticeId,
+        url: String,
+    ) = plant(id, "notice_detail_url", url)
+
+    private fun plantAwardMethodName(
+        id: NoticeId,
+        name: String,
+    ) = plant(id, "award_method_name", name)
+
+    /**
+     * 직접 SQL 로 한 칸을 심는다 — **운영 경로에 그런 쓰기가 없다**(그래서 이 자리가 test 에만 있다).
+     * 열 이름을 인자로 받되 **이 파일의 상수 둘**만 넘어온다(호출부 둘이 그 자리를 든다).
+     */
+    private fun plant(
+        id: NoticeId,
+        column: String,
+        value: String,
+    ) = dataSource().connection.use { connection ->
+        connection
+            .prepareStatement("UPDATE notice SET $column = ? WHERE notice_number = ? AND notice_round = ?")
+            .use { statement ->
+                statement.setString(1, value)
+                statement.setString(2, id.number.value)
+                statement.setString(3, id.round.value)
+                statement.executeUpdate()
+            }
+    }
+}

@@ -5,6 +5,7 @@ import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.BidVectorApplication
 import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.adminDataSource
 import bidvector.app.wiring.BidNowFakeMlAnalysisTestConfiguration
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
@@ -205,7 +206,7 @@ class EvaluationDryRunBidNowE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 

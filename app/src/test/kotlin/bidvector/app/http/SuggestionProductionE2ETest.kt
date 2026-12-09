@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.adminDataSource
 import bidvector.app.productionApplication
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
@@ -195,7 +196,7 @@ class SuggestionProductionE2ETest {
                 raw = observation,
                 title = NoticeTitle.of(title),
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 
