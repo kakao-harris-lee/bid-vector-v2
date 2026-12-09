@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { OnboardingChecklist } from '../api/queries';
 
+import {
+  LICENSES_DECLARED_OFF_NOTE,
+  LICENSES_DECLARED_TOGGLE_NAME,
+  QUALIFICATION_STATE_DISPLAY,
+} from './profileDisplay';
 import { UNJUDGED_AXIS_DISPLAY } from './worksheetDisplay';
 
 import {
@@ -125,6 +130,29 @@ describe('항목의 설명 — 사실과 같은 집합을 가리킨다 (D-1′)'
     expect(why).toContain('견줄 수 없는');
     // 여전히 **목록에 하는 일**을 말한다 — 좁히는 집합의 술어를 지나야 한다.
     expect(why).toContain(NARROWING_EFFECT);
+  });
+
+  /**
+   * **「면허」의 설명이 화면에 있는 조작을 가리킨다**(M18/18B D-17).
+   *
+   * 앞 판은 「없다고 답한 것도 답입니다」였고, 그 답을 **내는 조작**을 말하지 않았다 — 가장
+   * 자연스러운 조작(체크상자를 끈다)은 판정이 서지 않는 상태를 만든다. 이름을 **그 조작의
+   * 글자에서** 가져오므로, 그 이름이 바뀌면 이 단언이 붉어 설명도 함께 움직인다.
+   */
+  it('「면허」의 설명이 그 조작의 이름을 담는다', () => {
+    const why = ONBOARDING_ITEM_DISPLAY.LICENSES.why ?? '';
+
+    expect(LICENSES_DECLARED_TOGGLE_NAME.length, '조작의 이름이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
+    expect(why).toContain(LICENSES_DECLARED_TOGGLE_NAME);
+    // 앞 판의 문면(조작을 말하지 않는 꼴)이 돌아오지 않는다.
+    expect(why).not.toContain('없다고 답한 것도');
+  });
+
+  /** 끈 상태의 덧말은 **그 상태의 이름**을 쓴다 — 요청의 모양이 아니라 운영자가 얻는 상태다. */
+  it('끈 상태의 덧말이 그 상태의 표시와 같은 낱말을 쓴다', () => {
+    expect(LICENSES_DECLARED_OFF_NOTE).toContain(QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label);
+    // 앞 판의 문면(요청의 모양)이 돌아오지 않는다.
+    expect(LICENSES_DECLARED_OFF_NOTE).not.toContain('비워 보냅니다');
   });
 
   /** 항목 전수에 설명이 있다 — 그리는 자리가 빈 줄을 만들지 않는다. */

@@ -148,9 +148,13 @@ export const DATA_SCOPE_HEADING = '데이터 범위';
  * 사실이 선다. 수는 [RESULT_PENDING_SLOTS] 의 길이에서 나온다 — 손으로 적으면 자리를 더하거나
  * 빼는 날 둘이 갈린다.
  *
+ * **수를 인자로 받지 않는다**(cr r1 L-6) — 그 표가 **같은 모듈**에 있으므로 길이를 여기서
+ * 읽으면 호출부가 틀린 수를 넣을 자리가 사라진다(앞 판은 호출부와 짝 test 가 같은 식을 적어
+ * 막고 있었다 — 그 둘이 갈리는 날이 오면 화면이 틀린 수를 말한다).
+ *
  * **배지를 요약으로 올리지 않는다**: 넷이 같은 분류인 것은 오늘의 우연이고 분류는 둘이다
  * ([pendingBadgeOf]). 요약에 하나를 세우면 분류가 섞이는 날 그 글자가 거짓이 된다.
  */
-export function dataScopeSummaryTextOf(count: number): string {
-  return `아직 지원하지 않는 지표가 ${count}개 있습니다`;
+export function dataScopeSummaryTextOf(): string {
+  return `아직 지원하지 않는 지표가 ${RESULT_PENDING_SLOTS.length}개 있습니다`;
 }

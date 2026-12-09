@@ -4,7 +4,7 @@ import { readDataFreshness } from '../api/queries';
 import { DATA_FRESHNESS_QUERY_KEY } from '../api/queryKeys';
 import {
   branchFreshnessTextOf,
-  FRESHNESS_UNKNOWN_TEXT,
+  OPENING_FRESHNESS_UNKNOWN_TEXT,
   openingBranchOf,
 } from '../display/freshnessDisplay';
 
@@ -50,7 +50,7 @@ export function FreshnessLine({ testId }: { readonly testId: string }) {
     가라앉은 뒤 갈래가 없는 경로는 둘이다 — 읽기가 실패했다 · 응답에 그 갈래가 없다(배포
     비틀림). 둘 다 「확인하지 못했다」이고, 그 둘을 가르는 것은 이 줄의 일이 아니다.
   */
-  const text = freshness.isPending ? '' : branch === undefined ? FRESHNESS_UNKNOWN_TEXT : branchFreshnessTextOf(branch);
+  const text = freshness.isPending ? '' : branch === undefined ? OPENING_FRESHNESS_UNKNOWN_TEXT : branchFreshnessTextOf(branch);
 
   return (
     <p data-testid={testId} role="status" className="text-xs text-ink-soft">

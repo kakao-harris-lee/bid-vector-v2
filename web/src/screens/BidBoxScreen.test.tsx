@@ -9,7 +9,7 @@ import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { ACTION_OPERATION, BID_BOX_TABS, STATE_TAB, tabOf, type BidBoxActionKind } from '../display/bidBoxDisplay';
 import { BID_CASE_STATE_DISPLAY, NEXT_CHECKPOINT_DISPLAY, type BidCaseState } from '../display/caseDisplay';
-import { branchFreshnessTextOf, FRESHNESS_UNKNOWN_TEXT, openingBranchOf } from '../display/freshnessDisplay';
+import { branchFreshnessTextOf, OPENING_FRESHNESS_UNKNOWN_TEXT, openingBranchOf } from '../display/freshnessDisplay';
 
 import { BidBoxScreen } from './BidBoxScreen';
 
@@ -1264,7 +1264,7 @@ describe('화면 D — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
     renderScreen();
 
     const line = await screen.findByTestId('bid-box-freshness');
-    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
+    await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
   });
 
   /** 「읽는 중」은 「확인하지 못했다」가 아니다 — 노드는 서고 글자는 비어 있다. */

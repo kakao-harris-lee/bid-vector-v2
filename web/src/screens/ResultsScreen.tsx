@@ -36,6 +36,7 @@ import {
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { FreshnessLine } from './FreshnessLine';
+import { DisclosureMarker, SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
 import { ResultCard } from './ResultCard';
 import { ResultsAggregate } from './ResultsAggregate';
 
@@ -91,16 +92,14 @@ function DataScope() {
       바꾸면 거동 0 의 증인이 함께 움직인다(17A r1 cr ⑨ 의 처방).
     */
     <details data-testid="results-pending" className="group rounded-lg border border-dashed border-line p-4">
-      <summary
-        data-testid="results-pending-summary"
-        className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 text-sm font-medium"
-      >
-        <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">
-          ▸
-        </span>
+      <summary data-testid="results-pending-summary" className={SECTION_SUMMARY_CLASS}>
+        {/* **이미 있는 것을 쓴다**(M18/18B D-18). 앞 판은 그 class 를 베끼면서 굵기 하나를
+            다르게 적었다(`font-medium`) — 같은 관례를 따른다고 적은 두 자리가 서로 다른 굵기로
+            섰다. 상수로 맞추면서 이 요약 줄의 굵기가 **한 단 올라간다**(보이는 변화 하나). */}
+        <DisclosureMarker />
         <span>{DATA_SCOPE_HEADING}</span>
         <span data-testid="results-pending-count" className="text-xs font-normal text-ink-soft">
-          {dataScopeSummaryTextOf(RESULT_PENDING_SLOTS.length)}
+          {dataScopeSummaryTextOf()}
         </span>
       </summary>
       <dl className="mt-3 grid gap-2 sm:grid-cols-2">

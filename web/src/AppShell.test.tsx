@@ -617,6 +617,24 @@ describe('로그아웃', () => {
     expect(explain?.className).not.toMatch(/\bsr-only\b/u);
   });
 
+  /**
+   * **초점의 여는 방향**(cr r1 L-1) — 확인이 열리면 초점이 **확인 버튼**으로 간다.
+   *
+   * 앞 판은 돌아오는 방향만 재고 있었고, 그 한 줄을 걷어도 42 test 가 전부 통과했다(리뷰어의
+   * 실측). 첫 누름의 버튼은 확인 묶음으로 바뀌어 사라지므로, 보내지 않으면 초점이 문서 몸통에
+   * 떨어져 키보드 운영자가 자리를 잃는다.
+   */
+  it('확인이 열리면 초점이 확인 버튼으로 간다', async () => {
+    stub({ signOutStatus: 204 });
+    await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('sign-out-confirm')));
+  });
+
   /** 확인 버튼의 글자는 **그 행동의 이름**이다 — 「확인」만으로는 무엇을 확인하는지 모른다. */
   it('확인 버튼의 글자가 행동의 이름이다', async () => {
     stub({ signOutStatus: 204 });

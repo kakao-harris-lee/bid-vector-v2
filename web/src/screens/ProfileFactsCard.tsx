@@ -6,7 +6,12 @@ import { Button } from '../components/Button';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { termsOf } from '../display/editSessionDisplay';
-import { QUALIFICATION_STATE_DISPLAY, qualificationStateOf } from '../display/profileDisplay';
+import {
+  LICENSES_DECLARED_OFF_NOTE,
+  LICENSES_DECLARED_TOGGLE_NAME,
+  QUALIFICATION_STATE_DISPLAY,
+  qualificationStateOf,
+} from '../display/profileDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 
 import { attemptOf, ProfileWriteFailure, useProfileWrite } from './profileWrites';
@@ -127,8 +132,10 @@ export function ProfileFactsCard({
             checked={form.licensesDeclared}
             onChange={(event) => setFacts({ ...form, licensesDeclared: event.target.checked })}
           />
-          면허를 입력함
-          <span className="text-xs text-ink-soft">(끄면 면허 목록을 비워 보냅니다)</span>
+          {LICENSES_DECLARED_TOGGLE_NAME}
+          {/* 덧말은 **끈 상태가 만드는 것**을 말한다(M18/18B D-17) — 앞 판은 요청의 모양
+              (「면허 목록을 비워 보냅니다」)을 말하고 운영자가 얻는 상태를 말하지 않았다. */}
+          <span className="text-xs text-ink-soft">{LICENSES_DECLARED_OFF_NOTE}</span>
         </label>
         <div className="mt-2">
           <Button

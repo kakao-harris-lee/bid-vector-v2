@@ -1603,7 +1603,7 @@ export function WorksheetScreen() {
               {exits.map((one) => (
                 <Button
                   key={one.kind}
-                  testId={EXIT_TEST_ID[one.kind as ExitActionKind]}
+                  testId={EXIT_TEST_ID[one.kind]}
                   onClick={() => setExiting(one)}
                   disabled={exit.isPending || resume.isPending}
                 >

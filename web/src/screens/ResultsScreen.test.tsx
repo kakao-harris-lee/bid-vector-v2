@@ -26,7 +26,7 @@ import {
 } from '../display/openingResultDisplay';
 import {
   branchFreshnessTextOf,
-  FRESHNESS_UNKNOWN_TEXT,
+  OPENING_FRESHNESS_UNKNOWN_TEXT,
   openingBranchOf,
 } from '../display/freshnessDisplay';
 import {
@@ -1251,7 +1251,7 @@ describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
 
     const count = screen.getByTestId('results-pending-count');
     expect(RESULT_PENDING_SLOTS.length, '표가 비면 아래 단언이 공허하다').toBeGreaterThan(0);
-    expect(count.textContent).toBe(dataScopeSummaryTextOf(RESULT_PENDING_SLOTS.length));
+    expect(count.textContent).toBe(dataScopeSummaryTextOf());
     // 수가 **보인다** — 시각 은폐로 내리면 접힌 요약이 아무것도 말하지 않는다.
     expect(count.className, '수를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
     // 요약 **안**에 있다 — 본문으로 내리면 접힌 동안 보이지 않는다.
@@ -1375,7 +1375,7 @@ describe('화면 E — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
     renderScreen();
 
     const line = await screen.findByTestId('results-freshness');
-    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
+    await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
   });
 
   it('신선도를 읽지 못해도 그 자리가 비지 않는다', async () => {
@@ -1383,6 +1383,6 @@ describe('화면 E — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
     renderScreen();
 
     const line = await screen.findByTestId('results-freshness');
-    await waitFor(() => expect(line.textContent).toBe(FRESHNESS_UNKNOWN_TEXT));
+    await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
   });
 });

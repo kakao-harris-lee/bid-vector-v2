@@ -378,10 +378,21 @@ const EXIT_ACTION = {
  * 그 상태에서 열린 내려놓기 — **표에서 유도한다**. 상태별로 다시 적으면 사본이 둘이 되고
  * 한쪽만 고쳐진다(이 파일의 선택지 문면이 같은 이유로 상태 표에서 온다).
  */
-export function exitsOf(state: BidCaseState): readonly BidBoxAction[] {
-  return EXIT_ORDER.filter((kind) => EXIT_FROM_STATES[kind].some((one) => one === state)).map(
-    (kind) => EXIT_ACTION[kind],
-  );
+/**
+ * 그 상태에서 **열린 내려놓기의 종류** — 아래 둘이 이 하나를 쓴다(cr r1 L-4).
+ *
+ * 왜 꺼냈나: 앞 판은 행동 목록을 돌며 `kind` 를 `ExitActionKind` 로 **캐스트**했다. 그 값의
+ * 정적 타입은 행동 전수(`BidBoxActionKind`)라 캐스트가 검사를 껐고, 내려놓기 종류가 늘면
+ * 컴파일이 아니라 **화면에 `undefined` 가 실렸다**(이어 붙이는 자리가 그것을 글자로 만든다).
+ * 종류를 바로 돌리면 그 캐스트가 사라진다.
+ */
+function openExitKindsOf(state: BidCaseState): readonly ExitActionKind[] {
+  return EXIT_ORDER.filter((kind) => EXIT_FROM_STATES[kind].some((one) => one === state));
+}
+
+/** 그 상태에서 열린 내려놓기 — `kind` 가 **내려놓기 종류로 좁혀져** 나간다(호출부의 캐스트 0). */
+export function exitsOf(state: BidCaseState): readonly (BidBoxAction & { readonly kind: ExitActionKind })[] {
+  return openExitKindsOf(state).map((kind) => EXIT_ACTION[kind]);
 }
 
 /**
@@ -418,7 +429,7 @@ export const EXIT_REVERSIBILITY = {
 
 /** 열린 내려놓기의 되돌림 문면 — 화면이 상태를 보고 글자를 고르지 않는다. */
 export function exitReversibilityOf(state: BidCaseState): readonly string[] {
-  return exitsOf(state).map((one) => EXIT_REVERSIBILITY[one.kind as ExitActionKind]);
+  return openExitKindsOf(state).map((kind) => EXIT_REVERSIBILITY[kind]);
 }
 
 /**

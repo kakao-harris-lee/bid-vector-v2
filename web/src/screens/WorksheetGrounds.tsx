@@ -50,8 +50,13 @@ export const SECTION_SUMMARY_CLASS = 'flex min-h-12 cursor-pointer flex-wrap ite
  *
  * 그래서 표지를 직접 그린다. 접힘·펼침은 `<details>` 의 상태라 CSS 로 돌리고(`open` 선택자),
  * 보조기기는 네이티브 역할·확장 상태를 UA 에서 받으므로 이 표지는 **장식**이다(`aria-hidden`).
+ *
+ * **내보낸다**(M18/18B D-18): 설정의 「고급」과 결과의 「데이터 범위」가 같은 꼴을 쓴다. 앞 판은
+ * 그 둘이 이 `span` 을 **글자까지 같게 베꼈고**, 그래서 표지·회전·글자색(대비 축)이 바뀌는 날
+ * 세 자리를 각자 고쳐야 했다. 베낀 자리는 `disclosure-marker` 표지로 재는 단언의 모집단에도
+ * 들지 않았다.
  */
-function DisclosureMarker() {
+export function DisclosureMarker() {
   return (
     <span
       data-testid="disclosure-marker"

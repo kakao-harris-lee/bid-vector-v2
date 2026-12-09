@@ -863,19 +863,49 @@ describe('설정 — 고급 묶음 (18B D-5′)', () => {
   });
 
   /**
-   * **접힌 채로도 그 사실이 보인다** — 비워 둔 계정의 요약이 「판정 전에 멈춘다」를 든다.
-   * 알약을 본문으로 내리는 변이가 이 자리에서 붉는다(요약 안에 있는지를 **구조로** 본다).
+   * **접힌 채로도 그 사실이 「보인다」**(M18/18B D-16 · cr r1 M-2).
+   *
+   * 앞 판은 그 문장이 2층 라벨의 **숨은 층**에 있었고(접힌 채로는 `sr-only`) 단언은
+   * `summary.textContent` 를 봤다 — `textContent` 는 시각 은폐와 보이는 글자를 **가르지
+   * 못하므로** 「시각 은폐로 내리는 변이」가 초록이었다. 이제 숨김 class 의 **부재**로 잰다
+   * (같은 라운드의 항목 설명 자리가 이미 그 축을 쓴다). 상자는 좁은 폭 여정이 잰다.
    */
-  it('비워 둔 계정은 접힌 요약에서 그 사실을 읽는다', async () => {
+  it('비워 둔 계정은 접힌 요약에서 그 문장을 보이는 글자로 읽는다', async () => {
     renderScreen();
 
     const summary = await screen.findByTestId('strategy-advanced-summary');
     const badge = screen.getByTestId('strategy-advanced-state');
+    const why = screen.getByTestId('strategy-advanced-why');
 
     expect(summary.contains(badge), '상태 알약이 요약 밖으로 내려갔다').toBe(true);
     expect(badge.textContent).toContain(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.label);
-    // 설명은 알약의 아래층이 든다 — 그 노드가 같은 묶음 안에 있다.
-    expect(summary.textContent).toContain(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why);
+    // 문장이 요약 **안**에 있고 **시각 은폐가 아니다**.
+    expect(summary.contains(why), '그 문장이 요약 밖으로 내려갔다').toBe(true);
+    expect(why.textContent).toBe(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why);
+    expect(why.className, '그 문장을 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+  });
+
+  /**
+   * **요약 안에 포커스 가능한 자손이 0 이다**(D-16). `<summary>` 는 보조기기에 펼침 버튼으로
+   * 노출되므로 그 안의 버튼은 **버튼 안의 버튼**이고, 키보드 차례에서 두 조작이 한 줄에 겹친다.
+   * 알약을 2층 라벨로 되돌리는 변이가 이 자리에서 붉는다.
+   */
+  it('접힌 요약 안에 누를 것이 없다', async () => {
+    renderScreen();
+
+    const summary = await screen.findByTestId('strategy-advanced-summary');
+    const focusable = summary.querySelectorAll('button, a[href], input, select, textarea, [tabindex]');
+
+    expect([...focusable].map((one) => one.tagName)).toStrictEqual([]);
+  });
+
+  /** 말할 것이 없는 상태에는 그 자리가 **서지 않는다** — 빈 줄을 만들지 않는다. */
+  it('두 값이 다 있으면 그 문장의 자리가 없다', async () => {
+    mocked.readStrategy.mockResolvedValue(strategy({ bidNowThreshold: 0.8, reviewThreshold: 0.5 }));
+    renderScreen();
+
+    await screen.findByTestId('strategy-advanced-summary');
+    expect(screen.queryByTestId('strategy-advanced-why')).toBeNull();
   });
 
   it('두 값이 다 있으면 요약이 입력함을 말한다', async () => {

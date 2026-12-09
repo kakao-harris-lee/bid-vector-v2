@@ -716,3 +716,35 @@ test('설정 — 시평액 입력 셋의 라벨이 눈에 보인다', async ({ p
     '라벨이 시각적으로 숨겨졌다 — 눈으로 보는 운영자에게는 빈 상자다',
   ).toStrictEqual([]);
 });
+
+/**
+ * **접힌 「고급」의 그 문장이 좁은 폭에서 보이고 넘치지 않는다**(M18/18B D-16 · cr r1 M-2).
+ *
+ * 왜 여정인가: 「보인다」는 글자의 존재가 아니라 **상자**다. jsdom 은 CSS 가 없어 시각 은폐를
+ * class 로만 가를 수 있고(단위 층이 그 축을 든다), 좁은 폭에서 **요약 줄이 넘치는지**는 브라우저
+ * 에서만 선다 — 그 문장은 요약의 `flex-wrap` 안에서 제 줄로 떨어져야 한다.
+ */
+test('좁은 폭에서 「고급」 요약의 그 문장이 상자를 갖고 넘치지 않는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSettings(page);
+
+  const summary = page.getByTestId('strategy-advanced-summary');
+  const why = page.getByTestId('strategy-advanced-why');
+  await expect(summary).toBeVisible();
+  await expect(why).toBeVisible();
+
+  const outer = await summary.boundingBox();
+  const inner = await why.boundingBox();
+  expect(outer, '요약이 상자를 갖지 않는다').not.toBeNull();
+  expect(inner, '그 문장이 상자를 갖지 않는다 — 시각 은폐로 서 있다').not.toBeNull();
+  // **눈에 보이는 크기**다(1×1px 시각 은폐가 아니다).
+  expect(inner!.width, '그 문장의 폭이 1px 이다').toBeGreaterThan(1);
+  expect(inner!.height, '그 문장의 높이가 1px 이다').toBeGreaterThan(1);
+  // 요약 상자 **안**에 있고 가로로 넘치지 않는다(제 줄로 떨어진다).
+  expect(inner!.x + inner!.width).toBeLessThanOrEqual(outer!.x + outer!.width + 1);
+  expect(inner!.y, '그 문장이 알약과 같은 줄에 겹쳤다').toBeGreaterThan(outer!.y);
+
+  // 요약 안에 **누를 것이 없다**(D-16) — 보조기기의 펼침 버튼 안의 버튼을 만들지 않는다.
+  expect(await summary.locator('button, a[href], input, select, textarea, [tabindex]').count()).toBe(0);
+});

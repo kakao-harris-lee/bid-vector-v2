@@ -71,6 +71,26 @@ export const UNJUDGED_AXIS_DISPLAY: Readonly<Record<UnjudgedAxis, StateDisplay>>
  */
 export type QualificationState = 'UNSET' | 'LICENSES_NOT_DECLARED' | 'DECLARED';
 
+/**
+ * **면허 입력을 켜고 끄는 조작의 이름**(M18/18B D-17) — 그 체크상자의 글자와 그것을 가리키는
+ * 설명이 **한 자리**에서 온다.
+ *
+ * 왜 한 자리인가: 시작하기의 「면허」 설명이 그 조작을 **이름으로** 가리킨다. 글자를 두 곳에
+ * 적으면 조작의 이름을 다시 볼 때 설명이 **없는 조작**을 가리키게 된다(18A 의 어휘 치환에서
+ * 실제로 그 꼴이 났다 — 앞 판의 설명이 가리키던 상태가 조용히 갈아타졌다).
+ */
+export const LICENSES_DECLARED_TOGGLE_NAME = '면허를 입력함';
+
+/**
+ * 그 조작을 **끄면 무엇이 되는가**(D-17) — 체크상자 곁의 덧말이다.
+ *
+ * 앞 판은 「(끄면 면허 목록을 비워 보냅니다)」였다. 그것은 **요청의 모양**을 말하고 운영자가
+ * 얻는 상태를 말하지 않는다: 끈 상태는 「미신고」로 가고(서버가 그 세 상태를 요청에서도
+ * 보존한다) 그 상태의 면허 판정은 **서지 않는다**([QUALIFICATION_STATE_DISPLAY] 의
+ * `LICENSES_NOT_DECLARED` 가 그 표시다). 그래서 덧말이 그 사실을 말한다.
+ */
+export const LICENSES_DECLARED_OFF_NOTE = '(끄면 면허 입력 전으로 남아 면허 판정을 하지 못합니다)';
+
 export const QUALIFICATION_STATE_DISPLAY = {
   UNSET: { label: '프로필 입력 전', why: '아직 입력 전입니다', tone: 'absent' },
   LICENSES_NOT_DECLARED: {
