@@ -242,6 +242,18 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '다음 단계 id. 글자를 만들지 않는다',
   },
+  // M18/18B D-8′ⓐ — 항목 하나를 가리키는 주소와 그 되읽기. **주소이고 표시 어휘가 아니다**
+  // (항목 어휘는 계약 enum 이고 화면에 보이는 글자는 항목 표의 이름이 든다).
+  {
+    key: 'display/onboardingDisplay.ts#onboardingItemPath',
+    kind: OTHER_AXIS,
+    why: '항목 하나를 가리키는 주소. 화면 글자가 아니라 라우터로 간다',
+  },
+  {
+    key: 'display/onboardingDisplay.ts#stepForItemParam',
+    kind: OTHER_AXIS,
+    why: '주소의 질의 → 단계 id. 어휘 밖이면 없음이고 글자를 만들지 않는다',
+  },
 
   // ── 개찰 결과 축 ───────────────────────────────────────────────────────────
   {

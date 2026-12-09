@@ -7,6 +7,10 @@ import { UNJUDGED_AXIS_DISPLAY } from './worksheetDisplay';
 import {
   itemRowsOf,
   nextStepWithPending,
+  onboardingItemPath,
+  ONBOARDING_ITEM_PARAM,
+  ONBOARDING_PATH,
+  stepForItemParam,
   ONBOARDING_BANNER_WHY,
   ONBOARDING_ITEM_DISPLAY,
   ONBOARDING_ITEM_ORDER,
@@ -307,4 +311,46 @@ describe('다음 걸음 — 현재 단계 뒤부터 찾는다', () => {
       nextStepWithPending(checklist({ pending: ['TRADE_NAME', 'NARA_READINESS'] }), ONBOARDING_ITEM_STEP.TRADE_NAME),
     ).toBe(ONBOARDING_ITEM_STEP.TRADE_NAME);
   });
+});
+
+/**
+ * **그 항목으로 가는 주소**(M18/18B D-8′ⓐ) — 워크시트의 「면허 입력하기」가 이 길로 온다.
+ *
+ * 축이 **항목**인 것이 요점이다: 어휘가 계약 enum 이라 전수가 컴파일로 서고, 부르는 쪽이 아는
+ * 것도 「면허」라는 항목이다. 모르는 값은 **무시한다** — 폴백으로 다른 단계를 열면 그 값이
+ * 조용히 「첫 단계」로 읽힌다.
+ */
+describe('시작하기 주소 — 항목 하나를 가리킨다 (D-8′ⓐ)', () => {
+  it('항목 전수가 제 단계로 풀린다', () => {
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      expect(stepForItemParam(item), item).toBe(ONBOARDING_ITEM_STEP[item]);
+    }
+  });
+
+  it('주소에 항목 이름과 질의 이름이 함께 선다', () => {
+    expect(onboardingItemPath('LICENSES')).toBe(`${ONBOARDING_PATH}?${ONBOARDING_ITEM_PARAM}=LICENSES`);
+  });
+
+  /** 짓는 주소를 **되읽으면 같은 단계**다 — 두 함수가 같은 질의 이름을 쓰는지 왕복으로 본다. */
+  it('지은 주소를 되읽으면 그 항목의 단계다', () => {
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      const query = new URL(onboardingItemPath(item), 'https://example.test').searchParams;
+      expect(stepForItemParam(query.get(ONBOARDING_ITEM_PARAM)), item).toBe(ONBOARDING_ITEM_STEP[item]);
+    }
+  });
+
+  it('질의가 없으면 가리키는 단계가 없다', () => {
+    expect(stepForItemParam(null)).toBeNull();
+  });
+
+  /**
+   * **어휘 밖의 값은 무시한다** — 빈 글자 · 모르는 이름 · **프로토타입 이름**까지.
+   * 맨 색인이면 `constructor` 가 표 밖 값을 답으로 낸다(이 저장소의 조회 관례가 닫은 자리다).
+   */
+  it.each(['', 'LICENSE', 'constructor', '__proto__', 'toString', 'hasOwnProperty'])(
+    '어휘 밖의 값(%s)은 아무 단계도 가리키지 않는다',
+    (raw) => {
+      expect(stepForItemParam(raw)).toBeNull();
+    },
+  );
 });

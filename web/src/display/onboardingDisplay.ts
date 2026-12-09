@@ -189,6 +189,46 @@ export const ONBOARDING_ITEMS_NARROWING_SUGGESTIONS = [
  * 그 축을 지우면 이 자리가 `tsc` 에서 멈춘다 — 「판정이 생겼는데 아직 지원하지 않는다고 말하는」
  * 상태가 조용히 남지 않는다.
  */
+/**
+ * 시작하기의 **그 항목으로 가는 주소**(M18/18B D-8′ⓐ).
+ *
+ * 앞 판에서 워크시트의 「면허 입력하기」는 `/start` 로 갔다 — **화면 전체**다. 미완이 여럿이면
+ * 마법사가 단계 차례에서 앞선 것을 고르므로 면허 절이 **닫힌 채** 섰고, 운영자는 그 자리를 다시
+ * 찾아야 했다.
+ *
+ * 축이 **항목**인 이유: 그 어휘는 계약 enum 이고([ONBOARDING_ITEM_STEP] 이 전수를 컴파일로 든다)
+ * 부르는 쪽이 아는 것도 「면허」라는 **항목**이다. 단계 축이면 호출부가 내부 단계 이름을 알아야
+ * 하고, 계약이 항목을 옮기는 날 그 주소가 조용히 틀린다.
+ *
+ * 경로 글자는 라우트 표의 자리와 같아야 한다 — 그 표를 들여오면 화면 → 표 → 화면 고리가 생기므로
+ * (`paths.ts` 의 KDoc 이 그 사유를 든다) 글자로 적고 짝 단언이 라우트 표와 맞댄다.
+ */
+export const ONBOARDING_PATH = '/start';
+
+/** 주소의 질의 이름 — 화면과 부르는 쪽이 **같은 상수**를 쓴다(사본을 두지 않는다). */
+export const ONBOARDING_ITEM_PARAM = 'item';
+
+export function onboardingItemPath(item: OnboardingItem): string {
+  return `${ONBOARDING_PATH}?${ONBOARDING_ITEM_PARAM}=${encodeURIComponent(item)}`;
+}
+
+/**
+ * 주소의 질의 → 열 단계. **어휘 밖의 값은 무시한다**(`null`).
+ *
+ * 폴백으로 다른 단계를 열지 않는 것이 요점이다: 모르는 값에 첫 단계를 주면 그 값이 조용히
+ * 「첫 단계」로 읽히고, 그때 화면은 **묻지도 않은 자리**를 연다. 무시하면 평소의 「첫 미완」
+ * 거동 그대로다.
+ *
+ * `Object.hasOwn` 이다 — 맨 색인은 `constructor` 같은 프로토타입 이름에서 표 밖 값을 답으로
+ * 낸다(이 저장소의 조회 관례 그대로).
+ */
+export function stepForItemParam(raw: string | null): OnboardingStepId | null {
+  if (raw === null || !Object.hasOwn(ONBOARDING_ITEM_STEP, raw)) {
+    return null;
+  }
+  return ONBOARDING_ITEM_STEP[raw as OnboardingItem];
+}
+
 export const ONBOARDING_ITEM_UNJUDGED_AXIS = {
   HEADQUARTERS_REGION: 'QUAL_08_REGION',
   CONSTRUCTION_CAPACITY: 'QUAL_11_CONSTRUCTION_CAPACITY',

@@ -8,7 +8,11 @@ import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
-import { SEARCH_LICENSE_NOT_JUDGED_TEXT, SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
+import {
+  SEARCH_LICENSE_NOT_JUDGED_TEXT,
+  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTIONS_SET_NAME,
+} from '../display/noticeDisplay';
 import {
   LICENSE_UNCERTAIN_REASON_DISPLAY,
   UNJUDGED_AXES_HEADING,
@@ -1171,13 +1175,13 @@ function todayPastNotice(): queries.SuggestedNotice {
 describe('화면 B — 머리 요약 (M14/14B)', () => {
   freezeClock();
 
-  it('기본 상태의 요약이 지금 볼 공고와 서버의 전체 건수를 말한다', async () => {
+  it('기본 상태의 요약이 집합의 이름과 서버의 전체 건수를 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고');
+    expect(summary.textContent).toContain(SUGGESTIONS_SET_NAME);
     expect(summary.textContent).toContain('7');
     // 제안을 「자격 통과」로 부르면 정직성 퇴행이다(계약 「데이터」 절).
     expect(summary.textContent, '제안 집합을 자격 통과로 불렀다').not.toContain('자격 통과');
@@ -1264,7 +1268,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고 1건');
+    expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 1건`);
     expect(
       summary.textContent?.includes('오늘 마감'),
       `${_label}: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`,
@@ -1285,7 +1289,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고 2건');
+    expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 2건`);
     expect(summary.textContent, '보이지 않는 건까지 센 척했다').not.toContain('오늘 마감');
   });
 
@@ -1846,5 +1850,45 @@ describe('화면 B — 되돌아간 자리', () => {
 
     const label = agency.querySelector('.sr-only');
     expect(label?.textContent?.trim(), '기관명이 설명 없이 읽힌다').toBe(NOTICE_AGENCY_LABEL);
+  });
+});
+
+/**
+ * **머리와 소제목이 한 상수를 읽는다**(M18/18B D-8′ⓒ · 사후 리뷰 M-32).
+ *
+ * 머리의 글자가 집합의 **근거**를 말한다(앞 판은 「지금 볼 공고」라 왜 이 목록인지 말하지
+ * 않았다). 그리고 「통과」를 쓰지 않는다 — 그 낱말은 면허 판정 쪽 어휘라 머리에서 쓰면 자격
+ * 판정으로 읽힐 여지가 남는다(제안의 보류는 **미달이 아니다**).
+ */
+describe('화면 B — 집합의 이름이 한 자리에서 온다 (18B D-8′ⓒ)', () => {
+  it('머리 요약과 패널 소제목이 같은 이름을 쓴다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [SUGGESTION],
+      total: 1,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    const summary = await screen.findByTestId('home-header-summary');
+    // 소제목은 제안 패널의 머리다 — 그 패널 안의 차례 줄과 **같은 묶음**에 있다.
+    const panel = (await screen.findByTestId('suggestion-order')).closest('div');
+
+    expect(summary.textContent).toContain(SUGGESTIONS_SET_NAME);
+    expect(panel?.parentElement?.textContent ?? '').toContain(SUGGESTIONS_SET_NAME);
+  });
+
+  /** 집합의 **근거**를 말한다 — 감시 조건이 그 근거다. */
+  it('이름이 집합의 근거를 말한다', () => {
+    expect(SUGGESTIONS_SET_NAME).toContain('감시 조건');
+  });
+
+  /**
+   * **「통과」를 쓰지 않는다** — 면허 판정의 어휘와 섞이면 화면이 하지 않은 판정을 했다고 말한다.
+   * 그 낱말로 되돌리는 변이가 이 자리에서 붉는다.
+   */
+  it('판정의 낱말을 쓰지 않는다', () => {
+    expect(SUGGESTIONS_SET_NAME).not.toContain('통과');
+    expect(SUGGESTIONS_SET_NAME).not.toContain('자격');
   });
 });

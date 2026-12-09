@@ -28,6 +28,7 @@ import {
   NOTICES_RESULT_STATE_DISPLAY,
   SUGGESTIONS_ORDER_TEXT,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
+  SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
 import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock } from '../display/timeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
@@ -68,7 +69,7 @@ function watchSummaryTextOf(
   listed: { readonly rows: readonly { readonly deadlineAt?: string | null }[]; readonly total: number },
   now: Date,
 ): string {
-  const head = `지금 볼 공고 ${listed.total}건`;
+  const head = `${SUGGESTIONS_SET_NAME} ${listed.total}건`;
   if (listed.total !== listed.rows.length) {
     return head;
   }
@@ -780,7 +781,7 @@ export function TodayNoticesScreen() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-bold">감시 조건을 통과한 공고</h3>
+          <h3 className="text-sm font-bold">{SUGGESTIONS_SET_NAME}</h3>
           {suggestions.isPending ? <Skeleton testId="suggestions-loading" rows={2} /> : null}
           {suggestions.isError ? (
             <ErrorFace testId="suggestions-error" onRetry={() => void suggestions.refetch()} />

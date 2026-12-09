@@ -7,6 +7,7 @@ import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { BASE_AMOUNT_TERM_HINT, savedAmountDisplayOf } from '../display/moneyDisplay';
+import { onboardingItemPath } from '../display/onboardingDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -299,7 +300,12 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
       */}
       {reason === LICENSE_REASON_SOLVED_BY_INPUT ? (
         <p className="mt-2">
-          <LinkButton to="/start" testId="license-input-link">
+          {/*
+            **그 항목으로 바로 간다**(M18/18B D-8′ⓐ). 앞 판은 `/start` 로 보내 **화면 전체**를
+            열었고, 미완이 여럿이면 마법사가 앞선 단계를 골라 면허 절이 닫힌 채 섰다.
+            주소는 표시층이 짓는다 — 항목 어휘가 계약 enum 이라 그 자리가 전수를 컴파일로 든다.
+          */}
+          <LinkButton to={onboardingItemPath('LICENSES')} testId="license-input-link">
             면허 입력하기
           </LinkButton>
         </p>

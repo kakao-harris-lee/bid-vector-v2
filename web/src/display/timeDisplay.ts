@@ -136,6 +136,9 @@ function isRealDate(year: number, month: number, day: number): boolean {
 
 const MILLIS_PER_DAY = 86_400_000;
 
+/** 하루의 분 — 「하루를 넘게 남았는가」의 축이다(D-8′ⓑ). 달력일과 **다른 기계**다. */
+const MINUTES_PER_DAY = 24 * 60;
+
 /**
  * 그 순간이 **KST 의 어느 달력일인가** — epoch 로부터의 날 번호다. 오프셋을 더한 뒤 날로
  * 내림하므로 [kstText] 와 **같은 기계**를 쓴다(하나가 날을 넘겼는데 다른 하나가 안 넘기는 일이
@@ -314,11 +317,24 @@ export function remainingTimeDisplayOf(deadlineAt: string | null | undefined, no
   if (isPastDeadline(deadlineAt, now)) {
     return { kind: 'past', text: DEADLINE_PAST_TEXT };
   }
-  const days = kstDayNumber(deadline) - kstDayNumber(now.getTime());
-  if (days > 1) {
-    return { kind: 'readable', text: dayText(days) };
-  }
   const remainingMinutes = Math.floor((deadline - now.getTime()) / 60_000);
+  /*
+    **하루를 넘기면 날과 시각으로**(M18/18B D-8′ⓑ · 사후 리뷰 L-3).
+
+    앞 판은 달력일이 **둘 이상**일 때만 날로 말했고, 그래서 이튿날 마감이 시·분 분기로 떨어져
+    「38시간 13분」이 섰다(실측). 수가 틀리지는 않지만 사람이 세는 단위가 아니다.
+
+    술어가 **남은 시간**이지 달력일이 아니다: 달력으로 이튿날이어도 23:00 에 이튿날 00:30 이면
+    90분이고 그때는 「1시간 30분」이 맞다. 24시간 축은 그 둘을 가르고, 달력일 둘 이상은 늘 이
+    축에 들어온다(그래서 앞 판의 분기를 **삼킨다** — 분기가 둘에서 하나로 줄었다).
+
+    시각은 같은 모듈의 조각 함수에서 온다(18R-2 가 `slice` 의존을 걷은 그 자리) — 날 수와 시각이
+    한 기계에서 나오므로 하나가 날을 넘겼는데 다른 하나가 안 넘기는 일이 없다.
+  */
+  if (remainingMinutes >= MINUTES_PER_DAY) {
+    const days = kstDayNumber(deadline) - kstDayNumber(now.getTime());
+    return { kind: 'readable', text: `${dayText(days)} · ${kstPartsOf(deadline).time} 마감` };
+  }
   const hours = Math.floor(remainingMinutes / 60);
   const minutes = remainingMinutes % 60;
   if (hours === 0) {

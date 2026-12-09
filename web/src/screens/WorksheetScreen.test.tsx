@@ -11,7 +11,12 @@ import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
 import { DEADLINE_AT_LABEL } from '../display/timeDisplay';
-import { ACTIVE_BIDS_COUNT_NOTE, LICENSE_UNCERTAIN_REASON_DISPLAY } from '../display/worksheetDisplay';
+import { onboardingItemPath } from '../display/onboardingDisplay';
+import {
+  ACTIVE_BIDS_COUNT_NOTE,
+  LICENSE_REASON_SOLVED_BY_INPUT,
+  LICENSE_UNCERTAIN_REASON_DISPLAY,
+} from '../display/worksheetDisplay';
 
 import { controlClass } from '../components/Button';
 import {
@@ -3511,6 +3516,33 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
     const body = document.querySelector(`[${LAYOUT_SLOT_ATTRIBUTE}="${TWO_COLUMN_BODY_SLOT}"]`);
     const cards = [...body!.children].filter((one) => one.getAttribute('data-testid') !== 'write-failure');
     expect(cards[0]).toBe(screen.getByTestId('qualification'));
+  });
+
+  /**
+   * **「면허 입력하기」가 그 항목으로 간다**(M18/18B D-8′ⓐ).
+   *
+   * 앞 판은 `/start` 로 보내 **화면 전체**를 열었고, 미완이 여럿이면 마법사가 단계 차례에서
+   * 앞선 것을 골라 면허 절이 닫힌 채 섰다. 주소를 **표시층에서 뽑아** 맞댄다 — 손으로 적으면
+   * 두 자리가 갈린다. 그 주소가 실제로 그 단계를 연다는 사실은 시작하기 화면의 test 가 든다.
+   *
+   * 그 링크는 **입력으로 풀리는 사유 하나**에만 선다(18A D-2) — 음성 대조를 함께 둔다.
+   */
+  it('입력으로 풀리는 사유에서 「면허 입력하기」가 그 항목을 가리킨다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: LICENSE_REASON_SOLVED_BY_INPUT });
+    renderScreen();
+    await askPrice();
+
+    const link = await screen.findByTestId('license-input-link');
+    expect(link.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
+  });
+
+  it('공고 쪽 사유에서는 그 링크가 서지 않는다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' });
+    renderScreen();
+    await askPrice();
+
+    await screen.findByTestId('qualification');
+    expect(screen.queryByTestId('license-input-link')).toBeNull();
   });
 });
 
