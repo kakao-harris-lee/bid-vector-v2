@@ -83,6 +83,18 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '공고 상태 축 — 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)가 아니다',
   },
+  // M18/18B D-6′ — 미판정 축의 집합 연산 둘. **글자를 만들지 않는다**(축 코드를 고르고 문면은
+  // 미판정 축 표가 든다). 그 표의 문면은 문체 게이트의 두 층이 본다.
+  {
+    key: 'display/noticeDisplay.ts#commonUnjudgedAxesOf',
+    kind: OTHER_AXIS,
+    why: '카드들이 공통으로 든 미판정 축 — 축 코드의 교집합이고 글자를 만들지 않는다',
+  },
+  {
+    key: 'display/noticeDisplay.ts#unjudgedAxesBeyond',
+    kind: OTHER_AXIS,
+    why: '공통 밖의 미판정 축 — 축 코드의 차집합이고 글자를 만들지 않는다',
+  },
   // M14/14A — 부재 어휘. 내는 것은 **사유의 평범한 한국어**이고 이 게이트가 금지하는 셋(금액
   // 토큰·명령 토큰·시각 원문)이 아니다. 시각·금액 모듈이 이것을 부르므로 폐포가 닿는다.
   {

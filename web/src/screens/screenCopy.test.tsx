@@ -695,7 +695,7 @@ function renderAll() {
           }
         />
         {DEADLINE_OFFSETS_IN_DAYS.map((offset) => (
-          <SuggestionCard key={`s${offset}`} suggestion={suggestionRow(offset)} now={NOW} action={null} />
+          <SuggestionCard commonUnjudgedAxes={[]} key={`s${offset}`} suggestion={suggestionRow(offset)} now={NOW} action={null} />
         ))}
         <BidBoxCard bidCase={bidCaseRow()} pending={false} onSend={noop} />
       </ul>

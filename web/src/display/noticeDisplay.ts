@@ -52,6 +52,48 @@ export const SUGGESTIONS_RESULT_STATE_DISPLAY = {
 export const SUGGESTIONS_ORDER_TEXT = '마감이 가까운 공고부터 보입니다';
 
 /**
+ * **미판정 축의 공통 부분**(M18/18B D-6′) — 목록 머리가 드는 집합이다.
+ *
+ * 왜 교집합인가: 계약은 그 목록을 **카드마다** 싣고, 오늘의 서버는 그것을 공고의 값과 무관한
+ * 모듈 상수에서 내므로 **구조상 카드마다 같다**. 그래서 카드마다 되풀이되는 그 줄을 머리 하나로
+ * 올릴 수 있다.
+ *
+ * 그런데 화면이 「같은가」를 **묻지 않는다**. 교집합을 머리에, 그 밖을 카드에 두면
+ *
+ *  · 전부 같은 오늘의 응답에서는 머리만 서고 카드의 줄은 비고,
+ *  · 배포 비틀림이나 서버 변경으로 갈리는 날에는 **공통은 머리 · 차이는 그 카드에서만** 선다.
+ *
+ * 계약이 요구한 두 문장이 **한 술어**에서 참이 된다 — 화면에 「같다」는 가정이 없다.
+ *
+ * 차례는 **서버가 준 차례**를 지킨다(첫 카드의 차례를 멤버십으로 거른다) — 정렬하면 계약이
+ * 「갈래 선언 순서를 유지한다」고 적은 축을 화면이 흔든다.
+ *
+ * 카드가 **하나도 없으면 공통도 없다**: 공집합의 교집합을 「전부」로 두면 목록이 빈 자리에서
+ * 머리가 축 셋을 말한다(그 공고들이 있지도 않다).
+ */
+export function commonUnjudgedAxesOf(
+  rows: readonly { readonly unjudgedAxes: readonly string[] }[],
+): readonly string[] {
+  const first = rows[0];
+  if (first === undefined) {
+    return [];
+  }
+  return first.unjudgedAxes.filter((axis) => rows.every((row) => row.unjudgedAxes.includes(axis)));
+}
+
+/**
+ * 이 카드에만 있는 축 — **공통 밖의 것**이다(M18/18B D-6′). 비면 그 카드에 줄이 서지 않는다.
+ *
+ * 차례도 그 카드가 받은 차례 그대로다.
+ */
+export function unjudgedAxesBeyond(
+  common: readonly string[],
+  axes: readonly string[],
+): readonly string[] {
+  return axes.filter((axis) => !common.includes(axis));
+}
+
+/**
  * 검색 결과 카드의 자격 자리 — **이 목록은 면허 판정을 싣지 않는다**.
  * `NoticeSummary` 에 `licenseVerdict` 칸이 아예 없으므로 「판정 보류」는 사실이 아니었다
  * (M18/18A U-3 · 지침 §3 — 물음표는 확인하려다 보류된 것에만 쓴다).

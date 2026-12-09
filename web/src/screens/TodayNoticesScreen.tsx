@@ -24,6 +24,7 @@ import {
   suggestionsEmptyDisplayOf,
 } from '../display/freshnessDisplay';
 import {
+  commonUnjudgedAxesOf,
   NOTICES_RESULT_STATE_DISPLAY,
   SUGGESTIONS_ORDER_TEXT,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
@@ -32,7 +33,7 @@ import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock
 import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
-import { NoticeCard, SuggestionCard } from './NoticeCard';
+import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
 import { OnboardingBanner } from './OnboardingScreen';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
@@ -488,6 +489,13 @@ export function TodayNoticesScreen() {
   const noticeSummary = noticePages?.[0];
   const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions, enabled: !searching });
   /**
+   * 카드들이 **공통으로** 든 미판정 축(M18/18B D-6′) — 목록 머리가 드는 집합이다.
+   *
+   * 목록이 **한 번** 센다: 카드마다 세면 같은 목록의 카드들이 서로 다른 교집합을 볼 수 있다
+   * (「지금」을 한 번 읽어 내리는 것과 같은 규율이다).
+   */
+  const commonUnjudgedAxes = commonUnjudgedAxesOf(suggestions.data?.rows ?? []);
+  /**
    * 신선도(M17/17C) — **검색 중에도 읽는다**. 「지금 보는 목록이 언제 것인가」는 제안이든 검색
    * 결과든 같은 사실이고, 수집이 멈춘 날 검색 결과 0 건을 「조건이 좁다」로 읽는 것이 이 slice 가
    * 고치려는 자리다.
@@ -813,6 +821,19 @@ export function TodayNoticesScreen() {
               <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
                 {SUGGESTIONS_ORDER_TEXT}
               </p>
+              {/*
+                **되풀이되던 줄을 머리 하나로**(M18/18B D-6′). 계약은 그 목록을 카드마다 싣고
+                오늘의 서버는 공고의 값과 무관한 상수에서 내므로 **구조상 카드마다 같다**.
+
+                그런데 화면이 「같은가」를 **묻지 않는다**: 교집합이 머리에 서고 그 밖이 카드에
+                선다. 그러면 전부 같은 오늘은 머리만 서고, 갈리는 날에도 **공통은 머리 · 차이는
+                그 카드에서만** 선다 — 계약의 두 문장이 한 술어에서 참이다.
+
+                표제가 **보이는 줄**이다: 계약이 이 목록을 내는 목적이 「면허만 보면 끝」으로
+                읽히지 않게 하는 것이고, 표제를 시각 은폐로 내리면 남는 글자는 조건 이름 셋뿐이다
+                (사후 리뷰가 HIGH 로 잡은 자리의 형제다).
+              */}
+              <UnjudgedAxes axes={commonUnjudgedAxes} testId="suggestions-unjudged" />
               <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (
                   <SuggestionCard
@@ -820,6 +841,7 @@ export function TodayNoticesScreen() {
                     suggestion={suggestion}
                     now={now}
                     action={actionFor(suggestion)}
+                    commonUnjudgedAxes={commonUnjudgedAxes}
                   />
                 ))}
               </ul>

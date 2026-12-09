@@ -18,6 +18,7 @@ import {
   assertOnlyAllowedOperations,
   journeyContext,
   signIn,
+  UNJUDGED_LABEL,
   watchRequests,
   type NoticeRow,
 } from './shared';
@@ -352,13 +353,36 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
       바로 그 오독을 막는 것이다. 제안 카드가 **서는 것이 보장된 자리**가 여기뿐이라 이 여정이
       그 상자를 잰다.
     */
-    const heading = card.getByTestId('suggestion-unjudged-label');
-    await expect(heading).toBeVisible();
-    const box = await heading.boundingBox();
-    expect(box, '미판정 축의 표제가 상자를 갖지 않는다').not.toBeNull();
-    expect(box!.width, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
-    expect(box!.height, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
+    /*
+      **그 줄이 목록 머리로 옮겼다**(M18/18B D-6′ · D-10). 서버가 그 목록을 **카드마다 같게**
+      싣으므로(공고의 값을 읽지 않는 모듈 상수다) 공통이 전부이고 카드의 줄은 서지 않는다 —
+      카드마다 되풀이되던 그 줄이 머리 하나가 된 것이 이 slice 의 변화다.
+
+      **옮긴 사실을 쌍으로 잰다**: 머리에 서고 카드에는 **없다**. 한쪽만 보면 둘 다 그리는
+      변이(되풀이가 그대로 남는 꼴)가 지나간다.
+    */
+    await expect(card.getByTestId('suggestion-unjudged')).toHaveCount(0);
   }
+
+  // 머리의 표제는 **상자를 갖는다** — 위 H-9 의 축이 옮긴 자리에서도 그대로 선다.
+  const heading = page.getByTestId('suggestions-unjudged-label');
+  await expect(heading).toBeVisible();
+  const box = await heading.boundingBox();
+  expect(box, '미판정 축의 표제가 상자를 갖지 않는다').not.toBeNull();
+  expect(box!.width, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
+  expect(box!.height, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
+  /*
+    그 머리가 **비어 있지 않고**, 보이는 조건 이름이 전부 **표가 아는 것**이다.
+
+    표 밖의 코드가 새면(서버가 축을 늘렸는데 번들이 모르면) 그 자리에 코드 글자가 서는데, 이
+    단언이 그것을 잡는다. 축 전수의 등식은 **단위 층**이 응답 꼴의 고정물로 잠그고, 워크시트
+    쪽은 그 화면의 여정이 응답의 배열과 직접 맞댄다 — 여기서 그 수를 다시 세지 않는다
+    (손으로 적은 축 이름을 여정에 두지 않는다).
+  */
+  const headText = (await page.getByTestId('suggestions-unjudged').textContent()) ?? '';
+  const known = Object.values(UNJUDGED_LABEL);
+  expect(known.length, '표가 비면 아래 단언이 공허하다').toBeGreaterThan(0);
+  expect(known.some((label) => headText.includes(label)), '머리에 아는 조건 이름이 하나도 없다').toBe(true);
 
   // ④ 조건을 **다시 비운다** — 빈 얼굴로 돌아오는 것이 이 여정의 마지막 단언이고, 그래서 이
   //    여정은 다른 여정의 순서를 바꾸지 않는다.
