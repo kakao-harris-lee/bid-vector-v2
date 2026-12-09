@@ -28,6 +28,7 @@ acceptance_commands:   # CI `web` job 의 명령 그대로. `container` 는 그 
   - (web) npm run test && npm run gate:tests && npm run build && npm run gate:boundary-canary
   - (web) npm run test:e2e
   - ./gradlew --no-daemon :app:bootJar && (web) npm run test:e2e:journey   # 빌드 래퍼로
+  - ./gradlew --no-daemon leakPatternGate   # evidence 커밋 뒤 — 그 게이트가 reports/evidence 를 훑는다(계약 갱신 ②)
 rollback: reports/evidence/m18/18r2/rollback.md
 review_lane: 설계 검토(세션 모델 — 대비 게이트의 모집단) → verifier ∥ code-reviewer(sonnet)
 ```
@@ -154,3 +155,16 @@ D-3a 대로 측정 밖이다.
 화면 표를 여정의 공유 모듈로 옮기고 그 표를 읽는 게이트의 경로를 함께 고친다 · 여정 spec 하나를 새로 세우고
 등록부에 올린다 · 단위 test 둘을 새로 세우고 **만드는 커밋에서** 등재한다 · 지우는 원시 요소의 test 줄을
 등록부에서 걷는다 · 글자 크기의 여정 단언은 대비 spec 과 한 훑기에 둔다.
+
+## 계약 갱신 ② — 구현 보고의 둘을 받아 (2026-12-09)
+
+- **D-13 비활성 컨트롤의 글자는 대비의 모집단 밖이다 — 상태로 가르고, 빠진 수를 잠근다.** 기준 자신이 비활성
+  구성요소의 글자를 예외로 든다. 여정 층의 첫 실행이 그 자리(비활성일 때의 버튼 하나)를 찾았고, 위반으로 세면
+  닫는 길이 비활성의 표지를 바꾸는 것뿐이라 「보이는 것 0」과 부딪친다. 다만 **그 예외가 새 우회다**: 글자를
+  비활성으로 표시하면 모집단에서 사라진다. 그래서 ⓐ 예외는 브라우저가 아는 **비활성 상태**(양식 컨트롤의 그
+  상태와 그 자손)로 가르고 임의로 달 수 있는 속성 하나만으로는 받지 않는다 — 그 속성으로 흐려진 글자가 지금
+  트리에 있으면 받지 말고 보고한다 ⓑ 화면마다 **빠진 수를 선언한 값과 등식으로** 잰다(늘어나면 붉다 — 새 예외는
+  그 표를 고치는 일로 드러난다). 설계 검토의 우회 표에 그 행을 더한다.
+- **acceptance 에 누출 게이트를 더한다.** evidence 는 Kotlin 쪽 게이트가 훑는다 — web slice 라고 빼면 CI 의
+  `check` 가 붉는다(앞 slice 가 그렇게 붉었고 이 브랜치가 그것을 물려받았다). 앞 slice 가 고친 head 를 병합한 뒤
+  이 브랜치에서 그 게이트가 초록인지 잰다.
