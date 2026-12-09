@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { NUMERIC_FIGURE_TOKEN, TEXT_RATIO } from '../../scripts/contrast.mjs';
+import { NUMERIC_FIGURE_TOKEN, TEXT_RATIO, contrastOf } from '../../scripts/contrast.mjs';
 
 import { JOURNEY_SCREENS, statesOf } from './screens';
 import { measureContrastInPage } from './contrastMeasure';
@@ -531,4 +531,78 @@ test('숫자 꼴 유틸리티를 입은 자리에서 등간 숫자가 켜진다'
     found.settings.filter((one) => !one.includes(found.token.replaceAll(/["']/gu, ''))),
     `등간 숫자가 켜지지 않은 자리가 있다(토큰 ${found.token}): ${JSON.stringify(found.settings)}`,
   ).toStrictEqual([]);
+});
+
+/**
+ * **불투명도 사슬의 값을 정확히 잰다**(cr r1 뒤 팀장 지시 · 이 라운드가 만든 결함의 짝).
+ *
+ * 앞의 음성 대조는 「붉는가」만 본다 — 흐림이 **제곱**이 되어도 더 흐려질 뿐이라 양쪽 다 붉어서
+ * 그 결함을 가렸다(실제로 가렸다). 그래서 이 대조는 **합성된 값 자체**를 본다.
+ *
+ * 기대값을 손으로 적을 수 있게 **둥근 수**를 고른다: 흰 면 위의 검은 글자에 불투명도 α 를 걸면
+ * 합성된 전경은 `255 × (1 − α)` 이고, α = 0.5 → `#808080` · α = 0.25 → `#bfbfbf` 다.
+ * 비는 이 저장소의 **다른 구현**(`contrastOf` — 짝 test 를 가진 모듈)으로 세어 견준다.
+ *
+ * 세 자리를 잰다: 요소 자신 · 조상 · 둘 다. 씨앗을 요소 자신의 불투명도로 두면(그 결함) 첫째와
+ * 셋째의 값이 달라져 붉는다 — 둘째는 조상 하나라 그 결함에 둔감하다(그 비대칭이 이 대조의 힘이다).
+ */
+const OPACITY_CASES = [
+  { id: '요소 자신에 0.5', own: 0.5, ancestor: 1, front: '#808080' },
+  { id: '조상에 0.5', own: 1, ancestor: 0.5, front: '#808080' },
+  { id: '둘 다 0.5', own: 0.5, ancestor: 0.5, front: '#bfbfbf' },
+] as const;
+
+test('불투명도 사슬이 합성한 값이 손으로 센 기대값과 같다', async ({ page }) => {
+  await signIn(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const wrong: string[] = [];
+  for (const row of OPACITY_CASES) {
+    await page.evaluate(
+      ([own, ancestor]) => {
+        document.querySelector('[data-plant]')?.remove();
+        const host = document.querySelector('[data-testid="screen-home"]');
+        // 바탕을 **불투명하게** 두는 상자(여기 불투명도를 걸지 않는다 — 걸면 바탕도 반투명해져
+        //    기대값이 둥근 수가 아니게 된다).
+        const box = document.createElement('div');
+        box.setAttribute('data-plant', '');
+        box.style.display = 'block';
+        box.style.padding = '8px';
+        box.style.backgroundColor = '#ffffff';
+        const middle = document.createElement('div');
+        middle.style.opacity = String(ancestor);
+        const span = document.createElement('span');
+        span.setAttribute('data-testid', 'opacity-probe');
+        span.textContent = '불투명도 탐침';
+        span.style.color = '#000000';
+        span.style.opacity = String(own);
+        middle.append(span);
+        box.append(middle);
+        host?.append(box);
+      },
+      [row.own, row.ancestor] as const,
+    );
+    await page.waitForTimeout(50);
+
+    const read = await page.evaluate(measureContrastInPage);
+    const probe = read.texts.filter((one) => one.where.includes('#opacity-probe'));
+    if (probe.length !== 1) {
+      wrong.push(`${row.id}: 탐침을 ${probe.length} 개 쟀다`);
+      continue;
+    }
+    const got = probe[0]!;
+    const expected = Math.round(contrastOf(row.front, '#ffffff') * 100) / 100;
+    if (got.foreground !== row.front || Math.abs(got.ratio - expected) > 0.02) {
+      wrong.push(
+        `${row.id}: 전경 ${got.foreground}(기대 ${row.front}) · 비 ${got.ratio}(기대 ${expected})`,
+      );
+    }
+  }
+
+  // **비공허가 비교 앞에** — 자리를 하나도 재지 못했으면 아래 단언이 공집합 위에서 참이다.
+  expect(OPACITY_CASES.length, '대조 자리가 없다').toBeGreaterThan(2);
+  expect(wrong, '합성한 값이 기대와 다르다 — 사슬이 한 겹을 두 번 세거나 빠뜨렸다').toStrictEqual([]);
 });
