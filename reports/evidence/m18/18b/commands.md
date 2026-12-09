@@ -30,12 +30,17 @@ Kotlin `check` job 의 입력이 바뀌지 않았고, acceptance 는 계약이 �
 | `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 — 호출 능력 간선 집합이 질의 모듈 하나다 |
 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 **바이트까지 같다** |
 | `npm run test` | 0 | 파일 **83** · test **2,596** 전부 통과 |
-| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과(건너뜀 0 · todo 0 · 실패 0) |
+| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과(건너뜀 0 · todo 0 · 실패 0) — 이 묶음에서 **1 회 중 1 회** 초록 |
 | `npm run build` | 0 | — |
 | `npm run gate:boundary-canary` | 0 | — |
 | `npm run test:e2e` | 0 | 통과 **39** · flaky 0 · 건너뜀 0 · spec 4/4(등록부와 같다) |
 | `./gradlew --no-daemon :app:bootJar` | 0 | 빌드 래퍼로 · task 전부 up-to-date(`app/**` 무변경의 증인) |
 | `npm run test:e2e:journey` | 0 | 통과 **51** · flaky 0 · 건너뜀 0 · 중단 0 · spec **13/13**(등록부와 같다) |
+
+**이 게이트는 부하에 민감하다**(리뷰어가 앞 SHA 에서 1 회 붉고 재실행에서 초록인 것을 쟀다) —
+스크립트가 자기 안에서 전건을 **한 번 더** 돌리고 그 test 가 타입 검사기를 띄우기 때문이다.
+이 slice 가 만든 것이 아니고 이 라운드의 변경과도 무관하다. **재실행으로 덮지 않는다**: 위 표의
+칸은 「몇 회 중 몇 회」로 적고, 붉은 회가 있으면 그 사실을 남긴다(이 판정 SHA 에서는 1/1 초록).
 
 호스트 점검은 Gradle **앞에 별도 호출로** 돌았다(다른 빌드 0 · available·swap 여유 확인 ·
 RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
