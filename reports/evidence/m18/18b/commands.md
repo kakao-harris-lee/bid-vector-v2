@@ -111,6 +111,22 @@ RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
 | `./tools/pulse-workflow-check.sh` | 0 | 구조·임계 등식 · 변이 음성 대조 전부 붉음 |
 | `./tools/pulse-check-guard.sh` | 0 | 경우 **44**(기대 44) 전부 (종료 코드, 사유 표지) 등식 |
 
+## 다언어 중복 증가 방지 — `check` job 의 **다른 step** 을 돌려서 판정했다
+
+`check` job 의 그 step 은 Gradle task 가 아니라 스크립트이고, 그 스크립트의 web 축이
+`web/**` 의 소스를 읽는다. 앞 판은 그 job 을 「Kotlin `check` 의 입력이 바뀌지 않았다」로
+넘겼는데, 그 문장이 가리키는 것은 **task 의 입력**이다 — 같은 job 의 이 step 은 이 slice 가
+더한 web 파일을 읽는다. 「job 이 닿는지는 돌려서 판정한다」를 이 step 에도 적용했다.
+
+| 명령 | exit | 핵심 결과 한 줄 |
+| --- | --- | --- |
+| `python3 tools/duplication-ratchet.py` (web 축) | 0 | web 반복 토큰 군 **0** · 한도 **0**(머리 공간 없음) |
+
+전건은 CPD 리포트를 요구해 fail-closed 이므로, Kotlin `check` 를 돌리지 않는 자리에서는 web 축만
+떼어 재는 쪽이 값싸다(그 축의 함수를 직접 불러 쟀다). 셸·Python 축은 이 slice 가 그 확장자를
+만지지 않아 불변이다. **머리 공간이 0 이므로** 다음 web slice 가 70 토큰 창에 걸리는 군을 하나라도
+만들면 CI 가 붉는다 — 그 축을 `acceptance_commands` 에 넣을 자리다.
+
 ### CI 에 넘겼다 — 이 slice 의 diff 가 닿지 않는 단계
 
 | 단계 | 넘긴 사유 |
