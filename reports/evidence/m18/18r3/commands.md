@@ -3,7 +3,15 @@
 **출력 전문을 싣지 않는다** — 명령과 종료 코드, 그리고 그 명령이 낸 **핵심 결과 한 줄**이다.
 `file:line` 좌표를 쓰지 않는다(이 slice 가 편집하는 파일이다 — 인용문과 절 제목으로 가리킨다).
 
-실측은 **마지막 산출물 커밋**에서 돌았다. 그 SHA 는 `rollback.md` 가 명령 출력으로 든다.
+실측 자리는 둘이고 **둘 다 적는다**(한쪽을 옮기지 않는다):
+
+- rollback ①~⑥ 은 **마지막 산출물 커밋**에서 돌았다(그 SHA 는 `rollback.md` 가 명령 출력으로 든다).
+- `web` 묶음은 **장부 커밋 뒤의 head** 에서 다시 돌렸다. 그 뒤로 오는 커밋은 **evidence 뿐**이고
+  evidence 는 `web/` 밖이므로, 그 묶음의 입력이 되는 트리는 더 움직이지 않는다(그 사실은
+  `git diff --name-only <그 head>..HEAD -- web | grep -c ''` 가 **0** 으로 든다).
+- **누출 게이트는 다르다** — 그것이 훑는 것이 `reports/evidence` 이므로 장부를 고치는 커밋마다
+  입력이 바뀐다. 그래서 그 결과의 **정본을 evidence 에 두지 않는다**: 마지막 head 의 판정은
+  verifier 와 PR 의 조치 코멘트가 든다(장부에 넣으려는 시도가 커밋을 또 낳는다).
 
 ## 이 slice 가 만진 범위 — 서버 쪽 0
 
@@ -35,7 +43,7 @@ $ git diff --name-only <base>..<실측 HEAD> -- web/config | grep -c ''
 | `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 — 호출 능력 간선 집합이 질의 모듈 하나다 |
 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 **바이트까지 같다**(이 slice 는 둘 다 안 만졌다) |
 | `npm run test` | 0 | 파일 **83** · test **2,603** 전부 통과 |
-| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과 — 이 묶음에서 **1 회 중 1 회** 초록 |
+| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과 — **2 회 중 2 회** 초록(이 slice 는 묶음을 두 번 돌렸다) |
 | `npm run build` | 0 | — |
 | `npm run gate:boundary-canary` | 0 | — |
 | `npm run test:e2e` | 0 | 통과 **39** · flaky 0 · 건너뜀 0 · spec 4/4(등록부와 같다) |
