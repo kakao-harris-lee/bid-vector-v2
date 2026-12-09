@@ -7,8 +7,8 @@
 
 ```
 $ git rev-parse HEAD
-4c9c47ca85dfe08edce15f0b1791f172db5fb3ad
-$ git cat-file -t 4c9c47ca85dfe08edce15f0b1791f172db5fb3ad
+0436c48e37880cdac3c49b5f1344c746efc5054c
+$ git cat-file -t 0436c48e37880cdac3c49b5f1344c746efc5054c
 commit
 $ git rev-parse 8f95aace14ea56f20e6c9f2a4dd9a59c9b9a382f
 8f95aace14ea56f20e6c9f2a4dd9a59c9b9a382f
@@ -24,6 +24,22 @@ commit
 착수 head 와 복원 원천 사이에서 **in_scope 경로의 차이는 한 줄**이고, 그 한 줄은 이 slice 자신의
 계약 문서가 생긴 것이다(`A reports/evidence/m18/18r2/scope.md`). 그래서 이 원천으로 복원하는
 것이 **18R-1 의 산출물까지 되돌리지 않는다**(원천이 18R-1 의 동결 head 자신이다).
+
+## 라운드 4 — 실측 HEAD 만 옮겼다
+
+라운드 4 가 바꾼 산출물은 **여정 spec 하나**이고 원천은 그대로다. 실측을 새 마지막 산출물
+커밋에서 다시 돌렸다 — ①~⑥ 전부 초록이고, 「같다」 줄이 **22**(트리 동일성 열한 + 셋째 단언
+열한)이며 「다르다」는 **0** 이다. `diff-index --quiet` **exit 0**.
+
+| 축 | 결과 |
+| --- | --- |
+| ② 되돌릴 목록 | **62 줄**(라운드 3 과 같다 — 바뀐 파일이 이미 목록 안이다) |
+| ① 복원 · ①b `??` · ①c clean | exit 0 · **0 줄** · exit 0 |
+| ③ 복원 뒤 원천과의 diff | **0 줄** |
+| 목록 ↔ 되돌린 집합(`comm` 양쪽) | **0 · 0** |
+| ④ typecheck · ⑤ test | 0 · 0 |
+| ⑥ 게이트 | lint 0 · gate:src-tree 0 · build 0 · gate:tests 0 · gate:boundary-canary 0 |
+| 갈음 + 셋째 단언 | 「같다」 **22** · 「다르다」 **0** · `diff-index` exit 0 |
 
 ## 라운드 3 — 원천은 그대로다
 
