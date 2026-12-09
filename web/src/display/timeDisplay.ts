@@ -43,11 +43,33 @@ function pad2(value: number): string {
  * 오프셋을 더한 뒤 **UTC 칸으로 읽는다** — 그러면 실행 장비의 시간대 설정이 결과에 들어오지
  * 않는다(`getHours()` 는 들어온다).
  */
-function kstText(millis: number): string {
+/**
+ * KST 표기의 **조각**(M18/18R-2 · 사후 리뷰 L-1).
+ *
+ * 앞 판은 조각이 필요한 자리에서 완성된 글자를 **자리로 잘랐다**(`slice(11)`·`slice(5)`) — 그 서식이
+ * 바뀌면 조용히 쓰레기 글자가 선다(같은 모듈이라 오늘은 안전하지만, 안전의 근거가 「같은 파일에
+ * 있다」뿐이었다). 조각을 내는 자리를 두면 그 의존이 사라진다.
+ *
+ * 분까지만 읽는 것이 **절삭**이다 — 초를 어림해 분을 올리면 마감 시각이 과장된다.
+ */
+function kstPartsOf(millis: number): {
+  readonly date: string;
+  readonly monthDay: string;
+  readonly time: string;
+} {
   const shifted = new Date(millis + KST_OFFSET_MILLIS);
-  const date = `${shifted.getUTCFullYear()}-${pad2(shifted.getUTCMonth() + 1)}-${pad2(shifted.getUTCDate())}`;
-  // 분까지만 읽는 것이 **절삭**이다 — 초를 어림해 분을 올리면 마감 시각이 과장된다.
-  return `${date} ${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`;
+  const month = pad2(shifted.getUTCMonth() + 1);
+  const day = pad2(shifted.getUTCDate());
+  return {
+    date: `${shifted.getUTCFullYear()}-${month}-${day}`,
+    monthDay: `${month}-${day}`,
+    time: `${pad2(shifted.getUTCHours())}:${pad2(shifted.getUTCMinutes())}`,
+  };
+}
+
+function kstText(millis: number): string {
+  const parts = kstPartsOf(millis);
+  return `${parts.date} ${parts.time}`;
 }
 
 /** 시각 한 칸을 읽는 **유일한 자리**. 화면은 `*At` 원문 대신 이 반환값을 그린다(D-2). */
@@ -171,6 +193,16 @@ export const DEADLINE_ABSENT_TEXT = '마감 정보 없음';
 export const DEADLINE_UNREADABLE_TEXT = '마감 알 수 없음';
 
 /**
+ * 마감의 **절대 시각 칸**이 보조기기에만 드는 라벨(M18/18R-2 · 계약 D-8 · 사후 리뷰 M-31).
+ *
+ * 그 칸은 「투찰 마감까지」로 이름 붙은 묶음 **안**에 산다 — 제 라벨이 없으면 보조기기가 남은
+ * 시간과 이어 읽어 그 시각이 남은 시간의 일부로 들린다. 눈에는 보이지 않는다(곁의 수가 이미 그
+ * 자리를 말한다). 글자를 **한 자리**에 두는 이유는 짝 단언이 같은 글자를 읽어야 하기 때문이다
+ * (`NOTICE_AGENCY_LABEL` 과 같은 관례).
+ */
+export const DEADLINE_AT_LABEL = '마감 시각';
+
+/**
  * 마감이 **지났다** — 이것은 **시각의 사실**이고 상태의 이름이 아니다. 「마감됨」은 여전히 짓지
  * 않는다(그것은 `status` 가 말한다, D-7E-4): 이 글자는 「그 순간이 지금보다 앞이다」만 말하고,
  * 공고가 마감인지 취소인지 재공고인지는 그 배지가 든다.
@@ -229,7 +261,7 @@ export function deadlineStampOf(deadlineAt: string | null | undefined, now: Date
   if (deadline === null) {
     return { shape: 'line', kind: 'unreadable', text: DEADLINE_UNREADABLE_TEXT, machine: null };
   }
-  const text = kstText(deadline);
+  const parts = kstPartsOf(deadline);
   const days = kstDayNumber(deadline) - kstDayNumber(now.getTime());
   if (isPastDeadline(deadlineAt, now)) {
     /*
@@ -249,7 +281,8 @@ export function deadlineStampOf(deadlineAt: string | null | undefined, now: Date
     shape: 'stamp',
     kind: 'readable',
     day: days === 0 ? '오늘' : dayText(days),
-    time: days === 0 ? `${text.slice(11)} 마감` : text.slice(5),
+    // 조각을 **조각 내는 자리에서** 받는다 — 완성된 글자를 자리로 자르지 않는다(L-1).
+    time: days === 0 ? `${parts.time} 마감` : `${parts.monthDay} ${parts.time}`,
     tone: days === 0 ? 'urgent' : days <= DEADLINE_SOON_DAYS ? 'soon' : 'calm',
     machine: deadlineAt,
   };

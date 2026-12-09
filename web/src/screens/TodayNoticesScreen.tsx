@@ -51,8 +51,13 @@ const BID_KIND: BidCase['bidKind'] = 'REAL';
  * **M18/18A — 앞 문장이 「이름이 「감시 조건 통과」인 것이 계약의 조건이다」였다.** 리디자인이
  * 글자를 「지금 볼 공고」로 바꾼 뒤에도 그 단언이 남아, KDoc 이 **코드가 더 이상 쓰지 않는 글자**를
  * 계약의 조건이라 말했다(사후 리뷰 M-32). 조건은 「자격 통과라고 부르지 않는다」 쪽이고 지금
- * 글자도 그것을 지킨다 — 어느 이름을 쓰느냐는 그 조건이 정하지 않는다. 머리에 집합의 근거(감시
- * 조건)를 되살리는 일과 7일 축의 처분은 18R 의 몫이다.
+ * 글자도 그것을 지킨다 — 어느 이름을 쓰느냐는 그 조건이 정하지 않는다.
+ *
+ * **M18/18R-2 — 그 포인터를 고쳐 적는다.** 앞 문장은 「머리에 집합의 근거를 되살리는 일과 7일 축의
+ * 처분은 **18R 의 몫**」이라 적었고, 18R 은 둘 다 하지 않았다 — 머리 요약의 당일 축은 운영자의
+ * 정보 구조 결정으로 보아 그대로 두었고(리디자인이 그렇게 두었고 되돌리지 않았다), 머리에 근거를
+ * 되살리는 일은 **보이는 글자**를 바꾸는 일이라 문구·기능 slice(18B)의 자리다. 포인터가 거짓으로
+ * 남지 않게 여기 적는다.
  *
  * **분자는 상한을 넘지 않을 때만 붙인다.** 분모는 서버가 준 `total`(표시 상한 적용 **전**)이고
  * 분자는 받은 행에서만 셀 수 있다 — 둘을 한 문장에 걸면 화면이 **보지 못한 건까지 센 척**한다.
@@ -356,7 +361,7 @@ function FilterChipButton({
         aria-expanded={expanded}
         aria-controls={chipPanelIdOf(axis)}
         onClick={onToggle}
-        className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
+        className="inline-flex min-h-9 items-center px-3 text-13 font-semibold text-ink-soft"
       >
         {summary === null ? axis.label : `${axis.label} ${summary}`}
       </button>
@@ -535,6 +540,18 @@ export function TodayNoticesScreen() {
 
   /** 카드의 **다음 행동 하나**(§6.5) — 검색 결과와 제안이 같은 버튼을 쓴다(§6.2 B). */
   function actionFor(notice: NoticeSummary): ReactNode {
+    /*
+      **취소 공고에는 다음 행동을 그리지 않는다 — 리디자인이 그렇게 두었고 이 slice 는 되돌리지
+      않았다**(M18/18R-2 · 사후 리뷰 M-23). 승인으로 읽지 말 것.
+
+      사실 둘을 적어 둔다. ⓐ **서버는 막지 않는다**: 건을 여는 operation 의 계약에 취소 공고를
+      거부하는 선언이 없고, 서버 쪽에 공고의 그 상태를 보는 자리도 없다(이 slice 가 읽어 확인했다).
+      그러니까 화면이 **서버가 허용하는 일**을 막고 있고, 막힌 사유를 말하는 글자도 없다(버튼이
+      그냥 없다). ⓑ 이 노드가 사라지므로 그 testId 를 쓰는 여정이 취소 공고를 만나면 아무것도
+      집지 못한다(오늘 fixture 에 취소 공고가 없어 드러나지 않는다).
+
+      되돌리거나 사유를 말하게 하는 것은 **할 수 있는 일을 바꾸는 결정**이라 운영자가 정한다.
+    */
     if (notice.status === 'Cancelled') {
       return null;
     }
@@ -553,7 +570,7 @@ export function TodayNoticesScreen() {
     const dueToday = daysUntil(notice.deadlineAt, now) === 0 && !isPastDeadline(notice.deadlineAt, now);
     return (
       <Button
-        tone={dueToday ? 'danger' : 'primary'}
+        tone={dueToday ? 'emphasis' : 'primary'}
         fullWidth
         disabled={add.isPending}
         onClick={() => add.mutate(notice)}
@@ -635,8 +652,15 @@ export function TodayNoticesScreen() {
             data-testid="chip-all"
             aria-pressed={!searching}
             onClick={clearAll}
-            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-[13px] ${
-              searching ? 'text-ink-soft' : 'bg-ink font-semibold text-card'
+            /*
+              **바탕을 분기마다 하나만 준다**(M18/18R-2 · 계약 D-6 · 사후 리뷰 M-20). 앞 판은 기본
+              클래스에 `bg-card` 를 두고 켜진 분기에 `bg-ink` 를 더해, 한 요소에 `bg-*` 둘이 붙었다 —
+              승부는 class 속성의 차례가 아니라 **생성된 CSS 의 차례**가 가르고 그 차례는 토큰 선언
+              순서를 따른다. 오늘은 맞지만 `index.css` 의 두 토큰 순서를 바꾸면 **활성 칩이 조용히
+              흰색이 된다**. 입찰함 탭이 이미 배타적인 꼴이다.
+            */
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line px-4 text-13 ${
+              searching ? 'bg-card text-ink-soft' : 'bg-ink font-semibold text-card'
             }`}
           >
             전체

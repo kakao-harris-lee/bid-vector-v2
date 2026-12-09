@@ -333,9 +333,18 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
   for (const row of matched.rows) {
     const card = page.getByTestId(`suggestion-card-${row.noticeNumber}`);
     await expect(card).toBeVisible();
-    // 제안 카드의 제목은 **워크시트로 가는 링크**다(`notice-title` 를 쓰는 검색 카드와 다른
-    // 컴포넌트다 — 첫 실행이 그 차이로 붉었다). 접근 가능한 이름을 응답의 값과 대조한다.
-    await expect(card.getByTestId('notice-title')).toHaveText(row.title ?? row.noticeNumber);
+    /*
+      제안 카드의 제목은 **워크시트로 가는 링크**다. 접근 가능한 이름을 응답의 값과 대조한다 —
+      **역할까지 함께** 본다(M18/18R-2 · 계약 D-7 · 사후 리뷰 M-19).
+
+      리디자인이 담긴 건에 둘째 링크를 더해 `getByRole('link')` 가 strict 에서 풀리지 않자, 그
+      단언이 `getByTestId` 로 내려왔다 — 그러면서 「링크인가」와 「이름이 서는가」 **둘을 잃었고**
+      제목이 링크를 잃는 회귀를 잡는 자리가 없어졌다(그렇게 한다고 적은 주석은 남았다).
+      조상을 거슬러 찾지 않고 **이름으로 좁힌다**(공유 하네스의 조상 탐색 금지 규율과도 맞는다).
+    */
+    const title = row.title ?? row.noticeNumber;
+    await expect(card.getByRole('link', { name: title })).toHaveText(title);
+    await expect(card.getByTestId('notice-title')).toHaveText(title);
     /*
       **미판정 축의 표제가 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-9). 리디자인은 그 표제를 시각
       은폐로 내려(실측 1×1px) 보는 사람에게 조건 이름만 남겼다 — 그것이 「확인했고 통과」인지

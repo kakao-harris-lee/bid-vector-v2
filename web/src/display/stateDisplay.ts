@@ -15,10 +15,27 @@ export type DisplayTone =
 
 export interface StateDisplay {
   readonly label: string;
+  /**
+   * 라벨 **앞의 표지 글자**(M18/18R-2 · 사후 리뷰 L-16).
+   *
+   * 앞 판은 표지를 라벨 **안에** 적었다(`'✓ 면허 적합'`). 그 글자가 그대로 **접근 가능한 이름**이
+   * 되어 스크린리더가 「체크 표시 면허 적합」처럼 읽었다 — 표지는 눈을 위한 것이고 낭독은 낱말이어야
+   * 한다. 가르면 보이는 글자는 그대로이고(아래 [pillTextOf] 가 이어 붙인다) 이름은 낱말만 남는다.
+   */
+  readonly glyph?: string;
   /** 짧은 라벨 뒤의 한 겹 — 2층 라벨(§6.4)의 아래층이다. */
   readonly why?: string;
   readonly tone: DisplayTone;
 }
+
+/**
+ * 알약에 **보이는 글자** — 표지가 있으면 라벨 앞에 붙인다(M18/18R-2 · 사후 리뷰 L-16).
+ *
+ * 이어 붙이는 자리를 **하나**로 두는 것이 요점이다: 자리마다 붙이면 어디선 표지가 빠지고 어디선
+ * 두 번 붙는다. 낭독에 쓰는 이름은 `label` 하나이고, 그 둘을 가르는 것이 이 함수의 일이다.
+ */
+export const pillTextOf = (shown: StateDisplay): string =>
+  shown.glyph === undefined ? shown.label : `${shown.glyph} ${shown.label}`;
 
 /**
  * 표 조회의 **유일한 자리**다. 폴백을 두지 않는다 — 표 밖의 값에 문면을 지어내면 화면이

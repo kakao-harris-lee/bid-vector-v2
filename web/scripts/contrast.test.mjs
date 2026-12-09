@@ -7,11 +7,20 @@ import { describe, expect, it } from 'vitest';
 import { PILL_TONE_CLASS } from '../src/components/StatusPill';
 
 import {
+  importedStylesheetsOf,
+  literalOffenders,
+  nonTokenOffenders,
+  pairingOf,
+  readStylesheet,
+  resolvedHexOf,
+  stylesheetPathsOf,
+} from './stylesheet-colors.mjs';
+
+import {
   CARD_SEPARATION_FLOOR,
   NON_TEXT_RATIO,
   TEXT_RATIO,
   contrastOf,
-  declaredTokenOf,
   failingPairs,
   pairsOf,
   paletteOf,
@@ -28,8 +37,6 @@ import {
  * 두 블록을 찾았는지, 쌍 계수가 하한을 넘는지, 유도한 쌍마다 두 토큰이 다 있는지를 단언한다.
  */
 const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.css');
-/** 리디자인 스타일시트 — **쓰는 토큰**을 여기서 읽는다(토큰의 값은 위 파일이 든다). */
-const redesignPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'redesign.css');
 
 /** 어조 여섯 + 면 둘 × 글자 둘 + 강조 + 컨트롤 선 둘 + 면 차이 = 열넷. 하한이라 늘면 따라 오른다. */
 const MIN_PAIRS = 13;
@@ -204,38 +211,73 @@ describe('양성·음성 대조 — 술어 자신', () => {
 });
 
 /**
- * **리디자인 스타일시트가 만든 쌍 셋**(M18/18R-1 · 사후 리뷰 H-6 · M-13 · M-14 · M-15).
+ * **스타일시트 층의 선언 표**(M18/18R-2 · 계약 D-3′ⓐ · D-3a).
  *
- * 이 쌍들은 위 `pairsOf()` 의 유도 규칙 **밖**이다 — 그 규칙은 같은 어조의 `*-skin`/`*-ink`,
- * 면 둘 × 글자 둘, 강조 짝, 컨트롤 선만 세우고, 리디자인은 그 밖의 조합을 만들었다(강조색을
- * 다른 어조의 면에 · 뒤집힌 띠 위에 · 불투명도로 합성). 그래서 CI 가 초록인 채로 넷이 기준에
- * 못 미쳤다: 밝은 판 4.31 · 어두운 판 2.16 · 합성 2.78/4.00.
+ * 18R-1 은 쌍 **둘**을 직접 적었고 계약이 그것을 임시라 적었다(D-18). 이제 쌍은 스타일시트에서
+ * **유도한다** — 같은 규칙의 전경·배경, 자손 선택자, 같은 요소의 수식자. 이 표가 드는 것은 기계가
+ * 유도하지 못하는 자리뿐이고, **표 밖에 설명되지 않은 색 선언이 남으면 붉는다**(그것이 이 층의
+ * 힘이다: 새 규칙이 색을 들고 조용히 모집단을 벗어나지 못한다).
  *
- * **여기 직접 두는 것은 임시다**(D-18) — 모집단을 리디자인 스타일시트까지 넓히는 일은 뒤 slice 의
- * 몫이고, 그때 이 표는 유도로 접힌다. 값을 적지 않고 **토큰 이름**으로 적는 것이 그 접힘의 전제다.
+ * 행에 **값을 적지 않는다** — 자리(선택자·속성)만 적고 색은 스타일시트에서 읽는다. 값을 베끼면
+ * 그 단언은 「이 두 값의 대비가 기준을 넘는다」만 말하고 **규칙이 그 색을 쓰는가**는 말하지 않는다.
  *
- * 두 판을 **함께** 잰다: 셋 가운데 하나는 밝은 판에서만, 하나는 어두운 판에서만 무너졌다 —
- * 한 판만 재면 그 가운데 하나를 지나보낸다.
+ * 축 셋의 뜻:
+ *   · `surface-edge` — 내용을 **묶는** 테두리(카드 · 도장). 측정 밖이다 — 「선이 둘이다」는 팀장
+ *     판정(2026-11-20)의 적용이고, 그 근거는 `index.css` 가 든다. 컨트롤의 경계만 3:1 로 잰다.
+ *   · `decoration` — 면의 「아래」를 말하는 장식. 글자도 컨트롤의 경계도 아니다.
+ *   · `surface` — 면만 선언한 자리. 반투명하면 **뒷면**을 함께 선언한다(그래야 값이 선다).
  */
-/**
- * **전경과 배경을 스타일시트에서 읽는다.** 쌍을 손으로 적으면 그 단언은 「이 두 토큰의 대비가
- * 기준을 넘는다」만 말하고 **규칙이 그 토큰을 쓰는가**는 말하지 않는다 — 앞 판으로 되돌리는
- * 변이가 조용히 지나간다. 자리마다 선택자와 속성을 적고, 토큰은 그 자리에서 읽어 온다.
- */
-const REDESIGN_RULE_PAIRS = [
-  {
-    name: '카운트다운 카드의 수',
-    foreground: { selector: '.bv-count .n', property: 'color' },
-    background: { selector: '.bv-count {', property: 'background' },
-    floor: TEXT_RATIO,
-  },
-  {
-    name: '시작하기 띠의 진행률 채움',
-    foreground: { selector: '.bv-track > span', property: 'background' },
-    background: { selector: '.bv-obanner {', property: 'background' },
-    floor: NON_TEXT_RATIO,
-  },
-];
+const STYLESHEET_TABLE = {
+  'index.css': [
+    {
+      selector: ':focus-visible',
+      property: 'outline',
+      axis: 'non-text',
+      against: [{ token: 'page' }, { token: 'card' }],
+      why: '포커스 테두리는 **컨트롤의 경계**다 — 두 면 위에 선다',
+    },
+  ],
+  'redesign.css': [
+    { selector: '.bv-mcard', property: 'box-shadow', axis: 'decoration', why: '카드 아래의 그림자' },
+    { selector: '.bv-ddstamp', property: 'border', axis: 'surface-edge', why: '도장을 묶는 선' },
+    { selector: '.bv-ddstamp.is-soon', property: 'border-color', axis: 'surface-edge', why: '같은 도장의 다른 상태' },
+    { selector: '.bv-ddstamp.is-calm', property: 'border-color', axis: 'surface-edge', why: '같은 도장의 다른 상태' },
+    { selector: '.bv-count', property: 'border', axis: 'surface-edge', why: '카운트다운 카드를 묶는 선' },
+    { selector: '.bv-res-stamp', property: 'border', axis: 'surface-edge', why: '도장을 묶는 선' },
+    {
+      selector: '.bv-obanner small',
+      property: 'color',
+      backdrop: { selector: '.bv-obanner', property: 'background' },
+      why: '알파로 가라앉힌 글자 — 뒤집힌 띠의 면 위에서 값이 선다',
+    },
+    {
+      selector: '.bv-track',
+      property: 'background',
+      axis: 'surface',
+      backdrop: { selector: '.bv-obanner', property: 'background' },
+      why: '띠는 그 면 위에 산다 — 선택자가 묶지 않는다(JSX 가 묶는다)',
+    },
+    {
+      selector: '.bv-track > span',
+      property: 'background',
+      against: [{ selector: '.bv-track', property: 'background' }],
+      why: '진행률 채움은 **띠 위의 비텍스트 전경**이다(18R-1 은 뒷면을 띠의 면이 아니라 그 아래 면으로 근사했다)',
+    },
+    {
+      selector: '.bv-tabbar',
+      property: 'background',
+      axis: 'surface',
+      backdrop: { token: 'page' },
+      why: '탭바는 바탕 위에 떠 있다',
+    },
+    {
+      selector: '.bv-res-grid .l',
+      property: 'color',
+      against: [{ token: 'card' }],
+      why: '격자는 카드 안에 산다 — 그 면은 유틸리티가 나르므로 CSS 에서 읽을 수 없다(둘째 층이 실제로 잰다)',
+    },
+  ],
+};
 
 /**
  * 가라앉힌 카드의 글자 — 전경은 유틸리티 클래스가 나르고(공유 카드와 부재의 얼굴), 배경은 카드의
@@ -285,9 +327,71 @@ const SELECTED_SURFACE_PAIRS = [
   { name: '현재 자리 ↔ 부재 면', other: 'absent-skin' },
 ];
 
-describe('리디자인이 만든 쌍 — 두 판에서 직접', () => {
+describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다 (M18/18R-2)', () => {
   const palette = readPalette(cssPath);
-  const redesignCss = readFileSync(redesignPath, 'utf8');
+  const srcDir = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src');
+  const sheets = stylesheetPathsOf(srcDir);
+
+  /**
+   * **모집단은 파일 이름 하나가 아니다**(사후 리뷰 M-25 — 리디자인이 색을 다른 파일에 두어 게이트의
+   * 손이 닿지 않았다). `src` 아래 스타일시트를 훑고, 그 집합이 **진입 모듈이 들이는 집합**과 같은지
+   * 본다 — 훑기만 하면 들이지 않는 파일을 재고, 들이는 것만 보면 훑기가 빠뜨린 파일을 놓친다.
+   */
+  it('훑은 스타일시트 집합 == 진입 모듈이 들이는 집합', () => {
+    const imported = importedStylesheetsOf(readFileSync(resolve(srcDir, 'main.tsx'), 'utf8'));
+
+    expect(sheets.length, '스타일시트를 하나도 찾지 못했다').toBeGreaterThan(1);
+    expect([...sheets].sort()).toStrictEqual([...imported].sort());
+  });
+
+  it.each(['index.css', 'redesign.css'])('%s — 색 리터럴이 토큰 자리 밖에 없다', (name) => {
+    expect(literalOffenders(readStylesheet(srcDir, name))).toStrictEqual([]);
+  });
+
+  it.each(['index.css', 'redesign.css'])('%s — 색을 내는 선언이 전부 토큰에서 온다', (name) => {
+    expect(nonTokenOffenders(readStylesheet(srcDir, name))).toStrictEqual([]);
+  });
+
+  /** **표 밖에 남은 색 선언 0** — 이 층의 힘이 여기 있다(새 규칙이 조용히 모집단을 벗어나지 못한다). */
+  it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 선언이 없다', (name) => {
+    const { unexplained, colorDeclarations } = pairingOf(readStylesheet(srcDir, name), STYLESHEET_TABLE[name]);
+
+    expect(colorDeclarations.length, '색 선언을 하나도 찾지 못했다').toBeGreaterThan(0);
+    expect(unexplained).toStrictEqual([]);
+  });
+
+  it.each(['light', 'dark'])('%s — 스타일시트가 유도한 쌍이 기준을 넘는다', (mode) => {
+    const tokens = palette[mode];
+    const failing = [];
+    let counted = 0;
+    for (const name of sheets) {
+      const cssText = readStylesheet(srcDir, name);
+      const { pairs, colorDeclarations } = pairingOf(cssText, STYLESHEET_TABLE[name]);
+      const declarationAt = (selector, property) =>
+        colorDeclarations.find((one) => one.selector === selector && one.property === property);
+      const backdropOf = (declaration) =>
+        STYLESHEET_TABLE[name].find(
+          (one) => one.selector === declaration.selector && one.property === declaration.property,
+        )?.backdrop;
+      const options = { tokens, declarationAt, backdropOf };
+      for (const pair of pairs) {
+        counted += 1;
+        const floor = pair.floor === 'text' ? TEXT_RATIO : NON_TEXT_RATIO;
+        const ratio = contrastOf(resolvedHexOf(pair.foreground, options), resolvedHexOf(pair.background, options));
+        if (ratio < floor) {
+          failing.push(`${name} ${pair.name} ${ratio.toFixed(2)} < ${floor}`);
+        }
+      }
+    }
+
+    // **비공허가 비교 앞에 선다** — 쌍을 하나도 세우지 못했으면 위 단언은 공집합 위에서 참이다.
+    expect(counted, '유도한 쌍이 하나도 없다').toBeGreaterThan(5);
+    expect(failing).toStrictEqual([]);
+  });
+});
+
+describe('토큰끼리의 접힘 — 두 판에서 (18R-1)', () => {
+  const palette = readPalette(cssPath);
 
   const tokenOf = (tokens, name, where) => {
     const value = tokens.get(name);
@@ -295,20 +399,45 @@ describe('리디자인이 만든 쌍 — 두 판에서 직접', () => {
     return value;
   };
 
-  it.each(['light', 'dark'])('%s 에서 스타일시트가 쓰는 쌍이 기준을 넘는다', (mode) => {
-    const tokens = palette[mode];
+  /**
+   * 그림자의 색은 **두 판이 같은 값**이다(계약 D-3b) — 단언이 아니라 **구조**가 그 사실을 든다:
+   * 선언이 하나뿐이고 그 하나가 색 구성 질의 **밖**에 있다. 어두운 판에만 짝을 더하는 편집은 이
+   * 자리에서 멈춘다.
+   *
+   * 이 토큰이 `@theme` 가 아니라 저작 CSS 의 `:root` 에 사는 이유는 그 파일의 주석이 적는다
+   * (유틸리티 팔레트의 일부가 아니고, 테마에 두면 생성기가 걷어 그림자가 죽는다 — 실측).
+   */
+  /**
+   * **진입 문서의 껍질 색이 토큰과 같다**(M18/18R-2 · 계약 D-9 · 사후 리뷰 L-8).
+   *
+   * 그 자리는 생성기가 토큰을 풀어 주지 않는 자리라(문서의 `<head>`) 값이 **사본**으로 산다. 사본을
+   * 두는 것 자체는 피할 수 없고, 묶지 않으면 바탕 토큰을 고치는 날 껍질만 옛 색으로 남는다 —
+   * 앞 판은 어두운 짝조차 없어 어두운 화면에 밝은 띠가 붙어 있었다.
+   */
+  it('진입 문서의 껍질 색이 두 판의 바탕 토큰과 같다', () => {
+    const html = readFileSync(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'index.html'), 'utf8');
+    const declared = new Map(
+      [...html.matchAll(/<meta\s+name="theme-color"\s+media="\(prefers-color-scheme:\s*(light|dark)\)"\s+content="(#[0-9a-f]{6})"/gu)].map(
+        (one) => [one[1], one[2]],
+      ),
+    );
 
-    expect(REDESIGN_RULE_PAIRS.length, '표가 비면 아래가 공허하다').toBeGreaterThan(1);
-    const failing = REDESIGN_RULE_PAIRS.map((pair) => {
-      const foreground = declaredTokenOf(redesignCss, pair.foreground.selector, pair.foreground.property);
-      const background = declaredTokenOf(redesignCss, pair.background.selector, pair.background.property);
-      const ratio = contrastOf(tokenOf(tokens, foreground, pair.name), tokenOf(tokens, background, pair.name));
-      return { ...pair, foreground, background, ratio };
-    }).filter((pair) => pair.ratio < pair.floor);
+    // **비공허가 비교 앞에 선다** — 선언을 못 읽었으면 아래 등식이 없는 값끼리 참이 된다.
+    expect([...declared.keys()].sort(), '껍질 색 선언 둘을 읽지 못했다').toStrictEqual(['dark', 'light']);
+    expect(declared.get('light')).toBe(palette.light.get('page'));
+    expect(declared.get('dark')).toBe(palette.dark.get('page'));
+  });
 
-    expect(
-      failing.map((pair) => `${pair.name} ${pair.foreground}/${pair.background} ${pair.ratio.toFixed(2)} < ${pair.floor}`),
-    ).toStrictEqual([]);
+  it('그림자 토큰이 한 번만 선언되고 색 구성 질의 밖에 있다', () => {
+    const cssText = readFileSync(cssPath, 'utf8');
+    const declarations = [...cssText.matchAll(/^[ \t]*--color-shadow\s*:/gmu)];
+    const darkAt = cssText.search(/@media[^{]*prefers-color-scheme/u);
+
+    expect(declarations, '그림자 토큰의 선언이 하나가 아니다').toHaveLength(1);
+    expect(darkAt, '어두운 판 블록을 찾지 못했다').toBeGreaterThan(-1);
+    expect(declarations[0].index, '그림자 토큰이 어두운 판 블록 뒤에 선언됐다').toBeLessThan(darkAt);
+    // 쌍 모집단에 들지 않는다 — 알파를 든 색이라 휘도 계산의 대상이 아니다.
+    expect(pairsOf(palette.light).map((one) => one.name).join(' ')).not.toContain('shadow');
   });
 
   it.each(['light', 'dark'])('%s 에서 가라앉힌 카드의 글자가 기준을 넘는다', (mode) => {

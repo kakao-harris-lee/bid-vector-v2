@@ -36,6 +36,25 @@ git cat-file -t "$(sed -n 's/^실측 HEAD: //p' reports/evidence/m18/18r1/rollba
 
 판정 SHA 에서 이 명령의 출력은 `commit` 이고 종료 코드는 0 이다(실측).
 
+**acceptance 가 빠뜨린 게이트 하나 — CI 가 잡았다.** 이 slice 는 web 전용이라 Kotlin `check` 를
+acceptance 에서 뺐는데, 그 묶음 안의 **누출 패턴 게이트가 `reports/evidence/` 를 훑는다**. 그래서
+이 evidence 가 baseline 밖 새 매치 1 을 만들었고 CI 의 `check` job 이 FAILURE 로 끝났다(계약의
+구멍이다 — 산출물이 아니라 **장부**가 그 게이트의 입력이다).
+
+고친 것은 **문면 한 줄**이다: 새 표면 표의 한 칸이 모듈의 함수 이름을 축어로 적었고 그 이름 안의
+글자가 패턴에 걸렸다. 이름을 적는 대신 **그 모듈의 그 함수**로 가리키게 바꿨다 — 뜻은 그대로다.
+baseline 과 패턴 파일은 건드리지 않았다(in_scope 밖이고, 억제로 닫을 자리가 아니다). 같은
+디렉터리의 나머지 셋과 계약 문서도 같은 방법으로 훑어 매치 0 을 확인했다(참조형
+`command grep -niE -f config/quality/leak-patterns.txt` — 어휘는 옮기지 않는다).
+
+| 명령 | exit |
+| --- | --- |
+| `./gradlew --no-daemon leakPatternGate` (고치기 전 · 빌드 래퍼) | **1** — baseline 밖 새 매치 1 |
+| `./gradlew --no-daemon leakPatternGate` (고친 뒤) | **0** |
+
+**산출물은 움직이지 않았다** — 이 커밋이 만진 것은 evidence 한 파일이고, 그래서 rollback 재실측이
+필요 없다(위 실측 HEAD 가 그대로 유효하다는 것은 아래 창 확인이 든다).
+
 ## `container` job — 이 slice 가 **닿는 명령**을 돌았다
 
 web 이미지는 번들을 자기 안에서 굽고 서체 라이선스 원문을 함께 싣는다. 그래서 그 이미지를 만드는

@@ -38,7 +38,13 @@ import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
 import { BASE_AMOUNT_TERM_HINT, koreanAmountTextOf } from '../display/moneyDisplay';
 import { amountDisplayOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
-import { instantDisplayOf, localInputToIso, readClock, remainingTimeDisplayOf } from '../display/timeDisplay';
+import {
+  DEADLINE_AT_LABEL,
+  instantDisplayOf,
+  localInputToIso,
+  readClock,
+  remainingTimeDisplayOf,
+} from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { ActionForm, type ActionPayload } from './BidBoxCard';
@@ -1067,7 +1073,16 @@ export function WorksheetScreen() {
             : null;
 
   const amount = amountDisplayOf(notice);
-  // 마감은 **절대 시각과 남은 날이 한 칸**이다 — 둘 다 `timeDisplay` 를 지난다(M9 D-1·D-2).
+  /*
+    마감은 **노드 둘이다** — 남은 시간(도장의 큰 글자)과 절대 시각(곁의 작은 글자). 둘 다
+    `timeDisplay` 를 지난다(M9 D-1·D-2).
+
+    앞 판의 주석은 「한 칸」·「같은 노드」라 적었고 리디자인이 그것을 둘로 가른 뒤에도 그 문장이
+    남았다(M18/18R-2 · 사후 리뷰 M-31). 두 노드로 두는 것은 리디자인의 배치 결정이고 이 slice 가
+    되돌리지 않는다 — 고치는 것은 **주석이 사실을 말하는 것**과, 절대 시각 노드가 제 라벨을 갖는
+    것이다(묶음의 이름은 「투찰 마감까지」 하나라 보조기기가 「투찰 마감까지: 3시간 10분
+    2099-01-03 09:00」으로 읽었다).
+  */
   const deadline = instantDisplayOf(notice.deadlineAt);
   const remaining = remainingTimeDisplayOf(notice.deadlineAt, now);
   /**
@@ -1170,7 +1185,7 @@ export function WorksheetScreen() {
     : amount.provenance === null
       ? amount.amount
       : `${amount.amount} (${amount.provenance})`;
-  /** 마감 한 칸 — 절대 시각과 남은 날이 **같은 노드**다(M9 D-1·D-2). */
+  /** 마감의 **절대 시각 쪽** — 남은 시간은 형제 노드가 든다(위 주석). */
   const deadlineText = deadline.kind === 'absent' ? null : deadline.text;
   /**
    * 발주기관 — **부재 판정을 글자 기준으로** 한다(cr M-1).
@@ -1189,7 +1204,7 @@ export function WorksheetScreen() {
   const primaryNode =
     action === null || bidCase === undefined ? null : (
       <Button
-        tone="danger"
+        tone="emphasis"
         size="lg"
         testId="worksheet-primary"
         onClick={() => runPrimary(action.kind, bidCase.caseId, bidCase.caseVersion)}
@@ -1267,7 +1282,13 @@ export function WorksheetScreen() {
               {remaining.text}
             </span>
           </div>
-          <span data-testid="worksheet-deadline-at" className="text-right text-[11px] text-ink-soft">
+          {/*
+            **절대 시각에 제 라벨을 준다**(M18/18R-2 · 계약 D-8 · 사후 리뷰 M-31). 이 묶음의 이름은
+            「투찰 마감까지」 하나이고 그 안에 남은 시간과 절대 시각이 함께 든다 — 라벨이 없으면
+            보조기기가 둘을 이어 읽어 **절대 시각이 남은 시간의 일부**로 들린다.
+          */}
+          <span data-testid="worksheet-deadline-at" className="text-right text-11 text-ink-soft">
+            <span className="sr-only">{DEADLINE_AT_LABEL} </span>
             {deadlineText === null ? <AbsentValue reason="notSent" /> : deadlineText}
           </span>
         </div>

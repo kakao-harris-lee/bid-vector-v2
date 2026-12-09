@@ -690,11 +690,11 @@ export function OnboardingBanner() {
           아니었다. 둘째 줄의 약속(「더 정확히 골라드려요」)도 걷고 **좁히는 값과 판정이 읽는 값**을
           항목 이름으로 댄다. 두 문면은 사전에서 온다(D-7).
         */}
-        <p className="text-[13.5px] font-bold">
+        <p className="text-13p5 font-bold">
           {ONBOARDING_BANNER_PENDING_PREFIX} {pending}
           {ONBOARDING_BANNER_PENDING_SUFFIX}
         </p>
-        <small className="mt-0.5 block text-[11.5px]">{ONBOARDING_BANNER_WHY}</small>
+        <small className="mt-0.5 block text-11p5">{ONBOARDING_BANNER_WHY}</small>
         <div
           className="bv-track mt-2"
           role="progressbar"
@@ -706,7 +706,7 @@ export function OnboardingBanner() {
           <span style={{ width: `${percent}%` }} />
         </div>
       </div>
-      <Link to="/start" className={`shrink-0 ${controlClass('danger', 'md')}`}>
+      <Link to="/start" className={`shrink-0 ${controlClass('emphasis', 'md')}`}>
         {pending}개 입력
       </Link>
     </div>

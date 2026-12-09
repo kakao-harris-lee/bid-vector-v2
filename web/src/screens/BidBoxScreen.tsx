@@ -375,7 +375,7 @@ export function BidBoxScreen() {
                     aria-label={`${one.label} ${count}건`}
                     // 탭은 자기 ARIA 배선(선택·방향키·패널)을 쥐므로 공유 `Button` 이 아니다 —
                     // **터치 타깃 하한만** 같이 쓴다(M13/13B).
-                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-[13px] ${
+                    className={`inline-flex min-h-11 shrink-0 items-center rounded-full border px-3.5 text-13 ${
                       selected ? 'border-control-line bg-ink font-semibold text-card' : 'border-control-line bg-card text-ink-soft'
                     }`}
                   >

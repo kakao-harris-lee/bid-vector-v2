@@ -21,6 +21,12 @@ import {
   layerOrderOffender,
   remoteCssOffenders,
 } from './shipped-origins.mjs';
+import {
+  NOTICES_FILE_NAME,
+  assetOriginsOf,
+  bundledPackagesOf,
+  missingSections,
+} from './third-party-notices.mjs';
 
 /** `?raw`·`?worker`·`?html-proxy` 같은 접미를 떼어 파일 경로만 남긴다. */
 export function stripQuery(id) {
@@ -211,7 +217,18 @@ export function boundaryRoots(webRootReal) {
  */
 const ALLOWED_ASSET_EXTENSIONS = new Set(['js', 'mjs', 'map', 'html', 'ico']);
 
+/**
+ * **이름으로** 받는 자산 — 종류로 넓히지 않는다(M18/18R-2 · 계약 D-12′).
+ *
+ * 서드파티 고지는 글 파일이고, 그 종류(`txt`)를 허용 목록에 넣으면 「글 파일이면 아무거나」가
+ * 된다. 받는 것은 **그 이름 하나**이고, 그 파일이 무엇을 담아야 하는지는 아래 고지 검사가 든다.
+ */
+const ALLOWED_ASSET_NAMES = new Set([NOTICES_FILE_NAME]);
+
 export function isAllowedAssetKind(fileName) {
+  if (ALLOWED_ASSET_NAMES.has(fileName)) {
+    return true;
+  }
   const match = /\.([A-Za-z0-9]+)$/.exec(fileName);
   return match !== null && ALLOWED_ASSET_EXTENSIONS.has(match[1].toLowerCase());
 }
@@ -356,60 +373,102 @@ function declaredFontAssetCountOf(webRootReal) {
 export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
   return {
     name: 'bidvector:module-graph-boundary',
-    generateBundle(_options, bundle) {
+    /*
+      **마지막에 본다**(`order: 'post'` — M18/18R-2). 이 훅은 산출물을 **재는** 자리이므로 다른
+      플러그인이 자기 자산을 낸 **뒤에** 돌아야 한다(차례를 배열 순서에 기대면 등재 줄을 옮기는
+      편집이 그 전제를 조용히 깬다 — 실측: 고지 플러그인보다 먼저 돌아 「고지가 없다」로 붉었다).
+    */
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
       const offenders = assetOffenders(bundle);
       if (offenders.length > 0) {
         this.error(
           `번들이 **받지 않는 자산**을 내보낸다 — 데이터 모양은 V2 계약에서만 온다 ` +
             `(ADR 0011 D-2). new URL(…, import.meta.url) 로 실린 파일과 CSS url() 이 가리킨 ` +
-            `데이터가 이 자리에 나타난다:\n` +
-            offenders.map((line) => `  - ${line}`).join('\n'),
-        );
-      }
-
-      const remote = remoteCssAssetOffenders(bundle);
-      if (remote.length > 0) {
-        this.error(
-          `출하 CSS 가 **바깥 출처**를 가리킨다 — 적재마다 제3자에게 흔적이 남고 그 꼴에는 ` +
-            `무결성 핀을 걸 수 없다. 서체·아이콘은 패키지로 들여 번들이 자산을 함께 내게 한다:\n` +
-            remote.map((line) => `  - ${line}`).join('\n'),
-        );
-      }
-
-      const layers = cssLayerOrderOffenders(bundle);
-      if (layers.length > 0) {
-        this.error(
-          `출하 CSS 의 **레이어 차례**가 어긋났다 — 그 차례가 뒤집히면 스타일시트에 적힌 여백· ` +
-            `테두리가 뿌리 되돌림에 져서 **선언만 남고 출하되지 않는다**(리디자인이 그 상태로 ` +
-            `들어왔다):\n` + layers.map((line) => `  - ${line}`).join('\n'),
-        );
-      }
-
-      const fonts = fontAssetFindings(bundle, { webRootReal: realpathSync(webRoot) });
-      if (fonts.offenders.length > 0) {
-        this.error(
-          `번들의 서체 자산이 **${FONT_PACKAGE} 의 ${FONT_ASSET_DIR}** 밖에서 왔다 — 자산의 ` +
-            `원천은 고른 패키지 하나다:\n` + fonts.offenders.map((line) => `  - ${line}`).join('\n'),
-        );
-      }
-
-      /*
-        **스타일시트를 내는 빌드만** 서체 수를 진다. 워커는 별도 Rollup 빌드이고 CSS 를 하나도
-        내지 않으므로, 그 빌드에 같은 등식을 걸면 「자산 0 ≠ 선언 92」로 늘 붉는다. 가름을
-        설정 인자가 아니라 **산출물의 사실**로 두는 이유: 인자는 한 자리에서 꺼지고, 이 사실은
-        「CSS 를 내는 빌드가 서체도 낸다」는 그 의무 자체다. CSS 가 통째로 사라지는 꼴은
-        하네스의 산출물 모양 단언(`css 1`)이 따로 센다.
-      */
-      if (importedCssOf(bundle).size > 0) {
-        const declared = declaredFontAssetCountOf(realpathSync(webRoot));
-        if (fonts.count !== declared) {
-          this.error(
-            `번들의 서체 자산 수가 패키지가 선언한 수와 다르다 — 번들 ${fonts.count} · ` +
-              `${FONT_PACKAGE} 의 스타일시트 선언 ${declared}. 부분집합이 바뀌었으면 그 사실이 ` +
-              `이 자리에서 드러나야 한다(수를 손으로 적지 않는다)`,
+              `데이터가 이 자리에 나타난다:\n` +
+              offenders.map((line) => `  - ${line}`).join('\n'),
           );
         }
-      }
+
+        const remote = remoteCssAssetOffenders(bundle);
+        if (remote.length > 0) {
+          this.error(
+            `출하 CSS 가 **바깥 출처**를 가리킨다 — 적재마다 제3자에게 흔적이 남고 그 꼴에는 ` +
+              `무결성 핀을 걸 수 없다. 서체·아이콘은 패키지로 들여 번들이 자산을 함께 내게 한다:\n` +
+              remote.map((line) => `  - ${line}`).join('\n'),
+          );
+        }
+
+        const layers = cssLayerOrderOffenders(bundle);
+        if (layers.length > 0) {
+          this.error(
+            `출하 CSS 의 **레이어 차례**가 어긋났다 — 그 차례가 뒤집히면 스타일시트에 적힌 여백· ` +
+              `테두리가 뿌리 되돌림에 져서 **선언만 남고 출하되지 않는다**(리디자인이 그 상태로 ` +
+              `들어왔다):\n` + layers.map((line) => `  - ${line}`).join('\n'),
+          );
+        }
+
+        /*
+          **고지가 출하물과 함께 나간다**(M18/18R-2 · 계약 D-12′). 만드는 자리는 다른 플러그인이고,
+          여기서는 **이 플러그인의 눈으로** 집합을 다시 유도해 그 산출물을 검사한다 — 만든 쪽의
+          계산을 빌리면 자기가 낸 것을 자기가 맞다고 하는 꼴이 된다.
+
+          스타일시트를 내는 빌드만 이 의무를 진다(워커는 패키지를 하나도 싣지 않는다). 가름을 설정
+          인자가 아니라 **산출물의 사실**로 두는 이유는 아래 서체 수 등식과 같다.
+        */
+        if (importedCssOf(bundle).size > 0) {
+          const notices = bundle[NOTICES_FILE_NAME];
+          if (notices === undefined || notices.type !== 'asset') {
+            this.error(
+              `출하물에 서드파티 고지가 없다 — 실행 코드가 브라우저로 나가면 고지도 함께 나가야 ` +
+                `한다. 이름이 고정된 그 파일은 ${NOTICES_FILE_NAME} 다`,
+            );
+          }
+          const packages = bundledPackagesOf({
+            moduleIds: [...this.getModuleIds()],
+            assetOrigins: assetOriginsOf(bundle),
+          });
+          if (packages.length === 0) {
+            this.error('번들에서 패키지 집합을 읽지 못했다 — 고지 검사가 공허해진다');
+          }
+          const text =
+            typeof notices.source === 'string' ? notices.source : Buffer.from(notices.source).toString('utf8');
+          const missing = missingSections(text, packages);
+          if (missing.length > 0) {
+            this.error(
+              `서드파티 고지에 빠진 절이 있다 — 번들이 싣는 패키지마다 라이선스 원문이 있어야 한다` +
+                `(번들이 싣는 패키지 ${packages.length}):\n` + missing.map((line) => `  - ${line}`).join('\n'),
+            );
+          }
+        }
+
+        const fonts = fontAssetFindings(bundle, { webRootReal: realpathSync(webRoot) });
+        if (fonts.offenders.length > 0) {
+          this.error(
+            `번들의 서체 자산이 **${FONT_PACKAGE} 의 ${FONT_ASSET_DIR}** 밖에서 왔다 — 자산의 ` +
+              `원천은 고른 패키지 하나다:\n` + fonts.offenders.map((line) => `  - ${line}`).join('\n'),
+          );
+        }
+
+        /*
+          **스타일시트를 내는 빌드만** 서체 수를 진다. 워커는 별도 Rollup 빌드이고 CSS 를 하나도
+          내지 않으므로, 그 빌드에 같은 등식을 걸면 「자산 0 ≠ 선언 92」로 늘 붉는다. 가름을
+          설정 인자가 아니라 **산출물의 사실**로 두는 이유: 인자는 한 자리에서 꺼지고, 이 사실은
+          「CSS 를 내는 빌드가 서체도 낸다」는 그 의무 자체다. CSS 가 통째로 사라지는 꼴은
+          하네스의 산출물 모양 단언(`css 1`)이 따로 센다.
+        */
+        if (importedCssOf(bundle).size > 0) {
+          const declared = declaredFontAssetCountOf(realpathSync(webRoot));
+          if (fonts.count !== declared) {
+            this.error(
+              `번들의 서체 자산 수가 패키지가 선언한 수와 다르다 — 번들 ${fonts.count} · ` +
+                `${FONT_PACKAGE} 의 스타일시트 선언 ${declared}. 부분집합이 바뀌었으면 그 사실이 ` +
+                `이 자리에서 드러나야 한다(수를 손으로 적지 않는다)`,
+            );
+          }
+        }
+      },
     },
     buildEnd() {
       const webRootReal = realpathSync(webRoot);

@@ -129,9 +129,9 @@ export const UNJUDGED_AXIS_WHY = '아직 지원하지 않습니다. 공고문에
  * 매므로 제안 쪽 값 집합이 이 표 밖으로 늘면 **읽는 자리에서** 컴파일이 멈춘다.
  */
 export const LICENSE_VERDICT_DISPLAY = {
-  ELIGIBLE: { label: '✓ 면허 적합', tone: 'good' },
-  INELIGIBLE: { label: '✕ 조건 미달', tone: 'bad' },
-  UNCERTAIN: { label: '? 판정 보류', why: LICENSE_VERDICT_WITHOUT_REASON_WHY, tone: 'unjudged' },
+  ELIGIBLE: { glyph: '✓', label: '면허 적합', tone: 'good' },
+  INELIGIBLE: { glyph: '✕', label: '조건 미달', tone: 'bad' },
+  UNCERTAIN: { glyph: '?', label: '판정 보류', why: LICENSE_VERDICT_WITHOUT_REASON_WHY, tone: 'unjudged' },
 } as const satisfies Record<Response['licenseVerdict'], StateDisplay>;
 
 /** 사유 행은 **설명이 필수**다 — 보류 알약이 그 설명을 그대로 쓰므로 빈 칸은 조용한 자리가 된다. */
