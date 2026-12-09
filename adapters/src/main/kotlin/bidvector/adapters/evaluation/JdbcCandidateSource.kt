@@ -3,9 +3,9 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.CandidateSql
 import bidvector.adapters.persistence.NoticeRow
 import bidvector.adapters.persistence.reconstructNotice
-import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.adapters.persistence.setTextArray
 import bidvector.adapters.persistence.toNoticeRow
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus

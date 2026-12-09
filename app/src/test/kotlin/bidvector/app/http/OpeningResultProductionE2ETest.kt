@@ -155,7 +155,10 @@ class OpeningResultProductionE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, appendRaw(observation)).write shouldBe
+        JdbcNoticeRepository(
+            dataSource(),
+            TEST_NOTICE_URL_HOSTS,
+        ).persist(command, appendRaw(observation)).write shouldBe
             PersistOutcome.Inserted
     }
 

@@ -169,10 +169,10 @@ class JdbcNoticeRepository(
         statement.setBigDecimal(index++, row.floorRateFraction)
         statement.setString(index++, row.floorRateOriginKind)
         statement.setString(index++, row.floorRateOriginDetail)
-        statement.setString(index++, row.demandAgencyCode)
-        statement.setString(index++, row.demandAgencyName)
-        statement.setString(index++, row.noticeAgencyCode)
-        statement.setString(index++, row.noticeAgencyName)
+        statement.setString(index++, row.agencies.demandCode)
+        statement.setString(index++, row.agencies.demandName)
+        statement.setString(index++, row.agencies.noticeCode)
+        statement.setString(index++, row.agencies.noticeName)
         statement.setString(index++, row.title)
         statement.setString(index++, row.businessDivision)
         statement.setString(index++, row.serviceDivision)
@@ -193,12 +193,12 @@ class JdbcNoticeRepository(
         row: NoticeRow,
     ): Int {
         var next = index
-        statement.setString(next++, row.constructionSiteRegion)
-        statement.setString(next++, row.awardMethodName)
-        next = bindTimestamp(statement, next, row.briefingAt)
-        statement.setString(next++, row.briefingPlace)
-        statement.setString(next++, row.noticeDetailUrl)
-        statement.setBoolean(next++, row.factsObserved)
+        statement.setString(next++, row.facts.constructionSiteRegion)
+        statement.setString(next++, row.facts.awardMethodName)
+        next = bindTimestamp(statement, next, row.facts.briefingAt)
+        statement.setString(next++, row.facts.briefingPlace)
+        statement.setString(next++, row.facts.noticeDetailUrl)
+        statement.setBoolean(next++, row.facts.observed)
         return next
     }
 

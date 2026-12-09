@@ -73,7 +73,10 @@ class JdbcNoticeByIdRevisionTest : PersistenceTestSupport() {
                 raw = observation,
                 title = title,
             )
-        return JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, appendRawObservation(observation))
+        return JdbcNoticeRepository(
+            dataSource(),
+            TEST_NOTICE_URL_HOSTS,
+        ).persist(command, appendRawObservation(observation))
     }
 
     private fun titleOf(value: String): NoticeTitle = requireNotNull(NoticeTitle.of(value))

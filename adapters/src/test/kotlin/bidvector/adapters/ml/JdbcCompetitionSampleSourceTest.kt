@@ -243,7 +243,8 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         val vanishedId = seedCandidate("SAMPLE-SUM-VANISHED-001", actualOpeningAt = asOf.minusSeconds(3600))
         seedCandidate("SAMPLE-SUM-EXCLUDED-001", actualOpeningAt = null) // OPENING_DATE_MISSING
 
-        val vanishingRepo = VanishingNoticeRepository(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS), vanishedId)
+        val vanishingRepo =
+            VanishingNoticeRepository(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS), vanishedId)
         val src =
             JdbcCompetitionSampleSource(
                 dataSource(),

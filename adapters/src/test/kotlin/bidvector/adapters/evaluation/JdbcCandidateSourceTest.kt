@@ -188,8 +188,22 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     /** 잘못된 배선(`cap <= 0`)은 DB 오류가 아니라 생성자에서 즉시 거부된다. */
     @Test
     fun `cap 이 0 이하이면 생성자가 거부한다`() {
-        shouldThrow<IllegalArgumentException> { JdbcCandidateSource(dataSource(), clock, cap = 0, TEST_NOTICE_URL_HOSTS) }
-        shouldThrow<IllegalArgumentException> { JdbcCandidateSource(dataSource(), clock, cap = -1, TEST_NOTICE_URL_HOSTS) }
+        shouldThrow<IllegalArgumentException> {
+            JdbcCandidateSource(
+                dataSource(),
+                clock,
+                cap = 0,
+                TEST_NOTICE_URL_HOSTS,
+            )
+        }
+        shouldThrow<IllegalArgumentException> {
+            JdbcCandidateSource(
+                dataSource(),
+                clock,
+                cap = -1,
+                TEST_NOTICE_URL_HOSTS,
+            )
+        }
     }
 
     @Test

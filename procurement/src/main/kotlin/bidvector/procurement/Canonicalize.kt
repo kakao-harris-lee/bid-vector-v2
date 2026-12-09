@@ -61,27 +61,10 @@ data class NoticeCollected(
      */
     val noticeKind: NoticeKindObservation = NoticeKindObservation.NotPresent,
     /**
-     * 공사 현장 지역(M18/18D D-1) — 기본값 `null` 이라 이 slice 밖 호출부는 수정 없이 그대로 컴파일된다
-     * (위 슬롯들과 같은 이유). 아래 넷도 같다.
+     * 공고 사실 다섯과 그 관측 갈래(M18/18D D-1 · D-10) — **묶음 하나**다([NoticeFacts] 가 사본을 두지
+     * 않는 사유를 적는다). 기본값이 있어 이 slice 밖 호출부는 수정 없이 그대로 컴파일된다.
      */
-    val constructionSiteRegion: ConstructionSiteRegion? = null,
-    /** 낙찰 방식 이름(D-1) — 계약·개념은 M6/6G 가 등재했고 18D 가 그 값을 공고 열에 세운다. */
-    val awardMethodName: AwardMethodName? = null,
-    /** 현장설명 일시(D-20) — 마감·개찰과 같은 규칙으로 읽는다. 읽지 못하면 **이 칸만** 비고 항목은 산다. */
-    val briefingAt: Instant? = null,
-    /** 현장설명 장소(D-1) — [briefingAt] 과 다른 축이고 한쪽만 오는 공고가 있다. */
-    val briefingPlace: BriefingPlace? = null,
-    /**
-     * 공고 원문 주소(D-13) — **값 획득 축**: 이 슬롯은 공개 data class 의 속성이지만 타입이
-     * [NoticeDetailUrl] 이라 **네 축을 지난 주소만** 실린다. 명령을 손으로 짓는 주체도 그 타입을 검증
-     * 없이 만들 수 없다(생성자가 `private` 이고 두 팩토리가 같은 축을 지난다).
-     */
-    val noticeDetailUrl: NoticeDetailUrl? = null,
-    /**
-     * 위 다섯의 **관측 갈래**(D-10) — 기본값이 「관측되지 않음」이라 이 slice 밖 호출부는 그대로
-     * 컴파일된다. 정규화는 **공고 목록 관측에서만** 「관측됨」을 싣는다.
-     */
-    val factsObservation: NoticeFactsObservation = NoticeFactsObservation.NOT_OBSERVED,
+    val facts: NoticeFacts = NoticeFacts(),
 )
 
 /** 추정가격도 기초금액과 같은 형태 규율(파생이 원본을 덮지 않는다)을 받는다 — `Published`만 직접값이다. */
@@ -292,13 +275,8 @@ private fun dropReasonOf(
  * 공고 사실 다섯과 그 두 계수(M18/18D D-1 · D-16) — **값이 있었는데 경계를 못 지난 자리를 세고 항목은
  * 살린다.** 자르지 않는다(자르면 운영자가 보는 라벨·주소가 조용히 다른 것이 된다).
  */
-private class NoticeFacts(
-    val siteRegion: ConstructionSiteRegion?,
-    val awardMethod: AwardMethodName?,
-    val briefingAt: Instant?,
-    val briefingPlace: BriefingPlace?,
-    val detailUrl: NoticeDetailUrl?,
-    val observation: NoticeFactsObservation,
+private class ResolvedNoticeFacts(
+    val facts: NoticeFacts,
     val tally: NoticeFactTally,
 )
 
@@ -328,7 +306,7 @@ private fun detailUrlFrom(
 private fun noticeFactsFrom(
     observation: RawNoticeObservation,
     policy: KonepsCollectionPolicyData,
-): NoticeFacts {
+): ResolvedNoticeFacts {
     val contracts = policy.fieldContracts
     val regionRaw = contracts.valueIn(observation, FieldConcept.CONSTRUCTION_SITE_REGION)
     val methodRaw = contracts.valueIn(observation, FieldConcept.AWARD_METHOD_NAME)
@@ -343,18 +321,21 @@ private fun noticeFactsFrom(
         rejectedCount(regionRaw, region) + rejectedCount(methodRaw, method) + rejectedCount(placeRaw, place) +
             rejectedCount(urlRaw.takeIf { policy.allowedNoticeUrlHosts != null }, url) +
             if (briefing is InstantResolutionOutcome.ParseFailed) 1 else 0
-    return NoticeFacts(
-        siteRegion = region,
-        awardMethod = method,
-        briefingAt = instantOrNull(briefing),
-        briefingPlace = place,
-        detailUrl = url,
-        observation =
-            if (observation.sourceEndpoint == SourceEndpoint.NOTICE_LIST) {
-                NoticeFactsObservation.OBSERVED
-            } else {
-                NoticeFactsObservation.NOT_OBSERVED
-            },
+    return ResolvedNoticeFacts(
+        facts =
+            NoticeFacts(
+                constructionSiteRegion = region,
+                awardMethodName = method,
+                briefingAt = instantOrNull(briefing),
+                briefingPlace = place,
+                noticeDetailUrl = url,
+                observation =
+                    if (observation.sourceEndpoint == SourceEndpoint.NOTICE_LIST) {
+                        NoticeFactsObservation.OBSERVED
+                    } else {
+                        NoticeFactsObservation.NOT_OBSERVED
+                    },
+            ),
         tally = NoticeFactTally(rejected, if (url != null) 1 else 0),
     )
 }
@@ -373,7 +354,7 @@ private fun normalizedCommand(
     val dropReason = dropReasonOf(baseAmountResolution, estimatedResolution, deadlineResolution, openingResolution)
     if (dropReason != null) return CanonicalizationOutcome.Dropped(dropReason, unknownFieldCount)
     val contracts = policy.fieldContracts
-    val facts = noticeFactsFrom(observation, policy)
+    val resolved = noticeFactsFrom(observation, policy)
     return CanonicalizationOutcome.Normalized(
         NoticeCollected(
             id = noticeId,
@@ -392,15 +373,10 @@ private fun normalizedCommand(
             serviceDivision = serviceDivisionFrom(observation, contracts),
             mainConstructionType = mainConstructionTypeFrom(observation, contracts),
             noticeKind = noticeKindObservationOf(contracts.valueIn(observation, FieldConcept.NOTICE_KIND)),
-            constructionSiteRegion = facts.siteRegion,
-            awardMethodName = facts.awardMethod,
-            briefingAt = facts.briefingAt,
-            briefingPlace = facts.briefingPlace,
-            noticeDetailUrl = facts.detailUrl,
-            factsObservation = facts.observation,
+            facts = resolved.facts,
         ),
         unknownFieldCount,
-        facts.tally,
+        resolved.tally,
     )
 }
 

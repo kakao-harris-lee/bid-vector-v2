@@ -1,8 +1,8 @@
 package bidvector.adapters.notice
 
 import bidvector.adapters.persistence.reconstructNotice
-import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.adapters.persistence.toNoticeRow
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber

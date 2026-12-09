@@ -98,12 +98,12 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         normalized.factTally.rejectedValues shouldBe 0
         normalized.factTally.carriedDetailUrls shouldBe 1
         val notice = stored(id)
-        notice.constructionSiteRegion?.value shouldBe "서울특별시 강남구"
-        notice.awardMethodName?.value shouldBe "적격심사제-추정가격 2억원 미만인 용역"
-        notice.briefingAt shouldBe Instant.parse("2026-12-15T05:00:00Z")
-        notice.briefingPlace?.value shouldBe "강남구청 3층 회의실"
-        notice.noticeDetailUrl?.value shouldBe OBSERVED_URL
-        notice.factsObservation shouldBe NoticeFactsObservation.OBSERVED
+        notice.facts.constructionSiteRegion?.value shouldBe "서울특별시 강남구"
+        notice.facts.awardMethodName?.value shouldBe "적격심사제-추정가격 2억원 미만인 용역"
+        notice.facts.briefingAt shouldBe Instant.parse("2026-12-15T05:00:00Z")
+        notice.facts.briefingPlace?.value shouldBe "강남구청 3층 회의실"
+        notice.facts.noticeDetailUrl?.value shouldBe OBSERVED_URL
+        notice.facts.observation shouldBe NoticeFactsObservation.OBSERVED
     }
 
     /** 다섯이 하나도 없는 관측도 **항목은 산다** — 표지는 그래도 참이다(공고 목록을 걷었다). */
@@ -116,9 +116,9 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         normalized.factTally.rejectedValues shouldBe 0
         normalized.factTally.carriedDetailUrls shouldBe 0
         val notice = stored(id)
-        notice.noticeDetailUrl.shouldBeNull()
-        notice.briefingAt.shouldBeNull()
-        notice.factsObservation shouldBe NoticeFactsObservation.OBSERVED
+        notice.facts.noticeDetailUrl.shouldBeNull()
+        notice.facts.briefingAt.shouldBeNull()
+        notice.facts.observation shouldBe NoticeFactsObservation.OBSERVED
     }
 
     /**
@@ -131,7 +131,7 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
 
         walk(id, firstObservedAt, allFive, SourceEndpoint.OPENING_RESULT_LIST)
 
-        stored(id).factsObservation shouldBe NoticeFactsObservation.NOT_OBSERVED
+        stored(id).facts.observation shouldBe NoticeFactsObservation.NOT_OBSERVED
     }
 
     /** 존재 가드 — 유입에 값이 없으면 **기존을 지킨다**(서술 축과 같은 규칙). */
@@ -143,8 +143,8 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         walk(id, firstObservedAt.plusSeconds(3600), emptyMap())
 
         val notice = stored(id)
-        notice.noticeDetailUrl?.value shouldBe OBSERVED_URL
-        notice.briefingPlace?.value shouldBe "강남구청 3층 회의실"
+        notice.facts.noticeDetailUrl?.value shouldBe OBSERVED_URL
+        notice.facts.briefingPlace?.value shouldBe "강남구청 3층 회의실"
     }
 
     /** 표지는 **한 번 서면 내려가지 않는다**(D-10) — 다른 갈래의 갱신이 그것을 거짓으로 되돌리지 않는다. */
@@ -155,7 +155,7 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
 
         walk(id, firstObservedAt.plusSeconds(3600), emptyMap(), SourceEndpoint.OPENING_RESULT_LIST)
 
-        stored(id).factsObservation shouldBe NoticeFactsObservation.OBSERVED
+        stored(id).facts.observation shouldBe NoticeFactsObservation.OBSERVED
     }
 
     /**
@@ -180,11 +180,11 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
         normalized.factTally.rejectedValues shouldBe 3
         normalized.factTally.carriedDetailUrls shouldBe 0
         val notice = stored(id)
-        notice.awardMethodName.shouldBeNull()
-        notice.noticeDetailUrl.shouldBeNull()
-        notice.briefingAt.shouldBeNull()
+        notice.facts.awardMethodName.shouldBeNull()
+        notice.facts.noticeDetailUrl.shouldBeNull()
+        notice.facts.briefingAt.shouldBeNull()
         // 멀쩡한 칸은 그대로 — 거부가 항목을 오염시키지 않는다.
-        notice.constructionSiteRegion?.value shouldBe "서울특별시"
+        notice.facts.constructionSiteRegion?.value shouldBe "서울특별시"
     }
 
     /**
@@ -214,7 +214,7 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
 
         plantDetailUrl(id, "https://evil.example/a")
 
-        stored(id).noticeDetailUrl.shouldBeNull()
+        stored(id).facts.noticeDetailUrl.shouldBeNull()
     }
 
     /** 같은 꼴로 **허용 목록이 좁아진 뒤**의 옛 값도 되살아나지 않는다(D-13 의 첫째 사유). */
@@ -225,8 +225,8 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
 
         val narrowed = AllowedNoticeUrlHosts(setOf("other.example"))
 
-        stored(id, narrowed).noticeDetailUrl.shouldBeNull()
-        stored(id).noticeDetailUrl?.value shouldBe OBSERVED_URL
+        stored(id, narrowed).facts.noticeDetailUrl.shouldBeNull()
+        stored(id).facts.noticeDetailUrl?.value shouldBe OBSERVED_URL
     }
 
     private fun plantDetailUrl(

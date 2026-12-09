@@ -72,6 +72,14 @@ open class PersistenceWiring {
      * 다른 정책 인스턴스(그리고 자정을 넘기면 다른 값)를 쥘 여지가 생긴다. 정책 파일의
      * 독자를 하나로 둔다 — 해소되지 않으면 지어내지 않고 기동을 실패시킨다.
      */
+
+    @Bean
+    open fun resolvedStrategyPolicy(): Resolution.Resolved<StrategyPolicyData> {
+        val resolution = STRATEGY_POLICY.resolve(LocalDate.now())
+        return resolution as? Resolution.Resolved<StrategyPolicyData>
+            ?: error("전략 정책이 해소되지 않았다: $resolution")
+    }
+
     /**
      * **M18/18D D-13 — 허용 호스트의 유일한 해소 자리.** 저장된 원문 주소를 되살리는 어댑터 넷이 이
      * 빈을 받는다. 위 전략 정책과 **같은 규율**이다: 해소는 조립에서 한 번이고(두 자리가 각자 부르면
@@ -83,13 +91,6 @@ open class PersistenceWiring {
     @Bean
     open fun allowedNoticeUrlHosts(): AllowedNoticeUrlHosts =
         collectionPolicyAt(CollectionReferenceDate(LocalDate.now())).requireNoticeUrlHosts()
-
-    @Bean
-    open fun resolvedStrategyPolicy(): Resolution.Resolved<StrategyPolicyData> {
-        val resolution = STRATEGY_POLICY.resolve(LocalDate.now())
-        return resolution as? Resolution.Resolved<StrategyPolicyData>
-            ?: error("전략 정책이 해소되지 않았다: $resolution")
-    }
 
     @Bean
     open fun strategyRepository(

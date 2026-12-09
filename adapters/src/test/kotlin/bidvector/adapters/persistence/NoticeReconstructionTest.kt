@@ -50,20 +50,12 @@ class NoticeReconstructionTest {
             floorRateFraction = null,
             floorRateOriginKind = null,
             floorRateOriginDetail = null,
-            demandAgencyCode = null,
-            demandAgencyName = null,
-            noticeAgencyCode = null,
-            noticeAgencyName = null,
+            agencies = AgencyColumns(null, null, null, null),
             title = null,
             businessDivision = null,
             serviceDivision = null,
             mainConstructionType = null,
-            constructionSiteRegion = null,
-            awardMethodName = null,
-            briefingAt = null,
-            briefingPlace = null,
-            noticeDetailUrl = null,
-            factsObserved = false,
+            facts = NoticeFactColumns(null, null, null, null, null, observed = false),
             deadlineAt = null,
             revision = 1L,
         )
@@ -80,7 +72,11 @@ class NoticeReconstructionTest {
     @Test
     fun `업무구분 새 칸 셋은 저장 표현에서 그대로 복원된다 — 대분류 넷 전부`() {
         BusinessDivision.entries.forEach { division ->
-            val notice = id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(businessDivision = division.label), TEST_NOTICE_URL_HOSTS)
+            val notice =
+                id.reconstructNotice(
+                    minimalRow(NoticeStatus.Open).copy(businessDivision = division.label),
+                    TEST_NOTICE_URL_HOSTS,
+                )
             notice.businessDivision shouldBe division
         }
         val notice =

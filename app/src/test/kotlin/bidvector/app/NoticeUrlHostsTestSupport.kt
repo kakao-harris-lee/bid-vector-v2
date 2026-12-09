@@ -11,5 +11,6 @@ import java.time.LocalDate
  * 선언이 적는다). 모듈이 달라 그 선언을 공유할 수 없어 각 test source set 이 자기 입구를 갖는다.
  */
 internal val TEST_NOTICE_URL_HOSTS: AllowedNoticeUrlHosts =
-    (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 9, 7)) as Resolution.Resolved).value
+    (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 9, 7)) as Resolution.Resolved)
+        .value
         .requireNoticeUrlHosts()

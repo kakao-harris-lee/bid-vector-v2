@@ -16,6 +16,7 @@ import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeDetailUrl
 import bidvector.procurement.NoticeEvent
+import bidvector.procurement.NoticeFacts
 import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeStatus
@@ -123,6 +124,20 @@ private fun applyStatusPath(
 }
 
 /**
+ * 공고 사실 열 묶음 → 도메인 묶음(M18/18D). **주소는 같은 네 축을 다시 지난다**(D-13) — 축을 못 지난
+ * 값은 **부재**로 읽고 던지지 않는다(그 행의 다른 사실은 멀쩡하다).
+ */
+private fun NoticeFactColumns.restored(allowedUrlHosts: AllowedNoticeUrlHosts): NoticeFacts =
+    NoticeFacts(
+        constructionSiteRegion = constructionSiteRegion?.let(ConstructionSiteRegion::of),
+        awardMethodName = awardMethodName?.let(AwardMethodName::of),
+        briefingAt = briefingAt,
+        briefingPlace = briefingPlace?.let(BriefingPlace::of),
+        noticeDetailUrl = noticeDetailUrl?.let { NoticeDetailUrl.restore(it, allowedUrlHosts) },
+        observation = if (observed) NoticeFactsObservation.OBSERVED else NoticeFactsObservation.NOT_OBSERVED,
+    )
+
+/**
  * DB 행 → [Notice] — `Notice`의 유일한 공개 생성 경로(`collected` + `applyEvent`)만 쓴다.
  *
  * **[allowedUrlHosts] 를 받는 것이 D-13 의 요점이다**(M18/18D). 저장된 주소도 **같은 네 축**을 다시
@@ -147,21 +162,14 @@ internal fun NoticeId.reconstructNotice(
             deadlineAt = row.deadlineAt,
             openingScheduledAt = null,
             raw = placeholderRaw,
-            demandAgency = agencyOf(row.demandAgencyCode, row.demandAgencyName),
-            noticeAgency = agencyOf(row.noticeAgencyCode, row.noticeAgencyName),
+            demandAgency = agencyOf(row.agencies.demandCode, row.agencies.demandName),
+            noticeAgency = agencyOf(row.agencies.noticeCode, row.agencies.noticeName),
             title = row.title?.let(NoticeTitle::of),
             businessDivision = row.businessDivision?.let(::businessDivisionOf),
             serviceDivision = row.serviceDivision?.let { restoredName("service_division", it, ServiceDivision::of) },
             mainConstructionType =
                 row.mainConstructionType?.let { restoredName("main_construction_type", it, MainConstructionType::of) },
-            constructionSiteRegion = row.constructionSiteRegion?.let(ConstructionSiteRegion::of),
-            awardMethodName = row.awardMethodName?.let(AwardMethodName::of),
-            briefingAt = row.briefingAt,
-            briefingPlace = row.briefingPlace?.let(BriefingPlace::of),
-            // **네 축을 다시 지난다**(D-13) — 거부는 부재다.
-            noticeDetailUrl = row.noticeDetailUrl?.let { NoticeDetailUrl.restore(it, allowedUrlHosts) },
-            factsObservation =
-                if (row.factsObserved) NoticeFactsObservation.OBSERVED else NoticeFactsObservation.NOT_OBSERVED,
+            facts = row.facts.restored(allowedUrlHosts),
         )
     return applyStatusPath(Notice.collected(command), NoticeStatus.valueOf(row.status))
 }

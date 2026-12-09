@@ -85,11 +85,15 @@ class NoticeDetailUrlTest {
     }
 
     /**
-     * **우회 15 — 「표준 해석기가 던진다」를 문서 지식으로 두지 않고 잰다**(설계 검토 문면). 던지지 않는
-     * 글자가 있으면 이 test 가 그 자리에서 붉고, 그때는 그 글자를 닫는 술어를 더한다.
+     * **우회 15 — 글자마다 잰다**(설계 검토 문면: 문서 지식으로 두지 않는다).
+     *
+     * production 은 표준 URI 해석기를 **쓸 수 없다**(`java.net` 은 이 저장소의 전송 표면 패키지이고
+     * domain 바깥 참조 허용 목록에도 없다 — 값 객체 KDoc). 그래서 닫힌 꼴 매칭이 그 글자들을 거부하는지
+     * 직접 재고, **표준 해석기와 판정이 갈리지 않음**을 같은 표본으로 교차 확인한다(test source set 은
+     * 그 게이트들의 모집단이 아니다). 둘이 갈리면 이 test 가 붉는다 — 그때는 꼴을 다시 본다.
      */
     @Test
-    fun `우회 15 — 역슬래시·공백·제어 문자에서 표준 해석기가 던진다`() {
+    fun `우회 15 — 역슬래시·공백·제어 문자는 거부되고 표준 해석기와 판정이 같다`() {
         val probes =
             listOf(
                 "https://$ALLOWED_HOST\\@evil.example/a",
@@ -100,8 +104,9 @@ class NoticeDetailUrlTest {
                 "https:/\\evil.example/a",
             )
 
-        probes.forEach { probe -> shouldThrow<URISyntaxException> { URI(probe) } }
         probes.forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldBeNull() }
+        // 교차 확인 — 표준 해석기는 이 여섯을 **읽지 못한다**(던진다). 꼴 매칭의 거부와 같은 답이다.
+        probes.forEach { probe -> shouldThrow<URISyntaxException> { URI(probe) } }
     }
 
     @Test

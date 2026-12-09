@@ -135,14 +135,14 @@ data class NoticeSummaryResponse(
                 baseAmountVatTreatment = base?.vatTreatment?.name,
                 baseAmountProvenance = base?.provenance?.let(::provenanceLabel),
                 deadlineAt = notice.deadlineAt?.toString(),
-                constructionSiteRegion = notice.constructionSiteRegion?.value,
-                awardMethodName = notice.awardMethodName?.value,
-                briefingAt = notice.briefingAt?.toString(),
-                briefingPlace = notice.briefingPlace?.value,
+                constructionSiteRegion = notice.facts.constructionSiteRegion?.value,
+                awardMethodName = notice.facts.awardMethodName?.value,
+                briefingAt = notice.facts.briefingAt?.toString(),
+                briefingPlace = notice.facts.briefingPlace?.value,
                 // **받은 주소를 그대로 낸다**(D-4) — 조립하지 않는다. 값이 있다는 것은 네 축을 지났다는
                 // 뜻이고(타입의 불변식), 저장된 행에서 온 값도 복원이 그 축을 다시 지났다(D-13).
-                noticeDetailUrl = notice.noticeDetailUrl?.value,
-                noticeFactsState = notice.factsObservation.name,
+                noticeDetailUrl = notice.facts.noticeDetailUrl?.value,
+                noticeFactsState = notice.facts.observation.name,
             )
         }
     }

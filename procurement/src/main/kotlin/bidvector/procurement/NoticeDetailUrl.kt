@@ -1,8 +1,5 @@
 package bidvector.procurement
 
-import java.net.URI
-import java.net.URISyntaxException
-
 /**
  * 원문 주소가 닿을 수 있는 **호스트의 닫힌 집합**(M18/18D D-13 · D-19) — 금지 목록이 아니라 허용
  * 목록이다. 값은 수집 정책 데이터의 칸([KonepsCollectionPolicyData.allowedNoticeUrlHosts])이고 리터럴은
@@ -48,10 +45,21 @@ fun KonepsCollectionPolicyData.requireNoticeUrlHosts(): AllowedNoticeUrlHosts =
  *   ③ 포트가 없다.
  *   ④ 호스트가 허용 목록에 **정확히** 있다([AllowedNoticeUrlHosts]).
  *
- * **표준 해석기로 읽는다**(직접 파싱하지 않는다 — 바퀴 재발명 금지). 해석기가 읽지 못하면 거부다:
- * 역슬래시·공백·제어 문자처럼 **서버의 해석기와 브라우저의 해석기가 달리 읽는 글자**가 그 자리에서
- * 떨어진다(우회 15 — 그 글자마다 「던진다」를 test 가 **잰다**). 권한부가 서버 기반으로 읽히지 않는
- * 꼴(퍼센트로 적은 호스트 글자 · 비ASCII 호스트)은 `host` 가 `null` 이라 역시 거부다.
+ * **표준 URI 해석기를 쓰지 않는다 — 쓸 수 없다**(M18/18D 구현 실측). `java.net` 은 이 저장소에서
+ * **전송 표면 패키지**로 등재돼 있고(`collection.transport.surface-packages` — 「JDK 전송」) domain
+ * 모듈의 바깥 참조 허용 목록(`package.allowed.byclass`·`class.allowed.api`)에도 없다. 그 해석기를
+ * 쓰려면 **경계 둘을 함께 넓혀야** 하고(소스 층 게이트 · 바이트코드 ArchUnit 층 · 전송 표면 게이트가
+ * 셋 다 붉었다), 그 패키지의 형제(`java.net.URL`)는 실제로 I/O 를 연다. 경계를 넓히지 않는다.
+ *
+ * 그래서 **열린 파싱이 아니라 닫힌 꼴 매칭**이다 — 받을 꼴을 하나 적고 그 밖은 전부 거부한다
+ * (금지 목록이 아니라 허용 목록, 설계 검토 「열거인가 구성인가」와 같은 방향). 그 꼴이 네 축을
+ * **구조로** 든다: 호스트 자리의 문자 집합에 `@`·`:` 가 없어 사용자 정보와 포트는 **꼴에서 떨어지고**,
+ * 경로 자리의 문자 집합에 역슬래시·공백류·제어 문자가 없어 우회 15 의 글자도 그 자리에서 떨어진다.
+ * 비ASCII 호스트·퍼센트로 적은 호스트 글자도 호스트 문자 집합 밖이다.
+ *
+ * **표준 해석기와의 교차 확인은 test 가 한다** — test source set 은 이 게이트들의 모집단이 아니라
+ * (production 소스·클래스만 본다) 그 자리에서 같은 표본을 `java.net.URI` 에도 먹여 **둘의 판정이
+ * 갈리지 않음**을 잰다. 갈리면 그 test 가 붉는다.
  *
  * **생성 경로는 둘이고 둘 다 같은 축을 지난다.**
  *   * [from] — 관측에서 만든다. [KonepsFieldContract] 를 **요구한다**: 그 타입의 생성자·`of()` 는
@@ -73,7 +81,19 @@ data class NoticeDetailUrl private constructor(
     val value: String,
 ) {
     companion object {
-        private const val HTTPS_SCHEME = "https"
+        /**
+         * **받을 꼴 하나.** `https://<호스트>` + 선택 경로다.
+         *
+         *   * 스킴은 리터럴 `https://` — 대소문자는 `IGNORE_CASE` 가 접는다(우회 14).
+         *   * 호스트 자리는 `[A-Za-z0-9.-]` 뿐이다 — `@`(사용자 정보)·`:`(포트)·퍼센트·비ASCII 가
+         *     **문자 집합 밖**이라 그 꼴은 매칭 자체가 되지 않는다. 끝의 점은 매칭되지만 허용 목록의
+         *     원소와 **다른 이름**이라 정확 일치에서 떨어진다.
+         *   * 경로 자리는 역슬래시·공백류·제어 문자를 뺀 ASCII 다 — 서버와 브라우저가 달리 읽는
+         *     글자(우회 15)가 여기서 떨어진다. 질의·조각(`?`·`#`)은 이 집합 안이고 경계 밖이다
+         *     (허용 호스트 **안**의 경로·질의는 이 slice 가 막는 것이 아니다 — 설계 검토 「막지 않는 것」).
+         */
+        private val ACCEPTED_SHAPE =
+            Regex("""^https://([A-Za-z0-9.-]+)(/[^\\\s\p{Cntrl}]*)?$""", RegexOption.IGNORE_CASE)
 
         /** 관측 경로 — 계약을 요구한다(위 KDoc). 계약 키에 값이 없거나 네 축을 못 지나면 `null`. */
         fun from(
@@ -98,30 +118,13 @@ data class NoticeDetailUrl private constructor(
             allowedHosts: AllowedNoticeUrlHosts,
         ): NoticeDetailUrl? {
             val trimmed = raw.trim()
-            val uri = parsedOrNull(trimmed)
-            val host = uri?.host?.lowercase()
-            val passes =
-                host != null &&
-                    uri.scheme?.lowercase() == HTTPS_SCHEME &&
-                    uri.userInfo == null &&
-                    uri.port == -1 &&
-                    allowedHosts.allows(host)
-            return if (passes) NoticeDetailUrl(trimmed) else null
+            val host =
+                ACCEPTED_SHAPE
+                    .matchEntire(trimmed)
+                    ?.groupValues
+                    ?.get(1)
+                    ?.lowercase()
+            return if (host != null && allowedHosts.allows(host)) NoticeDetailUrl(trimmed) else null
         }
-
-        /**
-         * **표준 해석기 하나**가 꼴을 판정한다. 읽지 못하면 `null` — 역슬래시·공백·제어 문자처럼 서버와
-         * 브라우저가 달리 읽는 글자가 여기서 떨어진다(그 글자마다 「던진다」를 test 가 잰다).
-         */
-        private fun parsedOrNull(raw: String): URI? =
-            if (raw.isEmpty()) {
-                null
-            } else {
-                try {
-                    URI(raw)
-                } catch (_: URISyntaxException) {
-                    null
-                }
-            }
     }
 }

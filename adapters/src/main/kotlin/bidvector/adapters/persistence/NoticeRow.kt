@@ -32,10 +32,7 @@ internal data class NoticeRow(
     val floorRateOriginKind: String?,
     val floorRateOriginDetail: String?,
     // D-3H-4 — 발주기관 넷. provenance 컬럼 없음(business_category_* 와 같은 축).
-    val demandAgencyCode: String?,
-    val demandAgencyName: String?,
-    val noticeAgencyCode: String?,
-    val noticeAgencyName: String?,
+    val agencies: AgencyColumns,
     // D-6F4-9 — 공고명. provenance 컬럼 없음(business_category_*·agency_* 와 같은 축).
     val title: String?,
     // D-6F9-3 — 업무구분 새 칸 셋(V17). 대분류는 문서 열거 라벨 그대로 저장한다. provenance 컬럼 없음(같은 축).
@@ -46,14 +43,36 @@ internal data class NoticeRow(
     // 주소는 **행에서는 문자열**이다 — 타입의 불변식은 복원이 다시 세운다(`reconstructNotice` 가 같은 네
     // 축을 지난다, D-13). 여기서 `NoticeDetailUrl` 을 들면 「저장된 것은 이미 검증됐다」가 되어 그 축이
     // 사라진다.
+    val facts: NoticeFactColumns,
+    val deadlineAt: Instant?,
+    val revision: Long,
+)
+
+/**
+ * 발주기관 넷의 열 묶음(D-3H-4) — **축 하나가 멤버 하나**다. 묶는 이유는 [NoticeRow] 의 멤버 한도다
+ * (크기 게이트 `limit.type.members`): 35 열을 평탄하게 들면 그 한도를 넘고, 열이 늘 때마다 한도가
+ * 다시 걸린다. 축으로 묶으면 열이 늘어도 멤버 수가 축 수를 따라간다.
+ */
+internal data class AgencyColumns(
+    val demandCode: String?,
+    val demandName: String?,
+    val noticeCode: String?,
+    val noticeName: String?,
+)
+
+/**
+ * 공고 사실 다섯 + 관측 표지의 열 묶음(M18/18D D-2 · D-10) — [AgencyColumns] 와 같은 사유로 묶는다.
+ *
+ * 주소는 **문자열**이다 — 여기서 [bidvector.procurement.NoticeDetailUrl] 을 들면 「저장된 것은 이미
+ * 검증됐다」가 되어 복원의 네 축이 사라진다(D-13).
+ */
+internal data class NoticeFactColumns(
     val constructionSiteRegion: String?,
     val awardMethodName: String?,
     val briefingAt: Instant?,
     val briefingPlace: String?,
     val noticeDetailUrl: String?,
-    val factsObserved: Boolean,
-    val deadlineAt: Instant?,
-    val revision: Long,
+    val observed: Boolean,
 )
 
 internal fun ResultSet.toNoticeRow(): NoticeRow =
@@ -78,20 +97,26 @@ internal fun ResultSet.toNoticeRow(): NoticeRow =
         floorRateFraction = getBigDecimal("floor_rate_fraction"),
         floorRateOriginKind = getString("floor_rate_origin_kind"),
         floorRateOriginDetail = getString("floor_rate_origin_detail"),
-        demandAgencyCode = getString("demand_agency_code"),
-        demandAgencyName = getString("demand_agency_name"),
-        noticeAgencyCode = getString("notice_agency_code"),
-        noticeAgencyName = getString("notice_agency_name"),
+        agencies =
+            AgencyColumns(
+                demandCode = getString("demand_agency_code"),
+                demandName = getString("demand_agency_name"),
+                noticeCode = getString("notice_agency_code"),
+                noticeName = getString("notice_agency_name"),
+            ),
         title = getString("notice_title"),
         businessDivision = getString("business_division"),
         serviceDivision = getString("service_division"),
         mainConstructionType = getString("main_construction_type"),
-        constructionSiteRegion = getString("construction_site_region"),
-        awardMethodName = getString("award_method_name"),
-        briefingAt = getTimestamp("briefing_at")?.toInstant(),
-        briefingPlace = getString("briefing_place"),
-        noticeDetailUrl = getString("notice_detail_url"),
-        factsObserved = getBoolean("notice_facts_observed"),
+        facts =
+            NoticeFactColumns(
+                constructionSiteRegion = getString("construction_site_region"),
+                awardMethodName = getString("award_method_name"),
+                briefingAt = getTimestamp("briefing_at")?.toInstant(),
+                briefingPlace = getString("briefing_place"),
+                noticeDetailUrl = getString("notice_detail_url"),
+                observed = getBoolean("notice_facts_observed"),
+            ),
         deadlineAt = getTimestamp("deadline_at")?.toInstant(),
         revision = getLong("revision"),
     )
@@ -133,21 +158,27 @@ internal fun NoticeCollected.toNoticeRow(status: NoticeStatus): NoticeRow =
         floorRateFraction = floorRate?.rate?.fraction,
         floorRateOriginKind = floorRate?.origin?.let(FloorRateOriginCodec::kindOf),
         floorRateOriginDetail = floorRate?.origin?.let(FloorRateOriginCodec::detailOf),
-        demandAgencyCode = demandAgency?.code?.value,
-        demandAgencyName = demandAgency?.name?.value,
-        noticeAgencyCode = noticeAgency?.code?.value,
-        noticeAgencyName = noticeAgency?.name?.value,
+        agencies =
+            AgencyColumns(
+                demandCode = demandAgency?.code?.value,
+                demandName = demandAgency?.name?.value,
+                noticeCode = noticeAgency?.code?.value,
+                noticeName = noticeAgency?.name?.value,
+            ),
         title = title?.value,
         businessDivision = businessDivision?.label,
         serviceDivision = serviceDivision?.value,
         mainConstructionType = mainConstructionType?.value,
-        constructionSiteRegion = constructionSiteRegion?.value,
-        awardMethodName = awardMethodName?.value,
-        briefingAt = briefingAt,
-        briefingPlace = briefingPlace?.value,
-        noticeDetailUrl = noticeDetailUrl?.value,
-        // 표지는 **관측 갈래가 정한다**(D-10) — 어댑터가 불리언 리터럴을 적지 않는다.
-        factsObserved = factsObservation == NoticeFactsObservation.OBSERVED,
+        facts =
+            NoticeFactColumns(
+                constructionSiteRegion = facts.constructionSiteRegion?.value,
+                awardMethodName = facts.awardMethodName?.value,
+                briefingAt = facts.briefingAt,
+                briefingPlace = facts.briefingPlace?.value,
+                noticeDetailUrl = facts.noticeDetailUrl?.value,
+                // 표지는 **관측 갈래가 정한다**(D-10) — 어댑터가 불리언 리터럴을 적지 않는다.
+                observed = facts.observation == NoticeFactsObservation.OBSERVED,
+            ),
         deadlineAt = deadlineAt,
         revision = 1L,
     )

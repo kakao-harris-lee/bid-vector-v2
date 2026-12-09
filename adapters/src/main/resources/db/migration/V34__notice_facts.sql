@@ -49,6 +49,14 @@
 --
 -- 되돌림 두 갈래(rollback.md) — 미적용 DB: 이 파일 삭제. 적용된 DB: 새 V 파일의
 -- `ALTER TABLE notice DROP COLUMN ...`(파일 삭제로 되돌리지 않는다, 6F-4·6A-3 규율).
+-- **첫 문장은 잠금 대기의 상한이다**(V18·V19·V33 의 관례이고 관례 lint 가 전수를 잰다). 이 파일은
+-- **기존 표**(`notice`)에 열을 더한다 — `ALTER TABLE` 의 `ACCESS EXCLUSIVE` 는 그 표에 열린 트랜잭션
+-- 뒤에 줄을 서고 **그 뒤의 평범한 읽기까지 같은 큐에 선다**. 기본 `lock_timeout` 은 0 이고 Flyway 는
+-- 걸지 않으므로 그 대기는 무한하다 — 기동 부수효과이니 곧 기동 정지다. 상한을 두면 같은 상황이
+-- **실패**가 되고, 되돌리기 어려운 경로에서 「정지」보다 싼 모양이 된다. `SET LOCAL` 이라 이
+-- 트랜잭션에만 걸린다.
+SET LOCAL lock_timeout = '5s';
+
 ALTER TABLE notice
     ADD COLUMN construction_site_region TEXT
         CHECK (construction_site_region IS NULL

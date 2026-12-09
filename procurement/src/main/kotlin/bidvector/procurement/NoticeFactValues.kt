@@ -27,6 +27,27 @@ enum class NoticeFactsObservation {
 }
 
 /**
+ * **공고 사실 다섯 + 관측 갈래 하나를 한 묶음으로** 든다(M18/18D D-1 · D-10).
+ *
+ * 왜 묶음인가: 수집 명령([NoticeCollected])과 공고([Notice])가 **같은 여섯**을 들어야 하고, 각자 여섯
+ * 속성을 적으면 그 선언이 **글자까지 같은 사본 둘**이 된다(중복 래칫이 24줄 쌍으로 잡았다 — 실측).
+ * 묶음 하나면 선언 자리가 하나이고, 슬롯이 늘 때 두 자리가 어긋날 길도 없다.
+ *
+ * 전부 기본값이 있어 이 slice 밖 호출부는 수정 없이 그대로 컴파일된다(`title` 등 앞 슬롯들과 같은 이유).
+ * 주소만 타입이 검증을 든다([NoticeDetailUrl] 의 네 축) — 이 묶음을 손으로 짓는 주체도 그 축 밖의
+ * 주소를 실을 수 없다.
+ */
+data class NoticeFacts(
+    val constructionSiteRegion: ConstructionSiteRegion? = null,
+    val awardMethodName: AwardMethodName? = null,
+    val briefingAt: java.time.Instant? = null,
+    val briefingPlace: BriefingPlace? = null,
+    val noticeDetailUrl: NoticeDetailUrl? = null,
+    /** 「원문에 없었다」와 「아직 걷히지 않았다」를 가르는 갈래 — 참인 행에서만 `null` 이 한 뜻이다. */
+    val observation: NoticeFactsObservation = NoticeFactsObservation.NOT_OBSERVED,
+)
+
+/**
  * 정규화가 공고 사실에서 낸 **두 수**(M18/18D D-16) — 0 이 정상인 수와 0 이 고장인 수를 한 수로 뭉치지
  * 않는다.
  *

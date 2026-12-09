@@ -3,8 +3,8 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.Sql
 import bidvector.adapters.persistence.queryNoticeScoped
 import bidvector.adapters.persistence.reconstructNotice
-import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.adapters.persistence.toNoticeRow
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.NoticeId
 import bidvector.workflow.evaluation.NoticeByIdPort
 import bidvector.workflow.evaluation.NoticeEdition

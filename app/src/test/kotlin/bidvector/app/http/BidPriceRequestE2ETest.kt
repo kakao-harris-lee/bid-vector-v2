@@ -227,7 +227,8 @@ class BidPriceRequestE2ETest {
                 demandAgency = agency,
                 noticeAgency = agency,
             )
-        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe
+            PersistOutcome.Inserted
         return id
     }
 

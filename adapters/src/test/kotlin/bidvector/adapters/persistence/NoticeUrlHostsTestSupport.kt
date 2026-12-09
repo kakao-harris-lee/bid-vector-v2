@@ -14,5 +14,6 @@ import java.time.LocalDate
  * 관측에 영향을 주지 않는다(`PersistenceTestSupport.testFieldContracts` 와 같은 관례).
  */
 internal val TEST_NOTICE_URL_HOSTS: AllowedNoticeUrlHosts =
-    (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 9, 7)) as Resolution.Resolved).value
+    (KONEPS_COLLECTION_POLICY.resolve(LocalDate.of(2026, 9, 7)) as Resolution.Resolved)
+        .value
         .requireNoticeUrlHosts()

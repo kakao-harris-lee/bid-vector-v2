@@ -113,7 +113,7 @@ class CanonicalizeBlankValuesTest {
         outcome.command.openingScheduledAt shouldBe instantOf("2026-10-06 10:00:00")
         // 그 세 일시가 다 빈 문자열이어도 **항목은 산다** — 현장설명 일시의 해석 실패는 그 칸만 비운다
         // (마감·개찰과 다른 점, D-20). 빈 문자열은 해석 실패가 아니라 부재다.
-        outcome.command.briefingAt shouldBe null
+        outcome.command.facts.briefingAt shouldBe null
         // M6/6G D-6G-28 로 `bidNtceDt`(공고일)가, M18/18D D-1 로 `dcmtgOprtnDt`(현장설명 일시)가
         // 계약에 등재돼 미지 키에서 빠진다.
         outcome.unknownFieldCount shouldBe 9
