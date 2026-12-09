@@ -15,7 +15,10 @@
 「워크플로가 **그 스크립트를 부르는 한 줄**인가」뿐이다. 더 할 수 있는 일이 없으면 끌 자리도 없다.
 
 정본에서 **값이 고정되지 않는 자리는 둘**이고, 그 둘만 뜻에서 유도한 술어가 받는다.
-  · `on.schedule[*].cron` — 보장(「대개 6 시간 안에」)에서 유도한 **최장 공백 ≤ 6 시간**.
+  · `on.schedule[*].cron` — 보장(「대개 6 시간 안에」)에서 **나누어** 유도한 최장 공백 상한.
+    앞 판은 「예약 간격 = 보장」으로 셈했고 관측이 그 셈을 반증했다(예약 셋 중 둘이 오지 않았다 —
+    runbook §9.7 의 「왜 매시간인가」). 예약이 보장만큼 성기면 보장은 서지 않으므로 보장의 창
+    안에 예약 시각이 여럿 있어야 한다.
   · checkout 의 `uses` — 핀의 **꼴**(`actions/checkout@<40 자리 16진수>`). 어느 SHA 인지는
     저장소의 액션 핀 게이트가 디렉터리 전체에서 본다(그 축을 두 벌로 두지 않는다).
 
@@ -41,7 +44,12 @@ except ModuleNotFoundError:  # 판정 불가 — 초록이 아니다
 
 # 감시의 보장은 「대개 **6 시간** 안에」다(milestone-17 · runbook §9.7). 주기가 길어지면 보장이
 # 조용히 약해지고 그 변경은 문면 어디에도 서지 않는다.
-MAX_GAP_HOURS = 6
+GUARANTEE_HOURS = 6
+# **예약은 누락된다** — GitHub 의 예약 실행은 요청이지 보장이 아니고, 몰리는 시각의 예약은 밀리거나
+# 버려진다. 그래서 간격을 보장과 같게 두면(앞 판의 셈) 하나가 빠지는 순간 보장이 깨진다. 보장의 창
+# 안에 예약 시각이 **여섯은** 있어야 한다고 셈하고, 간격 상한은 거기서 나눈다.
+SCHEDULES_PER_GUARANTEE = 6
+MAX_GAP_HOURS = GUARANTEE_HOURS // SCHEDULES_PER_GUARANTEE
 CHECKOUT_PIN = re.compile(r"^actions/checkout@[0-9a-f]{40}$")
 CRON_PLACEHOLDER = "<유도 술어가 받는다>"
 
@@ -197,7 +205,11 @@ def cron_fault(cron: str) -> str | None:
     gaps.append(24 - hours[-1] + hours[0])
     gap = max(gaps)
     if gap > MAX_GAP_HOURS:
-        return f"최장 공백이 {gap} 시간이다 — 보장은 「대개 {MAX_GAP_HOURS} 시간 안에」다"
+        return (
+            f"최장 공백이 {gap} 시간이다 — 상한은 {MAX_GAP_HOURS} 시간이다(보장 "
+            f"{GUARANTEE_HOURS} 시간 ÷ 그 창 안에 있어야 하는 예약 {SCHEDULES_PER_GUARANTEE} 번). "
+            "예약은 누락되므로 간격을 보장과 같게 두면 보장이 서지 않는다"
+        )
     return None
 
 
@@ -274,7 +286,10 @@ def main() -> int:
             print(f"  FAIL: {line}", file=sys.stderr)
         return 1
     print("  ok  문서 전체가 정본 구조와 같다(값이 고정되지 않는 자리는 cron·checkout 핀 둘뿐)")
-    print(f"  ok  예약이 실제로 돈다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간")
+    print(
+        f"  ok  예약이 실제로 돈다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간"
+        f"(보장 {GUARANTEE_HOURS} 시간의 창 안에 예약 {SCHEDULES_PER_GUARANTEE} 번)"
+    )
     return 0
 
 
