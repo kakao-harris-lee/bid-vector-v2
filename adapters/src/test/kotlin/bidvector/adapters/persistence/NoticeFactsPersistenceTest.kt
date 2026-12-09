@@ -6,6 +6,7 @@ import bidvector.procurement.CanonicalizationOutcome
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.KonepsCollectionPolicyData
 import bidvector.procurement.Notice
+import bidvector.procurement.NoticeDetailUrl
 import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
@@ -18,6 +19,7 @@ import bidvector.procurement.canonicalize
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -87,6 +89,58 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
             "dcmtgOprtnPlce" to "강남구청 3층 회의실",
             "bidNtceDtlUrl" to OBSERVED_URL,
         )
+
+    private val host = TEST_NOTICE_URL_HOSTS.values.single()
+
+    /**
+     * **값 객체가 받는 주소는 DB 도 받는다**(D-25). 둘째 겹(CHECK)이 첫째 겹(값 객체)보다 좁으면, 그 꼴이
+     * 오는 날 쓰기가 제약 위반으로 터지고 수집 전체가 선다 — 길이 축에는 그 비대칭을 막는 test 가 있는데
+     * 스킴 축에는 없었다. 표본은 **값 객체가 받는다는 것을 같은 test 가 먼저 단언**한다(공허해지지 않게).
+     */
+    @Test
+    fun `값 객체가 받는 주소 전부를 DB 도 받는다`() {
+        val samples =
+            listOf(
+                "관측된 꼴" to OBSERVED_URL,
+                "대문자 스킴" to "HTTPS://$host/a",
+                "섞인 스킴" to "hTtPs://$host/a",
+                "대문자 호스트" to "https://${host.uppercase()}/a",
+                "경로 없음" to "https://$host",
+                "퍼센트" to "https://$host/a%2Fb",
+                "질의 바로" to "https://$host?x=1",
+                "조각 바로" to "https://$host#a",
+            )
+
+        samples.forEachIndexed { index, (label, url) ->
+            withClue("$label — 값 객체가 받는 표본이어야 한다") {
+                NoticeDetailUrl.restore(url, TEST_NOTICE_URL_HOSTS)?.value shouldBe url
+            }
+            val id = idOf("FACTS-SCHEME-$index")
+            val (result, normalized) = walk(id, firstObservedAt, allFive + ("bidNtceDtlUrl" to url))
+            withClue("$label — DB 도 받아야 한다") {
+                result.write shouldBe PersistOutcome.Inserted
+                normalized.factTally.rejectedValues shouldBe 0
+                stored(id).facts.noticeDetailUrl?.value shouldBe url
+            }
+        }
+    }
+
+    /**
+     * **긴 주소를 심고 읽는다**(D-24 넷째). 읽기 쪽 발화를 잡는 유일한 자리다 — 쓰기에서 지난 값이
+     * 복원에서 죽으면 그 행을 담은 응답이 영구히 실패한다. 길이 상한은 두지 않으므로(D-12) 이 test 가
+     * 재는 것은 「길어도 왕복한다」다.
+     */
+    @Test
+    fun `수십만 글자의 주소도 열에 서고 복원이 같은 값을 낸다`() {
+        val long = "https://$host/" + "a".repeat(500_000)
+        val id = idOf("FACTS-LONG-URL")
+
+        val (result, normalized) = walk(id, firstObservedAt, allFive + ("bidNtceDtlUrl" to long))
+
+        result.write shouldBe PersistOutcome.Inserted
+        normalized.factTally.rejectedValues shouldBe 0
+        stored(id).facts.noticeDetailUrl?.value shouldBe long
+    }
 
     @Test
     fun `다섯이 열에 서고 복원이 같은 값을 낸다 — 표지는 참이다`() {

@@ -269,6 +269,44 @@ class NoticeDetailUrlTest {
     }
 
     /**
+     * **길이 축 — 꼴 매칭은 입력 길이만큼 스택을 쓰지 않는다**(D-24). 경로 자리를 「교대를 담은 반복」으로
+     * 적으면 실행기가 글자마다 재귀해 긴 값에서 `StackOverflowError` 가 난다 — `Error` 라 러너의 포괄
+     * `catch (Exception)` 을 전부 지나쳐 닫힌 어휘 사유와 종료 코드 계약 밖에서 프로세스가 죽는다.
+     *
+     * 표본을 **수십만 글자**로 잡는다 — 발화 문턱이 스레드 스택 크기에 따라 수백~수만 글자로 움직이므로
+     * (리뷰 실측), 문턱보다 한참 큰 자리에서 재야 test 가 스택 설정에 매이지 않는다. **길이 상한은 두지
+     * 않는다**(D-12) — 이 test 가 재는 것은 「길면 거부」가 아니라 **「길어도 답을 낸다」**다.
+     */
+    @Test
+    fun `수십만 글자의 경로도 받고 던지지 않는다`() {
+        val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000)
+
+        NoticeDetailUrl.restore(long, HOSTS)?.value shouldBe long
+        NoticeDetailUrl.from(observationWith(long), contractFor(FieldConcept.NOTICE_DETAIL_URL), HOSTS)
+            ?.value shouldBe long
+    }
+
+    /** 같은 길이에 **집합 밖 글자**를 단 값은 거부다 — 거부도 던지지 않고 부재로 답한다(D-24). */
+    @Test
+    fun `수십만 글자 뒤에 집합 밖 글자가 붙으면 거부고 던지지 않는다`() {
+        val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000) + "\u00e9"
+
+        NoticeDetailUrl.restore(long, HOSTS).shouldBeNull()
+        NoticeDetailUrl
+            .from(observationWith(long), contractFor(FieldConcept.NOTICE_DETAIL_URL), HOSTS)
+            .shouldBeNull()
+    }
+
+    /** 퍼센트 꼴의 **긴 반복**도 같다 — 교대의 둘째 갈래가 그 자리를 지난다(D-24). */
+    @Test
+    fun `퍼센트 꼴의 긴 반복도 받고 깨진 꼬리는 거부한다`() {
+        val long = "https://$ALLOWED_HOST/" + "%41".repeat(166_666)
+
+        NoticeDetailUrl.restore(long, HOSTS)?.value shouldBe long
+        NoticeDetailUrl.restore(long + "%zz", HOSTS).shouldBeNull()
+    }
+
+    /**
      * **해소 자리는 하나이고, 해소되지 않으면 값을 지어내지 않는다**(D-13). 배선 빈이 이 함수를 부르므로
      * 이 한 줄이 「선택 주입·기본 인자·둘째 제공 자리를 두지 않는다」의 근거다 — 정책에 허용 호스트가
      * 없으면 주소 축이 조용히 꺼지는 대신 **기동이 실패한다**.

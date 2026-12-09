@@ -72,5 +72,5 @@ ALTER TABLE notice
     ADD COLUMN notice_detail_url TEXT
         CHECK (notice_detail_url IS NULL
             OR (notice_detail_url ~ '[^\u0009-\u000D\u001C-\u001F    -     　]'
-                AND notice_detail_url ~ '^https://')),
+                AND notice_detail_url ~ '^[Hh][Tt][Tt][Pp][Ss]://')),
     ADD COLUMN notice_facts_observed BOOLEAN NOT NULL DEFAULT FALSE;
