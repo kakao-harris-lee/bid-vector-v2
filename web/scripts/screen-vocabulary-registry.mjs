@@ -129,6 +129,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '상태 → 열린 내려놓기 행동. 라벨은 표의 상수이고 이 함수가 금액·시각 글자를 만들지 않는다',
   },
+  // M18/18B D-3′ — 되돌림 문면. 산문이고 **금액 토큰·명령 토큰·시각 원문이 아니다**(형제
+  // `branchFreshnessTextOf` 와 같은 분류). 문면 자체는 문체 게이트의 두 층이 본다.
+  {
+    key: 'display/bidBoxDisplay.ts#exitReversibilityOf',
+    kind: OTHER_AXIS,
+    why: '상태 → 열린 내려놓기의 되돌림 문면. 표의 상수를 고르고 금액·시각·명령 글자를 만들지 않는다',
+  },
   {
     key: 'display/bidBoxDisplay.ts#blankToServer',
     kind: OTHER_AXIS,

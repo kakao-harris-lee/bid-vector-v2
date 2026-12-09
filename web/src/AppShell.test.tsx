@@ -9,6 +9,7 @@ import { NOTIFICATIONS_QUERY_KEY } from './api/queryKeys';
 import { absenceTextOf } from './display/absence';
 import { tabOf } from './display/bidBoxDisplay';
 import { appRoutes } from './AppRoot';
+import { SIGN_OUT_CONFIRM_EXPLAIN } from './AppShell';
 import { queryClient } from './queryClient';
 import { screenSlots } from './routes';
 
@@ -587,12 +588,110 @@ describe('사이드바의 사업자명 (M14/14A)', () => {
 });
 
 describe('로그아웃', () => {
-  it('성공하면 DELETE 를 보내고 로그인 자리로 간다', async () => {
+  /** 보낸 DELETE 의 수 — 「첫 누름이 요청을 내지 않는다」를 **세어서** 잰다. */
+  const signOutCalls = (): number =>
+    sent.filter((one) => one.method === 'DELETE' && one.url.endsWith('/api/session')).length;
+
+  /**
+   * **첫 누름은 요청을 내지 않는다**(M18/18B D-4′ — 이 결정의 음성 대조).
+   *
+   * 세션을 끊는 것은 되돌릴 수 없고, 좁은 폭에서는 이 버튼이 탐색 패널 안에 있어 지나는
+   * 손가락에 닿는다. 확인 단계를 지워 한 번에 끊는 변이가 이 자리에서 붉는다.
+   */
+  it('첫 누름은 확인 단계를 열고 요청을 내지 않는다', async () => {
     stub({ signOutStatus: 204 });
     const router = await renderAt('/');
 
     await act(async () => {
       screen.getByTestId('sign-out').click();
+    });
+
+    expect(signOutCalls(), '확인 전에 세션을 끊었다').toBe(0);
+    expect(router.state.location.pathname).toBe('/');
+    expect(hasCsrf()).toBe(true);
+    // 그 자리에서 열린다 — 모달을 띄우지 않는다(상자가 그 자리의 묶음이다).
+    expect(screen.getByTestId('sign-out-confirm-box').getAttribute('role')).toBe('group');
+    // 설명 한 줄이 **보인다** — 무엇이 일어나는지 말하지 않는 확인은 확인이 아니다.
+    const explain = screen.getByTestId('sign-out-confirm-box').querySelector('p');
+    expect(explain?.textContent).toBe(SIGN_OUT_CONFIRM_EXPLAIN);
+    expect(explain?.className).not.toMatch(/\bsr-only\b/u);
+  });
+
+  /** 확인 버튼의 글자는 **그 행동의 이름**이다 — 「확인」만으로는 무엇을 확인하는지 모른다. */
+  it('확인 버튼의 글자가 행동의 이름이다', async () => {
+    stub({ signOutStatus: 204 });
+    await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+
+    expect(screen.getByTestId('sign-out-confirm').textContent).toContain('로그아웃');
+  });
+
+  it('취소하면 요청을 내지 않고 그 자리가 되돌아온다', async () => {
+    stub({ signOutStatus: 204 });
+    const router = await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+    await act(async () => {
+      screen.getByTestId('sign-out-cancel').click();
+    });
+
+    expect(signOutCalls(), '취소가 세션을 끊었다').toBe(0);
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByTestId('sign-out-confirm-box')).toBeNull();
+    // 포커스가 **연 버튼으로** 돌아온다 — 돌려보내지 않으면 키보드 운영자가 자리를 잃는다.
+    expect(document.activeElement).toBe(screen.getByTestId('sign-out'));
+  });
+
+  it('Escape 로 닫히고 요청을 내지 않는다', async () => {
+    stub({ signOutStatus: 204 });
+    await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    });
+
+    expect(signOutCalls()).toBe(0);
+    expect(screen.queryByTestId('sign-out-confirm-box')).toBeNull();
+  });
+
+  /** 계약의 「다른 곳을 누르면 닫힌다」 — 이 저장소의 새 꼴이라 음성 대조를 함께 둔다. */
+  it('바깥을 누르면 닫히고, 상자 안의 누름은 닫지 않는다', async () => {
+    stub({ signOutStatus: 204 });
+    await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+    // 상자 **안**의 누름은 그 묶음의 일이다 — 확인·취소가 자기 일을 하기 전에 닫지 않는다.
+    await act(async () => {
+      screen.getByTestId('sign-out-confirm-box').dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(screen.queryByTestId('sign-out-confirm-box')).not.toBeNull();
+
+    await act(async () => {
+      document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    });
+    expect(screen.queryByTestId('sign-out-confirm-box')).toBeNull();
+    expect(signOutCalls()).toBe(0);
+  });
+
+  it('확인하면 DELETE 를 보내고 로그인 자리로 간다', async () => {
+    stub({ signOutStatus: 204 });
+    const router = await renderAt('/');
+
+    await act(async () => {
+      screen.getByTestId('sign-out').click();
+    });
+    await act(async () => {
+      screen.getByTestId('sign-out-confirm').click();
     });
 
     await waitFor(() =>
@@ -613,6 +712,10 @@ describe('로그아웃', () => {
 
     await act(async () => {
       screen.getByTestId('sign-out').click();
+    });
+    // 확인 단계를 지난다(D-4′) — 요청은 **확인 뒤에** 나간다.
+    await act(async () => {
+      screen.getByTestId('sign-out-confirm').click();
     });
 
     await waitFor(() => expect(screen.getByTestId('sign-out-failure')).not.toBeNull());
