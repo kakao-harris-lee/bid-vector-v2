@@ -201,8 +201,14 @@ export function measureContrastInPage(): ContrastMeasurement {
       continue;
     }
 
-    // **불투명도는 조상까지 곱한다** — 한 겹이 아니라 사슬이 글자를 흐린다(H-6 의 축).
-    let chain = Number.parseFloat(style.opacity);
+    /**
+     * **불투명도는 조상까지 곱한다** — 한 겹이 아니라 사슬이 글자를 흐린다(H-6 의 축).
+     *
+     * 가상 요소의 불투명도는 **자기 것**이라 씨앗으로 둔다. 요소 자신일 때는 아래 사슬이 그
+     * 요소에서 시작하므로 씨앗을 1 로 둔다 — 두 번 곱하면 흐림이 **제곱**이 되어 없는 미달을
+     * 만든다(이 라운드가 모집단을 넓히며 한 번 그렇게 적었다).
+     */
+    let chain = pseudo === null ? 1 : Number.parseFloat(style.opacity);
     for (let el: Element | null = node; el !== null; el = el.parentElement) {
       chain *= Number.parseFloat(getComputedStyle(el).opacity);
     }
