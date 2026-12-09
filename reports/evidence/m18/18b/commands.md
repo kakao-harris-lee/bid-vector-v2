@@ -29,13 +29,13 @@ Kotlin `check` job 의 입력이 바뀌지 않았고, acceptance 는 계약이 �
 | `npm run typecheck` | 0 | 두 프로그램(앱 · e2e) 모두 |
 | `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 — 호출 능력 간선 집합이 질의 모듈 하나다 |
 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 **바이트까지 같다** |
-| `npm run test` | 0 | 파일 **83** · test **2,587** 전부 통과 |
+| `npm run test` | 0 | 파일 **83** · test **2,596** 전부 통과 |
 | `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과(건너뜀 0 · todo 0 · 실패 0) |
 | `npm run build` | 0 | — |
 | `npm run gate:boundary-canary` | 0 | — |
 | `npm run test:e2e` | 0 | 통과 **39** · flaky 0 · 건너뜀 0 · spec 4/4(등록부와 같다) |
 | `./gradlew --no-daemon :app:bootJar` | 0 | 빌드 래퍼로 · task 전부 up-to-date(`app/**` 무변경의 증인) |
-| `npm run test:e2e:journey` | 0 | 통과 **50** · flaky 0 · 건너뜀 0 · 중단 0 · spec **13/13**(등록부와 같다) |
+| `npm run test:e2e:journey` | 0 | 통과 **51** · flaky 0 · 건너뜀 0 · 중단 0 · spec **13/13**(등록부와 같다) |
 
 호스트 점검은 Gradle **앞에 별도 호출로** 돌았다(다른 빌드 0 · available·swap 여유 확인 ·
 RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
@@ -94,6 +94,11 @@ RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
 이름공간 · 섞은 색의 백분율)은 `npm run test` 안에서 돌고, 여정 층(가상 요소 · 자리표시자 ·
 고르는 상자 · 글자 칠 · 윤곽선)은 여정에서 돈다 — 둘 다 통과다. 이 slice 는 CSS 를 더하지 않았고
 새 글자는 눈금 토큰과 프레임워크 상대 단위만 쓴다.
+
+**캡처는 다시 찍지 않았다**(cr r2 라운드) — 찍어서 **고정인 두 장의 바이트가 같음을 재고**
+트리를 되돌렸다. 이 라운드가 바꾼 화면은 설정 하나이고 **설정은 이 묶음에 없다**(열여섯은
+시작하기 · 오늘의 공고 둘 · 워크시트 · 입찰함 둘 · 결과 · 알림함). 나머지 열넷은 시각에 매여
+실행마다 다르므로 커밋하면 정보 없는 변경만 남는다.
 
 **화면 표의 계수**는 손으로 합치지 않았다 — 병합된 트리에서 여정이 **다시 재서** 통과했다
 (`inactiveTextCount` 는 하한이 아니라 **등식**이라, 넓어진 모집단이 그 수를 움직였으면 붉는다).
