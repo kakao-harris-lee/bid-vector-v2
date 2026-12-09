@@ -13,6 +13,7 @@ import {
   pairingOf,
   readStylesheet,
   resolvedHexOf,
+  effectOffenders,
   stylesheetPathsOf,
 } from './stylesheet-colors.mjs';
 
@@ -271,6 +272,12 @@ const STYLESHEET_TABLE = {
       why: '탭바는 바탕 위에 떠 있다',
     },
     {
+      selector: '.bv-tabbar',
+      property: 'backdrop-filter',
+      axis: 'decoration',
+      why: '고정 띠가 뒤를 흐린다 — **이 층도 둘째 층도 그 뒷면을 모른다**(화면에서 그 뒤에 놓인 것은 DOM 조상이 아니다). 재지 않는 자리임을 표가 들어 둔다(r1 H-2 · 알려진 제한)',
+    },
+    {
       selector: '.bv-res-grid .l',
       property: 'color',
       against: [{ token: 'card' }],
@@ -353,6 +360,17 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
   });
 
   /** **표 밖에 남은 색 선언 0** — 이 층의 힘이 여기 있다(새 규칙이 조용히 모집단을 벗어나지 못한다). */
+  /**
+   * **색 속성 밖에서 보이는 색을 바꾸는 선언**도 표가 설명해야 한다(계약 D-14 · r1 H-1).
+   *
+   * 앞 판에서 `filter: contrast(0.25)` 를 글자 규칙에 심은 변이가 81 통과로 지났다 — 그 값은
+   * 토큰도 리터럴도 아니라 두 축 모두의 눈 밖이었다. 값을 묻지 않고 **그 자리를 누가 알고
+   * 두었는가**를 묻는다.
+   */
+  it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 효과 선언이 없다', (name) => {
+    expect(effectOffenders(readStylesheet(srcDir, name), STYLESHEET_TABLE[name])).toStrictEqual([]);
+  });
+
   it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 선언이 없다', (name) => {
     const { unexplained, colorDeclarations } = pairingOf(readStylesheet(srcDir, name), STYLESHEET_TABLE[name]);
 

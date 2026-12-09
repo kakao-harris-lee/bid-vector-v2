@@ -15,6 +15,8 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 
+import { parse } from 'postcss';
+
 /**
  * 색을 내는 속성 — 이 집합의 선언만 「토큰이어야 한다」와 쌍 유도의 대상이다.
  *
@@ -42,6 +44,35 @@ export const COLOR_PROPERTIES = new Set([
   'accent-color',
   'text-decoration-color',
   'column-rule-color',
+  // **그림 배경과 글자 칠**(r1 H-1 · H-2 ⓒ 의 실측): 둘 다 보이는 색을 내는데 앞 판의 집합 밖이라
+  // `background-image: linear-gradient(white, gainsboro)` 가 조용히 지났다. 이름 색은 아래
+  // [leftoverOf] 가 「남은 글자」로 받으므로 속성이 집합에 들어오는 것만으로 닫힌다.
+  'background-image',
+  '-webkit-text-fill-color',
+  // 테두리 약식 — 색을 담을 수 있다.
+  'border-top',
+  'border-right',
+  'border-bottom',
+  'border-left',
+  'text-decoration',
+  'column-rule',
+]);
+
+/**
+ * **색 속성 밖에서 보이는 색을 바꾸는** 선언(계약 D-14). 거르개 · 섞는 방식 · 배경 자르기는 값이
+ * 토큰이 아니라 **함수·낱말**이라 위의 축으로는 재지지 않는데, 그 선언 하나가 화면의 대비를 통째로
+ * 바꾼다(r1 H-1 의 변이 `filter: contrast(0.25)` 가 81 통과로 지났다).
+ *
+ * 그래서 이 집합의 선언은 **표가 설명해야** 한다 — 설명되지 않으면 붉는다. 값을 묻지 않는 것이
+ * 요점이다: 무엇이 들었든 「이 자리가 색을 바꾼다는 것을 누가 알고 두었는가」를 묻는다.
+ */
+export const COLOR_EFFECT_PROPERTIES = new Set([
+  'filter',
+  'backdrop-filter',
+  'mix-blend-mode',
+  'background-blend-mode',
+  'background-clip',
+  'text-shadow',
 ]);
 
 /** 전경·배경으로 **쌍을 세우는** 속성. */
@@ -95,116 +126,63 @@ export const ALLOWED_WORDS = new Set([
 /** 색 리터럴의 꼴 — 16진·색 함수. `var()` 와 `color-mix()` 는 이 꼴이 아니다. */
 const COLOR_LITERAL = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|light-dark)\s*\(/iu;
 
-/** 여는 중괄호 뒤부터 짝이 맞는 닫는 중괄호까지 — 안쪽 블록에서 끊기지 않는다. */
-function blockAt(text, open) {
-  let depth = 0;
-  for (let i = open; i < text.length; i += 1) {
-    if (text[i] === '{') {
-      depth += 1;
-    } else if (text[i] === '}') {
-      depth -= 1;
-      if (depth === 0) {
-        return { body: text.slice(open + 1, i), end: i };
-      }
-    }
-  }
-  return null;
-}
-
-
 /**
- * 규칙을 **여는** 중괄호 — 그 줄의 **마지막 글자**인 자리만 받는다.
+ * 규칙 전수 — **CSS 구문으로** 읽는다(계약 D-14).
  *
- * **주석을 걷지 않는 이유**는 짝 모듈과 같다(`contrast.mjs` 의 머리): 주석 표지를 인자로 자르는
- * 꼴은 이 저장소에서 「걷기 사본」으로 세고(Kotlin 원문 걷기의 소유 게이트가 그 표기를 잡는다),
- * 그 층을 내 편의로 느슨하게 하지 않는다. 그래서 **꼴**로 가른다: 이 저장소의 스타일시트에서 규칙을
- * 여는 중괄호는 늘 줄 끝이고(서식기가 그렇게 둔다), 주석 안에 인용된 중괄호(`*{margin:0}` 따위)는
- * 줄 가운데다.
+ * 앞 판은 줄의 꼴에 기대어 읽었다: 규칙을 여는 중괄호는 「줄의 마지막 글자」여야 하고 선언은
+ * 「줄 머리의 `속성: 값;`」이어야 했다. 그 전제를 강제하는 서식기가 이 저장소에 **없다**(의존성에
+ * prettier·stylelint 0 건 · eslint 설정이 받는 확장자는 ts·tsx·mjs·js 뿐 — 실측). 그래서 세 꼴이
+ * **블록째로** 모집단에서 빠졌고 변이 셋이 조용히 지났다(r1 H-1):
  *
- * **알려진 제한**: 주석 줄이 중괄호로 끝나면 그 줄이 규칙 머리로 읽히고, 주석 안에서 짝이 맞지
- * 않는 중괄호는 블록 경계를 흔든다. 두 경우의 실패 모양은 **시끄러운 거짓 빨강**이다(엉뚱한
- * 선택자나 못 읽은 블록이 그 자리에서 붉는다) — 조용한 통과가 아니므로 그 자리에서 드러난다.
- */
-export function openingBraceAt(text, from) {
-  for (let at = text.indexOf('{', from); at !== -1; at = text.indexOf('{', at + 1)) {
-    const lineEnd = text.indexOf('\n', at);
-    const rest = lineEnd === -1 ? text.slice(at + 1) : text.slice(at + 1, lineEnd);
-    if (rest.trim() === '') {
-      return at;
-    }
-  }
-  return -1;
-}
-
-/**
- * 규칙 전수 — at-rule 을 **펼친다**.
+ *  · 한 줄 규칙 — `.a { color: #d9d4cc; background: #ffffff; }`
+ *  · 블록 마지막 선언의 세미콜론 생략 — 유효한 CSS 다
+ *  · 값을 다음 줄에 적기
  *
- * `@layer`·`@media` 는 그 안의 규칙으로 들어가고, 선언을 바로 담는 at-rule(`@theme`)은 자기가 한
- * 규칙으로 선다(그 선언은 전부 사용자 정의 속성이라 토큰 자리다). 블록 없는 at-rule(`@import`·
- * `@source`·레이어 차례 선언)은 규칙이 아니다.
+ * 지금은 자물쇠 파일에 이미 있던 해석기(번들러가 끌고 오는 그것 · 명시 의존으로 올렸고 판을
+ * 고정했다)가 읽는다. **해석하지 못하는 입력은 던진다** — 건너뛰지 않는다.
+ *
+ * 주석은 해석기가 주석 노드로 두므로 **걷어낼 필요가 없다**(앞 판의 「걷기 사본을 두지 않는다」
+ * 규율을 지키면서 주석 처리한 선언이 들어오지 않는다 — 꼴에 기대지 않고).
+ *
+ * at-rule 은 **펼친다**: 규칙을 담은 것(`@layer`·`@media`)은 그 안으로 들어가고, 선언을 바로 담는
+ * 것(`@theme`)은 자기가 한 규칙으로 선다. 블록 없는 것(`@import`·`@source`)은 규칙이 아니다.
+ * 중첩 규칙의 `&` 는 부모 선택자로 풀어 쌍 유도가 그 자리를 보게 한다.
  */
 export function rulesOf(cssText) {
+  // 해석 실패는 `CssSyntaxError` 로 **던진다**(postcss 의 기본값) — 못 읽은 입력을 통과로 세지 않는다.
+  const root = parse(cssText);
   const rules = [];
-  const walk = (text, within) => {
-    let at = 0;
-    while (at < text.length) {
-      const open = openingBraceAt(text, at);
-      if (open === -1) {
-        return;
+  const tidy = (text) => text.replace(/\s+/gu, ' ').trim();
+  const declarationsIn = (container) =>
+    (container.nodes ?? [])
+      .filter((one) => one.type === 'decl')
+      .map((one) => ({ property: one.prop.toLowerCase(), value: tidy(one.value) }));
+
+  const visit = (container, within, parentSelector) => {
+    for (const node of container.nodes ?? []) {
+      if (node.type !== 'rule' && node.type !== 'atrule') {
+        continue;
       }
-      const block = blockAt(text, open);
-      if (block === null) {
-        return;
+      const name =
+        node.type === 'rule'
+          ? tidy(parentSelector === null ? node.selector : node.selector.replaceAll('&', parentSelector))
+          : `@${node.name}${node.params === '' ? '' : ` ${tidy(node.params)}`}`;
+      // 블록 없는 at-rule — `nodes` 가 없다.
+      if (node.nodes === undefined) {
+        continue;
       }
-      // 블록 없는 at-rule(`@import`·`@source`·레이어 차례)이 머리에 섞이므로 **마지막 `;` 뒤**를
-      // 선택자로 읽는다. 주석도 걷는다 — 주석 안의 중괄호는 이 층이 보지 않는다(알려진 제한).
-      // 선택자는 **앞의 것이 끝난 자리 뒤**다 — 블록 없는 at-rule(`@import`·`@source`·레이어 차례)
-      // 은 `;` 로, 앞 규칙은 `}` 로, 설명 주석은 `*/` 로 끝난다. 주석을 **걷지 않고** 그 끝만
-      // 찾는다(걷는 사본을 두지 않는다 — 위 [openingBraceAt] 의 사유).
-      const head = text.slice(at, open);
-      const after = (marker) => {
-        const found = head.lastIndexOf(marker);
-        return found === -1 ? 0 : found + marker.length;
-      };
-      const selector = head.slice(Math.max(after(';'), after('}'), after('*/'))).replace(/\s+/gu, ' ').trim();
-      if (selector.startsWith('@')) {
-        // 선언을 바로 담는 at-rule 인가 — 안쪽에 **규칙을 여는** 중괄호가 있으면 규칙 묶음이다.
-        // `includes('{')` 로 보면 주석 안의 중괄호가 그 판정을 뒤집어 그 at-rule 이 **통째로**
-        // 모집단에서 사라진다(실측: `@theme` 의 토큰 선언 전수가 조용히 빠졌다).
-        if (openingBraceAt(block.body, 0) !== -1) {
-          walk(block.body, [...within, selector]);
-        } else {
-          rules.push({ selector, body: block.body, within });
-        }
-      } else {
-        rules.push({ selector, body: block.body, within });
+      const declarations = declarationsIn(node);
+      const holdsRules = node.nodes.some((one) => one.type === 'rule' || one.type === 'atrule');
+      if (declarations.length > 0 || !holdsRules) {
+        rules.push({ selector: name, declarations, within });
       }
-      at = block.end + 1;
+      if (holdsRules) {
+        visit(node, [...within, name], node.type === 'rule' ? name : parentSelector);
+      }
     }
   };
-  walk(cssText, []);
+  visit(root, [], null);
   return rules;
-}
-
-/**
- * 선언 전수 — **줄 머리에서만** 읽는다(`속성: 값;` 한 줄).
- *
- * 주석을 걷지 않는 이유는 위 [openingBraceAt] 와 같다. 줄 머리 규칙이면 주석 **처리한 선언**은
- * 같은 줄 앞에 표지가 있어 들어오지 않는다 — 짝 모듈의 토큰 읽기가 쓰는 그 규칙이다.
- *
- * **알려진 제한**: 여러 줄 주석 **안**에서 줄 머리에 선언 꼴을 적으면 그 줄은 읽힌다. 값이 여러
- * 줄에 걸친 선언(`--font-sans` 꼴)도 읽지 못한다 — 색을 내는 속성에는 그 꼴이 없고, 생기면 그
- * 선언이 모집단에서 빠지는 대신 **위반으로** 세는 쪽이 아니라 조용히 빠지므로 이 자리에 적는다.
- */
-export function declarationsOf(body) {
-  const found = [];
-  for (const line of body.split('\n')) {
-    const match = /^[ \t]*(--[a-z0-9-]+|[a-z-]+)\s*:\s*([^;]+);/u.exec(line);
-    if (match !== null) {
-      found.push({ property: match[1].toLowerCase(), value: match[2].trim() });
-    }
-  }
-  return found;
 }
 
 /** 값이 가리키는 색 토큰 이름들 — 차례대로. */
@@ -242,7 +220,7 @@ export function literalOffenders(cssText, { tokenSelectors = ['@theme', ':root']
   for (const rule of rulesOf(cssText)) {
     // at-rule 은 **이름**으로 가른다 — `@theme static` 처럼 꾸밈말이 붙는다.
     const isTokenSite = tokenSelectors.includes(rule.selector.split(/\s+/u)[0]);
-    for (const declaration of declarationsOf(rule.body)) {
+    for (const declaration of rule.declarations) {
       if (isCustomProperty(declaration.property) && isTokenSite) {
         continue;
       }
@@ -258,13 +236,37 @@ export function literalOffenders(cssText, { tokenSelectors = ['@theme', ':root']
 export function nonTokenOffenders(cssText) {
   const offenders = [];
   for (const rule of rulesOf(cssText)) {
-    for (const declaration of declarationsOf(rule.body)) {
+    for (const declaration of rule.declarations) {
       if (isCustomProperty(declaration.property) || !COLOR_PROPERTIES.has(declaration.property)) {
         continue;
       }
       const leftover = leftoverOf(declaration.value);
       if (leftover !== '') {
         offenders.push(`${rule.selector} { ${declaration.property}: ${declaration.value} } — 남은 글자 "${leftover}"`);
+      }
+    }
+  }
+  return offenders;
+}
+
+/**
+ * **색 속성 밖에서 보이는 색을 바꾸는** 선언 가운데 표가 설명하지 않은 것(계약 D-14).
+ *
+ * 값을 묻지 않는다 — 묻는 것은 「이 자리가 색을 바꾼다는 것을 누가 알고 두었는가」다. 표의 행은
+ * 다른 축과 같은 꼴(`{ selector, property, … }`)이고, 그 행이 있으면 설명된 것이다.
+ */
+export function effectOffenders(cssText, table) {
+  const offenders = [];
+  for (const rule of rulesOf(cssText)) {
+    for (const declaration of rule.declarations) {
+      if (!COLOR_EFFECT_PROPERTIES.has(declaration.property)) {
+        continue;
+      }
+      const explained = table.some(
+        (one) => one.selector === rule.selector && one.property === declaration.property,
+      );
+      if (!explained) {
+        offenders.push(`${rule.selector} { ${declaration.property}: ${declaration.value} }`);
       }
     }
   }
@@ -311,7 +313,7 @@ export function pairingOf(cssText, table) {
   const byProperty = new Map();
   const colorDeclarations = [];
   for (const rule of rulesOf(cssText)) {
-    for (const declaration of declarationsOf(rule.body)) {
+    for (const declaration of rule.declarations) {
       if (isCustomProperty(declaration.property) || !COLOR_PROPERTIES.has(declaration.property)) {
         continue;
       }
@@ -402,6 +404,16 @@ export function pairingOf(cssText, table) {
     }
 
     unexplained.push(`${key} — 쌍을 세우는 속성이 아니고 축도 없다`);
+  }
+
+  // **효과 축의 행도 「쓰인 것」이다**(계약 D-14) — 그 축은 [effectOffenders] 가 재고 이 함수는
+  // 쌍을 세우지 않지만, 표는 하나다. 여기서 세지 않으면 그 행이 「낡은 행」으로 붉는다.
+  for (const rule of rulesOf(cssText)) {
+    for (const declaration of rule.declarations) {
+      if (COLOR_EFFECT_PROPERTIES.has(declaration.property)) {
+        used.add(`${rule.selector}|${declaration.property}`);
+      }
+    }
   }
 
   const stale = table
