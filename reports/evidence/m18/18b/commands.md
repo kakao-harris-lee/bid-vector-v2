@@ -85,6 +85,26 @@ RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
 | D-11 | 잠긴 단계 **밖**에서는 하나도 하한에 못 미치지 않는다 | 그 화면의 대비 축이 이 기록 때문에 느슨해지는 것 |
 | D-11 | 잠긴 단계의 글자 수 == 그 페이지에서 센 버튼 수 | 속성으로 흐린 글자가 모집단에서 빠지는 것 |
 
+## `container` job — 저장소 파일만 읽는 가드를 **돌려서** 판정했다
+
+이 job 은 **경로 필터가 없다**(워크플로에 `paths` 가 없으므로 늘 돈다) — 「닿는가」는 열거가
+아니라 **그 job 의 명령을 돌려** 판정한다. 이 slice 의 diff 가 닿는 것은 저장소 파일만 읽는
+가드 넷이다.
+
+| 명령 | exit | 핵심 결과 한 줄 |
+| --- | --- | --- |
+| `./tools/workflow-step-refs-check.sh .github/workflows` | 0 | 매달린 `steps.<id>` 참조 0 |
+| `./tools/workflow-action-pins-check.sh .github/workflows` | 0 | `uses` 전부 핀 · 기대 파일과 집합 등식 |
+| `./tools/pulse-workflow-check.sh` | 0 | 구조·임계 등식 · 변이 음성 대조 전부 붉음 |
+| `./tools/pulse-check-guard.sh` | 0 | 경우 **44**(기대 44) 전부 (종료 코드, 사유 표지) 등식 |
+
+### CI 에 넘겼다 — 이 slice 의 diff 가 닿지 않는 단계
+
+| 단계 | 넘긴 사유 |
+| --- | --- |
+| 이미지 빌드·위생 셋(web · proxy · app · ml-serving) | `docker/**` 변경 **0** · `app/**`·`ml-engine/**` 변경 0. 바뀐 것은 web **번들의 내용**이고 그 축은 `gate:boundary-canary` 가 같은 job 안에서 이미 들었다(번들 그래프 경계) |
+| pip ↔ lock 등식 | 같은 사유(ml-serving 이미지가 입력이다) |
+
 ## 누출 게이트
 
 ```
