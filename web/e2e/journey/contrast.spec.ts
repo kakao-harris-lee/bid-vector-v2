@@ -295,3 +295,98 @@ test('뿌리 글자 크기를 키우면 글자가 함께 커진다', async ({ pa
   expect(counted, '뿌리를 흔들어 잰 글자가 없다').toBeGreaterThan(100);
   expect(fixed, '뿌리 글자 크기를 따르지 않는 글자가 있다 — 절대 단위로 박힌 자리다').toStrictEqual([]);
 });
+
+/**
+ * **시작하기의 잠긴 단계를 세운다**(M18/18B D-11 · 18R-2 가 이름 붙여 넘긴 자리).
+ *
+ * 18R-2 의 계약(D-13)은 비활성 예외의 술어를 `:disabled` 하나로 좁히면서, 출하 코드에 **그 꼴이
+ * 한 자리 있다**고 적었다: 시작하기의 단계 버튼은 `disabled` 가 아니라 `aria-disabled` 를 쓰고
+ * `aria-disabled:opacity-50` 으로 흐려진다(포커스를 남겨 잠금 사유가 낭독되게 한 앞 판의 판단).
+ * 그 속성은 예외로 받지 **않기로** 했으므로 그 글자는 **모집단 안**인데, 여정의 그 화면
+ * fixture 가 그 상태에 닿지 않아 **한 번도 재어지지 않았다**.
+ *
+ * **전수 훑기에 섞지 않고 제 test 로 둔다.** 이유 둘이다: ⓐ 잠금은 **서버에 편집 세션을 연다** —
+ * 그 상태를 전수 루프에 두면 다른 여정이 409 를 받는다(세션은 계정에 하나다). 그래서 이 test 가
+ * **자기 세션을 닫는다**. ⓑ 화면 표의 하한·빠진 수는 **그 화면의 기본 상태**를 말하는 수이고,
+ * 한 상태를 더하면 그 둘을 모든 자리에서 다시 재야 한다.
+ *
+ * 재는 함수는 **같은 하나**다(`measureContrastInPage`) — 새 술어를 만들지 않는다.
+ *
+ * **실측의 결말**: 그 글자 전수가 하한에 못 미친다(두 판 모두). 계약 D-11 이 그 경우를 미리
+ * 정했으므로 **고치지 않는다** — 속성만으로 표시한 잠금의 표지를 바꾸는 것은 보이는 것을 바꾸는
+ * 결정이고 운영자의 몫이다. 그래서 이 test 의 이름이 「넘는다」가 아니라 「잰다」다: 하는 일은
+ * 그 집합을 **등식으로 못박아** 고쳐지거나 더 깨지는 날 붉는 것이다.
+ */
+test('잠긴 단계의 글자를 잰다 — 전수가 하한에 못 미친다 (D-11)', async ({ page }) => {
+  await signIn(page);
+
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.goto('/start');
+    await expect(page.getByTestId('screen-onboarding')).toBeVisible();
+
+    // ── 잠금을 **세운다**: 전략 단계를 열고 편집 세션을 시작한다 ──────────────────
+    await page.getByTestId('onboarding-step-BUDGET').click();
+    await page.getByTestId('onboarding-step-body').getByRole('button', { name: '고치기' }).first().click();
+    // 잠금의 증인 — 사유 줄이 서고 단계 버튼이 그 속성을 든다.
+    await expect(page.getByTestId('onboarding-step-lock')).not.toBeEmpty();
+    const locked = page.getByTestId('onboarding-step-BUSINESS_DETAILS');
+    await expect(locked).toHaveAttribute('aria-disabled', 'true');
+    await page.waitForLoadState('networkidle');
+
+    const measured = await page.evaluate(measureContrastInPage);
+    /*
+      자리 키는 `#<testid>` 사슬이라 단계 버튼의 표지가 **대문자 단계 이름**으로 끝난다 —
+      형제인 `#onboarding-step-body` · `#onboarding-step-lock` 은 소문자라 걸리지 않는다.
+    */
+    const lockedTexts = measured.texts.filter((one) => /#onboarding-step-[A-Z_]+/u.test(one.where));
+    const stepButtons = await page.locator('button[data-testid^="onboarding-step-"]').count();
+
+    /*
+      **그 속성만으로는 빠지지 않는다**(18R-2 D-13 의 판단) — 잠긴 단계 버튼 **전수**가 모집단에
+      있다. 수를 손으로 적지 않고 **그 페이지에서 센 버튼 수**와 등식으로 둔다: 하한으로 두면
+      다섯 가운데 넷이 빠져도 초록이고, 상수로 두면 절이 늘 때 잡음으로 붉는다.
+
+      **빠진 수(`inactive`)를 0 으로 재지 않는다**(실측에서 걸렸다 — 2 였다): 세션이 진행 중이면
+      다른 칸의 「고치기」가 **진짜 `disabled`** 가 되고 그 글자는 기준 자신의 예외로 빠진다.
+      여기서 묻는 것은 「`aria-disabled` 로 흐린 글자가 빠지지 않았는가」이고, 그 답은 위 등식이다.
+    */
+    expect(stepButtons, `단계 버튼이 없다(${mode}) — 아래 등식이 공허하다`).toBeGreaterThan(0);
+    expect(
+      lockedTexts.length,
+      `잠긴 단계 ${stepButtons} 개 가운데 ${lockedTexts.length} 개만 모집단에 있다(${mode})`,
+    ).toBe(stepButtons);
+
+    /*
+      **실측: 그 글자가 하한에 못 미친다.** 계약 D-11 이 그 경우를 미리 정했다 — 「고치지 말고
+      수와 못 미치는 사실을 보고한다」. 속성만으로 표시한 잠금은 18R-2 가 예외로 받지 않기로 한
+      꼴이고(그 계약 D-13), 그 표지를 바꾸는 것은 **보이는 것을 바꾸는 결정**이라 운영자의 몫이다.
+
+      그래서 이 단언은 **게이트가 아니라 기록**이다. 상시 붉은 게이트는 아무것도 막지 못하므로
+      붉은 채 두지 않고, 대신 **그 집합을 등식으로** 못박는다:
+
+       · 하한에 못 미치는 자리가 **정확히 잠긴 단계 버튼들**이다 — 여섯째가 생기면 붉는다.
+       · 그 수가 **그 페이지에서 센 버튼 수**와 같다 — 하나가 고쳐지거나 더 깨지면 붉는다.
+
+      수를 손으로 적지 않는다(둘 다 그 페이지에서 센 값이다). 실측한 비와 색 쌍은 evidence 와
+      구현 보고가 **명령 출력으로** 든다 — 고쳐지는 날 이 등식이 먼저 붉어 그 기록을 걷게 한다.
+    */
+    const failing = lockedTexts.filter((one) => one.ratio < TEXT_RATIO);
+    const elsewhereFailing = measured.texts
+      .filter((one) => one.ratio < TEXT_RATIO && !/#onboarding-step-[A-Z_]+/u.test(one.where))
+      .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`);
+
+    // 잠긴 단계 **밖**에서는 하나도 못 미치지 않는다 — 이 화면의 그 축은 여전히 게이트다.
+    expect(elsewhereFailing, `잠긴 단계 밖의 글자가 ${TEXT_RATIO}:1 에 못 미친다(${mode})`).toStrictEqual([]);
+    // 잠긴 단계는 **전수가** 못 미친다(계약 D-11 의 보고 대상) — 하나라도 달라지면 붉는다.
+    expect(
+      failing.length,
+      `잠긴 단계 ${stepButtons} 개 가운데 ${failing.length} 개가 ${TEXT_RATIO}:1 에 못 미친다(${mode}) — ` +
+        `기록과 다르다. 고쳐졌으면 이 기록을 걷고, 더 깨졌으면 그 수를 보고한다`,
+    ).toBe(stepButtons);
+
+    // ── 세션을 **닫는다**: 열어 둔 채 떠나면 다른 여정의 쓰기가 409 를 받는다 ──────
+    await page.getByTestId('onboarding-step-body').getByRole('button', { name: '그만두기' }).first().click();
+    await expect(page.getByTestId('onboarding-step-lock')).toBeEmpty();
+  }
+});
