@@ -49,6 +49,21 @@ GUARANTEE_HOURS = 6
 # 버려진다. 그래서 간격을 보장과 같게 두면(앞 판의 셈) 하나가 빠지는 순간 보장이 깨진다. 보장의 창
 # 안에 예약 시각이 **여섯은** 있어야 한다고 셈하고, 간격 상한은 거기서 나눈다.
 SCHEDULES_PER_GUARANTEE = 6
+# **셈의 입력을 여기서 잰다**(code review r1 LOW-2·LOW-3). 나눗셈이 들어오면서 두 자리가 열렸다.
+#   · 나누는 수가 0 이면 `ZeroDivisionError` 로 죽어 **종료 1**(어긋남)이 된다 — 그 상태는 어긋남이
+#     아니라 **재지 못한 것**이다.
+#   · `//` 는 나머지를 버리므로 보장의 시간을 7~11 로 바꿔도 상한이 1 그대로다. 그 판은 초록이면서
+#     사유 줄에 runbook 과 어긋난 보장을 찍는다.
+# 그래서 「나누는 수 ≥ 1」과 「나누어떨어진다」를 단언하고, 어긋나면 **판정 불가**로 선다(파서 부재와
+# 같은 갈래다 — 「재지 못한 것은 통과가 아니다」). `or` 가 앞을 먼저 보므로 0 에서 나머지를 세지 않는다.
+if SCHEDULES_PER_GUARANTEE < 1 or GUARANTEE_HOURS % SCHEDULES_PER_GUARANTEE:
+    sys.stderr.write(
+        "pulse-workflow-contract: 간격 상한의 셈이 서지 않는다(판정 불가) — 나누는 수는 1 이상이고 "
+        f"보장의 시간이 그 수로 나누어떨어져야 한다(보장 {GUARANTEE_HOURS} 시간 · 그 창 안의 예약 "
+        f"{SCHEDULES_PER_GUARANTEE} 번). 나머지를 버리면 보장을 바꿔도 상한이 그대로인 판이 "
+        "초록이 된다\n"
+    )
+    raise SystemExit(2)
 MAX_GAP_HOURS = GUARANTEE_HOURS // SCHEDULES_PER_GUARANTEE
 CHECKOUT_PIN = re.compile(r"^actions/checkout@[0-9a-f]{40}$")
 CRON_PLACEHOLDER = "<유도 술어가 받는다>"
@@ -182,7 +197,10 @@ def hours_matched(field: str) -> list[int]:
 
 
 def cron_fault(cron: str) -> str | None:
-    """이 cron 이 **실제로 도는가**. 돌지 않거나 보장보다 성기면 사유를, 성하면 None 을 낸다.
+    """이 cron 의 **꼴**이 서는가. 오지 않는 날을 기다리거나 상한보다 성기면 사유를, 성하면 None.
+
+    **「실제로 떴는가」는 이 술어의 축이 아니다** — 예약은 요청이고 몰리는 시각의 것은 버려진다
+    (그래서 상한을 보장에서 나눠 얻는다). 재는 것은 cron 이 가리키는 시각의 꼴뿐이다.
 
     사유를 **갈라서** 낸다(code review r2 LOW-2): 앞 판은 분 칸이 `*/5` 인 판(보장을 **강화**하는
     변경)에도 「날짜를 고정한 cron 은 오지 않는 날을 기다린다」를 찍어 입력을 오진했다.
@@ -245,11 +263,18 @@ def compare(canonical, actual, path: str, fails: list[str]) -> None:
             fails.append(f"{path} 가 열이 아니다: {type(actual).__name__}")
             return
         if len(canonical) != len(actual):
-            fails.append(
+            # **사유는 그 자리의 것만 말한다**(cr r1 LOW-1). 앞 판은 어느 목록이 어긋나도 step 의
+            # 문장을 함께 찍어, 예약 항목을 늘린 변이(우회 표 4 행)에 무관한 사유가 붙었다.
+            reason = (
                 f"{path} 의 항목 수가 정본과 다르다(정본 {len(canonical)} · 실제 {len(actual)}) — "
-                "**목록 등식**이다: step 을 더하는 꼴도 어긋남이고, 더한 step 은 checkout 뒤에서 "
-                "저장소 스크립트를 덮어쓸 수 있다"
+                "**목록 등식**이다"
             )
+            if path.endswith("steps"):
+                reason += (
+                    ": step 을 더하는 꼴도 어긋남이고, 더한 step 은 checkout 뒤에서 저장소 "
+                    "스크립트를 덮어쓸 수 있다"
+                )
+            fails.append(reason)
             return
         for index, (left, right) in enumerate(zip(canonical, actual)):
             compare(left, right, f"{path}[{index}]", fails)
@@ -286,9 +311,12 @@ def main() -> int:
             print(f"  FAIL: {line}", file=sys.stderr)
         return 1
     print("  ok  문서 전체가 정본 구조와 같다(값이 고정되지 않는 자리는 cron·checkout 핀 둘뿐)")
+    # **잰 것만 말한다**(cr r1 MEDIUM-1). 이 게이트가 보는 것은 예약의 **꼴**이고 「실제로 떴는가」는
+    # 보지 못한다 — 그 구분이 이 slice 가 세운 사실이다(관측: 촘촘한 cron 도 뜨지 않는다).
     print(
-        f"  ok  예약이 실제로 돈다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간"
-        f"(보장 {GUARANTEE_HOURS} 시간의 창 안에 예약 {SCHEDULES_PER_GUARANTEE} 번)"
+        f"  ok  예약 꼴이 촘촘하다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간"
+        f"(보장 {GUARANTEE_HOURS} 시간의 창 안에 예약 {SCHEDULES_PER_GUARANTEE} 번)."
+        " 실제로 떴는가는 이 게이트의 축이 아니다"
     )
     return 0
 
