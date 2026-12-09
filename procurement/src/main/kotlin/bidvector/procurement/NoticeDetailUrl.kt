@@ -113,8 +113,8 @@ data class NoticeDetailUrl private constructor(
          *     **`%` + 16진 두 자리**로만. 부정 클래스(「…를 뺀 전부」)로 두면 비ASCII·각괄호·따옴표·깨진
          *     퍼센트가 **지나간다**(28 표본 대조에서 그 넷이 실제로 지났고, 그 가운데 셋은 표준 해석기가
          *     던지는 꼴이다 — 즉 두 해석기가 갈리는 자리가 열려 있었다).
-         */
-        /**
+         *
+         *
          * **플래그를 쓰지 않는다.** Kotlin 의 `RegexOption.IGNORE_CASE` 는 `CASE_INSENSITIVE` 에
          * **`UNICODE_CASE` 를 함께** 건다. 그러면 `[A-Za-z]` 가 ASCII 로 **접히는** 비ASCII 글자까지
          * 받는다 — 실측: 켈빈 기호 `K`(U+212A)·점 없는 `ı`(U+0131)·점 있는 `İ`(U+0130)·긴 `ſ`(U+017F)
