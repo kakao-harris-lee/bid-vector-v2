@@ -791,3 +791,75 @@ test('불투명도 사슬이 합성한 값이 손으로 센 기대값과 같다'
   expect(OPACITY_CASES.length, '대조 자리가 없다').toBeGreaterThan(2);
   expect(wrong, '합성한 값이 기대와 다르다 — 사슬이 한 겹을 두 번 세거나 빠뜨렸다').toStrictEqual([]);
 });
+
+/**
+ * **되돌릴 수 없는 행동의 확인 실행 버튼을 두 판에서 잰다**(M18/18R-3 · 계약 D-9).
+ *
+ * 전수 훑기는 **화면의 기본 상태**를 돈다 — 이 버튼들은 확인 단계 안에 있으므로 그 눈 밖이다
+ * (잠긴 단계가 같은 이유로 제 test 를 가진다). 그래서 이 test 가 그 단계를 세운다.
+ *
+ * **요청을 내지 않는다**: 두 버튼은 확인 단계를 **여는** 누름으로 나타나고 그 누름은 상태만
+ * 바꾼다(`setAsking(true)`). 탈퇴의 확인 실행은 비밀번호가 빈 동안 **진짜 `disabled`** 라 기준의
+ * 비활성 예외로 모집단에서 빠지므로, 칸을 채워 **켜 둔 채** 재고 누르지 않는다.
+ *
+ * **같은 화면에 두 어조를 함께 세운다.** 전체 세션 종료의 확인은 이제 `emphasis` 이고 탈퇴의
+ * 확인은 `danger` 다 — 두 단계는 서로 독립이라 함께 열 수 있고, 그러면 운영자의 지적(「되돌릴 수
+ * 없는 행동의 버튼이 주 버튼과 같은 색이다」)이 닫혔다는 것을 **한 화면의 두 면이 다르다**로 잰다.
+ * 색을 여기 적지 않는다 — 두 면이 서로 같은가만 본다.
+ *
+ * 건너뜀의 확인 실행은 **같은 어조 표의 같은 칸**을 입는다(`controlClass('danger', 'md')`). 그
+ * 버튼을 여정에 세우지 않는 까닭은 앞선 결정이다: 그 전이가 가는 상태는 전이표의 유일한 종단이고
+ * 같은 DB 를 쓰는 여정이 되돌릴 수 없어, 그 축은 vitest 가 든다(`case-exits.spec.ts` 의 알려진
+ * 제한). 그래서 **그 버튼이 이 칸을 입는다**는 사실을 vitest 가 클래스 동일성으로 잠근다.
+ */
+const WITHDRAWAL_PROBE_VALUE = 'probe-not-submitted';
+
+test('확인 단계의 위험 버튼이 하한을 넘고 강조 버튼과 다른 면이다 (D-9)', async ({ page }) => {
+  await signIn(page);
+
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    await page.goto('/settings');
+    await expect(page.getByTestId('screen-settings')).toBeVisible();
+    // 세션 확인이 끝나야 그 묶음이 열린다 — 잠긴 동안은 `fieldset` 이 전체를 비활성으로 둔다.
+    await expect(page.getByTestId('withdrawal-start')).toBeEnabled();
+
+    // ── 확인 단계 둘을 **연다**(요청 0) ────────────────────────────────────────
+    await page.getByTestId('revoke-all').click();
+    await page.getByTestId('withdrawal-start').click();
+    await page.getByTestId('withdrawal-passphrase').fill(WITHDRAWAL_PROBE_VALUE);
+
+    const danger = page.getByTestId('withdrawal-confirm');
+    const emphasis = page.getByTestId('revoke-all-confirm');
+    // **켜져 있어야 모집단 안이다** — 비활성 컨트롤의 글자는 기준 자신의 예외로 빠진다.
+    await expect(danger).toBeEnabled();
+    await expect(emphasis).toBeEnabled();
+    await page.waitForLoadState('networkidle');
+
+    const measured = await page.evaluate(measureContrastInPage);
+    const rowsAt = (testId: string) =>
+      measured.texts.filter((one) => one.where.endsWith(`#${testId}`));
+    const dangerRows = rowsAt('withdrawal-confirm');
+    const emphasisRows = rowsAt('revoke-all-confirm');
+
+    // **비공허가 비교 앞에 선다** — 두 버튼을 못 읽었으면 아래 전부가 공집합 위에서 참이다.
+    expect(dangerRows.length, `위험 버튼의 글자를 못 읽었다(${mode})`).toBe(1);
+    expect(emphasisRows.length, `강조 버튼의 글자를 못 읽었다(${mode})`).toBe(1);
+
+    const failing = [...dangerRows, ...emphasisRows]
+      .filter((one) => one.ratio < TEXT_RATIO)
+      .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`);
+
+    expect(failing, `확인 단계의 버튼 글자가 ${TEXT_RATIO}:1 에 못 미친다(${mode})`).toStrictEqual([]);
+    expect(
+      dangerRows[0]!.background,
+      `위험 버튼과 강조 버튼의 면이 같다 — 운영자의 지적이 그대로다(${mode})`,
+    ).not.toBe(emphasisRows[0]!.background);
+
+    // ── 두 단계를 **닫는다**: 열어 둔 채 떠나면 뒤에 도는 여정이 이 상태를 본다 ──
+    await page.getByTestId('withdrawal-cancel').click();
+    await page.getByTestId('revoke-all-cancel').click();
+    await expect(page.getByTestId('withdrawal-start')).toBeVisible();
+    await expect(page.getByTestId('revoke-all')).toBeVisible();
+  }
+});

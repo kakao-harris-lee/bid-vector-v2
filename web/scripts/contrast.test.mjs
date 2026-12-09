@@ -41,8 +41,11 @@ import {
  */
 const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.css');
 
-/** 어조 여섯 + 면 둘 × 글자 둘 + 강조 + 컨트롤 선 둘 + 면 차이 = 열넷. 하한이라 늘면 따라 오른다. */
-const MIN_PAIRS = 13;
+/**
+ * 어조 **일곱** + 면 둘 × 글자 둘 + 강조 + 컨트롤 선 둘 + 면 차이 = 열다섯. 하한이라 늘면 따라
+ * 오른다(M18/18R-3 — 위험 짝이 들어와 어조가 하나 늘었고, 그 쌍은 **유도된다**).
+ */
+const MIN_PAIRS = 14;
 
 describe('출하 팔레트', () => {
   it('라이트에서 기준을 넘지 못하는 쌍이 없다', () => {
