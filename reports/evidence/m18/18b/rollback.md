@@ -7,8 +7,8 @@
 
 ```
 $ git rev-parse HEAD
-7ffbfa6ce0ea3a9bacf74d9042842548540d9ec9
-$ git cat-file -t 7ffbfa6ce0ea3a9bacf74d9042842548540d9ec9
+35053bcc39b8fc63004350b6e174315ff703f59c
+$ git cat-file -t 35053bcc39b8fc63004350b6e174315ff703f59c
 commit
 $ git rev-parse b53a9d9751ed23bc6145101193512e09fd5f45d6
 b53a9d9751ed23bc6145101193512e09fd5f45d6
@@ -16,7 +16,7 @@ $ git cat-file -t b53a9d9751ed23bc6145101193512e09fd5f45d6
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(재촬영 커밋)이다.
+- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(리뷰 라운드의 장부 커밋)이다.
 - **복원 원천**: 위 셋째 줄의 커밋 — scope.md 가 `base_sha` 로 선언한 **18R-2 의 최종 동결 head** 다.
   계약 갱신 ③(D-15)이 원천을 그 head 로 **옮겼고**, 그 head 는 이 브랜치에 병합됐다.
 
@@ -87,14 +87,14 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 
 | 축 | 결과 |
 | --- | --- |
-| ② 되돌릴 목록(기계 산출) | **61 줄** — 신설 **5**(`A`) · 수정 **56**(`M`) |
+| ② 되돌릴 목록(기계 산출) | **63 줄** — 신설 **5**(`A`) · 수정 **58**(`M`) |
 | ① 복원 명령 | exit **0** |
 | ①b 복원 직후 추적되지 않은 잔여 | `??` **0 줄** |
 | ③ 복원 뒤 원천과의 diff | **0 줄** |
 | 트리 동일성(`git diff-index --quiet <원천> -- <in_scope>`) | exit **0** |
-| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **61 줄** · 목록에만 **0** · 되돌림에만 **0** |
+| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **63 줄** · 목록에만 **0** · 되돌림에만 **0** |
 | ④ 컴파일(`npm run typecheck`) | exit **0** |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,495**(실측 HEAD 의 2,587 에서 이 slice 가 더한 92 가 그대로 빠진 수) |
+| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,495**(실측 HEAD 의 2,592 에서 이 slice 가 더한 97 이 그대로 빠진 수) |
 | ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:tests` 0 · `build` 0 · `gate:boundary-canary` 0 |
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
