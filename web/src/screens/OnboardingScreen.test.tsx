@@ -209,6 +209,24 @@ describe('시작하기 — 항목의 상태는 서버 판정에서만 온다', (
     );
   });
 
+  /**
+   * **항목마다 「채우면 무엇이 달라지는가」가 보인다**(M18/18B D-1′).
+   *
+   * 두 축을 함께 잰다. 글자만 재면 같은 글자를 다시 `sr-only` 로 내려도 초록이고(사후 리뷰 H-9 가
+   * 잡은 부류다), 구조만 재면 사전과 갈린 글자가 지나간다. 기대 글자는 **사전에서 뽑는다** —
+   * 손으로 적으면 실측값을 손으로 옮기는 그 부류가 된다.
+   */
+  it('항목 전수의 설명이 보이고 사전의 문면과 같다', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
+    renderScreen();
+
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      const why = await screen.findByTestId(`onboarding-why-${item}`);
+      expect(why.textContent, item).toBe(ONBOARDING_ITEM_DISPLAY[item].why);
+      expect(why.className, `${item}: 설명을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
+    }
+  });
+
   it('진행률의 분모에 선행 대기가 들지 않는다', async () => {
     mocked.readOnboardingChecklist.mockResolvedValue(
       checklist({

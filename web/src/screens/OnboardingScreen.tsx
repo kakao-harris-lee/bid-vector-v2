@@ -414,16 +414,31 @@ function SectionCard({
 
       {hasSteps(section) ? (
         <>
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul className="mt-2 flex flex-col gap-2">
             {rows.map((row) => (
-              <li key={row.item} className="flex flex-wrap items-center gap-2">
-                <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
-                <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
-                {row.prerequisite === null ? null : (
-                  <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
-                    선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
-                  </span>
-                )}
+              /*
+                **두 줄이다**(M18/18B D-1′). 첫 줄은 앞 판 그대로(이름 · 상태 · 선행)이고, 둘째 줄이
+                「채우면 무엇이 달라지는가」다 — 그 문면은 사전에만 있었고 **그리는 자리가 없었다**.
+
+                **접지 않는다**: 이 화면은 미완 계정의 첫 걸음이라 그 사실이 탭 한 번 뒤에 있으면
+                읽히지 않는다. 절이 이미 자기 사유를 보이는 줄로 두므로 관례도 같다.
+
+                상태 알약에 실어 보내지 않는 이유: 그 알약은 **자기 `why`** 를 쥔다(「선행 대기」가
+                무엇을 기다리는지). 한 자리에 두 사실을 실으면 둘이 그 자리를 다툰다.
+              */
+              <li key={row.item} className="flex flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
+                  <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
+                  {row.prerequisite === null ? null : (
+                    <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
+                      선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
+                    </span>
+                  )}
+                </span>
+                <span data-testid={`onboarding-why-${row.item}`} className="text-xs text-ink-soft">
+                  {ONBOARDING_ITEM_DISPLAY[row.item].why}
+                </span>
               </li>
             ))}
           </ul>

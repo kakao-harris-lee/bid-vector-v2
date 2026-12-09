@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 
 import type { OnboardingChecklist } from '../api/queries';
 
+import { UNJUDGED_AXIS_DISPLAY } from './worksheetDisplay';
+
 import {
   itemRowsOf,
   nextStepWithPending,
+  ONBOARDING_BANNER_WHY,
   ONBOARDING_ITEM_DISPLAY,
   ONBOARDING_ITEM_ORDER,
   ONBOARDING_ITEM_STEP,
+  ONBOARDING_ITEM_UNJUDGED_AXIS,
+  ONBOARDING_ITEMS_NARROWING_SUGGESTIONS,
   ONBOARDING_STEPS,
   progressOf,
 } from './onboardingDisplay';
@@ -15,6 +20,111 @@ import {
 function checklist(overrides: Partial<OnboardingChecklist> = {}): OnboardingChecklist {
   return { completed: [], pending: [], awaiting: [], ...overrides };
 }
+
+/**
+ * 지침 §3 의 「서비스가 아직 하지 않는 일」 틀 — **이 토막이 test 에만 있다**(M18/18B D-1′).
+ *
+ * 사전 쪽은 문장을 **온전한 리터럴**로 든다: 토막을 상수로 빼서 템플릿으로 이으면 문면 게이트의
+ * 소스 층이 조각을 보게 되고, 그 층의 문체 술어는 「문장 끝」을 보므로 조각에서 **공허하게**
+ * 지나간다(렌더 층만 남는다). 그래서 틀은 재는 쪽이 들고 사전은 문장을 그대로 적는다.
+ */
+const NOT_SUPPORTED_FRAME = '아직 지원하지 않습니다';
+
+/**
+ * **「이 항목이 목록에 하는 일」을 말하는 토막** — 조사가 그 뜻을 가른다.
+ *
+ * 좁히는 둘은 자기 효과를 말하므로 목록이 **대상**이다(「제안 목록**에서** 빠집니다」 · 「제안
+ * 목록**에** 올라옵니다」). 「업종」은 좁히지 않고 **좁히는 항목을 가리키므로** 목록이 목적어다
+ * (「제안 목록**을** 좁히는 것은 …입니다」) — 그래서 이 토막에 걸리지 않는다.
+ *
+ * 토막을 「제안 목록」으로 넓히면 그 구별이 사라진다(실측: 「업종」이 좁히는 집합에 들어왔다).
+ * 아래 음성 대조가 그 구별을 **재는 사실**로 못박으므로, 토막을 넓히는 변이는 붉는다.
+ */
+const NARROWING_EFFECT = '제안 목록에';
+
+/**
+ * **항목의 설명이 사실과 갈리면 붉는다**(M18/18B D-1′).
+ *
+ * 걸음 1 의 전수 표가 근거다: 제안 목록을 좁히는 것은 프로필이 아니라 감시 조건의 둘, 면허 판정이
+ * 읽는 것은 면허 하나, 낙찰자 이름과의 대조가 읽는 것은 상호, 그리고 **본사 소재지 · 시공능력
+ * 평가액은 커널이 아직 판정하지 않는 축**이다(`OnboardingChecklist.kt` 의 열거 KDoc: 「그 값으로
+ * 자격을 판정하는 경로는 아직 없다」).
+ *
+ * 그 사실을 **선언 둘**로 두고 설명이 그 선언과 같은 집합을 가리키는지 센다. 판정이 생기는 날
+ * 커널이 그 값을 미판정 축 열거에서 지우고, 그러면 아래 대응표의 `satisfies` 가 멈춘다.
+ */
+describe('항목의 설명 — 사실과 같은 집합을 가리킨다 (D-1′)', () => {
+  it('「아직 지원하지 않습니다」를 말하는 항목이 미판정 축 대응표의 키와 같다', () => {
+    const framed = ONBOARDING_ITEM_ORDER.filter((item) =>
+      ONBOARDING_ITEM_DISPLAY[item].why?.includes(NOT_SUPPORTED_FRAME),
+    );
+
+    expect([...framed].sort()).toStrictEqual(Object.keys(ONBOARDING_ITEM_UNJUDGED_AXIS).sort());
+    // 비공허 — 대응표가 비면 위 등식이 공집합끼리 맞아 조용히 초록이 된다.
+    expect(framed.length).toBeGreaterThan(0);
+  });
+
+  /** 대응표가 가리키는 축은 **미판정 축 표의 키**다 — 판정이 생기면 그 표에서 사라진다. */
+  it('대응표의 축이 미판정 축 표에 있다', () => {
+    for (const [item, axis] of Object.entries(ONBOARDING_ITEM_UNJUDGED_AXIS)) {
+      expect(Object.hasOwn(UNJUDGED_AXIS_DISPLAY, axis), item).toBe(true);
+    }
+  });
+
+  it('목록에 하는 일을 말하는 항목이 좁히는 항목의 선언과 같다', () => {
+    const narrowing = ONBOARDING_ITEM_ORDER.filter((item) =>
+      ONBOARDING_ITEM_DISPLAY[item].why?.includes(NARROWING_EFFECT),
+    );
+
+    expect([...narrowing].sort()).toStrictEqual([...ONBOARDING_ITEMS_NARROWING_SUGGESTIONS].sort());
+    expect(ONBOARDING_ITEMS_NARROWING_SUGGESTIONS.length).toBeGreaterThan(0);
+  });
+
+  /**
+   * **음성 대조** — 「업종」은 목록을 말하지만 좁히지 않는다. 그 구별이 재는 사실이라, 위 토막을
+   * 「제안 목록」으로 넓히는 변이가 이 자리에서 붉는다(실측: 넓히면 「업종」이 좁히는 집합에 든다).
+   *
+   * 그리고 이 줄이 **18A 가 찾은 어긋남의 증인**이다: 앞 판의 「업종」은 「자격 판정의 입력입니다」
+   * 였고 커널의 면허 판정은 그 값을 읽지 않았다.
+   */
+  it('「업종」은 목록을 가리키지만 좁히는 집합에 들지 않는다', () => {
+    const why = ONBOARDING_ITEM_DISPLAY.BUSINESS_TYPES.why ?? '';
+
+    expect(why).toContain('제안 목록');
+    expect(why).not.toContain(NARROWING_EFFECT);
+    expect(ONBOARDING_ITEMS_NARROWING_SUGGESTIONS).not.toContain('BUSINESS_TYPES');
+    // 「자격 판정의 입력」이라는 앞 판의 거짓이 돌아오지 않는다 — 그 말을 **부정으로** 한다.
+    expect(why).toContain('자격 판정에는 쓰지 않습니다');
+  });
+
+  /**
+   * 배너와 항목별 설명이 **한 집합**을 가리킨다. 18A 가 배너에 적은 둘과 이 설명이 갈릴 자리를
+   * 없앤다 — 배너는 항목의 **이름**으로 대므로 그 이름을 사전에서 뽑아 맞댄다.
+   */
+  it('배너가 이름으로 대는 항목이 좁히는 항목 전수다', () => {
+    for (const item of ONBOARDING_ITEMS_NARROWING_SUGGESTIONS) {
+      expect(ONBOARDING_BANNER_WHY, item).toContain(ONBOARDING_ITEM_DISPLAY[item].label);
+    }
+  });
+
+  /** 항목 전수에 설명이 있다 — 그리는 자리가 빈 줄을 만들지 않는다. */
+  it('항목 전수가 설명을 든다', () => {
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      expect(ONBOARDING_ITEM_DISPLAY[item].why, item).toBeTruthy();
+    }
+  });
+
+  /**
+   * **걷은 낱말이 돌아오지 않는다**(지침 §4 — 「신고」 → 「입력」). 18A 가 그 치환을 했는데 이 사전의
+   * 두 줄이 남아 있었다 — **그리지 않았기 때문이다**. D-1′ 가 설명을 보이게 하므로 그 낱말이 화면에
+   * 서게 되고, 여기서 되돌림을 잡는다.
+   */
+  it('항목의 설명에 「신고」가 없다', () => {
+    const offenders = ONBOARDING_ITEM_ORDER.filter((item) => ONBOARDING_ITEM_DISPLAY[item].why?.includes('신고'));
+
+    expect(offenders).toStrictEqual([]);
+  });
+});
 
 describe('체크리스트 어휘 — 계약 enum 전수', () => {
   /**
