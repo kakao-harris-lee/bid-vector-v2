@@ -1253,11 +1253,21 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
    * 한 칸에 공고 **하나**만 둔다. 그래야 분자가 0 이냐 1 이냐로 갈리고, 그 수가 곧 「이 날이
    * 곧인가」의 답이다.
    */
+  /**
+   * **M18/18R-3 — 축이 둘이 됐다**(계약 D-8). 「마감 임박」은 마감 도장의 어조가 「곧」인 공고이고,
+   * 그 어조의 문턱은 달력일로 하루에서 사흘 뒤다. 한 표에서 **두 축을 함께** 재는 까닭: 축마다
+   * 표를 두면 「한 행이 양쪽에 드는가」를 보는 자리가 없어진다.
+   *
+   * 경계를 **양쪽에서** 밟는다 — 0(당일) · 1(문턱의 아래끝) · 3(위끝) · 4(그 밖) · 당일인데 지난 ·
+   * 어제. 문턱을 2 로 내리거나 4 로 올리는 변이는 이 표의 두 행에서 멈춘다.
+   */
   it.each([
-    ['당일의 남은 마감은 든다', todayOpenNotice, true],
-    ['당일의 지난 마감은 빠진다', todayPastNotice, false],
-    ['다음 날은 빠진다', () => soonNotice(1), false],
-    ['어제 마감(거울상)은 빠진다', () => soonNotice(-1), false],
+    ['당일의 남은 마감', todayOpenNotice, { today: true, soon: false }],
+    ['당일의 지난 마감', todayPastNotice, { today: false, soon: false }],
+    ['다음 날(문턱의 아래끝)', () => soonNotice(1), { today: false, soon: true }],
+    ['사흘 뒤(문턱의 위끝)', () => soonNotice(3), { today: false, soon: true }],
+    ['나흘 뒤(문턱 밖)', () => soonNotice(4), { today: false, soon: false }],
+    ['어제 마감(거울상)', () => soonNotice(-1), { today: false, soon: false }],
   ])('%s', async (_label, rowOf, counted) => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [rowOf()],
@@ -1271,8 +1281,73 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
     expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 1건`);
     expect(
       summary.textContent?.includes('오늘 마감'),
-      `${_label}: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`,
-    ).toBe(counted);
+      `${_label}: 오늘 마감 ${counted.today ? '이어야' : '이 아니어야'} 한다`,
+    ).toBe(counted.today);
+    expect(
+      summary.textContent?.includes('마감 임박'),
+      `${_label}: 마감 임박 ${counted.soon ? '이어야' : '이 아니어야'} 한다`,
+    ).toBe(counted.soon);
+  });
+
+  /**
+   * **두 수가 겹치지 않는다 — 그래서 더해 읽을 수 있다**(계약 D-8 ⓐ).
+   *
+   * fixture 다섯 가운데 마감이 있는 셋만 어느 한쪽에 든다: 당일 남은 하나 · 하루 뒤 · 사흘 뒤.
+   * 그래서 참값은 「오늘 1 · 임박 2」이고 **합이 3**이다. 겹치면 그 합이 3 을 넘는다 — 당일을
+   * 임박에도 세는 변이는 「임박 3」을 내고 합이 4 가 되어 이 단언에서 멈춘다.
+   *
+   * 수를 **글자에서 다시 뽑아** 더한다(손으로 적은 합을 믿지 않는다).
+   */
+  it('오늘 마감과 마감 임박이 겹치지 않는다 — 합이 그 집합의 크기다', async () => {
+    const rows = [todayOpenNotice(), todayPastNotice(), soonNotice(1), soonNotice(3), soonNotice(4)];
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows, total: rows.length, resultState: 'MATCHED' });
+    renderScreen();
+
+    const summary = await screen.findByTestId('home-header-summary');
+    const text = summary.textContent ?? '';
+    const numberAfter = (label: string): number => {
+      const found = new RegExp(`${label} (\\d+)건`, 'u').exec(text);
+      if (found === null) {
+        throw new Error(`머리 요약에 「${label}」 절이 없다: ${text}`);
+      }
+      return Number(found[1]);
+    };
+
+    expect(numberAfter('오늘 마감')).toBe(1);
+    expect(numberAfter('마감 임박')).toBe(2);
+    expect(
+      numberAfter('오늘 마감') + numberAfter('마감 임박'),
+      `두 수가 겹친다 — 합이 그 집합의 크기(3)를 넘는다: ${text}`,
+    ).toBe(3);
+    // 차례는 급한 것부터다 — 뒤섞이면 읽는 눈이 급한 쪽을 나중에 본다.
+    expect(text.indexOf('오늘 마감')).toBeLessThan(text.indexOf('마감 임박'));
+    expect(text.indexOf('마감 임박')).toBeLessThan(text.indexOf(SUGGESTIONS_SET_NAME));
+  });
+
+  /**
+   * **머리의 수와 카드의 생김새가 같은 집합을 가리킨다**(계약 D-8 ⓑ).
+   *
+   * 「임박」의 문턱을 머리가 **다시 세지 않는다**는 것이 요점이다 — 그 판정을 마감 도장을 내는
+   * 함수에게 묻고, 카드의 도장도 같은 함수에서 자기 어조 클래스를 받는다. 그래서 두 수가 같다.
+   * 머리가 제 문턱을 따로 지으면 이 등식이 먼저 붉는다.
+   *
+   * 수를 손으로 적지 않는다 — 한쪽은 글자에서, 한쪽은 그려진 도장에서 센다.
+   */
+  it('머리의 마감 임박 수가 그려진 카드 가운데 곧 어조 도장의 수와 같다', async () => {
+    const rows = [todayOpenNotice(), soonNotice(1), soonNotice(2), soonNotice(3), soonNotice(5)];
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows, total: rows.length, resultState: 'MATCHED' });
+    renderScreen();
+
+    const summary = await screen.findByTestId('home-header-summary');
+    const found = /마감 임박 (\d+)건/u.exec(summary.textContent ?? '');
+    if (found === null) {
+      throw new Error(`머리 요약에 「마감 임박」 절이 없다: ${summary.textContent}`);
+    }
+    const stamps = document.querySelectorAll('[data-testid^="suggestion-card-"] .bv-ddstamp.is-soon');
+
+    // **비공허가 비교 앞에 선다** — 도장을 하나도 못 찾으면 아래 등식이 0 == 0 으로 참이 된다.
+    expect(stamps.length, '곧 어조 도장을 하나도 찾지 못했다').toBeGreaterThan(0);
+    expect(Number(found[1]), '머리의 수와 그려진 도장의 수가 다르다').toBe(stamps.length);
   });
 
   /**
@@ -1296,15 +1371,26 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
   /**
    * **상한을 넘으면 분자를 붙이지 않는다.** 분자는 받은 m 장에서만 셀 수 있는데 분모는 통과한
    * 전체다 — 둘을 한 문장에 걸면 화면이 세지 않은 것을 센 척한다.
+   *
+   * **M18/18R-3 — 분자가 둘이므로 둘 다 본다**(계약 D-8 ⓒ). 앞 판은 없어진 글자(「곧 마감」)의
+   * 부재를 보고 있어서 **아무것도 막지 못했다** — 그 낱말은 리디자인 뒤 어느 상태에서도 서지
+   * 않으므로 상한 가드를 지워도 조용했다. fixture 를 **두 절이 모두 설 입력**으로 두어야 그
+   * 부재가 가드의 증인이 된다: 당일 남은 하나 + 하루 뒤 하나이므로 가드가 없으면 둘 다 선다.
    */
-  it('상한을 넘으면 곧 마감 수를 말하지 않는다 — 세지 않은 것을 센 척하지 않는다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [soonNotice(2)], total: 9, resultState: 'MATCHED' });
+  it('상한을 넘으면 두 분자를 모두 말하지 않는다 — 세지 않은 것을 센 척하지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [todayOpenNotice(), soonNotice(1)],
+      total: 9,
+      resultState: 'MATCHED',
+    });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('9');
-    expect(summary.textContent, '보이지 않는 건까지 센 척했다').not.toContain('곧 마감');
+    expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 9건`);
+    expect(summary.textContent, '보이지 않는 건까지 센 척했다(당일)').not.toContain('오늘 마감');
+    expect(summary.textContent, '보이지 않는 건까지 센 척했다(임박)').not.toContain('마감 임박');
   });
 
   /** 머리 요약은 기존 상한 초과 공시를 **대신하지 않는다**(계약 14B 행 · M13 잔여 ⓐ). */

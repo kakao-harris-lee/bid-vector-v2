@@ -30,7 +30,14 @@ import {
   SUGGESTIONS_RESULT_STATE_DISPLAY,
   SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
-import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock } from '../display/timeDisplay';
+import {
+  daysUntil,
+  deadlineStampOf,
+  instantDisplayOf,
+  isPastDeadline,
+  localInputToIso,
+  readClock,
+} from '../display/timeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
@@ -64,6 +71,18 @@ const BID_KIND: BidCase['bidKind'] = 'REAL';
  * **분자는 상한을 넘지 않을 때만 붙인다.** 분모는 서버가 준 `total`(표시 상한 적용 **전**)이고
  * 분자는 받은 행에서만 셀 수 있다 — 둘을 한 문장에 걸면 화면이 **보지 못한 건까지 센 척**한다.
  * 상한을 넘었다는 사실 자체는 기존 공시가 따로 말하므로(M13 잔여 ⓐ) 여기서 대신하지 않는다.
+ * **분자가 둘이 된 뒤에도 같다** — 상한을 넘으면 **둘 다** 말하지 않는다.
+ *
+ * **M18/18R-3 — 당일 곁에 「마감 임박」이 선다**(계약 D-8). 당일 축은 **그대로**다(운영자의 정보
+ * 구조 결정). 그 축은 밤늦게 볼 때 내일 아침에 닫히는 공고를 말하지 못하므로, 그것을 말하는 수를
+ * 하나 더 둔다. 못 박은 것이 셋이다:
+ *
+ *  · **겹치지 않는다** — 오늘 닫히는 것은 「오늘 마감」만 센다. 그래서 두 수를 **더해 읽을 수
+ *    있다**(한 줄에 선 수는 더해 보라는 초대다 — 성적표 네 칸과 같은 규율).
+ *  · 문턱을 **다시 읽지 않는다** — 「임박」은 **마감 도장의 어조가 「곧」인 공고**이고, 그 판정을
+ *    도장을 내는 함수에게 묻는다. 날 수의 상수를 여기서 다시 읽으면 어조 규칙이 바뀌는 날 머리의
+ *    수와 카드의 생김새가 **갈린다** — 지금은 둘이 같은 함수를 지나므로 갈릴 자리가 없다.
+ *  · 근거가 「오늘 마감」과 **같은 집합**이다 — 같은 `rows`, 같은 상한 가드. 서버 변경 0.
  */
 function watchSummaryTextOf(
   listed: { readonly rows: readonly { readonly deadlineAt?: string | null }[]; readonly total: number },
@@ -81,7 +100,19 @@ function watchSummaryTextOf(
   const today = listed.rows.filter(
     (row) => daysUntil(row.deadlineAt, now) === 0 && !isPastDeadline(row.deadlineAt, now),
   ).length;
-  return today === 0 ? head : `오늘 마감 ${today}건 · ${head}`;
+  /*
+    **도장의 어조를 읽는다 — 날 수를 다시 세지 않는다**(계약 D-8 ⓑ). 「곧」 어조는 그 함수 안에서
+    당일도 지난 마감도 **아닌** 쪽으로만 서므로(당일은 「급함」, 지난 것은 「차분」) 위 수와 겹칠
+    자리가 구성상 없다 — 그 사실을 짝 단언이 경계 넷에서 잰다.
+  */
+  const soon = listed.rows.filter((row) => {
+    const stamp = deadlineStampOf(row.deadlineAt, now);
+    return stamp.shape === 'stamp' && stamp.tone === 'soon';
+  }).length;
+  // 0 인 절은 **뗀다**(이 자리의 관례) — 「0건」을 그리면 없는 할 일이 머리에 선다.
+  return [today === 0 ? null : `오늘 마감 ${today}건`, soon === 0 ? null : `마감 임박 ${soon}건`, head]
+    .filter((one) => one !== null)
+    .join(' · ');
 }
 
 /** 운영자가 적는 칸 — **서버 파라미터 이름 그대로**다(사본을 두면 둘이 갈린다). */
