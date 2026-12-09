@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-09T03:35:49.754Z",
-  "head": "a8b19f834ffff83583c9cf3da95725ba6920acd7",
-  "totalBytes": 1818529,
+  "capturedAt": "2026-12-09T04:38:07.671Z",
+  "head": "c1308b2b87c1ab85d3bd09a5b5c90faec1f757fe",
+  "totalBytes": 1822403,
   "files": [
     {
       "path": "a-start-desktop.png",
@@ -11,8 +11,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1535,
-      "bytes": 178169,
-      "sha256": "56ef7b7b57bf2c5c8de349fd184e36601881d6ec2716edb2f0fb875ff2ed2ab1"
+      "bytes": 180043,
+      "sha256": "15da86fb5fa2c6f1571467f9318b897892c732849df361d2b67333bdd85543c5"
     },
     {
       "path": "b-notices-desktop.png",
@@ -22,8 +22,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 71626,
-      "sha256": "8722708e84d2695bd39d5982d7a19c069493b64bff60b68144213478dde25fb4"
+      "bytes": 71749,
+      "sha256": "0ad5a245c729978e766bd21989cc2ccec8bb2b3831bf45129bbfa315f1142306"
     },
     {
       "path": "b2-notices-default-desktop.png",
@@ -33,8 +33,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1813,
-      "bytes": 162989,
-      "sha256": "bb9a373685545f0711338314261acc34f4ed2ecf38ea9123ce1099dfb53b80c4"
+      "bytes": 163323,
+      "sha256": "90de1a8a02eb17cd95e8864a36c1da3a54ad3beda41a8661352019060edc26bf"
     },
     {
       "path": "c-worksheet-desktop.png",
@@ -44,8 +44,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1066,
-      "bytes": 120432,
-      "sha256": "00e148015a6818e62096416e50d4e4e9c83f8534c12673664d6451da1f0d0ca1"
+      "bytes": 120088,
+      "sha256": "aea5653db3871a6108ba7768f0510828854c18a8f3c12e72e9406fccac391058"
     },
     {
       "path": "d-bid-box-desktop.png",
@@ -55,8 +55,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 69656,
-      "sha256": "e01fcc01af660de98504a57ec99bfe03afc3a62c2bd184cc2e611e78f44f5bfd"
+      "bytes": 69597,
+      "sha256": "b7377959f1ed7a758c94a6ecdc69a683ef1eb79573e51a132d59608e396219de"
     },
     {
       "path": "d2-bid-box-watching-desktop.png",
@@ -66,8 +66,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 73699,
-      "sha256": "20ff2712f2df10651df006761ca62179df2a2945f372b682e484f497172da41d"
+      "bytes": 73522,
+      "sha256": "6a20285d4bd4fc5238e61a3d6e26c811fb2030766a7914228e9f9857013d3892"
     },
     {
       "path": "e-results-desktop.png",
@@ -77,8 +77,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1800,
-      "bytes": 167232,
-      "sha256": "edca9c531e6f599277ee5330d52d9a5924c186d1fa3a6a2a3ee097e8dd4f6c0d"
+      "bytes": 167228,
+      "sha256": "07e2020d5ea07b7fa7b8792a860300e3ebbc63efca621d80d2e1abfeb589b8e2"
     },
     {
       "path": "inbox-desktop.png",
@@ -88,8 +88,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 93323,
-      "sha256": "b6c2bad7e550feeaf403785155cf6159f0779ea9fc4e70abe1d562d16aebaf92"
+      "bytes": 93224,
+      "sha256": "63363def4a90360662a52b046929cee8fb6cc39fe2afeb35248c8387ee01aac1"
     },
     {
       "path": "a-start-mobile.png",
@@ -98,9 +98,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 2504,
-      "bytes": 164501,
-      "sha256": "f631c281d708696f0c49f8219be8ee250d347ad946c6469cbbf252b1fe2a8162"
+      "imageHeight": 2520,
+      "bytes": 166536,
+      "sha256": "8ae06b47da07ba5fd1bac6587e01ef4825e88f358175323dfd50775ebd3aa344"
     },
     {
       "path": "b-notices-mobile.png",
@@ -110,8 +110,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 905,
-      "bytes": 60378,
-      "sha256": "cb302d0c19d5cfc9789bdf8cbc5ffa298768e70e0e07ed4e40e4098e321af364"
+      "bytes": 60541,
+      "sha256": "e1902a0b574c8c84425739bedf85a1200252338fb019951882763b4081871155"
     },
     {
       "path": "b2-notices-default-mobile.png",
@@ -121,8 +121,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 3218,
-      "bytes": 196202,
-      "sha256": "ec497ae995e38d0ca2dad5101a25e2773d7d1042ad93e698d14124b6370e1347"
+      "bytes": 196804,
+      "sha256": "e17b4b98e99a3af1fc7c83f0d4e390ebc41ff154a25fd88d89b846414b6b8af7"
     },
     {
       "path": "c-worksheet-mobile.png",
@@ -132,8 +132,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 2096,
-      "bytes": 110145,
-      "sha256": "245c79a9a8d3ff4dc2764745136a72ec3d2d818d52ad96d4d9fb8ca9606dc065"
+      "bytes": 109890,
+      "sha256": "e44f7c5e3b9806f3fd88e7ff1ffb0f265519afffe3180950cdca45f02c908ed8"
     },
     {
       "path": "d-bid-box-mobile.png",
@@ -143,8 +143,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 871,
-      "bytes": 55010,
-      "sha256": "2477fa50ba35ee5308f9568ff195a6a3fc906f643f0995a89625368071e38592"
+      "bytes": 54957,
+      "sha256": "2393310c962170de8b719a5f5802b96c8211f126ca1eff03bda6a4cbe2bfca74"
     },
     {
       "path": "d2-bid-box-watching-mobile.png",
@@ -154,8 +154,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 988,
-      "bytes": 57156,
-      "sha256": "65ffa51d14af0a05dc68244b04ff53cdc84a1a435d53c08b6f3a91c49d62c5fb"
+      "bytes": 56986,
+      "sha256": "505b2c3d09bfbf48600734360917611d9fd2699eb6963a32a21e88886af439b3"
     },
     {
       "path": "e-results-mobile.png",
@@ -165,8 +165,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 2879,
-      "bytes": 158870,
-      "sha256": "da2bb53133dfd4ad33e35b0d96a603beed2e51bdd75475ee9fa46ad9bc303e31"
+      "bytes": 158879,
+      "sha256": "2fa90ac7e5e27ad81621ba9065bf401190ac612eed559e6c8fc394fecaf016a9"
     },
     {
       "path": "inbox-mobile.png",
@@ -176,8 +176,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 1269,
-      "bytes": 79141,
-      "sha256": "ac89672484faff0e3ab3d59a4f1c5ff28ff7b472a2e8a406600f9ea4ba5f0df9"
+      "bytes": 79036,
+      "sha256": "b6becf8e7f53be718e3af0b56dbb0a18d004013665bfe14bfb6e54b13288bfb7"
     }
   ]
 }
