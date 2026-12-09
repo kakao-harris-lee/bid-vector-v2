@@ -87,6 +87,12 @@ const STEP_BODY_ID = 'onboarding-step-body';
  *
  * 보조기기에는 숨긴다 — 상태는 속성이 말하고 사유는 문단이 말하므로, 트리에 두면 같은 사실이
  * 세 번 읽힌다(이 저장소가 2층 라벨에서 한 번 밟은 자리다).
+ *
+ * **크기를 절대 단위로 박지 않는다**(M18/18R-3 · 계약 D-22 · cr r1 L-6). 18R-2 가 뿌리를 상대
+ * 단위로 옮겨 운영자가 브라우저의 기본 글자 크기를 키우면 화면이 따라 커지게 했는데, 잠금의
+ * **유일한 보이는 표지**가 고정 px 이면 글자를 크게 쓰는 운영자에게 상대적으로 작아진다. `1em` 은
+ * 그 자리의 글자 크기이므로 표지가 이름과 **같은 비율로** 커진다 — 선 색이 글자색을 물려받는 것과
+ * 같은 꼴이다(둘 다 그 요소의 값에서 온다). 「선 색 == 글자색」 등식은 그대로 선다.
  */
 const STEP_LOCK_MARK_PATH = 'M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6z';
 
@@ -96,8 +102,8 @@ function StepLockMark({ step }: { readonly step: OnboardingStepId }) {
       data-testid={`onboarding-step-lock-mark-${step}`}
       aria-hidden="true"
       viewBox="0 0 24 24"
-      width="13"
-      height="13"
+      width="1em"
+      height="1em"
       fill="none"
       stroke="currentColor"
       strokeWidth="2"
