@@ -15,11 +15,14 @@ import {
   BID_BOX_SELECTIONS,
   BID_BOX_TABS,
   EXIT_FROM_STATES,
+  EXIT_REVERSIBILITY,
+  exitReversibilityOf,
   STATE_TAB,
   bidBoxActionOf,
   blankToServer,
   checkpointRowsOf,
   exitsOf,
+  type ExitActionKind,
   isBidBoxSelection,
   openCaseCountOf,
   selectionShows,
@@ -416,6 +419,57 @@ describe('내려놓기의 출발 집합과 유도', () => {
     for (const state of ['SKIPPED', 'WON', 'LOST', 'FAILED_OR_REBID', 'BID_RECORDED'] as const) {
       expect(exitsOf(state), `${state}: 서버가 받지 않는 전이를 버튼으로 낸다`).toStrictEqual([]);
     }
+  });
+
+  /**
+   * **되돌림 문면은 열린 내려놓기에서 유도한다**(M18/18B D-3′).
+   *
+   * 화면에 **없는 버튼을 말하지 않는다**는 것이 이 묶음의 요점이다: 투찰 예정에서는 「건너뜀」만
+   * 열리므로 둘을 견주는 한 줄은 그 상태에서 거짓이 된다. 유도가 멤버십과 같은지 상태 전수로
+   * 센다 — 그러면 계약이 간선을 바꿀 때 이 문면이 함께 움직인다.
+   */
+  describe('되돌림 문면 — 열린 내려놓기에서 유도한다 (D-3′)', () => {
+    it('상태 전수에서 문면이 열린 종류와 꼭 짝이다', () => {
+      for (const state of CONTRACT_STATES) {
+        const expected = exitsOf(state).map((one) => EXIT_REVERSIBILITY[one.kind as ExitActionKind]);
+
+        expect(exitReversibilityOf(state), `${state}: 문면이 열린 종류와 다르다`).toStrictEqual(expected);
+      }
+    });
+
+    /** 「나중에」가 열리지 않는 상태에서 그 글자를 말하면 **없는 버튼을 말하는 것**이다. */
+    it('「건너뜀」만 열린 상태는 「나중에」를 말하지 않는다', () => {
+      const lines = exitReversibilityOf('BID_PLANNED');
+
+      expect(exitsOf('BID_PLANNED').map((one) => one.kind)).toStrictEqual(['SKIP']);
+      expect(lines).toStrictEqual([EXIT_REVERSIBILITY.SKIP]);
+      expect(lines.join(' ')).not.toContain('나중에');
+    });
+
+    it('둘 다 열린 상태는 둘을 되돌릴 수 있는 것부터 말한다', () => {
+      expect(exitReversibilityOf('WATCHING')).toStrictEqual([
+        EXIT_REVERSIBILITY.DEFER,
+        EXIT_REVERSIBILITY.SKIP,
+      ]);
+    });
+
+    it('내려놓기가 없는 상태는 할 말이 없다', () => {
+      expect(exitReversibilityOf('SKIPPED')).toStrictEqual([]);
+    });
+
+    /**
+     * **보내기 전 확인과 같은 토막을 나눠 쓴다** — 두 자리가 그 사실을 각자 적으면 한쪽만
+     * 고쳐지는 날이 온다. 토막을 한쪽에서만 고치는 변이가 이 자리에서 붉는다.
+     */
+    it('버튼 곁의 줄과 보내기 전 확인이 같은 토막을 쓴다', () => {
+      const confirm = ACTION_INPUT.SKIP.confirm ?? '';
+
+      expect(confirm).not.toBe('');
+      // 「건너뜀」 줄에서 이름을 뺀 **되돌림의 사실**이 확인 문면 안에 그대로 있다.
+      const fact = EXIT_REVERSIBILITY.SKIP.replace('「건너뜀」은 ', '');
+      expect(fact.length, '토막이 비면 아래 포함이 공허하다').toBeGreaterThan(0);
+      expect(confirm).toContain(fact);
+    });
   });
 
   it('「나중에」는 되돌릴 수 있고 「건너뜀」은 확인을 묻는다', () => {

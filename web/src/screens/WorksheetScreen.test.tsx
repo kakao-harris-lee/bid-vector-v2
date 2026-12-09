@@ -23,7 +23,7 @@ import {
 import { SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
 import { konepsNoticeDetailUrl } from './WorksheetRecord';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
-import { ACTION_INPUT, exitsOf } from '../display/bidBoxDisplay';
+import { ACTION_INPUT, exitReversibilityOf, exitsOf } from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
 import { WorksheetScreen } from './WorksheetScreen';
 
@@ -2943,6 +2943,46 @@ describe('화면 C — 건을 내려놓는다', () => {
       expect(drawn).toStrictEqual(expected);
     },
   );
+
+  /**
+   * **되돌림이 누르기 전에 보인다**(M18/18B D-3′).
+   *
+   * 앞 판에서 그 사실이 선 자리는 **보내기 전 확인**뿐이었다 — 폼을 열고 사유를 적고 보내기를
+   * 한 번 누른 뒤다. 「되돌릴 수 없는 쪽을 누르기 전에 읽을 수 있는 자리」가 계약의 요구다.
+   *
+   * 세 축: 상태 전수에서 **문면이 표시층의 것과 같다**(손으로 적지 않는다) · 그 줄이 시각
+   * 은폐가 아니다 · **아무것도 누르지 않은 채** 서 있다.
+   */
+  it.each(Object.keys(BID_CASE_STATE_DISPLAY) as readonly queries.BidCase['state'][])(
+    '%s 에서 되돌림 문면이 표시층의 것과 같고 누르기 전에 보인다',
+    async (state) => {
+      mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
+      renderScreen();
+      await screen.findByTestId('worksheet-case-state');
+
+      const expected = exitReversibilityOf(state);
+      const line = screen.queryByTestId('worksheet-exit-reversibility');
+
+      if (expected.length === 0) {
+        // 내려놓기가 없으면 **자리도 없다** — 빈 줄은 「할 말이 없다」를 말하지 않는다.
+        expect(line, `${state}: 할 말이 없는데 줄이 섰다`).toBeNull();
+        return;
+      }
+      expect(line, `${state}: 되돌림 문면이 없다`).not.toBeNull();
+      expect(line?.textContent).toBe(expected.join(' · '));
+      expect(line?.className, `${state}: 되돌림 문면을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
+    },
+  );
+
+  /** 그 줄이 **열린 버튼만** 말한다 — 없는 버튼을 말하면 운영자가 찾을 수 없는 길을 읽는다. */
+  it('「건너뜀」만 열린 상태의 줄은 「나중에」를 말하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+    await screen.findByTestId('worksheet-case-state');
+
+    expect(screen.queryByTestId(EXIT_TEST_ID.DEFER)).toBeNull();
+    expect((await screen.findByTestId('worksheet-exit-reversibility')).textContent).not.toContain('나중에');
+  });
 
   it('나중에는 리마인드 시각을 받아 보내고, 되돌릴 길을 함께 낸다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WATCHING' }]);

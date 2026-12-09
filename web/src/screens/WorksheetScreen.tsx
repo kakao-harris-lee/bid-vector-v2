@@ -31,7 +31,7 @@ import { KeyValueRow } from '../components/KeyValueRow';
 import { ToastHost, useToast } from '../components/Toast';
 import { TwoColumn } from '../components/TwoColumn';
 import { isUnauthorized, SignedOutFace, WriteFailureFace } from '../components/WriteFailure';
-import { exitsOf, type BidBoxAction, type ExitActionKind } from '../display/bidBoxDisplay';
+import { exitReversibilityOf, exitsOf, type BidBoxAction, type ExitActionKind } from '../display/bidBoxDisplay';
 import { NEXT_CHECKPOINT_DISPLAY, nextActionOf, type NextActionKind } from '../display/caseDisplay';
 import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
@@ -1587,17 +1587,30 @@ export function WorksheetScreen() {
           <WriteFailureFace what={writeFailure.what} error={writeFailure.error} onRetry={retryExit} />
         )}
         {exits.length === 0 ? null : (
-          <div className="flex flex-wrap gap-2">
-            {exits.map((one) => (
-              <Button
-                key={one.kind}
-                testId={EXIT_TEST_ID[one.kind as ExitActionKind]}
-                onClick={() => setExiting(one)}
-                disabled={exit.isPending || resume.isPending}
-              >
-                {one.label}
-              </Button>
-            ))}
+          /*
+            **되돌림을 누르기 전에 말한다**(M18/18B D-3′). 앞 판에서 이 사실이 선 자리는 보내기
+            전 확인뿐이었고, 그것은 「건너뜀」 폼을 열고 사유를 적고 보내기를 **한 번 누른 뒤**다.
+
+            문면은 **열린 내려놓기에서 유도한다** — 투찰 예정에서는 「건너뜀」만 열리므로, 둘을
+            견주는 한 줄을 두면 화면에 없는 버튼을 말한다. 화면이 상태를 보고 글자를 고르지
+            않는다(표시층의 그 함수가 고른다).
+          */
+          <div className="flex flex-col gap-2">
+            <p data-testid="worksheet-exit-reversibility" className="text-xs text-ink-soft">
+              {exitReversibilityOf(bidCase.state).join(' · ')}
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {exits.map((one) => (
+                <Button
+                  key={one.kind}
+                  testId={EXIT_TEST_ID[one.kind as ExitActionKind]}
+                  onClick={() => setExiting(one)}
+                  disabled={exit.isPending || resume.isPending}
+                >
+                  {one.label}
+                </Button>
+              ))}
+            </div>
           </div>
         )}
         {exiting === null ? null : (

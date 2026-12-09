@@ -385,6 +385,43 @@ export function exitsOf(state: BidCaseState): readonly BidBoxAction[] {
 }
 
 /**
+ * 「건너뜀」이 무엇을 하는가 — **보내기 전 확인과 버튼 곁의 줄이 나눠 쓰는 토막**(M18/18B D-3′).
+ *
+ * 정본의 사실 둘이다: 그 상태는 전이표의 **유일한 종단**이고(나가는 행이 없다) 사유는 지울 수
+ * 없는 타임라인에 남는다. 두 자리가 그 사실을 각자 적으면 한쪽만 고쳐지는 날이 온다.
+ *
+ * **토막이 온전한 절이다** — 문면 게이트의 소스 층이 문자열 리터럴을 보고 문장 **끝**으로 문체를
+ * 재므로, 이어 붙이는 쪽이 접두가 되고 이 토막이 그대로 검사를 받는다(조각이 검사 밖으로
+ * 새지 않는다).
+ */
+const SKIP_IRREVERSIBLE_NOTE = '되돌릴 수 없고 사유가 기록에 남습니다';
+
+/**
+ * **내려놓기의 되돌림을 누르기 전에 말한다**(M18/18B D-3′ · 운영자의 UX·운영성 리뷰).
+ *
+ * 앞 판에서 이 사실이 선 자리는 **보내기 전 확인**뿐이었다 — 「건너뜀」 폼을 열고 사유를 적고
+ * 보내기를 한 번 누른 **뒤**에야 보였다. 되돌릴 수 없는 쪽을 **누르기 전에** 읽을 수 있어야
+ * 한다는 것이 계약이 말하는 자리다.
+ *
+ * **종류마다 제 문면이고 합친 한 줄이 아니다.** 상태마다 열린 내려놓기가 다르므로(투찰 예정에서는
+ * 「건너뜀」만 열린다) 둘을 견주는 한 줄을 두면 **화면에 없는 버튼**을 말한다. 그려지는 줄은
+ * [exitsOf] 가 낸 것에서 유도한다.
+ *
+ * 되돌림의 근거는 전이표다: 「나중에」는 역전이(`RESUME`)가 있고 「건너뜀」은 없다. 그 사실의
+ * 사본인 [EXIT_FROM_STATES] 가 정본과 집합 등식으로 묶여 있으므로, 계약이 그 간선을 바꾸면
+ * 이 문면의 짝 단언이 함께 움직인다.
+ */
+export const EXIT_REVERSIBILITY = {
+  DEFER: '「나중에」는 되돌릴 수 있습니다',
+  SKIP: `「건너뜀」은 ${SKIP_IRREVERSIBLE_NOTE}`,
+} as const satisfies Record<ExitActionKind, string>;
+
+/** 열린 내려놓기의 되돌림 문면 — 화면이 상태를 보고 글자를 고르지 않는다. */
+export function exitReversibilityOf(state: BidCaseState): readonly string[] {
+  return exitsOf(state).map((one) => EXIT_REVERSIBILITY[one.kind as ExitActionKind]);
+}
+
+/**
  * 「지난 일정」 경고의 문면 — **판정은 서버가 한다**(`BidCase.overdue`). 이 값은 그 boolean 을
  * 문면으로 옮길 뿐이고 시각을 비교하지 않는다.
  */
@@ -494,7 +531,9 @@ export const ACTION_INPUT: Record<BidBoxActionKind, ActionInput> = {
     shape: 'TEXT',
     label: '건너뜀 사유',
     maxChars: 500,
-    confirm: '이 건을 건너뜁니다. 되돌릴 수 없고 사유가 기록에 남습니다.',
+    // 되돌림의 사실은 **버튼 곁의 줄과 같은 토막**에서 온다(M18/18B D-3′) — 두 자리가 그
+    // 사실을 각자 적으면 한쪽만 고쳐지는 날이 온다.
+    confirm: `이 건을 건너뜁니다. ${SKIP_IRREVERSIBLE_NOTE}.`,
   },
   AWAIT_OPENING: { shape: 'DATETIME', label: '개찰 일시' },
   RECORD_OPENING: { shape: 'CHOICE', label: '개찰 결과', choices: OPENING_CHOICES },
