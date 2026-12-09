@@ -26,8 +26,13 @@ export const NOTICES_FILE_NAME = 'third-party-notices.txt';
  * 축약기의 「법적 주석을 남긴다」 설정으로는 할 수 없었다 — 그러면 의존성이 실은 머리말까지
  * 남고, 그 가운데 출하 CSS 의 한 줄이 **바깥 출처 URL** 을 담아 출처 게이트가 붉었다(실측).
  * 보안 게이트를 넓히지 않고 이 한 줄만 둔다.
+ *
+ * **경로는 뿌리 기준이다**(cr r2 N-4). 앞 판은 `./` 로 적었는데 진입 덩이는 `assets/` 안에서
+ * 서브되므로 그 기준의 `./` 는 `assets/` 이고 거기에는 그 파일이 **없다** — 줄의 목적(번들 파일만
+ * 받은 쪽이 자리를 안다)이 바로 그 경로로 실패했다. 출하물 루트에 그 이름이 있으므로 `/` 로
+ * 적는다. 짝 단언이 「루트 모양이 든 그 이름 ↔ 포인터가 가리키는 자리」를 묶는다.
  */
-export const NOTICES_POINTER = `/*! 서드파티 라이선스 고지: ./${NOTICES_FILE_NAME} */`;
+export const NOTICES_POINTER = `/*! 서드파티 라이선스 고지: /${NOTICES_FILE_NAME} */`;
 
 /** 라이선스 원문 파일의 이름 꼴 — 패키지마다 관례가 다르다. */
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:\.[a-z]+)?$/iu;
@@ -239,11 +244,18 @@ export function emptyRuntimeOf(webRoot, name) {
     typeof manifest.exports?.['.'] === 'string' ? manifest.exports['.'] : manifest.exports?.['.']?.import,
   ].filter((one) => typeof one === 'string');
   for (const candidate of candidates) {
+    /*
+      **읽지 못한 진입을 「실행 코드 없음」으로 세지 않는다**(cr r2 L-h). 앞 판은 읽기 실패를
+      건너뛰고 끝에서 후보 수만 보았으므로, 진입이 **사라진** 패키지가 고지 없이 통과했다.
+      던지면 그 자리가 드러난다 — 모르는 것을 통과로 세지 않는다.
+    */
     let code;
     try {
       code = readFileSync(join(dir, candidate), 'utf8');
-    } catch {
-      continue;
+    } catch (cause) {
+      throw new Error(`${name}: 진입 모듈 "${candidate}" 을 읽지 못했다 — 실행 코드가 없다고 셀 수 없다`, {
+        cause,
+      });
     }
     // **주석을 걷는 사본을 두지 않는다**(이 저장소의 소유 게이트가 그 표기를 잡는다). 줄 단위로
     //    본다: 빈 줄과 줄 주석만 남은 파일이면 실행 코드가 없다. 블록 주석이 섞이면 그 줄은

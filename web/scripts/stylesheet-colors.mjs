@@ -49,6 +49,10 @@ export const COLOR_PROPERTIES = new Set([
   // [leftoverOf] 가 「남은 글자」로 받으므로 속성이 집합에 들어오는 것만으로 닫힌다.
   'background-image',
   '-webkit-text-fill-color',
+  // **글자 윤곽선**(cr r2 L-f) — 칠의 바로 옆 형제이고, 흰 면 위 검은 글자에 흰 윤곽선을 두르면
+  // 글자가 지워진다. 앞 판은 두 집합 어디에도 없어 두 층이 모두 조용했다.
+  '-webkit-text-stroke',
+  '-webkit-text-stroke-color',
   // 테두리 약식 — 색을 담을 수 있다.
   'border-top',
   'border-right',
@@ -185,6 +189,54 @@ export function rulesOf(cssText) {
   return rules;
 }
 
+/**
+ * 값이 가리키는 **사용자 정의 속성 전수** — 이름공간 안이든 밖이든.
+ *
+ * 이름공간 밖의 참조는 색을 숨기는 길이다(계약 D-19) — 그 참조가 **색을 나르는지**는 그 속성의
+ * **정의**를 읽어 가른다(아래 [outOfNamespaceColorRefs]).
+ */
+export function customRefsOf(value) {
+  return [...value.matchAll(/var\(\s*(--[a-z0-9-]+)\s*(?:,|\))/gu)].map((one) => one[1]);
+}
+
+/**
+ * 사용자 정의 속성의 **정의 표** — 이름 → 값(마지막 정의가 이긴다).
+ *
+ * 이 층은 한 파일을 본다. 다른 파일에서 정의한 별칭은 **읽을 수 없고**, 그것을 「색이 아니다」로
+ * 받지 않는다(아래가 모르는 정의를 위반으로 센다 — 모르는 것을 통과로 세지 않는다).
+ */
+export function customDefinitionsOf(cssText) {
+  const found = new Map();
+  for (const rule of rulesOf(cssText)) {
+    for (const declaration of rule.declarations) {
+      if (isCustomProperty(declaration.property)) {
+        found.set(declaration.property, declaration.value);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * 색을 내는 값이 쓰는 **이름공간 밖의 참조** 가운데 **색을 나를 수 있는 것**.
+ *
+ * 정의가 색 리터럴이나 색 함수를 담거나, **정의를 읽을 수 없으면** 센다. 길이·수만 담은 정의는
+ * 색을 나르지 않으므로 세지 않는다(테두리 두께를 별칭으로 둔 자리가 그 꼴이다 — 실측).
+ */
+export function outOfNamespaceColorRefs(value, definitions) {
+  const risky = [];
+  for (const name of customRefsOf(value)) {
+    if (inTokenNamespace(name)) {
+      continue;
+    }
+    const definition = definitions.get(name);
+    if (definition === undefined || COLOR_LITERAL.test(definition) || leftoverOf(definition) !== '') {
+      risky.push(name);
+    }
+  }
+  return risky;
+}
+
 /** 값이 가리키는 색 토큰 이름들 — 차례대로. */
 export function colorRefsOf(value) {
   return [...value.matchAll(/var\(\s*--color-([a-z0-9-]+)\s*\)/gu)].map((one) => one[1]);
@@ -206,6 +258,20 @@ export function leftoverOf(value) {
     .join(' ');
 }
 
+/**
+ * **눈금의 이름공간** — 토큰 자리의 예외는 이 접두로만 받는다(계약 D-19 · cr r2 N-1).
+ *
+ * 앞 판은 예외가 **선택자**로만 걸렸다(`@theme` 와 어두운 판의 `:root`). 그래서 그 선택자 안에
+ * 이름공간 밖의 사용자 정의 속성(`--bv-x: #d9d4cc`)을 두고 색 속성에서 `var(--bv-x)` 로 쓰면
+ * 리터럴 축이 그 정의를 예외로 건너뛰고, 토큰 축은 `var()` 를 **토큰으로 읽어** 조용히 지났다.
+ * 그 합성을 **넓은 폭 전용 블록**에 두면 좁은 폭만 도는 여정 층도 보지 못한다 — 그 자리는 이
+ * 층이 홀로 지킨다(리뷰어 실측: 변이 셋이 88 통과 exit 0).
+ */
+export const TOKEN_NAMESPACES = ['--color-', '--text-', '--font-'];
+
+/** 그 이름이 눈금의 이름공간에 드는가. */
+export const inTokenNamespace = (property) => TOKEN_NAMESPACES.some((one) => property.startsWith(one));
+
 /** 사용자 정의 속성의 **정의**인가(= 토큰 자리). */
 const isCustomProperty = (property) => property.startsWith('--');
 
@@ -221,7 +287,9 @@ export function literalOffenders(cssText, { tokenSelectors = ['@theme', ':root']
     // at-rule 은 **이름**으로 가른다 — `@theme static` 처럼 꾸밈말이 붙는다.
     const isTokenSite = tokenSelectors.includes(rule.selector.split(/\s+/u)[0]);
     for (const declaration of rule.declarations) {
-      if (isCustomProperty(declaration.property) && isTokenSite) {
+      // **이름공간까지 묻는다**(D-19) — 토큰 자리라도 눈금 이름공간 밖의 사용자 정의 속성은
+      //    예외가 아니다.
+      if (isCustomProperty(declaration.property) && isTokenSite && inTokenNamespace(declaration.property)) {
         continue;
       }
       if (COLOR_LITERAL.test(declaration.value)) {
@@ -312,9 +380,23 @@ export function ancestorSelectorOf(selector) {
 export function pairingOf(cssText, table) {
   const byProperty = new Map();
   const colorDeclarations = [];
+  const aliased = [];
+  const definitions = customDefinitionsOf(cssText);
   for (const rule of rulesOf(cssText)) {
     for (const declaration of rule.declarations) {
       if (isCustomProperty(declaration.property) || !COLOR_PROPERTIES.has(declaration.property)) {
+        continue;
+      }
+      /*
+        **이름공간 밖의 참조로 색을 나르면 설명되지 않은 선언이다**(계약 D-19). 앞 판은 그 참조가
+        `colorRefsOf` 에 0 으로 읽혀 **조용히 건너뛰어졌다** — 쌍도 서지 않고 위반도 아니었다.
+        정의를 읽을 수 없으면(다른 파일에 있으면) 그것도 센다.
+      */
+      const risky = outOfNamespaceColorRefs(declaration.value, definitions);
+      if (risky.length > 0) {
+        aliased.push(
+          `${rule.selector} { ${declaration.property}: ${declaration.value} } — 눈금 이름공간 밖의 참조로 색을 나른다(${risky.join(' · ')})`,
+        );
         continue;
       }
       if (colorRefsOf(declaration.value).length === 0) {
@@ -420,7 +502,7 @@ export function pairingOf(cssText, table) {
     .filter((one) => !used.has(`${one.selector}|${one.property}`))
     .map((one) => `${one.selector} { ${one.property} } — 표에 있으나 그 선언이 스타일시트에 없다`);
 
-  return { pairs, surfaces, unexplained: [...unexplained, ...stale], colorDeclarations };
+  return { pairs, surfaces, unexplained: [...unexplained, ...aliased, ...stale], colorDeclarations };
 }
 
 function inheritedBackgroundOf(selector, backgroundOf) {
@@ -515,9 +597,24 @@ export function mixPartsOf(value) {
   const space = value.slice(from, commas[0]).trim();
   const firstPart = value.slice(commas[0] + 1, commas[1]).trim();
   const second = value.slice(commas[1] + 1, end).trim();
+
+  /*
+    **섞는 공간이 이 게이트의 산술과 다르면 던진다**(계약 D-20 · cr r2 N-2). 아래 [compose] 는
+    sRGB 채널로 섞는다 — `in oklab` 을 받아들이면 유도한 비가 **브라우저의 값이 아니다**(리뷰어
+    실측: 그 변이가 88 통과로 지났다). 모르는 것을 통과로 세지 않는다.
+  */
+  if (space !== 'in srgb') {
+    throw new Error(`섞는 공간이 "${space}" 다 — 이 게이트의 산술은 sRGB 로 센다(값을 알 수 없다)`);
+  }
+
+  /*
+    **백분율 생략은 명세대로 50% 다.** 앞 판은 `null` 을 내어 「섞음이 아니다」로 떨어뜨렸고, 그러면
+    값이 **첫 토큰 그대로**(불투명)로 풀려 반투명한 전경을 완전 불투명으로 잰다 — 뒷면도 요구하지
+    않는다(리뷰어 실측: 사후 리뷰 H-6 과 같은 축).
+  */
   const percent = /([\d.]+)%\s*$/u.exec(firstPart);
   if (percent === null) {
-    return null;
+    return { space, first: firstPart, percent: 50, second };
   }
   return {
     space,

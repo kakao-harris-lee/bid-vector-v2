@@ -61,9 +61,18 @@ export interface ContrastMeasurement {
  * 한 색으로 풀 수 없으므로 **던진다**(앞 판은 그 겹을 지나쳐 **다른 면**으로 재서 통과시켰다 —
  * 설계 검토가 적어 둔 그 행이 구현되지 않았다).
  *
- * **닫지 못하는 자리 하나**: `position: fixed`·`sticky` 로 떠 있는 요소의 뒷면은 **DOM 조상이
- * 아니라 화면에서 그 뒤에 놓인 것**이다. 조상을 올라가는 이 측정은 그것을 볼 수 없다(반투명한
- * 고정 띠가 그 자리다 — 첫째 층의 표도 같은 사실을 든다). 알려진 제한으로 적는다.
+ * **닫지 못하는 자리 셋**(전부 알려진 제한에 적혀 있다):
+ *
+ *  · `position: fixed`·`sticky` 로 떠 있는 요소의 뒷면은 **DOM 조상이 아니라 화면에서 그 뒤에
+ *    놓인 것**이다. 조상을 올라가는 이 측정은 그것을 볼 수 없다(반투명한 고정 띠가 그 자리이고
+ *    첫째 층의 표도 같은 사실을 든다).
+ *  · 가상 요소의 `counter()` 가 내는 글자는 계산값이 **함수 꼴로 남아** 모집단에 들지 않는다
+ *    (`attr()` 는 인용 꼴로 풀려 들어온다 — 실측). 지금 트리에 `counter-*` 는 0 건이다.
+ *  · **조상이 불투명도와 자기 면을 함께 가지면** 그 불투명도가 글자와 면을 함께 흐리는데 이
+ *    측정은 글자 쪽에만 사슬을 곱한다. 어긋나는 방향은 **미달 쪽**이다(실측: 비 2.62 를 냈고
+ *    참값은 1.0 — 「없는 미달」을 만들지만 「있는 미달」을 숨기지는 않는다). 사슬을 그 조상에서
+ *    멈추는 쪽으로 고쳐 보았으나 그러면 **반대쪽으로**(비를 과대평가하는 쪽으로) 틀리므로
+ *    되돌렸다 — 두 틀림 가운데 안전한 쪽을 고른다.
  */
 export function measureContrastInPage(): ContrastMeasurement {
   const keyOf = (node: Element, pseudo: string | null): string => {
@@ -143,7 +152,11 @@ export function measureContrastInPage(): ContrastMeasurement {
       spots.push({ node, pseudo: null, text: own });
     }
     for (const pseudo of ['::before', '::after']) {
-      // 그림·카운터만 담은 `content` 는 글자가 없다 — 인용된 글자만 받는다.
+      /*
+        **인용된 글자만 받는다.** `attr()` 로 낸 글자는 계산값이 인용 꼴로 풀려 들어오지만(실측:
+        들어와 걸린다), `counter()` 는 계산값이 **함수 꼴로 남아** 들어오지 않는다(실측: 들어오지
+        않는다). 지금 트리에 `counter-*` 는 0 건이라 잠재적이고, 알려진 제한에 그 사실을 적었다.
+      */
       const shown = quoted(getComputedStyle(node, pseudo).content);
       if (shown !== '') {
         spots.push({ node, pseudo, text: shown });
@@ -221,6 +234,16 @@ export function measureContrastInPage(): ContrastMeasurement {
      * `color` 이므로 이 한 줄이 둘을 함께 받는다(cr r1 H-2 의 탐침: 그 속성으로 칠을 바꾸면 앞 판은
      * `color` 를 읽어 17.36 으로 통과시켰다).
      */
+    /*
+      **글자 윤곽선이 있으면 한 색으로 풀 수 없다**(cr r2 L-f). 흰 면 위 검은 글자에 흰 윤곽선을
+      두르면 글자가 지워지는데 칠의 색만 읽으면 그대로 통과한다(리뷰어 실측: 17.36 통과). 칠과
+      윤곽선이 함께 만드는 색을 이 측정은 모르므로 **던진다** — 모르는 것을 통과로 세지 않는다.
+    */
+    const strokeWidth = Number.parseFloat(style.getPropertyValue('-webkit-text-stroke-width'));
+    if (Number.isFinite(strokeWidth) && strokeWidth > 0) {
+      throw new Error(`${keyOf(node, pseudo)}: 글자에 윤곽선이 있다 — 칠과 윤곽선이 만드는 색을 한 색으로 풀 수 없다`);
+    }
+
     const painted = style.getPropertyValue('-webkit-text-fill-color').trim();
     const foregroundValue = painted === '' ? style.color : painted;
     const foreground = parse(foregroundValue);

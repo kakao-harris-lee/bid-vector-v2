@@ -344,6 +344,8 @@ const PROBES = [
   { id: '조상의 그림·그라디언트 배경', expect: 'throws', plant: 'gradient' },
   { id: '조상의 거르개', expect: 'throws', plant: 'filter' },
   { id: '조상의 섞는 방식', expect: 'throws', plant: 'blend' },
+  // cr r2 L-f — 칠의 형제. 윤곽선이 글자를 지우는데 앞 판은 칠만 읽어 17.36 통과를 냈다.
+  { id: '글자 윤곽선', expect: 'throws', plant: 'text-stroke' },
   { id: '`fieldset disabled` 로 감싼다', expect: 'exempt', plant: 'fieldset' },
 ] as const;
 
@@ -424,6 +426,12 @@ test('리뷰어의 탐침 열둘이 걸리거나 빠진 수로 세이거나 던�
           document.body.style.color = '#f2f0ec';
           document.body.style.backgroundColor = '#ffffff';
           return;
+        case 'text-stroke': {
+          const span = text('심은 글자');
+          span.style.color = '#1c1a17';
+          span.style.setProperty('-webkit-text-stroke', '2px #ffffff');
+          break;
+        }
         case 'text-fill': {
           const span = text('심은 글자');
           span.style.color = '#1c1a17';

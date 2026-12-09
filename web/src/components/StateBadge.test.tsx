@@ -230,6 +230,20 @@ describe('2층 라벨 — 아래층이 터치에서도 선다', () => {
     expect(named.textContent).not.toBe(shown.label);
   });
 
+  /**
+   * **펼침 꼴의 이름도 계산해서 잰다**(cr r2 L-a). 그 자리는 버튼이라 역할이 이미 있고, 이름을
+   * 버튼이 들면 「내용에서 이름」 계산이 그것을 **직접** 받는다 — 앞 판은 안쪽 `span` 에 달아
+   * 결과만 맞고 ARIA 로는 금지된 꼴이었다.
+   */
+  it('펼침 꼴의 접근 이름에서 표지가 빠지고 보이는 글자에는 남는다', () => {
+    const shown: StateDisplay = { label: '면허 적합', glyph: '✓', tone: 'good', why: WHY };
+    render(<StateBadge display={shown} testId="named-expandable" />);
+
+    const named = screen.getByRole('button', { name: shown.label });
+
+    expect(named.textContent).toContain(`${shown.glyph} ${shown.label}`);
+  });
+
   it('표지가 없으면 역할을 주지 않는다 — 보이는 글자가 그대로 읽힌다', () => {
     render(<StateBadge display={{ label: '제출 전', tone: 'neutral' }} testId="plain" />);
 
