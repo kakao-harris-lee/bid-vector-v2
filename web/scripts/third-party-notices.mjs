@@ -17,6 +17,18 @@ import { join, resolve } from 'node:path';
 /** 출하물에 싣는 **이름이 고정된** 파일. 번들 꼴 게이트의 허용이 이 이름 하나를 든다. */
 export const NOTICES_FILE_NAME = 'third-party-notices.txt';
 
+/**
+ * 출하 스크립트의 머리에 두는 **고지 포인터 한 줄**(cr r1 L-7 · 계약 D-16).
+ *
+ * 번들 파일만 받은 쪽은 고지의 자리를 알 길이 없었다. `/*!` 로 여는 법적 주석이고, **축약이
+ * 끝난 뒤**(`generateBundle`) 덧붙이므로 축약기가 걷을 기회가 없다.
+ *
+ * 축약기의 「법적 주석을 남긴다」 설정으로는 할 수 없었다 — 그러면 의존성이 실은 머리말까지
+ * 남고, 그 가운데 출하 CSS 의 한 줄이 **바깥 출처 URL** 을 담아 출처 게이트가 붉었다(실측).
+ * 보안 게이트를 넓히지 않고 이 한 줄만 둔다.
+ */
+export const NOTICES_POINTER = `/*! 서드파티 라이선스 고지: ./${NOTICES_FILE_NAME} */`;
+
 /** 라이선스 원문 파일의 이름 꼴 — 패키지마다 관례가 다르다. */
 const LICENSE_FILE = /^(?:licen[cs]e|copying|notice)(?:\.[a-z]+)?$/iu;
 
@@ -170,6 +182,106 @@ export function missingSections(text, packages, { minimumBodyLength = 40 } = {})
 }
 
 /**
+ * **자물쇠 파일의 실행 의존 닫힘** — 재는 쪽의 입력(계약 D-16 · cr r1 M-1).
+ *
+ * 앞 판은 만드는 걸음과 재는 걸음이 **같은 함수를 같은 입력으로** 불렀다(같은 Rollup 그래프 ·
+ * 같은 번들). 그러면 이름 유도가 한 패키지를 놓칠 때 **두 쪽이 똑같이 놓치고** 그 패키지에 대한
+ * 검사는 공허하다 — 「자기가 낸 것을 자기가 맞다고 한다」.
+ *
+ * 그래서 재는 쪽은 번들을 보지 않는다: 뿌리 패키지의 **실행 의존**(`dependencies`)에서 시작해
+ * 자물쇠 파일의 의존 그래프를 타고 내려간 집합이다. 번들러가 무엇을 했든 이 집합은 움직이지
+ * 않으므로, 만드는 쪽의 유도가 한 이름을 빠뜨리면 그 자리가 여기서 드러난다.
+ */
+export function runtimeClosureOf(lockText) {
+  const lock = JSON.parse(lockText);
+  const packages = lock.packages ?? {};
+  const root = packages[''];
+  if (root === undefined) {
+    throw new Error('자물쇠 파일에 뿌리 패키지가 없다 — 실행 의존 닫힘을 유도할 수 없다');
+  }
+  const seen = new Set();
+  const walk = (name) => {
+    if (seen.has(name)) {
+      return;
+    }
+    const entry = packages[`node_modules/${name}`];
+    if (entry === undefined) {
+      return;
+    }
+    seen.add(name);
+    for (const dep of Object.keys(entry.dependencies ?? {})) {
+      walk(dep);
+    }
+  };
+  for (const dep of Object.keys(root.dependencies ?? {})) {
+    walk(dep);
+  }
+  return [...seen].sort();
+}
+
+/**
+ * 그 패키지의 **실행 진입이 비었는가** — 타입만 담은 패키지는 번들에 들지 않는다.
+ *
+ * 허용을 **선언으로** 두지 않고 **재서** 받는다: 진입 모듈에서 주석과 공백을 걷어 남는 것이 없으면
+ * 실행 코드가 없는 것이다. 그런 패키지가 고지에 없는 것은 빠짐이 아니다.
+ */
+export function emptyRuntimeOf(webRoot, name) {
+  const dir = join(webRoot, 'node_modules', name);
+  let manifest;
+  try {
+    manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+  } catch {
+    return false;
+  }
+  const candidates = [
+    manifest.module,
+    manifest.main,
+    typeof manifest.exports?.['.'] === 'string' ? manifest.exports['.'] : manifest.exports?.['.']?.import,
+  ].filter((one) => typeof one === 'string');
+  for (const candidate of candidates) {
+    let code;
+    try {
+      code = readFileSync(join(dir, candidate), 'utf8');
+    } catch {
+      continue;
+    }
+    // **주석을 걷는 사본을 두지 않는다**(이 저장소의 소유 게이트가 그 표기를 잡는다). 줄 단위로
+    //    본다: 빈 줄과 줄 주석만 남은 파일이면 실행 코드가 없다. 블록 주석이 섞이면 그 줄은
+    //    「실행 코드」로 세어 **허용하지 않는다** — 안전한 쪽으로 틀린다(그 패키지는 빠짐으로
+    //    보고되고, 사람이 보면 된다).
+    const live = code
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line !== '' && !line.startsWith('//'));
+    if (live.length > 0) {
+      return false;
+    }
+  }
+  return candidates.length > 0;
+}
+
+/**
+ * 재는 쪽의 판정 — **고지의 절 집합 ↔ 자물쇠 파일의 닫힘**.
+ *
+ * 돌아오는 것: `missing`(닫힘에 있는데 절이 없다 — 실행 코드가 비지 않은 것만) ·
+ * `invented`(절은 있는데 닫힘에 없다 — 이름 유도가 틀렸거나 실행 의존이 아니다).
+ */
+export function closureVerdict({ closure, sections, webRoot }) {
+  const missing = closure.filter((name) => !sections.includes(name) && !emptyRuntimeOf(webRoot, name));
+  const invented = sections.filter((name) => !closure.includes(name));
+  return { missing, invented };
+}
+
+/** 고지 글의 **절 이름 전수**. */
+export function sectionNamesOf(text) {
+  return text
+    .split('\n')
+    .filter((line) => line.startsWith('## '))
+    .map((line) => line.slice(3).trim())
+    .sort();
+}
+
+/**
  * 출하물에 고지를 싣는 **빌드의 걸음**.
  *
  * 판정은 이 플러그인이 하지 않는다 — 번들 경계 플러그인이 **자기 눈으로** 집합을 다시 유도해
@@ -193,6 +305,14 @@ export function thirdPartyNotices({ webRoot = process.cwd() } = {}) {
         fileName: NOTICES_FILE_NAME,
         source: renderNotices(packages.map((name) => noticeOf(webRoot, name))),
       });
+
+      // **진입 덩이의 머리에 포인터 한 줄.** `generateBundle` 은 축약 뒤라 걷히지 않는다.
+      // 덩이마다 두지 않는다 — 같은 줄이 여러 번 나간다.
+      for (const chunk of Object.values(bundle)) {
+        if (chunk.type === 'chunk' && chunk.isEntry) {
+          chunk.code = `${NOTICES_POINTER}\n${chunk.code}`;
+        }
+      }
     },
   };
 }

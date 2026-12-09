@@ -32,10 +32,12 @@ import { search } from './shared';
  * 늘고 주는 화면에서 실측값을 박으면 잡음으로 붉기 때문이고, 그 수가 하는 일은 「필터가 집합을
  * 비우지 않았다」를 보는 것이다.
  *
- * `contrastMinCount` 의 착수 실측(M18/18R-2 — **두 판이 같은 수였다**): onboarding 67 · home 기본 23 ·
- * home 검색 185 · worksheet 18 · bid-box 25 · results 67 · inbox 15 · settings 110 · login 8 ·
- * not-found 9. **그 수를 박지 않는다** — 워크시트는 같은 레인 안에서도 앞 여정이 건을 세우면 19 가
- * 됐다(실측). 하한은 그 수의 절반 안팎이다.
+ * `contrastMinCount` 의 실측(M18/18R-2 — **두 판이 같은 수였다**). 계약 D-15 로 모집단을 넓힌
+ * 뒤의 수다: onboarding 69 · home 기본 23 · home 검색 185 · worksheet 18 · bid-box 25 ·
+ * results 67 · inbox 15 · settings 112 · login 8 · not-found 9. 넓히기 전과 달라진 곳은 둘이고
+ * (onboarding +2 · settings +2 — 고르는 상자와 가상 요소가 들어왔다) 나머지는 그대로다.
+ * **그 수를 박지 않는다** — 워크시트는 같은 레인 안에서도 앞 여정이 건을 세우면 19 가 됐다(실측).
+ * 하한은 그 수의 절반 안팎이다.
  *
  * 경로는 **문자열 리터럴**로 적는다 — 등식 게이트가 AST 로 읽는 자리이고, 식으로 적으면 그
  * 게이트가 값을 읽지 못해 던진다.

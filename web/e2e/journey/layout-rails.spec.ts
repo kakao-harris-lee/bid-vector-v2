@@ -425,10 +425,15 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
    * 말했다 — 리디자인이 그 수를 반 이하로 내리면서 주석을 남겼고, 60 은 **라벨이 쪼개지는 꼴을
    * 통과시킨다**(이 test 가 처음부터 막으려던 그 꼴이다. 앞 사고: 칸 ≈70px · 사유 한 줄이 다섯 줄로).
    *
-   * 그래서 축이 둘이고 **둘 다 유도된다**:
+   * 그래서 축이 **셋**이고 전부 유도된다:
    *   ⓐ 칸이 **제 몫**을 갖는다 — 묶음의 안쪽 폭에서 간격을 뺀 뒤 칸 수로 나눈 값. 줄어드는 자식
    *     (`flex-shrink`)으로 돌아가면 이 축이 붉는다(14F 가 당한 꼴이다).
-   *   ⓑ 라벨이 **한 줄에 선다** — 글자의 영역을 범위로 집어 사각형 수를 센다(블록 요소는 상자가
+   *   ⓑ 칸의 몫이 **뷰포트에서 유도한 하한**을 넘는다 — ⓐ 는 묶음의 폭에서 유도하므로 네 칸이
+   *     **균등함을 유지한 채** 묶음째로 좁아지면 몫도 함께 줄어 통과한다(cr r1 M-3 · 계약 D-17).
+   *     그 꼴을 막는 것은 묶음과 무관한 자리에서 온 수여야 한다 — 계약 D-2 의 문면 그대로
+   *     **좁은 뷰포트 폭**을 칸 수로 나눈 뒤 간격을 뺀다. 앞 판의 상수 60 은 약하지만 **절대**
+   *     하한이었고, 이 축이 그 자리를 유도로 되세운다.
+   *   ⓒ 라벨이 **한 줄에 선다** — 글자의 영역을 범위로 집어 사각형 수를 센다(블록 요소는 상자가
    *     하나뿐이라 상자 높이로는 쪼개짐을 못 본다). 이것이 리뷰가 이름 붙인 축이다.
    */
   const squeezed = await page.evaluate(() => {
@@ -459,7 +464,18 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
       }
       return { width: Math.round(node.getBoundingClientRect().width * 10) / 10, wrapped };
     });
-    return { share: Math.round(share * 10) / 10, lines, rows };
+    // **뷰포트에서 유도한 하한**(ⓑ) — 묶음의 폭을 쓰지 않는다. 바깥 여백은 모르는 값이라 보수적으로
+    // 0 으로 두고, 그래서 이 하한은 「칸 넷이 좁은 화면을 균등히 나눌 때의 몫」의 **상한**이 아니라
+    // 그 몫 자체다. 묶음이 좁아져도 이 수는 움직이지 않는다.
+    const viewportShare =
+      (document.documentElement.clientWidth - (Number.isFinite(gap) ? gap : 0) * (cells.length - 1)) /
+      cells.length;
+    return {
+      share: Math.round(share * 10) / 10,
+      viewportShare: Math.round(viewportShare * 10) / 10,
+      lines,
+      rows,
+    };
   });
 
   // **비공허가 비교 앞에 선다** — 몫이나 글자를 못 읽었으면 아래 둘이 공집합 위에서 참이다.
@@ -468,6 +484,17 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
   expect(
     squeezed.rows.filter((one) => one.width < squeezed.share - 1),
     `좁은 화면에서 타일이 제 몫(${squeezed.share}px)보다 좁다: ${JSON.stringify(squeezed.rows)}`,
+  ).toStrictEqual([]);
+
+  /**
+   * ⓑ **묶음이 통째로 좁아지는 꼴**을 막는다 — ⓐ 는 묶음의 폭에서 유도하므로 균등 수축에는
+   * 조용하다. 여백을 모르므로 뷰포트에서 유도한 몫의 **절반**을 하한으로 둔다(바깥 여백이 화면
+   * 폭의 절반을 먹는 판을 상정하지 않는다). 올리기만 하는 수다.
+   */
+  const VIEWPORT_SHARE_FLOOR = 0.5;
+  expect(
+    squeezed.rows.filter((one) => one.width < squeezed.viewportShare * VIEWPORT_SHARE_FLOOR),
+    `좁은 화면에서 타일이 뷰포트 몫(${squeezed.viewportShare}px)의 ${VIEWPORT_SHARE_FLOOR} 에 못 미친다: ${JSON.stringify(squeezed.rows)}`,
   ).toStrictEqual([]);
   expect(
     squeezed.rows.flatMap((one) => one.wrapped),

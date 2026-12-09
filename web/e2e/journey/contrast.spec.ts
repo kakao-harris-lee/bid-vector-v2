@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { TEXT_RATIO } from '../../scripts/contrast.mjs';
+import { NUMERIC_FIGURE_TOKEN, TEXT_RATIO } from '../../scripts/contrast.mjs';
 
 import { JOURNEY_SCREENS, statesOf } from './screens';
 import { measureContrastInPage } from './contrastMeasure';
@@ -251,8 +251,23 @@ test('뿌리 글자 크기를 키우면 글자가 함께 커진다', async ({ pa
 
     const sizes = await page.evaluate(
       async ([scale]) => {
-        const read = () =>
-          new Map(
+        /**
+         * **키는 자리 번호가 아니라 노드를 가리킨다**(cr r1 L-3 · 계약 D-18). 앞 판은 훑기 순서의
+         * 번호를 키로 썼다 — 뿌리를 흔든 뒤 재배치로 「글자를 담은 노드」 집합이 한 칸 바뀌면
+         * 그 뒤 행이 **한 칸 밀려 짝이 어긋난 채로** 비교된다(끝쪽만 빈 값으로 건너뛴다).
+         * 같은 레인의 형제 모듈이 쓰는 꼴(`data-testid` 사슬)로 바꾼다 — 밀림이 사라진다.
+         */
+        const keyOf = (node: Element): string => {
+          const chain: string[] = [];
+          for (let el: Element | null = node; el !== null && el !== document.documentElement; el = el.parentElement) {
+            const id = el.getAttribute('data-testid');
+            chain.unshift(id !== null ? `#${id}` : el.tagName.toLowerCase());
+          }
+          return chain.join('>');
+        };
+        const read = () => {
+          const seen = new Map<string, number>();
+          return new Map(
             [...document.querySelectorAll('body *')]
               .filter((node) => {
                 const own = [...node.childNodes]
@@ -265,8 +280,16 @@ test('뿌리 글자 크기를 키우면 글자가 함께 커진다', async ({ pa
                 const box = node.getBoundingClientRect();
                 return box.width > 1 && box.height > 1;
               })
-              .map((node, at) => [`${at}:${node.tagName.toLowerCase()}`, getComputedStyle(node).fontSize]),
+              .map((node) => {
+                // 같은 사슬이 여럿이면(목록의 형제) 그 안에서만 번호를 붙인다 — 집합이 한 칸
+                // 바뀌어도 **다른 사슬의 행은 밀리지 않는다**.
+                const chain = keyOf(node);
+                const nth = (seen.get(chain) ?? 0) + 1;
+                seen.set(chain, nth);
+                return [`${chain}[${nth}]`, getComputedStyle(node).fontSize] as const;
+              }),
           );
+        };
         const root = document.documentElement;
         const before = read();
         const base = Number.parseFloat(getComputedStyle(root).fontSize);
@@ -294,4 +317,218 @@ test('뿌리 글자 크기를 키우면 글자가 함께 커진다', async ({ pa
   // **비공허가 비교 앞에 선다** — 글자를 하나도 못 읽었으면 아래 전수 단언이 공집합 위에서 참이다.
   expect(counted, '뿌리를 흔들어 잰 글자가 없다').toBeGreaterThan(100);
   expect(fixed, '뿌리 글자 크기를 따르지 않는 글자가 있다 — 절대 단위로 박힌 자리다').toStrictEqual([]);
+});
+
+/**
+ * **리뷰어의 탐침 열둘을 그 자리에 남긴다**(계약 D-15 · cr r1 H-2).
+ *
+ * 리뷰어가 심은 열둘 가운데 여덟이 「눈에는 읽을 수 없거나 저대비인데 게이트는 통과로 센다」였다.
+ * 그 여덟을 **닫거나 던지게** 고쳤고, 고친 것이 고쳐진 채로 남는지 이 표가 잰다. 행마다 기대가
+ * 셋 가운데 하나다:
+ *
+ *  · `caught` — 모집단에 들어와 **하한 미달로 걸린다**
+ *  · `exempt` — 모집단 밖이고 **빠진 수가 센다**(기준 자신의 예외)
+ *  · `throws` — 한 색으로 풀 수 없어 **던진다**(모르는 것을 통과로 세지 않는다)
+ *
+ * 심는 자리는 그 페이지에 **얹은 노드와 규칙**이라 트리를 건드리지 않는다.
+ */
+const PROBES = [
+  { id: '평범한 저대비 글자(양성 대조)', expect: 'caught', plant: 'plain' },
+  { id: '가상 요소의 글자', expect: 'caught', plant: 'pseudo' },
+  { id: '자리표시자', expect: 'caught', plant: 'placeholder' },
+  { id: '고르는 상자의 선택지', expect: 'caught', plant: 'select' },
+  { id: '뿌리 바로 아래의 글자', expect: 'caught', plant: 'body-direct' },
+  { id: '글자 칠 속성', expect: 'caught', plant: 'text-fill' },
+  { id: '배경 자르기 + 투명 전경', expect: 'caught', plant: 'clip-text' },
+  { id: '`inert` 로 감싼다', expect: 'caught', plant: 'inert' },
+  { id: '조상의 그림·그라디언트 배경', expect: 'throws', plant: 'gradient' },
+  { id: '조상의 거르개', expect: 'throws', plant: 'filter' },
+  { id: '조상의 섞는 방식', expect: 'throws', plant: 'blend' },
+  { id: '`fieldset disabled` 로 감싼다', expect: 'exempt', plant: 'fieldset' },
+] as const;
+
+test('리뷰어의 탐침 열둘이 걸리거나 빠진 수로 세이거나 던진다', async ({ page }) => {
+  await signIn(page);
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.goto('/');
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const before = await page.evaluate(measureContrastInPage);
+  expect(before.texts.length, '심기 전에 센 글자가 없다').toBeGreaterThan(0);
+
+  const plant = async (kind: string) =>
+    page.evaluate((how) => {
+      for (const stale of document.querySelectorAll('[data-plant], #plant-style')) {
+        stale.remove();
+      }
+      // **뿌리 직속 탐침의 뒷정리** — 글자 노드는 속성을 달 수 없어 선택자로 집히지 않는다. 앱은
+      //    뿌리 아래 한 요소에 그리므로 `<body>` 의 **직속 글자 노드**는 이 탐침이 둔 것뿐이다.
+      //    치우지 않으면 그 뒤 탐침 전부가 그 저대비 글자 때문에 `caught` 로 읽힌다(실측: 그래서
+      //    `fieldset` 행이 어긋났고 세 행이 엉뚱한 이유로 맞았다).
+      for (const node of [...document.body.childNodes]) {
+        if (node.nodeType === Node.TEXT_NODE) {
+          node.remove();
+        }
+      }
+      document.body.style.removeProperty('color');
+      document.body.style.removeProperty('background-color');
+      const host = document.querySelector('[data-testid="screen-home"]');
+      const style = document.createElement('style');
+      style.id = 'plant-style';
+      document.head.append(style);
+      const box = document.createElement('div');
+      box.setAttribute('data-plant', '');
+      box.setAttribute('data-testid', 'plant-probe');
+      box.style.display = 'block';
+      box.style.padding = '8px';
+      box.style.backgroundColor = '#ffffff';
+      const text = (value: string) => {
+        const span = document.createElement('span');
+        span.textContent = value;
+        span.style.color = '#f2f0ec';
+        box.append(span);
+        return span;
+      };
+      switch (how) {
+        case 'plain':
+          text('심은 글자');
+          break;
+        case 'pseudo':
+          style.textContent =
+            '[data-testid="plant-probe"]::after{content:"심은 가상 글자";color:#f2f0ec;display:block}';
+          break;
+        case 'placeholder': {
+          const input = document.createElement('input');
+          input.setAttribute('data-testid', 'plant-field');
+          input.placeholder = '심은 자리표시자';
+          input.style.backgroundColor = '#ffffff';
+          box.append(input);
+          style.textContent = '[data-testid="plant-field"]::placeholder{color:#f2f0ec}';
+          break;
+        }
+        case 'select': {
+          const select = document.createElement('select');
+          select.setAttribute('data-testid', 'plant-select');
+          const option = document.createElement('option');
+          option.textContent = '심은 선택지';
+          select.append(option);
+          select.style.color = '#f2f0ec';
+          select.style.backgroundColor = '#ffffff';
+          box.append(select);
+          break;
+        }
+        case 'body-direct':
+          box.remove();
+          document.body.append(document.createTextNode('뿌리 바로 아래 심은 글자'));
+          document.body.style.color = '#f2f0ec';
+          document.body.style.backgroundColor = '#ffffff';
+          return;
+        case 'text-fill': {
+          const span = text('심은 글자');
+          span.style.color = '#1c1a17';
+          span.style.setProperty('-webkit-text-fill-color', '#f2f0ec');
+          break;
+        }
+        case 'clip-text': {
+          const span = text('심은 글자');
+          span.style.color = 'transparent';
+          span.style.setProperty('background-clip', 'text');
+          break;
+        }
+        case 'inert':
+          box.setAttribute('inert', '');
+          text('심은 글자');
+          break;
+        case 'gradient':
+          box.style.backgroundColor = 'transparent';
+          box.style.backgroundImage = 'linear-gradient(#ffffff, #1c1a17)';
+          text('심은 글자');
+          break;
+        case 'filter':
+          box.style.filter = 'contrast(0.12)';
+          text('심은 글자');
+          break;
+        case 'blend':
+          box.style.mixBlendMode = 'screen';
+          text('심은 글자');
+          break;
+        case 'fieldset': {
+          const fieldset = document.createElement('fieldset');
+          fieldset.disabled = true;
+          const span = document.createElement('span');
+          span.textContent = '심은 글자';
+          span.style.color = '#f2f0ec';
+          fieldset.append(span);
+          box.append(fieldset);
+          break;
+        }
+        default:
+          throw new Error(`모르는 탐침: ${how}`);
+      }
+      host?.append(box);
+    }, kind);
+
+  const outcomes: string[] = [];
+  for (const probe of PROBES) {
+    await plant(probe.plant);
+    let got: string;
+    try {
+      const measured = await page.evaluate(measureContrastInPage);
+      const planted = measured.texts.filter(
+        (one) => one.where.includes('#plant-probe') || one.where.includes('#plant-field') || one.where.includes('#plant-select') || one.where === 'body',
+      );
+      if (planted.some((one) => one.ratio < TEXT_RATIO)) {
+        got = 'caught';
+      } else if (measured.inactive > before.inactive) {
+        got = 'exempt';
+      } else {
+        got = `조용히 지났다(모집단 ${planted.length} · 빠진 수 ${measured.inactive})`;
+      }
+    } catch {
+      got = 'throws';
+    }
+    outcomes.push(`${probe.id}: ${got} (기대 ${probe.expect})`);
+  }
+
+  // 기대와 다른 행만 남긴다 — 실패 문면이 어느 탐침인지 말한다.
+  expect(
+    outcomes.filter((one, at) => !one.startsWith(`${PROBES[at]!.id}: ${PROBES[at]!.expect} `)),
+  ).toStrictEqual([]);
+  expect(outcomes, '탐침을 하나도 돌지 못했다').toHaveLength(PROBES.length);
+});
+
+/**
+ * **숫자 꼴의 축이 실제로 켜진다**(cr r1 M-2 · 계약 D-18).
+ *
+ * L-14 가 손으로 적은 유틸리티 클래스를 걷고 그 축을 토큰 하나로 옮겼다 — 생성기가 그 토큰의
+ * **동반 키**를 같은 이름의 유틸리티에 함께 싣는다. 그 이름을 지우거나 오타를 내면 `var()` 가
+ * 풀리지 않아 등간 숫자가 **조용히 꺼지고**(글자 폭이 바뀐다) 어느 단언도 붉지 않았다.
+ *
+ * 저작 CSS 에는 그 유틸리티가 없으므로(생성기가 낸다) 여기서 **계산값으로** 잰다. 단위 짝은
+ * 「그 토큰이 선언돼 있다」를 들고, 이 자리는 「그 선언이 wire 에 닿는다」를 든다.
+ */
+test('숫자 꼴 유틸리티를 입은 자리에서 등간 숫자가 켜진다', async ({ page }) => {
+  await signIn(page);
+  await page.goto('/bids?tab=closed');
+  await expect(page.getByTestId('screen-bid-box')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const found = await page.evaluate((token) => {
+    const nodes = [...document.querySelectorAll('.font-numeric')];
+    const root = getComputedStyle(document.documentElement).getPropertyValue(`--${token}`).trim();
+    return {
+      count: nodes.length,
+      token: root,
+      settings: nodes.map((node) => getComputedStyle(node).fontFeatureSettings),
+    };
+  }, NUMERIC_FIGURE_TOKEN);
+
+  // **비공허가 비교 앞에** — 그 클래스를 입은 자리가 없으면 아래 단언이 공집합 위에서 참이다.
+  expect(found.count, '숫자 꼴 유틸리티를 입은 자리가 이 화면에 없다').toBeGreaterThan(0);
+  expect(found.token, '그 토큰이 출하 CSS 에 실리지 않았다').not.toBe('');
+  expect(
+    found.settings.filter((one) => !one.includes(found.token.replaceAll(/["']/gu, ''))),
+    `등간 숫자가 켜지지 않은 자리가 있다(토큰 ${found.token}): ${JSON.stringify(found.settings)}`,
+  ).toStrictEqual([]);
 });

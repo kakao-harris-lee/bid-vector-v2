@@ -52,7 +52,18 @@ export function StatusPill({
   readonly testId?: string;
 }) {
   return (
-    <span data-testid={testId} className={pillClass(tone)} aria-label={spokenLabel}>
+    <span
+      data-testid={testId}
+      className={pillClass(tone)}
+      /*
+        **이름을 달려면 역할이 있어야 한다**(cr r1 L-1). ARIA 는 `generic` 역할(역할 없는 `span`)에
+        `aria-label` 을 금지하고 노출을 보장하지 않는다 — 앞 판은 그 꼴이라 이름이 **읽힐지 알 수
+        없었다**. 알약은 상태를 가리키는 표지이므로 낙찰 도장(L-11)과 같은 역할을 준다: 이름을 주는
+        자리에만 역할이 서고, 주지 않으면 역할도 없어 보이는 글자가 그대로 읽힌다.
+      */
+      role={spokenLabel === undefined ? undefined : 'img'}
+      aria-label={spokenLabel}
+    >
       {label}
     </span>
   );

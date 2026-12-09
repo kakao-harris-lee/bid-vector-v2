@@ -23,9 +23,11 @@ import {
 } from './shipped-origins.mjs';
 import {
   NOTICES_FILE_NAME,
-  assetOriginsOf,
-  bundledPackagesOf,
+  NOTICES_POINTER,
+  closureVerdict,
   missingSections,
+  runtimeClosureOf,
+  sectionNamesOf,
 } from './third-party-notices.mjs';
 
 /** `?raw`·`?worker`·`?html-proxy` 같은 접미를 떼어 파일 경로만 남긴다. */
@@ -410,9 +412,14 @@ export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
         }
 
         /*
-          **고지가 출하물과 함께 나간다**(M18/18R-2 · 계약 D-12′). 만드는 자리는 다른 플러그인이고,
-          여기서는 **이 플러그인의 눈으로** 집합을 다시 유도해 그 산출물을 검사한다 — 만든 쪽의
-          계산을 빌리면 자기가 낸 것을 자기가 맞다고 하는 꼴이 된다.
+          **고지가 출하물과 함께 나간다**(M18/18R-2 · 계약 D-12′ · D-16). 만드는 자리는 다른
+          플러그인이고, 여기서는 **다른 입력에서** 집합을 유도해 그 산출물을 검사한다.
+
+          앞 판은 두 쪽이 **같은 함수를 같은 입력으로** 불렀다(같은 Rollup 그래프 · 같은 번들) —
+          이름 유도가 한 패키지를 놓치면 두 쪽이 똑같이 놓치고 그 패키지에 대한 검사는 공허했다
+          (cr r1 M-1). 지금 재는 쪽의 입력은 **자물쇠 파일의 실행 의존 닫힘**이다: 번들러가 무엇을
+          했든 그 집합은 움직이지 않는다. 타입만 담아 실행 코드가 없는 패키지는 **재서** 받는다
+          (진입 모듈에 주석과 공백밖에 없으면 번들에 들지 않는다 — 허용을 선언으로 두지 않는다).
 
           스타일시트를 내는 빌드만 이 의무를 진다(워커는 패키지를 하나도 싣지 않는다). 가름을 설정
           인자가 아니라 **산출물의 사실**로 두는 이유는 아래 서체 수 등식과 같다.
@@ -425,20 +432,50 @@ export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
                 `한다. 이름이 고정된 그 파일은 ${NOTICES_FILE_NAME} 다`,
             );
           }
-          const packages = bundledPackagesOf({
-            moduleIds: [...this.getModuleIds()],
-            assetOrigins: assetOriginsOf(bundle),
-          });
-          if (packages.length === 0) {
-            this.error('번들에서 패키지 집합을 읽지 못했다 — 고지 검사가 공허해진다');
+          const closure = runtimeClosureOf(readFileSync(resolve(webRoot, 'package-lock.json'), 'utf8'));
+          if (closure.length === 0) {
+            this.error('자물쇠 파일에서 실행 의존 닫힘을 읽지 못했다 — 고지 검사가 공허해진다');
           }
           const text =
             typeof notices.source === 'string' ? notices.source : Buffer.from(notices.source).toString('utf8');
-          const missing = missingSections(text, packages);
+          const sections = sectionNamesOf(text);
+          if (sections.length === 0) {
+            this.error('고지 글에서 절을 하나도 읽지 못했다 — 고지 검사가 공허해진다');
+          }
+          const { missing, invented } = closureVerdict({ closure, sections, webRoot });
           if (missing.length > 0) {
             this.error(
-              `서드파티 고지에 빠진 절이 있다 — 번들이 싣는 패키지마다 라이선스 원문이 있어야 한다` +
-                `(번들이 싣는 패키지 ${packages.length}):\n` + missing.map((line) => `  - ${line}`).join('\n'),
+              `서드파티 고지에 빠진 절이 있다 — 자물쇠 파일의 실행 의존마다 라이선스 원문이 있어야 ` +
+                `한다(실행 의존 닫힘 ${closure.length} · 절 ${sections.length}):\n` +
+                missing.map((name) => `  - ${name}: 절이 없다`).join('\n'),
+            );
+          }
+          if (invented.length > 0) {
+            this.error(
+              `서드파티 고지에 실행 의존이 아닌 절이 있다 — 만드는 쪽의 이름 유도가 어긋났다:\n` +
+                invented.map((name) => `  - ${name}`).join('\n'),
+            );
+          }
+          // **번들만 받은 쪽도 자리를 안다** — 진입 덩이의 머리에 포인터 한 줄(cr r1 L-7).
+          //    여기서 보는 것은 축약이 끝난 출하 바이트다.
+          const entries = Object.values(bundle).filter((one) => one.type === 'chunk' && one.isEntry);
+          if (entries.length === 0) {
+            this.error('진입 덩이가 없다 — 고지 포인터 검사가 공허해진다');
+          }
+          const unpointed = entries.filter((one) => !one.code.includes(NOTICES_POINTER));
+          if (unpointed.length > 0) {
+            this.error(
+              `출하 스크립트에 고지 포인터가 없다 — 번들 파일만 받은 쪽이 고지의 자리를 알 길이 ` +
+                `없다:\n` + unpointed.map((one) => `  - ${one.fileName}`).join('\n'),
+            );
+          }
+
+          // 절의 **몸통**까지 본다 — 머리만 있고 원문이 빈 절이 지나가지 않게.
+          const empty = missingSections(text, sections);
+          if (empty.length > 0) {
+            this.error(
+              `서드파티 고지의 절이 비었다 — 라이선스 원문이 있어야 한다:\n` +
+                empty.map((line) => `  - ${line}`).join('\n'),
             );
           }
         }

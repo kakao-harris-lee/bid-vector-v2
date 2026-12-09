@@ -40,20 +40,39 @@ export interface ContrastMeasurement {
 }
 
 /**
- * 한 화면의 **보이는 글자 전수**.
+ * 한 화면에서 **글자가 그려지는 자리 전수**.
  *
  * 「보이는 것」을 가르는 술어가 computed style 인 것이 요점이다(터치 게이트와 같은 판단):
  * 클래스 이름으로 빼면 그 글자 하나로 게이트가 열린다. 시각 은폐(1×1 상자 · `visibility` ·
  * `display` · 불투명도 0)를 쓴 자리만 빠지고, 그 예외로 집합이 줄면 **화면별 계수 하한**이 붉는다.
+ *
+ * **글자가 그려지는 자리는 글자 노드만이 아니다**(계약 D-15 · cr r1 H-2 의 탐침 열둘). 앞 판은
+ * `body *` 의 **자기 글자 노드**만 모아 넷을 조용히 빼놓았다 — 리뷰어가 그 넷에 저대비 글자를
+ * 심어 통과를 받았다. 지금 모으는 자리는 다섯이다:
+ *
+ *  · 요소의 자기 글자 노드 — `<body>` **직속**까지(앞 판은 `body *` 라 그 자리가 빠졌다)
+ *  · 가상 요소(`::before`·`::after`)의 `content` 글자
+ *  · 자리표시자(`::placeholder`) — 값이 비어 그 글자가 보이는 동안
+ *  · 고르는 상자(`<select>`)가 그리는 **고른 선택지**의 글자(자기 글자 노드가 없다)
+ *  · 전경은 `color` 가 아니라 **칠해지는 색**(`-webkit-text-fill-color`)이다 — 기본값이 `color`
+ *    이므로 그것만 읽으면 둘을 함께 받는다
+ *
+ * **모르는 것을 통과로 세지 않는다**: 조상에 그림·그라디언트 배경 · 거르개 · 섞는 방식이 끼면
+ * 한 색으로 풀 수 없으므로 **던진다**(앞 판은 그 겹을 지나쳐 **다른 면**으로 재서 통과시켰다 —
+ * 설계 검토가 적어 둔 그 행이 구현되지 않았다).
+ *
+ * **닫지 못하는 자리 하나**: `position: fixed`·`sticky` 로 떠 있는 요소의 뒷면은 **DOM 조상이
+ * 아니라 화면에서 그 뒤에 놓인 것**이다. 조상을 올라가는 이 측정은 그것을 볼 수 없다(반투명한
+ * 고정 띠가 그 자리다 — 첫째 층의 표도 같은 사실을 든다). 알려진 제한으로 적는다.
  */
 export function measureContrastInPage(): ContrastMeasurement {
-  const keyOf = (node: Element): string => {
+  const keyOf = (node: Element, pseudo: string | null): string => {
     const chain: string[] = [];
     for (let el: Element | null = node; el !== null && el !== document.documentElement; el = el.parentElement) {
       const id = el.getAttribute('data-testid');
       chain.unshift(id !== null ? `#${id}` : el.tagName.toLowerCase());
     }
-    return chain.join('>');
+    return chain.join('>') + (pseudo === null ? '' : pseudo);
   };
 
   /**
@@ -103,19 +122,57 @@ export function measureContrastInPage(): ContrastMeasurement {
   const pairs = new Set<string>();
   let inactive = 0;
 
-  for (const node of document.querySelectorAll('body *')) {
+  /**
+   * **글자가 그려지는 자리를 모은다** — 요소 하나가 자리 여럿을 낼 수 있다(자기 글자 + 가상 요소).
+   *
+   * `pseudo` 는 계산값을 묻는 자리이고(`null` 이면 요소 자신), 키의 꼬리로도 쓴다.
+   */
+  const spots: { readonly node: Element; readonly pseudo: string | null; readonly text: string }[] = [];
+  const quoted = (content: string): string =>
+    [...content.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu)]
+      .map((one) => one[1] ?? one[2] ?? '')
+      .join('')
+      .trim();
+
+  for (const node of [document.body, ...document.querySelectorAll('body *')]) {
     const own = [...node.childNodes]
       .filter((one) => one.nodeType === Node.TEXT_NODE)
       .map((one) => (one.textContent ?? '').trim())
       .join('');
-    if (own === '') {
-      continue;
+    if (own !== '') {
+      spots.push({ node, pseudo: null, text: own });
     }
+    for (const pseudo of ['::before', '::after']) {
+      // 그림·카운터만 담은 `content` 는 글자가 없다 — 인용된 글자만 받는다.
+      const shown = quoted(getComputedStyle(node, pseudo).content);
+      if (shown !== '') {
+        spots.push({ node, pseudo, text: shown });
+      }
+    }
+    // 자리표시자는 값이 비어 있는 동안만 그려진다.
+    if (
+      (node instanceof HTMLInputElement || node instanceof HTMLTextAreaElement) &&
+      node.placeholder.trim() !== '' &&
+      node.value === ''
+    ) {
+      spots.push({ node, pseudo: '::placeholder', text: node.placeholder });
+    }
+    // 고르는 상자는 **자기 글자 노드가 없다** — 고른 선택지를 그린다.
+    if (node instanceof HTMLSelectElement) {
+      const label = (node.selectedOptions[0]?.textContent ?? '').trim();
+      if (label !== '') {
+        spots.push({ node, pseudo: null, text: label });
+      }
+    }
+  }
+
+  for (const spot of spots) {
+    const { node, pseudo, text: own } = spot;
     const box = node.getBoundingClientRect();
     if (box.width <= 1 || box.height <= 1) {
       continue;
     }
-    const style = getComputedStyle(node);
+    const style = getComputedStyle(node, pseudo);
     if (style.visibility === 'hidden' || style.display === 'none') {
       continue;
     }
@@ -145,7 +202,7 @@ export function measureContrastInPage(): ContrastMeasurement {
     }
 
     // **불투명도는 조상까지 곱한다** — 한 겹이 아니라 사슬이 글자를 흐린다(H-6 의 축).
-    let chain = 1;
+    let chain = Number.parseFloat(style.opacity);
     for (let el: Element | null = node; el !== null; el = el.parentElement) {
       chain *= Number.parseFloat(getComputedStyle(el).opacity);
     }
@@ -153,19 +210,54 @@ export function measureContrastInPage(): ContrastMeasurement {
       continue;
     }
 
-    const foreground = parse(style.color);
+    /**
+     * 전경은 `color` 가 아니라 **칠해지는 색**이다 — `-webkit-text-fill-color` 가 그것이고 기본값이
+     * `color` 이므로 이 한 줄이 둘을 함께 받는다(cr r1 H-2 의 탐침: 그 속성으로 칠을 바꾸면 앞 판은
+     * `color` 를 읽어 17.36 으로 통과시켰다).
+     */
+    const painted = style.getPropertyValue('-webkit-text-fill-color').trim();
+    const foregroundValue = painted === '' ? style.color : painted;
+    const foreground = parse(foregroundValue);
     if (foreground === null) {
-      throw new Error(`${keyOf(node)}: 전경을 한 색으로 읽지 못했다 — "${style.color}"`);
+      throw new Error(`${keyOf(node, pseudo)}: 전경을 한 색으로 읽지 못했다 — "${foregroundValue}"`);
     }
 
     /**
      * 배경은 **조상을 올라가며** 쌓는다. 반투명한 겹은 그대로 들고, 불투명한 겹을 만나면 멈춘다.
      * 바탕까지 올라가도 불투명한 면이 없으면 **던진다** — 모르는 것을 통과로 세지 않는다.
+     *
+     * 그리고 **한 색으로 풀 수 없는 겹**을 만나면 거기서 던진다(계약 D-15): 그림·그라디언트 배경 ·
+     * 거르개 · 섞는 방식. 앞 판은 그 겹을 지나쳐 **더 위의 면**으로 재서 통과시켰다(실측: 실제
+     * 뒷면이 `#1c1a17` 인데 `#faf7f2` 로 재서 13.25 통과 — 참값은 1.1 쯤이었다).
      */
     const layers: { readonly rgb: readonly number[]; readonly alpha: number }[] = [];
     let base: readonly number[] | null = null;
-    for (let el: Element | null = node; el !== null; el = el.parentElement) {
+    const opaqueOf = (owner: CSSStyleDeclaration, which: string) => {
+      if (owner.backgroundImage !== 'none') {
+        throw new Error(`${keyOf(node, pseudo)}: ${which} 의 배경이 그림·그라디언트다 — 한 색으로 풀 수 없다`);
+      }
+      if (owner.filter !== 'none') {
+        throw new Error(`${keyOf(node, pseudo)}: ${which} 에 거르개가 걸렸다 — 보이는 색을 한 색으로 풀 수 없다`);
+      }
+      if (owner.mixBlendMode !== 'normal') {
+        throw new Error(`${keyOf(node, pseudo)}: ${which} 가 아래와 섞인다 — 보이는 색을 한 색으로 풀 수 없다`);
+      }
+    };
+    // 가상 요소 자신의 면이 첫 겹이다.
+    if (pseudo !== null) {
+      opaqueOf(style, `${keyOf(node, pseudo)} 자신`);
+      const ownLayer = parse(style.backgroundColor);
+      if (ownLayer !== null && ownLayer.alpha > 0.001) {
+        if (ownLayer.alpha >= 0.999) {
+          base = ownLayer.rgb;
+        } else {
+          layers.push({ rgb: ownLayer.rgb, alpha: ownLayer.alpha });
+        }
+      }
+    }
+    for (let el: Element | null = node; base === null && el !== null; el = el.parentElement) {
       const owner = getComputedStyle(el);
+      opaqueOf(owner, keyOf(el, null));
       const layer = parse(owner.backgroundColor);
       if (layer === null || layer.alpha <= 0.001) {
         continue;
@@ -178,7 +270,7 @@ export function measureContrastInPage(): ContrastMeasurement {
       layers.push({ rgb: layer.rgb, alpha: effective });
     }
     if (base === null) {
-      throw new Error(`${keyOf(node)}: 바탕까지 올라가도 불투명한 면이 없다`);
+      throw new Error(`${keyOf(node, pseudo)}: 바탕까지 올라가도 불투명한 면이 없다`);
     }
     let background: readonly number[] = base;
     for (const layer of [...layers].reverse()) {
@@ -188,7 +280,7 @@ export function measureContrastInPage(): ContrastMeasurement {
 
     const [high, low] = [luminance(front), luminance(background)].sort((a, b) => b - a);
     texts.push({
-      where: keyOf(node),
+      where: keyOf(node, pseudo),
       text: own.slice(0, 20),
       foreground: hex(front),
       background: hex(background),

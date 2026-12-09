@@ -213,6 +213,30 @@ describe('2층 라벨 — 아래층이 터치에서도 선다', () => {
    * 배지를 펼쳤을 때 다른 배지가 함께 펼쳐지면 id 가 겹친 것이다 — 배지는 45 자리에 흩어져
    * 있어 한 화면에 여럿이 서는 것이 보통이다.
    */
+  /**
+   * **접근 가능한 이름을 재서 든다**(cr r1 L-1 · 계약 D-18 의 짝). 앞 판은 `aria-label` 을 역할
+   * 없는 `span` 에 달았고 그 자리는 ARIA 가 이름을 **금지**한다 — 속성 유무를 재는 단언은 그 사실을
+   * 보지 못한다. 그래서 속성이 아니라 **역할과 이름**으로 잰다: 표지가 있으면 그 표지는 이름에서
+   * 빠지고(낱말만 읽힌다), 보이는 글자는 표지를 그대로 담는다.
+   */
+  it('표지는 접근 이름에서 빠지고 보이는 글자에는 남는다', () => {
+    const shown: StateDisplay = { label: '면허 적합', glyph: '✓', tone: 'good' };
+    render(<StateBadge display={shown} testId="named" />);
+
+    // 이름을 **계산해서** 찾는다 — 그 역할이 없으면 이 질의가 아무것도 찾지 못한다.
+    const named = screen.getByRole('img', { name: shown.label });
+
+    expect(named.textContent).toBe(`${shown.glyph} ${shown.label}`);
+    expect(named.textContent).not.toBe(shown.label);
+  });
+
+  it('표지가 없으면 역할을 주지 않는다 — 보이는 글자가 그대로 읽힌다', () => {
+    render(<StateBadge display={{ label: '제출 전', tone: 'neutral' }} testId="plain" />);
+
+    expect(screen.queryByRole('img')).toBeNull();
+    expect(screen.getByText('제출 전')).toBeTruthy();
+  });
+
   it('배지 둘이 서로 다른 사유 자리를 가지고 따로 펼쳐진다', () => {
     render(
       <>

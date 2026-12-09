@@ -6,12 +6,17 @@ import { afterAll, describe, expect, it } from 'vitest';
 
 import {
   NOTICES_FILE_NAME,
+  NOTICES_POINTER,
   assetOriginsOf,
   bundledPackagesOf,
+  closureVerdict,
+  emptyRuntimeOf,
   missingSections,
   noticeOf,
   packageNameOfPath,
   renderNotices,
+  runtimeClosureOf,
+  sectionNamesOf,
   sectionHeadingOf,
 } from './third-party-notices.mjs';
 
@@ -161,5 +166,84 @@ describe('문서와 절', () => {
 
   it('파일 이름이 한 자리다 — 번들 꼴 게이트의 허용이 이 이름을 든다', () => {
     expect(NOTICES_FILE_NAME).toBe('third-party-notices.txt');
+  });
+});
+
+describe('자물쇠 파일의 실행 의존 닫힘 — 재는 쪽의 입력 (D-16)', () => {
+  const lock = JSON.stringify({
+    packages: {
+      '': { dependencies: { a: '1.0.0' }, devDependencies: { z: '1.0.0' } },
+      'node_modules/a': { version: '1.0.0', dependencies: { b: '1.0.0' } },
+      'node_modules/b': { version: '1.0.0' },
+      'node_modules/z': { version: '1.0.0', dependencies: { y: '1.0.0' } },
+      'node_modules/y': { version: '1.0.0' },
+    },
+  });
+
+  it('뿌리의 실행 의존에서 타고 내려간다 — 개발 의존은 들지 않는다', () => {
+    expect(runtimeClosureOf(lock)).toStrictEqual(['a', 'b']);
+  });
+
+  it('고리가 있어도 멈춘다', () => {
+    const cyclic = JSON.stringify({
+      packages: {
+        '': { dependencies: { a: '1.0.0' } },
+        'node_modules/a': { dependencies: { b: '1.0.0' } },
+        'node_modules/b': { dependencies: { a: '1.0.0' } },
+      },
+    });
+
+    expect(runtimeClosureOf(cyclic)).toStrictEqual(['a', 'b']);
+  });
+
+  it('뿌리 패키지가 없으면 던진다 — 빈 집합을 통과로 세지 않는다', () => {
+    expect(() => runtimeClosureOf(JSON.stringify({ packages: {} }))).toThrow();
+  });
+
+  it('절 이름을 뽑는다', () => {
+    expect(sectionNamesOf(['머리말', '', '## b', '원문', '## a', '원문'].join('\n'))).toStrictEqual(['a', 'b']);
+  });
+
+  it('닫힘에 있는데 절이 없으면 빠짐이다', () => {
+    const verdict = closureVerdict({ closure: ['a', 'b'], sections: ['a'], webRoot: '/없는자리' });
+
+    expect(verdict.missing).toStrictEqual(['b']);
+    expect(verdict.invented).toStrictEqual([]);
+  });
+
+  it('절은 있는데 닫힘에 없으면 지어낸 절이다 — 만드는 쪽의 이름 유도가 어긋났다', () => {
+    const verdict = closureVerdict({ closure: ['a'], sections: ['a', 'c'], webRoot: '/없는자리' });
+
+    expect(verdict.missing).toStrictEqual([]);
+    expect(verdict.invented).toStrictEqual(['c']);
+  });
+
+  /**
+   * **허용을 선언으로 두지 않고 잰다** — 타입만 담은 패키지는 실행 진입이 주석뿐이다. 그 사실을
+   * 디스크에서 읽어 받는다(지금 트리에 그런 패키지가 하나 있다 — 자물쇠 파일의 닫힘 열하나,
+   * 고지의 절 열).
+   */
+  it('실행 진입이 비면 빠짐으로 세지 않는다', () => {
+    const root = mkdtempSync(join(tmpdir(), '18r2-notices-'));
+    const dir = join(root, 'node_modules', 'types-only');
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, 'package.json'), JSON.stringify({ name: 'types-only', main: './index.mjs' }));
+    writeFileSync(join(dir, 'index.mjs'), '\n//# sourceMappingURL=index.mjs.map\n');
+
+    expect(emptyRuntimeOf(root, 'types-only')).toBe(true);
+    expect(closureVerdict({ closure: ['types-only'], sections: [], webRoot: root }).missing).toStrictEqual([]);
+
+    writeFileSync(join(dir, 'index.mjs'), 'export const a = 1;\n');
+    expect(emptyRuntimeOf(root, 'types-only')).toBe(false);
+    expect(closureVerdict({ closure: ['types-only'], sections: [], webRoot: root }).missing).toStrictEqual([
+      'types-only',
+    ]);
+
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('포인터 한 줄은 법적 주석 꼴이고 고지 파일 이름을 담는다', () => {
+    expect(NOTICES_POINTER.startsWith('/*!')).toBe(true);
+    expect(NOTICES_POINTER).toContain(NOTICES_FILE_NAME);
   });
 });

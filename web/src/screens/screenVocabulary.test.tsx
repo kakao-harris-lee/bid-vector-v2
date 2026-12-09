@@ -749,8 +749,15 @@ describe('화면이 그린 글자에 시각 원문이 없다 (D-4)', () => {
     */
     const stamp = deadlineStampOf(ISO_DEADLINE, CARD_NOW);
     expect(stamp.shape, '도장 꼴이 아니면 아래 두 칸이 없다').toBe('stamp');
-    expect(text).toContain(stamp.shape === 'stamp' ? stamp.day : '');
-    expect(text).toContain(stamp.shape === 'stamp' ? stamp.time : '');
+    // **비공허가 비교 앞에**(cr r1 L-5): `toContain('')` 은 언제나 참이다. 꼴 단언이 그 값을
+    //    보장하지만 그 보장을 **이 자리에서** 재서 든다 — 표현이 공허해질 수 있는 꼴이면
+    //    공허하지 않음을 먼저 센다는 이 저장소의 관례다.
+    const day = stamp.shape === 'stamp' ? stamp.day : '';
+    const time = stamp.shape === 'stamp' ? stamp.time : '';
+    expect(day, '도장의 날짜 칸이 비었다 — 아래 단언이 공허해진다').not.toBe('');
+    expect(time, '도장의 시각 칸이 비었다 — 아래 단언이 공허해진다').not.toBe('');
+    expect(text).toContain(day);
+    expect(text).toContain(time);
   });
 
   /**

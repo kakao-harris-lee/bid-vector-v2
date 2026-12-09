@@ -14,11 +14,13 @@ import {
   readStylesheet,
   resolvedHexOf,
   effectOffenders,
+  rulesOf,
   stylesheetPathsOf,
 } from './stylesheet-colors.mjs';
 
 import {
   CARD_SEPARATION_FLOOR,
+  NUMERIC_FIGURE_TOKEN,
   NON_TEXT_RATIO,
   TEXT_RATIO,
   contrastOf,
@@ -444,6 +446,23 @@ describe('토큰끼리의 접힘 — 두 판에서 (18R-1)', () => {
     expect([...declared.keys()].sort(), '껍질 색 선언 둘을 읽지 못했다').toStrictEqual(['dark', 'light']);
     expect(declared.get('light')).toBe(palette.light.get('page'));
     expect(declared.get('dark')).toBe(palette.dark.get('page'));
+  });
+
+  /**
+   * **숫자 꼴의 축은 토큰 하나가 든다**(cr r1 M-2 · 계약 D-18). L-14 가 손으로 적은 유틸리티
+   * 클래스를 걷은 뒤 그 축을 재는 자리가 없었다 — 그 토큰을 지우면 `var()` 가 풀리지 않아
+   * 열한 화면의 숫자 자리에서 등간 숫자가 **조용히 꺼진다**(글자 폭이 바뀐다).
+   *
+   * 여기서 드는 것은 「선언돼 있고 값이 비지 않았다」다. 「그 유틸리티를 입은 노드에서 실제로
+   * 켜진다」는 여정 층이 든다(계산값으로 — 생성기가 내는 유틸리티는 저작 CSS 에 없다).
+   */
+  it('숫자 꼴 토큰이 선언돼 있고 값이 비지 않았다', () => {
+    const declared = rulesOf(readFileSync(cssPath, 'utf8')).flatMap((rule) =>
+      rule.declarations.filter((one) => one.property === `--${NUMERIC_FIGURE_TOKEN}`),
+    );
+
+    expect(declared, `--${NUMERIC_FIGURE_TOKEN} 토큰이 없다`).toHaveLength(1);
+    expect(declared[0].value.trim()).not.toBe('');
   });
 
   it('그림자 토큰이 한 번만 선언되고 색 구성 질의 밖에 있다', () => {
