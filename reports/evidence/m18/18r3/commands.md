@@ -42,8 +42,8 @@ $ git diff --name-only <base>..<실측 HEAD> -- web/config | grep -c ''
 | `npm run typecheck` | 0 | 두 프로그램(앱 · e2e) 모두 |
 | `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 — 호출 능력 간선 집합이 질의 모듈 하나다 |
 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 **바이트까지 같다**(이 slice 는 둘 다 안 만졌다) |
-| `npm run test` | 0 | 파일 **83** · test **2,603** 전부 통과 |
-| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과 — **2 회 중 2 회** 초록(이 slice 는 묶음을 두 번 돌렸다) |
+| `npm run test` | 0 | 파일 **83** · test **2,605** 전부 통과 |
+| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과 — **3 회 중 3 회** 초록 |
 | `npm run build` | 0 | — |
 | `npm run gate:boundary-canary` | 0 | — |
 | `npm run test:e2e` | 0 | 통과 **39** · flaky 0 · 건너뜀 0 · spec 4/4(등록부와 같다) |
@@ -54,7 +54,8 @@ $ git diff --name-only <base>..<실측 HEAD> -- web/config | grep -c ''
 
 **`gate:tests` 는 부하에 민감하다**(앞 slice 의 리뷰어가 앞 SHA 에서 1 회 붉고 재실행에서 초록인
 것을 쟀다) — 스크립트가 자기 안에서 전건을 한 번 더 돌리고 그 test 가 타입 검사기를 띄우기
-때문이다. **재실행으로 덮지 않는다**: 위 칸은 「몇 회 중 몇 회」로 적는다(이 판정 SHA 에서 1/1).
+때문이다. **재실행으로 덮지 않는다**: 위 칸은 「몇 회 중 몇 회」로 적고, 붉은 회가 있었다면 그
+사실을 이 자리에 남긴다. 이 slice 에서는 **세 번 돌려 세 번 초록**이었다.
 
 호스트 점검은 Gradle **앞에 별도 호출로** 돌았다(다른 빌드 하나 — 다른 레인의 `check` · available ·
 swap 여유 · RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
@@ -72,9 +73,9 @@ swap 여유 · RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 �
 ⓐ **그 커밋이 어두운 판 블록의 줄만 건드린다**:
 
 ```
-$ git show --numstat --format= <D-10 커밋> -- web/src/index.css
+$ git show --numstat --format= 8e2e45ae1 -- web/src/index.css
 16	1	web/src/index.css
-$ git show -U0 --format= <D-10 커밋> -- web/src/index.css | grep -c '^@@'
+$ git show -U0 --format= 8e2e45ae1 -- web/src/index.css | grep -c '^@@'
 1
 ```
 
@@ -130,8 +131,9 @@ exit=0
 ### 저장소 캡처는 찍을 때마다 달라진다 — 그 사실을 적어 둔다
 
 ```
-$ node -e "manifest 의 head 와 합"
-head <캡처 커밋과 같은 SHA> · 파일 16 · 합 1,829,269 바이트   (상한 2 MiB · 장당 300 KiB)
+$ node -e "const m=require('./docs/usecase/captures/manifest.json'); \
+           console.log(m.head, m.files.length, m.totalBytes)"
+3d25710fdd9e916e40d6283600ae7416581a5e3b 16 1813254   (상한 2 MiB · 장당 300 KiB)
 ```
 
 manifest 의 `head` 가 **그 캡처의 트리**를 가리킨다 — 스크립트가 `web/` 의 미커밋 변경을 거부하므로
@@ -140,8 +142,10 @@ manifest 의 `head` 가 **그 캡처의 트리**를 가리킨다 — 스크립�
 열여섯 장 가운데 **열넷이 바뀌었다**. 그 가운데 이 slice 의 몫만이 아니다: 커밋돼 있던 장들은
 묶음 중간의 트리에서 찍힌 것이고 그 뒤 `web/src` 를 만진 커밋이 **일곱** 쌓였다(기계 산출).
 그리고 **같은 트리에서 두 번 찍은 합이 달랐다**(1,832,425 → 1,829,269) — 실 하네스가 시각을
-싣는 화면은 찍을 때마다 바이트가 달라진다. 시각이 실리지 않는 `a-start` 두 장은 **두 번 모두
-커밋된 바이트와 같았다**(그 짝이 「측정이 멈춘 것이 아니다」의 통제군이다).
+싣는 화면은 찍을 때마다 바이트가 달라진다. 시각이 실리지 않는 `a-start` 두 장은 **세 번 모두
+커밋된 바이트와 같았다**(그 짝이 「측정이 멈춘 것이 아니다」의 통제군이다 — 수정 라운드의 재촬영
+에서도 그대로였고, 그 라운드가 바꾼 자물쇠 그림 크기는 **잠긴 상태**에서만 보이므로 이 집합에
+나타나지 않는다).
 
 운영자용 캡처는 **고정 시계·고정 fixture** 위에서 돌아 바이트가 재현된다. 그래서 앞·뒤를 sha256
 으로 맞댈 수 있고, 그 비교가 **제 통제군을 품는다**:
