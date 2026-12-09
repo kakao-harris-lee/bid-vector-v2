@@ -1,7 +1,7 @@
 # M17 / 17m-pulse-cadence — commands
 
 착수 base `e5f569993caef3ee0c6f561049393515c9530d7f`(main · PR #249 머지 커밋) ·
-마지막 산출물 커밋 `53401c326fe96e861cfb955d937aaeaf6443fe9c`(rollback 실측 자리도 같다).
+마지막 산출물 커밋 `636b736b14c70360892482dbcaf906c94c379342`(rollback 실측 자리도 같다).
 
 ## acceptance — 계약의 명령 그대로
 
@@ -32,8 +32,31 @@ W-12 가 지은 배포물은 그대로였다). 재실행 전에 포트와 하네
 건너뜀·중단과 spec 수는 그 명령의 끝 줄이 센다. **재실행이 앞의 섬을 덮지 않는다** — 위 사실이 이
 문서의 기록이다. 끝난 뒤 여정 하네스·포트·컨테이너·Gradle daemon 의 잔존을 0 으로 확인했다.
 
+**스크립트 자체의 종료 코드는 잡지 못했다** — 배경으로 분리해 띄워 `$?` 를 받을 자리가 없었다.
+걸음별 판정은 **로그의 걸음 표지**로 섰다(위 문단). 다음부터는 래퍼가 종료 코드를 로그 끝 줄에
+적게 띄운다.
+
 **이 파일을 고치는 커밋은 그 실측보다 뒤에 오므로** 마지막 HEAD 의 결과 정본은 이 파일이 아니라
 **verifier 와 PR 의 조치 코멘트**다.
+
+### 계약 갱신 ①(D-9) 걸음 — `milestone-17.md` 의 문장 셋
+
+전건은 다시 돌리지 않았다(팀장 지시 · head 의 정본은 CI 다). **이 편집이 닿는 게이트를 찾아
+돌렸고 전부 초록이다.**
+
+| 명령 | exit |
+| --- | --- |
+| `./tools/pulse-workflow-check.sh` | 0 |
+| `./tools/pulse-check-guard.sh` | 0 |
+| `./tools/prod-guards-check.sh` (전경) | 0 |
+| `python3 tools/duplication-ratchet.py` | 0 |
+| 누출 어휘 참조형 스캔 — `grep -rniE -f config/quality/leak-patterns.txt milestone-17.md` | 매치 0 |
+
+**그 넷 밖에 닿는 게이트는 없다.** `milestone-17.md` 를 **입력으로 읽는** 게이트를 전수로 찾아보면
+(`tools/` · `config/quality/` · `build-logic/src/` · Kotlin·web 소스) 나오는 것은 **산문 인용뿐**이다 —
+`pulse-workflow-contract.py` 의 주석 한 줄과 web 쪽 승인 목록의 주석 셋이고, 어느 것도 그 파일을
+열지 않는다. 그래서 「보장의 수 ↔ 문면」을 묶는 등식은 **없다**(그 자리는 머지된 17M 의 cr r2
+LOW-3 가 열어 둔 채다).
 
 ## 닿는 CI job — 열거가 아니라 **돌려서** 판정했다
 
