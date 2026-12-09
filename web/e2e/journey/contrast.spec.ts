@@ -335,12 +335,25 @@ test('뿌리 글자 크기를 키우면 글자가 함께 커진다', async ({ pa
  *
  * 재는 함수는 **같은 하나**다(`measureContrastInPage`) — 새 술어를 만들지 않는다.
  *
- * **실측의 결말**: 그 글자 전수가 하한에 못 미친다(두 판 모두). 계약 D-11 이 그 경우를 미리
- * 정했으므로 **고치지 않는다** — 속성만으로 표시한 잠금의 표지를 바꾸는 것은 보이는 것을 바꾸는
- * 결정이고 운영자의 몫이다. 그래서 이 test 의 이름이 「넘는다」가 아니라 「잰다」다: 하는 일은
- * 그 집합을 **등식으로 못박아** 고쳐지거나 더 깨지는 날 붉는 것이다.
+ * **18B 의 실측은 「전수가 하한에 못 미친다」였고, 운영자가 그 꼴을 고치기로 정했다**
+ * (M18/18R-3 · 계약 D-7). 불투명도를 걷고 면·글자색을 **열린 단계와 같게** 두었으므로 그 글자는
+ * 이제 열린 단계와 **같은 쌍**이고, 잠금은 자물쇠 그림이 말한다. 그래서 이 test 가 드는 것이
+ * 다섯으로 늘었다:
+ *
+ *  · 모집단 등식은 **그대로** — `aria-disabled` 로 표시한 잠금은 기준의 비활성 예외로 받지
+ *    않는다(18R-2 D-13). 잠긴 단계 버튼 전수가 모집단 안이다.
+ *  · 잠긴 단계 **밖**에서도 하나도 못 미치지 않는다(앞 판 그대로).
+ *  · 못 미치는 수가 **0 이다** — 18B 의 「전수 미달」 등식이 뒤집힌 자리다.
+ *  · 버튼의 계산된 불투명도가 **1 이다** — 흐림을 되살리는 편집은 여기서 멈춘다(위 대비 단언만
+ *    두면 흐림을 **조금** 되살리는 꼴이 하한 위에 머물며 지나간다).
+ *  · 그림의 계산된 선 색이 그 버튼의 계산된 **글자색과 같다** — 글자가 하한을 지나면 그림도
+ *    지난다는 것을 이 등식이 진다(그림을 따로 재는 비글자 축을 세우지 않는다).
+ *
+ * 그리고 **누를 수 있다는 신호를 내지 않는다**를 음성·양성 한 쌍으로 잰다: 잠긴 동안 올려도 면이
+ * 그대로이고, 잠금을 푼 **같은 버튼**에 올리면 면이 바뀐다(양성이 없으면 음성이 공허하다 — 면이
+ * 아예 안 바뀌는 화면에서도 참이 된다).
  */
-test('잠긴 단계의 글자를 잰다 — 전수가 하한에 못 미친다 (D-11)', async ({ page }) => {
+test('잠긴 단계의 글자가 하한을 넘고 자물쇠 표지가 글자색을 물려받는다 (D-7)', async ({ page }) => {
   await signIn(page);
 
   for (const mode of ['light', 'dark'] as const) {
@@ -381,36 +394,90 @@ test('잠긴 단계의 글자를 잰다 — 전수가 하한에 못 미친다 (D
     ).toBe(stepButtons);
 
     /*
-      **실측: 그 글자가 하한에 못 미친다.** 계약 D-11 이 그 경우를 미리 정했다 — 「고치지 말고
-      수와 못 미치는 사실을 보고한다」. 속성만으로 표시한 잠금은 18R-2 가 예외로 받지 않기로 한
-      꼴이고(그 계약 D-13), 그 표지를 바꾸는 것은 **보이는 것을 바꾸는 결정**이라 운영자의 몫이다.
+      **잠긴 단계의 글자가 하한을 넘는다**(계약 D-7 ⓐ). 18B 는 같은 자리에서 「전수가 못 미친다」를
+      등식으로 못박아 두었다 — 운영자가 그 꼴을 고치기로 정했으므로 그 등식이 **먼저 붉고** 이렇게
+      뒤집힌다. 잠긴 단계 밖의 축은 앞 판 그대로다.
 
-      그래서 이 단언은 **게이트가 아니라 기록**이다. 상시 붉은 게이트는 아무것도 막지 못하므로
-      붉은 채 두지 않고, 대신 **그 집합을 등식으로** 못박는다:
-
-       · 하한에 못 미치는 자리가 **정확히 잠긴 단계 버튼들**이다 — 여섯째가 생기면 붉는다.
-       · 그 수가 **그 페이지에서 센 버튼 수**와 같다 — 하나가 고쳐지거나 더 깨지면 붉는다.
-
-      수를 손으로 적지 않는다(둘 다 그 페이지에서 센 값이다). 실측한 비와 색 쌍은 evidence 와
-      구현 보고가 **명령 출력으로** 든다 — 고쳐지는 날 이 등식이 먼저 붉어 그 기록을 걷게 한다.
+      수를 손으로 적지 않는다 — 두 집합 모두 그 페이지에서 센 값이다.
     */
-    const failing = lockedTexts.filter((one) => one.ratio < TEXT_RATIO);
+    const failing = lockedTexts
+      .filter((one) => one.ratio < TEXT_RATIO)
+      .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`);
     const elsewhereFailing = measured.texts
       .filter((one) => one.ratio < TEXT_RATIO && !/#onboarding-step-[A-Z_]+/u.test(one.where))
       .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`);
 
-    // 잠긴 단계 **밖**에서는 하나도 못 미치지 않는다 — 이 화면의 그 축은 여전히 게이트다.
+    // 잠긴 단계 **밖**에서는 하나도 못 미치지 않는다 — 이 화면의 그 축은 앞 판 그대로다.
     expect(elsewhereFailing, `잠긴 단계 밖의 글자가 ${TEXT_RATIO}:1 에 못 미친다(${mode})`).toStrictEqual([]);
-    // 잠긴 단계는 **전수가** 못 미친다(계약 D-11 의 보고 대상) — 하나라도 달라지면 붉는다.
+    // 잠긴 단계도 **전수가 넘는다** — 불투명도 흐림을 되살리면 여기서 멈춘다.
+    expect(failing, `잠긴 단계의 글자가 ${TEXT_RATIO}:1 에 못 미친다(${mode})`).toStrictEqual([]);
+
+    /*
+      **표지와 흐림을 계산값으로 잰다**(계약 D-7 ⓒ). 색을 여기 적지 않는다 — 버튼의 글자색과
+      그림의 선 색이 **서로 같은가**만 본다(`currentColor` 를 걷는 편집이 그 등식을 깬다).
+
+      불투명도를 함께 받는 까닭: 위 대비 단언만 두면 흐림을 **조금** 되살리는 꼴이 하한 위에
+      머물며 지나간다. 그 축은 수가 아니라 **1 인가**로 닫는다.
+    */
+    const marks = await page.evaluate(() => {
+      const buttons = [...document.querySelectorAll('button[data-testid^="onboarding-step-"]')];
+      return buttons.map((button) => {
+        const mark = button.querySelector('[data-testid^="onboarding-step-lock-mark-"]');
+        const style = getComputedStyle(button);
+        return {
+          where: button.getAttribute('data-testid') ?? '(이름 없음)',
+          color: style.color,
+          cursor: style.cursor,
+          opacity: style.opacity,
+          stroke: mark === null ? null : getComputedStyle(mark).stroke,
+        };
+      });
+    });
+
+    // **비공허가 비교 앞에 선다** — 버튼을 못 읽었으면 아래 전수 단언들이 공집합 위에서 참이다.
+    expect(marks.length, `단계 버튼을 못 읽었다(${mode})`).toBe(stepButtons);
     expect(
-      failing.length,
-      `잠긴 단계 ${stepButtons} 개 가운데 ${failing.length} 개가 ${TEXT_RATIO}:1 에 못 미친다(${mode}) — ` +
-        `기록과 다르다. 고쳐졌으면 이 기록을 걷고, 더 깨졌으면 그 수를 보고한다`,
-    ).toBe(stepButtons);
+      marks.filter((one) => one.stroke === null).map((one) => one.where),
+      `잠긴 단계에 자물쇠 표지가 없다(${mode})`,
+    ).toStrictEqual([]);
+    expect(
+      marks.filter((one) => one.stroke !== one.color).map((one) => `${one.where} 선 ${one.stroke} ≠ 글자 ${one.color}`),
+      `표지의 선 색이 그 버튼의 글자색과 다르다(${mode})`,
+    ).toStrictEqual([]);
+    expect(
+      marks.filter((one) => one.opacity !== '1').map((one) => `${one.where} ${one.opacity}`),
+      `잠긴 단계가 불투명도로 흐려졌다(${mode})`,
+    ).toStrictEqual([]);
+    expect(
+      marks.filter((one) => one.cursor === 'pointer').map((one) => one.where),
+      `잠긴 단계가 손가락 포인터를 낸다 — 누를 수 있다는 신호다(${mode})`,
+    ).toStrictEqual([]);
+
+    /*
+      **올렸을 때 면이 바뀌지 않는다**(음성) — 잠긴 동안에는 누를 수 있다는 신호를 내지 않는다.
+      현재 단계가 아닌 버튼으로 잰다(현재 단계는 제 면을 늘 갖는다).
+    */
+    const hoverProbe = page.getByTestId('onboarding-step-BUSINESS_DETAILS');
+    const surfaceOf = () => hoverProbe.evaluate((node) => getComputedStyle(node).backgroundColor);
+    await page.mouse.move(5, 5);
+    const lockedRest = await surfaceOf();
+    await hoverProbe.hover();
+    expect(await surfaceOf(), `잠긴 단계에 올렸을 때 면이 바뀐다(${mode})`).toBe(lockedRest);
+    await page.mouse.move(5, 5);
 
     // ── 세션을 **닫는다**: 열어 둔 채 떠나면 다른 여정의 쓰기가 409 를 받는다 ──────
     await page.getByTestId('onboarding-step-body').getByRole('button', { name: '그만두기' }).first().click();
     await expect(page.getByTestId('onboarding-step-lock')).toBeEmpty();
+
+    /*
+      **양성 대조** — 잠금이 풀린 **같은 버튼**에 올리면 면이 바뀐다. 이것이 없으면 위 음성 단언이
+      공허하다: 면이 아예 바뀌지 않는 화면에서도 참이기 때문이다.
+    */
+    await page.mouse.move(5, 5);
+    const openRest = await surfaceOf();
+    await hoverProbe.hover();
+    expect(await surfaceOf(), `열린 단계에 올려도 면이 그대로다 — 위 음성 대조가 공허하다(${mode})`).not.toBe(openRest);
+    await page.mouse.move(5, 5);
   }
 });
 
