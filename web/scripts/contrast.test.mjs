@@ -42,10 +42,22 @@ import {
 const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.css');
 
 /**
- * 어조 **일곱** + 면 둘 × 글자 둘 + 강조 + 컨트롤 선 둘 + 면 차이 = 열다섯. 하한이라 늘면 따라
- * 오른다(M18/18R-3 — 위험 짝이 들어와 어조가 하나 늘었고, 그 쌍은 **유도된다**).
+ * **면 토큰 밖에서 서는 쌍의 수**(M18/18R-3 · 계약 D-20 · cr r1 L-4). `pairsOf` 가 `*-skin` 전수에서
+ * 짝을 유도한 **뒤에** 더하는 것이 이 여덟이다: 면 둘 × 글자 둘(바탕·카드 × 본문·부드러운 글자) ·
+ * 강조 짝 · 컨트롤 선 둘(바탕·카드) · 카드와 바탕의 면 차이.
+ *
+ * 수를 여기 둔 까닭은 그것이 **그 함수의 구조**라서다 — 그 함수가 더하는 쌍이 늘거나 줄면 아래
+ * 등식이 **그 자리에서** 붉어 이 수를 다시 읽게 한다(열거를 이 주석에 두었으므로 세어 고칠 수
+ * 있다). 쌍 이름을 베끼지 않는다.
  */
-const MIN_PAIRS = 14;
+const FIXED_PAIRS = 8;
+
+/**
+ * 쌍 계수의 **하한**. 등식(아래)이 잡지 못하는 꼴이 하나 있어 둘을 함께 둔다: `-skin`/`-ink`
+ * **짝을 통째로** 지우면 등식의 양변이 **함께** 줄어 조용하다(cr r1 L-4 가 가리킨 자리 — 앞 판은
+ * 하한이 실측보다 하나 낮아 그 꼴이 하한에도 걸리지 않았다). 하한은 **올리기만** 한다.
+ */
+const MIN_PAIRS = 15;
 
 describe('출하 팔레트', () => {
   it('라이트에서 기준을 넘지 못하는 쌍이 없다', () => {
@@ -70,6 +82,30 @@ describe('비공허 — 쌍이 실제로 섰다', () => {
 
     expect(pairsOf(light).length).toBeGreaterThanOrEqual(MIN_PAIRS);
     expect(pairsOf(dark).length).toBeGreaterThanOrEqual(MIN_PAIRS);
+  });
+
+  /**
+   * **쌍 계수를 눈금에서 유도한다**(M18/18R-3 · 계약 D-20). 하한 하나만 두면 두 꼴이 조용하다:
+   * ⓐ 면 토큰이 늘었는데 `pairsOf` 가 그 짝을 유도하지 못하는 꼴(계수가 하한 위에 머문다) ·
+   * ⓑ 그 함수가 더하는 고정 쌍이 줄어든 꼴. 등식은 그 둘을 **그 자리에서** 잡는다.
+   *
+   * **하한을 대신하지는 못한다** — `-skin`/`-ink` 짝을 통째로 지우면 양변이 함께 줄어 이 등식은
+   * 참이다. 그 꼴은 위 하한이 든다. 둘이 서로 다른 것을 보므로 둘 다 둔다.
+   *
+   * 수를 손으로 적지 않는다: 면 토큰은 **그 파일에서** 세고 고정 쌍은 한 상수다.
+   */
+  it('쌍 계수가 면 토큰 수에서 유도된다 — 두 판 모두', () => {
+    const palette = readPalette(cssPath);
+
+    for (const [mode, tokens] of Object.entries(palette)) {
+      const skins = [...tokens.keys()].filter((one) => one.endsWith('-skin'));
+
+      // 비공허가 비교 앞에 선다 — 면 토큰을 못 읽었으면 아래 등식이 고정 쌍 수만 재게 된다.
+      expect(skins.length, `${mode}: 면 토큰을 하나도 읽지 못했다`).toBeGreaterThan(0);
+      expect(pairsOf(tokens).length, `${mode}: 쌍 계수가 면 ${skins.length} + 고정 ${FIXED_PAIRS} 와 다르다`).toBe(
+        skins.length + FIXED_PAIRS,
+      );
+    }
   });
 
   it('유도한 쌍마다 두 토큰이 다 선다 — 값이 비면 읽기가 던진다', () => {
