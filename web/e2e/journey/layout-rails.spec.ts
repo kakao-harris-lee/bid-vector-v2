@@ -563,29 +563,46 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
     if (label === null) {
       throw new Error('넷째 칸의 이름을 찾지 못했다 — 탐침이 설 자리가 없다');
     }
+    const shapeOf = () => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return {
+        lines: range.getClientRects().length,
+        height: Math.round(label.getBoundingClientRect().height * 10) / 10,
+      };
+    };
+    const before = shapeOf();
     // 이름을 **갈아 끼운다**(더하지 않는다) — 감기는 날을 이 자리에서 만든다.
     label.textContent = '감김을 세우는 탐침 이름 — 한 줄에 들지 않을 만큼 길다';
-    const range = document.createRange();
-    range.selectNodeContents(label);
+    const after = shapeOf();
     return {
-      lines: range.getClientRects().length,
+      before,
+      after,
       tops: [...group.children].map((node) => {
         const number = node.querySelector('.n');
         return number === null ? null : Math.round(number.getBoundingClientRect().top * 10) / 10;
       }),
-      heights: [...group.children].map((node) => Math.round(node.getBoundingClientRect().height * 10) / 10),
     };
   });
 
   /*
-    **비공허가 비교 앞에 선다** — 탐침이 감기게 하지 못했으면 아래 등식은 앞 상태를 다시 재는
-    것이고, 그것이 바로 이 지적이 가리킨 공허다.
+    **비공허가 비교 앞에 선다** — 탐침이 감기게 하지 못했으면 아래 등식은 통제군과 같은 상태를
+    다시 재는 것이고, 그것이 바로 이 지적이 가리킨 공허다. 그래서 두 축으로 받는다: 줄이 늘었고
+    그 이름의 **상자가 자랐다**(줄만 세면 글꼴 눈금이 바뀌는 날 둘 다 1 로 접힐 수 있다).
+
+    **칸의 높이로는 재지 않는다**(실측에서 걸렸다): 격자는 한 줄의 칸을 **늘여** 높이를 맞추므로
+    내용이 길어진 칸도 형제와 같은 높이다. 즉 「칸 높이가 갈린다」는 거짓이고, 자라는 것은 그
+    **내용**이다 — 그 내용이 늘어난 칸 안에서 수를 아래로 미는 것이 가운데 정렬이고, 바로 그
+    편집이 아래 등식에서 붉는다.
   */
-  expect(widened.lines, '탐침이 이름을 감기게 하지 못했다 — 아래 등식이 통제군과 같은 상태를 다시 잰다').toBeGreaterThan(1);
   expect(
-    new Set(widened.heights).size,
-    `이름이 감겼는데 칸 높이가 갈리지 않았다 — 탐침이 세우려던 상태가 아니다: ${JSON.stringify(widened)}`,
-  ).toBeGreaterThan(1);
+    widened.after.lines,
+    `탐침이 이름을 감기게 하지 못했다 — 아래 등식이 통제군과 같은 상태를 다시 잰다: ${JSON.stringify(widened)}`,
+  ).toBeGreaterThan(widened.before.lines);
+  expect(
+    widened.after.height,
+    `이름이 감겼는데 그 상자가 자라지 않았다 — 탐침이 세우려던 상태가 아니다: ${JSON.stringify(widened)}`,
+  ).toBeGreaterThan(widened.before.height);
   expect(widened.tops.filter((one) => one === null), '칸에서 수를 찾지 못했다 — 아래가 공허하다').toStrictEqual([]);
   expect(
     new Set(widened.tops).size,
