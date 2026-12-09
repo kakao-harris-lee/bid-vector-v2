@@ -27,6 +27,7 @@ acceptance_commands:   # CI `web` job 의 명령 그대로. `container` 는 그 
   - (web) npm run test && npm run gate:tests && npm run build && npm run gate:boundary-canary
   - (web) npm run test:e2e
   - ./gradlew --no-daemon :app:bootJar && (web) npm run test:e2e:journey   # 빌드 래퍼로
+  - ./gradlew --no-daemon leakPatternGate   # evidence 커밋 뒤 — 그 게이트가 reports/evidence 를 훑는다
 rollback: reports/evidence/m18/18b/rollback.md
 review_lane: verifier ∥ code-reviewer(sonnet)
 ```
