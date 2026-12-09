@@ -2,8 +2,16 @@ import { useQuery } from '@tanstack/react-query';
 
 import { readStrategy, type StrategyReadResponse } from '../api/queries';
 import { ErrorFace, Skeleton } from '../components/ScreenFaces';
+import { StateBadge } from '../components/StateBadge';
 import { isUnauthorized } from '../components/WriteFailure';
-import { STRATEGY_FIELD_ORDER } from '../display/editSessionDisplay';
+import {
+  ADVANCED_STRATEGY_FIELDS,
+  ADVANCED_STRATEGY_HEADING,
+  ADVANCED_STRATEGY_LEAD,
+  ADVANCED_STRATEGY_STATE_DISPLAY,
+  advancedStrategyStateOf,
+  STRATEGY_FIELD_ORDER,
+} from '../display/editSessionDisplay';
 
 import {
   STRATEGY_QUERY_KEY,
@@ -41,6 +49,13 @@ export function StrategySection() {
  */
 function StrategyFields({ strategy }: { readonly strategy: StrategyReadResponse }) {
   const session = useStrategyEditSession(strategy);
+  /**
+   * 평평하게 서는 칸 — **차례에서 접히는 것을 뺀다**(M18/18B D-5′). 남은 목록을 손으로 적지
+   * 않는 것이 요점이다: 두 목록을 각자 적으면 칸이 조용히 사라지거나 두 번 선다.
+   */
+  const plainFields = STRATEGY_FIELD_ORDER.filter(
+    (field) => !(ADVANCED_STRATEGY_FIELDS as readonly string[]).includes(field),
+  );
 
   return (
     <section data-testid="settings-strategy" className="flex flex-col gap-3">
@@ -58,7 +73,7 @@ function StrategyFields({ strategy }: { readonly strategy: StrategyReadResponse 
       <StrategyEditPanel session={session} strategy={strategy} />
 
       <dl className="grid gap-3 sm:grid-cols-2">
-        {STRATEGY_FIELD_ORDER.map((field) => (
+        {plainFields.map((field) => (
           <StrategyFieldRow
             key={field}
             field={field}
@@ -70,6 +85,54 @@ function StrategyFields({ strategy }: { readonly strategy: StrategyReadResponse 
           />
         ))}
       </dl>
+
+      {/*
+        **기준 점수 둘을 접고 뜻을 말한다**(M18/18B D-5′).
+
+        꼴은 워크시트의 점진적 공개와 **같은 관례**다(`details`/`summary` + 표지) — 그 자리의
+        규율도 함께 온다: 「요약이 그 절의 핵심 상태를 든다. 접기가 사실을 숨기면 점진적 공개가
+        아니라 은폐다」. 그래서 요약에 **상태 알약**이 서고, 비워 둔 계정은 접힌 채로도 「판정 전에
+        멈춘다」를 읽는다.
+
+        **열린 절을 기억하지 않는다**(같은 관례) — 기억하면 화면 밖의 숨은 설정이 되어 두 사람이
+        같은 자리를 다르게 본다.
+      */}
+      <details data-testid="strategy-advanced" className="group rounded-lg border border-line p-3">
+        <summary
+          data-testid="strategy-advanced-summary"
+          className="flex min-h-12 cursor-pointer flex-wrap items-center gap-2 text-sm font-semibold"
+        >
+          {/* 표지는 **장식**이다 — 네이티브 역할·확장 상태는 UA 가 준다(워크시트와 같은 사유:
+              요약의 display 를 덮으면 기본 마커가 그려지지 않고, 모바일에는 커서가 없다). */}
+          <span aria-hidden="true" className="inline-block text-ink-soft transition-transform group-open:rotate-90">
+            ▸
+          </span>
+          <span>{ADVANCED_STRATEGY_HEADING}</span>
+          <StateBadge
+            display={ADVANCED_STRATEGY_STATE_DISPLAY[advancedStrategyStateOf(strategy)]}
+            testId="strategy-advanced-state"
+          />
+        </summary>
+
+        <div className="mt-3 flex flex-col gap-3">
+          {ADVANCED_STRATEGY_LEAD.map((line) => (
+            <p key={line} className="text-xs text-ink-soft">
+              {line}
+            </p>
+          ))}
+          <dl className="grid gap-3 sm:grid-cols-2">
+            {ADVANCED_STRATEGY_FIELDS.map((field) => (
+              <StrategyFieldRow
+                key={field}
+                field={field}
+                strategy={strategy}
+                disabled={session.inProgress}
+                onBegin={() => session.begin(field)}
+              />
+            ))}
+          </dl>
+        </div>
+      </details>
     </section>
   );
 }

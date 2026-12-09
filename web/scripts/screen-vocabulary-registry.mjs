@@ -165,6 +165,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '입력 → 요청 본문. 화면 글자가 아니라 서버로 간다',
   },
+  // M18/18B D-5′ — 접힌 묶음의 상태 키. **글자를 내지 않는다**(키를 내고 문면은 그 표가 든다).
+  {
+    key: 'display/editSessionDisplay.ts#advancedStrategyStateOf',
+    kind: OTHER_AXIS,
+    why: '기준 점수 둘이 다 있는가 — 상태 표의 키를 내고 금액·시각·명령 글자를 만들지 않는다',
+  },
 
   // ── 내 투찰 결과 축 ────────────────────────────────────────────────────────
   {

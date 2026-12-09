@@ -8,7 +8,14 @@ import { ApiError } from '../api/apiError';
 import { hasCsrf, rememberCsrf } from '../api/client';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
-import { EDIT_SESSION_STATE_DISPLAY, STRATEGY_FIELD_DISPLAY } from '../display/editSessionDisplay';
+import {
+  ADVANCED_STRATEGY_FIELDS,
+  ADVANCED_STRATEGY_LEAD,
+  ADVANCED_STRATEGY_STATE_DISPLAY,
+  EDIT_SESSION_STATE_DISPLAY,
+  STRATEGY_FIELD_DISPLAY,
+  STRATEGY_FIELD_ORDER,
+} from '../display/editSessionDisplay';
 import { BUSINESS_REGISTRATION_NUMBER_TEST_ID } from '../display/profileDisplay';
 
 import { AMOUNT_PROVENANCE_DISPLAY } from '../display/moneyDisplay';
@@ -826,5 +833,77 @@ describe('설정 — 계정 보안 절은 값을 쥔 뒤에만 열린다', () =>
     expect(await screen.findByTestId('signed-out')).toBeTruthy();
     expect(screen.queryByTestId('account-security-unavailable')).toBeNull();
     expect(screen.queryByTestId('settings-account-security')).toBeNull();
+  });
+});
+
+/**
+ * **기준 점수 둘이 접히고, 접어서 문제를 숨기지 않는다**(M18/18B D-5′).
+ *
+ * 꼴은 워크시트의 점진적 공개와 같은 관례라 그 규율도 함께 온다: 요약이 그 절의 핵심 상태를
+ * 들고, 접기가 사실을 숨기면 점진적 공개가 아니라 은폐다.
+ */
+describe('설정 — 고급 묶음 (18B D-5′)', () => {
+  it('두 칸이 접힌 묶음 안에 있고 다른 칸은 그 밖이다', async () => {
+    renderScreen();
+
+    const advanced = await screen.findByTestId('strategy-advanced');
+    // **기본이 접힘**이다 — 열어 두면 「고급」이 이름값을 하지 않는다.
+    expect((advanced as HTMLDetailsElement).open).toBe(false);
+
+    for (const field of ADVANCED_STRATEGY_FIELDS) {
+      expect(advanced.contains(screen.getByTestId(`strategy-row-${field}`)), field).toBe(true);
+    }
+    const plain = STRATEGY_FIELD_ORDER.filter(
+      (field) => !(ADVANCED_STRATEGY_FIELDS as readonly string[]).includes(field),
+    );
+    expect(plain.length, '평평한 칸이 없으면 아래 루프가 공허하다').toBeGreaterThan(0);
+    for (const field of plain) {
+      expect(advanced.contains(screen.getByTestId(`strategy-row-${field}`)), field).toBe(false);
+    }
+  });
+
+  /**
+   * **접힌 채로도 그 사실이 보인다** — 비워 둔 계정의 요약이 「판정 전에 멈춘다」를 든다.
+   * 알약을 본문으로 내리는 변이가 이 자리에서 붉는다(요약 안에 있는지를 **구조로** 본다).
+   */
+  it('비워 둔 계정은 접힌 요약에서 그 사실을 읽는다', async () => {
+    renderScreen();
+
+    const summary = await screen.findByTestId('strategy-advanced-summary');
+    const badge = screen.getByTestId('strategy-advanced-state');
+
+    expect(summary.contains(badge), '상태 알약이 요약 밖으로 내려갔다').toBe(true);
+    expect(badge.textContent).toContain(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.label);
+    // 설명은 알약의 아래층이 든다 — 그 노드가 같은 묶음 안에 있다.
+    expect(summary.textContent).toContain(ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why);
+  });
+
+  it('두 값이 다 있으면 요약이 입력함을 말한다', async () => {
+    mocked.readStrategy.mockResolvedValue(strategy({ bidNowThreshold: 0.8, reviewThreshold: 0.5 }));
+    renderScreen();
+
+    expect((await screen.findByTestId('strategy-advanced-state')).textContent).toContain(
+      ADVANCED_STRATEGY_STATE_DISPLAY.ENTERED.label,
+    );
+  });
+
+  it('펼친 머리 두 줄이 보이고 사전의 문면과 같다', async () => {
+    renderScreen();
+
+    const advanced = await screen.findByTestId('strategy-advanced');
+    for (const line of ADVANCED_STRATEGY_LEAD) {
+      expect(advanced.textContent, line).toContain(line);
+    }
+  });
+
+  /** 접힌 칸도 **고치는 길**이 있다 — 접기가 기능을 가리면 그것은 공개가 아니라 차단이다. */
+  it('접힌 칸의 「고치기」가 세션을 연다', async () => {
+    mocked.beginEditSession.mockResolvedValue(session());
+    renderScreen();
+
+    const row = await screen.findByTestId('strategy-row-BID_NOW_THRESHOLD');
+    fireEvent.click(within(row).getByRole('button', { name: '고치기' }));
+
+    await waitFor(() => expect(mocked.beginEditSession).toHaveBeenCalledWith({ field: 'BID_NOW_THRESHOLD' }));
   });
 });

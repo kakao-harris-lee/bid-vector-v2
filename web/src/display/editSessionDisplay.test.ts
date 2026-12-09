@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import { AMOUNT_PROVENANCE_DISPLAY } from './moneyDisplay';
+import { OUTCOME_DISPLAY } from './worksheetDisplay';
+
 import {
+  ADVANCED_STRATEGY_FIELDS,
+  ADVANCED_STRATEGY_LEAD,
+  ADVANCED_STRATEGY_STATE_DISPLAY,
+  advancedStrategyStateOf,
   sentValueView,
   EDIT_SESSION_CONFLICT_DISPLAY,
   EDIT_SESSION_STATE_DISPLAY,
@@ -399,5 +405,81 @@ describe('지금 값을 읽는 표', () => {
   it('0 은 미설정이 아니다', () => {
     expect(STRATEGY_FIELD_VALUE.CANDIDATE_LIMIT({ ...EMPTY_STRATEGY, candidateLimit: 0 }).text).toBe('0');
     expect(STRATEGY_FIELD_VALUE.REVIEW_THRESHOLD({ ...EMPTY_STRATEGY, reviewThreshold: 0 }).text).toBe('0');
+  });
+});
+
+/**
+ * **기준 점수 둘을 접고 뜻을 말한다**(M18/18B D-5′).
+ *
+ * 세 축을 잠근다: 접는 집합이 차례 전수를 **쪼갠다**(칸이 사라지거나 두 번 서지 않는다) ·
+ * 상태 판정이 「둘 다 있는가」다 · 문면이 **약속하지 않는다**(지침 §2 — 채워도 그 경계가 오늘
+ * 쓰이지 않으므로 「이 점수 이상이면 ~합니다」는 거짓이다).
+ */
+describe('고급 묶음 — 기준 점수 둘 (D-5′)', () => {
+  it('접는 집합과 남는 집합이 차례 전수를 쪼갠다', () => {
+    const advanced = [...ADVANCED_STRATEGY_FIELDS] as readonly string[];
+    const plain = STRATEGY_FIELD_ORDER.filter((field) => !advanced.includes(field));
+
+    expect(ADVANCED_STRATEGY_FIELDS.length, '접는 집합이 비면 아래 등식이 공허하다').toBeGreaterThan(0);
+    expect([...plain, ...ADVANCED_STRATEGY_FIELDS].sort()).toStrictEqual([...STRATEGY_FIELD_ORDER].sort());
+    // 겹치지 않는다 — 겹치면 그 칸이 두 번 선다.
+    expect(plain.filter((field) => advanced.includes(field))).toStrictEqual([]);
+  });
+
+  /** 접는 칸은 **이름이 「기준 점수」인 둘**이다 — 형제인 최소 점수 둘은 다른 축이다. */
+  it('접는 칸의 이름이 모두 기준 점수다', () => {
+    for (const field of ADVANCED_STRATEGY_FIELDS) {
+      expect(STRATEGY_FIELD_DISPLAY[field].label, field).toContain('기준 점수');
+    }
+    expect(STRATEGY_FIELD_DISPLAY.MINIMUM_MATCH_SCORE.label).not.toContain('기준 점수');
+    expect(STRATEGY_FIELD_DISPLAY.MINIMUM_PROBABILITY_SCORE.label).not.toContain('기준 점수');
+  });
+
+  it('둘 다 있어야 입력함이다 — 하나만으로는 서지 않는다', () => {
+    expect(advancedStrategyStateOf({ ...EMPTY_STRATEGY, bidNowThreshold: 0.8, reviewThreshold: 0.5 })).toBe('ENTERED');
+    expect(advancedStrategyStateOf({ ...EMPTY_STRATEGY, bidNowThreshold: 0.8 })).toBe('ABSENT');
+    expect(advancedStrategyStateOf({ ...EMPTY_STRATEGY, reviewThreshold: 0.5 })).toBe('ABSENT');
+    expect(advancedStrategyStateOf(EMPTY_STRATEGY)).toBe('ABSENT');
+  });
+
+  /** 「미설정」과 「값 0」은 다른 상태다 — 계약이 그 구별을 `null` 로 나른다. */
+  it('0 은 미설정이 아니다', () => {
+    expect(advancedStrategyStateOf({ ...EMPTY_STRATEGY, bidNowThreshold: 0, reviewThreshold: 0 })).toBe('ENTERED');
+  });
+
+  /**
+   * **접힌 요약이 문제를 숨기지 않는다** — 비워 둔 상태의 알약이 그 사실을 설명으로 든다.
+   * 그 낱말은 워크시트의 결말 표와 **같은 말**이어야 한다(한 사실을 두 말로 하지 않는다).
+   */
+  it('비워 둔 상태의 설명이 워크시트의 결말과 같은 말을 쓴다', () => {
+    const why = ADVANCED_STRATEGY_STATE_DISPLAY.ABSENT.why ?? '';
+
+    expect(why).not.toBe('');
+    expect(why).toContain('판정 전에');
+    expect(OUTCOME_DISPLAY.NOT_REACHED.label).toContain('판정 전에');
+    // 값이 있는 쪽은 설명이 없다 — 말할 것이 없으면 아래층을 만들지 않는다(가짜 affordance).
+    expect(Object.hasOwn(ADVANCED_STRATEGY_STATE_DISPLAY.ENTERED, 'why')).toBe(false);
+  });
+
+  /**
+   * **약속하지 않는다**(지침 §2). 두 값을 채워도 그 경계는 오늘 쓰이지 않는다 — 분석 점수가
+   * 없으면 판정 사다리가 어느 분기도 평가하지 않는다. 그래서 설명이 「~할 경계입니다」이고,
+   * 머리 한 줄이 그 사실을 말한다.
+   */
+  it('두 칸의 설명과 머리가 조건부 약속을 하지 않는다', () => {
+    const lines = [
+      ...ADVANCED_STRATEGY_LEAD,
+      ...ADVANCED_STRATEGY_FIELDS.map((field) => STRATEGY_FIELD_DISPLAY[field].why ?? ''),
+    ];
+
+    expect(lines.every((line) => line !== '')).toBe(true);
+    for (const line of lines) {
+      // 「~면 ~합니다」 꼴이 없다 — 그 꼴이 돌아오면 이 자리가 붉는다.
+      expect(line, line).not.toMatch(/면\s[^.]*합니다/u);
+    }
+    // 머리가 **오늘의 사실**을 말한다(지침 §3 의 틀).
+    expect(ADVANCED_STRATEGY_LEAD[0]).toContain('아직 지원하지 않습니다');
+    // 「추천 판정」이라 쓰지 않는다 — 「추천 투찰가」와 섞인다(팀장 확정).
+    expect(ADVANCED_STRATEGY_LEAD.join(' ')).not.toContain('추천');
   });
 });
