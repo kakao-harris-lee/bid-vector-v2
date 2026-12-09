@@ -1,6 +1,12 @@
 package bidvector.adapters.persistence
 
+import bidvector.procurement.AllowedNoticeUrlHosts
+import bidvector.procurement.AwardMethodName
+import bidvector.procurement.BriefingPlace
+import bidvector.procurement.ConstructionSiteRegion
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeDetailUrl
+import bidvector.procurement.NoticeFacts
 import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeStatus
 import bidvector.sharedkernel.Money
@@ -58,7 +64,16 @@ internal data class AgencyColumns(
     val demandName: String?,
     val noticeCode: String?,
     val noticeName: String?,
-)
+) {
+    /** 존재 가드 — 유입 값이 있으면 쓰고 없으면 기존을 지킨다. **묶음이 자기 병합을 안다**(분기가 그 타입 곁에 선다). */
+    fun keepingAbsentIn(incoming: AgencyColumns): AgencyColumns =
+        AgencyColumns(
+            demandCode = incoming.demandCode ?: demandCode,
+            demandName = incoming.demandName ?: demandName,
+            noticeCode = incoming.noticeCode ?: noticeCode,
+            noticeName = incoming.noticeName ?: noticeName,
+        )
+}
 
 /**
  * 공고 사실 다섯 + 관측 표지의 열 묶음(M18/18D D-2 · D-10) — [AgencyColumns] 와 같은 사유로 묶는다.
@@ -73,7 +88,38 @@ internal data class NoticeFactColumns(
     val briefingPlace: String?,
     val noticeDetailUrl: String?,
     val observed: Boolean,
-)
+) {
+    /**
+     * 열 묶음 → 도메인 묶음(M18/18D). **주소는 같은 네 축을 다시 지난다**(D-13) — 축을 못 지난 값은
+     * **부재**로 읽고 던지지 않는다(그 행의 다른 사실은 멀쩡하다). 복원이 이 타입 곁에 있는 이유는
+     * 병합과 같다: 열을 아는 자리가 하나다.
+     */
+    fun restored(allowedUrlHosts: AllowedNoticeUrlHosts): NoticeFacts =
+        NoticeFacts(
+            constructionSiteRegion = constructionSiteRegion?.let(ConstructionSiteRegion::of),
+            awardMethodName = awardMethodName?.let(AwardMethodName::of),
+            briefingAt = briefingAt,
+            briefingPlace = briefingPlace?.let(BriefingPlace::of),
+            noticeDetailUrl = noticeDetailUrl?.let { NoticeDetailUrl.restore(it, allowedUrlHosts) },
+            observation = if (observed) NoticeFactsObservation.OBSERVED else NoticeFactsObservation.NOT_OBSERVED,
+        )
+
+    /**
+     * 존재 가드 — 다섯 칸은 유입이 있으면 쓰고 없으면 기존을 지킨다. **표지만 논리합이다**(M18/18D D-10):
+     * 「공고 목록 관측으로 쓰인 적이 있다」는 한 번 서면 내려가지 않는다 — 다른 갈래의 관측이 이 공고를
+     * 갱신해도(그 갈래는 사실 다섯을 싣지 않는다) 표지가 거짓으로 되돌아가면 이미 받은 사실이 「아직
+     * 모른다」로 읽힌다.
+     */
+    fun keepingAbsentIn(incoming: NoticeFactColumns): NoticeFactColumns =
+        NoticeFactColumns(
+            constructionSiteRegion = incoming.constructionSiteRegion ?: constructionSiteRegion,
+            awardMethodName = incoming.awardMethodName ?: awardMethodName,
+            briefingAt = incoming.briefingAt ?: briefingAt,
+            briefingPlace = incoming.briefingPlace ?: briefingPlace,
+            noticeDetailUrl = incoming.noticeDetailUrl ?: noticeDetailUrl,
+            observed = incoming.observed || observed,
+        )
+}
 
 internal fun ResultSet.toNoticeRow(): NoticeRow =
     NoticeRow(

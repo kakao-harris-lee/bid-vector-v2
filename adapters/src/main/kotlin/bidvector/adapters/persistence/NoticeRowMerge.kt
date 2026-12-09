@@ -101,9 +101,9 @@ private fun mergeAllocatedBudget(
  * 아니다). 충돌을 세는 자리도 없다 — 오늘은 공고번호가 오퍼레이션 간 배타라는 **전제**에 의존한다
  * (실측은 D-6F9-5 의 SQL). 거동은 `NoticeBusinessClassificationPersistenceTest` 가 측정으로 잠갔다.
  *
- * **표지만 존재 가드가 아니라 논리합이다**(M18/18D D-10) — 「공고 목록 관측으로 쓰인 적이 있다」는 한 번
- * 서면 내려가지 않는다. 다른 갈래의 관측이 이 공고를 갱신해도(그 갈래는 사실 다섯을 싣지 않는다) 표지가
- * 거짓으로 되돌아가면 이미 받은 사실이 「아직 모른다」로 읽힌다.
+ * **축 묶음 둘은 자기 병합을 안다**(`AgencyColumns`·`NoticeFactColumns` 의 `keepingAbsentIn`) — 열 열 개의
+ * 분기를 이 함수에 모으면 한 함수의 분기 수 한도가 걸리고(실측), 분기가 그 타입 곁에 서는 쪽이 읽기도
+ * 낫다. 표지가 논리합인 사유는 그 묶음의 KDoc 이 든다(M18/18D D-10).
  */
 private fun NoticeRow.keepingValuesAbsentIn(incoming: NoticeRow): NoticeRow =
     copy(
@@ -112,23 +112,9 @@ private fun NoticeRow.keepingValuesAbsentIn(incoming: NoticeRow): NoticeRow =
         businessDivision = incoming.businessDivision ?: businessDivision,
         serviceDivision = incoming.serviceDivision ?: serviceDivision,
         mainConstructionType = incoming.mainConstructionType ?: mainConstructionType,
-        agencies =
-            AgencyColumns(
-                demandCode = incoming.agencies.demandCode ?: agencies.demandCode,
-                demandName = incoming.agencies.demandName ?: agencies.demandName,
-                noticeCode = incoming.agencies.noticeCode ?: agencies.noticeCode,
-                noticeName = incoming.agencies.noticeName ?: agencies.noticeName,
-            ),
+        agencies = agencies.keepingAbsentIn(incoming.agencies),
         title = incoming.title ?: title,
-        facts =
-            NoticeFactColumns(
-                constructionSiteRegion = incoming.facts.constructionSiteRegion ?: facts.constructionSiteRegion,
-                awardMethodName = incoming.facts.awardMethodName ?: facts.awardMethodName,
-                briefingAt = incoming.facts.briefingAt ?: facts.briefingAt,
-                briefingPlace = incoming.facts.briefingPlace ?: facts.briefingPlace,
-                noticeDetailUrl = incoming.facts.noticeDetailUrl ?: facts.noticeDetailUrl,
-                observed = incoming.facts.observed || facts.observed,
-            ),
+        facts = facts.keepingAbsentIn(incoming.facts),
     )
 
 /**

@@ -105,8 +105,81 @@ class NoticeDetailUrlTest {
             )
 
         probes.forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldBeNull() }
-        // 교차 확인 — 표준 해석기는 이 여섯을 **읽지 못한다**(던진다). 꼴 매칭의 거부와 같은 답이다.
+        // 교차 확인 ⓐ — 표준 해석기는 이 여섯을 **읽지 못한다**(던진다). 꼴 매칭의 거부와 같은 답이다.
         probes.forEach { probe -> shouldThrow<URISyntaxException> { URI(probe) } }
+    }
+
+    /**
+     * **⑤ 양성 쪽 교차 확인** — 닫힌 꼴이 **받는** 것을 표준 해석기도 받는다(네 축 전부 통과).
+     *
+     * 역방향은 **일부러 성립하지 않는다**: 닫힌 꼴은 표준 해석기보다 **좁다**(비ASCII 경로와 호스트
+     * 직후의 `?` 는 표준 해석기가 받고 이 꼴은 거부한다 — 관측에 없는 꼴이라 fail-closed 쪽을 고른다).
+     */
+    @Test
+    fun `받는 표본은 표준 해석기도 받는다`() {
+        val accepted =
+            listOf(
+                OBSERVED_SHAPE,
+                "https://$ALLOWED_HOST",
+                "https://WWW.G2B.GO.KR/a",
+                "https://$ALLOWED_HOST/a%2Fb",
+                "https://$ALLOWED_HOST/a?x=1#b",
+            )
+
+        accepted.forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldNotBeNull() }
+        accepted.forEach { probe ->
+            val uri = URI(probe)
+            uri.scheme.lowercase() shouldBe "https"
+            uri.userInfo.shouldBeNull()
+            uri.port shouldBe -1
+            uri.host.lowercase() shouldBe ALLOWED_HOST
+        }
+    }
+
+    /**
+     * **① 전체 일치와 끝 앵커** — 꼴은 [Regex.matchEntire] 로만 앵커되고 `$` 를 적지 않는다. 그래서
+     * 「끝의 줄바꿈 앞에서 `$` 가 일치한다」는 Java 정규식 관례가 들어올 자리가 없다.
+     *
+     * **가운데 줄바꿈은 거부**이고, **끝의 줄바꿈은 `trim` 이 걷는다**(D-12 의 경계 — 앞뒤 공백을
+     * 걷는다). 그래서 끝 줄바꿈이 든 값은 **받되 저장되는 값에는 줄바꿈이 없다** — 받는 것과 싣는 것이
+     * 같은 문자열이라는 성질을 이 test 가 함께 잰다(부분 일치라면 `https://<허용>/a<무엇이든>` 이
+     * 지났을 것이므로 그 음성도 둔다).
+     */
+    @Test
+    fun `전체 일치다 — 가운데 줄바꿈은 거부하고 끝 줄바꿈은 걷어 싣는다`() {
+        NoticeDetailUrl.restore("$OBSERVED_SHAPE\n", HOSTS)?.value shouldBe OBSERVED_SHAPE
+        NoticeDetailUrl.restore("$OBSERVED_SHAPE\n\n", HOSTS)?.value shouldBe OBSERVED_SHAPE
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST/a\nb", HOSTS).shouldBeNull()
+        NoticeDetailUrl.restore("$OBSERVED_SHAPE 뒤에 붙은 말", HOSTS).shouldBeNull()
+        NoticeDetailUrl.restore("앞에 붙은 말 $OBSERVED_SHAPE", HOSTS).shouldBeNull()
+    }
+
+    /**
+     * **④ 경로 자리는 닫힌 양성 집합이다.** 부정 클래스(「…를 뺀 전부」)로 두면 아래 넷이 **지나간다**
+     * (28 표본 대조의 실측) — 그 가운데 셋은 표준 해석기가 **던지는** 꼴이라, 두 해석기가 갈리는 자리가
+     * 열려 있었다는 뜻이다.
+     */
+    @Test
+    fun `경로의 글자 집합이 닫혀 있다 — 비ASCII·각괄호·따옴표·깨진 퍼센트는 거부다`() {
+        listOf(
+            "https://$ALLOWED_HOST/한글",
+            "https://$ALLOWED_HOST/a<b>c",
+            "https://$ALLOWED_HOST/a\"b",
+            "https://$ALLOWED_HOST/a%zz",
+            "https://$ALLOWED_HOST/a|b",
+            "https://$ALLOWED_HOST/a^b",
+        ).forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldBeNull() }
+    }
+
+    /** **③ 호스트 뒤는 끝이거나 `/`** 다 — 직후의 `?`·`#` 는 받지 않는다(관측에 없는 꼴 · fail-closed). */
+    @Test
+    fun `호스트 뒤는 끝이거나 슬래시다`() {
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST", HOSTS).shouldNotBeNull()
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST/", HOSTS).shouldNotBeNull()
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST?x=1", HOSTS).shouldBeNull()
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST#a", HOSTS).shouldBeNull()
+        // 경로 **안**의 질의·조각은 받는다(경계 밖이다).
+        NoticeDetailUrl.restore("https://$ALLOWED_HOST/a?x=1#b", HOSTS).shouldNotBeNull()
     }
 
     @Test
