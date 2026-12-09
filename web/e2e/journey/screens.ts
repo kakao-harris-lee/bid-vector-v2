@@ -21,6 +21,13 @@ import { search } from './shared';
  *  · `touchMinCount` — 그 화면에서 보이는 **누르는 자리**의 수(터치 타깃 게이트).
  *  · `contrastMinCount` — 그 화면에서 보이는 **글자를 담은 노드**의 수(대비 게이트).
  *
+ * 그리고 하한이 아닌 수 하나가 더 있다(D-13 ⓑ):
+ *
+ *  · `inactiveTextCount` — 대비 게이트가 **모집단 밖으로 센** 글자 노드의 수. 비활성 컨트롤의
+ *    글자는 기준 자신의 예외라 측정하지 않는데(WCAG 1.4.3), **그 예외가 새 우회다** — 글자를
+ *    비활성으로 표시하면 모집단에서 사라진다. 그래서 이 수는 하한이 아니라 **등식**이다: 늘어나면
+ *    붉고, 새 예외는 이 선언을 고치는 일로 드러난다. 두 판에서 같은 수여야 한다(실측).
+ *
  * 두 하한은 **올리기만** 한다(계약). 실측값보다 낮게 두는 자리가 있는 것은 데이터에 매여 한 장
  * 늘고 주는 화면에서 실측값을 박으면 잡음으로 붉기 때문이고, 그 수가 하는 일은 「필터가 집합을
  * 비우지 않았다」를 보는 것이다.
@@ -34,7 +41,14 @@ import { search } from './shared';
  * 게이트가 값을 읽지 못해 던진다.
  */
 export const JOURNEY_SCREENS = [
-  { slotId: 'onboarding', path: '/start', ready: 'screen-onboarding', touchMinCount: 13, contrastMinCount: 40 },
+  {
+    slotId: 'onboarding',
+    path: '/start',
+    ready: 'screen-onboarding',
+    touchMinCount: 13,
+    contrastMinCount: 40,
+    inactiveTextCount: 0,
+  },
   /**
    * 홈은 **두 상태로** 선다(M14/14B — M13 잔여 §12.3 (w) ⓗ).
    *
@@ -54,7 +68,8 @@ export const JOURNEY_SCREENS = [
     ready: 'screen-home',
     touchMinCount: 10,
     contrastMinCount: 15,
-    searchState: { touchMinCount: 8, contrastMinCount: 40, query: '합성' },
+    inactiveTextCount: 0,
+    searchState: { touchMinCount: 8, contrastMinCount: 40, inactiveTextCount: 0, query: '합성' },
   },
   // M13/13C — 금액 복사 버튼이 늘어 **다시 조였다**(실측 8 · 여유 0). 하한은 올리기만 한다.
   {
@@ -63,17 +78,61 @@ export const JOURNEY_SCREENS = [
     ready: 'screen-worksheet',
     touchMinCount: 8,
     contrastMinCount: 12,
+    inactiveTextCount: 0,
   },
   // M14/14D — 입찰함에 고르기 둘과 종류 전환 버튼이 늘고 두 화면을 와이어프레임 배치로 다시 짰다.
   // 계약 「겹치는 자리」가 이 하한을 **올리기만**으로 못박으므로 **실측한 계수로** 올렸다
   // (cr M-1 — 앞 판은 약속만 하고 올리지 않아, 더한 컨트롤을 되돌려도 게이트가 초록이었다).
-  { slotId: 'bid-box', path: '/bids?tab=closed', ready: 'screen-bid-box', touchMinCount: 14, contrastMinCount: 15 },
-  { slotId: 'results', path: '/results', ready: 'screen-results', touchMinCount: 21, contrastMinCount: 40 },
-  { slotId: 'inbox', path: '/inbox', ready: 'screen-inbox', touchMinCount: 12, contrastMinCount: 10 },
-  { slotId: 'settings', path: '/settings', ready: 'screen-settings', touchMinCount: 27, contrastMinCount: 30 },
+  {
+    slotId: 'bid-box',
+    path: '/bids?tab=closed',
+    ready: 'screen-bid-box',
+    touchMinCount: 14,
+    contrastMinCount: 15,
+    inactiveTextCount: 0,
+  },
+  {
+    slotId: 'results',
+    path: '/results',
+    ready: 'screen-results',
+    touchMinCount: 21,
+    contrastMinCount: 40,
+    inactiveTextCount: 0,
+  },
+  {
+    slotId: 'inbox',
+    path: '/inbox',
+    ready: 'screen-inbox',
+    touchMinCount: 12,
+    contrastMinCount: 10,
+    inactiveTextCount: 0,
+  },
+  {
+    slotId: 'settings',
+    path: '/settings',
+    ready: 'screen-settings',
+    touchMinCount: 27,
+    contrastMinCount: 30,
+    // 폼이 채워지기 전까지 비활성인 「비밀번호 바꾸기」 하나(D-13 — 실측, 두 판에서 같다).
+    inactiveTextCount: 1,
+  },
   // 로그인 자리에는 **탐색을 그리지 않는다**(착수 판정) — 그래서 터치 하한이 폼의 버튼 하나다.
-  { slotId: 'login', path: '/login', ready: 'screen-login', touchMinCount: 1, contrastMinCount: 3 },
-  { slotId: 'not-found', path: '/no-such-place', ready: 'screen-not-found', touchMinCount: 5, contrastMinCount: 3 },
+  {
+    slotId: 'login',
+    path: '/login',
+    ready: 'screen-login',
+    touchMinCount: 1,
+    contrastMinCount: 3,
+    inactiveTextCount: 0,
+  },
+  {
+    slotId: 'not-found',
+    path: '/no-such-place',
+    ready: 'screen-not-found',
+    touchMinCount: 5,
+    contrastMinCount: 3,
+    inactiveTextCount: 0,
+  },
 ] as const;
 
 export type JourneyScreen = (typeof JOURNEY_SCREENS)[number];
@@ -89,6 +148,8 @@ export interface ScreenState {
   readonly id: string;
   readonly touchMinCount: number;
   readonly contrastMinCount: number;
+  /** 하한이 아니라 **등식**이다(D-13 ⓑ) — 모집단 밖으로 센 글자 노드의 수. */
+  readonly inactiveTextCount: number;
   readonly enter: (page: Page) => Promise<void>;
 }
 
@@ -97,18 +158,20 @@ export function statesOf(screen: JourneyScreen): readonly ScreenState[] {
     id: 'searchState' in screen ? '기본' : '',
     touchMinCount: screen.touchMinCount,
     contrastMinCount: screen.contrastMinCount,
+    inactiveTextCount: screen.inactiveTextCount,
     enter: async () => undefined,
   };
   if (!('searchState' in screen)) {
     return [base];
   }
-  const { touchMinCount, contrastMinCount, query } = screen.searchState;
+  const { touchMinCount, contrastMinCount, inactiveTextCount, query } = screen.searchState;
   return [
     base,
     {
       id: '검색 결과',
       touchMinCount,
       contrastMinCount,
+      inactiveTextCount,
       // 빈 목록은 카드 안의 타깃을 하나도 내지 않는다 — 그래서 둘째 상태는 **검색을 지난다**.
       enter: async (page) => {
         await search(page, query);

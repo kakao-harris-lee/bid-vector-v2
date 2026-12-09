@@ -35,7 +35,7 @@ test.use({ viewport: { ...NARROW } });
  */
 const MIN_DISTINCT_PAIRS = 2;
 
-async function sweep(page: Page, where: string, floor: number) {
+async function sweep(page: Page, where: string, floor: number, exempt: number) {
   const measured = await page.evaluate(measureContrastInPage);
   const failing = measured.texts.filter((one) => one.ratio < TEXT_RATIO);
 
@@ -56,6 +56,14 @@ async function sweep(page: Page, where: string, floor: number) {
     `${where}: 보이는 글자가 ${TEXT_RATIO}:1 에 못 미친다`,
   ).toStrictEqual([]);
 
+  // ③ **모집단 밖으로 센 수는 하한이 아니라 등식이다**(D-13 ⓑ). 비활성 컨트롤의 글자를 빼는 것은
+  //    기준 자신의 예외지만 **그 예외가 새 우회다** — 글자를 비활성으로 표시하면 모집단에서
+  //    사라진다. 등식이라 늘어나면 붉고, 새 예외는 화면 표의 그 선언을 고치는 일로 드러난다.
+  expect(
+    measured.inactive,
+    `${where}: 모집단 밖으로 센 비활성 글자가 ${measured.inactive} 인데 화면 표의 선언은 ${exempt} 이다`,
+  ).toBe(exempt);
+
   return measured;
 }
 
@@ -72,7 +80,7 @@ test('보이는 글자 전수가 두 판에서 기준을 넘는다', async ({ pa
         await state.enter(page);
         await page.waitForLoadState('networkidle');
         const label = `${screen.slotId}${state.id === '' ? '' : `(${state.id})`}/${mode}`;
-        const measured = await sweep(page, label, state.contrastMinCount);
+        const measured = await sweep(page, label, state.contrastMinCount, state.inactiveTextCount);
         swept += measured.texts.length;
       }
     }
@@ -96,7 +104,7 @@ test('떨어뜨린 쌍을 심으면 그 층이 붉는다 — 음성 대조', asy
   await page.waitForLoadState('networkidle');
 
   // 심기 **전**에 초록임을 확인한다 — 심은 뒤의 빨강이 이 심기 때문임을 그 둘이 함께 든다.
-  const before = await sweep(page, 'home/light(심기 전)', 1);
+  const before = await sweep(page, 'home/light(심기 전)', 1, 0);
 
   await page.addStyleTag({
     content: '[data-testid="home-header"] * { color: #bfbfbf !important; background-color: #ffffff !important; }',
@@ -148,19 +156,25 @@ test('불투명도로 흐린 글자를 심으면 붉는다 — 음성 대조', a
  * 3.31:1 이었다. 그것을 위반으로 세면 게이트가 기준이 요구하지 않는 것을 요구하고, 만족시키는
  * 길은 **비활성의 표지를 바꾸는 것**뿐이다(이 slice 는 보이는 것을 바꾸지 않는다).
  *
- * 예외가 **조용하지 않게** 두 쪽을 함께 잰다: 같은 색·같은 글자를 **비활성** 컨트롤에 심으면
- * 빠지고(빠진 수가 늘고), **살아 있는** 컨트롤에 심으면 걸린다. 그래서 이 예외가 「클래스 글자
- * 하나로 열리는 구멍」이 아니라 상태의 축임이 선다.
+ * 예외가 **조용하지 않게** 세 쪽을 함께 잰다 — 같은 색·같은 글자를:
+ *
+ *  · **비활성** 컨트롤에 심으면 빠지고(빠진 수가 늘고),
+ *  · **살아 있는** 컨트롤에 심으면 걸리고,
+ *  · **그 속성만** 단 컨트롤(`aria-disabled`)에 심으면 **걸린다**(D-13 ⓐ).
+ *
+ * 셋째가 요점이다: 그 속성은 보조기기에게 비활성을 말하지만 브라우저의 상태를 바꾸지 않는다.
+ * 그것으로 모집단을 열 수 있다면 **속성 하나로** 이 게이트를 끌 수 있다 — 예외는 브라우저가 아는
+ * 상태에만 선다.
  */
-test('비활성 컨트롤은 모집단 밖이고 살아 있는 컨트롤은 걸린다', async ({ page }) => {
+test('비활성 컨트롤은 모집단 밖이고 살아 있는·속성만 단 컨트롤은 걸린다', async ({ page }) => {
   await signIn(page);
   await page.emulateMedia({ colorScheme: 'light' });
   await page.goto('/');
   await expect(page.getByTestId('screen-home')).toBeVisible();
   await page.waitForLoadState('networkidle');
 
-  const plant = async (disabled: boolean) =>
-    page.evaluate((isDisabled) => {
+  const plant = async (how: 'live' | 'disabled' | 'aria') =>
+    page.evaluate((mode) => {
       document.querySelector('[data-plant]')?.remove();
       const host = document.querySelector('[data-testid="screen-home"]');
       const button = document.createElement('button');
@@ -172,26 +186,42 @@ test('비활성 컨트롤은 모집단 밖이고 살아 있는 컨트롤은 걸�
       button.style.backgroundColor = '#ffffff';
       button.style.display = 'inline-block';
       button.style.padding = '8px';
-      if (isDisabled) {
+      if (mode === 'disabled') {
         button.disabled = true;
       }
+      if (mode === 'aria') {
+        button.setAttribute('aria-disabled', 'true');
+      }
       host?.append(button);
-    }, disabled);
+    }, how);
 
-  await plant(true);
+  const probeOf = (measured: ReturnType<typeof measureContrastInPage>) =>
+    measured.texts.filter((one) => one.where.includes('#plant-probe'));
+
+  await plant('disabled');
   const whenDisabled = await page.evaluate(measureContrastInPage);
 
-  await plant(false);
+  await plant('live');
   const whenEnabled = await page.evaluate(measureContrastInPage);
 
-  // **음성** — 비활성이면 모집단 밖이고, 빠진 수가 그 사실을 센다(조용히 사라지지 않는다).
-  expect(whenDisabled.texts.filter((one) => one.where.includes('#plant-probe'))).toStrictEqual([]);
-  expect(whenDisabled.inactive, '비활성 글자를 세지 않았다').toBeGreaterThan(whenEnabled.inactive);
+  await plant('aria');
+  const whenAria = await page.evaluate(measureContrastInPage);
 
-  // **양성** — 같은 색·같은 글자가 살아 있는 컨트롤에서는 걸린다.
-  const caught = whenEnabled.texts.filter((one) => one.where.includes('#plant-probe'));
+  // **음성** — 브라우저가 아는 비활성이면 모집단 밖이고, 빠진 수가 그 사실을 센다.
+  expect(probeOf(whenDisabled)).toStrictEqual([]);
+  expect(whenDisabled.inactive, '비활성 글자를 세지 않았다').toBe(whenEnabled.inactive + 1);
+
+  // **양성 ①** — 같은 색·같은 글자가 살아 있는 컨트롤에서는 걸린다.
+  const caught = probeOf(whenEnabled);
   expect(caught, '살아 있는 컨트롤의 떨어뜨린 쌍을 보지 못했다').toHaveLength(1);
   expect(caught[0]!.ratio).toBeLessThan(TEXT_RATIO);
+
+  // **양성 ②** — `aria-disabled` **만** 단 컨트롤은 모집단에 **남고** 하한 미달로 걸린다.
+  //    빠진 수도 늘지 않는다(그 속성으로는 예외가 서지 않는다).
+  const ariaCaught = probeOf(whenAria);
+  expect(ariaCaught, '그 속성만 단 컨트롤이 모집단에서 빠졌다 — 속성 하나로 게이트가 열린다').toHaveLength(1);
+  expect(ariaCaught[0]!.ratio).toBeLessThan(TEXT_RATIO);
+  expect(whenAria.inactive, '그 속성만으로 빠진 수가 늘었다').toBe(whenEnabled.inactive);
 });
 
 /**
