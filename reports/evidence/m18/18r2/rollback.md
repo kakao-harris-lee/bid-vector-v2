@@ -7,8 +7,8 @@
 
 ```
 $ git rev-parse HEAD
-0436c48e37880cdac3c49b5f1344c746efc5054c
-$ git cat-file -t 0436c48e37880cdac3c49b5f1344c746efc5054c
+e9ba266857b9c4c9097dcfd6e9f6f39dba5e75a4
+$ git cat-file -t e9ba266857b9c4c9097dcfd6e9f6f39dba5e75a4
 commit
 $ git rev-parse 8f95aace14ea56f20e6c9f2a4dd9a59c9b9a382f
 8f95aace14ea56f20e6c9f2a4dd9a59c9b9a382f
@@ -24,6 +24,12 @@ commit
 착수 head 와 복원 원천 사이에서 **in_scope 경로의 차이는 한 줄**이고, 그 한 줄은 이 slice 자신의
 계약 문서가 생긴 것이다(`A reports/evidence/m18/18r2/scope.md`). 그래서 이 원천으로 복원하는
 것이 **18R-1 의 산출물까지 되돌리지 않는다**(원천이 18R-1 의 동결 head 자신이다).
+
+## 라운드 5 — 실측 HEAD 만 옮겼다
+
+라운드 5(계약 갱신 ④)도 복원 원천을 바꾸지 않았다. 실측을 새 마지막 산출물 커밋에서 다시
+돌렸다 — ①~⑥ 전부 초록, 「같다」 **22 줄 · 「다르다」 0** · `diff-index --quiet` **exit 0**.
+되돌릴 목록은 **62 줄**(라운드 4 와 같다 — 바뀐 파일이 이미 목록 안이다).
 
 ## 라운드 4 — 실측 HEAD 만 옮겼다
 
