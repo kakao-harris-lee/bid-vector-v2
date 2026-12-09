@@ -45,6 +45,20 @@ data class Notice internal constructor(
      * 그대로 컴파일된다). 감시 키워드 매칭 입력 조각 하나([NoticeTitle] KDoc).
      */
     val title: NoticeTitle? = null,
+    /**
+     * 공고 사실 다섯(M18/18D D-1) — 기본값 `null`([title] 과 같은 이유). 읽는 쪽이 원문을 뒤지지 않게
+     * 공고 행에 세운 값이고, 주소만 타입이 검증을 든다([NoticeDetailUrl] 의 네 축).
+     */
+    val constructionSiteRegion: ConstructionSiteRegion? = null,
+    val awardMethodName: AwardMethodName? = null,
+    val briefingAt: Instant? = null,
+    val briefingPlace: BriefingPlace? = null,
+    val noticeDetailUrl: NoticeDetailUrl? = null,
+    /**
+     * 위 다섯의 **관측 갈래**(D-10) — 「원문에 없었다」와 「아직 걷히지 않았다」를 가른다. 기본값은
+     * 「관측되지 않음」이고, 재수집 전의 옛 행이 그 값으로 복원된다.
+     */
+    val factsObservation: NoticeFactsObservation = NoticeFactsObservation.NOT_OBSERVED,
 ) {
     /** 유일한 상태 변경 경로 — 표 밖의 전이는 [NoticeTransitionOutcome.Rejected]로 관측된다. */
     fun applyEvent(event: NoticeEvent): NoticeTransitionOutcome =
@@ -71,6 +85,12 @@ data class Notice internal constructor(
                 demandAgency = command.demandAgency,
                 noticeAgency = command.noticeAgency,
                 title = command.title,
+                constructionSiteRegion = command.constructionSiteRegion,
+                awardMethodName = command.awardMethodName,
+                briefingAt = command.briefingAt,
+                briefingPlace = command.briefingPlace,
+                noticeDetailUrl = command.noticeDetailUrl,
+                factsObservation = command.factsObservation,
             )
     }
 }

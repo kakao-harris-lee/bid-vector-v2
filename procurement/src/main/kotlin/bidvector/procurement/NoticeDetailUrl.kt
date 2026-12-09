@@ -1,0 +1,127 @@
+package bidvector.procurement
+
+import java.net.URI
+import java.net.URISyntaxException
+
+/**
+ * 원문 주소가 닿을 수 있는 **호스트의 닫힌 집합**(M18/18D D-13 · D-19) — 금지 목록이 아니라 허용
+ * 목록이다. 값은 수집 정책 데이터의 칸([KonepsCollectionPolicyData.allowedNoticeUrlHosts])이고 리터럴은
+ * 값 객체·어댑터·SQL 어디에도 없다.
+ *
+ * **견주기는 정확 일치다**(우회 13). 접미 일치(`endsWith`)로 두면 허용 이름으로 **끝나는** 남의 호스트
+ * (`evil-www.g2b.go.kr` · `www.g2b.go.kr.evil.example`)가 지난다. 그래서 이 타입이 `contains` 하나만
+ * 내놓고 호출부가 자기 술어를 짓지 못하게 한다.
+ *
+ * 원소는 **소문자**다(우회 14) — `init` 가 그것을 요구하고, 묻는 쪽은 이미 소문자로 고친 호스트를 준다.
+ * 끝의 점(`www.g2b.go.kr.`)은 **다른 이름**이므로 집합에 넣지 않는 한 떨어진다.
+ */
+@JvmInline
+value class AllowedNoticeUrlHosts(
+    val values: Set<String>,
+) {
+    init {
+        require(values.isNotEmpty()) { "허용 호스트 집합은 비어 있을 수 없다 — 비면 주소 축이 조용히 전부 거부다" }
+        require(values.all { it.isNotBlank() && it == it.lowercase() }) {
+            "허용 호스트는 공백이 아닌 소문자여야 한다: $values"
+        }
+    }
+
+    /** 정확 일치 하나 — 접미·부분 일치 술어를 호출부가 짓지 못하게 이 함수만 내놓는다. */
+    fun allows(host: String): Boolean = host in values
+}
+
+/**
+ * 그 정책 판이 든 허용 호스트 — **없으면 선다**(M18/18D D-13 · 값을 지어내지 않는다, D-6F1-6 과 같은 규율).
+ *
+ * 배선과 test 가 같은 자리에서 읽는다 — 허용 호스트 리터럴의 사본이 생기지 않는 입구다.
+ */
+fun KonepsCollectionPolicyData.requireNoticeUrlHosts(): AllowedNoticeUrlHosts =
+    allowedNoticeUrlHosts ?: error("수집 정책에 허용 호스트가 없다 — 원문 주소 축을 열 수 없다")
+
+/**
+ * 공고 원문 주소(`bidNtceDtlUrl`, M18/18D D-13) — **밖에서 온 주소가 화면의 링크가 되는 자리**다.
+ * 그래서 이 타입의 **불변식은 「네 축을 지난 주소」**이고, 생성 경로 전부가 그 축을 지난다:
+ *
+ *   ① 스킴이 `https` 다(대소문자 무시).
+ *   ② 사용자 정보가 없다 — `https://evil.example@www.g2b.go.kr/` 는 **호스트만 보면 지나는데** 브라우저는
+ *      `@` 뒤를 호스트로 읽는다. 이 축이 없으면 허용 목록이 허울이다.
+ *   ③ 포트가 없다.
+ *   ④ 호스트가 허용 목록에 **정확히** 있다([AllowedNoticeUrlHosts]).
+ *
+ * **표준 해석기로 읽는다**(직접 파싱하지 않는다 — 바퀴 재발명 금지). 해석기가 읽지 못하면 거부다:
+ * 역슬래시·공백·제어 문자처럼 **서버의 해석기와 브라우저의 해석기가 달리 읽는 글자**가 그 자리에서
+ * 떨어진다(우회 15 — 그 글자마다 「던진다」를 test 가 **잰다**). 권한부가 서버 기반으로 읽히지 않는
+ * 꼴(퍼센트로 적은 호스트 글자 · 비ASCII 호스트)은 `host` 가 `null` 이라 역시 거부다.
+ *
+ * **생성 경로는 둘이고 둘 다 같은 축을 지난다.**
+ *   * [from] — 관측에서 만든다. [KonepsFieldContract] 를 **요구한다**: 그 타입의 생성자·`of()` 는
+ *     procurement 밖에서 `internal` 이므로(`FieldContract.kt`) 어댑터는 procurement 가 이미 발급한 계약을
+ *     **전달**할 수만 있고 스스로 지어낼 수 없다 — 계약 밖 키에서 임의 주소를 읽는 길이 구조로 막힌다
+ *     ([AttachmentUrl] 의 선례).
+ *   * [restore] — 저장된 행에서 되살린다. **같은 네 축을 다시 지난다**(D-13): 허용 목록이 좁아진 뒤의 옛
+ *     값이 실리지 않고, 되살리기가 검증을 비키는 뒷문이 되지 않는다. 거부된 값은 **부재**로 읽고 던지지
+ *     않는다(그 행의 다른 사실은 멀쩡하다).
+ *
+ * 생성자가 `private` 이라 **이 둘 밖의 생성 경로가 없다** — procurement 밖 모듈에서 검증 없이 이 타입을
+ * 만드는 코드는 컴파일되지 않는다.
+ *
+ * **길이 상한을 두지 않는다**(D-12) — 네 축이 그 자리를 진다(허용 호스트 **안의** 경로·질의는 경계 밖이고,
+ * 조달청 자신이 그 경로로 다른 곳에 넘기면 지난다 — 설계 검토 「막지 않는 것」).
+ */
+@ConsistentCopyVisibility
+data class NoticeDetailUrl private constructor(
+    val value: String,
+) {
+    companion object {
+        private const val HTTPS_SCHEME = "https"
+
+        /** 관측 경로 — 계약을 요구한다(위 KDoc). 계약 키에 값이 없거나 네 축을 못 지나면 `null`. */
+        fun from(
+            observation: RawNoticeObservation,
+            contract: KonepsFieldContract,
+            allowedHosts: AllowedNoticeUrlHosts,
+        ): NoticeDetailUrl? = observation.valueOf(contract)?.let { accepted(it, allowedHosts) }
+
+        /** 되살리기 경로 — 저장된 문자열도 **같은 네 축**을 지난다(D-13). 거부는 `null`(부재). */
+        fun restore(
+            stored: String,
+            allowedHosts: AllowedNoticeUrlHosts,
+        ): NoticeDetailUrl? = accepted(stored, allowedHosts)
+
+        /**
+         * **네 축의 유일한 자리.** 두 생성 경로가 이 함수를 지나므로 한쪽만 느슨해지는 길이 없다.
+         * 값은 **자르거나 고치지 않는다** — 앞뒤 공백만 걷고(상류가 그것을 싣는 것은 관측됐다) 그 밖은
+         * 받거나 거부한다.
+         */
+        private fun accepted(
+            raw: String,
+            allowedHosts: AllowedNoticeUrlHosts,
+        ): NoticeDetailUrl? {
+            val trimmed = raw.trim()
+            val uri = parsedOrNull(trimmed)
+            val host = uri?.host?.lowercase()
+            val passes =
+                host != null &&
+                    uri.scheme?.lowercase() == HTTPS_SCHEME &&
+                    uri.userInfo == null &&
+                    uri.port == -1 &&
+                    allowedHosts.allows(host)
+            return if (passes) NoticeDetailUrl(trimmed) else null
+        }
+
+        /**
+         * **표준 해석기 하나**가 꼴을 판정한다. 읽지 못하면 `null` — 역슬래시·공백·제어 문자처럼 서버와
+         * 브라우저가 달리 읽는 글자가 여기서 떨어진다(그 글자마다 「던진다」를 test 가 잰다).
+         */
+        private fun parsedOrNull(raw: String): URI? =
+            if (raw.isEmpty()) {
+                null
+            } else {
+                try {
+                    URI(raw)
+                } catch (_: URISyntaxException) {
+                    null
+                }
+            }
+    }
+}

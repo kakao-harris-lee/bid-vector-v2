@@ -93,7 +93,7 @@ class CanonicalizeBlankValuesTest {
             mapOf(
                 "bidClseDt" to "",
                 "opengDt" to "2026-10-06 10:00:00",
-                // 계약이 읽는 일시 키는 위 둘뿐이다 — 아래는 응답에 실려 오지만 계약 밖이라 미지 필드로만 센다.
+                // 계약이 읽는 일시 키는 위 둘 **과 현장설명 일시**다(M18/18D D-20) — 그 아래가 계약 밖이다.
                 "arsltReqstdocRcptDt" to "",
                 "bidQlfctRgstDt" to "",
                 "chgDt" to "",
@@ -111,8 +111,12 @@ class CanonicalizeBlankValuesTest {
 
         outcome.command.deadlineAt shouldBe null
         outcome.command.openingScheduledAt shouldBe instantOf("2026-10-06 10:00:00")
-        // M6/6G D-6G-28 로 `bidNtceDt`(공고일)가 계약에 등재돼 미지 키에서 빠진다.
-        outcome.unknownFieldCount shouldBe 10
+        // 그 세 일시가 다 빈 문자열이어도 **항목은 산다** — 현장설명 일시의 해석 실패는 그 칸만 비운다
+        // (마감·개찰과 다른 점, D-20). 빈 문자열은 해석 실패가 아니라 부재다.
+        outcome.command.briefingAt shouldBe null
+        // M6/6G D-6G-28 로 `bidNtceDt`(공고일)가, M18/18D D-1 로 `dcmtgOprtnDt`(현장설명 일시)가
+        // 계약에 등재돼 미지 키에서 빠진다.
+        outcome.unknownFieldCount shouldBe 9
     }
 
     @Test

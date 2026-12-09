@@ -56,6 +56,11 @@ data class KonepsCollectionPolicyData(
     // 「운영자 승인」 항목이 아니다 — checklist.md 「판단이 갈린 지점」에 policy-values.md
     // 후속 등재 요청을 남긴다(curator 레인 소관, 이 필드 자체는 지어낸 값이 아니다).
     val businessCategoryDocumentedLabels: DocumentedVocabulary = DocumentedVocabulary(emptyList()),
+    // M18/18D D-13 — 원문 주소가 닿을 수 있는 호스트의 **닫힌 집합**. 값 객체·어댑터·SQL 에 리터럴을
+    // 두지 않으려고 정책의 칸으로 둔다. 기본값이 **빈 집합이 아니라 없음**인 이유: 빈 집합은
+    // `AllowedNoticeUrlHosts` 의 `init` 이 거절하고(주소 축이 조용히 전부 거부가 되는 판), `null` 은
+    // 「이 정책 판은 주소 축을 열지 않는다」를 말한다 — 그때 정규화는 그 칸을 비운다(지어내지 않는다).
+    val allowedNoticeUrlHosts: AllowedNoticeUrlHosts? = null,
 ) {
     init {
         val baseAmountKeys = fieldContracts.contractsFor(FieldConcept.BASE_AMOUNT).map { it.rawName }.toSet()
@@ -267,6 +272,49 @@ private val KONEPS_OPERATIONAL_FIELD_ROWS: List<FieldContractRow> =
         // 18C 의 C0 실측이 열린 후보 **전건**에서 그 넷만 봤다. **공고 목록 축**이라 이 열에 선다.
         // 문서의 항목 명세가 「필수」를 선언하지 않아 `OPTIONAL` 이다 — 실측 채움률 100% 는 사실이지만
         // 계약이 아니다(채움률로 필수성을 정하면 다음 창에서 거짓이 될 수 있다).
+        // M18/18D D-1 — 공고 사실 넷. 전부 **공고 목록 축**이라 이 열에 선다. 승인 표에 이 넷의 행이
+        // 없어 근거는 **실측**이고(18C 의 C0 — 키 실림·값 분포), 문서가 항목크기·필수 여부를 적지 않으므로
+        // 전부 `OPTIONAL` 이다(P-16 선례의 판단 그대로 — 실측 채움률로 필수성을 정하지 않는다).
+        //
+        // `scale` 셋은 `OPAQUE_TEXT`(원문 라벨·주소를 고치지 않는다)이고 현장설명 일시만
+        // `DATETIME_NO_ZONE` + `ASSUME_KST` 다 — **마감·개찰과 같은 규칙**이고 새 규칙을 짓지 않는다(D-20).
+        FieldContractRow(
+            rawName = RawKey("cnstrtsiteRgnNm"),
+            concept = FieldConcept.CONSTRUCTION_SITE_REGION,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+        ),
+        FieldContractRow(
+            rawName = RawKey("dcmtgOprtnDt"),
+            concept = FieldConcept.BRIEFING_AT,
+            basis = null,
+            scale = FieldScale.DATETIME_NO_ZONE,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+            sourceZone = SourceZoneRuleId.ASSUME_KST,
+        ),
+        FieldContractRow(
+            rawName = RawKey("dcmtgOprtnPlce"),
+            concept = FieldConcept.BRIEFING_PLACE,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+        ),
+        FieldContractRow(
+            rawName = RawKey("bidNtceDtlUrl"),
+            concept = FieldConcept.NOTICE_DETAIL_URL,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+        ),
         FieldContractRow(
             rawName = RawKey("ntceKindNm"),
             concept = FieldConcept.NOTICE_KIND,
@@ -437,6 +485,15 @@ val KONEPS_COLLECTION_POLICY: EffectiveDatedPolicy<KonepsCollectionPolicyData> =
                         // koneps-collection-016 이 이 배선을 고정한다) — 문서 표기 순서 그대로, [BusinessDivision] 파생.
                         businessCategoryDocumentedLabels =
                             DocumentedVocabulary(BusinessDivision.entries.map { it.label }),
+                        // M18/18D D-19 — **호스트 하나.** 근거는 조사 질의의 실측이다(2026-12-09,
+                        // `tools/census/notice-facts-census.sql` 의 §H): 원문 주소 키의 값이 모집단 전건
+                        // 그 호스트의 https 이고, 형제 주소 키(규격서·표준 공고문 주소들)까지 합쳐도
+                        // 호스트는 그 하나뿐이다. 이름 꼴 관문에서 떨어진 값은 없었다. 지위와 근거는
+                        // `policy-values.md` 의 새 항목이 적는다(D-17 — 「초안, 운영자 확인은 PR 에서」).
+                        //
+                        // **값이 여기 한 자리에만 있다**(설계 검토 값 획득 축 ⓑ) — 다른 조립 자리가
+                        // 없음을 `CollectionPolicyTest` 가 센다. 목록이 넓어지는 날은 그 수가 붉는다.
+                        allowedNoticeUrlHosts = AllowedNoticeUrlHosts(setOf("www.g2b.go.kr")),
                     ),
             ),
     )

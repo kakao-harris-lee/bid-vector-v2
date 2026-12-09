@@ -1,25 +1,14 @@
 package bidvector.procurement
 
 import bidvector.sharedkernel.Basis
-import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
 import io.kotest.matchers.collections.shouldNotContain
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.time.LocalDate
 
-private val REFERENCE_DATE: LocalDate = LocalDate.of(2026, 9, 7)
-
-private val RESOLVED_POLICY: KonepsCollectionPolicyData =
-    when (val resolution = KONEPS_COLLECTION_POLICY.resolve(REFERENCE_DATE)) {
-        is Resolution.Resolved -> {
-            resolution.value
-        }
-
-        is Resolution.NotApplicable -> {
-            error("KONEPS_COLLECTION_POLICY 가 $REFERENCE_DATE 에 해석되지 않는다: ${resolution.reason}")
-        }
-    }
+/** 정책 해소는 [RESOLVED_KONEPS_POLICY] 한 자리다(`CollectionPolicySupport.kt`). */
+private val RESOLVED_POLICY: KonepsCollectionPolicyData = RESOLVED_KONEPS_POLICY
 
 // sizeGate(함수 50줄)는 본문 있는 선언만 잰다 — 「값을 담을 뿐인 프로퍼티 초기화식」은 그
 // 축이 아니다(CleanMigrationColumnTest.kt 관례와 같은 예외, size-policy.properties). 채택
@@ -78,6 +67,11 @@ private val EXPECTED_ADOPTED_FIELD_RAW_NAMES: Set<String> =
         "indstrytyLmtYn",
         // M18/18C D-9 — 공고종류명(§1.5). 수집이 취소를 관측하는 유일한 입력이다.
         "ntceKindNm",
+        // M18/18D D-1 — 공고 사실 넷. 승인 표에 행이 없고 근거는 실측이다(D-17 의 새 항목).
+        "cnstrtsiteRgnNm",
+        "dcmtgOprtnDt",
+        "dcmtgOprtnPlce",
+        "bidNtceDtlUrl",
         // P-13 (a) 승인(§1.11) — 개찰완료(투찰 행) 10행. 평가점수
         // 넷·prcbdrBizno·prcbdrCeoNm·rmrk·cnsttyAccotBidAmtUrl 은 제외돼 등재되지 않는다.
         "opengRsltDivNm",
@@ -172,6 +166,46 @@ class CollectionPolicyTest {
         contracts.contractFor(RawKey("ntceKindNm"))!!.presentIn shouldBe setOf(SourceEndpoint.NOTICE_LIST)
         contracts.contractFor(RawKey("ntceKindNm"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
         contracts.contractsFor(FieldConcept.NOTICE_KIND).map { it.rawName } shouldBe listOf(RawKey("ntceKindNm"))
+    }
+
+    /**
+     * **M18/18D D-1 · D-20** — 공고 사실 넷은 **공고 목록 축**이고 개념마다 자기 키 하나다. 축이 상세
+     * 오퍼레이션으로 잘못 넓어지면 목록 응답에서 값을 읽지 못해 다섯 칸이 조용히 비고, `scale` 이
+     * 어긋나면 일시가 문자열로(또는 라벨이 시각으로) 읽힌다.
+     */
+    @Test
+    fun `공고 사실 넷은 공고 목록 축이고 일시만 시각 축이다 — D-1·D-20`() {
+        val contracts = RESOLVED_POLICY.fieldContracts
+        val noticeList = setOf(SourceEndpoint.NOTICE_LIST)
+
+        listOf(
+            FieldConcept.CONSTRUCTION_SITE_REGION to FieldScale.OPAQUE_TEXT,
+            FieldConcept.BRIEFING_PLACE to FieldScale.OPAQUE_TEXT,
+            FieldConcept.NOTICE_DETAIL_URL to FieldScale.OPAQUE_TEXT,
+            FieldConcept.BRIEFING_AT to FieldScale.DATETIME_NO_ZONE,
+        ).forEach { (concept, scale) ->
+            val rows = contracts.contractsFor(concept)
+            rows.size shouldBe 1
+            rows.single().presentIn shouldBe noticeList
+            rows.single().scale shouldBe scale
+            rows.single().nullability shouldBe FieldNullability.OPTIONAL
+        }
+        // 일시는 마감·개찰과 **같은 규칙**이다 — 새 규칙을 짓지 않는다(D-20).
+        contracts.contractsFor(FieldConcept.BRIEFING_AT).single().sourceZone shouldBe
+            contracts.contractsFor(FieldConcept.DEADLINE_AT).single().sourceZone
+    }
+
+    /**
+     * **M18/18D D-13 · 설계 검토 값 획득 축 ⓑ** — 허용 호스트의 운영 값이 **한 인스턴스에만** 있다.
+     * 다른 조립 자리가 생기면 이 수가 는다(그 값이 두 자리에 살면 한쪽만 좁히는 회귀가 열린다).
+     */
+    @Test
+    fun `허용 호스트는 운영 정책 한 인스턴스의 칸이고 그 집합은 하나다 — D-13·D-19`() {
+        val hosts = RESOLVED_POLICY.allowedNoticeUrlHosts
+
+        hosts.shouldNotBeNull()
+        hosts.values.size shouldBe 1
+        KONEPS_COLLECTION_POLICY.entries.count { (_, data) -> data.allowedNoticeUrlHosts != null } shouldBe 1
     }
 
     /**
