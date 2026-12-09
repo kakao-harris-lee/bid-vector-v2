@@ -6,25 +6,34 @@ package bidvector.procurement
  * 값 객체·어댑터·SQL 어디에도 없다.
  *
  * **견주기는 정확 일치다**(우회 13). 접미 일치(`endsWith`)로 두면 허용 이름으로 **끝나는** 남의 호스트
- * (`evil-<허용이름>` · `<허용이름>.evil.example`)가 지난다. 그래서 이 타입이 `contains` 하나만
- * 내놓고 호출부가 자기 술어를 짓지 못하게 한다.
+ * (`evil-<허용이름>` · `<허용이름>.evil.example`)가 지난다. 그래서 이 타입이 [allows] 를 내놓는다 —
+ * 묻는 쪽이 자기 술어를 짓지 않고 이것을 쓴다.
  *
- * 원소는 **소문자**다(우회 14) — `init` 가 그것을 요구하고, 묻는 쪽은 이미 소문자로 고친 호스트를 준다.
+ * **견주기는 ASCII 대소문자 무시다.** 관측된 호스트를 소문자로 **접지 않는다** — `lowercase()` 는
+ * `java.util.Locale.ROOT` 를 읽고, 그 클래스는 domain 모듈의 바깥 참조 허용 목록 밖이다(바이트코드 층
+ * 게이트가 그 필드 읽기를 짚었다). 접기가 **필요하지도 않다**: 받는 꼴이 호스트 자리를 ASCII 로 가두므로
+ * (`NoticeDetailUrl` KDoc) 대소문자 무시 견주기가 바로 ASCII 접기다 — 로케일로 답이 갈리는 글자가 애초에
+ * 그 자리에 올 수 없다. 정책 쪽은 [init] 가 **ASCII 대문자 없음**을 요구해 등재본을 정규형으로 묶는다.
  * 끝의 점(`<허용이름>.`)은 **다른 이름**이므로 집합에 넣지 않는 한 떨어진다.
+ *
+ * **inline value class 가 아니다.** 그렇게 두면 이 타입을 받는 함수의 바이트코드 이름이
+ * `…-<해시>(…|java.util.Set)` 로 바뀌고, 그 해시는 **서명의 함수**라 매개변수가 하나 바뀔 때마다
+ * 달라진다 — 바이트코드 서명으로 집합을 잠그는 게이트(`FloorTrustGate`)의 열쇠가 매번 낡는다. 형제 값
+ * 객체 다섯([ConstructionSiteRegion] 등)과 같은 `data class` 로 둔다. 이 타입은 배선이 한 번 만들어
+ * 들고 있을 뿐이어서 포장 비용이 재는 자리에 없다.
  */
-@JvmInline
-value class AllowedNoticeUrlHosts(
+data class AllowedNoticeUrlHosts(
     val values: Set<String>,
 ) {
     init {
         require(values.isNotEmpty()) { "허용 호스트 집합은 비어 있을 수 없다 — 비면 주소 축이 조용히 전부 거부다" }
-        require(values.all { it.isNotBlank() && it == it.lowercase() }) {
-            "허용 호스트는 공백이 아닌 소문자여야 한다: $values"
+        require(values.all { host -> host.isNotBlank() && host.none { ch -> ch in 'A'..'Z' } }) {
+            "허용 호스트는 공백이 아닌 ASCII 소문자여야 한다: $values"
         }
     }
 
-    /** 정확 일치 하나 — 접미·부분 일치 술어를 호출부가 짓지 못하게 이 함수만 내놓는다. */
-    fun allows(host: String): Boolean = host in values
+    /** 정확 일치 하나 — 접미·부분 일치 술어를 짓지 않도록 묻는 쪽이 이 함수를 쓴다. */
+    fun allows(host: String): Boolean = values.any { allowed -> allowed.equals(host, ignoreCase = true) }
 }
 
 /**
@@ -89,24 +98,35 @@ data class NoticeDetailUrl private constructor(
          *   * **앵커는 [Regex.matchEntire] 하나가 든다** — 꼴에 `^`·`$` 를 적지 않는다. 그 둘을 적으면
          *     `$` 가 **끝의 줄바꿈 앞에서도** 일치하는 Java 정규식 관례 때문에 「어디까지가 전부인가」가
          *     두 자리에 적히고, 읽는 사람이 그 둘 가운데 어느 것이 서는지 세어야 한다.
-         *   * 스킴은 리터럴 `https://` — 대소문자는 `IGNORE_CASE` 가 접는다(우회 14).
+         *   * 스킴은 `https://` 하나이고 **글자별 집합**으로 적는다 — 대소문자를 받는 일을 플래그가 아니라
+         *     구성이 한다(아래 [ACCEPTED_SHAPE] KDoc · 우회 14).
          *   * 호스트 자리는 `[A-Za-z0-9.-]` 뿐이다 — `@`(사용자 정보)·`:`(포트)·퍼센트·비ASCII 가
          *     **문자 집합 밖**이라 그 꼴은 매칭 자체가 되지 않는다. 끝의 점은 매칭되지만 허용 목록의
          *     원소와 **다른 이름**이라 정확 일치에서 떨어진다. **호스트 이름 자체가 이 꼴에 없다** —
          *     글자 집합만 정하고 허용 여부는 [AllowedNoticeUrlHosts] 의 정확 일치가 정한다(D-13).
-         *   * 호스트 뒤는 **끝이거나 `/`** 다. `?`·`#` 가 호스트 **직후**에 오는 꼴은 받지 않는다 —
-         *     관측에 그 꼴이 없고(조사 질의 §H), 받지 않는 쪽이 fail-closed 다. 그 둘은 경로 **안**에서는
-         *     받는다(허용 호스트 안의 경로·질의는 이 slice 가 막는 것이 아니다 — 설계 검토 「막지 않는 것」).
+         *   * 호스트 뒤는 **끝이거나 경로·질의·조각의 시작**(`/`·`?`·`#`)이다(D-21 문면). 그 셋 밖의
+         *     글자가 호스트 뒤에 오면 매칭이 되지 않는다 — 그래서 사용자 정보(`@`)와 포트(`:`)가 **질의
+         *     꼴에서도** 떨어진다(`…@host?x=1`·`…host:8443?x=1` 음성 test). 허용 호스트 **안**의
+         *     경로·질의는 이 slice 가 막는 것이 아니다(설계 검토 「막지 않는 것」).
          *   * 경로 자리는 **닫힌 양성 집합**이다 — RFC 3986 이 경로·질의·조각에 쓰는 글자
          *     (unreserved `A-Za-z0-9._~-` · sub-delims `!$&'()*+,;=` · `:@` · 구분자 `/?#`)와, 퍼센트는
          *     **`%` + 16진 두 자리**로만. 부정 클래스(「…를 뺀 전부」)로 두면 비ASCII·각괄호·따옴표·깨진
          *     퍼센트가 **지나간다**(28 표본 대조에서 그 넷이 실제로 지났고, 그 가운데 셋은 표준 해석기가
          *     던지는 꼴이다 — 즉 두 해석기가 갈리는 자리가 열려 있었다).
          */
+        /**
+         * **플래그를 쓰지 않는다.** Kotlin 의 `RegexOption.IGNORE_CASE` 는 `CASE_INSENSITIVE` 에
+         * **`UNICODE_CASE` 를 함께** 건다. 그러면 `[A-Za-z]` 가 ASCII 로 **접히는** 비ASCII 글자까지
+         * 받는다 — 실측: 켈빈 기호 `K`(U+212A)·점 없는 `ı`(U+0131)·점 있는 `İ`(U+0130)·긴 `ſ`(U+017F)
+         * 넷이 호스트 자리를 지났다(Java 의 `CASE_INSENSITIVE` **단독**은 넷을 거부한다 — 그 차이 때문에
+         * 저장소 밖 탐침이 이 구멍을 못 봤다). 그 꼴이 지나면 대소문자 무시 견주기가 허용 이름과 같다고
+         * 하므로 **동음이의 호스트가 끝까지 받아진다**. 그래서 스킴을 글자별로 적고 플래그를 걷어
+         * 호스트 자리를 ASCII 로 **닫는다**.
+         */
         private val ACCEPTED_SHAPE =
             Regex(
-                """https://([A-Za-z0-9.-]+)(/(?:[A-Za-z0-9._~!$&'()*+,;=:@/?#-]|%[0-9A-Fa-f]{2})*)?""",
-                RegexOption.IGNORE_CASE,
+                """[Hh][Tt][Tt][Pp][Ss]://([A-Za-z0-9.-]+)""" +
+                    """([/?#](?:[A-Za-z0-9._~!$&'()*+,;=:@/?#-]|%[0-9A-Fa-f]{2})*)?""",
             )
 
         /** 관측 경로 — 계약을 요구한다(위 KDoc). 계약 키에 값이 없거나 네 축을 못 지나면 `null`. */
@@ -132,12 +152,7 @@ data class NoticeDetailUrl private constructor(
             allowedHosts: AllowedNoticeUrlHosts,
         ): NoticeDetailUrl? {
             val trimmed = raw.trim()
-            val host =
-                ACCEPTED_SHAPE
-                    .matchEntire(trimmed)
-                    ?.groupValues
-                    ?.get(1)
-                    ?.lowercase()
+            val host = ACCEPTED_SHAPE.matchEntire(trimmed)?.groupValues?.get(1)
             return if (host != null && allowedHosts.allows(host)) NoticeDetailUrl(trimmed) else null
         }
     }

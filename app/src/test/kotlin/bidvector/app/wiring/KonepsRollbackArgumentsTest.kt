@@ -1,8 +1,10 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.persistence.ReleaseIdentifier
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.collection.KonepsEndpointProperties
 import bidvector.app.collection.KonepsOpeningEndpointProperties
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CollectedAxisStore
 import bidvector.procurement.NoticeId
@@ -162,6 +164,7 @@ class KonepsRollbackArgumentsTest {
         context.register(wiring)
         context.registerBean(Clock::class.java, Supplier { Clock { fixedNow } })
         context.registerBean(ReleaseIdentifier::class.java, Supplier { WIRING_TEST_RELEASE })
+        context.registerBean(AllowedNoticeUrlHosts::class.java, Supplier { TEST_NOTICE_URL_HOSTS })
         context.registerBean(DataSource::class.java, Supplier { PGSimpleDataSource() })
         val failure = runCatching { context.refresh() }.exceptionOrNull()
         return Booted(context, failure)

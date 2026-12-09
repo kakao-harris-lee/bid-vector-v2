@@ -2,10 +2,12 @@ package bidvector.app.wiring
 
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.collection.CollectionRunner
 import bidvector.app.collection.KonepsCredentialProperties
 import bidvector.app.collection.KonepsEndpointProperties
 import bidvector.app.collection.MockKonepsHttp
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CallBudgetLedger
 import bidvector.procurement.CollectionReferenceDate
@@ -66,6 +68,7 @@ class CollectionWiringTest {
         context.registerBean(DataSource::class.java, Supplier { PGSimpleDataSource() })
         // M9/OPS-10 — 행을 쓰는 조립은 릴리스 식별자를 요구한다(출하는 `ReleaseWiring` 이 낸다).
         context.registerBean(ReleaseIdentifier::class.java, Supplier { WIRING_TEST_RELEASE })
+        context.registerBean(AllowedNoticeUrlHosts::class.java, Supplier { TEST_NOTICE_URL_HOSTS })
         val failure = runCatching { context.refresh() }.exceptionOrNull()
         return Booted(context, failure)
     }
@@ -134,6 +137,7 @@ class CollectionWiringTest {
         context.registerBean(DataSource::class.java, Supplier { PGSimpleDataSource() })
         // M9/OPS-10 — 행을 쓰는 조립은 릴리스 식별자를 요구한다(출하는 `ReleaseWiring` 이 낸다).
         context.registerBean(ReleaseIdentifier::class.java, Supplier { WIRING_TEST_RELEASE })
+        context.registerBean(AllowedNoticeUrlHosts::class.java, Supplier { TEST_NOTICE_URL_HOSTS })
 
         val failure = runCatching { context.refresh() }.exceptionOrNull()
 

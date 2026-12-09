@@ -124,6 +124,8 @@ class NoticeDetailUrlTest {
                 "https://WWW.G2B.GO.KR/a",
                 "https://$ALLOWED_HOST/a%2Fb",
                 "https://$ALLOWED_HOST/a?x=1#b",
+                "https://$ALLOWED_HOST?x=1",
+                "https://$ALLOWED_HOST#a",
             )
 
         accepted.forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldNotBeNull() }
@@ -152,6 +154,11 @@ class NoticeDetailUrlTest {
         NoticeDetailUrl.restore("https://$ALLOWED_HOST/a\nb", HOSTS).shouldBeNull()
         NoticeDetailUrl.restore("$OBSERVED_SHAPE 뒤에 붙은 말", HOSTS).shouldBeNull()
         NoticeDetailUrl.restore("앞에 붙은 말 $OBSERVED_SHAPE", HOSTS).shouldBeNull()
+        // **제어 문자는 공백류가 아니다** — Kotlin `trim()` 은 `Character.isWhitespace` 만 깎으므로
+        // 끝의 제어 문자는 남아 꼴에서 떨어진다. (Java `String.trim()` 은 U+0020 이하를 전부 깎는다 —
+        // 그 차이 때문에 바깥 실측을 Kotlin 과 같은 깎기로 다시 쟀다.)
+        NoticeDetailUrl.restore("$OBSERVED_SHAPE\u0001", HOSTS).shouldBeNull()
+        NoticeDetailUrl.restore("$OBSERVED_SHAPE\u007f", HOSTS).shouldBeNull()
     }
 
     /**
@@ -171,15 +178,28 @@ class NoticeDetailUrlTest {
         ).forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldBeNull() }
     }
 
-    /** **③ 호스트 뒤는 끝이거나 `/`** 다 — 직후의 `?`·`#` 는 받지 않는다(관측에 없는 꼴 · fail-closed). */
+    /**
+     * **③ 호스트 뒤는 끝이거나 경로·질의·조각의 시작**(`/`·`?`·`#`)이다(D-21 문면). 그 셋 밖의 글자가
+     * 호스트 뒤에 오면 매칭이 되지 않으므로, 자격 글자(`@`·`:`)는 **질의 꼴에서도** 떨어진다 — 한 꼴만
+     * 재면 「경로 꼴은 막고 질의 꼴은 통과」하는 판이 초록이 된다.
+     */
     @Test
-    fun `호스트 뒤는 끝이거나 슬래시다`() {
-        NoticeDetailUrl.restore("https://$ALLOWED_HOST", HOSTS).shouldNotBeNull()
-        NoticeDetailUrl.restore("https://$ALLOWED_HOST/", HOSTS).shouldNotBeNull()
-        NoticeDetailUrl.restore("https://$ALLOWED_HOST?x=1", HOSTS).shouldBeNull()
-        NoticeDetailUrl.restore("https://$ALLOWED_HOST#a", HOSTS).shouldBeNull()
-        // 경로 **안**의 질의·조각은 받는다(경계 밖이다).
-        NoticeDetailUrl.restore("https://$ALLOWED_HOST/a?x=1#b", HOSTS).shouldNotBeNull()
+    fun `호스트 뒤는 끝이거나 경로·질의·조각의 시작이다`() {
+        listOf(
+            "https://$ALLOWED_HOST",
+            "https://$ALLOWED_HOST/",
+            "https://$ALLOWED_HOST?x=1",
+            "https://$ALLOWED_HOST#a",
+            "https://$ALLOWED_HOST/a?x=1#b",
+        ).forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldNotBeNull() }
+
+        listOf(
+            "https://evil.example@$ALLOWED_HOST?x=1",
+            "https://$ALLOWED_HOST:8443?x=1",
+            "https://evil-$ALLOWED_HOST?x=1",
+            "https://$ALLOWED_HOST.evil.example?x=1",
+            "https://$ALLOWED_HOST.?x=1",
+        ).forEach { probe -> NoticeDetailUrl.restore(probe, HOSTS).shouldBeNull() }
     }
 
     @Test
@@ -222,6 +242,54 @@ class NoticeDetailUrlTest {
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(emptySet()) }
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf("WWW.G2B.GO.KR")) }
         shouldThrow<IllegalArgumentException> { AllowedNoticeUrlHosts(setOf(" ")) }
+    }
+
+    /**
+     * **대소문자 무시 견주기는 비ASCII 에서도 접는다 — 닿기 전에 꼴이 막는다.** JDK 실측: 켈빈 기호
+     * `K`(U+212A)는 `k` 로, 점 없는 `ı`(U+0131)와 점 있는 `İ`(U+0130)는 `i` 로, 긴 `ſ`(U+017F)는
+     * `s` 로 접힌다. 그래서 [AllowedNoticeUrlHosts.allows] **혼자서는** 이 호스트들을 허용 이름과 같다고
+     * 한다 — 아래가 그것을 잰다. 막는 것은 받는 꼴이다: 호스트 자리가 ASCII 로 닫혀 있어 그 값이 견주기에
+     * **닿지 않는다**.
+     *
+     * 그래서 이 test 는 **꼴의 호스트 자리를 넓히는 변경을 먼저 막는 자리**다 — 넓히면 같은 표본이
+     * `restore` 에서 살아나 아래 둘째 줄이 붉어진다.
+     */
+    @Test
+    fun `비ASCII 접힘 글자는 견주기에 닿지 않는다 — 꼴이 먼저 막는다`() {
+        val foldingHosts = AllowedNoticeUrlHosts(setOf("site.i.s.example"))
+        listOf("site.ı.s.example", "site.İ.s.example", "site.i.ſ.example")
+            .forEach { homoglyph ->
+                foldingHosts.allows(homoglyph) shouldBe true
+                NoticeDetailUrl.restore("https://$homoglyph/a", foldingHosts).shouldBeNull()
+            }
+
+        val kelvin = ALLOWED_HOST.replace("k", "K")
+        HOSTS.allows(kelvin) shouldBe true
+        NoticeDetailUrl.restore("https://$kelvin/a", HOSTS).shouldBeNull()
+    }
+
+    /**
+     * **해소 자리는 하나이고, 해소되지 않으면 값을 지어내지 않는다**(D-13). 배선 빈이 이 함수를 부르므로
+     * 이 한 줄이 「선택 주입·기본 인자·둘째 제공 자리를 두지 않는다」의 근거다 — 정책에 허용 호스트가
+     * 없으면 주소 축이 조용히 꺼지는 대신 **기동이 실패한다**.
+     */
+    @Test
+    fun `정책에 허용 호스트가 없으면 값을 지어내지 않고 던진다`() {
+        shouldThrow<IllegalStateException> {
+            RESOLVED_KONEPS_POLICY.copy(allowedNoticeUrlHosts = null).requireNoticeUrlHosts()
+        }
+        RESOLVED_KONEPS_POLICY.requireNoticeUrlHosts().allows(ALLOWED_HOST) shouldBe true
+    }
+
+    /**
+     * `data class` 라 `copy` 가 생긴다 — 불변식은 **주 생성자의 `init`** 에 있으므로 `copy` 로 지은 값도
+     * 그것을 지난다(정책 판을 손으로 바꿔 끼우는 길이 불변식을 비껴가지 않는다).
+     */
+    @Test
+    fun `copy 로 지은 허용 목록도 불변식을 지난다`() {
+        shouldThrow<IllegalArgumentException> { HOSTS.copy(values = emptySet()) }
+        shouldThrow<IllegalArgumentException> { HOSTS.copy(values = setOf("WWW.G2B.GO.KR")) }
+        HOSTS.copy(values = setOf("other.example")).allows("OTHER.EXAMPLE") shouldBe true
     }
 
     private fun observationWith(url: String): RawNoticeObservation =
