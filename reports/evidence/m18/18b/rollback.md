@@ -7,8 +7,8 @@
 
 ```
 $ git rev-parse HEAD
-35053bcc39b8fc63004350b6e174315ff703f59c
-$ git cat-file -t 35053bcc39b8fc63004350b6e174315ff703f59c
+adbf1344418245a724f2f713f4fc109df91633bb
+$ git cat-file -t adbf1344418245a724f2f713f4fc109df91633bb
 commit
 $ git rev-parse b53a9d9751ed23bc6145101193512e09fd5f45d6
 b53a9d9751ed23bc6145101193512e09fd5f45d6
@@ -87,14 +87,14 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 
 | 축 | 결과 |
 | --- | --- |
-| ② 되돌릴 목록(기계 산출) | **63 줄** — 신설 **5**(`A`) · 수정 **58**(`M`) |
+| ② 되돌릴 목록(기계 산출) | **65 줄** — 신설 **5**(`A`) · 수정 **60**(`M`) |
 | ① 복원 명령 | exit **0** |
 | ①b 복원 직후 추적되지 않은 잔여 | `??` **0 줄** |
 | ③ 복원 뒤 원천과의 diff | **0 줄** |
 | 트리 동일성(`git diff-index --quiet <원천> -- <in_scope>`) | exit **0** |
-| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **63 줄** · 목록에만 **0** · 되돌림에만 **0** |
+| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **65 줄** · 목록에만 **0** · 되돌림에만 **0** |
 | ④ 컴파일(`npm run typecheck`) | exit **0** |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,495**(실측 HEAD 의 2,592 에서 이 slice 가 더한 97 이 그대로 빠진 수) |
+| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,495**(실측 HEAD 의 2,596 에서 이 slice 가 더한 101 이 그대로 빠진 수) |
 | ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:tests` 0 · `build` 0 · `gate:boundary-canary` 0 |
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
