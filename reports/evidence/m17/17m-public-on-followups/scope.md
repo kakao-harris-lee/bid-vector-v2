@@ -30,6 +30,9 @@ acceptance_commands:   # job `container` 는 CI 가 정본이다. 이 slice 의 
   - bash -n tools/prod-guards-check.sh
   - bash -n tools/prod-env.sh
   - bash -n tools/prod-proxy-sites-check.sh
+  - bash -n tools/census/apply-readonly-role.sh      # 계약 갱신 ④ — ① 이 그 둘을 in_scope 에 들였으나 이 목록에 없었다
+  - bash -n tools/census/readonly-role-check.sh
+  - ./tools/census/readonly-role-check.sh  # 자체 하네스(일회용 DB 컨테이너) — 운영·dev DB 에 닿지 않는다
   - ./tools/one-command-check.sh           # job `check`(빌드 래퍼로) — CI 가 정본이다
   - python3 tools/duplication-ratchet.py
 rollback: reports/evidence/m17/17m-public-on-followups/rollback.md
@@ -96,6 +99,23 @@ LOW 6** 을 **이 PR 에서 전부 닫는다**(이 PR 자체가 후속 묶음이
 새 절(「갱신 — 2026-12-08 22:22 KST」)로 갱신한다 — 역시 **메모에 없는 것은 적지 않는다**.
 
 ③ main 병합(`cbabe9d44` — #249 · #257 · #250 · #256 포함) · 복원 원천을 그 SHA 로 옮김(verifier 직전의 병합, 2026-12-11).
+
+④ **verifier(ready-for-review · 장부 low 2)와 code-reviewer r4(approve · MEDIUM 1)를 받고(팀장 · 2026-12-11).**
+산출물 지적은 code-reviewer 의 하나다 — 이 PR 에서 닫는다.
+
+- **`milestone-17.md` 의 예약 실행 문장 둘을 그 뒤의 사실로 잇는다.** 종결 절의 문단과 운영자 걸음 6 행이
+  「원인은 확인하지 못했다」에서 멈춰 있다. 병합으로 들어온 runbook 의 「왜 매시간인가」는 더 넓은 관측과 짚은
+  원인과 이미 나간 처방(#256)을 든다 — 한 저장소의 두 문서가 다른 때를 말한다. 그날의 사실(다섯 가운데
+  하나 · 그날은 원인을 확인하지 못했다)은 남기고, 뒤를 잇는다: 이틀을 더 읽은 관측이 원인을 저장소 밖으로
+  짚었고 예약을 매시간으로 옮겼으며, 그 처방이 누락을 견디는지는 머지 뒤 48 시간의 실측으로 잰다. 「예약
+  감시가 선다」로는 여전히 적지 않는다. 문면은 팀장이 정해 건넨 그대로다.
+- **acceptance 목록에 셋을 더했다**(위 yaml). ① 이 census 의 두 스크립트를 in_scope 에 들였으나 그 점검이
+  목록에 없었다(명령 장부와 CI 에는 있었다).
+- **rollback 의 셋째 단언은 비교 상대를 밝힌다.** 「아홉 같고 둘 다르다」는 앞 복원 원천과의 비교였다 —
+  규율이 말하는 상대(착수 base)와의 수를 함께 적는다.
+- **main 을 한 번 더 따라잡는다.** main 의 보호 규칙이 머지되는 브랜치가 main 의 지금 판을 품기를 요구하고,
+  web 줄의 PR(#252)이 먼저 머지됐다. 고정 SHA `a785bb4af744adec31af7c1970043030843cb50d` 를 병합하고 복원 원천을
+  그 SHA 로 옮긴다(#252 의 경로와 이 slice 의 경로는 겹침 0).
 
 ## 하네스 레인 변경
 
