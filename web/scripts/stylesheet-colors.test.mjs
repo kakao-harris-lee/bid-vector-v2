@@ -6,6 +6,7 @@ import {
   ancestorSelectorOf,
   colorRefsOf,
   compose,
+  flattenedAtRules,
   importedStylesheetsOf,
   leftoverOf,
   literalOffenders,
@@ -14,6 +15,7 @@ import {
   pairingOf,
   resolvedHexOf,
   rulesOf,
+  tokenDefinitionOffenders,
 } from './stylesheet-colors.mjs';
 
 /**
@@ -172,6 +174,66 @@ describe('색 리터럴 — 양성·음성', () => {
     expect(
       literalOffenders(sheet(rule('.a', '--bv-border: 2px;', 'border: var(--bv-border) solid var(--color-line);'))),
     ).toStrictEqual([]);
+  });
+});
+
+/**
+ * **색 토큰을 정의할 수 있는 자리**(계약 D-27′ · verifier M-1). 앞 판의 예외는 규칙의 머리만
+ * 보았고 파일도 맥락도 묻지 않았다 — 넓은 폭 전용 블록이나 둘째 시트에서 색 하나를 다시
+ * 정의하면 이 층은 옛 값으로 재서 초록이었다(두 길 모두 실측에서 초록).
+ */
+describe('색 토큰의 정의 자리와 이름의 유일성', () => {
+  const palette = { isPaletteSheet: true };
+  const dark = (...declarations) =>
+    ['@layer base {', '@media (prefers-color-scheme: dark) {', rule(':root', ...declarations), '}', '}'].join('\n');
+
+  it('팔레트 파일의 무조건 블록은 정의 자리다 — 테마 블록과 뿌리 둘 다', () => {
+    expect(tokenDefinitionOffenders(rule('@theme static', '--color-a: #000000;'), palette)).toStrictEqual([]);
+    expect(
+      tokenDefinitionOffenders(['@layer base {', rule(':root', '--color-b: #111111;'), '}'].join('\n'), palette),
+    ).toStrictEqual([]);
+  });
+
+  it('이 층이 읽는 어두운 판 블록도 정의 자리다 — 같은 이름이 판마다 한 번씩은 선다', () => {
+    const css = [rule('@theme static', '--color-a: #000000;'), dark('--color-a: #ffffff;')].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toStrictEqual([]);
+  });
+
+  it('그 밖의 조건 블록 안에서는 정의할 수 없다 — 넓은 폭 전용 블록', () => {
+    const css = ['@media (min-width: 1024px) {', rule(':root', '--color-a: #d9d4cc;'), '}'].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toHaveLength(1);
+    expect(tokenDefinitionOffenders(css, palette)[0]).toContain('정의할 수 있는 자리가 아니다');
+  });
+
+  it('팔레트 파일이 아니면 뿌리에서도 정의할 수 없다', () => {
+    expect(tokenDefinitionOffenders(rule(':root', '--color-a: #d9d4cc;'))).toHaveLength(1);
+  });
+
+  it('한 판에서 둘째 정의는 위반이다 — 무조건 블록이 둘이면 뒤 층의 것이 칠해진다', () => {
+    const css = [
+      rule('@theme static', '--color-a: #000000;'),
+      ['@layer base {', rule(':root', '--color-a: #d9d4cc;'), '}'].join('\n'),
+    ].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toHaveLength(1);
+    expect(tokenDefinitionOffenders(css, palette)[0]).toContain('2 번째 정의');
+  });
+
+  it('색이 아닌 눈금 토큰은 이 축이 보지 않는다', () => {
+    expect(tokenDefinitionOffenders(rule(':root', '--text-24: 1.5rem;'))).toStrictEqual([]);
+  });
+});
+
+/** **블록을 펼쳐 넣는 at-rule**(계약 D-30 · verifier L-2) — 그 안의 색은 어느 축에도 들지 않는다. */
+describe('펼쳐 넣는 at-rule', () => {
+  it('규칙 안에 선 그것을 찾는다 — 양성 대조', () => {
+    expect(flattenedAtRules(sheet(rule('.a', '@apply text-[#d9d4cc];')))).toStrictEqual(['@apply text-[#d9d4cc]']);
+  });
+
+  it('없으면 빈 목록이다 — 음성 대조', () => {
+    expect(flattenedAtRules(sheet(rule('.a', 'color: var(--color-ink);')))).toStrictEqual([]);
   });
 });
 
