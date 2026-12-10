@@ -1611,7 +1611,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorBody"
         "409":
-          description: "그 전이를 지금 상태가 받지 않거나(INVALID_TRANSITION) 시스템 전용 명령이거나(SYSTEM_ACTOR_NOT_PERMITTED) 경합(EDIT_SESSION_CONFLICT) 또는 공고를 뜰 수 없다(NOTICE_SNAPSHOT_UNAVAILABLE)"
+          description: "그 전이를 지금 상태가 받지 않거나(INVALID_TRANSITION) 경합(EDIT_SESSION_CONFLICT)이다. **이 표면은 스냅샷을 뜨지 않으므로** 그 사유는 낼 수 없다(형제들의 같은 문장은 이 slice 가 고치지 않는다 — 알려진 제한)"
           content:
             application/json:
               schema:
