@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17m-pulse-cadence
 base_sha: e5f569993caef3ee0c6f561049393515c9530d7f   # main, PR #249 머지 커밋
-head_sha: 636b736b14c70360892482dbcaf906c94c379342   # 마지막 산출물 커밋(뒤에 오는 것은 evidence 뿐)
+head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다 — 라운드마다 움직인다>
 in_scope:
   - .github/workflows/pulse.yml            # cron 한 줄과 그 줄의 주석
   - tools/pulse-workflow-contract.py       # 예약 간격의 상한(유도 술어의 수)과 그 사유 문면
