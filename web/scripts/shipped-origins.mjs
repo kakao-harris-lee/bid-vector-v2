@@ -18,6 +18,7 @@
 // 패키지의 스타일시트가 선언한 `url()` 수에서 읽는다 — 패키지의 판이 바뀌어 부분집합이 늘거나
 // 줄면 번들 쪽 등식이 그 자리에서 붉는다.
 
+import { JSDOM } from 'jsdom';
 import ts from 'typescript';
 
 /** 서체 패키지 — 이름으로 못박는다(디렉터리 이름은 npm 별칭으로 바뀔 수 있다). */
@@ -131,6 +132,184 @@ export function remoteCssOffenders(cssText) {
  */
 export function remoteHtmlOrigins(html) {
   return [...remoteOriginsOf(html)];
+}
+
+/**
+ * **우리 출처의 자리** — 실재하지 않는 이름이다(`.invalid` 는 예약된 최상위 이름이라 등록될 수
+ * 없다). 기준이 실재하는 호스트면 그 호스트를 가리키는 주소가 조용히 「우리 것」이 된다.
+ */
+export const OUR_ORIGIN_BASE = 'https://web.invalid/';
+
+/** 해석기가 읽지 못한 값의 표지 — 읽지 못한 주소는 통과시키지 않는다. */
+export const UNREADABLE_VALUE = '(읽지 못한 주소)';
+
+/**
+ * **값 하나가 바깥을 가리키는가 — 글자가 아니라 해석으로 묻는다**(cr r2 verifier F-1 · D-25).
+ *
+ * 글자 술어는 세 라운드 연속으로 틈을 냈다(속성 열거 · 글자 면제 · 그리고 프로토콜 상대의 IP ·
+ * 역빗금 · 빗금을 줄인 교차 스킴). 꼴을 하나 더 적는 대신 **브라우저가 쓰는 그 해석기**에 묻는다:
+ * 기준을 실재하지 않는 우리 출처로 두고 값을 풀어, 호스트가 있고 출처가 기준과 다르면 바깥이다.
+ *
+ * 호스트가 없는 스킴(자료를 품은 주소 · 전자우편 · 전화)은 바깥이 아니다 — 불러오는 것이 없다.
+ *
+ * `unreadableIsOutside` 는 **값 전체가 주소인 자리**(HTML 속성값 · CSS 후보)에서만 켠다. 우리
+ * 원문의 문자열 리터럴은 거의 전부 주소가 아니고(실측 7,880 중 주소는 하나), 거기서 「읽지
+ * 못함」은 「주소가 아님」과 같은 뜻이다 — 실제로 되돌아갈 주소를 거르는 가드의 리터럴이 그
+ * 규칙에 걸린다. 그 축에서 읽지 못하는 주소 조각은 [assembledOriginFragments] 가 이미 문다.
+ */
+export function resolvedOutsideOrigin(value, { base = OUR_ORIGIN_BASE, unreadableIsOutside = true } = {}) {
+  if (typeof value !== 'string' || value.trim() === '') {
+    return undefined;
+  }
+  let resolved;
+  try {
+    resolved = new URL(value, base);
+  } catch {
+    return unreadableIsOutside ? UNREADABLE_VALUE : undefined;
+  }
+  if (resolved.host === '') {
+    return undefined;
+  }
+  return resolved.origin === new URL(base).origin ? undefined : resolved.origin;
+}
+
+/**
+ * **해석과 글자의 합집합**(D-26). 값 전체가 주소인 자리는 해석이 잡고, 긴 글 가운데 박힌 주소는
+ * 글자 술어가 잡는다. 합집합은 조이기만 한다 — 옛 판이 붉던 자리가 초록이 되는 길이 없다.
+ */
+export function originFindingsOf(value, options = {}) {
+  const found = new Set(remoteOriginsOf(value));
+  const resolved = resolvedOutsideOrigin(value, options);
+  if (resolved !== undefined) {
+    found.add(resolved);
+  }
+  return [...found];
+}
+
+/**
+ * **진입 문서는 해석기로 푼다**(D-27 ①). 속성 이름을 고르지 않는다 — 고르는 순간 열거이고, 이
+ * 게이트는 열거 때문에 두 번 뚫렸다. 문자 참조(`&#47;`)도 해석기가 푼다.
+ */
+export function htmlAttributeCandidates(html) {
+  const { document } = new JSDOM(html).window;
+  const candidates = [];
+  for (const element of document.querySelectorAll('*')) {
+    for (const attribute of element.attributes) {
+      candidates.push({ element: element.tagName.toLowerCase(), name: attribute.name, value: attribute.value });
+    }
+  }
+  return candidates;
+}
+
+export function htmlOutsideFindings(html, options = {}) {
+  const findings = [];
+  for (const candidate of htmlAttributeCandidates(html)) {
+    const outside = resolvedOutsideOrigin(candidate.value, options);
+    if (outside !== undefined) {
+      findings.push(`${candidate.element}@${candidate.name}=${candidate.value} → ${outside}`);
+    }
+  }
+  for (const origin of remoteHtmlOrigins(html)) {
+    findings.push(`글자: ${origin}`);
+  }
+  return findings;
+}
+
+/**
+ * **문서의 꼴** — (요소 · 속성 **이름**) 다중집합이다. 값은 들지 않는다(해시가 든 이름이 매
+ * 빌드 바뀐다). 연결 힌트처럼 **요청을 내지 않아 여정이 보지 못하는** 줄은 이 등식이 막는다
+ * (D-28): 요소나 속성을 더하려면 아래 정본을 고치는 diff 가 남는다.
+ */
+export function documentShapeOf(html) {
+  const { document } = new JSDOM(html).window;
+  return [...document.querySelectorAll('*')]
+    .map((element) => {
+      const names = [...element.attributes].map((attribute) => attribute.name).sort();
+      return names.length === 0 ? element.tagName.toLowerCase() : `${element.tagName.toLowerCase()}[${names.join(' ')}]`;
+    })
+    .sort();
+}
+
+/** 인라인 스크립트·스타일의 글자 — 주소를 꽂는 자리라 **없어야 한다**(D-28). */
+export function inlineScriptOrStyleText(html) {
+  const { document } = new JSDOM(html).window;
+  return [...document.querySelectorAll('script:not([src]), style')]
+    .map((element) => element.textContent.trim())
+    .filter((text) => text !== '')
+    .join('\n');
+}
+
+/** 원문 진입 문서의 정본(2026-12-11 실측). 18R-2 가 `theme-color` 를 두 판의 짝으로 만들면 그 slice 가 고친다. */
+export const ENTRY_DOCUMENT_SHAPE = [
+  'body',
+  'div[id]',
+  'head',
+  'html[lang]',
+  'meta[charset]',
+  'meta[content name]',
+  'meta[content name]',
+  'script[src type]',
+  'title',
+];
+
+/**
+ * 번들러가 더하는 꼴(실측 — 두 번의 빌드에서 같았다): 진입 스크립트에 `crossorigin` 이 붙고,
+ * 스타일시트 `<link>` 한 줄이 선다.
+ */
+export const BUNDLER_SHAPE_CHANGE = {
+  removed: ['script[src type]'],
+  added: ['link[crossorigin href rel]', 'script[crossorigin src type]'],
+};
+
+export function builtDocumentShape(shape = ENTRY_DOCUMENT_SHAPE, change = BUNDLER_SHAPE_CHANGE) {
+  const built = [...shape];
+  for (const one of change.removed) {
+    const at = built.indexOf(one);
+    if (at < 0) {
+      throw new Error(`번들러가 걷는다고 적힌 꼴이 원문에 없다: ${one}`);
+    }
+    built.splice(at, 1);
+  }
+  return [...built, ...change.added].sort();
+}
+
+/** `url()` 의 값과 모든 따옴표 문자열 — 스타일시트에서 주소가 설 수 있는 자리 전부다(D-27 ②). */
+const CSS_URL_VALUE = /url\(\s*(?:(['"])((?:[^\\]|\\.)*?)\1|([^'")]*))\s*\)/giu;
+const CSS_QUOTED_VALUE = /(['"])((?:[^\\\n]|\\.)*?)\1/giu;
+
+export function cssValueCandidates(cssText) {
+  const candidates = [];
+  for (const match of cssText.matchAll(CSS_URL_VALUE)) {
+    candidates.push((match[2] ?? match[3] ?? '').trim());
+  }
+  for (const match of cssText.matchAll(CSS_QUOTED_VALUE)) {
+    candidates.push(match[2]);
+  }
+  return candidates;
+}
+
+/**
+ * 스타일시트가 가리키는 바깥 — 후보마다 해석하고, **역빗금이 든 후보는 해석하지 않고 위반**이다
+ * (이스케이프 해석기를 들이지 않는다 · 18A 가 문자 참조를 다룬 것과 같은 꼴). 글자 술어와의
+ * 합집합은 호출부가 전문으로 함께 잰다.
+ */
+export function cssOutsideFindings(cssText, { reported = [], ...options } = {}) {
+  // 글자 술어는 프로토콜 상대를 `//host` 로 적고 해석은 `https://host` 로 적는다 — 같은 위반이
+  // 두 꼴로 세어지지 않게 **해석한 출처로 맞대어** 센다.
+  const already = new Set(reported.map((one) => resolvedOutsideOrigin(one, options) ?? one));
+  const findings = [];
+  for (const candidate of cssValueCandidates(cssText)) {
+    if (candidate.includes('\\')) {
+      findings.push(`역빗금이 든 후보: ${candidate}`);
+      continue;
+    }
+    const outside = resolvedOutsideOrigin(candidate, options);
+    // 글자 술어가 **같은 출처**를 이미 들었으면 두 번 세지 않는다 — 합집합이지 중복이 아니다.
+    if (outside !== undefined && !already.has(outside)) {
+      findings.push(`${candidate} → ${outside}`);
+    }
+  }
+  return findings;
 }
 
 /**
