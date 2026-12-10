@@ -246,13 +246,56 @@ class BidTransitionTableTest {
      * 이유는 유도의 **입력이 넓어지면** 집합이 조용히 커지기 때문이다(빼기의 도착을 하나 더 두면
      * 기본 목록과 개정 알림이 함께 좁아진다).
      *
-     * 둘째 줄은 **거동을 넓히지 않았다는 증인**이다 — 건너뜀은 이 집합에 들지 않는다
-     * (`OPEN-18E-SKIPPED-NOTICE-REVISION-ALERT`).
+     * **거동을 넓히지 않았다는 증인은 이 자리가 아니다** — `NotificationSweepTest` 의 「건너뛴 건의
+     * 공고 개정은 지금처럼 알린다」 하나다(계약 갱신 ② D-29 ③). 앞 판은 여기에 「건너뜀이 그 집합에
+     * 없다」를 한 줄 더 두고 그것을 증인으로 귀속했는데, 위 줄이 집합을 원소 하나로 못 박으므로 그
+     * 줄은 **위 줄이 붉지 않는 한 실패할 수 없는 항진**이었다. 걷었다.
      */
     @Test
-    fun `입찰함 밖은 뺀 건 하나이고 건너뜀은 그 집합에 없다`() {
+    fun `입찰함 밖은 뺀 건 하나다`() {
         OUT_OF_BID_BOX_STATES shouldBe setOf(BidStateTag.REMOVED_FROM_BID_BOX)
-        (BidStateTag.SKIPPED in OUT_OF_BID_BOX_STATES) shouldBe false
+    }
+
+    /**
+     * D-11 의 **도달 가능성**(계약 갱신 ② D-25) — 자식 행을 가진 상태에서 **뺄 수 있는 상태로 가는
+     * 길이 표에 없다**.
+     *
+     * 아래 교집합 단언은 「도착이 겹치지 않는가」만 보므로 `BID_PLANNED → WATCHING` 같은 **새 간선**을
+     * 보지 못한다(골든 목록은 표가 바뀐 것만 말하고 그 변화가 불변식을 깼는지는 말하지 않는다).
+     * 그래서 표만으로 닫힘을 계산한다: 초안·기록을 낳는 명령의 도착에서 출발해 간선을 따라 닿는
+     * 상태가 뺄 수 있는 집합과 만나지 않는다.
+     *
+     * **마감 되돌림의 행은 그 계산에서 뺀다.** 그 행의 출발은 「마감 지남」 하나인데 표는 판정 직전
+     * 상태를 모르므로(그 값은 타임라인이 든다) 표 위의 도달성으로는 마감 전 넷 전부가 도착으로
+     * 보인다. 그 한 자리는 `BidCaseWorkflowTest` 의 **대응표 값 축** 단언이 진다 — 그 예외를 여기
+     * 이름으로 적어 둔다(적지 않으면 이 계산이 왜 그 행을 빼는지가 뒷날 사라진다).
+     */
+    @Test
+    fun `자식 행을 가진 상태에서 뺄 수 있는 상태로 가는 길이 없다`() {
+        val edges = BID_TRANSITIONS.filterKeys { it.command != BidCommandTag.REVOKE_DEADLINE_PASSED }
+        val childBearing =
+            BID_TRANSITIONS
+                .filterKeys { it.command == BidCommandTag.DRAFT_BID || it.command == BidCommandTag.RECORD_BID }
+                .values
+                .flatMap { it.allowedTargets }
+                .toSet()
+        val removable =
+            BID_TRANSITIONS.keys
+                .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
+                .map { it.from }
+                .toSet()
+
+        val reachable = mutableSetOf<BidStateTag>()
+        val queue = ArrayDeque(childBearing)
+        while (queue.isNotEmpty()) {
+            val from = queue.removeFirst()
+            if (!reachable.add(from)) continue
+            edges.filterKeys { it.from == from }.values.flatMap { it.allowedTargets }.forEach(queue::addLast)
+        }
+
+        childBearing.isEmpty() shouldBe false
+        removable.isEmpty() shouldBe false
+        (reachable intersect removable) shouldBe emptySet()
     }
 
     /** D-14 — 뺀 건에서 나가는 길은 되살림 하나다(건너뜀으로도, 마감 지남으로도 가지 않는다). */
