@@ -26,10 +26,15 @@ internal object BiddingSql {
     /**
      * 상태 탭은 **선택**이다 — `?::text IS NULL` 로 한 문장에 담는다(문장 둘을 두면 한쪽에만
      * 필터를 빠뜨리는 자리가 생긴다).
+     *
+     * 제외 집합도 **인자**다(M18/18E 계약 갱신 ① D-13 ①) — 「입찰함 밖」은 커널이 전이표에서
+     * 유도하므로 그 어휘를 이 문장에 **박지 않는다**(마감 판정 후보 질의와 같은 관례). 빈 배열이면
+     * `<> ALL` 이 모든 행에 참이라 아무것도 걸러지지 않는다 — 상태를 명시로 고른 읽기가 그 꼴이다.
      */
     const val SELECT_CASES =
         "SELECT $CASE_COLUMNS FROM bid_case " +
             "WHERE account_id = ? AND bid_kind = ? AND (?::text IS NULL OR state = ?::text) " +
+            "AND state <> ALL (?::text[]) " +
             "ORDER BY id"
 
     /**
