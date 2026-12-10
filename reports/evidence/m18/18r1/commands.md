@@ -3,7 +3,7 @@
 acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.yml`). 아래 수는 전부 명령의
 출력에서 왔고, 손으로 옮긴 수는 없다. 출력 전문은 싣지 않는다(핵심 결과 한 줄).
 
-**아래 표는 수정 라운드 2 의 마지막 산출물 커밋에서 다시 돌린 결과다.** `web` job 은 전부 다시
+**아래 표는 main 병합 라운드의 마지막 커밋에서 다시 돌린 결과다.** `web` job 은 전부 다시
 돌렸고(여정 포함), `container` 는 이 라운드가 **닿는 명령**만 다시 돌렸다 — 어느 쪽인지는 그
 절이 열로 가른다.
 
@@ -16,7 +16,7 @@ acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.ym
 | W-3 | `npm run typecheck` | 0 | 두 프로그램 모두 출력 없음 |
 | W-4 | `npm run gate:src-tree` | 0 | 경계 전제 성립(한 줄 요약) |
 | W-5 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 와 바이트까지 같다 |
-| W-6 | `npm run test` | 0 | 파일 82 · test 2415 통과 |
+| W-6 | `npm run test` | 0 | 파일 82 · test 2445 통과 |
 | W-7 | `npm run gate:tests` | 0 | 등록부 기준 skipped/todo/failed 0 |
 | W-8 | `npm run build` | 0 | 산출물 94(js 1 · css 1 · woff2 92) |
 | W-9 | `npm run gate:boundary-canary` | 0 | 메인·워커 두 그래프에서 거부 |
@@ -24,7 +24,8 @@ acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.ym
 | W-11 | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | BUILD SUCCESSFUL |
 | W-12 | `npm run test:e2e:journey` | 0 | 여정 39 통과 · flaky 0 · 건너뜀 0 · spec 12/12 |
 
-`npm run test` 의 수는 착수 때 2337 이었다 — 이 slice 가 더한 단언이 그 차이다.
+`npm run test` 의 수는 착수 때 2337 이었다. 그 뒤 이 slice 가 단언을 더했고, main 병합이 18A 의
+단언을 들여왔다 — rollback 의 ⑤(되돌린 트리 2367)와 이 수의 차이가 **이 slice 의 몫**이다.
 
 **rollback 좌표의 실재 확인**(cr r2 M-5). `rollback.md` 의 `실측 HEAD` 는 `git rev-parse HEAD` 의
 출력 그대로이고, 그 값이 이 저장소의 객체인지를 다음으로 잰다 — 앞 라운드의 값은 손으로 옮겨져
@@ -74,7 +75,7 @@ web 이미지는 번들을 자기 안에서 굽고 서체 라이선스 원문을
 | S-21a | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | 그대로 | 위 W-11 과 같은 산출물 |
 | S-21b | `docker build -f docker/app.Dockerfile -t bidvector/app:local .` | 0 | 그대로 | 이미지 생성 |
 | S-21c | `./tools/local-tls-build.sh` | 0 | **다시** | web·proxy 두 이미지 · caddy 바이너리 해시 일치 |
-| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | **다시** | `/srv` 파일 95 · size 76,411,040 / cap 90,000,000 |
+| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | **다시** | `/srv` 파일 95 · size 는 cap(90,000,000) 아래 — 정확한 수는 게이트 출력이 든다 |
 | S-22b3 | `./tools/image-hygiene-check.sh bidvector/proxy:local …-proxy.properties` | 0 | 그대로 | 통과 |
 | S-22e2 | `./tools/vuln-scan-check.sh bidvector/web:local web …` | 0 | **다시** | 차단 후보(HIGH·CRITICAL, only-fixed) **0** · 미등재 0 |
 | S-26 | `./tools/local-tls-smoke.sh` | 0 | **다시** | 로컬 패키징 스모크 통과 |
@@ -212,6 +213,12 @@ L-1 의 변이(우리 트리에 같은 이름의 디렉터리)는 번들러가 �
 
 `after` 는 **수정 라운드 2 의 마지막 산출물 커밋**에서 다시 찍었다. `before` 는 base 그대로라
 다시 찍지 않았다.
+
+**main 병합 라운드**(2026-12-11): 18A(#250)와 CVE 수정(#257)을 담은 main 을 고정 SHA 로 병합한
+뒤 같은 명령을 다시 돌렸다. 병합이 가져온 **문구 게이트 강화**(JSX 문자 참조 금지 · 끝 다듬기
+확대 · 해요체 술어 추가 · 걷은 장부 등식)는 이 slice 의 문구를 **물지 않았다** — 그 게이트를 든
+`npm run test` 가 exit 0 이다. evidence 를 편집했으므로 Kotlin `leakPatternGate` 와 중복 래칫의
+web 축도 이 라운드의 acceptance 에 든다(앞 라운드가 빠뜨려 CI 가 잡은 그 게이트다).
 
 `captures/after-dark/` 는 같은 네 장의 **어두운 판**이다(라운드 2 에서 더했다 — 그 라운드가 고친
 것이 어두운 판의 면이고, 밝은 판 캡처만으로는 그 자리가 보이지 않는다). 홈 장의 셋째 카드가
