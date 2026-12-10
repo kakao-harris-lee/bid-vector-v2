@@ -210,6 +210,10 @@ export const CASE_STATE_LABEL: Readonly<Record<string, string>> = {
   // (`scripts/bid-exit-transitions.test.mjs` 의 어휘 축).
   DEFERRED: '나중에',
   SKIPPED: '건너뜀',
+  // M18/18E — 여정이 이 상태를 **아직 만들지 않는다**(빼는 조작은 화면 걸음이다). 기대 글자를 지금
+  // 적는 이유는 위 게이트의 어휘 축이 이 표를 계약 전수와 집합 등식으로 재기 때문이고, 폴백
+  // (`?? state`)이 그 자리를 wire 토큰으로 메우면 그 단언이 「화면이 틀릴 때만 맞는」 꼴이 된다.
+  REMOVED_FROM_BID_BOX: '뺀 건',
   DEADLINE_PASSED_UNRECORDED: '마감 지남(미기록)',
   // M17/17A 계약 갱신 ① — 그 확인을 마친 건의 이름. 기대 글자는 **이 spec 이 적는다**(출하 표를
   // 들여오면 같은 출처를 자기와 비교한다).
@@ -248,6 +252,8 @@ export const CASE_TAB_LABEL: Readonly<Record<string, string>> = {
   LOST: '종료',
   FAILED_OR_REBID: '종료',
   SKIPPED: '종료',
+  // M18/18E — 기본 목록에는 서지 않지만 상태 탭을 **명시로** 고르면 이 묶음으로 그려진다.
+  REMOVED_FROM_BID_BOX: '종료',
   DEADLINE_PASSED_UNRECORDED: '종료',
 };
 export const CHECKPOINT_LABEL: Readonly<Record<string, string>> = {

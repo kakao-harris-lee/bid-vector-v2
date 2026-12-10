@@ -629,7 +629,8 @@ describe('화면이 그린 글자에 명령 토큰 원문이 없다 (OPEN-M9-TIM
     const { container } = await renderAll();
     const text = container.textContent ?? '';
 
-    expect(COMMAND_VALUES.length).toBe(15);
+    // 모집단이 조용히 줄지 않았는지 — 전이표의 열 키 전수 + 여는 명령 하나다(M18/18E 가 둘을 더했다).
+    expect(COMMAND_VALUES.length).toBe(17);
     for (const token of COMMAND_VALUES) {
       expect(standaloneOccurrences(text, token), `${token} 이 화면에 그대로 그려졌다`).toBe(0);
     }

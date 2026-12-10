@@ -21,7 +21,7 @@ import {
 import { displayOrUnknown } from './stateDisplay';
 
 describe('입찰 건 상태 표시 표 — 계약 enum 전수', () => {
-  it('상태 열넷이 전부 표에 있다', () => {
+  it('상태 어휘가 전부 표에 있다', () => {
     expect(Object.keys(BID_CASE_STATE_DISPLAY).sort()).toStrictEqual(
       [
         'WATCHING',
@@ -37,6 +37,8 @@ describe('입찰 건 상태 표시 표 — 계약 enum 전수', () => {
         'LOST',
         'FAILED_OR_REBID',
         'SKIPPED',
+        // M18/18E — 입찰함 밖의 상태. 건너뜀과 **다른 행**이고 그 갈림이 표의 두 행으로 서 있다.
+        'REMOVED_FROM_BID_BOX',
         'DEADLINE_PASSED_UNRECORDED',
       ].sort(),
     );
@@ -78,8 +80,8 @@ describe('입찰 건 상태 표시 표 — 계약 enum 전수', () => {
  * M10/10B 로 표의 전수성이 **계약에서 온다**(`satisfies Record<BidCommandToken, …>` 의 유니온이
  * 생성 타입 유도다 — 상태 축과 같은 꼴). 아래 목록은 그 유도와 **독립인 명세**로 남긴다.
  */
-describe('타임라인 명령 어휘 — 전수 열다섯', () => {
-  it('전이 명령 열넷과 여는 명령 하나가 전부 표에 있다', () => {
+describe('타임라인 명령 어휘 — 전수', () => {
+  it('전이 명령 전수와 여는 명령 하나가 전부 표에 있다', () => {
     expect(Object.keys(BID_COMMAND_DISPLAY).sort()).toStrictEqual(
       [
         'ADD_TO_BID_BOX',
@@ -95,6 +97,9 @@ describe('타임라인 명령 어휘 — 전수 열다섯', () => {
         'RECORD_OUTCOME',
         'CORRECT_OUTCOME',
         'SKIP',
+        // M18/18E — 여는 명령과 짝이 맞는 두 낱말(입찰함에서 뺌 · 입찰함에 다시 담음).
+        'REMOVE_FROM_BID_BOX',
+        'RESTORE_TO_BID_BOX',
         'MARK_DEADLINE_PASSED',
         'REVOKE_DEADLINE_PASSED',
       ].sort(),
