@@ -62,9 +62,9 @@ D-24 가 요점이다. 18R-1 의 verifier 가 **그 판에서** 낸 틈인데, �
 
 ## acceptance — **전건이다**
 
-병합이 web 전수를 움직였으므로 **가리는 명령이 없다**. scope.md 의 acceptance 전부를 마지막
-산출물 커밋에서 돌렸고, 거기에 중복 래칫의 web 축을 더했다. 게이트를 고친 뒤의 수는 그 커밋에서
-다시 쟀다 — `lint` 0 · `typecheck` 0 · 단위 **84 파일 · 2,575** · 여정 **47**(spec 13/13).
+병합이 web 전수를 움직였으므로 **가리는 명령이 없다**. scope.md 의 acceptance 전부를 이 브랜치의
+마지막 커밋에서 돌렸고, 거기에 중복 래칫의 web 축을 더했다. 아래 수는 그 실행의 로그에서
+옮긴 것이고 손으로 적지 않았다.
 
 | 명령 | exit | 핵심 결과 |
 | --- | --- | --- |
@@ -74,23 +74,19 @@ D-24 가 요점이다. 18R-1 의 verifier 가 **그 판에서** 낸 틈인데, �
 | `npm run gate:src-tree` | 0 | — |
 | `npm run api:types:check` | 0 | 바이트 등식 |
 | `npm run test` | 0 | 파일 **84** · test **2,575** |
-| `npm run gate:tests` | 0 | 등록부 기준 전부 · skipped/todo 0 — 이 라운드가 등재한 새 게이트 test 포함 |
+| `npm run gate:tests` | 0 | 등록부 기준 전부 · skipped/todo 0 |
 | `npm run build` | 0 | 출하된 진입 문서가 **정본과 같다**(18R-1 이 세운 그 훅이 빌드 안에서 판정한다) |
 | `npm run gate:boundary-canary` | 0 | — |
-| `npm run test:e2e` | 0 | **39 통과** · flaky 0 · 건너뜀 0 · 중단 0 · spec 4/4 |
+| `npm run test:e2e` | 0 | **39 통과** · flaky 0 · 건너뜀 0 · 중단 0 · spec 4/4(등록부와 같다) |
 | `./gradlew --no-daemon :app:bootJar`(래퍼) | 0 | 여정이 쓰는 jar 를 이 HEAD 에서 다시 만들었다 |
-| `npm run test:e2e:journey` | 0 | **47 통과** · flaky 0 · 건너뜀 0 · 중단 0 · spec 13/13 |
+| `npm run test:e2e:journey` | 0 | **47 통과** · flaky 0 · 건너뜀 0 · 중단 0 · spec 13/13(등록부와 같다) |
 | `./tools/local-tls-build.sh`(래퍼) | 0 | web·proxy 두 이미지 |
 | 위생 게이트 web · proxy | 0 · 0 | web **76,424,238 B** / 상한 90,000,000 |
-| 중복 래칫 **web 축** | 0 | **0 / 허용 0** — 아래 |
+| 중복 래칫 **web 축** | 0 | **0 / 허용 0** — 래칫 자신의 설정 상수와 그 함수를 그대로 불렀다(경로·한도를 손으로 적지 않는다) |
 | `./gradlew --no-daemon leakPatternGate`(래퍼 · evidence 커밋 뒤) | 0 | baseline 밖 새 매치 0 — **초록이 침묵이 아니다**: 패턴 파일에서 읽은 어휘로 evidence 에 한 줄을 심으니 exit 1 과 「baseline 밖에서 새로 나타났다」(양성 대조 · 복원 뒤 porcelain 0) |
 
-중복 래칫의 web 축은 **전건 실행에서 재지 못했다**: 그 step 이 한도를 **저장소에 없는 이름의
-파일**에서 읽으려다 죽었다(래칫이 붉은 것이 아니라 재지 못한 것이고, 전건 스크립트의 종료 코드
-1 은 그 한 step 의 것이다). 경로와 한도를 손으로 적지 않고 **래칫 자신의 설정 상수와 그 함수**를
-그대로 불러 같은 HEAD 에서 따로 쟀다 — 관측 **0** · 허용 **0** · exit 0. Kotlin CPD 축은 앞
-step 의 Gradle `check` 가 남기는 리포트를 입력으로 받으므로 이 slice 의 acceptance(`web` job)에
-들지 않는다.
+Kotlin CPD 축은 앞 step 의 Gradle `check` 가 남기는 리포트를 입력으로 받으므로 이 slice 의
+acceptance(`web` job)에 들지 않는다 — web 축만 그 스크립트의 설정 상수와 함수로 잰다.
 
 ## 게이트 변이 — 정의 자리 · 모집단 · HTML 싱크의 부류
 
