@@ -13,7 +13,7 @@ main 의 조상이 아니다(`git merge-base --is-ancestor <원천> origin/main`
   이 exit **1**(조상 아님). 그러므로 이 복원이 머지 순간 아무것도 지우지 않는다.
 - **목록은 기계 산출이다** — `git diff --name-status <원천>..<실측 HEAD>` 의 출력이고 손으로 고치지
   않았다. 이름 변경·삭제(`D`·`R`·`C`)는 **0** 이라 목록 꼴이 둘로 끝난다: 고친 파일 **90** ·
-  신설 **13**.
+  신설 **16**.
 - **신설은 원천에 없다** — `reports/evidence/m18/18d/` 는 원천의 `ls-tree` 가 **빈 출력**이다(전칭식의
   전제). 그 디렉터리 아래가 **전부 신설**이므로 되돌릴 때 통째로 지운다. 열거와 「원천에 없음」 확인은
   되돌리는 시점에 재산출한다.
@@ -123,7 +123,7 @@ git restore --source=200bcd2c6a7a8e4892def00036e862ab22487ed3 --staged --worktre
   workflow/src/test/kotlin/bidvector/workflow/collection/CollectNoticesTallyTest.kt
 ```
 
-## 삭제 — 신설 13
+## 삭제 — 신설 16
 
 `git restore` 는 원천에 없는 파일을 지우지 않는다. 아래 목록은 `--name-status` 산출이라 **아직 추적되지
 않은 파일을 보지 못한다** — 그래서 evidence 는 전칭식으로 받는다(그 디렉터리 전체가 신설이다).
@@ -145,7 +145,7 @@ git rm -rf --quiet -- \
   reports/evidence/m18/18d
 ```
 
-(위 목록의 evidence 파일 1 개는 그 디렉터리 아래에 있어 마지막 인자 하나로 함께 지워진다.)
+(위 목록의 evidence 파일 4 개는 그 디렉터리 아래에 있어 마지막 인자 하나로 함께 지워진다.)
 
 ## 되돌림 자체의 실측 (버릴 clone)
 
@@ -154,7 +154,7 @@ git rm -rf --quiet -- \
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 90 · D 13** — 복원 목록과 삭제 목록 그대로다 |
+| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 90 · D 16** — 복원 목록과 삭제 목록 그대로다 |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 스테이징 diff **0 줄** · 남은 미추적 **0** |
 | ④·⑤ 컴파일·test | **트리 동일성으로 갈음한다**(아래 ⑥) — 복원된 트리가 원천 커밋의 트리와 **같은 객체**라 그 자리에서 돌리는 컴파일·test 는 이 복원이 아니라 원천을 재는 것이다. 다시 돌리지 않았다 |
 | ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 같은 40자다 |
@@ -181,7 +181,7 @@ git rm -rf --quiet -- \
 | 남의 표지 — 18C 의 표시 순서 타입 | 9 | 9 | 보존 |
 | 남의 표지 — 중복 한도 파일의 그 축 값 | 원천 값 | 원천 값 | 보존(이 slice 가 내린 값이 사라졌다) |
 
-**실측 HEAD**: `522dafb7334a63a35ca8fd8d88adb549421d763a` — 이 slice 의 **마지막 산출물 커밋**이다. 이 40자는 `git rev-parse --verify`
+**실측 HEAD**: `febc91aca9e3414cb20322c5a5bd51327f79d803` — 이 slice 의 **마지막 산출물 커밋**이다(수정 라운드 1 의 마지막 커밋). 이 40자는 `git rev-parse --verify`
 의 출력을 옮긴 것이고 `git cat-file -t` 가 `commit` 를 냈다(없는 객체를 손으로 적는 사고를 막는다).
 복원 원천도 같은 확인을 지난다.
 
