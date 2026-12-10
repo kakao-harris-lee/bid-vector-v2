@@ -127,38 +127,11 @@ class BidCaseWorkflow(
         // 새로 담은 건도 판정을 지난다(검토 r2 V2-W1) — 이미 마감이 지난 공고를 담으면 응답이 곧 「마감 지남」이다.
         // 같은 요청 쌍(담기 → 읽기)이 두 답을 주지 않는다. **되살림이 그 판정보다 먼저**인 것이 같은
         // 요구다(D-12): 뒤에 두면 되살린 건이 이 응답에서는 「관심」이고 다음 읽기에서야 마감 지남이 된다.
-        val case = settlement.settle(account, restoreIfRemoved(account, opened, now), noticeDeadline, now)
+        val case = settlement.settle(account, restoreIfRemoved(cases, account, opened, now), noticeDeadline, now)
         return OpenedCase(
             view(case, effectiveDeadline(case, noticeDeadline), now, noticeProjections.projectionOf(notice)),
             created = result is OpenCaseResult.Opened,
         )
-    }
-
-    /**
-     * 담기 요청이 돌려받은 건을 되살린다 — **상태를 묻지 않는다**(D-12).
-     *
-     * 늘 되살림을 걸고 전이표가 거부하면 읽은 그대로 돌려준다. 그래서 「어느 상태에서 되살아나는가」의
-     * 정본이 **전이표 하나**이고 이 use case 에 상태 목록이 생기지 않는다 — 목록을 들면 그것이 표와
-     * 갈리는 날 건너뛴 건이나 마감 지난 건이 되살아난다(우회 3).
-     *
-     * **비공개다.** 밖으로 내면 담기 문을 지나지 않는 되살림이 생기고, 그 자리가 곧 D-12 가 막으려는
-     * 것이다.
-     *
-     * 겹친 담기 둘은 한쪽이 판 충돌을 만난다 — 다시 읽어 **한 번 더** 묻고(그때는 이미 관심이라 표가
-     * 거부한다) 그 값을 돌려준다. 그래서 담기의 계약에 409 를 더하지 않는다([DeadlineSettlement] 의
-     * 판정 재시도와 같은 모양이다).
-     */
-    private fun restoreIfRemoved(
-        account: AccountId,
-        case: BidCase,
-        now: Instant,
-    ): BidCase {
-        val actor = BidActor.User(account)
-        val written = applyAndWrite(cases, account, case, BidCommand.RestoreToBidBox, actor, now) ?: return case
-        val reloaded = cases.load(account, case.id) ?: return case
-        if (written != TransitionWrite.VersionConflict) return reloaded
-        applyAndWrite(cases, account, reloaded, BidCommand.RestoreToBidBox, actor, now)
-        return cases.load(account, case.id) ?: reloaded
     }
 
     fun read(
@@ -345,6 +318,37 @@ class BidCaseWorkflow(
             notice = projection,
         )
     }
+}
+
+/**
+ * 담기 요청이 돌려받은 건을 되살린다 — **상태를 묻지 않는다**(계약 갱신 ① D-12).
+ *
+ * 늘 되살림을 걸고 전이표가 거부하면(= 쓸 것이 없으면) 읽은 그대로 돌려준다. 그래서 「어느 상태에서
+ * 되살아나는가」의 정본이 **전이표 하나**이고 use case 에 상태 목록이 생기지 않는다 — 목록을 들면
+ * 그것이 표와 갈리는 날 건너뛴 건이나 마감 지난 건이 되살아난다(우회 3).
+ *
+ * **파일 바깥에서 보이지 않는다**(top-level `private`) — 담기의 문을 지나지 않는 되살림을 짤 자리가
+ * 없고, 그것이 D-12 가 막으려는 것이다. [BidCaseWorkflow] 의 멤버가 아니라 파일 함수인 이유는 그
+ * class 가 **함수 수 상한**에 닿아 있어서이고(이 slice 가 그 상한에 두 번째로 부딪친 자리다),
+ * 가시성 범위는 멤버 `private` 과 같다.
+ *
+ * 겹친 담기 둘은 한쪽이 판 충돌을 만난다 — 다시 읽어 **한 번 더** 묻고(그때는 이미 관심이라 표가
+ * 거부한다) 그 값을 돌려준다. 그래서 담기의 계약에 409 를 더하지 않는다([DeadlineSettlement] 의 판정
+ * 재시도와 같은 모양이다).
+ */
+private fun restoreIfRemoved(
+    cases: BidCaseStorePort,
+    account: AccountId,
+    case: BidCase,
+    now: Instant,
+): BidCase {
+    val actor = BidActor.User(account)
+    val written = applyAndWrite(cases, account, case, BidCommand.RestoreToBidBox, actor, now)
+    if (written == TransitionWrite.VersionConflict) {
+        cases.load(account, case.id)?.let { applyAndWrite(cases, account, it, BidCommand.RestoreToBidBox, actor, now) }
+    }
+    // 거부면 읽은 그대로다. 쓴 뒤라면 다시 읽은 값이고, 그 읽기가 비면(그 사이 사라졌다) 역시 읽은 그대로다.
+    return if (written == null) case else cases.load(account, case.id) ?: case
 }
 
 /**

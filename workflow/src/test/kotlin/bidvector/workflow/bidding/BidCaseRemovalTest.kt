@@ -44,28 +44,31 @@ class BidCaseRemovalTest {
     ) = flow(store).command(mine, caseId, BidCommand.RemoveFromBidBox, BidActor.User(mine))
 
     /**
-     * 꼬리표마다 대표값 하나 — **소진 `when`** 이라 상태가 늘면 이 자리가 컴파일에서 멈춘다.
-     * 기본값을 둔 표로 적으면 아래 전수가 조용히 줄어든다. `bidding` 모듈의 같은 목록을 빌리지
-     * 못하는 이유는 그것이 그 모듈의 test source set 에 있어서다.
+     * 꼬리표마다 대표값 하나 — **룩업표**다(`BidCaseRow.PAYLOAD_FREE` 와 같은 모양). 소진 `when` 으로
+     * 적으면 분기 수가 복잡도 상한을 넘고, 표에 빠진 꼬리표는 아래 전수 test 가 **그 자리에서
+     * 터뜨린다**(`BidStateTag.entries` 를 돌며 조회하므로 빠뜨림이 조용할 수 없다). `bidding` 모듈의
+     * 같은 목록을 빌리지 못하는 이유는 그것이 그 모듈의 test source set 에 있어서다.
      */
-    private fun instanceOf(tag: BidStateTag): BidState =
-        when (tag) {
-            BidStateTag.WATCHING -> BidState.Watching
-            BidStateTag.DEFERRED -> BidState.Deferred(remindAt)
-            BidStateTag.PRICE_RECEIVED -> BidState.PriceReceived
-            BidStateTag.BID_PLANNED -> BidState.BidPlanned
-            BidStateTag.BID_RECORDED -> BidState.BidRecorded
-            BidStateTag.AWAITING_OPENING -> BidState.AwaitingOpening(now.plusSeconds(7200))
-            BidStateTag.OPENED_PROVISIONAL_FIRST -> BidState.OpenedProvisionalFirst
-            BidStateTag.OPENED_OUT_OF_RANK -> BidState.OpenedOutOfRank
-            BidStateTag.UNDER_QUALIFICATION_REVIEW -> BidState.UnderQualificationReview(now.plusSeconds(86_400))
-            BidStateTag.WON -> BidState.Won
-            BidStateTag.LOST -> BidState.Lost
-            BidStateTag.FAILED_OR_REBID -> BidState.FailedOrRebid
-            BidStateTag.SKIPPED -> BidState.Skipped(SkipReason("면허 불일치"))
-            BidStateTag.REMOVED_FROM_BID_BOX -> BidState.RemovedFromBidBox
-            BidStateTag.DEADLINE_PASSED_UNRECORDED -> BidState.DeadlinePassedUnrecorded
-        }
+    private val stateInstances: Map<BidStateTag, BidState> =
+        mapOf(
+            BidStateTag.WATCHING to BidState.Watching,
+            BidStateTag.DEFERRED to BidState.Deferred(remindAt),
+            BidStateTag.PRICE_RECEIVED to BidState.PriceReceived,
+            BidStateTag.BID_PLANNED to BidState.BidPlanned,
+            BidStateTag.BID_RECORDED to BidState.BidRecorded,
+            BidStateTag.AWAITING_OPENING to BidState.AwaitingOpening(now.plusSeconds(7_200)),
+            BidStateTag.OPENED_PROVISIONAL_FIRST to BidState.OpenedProvisionalFirst,
+            BidStateTag.OPENED_OUT_OF_RANK to BidState.OpenedOutOfRank,
+            BidStateTag.UNDER_QUALIFICATION_REVIEW to BidState.UnderQualificationReview(now.plusSeconds(86_400)),
+            BidStateTag.WON to BidState.Won,
+            BidStateTag.LOST to BidState.Lost,
+            BidStateTag.FAILED_OR_REBID to BidState.FailedOrRebid,
+            BidStateTag.SKIPPED to BidState.Skipped(SkipReason("면허 불일치")),
+            BidStateTag.REMOVED_FROM_BID_BOX to BidState.RemovedFromBidBox,
+            BidStateTag.DEADLINE_PASSED_UNRECORDED to BidState.DeadlinePassedUnrecorded,
+        )
+
+    private fun instanceOf(tag: BidStateTag) = requireNotNull(stateInstances[tag]) { "대표값이 없는 꼬리표다: $tag" }
 
     // --- 빼기 -----------------------------------------------------------------
 
@@ -148,7 +151,8 @@ class BidCaseRemovalTest {
         remove(store, case.id)
         store.stateOf(case.id) shouldBe BidState.RemovedFromBidBox
 
-        flow(store).open(mine, notice, BidKind.REAL).view.case.state shouldBe BidState.Watching
+        val reopened = flow(store).open(mine, notice, BidKind.REAL)
+        reopened.view.case.state shouldBe BidState.Watching
     }
 
     /**

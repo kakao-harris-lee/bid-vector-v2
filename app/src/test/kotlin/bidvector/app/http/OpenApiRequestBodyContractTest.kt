@@ -80,10 +80,13 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
                 .filterNot { it.substringBefore(' ') in READ_METHODS }
         // M17/17E — 전체 세션 종료는 **입력을 아예 받지 않는** 상태 변경이다(주체는 인증이 낸다).
         // 그래서 이 모집단에 든다: 본문 없이 불러 문서의 204 를 내는지 아래가 실제로 부른다.
+        // M18/18E — 입찰함에서 빼기도 **입력을 아예 받지 않는** 상태 변경이다(사유를 묻지 않으므로 받을 것이
+        // 없고, 그 자리의 부재가 설계의 차단면이다). 그래서 이 모집단에 든다.
         bodyless.toSet() shouldBe
             setOf(
                 "DELETE /api/session",
                 "POST /api/account/sessions/revoke-all",
+                "POST /api/bid-cases/{caseId}/removal",
                 "POST /api/bid-cases/{caseId}/resume",
             )
 
@@ -98,8 +101,10 @@ class OpenApiRequestBodyContractTest : HttpIntegrationTestBase() {
                     val (method, path) = operation.split(' ', limit = 2)
                     access.reset()
                     val session = SessionTestClient(restTemplate, ::url).signIn()
-                    // 경로 변수는 **이 세션이 담고 그 operation 이 받아들여지는 상태로 옮긴 건**의 id 로 채운다(지금 경로 변수를 가진
-                    // 본문 없는 op 는 resume 하나이고, 그 출발 상태는 「나중에」다 — 전이표). 모집단이 바뀌면 위 등식이 먼저 붉다.
+                    // 경로 변수는 **이 세션이 담고 그 operation 이 받아들여지는 상태로 옮긴 건**의 id 로 채운다. 경로 변수를 가진
+                    // 본문 없는 op 는 둘(resume · removal)이고 **「나중에」가 둘 다의 출발 상태다** — 전이표가 그 상태에서 다시 보기와
+                    // 빼기를 함께 열어 둔다(빼기의 출발 집합은 「담기만 한 건」 셋이고 「나중에」가 그 하나다). 모집단이 바뀌면 위 등식이
+                    // 먼저 붉고, 둘 다의 출발이 아닌 상태가 생기면 이 한 자리로는 못 채우게 되어 아래 등식이 붉는다.
                     val target =
                         if (PATH_VARIABLE in path) path.replace(PATH_VARIABLE, deferredCaseId(session)) else path
                     val status =

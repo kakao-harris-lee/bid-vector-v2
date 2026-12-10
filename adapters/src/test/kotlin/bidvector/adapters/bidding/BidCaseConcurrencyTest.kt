@@ -90,7 +90,8 @@ class BidCaseConcurrencyTest : BidCaseDbFixture() {
                 val mine = account("race-$round")
                 val key = notice("race-$round")
                 seedNotice(key, now.plusSeconds(HOUR))
-                val caseId = workflow().open(mine, key, BidKind.REAL).view.case.id
+                val opened = workflow().open(mine, key, BidKind.REAL)
+                val caseId = opened.view.case.id
                 val start = CountDownLatch(1)
                 val done = CountDownLatch(2)
                 pool.submit {
@@ -106,7 +107,8 @@ class BidCaseConcurrencyTest : BidCaseDbFixture() {
                 start.countDown()
                 done.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
 
-                val state = workflow().read(mine, caseId)!!.case.state.tag
+                val read = requireNotNull(workflow().read(mine, caseId)) { "건이 사라졌다" }
+                val state = read.case.state.tag
                 val drafts = childRowCountOf("bid_draft", caseId.value)
                 // ① 초안이 있으면 입찰함 밖이 아니다.
                 (drafts > 0 && state == BidStateTag.REMOVED_FROM_BID_BOX) shouldBe false

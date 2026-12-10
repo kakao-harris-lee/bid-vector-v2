@@ -34,6 +34,9 @@ class ActiveBidCapacityTest {
             BidStateTag.LOST,
             BidStateTag.FAILED_OR_REBID,
             BidStateTag.SKIPPED,
+            // M18/18E — 담기를 취소한 건이라 애초에 투찰 결정이 없었다. 그래서 진행 중 건수의
+            // 서버 제안값도 뺀 건을 세지 않는다(그 계수가 이 분류를 그대로 쓴다).
+            BidStateTag.REMOVED_FROM_BID_BOX,
             BidStateTag.DEADLINE_PASSED_UNRECORDED,
         )
 
