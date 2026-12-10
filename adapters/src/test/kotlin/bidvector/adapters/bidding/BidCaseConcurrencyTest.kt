@@ -90,22 +90,31 @@ class BidCaseConcurrencyTest : BidCaseDbFixture() {
                 val mine = account("race-$round")
                 val key = notice("race-$round")
                 seedNotice(key, now.plusSeconds(HOUR))
-                val opened = workflow().open(mine, key, BidKind.REAL)
-                val caseId = opened.view.case.id
+                val caseId =
+                    workflow()
+                        .open(mine, key, BidKind.REAL)
+                        .view.case.id
+                // **겹침을 강제한다** — 둘이 쓰기 직전에 만나므로 같은 판을 읽은 뒤 쓰기에 들어간다.
+                val barrier = BarrierBidCaseStore(JdbcBidCaseStore(dataSource()))
+                val racing = workflow(cases = barrier)
                 val start = CountDownLatch(1)
                 val done = CountDownLatch(2)
                 pool.submit {
                     race(start, done, errors) {
-                        workflow().draft(mine, caseId, amount(1_000L), now, BidActor.User(mine))
+                        racing.draft(mine, caseId, amount(1_000L), now, BidActor.User(mine))
                     }
                 }
                 pool.submit {
                     race(start, done, errors) {
-                        workflow().command(mine, caseId, BidCommand.RemoveFromBidBox, BidActor.User(mine))
+                        racing.command(mine, caseId, BidCommand.RemoveFromBidBox, BidActor.User(mine))
                     }
                 }
                 start.countDown()
                 done.await(WAIT_SECONDS, TimeUnit.SECONDS) shouldBe true
+
+                // ⓞ 겹침이 **실제로** 일어났다 — 둘 다 쓰기 직전에 닿았고 혼자 지나간 쓰기가 없다.
+                barrier.arrived shouldBe 2
+                barrier.timedOut shouldBe 0
 
                 val read = requireNotNull(workflow().read(mine, caseId)) { "건이 사라졌다" }
                 val state = read.case.state.tag

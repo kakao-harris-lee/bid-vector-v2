@@ -17,6 +17,7 @@ import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
+import bidvector.workflow.bidding.BidCaseStorePort
 import bidvector.workflow.bidding.BidCaseWorkflow
 import bidvector.workflow.bidding.EvidenceRetentionPolicyData
 import java.math.BigDecimal
@@ -41,9 +42,16 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
      * 알림 포트도 **출하 어댑터 그대로**다(M7/7C③-b) — 이중체로 바꾸면 되비춤이 실 DB 의 제약
      * (계정 FK · 종류 CHECK · 중복 억제 PK)을 지나는지 이 자리에서 보이지 않는다.
      */
-    protected fun workflow(source: DataSource = dataSource()): BidCaseWorkflow =
+    /**
+     * 출하 조립. `cases` 를 열어 둔 것은 **경합을 강제하는 test** 때문이다 — 실 저장소를 감싼
+     * 장식자로 쓰기 직전에 둘을 만나게 한다([BarrierBidCaseStore]). 기본값은 출하와 같다.
+     */
+    protected fun workflow(
+        source: DataSource = dataSource(),
+        cases: BidCaseStorePort = JdbcBidCaseStore(source),
+    ): BidCaseWorkflow =
         BidCaseWorkflow(
-            cases = JdbcBidCaseStore(source),
+            cases = cases,
             deadlines = JdbcNoticeDeadlineQuery(source),
             noticeProjections = JdbcNoticeProjectionQuery(source),
             snapshots = JdbcNoticeSnapshotQuery(source),
