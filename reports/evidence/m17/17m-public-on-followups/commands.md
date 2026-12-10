@@ -11,9 +11,12 @@
 `one-command-check` 와 전건 중복 래칫은 **CI 가 정본**이라 안 돌렸다(셸 축만 따로 불러 **묶음 수 == 한도**, 더한 묶음 **0**). 이미지 빌드가
 전제인 `prod-proxy-sites-check`·`prod-nginx-check`·`local-tls-smoke` 셋도 안 돌렸다.
 
-**병합 둘**: 첫 병합(#246) — 충돌 **0** · 부모 **둘** · `base..내 쪽` + `base..main` 의 numstat 합이 `base..병합본` 과 **정확히 같다**
-(runbook 줄 수도 그 합) · 양쪽 문장이 하나씩 · **중복 머리말 집합이 main 의 것과 같다**. 둘째 병합(web 리디자인) — 충돌 **0** · 부모 **둘** ·
-**`web/` 밖 변경 0**(`git diff --name-only <앞 HEAD>..HEAD -- . ':!web'` 빈 출력 · web 47 파일). **누출**: 참조형 스캔에서 evidence **매치
+**병합 셋**(모두 충돌 **0** · 부모 **둘** · `merge-base --is-ancestor` 양쪽 exit 0 · **중복 머리말 집합이 main 의 것과 같다**): 첫 병합(#246)
+— `base..내 쪽` + `base..main` 의 numstat 합이 `base..병합본` 과 **정확히 같다**(runbook 줄 수도 그 합) · 양쪽 문장이 하나씩. 둘째 병합(web
+리디자인) — **`web/` 밖 변경 0**(`git diff --name-only <앞 HEAD>..HEAD -- . ':!web'` 빈 출력 · web 47 파일). 셋째 병합(#249·#257·#250·#256 ·
+verifier 직전) — 겹치는 파일은 runbook 과 `milestone-17.md` **둘뿐**이고 그 둘의 numstat 합·줄 수가 **합과 같다** · **접힘은 이름으로** 봤다
+(§9.7 표의 app 행과 GitHub 행 · 「왜 매시간인가」 절 · 운영자 걸음 표 여덟 행 · 주기 문장 — 내 표지 여섯과 pulse 표지 일곱이 **전부 하나씩**,
+`예약 실행은 한 번 떴다` 만 둘). **누출**: 참조형 스캔에서 evidence **매치
 없음**, 산출물은 **원천과 매치 수가 같다**. **clean-tree**: in_scope 를 개별 인자로 준 `git status --porcelain` **빈 출력**. **운영자 걸음**:
 팀장 메모의 사실만 옮겼고 표는 `milestone-17.md` 가 든다(1·2·3·6·7 쳤고 4·5 는 아직).
 

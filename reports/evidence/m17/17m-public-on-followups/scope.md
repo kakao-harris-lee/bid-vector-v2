@@ -4,7 +4,7 @@
 milestone: M17
 slice: 17m-public-on-followups
 base_sha: 1bf7eb7d25333fa21b8a5394567e2cf4bd8fc897   # main, PR #247 머지 커밋
-head_sha: 11e3821b086cf5c0adb16a728c14737a8f4189ce   # 수정 라운드 3 의 마지막 산출물 커밋 = rollback.md 의 「실측 HEAD」 (뒤는 evidence 뿐)
+head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다 — 라운드마다 움직인다>   # 마지막 산출물 커밋은 rollback.md 의 「실측 HEAD」
 in_scope:
   - tools/prod-guards-check.sh             # 새 게이트의 술어 · 파일 열기 실패의 사유 가름
   - tools/prod-env.sh                      # 단언 사유 문면(빈 값 갈래) — 문면만
@@ -94,6 +94,8 @@ LOW 6** 을 **이 PR 에서 전부 닫는다**(이 PR 자체가 후속 묶음이
 `milestone-17.md`)이 모두 이미 그 목록 안이다. LOW 1(게이트 술어)은 값싼 쪽(주석)이 아니라 **구조 쪽**으로
 받는다. 같은 걸음에서 main(web 리디자인 한 커밋)을 병합하고, 운영자 걸음 6 행의 예약 실행 사실을 팀장 메모의
 새 절(「갱신 — 2026-12-08 22:22 KST」)로 갱신한다 — 역시 **메모에 없는 것은 적지 않는다**.
+
+③ main 병합(`cbabe9d44` — #249 · #257 · #250 · #256 포함) · 복원 원천을 그 SHA 로 옮김(verifier 직전의 병합, 2026-12-11).
 
 ## 하네스 레인 변경
 
