@@ -218,7 +218,11 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
 
 private val CHECK_LITERAL = Regex("""'([A-Z_]+)'::text""")
 
-/** `childRowCountOf` 가 받는 표 — V21 의 자식 셋이다(타임라인은 전이마다 늘어 이 축이 아니다). */
+/**
+ * `childRowCountOf` 가 받는 표 — V21 의 자식 셋 가운데 **둘**이다(타임라인은 전이마다 늘어 이 축이
+ * 아니다). 오늘 호출부가 넘기는 것은 초안 하나이고, 기록도 남겨 두는 이유는 그 불변식이 「초안 **과
+ * 기록**」 둘을 말하기 때문이다 — 기록 쪽을 재는 호출부가 서는 날 이 집합을 다시 고치지 않는다.
+ */
 private val CHILD_TABLES = setOf("bid_draft", "bid_record")
 
 /** 커넥션을 빌려줄 때마다 역할을 바꾼다 — 비풀링이라 반납 뒤 역할이 남지 않는다. */
