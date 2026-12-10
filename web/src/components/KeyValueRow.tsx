@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
 
+import type { AbsenceReason } from '../display/absence';
 import { AbsentValue } from './AbsentValue';
 
 /**
@@ -78,17 +79,29 @@ export function useTermHint(
 /**
  * 라벨 + 값 한 줄. 값이 없으면 **빈 자리**를 그린다(§6.5 가짜 기본값 금지) — 「0」·「미정」을
  * 넣지 않는다.
+ *
+ * **빈 자리의 사유를 부르는 자리가 고른다**(M18/18A · 사후 리뷰 H-4). 이 원시 요소는 두 종류의
+ * 칸을 함께 그린다 — 응답이 싣지 않은 칸(멈춘 단계 · 기초금액 · 요건이 온 필드)과 **운영자가
+ * 적는 칸**(프로필의 상호·업종·면허 · 전략의 값). 사유를 하나로 못박으면 뒤쪽 칸이 「응답이
+ * 싣지 않았다」로 읽히고, 그것은 화면이 서버에게 없는 빚을 지우는 꼴이다.
+ *
+ * **기본값을 두지 않는다**(계약 갱신 ③ D-24 · `AbsentValue.reason` 과 같은 사유). 기본값이
+ * 「응답이 싣지 않았다」면, 운영자가 넣는 칸을 새로 그리며 인자를 빠뜨린 자리가 **조용히 틀린
+ * 말을 한다** — H-4 가 지적한 접힘이 다시 서는 길이다. 필수로 두면 빠뜨린 자리에서 타입 검사가
+ * 멈춘다(증인: 인자를 뺀 호출 하나로 `typecheck` 가 붉는다).
  */
 export function KeyValueRow({
   label,
   value,
   hint,
   testId,
+  absence,
 }: {
   readonly label: string;
   readonly value: string | null;
   readonly hint?: string;
   readonly testId?: string;
+  readonly absence: AbsenceReason;
 }) {
   const { describedBy, termNode, hintNode } = useTermHint(hint);
   return (
@@ -105,7 +118,7 @@ export function KeyValueRow({
             **빈 글자도 같은 자리다**(cr L-1). `?? ` 만 두면 `''` 가 그 분기를 비켜 가 아무것도
             그리지 않는다 — 이 slice 가 없애려는 「조용한 빈칸」 그대로다. 공백뿐인 값도 같다. */}
         <span data-testid={testId}>
-          {value === null || value.trim() === '' ? <AbsentValue reason="notSent" /> : value}
+          {value === null || value.trim() === '' ? <AbsentValue reason={absence} /> : value}
         </span>
         {hintNode}
       </dd>

@@ -96,7 +96,7 @@ export function pendingBadgeOf(kind: PendingSlot['kind']): string {
 export const RESULT_PENDING_SLOTS: readonly PendingSlot[] = [
   {
     id: 'back-calculation',
-    label: '역산(이 금액이면?)',
+    label: '다른 금액이었다면',
     why: '다른 금액으로 냈다면 어땠을지 되짚어 보는 자리 — 지금은 되짚지 않습니다',
     kind: 'PERMANENT',
   },

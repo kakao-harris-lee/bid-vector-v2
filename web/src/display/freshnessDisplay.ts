@@ -107,7 +107,7 @@ const UNKNOWN_VERDICT_LINE = ({ name, label }: BranchLineParts) => `${name} ${la
 export function branchFreshnessTextOf(branch: BranchFreshness): string {
   const name = Object.hasOwn(COLLECTION_BRANCH_LABEL, branch.branch)
     ? COLLECTION_BRANCH_LABEL[branch.branch]
-    : `알 수 없는 갈래(${branch.branch})`;
+    : `알 수 없는 수집(${branch.branch})`;
   const known = Object.hasOwn(FRESHNESS_VERDICT_LABEL, branch.verdict);
   const label = known ? FRESHNESS_VERDICT_LABEL[branch.verdict] : unknownStateDisplay(branch.verdict).label;
   const line = known ? BRANCH_LINE_BY_VERDICT[branch.verdict] : UNKNOWN_VERDICT_LINE;
@@ -155,7 +155,7 @@ const NO_OPEN_NOTICES_BY_FRESHNESS = {
   // 전수를 요구하므로 자리를 비우지 않고, 그 날이 오면 「없다」를 단정하지 않는 쪽으로 간다.
   NOT_JUDGED: () => ({
     label: '조건에 맞는 열린 공고가 없습니다',
-    why: '이 갈래의 수집 상태는 날짜로 판정하지 않습니다',
+    why: '이 수집이 최신인지는 날짜로 확인하지 않습니다',
     tone: 'neutral' as const,
   }),
 } as const satisfies Record<FreshnessVerdict, (coveredThrough: CoveredThrough) => StateDisplay>;
@@ -166,7 +166,7 @@ const NO_OPEN_NOTICES_BY_FRESHNESS = {
  */
 const UNKNOWN_FRESHNESS_EMPTY: StateDisplay = {
   label: '조건에 맞는 공고를 찾지 못했습니다',
-  why: '수집 상태를 확인하지 못해 「없다」고 단정하지 않습니다 — 잠시 뒤 다시 보십시오',
+  why: '수집 상태를 확인하지 못해 공고가 없다고 단정하지 않습니다. 잠시 뒤 다시 확인해 주세요',
   tone: 'unjudged',
 };
 

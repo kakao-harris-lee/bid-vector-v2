@@ -219,13 +219,13 @@ export function ActionForm({
       {missing && blank ? (
         <p data-testid="action-missing" role="alert" className="mt-2 text-xs text-bad-ink">
           {input.shape === 'TEXT'
-            ? `${input.label} 을(를) 먼저 적으십시오 — 빈 사유를 보내지 않습니다.`
-            : `${input.label} 을(를) 먼저 고르십시오 — 고르지 않은 값을 보내지 않습니다.`}
+            ? `${input.label} 을(를) 먼저 적어 주세요. 빈 사유는 보내지 않습니다.`
+            : `${input.label} 을(를) 먼저 골라 주세요. 고르지 않은 값은 보내지 않습니다.`}
         </p>
       ) : null}
       {tooLong ? (
         <p data-testid="action-too-long" role="alert" className="mt-2 text-xs text-bad-ink">
-          {input.label} 이(가) 너무 깁니다 — 줄여서 다시 보내십시오. 잘라서 보내지 않습니다.
+          {input.label} 이(가) 너무 깁니다. 줄여서 다시 보내 주세요. 잘라서 보내지 않습니다.
         </p>
       ) : null}
       {confirming ? (

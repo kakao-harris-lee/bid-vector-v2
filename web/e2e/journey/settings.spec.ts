@@ -14,7 +14,7 @@ import { teardownMessage, teardownStep } from './teardown';
 import { nameSourcesInPage } from './touchMeasure';
 
 import {
-  ABSENT,
+  ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
   journeyContext,
   signIn,
@@ -75,13 +75,13 @@ async function setRequiredKeyword(page: Page, raw: string): Promise<{ readonly s
   const panel = page.getByTestId('edit-session');
   await expect(panel).toBeVisible();
   // 세션 상태는 **서버가 준 값**이다 — 화면이 단계를 지어내지 않는다.
-  await expect(panel.getByTestId('edit-session-state')).toContainText('값을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('값 입력 대기');
 
   await panel.getByRole('textbox').fill(raw);
   const valued = page.waitForResponse((one) => one.url().includes('/value') && one.request().method() === 'POST');
   await panel.getByRole('button', { name: '값 보내기' }).click();
   expect((await valued).status()).toBe(200);
-  await expect(panel.getByTestId('edit-session-state')).toContainText('확인을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('확인 대기');
 
   // 확인 화면이 보이는 것은 **보낸 값**이다(세션 응답에 초안이 없다 — 계약).
   // 비워 보낸 것은 **「비움」이라고 말한다** — 빈 칸으로 그리면 「아직 안 보냄」과 같아 보인다.
@@ -344,7 +344,8 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
   const cleared = await setRequiredKeyword(page, '');
   expect(cleared.state).toBe('APPLIED');
   expect(cleared.revision, '지우는 것도 쓰기다 — 개정이 또 오른다').toBeGreaterThan(revisionAfterSet);
-  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT);
+  // **전략 값은 운영자가 정하는 칸이다**(H-4) — 서버 축의 글자가 아니다.
+  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT_NOT_ENTERED);
 
   const after = await readSuggestions(page);
   expect(after.resultState, '조건을 지우면 그 빈 얼굴로 돌아온다').toBe('WATCH_NOT_CONFIGURED');

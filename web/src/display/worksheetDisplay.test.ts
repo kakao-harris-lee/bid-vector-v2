@@ -18,6 +18,7 @@ import {
   LICENSE_VERDICT_DISPLAY,
   ML_ANALYSIS_STATE_DISPLAY,
   OUTCOME_DISPLAY,
+  UNJUDGED_AXIS_WHY,
   UNJUDGED_AXIS_DISPLAY,
 } from './worksheetDisplay';
 
@@ -148,12 +149,23 @@ describe('화면 C 의 G2 13 행 문면', () => {
     expect(validity.tone).toBe('unjudged');
   });
 
-  it('QUAL-08 · QUAL-11 — 지역·시평액은 「아직 확인 전」이다', () => {
-    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_08_REGION').label).toContain('지역');
-    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_11_CONSTRUCTION_CAPACITY').label).toContain('시평액');
-    for (const axis of Object.values(UNJUDGED_AXIS_DISPLAY)) {
-      expect(axis.tone).toBe('unjudged');
-      expect(axis.why).toContain('아직 확인 전');
+  /**
+   * **M18/18A D-3 — 「아직 확인 전」이 아니라 「아직 지원하지 않습니다」다.** 이 셋은 확인하려다
+   * 보류된 것이 아니고, 곧 풀릴 듯한 말과 물음표 표지가 그 기대를 만들었다(지침 §3).
+   *
+   * 기대값을 **사전에서** 가져온다(D-7) — 폴백을 두지 않으므로 설명이 사라지면 붉어진다.
+   */
+  it('QUAL-08 · QUAL-11 — 지역·시평액이 「아직 지원하지 않습니다」의 틀을 쓴다', () => {
+    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_08_REGION').label).toBe('지역');
+    expect(displayOrUnknown(UNJUDGED_AXIS_DISPLAY, 'QUAL_11_CONSTRUCTION_CAPACITY').label).toBe('시평액');
+    expect(UNJUDGED_AXIS_WHY).toContain('아직 지원하지 않습니다');
+    expect(UNJUDGED_AXIS_WHY).toContain('공고문에서 직접 확인');
+    for (const [axis, display] of Object.entries(UNJUDGED_AXIS_DISPLAY)) {
+      expect(display.tone, axis).toBe('unjudged');
+      expect(display.why, axis).toBe(UNJUDGED_AXIS_WHY);
+      // 물음표 표지는 **확인하려다 보류된 것**에만 쓴다 — 이 셋은 그것이 아니다.
+      expect(display.label, axis).not.toContain('?');
+      expect(display.why, axis).not.toContain('확인 전');
     }
   });
 
