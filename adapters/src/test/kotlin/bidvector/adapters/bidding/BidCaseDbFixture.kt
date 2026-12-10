@@ -175,6 +175,29 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
         dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
     }
 
+    /**
+     * 건의 자식 행 수(M18/18E 우회 2) — 「초안 · 기록이 있으면 그 건은 입찰함 밖이 아니다」를 재는
+     * 자리다. 그 둘은 append-only 라 고아가 되면 되돌릴 길이 없다.
+     *
+     * 표 이름이 문장에 들어가므로 **열거로 좁힌다** — 이 자리에 닿는 값은 test 가 고른 상수뿐이지만
+     * 그 사실이 서명에 없으므로 가드를 둔다.
+     */
+    protected fun childRowCountOf(
+        table: String,
+        caseId: Long,
+    ): Int {
+        require(table in CHILD_TABLES) { "건의 자식 표가 아니다: $table" }
+        return dataSource().connection.use { connection ->
+            connection.prepareStatement("SELECT count(*) FROM $table WHERE case_id = ?").use { statement ->
+                statement.setLong(1, caseId)
+                statement.executeQuery().use { rs ->
+                    check(rs.next()) { "계수가 비었다: $table" }
+                    rs.getInt(1)
+                }
+            }
+        }
+    }
+
     private fun insertObservation(
         connection: Connection,
         observationKey: String,
@@ -194,6 +217,9 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
 }
 
 private val CHECK_LITERAL = Regex("""'([A-Z_]+)'::text""")
+
+/** `childRowCountOf` 가 받는 표 — V21 의 자식 셋이다(타임라인은 전이마다 늘어 이 축이 아니다). */
+private val CHILD_TABLES = setOf("bid_draft", "bid_record")
 
 /** 커넥션을 빌려줄 때마다 역할을 바꾼다 — 비풀링이라 반납 뒤 역할이 남지 않는다. */
 private class RoleDataSource(

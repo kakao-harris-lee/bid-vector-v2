@@ -181,6 +181,9 @@ private fun bucketOf(state: BidStateTag): AxisBucket =
         BidStateTag.OPENED_OUT_OF_RANK,
         BidStateTag.UNDER_QUALIFICATION_REVIEW,
         BidStateTag.SKIPPED,
+        // 뺀 건은 이 모집단에 **닿지 않는다** — 집계의 모집단이 투찰 기록이 있는 건이고, 빼기의
+        // 출발 집합에는 기록을 가진 상태가 없다(M18/18E). 그래도 답을 적는다: 분모 밖이다.
+        BidStateTag.REMOVED_FROM_BID_BOX,
         BidStateTag.DEADLINE_PASSED_UNRECORDED,
         -> AxisBucket.UNDECIDED
     }
