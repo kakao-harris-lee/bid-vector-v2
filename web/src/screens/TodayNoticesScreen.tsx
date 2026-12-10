@@ -44,9 +44,15 @@ const BID_KIND: BidCase['bidKind'] = 'REAL';
 /**
  * 머리 요약 한 줄 — 지금 볼 공고 수와, 전체를 받았을 때만 오늘 마감인 수.
  *
- * 이름이 「감시 조건 통과」인 것이 계약의 조건이다(「데이터」 절): 제안의 면허 판정은
- * `ELIGIBLE | UNCERTAIN` 둘이고 **판정 불가는 미달이 아니므로**, 이 집합을 「자격 통과」로
+ * **이 이름이 「자격 통과」를 말하지 않는 것이 계약의 조건이다**(「데이터」 절): 제안의 면허
+ * 판정은 `ELIGIBLE | UNCERTAIN` 둘이고 **판정 불가는 미달이 아니므로**, 이 집합을 「자격 통과」로
  * 부르면 화면이 하지 않은 판정을 했다고 말하게 된다.
+ *
+ * **M18/18A — 앞 문장이 「이름이 「감시 조건 통과」인 것이 계약의 조건이다」였다.** 리디자인이
+ * 글자를 「지금 볼 공고」로 바꾼 뒤에도 그 단언이 남아, KDoc 이 **코드가 더 이상 쓰지 않는 글자**를
+ * 계약의 조건이라 말했다(사후 리뷰 M-32). 조건은 「자격 통과라고 부르지 않는다」 쪽이고 지금
+ * 글자도 그것을 지킨다 — 어느 이름을 쓰느냐는 그 조건이 정하지 않는다. 머리에 집합의 근거(감시
+ * 조건)를 되살리는 일과 7일 축의 처분은 18R 의 몫이다.
  *
  * **분자는 상한을 넘지 않을 때만 붙인다.** 분모는 서버가 준 `total`(표시 상한 적용 **전**)이고
  * 분자는 받은 행에서만 셀 수 있다 — 둘을 한 문장에 걸면 화면이 **보지 못한 건까지 센 척**한다.
@@ -196,10 +202,10 @@ function problemsOf(form: SearchForm): readonly FilterProblem[] {
         continue;
       }
       if (field.kind === 'numeric' && numericInputToInt(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주세요` });
       }
       if (field.kind === 'instant' && localInputToIso(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주세요` });
       }
     }
   }
@@ -723,9 +729,16 @@ export function TodayNoticesScreen() {
                 **차례를 말한다**(cr M-4 · 와이어프레임 B 의 정렬 표시). 고르는 자리가 아니라
                 사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
                 없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
+
+                **M18/18A D-5 · D-16 — 「▾」와 상자 꼴을 걷었다.** 앞 판은 위 사유를 적어 두고도
+                드롭다운 표지를 달아, 눌리지 않는 자리를 고르는 자리로 보이게 했다. 글리프만 걷는
+                것으로는 모자랐다 — **테두리 + 둥근 모서리 + 카드 바탕**이 그 자체로 드롭다운의
+                표지이고, 역할을 재는 test 는 그것을 보지 못한다(사후 리뷰 M-9). 이제 평범한 한
+                줄이고, 그 사실을 이 화면의 test 가 **두 축**으로 든다: 글자가 사전의 문구와 같다 ·
+                이 노드에 테두리·둥근 모서리 클래스와 「▾」가 없다.
               */}
-              <p data-testid="suggestion-order" className="self-start rounded-md border border-line bg-card px-3 py-1.5 text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT} ▾
+              <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
+                {SUGGESTIONS_ORDER_TEXT}
               </p>
               <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (

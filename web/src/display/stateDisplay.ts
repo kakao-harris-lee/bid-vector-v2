@@ -47,7 +47,7 @@ export function displayOf<K extends string>(
  * 「아직 판정하지 않음」으로 둔다(`noticeStatusDisplayOf` 와 같은 관례).
  */
 export function unknownStateDisplay(code: string): StateDisplay {
-  return { label: `알 수 없는 상태(${code})`, why: '이 화면이 아직 모르는 상태 값이다', tone: 'unjudged' };
+  return { label: `알 수 없는 상태(${code})`, why: '이 화면이 아직 모르는 상태 값입니다', tone: 'unjudged' };
 }
 
 /** 표에 있으면 그 행, 없으면 **보이는** 미지 상태 — 화면이 쓰는 한 자리다. */

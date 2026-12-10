@@ -7,11 +7,15 @@ import { Card } from '../components/Card';
 import { useTermHint } from '../components/KeyValueRow';
 import { StateBadge } from '../components/StateBadge';
 import { shownText } from '../display/caseDisplay';
-import { compactAmountTextOf } from '../display/moneyDisplay';
-import { amountDisplayOf, noticeStatusDisplayOf, SUGGESTION_LICENSE_VERDICT_DISPLAY } from '../display/noticeDisplay';
+import { BASE_AMOUNT_TERM_HINT, compactAmountTextOf } from '../display/moneyDisplay';
+import { amountDisplayOf, noticeStatusDisplayOf, SEARCH_LICENSE_NOT_JUDGED_TEXT } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { deadlineStampOf } from '../display/timeDisplay';
-import { UNJUDGED_AXIS_DISPLAY } from '../display/worksheetDisplay';
+import {
+  licenseVerdictDisplayOf,
+  UNJUDGED_AXES_HEADING,
+  UNJUDGED_AXIS_DISPLAY,
+} from '../display/worksheetDisplay';
 
 export function worksheetPathOf(notice: Pick<NoticeSummary, 'noticeNumber' | 'noticeRound'>): string {
   return `/notices/${encodeURIComponent(notice.noticeNumber)}/${encodeURIComponent(notice.noticeRound)}`;
@@ -38,7 +42,7 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
   const won = notice.baseAmountWon;
   const compact = won === null || won === undefined ? null : compactAmountTextOf(won, notice.baseAmountCurrency);
   const compactHint = useTermHint(compact === null ? undefined : amount.amount, { testId: 'notice-amount-compact' });
-  const amountHint = useTermHint('투찰 기준 금액. 추정가격과 다르다.', { testId: 'notice-amount' });
+  const amountHint = useTermHint(BASE_AMOUNT_TERM_HINT, { testId: 'notice-amount' });
   return (
     <div className="mt-3">
       <div data-testid="notice-amount-compact-box" className="bv-mamt flex flex-wrap items-baseline gap-x-2 gap-y-1">
@@ -116,8 +120,6 @@ function NoticeCardBody({
   );
 }
 
-const SEARCH_QUALIFICATION_COPY = '? 판정 보류 — 제안 목록에서 확인';
-
 export function NoticeCard({
   notice,
   now,
@@ -135,7 +137,7 @@ export function NoticeCard({
         action={action}
         verdict={
           <span data-testid="notice-qualification" className="text-xs font-semibold text-unjudged-ink">
-            {SEARCH_QUALIFICATION_COPY}
+            {SEARCH_LICENSE_NOT_JUDGED_TEXT}
           </span>
         }
       />
@@ -148,7 +150,7 @@ function UnjudgedAxes({ axes }: { readonly axes: readonly string[] }) {
   return (
     <div className="mt-3">
       <span id={labelId} data-testid="suggestion-unjudged-label" className="sr-only">
-        아직 확인 전인 자격 축
+        {UNJUDGED_AXES_HEADING}
       </span>
       <p role="group" aria-labelledby={labelId} data-testid="suggestion-unjudged" className="bv-qline">
         {axes.map((axis) => {
@@ -180,9 +182,17 @@ export function SuggestionCard({
         notice={suggestion}
         now={now}
         action={action}
+        /*
+          **보류 알약의 설명이 사유의 설명이다**(M18/18A D-11). 응답에 `licenseUncertainReason`
+          칸이 이미 있는데 앞 판은 읽지 않고 모든 카드에 같은 약속 한 줄을 보였다 — 운영의 전건
+          보류는 공고 쪽 사유라 사용자가 무엇을 넣어도 풀리지 않는다.
+
+          입력으로 가는 링크는 **여기 서지 않는다**: 목록에서 카드마다 되풀이되고, 목록 머리의
+          배너가 이미 그 길이다. 그 링크는 워크시트의 자격 카드 하나에만 선다.
+        */
         verdict={
           <StateBadge
-            display={displayOrUnknown(SUGGESTION_LICENSE_VERDICT_DISPLAY, suggestion.licenseVerdict)}
+            display={licenseVerdictDisplayOf(suggestion.licenseVerdict, suggestion.licenseUncertainReason)}
             testId="suggestion-license"
           />
         }

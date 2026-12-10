@@ -17,6 +17,7 @@ import {
   vatTreatmentDisplayOf,
   type VatTreatment,
 } from '../display/moneyDisplay';
+import { ACTIVE_BIDS_COUNT_NOTE } from '../display/worksheetDisplay';
 
 /**
  * 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
@@ -174,7 +175,7 @@ export function ActiveBidsDeclaration({
           {suggested === null ? '확인 중' : `${suggested}건`}
         </output>
       </div>
-      <p className="mt-1 text-xs text-ink-soft">서버가 센 수로 남은 투찰 여력을 계산합니다.</p>
+      <p className="mt-1 text-xs text-ink-soft">{ACTIVE_BIDS_COUNT_NOTE}</p>
       {failed ? (
         <Button tone="secondary" testId="active-bids-retry" onClick={onRetry}>
           건수 다시 불러오기
@@ -268,7 +269,7 @@ export function KonepsHandoff({
   return (
     <section className={cardClass()}>
       <h3 className="text-sm font-semibold">나라장터에서 투찰하기</h3>
-      <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출하십시오.</p>
+      <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출해 주세요.</p>
       <a
         data-testid="koneps-deeplink"
         href={konepsNoticeDetailUrl(noticeNumber, noticeRound)}
@@ -287,7 +288,7 @@ export function KonepsHandoff({
           {entered.kind === 'not-a-number' ? (
             <AbsentValue reason="notEntered" />
           ) : entered.kind === 'not-exact' ? (
-            <span className="text-bad-ink">적은 금액이 다룰 수 없는 크기입니다 — 자리 수를 다시 보십시오</span>
+            <span className="text-bad-ink">적은 금액이 다룰 수 없는 크기입니다. 자릿수를 다시 확인해 주세요</span>
           ) : (
             entered.value.toLocaleString('ko-KR')
           )}
@@ -319,8 +320,8 @@ export function KonepsHandoff({
             className={`text-xs ${shown.copied ? 'text-ink-soft' : 'text-bad-ink'}`}
           >
             {shown.copied
-              ? '복사했습니다 — 나라장터 입력칸에 붙여 넣으십시오.'
-              : '복사하지 못했습니다 — 아래 값을 직접 고르십시오.'}
+              ? '복사했습니다. 나라장터 입력칸에 붙여 넣어 주세요.'
+              : '복사하지 못했습니다. 아래 값을 직접 골라 주세요.'}
           </p>
         )}
       </div>
@@ -350,7 +351,7 @@ export function KonepsHandoff({
                 <span className="flex flex-wrap items-center gap-2">
                   <StateBadge display={CRITICAL_RATE_STANDING_DISPLAY[margin.standing]} />
                   <span className="font-numeric text-sm">
-                    임계 사정률 {margin.criticalRateText} ({margin.marginPercentText}%)
+                    하한에 닿는 사정률 {margin.criticalRateText} ({margin.marginPercentText}%)
                   </span>
                 </span>
                 {/* **율 축으로 말한다** — 금액을 곱해 하한가를 짓지 않는다(폐기된 basis 혼합이다).
@@ -368,10 +369,10 @@ export function KonepsHandoff({
         </dl>
       )}
       <ul className="mt-3 flex list-inside list-disc flex-col gap-1 text-xs text-ink-soft">
-        <li>인증서 두 종(서명용·암호용)을 준비하십시오.</li>
-        <li>추첨번호 두 개를 적어 두십시오.</li>
-        <li>제출확인서를 저장하십시오.</li>
-        <li>마감 한 시간 전에 제출을 끝내십시오.</li>
+        <li>인증서 두 종(서명용·암호용)을 준비해 주세요.</li>
+        <li>추첨번호 두 개를 메모해 주세요.</li>
+        <li>제출확인서를 저장해 주세요.</li>
+        <li>마감 한 시간 전에 제출을 끝내 주세요.</li>
       </ul>
     </section>
   );
@@ -562,13 +563,13 @@ export function SavedBidView({
           <>
             <SavedRow label={BID_FIELD_LABEL.drawNumbers} testId="saved-draw-numbers">
               {recorded.drawNumbers.length === 0 ? (
-                <AbsentValue reason="notSent" className="text-sm" />
+                <AbsentValue reason="notEntered" className="text-sm" />
               ) : (
                 recorded.drawNumbers.join(', ')
               )}
             </SavedRow>
             <SavedRow label={BID_FIELD_LABEL.memo} testId="saved-memo">
-              {memo === null || memo === '' ? <AbsentValue reason="notSent" className="text-sm" /> : memo}
+              {memo === null || memo === '' ? <AbsentValue reason="notEntered" className="text-sm" /> : memo}
             </SavedRow>
           </>
         )}
@@ -609,7 +610,7 @@ export function BidAmountFields({
           onChange={(event) => onChange({ vat: event.target.value as VatTreatment | '' })}
           className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
         >
-          <option value="">고르십시오</option>
+          <option value="">골라 주세요</option>
           {VAT_CHOICES.map((choice) => (
             <option key={choice.value} value={choice.value}>
               {choice.label}
