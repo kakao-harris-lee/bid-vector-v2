@@ -67,6 +67,12 @@ if SCHEDULES_PER_GUARANTEE < 1 or GUARANTEE_HOURS % SCHEDULES_PER_GUARANTEE:
 MAX_GAP_HOURS = GUARANTEE_HOURS // SCHEDULES_PER_GUARANTEE
 CHECKOUT_PIN = re.compile(r"^actions/checkout@[0-9a-f]{40}$")
 CRON_PLACEHOLDER = "<유도 술어가 받는다>"
+# **cron 은 ASCII 의 닫힌 집합이다**(verifier r2 M-2 · D-20). 칸 **안**의 수만 조이면 칸을 **가르는**
+# 자리가 남는다 — `str.split()` 은 유니코드 공백(NBSP · U+3000 · U+2003)과 탭 · 줄바꿈에서도 갈라,
+# 칸 사이를 그런 글자로 적은 cron 이 지나갔다. 같은 부류를 한 자리씩 막지 않고 **받는 집합 하나**로
+# 닫는다: 쓸 수 있는 글자는 숫자 · `*` · `/` · `,` · `-` 뿐이고, 칸은 **ASCII 공백 하나**로만 갈려
+# 정확히 다섯이다(겹친 공백 · 앞뒤 공백 · 탭도 거절한다 — 조이는 쪽이다). 칸 수도 이 꼴이 진다.
+CRON_SHAPE = re.compile(r"[0-9*/,-]+(?: [0-9*/,-]+){4}")
 
 # **정본.** 워크플로는 이것과 같아야 한다 — 키 하나가 늘어도, 값 한 글자가 달라도 어긋남이다.
 CANONICAL = {
@@ -172,8 +178,9 @@ def field_number(text: str) -> int | None:
 
     `str.isdigit()` · `\\d` · 맨 `int()` 에 기대지 않는 까닭: 셋 다 **유니코드 숫자**를 받고
     (전각 `３７` · 아라비아-인도 `٢٣`), `int()` 는 부호 · 밑줄 · 둘레 공백까지 받는다
-    (`+7` · `1_2` · ` 7 `). GitHub 은 그 꼴을 **무효로 거절**하고, 무효가 된 예약은 서지도
-    않고 실패 통지도 내지 않는다 — 분 칸의 범위 술어가 막으려던 바로 그 결과다.
+    (`+7` · `1_2` · ` 7 `). **GitHub 이 그런 꼴을 받는다는 보장이 없다**(재지 않았다 — 워크플로를
+    띄우지 않는다). 받지 않으면 예약이 서지 않고 통지도 없으므로, 게이트에서는 오탐이 미탐보다
+    낫다 — 분 칸의 범위 술어가 막으려던 것과 같은 결과다.
     두 자리까지만 받는다(분 0~59 · 시 0~23 · 걸음은 그 안이다) — 조이는 쪽이다.
     """
     return int(text) if re.fullmatch(r"[0-9]{1,2}", text) else None
@@ -194,23 +201,23 @@ def hours_matched(field: str) -> tuple[list[int], str | None]:
             part, raw_step = item.split("/", 1)
             number = field_number(raw_step)
             if number is None or number == 0:
-                return [], f"걸음이 1 이상의 ASCII 수가 아니다(`{item}`)"
+                return [], f"걸음이 1 이상이고 두 자리까지인 ASCII 수가 아니다(`{item}`)"
             step = number
         # **빈 부분을 `*` 로 읽지 않는다**(verifier r1 「참고」) — `0,` · `,` · `/1` 은 앞 판이
-        # 「모든 시각」으로 읽어 통과시켰다. GitHub 에게 그 꼴은 무효다.
+        # 「모든 시각」으로 읽어 통과시켰다. 받는다는 보장이 없는 꼴이다(재지 않았다).
         if part == "":
-            return [], f"항목이 비었다(`{item}`) — 목록·범위·걸음의 빈 자리는 `*` 가 아니다"
+            return [], f"항목이 비었다 — 칸 `{field}` 의 빈 자리는 `*` 가 아니다"
         if part == "*":
             start, end = 0, 23
         elif "-" in part:
             bounds = [field_number(bound) for bound in part.split("-", 1)]
             if None in bounds:
-                return [], f"범위의 끝이 ASCII 수가 아니다(`{item}`)"
+                return [], f"범위의 끝이 두 자리까지의 ASCII 수가 아니다(`{item}`)"
             start, end = bounds
         else:
             start = end = field_number(part)
             if start is None:
-                return [], f"항목이 `*`·범위·ASCII 수가 아니다(`{item}`)"
+                return [], f"항목이 `*`·범위·두 자리까지의 ASCII 수가 아니다(`{item}`)"
         if not (0 <= start <= 23 and 0 <= end <= 23 and start <= end):
             return [], f"항목이 0~23 의 오름 범위가 아니다(`{item}`)"
         hours.update(range(start, end + 1, step))
@@ -226,15 +233,21 @@ def cron_fault(cron: str) -> str | None:
     사유를 **갈라서** 낸다(code review r2 LOW-2): 앞 판은 분 칸이 `*/5` 인 판(보장을 **강화**하는
     변경)에도 「날짜를 고정한 cron 은 오지 않는 날을 기다린다」를 찍어 입력을 오진했다.
     """
-    fields = cron.split()
-    if len(fields) != 5:
-        return f"칸이 다섯이 아니다({len(fields)})"
-    minute, hour, dom, month, dow = fields
+    # **꼴을 칸 해석보다 먼저 본다** — 가르는 자리가 틀렸으면 칸의 수를 읽어도 뜻이 없다.
+    if not CRON_SHAPE.fullmatch(cron):
+        return (
+            f"cron 이 ASCII 의 닫힌 집합이 아니다(`{cron}`) — 쓸 수 있는 글자는 숫자 · `*` · `/` ·"
+            " `,` · `-` 이고, 칸은 ASCII 공백 하나로만 갈려 다섯이어야 한다(겹친 공백 · 앞뒤 공백 ·"
+            " 탭 · 줄바꿈 · 유니코드 공백은 받지 않는다)"
+        )
+    # 칸 수는 위 꼴이 이미 졌다 — 여기서 다시 세지 않는다.
+    minute, hour, dom, month, dow = cron.split(" ")
     minute_value = field_number(minute)
     if minute_value is None or minute_value > 59:
         return (
-            f"분 칸이 **고정된 0~59 의 ASCII 수**가 아니다(`{minute}`) — 정시 쏠림을 피해 한 분에"
-            " 고정한다 · 범위 밖의 값도, ASCII 가 아닌 숫자도 GitHub 이 무효로 거절한다"
+            f"분 칸이 **고정된 0~59 의 두 자리 ASCII 수**가 아니다(`{minute}`) — 정시 쏠림을 피해"
+            " 한 분에 고정한다 · 범위 밖의 값도, 두 자리를 넘는 수도 **받는다는 보장이 없다**"
+            "(재지 않았다). 받지 않으면 예약이 서지 않고 통지도 없다"
         )
     if (dom, month, dow) != ("*", "*", "*"):
         return f"날짜·월·요일을 고정했다(`{dom} {month} {dow}`) — 오지 않는 날을 기다리는 꼴이다"
