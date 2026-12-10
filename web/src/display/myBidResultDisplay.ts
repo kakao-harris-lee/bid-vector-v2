@@ -236,6 +236,67 @@ export type CaseResult =
    */
   | { readonly kind: 'AMBIGUOUS'; readonly count: number };
 
+/**
+ * 요약 한 줄의 칸 — **한 축에서 온다**(M18/18R-1 · 사후 리뷰 M-5).
+ *
+ * 앞 판은 네 칸 가운데 셋이 집계였고 넷째는 **화면이 목록을 세어 만든 수**였다. 모집단이 달라
+ * 네 수가 더해지지 않았는데, 한 줄에 선 수는 **더해 보라는 초대**다 — 어긋나는 사유는 화면에
+ * 없었다. 그 셈 자체가 「계약에 없는 정의를 화면이 만드는」 꼴(D-7E-4)이기도 하다.
+ *
+ * 이제 넷이 전부 기록 축의 서버 값이고 **합이 표본과 같다** — 그것은 서버의 불변식이다(집계의
+ * 표본 수는 네 칸의 합으로 **파생**되고, 두 축의 표본이 전체와 같은지를 조립 시점에 단언한다).
+ * 「개찰 대기」는 사라졌다: 그 수를 내는 칸이 계약에 없고, 화면이 세는 것이 이 결함이었다.
+ */
+export interface RecordedTallyCell {
+  readonly id: string;
+  readonly label: string;
+  readonly value: number;
+  /** 눈에 띄게 그릴 칸인가 — 어조가 아니라 강조의 축이다. */
+  readonly accent: boolean;
+}
+
+/** 표본 수를 말하는 자리의 이름 — 절 머리로 올라갔다(타일 한 칸을 차지하지 않는다). */
+export const SAMPLE_HEAD_LABEL = '투찰 기록';
+
+/**
+ * 요약 아래의 **보이는 한 줄** — 두 문장이다.
+ *
+ * 첫 문장은 네 칸과 표본의 등식이다(서버의 불변식이라 참이고, 그래서 운영자가 더해 보는 것이
+ * 옳은 일이 된다). 둘째 문장은 넷째 칸이 **무엇을 품는가**인데, 이름이 이미 말하는 쪽(결과를
+ * 아직 적지 않은 건)은 빼고 **이름만으로는 모르는 쪽**(개찰 전인 건)만 든다 — 문구 지침 §5 가
+ * 「설명이 지표의 소개보다 길어지면 접는다」라 적고, 이 자리의 주 폭은 390px 이다(cr r2 L-11).
+ *
+ * **툴팁 속성에 두지 않는다**(수정 라운드 1 — cr r1 L-2). 이 저장소는 2026-11-18 에 툴팁 속성을
+ * 걷었다 — 손가락과 마우스가 같은 길을 쓰므로 할 일이 없고, 같은 문면이 세 곳에 사는 꼴을 없앤
+ * 판정이다. 이 화면의 주 폭은 390px 이고 거기서 그 글자는 **볼 길이 없다**.
+ */
+export const TALLY_SUM_NOTE =
+  `네 칸의 합이 ${SAMPLE_HEAD_LABEL} 수입니다. ` + '결과 대기에는 개찰 전인 건도 듭니다.';
+
+export function recordedTallyCellsOf(
+  aggregate: MyBidAggregate,
+): readonly [RecordedTallyCell, RecordedTallyCell, RecordedTallyCell, RecordedTallyCell] {
+  return [
+    { id: 'tile-won', label: '낙찰', value: aggregate.recordedWonCount, accent: true },
+    { id: 'tile-lost', label: '패찰', value: aggregate.recordedLostCount, accent: false },
+    { id: 'tile-failed', label: '유찰·재입찰', value: aggregate.recordedFailedOrRebidCount, accent: false },
+    {
+      /*
+        **「결과 대기」다**(수정 라운드 1 — cr r1 L-6). 이 칸은 **결과가 아직 있을 수 없는 건**
+        (제출함 · 개찰 대기)과 **있는데 아직 적지 않은 건**(개찰 뒤 잠정 1위 · 순위 밖 · 적격심사
+        중)을 함께 품는다 — 표본이 「투찰 기록이 있는 실투찰 건」이므로 담기만 한 건과 건너뛴 건은
+        애초에 들어오지 않는다(서버의 질의와 전이 표를 읽어 확인했다). 앞 이름(「결과 입력 전」)은
+        뒤쪽만 말해 「내가 할 일」로 읽혔다. 무엇을 품는지는 아래 [TALLY_SUM_NOTE] 의 둘째 문장이
+        **보이는 글자**로 말한다.
+      */
+      id: 'tile-undecided',
+      label: '결과 대기',
+      value: aggregate.recordedUndecidedCount,
+      accent: false,
+    },
+  ];
+}
+
 /** 집계 한 축 — 응답의 접두사를 벗긴 꼴. */
 export interface RateAxis {
   readonly id: 'recorded' | 'reconciled';

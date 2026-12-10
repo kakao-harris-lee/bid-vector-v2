@@ -174,3 +174,32 @@ export function failingPairs(tokens) {
 export function readPalette(cssPath) {
   return paletteOf(readFileSync(cssPath, 'utf8'));
 }
+
+/**
+ * 어느 규칙이 **어느 토큰을 쓰는가**(M18/18R-1) — `선택자 { 속성: … var(--color-X) … }` 의 X 다.
+ *
+ * 쌍을 손으로 적으면 그 단언은 「이 두 토큰의 대비가 기준을 넘는다」만 말하고 **규칙이 그 토큰을
+ * 쓰는가**는 말하지 않는다 — 그러면 다른 토큰으로 되돌리는 변이가 조용히 지나간다. 전경·배경을
+ * 스타일시트에서 읽어 와야 그 자리가 닫힌다.
+ *
+ * 못 찾으면 **던진다**: 읽지 못한 것을 통과로 세지 않는다(선택자가 개명되면 그 자리에서 멈춘다).
+ */
+export function declaredTokenOf(cssText, selector, property) {
+  const at = cssText.indexOf(selector);
+  if (at === -1) {
+    throw new Error(`스타일시트에 그 선택자가 없다: ${selector}`);
+  }
+  const body = blockAfter(cssText, at);
+  if (body === null) {
+    throw new Error(`선택자의 블록을 읽지 못했다: ${selector}`);
+  }
+  const declaration = new RegExp(`(?:^|[;{\\s])${property}\\s*:([^;]*);`, 'u').exec(body);
+  if (declaration === null) {
+    throw new Error(`${selector} 에 ${property} 선언이 없다`);
+  }
+  const token = /var\(\s*--color-([a-z0-9-]+)\s*\)/u.exec(declaration[1]);
+  if (token === null) {
+    throw new Error(`${selector} 의 ${property} 가 색 토큰을 쓰지 않는다: ${declaration[1].trim()}`);
+  }
+  return token[1];
+}

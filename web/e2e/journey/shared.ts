@@ -124,6 +124,13 @@ export const ABSENT = '정보 없음';
 export const ABSENT_NOT_ENTERED = '아직 입력 전';
 
 /**
+ * 발주기관 줄의 **보조기기 라벨**(M18/18R-1). 카드에는 값만 보이고 라벨은 보조기기에만 남는다 —
+ * 그래서 그려진 글자는 「라벨 + 값」이다. 이 레인은 화면 모듈을 들이지 않으므로(관찰자 경계)
+ * 글자를 여기 적고, 둘이 갈리면 여정이 붉는다.
+ */
+export const AGENCY_LABEL = '발주기관';
+
+/**
  * 화면이 보일 **KST 표기의 독립 기댓값**(M9 D-1 — `YYYY-MM-DD HH:mm`, 초 이하 절삭).
  *
  * **산출물의 함수를 부르지 않는다**: 양쪽을 같은 자리에서 끌어오면 그 자리가 틀려도 대조가
@@ -354,12 +361,10 @@ export function watchRequests(page: Page): {
   page.on('request', (request: Request) => {
     const url = new URL(request.url());
     if (url.origin !== sameOrigin()) {
-      const pretendardCdn =
-        url.origin === 'https://cdn.jsdelivr.net' &&
-        url.pathname.startsWith('/gh/orioncactus/pretendard@v1.3.9/');
-      if (!pretendardCdn) {
-        outside.push(request.url());
-      }
+      // **구멍이 없다**(M18/18R-1). 앞 판은 서체 CDN 하나를 이 집합에서 빼 주었고, 그러면 다음
+      // 외부 요청은 그 구멍을 넓히는 한 줄로 들어온다. 서체가 번들로 들어온 지금 여기서 빼
+      // 줄 것이 없다 — 바깥 출처는 전부 위반이다.
+      outside.push(request.url());
       return;
     }
     if (url.pathname.startsWith('/api/')) {

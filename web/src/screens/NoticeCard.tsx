@@ -8,7 +8,12 @@ import { useTermHint } from '../components/KeyValueRow';
 import { StateBadge } from '../components/StateBadge';
 import { shownText } from '../display/caseDisplay';
 import { BASE_AMOUNT_TERM_HINT, compactAmountTextOf } from '../display/moneyDisplay';
-import { amountDisplayOf, noticeStatusDisplayOf, SEARCH_LICENSE_NOT_JUDGED_TEXT } from '../display/noticeDisplay';
+import {
+  amountDisplayOf,
+  NOTICE_AGENCY_LABEL,
+  noticeStatusDisplayOf,
+  SEARCH_LICENSE_NOT_JUDGED_TEXT,
+} from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { deadlineStampOf } from '../display/timeDisplay';
 import {
@@ -21,13 +26,28 @@ export function worksheetPathOf(notice: Pick<NoticeSummary, 'noticeNumber' | 'no
   return `/notices/${encodeURIComponent(notice.noticeNumber)}/${encodeURIComponent(notice.noticeRound)}`;
 }
 
+/**
+ * 마감 도장 — **갈래가 둘**이다(M18/18R-1).
+ *
+ * 마감이 없거나 읽히지 않으면 도장 꼴을 쓰지 않는다: 도장의 큰 글자는 D-day 를 말하는 자리이고,
+ * 앞 판은 그 자리에 「마감」을 세워 **그 공고가 마감되었다**고 읽히게 했다(실측에서 마감을 받지
+ * 못한 공고가 「마감 / 아직 입력 전」이라 적혔다). 문면은 표시층의 사전에서 오고 이 카드가 고르지
+ * 않는다.
+ */
 function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readonly now: Date }) {
   const display = deadlineStampOf(notice.deadlineAt, now);
+  if (display.shape === 'line') {
+    return (
+      <span data-testid="notice-deadline" className="shrink-0 text-right text-[11px] text-ink-soft">
+        {display.text}
+      </span>
+    );
+  }
   const toneClass = display.tone === 'urgent' ? '' : display.tone === 'soon' ? ' is-soon' : ' is-calm';
   return (
     <time
       data-testid="notice-deadline"
-      dateTime={display.machine ?? undefined}
+      dateTime={display.machine}
       className={`bv-ddstamp${toneClass}`}
       aria-label={`${display.day} ${display.time}`}
     >
@@ -46,6 +66,15 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
   return (
     <div className="mt-3">
       <div data-testid="notice-amount-compact-box" className="bv-mamt flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        {/*
+          **금액의 축 이름이 눈에 보인다**(M18/18R-1 — 앞선 리뷰가 고친 자리의 복귀를 되돌린다).
+          앞 판은 이 라벨을 `sr-only` 로 내려, 카드에 보이는 것이 수 둘뿐이었다(실측: 상자 1×1px).
+          기초금액과 추정가격을 혼동하면 **투찰 금액이 틀린다** — 그 혼동의 비용이 이 한 줄의
+          이유다. 짝 단언은 「보이는가」를 잰다(글자만 재면 다시 내려가도 초록이다).
+        */}
+        <span data-testid="notice-amount-compact-label" className="text-[11.5px] text-ink-soft">
+          기초금액
+        </span>
         <strong className="text-[21px] font-extrabold tracking-tight">
           {!amount.present ? (
             <AbsentValue reason="notSent" testId="notice-amount-compact-absent" />
@@ -57,9 +86,6 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
         </strong>
         {compactHint.hintNode}
         <span className="text-[11.5px] text-ink-soft">
-          <span data-testid="notice-amount-compact-label" className="sr-only">
-            기초금액
-          </span>
           {amountHint.termNode(amount.amount)}
           {amountHint.hintNode}
         </span>
@@ -93,8 +119,14 @@ function NoticeCardBody({
     <>
       <div className="row1 flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
+          {/*
+            **판정 슬롯은 취소 공고에서도 선다**(M18/18R-1). 앞 판은 그 자리를 비웠고, 빈 자리는
+            「판정했는데 통과」로 읽힌다 — 그 자리를 비워 두지 않는 것이 이 슬롯의 존재 이유다.
+            취소라고 서버가 준 면허 판정이 사라지지는 않는다. 가라앉히는 일은 카드의 **면**이
+            한다(`muted`).
+          */}
           <div className="flex flex-wrap items-center gap-1.5">
-            {cancelled ? null : verdict}
+            {verdict}
             <StateBadge display={status} testId="notice-status" />
           </div>
           <Link
@@ -105,7 +137,12 @@ function NoticeCardBody({
               {notice.title ?? notice.noticeNumber}
             </span>
           </Link>
+          {/*
+            발주기관은 **값만** 보인다(와이어프레임의 사실 줄) — 라벨은 보조기기에만 남긴다.
+            앞 판은 그 라벨까지 걷어, 스크린리더가 제목 다음 기관명을 **아무 설명 없이** 읽었다.
+          */}
           <p data-testid="notice-agency" className="mt-1 break-words text-[12.5px] text-ink-soft">
+            <span className="sr-only">{NOTICE_AGENCY_LABEL} </span>
             {agency ?? <AbsentValue reason="notSent" />}
           </p>
         </div>
@@ -145,23 +182,28 @@ export function NoticeCard({
   );
 }
 
+/**
+ * 아직 지원하지 않는 조건의 줄 — **표제가 보이고 축이 알약이다**(M18/18R-1).
+ *
+ * 앞 판은 표제를 `sr-only` 로 내리고 알약을 맨 글자로 바꿨다(실측: 표제 상자 1×1px). 그러면 보는
+ * 사람에게 남는 것은 조건 이름 셋뿐이고, 그것이 「확인했고 통과」인지 「아예 보지 않는 축」인지
+ * 말하는 글자가 화면에 **없다** — 계약이 이 목록을 내는 목적이 바로 그 오독을 막는 것이다.
+ * 워크시트와 설정이 이미 같은 표제를 보이는 줄로 단다.
+ *
+ * 알약으로 되돌리면 어조·`aria-pressed` 배선·터치 하한·설명의 펼침이 함께 돌아온다 — 앞 판은
+ * 그 컴포넌트를 우회해 설명이 `sr-only` 로 들어가 손가락이 갈 곳이 없었다.
+ */
 function UnjudgedAxes({ axes }: { readonly axes: readonly string[] }) {
   const labelId = useId();
   return (
     <div className="mt-3">
-      <span id={labelId} data-testid="suggestion-unjudged-label" className="sr-only">
+      <span id={labelId} data-testid="suggestion-unjudged-label" className="text-xs font-semibold text-ink-soft">
         {UNJUDGED_AXES_HEADING}
       </span>
-      <p role="group" aria-labelledby={labelId} data-testid="suggestion-unjudged" className="bv-qline">
-        {axes.map((axis) => {
-          const display = displayOrUnknown(UNJUDGED_AXIS_DISPLAY, axis);
-          return (
-            <span key={axis} className="text-unjudged-ink">
-              {display.label}
-              {display.why === undefined ? null : <span className="sr-only"> — {display.why}</span>}
-            </span>
-          );
-        })}
+      <p role="group" aria-labelledby={labelId} data-testid="suggestion-unjudged" className="bv-qline mt-1">
+        {axes.map((axis) => (
+          <StateBadge key={axis} display={displayOrUnknown(UNJUDGED_AXIS_DISPLAY, axis)} />
+        ))}
       </p>
     </div>
   );

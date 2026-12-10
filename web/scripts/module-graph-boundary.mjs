@@ -12,6 +12,21 @@
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { dirname, join, resolve, sep } from 'node:path';
 
+import {
+  FONT_ASSET_DIR,
+  FONT_ASSET_EXTENSION,
+  FONT_PACKAGE,
+  FONT_STYLESHEET_PATH,
+  builtDocumentShape,
+  cssOutsideFindings,
+  declaredFontAssetCount,
+  documentShapeOf,
+  htmlOutsideFindings,
+  inlineScriptOrStyleText,
+  layerOrderOffender,
+  remoteCssOffenders,
+} from './shipped-origins.mjs';
+
 /** `?raw`·`?worker`·`?html-proxy` 같은 접미를 떼어 파일 경로만 남긴다. */
 export function stripQuery(id) {
   const index = id.indexOf('?');
@@ -220,25 +235,171 @@ export function importedCssOf(bundle) {
   return names;
 }
 
+/** 서체 자산인가 — 종류는 **하나**다(이미지·스크립트가 같은 길로 들어오지 않는다). */
+export function isFontAsset(fileName) {
+  return fileName.toLowerCase().endsWith(`.${FONT_ASSET_EXTENSION}`);
+}
+
 /**
- * 번들이 내보내는 자산 가운데 **받지 않는 것**. CSS 는 어느 chunk든 가져온 것만, 그 밖은
- * 종류 허용 목록으로 가린다.
+ * 번들이 내보내는 자산 가운데 **받지 않는 것**. CSS 는 어느 chunk든 가져온 것만, 서체는 아래
+ * [fontAssetFindings] 가 원천과 수로 따로 보고, 그 밖은 종류 허용 목록으로 가린다.
  */
 export function assetOffenders(bundle) {
   const imported = importedCssOf(bundle);
   return Object.values(bundle)
     .filter((one) => one.type === 'asset')
-    .filter((one) =>
-      one.fileName.toLowerCase().endsWith('.css')
-        ? !imported.has(one.fileName)
-        : !isAllowedAssetKind(one.fileName),
-    )
+    .filter((one) => {
+      const name = one.fileName.toLowerCase();
+      if (name.endsWith('.css')) {
+        return !imported.has(one.fileName);
+      }
+      if (isFontAsset(name)) {
+        return false;
+      }
+      return !isAllowedAssetKind(one.fileName);
+    })
     .map((one) => one.fileName);
+}
+
+/**
+ * 서체 자산의 **원천과 수**(D-1 설계 검토 2·3행).
+ *
+ * 종류만 허용하면 「서체 파일이면 아무거나」가 되고, 수를 손으로 적으면 부분집합이 늘거나 줄 때
+ * 아무도 붉지 않는다. 그래서 축이 둘이다: 자산 전수가 **그 패키지의 그 디렉터리**에서 왔는가 ·
+ * 그 수가 **그 패키지의 스타일시트가 선언한 수**와 같은가(부르는 자리가 그 수를 디스크에서
+ * 읽는다 — 이 함수는 세기만 한다).
+ *
+ * 원천은 번들러가 자산에 적어 주는 목록(`originalFileNames`)으로 본다. 그것이 **비어 있으면
+ * 위반**이다: 원천을 모르는 자산은 분류할 수 없고, 모르는 것을 통과시키지 않는다.
+ *
+ * **프로젝트 뿌리에서 푼 절대 경로로 잰다**(cr r1 L-1 → cr r2 L-9). 판이 둘 틀렸다: ①처음에는
+ * 「원천 이름에 그 디렉터리 이름이 들어 있는가」라 **우리 트리에 같은 이름의 디렉터리**를 만들면
+ * 통과했고, ②다음에는 「접두로 시작하거나 `/접두`를 포함」이라 **한 칸 깊은 중첩**
+ * (`src/vendor/node_modules/<패키지>/…`)이 통과했다 — 이 저장소의 무시 목록은 그 이름을 `/web/`
+ * 로 앵커하므로 그런 경로는 커밋될 수 있다.
+ *
+ * 이제 같은 파일의 경계 술어와 **같은 꼴**이다: 원천을 프로젝트 뿌리에서 풀어 설치본의 그
+ * 디렉터리 **아래인가**를 본다. 글자가 아니라 경로다.
+ */
+export function fontOriginDir(webRootReal, assetDir = FONT_ASSET_DIR) {
+  return resolve(webRootReal, 'node_modules', FONT_PACKAGE, assetDir);
+}
+
+export function fontAssetFindings(bundle, { assetDir = FONT_ASSET_DIR, webRootReal } = {}) {
+  const fonts = Object.values(bundle).filter((one) => one.type === 'asset' && isFontAsset(one.fileName));
+  const root = webRootReal ?? realpathSync(process.cwd());
+  const expected = fontOriginDir(root, assetDir) + sep;
+  const fromPackage = (name) => {
+    const path = resolve(root, name.replaceAll('\\', '/'));
+    return path.startsWith(expected);
+  };
+  const offenders = fonts
+    .filter((one) => {
+      const origins = one.originalFileNames ?? [];
+      return origins.length === 0 || !origins.every(fromPackage);
+    })
+    .map((one) => `${one.fileName} ← ${(one.originalFileNames ?? []).join(' · ') || '(원천 없음)'}`);
+  return { offenders, count: fonts.length };
+}
+
+/** 자산의 원문 — 번들러가 글자로도 바이트로도 준다(한쪽만 읽으면 그 자산을 못 본다). */
+function assetText(one) {
+  return typeof one.source === 'string' ? one.source : Buffer.from(one.source).toString('utf8');
+}
+
+function cssAssetsOf(bundle) {
+  return Object.values(bundle).filter(
+    (one) => one.type === 'asset' && one.fileName.toLowerCase().endsWith('.css'),
+  );
+}
+
+/**
+ * 출하 CSS 가 바깥을 가리키는 자리. 출하물에서 재는 이유는 원문 쪽 술어가 **번들러의 처분**을
+ * 보지 못하기 때문이다 — 앞 판의 CDN 한 줄은 원문에도 있었지만, 그것이 출하 CSS 의 첫 바이트에
+ * **그대로 남는다**는 사실은 산출물에서만 보인다.
+ */
+export function remoteCssAssetOffenders(bundle) {
+  const offenders = [];
+  for (const one of cssAssetsOf(bundle)) {
+    const text = assetText(one);
+    // **해석과 글자의 합집합**(cr r2 verifier F-1 · D-26) — 글자 술어만으로는 프로토콜 상대의
+    // IP 가 지나갔다(출하 CSS 에 그대로 실렸다). 같은 출처를 두 술어가 함께 들면 한 번만 든다.
+    const reported = remoteCssOffenders(text);
+    for (const found of [...reported, ...cssOutsideFindings(text, { reported })]) {
+      offenders.push(`${one.fileName} → ${found}`);
+    }
+  }
+  return offenders;
+}
+
+/** 출하된 진입 문서의 세 단언 — 꼴 · 인라인 글자 · 속성값의 출처(D-27 ① · D-28). */
+export function builtDocumentFindings(html) {
+  const findings = [];
+  const shape = documentShapeOf(html);
+  const expected = builtDocumentShape();
+  if (JSON.stringify(shape) !== JSON.stringify(expected)) {
+    findings.push(`문서의 꼴이 정본과 다르다 — 산출물 ${JSON.stringify(shape)} · 정본 ${JSON.stringify(expected)}`);
+  }
+  const inline = inlineScriptOrStyleText(html);
+  if (inline !== '') {
+    findings.push(`인라인 스크립트·스타일의 글자가 있다: ${inline.slice(0, 120)}`);
+  }
+  findings.push(...htmlOutsideFindings(html));
+  return findings;
+}
+
+/**
+ * 출하 CSS 의 **레이어 차례**. 사유는 위와 하나다(바깥을 가리키는 at-rule 이 차례를 뒤집었다) —
+ * 그 한 줄이 되돌아오면 이 단언이 함께 붉는다.
+ */
+export function cssLayerOrderOffenders(bundle) {
+  const offenders = [];
+  for (const one of cssAssetsOf(bundle)) {
+    const found = layerOrderOffender(assetText(one));
+    if (found !== undefined) {
+      offenders.push(`${one.fileName} → ${found}`);
+    }
+  }
+  return offenders;
+}
+
+/**
+ * 그 패키지가 선언한 서체 자산의 수 — **디스크에서 읽는다**(손으로 적지 않는다). 읽지 못하면
+ * 던진다: 설치본이 없는 빌드를 「선언 0」으로 세면 자산 0 과 맞아떨어져 조용히 통과한다.
+ */
+function declaredFontAssetCountOf(webRootReal) {
+  const stylesheet = resolve(webRootReal, 'node_modules', FONT_PACKAGE, FONT_STYLESHEET_PATH);
+  let text;
+  try {
+    text = readFileSync(stylesheet, 'utf8');
+  } catch {
+    throw new Error(`서체 스타일시트를 읽지 못했다: ${stylesheet} — 설치본이 없으면 수 등식을 세울 수 없다`);
+  }
+  return declaredFontAssetCount(text);
 }
 
 export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
   return {
     name: 'bidvector:module-graph-boundary',
+    /**
+     * 진입 문서는 **`generateBundle` 때 아직 없다**(실측: 그 자리의 bundle 키에 `index.html` 이
+     * 없다 — 틀이 더 늦게 낸다). 그래서 파일이 다 나온 뒤인 이 자리에서 잰다. 여기서 던지면
+     * 빌드가 실패한다.
+     */
+    writeBundle(_options, bundle) {
+      const entry = bundle['index.html'];
+      if (entry === undefined) {
+        this.error('출하 번들에 진입 문서가 없다 — 이 게이트가 잴 것을 잃었다(틀의 판이 바뀌었는가).');
+      }
+      const findings = builtDocumentFindings(assetText(entry));
+      if (findings.length > 0) {
+        this.error(
+          `출하된 **진입 문서**가 정본과 어긋난다 — 연결 힌트 한 줄은 요청을 내지 않아 여정의 ` +
+            `감시가 보지 못하므로, 문서의 꼴을 여기서 잠근다:\n` + findings.map((line) => `  - ${line}`).join('\n'),
+        );
+      }
+    },
+
     generateBundle(_options, bundle) {
       const offenders = assetOffenders(bundle);
       if (offenders.length > 0) {
@@ -248,6 +409,50 @@ export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
             `데이터가 이 자리에 나타난다:\n` +
             offenders.map((line) => `  - ${line}`).join('\n'),
         );
+      }
+
+      const remote = remoteCssAssetOffenders(bundle);
+      if (remote.length > 0) {
+        this.error(
+          `출하 CSS 가 **바깥 출처**를 가리킨다 — 적재마다 제3자에게 흔적이 남고 그 꼴에는 ` +
+            `무결성 핀을 걸 수 없다. 서체·아이콘은 패키지로 들여 번들이 자산을 함께 내게 한다:\n` +
+            remote.map((line) => `  - ${line}`).join('\n'),
+        );
+      }
+
+      const layers = cssLayerOrderOffenders(bundle);
+      if (layers.length > 0) {
+        this.error(
+          `출하 CSS 의 **레이어 차례**가 어긋났다 — 그 차례가 뒤집히면 스타일시트에 적힌 여백· ` +
+            `테두리가 뿌리 되돌림에 져서 **선언만 남고 출하되지 않는다**(리디자인이 그 상태로 ` +
+            `들어왔다):\n` + layers.map((line) => `  - ${line}`).join('\n'),
+        );
+      }
+
+      const fonts = fontAssetFindings(bundle, { webRootReal: realpathSync(webRoot) });
+      if (fonts.offenders.length > 0) {
+        this.error(
+          `번들의 서체 자산이 **${FONT_PACKAGE} 의 ${FONT_ASSET_DIR}** 밖에서 왔다 — 자산의 ` +
+            `원천은 고른 패키지 하나다:\n` + fonts.offenders.map((line) => `  - ${line}`).join('\n'),
+        );
+      }
+
+      /*
+        **스타일시트를 내는 빌드만** 서체 수를 진다. 워커는 별도 Rollup 빌드이고 CSS 를 하나도
+        내지 않으므로, 그 빌드에 같은 등식을 걸면 「자산 0 ≠ 선언 92」로 늘 붉는다. 가름을
+        설정 인자가 아니라 **산출물의 사실**로 두는 이유: 인자는 한 자리에서 꺼지고, 이 사실은
+        「CSS 를 내는 빌드가 서체도 낸다」는 그 의무 자체다. CSS 가 통째로 사라지는 꼴은
+        하네스의 산출물 모양 단언(`css 1`)이 따로 센다.
+      */
+      if (importedCssOf(bundle).size > 0) {
+        const declared = declaredFontAssetCountOf(realpathSync(webRoot));
+        if (fonts.count !== declared) {
+          this.error(
+            `번들의 서체 자산 수가 패키지가 선언한 수와 다르다 — 번들 ${fonts.count} · ` +
+              `${FONT_PACKAGE} 의 스타일시트 선언 ${declared}. 부분집합이 바뀌었으면 그 사실이 ` +
+              `이 자리에서 드러나야 한다(수를 손으로 적지 않는다)`,
+          );
+        }
       }
     },
     buildEnd() {

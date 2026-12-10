@@ -41,6 +41,11 @@ export const VOCABULARY_DECLARATIONS = [
   'display/myBidResultDisplay.ts#submittedAmountTextById',
   'display/timeDisplay.ts#instantDisplayOf',
   'display/timeDisplay.ts#remainingTimeDisplayOf',
+  // M18/18R-1 — 마감 도장. **자기 글자를 내게 됐다**: 앞 판은 씨앗(`instantDisplayOf`)의 문면을
+  // 그대로 실어 폐포가 그것을 설명했는데, 이제 마감이 없거나 읽히지 않거나 지난 갈래의 문면을
+  // 이 함수가 사전에서 골라 낸다. 글자를 내는 자리는 씨앗이고, 그것을 그리는 카드가 「원문 0」
+  // 의무의 대상이 된다.
+  'display/timeDisplay.ts#deadlineStampOf',
 ];
 
 /** 표시층 내부의 조립자 — 화면이 **직접** 부르지 않는다는 사실에 구조 의무가 붙는다. */
@@ -93,6 +98,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     why: '통화 확인 술어 — 참·거짓을 내고 글자를 만들지 않는다. 금액 토큰·명령 토큰·시각 원문이 아니다',
   },
   { key: 'display/timeDisplay.ts#daysUntil', kind: OTHER_AXIS, why: '달력일 차를 수로 낸다. 글자를 만들지 않는다' },
+  {
+    // M18/18R-1 — 「그 마감이 지났는가」. 도장의 어조와 다음 행동이 **같은 답**을 쓰게 하는 술어다.
+    key: 'display/timeDisplay.ts#isPastDeadline',
+    kind: OTHER_AXIS,
+    why: '지났는가의 술어 — 참·거짓을 내고 글자를 만들지 않는다',
+  },
   { key: 'display/timeDisplay.ts#dayCountText', kind: OTHER_AXIS, why: 'D-day 문면. 시각 원문을 그리는 자리가 아니다' },
   {
     key: 'display/timeDisplay.ts#localInputToIso',
@@ -163,6 +174,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/myBidResultDisplay.ts#rateAxesOf',
     kind: OTHER_AXIS,
     why: '집계의 비율 축 둘을 고른다. 비율 표기는 이 게이트가 금지하는 셋이 아니다',
+  },
+  {
+    // M18/18R-1 — 요약 한 줄의 네 칸. 집계의 계수 넷에 이름을 붙인다(화면이 세지 않는다).
+    key: 'display/myBidResultDisplay.ts#recordedTallyCellsOf',
+    kind: OTHER_AXIS,
+    why: '집계의 계수 넷을 칸으로 고른다. 계수와 칸 이름은 이 게이트가 금지하는 셋이 아니다',
   },
 
   // ── 알림 축 ────────────────────────────────────────────────────────────────

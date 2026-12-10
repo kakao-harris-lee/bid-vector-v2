@@ -1254,11 +1254,17 @@ export function WorksheetScreen() {
           className="bv-count flex w-full items-center justify-between gap-4 md:w-auto md:shrink-0"
         >
           <div>
-            <span id={deadlineLabelId} className="text-xs font-bold text-accent">
+            {/* 글자색은 **그 면의 어조 짝**이다(M18/18R-1) — 앞 판은 옅은 경고 면 위의 강조색이라
+                12px 에서 4.31:1 이었다. 수 쪽은 스타일시트가 같은 처분을 든다. */}
+            <span id={deadlineLabelId} className="text-xs font-bold text-bad-ink">
               투찰 마감까지
             </span>
+            {/* 문면은 **표시층이 고른다**(M18/18R-1) — 앞 판은 「보내지 않음」과 「읽지 못함」을
+                한 `null` 로 받아 둘 다 「아직 입력 전」이라 적었고, 바로 옆 칸은 같은 입력에서
+                「알 수 없음」을 내고 있었다(한 카드의 두 칸이 서로 다른 사실을 말했다). 공고
+                마감은 운영자가 적는 값이 아니므로 그 부재 어휘가 애초에 이 자리의 것이 아니다. */}
             <span data-testid="worksheet-deadline" className="n mt-1 block font-numeric">
-              {remaining ?? <AbsentValue reason="notSent" />}
+              {remaining.text}
             </span>
           </div>
           <span data-testid="worksheet-deadline-at" className="text-right text-[11px] text-ink-soft">
