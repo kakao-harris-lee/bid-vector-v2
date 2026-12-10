@@ -214,6 +214,16 @@ class BidCaseWorkflow(
      * 거부는 **도메인 사유 그대로** 돌려준다([TransitionOutcome.Rejected]) — HTTP 층이 그것을
      * 상태 코드로 옮긴다. 저장 단계의 경합은 별 갈래다(전이표가 허락한 것이 늦게 실패한 것이라
      * 「금지 전이」와 섞이면 안 된다).
+     *
+     * **이 문은 되살림을 받지 않는다**(M18/18E 계약 갱신 ② D-26). 되살림이 저장에 닿는 길은
+     * [open] 하나여야 하는데, 되살리는 **함수**를 파일 안에 가둔 것으로는 그것이 서지 않았다 —
+     * 그 명령과 이 문이 둘 다 공개라 형제 표면의 꼴을 흉내 내 명령 이름 하나만 바꾸면 담기의 문을
+     * 지나지 않는 되살림이 생긴다(뒷날 담기에 자격 규칙이 생기면 그 규칙을 비껴간다 — D-12 가
+     * 막으려던 바로 그 미래다). 그래서 이 자리가 그 명령을 **금지 전이**로 거절한다: 새 오류 어휘를
+     * 만들지 않고 형제 거부와 같은 사유·같은 상태 코드다.
+     *
+     * 거절이 **소유 확인 뒤**에 서는 것이 중요하다 — 앞에 두면 없는 건·남의 건이 건 부재가 아니라
+     * 그 거절을 받아 존재 여부가 상태 코드로 샌다. 그 자리를 test 가 따로 잠근다.
      */
     fun command(
         account: AccountId,
@@ -224,7 +234,12 @@ class BidCaseWorkflow(
         val now = clock.now()
         val case = settlement.load(account, caseId, now)?.case ?: return BidCommandResult.CaseNotFound
         val resolved = resolveRetention(command)
-        val outcome = applyCommand(case.state, resolved, actor.kind, now)
+        val outcome =
+            if (resolved == BidCommand.RestoreToBidBox) {
+                TransitionOutcome.Rejected(RejectionReason.InvalidTransition)
+            } else {
+                applyCommand(case.state, resolved, actor.kind, now)
+            }
         return when (outcome) {
             is TransitionOutcome.Rejected -> BidCommandResult.Processed(outcome)
             is TransitionOutcome.Accepted -> persist(account, case, resolved, outcome, actor, now)

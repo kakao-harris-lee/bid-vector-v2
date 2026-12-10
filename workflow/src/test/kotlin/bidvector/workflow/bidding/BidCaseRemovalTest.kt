@@ -140,6 +140,64 @@ class BidCaseRemovalTest {
     }
 
     /**
+     * **겹친 담기의 패자는 다시 읽어 한 번 더 묻는다**(계약 갱신 ② D-27 ① — 재지 않은 분기의 증인).
+     *
+     * 이중체의 끼임 자리(`interleaveBeforeApply`)는 판만 올리고 상태를 바꾸지 않으므로, 다시 읽은
+     * 값이 **여전히 뺀 건**이라 재시도가 실제로 일을 한다. 그래서 재시도 분기를 지우면 응답이
+     * 「뺀 건」으로 갈리고 이 단언이 붉는다 — 앞 판은 그 분기를 지워도 전건이 초록이었다.
+     */
+    @Test
+    fun `되살림이 판 충돌을 만나면 다시 읽어 한 번 더 묻는다`() {
+        val store = FakeBidCaseStore()
+        val case = store.seed(mine, notice, BidKind.REAL, BidState.RemovedFromBidBox, deadlineAt = future)
+        store.interleaveBeforeApply = true
+
+        val opened = flow(store).open(mine, notice, BidKind.REAL)
+
+        opened.view.case.state shouldBe BidState.Watching
+        // 전이는 **한 줄**이다 — 끼임이 판만 올렸으므로 되살림이 두 번 쓰이지 않는다.
+        flow(store).timeline(mine, case.id)!!.map { it.command } shouldBe
+            listOf(BidCommandTag.RESTORE_TO_BID_BOX.name)
+    }
+
+    /**
+     * **일반 명령의 문은 되살림을 받지 않는다**(계약 갱신 ② D-26).
+     *
+     * 되살리는 **함수**는 파일 밖에서 보이지 않지만 되살리는 **명령**과 건에 명령을 거는 일반 문은
+     * 둘 다 공개다 — 그래서 담기의 문을 지나지 않는 되살림을 세 줄로 지을 수 있었다(형제 controller
+     * 의 본문에서 명령 이름 하나만 바꾼 꼴). 일반 문이 그 명령을 **금지 전이**로 거절하면 되살림이
+     * 저장에 닿는 길이 담기의 문 하나가 된다. 새 오류 어휘를 만들지 않는다 — 형제와 같은 사유다.
+     *
+     * 소유 경계보다 **뒤**에 서는 것도 함께 잰다(남의 건·없는 건은 여전히 건 부재로 떨어진다) —
+     * 앞에 두면 존재 여부가 상태 코드로 샌다.
+     */
+    @Test
+    fun `일반 문으로 되살림을 걸면 거절되고 아무것도 쓰이지 않는다`() {
+        val store = FakeBidCaseStore()
+        val case = store.seed(mine, notice, BidKind.REAL, BidState.RemovedFromBidBox, deadlineAt = future)
+
+        val outcome =
+            flow(store)
+                .command(mine, case.id, BidCommand.RestoreToBidBox, BidActor.User(mine))
+                .shouldBeInstanceOf<BidCommandResult.Processed>()
+                .outcome
+
+        outcome.shouldBeInstanceOf<TransitionOutcome.Rejected>().reason shouldBe RejectionReason.InvalidTransition
+        store.stateOf(case.id) shouldBe BidState.RemovedFromBidBox
+        flow(store).timeline(mine, case.id) shouldBe emptyList()
+    }
+
+    /** 같은 명령이 **없는 건**에는 건 부재로 떨어진다 — 거절이 소유 경계보다 뒤에 선다. */
+    @Test
+    fun `일반 문의 되살림 거절은 소유 경계보다 뒤에 선다`() {
+        val store = FakeBidCaseStore()
+        val theirs = store.seed(AccountId(2L), notice, BidKind.REAL, BidState.RemovedFromBidBox)
+
+        flow(store).command(mine, theirs.id, BidCommand.RestoreToBidBox, BidActor.User(mine)) shouldBe
+            BidCommandResult.CaseNotFound
+    }
+
+    /**
      * D-11 — 「나중에」에서 빼면 리마인드 시각이 사라지고, 되살아나도 「관심」이다. 되찾을 값이
      * 없다(타임라인은 꼬리표만 싣는다) — 마감 되돌림이 이미 받아들인 것과 같은 손실이다.
      */
