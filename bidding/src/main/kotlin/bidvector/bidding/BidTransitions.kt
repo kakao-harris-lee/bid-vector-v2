@@ -23,7 +23,7 @@ data class TransitionRule(
 
 /** 거부 사유 — 갈래를 나눈다(호출부가 401/409 를 가르고 타임라인에 남길 수 있게). */
 sealed interface RejectionReason {
-    /** 표에 그 `(상태, 명령)` 행이 없다 — **금지 전이의 기본 모양**이다. */
+    /** 표에 그 행이 없다(기본 모양) — use case 가 **담기의 문 전용 명령**을 이 사유로 거절하기도 한다(그 쌍은 표에 있다). */
     data object InvalidTransition : RejectionReason
 
     /** 행은 있으나 이 주체 종류에게 열려 있지 않다. */

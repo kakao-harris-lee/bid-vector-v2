@@ -170,6 +170,43 @@ class BidTransitionTableTest {
         ALL_COMMANDS.map { it.tag } shouldContainExactlyInAnyOrder BidCommandTag.entries
     }
 
+    /**
+     * **「자식 행을 낳는 명령」을 전이의 산출에서 뽑는다**(계약 갱신 ④ D-31′).
+     *
+     * 그 성질의 출처는 명령 **이름의 열거**가 아니라 받아들여진 전이의 산출이다 — 자식 행을 쓰는
+     * 전이는 산출이 「없음」이 아니다. 아래 두 단언(교집합 · 도달 가능성)이 그 이름들을 각자 손으로
+     * 적고 있었고, 출하의 유도도 따로 적는다. 셋이 묶이지 않으면 **초안을 낳는 셋째 명령**이 서는 날
+     * 두 단언이 함께 초록인 채 자식 가진 건을 뺄 수 있게 된다(D-25 가 간선 축에서 닫은 것과 같은
+     * 부류의 한 단계 위다).
+     *
+     * 출하의 유도는 그대로 둔다 — 셋째 명령이 서는 날 아래 등식과 교집합 단언이 그 자리에서 붉는다.
+     */
+    private fun childBearingCommands(): Set<BidCommandTag> =
+        ALL_STATES
+            .flatMap { state ->
+                ALL_COMMANDS.mapNotNull { command ->
+                    val rule = BID_TRANSITIONS[TransitionKey(state.tag, command.tag)] ?: return@mapNotNull null
+                    val accepted = applyCommand(state, command, rule.actors.first(), T0) as? TransitionOutcome.Accepted
+                    command.tag.takeIf { accepted?.effect !is TransitionEffect.None && accepted != null }
+                }
+            }.toSet()
+
+    /** 그 명령의 도착 전수 — 자식 행을 가진 적이 있는 상태다. */
+    private fun childBearingStates(): Set<BidStateTag> =
+        BID_TRANSITIONS
+            .filterKeys { it.command in childBearingCommands() }
+            .values
+            .flatMap { it.allowedTargets }
+            .toSet()
+
+    @Test
+    fun `자식 행을 낳는 명령은 둘이다 — 산출이 그 집합을 정한다`() {
+        val bearing = childBearingCommands()
+
+        bearing.isEmpty() shouldBe false
+        bearing shouldBe setOf(BidCommandTag.DRAFT_BID, BidCommandTag.RECORD_BID)
+    }
+
     @Test
     fun `표에 없는 쌍은 전부 InvalidTransition 이다`() {
         val rejected = mutableListOf<TransitionKey>()
@@ -262,8 +299,10 @@ class BidTransitionTableTest {
      *
      * 아래 교집합 단언은 「도착이 겹치지 않는가」만 보므로 `BID_PLANNED → WATCHING` 같은 **새 간선**을
      * 보지 못한다(골든 목록은 표가 바뀐 것만 말하고 그 변화가 불변식을 깼는지는 말하지 않는다).
-     * 그래서 표만으로 닫힘을 계산한다: 초안·기록을 낳는 명령의 도착에서 출발해 간선을 따라 닿는
-     * 상태가 뺄 수 있는 집합과 만나지 않는다.
+     * 그래서 표만으로 닫힘을 계산한다: 자식 행을 낳는 명령의 도착에서 출발해 간선을 따라 닿는
+     * 상태가 뺄 수 있는 집합과 만나지 않는다. **씨앗은 전이의 산출에서 뽑는다**([childBearingStates] —
+     * 계약 갱신 ④ D-31′). 명령 이름을 여기 다시 적으면 셋째 자식 명령이 서는 날 이 계산이 그 상태에서
+     * 출발하지 않아 조용히 초록이 된다.
      *
      * **마감 되돌림의 행은 그 계산에서 뺀다.** 그 행의 출발은 「마감 지남」 하나인데 표는 판정 직전
      * 상태를 모르므로(그 값은 타임라인이 든다) 표 위의 도달성으로는 마감 전 넷 전부가 도착으로
@@ -273,12 +312,7 @@ class BidTransitionTableTest {
     @Test
     fun `자식 행을 가진 상태에서 뺄 수 있는 상태로 가는 길이 없다`() {
         val edges = BID_TRANSITIONS.filterKeys { it.command != BidCommandTag.REVOKE_DEADLINE_PASSED }
-        val childBearing =
-            BID_TRANSITIONS
-                .filterKeys { it.command == BidCommandTag.DRAFT_BID || it.command == BidCommandTag.RECORD_BID }
-                .values
-                .flatMap { it.allowedTargets }
-                .toSet()
+        val childBearing = childBearingStates()
         val removable =
             BID_TRANSITIONS.keys
                 .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
@@ -314,18 +348,13 @@ class BidTransitionTableTest {
      * 않았음을 함께 재서 공허한 교집합으로 초록이 되는 길을 막는다.
      */
     @Test
-    fun `빼기의 출발 집합은 초안·기록을 낳는 전이의 도착과 겹치지 않는다`() {
+    fun `빼기의 출발 집합은 자식 행을 낳는 전이의 도착과 겹치지 않는다`() {
         val removableFrom =
             BID_TRANSITIONS.keys
                 .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
                 .map { it.from }
                 .toSet()
-        val childBearing =
-            BID_TRANSITIONS
-                .filterKeys { it.command == BidCommandTag.DRAFT_BID || it.command == BidCommandTag.RECORD_BID }
-                .values
-                .flatMap { it.allowedTargets }
-                .toSet()
+        val childBearing = childBearingStates()
 
         removableFrom.isEmpty() shouldBe false
         childBearing.isEmpty() shouldBe false
