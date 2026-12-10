@@ -351,7 +351,7 @@ function ShellFrame() {
               <div className="mt-auto hidden flex-col gap-2 px-4 py-4 md:flex">
                 {profile.data === undefined ? null : (
                   <p data-testid="nav-trade-name" className="text-sm break-words text-ink-soft">
-                    {profile.data.tradeName ?? <AbsentValue reason="notSent" />}
+                    {profile.data.tradeName ?? <AbsentValue reason="notEntered" />}
                   </p>
                 )}
                 {signOutButton}
@@ -373,7 +373,7 @@ function ShellFrame() {
               role="alert"
               className="border-b border-line px-4 py-2 text-sm text-bad-ink sm:px-6"
             >
-              로그아웃하지 못했습니다. 다시 시도하십시오.
+              로그아웃하지 못했습니다. 다시 시도해 주세요.
             </p>
           ) : null}
           {/*

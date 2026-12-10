@@ -9,6 +9,8 @@ import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
+import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
+import { ACTIVE_BIDS_COUNT_NOTE, LICENSE_UNCERTAIN_REASON_DISPLAY } from '../display/worksheetDisplay';
 
 import { controlClass } from '../components/Button';
 import {
@@ -1178,7 +1180,9 @@ describe('화면 C — 자격 카드(G2 13)', () => {
 
   it('COL-04 — 「요건 없음」과 「수집 실패」가 다른 문면이다', async () => {
     const card = await screen.findByTestId('qualification');
-    expect(within(card).getByTestId('license-reason').textContent).toContain('공고에 요건이 없음');
+    expect(within(card).getByTestId('license-reason').textContent).toContain(
+      LICENSE_UNCERTAIN_REASON_DISPLAY.REQUIREMENT_DATA_ABSENT.label,
+    );
   });
 
   it('QUAL-02 — 유효기간 미검증이 보인다', async () => {
@@ -1564,7 +1568,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
 
     fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
 
-    expect((await screen.findByTestId('toast')).textContent).toContain('움직였습니다');
+    expect((await screen.findByTestId('toast')).textContent).toContain('그 사이 상태가 바뀌었습니다');
     expect(mocked.recordBid).toHaveBeenCalledTimes(1);
   });
 
@@ -1769,7 +1773,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     const describedBy = slot?.getAttribute('aria-describedby');
 
     expect(describedBy, 'aria-describedby 가 없으면 title 하나로 돌아간 것이다').not.toBeNull();
-    expect(document.getElementById(describedBy ?? '')?.textContent).toContain('추정가격과 다르다');
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(BASE_AMOUNT_TERM_HINT);
     // 설명은 **그 `<dd>` 안**에 있고(한 용어에 값 하나), 값 단언은 그것을 읽지 않는다.
     expect(slot?.contains(document.getElementById(describedBy ?? ''))).toBe(true);
     expect(value.textContent).not.toContain('추정가격과 다르다');
@@ -1804,7 +1808,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
 
     fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
 
-    expect((await screen.findByTestId('toast')).textContent).toContain('움직였습니다');
+    expect((await screen.findByTestId('toast')).textContent).toContain('그 사이 상태가 바뀌었습니다');
     expect(mocked.resumeCase).toHaveBeenCalledTimes(1);
   });
 
@@ -2041,7 +2045,7 @@ describe('화면 C — 하한 대비 여유', () => {
 
     const margin = await screen.findByTestId('floor-margin');
     // **율 축이다** — 하한 금액이 아니라 임계 사정률과 두 율을 보인다(verifier H-1).
-    expect(margin.textContent).toContain('임계 사정률 1.0250');
+    expect(margin.textContent).toContain('하한에 닿는 사정률 1.0250');
     expect(margin.textContent).toContain('투찰율 0.8200');
     expect(margin.textContent).toContain('게시 하한율 0.8');
     expect(margin.textContent, '실격을 단정한다').not.toMatch(/걸러진|실격/u);
@@ -2055,7 +2059,7 @@ describe('화면 C — 하한 대비 여유', () => {
 
     const margin = await screen.findByTestId('floor-margin');
     expect(margin.textContent).toContain('예정가격이 기초금액과 같아도 하한 아래');
-    expect(margin.textContent).toContain('임계 사정률 0.9750');
+    expect(margin.textContent).toContain('하한에 닿는 사정률 0.9750');
   });
 
   /** 과세 축이 다르면 **재지 않는다** — 0% 나 대시로 접지 않는다(계약). */
@@ -2401,7 +2405,7 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     await waitFor(() => {
       expect(card.textContent).toContain('담아 둔 초안이 없습니다');
     });
-    expect(card.textContent).toContain('직접 입력해 주십시오');
+    expect(card.textContent).toContain('직접 입력해 주세요');
     // 걷어 낸 내부 어휘가 돌아오지 않는다 — 더하기만 한 변경이면 위 두 줄은 초록이다.
     for (const retired of ['표면', '계약']) {
       expect(card.textContent ?? '', `내부 어휘 「${retired}」가 남았다`).not.toContain(retired);
@@ -2421,9 +2425,9 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     expect(await screen.findByTestId('qualification')).not.toBeNull();
     expect(screen.queryByTestId('qualification-absent'), '응답이 있는데 사유가 섰다').toBeNull();
     const margin = await screen.findByTestId('floor-margin');
-    expect(margin.textContent).toContain('임계 사정률');
+    expect(margin.textContent).toContain('하한에 닿는 사정률');
     expect(margin.textContent).not.toContain('받은 화면에서만');
-    expect(screen.getByTestId('worksheet-price-card').textContent).not.toContain('기록할 금액은 다시 적으십시오');
+    expect(screen.getByTestId('worksheet-price-card').textContent).not.toContain('기록할 금액은 다시 적어 주세요');
   });
 });
 
@@ -3516,7 +3520,9 @@ describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)
     const output = await screen.findByTestId('active-bids');
     const text = output.parentElement?.parentElement?.textContent ?? '';
     expect(text).toContain('진행 중인 투찰 건수');
-    expect(text).toContain('서버가 센 수');
+    expect(text).toContain(ACTIVE_BIDS_COUNT_NOTE);
+    // **주어가 내부의 말이 아니다**(지침 §4) — 세는 것을 그대로 말한다(D-6).
+    expect(text).not.toContain('서버가');
     expect(text).not.toContain('(선언)');
     expect(output.tagName).toBe('OUTPUT');
   });

@@ -147,7 +147,7 @@ describe('로그인 화면 (7D)', () => {
     await submit(container, 'wrong-passphrase-value');
 
     const failure = container.querySelector('[data-testid="login-failure"]');
-    expect(failure?.textContent ?? '').toContain('로그인에 실패했습니다');
+    expect(failure?.textContent ?? '').toContain('로그인하지 못했습니다');
     expect(hasCsrf()).toBe(false);
   });
 

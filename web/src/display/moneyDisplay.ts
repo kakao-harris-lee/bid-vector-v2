@@ -64,6 +64,13 @@ export function amountBasisDisplayOf(token: string): StateDisplay {
 }
 
 /**
+ * 기초금액 칸의 **용어 설명** — 화면 셋(제안·검색 카드 · 워크시트 머리 · 워크시트 근거)이 같은
+ * 글자를 쓴다. 앞 판은 세 자리에 같은 리터럴이 박혀 있어 한 자리만 고치면 셋이 갈렸다
+ * (M18/18A D-7).
+ */
+export const BASE_AMOUNT_TERM_HINT = '투찰의 기준이 되는 금액입니다. 추정가격과 다릅니다.';
+
+/**
  * 금액 출처의 어휘(D-3). 출처는 `procurement` 의 `ProvenanceKind` 이고 wire 값은
  * `provenanceLabel(…)` 이 내는 그 이름들이다.
  *
@@ -80,11 +87,19 @@ export type AmountProvenance =
 
 export const AMOUNT_PROVENANCE_DISPLAY = {
   PUBLISHED: { label: '공고 게시값', tone: 'neutral' },
-  DERIVED_FROM_OPENING: { label: '개찰 역산값', why: '공고가 게시한 값이 아니라 개찰 결과에서 거꾸로 센 값이다', tone: 'unjudged' },
-  FILLED_FROM_BUDGET_KEY: { label: '예산 항목에서 채운 값', why: '기초금액 칸이 비어 예산 항목으로 채웠다', tone: 'unjudged' },
+  DERIVED_FROM_OPENING: {
+    label: '개찰 결과로 계산',
+    why: '공고가 게시한 값이 아니라 개찰 결과에서 거꾸로 계산한 값입니다',
+    tone: 'unjudged',
+  },
+  FILLED_FROM_BUDGET_KEY: { label: '예산 항목에서 채운 값', why: '기초금액 칸이 비어 예산 항목으로 채웠습니다', tone: 'unjudged' },
   COPIED_FROM_BASE_AMOUNT: { label: '기초금액에서 복사한 값', tone: 'unjudged' },
-  OPERATOR_DECLARED: { label: '운영자 선언값', tone: 'neutral' },
-  UNDECLARED: { label: '출처 미선언', why: '출처가 「없음」이 아니라 상류가 적지 않았다', tone: 'absent' },
+  OPERATOR_DECLARED: { label: '직접 입력한 값', tone: 'neutral' },
+  UNDECLARED: {
+    label: '출처 표시 없음',
+    why: '이 금액의 출처가 공고 자료에 적혀 있지 않습니다',
+    tone: 'absent',
+  },
 } as const satisfies Record<AmountProvenance, StateDisplay>;
 
 export function amountProvenanceDisplayOf(token: string): StateDisplay {

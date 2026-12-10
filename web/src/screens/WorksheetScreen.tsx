@@ -35,7 +35,7 @@ import { exitsOf, type BidBoxAction, type ExitActionKind } from '../display/bidB
 import { NEXT_CHECKPOINT_DISPLAY, nextActionOf, type NextActionKind } from '../display/caseDisplay';
 import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
-import { koreanAmountTextOf } from '../display/moneyDisplay';
+import { BASE_AMOUNT_TERM_HINT, koreanAmountTextOf } from '../display/moneyDisplay';
 import { amountDisplayOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { instantDisplayOf, localInputToIso, readClock, remainingTimeDisplayOf } from '../display/timeDisplay';
@@ -74,7 +74,7 @@ function sendExit(caseId: number, payload: { readonly kind: ExitActionKind; read
     case 'DEFER': {
       const iso = localInputToIso(payload.value);
       if (iso === null) {
-        throw new Error('시각을 읽지 못했다 — 날짜와 시각을 다시 적으십시오.');
+        throw new Error('시각을 읽지 못했습니다. 날짜와 시각을 다시 적어 주세요.');
       }
       return deferCase(caseId, { remindAt: iso });
     }
@@ -251,7 +251,7 @@ const PRICE_ABSENCE_SETTLED: PriceAbsenceCopy = {
  * 사실이었다. 이제 되읽으므로 이 글자는 **읽어 봤고 없었다**를 말한다: 담지 않고 제출한 건,
  * 또는 다른 경로로 들어온 건이 그 자리다. 운영자가 할 일(직접 적는다)은 그대로다.
  */
-const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다 — 금액을 직접 입력해 주십시오.';
+const DRAFT_AMOUNT_NOT_FOUND = '담아 둔 초안이 없습니다. 금액을 직접 입력해 주세요.';
 /**
  * **적힌 금액이 이 화면의 정수 한계 밖인 자리**(codex r3 R2 · vr r3-F3). 계약은 금액 범위를
  * `int64` 로 두고 더 좁은 벽을 세우지 않는다 — 좁히면 적법하게 적힌 금액을 **고칠 수 없게** 되고,
@@ -492,7 +492,7 @@ export function WorksheetScreen() {
         // 세고, 그것이 내 쓰기였는지 다른 행위자였는지는 가리지 않는다 — 「이미 반영됐습니다」는
         // 운영자가 「내 기록이 남았다」로 읽을 수 있고, 이 slice 의 축이 바로 투찰 기록 장부다.
         show({
-          text: '건이 그 사이 움직였습니다 — 중복을 만들지 않으려고 보내지 않았습니다. 아래 상태를 확인하십시오.',
+          text: '그 사이 상태가 바뀌었습니다. 중복을 막으려고 보내지 않았습니다. 아래 상태를 확인해 주세요.',
         });
         return;
       }
@@ -769,7 +769,7 @@ export function WorksheetScreen() {
     }
     const entered = parseWon(form.amount);
     if (entered.kind === 'not-a-number') {
-      setBlocked('투찰 금액을 원 단위 정수로 적으십시오.');
+      setBlocked('투찰 금액을 원 단위 정수로 적어 주세요.');
       return null;
     }
     if (entered.kind === 'not-exact') {
@@ -778,7 +778,7 @@ export function WorksheetScreen() {
     }
     const amountWon = entered.value;
     if (form.vat === '') {
-      setBlocked('과세 구분을 고르십시오.');
+      setBlocked('과세 구분을 골라 주세요.');
       return null;
     }
     setBlocked(null);
@@ -816,8 +816,8 @@ export function WorksheetScreen() {
     if (declared === undefined) {
       setActiveBidsBlocked(
         suggestion.isError
-          ? '서버가 센 진행 중인 투찰 건수를 불러오지 못했습니다 — 다시 불러온 뒤 확인해 주십시오.'
-          : '서버가 진행 중인 투찰 건수를 확인하는 중입니다 — 잠시만 기다려 주십시오.',
+          ? '진행 중인 투찰 건수를 불러오지 못했습니다. 다시 불러온 뒤 확인해 주세요.'
+          : '진행 중인 투찰 건수를 확인하는 중입니다. 잠시만 기다려 주세요.',
       );
       return;
     }
@@ -865,7 +865,7 @@ export function WorksheetScreen() {
     }
     const drawNumbers = parseDrawNumbers(form.drawNumbers);
     if (drawNumbers === null) {
-      setBlocked('추첨번호는 정수로 적으십시오.');
+      setBlocked('추첨번호는 정수로 적어 주세요.');
       return;
     }
     makeRecord.mutate({
@@ -1235,8 +1235,9 @@ export function WorksheetScreen() {
             <KeyValueRow
               label="기초금액"
               testId="worksheet-amount"
-              hint="투찰 기준 금액. 추정가격과 다르다."
+              hint={BASE_AMOUNT_TERM_HINT}
               value={amountText}
+            absence="notSent"
             />
           </dl>
         </div>
@@ -1473,7 +1474,7 @@ export function WorksheetScreen() {
                   <p className="mt-1 text-xs text-ink-soft">{koreanAmountTextOf(confirming.amountWon)}</p>
                 )}
                 <p className="mt-2 text-xs text-ink-soft">
-                  이 수로 투찰 예정 초안을 남깁니다. 나라장터 제출은 운영자가 직접 합니다.
+                  이 수로 투찰 예정 초안을 남깁니다. 나라장터 제출은 직접 해 주세요.
                 </p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <Button
@@ -1516,7 +1517,7 @@ export function WorksheetScreen() {
             marginAbsence={marginAbsence}
           />
           <section data-testid="worksheet-record-card" className={cardClass()}>
-            <h3 className="text-sm font-semibold">투찰했습니까? 기록을 확인해 주십시오</h3>
+            <h3 className="text-sm font-semibold">투찰했습니까? 기록을 확인해 주세요</h3>
             <p className="mt-1 text-xs text-ink-soft">
               나라장터에서 제출한 뒤 이 자리에서 기록합니다 — 금액 · 과세 구분 · 추첨번호는 위에 적은 값을 그대로
               보냅니다.

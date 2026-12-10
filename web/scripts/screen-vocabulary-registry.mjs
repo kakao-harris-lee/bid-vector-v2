@@ -244,6 +244,14 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
   },
 
   {
+    // M18/18A — 면허 판정 알약의 **조립자**. 내는 것은 판정 라벨과 **보류 사유의 설명**이고,
+    // 이 게이트가 금지하는 셋(금액 토큰·명령 토큰·시각 원문)이 아니다. 값을 받지 않고 판정 값과
+    // 사유 값만 받는다(`absenceTextOf` 와 같은 축).
+    key: 'display/worksheetDisplay.ts#licenseVerdictDisplayOf',
+    kind: OTHER_AXIS,
+    why: '면허 판정과 보류 사유의 문면 — 금액 토큰·명령 토큰·시각 원문이 아니다. 금액을 받지 않고 판정·사유 값만 받는다',
+  },
+  {
     // M14/14D 수정 라운드 1 — 보이는 글자가 있는가(집 안 원시 요소와 같은 `.trim()` 술어).
     key: 'display/caseDisplay.ts#shownText',
     kind: OTHER_AXIS,

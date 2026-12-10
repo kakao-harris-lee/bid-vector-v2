@@ -390,7 +390,7 @@ export function exitsOf(state: BidCaseState): readonly BidBoxAction[] {
  */
 export const OVERDUE_DISPLAY = {
   label: '지난 일정',
-  why: '다음 확인 시점이 지났다고 서버가 판정했다',
+  why: '다음 확인 시점이 지났습니다',
   tone: 'bad',
 } as const;
 

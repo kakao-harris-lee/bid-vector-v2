@@ -3,6 +3,7 @@ import type { components, operations } from '../api/generated/operator-api';
 import { absenceTextOf } from './absence';
 import { amountQualifierTextOf, amountTextOf } from './moneyDisplay';
 import { unknownStateDisplay, type StateDisplay } from './stateDisplay';
+import { LICENSE_UNCERTAIN_REASON_DISPLAY, LICENSE_VERDICT_DISPLAY } from './worksheetDisplay';
 
 /** 화면 B(오늘의 공고)가 소비하는 축의 표시 표(D-7E-4 · D-7E-9). */
 type NoticesResultState = operations['searchNotices']['responses']['200']['headers']['X-Result-State'];
@@ -12,7 +13,7 @@ type Suggestion = components['schemas']['SuggestedNotice'];
 /** 빈 결과의 **두 뜻**은 서버가 가른다 — 화면이 「결과 0 건」으로 접지 않는다. */
 export const NOTICES_RESULT_STATE_DISPLAY = {
   MATCHED: { label: '조건에 맞는 공고가 있습니다', tone: 'neutral' },
-  NO_MATCH: { label: '조건에 맞는 공고가 없습니다', why: '수집된 공고는 있습니다 — 조건을 넓혀 보십시오', tone: 'absent' },
+  NO_MATCH: { label: '조건에 맞는 공고가 없습니다', why: '수집된 공고는 있습니다. 조건을 넓혀 주세요', tone: 'absent' },
   NOTHING_COLLECTED: { label: '아직 수집된 공고가 없습니다', why: '조건이 좁은 것이 아닙니다', tone: 'absent' },
 } as const satisfies Record<NoticesResultState, StateDisplay>;
 
@@ -25,7 +26,7 @@ export const SUGGESTIONS_RESULT_STATE_DISPLAY = {
   NO_OPEN_NOTICES: { label: '입찰 가능한 열린 공고가 없습니다', tone: 'absent' },
   WATCH_NOT_CONFIGURED: {
     label: '감시 조건이 설정되지 않았습니다',
-    why: '조건이 없으면 어떤 공고도 통과하지 않습니다 — 설정에서 조건을 세우십시오',
+    why: '조건이 없으면 어떤 공고도 통과하지 않습니다. 설정에서 조건을 정해 주세요',
     tone: 'absent',
   },
   NO_MATCH: { label: '열린 공고는 있으나 통과한 공고가 없습니다', tone: 'absent' },
@@ -42,14 +43,38 @@ export const SUGGESTIONS_RESULT_STATE_DISPLAY = {
  *
  * 문면이 **표시층 상수 하나**인 것이 요점이다: 화면이 자기 자리에서 지어내면 서버의 차례가
  * 바뀔 때 두 말이 갈린다.
+ *
+ * **M18/18A D-5 · D-16 — 「정렬: … ▾」을 걷었다.** 앞 판은 드롭다운 표지를 달아 고를 수 있는
+ * 자리로 읽혔다(고를 것이 없다는 위 사유는 그대로인데 표지만 반대로 말했다). 지금은 차례를
+ * 문장으로 말하고, 화면이 이 글자 **뒤에 아무것도 붙이지 않는다**는 사실을 그 자리의 test 가
+ * 단언한다 — 표지 일반을 보는 게이트 술어는 두지 않는다(18C 가 그 자리를 진짜 조작으로 바꾼다).
  */
-export const SUGGESTIONS_ORDER_TEXT = '정렬: 마감 임박순';
+export const SUGGESTIONS_ORDER_TEXT = '마감이 가까운 공고부터 보입니다';
 
-/** 제안 카드는 **면허 축만** 판정한다 — 두 값이고 판정 불가가 미달이 아니다. */
-export const SUGGESTION_LICENSE_VERDICT_DISPLAY = {
-  ELIGIBLE: { label: '✓ 면허 적합', tone: 'good' },
-  UNCERTAIN: { label: '? 판정 보류', why: '정보를 입력하면 판정해 드려요', tone: 'unjudged' },
-} as const satisfies Record<Suggestion['licenseVerdict'], StateDisplay>;
+/**
+ * 검색 결과 카드의 자격 자리 — **이 목록은 면허 판정을 싣지 않는다**.
+ * `NoticeSummary` 에 `licenseVerdict` 칸이 아예 없으므로 「판정 보류」는 사실이 아니었다
+ * (M18/18A U-3 · 지침 §3 — 물음표는 확인하려다 보류된 것에만 쓴다).
+ */
+export const SEARCH_LICENSE_NOT_JUDGED_TEXT = '이 목록은 면허 판정을 싣지 않습니다';
+
+/**
+ * 제안 카드는 **면허 축만** 판정한다 — 두 값이고 판정 불가가 미달이 아니다.
+ *
+ * **표는 워크시트 쪽 하나다**(M18/18A D-10). 여기서 하는 일은 그 표를 **제 좁은 키 타입으로
+ * 읽는** 것뿐이다 — 제안 쪽 값 집합이 넓은 표 밖으로 늘면 이 줄이 컴파일에서 멈춘다. 문면을
+ * 사본으로 두면 두 화면의 같은 알약이 갈리고, 그것이 18A 가 고치는 어긋남의 한 자리였다.
+ */
+export const SUGGESTION_LICENSE_VERDICT_DISPLAY: Readonly<Record<Suggestion['licenseVerdict'], StateDisplay>> =
+  LICENSE_VERDICT_DISPLAY;
+
+/**
+ * 보류 사유 표도 하나다(D-10) — 같은 읽기로 **두 선언의 값 집합이 같다는 사실**을 잠근다.
+ * 제안 응답에 새 사유가 생기면 이 줄이 멈추고, 워크시트 응답에 생기면 사전의 `satisfies` 가 멈춘다.
+ */
+export const SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY: Readonly<
+  Record<Exclude<Suggestion['licenseUncertainReason'], null | undefined>, StateDisplay>
+> = LICENSE_UNCERTAIN_REASON_DISPLAY;
 
 /**
  * **이 축만 계약이 enum 으로 적지 않는다**(`NoticeSummary.status` 가 `type: string`) — 그래서
