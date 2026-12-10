@@ -241,6 +241,20 @@ class BidTransitionTableTest {
         isTerminal(BidStateTag.REMOVED_FROM_BID_BOX) shouldBe false
     }
 
+    /**
+     * D-13 — 「입찰함 밖」은 **빼는 명령의 도착**이고 표에서 유도된다. 그 값을 골든처럼 못 박는
+     * 이유는 유도의 **입력이 넓어지면** 집합이 조용히 커지기 때문이다(빼기의 도착을 하나 더 두면
+     * 기본 목록과 개정 알림이 함께 좁아진다).
+     *
+     * 둘째 줄은 **거동을 넓히지 않았다는 증인**이다 — 건너뜀은 이 집합에 들지 않는다
+     * (`OPEN-18E-SKIPPED-NOTICE-REVISION-ALERT`).
+     */
+    @Test
+    fun `입찰함 밖은 뺀 건 하나이고 건너뜀은 그 집합에 없다`() {
+        OUT_OF_BID_BOX_STATES shouldBe setOf(BidStateTag.REMOVED_FROM_BID_BOX)
+        (BidStateTag.SKIPPED in OUT_OF_BID_BOX_STATES) shouldBe false
+    }
+
     /** D-14 — 뺀 건에서 나가는 길은 되살림 하나다(건너뜀으로도, 마감 지남으로도 가지 않는다). */
     @Test
     fun `뺀 건에서 나가는 간선은 되살림 하나뿐이다`() {

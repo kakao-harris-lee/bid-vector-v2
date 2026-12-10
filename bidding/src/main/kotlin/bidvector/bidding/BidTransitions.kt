@@ -196,6 +196,40 @@ private val EXIT_ROWS =
         )
 
 /**
+ * **「담기만 한 건」을 구조로 읽은 집합**(M18/18E 계약 갱신 ① D-11) — 마감 전 상태에서 **초안을 낳는
+ * 명령의 도착**을 뺀 것이다. 지금 그 값은 관심 · 나중에 · 투찰가 받음 셋이다.
+ *
+ * 상태 이름 셋을 손으로 적지 않는 이유: 「담기만 했다」의 뜻은 **자식 행(초안 · 기록)을 가진 적이
+ * 없다**는 것이고, 그 성질을 지는 것은 「`DRAFT_BID` 의 도착에 아직 닿지 않았다」다. 표가 바뀌면 이
+ * 집합도 따라 바뀐다(`DEADLINE_JUDGED_STATES` 와 같은 관용구). 두 집합이 실제로 겹치지 않는지는
+ * `BidTransitionTableTest` 가 표에서 뽑아 교집합으로 잰다.
+ */
+private val REMOVABLE_FROM: List<BidStateTag> =
+    PRE_SUBMISSION - DRAFT_ROWS.values.flatMap { it.allowedTargets }.toSet()
+
+/**
+ * 입찰함에서 빼기와 되살림(M18/18E) — **사용자만** 쓴다. 들어가는 간선의 출발은 [REMOVABLE_FROM] 이고
+ * 나가는 간선은 되살림 하나다(「건너뜀」의 나가는 간선 0 과 가르는 자리다).
+ *
+ * 되살림을 **여는 명령(`ADD_TO_BID_BOX`)으로 적지 않는다**: 그러면 「출발 상태가 없는 줄은 생성 전이
+ * 뿐」이 깨지고 같은 어휘가 생성 줄과 전이 줄 둘을 뜻하게 된다. HTTP 표면이 없는 것과 전이표의 행이
+ * 있는 것은 다른 축이다 — 되살림을 **거는 자리**가 담기 use case 안이다(`BidCaseWorkflow.open`).
+ */
+private val BID_BOX_REMOVAL_ROWS =
+    rows(
+        REMOVABLE_FROM,
+        BidCommandTag.REMOVE_FROM_BID_BOX,
+        setOf(BidStateTag.REMOVED_FROM_BID_BOX),
+        USER_ONLY,
+    ) +
+        rows(
+            listOf(BidStateTag.REMOVED_FROM_BID_BOX),
+            BidCommandTag.RESTORE_TO_BID_BOX,
+            setOf(BidStateTag.WATCHING),
+            USER_ONLY,
+        )
+
+/**
  * **전이표 — 이 slice 의 정본.** 금지 전이는 「표에 없는 것」이라 구조로 거부된다
  * (`InvalidTransition`), 금지 목록을 따로 들지 않는다.
  *
@@ -204,7 +238,8 @@ private val EXIT_ROWS =
  *
  * **종단은 [BidStateTag.SKIPPED] 하나뿐이다.** `DEADLINE_PASSED_UNRECORDED` 는 여정의 종료
  * 가지이지만 Q-11(소급 무기한)이 `RECORD_BID` 한 간선을 남기고, 시스템 되돌림(`REVOKE_DEADLINE_PASSED`)이
- * 마감 전 넷으로 돌아가는 간선을 하나 더 둔다. 낙찰·패찰·유찰 셋은
+ * 마감 전 넷으로 돌아가는 간선을 하나 더 둔다. `REMOVED_FROM_BID_BOX` 도 종단이 아니다 — 되살림
+ * (`RESTORE_TO_BID_BOX`) 한 간선이 「관심」으로 나간다. 낙찰·패찰·유찰 셋은
  * `CORRECT_OUTCOME` 으로 서로 오간다.
  *
  * **`SYSTEM` 행의 오늘 호출자는 `DeadlineSettlement` 하나이고, 그 자리가 쓰는 행은 둘이다**(`MARK_DEADLINE_PASSED` ·
@@ -217,7 +252,26 @@ private val EXIT_ROWS =
  * 표에서 도출한 전수만으로는 표의 변화를 잡지 못한다(변이 ③ 실측).
  */
 val BID_TRANSITIONS: Map<TransitionKey, TransitionRule> =
-    DEFER_ROWS + PRICE_MENU_ROWS + DRAFT_ROWS + RECORD_ROWS + OPENING_ROWS + OUTCOME_ROWS + EXIT_ROWS
+    DEFER_ROWS + PRICE_MENU_ROWS + DRAFT_ROWS + RECORD_ROWS + OPENING_ROWS + OUTCOME_ROWS + EXIT_ROWS +
+        BID_BOX_REMOVAL_ROWS
+
+/**
+ * **입찰함 밖의 상태**(M18/18E 계약 갱신 ① D-13) — 빼는 명령의 **도착 집합**이고 표에서 유도한다.
+ *
+ * 「뺐다」를 화면의 탭 하나에 맡기지 않으려면 **서버가** 그 집합을 알아야 하고, 그 집합을 손으로
+ * 적으면 표와 갈린다. 읽는 자리는 둘이다 — 건 목록의 **기본 읽기**(상태를 고르지 않은 읽기)와
+ * **공고 개정 알림**의 모집단이다.
+ *
+ * **「건너뜀」은 이 집합에 없다.** 건너뛴 건은 여전히 입찰함의 기록이고(보고 판단해 접었다),
+ * 그 건이 개정 알림을 받는 것이 결함인지 의도인지는 이 slice 가 정할 일이 아니었다 —
+ * `OPEN-18E-SKIPPED-NOTICE-REVISION-ALERT` 가 그 자리이고, 지금 거동은 증인 test 가 든다.
+ */
+val OUT_OF_BID_BOX_STATES: Set<BidStateTag> =
+    BID_TRANSITIONS
+        .filterKeys { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
+        .values
+        .flatMap { it.allowedTargets }
+        .toSet()
 
 /** 부수 산출이 없는 전이 — 상태만 바뀌고 초안·기록은 쓰이지 않는다. */
 private fun BidState.alone(): Pair<BidState, TransitionEffect> = this to TransitionEffect.None
@@ -234,6 +288,8 @@ private val PAYLOAD_FREE_TARGETS: Map<BidCommand, BidState> =
         BidCommand.RecordOpeningFirst to BidState.OpenedProvisionalFirst,
         BidCommand.RecordOpeningOutOfRank to BidState.OpenedOutOfRank,
         BidCommand.MarkDeadlinePassed to BidState.DeadlinePassedUnrecorded,
+        BidCommand.RemoveFromBidBox to BidState.RemovedFromBidBox,
+        BidCommand.RestoreToBidBox to BidState.Watching,
     )
 
 /** payload 가 고르는 도착 상태 — payload 없는 넷은 [PAYLOAD_FREE_TARGETS] 가 든다. */
