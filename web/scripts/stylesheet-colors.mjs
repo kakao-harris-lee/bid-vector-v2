@@ -502,7 +502,15 @@ export function pairingOf(cssText, table) {
     .filter((one) => !used.has(`${one.selector}|${one.property}`))
     .map((one) => `${one.selector} { ${one.property} } — 표에 있으나 그 선언이 스타일시트에 없다`);
 
-  return { pairs, surfaces, unexplained: [...unexplained, ...aliased, ...stale], colorDeclarations };
+  /*
+    **한 자리의 값은 마지막 선언이다**(계약 D-24). 같은 선택자의 블록이 둘이면 브라우저가 칠하는
+    것은 **뒤의 것**이다 — 읽기가 앞의 것에서 멈추면 뒤 블록이 기준 미달의 색을 써도 초록이었다
+    (18R-1 의 verifier 가 그 판에서 낸 틈이고, 이 slice 가 그 자리를 다시 쓴 뒤에도 같은 변이가
+    초록이었다: 실측). `byProperty` 는 나중 선언이 앞의 것을 덮으므로 그 뜻이 그대로 선다.
+  */
+  const declarationAt = (selector, property) => byProperty.get(`${selector}|${property}`);
+
+  return { pairs, surfaces, unexplained: [...unexplained, ...aliased, ...stale], colorDeclarations, declarationAt };
 }
 
 function inheritedBackgroundOf(selector, backgroundOf) {

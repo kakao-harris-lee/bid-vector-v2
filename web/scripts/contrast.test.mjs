@@ -386,9 +386,8 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
     let counted = 0;
     for (const name of sheets) {
       const cssText = readStylesheet(srcDir, name);
-      const { pairs, colorDeclarations } = pairingOf(cssText, STYLESHEET_TABLE[name]);
-      const declarationAt = (selector, property) =>
-        colorDeclarations.find((one) => one.selector === selector && one.property === property);
+      // 읽기는 **유도한 쪽**이 준다 — 같은 선택자의 뒤 블록이 앞의 것을 덮는다(계약 D-24).
+      const { pairs, declarationAt } = pairingOf(cssText, STYLESHEET_TABLE[name]);
       const backdropOf = (declaration) =>
         STYLESHEET_TABLE[name].find(
           (one) => one.selector === declaration.selector && one.property === declaration.property,

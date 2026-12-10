@@ -44,11 +44,10 @@ const rule = (selector, ...declarations) => [`${selector} {`, ...declarations.ma
 const sheet = (...rules) => ['@layer components {', ...rules, '}', ''].join('\n');
 
 const optionsFor = (cssText, table) => {
-  const { colorDeclarations } = pairingOf(cssText, table);
+  const { declarationAt } = pairingOf(cssText, table);
   return {
     tokens: TOKENS,
-    declarationAt: (selector, property) =>
-      colorDeclarations.find((one) => one.selector === selector && one.property === property),
+    declarationAt,
     backdropOf: (declaration) =>
       table.find((one) => one.selector === declaration.selector && one.property === declaration.property)?.backdrop,
   };
@@ -292,6 +291,29 @@ describe('쌍 유도와 설명되지 않은 선언', () => {
     const css = sheet(rule('.a', 'background: color-mix(in srgb, var(--color-card) 20%, transparent);'));
 
     expect(pairingOf(css, []).unexplained[0]).toContain('반투명한 값인데 뒷면이');
+  });
+
+  /**
+   * **같은 선택자의 뒤 블록이 앞의 것을 덮는다**(계약 D-24). 브라우저가 칠하는 것은 뒤의 것이므로
+   * 읽기가 앞에서 멈추면 뒤 블록의 기준 미달이 초록으로 지나간다 — 출하 스타일시트에 그 변이를
+   * 심었을 때 실제로 초록이었다. 두 값이 **갈리는** 합성 CSS 로 그 뜻을 잠근다.
+   */
+  it('한 자리의 값은 뒤 블록의 선언이다 — 앞 블록에서 멈추지 않는다', () => {
+    const css = sheet(
+      rule('.a', 'background: var(--color-card);'),
+      rule('.b', 'color: var(--color-ink);'),
+      rule('.a', 'background: var(--color-ink);'),
+    );
+    const table = [
+      { selector: '.a', property: 'background', axis: 'surface', why: '앞뒤 두 블록이 있는 면' },
+      { selector: '.b', property: 'color', against: [{ selector: '.a', property: 'background' }], why: '그 면 위의 글자' },
+    ];
+    const { declarationAt, pairs } = pairingOf(css, table);
+
+    expect(declarationAt('.a', 'background').value).toBe('var(--color-ink)');
+    // 뒤 블록의 값으로 풀면 먹색 위의 먹색이다 — 앞 블록의 값으로 풀면 지나갔을 자리다.
+    const options = optionsFor(css, table);
+    expect(resolvedHexOf(pairs[0].background, options)).toBe(TOKENS.get('ink'));
   });
 
   /** 표가 **낡으면** 붉는다 — 선언이 사라졌는데 행이 남는 쪽도 막는다. */
