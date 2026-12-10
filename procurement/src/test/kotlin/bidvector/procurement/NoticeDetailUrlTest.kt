@@ -124,6 +124,8 @@ class NoticeDetailUrlTest {
                 "https://WWW.G2B.GO.KR/a",
                 "https://$ALLOWED_HOST/a%2Fb",
                 "https://$ALLOWED_HOST/a?x=1#b",
+                // **두 목록은 서로를 가리킨다**(D-33): 꼴을 넓히는 변경은 이 목록과 실 DB 왕복 쪽
+                // 표본 목록 **둘 다**에 표본을 더한다(모듈이 달라 한 자리에서 올 수 없다).
                 "https://$ALLOWED_HOST?x=1",
                 "https://$ALLOWED_HOST#a",
             )
