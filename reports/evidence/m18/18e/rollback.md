@@ -120,7 +120,7 @@ git restore --source=e992aeb504e4b835b3d0e6d7d434c651b38ad255 --staged --worktre
   workflow/src/test/kotlin/bidvector/workflow/bidding/NotificationSweepTest.kt
 ```
 
-## 삭제 — 신설 7
+## 삭제 — 신설 10
 
 `git restore` 는 원천에 없는 파일을 지우지 않는다. 아래 목록은 `--name-status` 산출이라 **아직 추적되지
 않은 파일을 보지 못한다** — 그래서 evidence 는 전칭식으로 받는다(그 디렉터리 전체가 신설이다).
@@ -128,13 +128,21 @@ git restore --source=e992aeb504e4b835b3d0e6d7d434c651b38ad255 --staged --worktre
 ```bash
 git rm -rf --quiet -- \
   adapters/src/main/resources/db/migration/V35__bid_case_removal.sql \
+  adapters/src/test/kotlin/bidvector/adapters/bidding/BarrierBidCaseStore.kt \
+  adapters/src/test/kotlin/bidvector/adapters/bidding/BidCaseRemovalPersistenceTest.kt \
   app/src/main/kotlin/bidvector/app/http/BidCaseRemovalController.kt \
   workflow/src/test/kotlin/bidvector/workflow/bidding/BidCaseRemovalTest.kt \
   workflow/src/test/kotlin/bidvector/workflow/bidding/BidCaseWorkflowFixture.kt \
   reports/evidence/m18/18e
 ```
 
-(위 목록의 evidence 파일 셋은 그 디렉터리 아래에 있어 마지막 인자 하나로 함께 지워진다.)
+(위 목록의 evidence 파일 **넷**은 그 디렉터리 아래에 있어 마지막 인자 하나로 함께 지워진다 —
+그래서 신설 10 이 인자 7 로 선다.)
+
+**수정 라운드 1 이 이 목록을 늘렸다** — 경합을 강제하는 장식자와 실 DB test 가 신설이라 **둘이 더
+들어왔다**(계약 갱신 ② D-24 · D-27 ②). 라운드마다 목록을 다시 산출해 대조하지 않으면 이 둘이 빠진
+채로 남는다. 복원 목록(고친 파일) 쪽은 **42 로 같다** — 그 둘이 건드린 두 파일은 앞 라운드에 이미
+들어 있었다. 등식은 양방향으로 비었다(기계 산출과 이 문서의 목록을 정렬해 `comm` 양쪽 모두 빈 출력).
 
 ## 되돌림 자체의 실측 (버릴 clone)
 
@@ -144,7 +152,7 @@ Gradle 을 쓰지 않았다(아래 ④·⑤ 의 갈음).
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 42 · D 7** — 복원 목록과 삭제 목록 그대로다 |
+| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 42 · D 10** — 복원 목록과 삭제 목록 그대로다(기계 산출도 `M 42 · A 10`) |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 스테이징 diff **0 줄** · 남은 미추적 **0** |
 | ④·⑤ 컴파일·test | **트리 동일성으로 갈음한다**(아래 ⑥) — 복원된 트리가 원천 커밋의 트리와 **같은 객체**라 그 자리에서 돌리는 컴파일·test 는 이 복원이 아니라 원천을 재는 것이다. 다시 돌리지 않았다 |
 | ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 `368527d8d4af9fbb02bf92d998bd7b08fbd311ad` |
@@ -180,5 +188,15 @@ Gradle 을 쓰지 않았다(아래 ④·⑤ 의 갈음).
 원천 어휘 넷이 **비어 있지 않다**는 것이 이 대조가 공허하지 않다는 증거다 — 내 표지만 사라지고
 남의 표지는 수까지 그대로다.
 
-**실측 HEAD**: `33ece3abef6badc3e0c40ae8351bfa05686b7b8a` — 이 파일을 담은 커밋 **직전**의 HEAD 이고
-그 시점의 마지막 산출물 커밋이다. 그 40자는 위 실측 로그의 첫 줄이 낸 것이고 손으로 적지 않았다.
+**실측 HEAD**: `124aed3001578929a03178751f08e90de2182c3b` — 이 파일을 담은 커밋 **직전**의 HEAD 다.
+그 40자는 위 실측 로그의 첫 줄이 낸 것이고 손으로 적지 않았다. 수정 라운드 1 에서 다시 쟀다 —
+앞 라운드의 실측을 옮기지 않았다.
+
+**실측 HEAD 와 판정 SHA 가 다른 것은 정상이다**(이 파일을 담은 커밋이 언제나 뒤에 온다). 봐야 하는
+것은 **그 사이에 되돌림 대상이 움직였는가**이고, 그 사이에 움직이는 경로는 **전부 원천에 없는 신설
+파일**이다 — 위 ⓒ 가 그 전제를 든다(원천의 그 디렉터리 항목 **0**). 열거와 원천 부재 확인은
+verifier 가 한다. 같은 구간에 **병합 커밋이 없다**는 것도 함께 본다.
+
+**셋째 단언은 아직 잴 자리가 아니다.** 복원 원천을 바꾸면(머지 뒤 main 커밋으로) 복원 대상 blob 이
+착수 base 와 새 원천에서 같은지를 재야 하는데, 위 ⓑ 가 `exit 1` 로 이 원천이 아직 main 의 조상이
+아님을 든다 — 이 slice 는 앞 slice 둘의 동결된 머리 위에 쌓여 있고 그 둘이 main 에 선 뒤에 잰다.
