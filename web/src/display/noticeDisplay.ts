@@ -87,7 +87,13 @@ export const NOTICE_STATUS_DISPLAY: Readonly<Record<string, StateDisplay>> = {
   Closed: { label: '마감', tone: 'neutral' },
   Awarded: { label: '낙찰자 결정', tone: 'neutral' },
   Failed: { label: '유찰', tone: 'neutral' },
-  Cancelled: { label: '취소된 공고', tone: 'absent' },
+  /*
+    **취소는 부재가 아니다**(M18/18R-1). 어조 다섯은 **사실의 종류**를 가르는 축이고, 취소는
+    서버가 준 **확정된 상태**다. 부재 어조를 상태에 쓰면 그 어조가 뜻을 잃고(다음 사람이
+    「없음 = 흐린 것」으로 읽는다) 「없음」·「아직 판정하지 않음」이 「미달」로 읽히지 않게
+    하려고 색을 가른 그 규율이 무너진다. 가라앉히는 일은 카드의 면이 한다.
+  */
+  Cancelled: { label: '취소된 공고', tone: 'neutral' },
 };
 
 /**
@@ -97,6 +103,13 @@ export const NOTICE_STATUS_DISPLAY: Readonly<Record<string, StateDisplay>> = {
 export function noticeStatusDisplayOf(status: string): StateDisplay {
   return NOTICE_STATUS_DISPLAY[status] ?? unknownStateDisplay(status);
 }
+
+/**
+ * 발주기관 줄의 **보조기기 라벨**(M18/18R-1). 카드에는 값만 보이고(와이어프레임의 사실 줄)
+ * 라벨은 보조기기에만 남는다 — 앞 판은 그 라벨까지 걷어 스크린리더가 제목 다음 기관명을 아무
+ * 설명 없이 읽었다. 글자를 **한 자리**에 두는 이유는 짝 단언이 같은 글자를 읽어야 하기 때문이다.
+ */
+export const NOTICE_AGENCY_LABEL = '발주기관';
 
 /** 기초금액은 **금액과 provenance 가 한 값**이다(DEC-01) — 숫자만 떼어 보여 주지 않는다. */
 export interface AmountDisplay {

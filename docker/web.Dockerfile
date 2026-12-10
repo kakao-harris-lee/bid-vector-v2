@@ -150,6 +150,15 @@ COPY docker/web.Caddyfile /etc/caddy/Caddyfile
 # 읽기만 한다(설정 자동 저장도 꺼 두었다 — `web.Caddyfile` 의 `persist_config off`).
 COPY --from=builder /src/web/dist /srv
 
+# 서체 라이선스 원문을 **이미지에 함께 싣는다**(M18/18R-1 — 서체를 CDN 에서 번들로 옮긴 자리).
+# OFL-1.1 은 서체를 배포할 때 라이선스를 함께 배포하라고 요구하고, 번들러의 압축이 패키지 CSS
+# 머리의 고지 주석을 걷으므로(실측: 출하 CSS 에 고지 0건) 출하물 어디에도 원문이 남지 않는다.
+#
+# **서브되는 트리(`/srv`) 밖**에 둔다: 그 트리의 모든 파일은 공개 URL 이고 그 모양은 번들 산출물의
+# 모양과 같아야 한다(짝 게이트가 `dist` 를 그렇게 센다). 저장소 쪽 고지는
+# `web/THIRD_PARTY_NOTICES.md` 가 들고, 두 자리의 몫이 다르다 — 하나는 읽는 사람, 하나는 배포물.
+COPY --from=builder /src/web/node_modules/pretendard/dist/LICENSE.txt /usr/share/licenses/pretendard/LICENSE.txt
+
 USER bidvector
 
 # 베이스(alpine)의 `CMD` 는 `/bin/sh` 다 — 이 이미지가 무엇을 실행하는지는 ENTRYPOINT 로 **명시하고**,

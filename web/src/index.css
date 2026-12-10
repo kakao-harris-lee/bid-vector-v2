@@ -1,4 +1,22 @@
-@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css');
+/*
+  서체는 **우리 출처에서 준다** — 런타임 외부 요청 0.
+
+  앞 판은 제3자 CDN 을 가리키는 한 줄이었고, 번들러가 그것을 걷지 않아 출하 CSS 의 첫 바이트에
+  그대로 남았다. 운영자가 사업자번호와 투찰 금액을 다루는 화면이 적재마다 바깥에 흔적을 남기고,
+  이 꼴은 무결성 해시를 실을 수 없어 핀을 걸 길도 없었다. 같은 서체·같은 판을 패키지로 들이면
+  번들이 자산을 함께 내고, 핀은 자물쇠 파일의 무결성 해시가 든다(바이트가 같다는 것은 착수
+  실측이 보였다 — 서체로 인한 시각 변화가 0 이다).
+
+  **이 한 줄이 레이어의 차례를 함께 정한다.** 이 at-rule 은 규칙보다 앞에 와야 하므로, 바깥을
+  가리키는 줄이 남아 있는 동안 번들러가 레이어 선언을 그 곁으로 끌어올려 `components` 가
+  **맨 앞 = 가장 약한 층**에 섰다. 그래서 리디자인 스타일시트의 여백·테두리 선언이 전부 뿌리
+  되돌림(`*{margin:0;padding:0;border:0}`)에 져서 출하에서 죽어 있었다. 지금은
+  `theme → base → components → utilities` 차례이고, 그 차례를 짝 단언이 출하 CSS 에서 센다.
+
+  **이 주석에 바깥 주소를 적지 않는다**: 짝 게이트는 스타일시트의 글자를 전수로 읽고 주석을
+  걷지 않는다(걷는 사본을 두는 대신 시끄러운 거짓 빨강을 택한 자리다 — 대비 게이트와 같은 규율).
+*/
+@import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 @import 'tailwindcss' source(none);
 @source './**/*.{ts,tsx}';
 @source not './**/*.test.{ts,tsx}';
@@ -6,13 +24,29 @@
 @theme {
   --color-page: #faf7f2;
   --color-card: #ffffff;
+  /*
+    **가라앉힌 카드의 면**(M18/18R-1 수정 라운드 1 — cr r1 M-1). 취소 카드를 중립 어조의 면으로
+    가라앉혔더니 그 위에 선 중립·부재 알약이 바탕과 **같은 값**이 되어 알약의 모양이 사라졌다 —
+    이 slice 가 사이드바에서 닫은 접힘과 같은 꼴을 다른 자리에 하나 만든 것이다.
+
+    **이름이 `-skin` 이 아닌 것이 뜻이다**: 어조 다섯의 면이 아니라 **카드의 면**이고(그래서
+    `card` 곁에 산다), 어조 짝(`*-ink`)을 갖지 않는다 — 그 위의 글자는 제 토큰을 그대로 쓴다
+    (D-2 의 문면). 대비 게이트의 쌍 유도는 `*-skin` 만 보므로 이 토큰과 글자의 쌍은 리디자인
+    쌍 표가 두 판에서 직접 잰다.
+  */
+  --color-card-muted: #ebe5de;
   --color-ink: #1c1a17;
   --color-ink-soft: #6b655c;
   --color-line: #e9e3d8;
   --color-control-line: #8b8478;
   --color-accent: #c93e2e;
   --color-accent-ink: #ffffff;
-  --color-selected-skin: #f0ece4;
+  /*
+    **「지금 서 있는 자리」는 다른 면이다**(M18/18R-1 · 사후 리뷰 M-15). 앞 판은 이 값이 중립·부재와
+    **같았고**, 그래서 비활성 항목에 마우스를 올리면 활성 항목과 같은 면이 됐다 — 보조기술은
+    `aria-current` 로 괜찮았고 보는 사람이 현재 자리를 잃었다. 짝 단언이 두 판에서 그 접힘을 센다.
+  */
+  --color-selected-skin: #e4ded2;
   --color-selected-ink: #1c1a17;
   --color-neutral-skin: #f0ece4;
   --color-neutral-ink: #4a4843;
@@ -41,13 +75,20 @@
     :root {
       --color-page: #1c1a17;
       --color-card: #27231f;
+      /*
+        어두운 판은 **바탕보다 더 가라앉힌다** — 밝은 판과 같은 방향이다(거기서도 이 면은 카드와
+        바탕 **둘 다보다** 어둡다). 첫 고침은 카드 바로 위에 뒀는데, 그 자리는 알약 다섯의 면이
+        모여 있는 띠라 적합 알약과 1.001 로 접혔다(cr r2 M-4). 알약의 띠 **밖**으로 내리면
+        가장 가까운 면이 바탕 하나가 되고, 어조가 늘어도 그 띠가 이 값을 다시 삼키지 않는다.
+      */
+      --color-card-muted: #120e0a;
       --color-ink: #f5f1e9;
       --color-ink-soft: #c9c2b6;
       --color-line: #4a433a;
       --color-control-line: #a79e90;
       --color-accent: #f08a7b;
       --color-accent-ink: #24110d;
-      --color-selected-skin: #3a342d;
+      --color-selected-skin: #413a32;
       --color-selected-ink: #f5f1e9;
       --color-neutral-skin: #35302a;
       --color-neutral-ink: #e9e3d8;

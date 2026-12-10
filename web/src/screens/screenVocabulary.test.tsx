@@ -65,6 +65,14 @@ const ISO_CONFIRMED = '2026-10-31T03:20:31.082Z';
 const ISO_PROVISIONAL = '2026-10-02T06:07:08Z';
 /** **읽히지 않는 값 하나**(r1 CR LOW) — `InstantText` 의 셋째 얼굴이 어떤 화면 test 에서도 그려지지 않았다. */
 const UNREADABLE_AT = '어제쯤';
+/**
+ * 카드가 보는 「지금」 — 마감 **1분 전**이다(M18/18R-1).
+ *
+ * 앞 판은 마감 그 순간을 넘겼고, 그때는 어느 함수도 「지났는가」를 보지 않아 당일 도장이 그려졌다.
+ * 지금은 그 순간이 **지난 것**으로 센다(마감이 곧 차단선이다). 이 자리가 재려는 것은 KST 서식이
+ * 그려지는가이므로, 아직 오지 않은 순간을 준다 — 지난 마감의 얼굴은 표시층 test 가 전수로 든다.
+ */
+const CARD_NOW = new Date(Date.parse(ISO_DEADLINE) - 60_000);
 
 const RAW_INSTANTS: readonly string[] = [
   ISO_DEADLINE,
@@ -409,13 +417,13 @@ function renderCards() {
     <>
       <ul>
         {noticeRows().map((notice) => (
-          <NoticeCard key={notice.noticeNumber} notice={notice} now={new Date(ISO_DEADLINE)} action={null} />
+          <NoticeCard key={notice.noticeNumber} notice={notice} now={CARD_NOW} action={null} />
         ))}
         {suggestionRows().map((suggestion) => (
           <SuggestionCard
             key={`s-${suggestion.noticeNumber}`}
             suggestion={suggestion}
-            now={new Date(ISO_DEADLINE)}
+            now={CARD_NOW}
             action={null}
           />
         ))}

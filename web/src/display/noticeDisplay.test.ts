@@ -86,6 +86,20 @@ describe('공고 상태 — 계약이 enum 이 아닌 축', () => {
   });
 
   /**
+   * **상태에 부재 어조를 쓰지 않는다**(M18/18R-1 · 사후 리뷰 M-24). 어조 다섯은 **사실의
+   * 종류**를 가르는 축이고 취소는 서버가 준 확정된 상태다 — 부재 어조를 상태에 쓰면 「없음」과
+   * 「아직 판정하지 않음」이 「미달」로 읽히지 않게 색을 가른 그 규율이 무너진다.
+   *
+   * 전수로 센다: 취소 하나만 보면 다음 상태가 같은 길로 들어온다.
+   */
+  it('상태 표의 어느 값도 부재 어조를 쓰지 않는다', () => {
+    const absent = Object.entries(NOTICE_STATUS_DISPLAY).filter(([, display]) => display.tone === 'absent');
+
+    expect(Object.keys(NOTICE_STATUS_DISPLAY).length, '표가 비면 아래가 공허하다').toBeGreaterThan(3);
+    expect(absent.map(([status]) => status)).toStrictEqual([]);
+  });
+
+  /**
    * v r2 L-8 — 모르는 코드를 **중립 배지**로 내면 아는 라벨처럼 보인다. 미지 상태의 관례를
    * `unknownStateDisplay` 하나로 모았으므로 코드를 싣되 어조가 「아직 판정하지 않음」이다.
    */

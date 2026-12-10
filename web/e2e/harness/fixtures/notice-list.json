@@ -303,6 +303,25 @@
         "sucsfbidLwltRate": "87.745",
         "sucsfbidMthdNm": "적격심사"
       }
+    },
+    {
+      "operation": "getBidPblancListInfoCnstwk02",
+      "deadlineOffsetDays": 7,
+      "openingOffsetDays": 8,
+      "fields": {
+        "bidNtceNo": "SYN-18R-STICKY",
+        "bidNtceOrd": "000",
+        "bidNtceNm": "합성 공고 — 고정 넘김 버튼 자리",
+        "bsnsDivNm": "공사",
+        "ntceInsttNm": "합성 공고기관",
+        "dminsttNm": "합성 수요기관",
+        "ntceInsttCd": "1234567",
+        "dminsttCd": "7654321",
+        "bssamt": "1200000000",
+        "presmptPrce": "1100000000",
+        "sucsfbidLwltRate": "87.745",
+        "sucsfbidMthdNm": "적격심사"
+      }
     }
   ]
 }

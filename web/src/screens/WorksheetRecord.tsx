@@ -300,7 +300,17 @@ export function KonepsHandoff({
           </dd>
         )}
       </dl>
-      <div className="bv-sticky-cta sticky bottom-0 z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-page/95 p-2">
+      {/*
+        **탭바 위에 선다**(M18/18R-1). 앞 판은 뷰포트 밑(`bottom-0`)에 붙어 하단 탭바가 이 버튼을
+        통째로 덮었다 — 좌표만 재는 터치 타깃 게이트는 가려짐을 보지 못하고, 여정이 「버튼
+        가운데의 맨 위 요소」로 그것을 센다. 올라서는 높이와 안쪽 여백은 스타일시트의 한 자리가
+        든다(여기 `p-2` 를 적으면 유틸리티가 그 규칙을 이겨 안전 영역 여백이 죽는다 — 앞 판이
+        그 상태였다).
+
+        `md:bottom-0` — 그 폭에서는 탭바가 숨으므로 올라설 이유가 없다. 폭의 경계는 유틸리티가
+        사는 이 자리에 둔다(스타일시트에 적으면 그 수가 두 자리가 된다).
+      */}
+      <div className="bv-sticky-cta sticky z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-page/95 md:bottom-0">
         {/* **없는 값을 복사하지 않는다** — 금액을 적기 전에는 누를 자리가 막혀 있다. */}
         <Button
           tone="danger"
