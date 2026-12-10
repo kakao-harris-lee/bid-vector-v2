@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.bidding.SkipReason
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -218,6 +219,60 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             .post("${AccountScopedRoutes.BID_CASES}/$id/defer", """{"remindAt":"2099-01-01T00:00:00Z"}""")
             .body
             .orEmpty() shouldContain "\"noticeTitle\":\"세종 청사 공조설비 교체\""
+    }
+
+    // --- 담기 취소(M18/18E) ---------------------------------------------------------------------
+
+    /**
+     * D-10 · D-12 — 타임라인이 **세 줄로 대칭으로** 읽힌다: 담음 → 뺌 → 다시 담음. 되살림이 여는
+     * 명령을 다시 쓰지 않으므로 `ADD_TO_BID_BOX` 는 **한 번만** 선다(그 어휘가 생성 줄과 전이 줄
+     * 둘을 뜻하게 되지 않는다). 다시 담기는 행을 새로 만들지 않으니 **200** 이다.
+     */
+    @Test
+    fun `빼고 다시 담으면 타임라인이 세 줄이고 다시 담기는 200 이다`() {
+        val body = openBody("R18E-ENDPOINT-1")
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, body).body.orEmpty())
+
+        // 본문 없이 부른다 — 사유를 묻지 않으므로 받을 자리가 없다(D-3 · D-16).
+        val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        removed.statusCode.value() shouldBe OK
+        removed.body.orEmpty() shouldContain "\"state\":\"REMOVED_FROM_BID_BOX\""
+
+        val restored = session.post(AccountScopedRoutes.BID_CASES, body)
+        restored.statusCode.value() shouldBe OK
+        restored.body.orEmpty() shouldContain "\"state\":\"WATCHING\""
+        idOf(restored.body.orEmpty()) shouldBe id
+
+        commandsOf(session.get("${AccountScopedRoutes.BID_CASES}/$id/timeline").body.orEmpty()) shouldBe
+            listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX", "RESTORE_TO_BID_BOX")
+    }
+
+    /**
+     * D-13 ① — **wire 에서** 기본 목록이 뺀 건을 내지 않고, 상태를 명시로 고르면 낸다. 건 하나로
+     * 지목한 읽기도 그대로 낸다(자기 기록을 숨기지 않는다). 전건 목록을 비교하지 않고 **그 건의
+     * 식별자**로 재는 이유는 이 문맥의 저장소가 test 사이에 비워지지 않아서다.
+     */
+    @Test
+    fun `기본 목록은 뺀 건을 내지 않고 상태를 고르면 낸다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-2")).body.orEmpty())
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+
+        session.get("${AccountScopedRoutes.BID_CASES}?kind=REAL").body.orEmpty() shouldNotContain "\"caseId\":$id"
+        session
+            .get("${AccountScopedRoutes.BID_CASES}?kind=REAL&state=REMOVED_FROM_BID_BOX")
+            .body
+            .orEmpty() shouldContain "\"caseId\":$id"
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"state\":\"REMOVED_FROM_BID_BOX\""
+    }
+
+    /** D-17(알려진 제한) — 마감이 지나 시스템이 옮긴 건은 뺄 수 없다. 거부는 형제와 같은 409 다. */
+    @Test
+    fun `마감이 지난 건은 뺄 수 없다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-3")).body.orEmpty())
+        deadlines.set(clock.now().minusSeconds(1))
+
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null).statusCode.value() shouldBe CONFLICT
     }
 
     private fun commandsOf(body: String): List<String> = COMMAND.findAll(body).map { it.groupValues[1] }.toList()
