@@ -34,6 +34,7 @@ import {
   nextStepWithPending,
   ITEM_STATE_DISPLAY,
   itemRowsOf,
+  ONBOARDING_BANNER_LINK_SUFFIX,
   ONBOARDING_BANNER_PENDING_PREFIX,
   ONBOARDING_BANNER_PENDING_SUFFIX,
   ONBOARDING_BANNER_WHY,
@@ -707,7 +708,8 @@ export function OnboardingBanner() {
         </div>
       </div>
       <Link to="/start" className={`shrink-0 ${controlClass('emphasis', 'md')}`}>
-        {pending}개 입력
+        {pending}
+        {ONBOARDING_BANNER_LINK_SUFFIX}
       </Link>
     </div>
   );

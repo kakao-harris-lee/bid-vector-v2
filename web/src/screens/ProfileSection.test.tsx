@@ -7,7 +7,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
-import { NARA_REGISTRATION_DISPLAY, QUALIFICATION_STATE_DISPLAY } from '../display/profileDisplay';
+import {
+  LICENSES_DECLARED_EMPTY_TEXT,
+  NARA_REGISTRATION_DISPLAY,
+  QUALIFICATION_STATE_DISPLAY,
+} from '../display/profileDisplay';
 
 import { UNJUDGED_AXES_EMPTY_TEXT } from '../display/worksheetDisplay';
 import { ProfileSection } from './ProfileSection';
@@ -72,6 +76,39 @@ describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
     // **프로필 값은 운영자가 적는 칸이다**(H-4) — 빈 자리의 사유가 서버 축이 아니다.
     expect((await screen.findByTestId('profile-business-types')).textContent).toBe(absenceTextOf('notEntered'));
     expect((await screen.findByTestId('profile-business-types')).textContent).not.toBe(absenceTextOf('notSent'));
+  });
+
+  /**
+   * **선행 상태 넷에서 배지와 줄을 함께 읽는다**(계약 갱신 ⑦ D-35). 둘을 따로 보면 셋째 상태
+   * (입력했고 목록이 빈)에서 배지가 「입력함」인데 줄이 「아직 입력 전」이라 말하는 것을 아무도
+   * 보지 못한다 — 그 어긋남이 이 표의 한 행이다. 기대값은 **사전에서** 온다(D-7).
+   */
+  it.each([
+    { 이름: '프로필 없음', patch: {}, badge: QUALIFICATION_STATE_DISPLAY.UNSET.label, row: absenceTextOf('notEntered') },
+    {
+      이름: '면허 입력 안 함',
+      patch: { qualificationDeclared: true, licensesDeclared: false },
+      badge: QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label,
+      row: absenceTextOf('notEntered'),
+    },
+    {
+      이름: '입력함 + 빈 목록',
+      patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: [] },
+      badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
+      row: LICENSES_DECLARED_EMPTY_TEXT,
+    },
+    {
+      이름: '입력함 + 목록',
+      patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: ['토목공사업'] },
+      badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
+      row: '토목공사업',
+    },
+  ])('면허 줄이 배지와 같은 사실을 말한다 — $이름', async ({ patch, badge, row }) => {
+    mocked.readProfile.mockResolvedValue(profile(patch));
+    renderSection();
+
+    expect((await screen.findByTestId('qualification-state')).textContent).toContain(badge);
+    expect((await screen.findByTestId('profile-licenses')).textContent).toBe(row);
   });
 
   /** 빈 목록은 **신고된 빈 값이 아니다** — 두 얼굴이 달라야 한다. */
