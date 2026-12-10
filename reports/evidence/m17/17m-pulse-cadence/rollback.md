@@ -1,12 +1,16 @@
 # M17 / 17m-pulse-cadence — rollback
 
-되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 착수 base
-`e5f569993caef3ee0c6f561049393515c9530d7f`(main 의 PR #249 머지 커밋 — **고정**이고 움직이는
-`origin/main` 이 아니다). 이 브랜치는 착수 뒤 main 을 병합하지 않았으므로 원천을 옮기지 않았고,
-「셋째 단언」(두 원천의 blob 등식)은 잴 대상이 없다.
+되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은
+`c9a59cd8df1139b60eeeb626226e958658bf755f` — verifier 직전에 **한 번** 병합한 main 커밋(#257 포함,
+2026-12-10)이고 **고정**이다(움직이는 `origin/main` 이 아니다). 착수 base 는
+`e5f569993caef3ee0c6f561049393515c9530d7f` 였고 그 병합으로 원천을 옮겼다.
 
 - **ⓐ 그 SHA 에 이 slice 가 없다** — 첫 산출물 커밋 `4969df801`(계약)로
-  `git merge-base --is-ancestor 4969df801 e5f569993c` 가 **exit 1**(조상 아님).
+  `git merge-base --is-ancestor 4969df801 c9a59cd8d` 가 **exit 1**(조상 아님).
+- **셋째 단언 — 원천을 옮겨도 셈이 그대로다.** 복원 대상 여덟의 blob 을 착수 base 와 새 원천에서
+  맞대면 **전부 같다**(다섯은 같은 blob, 셋은 **양쪽 모두 부재**인 evidence 신설분). 그래서 수를 새
+  원천 기준으로 다시 셀 자리가 없다. 병합이 가져온 것은 `docker/` 둘과 다른 slice 의 evidence 둘뿐
+  이라 이 목록과 겹치지 않는다.
 - **목록은 기계 산출이다**(`git diff --name-status <원천>..<실측 HEAD>`). 파일이 늘면 목록·명령·실측을
   다시 낸다.
 - **hunk 격리가 필요한 자리는 없다** — 목록의 모든 경로를 그 구간에서 **이 slice 의 커밋만** 만졌다
@@ -32,7 +36,7 @@ runbook §9.7 「왜 매시간인가」). 감시 자체는 꺼지지 않고, 새
 필요 없다.
 
 ```bash
-git restore --source=e5f569993caef3ee0c6f561049393515c9530d7f --staged --worktree -- \
+git restore --source=c9a59cd8df1139b60eeeb626226e958658bf755f --staged --worktree -- \
   .github/workflows/pulse.yml \
   docs/runbook/m7-7f-production.md \
   milestone-17.md \
@@ -43,16 +47,23 @@ git restore --source=e5f569993caef3ee0c6f561049393515c9530d7f --staged --worktre
 
 ## 되돌림 자체의 실측 (버릴 clone)
 
-**명령을 이 문서에서 뽑아** 돌렸다(손으로 베끼지 않았다). ① `git restore` **exit 0** · ② 스테이징은
-복원 목록의 수정이 `M`, 원천에 없는 evidence 가 `D` — 수는 명령 출력이 센다 · ③ `git diff <원천>`
-**빈 출력** · 미추적 **0**(`--untracked-files=all`) · ④⑤⑥ **트리 동일성으로 갈음**
-(`git write-tree` == `git rev-parse <원천>^{tree}`).
+**명령을 이 문서에서 뽑아** 돌렸다(손으로 베끼지 않았다 · 임시 clone 에서 `git -C` 로). 복원 인자가
+기계 산출 목록을 덮는지도 `comm -23` 으로 **빈 출력**을 확인했다.
+
+- ① `git restore` **exit 0**
+- ② 스테이징의 `M`/`D` 수 — 복원 목록의 수정이 `M`, 원천에 없는 evidence 가 `D`(수는 명령 출력이 센다)
+- ③ `git diff <원천>` **빈 출력** · 미추적 **0**(`--untracked-files=all`)
+- ④⑤⑥ **트리 동일성으로 갈음** — `git write-tree` == `git rev-parse <원천>^{tree}`
+- **「내 표지 0 · 남의 표지 보존」** — 되돌린 트리에 이 slice 의 표지(`37 * * * *` · `SCHEDULES_PER_
+  GUARANTEE` · 「왜 매시간인가」 · 「하루 스물네 통」)가 **0** 이고, 같은 트리에 **남의 표지**
+  (#257 이 가져온 `docker/` 둘과 그 evidence)가 **그대로 남는다**. 병합 뒤의 되돌림이므로 둘 다 센다.
 
 **갈음 근거는 트리 동일성 하나다** — 되돌린 트리가 원천의 트리와 같은 해시이므로 그 커밋의 CI 가 이미
 잰 입력과 같다. 「HEAD 가 초록이다」를 근거로 쓰지 않았다(되돌린 트리는 HEAD 가 아니다). 그것이 서는
-까닭은 **되돌림 목록이 base..실측 HEAD 의 변경 전부**라는 데 있다.
+까닭은 **되돌림 목록이 <원천>..실측 HEAD 의 변경 전부**라는 데 있다.
 
-**실측 HEAD**: `cdb6d7af03ca1fef88d9712793197fcc645b737d`(이 slice 의 **마지막 산출물 커밋**).
+**실측 HEAD**: `55e85a8160868b1067390d9c456ef6fb4530da13`(main 병합 커밋 — 마지막 산출물 커밋 뒤에
+병합이 오면 실측 자리는 그 병합 커밋이다).
 **이 뒤에 오는 커밋은 evidence 뿐이고 그 파일은 전부 원천에 없는 신설이다** — 전칭식:
 `reports/evidence/m17/17m-pulse-cadence/` **전체가 원천에 없다**(열거와 원천 부재 확인은 verifier 가
 판정 SHA 에서 한다). 그 예외를 쓰면 ② 의 **D 수는 판정 SHA 에서 다시 센다**. **실측 뒤 병합이 없다**도

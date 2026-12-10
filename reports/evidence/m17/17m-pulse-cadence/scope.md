@@ -160,6 +160,7 @@ git log --format='%h %cI' origin/main -- .github/workflows/pulse.yml
   않았다」는 낡은 문장을 걷는다(D-9 가 고쳤다). 그래도 남는 초과는 이 계약의 몫이고 그 사실을 PR 에 적는다.
 - CI `container` job 의 붉음은 이 slice 의 것이 아니다(2026-12-09 에 공개된 베이스 이미지 취약점 — 별 slice
   `cve-glibc-util-linux-20261210` 이 main 에서 고친다). 그 slice 가 머지된 뒤 main 을 병합해 다시 잰다.
+- main 병합(`c9a59cd8d` — #257 포함) · 복원 원천을 그 SHA 로 옮김(verifier 직전의 병합, 2026-12-10)
 
 ## 하네스 레인 변경
 

@@ -1,7 +1,8 @@
 # M17 / 17m-pulse-cadence — commands
 
-base `e5f569993caef3ee0c6f561049393515c9530d7f` · 마지막 산출물 커밋
-`cdb6d7af03ca1fef88d9712793197fcc645b737d`(rollback 실측 자리도 그것이다).
+착수 base `e5f569993caef3ee0c6f561049393515c9530d7f` · 마지막 산출물 커밋
+`cdb6d7af03ca1fef88d9712793197fcc645b737d`. 그 뒤에 **main 을 한 번 병합했으므로**(verifier 직전 ·
+#257 포함) 복원 원천과 rollback 실측 자리는 그 병합 커밋이다 — SHA 는 `rollback.md` 가 적는다.
 
 ## acceptance — 계약의 명령 그대로
 
