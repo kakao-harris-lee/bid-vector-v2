@@ -21,18 +21,13 @@ import bidvector.bidding.TransitionOutcome
 import bidvector.bidding.tag
 import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.Currency
-import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.NoticeRound
-import bidvector.sharedkernel.PolicyVersion
-import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
-import bidvector.workflow.notificationinbox.NotificationInboxOutcome
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 import java.time.Instant
 import java.time.LocalDate
-import java.time.Period
 
 /**
  * use case 축 — **소유 경계**(포트가 주체를 받는다) · 증빙 보관 기한(R-5) · 다음 확인 시점의
@@ -47,12 +42,6 @@ class BidCaseWorkflowTest {
     private val other = AccountId(2L)
     private val notice = NoticeKey("R00TEST0000001", NoticeRound.of("000"))
     private val deadline = now.plusSeconds(1800)
-
-    private fun policy() =
-        Resolution.Resolved(
-            EvidenceRetentionPolicyData(Period.ofYears(3)),
-            PolicyVersion(EffectiveFrom.Initial, "test"),
-        )
 
     /**
      * 공고 표시 칸의 이중체(M14/14E) — **키가 없으면 공고 행이 없다**는 포트의 약속을 그대로
@@ -70,29 +59,11 @@ class BidCaseWorkflowTest {
         }
     }
 
+    /** 조립은 [bidCaseWorkflow] 한 자리다 — 이 파일은 그 자리에 자기 시계·마감만 싣는다. */
     private fun workflow(
         store: FakeBidCaseStore,
         projections: NoticeProjectionQueryPort = RecordingProjections(),
-    ) = BidCaseWorkflow(
-        cases = store,
-        noticeProjections = projections,
-        deadlines = { keys -> keys.associateWith { NoticeDeadline(deadline) } },
-        // 스냅샷은 **서버가 뜬다** — 이 fake 가 그 자리를 메운다(요청이 실어 오지 않는다).
-        snapshots = { _, takenAt ->
-            bidvector.bidding.NoticeSnapshot(
-                noticeRevisionNumber = 1L,
-                takenAt = takenAt,
-                deadlineAt = deadline,
-                floorRate = null,
-                baseAmount = null,
-            )
-        },
-        clock = { now },
-        retentionPolicy = policy(),
-        // 되비춤 자체는 `BidCaseNotificationTest` 가 잰다 — 여기서는 전이가 알림 포트에
-        // 기대지 않는다는 사실만 유지한다(무엇을 돌려주든 이 파일의 단언이 흔들리지 않는다).
-        notifications = { NotificationInboxOutcome.Created },
-    )
+    ) = bidCaseWorkflow(store, now, deadline, projections)
 
     private fun submission(evidence: EvidenceRef? = null) =
         BidSubmission(
@@ -126,6 +97,32 @@ class BidCaseWorkflowTest {
         revoke.allowedTargets.containsAll(REVOKE_TARGETS.values.map { it.tag }) shouldBe true
         // 의도한 항목 — 「나중에」는 리마인드 시각을 잃었으므로 관심으로 돌아간다(D-7B-4 결정 ⑤ 보충).
         REVOKE_TARGETS[BidStateTag.DEFERRED] shouldBe BidState.Watching
+    }
+
+    /**
+     * **우회 7 의 값 축**(M18/18E 설계 검토) — 되돌림이 초안을 가진 건을 **뺄 수 있는 상태로**
+     * 내려놓지 않는다.
+     *
+     * 전이표는 이것을 막지 않는다: `REVOKE_DEADLINE_PASSED` 의 허락 도착은 마감 전 **넷 전부**이고,
+     * `BID_PLANNED → WATCHING` 을 막는 것은 이 대응표의 **값**뿐이다. 그런데 위 test 가 재는 것은
+     * 이 표의 **키**다 — 그래서 값 하나를 `BidState.Watching` 으로 바꾸면 초안을 가진 건이 관심으로
+     * 내려오고 그 건을 뺄 수 있게 되는데, 지금까지 아무 단언도 그 변화를 보지 못했다.
+     *
+     * 뺄 수 있는 집합은 **전이표에서 뽑는다**(손으로 적으면 표와 갈린다). 모집단이 비면 공허한
+     * 참이 되므로 둘이 비지 않았음을 함께 잰다.
+     */
+    @Test
+    fun `되돌림 도착표의 값 축 — 뺄 수 있는 상태로 돌아가는 항목은 출발도 뺄 수 있는 상태다`() {
+        val removable =
+            BID_TRANSITIONS.keys
+                .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
+                .map { it.from }
+                .toSet()
+        val landingInRemovable = REVOKE_TARGETS.filterValues { it.tag in removable }.keys
+
+        removable.isEmpty() shouldBe false
+        landingInRemovable.isEmpty() shouldBe false
+        (landingInRemovable - removable) shouldBe emptySet()
     }
 
     // --- 소유 경계 -------------------------------------------------------------

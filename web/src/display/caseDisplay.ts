@@ -33,6 +33,13 @@ export const BID_CASE_STATE_DISPLAY = {
   LOST: { label: '패찰', tone: 'neutral' },
   FAILED_OR_REBID: { label: '유찰·재공고', tone: 'neutral' },
   SKIPPED: { label: '건너뜀', why: '사유를 가진다', tone: 'neutral' },
+  // M18/18E — **되돌릴 수 있는 행동의 결과**라 어조가 중립이다(위험 색이 아니다). 건너뜀과 가르는
+  // 것이 이 `why` 다: 사유가 없고 다시 담으면 돌아온다.
+  REMOVED_FROM_BID_BOX: {
+    label: '뺀 건',
+    why: '입찰함에서 뺐습니다. 다시 담으면 관심으로 돌아옵니다.',
+    tone: 'neutral',
+  },
   DEADLINE_PASSED_UNRECORDED: {
     label: '마감 지남(미확인)',
     why: '소급 확인이 가능하다',
@@ -109,13 +116,15 @@ export const TIMELINE_ACTOR_DISPLAY = {
  * 토큰 원문이었다 — 상태·주체·부가 사실은 이미 표를 지났고 명령이 마지막 원문 축이었다.
  *
  * **유니온을 손으로 적지 않는다**(M10/10B — `OPEN-M9-COMMAND-OPENAPI-ENUM`). 그 앞 판은 계약이 이
- * 칸을 `string` 으로 선언해서 리터럴 열다섯을 여기 적었고, 그 손 유니온은 **표와 유니온을 함께
+ * 칸을 `string` 으로 선언해서 리터럴 전부를 여기 적었고, 그 손 유니온은 **표와 유니온을 함께
  * 줄이는** 변이를 지나갔다 — 그래서 Kotlin 원문을 텍스트로 파싱하는 교차언어 게이트가 그 공백을
  * 임시로 메웠다. 계약이 그 칸을 `enum` 으로 올린 뒤로 전수성의 출처는 **생성 타입**이고, 형제 칸
  * `actorKind` 와 같은 자리가 됐다 — Kotlin 어휘와의 등식은 계약 test 층이 든다.
  *
- * 열다섯 = 전이표의 열 키 열넷 + **건을 여는 명령 하나**. 여는 명령은 출발 상태가 없어 전이표의
- * 행이 될 수 없고, 타임라인에는 `fromState = null` 인 생성 전이로 남는다.
+ * 어휘는 전이표의 열 키 전부 + **건을 여는 명령 하나**다(수는 산문에 적지 않는다 — 유니온이 그
+ * 전수이고 M18/18E 가 둘을 더했다). 여는 명령은 출발 상태가 없어 전이표의 행이 될 수 없고,
+ * 타임라인에는 `fromState = null` 인 생성 전이로 남는다. **되살림은 여는 명령이 아니다** —
+ * 출발 상태가 있는 평범한 전이라 그 규칙이 그대로 선다.
  */
 export type BidCommandToken = components['schemas']['BidTimelineEntry']['command'];
 
@@ -141,6 +150,10 @@ export const BID_COMMAND_DISPLAY = {
   RECORD_OUTCOME: { label: '결과 기록', tone: 'neutral' },
   CORRECT_OUTCOME: { label: '결과 정정', why: '원본을 덮지 않는다 — 이전 결과는 출발 상태로 남는다', tone: 'neutral' },
   SKIP: { label: '건너뜀 처리', tone: 'neutral' },
+  // M18/18E — 여는 명령(`ADD_TO_BID_BOX` 「입찰함에 담음」)과 **짝이 맞는 두 낱말**이다. 타임라인이
+  // 담음 → 뺌 → 다시 담음 으로 읽힌다.
+  REMOVE_FROM_BID_BOX: { label: '입찰함에서 뺌', why: '사유를 묻지 않는다', tone: 'neutral' },
+  RESTORE_TO_BID_BOX: { label: '입찰함에 다시 담음', tone: 'neutral' },
   MARK_DEADLINE_PASSED: { label: '마감 지남 표시', why: '시스템이 시각으로 세운 판정이다', tone: 'neutral' },
   REVOKE_DEADLINE_PASSED: {
     label: '마감 지남 판정 거둠',
@@ -209,6 +222,9 @@ const NEXT_ACTION = {
   LOST: { withoutPrice: null, withPrice: null },
   FAILED_OR_REBID: { withoutPrice: null, withPrice: null },
   SKIPPED: { withoutPrice: null, withPrice: null },
+  // M18/18E — **다음 행동이 없다**(건너뜀 행의 꼴). 「다시 담기」가 서는 것은 화면 걸음이다 —
+  // 눌러도 아무 일이 없는 버튼을 미리 세우지 않는다(계약 갱신 ① D-19).
+  REMOVED_FROM_BID_BOX: { withoutPrice: null, withPrice: null },
   DEADLINE_PASSED_UNRECORDED: { withoutPrice: null, withPrice: null },
 } as const satisfies Record<BidCaseState, NextActionRow>;
 

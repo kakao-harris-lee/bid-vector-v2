@@ -36,6 +36,10 @@ val BidStateTag.occupiesBidCapacity: Boolean
             BidStateTag.OPENED_OUT_OF_RANK,
             -> false
 
+            // 입찰함 밖 — 담기를 취소한 건이라 애초에 투찰 결정이 없었다(M18/18E).
+            BidStateTag.REMOVED_FROM_BID_BOX,
+            -> false
+
             // 종료 — 결과가 났거나 건을 접었다.
             BidStateTag.WON,
             BidStateTag.LOST,

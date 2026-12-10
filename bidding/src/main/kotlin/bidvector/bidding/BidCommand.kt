@@ -104,6 +104,26 @@ sealed interface BidCommand {
         override val tag: BidCommandTag get() = BidCommandTag.SKIP
     }
 
+    /**
+     * 입찰함에서 뺌(M18/18E, 계약 갱신 ① D-10) — **사유를 싣지 않는다.** 묻지 않기 때문이고,
+     * 그래서 HTTP 표면에도 본문 자리가 없다(표의 제약은 사유를 요구만 하고 금지하지 않으므로
+     * 자리의 부재가 유일한 차단면이다).
+     */
+    data object RemoveFromBidBox : BidCommand {
+        override val tag: BidCommandTag get() = BidCommandTag.REMOVE_FROM_BID_BOX
+    }
+
+    /**
+     * 입찰함에 다시 담음 — 뺀 건을 되살린다. **자기 HTTP 표면이 없다**(계약 갱신 ① D-12):
+     * 담기 요청이 이미 있는 건을 돌려받은 뒤 use case 가 **상태를 묻지 않고** 이 명령을 걸고,
+     * 전이표가 거부하면 읽은 그대로 돌려준다 — 「어느 상태에서 되살아나는가」의 정본이 표 하나다.
+     * 여는 명령([OPEN_CASE_COMMAND])을 다시 쓰지 않는 이유는 그러면 「생성 전이만 출발 상태가
+     * 없다」가 깨지고 같은 어휘가 생성 줄과 전이 줄 둘을 뜻하게 되기 때문이다.
+     */
+    data object RestoreToBidBox : BidCommand {
+        override val tag: BidCommandTag get() = BidCommandTag.RESTORE_TO_BID_BOX
+    }
+
     /** 마감 지남(미확인) — 시각 판정의 결과를 건에 적는다. */
     data object MarkDeadlinePassed : BidCommand {
         override val tag: BidCommandTag get() = BidCommandTag.MARK_DEADLINE_PASSED
@@ -121,7 +141,10 @@ sealed interface BidCommand {
     }
 }
 
-/** 전이표의 열 키. 어휘는 `V21` 의 `bid_case_transition.command` CHECK 와 같다. */
+/**
+ * 전이표의 열 키. 어휘는 `V21`(+`V35`)의 `bid_case_transition.command` CHECK 와 같다 —
+ * 그 CHECK 는 이 열거에 [OPEN_CASE_COMMAND] 하나를 더한 집합이고, 등식은 `BidCaseIntegrityTest` 가 잰다.
+ */
 enum class BidCommandTag {
     DEFER,
     RESUME,
@@ -135,6 +158,8 @@ enum class BidCommandTag {
     RECORD_OUTCOME,
     CORRECT_OUTCOME,
     SKIP,
+    REMOVE_FROM_BID_BOX,
+    RESTORE_TO_BID_BOX,
     MARK_DEADLINE_PASSED,
     REVOKE_DEADLINE_PASSED,
 }

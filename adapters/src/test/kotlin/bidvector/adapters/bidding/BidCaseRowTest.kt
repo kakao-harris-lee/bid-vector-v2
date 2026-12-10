@@ -19,7 +19,7 @@ class BidCaseRowTest {
     private val at = Instant.parse("2026-10-21T04:00:00Z")
 
     @Test
-    fun `상태 꼬리표 열넷이 전부 복원되고 꼬리표가 보존된다`() {
+    fun `상태 꼬리표 전수가 복원되고 꼬리표가 보존된다`() {
         BidStateTag.entries.size shouldBe STATE_COUNT
 
         BidStateTag.entries.filterNot { tag ->
@@ -38,7 +38,8 @@ class BidCaseRowTest {
     }
 
     private companion object {
-        const val STATE_COUNT = 14
+        /** 모집단이 조용히 줄지 않았는지 — M18/18E 가 「뺀 건」을 더해 열다섯이 됐다. */
+        const val STATE_COUNT = 15
         val PAYLOAD_TAGS =
             listOf(
                 BidStateTag.DEFERRED,

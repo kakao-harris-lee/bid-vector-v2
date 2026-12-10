@@ -3,6 +3,7 @@ package bidvector.app.http
 import bidvector.bidding.SkipReason
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -220,6 +221,89 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             .orEmpty() shouldContain "\"noticeTitle\":\"세종 청사 공조설비 교체\""
     }
 
+    // --- 담기 취소(M18/18E) ---------------------------------------------------------------------
+
+    /**
+     * D-10 · D-12 — 타임라인이 **세 줄로 대칭으로** 읽힌다: 담음 → 뺌 → 다시 담음. 되살림이 여는
+     * 명령을 다시 쓰지 않으므로 `ADD_TO_BID_BOX` 는 **한 번만** 선다(그 어휘가 생성 줄과 전이 줄
+     * 둘을 뜻하게 되지 않는다). 다시 담기는 행을 새로 만들지 않으니 **200** 이다.
+     */
+    @Test
+    fun `빼고 다시 담으면 타임라인이 세 줄이고 다시 담기는 200 이다`() {
+        val body = openBody("R18E-ENDPOINT-1")
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, body).body.orEmpty())
+
+        // 본문 없이 부른다 — 사유를 묻지 않으므로 받을 자리가 없다(D-3 · D-16).
+        val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        removed.statusCode.value() shouldBe OK
+        removed.body.orEmpty() shouldContain "\"state\":\"REMOVED_FROM_BID_BOX\""
+
+        val restored = session.post(AccountScopedRoutes.BID_CASES, body)
+        restored.statusCode.value() shouldBe OK
+        restored.body.orEmpty() shouldContain "\"state\":\"WATCHING\""
+        idOf(restored.body.orEmpty()) shouldBe id
+
+        commandsOf(session.get("${AccountScopedRoutes.BID_CASES}/$id/timeline").body.orEmpty()) shouldBe
+            listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX", "RESTORE_TO_BID_BOX")
+    }
+
+    /**
+     * D-13 ① — **wire 에서** 기본 목록이 뺀 건을 내지 않고, 상태를 명시로 고르면 낸다. 건 하나로
+     * 지목한 읽기도 그대로 낸다(자기 기록을 숨기지 않는다). 전건 목록을 비교하지 않고 **그 건의
+     * 식별자**로 재는 이유는 이 문맥의 저장소가 test 사이에 비워지지 않아서다.
+     */
+    @Test
+    fun `기본 목록은 뺀 건을 내지 않고 상태를 고르면 낸다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-2")).body.orEmpty())
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+
+        // **구분자까지 붙여 본다**(계약 갱신 ② D-29 ④) — 응답에서 그 키 뒤는 바로 쉼표다
+        // (`BidCaseResponse` 의 첫 칸이고 다음 칸이 공고번호다). 숫자만 보면 식별자가 두 자리로
+        // 넘어가는 날 `"caseId":1` 이 `"caseId":12` 에 걸려 **거짓 음성**이 된다.
+        session.get("${AccountScopedRoutes.BID_CASES}?kind=REAL").body.orEmpty() shouldNotContain "\"caseId\":$id,"
+        session
+            .get("${AccountScopedRoutes.BID_CASES}?kind=REAL&state=REMOVED_FROM_BID_BOX")
+            .body
+            .orEmpty() shouldContain "\"caseId\":$id,"
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"state\":\"REMOVED_FROM_BID_BOX\""
+    }
+
+    /**
+     * D-17(알려진 제한) — 마감이 지나 시스템이 옮긴 건은 뺄 수 없다. 거부는 형제와 같은 409 다.
+     *
+     * **오류 어휘까지 본다**(계약 갱신 ② D-29 ④) — 상태 코드만 재면 경합이나 시스템 전용 거부로
+     * 바뀌어도 초록이다. 이 자리가 재려는 것은 **금지 전이**이고 그 갈래는 코드가 말한다.
+     */
+    @Test
+    fun `마감이 지난 건은 뺄 수 없다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-3")).body.orEmpty())
+        deadlines.set(clock.now().minusSeconds(1))
+
+        val refused = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        refused.statusCode.value() shouldBe CONFLICT
+        refused.body.orEmpty() shouldContain ErrorCode.INVALID_TRANSITION
+    }
+
+    /**
+     * D-12 · D-26 — **되살림에는 자기 표면이 없다.** 이 자리가 재는 것은 그 **부재**이고, 일반
+     * 명령의 문이 그 명령을 거절하는 것은 use case 층의 test 가 잰다(`BidCaseRemovalTest` 의
+     * 「일반 문으로 되살림을 걸면 거절되고 아무것도 쓰이지 않는다」) — 여기서는 그 명령을 실어
+     * 보낼 매핑이 **없어** 거기까지 닿지 않는다. 둘이 함께 「저장에 닿는 길은 담기의 문 하나」를 든다.
+     */
+    @Test
+    fun `뺀 건을 담기의 문 밖에서 되살리는 길이 없다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-4")).body.orEmpty())
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+
+        // 되살림에는 표면이 없다 — 그 경로는 매핑되지 않는다(404). 형제 표면의 꼴을 흉내 낸 요청이다.
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/restoration", null).statusCode.value() shouldBe NOT_FOUND
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"state\":\"REMOVED_FROM_BID_BOX\""
+        commandsOf(session.get("${AccountScopedRoutes.BID_CASES}/$id/timeline").body.orEmpty()) shouldBe
+            listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX")
+    }
+
     private fun commandsOf(body: String): List<String> = COMMAND.findAll(body).map { it.groupValues[1] }.toList()
 
     private fun openBody(noticeNumber: String): String =
@@ -232,6 +316,7 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         const val OK = 200
         const val CREATED = 201
         const val BAD_REQUEST = 400
+        const val NOT_FOUND = 404
         const val CONFLICT = 409
         const val HOUR = 3_600L
         val ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")

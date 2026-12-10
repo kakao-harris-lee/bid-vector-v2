@@ -6,9 +6,10 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import org.junit.jupiter.api.Test
 
 /**
- * 전이표 **전수** — 14 상태 × 14 명령 = 196 쌍 전부를 돌려 「표에 있는 것만 허용되고 나머지는
- * 전부 거부」를 잰다. 금지 목록을 따로 들지 않는 설계(`BID_TRANSITIONS` KDoc)는 이 전수가
- * 없으면 주장일 뿐이다.
+ * 전이표 **전수** — 상태 × 명령의 모든 쌍을 돌려 「표에 있는 것만 허용되고 나머지는 전부 거부」를
+ * 잰다(쌍의 수는 꼬리표 enum 둘에서 **세고** 산문에 적지 않는다 — 아래 전수 test 의 계수 단언이
+ * 그 수를 든다). 금지 목록을 따로 들지 않는 설계(`BID_TRANSITIONS` KDoc)는 이 전수가 없으면
+ * 주장일 뿐이다.
  *
  * 모집단 자체도 먼저 단언한다 — 대표값 목록([ALL_STATES]·[ALL_COMMANDS])이 꼬리표 enum 과
  * 같은 집합이 아니면 전수가 조용히 줄어든다.
@@ -100,6 +101,28 @@ class BidTransitionTableTest {
                     BidStateTag.PRICE_RECEIVED,
                     BidStateTag.BID_PLANNED,
                 ),
+            ),
+            // M18/18E 계약 갱신 ① D-10·D-11 — 입찰함에서 빼기는 「담기만 한 건」 셋에서만 열리고
+            // (`BID_PLANNED` 는 초안을 가졌으므로 빠진다) 되살림은 뺀 건에서 「관심」으로 간다.
+            Triple(
+                BidStateTag.WATCHING,
+                BidCommandTag.REMOVE_FROM_BID_BOX,
+                setOf(BidStateTag.REMOVED_FROM_BID_BOX),
+            ),
+            Triple(
+                BidStateTag.DEFERRED,
+                BidCommandTag.REMOVE_FROM_BID_BOX,
+                setOf(BidStateTag.REMOVED_FROM_BID_BOX),
+            ),
+            Triple(
+                BidStateTag.PRICE_RECEIVED,
+                BidCommandTag.REMOVE_FROM_BID_BOX,
+                setOf(BidStateTag.REMOVED_FROM_BID_BOX),
+            ),
+            Triple(
+                BidStateTag.REMOVED_FROM_BID_BOX,
+                BidCommandTag.RESTORE_TO_BID_BOX,
+                setOf(BidStateTag.WATCHING),
             ),
         )
 
@@ -211,10 +234,102 @@ class BidTransitionTableTest {
     }
 
     @Test
-    fun `종단은 건너뜀 하나뿐이고 마감 지남은 종단이 아니다`() {
+    fun `종단은 건너뜀 하나뿐이고 마감 지남·뺀 건은 종단이 아니다`() {
         BidStateTag.entries.filter { isTerminal(it) } shouldContainExactlyInAnyOrder
             listOf(BidStateTag.SKIPPED)
         isTerminal(BidStateTag.DEADLINE_PASSED_UNRECORDED) shouldBe false
+        isTerminal(BidStateTag.REMOVED_FROM_BID_BOX) shouldBe false
+    }
+
+    /**
+     * D-13 — 「입찰함 밖」은 **빼는 명령의 도착**이고 표에서 유도된다. 그 값을 골든처럼 못 박는
+     * 이유는 유도의 **입력이 넓어지면** 집합이 조용히 커지기 때문이다(빼기의 도착을 하나 더 두면
+     * 기본 목록과 개정 알림이 함께 좁아진다).
+     *
+     * **거동을 넓히지 않았다는 증인은 이 자리가 아니다** — `NotificationSweepTest` 의 「건너뛴 건의
+     * 공고 개정은 지금처럼 알린다」 하나다(계약 갱신 ② D-29 ③). 앞 판은 여기에 「건너뜀이 그 집합에
+     * 없다」를 한 줄 더 두고 그것을 증인으로 귀속했는데, 위 줄이 집합을 원소 하나로 못 박으므로 그
+     * 줄은 **위 줄이 붉지 않는 한 실패할 수 없는 항진**이었다. 걷었다.
+     */
+    @Test
+    fun `입찰함 밖은 뺀 건 하나다`() {
+        OUT_OF_BID_BOX_STATES shouldBe setOf(BidStateTag.REMOVED_FROM_BID_BOX)
+    }
+
+    /**
+     * D-11 의 **도달 가능성**(계약 갱신 ② D-25) — 자식 행을 가진 상태에서 **뺄 수 있는 상태로 가는
+     * 길이 표에 없다**.
+     *
+     * 아래 교집합 단언은 「도착이 겹치지 않는가」만 보므로 `BID_PLANNED → WATCHING` 같은 **새 간선**을
+     * 보지 못한다(골든 목록은 표가 바뀐 것만 말하고 그 변화가 불변식을 깼는지는 말하지 않는다).
+     * 그래서 표만으로 닫힘을 계산한다: 초안·기록을 낳는 명령의 도착에서 출발해 간선을 따라 닿는
+     * 상태가 뺄 수 있는 집합과 만나지 않는다.
+     *
+     * **마감 되돌림의 행은 그 계산에서 뺀다.** 그 행의 출발은 「마감 지남」 하나인데 표는 판정 직전
+     * 상태를 모르므로(그 값은 타임라인이 든다) 표 위의 도달성으로는 마감 전 넷 전부가 도착으로
+     * 보인다. 그 한 자리는 `BidCaseWorkflowTest` 의 **대응표 값 축** 단언이 진다 — 그 예외를 여기
+     * 이름으로 적어 둔다(적지 않으면 이 계산이 왜 그 행을 빼는지가 뒷날 사라진다).
+     */
+    @Test
+    fun `자식 행을 가진 상태에서 뺄 수 있는 상태로 가는 길이 없다`() {
+        val edges = BID_TRANSITIONS.filterKeys { it.command != BidCommandTag.REVOKE_DEADLINE_PASSED }
+        val childBearing =
+            BID_TRANSITIONS
+                .filterKeys { it.command == BidCommandTag.DRAFT_BID || it.command == BidCommandTag.RECORD_BID }
+                .values
+                .flatMap { it.allowedTargets }
+                .toSet()
+        val removable =
+            BID_TRANSITIONS.keys
+                .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
+                .map { it.from }
+                .toSet()
+
+        val reachable = mutableSetOf<BidStateTag>()
+        val queue = ArrayDeque(childBearing)
+        while (queue.isNotEmpty()) {
+            val from = queue.removeFirst()
+            if (!reachable.add(from)) continue
+            val outgoing = edges.filterKeys { it.from == from }.values
+            outgoing.flatMapTo(queue) { it.allowedTargets }
+        }
+
+        childBearing.isEmpty() shouldBe false
+        removable.isEmpty() shouldBe false
+        (reachable intersect removable) shouldBe emptySet()
+    }
+
+    /** D-14 — 뺀 건에서 나가는 길은 되살림 하나다(건너뜀으로도, 마감 지남으로도 가지 않는다). */
+    @Test
+    fun `뺀 건에서 나가는 간선은 되살림 하나뿐이다`() {
+        BID_TRANSITIONS.keys
+            .filter { it.from == BidStateTag.REMOVED_FROM_BID_BOX }
+            .map { it.command } shouldContainExactlyInAnyOrder listOf(BidCommandTag.RESTORE_TO_BID_BOX)
+    }
+
+    /**
+     * D-11 의 **구조적 뜻** — 빼기의 출발 집합과 「자식 행을 낳는 전이의 도착」이 서로 겹치지 않는다.
+     * 초안 · 기록은 append-only 라 지울 수 없으므로, 그 행을 가진 건이 입찰함 밖으로 나가면 고아가
+     * 된다. 두 집합을 **표에서 뽑아** 비교하므로 어느 쪽이 늘어도 이 단언이 먼저 말한다 — 둘이 비지
+     * 않았음을 함께 재서 공허한 교집합으로 초록이 되는 길을 막는다.
+     */
+    @Test
+    fun `빼기의 출발 집합은 초안·기록을 낳는 전이의 도착과 겹치지 않는다`() {
+        val removableFrom =
+            BID_TRANSITIONS.keys
+                .filter { it.command == BidCommandTag.REMOVE_FROM_BID_BOX }
+                .map { it.from }
+                .toSet()
+        val childBearing =
+            BID_TRANSITIONS
+                .filterKeys { it.command == BidCommandTag.DRAFT_BID || it.command == BidCommandTag.RECORD_BID }
+                .values
+                .flatMap { it.allowedTargets }
+                .toSet()
+
+        removableFrom.isEmpty() shouldBe false
+        childBearing.isEmpty() shouldBe false
+        (removableFrom intersect childBearing) shouldBe emptySet()
     }
 
     @Test

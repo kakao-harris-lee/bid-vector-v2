@@ -376,12 +376,14 @@ export interface paths {
          * 내 입찰함 — 상태 탭별 목록(M7/7B)
          * @description `kind` 가 **필수**다. 페이퍼(가상) 투찰과 실투찰을 한 응답에 함께 내는 길이 없다 (§6.1 「같은 목록에 섞이지 않는다」) — 그 분리는 질의 인자의 선택이 아니라 **계약의 모양**이다. 다음 확인 시점과 지난 일정 경고는 **서버가 한 시각 기준으로 판정해** 싣는다.
          *     공고 표시 칸 넷(`noticeKnown` 과 셋)은 **저장된 공고에서 읽어 온 값**이다(M14/14E) — 건 수와 무관하게 **한 번의 질의**로 합쳐 오므로 목록 길이가 질의 수를 늘리지 않는다.
+         *     **`state` 를 생략한 기본 읽기는 입찰함 안의 건만 낸다**(M18/18E) — 뺀 건을 보이지 않는 것이 화면의 탭 하나에 달리지 않게 **서버가** 그 집합을 뺀다. 그 집합은 전이표에서 유도되고(빼는 명령의 도착) 질의에 상태 문자열로 박히지 않는다.
          */
         get: operations["listBidCases"];
         put?: never;
         /**
          * 관심 담기 — 입찰함에 건을 연다(M7/7B)
          * @description pull 모델(§0.7)에서 **사용자가 담은 것만** 입찰함에 들어온다. 같은 (공고, 종류)에 건은 하나이므로 이미 있으면 그 건을 그대로 돌려준다 — 새로 담았으면 201, 이미 담긴 건이면 200 이다(화면이 「담겼습니다」와 「이미 담긴 건입니다」를 가른다).
+         *     **뺀 건을 되살리는 자리이기도 하다**(M18/18E). `removeBidCaseFromBidBox` 로 뺀 건을 같은 공고로 다시 담으면 **같은 건**이 「관심」으로 돌아온다 — 행이 이미 있으므로 **200** 이고, 201/200 의 뜻은 「행을 새로 만들었는가」 그대로다. 되살림에는 자기 표면이 없고, 되살아나는 출발 상태는 전이표가 정한다: 뺀 건이 아니면 이 요청은 그 건을 **그대로** 돌려준다(건너뛴 건 · 마감 지난 건은 되살아나지 않는다). 담기는 멱등이므로 재전송이 중복 행을 만들지 않고, **방금 뺀 건에 낡은 담기 요청이 다시 닿으면 되살아난다** — 의도된 거동이다.
          */
         post: operations["addBidCase"];
         delete?: never;
@@ -461,6 +463,28 @@ export interface paths {
          * @description 리마인드 시각을 지우고 관심 상태로 돌아간다.
          */
         post: operations["resumeBidCase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/bid-cases/{caseId}/removal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * 입찰함에서 빼기 — 사유를 묻지 않는다(M18/18E)
+         * @description 잘못 담은 건을 입찰함에서 뺀다. **삭제가 아니다** — 건의 행과 타임라인이 남고 상태가 `REMOVED_FROM_BID_BOX` 가 된다. 「건너뜀」과 **다른 일**이다: 건너뜀은 보고 판단해 접은 기록이라 사유가 필수이고 되돌릴 수 없는데, 이쪽은 판단이 아니라 담기의 취소라 사유가 없고 되돌릴 수 있다.
+         *     **본문이 없다.** 사유를 묻지 않으므로 받을 것이 없고, 자리를 두지 않는 것이 그 결정의 차단면이다(표의 제약은 사유를 요구만 하고 금지하지 않는다).
+         *     **되살림에는 자기 표면이 없다** — 같은 공고를 `createBidCase` 로 다시 담으면 **같은 건**이 「관심」으로 돌아온다(둘째 건이 생기지 않는다). 담기만 한 건에서만 열린다: 초안 · 투찰 기록 · 개찰 · 결과가 있는 건과 「마감 지남(미확인)」 · 「건너뜀」에서는 409 다.
+         */
+        post: operations["removeBidCaseFromBidBox"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1099,10 +1123,10 @@ export interface components {
             /** @enum {string} */
             bidKind: "REAL" | "PAPER";
             /**
-             * @description 「보류」는 **어휘에 없다** — 「나중에(DEFERRED)」와 「건너뜀(SKIPPED)」으로 갈렸다.
+             * @description 「보류」는 **어휘에 없다** — 「나중에(DEFERRED)」와 「건너뜀(SKIPPED)」으로 갈렸다. `REMOVED_FROM_BID_BOX`(뺀 건)는 **입찰함 밖**이고 건너뜀과 다른 일이다: 사유가 없고 같은 공고를 다시 담으면 「관심」으로 되살아난다(M18/18E).
              * @enum {string}
              */
-            state: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "DEADLINE_PASSED_UNRECORDED";
+            state: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "REMOVED_FROM_BID_BOX" | "DEADLINE_PASSED_UNRECORDED";
             caseVersion: number;
             /**
              * @description **항상 값이 있다.** 「없음」은 빈 값이 아니라 `NONE` 이라는 **답**이다(§6.1 「없으면 「없음」이 명시된다 — 빈 값 금지」). 시각 하나로 접으면 화면이 「아직 안 정했다」와 「없는 것이 맞다」를 구별할 수 없다.
@@ -1137,17 +1161,17 @@ export interface components {
              * @description 생성 전이만 null 이다(출발 상태가 없다).
              * @enum {string|null}
              */
-            fromState?: null | "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "DEADLINE_PASSED_UNRECORDED";
+            fromState?: null | "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "REMOVED_FROM_BID_BOX" | "DEADLINE_PASSED_UNRECORDED";
             /**
              * @description 건 스키마의 상태 칸과 **같은 집합**이다(M11/11B). 두 칸의 값은 전이 행의 열에서 오고 그 열의 CHECK 가 도메인 열거와 같다는 것을 어댑터 통합 test 가 실 DB 위에서 든다 — 문서는 그 집합을 **선언**한다.
              * @enum {string}
              */
-            toState: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "DEADLINE_PASSED_UNRECORDED";
+            toState: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "REMOVED_FROM_BID_BOX" | "DEADLINE_PASSED_UNRECORDED";
             /**
-             * @description 전이표의 열 키 열넷 + **건을 여는 명령 하나**(`ADD_TO_BID_BOX`). 여는 명령은 출발 상태가 없어 전이표의 행이 될 수 없고 `fromState = null` 인 생성 전이로 남는다. **명령을 상태별로 쪼개지 않는다** — 「초안 만들기」와 「초안 수정」, 「제출함」과 「기록 갱신」과 「소급 확인」은 한 동작이고, 무엇이 달랐는지는 같은 줄의 출발 상태가 적는다.
+             * @description 전이표의 열 키 전수 + **건을 여는 명령 하나**(`ADD_TO_BID_BOX`). 여는 명령은 출발 상태가 없어 전이표의 행이 될 수 없고 `fromState = null` 인 생성 전이로 남는다. **되살림(`RESTORE_TO_BID_BOX`)은 여는 명령이 아니다** — 출발 상태가 있는 평범한 전이이고, 그래서 「출발 상태가 없는 줄은 생성 전이뿐」이 그대로 선다. **명령을 상태별로 쪼개지 않는다** — 「초안 만들기」와 「초안 수정」, 「제출함」과 「기록 갱신」과 「소급 확인」은 한 동작이고, 무엇이 달랐는지는 같은 줄의 출발 상태가 적는다.
              * @enum {string}
              */
-            command: "ADD_TO_BID_BOX" | "DEFER" | "RESUME" | "RECEIVE_PRICE_MENU" | "DRAFT_BID" | "RECORD_BID" | "AWAIT_OPENING" | "RECORD_OPENING_FIRST" | "RECORD_OPENING_OUT_OF_RANK" | "ENTER_QUALIFICATION_REVIEW" | "RECORD_OUTCOME" | "CORRECT_OUTCOME" | "SKIP" | "MARK_DEADLINE_PASSED" | "REVOKE_DEADLINE_PASSED";
+            command: "ADD_TO_BID_BOX" | "DEFER" | "RESUME" | "RECEIVE_PRICE_MENU" | "DRAFT_BID" | "RECORD_BID" | "AWAIT_OPENING" | "RECORD_OPENING_FIRST" | "RECORD_OPENING_OUT_OF_RANK" | "ENTER_QUALIFICATION_REVIEW" | "RECORD_OUTCOME" | "CORRECT_OUTCOME" | "SKIP" | "REMOVE_FROM_BID_BOX" | "RESTORE_TO_BID_BOX" | "MARK_DEADLINE_PASSED" | "REVOKE_DEADLINE_PASSED";
             /** @enum {string} */
             actorKind: "USER" | "SYSTEM";
             /** @description SYSTEM 일 때만 값이 있고 **경로의 이름**이다(사람의 이름이 아니다). USER 의 주체는 건의 소유 계정이다. */
@@ -1683,7 +1707,7 @@ export interface components {
                  * @description **운영자가 적은** 건 상태. 서버 대사와 다른 칸이다.
                  * @enum {string}
                  */
-                recordedState: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "DEADLINE_PASSED_UNRECORDED";
+                recordedState: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "REMOVED_FROM_BID_BOX" | "DEADLINE_PASSED_UNRECORDED";
                 /**
                  * Format: int64
                  * @description 내 투찰 금액(원).
@@ -3226,8 +3250,8 @@ export interface operations {
         parameters: {
             query: {
                 kind: "REAL" | "PAPER";
-                /** @description 상태 탭. 생략하면 전부. */
-                state?: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "DEADLINE_PASSED_UNRECORDED";
+                /** @description 상태 탭. **생략하면 입찰함 안의 건 전부**다(M18/18E) — 뺀 건 (`REMOVED_FROM_BID_BOX`)은 입찰함 밖이라 기본 읽기에 서지 않는다. 그 건을 보려면 이 값으로 **명시로** 고른다(자기 기록이므로 숨기지 않는다). 건 하나의 조회와 타임라인은 이 구분과 무관하게 뺀 건도 그대로 낸다. */
+                state?: "WATCHING" | "DEFERRED" | "PRICE_RECEIVED" | "BID_PLANNED" | "BID_RECORDED" | "AWAITING_OPENING" | "OPENED_PROVISIONAL_FIRST" | "OPENED_OUT_OF_RANK" | "UNDER_QUALIFICATION_REVIEW" | "WON" | "LOST" | "FAILED_OR_REBID" | "SKIPPED" | "REMOVED_FROM_BID_BOX" | "DEADLINE_PASSED_UNRECORDED";
             };
             header?: never;
             path?: never;
@@ -3286,7 +3310,7 @@ export interface operations {
             };
         };
         responses: {
-            /** @description 이미 담긴 건 — 그 건을 그대로 돌려준다 */
+            /** @description 이미 담긴 건 — 그 건을 그대로 돌려준다(뺀 건이었으면 관심으로 되살아난 뒤의 상태다) */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -3586,6 +3610,73 @@ export interface operations {
                 };
             };
             /** @description 그 전이를 지금 상태가 받지 않거나(INVALID_TRANSITION) 시스템 전용 명령이거나(SYSTEM_ACTOR_NOT_PERMITTED) 경합(EDIT_SESSION_CONFLICT) 또는 공고를 뜰 수 없다(NOTICE_SNAPSHOT_UNAVAILABLE) */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 내부 오류 또는 감사 기록 실패(D-6A1-17, fail-closed). code: INTERNAL_ERROR */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+        };
+    };
+    removeBidCaseFromBidBox: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                caseId: components["parameters"]["BidCaseId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description 건 하나의 지금 상태 */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BidCase"];
+                };
+            };
+            /** @description 경로의 건 식별자 형식 오류(숫자가 아니거나 양수가 아님). code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 인증 실패 또는 **계정 주체가 아닌 인증**(입찰함은 계정 경로 전용이다). 사유를 나누지 않는다(D-6A1-6). code: UNAUTHENTICATED */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 건이 없거나 **내 건이 아니다** — 둘을 구분하지 않는다(존재 여부를 흘리지 않는다). code: NOT_FOUND */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
+                };
+            };
+            /** @description 그 전이를 지금 상태가 받지 않거나(INVALID_TRANSITION) 경합(EDIT_SESSION_CONFLICT)이다. **이 표면은 스냅샷을 뜨지 않으므로** 그 사유는 낼 수 없다(형제들의 같은 문장은 이 slice 가 고치지 않는다 — 알려진 제한) */
             409: {
                 headers: {
                     [name: string]: unknown;

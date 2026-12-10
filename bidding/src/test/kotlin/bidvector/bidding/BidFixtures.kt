@@ -29,6 +29,7 @@ internal val ALL_STATES: List<BidState> =
         BidState.Lost,
         BidState.FailedOrRebid,
         BidState.Skipped(SkipReason("예산 초과")),
+        BidState.RemovedFromBidBox,
         BidState.DeadlinePassedUnrecorded,
     )
 
@@ -74,6 +75,8 @@ internal val ALL_COMMANDS: List<BidCommand> =
         BidCommand.RecordOutcome(BidOutcome.WON),
         BidCommand.CorrectOutcome(BidOutcome.LOST, TransitionReason("개찰 공고 정정")),
         BidCommand.Skip(SkipReason("면허 불일치")),
+        BidCommand.RemoveFromBidBox,
+        BidCommand.RestoreToBidBox,
         BidCommand.MarkDeadlinePassed,
         BidCommand.RevokeDeadlinePassed(BidState.Watching),
     )

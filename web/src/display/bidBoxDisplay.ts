@@ -60,6 +60,10 @@ export const STATE_TAB = {
   LOST: 'closed',
   FAILED_OR_REBID: 'closed',
   SKIPPED: 'closed',
+  // M18/18E — 뺀 건은 **입찰함 밖**이라 기본 목록에 서지 않는다(서버가 뺀다). 그래도 이 표에 답을
+  // 적는 것은 상태 탭을 **명시로** 고른 읽기가 그 건을 내기 때문이다 — 그때 어느 묶음으로 그릴지가
+  // 여기 없으면 조회가 빈 값을 낸다. 새 탭을 만들지 않고 「종료」에 둔다.
+  REMOVED_FROM_BID_BOX: 'closed',
   DEADLINE_PASSED_UNRECORDED: 'closed',
 } as const satisfies Record<BidCaseState, BidBoxTabId>;
 
@@ -334,6 +338,9 @@ export const BID_BOX_ACTION = {
   LOST: NO_ACTION,
   FAILED_OR_REBID: NO_ACTION,
   SKIPPED: NO_ACTION,
+  // M18/18E — **카드에 행동이 없다**(건너뜀 행의 꼴). 「다시 담기」는 화면 걸음에서 선다 —
+  // 지금 세우면 눌러도 아무 일이 없는 버튼이 된다(계약 갱신 ① D-19).
+  REMOVED_FROM_BID_BOX: NO_ACTION,
   DEADLINE_PASSED_UNRECORDED: { primary: OPEN_WORKSHEET, secondary: null },
 } as const satisfies Record<BidCaseState, BidBoxActionRow>;
 

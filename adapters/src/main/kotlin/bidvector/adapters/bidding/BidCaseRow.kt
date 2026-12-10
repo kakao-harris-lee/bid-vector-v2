@@ -33,6 +33,7 @@ internal object BidCaseRow {
             BidStateTag.WON to BidState.Won,
             BidStateTag.LOST to BidState.Lost,
             BidStateTag.FAILED_OR_REBID to BidState.FailedOrRebid,
+            BidStateTag.REMOVED_FROM_BID_BOX to BidState.RemovedFromBidBox,
             BidStateTag.DEADLINE_PASSED_UNRECORDED to BidState.DeadlinePassedUnrecorded,
         )
 

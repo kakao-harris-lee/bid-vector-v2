@@ -9,6 +9,7 @@ import bidvector.bidding.BidState
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NextCheckpoint
 import bidvector.bidding.NoticeKey
+import bidvector.bidding.OUT_OF_BID_BOX_STATES
 import bidvector.bidding.RejectionReason
 import bidvector.bidding.SubmittedBidAmount
 import bidvector.bidding.TransitionOutcome
@@ -103,7 +104,13 @@ class BidCaseWorkflow(
 ) {
     private val settlement = DeadlineSettlement(cases, deadlines)
 
-    /** 관심 담기 — 이미 있으면 그 건을 돌려준다(같은 공고에 건은 하나다). 그 갈래를 버리지 않는다. */
+    /**
+     * 관심 담기 — 이미 있으면 그 건을 돌려준다(같은 공고에 건은 하나다). 그 갈래를 버리지 않는다.
+     *
+     * **뺀 건을 되살리는 자리이기도 하다**(M18/18E 계약 갱신 ① D-12) — 되살림에는 자기 HTTP 표면이
+     * 없고 담기의 이 문 안에서 일어난다. 그래서 뒷날 담기에 자격 규칙이 생기면 되살림이 그 규칙을
+     * 비껴갈 자리가 **없다**.
+     */
     fun open(
         account: AccountId,
         notice: NoticeKey,
@@ -118,8 +125,9 @@ class BidCaseWorkflow(
                 is OpenCaseResult.AlreadyOpen -> result.case
             }
         // 새로 담은 건도 판정을 지난다(검토 r2 V2-W1) — 이미 마감이 지난 공고를 담으면 응답이 곧 「마감 지남」이다.
-        // 같은 요청 쌍(담기 → 읽기)이 두 답을 주지 않는다.
-        val case = settlement.settle(account, opened, noticeDeadline, now)
+        // 같은 요청 쌍(담기 → 읽기)이 두 답을 주지 않는다. **되살림이 그 판정보다 먼저**인 것이 같은
+        // 요구다(D-12): 뒤에 두면 되살린 건이 이 응답에서는 「관심」이고 다음 읽기에서야 마감 지남이 된다.
+        val case = settlement.settle(account, restoreIfRemoved(cases, account, opened, now), noticeDeadline, now)
         return OpenedCase(
             view(case, effectiveDeadline(case, noticeDeadline), now, noticeProjections.projectionOf(notice)),
             created = result is OpenCaseResult.Opened,
@@ -140,7 +148,14 @@ class BidCaseWorkflow(
         )
     }
 
-    /** 내 입찰함 — [kind] 가 **필수**라 페이퍼와 실투찰이 한 목록에 들 수 없다. */
+    /**
+     * 내 입찰함 — [kind] 가 **필수**라 페이퍼와 실투찰이 한 목록에 들 수 없다.
+     *
+     * **[state] 를 고르지 않은 기본 읽기는 입찰함 안의 건만 낸다**(M18/18E 계약 갱신 ① D-13 ①) —
+     * 「뺐다」가 화면의 탭 하나에 달리지 않게 서버가 그 집합을 뺀다. 상태를 **명시로** 고른 읽기는
+     * 그대로 낸다(자기 기록을 숨기지 않는다), 그래서 제외 집합은 그때 비어 있다. 건 하나의 읽기와
+     * 타임라인은 이 구분과 무관하다.
+     */
     fun list(
         account: AccountId,
         kind: BidKind,
@@ -152,7 +167,9 @@ class BidCaseWorkflow(
         val candidateDeadlines = deadlines.deadlines(candidates.map { it.notice }.toSet())
         candidates.forEach { settlement.settle(account, it, candidateDeadlines[it.notice], now) }
         // ② 판정 **뒤에** 상태 탭을 DB 가 거른다 — 판정이 상태를 바꿨으므로 그 다음에 묻는다.
-        val found = cases.list(account, kind, state)
+        // 상태를 명시로 골랐으면 제외 집합은 **비어 있다** — 그 읽기는 뺀 건도 그대로 낸다.
+        val excluded = if (state == null) OUT_OF_BID_BOX_STATES else emptySet()
+        val found = cases.list(account, kind, state, excluded)
         val byNotice = deadlines.deadlines(found.map { it.notice }.toSet())
         // 공고 표시 칸도 **키 집합 한 번**이다 — 건마다 물으면 목록이 N+1 이 된다(마감과 같은 축).
         val projections = noticeProjections.projections(found.map { it.notice }.toSet())
@@ -197,6 +214,16 @@ class BidCaseWorkflow(
      * 거부는 **도메인 사유 그대로** 돌려준다([TransitionOutcome.Rejected]) — HTTP 층이 그것을
      * 상태 코드로 옮긴다. 저장 단계의 경합은 별 갈래다(전이표가 허락한 것이 늦게 실패한 것이라
      * 「금지 전이」와 섞이면 안 된다).
+     *
+     * **이 문은 되살림을 받지 않는다**(M18/18E 계약 갱신 ② D-26). 되살림이 저장에 닿는 길은
+     * [open] 하나여야 하는데, 되살리는 **함수**를 파일 안에 가둔 것으로는 그것이 서지 않았다 —
+     * 그 명령과 이 문이 둘 다 공개라 형제 표면의 꼴을 흉내 내 명령 이름 하나만 바꾸면 담기의 문을
+     * 지나지 않는 되살림이 생긴다(뒷날 담기에 자격 규칙이 생기면 그 규칙을 비껴간다 — D-12 가
+     * 막으려던 바로 그 미래다). 그래서 이 자리가 그 명령을 **금지 전이**로 거절한다: 새 오류 어휘를
+     * 만들지 않고 형제 거부와 같은 사유·같은 상태 코드다.
+     *
+     * 거절이 **소유 확인 뒤**에 서는 것이 중요하다 — 앞에 두면 없는 건·남의 건이 건 부재가 아니라
+     * 그 거절을 받아 존재 여부가 상태 코드로 샌다. 그 자리를 test 가 따로 잠근다.
      */
     fun command(
         account: AccountId,
@@ -207,7 +234,12 @@ class BidCaseWorkflow(
         val now = clock.now()
         val case = settlement.load(account, caseId, now)?.case ?: return BidCommandResult.CaseNotFound
         val resolved = resolveRetention(command)
-        val outcome = applyCommand(case.state, resolved, actor.kind, now)
+        val outcome =
+            if (resolved == BidCommand.RestoreToBidBox) {
+                TransitionOutcome.Rejected(RejectionReason.InvalidTransition)
+            } else {
+                applyCommand(case.state, resolved, actor.kind, now)
+            }
         return when (outcome) {
             is TransitionOutcome.Rejected -> BidCommandResult.Processed(outcome)
             is TransitionOutcome.Accepted -> persist(account, case, resolved, outcome, actor, now)
@@ -301,6 +333,37 @@ class BidCaseWorkflow(
             notice = projection,
         )
     }
+}
+
+/**
+ * 담기 요청이 돌려받은 건을 되살린다 — **상태를 묻지 않는다**(계약 갱신 ① D-12).
+ *
+ * 늘 되살림을 걸고 전이표가 거부하면(= 쓸 것이 없으면) 읽은 그대로 돌려준다. 그래서 「어느 상태에서
+ * 되살아나는가」의 정본이 **전이표 하나**이고 use case 에 상태 목록이 생기지 않는다 — 목록을 들면
+ * 그것이 표와 갈리는 날 건너뛴 건이나 마감 지난 건이 되살아난다(우회 3).
+ *
+ * **파일 바깥에서 보이지 않는다**(top-level `private`) — 담기의 문을 지나지 않는 되살림을 짤 자리가
+ * 없고, 그것이 D-12 가 막으려는 것이다. [BidCaseWorkflow] 의 멤버가 아니라 파일 함수인 이유는 그
+ * class 가 **함수 수 상한**에 닿아 있어서이고(이 slice 가 그 상한에 두 번째로 부딪친 자리다),
+ * 가시성 범위는 멤버 `private` 과 같다.
+ *
+ * 겹친 담기 둘은 한쪽이 판 충돌을 만난다 — 다시 읽어 **한 번 더** 묻고(그때는 이미 관심이라 표가
+ * 거부한다) 그 값을 돌려준다. 그래서 담기의 계약에 409 를 더하지 않는다([DeadlineSettlement] 의 판정
+ * 재시도와 같은 모양이다).
+ */
+private fun restoreIfRemoved(
+    cases: BidCaseStorePort,
+    account: AccountId,
+    case: BidCase,
+    now: Instant,
+): BidCase {
+    val actor = BidActor.User(account)
+    val written = applyAndWrite(cases, account, case, BidCommand.RestoreToBidBox, actor, now)
+    if (written == TransitionWrite.VersionConflict) {
+        cases.load(account, case.id)?.let { applyAndWrite(cases, account, it, BidCommand.RestoreToBidBox, actor, now) }
+    }
+    // 거부면 읽은 그대로다. 쓴 뒤라면 다시 읽은 값이고, 그 읽기가 비면(그 사이 사라졌다) 역시 읽은 그대로다.
+    return if (written == null) case else cases.load(account, case.id) ?: case
 }
 
 /**
