@@ -1,16 +1,27 @@
 # M18 / 18a-copy-facts — rollback
 
-**되돌리는 방법은 하나다**: in_scope 경로를 **착수 base 의 blob 으로 복원**한다. range revert 가
+**되돌리는 방법은 하나다**: in_scope 경로를 **복원 원천의 blob 으로 복원**한다. range revert 가
 아니다 — 이 브랜치의 커밋 집합은 range 가 아니라 in_scope 경로의 변경이고, 공유 파일을 만지는
 문서 커밋이 그 사이에 있다.
 
+**복원 원천을 옮겼다**(verifier 직전의 main 병합, 2026-12-10). 공유 파일은 움직이는 `origin/main`
+이 아니라 **병합된 main 커밋의 고정 SHA** 에서 복원한다. 세 단언을 쟀다:
+
+| 단언 | 결과 |
+| --- | --- |
+| **전제** — 이 slice 의 첫 산출물 커밋이 새 원천의 조상이 **아니다**(그 SHA 에 이 slice 가 없다) | `git merge-base --is-ancestor <첫 산출물 커밋> <새 원천>` **rc=1** |
+| **셋째** — 복원 대상 blob 이 착수 base 와 새 원천에서 **같은가** | `git diff --name-status <착수 base>..<새 원천> -- <복원 경로들>` **빈 출력**. 같으므로 수를 새로 세지 않아도 되지만, 아래 실측은 **새 원천 기준으로 다시 돌렸다** |
+| **완료** — 「내 표지 0 · 남의 표지 보존」 | 아래 실측 ③ 과 「남의 표지」 절 |
+
 ```
-실측 HEAD: f509f733e917d6b8e478cc72a67ad816750f4582
-복원 원천: 7e6b623d573b90e2089141b4f7a88da4d5b13bdb
+실측 HEAD: 2f41f0f5e7c6521e65bd283c93b21c68a50dbc65
+복원 원천: c9a59cd8df1139b60eeeb626226e958658bf755f
 ```
 
-**실측 HEAD 는 이 slice 의 마지막 산출물 커밋이다.** evidence 커밋은 언제나 그 뒤에 오므로 실측
-HEAD 와 판정 SHA 는 같을 수 없다. verifier 가 볼 것은 **그 사이에 되돌림 대상이 움직였는가**다:
+**실측 자리는 main 병합 커밋이다.** 규율이 「그 slice 의 마지막 산출물 커밋」을 실측 자리로 두되
+**main 병합이 그 뒤에 오면 실측 자리는 그 병합 커밋**이라 정한다 — 이 라운드가 그 경우다. evidence
+커밋은 언제나 그 뒤에 오므로 실측 HEAD 와 판정 SHA 는 같을 수 없다. verifier 가 볼 것은 **그 사이에
+되돌림 대상이 움직였는가**다:
 
 ```sh
 git diff --name-only <실측 HEAD>..<판정 SHA> -- <아래 복원 경로들>
@@ -23,7 +34,7 @@ git rev-list --merges <실측 HEAD>..<판정 SHA>
 ## 복원 경로 (기계 산출 · 라운드마다 재산출)
 
 ```sh
-git diff --name-status 7e6b623d573b90e2089141b4f7a88da4d5b13bdb..<실측 HEAD> -- \
+git diff --name-status c9a59cd8df1139b60eeeb626226e958658bf755f..<실측 HEAD> -- \
   docs/usecase/copy-guide.md \
   web/src/display/ web/src/screens/ web/src/components/ web/src/session/ \
   web/src/AppShell.tsx web/src/AppShell.test.tsx \
@@ -40,13 +51,13 @@ git diff --name-status 7e6b623d573b90e2089141b4f7a88da4d5b13bdb..<실측 HEAD> -
 ## 복원
 
 ```sh
-git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktree -- <위 경로들>
+git restore --source=c9a59cd8df1139b60eeeb626226e958658bf755f --staged --worktree -- <위 경로들>
 ```
 
 `web/config/` 는 이 slice 가 바꾸지 않았다(신설 test 파일이 0 이라 등재가 늘지 않았다). 목록에
 남겨 두는 까닭은 계약의 in_scope 와 **같은 집합**을 쓰는 것이고, 복원에 드는 비용이 0 이다.
 
-## 실측 (버릴 clone · 실측 HEAD 에서)
+## 실측 (버릴 clone · 실측 HEAD 에서 · `mktemp -d` + `git -C` — 판정 worktree 에서 돌리지 않는다)
 
 여섯 자리를 순서대로 쟀다. 판정은 **종료 코드**다.
 
@@ -63,8 +74,8 @@ git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktre
 
 ### 양성 대조 (비파괴 절삭)
 
-복원 목록에서 **경로 하나를 빼고**(라운드마다 다른 경로 — 마지막 라운드에서는 소스 층 게이트가
-사는 `web/scripts/`) 같은 명령을 돌리면, 그 경로의 파일이 원천과 **다른 채로 남는다**(`git diff <원천> --name-only -- <뺀 경로>` 가
+복원 목록에서 **경로 하나를 빼고**(라운드마다 다른 경로 — 마지막 라운드에서는 사전이 사는
+`web/src/display/`) 같은 명령을 돌리면, 그 경로의 파일이 원천과 **다른 채로 남는다**(`git diff <원천> --name-only -- <뺀 경로>` 가
 여러 줄). 즉 목록이 공허하지 않다. `checkout --` 는 쓰지 않았다(미커밋 산출물을 함께 지운다).
 
 ### clean-tree 게이트
@@ -73,6 +84,18 @@ git restore --source=7e6b623d573b90e2089141b4f7a88da4d5b13bdb --staged --worktre
 그 자체**다 — 복원한 뒤 같은 명령이 다시 서고, **그 줄 수가 복원 목록의 파일 수와 같다**(같은
 clone · 비파괴 · 쟀다). 위의 절삭은 이 게이트의 대조가 **아니다**: 목록에서 뺀 경로는 원천이 아니라
 HEAD 에 남으므로 porcelain 에 서지 않는다(그 절삭이 재는 것은 「목록이 공허하지 않다」 쪽이다).
+
+### 남의 표지 — 복원이 보존한다
+
+완료는 종료 코드가 아니라 **「내 표지 0 · 남의 표지 보존」 계수**다. 병합이 가져온 파일(이 slice 의
+in_scope 밖 — 마일스톤 문서 · 리뷰 원문 · 아이콘 둘 · `docker/` Dockerfile 둘 · chore evidence 둘)을
+기계로 산출해(`git diff --name-only <착수 base>..<새 원천>`) 세 가지를 쟀다.
+
+| 계수 | 결과 |
+| --- | --- |
+| 그 집합이 복원 목록과 겹치는가 | `comm -12` **빈 출력** |
+| 복원 뒤에도 그 파일이 **전부 있는가** | 존재 수 == 집합 크기 |
+| 복원 뒤 그 파일이 새 원천과 **다른가** | `git diff <새 원천> --name-only -- <그 경로들>` **0 줄** |
 
 ## 되돌림이 건드리지 않는 것
 
@@ -84,10 +107,13 @@ HEAD 에 남으므로 porcelain 에 서지 않는다(그 절삭이 재는 것은
   `git status --porcelain` 빈 출력으로 실측했다.
 - **공유 파일**: 이 브랜치가 만진 공유 파일은 지침(`docs/usecase/copy-guide.md`)과 이 evidence
   디렉터리뿐이고 **둘 다 원천에 없다** — 복원이 그 둘을 지운다. 머지 **뒤**의 되돌림은 이 복원이
-  아니라 PR revert 다(머지된 main 커밋을 원천으로 쓰는 길은 그 SHA 가 정해진 뒤에만 선다).
+  아니라 PR revert 다.
+- **병합이 가져온 것**: 위 「남의 표지」 절이 그 보존을 계수로 쟀다. 복원 경로는 in_scope 뿐이므로
+  그 파일들은 애초에 복원의 사정권 밖이고, 그 사실 자체를 `comm -12` 빈 출력으로 실측했다.
 
 ## 머지 뒤
 
 머지 뒤에 되돌릴 일이 생기면 **PR revert** 다. 이 문서의 경로 한정 복원은 **머지 전** 수단이고,
-그 전제는 「원천에 이 slice 가 없다」다 — base 가 main 의 리디자인 커밋이고 이 브랜치의 첫 산출물
-커밋을 담지 않는다.
+그 전제는 「원천에 이 slice 가 없다」다 — 원천이 병합된 main 의 고정 SHA 이고 이 브랜치의 첫 산출물
+커밋을 담지 않는다(위 전제 단언 rc=1). 그래서 **같은 복원이 머지 순간 아무것도 지우지 않고 exit 0**
+이다.
