@@ -3,7 +3,8 @@
 acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.yml`). 아래 수는 전부 명령의
 출력에서 왔고, 손으로 옮긴 수는 없다. 출력 전문은 싣지 않는다(핵심 결과 한 줄).
 
-**아래 표는 verifier 잔여 라운드의 마지막 커밋에서 다시 돌린 결과다.** `web` job 은 전부 다시
+**아래 표는 verifier 잔여 라운드의 마지막 커밋에서 돌린 결과다.** 그 뒤의 main 따라잡기 병합은
+산출물을 움직이지 않았다(아래 절). `web` job 은 전부 다시
 돌렸고(여정 포함), `container` 는 이 라운드가 **닿는 명령**만 다시 돌렸다 — 어느 쪽인지는 그
 절이 열로 가른다.
 
@@ -35,7 +36,20 @@ acceptance 에서 뺐는데, 그 묶음의 누출 패턴 게이트가 **`reports
 | 라운드 | 누출 패턴 게이트 | 중복 래칫 web 축 |
 | --- | --- | --- |
 | 병합 라운드(`6917b8d21`) | 0 | 0 |
-| verifier 잔여 라운드(이 판정 SHA) | 0 | 0 |
+| verifier 잔여 라운드 | 0 | 0 |
+| main 따라잡기(이 판정 SHA) | 0 | 0 |
+
+### main 따라잡기 — pulse(#256)가 먼저 머지되어 (2026-12-11)
+
+main 의 보호 규칙이 「머지되는 브랜치는 main 의 지금 판을 품어야 한다」를 요구해 한 번 따라잡았다.
+**산출물은 움직이지 않았다** — 계약 갱신 ⑧ 의 커밋부터 이 판정 SHA 까지
+`git diff --name-only -- web docker` 가 **빈 출력**이고, 병합 전 겹침도 0 이었다(pulse 가 들인
+여덟 경로 ∩ 이 slice 의 40 파일 = ∅ · `comm -12` 빈 출력). 그래서 스모크 · 여정 · `container` 는
+다시 돌리지 않았다 — 그 축의 정본은 이 head 의 PR CI 다.
+
+이 head 에서 다시 돌린 것(전부 exit 0): `lint` · `typecheck` · `gate:src-tree` ·
+`npm run test`(**2473**) · `gate:tests` · `build` · `gate:boundary-canary` · `leakPatternGate` ·
+중복 래칫 web 축.
 
 `npm run test` 의 수는 착수 때 2337 이었다. 그 뒤 이 slice 가 단언을 더했고, main 병합이 18A 의
 단언을 들여왔다 — rollback 의 ⑤(되돌린 트리 2367)와 이 수의 차이가 **이 slice 의 몫**이다.
