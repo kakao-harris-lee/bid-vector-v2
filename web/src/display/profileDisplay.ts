@@ -81,6 +81,13 @@ export const QUALIFICATION_STATE_DISPLAY = {
   DECLARED: { label: '입력함', tone: 'neutral' },
 } as const satisfies Record<QualificationState, StateDisplay>;
 
+/**
+ * 면허를 **입력했는데 목록이 빈** 계정의 값(계약 갱신 ⑦ D-35). 그 빈 목록은 부재가 아니라
+ * **답**이다 — 계약이 허락하는 답이고, 면허를 갖지 않은 계정이 그것이다. 부재 사유로 그리면
+ * 같은 카드의 배지가 「입력함」인데 줄이 「아직 입력 전」이라 말한다.
+ */
+export const LICENSES_DECLARED_EMPTY_TEXT = '보유한 면허 없음';
+
 /** 판정은 **서버가 준 두 boolean** 에서만 나온다 — 목록의 길이로 추론하지 않는다. */
 export function qualificationStateOf(profile: Profile): QualificationState {
   if (!profile.qualificationDeclared) {
