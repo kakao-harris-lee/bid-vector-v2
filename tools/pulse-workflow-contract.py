@@ -167,33 +167,54 @@ def normalize_top_keys(document: dict) -> dict:
     return document
 
 
-def hours_matched(field: str) -> list[int]:
-    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위. 칸 범위를 벗어나면 빈 목록."""
+def field_number(text: str) -> int | None:
+    """칸의 수를 **ASCII 숫자열 전체 일치**로만 읽는다. 아니면 None (verifier r1 「참고」).
+
+    `str.isdigit()` · `\\d` · 맨 `int()` 에 기대지 않는 까닭: 셋 다 **유니코드 숫자**를 받고
+    (전각 `３７` · 아라비아-인도 `٢٣`), `int()` 는 부호 · 밑줄 · 둘레 공백까지 받는다
+    (`+7` · `1_2` · ` 7 `). GitHub 은 그 꼴을 **무효로 거절**하고, 무효가 된 예약은 서지도
+    않고 실패 통지도 내지 않는다 — 분 칸의 범위 술어가 막으려던 바로 그 결과다.
+    두 자리까지만 받는다(분 0~59 · 시 0~23 · 걸음은 그 안이다) — 조이는 쪽이다.
+    """
+    return int(text) if re.fullmatch(r"[0-9]{1,2}", text) else None
+
+
+def hours_matched(field: str) -> tuple[list[int], str | None]:
+    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위. 꼴이 아니면 `([], 사유)`.
+
+    사유를 **갈라서** 낸다: 어느 항목의 무엇이 틀렸는지를 말하지 않으면, 고치는 사람이 칸 전체를
+    다시 읽어야 한다.
+    """
     if field == "*":
-        return list(range(24))
+        return list(range(24)), None
     hours: set = set()
-    for part in field.split(","):
-        step = 1
-        if "/" in part:
-            part, raw_step = part.split("/", 1)
-            if not raw_step.isdigit() or int(raw_step) == 0:
-                return []
-            step = int(raw_step)
-        if part in ("*", ""):
+    for item in field.split(","):
+        part, step = item, 1
+        if "/" in item:
+            part, raw_step = item.split("/", 1)
+            number = field_number(raw_step)
+            if number is None or number == 0:
+                return [], f"걸음이 1 이상의 ASCII 수가 아니다(`{item}`)"
+            step = number
+        # **빈 부분을 `*` 로 읽지 않는다**(verifier r1 「참고」) — `0,` · `,` · `/1` 은 앞 판이
+        # 「모든 시각」으로 읽어 통과시켰다. GitHub 에게 그 꼴은 무효다.
+        if part == "":
+            return [], f"항목이 비었다(`{item}`) — 목록·범위·걸음의 빈 자리는 `*` 가 아니다"
+        if part == "*":
             start, end = 0, 23
         elif "-" in part:
-            bounds = part.split("-", 1)
-            if not all(bound.isdigit() for bound in bounds):
-                return []
-            start, end = (int(bound) for bound in bounds)
-        elif part.isdigit():
-            start = end = int(part)
+            bounds = [field_number(bound) for bound in part.split("-", 1)]
+            if None in bounds:
+                return [], f"범위의 끝이 ASCII 수가 아니다(`{item}`)"
+            start, end = bounds
         else:
-            return []
+            start = end = field_number(part)
+            if start is None:
+                return [], f"항목이 `*`·범위·ASCII 수가 아니다(`{item}`)"
         if not (0 <= start <= 23 and 0 <= end <= 23 and start <= end):
-            return []
+            return [], f"항목이 0~23 의 오름 범위가 아니다(`{item}`)"
         hours.update(range(start, end + 1, step))
-    return sorted(hours)
+    return sorted(hours), None
 
 
 def cron_fault(cron: str) -> str | None:
@@ -209,16 +230,17 @@ def cron_fault(cron: str) -> str | None:
     if len(fields) != 5:
         return f"칸이 다섯이 아니다({len(fields)})"
     minute, hour, dom, month, dow = fields
-    if not re.fullmatch(r"\d{1,2}", minute) or int(minute) > 59:
+    minute_value = field_number(minute)
+    if minute_value is None or minute_value > 59:
         return (
-            f"분 칸이 **고정된 0~59 의 수**가 아니다(`{minute}`) — 정시 쏠림을 피해 한 분에 고정한다"
-            " · 범위를 벗어난 값은 GitHub 이 무효로 거절한다"
+            f"분 칸이 **고정된 0~59 의 ASCII 수**가 아니다(`{minute}`) — 정시 쏠림을 피해 한 분에"
+            " 고정한다 · 범위 밖의 값도, ASCII 가 아닌 숫자도 GitHub 이 무효로 거절한다"
         )
     if (dom, month, dow) != ("*", "*", "*"):
         return f"날짜·월·요일을 고정했다(`{dom} {month} {dow}`) — 오지 않는 날을 기다리는 꼴이다"
-    hours = hours_matched(hour)
-    if not hours:
-        return f"시 칸이 24 시간 안의 꼴이 아니다(`{hour}`)"
+    hours, hours_fault = hours_matched(hour)
+    if hours_fault:
+        return f"시 칸이 24 시간 안의 꼴이 아니다(`{hour}`) — {hours_fault}"
     gaps = [later - earlier for earlier, later in zip(hours, hours[1:])]
     gaps.append(24 - hours[-1] + hours[0])
     gap = max(gaps)

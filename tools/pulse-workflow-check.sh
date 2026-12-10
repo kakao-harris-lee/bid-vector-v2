@@ -109,21 +109,48 @@ _mutate_and_expect_red() {
     if [ "${4:-bit}" = "nobit" ]; then chmod -x "$mutant"; else chmod +x "$mutant"; fi
   fi
   set +e
-  PULSE_WORKFLOW_CHECK_NO_MUTATION=1 "$SELF" "$wf" "$runner" >/dev/null 2>&1
+  PULSE_WORKFLOW_CHECK_NO_MUTATION=1 "$SELF" "$wf" "$runner" >"$WORK/out.txt" 2>&1
   rc=$?
   set -e
-  if [ "$rc" != "0" ]; then
-    MUTATIONS_RED=$((MUTATIONS_RED + 1))
-    echo "  ok  ${name} → 변이본에서 붉다(${rc})"
-  else
+  if [ "$rc" = "0" ]; then
     _fail "${name} — 변이본이 초록이다: 그 단언은 아무것도 지지 않는다"
+    return
   fi
+  # **제 사유로 붉었는가**(verifier r1 M-1). 다섯째 인자가 있으면 거기까지 본다 — 셈이 무너져 다른
+  # 오류로 붉는 것은 붉은 것이 아니다. 자정 넘김 공백 줄을 지웠을 때 「주기를 하루로 늘린다」가 그
+  # 술어가 아니라 `max([])` 의 `ValueError` 로 붉던 자리다.
+  if [ -n "${5:-}" ] && ! command grep -qF "${5}" "$WORK/out.txt"; then
+    _fail "${name} — 붉긴 하나 **제 사유가 아니다**(기대 '${5}')"
+    return
+  fi
+  MUTATIONS_RED=$((MUTATIONS_RED + 1))
+  echo "  ok  ${name} → 변이본에서 붉다(${rc})"
 }
 
 _mutate_wf() { _mutate_and_expect_red "$1" wf "$2"; }
+_mutate_wf_because() { _mutate_and_expect_red "$1" wf "$2" bit "$3"; }
 _mutate_runner() { _mutate_and_expect_red "$1" runner "$2"; }
 # 비트 축 전용 — 사본에 실행 비트를 주지 않는다(`sed` 가 만든 그대로).
 _mutate_runner_nobit() { _mutate_and_expect_red "$1" runner "$2" nobit; }
+
+# **받아야 하는 꼴**(양성 대조 · D-17). 받는 집합은 「간격 ≤ 상한」 하나로 닫히므로 더 촘촘한 판은
+# 초록이어야 한다 — 붉음만 재면 「전부 거절」하는 게이트도 만점을 받는다.
+GREEN_OK=0
+_expect_green_wf() {
+  local name="$1" mutant="$WORK/green.yml" rc
+  sed "$2" "$WF" > "$mutant"
+  cmp -s "$WF" "$mutant" && { _fail "양성 대조 '${name}' 가 아무것도 바꾸지 않았다 — 앵커가 어긋났다"; return; }
+  set +e
+  PULSE_WORKFLOW_CHECK_NO_MUTATION=1 "$SELF" "$mutant" "$RUNNER" >/dev/null 2>&1
+  rc=$?
+  set -e
+  if [ "$rc" = "0" ]; then
+    GREEN_OK=$((GREEN_OK + 1))
+    echo "  ok  ${name} → 받는다(0)"
+  else
+    _fail "${name} — 받아야 하는 꼴을 거절했다(${rc}): 게이트가 과잉이다"
+  fi
+}
 
 if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   # ── 조건·무시 (r1) ────────────────────────────────────────────────────────
@@ -172,6 +199,21 @@ if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" != "1" ]; then
   _mutate_wf "분 칸을 범위 밖으로" "s|'37 \* \* \* \*'|'99 * * * *'|"
   _mutate_wf "옛 주기로 되돌린다(시 칸 */6)" "s|'37 \* \* \* \*'|'37 */6 * * *'|"
   _mutate_wf "시 칸을 성기게 한다(*/2 — 상한 바로 밖)" "s|'37 \* \* \* \*'|'37 */2 * * *'|"
+  # ── 자정을 넘는 공백 (verifier r1 M-1 · D-16) ────────────────────────────
+  # 이 꼴은 **자정을 넘는 자리에서만** 공백이 생긴다(0~22 시는 한 시간 간격이고 22 → 0 이 두 시간).
+  # 그래서 `gaps.append(24 - hours[-1] + hours[0])` 한 줄을 지우면 초록이 된다 — 그 줄이 우회 표
+  # 2 행의 근거인데 앞 판에는 잠그는 대조가 없었다. **제 사유로 붉는지**까지 본다.
+  _mutate_wf_because "자정을 넘는 공백(0-22)" "s|'37 \* \* \* \*'|'37 0-22 * * *'|" "최장 공백이 2 시간이다"
+  # ── 칸의 수가 ASCII 가 아니거나 항목이 빈 꼴 (verifier r1 「참고」 · D-17) ──
+  # 무효인 cron 은 예약이 서지 않고 실패 통지도 내지 않는다 — 분 칸 범위 술어가 막으려던 결과와
+  # 같은 부류다. 앞 판은 `isdigit`·`\d`·`int` 가 유니코드 숫자를 받아 셋 다 초록이었다.
+  _mutate_wf_because "분 칸을 전각 숫자로" "s|'37 \* \* \* \*'|'３７ * * * *'|" "분 칸이"
+  _mutate_wf_because "시 칸을 아라비아-인도 숫자로" "s|'37 \* \* \* \*'|'37 ٠-٢٣ * * *'|" "ASCII 수가 아니다"
+  _mutate_wf_because "시 칸 목록에 빈 항목" "s|'37 \* \* \* \*'|'37 0, * * *'|" "항목이 비었다"
+  _mutate_wf_because "시 칸이 걸음만 있고 앞이 빈 꼴" "s|'37 \* \* \* \*'|'37 /1 * * *'|" "항목이 비었다"
+  # 받아야 하는 꼴 — 더 촘촘한 판을 거절하지 않는다(지금의 cron 은 전건 자신이 초록으로 잰다).
+  _expect_green_wf "더 촘촘한 판(*/1)" "s|'37 \* \* \* \*'|'37 */1 * * *'|"
+  _expect_green_wf "같은 집합의 다른 표기(0-23)" "s|'37 \* \* \* \*'|'37 0-23 * * *'|"
   # ── 토큰 반경 (r1) ───────────────────────────────────────────────────────
   _mutate_wf "permissions 를 넓힌다(최상위)" \
     's|^  contents: read$|  contents: read\n  issues: write|'
@@ -205,5 +247,5 @@ fi
 if [ "${PULSE_WORKFLOW_CHECK_NO_MUTATION:-0}" = "1" ]; then
   echo "pulse-workflow-check: OK (변이 대조 없이 — 사본 판정)"
 else
-  echo "pulse-workflow-check: OK — 정본 구조 등식 · 임계 등식 · 변이 음성 대조 ${MUTATIONS_RED} 전부 붉음"
+  echo "pulse-workflow-check: OK — 정본 구조 등식 · 임계 등식 · 변이 음성 대조 ${MUTATIONS_RED} 전부 붉음 · 받아야 하는 꼴 ${GREEN_OK} 전부 초록"
 fi
