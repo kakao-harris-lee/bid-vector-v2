@@ -290,7 +290,8 @@ class BidTransitionTableTest {
         while (queue.isNotEmpty()) {
             val from = queue.removeFirst()
             if (!reachable.add(from)) continue
-            edges.filterKeys { it.from == from }.values.flatMap { it.allowedTargets }.forEach(queue::addLast)
+            val outgoing = edges.filterKeys { it.from == from }.values
+            outgoing.flatMapTo(queue) { it.allowedTargets }
         }
 
         childBearing.isEmpty() shouldBe false

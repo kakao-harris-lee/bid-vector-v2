@@ -32,25 +32,37 @@ class BidCaseRemovalPersistenceTest : BidCaseDbFixture() {
         val removed = notice("rm-removed")
         seedNotice(kept, now.plusSeconds(HOUR))
         seedNotice(removed, now.plusSeconds(HOUR))
-        val keptId = workflow().open(mine, kept, BidKind.REAL).view.case.id
-        val removedId = workflow().open(mine, removed, BidKind.REAL).view.case.id
+        val cases = workflow()
+        val keptId =
+            cases
+                .open(mine, kept, BidKind.REAL)
+                .view.case.id
+        val removedId =
+            cases
+                .open(mine, removed, BidKind.REAL)
+                .view.case.id
 
-        workflow().command(mine, removedId, BidCommand.RemoveFromBidBox, BidActor.User(mine))
-        workflow().read(mine, removedId)!!.case.state.tag shouldBe BidStateTag.REMOVED_FROM_BID_BOX
+        cases.command(mine, removedId, BidCommand.RemoveFromBidBox, BidActor.User(mine))
+        val removedState =
+            cases
+                .read(mine, removedId)!!
+                .case.state.tag
+        removedState shouldBe BidStateTag.REMOVED_FROM_BID_BOX
 
         // ① 기본 읽기 — 그 건이 **없다**. 양성 대조로 남은 건이 **있다**를 함께 본다(필터가 전부를
         //    지우는 꼴과 가른다).
-        val byDefault = workflow().list(mine, BidKind.REAL, null).map { it.case.id }
+        val byDefault = cases.list(mine, BidKind.REAL, null).map { it.case.id }
         byDefault shouldNotContain removedId
         byDefault shouldContain keptId
 
         // ② 상태를 명시로 고른 읽기 — 그 건이 **있다**(자기 기록이다). 제외 집합이 비어 그 절이
         //    전 행에 참이 되는 자리다.
-        workflow().list(mine, BidKind.REAL, BidStateTag.REMOVED_FROM_BID_BOX).map { it.case.id } shouldBe
+        cases.list(mine, BidKind.REAL, BidStateTag.REMOVED_FROM_BID_BOX).map { it.case.id } shouldBe
             listOf(removedId)
 
         // ③ 건 하나의 읽기와 타임라인도 그대로 낸다 — 좁히는 것은 기본 목록 하나다.
-        workflow().timeline(mine, removedId)!!.map { it.command } shouldContain "REMOVE_FROM_BID_BOX"
+        val timeline = cases.timeline(mine, removedId)!!
+        timeline.map { it.command } shouldContain "REMOVE_FROM_BID_BOX"
     }
 
     private companion object {
