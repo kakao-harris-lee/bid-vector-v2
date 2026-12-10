@@ -78,8 +78,8 @@ interface MyBidResultsBody {
  * 같은 출처에서 양쪽을 끌어오면 표가 틀려도 대조가 초록이다.
  */
 const RECONCILED_OUTCOME_LABEL: Readonly<Record<string, string>> = {
-  WON: '낙찰(대사)',
-  LOST: '패찰(대사)',
+  WON: '낙찰(자동 대조)',
+  LOST: '패찰(자동 대조)',
   FAILED_BID: '유찰',
   REBID: '재입찰',
   UNDECIDABLE: '아직 판정 못 함',
@@ -91,10 +91,10 @@ const BLOCKER_LABEL: Readonly<Record<string, string>> = {
   OBSERVED_NOT_PROMOTED: '원문만 적재됨',
   PROGRESS_UNRECOGNIZED: '진행구분 미등재',
   PROGRESS_ABSENT: '진행구분 없음',
-  OPERATOR_NAME_NOT_DECLARED: '내 상호 미설정',
-  OPERATOR_NAME_NORMALIZES_TO_EMPTY: '내 상호가 빈 값',
+  OPERATOR_NAME_NOT_DECLARED: '내 상호 입력 전',
+  OPERATOR_NAME_NORMALIZES_TO_EMPTY: '내 상호에 이름 없음',
   WINNER_NAME_NOT_PUBLISHED: '낙찰자 상호 미공개',
-  WINNER_NAME_NORMALIZES_TO_EMPTY: '낙찰자 상호가 빈 값',
+  WINNER_NAME_NORMALIZES_TO_EMPTY: '낙찰자 상호에 이름 없음',
 };
 const AGREEMENT_LABEL: Readonly<Record<string, string>> = {
   AGREE: '내 기록과 같음',

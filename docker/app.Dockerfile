@@ -56,15 +56,35 @@ LABEL org.bidvector.baseimage="eclipse-temurin:21-jre-noble@sha256:cd35bb3385964
 # 실측**: `dpkg --compare-versions 2.8.4ubuntu0.1~24.04.1 ge 2.8.4ubuntu0.1` 은 거짓이다 — noble SRU 가
 # 그 형태로 오면 CVE 가 닫혔는데도 이 RUN 이 멈춘다(fail-closed 방향이라 지금 고치지 않는다).
 #
+# chore(2026-12-10) — `CVE-2026-136270`(HIGH, glibc 세 패키지 `libc6`·`libc-bin`·`locales`
+# 2.39-0ubuntu8.9)이 vuln DB 갱신으로 같은 자리를 다시 붉혔다. **베이스 상향으로는 닫히지
+# 않는다** — 다만 이번에는 사유가 앞 회차와 다르다. 같은 태그의 최신 index 는 앞 회차가 쟀던
+# `sha256:0eda5830…` 에서 **움직였다**(`sha256:d8c4be3c…`). 그런데도 닫지 못한다: 그 이미지의 세
+# 패키지는 **2.39-0ubuntu8.12** 로 수정판에 한 칸 못 미친다(그 이미지에서 `dpkg-query` 실측 ·
+# ubuntu 24.04 · 패키지 136 그대로 · 오르는 것은 JDK 21.0.13.1 뿐). 「index 가 안 움직였다」와
+# 「움직였지만 모자라다」는 다른 실측이고, 다음 회차에 이 자리를 보는 사람은 둘을 갈라 재야 한다.
+# 수정판 **2.39-0ubuntu8.13** 은 `noble-updates` 에 있다(고정 베이스에서 `apt-cache policy` 의
+# Candidate 로 세 패키지 모두 실측). 그래서 런타임 stage 에서 그 셋을 올린다.
+#
+# **이 회차에 하한 목록의 성분이 셋으로 늘었다**(패키지·하한·취약점 ID). 한 목록이 두 CVE 를
+# 닫는 순간 CVE 를 축어로 담은 실패 문면은 **둘 중 하나를 반드시 틀리게 말한다** — 어느 하한이
+# 미달인지와 그것이 무엇을 닫는지는 같은 줄에서 와야 한다. `docker/ml-serving.Dockerfile` 이 같은
+# 사유로 먼저 셋이 됐고, 이쪽은 그 꼴을 그대로 받는다(판정 형태가 같은 것을 두 벌로 만들지 않는다).
+#
+# `locales` 는 **이 베이스에 설치돼 있다**(실측) — 그래서 상향 목록과 하한 행 양쪽에 든다. 자매
+# 이미지에는 설치돼 있지 않아 거기서는 양쪽에서 빠진다(그 파일의 같은 자리에 실측과 사유).
+#
 # **이 stage 에만 둔다** — builder stage 는 jar 를 푸는 자리이고 그 layer 는 출하 이미지에 없다.
 RUN set -eu; \
     apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0t64; \
-    for floor in 'apt 2.8.4ubuntu0.1' 'libapt-pkg6.0t64 2.8.4ubuntu0.1'; do \
+    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0t64 libc6 libc-bin locales; \
+    for floor in 'apt 2.8.4ubuntu0.1 CVE-2026-109518' 'libapt-pkg6.0t64 2.8.4ubuntu0.1 CVE-2026-109518' \
+                 'libc6 2.39-0ubuntu8.13 CVE-2026-136270' 'libc-bin 2.39-0ubuntu8.13 CVE-2026-136270' \
+                 'locales 2.39-0ubuntu8.13 CVE-2026-136270'; do \
         set -- $floor; \
         cur="$(dpkg-query -f '${Version}' -W "$1")"; \
         dpkg --compare-versions "$cur" ge "$2" \
-            || { echo "$1 $cur 가 하한 $2 미만이다 — CVE-2026-109518 이 닫히지 않는다" >&2; exit 1; }; \
+            || { echo "$1 $cur 가 하한 $2 미만이다 — $3 이 닫히지 않는다" >&2; exit 1; }; \
     done; \
     rm -rf /var/lib/apt/lists/*
 

@@ -14,7 +14,7 @@ import { teardownMessage, teardownStep } from './teardown';
 import { nameSourcesInPage } from './touchMeasure';
 
 import {
-  ABSENT,
+  ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
   journeyContext,
   signIn,
@@ -75,13 +75,13 @@ async function setRequiredKeyword(page: Page, raw: string): Promise<{ readonly s
   const panel = page.getByTestId('edit-session');
   await expect(panel).toBeVisible();
   // 세션 상태는 **서버가 준 값**이다 — 화면이 단계를 지어내지 않는다.
-  await expect(panel.getByTestId('edit-session-state')).toContainText('값을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('값 입력 대기');
 
   await panel.getByRole('textbox').fill(raw);
   const valued = page.waitForResponse((one) => one.url().includes('/value') && one.request().method() === 'POST');
   await panel.getByRole('button', { name: '값 보내기' }).click();
   expect((await valued).status()).toBe(200);
-  await expect(panel.getByTestId('edit-session-state')).toContainText('확인을 기다린다');
+  await expect(panel.getByTestId('edit-session-state')).toContainText('확인 대기');
 
   // 확인 화면이 보이는 것은 **보낸 값**이다(세션 응답에 초안이 없다 — 계약).
   // 비워 보낸 것은 **「비움」이라고 말한다** — 빈 칸으로 그리면 「아직 안 보냄」과 같아 보인다.
@@ -336,6 +336,19 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
     // 제안 카드의 제목은 **워크시트로 가는 링크**다(`notice-title` 를 쓰는 검색 카드와 다른
     // 컴포넌트다 — 첫 실행이 그 차이로 붉었다). 접근 가능한 이름을 응답의 값과 대조한다.
     await expect(card.getByTestId('notice-title')).toHaveText(row.title ?? row.noticeNumber);
+    /*
+      **미판정 축의 표제가 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-9). 리디자인은 그 표제를 시각
+      은폐로 내려(실측 1×1px) 보는 사람에게 조건 이름만 남겼다 — 그것이 「확인했고 통과」인지
+      「아예 보지 않는 축」인지 말하는 글자가 화면에서 사라졌고, 계약이 이 목록을 내는 목적이
+      바로 그 오독을 막는 것이다. 제안 카드가 **서는 것이 보장된 자리**가 여기뿐이라 이 여정이
+      그 상자를 잰다.
+    */
+    const heading = card.getByTestId('suggestion-unjudged-label');
+    await expect(heading).toBeVisible();
+    const box = await heading.boundingBox();
+    expect(box, '미판정 축의 표제가 상자를 갖지 않는다').not.toBeNull();
+    expect(box!.width, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
+    expect(box!.height, '표제가 시각 은폐로 서 있다').toBeGreaterThan(1);
   }
 
   // ④ 조건을 **다시 비운다** — 빈 얼굴로 돌아오는 것이 이 여정의 마지막 단언이고, 그래서 이
@@ -344,7 +357,8 @@ test('설정 여정 — 감시 조건을 세우면 제안 목록이 MATCHED 가 
   const cleared = await setRequiredKeyword(page, '');
   expect(cleared.state).toBe('APPLIED');
   expect(cleared.revision, '지우는 것도 쓰기다 — 개정이 또 오른다').toBeGreaterThan(revisionAfterSet);
-  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT);
+  // **전략 값은 운영자가 정하는 칸이다**(H-4) — 서버 축의 글자가 아니다.
+  await expect(page.getByTestId(`strategy-value-${KEYWORD_FIELD}`)).toHaveText(ABSENT_NOT_ENTERED);
 
   const after = await readSuggestions(page);
   expect(after.resultState, '조건을 지우면 그 빈 얼굴로 돌아온다').toBe('WATCH_NOT_CONFIGURED');

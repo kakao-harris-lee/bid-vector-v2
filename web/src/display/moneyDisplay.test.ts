@@ -139,11 +139,11 @@ const CONTRACT_PROVENANCE: readonly AmountProvenance[] = [
 
 const CONTRACT_PROVENANCE_LABEL: Readonly<Record<AmountProvenance, string>> = {
   PUBLISHED: '공고 게시값',
-  DERIVED_FROM_OPENING: '개찰 역산값',
+  DERIVED_FROM_OPENING: '개찰 결과로 계산',
   FILLED_FROM_BUDGET_KEY: '예산 항목에서 채운 값',
   COPIED_FROM_BASE_AMOUNT: '기초금액에서 복사한 값',
-  OPERATOR_DECLARED: '운영자 선언값',
-  UNDECLARED: '출처 미선언',
+  OPERATOR_DECLARED: '직접 입력한 값',
+  UNDECLARED: '출처 표시 없음',
 };
 
 const CONTRACT_CURRENCY: readonly AmountCurrency[] = ['KRW'];

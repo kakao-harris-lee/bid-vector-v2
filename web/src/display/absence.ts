@@ -31,11 +31,18 @@ export type AbsenceReason = (typeof ABSENCE_REASONS)[number];
  *  · `notEntered` — **운영자가 아직 적지 않았다.** 서버가 빚진 것이 하나도 없는 칸이다. 위 둘과
  *    가르는 까닭은 **운영자가 할 일이 다르기** 때문이다: 서버 축의 둘은 기다리거나 다시 묻는
  *    일이고, 이쪽은 자기가 적는 일이다. 쓰는 자리는 **입력칸을 비추는 읽기 자리**뿐이다.
+ *
+ * **M18/18A — 「입력」 낱말이 `notEntered` 한쪽에만 선다.** 리디자인(`7e6b623d5`)이 `notSent` 를
+ * 「아직 입력 전」으로 바꿔 이 모듈의 존재 이유인 가름을 접었다(사후 리뷰 H-4): 서버가 싣지 않은
+ * 칸과 운영자가 적지 않은 칸이 **같은 말을 했고**, 공고 마감이 없을 때 카드가 「마감 / 아직 입력
+ * 전」이라 적었다 — 운영자는 공고 마감을 입력하는 사람이 아니다. 그래서 `notSent` 는 **운영자의
+ * 할 일을 가리키지 않는 말**(「정보 없음」)이고, 짝 test 가 그 사실을 두 축으로 잡는다: 세 문면이
+ * 서로 다르다 · `notSent` 에 입력·작성 낱말이 없다.
  */
 export const ABSENCE_TEXT = {
-  notSent: '아직 입력 전',
+  notSent: '정보 없음',
   notLoaded: '아직 받지 못함',
-  notEntered: '아직 작성 전',
+  notEntered: '아직 입력 전',
 } as const satisfies Record<AbsenceReason, string>;
 
 /**

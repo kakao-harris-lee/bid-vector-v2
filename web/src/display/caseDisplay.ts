@@ -15,27 +15,27 @@ export type BidCaseState = BidCase['state'];
  * 그 갈림이 표의 두 행으로 서 있다.
  */
 export const BID_CASE_STATE_DISPLAY = {
-  WATCHING: { label: '관심', why: '입찰함에 담았다', tone: 'neutral' },
-  DEFERRED: { label: '나중에', why: '리마인드 시각을 가진다', tone: 'neutral' },
+  WATCHING: { label: '관심', why: '입찰함에 담았습니다', tone: 'neutral' },
+  DEFERRED: { label: '나중에', why: '다시 볼 시각을 적어 두었습니다', tone: 'neutral' },
   // 계약 갱신 ① — 이 상태는 **그 확인을 마친 건**이다. 글자는 사전에서 오고 입찰함 탭이 같은
   // 것을 읽는다. wire 의 토큰(`PRICE_RECEIVED`)은 그대로다.
   PRICE_RECEIVED: { label: GROUNDS_CHECKED_STATE_NAME, tone: 'neutral' },
-  BID_PLANNED: { label: '투찰 예정', why: '초안이 있고 아직 제출 기록이 없다', tone: 'neutral' },
+  BID_PLANNED: { label: '투찰 예정', why: '초안이 있고 아직 제출 기록이 없습니다', tone: 'neutral' },
   BID_RECORDED: { label: '투찰 기록됨', tone: 'good' },
   AWAITING_OPENING: { label: '개찰 대기', tone: 'neutral' },
   // **잠정 1위는 낙찰이 아니다** — 와이어프레임의 「상태 뜻」이 말하는 가장 비싼 오해이고,
   // 그 문장이 서는 자리는 레일이 아니라 **이 표**다(M14/14D). 레일은 이 `why` 를 읽을 뿐이라
   // 같은 말이 두 곳에 살지 않는다.
-  OPENED_PROVISIONAL_FIRST: { label: '잠정 1위', why: '적격심사가 끝나야 낙찰로 확정된다', tone: 'good' },
+  OPENED_PROVISIONAL_FIRST: { label: '잠정 1위', why: '적격심사가 끝나야 낙찰로 확정됩니다', tone: 'good' },
   OPENED_OUT_OF_RANK: { label: '순위 밖', tone: 'neutral' },
   UNDER_QUALIFICATION_REVIEW: { label: '적격심사 중', tone: 'neutral' },
   WON: { label: '낙찰', tone: 'good' },
   LOST: { label: '패찰', tone: 'neutral' },
   FAILED_OR_REBID: { label: '유찰·재공고', tone: 'neutral' },
-  SKIPPED: { label: '건너뜀', why: '사유를 가진다', tone: 'neutral' },
+  SKIPPED: { label: '건너뜀', why: '건너뛴 사유를 적어 두었습니다', tone: 'neutral' },
   DEADLINE_PASSED_UNRECORDED: {
     label: '마감 지남(미확인)',
-    why: '소급 확인이 가능하다',
+    why: '마감이 지났어도 투찰했는지 기록할 수 있습니다',
     tone: 'bad',
   },
 } as const satisfies Record<BidCaseState, StateDisplay>;
@@ -96,12 +96,12 @@ export const NEXT_CHECKPOINT_DISPLAY = {
 /** 페이퍼와 실투찰은 같은 상태 어휘를 쓰되 **같은 목록에 섞이지 않는다**(SET-03). */
 export const BID_KIND_DISPLAY = {
   REAL: { label: '실투찰', tone: 'neutral' },
-  PAPER: { label: '페이퍼(가상)', why: '실측과 섞지 않는다', tone: 'neutral' },
+  PAPER: { label: '페이퍼(가상)', why: '실제 투찰과 섞지 않습니다', tone: 'neutral' },
 } as const satisfies Record<BidCase['bidKind'], StateDisplay>;
 
 export const TIMELINE_ACTOR_DISPLAY = {
   USER: { label: '나', tone: 'neutral' },
-  SYSTEM: { label: '시스템', why: '사람 이름이 아니라 경로의 이름이다', tone: 'neutral' },
+  SYSTEM: { label: '시스템', why: '사람이 아니라 자동 처리가 남긴 기록입니다', tone: 'neutral' },
 } as const satisfies Record<components['schemas']['BidTimelineEntry']['actorKind'], StateDisplay>;
 
 /**
@@ -120,17 +120,17 @@ export const TIMELINE_ACTOR_DISPLAY = {
 export type BidCommandToken = components['schemas']['BidTimelineEntry']['command'];
 
 export const BID_COMMAND_DISPLAY = {
-  ADD_TO_BID_BOX: { label: '입찰함에 담음', why: '건이 열린 전이라 출발 상태가 없다', tone: 'neutral' },
+  ADD_TO_BID_BOX: { label: '입찰함에 담음', why: '입찰함에 처음 담은 기록입니다', tone: 'neutral' },
   DEFER: { label: '나중에로 미룸', tone: 'neutral' },
   RESUME: { label: '나중에 해제', tone: 'neutral' },
   // 계약 갱신 ① — 같은 기능의 과거형이다. 토큰(`RECEIVE_PRICE_MENU`)은 계약 enum 이라 그대로다.
   RECEIVE_PRICE_MENU: { label: GROUNDS_CHECKED_COMMAND_NAME, tone: 'neutral' },
   // 도메인이 명령을 **상태별로 쪼개지 않는다** — 초안 만들기와 수정이 한 명령이고, 무엇이
   // 달랐는지는 같은 줄의 출발 상태가 적는다. 그 사실을 아래층에 둔다.
-  DRAFT_BID: { label: '투찰 예정 초안', why: '초안 수정도 같은 명령이다 — 무엇이 달랐는지는 출발 상태가 적는다', tone: 'neutral' },
+  DRAFT_BID: { label: '투찰 예정 초안', why: '초안을 새로 쓰거나 고친 기록입니다', tone: 'neutral' },
   RECORD_BID: {
     label: '투찰 기록',
-    why: '「제출함」 확인 · 기록 갱신 · 소급 확인이 모두 이 하나다',
+    why: '「제출함」 확인 · 기록 갱신 · 뒤늦은 기록이 모두 이 하나입니다',
     tone: 'neutral',
   },
   AWAIT_OPENING: { label: '개찰 대기로 넘김', tone: 'neutral' },
@@ -139,12 +139,12 @@ export const BID_COMMAND_DISPLAY = {
   RECORD_OPENING_OUT_OF_RANK: { label: '개찰 결과 기록 — 순위 밖', tone: 'neutral' },
   ENTER_QUALIFICATION_REVIEW: { label: '적격심사 진입', tone: 'neutral' },
   RECORD_OUTCOME: { label: '결과 기록', tone: 'neutral' },
-  CORRECT_OUTCOME: { label: '결과 정정', why: '원본을 덮지 않는다 — 이전 결과는 출발 상태로 남는다', tone: 'neutral' },
+  CORRECT_OUTCOME: { label: '결과 정정', why: '원본을 덮지 않습니다. 이전 결과도 기록에 남습니다', tone: 'neutral' },
   SKIP: { label: '건너뜀 처리', tone: 'neutral' },
-  MARK_DEADLINE_PASSED: { label: '마감 지남 표시', why: '시스템이 시각으로 세운 판정이다', tone: 'neutral' },
+  MARK_DEADLINE_PASSED: { label: '마감 지남 표시', why: '마감 시각이 지나 자동으로 기록했습니다', tone: 'neutral' },
   REVOKE_DEADLINE_PASSED: {
     label: '마감 지남 판정 거둠',
-    why: '유효 마감이 다시 미래가 되어 시스템이 거뒀다',
+    why: '마감이 미뤄져 자동으로 거뒀습니다',
     tone: 'neutral',
   },
 } as const satisfies Record<BidCommandToken, StateDisplay>;
