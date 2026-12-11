@@ -313,7 +313,7 @@ export function KonepsHandoff({
       <div className="bv-sticky-cta sticky z-10 mt-3 flex flex-wrap items-center gap-2 rounded-xl bg-page/95 md:bottom-0">
         {/* **없는 값을 복사하지 않는다** — 금액을 적기 전에는 누를 자리가 막혀 있다. */}
         <Button
-          tone="danger"
+          tone="emphasis"
           fullWidth
           testId="koneps-copy"
           onClick={() => {

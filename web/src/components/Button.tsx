@@ -11,7 +11,7 @@ import { Link } from 'react-router';
  * **클래스 입력 prop 을 두지 않는다**(설계 검토 §2b). 호출자가 클래스를 덧붙일 수 있으면 크기
  * 규칙이 호출자마다 덮이고, 그때 이 표는 「권고」가 된다. 자리마다 다른 것은 `fullWidth` 하나다.
  */
-export const BUTTON_TONES = ['primary', 'secondary', 'danger'] as const;
+export const BUTTON_TONES = ['primary', 'secondary', 'emphasis', 'danger'] as const;
 
 /**
  * 어조는 **목록에서 유도한다** — 유니온을 따로 적으면 목록과 유니온이 갈리고, 그때 test 의
@@ -24,10 +24,32 @@ export const BUTTON_SIZES = ['md', 'lg'] as const;
 
 export type ButtonSize = (typeof BUTTON_SIZES)[number];
 
+/**
+ * **강조의 꼴 — 두 어조가 나눠 쓴다**(M18/18R-2 · 계약 D-5′ · 사후 리뷰 M-30).
+ *
+ * 리디자인은 이 꼴을 `danger` 한 이름에 두고 **행복 경로 여섯**에 썼다 — 근거 확인 · 나라장터 금액
+ * 복사 · 시작하기로 가기 · 담기 · 다시 로그인 · 다시 시도. 어조 이름이 뜻을 잃으면 (a) 다음 사람이
+ * 파괴적 행동에 무엇을 쓸지 알 수 없고 (b) **어조로 무언가를 재는 자리**가 틀린 집합을 본다
+ * (터치 게이트가 어조 표에서 읽는 허용 테두리 집합이 화면의 주 CTA 전부에 걸렸다).
+ *
+ * 그래서 **이름만 옮긴다**: 주 행동의 강조는 제 이름(`emphasis`)이 갖고, 파괴적 행동과 그 확인
+ * 단계는 `danger` 에 남는다. 두 어조의 **계산된 색은 오늘과 같다**(서로도 같다) — 경고 면으로
+ * 되돌리면 그 세 자리의 색이 바뀌고, 이 slice 는 보이는 것을 바꾸지 않는다. 위험 행동을 다른 색으로
+ * 가를지는 생김새의 결정이라 운영자에게 보고한다.
+ *
+ * **사본이 아니라 한 상수를 나눠 쓴다** — 한쪽만 고치는 편집은 짝 test 가 막는다.
+ *
+ * 테두리 한 겹(`border-bad-ink/40`)은 **보이지 않는 선이 아니다**(실측: 채움 위에 1px 더 어두운
+ * 테두리가 그려진다). 걷으면 그만큼 생김새가 바뀌고, 어조 표에서 경계 클래스를 **하나 이상** 읽어야
+ * 하는 터치 게이트의 허용 집합도 함께 비므로 이 slice 가 걷지 않는다.
+ */
+const EMPHASIS_CLASS = 'border border-bad-ink/40 bg-accent text-accent-ink hover:opacity-90';
+
 const TONE_CLASS = {
   primary: 'bg-ink text-card hover:opacity-90',
   secondary: 'border border-control-line bg-card text-ink hover:bg-neutral-skin',
-  danger: 'border border-bad-ink/40 bg-accent text-accent-ink hover:opacity-90',
+  emphasis: EMPHASIS_CLASS,
+  danger: EMPHASIS_CLASS,
 } as const satisfies Record<ButtonTone, string>;
 
 /**
