@@ -39,7 +39,7 @@ import java.io.File
  * 고치는 커밋이 그 자리를 이름으로 드러낸다 — 그것이 이 test 의 목적이다.
  */
 class AccountCarrierStructureTest {
-    private val outputs: Map<String, String> by lazy { appClassOutputs() }
+    private val outputs: Map<String, String> get() = APP_CLASS_OUTPUTS
 
     @Test
     fun `account 접두 문자열은 라벨을 만드는 자리 하나에만 있다`() {
@@ -335,14 +335,26 @@ private fun constructorsTaking(
             }
         }.keys
 
-internal fun appClassOutputs(): Map<String, String> {
+/**
+ * app main class 전수의 javap 문면 — **test JVM 에서 한 번만** 읽는다. 읽기는 class 파일마다 도구를 한 번씩 부르는
+ * 꼴이라 두 자릿수 초가 드는데, JUnit 은 test 메서드마다 인스턴스를 새로 만들므로 인스턴스 프로퍼티에 담으면 그
+ * 읽기가 메서드마다 되풀이된다. 두 구조 test 가 이 한 벌을 본다 — 읽기 전용 값이고 어느 test 도 고치지 않는다.
+ */
+internal val APP_CLASS_OUTPUTS: Map<String, String> by lazy {
     val root = File("build/classes/kotlin/main/bidvector/app")
     check(root.isDirectory) { "빌드 산출물을 찾지 못했다: ${root.absolutePath} — :app:compileKotlin 선행 필요" }
-    return root
-        .walkTopDown()
-        .filter { it.isFile && it.extension == "class" }
-        .associate { it.relativeTo(root).path.removeSuffix(".class") to javap(it) }
+    val outputs =
+        root
+            .walkTopDown()
+            .filter { it.isFile && it.extension == "class" }
+            .associate { it.relativeTo(root).path.removeSuffix(".class") to javap(it) }
+    // 디렉터리가 있어도 비어 있으면 위 집합 등식들이 빈 집합끼리 맞아떨어진다 — 전수의 하한으로 막는다.
+    check(outputs.size >= MINIMUM_APP_CLASSES) { "app main class 를 ${outputs.size} 개만 읽었다 — 전수가 아니다" }
+    outputs
 }
+
+/** 전수 읽기의 하한 — 오늘 관측의 한참 아래다. 공허한 등식만 막고 class 가 늘거나 줄어도 흔들리지 않는다. */
+private const val MINIMUM_APP_CLASSES = 100
 
 private fun javap(classFile: File): String {
     val process =
