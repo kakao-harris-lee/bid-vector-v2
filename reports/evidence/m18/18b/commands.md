@@ -24,26 +24,42 @@ Kotlin `check` job 의 입력이 바뀌지 않았고, acceptance 는 계약이 �
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `npm ci` | 0 | — |
-| `npm run lint` | 0 | 경고 0(`--max-warnings 0`) |
-| `npm run typecheck` | 0 | 두 프로그램(앱 · e2e) 모두 |
-| `npm run gate:src-tree` | 0 | 컴파일 경계 전제 성립 — 호출 능력 간선 집합이 질의 모듈 하나다 |
-| `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 문서와 **바이트까지 같다** |
-| `npm run test` | 0 | 파일 **84** · test **2,686** 전부 통과 |
-| `npm run gate:tests` | 0 | 등록부의 게이트 test 가 수집에 있고 전부 통과(건너뜀 0 · todo 0 · 실패 0) — 이 묶음에서 **1 회 중 1 회** 초록 |
-| `npm run build` | 0 | — |
-| `npm run gate:boundary-canary` | 0 | — |
-| `npm run test:e2e` | 0 | 통과 **39** · flaky 0 · 건너뜀 0 · spec 4/4(등록부와 같다) |
-| `./gradlew --no-daemon :app:bootJar` | 0 | 빌드 래퍼로 · task 전부 up-to-date(`app/**` 무변경의 증인) |
-| `npm run test:e2e:journey` | 0 | 통과 **51** · flaky 0 · 건너뜀 0 · 중단 0 · spec **13/13**(등록부와 같다) |
+| `npm ci` | 0 |  |
+| `npm run lint` | 0 |  |
+| `npm run typecheck` | 0 |  |
+| `npm run gate:src-tree` | 0 |  |
+| `npm run api:types:check` | 0 |  |
+| `npm run test` | 0 | Test Files  84 passed (84) · Tests  2686 passed (2686) |
+| `npm run gate:tests` | 0 |  |
+| `npm run build` | 0 |  |
+| `npm run gate:boundary-canary` | 0 |  |
+| `npm run test:e2e` | 0 | 셸 스모크 레인: 통과 39 · flaky 0 · 건너뜀 0 · 중단 0 · spec 4/4(등록부와 같다) |
+| `gradle :app:bootJar` | 0 |  |
+| `npm run test:e2e:journey` | 0 | 여정 레인: 통과 51 · flaky 0 · 건너뜀 0 · 중단 0 · spec 13/13(등록부와 같다) |
+| `gradle leakPatternGate` | 0 |  |
+| `leak 참조형 스캔` | — | 적중 0 |
+| `workflow-step-refs-check` | 0 |  |
+| `workflow-action-pins-check` | 0 |  |
+| `pulse-workflow-check` | 0 |  |
+| `pulse-check-guard` | 0 |  |
+| `duplication-ratchet web 축` | 0 | web 반복 토큰 군 0 / 허용 0 |
 
-**이 게이트는 부하에 민감하다**(리뷰어가 앞 SHA 에서 1 회 붉고 재실행에서 초록인 것을 쟀다) —
-스크립트가 자기 안에서 전건을 **한 번 더** 돌리고 그 test 가 타입 검사기를 띄우기 때문이다.
-이 slice 가 만든 것이 아니고 이 라운드의 변경과도 무관하다. **재실행으로 덮지 않는다**: 위 표의
-칸은 「몇 회 중 몇 회」로 적고, 붉은 회가 있으면 그 사실을 남긴다(이 판정 SHA 에서는 1/1 초록).
+표의 수와 종료 코드는 **그 실행의 로그에서 옮겼다**(손으로 적지 않는다). 비어 있는 칸은 그
+명령이 핵심 결과 한 줄을 내지 않는 것이다 — 종료 코드가 그 판정이다. `npm ci` 는 자물쇠가
+바뀌지 않았어도 **계약의 명령이므로** 돌렸다.
 
-호스트 점검은 Gradle **앞에 별도 호출로** 돌았다(다른 빌드 0 · available·swap 여유 확인 ·
-RSS 상위 확인). 빌드는 래퍼를 지났고 `--stop` 을 쓰지 않았다.
+`:app:bootJar` 는 **실제로 다시 지었다** — main 병합이 `app/**` 파일 하나를 들고 왔고, 그 뒤의
+여정이 그 jar 를 쓴다(그래서 둘을 이 차례로 돌린다). 둘 다 빌드 래퍼를 지났고 `--stop` 을 쓰지
+않았다. 호스트 점검 셋은 **앞에 별도 호출로** 돌았다.
+
+여정 하네스는 호스트에 하나다 — 자리가 비었는지 확인하고(`journey-up.mjs` 와 포트 둘 다) 돌렸다.
+이 실행에서는 기다림 **0 초**였다.
+
+**`gate:tests` 는 부하에 민감하다**(리뷰어가 앞 SHA 에서 1 회 붉고 재실행에서 초록인 것을
+쟀다) — 그 스크립트가 자기 안에서 전건을 **한 번 더** 돌리고 그 test 가 타입 검사기를 띄우기
+때문이다. 이 slice 가 만든 것이 아니고 이 라운드의 변경과도 무관하다. **재실행으로 덮지
+않는다**: 붉은 회가 있으면 그 사실을 적는다. 이 판정 SHA 의 묶음에서는 **1 회 중 1 회** 초록
+이었다(첫 시도에 exit 0 — 다시 돌린 적이 없다).
 
 ## 새 test·spec 의 등재 — 더한 파일 0
 
