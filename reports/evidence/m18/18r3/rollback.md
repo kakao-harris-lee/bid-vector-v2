@@ -7,34 +7,65 @@
 
 ```
 $ git rev-parse HEAD
-22cbf38721c6d0d1ac4bd90baff42dba4e3fa894
-$ git cat-file -t 22cbf38721c6d0d1ac4bd90baff42dba4e3fa894
+4fc33e9adfd1202ae2d31aaa62b0ff5e43b52fc9
+$ git cat-file -t 4fc33e9adfd1202ae2d31aaa62b0ff5e43b52fc9
 commit
-$ git rev-parse 333c968fdabea2281c0cd6c4219f1df0662e324b
-333c968fdabea2281c0cd6c4219f1df0662e324b
-$ git cat-file -t 333c968fdabea2281c0cd6c4219f1df0662e324b
+$ git rev-parse 75f72012d657abc0835b0d4a85d264c371f7cee0
+75f72012d657abc0835b0d4a85d264c371f7cee0
+$ git cat-file -t 75f72012d657abc0835b0d4a85d264c371f7cee0
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(캡처 커밋)이다.
-- **복원 원천**: 위 셋째 줄의 커밋 — 이 slice 가 병합한 **18B 의 머지 직전 head** 다.
+- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 마지막 산출물 커밋 **뒤에 온 병합 커밋**이다.
+  main 병합이 산출물 커밋 뒤에 오면 실측 자리는 그 병합 커밋이다(그 병합은 **트리를 움직이지
+  않았다** — 아래).
+- **복원 원천**: 위 셋째 줄의 커밋 — 18B(#254)가 머지된 **main 커밋**이다. 움직이는 `origin/main`
+  이 아니라 **고정된 SHA** 로 적는다.
 
-**원천을 바꿨다**(계약 D-25 ①). 앞 라운드의 원천은 `31f0ca8769ab6d24a5e7459d25eba30234f7be71` 였고, 병합이 그 뒤의 main 을
-들여왔으므로 되돌릴 자리는 그 병합한 head 다. 원천을 바꾸면 **셋째 단언**을 잰다 — 복원 대상
-blob 이 착수 base 와 새 원천에서 같은가다:
+**원천을 두 번 옮겼다.** 착수 base 는 `31f0ca8769ab6d24a5e7459d25eba30234f7be71` 였고, 이 slice 가
+18B 의 머지 직전 head `333c968fdabea2281c0cd6c4219f1df0662e324b` 를 병합하며 그리로 옮겼으며(계약 D-25 ①),
+그 PR 이 머지된 뒤 위 main 커밋으로 다시 옮겼다(D-25 ②). 원천을 바꿀 때마다 **셋째 단언**을
+잰다 — 복원 대상 blob 이 앞 원천과 새 원천에서 같은가다:
 
 ```
 $ git diff --name-only 31f0ca8769ab6d24a5e7459d25eba30234f7be71 333c968fdabea2281c0cd6c4219f1df0662e324b -- <in_scope 의 복원 대상> | grep -c ''
 23
+$ git diff --name-only 333c968fdabea2281c0cd6c4219f1df0662e324b 75f72012d657abc0835b0d4a85d264c371f7cee0 -- <in_scope 의 복원 대상> | grep -c ''
+0
 ```
 
-**23 개가 다르다** — 그래서 이 라운드의 ①~⑥ 과 목록·계수는 **전부 새 원천 기준으로 다시** 쟀다
-(앞 라운드의 실측을 옮기지 않았다).
+- 첫 옮김에서는 **23 개가 달랐다** — 그래서 ①~⑥ 과 목록·계수를 **전부 그 원천 기준으로 다시**
+  쟀다(앞 라운드의 실측을 옮기지 않았다). 아래 실측 표가 그것이다.
+- 둘째 옮김에서는 **다른 blob 이 0 이다**. 두 커밋의 트리가 같기 때문이다:
 
 ```
-$ git merge-base --is-ancestor 333c968fdabea2281c0cd6c4219f1df0662e324b HEAD
+$ git rev-parse 333c968fdabea2281c0cd6c4219f1df0662e324b^{tree}
+71ebede4d8d022215acedabddb66e19d755b6478
+$ git rev-parse 75f72012d657abc0835b0d4a85d264c371f7cee0^{tree}
+71ebede4d8d022215acedabddb66e19d755b6478
+$ git diff HEAD^1 HEAD --stat
+(빈 출력 — 병합이 트리를 움직이지 않았다)
+```
+
+**트리가 같으므로** 버릴 clone 의 ①~⑥ 을 다시 돌리지 않고 **「새 원천의 트리 == 앞 원천의 트리」
+등식으로 갈음한다**(갈음은 「HEAD 가 초록이다」가 아니라 **트리 동일성**으로만 한다 — 여기서는
+그 동일성이 해시 등식 하나로 선다). 목록도 다시 산출해 앞 실측과 견줬다:
+
+```
+$ git diff --name-status 75f72012d657abc0835b0d4a85d264c371f7cee0..HEAD -- <in_scope> | wc -l
+40
+$ comm -23 <앞 원천 기준 목록> <새 원천 기준 목록> | wc -l
+0
+$ comm -13 <앞 원천 기준 목록> <새 원천 기준 목록> | wc -l
+0
+```
+
+두 목록이 **완전히 같다**(40 줄 · `A` 4 · `M` 36 · 전수 ∖ in_scope **0**).
+
+```
+$ git merge-base --is-ancestor 75f72012d657abc0835b0d4a85d264c371f7cee0 HEAD
 exit=0
-$ git ls-tree -r --name-only 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports/evidence/m18/18r3 | grep -c ''
+$ git ls-tree -r --name-only 75f72012d657abc0835b0d4a85d264c371f7cee0 -- reports/evidence/m18/18r3 | grep -c ''
 0
 ```
 
@@ -49,7 +80,7 @@ $ git ls-tree -r --name-only 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports
 evidence 디렉터리 아래**이고(장부를 고치는 커밋만 뒤에 온다), 복원 원천에 그 디렉터리는 **없다**:
 
 ```
-$ git ls-tree --name-only -r 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports/evidence/m18/18r3/ | grep -c ''
+$ git ls-tree --name-only -r 75f72012d657abc0835b0d4a85d264c371f7cee0 -- reports/evidence/m18/18r3/ | grep -c ''
 0
 ```
 
@@ -61,7 +92,7 @@ $ git ls-tree --name-only -r 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports
 ## 되돌리는 명령
 
 ```
-git restore --source=333c968fdabea2281c0cd6c4219f1df0662e324b --staged --worktree -- \
+git restore --source=75f72012d657abc0835b0d4a85d264c371f7cee0 --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/usecase/captures docs/usecase/copy-guide.md \
   reports/evidence/m18/18r3
