@@ -14,7 +14,7 @@ import java.io.File
  * 층에서 `AccountBindingGuard` 가 실패로 닫고 `AccountBindingGuardTest` 가 행동으로 잰다.
  */
 class AccountBindingStructureTest {
-    private val outputs: Map<String, String> by lazy { appClassOutputs() }
+    private val outputs: Map<String, String> get() = APP_CLASS_OUTPUTS
 
     /**
      * 검토 r3 V3-N1 · r4 V4-N1 · r5 V5-L1 — 손에 든 `AccountId` 로 **다른 id 를 짓는** 길(`convertValue(n, seed.javaClass)` ·

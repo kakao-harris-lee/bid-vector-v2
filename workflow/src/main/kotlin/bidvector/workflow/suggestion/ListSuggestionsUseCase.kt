@@ -83,7 +83,10 @@ class StrategyChangedDuringComputationException : RuntimeException("계산하는
  * 결과를 자를 때만 읽는다 — 원천·게이트 어디에도 전달되지 않는다. 평가 use case 의 분석 예산처럼
  * 게이트 **앞**에서 원시 순번을 깎지 않는다(그 결합은 F-1 로 보고된 별 slice 소관이다).
  *
- * 순서는 원천의 결정적 순서(마감 임박 순, D-6F2-5)를 그대로 쓴다 — 이 use case 는 다시 정렬하지 않는다.
+ * **M18/18C D-13 — 순서는 요청이 고르고, 자르기 앞에서 선다.** 기본([SuggestionOrder.DEFAULT])은 원천의
+ * 결정적 순서(마감 임박 순, D-6F2-5) **그대로**이고 그 갈래에서는 다시 정렬하지 않는다. 금액 갈래만
+ * `take` **앞에서** 늘어놓는다 — 상한 안에서만 정렬하면 「금액 큰 순」이 거짓이 된다. **후보 포트의
+ * 순서는 건드리지 않는다**: 평가 run 이 그 순서의 index 로 분석 예산을 쓴다(F-1).
  * ML·사다리·용량·알림은 부르지 않는다(이 목록은 「감시 통과 × 자격 통과」까지다).
  */
 class ListSuggestionsUseCase(
@@ -98,11 +101,17 @@ class ListSuggestionsUseCase(
      * **M15/15A — 계정의 목록이다.** 전략 · 자격 사실이 전부 그 계정의 것이고, 행이 없는 계정은
      * 빈 전략을 받아 `WATCH_NOT_CONFIGURED` 로 끝난다(다른 계정의 전략을 빌려 오지 않는다).
      */
-    fun list(account: AccountId): SuggestionList =
-        attempt(account) ?: attempt(account) ?: throw StrategyChangedDuringComputationException()
+    fun list(
+        account: AccountId,
+        order: SuggestionOrder = SuggestionOrder.DEFAULT,
+    ): SuggestionList =
+        attempt(account, order) ?: attempt(account, order) ?: throw StrategyChangedDuringComputationException()
 
     /** 한 번의 계산 — 계산 중 입력이 바뀌었으면 `null`(그 결과는 채택하지 않는다). */
-    private fun attempt(account: AccountId): SuggestionList? {
+    private fun attempt(
+        account: AccountId,
+        order: SuggestionOrder,
+    ): SuggestionList? {
         val inputs = readInputs(account)
         val scan = candidateSource.openCandidates(candidatePrefilterFor(inputs.strategy))
         val passed = scan.candidates.mapNotNull { notice -> passedSuggestion(account, notice, inputs.strategy) }
@@ -111,7 +120,8 @@ class ListSuggestionsUseCase(
             strategyRevision = inputs.strategy.revision,
             computedAt = clock.now(),
             totalCount = passed.size,
-            suggestions = passed.take(inputs.strategy.candidateLimit?.value ?: passed.size),
+            // **자르기 앞에서 정렬한다**(D-13) — 상한 안에서만 다시 늘어놓으면 「금액 큰 순」이 거짓이 된다.
+            suggestions = passed.inDisplayOrder(order).take(inputs.strategy.candidateLimit?.value ?: passed.size),
             state = stateOf(scan.scanned, passed, inputs.strategy),
         )
     }

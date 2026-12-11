@@ -54,9 +54,7 @@ class NoticeSearchController(
                 request.readDeclaredValues(DECLARED_PARAMETERS)
             } catch (failure: IllegalStateException) {
                 unreadableQuery(failure)
-            }
-        val repeated = values.repeatedNames()
-        if (repeated.isNotEmpty()) rejectQuery("같은 매개변수가 반복됐다: $repeated")
+            }.rejectingRepeats(::rejectQuery)
         val parameters =
             NoticeSearchParameters(
                 text = values.firstValue("q"),

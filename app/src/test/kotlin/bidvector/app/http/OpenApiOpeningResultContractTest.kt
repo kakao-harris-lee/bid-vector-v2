@@ -203,16 +203,5 @@ private fun Map<String, Any?>.enumOf(
  * 만지므로 「질의 읽기 자리 재사용」 결정과 함께 처리한다(evidence 보고 항목).
  */
 @Suppress("UNCHECKED_CAST")
-private fun Map<String, Any?>.queryParametersOf(
-    path: String,
-    method: String,
-): List<Map<String, Any?>> {
-    val paths = getValue("paths") as Map<String, Any?>
-    val operation = (paths.getValue(path) as Map<String, Any?>).getValue(method) as Map<String, Any?>
-    val parameters = operation["parameters"] as? List<Map<String, Any?>> ?: emptyList()
-    return parameters.filter { it["in"] == "query" }
-}
-
-@Suppress("UNCHECKED_CAST")
 private fun List<Map<String, Any?>>.schemaFor(name: String): Map<String, Any?> =
     (single { it["name"] == name }["schema"] as Map<String, Any?>)

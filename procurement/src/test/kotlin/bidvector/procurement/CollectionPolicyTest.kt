@@ -76,6 +76,8 @@ private val EXPECTED_ADOPTED_FIELD_RAW_NAMES: Set<String> =
         "lcnsLmtNm",
         "permsnIndstrytyList",
         "indstrytyLmtYn",
+        // M18/18C D-9 — 공고종류명(§1.5). 수집이 취소를 관측하는 유일한 입력이다.
+        "ntceKindNm",
         // P-13 (a) 승인(§1.11) — 개찰완료(투찰 행) 10행. 평가점수
         // 넷·prcbdrBizno·prcbdrCeoNm·rmrk·cnsttyAccotBidAmtUrl 은 제외돼 등재되지 않는다.
         "opengRsltDivNm",
@@ -157,6 +159,19 @@ class CollectionPolicyTest {
         contracts.contractFor(RawKey("permsnIndstrytyList"))!!.listComponentSeparator shouldBe '/'
         contracts.contractFor(RawKey("indstrytyLmtYn"))!!.presentIn shouldBe setOf(SourceEndpoint.NOTICE_LIST)
         contracts.contractFor(RawKey("indstrytyLmtYn"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
+    }
+
+    /**
+     * **M18/18C D-9** — 공고종류명은 **공고 목록 축**이고 개념은 자기 키 하나만 갖는다. 축이 상세
+     * 오퍼레이션으로 잘못 넓어지면 목록 응답에서 값을 읽지 못해 취소 관측이 조용히 0 이 된다.
+     */
+    @Test
+    fun `공고종류명은 공고 목록 축이고 개념은 키 하나다 — D-9`() {
+        val contracts = RESOLVED_POLICY.fieldContracts
+
+        contracts.contractFor(RawKey("ntceKindNm"))!!.presentIn shouldBe setOf(SourceEndpoint.NOTICE_LIST)
+        contracts.contractFor(RawKey("ntceKindNm"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
+        contracts.contractsFor(FieldConcept.NOTICE_KIND).map { it.rawName } shouldBe listOf(RawKey("ntceKindNm"))
     }
 
     /**

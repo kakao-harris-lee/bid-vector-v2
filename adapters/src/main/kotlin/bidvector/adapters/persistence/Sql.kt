@@ -13,6 +13,9 @@ package bidvector.adapters.persistence
  * 이유로, 6F-5-a의 자격 요건 SQL도 `bidvector.adapters.qualification.RequirementSql`에
  * 있다(6F-5-a+6F-6 병합 뒤 두 slice가 각자 정당하게 더한 상수의 합이 타입 멤버 31개가
  * 되어(OPEN-ADR-06 (a), 30개 한도) 6F-5-a 몫을 떼어냈다 — 각자는 한도 안이었다).
+ *
+ * **셋째 자리** — 후보 스캔 질의는 [CandidateSql] 이 든다. M18/18C 가 D-2 의 유효 차수 술어를 더하며
+ * 이 파일이 **파일 500 줄 한도를 넘겼고**(실측 502), 그래서 같은 사유로 떼어냈다.
  */
 internal object Sql {
     const val INSERT_RAW_OBSERVATION =
@@ -45,47 +48,6 @@ internal object Sql {
 
     const val SELECT_NOTICE = "SELECT $NOTICE_COLUMNS FROM notice WHERE notice_number = ? AND notice_round = ?"
 
-    /**
-     * 후보 모집단의 술어(D-6F2-2~3) — **이 상수가 지는 성질은 둘**이다. 상태 집합은 `= ANY(?)` 로
-     * 바인딩한다(호출부가 `bidvector.adapters.evaluation.biddableStatuses()` 로 도메인 술어에서
-     * 기계 산출한 값을 넘긴다 — 여기 상태 리터럴을 적지 않는다). `deadline_at > ?` 는
-     * 반개구간이고 `?` 는 주입된 `Clock.now()` 다(DB `now()` 를 쓰지 않는다).
-     *
-     * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 가 든다(cr L-4).
-     */
-    const val OPEN_CANDIDATE_PREDICATE = "status = ANY(?) AND deadline_at > ?"
-
-    /**
-     * **M17/17B — 좁히기 전 수와 좁힌 뒤 목록을 한 문에서 낸다**(E-5). 사전 거르기 식
-     * ([keptExpression] 이 조립한다)이 안쪽 `WHERE` 에 들어가 **좁힌 행만 전송**되고, 바깥의
-     * 계수는 거르기 **앞**의 모집단을 센다.
-     *
-     * `LEFT JOIN LATERAL … ON true` 인 것이 요점이다 — 좁힌 결과가 **0 행일 때도** 계수 한 줄이
-     * 나와야 한다. 그 줄은 `notice_number IS NULL` 로 알아보고(복원하지 않는다), 그래야 제안
-     * 목록이 「열린 공고가 없다」와 「조건에 맞는 공고가 없다」를 가른다(E-6). 안쪽을 `WHERE` 에
-     * 두지 않고 `kept` 를 뽑아 바깥에서 거르는 꼴로 쓰면 좁힌 행 밖까지 전송되고, 반대로 계수를
-     * 별 문으로 돌리면 두 수가 **다른 스냅숏**에서 온다(E-5 가 금한다).
-     *
-     * 모집단 술어([OPEN_CANDIDATE_PREDICATE])는 두 자리에 **같은 문자열**로 들어간다 — 한쪽만
-     * 고치면 계수와 목록의 모집단이 갈리므로 상수 하나를 두 번 보간한다.
-     *
-     * `LIMIT ?` 는 호출부가 `cap + 1` 을 넘겨 **절삭 여부를 판단**한다(D-6F2-4 — 조용한 절삭이
-     * 아니다). 정렬은 결정적이다(D-6F2-5) — `analysisBudget` 이 이 순서 그대로 앞에서부터 쓴다.
-     * 그 둘은 안쪽(좁힌 목록) 질의의 성질이고, 그래서 M17/17B 뒤 상한은 **좁힌 집합**에 걸린다.
-     */
-    fun selectOpenCandidates(keptExpression: String): String =
-        """
-        SELECT total.scanned, kept.*
-        FROM (SELECT count(*) AS scanned FROM notice WHERE $OPEN_CANDIDATE_PREDICATE) AS total
-        LEFT JOIN LATERAL (
-            SELECT notice_number, notice_round, $NOTICE_COLUMNS
-            FROM notice
-            WHERE $OPEN_CANDIDATE_PREDICATE AND ($keptExpression)
-            ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
-            LIMIT ?
-        ) AS kept ON true
-        """
-
     const val INSERT_NOTICE =
         """
         INSERT INTO notice (
@@ -102,9 +64,17 @@ internal object Sql {
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)
         """
 
+    /**
+     * **상태가 이 문장의 첫 칸이다**(M18/18C D-10′). 싣는 값은 전이 함수가 낸 값이고, 사건이 없거나
+     * 전이가 거부되면 **잠근 행에서 읽은 지금 값**이다 — 값이 같으면 상태 가드(V2)가 아무것도 요구하지
+     * 않는다. 별 문장으로 두지 않는 이유가 그 가드다: 한 관측의 키는 하나인데 상태 축과 금액·하한율
+     * 축이 **각각** 새 관측 키를 요구하므로 두 문장으로 쓰면 둘째가 선다(계약 갱신 ② — 버릴 컨테이너
+     * 탐침 셋). 한 문장이면 키가 한 번만 움직여 두 축이 함께 쓰인다.
+     */
     const val UPDATE_NOTICE =
         """
         UPDATE notice SET
+            status = ?,
             business_category_code = ?, business_category_label = ?,
             base_amount_won = ?, base_amount_currency = ?, base_amount_vat = ?,
             base_amount_provenance = ?, base_amount_provenance_detail = ?,

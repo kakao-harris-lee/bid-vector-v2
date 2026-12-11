@@ -6,6 +6,7 @@ import bidvector.qualification.UncertainReason
 import bidvector.workflow.suggestion.SUGGESTION_UNJUDGED_AXES
 import bidvector.workflow.suggestion.Suggestion
 import bidvector.workflow.suggestion.SuggestionList
+import bidvector.workflow.suggestion.SuggestionOrder
 import jakarta.servlet.http.HttpServletRequest
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -21,8 +22,12 @@ const val COMPUTED_AT_HEADER = "X-Computed-At"
  * 제안 목록 endpoint(M7/7C①b, STR-06·STR-07 · QUAL-02 면허 축) — **읽기 전용**이다. 컨트롤러는
  * `query.list()` 하나만 부르고 게이트·비교·상한을 복제하지 않는다.
  *
- * 질의 매개변수가 **없다**. 그래서 질의를 읽지 않고, 7C ① 이 질의 읽기 자리에서 닫은 실패 부류
- * (잘못된 퍼센트 인코딩)도 이 경로에서는 생기지 않는다 — 읽지 않는 질의는 해석되지 않는다.
+ * **질의 매개변수는 `sort` 하나다**(M18/18C D-13). 그래서 질의를 **핸들러 안에서** 읽는다
+ * ([readDeclaredValues] — 공고 검색과 같은 자리·같은 사유): `@RequestParam` 으로 받으면 잘못된 퍼센트
+ * 인코딩처럼 **읽기 자체가 깨지는** 입력이 전역 폴백(500)으로 샌다. 거부 셋(읽기 실패 · 되풀이 ·
+ * 어휘 밖)은 [InvalidSuggestionQueryException] 하나로 400 `INVALID_REQUEST` 가 된다 — 어느 입력이
+ * 틀렸는지는 응답에 싣지 않는다(이 체계의 관례). **적용된 순서를 응답에 되싣지 않는다**: 화면은 자기가
+ * 보낸 값을 안다.
  *
  * 본문은 **최상위 배열**이고 신선도·총수·빈 결과의 뜻은 헤더다. 봉투 객체를 두면 `items` 가 object
  * 배열이 되어 평탄 계약(D-6A1-38)에 걸린다 — 7C ① 과 같은 관례다.
@@ -35,7 +40,7 @@ class SuggestionController(
     @GetMapping(AccountScopedRoutes.SUGGESTIONS)
     fun list(request: HttpServletRequest): ResponseEntity<Any> {
         val account = request.authenticatedAccount() ?: return unauthenticated(request)
-        val result = suggestions.list(account)
+        val result = suggestions.list(account, request.requestedOrder())
         return ResponseEntity
             .ok()
             .header(STRATEGY_REVISION_HEADER, result.strategyRevision.value.toString())
@@ -44,7 +49,34 @@ class SuggestionController(
             .header(RESULT_STATE_HEADER, result.state.name)
             .body(result.toResponses())
     }
+
+    /**
+     * 순서 하나를 읽는다 — 값이 없으면 **도메인이 든 기본**이고([SuggestionOrder.DEFAULT]), 어휘 밖
+     * 값과 되풀이는 400 이다. 「모르는 값을 기본으로 접는」 경로를 두지 않는다.
+     */
+    private fun HttpServletRequest.requestedOrder(): SuggestionOrder {
+        val values =
+            try {
+                readDeclaredValues(DECLARED_PARAMETERS)
+            } catch (failure: IllegalStateException) {
+                unreadableQuery(failure)
+            }.rejectingRepeats(::rejectQuery)
+        val raw = values.firstValue(SORT_PARAMETER) ?: return SuggestionOrder.DEFAULT
+        return SuggestionOrder.of(raw) ?: rejectQuery("sort 가 어휘 밖이다")
+    }
+
+    /** 거부 하나를 만드는 **유일한 자리** — 400 `INVALID_REQUEST`(거부 갈래 셋이 같은 예외로 간다). */
+    private fun rejectQuery(reason: String): Nothing = throw InvalidSuggestionQueryException(reason)
+
+    /** 질의 해석 자체가 깨진 경우 — 원래 실패를 `initCause` 로 단다(응답에는 닿지 않는다). */
+    private fun unreadableQuery(failure: Throwable): Nothing =
+        throw InvalidSuggestionQueryException("질의를 해석할 수 없다").apply { initCause(failure) }
 }
+
+/** 계약이 든 질의 매개변수 이름 — 되풀이 거부의 판정 대상이다(공고 검색과 같은 꼴). */
+private const val SORT_PARAMETER = "sort"
+
+private val DECLARED_PARAMETERS = listOf(SORT_PARAMETER)
 
 private fun SuggestionList.toResponses(): List<SuggestedNoticeResponse> = suggestions.map(SuggestedNoticeResponse::from)
 

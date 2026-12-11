@@ -44,3 +44,22 @@ internal fun List<DeclaredValue>.repeatedNames(): List<String> = filter { it.val
 /** 값이 없으면 `null` — `@RequestParam(required = false)` 이 주던 것과 같은 모양이다. */
 internal fun List<DeclaredValue>.firstValue(name: String): String? =
     firstOrNull { it.name == name }?.values?.firstOrNull()
+
+/**
+ * 계약이 든 이름들을 읽고 **반복을 거부한 뒤** 값 목록을 낸다 — 네 표면이 복사해 두었던 전처리의
+ * 공용 자리(M18/18C 수정 라운드 1, cr r1 LOW-6).
+ *
+ * [reject] 는 **거부를 만드는 함수**다: 반환형이 [Nothing] 이라 호출부의 흐름이 거기서 끝나는 것을
+ * 컴파일러가 안다. 거부 예외 타입을 하나로 합치지 않는 이유는 **어느 표면이 거부했는지를 진단에
+ * 남기기** 위해서이고(각 예외의 KDoc), 그래서 통합이 아니라 생성자를 받는 전처리다 — 표면이 하나
+ * 늘 때 같은 네 줄이 또 복사되는 대신 이 호출 한 줄이 된다.
+ *
+ * 읽기 실패(`IllegalStateException`)를 여기서 잡지 않는다 — 그 실패에 원래 원인을 `initCause` 로
+ * 다는 일은 호출부의 몫이고([readDeclaredValues] 의 KDoc 이 그 사유를 적는다), 잡아서 [reject] 로
+ * 옮기면 그 원인이 사라진다.
+ */
+internal fun List<DeclaredValue>.rejectingRepeats(reject: (String) -> Nothing): List<DeclaredValue> {
+    val repeated = repeatedNames()
+    if (repeated.isNotEmpty()) reject("같은 매개변수가 반복됐다: $repeated")
+    return this
+}

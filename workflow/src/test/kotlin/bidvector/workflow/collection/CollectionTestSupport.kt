@@ -9,6 +9,7 @@ import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.KonepsCollectionPolicyData
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeRepository
 import bidvector.procurement.NoticeSourcePort
 import bidvector.procurement.ObservationKey
@@ -20,6 +21,7 @@ import bidvector.procurement.RawObservationStore
 import bidvector.procurement.RowDiscriminator
 import bidvector.procurement.SourceBatch
 import bidvector.procurement.SourceEndpoint
+import bidvector.procurement.StatusObservationOutcome
 import bidvector.procurement.TruncationCause
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.strategy.Clock
@@ -147,16 +149,21 @@ internal class RecordingRawStore(
 internal class RecordingNoticeRepository(
     private val outcomeFor: (NoticeCollected) -> PersistOutcome = { PersistOutcome.Inserted },
     private val throwOn: (NoticeCollected) -> Boolean = { false },
+    /**
+     * 상태 축 처분(M18/18C D-19) — 기본은 「묻지 않았다」다. 수집 run 의 계수를 재는 test 가 이 자리에
+     * 처분을 주어 마침 줄의 수를 만든다(저장소를 흉내 내는 쪽이 그 사실을 들고 있어야 한다).
+     */
+    private val statusFor: (NoticeCollected) -> StatusObservationOutcome = { StatusObservationOutcome.NOT_OBSERVED },
 ) : NoticeRepository {
     val persisted = mutableListOf<Pair<NoticeCollected, ObservationKey>>()
 
     override fun persist(
         command: NoticeCollected,
         observationKey: ObservationKey,
-    ): PersistOutcome {
+    ): NoticePersistResult {
         check(!throwOn(command)) { "저장소 장애 표본" }
         persisted += command to observationKey
-        return outcomeFor(command)
+        return NoticePersistResult(outcomeFor(command), statusFor(command))
     }
 
     override fun find(id: NoticeId) = error("수집 use case 는 조회하지 않는다")
@@ -186,6 +193,21 @@ internal class CollectionFixture(
             policyFor = { COLLECTION_POLICY },
             clock = Clock { COLLECTION_NOW },
         )
+}
+
+/**
+ * 표본 키마다 관측 하나를 내는 원천으로 **한 조회일**을 돌려 슬롯 하나를 받는다(M18/18C) — 계수 test
+ * 둘이 같은 토막을 들고 있었고 중복 래칫이 그 짝을 세웠다. 세는 축만 다르므로 토막은 한 자리다.
+ */
+internal fun CollectionFixture.singleSlotFor(
+    source: CollectionSourceName,
+    numbers: Collection<String>,
+): CollectionSlotReport {
+    val scripted = ScriptedSource { _, _ -> batchOf(numbers.map { observation(it) }) }
+    return useCase
+        .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(source, scripted)))
+        .slots
+        .single()
 }
 
 internal fun rangeOf(

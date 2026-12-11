@@ -70,6 +70,18 @@ fun transition(
 }
 
 /**
+ * 그 사건이 **데려가는** 상태들 — 전이표에서 기계 산출한다(M18/18C D-10′). 「이미 그 상태다」 판정의
+ * 입력이다: 취소 관측이 이미 취소된 공고에 다시 오면 전이표는 그 쌍을 거부하지만 그것은 **결함이
+ * 아니라 무변경**이다. 그 둘을 가르려고 상태 리터럴을 어댑터에 적지 않는다 — 표가 바뀌면 이 집합이
+ * 함께 움직인다.
+ */
+fun statusesReachedBy(event: NoticeEvent): Set<NoticeStatus> =
+    NOTICE_TRANSITION_TABLE
+        .filterKeys { key -> key.second == event }
+        .values
+        .toSet()
+
+/**
  * "입찰 가능"은 상태 값 집합이 아니라 파생 술어다(§2.2.1) — 호출부가 상태 리터럴을 직접
  * 고르는 경로를 만들지 않는다(legacy의 단수 `"open"` 리터럴 잠재 버그와 같은 실패 모양).
  * 구간은 시작 포함·끝 제외(반개구간, §1.5) — `now`가 `deadline`과 같으면 이미 마감이다.

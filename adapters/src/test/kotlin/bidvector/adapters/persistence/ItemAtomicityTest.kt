@@ -63,7 +63,7 @@ class ItemAtomicityTest : PersistenceTestSupport() {
         val item3 = noticeCommand("ATOMIC-003", Instant.parse("2026-09-07T00:00:02Z"))
 
         val outcome1 = repository.persist(item1, appendRaw(item1.raw))
-        outcome1 shouldBe PersistOutcome.Inserted
+        outcome1.write shouldBe PersistOutcome.Inserted
 
         // 2번째 항목 — 존재하지 않는 raw observation_key(FK 위반)를 넘겨 트랜잭션 내부에서
         // 실패를 강제한다. `persist`는 그 예외를 던지고, 그 항목의 canonical write는 반영되지
@@ -80,7 +80,7 @@ class ItemAtomicityTest : PersistenceTestSupport() {
         item2Failed shouldBe true
 
         val outcome3 = repository.persist(item3, appendRaw(item3.raw))
-        outcome3 shouldBe PersistOutcome.Inserted
+        outcome3.write shouldBe PersistOutcome.Inserted
 
         countNoticeRows() shouldBe 2L
         repository.find(item1.id) shouldBe repository.find(item1.id) // 1번째 존재(자기 비교로 null 아님을 함께 확인)

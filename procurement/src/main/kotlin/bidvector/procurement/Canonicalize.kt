@@ -50,6 +50,16 @@ data class NoticeCollected(
     val serviceDivision: ServiceDivision? = null,
     /** 주공종(D-6F9-2, `MAIN_CONSTRUCTION_TYPE` 계약) — 이름만이다. [businessCategory]의 코드를 낳지 않는다. */
     val mainConstructionType: MainConstructionType? = null,
+    /**
+     * 관측된 공고 종류(M18/18C D-9, `NOTICE_KIND` 계약) — **수집이 취소를 관측하는 유일한 입력**이다.
+     * 기본값이 「묻지 않았다」라 이 slice 밖 호출부는 수정 없이 그대로 컴파일된다(위 슬롯들과 같은 이유).
+     *
+     * **값 획득 축**: 이 슬롯은 공개 data class 의 속성이라, 이 명령을 만들 수 있는 주체는 「취소를
+     * 관측했다」고 적을 수 있다. 없던 권한은 아니다 — 그 주체는 이미 금액·마감·제목을 비롯한 공고의
+     * 모든 사실을 적을 수 있다. main 코드에서 이 슬롯에 값을 싣는 자리는 **정규화 하나**다
+     * ([canonicalize] 가 부르는 `normalizedCommand`).
+     */
+    val noticeKind: NoticeKindObservation = NoticeKindObservation.NotPresent,
 )
 
 /** 추정가격도 기초금액과 같은 형태 규율(파생이 원본을 덮지 않는다)을 받는다 — `Published`만 직접값이다. */
@@ -285,6 +295,7 @@ private fun normalizedCommand(
             businessDivision = observation.sourceDivision,
             serviceDivision = serviceDivisionFrom(observation, contracts),
             mainConstructionType = mainConstructionTypeFrom(observation, contracts),
+            noticeKind = noticeKindObservationOf(contracts.valueIn(observation, FieldConcept.NOTICE_KIND)),
         ),
         unknownFieldCount,
     )
