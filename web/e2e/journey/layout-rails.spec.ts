@@ -425,7 +425,7 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
    * 말했다 — 리디자인이 그 수를 반 이하로 내리면서 주석을 남겼고, 60 은 **라벨이 쪼개지는 꼴을
    * 통과시킨다**(이 test 가 처음부터 막으려던 그 꼴이다. 앞 사고: 칸 ≈70px · 사유 한 줄이 다섯 줄로).
    *
-   * 그래서 축이 **셋**이고 전부 유도된다:
+   * 그래서 축이 **넷**이다 — 앞 셋은 하한이고 전부 유도되며, 넷째(M18/18R-3)는 등식이다:
    *   ⓐ 칸이 **제 몫**을 갖는다 — 묶음의 안쪽 폭에서 간격을 뺀 뒤 칸 수로 나눈 값. 줄어드는 자식
    *     (`flex-shrink`)으로 돌아가면 이 축이 붉는다(14F 가 당한 꼴이다).
    *   ⓑ 칸의 몫이 **뷰포트에서 유도한 하한**을 넘는다 — ⓐ 는 묶음의 폭에서 유도하므로 네 칸이
@@ -441,6 +441,12 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
    *     것은 「칸이 통째로 짜부라지는」 꼴이고 일상의 좁힘은 ⓒ 가 든다 — 둘 다 둔다.
    *   ⓒ 라벨이 **한 줄에 선다** — 글자의 영역을 범위로 집어 사각형 수를 센다(블록 요소는 상자가
    *     하나뿐이라 상자 높이로는 쪼개짐을 못 본다). 이것이 리뷰가 이름 붙인 축이다.
+   *   ⓓ **이름 하나가 두 줄이 되어도 네 수가 같은 높이에 선다** — 이름의 길이가 칸마다 다르므로
+   *     (「낙찰」 두 자 ↔ 「결과(개찰) 대기」 여덟 자) 이름이 길어지는 날 그 칸만 자란다. 수가 이름
+   *     **위**에 있고 격자가 내용을 위에서부터 쌓는 덕에 그 자람이 수를 밀지 않는데, 그 덕을 단언이
+   *     없으면 가운데 정렬로 돌리는 편집이 조용히 깬다(그때 「더해 보라」가 읽히지 않는다).
+   *     **그 상태를 ⓒ 를 지난 뒤 이 test 안에서 세운다** — 그려진 그대로는 네 칸의 높이가 같아
+   *     정렬이 무엇이든 그 수가 같고, 그러면 이 축이 ⓒ 에 지배된다(cr r1 M-1).
    */
   const squeezed = await page.evaluate(() => {
     const group = document.querySelector('[data-testid="results-tiles"]');
@@ -468,7 +474,21 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
           wrapped.push(`${(one.textContent ?? '').trim()} (${count} 줄)`);
         }
       }
-      return { width: Math.round(node.getBoundingClientRect().width * 10) / 10, wrapped };
+      /*
+        **수의 위쪽 자리**(ⓓ · M18/18R-3 · 계약 D-6). 칸 이름이 길어져 라벨이 두 줄이 되면 그 칸만
+        세로로 자라는데, 수는 라벨 **위**에 있으므로 그 자람이 수를 밀지 않아야 한다. 그 사실은
+        격자가 칸을 늘여(`stretch`) 내용을 위에서부터 쌓는 데서 나오고, 가운데 정렬로 돌리는
+        편집이 이 축을 깬다 — 그때 네 수가 서로 다른 높이에 서서 「더해 보라」가 읽히지 않는다.
+
+        라벨의 상자 높이로는 못 본다(블록 요소는 두 줄도 상자가 하나다 — ⓒ 가 범위 사각형을 세는
+        것과 같은 사유). 그래서 **수 자신의 위쪽**을 잰다.
+      */
+      const number = node.querySelector('.n');
+      return {
+        width: Math.round(node.getBoundingClientRect().width * 10) / 10,
+        numberTop: number === null ? null : Math.round(number.getBoundingClientRect().top * 10) / 10,
+        wrapped,
+      };
     });
     // **뷰포트에서 유도한 하한**(ⓑ) — 묶음의 폭을 쓰지 않는다. 바깥 여백은 모르는 값이라 보수적으로
     // 0 으로 두고, 그래서 이 하한은 「칸 넷이 좁은 화면을 균등히 나눌 때의 몫」의 **상한**이 아니라
@@ -506,4 +526,86 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
     squeezed.rows.flatMap((one) => one.wrapped),
     '좁은 화면에서 타일의 글자가 쪼개졌다',
   ).toStrictEqual([]);
+
+  /**
+   * ⓓ **이름 하나가 두 줄이 되어도 네 수는 같은 높이에 선다**(M18/18R-3 · 계약 D-17).
+   *
+   * 한 줄에 선 네 수는 더해 보라는 초대이고, 그 초대가 읽히려면 눈이 한 줄을 훑을 수 있어야 한다.
+   * 칸 이름의 길이는 칸마다 다르므로(「낙찰」 두 자 ↔ 「결과(개찰) 대기」 여덟 자) 이름이 길어지는
+   * 날 **그 칸만 세로로 자란다** — 수가 이름 **위**에 있고 격자가 내용을 위에서부터 쌓는 덕에 그
+   * 자람이 수를 밀지 않는다. 이 단언이 그 덕을 못박는다.
+   *
+   * **그 상태를 이 자리에서 세운다**(cr r1 M-1). 앞 판은 그려진 그대로의 위쪽 자리를 견주었는데,
+   * 네 칸의 내용 높이가 같은 동안에는 격자의 정렬이 무엇이든 그 수가 같다 — 즉 그 단언이 **처음으로
+   * 붉을 수 있는 상태가 없었다**(리뷰어가 정렬 셋을 바꿔 재서 distinct tops 가 늘 1 임을 보였다).
+   * 칸 높이가 갈리는 유일한 길은 이름 감김이고 그 날은 바로 위 ⓒ 가 먼저 붉으므로, ⓓ 는 ⓒ 에
+   * **지배돼 있었다**.
+   *
+   * 그래서 ⓒ 를 지난 **뒤에** 넷째 칸의 이름을 길게 **바꿔** 감기게 하고(글자를 더하지 않는다 —
+   * 그 노드의 글자를 갈아 끼운다), **실제로 감겼음을 먼저 단언**한 다음 네 수의 위쪽을 견준다.
+   * 탐침이 끝난 뒤의 화면은 버리는 것이라 되돌리지 않는다: Playwright 의 `page` 는 **test 마다 새
+   * 것**이고 이 test 는 이 파일의 **마지막**이다(둘 다 실측으로 확인했다).
+   *
+   * 수를 손으로 적지 않는다 — **네 칸의 자리가 서로 같은가**만 본다.
+   */
+  const control = squeezed.rows.map((one) => one.numberTop);
+
+  expect(control.filter((one) => one === null), '칸에서 수를 찾지 못했다 — 아래가 공허하다').toStrictEqual([]);
+  // 통제군 — 감기기 **전**에는 정렬이 무엇이든 같다(그래서 이 수만으로는 아무것도 재지 못한다).
+  expect(new Set(control).size, `감기기 전부터 네 수가 어긋났다: ${JSON.stringify(squeezed.rows)}`).toBe(1);
+
+  const widened = await page.evaluate(() => {
+    const group = document.querySelector('[data-testid="results-tiles"]');
+    if (group === null) {
+      throw new Error('성적표 묶음을 찾지 못했다 — 아래 단언이 공허해진다');
+    }
+    const label = group.querySelector('[data-testid="tile-undecided"] .l');
+    if (label === null) {
+      throw new Error('넷째 칸의 이름을 찾지 못했다 — 탐침이 설 자리가 없다');
+    }
+    const shapeOf = () => {
+      const range = document.createRange();
+      range.selectNodeContents(label);
+      return {
+        lines: range.getClientRects().length,
+        height: Math.round(label.getBoundingClientRect().height * 10) / 10,
+      };
+    };
+    const before = shapeOf();
+    // 이름을 **갈아 끼운다**(더하지 않는다) — 감기는 날을 이 자리에서 만든다.
+    label.textContent = '감김을 세우는 탐침 이름 — 한 줄에 들지 않을 만큼 길다';
+    const after = shapeOf();
+    return {
+      before,
+      after,
+      tops: [...group.children].map((node) => {
+        const number = node.querySelector('.n');
+        return number === null ? null : Math.round(number.getBoundingClientRect().top * 10) / 10;
+      }),
+    };
+  });
+
+  /*
+    **비공허가 비교 앞에 선다** — 탐침이 감기게 하지 못했으면 아래 등식은 통제군과 같은 상태를
+    다시 재는 것이고, 그것이 바로 이 지적이 가리킨 공허다. 그래서 두 축으로 받는다: 줄이 늘었고
+    그 이름의 **상자가 자랐다**(줄만 세면 글꼴 눈금이 바뀌는 날 둘 다 1 로 접힐 수 있다).
+
+    **칸의 높이로는 재지 않는다**(실측에서 걸렸다): 격자는 한 줄의 칸을 **늘여** 높이를 맞추므로
+    내용이 길어진 칸도 형제와 같은 높이다. 즉 「칸 높이가 갈린다」는 거짓이고, 자라는 것은 그
+    **내용**이다 — 그 내용이 늘어난 칸 안에서 수를 아래로 미는 것이 가운데 정렬이고, 바로 그
+    편집이 아래 등식에서 붉는다.
+  */
+  expect(
+    widened.after.lines,
+    `탐침이 이름을 감기게 하지 못했다 — 아래 등식이 통제군과 같은 상태를 다시 잰다: ${JSON.stringify(widened)}`,
+  ).toBeGreaterThan(widened.before.lines);
+  expect(
+    widened.after.height,
+    `이름이 감겼는데 그 상자가 자라지 않았다 — 탐침이 세우려던 상태가 아니다: ${JSON.stringify(widened)}`,
+  ).toBeGreaterThan(widened.before.height);
+  expect(widened.tops.filter((one) => one === null), '칸에서 수를 찾지 못했다 — 아래가 공허하다').toStrictEqual([]);
+  expect(
+    new Set(widened.tops).size,
+    `이름 하나가 두 줄이 된 뒤 네 수가 같은 높이에 서지 않았다: ${JSON.stringify(widened)}`,
+  ).toBe(1);
 });

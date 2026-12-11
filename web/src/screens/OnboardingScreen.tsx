@@ -71,6 +71,53 @@ const STEP_LOCK_REASON_ID = 'onboarding-step-lock-reason';
 const STEP_BODY_ID = 'onboarding-step-body';
 
 /**
+ * 잠긴 단계의 **보이는 표지**(M18/18R-3 · 계약 D-7).
+ *
+ * 앞 판은 잠금을 **불투명도 절반**으로만 말했고, 그래서 그 글자가 두 판 모두 본문 대비 하한에 못
+ * 미쳤다(18B 가 등식으로 기록했다 — 밝은 판 2.11·2.45 · 어두운 판 3.31·3.99). 불투명도를 걷고
+ * 면·글자색을 **열린 단계와 같게** 두므로, 잠금을 말하는 것은 이 그림 하나다.
+ *
+ * **낱말을 쓰지 않는 까닭**: 이 잠금은 편집 중에 단계 **다섯이 함께** 잠기는 꼴이라 낱말을 달면
+ * 같은 말이 다섯 번 되풀이된다. 까닭은 그 아래 사유 줄([STEP_LOCK_REASON_ID])이 이미 보이는
+ * 글자로 말하고, 보조기기에는 `aria-disabled` 와 `aria-describedby` 가 그대로 닿는다.
+ *
+ * **색 이모지를 쓰지 않는 까닭**: 그것은 제 색으로 그려지는데 대비 게이트가 읽는 것은
+ * `color`·`-webkit-text-fill-color` 다 — 눈에 보이는 색과 재는 색이 갈려 **거짓 통과**가 된다.
+ * 선으로 그린 그림은 `currentColor` 를 물려받아 **글자와 같은 색**이고, 그 등식을 짝 단언이
+ * 두 판에서 잰다(그래서 글자가 하한을 지나면 그림도 지난다).
+ *
+ * 보조기기에는 숨긴다 — 상태는 속성이 말하고 사유는 문단이 말하므로, 트리에 두면 같은 사실이
+ * 세 번 읽힌다(이 저장소가 2층 라벨에서 한 번 밟은 자리다).
+ *
+ * **크기를 절대 단위로 박지 않는다**(M18/18R-3 · 계약 D-22 · cr r1 L-6). 18R-2 가 뿌리를 상대
+ * 단위로 옮겨 운영자가 브라우저의 기본 글자 크기를 키우면 화면이 따라 커지게 했는데, 잠금의
+ * **유일한 보이는 표지**가 고정 px 이면 글자를 크게 쓰는 운영자에게 상대적으로 작아진다. `1em` 은
+ * 그 자리의 글자 크기이므로 표지가 이름과 **같은 비율로** 커진다 — 선 색이 글자색을 물려받는 것과
+ * 같은 꼴이다(둘 다 그 요소의 값에서 온다). 「선 색 == 글자색」 등식은 그대로 선다.
+ */
+const STEP_LOCK_MARK_PATH = 'M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6z';
+
+function StepLockMark({ step }: { readonly step: OnboardingStepId }) {
+  return (
+    <svg
+      data-testid={`onboarding-step-lock-mark-${step}`}
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d={STEP_LOCK_MARK_PATH} />
+    </svg>
+  );
+}
+
+/**
  * 절 하나 — **와이어프레임 A 의 번호 절 다섯**(M14/14B · 팀장 판정 ①).
  *
  * 신원은 와이어프레임이 정하고 **쓰기 단위는 바뀌지 않는다**: 절이 담는 것은 기존 단계이고,
@@ -500,13 +547,26 @@ function SectionCard({
                   }
                   onPick(step.id);
                 }}
-                // 단계 버튼은 자기 ARIA 배선(현재 단계·잠금 사유)을 쥔다 — 하한만 공유한다.
-                className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm aria-disabled:opacity-50 ${
+                /*
+                  단계 버튼은 자기 ARIA 배선(현재 단계·잠금 사유)을 쥔다 — 하한만 공유한다.
+
+                  **불투명도로 흐리지 않는다**(M18/18R-3 · 계약 D-7). 앞 판의
+                  `aria-disabled:opacity-50` 은 글자와 자기 면을 **함께** 흐려 네 색 쌍 전부가
+                  본문 대비 하한에 못 미쳤다(18B 의 등식). 면과 글자색은 **열린 단계와 같게** 두고
+                  (가라앉힌 면을 새로 깔면 밝은 판에서 현재 단계의 면과 접힘 하한 바로 위에 서서
+                  「지금 어느 단계인가」가 잠긴 동안 흐려진다) 잠금은 [StepLockMark] 가 말한다.
+
+                  **잠긴 동안에는 누를 수 있다는 신호를 내지 않는다**: 올렸을 때의 면 변화를 그
+                  동안만 떼어 둔다. 포인터 꼴은 더하지 않는다 — 버튼의 기본 꼴이 이미 손가락이
+                  아니고, 그 사실은 짝 단언이 계산값으로 잰다(여기서 수를 적지 않는다).
+                */
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm ${
                   step.id === current
                     ? 'bg-neutral-skin font-medium text-neutral-ink'
-                    : 'text-ink-soft hover:bg-neutral-skin'
+                    : `text-ink-soft${sessionOpen ? '' : ' hover:bg-neutral-skin'}`
                 }`}
               >
+                {sessionOpen ? <StepLockMark step={step.id} /> : null}
                 {step.label}
               </button>
             ))}
