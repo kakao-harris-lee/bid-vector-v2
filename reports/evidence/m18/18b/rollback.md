@@ -7,17 +7,17 @@
 
 ```
 $ git rev-parse HEAD
-980cb321fdcd189dafff9a03f414051f6d153f90
-$ git cat-file -t 980cb321fdcd189dafff9a03f414051f6d153f90
+277c7f26a7d5d43b9560f347c880196edcef5ff7
+$ git cat-file -t 277c7f26a7d5d43b9560f347c880196edcef5ff7
 commit
-$ git rev-parse 38e76272ce481686cf45700b8daf9ca06fe5f746
-38e76272ce481686cf45700b8daf9ca06fe5f746
-$ git cat-file -t 38e76272ce481686cf45700b8daf9ca06fe5f746
+$ git rev-parse 09fbdbf86872130ce056714ba74b9215a3b01a74
+09fbdbf86872130ce056714ba74b9215a3b01a74
+$ git cat-file -t 09fbdbf86872130ce056714ba74b9215a3b01a74
 commit
 ```
 
 - **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**이다.
-- **복원 원천**: 위 셋째 줄의 커밋 — **병합된 main** 이다(계약 갱신 ⑦ D-22). `scope.md` 의
+- **복원 원천**: 위 셋째 줄의 커밋 — **병합된 main** 이다(계약 갱신 ⑨ D-31). `scope.md` 의
   `base_sha` 줄은 착수 때의 임시 base 로 남고, 되돌리는 자리는 이 main 이다. 그 SHA 는 고정이다
   (움직이는 `origin/main` 을 쓰지 않는다 — 다음 머지가 되돌림의 뜻을 바꾼다).
 
@@ -31,21 +31,26 @@ exit=1
 
 ## 셋째 단언 — 복원 원천이 바뀌었다
 
-**비교 상대는 착수 때의 임시 base 와 지금의 복원 원천(병합된 main)이다.** 원천을 바꾸면 재는
-것은 「복원 대상 blob 이 그 둘에서 같은가」이고, 다른 것은 **새 원천 기준으로 다시 센다**.
+**비교 상대는 앞 복원 원천(`38e76272ce481686cf45700b8daf9ca06fe5f746`)과 지금의 복원 원천
+(`09fbdbf86872130ce056714ba74b9215a3b01a74`)이다.** 원천을 바꾸면 재는 것은 「복원 대상 blob 이
+그 둘에서 같은가」이고, 다른 것은 **새 원천 기준으로 다시 센다**.
 
 ```
-$ git diff --name-only <임시 base> <복원 원천> -- <in_scope 경로들> | grep -c ''
-20
+$ git diff --name-only <앞 원천> <새 원천> -- <in_scope 경로들> | grep -c ''
+1
 ```
 
-그 20 은 앞의 세 slice(18A · 18R-1 · 18R-2)가 verifier 를 지나며 고친 자리다 — 화면 글자 ·
-대비와 출처 게이트 · 문구 게이트 · 등록부. 그래서 ①~⑥ 과 목록을 **새 원천 기준으로 다시 쟀고**,
-되돌린 뒤 그 20 이 **새 원천과 바이트까지 같은지**를 따로 셌다(아래 표의 셋째 단언 행).
+그 **하나**는 생성 타입 파일이다 — 이 slice 가 만지지 않는 자리이고(생성 타입 변경 0 · D-10),
+앞 slice 하나가 계약을 늘리며 다시 생성한 것이다. 그래서 되돌린 뒤 그 파일이 **새 원천과
+바이트까지 같은지**를 따로 셌다(아래 표의 셋째 단언 행). 나머지 복원 대상은 두 원천에서 같다.
 
-**삭제 범위는 이 slice 의 evidence 디렉터리 하나다.** 새 원천에는 앞 slice 들의 evidence 가
-있으므로(`m18/18a` · `m18/18r1` · `m18/18r2` 와 다른 마일스톤들) 복원 경로가 `reports/evidence`
-를 통째로 가리키면 **남의 산출물을 함께 지운다**. 경로는 이 slice 의 디렉터리만 든다.
+**이 slice 의 경로와 main 이 들인 경로의 교집합**: main 이 그 사이 바꾼 88 개 경로 가운데
+이 slice 의 **선언된 in_scope** 와 겹치는 것은 그 하나뿐이고, 이 slice가 **실제로 만진 파일**과
+겹치는 것은 **0** 이다 — 그래서 병합에 충돌이 없었다.
+
+**삭제 범위는 이 slice 의 evidence 디렉터리 하나다.** 새 원천에는 형제 넷(`m18/18a` · `18r1` ·
+`18r2` · **`18c`**)이 있으므로 복원 경로가 `reports/evidence` 를 통째로 가리키면 남의 산출물을
+함께 지운다. 경로는 이 slice 의 디렉터리만 든다.
 
 ## 실측 HEAD 와 판정 SHA 사이
 
@@ -56,7 +61,7 @@ $ git diff --name-only <임시 base> <복원 원천> -- <in_scope 경로들> | g
 원천에 있는 파일은 0** 이다:
 
 ```
-$ git ls-tree --name-only -r 38e76272ce481686cf45700b8daf9ca06fe5f746 -- reports/evidence/m18/18b/ | grep -c ''
+$ git ls-tree --name-only -r 09fbdbf86872130ce056714ba74b9215a3b01a74 -- reports/evidence/m18/18b/ | grep -c ''
 0
 ```
 
@@ -67,7 +72,7 @@ $ git ls-tree --name-only -r 38e76272ce481686cf45700b8daf9ca06fe5f746 -- reports
 ## 되돌리는 명령
 
 ```
-git restore --source=38e76272ce481686cf45700b8daf9ca06fe5f746 --staged --worktree -- \
+git restore --source=09fbdbf86872130ce056714ba74b9215a3b01a74 --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/usecase/captures docs/usecase/copy-guide.md \
   reports/evidence/m18/18b
@@ -94,17 +99,18 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 | ③ 복원 뒤 원천과의 diff | **0 줄** |
 | 트리 동일성(`git diff-index --quiet <원천> -- <in_scope>`) | exit **0** |
 | 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **66 줄** · 목록에만 **0** · 되돌림에만 **0** |
-| 셋째 단언(달라졌던 20 이 복원 뒤 새 원천과 바이트까지 같은가) | 다른 파일 **0** |
-| 남의 evidence 보존(`m18/18a` · `18r1` · `18r2`) | 각 **4 파일** 그대로 · 이 slice 의 디렉터리만 **0 파일** |
+| 셋째 단언(두 원천에서 달랐던 **1** 이 복원 뒤 새 원천과 바이트까지 같은가) | 바이트가 다른 파일 **0** |
+| 남의 evidence 보존(`m18/18a` · `18r1` · `18r2` · **`18c`**) | 각 **4 파일** 그대로 · 이 slice 의 디렉터리만 **0 파일** |
 | ④ 컴파일(`npm run typecheck`) | exit **0** |
 | ⑤ test(`npm run test`) | exit **0** — 파일 **84** · test **2,575**(실측 HEAD 의 2,686 에서 이 slice 가 더한 111 이 그대로 빠진 수) |
 | ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:tests` 0 · `build` 0 · `gate:boundary-canary` 0 |
 | 내 표지 **0** | 복원 원천에 없는 어휘 다섯(이 slice 가 만든 표지·이름)이 복원 뒤 **0 파일** |
-| 남의 표지 **보존** | 복원 원천이 들고 온 어휘 둘(앞 slice 들이 만든 이름)이 복원 뒤 **그대로 선다** |
+| 남의 표지 **보존** | 복원 원천이 들고 온 어휘 **다섯**이 복원 뒤 그대로 선다 — 앞 slice 의 화면 어휘 · 18C 의 web 어휘와 서버 타입 · 외부 취약점 처방의 새 판 줄 · 구조 test chore 의 설정 이름 |
 
 **표지는 복원 원천에 없는 어휘로 고른다** — 원천이 이미 쓰는 낱말을 표지로 삼으면 「내 표지 0」이
-복원과 무관하게 참이 된다. 다섯이 원천에 0 임을 먼저 쟀다. 남의 표지 둘은 그 반대쪽 증인이다:
-복원이 **덜** 지웠는지가 아니라 **더** 지웠는지를 본다.
+복원과 무관하게 참이 된다. 다섯이 원천에 0 임을 먼저 쟀다. 남의 표지는 그 반대쪽 증인이다:
+복원이 **덜** 지웠는지가 아니라 **더** 지웠는지를 본다. 이 라운드는 그 쪽을 **늘렸다** —
+같은 묶음의 앞 slice 가 web 과 서버를 함께 만졌고, 외부 취약점 처방과 빌드 chore 도 들어왔다.
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
 ③ · `comm` 양쪽 · `diff-index` **셋**이다.
