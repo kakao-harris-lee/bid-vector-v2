@@ -65,36 +65,53 @@ const HTML_SINK_NAMES = [
   'outerHTML',
   'insertAdjacentHTML',
   'setHTMLUnsafe',
+  'appendHTMLUnsafe',
+  'prependHTMLUnsafe',
+  'afterHTMLUnsafe',
+  'beforeHTMLUnsafe',
+  'replaceWithHTMLUnsafe',
   'srcdoc',
   'srcDoc',
   'execCommand',
 ];
 
 /**
- * **집합의 출처**(계약 D-32) — 열거를 눈대중으로 늘리지 않고 명세에서 받아 적는다.
+ * **집합의 출처**(계약 D-32) — 이름을 눈대중으로 늘리지 않고 문서에서 받아 적는다.
  *
- * 원천은 **Trusted Types 명세의 주입 싱크 표**(`w3c.github.io/trusted-types/dist/spec/`, 2026-12-12
- * 에 읽음)다. 그 표에서 `TrustedHTML` 로 표시된 자리를 **둘로 가른다**:
+ * 원천은 **MDN 「Trusted Types API」의 「Injection sink interfaces」 아래 TrustedHTML 목록**이다
+ * (2026-12-12 에 읽음). **「MDN 의 목록」**이라고만 부른다 — W3C 명세의 싱크 절이 같은 목록을
+ * 싣는지는 확인하지 못했으므로 「명세의 목록」이라 적지 않는다. **항목 수도 적지 않는다**(세어야
+ * 하면 위 배열에서 센다).
  *
- *  · **살아 있는 문서에 바로 꽂는 것** — 속성 `"*" innerHTML` · `"*" outerHTML` ·
- *    `HTMLIFrameElement "srcdoc"`, 메서드 `insertAdjacentHTML` · `setHTMLUnsafe` ·
- *    `document.write()`. 위 [HTML_SINK_NAMES] 와 아래 `document` 축이 **그 전부**다.
+ * 그 목록의 이름을 **둘로 가른다**:
+ *
+ *  · **살아 있는 노드·문서에 바로 꽂는 것** — 위 배열이 그것이고, 이름이 일반 낱말인 `write` ·
+ *    `writeln` 만 아래 `document` 축이 따로 받는다.
  *  · **떼어낸 문서·조각을 돌려주는 것** — `parseFromString` · `createContextualFragment` ·
- *    `parseHTMLUnsafe`. 이쪽은 [DETACHED_PARSE_NAMES] 가 따로 받는다(계약 D-33).
+ *    `parseHTMLUnsafe`. [DETACHED_PARSE_NAMES] 가 받는다(계약 D-33).
  *
- * 두 자리는 명세의 표 밖에서 왔고, 그 사실을 여기 적는다:
+ * **그 가름은 이 계약의 판단이지 MDN 의 분류가 아니다** — MDN 은 어느 싱크에도 「살아 있는 문서에
+ * 꽂는가/떼어낸 것을 돌려주는가」를 적지 않는다. 가른 근거는 **DOM 이 선언하는 돌려주는 값**이고
+ * 그 출처는 이 저장소가 쓰는 `lib.dom.d.ts` 다: 셋의 반환형이 `Document` · `DocumentFragment` ·
+ * `Document` 이고, 마지막 것의 설명문은 **「a new Document instance」를 만드는 정적 메서드**라고
+ * 적는다. 셋 다 받는 쪽이 그것을 문서로 **옮겨 넣어야** 무엇이 일어난다.
  *
- *  · `srcDoc` 은 **React 의 JSX 속성 이름**이다(DOM 의 속성은 `srcdoc`). `@types/react` 가 그
- *    이름으로 선언하고 이 저장소의 화면은 JSX 로 쓰므로 두 표기를 **함께** 받는다.
- *  · `execCommand` 는 명세의 속성 표에는 없다(그 표는 **대입하는 자리**의 표다). 명세가 싣는
- *    web-platform-tests 목록에 `block-Document-execCommand` 와
- *    `trusted-types-reporting-for-Document-execCommand` 가 있어 **막는 싱크로 다뤄지는 것**을
- *    확인했고, `insertHTML` 명령은 살아 있는 문서에 HTML 글자를 그대로 꽂는다.
+ * **이름 축이라 인터페이스를 가리지 않는다.** MDN 이 `Element` · `ShadowRoot` · `CharacterData` 에
+ * 나누어 싣는 같은 이름들이 여기서는 한 자리이고, 탐침도 **이름마다** 하나다.
  *
- * `writeln` 은 명세 본문이 `document.write()` 만 이름으로 들지만 `lib.dom.d.ts` 가 `Document` 에
- * 같은 꼴로 선언하는 같은 자리다 — 아래 `document` 축이 둘을 함께 센다.
+ * 집합에 **그 목록 밖에서 온 하나**가 있다:
+ *
+ *  · `srcDoc` 은 DOM 의 이름이 아니라 **React(틀)의 JSX 속성 이름**이다. DOM 의 속성은 소문자
+ *    `srcdoc` 이고 내용 속성도 같다 — 화면을 JSX 로 쓰므로 **두 표기를 함께** 받는다.
+ *
+ * **교차 확인한 것과 못 한 것**을 갈라 둔다. `srcdoc` · `execCommand` · `setHTMLUnsafe` ·
+ * `insertAdjacentHTML` · `writeln` 과 떼어낸 셋은 `lib.dom.d.ts` 에 선언이 있다(이름과 표기를
+ * 거기서 확인했다). `appendHTMLUnsafe` · `prependHTMLUnsafe` · `afterHTMLUnsafe` ·
+ * `beforeHTMLUnsafe` · `replaceWithHTMLUnsafe` **다섯은 이 저장소가 쓰는 판의 그 선언 파일에
+ * 없다** — 근거가 MDN 하나뿐이라는 뜻이다. 이 게이트는 타입이 아니라 **구문 트리의 이름**을 보므로
+ * 선언이 없어도 돌고, 선언이 들어오기 전에 먼저 서 있는 쪽이 늦는 쪽보다 낫다.
  */
-const SINK_SET_SOURCE = 'w3c.github.io/trusted-types/dist/spec/ · 2026-12-12';
+const SINK_SET_SOURCE = 'MDN Trusted Types API — Injection sink interfaces (TrustedHTML) · 2026-12-12';
 
 /**
  * 떼어낸 문서·조각으로 **해석만** 하는 셋 — 살아 있는 문서에 꽂지 않는다(계약 D-33).
@@ -379,6 +396,21 @@ describe('계약 갱신 ⑥ 의 새 가지 (D-32~D-36)', () => {
     { 꼴: 'execCommand', 글자: "export const f = (s: string) => { document.execCommand('insertHTML', false, s); };", 표지: 'execCommand 이름' },
   ])('D-32 살아 있는 싱크가 다 걸린다 — $꼴', ({ 글자, 표지 }) => {
     expect(asProduct(`${글자}\n`)).toContain(표지);
+  });
+
+  /**
+   * **MDN 의 목록이 같은 갈래로 싣는 나머지 이름들**(계약 갱신 ⑥). 술어가 **이름 축**이라 꼴마다가
+   * 아니라 **이름마다** 하나면 된다 — 같은 이름이 `Element` · `ShadowRoot` · `CharacterData` 에
+   * 나뉘어 실려도 이 게이트에는 한 자리다.
+   */
+  it.each([
+    'appendHTMLUnsafe',
+    'prependHTMLUnsafe',
+    'afterHTMLUnsafe',
+    'beforeHTMLUnsafe',
+    'replaceWithHTMLUnsafe',
+  ])('D-32 같은 갈래의 이름도 걸린다 — %s', (이름) => {
+    expect(asProduct(`export const f = (n: Element, s: string) => { n.${이름}(s); };\n`)).toContain(`${이름} 이름`);
   });
 
   /** **D-33** — 떼어낸 문서로 해석하는 셋은 **test 파일에만** 선다. */
