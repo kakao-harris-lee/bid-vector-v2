@@ -5,6 +5,7 @@ import {
   ABSENT_INSTANT,
   DEADLINE_ABSENT_TEXT,
   DEADLINE_PAST_TEXT,
+  DEADLINE_UNDER_ONE_MINUTE_TEXT,
   DEADLINE_UNREADABLE_TEXT,
   UNREADABLE_INSTANT,
   dayCountText,
@@ -13,7 +14,6 @@ import {
   instantDisplayOf,
   isPastDeadline,
   readClock,
-  DEADLINE_UNDER_ONE_MINUTE_TEXT,
   remainingTimeDisplayOf,
 } from './timeDisplay';
 
@@ -330,7 +330,7 @@ describe('모바일 마감 도장과 카운트다운', () => {
    * **한 분이 안 남은 마감은 「1분 미만」이다**(M18/18B D-24 · 18R-1 의 verifier 가 넘긴 것).
    *
    * 앞 판은 내림한 분을 그대로 써서 0 초과 60 초 미만을 **「0분」**으로 냈다 — 아직 넣을 수 있는
-   * 순간에 「남은 시간 없음」으로 읽힌다. 경계 셋을 함께 잰다: 59 초대 · 정확히 60 초 · 0.
+   * 순간에 「남은 시간 없음」으로 읽힌다. 경계 넷을 함께 잰다: 59 초 · 1 초 · 정확히 60 초 · 0.
    */
   it('한 분이 안 남으면 「1분 미만」이고, 경계 둘은 그 밖이다', () => {
     const now = new Date('2026-12-08T00:46:00Z');
