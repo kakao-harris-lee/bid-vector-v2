@@ -1,21 +1,24 @@
 # M18 / 18c — rollback
 
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. **복원 원천을 옮겼다**(계약 갱신 ⑤):
-verifier 직전의 main 병합으로 이 브랜치가 고정 main 커밋 `a249f3c35485a5ea47ec88bae3ddef8c6b6e8b7b`
+verifier 직전의 main 병합으로 이 브랜치가 고정 main 커밋 `38e76272ce481686cf45700b8daf9ca06fe5f746`
 를 품었으므로, 되돌림의 원천은 **그 SHA** 다(착수 base 가 아니고, 움직이는 `origin/main` 도 아니다).
 
 - **ⓐ 그 SHA 에 이 slice 가 없다** — 첫 산출물 커밋으로 `git merge-base --is-ancestor <첫 커밋> <원천>`
   이 rc **1**(조상 아님). 그러므로 이 복원이 머지 순간 아무것도 지우지 않는다.
-- **ⓑ 셋째 단언 — 비교 상대를 밝혀 센다.** 복원 목록 **63** 가운데 **61** 은 착수 base 와 새 원천에서
-  **같은 blob** 이고, **둘은 다르다** — `docs/runbook/m7-7f-production.md` 와
-  `docs/discovery/capability-map.md` 다(병합이 들여온 #256 pulse · #248 의 편집이 그 둘에 있다).
-  그 둘은 **새 원천 기준으로 다시 셌다**: 새 원천에서 복원하면 **내 줄은 사라지고 남의 줄은 남아야
-  한다**. 아래 표지 계수가 그 둘을 각각 잰다.
+- **ⓑ 셋째 단언 — 비교 상대를 밝혀 센다.** 복원 목록 **64** 가운데 **다른 blob 은 0** 이다 —
+  비교 상대는 **앞 원천**(`a249f3c35`)과 **이번 원천**(`38e76272c`)이고, 그 사이의 PR 이 이 slice 의
+  경로를 하나도 건드리지 않았기 때문이다(그 PR 이 들인 63 경로와 이 slice 의 경로가 `comm -12`
+  **빈 출력** · 생성 타입 파일도 그 안에 없다). 그래서 원천을 옮겨도 되돌리는 결과가 같다. 앞 병합
+  라운드에서는 둘이 달랐고(runbook · capability-map) 그때는 **새 원천 기준으로 다시** 세어 내 줄 0 ·
+  남의 줄 보존을 확인했다.
 - **삭제 목록 열하나는 새 원천에 없다**(각각 `git cat-file -e <원천>:<경로>` 실패) · evidence
   디렉터리도 새 원천의 `ls-tree` 에 빈 출력이다.
 - **목록은 기계 산출이다** — `git diff --name-only --diff-filter=M|A <새 원천>..<실측 HEAD>` 의
-  출력이다. 앞 라운드(착수 base 기준)의 목록과 `comm` 양방향 공집합이다 — 병합은 복원 대상을
-  늘리지 않았다(병합이 들여온 것은 다른 부모 쪽이다). `D`·`R`·`C` **0**.
+  출력이다. 앞 라운드의 63 에서 **64** 로 하나 늘었고 그 하나는 설명할 수 있다 — 장부 L-1 이 고친
+  test 설명 파일이다(`EvaluationAdapterDependencyTest`). 삭제는 **11** 로 그대로다. `D`·`R`·`C` **0**.
+  **앞 원천 기준 목록과는 비교하지 않는다**: 그 diff 에는 병합이 들여온 남의 web 변경 마흔아홉이
+  섞여 들어와 비교가 뜻을 잃는다 — 원천을 옮겼으면 목록도 **새 원천 기준**이 정본이다.
 
 **머지 뒤에 되돌리는 길은 PR revert** 이고 이 문서가 아니다.
 
@@ -24,16 +27,17 @@ verifier 직전의 main 병합으로 이 브랜치가 고정 main 커밋 `a249f3
 않는다 — 남는 것은 `notice` 의 상태 칸이 몇 행에서 취소가 된 것이고, 복원된 코드에서 그 상태는
 **후보 술어가 이미 제외하는 값**이라(입찰 가능 상태 집합 밖) 목록에 더 드러나는 것이 없다.
 
-## 복원 — 고친 파일 63
+## 복원 — 고친 파일 64
 
 ```bash
-git restore --source=a249f3c35485a5ea47ec88bae3ddef8c6b6e8b7b --staged --worktree -- \
+git restore --source=38e76272ce481686cf45700b8daf9ca06fe5f746 --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/evaluation/JdbcCandidateSource.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/JdbcNoticeRepository.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/NoticeRow.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/NoticeRowMerge.kt \
   adapters/src/main/kotlin/bidvector/adapters/persistence/Sql.kt \
   adapters/src/main/kotlin/bidvector/adapters/retention/FieldConceptPiiAxis.kt \
+  adapters/src/test/kotlin/bidvector/adapters/evaluation/EvaluationAdapterDependencyTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/JdbcCandidateSourceTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/JdbcNoticeByIdRevisionTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/ml/JdbcCompetitionSampleSourceTest.kt \
@@ -101,7 +105,7 @@ git restore --source=a249f3c35485a5ea47ec88bae3ddef8c6b6e8b7b --staged --worktre
 통째로 지운다. 열거와 「원천에 없음」 확인은 되돌리는 시점에 재산출한다.
 
 **한 칸 위를 지우면 안 된다**(이 라운드의 실측이 잡았다). 앞 판은 `reports/evidence/m18` 를 지웠는데,
-그때는 새 원천에 그 디렉터리가 없었다. 병합이 들여온 지금의 원천에는 **18A 와 18R-1 의 evidence** 가
+그때는 새 원천에 그 디렉터리가 없었다. 병합이 들여온 지금의 원천에는 **18A · 18R-1 · 18R-2 의 evidence** 가
 그 아래 있다 — 한 칸 위를 지우면 남의 산출물까지 지워져 되돌린 트리가 원천과 달라진다(그 판의 실측:
 `D` 19 · 트리 불일치 · 원천과 diff 1641 줄). 전칭식의 범위는 **이 slice 의 디렉터리**다.
 
@@ -124,10 +128,10 @@ git rm -rf --quiet -- \
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 63 · D 11** — 복원 목록과 삭제 목록 그대로다 |
+| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 64 · D 11** — 복원 목록과 삭제 목록 그대로다 |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 스테이징 diff **0 줄** · 남은 미추적 **0** |
 | ④·⑤ 컴파일·test | **트리 동일성으로 갈음한다**(아래 ⑥) — 복원된 트리가 원천 커밋의 트리와 **같은 객체**라 그 자리에서 돌리는 컴파일·test 는 이 복원이 아니라 원천을 재는 것이다 |
-| ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 `0f2706e0651c3c98920f8e8177e6eb98ce27c5b6` |
+| ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 `ea5ff25154756970c901a0e2fc6ad7d056a642db` |
 | ⑥ 게이트 | 같은 사유로 갈음한다. 원천은 main 의 병합 커밋이고 그 트리의 게이트는 main 의 것이다 |
 
 **표지 계수 — 「내 표지 0 · 남의 표지 보존」.** 표지는 **새 원천에 없는 어휘**에서 골랐고, 함께 만진
@@ -139,12 +143,14 @@ git rm -rf --quiet -- \
 | 내 표지 — runbook 의 재수집 절 표지(`14.7b`) · C0 질의 파일 언급 | 둘 다 **0** |
 | 내 표지 — capability-map 의 `OPEN-18C-` 행 | **0**(갈래 넷 문장도 0) |
 | 내 표지 — C0 조사 질의 파일 | **없다** |
+| 내 표지 — 이 라운드가 더한 test 둘(끝점 · 실 DB) | 둘 다 **0** |
 | **남의 표지 — #256 pulse 의 runbook 문단**(`왜 매시간인가`) | **3**(그대로) |
-| **남의 표지 — #248 이 고친 읽기 범위 OPEN 행의 새 문면** | **1**(그대로) · 그 아래 18A·18R-1 의 evidence 디렉터리도 **남았다** |
+| **남의 표지 — #248 이 고친 읽기 범위 OPEN 행의 새 문면** | **1**(그대로) |
+| **남의 표지 — 형제 slice 의 evidence 디렉터리** | `18a` · `18r1` · `18r2` 셋 다 **남았다** |
+| **남의 표지 — #253 이 들인 web 산출물 셋**(제삼자 고지 · 출처 게이트 · 번들 꼴 하네스) | 셋 다 **있다** |
 | 남의 표지 — 17I 업종제한 계약 행 / 17F-role 조사 통로 / main 리디자인 화면 | 1 줄 / 있다 / 2 줄 — 전부 그대로 |
 
-**실측 HEAD**: `12779f311d0d743be5ad4beec6407e11795cb415` — 이 브랜치의 **main 병합 커밋**이다(복원 원천을 옮긴 라운드이므로 실측
-자리가 그 커밋이다). 이 40자는 `git rev-parse --verify` 의 출력이고, `git cat-file -t` 가 `commit`
+**실측 HEAD**: `1da09ae5ad2e3b39b63da103f56ab25c93648a47` — 이 slice 의 **마지막 산출물 커밋**이다. 이 40자는 `git rev-parse --verify` 의 출력이고, `git cat-file -t` 가 `commit`
 를 내어 **그 객체가 실재함**을 확인했다(복원 원천도 같은 확인을 지난다).
 
 **이 뒤에 오는 커밋은 evidence 뿐이고, 그 파일은 전부 위 「삭제」 목록의 디렉터리 아래에 있다** —
