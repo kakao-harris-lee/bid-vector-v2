@@ -1,11 +1,13 @@
-// M13/13B — 터치 타깃 게이트가 **도는 화면**과 앱의 **자리 표**를 등식으로 묶는 술어.
+// M13/13B — 여정 게이트들이 **도는 화면**과 앱의 **자리 표**를 등식으로 묶는 술어.
+// M18/18R-2 — 그 표가 터치 spec 에서 여정의 공유 모듈(`e2e/journey/screens.ts`)로 옮겨 왔다.
 //
-// 게이트의 힘은 모집단에 달려 있다. 요소 축은 선택자 전수가 들지만 **화면 축**은 spec 안의 표라,
+// 게이트의 힘은 모집단에 달려 있다. 요소 축은 선택자 전수가 들지만 **화면 축**은 그 표라,
 // 새 화면이 자리 표에 들어와도 그 표에 적지 않으면 게이트가 그 화면에 대해 아무 말도 하지 않는다
 // (저장소 선례 — M9 에서 화면 E 카드가 마운트 목록 밖이라 그 공백에 위반이 살아 있었다).
 //
 // **AST 로 읽는다**(문자열 훑기가 아니다). 그리고 **import 하지 않는다**: 자리 표는 JSX 라
-// 들여오면 앱 트리 전체가 딸려 오고, spec 을 들여오면 vitest 가 Playwright test 를 수집한다.
+// 들여오면 앱 트리 전체가 딸려 오고, 여정 모듈을 들여오면 Playwright 의 `test` 가 vitest 레인으로
+// 딸려 온다.
 //
 // `web/src` **밖**에 사는 이유는 컴파일 경계다 — `src` 안의 test 가 `e2e/**` 를 들여오면 W-4 의
 // 「프로그램 전수가 `web/src` ∪ `web/node_modules` 안」 단언이 붉는다.
@@ -109,9 +111,15 @@ export function appScreenSlots(routesText) {
   return [...slots, ...standalone];
 }
 
-/** 터치 타깃 게이트가 도는 화면 표. */
+/**
+ * 여정 게이트들이 도는 화면 표 — **여정의 공유 모듈 한 자리**다(M18/18R-2).
+ *
+ * 앞 판은 터치 타깃 spec 안의 표를 읽었다. 둘째 게이트(대비)가 같은 전수를 돌아야 하는데 spec 이
+ * spec 을 들여오면 Playwright 가 그 test 를 두 번 수집하므로 표를 공유 모듈로 꺼냈다 — 이 술어가
+ * 보는 파일도 함께 옮겼다(부르는 자리가 경로를 든다).
+ */
 export function gateScreens(specText) {
-  return arrayEntries(parse(specText, 'touch-target.spec.ts'), 'TOUCH_TARGET_SCREENS', ['slotId', 'path'], 'spec');
+  return arrayEntries(parse(specText, 'screens.ts'), 'JOURNEY_SCREENS', ['slotId', 'path'], 'spec');
 }
 
 /**

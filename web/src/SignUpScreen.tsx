@@ -215,7 +215,7 @@ export function SignUpScreen() {
           사람이 이 주소를 직접 열었을 때도 뒤로 가기 말고는 길이 없다.
         */}
         <div className="mt-6 flex max-w-sm flex-col gap-2 text-sm text-ink-soft">
-          <span>이미 계정이 있으신가요?</span>
+          <span>이미 계정이 있습니까?</span>
           <LinkButton to={LOGIN_PATH} tone="secondary" fullWidth testId="go-login">
             로그인으로
           </LinkButton>

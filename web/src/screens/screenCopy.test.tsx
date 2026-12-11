@@ -61,8 +61,9 @@ import { WorksheetTimeline } from './WorksheetTimeline';
  * `title`·`aria-label` 은 따로 담는다 — 눈에 안 보이는 사유가 거기 산다.
  *
  * 금지 꼴의 **정본은 아래 `COPY_FORBIDDEN_SHAPES` 선언**이고 소스 층이 그것을 AST 로 읽는다.
- * 사본을 두지 않으려는 것이다 — 두 층이 한 모듈을 import 할 수 없고(W-4 가 `src` 밖 import 를
- * 막는다) `src` 의 TS 프로그램에는 node 타입이 없어 이 층이 데이터 파일도 읽을 수 없다.
+ * 사본을 두지 않으려는 것이다 — 두 층이 한 모듈을 import 할 수 없고(`src` 밖 모듈은 TS 프로그램에
+ * 들지 않아 그 import 가 `typecheck` 에서 멈춘다 · W-4 는 그 불변식을 단언한다) `src` 의 TS
+ * 프로그램에는 node 타입이 없어 이 층이 데이터 파일도 읽을 수 없다.
  */
 afterEach(cleanup);
 
@@ -117,6 +118,196 @@ export const COPY_FORBIDDEN_SHAPES = [
 const SHAPES: readonly { readonly name: string; readonly source: string }[] = COPY_FORBIDDEN_SHAPES;
 
 /**
+ * **문체 술어의 정본이 이 둘이다**(M18/18A D-8 · 지침 §1 끝). 금지 꼴과 **같은 관례**로 둔다 —
+ * 소스 층(`scripts/screen-copy-vocabulary.test.mjs`)이 이 파일을 AST 로 읽어 같은 집합을 쓴다.
+ *
+ * 술어는 **문장 하나**에 걸린다. 문장을 끊는 자리에 **줄표가 든다**(D-14): 술어가 문장 끝만
+ * 보므로, 줄표로 이어진 앞 절을 평서형으로 두면 마지막 절만 고쳐도 조용했다(걸음 1 실측 — 그
+ * 꼴이 사전에 열세 줄 있었다).
+ *
+ * 「십시오」·「하세요」는 끝이 아니라 **어디든** 문다. 지침이 요청의 꼴을 「~해 주세요」 하나로
+ * 정했으므로 그 둘은 문장 가운데 있어도 틀린 꼴이다.
+ *
+ * **끊는 자리는 쉼표·쌍점·쌍반점·여는 괄호까지다**(계약 갱신 ④ D-26 · cr r1 HIGH 2). D-14 가
+ * 줄표로 닫은 틈의 형제다 — 쉼표로 이은 앞 절을 평서형으로 두면 술어가 보지 못했고, 그것은
+ * 고의 회피가 아니라 **평범하게 쓰는 꼴**이라 조용히 들어온다.
+ */
+export const COPY_SENTENCE_BREAK = String.raw`[.!?\n·—,;:(]`;
+
+/**
+ * 문장 끝에서 **깎는 기호**. 꼴·끊는 자리와 **같은 관례로 한 선언**이다(D-27 · cr r1 MEDIUM 6) —
+ * 앞 판은 두 층에 글자까지 같은 사본으로 있었고, 한 층에만 기호를 더하면 두 층이 서로 다른 문장
+ * 집합을 재면서 **한 층이 조용해진다**(「한 층만 붉는다」가 아니다).
+ *
+ * **그 집합을 양성 대조가 잰다**(D-32 · cr r2 MEDIUM A). 「비면 던진다」·「길이가 0 이 아니다」는
+ * **비공허이고 옳음이 아니다** — 이 선언을 공백만 깎는 꼴로 바꿔도 두 층 전건이 초록이었고,
+ * 같은 모집단의 적중은 다섯 줄었다. 끝 기호를 **깎아야만** 붉는 문장을 두 층의 대조에 둔다:
+ * 이 집합은 「여는 괄호로 끊은 **뒤** 절」과 「낫표·줄임표·물결로 끝나는 절」을 받는 자리다.
+ *
+ * **열거가 아니라 성질이다**(계약 갱신 ⑦ D-37 · vr L-1). 앞 판은 **기호를 세어 적었고**, 그래서
+ * 적지 않은 기호마다 틈이 하나씩 났다 — 닫는 굽은 따옴표 · 별표 · 가운데 줄임표를 문장 끝에 붙이면
+ * 「다」가 끝에서 밀려나 두 층이 **모두 초록**이었다(실측). 집합을 늘리는 길은 다음 기호에서 또
+ * 열리므로, 세는 대신 **성질로 닫는다**: 문장 끝에서 **글자 · 결합 표지 · 숫자가 아닌 것**을 전부
+ * 깎는다. 앞 판이 적던 열다섯은 전부 이 성질 안이고(공백 · 따옴표 · 묶음표 · 낫표 · 줄임표 · 물결 ·
+ * 쉼표 · 쌍점 · 쌍반점), 세 틈도 같은 성질로 함께 닫힌다.
+ *
+ * **그래도 양성 대조가 선다**(D-32): 「비면 던진다」는 비공허이고 옳음이 아니다. 이 선언을 공백만
+ * 깎는 꼴로 바꾸면 두 층의 끝 기호 대조가 붉어야 한다 — 그 대조는 「여는 괄호로 끊은 **뒤** 절」과
+ * 「낫표 · 줄임표 · 물결 · 굽은 따옴표 · 별표 · 가운데 줄임표로 끝나는 절」을 함께 받는다.
+ *
+ * **경계**: 숫자를 남기는 까닭은 「…3안」처럼 숫자로 끝나는 절이 문장이기 때문이고, 결합 표지를
+ * 남기는 까닭은 그것이 앞 글자의 일부이기 때문이다. 그 둘을 깎으면 멀쩡한 문장의 끝이 잘린다.
+ */
+export const COPY_SENTENCE_TRIM = String.raw`[^\p{L}\p{M}\p{N}]*$`;
+
+/**
+ * 평서형의 예외를 **받침으로** 가른다(D-25 · cr r1 HIGH 1).
+ *
+ * 앞 판의 술어는 `(?<!니)다$` 였고, 「~습니다」를 지나보내려 둔 그 lookbehind 가 **「~아니다」·
+ * 「~지니다」도 함께** 지나보냈다 — 지침이 **본보기로 든 꼴**이 게이트를 지났고, 되돌림을 잡는
+ * 축이 없었다(사전에 넷 살아 있었다).
+ *
+ * `exceptLike` 는 **표본 한 글자 + 꼬리**다: 꼬리로 끝나는 문장 가운데 그 **앞 글자의 종성이
+ * 표본의 종성과 같은 것**만 서술로 받는다. 종성은 유니코드 한글 음절에서 센다
+ * (`(코드 - 0xAC00) % 28`) — 받침을 가진 음절을 열거하면(사백 자) 그 목록이 곧 우회 축이고,
+ * 낱말을 열거하면 다음 낱말이 조용히 지나간다.
+ */
+export const COPY_STYLE_SHAPES = [
+  // 문장 끝의 「다」는 「ㅂ니다」 꼴이다 — 「습니다」·「입니다」·「합니다」만 받는다.
+  { name: '평서형 서술', source: String.raw`다$`, exceptLike: '습니다' },
+  // 문장 끝의 「요」 앞은 「주세」다 — 해요체 서술(「남았어요」·「골라드려요」)과 「~가요?」를 문다.
+  { name: '해요체 서술', source: String.raw`(?<!주세)요$|죠$` },
+  // 요청의 꼴은 하나다(지침 §1 셋째 줄).
+  { name: '「십시오」·「하세요」', source: String.raw`십시오|하세요` },
+] as const;
+
+/**
+ * **두 층이 같은 표본에 같은 판정을 낸다**(D-32 · cr r2 LOW B).
+ *
+ * 로직은 두 벌이고 **합칠 수 없다**: 렌더 층은 `src` 안이고 소스 층은 `web/scripts` 인데, `src`
+ * 밖 모듈은 TS 프로그램에 들지 않아 그 import 가 **`typecheck` 에서 멈춘다**(TS7016 — W-4 는 그
+ * 불변식을 단언하는 쪽이고, 그 .mjs 는 프로그램에 없으므로 게이트가 볼 것이 없다). 반대 방향은
+ * test 파일을 import 해 describe 를 두 번 등록하는 길이라 쓰지 않는다.
+ *
+ * 그래서 **등식이 둘을 묶는다** — 표본마다 걸려야 하는 술어의 이름을 적고(빈 글자는 「걸리지
+ * 않는다」), 두 층이 **각자** 그 표와 맞댄다. 출력을 서로 비교하는 것보다 센 자리다: 기대 판정이
+ * 표에 박히므로 두 층이 **함께 틀리는** 꼴도 잡힌다.
+ *
+ * 다듬기 집합이 없으면 성립하지 않는 표본 둘이 이 표에 있다(낫표로 끝나는 절 · 괄호로 싼 절).
+ */
+export const COPY_STYLE_SAMPLES = [
+  // 지침이 쓰라고 한 꼴 — 걸리지 않는다.
+  { text: '아직 받지 못했습니다', shapes: '' },
+  { text: '금액을 직접 입력해 주세요', shapes: '' },
+  { text: '로그아웃하시겠습니까?', shapes: '' },
+  { text: '판정 보류', shapes: '' },
+  // 쓰지 않는 꼴 셋.
+  { text: '아직 판정하지 않는다', shapes: '평서형 서술' },
+  { text: '정보를 채우면 더 정확히 골라드려요', shapes: '해요체 서술' },
+  { text: '금액을 직접 입력하십시오.', shapes: '「십시오」·「하세요」' },
+  // 받침으로 가르는 자리(D-25) — 「니다」로 끝나도 ㅂ 받침이 없으면 평서형이다.
+  { text: '낙찰자가 내가 아니다', shapes: '평서형 서술' },
+  { text: '그 칸은 사유를 지니다', shapes: '평서형 서술' },
+  { text: '투찰의 기준이 되는 금액입니다', shapes: '' },
+  // 끊긴 앞 절(D-14 · D-26) — 마지막 절만 고친 줄.
+  { text: '낙찰자가 없다 — 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다, 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다; 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  { text: '낙찰자가 없다: 판정하지 못한 것과 다릅니다', shapes: '평서형 서술' },
+  /*
+    **다듬기 집합이 없으면 이 둘이 조용하다**(D-32). 앞은 낫표를 깎아야 「다」가 문장 끝에 서고,
+    뒤는 여는 괄호로 끊은 **뒤** 절의 닫는 괄호를 깎아야 선다.
+  */
+  { text: '값이 없다」', shapes: '평서형 서술' },
+  { text: '(판정하지 않는다)', shapes: '평서형 서술' },
+  // 열거를 성질로 바꾼 뒤 함께 닫히는 셋(D-37) — 앞 판의 집합에는 이 글자가 없어 조용했다.
+  { text: '값이 없다”', shapes: '평서형 서술' },
+  { text: '값이 없다*', shapes: '평서형 서술' },
+  { text: '값이 없다⋯', shapes: '평서형 서술' },
+  // 「죠」는 「지요」의 준말이고 같은 문체다(D-38) — 술어가 이름 붙인 부류의 빈칸이었다.
+  { text: '아직 받지 못했죠', shapes: '해요체 서술' },
+  { text: '담기 · 수동 · 맞춤법 교정 대조', shapes: '' },
+  // 이름도 「다」·「요」로 끝내지 않는다(D-31) — 오탐이 아니라 양성이다.
+  { text: '추가 입력 필요', shapes: '해요체 서술' },
+  { text: '추가 입력이 필요함', shapes: '' },
+] as const;
+
+const STYLE_SHAPES: readonly {
+  readonly name: string;
+  readonly source: string;
+  readonly exceptLike?: string;
+}[] = COPY_STYLE_SHAPES;
+
+/** 한글 음절의 **종성 색인** — 같은 받침인가를 두 층이 같은 산술로 센다. */
+const HANGUL_SYLLABLE_BASE = 0xac00;
+const HANGUL_JONGSEONG_COUNT = 28;
+
+const jongseongOf = (syllable: string): number | null => {
+  const code = syllable.codePointAt(0);
+  if (code === undefined) {
+    return null;
+  }
+  const offset = code - HANGUL_SYLLABLE_BASE;
+  return offset < 0 || offset >= 11172 ? null : offset % HANGUL_JONGSEONG_COUNT;
+};
+
+/** 꼴의 예외에 걸리는가 — 꼬리가 같고 **그 앞 글자의 받침**이 표본과 같을 때만 참이다. */
+function matchesExcept(sentence: string, exceptLike: string): boolean {
+  const tail = exceptLike.slice(1);
+  if (!sentence.endsWith(tail) || sentence.length <= tail.length) {
+    return false;
+  }
+  const before = sentence.at(-(tail.length + 1));
+  const sample = jongseongOf(exceptLike);
+  const actual = before === undefined ? null : jongseongOf(before);
+  return sample !== null && actual !== null && sample === actual;
+}
+
+/**
+ * **데이터로 오는 글자** — 공고 제목 · 수요기관 이름 · 운영자가 적은 메모. 문체 게이트의 경계가
+ * 이 셋을 읽는다(D-8). 메모를 **평서형으로** 둔 것이 그 경계를 지게 한다: 운영자가 적은 말은
+ * 이 지침의 대상이 아니므로, 경계를 걷으면 그 메모 한 줄에서 게이트가 붉어야 한다(음성 대조).
+ */
+const NOTICE_TITLE = '합성 공고';
+const DEMAND_AGENCY_NAME = '합성 수요기관';
+const OPERATOR_MEMO = '현장 설명회에 참석했다';
+
+/**
+ * **데이터 자리** — 이 게이트의 대상은 **이 제품이 쓴 문장**이고 공고 제목·기관명·운영자가 적은
+ * 메모는 대상이 아니다(D-8). 그 경계를 DOM 표지가 아니라 **fixture 가 준 값**으로 가른다:
+ * 표지는 저자가 달 수 있으므로 「문장을 데이터 자리로 표시한다」가 우회로가 된다.
+ *
+ * 값을 **지운 뒤** 문장을 끊는다 — 통째로 빼면 같은 텍스트 노드에 붙은 제품 문장까지 함께
+ * 빠진다(「<제목> 입찰함에 담기」의 뒷 절).
+ */
+const FIXTURE_DATA_TEXTS: readonly string[] = [NOTICE_TITLE, DEMAND_AGENCY_NAME, OPERATOR_MEMO];
+
+const withoutFixtureData = (piece: string): string =>
+  FIXTURE_DATA_TEXTS.reduce((text, data) => text.split(data).join(''), piece);
+
+/** 한 조각의 문장들 — 데이터를 지우고 끊은 뒤 한글이 든 것만 남긴다. */
+function sentencesOf(piece: string): readonly string[] {
+  return withoutFixtureData(piece)
+    .split(new RegExp(COPY_SENTENCE_BREAK, 'u'))
+    .map((one) => one.replace(new RegExp(COPY_SENTENCE_TRIM, 'u'), '').trim())
+    .filter((one) => /[\uac00-\ud7a3]/u.test(one));
+}
+
+/** 한 조각에서 걸린 문체 술어 전수 — 첫 적중에서 멈추지 않는다(진단이 흐려진다). */
+export function styleHitsIn(piece: string): readonly string[] {
+  return sentencesOf(piece).flatMap((sentence) =>
+    STYLE_SHAPES.filter(
+      (shape) =>
+        new RegExp(shape.source, 'u').test(sentence) &&
+        !(shape.exceptLike !== undefined && matchesExcept(sentence, shape.exceptLike)),
+    ).map((shape) => `[${shape.name}] ${sentence}`),
+  );
+}
+
+const styleSweep = (root: ParentNode): readonly string[] =>
+  piecesOf(root).flatMap((piece) => styleHitsIn(piece).map((found) => `${found} :: ${piece.trim().slice(0, 70)}`));
+
+/**
  * **걷어 낸 문구의 정본은 이 파일이 아니다**(M17/17A 리뷰 r1 cr ③) — `display/featureNames.ts`
  * 의 `RETIRED_COPY` 하나이고, 그것을 읽는 자리가 셋이다: 이 층 · 화면 C 의 test · 소스 층
  * 게이트. 앞 판은 선언이 여기 있었고 화면 C 가 같은 글자를 **다시 적어**, 사전을 만든 바로 그
@@ -162,7 +353,7 @@ function savedRecordRow(amountWon: number): BidRecordView {
     drawNumbers: [2, 7],
     evidenceRef: null,
     evidenceRetainUntil: null,
-    memo: '현장 설명회 참석',
+    memo: OPERATOR_MEMO,
   };
 }
 
@@ -377,8 +568,8 @@ function noticeRow(offsetDays: number): NoticeSummary {
     noticeNumber: `${NOTICE_NUMBER}-${offsetDays}`,
     noticeRound: ROUND,
     status: 'Open',
-    title: '합성 공고',
-    demandAgencyName: '합성 수요기관',
+    title: NOTICE_TITLE,
+    demandAgencyName: DEMAND_AGENCY_NAME,
     noticeAgencyName: null,
     baseAmountWon: 1_200_000_000,
     baseAmountCurrency: 'KRW',
@@ -688,6 +879,146 @@ describe('문면 게이트 — 렌더한 DOM 에 개발 코드가 0 이다', () 
   });
 });
 
+describe('문체 게이트 — 렌더한 DOM 이 한 문체로 선다 (M18/18A D-8)', () => {
+  it('카드 · 표 전수 · 빈 자리 전수', () => {
+    const { container } = renderAll();
+    expect(styleSweep(container)).toEqual([]);
+  });
+
+  it('라우트 오류 경계', () => {
+    const { container } = renderRouteBoundary();
+    expect(styleSweep(container)).toEqual([]);
+  });
+
+  /**
+   * **술어와 모집단이 비지 않았다.** 하한은 오늘 실측의 바닥이고(늘어나는 쪽은 자유다) 그 수가
+   * 0 이면 위 두 단언이 공허하다.
+   */
+  it('술어 셋 · 끊는 자리 · 다듬기 집합 · 끊어 낸 문장의 하한', () => {
+    expect(STYLE_SHAPES.length).toBe(3);
+    // 끊는 자리와 다듬기 집합이 **한 선언**이다(D-26 · D-27). 소스 층이 이 선언을 AST 로 읽는다.
+    for (const mark of ['—', ',', ';', ':', '(']) {
+      expect(COPY_SENTENCE_BREAK, `끊는 자리에 ${mark} 가 없다`).toContain(mark);
+    }
+    expect(COPY_SENTENCE_TRIM.length).toBeGreaterThan(0);
+    const { container } = renderAll();
+    const sentences = piecesOf(container).flatMap((piece) => sentencesOf(piece));
+    expect(sentences.length).toBeGreaterThanOrEqual(200);
+  });
+});
+
+describe('문체 게이트 — 양성·음성 대조 (렌더 층)', () => {
+  /** 술어 셋이 각각 **제 꼴만** 문다. 심은 세 줄이 같은 조립 경로(`styleHitsIn`)를 지난다. */
+  it.each([
+    ['평서형 서술', '판정하지 않는다'],
+    ['해요체 서술', '정보를 채우면 더 정확히 골라드려요'],
+    ['「십시오」·「하세요」', '금액을 직접 입력하십시오.'],
+  ])('심은 %s 한 줄이 붉는다', (name, planted) => {
+    const hits = styleHitsIn(planted);
+    expect(hits.length, `${planted} 가 어느 술어에도 걸리지 않았다`).toBeGreaterThan(0);
+    expect(hits.some((one) => one.startsWith(`[${name}]`)), `${name} 이 아니라 ${hits.join(' / ')} 로 걸렸다`).toBe(true);
+  });
+
+  /**
+   * **줄표 앞의 절도 같은 술어를 받는다**(D-14). 마지막 절을 지침의 꼴로 고치고 앞 절을 평서형으로
+   * 두는 것이 이 게이트의 우회로였다 — 앞 판의 술어는 그 줄을 지나쳤다.
+   */
+  it.each([
+    ['줄표', '낙찰자가 없다 — 판정하지 못한 것과 다릅니다'],
+    ['쉼표', '낙찰자가 없다, 판정하지 못한 것과 다릅니다'],
+    ['쌍점', '낙찰자가 없다: 판정하지 못한 것과 다릅니다'],
+    ['쌍반점', '낙찰자가 없다; 판정하지 못한 것과 다릅니다'],
+    ['여는 괄호', '낙찰자가 없다(판정하지 못한 것과 다릅니다)'],
+  ])('마지막 절만 고친 줄이 붉는다 — %s 앞 절을 본다', (_mark, planted) => {
+    const hits = styleHitsIn(planted);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toContain('[평서형 서술]');
+    expect(hits[0]).toContain('낙찰자가 없다');
+  });
+
+  /**
+   * **표본 전수가 선언의 판정과 같다**(D-32 · cr r2 LOW B). 이 표가 두 층을 묶는 등식이고,
+   * 소스 층이 **같은 선언을 AST 로 읽어** 같은 주장을 든다 — 로직이 두 벌인 동안 그 등식이
+   * 「같은 표본에 같은 판정」을 지킨다.
+   *
+   * 표본에는 **다듬기 집합이 없으면 조용해지는 둘**이 있다(D-32 · 낫표로 끝나는 절 · 괄호로 싼
+   * 절). 그 집합을 공백만 깎는 꼴로 바꿔치우면 이 단언이 붉는다.
+   */
+  it.each(COPY_STYLE_SAMPLES)('표본의 판정이 선언과 같다 — $text', ({ text, shapes }) => {
+    const expected = shapes === '' ? [] : shapes.split(' · ');
+    const names = styleHitsIn(text).map((one) => /^\[([^\]]+)\]/u.exec(one)?.[1] ?? '');
+    expect([...new Set(names)].sort()).toEqual([...expected].sort());
+  });
+
+  /** 표본 집합이 **두 쪽을 다** 든다 — 한쪽만 있으면 위 전수가 반쪽이다. */
+  it('표본에 걸리는 것과 걸리지 않는 것이 함께 있다', () => {
+    const hit = COPY_STYLE_SAMPLES.filter((one) => one.shapes !== '');
+    const kept = COPY_STYLE_SAMPLES.filter((one) => one.shapes === '');
+    expect(hit.length).toBeGreaterThanOrEqual(10);
+    expect(kept.length).toBeGreaterThanOrEqual(4);
+    // 술어 셋이 **각각** 표본에 적어도 한 번 선다 — 축 하나가 비면 그 축의 등식이 공허하다.
+    for (const shape of STYLE_SHAPES) {
+      expect(hit.some((one) => one.shapes.includes(shape.name)), shape.name).toBe(true);
+    }
+  });
+
+  /**
+   * **다듬기 집합이 일을 한다**(D-32). 끝 기호를 깎아야만 서는 문장 둘이고, 그 집합을 공백만
+   * 깎는 꼴로 바꿔치우면 **이 둘이 조용해진다**(변이로 실측). 「비면 던진다」가 재지 못하는 자리다.
+   */
+  it.each([
+    '값이 없다」',
+    '(판정하지 않는다)',
+    '판정하지 않는다…',
+    '값이 없다~',
+    // 열거를 성질로 바꾼 뒤 함께 닫히는 셋(D-37 · vr L-1).
+    '값이 없다”',
+    '값이 없다*',
+    '값이 없다⋯',
+  ])(
+    '끝 기호를 깎아야 서는 문장이 붉는다 — %s',
+    (planted) => {
+      const hits = styleHitsIn(planted);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0]).toContain('[평서형 서술]');
+    },
+  );
+
+  /** 지침이 쓰라고 한 꼴은 걸리지 않는다 — 넓어지는 변이는 이쪽이 잡는다. */
+  it('지침의 꼴 넷이 걸리지 않는다', () => {
+    const kept = [
+      '아직 받지 못했습니다',
+      '금액을 직접 입력해 주세요',
+      '로그아웃하시겠습니까?',
+      '담기 · 다시 불러오기 · 판정 보류',
+      '이 금액은 그 추첨이 기초금액과 같게 뽑혀도 하한에 못 미칩니다. 공고문에서 직접 확인해 주세요',
+    ];
+    expect(kept.filter((one) => styleHitsIn(one).length > 0)).toEqual([]);
+  });
+
+  /**
+   * **데이터 자리는 대상이 아니다**(D-8) — 그 경계가 fixture 가 준 값에서 온다. 운영자가 적은
+   * 메모는 평서형이고, 경계가 그것을 지워야 이 단언이 선다.
+   *
+   * **경계가 공허하지 않다**: 같은 글자를 fixture 밖에서 주면 붉는다. 즉 면제는 「메모라고
+   * 표시했으니까」가 아니라 「그 값이 fixture 가 준 데이터이니까」다.
+   */
+  it('운영자 메모는 걸리지 않고, 같은 글자가 데이터 밖에 서면 걸린다', () => {
+    expect(OPERATOR_MEMO).toMatch(/[^니]다$/u);
+    expect(styleHitsIn(OPERATOR_MEMO)).toEqual([]);
+    expect(styleHitsIn(`메모: ${OPERATOR_MEMO}`)).toEqual([]);
+    // 데이터 밖의 같은 꼴 — 한 글자만 다르게 해도 경계를 지나지 못한다.
+    expect(styleHitsIn('현장 설명회에 참석했다고 적었다').length).toBeGreaterThan(0);
+  });
+
+  /** 데이터를 **지우고** 끊으므로 같은 노드에 붙은 제품 문장은 그대로 재어진다. */
+  it('데이터 옆의 제품 문장은 경계를 지나지 않는다', () => {
+    const hits = styleHitsIn(`${NOTICE_TITLE} 입찰함에 담았다`);
+    expect(hits.length).toBeGreaterThan(0);
+    expect(hits[0]).toContain('[평서형 서술]');
+  });
+});
+
 describe('문면 게이트 — 라우트 경계가 던진 값의 원문을 보이지 않는다', () => {
   it('원문 조각이 그려지지 않고 다시 시도가 있다', () => {
     renderRouteBoundary();
@@ -798,10 +1129,19 @@ describe('문면 게이트 — 양성·음성 대조', () => {
   it('D-day 네 값이 실제 배지로 그려지고 걸리지 않는다', () => {
     const { container } = renderAll();
     const drawn = piecesOf(container);
+    /*
+      **기대 글자를 손으로 적지 않는다**(M18/18R-2 · 계약 D-7 · 사후 리뷰 L-5). 앞 판은 당일의
+      글자(`'오늘'`)만 사본으로 들었고 — 표시 함수가 그 글자의 출처인데 그 한 칸만 손으로 적혀
+      있었다. 도장의 큰 글자는 그 함수가 내는 값이므로 **거기서 뽑는다**: 함수를 고치면 이 단언이
+      새 글자를 요구하고, 사본이 남아 옛 글자를 요구하는 일이 없다.
+    */
     for (const offset of DEADLINE_OFFSETS_IN_DAYS) {
-      const expected = offset === 0 ? '오늘' : timeDisplay.dayCountText(offset);
-      expect(expected).not.toBeNull();
-      expect(drawn.some((piece) => piece.includes(expected ?? ''))).toBe(true);
+      // 입력은 **그려진 카드가 받은 그 값**이다 — 식을 다시 적지 않는다.
+      const stamp = timeDisplay.deadlineStampOf(noticeRow(offset).deadlineAt, NOW);
+      expect(stamp.shape, `${offset}일 뒤가 도장 꼴이 아니다`).toBe('stamp');
+      const expected = stamp.shape === 'stamp' ? stamp.day : '';
+      expect(expected).not.toBe('');
+      expect(drawn.some((piece) => piece.includes(expected)), `${offset}일: ${expected}`).toBe(true);
     }
   });
 

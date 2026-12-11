@@ -37,65 +37,93 @@ const RENDER_LAYER = 'screens/screenCopy.test.tsx';
  */
 const RETIRED_DECLARATION = 'display/featureNames.ts';
 
+/** 장부의 **이름** — 선언을 찾는 자리와 D-39 의 참조 등식이 같은 글자를 쓴다. */
+const RETIRED_COPY_NAME = 'RETIRED_COPY';
+
 /* ── 금지 꼴 — 두 층이 읽는 한 자리 ───────────────────────────────────────────── */
 
 /**
- * 금지 꼴을 **렌더 층의 선언에서** 읽는다(AST — 문자열 grep 은 주석 한 줄로 열린다). 정본이 그
- * 파일에 있는 이유는 경계다: `src` 의 TS 프로그램에는 node 타입이 없어 그 층이 데이터 파일을
- * 읽을 수 없다. 사본을 두는 대신 **한 선언을 두 층이 나눠 쓴다**.
+ * 금지 꼴·문체 꼴을 **렌더 층의 선언에서** 읽는다(AST — 문자열 grep 은 주석 한 줄로 열린다).
+ * 정본이 그 파일에 있는 이유는 경계다: `src` 의 TS 프로그램에는 node 타입이 없어 그 층이 데이터
+ * 파일을 읽을 수 없다. 사본을 두는 대신 **한 선언을 두 층이 나눠 쓴다**.
  *
- * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고, 그 상태에서 게이트는 초록을 보고한다.
+ * **reader 는 한 벌이다**(cr r3 LOW 2). 앞 판은 이 함수가 「선언 찾기 → `as` 벗기기 → 원소 순회 →
+ * 키 읽기 → 비면 던지기」를 [objectLiteralsOf] 와 같은 모양으로 **다시 썼다** — 「로직이 두 벌」을
+ * 고치던 라운드가 세 벌째를 더한 꼴이었다. 필수 키·선택 키를 인자로 받는 하나로 접었고, 이
+ * 함수는 그 호출의 이름만 남는다(비면 그쪽이 던진다).
  */
-export function shapesOf(text) {
+/**
+ * 리터럴 하나의 글자 — **폴백을 두지 않는다**(cr r2 LOW B). `String.raw` 태그 템플릿에서
+ * `rawText` 가 없으면 이스케이프가 해석된 `text` 로 **조용히 약해진다**(`\\s` 가 `s` 가 된다).
+ * 그 자리를 던지게 둔다.
+ */
+function literalTextOf(value, where) {
+  if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
+    return value.text;
+  }
+  if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
+    if (value.template.rawText === undefined) {
+      throw new Error(`${where} 의 태그 템플릿에서 rawText 를 읽지 못했다 — 해석된 글자로 갈음하지 않는다`);
+    }
+    return value.template.rawText;
+  }
+  throw new Error(`${where} 가 리터럴이 아니다`);
+}
+
+/**
+ * 선언 하나의 **객체 리터럴 배열**을 읽는다. 금지 꼴 · 문체 꼴 · 표본 표가 같은 자리를 쓴다.
+ * **비면 던진다** — 빈 집합은 모든 판정을 공허하게 만들고 그 상태에서 게이트는 초록을 보고한다.
+ */
+export function objectLiteralsOf(text, name, required, optional = []) {
   const source = sourceOf(RENDER_LAYER, text);
-  let shapes = null;
+  let found = null;
   ts.forEachChild(source, (node) => {
     if (!ts.isVariableStatement(node)) {
       return;
     }
     for (const declaration of node.declarationList.declarations) {
-      if (
-        !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== 'COPY_FORBIDDEN_SHAPES' ||
-        declaration.initializer === undefined
-      ) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || declaration.initializer === undefined) {
         continue;
       }
-      const array = ts.isAsExpression(declaration.initializer)
-        ? declaration.initializer.expression
-        : declaration.initializer;
+      const array = ts.isAsExpression(declaration.initializer) ? declaration.initializer.expression : declaration.initializer;
       if (!ts.isArrayLiteralExpression(array)) {
         continue;
       }
-      shapes = array.elements.map((element) => {
+      found = array.elements.map((element) => {
         if (!ts.isObjectLiteralExpression(element)) {
-          throw new Error('금지 꼴 선언의 원소가 객체 리터럴이 아니다');
+          throw new Error(`${name} 선언의 원소가 객체 리터럴이 아니다`);
         }
-        const read = (key) => {
+        const read = (key, isOptional) => {
           const property = element.properties.find(
             (one) => ts.isPropertyAssignment(one) && one.name.getText(source) === key,
           );
           if (property === undefined || !ts.isPropertyAssignment(property)) {
-            throw new Error(`금지 꼴 선언에 ${key} 가 없다`);
+            if (isOptional) {
+              return undefined;
+            }
+            throw new Error(`${name} 선언에 ${key} 가 없다`);
           }
-          const value = property.initializer;
-          if (ts.isStringLiteral(value) || ts.isNoSubstitutionTemplateLiteral(value)) {
-            return value.text;
-          }
-          // `String.raw` 태그 템플릿 — 이스케이프를 그대로 쓰려고 그 꼴로 적는다.
-          if (ts.isTaggedTemplateExpression(value) && ts.isNoSubstitutionTemplateLiteral(value.template)) {
-            return value.template.rawText ?? value.template.text;
-          }
-          throw new Error(`금지 꼴 선언의 ${key} 가 리터럴이 아니다`);
+          return literalTextOf(property.initializer, `${name}.${key}`);
         };
-        return { name: read('name'), source: read('source') };
+        const record = {};
+        for (const key of required) {
+          record[key] = read(key, false);
+        }
+        for (const key of optional) {
+          record[key] = read(key, true);
+        }
+        return record;
       });
     }
   });
-  if (shapes === null || shapes.length === 0) {
-    throw new Error('렌더 층에서 금지 꼴 선언을 읽지 못했다');
+  if (found === null || found.length === 0) {
+    throw new Error(`렌더 층에서 선언(${name})을 읽지 못했다`);
   }
-  return shapes;
+  return found;
+}
+
+export function shapesOf(text, name = 'COPY_FORBIDDEN_SHAPES') {
+  return objectLiteralsOf(text, name, ['name', 'source'], ['exceptLike']);
 }
 
 /**
@@ -119,7 +147,7 @@ export function retiredDeclarationElementsOf(text, path = RETIRED_DECLARATION) {
     for (const declaration of node.declarationList.declarations) {
       if (
         !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== 'RETIRED_COPY' ||
+        declaration.name.text !== RETIRED_COPY_NAME ||
         declaration.initializer === undefined
       ) {
         continue;
@@ -160,6 +188,84 @@ export function forbiddenIn(value, shapes) {
     }
   }
   return found;
+}
+
+/**
+ * 문장을 **끊는 꼴과 끝에서 깎는 꼴**의 원문 — 정본은 렌더 층의 선언 하나다(D-14 · D-27).
+ * 사본을 두면 한 층의 기호 추가가 다른 층에 닿지 않고, 두 층이 서로 다른 문장 집합을 재면서
+ * **한 층이 조용해진다**. **비면 던진다.**
+ */
+export function sentencePatternOf(text, name) {
+  const source = sourceOf(RENDER_LAYER, text);
+  let found = null;
+  ts.forEachChild(source, (node) => {
+    if (!ts.isVariableStatement(node)) {
+      return;
+    }
+    for (const declaration of node.declarationList.declarations) {
+      if (!ts.isIdentifier(declaration.name) || declaration.name.text !== name || declaration.initializer === undefined) {
+        continue;
+      }
+      found = literalTextOf(declaration.initializer, name);
+    }
+  });
+  if (found === null || found === '') {
+    throw new Error(`렌더 층에서 문장 꼴(${name})을 읽지 못했다`);
+  }
+  return found;
+}
+
+/**
+ * 한 조각의 문장들 — 소스 층의 조각은 **노드 단위**라 치환 자리가 이미 갈려 있다(템플릿의
+ * head·middle·tail 이 각자 조각이다). 그래서 이 층에는 데이터 경계가 없다: 리터럴은 전부 이
+ * 제품이 쓴 글자다.
+ */
+export function sentencesOf(value, breakSource, trimSource) {
+  return value
+    .split(new RegExp(breakSource, 'u'))
+    .map((one) => one.replace(new RegExp(trimSource, 'u'), '').trim())
+    .filter((one) => /[\uac00-\ud7a3]/u.test(one));
+}
+
+/**
+ * 한글 음절의 **종성 색인** — 렌더 층과 같은 산술이다(D-25). 받침을 가진 음절을 열거하지
+ * 않는 것이 요점이다: 열거는 그 자체가 우회 축이고 낱말 열거는 다음 낱말을 지나보낸다.
+ */
+const HANGUL_SYLLABLE_BASE = 0xac00;
+const HANGUL_JONGSEONG_COUNT = 28;
+const HANGUL_SYLLABLE_COUNT = 11172;
+
+function jongseongOf(syllable) {
+  const code = syllable === undefined ? undefined : syllable.codePointAt(0);
+  if (code === undefined) {
+    return null;
+  }
+  const offset = code - HANGUL_SYLLABLE_BASE;
+  return offset < 0 || offset >= HANGUL_SYLLABLE_COUNT ? null : offset % HANGUL_JONGSEONG_COUNT;
+}
+
+/** 꼴의 예외에 걸리는가 — 꼬리가 같고 **그 앞 글자의 받침**이 표본과 같을 때만 참이다. */
+function matchesExcept(sentence, exceptLike) {
+  const tail = exceptLike.slice(1);
+  if (!sentence.endsWith(tail) || sentence.length <= tail.length) {
+    return false;
+  }
+  const sample = jongseongOf(exceptLike);
+  const actual = jongseongOf(sentence.at(-(tail.length + 1)));
+  return sample !== null && actual !== null && sample === actual;
+}
+
+/** 한 조각에서 걸린 문체 술어 전수 — 첫 적중에서 멈추지 않는다. */
+export function styleHitsIn(value, styleShapes, breakSource, trimSource) {
+  return sentencesOf(value, breakSource, trimSource).flatMap((sentence) =>
+    styleShapes
+      .filter(
+        (shape) =>
+          new RegExp(shape.source, 'u').test(sentence) &&
+          !(shape.exceptLike !== undefined && matchesExcept(sentence, shape.exceptLike)),
+      )
+      .map((shape) => `[${shape.name}] ${sentence}`),
+  );
 }
 
 /* ── 등록부의 유도 — capability map §0.6 ──────────────────────────────────────── */
@@ -234,6 +340,56 @@ const literalOf = (node) => {
 
 const sourceOf = (path, text) =>
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true, path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+/**
+ * JSX 의 **문자 참조**(`&이름;` · `&#수;` · `&#x수;`). 계약 갱신 ⑦ D-36.
+ *
+ * 왜 해석하지 않고 **금지**하는가: 해석하려면 이름 표를 들여야 하고 그 표가 또 하나의 열거다 —
+ * 표에 없는 이름마다 틈이 하나씩 난다. 금지는 표가 없다.
+ *
+ * 왜 이 두 자리뿐인가: 문자 참조가 **글자로 풀리는** 곳이 거기다. JSX 글자(`<p>…&nbsp;</p>`)와
+ * JSX 속성의 문자열(`title="…&hellip;"`)은 브라우저가 참조를 푼다. 같은 글자가 JS 식 안의
+ * 문자열(`{'…&nbsp;'}`)에 있으면 **풀리지 않고 그대로 보인다** — 그것은 문체가 아니라 오타이고
+ * 이 게이트의 일이 아니다.
+ *
+ * 왜 필요한가: TS AST 는 `JsxText.text` 에 참조를 **푼 적 없는 채로** 담는다(실측). 그래서 문장
+ * 끝의 `&nbsp;` 가 「다」를 끝에서 밀어내 문체 술어가 조용해졌다 — 렌더 층이 마운트하지 않는
+ * 화면 넷에서 두 층이 모두 초록이었다. 같은 추출을 쓰는 금지 꼴·걷은 문구 판정의 같은 틈도
+ * 이 금지로 함께 닫힌다.
+ */
+const CHARACTER_REFERENCE = /&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);/gu;
+
+export function characterReferencesOf(root = srcDir, extra = new Map()) {
+  const found = [];
+  const files = [
+    ...screenFilesIn(root).map((relative) => [relative, readFileSync(resolve(root, relative), 'utf8')]),
+    ...extra,
+  ];
+  for (const [path, text] of files) {
+    const source = sourceOf(path, text);
+    const visit = (node) => {
+      // 두 자리만 본다. JSX 속성의 값이 중괄호 식이면 그 안의 문자열은 풀리지 않으므로 뺀다.
+      const where = ts.isJsxText(node)
+        ? 'JSX 글자'
+        : ts.isStringLiteral(node) && node.parent !== undefined && ts.isJsxAttribute(node.parent)
+          ? 'JSX 속성'
+          : undefined;
+      if (where !== undefined) {
+        for (const hit of node.text.matchAll(CHARACTER_REFERENCE)) {
+          found.push({
+            file: path,
+            line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+            where,
+            value: hit[0],
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return found;
+}
 
 /**
  * `src/**` 전수의 문자열. `extra` 는 **합성 원문**을 같은 추출 경로로 흘려보내는 자리다(양성
@@ -353,6 +509,10 @@ export function renderedElementsOf(text, path = RENDER_LAYER) {
 
 const renderLayer = readFileSync(resolve(srcDir, RENDER_LAYER), 'utf8');
 const shapes = shapesOf(renderLayer);
+const styleShapes = shapesOf(renderLayer, 'COPY_STYLE_SHAPES');
+const sentenceBreak = sentencePatternOf(renderLayer, 'COPY_SENTENCE_BREAK');
+const sentenceTrim = sentencePatternOf(renderLayer, 'COPY_SENTENCE_TRIM');
+const styleSamples = objectLiteralsOf(renderLayer, 'COPY_STYLE_SAMPLES', ['text', 'shapes']);
 const retiredDeclaration = retiredDeclarationElementsOf(readFileSync(resolve(srcDir, RETIRED_DECLARATION), 'utf8'));
 const retired = retiredDeclaration.map((one) => one.value);
 // **모듈 꼭대기에서 부른다**(선례 `screen-card-coverage.test.mjs` 와 같은 자리). 이 호출은 TS
@@ -469,6 +629,222 @@ describe('문면 게이트 — 걷어 낸 문구가 화면에 돌아오지 않�
     expect(kept.length, '선언 파일이 통째로 빠졌다 — 차감이 파일 단위다').toBeGreaterThan(0);
     // 비공허: 남은 것 가운데 적어도 하나가 **렌더되는 사전 값**이다.
     expect(kept.map((one) => one.value)).toContain('자격·하한 근거 확인');
+  });
+});
+
+describe('문체 게이트 — src 전수가 한 문체로 선다 (M18/18A D-8 · D-13)', () => {
+  /**
+   * **모집단이 전수다**(D-13). 빼는 것은 걷어 낸 문구 장부의 **선언 하나**뿐이고(그 차감은 위
+   * 절이 파일 아닌 **원소 노드**로 좁혀 두었다 — 같은 `scanned` 를 쓴다), 그 밖의 차감을 하나 더
+   * 두면 그것이 곧 우회 축이 된다.
+   *
+   * **`throw` 의 문면도 모집단 안이다.** 지침 §1 끝이 개발 오류 문면에도 같은 문체를 요구하는
+   * 이유가 이것이다: 게이트가 「화면에 닿지 않는 문장」을 따로 가르면 그 가름이 우회로가 된다
+   * (문장을 `throw` 안으로 옮기면 지나간다).
+   */
+  it('src 전수의 DOM 에 닿을 수 있는 문장이 지침의 문체를 벗어나지 않는다', () => {
+    const hits = scanned
+      .flatMap((one) =>
+        styleHitsIn(one.value, styleShapes, sentenceBreak, sentenceTrim).map((found) => `${one.file}:${one.line} ${found}`),
+      )
+      .sort();
+    expect(hits).toEqual([]);
+  });
+
+  /** 술어와 **끊어 낸 문장**의 하한 — 0 이면 위 판정이 공허하다(늘어나는 쪽은 자유다). */
+  it('술어 셋 · 끊는 자리 · 다듬기 집합 · 끊어 낸 문장의 하한', () => {
+    expect(styleShapes.length).toBe(3);
+    // 끊는 자리와 다듬기 집합이 **한 선언에서** 온다(D-27) — 비면 읽는 자리가 던진다.
+    for (const mark of ['—', ',', ';', ':', '(']) {
+      expect(sentenceBreak, `끊는 자리에 ${mark} 가 없다`).toContain(mark);
+    }
+    expect(sentenceTrim.length).toBeGreaterThan(0);
+    const sentences = scanned.flatMap((one) => sentencesOf(one.value, sentenceBreak, sentenceTrim));
+    expect(sentences.length).toBeGreaterThanOrEqual(700);
+  });
+
+  /**
+   * **문자 참조는 쓰지 않는다**(D-36). 필요한 글자는 글자 그대로 적는다 — 그래야 AST 가 보는 값과
+   * 브라우저가 그리는 글자가 같고, 문체 술어가 문장 끝을 제대로 본다.
+   */
+  it('JSX 글자·속성에 문자 참조가 없다', () => {
+    expect(characterReferencesOf().map((one) => `${one.file}:${one.line} [${one.where}] ${one.value}`)).toEqual([]);
+  });
+
+  /**
+   * **걷은 문구 장부는 화면이 읽지 않는다**(D-39 · vr L-3). 장부의 원소는 문체 판정에서 빠지므로
+   * (차감이 선언의 원소 노드로 좁혀 있다), 화면이 장부를 읽을 수 있으면 그 예외가 **문장을 숨기는
+   * 자리**가 된다 — 새 문장을 장부에 넣고 색인으로 그리면 두 층이 초록이다.
+   *
+   * 경계 절의 「게이트와 그 설정을 고치는 저자」에 속하는 길이지만 값이 싸서 실측으로 세운다:
+   * 그 이름은 **선언 파일에서 선언 하나**, 그 밖의 test 아닌 `src` 파일에서 **0** 이다.
+   */
+  it('걷은 문구 장부를 화면이 읽지 않는다', () => {
+    const swept = screenFilesIn(srcDir);
+    // **모집단의 하한**(필수) — 훑는 자리를 선언 파일 하나로 좁히면 이 판정이 공허해진다.
+    // 좁히는 변이가 그때도 초록이었다(실측). 그래서 넓이를 먼저 단언한다.
+    expect(swept.length).toBeGreaterThanOrEqual(40);
+    expect(swept).toContain(RETIRED_DECLARATION);
+    const referrers = [];
+    for (const relative of swept) {
+      const source = sourceOf(relative, readFileSync(resolve(srcDir, relative), 'utf8'));
+      const visit = (node) => {
+        if (ts.isIdentifier(node) && node.text === RETIRED_COPY_NAME) {
+          referrers.push(relative);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    expect([...new Set(referrers)]).toEqual([RETIRED_DECLARATION]);
+    expect(referrers.filter((one) => one === RETIRED_DECLARATION)).toHaveLength(1);
+  });
+});
+
+describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
+  /**
+   * 심은 세 줄이 **모집단을 지나** 붉는다 — 정규식만 재는 대조가 아니다(합성 원문이 같은 추출
+   * 경로를 지난다). `throw` 안의 평서형도 같은 모집단이라는 것을 넷째 조각이 든다(D-13).
+   */
+  it('심은 네 줄이 모집단을 지나 붉는다', () => {
+    const planted = new Map([
+      [
+        '__style_probe__.tsx',
+        'export const A = () => <p>판정하지 않는다</p>;\n' +
+          'export const B = () => <p>정보를 채우면 더 정확히 골라드려요</p>;\n' +
+          'export const C = () => <p>금액을 직접 입력하십시오.</p>;\n' +
+          'export function D() {\n  throw new Error("시각을 읽지 못했다");\n}\n',
+      ],
+    ]);
+    const probed = domReachableStringsOf(srcDir, planted).filter((one) => one.file.includes('probe'));
+    expect(probed.length, '합성 원문이 모집단을 지나지 못했다').toBeGreaterThanOrEqual(4);
+    const names = new Set(
+      probed.flatMap((one) =>
+        styleHitsIn(one.value, styleShapes, sentenceBreak, sentenceTrim).map((found) => /^\[([^\]]+)\]/u.exec(found)?.[1] ?? ''),
+      ),
+    );
+    expect([...names].sort()).toEqual(['「십시오」·「하세요」', '평서형 서술', '해요체 서술'].sort());
+    // `throw` 의 문면이 **같은 모집단**이다 — 그 조각 하나가 평서형으로 걸린다.
+    const inThrow = probed.filter((one) => one.value.includes('시각을 읽지 못했다'));
+    expect(inThrow.length).toBe(1);
+    expect(styleHitsIn(inThrow[0].value, styleShapes, sentenceBreak, sentenceTrim).length).toBeGreaterThan(0);
+  });
+
+  /**
+   * **끊긴 앞 절도 본다**(D-14 · D-26) — 마지막 절만 고친 줄이 지나가지 않는다. 기호 다섯을
+   * 한 줄씩 먹인다: 줄표가 닫은 틈의 형제가 쉼표·쌍점·쌍반점·여는 괄호다.
+   */
+  it.each([
+    ['줄표', '낙찰자가 없다 — 판정하지 못한 것과 다릅니다'],
+    ['쉼표', '낙찰자가 없다, 판정하지 못한 것과 다릅니다'],
+    ['쌍점', '낙찰자가 없다: 판정하지 못한 것과 다릅니다'],
+    ['쌍반점', '낙찰자가 없다; 판정하지 못한 것과 다릅니다'],
+    ['여는 괄호', '낙찰자가 없다(판정하지 못한 것과 다릅니다)'],
+  ])('마지막 절만 고친 줄이 붉는다 — %s', (_mark, planted) => {
+    const hits = styleHitsIn(planted, styleShapes, sentenceBreak, sentenceTrim);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]).toContain('[평서형 서술]');
+    expect(hits[0]).toContain('낙찰자가 없다');
+  });
+
+  /**
+   * **표본 전수가 선언의 판정과 같다**(D-32 · cr r2 LOW B). 렌더 층이 **같은 선언**을 두고 같은
+   * 주장을 들므로, 이 등식이 「두 층이 같은 표본에 같은 판정을 낸다」를 묶는다 — 로직은 두 벌이고
+   * 합칠 수 없다(`src` 밖 모듈은 TS 프로그램에 들지 않아 그 import 가 **`typecheck` 에서**
+   * 멈춘다 — W-4 는 그 불변식을 단언하는 쪽이다).
+   *
+   * 표본에는 **다듬기 집합이 없으면 조용해지는 둘**이 있다(낫표로 끝나는 절 · 괄호로 싼 절).
+   */
+  it.each(styleSamples)('표본의 판정이 선언과 같다 — $text', ({ text, shapes }) => {
+    const expected = shapes === '' ? [] : shapes.split(' · ');
+    const names = styleHitsIn(text, styleShapes, sentenceBreak, sentenceTrim).map(
+      (one) => /^\[([^\]]+)\]/u.exec(one)?.[1] ?? '',
+    );
+    expect([...new Set(names)].sort()).toEqual([...expected].sort());
+  });
+
+  it('표본에 걸리는 것과 걸리지 않는 것이 함께 있다', () => {
+    const hit = styleSamples.filter((one) => one.shapes !== '');
+    expect(hit.length).toBeGreaterThanOrEqual(10);
+    expect(styleSamples.filter((one) => one.shapes === '').length).toBeGreaterThanOrEqual(4);
+    for (const shape of styleShapes) {
+      expect(hit.some((one) => one.shapes.includes(shape.name)), shape.name).toBe(true);
+    }
+  });
+
+  /**
+   * **다듬기 집합이 일을 한다**(D-32 · cr r2 MEDIUM A). 「비면 던진다」는 비공허이고 옳음이
+   * 아니다 — 그 집합을 공백만 깎는 꼴로 바꿔치우면 이 넷이 조용해진다(변이로 실측).
+   */
+  it.each([
+    '값이 없다」',
+    '(판정하지 않는다)',
+    '판정하지 않는다…',
+    '값이 없다~',
+    // 열거를 성질로 바꾼 뒤 함께 닫히는 셋(D-37 · vr L-1) — 앞 판은 이 셋에서 조용했다.
+    '값이 없다”',
+    '값이 없다*',
+    '값이 없다⋯',
+  ])(
+    '끝 기호를 깎아야 서는 문장이 붉는다 — %s',
+    (planted) => {
+      const hits = styleHitsIn(planted, styleShapes, sentenceBreak, sentenceTrim);
+      expect(hits.length).toBeGreaterThan(0);
+      expect(hits[0]).toContain('[평서형 서술]');
+    },
+  );
+
+  /** 지침이 쓰라고 한 꼴과 **데이터가 아닌 식별자**는 걸리지 않는다 — 넓어지는 변이를 잡는다. */
+  it('지침의 꼴과 코드 토막이 걸리지 않는다', () => {
+    const kept = [
+      '아직 받지 못했습니다',
+      '금액을 직접 입력해 주세요',
+      '로그아웃하시겠습니까?',
+      // 「죠」 가 아니라 **명사**로 끝나는 말 — 술어가 꼬리 글자 하나로 넓어지지 않는다(D-38).
+      '담기 · 수동 · 맞춤법 교정 대조',
+      '담기 · 다시 불러오기 · 판정 보류',
+      'REQUIREMENT_DATA_ABSENT',
+      'suggestion-order',
+      'flex min-h-12 items-center',
+    ];
+    expect(kept.filter((one) => styleHitsIn(one, styleShapes, sentenceBreak, sentenceTrim).length > 0)).toEqual([]);
+  });
+});
+
+describe('문자 참조 게이트 — 양성·음성 대조 (소스 층)', () => {
+  /**
+   * **심은 문자 참조가 모집단을 지나 붉는다**(D-36 · vr B1b–e). 세 꼴을 한 줄씩 먹인다 — 이름 ·
+   * 십진 · 열여섯진. 렌더 층이 마운트하지 않는 화면이라도 이 층이 받는다.
+   */
+  it.each([
+    ['이름', '<p>시작할 수 있다&nbsp;</p>'],
+    ['십진', '<p>시작할 수 있다&#46;</p>'],
+    ['열여섯진', '<p>시작할 수 있다&#x2026;</p>'],
+    ['속성', '<p title="시작할 수 있다&hellip;">값</p>'],
+  ])('심은 문자 참조가 붉는다 — %s', (_kind, body) => {
+    const planted = new Map([['__entity_probe__.tsx', `export const P = () => (${body});\n`]]);
+    const hits = characterReferencesOf(srcDir, planted).filter((one) => one.file.includes('probe'));
+    expect(hits.length, '합성 원문이 모집단을 지나지 못했다').toBeGreaterThan(0);
+  });
+
+  /**
+   * **풀리지 않는 자리는 물지 않는다**(음성 대조). JS 식 안의 문자열은 브라우저가 참조를 풀지
+   * 않으므로 같은 글자가 화면에 그대로 보인다 — 문체가 아니라 오타이고 이 게이트의 일이 아니다.
+   * 참조가 아닌 `&`(「A & B」 · 속성의 중괄호 식)도 물지 않는다.
+   */
+  it.each([
+    ['JS 식 안의 문자열', `export const P = () => <p>{'시작할 수 있다&nbsp;'}</p>;\n`],
+    ['홑 앰퍼샌드', 'export const P = () => <p>수집 &amp 저장</p>;\n'],
+    ['중괄호 속성', 'export const P = () => <p title={"값&nbsp;"}>값</p>;\n'],
+  ])('참조가 아닌 자리는 물지 않는다 — %s', (_kind, body) => {
+    const planted = new Map([['__entity_quiet__.tsx', body]]);
+    expect(characterReferencesOf(srcDir, planted).filter((one) => one.file.includes('quiet'))).toEqual([]);
+  });
+
+  /** 문자 참조가 **문체 술어를 조용하게 만든다**는 사실 자체를 적어 둔다 — 그래서 금지한다. */
+  it('문장 끝의 문자 참조는 문체 술어를 지나간다', () => {
+    expect(styleHitsIn('시작할 수 있다&nbsp;', styleShapes, sentenceBreak, sentenceTrim)).toEqual([]);
+    expect(styleHitsIn('시작할 수 있다', styleShapes, sentenceBreak, sentenceTrim).length).toBeGreaterThan(0);
   });
 });
 

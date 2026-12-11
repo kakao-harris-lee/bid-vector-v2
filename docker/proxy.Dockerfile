@@ -34,6 +34,17 @@
 # `go mod tidy` 를 돌렸고 `go.sum` 은 바이트가 같다. caddy 판도 v2.11.7 그대로다.
 # 실측은 `reports/evidence/chore/cve-go-stdlib-97054/`.
 #
+# chore(2026-12-11) — `github.com/klauspost/compress` 를 v1.20.1 → **v1.20.2** 로 올렸다
+# (CVE-2026-116591 HIGH, 취약점 게이트의 차단 후보였다 — 등재가 아니라 상향으로 닫는다). 그 모듈은
+# 이 바이너리의 응답 압축이 쓰는 자리다(web 의 Caddyfile 이 `encode zstd gzip` 을 건다). **이번에는
+# 따라 올라온 것이 0 이다** — 11-07 회차가 x/net 하나로 다섯을 끌어올린 것과 다르고, 그 차이는
+# 짐작이 아니라 측정된다: v1.20.2 의 go.mod 에는 `require` 블록이 **아예 없어**(의존 0) 남의 최소 판을
+# 밀어 올릴 수단이 없다. 같은 사실이 go.sum 에도 나온다 — `/go.mod` 해시가 v1.20.1 과 **같은 값**으로
+# 남고 바뀌는 것은 `h1:` 한 줄뿐이다(그 모듈의 go.mod 가 그대로라는 뜻이다). 모듈 집합도, 그 밖의
+# 판도, go.sum 의 줄 수도 그대로다. 절차는 runbook §8.3 의 셋째 갈래 그대로(위 빌더 이미지 안에서
+# `go get github.com/klauspost/compress@v1.20.2 && go mod tidy`, caddy 판은 그대로 v2.11.7).
+# 실측은 `reports/evidence/chore/cve-klauspost-compress-20261211/`.
+#
 # **이 stage 는 `docker/web.Dockerfile` 과 `docker/proxy.Dockerfile` 에 같은 글자로 있다.** 두 이미지의
 # 바이너리가 같은지는 글자가 아니라 산출물로 잠근다 — `tools/local-tls-build.sh` 가 두 이미지의
 # `/usr/bin/caddy` sha256 이 다르면 실패한다.

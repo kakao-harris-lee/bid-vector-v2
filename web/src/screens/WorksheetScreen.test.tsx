@@ -9,6 +9,9 @@ import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
+import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
+import { DEADLINE_AT_LABEL } from '../display/timeDisplay';
+import { ACTIVE_BIDS_COUNT_NOTE, LICENSE_UNCERTAIN_REASON_DISPLAY } from '../display/worksheetDisplay';
 
 import { controlClass } from '../components/Button';
 import {
@@ -138,11 +141,15 @@ function renderScreen(at: Pick<queries.NoticeSummary, 'noticeNumber' | 'noticeRo
   const router = createMemoryRouter([{ path: '/notices/:noticeNumber/:noticeRound', element: <WorksheetScreen /> }], {
     initialEntries: [`/notices/${at.noticeNumber}/${at.noticeRound}`],
   });
-  return render(
-    <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
-    </QueryClientProvider>,
-  );
+  return {
+    ...render(
+      <QueryClientProvider client={client}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    ),
+    /** 같은 방문에서 **제안값을 다시 받기** 위한 자리(아래 음성 대조). */
+    client,
+  };
 }
 
 const mocked = vi.mocked(queries);
@@ -213,6 +220,12 @@ describe('화면 C — 머리와 다음 행동 하나', () => {
     expect(deadlineAt).toContain('2099-01-03 09:00');
     expect(deadlineAt, 'ISO 원문이 화면에 남았다').not.toContain(NOTICE.deadlineAt as string);
     expect(deadline).toMatch(/D[-+]\d+/);
+    /*
+      **절대 시각 칸이 제 라벨을 든다**(M18/18R-2 · 계약 D-8 · 사후 리뷰 M-31). 이 칸은 「투찰
+      마감까지」로 이름 붙은 묶음 안에 살아서, 라벨이 없으면 보조기기가 남은 시간과 이어 읽는다.
+      글자는 표시층의 한 자리에서 온다 — 사본을 적지 않는다.
+    */
+    expect(deadlineAt, '절대 시각 칸에 보조기기 라벨이 없다').toContain(DEADLINE_AT_LABEL);
 
     const checkpoint = (await screen.findByTestId('worksheet-checkpoint')).textContent ?? '';
     expect(checkpoint).toContain('2099-01-03 09:00');
@@ -1048,7 +1061,10 @@ describe('화면 C — 진행 중 투찰 건수는 서버가 센 값이다', () 
     expect(screen.getByTestId('active-bids-retry')).not.toBeNull();
     fireEvent.click(await screen.findByTestId('worksheet-primary'));
 
-    expect((await screen.findByTestId('active-bids-blocked')).textContent).toContain('불러오지 못했습니다');
+    const blocked = await screen.findByTestId('active-bids-blocked');
+    expect(blocked.textContent).toContain('불러오지 못했습니다');
+    // **차단은 드러난다** — 입력칸의 `aria-invalid` 가 하던 일을 지금은 이 역할이 든다(D-7).
+    expect(blocked.getAttribute('role'), '차단 문면이 보조기기에 알려지지 않는다').toBe('alert');
     expect(mocked.requestBidPrice).not.toHaveBeenCalled();
   });
 
@@ -1070,6 +1086,13 @@ describe('화면 C — 진행 중 투찰 건수는 서버가 센 값이다', () 
     await waitFor(() => expect(output.textContent).toBe('4건'));
     expect(output.tagName).toBe('OUTPUT');
     expect(screen.queryByRole('textbox', { name: /진행 중인 투찰 건수/u })).toBeNull();
+    /*
+      **새 배선을 재는 자리**(M18/18R-2 · 계약 D-7 · 사후 리뷰 H-5 의 틈). 입력칸이 걷히면서
+      `aria-describedby`·`aria-invalid` 배선과 그것을 재던 단언이 함께 사라졌고, 그 자리에 선 새
+      배선(`aria-live`)을 재는 자리는 **없었다** — 지워도 전건이 초록이었다. 이 칸은 조회가 끝나면
+      글자가 바뀌는 자리이므로, 보조기기가 그 변화를 받는 것이 이 배선의 일이다.
+    */
+    expect(output.getAttribute('aria-live'), '값이 바뀌는 칸인데 알림 배선이 없다').toBe('polite');
   });
 
   it.each([3, 0])('서버가 센 %s건이 그대로 요청에 실린다', async (count) => {
@@ -1179,7 +1202,9 @@ describe('화면 C — 자격 카드(G2 13)', () => {
 
   it('COL-04 — 「요건 없음」과 「수집 실패」가 다른 문면이다', async () => {
     const card = await screen.findByTestId('qualification');
-    expect(within(card).getByTestId('license-reason').textContent).toContain('공고에 요건이 없음');
+    expect(within(card).getByTestId('license-reason').textContent).toContain(
+      LICENSE_UNCERTAIN_REASON_DISPLAY.REQUIREMENT_DATA_ABSENT.label,
+    );
   });
 
   it('QUAL-02 — 유효기간 미검증이 보인다', async () => {
@@ -1565,7 +1590,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
 
     fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
 
-    expect((await screen.findByTestId('toast')).textContent).toContain('움직였습니다');
+    expect((await screen.findByTestId('toast')).textContent).toContain('그 사이 상태가 바뀌었습니다');
     expect(mocked.recordBid).toHaveBeenCalledTimes(1);
   });
 
@@ -1612,6 +1637,41 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     for (const key of keys) {
       expect(key).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
     }
+  });
+
+  /**
+   * **다른 진술은 다른 요청이다 — 음성 대조**(M18/18R-2 · 계약 D-7 · 사후 리뷰 L-19).
+   *
+   * 바로 위 단언은 「같은 선언 → 같은 키」다. 그 **반대쪽**이 없으면 「방문마다 키 하나」로 접는
+   * 변이가 전건에서 초록이다 — 리디자인이 입력칸을 걷으면서 이 음성 대조가 사라졌고, 거동은
+   * 남아 있었다(`requestKeyFor` 는 지금도 선언값이 다르면 새 이름을 짓는다).
+   *
+   * 같은 방문에서 선언이 바뀌는 길은 **제안값의 재조회**다. 그 수가 바뀌면 그것은 다른 진술이고,
+   * 같은 키로 보내면 서버가 인자 불일치로 거부한다(또는 거부하지 않는 판에서는 운영자가 **그 수로
+   * 평가되지 않은 판정**을 자기 수의 답으로 읽는다).
+   */
+  it('같은 방문에서 선언이 바뀌면 새 요청 키로 간다 — 음성 대조', async () => {
+    mocked.requestBidPrice.mockRejectedValue(new ApiError(503, 'UNAVAILABLE'));
+    mocked.suggestActiveBids.mockResolvedValue(2);
+    const { client } = renderScreen();
+
+    await askPrice('2');
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(1);
+    });
+
+    // 제안값이 바뀐다 — 같은 방문, 다른 진술.
+    mocked.suggestActiveBids.mockResolvedValue(5);
+    await client.invalidateQueries({ queryKey: ['active-bids-suggestion'] });
+    await askPrice('5');
+
+    await waitFor(() => {
+      expect(mocked.requestBidPrice).toHaveBeenCalledTimes(2);
+    });
+    const sent = mocked.requestBidPrice.mock.calls.map((one) => one[0]);
+    // **비공허** — 두 진술이 실제로 달랐는가(같은 수로 두 번 보냈으면 아래 단언이 공허하다).
+    expect([sent[0]?.currentActiveBids, sent[1]?.currentActiveBids]).toStrictEqual([2, 5]);
+    expect(sent[1]?.requestKey, '다른 진술이 같은 이름으로 갔다').not.toBe(sent[0]?.requestKey);
   });
 
   /**
@@ -1770,7 +1830,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
     const describedBy = slot?.getAttribute('aria-describedby');
 
     expect(describedBy, 'aria-describedby 가 없으면 title 하나로 돌아간 것이다').not.toBeNull();
-    expect(document.getElementById(describedBy ?? '')?.textContent).toContain('추정가격과 다르다');
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(BASE_AMOUNT_TERM_HINT);
     // 설명은 **그 `<dd>` 안**에 있고(한 용어에 값 하나), 값 단언은 그것을 읽지 않는다.
     expect(slot?.contains(document.getElementById(describedBy ?? ''))).toBe(true);
     expect(value.textContent).not.toContain('추정가격과 다르다');
@@ -1805,7 +1865,7 @@ describe('화면 C — 나라장터 이동과 투찰 기록(여정 ③)', () => 
 
     fireEvent.click(within(failure).getByRole('button', { name: '다시 시도' }));
 
-    expect((await screen.findByTestId('toast')).textContent).toContain('움직였습니다');
+    expect((await screen.findByTestId('toast')).textContent).toContain('그 사이 상태가 바뀌었습니다');
     expect(mocked.resumeCase).toHaveBeenCalledTimes(1);
   });
 
@@ -2042,7 +2102,7 @@ describe('화면 C — 하한 대비 여유', () => {
 
     const margin = await screen.findByTestId('floor-margin');
     // **율 축이다** — 하한 금액이 아니라 임계 사정률과 두 율을 보인다(verifier H-1).
-    expect(margin.textContent).toContain('임계 사정률 1.0250');
+    expect(margin.textContent).toContain('하한에 닿는 사정률 1.0250');
     expect(margin.textContent).toContain('투찰율 0.8200');
     expect(margin.textContent).toContain('게시 하한율 0.8');
     expect(margin.textContent, '실격을 단정한다').not.toMatch(/걸러진|실격/u);
@@ -2056,7 +2116,7 @@ describe('화면 C — 하한 대비 여유', () => {
 
     const margin = await screen.findByTestId('floor-margin');
     expect(margin.textContent).toContain('예정가격이 기초금액과 같아도 하한 아래');
-    expect(margin.textContent).toContain('임계 사정률 0.9750');
+    expect(margin.textContent).toContain('하한에 닿는 사정률 0.9750');
   });
 
   /** 과세 축이 다르면 **재지 않는다** — 0% 나 대시로 접지 않는다(계약). */
@@ -2402,7 +2462,7 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     await waitFor(() => {
       expect(card.textContent).toContain('담아 둔 초안이 없습니다');
     });
-    expect(card.textContent).toContain('직접 입력해 주십시오');
+    expect(card.textContent).toContain('직접 입력해 주세요');
     // 걷어 낸 내부 어휘가 돌아오지 않는다 — 더하기만 한 변경이면 위 두 줄은 초록이다.
     for (const retired of ['표면', '계약']) {
       expect(card.textContent ?? '', `내부 어휘 「${retired}」가 남았다`).not.toContain(retired);
@@ -2422,9 +2482,9 @@ describe('화면 C — 투찰가 응답 없이 다시 연 화면 (v H-1 · cr D1
     expect(await screen.findByTestId('qualification')).not.toBeNull();
     expect(screen.queryByTestId('qualification-absent'), '응답이 있는데 사유가 섰다').toBeNull();
     const margin = await screen.findByTestId('floor-margin');
-    expect(margin.textContent).toContain('임계 사정률');
+    expect(margin.textContent).toContain('하한에 닿는 사정률');
     expect(margin.textContent).not.toContain('받은 화면에서만');
-    expect(screen.getByTestId('worksheet-price-card').textContent).not.toContain('기록할 금액은 다시 적으십시오');
+    expect(screen.getByTestId('worksheet-price-card').textContent).not.toContain('기록할 금액은 다시 적어 주세요');
   });
 });
 
@@ -3517,7 +3577,9 @@ describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)
     const output = await screen.findByTestId('active-bids');
     const text = output.parentElement?.parentElement?.textContent ?? '';
     expect(text).toContain('진행 중인 투찰 건수');
-    expect(text).toContain('서버가 센 수');
+    expect(text).toContain(ACTIVE_BIDS_COUNT_NOTE);
+    // **주어가 내부의 말이 아니다**(지침 §4) — 세는 것을 그대로 말한다(D-6).
+    expect(text).not.toContain('서버가');
     expect(text).not.toContain('(선언)');
     expect(output.tagName).toBe('OUTPUT');
   });

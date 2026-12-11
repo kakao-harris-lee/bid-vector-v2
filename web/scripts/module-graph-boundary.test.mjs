@@ -8,15 +8,20 @@ import {
   apiImporterViolation,
   boundaryRoots,
   assetOffenders,
+  fontAssetFindings,
   importedCssOf,
   isAllowedAssetKind,
   isAllowedModuleKind,
+  isFontAsset,
+  fontOriginDir,
   graphImporters,
   classifyModuleId,
   isInsideRoot,
+  remoteCssAssetOffenders,
   stripQuery,
   violatesBoundary,
 } from './module-graph-boundary.mjs';
+import { FONT_ASSET_DIR, FONT_PACKAGE } from './shipped-origins.mjs';
 
 // W-4 는 플러그인이 두 자리에 **등재**됐는지만 본다(빠른 선행 검사). 플러그인이 **활성**인지는
 // 카나리 빌드(W-8)가 직접 재고, 판정 자체(무엇을 위반으로 보는가)는 이 test 가 잠근다.
@@ -251,5 +256,127 @@ describe('CSS 자산은 진입 chunk 가 가져온 것만', () => {
     };
 
     expect(assetOffenders(bundle)).toStrictEqual(['assets/rows-abc.json']);
+  });
+});
+
+/**
+ * 서체를 우리 출처에서 주면서 들어온 축 둘(M18/18R-1 — 설계 검토 2·3행).
+ *
+ * 종류만 허용하면 「서체 파일이면 아무거나」가 되고, 수를 손으로 적으면 부분집합이 바뀔 때 아무도
+ * 붉지 않는다. 그래서 **원천**과 **수**를 따로 센다.
+ */
+describe('서체 자산의 원천과 수', () => {
+  const fontOrigin = (index) => `node_modules/${FONT_PACKAGE}/${FONT_ASSET_DIR}/PretendardVariable.subset.${index}.woff2`;
+  const fontAsset = (index) => ({
+    type: 'asset',
+    fileName: `assets/PretendardVariable.subset.${index}-abc.woff2`,
+    originalFileNames: [fontOrigin(index)],
+  });
+
+  it('서체 종류는 하나다 — 그 밖의 자산은 이 축이 아니다', () => {
+    expect(isFontAsset('assets/a-abc.woff2')).toBe(true);
+    expect(isFontAsset('assets/a-abc.WOFF2')).toBe(true);
+    for (const name of ['assets/a-abc.woff', 'assets/a-abc.ttf', 'assets/a-abc.png', 'assets/a-abc.js']) {
+      expect(isFontAsset(name), name).toBe(false);
+    }
+  });
+
+  it('그 패키지의 그 디렉터리에서 온 자산은 위반이 아니고 수로 센다', () => {
+    const findings = fontAssetFindings({ a: fontAsset(0), b: fontAsset(1) });
+    expect(findings.offenders).toStrictEqual([]);
+    expect(findings.count).toBe(2);
+  });
+
+  it('다른 패키지·다른 디렉터리에서 온 서체는 위반이다 — 종류만으로는 못 가른다', () => {
+    const findings = fontAssetFindings({
+      a: fontAsset(0),
+      b: {
+        type: 'asset',
+        fileName: 'assets/Other-abc.woff2',
+        originalFileNames: ['node_modules/other-font/dist/Other.woff2'],
+      },
+    });
+    expect(findings.offenders).toHaveLength(1);
+    expect(findings.offenders[0]).toContain('Other-abc.woff2');
+    expect(findings.count).toBe(2);
+  });
+
+  /**
+   * **우리 트리에 같은 이름의 디렉터리를 만든 변이**(수정 라운드 1 — cr r1 L-1). 앞 판은 원천
+   * 이름의 **부분 문자열**을 봤고, 그래서 이 꼴이 위반 0 이었다.
+   */
+  /**
+   * **위장한 원천 둘**(cr r1 L-1 · cr r2 L-9). ①같은 이름의 디렉터리, ②한 칸 깊은 중첩
+   * `node_modules`. 둘째는 접두 포함 판정을 지나갔다 — 이제 프로젝트 뿌리에서 푼 경로로 잰다.
+   */
+  it.each([
+    ['같은 이름의 디렉터리', `src/vendor/${FONT_ASSET_DIR}/evil.woff2`],
+    ['중첩된 node_modules', `src/vendor/node_modules/${FONT_PACKAGE}/${FONT_ASSET_DIR}/evil.woff2`],
+  ])('우리 트리의 %s 에서 온 서체는 위반이다', (_name, origin) => {
+    const disguised = { type: 'asset', fileName: 'assets/Evil-abc.woff2', originalFileNames: [origin] };
+    expect(fontAssetFindings({ a: disguised }, { webRootReal: '/repo/web' }).offenders).toHaveLength(1);
+  });
+
+  it('설치본의 그 자리에서 온 서체는 통과한다 — 음성 대조(상대·절대 두 꼴)', () => {
+    for (const origin of [
+      `node_modules/${FONT_PACKAGE}/${FONT_ASSET_DIR}/PretendardVariable.subset.0.woff2`,
+      `${fontOriginDir('/repo/web')}/PretendardVariable.subset.1.woff2`,
+    ]) {
+      const asset = { type: 'asset', fileName: 'assets/Pretendard-abc.woff2', originalFileNames: [origin] };
+      expect(fontAssetFindings({ a: asset }, { webRootReal: '/repo/web' }).offenders, origin).toStrictEqual([]);
+    }
+  });
+
+  it('원천을 모르는 자산은 위반이다 — 모르는 것을 통과시키지 않는다', () => {
+    const noOrigin = { type: 'asset', fileName: 'assets/Mystery-abc.woff2', originalFileNames: [] };
+    expect(fontAssetFindings({ a: noOrigin }).offenders[0]).toContain('(원천 없음)');
+    const undefinedOrigin = { type: 'asset', fileName: 'assets/Mystery-abc.woff2' };
+    expect(fontAssetFindings({ a: undefinedOrigin }).offenders).toHaveLength(1);
+  });
+
+  it('서체가 없으면 수가 0 이다 — 부르는 자리가 선언 수와 맞댄다', () => {
+    expect(fontAssetFindings({ a: { type: 'asset', fileName: 'assets/index-abc.css' } })).toStrictEqual({
+      offenders: [],
+      count: 0,
+    });
+  });
+});
+
+/**
+ * 출하 CSS 가 **바깥을 가리키는가**(M18/18R-1 — 설계 검토 4행). 앞 판의 CDN 한 줄은 번들러가
+ * 걷지 않아 출하 CSS 의 첫 바이트에 그대로 남았다 — 그 사실은 산출물에서만 보인다.
+ */
+describe('출하 CSS 의 바깥 출처', () => {
+  const cssAsset = (source) => ({ type: 'asset', fileName: 'assets/index-abc.css', source });
+
+  it('바깥을 가리키는 at-rule 과 출처를 함께 든다', () => {
+    const offenders = remoteCssAssetOffenders({
+      a: cssAsset("@import url('https://cdn.example.test/a.css');.b{color:red}"),
+    });
+    expect(offenders.some((one) => one.includes('cdn.example.test'))).toBe(true);
+  });
+
+  it('url() 이 바깥을 가리켜도 든다 — at-rule 만 보지 않는다', () => {
+    const offenders = remoteCssAssetOffenders({ a: cssAsset('@font-face{src:url(https://cdn.example.test/a.woff2)}') });
+    expect(offenders).toStrictEqual(['assets/index-abc.css → https://cdn.example.test']);
+  });
+
+  it('우리 출처의 자산만 가리키면 위반이 0 이다 — 음성 대조', () => {
+    expect(
+      remoteCssAssetOffenders({ a: cssAsset('@font-face{src:url(/assets/PretendardVariable.subset.0-abc.woff2)}') }),
+    ).toStrictEqual([]);
+  });
+
+  it('Buffer 로 들어온 원문도 읽는다 — 글자만 보면 그 자산을 못 본다', () => {
+    const offenders = remoteCssAssetOffenders({
+      a: cssAsset(Buffer.from('@font-face{src:url(//cdn.example.test/a.woff2)}', 'utf8')),
+    });
+    expect(offenders).toStrictEqual(['assets/index-abc.css → //cdn.example.test']);
+  });
+
+  it('CSS 가 아닌 자산은 이 축이 아니다 — 음성 대조', () => {
+    expect(
+      remoteCssAssetOffenders({ a: { type: 'asset', fileName: 'assets/a-abc.js', source: 'fetch("https://x.test")' } }),
+    ).toStrictEqual([]);
   });
 });

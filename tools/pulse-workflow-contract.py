@@ -15,7 +15,10 @@
 「워크플로가 **그 스크립트를 부르는 한 줄**인가」뿐이다. 더 할 수 있는 일이 없으면 끌 자리도 없다.
 
 정본에서 **값이 고정되지 않는 자리는 둘**이고, 그 둘만 뜻에서 유도한 술어가 받는다.
-  · `on.schedule[*].cron` — 보장(「대개 6 시간 안에」)에서 유도한 **최장 공백 ≤ 6 시간**.
+  · `on.schedule[*].cron` — 보장(「대개 6 시간 안에」)에서 **나누어** 유도한 최장 공백 상한.
+    앞 판은 「예약 간격 = 보장」으로 셈했고 관측이 그 셈을 반증했다(예약 셋 중 둘이 오지 않았다 —
+    runbook §9.7 의 「왜 매시간인가」). 예약이 보장만큼 성기면 보장은 서지 않으므로 보장의 창
+    안에 예약 시각이 여럿 있어야 한다.
   · checkout 의 `uses` — 핀의 **꼴**(`actions/checkout@<40 자리 16진수>`). 어느 SHA 인지는
     저장소의 액션 핀 게이트가 디렉터리 전체에서 본다(그 축을 두 벌로 두지 않는다).
 
@@ -41,9 +44,35 @@ except ModuleNotFoundError:  # 판정 불가 — 초록이 아니다
 
 # 감시의 보장은 「대개 **6 시간** 안에」다(milestone-17 · runbook §9.7). 주기가 길어지면 보장이
 # 조용히 약해지고 그 변경은 문면 어디에도 서지 않는다.
-MAX_GAP_HOURS = 6
+GUARANTEE_HOURS = 6
+# **예약은 누락된다** — GitHub 의 예약 실행은 요청이지 보장이 아니고, 몰리는 시각의 예약은 밀리거나
+# 버려진다. 그래서 간격을 보장과 같게 두면(앞 판의 셈) 하나가 빠지는 순간 보장이 깨진다. 보장의 창
+# 안에 예약 시각이 **여섯은** 있어야 한다고 셈하고, 간격 상한은 거기서 나눈다.
+SCHEDULES_PER_GUARANTEE = 6
+# **셈의 입력을 여기서 잰다**(code review r1 LOW-2·LOW-3). 나눗셈이 들어오면서 두 자리가 열렸다.
+#   · 나누는 수가 0 이면 `ZeroDivisionError` 로 죽어 **종료 1**(어긋남)이 된다 — 그 상태는 어긋남이
+#     아니라 **재지 못한 것**이다.
+#   · `//` 는 나머지를 버리므로 보장의 시간을 7~11 로 바꿔도 상한이 1 그대로다. 그 판은 초록이면서
+#     사유 줄에 runbook 과 어긋난 보장을 찍는다.
+# 그래서 「나누는 수 ≥ 1」과 「나누어떨어진다」를 단언하고, 어긋나면 **판정 불가**로 선다(파서 부재와
+# 같은 갈래다 — 「재지 못한 것은 통과가 아니다」). `or` 가 앞을 먼저 보므로 0 에서 나머지를 세지 않는다.
+if SCHEDULES_PER_GUARANTEE < 1 or GUARANTEE_HOURS % SCHEDULES_PER_GUARANTEE:
+    sys.stderr.write(
+        "pulse-workflow-contract: 간격 상한의 셈이 서지 않는다(판정 불가) — 나누는 수는 1 이상이고 "
+        f"보장의 시간이 그 수로 나누어떨어져야 한다(보장 {GUARANTEE_HOURS} 시간 · 그 창 안의 예약 "
+        f"{SCHEDULES_PER_GUARANTEE} 번). 나머지를 버리면 보장을 바꿔도 상한이 그대로인 판이 "
+        "초록이 된다\n"
+    )
+    raise SystemExit(2)
+MAX_GAP_HOURS = GUARANTEE_HOURS // SCHEDULES_PER_GUARANTEE
 CHECKOUT_PIN = re.compile(r"^actions/checkout@[0-9a-f]{40}$")
 CRON_PLACEHOLDER = "<유도 술어가 받는다>"
+# **cron 은 ASCII 의 닫힌 집합이다**(verifier r2 M-2 · D-20). 칸 **안**의 수만 조이면 칸을 **가르는**
+# 자리가 남는다 — `str.split()` 은 유니코드 공백(NBSP · U+3000 · U+2003)과 탭 · 줄바꿈에서도 갈라,
+# 칸 사이를 그런 글자로 적은 cron 이 지나갔다. 같은 부류를 한 자리씩 막지 않고 **받는 집합 하나**로
+# 닫는다: 쓸 수 있는 글자는 숫자 · `*` · `/` · `,` · `-` 뿐이고, 칸은 **ASCII 공백 하나**로만 갈려
+# 정확히 다섯이다(겹친 공백 · 앞뒤 공백 · 탭도 거절한다 — 조이는 쪽이다). 칸 수도 이 꼴이 진다.
+CRON_SHAPE = re.compile(r"[0-9*/,-]+(?: [0-9*/,-]+){4}")
 
 # **정본.** 워크플로는 이것과 같아야 한다 — 키 하나가 늘어도, 값 한 글자가 달라도 어긋남이다.
 CANONICAL = {
@@ -144,60 +173,96 @@ def normalize_top_keys(document: dict) -> dict:
     return document
 
 
-def hours_matched(field: str) -> list[int]:
-    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위. 칸 범위를 벗어나면 빈 목록."""
+def field_number(text: str) -> int | None:
+    """칸의 수를 **ASCII 숫자열 전체 일치**로만 읽는다. 아니면 None (verifier r1 「참고」).
+
+    `str.isdigit()` · `\\d` · 맨 `int()` 에 기대지 않는 까닭: 셋 다 **유니코드 숫자**를 받고
+    (전각 `３７` · 아라비아-인도 `٢٣`), `int()` 는 부호 · 밑줄 · 둘레 공백까지 받는다
+    (`+7` · `1_2` · ` 7 `). **GitHub 이 그런 꼴을 받는다는 보장이 없다**(재지 않았다 — 워크플로를
+    띄우지 않는다). 받지 않으면 예약이 서지 않고 통지도 없으므로, 게이트에서는 오탐이 미탐보다
+    낫다 — 분 칸의 범위 술어가 막으려던 것과 같은 결과다.
+    두 자리까지만 받는다(분 0~59 · 시 0~23 · 걸음은 그 안이다) — 조이는 쪽이다.
+    """
+    return int(text) if re.fullmatch(r"[0-9]{1,2}", text) else None
+
+
+def hours_matched(field: str) -> tuple[list[int], str | None]:
+    """cron 시 필드가 가리키는 시각 — `*`·`*/N`·목록·범위. 꼴이 아니면 `([], 사유)`.
+
+    사유를 **갈라서** 낸다: 어느 항목의 무엇이 틀렸는지를 말하지 않으면, 고치는 사람이 칸 전체를
+    다시 읽어야 한다.
+    """
     if field == "*":
-        return list(range(24))
+        return list(range(24)), None
     hours: set = set()
-    for part in field.split(","):
-        step = 1
-        if "/" in part:
-            part, raw_step = part.split("/", 1)
-            if not raw_step.isdigit() or int(raw_step) == 0:
-                return []
-            step = int(raw_step)
-        if part in ("*", ""):
+    for item in field.split(","):
+        part, step = item, 1
+        if "/" in item:
+            part, raw_step = item.split("/", 1)
+            number = field_number(raw_step)
+            if number is None or number == 0:
+                return [], f"걸음이 1 이상이고 두 자리까지인 ASCII 수가 아니다(`{item}`)"
+            step = number
+        # **빈 부분을 `*` 로 읽지 않는다**(verifier r1 「참고」) — `0,` · `,` · `/1` 은 앞 판이
+        # 「모든 시각」으로 읽어 통과시켰다. 받는다는 보장이 없는 꼴이다(재지 않았다).
+        if part == "":
+            return [], f"항목이 비었다 — 칸 `{field}` 의 빈 자리는 `*` 가 아니다"
+        if part == "*":
             start, end = 0, 23
         elif "-" in part:
-            bounds = part.split("-", 1)
-            if not all(bound.isdigit() for bound in bounds):
-                return []
-            start, end = (int(bound) for bound in bounds)
-        elif part.isdigit():
-            start = end = int(part)
+            bounds = [field_number(bound) for bound in part.split("-", 1)]
+            if None in bounds:
+                return [], f"범위의 끝이 두 자리까지의 ASCII 수가 아니다(`{item}`)"
+            start, end = bounds
         else:
-            return []
+            start = end = field_number(part)
+            if start is None:
+                return [], f"항목이 `*`·범위·두 자리까지의 ASCII 수가 아니다(`{item}`)"
         if not (0 <= start <= 23 and 0 <= end <= 23 and start <= end):
-            return []
+            return [], f"항목이 0~23 의 오름 범위가 아니다(`{item}`)"
         hours.update(range(start, end + 1, step))
-    return sorted(hours)
+    return sorted(hours), None
 
 
 def cron_fault(cron: str) -> str | None:
-    """이 cron 이 **실제로 도는가**. 돌지 않거나 보장보다 성기면 사유를, 성하면 None 을 낸다.
+    """이 cron 의 **꼴**이 서는가. 오지 않는 날을 기다리거나 상한보다 성기면 사유를, 성하면 None.
+
+    **「실제로 떴는가」는 이 술어의 축이 아니다** — 예약은 요청이고 몰리는 시각의 것은 버려진다
+    (그래서 상한을 보장에서 나눠 얻는다). 재는 것은 cron 이 가리키는 시각의 꼴뿐이다.
 
     사유를 **갈라서** 낸다(code review r2 LOW-2): 앞 판은 분 칸이 `*/5` 인 판(보장을 **강화**하는
     변경)에도 「날짜를 고정한 cron 은 오지 않는 날을 기다린다」를 찍어 입력을 오진했다.
     """
-    fields = cron.split()
-    if len(fields) != 5:
-        return f"칸이 다섯이 아니다({len(fields)})"
-    minute, hour, dom, month, dow = fields
-    if not re.fullmatch(r"\d{1,2}", minute) or int(minute) > 59:
+    # **꼴을 칸 해석보다 먼저 본다** — 가르는 자리가 틀렸으면 칸의 수를 읽어도 뜻이 없다.
+    if not CRON_SHAPE.fullmatch(cron):
         return (
-            f"분 칸이 **고정된 0~59 의 수**가 아니다(`{minute}`) — 정시 쏠림을 피해 한 분에 고정한다"
-            " · 범위를 벗어난 값은 GitHub 이 무효로 거절한다"
+            f"cron 이 ASCII 의 닫힌 집합이 아니다(`{cron}`) — 쓸 수 있는 글자는 숫자 · `*` · `/` ·"
+            " `,` · `-` 이고, 칸은 ASCII 공백 하나로만 갈려 다섯이어야 한다(겹친 공백 · 앞뒤 공백 ·"
+            " 탭 · 줄바꿈 · 유니코드 공백은 받지 않는다)"
+        )
+    # 칸 수는 위 꼴이 이미 졌다 — 여기서 다시 세지 않는다.
+    minute, hour, dom, month, dow = cron.split(" ")
+    minute_value = field_number(minute)
+    if minute_value is None or minute_value > 59:
+        return (
+            f"분 칸이 **고정된 0~59 의 두 자리 ASCII 수**가 아니다(`{minute}`) — 정시 쏠림을 피해"
+            " 한 분에 고정한다 · 범위 밖의 값도, 두 자리를 넘는 수도 **받는다는 보장이 없다**"
+            "(재지 않았다). 받지 않으면 예약이 서지 않고 통지도 없다"
         )
     if (dom, month, dow) != ("*", "*", "*"):
         return f"날짜·월·요일을 고정했다(`{dom} {month} {dow}`) — 오지 않는 날을 기다리는 꼴이다"
-    hours = hours_matched(hour)
-    if not hours:
-        return f"시 칸이 24 시간 안의 꼴이 아니다(`{hour}`)"
+    hours, hours_fault = hours_matched(hour)
+    if hours_fault:
+        return f"시 칸이 24 시간 안의 꼴이 아니다(`{hour}`) — {hours_fault}"
     gaps = [later - earlier for earlier, later in zip(hours, hours[1:])]
     gaps.append(24 - hours[-1] + hours[0])
     gap = max(gaps)
     if gap > MAX_GAP_HOURS:
-        return f"최장 공백이 {gap} 시간이다 — 보장은 「대개 {MAX_GAP_HOURS} 시간 안에」다"
+        return (
+            f"최장 공백이 {gap} 시간이다 — 상한은 {MAX_GAP_HOURS} 시간이다(보장 "
+            f"{GUARANTEE_HOURS} 시간 ÷ 그 창 안에 있어야 하는 예약 {SCHEDULES_PER_GUARANTEE} 번). "
+            "예약은 누락되므로 간격을 보장과 같게 두면 보장이 서지 않는다"
+        )
     return None
 
 
@@ -233,11 +298,18 @@ def compare(canonical, actual, path: str, fails: list[str]) -> None:
             fails.append(f"{path} 가 열이 아니다: {type(actual).__name__}")
             return
         if len(canonical) != len(actual):
-            fails.append(
+            # **사유는 그 자리의 것만 말한다**(cr r1 LOW-1). 앞 판은 어느 목록이 어긋나도 step 의
+            # 문장을 함께 찍어, 예약 항목을 늘린 변이(우회 표 4 행)에 무관한 사유가 붙었다.
+            reason = (
                 f"{path} 의 항목 수가 정본과 다르다(정본 {len(canonical)} · 실제 {len(actual)}) — "
-                "**목록 등식**이다: step 을 더하는 꼴도 어긋남이고, 더한 step 은 checkout 뒤에서 "
-                "저장소 스크립트를 덮어쓸 수 있다"
+                "**목록 등식**이다"
             )
+            if path.endswith("steps"):
+                reason += (
+                    ": step 을 더하는 꼴도 어긋남이고, 더한 step 은 checkout 뒤에서 저장소 "
+                    "스크립트를 덮어쓸 수 있다"
+                )
+            fails.append(reason)
             return
         for index, (left, right) in enumerate(zip(canonical, actual)):
             compare(left, right, f"{path}[{index}]", fails)
@@ -274,7 +346,13 @@ def main() -> int:
             print(f"  FAIL: {line}", file=sys.stderr)
         return 1
     print("  ok  문서 전체가 정본 구조와 같다(값이 고정되지 않는 자리는 cron·checkout 핀 둘뿐)")
-    print(f"  ok  예약이 실제로 돈다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간")
+    # **잰 것만 말한다**(cr r1 MEDIUM-1). 이 게이트가 보는 것은 예약의 **꼴**이고 「실제로 떴는가」는
+    # 보지 못한다 — 그 구분이 이 slice 가 세운 사실이다(관측: 촘촘한 cron 도 뜨지 않는다).
+    print(
+        f"  ok  예약 꼴이 촘촘하다 — 최장 공백 ≤ {MAX_GAP_HOURS} 시간"
+        f"(보장 {GUARANTEE_HOURS} 시간의 창 안에 예약 {SCHEDULES_PER_GUARANTEE} 번)."
+        " 실제로 떴는가는 이 게이트의 축이 아니다"
+    )
     return 0
 
 

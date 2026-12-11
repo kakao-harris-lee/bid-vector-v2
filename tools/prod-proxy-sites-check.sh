@@ -134,9 +134,10 @@ cfg="$("${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$envf" config --format json 2>
 # preflight 전제인데 그 증인이 CI 밖이었다: `prod-guards-check.sh` 의 fixture 가 **같은 배열에서**
 # 만들어져 배열과 compose 가 어긋나도 초록이다(16E 가 변이로 실측해 알려진 제한으로 등재했던 자리).
 # 여기는 **해석된 운영 compose** 를 손에 들고 있으므로 그 등식을 둘 자리가 바로 이곳이다 — 키 집합
-# 등식과 값 꼴 술어 둘(JVM 옵션 · shadow 켜기 리터럴)이 매 PR 에서 실측된다.
+# 등식과 값 꼴 술어 **셋**(JVM 옵션 · shadow 켜기 리터럴 · 공개 신선도 켜기 리터럴)이 매 PR 에서
+# 실측된다. 17M 이 셋째를 더했으므로 그 수를 여기서도 함께 옮긴다.
 _prod_config_surface_ok "$cfg" || fail "$_PROD_SURFACE_ERR"
-echo "  설정 통로: env 키 집합 ${#BIDVECTOR_PROD_SERVICE_ENV_KEYS[@]}개 등식 · 값 꼴 술어 둘"
+echo "  설정 통로: env 키 집합 ${#BIDVECTOR_PROD_SERVICE_ENV_KEYS[@]}개 등식 · 값 꼴 술어 셋"
 
 # M16/16E 수정 r1 — **주소 리터럴의 운반 증인**(verifier M-2). 그 리터럴이 서빙에 실제로 닿는지를 재는
 # 자리가 없었다: 포트를 바꿔치운 변이에서 CI 축이 **전부 초록**이었고(verifier 실측), 결과는 D-8 이

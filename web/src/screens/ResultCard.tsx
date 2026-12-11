@@ -118,7 +118,7 @@ function OpeningSection({ caseId, view }: { readonly caseId: number; readonly vi
           testId={`opening-state-${caseId}`}
         />
       </ResultField>
-      <ResultField label="잠정 1위 축">
+      <ResultField label="잠정 1위">
         <StateBadge
           display={displayOrUnknown(PROVISIONAL_RANK_ONE_DISPLAY, view.provisionalRankOneState)}
           testId={`provisional-state-${caseId}`}
@@ -145,7 +145,7 @@ function OpeningSection({ caseId, view }: { readonly caseId: number; readonly vi
           )}
         </span>
       </ResultField>
-      <ResultField label="결과 축 관측 시각">
+      <ResultField label="결과 관측 시각">
         {/* 계약: 「시각은 모두 관측 시각이고 … 소비자가 **낡음을 스스로 판정**한다」. 이 칸이
             없으면 확정 축의 낡음을 잴 재료가 없다(r1 CR M-3). */}
         <InstantText display={instantDisplayOf(view.observedAt)} testId={`observed-at-${caseId}`} />
@@ -187,7 +187,7 @@ function OpeningSection({ caseId, view }: { readonly caseId: number; readonly vi
           )}
         </span>
       </ResultField>
-      <ResultField label="잠정 축 관측 시각">
+      <ResultField label="잠정 순위 관측 시각">
         <InstantText display={instantDisplayOf(view.provisionalRankOneObservedAt)} testId={`provisional-observed-${caseId}`} />
       </ResultField>
     </dl>
@@ -265,7 +265,7 @@ function MyBidSection({ caseId, result }: { readonly caseId: number; readonly re
       <ResultField label="낙찰가와의 차이">
         <AwardGap caseId={caseId} result={result} />
       </ResultField>
-      <ResultField label="대사 판정">
+      <ResultField label="자동 대조 판정">
         <StateBadge
           display={displayOrUnknown(RECONCILED_OUTCOME_DISPLAY, result.reconciledOutcome)}
           testId={`reconciled-outcome-${caseId}`}
@@ -302,7 +302,7 @@ function MyBidSection({ caseId, result }: { readonly caseId: number; readonly re
           testId={`judged-recorded-state-${caseId}`}
         />
       </ResultField>
-      <ResultField label="판정이 본 개찰 축">
+      <ResultField label="판정에 쓴 개찰 결과">
         <StateBadge
           display={displayOrUnknown(OPENING_RESULT_STATE_DISPLAY, result.openingState)}
           testId={`judged-opening-state-${caseId}`}

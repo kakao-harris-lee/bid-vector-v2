@@ -12,7 +12,7 @@ export function ScreenPlaceholder({ slot }: { slot: ScreenSlot }) {
     <section data-testid={`screen-${slot.id}`} className="p-6">
       <h2 className="text-lg font-semibold">{slot.label}</h2>
       <p className="mt-2 text-sm text-ink-soft">
-        이 주소에 해당하는 화면이 없습니다. 주소를 확인하거나 메뉴에서 다시 골라 주십시오.
+        이 주소에 해당하는 화면이 없습니다. 주소를 확인하거나 메뉴에서 다시 골라 주세요.
       </p>
     </section>
   );

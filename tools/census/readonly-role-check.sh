@@ -604,7 +604,10 @@ _footprint "$T/fp-after" && {
 } || true
 
 echo "== 14. 소유 객체 가드 — 다시 치기가 남의 객체를 지우지 않는다 =="
-_owner "CREATE TABLE guard_probe (id int); ALTER TABLE guard_probe OWNER TO bidvector_readonly; INSERT INTO guard_probe VALUES (7)" >/dev/null
+# **고정물을 세우는 줄도 `set -e` 로 끝나지 않게 한다**(cr r1 LOW). 앞 경우의 정리가 돌지 않아 이미
+# 있으면 이 줄이 실패하고, 그러면 종말 줄 없이 끝난다 — BAD 로 세우고 계속 간다.
+probe_make_rc="$(_rc _owner "CREATE TABLE guard_probe (id int); ALTER TABLE guard_probe OWNER TO bidvector_readonly; INSERT INTO guard_probe VALUES (7)")"
+[ "$probe_make_rc" = 0 ] || _bad "가드 탐침을 세우지 못했다(rc ${probe_make_rc}) — 앞 run 의 정리가 남았는가"
 apply_rc="$(_rc _apply --apply)"
 [ "$apply_rc" = 9 ] && _ok "역할이 객체를 소유하면 적용이 9 로 선다" || _bad "소유 객체 가드 → 9 여야 하는데 $apply_rc"
 _err_has 'readonly-role-guard' && _ok "가드가 사유를 말한다" || _bad "가드의 사유 문면이 없다"
@@ -612,10 +615,19 @@ _err_has 'readonly-role-guard' && _ok "가드가 사유를 말한다" || _bad "�
 # **정리 줄이 `set -e` 로 끝나지 않게 한다** — 가드를 걷은 변이에서는 표가 이미 지워져 있어 이 줄이
 # 실패하고, 그러면 종말 줄 없이 끝난다(verifier r4 L-2). 실패도 BAD 줄로 세운다.
 _rc _owner "ALTER TABLE IF EXISTS guard_probe OWNER TO bv_owner" >/dev/null
-if [ "$(_rc _owner "DROP TABLE IF EXISTS guard_probe")" = 0 ]; then
-  _ok "가드 탐침을 치웠다"
+# **지우기 전에 탐침이 아직 있는지를 잰다**(cr r5 L-20). `DROP … IF EXISTS` 는 대상이 있든 없든 0 으로
+# 끝나므로 그 종료 코드만 보는 단언은 **닿을 수 없는 가지**를 들고 있었다 — 가드를 걷은 변이에서
+# 그 자리가 **초록**이었다(실측: 탐침은 이미 지워져 있었고 psql 이 skipping 을 알렸다).
+# **측정 줄은 `|| true` 로 받고 정리는 단락 평가 밖에 둔다**(cr r1 LOW). `var="$(cmd)"` 는 단순 명령이라
+# `set -e` 아래에서 그대로 죽는다 — `_owner` 는 버릴 컨테이너의 psql 이고 그것이 죽으면 종말 줄이
+# 사라진다. 측정이 비면 빈 값이 `_bad` 문면에 `[]` 로 보인다. 그리고 **DROP 을 `&&` 뒤에 두지 않는다**:
+# 거기 두면 측정이 거짓인 판에서 정리가 건너뛰어져 다음 경우가 「이미 있다」로 죽는다.
+probe_left="$(_owner "SELECT (to_regclass('guard_probe') IS NOT NULL)::text" || true)"
+probe_drop_rc="$(_rc _owner "DROP TABLE IF EXISTS guard_probe")"
+if [ "$probe_left" = true ] && [ "$probe_drop_rc" = 0 ]; then
+  _ok "치우기 전 탐침이 아직 있었고(가드가 실제로 막았다) 치웠다"
 else
-  _bad "가드 탐침을 치우지 못했다(가드가 서지 않아 이미 지워졌는가)"
+  _bad "치우기 전 탐침 존재=[${probe_left}] · DROP rc ${probe_drop_rc} — 가드가 서지 않아 이미 지워졌는가(그 뒤 DROP IF EXISTS 는 있든 없든 0 이다)"
 fi
 apply_rc="$(_rc _apply --apply)"
 [ "$apply_rc" = 0 ] && _ok "소유권을 되돌리면 적용이 다시 선다(양성 대조)" || _bad "되돌림 뒤 적용이 $apply_rc"
@@ -623,28 +635,42 @@ apply_rc="$(_rc _apply --apply)"
 echo "== 14b. 가드는 소유를 열거하지 않고 여집합으로 선다 =="
 # 통째로 걷는 그 명령은 소유 객체만이 아니라 **그 역할만 겨냥한 행 보안 정책**도 지운다(verifier r4 M-1).
 # 가드는 「소유」를 세지 않고 **부여 항목과 그 역할 자신의 기본 권한 행이 아닌 것**을 센다.
-_policy_case() { # <이름> <정책 SQL> <기대 정책 수>
-  local label="$1" policy_sql="$2" want="$3" apply_rc
-  _owner "$policy_sql" >/dev/null
+# **행 수가 아니라 겨냥한 역할 집합을 본다**(cr r5 L-21). 그 걷기가 **그 역할만** 겨냥한 정책에서는
+# 정책을 지우지만, **다른 역할과 함께** 겨냥한 정책에서는 `polroles` 에서 그 역할만 **뺀다** — 행은
+# 남아 계수가 여전히 1 이라 앞 판의 단언은 그 손상을 보지 못했다(실측: 가드를 걷은 변이에서 초록).
+# **표지는 둘이다**(cr r1 LOW): 정책 행이 없는 것과, 행은 있는데 겨냥한 역할이 조인에서 비는 것
+# (`polroles` 가 `{0}` = `PUBLIC` 인 꼴)은 **다른 상태**다. 한 표지로 접으면 「정책이 있는데 없다」로
+# 읽힌다 — 두 시험 경우는 역할을 명시해 오늘 닿지 않지만 표지를 가른다.
+_policy_roles() { # 그 정책이 겨냥한 역할 이름(정렬·쉼표) 또는 두 표지 가운데 하나
+  _owner "SELECT CASE WHEN NOT EXISTS (SELECT 1 FROM pg_catalog.pg_policy WHERE polname = 'guard_policy') THEN '(정책 없음)' ELSE coalesce((SELECT string_agg(r.rolname, ',' ORDER BY r.rolname) FROM pg_catalog.pg_policy p CROSS JOIN LATERAL unnest(p.polroles) AS u(oid) JOIN pg_catalog.pg_roles r ON r.oid = u.oid WHERE p.polname = 'guard_policy'), '(겨냥 역할 없음)') END" || true
+}
+_policy_case() { # <이름> <정책 SQL> <기대 역할 집합>
+  local label="$1" policy_sql="$2" want="$3" apply_rc roles policy_left policy_make_rc policy_drop_rc
+  policy_make_rc="$(_rc _owner "$policy_sql")"
+  [ "$policy_make_rc" = 0 ] || _bad "$label → 정책을 세우지 못했다(rc ${policy_make_rc}) — 앞 경우의 정리가 돌지 않았는가"
   apply_rc="$(_rc _apply --apply)"
   if [ "$apply_rc" = 9 ]; then _ok "$label → 적용이 9 로 선다"; else _bad "$label → 9 여야 하는데 $apply_rc"; fi
-  if [ "$(_owner "SELECT count(*) FROM pg_catalog.pg_policy WHERE polname = 'guard_policy'")" = "$want" ]; then
-    _ok "$label → 정책이 그대로다"
+  roles="$(_policy_roles)"
+  if [ "$roles" = "$want" ]; then
+    _ok "$label → 정책이 겨냥한 역할 집합이 그대로다([${roles}])"
   else
-    _bad "$label → 정책이 사라졌다(다시 치기가 남의 제한을 걷었다)"
+    _bad "$label → 겨냥한 역할 집합이 [${roles}] 다(기대 [${want}]) — 다시 치기가 남의 제한을 걷었다"
   fi
-  if [ "$(_rc _owner "DROP POLICY IF EXISTS guard_policy ON notice")" = 0 ]; then
-    _ok "$label → 정책을 치웠다"
+  # 여기도 지우기 **전에** 존재를 본다(위 탐침과 같은 사유 — `IF EXISTS` 는 없어도 0 이다).
+  policy_left="$(_owner "SELECT (count(*) > 0)::text FROM pg_catalog.pg_policy WHERE polname = 'guard_policy'" || true)"
+  policy_drop_rc="$(_rc _owner "DROP POLICY IF EXISTS guard_policy ON notice")"
+  if [ "$policy_left" = true ] && [ "$policy_drop_rc" = 0 ]; then
+    _ok "$label → 치우기 전 정책이 아직 있었고 치웠다"
   else
-    _bad "$label → 정책을 치우지 못했다"
+    _bad "$label → 치우기 전 정책 존재=[${policy_left}] · DROP rc ${policy_drop_rc} — 가드가 서지 않아 이미 지워졌는가"
   fi
   apply_rc="$(_rc _apply --apply)"
   [ "$apply_rc" = 0 ] && _ok "$label 되돌림 → 적용이 다시 선다(양성 대조)" || _bad "$label 되돌림 뒤 적용이 $apply_rc"
 }
 _policy_case "그 역할만 겨냥한 정책" \
-  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly USING (true)" 1
+  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly USING (true)" "bidvector_readonly"
 _policy_case "그 역할과 다른 역할을 함께 겨냥한 정책" \
-  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly, bidvector_app USING (true)" 1
+  "CREATE POLICY guard_policy ON notice FOR SELECT TO bidvector_readonly, bidvector_app USING (true)" "bidvector_app,bidvector_readonly"
 
 echo ""
 echo "readonly-role-check: ok=${PASS} bad=${FAIL}"

@@ -3,7 +3,7 @@ import { expect, test, type Page, type Request, type Route } from '@playwright/t
 import { assertNoPrivateValues } from './privateValues';
 import { teardownMessage, teardownStep } from './teardown';
 import {
-  ABSENT,
+  ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
   clearStrategyTerms,
   journeyContext,
@@ -443,7 +443,7 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   // **`exact`** — 부분 일치면 전략 패널의 `관심 업종` 입력도 같은 패턴에 걸린다(CR r1 LOW).
   // 오늘은 단계마다 카드 하나뿐이라 지나가지만, 화면 전체 locator 가 남의 건을 집는 자리다.
   await page.getByLabel('업종(쉼표)', { exact: true }).fill('토목공사업');
-  await page.getByLabel('면허를 신고함').check();
+  await page.getByTestId('licenses-declared').check();
   await page.getByLabel('면허(쉼표)', { exact: true }).fill('토목건축공사업');
   await page.getByLabel('지역어(쉼표)', { exact: true }).fill('서울');
   const afterFacts = await saveAndReread(page, reads, '자격 사실 저장');
@@ -532,7 +532,7 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   // ③ 과 같은 사유로 `exact` 다(CR r1 지적이 ③ 만 닫혔던 자리 — CR r2 LOW).
   await page.getByLabel('업종(쉼표)', { exact: true }).fill('');
   await page.getByLabel('지역어(쉼표)', { exact: true }).fill('');
-  await page.getByLabel('면허를 신고함').uncheck();
+  await page.getByTestId('licenses-declared').uncheck();
   const afterFactsCleared = await saveAndReread(page, reads, '자격 사실 저장');
 
   expect(afterFactsCleared.pending).toContain('BUSINESS_TYPES');
@@ -575,7 +575,8 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   expect(afterBudgetCleared.pending, '비우면 금액대가 미완으로 돌아온다').toContain('BUDGET_RANGE');
   // 적용 뒤 단계가 옮겨 가므로 다시 그 단계로 온다(위 ⑥ 과 같은 사유).
   await page.getByTestId('onboarding-step-BUDGET').click();
-  await expect(page.getByTestId('strategy-value-MIN_BUDGET')).toHaveText(ABSENT);
+  // **전략 값은 운영자가 정하는 칸이다**(H-4) — 서버 축의 글자가 아니다.
+  await expect(page.getByTestId('strategy-value-MIN_BUDGET')).toHaveText(ABSENT_NOT_ENTERED);
   const strategyAfterClear = (await (await page.request.get('/api/strategy')).json()) as {
     readonly minBudgetWon: number | null;
   };

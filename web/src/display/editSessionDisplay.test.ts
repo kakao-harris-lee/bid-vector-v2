@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { AMOUNT_PROVENANCE_DISPLAY } from './moneyDisplay';
 import {
   sentValueView,
   EDIT_SESSION_CONFLICT_DISPLAY,
@@ -85,7 +86,8 @@ describe('전략 칸 표 — 계약 enum 전수', () => {
       expect(display.label, field).not.toContain('확률');
     }
 
-    expect(STRATEGY_FIELD_DISPLAY.MINIMUM_PROBABILITY_SCORE.why ?? '').toContain('낙찰 확률이 아니다');
+    // 폴백(`?? ''`)을 두지 않는다 — 설명이 사라지면 그 자리가 조용히 통과한다(M18/18A D-7).
+    expect(STRATEGY_FIELD_DISPLAY.MINIMUM_PROBABILITY_SCORE.why).toContain('낙찰 확률이 아닙니다');
   });
 });
 
@@ -101,7 +103,10 @@ describe('세션 상태와 거절 사유 표', () => {
    * (D-7E-4). 그 문면이 그 사실을 적는다.
    */
   it('만료 문면이 서버 판정임을 말한다', () => {
-    expect(EDIT_SESSION_STATE_DISPLAY.EXPIRED.why).toContain('서버가');
+    // **만료의 주어를 화면이 적지 않는다**(지침 §4 — 「서버가」는 내부의 말이다). 그래도 말해야
+    // 하는 사실은 그대로다: 지금 시각과의 비교가 아니라 **열어 본 시점의 판정**이라는 것.
+    expect(EDIT_SESSION_STATE_DISPLAY.EXPIRED.why).toContain('열어 본 시점');
+    expect(EDIT_SESSION_STATE_DISPLAY.EXPIRED.why).not.toContain('서버가');
   });
 
   it('409 사유 여덟이 전부 표에 있다', () => {
@@ -369,7 +374,7 @@ describe('지금 값을 읽는 표', () => {
 
     expect(view.text).toBe('1,200,000,000원');
     // **문면이다 — 원문 토큰이 아니다**(M9 D-3). 설정의 예산 칸이 화면 B·C 와 같은 말을 쓴다.
-    expect(view.qualifier).toBe('부가세 포함 · 운영자 선언값');
+    expect(view.qualifier).toBe(`부가세 포함 · ${AMOUNT_PROVENANCE_DISPLAY.OPERATOR_DECLARED.label}`);
     for (const token of ['KRW', 'INCLUSIVE', 'OPERATOR_DECLARED']) {
       expect(view.qualifier, `${token} 이 화면 문면에 남았다`).not.toContain(token);
     }

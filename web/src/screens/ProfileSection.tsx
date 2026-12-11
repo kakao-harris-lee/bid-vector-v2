@@ -6,6 +6,7 @@ import { ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { StateBadge } from '../components/StateBadge';
 import { isUnauthorized } from '../components/WriteFailure';
 import { UNJUDGED_AXIS_DISPLAY } from '../display/profileDisplay';
+import { UNJUDGED_AXES_EMPTY_TEXT, UNJUDGED_AXES_HEADING } from '../display/worksheetDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 
 import { ProfileCapacityCard } from './ProfileCapacityCard';
@@ -45,13 +46,18 @@ export function ProfileSection() {
   );
 }
 
-/** G2 — 「아직 판정하지 않는 축」은 **서버가 준 목록**에서 그린다. */
+/**
+ * G2 — 「아직 지원하지 않는 조건」은 **응답이 준 목록**에서 그린다.
+ *
+ * 머리말과 빈 자리 문면이 **사전에서 온다**(M18/18A D-7): 같은 머리말을 쓰는 자리가 셋(이 절 ·
+ * 제안 카드 · 워크시트 자격 카드)이라 리터럴을 두면 한 자리만 고쳐 셋이 갈린다.
+ */
 function UnjudgedAxes({ axes }: { readonly axes: Profile['unjudgedAxes'] }) {
   return (
     <div data-testid="unjudged-axes" className="rounded-md border border-line p-3">
-      <span className="text-sm font-medium">아직 판정하지 않는 자격 축</span>
+      <span className="text-sm font-medium">{UNJUDGED_AXES_HEADING}</span>
       {axes.length === 0 ? (
-        <p className="mt-1 text-xs text-ink-soft">서버가 이 축을 비워 보냈습니다.</p>
+        <p className="mt-1 text-xs text-ink-soft">{UNJUDGED_AXES_EMPTY_TEXT}</p>
       ) : (
         <ul className="mt-2 flex flex-wrap gap-2">
           {axes.map((axis) => (

@@ -43,7 +43,7 @@ export function ProfileCapacityCard({ onSaved }: { readonly onSaved?: () => void
         ) : null}
         {capacities.isSuccess && capacities.data.length === 0 ? (
           <p data-testid="capacity-empty" className="mt-2 text-xs text-ink-soft">
-            신고한 행이 없습니다.
+            입력한 행이 없습니다.
           </p>
         ) : null}
         <ul className="mt-2 flex flex-col gap-2">

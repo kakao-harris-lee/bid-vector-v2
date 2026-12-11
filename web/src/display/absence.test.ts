@@ -60,9 +60,45 @@ describe('문면 — 축어로 한 자리에 박는다 (cr M-3)', () => {
    * 않는다.)
    */
   it('사유 셋의 글자가 이것이다', () => {
-    expect(absenceTextOf('notSent')).toBe('아직 입력 전');
+    expect(absenceTextOf('notSent')).toBe('정보 없음');
     expect(absenceTextOf('notLoaded')).toBe('아직 받지 못함');
-    expect(absenceTextOf('notEntered')).toBe('아직 작성 전');
+    expect(absenceTextOf('notEntered')).toBe('아직 입력 전');
+  });
+});
+
+/**
+ * **M18/18A — 「입력」 낱말이 한쪽에만 선다**(사후 리뷰 H-4).
+ *
+ * 리디자인이 `notSent` 를 「아직 입력 전」으로 바꿨을 때 위의 축어 단언 셋은 함께 고쳐졌고,
+ * 「셋이 서로 다르다」도 **그대로 초록이었다**(「아직 작성 전」과 글자가 달랐으므로). 두 사유가
+ * 운영자에게 **같은 일을 가리키는데** 어느 단언도 그것을 보지 못했다.
+ *
+ * 그래서 축을 하나 더 세운다: 서버 축의 문면은 **운영자의 할 일을 가리키는 낱말을 쓰지 않는다**.
+ * 글자 등식이 아니라 낱말의 부재이므로, 「아직 입력 전」·「입력해 주세요」·「작성 전」 어느 꼴로
+ * 되돌려도 이 단언이 붉는다.
+ */
+describe('부재 어휘 — 서버 축과 운영자 축이 같은 말을 하지 않는다 (H-4)', () => {
+  /** 운영자가 **자기 할 일**로 읽는 낱말. `notEntered` 한 사유만 이 낱말을 쓴다. */
+  const OPERATOR_TASK_WORDS = ['입력', '작성', '적지', '적어'] as const;
+
+  it('세 문면이 서로 다르다', () => {
+    const texts = ABSENCE_REASONS.map((reason) => absenceTextOf(reason));
+    expect(ABSENCE_REASONS.length).toBe(3);
+    expect(new Set(texts).size).toBe(ABSENCE_REASONS.length);
+  });
+
+  it('서버 축 둘에 운영자의 할 일을 가리키는 낱말이 없다', () => {
+    // **비공허가 비교 앞에 선다**: 낱말 집합이 비면 아래 전칭이 거저 참이고, 그 낱말이 실제로
+    // `notEntered` 를 문다는 사실이 이 축의 짝이다.
+    expect(OPERATOR_TASK_WORDS.length).toBeGreaterThan(0);
+    expect(OPERATOR_TASK_WORDS.filter((word) => absenceTextOf('notEntered').includes(word)).length).toBeGreaterThan(0);
+
+    for (const reason of ['notSent', 'notLoaded'] as const) {
+      expect(
+        OPERATOR_TASK_WORDS.filter((word) => absenceTextOf(reason).includes(word)),
+        `${reason} 의 문면이 운영자의 할 일을 가리킨다: ${absenceTextOf(reason)}`,
+      ).toEqual([]);
+    }
   });
 });
 

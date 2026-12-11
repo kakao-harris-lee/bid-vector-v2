@@ -28,7 +28,7 @@ import {
   SUGGESTIONS_ORDER_TEXT,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
 } from '../display/noticeDisplay';
-import { daysUntil, instantDisplayOf, localInputToIso, readClock } from '../display/timeDisplay';
+import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock } from '../display/timeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
@@ -44,9 +44,20 @@ const BID_KIND: BidCase['bidKind'] = 'REAL';
 /**
  * 머리 요약 한 줄 — 지금 볼 공고 수와, 전체를 받았을 때만 오늘 마감인 수.
  *
- * 이름이 「감시 조건 통과」인 것이 계약의 조건이다(「데이터」 절): 제안의 면허 판정은
- * `ELIGIBLE | UNCERTAIN` 둘이고 **판정 불가는 미달이 아니므로**, 이 집합을 「자격 통과」로
+ * **이 이름이 「자격 통과」를 말하지 않는 것이 계약의 조건이다**(「데이터」 절): 제안의 면허
+ * 판정은 `ELIGIBLE | UNCERTAIN` 둘이고 **판정 불가는 미달이 아니므로**, 이 집합을 「자격 통과」로
  * 부르면 화면이 하지 않은 판정을 했다고 말하게 된다.
+ *
+ * **M18/18A — 앞 문장이 「이름이 「감시 조건 통과」인 것이 계약의 조건이다」였다.** 리디자인이
+ * 글자를 「지금 볼 공고」로 바꾼 뒤에도 그 단언이 남아, KDoc 이 **코드가 더 이상 쓰지 않는 글자**를
+ * 계약의 조건이라 말했다(사후 리뷰 M-32). 조건은 「자격 통과라고 부르지 않는다」 쪽이고 지금
+ * 글자도 그것을 지킨다 — 어느 이름을 쓰느냐는 그 조건이 정하지 않는다.
+ *
+ * **M18/18R-2 — 그 포인터를 고쳐 적는다.** 앞 문장은 「머리에 집합의 근거를 되살리는 일과 7일 축의
+ * 처분은 **18R 의 몫**」이라 적었고, 18R 은 둘 다 하지 않았다 — 머리 요약의 당일 축은 운영자의
+ * 정보 구조 결정으로 보아 그대로 두었고(리디자인이 그렇게 두었고 되돌리지 않았다), 머리에 근거를
+ * 되살리는 일은 **보이는 글자**를 바꾸는 일이라 문구·기능 slice(18B)의 자리다. 포인터가 거짓으로
+ * 남지 않게 여기 적는다.
  *
  * **분자는 상한을 넘지 않을 때만 붙인다.** 분모는 서버가 준 `total`(표시 상한 적용 **전**)이고
  * 분자는 받은 행에서만 셀 수 있다 — 둘을 한 문장에 걸면 화면이 **보지 못한 건까지 센 척**한다.
@@ -60,7 +71,14 @@ function watchSummaryTextOf(
   if (listed.total !== listed.rows.length) {
     return head;
   }
-  const today = listed.rows.filter((row) => daysUntil(row.deadlineAt, now) === 0).length;
+  /*
+    **이미 지난 건은 세지 않는다**(M18/18R-1). 달력일만 보면 아침에 끝난 공고가 저녁까지 「오늘
+    마감」에 들어 운영자가 아직 할 수 있는 일로 읽는다. 「지났는가」의 술어는 표시층 한 자리이고
+    카드의 어조·다음 행동이 같은 답을 쓴다 — 머리 요약이 그 둘과 다른 수를 말할 자리가 없다.
+  */
+  const today = listed.rows.filter(
+    (row) => daysUntil(row.deadlineAt, now) === 0 && !isPastDeadline(row.deadlineAt, now),
+  ).length;
   return today === 0 ? head : `오늘 마감 ${today}건 · ${head}`;
 }
 
@@ -196,10 +214,10 @@ function problemsOf(form: SearchForm): readonly FilterProblem[] {
         continue;
       }
       if (field.kind === 'numeric' && numericInputToInt(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 숫자만 적어 주세요` });
       }
       if (field.kind === 'instant' && localInputToIso(raw) === null) {
-        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주십시오` });
+        problems.push({ axis: axis.label, message: `${field.label}: 날짜와 시각을 다 적어 주세요` });
       }
     }
   }
@@ -307,64 +325,89 @@ function nextStepNode(step: NextStep | null, onClear: () => void): ReactNode {
   }
 }
 
-/** 조건 칩 하나 — 누르면 자기 칸이 펼쳐지고, 값이 서면 그 값과 지우기를 보인다. */
-function FilterChip({
+/** 칩 하나의 펼침 칸 id — 버튼과 칸이 **다른 자리에 서므로** 이름을 한 함수가 짓는다. */
+function chipPanelIdOf(axis: ChipAxis): string {
+  return `chip-panel-${axis.id}`;
+}
+
+/**
+ * 조건 칩의 **버튼 묶음** — 누르면 자기 칸이 펼쳐지고, 값이 서면 그 값과 지우기를 보인다.
+ *
+ * **펼침 칸은 이 안에 없다**(M18/18R-1). 앞 판은 칸을 자기 자식으로 그렸고 그 묶음이 가로 스크롤
+ * 상자 **안**에 있어서, 펼친 칸의 오른쪽이 보이는 상자 밖으로 26~98px 나갔다(실측 — 마감일 칩은
+ * 입력칸의 42%가 잘렸고, 스크롤바를 숨겨 두어 밀 수 있다는 표지도 없었다). 조건 입력칸은 이
+ * 화면의 검색 경로이고, 그것이 잘리는 것은 스타일이 아니라 기능의 상실이다. 입찰함 탭이 이미
+ * 같은 모양이다 — 탭 줄만 스크롤 상자이고 패널은 그 **형제**다.
+ */
+function FilterChipButton({
   axis,
-  form,
   applied,
   expanded,
   onToggle,
-  onEdit,
   onClear,
 }: {
   readonly axis: ChipAxis;
-  readonly form: SearchForm;
   readonly applied: SearchForm;
   readonly expanded: boolean;
   readonly onToggle: () => void;
-  readonly onEdit: (field: FieldId, value: string) => void;
   readonly onClear: () => void;
 }) {
-  const panelId = `chip-panel-${axis.id}`;
   const summary = chipSummaryOf(axis, applied);
   return (
-    <span className="inline-flex shrink-0 flex-col items-start">
-      <span className="inline-flex items-center gap-1 rounded-full border border-line bg-card px-1">
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-line bg-card px-1">
+      <button
+        type="button"
+        data-testid={`chip-${axis.id}`}
+        aria-expanded={expanded}
+        aria-controls={chipPanelIdOf(axis)}
+        onClick={onToggle}
+        className="inline-flex min-h-9 items-center px-3 text-13 font-semibold text-ink-soft"
+      >
+        {summary === null ? axis.label : `${axis.label} ${summary}`}
+      </button>
+      {summary === null ? null : (
         <button
           type="button"
-          data-testid={`chip-${axis.id}`}
-          aria-expanded={expanded}
-          aria-controls={panelId}
-          onClick={onToggle}
-          className="inline-flex min-h-9 items-center px-3 text-[13px] font-semibold text-ink-soft"
+          data-testid={`chip-clear-${axis.id}`}
+          aria-label={`${axis.label} 조건 지우기`}
+          onClick={onClear}
+          className="inline-flex min-h-9 min-w-9 items-center justify-center px-2 text-sm"
         >
-          {summary === null ? axis.label : `${axis.label} ${summary}`}
+          ×
         </button>
-        {summary === null ? null : (
-          <button
-            type="button"
-            data-testid={`chip-clear-${axis.id}`}
-            aria-label={`${axis.label} 조건 지우기`}
-            onClick={onClear}
-            className="inline-flex min-h-9 min-w-9 items-center justify-center px-2 text-sm"
-          >
-            ×
-          </button>
-        )}
-      </span>
-      {/*
-        접힌 칸은 **DOM 에 두고 숨긴다**. 지우면 `aria-controls` 가 없는 자리를 가리켜 보조기기가
-        「무엇을 펼치는 버튼인지」를 잃는다. 숨기는 수단이 `hidden` **속성**인 것이 요점이다 —
-        전역 CSS 가 그 속성에 `display:none` 을 `!important` 로 걸어 두어 이 칸의 `flex` 가 그것을
-        덮지 못하고(실측), 그래서 접힌 칸은 터치 타깃 모집단에서도 빠진다.
-      */}
-      <span
-        id={panelId}
-        data-testid={panelId}
-        hidden={!expanded}
-        className="mt-1 flex flex-col gap-2 rounded-md border border-line p-2"
-      >
-        {axis.fields.map((one) => (
+      )}
+    </span>
+  );
+}
+
+/**
+ * 조건 칩의 **펼침 칸** — 칩 줄의 형제로 선다(위 KDoc).
+ *
+ * 접힌 칸은 **DOM 에 두고 숨긴다**. 지우면 `aria-controls` 가 없는 자리를 가리켜 보조기기가
+ * 「무엇을 펼치는 버튼인지」를 잃는다. 숨기는 수단이 `hidden` **속성**인 것이 요점이다 — 전역
+ * CSS 가 그 속성에 `display:none` 을 `!important` 로 걸어 두어 이 칸의 `flex` 가 그것을 덮지
+ * 못하고(실측), 그래서 접힌 칸은 터치 타깃 모집단에서도 빠진다.
+ */
+function FilterChipPanel({
+  axis,
+  form,
+  expanded,
+  onEdit,
+}: {
+  readonly axis: ChipAxis;
+  readonly form: SearchForm;
+  readonly expanded: boolean;
+  readonly onEdit: (field: FieldId, value: string) => void;
+}) {
+  const panelId = chipPanelIdOf(axis);
+  return (
+    <span
+      id={panelId}
+      data-testid={panelId}
+      hidden={!expanded}
+      className="flex flex-col gap-2 rounded-md border border-line p-2"
+    >
+      {axis.fields.map((one) => (
           /*
             레이블이 터치 타깃 하한을 **자기도** 든다(13B 의 레이블 축). 그 게이트는 입력의
             종류를 **증명하지 못하면** 체크박스·라디오와 같은 의무를 씌우는데, 여기서 종류는
@@ -388,7 +431,6 @@ function FilterChip({
             />
           </label>
         ))}
-      </span>
     </span>
   );
 }
@@ -498,6 +540,18 @@ export function TodayNoticesScreen() {
 
   /** 카드의 **다음 행동 하나**(§6.5) — 검색 결과와 제안이 같은 버튼을 쓴다(§6.2 B). */
   function actionFor(notice: NoticeSummary): ReactNode {
+    /*
+      **취소 공고에는 다음 행동을 그리지 않는다 — 리디자인이 그렇게 두었고 이 slice 는 되돌리지
+      않았다**(M18/18R-2 · 사후 리뷰 M-23). 승인으로 읽지 말 것.
+
+      사실 둘을 적어 둔다. ⓐ **서버는 막지 않는다**: 건을 여는 operation 의 계약에 취소 공고를
+      거부하는 선언이 없고, 서버 쪽에 공고의 그 상태를 보는 자리도 없다(이 slice 가 읽어 확인했다).
+      그러니까 화면이 **서버가 허용하는 일**을 막고 있고, 막힌 사유를 말하는 글자도 없다(버튼이
+      그냥 없다). ⓑ 이 노드가 사라지므로 그 testId 를 쓰는 여정이 취소 공고를 만나면 아무것도
+      집지 못한다(오늘 fixture 에 취소 공고가 없어 드러나지 않는다).
+
+      되돌리거나 사유를 말하게 하는 것은 **할 수 있는 일을 바꾸는 결정**이라 운영자가 정한다.
+    */
     if (notice.status === 'Cancelled') {
       return null;
     }
@@ -508,10 +562,15 @@ export function TodayNoticesScreen() {
         </LinkButton>
       );
     }
-    const dueToday = daysUntil(notice.deadlineAt, now) === 0;
+    /*
+      **지난 마감은 급한 건이 아니다**(M18/18R-1). 앞 판은 달력일만 보아서, 아침에 끝난 공고가
+      저녁까지 붉은 「입찰함에 담기」를 달고 있었다 — 그 시점에 투찰할 수 없는 건이다. 어조와
+      도장이 **같은 술어**를 쓴다.
+    */
+    const dueToday = daysUntil(notice.deadlineAt, now) === 0 && !isPastDeadline(notice.deadlineAt, now);
     return (
       <Button
-        tone={dueToday ? 'danger' : 'primary'}
+        tone={dueToday ? 'emphasis' : 'primary'}
         fullWidth
         disabled={add.isPending}
         onClick={() => add.mutate(notice)}
@@ -593,25 +652,45 @@ export function TodayNoticesScreen() {
             data-testid="chip-all"
             aria-pressed={!searching}
             onClick={clearAll}
-            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line bg-card px-4 text-[13px] ${
-              searching ? 'text-ink-soft' : 'bg-ink font-semibold text-card'
+            /*
+              **바탕을 분기마다 하나만 준다**(M18/18R-2 · 계약 D-6 · 사후 리뷰 M-20). 앞 판은 기본
+              클래스에 `bg-card` 를 두고 켜진 분기에 `bg-ink` 를 더해, 한 요소에 `bg-*` 둘이 붙었다 —
+              승부는 class 속성의 차례가 아니라 **생성된 CSS 의 차례**가 가르고 그 차례는 토큰 선언
+              순서를 따른다. 오늘은 맞지만 `index.css` 의 두 토큰 순서를 바꾸면 **활성 칩이 조용히
+              흰색이 된다**. 입찰함 탭이 이미 배타적인 꼴이다.
+            */
+            className={`inline-flex min-h-9 shrink-0 items-center rounded-full border border-control-line px-4 text-13 ${
+              searching ? 'bg-card text-ink-soft' : 'bg-ink font-semibold text-card'
             }`}
           >
             전체
           </button>
           {FILTER_CHIPS.map((axis) => (
-            <FilterChip
+            <FilterChipButton
               key={axis.id}
               axis={axis}
-              form={form}
               applied={submitted}
               expanded={openChip === axis.id}
               onToggle={() => setOpenChip(openChip === axis.id ? null : axis.id)}
-              onEdit={(field, value) => setForm({ ...form, [field]: value })}
               onClear={() => clearChip(axis)}
             />
           ))}
         </div>
+        {/*
+          **펼침 칸은 칩 줄의 형제다**(M18/18R-1 — 입찰함 탭이 이미 그 모양이다). 스크롤 상자 안에
+          두면 펼친 칸의 오른쪽이 잘리고, 그 상자는 스크롤바를 숨겨 두어 잘렸다는 표지도 없다.
+          칸은 **늘 그린다** — 접힌 동안 `hidden` 이라 접근성 트리와 포커스 순서에서 함께 빠지고,
+          `aria-controls` 가 가리키는 자리는 사라지지 않는다.
+        */}
+        {FILTER_CHIPS.map((axis) => (
+          <FilterChipPanel
+            key={axis.id}
+            axis={axis}
+            form={form}
+            expanded={openChip === axis.id}
+            onEdit={(field, value) => setForm({ ...form, [field]: value })}
+          />
+        ))}
         {/*
           적은 것이 **사라지는 것보다 사라졌다고 말하는 쪽**이 낫다 — 조용히 걷거나 절삭하지
           않고 그대로 두고 사유를 보인다(서버 계약과 같은 방향).
@@ -723,9 +802,16 @@ export function TodayNoticesScreen() {
                 **차례를 말한다**(cr M-4 · 와이어프레임 B 의 정렬 표시). 고르는 자리가 아니라
                 사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
                 없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
+
+                **M18/18A D-5 · D-16 — 「▾」와 상자 꼴을 걷었다.** 앞 판은 위 사유를 적어 두고도
+                드롭다운 표지를 달아, 눌리지 않는 자리를 고르는 자리로 보이게 했다. 글리프만 걷는
+                것으로는 모자랐다 — **테두리 + 둥근 모서리 + 카드 바탕**이 그 자체로 드롭다운의
+                표지이고, 역할을 재는 test 는 그것을 보지 못한다(사후 리뷰 M-9). 이제 평범한 한
+                줄이고, 그 사실을 이 화면의 test 가 **두 축**으로 든다: 글자가 사전의 문구와 같다 ·
+                이 노드에 테두리·둥근 모서리 클래스와 「▾」가 없다.
               */}
-              <p data-testid="suggestion-order" className="self-start rounded-md border border-line bg-card px-3 py-1.5 text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT} ▾
+              <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
+                {SUGGESTIONS_ORDER_TEXT}
               </p>
               <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (

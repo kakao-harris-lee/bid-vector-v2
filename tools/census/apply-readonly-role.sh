@@ -135,11 +135,12 @@ _census_apply_out="$( { printf '\n'; _census_blob_bytes "$_census_root" "$_censu
 _census_apply_rc=$?
 set -e
 if [ "$_census_apply_rc" -ne 0 ]; then
-  # **소유 객체 가드는 고유 코드로 낸다.** 그 갈래는 「전제가 깨졌다」가 아니라 「사람이 봐야 한다」이고,
-  # 처방이 다르다(소유권을 되돌린 뒤에 다시 친다). 표지는 역할 SQL 의 `RAISE` 문면과 이 파일 사이의
-  # 약속이고, 하네스가 그 쌍을 잰다.
+  # **그 가드는 고유 코드로 낸다.** 그 갈래는 「전제가 깨졌다」가 아니라 「사람이 봐야 한다」이고,
+  # 처방이 다르다(되돌린 뒤에 다시 친다). 표지는 역할 SQL 의 `RAISE` 문면과 이 파일 사이의 약속이고,
+  # 하네스가 그 쌍을 잰다. **문면은 술어를 따라간다** — 술어가 「소유」를 세지 않고 **걷기 밖의 것**을
+  # 여집합으로 세므로(정책도 그 안이다) 이 줄도 그 범위로 말한다(cr r5 L-19).
   if printf '%s\n' "$_census_apply_out" | command grep -q 'readonly-role-guard'; then
-    echo "${_census_speaker}: **역할이 객체를 소유하고 있다** — 아무것도 걷지 않았고 아무것도 치지 않았다(한 트랜잭션이다). 소유권을 누가 옮겨 두었는지 사람이 본다. psql 이 낸 말:" >&2
+    echo "${_census_speaker}: **역할이 걷기 밖의 것을 가리키고 있다**(소유 객체 · 행 보안 정책 등) — 아무것도 걷지 않았고 아무것도 치지 않았다(한 트랜잭션이다). 소유권이나 정책을 누가 두었는지 사람이 본다. psql 이 낸 말:" >&2
     printf '%s\n' "$_census_apply_out" | sed 's/^/  /' >&2
     exit 9
   fi

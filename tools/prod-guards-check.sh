@@ -1069,7 +1069,7 @@ _predicate_pubfresh "$PF_VARIANT"
 _expect_rc 1 "음성 — 키가 통째로 없으면 거절한다(없음을 통과로 읽지 않는다)"
 _expect_text '빠짐\[app\.BIDVECTOR_PUBLICFRESHNESS_ENABLED' "음성 — 키 부재는 앞에 선 키 집합 등식이 잡는다(그 문면이 빠진 키를 든다)"
 
-echo "== 운영 compose 가 그 켜기 키를 명시적으로 드는가 (M17/17M 켜기 · vr M-2)"
+echo "== 운영 compose 가 그 켜기 값을 정하는가 (M17/17M 켜기 · vr r2 N-1)"
 # **열려 있던 축은 이것 하나다.** 운영 조립은 compose 를 `BIDVECTOR_PROD_COMPOSE_FILES` 의 순서로
 # 싣고 **가운데 `docker/compose.local-tls.yaml` 이 같은 키를 참으로 둔다**. 그래서 운영 compose 에서
 # 그 줄을 **지우면** 해석값이 그 참으로 남아 — 실 compose 를 해석하는 걸음도, 운영 env 키 등식도,
@@ -1077,20 +1077,29 @@ echo "== 운영 compose 가 그 켜기 키를 명시적으로 드는가 (M17/17M
 # 거짓**이므로, 「지우면 기본값(꺼짐)으로 돌아간다」고 믿고 줄을 지우는 끄기 시도에서 경로는 열린 채
 # 남는다. 그 믿음은 이 파일의 주석이 막지 못한다 — 구조가 막아야 한다.
 #
+# **「키 이름이 있는가」로는 모자랐다**(vr r2 N-1): `KEY: !reset null` 은 키를 든 채 값을 내려놓아
+# 삭제와 **같은 상태**를 다른 꼴로 만든다. 꼴을 하나씩 막으면 다음 꼴에서 다시 열리므로 **받는 꼴
+# 하나만** 받는다 — 그 키는 `services.app.environment` 매핑에 **직접** 있고, 그 값은 **태그 없는
+# 문자열 스칼라**여야 한다. 그러면 뒤 파일의 스칼라가 앞 파일을 덮으므로 「이 파일이 값을 정한다」가
+# 선다. 거절되는 꼴: 태그(`!reset`·`!override`·`!!str`) · 병합 키로 들어온 값 · 별칭 · `null`·`~`·빈
+# 값 · 따옴표 없는 불리언 · 컬렉션 · 다른 서비스 · 목록 꼴 environment.
+#
+# 판정은 **노드 층**에서 한다. 앞 판은 태그를 흡수하는 로더 위에 서 있어 이 축을 **볼 수 없었다** —
+# 값을 푼 뒤의 자료에는 태그도 별칭도 남지 않는다. `yaml.compose` 는 태그와 꼴이 보이는 그 층을 준다.
+#
 # **값 등식은 여기서 재지 않는다.** 그 축은 `tools/prod-proxy-sites-check.sh` 가 매 PR 에서 **실
 # compose 를 해석해** 같은 술어(`_prod_config_surface_ok`)로 이미 잰다 — 사본을 두지 않는다. 여기서
-# 재는 것은 그 해석이 **볼 수 없는 것**, 곧 이 파일 자신이 그 키를 들고 있는가뿐이다.
+# 재는 것은 그 해석이 **볼 수 없는 것**, 곧 이 파일이 그 값을 정하는가뿐이다.
 #
 # **위 블록의 「키 부재」 경우와는 다른 축이다.** 그쪽은 **해석된** config 에서 키가 사라진 상태이고,
-# 이 삭제는 해석값을 바꾸지 않는다 — 두 경우는 서로 대응하지 않는다.
+# 이 꼴들은 해석값을 바꾸지 않는다 — 두 경우는 서로 대응하지 않는다.
 #
-# 읽기는 **YAML 파서**다(텍스트 계수가 아니다). 꼴을 열거하면 다른 꼴로 다시 열린다 — 흐름 매핑·
-# 따옴표 친 키·다른 들여쓰기가 전부 같은 값을 뜻한다. 파서가 없으면 **exit 2 로 멈춘다**: 재지 못한
-# 것은 통과가 아니다(예약 감시 워크플로 검사와 같은 규율 — 그 걸음도 같은 job 에서 같은 파서를 쓴다).
+# 파서가 없으면 **exit 2 로 멈춘다**: 재지 못한 것은 통과가 아니다(예약 감시 워크플로 검사와 같은
+# 규율 — 그 걸음도 같은 job 에서 같은 파서를 쓴다).
 PF_KEY=BIDVECTOR_PUBLICFRESHNESS_ENABLED
 PF_PROD_COMPOSE=docker/compose.prod.yaml
 PF_OVERLAY_COMPOSE=docker/compose.local-tls.yaml
-_pf_compose_literal() { # <compose 파일> <키> — services.app.environment 의 그 값. 3 파서 없음 · 4 키 부재 · 5 꼴
+_pf_compose_literal() { # <compose 파일> <키> — 그 값(받는 꼴일 때만). 3 파서 없음 · 4 키 부재 · 5 구조 · 6 열기 실패 · 7 꼴 · 8 YAML 거부
   python3 -I - "$1" "$2" <<'PY'
 import sys
 
@@ -1099,52 +1108,175 @@ try:
 except ImportError:
     sys.exit(3)
 
-
-class Loader(yaml.SafeLoader):
-    pass
-
-
-def tagged(loader, suffix, node):
-    # compose 확장 태그(`!override` 따위)를 **값으로** 받는다. 모르는 태그에서 멈추면 이 축이
-    # 그 파일에서 영영 재지 못하는 것이 되고, 그것은 통과도 거절도 아니다.
-    if isinstance(node, yaml.ScalarNode):
-        return loader.construct_scalar(node)
-    if isinstance(node, yaml.SequenceNode):
-        return loader.construct_sequence(node, deep=True)
-    return loader.construct_mapping(node, deep=True)
-
-
-Loader.add_multi_constructor("!", tagged)
+PATH = sys.argv[1]
+KEY = sys.argv[2]
+STR_TAG = "tag:yaml.org,2002:str"
 
 try:
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        document = yaml.load(handle, Loader=Loader)
-except Exception:
+    handle = open(PATH, encoding="utf-8")
+except OSError:
+    sys.exit(6)
+try:
+    with handle:
+        root = yaml.compose(handle, Loader=yaml.SafeLoader)
+except (yaml.YAMLError, UnicodeDecodeError):
+    # 디코딩 실패도 「파서가 그 파일을 거부했다」와 같은 자리다 — 안 가르면 traceback 과 rc 1 로
+    # 빠져나가 셸의 `*)` 가지가 엉뚱한 사유를 찍는다(cr r1 LOW).
+    sys.exit(8)
+
+
+def direct_children(node, name):
+    # **직접** 있는 키만 본다. `compose` 는 병합 키(`<<:`)를 풀지 않으므로 그것으로 들어온 값은
+    # 여기서 보이지 않는다 — 그 꼴이 거절되는 것은 열거가 아니라 이 층의 성질이다.
+    #
+    # **첫 일치가 아니라 전부 모은다**(cr r1 LOW). 같은 이름이 둘이면 「첫 항목」을 보는 술어는 값을
+    # **정하는 쪽**을 보지 않는다 — 실측: `K: "true"` 뒤에 `K: !reset null` 을 두면 앞 판이 초록이고
+    # 순서를 뒤집으면 붉었다. 그 꼴은 `docker compose config` 도 거부하지만(중복 매핑 키) 그 거부를
+    # 전제로 삼지 않고 **여기서 센다** — 이 저장소에는 「병합이 키를 두 번 넣는」 이력이 있다.
+    return [
+        value_node
+        for key_node, value_node in node.value
+        if isinstance(key_node, yaml.ScalarNode)
+        and key_node.tag == STR_TAG
+        and key_node.value == name
+    ]
+
+
+cursor = root
+for name in ("services", "app", "environment"):
+    if not isinstance(cursor, yaml.MappingNode):
+        sys.exit(5)
+    found = direct_children(cursor, name)
+    if len(found) != 1:
+        sys.exit(5)
+    cursor = found[0]
+if not isinstance(cursor, yaml.MappingNode):
     sys.exit(5)
 
-services = (document or {}).get("services")
-if not isinstance(services, dict):
-    sys.exit(5)
-environment = (services.get("app") or {}).get("environment")
-if not isinstance(environment, dict):
-    sys.exit(5)
-if sys.argv[2] not in environment:
+found = direct_children(cursor, KEY)
+if not found:
     sys.exit(4)
-value = environment[sys.argv[2]]
-sys.stdout.write("" if value is None else str(value))
+if len(found) != 1:
+    sys.exit(7)
+target = found[0]
+if not isinstance(target, yaml.ScalarNode) or target.tag != STR_TAG:
+    sys.exit(7)
+
+# **태그를 쓴 자리는 거절한다.** 노드의 태그만 보면 `!!str` 은 암묵 해석과 구별되지 않는다 —
+# 이벤트 층에서 「태그를 썼는가」를 따로 거둬 그 자리의 바이트 위치로 맞댄다. 두 층은 같은 스캐너에서
+# 나오므로 그 위치가 구성상 일치한다.
+try:
+    handle = open(PATH, encoding="utf-8")
+except OSError:
+    sys.exit(6)
+try:
+    with handle:
+        tagged = {
+            event.start_mark.index
+            for event in yaml.parse(handle)
+            if isinstance(event, yaml.ScalarEvent) and event.tag is not None
+        }
+except (yaml.YAMLError, UnicodeDecodeError):
+    sys.exit(8)
+if target.start_mark.index in tagged:
+    sys.exit(7)
+
+# **별칭으로 온 값도 거절한다.** 별칭은 앵커와 **같은 노드 객체**로 합성되므로, 그 노드가 문서에서
+# 두 번 이상 자식으로 나타나면 **값이 이 자리에만 매여 있지 않다**는 뜻이다 — 앵커가 여기 있든 저기
+# 있든 같다(계수가 세는 것은 「이 노드가 공유됐다」이고 「값이 딴 데서 왔다」가 아니다). 받는 꼴은
+# 이 자리에만 있는 스칼라 하나다. 컨테이너는 한 번만 펼쳐 순환에서도 멈춘다.
+seen = 0
+visited = set()
+stack = [root]
+while stack:
+    node = stack.pop()
+    if id(node) in visited:
+        continue
+    visited.add(id(node))
+    children = []
+    if isinstance(node, yaml.MappingNode):
+        for key_node, value_node in node.value:
+            children.append(key_node)
+            children.append(value_node)
+    elif isinstance(node, yaml.SequenceNode):
+        children.extend(node.value)
+    for child in children:
+        if child is target:
+            seen += 1
+        stack.append(child)
+if seen != 1:
+    sys.exit(7)
+
+sys.stdout.write(target.value)
 PY
 }
 pf_rc=0
 _pf_compose_literal "$PF_PROD_COMPOSE" "$PF_KEY" > /dev/null || pf_rc=$?
 case "$pf_rc" in
-  0) _ok "운영 compose 가 그 켜기 키를 명시적으로 든다(파서가 읽은 app 환경 매핑에 그 이름이 있다 — 값은 여기서 보지 않는다)" ;;
-  4) _bad "운영 compose 가 그 켜기 키를 **명시적으로** 들지 않는다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**" ;;
+  0) _ok "운영 compose 가 그 켜기 값을 정한다(app 환경 매핑에 그 키가 직접 있고 값이 태그 없는 문자열 스칼라다 — 값 자체는 여기서 보지 않는다)" ;;
+  4) _bad "운영 compose 의 app 환경에 그 켜기 키가 **직접** 없다 — **지워도 닫히지 않는다**: ${PF_OVERLAY_COMPOSE} 가 같은 키를 두고 운영 조립이 그 파일도 싣는다(BIDVECTOR_PROD_COMPOSE_FILES). 해석값은 그대로 남아 실 compose 를 보는 걸음도 초록이다. 닫을 때는 줄을 지우지 말고 값을 'false' 로 **바꾼다**(병합 키로 들어온 값도 여기서는 「직접」이 아니다)" ;;
+  7) _bad "운영 compose 가 그 키를 들지만 **값을 정하지 않는다** — 받는 꼴은 태그 없는 문자열 스칼라 하나다. 태그(!reset·!override·!!str)·**값 자리의** 별칭·null·~·빈 값·따옴표 없는 불리언·컬렉션, 그리고 **app 환경에 같은 키가 둘 이상**인 꼴이 전부 이 자리에서 선다. 그런 꼴은 줄을 지운 것과 **같은 상태**이고(해석값은 ${PF_OVERLAY_COMPOSE} 의 값이 남는다) 실 compose 를 보는 걸음에는 보이지 않는다" ;;
   3) _die "PyYAML 이 없다 — 운영 compose 를 구조로 읽을 수 없다(판정 불가). 러너에 python3 -c 'import yaml' 이 서는지 보고, 없으면 그 자리에 설치 걸음을 둔다" 2 ;;
-  5) _die "운영 compose 를 파서로 읽었으나 services.app.environment 가 매핑이 아니다 — 판정 불가" 2 ;;
+  5) _die "운영 compose 의 구조가 기대와 다르다 — services.app.environment 를 매핑으로 하나씩 따라가지 못했다(목록 꼴 environment · 그 경로 걸음에 **같은 키가 둘 이상**인 꼴 포함). 파일은 읽었고 YAML 로도 읽혔다(판정 불가)" 2 ;;
+  6) _die "운영 compose 파일을 열지 못했다: ${PF_PROD_COMPOSE} — 경로와 권한을 본다(판정 불가)" 2 ;;
+  8) _die "운영 compose 를 YAML 로 읽지 못했다 — 파서가 그 파일을 거부했다(YAML 꼴이 아니거나 UTF-8 로 디코딩되지 않는다 · 판정 불가)" 2 ;;
   *) _die "운영 compose 의 그 키를 읽지 못했다(rc ${pf_rc}) — 판정 불가" 2 ;;
 esac
+# **합성 입력으로 꼴 축을 함께 센다.** 실 파일로는 만들 수 없는 꼴이 있고(그 파일을 고치면 운영
+# 조립이 바뀐다) 그 가운데 **같은 키가 둘**은 앞 판에서 초록이었다(실측 — 첫 일치만 봤다). 받는 꼴
+# 하나와 그 변형을 같은 자리에서 돌려 **양성 대조와 거절을 두 열로** 둔다.
+_pf_case() { # <이름> <YAML> <기대 rc>
+  local rc=0
+  printf '%s' "$2" > "$T/pf-case.yaml"
+  _pf_compose_literal "$T/pf-case.yaml" "$PF_KEY" > /dev/null || rc=$?
+  [ "$rc" = "$3" ] && _ok "합성 입력 — $1(rc ${rc})" \
+    || _bad "합성 입력 — $1: rc ${rc} ≠ $3"
+}
+# 틀은 한 자리에 두고 **바뀌는 자리만 인자로** 받는다 — 호출마다 YAML 리터럴을 되풀이하면 셸 중복
+# 래칫의 창에 걸리고, 틀이 갈리는 날 어느 호출이 무엇을 재는지도 흐려진다.
+_pf_value_case() { # <이름> <값 자리 텍스트> <기대 rc>
+  _pf_case "$1" "services:
+  app:
+    environment:
+      ${PF_KEY}: $2
+" "$3"
+}
+_pf_dup_case() { # <이름> <둘째 항목의 값 자리> <기대 rc> — 같은 키를 두 번 두고 둘째만 바꾼다
+  _pf_case "$1" "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+      ${PF_KEY}: $2
+" "$3"
+}
+# **거절 꼴마다 다른 술어가 선다**(cr r2 MEDIUM). 앞 판의 호출 넷은 「같은 키가 둘」 축만 재서, 태그·
+# 별칭·불리언 축에는 **매 run 에 서는 단언이 하나도 없었다** — 그 축을 확인한 것은 일회 변이표였고
+# 그것은 세션과 함께 죽는다. 아래 넷은 술어를 **하나씩** 가른다: 따옴표 없는 불리언은 **노드 태그**
+# 검사가, `!!str` 은 **이벤트 층** 태그 검사가(노드 태그만 보면 `!!str` 은 암묵 해석과 구별되지 않아
+# 조용하다), 값 자리의 별칭은 **공유 계수**가 잡는다. `!reset null` 은 두 태그 축 어느 쪽에서도 선다.
+_pf_value_case '받는 꼴(따옴표 친 문자열 스칼라) — 양성 대조' '"true"' 0
+_pf_value_case '태그 — !reset null' '!reset null' 7
+_pf_value_case '태그 — !!str(이벤트 층 축)' '!!str "true"' 7
+_pf_value_case '따옴표 없는 불리언(노드 태그 축)' 'true' 7
+_pf_case '값 자리의 스칼라 별칭(공유 계수 축)' "x-pf: &pf \"true\"
+services:
+  app:
+    environment:
+      ${PF_KEY}: *pf
+" 7
+_pf_dup_case 'app 환경에 같은 키가 둘 — 뒤가 값을 내려놓는다' '!reset null' 7
+_pf_dup_case 'app 환경에 같은 키가 둘 — 둘 다 받는 꼴' '"true"' 7
+_pf_case '경로 걸음에 같은 키가 둘(services)' "services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+services:
+  app:
+    environment:
+      ${PF_KEY}: \"true\"
+" 5
 unset PF_ENV PF_VARIANT PF_KEY PF_PROD_COMPOSE PF_OVERLAY_COMPOSE pf_rc
-unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal
+unset -f _pubfresh_value _pubfresh_variant _predicate_pubfresh _pf_compose_literal _pf_case _pf_value_case _pf_dup_case
 
 echo "== L-1 술어 — 반입 트리 ↔ manifest git_sha"
 MAN="$T/state/releases/${REL}.manifest"

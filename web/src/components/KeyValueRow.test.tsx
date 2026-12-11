@@ -28,7 +28,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('아래층이 없으면 라벨이 버튼이 아니다 — 눌러도 아무 일 없는 자리를 만들지 않는다', () => {
     render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" testId="probe" absence="notSent" />
       </dl>,
     );
 
@@ -38,7 +38,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('아래층이 있으면 라벨이 누를 수 있는 자리다', () => {
     render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
 
@@ -48,7 +48,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('탭하면 아래층이 펼쳐지고 다시 탭하면 접힌다', () => {
     render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
     const button = termButton();
@@ -66,7 +66,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('토글 상태를 aria-pressed 로 말한다', () => {
     render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
 
@@ -78,7 +78,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('접힌 상태에서도 보조기기 배선이 선다 — 아래층을 가리키고 그 글자를 든다', () => {
     render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
     const hint = hintNodeOf(termButton());
@@ -92,7 +92,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('같은 문면의 노드가 하나다 — 펼쳐도 늘지 않는다', () => {
     const { container } = render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
     const count = () => [...container.querySelectorAll('*')].filter((one) => one.textContent === HINT).length;
@@ -106,7 +106,7 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
   it('툴팁 속성으로 같은 문면을 또 싣지 않는다', () => {
     const { container } = render(
       <dl>
-        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" />
+        <KeyValueRow label="기초금액" value="100원" hint={HINT} testId="probe" absence="notSent" />
       </dl>,
     );
 
@@ -119,32 +119,37 @@ describe('용어 줄의 아래층 — KeyValueRow (M14/14A)', () => {
  * 이 slice 가 없애려는 「조용한 빈칸」이 호출부 인자 하나로 되살아나는 자리다.
  */
 describe('빈 값 (cr L-1)', () => {
-  const absent = absenceTextOf('notSent');
-
-  it('빈 글자를 부재로 그린다', () => {
+  /**
+   * **부재의 사유는 부르는 자리가 고른다**(M18/18A 계약 갱신 ③ D-24 · 사후 리뷰 H-4).
+   *
+   * 앞 판은 기대값이 `notSent` 한 자리에 박혀 있었다 — 그러면 이 원시 요소가 **인자를 쓰는지**
+   * 재지 못한다(사유를 무시하고 늘 서버 축을 그려도 초록이다). 두 사유를 다 먹이고 **먹인
+   * 사유의 글자**와 맞댄다. 두 글자가 서로 다른 것은 부재 사전의 test 가 따로 든다.
+   */
+  it.each(['notSent', 'notEntered'] as const)('빈 글자를 그 사유의 부재로 그린다 — %s', (reason) => {
     render(
       <dl>
-        <KeyValueRow label="상호" value="" testId="probe" />
+        <KeyValueRow label="상호" value="" testId="probe" absence={reason} />
       </dl>,
     );
 
-    expect(screen.getByTestId('probe').textContent).toBe(absent);
+    expect(screen.getByTestId('probe').textContent).toBe(absenceTextOf(reason));
   });
 
-  it('공백뿐인 값도 부재다', () => {
+  it.each(['notSent', 'notEntered'] as const)('공백뿐인 값도 그 사유의 부재다 — %s', (reason) => {
     render(
       <dl>
-        <KeyValueRow label="상호" value="   " testId="probe" />
+        <KeyValueRow label="상호" value="   " testId="probe" absence={reason} />
       </dl>,
     );
 
-    expect(screen.getByTestId('probe').textContent).toBe(absent);
+    expect(screen.getByTestId('probe').textContent).toBe(absenceTextOf(reason));
   });
 
   it('값이 있으면 그대로 그린다 — 음성 대조', () => {
     render(
       <dl>
-        <KeyValueRow label="상호" value="제주바다건설(주)" testId="probe" />
+        <KeyValueRow label="상호" value="제주바다건설(주)" testId="probe" absence="notEntered" />
       </dl>,
     );
 

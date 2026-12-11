@@ -80,7 +80,7 @@ export function ProfileDetailsCard({
           />
         </div>
         <dl className="mt-3 grid gap-3 sm:grid-cols-3">
-          <KeyValueRow label="상호" value={profile.tradeName ?? null} testId="profile-trade-name" />
+          <KeyValueRow label="상호" value={profile.tradeName ?? null} testId="profile-trade-name" absence="notEntered" />
           <KeyValueRow
             label="본사 소재지"
             value={
@@ -89,6 +89,7 @@ export function ProfileDetailsCard({
                 : displayOrUnknown(REGION_DISPLAY, profile.headquartersRegion).label
             }
             testId="profile-region"
+            absence="notEntered"
           />
           <KeyValueRow
             label="등록 분야"
@@ -100,6 +101,7 @@ export function ProfileDetailsCard({
                     .join(', ')
             }
             testId="profile-nara-fields"
+            absence="notEntered"
           />
         </dl>
         <div className="mt-3 grid gap-2 sm:grid-cols-2">

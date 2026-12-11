@@ -7,7 +7,7 @@ import './redesign.css';
 
 const container = document.getElementById('root');
 if (container === null) {
-  throw new Error('마운트 지점 #root 가 문서에 없다');
+  throw new Error('마운트 지점 #root 가 문서에 없습니다');
 }
 
 createRoot(container).render(

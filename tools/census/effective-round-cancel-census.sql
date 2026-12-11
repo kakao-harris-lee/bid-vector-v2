@@ -59,7 +59,7 @@ WITH
 asof AS (SELECT now() AS at),
 
 -- ── 후보 모집단 — **출하 질의와 같은 두 조건** ────────────────────────────────
--- `Sql.OPEN_CANDIDATE_PREDICATE` 의 두 성질을 옮긴다: 입찰 가능 상태 집합은 `isBiddable` 이 내는
+-- `CandidateSql.OPEN_CANDIDATE_PREDICATE` 의 두 성질을 옮긴다: 입찰 가능 상태 집합은 `isBiddable` 이 내는
 -- `{Open, Renoticed}` 이고 마감은 반개구간(`deadline_at > now()`). 출하는 상태 집합을 도메인
 -- 술어에서 기계 산출해 바인드하고 시각은 주입 시계를 쓴다 — 이 질의는 통로가 인자를 받지 않으므로
 -- 둘을 리터럴·`now()` 로 옮긴 **근사**다(형제 질의 `candidate-scope-census.sql` 과 같은 자리·같은 꼴).
@@ -334,7 +334,7 @@ ORDER BY 1;
 -- `ORDER BY … LIMIT` 이 있어 조기 종료가 가능하지만 **계수 꼴에는 상한도 정렬도 없다** — 상태·마감을
 -- 통과한 행 전부에 상관 `NOT EXISTS` 가 돈다. 그래서 두 꼴의 계획이 같다고 가정하지 않는다.
 --
--- G-1. 목록 꼴 — 출하 질의(`Sql.selectOpenCandidates`)의 안쪽 목록 질의와 **같은 모양**이고, 거기에
+-- G-1. 목록 꼴 — 출하 질의(`CandidateSql.selectOpenCandidates`)의 안쪽 목록 질의와 **같은 모양**이고, 거기에
 -- D-2 의 술어를 상관 `NOT EXISTS` 로 얹었다. 그 꼴이 쓰는 색인은 `notice` 의 PK(`notice_number, notice_round`)이고
 -- 접두가 공고번호라 번호 하나의 더 높은 차수 조회가 색인 한 번이다. 상한 리터럴은 출하 상한 + 1 의
 -- 자리이고(지금 운영 값은 `BIDVECTOR_APP_CANDIDATE_CAP`) 계획을 보려고 하나 둔다.

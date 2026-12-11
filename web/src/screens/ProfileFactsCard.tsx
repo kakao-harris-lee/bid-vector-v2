@@ -6,7 +6,11 @@ import { Button } from '../components/Button';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { termsOf } from '../display/editSessionDisplay';
-import { QUALIFICATION_STATE_DISPLAY, qualificationStateOf } from '../display/profileDisplay';
+import {
+  LICENSES_DECLARED_EMPTY_TEXT,
+  QUALIFICATION_STATE_DISPLAY,
+  qualificationStateOf,
+} from '../display/profileDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 
 import { attemptOf, ProfileWriteFailure, useProfileWrite } from './profileWrites';
@@ -30,8 +34,8 @@ function factsFormOf(profile: Profile): FactsForm {
 }
 
 /**
- * 자격 사실(업종·면허·지역어) — **절 단위 교체**다. 세 상태(미설정 / 미신고 / 신고)가 서버의 두
- * boolean 에서 나오고 화면이 그것을 추론하지 않는다.
+ * 자격 사실(업종·면허·지역어) — **절 단위 교체**다. 세 상태(프로필 입력 전 / 면허 입력 전 /
+ * 입력함)가 서버의 두 boolean 에서 나오고 화면이 그것을 추론하지 않는다.
  *
  * 체크리스트 항목 `BUSINESS_TYPES`·`LICENSES` 가 이 폼 하나에 묶인다(M7/7E-2b 착수 실측) —
  * 그래서 마법사의 한 단계가 이 카드다.
@@ -68,16 +72,29 @@ export function ProfileFactsCard({
             label="업종"
             value={profile.businessTypes.length === 0 ? null : profile.businessTypes.join(', ')}
             testId="profile-business-types"
+            absence="notEntered"
           />
+          {/*
+            **입력 여부가 가른다 — 목록의 길이가 아니다**(계약 갱신 ⑦ D-35). 입력했는데 목록이
+            비었으면 그 빈 목록은 부재가 아니라 **답**이고(면허를 갖지 않은 계정), 그 값을 사전이
+            든다. 길이로 부재 사유를 고르면 같은 카드의 배지가 「입력함」인데 이 줄이 「아직 입력
+            전」이라 말한다 — `qualificationStateOf` 가 길이로 추론하지 않는 것과 같은 까닭이다.
+          */}
           <KeyValueRow
             label="면허"
-            value={profile.licenseNames.length === 0 ? null : profile.licenseNames.join(', ')}
+            value={
+              profile.licensesDeclared
+                ? (profile.licenseNames.join(', ') || LICENSES_DECLARED_EMPTY_TEXT)
+                : null
+            }
             testId="profile-licenses"
+            absence="notEntered"
           />
           <KeyValueRow
             label="지역어"
             value={profile.regionTerms.length === 0 ? null : profile.regionTerms.join(', ')}
             testId="profile-region-terms"
+            absence="notEntered"
           />
         </dl>
         <div className="mt-3 grid gap-2 sm:grid-cols-3">
@@ -113,12 +130,18 @@ export function ProfileFactsCard({
           라운드 2 에서도 바뀌지 않았다.
         */}
         <label className="mt-2 flex min-h-11 items-center gap-2 text-sm">
+          {/*
+            **문구에 묶인 locator 를 testId 로 옮긴다**(D-20). 이 라벨의 글자가 바뀌면
+            (「신고」 → 「입력」 · D-28) 라벨로 잡던 세 자리가 함께 깨진다 — 여정 둘과 단위 하나가
+            그것이었다. 암묵 레이블과 접근 이름은 그대로다(글자만 바뀐다).
+          */}
           <input
             type="checkbox"
+            data-testid="licenses-declared"
             checked={form.licensesDeclared}
             onChange={(event) => setFacts({ ...form, licensesDeclared: event.target.checked })}
           />
-          면허를 신고함
+          면허를 입력함
           <span className="text-xs text-ink-soft">(끄면 면허 목록을 비워 보냅니다)</span>
         </label>
         <div className="mt-2">

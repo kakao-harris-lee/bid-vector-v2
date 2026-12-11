@@ -56,6 +56,24 @@ export const ONBOARDING_STEPS = [
 ] as const satisfies readonly OnboardingStep[];
 
 /**
+ * 시작하기 배너의 두 줄(M18/18A D-4) — **세는 것을 그대로 말한다**. 앞 판은 「자격 판정에 필요한
+ * 정보 N개가 남았어요」였고, 여덟 항목 가운데 면허 판정이 읽는 것은 **면허 하나**다(커널의 면허
+ * 판정은 운영자 쪽 입력으로 `OperatorLicenses` 만 받는다) — 그래서 그 N 은 「자격 판정에 필요한」
+ * 수가 아니다.
+ *
+ * 둘째 줄은 **좁히는 값과 판정이 읽는 값을 이름으로** 댄다: 감시 금액대·감시 관심 업종은 전략의
+ * 감시 규칙(`WatchRules.budget` · `focusCategories`)으로 가서 제안 목록을 좁히고, 면허는 면허
+ * 판정의 입력이다. 프로필의 「업종」은 둘 **어느 쪽도 아니다**(그 값은 ML 텍스트 합성만 읽는다) —
+ * 그래서 낱말을 항목 이름 그대로 적는다.
+ */
+export const ONBOARDING_BANNER_PENDING_PREFIX = '아직 마치지 않은 항목이';
+export const ONBOARDING_BANNER_PENDING_SUFFIX = '개 있습니다';
+export const ONBOARDING_BANNER_WHY = '감시 금액대와 감시 관심 업종은 제안 목록을 좁히고, 면허는 면허 판정에 쓰입니다';
+
+/** 배너 곁 버튼 — 가는 곳에서 **할 일을 약속하지 않는다**(지침 §2 · 계약 갱신 ⑦ D-34). */
+export const ONBOARDING_BANNER_LINK_SUFFIX = '개 보기';
+
+/**
  * 항목 → 단계 — **표시용 배정이고 판정이 아니다**. `satisfies Record<OnboardingItem, …>` 라
  * 계약이 항목을 늘리면 이 자리가 컴파일에서 멈춘다(새 항목이 조용히 어느 단계에도 안 들어가는
  * 일이 없다).
@@ -72,7 +90,7 @@ export const ONBOARDING_ITEM_STEP = {
 } as const satisfies Record<OnboardingItem, OnboardingStepId>;
 
 export const ONBOARDING_ITEM_DISPLAY = {
-  TRADE_NAME: { label: '상호', why: '법인 표기 — 공고문 대사의 운영자 쪽 입력입니다', tone: 'neutral' },
+  TRADE_NAME: { label: '상호', why: '개찰 결과의 낙찰자 이름과 자동 대조하는 데 씁니다', tone: 'neutral' },
   NARA_READINESS: {
     label: '나라장터 준비',
     why: '등록 여부 · 등록분야 · 인증서 만료일 — 자기 신고입니다',

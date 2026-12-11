@@ -20,8 +20,8 @@ export { LOGIN_PATH };
  */
 export const SESSION_END_REASONS = {
   'signed-out': '로그아웃했습니다.',
-  'revoked-all': '모든 기기에서 로그아웃했습니다. 다시 로그인하세요.',
-  'passphrase-changed': '비밀번호를 바꿨습니다. 모든 기기의 로그인이 끊겼으니 새 비밀번호로 다시 로그인하세요.',
+  'revoked-all': '모든 기기에서 로그아웃했습니다. 다시 로그인해 주세요.',
+  'passphrase-changed': '비밀번호를 바꿨습니다. 모든 기기의 로그인이 끊겼으니 새 비밀번호로 다시 로그인해 주세요.',
   withdrawn:
     '탈퇴했습니다. 이 계정의 자료는 탈퇴 24시간이 지난 뒤 다음 파기 작업에서 삭제됩니다. 같은 아이디로는 파기가 끝난 뒤에 다시 가입할 수 있습니다.',
 } as const;

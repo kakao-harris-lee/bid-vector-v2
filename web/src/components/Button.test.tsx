@@ -25,16 +25,32 @@ const renderWithRouter = (node: React.ReactNode) =>
 describe('어조·크기 표의 전수 (M13/13B)', () => {
   /**
    * 유니온이 목록에서 유도되므로 「목록 밖의 어조」는 **컴파일되지 않는다**. 여기서 재는 것은
-   * 그 목록이 **비어 있지 않고 서로 다른 클래스를 낸다**는 것 — 표가 한 값으로 접히면 어조가
-   * 셋이라는 주장이 공허해진다.
+   * 그 목록이 **비어 있지 않고 생김새가 한 값으로 접히지 않는다**는 것 — 표가 접히면 어조가 넷이
+   * 라는 주장이 공허해진다.
+   *
+   * **어조 넷이 생김새 셋으로 선다**(M18/18R-2 · D-5′): 강조와 위험이 **한 상수를 나눠 쓴다**.
+   * 그 나눠 씀은 결정이고, 그래서 이 단언이 **그 쌍을 이름으로** 든다 — 한쪽을 갈라 놓는 편집은
+   * 여기서 멈추고 결정을 고치게 된다.
    */
-  it('어조 셋 · 크기 둘이 서로 다른 클래스를 낸다', () => {
-    expect(BUTTON_TONES.length).toBe(3);
+  it('어조 넷이 생김새 셋으로 서고 나눠 쓰는 쌍이 하나다', () => {
+    expect(BUTTON_TONES.length).toBe(4);
     expect(BUTTON_SIZES.length).toBe(2);
 
-    const produced = BUTTON_TONES.flatMap((tone) => BUTTON_SIZES.map((size) => controlClass(tone, size)));
+    const byLook = new Map<string, string[]>();
+    for (const tone of BUTTON_TONES) {
+      const look = controlClass(tone, 'md');
+      byLook.set(look, [...(byLook.get(look) ?? []), tone]);
+    }
 
-    expect(new Set(produced).size).toBe(produced.length);
+    expect(byLook.size, '생김새가 셋이 아니다').toBe(3);
+    expect([...byLook.values()].filter((one) => one.length > 1)).toStrictEqual([['emphasis', 'danger']]);
+
+    // 크기 축은 어조마다 서로 다른 클래스를 낸다 — 크기가 아무것도 안 하는 변이는 여기서 멈춘다.
+    for (const tone of BUTTON_TONES) {
+      const sizes = BUTTON_SIZES.map((size) => controlClass(tone, size));
+
+      expect(new Set(sizes).size, tone).toBe(BUTTON_SIZES.length);
+    }
   });
 
   /**
@@ -54,10 +70,15 @@ describe('어조·크기 표의 전수 (M13/13B)', () => {
     expect(new Set(heights).size).toBe(BUTTON_SIZES.length);
   });
 
-  it('어조마다 다른 바탕·테두리를 쓴다 — 어조 축이 같은 값으로 접히지 않는다', () => {
-    const tones = BUTTON_TONES.map((tone) => controlClass(tone, 'md').replace(controlClass('primary', 'md'), ''));
+  /**
+   * 생김새마다 다른 바탕·테두리를 쓴다 — 어조 축이 **한 값으로** 접히지 않는다. 이름이 아니라
+   * **생김새**로 세는 이유는 위 단언이 적는다(강조와 위험은 한 꼴을 나눠 쓴다).
+   */
+  it('생김새마다 다른 바탕·테두리를 쓴다', () => {
+    const looks = new Set(BUTTON_TONES.map((tone) => controlClass(tone, 'md')));
+    const stripped = [...looks].map((one) => one.replace(controlClass('primary', 'md'), ''));
 
-    expect(new Set(tones).size).toBe(BUTTON_TONES.length);
+    expect(new Set(stripped).size).toBe(looks.size);
   });
 });
 

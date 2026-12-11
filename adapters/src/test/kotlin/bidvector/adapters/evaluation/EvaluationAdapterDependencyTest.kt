@@ -18,7 +18,7 @@ import java.io.File
  * [bidvector.workflow.strategy](`Clock`)·[bidvector.procurement](`Notice`·`NoticeId`·
  * `NoticeStatus`·`isBiddable`)·`shared-kernel`(`NoticeRound` 등 값 타입)을 봐야 한다.
  * `bidvector.adapters.persistence`는 domain이 아니라 **같은 모듈의 다른 adapter 패키지**다
- * — SQL 문(`Sql.selectOpenCandidates`)과 `Notice` 복원 경로([reconstructNotice])가 거기
+ * — SQL 문(`CandidateSql.selectOpenCandidates`)과 `Notice` 복원 경로([reconstructNotice])가 거기
  * 산다(`PersistenceAdapterDependencyTest`·`StrategyAdapterDependencyTest`의 allow-list를
  * 넓히지 않는다 — 이 test는 그 test들과 별개다). `bidvector.adapters.evaluation` 자신은
  * 이 패키지의 클래스끼리 서로 참조할 수 있어야 하므로 포함한다.

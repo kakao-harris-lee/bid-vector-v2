@@ -74,7 +74,7 @@ function Blockers({ blockers }: { readonly blockers: readonly ReconciliationBloc
   }
   return (
     <div data-testid="reconciliation-blockers" className="mt-3">
-      <h4 className="text-sm font-medium">대사가 판정에 이르지 못한 사유</h4>
+      <h4 className="text-sm font-medium">자동 대조가 판정에 이르지 못한 사유</h4>
       <ul className="mt-1 flex flex-col gap-1">
         {blockers.map((blocker) => {
           const display = displayOrUnknown(RECONCILIATION_BLOCKER_DISPLAY, blocker);

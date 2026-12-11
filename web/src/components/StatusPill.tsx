@@ -25,7 +25,7 @@ export const PILL_TONE_CLASS = {
  */
 export const PILL_TONES = ['neutral', 'absent', 'unjudged', 'good', 'bad'] as const satisfies readonly DisplayTone[];
 
-const PILL_SHAPE_CLASS = 'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[11px] font-bold';
+const PILL_SHAPE_CLASS = 'inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-11 font-bold';
 
 /**
  * 알약 하나의 클래스 — **한 자리**다. `StatusPill` 이 받을 수 없는 자리(2층 라벨의 버튼 안쪽)가
@@ -38,14 +38,32 @@ export function pillClass(tone: DisplayTone): string {
 export function StatusPill({
   tone,
   label,
+  spokenLabel,
   testId,
 }: {
   readonly tone: DisplayTone;
+  /** **보이는** 글자 — 표지가 있으면 이미 이어 붙은 것이다(`pillTextOf`). */
   readonly label: string;
+  /**
+   * 낭독에 쓰는 이름 — **표지를 뗀 낱말**(M18/18R-2 · 사후 리뷰 L-16). 표지가 없는 알약은 주지
+   * 않는다(이름을 두 번 적으면 그 둘이 갈릴 자리가 생긴다).
+   */
+  readonly spokenLabel?: string;
   readonly testId?: string;
 }) {
   return (
-    <span data-testid={testId} className={pillClass(tone)}>
+    <span
+      data-testid={testId}
+      className={pillClass(tone)}
+      /*
+        **이름을 달려면 역할이 있어야 한다**(cr r1 L-1). ARIA 는 `generic` 역할(역할 없는 `span`)에
+        `aria-label` 을 금지하고 노출을 보장하지 않는다 — 앞 판은 그 꼴이라 이름이 **읽힐지 알 수
+        없었다**. 알약은 상태를 가리키는 표지이므로 낙찰 도장(L-11)과 같은 역할을 준다: 이름을 주는
+        자리에만 역할이 서고, 주지 않으면 역할도 없어 보이는 글자가 그대로 읽힌다.
+      */
+      role={spokenLabel === undefined ? undefined : 'img'}
+      aria-label={spokenLabel}
+    >
       {label}
     </span>
   );

@@ -15,7 +15,7 @@ import { appScreenSlots, gateScreens, pathMatches } from './journey-screen-table
  */
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const routesText = readFileSync(resolve(webRoot, 'src', 'routes.tsx'), 'utf8');
-const specText = readFileSync(resolve(webRoot, 'e2e', 'journey', 'touch-target.spec.ts'), 'utf8');
+const specText = readFileSync(resolve(webRoot, 'e2e', 'journey', 'screens.ts'), 'utf8');
 
 const slots = appScreenSlots(routesText);
 const screens = gateScreens(specText);
@@ -117,6 +117,6 @@ describe('읽기의 비공허 — 표가 사라지면 던진다', () => {
   });
 
   it('게이트 표가 없으면 던진다', () => {
-    expect(() => gateScreens('export const other = [];\n')).toThrow(/TOUCH_TARGET_SCREENS/u);
+    expect(() => gateScreens('export const other = [];\n')).toThrow(/JOURNEY_SCREENS/u);
   });
 });

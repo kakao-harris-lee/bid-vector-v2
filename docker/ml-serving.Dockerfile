@@ -173,6 +173,32 @@ RUN set -eu; \
 # `apt-get upgrade` 전체·주인 지정)는 이 chore 의 범위가 아니다 —
 # `OPEN-CVE-APT-RUNBOOK-BRANCH` 가 그 주인 문제를 이미 들고 있다.
 #
+# chore(2026-12-10) — **다섯째·여섯째**가 한 회차에 같이 왔다. `CVE-2026-136270`(HIGH, glibc 둘
+# `libc6`·`libc-bin` 2.36-9+deb12u14)과 `CVE-2026-53613`(HIGH, util-linux 계열 여덟
+# `bsdutils`·`libblkid1`·`libmount1`·`libsmartcols1`·`libuuid1`·`mount`·`util-linux`·
+# `util-linux-extra` 2.38.1-5+deb12u3)이다. 실측 결과는 앞 넷과 같다 — 같은 태그의 최신 index
+# `sha256:44cf1793…` 은 **앞 두 회차가 쟀던 것과 여전히 같은 index** 이고 열 패키지 전부가 고정
+# 베이스와 같은 판이라 베이스 상향이 닫는 것이 0 이다(`/etc/debian_version` 12.15 그대로 →
+# `scan.os.name.ml-serving` 무편집). 수정판 **2.36-9+deb12u15**·**2.38.1-5+deb12u4** 는
+# `bookworm-security` 에 있다(고정 베이스에서 `apt-cache policy` 의 Candidate 로 열 패키지 모두 실측).
+#
+# **epoch 함정이 이 회차에 방향을 바꿔 돌아왔다.** 위 ④ 는 「설치판에 epoch 가 있으니 하한에도
+# 적는다」였다. 이번에는 **스캐너가 내는 수정판 문자열에 epoch 가 없다** — `bsdutils` 의 설치판은
+# `1:2.38.1-5+deb12u3` 인데 게이트 출력의 수정판 칸은 `2.38.1-5+deb12u4` 다(판정에는 영향이 없다 —
+# 스캐너는 자기 비교기를 쓴다). 그 문자열을 **그대로 옮겨 적으면 거짓 초록**이다: `dpkg
+# --compare-versions 1:2.38.1-5+deb12u3 ge 2.38.1-5+deb12u4` 는 **참**이고(실측), 그러면 취약한
+# 설치판이 하한을 통과한다. 그래서 하한은 스캐너의 칸이 아니라 **`dpkg-query -f '${Version}'` 이
+# 내는 문자열**에서 가져온다(그 패키지만 `1:` 이 붙는다 — 나머지 일곱은 같은 소스인데도 붙지 않는다).
+#
+# `locales` 는 **이 베이스에 설치돼 있지 않다** — 그래서 상향 목록과 하한 행 양쪽에서 빠진다
+# (자매 이미지 `docker/app.Dockerfile` 에는 설치돼 있어 거기서는 양쪽에 든다 — 같은 CVE 인데
+# 패키지 집합이 갈린다). 두 자리의 거동을 각각 쟀다: 상향 목록에 적으면 apt 가
+# 「Skipping …, it is not installed and only upgrades are requested」로 **조용히 넘긴다**(exit 0 —
+# 해롭지 않다). 그러나 **하한 행에 적으면 빌드가 멈춘다**: `dpkg-query` 는 이 이름을 자기 DB 에서
+# 알고 있어 exit 0 을 내는데 판 문자열이 **빈 것**이고, 빈 판은 어떤 하한보다도 앞서므로 비교가
+# 거짓이 된다. 위 `libgomp1` 블록의 ⓑ 가 말한 「엉뚱한 사유로 끊긴다」는 **dpkg 가 이름조차 모르는**
+# 패키지의 경우(exit 1)이고, 이쪽은 끊기는 자리가 다르다(둘 다 실측). 방향은 둘 다 fail-closed 다.
+#
 # **하한은 설치 인자가 아니라 `dpkg --compare-versions` 로 닫는다.** `apt-get install` 에는 apk 의
 # `'curl>=8.23.0-r0'` 같은 하한 문법이 없고 `pkg=<판>` 정확 고정뿐인데, 정확 고정은 security pocket
 # 이 다음 판으로 갈아치우는 날 **모든 빌드를 붉힌다**(web·proxy 가 apk 하한을 고른 것과 같은 사유).
@@ -206,12 +232,17 @@ RUN set -eu; \
 #    내려 적거나 상류 버전 성분만 비교한다.
 RUN set -eu; \
     apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g; \
+    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra; \
     for floor in 'apt 2.6.2 CVE-2026-109518' 'libapt-pkg6.0 2.6.2 CVE-2026-109518' \
                  'libpam0g 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-modules 1.5.2-6+deb12u3 CVE-2025-6020' \
                  'libpam-modules-bin 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-runtime 1.5.2-6+deb12u3 CVE-2025-6020' \
                  'libzstd1 1.5.4+dfsg2-5+deb12u1 CVE-2026-124851' \
-                 'zlib1g 1:1.2.13.dfsg-1+deb12u1 CVE-2026-85091'; do \
+                 'zlib1g 1:1.2.13.dfsg-1+deb12u1 CVE-2026-85091' \
+                 'libc6 2.36-9+deb12u15 CVE-2026-136270' 'libc-bin 2.36-9+deb12u15 CVE-2026-136270' \
+                 'bsdutils 1:2.38.1-5+deb12u4 CVE-2026-53613' 'libblkid1 2.38.1-5+deb12u4 CVE-2026-53613' \
+                 'libmount1 2.38.1-5+deb12u4 CVE-2026-53613' 'libsmartcols1 2.38.1-5+deb12u4 CVE-2026-53613' \
+                 'libuuid1 2.38.1-5+deb12u4 CVE-2026-53613' 'mount 2.38.1-5+deb12u4 CVE-2026-53613' \
+                 'util-linux 2.38.1-5+deb12u4 CVE-2026-53613' 'util-linux-extra 2.38.1-5+deb12u4 CVE-2026-53613'; do \
         set -- $floor; \
         cur="$(dpkg-query -f '${Version}' -W "$1")"; \
         dpkg --compare-versions "$cur" ge "$2" \
