@@ -382,6 +382,43 @@ code-review 를 더 돌리지 않는다(verifier 가 본다).
 마지막 산출물 커밋이 움직이므로 acceptance 셋 · 변이 표 전체 · rollback 을 그 커밋에서 다시 잰다. 재작업 횟수는
 그대로 1/5 다(판정이 `approve` 였다).
 
+## 계약 갱신 ⑧ — 앞 slice 의 머지 직전 head 를 병합한다 · 첫 verifier (2026-12-11)
+
+18C(#251)는 verifier 를 지나며 이 slice 의 임시 base(`200bcd2c6…`) 뒤로 더 움직였고(끝점 test 하나 · 실 DB test
+하나 · 장부), 그 사이 main 을 세 번 따라잡았다(web 줄의 넷 · CVE 처방 둘 · 구조 test 가 javap 문면을 한 번만
+읽는 chore). 이 slice 의 base 를 main 으로 옮기는 라운드다. 이 slice 는 code-review 와 독립 통합 리뷰를 지났고
+**verifier 는 이 라운드의 끝에 처음 본다.**
+
+- **D-35 병합은 두 걸음이다.** ① 지금 — 18C 의 머지 직전 head `ebb619c27c4c1fe48953f6b18f3d2f5a2db92e9a` 를
+  병합한다(고정 SHA). 그 head 는 main `52e1999af15235ca4deebadd45516754b0b64191` 을 담고 있어, #251 이 머지된
+  main 의 트리는 그 head 의 트리와 같다 — 검증이 #251 의 CI 를 기다리지 않아도 된다. ② #251 이 머지되면 —
+  그 main 커밋을 병합한다. 트리가 움직이지 않는 병합이어야 한다(① 뒤의 head 와 ② 의 병합 커밋 사이에
+  evidence 밖의 diff 가 빈 출력임을 재서 적는다). 18C 가 한 번 더 움직이면 ① 을 그 head 로 다시 한다.
+- **D-36 양쪽이 만진 파일 여덟은 접힘을 계수로 본다.** 충돌 없이 자동 병합된다(미리 쟀다) — 그래서 더 본다.
+  `adapters/…/NoticeKindTransitionTest.kt` · `app/…/SuggestionEndpointTest.kt`(18C 의 새 test 가 하나씩 든 두
+  파일이다) · `docs/discovery/capability-map.md` · `docs/runbook/m7-7f-production.md` ·
+  `web/src/screens/` 의 test 넷(`TodayNoticesScreen` · `WorksheetScreen` · `screenCopy` · `screenVocabulary`).
+  볼 것: 같은 이름의 test 둘 · 접힌 본문 · 문서의 같은 행·같은 키 둘 · 고아 주석 · 컴파일. 두 Kotlin test
+  파일은 양쪽의 표본 헬퍼가 서로를 깨지 않는지 표적 실행으로 확인한다.
+- **D-37 milestone-18 의 18D 절에서 「보증금」을 걷는다**(in_scope 가 「main 을 병합한 뒤」로 미뤄 둔 한 자리 —
+  그 문서는 병합이 들고 온다). 고치는 것은 18D 절의 「공고 요약」 괄호 하나다: 「(낙찰 방식 · 하한율 · 현장설명 ·
+  보증금 · 원문 링크)」에서 「보증금 · 」 을 뺀다. 조사(C0)가 무엇을 쟀는지를 적은 줄과 걸음 목록의 줄은 계획
+  시점의 기록이라 그대로 둔다. 그 밖의 문면은 건드리지 않는다.
+- **D-38 복원 원천은 두 번 적는다.** ① 뒤의 rollback 실측은 원천을 그 18C head 로 두고 잰다(그 트리가 곧
+  main 의 트리가 된다). ② 뒤에 원천을 그 main 커밋으로 옮기고 **셋째 단언**으로 잇는다 — 복원 대상 blob 이 두
+  원천에서 같은가(트리가 같으므로 다른 것이 0 이어야 한다 · 하나라도 다르면 새 원천 기준으로 다시 잰다).
+  삭제 범위는 이 slice 의 evidence 디렉터리만 가리킨다 — 원천에는 앞 slice 들의 evidence 가 있고, 되돌린 뒤
+  그것들이 원천과 바이트까지 같은지를 계수로 본다(「내 표지 0 · 남의 표지 보존」 — 남의 표지에 18C 의 새 test
+  둘 · CVE 처방의 새 판 줄 · 구조 test 의 캐시 선언을 넣는다).
+- **D-39 병합이 들고 온 게이트가 이 slice 를 물면.** web 줄이 엄격하게 한 것(문구 · 어휘 등록부 · 출처 · 대비 ·
+  HTML 을 꽂는 자리)과 구조 test 의 캐시가 이 slice 의 파일에서 붉으면, 이 slice 의 파일이면 이 라운드에서
+  고치고(무엇이 왜 물렸는지를 적는다) 남의 파일이면 고치지 않고 보고한다. 게이트 쪽을 느슨하게 하지 않는다.
+- **화면 걸음은 여전히 이 PR 밖이다.** web 줄의 마지막(18R-3)이 main 에 선 뒤에 얹는다는 머리말 그대로다.
+
+마지막 산출물 커밋이 움직이므로(병합 · D-37) acceptance · rollback 을 그 커밋에서 다시 잰다. 변이 표는 병합이
+이 slice 의 산출물 본문을 바꾸지 않았음을 보이면(양쪽이 만진 여덟 밖의 이 slice 파일이 병합 앞뒤로 같은 blob)
+앞 라운드의 것이 서고, 여덟 안의 Kotlin test 둘에 걸린 변이만 다시 잰다.
+
 ## 하네스 레인 변경
 
 없음(착수 시점).
