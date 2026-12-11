@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
@@ -60,7 +60,56 @@ function sourceFilesIn(dir) {
  * **모집단은 `src/**` 전수**다. `e2e/` 의 측정용 합성 페이지는 제품 코드가 아니라 모집단 밖이다 —
  * 그 자리는 브라우저에 붙여 **재는** 하네스이고 운영자에게 가지 않는다.
  */
-const HTML_SINK_NAMES = ['innerHTML', 'outerHTML', 'insertAdjacentHTML', 'setHTMLUnsafe'];
+const HTML_SINK_NAMES = [
+  'innerHTML',
+  'outerHTML',
+  'insertAdjacentHTML',
+  'setHTMLUnsafe',
+  'srcdoc',
+  'srcDoc',
+  'execCommand',
+];
+
+/**
+ * **집합의 출처**(계약 D-32) — 열거를 눈대중으로 늘리지 않고 명세에서 받아 적는다.
+ *
+ * 원천은 **Trusted Types 명세의 주입 싱크 표**(`w3c.github.io/trusted-types/dist/spec/`, 2026-12-12
+ * 에 읽음)다. 그 표에서 `TrustedHTML` 로 표시된 자리를 **둘로 가른다**:
+ *
+ *  · **살아 있는 문서에 바로 꽂는 것** — 속성 `"*" innerHTML` · `"*" outerHTML` ·
+ *    `HTMLIFrameElement "srcdoc"`, 메서드 `insertAdjacentHTML` · `setHTMLUnsafe` ·
+ *    `document.write()`. 위 [HTML_SINK_NAMES] 와 아래 `document` 축이 **그 전부**다.
+ *  · **떼어낸 문서·조각을 돌려주는 것** — `parseFromString` · `createContextualFragment` ·
+ *    `parseHTMLUnsafe`. 이쪽은 [DETACHED_PARSE_NAMES] 가 따로 받는다(계약 D-33).
+ *
+ * 두 자리는 명세의 표 밖에서 왔고, 그 사실을 여기 적는다:
+ *
+ *  · `srcDoc` 은 **React 의 JSX 속성 이름**이다(DOM 의 속성은 `srcdoc`). `@types/react` 가 그
+ *    이름으로 선언하고 이 저장소의 화면은 JSX 로 쓰므로 두 표기를 **함께** 받는다.
+ *  · `execCommand` 는 명세의 속성 표에는 없다(그 표는 **대입하는 자리**의 표다). 명세가 싣는
+ *    web-platform-tests 목록에 `block-Document-execCommand` 와
+ *    `trusted-types-reporting-for-Document-execCommand` 가 있어 **막는 싱크로 다뤄지는 것**을
+ *    확인했고, `insertHTML` 명령은 살아 있는 문서에 HTML 글자를 그대로 꽂는다.
+ *
+ * `writeln` 은 명세 본문이 `document.write()` 만 이름으로 들지만 `lib.dom.d.ts` 가 `Document` 에
+ * 같은 꼴로 선언하는 같은 자리다 — 아래 `document` 축이 둘을 함께 센다.
+ */
+const SINK_SET_SOURCE = 'w3c.github.io/trusted-types/dist/spec/ · 2026-12-12';
+
+/**
+ * 떼어낸 문서·조각으로 **해석만** 하는 셋 — 살아 있는 문서에 꽂지 않는다(계약 D-33).
+ *
+ * 금지가 아니라 **자리를 가른다**: 18R-2 가 test 의 표본을 세우는 길로 이 해석기를 골랐으므로
+ * **test 파일에서는 설 수 있고**, 제품 코드에서는 0 이다 — 제품 코드가 해석한 노드를 살아 있는
+ * 문서로 옮기면 **이름 붙은 싱크 없이** 같은 일이 일어나기 때문이다.
+ */
+const DETACHED_PARSE_NAMES = ['parseFromString', 'createContextualFragment', 'parseHTMLUnsafe'];
+
+/**
+ * test 파일 판정은 **한 자리**에서 — 저장소가 이미 쓰는 규약이다. `vite.config.ts` 가 그 꼴로
+ * 수집하고 `check-src-tree.mjs` 가 같은 꼴로 가른다. 글자를 새로 짓지 않고 그 규약을 따른다.
+ */
+const isTestFile = (fileName) => /\.test\.tsx?$/u.test(fileName);
 
 /**
  * **이 하나만 모양으로 센다** — 이름이 일반 낱말이라서다(`write` 는 어디에나 선다). `document` 를
@@ -78,6 +127,44 @@ const nameTextOf = (node) => {
   }
   // 계산된 키(`{ ["이름"]: … }`)는 조각내기가 아니라 **표기 하나**다 — 같은 자리로 센다.
   return ts.isComputedPropertyName(node) ? nameTextOf(node.expression) : null;
+};
+
+/** 괄호 · 단언(`as` · `<T>`) · non-null(`!`)을 벗긴다 — 표기만 바꾼 같은 식이다. */
+const unwrap = (node) => {
+  let here = node;
+  while (
+    ts.isParenthesizedExpression(here) ||
+    ts.isAsExpression(here) ||
+    ts.isTypeAssertionExpression(here) ||
+    ts.isNonNullExpression(here) ||
+    ts.isSatisfiesExpression(here)
+  ) {
+    here = here.expression;
+  }
+  return here;
+};
+
+/**
+ * 식의 **끝 이름**(계약 D-34) — `document` · `window.document` · `window['document']` 가 모두
+ * `document` 로 읽힌다. 수신자를 이 이름으로 보므로 표기를 바꾸는 길로는 빠져나갈 수 없다.
+ */
+const endNameOf = (node) => {
+  const here = unwrap(node);
+  if (ts.isIdentifier(here)) {
+    return here.text;
+  }
+  if (ts.isPropertyAccessExpression(here)) {
+    return here.name.text;
+  }
+  return ts.isElementAccessExpression(here) ? nameTextOf(here.argumentExpression) : null;
+};
+
+/** 멤버의 이름 — 점 접근(`d.write`)이든 문자열 원소 접근(`d['write']`)이든 같은 자리다. */
+const memberNameOf = (node) => {
+  if (ts.isPropertyAccessExpression(node)) {
+    return node.name.text;
+  }
+  return ts.isElementAccessExpression(node) ? nameTextOf(node.argumentExpression) : null;
 };
 
 /**
@@ -118,13 +205,16 @@ export function innerHtmlSites(sourceText, fileName = 'anonymous.tsx') {
     const standing = nameTextOf(node);
     if (standing !== null && HTML_SINK_NAMES.includes(standing)) {
       sites.push(`${standing} 이름`);
+    } else if (standing !== null && DETACHED_PARSE_NAMES.includes(standing) && !isTestFile(fileName)) {
+      // **떼어낸 해석기는 test 파일에만 선다**(계약 D-33). 제품 코드에서만 센다 — 금지가 아니라
+      // 자리를 가르는 축이므로, 같은 글자가 test 파일이면 지나간다.
+      sites.push(`${standing} 이름(제품 코드)`);
     } else if (
-      ts.isPropertyAccessExpression(node) &&
-      DOCUMENT_SINK_NAMES.includes(node.name.text) &&
-      ts.isIdentifier(node.expression) &&
-      node.expression.text === 'document'
+      (ts.isPropertyAccessExpression(node) || ts.isElementAccessExpression(node)) &&
+      DOCUMENT_SINK_NAMES.includes(memberNameOf(node) ?? '') &&
+      endNameOf(node.expression) === 'document'
     ) {
-      sites.push(`document.${node.name.text}`);
+      sites.push(`document.${memberNameOf(node)}`);
     }
     ts.forEachChild(node, visit);
   };
@@ -135,8 +225,27 @@ export function innerHtmlSites(sourceText, fileName = 'anonymous.tsx') {
 describe('HTML 의 싱크 이름이 src 에 서는 자리 (D-28)', () => {
   const files = sourceFilesIn(srcDir);
 
-  it('모집단이 비지 않았다 — 아래 단언이 공허해지는 자리다', () => {
-    expect(files.length).toBeGreaterThan(50);
+  /**
+   * **모집단은 등식으로 잠근다**(계약 D-35 — verifier 가 실측한 구멍).
+   *
+   * 파일 수의 **하한만으로는** 걷기가 디렉터리 하나를 통째로 건너뛰어도 초록이다(남은 수가 아직
+   * 하한을 넘기 때문). 그래서 손으로 짠 걷기의 집합을 **다른 구현**(런타임의 재귀 목록)과 견준다 —
+   * 두 구현이 같은 실수를 하지 않는 한, 걷기가 한 자리라도 빠뜨리면 이 등식이 붉는다.
+   *
+   * 저장소의 **추적 목록에 기대지 않는다** — 추적 전의 새 파일이 모집단에서 조용히 빠진다.
+   * `src` 에 TS 아닌 스크립트가 서지 못한다는 것은 컴파일 경계 게이트(`gate:src-tree` 의
+   * 「`src` 안 비 TS 스크립트」)가 이미 보므로, 확장자 축은 그쪽이 쥐고 여기서는 **같은 확장자로
+   * 거른 두 집합이 같은가**만 묻는다.
+   */
+  it('걷기의 집합이 다른 구현의 재귀 목록과 같다', () => {
+    const byRuntime = readdirSync(srcDir, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && /\.tsx?$/u.test(entry.name))
+      .map((entry) => join(relative(srcDir, entry.parentPath ?? entry.path), entry.name))
+      .sort();
+
+    // 비공허 가드 — 두 집합이 **함께** 비면 등식은 참이 된다.
+    expect(byRuntime.length, '재귀 목록이 비었다 — 아래 등식이 공허하다').toBeGreaterThan(50);
+    expect(files).toStrictEqual(byRuntime);
   });
 
   /** **양성 대조** — 부류의 꼴마다 하나씩(0 이 술어의 눈이 먼 탓이 아니라는 증인이다). */
@@ -173,11 +282,13 @@ describe('HTML 의 싱크 이름이 src 에 서는 자리 (D-28)', () => {
    * 「대입」 구간 전부를 받으므로, 아래 셋은 그 구간의 서로 다른 끝을 짚는 표본이다.
    */
   it.each([
-    { 연산자: '+=', 글자: 'n.innerHTML += s' },
-    { 연산자: '||=', 글자: 'n.innerHTML ||= s' },
-    { 연산자: '??=', 글자: 'n.outerHTML ??= s' },
-  ])('복합 대입도 걸린다 — $연산자', ({ 글자 }) => {
-    expect(innerHtmlSites(`export const f = (n: HTMLElement, s: string) => { ${글자}; };\n`).length).toBe(1);
+    { 연산자: '+=', 글자: 'n.innerHTML += s', 표지: 'innerHTML 이름' },
+    { 연산자: '||=', 글자: 'n.innerHTML ||= s', 표지: 'innerHTML 이름' },
+    { 연산자: '??=', 글자: 'n.outerHTML ??= s', 표지: 'outerHTML 이름' },
+  ])('복합 대입도 걸린다 — $연산자', ({ 글자, 표지 }) => {
+    // 계수가 아니라 **표지 등식**이다(계약 D-36 · code-review low 1) — 수만 보면 다른 이유로 선
+    // 자리가 같은 수를 채워도 초록이다.
+    expect(innerHtmlSites(`export const f = (n: HTMLElement, s: string) => { ${글자}; };\n`)).toStrictEqual([표지]);
   });
 
   /**
@@ -252,6 +363,57 @@ describe('HTML 의 싱크 이름이 src 에 서는 자리 (D-28)', () => {
       return innerHtmlSites(readFileSync(resolve(srcDir, one), 'utf8'), name).map((kind) => `${name} — ${kind}`);
     });
 
-    expect(found).toStrictEqual([]);
+    expect(found, `싱크 이름의 출처: ${SINK_SET_SOURCE}`).toStrictEqual([]);
+  });
+});
+
+describe('계약 갱신 ⑥ 의 새 가지 (D-32~D-36)', () => {
+  const asProduct = (body) => innerHtmlSites(body, 'src/screens/Probe.tsx');
+  const asTest = (body) => innerHtmlSites(body, 'src/screens/Probe.test.tsx');
+
+  /** **D-32** — 살아 있는 문서에 바로 꽂는 이름이 더 있었다(틀의 `srcDoc` 이 0 검출로 지나갔다). */
+  it.each([
+    { 꼴: '틀의 속성(React)', 글자: 'export const A = () => <iframe srcDoc={s} />;', 표지: 'srcDoc 이름' },
+    { 꼴: 'DOM 속성 대입', 글자: 'export const f = (n: HTMLIFrameElement, s: string) => { n.srcdoc = s; };', 표지: 'srcdoc 이름' },
+    { 꼴: '속성 이름 문자열', 글자: "export const f = (n: Element, s: string) => n.setAttribute('srcdoc', s);", 표지: 'srcdoc 이름' },
+    { 꼴: 'execCommand', 글자: "export const f = (s: string) => { document.execCommand('insertHTML', false, s); };", 표지: 'execCommand 이름' },
+  ])('D-32 살아 있는 싱크가 다 걸린다 — $꼴', ({ 글자, 표지 }) => {
+    expect(asProduct(`${글자}\n`)).toContain(표지);
+  });
+
+  /** **D-33** — 떼어낸 문서로 해석하는 셋은 **test 파일에만** 선다. */
+  it.each([
+    { 꼴: 'parseFromString', 글자: "new DOMParser().parseFromString(s, 'text/html')" },
+    { 꼴: 'createContextualFragment', 글자: 'r.createContextualFragment(s)' },
+    { 꼴: 'parseHTMLUnsafe', 글자: 'Document.parseHTMLUnsafe(s)' },
+  ])('D-33 제품 코드에서는 걸린다 — $꼴', ({ 글자 }) => {
+    expect(asProduct(`export const f = (s: string, r: Range) => ${글자};\n`).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { 꼴: 'parseFromString', 글자: "new DOMParser().parseFromString(s, 'text/html')" },
+    { 꼴: 'createContextualFragment', 글자: 'r.createContextualFragment(s)' },
+    { 꼴: 'parseHTMLUnsafe', 글자: 'Document.parseHTMLUnsafe(s)' },
+  ])('D-33 같은 글자가 test 파일이면 초록이다 — $꼴', ({ 글자 }) => {
+    expect(asTest(`export const f = (s: string, r: Range) => ${글자};\n`)).toStrictEqual([]);
+  });
+
+  /** **D-34** — `document` 축은 수신자의 **끝 이름**으로 센다. */
+  it.each([
+    { 꼴: '문자열 원소 접근 멤버', 글자: "document['write'](s)" },
+    { 꼴: 'window 를 거친다', 글자: 'window.document.write(s)' },
+    { 꼴: 'globalThis 를 거친다', 글자: 'globalThis.document.writeln(s)' },
+    { 꼴: '괄호', 글자: '(document).write(s)' },
+    { 꼴: '양쪽 다 문자열 원소 접근', 글자: "window['document']['write'](s)" },
+  ])('D-34 수신자의 꼴을 바꿔도 걸린다 — $꼴', ({ 글자 }) => {
+    expect(asProduct(`export const f = (s: string) => { ${글자}; };\n`).length).toBeGreaterThan(0);
+  });
+
+  it.each([
+    { 꼴: '다른 객체의 write', 글자: 'stream.write(s)' },
+    { 꼴: '닮은 이름의 객체', 글자: 'documentish.write(s)' },
+    { 꼴: 'document 가 끝 이름이 아니다', 글자: 'doc.document.title' },
+  ])('D-34 음성 — $꼴', ({ 글자 }) => {
+    expect(asProduct(`export const f = (s: string, stream: any, documentish: any, doc: any) => { ${글자}; };\n`)).toStrictEqual([]);
   });
 });
