@@ -95,35 +95,28 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         number: String,
         title: String,
         won: Long,
-    ): Notice {
-        val base = notice(number, title)
-        val id = base.id
-        return Notice.collected(
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
+    ): Notice =
+        Notice.collected(
+            collectedOf(number, title).copy(
                 baseAmount =
                     ResolvedBaseAmount.Direct.of(
                         won,
                         Currency.KRW,
                         VatTreatment.INCLUSIVE,
-                        Provenance.Published(id.round),
+                        Provenance.Published(NoticeRound.of("000")),
                     ),
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = base.raw,
-                title = NoticeTitle.of(title),
             ),
         )
-    }
 
     private fun notice(
         number: String,
         title: String,
-    ): Notice {
+    ): Notice = Notice.collected(collectedOf(number, title))
+
+    private fun collectedOf(
+        number: String,
+        title: String,
+    ): NoticeCollected {
         val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
         val observation =
             RawNoticeObservation.of(
@@ -131,19 +124,17 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
                 SourceEndpoint.NOTICE_LIST,
                 Instant.parse("2026-09-01T00:00:00Z"),
             )
-        return Notice.collected(
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = observation,
-                title = NoticeTitle.of(title),
-            ),
+        return NoticeCollected(
+            id = id,
+            businessCategory = null,
+            baseAmount = null,
+            estimatedAmount = null,
+            allocatedBudget = null,
+            floorRate = null,
+            deadlineAt = deadline,
+            openingScheduledAt = null,
+            raw = observation,
+            title = NoticeTitle.of(title),
         )
     }
 
