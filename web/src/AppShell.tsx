@@ -1,5 +1,5 @@
 import { QueryClientProvider, useQuery } from '@tanstack/react-query';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useMatches, useNavigate } from 'react-router';
 
 import { listBidCases, listNotifications, readProfile, signOut } from './api/queries';
@@ -11,8 +11,21 @@ import { queryClient } from './queryClient';
 import { notFoundSlot, PRE_SESSION_PATHS, screenSlots, type ScreenSlot } from './routes';
 import { endSessionLocally } from './session/endSession';
 
-/** 셸의 이름 — 문서 제목도 이 한 자리를 쓴다(머리글과 탭 이름이 갈리지 않는다). */
+/** 셸의 이름 — 머리글도 문서 제목도 이 한 자리를 쓴다(둘이 갈리지 않는다). */
 const APP_NAME = 'bid-vector';
+
+/**
+ * 머리글이 그리는 조각들 — **상수를 쪼갠다**(M18/18R-2 · 계약 D-6 · 사후 리뷰 M-16).
+ *
+ * 리디자인은 머리글에 `bid<span>-</span>vector` 를 **리터럴로** 적었고, 그 위의 KDoc 은 여전히
+ * 「문서 제목도 이 한 자리를 쓴다」고 단언했다 — 한 자리 불변식이 깨졌는데 짝 test 는 이어 붙인
+ * 글자를 재서 통과했다(갈림이 생기는 순간을 잡는 자리가 없었다). 이름을 바꾸는 다음 사람이 두
+ * 자리를 찾아야 하는 상태였다.
+ *
+ * 가름표는 **강조색**을 입는다 — 그래서 조각과 가름표를 따로 그린다. 조각이 하나뿐이면(이름에
+ * 가름표가 없으면) 가름표도 서지 않는다.
+ */
+const APP_NAME_PARTS = APP_NAME.split('-');
 
 /** 하단 주 탭과 설정 패널의 자리 — 분류는 자리 표가 든다. */
 const PRIMARY_SLOTS = screenSlots.filter((slot) => slot.nav === 'primary');
@@ -42,18 +55,34 @@ const INBOX_SLOT_ID = 'inbox';
  */
 const BID_BOX_SLOT_ID = 'bid-box';
 
-function ScreenIcon({ slotId }: { readonly slotId: string }) {
-  const paths: Readonly<Record<string, string>> = {
-    home: 'M4 5h16v15H4zM8 3v4M16 3v4M4 10h16',
-    'bid-box': 'M3 8h18v12H3zM8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3',
-    results: 'M4 20V4M4 20h17M8 15l4-4 3 2 5-7',
-    inbox: 'M18 9a6 6 0 0 0-12 0c0 6-3 8-3 8h18s-3-2-3-8M10 21h4',
-    settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
-    onboarding: 'M5 4h14v16H5zM8 9l2 2 4-4M8 16h8',
-  };
+/**
+ * **탐색에 서는 자리의 아이콘** — 자리 표에 매고 폴백을 걷는다(M18/18R-2 · 계약 D-6 · 사후 리뷰
+ * M-26 · L-10).
+ *
+ * 앞 판은 키 타입이 `string` 이고 모르는 자리에 **조용히 톱니바퀴**(설정 아이콘)를 돌려줬다 —
+ * 자리 표에 자리를 더하면 이 표도 고쳐야 하는데 그것을 묶는 등식이 없었고, 컴파일도 멈추지 않았다.
+ * 이 저장소는 「새 배선이 두 자리를 요구하는」 같은 모양의 함정을 이미 겪었다.
+ *
+ * 이제 키가 **탐색에 서는 자리의 이름**이고 `satisfies` 가 전수를 든다 — 자리 표에 탐색 자리를
+ * 더하면 **여기서 컴파일이 멈춘다**. 폴백이 없으므로 조용히 틀린 아이콘이 서지 않는다.
+ *
+ * 표는 **모듈 수준**이다(렌더마다 다시 짓지 않는다 — L-10).
+ */
+type NavSlotId = (typeof PRIMARY_SLOTS)[number]['id'] | (typeof MORE_SLOTS)[number]['id'];
+
+const SCREEN_ICON_PATHS = {
+  home: 'M4 5h16v15H4zM8 3v4M16 3v4M4 10h16',
+  'bid-box': 'M3 8h18v12H3zM8 8V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v3',
+  results: 'M4 20V4M4 20h17M8 15l4-4 3 2 5-7',
+  inbox: 'M18 9a6 6 0 0 0-12 0c0 6-3 8-3 8h18s-3-2-3-8M10 21h4',
+  settings: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2',
+  onboarding: 'M5 4h14v16H5zM8 9l2 2 4-4M8 16h8',
+} as const satisfies Record<NavSlotId, string>;
+
+function ScreenIcon({ slotId }: { readonly slotId: NavSlotId }) {
   return (
     <svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-      <path d={paths[slotId] ?? paths.settings} />
+      <path d={SCREEN_ICON_PATHS[slotId]} />
     </svg>
   );
 }
@@ -75,7 +104,7 @@ function sidebarLinkClass({ isActive }: { readonly isActive: boolean }): string 
 
 function tabLinkClass({ isActive }: { readonly isActive: boolean }): string {
   const tone = isActive ? 'font-bold text-ink' : 'font-medium text-ink-soft';
-  return `bv-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1 text-[10px] ${tone}`;
+  return `bv-tab flex min-h-12 w-full flex-col items-center justify-center gap-1 rounded-md px-1 text-10 ${tone}`;
 }
 
 /**
@@ -330,7 +359,14 @@ function ShellFrame() {
       <div className="md:flex md:min-h-screen md:items-stretch">
         <div className="flex flex-col border-b border-line md:w-54 md:shrink-0 md:border-r md:border-b-0">
           <header className="px-4 py-3 sm:px-6 md:px-4">
-            <h1 className="text-base font-extrabold tracking-tight">bid<span className="text-accent">-</span>vector</h1>
+            <h1 className="text-base font-extrabold tracking-tight">
+              {APP_NAME_PARTS.map((part, at) => (
+                <Fragment key={part}>
+                  {at === 0 ? null : <span className="text-accent">-</span>}
+                  {part}
+                </Fragment>
+              ))}
+            </h1>
           </header>
           {atLogin ? null : (
             <>
@@ -423,6 +459,12 @@ function ShellFrame() {
             <li className="flex flex-1 items-stretch">
               {/*
                 설정 탭은 disclosure 다. 시작하기·설정에 있을 때 버튼도 현재로 표시한다.
+
+                **라벨이 품은 집합의 이름이 아니다 — 리디자인이 그렇게 두었고 이 slice 는 되돌리지
+                않았다**(M18/18R-2 · 사후 리뷰 M-29). 승인으로 읽지 말 것. 이 버튼이 펼치는 것은
+                시작하기와 설정 **둘**이고 라벨은 그 가운데 하나의 이름이다 — 미완 계정의 첫 걸음인
+                시작하기가 「설정」 뒤로 숨고, 그 자리를 찾는 길이 라벨에 없다. 라벨을 집합의 이름으로
+                두거나 시작하기를 주 탭으로 되돌리는 것은 **탐색 구조의 결정**이라 운영자가 정한다.
               */}
               <button
                 type="button"

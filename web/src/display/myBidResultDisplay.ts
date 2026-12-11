@@ -273,6 +273,17 @@ export const SAMPLE_HEAD_LABEL = '투찰 기록';
 export const TALLY_SUM_NOTE =
   `네 칸의 합이 ${SAMPLE_HEAD_LABEL} 수입니다. ` + '결과 대기에는 개찰 전인 건도 듭니다.';
 
+/**
+ * 낙찰 도장의 **보이는 글자**와 **보조기기가 받는 이름**(M18/18R-2 · 계약 D-9 · 사후 리뷰 L-11).
+ *
+ * 보이는 글자는 낱말 안에 공백을 둔다 — 도장의 글자 간격이 그 꼴이다. 그 공백 때문에 스크린리더가
+ * **두 음절로** 읽으므로, 도장 전체를 그림 한 자리로 두고 이름을 따로 준다. 글자를 **한 자리**에
+ * 두는 이유는 짝 단언이 같은 글자를 읽어야 하기 때문이다.
+ */
+export const WINNING_STAMP_FACE = '낙 찰';
+
+export const winningStampNameOf = (count: number): string => `낙찰 ${count}건`;
+
 export function recordedTallyCellsOf(
   aggregate: MyBidAggregate,
 ): readonly [RecordedTallyCell, RecordedTallyCell, RecordedTallyCell, RecordedTallyCell] {

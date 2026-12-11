@@ -1128,10 +1128,19 @@ describe('문면 게이트 — 양성·음성 대조', () => {
   it('D-day 네 값이 실제 배지로 그려지고 걸리지 않는다', () => {
     const { container } = renderAll();
     const drawn = piecesOf(container);
+    /*
+      **기대 글자를 손으로 적지 않는다**(M18/18R-2 · 계약 D-7 · 사후 리뷰 L-5). 앞 판은 당일의
+      글자(`'오늘'`)만 사본으로 들었고 — 표시 함수가 그 글자의 출처인데 그 한 칸만 손으로 적혀
+      있었다. 도장의 큰 글자는 그 함수가 내는 값이므로 **거기서 뽑는다**: 함수를 고치면 이 단언이
+      새 글자를 요구하고, 사본이 남아 옛 글자를 요구하는 일이 없다.
+    */
     for (const offset of DEADLINE_OFFSETS_IN_DAYS) {
-      const expected = offset === 0 ? '오늘' : timeDisplay.dayCountText(offset);
-      expect(expected).not.toBeNull();
-      expect(drawn.some((piece) => piece.includes(expected ?? ''))).toBe(true);
+      // 입력은 **그려진 카드가 받은 그 값**이다 — 식을 다시 적지 않는다.
+      const stamp = timeDisplay.deadlineStampOf(noticeRow(offset).deadlineAt, NOW);
+      expect(stamp.shape, `${offset}일 뒤가 도장 꼴이 아니다`).toBe('stamp');
+      const expected = stamp.shape === 'stamp' ? stamp.day : '';
+      expect(expected).not.toBe('');
+      expect(drawn.some((piece) => piece.includes(expected)), `${offset}일: ${expected}`).toBe(true);
     }
   });
 

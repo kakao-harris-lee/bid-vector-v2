@@ -386,37 +386,57 @@ describe('사이드바 (M14/14A)', () => {
    * 뒤**의 모습이기 때문이다. 이 앱은 체크리스트가 남은 계정에게 그 자리가 첫 걸음이라 **여섯**을
    * 그린다(계약의 이탈 하나). 수를 박지 않고 **자리 표에서 유도한다**.
    */
-  it('전역 탐색에 두는 자리 전수를 그린다 — 수를 박지 않는다', async () => {
+  /**
+   * **기대 차례를 글자로 열거한다**(M18/18R-2 · 계약 D-6 · 사후 리뷰 M-17).
+   *
+   * 리디자인이 셸에 자기 차례를 들게 하고(`[...PRIMARY_SLOTS, ...MORE_SLOTS]`) **test 를 그 차례의
+   * 사본으로** 고쳤다. 그러면 단언이 구현과 **같은 식**이라 차례가 틀려도 영원히 초록이다 — 둘이
+   * 함께 틀린다. 앞 판은 독립된 축(자리 표의 배열 순서)을 들고 있었고, 그 축이 사라진 자리에
+   * **글자 열거**를 둔다(`routes.test.ts#EXPECTED_PATHS` 가 이미 그 꼴이다).
+   *
+   * 차례를 고치는 변경은 이 열거를 함께 고치게 되고, 그것이 요점이다.
+   */
+  const EXPECTED_SIDEBAR = [
+    { path: '/', label: '오늘' },
+    { path: '/bids', label: '입찰함' },
+    { path: '/results', label: '결과' },
+    { path: '/inbox', label: '알림' },
+    { path: '/start', label: '시작하기' },
+    { path: '/settings', label: '설정' },
+  ] as const;
+
+  it('전역 탐색의 자리와 차례가 열거한 그대로다', async () => {
     stub();
     await renderAt('/');
 
     const sidebar = screen.getAllByRole('navigation', { name: '화면' })[0];
-    const expected = [
-        ...screenSlots.filter((one) => one.nav === 'primary'),
-        ...screenSlots.filter((one) => one.nav === 'more'),
-      ];
 
-    expect(expected.length).toBeGreaterThan(1);
     expect(within(sidebar!).getAllByRole('link').map((one) => one.getAttribute('href'))).toStrictEqual(
-      expected.map((one) => one.path),
+      EXPECTED_SIDEBAR.map((one) => one.path),
     );
   });
 
-  it('차례가 자리 표의 배열 순서다 — 셸이 자기 차례를 따로 들지 않는다', async () => {
+  it('라벨도 열거한 그대로다 — 글자가 바뀌면 이 줄을 고치게 된다', async () => {
     stub();
     await renderAt('/');
 
     const sidebar = screen.getAllByRole('navigation', { name: '화면' })[0];
     const labels = within(sidebar!)
       .getAllByRole('link')
-      .map((one) => one.textContent ?? '');
+      .map((one) => (one.textContent ?? '').replace(/[0-9]+$/u, ''));
 
-    expect(labels.map((one) => one.replace(/[0-9]+$/, ''))).toStrictEqual(
-      [
-        ...screenSlots.filter((one) => one.nav === 'primary'),
-        ...screenSlots.filter((one) => one.nav === 'more'),
-      ].map((one) => one.label),
-    );
+    expect(labels).toStrictEqual(EXPECTED_SIDEBAR.map((one) => one.label));
+  });
+
+  /**
+   * **열거가 자리 표의 부분집합인가** — 열거는 독립 축이지만, 자리 표에 **없는** 경로를 적으면 그
+   * 축이 앱과 무관한 글자가 된다. 그 한쪽만 묶는다(차례는 열거가 든다).
+   */
+  it('열거한 경로가 전부 자리 표에 있다', () => {
+    const inTable = new Set(screenSlots.filter((one) => one.nav !== 'none').map((one) => one.path));
+
+    expect(EXPECTED_SIDEBAR.map((one) => one.path).filter((one) => !inTable.has(one))).toStrictEqual([]);
+    expect(inTable.size).toBe(EXPECTED_SIDEBAR.length);
   });
 });
 

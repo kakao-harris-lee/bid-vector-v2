@@ -22,6 +22,8 @@ import {
   recordedTallyCellsOf,
   SAMPLE_HEAD_LABEL,
   TALLY_SUM_NOTE,
+  WINNING_STAMP_FACE,
+  winningStampNameOf,
   type CaseResult,
 } from '../display/myBidResultDisplay';
 import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
@@ -141,8 +143,18 @@ function WinningStamp({ aggregate }: { readonly aggregate: MyBidAggregate }) {
     return null;
   }
   return (
-    <div data-testid="winning-stamp" className="bv-res-stamp mx-auto mt-2">
-      <strong>낙 찰</strong>
+    /*
+      **도장은 그림 한 자리다**(M18/18R-2 · 사후 리뷰 L-11). 큰 글자는 낱말 안에 공백을 두어 —
+      도장의 글자 간격이 그 꼴이다 — 스크린리더가 **두 음절로** 읽었다. 보이는 글자는 그대로 두고
+      묶음에 이름을 주면 그 낭독이 한 낱말이 된다. 수도 그 이름에 든다(안의 글자는 가려진다).
+    */
+    <div
+      data-testid="winning-stamp"
+      role="img"
+      aria-label={winningStampNameOf(aggregate.recordedWonCount)}
+      className="bv-res-stamp mx-auto mt-2"
+    >
+      <strong>{WINNING_STAMP_FACE}</strong>
       <span data-testid="winning-stamp-count">{aggregate.recordedWonCount}건</span>
     </div>
   );

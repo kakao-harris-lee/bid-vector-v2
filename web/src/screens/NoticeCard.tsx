@@ -38,12 +38,25 @@ function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readon
   const display = deadlineStampOf(notice.deadlineAt, now);
   if (display.shape === 'line') {
     return (
-      <span data-testid="notice-deadline" className="shrink-0 text-right text-[11px] text-ink-soft">
+      <span data-testid="notice-deadline" className="shrink-0 text-right text-11 text-ink-soft">
         {display.text}
       </span>
     );
   }
   const toneClass = display.tone === 'urgent' ? '' : display.tone === 'soon' ? ' is-soon' : ' is-calm';
+  /*
+    **D-day 의 뜻을 말하는 아래층을 되살리지 않는다 — 곁의 작은 글자로 갈음한다**
+    (M18/18R-2 · 계약 D-9 · 사후 리뷰 L-20).
+
+    앞선 리뷰가 세운 아래층(「마감일까지의 KST 달력일 차」)이 리디자인과 함께 사라져, 「D-2」·
+    「오늘」이 달력일 차인지 남은 시간인지 말하는 글자가 카드에서 없어졌다. 되살리지 않는 판단의
+    근거: 이 도장의 **작은 글자가 이미 절대 시각을 든다**(당일이면 「HH:mm 마감」, 그 밖이면
+    「MM-DD HH:mm」) — 그 수와 큰 글자를 나란히 보면 큰 글자가 날을 센다는 것이 읽힌다.
+
+    아래층을 되살리면 도장이 **누를 수 있는 자리**가 되어 터치 하한·접근 이름 축이 함께 움직인다 —
+    그것은 조작을 더하는 일이고 이 slice 의 범위 밖이다. 뜻을 글자로 말하는 쪽이 필요하면 그 결정은
+    문구·기능 slice 의 자리다.
+  */
   return (
     <time
       data-testid="notice-deadline"
@@ -72,10 +85,10 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
           기초금액과 추정가격을 혼동하면 **투찰 금액이 틀린다** — 그 혼동의 비용이 이 한 줄의
           이유다. 짝 단언은 「보이는가」를 잰다(글자만 재면 다시 내려가도 초록이다).
         */}
-        <span data-testid="notice-amount-compact-label" className="text-[11.5px] text-ink-soft">
+        <span data-testid="notice-amount-compact-label" className="text-11p5 text-ink-soft">
           기초금액
         </span>
-        <strong className="text-[21px] font-extrabold tracking-tight">
+        <strong className="text-21 font-extrabold tracking-tight">
           {!amount.present ? (
             <AbsentValue reason="notSent" testId="notice-amount-compact-absent" />
           ) : compact === null ? (
@@ -85,13 +98,13 @@ function Amount({ notice }: { readonly notice: NoticeSummary }) {
           )}
         </strong>
         {compactHint.hintNode}
-        <span className="text-[11.5px] text-ink-soft">
+        <span className="text-11p5 text-ink-soft">
           {amountHint.termNode(amount.amount)}
           {amountHint.hintNode}
         </span>
       </div>
       {amount.provenance === null ? null : (
-        <p data-testid="notice-amount-provenance" className="mt-1 text-[11px] text-ink-soft">
+        <p data-testid="notice-amount-provenance" className="mt-1 text-11 text-ink-soft">
           {amount.provenance}
         </p>
       )}
@@ -141,7 +154,7 @@ function NoticeCardBody({
             발주기관은 **값만** 보인다(와이어프레임의 사실 줄) — 라벨은 보조기기에만 남긴다.
             앞 판은 그 라벨까지 걷어, 스크린리더가 제목 다음 기관명을 **아무 설명 없이** 읽었다.
           */}
-          <p data-testid="notice-agency" className="mt-1 break-words text-[12.5px] text-ink-soft">
+          <p data-testid="notice-agency" className="mt-1 break-words text-12p5 text-ink-soft">
             <span className="sr-only">{NOTICE_AGENCY_LABEL} </span>
             {agency ?? <AbsentValue reason="notSent" />}
           </p>
