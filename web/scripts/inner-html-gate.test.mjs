@@ -240,7 +240,7 @@ describe('HTML 의 싱크 이름이 src 에 서는 자리 (D-28)', () => {
   it('걷기의 집합이 다른 구현의 재귀 목록과 같다', () => {
     const byRuntime = readdirSync(srcDir, { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile() && /\.tsx?$/u.test(entry.name))
-      .map((entry) => join(relative(srcDir, entry.parentPath ?? entry.path), entry.name))
+      .map((entry) => join(relative(srcDir, entry.parentPath), entry.name))
       .sort();
 
     // 비공허 가드 — 두 집합이 **함께** 비면 등식은 참이 된다.
