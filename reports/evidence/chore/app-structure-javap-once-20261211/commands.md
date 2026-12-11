@@ -56,6 +56,18 @@
 - exit: 0 (둘 다)
 - 핵심 결과: 복원 트리의 `git write-tree` 가 **새 원천의 트리와 같은 해시**다. 원천 이동의 단언 셋(조상 · 첫 산출물 커밋 미포함 · 복원 대상 blob 동일)과 ①~⑥ 은 `rollback.md`.
 
+## 2026-12-11T10:12Z — main 따라잡기 둘째 라운드 (CVE 처방 #261)
+
+- cmd: `git -C <worktree> fetch origin` → `git merge --no-ff 96a9f6dd3998b102a8a478af46b0b4d79f0da980` (고정 SHA · stash 쓰지 않음)
+- exit: 0
+- 핵심 결과: 충돌 없이 병합, 부모 둘 확인. main 이 들고 온 경로와 이 slice 가 바꾼 경로의 `comm -12` 가 빈 출력(겹침 0)이고, 병합이 이 slice 의 두 `.kt` 를 건드리지 않았다(독립 검증이 본 SHA 이후로도 그 둘은 무변동).
+
+## 2026-12-11T10:14Z — rollback 재실측 (원천을 #261 머지 커밋으로)
+
+- cmd: `rollback.md` 의 ① 복원 + ② 삭제를 **새 원천**으로 — 새 `mktemp -d` clone, 실측 자리는 이번 병합 커밋
+- exit: 0 (둘 다)
+- 핵심 결과: 복원 트리의 `git write-tree` 가 **새 원천의 트리와 같은 해시**다. 단언 셋(조상 · 첫 산출물 커밋 미포함 · 복원 대상 blob 이 **직전 원천**과 동일) · 복원 목록 등식(`comm -23` 빈 출력) · 「내 표지 0 · 남의 표지 보존」 계수는 `rollback.md`.
+
 ## 2026-12-11T04:58:11Z — M-1 하한 단언의 발화 실측 (cr r1 MEDIUM)
 
 - cmd: 버릴 clone(`mktemp -d` + `git -C`, 판정 SHA 에서)에서 `MINIMUM_APP_CLASSES` 를 읽은 수보다 크게 **바꿔치운** 1 줄 변이(`git diff --numstat` 이 `1 1`) 뒤 두 클래스 표적 실행 — 래퍼로
