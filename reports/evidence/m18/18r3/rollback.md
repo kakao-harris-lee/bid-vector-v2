@@ -7,8 +7,8 @@
 
 ```
 $ git rev-parse HEAD
-4fc33e9adfd1202ae2d31aaa62b0ff5e43b52fc9
-$ git cat-file -t 4fc33e9adfd1202ae2d31aaa62b0ff5e43b52fc9
+28e1dc97769f5bac404a4e0599c042e318ea6621
+$ git cat-file -t 28e1dc97769f5bac404a4e0599c042e318ea6621
 commit
 $ git rev-parse 75f72012d657abc0835b0d4a85d264c371f7cee0
 75f72012d657abc0835b0d4a85d264c371f7cee0
@@ -16,9 +16,9 @@ $ git cat-file -t 75f72012d657abc0835b0d4a85d264c371f7cee0
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 마지막 산출물 커밋 **뒤에 온 병합 커밋**이다.
-  main 병합이 산출물 커밋 뒤에 오면 실측 자리는 그 병합 커밋이다(그 병합은 **트리를 움직이지
-  않았다** — 아래).
+- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**이다(게이트 술어를 고친
+  커밋). main 병합은 그 **앞**에 왔고 트리를 움직이지 않았다(아래) — 그래서 실측 자리는 병합이
+  아니라 이 커밋이다.
 - **복원 원천**: 위 셋째 줄의 커밋 — 18B(#254)가 머지된 **main 커밋**이다. 움직이는 `origin/main`
   이 아니라 **고정된 SHA** 로 적는다.
 
@@ -121,9 +121,9 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 | ② 되돌린 집합 | `D` **4** · `M` **36** — 앞의 `A` 4 · `M` 36 과 짝이 맞는다 |
 | ③ 복원 뒤 원천과의 diff | **0 줄**(트리 동일) |
 | ④ 컴파일(`npm run typecheck`) | exit **0** — 앱 · e2e 두 프로그램 |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **84** · test **2,686**(실측 HEAD 의 2,707 에서 이 라운드까지 이 slice 가 더한 **21** 이 그대로 빠진 수) |
-| ⑥ 게이트 | `gate:src-tree` 0 · `gate:tests` 0 · `gate:boundary-canary` 0 · `api:types:check` 0 |
-| 내 표지 | **0** — 위험 색 토큰 둘 · 넷째 칸의 이름 · 자물쇠 표지의 testId 와 그 요소 · 싱크 이름 집합 · 탐침 표의 이름 |
+| ⑤ test(`npm run test`) | exit **0** — 파일 **84** · test **2,686**(실측 HEAD 의 2,730 에서 이 slice 가 더한 **44** 가 그대로 빠진 수) |
+| ⑥ 게이트 | `gate:src-tree` 0 · `gate:boundary-canary` 0 · `api:types:check` 0 |
+| 내 표지 | **0** — 위험 색 토큰 · 넷째 칸의 이름 · 자물쇠 표지 · 싱크 이름 집합 · **떼어낸 해석기 집합** · **싱크 집합의 출처** · **끝 이름 함수** · **모집단 등식의 test 이름** |
 | 남의 표지 | **남는다** — 18B 의 덧말 상수 **4** 자리 · 18B 의 「1분 미만」 상수 **2** 자리 · main 의 `PALETTE_SHEET` **1** 자리 |
 | 형제 evidence | **다섯** — 18a · 18b · 18c · 18r1 · 18r2 |
 | 캡처(되돌림 대상) | 원천의 **17** 장이 전부 **바이트까지 같다**(blob 해시 대조 — 같음 17 · 다름 0 · 없음 0) |
