@@ -44,7 +44,15 @@ export interface ScreenSlot {
   readonly element?: React.ReactNode;
 }
 
-export const screenSlots: readonly ScreenSlot[] = [
+/**
+ * 화면 자리 표.
+ *
+ * **`as const satisfies` 인 것이 뜻이다**(M18/18R-2 · 사후 리뷰 M-26): 주석 자리를 타입으로 적으면
+ * `id` 가 `string` 으로 넓어져, 이 표에 매려는 다른 표(셸의 아이콘)가 키를 **좁힐 수 없다**. 그러면
+ * 자리를 더해도 그 표가 모른 채 컴파일이 지나가고 모르는 자리는 조용히 엉뚱한 아이콘을 받는다.
+ * `satisfies` 는 모양을 그대로 재면서 리터럴을 지킨다.
+ */
+export const screenSlots = [
   { id: 'onboarding', path: '/start', label: '시작하기', nav: 'more', element: <OnboardingScreen /> },
   { id: 'home', path: '/', label: '오늘', nav: 'primary', element: <TodayNoticesScreen /> },
   { id: 'bid-box', path: '/bids', label: '입찰함', nav: 'primary', element: <BidBoxScreen /> },
@@ -53,7 +61,7 @@ export const screenSlots: readonly ScreenSlot[] = [
   { id: 'settings', path: '/settings', label: '설정', nav: 'more', element: <SettingsScreen /> },
   // 공고 식별자는 **번호와 차수 두 칸**이다 — 한 문자열로 접으면 화면이 구분자를 지어내야 한다.
   { id: 'worksheet', path: '/notices/:noticeNumber/:noticeRound', label: '공고 워크시트', nav: 'none', element: <WorksheetScreen /> },
-];
+] as const satisfies readonly ScreenSlot[];
 
 export const screenRoutes: RouteObject[] = screenSlots.map((slot) => ({
   id: slot.id,

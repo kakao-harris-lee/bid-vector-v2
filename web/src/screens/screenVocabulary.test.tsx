@@ -31,6 +31,7 @@ import {
 } from '../display/moneyDisplay';
 
 import { sentValueView } from '../display/editSessionDisplay';
+import { deadlineStampOf } from '../display/timeDisplay';
 
 import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
@@ -65,6 +66,14 @@ const ISO_CONFIRMED = '2026-10-31T03:20:31.082Z';
 const ISO_PROVISIONAL = '2026-10-02T06:07:08Z';
 /** **읽히지 않는 값 하나**(r1 CR LOW) — `InstantText` 의 셋째 얼굴이 어떤 화면 test 에서도 그려지지 않았다. */
 const UNREADABLE_AT = '어제쯤';
+/**
+ * 카드가 보는 「지금」 — 마감 **1분 전**이다(M18/18R-1).
+ *
+ * 앞 판은 마감 그 순간을 넘겼고, 그때는 어느 함수도 「지났는가」를 보지 않아 당일 도장이 그려졌다.
+ * 지금은 그 순간이 **지난 것**으로 센다(마감이 곧 차단선이다). 이 자리가 재려는 것은 KST 서식이
+ * 그려지는가이므로, 아직 오지 않은 순간을 준다 — 지난 마감의 얼굴은 표시층 test 가 전수로 든다.
+ */
+const CARD_NOW = new Date(Date.parse(ISO_DEADLINE) - 60_000);
 
 const RAW_INSTANTS: readonly string[] = [
   ISO_DEADLINE,
@@ -410,13 +419,13 @@ function renderCards() {
     <>
       <ul>
         {noticeRows().map((notice) => (
-          <NoticeCard key={notice.noticeNumber} notice={notice} now={new Date(ISO_DEADLINE)} action={null} />
+          <NoticeCard key={notice.noticeNumber} notice={notice} now={CARD_NOW} action={null} />
         ))}
         {suggestionRows().map((suggestion) => (
           <SuggestionCard
             key={`s-${suggestion.noticeNumber}`}
             suggestion={suggestion}
-            now={new Date(ISO_DEADLINE)}
+            now={CARD_NOW}
             action={null}
           />
         ))}
@@ -576,9 +585,9 @@ export function leafTokenHits(root: Element, tokens: readonly string[]): readonl
 
 describe('잎 글자 등식 — 술어 자신의 대조', () => {
   function leafOf(html: string): Element {
-    const host = document.createElement('div');
-    host.innerHTML = html;
-    return host;
+    // **해석기로 세운다**(M18/18R-2 · 계약 D-31′) — 떼어낸 문서로 해석하므로 살아 있는 DOM 에
+    // HTML 글자를 꽂지 않는다. 그 부류의 0 을 잠그는 단언이 `src` 전수(test 포함)에 선다.
+    return new DOMParser().parseFromString(html, 'text/html').body;
   }
 
   it('제 칸에 홀로 선 토큰을 집는다 — 숫자에 붙어 있어도', () => {
@@ -734,8 +743,22 @@ describe('화면이 그린 글자에 시각 원문이 없다 (D-4)', () => {
     expect(text).toContain(KST_OCCURRED);
     // 화면 E 의 여섯 칸도 같은 모듈을 지난다(r1 v M-1 — 앞 판은 이 카드가 마운트되지 않았다).
     expect(text).toContain(KST_OPENED);
-    expect(text).toContain('오늘');
-    expect(text).toContain('00:30 마감');
+    /*
+      **기대 글자를 손으로 적지 않는다**(M18/18R-2 · 계약 D-7 · 사후 리뷰 L-5). 표시 함수가 그
+      글자의 출처인데 이 단언은 사본을 들고 있었다 — 함수를 고치면 둘이 갈리고, 그때 이 자리는
+      조용히 옛 글자를 요구한다(「실측값을 손으로 적지 마라」와 같은 부류다).
+    */
+    const stamp = deadlineStampOf(ISO_DEADLINE, CARD_NOW);
+    expect(stamp.shape, '도장 꼴이 아니면 아래 두 칸이 없다').toBe('stamp');
+    // **비공허가 비교 앞에**(cr r1 L-5): `toContain('')` 은 언제나 참이다. 꼴 단언이 그 값을
+    //    보장하지만 그 보장을 **이 자리에서** 재서 든다 — 표현이 공허해질 수 있는 꼴이면
+    //    공허하지 않음을 먼저 센다는 이 저장소의 관례다.
+    const day = stamp.shape === 'stamp' ? stamp.day : '';
+    const time = stamp.shape === 'stamp' ? stamp.time : '';
+    expect(day, '도장의 날짜 칸이 비었다 — 아래 단언이 공허해진다').not.toBe('');
+    expect(time, '도장의 시각 칸이 비었다 — 아래 단언이 공허해진다').not.toBe('');
+    expect(text).toContain(day);
+    expect(text).toContain(time);
   });
 
   /**

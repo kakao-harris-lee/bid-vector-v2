@@ -23,7 +23,8 @@ internal object CandidateSql {
      * 변환은 쓰지 않는다(CHECK 밖 값에서 질의가 서는 실패를 만들지 않는다).
      *
      * 바깥 참조가 `notice.notice_number` 인 것은 **두 보간 자리 모두 별칭 없는 `notice`** 이기
-     * 때문이다. 운영 실행 계획은 PK 의 `Index Only Scan` 을 쓰는 anti join 이다(18C C0 §G).
+     * 때문이다. 운영에서 잰 실행 계획은 **목록 꼴의 것**이고 PK 의 `Index Only Scan` 을 쓰는 anti join 이다
+     * (18C C0 §G-1). 계수 꼴(§G-2)의 운영 계획은 재지 않았다 — 다음 census 가 낸다.
      *
      * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 가 든다(cr L-4).
      */

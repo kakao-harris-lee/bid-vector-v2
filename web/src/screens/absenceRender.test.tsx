@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from 'vitest';
 
 import { AbsentValue } from '../components/AbsentValue';
 import { KeyValueRow } from '../components/KeyValueRow';
-import { SummaryTile, tileUnavailable, tileValue } from '../components/SummaryTile';
 import { absenceTextOf, ABSENCE_REASONS } from '../display/absence';
 import { instantDisplayOf } from '../display/timeDisplay';
 
@@ -46,17 +45,25 @@ const reasonCountOf = (text: string): number =>
 
 /**
  * 부재가 **실제로 그려지는** 표본. 자리마다 다른 길로 부재에 닿는다 — 값이 `null` 인 용어 줄,
- * 빈 글자인 용어 줄, 없는 값 얼굴의 타일, 읽은 뒤 비어 있는 시각 칸, 응답 전의 자리.
+ * 빈 글자인 용어 줄, 읽은 뒤 비어 있는 시각 칸, 응답 전의 자리, 운영자가 아직 적지 않은 칸.
+ *
+ * **요약 타일의 길은 걷었다**(M18/18R-2 · 사후 리뷰 L-6): 그 원시 요소를 출하 화면에서 아무도 쓰지
+ * 않아 지웠고, 이 표본의 그 두 줄은 **사유 어휘에 기여하지 않았다**(사유가 아닌 글자를 들고 있었다 —
+ * 실측). 그래서 아래 「사유 전수」 단언이 그 줄 없이도 공허해지지 않는다.
  */
 function AbsenceSample() {
   return (
     <div>
       <dl>
-        <KeyValueRow label="상호" value={null} testId="trade-name" />
-        <KeyValueRow label="본사 소재지" value="" testId="region" />
+        {/*
+          **같은 원시 요소가 두 축을 그린다**(M18/18A 계약 갱신 ③ D-24). 프로필 값은 운영자가
+          적는 칸이고(사후 리뷰 H-4) 응답의 칸은 서버 축이다 — 이 표본이 **그 둘을 다** 이
+          요소로 그려야 아래 「사유 전수」 단언이 이 길에서도 공허하지 않다.
+        */}
+        <KeyValueRow label="상호" value={null} testId="trade-name" absence="notEntered" />
+        <KeyValueRow label="본사 소재지" value="" testId="region" absence="notEntered" />
+        <KeyValueRow label="멈춘 단계" value={null} testId="drop-stage" absence="notSent" />
       </dl>
-      <SummaryTile label="적격" face={tileUnavailable('서버가 계수를 내지 않는다')} testId="eligible" />
-      <SummaryTile label="투찰" face={tileValue('12')} testId="submitted" />
       <InstantText display={instantDisplayOf(null)} testId="checkpoint-at" />
       <AbsentValue reason="notLoaded" testId="pending" />
       {/*

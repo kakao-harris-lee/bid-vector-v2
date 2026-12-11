@@ -357,7 +357,13 @@ export function StrategyFieldRow({
   const view = STRATEGY_FIELD_VALUE[field](strategy);
   return (
     <div data-testid={`strategy-row-${field}`} className="rounded-md border border-line p-3">
-      <KeyValueRow label={display.label} value={view.text} hint={display.why} testId={`strategy-value-${field}`} />
+      <KeyValueRow
+        label={display.label}
+        value={view.text}
+        hint={display.why}
+        testId={`strategy-value-${field}`}
+        absence="notEntered"
+      />
       {view.qualifier === undefined ? null : (
         <p data-testid={`strategy-qualifier-${field}`} className="mt-1 text-xs text-ink-soft">
           {view.qualifier}
@@ -391,7 +397,8 @@ export function StrategyEditPanel({
   const currentView = STRATEGY_FIELD_VALUE[open.field](strategy);
   /**
    * 보낸 값의 문면. 둘을 가른다.
-   *  · `open.sent === null` — **아직 값을 보내지 않았다** → `KeyValueRow` 가 **부재 어휘**를 낸다(사유: 응답이 그 칸을 싣지 않았다).
+   *  · `open.sent === null` — **이 화면이 그 값을 쥐고 있지 않다** → `KeyValueRow` 가 **부재 어휘**를
+   *    낸다(사유: 응답이 그 칸을 싣지 않았다 — 아래 묶음 주석이 그 자리를 적는다).
    *  · 보냈는데 그 본문의 값이 비었다(어휘 0개) — **조건을 지우려고 비워 보낸 것**이다. 빈 칸으로
    *    그리면 위와 같은 얼굴이 되어 무엇을 적용하려는지 말하지 못한다(여정이 잡은 자리).
    *
@@ -437,7 +444,7 @@ export function StrategyEditPanel({
           </p>
           {session.missing ? (
             <p data-testid="edit-value-missing" role="alert" className="text-xs text-bad-ink">
-              {input.accepts} 을(를) 적으십시오 — 자리 구분 쉼표·단위·꼬리 문자가 있으면 보내지
+              {input.accepts} 을(를) 적어 주세요. 자리 구분 쉼표·단위·꼬리 문자가 있으면 보내지
               않습니다(잘린 수가 저장되지 않게).
             </p>
           ) : null}
@@ -468,10 +475,19 @@ export function StrategyEditPanel({
 
       {phase === 'CONFIRM' ? (
         <div className="mt-3 flex flex-col gap-2">
-          {/* 보이는 값 둘 — **지금 값**(서버)과 **보낸 값**(운영자 입력)뿐이다. */}
+          {/*
+            **보이는 값 둘의 출처**: 「지금 값」은 지금 적용된 전략에서, 「보낸 값」은 이 편집
+            세션이 쥐고 있는 입력에서 온다.
+
+            **빈 자리의 사유는 출처가 아니라 「누가 채우는가」로 고른다**(D-29 · cr r1 MEDIUM 4).
+            전략 값은 운영자가 정하므로 「지금 값」이 비면 **아직 입력 전**이다. 반면 「보낸 값」이
+            비는 것은 **이 화면이 그 값을 쥐고 있지 않다**는 뜻이다 — 확인 단계는 값이 이미
+            보내진 뒤에만 서고(409 뒤 세션 재독 · 확인·취소 뒤의 지역 정리) 세션 응답은 초안을
+            싣지 않는다. 거기에 「아직 입력 전」을 쓰면 **이미 한 일을 다시 하라고 가리킨다**.
+          */}
           <dl className="grid gap-2 sm:grid-cols-2">
-            <KeyValueRow label="지금 값" value={currentView.text} testId="edit-current-value" />
-            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" />
+            <KeyValueRow label="지금 값" value={currentView.text} testId="edit-current-value" absence="notEntered" />
+            <KeyValueRow label="보낸 값" value={sentView} testId="edit-sent-value" absence="notSent" />
           </dl>
           <div className="flex flex-wrap gap-2">
             <Button tone="primary" disabled={session.busy} onClick={session.onConfirm}>

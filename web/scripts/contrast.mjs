@@ -26,6 +26,22 @@ export const NON_TEXT_RATIO = 3;
 export const CARD_SEPARATION_FLOOR = 1.05;
 
 /**
+ * 숫자 꼴의 축을 든 **토큰 이름** — 사본을 두지 않는다(cr r1 M-2).
+ *
+ * L-14 가 손으로 적은 유틸리티 클래스를 걷고 이 축을 토큰으로 옮겼다. 생성기는 `--font-numeric`
+ * 의 **동반 키**를 그 이름의 유틸리티에 함께 싣는다 — 그래서 토큰 하나가 열한 화면의 숫자 자리에서
+ * 등간 숫자를 켠다. 그 이름을 지우거나 오타를 내면 `var()` 가 **풀리지 않아 그 선언이 죽는다**.
+ *
+ * **그 죽음이 지금 출하 서체에서 보이지는 않는다**(cr r2 L-i 실측): 같은 숫자 글자를
+ * `font-variant-numeric: tabular-nums` · `font-feature-settings: "tnum"` · **아무것도 없이** 세 번
+ * 재니 폭이 전부 같았다 — 그 서체의 숫자가 이미 등간이다. 그래서 ⓐ L-14 의 기제 교체가 보이는
+ * 것을 바꾸지 않는다는 쪽은 **더 강하고** ⓑ 이 축을 지켜 주는 것은 **계산값 단언**이지 「글자
+ * 폭이 바뀐다」가 아니다(서체를 바꾸는 날 그 폭이 갈린다). 짝 단언 둘이 그 자리를 든다:
+ * 선언돼 있는가(단위) · 그 유틸리티를 입은 노드에서 실제로 켜지는가(여정).
+ */
+export const NUMERIC_FIGURE_TOKEN = 'font-numeric--font-feature-settings';
+
+/**
  * 토큰 선언 하나 — `--color-이름: 값;`. **줄 머리에서만** 읽는다.
  *
  * 주석을 걷지 않는 이유: 주석 표지를 인자로 자르는 꼴은 이 저장소에서 「걷기 사본」으로 세고
@@ -70,6 +86,12 @@ function tokensIn(body) {
 }
 
 /**
+ * 이 층이 **어두운 판의 값을 읽는 그 블록**. 정의 자리 술어(계약 D-27′)가 같은 상수를 쓴다 —
+ * 두 자리가 다른 글자로 같은 블록을 가리키면 그 둘이 갈리는 날 아무도 붉지 않는다.
+ */
+export const DARK_PALETTE_QUERY = /@media[^{]*prefers-color-scheme\s*:\s*dark/u;
+
+/**
  * 라이트·다크 두 벌. **둘 다 찾지 못하면 던진다** — 블록을 지우면 그 쪽 쌍이 모집단에서
  * 사라지는데, 빈 모집단은 모든 단언을 공허하게 만든다(설계 검토 우회 C-3).
  */
@@ -83,7 +105,7 @@ export function paletteOf(cssText) {
   }
   const light = tokensIn(lightBody);
 
-  const darkAt = text.search(/@media[^{]*prefers-color-scheme\s*:\s*dark/u);
+  const darkAt = text.search(DARK_PALETTE_QUERY);
   const darkBody = darkAt === -1 ? null : blockAfter(text, darkAt);
   if (darkBody === null) {
     throw new Error('다크 토큰 블록(prefers-color-scheme: dark)을 찾지 못했다');

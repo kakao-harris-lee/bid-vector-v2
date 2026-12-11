@@ -219,13 +219,13 @@ export function ActionForm({
       {missing && blank ? (
         <p data-testid="action-missing" role="alert" className="mt-2 text-xs text-bad-ink">
           {input.shape === 'TEXT'
-            ? `${input.label} 을(를) 먼저 적으십시오 — 빈 사유를 보내지 않습니다.`
-            : `${input.label} 을(를) 먼저 고르십시오 — 고르지 않은 값을 보내지 않습니다.`}
+            ? `${input.label} 을(를) 먼저 적어 주세요. 빈 사유는 보내지 않습니다.`
+            : `${input.label} 을(를) 먼저 골라 주세요. 고르지 않은 값은 보내지 않습니다.`}
         </p>
       ) : null}
       {tooLong ? (
         <p data-testid="action-too-long" role="alert" className="mt-2 text-xs text-bad-ink">
-          {input.label} 이(가) 너무 깁니다 — 줄여서 다시 보내십시오. 잘라서 보내지 않습니다.
+          {input.label} 이(가) 너무 깁니다. 줄여서 다시 보내 주세요. 잘라서 보내지 않습니다.
         </p>
       ) : null}
       {confirming ? (
@@ -240,7 +240,11 @@ export function ActionForm({
       ) : null}
       <div className="mt-3 flex flex-wrap gap-2">
         {/* 확인 단계에서는 **어조와 글자가 함께** 바뀐다 — 같은 버튼이 같은 모양으로 두 뜻을
-            가지면 운영자가 두 번째 누름이 무엇인지 모른다. */}
+            가지면 운영자가 두 번째 누름이 무엇인지 모른다.
+
+            그 둘째 누름이 「위험」 어조를 쓰는 까닭(M18/18R-2 · cr r1 L-6): 이 쓰기는 파괴적이지
+            않지만 **되돌릴 수 없다** — 결과를 기록하면 그 건의 상태가 종단으로 가고 화면에 되돌리는
+            길이 없다. D-5′ 의 「파괴적 행동과 그 확인 단계」는 그 뜻으로 이 자리를 든다. */}
         <Button
           tone={confirming ? 'danger' : 'primary'}
           onClick={send}

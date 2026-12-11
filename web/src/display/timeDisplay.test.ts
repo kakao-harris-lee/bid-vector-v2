@@ -3,11 +3,15 @@ import { describe, expect, it } from 'vitest';
 import { absenceTextOf } from './absence';
 import {
   ABSENT_INSTANT,
+  DEADLINE_ABSENT_TEXT,
+  DEADLINE_PAST_TEXT,
+  DEADLINE_UNREADABLE_TEXT,
   UNREADABLE_INSTANT,
   dayCountText,
   daysUntil,
   deadlineStampOf,
   instantDisplayOf,
+  isPastDeadline,
   readClock,
   remainingTimeDisplayOf,
 } from './timeDisplay';
@@ -293,31 +297,97 @@ describe('모바일 마감 도장과 카운트다운', () => {
       time: '12-10 14:00',
       tone: 'soon',
     });
-    expect(deadlineStampOf('2026-12-13T02:00:00Z', now).tone).toBe('calm');
+    expect(deadlineStampOf('2026-12-13T02:00:00Z', now)).toMatchObject({ shape: 'stamp', tone: 'calm' });
   });
 
-  it('지난 달력일은 D+1 의 차분한 도장이다 — 당일 긴급으로 접지 않는다', () => {
+  it('지난 달력일은 D+1 의 차분한 도장이고 작은 글자가 지났다고 말한다', () => {
     const display = deadlineStampOf('2026-12-07T01:00:00Z', new Date('2026-12-08T00:35:00Z'));
 
-    expect(display).toMatchObject({ day: 'D+1', tone: 'calm' });
+    expect(display).toMatchObject({ shape: 'stamp', kind: 'past', day: 'D+1', time: DEADLINE_PAST_TEXT, tone: 'calm' });
   });
 
   it('D-1 이하는 시간 단위이고 그보다 멀면 D-day 다', () => {
     const now = new Date('2026-12-08T00:46:00Z');
 
-    expect(remainingTimeDisplayOf('2026-12-08T01:00:00Z', now)).toBe('14분');
-    expect(remainingTimeDisplayOf('2026-12-08T03:00:00Z', now)).toBe('2시간 14분');
-    expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now)).toBe('24시간 14분');
-    expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now)).toBe('D-2');
+    expect(remainingTimeDisplayOf('2026-12-08T01:00:00Z', now)).toMatchObject({ kind: 'readable', text: '14분' });
+    expect(remainingTimeDisplayOf('2026-12-08T03:00:00Z', now).text).toBe('2시간 14분');
+    expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now).text).toBe('24시간 14분');
+    expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now).text).toBe('D-2');
   });
 
-  it('지난 마감·없는 시각·읽지 못한 시각을 구분한다', () => {
+  /**
+   * **같은 날 이미 지난 마감**(사후 리뷰 M-1) — 앞 판은 달력일만 보아 아침에 끝난 공고를 저녁까지
+   * 「오늘·긴급」으로 그렸고, 같은 순간에 카운트다운은 그것을 지났다고 말했다. 한 화면의 두 자리가
+   * 서로 다른 사실을 말한 자리다.
+   */
+  it('당일 아침에 끝난 마감은 저녁에 급한 건으로 그리지 않는다', () => {
+    const deadline = '2026-12-08T00:00:00Z'; // 09:00 KST
+    const evening = new Date('2026-12-08T09:00:00Z'); // 18:00 KST
+
+    expect(isPastDeadline(deadline, evening)).toBe(true);
+    expect(deadlineStampOf(deadline, evening)).toMatchObject({
+      shape: 'stamp',
+      kind: 'past',
+      day: 'D-0',
+      time: DEADLINE_PAST_TEXT,
+      tone: 'calm',
+    });
+    // **두 자리가 같은 답을 쓴다** — 어조와 카운트다운이 갈릴 자리가 없다.
+    expect(remainingTimeDisplayOf(deadline, evening).kind).toBe('past');
+  });
+
+  it('마감이 없거나 읽히지 않으면 도장 꼴을 쓰지 않고 한 줄로 말한다', () => {
     const now = new Date('2026-12-08T00:46:00Z');
 
-    expect(remainingTimeDisplayOf('2026-12-08T00:00:00Z', now)).toBe('마감됨');
-    expect(remainingTimeDisplayOf(null, now)).toBeNull();
-    expect(remainingTimeDisplayOf('어제쯤', now)).toBeNull();
-    expect(deadlineStampOf(null, now).kind).toBe('absent');
-    expect(deadlineStampOf('어제쯤', now).kind).toBe('unreadable');
+    expect(deadlineStampOf(null, now)).toStrictEqual({
+      shape: 'line',
+      kind: 'absent',
+      text: DEADLINE_ABSENT_TEXT,
+      machine: null,
+    });
+    expect(deadlineStampOf('어제쯤', now)).toStrictEqual({
+      shape: 'line',
+      kind: 'unreadable',
+      text: DEADLINE_UNREADABLE_TEXT,
+      machine: null,
+    });
+  });
+
+  it('카운트다운이 없음·읽지 못함·지남을 서로 다른 값으로 낸다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+    const read = [
+      remainingTimeDisplayOf(null, now),
+      remainingTimeDisplayOf('어제쯤', now),
+      remainingTimeDisplayOf('2026-12-08T00:00:00Z', now),
+    ];
+
+    expect(read.map((one) => one.kind)).toStrictEqual(['absent', 'unreadable', 'past']);
+    // 글자도 서로 달라야 한다 — 갈래만 가르고 같은 말을 하면 보는 사람에게는 같은 얼굴이다.
+    expect(new Set(read.map((one) => one.text)).size).toBe(3);
+  });
+
+  /**
+   * **표시층이 상태의 이름을 짓지 않는다**(D-7E-4 · 사후 리뷰 M-4) — 그 이름은 `status` 가 말한다.
+   * 음성 대조: 어느 갈래에서도 그 낱말이 서지 않는다.
+   */
+  it('카운트다운이 상태 라벨을 만들지 않는다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+    const texts = [
+      remainingTimeDisplayOf(null, now).text,
+      remainingTimeDisplayOf('어제쯤', now).text,
+      remainingTimeDisplayOf('2026-12-08T00:00:00Z', now).text,
+      remainingTimeDisplayOf('2026-12-08T01:00:00Z', now).text,
+      remainingTimeDisplayOf('2026-12-10T01:00:00Z', now).text,
+    ];
+
+    expect(texts.filter((one) => one.includes(['마감', '됨'].join('')))).toStrictEqual([]);
+  });
+
+  it('읽지 못한 값은 지난 것으로 세지 않는다 — 다음 행동이 사라지지 않게', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+
+    expect(isPastDeadline(null, now)).toBe(false);
+    expect(isPastDeadline('어제쯤', now)).toBe(false);
+    expect(isPastDeadline('2026-12-10T01:00:00Z', now)).toBe(false);
   });
 });

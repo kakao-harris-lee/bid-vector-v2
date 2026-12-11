@@ -41,6 +41,11 @@ export const VOCABULARY_DECLARATIONS = [
   'display/myBidResultDisplay.ts#submittedAmountTextById',
   'display/timeDisplay.ts#instantDisplayOf',
   'display/timeDisplay.ts#remainingTimeDisplayOf',
+  // M18/18R-1 — 마감 도장. **자기 글자를 내게 됐다**: 앞 판은 씨앗(`instantDisplayOf`)의 문면을
+  // 그대로 실어 폐포가 그것을 설명했는데, 이제 마감이 없거나 읽히지 않거나 지난 갈래의 문면을
+  // 이 함수가 사전에서 골라 낸다. 글자를 내는 자리는 씨앗이고, 그것을 그리는 카드가 「원문 0」
+  // 의무의 대상이 된다.
+  'display/timeDisplay.ts#deadlineStampOf',
 ];
 
 /** 표시층 내부의 조립자 — 화면이 **직접** 부르지 않는다는 사실에 구조 의무가 붙는다. */
@@ -93,6 +98,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     why: '통화 확인 술어 — 참·거짓을 내고 글자를 만들지 않는다. 금액 토큰·명령 토큰·시각 원문이 아니다',
   },
   { key: 'display/timeDisplay.ts#daysUntil', kind: OTHER_AXIS, why: '달력일 차를 수로 낸다. 글자를 만들지 않는다' },
+  {
+    // M18/18R-1 — 「그 마감이 지났는가」. 도장의 어조와 다음 행동이 **같은 답**을 쓰게 하는 술어다.
+    key: 'display/timeDisplay.ts#isPastDeadline',
+    kind: OTHER_AXIS,
+    why: '지났는가의 술어 — 참·거짓을 내고 글자를 만들지 않는다',
+  },
   { key: 'display/timeDisplay.ts#dayCountText', kind: OTHER_AXIS, why: 'D-day 문면. 시각 원문을 그리는 자리가 아니다' },
   {
     key: 'display/timeDisplay.ts#localInputToIso',
@@ -163,6 +174,19 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/myBidResultDisplay.ts#rateAxesOf',
     kind: OTHER_AXIS,
     why: '집계의 비율 축 둘을 고른다. 비율 표기는 이 게이트가 금지하는 셋이 아니다',
+  },
+  {
+    // M18/18R-1 — 요약 한 줄의 네 칸. 집계의 계수 넷에 이름을 붙인다(화면이 세지 않는다).
+    key: 'display/myBidResultDisplay.ts#recordedTallyCellsOf',
+    kind: OTHER_AXIS,
+    why: '집계의 계수 넷을 칸으로 고른다. 계수와 칸 이름은 이 게이트가 금지하는 셋이 아니다',
+  },
+  {
+    // M18/18R-2 — 낙찰 도장의 **보조기기 이름**(사후 리뷰 L-11). 보이는 글자는 낱말 안에 공백을
+    // 두어 두 음절로 읽혔다 — 도장을 그림 한 자리로 두고 그 이름을 이 함수가 짓는다.
+    key: 'display/myBidResultDisplay.ts#winningStampNameOf',
+    kind: OTHER_AXIS,
+    why: '집계의 계수 하나에 이름을 붙인다. 계수와 상태 이름은 이 게이트가 금지하는 셋(금액·시각·명령 원문)이 아니다',
   },
 
   // ── 알림 축 ────────────────────────────────────────────────────────────────
@@ -244,6 +268,14 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
   },
 
   {
+    // M18/18A — 면허 판정 알약의 **조립자**. 내는 것은 판정 라벨과 **보류 사유의 설명**이고,
+    // 이 게이트가 금지하는 셋(금액 토큰·명령 토큰·시각 원문)이 아니다. 값을 받지 않고 판정 값과
+    // 사유 값만 받는다(`absenceTextOf` 와 같은 축).
+    key: 'display/worksheetDisplay.ts#licenseVerdictDisplayOf',
+    kind: OTHER_AXIS,
+    why: '면허 판정과 보류 사유의 문면 — 금액 토큰·명령 토큰·시각 원문이 아니다. 금액을 받지 않고 판정·사유 값만 받는다',
+  },
+  {
     // M14/14D 수정 라운드 1 — 보이는 글자가 있는가(집 안 원시 요소와 같은 `.trim()` 술어).
     key: 'display/caseDisplay.ts#shownText',
     kind: OTHER_AXIS,
@@ -322,5 +354,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/stateDisplay.ts#unknownStateDisplay',
     kind: OTHER_AXIS,
     why: '위 폴백의 문면을 만드는 자리. 같은 등재를 가리킨다',
+  },
+  {
+    // M18/18R-2 — 알약에 보이는 글자(사후 리뷰 L-16). 표지와 라벨을 **한 자리에서** 이어 붙이고,
+    // 낭독에 쓰는 이름은 라벨 하나다(표지가 접근 가능한 이름에 섞이지 않게).
+    key: 'display/stateDisplay.ts#pillTextOf',
+    kind: OTHER_AXIS,
+    why: '표의 표지와 라벨을 이어 붙인다. 글자는 그 표에서 오고 이 함수가 짓지 않는다',
   },
 ];

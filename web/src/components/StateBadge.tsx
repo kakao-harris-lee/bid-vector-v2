@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 
-import { unknownStateDisplay, type StateDisplay } from '../display/stateDisplay';
+import { pillTextOf, unknownStateDisplay, type StateDisplay } from '../display/stateDisplay';
 
 import { StatusPill, pillClass } from './StatusPill';
 
@@ -52,7 +52,14 @@ export function StateBadge({
   // **아래층이 없으면 펼칠 것이 없다** — 빈 펼침 버튼을 두면 운영자가 눌러 보고 아무 일도
   // 일어나지 않는다(가짜 affordance). 그 배지는 앞 판 그대로 글자다.
   if (shown.why === undefined) {
-    return <StatusPill tone={shown.tone} label={shown.label} testId={testId} />;
+    return (
+      <StatusPill
+        tone={shown.tone}
+        label={pillTextOf(shown)}
+        spokenLabel={shown.glyph === undefined ? undefined : shown.label}
+        testId={testId}
+      />
+    );
   }
 
   const whyId = `state-why-${generatedId}`;
@@ -74,10 +81,19 @@ export function StateBadge({
           토글이라는 사실은 참이고, 설명은 두 상태에서 같으므로 두 번 낭독되지도 않는다.
         */
         aria-pressed={expanded}
+        /*
+          **이름은 버튼이 든다**(cr r2 L-a). 앞 판은 안쪽 `span` 에 이름을 달았다 — ARIA 는 역할
+          없는 요소에 `aria-label` 을 금지하고, 그 자리가 **결과적으로** 선 것은 버튼의 「내용에서
+          이름」 계산이 자손의 이름을 쓰기 때문이었다(다른 이유로 선 셈이다). 이름을 그 계산이
+          **직접** 받는 자리로 옮긴다 — 표지가 있을 때만 이름을 주고, 없으면 보이는 글자가 그대로
+          이름이 된다(알약과 같은 꼴).
+        */
+        aria-label={shown.glyph === undefined ? undefined : shown.label}
         onClick={() => setExpanded((open) => !open)}
         className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-md"
       >
-        <span className={pillClass(shown.tone)}>{shown.label}</span>
+        {/* 표지는 눈의 것이고 낭독은 낱말이다(M18/18R-2 · 사후 리뷰 L-16) — 보이는 글자는 그대로다. */}
+        <span className={pillClass(shown.tone)}>{pillTextOf(shown)}</span>
       </button>
       {/*
         **한 노드다.** 접히면 시각 은폐, 펼치면 보이는 글자 — 바뀌는 것은 **보는 사람의 몫**이고

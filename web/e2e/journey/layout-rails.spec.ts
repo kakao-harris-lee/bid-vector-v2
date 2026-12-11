@@ -48,28 +48,38 @@ const NARROW = { width: 390, height: 844 } as const;
  */
 const OWN_NOTICE = 'SYN-M9-OPEN-UNPROMOTED';
 
+/**
+ * **고정 넘김 버튼을 재는 자리의 자기 공고**(M18/18R-1 — 하네스 레인 변경).
+ *
+ * 위 공고는 마감이 **이미 지난** 설계라 담는 순간 건이 종단 상태가 되고, 종단에서는 앞으로 갈
+ * 걸음(나라장터 넘김)을 그리지 않는다 — 그래서 그 버튼이 화면에 서지 않는다. 다른 여정의 공고를
+ * 빌리면 그쪽 씨앗이 409 를 받아 깨지므로(그 spec 들은 `ok()` 를 단언한다) 공고 하나를 더한다.
+ * 마감이 뒤에 있고 **아무도 쓰지 않는** 공고다.
+ */
+const STICKY_NOTICE = 'SYN-18R-STICKY';
+
 /** 레일을 **그려야 하는** 자리 전수 — 소스에서 구성된다(이 파일에 이름을 적지 않는다). */
 const RAIL_SLOT_IDS: readonly string[] = railScreenSlots(
   new URL('../../', import.meta.url).pathname,
 ).map((one: { readonly id: string }) => one.id);
 
 /** 자기 공고의 차수를 찾아 건을 연다 — 출하 API 로만(여정의 씨앗과 같은 규율). */
-async function seedOwnCase(page: Page): Promise<string> {
+async function seedOwnCase(page: Page, noticeNumber: string = OWN_NOTICE): Promise<string> {
   const session = await page.request.get('/api/session');
   expect(session.status(), '세션 조회').toBe(200);
   const { csrf } = (await session.json()) as { readonly csrf: string };
 
-  const listed = await page.request.get('/api/notices', { params: { q: OWN_NOTICE } });
-  expect(listed.status(), `${OWN_NOTICE} 검색`).toBe(200);
+  const listed = await page.request.get('/api/notices', { params: { q: noticeNumber } });
+  expect(listed.status(), `${noticeNumber} 검색`).toBe(200);
   const rows = (await listed.json()) as readonly { readonly noticeNumber: string; readonly noticeRound: string }[];
-  const target = rows.find((one) => one.noticeNumber === OWN_NOTICE);
+  const target = rows.find((one) => one.noticeNumber === noticeNumber);
   // 없으면 **사유를 말하고** 멈춘다 — 하네스 수집이 달라진 것과 레일이 안 그려진 것은 다른 일이다.
-  expect(target, `하네스 수집에 ${OWN_NOTICE} 가 없다 — 이 spec 의 fixture 가 사라졌다`).toBeDefined();
+  expect(target, `하네스 수집에 ${noticeNumber} 가 없다 — 이 spec 의 fixture 가 사라졌다`).toBeDefined();
   const noticeRound = target!.noticeRound;
 
   const added = await page.request.post('/api/bid-cases', {
     headers: { 'X-Operator-Csrf': csrf },
-    data: { noticeNumber: OWN_NOTICE, noticeRound, bidKind: 'REAL' },
+    data: { noticeNumber, noticeRound, bidKind: 'REAL' },
   });
   // 이미 담겨 있으면 409 다 — 그것도 「건이 있다」는 뜻이라 받아들인다(`--repeat-each` 둘째 회차).
   expect([200, 201, 409], `담기: ${added.status()}`).toContain(added.status());
@@ -126,7 +136,10 @@ test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제
 });
 
 /**
- * **압축 금액은 좁은 화면의 것이다**(팀장 판정 ⑤ · v MEDIUM).
+ * **두 금액 꼴이 두 폭에서 함께 선다**(M18/18R-1 — 리디자인의 설계 변경).
+ *
+ * 이 주석은 앞 판의 판정(「압축 금액은 좁은 화면의 것이다」)을 그대로 말하고 있었고, test 는 이미
+ * 두 폭에서 **둘 다 선다**를 재고 있었다 — 코드와 어긋난 진술이라 사실로 고쳤다(사후 리뷰 M-12 덧).
  *
  * jsdom 은 CSS 를 풀지 않아 그 자리를 **클래스 이름**으로 쟀는데, 그 단언은 스타일 변종을
  * 지나보냈다(실측): `md:hidden` 을 그대로 둔 채 `md:inline-flex!` 를 더하면 출하 CSS 가
@@ -165,6 +178,209 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
 });
 
 /**
+ * **금액의 축 이름이 상자를 갖는다**(M18/18R-1 — 사후 리뷰 H-7).
+ *
+ * 리디자인은 그 라벨을 **시각 은폐**로 내렸고(실측: 상자 1×1px) 짝 단언은 **글자**만 재서
+ * 그것을 지나보냈다. 기초금액과 추정가격을 혼동하면 투찰 금액이 틀린다 — 그 혼동의 비용이
+ * 이 한 줄의 이유다.
+ *
+ * jsdom 은 CSS 를 풀지 않으므로 그 층은 **꼴**(클래스)을 막고 **상자**는 여기서 잰다: 1×1 은
+ * 시각 은폐의 서명이고, 다른 수단으로 숨겨도 상자가 사라지면 같은 단언에 걸린다. 같은 축의
+ * 짝(미판정 축의 표제)은 제안 카드에만 서므로 그 카드가 **보장되는** 여정이 잰다.
+ */
+test('금액의 축 이름이 상자를 갖는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await search(page, '합성');
+  await page.waitForLoadState('networkidle');
+
+  const boxes = await page.evaluate(() => {
+    const nodes = [...document.querySelectorAll('[data-testid="notice-amount-compact-label"]')];
+    return nodes.map((node) => {
+      const box = node.getBoundingClientRect();
+      return { width: Math.round(box.width), height: Math.round(box.height) };
+    });
+  });
+
+  // **비공허가 비교 앞에 선다** — 카드를 하나도 못 찾았으면 아래는 공허하다.
+  expect(boxes.length, '금액의 축 이름을 하나도 찾지 못했다').toBeGreaterThan(0);
+  expect(
+    boxes.filter((one) => one.width <= 1 || one.height <= 1),
+    '눈에 보여야 하는 글자가 시각 은폐로 서 있다',
+  ).toStrictEqual([]);
+});
+
+/**
+ * **조건 입력칸이 가로 스크롤 상자에 갇히지 않는다**(M18/18R-1).
+ *
+ * 리디자인은 칩의 펼침 칸을 칩 줄(가로 스크롤 상자) **안**에 두었다. 실측에서 펼친 칸의 오른쪽이
+ * 보이는 상자 밖으로 26~98px 나갔고(마감일 칩은 입력칸의 42%), 그 상자는 스크롤바를 숨겨 두어
+ * **잘렸다는 표지도 없었다**. 조건 입력칸은 이 화면의 검색 경로다.
+ *
+ * 축이 둘이다: ⓐ 펼친 칸이 그 스크롤 상자의 **자손이 아니다**(구조 — 왜 안 잘리는지를 말한다)
+ * ⓑ 펼친 칸의 상자가 **뷰포트 가로 안**에 든다(사람이 보는 사실). 구조만 재면 다른 조상이 또
+ * 자르는 날을 못 보고, 기하만 재면 왜 그런지를 잃는다.
+ */
+test('조건 칩의 펼침 칸이 칩 줄 밖에 서고 잘리지 않는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await expect(page.getByTestId('chip-deadline')).toBeVisible();
+
+  const measured: { readonly axis: string; readonly inside: boolean; readonly clippedRight: number }[] = [];
+  for (const axis of ['agency', 'amount', 'deadline']) {
+    await page.getByTestId(`chip-${axis}`).click();
+    await expect(page.getByTestId(`chip-panel-${axis}`)).toBeVisible();
+    measured.push(
+      await page.getByTestId(`chip-panel-${axis}`).evaluate((panel) => {
+        const strip = document.querySelector('.bv-chips')!;
+        const box = panel.getBoundingClientRect();
+        return {
+          axis: (panel as HTMLElement).dataset.testid ?? '',
+          inside: strip.contains(panel),
+          // 뷰포트 가로 밖으로 나간 픽셀 — 0 이하면 다 보인다.
+          clippedRight: Math.round(box.right - document.documentElement.clientWidth),
+        };
+      }),
+    );
+    // 다음 칩을 재기 전에 접는다 — 한 번에 하나만 펼쳐지는 것이 이 칩의 계약이다.
+    await page.getByTestId(`chip-${axis}`).click();
+  }
+
+  // **비공허가 비교 앞에 선다** — 칩을 하나도 펼치지 못했으면 아래는 공허하다.
+  expect(measured, '펼친 칩을 하나도 재지 못했다').toHaveLength(3);
+  expect(
+    measured.filter((one) => one.inside),
+    '펼침 칸이 가로 스크롤 상자 안에 있다',
+  ).toStrictEqual([]);
+  expect(
+    measured.filter((one) => one.clippedRight > 0),
+    '펼침 칸이 화면 밖으로 나갔다',
+  ).toStrictEqual([]);
+});
+
+/**
+ * **고정 넘김 버튼이 하단 탭바에 가려지지 않는다**(M18/18R-1).
+ *
+ * 리디자인은 그 버튼을 뷰포트 밑(`bottom-0`)에 붙였고 탭바가 그 위를 덮었다 — 실측에서 겹침이
+ * **버튼 높이 전부**였고 가운데를 눌러도 탭바가 받았다. 그 꼴은 **터치 타깃 게이트에 걸리지
+ * 않는다**: 그 게이트는 상자의 좌표만 재고 **가려짐은 재지 않는다**.
+ *
+ * 재는 자리는 **붙어 있는 동안**이다. 흐름 속의 상자는 스크롤에 실려 고정 띠 **아래를 지나가고**
+ * (그 띠 아래로 지나가는 것은 이 화면의 모든 글자가 그렇다), 이 결함은 그 통과가 아니라 버튼이
+ * 띠 **안에 주차하는** 것이었다 — 앞 판은 275px 구간을 그 안에서 머물렀다(실측). 그래서 축이
+ * 넷이다. ⓐ 스타일시트가 예약한 높이가 탭바의 실제 상자를 **덮는가**(값이 모자라면 그만큼 다시
+ * 가려진다) ⓑ 붙는 자리가 **있는가**(없으면 아래 둘이 공허하다) ⓒ 붙은 자리마다 두 상자가
+ * 겹치지 않는가 ⓓ 붙은 자리마다 버튼 가운데의 **맨 위 요소**가 그 버튼인가(상자가 겹치지 않아도
+ * 다른 층이 덮을 수 있다).
+ */
+test('고정 넘김 버튼이 어느 스크롤 자리에서도 탭바에 가려지지 않는다', async ({ page }) => {
+  await signIn(page);
+  const noticeRound = await seedOwnCase(page, STICKY_NOTICE);
+  const worksheet = shippedAddresses({ noticeNumber: STICKY_NOTICE, noticeRound }).find(
+    (one) => one.id === 'worksheet',
+  );
+  expect(worksheet, '자리 표에 워크시트 주소가 없다').toBeDefined();
+
+  await page.setViewportSize({ ...NARROW });
+  await page.goto(worksheet!.address);
+  await expect(page.getByTestId('koneps-copy')).toBeVisible();
+  await page.waitForLoadState('networkidle');
+
+  const measured = await page.evaluate(async () => {
+    const copy = document.querySelector('[data-testid="koneps-copy"]')!;
+    const cta = copy.closest('.bv-sticky-cta')!;
+    const tabbar = document.querySelector('.bv-tabbar')!;
+    const frame = () => new Promise((settle) => requestAnimationFrame(() => requestAnimationFrame(settle)));
+    const reserved = getComputedStyle(document.documentElement).getPropertyValue('--bv-tabbar-h').trim();
+    const reservedPx = Number.parseFloat(reserved);
+    const parked: { readonly y: number; readonly overlap: number; readonly hit: string }[] = [];
+    const limit = document.documentElement.scrollHeight - window.innerHeight;
+    for (let y = 0; y <= limit; y += 25) {
+      window.scrollTo(0, y);
+      await frame();
+      // **붙어 있는가** — 스타일시트가 예약한 만큼 뷰포트 밑에서 떠 있으면 그 자리다.
+      const anchored = Math.abs(cta.getBoundingClientRect().bottom - (window.innerHeight - reservedPx)) <= 1;
+      if (!anchored) {
+        continue;
+      }
+      const button = copy.getBoundingClientRect();
+      const bar = tabbar.getBoundingClientRect();
+      const top = document.elementFromPoint(button.left + button.width / 2, button.top + button.height / 2);
+      parked.push({
+        y,
+        overlap: Math.round(Math.min(button.bottom, bar.bottom) - Math.max(button.top, bar.top)),
+        hit: top === null ? '(없음)' : copy.contains(top) ? 'button' : top.tagName.toLowerCase(),
+      });
+    }
+    window.scrollTo(0, 0);
+    await frame();
+    return {
+      samples: Math.floor(limit / 25) + 1,
+      reserved,
+      reservedPx,
+      tabbarHeight: Math.round(tabbar.getBoundingClientRect().height * 100) / 100,
+      parked,
+    };
+  });
+
+  // **비공허가 비교 앞에 선다** — 훑은 자리나 예약 값이 없으면 아래는 공허하다.
+  expect(measured.samples, '스크롤을 훑은 자리가 없다').toBeGreaterThan(1);
+  expect(measured.reserved, '스타일시트의 예약 높이를 읽지 못했다').not.toBe('');
+  expect(Number.isFinite(measured.reservedPx), `예약 높이가 길이가 아니다: ${measured.reserved}`).toBe(true);
+  expect(measured.parked.length, '고정 버튼이 붙는 자리가 하나도 없다 — 아래 둘이 공허해진다').toBeGreaterThan(0);
+
+  expect(measured.tabbarHeight, '탭바가 예약한 높이보다 높다 — 그만큼 버튼이 가려진다').toBeLessThanOrEqual(
+    measured.reservedPx,
+  );
+  expect(
+    measured.parked.filter((one) => one.overlap > 0),
+    '붙어 있는 동안 고정 버튼이 탭바와 겹친다',
+  ).toStrictEqual([]);
+  expect(
+    measured.parked.filter((one) => one.hit !== 'button'),
+    '붙어 있는 동안 고정 버튼 가운데를 다른 층이 덮는다',
+  ).toStrictEqual([]);
+});
+
+/**
+ * **스타일시트에 적힌 것이 실제로 선다**(M18/18R-1).
+ *
+ * 리디자인은 제3자 CDN 을 가리키는 at-rule 한 줄과 함께 들어왔고, 그 한 줄이 CSS 레이어의 차례를
+ * 뒤집어 그 층의 **여백·테두리 선언 전부가 뿌리 되돌림에 졌다** — 선언은 있고 화면에는 0 이었다.
+ * 출하 CSS 의 차례는 번들 게이트가 세고, **계산값이 선언값과 같은가**는 브라우저만 안다.
+ *
+ * 기대값을 여기 적지 않는다: 스타일시트가 그 값을 사용자 정의 속성으로 들고 있고, 그 속성은
+ * 되돌림의 대상이 아니라 차례가 뒤집혀도 살아 있다 — 그래서 **둘이 갈리는 순간**이 이 단언에
+ * 보인다(계산 테두리 0 · 선언 2px).
+ */
+test('마감 도장의 테두리가 선언값으로 선다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ ...NARROW });
+  await page.goto('/');
+  await search(page, '합성');
+  await page.waitForLoadState('networkidle');
+
+  const measured = await page
+    .getByTestId('notice-deadline')
+    .first()
+    .evaluate((node) => {
+      const style = getComputedStyle(node);
+      return {
+        declared: style.getPropertyValue('--bv-ddstamp-border').trim(),
+        computed: style.borderTopWidth,
+        paddingTop: style.paddingTop,
+      };
+    });
+
+  // **비공허가 비교 앞에 선다** — 속성을 못 읽었으면 아래 등식은 빈 글자끼리 참이 된다.
+  expect(measured.declared, '도장의 테두리 선언을 읽지 못했다').not.toBe('');
+  expect(measured.computed, '도장의 테두리가 선언값과 다르다').toBe(measured.declared);
+  expect(measured.paddingTop, '도장의 안쪽 여백이 서지 않았다').not.toBe('0px');
+});
+
+/**
  * **요약 타일이 어느 폭에서도 눌리지 않는다**(M14/14F · cr D2 · v M-2 · M17/17A D-4).
  *
  * 14F 의 앞 판은 타일 넷이 390px 에서 **한 줄에 눌려** 칸 하나가 ≈70px 였고, 사유 한 줄이 다섯
@@ -175,9 +391,10 @@ test('억 단위 요약과 정확 금액이 두 폭에서 함께 그려진다', 
  * 두 단이 되지도 않는다. 그래서 **상자 좌표**로 줄 수와 칸 폭을 센다(클래스 글자로 재면 스타일
  * 변종 하나가 지나간다 — 바로 위 test 가 그 함정을 실측한 자리다).
  *
- * **17A 가 타일을 둘로 줄였다**(D-4): 숫자 없이 사유만 들던 둘이 데이터 범위 패널로 내려갔다.
- * 그래서 두 폭 모두 한 줄이고, **눌림을 막는 축은 그대로 칸의 폭 하한**이다 — 그 하한이 이
- * test 가 처음부터 재려던 것이고, 줄 수는 그 하한이 서는 방식일 뿐이다.
+ * **지금 타일은 넷이다**(M18/18R-1 D-17 — 기록 축 네 칸). 17A 가 둘로 줄인 뒤 18R-1 이 네 칸으로
+ * 다시 세웠고, 이 주석은 그때까지 「둘로 줄였다」고 말하고 있었다. 두 폭 모두 한 줄이고, **눌림을
+ * 막는 축은 그대로 칸의 폭**이다 — 그 축이 이 test 가 처음부터 재려던 것이고, 줄 수는 그 축이
+ * 서는 방식일 뿐이다.
  *
  * 타일은 **집계 응답이 서면** 그려지므로(건이 0 건이어도 선다) 이 test 는 씨앗을 심지 않는다.
  */
@@ -201,9 +418,92 @@ test('결과 요약 타일이 좁은 화면에서도 눌리지 않는다', async
   expect(narrow.length, '좁은 화면에서 성적표 네 칸이 아니다').toBe(4);
   expect(rowCountOf(narrow), '좁은 화면에서 성적표 네 칸이 한 줄에 서지 않았다').toBe(1);
   /**
-   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 **폭
-   * 하한**이 이 단언의 축이다 — 390px 에서 2열이면 한 칸이 적어도 화면의 3분의 1 은 된다.
+   * **줄 수만으로는 모자라다**: 칸이 0 까지 줄어든 꼴도 줄 수는 맞는다. 그래서 칸의 폭이 이 단언의
+   * 축이고, 그 하한을 **칸 수에서 유도한다**(M18/18R-2 · 계약 D-2 · 사후 리뷰 M-12).
+   *
+   * 앞 판은 하한이 상수 `60` 이었고 그 위의 주석은 **130px 의 근거**(「화면의 3분의 1」)를 그대로
+   * 말했다 — 리디자인이 그 수를 반 이하로 내리면서 주석을 남겼고, 60 은 **라벨이 쪼개지는 꼴을
+   * 통과시킨다**(이 test 가 처음부터 막으려던 그 꼴이다. 앞 사고: 칸 ≈70px · 사유 한 줄이 다섯 줄로).
+   *
+   * 그래서 축이 **셋**이고 전부 유도된다:
+   *   ⓐ 칸이 **제 몫**을 갖는다 — 묶음의 안쪽 폭에서 간격을 뺀 뒤 칸 수로 나눈 값. 줄어드는 자식
+   *     (`flex-shrink`)으로 돌아가면 이 축이 붉는다(14F 가 당한 꼴이다).
+   *   ⓑ 칸의 몫이 **뷰포트에서 유도한 하한**을 넘는다 — ⓐ 는 묶음의 폭에서 유도하므로 네 칸이
+   *     **균등함을 유지한 채** 묶음째로 좁아지면 몫도 함께 줄어 통과한다(cr r1 M-3 · 계약 D-17).
+   *     그 꼴을 막는 것은 묶음과 무관한 자리에서 온 수여야 한다 — 계약 D-2 의 문면 그대로
+   *     **좁은 뷰포트 폭**을 칸 수로 나눈 뒤 간격을 뺀다. 앞 판의 상수 60 은 약하지만 **절대**
+   *     하한이었다 — 이 축은 그 자리를 유도로 **대신하되 수로는 더 낮다**(실측: 뷰포트 몫 97.5px ·
+   *     그 절반 48.75px < 60). 즉 「되세운다」가 아니라 **묶음과 무관한 절대 하한을 하나 둔다**가
+   *     맞는 말이고, 60 ~ 48.75 사이의 좁힘은 아래 ⓒ 가 든다(cr r2 L-c).
+   *
+   *     **실측으로 둘의 몫이 갈린다**: 묶음을 적당히 좁히면(칸이 글자보다 좁아지는 지점) ⓒ 가
+   *     먼저 말하고, 더 좁혀 **뷰포트 몫의 절반 아래**로 내려가면 ⓑ 가 말한다. 그러니 ⓑ 가 막는
+   *     것은 「칸이 통째로 짜부라지는」 꼴이고 일상의 좁힘은 ⓒ 가 든다 — 둘 다 둔다.
+   *   ⓒ 라벨이 **한 줄에 선다** — 글자의 영역을 범위로 집어 사각형 수를 센다(블록 요소는 상자가
+   *     하나뿐이라 상자 높이로는 쪼개짐을 못 본다). 이것이 리뷰가 이름 붙인 축이다.
    */
-  const tooNarrow = narrow.filter((one) => one.width < 60);
-  expect(tooNarrow, `좁은 화면에서 타일이 눌렸다: ${JSON.stringify(narrow)}`).toStrictEqual([]);
+  const squeezed = await page.evaluate(() => {
+    const group = document.querySelector('[data-testid="results-tiles"]');
+    if (group === null) {
+      throw new Error('성적표 묶음을 찾지 못했다 — 아래 단언이 공허해진다');
+    }
+    const style = getComputedStyle(group);
+    const inner =
+      group.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight);
+    const cells = [...group.children];
+    const gap = Number.parseFloat(style.columnGap);
+    const share = (inner - (Number.isFinite(gap) ? gap : 0) * (cells.length - 1)) / cells.length;
+    let lines = 0;
+    const rows = cells.map((node) => {
+      const texts = [...node.querySelectorAll('*')].filter(
+        (one) => one.children.length === 0 && (one.textContent ?? '').trim() !== '',
+      );
+      const wrapped: string[] = [];
+      for (const one of texts) {
+        const range = document.createRange();
+        range.selectNodeContents(one);
+        const count = range.getClientRects().length;
+        lines += count;
+        if (count > 1) {
+          wrapped.push(`${(one.textContent ?? '').trim()} (${count} 줄)`);
+        }
+      }
+      return { width: Math.round(node.getBoundingClientRect().width * 10) / 10, wrapped };
+    });
+    // **뷰포트에서 유도한 하한**(ⓑ) — 묶음의 폭을 쓰지 않는다. 바깥 여백은 모르는 값이라 보수적으로
+    // 0 으로 두고, 그래서 이 하한은 「칸 넷이 좁은 화면을 균등히 나눌 때의 몫」의 **상한**이 아니라
+    // 그 몫 자체다. 묶음이 좁아져도 이 수는 움직이지 않는다.
+    const viewportShare =
+      (document.documentElement.clientWidth - (Number.isFinite(gap) ? gap : 0) * (cells.length - 1)) /
+      cells.length;
+    return {
+      share: Math.round(share * 10) / 10,
+      viewportShare: Math.round(viewportShare * 10) / 10,
+      lines,
+      rows,
+    };
+  });
+
+  // **비공허가 비교 앞에 선다** — 몫이나 글자를 못 읽었으면 아래 둘이 공집합 위에서 참이다.
+  expect(squeezed.share, '칸의 몫을 읽지 못했다').toBeGreaterThan(0);
+  expect(squeezed.lines, '칸 안에서 글자를 하나도 찾지 못했다').toBeGreaterThan(squeezed.rows.length);
+  expect(
+    squeezed.rows.filter((one) => one.width < squeezed.share - 1),
+    `좁은 화면에서 타일이 제 몫(${squeezed.share}px)보다 좁다: ${JSON.stringify(squeezed.rows)}`,
+  ).toStrictEqual([]);
+
+  /**
+   * ⓑ **묶음이 통째로 좁아지는 꼴**을 막는다 — ⓐ 는 묶음의 폭에서 유도하므로 균등 수축에는
+   * 조용하다. 여백을 모르므로 뷰포트에서 유도한 몫의 **절반**을 하한으로 둔다(바깥 여백이 화면
+   * 폭의 절반을 먹는 판을 상정하지 않는다). 올리기만 하는 수다.
+   */
+  const VIEWPORT_SHARE_FLOOR = 0.5;
+  expect(
+    squeezed.rows.filter((one) => one.width < squeezed.viewportShare * VIEWPORT_SHARE_FLOOR),
+    `좁은 화면에서 타일이 뷰포트 몫(${squeezed.viewportShare}px)의 ${VIEWPORT_SHARE_FLOOR} 에 못 미친다: ${JSON.stringify(squeezed.rows)}`,
+  ).toStrictEqual([]);
+  expect(
+    squeezed.rows.flatMap((one) => one.wrapped),
+    '좁은 화면에서 타일의 글자가 쪼개졌다',
+  ).toStrictEqual([]);
 });

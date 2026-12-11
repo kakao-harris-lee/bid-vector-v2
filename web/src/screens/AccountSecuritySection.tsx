@@ -81,7 +81,7 @@ export function AccountSecuritySection({ csrf }: { readonly csrf: SessionCsrfSta
       {/* **조용히 영영 잠기지 않는다**(D-4) — 기다려도 열리지 않는 자리는 그 사실을 말한다. */}
       {csrf === 'unavailable' ? (
         <p data-testid="account-security-unavailable" role="alert" className="text-xs text-bad-ink">
-          세션 상태를 읽지 못해 계정 보안 조작을 열지 못했습니다. 새로고침한 뒤 다시 시도하십시오.
+          세션 상태를 읽지 못해 계정 보안 조작을 열지 못했습니다. 새로고침한 뒤 다시 시도해 주세요.
         </p>
       ) : null}
       <fieldset disabled={csrf !== 'ready'} className="contents">

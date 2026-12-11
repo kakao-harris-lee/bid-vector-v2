@@ -5,11 +5,18 @@ import {
   NOTICES_RESULT_STATE_DISPLAY,
   NOTICE_STATUS_DISPLAY,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
+  SEARCH_LICENSE_NOT_JUDGED_TEXT,
+  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY,
   SUGGESTION_LICENSE_VERDICT_DISPLAY,
   amountDisplayOf,
   noticeStatusDisplayOf,
 } from './noticeDisplay';
 import { displayOrUnknown } from './stateDisplay';
+import {
+  LICENSE_UNCERTAIN_REASON_DISPLAY,
+  LICENSE_VERDICT_DISPLAY,
+} from './worksheetDisplay';
 
 describe('화면 B 상태 표시 표 — 계약 enum 전수', () => {
   it('공고 검색의 빈 결과 두 뜻이 다른 문면이다', () => {
@@ -29,9 +36,41 @@ describe('화면 B 상태 표시 표 — 계약 enum 전수', () => {
     expect(displayOrUnknown(SUGGESTIONS_RESULT_STATE_DISPLAY, 'WATCH_NOT_CONFIGURED').label).toContain('감시 조건');
   });
 
-  it('제안 카드의 면허 판정은 두 값이고 판정 불가가 미달이 아니다', () => {
-    expect(Object.keys(SUGGESTION_LICENSE_VERDICT_DISPLAY).sort()).toStrictEqual(['ELIGIBLE', 'UNCERTAIN'].sort());
+  /**
+   * **M18/18A D-10 — 표가 하나다.** 앞 판은 제안 쪽에 사본을 두어 같은 알약이 두 화면에서 갈릴
+   * 수 있었고, 실제로 갈렸다. 이제 이 자리는 넓은 표(워크시트 응답)를 **제 좁은 키 타입으로**
+   * 읽을 뿐이다 — 그래서 런타임 키 집합은 넓은 쪽이고, 좁음은 **타입**이 든다.
+   *
+   * 읽는 두 값의 거동은 그대로 잠근다: 제안 응답이 실을 수 있는 둘이 표에 있고, 판정 불가가
+   * 미달의 어조를 쓰지 않는다.
+   */
+  it('제안 카드의 면허 판정이 워크시트와 같은 표에서 나온다', () => {
+    expect(SUGGESTION_LICENSE_VERDICT_DISPLAY).toBe(LICENSE_VERDICT_DISPLAY);
+    expect(SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY).toBe(LICENSE_UNCERTAIN_REASON_DISPLAY);
+    for (const verdict of ['ELIGIBLE', 'UNCERTAIN'] as const) {
+      expect(Object.hasOwn(SUGGESTION_LICENSE_VERDICT_DISPLAY, verdict), verdict).toBe(true);
+    }
     expect(displayOrUnknown(SUGGESTION_LICENSE_VERDICT_DISPLAY, 'UNCERTAIN').tone).toBe('unjudged');
+    expect(displayOrUnknown(SUGGESTION_LICENSE_VERDICT_DISPLAY, 'ELIGIBLE').tone).not.toBe('unjudged');
+  });
+
+  /**
+   * **D-5 · D-16 — 고를 수 없는 자리에 고르는 표지를 두지 않는다.** 이 상수는 차례를 말하는
+   * 문장이고, 드롭다운 표지(「▾」)가 붙지 않는다. 화면 쪽 등식은 `TodayNoticesScreen.test` 가 든다.
+   */
+  it('정렬 안내가 문장이고 드롭다운 표지를 달지 않는다', () => {
+    expect(SUGGESTIONS_ORDER_TEXT).toBe('마감이 가까운 공고부터 보입니다');
+    expect(SUGGESTIONS_ORDER_TEXT).not.toContain('▾');
+  });
+
+  /**
+   * **U-3 — 이 목록은 면허 판정을 싣지 않는다.** `NoticeSummary` 에 `licenseVerdict` 칸이 아예
+   * 없으므로 「판정 보류」는 사실이 아니었고, 물음표는 곧 풀릴 것처럼 읽혔다(지침 §3).
+   */
+  it('검색 결과 카드의 자격 문면이 보류라고 말하지 않는다', () => {
+    expect(SEARCH_LICENSE_NOT_JUDGED_TEXT).toBe('이 목록은 면허 판정을 싣지 않습니다');
+    expect(SEARCH_LICENSE_NOT_JUDGED_TEXT).not.toContain('보류');
+    expect(SEARCH_LICENSE_NOT_JUDGED_TEXT).not.toContain('?');
   });
 });
 
@@ -44,6 +83,20 @@ describe('공고 상태 — 계약이 enum 이 아닌 축', () => {
   it('알려진 값에는 문면이 있다', () => {
     expect(noticeStatusDisplayOf('Open').label).toBe('입찰 중');
     expect(Object.keys(NOTICE_STATUS_DISPLAY)).toContain('Closed');
+  });
+
+  /**
+   * **상태에 부재 어조를 쓰지 않는다**(M18/18R-1 · 사후 리뷰 M-24). 어조 다섯은 **사실의
+   * 종류**를 가르는 축이고 취소는 서버가 준 확정된 상태다 — 부재 어조를 상태에 쓰면 「없음」과
+   * 「아직 판정하지 않음」이 「미달」로 읽히지 않게 색을 가른 그 규율이 무너진다.
+   *
+   * 전수로 센다: 취소 하나만 보면 다음 상태가 같은 길로 들어온다.
+   */
+  it('상태 표의 어느 값도 부재 어조를 쓰지 않는다', () => {
+    const absent = Object.entries(NOTICE_STATUS_DISPLAY).filter(([, display]) => display.tone === 'absent');
+
+    expect(Object.keys(NOTICE_STATUS_DISPLAY).length, '표가 비면 아래가 공허하다').toBeGreaterThan(3);
+    expect(absent.map(([status]) => status)).toStrictEqual([]);
   });
 
   /**

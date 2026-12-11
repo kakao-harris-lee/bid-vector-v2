@@ -59,17 +59,17 @@ export type FloorMargin =
 export const CRITICAL_RATE_STANDING_DISPLAY = {
   BELOW_ONE: {
     label: '예정가격이 기초금액과 같아도 하한 아래',
-    why: '낙찰하한가는 추첨된 예정가격에서 나온다 — 이 금액은 그 추첨이 기초금액과 같게 뽑혀도 하한에 못 미친다',
+    why: '낙찰하한가는 추첨된 예정가격에서 나옵니다. 이 금액은 그 추첨이 기초금액과 같게 뽑혀도 하한에 못 미칩니다',
     tone: 'bad',
   },
   AT_ONE: {
     label: '예정가격이 기초금액과 같으면 하한과 같음',
-    why: '추첨된 예정가격이 기초금액보다 조금이라도 높으면 하한 아래가 된다',
+    why: '추첨된 예정가격이 기초금액보다 조금이라도 높으면 하한 아래가 됩니다',
     tone: 'unjudged',
   },
   ABOVE_ONE: {
-    label: '예정가격이 임계보다 높게 뽑히면 하한 아래',
-    why: '낙찰하한가는 추첨된 예정가격에서 나온다 — 추첨이 아래 임계 사정률을 넘으면 하한에 못 미친다',
+    label: '예정가격이 이 사정률보다 높게 뽑히면 하한 아래',
+    why: '낙찰하한가는 추첨된 예정가격에서 나옵니다. 추첨이 이 사정률을 넘으면 하한에 못 미칩니다',
     tone: 'neutral',
   },
 } as const satisfies Record<CriticalRateStanding, StateDisplay>;
@@ -81,53 +81,53 @@ export const CRITICAL_RATE_STANDING_DISPLAY = {
 export const FLOOR_MARGIN_REASON_DISPLAY = {
   GROUNDS_NOT_USABLE: {
     label: '게시 하한율을 근거로 쓸 수 없어 재지 않습니다',
-    why: '위 근거의 게시 낙찰하한율 자리가 그 사유를 말한다',
+    why: '위 근거의 게시 낙찰하한율 자리가 그 사유를 말합니다',
     tone: 'absent',
   },
   RATE_NOT_READABLE: {
     label: '게시 하한율을 읽지 못해 재지 않습니다',
-    why: '값이 비율의 10진 표기가 아니라 짐작하지 않는다',
+    why: '값이 비율의 10진 표기가 아니라 짐작하지 않습니다',
     tone: 'absent',
   },
   RATE_OUT_OF_RANGE: {
     label: '게시 하한율이 비율 범위를 벗어나 재지 않습니다',
-    why: '0 보다 크고 1 이하가 아닌 값은 낙찰하한율이 될 수 없다 — 그 값으로 재면 모든 공고에 틀린 경고가 선다',
+    why: '0 보다 크고 1 이하가 아닌 값은 낙찰하한율이 될 수 없습니다. 그 값으로 재면 모든 공고에 틀린 경고가 섭니다',
     tone: 'absent',
   },
   BASE_AMOUNT_ABSENT: {
     label: '기초금액이 없어 재지 않습니다',
-    why: '투찰율은 기초금액에서 나오므로 그 값이 없으면 셀 것이 없다',
+    why: '투찰율은 기초금액에서 나오므로 그 값이 없으면 셀 것이 없습니다',
     tone: 'absent',
   },
   BASE_CURRENCY_UNKNOWN: {
     label: '기초금액의 통화를 몰라 재지 않습니다',
-    why: '통화 칸이 비어 있다 — 단위를 모르는 수를 원으로 갈음해 견주면 그 갈음만큼 틀린 여유가 나온다',
+    why: '통화 칸이 비어 있습니다. 단위를 모르는 수를 원으로 갈음해 견주면 그만큼 틀린 여유가 나옵니다',
     tone: 'absent',
   },
   BASE_CURRENCY_NOT_KRW: {
     label: '기초금액의 통화가 원이 아니라 재지 않습니다',
-    why: '운영자가 적는 투찰 금액은 원이고, 단위가 다른 두 수의 비교는 뜻을 잃는다',
+    why: '직접 적는 투찰 금액은 원이고, 단위가 다른 두 수를 견주면 뜻을 잃습니다',
     tone: 'absent',
   },
   BID_AMOUNT_ABSENT: { label: '투찰 금액을 적으면 여유를 보여 드립니다', tone: 'absent' },
   BID_AMOUNT_NOT_READABLE: {
     label: '적힌 투찰 금액이 너무 커서 재지 않습니다',
-    why: '원 단위 정수로 정확히 다룰 수 있는 범위를 넘었다',
+    why: '원 단위 정수로 정확히 다룰 수 있는 범위를 넘었습니다',
     tone: 'absent',
   },
   BID_VAT_NOT_CHOSEN: {
     label: '과세 구분을 고르면 여유를 보여 드립니다',
-    why: '기초금액과 같은 과세 기준인지 확인해야 비교가 뜻을 갖는다',
+    why: '기초금액과 같은 과세 기준인지 확인해야 견줄 수 있습니다',
     tone: 'absent',
   },
   VAT_AXIS_UNKNOWN: {
     label: '기초금액의 과세 구분을 몰라 재지 않습니다',
-    why: '두 금액이 같은 과세 기준인지 확인할 수 없으면 비교가 뜻을 잃는다',
+    why: '두 금액이 같은 과세 기준인지 확인할 수 없으면 견줄 수 없습니다',
     tone: 'absent',
   },
   VAT_AXIS_DIFFERS: {
     label: '두 금액의 과세 구분이 서로 달라 재지 않습니다',
-    why: '부가세 포함과 별도를 바로 견주면 그 차이만큼 틀린 여유가 나온다',
+    why: '부가세 포함과 별도를 바로 견주면 그 차이만큼 틀린 여유가 나옵니다',
     tone: 'absent',
   },
 } as const satisfies Record<FloorMarginReason, StateDisplay>;

@@ -2,10 +2,11 @@ import type { ReactNode } from 'react';
 
 import type { BidPriceRequestResponse } from '../api/queries';
 import { AbsentValue } from '../components/AbsentValue';
+import { LinkButton } from '../components/Button';
 import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
-import { savedAmountDisplayOf } from '../display/moneyDisplay';
+import { BASE_AMOUNT_TERM_HINT, savedAmountDisplayOf } from '../display/moneyDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -21,12 +22,14 @@ import {
   INBOX_RECORD_REASON_DISPLAY,
   INBOX_RECORD_STATE_DISPLAY,
   LICENSE_MISSING_DETAIL_DISPLAY,
+  LICENSE_REASON_SOLVED_BY_INPUT,
   LICENSE_UNCERTAIN_REASON_DISPLAY,
   LICENSE_VALIDITY_DISPLAY,
-  LICENSE_VERDICT_DISPLAY,
+  licenseVerdictDisplayOf,
   ML_ANALYSIS_STATE_DISPLAY,
   ML_UNAVAILABLE_REASON_DISPLAY,
   OUTCOME_DISPLAY,
+  UNJUDGED_AXES_HEADING,
   UNJUDGED_AXIS_DISPLAY,
 } from '../display/worksheetDisplay';
 
@@ -130,17 +133,19 @@ function Verdict({ price }: { readonly price: BidPriceRequestResponse }) {
         </p>
       )}
       <dl className="grid gap-3 sm:grid-cols-2">
-        <KeyValueRow label="멈춘 단계" testId="drop-stage" value={price.dropStage ?? null} />
-        <KeyValueRow label="멈춘 사유" testId="drop-reason" value={price.dropReasonCode ?? null} />
+        <KeyValueRow label="멈춘 단계" testId="drop-stage" value={price.dropStage ?? null} absence="notSent" />
+        <KeyValueRow label="멈춘 사유" testId="drop-reason" value={price.dropReasonCode ?? null} absence="notSent" />
         <KeyValueRow
           label="판정 사유 코드"
           testId="verdict-reasons"
           value={price.verdictReasonCodes.length === 0 ? null : price.verdictReasonCodes.join(', ')}
+          absence="notSent"
         />
         <KeyValueRow
           label="걸린 감시 규칙"
           testId="failed-watch-rules"
           value={price.failedWatchRuleIds.length === 0 ? null : price.failedWatchRuleIds.join(', ')}
+          absence="notSent"
         />
       </dl>
     </DisclosureSection>
@@ -161,12 +166,13 @@ function Grounds({ price }: { readonly price: BidPriceRequestResponse }) {
       <dl className="grid gap-4 sm:grid-cols-2">
         <KeyValueRow
           label="기초금액"
-          hint="투찰 기준 금액. 추정가격과 다르다."
+          hint={BASE_AMOUNT_TERM_HINT}
           testId="base-amount"
           // **얼린 기초금액도 같은 세 값으로 그린다**(codex r2 R2 ⓐ) — 복원 응답이 드는 수이고,
           // 응답의 상한은 과거 행을 보증하지 않는다. 통화는 **응답이 든 칸**을 그대로 넘긴다
           // (codex r3 신설 ② — 앞 판은 `null` 을 못박아 다른 통화의 수에 「원」을 붙였다).
           value={baseAmountText(price.baseAmountWon, price.baseAmountCurrency)}
+          absence="notSent"
         />
         <div className="flex flex-col gap-1">
           <dt className="text-xs text-ink-soft">기초금액이 정해진 방식</dt>
@@ -270,7 +276,10 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
       // 요약에 **면허 판정**을 둔다 — 「판정 불가」가 「미달」로 읽히지 않는 것이 이 카드의 축이고,
       // 접힌 상태에서도 그 사실이 보여야 한다.
       summary={
-        <StateBadge display={displayOrUnknown(LICENSE_VERDICT_DISPLAY, price.licenseVerdict)} testId="license-verdict" />
+        <StateBadge
+          display={licenseVerdictDisplayOf(price.licenseVerdict, reason)}
+          testId="license-verdict"
+        />
       }
     >
       <p className="flex flex-wrap items-center gap-2">
@@ -279,11 +288,28 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
         )}
         <StateBadge display={displayOrUnknown(LICENSE_VALIDITY_DISPLAY, price.licenseValidity)} testId="license-validity" />
       </p>
+      {/*
+        **입력으로 가는 길은 이 사유 하나에만 선다**(M18/18A D-2 · U-1). 보류 사유 다섯 가운데
+        사용자가 풀 수 있는 것은 「내 면허를 입력하지 않음」뿐이고(커널의 면허 판정은 운영자 쪽
+        입력으로 `OperatorLicenses` 만 받는다), 나머지 넷은 공고 쪽 사유라 무엇을 넣어도 풀리지
+        않는다. 사유 값은 **사전의 상수**에서 온다 — 화면이 값을 손으로 적지 않는다.
+
+        가는 곳은 시작하기가 「면허」 항목에 이미 쓰는 경로다(새 경로를 만들지 않는다 — D-9).
+        목록 쪽(제안 카드)에는 세우지 않는다: 카드마다 되풀이되고 목록 머리의 배너가 그 길이다.
+      */}
+      {reason === LICENSE_REASON_SOLVED_BY_INPUT ? (
+        <p className="mt-2">
+          <LinkButton to="/start" testId="license-input-link">
+            면허 입력하기
+          </LinkButton>
+        </p>
+      ) : null}
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <KeyValueRow
           label="요건이 온 필드"
           testId="license-source-fields"
           value={price.licenseRequirementSourceFields.length === 0 ? null : price.licenseRequirementSourceFields.join(', ')}
+          absence="notSent"
         />
         <KeyValueRow
           label="공고가 요구한 면허"
@@ -293,16 +319,19 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
               ? null
               : price.licenseRequiredLicenses.join(', ')
           }
+          absence="notSent"
         />
         <KeyValueRow
           label="충족한 제한그룹"
           testId="license-groups-satisfied"
           value={price.licenseGroupsSatisfied.length === 0 ? null : price.licenseGroupsSatisfied.join(', ')}
+          absence="notSent"
         />
         <KeyValueRow
           label="미충족 제한그룹"
           testId="license-groups-missing"
           value={price.licenseGroupsMissing.length === 0 ? null : price.licenseGroupsMissing.join(', ')}
+          absence="notSent"
         />
         {/* **원문을 그리지 않는다**(팀장 판정 2026-11-18). 서버의 출처 문자열은 QUAL-05 의
             **재현용 값**이라 개발 식별자를 담는다 — 그것은 사용자 문면이 아니다. 운영자가 알아야
@@ -310,16 +339,17 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
             서버에 그대로 남으므로 재현성은 잃지 않는다. */}
         <KeyValueRow
           label="자격 판정에 쓴 규칙 판본"
-          hint="면허 판정에 쓴 규칙표가 어느 판인지. 규칙이 바뀌어도 지난 판정을 그 판으로 되짚을 수 있다."
+          hint="면허 판정에 쓴 규칙표의 판입니다. 규칙이 바뀌어도 지난 판정을 그 판으로 되짚을 수 있습니다."
           testId="license-policy"
           value={policyVersionTextOf(price.licensePolicyEffectiveFrom)}
+          absence="notSent"
         />
-        <KeyValueRow label="읽지 못한 요건 행" testId="license-unparsable" value={`${price.licenseUnparsableRowCount}`} />
+        <KeyValueRow label="읽지 못한 요건 행" testId="license-unparsable" value={`${price.licenseUnparsableRowCount}`} absence="notSent" />
       </dl>
       <p className="mt-2">
         <StateBadge display={displayOrUnknown(LICENSE_MISSING_DETAIL_DISPLAY, price.licenseMissingDetailState)} />
       </p>
-      <h4 className="mt-4 text-xs font-semibold text-ink-soft">아직 판정하지 않는 축</h4>
+      <h4 className="mt-4 text-xs font-semibold text-ink-soft">{UNJUDGED_AXES_HEADING}</h4>
       <p data-testid="unjudged-axes" className="mt-1 flex flex-wrap gap-1">
         {price.unjudgedAxes.map((axis) => (
           <StateBadge key={axis} display={displayOrUnknown(UNJUDGED_AXIS_DISPLAY, axis)} />

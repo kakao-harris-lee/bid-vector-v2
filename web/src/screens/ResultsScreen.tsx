@@ -7,7 +7,6 @@ import {
   readOpeningResult,
   type BidCase,
   type MyBidAggregate,
-  type MyBidCase,
 } from '../api/queries';
 import { bidCasesQueryKey, MY_BID_RESULTS_QUERY_KEY, openingResultQueryKey } from '../api/queryKeys';
 import { AbsentValue } from '../components/AbsentValue';
@@ -18,7 +17,15 @@ import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { StatusPill } from '../components/StatusPill';
 import { isUnauthorized, SignedOutFace } from '../components/WriteFailure';
 import { BID_CASE_STATE_DISPLAY, NOTICE_ROW_ABSENT_TEXT } from '../display/caseDisplay';
-import { caseResultsById, type CaseResult } from '../display/myBidResultDisplay';
+import {
+  caseResultsById,
+  recordedTallyCellsOf,
+  SAMPLE_HEAD_LABEL,
+  TALLY_SUM_NOTE,
+  WINNING_STAMP_FACE,
+  winningStampNameOf,
+  type CaseResult,
+} from '../display/myBidResultDisplay';
 import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
@@ -34,9 +41,17 @@ const QUERY_KEY = bidCasesQueryKey(BID_KIND);
  * 결과 단계 건이 하나도 없을 때의 문면. **「결과가 없다」로 접지 않는다** — 결과가 없는
  * 것이 아니라 **결과를 기다리는 건이 아직 없다**(제출 전이거나 담기 전이다).
  */
+/**
+ * 빈 얼굴은 **다음 걸음을 준다** — 그래서 그 걸음이 사실이어야 한다(사후 리뷰 M-7).
+ *
+ * 리디자인은 「개찰 대기로 넘기면」을 지우고 「투찰을 기록하면」만 남겼는데, `RESULT_STAGE` 는
+ * `BID_RECORDED: false` · `AWAITING_OPENING: true` 다 — **기록만으로는 이 화면에 서지 않는다.**
+ * 운영자가 기록을 하고 돌아와도 화면이 여전히 비어 있었다. 짝 test 가 이 문면을 그 표에서
+ * 유도한 사실과 맞댄다(문구가 표와 갈리면 붉는다).
+ */
 const EMPTY_DISPLAY = {
   label: '아직 확인할 결과가 없습니다',
-  why: '입찰함에서 투찰을 기록하면 이곳에서 결과를 확인할 수 있습니다',
+  why: '입찰함에서 투찰을 기록하고 개찰 대기로 넘기면 여기에서 결과를 확인할 수 있습니다',
   tone: 'absent',
 } as const;
 
@@ -78,51 +93,69 @@ function DataScope() {
 }
 
 /**
- * 요약 네 칸 — 투찰·낙찰·패찰은 기록 축 집계를 그대로 낸다. 집계의
- * `recordedUndecidedCount`는 미확정·판정 불가 전체이므로 개찰 대기 타일에는 쓰지 않는다.
- * 대신 현재 결과 목록의 `AWAITING_OPENING` 만 센다. 목록을 받기 전에는 요약을 세우지 않는다.
+ * 요약 한 줄 — **기록 축 네 칸**이다(M18/18R-1 · 사후 리뷰 M-5).
+ *
+ * 표본 수는 **절 머리로** 올라갔다: 한 줄에 선 네 수는 더해 보라는 초대이고, 표본은 그 합이지
+ * 그 가운데 하나가 아니다. 칸과 글자는 표시층의 표 하나에서 오고 이 화면이 세거나 고르지 않는다.
  */
-function SummaryTiles({ aggregate, cases }: { readonly aggregate: MyBidAggregate; readonly cases: readonly BidCase[] }) {
-  const cells = [
-    { id: 'tile-submitted', label: '투찰', value: aggregate.sampleSize, tone: '' },
-    { id: 'tile-won', label: '낙찰', value: aggregate.recordedWonCount, tone: 'text-accent' },
-    { id: 'tile-lost', label: '패찰', value: aggregate.recordedLostCount, tone: '' },
-    {
-      id: 'tile-pending',
-      label: '개찰 대기',
-      value: cases.filter((one) => one.state === 'AWAITING_OPENING').length,
-      tone: '',
-    },
-  ] as const;
+function SummaryTiles({ aggregate }: { readonly aggregate: MyBidAggregate }) {
+  const cells = recordedTallyCellsOf(aggregate);
   return (
     <section className="rounded-2xl border border-line bg-card p-4">
-      <h3 className="text-sm font-bold">내가 기록한 결과</h3>
+      <div className="flex flex-wrap items-baseline gap-2">
+        <h3 className="text-sm font-bold">내가 기록한 결과</h3>
+        <span className="text-xs text-ink-soft">
+          {SAMPLE_HEAD_LABEL}{' '}
+          <span data-testid="results-sample-size" className="font-numeric">
+            {aggregate.sampleSize}
+          </span>
+          건
+        </span>
+      </div>
       <div data-testid="results-tiles" className="bv-res-grid mt-3">
         {cells.map((cell) => (
           <div key={cell.id} data-testid={cell.id}>
-            <div data-testid={`${cell.id}-value`} className={`n ${cell.tone}`}>{cell.value}</div>
+            <div data-testid={`${cell.id}-value`} className={`n ${cell.accent ? 'text-accent' : ''}`}>
+              {cell.value}
+            </div>
             <div className="l">{cell.label}</div>
           </div>
         ))}
       </div>
-      <p className="mt-3 border-t border-dashed border-line pt-3 text-xs text-ink-soft">
-        서버 대사 기준은 아래 상세 집계에서 함께 확인할 수 있습니다.
+      <p data-testid="results-tally-note" className="mt-3 border-t border-dashed border-line pt-3 text-xs text-ink-soft">
+        {TALLY_SUM_NOTE}
       </p>
     </section>
   );
 }
 
-function WinningStamp({ cases, results }: { readonly cases: readonly BidCase[]; readonly results: readonly MyBidCase[] }) {
-  const won = results.find((one) => one.reconciledOutcome === 'WON');
-  if (won === undefined) {
+/**
+ * 낙찰 도장 — **요약 칸과 같은 축**을 본다(M18/18R-1 · 사후 리뷰 M-6).
+ *
+ * 앞 판은 타일이 기록 축이고 도장이 **대사 축**이었다. 둘이 다를 때 같은 화면에 「낙찰 0」 옆에
+ * 큰 도장이 서거나 그 반대가 섰다. 그리고 도장은 **첫 건 하나**를 집어 공고명을 그렸다 — 낙찰이
+ * 둘 이상이면 어느 것인지 임의였고, 목록을 못 읽은 동안에는 공고번호 원문이 그 자리에 섰다.
+ * 이제 **세어서 말한다**: 집계의 수 하나를 읽으므로 고를 것이 없다. 축의 이름은 바로 아래 절의
+ * 제목이 든다.
+ */
+function WinningStamp({ aggregate }: { readonly aggregate: MyBidAggregate }) {
+  if (aggregate.recordedWonCount <= 0) {
     return null;
   }
-  const bidCase = cases.find((one) => one.caseId === won.caseId);
-  const title = bidCase?.noticeKnown === true ? bidCase.noticeTitle : null;
   return (
-    <div data-testid="winning-stamp" className="bv-res-stamp mx-auto mt-2">
-      <strong>낙 찰</strong>
-      <span>{title ?? won.noticeNumber}</span>
+    /*
+      **도장은 그림 한 자리다**(M18/18R-2 · 사후 리뷰 L-11). 큰 글자는 낱말 안에 공백을 두어 —
+      도장의 글자 간격이 그 꼴이다 — 스크린리더가 **두 음절로** 읽었다. 보이는 글자는 그대로 두고
+      묶음에 이름을 주면 그 낭독이 한 낱말이 된다. 수도 그 이름에 든다(안의 글자는 가려진다).
+    */
+    <div
+      data-testid="winning-stamp"
+      role="img"
+      aria-label={winningStampNameOf(aggregate.recordedWonCount)}
+      className="bv-res-stamp mx-auto mt-2"
+    >
+      <strong>{WINNING_STAMP_FACE}</strong>
+      <span data-testid="winning-stamp-count">{aggregate.recordedWonCount}건</span>
     </div>
   );
 }
@@ -235,15 +268,19 @@ export function ResultsScreen() {
   return (
     <section data-testid="screen-results" className="mx-auto flex max-w-6xl flex-col gap-4 p-4 sm:p-6">
       <PageHeader
-        title="결과 확인"
+        /* **화면의 이름을 쓴다**(사후 리뷰 L-18 · 지침 §4 「그대로 두는 말」). 탐색 라벨이
+           「결과」로 짧아졌는데 머리글만 「결과 확인」으로 남아 같은 화면이 두 이름을 가졌다.
+           정본은 라우트 표의 `label` 이다(그 표를 import 하면 화면 → 표 → 화면 고리가 생겨
+           글자로 적는다 — 두 자리를 묶는 단언은 아직 없다). */
+        title="결과"
         summary="실측만 셉니다. 페이퍼(가상)는 섞지 않습니다."
         testId="results-header"
       />
 
-      {results.isSuccess ? <WinningStamp cases={cases.data ?? []} results={results.data.cases} /> : null}
-      {results.isSuccess && cases.isSuccess ? (
-        <SummaryTiles aggregate={results.data.aggregate} cases={shown} />
-      ) : null}
+      {/* 도장과 요약이 **같은 값**을 읽으므로 둘의 전제가 하나다 — 집계가 손에 있는가. 앞 판은
+          요약만 건 목록을 더 기다렸고, 그래서 둘이 서는 시점이 달랐다. */}
+      {results.isSuccess ? <WinningStamp aggregate={results.data.aggregate} /> : null}
+      {results.isSuccess ? <SummaryTiles aggregate={results.data.aggregate} /> : null}
 
       {/* 잠정 1위 경고는 **목록이 선 뒤**다. 그 상태의 건이 없으면 카드 자체가 없다. */}
       {cases.isSuccess ? <ProvisionalFirstWarning cases={shown} /> : null}
@@ -260,7 +297,7 @@ export function ResultsScreen() {
           testId="results-empty"
           action={
             <LinkButton to="/bids" tone="primary" testId="results-empty-action">
-              내 입찰함 열기
+              입찰함 열기
             </LinkButton>
           }
         />

@@ -103,14 +103,32 @@ export function sameOrigin(): string {
 }
 
 /**
- * 화면의 **부재 문면** — null 인 축은 이 문면과 대조한다. **시각 칸도 같은 말이다**
- * (M9/screen-display D-1 갱신 2026-11-05) — 그래서 이름이 둘이 아니다.
+ * 화면의 **부재 문면 — 서버 축**. 응답은 왔고 그 칸이 비었다는 사실이다. **시각 칸도 같은
+ * 말이다**(M9/screen-display D-1 갱신 2026-11-05).
  *
  * **산출물의 표를 부르지 않고 글자를 독립으로 적는다**(이 파일의 다른 기댓값과 같은 규율) —
- * 양쪽을 한 자리에서 끌어오면 그 자리가 틀려도 대조가 초록이다. 사유는 「응답이 그 칸을 싣지
- * 않았다」이고, **응답 전**(적재 중)은 다른 글자라 이 상수로 대조하지 않는다(M14/14A ④).
+ * 양쪽을 한 자리에서 끌어오면 그 자리가 틀려도 대조가 초록이다. **응답 전**(적재 중)은 다른
+ * 글자라 이 상수로 대조하지 않는다(M14/14A ④).
  */
-export const ABSENT = '아직 입력 전';
+export const ABSENT = '정보 없음';
+
+/**
+ * 부재 문면 — **운영자 축**(M18/18A · 사후 리뷰 H-4). 응답은 왔고 그 칸이 비었지만 **그 칸을
+ * 채우는 일이 서버의 몫이 아닌** 자리다: 프로필의 상호·업종·면허·지역어, 전략의 값, 적어 둔
+ * 추첨번호·메모.
+ *
+ * **이름이 둘인 것이 요점이다.** 리디자인(`7e6b623d5`)은 두 사유를 같은 글자로 만들었고, 이
+ * 파일의 상수도 그 글자를 따라가 **여정이 그 혼동을 재지 못했다**. 상수 둘이 서로 다른 글자를
+ * 들고 서로 다른 자리에 서면, 사유가 다시 접히는 날 여정이 그것을 본다.
+ */
+export const ABSENT_NOT_ENTERED = '아직 입력 전';
+
+/**
+ * 발주기관 줄의 **보조기기 라벨**(M18/18R-1). 카드에는 값만 보이고 라벨은 보조기기에만 남는다 —
+ * 그래서 그려진 글자는 「라벨 + 값」이다. 이 레인은 화면 모듈을 들이지 않으므로(관찰자 경계)
+ * 글자를 여기 적고, 둘이 갈리면 여정이 붉는다.
+ */
+export const AGENCY_LABEL = '발주기관';
 
 /**
  * 화면이 보일 **KST 표기의 독립 기댓값**(M9 D-1 — `YYYY-MM-DD HH:mm`, 초 이하 절삭).
@@ -275,16 +293,20 @@ export const AMOUNT_CURRENCY_LABEL: Readonly<Record<string, string>> = {
 };
 export const AMOUNT_PROVENANCE_LABEL: Readonly<Record<string, string>> = {
   PUBLISHED: '공고 게시값',
-  DERIVED_FROM_OPENING: '개찰 역산값',
+  DERIVED_FROM_OPENING: '개찰 결과로 계산',
   FILLED_FROM_BUDGET_KEY: '예산 항목에서 채운 값',
   COPIED_FROM_BASE_AMOUNT: '기초금액에서 복사한 값',
-  OPERATOR_DECLARED: '운영자 선언값',
-  UNDECLARED: '출처 미선언',
+  OPERATOR_DECLARED: '직접 입력한 값',
+  UNDECLARED: '출처 표시 없음',
 };
+/**
+ * **M18/18A D-3 — 물음표 표지를 떼었다.** 이 셋은 확인하려다 보류된 것이 아니라 아직 지원하지
+ * 않는 일이고, 물음표는 곧 풀릴 것처럼 읽혔다(지침 §3).
+ */
 export const UNJUDGED_LABEL: Readonly<Record<string, string>> = {
-  QUAL_08_REGION: '? 지역',
-  QUAL_10_PERFORMANCE: '? 실적',
-  QUAL_11_CONSTRUCTION_CAPACITY: '? 시평액',
+  QUAL_08_REGION: '지역',
+  QUAL_10_PERFORMANCE: '실적',
+  QUAL_11_CONSTRUCTION_CAPACITY: '시평액',
 };
 
 /**
@@ -339,12 +361,10 @@ export function watchRequests(page: Page): {
   page.on('request', (request: Request) => {
     const url = new URL(request.url());
     if (url.origin !== sameOrigin()) {
-      const pretendardCdn =
-        url.origin === 'https://cdn.jsdelivr.net' &&
-        url.pathname.startsWith('/gh/orioncactus/pretendard@v1.3.9/');
-      if (!pretendardCdn) {
-        outside.push(request.url());
-      }
+      // **구멍이 없다**(M18/18R-1). 앞 판은 서체 CDN 하나를 이 집합에서 빼 주었고, 그러면 다음
+      // 외부 요청은 그 구멍을 넓히는 한 줄로 들어온다. 서체가 번들로 들어온 지금 여기서 빼
+      // 줄 것이 없다 — 바깥 출처는 전부 위반이다.
+      outside.push(request.url());
       return;
     }
     if (url.pathname.startsWith('/api/')) {
