@@ -577,6 +577,7 @@ function noticeRow(offsetDays: number): NoticeSummary {
     baseAmountVatTreatment: 'INCLUSIVE',
     baseAmountProvenance: 'PUBLISHED',
     deadlineAt: new Date(NOW.getTime() + offsetDays * 24 * 60 * 60 * 1000).toISOString(),
+    noticeFactsState: 'NOT_OBSERVED',
   };
 }
 

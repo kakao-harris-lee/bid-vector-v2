@@ -1,5 +1,6 @@
 package bidvector.adapters.persistence
 
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeReader
@@ -30,8 +31,10 @@ import javax.sql.DataSource
  */
 class JdbcNoticeReader(
     private val dataSource: DataSource,
+    /** 복원이 지나는 허용 호스트(M18/18D D-13) — 저장소와 **같은 함수**를 부르므로 같은 입력을 받는다. */
+    private val allowedUrlHosts: AllowedNoticeUrlHosts,
 ) : NoticeReader {
-    override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id)
+    override fun find(id: NoticeId): Notice? = selectNotice(dataSource, id, allowedUrlHosts)
 }
 
 /** 개찰 결과의 읽기 전용 구현 — [JdbcNoticeReader] 와 같은 사유·같은 꼴이다. */

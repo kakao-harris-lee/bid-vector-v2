@@ -14,6 +14,7 @@ import bidvector.app.collection.CollectionTermination
 import bidvector.app.collection.KonepsCredentialProperties
 import bidvector.app.collection.KonepsEndpointProperties
 import bidvector.app.collection.requireOutsideRepository
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CallBudgetLedger
 import bidvector.procurement.CollectionReferenceDate
@@ -118,11 +119,12 @@ open class CollectionWiring {
         range: CollectionRange,
         release: ReleaseIdentifier,
         clock: Clock,
+        allowedUrlHosts: AllowedNoticeUrlHosts,
     ): CollectNoticesUseCase {
         val fieldContracts = collectionPolicyAt(CollectionReferenceDate(range.to)).fieldContracts
         return CollectNoticesUseCase(
             rawObservations = JdbcRawObservationStore(dataSource, fieldContracts, release),
-            notices = JdbcNoticeRepository(dataSource),
+            notices = JdbcNoticeRepository(dataSource, allowedUrlHosts),
             runs = JdbcCollectionRunStore(dataSource, release),
             policyFor = ::collectionPolicyAt,
             clock = clock,

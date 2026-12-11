@@ -958,6 +958,7 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
       baseAmountVatTreatment: 'UNKNOWN',
       baseAmountProvenance: 'PUBLISHED',
       deadlineAt: '2099-01-03T00:00:00Z',
+      noticeFactsState: 'NOT_OBSERVED',
       licenseVerdict: 'ELIGIBLE',
       licenseUncertainReason: null,
       unjudgedAxes: [],

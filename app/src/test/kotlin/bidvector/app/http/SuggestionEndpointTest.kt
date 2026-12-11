@@ -389,7 +389,11 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
  */
 private const val BAD_REQUEST_HANDLER = "badRequest"
 
-/** 제안 카드의 키 전수 — 요약 12 + 면허 축 3. */
+/**
+ * 제안 카드의 키 전수 — 요약 18 + 면허 축 3. **고의로 손 목록**이다(같은 파일의 미판정 축 줄과 같은
+ * 사유 — 구현과 같은 출처에서 뽑으면 칸이 바뀌어도 늘 초록이다). M18/18D 가 공고 사실 다섯과 관측
+ * 갈래 하나를 더했다.
+ */
 private val SUGGESTED_NOTICE_KEYS =
     setOf(
         "noticeNumber",
@@ -404,6 +408,12 @@ private val SUGGESTED_NOTICE_KEYS =
         "baseAmountVatTreatment",
         "baseAmountProvenance",
         "deadlineAt",
+        "constructionSiteRegion",
+        "awardMethodName",
+        "briefingAt",
+        "briefingPlace",
+        "noticeDetailUrl",
+        "noticeFactsState",
         "licenseVerdict",
         "licenseUncertainReason",
         "unjudgedAxes",

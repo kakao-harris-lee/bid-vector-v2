@@ -3947,6 +3947,7 @@ components:
         - noticeNumber
         - noticeRound
         - status
+        - noticeFactsState
       properties:
         noticeNumber:
           type: string
@@ -3983,6 +3984,31 @@ components:
           type: string
           format: date-time
           nullable: true
+        constructionSiteRegion:
+          type: string
+          nullable: true
+        awardMethodName:
+          type: string
+          nullable: true
+        briefingAt:
+          type: string
+          format: date-time
+          nullable: true
+        briefingPlace:
+          type: string
+          nullable: true
+        noticeDetailUrl:
+          type: string
+          nullable: true
+        # M18/18D D-10 — **「없다」와 「아직 모른다」를 가르는 칸.** 위 다섯의 `null` 이 「원문에 그 값이
+        # 없었다」로 읽히는 것은 이 칸이 `OBSERVED` 일 때만이다. 재수집 전의 옛 행은 `NOT_OBSERVED` 이고
+        # 그때 화면은 그 묶음을 그리지 않는다(「없음」이라 적지 않는다 — 필수 현장설명을 없다고 말하는 것이
+        # 가장 비싼 거짓이다). 화면이 「낙찰 방식이 비었으니 아직 안 걷혔다」로 유추하는 길을 두지 않는다.
+        noticeFactsState:
+          type: string
+          enum:
+            - NOT_OBSERVED
+            - OBSERVED
     # M7/7C①b — 제안 하나. `NoticeSummary` 의 속성을 **같은 정의로** 갖고(`$ref`·`allOf` 는 평탄 계약
     # D-6A1-38 이 거부한다 — 같음은 `OpenApiSuggestionContractTest` 의 정의 등식이 잰다) 면허 축 판정을 더한다.
     SuggestedNotice:
@@ -3991,6 +4017,7 @@ components:
         - noticeNumber
         - noticeRound
         - status
+        - noticeFactsState
         - licenseVerdict
         - unjudgedAxes
       properties:
@@ -4029,6 +4056,31 @@ components:
           type: string
           format: date-time
           nullable: true
+        constructionSiteRegion:
+          type: string
+          nullable: true
+        awardMethodName:
+          type: string
+          nullable: true
+        briefingAt:
+          type: string
+          format: date-time
+          nullable: true
+        briefingPlace:
+          type: string
+          nullable: true
+        noticeDetailUrl:
+          type: string
+          nullable: true
+        # M18/18D D-10 — **「없다」와 「아직 모른다」를 가르는 칸.** 위 다섯의 `null` 이 「원문에 그 값이
+        # 없었다」로 읽히는 것은 이 칸이 `OBSERVED` 일 때만이다. 재수집 전의 옛 행은 `NOT_OBSERVED` 이고
+        # 그때 화면은 그 묶음을 그리지 않는다(「없음」이라 적지 않는다 — 필수 현장설명을 없다고 말하는 것이
+        # 가장 비싼 거짓이다). 화면이 「낙찰 방식이 비었으니 아직 안 걷혔다」로 유추하는 길을 두지 않는다.
+        noticeFactsState:
+          type: string
+          enum:
+            - NOT_OBSERVED
+            - OBSERVED
         licenseVerdict:
           type: string
           enum:

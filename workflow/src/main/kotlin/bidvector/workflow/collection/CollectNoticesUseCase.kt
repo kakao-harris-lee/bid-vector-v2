@@ -132,8 +132,15 @@ class CollectNoticesUseCase(
     ) {
         val observationKey = rawObservations.append(observation)
         when (val outcome = canonicalize(observation, policy)) {
-            is CanonicalizationOutcome.Dropped -> tally.canonicalizationDropped(outcome.reason)
-            is CanonicalizationOutcome.Normalized -> tally.wrote(notices.persist(outcome.command, observationKey))
+            is CanonicalizationOutcome.Dropped -> {
+                tally.canonicalizationDropped(outcome.reason)
+            }
+
+            is CanonicalizationOutcome.Normalized -> {
+                // 공고 사실의 두 계수는 **정규화가 낸 수**다(M18/18D D-16) — 저장 처분과 따로 올린다.
+                tally.noticeFacts(outcome.factTally)
+                tally.wrote(notices.persist(outcome.command, observationKey))
+            }
         }
     }
 

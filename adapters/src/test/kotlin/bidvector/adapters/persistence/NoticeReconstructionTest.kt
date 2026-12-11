@@ -50,14 +50,12 @@ class NoticeReconstructionTest {
             floorRateFraction = null,
             floorRateOriginKind = null,
             floorRateOriginDetail = null,
-            demandAgencyCode = null,
-            demandAgencyName = null,
-            noticeAgencyCode = null,
-            noticeAgencyName = null,
+            agencies = AgencyColumns(null, null, null, null),
             title = null,
             businessDivision = null,
             serviceDivision = null,
             mainConstructionType = null,
+            facts = NoticeFactColumns(null, null, null, null, null, observed = false),
             deadlineAt = null,
             revision = 1L,
         )
@@ -65,7 +63,7 @@ class NoticeReconstructionTest {
     @Test
     fun `NoticeStatus 여섯 값 전부가 예외 없이 왕복 복원되고 status 가 정확히 일치한다`() {
         for (status in NoticeStatus.entries) {
-            val notice = id.reconstructNotice(minimalRow(status))
+            val notice = id.reconstructNotice(minimalRow(status), TEST_NOTICE_URL_HOSTS)
             notice.status shouldBe status
         }
     }
@@ -74,22 +72,27 @@ class NoticeReconstructionTest {
     @Test
     fun `업무구분 새 칸 셋은 저장 표현에서 그대로 복원된다 — 대분류 넷 전부`() {
         BusinessDivision.entries.forEach { division ->
-            val notice = id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(businessDivision = division.label))
+            val notice =
+                id.reconstructNotice(
+                    minimalRow(NoticeStatus.Open).copy(businessDivision = division.label),
+                    TEST_NOTICE_URL_HOSTS,
+                )
             notice.businessDivision shouldBe division
         }
         val notice =
             id.reconstructNotice(
                 minimalRow(NoticeStatus.Open).copy(serviceDivision = "기술용역", mainConstructionType = "전기공사업"),
+                TEST_NOTICE_URL_HOSTS,
             )
         notice.serviceDivision shouldBe ServiceDivision.of("기술용역")
         notice.mainConstructionType shouldBe MainConstructionType.of("전기공사업")
-        id.reconstructNotice(minimalRow(NoticeStatus.Open)).businessDivision shouldBe null
+        id.reconstructNotice(minimalRow(NoticeStatus.Open), TEST_NOTICE_URL_HOSTS).businessDivision shouldBe null
     }
 
     @Test
     fun `어휘 밖 대분류 라벨은 손상이라 조용히 null 로 접지 않고 실패한다 — DB CHECK 가 이 값을 막는다`() {
         shouldThrow<IllegalStateException> {
-            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(businessDivision = "basket"))
+            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(businessDivision = "basket"), TEST_NOTICE_URL_HOSTS)
         }
     }
 
@@ -102,10 +105,10 @@ class NoticeReconstructionTest {
     @Test
     fun `공백뿐인 세부 분류 이름 두 열도 조용히 null 로 접지 않고 실패한다 — 대분류와 같은 정책`() {
         shouldThrow<IllegalStateException> {
-            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(serviceDivision = "   "))
+            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(serviceDivision = "   "), TEST_NOTICE_URL_HOSTS)
         }
         shouldThrow<IllegalStateException> {
-            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(mainConstructionType = " "))
+            id.reconstructNotice(minimalRow(NoticeStatus.Open).copy(mainConstructionType = " "), TEST_NOTICE_URL_HOSTS)
         }
     }
 }

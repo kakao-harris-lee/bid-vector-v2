@@ -9,6 +9,7 @@ import bidvector.app.collection.CollectionTermination
 import bidvector.app.collection.SampleGateThresholdFile
 import bidvector.app.collection.SampleGaugeProperties
 import bidvector.app.collection.SampleGaugeRunner
+import bidvector.procurement.AllowedNoticeUrlHosts
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -37,10 +38,11 @@ open class SampleGaugeWiring {
     open fun sampleGaugeCounter(
         dataSource: DataSource,
         properties: SampleGaugeProperties,
+        allowedUrlHosts: AllowedNoticeUrlHosts,
     ): SampleGaugeCounter =
         SampleGaugeCounter(
             keys = JdbcPromotedOpeningKeys(dataSource, properties.fetchSize),
-            notices = JdbcNoticeReader(dataSource),
+            notices = JdbcNoticeReader(dataSource, allowedUrlHosts),
             openings = JdbcOpeningResultReader(dataSource),
             clock = Clock.systemUTC(),
         )

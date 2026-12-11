@@ -5,6 +5,7 @@ import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.BidVectorApplication
 import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.adminDataSource
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyCode
@@ -161,7 +162,8 @@ class NoticeSearchProductionE2ETest {
                 title = NoticeTitle.of(title),
                 demandAgency = Agency(AgencyCode.of(agencyName), AgencyName.of(agencyName)),
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe
+            PersistOutcome.Inserted
         return id
     }
 

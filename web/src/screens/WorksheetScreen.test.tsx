@@ -42,6 +42,7 @@ const NOTICE: queries.NoticeSummary = {
   baseAmountVatTreatment: 'UNKNOWN',
   baseAmountProvenance: 'PUBLISHED',
   deadlineAt: '2099-01-03T00:00:00Z',
+  noticeFactsState: 'NOT_OBSERVED',
 };
 
 const CASE: queries.BidCase = {

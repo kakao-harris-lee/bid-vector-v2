@@ -204,7 +204,10 @@ abstract class PersistenceTestSupport {
                 demandAgency = demandAgency,
                 noticeAgency = noticeAgency,
             )
-        check(JdbcNoticeRepository(dataSource()).persist(command, key).write == PersistOutcome.Inserted) {
+        check(
+            JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write ==
+                PersistOutcome.Inserted,
+        ) {
             "공고 표본이 새로 심기지 않았다: $number"
         }
         return id

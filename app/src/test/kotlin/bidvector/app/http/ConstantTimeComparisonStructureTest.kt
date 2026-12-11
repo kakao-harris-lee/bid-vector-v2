@@ -111,7 +111,8 @@ private val ALLOWED_INTRINSICS_AREEQUAL: Map<String, String> =
         "EditSessionResponseKt" to
             "상태·거부 사유 sealed 싱글턴 when 소진(javap 확인: 자격증명 좌표 0) — 값 비교가 아니라 객체 동일성",
         "NoticeSummaryResponse" to
-            "공고 요약 응답 값 객체(data class) 자동 생성 equals — 공고번호·차수·상태·공고명·기관명·기초금액·마감뿐, 자격증명 값 없음",
+            "공고 요약 응답 값 객체(data class) 자동 생성 equals — 공고번호·차수·상태·공고명·기관명·기초금액·마감과 " +
+            "공고 사실 다섯·관측 갈래뿐(M18/18D), 자격증명 값 없음",
         // M7/7C ② (D-7C2-5 ④) — 열둘. 근거는 **클래스마다** 적는다(그 class 가 무엇을 == 로 비교하는가).
         // 열둘 전부 javap 으로 자격증명·CSRF·서명 어휘 참조 0 을 실측했다. 패키지를 옮겨 이 게이트를
         // 비껴가는 선택은 하지 않았다 — 위치로 보안 게이트를 피하는 형태다.

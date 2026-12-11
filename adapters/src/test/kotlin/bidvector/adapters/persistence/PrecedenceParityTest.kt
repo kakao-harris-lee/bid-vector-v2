@@ -92,7 +92,7 @@ class PrecedenceParityTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = rawObservation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key)
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key)
     }
 
     private fun overwriteAllocatedBudgetDirectly(incomingKind: ProvenanceKind) {

@@ -6,10 +6,12 @@ import bidvector.procurement.AgencyName
 import bidvector.procurement.BusinessCategory
 import bidvector.procurement.CategoryCode
 import bidvector.procurement.CategoryLabel
+import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
+import bidvector.procurement.ObservationKey
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
@@ -74,9 +76,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
-
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = persistAndFind(command, key)
 
         found.id shouldBe id
         found.businessCategory shouldBe BusinessCategory(CategoryCode.of("0411"), CategoryLabel("기술용역"))
@@ -94,23 +94,14 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
         val observation = noticeObservation(id, Instant.parse("2026-09-16T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
+            emptyNoticeCommand(
+                id,
+                observation,
                 demandAgency = Agency(AgencyCode.of("1234567"), AgencyName.of("  수요 기관  ")),
                 noticeAgency = Agency(AgencyCode.of("7654321"), AgencyName.of("공고기관")),
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
-
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = persistAndFind(command, key)
 
         found.demandAgency shouldBe Agency(AgencyCode.of("1234567"), AgencyName.of("수요 기관"))
         found.noticeAgency shouldBe Agency(AgencyCode.of("7654321"), AgencyName.of("공고기관"))
@@ -123,21 +114,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
         val observation = noticeObservation(id, Instant.parse("2026-09-16T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
+            emptyNoticeCommand(id, observation)
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
-
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = persistAndFind(command, key)
 
         found.demandAgency shouldBe null
         found.noticeAgency shouldBe null
@@ -150,22 +129,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
         val observation = noticeObservation(id, Instant.parse("2026-09-18T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-                title = NoticeTitle.of("  2026년 정보시스템 유지보수 용역  "),
-            )
+            emptyNoticeCommand(id, observation, title = NoticeTitle.of("  2026년 정보시스템 유지보수 용역  "))
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
-
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = persistAndFind(command, key)
 
         found.title shouldBe NoticeTitle.of("2026년 정보시스템 유지보수 용역")
     }
@@ -177,21 +143,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
         val observation = noticeObservation(id, Instant.parse("2026-09-18T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
+            emptyNoticeCommand(id, observation)
 
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
-
-        val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
+        val found = persistAndFind(command, key)
 
         found.title shouldBe null
     }
@@ -212,18 +166,9 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
         val observation = noticeObservation(id, Instant.parse("2026-09-19T00:00:00Z"))
         val key = appendRawObservation(observation)
         val command =
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = null,
-                openingScheduledAt = null,
-                raw = observation,
-            )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+            emptyNoticeCommand(id, observation)
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe
+            PersistOutcome.Inserted
 
         // BMP 범위(0x0000..0x3001, V4가 선언한 상한과 같다)에서 Char.isWhitespace()가 true인
         // 코드포인트 전부 — 하드코딩 목록이 아니라 production이 쓰는 정의 자체에서 뽑는다.
@@ -316,7 +261,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
      */
     @Test
     fun `발주기관은 결측 재관측에 지워지지 않고 값 있는 재관측에만 교체된다 — 역할 간 누출 0`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val demand = Agency(AgencyCode.of("1111111"), AgencyName.of("수요기관"))
         val notice = Agency(AgencyCode.of("2222222"), AgencyName.of("공고기관"))
 
@@ -363,7 +308,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
      */
     @Test
     fun `공고명은 결측 재관측에 지워지지 않고 값 있는 재관측에만 교체된다`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val firstTitle = requireNotNull(NoticeTitle.of("정보시스템 유지보수 용역"))
 
         val firstObservation =
@@ -395,5 +340,47 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
             )
         thirdOutcome.write shouldBe PersistOutcome.Updated(2L)
         requireNotNull(repository.find(mergeGuardTitleId)).title shouldBe newTitle
+    }
+
+    /**
+     * 축이 **전부 빈** 수집 명령 — 왕복 test 는 재려는 축 하나만 싣고 나머지를 비운다. 그 「전부
+     * null」 목록이 test 마다 반복돼 자기 중복 블록을 만들고 있었다(중복 래칫 adapters 축). 싣는
+     * 축만 이름 인자로 준다 — 기본값이 `null` 인 것은 **없음을 지어내지 않는다**는 그 축의 규율과
+     * 같은 값이다.
+     */
+    private fun emptyNoticeCommand(
+        id: NoticeId,
+        observation: RawNoticeObservation,
+        demandAgency: Agency? = null,
+        noticeAgency: Agency? = null,
+        title: NoticeTitle? = null,
+    ): NoticeCollected =
+        NoticeCollected(
+            id = id,
+            businessCategory = null,
+            baseAmount = null,
+            estimatedAmount = null,
+            allocatedBudget = null,
+            floorRate = null,
+            deadlineAt = null,
+            openingScheduledAt = null,
+            raw = observation,
+            demandAgency = demandAgency,
+            noticeAgency = noticeAgency,
+            title = title,
+        )
+
+    /**
+     * 저장하고 다시 읽는다 — 왕복 test 의 **공통 꼴**이다. 이 네 줄이 test 마다 반복돼 자기 중복
+     * 블록을 만들고 있었다(중복 래칫 adapters 축). 저장이 **삽입**이 아니면 그 자리에서 선다 —
+     * 왕복을 재는 test 는 「새로 들어간 행」을 읽어야 한다.
+     */
+    private fun persistAndFind(
+        command: NoticeCollected,
+        key: ObservationKey,
+    ): Notice {
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
+        repository.persist(command, key).write shouldBe PersistOutcome.Inserted
+        return requireNotNull(repository.find(command.id))
     }
 }

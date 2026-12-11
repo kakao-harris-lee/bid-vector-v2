@@ -3,6 +3,7 @@ package bidvector.adapters.ml
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.adapters.persistence.eligibleOpeningResult
 import bidvector.decision.MlUnavailableReason
 import bidvector.procurement.BusinessCategory
@@ -48,7 +49,7 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
     private fun source(clock: Clock = Clock.fixed(asOf, ZoneOffset.UTC)): JdbcCompetitionSampleSource =
         JdbcCompetitionSampleSource(
             dataSource(),
-            JdbcNoticeRepository(dataSource()),
+            JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS),
             JdbcOpeningResultRepository(dataSource()),
             clock,
         )
@@ -242,7 +243,8 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         val vanishedId = seedCandidate("SAMPLE-SUM-VANISHED-001", actualOpeningAt = asOf.minusSeconds(3600))
         seedCandidate("SAMPLE-SUM-EXCLUDED-001", actualOpeningAt = null) // OPENING_DATE_MISSING
 
-        val vanishingRepo = VanishingNoticeRepository(JdbcNoticeRepository(dataSource()), vanishedId)
+        val vanishingRepo =
+            VanishingNoticeRepository(JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS), vanishedId)
         val src =
             JdbcCompetitionSampleSource(
                 dataSource(),
@@ -293,7 +295,7 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         val supply =
             JdbcCompetitionSampleSource(
                 brokenDataSource,
-                JdbcNoticeRepository(brokenDataSource),
+                JdbcNoticeRepository(brokenDataSource, TEST_NOTICE_URL_HOSTS),
                 JdbcOpeningResultRepository(brokenDataSource),
             ).samplesFor(query())
 

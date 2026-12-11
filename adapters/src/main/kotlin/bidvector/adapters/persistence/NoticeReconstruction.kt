@@ -3,6 +3,7 @@ package bidvector.adapters.persistence
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyCode
 import bidvector.procurement.AgencyName
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.BusinessCategory
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.CategoryCode
@@ -116,8 +117,18 @@ private fun applyStatusPath(
     }
 }
 
-/** DB 행 → [Notice] — `Notice`의 유일한 공개 생성 경로(`collected` + `applyEvent`)만 쓴다. */
-internal fun NoticeId.reconstructNotice(row: NoticeRow): Notice {
+/**
+ * DB 행 → [Notice] — `Notice`의 유일한 공개 생성 경로(`collected` + `applyEvent`)만 쓴다.
+ *
+ * **[allowedUrlHosts] 를 받는 것이 D-13 의 요점이다**(M18/18D). 저장된 주소도 **같은 네 축**을 다시
+ * 지난다: 허용 목록이 좁아진 뒤의 옛 값이 실리지 않고, 되살리기가 검증을 비키는 뒷문이 되지 않는다.
+ * 축을 못 지난 값은 **부재**로 읽고 던지지 않는다 — 그 행의 다른 사실은 멀쩡하다. 기본값을 두지 않는다:
+ * 기본값이 있으면 호출부가 검증 입력을 **잊은 채** 초록이 된다.
+ */
+internal fun NoticeId.reconstructNotice(
+    row: NoticeRow,
+    allowedUrlHosts: AllowedNoticeUrlHosts,
+): Notice {
     val placeholderRaw =
         RawNoticeObservation.of(emptyMap(), SourceEndpoint.NOTICE_LIST, row.deadlineAt ?: Instant.EPOCH)
     val command =
@@ -131,13 +142,14 @@ internal fun NoticeId.reconstructNotice(row: NoticeRow): Notice {
             deadlineAt = row.deadlineAt,
             openingScheduledAt = null,
             raw = placeholderRaw,
-            demandAgency = agencyOf(row.demandAgencyCode, row.demandAgencyName),
-            noticeAgency = agencyOf(row.noticeAgencyCode, row.noticeAgencyName),
+            demandAgency = agencyOf(row.agencies.demandCode, row.agencies.demandName),
+            noticeAgency = agencyOf(row.agencies.noticeCode, row.agencies.noticeName),
             title = row.title?.let(NoticeTitle::of),
             businessDivision = row.businessDivision?.let(::businessDivisionOf),
             serviceDivision = row.serviceDivision?.let { restoredName("service_division", it, ServiceDivision::of) },
             mainConstructionType =
                 row.mainConstructionType?.let { restoredName("main_construction_type", it, MainConstructionType::of) },
+            facts = row.facts.restored(allowedUrlHosts),
         )
     return applyStatusPath(Notice.collected(command), NoticeStatus.valueOf(row.status))
 }

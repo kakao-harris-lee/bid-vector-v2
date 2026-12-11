@@ -109,7 +109,10 @@ class OpenApiNoticeSearchContractTest : HttpIntegrationTestBase() {
         val row = rowsOf("").single()
 
         row.keys shouldBe spec.propertyKeys("NoticeSummary")
-        spec.requiredKeys("NoticeSummary") shouldBe setOf("noticeNumber", "noticeRound", "status")
+        // M18/18D D-10 — 관측 갈래 칸은 **필수**다. 「없을 수 있다」로 두면 화면이 그 칸의 부재를 또
+        // 하나의 상태로 읽어야 하고, 그러면 「없다/모른다」를 가르려고 세운 칸이 셋째 뜻을 갖는다.
+        spec.requiredKeys("NoticeSummary") shouldBe
+            setOf("noticeNumber", "noticeRound", "status", "noticeFactsState")
     }
 
     /**

@@ -1,6 +1,7 @@
 package bidvector.app.wiring
 
 import bidvector.adapters.notice.JdbcNoticeSearch
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.workflow.notice.NoticeSearchPort
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -18,7 +19,10 @@ import javax.sql.DataSource
 @Configuration
 open class NoticeSearchWiring {
     @Bean
-    open fun noticeSearchPort(dataSource: DataSource): NoticeSearchPort = JdbcNoticeSearch(dataSource)
+    open fun noticeSearchPort(
+        dataSource: DataSource,
+        allowedUrlHosts: AllowedNoticeUrlHosts,
+    ): NoticeSearchPort = JdbcNoticeSearch(dataSource, allowedUrlHosts)
 
     @Bean
     open fun noticeSearchQuery(noticeSearchPort: NoticeSearchPort): NoticeSearchQuery =
