@@ -48,11 +48,14 @@ export interface ContrastMeasurement {
  *
  * **글자가 그려지는 자리는 글자 노드만이 아니다**(계약 D-15 · cr r1 H-2 의 탐침 열둘). 앞 판은
  * `body *` 의 **자기 글자 노드**만 모아 넷을 조용히 빼놓았다 — 리뷰어가 그 넷에 저대비 글자를
- * 심어 통과를 받았다. 지금 모으는 자리는 다섯이다:
+ * 심어 통과를 받았다. 지금 모으는 자리는 여섯이다:
  *
- *  · 요소의 자기 글자 노드 — `<body>` **직속**까지(앞 판은 `body *` 라 그 자리가 빠졌다)
+ *  · 요소의 자기 글자 노드 — `<body>` **직속**까지(앞 판은 `body *` 라 그 자리가 빠졌다).
+ *    여러 줄 입력(`<textarea>`)의 값 글자도 이 갈래가 집는다(실측)
  *  · 가상 요소(`::before`·`::after`)의 `content` 글자
  *  · 자리표시자(`::placeholder`) — 값이 비어 그 글자가 보이는 동안
+ *  · **값이 든 한 줄 입력**(`<input>`)의 값 글자 — 자리표시자 갈래가 값이 빌 때만 서므로 그
+ *    반대쪽이 모집단 밖이었다(verifier M-3 · 계약 D-29′). 받지 않을 종류를 열거한다
  *  · 고르는 상자(`<select>`)가 그리는 **고른 선택지**의 글자(자기 글자 노드가 없다)
  *  · 전경은 `color` 가 아니라 **칠해지는 색**(`-webkit-text-fill-color`)이다 — 기본값이 `color`
  *    이므로 그것만 읽으면 둘을 함께 받는다
@@ -61,11 +64,15 @@ export interface ContrastMeasurement {
  * 한 색으로 풀 수 없으므로 **던진다**(앞 판은 그 겹을 지나쳐 **다른 면**으로 재서 통과시켰다 —
  * 설계 검토가 적어 둔 그 행이 구현되지 않았다).
  *
- * **닫지 못하는 자리 셋**(전부 알려진 제한에 적혀 있다):
+ * **닫지 못하는 자리 여섯**(전부 알려진 제한에 적혀 있다 · 뒤 넷은 오늘 트리 사용 0):
  *
- *  · `position: fixed`·`sticky` 로 떠 있는 요소의 뒷면은 **DOM 조상이 아니라 화면에서 그 뒤에
- *    놓인 것**이다. 조상을 올라가는 이 측정은 그것을 볼 수 없다(반투명한 고정 띠가 그 자리이고
- *    첫째 층의 표도 같은 사실을 든다).
+ *  · 뒷면이 **DOM 조상이 아닌** 경우. 조상을 올라가는 이 측정은 그것을 볼 수 없다. 꼴 넷이
+ *    같은 원인이다 — `position: fixed`·`sticky` 로 떠 있는 요소(반투명한 고정 띠가 그 자리이고
+ *    첫째 층의 표도 같은 사실을 든다) · 조상의 `::before`/`::after` 가 깐 면 · 절대 위치 형제가
+ *    깐 면 · 조상의 `box-shadow: inset` 이 칠한 면(verifier M-3 실측: 셋 다 조용히 통과).
+ *  · `::first-letter` 의 글자 — 그 가상 요소의 색은 따로 묻지 않는다(요소의 `color` 로 잰다).
+ *  · 목록 표지(`::marker`)의 글자 — 같은 사유다.
+ *  · SVG 글자의 `fill` — 전경이 `color` 가 아니라 칠 속성에서 온다.
  *  · 가상 요소의 `counter()` 가 내는 글자는 계산값이 **함수 꼴로 남아** 모집단에 들지 않는다
  *    (`attr()` 는 인용 꼴로 풀려 들어온다 — 실측). 지금 트리에 `counter-*` 는 0 건이다.
  *  · **조상이 불투명도와 자기 면을 함께 가지면** 그 불투명도가 글자와 면을 함께 흐리는데 이
@@ -137,6 +144,8 @@ export function measureContrastInPage(): ContrastMeasurement {
    * `pseudo` 는 계산값을 묻는 자리이고(`null` 이면 요소 자신), 키의 꼬리로도 쓴다.
    */
   const spots: { readonly node: Element; readonly pseudo: string | null; readonly text: string }[] = [];
+  /** 값을 **글자로 그리지 않는** 한 줄 입력의 종류 — 이 밖은 전부 모집단에 든다(D-29′). */
+  const VALUELESS_INPUT_TYPES = new Set(['checkbox', 'radio', 'file', 'color', 'range', 'image', 'hidden']);
   const quoted = (content: string): string =>
     [...content.matchAll(/"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)'/gu)]
       .map((one) => one[1] ?? one[2] ?? '')
@@ -169,6 +178,18 @@ export function measureContrastInPage(): ContrastMeasurement {
       node.value === ''
     ) {
       spots.push({ node, pseudo: '::placeholder', text: node.placeholder });
+    }
+    /*
+      **값이 든 한 줄 입력 칸의 글자**(계약 D-29′ · verifier M-3). 자리표시자 갈래는 값이 **빌 때**만
+      서므로, 값이 든 칸의 글자는 앞 판의 모집단 밖이었다(리뷰어가 그 자리에 저대비 값을 심어 통과를
+      받았다 — 글 꼴과 값이 글자인 버튼 꼴 둘 다). 여러 줄 입력은 **자기 글자 노드 갈래가 이미** 그
+      글자를 집으므로 여기서 또 세지 않는다(합성 페이지 측정: 센 자리 셋 가운데 그 칸이 걸렸다).
+
+      받지 않을 꼴을 **열거**한다(받을 꼴이 아니라) — 새 종류가 생기면 모집단에 **드는** 쪽이 기본이
+      되게. 그 열거는 값을 글자로 그리지 않는 종류다(고르기 · 파일 · 색 · 범위 · 그림 · 숨김).
+    */
+    if (node instanceof HTMLInputElement && node.value !== '' && !VALUELESS_INPUT_TYPES.has(node.type)) {
+      spots.push({ node, pseudo: null, text: node.value });
     }
     // 고르는 상자는 **자기 글자 노드가 없다** — 고른 선택지를 그린다.
     if (node instanceof HTMLSelectElement) {

@@ -1,10 +1,13 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 
 import { afterAll, describe, expect, it } from 'vitest';
 
 import { EXPECTED_DIST_ROOT } from '../e2e/harness/bundle-shape.mjs';
+
+import { isAllowedAssetKind } from './module-graph-boundary.mjs';
+import { cssOutsideFindings, htmlOutsideFindings, originFindingsOf } from './shipped-origins.mjs';
 
 import {
   NOTICES_FILE_NAME,
@@ -274,5 +277,44 @@ describe('자물쇠 파일의 실행 의존 닫힘 — 재는 쪽의 입력 (D-1
     expect(() => emptyRuntimeOf(root, 'gone')).toThrow();
 
     rmSync(root, { recursive: true, force: true });
+  });
+});
+
+/**
+ * **고지 글 파일의 제외는 좁게 선다**(계약 D-12′ · D-23).
+ *
+ * 18R-1 이 출처 술어를 글자에서 **해석**으로 다시 썼다(후보는 속성값 · `url()` 값과 따옴표 문자열 ·
+ * 원문 리터럴). 「고지 글 파일은 출처 모집단에 들지 않는다」는 그 앞에 적은 문장이므로, 새 추출에서도
+ * 참인지 여기서 잰다 — 그리고 **제외가 그 이름 하나로만** 서는지도 함께 잰다. 종류로 넓히면
+ * 「글 파일이면 아무거나」가 되고, 바깥을 가리키는 이웃이 같은 자리로 조용히 나간다.
+ */
+describe('고지 글 파일의 제외', () => {
+  const webRoot = resolve(import.meta.dirname, '..');
+  const notices = renderNotices(
+    runtimeClosureOf(readFileSync(resolve(webRoot, 'package-lock.json'), 'utf8')).map((name) =>
+      noticeOf(webRoot, name),
+    ),
+  );
+
+  it('그 글에는 새 추출이 읽는 바깥 주소가 있다 — 제외가 공허하지 않다', () => {
+    expect(sectionNamesOf(notices).length, '절이 비면 아래가 공허하다').toBeGreaterThan(0);
+    // 라이선스 **원문**이 적은 주소다(인용한 글자이지 우리가 가리키는 출처가 아니다) — 모집단에
+    // 들었다면 이 글이 그 자리에서 붉었을 것이라는 사실을 수로 남긴다.
+    expect(originFindingsOf(notices, { unreadableIsOutside: false }).length).toBeGreaterThan(0);
+  });
+
+  it('제외는 그 이름 하나로 선다 — 종류로 넓히지 않는다', () => {
+    expect(isAllowedAssetKind(NOTICES_FILE_NAME)).toBe(true);
+    for (const neighbour of ['notices.txt', `copy-of-${NOTICES_FILE_NAME}`, 'LICENSE.txt']) {
+      expect(isAllowedAssetKind(neighbour), neighbour).toBe(false);
+    }
+  });
+
+  it('같은 자리의 다른 출하 파일에 주소를 적으면 붉다', () => {
+    // 출하물 루트의 이웃은 진입 문서이고 `assets/` 의 이웃은 스타일시트다 — 둘 다 모집단 안이다.
+    expect(htmlOutsideFindings('<html><body><img src="https://cdn.example.test/a.png" /></body></html>')).not.toStrictEqual(
+      [],
+    );
+    expect(cssOutsideFindings("a { background: url('https://cdn.example.test/a.png'); }")).not.toStrictEqual([]);
   });
 });

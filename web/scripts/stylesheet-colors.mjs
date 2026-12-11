@@ -17,6 +17,8 @@ import { join, relative, resolve } from 'node:path';
 
 import { parse } from 'postcss';
 
+import { DARK_PALETTE_QUERY } from './contrast.mjs';
+
 /**
  * 색을 내는 속성 — 이 집합의 선언만 「토큰이어야 한다」와 쌍 유도의 대상이다.
  *
@@ -275,6 +277,90 @@ export const inTokenNamespace = (property) => TOKEN_NAMESPACES.some((one) => pro
 /** 사용자 정의 속성의 **정의**인가(= 토큰 자리). */
 const isCustomProperty = (property) => property.startsWith('--');
 
+/** 색 토큰의 이름공간 — 정의 자리 술어(D-27′)가 보는 것은 **색**이다(눈금의 크기·서체가 아니다). */
+const COLOR_NAMESPACE = '--color-';
+
+/**
+ * 판에 따라 갈리는 at-rule. 그 안의 색 정의는 **조건이 맞을 때만** 칠해지는데 이 층은 팔레트를
+ * 한 자리에서 읽으므로, 그런 정의는 이 층의 눈 밖에서 화면의 색을 바꾼다.
+ */
+const CONDITIONAL_AT_RULE = /^@(media|supports|container)\b/u;
+
+/** 토큰을 정의할 수 있는 규칙의 머리 — 테마 블록과 뿌리. */
+const TOKEN_SITE_HEADS = ['@theme', ':root'];
+
+const headOf = (selector) => selector.split(/\s+/u)[0];
+
+/**
+ * **색 토큰을 정의할 수 있는 자리**(계약 D-27′). 팔레트 파일 **안**의 무조건 블록과, 이 층이
+ * 어두운 판의 값을 읽는 그 블록 하나다.
+ *
+ * 왜 자리를 묻는가: 앞 판의 예외는 「규칙의 머리가 `:root`」였고 파일도 맥락도 묻지 않았다. 그래서
+ * 넓은 폭 전용 블록이나 둘째 시트에서 색 하나를 다시 정의하면 이 층은 **옛 값으로** 재서 초록이고,
+ * 좁은 폭 한 판만 도는 여정 층은 그 블록을 보지 못했다(verifier M-1 실측 — 두 길 모두 초록).
+ */
+function definitionSiteOf(rule, { isPaletteSheet }) {
+  const conditionals = rule.within.filter((one) => CONDITIONAL_AT_RULE.test(one));
+  const isDark = conditionals.length === 1 && DARK_PALETTE_QUERY.test(conditionals[0]);
+  if (!isPaletteSheet || !TOKEN_SITE_HEADS.includes(headOf(rule.selector))) {
+    return null;
+  }
+  if (conditionals.length === 0) {
+    return 'light';
+  }
+  return isDark ? 'dark' : null;
+}
+
+/**
+ * 색 토큰의 **정의 자리와 이름의 유일성**(계약 D-27′).
+ *
+ * 둘을 함께 센다. ⓐ 허용된 자리 밖의 정의 ⓑ 한 판에서 **두 번** 정의된 이름 — 무조건 블록이
+ * 둘이면(테마 블록과 `@layer base` 의 뿌리) 뒤 층의 것이 칠해지는데 이 층은 한 자리에서 읽으므로,
+ * 같은 이름의 둘째 정의가 같은 틈을 **파일 안에서** 다시 연다.
+ */
+export function tokenDefinitionOffenders(cssText, { isPaletteSheet = false } = {}) {
+  const offenders = [];
+  const seen = { light: new Map(), dark: new Map() };
+  for (const rule of rulesOf(cssText)) {
+    const mode = definitionSiteOf(rule, { isPaletteSheet });
+    for (const declaration of rule.declarations) {
+      if (!declaration.property.startsWith(COLOR_NAMESPACE)) {
+        continue;
+      }
+      const where = `${rule.selector} { ${declaration.property} }`;
+      if (mode === null) {
+        offenders.push(`${where} — 색 토큰을 정의할 수 있는 자리가 아니다`);
+        continue;
+      }
+      const count = (seen[mode].get(declaration.property) ?? 0) + 1;
+      seen[mode].set(declaration.property, count);
+      if (count > 1) {
+        offenders.push(`${where} — 같은 판에서 ${count} 번째 정의다(이 층은 한 자리에서 읽는다)`);
+      }
+    }
+  }
+  return offenders;
+}
+
+/**
+ * **블록을 펼쳐 넣는 at-rule 의 전수**(계약 D-30). 그 안의 색은 이 층이 보지 못한다 — 규칙 읽기가
+ * 블록 없는 at-rule 을 건너뛰므로 거기 적힌 임의값 색은 어느 축에도 들지 않는다(verifier L-2).
+ * 오늘 사용은 0 이고 그 0 을 잠근다. 필요한 날에는 그 규칙을 **구문으로 읽게 한 뒤에** 연다.
+ */
+export function flattenedAtRules(cssText, { names = ['apply'] } = {}) {
+  const found = [];
+  const visit = (container) => {
+    for (const node of container.nodes ?? []) {
+      if (node.type === 'atrule' && names.includes(node.name)) {
+        found.push(`@${node.name}${node.params === '' ? '' : ` ${node.params.trim()}`}`);
+      }
+      visit(node);
+    }
+  };
+  visit(parse(cssText));
+  return found;
+}
+
 /**
  * 색 리터럴을 든 선언 전수 — **속성과 무관하게** 센다.
  *
@@ -502,7 +588,15 @@ export function pairingOf(cssText, table) {
     .filter((one) => !used.has(`${one.selector}|${one.property}`))
     .map((one) => `${one.selector} { ${one.property} } — 표에 있으나 그 선언이 스타일시트에 없다`);
 
-  return { pairs, surfaces, unexplained: [...unexplained, ...aliased, ...stale], colorDeclarations };
+  /*
+    **한 자리의 값은 마지막 선언이다**(계약 D-24). 같은 선택자의 블록이 둘이면 브라우저가 칠하는
+    것은 **뒤의 것**이다 — 읽기가 앞의 것에서 멈추면 뒤 블록이 기준 미달의 색을 써도 초록이었다
+    (18R-1 의 verifier 가 그 판에서 낸 틈이고, 이 slice 가 그 자리를 다시 쓴 뒤에도 같은 변이가
+    초록이었다: 실측). `byProperty` 는 나중 선언이 앞의 것을 덮으므로 그 뜻이 그대로 선다.
+  */
+  const declarationAt = (selector, property) => byProperty.get(`${selector}|${property}`);
+
+  return { pairs, surfaces, unexplained: [...unexplained, ...aliased, ...stale], colorDeclarations, declarationAt };
 }
 
 function inheritedBackgroundOf(selector, backgroundOf) {

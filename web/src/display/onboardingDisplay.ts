@@ -74,9 +74,12 @@ export const ONBOARDING_STEPS = [
  * 판정의 입력이다. 프로필의 「업종」은 둘 **어느 쪽도 아니다**(그 값은 ML 텍스트 합성만 읽는다) —
  * 그래서 낱말을 항목 이름 그대로 적는다.
  */
-export const ONBOARDING_BANNER_PENDING_PREFIX = '아직 입력하지 않은 항목이';
+export const ONBOARDING_BANNER_PENDING_PREFIX = '아직 마치지 않은 항목이';
 export const ONBOARDING_BANNER_PENDING_SUFFIX = '개 있습니다';
 export const ONBOARDING_BANNER_WHY = '감시 금액대와 감시 관심 업종은 제안 목록을 좁히고, 면허는 면허 판정에 쓰입니다';
+
+/** 배너 곁 버튼 — 가는 곳에서 **할 일을 약속하지 않는다**(지침 §2 · 계약 갱신 ⑦ D-34). */
+export const ONBOARDING_BANNER_LINK_SUFFIX = '개 보기';
 
 /**
  * 항목 → 단계 — **표시용 배정이고 판정이 아니다**. `satisfies Record<OnboardingItem, …>` 라
