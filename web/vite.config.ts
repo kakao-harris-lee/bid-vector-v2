@@ -9,10 +9,22 @@ import { defineConfig } from 'vitest/config';
 // 조용히 떼어내면 그 게이트가 멈춘다.
 import { moduleGraphBoundary } from './scripts/module-graph-boundary.mjs';
 
+// M18/18R-2 — 출하물과 **함께 나가는** 서드파티 고지(계약 D-12′). 실행 코드가 브라우저로 나가므로
+// 고지도 함께 나가야 한다. **만드는 자리와 재는 자리를 가른다**: 이 플러그인이 집합을 유도해 글
+// 파일을 내고, 위 경계 플러그인이 **자기 눈으로** 집합을 다시 유도해 그 파일을 검사한다.
+// 워커 하위 빌드에는 등재하지 않는다 — 그 빌드는 패키지를 하나도 싣지 않는다(고지할 것이 0 이고,
+// 빈 고지는 「없다」와 「못 읽었다」를 같은 얼굴로 만든다).
+import { thirdPartyNotices } from './scripts/third-party-notices.mjs';
+
 // vitest 설정을 같은 파일에 둔다 — 단위 test 가 앱과 같은 해석 규칙(플러그인·별칭)을 쓰게
 // 하려는 것이고, 설정 파일이 둘이면 그 둘이 어긋날 자리가 생긴다.
 export default defineConfig({
-  plugins: [react(), tailwindcss(), moduleGraphBoundary({ webRoot: import.meta.dirname })],
+  plugins: [
+    react(),
+    tailwindcss(),
+    moduleGraphBoundary({ webRoot: import.meta.dirname }),
+    thirdPartyNotices({ webRoot: import.meta.dirname }),
+  ],
   // **워커는 별도 Rollup 빌드다**(verifier r2 H-3). Vite 는 워커를 하위 빌드로 묶고 그 빌드는
   // `worker.plugins` 만 쓴다(기본 빈 목록) — 메인 그래프에는 `src/w.ts?worker_file…` 하나만
   // 보이므로 메인 쪽 플러그인은 그것을 `src` 안으로 본다. 그래서 화면 코드 두 줄(Vite 문서의

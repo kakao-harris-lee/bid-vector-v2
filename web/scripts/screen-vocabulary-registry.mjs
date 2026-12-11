@@ -181,6 +181,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '집계의 계수 넷을 칸으로 고른다. 계수와 칸 이름은 이 게이트가 금지하는 셋이 아니다',
   },
+  {
+    // M18/18R-2 — 낙찰 도장의 **보조기기 이름**(사후 리뷰 L-11). 보이는 글자는 낱말 안에 공백을
+    // 두어 두 음절로 읽혔다 — 도장을 그림 한 자리로 두고 그 이름을 이 함수가 짓는다.
+    key: 'display/myBidResultDisplay.ts#winningStampNameOf',
+    kind: OTHER_AXIS,
+    why: '집계의 계수 하나에 이름을 붙인다. 계수와 상태 이름은 이 게이트가 금지하는 셋(금액·시각·명령 원문)이 아니다',
+  },
 
   // ── 알림 축 ────────────────────────────────────────────────────────────────
   {
@@ -347,5 +354,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/stateDisplay.ts#unknownStateDisplay',
     kind: OTHER_AXIS,
     why: '위 폴백의 문면을 만드는 자리. 같은 등재를 가리킨다',
+  },
+  {
+    // M18/18R-2 — 알약에 보이는 글자(사후 리뷰 L-16). 표지와 라벨을 **한 자리에서** 이어 붙이고,
+    // 낭독에 쓰는 이름은 라벨 하나다(표지가 접근 가능한 이름에 섞이지 않게).
+    key: 'display/stateDisplay.ts#pillTextOf',
+    kind: OTHER_AXIS,
+    why: '표의 표지와 라벨을 이어 붙인다. 글자는 그 표에서 오고 이 함수가 짓지 않는다',
   },
 ];

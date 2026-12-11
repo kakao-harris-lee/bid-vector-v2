@@ -150,14 +150,14 @@ COPY docker/web.Caddyfile /etc/caddy/Caddyfile
 # 읽기만 한다(설정 자동 저장도 꺼 두었다 — `web.Caddyfile` 의 `persist_config off`).
 COPY --from=builder /src/web/dist /srv
 
-# 서체 라이선스 원문을 **이미지에 함께 싣는다**(M18/18R-1 — 서체를 CDN 에서 번들로 옮긴 자리).
-# OFL-1.1 은 서체를 배포할 때 라이선스를 함께 배포하라고 요구하고, 번들러의 압축이 패키지 CSS
-# 머리의 고지 주석을 걷으므로(실측: 출하 CSS 에 고지 0건) 출하물 어디에도 원문이 남지 않는다.
+# 서드파티 고지는 **번들이 함께 낸다**(M18/18R-2 — 계약 D-12′). 앞 판은 서체 원문을 이 자리에서
+# `/usr/share/licenses/` 로 복사했는데 그 자리는 **서브되는 트리 밖**이라, 번들을 받는 쪽에는 고지가
+# 없었다. 실행 코드가 브라우저로 나가므로 고지도 함께 나가야 한다 — 그래서 빌드가 번들에 실린
+# 패키지 전수의 원문을 모아 `dist/third-party-notices.txt` 로 내고, 바로 위 `COPY` 가 그것을 `/srv`
+# 로 함께 옮긴다(서체도 그 파일의 한 절이다). 그 복사 한 줄은 그래서 **걷혔다**.
 #
-# **서브되는 트리(`/srv`) 밖**에 둔다: 그 트리의 모든 파일은 공개 URL 이고 그 모양은 번들 산출물의
-# 모양과 같아야 한다(짝 게이트가 `dist` 를 그렇게 센다). 저장소 쪽 고지는
-# `web/THIRD_PARTY_NOTICES.md` 가 들고, 두 자리의 몫이 다르다 — 하나는 읽는 사람, 하나는 배포물.
-COPY --from=builder /src/web/node_modules/pretendard/dist/LICENSE.txt /usr/share/licenses/pretendard/LICENSE.txt
+# 번들 꼴 게이트가 그 파일을 **이름 하나**로 받고, 번들 경계 플러그인이 패키지 집합을 다시 유도해
+# 「절이 있고 비어 있지 않은가」를 검사한다. 읽는 사람 쪽 안내는 `web/THIRD_PARTY_NOTICES.md` 다.
 
 USER bidvector
 

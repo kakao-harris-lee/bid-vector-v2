@@ -55,7 +55,7 @@ export function WriteFailureFace({
           <p className="mt-1 text-xs">세션이 끝났습니다. 다시 로그인한 뒤 같은 자리에서 이어서 해 주세요.</p>
           {/* 공유 `Button` 이 `state` 를 받지 않으므로 **같은 표**를 쓰고 요소만 여기서 그린다
               (`controlClass` 의 KDoc — 사본을 만들지 않는 것이 요점이다). */}
-          <Link to={LOGIN_PATH} state={loginState} className={`mt-3 ${controlClass('danger', 'md')}`}>
+          <Link to={LOGIN_PATH} state={loginState} className={`mt-3 ${controlClass('emphasis', 'md')}`}>
             로그인 화면으로
           </Link>
         </>
@@ -66,7 +66,7 @@ export function WriteFailureFace({
               「내가 눌렀다고 믿는 것」이 아니라 서버의 사실이라는 뜻이다. */}
           <p className="mt-1 text-xs">지금 상태를 다시 읽었습니다. 아래를 확인한 뒤 다시 시도해 주세요.</p>
           <div className="mt-3">
-            <Button tone="danger" onClick={onRetry}>
+            <Button tone="emphasis" onClick={onRetry}>
               다시 시도
             </Button>
           </div>

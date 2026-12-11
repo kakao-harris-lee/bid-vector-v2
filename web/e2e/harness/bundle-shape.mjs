@@ -1,3 +1,5 @@
+import { NOTICES_FILE_NAME } from '../../scripts/third-party-notices.mjs';
+
 // 여정이 받아 줄 **같은 출처 자산**의 모양(v r4 M-2 · CR r4 L-5·L-10).
 //
 // 왜 모양을 못박는가: 허용 집합을 산출물 디렉터리에서 그냥 읽으면 자산이 늘 때 **양쪽이 함께
@@ -67,8 +69,13 @@ export function bundleAssetPaths(entries) {
  * `dist` 루트로 그대로 복사된다. 자산 모양 단언은 `dist/assets` 만 보므로 그 복사물을 보지 못했다
  * (7E-1 checklist §4 ②). 설정 쪽 술어(Vite 해석)와 **독립된 층**이다 — 설정을 어떻게 비틀어도
  * 산출물에 파일이 생기면 여기서 센다.
+ *
+ * **셋째 항은 서드파티 고지다**(M18/18R-2 · 계약 D-12′). 실행 코드가 브라우저로 나가므로 고지도
+ * 함께 나가야 한다 — 그래서 이것은 복사물이 아니라 **출하물의 일부**다. 받는 것은 **그 이름
+ * 하나**이고 종류로 넓히지 않는다(글 파일이면 아무거나가 되지 않게). 그 파일이 무엇을 담아야
+ * 하는지는 번들 경계 플러그인이 패키지 집합을 다시 유도해 검사한다.
  */
-export const EXPECTED_DIST_ROOT = ['assets', 'index.html'];
+export const EXPECTED_DIST_ROOT = ['assets', 'index.html', NOTICES_FILE_NAME];
 
 /** `readdirSync(dist, { withFileTypes: true })` 의 결과를 받아 루트 모양을 단언한다. */
 export function assertDistRoot(entries) {
