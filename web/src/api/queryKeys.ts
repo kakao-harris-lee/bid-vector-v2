@@ -59,3 +59,15 @@ export const PROFILE_QUERY_KEY: readonly [string] = ['profile'];
  * 화면이 주체를 아는 척하게 되고, 그 값이 틀려도 캐시는 조용히 갈린다.
  */
 export const MY_BID_RESULTS_QUERY_KEY: readonly [string] = ['my-bid-results'];
+
+/**
+ * 수집 신선도(M17/17C) — **화면 셋이 공유한다**(M18/18B D-2′).
+ *
+ * 앞 판은 오늘의 공고 하나가 리터럴로 들었다. 이 slice 가 결과와 입찰함에 같은 줄을 세우므로
+ * 리터럴이 **셋**이 될 자리였고, 그것이 `bidCasesQueryKey` 가 닫은 바로 그 사고의 모양이다 —
+ * 한쪽을 고치면 캐시가 조용히 갈리고 무효화가 다른 화면에 닿지 않는다.
+ *
+ * **인자가 없다**: 계약에 질의 인자가 없고 응답이 **계정마다 같다**(그 operation 의 설명이
+ * 그렇게 적는다) — 계정을 키에 섞으면 세 화면이 서로의 답을 못 쓴다.
+ */
+export const DATA_FRESHNESS_QUERY_KEY: readonly [string] = ['data-freshness'];

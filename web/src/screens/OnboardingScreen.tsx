@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
 import {
   listSuggestions,
@@ -35,6 +35,8 @@ import {
   ITEM_STATE_DISPLAY,
   itemRowsOf,
   ONBOARDING_BANNER_LINK_SUFFIX,
+  ONBOARDING_ITEM_PARAM,
+  stepForItemParam,
   ONBOARDING_BANNER_PENDING_PREFIX,
   ONBOARDING_BANNER_PENDING_SUFFIX,
   ONBOARDING_BANNER_WHY,
@@ -231,7 +233,18 @@ function OnboardingFrame({ body, summary }: { readonly body: ReactNode; readonly
 
 function OnboardingWizard({ checklist }: { readonly checklist: OnboardingChecklist }) {
   const queryClient = useQueryClient();
-  /** 운영자가 고른 단계. `null` 이면 **서버가 말하는 첫 미완 단계**를 따라간다. */
+  /**
+   * 주소가 가리키는 항목의 단계(M18/18B D-8′ⓐ) — 워크시트의 「면허 입력하기」가 이 길로 온다.
+   *
+   * **어휘 밖의 값은 `null`** 이고 그때는 평소의 「첫 미완」 거동 그대로다(폴백으로 다른 단계를
+   * 열지 않는다 — 모르는 값이 조용히 「첫 단계」로 읽히면 묻지도 않은 자리가 열린다).
+   */
+  const [params] = useSearchParams();
+  const askedStep = stepForItemParam(params.get(ONBOARDING_ITEM_PARAM));
+  /**
+   * 운영자가 고른 단계. `null` 이면 **주소가 가리키는 단계**, 그것도 없으면 서버가 말하는 첫
+   * 미완 단계를 따라간다.
+   */
   const [picked, setPicked] = useState<OnboardingStepId | null>(null);
   /** 전략 단계에 **진행 중인 편집 세션**이 있는가 — 있으면 단계를 옮기지 않는다(아래 잠금의 사유). */
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -239,9 +252,34 @@ function OnboardingWizard({ checklist }: { readonly checklist: OnboardingCheckli
   const [advanceFrom, setAdvanceFrom] = useState<OnboardingStepId | null>(null);
   const profile = useQuery({ queryKey: PROFILE_QUERY_KEY, queryFn: readProfile });
 
+  /**
+   * **주소가 가리킨 단계로 초점을 옮긴다**(D-8′ⓐ) — 그 자리의 **단계 버튼**이다.
+   *
+   * 새 초점 자리를 만들지 않는 이유: 그 버튼이 이미 `aria-current="step"` 과 본문을 가리키는
+   * 배선을 쥐므로, 거기 서면 보조기기가 「어느 단계가 열렸는가」를 그 자리에서 받는다.
+   *
+   * **한 번만** 옮긴다: 운영자가 다른 단계를 누른 뒤에도 주소는 남아 있으므로, 매 렌더에 옮기면
+   * 손가락이 간 자리를 화면이 되돌린다. 표지로 찾는 것은 이 저장소의 관례다(폼이 첫 입력칸을
+   * 찾는 그 자리).
+   */
+  const movedToAsked = useRef(false);
+  useEffect(() => {
+    if (askedStep === null || movedToAsked.current) {
+      return;
+    }
+    movedToAsked.current = true;
+    document.querySelector<HTMLElement>(`[data-testid="onboarding-step-${askedStep}"]`)?.focus();
+  }, [askedStep]);
+
   const rows = itemRowsOf(checklist);
   const progress = progressOf(checklist);
-  const current = picked ?? nextStepWithPending(checklist, advanceFrom) ?? ONBOARDING_STEPS[0].id;
+  /*
+    차례가 **고른 것 → 주소 → 첫 미완**이다. 주소가 `picked` 를 **덮지 않는** 것이 요점이다:
+    운영자가 다른 단계를 누른 뒤에도 주소는 그대로 남아 있으므로, 주소를 먼저 보면 누른 자리가
+    되돌려진다. 저장 뒤의 걸음(`advanceFrom`)도 같은 이유로 주소보다 뒤에 있지 않다 —
+    `reread` 가 `picked` 를 비우고 그 다음 걸음은 **주소**가 아니라 첫 미완에서 와야 한다.
+  */
+  const current = picked ?? (advanceFrom === null ? askedStep : null) ?? nextStepWithPending(checklist, advanceFrom) ?? ONBOARDING_STEPS[0].id;
   /**
    * 쓰기가 끝나면 **서버에 다시 묻는다** — 쓰기의 200 을 완료로 세지 않는다.
    *
@@ -415,16 +453,31 @@ function SectionCard({
 
       {hasSteps(section) ? (
         <>
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul className="mt-2 flex flex-col gap-2">
             {rows.map((row) => (
-              <li key={row.item} className="flex flex-wrap items-center gap-2">
-                <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
-                <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
-                {row.prerequisite === null ? null : (
-                  <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
-                    선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
-                  </span>
-                )}
+              /*
+                **두 줄이다**(M18/18B D-1′). 첫 줄은 앞 판 그대로(이름 · 상태 · 선행)이고, 둘째 줄이
+                「채우면 무엇이 달라지는가」다 — 그 문면은 사전에만 있었고 **그리는 자리가 없었다**.
+
+                **접지 않는다**: 이 화면은 미완 계정의 첫 걸음이라 그 사실이 탭 한 번 뒤에 있으면
+                읽히지 않는다. 절이 이미 자기 사유를 보이는 줄로 두므로 관례도 같다.
+
+                상태 알약에 실어 보내지 않는 이유: 그 알약은 **자기 `why`** 를 쥔다(「선행 대기」가
+                무엇을 기다리는지). 한 자리에 두 사실을 실으면 둘이 그 자리를 다툰다.
+              */
+              <li key={row.item} className="flex flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
+                  <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
+                  {row.prerequisite === null ? null : (
+                    <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
+                      선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
+                    </span>
+                  )}
+                </span>
+                <span data-testid={`onboarding-why-${row.item}`} className="text-xs text-ink-soft">
+                  {ONBOARDING_ITEM_DISPLAY[row.item].why}
+                </span>
               </li>
             ))}
           </ul>

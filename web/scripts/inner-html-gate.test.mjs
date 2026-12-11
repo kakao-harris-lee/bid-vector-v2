@@ -42,6 +42,18 @@ function sourceFilesIn(dir) {
 /** DOM 에 HTML 글자를 **직접 꽂는** 속성 — 그 자리에 대입하는 꼴을 센다. */
 const HTML_SINK_PROPERTIES = ['innerHTML', 'outerHTML'];
 
+/**
+ * 그 속성에 쓰는 **대입 연산자 전부**(M18/18B D-25 · 18R-2 의 verifier 가 넘긴 것).
+ *
+ * 앞 판은 `=` 하나만 봤다 — `node.innerHTML += s` 는 같은 자리에 같은 글자를 꽂는데 **지나갔다**
+ * (덧붙이는 대입도 꽂는 것이다). 연산자를 열거하지 않고 TypeScript 가 「대입」이라 부르는 **구간
+ * 전부**를 받는다: 그 열거가 늘어도 이 술어는 따라간다.
+ *
+ * 구간의 끝 둘은 `FirstAssignment`(= `=`)와 `LastAssignment` 다 — 나누기 대입·논리 대입 셋을
+ * 포함해 그 사이가 전부 대입이다.
+ */
+const isAssignment = (kind) => kind >= ts.SyntaxKind.FirstAssignment && kind <= ts.SyntaxKind.LastAssignment;
+
 /** 인접 자리에 HTML 글자를 **끼워 넣는** 호출. */
 const HTML_SINK_CALLS = ['insertAdjacentHTML'];
 
@@ -81,7 +93,7 @@ export function innerHtmlSites(sourceText, fileName = 'anonymous.tsx') {
       sites.push('문자열 리터럴');
     } else if (
       ts.isBinaryExpression(node) &&
-      node.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+      isAssignment(node.operatorToken.kind) &&
       ts.isPropertyAccessExpression(node.left) &&
       HTML_SINK_PROPERTIES.includes(node.left.name.text)
     ) {
@@ -122,6 +134,25 @@ describe('HTML 을 그대로 꽂는 자리 (D-25)', () => {
     expect(
       innerHtmlSites("export const f = (n: HTMLElement, s: string) => { n.insertAdjacentHTML('beforeend', s); };\n"),
     ).toStrictEqual(['insertAdjacentHTML 호출']);
+  });
+
+  /**
+   * **대입은 `=` 하나가 아니다**(M18/18B D-25 · 18R-2 의 verifier 가 넘긴 것).
+   *
+   * 덧붙이는 대입도 같은 자리에 같은 글자를 꽂는데 앞 판은 **지나갔다**. 연산자를 열거하지 않고
+   * 「대입」 구간 전부를 받으므로, 아래 셋은 그 구간의 서로 다른 끝을 짚는 표본이다.
+   */
+  it.each([
+    { 연산자: '+=', 글자: 'n.innerHTML += s' },
+    { 연산자: '||=', 글자: 'n.innerHTML ||= s' },
+    { 연산자: '??=', 글자: 'n.outerHTML ??= s' },
+  ])('복합 대입도 걸린다 — $연산자', ({ 글자 }) => {
+    expect(innerHtmlSites(`export const f = (n: HTMLElement, s: string) => { ${글자}; };\n`).length).toBe(1);
+  });
+
+  /** 같은 구간의 **밖**은 세지 않는다 — 견주기는 꽂는 것이 아니다. */
+  it('견주기는 대입이 아니다', () => {
+    expect(innerHtmlSites('export const f = (n: HTMLElement, s: string) => n.innerHTML === s;\n')).toStrictEqual([]);
   });
 
   /** **음성 대조** — 이름이 닮았거나 읽기만 하는 자리는 세지 않는다. */

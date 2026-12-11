@@ -8,6 +8,8 @@ import { KeyValueRow } from '../components/KeyValueRow';
 import { termsOf } from '../display/editSessionDisplay';
 import {
   LICENSES_DECLARED_EMPTY_TEXT,
+  LICENSES_DECLARED_OFF_NOTE,
+  LICENSES_DECLARED_TOGGLE_NAME,
   QUALIFICATION_STATE_DISPLAY,
   qualificationStateOf,
 } from '../display/profileDisplay';
@@ -141,8 +143,15 @@ export function ProfileFactsCard({
             checked={form.licensesDeclared}
             onChange={(event) => setFacts({ ...form, licensesDeclared: event.target.checked })}
           />
-          면허를 입력함
-          <span className="text-xs text-ink-soft">(끄면 면허 목록을 비워 보냅니다)</span>
+          {LICENSES_DECLARED_TOGGLE_NAME}
+          {/* 덧말은 **선행 상태 넷 모두에서 참인 낱말**로 적는다(M18/18B D-21) — 이 자리에
+              분기가 없어 **조건 없이 늘 그려지므로**, 조건부로만 참인 낱말(「적어 둔 면허가
+              지워지고」·「돌아가」)은 설 수 없다. 이 절은 통째로 갈아 끼우므로 목록이 비워지고
+              그 상태가 되며, 적은 계정에게 손실의 경고는 그대로 선다. 그 거동을 재는 단언은
+              본문의 목록이 비는 것을 재는 test 와 **같은 자리**에 있다. */}
+          <span data-testid="licenses-declared-note" className="text-xs text-ink-soft">
+            {LICENSES_DECLARED_OFF_NOTE}
+          </span>
         </label>
         <div className="mt-2">
           <Button

@@ -13,6 +13,7 @@ import {
   NOTICE_AGENCY_LABEL,
   noticeStatusDisplayOf,
   SEARCH_LICENSE_NOT_JUDGED_TEXT,
+  unjudgedAxesBeyond,
 } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { deadlineStampOf } from '../display/timeDisplay';
@@ -206,14 +207,33 @@ export function NoticeCard({
  * 알약으로 되돌리면 어조·`aria-pressed` 배선·터치 하한·설명의 펼침이 함께 돌아온다 — 앞 판은
  * 그 컴포넌트를 우회해 설명이 `sr-only` 로 들어가 손가락이 갈 곳이 없었다.
  */
-function UnjudgedAxes({ axes }: { readonly axes: readonly string[] }) {
+export function UnjudgedAxes({
+  axes,
+  testId,
+}: {
+  readonly axes: readonly string[];
+  /**
+   * 그 묶음의 표지 — **자리마다 다르다**(M18/18B D-6′). 목록 머리(`suggestions-…`)와 카드
+   * (`suggestion-…`)가 **같은 렌더러**를 쓰고 표지로 갈린다: 같은 표지를 두 번 그리면 여정의
+   * `getByTestId` 가 strict 에서 모호해진다(셸의 로그아웃 둘과 같은 처방).
+   */
+  readonly testId: string;
+}) {
   const labelId = useId();
+  /*
+    **빈 묶음은 그리지 않는다**(D-6′) — 교집합이 전부를 가져가면 카드의 차집합이 빈다. 빈 표제는
+    「지원하지 않는 조건이 있다」고 말하면서 아무것도 보이지 않는 자리가 되고, 그 사실의 0 은
+    프로필 절의 제 문면이 따로 든다.
+  */
+  if (axes.length === 0) {
+    return null;
+  }
   return (
     <div className="mt-3">
-      <span id={labelId} data-testid="suggestion-unjudged-label" className="text-xs font-semibold text-ink-soft">
+      <span id={labelId} data-testid={`${testId}-label`} className="text-xs font-semibold text-ink-soft">
         {UNJUDGED_AXES_HEADING}
       </span>
-      <p role="group" aria-labelledby={labelId} data-testid="suggestion-unjudged" className="bv-qline mt-1">
+      <p role="group" aria-labelledby={labelId} data-testid={testId} className="bv-qline mt-1">
         {axes.map((axis) => (
           <StateBadge key={axis} display={displayOrUnknown(UNJUDGED_AXIS_DISPLAY, axis)} />
         ))}
@@ -226,10 +246,19 @@ export function SuggestionCard({
   suggestion,
   now,
   action,
+  commonUnjudgedAxes,
 }: {
   readonly suggestion: SuggestedNotice;
   readonly now: Date;
   readonly action: ReactNode;
+  /**
+   * 목록 머리가 이미 말한 축(M18/18B D-6′) — 이 카드는 **그 밖의 것**만 보인다.
+   *
+   * 목록이 내려 주는 이유: 교집합은 **목록 전체의 성질**이라 카드가 혼자 알 수 없다. 카드가
+   * 하는 일은 그 집합과 자기 목록의 차를 그리는 것뿐이고, 머리가 없는 자리(워크시트·검색
+   * 결과)는 이 카드를 쓰지 않는다.
+   */
+  readonly commonUnjudgedAxes: readonly string[];
 }) {
   return (
     <Card as="li" testId={`suggestion-card-${suggestion.noticeNumber}`} muted={suggestion.status === 'Cancelled'}>
@@ -251,7 +280,16 @@ export function SuggestionCard({
             testId="suggestion-license"
           />
         }
-        footer={<UnjudgedAxes axes={suggestion.unjudgedAxes} />}
+        /*
+          **공통은 머리 · 차이는 카드**(D-6′). 전부 같은 오늘의 응답에서는 이 자리가 비고(그러면
+          줄이 서지 않는다), 갈리는 날에는 그 카드에만 있는 축이 여기 선다.
+        */
+        footer={
+          <UnjudgedAxes
+            axes={unjudgedAxesBeyond(commonUnjudgedAxes, suggestion.unjudgedAxes)}
+            testId="suggestion-unjudged"
+          />
+        }
       />
     </Card>
   );

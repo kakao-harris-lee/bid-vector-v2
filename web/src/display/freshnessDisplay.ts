@@ -29,6 +29,22 @@ export const COLLECTION_BRANCH_LABEL = {
 } as const satisfies Record<BranchFreshness['branch'], string>;
 
 /**
+ * 갈래가 **모으는 것**의 이름(M18/18B D-2′) — 갈래 이름이 아니라 그 **대상**이다.
+ *
+ * 왜 둘째 이름이 필요한가: 갈래 이름에 「수집」이 들어 있어서 수집 전 상태의 줄이 「공고 수집
+ * **수집 전**」이 됐다(개찰 쪽은 「개찰 결과 수집 수집 전」). 이 slice 가 같은 표시 함수를 두
+ * 화면 더 쓰게 하므로 그 꼴을 **여기서 고친다** — 오늘의 공고의 그 줄도 함께 바뀐다.
+ *
+ * 쓰는 자리는 **수집 전 줄 하나**다(아래 꼴 표). 다른 판정의 줄은 갈래 이름이 맞는 자리다 —
+ * 「공고 수집 최신」은 **그 수집이** 최신이라는 말이고, 「공고를 아직 받지 못했습니다」는 **그
+ * 대상을** 받지 못했다는 말이다(지침 §3 의 「서비스가 아직 받지 못했다」 틀).
+ */
+export const COLLECTION_BRANCH_SUBJECT = {
+  NOTICE_LIST: '공고',
+  OPENING_RESULT_LIST: '개찰 결과',
+} as const satisfies Record<BranchFreshness['branch'], string>;
+
+/**
  * 판정의 **낱말** — 머리 줄이 쓰는 한 자리다.
  *
  * 어조·사유 칸을 **두지 않는다**(수정 r1 · cr M-3). 앞 판은 `StateDisplay` 꼴로 `tone`·`why` 를
@@ -57,6 +73,8 @@ interface BranchLineParts {
   readonly name: string;
   readonly label: string;
   readonly day: string | null;
+  /** 갈래가 모으는 것의 이름 — 수집 전 줄만 쓴다(D-2′). 표 밖 판정에서는 `null` 이다. */
+  readonly subject: string | null;
 }
 
 /**
@@ -81,7 +99,15 @@ const judgedBranchLine = ({ name, label, day }: BranchLineParts) => `${name} ${l
 const BRANCH_LINE_BY_VERDICT = {
   FRESH: judgedBranchLine,
   STALE: judgedBranchLine,
-  NEVER_COLLECTED: ({ name, label }: BranchLineParts) => `${name} ${label}`,
+  /*
+    **갈래 이름이 아니라 그 대상을 말한다**(M18/18B D-2′). 앞 판은 `${name} ${label}` 이라
+    「공고 수집 **수집 전**」이 섰다 — 「수집」이 두 번이다. 지침 §3 의 「서비스가 아직 받지
+    못했다」 틀로 옮기면 그 겹침이 사라지고 **같은 사실**을 말한다.
+
+    대상 이름이 없으면(표 밖 판정에서 온 호출) 앞 판의 꼴로 돌아간다 — 지어낼 이름이 없다.
+  */
+  NEVER_COLLECTED: ({ name, label, subject }: BranchLineParts) =>
+    subject === null ? `${name} ${label}` : `${subject}를 아직 받지 못했습니다`,
   // 판정 낱말을 **쓰지 않는다** — 「최신」도 「지연」도 말하지 않고 어디까지 모았는지만 말한다.
   // 날짜가 없는 날은 그 낱말이 **유일하게 말할 수 있는 것**이라 그때만 쓴다.
   NOT_JUDGED: ({ name, label, day }: BranchLineParts) =>
@@ -99,6 +125,19 @@ const BRANCH_LINE_BY_VERDICT = {
 const UNKNOWN_VERDICT_LINE = ({ name, label }: BranchLineParts) => `${name} ${label}`;
 
 /**
+ * 신선도를 **읽지 못했을 때**의 한 줄(M18/18B D-2′) — 결과와 입찰함에서 선다.
+ *
+ * **이름에 갈래가 들어 있다**(cr r1 L-7) — 이 문면은 개찰 갈래 **전용**이다(글자가 그 갈래를
+ * 말한다). 갈래 일반 이름으로 두면 그 줄이 공고 갈래를 받게 되는 날 조용히 거짓이 된다.
+ *
+ * 오늘의 공고는 그 자리에서 **아무 줄도 그리지 않는다**(그 화면의 사유는 그 자리의 주석이 든다 —
+ * 목록 자체가 「언제 것인가」의 답을 들고 있고, 모르는 것을 신선으로 보이는 쪽이 더 나쁘다).
+ * 이 두 화면은 다르다: 결과가 비어 있는 **까닭**이 이 줄이라, 침묵이 곧 「반영이 끝났다」로
+ * 읽힌다. 그래서 지침 §3 의 「서비스가 아직 받지 못했다」 틀로 **말한다**.
+ */
+export const OPENING_FRESHNESS_UNKNOWN_TEXT = '개찰 결과 수집 상태를 확인하지 못했습니다. 잠시 뒤 다시 확인해 주세요';
+
+/**
  * 「그 갈래가 언제 것인가」 한 줄(M17/17C D-9 · 리뷰 §7.4).
  *
  * 싣는 것은 **덮인 마지막 대상일**이고 「마지막으로 돈 시각」이 아니다 — 과거를 되걷는 갈래가
@@ -111,7 +150,11 @@ export function branchFreshnessTextOf(branch: BranchFreshness): string {
   const known = Object.hasOwn(FRESHNESS_VERDICT_LABEL, branch.verdict);
   const label = known ? FRESHNESS_VERDICT_LABEL[branch.verdict] : unknownStateDisplay(branch.verdict).label;
   const line = known ? BRANCH_LINE_BY_VERDICT[branch.verdict] : UNKNOWN_VERDICT_LINE;
-  return line({ name, label, day: branch.coveredThrough ?? null });
+  // 대상 이름도 **표에 있을 때만** 쓴다(갈래 이름과 같은 관례) — 모르는 갈래의 대상을 지어내지 않는다.
+  const subject = Object.hasOwn(COLLECTION_BRANCH_SUBJECT, branch.branch)
+    ? COLLECTION_BRANCH_SUBJECT[branch.branch]
+    : null;
+  return line({ name, label, day: branch.coveredThrough ?? null, subject });
 }
 
 /**
@@ -202,9 +245,31 @@ export function suggestionsEmptyDisplayOf(
 }
 
 /**
- * 공고 목록 갈래 한 줄 — 없으면 `undefined` 다. 계약이 갈래 전수를 싣지만 **이 화면은 자기
- * 갈래만** 보고, 없는 응답을 지어내지 않는다(배포 비틀림으로 갈래가 바뀌는 날의 모양이다).
+ * 갈래 하나를 고른다 — 없으면 `undefined` 다. 계약이 갈래 전수를 싣지만 **화면은 자기 갈래만**
+ * 보고, 없는 응답을 지어내지 않는다(배포 비틀림으로 갈래가 바뀌는 날의 모양이다).
+ *
+ * **고르는 자리가 하나다**(M18/18B D-2′): 갈래가 둘인데 `find` 를 두 번 적으면 한쪽만 고쳐지는
+ * 날이 온다. 내보내는 것은 아래 두 이름뿐이고 이 함수는 그 둘의 몸통이다 — 화면이 갈래 어휘를
+ * 인자로 받으면 「아무 갈래나 고르는」 자리가 생긴다.
  */
+function branchOf(
+  freshness: DataFreshness | undefined,
+  branch: BranchFreshness['branch'],
+): BranchFreshness | undefined {
+  return freshness?.branches.find((one) => one.branch === branch);
+}
+
+/** 공고 목록 갈래 — 빈 제안의 뜻을 가르는 자리가 쓴다. */
 export function noticeBranchOf(freshness: DataFreshness | undefined): BranchFreshness | undefined {
-  return freshness?.branches.find((one) => one.branch === 'NOTICE_LIST');
+  return branchOf(freshness, 'NOTICE_LIST');
+}
+
+/**
+ * 개찰 결과 수집 갈래 — **결과와 입찰함의 한 줄**이 쓴다(M18/18B D-2′).
+ *
+ * 그 두 화면이 보는 데이터가 개찰 축이라 공고 갈래를 함께 그리지 않는다 — 결과 화면이 답하지
+ * 않는 물음에 답하는 자리가 된다.
+ */
+export function openingBranchOf(freshness: DataFreshness | undefined): BranchFreshness | undefined {
+  return branchOf(freshness, 'OPENING_RESULT_LIST');
 }

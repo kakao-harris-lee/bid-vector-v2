@@ -546,6 +546,21 @@ export async function signIn(page: Page): Promise<void> {
 }
 
 /**
+ * 로그아웃 — **확인 단계를 지난다**(M18/18B D-4′).
+ *
+ * 걸음이 둘이 됐다: 첫 누름이 그 자리에서 확인을 열고, 확인 버튼이 세션을 끊는다. 걸음을 여정마다
+ * 적으면 그 꼴이 바뀌는 날 자리 다섯을 각자 고쳐야 한다 — 그래서 **한 자리**다.
+ *
+ * **넓은 폭의 자리를 쓴다**(`sign-out`) — 좁은 폭에서는 그 버튼이 탐색 패널 안이라 먼저 펼쳐야
+ * 한다. 폭을 못박는 일은 부르는 쪽의 몫이고 그 사유를 spec 이 적는다.
+ */
+export async function signOutThroughConfirm(page: Page): Promise<void> {
+  await page.getByTestId('sign-out').click();
+  await expect(page.getByTestId('sign-out-confirm')).toBeVisible();
+  await page.getByTestId('sign-out-confirm').click();
+}
+
+/**
  * 전략의 어휘 칸 하나를 **비운다** — 여정이 남긴 전역 상태를 되돌리는 자리다(M7/7E-2b).
  *
  * 화면이 아니라 **출하 API 로** 되돌린다: 실패 뒤 페이지가 어디에 있는지 알 수 없고, 되돌림은

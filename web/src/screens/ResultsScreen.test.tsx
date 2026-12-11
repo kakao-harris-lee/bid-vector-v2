@@ -24,7 +24,18 @@ import {
   PROVISIONAL_RANK_ONE_DISPLAY,
   type OpeningResultState,
 } from '../display/openingResultDisplay';
-import { RESULT_PENDING_SLOTS, RESULT_STAGE, isResultStage } from '../display/resultDisplay';
+import {
+  branchFreshnessTextOf,
+  OPENING_FRESHNESS_UNKNOWN_TEXT,
+  openingBranchOf,
+} from '../display/freshnessDisplay';
+import {
+  DATA_SCOPE_HEADING,
+  dataScopeSummaryTextOf,
+  RESULT_PENDING_SLOTS,
+  RESULT_STAGE,
+  isResultStage,
+} from '../display/resultDisplay';
 
 import { screenSlots } from '../routes';
 import { ResultsScreen } from './ResultsScreen';
@@ -160,12 +171,37 @@ function renderScreen() {
 
 const mocked = vi.mocked(queries);
 
+/**
+ * 수집 신선도 — **두 갈래가 든 응답**(M18/18B D-2′). 공고 갈래를 함께 싣는 이유는 화면이 자기
+ * 갈래만 고르는지를 재려는 것이다(한 갈래만 주면 그 단언이 공허하다).
+ */
+function freshness(overrides: Partial<queries.BranchFreshness> = {}): queries.DataFreshness {
+  return {
+    branches: [
+      { branch: 'NOTICE_LIST', coveredThrough: '2026-12-08', lastRunAt: null, verdict: 'FRESH' },
+      {
+        branch: 'OPENING_RESULT_LIST',
+        coveredThrough: '2026-12-01',
+        lastRunAt: null,
+        verdict: 'STALE',
+        ...overrides,
+      },
+    ],
+    notificationEvaluationUnavailableReason: 'RUN_LEDGER_ABSENT',
+    supportedBusinessDivisions: ['SERVICE'],
+    judgedQualificationAxes: ['QUAL_02_LICENSE'],
+    unjudgedQualificationAxes: ['QUAL_08_REGION'],
+    awardMethodScope: 'PUBLISHED_FLOOR_REQUIRED',
+  };
+}
+
 beforeEach(() => {
   vi.resetAllMocks();
   mocked.readSession.mockResolvedValue({ csrf: 'csrf-value', expiresAt: '2099-01-01T00:00:00Z' });
   mocked.listBidCases.mockResolvedValue([bidCase()]);
   mocked.readOpeningResult.mockResolvedValue(opening());
   mocked.readMyBidResults.mockResolvedValue(myBidResults());
+  mocked.readDataFreshness.mockResolvedValue(freshness());
 });
 
 afterEach(() => {
@@ -1169,6 +1205,25 @@ describe('화면 E — 잠정 1위 경고 카드', () => {
  * 세 번 했다.
  */
 describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
+  /**
+   * **요약 전수가 펼침 표지를 든다**(cr r2 L-3) — 모집단은 손 목록이 아니라 **수집**이다.
+   * 이 화면의 요약은 D-18 이 사본을 걷기 전까지 그 표지를 재는 단언의 모집단 밖이었다.
+   */
+  it('이 화면의 요약 전수가 펼침 표지를 든다', async () => {
+    const { container } = renderScreen();
+
+    await screen.findByTestId('results-pending-summary');
+    const summaries = [...container.querySelectorAll('details > summary')];
+
+    expect(summaries.length, '요약을 하나도 거두지 못했다').toBeGreaterThanOrEqual(1);
+    expect(
+      summaries
+        .filter((one) => one.querySelector('[data-testid="disclosure-marker"]') === null)
+        .map((one) => one.getAttribute('data-testid') ?? one.textContent),
+      '표지 없는 요약이 있다',
+    ).toStrictEqual([]);
+  });
+
   it('요약에서 내려온 둘이 이 패널에 있다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
@@ -1184,16 +1239,49 @@ describe('화면 E — 데이터 범위 패널 (17A D-4)', () => {
     }
   });
 
+  /**
+   * **제목은 요약 줄에 있다**(M18/18B D-7′ — 의도한 변화). 패널이 `details` 가 되면서 제목이
+   * `heading` 역할의 요소가 아니라 `summary` 안의 글자다 — 그 자리를 **글자로** 잰다(워크시트의
+   * 점진적 공개 관례와 같다: 그 요약도 제목을 `span` 으로 든다).
+   */
   it('제목이 데이터 범위이고 앞 제목이 남아 있지 않다', async () => {
     mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
     mocked.readMyBidResults.mockResolvedValue(myBidResults());
     renderScreen();
 
     const panel = await screen.findByTestId('results-pending');
-    expect(within(panel).getByRole('heading').textContent).toBe('데이터 범위');
+    expect(screen.getByTestId('results-pending-summary').textContent).toContain(DATA_SCOPE_HEADING);
     expect(panel.textContent ?? '', '앞 제목이 남았다').not.toContain('아직 없는 자리');
     // 걷어 낸 내부 어휘 — 「서버가 …을 내지 않습니다」가 사유로 돌아오지 않는다.
     expect(panel.textContent ?? '').not.toContain('서버가');
+  });
+
+  /**
+   * **접었지만 숨기지 않았다**(D-7′). 요약이 **수**를 말하므로 접힌 채로도 「아직 없는 것이
+   * 있다」는 사실이 선다. 그 수는 표의 길이에서 나온다 — 손으로 적으면 자리를 더하는 날 갈린다.
+   */
+  it('기본이 접힘이고 요약이 그 수를 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const panel = (await screen.findByTestId('results-pending')) as HTMLDetailsElement;
+    expect(panel.open, '기본이 펼침이면 줄인 것이 아니다').toBe(false);
+
+    const count = screen.getByTestId('results-pending-count');
+    expect(RESULT_PENDING_SLOTS.length, '표가 비면 아래 단언이 공허하다').toBeGreaterThan(0);
+    expect(count.textContent).toBe(dataScopeSummaryTextOf());
+    // **그 수가 표의 길이와 같은 수다**(cr r2 L-4). 위 등식은 호출부와 이 자리가 같은 무인자
+    // 호출을 쓰므로 동어반복에 가깝다 — 그려진 글자에서 수를 **다시 뽑아** 표의 길이와 맞댄다.
+    // 뽑는 자리가 **하나임을 함께 단언한다**(cr r3 L-3) — 그 문면에 수가 둘이 되는 날 첫 매치가
+    // 조용히 앞의 것을 집는다.
+    const numbers = count.textContent?.match(/\d+/gu) ?? [];
+    expect(numbers, '그 문면의 수가 하나가 아니다 — 첫 매치가 뜻을 잃는다').toHaveLength(1);
+    expect(numbers[0]).toBe(String(RESULT_PENDING_SLOTS.length));
+    // 수가 **보인다** — 시각 은폐로 내리면 접힌 요약이 아무것도 말하지 않는다.
+    expect(count.className, '수를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
+    // 요약 **안**에 있다 — 본문으로 내리면 접힌 동안 보이지 않는다.
+    expect(screen.getByTestId('results-pending-summary').contains(count)).toBe(true);
   });
 });
 
@@ -1261,5 +1349,66 @@ describe('화면 E — 수정 라운드 1 의 자리', () => {
 
     await screen.findByTestId('result-case-51');
     expect(screen.queryByTestId('result-demand-agency-51'), '공백뿐인 값이 자리를 만들었다').toBeNull();
+  });
+});
+
+/**
+ * **「개찰 결과가 어디까지 반영됐는가」 한 줄**(M18/18B D-2′ · 운영자의 UX·운영성 리뷰).
+ *
+ * 서버가 이미 주는 사실인데 오늘의 공고에만 서 있었다. 이 화면이 비어 있거나 건이 그대로일 때
+ * 그 까닭이 수집인지 내 기록인지를 운영자가 알 길이 없었다.
+ *
+ * 세 축을 잰다: **자기 갈래**를 고른다(공고 갈래가 섞여 있어야 공허하지 않다) · 문면이 표시
+ * 함수의 것과 **같다**(손으로 적지 않는다) · 못 읽었으면 **말한다**(침묵이 「반영이 끝났다」로
+ * 읽히는 자리다).
+ */
+describe('화면 E — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
+  it('개찰 갈래의 줄이 서고 문면이 표시 함수의 것과 같다', async () => {
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    const branch = openingBranchOf(freshness());
+
+    expect(branch).toBeDefined();
+    await waitFor(() => expect(line.textContent).toBe(branchFreshnessTextOf(branch!)));
+    // **자기 갈래만** 본다 — 공고 수집까지 말하면 이 화면이 답하지 않는 물음에 답한다.
+    expect(line.textContent).not.toContain('공고 수집');
+  });
+
+  /** 늦게 도착해 다시 바뀌는 값이라 **조용히 바뀌지 않는다**. */
+  it('그 줄이 상태 영역이다', async () => {
+    renderScreen();
+
+    expect((await screen.findByTestId('results-freshness')).getAttribute('role')).toBe('status');
+  });
+
+  /**
+   * **「읽는 중」은 「확인하지 못했다」가 아니다**(실측에서 걸렸다 — 첫 렌더가 실패 문면을
+   * 내밀었다). 노드는 live region 이라 **늘 서 있고**, 가라앉기 전에는 **아무 말도 하지
+   * 않는다**. 이 음성 대조가 그 둘을 한 값으로 접는 변이를 잡는다.
+   */
+  it('가라앉기 전에는 그 자리가 아무 말도 하지 않는다', async () => {
+    mocked.readDataFreshness.mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    expect(line.textContent).toBe('');
+    expect(line.getAttribute('role')).toBe('status');
+  });
+
+  it('개찰 갈래가 없으면 확인하지 못했다고 말한다 — 비우지 않는다', async () => {
+    mocked.readDataFreshness.mockResolvedValue({ ...freshness(), branches: [] });
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
+  });
+
+  it('신선도를 읽지 못해도 그 자리가 비지 않는다', async () => {
+    mocked.readDataFreshness.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    const line = await screen.findByTestId('results-freshness');
+    await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
   });
 });

@@ -90,6 +90,35 @@ function ScreenIcon({ slotId }: { readonly slotId: NavSlotId }) {
 /** 사이드바가 세는 종류 — 입찰함 화면과 **같은 질의 키**라 담기·전이의 무효화가 배지에 닿는다. */
 const BADGE_BID_KIND = 'REAL';
 
+/**
+ * 로그아웃이 서는 **두 자리**(M18/18B D-4′) — 넓은 폭의 사이드바 발치와 좁은 폭의 탐색 패널.
+ *
+ * 어휘를 닫는 이유: 확인 단계의 상태가 **자리**이고, 표지도 자리에서 나온다. 자리를 늘리면
+ * 아래 표가 `satisfies` 로 멈춰 표지를 함께 적게 된다.
+ */
+type SignOutPlace = 'sidebar' | 'more';
+
+/**
+ * 자리별 표지 — 같은 `testId` 를 두 번 그리면 여정의 `getByTestId` 가 strict 에서 모호해진다
+ * (cr L-1 의 처방 그대로). 확인·취소의 표지는 이 값에서 **유도한다**(사본 0).
+ */
+const SIGN_OUT_TEST_ID = {
+  sidebar: 'sign-out',
+  more: 'sign-out-more',
+} as const satisfies Record<SignOutPlace, string>;
+
+/** 로그아웃의 이름 — 첫 누름의 버튼과 확인 버튼이 **같은 행동**이라 한 자리에서 온다. */
+const SIGN_OUT_LABEL = '로그아웃';
+
+/**
+ * 확인 단계의 **설명 한 줄**(계약 D-4′).
+ *
+ * 둘째 문장은 실측이다: 그 명령은 **쥔 세션 하나**를 폐기하고(`BrowserAccessWorkflow.signOut` 이
+ * 세션 키의 지문으로 그 행만 거둔다), 계정의 모든 세션을 끊는 길은 설정의 다른 자리다. 그래서
+ * 「다른 기기의 로그인은 그대로」가 참이다.
+ */
+export const SIGN_OUT_CONFIRM_EXPLAIN = '이 기기에서 로그아웃합니다. 다른 기기의 로그인은 그대로입니다';
+
 function navLinkClass({ isActive }: { readonly isActive: boolean }): string {
   const tone = isActive ? 'bg-neutral-skin font-medium text-neutral-ink' : 'text-ink-soft hover:bg-neutral-skin';
   return `inline-flex min-h-11 shrink-0 items-center gap-2 rounded-md px-3 text-sm ${tone}`;
@@ -210,9 +239,27 @@ function ShellFrame() {
   const [more, setMore] = useState<{ readonly open: boolean; readonly at: string }>({ open: false, at: '' });
   const [signOutFailed, setSignOutFailed] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  /**
+   * 로그아웃을 **그 자리에서 한 번 더 확인하는 단계**(M18/18B D-4′) — 어느 **자리**가 열렸는가다.
+   *
+   * **자리별인 이유**: 로그아웃은 두 자리에 있고(사이드바 발치 · 「더 보기」 패널) CSS 로 배타적
+   * 이지만 **jsdom test 는 CSS 가 없어 둘 다 그려진다**. 상태가 하나면 두 자리의 확인이 동시에
+   * 열리고 `getByTestId` 가 strict 에서 모호해진다 — 버튼의 표지를 자리로 가른 그 사유의 형제다.
+   *
+   * 모달이 아니다: 포커스 덫을 두지 않고 바깥 자리도 계속 쓸 수 있다(「더 보기」와 같은 꼴).
+   */
+  const [confirmingAt, setConfirmingAt] = useState<SignOutPlace | null>(null);
   const mainRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement | null>(null);
   const firstRender = useRef(true);
+  /** 확인 묶음의 상자 — **바깥을 눌렀는가**를 그 상자로 가른다(열린 것은 하나라 ref 도 하나다). */
+  const confirmBoxRef = useRef<HTMLDivElement | null>(null);
+  /**
+   * 마지막으로 열렸던 자리 — 닫힌 **뒤에** 포커스를 돌려보낼 곳이다.
+   *
+   * 상태로 두지 않는 이유: 이 값이 바뀌어 다시 그려질 일이 없다(포커스는 커밋 뒤의 부수효과다).
+   */
+  const lastConfirmPlace = useRef<SignOutPlace | null>(null);
 
   // **세션 전 자리**에는 탐색을 그리지 않는다 — 로그인과 가입 둘이고, 그 화면에서 전역 탐색으로
   // 갈 수 있는 곳이 없다(M15/15B 가 가입을 더하면서 술어를 집합으로 바꿨다 — 「로그인이면」이라는
@@ -224,6 +271,8 @@ function ShellFrame() {
     setMore({ open: false, at: pathname });
     // 실패 알림도 그 자리의 것이다 — 남겨 두면 다른 화면까지 따라간다(cr L-7).
     setSignOutFailed(false);
+    // 확인 단계도 **그 자리의 것**이다(D-4′ · 위 둘과 같은 사유) — 자리를 옮기면 값으로 풀린다.
+    setConfirmingAt(null);
   }
   const moreOpen = more.open;
   const setMoreOpen = (open: boolean): void => {
@@ -297,6 +346,15 @@ function ShellFrame() {
     }
     const onKeyDown = (event: KeyboardEvent): void => {
       if (event.key === 'Escape') {
+        /*
+          **확인 단계가 먼저 닫힌다**(M18/18B D-4′). 좁은 폭의 확인 묶음은 이 패널 **안**에
+          서므로, 가드가 없으면 Escape 한 번이 **둘을 함께** 닫는다 — 확인을 그만두려 누른
+          키가 패널째 치우고, 운영자는 어디로 갔는지 모른다. 안쪽이 열려 있으면 이 핸들러는
+          아무것도 하지 않고 아래 확인 쪽 핸들러가 받는다.
+        */
+        if (confirmingAt !== null) {
+          return;
+        }
         setMore({ open: false, at: pathname });
         moreButtonRef.current?.focus();
       }
@@ -305,7 +363,77 @@ function ShellFrame() {
     return () => {
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [moreOpen, pathname]);
+  }, [moreOpen, pathname, confirmingAt]);
+
+  /**
+   * 확인 단계를 닫는다 — **포커스를 연 버튼으로 돌린다**(「더 보기」와 같은 처방).
+   *
+   * 첫 누름의 버튼은 확인 묶음으로 바뀌어 사라지므로, 돌려보내지 않으면 포커스가 문서 몸통에
+   * 떨어진다(키보드 운영자가 자리를 잃는다).
+   */
+  const closeSignOutConfirm = (): void => {
+    setConfirmingAt(null);
+  };
+
+  /**
+   * 확인 단계의 **포커스 두 방향**(D-4′) — 열면 확인 버튼으로, 닫으면 연 버튼으로.
+   *
+   * 효과로 두는 까닭은 **시점**이다: 어느 쪽이든 그 버튼은 이 렌더가 커밋된 **뒤에** 서므로,
+   * 누름 처리 안에서 찾으면 아직 없는 노드를 찾는다. 열림·닫힘을 한 효과가 들어 두 방향이 서로
+   * 어긋날 자리가 없다.
+   *
+   * 자리를 **표지로** 찾는다(`ActionForm` 이 첫 입력칸을 찾는 관례와 같다) — 공유 버튼에 ref
+   * 인자를 더하면 그 컴포넌트의 공개 표면이 호출부 백여 곳을 향해 넓어진다.
+   */
+  useEffect(() => {
+    if (confirmingAt !== null) {
+      lastConfirmPlace.current = confirmingAt;
+      // DOM 차례의 첫 버튼이 확인이다(그 다음이 취소) — 묶음 안에서만 찾으므로 자리가 섞이지 않는다.
+      confirmBoxRef.current?.querySelector<HTMLElement>('button')?.focus();
+      return;
+    }
+    const place = lastConfirmPlace.current;
+    if (place === null) {
+      return;
+    }
+    lastConfirmPlace.current = null;
+    document.querySelector<HTMLElement>(`[data-testid="${SIGN_OUT_TEST_ID[place]}"]`)?.focus();
+  }, [confirmingAt]);
+
+  /**
+   * **Escape 와 바깥 누름으로 닫는다**(D-4′ — 계약의 「다른 곳을 누르거나 취소하면 닫힌다」).
+   *
+   * 바깥 누름은 이 저장소의 **새 꼴**이다(「더 보기」도 그렇게 닫지 않는다). 리스너를 셸 한
+   * 자리에 두는 이유는 상태가 여기 있기 때문이고, 자리가 둘이어도 열린 것은 하나다.
+   *
+   * `pointerdown` 이다 — `click` 으로 두면 눌렀다 바깥에서 뗀 동작이 닫지 못하고, 터치에서
+   * 특히 흔한 꼴이다. 모달이 아니라 **포커스를 가두지 않는다**: 바깥 자리도 계속 쓸 수 있는
+   * 것이 disclosure 의 뜻이다.
+   */
+  useEffect(() => {
+    if (confirmingAt === null) {
+      return undefined;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        closeSignOutConfirm();
+      }
+    };
+    const onPointerDown = (event: PointerEvent): void => {
+      const box = confirmBoxRef.current;
+      // 상자 **안**의 누름은 그 묶음의 일이다 — 확인·취소 버튼이 자기 일을 하기 전에 닫지 않는다.
+      if (box !== null && event.target instanceof Node && box.contains(event.target)) {
+        return;
+      }
+      closeSignOutConfirm();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('pointerdown', onPointerDown);
+    return () => {
+      document.removeEventListener('keydown', onKeyDown);
+      document.removeEventListener('pointerdown', onPointerDown);
+    };
+  }, [confirmingAt]);
 
   async function runSignOut(): Promise<void> {
     setSigningOut(true);
@@ -329,14 +457,76 @@ function ShellFrame() {
   /**
    * 로그아웃은 **두 자리**에 있다(사이드바 · 설정 패널). 같은 `testId` 를 두 번 그리면
    * 여정이 `getByTestId('sign-out')` 를 쓰는 순간 strict mode 위반이다(cr L-1) — 자리로 가른다.
+   *
+   * **첫 누름은 요청을 내지 않는다**(M18/18B D-4′): 그 자리에서 확인 단계를 열 뿐이다. 세션을
+   * 끊는 것은 되돌릴 수 없는 일이고, 좁은 폭에서는 이 버튼이 탐색 패널 안에 있어 **지나는 손가락**
+   * 에 닿는다. 모달을 띄우지 않는다 — 같은 자리가 묶음으로 바뀐다.
    */
-  const signOutButtonAt = (testId: string) => (
-    <Button tone="secondary" onClick={() => void runSignOut()} disabled={signingOut} testId={testId}>
-      로그아웃
-    </Button>
-  );
-  const signOutButton = signOutButtonAt('sign-out');
-  const signOutButtonInMore = signOutButtonAt('sign-out-more');
+  const signOutAt = (place: SignOutPlace) => {
+    const testId = SIGN_OUT_TEST_ID[place];
+    if (confirmingAt !== place) {
+      return (
+        <Button
+          tone="secondary"
+          onClick={() => setConfirmingAt(place)}
+          disabled={signingOut}
+          testId={testId}
+        >
+          {SIGN_OUT_LABEL}
+        </Button>
+      );
+    }
+    return (
+      <div
+        ref={confirmBoxRef}
+        role="group"
+        aria-labelledby={`${testId}-explain`}
+        data-testid={`${testId}-confirm-box`}
+        className="flex flex-col gap-2"
+      >
+        {/*
+          **무엇이 일어나는지 한 줄**(계약 D-4′). 물음 문장을 두지 않는다 — 두면 한 줄이 둘이
+          되거나 설명을 잃는다. 물음의 몫은 버튼 글자가 한다.
+
+          둘째 문장은 **서버의 세션 종료 범위**다(실측: 그 명령은 쥔 세션 키 하나를 폐기한다 —
+          계정의 모든 세션을 끊는 길은 설정의 다른 자리다).
+        */}
+        <p id={`${testId}-explain`} className="text-xs text-ink-soft">
+          {SIGN_OUT_CONFIRM_EXPLAIN}
+        </p>
+        <div className="flex flex-wrap gap-2">
+          {/*
+            확인 버튼의 글자는 **그 행동의 이름**이다(팀장 확정) — 「확인」으로 두면 무엇을
+            확인하는지 버튼만 보고 알 수 없다.
+
+            어조는 `danger` 다: 어조 표가 「파괴적 행동과 **그 확인 단계**」를 그 이름에 둔다.
+          */}
+          <Button
+            tone="danger"
+            onClick={() => void runSignOut()}
+            disabled={signingOut}
+            testId={`${testId}-confirm`}
+          >
+            {SIGN_OUT_LABEL}
+          </Button>
+          {/*
+            물러서는 버튼은 **낱말과 어조가 형제들과 같다**(M18/18B D-13). 같은 꼴의 확인 단계가
+            이 저장소에 다섯 있고 전부 「그만두기」를 쓴다 — 「취소」로 두면 한 제품이 같은 일을
+            두 낱말로 부르고, 이 화면에서 「취소」는 **공고의 상태**를 가리키는 낱말이기도 하다.
+
+            글자를 상수로 빼지 않는다: 이 저장소는 일반 조작 낱말(「보내기」·「확인」·「고치기」·
+            「적용」·「그만두기」)을 JSX 글자로 두고, 사전에 모으는 것은 **도메인 문면**이다.
+            그 가운데 하나만 상수로 빼면 형제들과 어긋난다.
+          */}
+          <Button tone="secondary" onClick={closeSignOutConfirm} testId={`${testId}-cancel`}>
+            그만두기
+          </Button>
+        </div>
+      </div>
+    );
+  };
+  const signOutButton = signOutAt('sidebar');
+  const signOutButtonInMore = signOutAt('more');
 
   return (
     <div data-testid="app-shell" className="min-h-screen bg-page text-ink">

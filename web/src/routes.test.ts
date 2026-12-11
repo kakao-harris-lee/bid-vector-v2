@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ONBOARDING_PATH } from './display/onboardingDisplay';
 import { LOGIN_PATH, SIGN_UP_PATH } from './paths';
 import { fallbackRoute, loginRoute, PRE_SESSION_PATHS, screenRoutes, screenSlots, signUpRoute } from './routes';
 
@@ -81,5 +82,20 @@ describe('이 slice 가 채운 자리', () => {
       'worksheet',
     ]);
     expect(screenSlots.filter((slot) => slot.element === undefined)).toStrictEqual([]);
+  });
+});
+
+/**
+ * **시작하기 주소가 자리 표와 같다**(M18/18B D-8′ⓐ).
+ *
+ * 표시층이 그 경로를 **글자로** 든다(라우트 표를 들여오면 화면 → 표 → 화면 고리가 생긴다 —
+ * `paths.ts` 의 KDoc 이 그 사유를 든다). 그래서 둘이 갈리지 않는 것은 이 등식이 든다.
+ */
+describe('시작하기 주소 (18B D-8′ⓐ)', () => {
+  it('표시층의 경로가 자리 표의 경로와 같다', () => {
+    const slot = screenSlots.find((one) => one.id === 'onboarding');
+
+    expect(slot, '시작하기 자리가 표에 없다 — 이 단언이 공허하다').toBeDefined();
+    expect(ONBOARDING_PATH).toBe(slot!.path);
   });
 });
