@@ -7,6 +7,7 @@ import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { termsOf } from '../display/editSessionDisplay';
 import {
+  LICENSES_DECLARED_EMPTY_TEXT,
   LICENSES_DECLARED_OFF_NOTE,
   LICENSES_DECLARED_TOGGLE_NAME,
   QUALIFICATION_STATE_DISPLAY,
@@ -75,9 +76,19 @@ export function ProfileFactsCard({
             testId="profile-business-types"
             absence="notEntered"
           />
+          {/*
+            **입력 여부가 가른다 — 목록의 길이가 아니다**(계약 갱신 ⑦ D-35). 입력했는데 목록이
+            비었으면 그 빈 목록은 부재가 아니라 **답**이고(면허를 갖지 않은 계정), 그 값을 사전이
+            든다. 길이로 부재 사유를 고르면 같은 카드의 배지가 「입력함」인데 이 줄이 「아직 입력
+            전」이라 말한다 — `qualificationStateOf` 가 길이로 추론하지 않는 것과 같은 까닭이다.
+          */}
           <KeyValueRow
             label="면허"
-            value={profile.licenseNames.length === 0 ? null : profile.licenseNames.join(', ')}
+            value={
+              profile.licensesDeclared
+                ? (profile.licenseNames.join(', ') || LICENSES_DECLARED_EMPTY_TEXT)
+                : null
+            }
             testId="profile-licenses"
             absence="notEntered"
           />

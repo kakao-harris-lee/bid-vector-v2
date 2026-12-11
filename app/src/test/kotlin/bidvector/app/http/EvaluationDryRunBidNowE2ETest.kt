@@ -205,7 +205,7 @@ class EvaluationDryRunBidNowE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 

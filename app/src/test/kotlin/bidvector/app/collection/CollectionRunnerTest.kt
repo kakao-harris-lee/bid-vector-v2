@@ -11,6 +11,7 @@ import bidvector.procurement.CollectionRunStore
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeRepository
 import bidvector.procurement.NoticeSourcePort
 import bidvector.procurement.ObservationKey
@@ -22,6 +23,7 @@ import bidvector.procurement.RawObservationStore
 import bidvector.procurement.RowDiscriminator
 import bidvector.procurement.SourceBatch
 import bidvector.procurement.SourceEndpoint
+import bidvector.procurement.StatusObservationOutcome
 import bidvector.procurement.TruncationCause
 import bidvector.sharedkernel.Resolution
 import bidvector.workflow.collection.COLLECTION_RANGE_POLICY
@@ -147,11 +149,13 @@ class CollectionRunnerTest {
         ): ObservationKey = throw failure
     }
 
-    private class InsertingNotices : NoticeRepository {
+    private class InsertingNotices(
+        private val status: StatusObservationOutcome = StatusObservationOutcome.NOT_OBSERVED,
+    ) : NoticeRepository {
         override fun persist(
             command: NoticeCollected,
             observationKey: ObservationKey,
-        ) = PersistOutcome.Inserted
+        ) = NoticePersistResult(PersistOutcome.Inserted, status)
 
         override fun find(id: NoticeId) = error("사용하지 않는다")
     }
@@ -245,8 +249,10 @@ class CollectionRunnerTest {
                 "collection start from=2026-09-01 to=2026-09-01 sources=construction",
                 "collection slot date=2026-09-01 source=construction received=2 normalized=2 duplicate=0 " +
                     "dropped=0 dropReasons={} sourceTotal=2 pages=1 truncated=none unknownFields=0 " +
-                    "quotaExceeded=0 backoffSkipped=0 inserted=2 updated=0 unchanged=0 rejected=0",
-                "collection finished slots=1 truncatedSlots=0 halted=false exit=0",
+                    "quotaExceeded=0 backoffSkipped=0 inserted=2 updated=0 unchanged=0 rejected=0 " +
+                    "noticeKindCarried=0 statusMoved=0 unknownNoticeKind=0 statusRejected=0",
+                "collection finished slots=1 truncatedSlots=0 noticeKindCarried=0 statusMoved=0 " +
+                    "unknownNoticeKind=0 statusRejected=0 halted=false exit=0",
             )
         exits.codes shouldContainExactly listOf(0)
     }
@@ -264,12 +270,35 @@ class CollectionRunnerTest {
             .run(DefaultApplicationArguments())
 
         truncatedExits.codes shouldContainExactly listOf(2)
-        truncated.written.last() shouldBe "collection finished slots=1 truncatedSlots=1 halted=false exit=2"
+        truncated.written.last() shouldBe
+            "collection finished slots=1 truncatedSlots=1 noticeKindCarried=0 statusMoved=0 " +
+            "unknownNoticeKind=0 statusRejected=0 halted=false exit=2"
         quotaExits.codes shouldContainExactly listOf(2)
         quota.written.any {
             it.startsWith("collection halted cause=QuotaExhausted date=2026-09-01 source=construction")
         } shouldBe
             true
+    }
+
+    /**
+     * **M18/18C D-9 · D-10′** — 상태 축 계수 셋이 마침 줄에 **값으로** 실린다. 위 두 test 는 0 만
+     * 보므로 「자리는 있는데 늘 0 을 싣는다」와 「자리가 센다」를 가르지 못한다 — 처분을 심어 그 축을
+     * 따로 잰다.
+     */
+    @Test
+    fun `마침 줄이 상태 축 계수를 값으로 싣는다`() {
+        val lines = Lines()
+
+        runner(
+            useCase(notices = InsertingNotices(StatusObservationOutcome.UNRECOGNIZED)),
+            listOf(source(listOf(observation("N-1"), observation("N-2")))),
+            lines,
+            Exits(),
+        ).run(DefaultApplicationArguments())
+
+        lines.written.last() shouldBe
+            "collection finished slots=1 truncatedSlots=0 noticeKindCarried=2 statusMoved=0 " +
+            "unknownNoticeKind=2 statusRejected=0 halted=false exit=0"
     }
 
     @Test
@@ -318,7 +347,7 @@ class CollectionRunnerTest {
                 override fun persist(
                     command: NoticeCollected,
                     observationKey: ObservationKey,
-                ): PersistOutcome = throw IllegalStateException("GET https://host/op?serviceKey=$secretKey failed")
+                ): NoticePersistResult = throw IllegalStateException("GET https://host/op?serviceKey=$secretKey failed")
 
                 override fun find(id: NoticeId) = error("사용하지 않는다")
             }

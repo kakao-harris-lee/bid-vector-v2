@@ -1,6 +1,7 @@
 package bidvector.adapters.persistence
 
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeStatus
 import bidvector.procurement.mayOverwrite
 import bidvector.sharedkernel.Provenance
 import java.math.BigDecimal
@@ -123,18 +124,26 @@ private fun NoticeRow.keepingDescriptionWhereAbsentIn(incoming: NoticeRow): Noti
  * 독립 판단한다(`mergeBaseAmount`·`mergeEstimatedAmount`·`mergeAllocatedBudget`). floor_rate는
  * provenance 축이 없어(V1 migration KDoc) 존재 가드만 받는다 — 유입 값이 있으면 항상 쓴다. 분류·서술 열도 같은 가드다
  * ([keepingClassificationWhereAbsentIn]·[keepingDescriptionWhereAbsentIn]).
+ *
+ * **[status]는 쓸 상태를 받는다**(M18/18C 수정 라운드 2, cr r2 LOW-e). 상태는 merge 판단의 입력이
+ * 아니다 — 유입 행의 상태 칸은 이 함수가 한 번도 읽지 않는다(세 금액 축과 분류·서술만 읽는다). 앞
+ * 판은 잠근 행의 값을 싣고 호출부가 `copy` 로 덮었는데, 그러면 **같은 칸을 두 자리가 쓴다**. 받게
+ * 하면 쓰는 자리가 하나이고 그 값은 호출부에서 전이 함수가 낸 것이다(문자열을 되읽는 자리가 늘지
+ * 않는다 — 호출부가 이미 그 타입을 들고 있다).
  */
 internal fun mergeNoticeRow(
     existing: NoticeRow,
     incoming: NoticeCollected,
+    status: NoticeStatus,
 ): NoticeRow {
-    val incomingRow = incoming.toNoticeRow()
+    val incomingRow = incoming.toNoticeRow(status)
     val base = mergeBaseAmount(existing, incomingRow, incoming.baseAmount?.amount?.provenance)
     val estimated = mergeEstimatedAmount(existing, incomingRow, incoming.estimatedAmount?.amount?.provenance)
     val allocated = mergeAllocatedBudget(existing, incomingRow, incoming.allocatedBudget?.provenance)
 
     return existing
         .copy(
+            status = status.name,
             baseAmountWon = base.won,
             baseAmountCurrency = base.currency,
             baseAmountVat = base.vat,

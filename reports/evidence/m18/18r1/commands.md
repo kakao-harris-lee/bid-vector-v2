@@ -3,7 +3,8 @@
 acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.yml`). 아래 수는 전부 명령의
 출력에서 왔고, 손으로 옮긴 수는 없다. 출력 전문은 싣지 않는다(핵심 결과 한 줄).
 
-**아래 표는 수정 라운드 2 의 마지막 산출물 커밋에서 다시 돌린 결과다.** `web` job 은 전부 다시
+**아래 표는 verifier 잔여 라운드의 마지막 커밋에서 돌린 결과다.** 그 뒤의 main 따라잡기 병합은
+산출물을 움직이지 않았다(아래 절). `web` job 은 전부 다시
 돌렸고(여정 포함), `container` 는 이 라운드가 **닿는 명령**만 다시 돌렸다 — 어느 쪽인지는 그
 절이 열로 가른다.
 
@@ -16,15 +17,42 @@ acceptance 는 계약 그대로 **CI 의 명령**이다(`.github/workflows/ci.ym
 | W-3 | `npm run typecheck` | 0 | 두 프로그램 모두 출력 없음 |
 | W-4 | `npm run gate:src-tree` | 0 | 경계 전제 성립(한 줄 요약) |
 | W-5 | `npm run api:types:check` | 0 | 생성 타입이 OpenAPI 와 바이트까지 같다 |
-| W-6 | `npm run test` | 0 | 파일 82 · test 2415 통과 |
+| W-6 | `npm run test` | 0 | 파일 82 · test 2473 통과 |
 | W-7 | `npm run gate:tests` | 0 | 등록부 기준 skipped/todo/failed 0 |
 | W-8 | `npm run build` | 0 | 산출물 94(js 1 · css 1 · woff2 92) |
 | W-9 | `npm run gate:boundary-canary` | 0 | 메인·워커 두 그래프에서 거부 |
 | W-10 | `npm run test:e2e` | 0 | 셸 스모크 39 통과 · 건너뜀 0 · spec 4/4 |
 | W-11 | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | BUILD SUCCESSFUL |
 | W-12 | `npm run test:e2e:journey` | 0 | 여정 39 통과 · flaky 0 · 건너뜀 0 · spec 12/12 |
+| 더함 | `./gradlew --no-daemon leakPatternGate` (빌드 래퍼) | 0 | evidence 를 편집하는 라운드의 acceptance 에 든다 |
+| 더함 | 중복 래칫 **web 축** | 0 | 관측 0 / 한도 0 |
 
-`npm run test` 의 수는 착수 때 2337 이었다 — 이 slice 가 더한 단언이 그 차이다.
+**두 명령을 acceptance 에 넣은 사유**(verifier L-2). 이 slice 는 web 전용이라 Kotlin `check` 를
+acceptance 에서 뺐는데, 그 묶음의 누출 패턴 게이트가 **`reports/evidence/` 를 훑는다** — 산출물이
+아니라 장부가 그 게이트의 입력이다(병합 전 라운드에서 CI 가 그 사실로 붉었다). 중복 래칫은 전체
+스크립트가 Kotlin CPD 리포트를 요구해 그것 없이는 exit 2 로 멈추므로, **그 스크립트의 web 축
+함수와 등재된 한도**로 잰다(손으로 적은 기대값 없음).
+
+| 라운드 | 누출 패턴 게이트 | 중복 래칫 web 축 |
+| --- | --- | --- |
+| 병합 라운드(`6917b8d21`) | 0 | 0 |
+| verifier 잔여 라운드 | 0 | 0 |
+| main 따라잡기(이 판정 SHA) | 0 | 0 |
+
+### main 따라잡기 — pulse(#256)가 먼저 머지되어 (2026-12-11)
+
+main 의 보호 규칙이 「머지되는 브랜치는 main 의 지금 판을 품어야 한다」를 요구해 한 번 따라잡았다.
+**산출물은 움직이지 않았다** — 계약 갱신 ⑧ 의 커밋부터 이 판정 SHA 까지
+`git diff --name-only -- web docker` 가 **빈 출력**이고, 병합 전 겹침도 0 이었다(pulse 가 들인
+여덟 경로 ∩ 이 slice 의 40 파일 = ∅ · `comm -12` 빈 출력). 그래서 스모크 · 여정 · `container` 는
+다시 돌리지 않았다 — 그 축의 정본은 이 head 의 PR CI 다.
+
+이 head 에서 다시 돌린 것(전부 exit 0): `lint` · `typecheck` · `gate:src-tree` ·
+`npm run test`(**2473**) · `gate:tests` · `build` · `gate:boundary-canary` · `leakPatternGate` ·
+중복 래칫 web 축.
+
+`npm run test` 의 수는 착수 때 2337 이었다. 그 뒤 이 slice 가 단언을 더했고, main 병합이 18A 의
+단언을 들여왔다 — rollback 의 ⑤(되돌린 트리 2367)와 이 수의 차이가 **이 slice 의 몫**이다.
 
 **rollback 좌표의 실재 확인**(cr r2 M-5). `rollback.md` 의 `실측 HEAD` 는 `git rev-parse HEAD` 의
 출력 그대로이고, 그 값이 이 저장소의 객체인지를 다음으로 잰다 — 앞 라운드의 값은 손으로 옮겨져
@@ -74,7 +102,7 @@ web 이미지는 번들을 자기 안에서 굽고 서체 라이선스 원문을
 | S-21a | `./gradlew --no-daemon :app:bootJar` (빌드 래퍼) | 0 | 그대로 | 위 W-11 과 같은 산출물 |
 | S-21b | `docker build -f docker/app.Dockerfile -t bidvector/app:local .` | 0 | 그대로 | 이미지 생성 |
 | S-21c | `./tools/local-tls-build.sh` | 0 | **다시** | web·proxy 두 이미지 · caddy 바이너리 해시 일치 |
-| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | **다시** | `/srv` 파일 95 · size 76,411,040 / cap 90,000,000 |
+| S-22b2 | `./tools/image-hygiene-check.sh bidvector/web:local …-web.properties` | 0 | **다시** | `/srv` 파일 95 · size 는 cap(90,000,000) 아래 — 정확한 수는 게이트 출력이 든다 |
 | S-22b3 | `./tools/image-hygiene-check.sh bidvector/proxy:local …-proxy.properties` | 0 | 그대로 | 통과 |
 | S-22e2 | `./tools/vuln-scan-check.sh bidvector/web:local web …` | 0 | **다시** | 차단 후보(HIGH·CRITICAL, only-fixed) **0** · 미등재 0 |
 | S-26 | `./tools/local-tls-smoke.sh` | 0 | **다시** | 로컬 패키징 스모크 통과 |
@@ -181,6 +209,52 @@ L-1 의 변이(우리 트리에 같은 이름의 디렉터리)는 번들러가 �
 꼴이라 **단위 자리에서** 쟀다: 같은 이름의 디렉터리에서 온 원천은 위반 1, 설치본의 그 자리에서
 온 원천은 위반 0(절대 경로 꼴 포함).
 
+### verifier 잔여 라운드 — 틈의 실측과 술어를 바꾼 뒤의 재측정
+
+**고치기 전에 쟀다**(버릴 clone · 판정 SHA 의 트리). verifier 의 우회 넷이 그 판에서 **전부
+초록**이었고 산출물에 실렸다: 스타일시트의 프로토콜 상대 IP(원문 0 · 빌드 0 · 출하 CSS 에 그대로)
+· 진입 문서의 역빗금 연결 힌트 · 문자 참조로 적은 빗금 · 프로토콜 상대 IP 스크립트(셋 다 원문 0 ·
+빌드 0 · `dist/index.html` 에 실림).
+
+**모집단과 전제**(설계가 실측과 부딪치지 않는지 먼저 봤다):
+
+| 무엇 | 실측 |
+| --- | --- |
+| 스타일시트 후보(원문 둘 + 출하 CSS) | 248 · 그 가운데 **역빗금이 든 후보 0**(설계 전제 성립) |
+| 우리 원문의 문자열 리터럴 | 7,880 · 그 가운데 주소는 하나(나라장터) |
+| 진입 문서의 속성값 | 원문 9 · 출하 13 |
+| 번들러가 더하는 꼴 | `script[src type]` 이 `script[crossorigin src type]` 로 바뀌고 `link[crossorigin href rel]` 한 줄이 선다 — **두 번의 빌드에서 같았다** |
+
+**새 ⊇ 옛**(같은 모집단 · 두 트리에서):
+
+| 트리 | 옛 적중 | 새 적중 | 옛 ⊄ 새 | 새로 걸린 자리 |
+| --- | --- | --- | --- | --- |
+| 착수 base | 2 | 2 | **없음** | 없음 |
+| 판정 트리 | 1 | 1 | **없음** | 없음 |
+
+| 변이 | 적용 | 표적 exit(원문 · 빌드) |
+| --- | --- | --- |
+| 프로토콜 상대 IP(`url()`) | 1/1 | **1 · 1** (앞 판 0 · 0) |
+| 절대 주소(앞 판도 잡던 꼴) | 1/1 | 1 · 1 |
+| 점 없는 호스트 | 1/1 | 1 · 1 |
+| `url()` 없는 문자열(`image-set`) | 1/1 | 1 · 1 |
+| 이스케이프한 빗금 | 1/1 | 1 · 1 (앞 판은 원문 0) |
+| 진입 문서 — 역빗금 연결 힌트 | 1/1 | **1 · 1** (앞 판 0 · 0) |
+| 진입 문서 — 문자 참조로 적은 빗금 | 1/1 | **1 · 1** (앞 판 0 · 0) |
+| 진입 문서 — 프로토콜 상대 IP 스크립트 | 1/1 | **1 · 1** (앞 판 0 · 0) |
+| 진입 문서 — 우리 출처의 연결 힌트 | 1/1 | 1 · 1 (꼴 등식이 든다) |
+| 진입 문서 — 인라인 스크립트 | 1/1 | 1 · 1 |
+| 진입 문서 — 새로 고침 메타 | 1/1 | 1 · 1 |
+| 4 다시 원격에서(CDN 한 줄) | 1/1 | 1 · 1 |
+| 2′ 서체 자산의 원천 디렉터리 | 1/1 | 빌드 1 |
+| **음성** 꼴을 지킨 루트 상대 값 | 1/1 | **0 · 0** |
+| **음성** 우리 자산 `url()` | 1/1 | 0 · 0 |
+| **음성** 자료를 품은 주소 | 1/1 | 0 · 0 |
+
+되돌린 뒤 `git status --porcelain` 빈 출력을 행마다 확인했다. 「루트 상대 자산을 **요소로 더하는**」
+꼴은 음성이 아니라 양성이다 — 출처는 우리 것이지만 **문서의 꼴**이 바뀌므로 D-28 이 든다. 그래서
+출처 축의 음성 대조는 **꼴을 지킨 채 값만** 바꾼다.
+
 ### 수정 라운드 2 — 리뷰어가 고안한 우회와 재측정
 
 리뷰 r2 의 변이 가운데 **셋이 통과**했다(어두운 판의 면 바꿔치우기 · 앵커 꼴 위장 둘). 그 셋이
@@ -212,6 +286,12 @@ L-1 의 변이(우리 트리에 같은 이름의 디렉터리)는 번들러가 �
 
 `after` 는 **수정 라운드 2 의 마지막 산출물 커밋**에서 다시 찍었다. `before` 는 base 그대로라
 다시 찍지 않았다.
+
+**main 병합 라운드**(2026-12-11): 18A(#250)와 CVE 수정(#257)을 담은 main 을 고정 SHA 로 병합한
+뒤 같은 명령을 다시 돌렸다. 병합이 가져온 **문구 게이트 강화**(JSX 문자 참조 금지 · 끝 다듬기
+확대 · 해요체 술어 추가 · 걷은 장부 등식)는 이 slice 의 문구를 **물지 않았다** — 그 게이트를 든
+`npm run test` 가 exit 0 이다. evidence 를 편집했으므로 Kotlin `leakPatternGate` 와 중복 래칫의
+web 축도 이 라운드의 acceptance 에 든다(앞 라운드가 빠뜨려 CI 가 잡은 그 게이트다).
 
 `captures/after-dark/` 는 같은 네 장의 **어두운 판**이다(라운드 2 에서 더했다 — 그 라운드가 고친
 것이 어두운 판의 면이고, 밝은 판 캡처만으로는 그 자리가 보이지 않는다). 홈 장의 셋째 카드가

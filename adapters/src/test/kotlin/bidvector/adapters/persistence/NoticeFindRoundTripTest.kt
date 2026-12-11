@@ -74,7 +74,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
 
@@ -108,7 +108,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 noticeAgency = Agency(AgencyCode.of("7654321"), AgencyName.of("공고기관")),
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
 
@@ -135,7 +135,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
 
@@ -163,7 +163,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 title = NoticeTitle.of("  2026년 정보시스템 유지보수 용역  "),
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
 
@@ -189,7 +189,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 raw = observation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         val found = requireNotNull(JdbcNoticeRepository(dataSource()).find(id))
 
@@ -223,7 +223,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
 
         // BMP 범위(0x0000..0x3001, V4가 선언한 상한과 같다)에서 Char.isWhitespace()가 true인
         // 코드포인트 전부 — 하드코딩 목록이 아니라 production이 쓰는 정의 자체에서 뽑는다.
@@ -326,7 +326,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, firstObservation, demandAgency = demand, noticeAgency = notice),
                 appendRawObservation(firstObservation),
             )
-        firstOutcome shouldBe PersistOutcome.Inserted
+        firstOutcome.write shouldBe PersistOutcome.Inserted
 
         val secondObservation = mergeGuardObservation(mergeGuardId, "second", Instant.parse("2026-09-17T01:00:00Z"))
         val secondOutcome =
@@ -334,7 +334,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, secondObservation),
                 appendRawObservation(secondObservation),
             )
-        secondOutcome shouldBe PersistOutcome.Unchanged
+        secondOutcome.write shouldBe PersistOutcome.Unchanged
         val afterSecond = requireNotNull(repository.find(mergeGuardId))
         afterSecond.demandAgency shouldBe demand
         afterSecond.noticeAgency shouldBe notice
@@ -346,7 +346,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardId, thirdObservation, demandAgency = newDemand),
                 appendRawObservation(thirdObservation),
             )
-        thirdOutcome shouldBe PersistOutcome.Updated(2L)
+        thirdOutcome.write shouldBe PersistOutcome.Updated(2L)
         val afterThird = requireNotNull(repository.find(mergeGuardId))
         afterThird.demandAgency shouldBe newDemand
         afterThird.noticeAgency shouldBe notice
@@ -373,7 +373,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, firstObservation, title = firstTitle),
                 appendRawObservation(firstObservation),
             )
-        firstOutcome shouldBe PersistOutcome.Inserted
+        firstOutcome.write shouldBe PersistOutcome.Inserted
 
         val secondObservation =
             mergeGuardObservation(mergeGuardTitleId, "second", Instant.parse("2026-09-19T01:00:00Z"))
@@ -382,7 +382,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, secondObservation),
                 appendRawObservation(secondObservation),
             )
-        secondOutcome shouldBe PersistOutcome.Unchanged
+        secondOutcome.write shouldBe PersistOutcome.Unchanged
         requireNotNull(repository.find(mergeGuardTitleId)).title shouldBe firstTitle
 
         val newTitle = requireNotNull(NoticeTitle.of("정보시스템 유지보수 용역(정정)"))
@@ -393,7 +393,7 @@ class NoticeFindRoundTripTest : PersistenceTestSupport() {
                 mergeGuardCommand(mergeGuardTitleId, thirdObservation, title = newTitle),
                 appendRawObservation(thirdObservation),
             )
-        thirdOutcome shouldBe PersistOutcome.Updated(2L)
+        thirdOutcome.write shouldBe PersistOutcome.Updated(2L)
         requireNotNull(repository.find(mergeGuardTitleId)).title shouldBe newTitle
     }
 }

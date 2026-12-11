@@ -584,9 +584,9 @@ export function leafTokenHits(root: Element, tokens: readonly string[]): readonl
 
 describe('잎 글자 등식 — 술어 자신의 대조', () => {
   function leafOf(html: string): Element {
-    const host = document.createElement('div');
-    host.innerHTML = html;
-    return host;
+    // **해석기로 세운다**(M18/18R-2 · 계약 D-31′) — 떼어낸 문서로 해석하므로 살아 있는 DOM 에
+    // HTML 글자를 꽂지 않는다. 그 부류의 0 을 잠그는 단언이 `src` 전수(test 포함)에 선다.
+    return new DOMParser().parseFromString(html, 'text/html').body;
   }
 
   it('제 칸에 홀로 선 토큰을 집는다 — 숫자에 붙어 있어도', () => {

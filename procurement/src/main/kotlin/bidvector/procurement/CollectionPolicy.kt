@@ -263,6 +263,19 @@ private val KONEPS_OPERATIONAL_FIELD_ROWS: List<FieldContractRow> =
             VatTreatment.UNKNOWN,
             FieldProvenanceTemplate.NOT_APPLICABLE,
         ),
+        // M18/18C D-9 — 공고종류명. 승인 표(§1.5)가 어휘 넷을 `authoritative` 로 이미 들고 있었고
+        // 18C 의 C0 실측이 열린 후보 **전건**에서 그 넷만 봤다. **공고 목록 축**이라 이 열에 선다.
+        // 문서의 항목 명세가 「필수」를 선언하지 않아 `OPTIONAL` 이다 — 실측 채움률 100% 는 사실이지만
+        // 계약이 아니다(채움률로 필수성을 정하면 다음 창에서 거짓이 될 수 있다).
+        FieldContractRow(
+            rawName = RawKey("ntceKindNm"),
+            concept = FieldConcept.NOTICE_KIND,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+        ),
         // M17/17I D-3b(P-17 · 운영자 승인 2026-12-04) — 업종제한여부. **공고 목록 축**이라 이 열에 선다
         // (§1.9.5 「서브콜 0회 판단의 입력이 목록 응답에 이미 있다」). 값이 아니라 술어이고
         // 원문 `Y`/`N` 을 그대로 나른다 — 참·거짓 해석은 읽는 쪽(`decideQualificationFetch`)이 한다.

@@ -50,6 +50,8 @@ internal val NON_PII_CONCEPTS: Set<FieldConcept> =
         // 공고·입찰 식별자와 차수 축
         FieldConcept.NOTICE_NUMBER,
         FieldConcept.NOTICE_ROUND,
+        // 공고종류명(M18/18C D-9) — 문서 열거 어휘 넷(등록·변경·취소·재공고)이라 업체를 가리키지 않는다.
+        FieldConcept.NOTICE_KIND,
         FieldConcept.REBID_NUMBER,
         FieldConcept.BID_CLASSIFICATION_NUMBER,
         FieldConcept.RESERVE_PRICE_SEQUENCE,

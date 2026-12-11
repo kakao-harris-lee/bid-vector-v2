@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { PILL_TONE_CLASS } from '../src/components/StatusPill';
 
 import {
+  flattenedAtRules,
   importedStylesheetsOf,
   literalOffenders,
   nonTokenOffenders,
@@ -16,6 +17,7 @@ import {
   effectOffenders,
   rulesOf,
   stylesheetPathsOf,
+  tokenDefinitionOffenders,
 } from './stylesheet-colors.mjs';
 
 import {
@@ -40,6 +42,10 @@ import {
  * 두 블록을 찾았는지, 쌍 계수가 하한을 넘는지, 유도한 쌍마다 두 토큰이 다 있는지를 단언한다.
  */
 const cssPath = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'index.css');
+
+/** 팔레트 파일 — 이 층이 쌍의 값을 읽는 그 파일이다(위 경로와 한 자리에서 온다 · 계약 D-27′). */
+const PALETTE_SHEET = 'index.css';
+
 
 /**
  * **면 토큰 밖에서 서는 쌍의 수**(M18/18R-3 · 계약 D-20 · cr r1 L-4). `pairsOf` 가 `*-skin` 전수에서
@@ -392,11 +398,41 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
     expect([...sheets].sort()).toStrictEqual([...imported].sort());
   });
 
-  it.each(['index.css', 'redesign.css'])('%s — 색 리터럴이 토큰 자리 밖에 없다', (name) => {
+  /**
+   * **네 축의 모집단도 그 유도다**(계약 D-28 · verifier M-2). 앞 판은 넷이 파일 이름 둘의
+   * 열거였다 — 새 시트가 들어오면 붉기는 했으나 사유가 「표에 그 키가 없다」는 `TypeError` 였고,
+   * 그 오류를 보고 표에 **빈 행**을 더하는 것이 계약이 안내하는 길이었다. 그러면 그 시트의
+   * 리터럴 · 이름 색 · 효과가 전부 초록이었다(실측).
+   *
+   * 표는 **설명된 예외만** 든다: 키가 없는 시트는 예외가 없는 시트이고, 그 시트의 색 선언은
+   * 그대로 재어진다. 낡은 키(시트가 사라졌는데 남은 행)는 아래 단언이 따로 든다.
+   */
+  const exceptionsFor = (name) => STYLESHEET_TABLE[name] ?? [];
+
+  it('예외 표의 키가 전부 실재하는 시트다 — 낡은 키는 빈 예외로 조용히 지나가지 않는다', () => {
+    expect(Object.keys(STYLESHEET_TABLE).filter((one) => !sheets.includes(one))).toStrictEqual([]);
+  });
+
+  it.each(sheets)('%s — 색 리터럴이 토큰 자리 밖에 없다', (name) => {
     expect(literalOffenders(readStylesheet(srcDir, name))).toStrictEqual([]);
   });
 
-  it.each(['index.css', 'redesign.css'])('%s — 색을 내는 선언이 전부 토큰에서 온다', (name) => {
+  /**
+   * **색 토큰을 정의할 수 있는 자리**(계약 D-27′ · verifier M-1). 팔레트 파일 안의 무조건 블록과
+   * 어두운 판 블록뿐이고, 한 이름은 판마다 한 번이다.
+   */
+  it.each(sheets)('%s — 색 토큰의 정의 자리와 이름이 하나씩이다', (name) => {
+    expect(tokenDefinitionOffenders(readStylesheet(srcDir, name), { isPaletteSheet: name === PALETTE_SHEET })).toStrictEqual(
+      [],
+    );
+  });
+
+  /** **블록을 펼쳐 넣는 at-rule 0**(계약 D-30 · verifier L-2) — 그 안의 색은 이 층이 보지 못한다. */
+  it.each(sheets)('%s — 블록을 펼쳐 넣는 at-rule 이 없다', (name) => {
+    expect(flattenedAtRules(readStylesheet(srcDir, name))).toStrictEqual([]);
+  });
+
+  it.each(sheets)('%s — 색을 내는 선언이 전부 토큰에서 온다', (name) => {
     expect(nonTokenOffenders(readStylesheet(srcDir, name))).toStrictEqual([]);
   });
 
@@ -408,15 +444,25 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
    * 토큰도 리터럴도 아니라 두 축 모두의 눈 밖이었다. 값을 묻지 않고 **그 자리를 누가 알고
    * 두었는가**를 묻는다.
    */
-  it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 효과 선언이 없다', (name) => {
-    expect(effectOffenders(readStylesheet(srcDir, name), STYLESHEET_TABLE[name])).toStrictEqual([]);
+  it.each(sheets)('%s — 설명되지 않은 색 효과 선언이 없다', (name) => {
+    expect(effectOffenders(readStylesheet(srcDir, name), exceptionsFor(name))).toStrictEqual([]);
   });
 
-  it.each(['index.css', 'redesign.css'])('%s — 설명되지 않은 색 선언이 없다', (name) => {
-    const { unexplained, colorDeclarations } = pairingOf(readStylesheet(srcDir, name), STYLESHEET_TABLE[name]);
+  it.each(sheets)('%s — 설명되지 않은 색 선언이 없다', (name) => {
+    expect(pairingOf(readStylesheet(srcDir, name), exceptionsFor(name)).unexplained).toStrictEqual([]);
+  });
 
-    expect(colorDeclarations.length, '색 선언을 하나도 찾지 못했다').toBeGreaterThan(0);
-    expect(unexplained).toStrictEqual([]);
+  /**
+   * **비공허는 집합에서 센다** — 모집단이 유도이므로 색 없는 시트가 들어올 수 있고, 그 시트
+   * 하나로 위 단언이 거짓 빨강이 되게 두지 않는다. 비는 것을 막는 자리는 여기다.
+   */
+  it('훑은 시트 전체에서 색 선언을 찾았다 — 위 단언이 공집합 위에 서지 않는다', () => {
+    const counted = sheets.reduce(
+      (total, name) => total + pairingOf(readStylesheet(srcDir, name), exceptionsFor(name)).colorDeclarations.length,
+      0,
+    );
+
+    expect(counted).toBeGreaterThan(0);
   });
 
   it.each(['light', 'dark'])('%s — 스타일시트가 유도한 쌍이 기준을 넘는다', (mode) => {
@@ -425,9 +471,8 @@ describe('스타일시트 층 — 색이 토큰에서 오고 쌍이 유도된다
     let counted = 0;
     for (const name of sheets) {
       const cssText = readStylesheet(srcDir, name);
-      const { pairs, colorDeclarations } = pairingOf(cssText, STYLESHEET_TABLE[name]);
-      const declarationAt = (selector, property) =>
-        colorDeclarations.find((one) => one.selector === selector && one.property === property);
+      // 읽기는 **유도한 쪽**이 준다 — 같은 선택자의 뒤 블록이 앞의 것을 덮는다(계약 D-24).
+      const { pairs, declarationAt } = pairingOf(cssText, STYLESHEET_TABLE[name]);
       const backdropOf = (declaration) =>
         STYLESHEET_TABLE[name].find(
           (one) => one.selector === declaration.selector && one.property === declaration.property,

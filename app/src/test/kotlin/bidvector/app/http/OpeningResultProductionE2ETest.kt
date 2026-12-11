@@ -154,7 +154,8 @@ class OpeningResultProductionE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, appendRaw(observation)) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, appendRaw(observation)).write shouldBe
+            PersistOutcome.Inserted
     }
 
     /** 확정 낙찰업체명과 잠정 1위 상호 **둘 다** 표지로 심는다 — 응답은 둘 중 어느 것도 싣지 않아야 한다. */

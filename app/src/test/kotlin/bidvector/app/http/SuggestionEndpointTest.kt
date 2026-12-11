@@ -7,11 +7,15 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.UncertainReason
+import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Resolution
+import bidvector.sharedkernel.VatTreatment
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyDraft
@@ -19,7 +23,11 @@ import bidvector.strategy.StrategyPolicyData
 import bidvector.strategy.StrategyRevision
 import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
+import bidvector.workflow.suggestion.SuggestionOrder
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -28,6 +36,7 @@ import org.springframework.http.HttpEntity
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.ResponseEntity
+import org.springframework.web.bind.annotation.ExceptionHandler
 import java.net.URI
 import java.time.Instant
 import java.time.LocalDate
@@ -78,10 +87,36 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         return (validate(draft, StrategyRevision(revision), policy) as StrategyValidation.Valid).strategy
     }
 
+    /**
+     * 금액을 실은 공고 — **D-23** 이 쓰는 표본이다. 기본 [notice] 는 금액이 없어 금액 정렬의 두
+     * 방향이 같은 순서를 내고, 그러면 그 test 가 아무것도 가르지 못한다.
+     */
+    private fun noticeWorth(
+        number: String,
+        title: String,
+        won: Long,
+    ): Notice =
+        Notice.collected(
+            collectedOf(number, title).copy(
+                baseAmount =
+                    ResolvedBaseAmount.Direct.of(
+                        won,
+                        Currency.KRW,
+                        VatTreatment.INCLUSIVE,
+                        Provenance.Published(NoticeRound.of("000")),
+                    ),
+            ),
+        )
+
     private fun notice(
         number: String,
         title: String,
-    ): Notice {
+    ): Notice = Notice.collected(collectedOf(number, title))
+
+    private fun collectedOf(
+        number: String,
+        title: String,
+    ): NoticeCollected {
         val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
         val observation =
             RawNoticeObservation.of(
@@ -89,19 +124,17 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
                 SourceEndpoint.NOTICE_LIST,
                 Instant.parse("2026-09-01T00:00:00Z"),
             )
-        return Notice.collected(
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = deadline,
-                openingScheduledAt = null,
-                raw = observation,
-                title = NoticeTitle.of(title),
-            ),
+        return NoticeCollected(
+            id = id,
+            businessCategory = null,
+            baseAmount = null,
+            estimatedAmount = null,
+            allocatedBudget = null,
+            floorRate = null,
+            deadlineAt = deadline,
+            openingScheduledAt = null,
+            raw = observation,
+            title = NoticeTitle.of(title),
         )
     }
 
@@ -128,6 +161,85 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
 
         response.statusCode.value() shouldBe 401
         response.body?.get("code") shouldBe ErrorCode.UNAUTHENTICATED
+    }
+
+    private fun getError(query: String): ResponseEntity<Map<String, Any?>> =
+        restTemplate.exchange(
+            URI.create(url("/api/suggestions$query")),
+            HttpMethod.GET,
+            HttpEntity<Void>(authorizedHeaders()),
+            Map::class.java,
+        ) as ResponseEntity<Map<String, Any?>>
+
+    /** **M18/18C D-13** — 모르는 정렬 값을 기본으로 접지 않는다. */
+    @Test
+    fun `sort 가 어휘 밖이면 400 이고 어느 입력이 틀렸는지 싣지 않는다`() {
+        candidates.notices = listOf(paving)
+
+        val response = getError("?sort=BASE_AMOUNT")
+
+        response.statusCode.value() shouldBe 400
+        response.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+        response.body?.get("message").toString() shouldNotContain "sort"
+    }
+
+    /** **M18/18C D-13** — 같은 매개변수를 되풀이하면 조용히 합치지 않고 거부한다. */
+    @Test
+    fun `sort 를 두 번 보내면 400 이다`() {
+        candidates.notices = listOf(paving)
+
+        val response = getError("?sort=BASE_AMOUNT_DESC&sort=BASE_AMOUNT_ASC")
+
+        response.statusCode.value() shouldBe 400
+        response.body?.get("code") shouldBe ErrorCode.INVALID_REQUEST
+    }
+
+    /** 어휘 안 값은 200 이고, 값이 없으면 기본 갈래로 돈다(둘 다 같은 건수를 낸다 — 정렬은 거르지 않는다). */
+    @Test
+    fun `sort 를 주지 않아도 주어도 200 이고 건수가 같다`() {
+        candidates.notices = listOf(paving, sewer)
+
+        val withoutSort = get()
+        val withSort = get("?sort=${SuggestionOrder.BASE_AMOUNT_DESC.name}")
+
+        withoutSort.statusCode.value() shouldBe 200
+        withSort.statusCode.value() shouldBe 200
+        withSort.headers.getFirst(TOTAL_COUNT_HEADER) shouldBe withoutSort.headers.getFirst(TOTAL_COUNT_HEADER)
+        withSort.body?.size shouldBe withoutSort.body?.size
+    }
+
+    /**
+     * **M18/18C D-23** — 읽은 `sort` 가 **use case 까지 닿는가**(값 slice 의 「그 값이 wire 에
+     * 닿는가」 축). 앞 판의 끝점 test 는 400 두 갈래와 「건수가 같다」만 단언해서, 컨트롤러가 값을
+     * 읽고 검증한 뒤 **늘 기본 순서를 넘기게** 바꿔도 전부 초록이었다(verifier M14) — 이 slice 가
+     * 새로 연 표면이 운반 단계에서 조용히 무력해질 수 있었다.
+     *
+     * 금액이 **다른** 두 건을 세우고 금액 정렬의 두 방향에서 **첫 카드가 갈리는지**를 본다. 두 방향의
+     * 첫 카드를 각각 못박고 **서로 다름**까지 단언해, 「어느 방향이든 같은 답」이 우연히 맞는 판을
+     * 막는다.
+     *
+     * **기본 갈래는 이 test 가 재지 않는다**(cr 뒤 vr 장부 — 앞 판의 설명은 잰다고 적었다). 표본
+     * 둘에서는 기본 순서(마감 → 번호 → 차수)가 금액 작은 순과 같은 열을 내어 그 축을 가르지
+     * 못한다. 기본 갈래가 **다시 정렬되지 않는다**는 것은 use case test 가 원천 순서로 잰다.
+     */
+    @Test
+    fun `sort 가 use case 에 닿는다 — 금액 두 방향의 첫 카드가 갈린다`() {
+        val cheap = noticeWorth("PAVE-CHEAP", "도로 포장 공사 소규모", 100_000_000L)
+        val dear = noticeWorth("PAVE-DEAR", "도로 포장 공사 대규모", 900_000_000L)
+        candidates.notices = listOf(cheap, dear)
+
+        fun firstNumber(query: String): String? =
+            get(query).let { response ->
+                response.statusCode.value() shouldBe 200
+                response.body?.firstOrNull()?.get("noticeNumber") as String?
+            }
+
+        val descFirst = firstNumber("?sort=${SuggestionOrder.BASE_AMOUNT_DESC.name}")
+        val ascFirst = firstNumber("?sort=${SuggestionOrder.BASE_AMOUNT_ASC.name}")
+
+        descFirst shouldBe dear.id.number.value
+        ascFirst shouldBe cheap.id.number.value
+        descFirst shouldNotBe ascFirst
     }
 
     @Test
@@ -210,22 +322,72 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         return (validate(StrategyDraft(), StrategyRevision(2), policy) as StrategyValidation.Valid).strategy
     }
 
+    /**
+     * **M18/18C D-13 — 주장이 바뀌었다.** 앞 판은 「질의를 읽지 않으므로 틀린 이스케이프도 거동을
+     * 바꾸지 않는다」였다. 이제 이 경로는 `sort` 하나를 **핸들러 안에서** 읽으므로 그 전제가 깨졌다 —
+     * 표본은 그대로 두고 주장을 바꾼다.
+     *
+     * 갈라지는 자리 둘: **계약 밖 이름**은 여전히 판정 대상이 아니고(200 · 되풀이 거부도 계약이 든
+     * 이름만 본다), **읽기 자체가 깨지는 입력**은 전역 폴백(500)이 아니라 요청 거부(400)로 간다.
+     * 서블릿 컨테이너가 질의 **전체**를 한 번에 해석하므로 깨진 이스케이프가 계약 밖 이름에 있어도
+     * 읽기가 깨진다 — 그래서 `foo=%G1` 이 400 이다(`readDeclaredValues` KDoc).
+     */
     @Test
-    fun `질의를 읽지 않으므로 계약 밖 매개변수나 틀린 이스케이프도 거동을 바꾸지 않는다`() {
+    fun `계약 밖 매개변수는 거동을 바꾸지 않고 틀린 이스케이프는 400 이다`() {
         candidates.notices = listOf(paving)
 
         get("?candidateLimit=999").body?.size shouldBe 1
-        // M15/15A — 제안은 계정 전용 뿌리다. 같은 세션으로 두드려야 「질의를 읽지 않는다」가
-        // 200 으로 보인다(자격 헤더 축은 401 이고 그것은 이 test 의 축이 아니다).
+        // M15/15A — 제안은 계정 전용 뿌리다. 같은 세션으로 두드려야 자격 축(401)과 섞이지 않는다.
         rawGet(
             port,
             "/api/suggestions?foo=%G1",
             credential = null,
             sessionCookie = session.cookieValue(),
         ).status shouldBe
-            200
+            400
+    }
+
+    /**
+     * **cr r1 LOW-2** — 400 을 내는 `@ExceptionHandler` 목록이 [InvalidRequestShape] 의 봉인된 하위
+     * 타입 **전부**를 든다.
+     *
+     * 새 표면이 그 interface 만 잇고 목록에 들지 않으면 [ErrorMapping] 은 400 `INVALID_REQUEST` 를
+     * 내는데 Spring 은 fallback 으로 보내 **500** 을 낸다 — 본문의 코드는 `INVALID_REQUEST` 인데
+     * 상태 코드가 500 인 조용한 어긋남이다. 18C 가 매핑표를 타입 축으로 옮겨 그 축은 자동으로
+     * 자라지만 반대쪽 목록은 손으로만 자라므로, 그 둘의 **집합 등식**을 여기서 잠근다(한쪽은
+     * 봉인되어 전수가 공짜다). 이 test 가 제안 목록의 test 에 사는 이유는 그 사각을 **닿을 수 있게
+     * 만든 표면이 여기**이기 때문이다.
+     *
+     * **그 400 처리기 하나만 본다**(cr r2 LOW-c). 앞 판은 처리기 메서드 **전부**의 annotation 값을
+     * 합집합으로 모아, 하위 타입을 404 목록으로 **옮기는** 변이에서 초록이었다(리뷰가 실측했다 —
+     * 등식은 초록이고 거동만 `400` 대신 `404` 를 냈다). 이름·KDoc 이 「400 처리기 목록」이라 적는데
+     * 술어가 「어느 처리기든」이면 그 둘이 다른 것을 말한다. 메서드 하나로 좁히면 셋이 한 뜻이 되고
+     * 옮기는 변이도 붉는다.
+     */
+    @Test
+    fun `400 처리기 목록이 InvalidRequestShape 의 봉인된 하위 타입 전부를 든다`() {
+        val sealedSubtypes: Set<Class<*>> = InvalidRequestShape::class.sealedSubclasses.map { it.java }.toSet()
+        val badRequest =
+            GlobalErrorHandler::class.java.methods.single { it.name == BAD_REQUEST_HANDLER }
+        val handled: Set<Class<*>> =
+            badRequest
+                .getAnnotation(ExceptionHandler::class.java)
+                .value
+                .map { it.java }
+                .toSet()
+
+        sealedSubtypes.shouldNotBeEmpty()
+        handled.shouldNotBeEmpty()
+        (sealedSubtypes - handled) shouldBe emptySet<Class<*>>()
+        handled.filter { InvalidRequestShape::class.java.isAssignableFrom(it) }.toSet() shouldBe sealedSubtypes
     }
 }
+
+/**
+ * 400 `INVALID_REQUEST` 를 내는 처리기 메서드의 이름 — 등식이 **그 하나**만 보게 하는 자리(cr r2 LOW-c).
+ * 그 메서드가 사라지거나 이름이 바뀌면 `single` 이 그 자리에서 터진다(합집합으로 흘려보내지 않는다).
+ */
+private const val BAD_REQUEST_HANDLER = "badRequest"
 
 /** 제안 카드의 키 전수 — 요약 12 + 면허 축 3. */
 private val SUGGESTED_NOTICE_KEYS =

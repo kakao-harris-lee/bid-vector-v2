@@ -7,6 +7,7 @@ import bidvector.qualification.OperatorLicenses
 import bidvector.qualification.RequirementGroupId
 import bidvector.qualification.UncertainReason
 import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.Currency
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.StrategyDraft
 import bidvector.workflow.evaluation.DEFAULT_FOCUS_CATEGORY
@@ -116,6 +117,101 @@ class ListSuggestionsUseCaseTest {
     }
 
     private fun SuggestionList.ids(): List<NoticeId> = suggestions.map { it.notice.id }
+
+    // ── M18/18C D-12 · D-13 — 표시 순서 ────────────────────────────────────────
+    //
+    // 표본은 **금액 유무와 동률**을 섞는다: 금액 둘(큰·작은) · 금액 같은 둘 · 금액 없음 하나.
+    // 비교자가 전순서가 아니면 같은 입력에서 결과가 입력 순서에 달린다.
+    private val priceyNotice = testNotice(number = "20260201001", baseAmountWon = 900L)
+    private val cheapNotice = testNotice(number = "20260201002", baseAmountWon = 100L)
+    private val tiedFirst = testNotice(number = "20260201003", baseAmountWon = 500L)
+    private val tiedSecond = testNotice(number = "20260201004", baseAmountWon = 500L)
+    private val amountlessNotice = testNotice(number = "20260201005")
+
+    private val mixedAmounts = listOf(priceyNotice, cheapNotice, tiedFirst, tiedSecond, amountlessNotice)
+
+    private fun listedWith(
+        order: SuggestionOrder,
+        notices: List<Notice> = mixedAmounts,
+        candidateLimit: Int? = null,
+    ): SuggestionList =
+        useCase(SequenceStrategyReader(listOf(strategy(candidateLimit = candidateLimit))), notices)
+            .list(TEST_ACCOUNT, order)
+
+    @Test
+    fun `기본 순서는 원천 순서 그대로다 — 다시 정렬하지 않는다`() {
+        val sourceOrder = mixedAmounts.map { it.id }
+
+        listedWith(SuggestionOrder.DEFAULT).ids() shouldBe sourceOrder
+        SuggestionOrder.DEFAULT shouldBe SuggestionOrder.DEADLINE_SOON
+    }
+
+    @Test
+    fun `금액 큰 순 — 금액 없는 건은 뒤에서 원천 순서를 지킨다`() {
+        listedWith(SuggestionOrder.BASE_AMOUNT_DESC).ids() shouldBe
+            listOf(priceyNotice.id, tiedFirst.id, tiedSecond.id, cheapNotice.id, amountlessNotice.id)
+    }
+
+    /**
+     * **통화 축의 전제** — 비교자는 통화가 원이 아닌 건을 뒤로 보내는데, 오늘 그 건을 **타입으로 만들
+     * 수 없다**(통화 어휘가 하나다). 그래서 그 분기는 test 로 재지 못하고, 대신 **재지 못하는 사유**를
+     * 단언한다: 통화에 값이 늘면 이 단언이 붉어 그 분기를 읽는 자리로 데려간다. 분기 자체는 둔다 —
+     * 새 통화의 금액을 원과 한 줄에 세우지 않는 것이 안전한 실패 방향이다.
+     */
+    @Test
+    fun `통화 어휘가 하나라서 다른 통화 건을 만들 수 없다 — 그 분기의 전제`() {
+        Currency.entries shouldBe listOf(Currency.KRW)
+    }
+
+    @Test
+    fun `금액 작은 순 — 금액 없는 건은 그대로 뒤다`() {
+        listedWith(SuggestionOrder.BASE_AMOUNT_ASC).ids() shouldBe
+            listOf(cheapNotice.id, tiedFirst.id, tiedSecond.id, priceyNotice.id, amountlessNotice.id)
+    }
+
+    /** **정렬은 거르지 않는다**(D-12) — 순서를 바꿔도 건수와 총수가 그대로다. */
+    @Test
+    fun `순서를 바꿔도 건수와 총수가 변하지 않는다`() {
+        val counts =
+            SuggestionOrder.entries.map { order ->
+                val listed = listedWith(order)
+                listed.suggestions.size to listed.totalCount
+            }
+
+        counts.distinct() shouldBe listOf(mixedAmounts.size to mixedAmounts.size)
+    }
+
+    /**
+     * **우회** — 표시 상한 뒤에 정렬한다. 상한이 전체보다 작을 때 금액 큰 순의 첫 건이 **전체의
+     * 최댓값**이어야 한다. `take` 뒤에서 정렬하면 원천 앞쪽 상한 안의 최댓값이 나와 이 단언이 붉는다.
+     */
+    @Test
+    fun `표시 상한이 전체보다 작아도 금액 큰 순의 첫 건은 전체의 최댓값이다`() {
+        // 원천 순서의 앞쪽 둘(`priceyNotice`·`cheapNotice`)을 피해 최댓값을 **뒤쪽**에 둔다.
+        val notices = listOf(cheapNotice, tiedFirst, amountlessNotice, priceyNotice)
+
+        val listed = listedWith(SuggestionOrder.BASE_AMOUNT_DESC, notices = notices, candidateLimit = 2)
+
+        listed.suggestions.size shouldBe 2
+        listed.totalCount shouldBe notices.size
+        listed.ids() shouldBe listOf(priceyNotice.id, tiedFirst.id)
+    }
+
+    /** 전순서 — **입력 순서를 뒤집어도 같은 결과**다(동률·금액 없음을 섞은 표본에서). */
+    @Test
+    fun `같은 표본의 순서를 뒤집어도 결과가 같다 — 전순서`() {
+        val forward = listedWith(SuggestionOrder.BASE_AMOUNT_DESC, notices = mixedAmounts).ids()
+        val reversed = listedWith(SuggestionOrder.BASE_AMOUNT_DESC, notices = mixedAmounts.reversed()).ids()
+
+        reversed shouldBe forward
+    }
+
+    @Test
+    fun `어휘 밖 값은 null 이고 어휘 안 값은 왕복한다`() {
+        SuggestionOrder.of("BASE_AMOUNT_DESC") shouldBe SuggestionOrder.BASE_AMOUNT_DESC
+        SuggestionOrder.of("baseAmountDesc") shouldBe null
+        SuggestionOrder.of("") shouldBe null
+    }
 
     @Test
     fun `게이트를 통과한 공고만 원천 순서 그대로 담고 면허 판정 실제 값을 싣는다`() {

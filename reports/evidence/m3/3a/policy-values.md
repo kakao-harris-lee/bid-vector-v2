@@ -189,7 +189,7 @@
 | rawName | concept | 어휘(문서) | 층 |
 | --- | --- | --- | --- |
 | `bsnsDivNm` | 업무구분명 | **물품 · 용역 · 공사 · 외자** (필수, 항목크기 30) | `authoritative` · fixture `koneps-collection-016` |
-| `ntceKindNm` | 공고종류명 | **등록공고 · 변경공고 · 취소공고 · 재공고** — *"공고의 공고상태명"* | `authoritative`. §2.2.1 `NoticeStatus` 와의 대응은 **3A 가 정한다**(이 표는 원문 어휘만) |
+| `ntceKindNm` | 공고종류명 | **등록공고 · 변경공고 · 취소공고 · 재공고** — *"공고의 공고상태명"* | `authoritative`. §2.2.1 `NoticeStatus` 와의 대응은 **3A 가 정한다**(이 표는 원문 어휘만) · **M18/18C D-9 가 채택**(2026-12-08 C0 실측: 열린 후보 전건에 실려 있고 값은 이 넷뿐) — 대응은 「취소공고 → `CancellationObserved`」 하나이고 나머지 셋은 사건을 일으키지 않는다 |
 | `rgstTyNm` | 등록유형명 | *"조달청 또는 나라장터 자체 공고건"* · *"나라장터 기타 공고건"* | `authoritative` |
 | `reNtceYn` | 재공고여부 | `Y`/`N` | `authoritative`. `ntceKindNm` 의 「재공고」와 **두 자리에 같은 사실** — 3A 가 어느 쪽을 읽는지 정한다 |
 | `bidMethdNm` | 입찰방식명 | 9값 열거(전자입찰·직찰·우편·상시·전자시담·복수견적(역경매) 조합) | `authoritative` |

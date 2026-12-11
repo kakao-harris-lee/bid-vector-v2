@@ -8,6 +8,7 @@ import bidvector.procurement.MainConstructionType
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
@@ -65,7 +66,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
         )
     }
 
-    private fun persist(command: NoticeCollected): PersistOutcome =
+    private fun persist(command: NoticeCollected): NoticePersistResult =
         repository.persist(command, appendRawObservation(command.raw))
 
     /** 새 열 셋과 업무구분 코드·라벨 열을 **원시 SQL 로** 읽는다 — 저장 표현 그대로(복원 경로를 거치지 않는다). */
@@ -108,7 +109,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
                 MainConstructionType.of("전기공사업"),
                 serviceCategory,
             ),
-        ) shouldBe PersistOutcome.Inserted
+        ).write shouldBe PersistOutcome.Inserted
 
         columnsOf(id) shouldBe
             mapOf(
@@ -132,10 +133,10 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
             onlyMain to mapOf("main_construction_type" to "토목공사업"),
         ).forEach { (filling, expectedFilled) ->
             withClue(filling.id.number.value) {
-                persist(commandOf(filling.id)) shouldBe PersistOutcome.Inserted
+                persist(commandOf(filling.id)).write shouldBe PersistOutcome.Inserted
                 columnsOf(filling.id).values.toSet() shouldBe setOf(null)
 
-                persist(filling).shouldBeInstanceOf<PersistOutcome.Updated>().revision shouldBe 2L
+                persist(filling).write.shouldBeInstanceOf<PersistOutcome.Updated>().revision shouldBe 2L
 
                 columnsOf(filling.id) shouldBe
                     mapOf(
@@ -145,7 +146,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
                         "business_category_code" to null,
                         "business_category_label" to null,
                     ) + expectedFilled
-                persist(filling) shouldBe PersistOutcome.Unchanged
+                persist(filling).write shouldBe PersistOutcome.Unchanged
             }
         }
     }
@@ -159,7 +160,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
 
         persist(
             commandOf(id, BusinessDivision.CONSTRUCTION, ServiceDivision.of("기술용역"), MainConstructionType.of("토목공사업")),
-        ).shouldBeInstanceOf<PersistOutcome.Updated>()
+        ).write.shouldBeInstanceOf<PersistOutcome.Updated>()
 
         columnsOf(
             id,
@@ -172,7 +173,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
         val id = idOf("GUARD")
         persist(commandOf(id, BusinessDivision.SERVICE, ServiceDivision.of("기술용역"), MainConstructionType.of("전기공사업")))
 
-        persist(commandOf(id)) shouldBe PersistOutcome.Unchanged
+        persist(commandOf(id)).write shouldBe PersistOutcome.Unchanged
 
         columnsOf(id).filterKeys { it != "business_category_code" && it != "business_category_label" } shouldBe
             mapOf("business_division" to "용역", "service_division" to "기술용역", "main_construction_type" to "전기공사업")
@@ -194,9 +195,11 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
 
         persist(commandOf(serviceLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
         persist(commandOf(serviceLast, BusinessDivision.SERVICE, service = technicalService))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
         persist(commandOf(constructionLast, BusinessDivision.SERVICE, service = technicalService))
         persist(commandOf(constructionLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
 
         columnsOf(serviceLast)["business_division"] shouldBe "용역"
@@ -205,6 +208,7 @@ class NoticeBusinessClassificationPersistenceTest : PersistenceTestSupport() {
             mapOf("service_division" to "기술용역", "main_construction_type" to "전기공사업")
 
         persist(commandOf(serviceLast, BusinessDivision.CONSTRUCTION, main = electricalWork))
+            .write
             .shouldBeInstanceOf<PersistOutcome.Updated>()
         columnsOf(serviceLast)["business_division"] shouldBe "공사"
     }

@@ -12,9 +12,9 @@ import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
+import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.NoticeRepository
 import bidvector.procurement.ObservationKey
-import bidvector.procurement.PersistOutcome
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
@@ -270,7 +270,7 @@ class JdbcCompetitionSampleSourceTest : PersistenceTestSupport() {
         override fun persist(
             command: NoticeCollected,
             observationKey: ObservationKey,
-        ): PersistOutcome = delegate.persist(command, observationKey)
+        ): NoticePersistResult = delegate.persist(command, observationKey)
 
         override fun find(id: NoticeId): Notice? = if (id == vanishedId) null else delegate.find(id)
     }

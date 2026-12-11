@@ -86,6 +86,12 @@ function tokensIn(body) {
 }
 
 /**
+ * 이 층이 **어두운 판의 값을 읽는 그 블록**. 정의 자리 술어(계약 D-27′)가 같은 상수를 쓴다 —
+ * 두 자리가 다른 글자로 같은 블록을 가리키면 그 둘이 갈리는 날 아무도 붉지 않는다.
+ */
+export const DARK_PALETTE_QUERY = /@media[^{]*prefers-color-scheme\s*:\s*dark/u;
+
+/**
  * 라이트·다크 두 벌. **둘 다 찾지 못하면 던진다** — 블록을 지우면 그 쪽 쌍이 모집단에서
  * 사라지는데, 빈 모집단은 모든 단언을 공허하게 만든다(설계 검토 우회 C-3).
  */
@@ -99,7 +105,7 @@ export function paletteOf(cssText) {
   }
   const light = tokensIn(lightBody);
 
-  const darkAt = text.search(/@media[^{]*prefers-color-scheme\s*:\s*dark/u);
+  const darkAt = text.search(DARK_PALETTE_QUERY);
   const darkBody = darkAt === -1 ? null : blockAfter(text, darkAt);
   if (darkBody === null) {
     throw new Error('다크 토큰 블록(prefers-color-scheme: dark)을 찾지 못했다');

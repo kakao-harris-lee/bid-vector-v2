@@ -23,7 +23,18 @@ import {
   layerOrderOffender,
   literalTextsOf,
   remoteCssOffenders,
+  ENTRY_DOCUMENT_SHAPE,
+  UNREADABLE_VALUE,
   assembledOriginFragments,
+  builtDocumentShape,
+  cssOutsideFindings,
+  cssValueCandidates,
+  documentShapeOf,
+  htmlAttributeCandidates,
+  htmlOutsideFindings,
+  inlineScriptOrStyleText,
+  originFindingsOf,
+  resolvedOutsideOrigin,
   remoteHtmlOrigins,
   remoteOriginsOf,
   versionPinViolation,
@@ -245,6 +256,107 @@ describe('서체 자산 수와 판 고정', () => {
   });
 });
 
+/**
+ * **해석으로 판정한다**(cr r2 verifier F-1 · D-25). 아래 네 꼴은 브라우저가 바깥으로 풀지만 글자
+ * 술어는 세지 못했고, 그 가운데 둘은 실제로 출하물에 실렸다(verifier 의 M1 · H1~H3).
+ */
+describe('값 하나의 출처 — 해석', () => {
+  it.each([
+    ['프로토콜 상대의 IP', '//203.0.113.7/a.png', 'https://203.0.113.7'],
+    ['점 없는 호스트', '//intranet/a.png', 'https://intranet'],
+    ['역빗금', 'https:\\\\evil.example/a.css', 'https://evil.example'],
+    ['빗금을 줄인 교차 스킴', 'http:/evil.example/a.js', 'http://evil.example'],
+    ['대문자 스킴', 'HTTPS://evil.example', 'https://evil.example'],
+    ['주소 안의 탭', 'https://evil.\texample', 'https://evil.example'],
+  ])('%s 는 바깥이다', (_name, value, origin) => {
+    expect(resolvedOutsideOrigin(value)).toBe(origin);
+  });
+
+  it.each([
+    ['루트 상대 자산', '/assets/Pretendard.woff2'],
+    ['같은 자리', './a.css'],
+    ['조각', '#root'],
+    ['자료를 품은 주소', 'data:image/svg+xml;base64,AAAA'],
+    ['전자우편', 'mailto:a@example.test'],
+    ['주소가 아닌 글', '아직 지원하지 않는 조건'],
+  ])('%s 는 바깥이 아니다 — 음성 대조', (_name, value) => {
+    expect(resolvedOutsideOrigin(value)).toBeUndefined();
+  });
+
+  it('읽지 못한 값은 위반이다 — 다만 우리 원문의 리터럴 축에서는 끈다', () => {
+    expect(resolvedOutsideOrigin('https://')).toBe(UNREADABLE_VALUE);
+    // 되돌아갈 주소를 거르는 가드가 이 글자를 리터럴로 쓴다 — 그 축에서 「읽지 못함」은
+    // 「주소가 아님」과 같은 뜻이고, 조각은 [assembledOriginFragments] 가 문다.
+    expect(resolvedOutsideOrigin('//', { unreadableIsOutside: false })).toBeUndefined();
+    expect(assembledOriginFragments("'https://' + host")).toStrictEqual(['https://']);
+  });
+
+  it('합집합은 조이기만 한다 — 긴 글 가운데 박힌 주소는 글자 술어가 잡는다', () => {
+    expect(originFindingsOf('설명 가운데 https://evil.example/a 가 있다')).toStrictEqual(['https://evil.example']);
+    expect(originFindingsOf('//203.0.113.7/a.png')).toStrictEqual(['https://203.0.113.7']);
+  });
+});
+
+describe('스타일시트의 후보', () => {
+  it('`url()` 의 값과 따옴표 문자열이 후보다', () => {
+    const candidates = cssValueCandidates('a{background:url(//203.0.113.7/a.png)} b{src:local("X"),url( /x.woff2 )}');
+    expect(candidates).toStrictEqual(['//203.0.113.7/a.png', '/x.woff2', 'X']);
+  });
+
+  it.each([
+    ['프로토콜 상대의 IP', 'a{background:url(//203.0.113.7/a.png)}'],
+    ['url() 없는 문자열', 'a{background:image-set("//203.0.113.7/a.png" 1x)}'],
+  ])('%s 는 위반이다', (_name, css) => {
+    expect(cssOutsideFindings(css)).toHaveLength(1);
+  });
+
+  it('역빗금이 든 후보는 해석하지 않고 위반이다', () => {
+    expect(cssOutsideFindings('a{background:url("https:\\2f\\2f evil.example/a.png")}')[0]).toMatch(/역빗금/u);
+  });
+
+  it('우리 자산과 글자는 위반이 아니다 — 음성 대조', () => {
+    expect(cssOutsideFindings('a{background:url(/assets/x.woff2)} b{content:"열기"}')).toStrictEqual([]);
+  });
+});
+
+describe('진입 문서의 꼴', () => {
+  const page = (head) => `<!doctype html><html lang="ko"><head>${head}</head><body><div id="root"></div></body></html>`;
+
+  it('모든 요소의 모든 속성값이 후보다 — 이름을 고르지 않는다', () => {
+    const candidates = htmlAttributeCandidates(page('<link rel="preconnect" href="https://evil.example" />'));
+    expect(candidates.map((one) => `${one.element}@${one.name}`)).toContain('link@rel');
+    expect(htmlOutsideFindings(page('<link rel="preconnect" href="https://evil.example" />'))).toHaveLength(2);
+  });
+
+  it.each([
+    ['연결 힌트의 역빗금', '<link rel="preconnect" href="https:\\\\evil.example" />'],
+    ['문자 참조로 적은 빗금', '<link rel="stylesheet" href="https:&#47;&#47;evil.example/a.css" />'],
+    ['프로토콜 상대의 IP', '<script src="//198.51.100.4/a.js"></script>'],
+  ])('%s 도 잡는다 — 해석기가 푼다', (_name, markup) => {
+    expect(htmlOutsideFindings(page(markup)).length).toBeGreaterThan(0);
+  });
+
+  it('인라인 스크립트·스타일의 글자를 센다', () => {
+    expect(inlineScriptOrStyleText(page('<script>go()</script>'))).toBe('go()');
+    expect(inlineScriptOrStyleText(page('<title>x</title>'))).toBe('');
+  });
+
+  it('꼴은 (요소 · 속성 이름) 다중집합이다 — 값은 들지 않는다', () => {
+    const one = documentShapeOf(page('<script type="module" src="/a.js"></script>'));
+    const two = documentShapeOf(page('<script type="module" src="/b.js"></script>'));
+    expect(one).toStrictEqual(two);
+    expect(documentShapeOf(page('<script type="module" src="/a.js" async></script>'))).not.toStrictEqual(one);
+  });
+
+  it('번들러가 더하는 꼴은 원문의 꼴에서 센다', () => {
+    const built = builtDocumentShape();
+    expect(built).not.toContain('script[src type]');
+    expect(built).toContain('link[crossorigin href rel]');
+    expect(built).toHaveLength(ENTRY_DOCUMENT_SHAPE.length + 1);
+    expect(() => builtDocumentShape(['body'], { removed: ['head'], added: [] })).toThrow();
+  });
+});
+
 describe('저장소의 실물', () => {
   const files = sourceFilesIn(srcDir);
 
@@ -262,21 +374,50 @@ describe('저장소의 실물', () => {
 
   it('우리 원문이 적은 바깥 출처는 나라장터 하나다', () => {
     const origins = new Set();
+    let candidates = 0;
     for (const one of files) {
       const text = readFileSync(resolve(srcDir, one), 'utf8');
       // CSS 는 글자 전수를 보고, TS·TSX 는 **글자 리터럴**만 본다(주석은 모집단 밖이다).
       const samples = one.endsWith('.css') ? [text] : literalTextsOf(text, one);
       for (const sample of samples) {
-        for (const origin of remoteOriginsOf(sample)) {
+        candidates += 1;
+        // **해석과 글자의 합집합**(cr r2 verifier F-1 · D-26). 리터럴 축에서는 「읽지 못함」을
+        // 위반으로 세지 않는다 — 그 사유는 그 함수의 설명에 있다.
+        for (const origin of originFindingsOf(sample, { unreadableIsOutside: false })) {
           origins.add(origin);
         }
       }
     }
+    expect(candidates, '후보가 비면 아래 등식이 공허하다').toBeGreaterThan(1000);
     expect([...origins].sort()).toStrictEqual([...OUR_REMOTE_ORIGINS].sort());
   });
 
-  it('진입 문서가 바깥을 가리키지 않는다', () => {
-    expect(remoteHtmlOrigins(readFileSync(resolve(webRoot, 'index.html'), 'utf8'))).toStrictEqual([]);
+  it('우리 스타일시트의 후보가 바깥을 가리키지 않는다 — 역빗금도 없다', () => {
+    const candidates = [];
+    const findings = [];
+    for (const one of files.filter((name) => name.endsWith('.css'))) {
+      const text = readFileSync(resolve(srcDir, one), 'utf8');
+      candidates.push(...cssValueCandidates(text));
+      findings.push(...cssOutsideFindings(text).map((line) => `${one}: ${line}`));
+    }
+    expect(candidates.length, '후보가 비면 위 단언이 공허하다').toBeGreaterThan(5);
+    expect(findings).toStrictEqual([]);
+  });
+
+  it('진입 문서가 바깥을 가리키지 않는다 — 해석과 글자의 합집합', () => {
+    const html = readFileSync(resolve(webRoot, 'index.html'), 'utf8');
+    expect(htmlAttributeCandidates(html).length, '후보가 비면 아래가 공허하다').toBeGreaterThan(5);
+    expect(htmlOutsideFindings(html)).toStrictEqual([]);
+  });
+
+  /**
+   * **문서의 꼴을 정본으로 잠근다**(D-28). 연결 힌트(`preconnect`·`dns-prefetch`)는 요청을 내지
+   * 않아 여정의 감시가 보지 못한다 — 요소나 속성을 더하려면 정본을 고치는 diff 가 남는다.
+   */
+  it('진입 문서의 꼴이 정본과 같고 인라인 글자가 없다', () => {
+    const html = readFileSync(resolve(webRoot, 'index.html'), 'utf8');
+    expect(documentShapeOf(html)).toStrictEqual([...ENTRY_DOCUMENT_SHAPE].sort());
+    expect(inlineScriptOrStyleText(html)).toBe('');
   });
 
   /**

@@ -6,6 +6,7 @@ import {
   ancestorSelectorOf,
   colorRefsOf,
   compose,
+  flattenedAtRules,
   importedStylesheetsOf,
   leftoverOf,
   literalOffenders,
@@ -14,6 +15,7 @@ import {
   pairingOf,
   resolvedHexOf,
   rulesOf,
+  tokenDefinitionOffenders,
 } from './stylesheet-colors.mjs';
 
 /**
@@ -44,11 +46,10 @@ const rule = (selector, ...declarations) => [`${selector} {`, ...declarations.ma
 const sheet = (...rules) => ['@layer components {', ...rules, '}', ''].join('\n');
 
 const optionsFor = (cssText, table) => {
-  const { colorDeclarations } = pairingOf(cssText, table);
+  const { declarationAt } = pairingOf(cssText, table);
   return {
     tokens: TOKENS,
-    declarationAt: (selector, property) =>
-      colorDeclarations.find((one) => one.selector === selector && one.property === property),
+    declarationAt,
     backdropOf: (declaration) =>
       table.find((one) => one.selector === declaration.selector && one.property === declaration.property)?.backdrop,
   };
@@ -176,6 +177,66 @@ describe('색 리터럴 — 양성·음성', () => {
   });
 });
 
+/**
+ * **색 토큰을 정의할 수 있는 자리**(계약 D-27′ · verifier M-1). 앞 판의 예외는 규칙의 머리만
+ * 보았고 파일도 맥락도 묻지 않았다 — 넓은 폭 전용 블록이나 둘째 시트에서 색 하나를 다시
+ * 정의하면 이 층은 옛 값으로 재서 초록이었다(두 길 모두 실측에서 초록).
+ */
+describe('색 토큰의 정의 자리와 이름의 유일성', () => {
+  const palette = { isPaletteSheet: true };
+  const dark = (...declarations) =>
+    ['@layer base {', '@media (prefers-color-scheme: dark) {', rule(':root', ...declarations), '}', '}'].join('\n');
+
+  it('팔레트 파일의 무조건 블록은 정의 자리다 — 테마 블록과 뿌리 둘 다', () => {
+    expect(tokenDefinitionOffenders(rule('@theme static', '--color-a: #000000;'), palette)).toStrictEqual([]);
+    expect(
+      tokenDefinitionOffenders(['@layer base {', rule(':root', '--color-b: #111111;'), '}'].join('\n'), palette),
+    ).toStrictEqual([]);
+  });
+
+  it('이 층이 읽는 어두운 판 블록도 정의 자리다 — 같은 이름이 판마다 한 번씩은 선다', () => {
+    const css = [rule('@theme static', '--color-a: #000000;'), dark('--color-a: #ffffff;')].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toStrictEqual([]);
+  });
+
+  it('그 밖의 조건 블록 안에서는 정의할 수 없다 — 넓은 폭 전용 블록', () => {
+    const css = ['@media (min-width: 1024px) {', rule(':root', '--color-a: #d9d4cc;'), '}'].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toHaveLength(1);
+    expect(tokenDefinitionOffenders(css, palette)[0]).toContain('정의할 수 있는 자리가 아니다');
+  });
+
+  it('팔레트 파일이 아니면 뿌리에서도 정의할 수 없다', () => {
+    expect(tokenDefinitionOffenders(rule(':root', '--color-a: #d9d4cc;'))).toHaveLength(1);
+  });
+
+  it('한 판에서 둘째 정의는 위반이다 — 무조건 블록이 둘이면 뒤 층의 것이 칠해진다', () => {
+    const css = [
+      rule('@theme static', '--color-a: #000000;'),
+      ['@layer base {', rule(':root', '--color-a: #d9d4cc;'), '}'].join('\n'),
+    ].join('\n');
+
+    expect(tokenDefinitionOffenders(css, palette)).toHaveLength(1);
+    expect(tokenDefinitionOffenders(css, palette)[0]).toContain('2 번째 정의');
+  });
+
+  it('색이 아닌 눈금 토큰은 이 축이 보지 않는다', () => {
+    expect(tokenDefinitionOffenders(rule(':root', '--text-24: 1.5rem;'))).toStrictEqual([]);
+  });
+});
+
+/** **블록을 펼쳐 넣는 at-rule**(계약 D-30 · verifier L-2) — 그 안의 색은 어느 축에도 들지 않는다. */
+describe('펼쳐 넣는 at-rule', () => {
+  it('규칙 안에 선 그것을 찾는다 — 양성 대조', () => {
+    expect(flattenedAtRules(sheet(rule('.a', '@apply text-[#d9d4cc];')))).toStrictEqual(['@apply text-[#d9d4cc]']);
+  });
+
+  it('없으면 빈 목록이다 — 음성 대조', () => {
+    expect(flattenedAtRules(sheet(rule('.a', 'color: var(--color-ink);')))).toStrictEqual([]);
+  });
+});
+
 describe('토큰이 아닌 색 — 낱말로 적은 자리', () => {
   it('낱말로 적은 색이 잡힌다', () => {
     expect(nonTokenOffenders(sheet(rule('.a', 'color: rebeccapurple;')))).toHaveLength(1);
@@ -292,6 +353,29 @@ describe('쌍 유도와 설명되지 않은 선언', () => {
     const css = sheet(rule('.a', 'background: color-mix(in srgb, var(--color-card) 20%, transparent);'));
 
     expect(pairingOf(css, []).unexplained[0]).toContain('반투명한 값인데 뒷면이');
+  });
+
+  /**
+   * **같은 선택자의 뒤 블록이 앞의 것을 덮는다**(계약 D-24). 브라우저가 칠하는 것은 뒤의 것이므로
+   * 읽기가 앞에서 멈추면 뒤 블록의 기준 미달이 초록으로 지나간다 — 출하 스타일시트에 그 변이를
+   * 심었을 때 실제로 초록이었다. 두 값이 **갈리는** 합성 CSS 로 그 뜻을 잠근다.
+   */
+  it('한 자리의 값은 뒤 블록의 선언이다 — 앞 블록에서 멈추지 않는다', () => {
+    const css = sheet(
+      rule('.a', 'background: var(--color-card);'),
+      rule('.b', 'color: var(--color-ink);'),
+      rule('.a', 'background: var(--color-ink);'),
+    );
+    const table = [
+      { selector: '.a', property: 'background', axis: 'surface', why: '앞뒤 두 블록이 있는 면' },
+      { selector: '.b', property: 'color', against: [{ selector: '.a', property: 'background' }], why: '그 면 위의 글자' },
+    ];
+    const { declarationAt, pairs } = pairingOf(css, table);
+
+    expect(declarationAt('.a', 'background').value).toBe('var(--color-ink)');
+    // 뒤 블록의 값으로 풀면 먹색 위의 먹색이다 — 앞 블록의 값으로 풀면 지나갔을 자리다.
+    const options = optionsFor(css, table);
+    expect(resolvedHexOf(pairs[0].background, options)).toBe(TOKENS.get('ink'));
   });
 
   /** 표가 **낡으면** 붉는다 — 선언이 사라졌는데 행이 남는 쪽도 막는다. */

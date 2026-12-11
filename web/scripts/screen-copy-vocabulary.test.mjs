@@ -37,6 +37,9 @@ const RENDER_LAYER = 'screens/screenCopy.test.tsx';
  */
 const RETIRED_DECLARATION = 'display/featureNames.ts';
 
+/** 장부의 **이름** — 선언을 찾는 자리와 D-39 의 참조 등식이 같은 글자를 쓴다. */
+const RETIRED_COPY_NAME = 'RETIRED_COPY';
+
 /* ── 금지 꼴 — 두 층이 읽는 한 자리 ───────────────────────────────────────────── */
 
 /**
@@ -144,7 +147,7 @@ export function retiredDeclarationElementsOf(text, path = RETIRED_DECLARATION) {
     for (const declaration of node.declarationList.declarations) {
       if (
         !ts.isIdentifier(declaration.name) ||
-        declaration.name.text !== 'RETIRED_COPY' ||
+        declaration.name.text !== RETIRED_COPY_NAME ||
         declaration.initializer === undefined
       ) {
         continue;
@@ -337,6 +340,56 @@ const literalOf = (node) => {
 
 const sourceOf = (path, text) =>
   ts.createSourceFile(path, text, ts.ScriptTarget.ESNext, true, path.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+
+/**
+ * JSX 의 **문자 참조**(`&이름;` · `&#수;` · `&#x수;`). 계약 갱신 ⑦ D-36.
+ *
+ * 왜 해석하지 않고 **금지**하는가: 해석하려면 이름 표를 들여야 하고 그 표가 또 하나의 열거다 —
+ * 표에 없는 이름마다 틈이 하나씩 난다. 금지는 표가 없다.
+ *
+ * 왜 이 두 자리뿐인가: 문자 참조가 **글자로 풀리는** 곳이 거기다. JSX 글자(`<p>…&nbsp;</p>`)와
+ * JSX 속성의 문자열(`title="…&hellip;"`)은 브라우저가 참조를 푼다. 같은 글자가 JS 식 안의
+ * 문자열(`{'…&nbsp;'}`)에 있으면 **풀리지 않고 그대로 보인다** — 그것은 문체가 아니라 오타이고
+ * 이 게이트의 일이 아니다.
+ *
+ * 왜 필요한가: TS AST 는 `JsxText.text` 에 참조를 **푼 적 없는 채로** 담는다(실측). 그래서 문장
+ * 끝의 `&nbsp;` 가 「다」를 끝에서 밀어내 문체 술어가 조용해졌다 — 렌더 층이 마운트하지 않는
+ * 화면 넷에서 두 층이 모두 초록이었다. 같은 추출을 쓰는 금지 꼴·걷은 문구 판정의 같은 틈도
+ * 이 금지로 함께 닫힌다.
+ */
+const CHARACTER_REFERENCE = /&(?:[A-Za-z][A-Za-z0-9]*|#[0-9]+|#[xX][0-9A-Fa-f]+);/gu;
+
+export function characterReferencesOf(root = srcDir, extra = new Map()) {
+  const found = [];
+  const files = [
+    ...screenFilesIn(root).map((relative) => [relative, readFileSync(resolve(root, relative), 'utf8')]),
+    ...extra,
+  ];
+  for (const [path, text] of files) {
+    const source = sourceOf(path, text);
+    const visit = (node) => {
+      // 두 자리만 본다. JSX 속성의 값이 중괄호 식이면 그 안의 문자열은 풀리지 않으므로 뺀다.
+      const where = ts.isJsxText(node)
+        ? 'JSX 글자'
+        : ts.isStringLiteral(node) && node.parent !== undefined && ts.isJsxAttribute(node.parent)
+          ? 'JSX 속성'
+          : undefined;
+      if (where !== undefined) {
+        for (const hit of node.text.matchAll(CHARACTER_REFERENCE)) {
+          found.push({
+            file: path,
+            line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+            where,
+            value: hit[0],
+          });
+        }
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
+  }
+  return found;
+}
 
 /**
  * `src/**` 전수의 문자열. `extra` 는 **합성 원문**을 같은 추출 경로로 흘려보내는 자리다(양성
@@ -609,6 +662,43 @@ describe('문체 게이트 — src 전수가 한 문체로 선다 (M18/18A D-8 �
     const sentences = scanned.flatMap((one) => sentencesOf(one.value, sentenceBreak, sentenceTrim));
     expect(sentences.length).toBeGreaterThanOrEqual(700);
   });
+
+  /**
+   * **문자 참조는 쓰지 않는다**(D-36). 필요한 글자는 글자 그대로 적는다 — 그래야 AST 가 보는 값과
+   * 브라우저가 그리는 글자가 같고, 문체 술어가 문장 끝을 제대로 본다.
+   */
+  it('JSX 글자·속성에 문자 참조가 없다', () => {
+    expect(characterReferencesOf().map((one) => `${one.file}:${one.line} [${one.where}] ${one.value}`)).toEqual([]);
+  });
+
+  /**
+   * **걷은 문구 장부는 화면이 읽지 않는다**(D-39 · vr L-3). 장부의 원소는 문체 판정에서 빠지므로
+   * (차감이 선언의 원소 노드로 좁혀 있다), 화면이 장부를 읽을 수 있으면 그 예외가 **문장을 숨기는
+   * 자리**가 된다 — 새 문장을 장부에 넣고 색인으로 그리면 두 층이 초록이다.
+   *
+   * 경계 절의 「게이트와 그 설정을 고치는 저자」에 속하는 길이지만 값이 싸서 실측으로 세운다:
+   * 그 이름은 **선언 파일에서 선언 하나**, 그 밖의 test 아닌 `src` 파일에서 **0** 이다.
+   */
+  it('걷은 문구 장부를 화면이 읽지 않는다', () => {
+    const swept = screenFilesIn(srcDir);
+    // **모집단의 하한**(필수) — 훑는 자리를 선언 파일 하나로 좁히면 이 판정이 공허해진다.
+    // 좁히는 변이가 그때도 초록이었다(실측). 그래서 넓이를 먼저 단언한다.
+    expect(swept.length).toBeGreaterThanOrEqual(40);
+    expect(swept).toContain(RETIRED_DECLARATION);
+    const referrers = [];
+    for (const relative of swept) {
+      const source = sourceOf(relative, readFileSync(resolve(srcDir, relative), 'utf8'));
+      const visit = (node) => {
+        if (ts.isIdentifier(node) && node.text === RETIRED_COPY_NAME) {
+          referrers.push(relative);
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(source);
+    }
+    expect([...new Set(referrers)]).toEqual([RETIRED_DECLARATION]);
+    expect(referrers.filter((one) => one === RETIRED_DECLARATION)).toHaveLength(1);
+  });
 });
 
 describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
@@ -686,7 +776,16 @@ describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
    * **다듬기 집합이 일을 한다**(D-32 · cr r2 MEDIUM A). 「비면 던진다」는 비공허이고 옳음이
    * 아니다 — 그 집합을 공백만 깎는 꼴로 바꿔치우면 이 넷이 조용해진다(변이로 실측).
    */
-  it.each(['값이 없다」', '(판정하지 않는다)', '판정하지 않는다…', '값이 없다~'])(
+  it.each([
+    '값이 없다」',
+    '(판정하지 않는다)',
+    '판정하지 않는다…',
+    '값이 없다~',
+    // 열거를 성질로 바꾼 뒤 함께 닫히는 셋(D-37 · vr L-1) — 앞 판은 이 셋에서 조용했다.
+    '값이 없다”',
+    '값이 없다*',
+    '값이 없다⋯',
+  ])(
     '끝 기호를 깎아야 서는 문장이 붉는다 — %s',
     (planted) => {
       const hits = styleHitsIn(planted, styleShapes, sentenceBreak, sentenceTrim);
@@ -701,12 +800,51 @@ describe('문체 게이트 — 양성·음성 대조 (소스 층)', () => {
       '아직 받지 못했습니다',
       '금액을 직접 입력해 주세요',
       '로그아웃하시겠습니까?',
+      // 「죠」 가 아니라 **명사**로 끝나는 말 — 술어가 꼬리 글자 하나로 넓어지지 않는다(D-38).
+      '담기 · 수동 · 맞춤법 교정 대조',
       '담기 · 다시 불러오기 · 판정 보류',
       'REQUIREMENT_DATA_ABSENT',
       'suggestion-order',
       'flex min-h-12 items-center',
     ];
     expect(kept.filter((one) => styleHitsIn(one, styleShapes, sentenceBreak, sentenceTrim).length > 0)).toEqual([]);
+  });
+});
+
+describe('문자 참조 게이트 — 양성·음성 대조 (소스 층)', () => {
+  /**
+   * **심은 문자 참조가 모집단을 지나 붉는다**(D-36 · vr B1b–e). 세 꼴을 한 줄씩 먹인다 — 이름 ·
+   * 십진 · 열여섯진. 렌더 층이 마운트하지 않는 화면이라도 이 층이 받는다.
+   */
+  it.each([
+    ['이름', '<p>시작할 수 있다&nbsp;</p>'],
+    ['십진', '<p>시작할 수 있다&#46;</p>'],
+    ['열여섯진', '<p>시작할 수 있다&#x2026;</p>'],
+    ['속성', '<p title="시작할 수 있다&hellip;">값</p>'],
+  ])('심은 문자 참조가 붉는다 — %s', (_kind, body) => {
+    const planted = new Map([['__entity_probe__.tsx', `export const P = () => (${body});\n`]]);
+    const hits = characterReferencesOf(srcDir, planted).filter((one) => one.file.includes('probe'));
+    expect(hits.length, '합성 원문이 모집단을 지나지 못했다').toBeGreaterThan(0);
+  });
+
+  /**
+   * **풀리지 않는 자리는 물지 않는다**(음성 대조). JS 식 안의 문자열은 브라우저가 참조를 풀지
+   * 않으므로 같은 글자가 화면에 그대로 보인다 — 문체가 아니라 오타이고 이 게이트의 일이 아니다.
+   * 참조가 아닌 `&`(「A & B」 · 속성의 중괄호 식)도 물지 않는다.
+   */
+  it.each([
+    ['JS 식 안의 문자열', `export const P = () => <p>{'시작할 수 있다&nbsp;'}</p>;\n`],
+    ['홑 앰퍼샌드', 'export const P = () => <p>수집 &amp 저장</p>;\n'],
+    ['중괄호 속성', 'export const P = () => <p title={"값&nbsp;"}>값</p>;\n'],
+  ])('참조가 아닌 자리는 물지 않는다 — %s', (_kind, body) => {
+    const planted = new Map([['__entity_quiet__.tsx', body]]);
+    expect(characterReferencesOf(srcDir, planted).filter((one) => one.file.includes('quiet'))).toEqual([]);
+  });
+
+  /** 문자 참조가 **문체 술어를 조용하게 만든다**는 사실 자체를 적어 둔다 — 그래서 금지한다. */
+  it('문장 끝의 문자 참조는 문체 술어를 지나간다', () => {
+    expect(styleHitsIn('시작할 수 있다&nbsp;', styleShapes, sentenceBreak, sentenceTrim)).toEqual([]);
+    expect(styleHitsIn('시작할 수 있다', styleShapes, sentenceBreak, sentenceTrim).length).toBeGreaterThan(0);
   });
 });
 

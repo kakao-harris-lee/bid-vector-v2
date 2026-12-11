@@ -17,7 +17,12 @@ import {
   FONT_ASSET_EXTENSION,
   FONT_PACKAGE,
   FONT_STYLESHEET_PATH,
+  builtDocumentShape,
+  cssOutsideFindings,
   declaredFontAssetCount,
+  documentShapeOf,
+  htmlOutsideFindings,
+  inlineScriptOrStyleText,
   layerOrderOffender,
   remoteCssOffenders,
 } from './shipped-origins.mjs';
@@ -335,11 +340,31 @@ function cssAssetsOf(bundle) {
 export function remoteCssAssetOffenders(bundle) {
   const offenders = [];
   for (const one of cssAssetsOf(bundle)) {
-    for (const found of remoteCssOffenders(assetText(one))) {
+    const text = assetText(one);
+    // **해석과 글자의 합집합**(cr r2 verifier F-1 · D-26) — 글자 술어만으로는 프로토콜 상대의
+    // IP 가 지나갔다(출하 CSS 에 그대로 실렸다). 같은 출처를 두 술어가 함께 들면 한 번만 든다.
+    const reported = remoteCssOffenders(text);
+    for (const found of [...reported, ...cssOutsideFindings(text, { reported })]) {
       offenders.push(`${one.fileName} → ${found}`);
     }
   }
   return offenders;
+}
+
+/** 출하된 진입 문서의 세 단언 — 꼴 · 인라인 글자 · 속성값의 출처(D-27 ① · D-28). */
+export function builtDocumentFindings(html) {
+  const findings = [];
+  const shape = documentShapeOf(html);
+  const expected = builtDocumentShape();
+  if (JSON.stringify(shape) !== JSON.stringify(expected)) {
+    findings.push(`문서의 꼴이 정본과 다르다 — 산출물 ${JSON.stringify(shape)} · 정본 ${JSON.stringify(expected)}`);
+  }
+  const inline = inlineScriptOrStyleText(html);
+  if (inline !== '') {
+    findings.push(`인라인 스크립트·스타일의 글자가 있다: ${inline.slice(0, 120)}`);
+  }
+  findings.push(...htmlOutsideFindings(html));
+  return findings;
 }
 
 /**
@@ -375,6 +400,25 @@ function declaredFontAssetCountOf(webRootReal) {
 export function moduleGraphBoundary({ webRoot = process.cwd() } = {}) {
   return {
     name: 'bidvector:module-graph-boundary',
+    /**
+     * 진입 문서는 **`generateBundle` 때 아직 없다**(실측: 그 자리의 bundle 키에 `index.html` 이
+     * 없다 — 틀이 더 늦게 낸다). 그래서 파일이 다 나온 뒤인 이 자리에서 잰다. 여기서 던지면
+     * 빌드가 실패한다.
+     */
+    writeBundle(_options, bundle) {
+      const entry = bundle['index.html'];
+      if (entry === undefined) {
+        this.error('출하 번들에 진입 문서가 없다 — 이 게이트가 잴 것을 잃었다(틀의 판이 바뀌었는가).');
+      }
+      const findings = builtDocumentFindings(assetText(entry));
+      if (findings.length > 0) {
+        this.error(
+          `출하된 **진입 문서**가 정본과 어긋난다 — 연결 힌트 한 줄은 요청을 내지 않아 여정의 ` +
+            `감시가 보지 못하므로, 문서의 꼴을 여기서 잠근다:\n` + findings.map((line) => `  - ${line}`).join('\n'),
+        );
+      }
+    },
+
     /*
       **마지막에 본다**(`order: 'post'` — M18/18R-2). 이 훅은 산출물을 **재는** 자리이므로 다른
       플러그인이 자기 자산을 낸 **뒤에** 돌아야 한다(차례를 배열 순서에 기대면 등재 줄을 옮기는
