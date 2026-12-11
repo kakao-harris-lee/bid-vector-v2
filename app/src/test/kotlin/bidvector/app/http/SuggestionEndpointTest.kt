@@ -7,11 +7,15 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.UncertainReason
+import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Resolution
+import bidvector.sharedkernel.VatTreatment
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.STRATEGY_POLICY
 import bidvector.strategy.StrategyDraft
@@ -22,6 +26,7 @@ import bidvector.strategy.validate
 import bidvector.workflow.suggestion.SuggestionOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
@@ -80,6 +85,39 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         val policy = STRATEGY_POLICY.resolve(LocalDate.now()) as Resolution.Resolved<StrategyPolicyData>
         val draft = StrategyDraft(requiredKeywordTerms = listOf("포장"), candidateLimit = candidateLimit)
         return (validate(draft, StrategyRevision(revision), policy) as StrategyValidation.Valid).strategy
+    }
+
+    /**
+     * 금액을 실은 공고 — **D-23** 이 쓰는 표본이다. 기본 [notice] 는 금액이 없어 금액 정렬의 두
+     * 방향이 같은 순서를 내고, 그러면 그 test 가 아무것도 가르지 못한다.
+     */
+    private fun noticeWorth(
+        number: String,
+        title: String,
+        won: Long,
+    ): Notice {
+        val base = notice(number, title)
+        val id = base.id
+        return Notice.collected(
+            NoticeCollected(
+                id = id,
+                businessCategory = null,
+                baseAmount =
+                    ResolvedBaseAmount.Direct.of(
+                        won,
+                        Currency.KRW,
+                        VatTreatment.INCLUSIVE,
+                        Provenance.Published(id.round),
+                    ),
+                estimatedAmount = null,
+                allocatedBudget = null,
+                floorRate = null,
+                deadlineAt = deadline,
+                openingScheduledAt = null,
+                raw = base.raw,
+                title = NoticeTitle.of(title),
+            ),
+        )
     }
 
     private fun notice(
@@ -177,6 +215,36 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         withSort.statusCode.value() shouldBe 200
         withSort.headers.getFirst(TOTAL_COUNT_HEADER) shouldBe withoutSort.headers.getFirst(TOTAL_COUNT_HEADER)
         withSort.body?.size shouldBe withoutSort.body?.size
+    }
+
+    /**
+     * **M18/18C D-23** — 읽은 `sort` 가 **use case 까지 닿는가**(값 slice 의 「그 값이 wire 에
+     * 닿는가」 축). 앞 판의 끝점 test 는 400 두 갈래와 「건수가 같다」만 단언해서, 컨트롤러가 값을
+     * 읽고 검증한 뒤 **늘 기본 순서를 넘기게** 바꿔도 전부 초록이었다(verifier M14) — 이 slice 가
+     * 새로 연 표면이 운반 단계에서 조용히 무력해질 수 있었다.
+     *
+     * 금액이 **다른** 두 건을 세우고 금액 정렬의 두 방향에서 **첫 카드가 갈리는지**를 본다. 기본
+     * 갈래(값 없음)가 그 둘과 또 다른 순서를 내는 것도 함께 단언해 「어느 방향이든 같은 답」이
+     * 우연히 맞는 판을 막는다.
+     */
+    @Test
+    fun `sort 가 use case 에 닿는다 — 금액 두 방향의 첫 카드가 갈린다`() {
+        val cheap = noticeWorth("PAVE-CHEAP", "도로 포장 공사 소규모", 100_000_000L)
+        val dear = noticeWorth("PAVE-DEAR", "도로 포장 공사 대규모", 900_000_000L)
+        candidates.notices = listOf(cheap, dear)
+
+        fun firstNumber(query: String): String? =
+            get(query).let { response ->
+                response.statusCode.value() shouldBe 200
+                response.body?.firstOrNull()?.get("noticeNumber") as String?
+            }
+
+        val descFirst = firstNumber("?sort=${SuggestionOrder.BASE_AMOUNT_DESC.name}")
+        val ascFirst = firstNumber("?sort=${SuggestionOrder.BASE_AMOUNT_ASC.name}")
+
+        descFirst shouldBe dear.id.number.value
+        ascFirst shouldBe cheap.id.number.value
+        descFirst shouldNotBe ascFirst
     }
 
     @Test

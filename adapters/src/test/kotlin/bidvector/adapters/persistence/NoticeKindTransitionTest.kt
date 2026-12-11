@@ -212,6 +212,61 @@ class NoticeKindTransitionTest : PersistenceTestSupport() {
         statusOf(id) shouldBe NoticeStatus.Open
     }
 
+    /**
+     * 행을 **종단 상태**로 올려 둔다 — **D-24** 의 표본이다. 운영 경로에는 그 상태를 쓰는 자리가 없어
+     * 직접 SQL 로 심는다. 상태 축은 보호 축이라 같은 관측 키로는 바꿀 수 없으므로(그 거부를 형제
+     * test 가 잰다) **새 관측 키를 함께** 싣는다 — 운영 갱신 경로가 하는 것과 같은 모양이다.
+     */
+    private fun raiseToTerminal(
+        id: NoticeId,
+        terminal: NoticeStatus,
+        observedAt: Instant,
+    ) {
+        val key = appendRawObservation(observationOf(id, observedAt, kindLabel = null))
+        dataSource().connection.use { connection ->
+            connection
+                .prepareStatement(
+                    "UPDATE notice SET status = ?, observation_key = ? " +
+                        "WHERE notice_number = ? AND notice_round = ?",
+                ).use { statement ->
+                    statement.setString(1, terminal.name)
+                    statement.setString(2, key.value)
+                    statement.setString(3, id.number.value)
+                    statement.setString(4, id.round.value)
+                    statement.executeUpdate() shouldBe 1
+                }
+        }
+        statusOf(id) shouldBe terminal
+    }
+
+    /**
+     * **M18/18C D-24** — 전이표가 **거부한** 관측과 「이미 그 상태였다」를 가른다.
+     *
+     * 그 분기는 어댑터 안의 비공개 함수라 실 DB test 만 닿는데, 앞 판에는 **종단 상태 행에 취소를
+     * 거는 표본이 없었다** — 그래서 「이미 그 상태」 판정을 늘 참으로 바꿔도 이 클래스가 전부
+     * 초록이었다(verifier M04). 그러면 모든 거부가 무변경으로 접혀 거부 계수가 영원히 0 이 된다.
+     *
+     * 오늘 운영에는 낙찰·실패 상태를 쓰는 경로가 없어 실효는 0 이다 — D-10′ 이 계약으로 적은
+     * 「그 밖의 거부는 쓰지 않고 센다」를 잠그는 것이 이 test 의 몫이다. 종단 둘을 **각각** 잰다:
+     * 하나만 잰 판은 전이표가 그 하나를 잃어도 조용하다.
+     */
+    @Test
+    fun `전이표가 거부하는 상태에서는 거부로 세고 무변경으로 접지 않는다`() {
+        listOf(NoticeStatus.Awarded, NoticeStatus.Failed).forEach { terminal ->
+            val id = idOf("KIND-REJECT-${terminal.name.uppercase()}")
+            walk(id, firstObservedAt, NoticeKind.REGISTERED.label)
+            raiseToTerminal(id, terminal, firstObservedAt.plusSeconds(60))
+
+            val result = walk(id, firstObservedAt.plusSeconds(120), NoticeKind.CANCELLED.label)
+
+            result.status shouldBe StatusObservationOutcome.REJECTED
+            result.status shouldNotBe StatusObservationOutcome.ALREADY
+            result.write shouldBe PersistOutcome.Unchanged
+            statusOf(id) shouldBe terminal
+            rejectedWriteCount(id) shouldBe 0
+        }
+    }
+
     /** **우회** — 상류가 취소를 새 라벨로 낸다. 전이 0 이고 처분이 「어휘 밖」이다(D-9). */
     @Test
     fun `어휘 밖 종류는 전이를 일으키지 않고 처분이 어휘 밖이다`() {
