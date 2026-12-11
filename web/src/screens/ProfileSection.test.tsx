@@ -6,9 +6,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
-import { absenceTextOf } from '../display/absence';
+import { ABSENCE_REASONS, absenceTextOf } from '../display/absence';
+import { ONBOARDING_ITEM_DISPLAY } from '../display/onboardingDisplay';
 import {
   LICENSES_DECLARED_EMPTY_TEXT,
+  LICENSES_DECLARED_OFF_NOTE,
   NARA_REGISTRATION_DISPLAY,
   QUALIFICATION_STATE_DISPLAY,
 } from '../display/profileDisplay';
@@ -66,24 +68,11 @@ afterEach(() => {
   cleanup();
 });
 
-describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
-  it('미설정이면 그 얼굴이고 목록은 빈 자리다', async () => {
-    renderSection();
-
-    expect((await screen.findByTestId('qualification-state')).textContent).toContain(
-      QUALIFICATION_STATE_DISPLAY.UNSET.label,
-    );
-    // **프로필 값은 운영자가 적는 칸이다**(H-4) — 빈 자리의 사유가 서버 축이 아니다.
-    expect((await screen.findByTestId('profile-business-types')).textContent).toBe(absenceTextOf('notEntered'));
-    expect((await screen.findByTestId('profile-business-types')).textContent).not.toBe(absenceTextOf('notSent'));
-  });
-
-  /**
-   * **선행 상태 넷에서 배지와 줄을 함께 읽는다**(계약 갱신 ⑦ D-35). 둘을 따로 보면 셋째 상태
-   * (입력했고 목록이 빈)에서 배지가 「입력함」인데 줄이 「아직 입력 전」이라 말하는 것을 아무도
-   * 보지 못한다 — 그 어긋남이 이 표의 한 행이다. 기대값은 **사전에서** 온다(D-7).
-   */
-  it.each([
+/**
+ * 면허의 **선행 상태 넷** — 18A 의 배지↔줄 표(계약 갱신 ⑦ D-35)와 18B 의 덧말 단언(D-23)이
+ * **같은 모집단**을 돈다. 손 목록을 둘로 두면 한쪽만 늘어 다른 쪽이 조용히 좁아진다.
+ */
+const LICENSE_FACES: readonly { 이름: string; patch: Partial<Profile>; badge: string; row: string }[] = [
     { 이름: '프로필 없음', patch: {}, badge: QUALIFICATION_STATE_DISPLAY.UNSET.label, row: absenceTextOf('notEntered') },
     {
       이름: '면허 입력 안 함',
@@ -103,12 +92,80 @@ describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
       badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
       row: '토목공사업',
     },
-  ])('면허 줄이 배지와 같은 사실을 말한다 — $이름', async ({ patch, badge, row }) => {
+];
+
+describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
+  it('미설정이면 그 얼굴이고 목록은 빈 자리다', async () => {
+    renderSection();
+
+    expect((await screen.findByTestId('qualification-state')).textContent).toContain(
+      QUALIFICATION_STATE_DISPLAY.UNSET.label,
+    );
+    // **프로필 값은 운영자가 적는 칸이다**(H-4) — 빈 자리의 사유가 서버 축이 아니다.
+    expect((await screen.findByTestId('profile-business-types')).textContent).toBe(absenceTextOf('notEntered'));
+    expect((await screen.findByTestId('profile-business-types')).textContent).not.toBe(absenceTextOf('notSent'));
+  });
+
+  /**
+   * **선행 상태 넷에서 배지와 줄을 함께 읽는다**(계약 갱신 ⑦ D-35). 둘을 따로 보면 셋째 상태
+   * (입력했고 목록이 빈)에서 배지가 「입력함」인데 줄이 「아직 입력 전」이라 말하는 것을 아무도
+   * 보지 못한다 — 그 어긋남이 이 표의 한 행이다. 기대값은 **사전에서** 온다(D-7).
+   */
+  it.each(LICENSE_FACES)('면허 줄이 배지와 같은 사실을 말한다 — $이름', async ({ patch, badge, row }) => {
     mocked.readProfile.mockResolvedValue(profile(patch));
     renderSection();
 
     expect((await screen.findByTestId('qualification-state')).textContent).toContain(badge);
     expect((await screen.findByTestId('profile-licenses')).textContent).toBe(row);
+  });
+
+  /**
+   * **같은 카드의 문장 넷이 한 사실을 말한다**(M18/18B D-23). 위 표가 배지 ↔ 줄을 보고, 이
+   * 자리가 **덧말**을 같은 선행 상태 넷에 걸어 본다.
+   *
+   * 덧말은 **조건 없이 늘 그려지므로**(그리는 자리에 분기가 없다) 네 상태에서 **같은 글자**여야
+   * 하고 그 글자가 넷 모두에서 참이어야 한다(D-21). 「같은 글자인가」를 재는 것이 요점이다 —
+   * 상태마다 다른 글자를 그리기 시작하면 그 순간부터 「늘 참」이라는 전제가 깨진다.
+   */
+  it.each(LICENSE_FACES)('덧말이 그 상태의 얼굴과 어긋나지 않는다 — $이름', async ({ patch }) => {
+    mocked.readProfile.mockResolvedValue(profile(patch));
+    renderSection();
+
+    const note = await screen.findByTestId('licenses-declared-note');
+
+    // 네 상태에서 **같은 글자**다 — 그리는 자리에 분기가 없다.
+    expect(note.textContent).toBe(LICENSES_DECLARED_OFF_NOTE);
+    // 그 글자가 가리키는 상태의 이름은 이 카드의 배지가 쓰는 낱말이다(둘이 갈리지 않는다).
+    expect(note.textContent).toContain(QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label);
+    // 조건부로만 참인 낱말 둘이 어느 상태에서도 서지 않는다.
+    expect(note.textContent).not.toContain('남아');
+    expect(note.textContent).not.toContain('돌아가');
+  });
+
+  /**
+   * **시작하기의 지시를 따른 계정이 모순을 보지 않는다**(D-23).
+   *
+   * 「면허」 항목 설명(D-17)은 「보유한 면허가 없으면 **켠 채 목록을 비워** 주세요」라 지시한다.
+   * 그 지시를 따르면 선행 상태 셋째(입력함 + 빈 목록)가 되는데, 앞 판의 면허 줄은 **목록의
+   * 길이**로 갈라 그 상태에서 부재 사유(「아직 입력 전」)를 그렸다 — 배지는 「입력함」인데
+   * 줄은 「입력 전」이라, 지시를 따른 계정이 **어긋난 두 문장**을 함께 읽었다. 18A 가 그 가름을
+   * 입력 여부로 바꿔 닫았고, 이 단언은 **그 둘이 함께 서 있는지**를 본다.
+   */
+  it('항목 설명이 만들라는 상태에서 면허 줄이 부재를 말하지 않는다', async () => {
+    const why = ONBOARDING_ITEM_DISPLAY.LICENSES.why ?? '';
+    expect(why, '그 설명이 「켠 채 비우라」고 지시하지 않는다').toContain('비워');
+
+    mocked.readProfile.mockResolvedValue(
+      profile({ qualificationDeclared: true, licensesDeclared: true, licenseNames: [] }),
+    );
+    renderSection();
+
+    const row = (await screen.findByTestId('profile-licenses')).textContent ?? '';
+    expect(row).toBe(LICENSES_DECLARED_EMPTY_TEXT);
+    // 부재 사유 전수가 그 자리에 서지 않는다(한 꼴만 막으면 다른 꼴로 돌아온다).
+    for (const reason of ABSENCE_REASONS) {
+      expect(row, `면허 줄이 부재 사유(${reason})를 말한다`).not.toContain(absenceTextOf(reason));
+    }
   });
 
   /** 빈 목록은 **신고된 빈 값이 아니다** — 두 얼굴이 달라야 한다. */

@@ -13,6 +13,7 @@ import {
   instantDisplayOf,
   isPastDeadline,
   readClock,
+  DEADLINE_UNDER_ONE_MINUTE_TEXT,
   remainingTimeDisplayOf,
 } from './timeDisplay';
 
@@ -323,6 +324,31 @@ describe('모바일 마감 도장과 카운트다운', () => {
     // 24시간 14분 → 날과 시각. 시각은 **KST** 다(01:00Z = 10:00 KST).
     expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now).text).toBe('D-1 · 10:00 마감');
     expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now).text).toBe('D-2 · 10:00 마감');
+  });
+
+  /**
+   * **한 분이 안 남은 마감은 「1분 미만」이다**(M18/18B D-24 · 18R-1 의 verifier 가 넘긴 것).
+   *
+   * 앞 판은 내림한 분을 그대로 써서 0 초과 60 초 미만을 **「0분」**으로 냈다 — 아직 넣을 수 있는
+   * 순간에 「남은 시간 없음」으로 읽힌다. 경계 셋을 함께 잰다: 59 초대 · 정확히 60 초 · 0.
+   */
+  it('한 분이 안 남으면 「1분 미만」이고, 경계 둘은 그 밖이다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+
+    // 59초 — 「0분」이 아니라 낱말이다.
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:59Z', now)).toMatchObject({
+      kind: 'readable',
+      text: DEADLINE_UNDER_ONE_MINUTE_TEXT,
+    });
+    // 1초 — 같은 갈래다(그 갈래가 한 점이 아니다).
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:01Z', now).text).toBe(DEADLINE_UNDER_ONE_MINUTE_TEXT);
+    // 정확히 60초 — 「1분」이다(이 갈래 밖).
+    expect(remainingTimeDisplayOf('2026-12-08T00:47:00Z', now).text).toBe('1분');
+    // 0 — 지난 마감이 가져간다(이 갈래가 그것을 삼키지 않는다).
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:00Z', now)).toMatchObject({
+      kind: 'past',
+      text: DEADLINE_PAST_TEXT,
+    });
   });
 
   /**
