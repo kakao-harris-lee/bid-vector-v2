@@ -38,11 +38,23 @@
 - exit: 1 (매치 없음 = 통과)
 - 핵심 결과: 통과. 같은 패턴 파일로 심은 표본 하나를 스캔하면 exit 0 으로 잡힌다(술어가 공허하지 않다는 대조).
 
-## 2026-12-11T00:41Z — rollback 실측 (임시 clone)
+## 2026-12-11T00:41Z — rollback 실측 (임시 clone, 착수 base 기준)
 
 - cmd: `rollback.md` 의 ① 복원 + ② 삭제 — `mktemp -d` 한 clone 에서 `git -C` 로만 실행
 - exit: 0 (둘 다)
-- 핵심 결과: 복원 트리의 `git write-tree` 가 착수 base 의 트리와 **같은 해시**다. 자세한 것은 `rollback.md`.
+- 핵심 결과: 복원 트리의 `git write-tree` 가 착수 base 의 트리와 **같은 해시**다. **이 실측은 아래 병합으로 대체됐다.**
+
+## 2026-12-11T01:05Z — main 따라잡기 (빌드 없음)
+
+- cmd: `git -C <worktree> fetch origin` → `git merge --no-ff 38e76272ce481686cf45700b8daf9ca06fe5f746` (고정 SHA · stash 쓰지 않음)
+- exit: 0
+- 핵심 결과: 충돌 없이 병합, 부모 둘 확인, `merge-base --is-ancestor <새 원천> HEAD` exit 0. main 이 바꾼 경로와 이 slice 가 바꾼 경로의 `comm -12` 가 빈 출력(겹침 0)이고, 병합이 이 slice 의 두 파일을 건드리지 않았다.
+
+## 2026-12-11T01:08Z — rollback 재실측 (새 원천 기준)
+
+- cmd: 위와 같은 절차를 **새 원천**으로 — 새 `mktemp -d` clone, 실측 자리는 병합 커밋
+- exit: 0 (둘 다)
+- 핵심 결과: 복원 트리의 `git write-tree` 가 **새 원천의 트리와 같은 해시**다. 원천 이동의 단언 셋(조상 · 첫 산출물 커밋 미포함 · 복원 대상 blob 동일)과 ①~⑥ 은 `rollback.md`.
 
 ## acceptance
 
