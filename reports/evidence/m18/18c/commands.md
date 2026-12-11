@@ -126,7 +126,7 @@ grep -E "^C\.key\.P1\.($KEYS)\|" "$O"                  # D-1 ② 일곱 부류�
 
 | 명령 | exit | 한 줄 |
 | --- | --- | --- |
-| `./tools/prod-guards-check.sh` (S-27d) | **0** | 통과 **1981** · 어긋남 **0**. 고치기 전에는 exit 1 · 어긋남 2 였다 — 그 재현이 HIGH-1 의 근거다. **전경 실행**이다(`nohup`·배경은 HUP 가드 축을 뒤집어 다른 BAD 묶음을 낸다) |
+| `./tools/prod-guards-check.sh` (S-27d) | **0** | 통과 **1981**(병합 **전** 라운드의 측정) · 어긋남 **0**. 고치기 전에는 exit 1 · 어긋남 2 였다 — 그 재현이 HIGH-1 의 근거다. **전경 실행**이다(`nohup`·배경은 HUP 가드 축을 뒤집어 다른 BAD 묶음을 낸다) |
 | `./tools/pulse-workflow-check.sh` (S-20z3) | **0** | 정본 구조 등식 · 임계 등식 · 변이 음성 대조. **runbook 을 읽는 둘째 명령** |
 | `./tools/pulse-check-guard.sh` (S-20z4) | **0** | 경우 44(기대 44) 전부 등식. **runbook 을 읽는 셋째 명령** |
 | `./tools/workflow-step-refs-check.sh .github/workflows` (S-20z) | **0** | 매달린 `steps.<id>` 0 |
@@ -153,7 +153,7 @@ grep -E "^C\.key\.P1\.($KEYS)\|" "$O"                  # D-1 ② 일곱 부류�
 | 명령 | exit | 한 줄 |
 | --- | --- | --- |
 | `./tools/prod-guards-check.sh` (고치기 **전**) | **1** | 통과 1979 · 어긋남 **2** — CI 의 `container` 실패를 전경 실행으로 재현했다 |
-| `./tools/prod-guards-check.sh` (고친 **뒤**) | **0** | 통과 **1981** · 어긋남 **0** · allowlist 변경 **0** |
+| `./tools/prod-guards-check.sh` (고친 **뒤**) | **0** | 통과 **1981**(병합 **전** 라운드의 측정) · 어긋남 **0** · allowlist 변경 **0** |
 | `container` 의 저장소 파일만 읽는 나머지 여섯 | **0** 전부 | 위 「job `container`」 절의 표 |
 | §G 의 두 `EXPLAIN`(버릴 컨테이너 · 질의 파일에서 뽑아) | **0** | 감싸개를 뺀 **조인 하위 계획 노드 열이 동일**. 전략은 통계 의존 — 심은 3000 행은 두 꼴 모두 `Hash Anti Join` |
 
@@ -198,3 +198,15 @@ CI 는 깨끗한 러너에서 돌아 이 함정에 걸리지 않는다.
 좁힌 뒤에는 **그 등식이 붉는다** — `SuggestionEndpointTest` 11 중 **4 실패**(등식 하나 + 거동 셋).
 변이 전 `git status --porcelain` 빈 출력을 확인했고(evidence 변경은 `stash` 로 치웠다) 변이를
 `git checkout --` 로 되돌린 뒤 다시 빈 출력을 확인했다.
+
+## 가드 통과 수는 라운드마다 다르다 (vr L-4)
+
+`prod-guards-check.sh` 의 **통과 수**는 그 스크립트가 든 사례 수이고, main 을 따라잡을 때마다 남의
+PR 이 사례를 들여 **올라간다**. 그래서 이 문서의 수는 **어느 라운드에서 쟀는지와 함께** 읽는다 —
+어긋남 0 만이 라운드를 건너 같은 뜻이다.
+
+| 라운드 | 통과 | 어긋남 |
+| --- | --- | --- |
+| 수정 라운드 1·2(병합 전) | 1981 | **0** |
+| main 병합 ①(`a249f3c35` — #248 이 그 스크립트를 넓혔다) | 1989 | **0** |
+| main 병합 ②(`38e76272c`) · 이 head | GUARD_PASS_FINAL | **GUARD_MISMATCH_FINAL** |
