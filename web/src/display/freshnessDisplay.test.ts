@@ -7,6 +7,7 @@ import {
   COLLECTION_BRANCH_LABEL,
   FRESHNESS_VERDICT_LABEL,
   noticeBranchOf,
+  openingBranchOf,
   listingAsOfTextOf,
   suggestionsEmptyDisplayOf,
 } from './freshnessDisplay';
@@ -33,15 +34,56 @@ describe('수집 신선도 표시', () => {
     expect(branchFreshnessTextOf(branchOf())).toBe('공고 수집 최신 · 2026-12-03까지');
   });
 
-  /** 날짜가 없는 상태는 **빈 글자가 아니다** — 빈 글자는 「없다」를 말하지 않는다. */
-  it('수집 전 갈래는 날짜 절을 쓰지 않는다', () => {
+  /**
+   * 날짜가 없는 상태는 **빈 글자가 아니다** — 빈 글자는 「없다」를 말하지 않는다.
+   *
+   * **문면이 바뀌었다**(M18/18B D-2′ — 의도한 변화). 앞 판은 `공고 수집 수집 전` 이라 「수집」이
+   * 두 번이었고, 그 꼴을 이 slice 가 두 화면 더 쓰게 되는 자리에서 고쳤다. 지침 §3 의
+   * 「서비스가 아직 받지 못했다」 틀이고 **겹침이 사라지면서 같은 사실**을 말한다.
+   */
+  it('수집 전 갈래는 날짜 절을 쓰지 않고 「수집」을 두 번 말하지 않는다', () => {
     const text = branchFreshnessTextOf(
       branchOf({ coveredThrough: null, lastRunAt: null, verdict: 'NEVER_COLLECTED' }),
     );
 
-    expect(text).toBe('공고 수집 수집 전');
+    expect(text).toBe('공고를 아직 받지 못했습니다');
     expect(text).not.toContain('null');
     expect(text).not.toContain('없음까지');
+    // **겹침을 세어 잠근다** — 「수집」이 두 번 들면 붉는다(글자를 바꿔도 같은 꼴이 돌아오면 잡힌다).
+    expect(text.split('수집').length - 1).toBeLessThanOrEqual(1);
+  });
+
+  it('개찰 갈래의 수집 전 줄도 그 대상을 말한다', () => {
+    expect(
+      branchFreshnessTextOf(
+        branchOf({ branch: 'OPENING_RESULT_LIST', coveredThrough: null, lastRunAt: null, verdict: 'NEVER_COLLECTED' }),
+      ),
+    ).toBe('개찰 결과를 아직 받지 못했습니다');
+  });
+
+  /**
+   * **모르는 갈래의 대상을 지어내지 않는다** — 그 자리는 앞 판의 꼴로 돌아간다(갈래 이름과 같은
+   * 관례). 배포 비틀림으로 갈래가 늘었을 때의 모양이다.
+   */
+  it('표 밖 갈래의 수집 전 줄은 서버가 준 코드를 보인다', () => {
+    const text = branchFreshnessTextOf(
+      branchOf({
+        branch: 'SOMETHING_NEW' as BranchFreshness['branch'],
+        coveredThrough: null,
+        lastRunAt: null,
+        verdict: 'NEVER_COLLECTED',
+      }),
+    );
+
+    expect(text).toContain('SOMETHING_NEW');
+    expect(text).not.toContain('받지 못했습니다');
+  });
+
+  /** 덮인 날짜가 있는 판정의 줄은 **갈래 이름**이 맞는 자리다 — 그 수집이 최신이라는 말이다. */
+  it('덮인 날짜가 있는 갈래는 갈래 이름을 그대로 쓴다', () => {
+    expect(branchFreshnessTextOf(branchOf({ branch: 'OPENING_RESULT_LIST' }))).toBe(
+      '개찰 결과 수집 최신 · 2026-12-03까지',
+    );
   });
 
   /**
@@ -238,6 +280,21 @@ describe('수집 신선도 표시', () => {
     it('응답이 없거나 갈래가 없으면 없음이다', () => {
       expect(noticeBranchOf(undefined)).toBeUndefined();
       expect(noticeBranchOf({ ...freshness, branches: [] })).toBeUndefined();
+    });
+
+    /**
+     * **개찰 갈래를 고르는 자리**(M18/18B D-2′). 두 이름이 같은 몸통을 쓰므로 **서로 다른 갈래를
+     * 고른다**는 사실이 그 몸통의 인자를 잠근다 — 둘이 같은 갈래를 내면 결과·입찰함의 줄이
+     * 공고 수집을 말한다.
+     */
+    it('개찰 갈래를 고르고 공고 갈래와 다른 것을 낸다', () => {
+      expect(openingBranchOf(freshness)?.branch).toBe('OPENING_RESULT_LIST');
+      expect(openingBranchOf(freshness)).not.toBe(noticeBranchOf(freshness));
+    });
+
+    it('개찰 갈래도 응답이 없거나 그 갈래가 없으면 없음이다', () => {
+      expect(openingBranchOf(undefined)).toBeUndefined();
+      expect(openingBranchOf({ ...freshness, branches: [branchOf()] })).toBeUndefined();
     });
   });
 });

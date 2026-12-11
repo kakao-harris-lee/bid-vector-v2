@@ -5,6 +5,7 @@ import {
   ensureInBidBox,
   search,
   signIn,
+  signOutThroughConfirm,
   watchRequests,
 } from './shared';
 
@@ -67,7 +68,7 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   const signedOut = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
-  await page.getByTestId('sign-out').click();
+  await signOutThroughConfirm(page);
   expect((await signedOut).status()).toBe(204);
   await expect(page.getByTestId('screen-login')).toBeVisible();
   // 서버 세션뿐 아니라 **클라이언트 기억까지** 버린다 — 남아 있으면 되살림이 아니라 캐시를 잰다.
@@ -138,7 +139,7 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   const signedOutAgain = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
-  await page.getByTestId('sign-out').click();
+  await signOutThroughConfirm(page);
   expect((await signedOutAgain).status()).toBe(204);
   await expect(page.getByTestId('screen-login')).toBeVisible();
   await page.context().clearCookies();
@@ -180,7 +181,7 @@ test('완료 조건 4 — 로그아웃 뒤 다시 들어와 평가와 초안을 
   const signedOutThird = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
-  await page.getByTestId('sign-out').click();
+  await signOutThroughConfirm(page);
   expect((await signedOutThird).status()).toBe(204);
   await expect(page.getByTestId('screen-login')).toBeVisible();
   await page.context().clearCookies();

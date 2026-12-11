@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 
-import { signIn } from './shared';
+import { signIn, signOutThroughConfirm } from './shared';
 
 /**
  * 셸의 **세션 자리**(M13/13B, cr H-1). 데스크톱 폭에서 로그아웃이 실패하면 그 사실이 보이는가.
@@ -41,7 +41,8 @@ test('데스크톱 폭에서 로그아웃이 실패하면 그 사실이 보인�
   const refused = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
-  await page.getByTestId('sign-out').click();
+  // **확인 단계를 지난다**(M18/18B D-4′) — 첫 누름은 요청을 내지 않는다.
+  await signOutThroughConfirm(page);
   expect((await refused).status()).toBe(500);
 
   // **보인다**가 이 test 의 전부다(DOM 에 있다가 아니라).
@@ -73,11 +74,73 @@ test('성공하면 로그인 자리로 가고 탐색이 사라진다', async ({ 
   const accepted = page.waitForResponse(
     (one) => one.url().endsWith('/api/session') && one.request().method() === 'DELETE',
   );
-  await page.getByTestId('sign-out').click();
+  await signOutThroughConfirm(page);
   expect((await accepted).status()).toBe(204);
 
   await expect(page.getByTestId('screen-login')).toBeVisible();
   // 로그인 자리에는 탐색을 그리지 않는다(착수 판정) — 그 결정이 실제로 선다.
   await expect(page.getByTestId('nav-more-toggle')).toHaveCount(0);
   await expect(page.getByTestId('sign-out')).toHaveCount(0);
+});
+
+/**
+ * **첫 누름이 요청을 내지 않는다**(M18/18B D-4′ — 이 결정의 음성 대조).
+ *
+ * 왜 여정인가: 「세션이 실제로 끊기지 않았다」는 **요청의 부재**이고, 그것을 재려면 네트워크를
+ * 보는 자리여야 한다. 그리고 확인 묶음이 **보이는가**는 CSS 가 있는 브라우저에서만 선다 —
+ * 좁은 폭의 그 자리는 탐색 패널 안이라 jsdom 에서는 늘 「있다」가 된다.
+ */
+test('첫 누름은 확인만 열고 세션을 끊지 않는다', async ({ page }) => {
+  await signIn(page);
+  expect(page.viewportSize()?.width ?? 0).toBeGreaterThanOrEqual(768);
+
+  let deletes = 0;
+  page.on('request', (one) => {
+    if (one.method() === 'DELETE' && one.url().endsWith('/api/session')) {
+      deletes += 1;
+    }
+  });
+
+  const before = new URL(page.url()).pathname;
+  await page.getByTestId('sign-out').click();
+
+  // 설명 한 줄과 버튼 둘이 **그 자리에서** 보인다(모달이 아니다).
+  await expect(page.getByTestId('sign-out-confirm-box')).toBeVisible();
+  await expect(page.getByTestId('sign-out-confirm')).toBeVisible();
+  await expect(page.getByTestId('sign-out-cancel')).toBeVisible();
+
+  // 취소하면 세션은 그대로고 그 자리가 되돌아온다.
+  await page.getByTestId('sign-out-cancel').click();
+  await expect(page.getByTestId('sign-out-confirm-box')).toHaveCount(0);
+  await expect(page.getByTestId('sign-out')).toBeVisible();
+
+  expect(deletes, '확인 전에 세션을 끊었다').toBe(0);
+  expect(new URL(page.url()).pathname).toBe(before);
+});
+
+/**
+ * **좁은 폭의 Escape 가 패널과 확인을 한 번에 닫지 않는다**(D-4′).
+ *
+ * 그 자리의 확인 묶음은 탐색 패널 **안**에 선다. 가드가 없으면 Escape 한 번이 둘을 함께 닫고,
+ * 확인을 그만두려 누른 키가 패널째 치운다 — 운영자는 어디로 갔는지 모른다.
+ */
+test('좁은 폭에서 Escape 는 확인만 닫고 패널은 남는다', async ({ page }) => {
+  await signIn(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+
+  await page.getByTestId('nav-more-toggle').click();
+  await expect(page.getByTestId('nav-more')).toBeVisible();
+
+  await page.getByTestId('sign-out-more').click();
+  await expect(page.getByTestId('sign-out-more-confirm')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  // 확인은 닫히고 **패널은 그대로** — 한 번의 Escape 가 한 겹만 걷는다.
+  await expect(page.getByTestId('sign-out-more-confirm')).toHaveCount(0);
+  await expect(page.getByTestId('nav-more')).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('nav-more')).toBeHidden();
 });

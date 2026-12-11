@@ -136,6 +136,9 @@ function isRealDate(year: number, month: number, day: number): boolean {
 
 const MILLIS_PER_DAY = 86_400_000;
 
+/** 하루의 분 — 「하루를 넘게 남았는가」의 축이다(D-8′ⓑ). 달력일과 **다른 기계**다. */
+const MINUTES_PER_DAY = 24 * 60;
+
 /**
  * 그 순간이 **KST 의 어느 달력일인가** — epoch 로부터의 날 번호다. 오프셋을 더한 뒤 날로
  * 내림하므로 [kstText] 와 **같은 기계**를 쓴다(하나가 날을 넘겼는데 다른 하나가 안 넘기는 일이
@@ -208,6 +211,15 @@ export const DEADLINE_AT_LABEL = '마감 시각';
  * 공고가 마감인지 취소인지 재공고인지는 그 배지가 든다.
  */
 export const DEADLINE_PAST_TEXT = '마감 지남';
+
+/**
+ * 남은 시간이 **0 초과 60 초 미만**인 마감의 문면(M18/18B D-24).
+ *
+ * 내림한 분(「0분」)은 「남은 시간 없음」으로 읽힌다 — 아직 넣을 수 있는 순간에 못 넣는다고
+ * 읽는 쪽이 비싼 오독이므로 그 갈래만 낱말로 말한다. 지난 마감은 [DEADLINE_PAST_TEXT] 가 따로
+ * 든다(0 은 여기 오지 않는다).
+ */
+export const DEADLINE_UNDER_ONE_MINUTE_TEXT = '1분 미만';
 
 /**
  * 그 마감이 **지났는가** — 술어가 한 자리인 것이 요점이다.
@@ -314,11 +326,37 @@ export function remainingTimeDisplayOf(deadlineAt: string | null | undefined, no
   if (isPastDeadline(deadlineAt, now)) {
     return { kind: 'past', text: DEADLINE_PAST_TEXT };
   }
-  const days = kstDayNumber(deadline) - kstDayNumber(now.getTime());
-  if (days > 1) {
-    return { kind: 'readable', text: dayText(days) };
-  }
   const remainingMinutes = Math.floor((deadline - now.getTime()) / 60_000);
+  /*
+    **하루를 넘기면 날과 시각으로**(M18/18B D-8′ⓑ · 사후 리뷰 L-3).
+
+    앞 판은 달력일이 **둘 이상**일 때만 날로 말했고, 그래서 이튿날 마감이 시·분 분기로 떨어져
+    「38시간 13분」이 섰다(실측). 수가 틀리지는 않지만 사람이 세는 단위가 아니다.
+
+    술어가 **남은 시간**이지 달력일이 아니다: 달력으로 이튿날이어도 23:00 에 이튿날 00:30 이면
+    90분이고 그때는 「1시간 30분」이 맞다. 24시간 축은 그 둘을 가르고, 달력일 둘 이상은 늘 이
+    축에 들어온다(그래서 앞 판의 분기를 **삼킨다** — 분기가 둘에서 하나로 줄었다).
+
+    시각은 같은 모듈의 조각 함수에서 온다(18R-2 가 `slice` 의존을 걷은 그 자리) — 날 수와 시각이
+    한 기계에서 나오므로 하나가 날을 넘겼는데 다른 하나가 안 넘기는 일이 없다.
+  */
+  if (remainingMinutes >= MINUTES_PER_DAY) {
+    const days = kstDayNumber(deadline) - kstDayNumber(now.getTime());
+    return { kind: 'readable', text: `${dayText(days)} · ${kstPartsOf(deadline).time} 마감` };
+  }
+  /*
+    **한 분이 안 남았으면 「1분 미만」이다**(M18/18B D-24 · 18R-1 의 verifier 가 넘긴 것).
+
+    앞 판은 남은 분을 **내림**해서 0 초과 60 초 미만을 「0분」으로 냈다 — 수로는 맞지만 화면에서
+    「남은 시간 없음」으로 읽힌다. 아직 넣을 수 있는 순간에 못 넣는다고 읽는 쪽이 **비싼** 오독
+    이므로, 그 갈래만 낱말로 말한다.
+
+    경계는 위의 `isPastDeadline` 이 이미 0 을 가져갔다(지난 마감) — 여기 드는 것은 **0 초과**뿐
+    이고, 정확히 60 초면 `remainingMinutes` 가 1 이라 「1분」으로 간다.
+  */
+  if (remainingMinutes === 0) {
+    return { kind: 'readable', text: DEADLINE_UNDER_ONE_MINUTE_TEXT };
+  }
   const hours = Math.floor(remainingMinutes / 60);
   const minutes = remainingMinutes % 60;
   if (hours === 0) {

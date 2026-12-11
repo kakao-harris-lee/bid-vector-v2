@@ -11,7 +11,12 @@ import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
 import { DEADLINE_AT_LABEL } from '../display/timeDisplay';
-import { ACTIVE_BIDS_COUNT_NOTE, LICENSE_UNCERTAIN_REASON_DISPLAY } from '../display/worksheetDisplay';
+import { onboardingItemPath } from '../display/onboardingDisplay';
+import {
+  ACTIVE_BIDS_COUNT_NOTE,
+  LICENSE_REASON_SOLVED_BY_INPUT,
+  LICENSE_UNCERTAIN_REASON_DISPLAY,
+} from '../display/worksheetDisplay';
 
 import { controlClass } from '../components/Button';
 import {
@@ -23,7 +28,7 @@ import {
 import { SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
 import { konepsNoticeDetailUrl } from './WorksheetRecord';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
-import { ACTION_INPUT, exitsOf } from '../display/bidBoxDisplay';
+import { ACTION_INPUT, exitReversibilityOf, exitsOf } from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
 import { WorksheetScreen } from './WorksheetScreen';
 
@@ -2830,18 +2835,27 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
  * M13/13C 수정 라운드 1 — code-review M-3 · M-5 · L-7.
  */
 describe('화면 C — 접힌 절의 펼침 표지 (cr M-3)', () => {
-  it('요약마다 펼침 표지가 있다 — 커서만으로는 손가락에 보이지 않는다', async () => {
-    renderScreen();
+  /**
+   * **모집단을 수집으로 센다**(cr r2 L-3). 앞 판은 요약 다섯을 **손으로 적은 목록**이었고, 그
+   * 뒤에 생긴 요약은 그 집합에 들지 않아 표지 없이 서도 초록이었다(실제로 D-18 이 걷은 사본 둘이
+   * 그 꼴이었다). 이제 그린 DOM 에서 요약을 **전부 거둬** 센다 — 새 요약은 자동으로 모집단이다.
+   */
+  it('요약 전수가 펼침 표지를 든다 — 커서만으로는 손가락에 보이지 않는다', async () => {
+    const { container } = renderScreen();
     await askPrice();
+    // 기다리는 자리는 **앵커 하나**다(모집단이 아니다) — 절이 서기 전에 거두면 집합이 빈다.
+    await screen.findByTestId('verdict-summary');
 
-    for (const testId of ['verdict', 'bid-price-menu', 'qualification', 'grounds-section', 'disclosures-section']) {
-      const summary = within(await screen.findByTestId(testId)).getByTestId(`${testId}-summary`);
+    const summaries = [...container.querySelectorAll('details > summary')];
 
-      expect(
-        within(summary).queryByTestId('disclosure-marker'),
-        `${testId} 의 요약에 펼침 표지가 없다`,
-      ).not.toBeNull();
-    }
+    // 모집단이 비면 아래가 공허하다(앞 판의 손 목록이 들던 수가 하한이다).
+    expect(summaries.length, '요약을 하나도 거두지 못했다').toBeGreaterThanOrEqual(5);
+    expect(
+      summaries
+        .filter((one) => one.querySelector('[data-testid="disclosure-marker"]') === null)
+        .map((one) => one.getAttribute('data-testid') ?? one.textContent),
+      '표지 없는 요약이 있다',
+    ).toStrictEqual([]);
   });
 });
 
@@ -2943,6 +2957,46 @@ describe('화면 C — 건을 내려놓는다', () => {
       expect(drawn).toStrictEqual(expected);
     },
   );
+
+  /**
+   * **되돌림이 누르기 전에 보인다**(M18/18B D-3′).
+   *
+   * 앞 판에서 그 사실이 선 자리는 **보내기 전 확인**뿐이었다 — 폼을 열고 사유를 적고 보내기를
+   * 한 번 누른 뒤다. 「되돌릴 수 없는 쪽을 누르기 전에 읽을 수 있는 자리」가 계약의 요구다.
+   *
+   * 세 축: 상태 전수에서 **문면이 표시층의 것과 같다**(손으로 적지 않는다) · 그 줄이 시각
+   * 은폐가 아니다 · **아무것도 누르지 않은 채** 서 있다.
+   */
+  it.each(Object.keys(BID_CASE_STATE_DISPLAY) as readonly queries.BidCase['state'][])(
+    '%s 에서 되돌림 문면이 표시층의 것과 같고 누르기 전에 보인다',
+    async (state) => {
+      mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
+      renderScreen();
+      await screen.findByTestId('worksheet-case-state');
+
+      const expected = exitReversibilityOf(state);
+      const line = screen.queryByTestId('worksheet-exit-reversibility');
+
+      if (expected.length === 0) {
+        // 내려놓기가 없으면 **자리도 없다** — 빈 줄은 「할 말이 없다」를 말하지 않는다.
+        expect(line, `${state}: 할 말이 없는데 줄이 섰다`).toBeNull();
+        return;
+      }
+      expect(line, `${state}: 되돌림 문면이 없다`).not.toBeNull();
+      expect(line?.textContent).toBe(expected.join(' · '));
+      expect(line?.className, `${state}: 되돌림 문면을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
+    },
+  );
+
+  /** 그 줄이 **열린 버튼만** 말한다 — 없는 버튼을 말하면 운영자가 찾을 수 없는 길을 읽는다. */
+  it('「건너뜀」만 열린 상태의 줄은 「나중에」를 말하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'BID_PLANNED' }]);
+    renderScreen();
+    await screen.findByTestId('worksheet-case-state');
+
+    expect(screen.queryByTestId(EXIT_TEST_ID.DEFER)).toBeNull();
+    expect((await screen.findByTestId('worksheet-exit-reversibility')).textContent).not.toContain('나중에');
+  });
 
   it('나중에는 리마인드 시각을 받아 보내고, 되돌릴 길을 함께 낸다', async () => {
     mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WATCHING' }]);
@@ -3471,6 +3525,33 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
     const body = document.querySelector(`[${LAYOUT_SLOT_ATTRIBUTE}="${TWO_COLUMN_BODY_SLOT}"]`);
     const cards = [...body!.children].filter((one) => one.getAttribute('data-testid') !== 'write-failure');
     expect(cards[0]).toBe(screen.getByTestId('qualification'));
+  });
+
+  /**
+   * **「면허 입력하기」가 그 항목으로 간다**(M18/18B D-8′ⓐ).
+   *
+   * 앞 판은 `/start` 로 보내 **화면 전체**를 열었고, 미완이 여럿이면 마법사가 단계 차례에서
+   * 앞선 것을 골라 면허 절이 닫힌 채 섰다. 주소를 **표시층에서 뽑아** 맞댄다 — 손으로 적으면
+   * 두 자리가 갈린다. 그 주소가 실제로 그 단계를 연다는 사실은 시작하기 화면의 test 가 든다.
+   *
+   * 그 링크는 **입력으로 풀리는 사유 하나**에만 선다(18A D-2) — 음성 대조를 함께 둔다.
+   */
+  it('입력으로 풀리는 사유에서 「면허 입력하기」가 그 항목을 가리킨다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: LICENSE_REASON_SOLVED_BY_INPUT });
+    renderScreen();
+    await askPrice();
+
+    const link = await screen.findByTestId('license-input-link');
+    expect(link.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
+  });
+
+  it('공고 쪽 사유에서는 그 링크가 서지 않는다', async () => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' });
+    renderScreen();
+    await askPrice();
+
+    await screen.findByTestId('qualification');
+    expect(screen.queryByTestId('license-input-link')).toBeNull();
   });
 });
 

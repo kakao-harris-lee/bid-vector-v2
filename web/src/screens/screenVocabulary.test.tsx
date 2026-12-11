@@ -421,7 +421,7 @@ function renderCards() {
           <NoticeCard key={notice.noticeNumber} notice={notice} now={CARD_NOW} action={null} />
         ))}
         {suggestionRows().map((suggestion) => (
-          <SuggestionCard
+          <SuggestionCard commonUnjudgedAxes={[]}
             key={`s-${suggestion.noticeNumber}`}
             suggestion={suggestion}
             now={CARD_NOW}

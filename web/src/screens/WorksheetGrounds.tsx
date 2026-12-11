@@ -7,6 +7,7 @@ import { cardClass } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import { KeyValueRow } from '../components/KeyValueRow';
 import { BASE_AMOUNT_TERM_HINT, savedAmountDisplayOf } from '../display/moneyDisplay';
+import { onboardingItemPath } from '../display/onboardingDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   BASE_AMOUNT_RESOLUTION_DISPLAY,
@@ -49,8 +50,13 @@ export const SECTION_SUMMARY_CLASS = 'flex min-h-12 cursor-pointer flex-wrap ite
  *
  * 그래서 표지를 직접 그린다. 접힘·펼침은 `<details>` 의 상태라 CSS 로 돌리고(`open` 선택자),
  * 보조기기는 네이티브 역할·확장 상태를 UA 에서 받으므로 이 표지는 **장식**이다(`aria-hidden`).
+ *
+ * **내보낸다**(M18/18B D-18): 설정의 「고급」과 결과의 「데이터 범위」가 같은 꼴을 쓴다. 앞 판은
+ * 그 둘이 이 `span` 을 **글자까지 같게 베꼈고**, 그래서 표지·회전·글자색(대비 축)이 바뀌는 날
+ * 세 자리를 각자 고쳐야 했다. 베낀 자리는 `disclosure-marker` 표지로 재는 단언의 모집단에도
+ * 들지 않았다.
  */
-function DisclosureMarker() {
+export function DisclosureMarker() {
   return (
     <span
       data-testid="disclosure-marker"
@@ -299,7 +305,12 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
       */}
       {reason === LICENSE_REASON_SOLVED_BY_INPUT ? (
         <p className="mt-2">
-          <LinkButton to="/start" testId="license-input-link">
+          {/*
+            **그 항목으로 바로 간다**(M18/18B D-8′ⓐ). 앞 판은 `/start` 로 보내 **화면 전체**를
+            열었고, 미완이 여럿이면 마법사가 앞선 단계를 골라 면허 절이 닫힌 채 섰다.
+            주소는 표시층이 짓는다 — 항목 어휘가 계약 enum 이라 그 자리가 전수를 컴파일로 든다.
+          */}
+          <LinkButton to={onboardingItemPath('LICENSES')} testId="license-input-link">
             면허 입력하기
           </LinkButton>
         </p>

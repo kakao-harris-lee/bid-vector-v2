@@ -13,6 +13,7 @@ import {
   instantDisplayOf,
   isPastDeadline,
   readClock,
+  DEADLINE_UNDER_ONE_MINUTE_TEXT,
   remainingTimeDisplayOf,
 } from './timeDisplay';
 
@@ -306,13 +307,71 @@ describe('모바일 마감 도장과 카운트다운', () => {
     expect(display).toMatchObject({ shape: 'stamp', kind: 'past', day: 'D+1', time: DEADLINE_PAST_TEXT, tone: 'calm' });
   });
 
-  it('D-1 이하는 시간 단위이고 그보다 멀면 D-day 다', () => {
+  /**
+   * **하루를 넘기면 날과 시각으로**(M18/18B D-8′ⓑ · 사후 리뷰 L-3 — 의도한 변화).
+   *
+   * 앞 판의 셋째 줄이 `24시간 14분` 이었다: 달력일이 **둘 이상**일 때만 날로 말했으므로 이튿날
+   * 마감이 시·분 분기로 떨어졌다. 수가 틀리지는 않지만 사람이 세는 단위가 아니다.
+   *
+   * 술어가 **남은 시간**이지 달력일이 아니다 — 아래 마지막 두 줄이 그 구별의 증인이다: 같은
+   * 달력일 차(D-1)인데 하나는 하루를 넘고 하나는 90분이다.
+   */
+  it('하루 안은 시·분이고 하루를 넘기면 날과 시각이다', () => {
     const now = new Date('2026-12-08T00:46:00Z');
 
     expect(remainingTimeDisplayOf('2026-12-08T01:00:00Z', now)).toMatchObject({ kind: 'readable', text: '14분' });
     expect(remainingTimeDisplayOf('2026-12-08T03:00:00Z', now).text).toBe('2시간 14분');
-    expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now).text).toBe('24시간 14분');
-    expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now).text).toBe('D-2');
+    // 24시간 14분 → 날과 시각. 시각은 **KST** 다(01:00Z = 10:00 KST).
+    expect(remainingTimeDisplayOf('2026-12-09T01:00:00Z', now).text).toBe('D-1 · 10:00 마감');
+    expect(remainingTimeDisplayOf('2026-12-10T01:00:00Z', now).text).toBe('D-2 · 10:00 마감');
+  });
+
+  /**
+   * **한 분이 안 남은 마감은 「1분 미만」이다**(M18/18B D-24 · 18R-1 의 verifier 가 넘긴 것).
+   *
+   * 앞 판은 내림한 분을 그대로 써서 0 초과 60 초 미만을 **「0분」**으로 냈다 — 아직 넣을 수 있는
+   * 순간에 「남은 시간 없음」으로 읽힌다. 경계 셋을 함께 잰다: 59 초대 · 정확히 60 초 · 0.
+   */
+  it('한 분이 안 남으면 「1분 미만」이고, 경계 둘은 그 밖이다', () => {
+    const now = new Date('2026-12-08T00:46:00Z');
+
+    // 59초 — 「0분」이 아니라 낱말이다.
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:59Z', now)).toMatchObject({
+      kind: 'readable',
+      text: DEADLINE_UNDER_ONE_MINUTE_TEXT,
+    });
+    // 1초 — 같은 갈래다(그 갈래가 한 점이 아니다).
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:01Z', now).text).toBe(DEADLINE_UNDER_ONE_MINUTE_TEXT);
+    // 정확히 60초 — 「1분」이다(이 갈래 밖).
+    expect(remainingTimeDisplayOf('2026-12-08T00:47:00Z', now).text).toBe('1분');
+    // 0 — 지난 마감이 가져간다(이 갈래가 그것을 삼키지 않는다).
+    expect(remainingTimeDisplayOf('2026-12-08T00:46:00Z', now)).toMatchObject({
+      kind: 'past',
+      text: DEADLINE_PAST_TEXT,
+    });
+  });
+
+  /**
+   * **달력일이 아니라 남은 시간이 축이다**(D-8′ⓑ 의 음성 대조).
+   *
+   * 같은 달력일 차(D-1)에서 갈린다: 23:00 에 이튿날 00:30 마감은 **90분**이고 그때 「D-1」은
+   * 사람이 세는 단위가 아니다. 술어를 달력일로 되돌리는 변이가 이 자리에서 붉는다.
+   */
+  it('이튿날이어도 하루 안이면 시·분으로 말한다', () => {
+    // 23:00 KST = 14:00Z · 이튿날 00:30 KST = 15:30Z(같은 UTC 날)
+    const now = new Date('2026-12-08T14:00:00Z');
+
+    expect(remainingTimeDisplayOf('2026-12-08T15:30:00Z', now).text).toBe('1시간 30분');
+    // 달력일로는 하루 뒤다 — 그 사실은 도장이 든다(이 칸의 축이 아니다).
+    expect(daysUntil('2026-12-08T15:30:00Z', now)).toBe(1);
+  });
+
+  /** 경계가 **24시간 정각**이다 — 하한을 한 분 낮추거나 올리는 변이를 두 줄이 가른다. */
+  it('24시간 정각부터 날과 시각이다', () => {
+    const now = new Date('2026-12-08T00:00:00Z');
+
+    expect(remainingTimeDisplayOf('2026-12-09T00:00:00Z', now).text).toBe('D-1 · 09:00 마감');
+    expect(remainingTimeDisplayOf('2026-12-08T23:59:00Z', now).text).toBe('23시간 59분');
   });
 
   /**

@@ -8,8 +8,10 @@ import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import {
   ITEM_STATE_DISPLAY,
+  onboardingItemPath,
   ONBOARDING_ITEM_DISPLAY,
   ONBOARDING_ITEM_ORDER,
+  ONBOARDING_ITEM_STEP,
   ONBOARDING_STEPS,
 } from '../display/onboardingDisplay';
 import { BUSINESS_REGISTRATION_NUMBER_TEST_ID } from '../display/profileDisplay';
@@ -82,14 +84,14 @@ function stepLocked(step: string): boolean {
   return screen.getByTestId(`onboarding-step-${step}`).getAttribute('aria-disabled') === 'true';
 }
 
-function renderScreen() {
+function renderScreen(entry = '/start') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
     [
       { path: '/start', element: <OnboardingScreen /> },
       { path: '/', element: <p>오늘의 공고 자리</p> },
     ],
-    { initialEntries: ['/start'] },
+    { initialEntries: [entry] },
   );
   return render(
     <QueryClientProvider client={client}>
@@ -207,6 +209,24 @@ describe('시작하기 — 항목의 상태는 서버 판정에서만 온다', (
     expect((await screen.findByTestId('onboarding-state-CONSTRUCTION_CAPACITY')).textContent).toContain(
       ITEM_STATE_DISPLAY.NOT_APPLICABLE.label,
     );
+  });
+
+  /**
+   * **항목마다 「채우면 무엇이 달라지는가」가 보인다**(M18/18B D-1′).
+   *
+   * 두 축을 함께 잰다. 글자만 재면 같은 글자를 다시 `sr-only` 로 내려도 초록이고(사후 리뷰 H-9 가
+   * 잡은 부류다), 구조만 재면 사전과 갈린 글자가 지나간다. 기대 글자는 **사전에서 뽑는다** —
+   * 손으로 적으면 실측값을 손으로 옮기는 그 부류가 된다.
+   */
+  it('항목 전수의 설명이 보이고 사전의 문면과 같다', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
+    renderScreen();
+
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      const why = await screen.findByTestId(`onboarding-why-${item}`);
+      expect(why.textContent, item).toBe(ONBOARDING_ITEM_DISPLAY[item].why);
+      expect(why.className, `${item}: 설명을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
+    }
   });
 
   it('진행률의 분모에 선행 대기가 들지 않는다', async () => {
@@ -1098,5 +1118,66 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
     // 변이(`0원`·`1억원`)가 지나간다 — 그 꼴에는 원래 「약」이 없다.
     expect(line, '없는 금액을 압축 글자로 지어냈다').not.toMatch(/[\d,]+(?:조|억|만)?원/u);
     expect(line).toMatch(/D[-+]\d+/u);
+  });
+});
+
+/**
+ * **주소가 가리킨 항목의 단계를 연다**(M18/18B D-8′ⓐ).
+ *
+ * 앞 판에서 워크시트의 「면허 입력하기」는 화면 전체로 갔고, 미완이 여럿이면 마법사가 단계 차례
+ * 에서 앞선 것을 골라 면허 절이 **닫힌 채** 섰다 — 운영자가 그 자리를 다시 찾아야 했다.
+ */
+describe('시작하기 — 주소가 항목을 가리킨다 (18B D-8′ⓐ)', () => {
+  /** 미완 전수를 준다 — 주소가 없으면 **앞선 단계**가 열리는 상황을 만드는 것이 요점이다. */
+  function allPending() {
+    mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
+  }
+
+  it('그 항목을 담은 단계가 열리고 초점이 그 버튼으로 간다', async () => {
+    allPending();
+    renderScreen(onboardingItemPath('LICENSES'));
+
+    const step = ONBOARDING_ITEM_STEP.LICENSES;
+    const button = await screen.findByTestId(`onboarding-step-${step}`);
+    expect(button.getAttribute('aria-current')).toBe('step');
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  /**
+   * **음성 대조** — 주소가 없으면 그 단계가 아니다. 이것이 없으면 위 단언은 「첫 미완이 우연히
+   * 그 단계였다」로도 초록이 된다(미완 전수에서 단계 차례의 첫째는 사업 정보다).
+   */
+  it('주소가 없으면 단계 차례의 첫 미완이 열린다', async () => {
+    allPending();
+    renderScreen();
+
+    const first = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    expect(first.getAttribute('aria-current')).toBe('step');
+    expect(
+      screen.getByTestId(`onboarding-step-${ONBOARDING_ITEM_STEP.LICENSES}`).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  /** 어휘 밖의 값은 **무시한다** — 폴백으로 다른 단계를 열지 않는다. */
+  it('모르는 항목이면 평소의 첫 미완 거동 그대로다', async () => {
+    allPending();
+    renderScreen('/start?item=NO_SUCH_ITEM');
+
+    const first = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    expect(first.getAttribute('aria-current')).toBe('step');
+  });
+
+  /** 주소는 **누른 자리를 되돌리지 않는다** — 손가락이 간 자리가 이긴다. */
+  it('다른 단계를 누르면 주소가 그 자리를 되돌리지 않는다', async () => {
+    allPending();
+    renderScreen(onboardingItemPath('LICENSES'));
+
+    const other = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    fireEvent.click(other);
+
+    await waitFor(() => expect(other.getAttribute('aria-current')).toBe('step'));
+    expect(
+      screen.getByTestId(`onboarding-step-${ONBOARDING_ITEM_STEP.LICENSES}`).getAttribute('aria-current'),
+    ).toBeNull();
   });
 });

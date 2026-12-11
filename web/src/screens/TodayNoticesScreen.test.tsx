@@ -8,7 +8,11 @@ import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
-import { SEARCH_LICENSE_NOT_JUDGED_TEXT, SUGGESTIONS_ORDER_TEXT } from '../display/noticeDisplay';
+import {
+  SEARCH_LICENSE_NOT_JUDGED_TEXT,
+  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTIONS_SET_NAME,
+} from '../display/noticeDisplay';
 import {
   LICENSE_UNCERTAIN_REASON_DISPLAY,
   UNJUDGED_AXES_HEADING,
@@ -767,8 +771,15 @@ describe('화면 B — 제안 목록', () => {
 
     const card = await screen.findByTestId(`suggestion-card-${NOTICE.noticeNumber}`);
     expect(within(card).getByTestId('suggestion-license').textContent).toContain('판정 보류');
-    expect(within(card).getByTestId('suggestion-unjudged').textContent).toContain('지역');
-    expect(within(card).getByTestId('suggestion-unjudged').textContent).toContain('시평액');
+    /*
+      **미판정 축은 목록 머리로 옮겼다**(M18/18B D-6′ — 의도한 변화). 카드가 한 장이면 그 축
+      전수가 **공통**이라 머리가 들고 카드의 줄은 서지 않는다. 면허 판정은 카드마다 다른 값이라
+      그대로 카드에 남는다 — 두 축이 같은 자리에 있지 않다는 사실이 이 단언의 모양이다.
+    */
+    const head = await screen.findByTestId('suggestions-unjudged');
+    expect(head.textContent).toContain('지역');
+    expect(head.textContent).toContain('시평액');
+    expect(within(card).queryByTestId('suggestion-unjudged')).toBeNull();
   });
 
   /**
@@ -778,22 +789,87 @@ describe('화면 B — 제안 목록', () => {
    */
   it('미판정 축 알약 줄이 자기 표제를 든다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
-      rows: [{ ...SUGGESTION, licenseVerdict: 'UNCERTAIN', licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' }],
+      // **축이 있어야 그 줄이 선다**(D-6′) — 기본 고정물의 목록이 비어 있고, 빈 묶음은 그리지
+      // 않는다(빈 표제는 「조건이 있다」고 말하면서 아무것도 보이지 않는 자리다).
+      rows: [
+        {
+          ...SUGGESTION,
+          licenseVerdict: 'UNCERTAIN',
+          licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT',
+          unjudgedAxes: ['QUAL_08_REGION'],
+        },
+      ],
       total: 1,
       resultState: 'MATCHED',
     });
     renderScreen();
 
-    const card = await screen.findByTestId(`suggestion-card-${NOTICE.noticeNumber}`);
-    const heading = within(card).getByTestId('suggestion-unjudged-label');
+    // **머리로 옮겼다**(D-6′) — 표제와 역할 배선은 같은 렌더러가 들므로 그 축이 함께 옮겨 왔다.
+    const heading = await screen.findByTestId('suggestions-unjudged-label');
     expect(heading.textContent).toContain(UNJUDGED_AXES_HEADING);
     /**
      * **계산된 접근 가능한 이름으로 잰다**(§12.3 (aa) 의 네 번째 함정): 역할 없는 요소에
      * `aria-labelledby` 를 걸면 속성은 있어도 이름이 서지 않는다. 역할을 가진 묶음에 걸어야
      * 보조기기가 「이 알약들은 미판정 축이다」를 말한다.
      */
-    const group = within(card).getByRole('group', { name: heading.textContent! });
-    expect(group).toBe(within(card).getByTestId('suggestion-unjudged'));
+    const group = screen.getByRole('group', { name: heading.textContent! });
+    expect(group).toBe(screen.getByTestId('suggestions-unjudged'));
+  });
+
+  /**
+   * **공통은 머리 · 차이는 카드**(M18/18B D-6′).
+   *
+   * 오늘의 서버는 그 목록을 카드마다 **같게** 싣지만(공고의 값을 읽지 않는 모듈 상수다) 화면이
+   * 「같은가」를 묻지 않는다 — 교집합과 차집합이 그 두 자리를 정한다. 그래서 갈리는 날에도
+   * 계약의 두 문장이 참이다. 이 fixture 가 그 날을 만든다.
+   */
+  it('카드마다 목록이 갈리면 공통은 머리에 · 차이는 그 카드에만 선다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [
+        { ...SUGGESTION, unjudgedAxes: ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE'] },
+        {
+          ...SUGGESTION,
+          noticeNumber: 'SYN-18B-OTHER',
+          unjudgedAxes: ['QUAL_08_REGION', 'QUAL_11_CONSTRUCTION_CAPACITY'],
+        },
+      ],
+      total: 2,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    // 공통은 지역 하나다.
+    const head = await screen.findByTestId('suggestions-unjudged');
+    expect(head.textContent).toContain('지역');
+    expect(head.textContent).not.toContain('실적');
+    expect(head.textContent).not.toContain('시평액');
+
+    // 차이는 **그 카드에만** 선다.
+    const first = screen.getByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+    const second = screen.getByTestId('suggestion-card-SYN-18B-OTHER');
+    // `textContent` 는 알약의 **아래층 설명까지** 담으므로 포함으로 잰다. 「그 카드에만」은
+    // 서로의 축이 **없다**는 쌍으로 센다(한쪽만 보면 둘 다 그려도 초록이다).
+    const firstLine = within(first).getByTestId('suggestion-unjudged').textContent ?? '';
+    const secondLine = within(second).getByTestId('suggestion-unjudged').textContent ?? '';
+    expect(firstLine).toContain('실적');
+    expect(firstLine).not.toContain('시평액');
+    expect(secondLine).toContain('시평액');
+    expect(secondLine).not.toContain('실적');
+  });
+
+  /** 카드가 하나도 없으면 **머리도 없다** — 있지도 않은 공고의 조건을 말하지 않는다. */
+  it('제안이 비면 머리의 그 줄도 서지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [],
+      total: 0,
+      resultState: 'NO_MATCH',
+    });
+    renderScreen();
+
+    await screen.findByTestId('suggestions-empty');
+    expect(screen.queryByTestId('suggestions-unjudged')).toBeNull();
   });
 
   /**
@@ -1099,13 +1175,13 @@ function todayPastNotice(): queries.SuggestedNotice {
 describe('화면 B — 머리 요약 (M14/14B)', () => {
   freezeClock();
 
-  it('기본 상태의 요약이 지금 볼 공고와 서버의 전체 건수를 말한다', async () => {
+  it('기본 상태의 요약이 집합의 이름과 서버의 전체 건수를 말한다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 7, resultState: 'MATCHED' });
     renderScreen();
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고');
+    expect(summary.textContent).toContain(SUGGESTIONS_SET_NAME);
     expect(summary.textContent).toContain('7');
     // 제안을 「자격 통과」로 부르면 정직성 퇴행이다(계약 「데이터」 절).
     expect(summary.textContent, '제안 집합을 자격 통과로 불렀다').not.toContain('자격 통과');
@@ -1192,7 +1268,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고 1건');
+    expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 1건`);
     expect(
       summary.textContent?.includes('오늘 마감'),
       `${_label}: 오늘 마감 ${counted ? '이어야' : '이 아니어야'} 한다`,
@@ -1213,7 +1289,7 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
 
     const summary = await screen.findByTestId('home-header-summary');
 
-    expect(summary.textContent).toContain('지금 볼 공고 2건');
+    expect(summary.textContent).toContain(`${SUGGESTIONS_SET_NAME} 2건`);
     expect(summary.textContent, '보이지 않는 건까지 센 척했다').not.toContain('오늘 마감');
   });
 
@@ -1752,12 +1828,13 @@ describe('화면 B — 되돌아간 자리', () => {
     });
     renderScreen();
 
-    const card = await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
-    const heading = within(card).getByTestId('suggestion-unjudged-label');
+    // 한 장짜리 고정물이라 그 축이 **공통**이고, 사후 리뷰가 잡은 두 축(보이는 표제 · 알약으로
+    // 가는 길)은 옮긴 자리에서도 그대로 서야 한다 — 같은 렌더러를 쓰므로 함께 옮겨 왔다.
+    const heading = await screen.findByTestId('suggestions-unjudged-label');
 
     expect(heading.className, '표제를 시각 은폐로 내렸다').not.toMatch(/\bsr-only\b/u);
     // 알약이어야 설명으로 가는 길이 있다 — 맨 글자는 손가락이 갈 곳이 없다.
-    const axis = within(within(card).getByTestId('suggestion-unjudged')).getByRole('button');
+    const axis = within(screen.getByTestId('suggestions-unjudged')).getByRole('button');
     expect(axis.getAttribute('aria-pressed'), '축이 알약이 아니다').toBe('false');
     fireEvent.click(axis);
     expect(axis.getAttribute('aria-pressed')).toBe('true');
@@ -1773,5 +1850,45 @@ describe('화면 B — 되돌아간 자리', () => {
 
     const label = agency.querySelector('.sr-only');
     expect(label?.textContent?.trim(), '기관명이 설명 없이 읽힌다').toBe(NOTICE_AGENCY_LABEL);
+  });
+});
+
+/**
+ * **머리와 소제목이 한 상수를 읽는다**(M18/18B D-8′ⓒ · 사후 리뷰 M-32).
+ *
+ * 머리의 글자가 집합의 **근거**를 말한다(앞 판은 「지금 볼 공고」라 왜 이 목록인지 말하지
+ * 않았다). 그리고 「통과」를 쓰지 않는다 — 그 낱말은 면허 판정 쪽 어휘라 머리에서 쓰면 자격
+ * 판정으로 읽힐 여지가 남는다(제안의 보류는 **미달이 아니다**).
+ */
+describe('화면 B — 집합의 이름이 한 자리에서 온다 (18B D-8′ⓒ)', () => {
+  it('머리 요약과 패널 소제목이 같은 이름을 쓴다', async () => {
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [SUGGESTION],
+      total: 1,
+      resultState: 'MATCHED',
+    });
+    renderScreen();
+
+    const summary = await screen.findByTestId('home-header-summary');
+    // 소제목은 제안 패널의 머리다 — 그 패널 안의 차례 줄과 **같은 묶음**에 있다.
+    const panel = (await screen.findByTestId('suggestion-order')).closest('div');
+
+    expect(summary.textContent).toContain(SUGGESTIONS_SET_NAME);
+    expect(panel?.parentElement?.textContent ?? '').toContain(SUGGESTIONS_SET_NAME);
+  });
+
+  /** 집합의 **근거**를 말한다 — 감시 조건이 그 근거다. */
+  it('이름이 집합의 근거를 말한다', () => {
+    expect(SUGGESTIONS_SET_NAME).toContain('감시 조건');
+  });
+
+  /**
+   * **「통과」를 쓰지 않는다** — 면허 판정의 어휘와 섞이면 화면이 하지 않은 판정을 했다고 말한다.
+   * 그 낱말로 되돌리는 변이가 이 자리에서 붉는다.
+   */
+  it('판정의 낱말을 쓰지 않는다', () => {
+    expect(SUGGESTIONS_SET_NAME).not.toContain('통과');
+    expect(SUGGESTIONS_SET_NAME).not.toContain('자격');
   });
 });

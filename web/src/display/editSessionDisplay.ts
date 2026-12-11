@@ -41,8 +41,21 @@ export const STRATEGY_FIELD_DISPLAY: Record<StrategyField, StateDisplay> = {
     why: '낙찰 확률이 아닙니다. 하한 이상에 들 가능성 쪽 점수입니다',
     tone: 'neutral',
   },
-  BID_NOW_THRESHOLD: { label: '즉시 투찰 기준 점수', tone: 'neutral' },
-  REVIEW_THRESHOLD: { label: '검토 기준 점수', tone: 'neutral' },
+  // **경계를 말하고 결과를 약속하지 않는다**(M18/18B D-5′ · 지침 §2). 「이 점수 이상이면 즉시
+  // 투찰로 판정합니다」는 오늘 거짓이다 — 분석 점수가 없으면 사다리가 어느 분기도 평가하지 않고
+  // 「분석 미가용」으로 내려온다. 그 사실 한 줄은 접힌 묶음의 머리가 든다.
+  BID_NOW_THRESHOLD: {
+    label: '즉시 투찰 기준 점수',
+    why: '이 점수 이상을 즉시 투찰로 가를 경계입니다',
+    tone: 'neutral',
+  },
+  // 사다리의 셋째 구간은 **말하지 않는다**: 그 판정의 이름이 입찰함 상태의 「건너뜀」과 겹쳐,
+  // 한 글자가 두 뜻을 갖는다(새 낱말을 들이는 것은 지침의 일이다).
+  REVIEW_THRESHOLD: {
+    label: '검토 기준 점수',
+    why: '즉시 투찰 기준과 이 점수 사이를 검토로 가를 경계입니다',
+    tone: 'neutral',
+  },
   CANDIDATE_LIMIT: { label: '후보 상한', why: '목록에 보이는 수의 상한입니다', tone: 'neutral' },
   // 기능 이름은 **사전에서 온다**(M17/17A D-1·D-3). 「거부된다」도 걷었다 — 운영자가 보는
   // 것은 서버의 판정이 아니라 **자기가 할 수 없는 일**이다.
@@ -377,3 +390,77 @@ export const STRATEGY_FIELD_ORDER: readonly StrategyField[] = [
   'CANDIDATE_LIMIT',
   'MAX_ACTIVE_BIDS',
 ];
+
+/**
+ * **접히는 칸**(M18/18B D-5′) — 기준 점수 둘이다.
+ *
+ * 왜 이 둘만인가: 이름이 「기준 점수」인 칸이 그 둘이고(지침 §4 가 「임계」를 그렇게 옮긴다),
+ * 둘 다 **없으면 판정이 서지 않는** 한 쌍이다(서버가 그 둘을 함께 요구한다). 형제인 최소 적합도·
+ * 최소 적격 점수는 **드롭의 문턱**이라 다른 축이다 — 접는 집합을 넓히는 것은 새 결정이다.
+ *
+ * 차례는 [STRATEGY_FIELD_ORDER] 가 들고, 이 목록은 **그 차례에서 빼낼 집합**이다 — 짝 단언이
+ * 「남은 것 + 접힌 것 == 전수」를 센다(한쪽만 고치면 칸이 조용히 사라지거나 두 번 선다).
+ */
+export const ADVANCED_STRATEGY_FIELDS = [
+  'BID_NOW_THRESHOLD',
+  'REVIEW_THRESHOLD',
+] as const satisfies readonly StrategyField[];
+
+/** 접힌 묶음의 제목 — 명사다(지침 §1). */
+export const ADVANCED_STRATEGY_HEADING = '고급';
+
+/**
+ * 접힘 **바로 위**의 그 문장을 요약과 잇는 설명 관계의 자리(M18/18B D-20).
+ *
+ * 왜 상수인가: 두 자리(문장의 `id` 와 요약의 `aria-describedby`)가 같은 글자를 써야 관계가
+ * 선다 — 둘을 따로 적으면 한쪽만 바뀌는 날 관계가 **조용히 끊긴다**(끊긴 관계는 화면에서
+ * 보이지 않는다).
+ */
+export const ADVANCED_STRATEGY_WHY_ID = 'strategy-advanced-why';
+
+/**
+ * 펼친 묶음의 **머리 두 줄**(D-5′).
+ *
+ * 첫 줄이 **오늘의 사실**이다. 두 값을 채워도 그 경계가 쓰이지 않는다 — 판정 사다리는 분석 점수가
+ * 없으면 **어느 분기도 평가하지 않고** 「분석 미가용」으로 내려온다(출하 조립에서 그 점수가 늘
+ * 없다). 그래서 칸의 설명도 「이 점수 이상이면 ~합니다」가 아니라 「~할 경계입니다」다(지침 §2 —
+ * 약속은 그 조건이 실제로 그 결과를 열 때만 한다).
+ *
+ * 「추천 판정」이라 쓰지 않는다(팀장 확정) — 「추천 투찰가」와 섞인다.
+ *
+ * 둘째 줄은 **계약의 경계**다: 점수는 구조적으로 0 과 1 사이이고, 두 값이 다 있으면 서버가
+ * 「검토 기준 ≤ 즉시 투찰 기준」을 강제한다(어기면 그 저장을 거부한다).
+ */
+export const ADVANCED_STRATEGY_LEAD = [
+  '점수로 가르는 판정은 아직 지원하지 않습니다. 두 값은 그 판정이 설 때 쓰는 경계입니다',
+  '0 과 1 사이의 수입니다. 검토 기준은 즉시 투찰 기준보다 높을 수 없습니다',
+] as const;
+
+/**
+ * **접어서 문제를 숨기지 않는다**(D-5′) — 접힌 요약이 그 묶음의 상태를 든다.
+ *
+ * 비워 두면 공고마다 **판정 전에 멈춘다**: 서버가 그 둘을 함께 요구하고 하나라도 없으면 그
+ * 후보를 「임계 미설정」 단계에서 떨군다(응답의 결말이 「판정 전에 멈춤」이다). 그 낱말을
+ * 워크시트의 결말 표와 **같은 말**로 적는다 — 두 화면이 한 사실을 두 말로 하지 않는다.
+ */
+export const ADVANCED_STRATEGY_STATE_DISPLAY = {
+  ENTERED: { label: '입력함', tone: 'neutral' },
+  ABSENT: {
+    label: '입력 전',
+    why: '두 값이 모두 있어야 판정 단계까지 갑니다. 지금은 공고마다 판정 전에 멈춥니다',
+    tone: 'absent',
+  },
+} as const satisfies Record<'ENTERED' | 'ABSENT', StateDisplay>;
+
+export type AdvancedStrategyState = keyof typeof ADVANCED_STRATEGY_STATE_DISPLAY;
+
+/**
+ * 접힌 묶음의 상태 — **둘 다 있는가**다(서버가 그 둘을 함께 요구하므로 하나만으로는 서지 않는다).
+ *
+ * 값이 0 이어도 **입력함**이다: 「미설정」과 「값 0」은 다른 상태이고 계약이 그 구별을 `null` 로
+ * 나른다(이 저장소의 관례 그대로).
+ */
+export function advancedStrategyStateOf(strategy: Strategy): AdvancedStrategyState {
+  const present = (value: number | null | undefined): boolean => value !== null && value !== undefined;
+  return present(strategy.bidNowThreshold) && present(strategy.reviewThreshold) ? 'ENTERED' : 'ABSENT';
+}
