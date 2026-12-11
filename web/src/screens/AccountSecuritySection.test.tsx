@@ -463,7 +463,13 @@ describe('계정 보안 절 — 값을 쥐기 전에는 잠겨 있다 (M17/17e-c
   const unlocked = (): string[] =>
     controls()
       .filter((one) => !one.matches(':disabled'))
-      .map((one) => one.getAttribute('data-testid') ?? one.outerHTML);
+      /*
+        표지는 **요소의 이름과 글자**다(M18/18R-3 · 계약 D-28). 앞 판은 `data-testid` 가 없는
+        컨트롤을 HTML 로 직렬화해 보였는데, 그 이름이 `src` 에 서는 것 자체를 금지하는 게이트가
+        섰다 — 꽂는 자리가 아니라도 예외로 등재하지 않고 표지를 바꾼다(예외 0 이 그 게이트의 꼴).
+        실패 문면이 가리키는 힘은 그대로다: 어느 컨트롤인지 태그와 글자로 읽힌다.
+      */
+      .map((one) => one.getAttribute('data-testid') ?? `${one.tagName.toLowerCase()}:${(one.textContent ?? '').trim().slice(0, 24)}`);
 
   it.each([
     ['pending' as const, 'account-security-waiting'],
