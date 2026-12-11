@@ -28,17 +28,27 @@ internal fun slotLine(report: CollectionSlotReport): String {
         "pages=${accounting.pagesFetched} truncated=${accounting.truncationCause ?: "none"} " +
         "unknownFields=${accounting.unknownFields} quotaExceeded=${accounting.quotaExceeded} " +
         "backoffSkipped=${accounting.backoffSkipped} inserted=${writes.inserted} updated=${writes.updated} " +
-        "unchanged=${writes.unchanged} rejected=${writes.rejected}"
+        "unchanged=${writes.unchanged} rejected=${writes.rejected} " +
+        "noticeKindCarried=${writes.noticeKindCarried} statusMoved=${writes.statusMoved} " +
+        "unknownNoticeKind=${writes.unknownNoticeKind} statusRejected=${writes.statusRejected}"
 }
 
 internal fun haltLine(halt: CollectionHalt): String =
     "collection halted cause=${halt.cause} ${slotFields(halt.at)} notAttempted=${halt.notAttempted.size}"
 
+/**
+ * 상태 축 계수 셋은 **run 합계**다(M18/18C D-9 · D-10′). 슬롯 줄에도 같은 셋이 있어 어느 조회일에서
+ * 났는지 읽을 수 있고, 이 줄은 한 run 의 총수를 낸다 — 「상류가 새 라벨을 냈다」는 run 단위 사실이다.
+ */
 internal fun finishLine(
     report: CollectionReport,
     exitCode: CollectionExitCode,
 ): String =
     "collection finished slots=${report.slots.size} truncatedSlots=${report.slots.count { it.accounting.truncated }} " +
+        "noticeKindCarried=${report.slots.sumOf { it.writes.noticeKindCarried }} " +
+        "statusMoved=${report.slots.sumOf { it.writes.statusMoved }} " +
+        "unknownNoticeKind=${report.slots.sumOf { it.writes.unknownNoticeKind }} " +
+        "statusRejected=${report.slots.sumOf { it.writes.statusRejected }} " +
         "halted=${report.halted != null} exit=${exitCode.value}"
 
 internal fun failureLine(causeCode: String): String = "collection failed cause=$causeCode"

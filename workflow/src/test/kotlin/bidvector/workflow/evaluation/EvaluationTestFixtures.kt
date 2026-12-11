@@ -16,15 +16,19 @@ import bidvector.procurement.NoticeStatus
 import bidvector.procurement.NoticeTransitionOutcome
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
+import bidvector.procurement.ResolvedBaseAmount
 import bidvector.procurement.SourceEndpoint
 import bidvector.qualification.LicenseVerdict
 import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.Currency
 import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.Fact
 import bidvector.sharedkernel.NoticeRound
 import bidvector.sharedkernel.PolicyVersion
+import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.ReasonCode
 import bidvector.sharedkernel.Resolution
+import bidvector.sharedkernel.VatTreatment
 import bidvector.strategy.BudgetBoundInclusivity
 import bidvector.strategy.OperatorStrategy
 import bidvector.strategy.ScoreRange
@@ -92,6 +96,14 @@ internal fun skipAnalysis(): MlAnalysisOutcome =
         floorExclusion = null,
     )
 
+/**
+ * 표본의 기초금액 — 통화는 원이고 과세 구분은 **운영 계약과 같은 「모름」**이다(`bssamt` 행이 그렇게
+ * 고정한다). 그래서 이 값으로 재는 표시 정렬이 운영에서 실제로 마주치는 값 꼴과 같다 — 커널의 금액
+ * 비교가 그 꼴에서 늘 「알 수 없음」을 내는 것이 M18/18C D-12 의 출발점이다.
+ */
+private fun publishedBaseAmountOf(won: Long): ResolvedBaseAmount =
+    ResolvedBaseAmount.Direct.of(won, Currency.KRW, VatTreatment.UNKNOWN, Provenance.Published(NoticeRound.of("000")))
+
 internal fun testNotice(
     number: String = "20260101001",
     status: NoticeStatus = NoticeStatus.Open,
@@ -100,6 +112,8 @@ internal fun testNotice(
     // 조회가 업종 부재로 먼저 빠져서, 「기초금액이 없으면 조회하지 않는다」를 재는 test 가 조회 순서를
     // 바꾸는 변이에 초록이 된다. 기본값 null 은 기존 호출부와 바이트 동일하다.
     businessCategory: BusinessCategory? = null,
+    /** 기초금액 축(M18/18C D-12) — 값 꼴은 [publishedBaseAmountOf]. `null` 이면 기존 호출부와 같다. */
+    baseAmountWon: Long? = null,
 ): Notice {
     val observation =
         RawNoticeObservation.of(
@@ -112,7 +126,7 @@ internal fun testNotice(
             NoticeCollected(
                 id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
                 businessCategory = businessCategory,
-                baseAmount = null,
+                baseAmount = baseAmountWon?.let(::publishedBaseAmountOf),
                 estimatedAmount = null,
                 allocatedBudget = null,
                 floorRate = null,

@@ -1,7 +1,7 @@
 package bidvector.adapters.evaluation
 
+import bidvector.adapters.persistence.CandidateSql
 import bidvector.adapters.persistence.NoticeRow
-import bidvector.adapters.persistence.Sql
 import bidvector.adapters.persistence.reconstructNotice
 import bidvector.adapters.persistence.setTextArray
 import bidvector.adapters.persistence.toNoticeRow
@@ -77,7 +77,7 @@ class JdbcCandidateSource(
         val fragment = CandidatePrefilterSql.fragmentFor(prefilter)
         val read =
             dataSource.connection.use { connection ->
-                connection.prepareStatement(Sql.selectOpenCandidates(fragment.expression)).use { statement ->
+                connection.prepareStatement(CandidateSql.selectOpenCandidates(fragment.expression)).use { statement ->
                     // 모집단 술어가 **두 자리**에 있다(계수 쪽 · 목록 쪽) — 같은 값을 두 번 바인드한다.
                     var index = 0
                     repeat(OPEN_CANDIDATE_PREDICATE_SITES) {

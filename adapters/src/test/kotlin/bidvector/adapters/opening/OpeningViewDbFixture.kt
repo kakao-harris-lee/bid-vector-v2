@@ -68,7 +68,7 @@ abstract class OpeningViewDbFixture : PersistenceTestSupport() {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, appendRawObservation(observation)) shouldBe
+        JdbcNoticeRepository(dataSource()).persist(command, appendRawObservation(observation)).write shouldBe
             PersistOutcome.Inserted
     }
 

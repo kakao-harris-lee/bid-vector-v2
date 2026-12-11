@@ -133,17 +133,55 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     }
 
     /**
-     * 기존 순서 test 넷은 표본의 `round`가 전부 `"000"`이라
-     * `notice_round ASC` 타이브레이커를 재지 못했다(그 축을 빼도 9건이 초록이었다). 같은
-     * 공고번호·같은 마감·다른 차수 표본으로 그 축만 따로 잠근다.
+     * **M18/18C D-2 — 유효 차수.** 앞 판의 이 자리는 「같은 마감·같은 공고번호에서는 `notice_round`
+     * 오름차순이다」였고 두 차수가 **둘 다** 후보라고 단언했다. D-2 가 그 사실을 바꾼다 — 같은
+     * 공고번호는 **수집된 가장 높은 차수 하나만** 후보다. 표본은 그대로 두고 주장을 바꾼다.
+     *
+     * 질의의 `notice_round ASC` 꼬리 정렬은 **그대로 남는다**. D-2 아래에서 후보는 공고번호마다
+     * 한 행이라 그 축이 후보 목록에서는 닿지 않지만, 정렬과 술어는 다른 관심사이고 술어가 느슨해지는
+     * 날 결정성이 그 축에 남아 있어야 한다.
      */
     @Test
-    fun `같은 마감·같은 공고번호에서는 notice_round 오름차순이다`() {
+    fun `같은 공고번호에서는 수집된 가장 높은 차수만 후보다`() {
         val deadline = now.plusSeconds(2000)
-        val later = insertNotice("ORDER-TIE-001", deadline, round = "001")
-        val earlier = insertNotice("ORDER-TIE-001", deadline, round = "000")
+        val top = insertNotice("ORDER-TIE-001", deadline, round = "001")
+        insertNotice("ORDER-TIE-001", deadline, round = "000")
 
-        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(earlier, later)
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(top)
+    }
+
+    /**
+     * **우회 ①** — 가장 높은 차수가 취소(또는 종료)여도 **낮은 차수가 되살아나지 않는다**(D-2 문면).
+     * 술어의 모집단이 후보 집합이 아니라 공고 표 **전체**라는 사실이 이 단언으로 선다 — 모집단을
+     * 후보 집합으로 좁히면 취소된 002 가 보이지 않아 001 이 후보가 되고 이 test 가 붉는다.
+     */
+    @Test
+    fun `최고 차수가 취소면 그 번호의 열린 앞 차수도 후보가 아니다`() {
+        val deadline = now.plusSeconds(2000)
+        insertNotice("CANCEL-TOP-001", deadline, round = "001")
+        insertNotice("CANCEL-TOP-001", deadline, status = NoticeStatus.Cancelled, round = "002")
+        val other = insertNotice("CANCEL-TOP-OTHER", deadline)
+
+        // 통제군(`other`)이 함께 있어 「전건이 빈다」가 초록이 되지 않는다.
+        source().openCandidates(fullScanPrefilter()).candidates.map { it.id } shouldBe listOf(other)
+    }
+
+    /**
+     * **우회 ②** — 마침 줄의 계수(`scanned`)와 목록이 **같은 모집단**을 본다. 모집단 술어가 질의의
+     * 두 자리(계수 쪽 · 목록 쪽)에 같은 상수로 들어가므로 한쪽만 좁아질 수 없다. 한쪽만 고치면 이
+     * 단언의 두 수가 갈린다(앞 판의 값은 둘 다 3 이었다).
+     */
+    @Test
+    fun `마침 줄의 계수도 유효 차수만 센다`() {
+        val deadline = now.plusSeconds(2000)
+        insertNotice("SCAN-COUNT-001", deadline, round = "000")
+        insertNotice("SCAN-COUNT-001", deadline, round = "001")
+        insertNotice("SCAN-COUNT-002", deadline, round = "000")
+
+        val scan = source().openCandidates(fullScanPrefilter())
+
+        scan.scanned shouldBe 2
+        scan.candidates shouldHaveSize 2
     }
 
     /** 잘못된 배선(`cap <= 0`)은 DB 오류가 아니라 생성자에서 즉시 거부된다. */

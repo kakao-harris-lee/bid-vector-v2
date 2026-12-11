@@ -82,7 +82,7 @@ export interface paths {
         /**
          * 「진행 중 투찰 건수」의 서버 제안값(M17/17D ④)
          * @description 지금까지 운영자가 요청마다 **직접 입력**하던 수를 서버가 제안한다(리뷰 §7.5). 실투찰 건 중 투찰에 들어갔고 결과가 확정되지 않은 건을 센다 — 페이퍼 건은 세지 않는다(§6.1).
-         *     **제안이고 판정이 아니다.** `requestBidPrice` 의 여력 판정은 여전히 요청이 실어 온 선언값으로 돈다 — 사용자가 이 수를 확인·수정할 수 있어야 하기 때문이다.
+         *     **제안이고 판정이 아니다.** `requestBidPrice` 의 여력 판정은 여전히 요청이 실어 온 선언값으로 돈다. **화면은 이 수를 읽기 전용으로 쓴다**(M18/18C D-5) — 고치는 자리가 없다. 서버가 세는 것은 **이 서비스에 기록된 투찰**뿐이므로, 나라장터에 직접 낸 투찰은 이 수에 들지 않는다.
          */
         get: operations["suggestActiveBids"];
         put?: never;
@@ -643,11 +643,13 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * 제안 목록(STR-06·STR-07) — 현재 전략의 감시를 통과한 후보, 읽기 전용, 마감 임박 순
-         * @description 열린 공고 가운데 **현재 전략의 감시 조건을 통과하고 면허 자격이 미달이 아닌** 공고를 낸다 (M7/7C①b). 쓰기 경로가 없고 전략을 바꾸지 않는다. 질의 매개변수가 없다.
+         * 제안 목록(STR-06·STR-07) — 현재 전략의 감시를 통과한 후보, 읽기 전용, 순서를 고를 수 있다
+         * @description 열린 공고 가운데 **현재 전략의 감시 조건을 통과하고 면허 자격이 미달이 아닌** 공고를 낸다 (M7/7C①b). 쓰기 경로가 없고 전략을 바꾸지 않는다.
+         *     **같은 공고번호는 수집된 가장 높은 차수 하나만 후보다**(M18/18C) — 그보다 낮은 차수는 상태와 무관하게 후보가 아니다(가장 높은 차수가 취소여도 낮은 차수가 되살아나지 않는다). 수집이 취소를 관측한 공고는 후보가 아니다. 같은 규칙이 평가 run 과 그 run 이 내는 알림에도 선다.
          *     **조회가 곧 계산이다** — 영속 스냅샷이 없으므로 낡을 대상이 없다. 계산에 쓴 전략과 프로필을 계산이 끝난 뒤 현재 값과 비교해 다르면 그 결과를 버리고 한 번 다시 계산한다. 또 다르면 409 (`STRATEGY_CHANGED_DURING_COMPUTATION`)다 — 계산 중에 바뀐 전략의 결과를 채택하지 않는다. `X-Strategy-Revision` 은 이 결과를 계산한 전략 개정이다.
-         *     **표시 상한은 전략의 `candidateLimit` 이고 계산 예산과 독립이다**(STR-06). 계산은 열린 후보 전부 (운영 설정의 스캔 상한 이내 — 넘으면 409 `CANDIDATE_CAP_EXCEEDED`, 조용히 자르지 않는다)에 게이트를 돌린 **뒤** 마감 임박 순으로 앞에서부터 상한만큼 낸다. 상한이 미설정이면 자르지 않는다. `X-Total-Count` 는 자르기 전 통과 건수다.
+         *     **표시 상한은 전략의 `candidateLimit` 이고 계산 예산과 독립이다**(STR-06). 계산은 열린 후보 전부 (운영 설정의 스캔 상한 이내 — 넘으면 409 `CANDIDATE_CAP_EXCEEDED`, 조용히 자르지 않는다)에 게이트를 돌린 **뒤** `sort` 가 정한 순서로 앞에서부터 상한만큼 낸다. 상한이 미설정이면 자르지 않는다. `X-Total-Count` 는 자르기 전 통과 건수다.
          *     **자격은 면허 축만 판정한다.** `licenseVerdict` 는 `ELIGIBLE`·`UNCERTAIN`(미결 — 미보유가 아니다) 둘이고, 지역·실적 자격은 판정하지 않는다 — `unjudgedAxes` 가 그 축을 늘 싣는다.
+         *     **순서는 `sort` 가 고르고 표시 상한을 적용하기 전에 선다**(M18/18C). 금액 갈래의 정렬 키는 **이 응답이 싣는 `baseAmountWon` 그 값**이고 표시 순서일 뿐이다 — 과세 구분·출처로 묶지 않으며 판정에 쓰지 않는다. **정렬은 거르지 않는다**: 기초금액이 없거나 통화가 원이 아닌 공고도 목록에 남고 뒤에서 기본 순서를 지킨다(순서를 바꿔도 `X-Total-Count` 는 변하지 않는다). 모르는 값과 같은 매개변수의 되풀이는 400 이다. 적용된 순서를 응답에 되싣지 않는다.
          */
         get: operations["listSuggestions"];
         put?: never;
@@ -4345,14 +4347,17 @@ export interface operations {
     };
     listSuggestions: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description 표시 순서. `DEADLINE_SOON` 은 마감 임박 순(기본)이고, 금액 갈래 둘은 기초금액 순이다. 어휘 밖 값은 400 이다(기본값으로 접지 않는다). */
+                sort?: "DEADLINE_SOON" | "BASE_AMOUNT_DESC" | "BASE_AMOUNT_ASC";
+            };
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description 제안 배열(마감 임박 순). 신선도는 `X-Strategy-Revision`·`X-Computed-At`, 총수는 `X-Total-Count`, 빈 결과의 뜻은 `X-Result-State` 가 나른다. */
+            /** @description 제안 배열(`sort` 가 정한 순서). 신선도는 `X-Strategy-Revision`·`X-Computed-At`, 총수는 `X-Total-Count`, 빈 결과의 뜻은 `X-Result-State` 가 나른다. */
             200: {
                 headers: {
                     /** @description 이 결과를 계산한 전략 개정 번호. */
@@ -4367,6 +4372,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SuggestedNotice"][];
+                };
+            };
+            /** @description 질의 값이 유효하지 않다 — `sort` 가 어휘 밖, 같은 매개변수의 되풀이, **잘못된 퍼센트 인코딩** (어느 매개변수에서 나든 같다). 어느 입력이 틀렸는지는 싣지 않는다(공고 검색과 같은 관례). code: INVALID_REQUEST */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorBody"];
                 };
             };
             /** @description 자격증명 없음 또는 틀림(D-6A1-6). code: UNAUTHENTICATED */

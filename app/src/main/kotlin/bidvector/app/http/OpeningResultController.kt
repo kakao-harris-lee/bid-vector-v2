@@ -45,9 +45,7 @@ class OpeningResultController(
                 request.readDeclaredValues(DECLARED_PARAMETERS)
             } catch (failure: IllegalStateException) {
                 unreadableQuery(failure)
-            }
-        val repeated = values.repeatedNames()
-        if (repeated.isNotEmpty()) rejectQuery("같은 매개변수가 반복됐다: $repeated")
+            }.rejectingRepeats(::rejectQuery)
         val parsed =
             parseOpeningResultQuery(
                 noticeNumber = values.firstValue("noticeNumber"),

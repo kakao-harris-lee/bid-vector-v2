@@ -161,7 +161,7 @@ class NoticeSearchProductionE2ETest {
                 title = NoticeTitle.of(title),
                 demandAgency = Agency(AgencyCode.of(agencyName), AgencyName.of(agencyName)),
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 

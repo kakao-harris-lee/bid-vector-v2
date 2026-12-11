@@ -125,6 +125,22 @@ internal fun Map<String, Any?>.operationOf(
 }
 
 /**
+ * `paths.<path>.<method>.parameters` 의 `in: query` 항목들(M18/18C) — 경로 탐색은 [operationOf] 가
+ * 한다. 선언이 없으면 **빈 목록**이다(「매개변수가 없다」와 「문서가 깨졌다」는 [operationOf] 가 가른다).
+ *
+ * 같은 모양의 `private` 사본이 계약 test **셋**에 있었고 18C 가 넷째를 만들려다 중복 래칫에 걸렸다 —
+ * 그래서 여기로 모으고 그 셋을 이 자리로 보냈다(머리말의 다른 헬퍼들이 미룬 정리를 이 축에서는 했다).
+ */
+@Suppress("UNCHECKED_CAST")
+internal fun Map<String, Any?>.queryParametersOf(
+    path: String,
+    method: String,
+): List<Map<String, Any?>> {
+    val parameters = operationOf(path, method)["parameters"] as? List<Map<String, Any?>> ?: emptyList()
+    return parameters.filter { it["in"] == "query" }
+}
+
+/**
  * DTO 의 **선언 필드 이름**(M17/17C). 계약의 키 집합과 맞대는 쪽이다 — 합성·정적 멤버를 뺀다.
  *
  * 같은 모양의 `private` 사본이 이 패키지의 계약 test 들에 있다. **또 하나를 만들지 않도록** 여기

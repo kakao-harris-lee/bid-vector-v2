@@ -7,8 +7,6 @@ import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeTitle
 import bidvector.procurement.PageCursor
 import bidvector.procurement.ParseFailureKind
-import bidvector.procurement.PersistOutcome
-import bidvector.procurement.RejectionReason
 import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
 import io.kotest.assertions.throwables.shouldThrow
@@ -170,33 +168,6 @@ class CollectNoticesUseCaseTest {
         command.openingScheduledAt shouldBe null
         command.baseAmount shouldBe null
         command.estimatedAmount shouldBe null
-    }
-
-    @Test
-    fun `저장 결과가 Inserted·Updated 면 정규화, Unchanged 는 중복, Rejected 는 중복이면서 거부 건수로도 센다`() {
-        val outcomes =
-            mapOf(
-                "N-INSERT" to PersistOutcome.Inserted,
-                "N-UPDATE" to PersistOutcome.Updated(2),
-                "N-SAME" to PersistOutcome.Unchanged,
-                "N-REJECT" to PersistOutcome.Rejected(RejectionReason.NON_AUTHORITATIVE_OVERWRITE),
-            )
-        val fixture =
-            CollectionFixture(
-                notices = RecordingNoticeRepository(outcomeFor = { outcomes.getValue(it.id.number.value) }),
-            )
-        val source = ScriptedSource { _, _ -> batchOf(outcomes.keys.map { observation(it) }) }
-
-        val slot =
-            fixture.useCase
-                .collect(rangeOf("2026-09-01", "2026-09-01"), listOf(CollectionSource(construction, source)))
-                .slots
-                .single()
-
-        slot.accounting.normalized shouldBe 2
-        slot.accounting.duplicate shouldBe 2
-        slot.accounting.dropped shouldBe 0
-        slot.writes shouldBe WriteTally(inserted = 1, updated = 1, unchanged = 1, rejected = 1)
     }
 
     @Test

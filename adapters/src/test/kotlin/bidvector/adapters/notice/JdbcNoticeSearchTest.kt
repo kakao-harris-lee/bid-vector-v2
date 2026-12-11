@@ -104,7 +104,7 @@ class JdbcNoticeSearchTest : PersistenceTestSupport() {
                 demandAgency = demandAgency?.let { agencyOf(it) },
                 noticeAgency = noticeAgency?.let { agencyOf(it) },
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 

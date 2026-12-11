@@ -195,7 +195,7 @@ class SuggestionProductionE2ETest {
                 raw = observation,
                 title = NoticeTitle.of(title),
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key) shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
         return id
     }
 
