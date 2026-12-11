@@ -7,26 +7,40 @@
 
 ```
 $ git rev-parse HEAD
-a272e24ff21a430de18ae002caa14f4081eaea96
-$ git cat-file -t a272e24ff21a430de18ae002caa14f4081eaea96
+22cbf38721c6d0d1ac4bd90baff42dba4e3fa894
+$ git cat-file -t 22cbf38721c6d0d1ac4bd90baff42dba4e3fa894
 commit
-$ git rev-parse 31f0ca8769ab6d24a5e7459d25eba30234f7be71
-31f0ca8769ab6d24a5e7459d25eba30234f7be71
-$ git cat-file -t 31f0ca8769ab6d24a5e7459d25eba30234f7be71
+$ git rev-parse 333c968fdabea2281c0cd6c4219f1df0662e324b
+333c968fdabea2281c0cd6c4219f1df0662e324b
+$ git cat-file -t 333c968fdabea2281c0cd6c4219f1df0662e324b
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(장부 커밋)이다.
-- **복원 원천**: 위 셋째 줄의 커밋 — `scope.md` 가 `base_sha` 로 선언한 **18B 의 최종 동결 head** 다.
-  **원천을 바꾸지 않았다**(계약이 선언한 그 값 하나) — 그래서 「셋째 단언」이 설 자리가 없다.
+- **실측 HEAD**: 위 첫 줄의 커밋 — 이 slice 의 **마지막 산출물 커밋**(캡처 커밋)이다.
+- **복원 원천**: 위 셋째 줄의 커밋 — 이 slice 가 병합한 **18B 의 머지 직전 head** 다.
+
+**원천을 바꿨다**(계약 D-25 ①). 앞 라운드의 원천은 `31f0ca8769ab6d24a5e7459d25eba30234f7be71` 였고, 병합이 그 뒤의 main 을
+들여왔으므로 되돌릴 자리는 그 병합한 head 다. 원천을 바꾸면 **셋째 단언**을 잰다 — 복원 대상
+blob 이 착수 base 와 새 원천에서 같은가다:
 
 ```
-$ git merge-base --is-ancestor <이 slice 의 첫 산출물 커밋> 31f0ca8769ab6d24a5e7459d25eba30234f7be71
-exit=1
+$ git diff --name-only 31f0ca8769ab6d24a5e7459d25eba30234f7be71 333c968fdabea2281c0cd6c4219f1df0662e324b -- <in_scope 의 복원 대상> | grep -c ''
+23
 ```
 
-**원천에 이 slice 의 첫 산출물 커밋이 없다** — 그래서 이 원천으로 복원하는 것이 이 slice 의
-산출물을 되돌리고 앞 slice 의 것을 되돌리지 않는다.
+**23 개가 다르다** — 그래서 이 라운드의 ①~⑥ 과 목록·계수는 **전부 새 원천 기준으로 다시** 쟀다
+(앞 라운드의 실측을 옮기지 않았다).
+
+```
+$ git merge-base --is-ancestor 333c968fdabea2281c0cd6c4219f1df0662e324b HEAD
+exit=0
+$ git ls-tree -r --name-only 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports/evidence/m18/18r3 | grep -c ''
+0
+```
+
+**원천에 이 slice 의 evidence 디렉터리가 없다** — 그래서 이 원천으로 복원하는 것이 이 slice 의
+산출물을 되돌리고 앞 slice 의 것을 되돌리지 않는다. 원천에 **형제 evidence 다섯**(18a · 18b ·
+18c · 18r1 · 18r2)이 있고, 되돌린 뒤 그 다섯이 그대로 선다(실측 아래).
 
 ## 실측 HEAD 와 판정 SHA 사이
 
@@ -35,7 +49,7 @@ exit=1
 evidence 디렉터리 아래**이고(장부를 고치는 커밋만 뒤에 온다), 복원 원천에 그 디렉터리는 **없다**:
 
 ```
-$ git ls-tree --name-only -r 31f0ca8769ab6d24a5e7459d25eba30234f7be71 -- reports/evidence/m18/18r3/ | grep -c ''
+$ git ls-tree --name-only -r 333c968fdabea2281c0cd6c4219f1df0662e324b -- reports/evidence/m18/18r3/ | grep -c ''
 0
 ```
 
@@ -47,7 +61,7 @@ $ git ls-tree --name-only -r 31f0ca8769ab6d24a5e7459d25eba30234f7be71 -- reports
 ## 되돌리는 명령
 
 ```
-git restore --source=31f0ca8769ab6d24a5e7459d25eba30234f7be71 --staged --worktree -- \
+git restore --source=333c968fdabea2281c0cd6c4219f1df0662e324b --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/usecase/captures docs/usecase/copy-guide.md \
   reports/evidence/m18/18r3
@@ -69,21 +83,28 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 
 | 축 | 결과 |
 | --- | --- |
-| ② 되돌릴 목록(기계 산출) | **36 줄** — 신설 **4**(`A` — 전부 이 slice 의 evidence) · 수정 **32**(`M`) |
+| ② 되돌릴 목록(기계 산출) | **40 줄** — 신설 **4**(`A` — 전부 이 slice 의 evidence) · 수정 **36**(`M`) |
+| ②b 목록 ↔ in_scope | 전수 diff 에서 in_scope 를 뺀 나머지 **0 줄**(`comm -23`) — 샌 경로가 없다 |
 | ① 복원 명령 | exit **0** |
 | ①b 복원 전·후 추적되지 않은 잔여 | `??` **0 줄** · **0 줄** |
-| ③ 복원 뒤 원천과의 diff | **0 줄** |
-| 트리 동일성(`git diff-index --quiet <원천> -- <in_scope>`) | exit **0** |
-| 목록 ↔ 되돌린 집합 등식(`comm` 양쪽) | 둘 다 **36 줄** · 목록에만 **0** · 되돌림에만 **0** |
+| ② 되돌린 집합 | `D` **4** · `M` **36** — 앞의 `A` 4 · `M` 36 과 짝이 맞는다 |
+| ③ 복원 뒤 원천과의 diff | **0 줄**(트리 동일) |
 | ④ 컴파일(`npm run typecheck`) | exit **0** — 앱 · e2e 두 프로그램 |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **83** · test **2,596**(실측 HEAD 의 2,605 에서 이 slice 가 더한 **9** 가 그대로 빠진 수) |
-| ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:tests` 0 · `build` 0 · `gate:boundary-canary` 0 |
+| ⑤ test(`npm run test`) | exit **0** — 파일 **84** · test **2,686**(실측 HEAD 의 2,707 에서 이 라운드까지 이 slice 가 더한 **21** 이 그대로 빠진 수) |
+| ⑥ 게이트 | `gate:src-tree` 0 · `gate:tests` 0 · `gate:boundary-canary` 0 · `api:types:check` 0 |
+| 내 표지 | **0** — 위험 색 토큰 둘 · 넷째 칸의 이름 · 자물쇠 표지의 testId 와 그 요소 · 싱크 이름 집합 · 탐침 표의 이름 |
+| 남의 표지 | **남는다** — 18B 의 덧말 상수 **4** 자리 · 18B 의 「1분 미만」 상수 **2** 자리 · main 의 `PALETTE_SHEET` **1** 자리 |
+| 형제 evidence | **다섯** — 18a · 18b · 18c · 18r1 · 18r2 |
+| 캡처(되돌림 대상) | 원천의 **17** 장이 전부 **바이트까지 같다**(blob 해시 대조 — 같음 17 · 다름 0 · 없음 0) |
+
+**표지는 어휘가 아니라 항목 집합으로 센다.** 이 라운드에서 그 차이가 실제로 드러났다 — 처음에
+`TALLY_SUM_NOTE` 라는 **상수 이름**을 내 표지로 넣었는데 복원 뒤에도 **3** 자리에 남았다. 그
+상수는 18B 의 것이고 이 slice 가 바꾼 것은 그 **본문의 둘째 문장**이었다. 이름이 아니라 그 문장
+(넷째 칸의 이름)을 재면 **0** 이다. 어휘를 표지로 쓰면 남의 것을 내 것으로 세어 복원이 덜 된 것처럼
+읽힌다.
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
 ③ · `comm` 양쪽 · `diff-index` **셋**이다.
-
-더한 test **9** 가운데 둘은 **이미 있던 표의 새 행**이다(경계 표가 넷에서 여섯으로) — 그래서
-`it(` 선언 계수와 test 계수가 둘 어긋난다. 두 수 모두 기계 산출이다.
 
 ## 비활성화 — 되돌리지 않고 끄는 길
 
@@ -99,7 +120,12 @@ clone 이 실패한 뒤 판정 worktree 에서 복원이 도는 사고가 있었
 | D-9 위험 색 | 어조 표의 그 칸을 강조의 상수로 되돌린다 — 「생김새 넷」이 붉는다. 토큰 짝은 남겨 두어도 **거동이 없다**(쓰는 자리가 사라지면 생성기가 그 유틸리티를 내지 않는다). 다만 눈금 쌍 단언은 그 짝을 계속 재므로 값은 하한 위에 있어야 한다 |
 | D-9 어조 옮김(로그아웃 둘) | 그 둘을 위험 어조로 되돌린다 — **붉는 단언은 없다**. 그 선택은 **이름의 뜻**이고 색은 어조 표가 쥐므로, 사유를 그 두 자리의 주석이 든다 |
 | D-10 어두운 선 색 | 그 값을 앞 값으로 되돌린다 — 눈금 층의 그 단언이 붉는다 |
-| D-12 캡처 | 복원이 앞 묶음의 열여섯 장으로 되돌린다 |
+| D-12 · D-30 캡처 | 복원이 원천의 열일곱 장으로 되돌린다(바이트까지 같다) |
+| D-28 싱크 이름 축 | 술어를 「쓰는 자리만」으로 되돌린다 — **탐침 열둘이 붉는다**(읽기 둘 · 구조분해 둘 · `for…of` · `Object.assign` · `Reflect.set` · 문자열 둘 · 괄호 · `setHTMLUnsafe` · 부류 표). 끄는 길이 아니라 **구멍을 다시 여는 길**이므로, 끄려면 그 test 들을 함께 걷어야 한다 |
+| D-28 `document` 축 | 그 가지를 걷는다 — 탐침 하나와 부류 표가 붉는다. 이름이 일반 낱말이라 모양으로 세는 자리이고, 걷으면 `document.write` 가 다시 지나간다 |
+| D-28 표지 교체(오탐 둘) | 그 두 자리를 `outerHTML` 읽기로 되돌린다 — **「src 전수」가 붉는다**(그 이름이 서기 때문). 되돌리려면 예외를 등재해야 하는데, 예외 0 이 이 게이트의 꼴이므로 **되돌리는 길이 없다**(표지를 바꾸는 쪽이 그 사유다) |
+| D-29 ⓑ 걷은 단언 셋 | 표 test 에 다시 넣는다 — **붉는 단언은 없다**(가려져 있어 늘 초록이던 것이 걷은 이유다). 그 셋이 제 일을 하는 자리는 상수 층이고 거기 그대로 있다 |
+| D-27 잠긴 단계 | 되돌릴 기록이 없다 — 18B 의 「전수 미달」 등식은 앞 라운드의 D-7 에서 이미 뒤집혔고, 지금 그 자리는 다른 자리와 같은 대비 게이트다. 끄려면 D-7 의 줄들을 끈다 |
 
 ## 되돌린 뒤에 남는 것
 
