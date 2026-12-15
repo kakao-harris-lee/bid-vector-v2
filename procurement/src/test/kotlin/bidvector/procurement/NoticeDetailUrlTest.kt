@@ -305,7 +305,7 @@ class NoticeDetailUrlTest {
      * 않는다**(D-12) — 이 test 가 재는 것은 「길면 거부」가 아니라 **「길어도 답을 낸다」**다.
      */
     @Test
-    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `수십만 글자의 경로도 받고 던지지 않는다`() {
         val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000)
 
@@ -316,7 +316,7 @@ class NoticeDetailUrlTest {
 
     /** 같은 길이에 **집합 밖 글자**를 단 값은 거부다 — 거부도 던지지 않고 부재로 답한다(D-24). */
     @Test
-    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `수십만 글자 뒤에 집합 밖 글자가 붙으면 거부고 던지지 않는다`() {
         val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000) + "\u00e9"
 
@@ -328,7 +328,7 @@ class NoticeDetailUrlTest {
 
     /** 퍼센트 꼴의 **긴 반복**도 같다 — 교대의 둘째 갈래가 그 자리를 지난다(D-24). */
     @Test
-    @Timeout(value = 30, unit = TimeUnit.SECONDS, threadMode = Timeout.ThreadMode.SEPARATE_THREAD)
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `퍼센트 꼴의 긴 반복도 받고 깨진 꼬리는 거부한다`() {
         val long = "https://$ALLOWED_HOST/" + "%41".repeat(166_666)
 
