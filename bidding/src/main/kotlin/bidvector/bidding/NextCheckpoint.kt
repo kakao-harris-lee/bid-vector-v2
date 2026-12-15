@@ -78,10 +78,13 @@ fun nextCheckpoint(
             NextCheckpoint.At(state.documentDueAt, CheckpointKind.DOCUMENT_DUE)
         }
 
+        // 뺀 건에는 공고 마감을 싣지 않는다 — 입찰함 밖이라 그 마감은 이 사람의 할 일이 아니다.
+        // 다시 담으면 「관심」으로 돌아오고 그때 마감이 다시 선다(M18/18E).
         BidState.Won,
         BidState.Lost,
         BidState.FailedOrRebid,
         is BidState.Skipped,
+        BidState.RemovedFromBidBox,
         BidState.DeadlinePassedUnrecorded,
         -> {
             NextCheckpoint.None

@@ -31,6 +31,8 @@ export const RESULT_STAGE = {
   LOST: true,
   FAILED_OR_REBID: true,
   SKIPPED: false,
+  // M18/18E — 뺀 건은 담기를 취소한 건이라 결과가 날 건이 아니다(입찰 기록을 가진 적이 없다).
+  REMOVED_FROM_BID_BOX: false,
   DEADLINE_PASSED_UNRECORDED: false,
 } as const satisfies Record<BidCaseState, boolean>;
 

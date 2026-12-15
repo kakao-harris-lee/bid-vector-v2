@@ -32,6 +32,9 @@ class NextCheckpointTest {
             BidStateTag.LOST to null,
             BidStateTag.FAILED_OR_REBID to null,
             BidStateTag.SKIPPED to null,
+            // M18/18E — 입찰함 밖이라 그 공고의 마감은 이 사람의 할 일이 아니다. 다시 담으면
+            // 「관심」으로 돌아오고 그때 마감이 다시 선다.
+            BidStateTag.REMOVED_FROM_BID_BOX to null,
             BidStateTag.DEADLINE_PASSED_UNRECORDED to null,
         )
 

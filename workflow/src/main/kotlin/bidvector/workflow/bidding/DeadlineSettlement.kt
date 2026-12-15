@@ -80,10 +80,7 @@ internal class DeadlineSettlement(
         now: Instant,
     ): TransitionWrite? {
         val command = judgment(account, case, noticeDeadline, now) ?: return null
-        val outcome = applyCommand(case.state, command, DEADLINE_ACTOR.kind, now)
-        return (outcome as? TransitionOutcome.Accepted)?.let {
-            writeTransition(cases, account, case, command, it, DEADLINE_ACTOR, now)
-        }
+        return applyAndWrite(cases, account, case, command, DEADLINE_ACTOR, now)
     }
 
     private fun reloadIfWritten(
@@ -173,6 +170,24 @@ internal val DEADLINE_JUDGED_STATES: Set<BidStateTag> =
 
 /** 마감 판정의 시스템 주체 — 타임라인의 `actor_detail` 로 남는 **경로 이름**이다. */
 internal val DEADLINE_ACTOR: BidActor.System = BidActor.System("deadline-check")
+
+/**
+ * 전이표에 **묻고** 받아들여지면 저장한다 — 거부면 `null`(쓸 것이 없다).
+ *
+ * 마감 판정과 담기 문 안의 되살림이 이 한 자리를 쓴다(M18/18E). 사본을 두면 한쪽에만 주체 판정이나
+ * 잠금이 빠지는 자리가 생기고, 무엇보다 **거부를 「없음」으로 접는 규약**이 두 자리에 생긴다 —
+ * 그 규약이 둘이면 한쪽이 거부를 오류로 바꾸는 날 다른 쪽과 갈린다.
+ */
+internal fun applyAndWrite(
+    cases: BidCaseStorePort,
+    account: AccountId,
+    case: BidCase,
+    command: BidCommand,
+    actor: BidActor,
+    now: Instant,
+): TransitionWrite? =
+    (applyCommand(case.state, command, actor.kind, now) as? TransitionOutcome.Accepted)
+        ?.let { writeTransition(cases, account, case, command, it, actor, now) }
 
 /**
  * 받아들여진 전이 하나를 저장한다 — 사용자 명령과 마감 판정이 **같은 길**로 쓴다(저장 경로를 둘로 두면

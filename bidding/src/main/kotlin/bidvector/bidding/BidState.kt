@@ -65,6 +65,20 @@ sealed interface BidState {
     ) : BidState
 
     /**
+     * 뺀 건 — 잘못 담은 건을 **사유 없이** 입찰함에서 뺀 자리(M18/18E, 계약 갱신 ① D-10).
+     *
+     * **[Skipped] 와 다른 일이다.** 건너뜀은 보고 판단해 접은 기록이라 사유를 싣고 나가는 간선이
+     * 0 이고, 이쪽은 판단이 아니라 담기의 취소라 **사유가 없고** 되살림 간선 하나가 남는다. 그래서
+     * payload 를 싣지 않는다 — 실을 사실이 없다(`V21` 의 「사유는 건너뜀에만 남는다」 CHECK 가 그
+     * 부재를 표에서도 진다).
+     *
+     * **투찰의 철회가 아니다.** 들어가는 간선의 출발은 「담기만 한 건」 셋뿐이고
+     * (`BidTransitions.kt` 의 [OUT_OF_BID_BOX_STATES] 묶음) 투찰 기록 이후에서 이 상태로 가는 길은
+     * 표에 없다 — 이름이 아니라 **간선 집합**이 그것을 진다.
+     */
+    data object RemovedFromBidBox : BidState
+
+    /**
      * 마감 지남(미확인) — 여정의 종료 가지이지만 **전이표의 종단이 아니다.**
      * Q-11(소급 확인 **무기한**)이 나가는 간선 하나(`RECORD_BID`)를 남긴다. 그 간선으로 간
      * 기록에는 「소급」 표시가 붙고, 그 표시는 **서버가 출발 상태로 판정**한다(클라이언트가
@@ -75,7 +89,8 @@ sealed interface BidState {
 
 /**
  * 상태의 표 키. 전이표가 `(상태, 명령)` 쌍으로 색인되므로 payload 를 벗긴 꼬리표가 필요하다 —
- * 어휘는 `V21` 의 `bid_case.state` CHECK 와 **같은 열 네 개**다(`'ON_HOLD'`(보류)는 없다).
+ * 어휘는 `V21`(+`V35`)의 `bid_case.state` CHECK 와 **같은 열거**다(`'ON_HOLD'`(보류)는 없다).
+ * 그 등식은 `BidCaseIntegrityTest` 가 제약 정의에서 어휘를 읽어 잰다 — 한쪽만 늘리면 붉다.
  */
 enum class BidStateTag {
     WATCHING,
@@ -91,6 +106,7 @@ enum class BidStateTag {
     LOST,
     FAILED_OR_REBID,
     SKIPPED,
+    REMOVED_FROM_BID_BOX,
     DEADLINE_PASSED_UNRECORDED,
 }
 
@@ -111,6 +127,7 @@ val BidState.tag: BidStateTag
             BidState.Lost -> BidStateTag.LOST
             BidState.FailedOrRebid -> BidStateTag.FAILED_OR_REBID
             is BidState.Skipped -> BidStateTag.SKIPPED
+            BidState.RemovedFromBidBox -> BidStateTag.REMOVED_FROM_BID_BOX
             BidState.DeadlinePassedUnrecorded -> BidStateTag.DEADLINE_PASSED_UNRECORDED
         }
 

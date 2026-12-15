@@ -120,10 +120,19 @@ interface BidCaseStorePort {
         caseId: BidCaseId,
     ): BidCase?
 
+    /**
+     * 내 입찰함의 건 목록 — [state] 가 `null` 이면 그 종류 전부, 값이 있으면 그 상태만이다.
+     *
+     * [excluded] 는 **낼 수 없는 상태 집합**이다(M18/18E 계약 갱신 ① D-13 ①). 「기본 읽기는 입찰함
+     * 안의 건만」을 use case 가 **집합으로** 내려 보내고 저장소는 그것을 질의 인자로 받는다 — 상태
+     * 문자열을 SQL 에 박으면 그 자리가 커널의 유도와 갈린다(마감 판정 후보 질의의 선례). 비어 있으면
+     * 아무것도 걸러지지 않는다.
+     */
     fun list(
         account: AccountId,
         kind: BidKind,
         state: BidStateTag?,
+        excluded: Set<BidStateTag>,
     ): List<BidCase>
 
     fun timeline(

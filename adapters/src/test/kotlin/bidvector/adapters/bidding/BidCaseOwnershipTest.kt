@@ -183,6 +183,43 @@ class BidCaseOwnershipTest : PersistenceTestSupport() {
         timeline.last().retroactive shouldBe false
     }
 
+    /**
+     * **판 번호에 틈이 없다**(계약 갱신 ④ D-32′) — 전이마다 타임라인 한 줄이 같은 트랜잭션에서 서고
+     * 판이 정확히 +1 이다. 생성이 0 을 쓰므로 타임라인의 판 집합은 `0..건의 현재 판`과 같다.
+     *
+     * 이 성질이 **두 안전 논증의 공통 전제**다. ① 되돌림 판정이 타임라인 하나로 충분한 근거
+     * (`rollback.md` 의 전제 — 상태가 그 낱말로 바뀐 적이 있으면 그 낱말의 줄이 반드시 있다).
+     * ② 낙관적 잠금의 둘째 겹이 낡은 쓰기를 전부 막는 근거(판 `k < 현재`가 넣으려는 `k+1` 은 언제나
+     * 이미 찬 번호다). 틈이 하나라도 생기면 **둘이 함께** 무너지는데 그 전제를 재는 자리가 없었다.
+     *
+     * 둘째 겹에 기대지 않는다 — 첫 겹은 여전히 조건부 갱신이다(그것이 없으면 답이 재시도 가능한
+     * 거절이 아니라 오류가 된다). 여기서 재는 것은 그 겹의 **전제**다.
+     */
+    @Test
+    fun `타임라인의 판 번호는 0 부터 건의 현재 판까지 틈이 없다`() {
+        val mine = account("own-ver")
+        val caseId =
+            workflow
+                .open(mine, notice("own-ver"), BidKind.REAL)
+                .view.case.id
+        val commands =
+            listOf(
+                BidCommand.Defer(now.plusSeconds(3_600)),
+                BidCommand.Resume,
+                BidCommand.RemoveFromBidBox,
+            )
+        for (command in commands) {
+            workflow
+                .command(mine, caseId, command, BidActor.User(mine))
+                .shouldBeInstanceOf<BidCommandResult.Processed>()
+        }
+
+        val current = store.load(mine, caseId)!!.caseVersion
+        // 비공허: 전이를 실제로 걸었으니 판이 0 보다 크다(0 이면 아래 등식이 한 줄짜리 항진이 된다).
+        current shouldBeGreaterThan 0
+        store.timeline(mine, caseId).map { it.caseVersion } shouldBe (0..current).toList()
+    }
+
     @Test
     fun `소급 확인이 기록과 소급 표시를 남긴다`() {
         val mine = account("own-h")

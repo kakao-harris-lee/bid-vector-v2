@@ -3,11 +3,13 @@ package bidvector.app.http
 import bidvector.bidding.SkipReason
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import tools.jackson.databind.json.JsonMapper
 
 /**
  * 입찰함 operation 의 **HTTP 거동**(계약 D-7B-3 이 바꾼 것들) — 세션으로 실제로 부른다.
@@ -220,6 +222,158 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             .orEmpty() shouldContain "\"noticeTitle\":\"세종 청사 공조설비 교체\""
     }
 
+    // --- 담기 취소(M18/18E) ---------------------------------------------------------------------
+
+    /**
+     * D-10 · D-12 — 타임라인이 **세 줄로 대칭으로** 읽힌다: 담음 → 뺌 → 다시 담음. 되살림이 여는
+     * 명령을 다시 쓰지 않으므로 `ADD_TO_BID_BOX` 는 **한 번만** 선다(그 어휘가 생성 줄과 전이 줄
+     * 둘을 뜻하게 되지 않는다). 다시 담기는 행을 새로 만들지 않으니 **200** 이다.
+     */
+    @Test
+    fun `빼고 다시 담으면 타임라인이 세 줄이고 다시 담기는 200 이다`() {
+        val body = openBody("R18E-ENDPOINT-1")
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, body).body.orEmpty())
+
+        // 본문 없이 부른다 — 사유를 묻지 않으므로 받을 자리가 없다(D-3 · D-16).
+        val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        removed.statusCode.value() shouldBe OK
+        removed.body.orEmpty() shouldContain "\"state\":\"REMOVED_FROM_BID_BOX\""
+
+        val restored = session.post(AccountScopedRoutes.BID_CASES, body)
+        restored.statusCode.value() shouldBe OK
+        restored.body.orEmpty() shouldContain "\"state\":\"WATCHING\""
+        idOf(restored.body.orEmpty()) shouldBe id
+
+        commandsOf(session.get("${AccountScopedRoutes.BID_CASES}/$id/timeline").body.orEmpty()) shouldBe
+            listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX", "RESTORE_TO_BID_BOX")
+    }
+
+    /**
+     * D-13 ① — **wire 에서** 기본 목록이 뺀 건을 내지 않고, 상태를 명시로 고르면 낸다. 건 하나로
+     * 지목한 읽기도 그대로 낸다(자기 기록을 숨기지 않는다). 전건 목록을 비교하지 않고 **그 건의
+     * 식별자**로 재는 이유는 이 문맥의 저장소가 test 사이에 비워지지 않아서다.
+     */
+    @Test
+    fun `기본 목록은 뺀 건을 내지 않고 상태를 고르면 낸다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-2")).body.orEmpty())
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+
+        // **구분자까지 붙여 본다**(계약 갱신 ② D-29 ④) — 응답에서 그 키 뒤는 바로 쉼표다
+        // (`BidCaseResponse` 의 첫 칸이고 다음 칸이 공고번호다). 숫자만 보면 식별자가 두 자리로
+        // 넘어가는 날 `"caseId":1` 이 `"caseId":12` 에 걸려 **거짓 음성**이 된다.
+        session.get("${AccountScopedRoutes.BID_CASES}?kind=REAL").body.orEmpty() shouldNotContain "\"caseId\":$id,"
+        session
+            .get("${AccountScopedRoutes.BID_CASES}?kind=REAL&state=REMOVED_FROM_BID_BOX")
+            .body
+            .orEmpty() shouldContain "\"caseId\":$id,"
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"state\":\"REMOVED_FROM_BID_BOX\""
+    }
+
+    /**
+     * D-17(알려진 제한) — 마감이 지나 시스템이 옮긴 건은 뺄 수 없다. 거부는 형제와 같은 409 다.
+     *
+     * **오류 어휘까지 본다**(계약 갱신 ② D-29 ④) — 상태 코드만 재면 경합이나 시스템 전용 거부로
+     * 바뀌어도 초록이다. 이 자리가 재려는 것은 **금지 전이**이고 그 갈래는 코드가 말한다.
+     */
+    @Test
+    fun `마감이 지난 건은 뺄 수 없다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-3")).body.orEmpty())
+        deadlines.set(clock.now().minusSeconds(1))
+
+        val refused = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        refused.statusCode.value() shouldBe CONFLICT
+        refused.body.orEmpty() shouldContain ErrorCode.INVALID_TRANSITION
+    }
+
+    /**
+     * D-12 · D-26 — **되살림에는 자기 표면이 없다.** 이 자리가 재는 것은 그 **부재**이고, 일반
+     * 명령의 문이 그 명령을 거절하는 것은 use case 층의 test 가 잰다(`BidCaseRemovalTest` 의
+     * 「일반 문으로 되살림을 걸면 거절되고 아무것도 쓰이지 않는다」) — 여기서는 그 명령을 실어
+     * 보낼 매핑이 **없어** 거기까지 닿지 않는다. 둘이 함께 「저장에 닿는 길은 담기의 문 하나」를 든다.
+     */
+    @Test
+    fun `뺀 건을 담기의 문 밖에서 되살리는 길이 없다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-ENDPOINT-4")).body.orEmpty())
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+
+        // 되살림에는 표면이 없다 — 그 경로는 매핑되지 않는다(404). 형제 표면의 꼴을 흉내 낸 요청이다.
+        session.post("${AccountScopedRoutes.BID_CASES}/$id/restoration", null).statusCode.value() shouldBe NOT_FOUND
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"state\":\"REMOVED_FROM_BID_BOX\""
+        commandsOf(session.get("${AccountScopedRoutes.BID_CASES}/$id/timeline").body.orEmpty()) shouldBe
+            listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX")
+    }
+
+    /**
+     * **건의 응답은 칸 전부를 값으로 잰다**(계약 갱신 ⑥ D-40′) — 세 자리에서.
+     *
+     * 왜: 앞 slice 의 verifier 가 「키가 있다」까지만 재는 자리에서 막혔다. 응답을 짓는 자리에서 칸을
+     * 비우거나 두 칸을 뒤바꿔도 키 집합과 어휘를 견주는 계약 test 는 초록이다. 그래서 **뺀 건** ·
+     * **다시 담은 건** · 그 대조가 되는 **담겨 있는 건** 셋에서 값을 못박는다. 기대값은 표본(공고
+     * 이중체의 값)과 계약의 문면에서 오고 **응답을 짓는 코드에서 되가져오지 않는다**.
+     *
+     * **칸의 집합을 등식으로 잠근다** — 값으로 적은 칸의 집합이 응답의 칸 집합과 같아야 한다. 칸이
+     * 하나 느는 날 값 단언 없이 초록으로 지나가지 못한다.
+     *
+     * 표본은 칸마다 구별되는 값이라 두 칸이 뒤바뀌어도 붉다(수요기관 ↔ 공고기관 · 번호 ↔ 차수).
+     */
+    @Test
+    fun `뺀 건과 다시 담은 건의 응답은 칸 전부가 값으로 선다`() {
+        val deadline = clock.now().plusSeconds(HOUR)
+        deadlines.set(deadline)
+        val opened = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
+        val id = idOf(opened.body.orEmpty())
+
+        // ① 담겨 있는 건 — 대조. 다음 확인 시점은 공고 마감이고 밀린 건이 아니다.
+        fieldsOf(opened.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 0, deadline = deadline)
+
+        // ② 뺀 건 — 다음 확인 시점은 「없음」의 **이름**이고 시각은 비며 밀린 건이 아니다. 판은 하나 오른다.
+        val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        fieldsOf(removed.body.orEmpty()) shouldBe
+            caseFields(id, state = "REMOVED_FROM_BID_BOX", version = 1, deadline = null)
+
+        // ③ 다시 담은 건 — 같은 건 식별자로 돌아오고 판이 하나 더 오른다. 공고의 칸은 그대로다.
+        val restored = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
+        fieldsOf(restored.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 2, deadline = deadline)
+    }
+
+    /** 응답의 칸을 **전부** 읽는다 — 키 집합이 기대와 같은지를 등식이 본다. */
+    private fun fieldsOf(body: String): Map<String, String?> {
+        val node = MAPPER.readTree(body)
+        return node.propertyNames().associateWith { name ->
+            val value = node.get(name)
+            if (value.isNull) null else value.asString()
+        }
+    }
+
+    /**
+     * 기대 칸 — 표본과 계약 문면에서 적는다. `deadline` 이 `null` 이면 「다음 확인 시점 없음」이다.
+     * 공고 칸 셋은 공고 이중체의 기본값이고 **서로 구별되는 값**이라 뒤바뀌면 붉는다.
+     */
+    private fun caseFields(
+        id: Long,
+        state: String,
+        version: Int,
+        deadline: java.time.Instant?,
+    ): Map<String, String?> =
+        mapOf(
+            "caseId" to id.toString(),
+            "noticeNumber" to "R18E-FIELDS-1",
+            "noticeRound" to "000",
+            "bidKind" to "REAL",
+            "state" to state,
+            "caseVersion" to version.toString(),
+            "nextCheckpointKind" to if (deadline == null) "NONE" else "DEADLINE",
+            "nextCheckpointAt" to deadline?.toString(),
+            "overdue" to "false",
+            "reconciliationCandidate" to "false",
+            "noticeKnown" to "true",
+            "noticeTitle" to "세종 청사 공조설비 교체",
+            "demandAgencyName" to "행정중심복합도시건설청",
+            "noticeAgencyName" to "조달청",
+        )
+
     private fun commandsOf(body: String): List<String> = COMMAND.findAll(body).map { it.groupValues[1] }.toList()
 
     private fun openBody(noticeNumber: String): String =
@@ -232,8 +386,10 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         const val OK = 200
         const val CREATED = 201
         const val BAD_REQUEST = 400
+        const val NOT_FOUND = 404
         const val CONFLICT = 409
         const val HOUR = 3_600L
+        val MAPPER: JsonMapper = JsonMapper.builder().build()
         val ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
         val COMMAND = Regex("\"command\"\\s*:\\s*\"([A-Z_]+)\"")
     }

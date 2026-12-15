@@ -45,6 +45,7 @@ internal fun reflectedNotificationFact(state: BidState): NotificationFact? =
 
         // 아래는 **되비출 사실이 아니다** — 알림함 어휘에 대응하는 종류가 없거나(초안 · 제출함 ·
         // 개찰 대기 · 적격심사) 시간 기반 훑기가 자기 종류로 따로 낸다(마감 지남 계열).
+        // 뺀 건은 **알릴 일이 아니다** — 사용자가 방금 스스로 뺀 것이고 입찰함 밖이다(M18/18E).
         BidState.Watching,
         is BidState.Deferred,
         BidState.PriceReceived,
@@ -53,6 +54,7 @@ internal fun reflectedNotificationFact(state: BidState): NotificationFact? =
         is BidState.AwaitingOpening,
         is BidState.UnderQualificationReview,
         is BidState.Skipped,
+        BidState.RemovedFromBidBox,
         BidState.DeadlinePassedUnrecorded,
         -> null
     }
