@@ -1,7 +1,9 @@
 # M18 / 18d — rollback
 
-되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 착수 base 인 고정 커밋
-`7db10c2dc1df5e6cee6ecfb62d2336cc0288ecd5` 다 — 움직이는 `origin/main` 이 아니다.
+되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 이 PR 이 마지막으로
+따라잡은 **main 의 고정 커밋** `7db10c2dc1df5e6cee6ecfb62d2336cc0288ecd5` 다(착수 base 가 아니다 —
+착수 base 는 앞 slice 의 동결된 머리였고 그 뒤 세 번의 병합으로 원천이 여기로 왔다). 움직이는
+`origin/main` 이 아니다.
 
 **원천은 main 의 커밋 하나이고, 이 라운드에서 한 번 옮겼다.** main 이 두 번 더 움직였고(web 줄의 두
 판) 이 PR 이 그것을 따라잡았다. 그래서 **셋째 단언**을 잰다 — 복원 대상 blob 이 앞 원천과 새 원천에서
@@ -190,7 +192,7 @@ git rm -rf --quiet -- \
 | 남의 표지 — 형제 evidence **여섯** | 각 **4 파일** | 각 4 파일 | 보존 |
 | 남의 표지 — 공유 계획 문서 | 원천과 **바이트 등식** | 〃 | 이 slice 가 고친 한 자리가 되돌아갔고 나머지 문면은 그대로다 |
 
-**실측 HEAD**: `1fe71da2a501182a3dafd50b8b5c2115b7e8f58b` — 이 slice 의 **마지막 산출물 커밋**이다(수정 라운드 2 의 마지막 커밋). 이 40자는 `git rev-parse --verify`
+**실측 HEAD**: `9961ef9a6a64877778223954c8dc460cf4318656` — 이 slice 의 **마지막 산출물 커밋**이다(마지막 라운드의 마지막 커밋). 이 40자는 `git rev-parse --verify`
 의 출력을 옮긴 것이고 `git cat-file -t` 가 `commit` 를 냈다(없는 객체를 손으로 적는 사고를 막는다).
 복원 원천도 같은 확인을 지난다.
 
