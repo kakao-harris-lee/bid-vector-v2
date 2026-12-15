@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { BidDraftView, BidPriceRequestResponse, BidRecordView } from '../api/queries';
+import { noticeLinkOf } from '../display/noticeDisplay';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -476,8 +477,7 @@ function renderCards() {
         여유는 **재어진** 자리로 준다 — 빈 자리로 주면 이 카드가 그리는 글자의 절반이 미측정이다.
       */}
       <KonepsHandoff
-        noticeNumber="SYN-M13-HANDOFF-1"
-        noticeRound="000"
+        link={noticeLinkOf({ noticeNumber: 'SYN-M13-HANDOFF-1', noticeRound: '000', noticeFactsState: 'NOT_OBSERVED' })}
         entered={{ kind: 'entered', value: 1_050_000_000 }}
         margin={{
           kind: 'measured',

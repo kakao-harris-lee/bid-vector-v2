@@ -17,7 +17,7 @@ import {
   vatTreatmentDisplayOf,
   type VatTreatment,
 } from '../display/moneyDisplay';
-import { konepsNoticeDetailUrl } from '../display/noticeDisplay';
+import { NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT, type NoticeLink } from '../display/noticeDisplay';
 import { ACTIVE_BIDS_COUNT_NOTE } from '../display/worksheetDisplay';
 
 export type { VatTreatment };
@@ -187,15 +187,19 @@ interface CopyAttempt {
  * 즉시 실격」. 이 카드의 세 자리가 그 둘을 겨눈다.
  */
 export function KonepsHandoff({
-  noticeNumber,
-  noticeRound,
+  link,
   entered,
   margin,
   marginAbsence,
 }: {
-  readonly noticeNumber: string;
-  /** 공고 차수(제로패딩 세 자리) — 딥링크의 절반이다(D-3). 기본값을 두지 않는다. */
-  readonly noticeRound: string;
+  /**
+   * 공고 원문으로 가는 길 — **갈래 판정은 이 카드의 일이 아니다**(M18/18D 화면 걸음 · 계약 D-4).
+   *
+   * 앞 판은 공고번호와 차수를 받아 **스스로 주소를 조립했다**. 이제 서버가 원천 주소를 나르고,
+   * 받은 주소 / 조립한 주소 / 쓸 수 없음 의 가름은 표시층의 한 자리가 한다 — 요약 카드와 이
+   * 카드가 **같은 값**을 쓴다. 두 자리가 각자 판정하면 같은 공고에서 서로 다른 주소를 낼 수 있다.
+   */
+  readonly link: NoticeLink;
   /**
    * 입력칸의 금액 — **세 값 그대로** 받는다(codex r3 R2). 「적지 않았다」와 「이 화면이 그 수에
    * 닿지 못한다」를 `null` 하나로 접으면, 21자리를 적은 운영자에게 이 카드가 **「적지 않았다」**
@@ -248,15 +252,25 @@ export function KonepsHandoff({
     <section className={cardClass()}>
       <h3 className="text-sm font-semibold">나라장터에서 투찰하기</h3>
       <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출해 주세요.</p>
-      <a
-        data-testid="koneps-deeplink"
-        href={konepsNoticeDetailUrl(noticeNumber, noticeRound)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`mt-3 ${controlClass('secondary', 'md')}`}
-      >
-        나라장터 열기
-      </a>
+      {/*
+        **금액 복사 · 한글 병기 · 하한 대비 여유는 링크의 유무와 무관하게 그대로 선다**(계약 D-4) —
+        이 카드가 하는 일의 상한은 「이동 + 복사」이고 복사 쪽은 주소를 모르는 공고에서도 선다.
+      */}
+      {link.kind === 'unavailable' ? (
+        <p data-testid="koneps-deeplink-absent" className="mt-3 text-xs text-ink-soft">
+          {NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT}
+        </p>
+      ) : (
+        <a
+          data-testid="koneps-deeplink"
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`mt-3 ${controlClass('secondary', 'md')}`}
+        >
+          나라장터 열기
+        </a>
+      )}
       <dl className="mt-3 flex flex-col gap-1 text-sm">
         <dt className="text-xs text-ink-soft">투찰 입력값(원 단위 정수)</dt>
         <dd data-testid="handoff-amount" className="font-numeric">

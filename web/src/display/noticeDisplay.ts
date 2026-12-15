@@ -306,3 +306,30 @@ export function noticeLinkOf(notice: {
   }
   return { kind: 'received', href: received };
 }
+
+/**
+ * 「공고 요약」의 문구 — **선행 상태 넷에서 모두 참인 낱말**만 쓴다(계약 D-13).
+ *
+ * 상태는 넷이다: 아직 받지 못함 / 받음·값 있음 / 받음·전부 빔 / 받음·주소만 없음.
+ *
+ *  · [NOTICE_SUMMARY_NOT_RECEIVED_TEXT] — 문구 지침의 틀(「아직 받지 못했습니다」)을 쓰되
+ *    **「기다리면 된다」를 붙이지 않는다**: 그 공고가 수집의 창 밖이면 오지 않는다. 뒤 문장이
+ *    지금 할 수 있는 일을 주므로 지침이 말하는 「뒤에 붙는 것」 자리가 비지 않는다.
+ *  · [NOTICE_SUMMARY_ELSEWHERE_TEXT] — 받은 공고에서 **늘** 선다. 전부 있어도 전부 비어도 참이다
+ *    (「보이지 않는 항목」이 공집합이어도 거짓이 아니다). **「없음」이라 말하지 않는** 자리가
+ *    여기다 — 빈 칸은 원문에 없었거나 있었으나 버려진 것이고 줄 단위로는 가를 수 없다.
+ *  · [NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT] — 없었다 · 버려졌다 · 출처 확인을 지나지 못했다,
+ *    **셋 모두에서 참**이다. 「이 공고에는 주소가 없습니다」는 버려진 경우 거짓이 된다.
+ *
+ * 화면 글자에 관측 · 갈래 같은 낱말을 쓰지 않는다(문구 지침의 그 줄).
+ */
+export const NOTICE_SUMMARY_TITLE = '공고 요약';
+export const NOTICE_SUMMARY_NOT_RECEIVED_TEXT =
+  '이 공고의 요약 정보는 아직 받지 못했습니다. 공고 원문에서 확인해 주세요.';
+export const NOTICE_SUMMARY_ELSEWHERE_TEXT = '여기에 보이지 않는 항목은 공고 원문에서 확인해 주세요.';
+export const NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT =
+  '원문 주소를 확인하지 못했습니다. 나라장터에서 공고번호로 찾아 주세요.';
+export const NOTICE_SUMMARY_LINK_TEXT = '공고 원문 열기';
+export const AWARD_METHOD_LABEL = '낙찰 방식';
+export const BRIEFING_AT_LABEL = '현장설명';
+export const BRIEFING_PLACE_LABEL = '현장설명 장소';

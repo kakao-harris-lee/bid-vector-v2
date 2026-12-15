@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { noticeLinkOf } from '../display/noticeDisplay';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -740,15 +741,21 @@ function renderAll() {
         글자를 본다. 조립자를 화면에서 받아 같은 글자를 먹인다.
       */}
       <KonepsHandoff
-        noticeNumber={TITLELESS_NUMBER}
-        noticeRound="000"
+        link={noticeLinkOf({
+          noticeNumber: TITLELESS_NUMBER,
+          noticeRound: '000',
+          noticeFactsState: 'NOT_OBSERVED',
+        })}
         entered={{ kind: 'entered', value: 1_100_000_000 }}
         margin={HANDOFF_MARGIN}
         marginAbsence={null}
       />
       <KonepsHandoff
-        noticeNumber={TITLELESS_NUMBER}
-        noticeRound="000"
+        link={noticeLinkOf({
+          noticeNumber: TITLELESS_NUMBER,
+          noticeRound: '000',
+          noticeFactsState: 'NOT_OBSERVED',
+        })}
         entered={{ kind: 'not-a-number' }}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}
