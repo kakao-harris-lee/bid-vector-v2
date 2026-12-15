@@ -100,7 +100,13 @@ export function AccountSecuritySection({ csrf }: { readonly csrf: SessionCsrfSta
                   <WriteFailureFace what="모든 기기에서 로그아웃하지" error={failure} onRetry={() => void run()} />
                 </div>
               )}
-              <Button tone="danger" onClick={() => void run()} disabled={running} testId="revoke-all-confirm">
+              {/*
+                어조는 **`emphasis`** 다(M18/18R-3 · 계약 D-9) — 전체 세션 종료는 **되돌릴 수
+                있다**(다시 로그인하면 된다). 두 걸음을 둔 까닭은 위 `stopAsking` 의 KDoc 이 적는
+                대로 「다른 기기를 정리하려다 자기가 쫓겨나는」 오조작이고, 되돌림의 부재가 아니다.
+                위험 색은 되돌릴 수 없는 행동을 실제로 일으키는 버튼이 입는다(이 카드에서는 탈퇴).
+              */}
+              <Button tone="emphasis" onClick={() => void run()} disabled={running} testId="revoke-all-confirm">
                 모두 로그아웃
               </Button>
               <Button tone="secondary" onClick={stopAsking} disabled={running} testId="revoke-all-cancel">

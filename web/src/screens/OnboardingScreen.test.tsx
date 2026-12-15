@@ -716,6 +716,64 @@ describe('시작하기 — 마법사의 걸음', () => {
   });
 
   /**
+   * **잠금을 색만으로 말하지 않는다**(M18/18R-3 · 계약 D-7 ⓑ).
+   *
+   * 앞 판의 유일한 보이는 표지는 **불투명도 절반**이었다 — 그것은 색의 축이고, 그 꼴은 글자를
+   * 본문 대비 하한 아래로 끌어내렸다(18B 의 등식: 두 판 네 색 쌍 전부 미달). 불투명도를 걷고
+   * 면·글자색을 열린 단계와 같게 두었으므로 **보이는 표지는 그림 하나**다.
+   *
+   * 두 방향을 함께 잰다 — 잠긴 동안 **전수에 있고** 잠기지 않았을 때 **하나도 없다**. 한쪽만
+   * 재면 「늘 그려 두는」 변경도 초록이고, 그러면 그림이 잠금을 말하지 않는다.
+   *
+   * 수를 손으로 적지 않는다: **그 화면에서 센 단계 버튼 수**와 등식으로 둔다.
+   */
+  it('잠긴 동안 단계 버튼 전수에 자물쇠 표지가 서고 잠기지 않았으면 하나도 없다', async () => {
+    mocked.beginEditSession.mockResolvedValue(openSession('FOCUS_CATEGORY'));
+    // 끝에서 **잠금을 푼다** — 풀린 뒤에도 표지가 남는 꼴을 보려면 그 취소가 서버에서 끝나야 한다.
+    mocked.cancelEditSession.mockResolvedValue({
+      sessionId: 'sess-1',
+      state: 'CANCELLED',
+      sessionVersion: 2,
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+    renderScreen();
+
+    await screen.findByTestId('onboarding-step-WATCH');
+    const stepButtons = () => [...document.querySelectorAll('button[data-testid^="onboarding-step-"]')];
+    const marks = () => [...document.querySelectorAll('[data-testid^="onboarding-step-lock-mark-"]')];
+
+    // **비공허가 비교 앞에 선다** — 버튼이 없으면 아래 등식 둘이 공집합 위에서 참이다.
+    expect(stepButtons().length, '단계 버튼이 없다').toBeGreaterThan(0);
+    expect(marks().length, '잠기지 않았는데 표지가 있다').toBe(0);
+
+    fireEvent.click(screen.getByTestId('onboarding-step-WATCH'));
+    const row = await screen.findByTestId('strategy-row-FOCUS_CATEGORY');
+    fireEvent.click(within(row).getByRole('button', { name: '고치기' }));
+    await screen.findByTestId('edit-session');
+
+    await waitFor(() => expect(stepLocked('BUSINESS_DETAILS')).toBe(true));
+    // 표지가 **버튼마다 하나** — 버튼 **안**에 있는지까지 본다(묶음 밖에 한 번 그리는 꼴을 막는다).
+    expect(marks().length, '잠긴 단계 버튼 수와 표지 수가 다르다').toBe(stepButtons().length);
+    for (const button of stepButtons()) {
+      expect(
+        button.querySelectorAll('[data-testid^="onboarding-step-lock-mark-"]').length,
+        `${button.getAttribute('data-testid')} 안의 표지 수`,
+      ).toBe(1);
+    }
+    /*
+      **보조기기에는 숨긴다** — 상태는 `aria-disabled` 가, 까닭은 사유 문단이 말한다. 트리에 두면
+      같은 사실이 세 번 읽히고 버튼의 접근 가능 이름이 단계 이름에서 달라진다.
+    */
+    for (const mark of marks()) {
+      expect(mark.getAttribute('aria-hidden'), '표지가 접근성 트리에 남았다').toBe('true');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '그만두기' }));
+    await waitFor(() => expect(stepLocked('BUSINESS_DETAILS')).toBe(false));
+    expect(marks().length, '잠금이 풀렸는데 표지가 남았다').toBe(0);
+  });
+
+  /**
    * 단계가 **사라질 때** 잠금이 풀리는지(v r2 L-1)와 전략 401 의 로그인 길(v r2 L-2)을 한 입력에서
    * 센다: 값 전송이 500 이면 그 실패가 전략을 다시 읽게 하고, 그 읽기가 401 이면 단계 본문이
    * 교체되면서 전략 단계가 언마운트된다.
