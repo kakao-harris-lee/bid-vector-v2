@@ -11,6 +11,7 @@ import { BASE_AMOUNT_TERM_HINT, compactAmountTextOf } from '../display/moneyDisp
 import {
   amountDisplayOf,
   NOTICE_AGENCY_LABEL,
+  NOTICE_SITE_REGION_LABEL,
   noticeStatusDisplayOf,
   SEARCH_LICENSE_NOT_JUDGED_TEXT,
   unjudgedAxesBeyond,
@@ -68,6 +69,29 @@ function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readon
       <strong>{display.day}</strong>
       <span>{display.time}</span>
     </time>
+  );
+}
+
+/**
+ * 현장 지역 한 줄 — **값이 있을 때만 선다**(M18/18D 화면 걸음 · 계약 D-12 ⓐ).
+ *
+ * 값이 없으면 **줄 자체를 그리지 않는다**. 부재 값으로 그리면 「이번 답에 빠졌다」로 읽히는데,
+ * 그 빈 칸은 원문에 없었거나 **있었으나 검증을 지나지 못해 버려졌다** — 줄 단위로는 가를 수 없다.
+ * 받았는가(갈래 칸)와 무관하게 **값의 유무**만 본다: 갈래가 「아직 받지 못함」이면 값도 없다.
+ *
+ * 값은 **받은 글자 그대로**다(낱말을 다듬거나 지역 이름으로 바꾸지 않는다). 긴 값이 좁은 폭에서
+ * 넘치지 않는 것은 사실 줄의 `break-words` 가 든다 — 레일 spec 이 그것을 잰다.
+ */
+function SiteRegion({ notice }: { readonly notice: NoticeSummary }) {
+  const region = notice.constructionSiteRegion;
+  if (region === null || region === undefined || region === '') {
+    return null;
+  }
+  return (
+    <p data-testid="notice-site-region" className="mb-1 break-words text-12p5 text-ink-soft">
+      <span className="sr-only">{NOTICE_SITE_REGION_LABEL} </span>
+      {region}
+    </p>
   );
 }
 
@@ -163,6 +187,7 @@ function NoticeCardBody({
         <DeadlineStamp notice={notice} now={now} />
       </div>
       <div data-testid="notice-facts">
+        <SiteRegion notice={notice} />
         <Amount notice={notice} />
       </div>
       {footer}

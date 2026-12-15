@@ -20,7 +20,7 @@ import {
 import { localInputToIso } from '../display/timeDisplay';
 
 import { PILL_TONE_CLASS } from '../components/StatusPill';
-import { NOTICE_AGENCY_LABEL } from '../display/noticeDisplay';
+import { NOTICE_AGENCY_LABEL, NOTICE_SITE_REGION_LABEL } from '../display/noticeDisplay';
 import {
   DEADLINE_ABSENT_TEXT,
   DEADLINE_PAST_TEXT,
@@ -502,6 +502,55 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
     expect(within(card).getByTestId('notice-agency').textContent).toBe(`${NOTICE_AGENCY_LABEL} ${NOTICE.demandAgencyName}`);
     expect(within(card).getByTestId('notice-amount').textContent).toContain('1,200,000,000원');
     expect(within(card).getByTestId('notice-status').textContent).toBe('입찰 중');
+  });
+
+  /**
+   * **현장 지역은 값이 있을 때만 선다**(M18/18D 화면 걸음 · 계약 D-12 ⓐ · D-1).
+   *
+   * 받은 글자 그대로이고 이름은 보조기기에만 남는다. 없을 때 **줄 자체가 없다**는 것이 요점이다 —
+   * 부재 값으로 그리면 「이번 답에 빠졌다」로 읽히는데, 그 빈 칸은 원문에 없었거나 있었으나 버려진
+   * 것이라 줄 단위로 가를 수 없다. 갈래 칸이 아니라 **값의 유무**로 가른다.
+   */
+  it('현장 지역이 있으면 받은 글자 그대로 금액 위에 선다', async () => {
+    const region = '강원특별자치도 평창군';
+    mocked.searchNotices.mockResolvedValue(
+      {
+        rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED', constructionSiteRegion: region }],
+        total: 1,
+        resultState: 'MATCHED',
+      },
+    );
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const line = within(card).getByTestId('notice-site-region');
+
+    expect(line.textContent).toBe(`${NOTICE_SITE_REGION_LABEL} ${region}`);
+    // **금액 위**다(1차 필터가 금액보다 먼저 걸러진다) — 차례를 DOM 으로 잠근다.
+    const facts = within(card).getByTestId('notice-facts');
+    expect(facts.firstElementChild).toBe(line);
+  });
+
+  it.each([
+    { 꼴: '빈 글자', region: '' },
+    { 꼴: '값 없음(null)', region: null },
+  ])('현장 지역이 없으면 그 줄을 그리지 않는다 — $꼴', async ({ region }) => {
+    mocked.searchNotices.mockResolvedValue(
+      {
+        rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED', constructionSiteRegion: region }],
+        total: 1,
+        resultState: 'MATCHED',
+      },
+    );
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+
+    expect(within(card).queryByTestId('notice-site-region')).toBeNull();
+    // **음성 대조** — 「카드가 통째로 비었다」가 아니다.
+    expect(within(card).getByTestId('notice-amount').textContent).toContain('1,200,000,000원');
   });
 
   /** 금액은 **provenance 와 한 값**이다(DEC-01) — 숫자만 떼어 보여 주지 않는다. */

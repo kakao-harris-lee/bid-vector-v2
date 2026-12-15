@@ -171,6 +171,12 @@ export function noticeStatusDisplayOf(status: string): StateDisplay {
  */
 export const NOTICE_AGENCY_LABEL = '발주기관';
 
+/**
+ * 현장 지역의 이름 — 카드의 **사실 줄 관례**대로 값만 보이고 이 이름은 보조기기에만 남는다
+ * (발주기관 줄과 같은 꼴). 운영자 리뷰가 지역을 「1차 필터」라 불렀고, 그래서 금액보다 **위**다.
+ */
+export const NOTICE_SITE_REGION_LABEL = '현장 지역';
+
 /** 기초금액은 **금액과 provenance 가 한 값**이다(DEC-01) — 숫자만 떼어 보여 주지 않는다. */
 export interface AmountDisplay {
   readonly present: boolean;
