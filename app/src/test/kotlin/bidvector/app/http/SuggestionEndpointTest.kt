@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -267,6 +268,32 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         // 고의로 손 목록인 이유는 구현과 같은 출처에서 뽑으면 어휘가 바뀌어도 늘 초록이기 때문이다.
         row["unjudgedAxes"] shouldBe
             listOf("QUAL_08_REGION", "QUAL_10_PERFORMANCE", "QUAL_11_CONSTRUCTION_CAPACITY")
+    }
+
+    /**
+     * **제안 카드도 사실 여섯 칸을 값으로 싣는다**(M18/18D D-40 · verifier H-1). 그 카드는 공고 요약
+     * 응답에 위임하므로 이 단언과 `NoticeFactsCardValueTest` 가 **같은 구간의 두 끝**을 잡는다 — 여기는
+     * HTTP 본문이고 거기는 매핑 함수다. 기대값은 표본에서 오고 칸마다 다르다(뒤바뀜도 붉는다).
+     */
+    @Test
+    fun `제안 카드가 공고 사실 여섯 칸의 값을 그대로 싣는다`() {
+        candidates.notices =
+            listOf(
+                NoticeFactsSample.notice(
+                    "PAVE-FACTS",
+                    NoticeFactsSample.observedFacts,
+                    deadlineAt = deadline,
+                ),
+            )
+
+        val card = get().body!!.single()
+
+        card["constructionSiteRegion"] shouldBe NoticeFactsSample.REGION
+        card["awardMethodName"] shouldBe NoticeFactsSample.AWARD_METHOD
+        card["briefingAt"] shouldBe NoticeFactsSample.BRIEFING_AT.toString()
+        card["briefingPlace"] shouldBe NoticeFactsSample.PLACE
+        card["noticeDetailUrl"] shouldBe NoticeFactsSample.URL
+        card["noticeFactsState"] shouldBe NoticeFactsObservation.OBSERVED.name
     }
 
     @Test
