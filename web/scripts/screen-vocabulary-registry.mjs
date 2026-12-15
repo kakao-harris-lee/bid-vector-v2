@@ -62,6 +62,19 @@ export const OTHER_AXIS = 'OTHER_AXIS';
  */
 export const VOCABULARY_MODULE_EXCLUSIONS = [
   {
+    // M18/18D 화면 걸음 — 공고 원문으로 가는 길. 내는 것은 **주소와 갈래**이고 화면 글자가
+    // 아니다. 링크의 **글자**(「공고 원문 열기」)는 같은 모듈의 상수가 따로 들고, 쓸 수 없는
+    // 갈래의 사유 줄도 상수다 — 이 함수는 그 글자를 하나도 짓지 않는다.
+    key: 'display/noticeDisplay.ts#noticeLinkOf',
+    kind: OTHER_AXIS,
+    why: '원문 링크 축 — 받은 주소 · 조립한 주소 · 쓸 수 없음 의 갈래와 주소를 내고, 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)를 그리지 않는다',
+  },
+  {
+    key: 'display/noticeDisplay.ts#konepsNoticeDetailUrl',
+    kind: INTERNAL_ASSEMBLER,
+    why: '공고번호와 차수로 짓는 넘김 주소. 위 갈래 함수의 속이고 화면이 직접 부르지 않는다 — 리터럴 등식 test 만 직접 부른다(화면을 거치면 꼴 변이가 기대값과 산출물을 함께 옮긴다)',
+  },
+  {
     key: 'display/moneyDisplay.ts#currencyUnitOf',
     kind: INTERNAL_ASSEMBLER,
     why: '통화 코드 → 단위 글자. 표시층이 금액 글자를 조립할 때 쓰는 속이고 화면이 직접 부르지 않는다(그 사실만 구조로 잰다)',

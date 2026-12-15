@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
 import type { BidDraftView, BidPriceRequestResponse, BidRecordView } from '../api/queries';
-import { noticeLinkOf } from '../display/noticeDisplay';
+import { KONEPS_ORIGIN, noticeLinkOf } from '../display/noticeDisplay';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -38,6 +38,7 @@ import { BidBoxCard } from './BidBoxCard';
 import { NoticeCard, SuggestionCard } from './NoticeCard';
 import { ResultCard } from './ResultCard';
 import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from './strategyEdit';
+import { WorksheetNoticeSummary } from './WorksheetNoticeSummary';
 import { WorksheetGrounds } from './WorksheetGrounds';
 import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
 import { WorksheetTimeline } from './WorksheetTimeline';
@@ -470,6 +471,21 @@ function renderCards() {
         요구한다.
       */}
       <WorksheetGrounds price={priceRow()} />
+      {/*
+        **M18/18D 화면 걸음 — 공고 요약 카드.** 현장설명 일시가 표시층의 시각 함수를 지나고 사실
+        줄이 그 어휘를 그리므로 이 카드도 「원문 0」 단언의 대상이다. **받은 상태로 준다** — 아직
+        받지 못한 상태로 주면 이 카드가 그리는 글자가 한 줄뿐이라 절반이 미측정이다.
+      */}
+      <WorksheetNoticeSummary
+        notice={{
+          ...noticeRows()[0]!,
+          noticeFactsState: 'OBSERVED',
+          awardMethodName: '적격심사제-추정가격 2억원 미만인 용역',
+          briefingAt: '2026-12-18T01:30:00Z',
+          briefingPlace: '평창군청 별관 2층 소회의실',
+          noticeDetailUrl: `${KONEPS_ORIGIN}/link/PNPE027_01/single/?bidPbancNo=SYN-M18-SUMMARY&bidPbancOrd=000`,
+        }}
+      />
       <WorksheetTimeline entries={timelineRows()} />
       {/*
         **M13/13C — 넘김 카드가 금액 글자를 그린다.** 한글 병기가 통화 표의 라벨을 싣고 하한 여유가
@@ -527,6 +543,8 @@ export const GATE_MOUNTED_CARDS: readonly string[] = [
   'screens/strategyEdit.tsx#StrategyEditPanel',
   // M13/13C — 나라장터 넘김 카드. 한글 금액 병기가 들어와 금액 어휘에 닿는다.
   'screens/WorksheetRecord.tsx#KonepsHandoff',
+  // M18/18D 화면 걸음 — 공고 요약 카드. 현장설명 일시가 시각 함수를, 사실 줄이 그 어휘를 그린다.
+  'screens/WorksheetNoticeSummary.tsx#WorksheetNoticeSummary',
   // M17/17D r1 — 적어 둔 투찰의 **읽기 전용 얼굴**(codex r1 H1). 금액 병기와 부재 사유를 그려
   // 금액·부재 어휘에 닿는다.
   'screens/WorksheetRecord.tsx#SavedBidView',

@@ -534,7 +534,7 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
 
   it.each([
     { 꼴: '빈 글자', region: '' },
-    { 꼴: '값 없음(null)', region: null },
+    { 꼴: '실리지 않음(null)', region: null },
   ])('현장 지역이 없으면 그 줄을 그리지 않는다 — $꼴', async ({ region }) => {
     mocked.searchNotices.mockResolvedValue(
       {
