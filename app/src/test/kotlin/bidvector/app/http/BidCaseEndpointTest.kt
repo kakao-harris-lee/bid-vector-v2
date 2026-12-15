@@ -9,6 +9,7 @@ import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import tools.jackson.databind.json.JsonMapper
 
 /**
  * 입찰함 operation 의 **HTTP 거동**(계약 D-7B-3 이 바꾼 것들) — 세션으로 실제로 부른다.
@@ -304,6 +305,75 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             listOf("ADD_TO_BID_BOX", "REMOVE_FROM_BID_BOX")
     }
 
+    /**
+     * **건의 응답은 칸 전부를 값으로 잰다**(계약 갱신 ⑥ D-40′) — 세 자리에서.
+     *
+     * 왜: 앞 slice 의 verifier 가 「키가 있다」까지만 재는 자리에서 막혔다. 응답을 짓는 자리에서 칸을
+     * 비우거나 두 칸을 뒤바꿔도 키 집합과 어휘를 견주는 계약 test 는 초록이다. 그래서 **뺀 건** ·
+     * **다시 담은 건** · 그 대조가 되는 **담겨 있는 건** 셋에서 값을 못박는다. 기대값은 표본(공고
+     * 이중체의 값)과 계약의 문면에서 오고 **응답을 짓는 코드에서 되가져오지 않는다**.
+     *
+     * **칸의 집합을 등식으로 잠근다** — 값으로 적은 칸의 집합이 응답의 칸 집합과 같아야 한다. 칸이
+     * 하나 느는 날 값 단언 없이 초록으로 지나가지 못한다.
+     *
+     * 표본은 칸마다 구별되는 값이라 두 칸이 뒤바뀌어도 붉다(수요기관 ↔ 공고기관 · 번호 ↔ 차수).
+     */
+    @Test
+    fun `뺀 건과 다시 담은 건의 응답은 칸 전부가 값으로 선다`() {
+        val deadline = clock.now().plusSeconds(HOUR)
+        deadlines.set(deadline)
+        val opened = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
+        val id = idOf(opened.body.orEmpty())
+
+        // ① 담겨 있는 건 — 대조. 다음 확인 시점은 공고 마감이고 밀린 건이 아니다.
+        fieldsOf(opened.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 0, deadline = deadline)
+
+        // ② 뺀 건 — 다음 확인 시점은 「없음」의 **이름**이고 시각은 비며 밀린 건이 아니다. 판은 하나 오른다.
+        val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
+        fieldsOf(removed.body.orEmpty()) shouldBe
+            caseFields(id, state = "REMOVED_FROM_BID_BOX", version = 1, deadline = null)
+
+        // ③ 다시 담은 건 — 같은 건 식별자로 돌아오고 판이 하나 더 오른다. 공고의 칸은 그대로다.
+        val restored = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
+        fieldsOf(restored.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 2, deadline = deadline)
+    }
+
+    /** 응답의 칸을 **전부** 읽는다 — 키 집합이 기대와 같은지를 등식이 본다. */
+    private fun fieldsOf(body: String): Map<String, String?> {
+        val node = MAPPER.readTree(body)
+        return node.propertyNames().associateWith { name ->
+            val value = node.get(name)
+            if (value.isNull) null else value.asString()
+        }
+    }
+
+    /**
+     * 기대 칸 — 표본과 계약 문면에서 적는다. `deadline` 이 `null` 이면 「다음 확인 시점 없음」이다.
+     * 공고 칸 셋은 공고 이중체의 기본값이고 **서로 구별되는 값**이라 뒤바뀌면 붉는다.
+     */
+    private fun caseFields(
+        id: Long,
+        state: String,
+        version: Int,
+        deadline: java.time.Instant?,
+    ): Map<String, String?> =
+        mapOf(
+            "caseId" to id.toString(),
+            "noticeNumber" to "R18E-FIELDS-1",
+            "noticeRound" to "000",
+            "bidKind" to "REAL",
+            "state" to state,
+            "caseVersion" to version.toString(),
+            "nextCheckpointKind" to if (deadline == null) "NONE" else "DEADLINE",
+            "nextCheckpointAt" to deadline?.toString(),
+            "overdue" to "false",
+            "reconciliationCandidate" to "false",
+            "noticeKnown" to "true",
+            "noticeTitle" to "세종 청사 공조설비 교체",
+            "demandAgencyName" to "행정중심복합도시건설청",
+            "noticeAgencyName" to "조달청",
+        )
+
     private fun commandsOf(body: String): List<String> = COMMAND.findAll(body).map { it.groupValues[1] }.toList()
 
     private fun openBody(noticeNumber: String): String =
@@ -319,6 +389,7 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         const val NOT_FOUND = 404
         const val CONFLICT = 409
         const val HOUR = 3_600L
+        val MAPPER: JsonMapper = JsonMapper.builder().build()
         val ID = Regex("\"caseId\"\\s*:\\s*(\\d+)")
         val COMMAND = Regex("\"command\"\\s*:\\s*\"([A-Z_]+)\"")
     }
