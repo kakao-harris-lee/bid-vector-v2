@@ -215,3 +215,88 @@ export function amountDisplayOf(fields: AmountFields): AmountDisplay {
 
 // `daysUntil` 은 **`timeDisplay` 로 옮겼다**(M9 D-1·D-2) — 시각 축의 절대·상대 표기가 한
 // 모듈을 지난다. 이 파일에 남기면 서식 자리가 둘이 된다.
+
+/**
+ * 나라장터의 **출처 하나** — 이 화면이 아는 바깥 출처는 이것뿐이다.
+ *
+ * **한 상수를 둘이 쓴다**(M18/18D 화면 걸음 · 계약 D-14): 아래 조립 함수가 주소를 지을 때와,
+ * 서버가 준 주소의 출처를 볼 때 같은 값을 본다. 새 출처를 적지 않는 것이 요점이다 — 출하물의
+ * 바깥 출처 집합 등식 게이트가 **이 리터럴을 이미 잠그고** 있어서, 여기를 늘리면 그 게이트가
+ * 같은 PR 에서 함께 움직여야 한다.
+ */
+export const KONEPS_ORIGIN = 'https://www.g2b.go.kr';
+
+/**
+ * 나라장터 입찰공고 상세 — **이동만** 한다(자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
+ *
+ * **꼴을 지어내지 않는다**(M17/17H D-1). 조달청 입찰공고 응답은 공고마다 자기 딥링크를 싣고 그
+ * 값이 이 경로와 두 칸이다. 옛 꼴이 공고 자리로 가지 않는 것과 이 경로가 가는 것의 실측은
+ * `reports/evidence/m17/17h/` 와 `docs/runbook/m17-17h-handoff-link-check.md` 가 든다.
+ *
+ * **차수는 관측된 값이 전부 초차다**. 계약의 차수가 제로패딩 세 자리라 변환 없이 싣지만, 포털이
+ * 차수가 더 큰 자리에서 같은 패딩을 요구하는지는 **재지 않았다**(그 runbook 의 그 절).
+ *
+ * **이 자리는 포털이 꼴을 바꾸면 낡고, 그때 붉어지는 게이트가 없다.** 이제 서버가 원천 주소를
+ * 나르므로 **받은 공고는 이 조립을 쓰지 않는다**(아래 [noticeLinkOf] 의 첫 갈래) — 남는 자리는
+ * 아직 받지 못한 옛 공고뿐이고, 그 갈래가 닫히는 길은 그 행들의 재수집이다.
+ *
+ * **호출부가 적은데 `export` 인 사유**: 리터럴 등식 test 가 이 함수를 직접 부른다 — 화면을 거치면
+ * 기대값과 산출물이 같은 조립 경로를 타서 꼴 변이가 양쪽을 함께 옮긴다. 정리 라운드가 접지 않는다.
+ */
+export function konepsNoticeDetailUrl(noticeNumber: string, noticeRound: string): string {
+  const query = new URLSearchParams({ bidPbancNo: noticeNumber, bidPbancOrd: noticeRound });
+  return `${KONEPS_ORIGIN}/link/PNPE027_01/single/?${query.toString()}`;
+}
+
+/**
+ * 공고 원문으로 가는 길 — **세 갈래**이고 소비하는 자리가 셋을 소진해야 한다(계약 D-15).
+ *
+ *  · `received` — 서버가 준 주소를 **글자 그대로** 쓴다(고치거나 덧붙이지 않는다).
+ *  · `assembled` — 아직 받지 못한 공고의 조립 주소. 걷으면 지금 되는 넘김이 사라진다.
+ *  · `unavailable` — 링크를 그리지 않고 사유 한 줄을 세운다. **조립으로 메우지 않는다** — 메우면
+ *    포털이 꼴을 바꾼 사실을 화면이 감춘다.
+ */
+export type NoticeLink =
+  | { readonly kind: 'received'; readonly href: string }
+  | { readonly kind: 'assembled'; readonly href: string }
+  | { readonly kind: 'unavailable' };
+
+/**
+ * 받은 주소의 **출처를 한 번 본다**(계약 D-14).
+ *
+ * 서버가 그 값을 닫힌 꼴과 허용 호스트로 이미 검증한다 — 이 술어는 그 규칙의 **사본이 아니라 더
+ * 약한 상계**다. 표준 해석기로 풀어 **출처(스킴 · 호스트 · 포트)**가 [KONEPS_ORIGIN] 과 같을
+ * 때만 받은 주소로 쓰고, 닫힌 꼴 · 경로 · 길이는 **다시 재지 않는다**(그것은 서버의 일이다).
+ *
+ * **왜 화면에도 두는가**: 받은 주소의 호스트를 보는 web 쪽 게이트가 **하나도 없다**(정적 축은
+ * 런타임 값을 모집단 밖에 두고, 적재 때의 외부 요청 감시는 **링크를 누르기 전에는 부르지 않으니**
+ * 보지 못한다). 서버의 검증을 지나지 않고 그 칸에 값이 닿는 길(직접 쓰기 · 앞으로의 다른 끝점)에서
+ * 화면이 사용자를 임의의 주소로 보내고, 스킴에 따라서는 우리 출처에서 코드가 돈다.
+ *
+ * `URL` 이 던지는 경우(풀리지 않는 글자 · 상대 주소)도 **같은 갈래로 떨어뜨린다** — 모르면 쓰지
+ * 않는다. 사용자 정보로 호스트를 속인 꼴(`https://www.g2b.go.kr@example.test/`)은 해석기가
+ * 호스트를 `example.test` 로 풀어 이 등식이 걸러낸다.
+ */
+function isFromKoneps(url: string): boolean {
+  try {
+    return new URL(url).origin === KONEPS_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+export function noticeLinkOf(notice: {
+  readonly noticeNumber: string;
+  readonly noticeRound: string;
+  readonly noticeDetailUrl?: string | null;
+  readonly noticeFactsState: 'NOT_OBSERVED' | 'OBSERVED';
+}): NoticeLink {
+  if (notice.noticeFactsState === 'NOT_OBSERVED') {
+    return { kind: 'assembled', href: konepsNoticeDetailUrl(notice.noticeNumber, notice.noticeRound) };
+  }
+  const received = notice.noticeDetailUrl;
+  if (received === undefined || received === null || !isFromKoneps(received)) {
+    return { kind: 'unavailable' };
+  }
+  return { kind: 'received', href: received };
+}

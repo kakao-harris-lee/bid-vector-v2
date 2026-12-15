@@ -26,7 +26,7 @@ import {
 } from '../components/twoColumnShape';
 
 import { SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
-import { konepsNoticeDetailUrl } from './WorksheetRecord';
+import { konepsNoticeDetailUrl } from '../display/noticeDisplay';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
 import { ACTION_INPUT, exitReversibilityOf, exitsOf } from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
