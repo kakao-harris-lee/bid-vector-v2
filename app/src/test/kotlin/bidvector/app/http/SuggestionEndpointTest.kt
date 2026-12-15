@@ -2,7 +2,6 @@ package bidvector.app.http
 
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
-import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -26,6 +25,7 @@ import bidvector.strategy.StrategyValidation
 import bidvector.strategy.validate
 import bidvector.workflow.suggestion.SuggestionOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldNotContain
@@ -257,6 +257,11 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
         val row = response.body?.single() ?: error("본문이 비었다")
         // 위임한 카드 속성이 **최상위**에 평탄하게 나온다 — 요약을 품은 중첩 키가 없다.
         row.keys shouldBe SUGGESTED_NOTICE_KEYS
+        // 사실 칸의 집합이 **이 카드의 키 전수 안에** 있다(계약 D-16 ⓑ). 두 목록은 서로 다른
+        // 손 목록이고, 이 포함이 둘을 잇는다 — 한쪽에만 칸을 더하면 여기서 붉는다.
+        withClue("사실 칸이 이 카드의 키 전수에서 빠졌다") {
+            NoticeFactsSample.FACT_FIELDS - row.keys shouldBe emptySet()
+        }
         row["noticeNumber"] shouldBe "PAVE-1"
         row["title"] shouldBe "도로 포장 공사"
         row["deadlineAt"] shouldBe deadline.toString()
@@ -288,12 +293,13 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
 
         val card = get().body?.single() ?: error("본문이 비었다")
 
-        card["constructionSiteRegion"] shouldBe NoticeFactsSample.REGION
-        card["awardMethodName"] shouldBe NoticeFactsSample.AWARD_METHOD
-        card["briefingAt"] shouldBe NoticeFactsSample.BRIEFING_AT.toString()
-        card["briefingPlace"] shouldBe NoticeFactsSample.PLACE
-        card["noticeDetailUrl"] shouldBe NoticeFactsSample.URL
-        card["noticeFactsState"] shouldBe NoticeFactsObservation.OBSERVED.name
+        val expected = NoticeFactsSample.observedFactsBody
+        withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
+            expected.keys shouldBe NoticeFactsSample.FACT_FIELDS
+        }
+        for ((field, value) in expected) {
+            withClue(field) { card[field] shouldBe value }
+        }
     }
 
     @Test

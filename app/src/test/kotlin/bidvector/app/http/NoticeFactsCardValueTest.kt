@@ -29,6 +29,37 @@ internal object NoticeFactsSample {
     val BRIEFING_AT: Instant = Instant.parse("2026-12-18T01:30:00Z")
     val URL = "https://${TEST_NOTICE_URL_HOSTS.values.single()}/link/PNPE027_01/single/?bidPbancNo=FACTS-VALUE"
 
+    /**
+     * 사실 칸의 **이름을 한 자리에서** 든다(M18/18D 화면 걸음 · 계약 D-16 ⓑ).
+     *
+     * 두 카드의 값 단언이 **이 집합에서 키를 받아** 돌고, 각 단언은 자기 기대값 표의 키가 이 집합과
+     * 같은지를 먼저 본다. 그래서 칸이 느는 날 **값 단언 없이 지나가지 못한다** — 표에 키를 더하지
+     * 않으면 그 등식이 붉고, 더하면 그 값을 적어야 한다.
+     *
+     * **고의로 손 목록이다**(같은 파일의 표본 값, 그리고 제안 카드의 키 전수와 같은 사유): 구현과
+     * 같은 출처에서 뽑으면 칸이 바뀌어도 늘 초록이다.
+     */
+    val FACT_FIELDS =
+        setOf(
+            "constructionSiteRegion",
+            "awardMethodName",
+            "briefingAt",
+            "briefingPlace",
+            "noticeDetailUrl",
+            "noticeFactsState",
+        )
+
+    /** 관측된 표본의 **칸 이름 → 응답에 실릴 값**. 키 집합이 위와 같은지는 쓰는 자리가 단언한다. */
+    val observedFactsBody: Map<String, Any?> =
+        mapOf(
+            "constructionSiteRegion" to REGION,
+            "awardMethodName" to AWARD_METHOD,
+            "briefingAt" to BRIEFING_AT.toString(),
+            "briefingPlace" to PLACE,
+            "noticeDetailUrl" to URL,
+            "noticeFactsState" to NoticeFactsObservation.OBSERVED.name,
+        )
+
     val observedFacts =
         NoticeFacts(
             constructionSiteRegion = ConstructionSiteRegion.of(REGION),

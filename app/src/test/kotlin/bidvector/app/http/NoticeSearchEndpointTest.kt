@@ -5,6 +5,7 @@ import bidvector.procurement.AgencyCode
 import bidvector.procurement.AgencyName
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -155,6 +156,60 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
         row["baseAmountVatTreatment"] shouldBe "INCLUSIVE"
         row["baseAmountProvenance"] shouldBe "PUBLISHED"
         row["deadlineAt"] shouldBe deadline.toString()
+    }
+
+    /**
+     * **공고 요약 카드도 사실 여섯 칸을 HTTP 본문에서 값으로 싣는다**(M18/18D 화면 걸음 · 계약 D-16 ⓐ —
+     * 18D 의 verifier 가 넘긴 것).
+     *
+     * 앞 판은 이 카드의 사실 칸을 **매핑 함수까지만** 쟀다(`NoticeFactsCardValueTest`). 그 구간에서는
+     * 이 응답 클래스에만 붙는 **직렬화 표지가 보이지 않는다** — 칸 이름이 바뀌거나 직렬화에서 빠져도
+     * 매핑 쪽 단언은 초록이다. 제안 카드는 같은 구간을 HTTP 본문에서 이미 재고 있었고, 두 카드 가운데
+     * 이쪽만 비어 있었다.
+     *
+     * 기대값은 **표본의 표**에서 오고 칸마다 다르다(두 칸이 뒤바뀌기만 해도 붉는다). 키 집합 등식이
+     * 먼저 서서, 칸이 느는 날 값 단언 없이 지나가지 못한다.
+     */
+    @Test
+    fun `공고 요약 카드가 공고 사실 여섯 칸의 값을 그대로 싣는다`() {
+        notices.page =
+            NoticeSearchPage(
+                listOf(
+                    NoticeFactsSample.notice(
+                        "FACTS-SUMMARY",
+                        NoticeFactsSample.observedFacts,
+                        deadlineAt = deadline,
+                    ),
+                ),
+                1L,
+                NoticeSearchState.MATCHED,
+            )
+
+        val row = get("").body?.single() ?: error("본문이 비었다")
+
+        val expected = NoticeFactsSample.observedFactsBody
+        withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
+            expected.keys shouldBe NoticeFactsSample.FACT_FIELDS
+        }
+        for ((field, value) in expected) {
+            withClue(field) { row[field] shouldBe value }
+        }
+    }
+
+    /** 아직 받지 못한 공고는 다섯 칸이 비고 갈래 칸이 **그 값**을 싣는다 — 키는 지우지 않는다. */
+    @Test
+    fun `아직 받지 못한 공고는 사실 다섯 칸이 null 이고 갈래 칸이 그 값을 싣는다`() {
+        notices.page = NoticeSearchPage(listOf(sampleNotice()), 1L, NoticeSearchState.MATCHED)
+
+        val row = get("").body?.single() ?: error("본문이 비었다")
+
+        for (field in NoticeFactsSample.FACT_FIELDS - "noticeFactsState") {
+            withClue(field) {
+                row.containsKey(field) shouldBe true
+                row[field] shouldBe null
+            }
+        }
+        row["noticeFactsState"] shouldBe NoticeFactsObservation.NOT_OBSERVED.name
     }
 
     @Test
