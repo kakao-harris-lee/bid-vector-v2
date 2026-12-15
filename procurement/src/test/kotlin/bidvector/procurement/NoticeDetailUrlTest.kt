@@ -5,9 +5,11 @@ import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.Timeout
 import java.net.URI
 import java.net.URISyntaxException
 import java.time.Instant
+import java.util.concurrent.TimeUnit
 
 private const val ALLOWED_HOST = "www.g2b.go.kr"
 private val HOSTS = AllowedNoticeUrlHosts(setOf(ALLOWED_HOST))
@@ -216,6 +218,23 @@ class NoticeDetailUrlTest {
     }
 
     /**
+     * **교차 확인의 알려진 갈래**(D-44). 조각 자리에 `#` 가 **겹쳐** 오는 꼴은 이 꼴이 받고 표준
+     * 해석기는 던진다 — 그래서 「이 꼴만 받고 표준 해석기는 거부하는 표본이 0」은 **그 표본 집합 안의
+     * 수이지 전칭이 아니다**. 경계는 움직이지 않는다: 겹침은 조각 안의 일이고 잡힌 호스트는 허용 이름
+     * 그대로다. 술어를 좁히지 않고 그 갈래를 **여기 반례로 들어 둔다** — 누가 「둘이 늘 같다」로 되읽지
+     * 않게.
+     */
+    @Test
+    fun `조각의 샵이 겹친 꼴은 받고 표준 해석기는 던진다 — 알려진 갈래`() {
+        val doubled = "https://$ALLOWED_HOST/a#b#c"
+
+        NoticeDetailUrl.restore(doubled, HOSTS)?.value shouldBe doubled
+        shouldThrow<URISyntaxException> { URI(doubled) }
+        // 목적지는 허용 호스트 그대로다 — 겹침 앞까지가 권한부다.
+        URI("https://$ALLOWED_HOST/a#b").host shouldBe ALLOWED_HOST
+    }
+
+    /**
      * 우회 16 — **되살리기도 같은 네 축**이다. 허용 목록이 좁아진 뒤의 옛 값(그때는 허용이던 호스트)이
      * 되살아나지 않는다.
      */
@@ -286,6 +305,7 @@ class NoticeDetailUrlTest {
      * 않는다**(D-12) — 이 test 가 재는 것은 「길면 거부」가 아니라 **「길어도 답을 낸다」**다.
      */
     @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `수십만 글자의 경로도 받고 던지지 않는다`() {
         val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000)
 
@@ -296,6 +316,7 @@ class NoticeDetailUrlTest {
 
     /** 같은 길이에 **집합 밖 글자**를 단 값은 거부다 — 거부도 던지지 않고 부재로 답한다(D-24). */
     @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `수십만 글자 뒤에 집합 밖 글자가 붙으면 거부고 던지지 않는다`() {
         val long = "https://$ALLOWED_HOST/" + "a".repeat(500_000) + "\u00e9"
 
@@ -307,6 +328,7 @@ class NoticeDetailUrlTest {
 
     /** 퍼센트 꼴의 **긴 반복**도 같다 — 교대의 둘째 갈래가 그 자리를 지난다(D-24). */
     @Test
+    @Timeout(value = 30, unit = TimeUnit.SECONDS)
     fun `퍼센트 꼴의 긴 반복도 받고 깨진 꼬리는 거부한다`() {
         val long = "https://$ALLOWED_HOST/" + "%41".repeat(166_666)
 

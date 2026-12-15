@@ -26,9 +26,17 @@ import {
   winningStampNameOf,
   type CaseResult,
 } from '../display/myBidResultDisplay';
-import { RESULT_PENDING_SLOTS, isResultStage, pendingBadgeOf } from '../display/resultDisplay';
+import {
+  DATA_SCOPE_HEADING,
+  dataScopeSummaryTextOf,
+  RESULT_PENDING_SLOTS,
+  isResultStage,
+  pendingBadgeOf,
+} from '../display/resultDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
+import { FreshnessLine } from './FreshnessLine';
+import { DisclosureMarker, SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
 import { ResultCard } from './ResultCard';
 import { ResultsAggregate } from './ResultsAggregate';
 
@@ -72,9 +80,29 @@ const EMPTY_DISPLAY = {
  */
 function DataScope() {
   return (
-    <section data-testid="results-pending" className="rounded-lg border border-dashed border-line p-4">
-      <h3 className="text-sm font-medium">데이터 범위</h3>
-      <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+    /*
+      **한 줄과 접힌 도움말로 줄였다**(M18/18B D-7′ · 지침 §5). 자리 넷이 전부 같은 분류라
+      배지도 같고, 여덟 줄이 한 사실을 네 번 되풀이했다 — 결과 화면에서 먼저 읽을 것은 결과다.
+
+      꼴은 워크시트의 점진적 공개와 **같은 관례**다(`details`/`summary` + 장식 표지). 그 자리의
+      규율도 함께 온다: **요약이 핵심 상태를 든다**(접기가 사실을 숨기면 은폐다) — 여기서는
+      그 **수**가 그 상태이고, 수는 표의 길이에서 나온다.
+
+      **표지는 `results-pending` 그대로다** — e2e 와 단위 test 가 그 id 로 집고 있어 이름만
+      바꾸면 거동 0 의 증인이 함께 움직인다(17A r1 cr ⑨ 의 처방).
+    */
+    <details data-testid="results-pending" className="group rounded-lg border border-dashed border-line p-4">
+      <summary data-testid="results-pending-summary" className={SECTION_SUMMARY_CLASS}>
+        {/* **이미 있는 것을 쓴다**(M18/18B D-18). 앞 판은 그 class 를 베끼면서 굵기 하나를
+            다르게 적었다(`font-medium`) — 같은 관례를 따른다고 적은 두 자리가 서로 다른 굵기로
+            섰다. 상수로 맞추면서 이 요약 줄의 굵기가 **한 단 올라간다**(보이는 변화 하나). */}
+        <DisclosureMarker />
+        <span>{DATA_SCOPE_HEADING}</span>
+        <span data-testid="results-pending-count" className="text-xs font-normal text-ink-soft">
+          {dataScopeSummaryTextOf()}
+        </span>
+      </summary>
+      <dl className="mt-3 grid gap-2 sm:grid-cols-2">
         {RESULT_PENDING_SLOTS.map((slot) => (
           <div key={slot.id} data-testid={`pending-${slot.id}`} className="flex flex-col gap-0.5">
             <dt className="text-xs font-medium">
@@ -88,7 +116,7 @@ function DataScope() {
           </div>
         ))}
       </dl>
-    </section>
+    </details>
   );
 }
 
@@ -276,6 +304,13 @@ export function ResultsScreen() {
         summary="실측만 셉니다. 페이퍼(가상)는 섞지 않습니다."
         testId="results-header"
       />
+
+      {/*
+        **「개찰 결과가 어디까지 반영됐는가」**(M18/18B D-2′) — 머리 바로 아래 · 목록 **위**다.
+        아래 두면 빈 목록을 먼저 읽고 운영자가 자기 기록을 의심한다. 그 까닭이 수집인 날
+        이 줄이 그 답이다.
+      */}
+      <FreshnessLine testId="results-freshness" />
 
       {/* 도장과 요약이 **같은 값**을 읽으므로 둘의 전제가 하나다 — 집계가 손에 있는가. 앞 판은
           요약만 건 목록을 더 기다렸고, 그래서 둘이 서는 시점이 달랐다. */}

@@ -71,6 +71,16 @@ export const UNJUDGED_AXIS_DISPLAY: Readonly<Record<UnjudgedAxis, StateDisplay>>
  */
 export type QualificationState = 'UNSET' | 'LICENSES_NOT_DECLARED' | 'DECLARED';
 
+/**
+ * **면허 입력을 켜고 끄는 조작의 이름**(M18/18B D-17) — 그 체크상자의 글자와 그것을 가리키는
+ * 설명이 **한 자리**에서 온다.
+ *
+ * 왜 한 자리인가: 시작하기의 「면허」 설명이 그 조작을 **이름으로** 가리킨다. 글자를 두 곳에
+ * 적으면 조작의 이름을 다시 볼 때 설명이 **없는 조작**을 가리키게 된다(18A 의 어휘 치환에서
+ * 실제로 그 꼴이 났다 — 앞 판의 설명이 가리키던 상태가 조용히 갈아타졌다).
+ */
+export const LICENSES_DECLARED_TOGGLE_NAME = '면허를 입력함';
+
 export const QUALIFICATION_STATE_DISPLAY = {
   UNSET: { label: '프로필 입력 전', why: '아직 입력 전입니다', tone: 'absent' },
   LICENSES_NOT_DECLARED: {
@@ -87,6 +97,33 @@ export const QUALIFICATION_STATE_DISPLAY = {
  * 같은 카드의 배지가 「입력함」인데 줄이 「아직 입력 전」이라 말한다.
  */
 export const LICENSES_DECLARED_EMPTY_TEXT = '보유한 면허 없음';
+
+/**
+ * 그 조작을 **끄고 저장하면 무엇이 되는가**(D-21) — 체크상자 곁의 덧말이다.
+ *
+ * **그 덧말은 조건 없이 늘 그려진다.** 그래서 낱말은 **선행 상태 넷 모두에서** 참이어야 한다 —
+ * 지침 §2 의 「약속의 꼴은 무조건 참일 때만 쓴다」가 이 자리에도 걸린다(같은 규율 때문에
+ * 「상호」 항목이 「채우면 ~합니다」가 아니라 「비워 두면 ~하지 못합니다」로 적혔다).
+ *
+ * 앞 판 셋이 각자 반쪽이었다:
+ *  · 「(끄면 면허 목록을 비워 보냅니다)」 — 손실은 말하지만 **요청의 모양**으로 말하고 운영자가
+ *    얻는 상태를 말하지 않았다.
+ *  · 「(끄면 면허 입력 전으로 남아 …)」 — 상태는 말하지만 **손실이 사라졌고**, 「남아」가 이미
+ *    면허를 적은 계정에게 거짓이었다.
+ *  · 「(끄고 저장하면 **적어 둔 면허가 지워지고** … **돌아가** …)」 — 손실이 **일어나는** 상태
+ *    에서는 참인데, 그 상태에서**만** 참이다: 켠 채 목록을 비워 둔 계정(이 화면의 「면허」 설명이
+ *    만들라고 **지시하는** 바로 그 상태)에는 지울 것이 없고, 미신고·미설정 계정은 「돌아가」지
+ *    않는다(머물거나 나아간다).
+ *
+ * 그래서 **「비워지고」·「이 되어」**다. 넷 모두에서 참이고, 면허를 적은 계정에게 손실의 경고는
+ * **그대로 선다**(목록이 비워진다 = 적은 것이 사라진다). 「저장」은 이 절의 보내는 버튼의
+ * 글자(「자격 사실 저장」)가 쓰는 낱말이고, 상태의 이름은 [QUALIFICATION_STATE_DISPLAY] 의 그
+ * 행에서 온다 — 그 표시가 바뀌면 이 덧말도 함께 움직인다.
+ *
+ * 비워지는 것은 **요청이 비운다**: 폼이 끈 상태에서 목록을 빈 채로 보내고, 서버는 그 절을
+ * 병합하지 않고 갈아 끼운다. 그 거동을 재는 test 와 이 덧말을 맞대는 단언이 **같은 자리**에 있다.
+ */
+export const LICENSES_DECLARED_OFF_NOTE = `(끄고 저장하면 면허 목록이 비워지고 「${QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label}」이 되어 면허 판정을 하지 못합니다)`;
 
 /** 판정은 **서버가 준 두 boolean** 에서만 나온다 — 목록의 길이로 추론하지 않는다. */
 export function qualificationStateOf(profile: Profile): QualificationState {

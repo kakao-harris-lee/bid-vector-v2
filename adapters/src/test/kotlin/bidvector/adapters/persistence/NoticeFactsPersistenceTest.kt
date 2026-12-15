@@ -174,6 +174,33 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
     }
 
     /**
+     * **주소 열의 CHECK 는 거절 방향도 잰다**(D-42 · verifier M-2). 앞 test 는 「값 객체가 받는 것을
+     * DB 도 받는다」를 재서 **등식의 한 방향**만 닫았다 — 그래서 스킴 술어를 늘 참으로 바꿔도 초록이다.
+     * 값 객체를 거치지 않고 **직접 심는** 꼴로 그 술어가 실제로 막는지를 잰다.
+     *
+     * 표본은 **꼴만** 적는다(동작하는 완성형 주소를 evidence·test 에 남기지 않는다): 평문 스킴 하나와
+     * 스크립트 스킴 꼴 하나. 둘 다 값 객체가 먼저 거부하는 값이고, 이 test 가 재는 것은 **둘째 겹**이다.
+     */
+    @Test
+    fun `값 객체를 거치지 않고 심은 축 밖 스킴은 CHECK 가 거절한다`() {
+        val id = idOf("FACTS-SCHEME-REJECT")
+        walk(id, firstObservedAt, allFive).first.write shouldBe PersistOutcome.Inserted
+
+        listOf(
+            "평문 스킴" to "http://$host/a",
+            "스크립트 스킴 꼴" to "javascript" + ":" + "void(0)",
+            "스킴 없음" to "//$host/a",
+        ).forEach { (label, url) ->
+            withClue("$label — 값 객체가 먼저 거부한다") {
+                NoticeDetailUrl.restore(url, TEST_NOTICE_URL_HOSTS).shouldBeNull()
+            }
+            withClue("$label — 그것을 건너뛰고 심어도 CHECK 가 거절한다") {
+                shouldThrow<PSQLException> { plantDetailUrl(id, url) }
+            }
+        }
+    }
+
+    /**
      * **긴 주소를 심고 읽는다**(D-24 넷째). 읽기 쪽 발화를 잡는 유일한 자리다 — 쓰기에서 지난 값이
      * 복원에서 죽으면 그 행을 담은 응답이 영구히 실패한다. 길이 상한은 두지 않으므로(D-12) 이 test 가
      * 재는 것은 「길어도 왕복한다」다.

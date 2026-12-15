@@ -11,7 +11,7 @@ import {
   type NoticeSearchQuery,
   type NoticeSummary,
 } from '../api/queries';
-import { bidCasesQueryKey } from '../api/queryKeys';
+import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY } from '../api/queryKeys';
 import { Button, LinkButton } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
@@ -24,15 +24,24 @@ import {
   suggestionsEmptyDisplayOf,
 } from '../display/freshnessDisplay';
 import {
+  commonUnjudgedAxesOf,
   NOTICES_RESULT_STATE_DISPLAY,
   SUGGESTIONS_ORDER_TEXT,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
+  SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
-import { daysUntil, instantDisplayOf, isPastDeadline, localInputToIso, readClock } from '../display/timeDisplay';
+import {
+  daysUntil,
+  deadlineStampOf,
+  instantDisplayOf,
+  isPastDeadline,
+  localInputToIso,
+  readClock,
+} from '../display/timeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
-import { NoticeCard, SuggestionCard } from './NoticeCard';
+import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
 import { OnboardingBanner } from './OnboardingScreen';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
@@ -62,12 +71,24 @@ const BID_KIND: BidCase['bidKind'] = 'REAL';
  * **분자는 상한을 넘지 않을 때만 붙인다.** 분모는 서버가 준 `total`(표시 상한 적용 **전**)이고
  * 분자는 받은 행에서만 셀 수 있다 — 둘을 한 문장에 걸면 화면이 **보지 못한 건까지 센 척**한다.
  * 상한을 넘었다는 사실 자체는 기존 공시가 따로 말하므로(M13 잔여 ⓐ) 여기서 대신하지 않는다.
+ * **분자가 둘이 된 뒤에도 같다** — 상한을 넘으면 **둘 다** 말하지 않는다.
+ *
+ * **M18/18R-3 — 당일 곁에 「마감 임박」이 선다**(계약 D-8). 당일 축은 **그대로**다(운영자의 정보
+ * 구조 결정). 그 축은 밤늦게 볼 때 내일 아침에 닫히는 공고를 말하지 못하므로, 그것을 말하는 수를
+ * 하나 더 둔다. 못 박은 것이 셋이다:
+ *
+ *  · **겹치지 않는다** — 오늘 닫히는 것은 「오늘 마감」만 센다. 그래서 두 수를 **더해 읽을 수
+ *    있다**(한 줄에 선 수는 더해 보라는 초대다 — 성적표 네 칸과 같은 규율).
+ *  · 문턱을 **다시 읽지 않는다** — 「임박」은 **마감 도장의 어조가 「곧」인 공고**이고, 그 판정을
+ *    도장을 내는 함수에게 묻는다. 날 수의 상수를 여기서 다시 읽으면 어조 규칙이 바뀌는 날 머리의
+ *    수와 카드의 생김새가 **갈린다** — 지금은 둘이 같은 함수를 지나므로 갈릴 자리가 없다.
+ *  · 근거가 「오늘 마감」과 **같은 집합**이다 — 같은 `rows`, 같은 상한 가드. 서버 변경 0.
  */
 function watchSummaryTextOf(
   listed: { readonly rows: readonly { readonly deadlineAt?: string | null }[]; readonly total: number },
   now: Date,
 ): string {
-  const head = `지금 볼 공고 ${listed.total}건`;
+  const head = `${SUGGESTIONS_SET_NAME} ${listed.total}건`;
   if (listed.total !== listed.rows.length) {
     return head;
   }
@@ -79,7 +100,19 @@ function watchSummaryTextOf(
   const today = listed.rows.filter(
     (row) => daysUntil(row.deadlineAt, now) === 0 && !isPastDeadline(row.deadlineAt, now),
   ).length;
-  return today === 0 ? head : `오늘 마감 ${today}건 · ${head}`;
+  /*
+    **도장의 어조를 읽는다 — 날 수를 다시 세지 않는다**(계약 D-8 ⓑ). 「곧」 어조는 그 함수 안에서
+    당일도 지난 마감도 **아닌** 쪽으로만 서므로(당일은 「급함」, 지난 것은 「차분」) 위 수와 겹칠
+    자리가 구성상 없다 — 그 사실을 짝 단언이 경계 넷에서 잰다.
+  */
+  const soon = listed.rows.filter((row) => {
+    const stamp = deadlineStampOf(row.deadlineAt, now);
+    return stamp.shape === 'stamp' && stamp.tone === 'soon';
+  }).length;
+  // 0 인 절은 **뗀다**(이 자리의 관례) — 「0건」을 그리면 없는 할 일이 머리에 선다.
+  return [today === 0 ? null : `오늘 마감 ${today}건`, soon === 0 ? null : `마감 임박 ${soon}건`, head]
+    .filter((one) => one !== null)
+    .join(' · ');
 }
 
 /** 운영자가 적는 칸 — **서버 파라미터 이름 그대로**다(사본을 두면 둘이 갈린다). */
@@ -488,11 +521,18 @@ export function TodayNoticesScreen() {
   const noticeSummary = noticePages?.[0];
   const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions, enabled: !searching });
   /**
+   * 카드들이 **공통으로** 든 미판정 축(M18/18B D-6′) — 목록 머리가 드는 집합이다.
+   *
+   * 목록이 **한 번** 센다: 카드마다 세면 같은 목록의 카드들이 서로 다른 교집합을 볼 수 있다
+   * (「지금」을 한 번 읽어 내리는 것과 같은 규율이다).
+   */
+  const commonUnjudgedAxes = commonUnjudgedAxesOf(suggestions.data?.rows ?? []);
+  /**
    * 신선도(M17/17C) — **검색 중에도 읽는다**. 「지금 보는 목록이 언제 것인가」는 제안이든 검색
    * 결과든 같은 사실이고, 수집이 멈춘 날 검색 결과 0 건을 「조건이 좁다」로 읽는 것이 이 slice 가
    * 고치려는 자리다.
    */
-  const freshness = useQuery({ queryKey: ['data-freshness'], queryFn: readDataFreshness });
+  const freshness = useQuery({ queryKey: DATA_FRESHNESS_QUERY_KEY, queryFn: readDataFreshness });
   const cases = useQuery({ queryKey: bidCasesQueryKey(BID_KIND), queryFn: () => listBidCases(BID_KIND) });
 
   const add = useMutation({
@@ -772,7 +812,7 @@ export function TodayNoticesScreen() {
         </div>
       ) : (
         <div className="flex flex-col gap-3">
-          <h3 className="text-sm font-bold">감시 조건을 통과한 공고</h3>
+          <h3 className="text-sm font-bold">{SUGGESTIONS_SET_NAME}</h3>
           {suggestions.isPending ? <Skeleton testId="suggestions-loading" rows={2} /> : null}
           {suggestions.isError ? (
             <ErrorFace testId="suggestions-error" onRetry={() => void suggestions.refetch()} />
@@ -813,6 +853,19 @@ export function TodayNoticesScreen() {
               <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
                 {SUGGESTIONS_ORDER_TEXT}
               </p>
+              {/*
+                **되풀이되던 줄을 머리 하나로**(M18/18B D-6′). 계약은 그 목록을 카드마다 싣고
+                오늘의 서버는 공고의 값과 무관한 상수에서 내므로 **구조상 카드마다 같다**.
+
+                그런데 화면이 「같은가」를 **묻지 않는다**: 교집합이 머리에 서고 그 밖이 카드에
+                선다. 그러면 전부 같은 오늘은 머리만 서고, 갈리는 날에도 **공통은 머리 · 차이는
+                그 카드에서만** 선다 — 계약의 두 문장이 한 술어에서 참이다.
+
+                표제가 **보이는 줄**이다: 계약이 이 목록을 내는 목적이 「면허만 보면 끝」으로
+                읽히지 않게 하는 것이고, 표제를 시각 은폐로 내리면 남는 글자는 조건 이름 셋뿐이다
+                (사후 리뷰가 HIGH 로 잡은 자리의 형제다).
+              */}
+              <UnjudgedAxes axes={commonUnjudgedAxes} testId="suggestions-unjudged" />
               <ul className="grid content-start gap-3 md:grid-cols-2">
                 {suggestions.data.rows.map((suggestion) => (
                   <SuggestionCard
@@ -820,6 +873,7 @@ export function TodayNoticesScreen() {
                     suggestion={suggestion}
                     now={now}
                     action={actionFor(suggestion)}
+                    commonUnjudgedAxes={commonUnjudgedAxes}
                   />
                 ))}
               </ul>

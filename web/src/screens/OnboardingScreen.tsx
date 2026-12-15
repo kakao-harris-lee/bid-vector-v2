@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Link, useSearchParams } from 'react-router';
 
 import {
   listSuggestions,
@@ -35,6 +35,8 @@ import {
   ITEM_STATE_DISPLAY,
   itemRowsOf,
   ONBOARDING_BANNER_LINK_SUFFIX,
+  ONBOARDING_ITEM_PARAM,
+  stepForItemParam,
   ONBOARDING_BANNER_PENDING_PREFIX,
   ONBOARDING_BANNER_PENDING_SUFFIX,
   ONBOARDING_BANNER_WHY,
@@ -67,6 +69,53 @@ const STEP_LOCK_REASON_ID = 'onboarding-step-lock-reason';
 
 /** 단계 본문의 id — 단계 버튼의 `aria-controls` 가 가리키는 **한 자리**다. */
 const STEP_BODY_ID = 'onboarding-step-body';
+
+/**
+ * 잠긴 단계의 **보이는 표지**(M18/18R-3 · 계약 D-7).
+ *
+ * 앞 판은 잠금을 **불투명도 절반**으로만 말했고, 그래서 그 글자가 두 판 모두 본문 대비 하한에 못
+ * 미쳤다(18B 가 등식으로 기록했다 — 밝은 판 2.11·2.45 · 어두운 판 3.31·3.99). 불투명도를 걷고
+ * 면·글자색을 **열린 단계와 같게** 두므로, 잠금을 말하는 것은 이 그림 하나다.
+ *
+ * **낱말을 쓰지 않는 까닭**: 이 잠금은 편집 중에 단계 **다섯이 함께** 잠기는 꼴이라 낱말을 달면
+ * 같은 말이 다섯 번 되풀이된다. 까닭은 그 아래 사유 줄([STEP_LOCK_REASON_ID])이 이미 보이는
+ * 글자로 말하고, 보조기기에는 `aria-disabled` 와 `aria-describedby` 가 그대로 닿는다.
+ *
+ * **색 이모지를 쓰지 않는 까닭**: 그것은 제 색으로 그려지는데 대비 게이트가 읽는 것은
+ * `color`·`-webkit-text-fill-color` 다 — 눈에 보이는 색과 재는 색이 갈려 **거짓 통과**가 된다.
+ * 선으로 그린 그림은 `currentColor` 를 물려받아 **글자와 같은 색**이고, 그 등식을 짝 단언이
+ * 두 판에서 잰다(그래서 글자가 하한을 지나면 그림도 지난다).
+ *
+ * 보조기기에는 숨긴다 — 상태는 속성이 말하고 사유는 문단이 말하므로, 트리에 두면 같은 사실이
+ * 세 번 읽힌다(이 저장소가 2층 라벨에서 한 번 밟은 자리다).
+ *
+ * **크기를 절대 단위로 박지 않는다**(M18/18R-3 · 계약 D-22 · cr r1 L-6). 18R-2 가 뿌리를 상대
+ * 단위로 옮겨 운영자가 브라우저의 기본 글자 크기를 키우면 화면이 따라 커지게 했는데, 잠금의
+ * **유일한 보이는 표지**가 고정 px 이면 글자를 크게 쓰는 운영자에게 상대적으로 작아진다. `1em` 은
+ * 그 자리의 글자 크기이므로 표지가 이름과 **같은 비율로** 커진다 — 선 색이 글자색을 물려받는 것과
+ * 같은 꼴이다(둘 다 그 요소의 값에서 온다). 「선 색 == 글자색」 등식은 그대로 선다.
+ */
+const STEP_LOCK_MARK_PATH = 'M8 10V7a4 4 0 0 1 8 0v3M6 10h12v10H6z';
+
+function StepLockMark({ step }: { readonly step: OnboardingStepId }) {
+  return (
+    <svg
+      data-testid={`onboarding-step-lock-mark-${step}`}
+      aria-hidden="true"
+      viewBox="0 0 24 24"
+      width="1em"
+      height="1em"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="shrink-0"
+    >
+      <path d={STEP_LOCK_MARK_PATH} />
+    </svg>
+  );
+}
 
 /**
  * 절 하나 — **와이어프레임 A 의 번호 절 다섯**(M14/14B · 팀장 판정 ①).
@@ -231,7 +280,18 @@ function OnboardingFrame({ body, summary }: { readonly body: ReactNode; readonly
 
 function OnboardingWizard({ checklist }: { readonly checklist: OnboardingChecklist }) {
   const queryClient = useQueryClient();
-  /** 운영자가 고른 단계. `null` 이면 **서버가 말하는 첫 미완 단계**를 따라간다. */
+  /**
+   * 주소가 가리키는 항목의 단계(M18/18B D-8′ⓐ) — 워크시트의 「면허 입력하기」가 이 길로 온다.
+   *
+   * **어휘 밖의 값은 `null`** 이고 그때는 평소의 「첫 미완」 거동 그대로다(폴백으로 다른 단계를
+   * 열지 않는다 — 모르는 값이 조용히 「첫 단계」로 읽히면 묻지도 않은 자리가 열린다).
+   */
+  const [params] = useSearchParams();
+  const askedStep = stepForItemParam(params.get(ONBOARDING_ITEM_PARAM));
+  /**
+   * 운영자가 고른 단계. `null` 이면 **주소가 가리키는 단계**, 그것도 없으면 서버가 말하는 첫
+   * 미완 단계를 따라간다.
+   */
   const [picked, setPicked] = useState<OnboardingStepId | null>(null);
   /** 전략 단계에 **진행 중인 편집 세션**이 있는가 — 있으면 단계를 옮기지 않는다(아래 잠금의 사유). */
   const [sessionOpen, setSessionOpen] = useState(false);
@@ -239,9 +299,34 @@ function OnboardingWizard({ checklist }: { readonly checklist: OnboardingCheckli
   const [advanceFrom, setAdvanceFrom] = useState<OnboardingStepId | null>(null);
   const profile = useQuery({ queryKey: PROFILE_QUERY_KEY, queryFn: readProfile });
 
+  /**
+   * **주소가 가리킨 단계로 초점을 옮긴다**(D-8′ⓐ) — 그 자리의 **단계 버튼**이다.
+   *
+   * 새 초점 자리를 만들지 않는 이유: 그 버튼이 이미 `aria-current="step"` 과 본문을 가리키는
+   * 배선을 쥐므로, 거기 서면 보조기기가 「어느 단계가 열렸는가」를 그 자리에서 받는다.
+   *
+   * **한 번만** 옮긴다: 운영자가 다른 단계를 누른 뒤에도 주소는 남아 있으므로, 매 렌더에 옮기면
+   * 손가락이 간 자리를 화면이 되돌린다. 표지로 찾는 것은 이 저장소의 관례다(폼이 첫 입력칸을
+   * 찾는 그 자리).
+   */
+  const movedToAsked = useRef(false);
+  useEffect(() => {
+    if (askedStep === null || movedToAsked.current) {
+      return;
+    }
+    movedToAsked.current = true;
+    document.querySelector<HTMLElement>(`[data-testid="onboarding-step-${askedStep}"]`)?.focus();
+  }, [askedStep]);
+
   const rows = itemRowsOf(checklist);
   const progress = progressOf(checklist);
-  const current = picked ?? nextStepWithPending(checklist, advanceFrom) ?? ONBOARDING_STEPS[0].id;
+  /*
+    차례가 **고른 것 → 주소 → 첫 미완**이다. 주소가 `picked` 를 **덮지 않는** 것이 요점이다:
+    운영자가 다른 단계를 누른 뒤에도 주소는 그대로 남아 있으므로, 주소를 먼저 보면 누른 자리가
+    되돌려진다. 저장 뒤의 걸음(`advanceFrom`)도 같은 이유로 주소보다 뒤에 있지 않다 —
+    `reread` 가 `picked` 를 비우고 그 다음 걸음은 **주소**가 아니라 첫 미완에서 와야 한다.
+  */
+  const current = picked ?? (advanceFrom === null ? askedStep : null) ?? nextStepWithPending(checklist, advanceFrom) ?? ONBOARDING_STEPS[0].id;
   /**
    * 쓰기가 끝나면 **서버에 다시 묻는다** — 쓰기의 200 을 완료로 세지 않는다.
    *
@@ -415,16 +500,31 @@ function SectionCard({
 
       {hasSteps(section) ? (
         <>
-          <ul className="mt-2 flex flex-col gap-1">
+          <ul className="mt-2 flex flex-col gap-2">
             {rows.map((row) => (
-              <li key={row.item} className="flex flex-wrap items-center gap-2">
-                <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
-                <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
-                {row.prerequisite === null ? null : (
-                  <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
-                    선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
-                  </span>
-                )}
+              /*
+                **두 줄이다**(M18/18B D-1′). 첫 줄은 앞 판 그대로(이름 · 상태 · 선행)이고, 둘째 줄이
+                「채우면 무엇이 달라지는가」다 — 그 문면은 사전에만 있었고 **그리는 자리가 없었다**.
+
+                **접지 않는다**: 이 화면은 미완 계정의 첫 걸음이라 그 사실이 탭 한 번 뒤에 있으면
+                읽히지 않는다. 절이 이미 자기 사유를 보이는 줄로 두므로 관례도 같다.
+
+                상태 알약에 실어 보내지 않는 이유: 그 알약은 **자기 `why`** 를 쥔다(「선행 대기」가
+                무엇을 기다리는지). 한 자리에 두 사실을 실으면 둘이 그 자리를 다툰다.
+              */
+              <li key={row.item} className="flex flex-col gap-0.5">
+                <span className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs">{ONBOARDING_ITEM_DISPLAY[row.item].label}</span>
+                  <StateBadge display={ITEM_STATE_DISPLAY[row.state]} testId={`onboarding-state-${row.item}`} />
+                  {row.prerequisite === null ? null : (
+                    <span data-testid={`onboarding-prerequisite-${row.item}`} className="text-xs text-ink-soft">
+                      선행: {ONBOARDING_ITEM_DISPLAY[row.prerequisite].label}
+                    </span>
+                  )}
+                </span>
+                <span data-testid={`onboarding-why-${row.item}`} className="text-xs text-ink-soft">
+                  {ONBOARDING_ITEM_DISPLAY[row.item].why}
+                </span>
               </li>
             ))}
           </ul>
@@ -447,13 +547,26 @@ function SectionCard({
                   }
                   onPick(step.id);
                 }}
-                // 단계 버튼은 자기 ARIA 배선(현재 단계·잠금 사유)을 쥔다 — 하한만 공유한다.
-                className={`inline-flex min-h-11 items-center rounded-md px-3 text-sm aria-disabled:opacity-50 ${
+                /*
+                  단계 버튼은 자기 ARIA 배선(현재 단계·잠금 사유)을 쥔다 — 하한만 공유한다.
+
+                  **불투명도로 흐리지 않는다**(M18/18R-3 · 계약 D-7). 앞 판의
+                  `aria-disabled:opacity-50` 은 글자와 자기 면을 **함께** 흐려 네 색 쌍 전부가
+                  본문 대비 하한에 못 미쳤다(18B 의 등식). 면과 글자색은 **열린 단계와 같게** 두고
+                  (가라앉힌 면을 새로 깔면 밝은 판에서 현재 단계의 면과 접힘 하한 바로 위에 서서
+                  「지금 어느 단계인가」가 잠긴 동안 흐려진다) 잠금은 [StepLockMark] 가 말한다.
+
+                  **잠긴 동안에는 누를 수 있다는 신호를 내지 않는다**: 올렸을 때의 면 변화를 그
+                  동안만 떼어 둔다. 포인터 꼴은 더하지 않는다 — 버튼의 기본 꼴이 이미 손가락이
+                  아니고, 그 사실은 짝 단언이 계산값으로 잰다(여기서 수를 적지 않는다).
+                */
+                className={`inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm ${
                   step.id === current
                     ? 'bg-neutral-skin font-medium text-neutral-ink'
-                    : 'text-ink-soft hover:bg-neutral-skin'
+                    : `text-ink-soft${sessionOpen ? '' : ' hover:bg-neutral-skin'}`
                 }`}
               >
+                {sessionOpen ? <StepLockMark step={step.id} /> : null}
                 {step.label}
               </button>
             ))}

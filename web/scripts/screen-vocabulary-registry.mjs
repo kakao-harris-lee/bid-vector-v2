@@ -83,6 +83,18 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '공고 상태 축 — 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)가 아니다',
   },
+  // M18/18B D-6′ — 미판정 축의 집합 연산 둘. **글자를 만들지 않는다**(축 코드를 고르고 문면은
+  // 미판정 축 표가 든다). 그 표의 문면은 문체 게이트의 두 층이 본다.
+  {
+    key: 'display/noticeDisplay.ts#commonUnjudgedAxesOf',
+    kind: OTHER_AXIS,
+    why: '카드들이 공통으로 든 미판정 축 — 축 코드의 교집합이고 글자를 만들지 않는다',
+  },
+  {
+    key: 'display/noticeDisplay.ts#unjudgedAxesBeyond',
+    kind: OTHER_AXIS,
+    why: '공통 밖의 미판정 축 — 축 코드의 차집합이고 글자를 만들지 않는다',
+  },
   // M14/14A — 부재 어휘. 내는 것은 **사유의 평범한 한국어**이고 이 게이트가 금지하는 셋(금액
   // 토큰·명령 토큰·시각 원문)이 아니다. 시각·금액 모듈이 이것을 부르므로 폐포가 닿는다.
   {
@@ -129,6 +141,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '상태 → 열린 내려놓기 행동. 라벨은 표의 상수이고 이 함수가 금액·시각 글자를 만들지 않는다',
   },
+  // M18/18B D-3′ — 되돌림 문면. 산문이고 **금액 토큰·명령 토큰·시각 원문이 아니다**(형제
+  // `branchFreshnessTextOf` 와 같은 분류). 문면 자체는 문체 게이트의 두 층이 본다.
+  {
+    key: 'display/bidBoxDisplay.ts#exitReversibilityOf',
+    kind: OTHER_AXIS,
+    why: '상태 → 열린 내려놓기의 되돌림 문면. 표의 상수를 고르고 금액·시각·명령 글자를 만들지 않는다',
+  },
   {
     key: 'display/bidBoxDisplay.ts#blankToServer',
     kind: OTHER_AXIS,
@@ -157,6 +176,12 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/editSessionDisplay.ts#valueBodyOf',
     kind: OTHER_AXIS,
     why: '입력 → 요청 본문. 화면 글자가 아니라 서버로 간다',
+  },
+  // M18/18B D-5′ — 접힌 묶음의 상태 키. **글자를 내지 않는다**(키를 내고 문면은 그 표가 든다).
+  {
+    key: 'display/editSessionDisplay.ts#advancedStrategyStateOf',
+    kind: OTHER_AXIS,
+    why: '기준 점수 둘이 다 있는가 — 상태 표의 키를 내고 금액·시각·명령 글자를 만들지 않는다',
   },
 
   // ── 내 투찰 결과 축 ────────────────────────────────────────────────────────
@@ -216,6 +241,18 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/onboardingDisplay.ts#nextStepWithPending',
     kind: OTHER_AXIS,
     why: '다음 단계 id. 글자를 만들지 않는다',
+  },
+  // M18/18B D-8′ⓐ — 항목 하나를 가리키는 주소와 그 되읽기. **주소이고 표시 어휘가 아니다**
+  // (항목 어휘는 계약 enum 이고 화면에 보이는 글자는 항목 표의 이름이 든다).
+  {
+    key: 'display/onboardingDisplay.ts#onboardingItemPath',
+    kind: OTHER_AXIS,
+    why: '항목 하나를 가리키는 주소. 화면 글자가 아니라 라우터로 간다',
+  },
+  {
+    key: 'display/onboardingDisplay.ts#stepForItemParam',
+    kind: OTHER_AXIS,
+    why: '주소의 질의 → 단계 id. 어휘 밖이면 없음이고 글자를 만들지 않는다',
   },
 
   // ── 개찰 결과 축 ───────────────────────────────────────────────────────────
@@ -291,6 +328,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '빈 자리 분류 → 배지 낱말. 이 게이트가 금지하는 어휘를 그리지 않는다',
   },
+  // M18/18B D-7′ — 접힌 요약의 한 줄. **수를 세어 문면에 넣지만 금액도 시각도 아니다**(그 수는
+  // 표의 길이다). 이 게이트가 금지하는 셋과 다른 축이다.
+  {
+    key: 'display/resultDisplay.ts#dataScopeSummaryTextOf',
+    kind: OTHER_AXIS,
+    why: '아직 지원하지 않는 지표의 수 한 줄 — 금액 토큰·명령 토큰·시각 원문이 아니다',
+  },
 
   // ── 입찰함의 고르기·레일 축(M14/14D) ──────────────────────────────────────
   {
@@ -337,6 +381,14 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     key: 'display/freshnessDisplay.ts#noticeBranchOf',
     kind: OTHER_AXIS,
     why: '응답에서 공고 갈래 한 줄을 고른다. 글자를 만들지 않는다',
+  },
+  // M18/18B D-2′ — 형제 하나. **씨앗으로 올리지 않는다**(계약 갱신 ① 의 「넘기지 않는 것」):
+  // 올리면 신선도 줄을 그리는 카드 전수가 「원문 0」 의무의 대상이 되고 모집단이 화면 셋으로
+  // 는다. 그 줄이 덮인 **달력일**을 원값으로 싣는 사실은 알려진 제한에 적는다.
+  {
+    key: 'display/freshnessDisplay.ts#openingBranchOf',
+    kind: OTHER_AXIS,
+    why: '응답에서 개찰 결과 수집 갈래 한 줄을 고른다. 글자를 만들지 않는다',
   },
 
   // ── 표 조회의 틀 ───────────────────────────────────────────────────────────

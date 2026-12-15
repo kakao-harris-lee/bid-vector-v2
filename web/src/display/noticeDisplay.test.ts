@@ -10,7 +10,9 @@ import {
   SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY,
   SUGGESTION_LICENSE_VERDICT_DISPLAY,
   amountDisplayOf,
+  commonUnjudgedAxesOf,
   noticeStatusDisplayOf,
+  unjudgedAxesBeyond,
 } from './noticeDisplay';
 import { displayOrUnknown } from './stateDisplay';
 import {
@@ -148,3 +150,75 @@ describe('기초금액 표시', () => {
 
 // D-day 의 test 는 **`timeDisplay.test.ts` 로 옮겼다**(M9 D-1·D-2) — 판정 함수가 그 모듈로
 // 갔으므로 단언도 함께 간다(여기 남기면 두 자리가 같은 주장을 하고 한쪽이 먼저 낡는다).
+
+/**
+ * **미판정 축의 교집합·차집합**(M18/18B D-6′).
+ *
+ * 화면이 「카드마다 같은가」를 **묻지 않는다**: 공통을 머리에, 그 밖을 카드에 두면 전부 같은
+ * 오늘과 갈리는 날 모두에서 계약의 두 문장이 참이다. 그 술어를 여기서 잠근다.
+ */
+describe('미판정 축 — 공통과 그 밖 (D-6′)', () => {
+  const row = (axes: readonly string[]) => ({ unjudgedAxes: axes });
+
+  it('전부 같으면 공통이 그 전부다 — 서버가 준 차례 그대로', () => {
+    const axes = ['QUAL_08_REGION', 'QUAL_10_PERFORMANCE', 'QUAL_11_CONSTRUCTION_CAPACITY'];
+
+    expect(commonUnjudgedAxesOf([row(axes), row(axes), row(axes)])).toStrictEqual(axes);
+  });
+
+  /** **정렬하지 않는다** — 계약이 「선언 순서를 유지한다」고 적은 축을 화면이 흔들지 않는다. */
+  it('차례를 다시 정하지 않는다', () => {
+    const axes = ['QUAL_11_CONSTRUCTION_CAPACITY', 'QUAL_08_REGION'];
+
+    expect(commonUnjudgedAxesOf([row(axes), row(axes)])).toStrictEqual(axes);
+  });
+
+  it('갈리면 공통은 교집합이다', () => {
+    expect(
+      commonUnjudgedAxesOf([
+        row(['QUAL_08_REGION', 'QUAL_10_PERFORMANCE']),
+        row(['QUAL_08_REGION', 'QUAL_11_CONSTRUCTION_CAPACITY']),
+      ]),
+    ).toStrictEqual(['QUAL_08_REGION']);
+  });
+
+  it('겹치는 것이 없으면 공통이 비어 있다', () => {
+    expect(commonUnjudgedAxesOf([row(['QUAL_08_REGION']), row(['QUAL_10_PERFORMANCE'])])).toStrictEqual([]);
+  });
+
+  /**
+   * **카드가 없으면 공통도 없다.** 공집합의 교집합을 「전부」로 두면 목록이 빈 자리에서 머리가
+   * 축 셋을 말한다 — 그 공고들이 있지도 않다.
+   */
+  it('카드가 없으면 공통이 비어 있다', () => {
+    expect(commonUnjudgedAxesOf([])).toStrictEqual([]);
+  });
+
+  it('한 장이면 그 장의 전부가 공통이다', () => {
+    expect(commonUnjudgedAxesOf([row(['QUAL_08_REGION'])])).toStrictEqual(['QUAL_08_REGION']);
+  });
+
+  it('그 밖의 축은 공통을 뺀 것이고 차례를 지킨다', () => {
+    expect(
+      unjudgedAxesBeyond(['QUAL_08_REGION'], ['QUAL_11_CONSTRUCTION_CAPACITY', 'QUAL_08_REGION', 'QUAL_10_PERFORMANCE']),
+    ).toStrictEqual(['QUAL_11_CONSTRUCTION_CAPACITY', 'QUAL_10_PERFORMANCE']);
+  });
+
+  /**
+   * **두 자리를 합치면 그 카드의 전수다** — 옮기면서 **잃는 축이 없다**는 것이 이 묶음의 요점이고,
+   * 교집합을 한 축이라도 빠뜨리는 변이가 이 자리에서 붉는다.
+   */
+  it('머리와 카드를 합치면 그 카드가 받은 전수다', () => {
+    const rows = [
+      row(['QUAL_08_REGION', 'QUAL_10_PERFORMANCE']),
+      row(['QUAL_08_REGION', 'QUAL_11_CONSTRUCTION_CAPACITY']),
+    ];
+    const common = commonUnjudgedAxesOf(rows);
+
+    for (const one of rows) {
+      expect([...common, ...unjudgedAxesBeyond(common, one.unjudgedAxes)].sort()).toStrictEqual(
+        [...one.unjudgedAxes].sort(),
+      );
+    }
+  });
+});

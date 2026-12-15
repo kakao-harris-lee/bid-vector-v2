@@ -39,6 +39,7 @@ import { instantDisplayOf, localInputToIso } from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { BidBoxCard, type ActionPayload } from './BidBoxCard';
+import { FreshnessLine } from './FreshnessLine';
 import { InstantText } from './InstantText';
 
 /**
@@ -326,6 +327,12 @@ export function BidBoxScreen() {
         }
         testId="bid-box-header"
       />
+
+      {/*
+        **「개찰 결과가 어디까지 반영됐는가」**(M18/18B D-2′) — 머리 아래 · 두 단 **위**다.
+        개찰 대기로 넘긴 건이 그대로 있는 날, 그 까닭이 수집인지 내 건인지를 이 줄이 가른다.
+      */}
+      <FreshnessLine testId="bid-box-freshness" />
 
       <TwoColumn
         testId="bid-box-layout"

@@ -1,11 +1,12 @@
 # M18 / 18d — rollback
 
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 착수 base 인 고정 커밋
-`09fbdbf86872130ce056714ba74b9215a3b01a74` 다 — 움직이는 `origin/main` 이 아니다.
+`7db10c2dc1df5e6cee6ecfb62d2336cc0288ecd5` 다 — 움직이는 `origin/main` 이 아니다.
 
-**원천은 main 의 커밋 하나다.** 이 slice 는 앞 slice 의 동결된 머리 위에 쌓여 있었고, 그것이 main 에
-선 뒤 이 라운드에서 그 main 을 병합했다. 그래서 「복원 원천을 바꾸면 재는」 **셋째 단언**은 필요 없다 —
-원천이 하나이고 움직이지 않는다. 전제는 아래 둘이 잰다.
+**원천은 main 의 커밋 하나이고, 이 라운드에서 한 번 옮겼다.** main 이 두 번 더 움직였고(web 줄의 두
+판) 이 PR 이 그것을 따라잡았다. 그래서 **셋째 단언**을 잰다 — 복원 대상 blob 이 앞 원천과 새 원천에서
+같은가. **다른 것이 다섯**이고 전부 양쪽이 만진 web test 다(main 이 그 다섯을 바꿨다). 규율대로 **새
+원천 기준으로 다시 셌고** 아래 수와 트리 동일성이 그 실측이다. 전제는 아래 둘이 잰다.
 
 - **ⓐ 그 SHA 에 이 slice 가 없다** — 첫 산출물 커밋으로 `git merge-base --is-ancestor <첫 커밋> <원천>`
   이 exit **1**(조상 아님). 그러므로 이 복원이 머지 순간 아무것도 지우지 않는다.
@@ -15,7 +16,7 @@
   되돌린 뒤 그 파일이 **원천과 바이트까지 같은지**를 계수로 본다(아래 표).
 - **목록은 기계 산출이다** — `git diff --name-status <원천>..<실측 HEAD>` 의 출력이고 손으로 고치지
   않았다. 이름 변경·삭제(`D`·`R`·`C`)는 **0** 이라 목록 꼴이 둘로 끝난다: 고친 파일 **91** ·
-  신설 **16**.
+  신설 **17**.
 - **신설은 원천에 없다** — `reports/evidence/m18/18d/` 는 원천의 `ls-tree` 가 **빈 출력**이다(전칭식의
   전제). 그 디렉터리 아래가 **전부 신설**이므로 되돌릴 때 통째로 지운다. 열거와 「원천에 없음」 확인은
   되돌리는 시점에 재산출한다.
@@ -32,7 +33,7 @@
 ## 복원 — 고친 파일 91
 
 ```bash
-git restore --source=09fbdbf86872130ce056714ba74b9215a3b01a74 --staged --worktree -- \
+git restore --source=7db10c2dc1df5e6cee6ecfb62d2336cc0288ecd5 --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/evaluation/JdbcCandidateSource.kt \
   adapters/src/main/kotlin/bidvector/adapters/evaluation/JdbcNoticeById.kt \
   adapters/src/main/kotlin/bidvector/adapters/notice/JdbcNoticeSearch.kt \
@@ -126,7 +127,7 @@ git restore --source=09fbdbf86872130ce056714ba74b9215a3b01a74 --staged --worktre
   workflow/src/test/kotlin/bidvector/workflow/collection/CollectNoticesTallyTest.kt
 ```
 
-## 삭제 — 신설 16
+## 삭제 — 신설 17
 
 `git restore` 는 원천에 없는 파일을 지우지 않는다. 아래 목록은 `--name-status` 산출이라 **아직 추적되지
 않은 파일을 보지 못한다** — 그래서 evidence 는 전칭식으로 받는다(그 디렉터리 전체가 신설이다).
@@ -138,6 +139,7 @@ git rm -rf --quiet -- \
   adapters/src/test/kotlin/bidvector/adapters/persistence/NoticeRowMergeGuardTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/persistence/NoticeUrlHostsTestSupport.kt \
   app/src/test/kotlin/bidvector/app/NoticeUrlHostsTestSupport.kt \
+  app/src/test/kotlin/bidvector/app/http/NoticeFactsCardValueTest.kt \
   procurement/src/main/kotlin/bidvector/procurement/NoticeDetailUrl.kt \
   procurement/src/main/kotlin/bidvector/procurement/NoticeFactValues.kt \
   procurement/src/main/kotlin/bidvector/procurement/ResolvedNoticeFacts.kt \
@@ -157,7 +159,7 @@ git rm -rf --quiet -- \
 | 잰 것 | 결과 |
 | --- | --- |
 | ① 명령 exit | `git restore` **0** · `git rm` **0** |
-| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 91 · D 16** — 복원 목록과 삭제 목록 그대로다 |
+| ② 되돌림이 바꾼 것(index vs 실측 HEAD) | **M 91 · D 17** — 복원 목록과 삭제 목록 그대로다 |
 | ③ 원천과의 diff | 추적 파일 diff **0 줄** · 스테이징 diff **0 줄** · 남은 미추적 **0** |
 | ④·⑤ 컴파일·test | **트리 동일성으로 갈음한다**(아래 ⑥) — 복원된 트리가 원천 커밋의 트리와 **같은 객체**라 그 자리에서 돌리는 컴파일·test 는 이 복원이 아니라 원천을 재는 것이다. 다시 돌리지 않았다 |
 | ⑥ 트리 동일성 | `git write-tree` == `git rev-parse <원천>^{tree}` — 둘 다 같은 40자다 |
@@ -185,10 +187,10 @@ git rm -rf --quiet -- \
 | 남의 표지 — 중복 한도 파일의 그 축 값 | 원천 값 | 원천 값 | 보존(이 slice 가 내린 값이 사라졌다) |
 | 남의 표지 — 구조 test 의 캐시 선언 | 4 | **4** | 보존 |
 | 남의 표지 — CVE 처방의 새 판 줄 | 7 | **7** | 보존 |
-| 남의 표지 — 형제 evidence 넷 | 각 **4 파일** | 각 4 파일 | 보존 |
+| 남의 표지 — 형제 evidence **여섯** | 각 **4 파일** | 각 4 파일 | 보존 |
 | 남의 표지 — 공유 계획 문서 | 원천과 **바이트 등식** | 〃 | 이 slice 가 고친 한 자리가 되돌아갔고 나머지 문면은 그대로다 |
 
-**실측 HEAD**: `28dbdd0f6363b62b2307f491fd4347acabba2858` — 이 slice 의 **마지막 산출물 커밋**이다(병합 라운드의 마지막 커밋). 이 40자는 `git rev-parse --verify`
+**실측 HEAD**: `1fe71da2a501182a3dafd50b8b5c2115b7e8f58b` — 이 slice 의 **마지막 산출물 커밋**이다(수정 라운드 2 의 마지막 커밋). 이 40자는 `git rev-parse --verify`
 의 출력을 옮긴 것이고 `git cat-file -t` 가 `commit` 를 냈다(없는 객체를 손으로 적는 사고를 막는다).
 복원 원천도 같은 확인을 지난다.
 

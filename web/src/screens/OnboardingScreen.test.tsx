@@ -8,8 +8,10 @@ import { ApiError } from '../api/apiError';
 import * as queries from '../api/queries';
 import {
   ITEM_STATE_DISPLAY,
+  onboardingItemPath,
   ONBOARDING_ITEM_DISPLAY,
   ONBOARDING_ITEM_ORDER,
+  ONBOARDING_ITEM_STEP,
   ONBOARDING_STEPS,
 } from '../display/onboardingDisplay';
 import { BUSINESS_REGISTRATION_NUMBER_TEST_ID } from '../display/profileDisplay';
@@ -82,14 +84,14 @@ function stepLocked(step: string): boolean {
   return screen.getByTestId(`onboarding-step-${step}`).getAttribute('aria-disabled') === 'true';
 }
 
-function renderScreen() {
+function renderScreen(entry = '/start') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   const router = createMemoryRouter(
     [
       { path: '/start', element: <OnboardingScreen /> },
       { path: '/', element: <p>오늘의 공고 자리</p> },
     ],
-    { initialEntries: ['/start'] },
+    { initialEntries: [entry] },
   );
   return render(
     <QueryClientProvider client={client}>
@@ -207,6 +209,24 @@ describe('시작하기 — 항목의 상태는 서버 판정에서만 온다', (
     expect((await screen.findByTestId('onboarding-state-CONSTRUCTION_CAPACITY')).textContent).toContain(
       ITEM_STATE_DISPLAY.NOT_APPLICABLE.label,
     );
+  });
+
+  /**
+   * **항목마다 「채우면 무엇이 달라지는가」가 보인다**(M18/18B D-1′).
+   *
+   * 두 축을 함께 잰다. 글자만 재면 같은 글자를 다시 `sr-only` 로 내려도 초록이고(사후 리뷰 H-9 가
+   * 잡은 부류다), 구조만 재면 사전과 갈린 글자가 지나간다. 기대 글자는 **사전에서 뽑는다** —
+   * 손으로 적으면 실측값을 손으로 옮기는 그 부류가 된다.
+   */
+  it('항목 전수의 설명이 보이고 사전의 문면과 같다', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
+    renderScreen();
+
+    for (const item of ONBOARDING_ITEM_ORDER) {
+      const why = await screen.findByTestId(`onboarding-why-${item}`);
+      expect(why.textContent, item).toBe(ONBOARDING_ITEM_DISPLAY[item].why);
+      expect(why.className, `${item}: 설명을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
+    }
   });
 
   it('진행률의 분모에 선행 대기가 들지 않는다', async () => {
@@ -696,6 +716,64 @@ describe('시작하기 — 마법사의 걸음', () => {
   });
 
   /**
+   * **잠금을 색만으로 말하지 않는다**(M18/18R-3 · 계약 D-7 ⓑ).
+   *
+   * 앞 판의 유일한 보이는 표지는 **불투명도 절반**이었다 — 그것은 색의 축이고, 그 꼴은 글자를
+   * 본문 대비 하한 아래로 끌어내렸다(18B 의 등식: 두 판 네 색 쌍 전부 미달). 불투명도를 걷고
+   * 면·글자색을 열린 단계와 같게 두었으므로 **보이는 표지는 그림 하나**다.
+   *
+   * 두 방향을 함께 잰다 — 잠긴 동안 **전수에 있고** 잠기지 않았을 때 **하나도 없다**. 한쪽만
+   * 재면 「늘 그려 두는」 변경도 초록이고, 그러면 그림이 잠금을 말하지 않는다.
+   *
+   * 수를 손으로 적지 않는다: **그 화면에서 센 단계 버튼 수**와 등식으로 둔다.
+   */
+  it('잠긴 동안 단계 버튼 전수에 자물쇠 표지가 서고 잠기지 않았으면 하나도 없다', async () => {
+    mocked.beginEditSession.mockResolvedValue(openSession('FOCUS_CATEGORY'));
+    // 끝에서 **잠금을 푼다** — 풀린 뒤에도 표지가 남는 꼴을 보려면 그 취소가 서버에서 끝나야 한다.
+    mocked.cancelEditSession.mockResolvedValue({
+      sessionId: 'sess-1',
+      state: 'CANCELLED',
+      sessionVersion: 2,
+      expiresAt: '2099-01-01T00:00:00Z',
+    });
+    renderScreen();
+
+    await screen.findByTestId('onboarding-step-WATCH');
+    const stepButtons = () => [...document.querySelectorAll('button[data-testid^="onboarding-step-"]')];
+    const marks = () => [...document.querySelectorAll('[data-testid^="onboarding-step-lock-mark-"]')];
+
+    // **비공허가 비교 앞에 선다** — 버튼이 없으면 아래 등식 둘이 공집합 위에서 참이다.
+    expect(stepButtons().length, '단계 버튼이 없다').toBeGreaterThan(0);
+    expect(marks().length, '잠기지 않았는데 표지가 있다').toBe(0);
+
+    fireEvent.click(screen.getByTestId('onboarding-step-WATCH'));
+    const row = await screen.findByTestId('strategy-row-FOCUS_CATEGORY');
+    fireEvent.click(within(row).getByRole('button', { name: '고치기' }));
+    await screen.findByTestId('edit-session');
+
+    await waitFor(() => expect(stepLocked('BUSINESS_DETAILS')).toBe(true));
+    // 표지가 **버튼마다 하나** — 버튼 **안**에 있는지까지 본다(묶음 밖에 한 번 그리는 꼴을 막는다).
+    expect(marks().length, '잠긴 단계 버튼 수와 표지 수가 다르다').toBe(stepButtons().length);
+    for (const button of stepButtons()) {
+      expect(
+        button.querySelectorAll('[data-testid^="onboarding-step-lock-mark-"]').length,
+        `${button.getAttribute('data-testid')} 안의 표지 수`,
+      ).toBe(1);
+    }
+    /*
+      **보조기기에는 숨긴다** — 상태는 `aria-disabled` 가, 까닭은 사유 문단이 말한다. 트리에 두면
+      같은 사실이 세 번 읽히고 버튼의 접근 가능 이름이 단계 이름에서 달라진다.
+    */
+    for (const mark of marks()) {
+      expect(mark.getAttribute('aria-hidden'), '표지가 접근성 트리에 남았다').toBe('true');
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: '그만두기' }));
+    await waitFor(() => expect(stepLocked('BUSINESS_DETAILS')).toBe(false));
+    expect(marks().length, '잠금이 풀렸는데 표지가 남았다').toBe(0);
+  });
+
+  /**
    * 단계가 **사라질 때** 잠금이 풀리는지(v r2 L-1)와 전략 401 의 로그인 길(v r2 L-2)을 한 입력에서
    * 센다: 값 전송이 500 이면 그 실패가 전략을 다시 읽게 하고, 그 읽기가 401 이면 단계 본문이
    * 교체되면서 전략 단계가 언마운트된다.
@@ -1099,5 +1177,66 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
     // 변이(`0원`·`1억원`)가 지나간다 — 그 꼴에는 원래 「약」이 없다.
     expect(line, '없는 금액을 압축 글자로 지어냈다').not.toMatch(/[\d,]+(?:조|억|만)?원/u);
     expect(line).toMatch(/D[-+]\d+/u);
+  });
+});
+
+/**
+ * **주소가 가리킨 항목의 단계를 연다**(M18/18B D-8′ⓐ).
+ *
+ * 앞 판에서 워크시트의 「면허 입력하기」는 화면 전체로 갔고, 미완이 여럿이면 마법사가 단계 차례
+ * 에서 앞선 것을 골라 면허 절이 **닫힌 채** 섰다 — 운영자가 그 자리를 다시 찾아야 했다.
+ */
+describe('시작하기 — 주소가 항목을 가리킨다 (18B D-8′ⓐ)', () => {
+  /** 미완 전수를 준다 — 주소가 없으면 **앞선 단계**가 열리는 상황을 만드는 것이 요점이다. */
+  function allPending() {
+    mocked.readOnboardingChecklist.mockResolvedValue(checklist({ pending: [...ONBOARDING_ITEM_ORDER] }));
+  }
+
+  it('그 항목을 담은 단계가 열리고 초점이 그 버튼으로 간다', async () => {
+    allPending();
+    renderScreen(onboardingItemPath('LICENSES'));
+
+    const step = ONBOARDING_ITEM_STEP.LICENSES;
+    const button = await screen.findByTestId(`onboarding-step-${step}`);
+    expect(button.getAttribute('aria-current')).toBe('step');
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  /**
+   * **음성 대조** — 주소가 없으면 그 단계가 아니다. 이것이 없으면 위 단언은 「첫 미완이 우연히
+   * 그 단계였다」로도 초록이 된다(미완 전수에서 단계 차례의 첫째는 사업 정보다).
+   */
+  it('주소가 없으면 단계 차례의 첫 미완이 열린다', async () => {
+    allPending();
+    renderScreen();
+
+    const first = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    expect(first.getAttribute('aria-current')).toBe('step');
+    expect(
+      screen.getByTestId(`onboarding-step-${ONBOARDING_ITEM_STEP.LICENSES}`).getAttribute('aria-current'),
+    ).toBeNull();
+  });
+
+  /** 어휘 밖의 값은 **무시한다** — 폴백으로 다른 단계를 열지 않는다. */
+  it('모르는 항목이면 평소의 첫 미완 거동 그대로다', async () => {
+    allPending();
+    renderScreen('/start?item=NO_SUCH_ITEM');
+
+    const first = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    expect(first.getAttribute('aria-current')).toBe('step');
+  });
+
+  /** 주소는 **누른 자리를 되돌리지 않는다** — 손가락이 간 자리가 이긴다. */
+  it('다른 단계를 누르면 주소가 그 자리를 되돌리지 않는다', async () => {
+    allPending();
+    renderScreen(onboardingItemPath('LICENSES'));
+
+    const other = await screen.findByTestId(`onboarding-step-${ONBOARDING_STEPS[0].id}`);
+    fireEvent.click(other);
+
+    await waitFor(() => expect(other.getAttribute('aria-current')).toBe('step'));
+    expect(
+      screen.getByTestId(`onboarding-step-${ONBOARDING_ITEM_STEP.LICENSES}`).getAttribute('aria-current'),
+    ).toBeNull();
   });
 });
