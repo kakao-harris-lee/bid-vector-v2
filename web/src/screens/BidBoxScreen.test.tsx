@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { controlClass } from '../components/Button';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { ACTION_OPERATION, BID_BOX_TABS, STATE_TAB, tabOf, type BidBoxActionKind } from '../display/bidBoxDisplay';
@@ -678,6 +679,46 @@ describe('화면 D — 건을 내려놓는다', () => {
     await waitFor(() => expect(mocked.skipCase).toHaveBeenCalledWith(11, { reason: '예산이 맞지 않는다' }));
     const toast = await screen.findByTestId('toast');
     expect(within(toast).queryByRole('button', { name: '실행 취소' })).toBeNull();
+  });
+
+  /**
+   * **건너뜀의 확인 실행이 위험 어조를 입는다**(M18/18R-3 · 계약 D-9).
+   *
+   * 대상의 근거는 상태기계다: 그 전이가 가는 상태는 전이표의 **유일한 종단**이고(나가는 행이 0)
+   * 사유가 지울 수 없는 타임라인에 남는다. 보내기 **전**(첫 누름)은 되돌릴 것이 없으므로 주
+   * 어조이고, 그 둘이 한 어조로 접히면 운영자가 두 번째 누름이 무엇인지 모른다.
+   *
+   * **그려진 색은 여정이 잰다** — 그 축은 설정의 탈퇴 확인 버튼에서 재고(같은 어조 표의 같은 칸),
+   * 건너뜀을 여정에 세우지 않는 까닭은 종단이라 같은 DB 에서 되돌릴 수 없다는 앞선 결정이다
+   * (`case-exits.spec.ts` 의 알려진 제한). 그래서 이 단언이 **클래스 동일성**으로 그 둘을 묶는다:
+   * 여기서 재는 것은 「이 버튼이 어조 표의 그 칸을 입는가」이고 「그 칸이 하한을 넘는가」는 여정의
+   * 몫이다. 클래스 글자를 손으로 적지 않는다 — 표에서 받는다.
+   */
+  it('건너뜀의 확인 실행은 위험 어조이고 그 앞 누름은 아니다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ state: 'WATCHING' })]);
+    renderScreen();
+
+    const card = await screen.findByTestId('bid-case-11');
+    fireEvent.click(within(card).getByTestId('exit-SKIP-11'));
+    fireEvent.change(screen.getByLabelText('건너뜀 사유'), { target: { value: '예산이 맞지 않는다' } });
+
+    // 첫 누름 **전** — 보내기는 되돌릴 것이 없다(주 어조).
+    const send = screen.getByTestId('action-send');
+
+    expect(send.className).toBe(controlClass('primary', 'md'));
+    expect(send.textContent, '첫 누름의 글자가 보내기가 아니다').toBe('보내기');
+
+    fireEvent.click(send);
+
+    // 둘째 누름 — **그 쓰기가 되돌릴 수 없다**(위험 어조).
+    const confirm = screen.getByTestId('action-send');
+
+    expect(confirm.textContent, '확인 단계가 서지 않았다').toBe('확인');
+    expect(confirm.className).toBe(controlClass('danger', 'md'));
+    // 두 어조가 **다른 클래스**다 — 접히면 위 두 단언이 같은 값을 보고도 참이 된다.
+    expect(controlClass('danger', 'md')).not.toBe(controlClass('primary', 'md'));
+    // 확인을 **누르지 않는다** — 이 test 가 재는 것은 어조이고 전이는 형제 test 가 든다.
+    expect(mocked.skipCase).not.toHaveBeenCalled();
   });
 
   /** 쓰기가 실패하면 토스트를 **걷는다** — 되돌릴 것이 없는데 실행 취소가 남으면 거짓말이다. */

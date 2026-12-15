@@ -73,25 +73,25 @@ afterEach(() => {
  * **같은 모집단**을 돈다. 손 목록을 둘로 두면 한쪽만 늘어 다른 쪽이 조용히 좁아진다.
  */
 const LICENSE_FACES: readonly { 이름: string; patch: Partial<Profile>; badge: string; row: string }[] = [
-    { 이름: '프로필 없음', patch: {}, badge: QUALIFICATION_STATE_DISPLAY.UNSET.label, row: absenceTextOf('notEntered') },
-    {
-      이름: '면허 입력 안 함',
-      patch: { qualificationDeclared: true, licensesDeclared: false },
-      badge: QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label,
-      row: absenceTextOf('notEntered'),
-    },
-    {
-      이름: '입력함 + 빈 목록',
-      patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: [] },
-      badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
-      row: LICENSES_DECLARED_EMPTY_TEXT,
-    },
-    {
-      이름: '입력함 + 목록',
-      patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: ['토목공사업'] },
-      badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
-      row: '토목공사업',
-    },
+  { 이름: '프로필 없음', patch: {}, badge: QUALIFICATION_STATE_DISPLAY.UNSET.label, row: absenceTextOf('notEntered') },
+  {
+    이름: '면허 입력 안 함',
+    patch: { qualificationDeclared: true, licensesDeclared: false },
+    badge: QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label,
+    row: absenceTextOf('notEntered'),
+  },
+  {
+    이름: '입력함 + 빈 목록',
+    patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: [] },
+    badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
+    row: LICENSES_DECLARED_EMPTY_TEXT,
+  },
+  {
+    이름: '입력함 + 목록',
+    patch: { qualificationDeclared: true, licensesDeclared: true, licenseNames: ['토목공사업'] },
+    badge: QUALIFICATION_STATE_DISPLAY.DECLARED.label,
+    row: '토목공사업',
+  },
 ];
 
 describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
@@ -133,13 +133,17 @@ describe('프로필 — 보이는 값은 API 가 준 값이다', () => {
 
     const note = await screen.findByTestId('licenses-declared-note');
 
-    // 네 상태에서 **같은 글자**다 — 그리는 자리에 분기가 없다.
+    /*
+      네 상태에서 **같은 글자**다 — 그리는 자리에 분기가 없다. 이 한 줄이 이 표가 재는 전부다.
+
+      **문면 자체를 보는 단언을 여기 두지 않는다**(M18/18R-3 · 계약 D-29 ⓑ). 앞 판은 이 아래에
+      셋을 더 두었다 — 상태 이름을 담는가 · 조건부로만 참인 낱말 둘이 없는가. 위 등식이 서면
+      그 셋은 **상수만 보고 답이 정해진다**: 네 행에서 같은 값을 네 번 다시 재고, 화면이 무엇을
+      그리든 붉을 수 없다(하나는 그 상수가 라벨을 끼워 넣어 만들어지므로 **항등**이었다).
+      그 셋이 사는 자리는 상수 층(`onboardingDisplay.test.ts` 의 「끈 상태의 덧말」)이고 거기
+      비공허 가드와 함께 있다.
+    */
     expect(note.textContent).toBe(LICENSES_DECLARED_OFF_NOTE);
-    // 그 글자가 가리키는 상태의 이름은 이 카드의 배지가 쓰는 낱말이다(둘이 갈리지 않는다).
-    expect(note.textContent).toContain(QUALIFICATION_STATE_DISPLAY.LICENSES_NOT_DECLARED.label);
-    // 조건부로만 참인 낱말 둘이 어느 상태에서도 서지 않는다.
-    expect(note.textContent).not.toContain('남아');
-    expect(note.textContent).not.toContain('돌아가');
   });
 
   /**

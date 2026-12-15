@@ -28,11 +28,14 @@ describe('어조·크기 표의 전수 (M13/13B)', () => {
    * 그 목록이 **비어 있지 않고 생김새가 한 값으로 접히지 않는다**는 것 — 표가 접히면 어조가 넷이
    * 라는 주장이 공허해진다.
    *
-   * **어조 넷이 생김새 셋으로 선다**(M18/18R-2 · D-5′): 강조와 위험이 **한 상수를 나눠 쓴다**.
-   * 그 나눠 씀은 결정이고, 그래서 이 단언이 **그 쌍을 이름으로** 든다 — 한쪽을 갈라 놓는 편집은
-   * 여기서 멈추고 결정을 고치게 된다.
+   * 18R-2(D-5′)는 **어조 넷이 생김새 셋**이었다 — 강조와 위험이 한 상수를 나눠 썼고(그때 그 둘의
+   * 색이 같았다) 이 단언이 그 쌍을 **이름으로** 들어 한쪽만 갈라 놓는 편집을 멈추게 했다.
+   *
+   * **M18/18R-3 — 운영자가 가르기로 정했다**(계약 D-9). 그래서 그 등식이 먼저 붉고 뒤집힌다:
+   * 어조 넷이 생김새 **넷**으로 서고 나눠 쓰는 쌍이 **없다**. 되돌림을 막는 자리이기도 하다 —
+   * 위험 어조를 강조의 꼴로 되돌리면 생김새가 셋이 되어 여기서 멈춘다.
    */
-  it('어조 넷이 생김새 셋으로 서고 나눠 쓰는 쌍이 하나다', () => {
+  it('어조 넷이 생김새 넷으로 서고 나눠 쓰는 쌍이 없다', () => {
     expect(BUTTON_TONES.length).toBe(4);
     expect(BUTTON_SIZES.length).toBe(2);
 
@@ -42,8 +45,8 @@ describe('어조·크기 표의 전수 (M13/13B)', () => {
       byLook.set(look, [...(byLook.get(look) ?? []), tone]);
     }
 
-    expect(byLook.size, '생김새가 셋이 아니다').toBe(3);
-    expect([...byLook.values()].filter((one) => one.length > 1)).toStrictEqual([['emphasis', 'danger']]);
+    expect(byLook.size, '생김새가 넷이 아니다').toBe(BUTTON_TONES.length);
+    expect([...byLook.values()].filter((one) => one.length > 1)).toStrictEqual([]);
 
     // 크기 축은 어조마다 서로 다른 클래스를 낸다 — 크기가 아무것도 안 하는 변이는 여기서 멈춘다.
     for (const tone of BUTTON_TONES) {
