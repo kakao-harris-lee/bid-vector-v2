@@ -85,7 +85,8 @@ internal object NoticeFactsSample {
 class NoticeFactsCardValueTest {
     @Test
     fun `관측된 공고의 사실 여섯 칸이 값 그대로 카드에 실린다`() {
-        val card = NoticeSummaryResponse.from(NoticeFactsSample.notice("FACTS-VALUE-1", NoticeFactsSample.observedFacts))
+        val notice = NoticeFactsSample.notice("FACTS-VALUE-1", NoticeFactsSample.observedFacts)
+        val card = NoticeSummaryResponse.from(notice)
 
         card.constructionSiteRegion shouldBe NoticeFactsSample.REGION
         card.awardMethodName shouldBe NoticeFactsSample.AWARD_METHOD

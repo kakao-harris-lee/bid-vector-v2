@@ -84,7 +84,6 @@ class CollectionRunnerTest {
         Instant.EPOCH,
     )
 
-    /** 검증을 지난 주소 하나 + 상한을 넘는 낙찰 방식 하나 — 두 계수가 **다른 입력**에서 움직인다. */
     /**
      * 거부 **둘**만 내는 표본 — 주소가 허용 축 밖이라 `carried` 에 오르지 않고, 라벨은 상한을 넘는다.
      * 이것과 [factsObservation] 을 섞어야 두 계수가 **서로 다른 수**가 된다(D-41).
@@ -101,6 +100,7 @@ class CollectionRunnerTest {
             Instant.EPOCH,
         )
 
+    /** 검증을 지난 주소 하나 + 상한을 넘는 낙찰 방식 하나 — 두 계수가 **다른 입력**에서 움직인다. */
     private fun factsObservation(number: String) =
         RawNoticeObservation.of(
             mapOf(
