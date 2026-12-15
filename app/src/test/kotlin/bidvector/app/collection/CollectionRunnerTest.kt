@@ -85,6 +85,22 @@ class CollectionRunnerTest {
     )
 
     /** 검증을 지난 주소 하나 + 상한을 넘는 낙찰 방식 하나 — 두 계수가 **다른 입력**에서 움직인다. */
+    /**
+     * 거부 **둘**만 내는 표본 — 주소가 허용 축 밖이라 `carried` 에 오르지 않고, 라벨은 상한을 넘는다.
+     * 이것과 [factsObservation] 을 섞어야 두 계수가 **서로 다른 수**가 된다(D-41).
+     */
+    private fun rejectedOnlyObservation(number: String) =
+        RawNoticeObservation.of(
+            mapOf(
+                RawKey("bidNtceNo") to number,
+                RawKey("bidNtceOrd") to "000",
+                RawKey("bidNtceDtlUrl") to "https://other.example/link/x",
+                RawKey("sucsfbidMthdNm") to "가".repeat(AwardMethodName.MAX_LENGTH + 1),
+            ),
+            SourceEndpoint.NOTICE_LIST,
+            Instant.EPOCH,
+        )
+
     private fun factsObservation(number: String) =
         RawNoticeObservation.of(
             mapOf(
@@ -321,22 +337,34 @@ class CollectionRunnerTest {
     }
 
     /**
-     * **M18/18D D-16** — 공고 사실 계수 **둘**이 마침 줄에 값으로 실린다. 위 셋은 0 만 보므로 「자리는
-     * 있는데 늘 0 을 싣는다」와 「자리가 센다」를 가르지 못한다(상태 축에서 세운 것과 같은 규율).
+     * **M18/18D D-16 · D-41** — 공고 사실 계수 **둘**이 슬롯 줄과 마침 줄에 값으로 실린다. 0 만 보는
+     * 판은 「자리는 있는데 늘 0 을 싣는다」와 「자리가 센다」를 가르지 못한다(상태 축의 규율).
      *
-     * 한 관측에 **검증을 지난 주소**와 **상한을 넘는 라벨**을 함께 심는다 — 한 쪽만 심으면 두 수가 같은
-     * 입력에서 움직여 뭉쳐 세는 판과 구별되지 않는다.
+     * **두 수가 서로 달라야 한다**(verifier M-1): 표본이 1 · 1 이면 두 자리를 **교차해 배선해도** 초록
+     * 이고, D-16 이 가르려던 것이 바로 그 둘이다. 그래서 관측 둘을 섞는다 — 하나는 검증을 지난 주소와
+     * 상한을 넘는 라벨을(거부 1 · 나른 주소 1), 다른 하나는 축 밖 주소와 상한을 넘는 라벨을(거부 2 ·
+     * 나른 주소 0). 합이 **거부 3 · 나른 주소 1** 이라 교차하면 두 줄이 모두 붉는다.
      */
     @Test
-    fun `마침 줄이 공고 사실 계수 둘을 값으로 싣는다`() {
+    fun `슬롯 줄과 마침 줄이 공고 사실 계수 둘을 서로 다른 수로 싣는다`() {
         val lines = Lines()
 
-        runner(useCase(), listOf(source(listOf(factsObservation("N-1")))), lines, Exits())
-            .run(DefaultApplicationArguments())
+        runner(
+            useCase(),
+            listOf(source(listOf(factsObservation("N-1"), rejectedOnlyObservation("N-2")))),
+            lines,
+            Exits(),
+        ).run(DefaultApplicationArguments())
 
+        lines.written.single { it.startsWith("collection slot ") } shouldBe
+            "collection slot date=2026-09-01 source=construction received=2 normalized=2 duplicate=0 " +
+            "dropped=0 dropReasons={} sourceTotal=2 pages=1 truncated=none unknownFields=0 " +
+            "quotaExceeded=0 backoffSkipped=0 inserted=2 updated=0 unchanged=0 rejected=0 " +
+            "noticeKindCarried=0 statusMoved=0 unknownNoticeKind=0 statusRejected=0 " +
+            "rejectedFactValues=3 noticeDetailUrlsCarried=1"
         lines.written.last() shouldBe
             "collection finished slots=1 truncatedSlots=0 noticeKindCarried=0 statusMoved=0 " +
-            "unknownNoticeKind=0 statusRejected=0 rejectedFactValues=1 noticeDetailUrlsCarried=1 " +
+            "unknownNoticeKind=0 statusRejected=0 rejectedFactValues=3 noticeDetailUrlsCarried=1 " +
             "halted=false exit=0"
     }
 
