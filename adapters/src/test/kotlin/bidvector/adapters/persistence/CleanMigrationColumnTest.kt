@@ -70,6 +70,15 @@ class CleanMigrationColumnTest : PersistenceTestSupport() {
             ColumnSpec("notice", "business_division", "text", true),
             ColumnSpec("notice", "service_division", "text", true),
             ColumnSpec("notice", "main_construction_type", "text", true),
+            // M18/18D D-2 · D-10 — 공고 사실 다섯(추가만, V34). 전부 nullable·DEFAULT 없음(기존 행 보존,
+            // 재수집이 채운다). 표지 열만 `NOT NULL DEFAULT FALSE` 다 — 「아직 관측되지 않았다」가 값이고
+            // 옛 행 전부가 그 값이다.
+            ColumnSpec("notice", "construction_site_region", "text", true),
+            ColumnSpec("notice", "award_method_name", "text", true),
+            ColumnSpec("notice", "briefing_at", "timestamp with time zone", true),
+            ColumnSpec("notice", "briefing_place", "text", true),
+            ColumnSpec("notice", "notice_detail_url", "text", true),
+            ColumnSpec("notice", "notice_facts_observed", "boolean", false, true),
             ColumnSpec("notice", "deadline_at", "timestamp with time zone", true),
             ColumnSpec("notice", "revision", "bigint", false, true),
             ColumnSpec("notice", "observation_key", "text", false),

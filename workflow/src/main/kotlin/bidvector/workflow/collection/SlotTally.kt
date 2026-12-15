@@ -2,6 +2,7 @@ package bidvector.workflow.collection
 
 import bidvector.procurement.CollectionAccounting
 import bidvector.procurement.CollectionDropReason
+import bidvector.procurement.NoticeFactTally
 import bidvector.procurement.NoticePersistResult
 import bidvector.procurement.PersistOutcome
 import bidvector.procurement.StatusObservationOutcome
@@ -22,6 +23,7 @@ internal class SlotTally {
     private var statusMoved = 0
     private var unknownNoticeKind = 0
     private var statusRejected = 0
+    private var factTally = NoticeFactTally(0, 0)
 
     /** 배치 하나의 소스 회계를 더한다 — 절단 원인은 **마지막** 배치의 것이 슬롯의 최종 상태다. */
     fun absorb(source: CollectionAccounting) {
@@ -31,6 +33,15 @@ internal class SlotTally {
     fun canonicalizationDropped(reason: CollectionDropReason) {
         canonicalDropped++
         source.addDrop(reason, 1)
+    }
+
+    /**
+     * 공고 사실의 두 계수를 더한다(M18/18D D-16) — **정규화가 낸 수**다. 저장 처분과 따로 받는 이유:
+     * ⓐ 는 「상류가 보낸 값이 경계를 못 지났다」이고 ⓑ 는 「상류가 그 키를 실었다」라, 둘 다 저장이
+     * 서는지와 무관한 **상류 품질의 사실**이다(저장이 거부돼도 상류는 그 값을 보냈다).
+     */
+    fun noticeFacts(tally: NoticeFactTally) {
+        factTally += tally
     }
 
     fun wrote(result: NoticePersistResult) {
@@ -77,6 +88,8 @@ internal class SlotTally {
             statusMoved,
             unknownNoticeKind,
             statusRejected,
+            factTally.rejectedValues,
+            factTally.carriedDetailUrls,
         )
 
     fun toAccounting(): CollectionAccounting =

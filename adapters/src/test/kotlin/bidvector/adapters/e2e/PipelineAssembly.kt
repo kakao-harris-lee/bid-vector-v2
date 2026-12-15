@@ -17,6 +17,7 @@ import bidvector.adapters.ml.testMlCallEffectivePolicy
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcOpeningResultRepository
 import bidvector.adapters.persistence.OwnTransactionConnectionSource
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.adapters.persistence.TEST_RELEASE
 import bidvector.adapters.persistence.TransactionBoundary
 import bidvector.adapters.profile.JdbcOperatorProfileRepository
@@ -100,7 +101,7 @@ internal class PipelineAssembly(
             samples =
                 JdbcCompetitionSampleSource(
                     dataSource,
-                    JdbcNoticeRepository(dataSource),
+                    JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS),
                     JdbcOpeningResultRepository(dataSource),
                     javaClock,
                 ),
@@ -111,7 +112,7 @@ internal class PipelineAssembly(
         EvaluateCandidatesUseCase(
             account = account,
             strategies = JdbcStrategyRepository(dataSource, resolvedStrategyPolicy(at)),
-            candidateSource = JdbcCandidateSource(dataSource, clock, CANDIDATE_CAP),
+            candidateSource = JdbcCandidateSource(dataSource, clock, CANDIDATE_CAP, TEST_NOTICE_URL_HOSTS),
             watchSubjects = watchSubjects,
             licenseGate =
                 StoredRequirementLicenseGate(

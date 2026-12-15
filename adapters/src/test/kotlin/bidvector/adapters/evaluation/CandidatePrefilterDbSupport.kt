@@ -2,6 +2,7 @@ package bidvector.adapters.evaluation
 
 import bidvector.adapters.ml.UnavailableMlAnalysis
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyName
 import bidvector.procurement.BusinessCategory
@@ -56,7 +57,7 @@ abstract class CandidatePrefilterDbSupport : PersistenceTestSupport() {
     protected val deadline = now.plusSeconds(3_600)
     protected val account = AccountId(1)
 
-    protected fun source(cap: Int = 1_000) = JdbcCandidateSource(dataSource(), clock, cap)
+    protected fun source(cap: Int = 1_000) = JdbcCandidateSource(dataSource(), clock, cap, TEST_NOTICE_URL_HOSTS)
 
     /** 좁히지 않은 원천 — 도메인 통과 집합의 기준을 내는 자리다. */
     protected fun unnarrowed() = source().openCandidates(candidatePrefilterFor(unnarrowedStrategy())).candidates

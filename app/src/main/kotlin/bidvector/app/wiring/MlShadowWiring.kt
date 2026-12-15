@@ -4,6 +4,7 @@ import bidvector.adapters.ml.MlShadowHandle
 import bidvector.adapters.ml.openMlShadow
 import bidvector.adapters.persistence.JdbcNoticeReader
 import bidvector.adapters.persistence.JdbcOpeningResultReader
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.workflow.strategy.Clock
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -74,6 +75,7 @@ open class MlShadowWiring {
         properties: MlShadowProperties,
         dataSource: DataSource,
         clock: Clock,
+        allowedUrlHosts: AllowedNoticeUrlHosts,
     ): MlShadowHandle =
         openMlShadow(
             // 주소가 없으면 [MlShadowProperties] 의 `require` 가 이미 기동을 세웠다 — 여기서
@@ -83,7 +85,7 @@ open class MlShadowWiring {
             // **읽기 전용 구현**이다(계약 갱신 ⑤) — 쓰기 멤버가 없는 타입이라 이 배선도, 넘겨받는
             // 쪽도 그 저장소에 쓸 능력이 없다. 그래서 7C⑤ 의 「canonical 개찰 저장소를 만드는
             // production 자리는 승격 배선 하나」가 **그대로 선다**(이쪽은 그 저장소가 아니다).
-            notices = JdbcNoticeReader(dataSource),
+            notices = JdbcNoticeReader(dataSource, allowedUrlHosts),
             openings = JdbcOpeningResultReader(dataSource),
             clock = clock,
         )

@@ -44,6 +44,8 @@ class CollectNoticesTallyTest {
                 statusMoved = 0,
                 unknownNoticeKind = 0,
                 statusRejected = 0,
+                rejectedFactValues = 0,
+                noticeDetailUrlsCarried = 0,
             )
     }
 

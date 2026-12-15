@@ -4,6 +4,7 @@ import bidvector.adapters.evaluation.NoticeWatchSubjectPort
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.app.BidVectorApplication
 import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.wiring.CollectionTerminationTestConfiguration
 import bidvector.app.wiring.E2E_FIXED_NOW
 import bidvector.app.wiring.FixedClockTestConfiguration
@@ -404,7 +405,7 @@ class CollectionRunnerE2ETest {
     @Test
     fun `감시 관심 업종 집합은 저장된 네 칸에서 조립된다 — 빈 값은 원소가 아니다`() {
         val day = firstDay.toString().replace("-", "")
-        val repository = JdbcNoticeRepository(dataSource)
+        val repository = JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS)
 
         fun categoriesOf(number: String): Set<String> {
             val notice = requireNotNull(repository.find(NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))))

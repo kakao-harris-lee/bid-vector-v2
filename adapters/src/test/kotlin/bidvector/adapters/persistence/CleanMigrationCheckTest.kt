@@ -39,7 +39,10 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
             // D-6F4-1·8 — 신규(추가만). `notice_title`이 감시 키워드 매칭 입력이라
             // (기관 열 넷과 달리) 빈 문자열이 조용히 성립하지 않도록 CHECK 하나를 더 얹는다.
             // D-6F9-3 — 업무구분 새 칸 셋(V17, 추가만): 대분류 어휘 1 + 용역구분·주공종 공백류 2 → 16.
-            "notice" to 16,
+            // M18/18D D-2(V34, 추가만) — 텍스트 넷의 공백류 CHECK 넷 → 20. `briefing_at`(시각 축)과
+            // `notice_facts_observed`(불리언·NOT NULL)는 CHECK 가 없다. 낙찰 방식의 길이 상한과 원문
+            // 주소의 스킴 술어는 **같은 CHECK 안의 `AND`** 라 수를 늘리지 않는다(V14·V17 관례).
+            "notice" to 20,
             "notice_audit" to 1,
             "opening_result" to 24,
             "provenance_authority" to 1,

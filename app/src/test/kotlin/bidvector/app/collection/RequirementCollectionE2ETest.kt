@@ -3,6 +3,7 @@ package bidvector.app.collection
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.wiring.E2E_FIXED_NOW
 import bidvector.app.wiring.PersistenceWiring
 import bidvector.procurement.COLLECTION_BUDGET_ZONE
@@ -195,7 +196,7 @@ class RequirementCollectionE2ETest {
                 SourceEndpoint.NOTICE_LIST,
                 Instant.now(),
             )
-        JdbcNoticeRepository(dataSource).persist(
+        JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS).persist(
             NoticeCollected(
                 id = id,
                 businessCategory = null,

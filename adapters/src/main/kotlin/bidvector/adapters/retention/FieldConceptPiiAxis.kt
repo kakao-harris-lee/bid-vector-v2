@@ -79,6 +79,13 @@ internal val NON_PII_CONCEPTS: Set<FieldConcept> =
         FieldConcept.AWARD_METHOD_CODE,
         FieldConcept.AWARD_METHOD_NAME,
         FieldConcept.AWARD_METHOD_APPLICATION_STANDARD,
+        // M18/18D D-1 — 공고 사실 넷. **공사 현장의 지역·설명회 장소는 발주 대상의 소재지**이고 업체의
+        // 주소가 아니다(그 자리는 조달청이 정한다). 원문 주소는 공개 포털의 딥링크이고 그 호스트는 허용
+        // 목록 하나다. 현장설명 일시는 시각이다. 앞 둘은 **상류 자유 문자열**이라 아래 제한 ① 의 목록에
+        // 든다 — 담기로 한 것은 지역·장소지만 담겨 들어오면 그 문자열은 영구히 남는다.
+        FieldConcept.CONSTRUCTION_SITE_REGION,
+        FieldConcept.BRIEFING_PLACE,
+        FieldConcept.NOTICE_DETAIL_URL,
         FieldConcept.APPLICATION_BASIS_CONTENT,
         FieldConcept.PLANNED_PRICE_DECISION_METHOD,
         FieldConcept.CONSTRUCTION_CAPACITY_REQUIREMENT,
@@ -124,6 +131,7 @@ internal val NON_PII_CONCEPTS: Set<FieldConcept> =
         FieldConcept.DEADLINE_AT,
         FieldConcept.BID_AT,
         FieldConcept.OPENING_SCHEDULED_AT,
+        FieldConcept.BRIEFING_AT,
         FieldConcept.ACTUAL_OPENING_AT,
         FieldConcept.FINAL_AWARD_DATE,
     )

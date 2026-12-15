@@ -86,7 +86,7 @@ private fun SuggestionList.toResponses(): List<SuggestedNoticeResponse> = sugges
  * [NoticeSummaryResponse.from] 하나뿐이다(복제 없음).
  *
  * `ComplexInterface` 를 끈다 — 이 인터페이스는 행위가 없는 **카드 속성 목록**이고 크기는 계약의
- * `NoticeSummary` 속성 수(12)가 정한다. 나누면 같은 카드가 두 조각이 된다.
+ * `NoticeSummary` 속성 수(18)가 정한다. 나누면 같은 카드가 두 조각이 된다.
  */
 @Suppress("ComplexInterface")
 interface NoticeCard {
@@ -102,6 +102,21 @@ interface NoticeCard {
     val baseAmountVatTreatment: String?
     val baseAmountProvenance: String?
     val deadlineAt: String?
+
+    // M18/18D D-1 · D-11 — 공고 사실 다섯 + 관측 갈래. **두 카드가 같은 칸을 싣는다**(계약 등식이
+    // 제안의 칸 − 요약의 칸 = 면허 축 셋을 요구한다) — 한쪽에만 더하면 그 게이트가 붉는다.
+    val constructionSiteRegion: String?
+
+    val awardMethodName: String?
+
+    val briefingAt: String?
+
+    val briefingPlace: String?
+
+    val noticeDetailUrl: String?
+
+    /** 위 다섯의 `null` 이 「원문에 없었다」로 읽히는 것은 이 칸이 `OBSERVED` 일 때만이다(D-10). */
+    val noticeFactsState: String
 }
 
 /**

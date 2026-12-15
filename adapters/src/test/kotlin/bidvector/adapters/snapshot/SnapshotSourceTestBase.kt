@@ -2,6 +2,7 @@ package bidvector.adapters.snapshot
 
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.AttemptOutcome
 import bidvector.procurement.AxisConclusion
 import bidvector.procurement.BusinessDivision
@@ -139,7 +140,7 @@ abstract class SnapshotSourceTestBase : PersistenceTestSupport() {
         observation: RawNoticeObservation,
     ) {
         val id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
-        JdbcNoticeRepository(dataSource()).persist(
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(
             NoticeCollected(
                 id = id,
                 businessCategory = null,

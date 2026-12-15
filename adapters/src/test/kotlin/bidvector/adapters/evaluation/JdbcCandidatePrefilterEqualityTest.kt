@@ -1,5 +1,6 @@
 package bidvector.adapters.evaluation
 
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.strategy.StrategyDraft
 import bidvector.workflow.evaluation.CandidatePrefilter
 import bidvector.workflow.evaluation.candidatePrefilterFor
@@ -197,13 +198,13 @@ class JdbcCandidatePrefilterEqualityTest : CandidatePrefilterDbSupport() {
         val kept = prefiltered(draft).size
         // 좁히기 전(10)보다 작아야 이 단언이 뜻을 가진다 — 그 사실을 먼저 고정한다.
         (kept < 10) shouldBe true
-        JdbcCandidateSource(dataSource(), clock, kept)
+        JdbcCandidateSource(dataSource(), clock, kept, TEST_NOTICE_URL_HOSTS)
             .openCandidates(candidatePrefilterFor(strategyOf(draft)))
             .candidates
             .size shouldBe kept
         val exceeded =
             runCatching {
-                JdbcCandidateSource(dataSource(), clock, kept - 1)
+                JdbcCandidateSource(dataSource(), clock, kept - 1, TEST_NOTICE_URL_HOSTS)
                     .openCandidates(candidatePrefilterFor(strategyOf(draft)))
             }
         (exceeded.exceptionOrNull() is CandidateCapExceededException) shouldBe true

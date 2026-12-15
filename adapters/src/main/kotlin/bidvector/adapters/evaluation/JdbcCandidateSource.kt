@@ -5,6 +5,7 @@ import bidvector.adapters.persistence.NoticeRow
 import bidvector.adapters.persistence.reconstructNotice
 import bidvector.adapters.persistence.setTextArray
 import bidvector.adapters.persistence.toNoticeRow
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeStatus
@@ -62,6 +63,11 @@ class JdbcCandidateSource(
     private val dataSource: DataSource,
     private val clock: Clock,
     private val cap: Int,
+    /**
+     * 저장된 주소를 되살릴 때 지나는 **허용 호스트**(M18/18D D-13) — 기본값을 두지 않는다. 배선은 수집
+     * 정책 한 자리에서 읽고(`requireNoticeUrlHosts`), 없으면 기동이 선다.
+     */
+    private val allowedUrlHosts: AllowedNoticeUrlHosts,
 ) : CandidateSourcePort {
     init {
         require(cap > 0) { "cap은 1 이상이어야 한다: $cap" }
@@ -90,7 +96,7 @@ class JdbcCandidateSource(
                 }
             }
         if (read.rows.size > cap) throw CandidateCapExceededException(cap)
-        return CandidateScan(read.scanned, read.rows.map { (id, row) -> id.reconstructNotice(row) })
+        return CandidateScan(read.scanned, read.rows.map { (id, row) -> id.reconstructNotice(row, allowedUrlHosts) })
     }
 
     /**

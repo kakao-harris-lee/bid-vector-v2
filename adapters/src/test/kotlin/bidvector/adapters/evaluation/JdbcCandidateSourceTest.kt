@@ -1,6 +1,7 @@
 package bidvector.adapters.evaluation
 
 import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.MainConstructionType
 import bidvector.procurement.NoticeId
@@ -23,7 +24,7 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     private val now = Instant.parse("2026-09-18T00:00:00Z")
     private val clock = Clock { now }
 
-    private fun source(cap: Int = 10) = JdbcCandidateSource(dataSource(), clock, cap)
+    private fun source(cap: Int = 10) = JdbcCandidateSource(dataSource(), clock, cap, TEST_NOTICE_URL_HOSTS)
 
     private fun insertNotice(
         number: String,
@@ -187,8 +188,22 @@ class JdbcCandidateSourceTest : PersistenceTestSupport() {
     /** 잘못된 배선(`cap <= 0`)은 DB 오류가 아니라 생성자에서 즉시 거부된다. */
     @Test
     fun `cap 이 0 이하이면 생성자가 거부한다`() {
-        shouldThrow<IllegalArgumentException> { JdbcCandidateSource(dataSource(), clock, cap = 0) }
-        shouldThrow<IllegalArgumentException> { JdbcCandidateSource(dataSource(), clock, cap = -1) }
+        shouldThrow<IllegalArgumentException> {
+            JdbcCandidateSource(
+                dataSource(),
+                clock,
+                cap = 0,
+                TEST_NOTICE_URL_HOSTS,
+            )
+        }
+        shouldThrow<IllegalArgumentException> {
+            JdbcCandidateSource(
+                dataSource(),
+                clock,
+                cap = -1,
+                TEST_NOTICE_URL_HOSTS,
+            )
+        }
     }
 
     @Test

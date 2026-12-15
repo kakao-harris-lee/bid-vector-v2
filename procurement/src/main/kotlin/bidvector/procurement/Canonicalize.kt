@@ -60,6 +60,11 @@ data class NoticeCollected(
      * ([canonicalize] 가 부르는 `normalizedCommand`).
      */
     val noticeKind: NoticeKindObservation = NoticeKindObservation.NotPresent,
+    /**
+     * 공고 사실 다섯과 그 관측 갈래(M18/18D D-1 · D-10) — **묶음 하나**다([NoticeFacts] 가 사본을 두지
+     * 않는 사유를 적는다). 기본값이 있어 이 slice 밖 호출부는 수정 없이 그대로 컴파일된다.
+     */
+    val facts: NoticeFacts = NoticeFacts(),
 )
 
 /** 추정가격도 기초금액과 같은 형태 규율(파생이 원본을 덮지 않는다)을 받는다 — `Published`만 직접값이다. */
@@ -75,6 +80,8 @@ sealed interface CanonicalizationOutcome {
     data class Normalized(
         val command: NoticeCollected,
         override val unknownFieldCount: Int,
+        /** 공고 사실의 두 계수(M18/18D D-16) — 기본값을 두지 않는다(세는 것을 잊는 통로 0). */
+        val factTally: NoticeFactTally,
     ) : CanonicalizationOutcome
 
     data class Dropped(
@@ -213,7 +220,7 @@ private fun floorRateFrom(
  * 많다(실수집 실측). 값이 있는데 정책의 어느 패턴으로도 해석되지 않을 때만 [instantFrom] 이
  * [InstantResolutionOutcome.ParseFailed] 를 낸다.
  */
-private fun instantResolutionOf(
+internal fun instantResolutionOf(
     observation: RawNoticeObservation,
     policy: KonepsCollectionPolicyData,
     concept: FieldConcept,
@@ -229,7 +236,7 @@ private fun instantResolutionOf(
  * 접는다 — [InstantResolutionOutcome.ParseFailed]는 이 함수가 다루지 않는다(호출부가 먼저
  * 걸러야 한다, `normalizedCommand`의 `when` 참고).
  */
-private fun instantOrNull(outcome: InstantResolutionOutcome): Instant? =
+internal fun instantOrNull(outcome: InstantResolutionOutcome): Instant? =
     when (outcome) {
         is InstantResolutionOutcome.Resolved -> outcome.instant
         InstantResolutionOutcome.Absent -> null
@@ -278,6 +285,7 @@ private fun normalizedCommand(
     val dropReason = dropReasonOf(baseAmountResolution, estimatedResolution, deadlineResolution, openingResolution)
     if (dropReason != null) return CanonicalizationOutcome.Dropped(dropReason, unknownFieldCount)
     val contracts = policy.fieldContracts
+    val resolved = noticeFactsFrom(observation, policy)
     return CanonicalizationOutcome.Normalized(
         NoticeCollected(
             id = noticeId,
@@ -296,8 +304,10 @@ private fun normalizedCommand(
             serviceDivision = serviceDivisionFrom(observation, contracts),
             mainConstructionType = mainConstructionTypeFrom(observation, contracts),
             noticeKind = noticeKindObservationOf(contracts.valueIn(observation, FieldConcept.NOTICE_KIND)),
+            facts = resolved.facts,
         ),
         unknownFieldCount,
+        resolved.tally,
     )
 }
 

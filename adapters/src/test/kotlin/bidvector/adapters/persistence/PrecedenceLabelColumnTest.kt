@@ -58,7 +58,8 @@ class PrecedenceLabelColumnTest : PersistenceTestSupport() {
     private fun seed(command: (RawNoticeObservation) -> NoticeCollected): ObservationKey {
         val observation = rawObservation()
         val key = appendRawObservation(observation)
-        JdbcNoticeRepository(dataSource()).persist(command(observation), key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command(observation), key).write shouldBe
+            PersistOutcome.Inserted
         return key
     }
 
@@ -220,6 +221,7 @@ class PrecedenceLabelColumnTest : PersistenceTestSupport() {
                 raw = secondObservation,
             )
 
-        JdbcNoticeRepository(dataSource()).persist(refolded, secondKey).write shouldBe PersistOutcome.Updated(2L)
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(refolded, secondKey).write shouldBe
+            PersistOutcome.Updated(2L)
     }
 }

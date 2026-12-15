@@ -72,7 +72,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
 
     @Test
     fun `첫 수집은 Inserted, 같은 raw 를 재시도로 다시 append 해도 canonical 행은 하나뿐이다`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val firstCommand = command(1_000_000L, "first", Instant.parse("2026-09-07T00:00:00Z"))
         val key = appendRaw(firstCommand.raw)
 
@@ -91,7 +91,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
 
     @Test
     fun `값이 바뀐 재수집은 revision 을 증가시키고 audit 행을 남긴다`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val firstCommand = command(1_000_000L, "first", Instant.parse("2026-09-07T00:00:00Z"))
         repository.persist(firstCommand, appendRaw(firstCommand.raw))
         auditRowCount() shouldBe 0L
@@ -112,7 +112,7 @@ class NoticeVersioningTest : PersistenceTestSupport() {
         // (ResolvedBaseAmount.kt init) — Undeclared가 실제로 오는 자리는 `AllocatedBudget`처럼
         // provenance 축에 제약이 없는 타입이다(shared-kernel `AllocatedBudget(won, currency,
         // provenance)`).
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val withoutBudget = command(null, "first", Instant.parse("2026-09-07T00:00:00Z"))
         repository.persist(withoutBudget, appendRaw(withoutBudget.raw)).write shouldBe PersistOutcome.Inserted
 

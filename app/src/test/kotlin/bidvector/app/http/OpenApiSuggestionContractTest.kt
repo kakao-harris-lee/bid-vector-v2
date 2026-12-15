@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -176,6 +177,17 @@ class OpenApiSuggestionContractTest : HttpIntegrationTestBase() {
         declared.keys.forEach { name -> (response.headers.getFirst(name) != null) shouldBe true }
         val stateSchema = (declared.getValue(RESULT_STATE_HEADER) as Map<String, Any?>)["schema"] as Map<String, Any?>
         (stateSchema["enum"] as List<String>).toSet() shouldBe SuggestionState.entries.map { it.name }.toSet()
+    }
+
+    /**
+     * **M18/18D D-10 · D-11** — 관측 갈래 칸의 어휘가 **구현의 전수**와 같다(손 목록 금지). 그 칸이
+     * 두 카드에 함께 있다는 사실은 위 「같은 속성·같은 정의」 등식이 이미 진다.
+     */
+    @Test
+    fun `관측 갈래 칸의 어휘는 구현의 전수와 같다 — D-10`() {
+        val properties = spec.schema("SuggestedNotice")["properties"] as Map<String, Any?>
+
+        properties.enumOf("noticeFactsState") shouldBe NoticeFactsObservation.entries.map { it.name }.toSet()
     }
 
     @Test

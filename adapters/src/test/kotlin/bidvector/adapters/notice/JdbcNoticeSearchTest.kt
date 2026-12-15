@@ -3,6 +3,7 @@ package bidvector.adapters.notice
 import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.Sql
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.procurement.Agency
 import bidvector.procurement.AgencyCode
 import bidvector.procurement.AgencyName
@@ -51,7 +52,7 @@ class JdbcNoticeSearchTest : PersistenceTestSupport() {
     private val collectedAt = Instant.parse("2026-10-16T00:00:00Z")
 
     private fun search(parameters: NoticeSearchParameters) =
-        JdbcNoticeSearch(dataSource()).search(
+        JdbcNoticeSearch(dataSource(), TEST_NOTICE_URL_HOSTS).search(
             parseNoticeSearchParameters(parameters).shouldBeInstanceOf<NoticeSearchRequest.Accepted>().criteria,
         )
 
@@ -104,7 +105,8 @@ class JdbcNoticeSearchTest : PersistenceTestSupport() {
                 demandAgency = demandAgency?.let { agencyOf(it) },
                 noticeAgency = noticeAgency?.let { agencyOf(it) },
             )
-        JdbcNoticeRepository(dataSource()).persist(command, key).write shouldBe PersistOutcome.Inserted
+        JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS).persist(command, key).write shouldBe
+            PersistOutcome.Inserted
         return id
     }
 
@@ -380,7 +382,7 @@ class JdbcNoticeSearchTest : PersistenceTestSupport() {
                     .shouldBeInstanceOf<NoticeSearchRequest.Accepted>()
                     .criteria
 
-            JdbcNoticeSearch(witnessedDataSource(dataSource(), witness)).search(criteria)
+            JdbcNoticeSearch(witnessedDataSource(dataSource(), witness), TEST_NOTICE_URL_HOSTS).search(criteria)
 
             withClue("조건=$parameters 관측=${witness.observed}") {
                 witness.queries().shouldNotBeEmpty()

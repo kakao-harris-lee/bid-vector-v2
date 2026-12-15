@@ -58,7 +58,7 @@ class ItemAtomicityTest : PersistenceTestSupport() {
 
     @Test
     fun `3 항목 중 2번째가 실패해도 1번째·3번째는 커밋되고 실패한 항목만 반영되지 않는다`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val item1 = noticeCommand("ATOMIC-001", Instant.parse("2026-09-07T00:00:00Z"))
         val item3 = noticeCommand("ATOMIC-003", Instant.parse("2026-09-07T00:00:02Z"))
 
@@ -91,7 +91,7 @@ class ItemAtomicityTest : PersistenceTestSupport() {
 
     @Test
     fun `실패한 항목의 트랜잭션은 커넥션을 닫아도 자동 커밋되지 않는다 — JDBC 기본 동작 실측`() {
-        val repository = JdbcNoticeRepository(dataSource())
+        val repository = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS)
         val bogusKey = ObservationKey("ANOTHER|BOGUS|KEY|NOT|IN|RAW|OBSERVATION")
         val doomed = noticeCommand("ATOMIC-DOOMED", Instant.parse("2026-09-07T00:00:03Z"))
 

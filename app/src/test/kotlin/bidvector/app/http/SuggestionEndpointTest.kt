@@ -2,6 +2,7 @@ package bidvector.app.http
 
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
+import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -269,6 +270,32 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
             listOf("QUAL_08_REGION", "QUAL_10_PERFORMANCE", "QUAL_11_CONSTRUCTION_CAPACITY")
     }
 
+    /**
+     * **제안 카드도 사실 여섯 칸을 값으로 싣는다**(M18/18D D-40 · verifier H-1). 그 카드는 공고 요약
+     * 응답에 위임하므로 이 단언과 `NoticeFactsCardValueTest` 가 **같은 구간의 두 끝**을 잡는다 — 여기는
+     * HTTP 본문이고 거기는 매핑 함수다. 기대값은 표본에서 오고 칸마다 다르다(뒤바뀜도 붉는다).
+     */
+    @Test
+    fun `제안 카드가 공고 사실 여섯 칸의 값을 그대로 싣는다`() {
+        candidates.notices =
+            listOf(
+                NoticeFactsSample.notice(
+                    "PAVE-FACTS",
+                    NoticeFactsSample.observedFacts,
+                    deadlineAt = deadline,
+                ),
+            )
+
+        val card = get().body?.single() ?: error("본문이 비었다")
+
+        card["constructionSiteRegion"] shouldBe NoticeFactsSample.REGION
+        card["awardMethodName"] shouldBe NoticeFactsSample.AWARD_METHOD
+        card["briefingAt"] shouldBe NoticeFactsSample.BRIEFING_AT.toString()
+        card["briefingPlace"] shouldBe NoticeFactsSample.PLACE
+        card["noticeDetailUrl"] shouldBe NoticeFactsSample.URL
+        card["noticeFactsState"] shouldBe NoticeFactsObservation.OBSERVED.name
+    }
+
     @Test
     fun `면허 충족이면 미결 사유 키는 남고 값은 null 이다`() {
         candidates.notices = listOf(paving)
@@ -389,7 +416,11 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
  */
 private const val BAD_REQUEST_HANDLER = "badRequest"
 
-/** 제안 카드의 키 전수 — 요약 12 + 면허 축 3. */
+/**
+ * 제안 카드의 키 전수 — 요약 18 + 면허 축 3. **고의로 손 목록**이다(같은 파일의 미판정 축 줄과 같은
+ * 사유 — 구현과 같은 출처에서 뽑으면 칸이 바뀌어도 늘 초록이다). M18/18D 가 공고 사실 다섯과 관측
+ * 갈래 하나를 더했다.
+ */
 private val SUGGESTED_NOTICE_KEYS =
     setOf(
         "noticeNumber",
@@ -404,6 +435,12 @@ private val SUGGESTED_NOTICE_KEYS =
         "baseAmountVatTreatment",
         "baseAmountProvenance",
         "deadlineAt",
+        "constructionSiteRegion",
+        "awardMethodName",
+        "briefingAt",
+        "briefingPlace",
+        "noticeDetailUrl",
+        "noticeFactsState",
         "licenseVerdict",
         "licenseUncertainReason",
         "unjudgedAxes",

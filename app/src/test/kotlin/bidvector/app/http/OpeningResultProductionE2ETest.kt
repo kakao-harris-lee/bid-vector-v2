@@ -6,6 +6,7 @@ import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.BidVectorApplication
 import bidvector.app.PRODUCTION_DISPATCH_PROPERTIES
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.adminDataSource
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
@@ -154,7 +155,10 @@ class OpeningResultProductionE2ETest {
                 openingScheduledAt = null,
                 raw = observation,
             )
-        JdbcNoticeRepository(dataSource()).persist(command, appendRaw(observation)).write shouldBe
+        JdbcNoticeRepository(
+            dataSource(),
+            TEST_NOTICE_URL_HOSTS,
+        ).persist(command, appendRaw(observation)).write shouldBe
             PersistOutcome.Inserted
     }
 

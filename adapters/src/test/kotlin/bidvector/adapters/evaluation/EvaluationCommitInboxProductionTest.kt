@@ -6,6 +6,7 @@ import bidvector.adapters.notificationinbox.JdbcNotificationInbox
 import bidvector.adapters.persistence.OwnTransactionConnectionSource
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.ReleaseIdentifier
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.adapters.qualification.PinnedLicenseGate
 import bidvector.decision.MlUnavailableReason
 import bidvector.decision.PublishedFloorExclusion
@@ -155,7 +156,7 @@ class EvaluationCommitInboxProductionTest : PersistenceTestSupport() {
                     clock,
                 ),
             strategies = PinnedStrategyRepository(account, bidNowStrategy()),
-            candidateSource = JdbcCandidateSource(dataSource(), clock, CANDIDATE_CAP),
+            candidateSource = JdbcCandidateSource(dataSource(), clock, CANDIDATE_CAP, TEST_NOTICE_URL_HOSTS),
             watchSubjects = NoticeWatchSubjectPort(),
             licenseGate = PinnedLicenseGate(account, LicenseVerdict.Eligible(emptySet())),
             mlAnalysis = AlwaysBidNowMl(),

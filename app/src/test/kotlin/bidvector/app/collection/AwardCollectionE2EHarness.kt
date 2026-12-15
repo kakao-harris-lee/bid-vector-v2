@@ -6,6 +6,7 @@ import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.adapters.result.JdbcAwardWinnerNameView
 import bidvector.adapters.result.JdbcBatchOpeningFactsView
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.wiring.E2E_FIXED_NOW
 import bidvector.procurement.BusinessDivision
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
@@ -139,7 +140,7 @@ internal class AwardCollectionE2EHarness {
         val policy = (KONEPS_COLLECTION_POLICY.resolve(today) as Resolution.Resolved).value
         val rawStore = JdbcRawObservationStore(dataSource, policy.fieldContracts, AWARD_E2E_SEED_RELEASE)
         val noticeObservation = identityObservation(id, SourceEndpoint.NOTICE_LIST)
-        JdbcNoticeRepository(dataSource).persist(
+        JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS).persist(
             NoticeCollected(
                 id = id,
                 businessCategory = null,

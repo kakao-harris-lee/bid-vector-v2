@@ -13,6 +13,7 @@ import bidvector.adapters.requirement.LicenseEnforcement
 import bidvector.adapters.requirement.LicenseShadowRecorder
 import bidvector.adapters.requirement.RecordingLicenseGate
 import bidvector.adapters.requirement.RecordingLicenseJudgement
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.qualification.LICENSE_QUALIFICATION_POLICY
 import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.sharedkernel.Resolution
@@ -57,7 +58,8 @@ open class EvaluationWiring {
         dataSource: DataSource,
         clock: Clock,
         properties: EvaluationProperties,
-    ): CandidateSourcePort = JdbcCandidateSource(dataSource, clock, properties.candidateCap)
+        allowedUrlHosts: AllowedNoticeUrlHosts,
+    ): CandidateSourcePort = JdbcCandidateSource(dataSource, clock, properties.candidateCap, allowedUrlHosts)
 
     @Bean
     open fun watchSubjectPort(): WatchSubjectPort = NoticeWatchSubjectPort()
@@ -110,7 +112,10 @@ open class EvaluationWiring {
 
     /** M7/7C ② — 공고 한 행을 키로 읽는 포트(쓰기 능력이 조립 그래프에 들어오지 않는다). */
     @Bean
-    open fun noticeByIdPort(dataSource: DataSource): NoticeByIdPort = JdbcNoticeById(dataSource)
+    open fun noticeByIdPort(
+        dataSource: DataSource,
+        allowedUrlHosts: AllowedNoticeUrlHosts,
+    ): NoticeByIdPort = JdbcNoticeById(dataSource, allowedUrlHosts)
 
     /**
      * 해소 실패는 기동 실패다 — 값을 지어내지 않는다(D-6F1-6 과 같은 규율).

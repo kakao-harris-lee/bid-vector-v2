@@ -2,6 +2,8 @@ package bidvector.app.wiring
 
 import bidvector.adapters.ml.MlShadowHandle
 import bidvector.adapters.ml.UnavailableMlAnalysis
+import bidvector.app.TEST_NOTICE_URL_HOSTS
+import bidvector.procurement.AllowedNoticeUrlHosts
 import bidvector.workflow.strategy.Clock
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
@@ -104,6 +106,7 @@ class MlShadowWiringTest {
         context.register(MlShadowWiring::class.java)
         context.registerBean(DataSource::class.java, Supplier { PGSimpleDataSource() })
         context.registerBean(Clock::class.java, Supplier { Clock { NOW } })
+        context.registerBean(AllowedNoticeUrlHosts::class.java, Supplier { TEST_NOTICE_URL_HOSTS })
         val failure =
             try {
                 context.refresh()

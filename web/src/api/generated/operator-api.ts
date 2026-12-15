@@ -1341,6 +1341,14 @@ export interface components {
             baseAmountProvenance?: string | null;
             /** Format: date-time */
             deadlineAt?: string | null;
+            constructionSiteRegion?: string | null;
+            awardMethodName?: string | null;
+            /** Format: date-time */
+            briefingAt?: string | null;
+            briefingPlace?: string | null;
+            noticeDetailUrl?: string | null;
+            /** @enum {string} */
+            noticeFactsState: "NOT_OBSERVED" | "OBSERVED";
         };
         SuggestedNotice: {
             noticeNumber: string;
@@ -1357,6 +1365,14 @@ export interface components {
             baseAmountProvenance?: string | null;
             /** Format: date-time */
             deadlineAt?: string | null;
+            constructionSiteRegion?: string | null;
+            awardMethodName?: string | null;
+            /** Format: date-time */
+            briefingAt?: string | null;
+            briefingPlace?: string | null;
+            noticeDetailUrl?: string | null;
+            /** @enum {string} */
+            noticeFactsState: "NOT_OBSERVED" | "OBSERVED";
             /** @enum {string} */
             licenseVerdict: "ELIGIBLE" | "UNCERTAIN";
             /** @enum {string|null} */

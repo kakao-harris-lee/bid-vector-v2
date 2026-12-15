@@ -14,6 +14,7 @@ import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.PersistenceTestSupport
 import bidvector.adapters.persistence.ReleaseIdentifier
+import bidvector.adapters.persistence.TEST_NOTICE_URL_HOSTS
 import bidvector.adapters.profile.JdbcOperatorProfileRepository
 import bidvector.adapters.profile.JdbcOperatorProfileWriter
 import bidvector.adapters.qualification.JdbcRequirementStore
@@ -92,7 +93,7 @@ internal abstract class PipelineE2ESupport : PersistenceTestSupport() {
         val useCase =
             CollectNoticesUseCase(
                 rawObservations = JdbcRawObservationStore(dataSource(), testFieldContracts(), E2E_RELEASE),
-                notices = JdbcNoticeRepository(dataSource()),
+                notices = JdbcNoticeRepository(dataSource(), TEST_NOTICE_URL_HOSTS),
                 runs = JdbcCollectionRunStore(dataSource(), E2E_RELEASE),
                 policyFor = ::resolvedCollectionPolicy,
                 clock = fixedClock(E2E_NOW),
