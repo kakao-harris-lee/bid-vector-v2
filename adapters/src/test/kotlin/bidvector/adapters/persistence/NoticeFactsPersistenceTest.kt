@@ -30,6 +30,9 @@ import org.postgresql.util.PSQLException
 import java.time.Instant
 import java.time.LocalDate
 
+/** 제약 위반의 상태 코드(SQL 표준 23514) — DB 예외를 뭉뚱그리지 않는다(M18/18D D-47). */
+private const val CHECK_VIOLATION = "23514"
+
 private val OBSERVED_URL = "https://${TEST_NOTICE_URL_HOSTS.values.single()}/link/PNPE027_01/single/?bidPbancNo=X"
 
 /**
@@ -195,7 +198,9 @@ class NoticeFactsPersistenceTest : PersistenceTestSupport() {
                 NoticeDetailUrl.restore(url, TEST_NOTICE_URL_HOSTS).shouldBeNull()
             }
             withClue("$label — 그것을 건너뛰고 심어도 CHECK 가 거절한다") {
-                shouldThrow<PSQLException> { plantDetailUrl(id, url) }
+                // **사유까지 본다**(D-47) — DB 예외면 무엇이든 받으면 「제약이 막았다」와 「다른 이유로
+                // 터졌다」가 같은 값이 된다. 제약 위반의 상태 코드만 받는다.
+                shouldThrow<PSQLException> { plantDetailUrl(id, url) }.sqlState shouldBe CHECK_VIOLATION
             }
         }
     }

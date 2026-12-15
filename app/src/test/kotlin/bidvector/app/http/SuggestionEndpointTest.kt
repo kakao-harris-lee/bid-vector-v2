@@ -286,7 +286,7 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
                 ),
             )
 
-        val card = get().body!!.single()
+        val card = get().body?.single() ?: error("본문이 비었다")
 
         card["constructionSiteRegion"] shouldBe NoticeFactsSample.REGION
         card["awardMethodName"] shouldBe NoticeFactsSample.AWARD_METHOD
