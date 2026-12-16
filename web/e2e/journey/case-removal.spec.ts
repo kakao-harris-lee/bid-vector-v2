@@ -107,7 +107,14 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   await expect(reversibility, '관심에서 빼기가 열리지 않았다').toHaveCount(1);
 
   /* ③ 빼기 → 목록에서 사라지고 알림이 선다. **보던 묶음에 그대로** 선다. */
-  const tabBefore = await page.getByRole('tab', { selected: true }).getAttribute('data-testid');
+  /*
+    **탭이 실제로 드는 속성을 읽는다**(계약 D-37 · vr M-4 · cr H-1). 앞 판은 `data-testid` 를
+    읽었는데 그 버튼은 `id` 만 든다 — 전·후가 둘 다 `null` 이라 **뺀 뒤 탭을 따라가는 변이를
+    심어도 초록**이었다(같은 결함을 이 걸음의 단위 레인이 이미 고쳤고 여정에 옮기지 않았다).
+    시작 값을 **이름으로 먼저** 단언해 `null === null` 이 설 자리를 없앤다.
+  */
+  const tabBefore = await page.getByRole('tab', { selected: true }).getAttribute('id');
+  expect(tabBefore, '보고 있던 묶음을 읽지 못했다').toBe('bid-box-tab-all');
   const removed = await remove(page, card, opened.caseId);
   expect(removed.caseId, '빼기가 다른 건을 건드렸다').toBe(opened.caseId);
   await expect(page.getByTestId(`bid-case-${opened.caseId}`), '뺀 건이 목록에 남아 있다').toHaveCount(0);
@@ -115,7 +122,7 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   // 같은 자리)을 함께 집어 strict 가 죽는다(실측: 둘로 풀렸다).
   await expect(page.getByTestId('toast')).toBeVisible();
   expect(
-    await page.getByRole('tab', { selected: true }).getAttribute('data-testid'),
+    await page.getByRole('tab', { selected: true }).getAttribute('id'),
     '뺀 뒤 보던 묶음이 바뀌었다',
   ).toBe(tabBefore);
 
@@ -171,11 +178,15 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   expect(removedTwice.state, '두 번째 빼기의 상태가 첫 번째와 다르다').toBe(removed.state);
 
   await expect(page.getByTestId('worksheet-restore-case')).toBeVisible();
-  const finalSent = page.waitForResponse(
-    (one) => one.url().endsWith('/api/bid-cases') && one.request().method() === 'POST',
-  );
-  await page.getByTestId('worksheet-restore-case').click();
-  const final = (await (await finalSent).json()) as BidCaseRow;
+  /*
+    **이번에는 제안 목록에서 담는다**(계약 D-19 의 걸음 · D-37 · vr M-5). 되살림에 자기 표면이
+    없다는 것은 「워크시트의 그 버튼이 담기를 부른다」만이 아니라 **뺀 공고가 제안 목록에서 다시
+    「담기」로 보인다**는 뜻이다 — 그 자리를 앞 판은 재지 않았다(다시 담기를 전부 워크시트에서
+    했다). 워크시트 쪽 길은 ⑤ 가 이미 지났다.
+
+    그 헬퍼가 「카드가 담기를 보인다」를 단언한다 — 이미 입찰함에 있으면 거기서 붉는다.
+  */
+  const final = await addFromNotices(page);
 
   expect(final.caseId).toBe(opened.caseId);
   // **미뤄 둔 날짜가 돌아오지 않는다** — 되살림의 도착은 「관심」이고, 그것이 곁줄이 말한 손실이다.

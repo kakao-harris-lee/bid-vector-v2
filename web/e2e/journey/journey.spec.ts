@@ -232,7 +232,17 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   // 앞 판은 **상수 배열을 자기와 비교**했다(v low) — 무엇도 재지 않는 줄이었다. 재는 것은
   // **화면이 실제로 낸 이름**이고, 기대 어휘는 이 spec 이 적는다(출하 표를 들여오면 같은 출처를
   // 자기와 비교하게 된다 — 이 레인의 다른 문면 단언과 같은 규율이다).
-  expect(exitTargets.length, '내려놓기가 하나도 그려지지 않았다 — 아래 등식이 공허해진다').toBeGreaterThan(0);
+  /*
+    **수와 차례도 함께 잠근다**(cr N-2). 이름 등식은 양쪽을 같은 `exitTargets` 에서 길어 올리므로
+    그 축이 「하나라도 그려졌다」까지로 줄었다 — 앞 판의 손 배열은 글자뿐 아니라 **수와 차례**도
+    들고 있었다. 종류의 기대는 **이 레인의 것**이다(출하 표를 들여오면 같은 출처를 자기와
+    비교하게 된다). 이 자리의 건은 담은 직후의 「관심」이고, 그 상태에서 열리는 셋이 아래다.
+  */
+  expect(exitTargets.map((one) => one.testId.slice(WORKSHEET_EXIT_TESTID_PREFIX.length))).toStrictEqual([
+    'DEFER',
+    'REMOVE_FROM_BID_BOX',
+    'SKIP',
+  ]);
   expect(exitTargets.map((one) => one.name)).toStrictEqual(expectedExitNames(exitTargets));
   // 높이는 **게이트와 같은 함수**로 잰다(조상이 자르면 그만큼만 센다 — 맨 상자보다 보수적이다).
   expect(exitTargets.filter((one) => one.height < MIN_TOUCH_PX)).toStrictEqual([]);
