@@ -82,7 +82,8 @@ test('다섯 칸이 다 실린 공고 — 카드와 요약과 링크가 서버�
       .reduce((at, one) => (one.length > at.length ? one : at), '');
     const ruler = document.createElement('span');
     ruler.textContent = longest;
-    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;';
+    // `max-content` 가 없으면 **담는 상자에 잘려** 이 자가 하한만 잰다(앞 판 실측: 408 == 408).
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;width:max-content;';
     ruler.style.font = getComputedStyle(line).font;
     line.append(ruler);
     const unbrokenWidth = Math.round(ruler.getBoundingClientRect().width);
@@ -96,7 +97,10 @@ test('다섯 칸이 다 실린 공고 — 카드와 요약과 링크가 서버�
   });
   // **비공허 ⓐ** — 끊을 수 없는 긴 토막이 실렸는가(짧은 값은 넘칠 수 없다).
   expect(overflow.longestRun, '표본의 지역 값에 끊을 수 없는 긴 토막이 없다').toBeGreaterThan(30);
-  // **비공허 ⓑ** — 그 토막을 끊지 않으면 실제로 넘치는가(끊기지 않아도 드는 폭이면 늘 참이다).
+  /* **ⓑ 는 비공허이자 「상자가 커졌다」의 축**이다. 그 줄이 넘치지 않는 길은 둘이다 — 글자가
+     감기거나, **상자가 토막만큼 커지거나**. 뒤쪽이면 안쪽 넘침은 0 이라 아래 단언이 초록이고
+     화면은 가로로 넘친다(실측: 트랙 하한을 걷으면 보이는 폭 408 == 토막 폭 408 · 문서 458).
+     그래서 「토막이 보이는 폭보다 넓다」를 먼저 세운다 — 그 뒤에야 아래 단언이 「감겼다」는 뜻이다. */
   expect(overflow.unbrokenWidth, '그 토막이 보이는 폭에 그냥 든다').toBeGreaterThan(overflow.visibleWidth);
   expect(overflow.inner, '좁은 폭에서 현장 지역 줄의 안쪽이 넘친다').toBeLessThanOrEqual(0);
 
