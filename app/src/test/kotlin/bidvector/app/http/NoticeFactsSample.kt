@@ -25,6 +25,13 @@ import java.time.Instant
  * 파일 **밖**에 둔다(후속 묶음 S-2′ · #258 code-review LOW-3). 앞 판은 이 `object` 가
  * `NoticeFactsCardValueTest.kt` 안에 살아, 그 클래스를 지우거나 옮기면 그것을 쓰는 다른 두
  * test(`SuggestionEndpointTest` · `NoticeSearchEndpointTest`)가 함께 깨졌다.
+ *
+ * 파일 이름이 `…Support` 가 아닌 것은 **detekt 의 `MatchingDeclarationName`** 때문이다 — 최상위
+ * 선언이 class·object 하나뿐이면 파일 이름이 그 이름과 같아야 한다(단일 선언이 property 인
+ * `NoticeUrlHostsTestSupport.kt` 는 그 규칙에 걸리지 않아 접미를 쓴다). 그 지적의 요점은 접미가
+ * 아니라 **test 클래스의 파일 밖에 둔다**는 것이고, 그것은 이 이름으로도 선다.
+ *
+ * **표본의 값은 칸마다 서로 다르다** — 두 칸이 뒤바뀌어도 단언이 붉게 하는 것이 그 다름의 몫이다.
  */
 internal object NoticeFactsSample {
     const val REGION = "강원특별자치도 평창군"
@@ -104,6 +111,17 @@ internal object NoticeFactsSample {
         )
 
     /**
+     * 두 손 목록이 **겹치지 않는다**(후속 묶음 S-2′ · #262 verifier R2-6). 겹치면 위 두 등식이
+     * 서로를 가린다 — 사실 칸을 「사실 아닌 키」에도 적으면 뺄셈 쪽이 그 키를 지워 제안 카드의
+     * 전수가 초록으로 지나간다. 한 줄로 그 가능성을 닫는다.
+     */
+    fun assertKeyListsDisjoint(notFacts: Set<String>) {
+        withClue("「사실 아닌 키」와 사실 칸이 겹친다 — 한 키는 한 분류에만 든다") {
+            notFacts intersect FACT_FIELDS shouldBe emptySet()
+        }
+    }
+
+    /**
      * **두 카드가 나눠 쓰는 값 단언의 몸**(계약 D-16 ⓑ · 중복 래칫 app 축).
      *
      * 앞 판은 이 여덟 줄이 두 끝점 test 에 **축어로 둘** 있었다 — 래칫의 그 축이 127 에서 128 로
@@ -115,17 +133,6 @@ internal object NoticeFactsSample {
      * 키 집합 등식이 **먼저** 선다 — 칸이 느는 날 표에 키를 더하지 않으면 여기서 붉고, 더하면
      * 그 값을 적어야 한다.
      */
-    /**
-     * 두 손 목록이 **겹치지 않는다**(후속 묶음 S-2′ · #262 verifier R2-6). 겹치면 위 두 등식이
-     * 서로를 가린다 — 사실 칸을 「사실 아닌 키」에도 적으면 뺄셈 쪽이 그 키를 지워 제안 카드의
-     * 전수가 초록으로 지나간다. 한 줄로 그 가능성을 닫는다.
-     */
-    fun assertKeyListsDisjoint(notFacts: Set<String>) {
-        withClue("「사실 아닌 키」와 사실 칸이 겹친다 — 한 키는 한 분류에만 든다") {
-            notFacts intersect FACT_FIELDS shouldBe emptySet()
-        }
-    }
-
     fun assertFactsIn(
         card: Map<String, Any?>,
         notFacts: Set<String>,

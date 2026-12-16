@@ -4,7 +4,6 @@ import bidvector.procurement.NoticeFacts
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-/** 표본의 값 — 칸마다 **서로 다르다**. 두 칸이 뒤바뀌어도 단언이 붉게 하는 것이 이 다름의 몫이다. */
 
 /**
  * **응답의 사실 칸은 값으로 재진다**(M18/18D D-40 · verifier H-1).

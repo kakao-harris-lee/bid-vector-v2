@@ -41,9 +41,10 @@ class CandidateCensusParityTest : PersistenceTestSupport() {
     fun `조사 질의의 뒤 수와 출하 포트의 scanned 가 같다`() {
         seedEffectiveRoundSamples()
 
-        val scanned = JdbcCandidateSource(dataSource(), clock, CAP, TEST_NOTICE_URL_HOSTS)
-            .openCandidates(fullScanPrefilter())
-            .scanned
+        val scanned =
+            JdbcCandidateSource(dataSource(), clock, CAP, TEST_NOTICE_URL_HOSTS)
+                .openCandidates(fullScanPrefilter())
+                .scanned
         val censusAfter = runCensusCandidatesAfter()
 
         // 빈 표본의 등식은 아무것도 말하지 않는다 — 둘 다 0 이 아님을 먼저 세운다.
@@ -129,7 +130,8 @@ class CandidateCensusParityTest : PersistenceTestSupport() {
 
             val ctes = lines.subList(withAt, mainAt).joinToString("\n")
             val afterSelect =
-                lines.subList(labelAt, labelAt + 1 + afterEnd)
+                lines
+                    .subList(labelAt, labelAt + 1 + afterEnd)
                     .joinToString("\n")
                     .removePrefix(UNION_PREFIX)
             check(afterSelect.trimStart().startsWith("SELECT")) { "뽑은 줄이 SELECT 로 시작하지 않는다" }
