@@ -2,7 +2,13 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
 import type { SuggestionOrder } from '../../src/api/queries';
-import { clearStrategyTerms, signIn, type NoticeRow } from './shared';
+import {
+  cancelEditSessionQuietly,
+  clearStrategyTerms,
+  expectNoHorizontalOverflow,
+  signIn,
+  type NoticeRow,
+} from './shared';
 import { teardownMessage, teardownStep } from './teardown';
 import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
 
@@ -62,11 +68,8 @@ async function watchFor(page: Page, term: string): Promise<readonly string[]> {
     });
     expect(applied.ok(), `감시 조건을 적용하지 못했다(${applied.status()})`).toBe(true);
   } catch (thrown) {
-    // **연 세션을 닫고 원래 실패를 다시 던진다** — 치우느라 진단을 덮지 않는다.
-    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
-      headers,
-      data: { commandId: `order-cancel-${stamp}` },
-    });
+    // **연 세션을 닫고 원래 실패를 다시 던진다** — 치우느라 진단을 덮지 않는다(그 도우미가 삼킨다).
+    await cancelEditSessionQuietly(page, sessionId, headers, `order-cancel-${stamp}`);
     throw thrown;
   }
   return before;
@@ -168,7 +171,7 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   expect(box, '좁은 폭에서 정렬 조작을 재지 못했다 — 서 있지 않거나 표지가 바뀌었다').toBeDefined();
   expect(Math.min(box!.width, box!.height), `정렬 조작의 변이 ${MIN_TOUCH_PX}px 하한에 못 미친다`).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
   expect(measured.offscreen, '좁은 폭에서 뷰포트 밖으로 나간 타깃이 있다').toStrictEqual([]);
-  expect(measured.overflow, '좁은 폭에서 가로로 넘친다').toBe(0);
+  expectNoHorizontalOverflow(measured.overflow, '정렬 조작이 선 좁은 폭의 홈');
 
   const high = await pick(page, 'BASE_AMOUNT_DESC');
 

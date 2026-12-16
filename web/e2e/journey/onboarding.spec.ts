@@ -5,6 +5,7 @@ import { teardownMessage, teardownStep } from './teardown';
 import {
   ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
+  cancelEditSessionQuietly,
   clearStrategyTerms,
   journeyContext,
   readsAfterWrite,
@@ -247,10 +248,7 @@ async function clearOneBudget(
   });
   if (!valued.ok()) {
     // 세션을 닫아 다음 실행의 `begin` 을 막지 않는다(어휘 되돌림과 같은 규율).
-    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
-      headers,
-      data: { commandId: `budget-teardown-cancel-${field}-${stamp}` },
-    });
+    await cancelEditSessionQuietly(page, sessionId, headers, `budget-teardown-cancel-${field}-${stamp}`);
     return `${field} 되돌림 값이 거부됐다(value ${valued.status()})`;
   }
   const confirmed = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/confirm`, {

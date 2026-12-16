@@ -19,6 +19,8 @@ const EMPTY_LISTING = {
   'X-Computed-At': '2026-12-16T00:00:00Z',
 };
 
+let middleware: Parameters<typeof apiClient.use>[0] | null = null;
+
 function recordRequests(): { readonly urls: string[] } {
   const urls: string[] = [];
   /*
@@ -36,8 +38,6 @@ function recordRequests(): { readonly urls: string[] } {
   apiClient.use(middleware);
   return { urls };
 }
-
-let middleware: Parameters<typeof apiClient.use>[0] | null = null;
 
 afterEach(() => {
   if (middleware !== null) {
@@ -65,6 +65,9 @@ describe('제안 목록의 차례가 요청에 실린다 (D-16)', () => {
 
     await listSuggestions();
 
+    // **비공허 가드가 먼저다**(형제 단언과 같은 줄): 배열이 비면 `new URL(undefined, …)` 가
+    // `…/undefined` 로 풀려 `has('sort')` 가 거짓이 되고 **요청이 안 나갔는데 초록**이 된다.
+    expect(stub.urls).toHaveLength(1);
     expect(new URL(stub.urls[0]!, 'http://localhost').searchParams.has('sort')).toBe(false);
   });
 
