@@ -55,6 +55,7 @@ jobs:
       # 갱신되지 않는다. 대신 릴리스 바이너리를 직접 받는다. **버전은 정책 파일이 정한다** —
       # 워크플로에 숫자를 적으면 `tool.buf.version` 과 조용히 어긋날 자리가 하나 더 생긴다.
       - name: install buf
+        id: ci-only-install-buf
         run: |
           set -euo pipefail
           version="$(sed -n 's/^tool\.buf\.version=//p' config/quality/contract-policy.properties)"
@@ -89,6 +90,58 @@ jobs:
       # v6 은 **캐싱을 `gradle-actions-caching` 상용 컴포넌트로 분리**해 Gradle 이용약관 동의를
       # 요구한다(MIT 아님). Node 24 는 v5 에서 이미 충족되므로 라이선스 변경을 딸려 들이지 않는다.
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c  # v5.0.2
+
+      # chore 2026-12-16(D-1) — **S-20 은 조건이 설 때만 돈다.** 그 step 하나가 중앙 16분 05초를 쓰는데,
+      # 그 안의 Python 전건과 web 전건은 같은 run 의 `ml-engine`·`web` job 이 **이미 병렬로 돌린 것**
+      # 이다(CI run 95 회 실측, 2026-12-08~16). 완료 조건 1(「새 checkout 에서 한 명령으로 build·test」)은
+      # **main 의 모든 push** 와 **그 스크립트·이 워크플로·등식 게이트를 만지는 PR**(D-3)에서 지금처럼
+      # 통째로 잰다 — 그래서 **이 PR 자신이 S-20 을 통째로 돈다**. 나머지 PR 에서 그 등식을 지는 것은
+      # `ml-engine` job 의 one-command 등식 게이트다.
+      #
+      # **닫힌 쪽으로 실패한다**: 바뀐 경로를 셈하지 못하면(base 가 빔 · base 커밋을 못 읽음 ·
+      # `git diff` 실패) 이 step 이 붉어 job 이 거기서 끊기고, **모르는 이벤트는 통째로 도는 쪽**이다.
+      # 이벤트와 base 값은 셸 문면에 끼우지 않고 **환경 변수로** 받는다. 전체 이력은 위 checkout 의
+      # `fetch-depth: 0` 이 이미 준다(contractGate 가 요구한 것과 같은 전제).
+      #
+      # 조건을 보는 자리는 **넷뿐이다** — 아래 Node 툴체인 · web 설치 · 브라우저 apt · S-20 자신.
+      # 중복 래칫은 Kotlin 절의 게이트라 조건 밖이고 지금처럼 늘 돈다(자리를 적지 않는다 — 이 step 이
+      # 옮겨 다녀도 그 문장이 거짓이 되지 않게). 그 수(넷)와 조건식의 글자는 등식 게이트가 든다.
+      #
+      # **이 step 의 `run` 과 `env` 두 줄은 등식 게이트가 글자로 들고, 그 든 글자를 게이트가 돌 때마다
+      # 임시 저장소에서 **든 입력들로** 돌려 결과를 단언한다**(D-9) — 그 수는 게이트의 상수 한 자리에만
+      # 적는다. 일회 측정을 evidence 에 적는 것으로는 회귀를 막지 못하고, 「틀리면 main 의 run 이
+      # 증인」은 PR 갈래에는 거짓이다 — main 의 push 는 늘 통째로 도는 갈래만 지난다. 선례는 밖의
+      # 감시 술어 검사(S-20z4)다.
+      #
+      # `--no-renames` — 이름 바꿈 추적이 켜져 있으면 경로 셋 가운데 하나를 **옮긴** PR 에서 옛 이름이
+      # 목록에 서지 않아 `full=false` 가 된다(닫힌 쪽이 아니다).
+      - name: S-20 조건 계산 (CI 전용)
+        id: ci-only-s20-condition
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" != pull_request ]; then
+            echo "full=true" >> "$GITHUB_OUTPUT"
+            echo "이벤트가 ${EVENT_NAME} 다 — S-20 을 통째로 돈다"
+            exit 0
+          fi
+          [ -n "${BASE_SHA:-}" ] \
+            || { echo "PR 의 base SHA 가 비었다 — 바뀐 경로를 셈할 수 없다(판정 불가)" >&2; exit 1; }
+          git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \
+            || { echo "base 커밋을 읽지 못했다: ${BASE_SHA}(판정 불가)" >&2; exit 1; }
+          changed="$(git diff --name-only --no-renames "${BASE_SHA}...HEAD" --)"
+          full=false
+          while IFS= read -r path; do
+            case "$path" in
+              tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)
+                full=true
+                ;;
+            esac
+          done <<< "$changed"
+          echo "full=${full}" >> "$GITHUB_OUTPUT"
+          echo "S-20 통째로 돌기: ${full} (base ${BASE_SHA})"
 
       # check 가 게이트 전부를 든다 — 컴파일 · ktlint · detekt · sizeGate ·
       # domainDependencyGate · architecture test · compatibilitySmoke.
@@ -126,6 +179,7 @@ jobs:
       # 이유로 붉어진다. 선례가 같은 파일에 있다 — S-20 이 Python 전건을 품게 된 라운드에
       # setup-python·setup-uv 를 바로 위에 더했다.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5.0.0
+        if: ${{ steps.ci-only-s20-condition.outputs.full == 'true' }}
         with:
           node-version-file: web/.nvmrc
           cache: npm
@@ -141,16 +195,23 @@ jobs:
       # 설치하기 위해서다(워크플로에 버전 숫자를 적지 않는다 — `buf`·`.python-version` 과 같은
       # 원칙). S-20 이 같은 명령을 다시 돌리고, `npm ci` 는 **`node_modules` 를 지우고 다시
       # 설치한다** — 두 번째가 빠른 것은 설치본이 남아서가 아니라 **npm 캐시와 setup-node 캐시**
-      # 때문이다(PR #75 리뷰 E 문면 정정).
+      # 때문이다(PR #75 리뷰 E 문면 정정). chore 2026-12-16 — 이 step 도 S-20 과 **같은 조건**을
+      # 본다: S-20 이 돌지 않는 run 에서는 이 설치도 돌지 않으므로 그 두 번은 애초에 없다.
       - name: web 설치 — 잠금 파일 고정판 (CI 전용, S-20 의 web 절 전제)
+        id: ci-only-web-install
+        if: ${{ steps.ci-only-s20-condition.outputs.full == 'true' }}
         working-directory: web
         run: npm ci
 
       - name: Playwright 시스템 의존 설치 (CI 전용, S-20 의 web 절 전제)
+        id: ci-only-playwright-deps
+        if: ${{ steps.ci-only-s20-condition.outputs.full == 'true' }}
         working-directory: web
         run: npx playwright install-deps chromium
 
       - name: one-command-check.sh — 완료 조건 1 (S-20)
+        id: ci-only-one-command-check
+        if: ${{ steps.ci-only-s20-condition.outputs.full == 'true' }}
         run: ./tools/one-command-check.sh
 
       # v5 는 Node 24 를 예비 지원만 하고 기본은 여전히 Node 20 이라 v6 이 최소선이다.
@@ -247,9 +308,15 @@ jobs:
       # M5/5E-1 D-5E-8 — `OPEN-5A-WHEEL-BUILD-HOOK` 종결 증거. wheel 을 만들어 설치본에서
       # `ml_engine.contracts` 재수출 + servicer import 가 `sys.path` 조작 없이 성립하는지
       # 확인한다(test 자체가 저장소 밖 임시 venv 를 만들어 검증한다, 설계 검토 우회 (21)).
+      #
+      # chore 2026-12-16 — 산출물 자리를 `one-command-check.sh` 와 **같은 세 줄**로 맞췄다. 그 등식을
+      # 이제 게이트가 들므로(`tools/one-command-parity.py`) 「뜻은 같고 글자가 다른」 자리를 두지
+      # 않는다. 러너는 매 실행 `/tmp` 를 버리지만 로컬은 아니라, 지우는 쪽이 두 자리의 공통 꼴이다.
       - name: wheel 빌드 + 설치본 재수출 확인 (S-11)
         run: |
-          uv build --wheel -o /tmp/ml-engine-wheel
+          WHEEL_DIR="$(mktemp -d /tmp/ml-engine-wheel.XXXXXX)"
+          trap 'rm -rf "$WHEEL_DIR"' EXIT
+          uv build --wheel -o "$WHEEL_DIR"
           uv run python -m pytest tests/gates/test_wheel_reexport.py -q
 
       # M15/15S 수정 라운드 1(r1 verifier H-1) — **핀 게이트의 수집 완전성**을 고정된 YAML 파서로
@@ -263,12 +330,28 @@ jobs:
       - name: 워크플로 액션 핀 — awk 수집 ↔ YAML 파서 등식 (S-12)
         run: uv run --no-sync python ../tools/workflow-action-pins-parity.py ../.github/workflows
 
+      # chore 2026-12-16(D-2 · D-4) — **스크립트의 세 절 ↔ 세 job 의 명령 등식.** 주석과 리뷰가 지키던
+      # 것을 게이트로 올린다(어긋난 적이 두 번 있다 — F-6 의 `qualityBaseline` · cr-shell H-1 의 중복
+      # 래칫, 둘 다 「job 에는 있는데 스크립트에는 없다」였다). `check` job 이 S-20 을 조건부로 돌게 된
+      # 뒤로 이 등식이 PR 마다 지는 무게가 커졌다: 세 job 이 초록이면 「그 스크립트가 도는 명령은 전부
+      # 이 PR 위에서 돌았고 통과했다」가 기계로 서야 한다.
+      #
+      # **자리가 여기인 사유는 S-12 와 같다** — 고정된 YAML 파서(`pyyaml`)가 lock 으로 핀된 자리는 이
+      # job 뿐이다. **같은 명령 줄이 `one-command-check.sh` 의 Python 절 같은 자리에도 있다** — 그
+      # 게이트가 자기 자신의 줄도 견준다(액션 핀 등식과 같은 꼴). 단계 번호는 M6 의 `S-n` 등록부에
+      # 끼우지 않는다: 그 번호는 M6 문서가 조건별로 가리키는 좌표다(web 절이 `W-n` 을 따로 쓴 까닭).
+      - name: one-command 전건 등식 — 스크립트 세 절 ↔ 세 job
+        run: uv run --no-sync python ../tools/one-command-parity.py ../.github/workflows/ci.yml ../tools/one-command-check.sh
+
   # M7/7A — `web/` 골격의 게이트(ADR 0011 D-5). 별도 job 하나로 둔다(하네스 2026-09-12 「줄일 수
   # 있는 단위는 게이트가 아니라 job」). **사실 관계를 정확히 적는다**(PR #75 리뷰 D): `ml-engine`·
   # `container` job 은 이 slice 에서 무편집이지만 `check` job 은 **편집했다** — S-20 이 web 레인
   # 전건을 품게 되어 그 job 에 Node 툴체인과 Playwright 시스템 의존 step 을 더했다. 소스 겹침도
   # 0 이 아니다: `web/**` 는 Gradle 모듈도 Python 패키지도 아니지만, `check` job 이 S-20 을 통해
-  # **같은 web 명령을 다시 돌린다**(그 이중 실행 비용은 checklist 의 알려진 제한에 등재).
+  # 같은 web 명령을 돌 수 있다. **chore 2026-12-16 — 그 이중 실행은 이제 조건부다**(D-1): S-20 은
+  # main 의 push 와 그 스크립트·이 워크플로·등식 게이트를 만진 PR 에서만 돌고, 그 밖의 PR 에서는
+  # 이 job 이 web 명령을 **도는 유일한 자리**다. 두 자리의 명령이 같다는 것은 그때 주석이 아니라
+  # `ml-engine` job 의 one-command 등식 게이트가 진다.
   #
   # 단계 ID 는 `W-n` 이다. M6 완료 조건의 `S-n` 등록부에 새 번호를 끼우지 않는다 — 그 번호는
   # M6 문서가 조건별로 가리키는 좌표라, 뒤에서 늘리면 그 참조가 가리키는 집합이 조용히 바뀐다.
@@ -352,6 +435,7 @@ jobs:
       # 이것이다 — 한 명령(`install --with-deps`)이면 로컬이 같은 명령을 쓸 수 없어 축약·새
       # 플래그가 생긴다.
       - name: Playwright 시스템 의존 설치 (CI 전용)
+        id: ci-only-playwright-deps
         run: npx playwright install-deps chromium
 
       - name: Playwright chromium 설치 (W-10)
@@ -385,8 +469,10 @@ jobs:
       # ── 여정 e2e(M7/7E-1, D-7E-1·10) ───────────────────────────────────────
       # 여기서 **출하 jar 를 짓는다**. `needs: check` + 산출물 전달을 기각한 이유: `check` 는
       # 실측 12m44s 이고 그것을 기다리면 web 단독 실패도 13분 뒤에 드러난다 — 지금 이 job 은
-      # 독립이고 CI 임계경로는 `check` 가 쥐고 있으므로, 같은 job 에서 짓는 쪽이 총 wall clock
-      # 을 늘리지 않는다(중복 컴파일 비용은 실측 21~59s).
+      # 독립이고, 같은 job 에서 짓는 쪽이 총 wall clock 을 늘리지 않는다(중복 컴파일 비용은 실측
+      # 21~59s). **chore 2026-12-16** — 그때의 「임계경로는 `check` 가 쥔다」는 S-20 이 조건부가 된
+      # 뒤로 Kotlin 을 만지지 않은 PR 에서는 더 이상 참이 아니다(그런 run 의 임계 경로는 `container`
+      # job 이다). 기각의 근거는 **이 job 의 독립성과 중복 컴파일 비용**이고 그 둘은 그대로다.
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961  # v5.7.0
         with:
           distribution: temurin
@@ -395,8 +481,12 @@ jobs:
       # Gradle 캐시 복원 — 이것이 bootJar 를 21s 로 만든다(`container` job 실측).
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c  # v5.0.2
 
+      # chore 2026-12-16 — `${{ github.workspace }}` 대신 `.` 로 적는다. step 의
+      # `working-directory` 는 **`GITHUB_WORKSPACE` 기준**이라 같은 자리를 가리키고(job 기본값 밑으로
+      # 중첩되지 않는다), 식은 YAML 파서가 풀지 못해 등식 게이트가 **판정 불가**로 선다
+      # (`tools/one-command-parity.py`). 이 PR 의 `web` job 이 그 자리를 실제로 돌아 증인이 된다.
       - name: 앱 배포물 빌드 — 여정 e2e 의 입력 (W-12)
-        working-directory: ${{ github.workspace }}
+        working-directory: .
         run: ./gradlew --no-daemon :app:bootJar
 
       # 출하 app.jar + 버릴 Postgres(compose 와 같은 digest) + loopback fake KONEPS 위에서
