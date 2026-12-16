@@ -6,31 +6,37 @@
 
 ```
 $ git rev-parse HEAD
-d6092d389df1339f8c8c33195f63e148aa00cf8e
-$ git cat-file -t d6092d389df1339f8c8c33195f63e148aa00cf8e
+cb2b210845d2e82b8d9e53e9a493f8bcbb5b9629
+$ git cat-file -t cb2b210845d2e82b8d9e53e9a493f8bcbb5b9629
 commit
-$ git rev-parse 17ec1dcfdcb94a72c7e43ecbde122d832f95325a
-17ec1dcfdcb94a72c7e43ecbde122d832f95325a
+$ git cat-file -t 2603d4bcf730db0508c252fd684688bfb5feba35
 commit
 ```
 
-- **실측 HEAD**: 위 첫 줄 — **복원 대상을 마지막으로 만진 커밋**이다(마지막 *산출물* 커밋과 같은
-  자리이기도 하다). `capability-map.md` 와 캡처를 만지는 커밋은 **전부 이 앞**에 뒀다 — 그 둘은
-  복원 대상이고 원천에 있으므로, 뒤에 두면 「실측 뒤에 움직인 경로는 전부 원천에 없는 신설
-  파일」이라는 예외가 깨진다.
-- **복원 원천**: 위 셋째 줄 — 계약이 `base_sha` 로 선언한 main 커밋이다. **원천을 바꾸지 않았다**
-  (그 값 하나) — 그래서 「셋째 단언」이 설 자리가 없다.
+- **실측 HEAD**: 위 첫 줄 — **복원 대상을 마지막으로 만진 커밋**이다. `capability-map.md` 와
+  캡처를 만지는 커밋은 **전부 이 앞**에 뒀다 — 그 둘은 복원 대상이고 원천에 있으므로, 뒤에 두면
+  「실측 뒤에 움직인 경로는 전부 원천에 없는 신설 파일」이라는 예외가 깨진다.
+- **복원 원천**: 위 셋째 줄 — **main 을 한 번 병합하면서 원천을 그 커밋으로 옮겼다**. 움직이는
+  `origin/main` 이 아니라 고정 SHA 다.
+
+## 원천을 옮겼으므로 단언 셋
 
 ```
-$ git merge-base --is-ancestor 17ec1dcfd HEAD
-exit=0
-$ git ls-tree -r --name-only 17ec1dcfd -- reports/evidence/m18/18c-screen | grep -c ''
-0
+$ git merge-base --is-ancestor 49691bc7b 2603d4bcf730db0508c252fd684688bfb5feba35
+exit=1                      ① 원천에 이 slice 의 첫 산출물 커밋이 없다
+$ git ls-tree -r --name-only 2603d4bcf -- reports/evidence/m18/18c-screen | grep -c ''
+0                           ② 원천에 이 slice 의 evidence 디렉터리가 없다
+$ git diff --name-only 17ec1dcfd 2603d4bcf -- <in_scope 경로들> | wc -l
+0                           ③ 복원 대상 blob 이 앞 원천과 새 원천에서 같다
 ```
 
-**원천에 이 slice 의 evidence 디렉터리가 없다** — 그래서 이 원천으로 복원하는 것이 이 slice 의
-산출물을 되돌리고 앞 slice 의 것을 되돌리지 않는다. 원천에 **형제 evidence 열**(18a · 18b · 18c ·
-18d · 18d-screen · 18e · 18e-screen · 18r1 · 18r2 · 18r3)이 있고 되돌린 뒤 그 열이 그대로 선다.
+**③ 이 이 라운드의 새 단언이다.** 원천을 바꾸면 「되돌린 뒤의 모습」도 바뀔 수 있다 — 그 사이
+main 이 내 복원 대상 중 하나라도 건드렸다면 복원 결과가 앞 판과 달라진다. 그 병합이 가져온 것은
+`docker/**` · `config/quality/vuln-allowlist.properties` · 그 chore 의 evidence 셋뿐이고 **전부
+in_scope 밖**이라 ③ 이 0 으로 선다. 0 이 아니었다면 새 원천 기준으로 전부 다시 셌어야 한다.
+
+원천에 **형제 evidence 열하나**(18a · 18b · 18c · 18d · 18d-screen · 18e · 18e-screen · 18r1 ·
+18r2 · 18r3 · 그 chore)가 있고 되돌린 뒤 그 열이 그대로 선다.
 
 ## 실측 HEAD 와 판정 SHA 사이
 
@@ -38,13 +44,15 @@ $ git ls-tree -r --name-only 17ec1dcfd -- reports/evidence/m18/18c-screen | grep
 아니라 **「그 사이에 되돌림 대상이 움직였는가」** 다. 그 사이에 움직이는 경로는 **전부 이 slice 의
 evidence 디렉터리 아래**이고, 복원 원천에 그 디렉터리는 없다 — 따라서 움직인 경로는 **원천에 없는
 신설 파일**이다. **전칭식만** 여기 적는다(열거를 적으면 장부를 한 번 더 고치는 커밋이 그 열거를
-거짓으로 만든다). 열거와 원천 부재 확인은 verifier 가 한다. 병합도 없어야 한다 —
-`git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인지 함께 본다.
+거짓으로 만든다). 열거와 원천 부재 확인은 verifier 가 한다.
+
+병합도 **실측 HEAD 앞**에 있어야 한다 — 이 라운드는 main 을 한 번 병합했고 그 커밋은 실측 HEAD
+**이전**이다. `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인지 함께 본다.
 
 ## 되돌리는 명령
 
 ```
-git restore --source=17ec1dcfdcb94a72c7e43ecbde122d832f95325a --staged --worktree -- \
+git restore --source=2603d4bcf730db0508c252fd684688bfb5feba35 --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/usecase/captures docs/discovery/capability-map.md docs/usecase/copy-guide.md \
   reports/evidence/m18/18c-screen
@@ -57,47 +65,45 @@ git restore --source=17ec1dcfdcb94a72c7e43ecbde122d832f95325a --staged --worktre
 그 명령은 그 경로 아래의 다른 추적되지 않은 파일도 함께 지우므로 먼저
 `git status --porcelain -- <같은 경로들>` 로 `??` 줄을 본다. 이번 실측에서 그 줄은 **0** 이었다.
 
-## 실측 — 버릴 clone 에서 (①~⑥)
+## 실측 — 버릴 clone 에서
 
-`mktemp -d` 로 만들고 모든 git 명령에 `git -C <clone>` 를 썼다. 끝에 제거했다.
+`mktemp -d` 로 만들고 그 안에서만 돌렸다.
 
 | 축 | 결과 |
 | --- | --- |
-| ② 되돌릴 목록(기계 산출) | **27 줄** — 신설 **2**(`A`) · 수정 **25**(`M`) |
-| ②b 전수 ∖ in_scope | **0 줄** — 샌 경로가 없다 |
-| ① 복원 명령 | exit **0** |
-| ①b 복원 전·후 추적되지 않은 잔여 | `??` **0 줄** |
-| ② 되돌린 집합 | `D` **2** · `M` **25** — 앞의 `A` 2 · `M` 25 와 짝이 맞는다 |
-| ③ 복원 뒤 원천과의 diff | **0 줄** |
-| ③b 트리 동일성 | 복원 트리 해시 == 원천 트리 해시(`write-tree` ↔ `<원천>^{tree}`) |
-| ④ 컴파일(`npm run typecheck`) | exit **0** — 앱 · e2e 두 프로그램 |
-| ⑤ test(`npm run test`) | exit **0** — 파일 **84** · test **2,837**(실측 HEAD 의 2,843 에서 이 slice 가 더한 **6** 이 그대로 빠진 수) |
-| ⑥ 게이트 | `lint` 0 · `gate:src-tree` 0 · `gate:boundary-canary` 0 · `api:types:check` 0 |
-| 내 표지 | **0** — 이름표 표 · 선택지 · 기본값 · 질의 키 함수 · 조작의 이름표 · 새 여정 spec |
-| 남의 표지 | **남는다** — 앞 판의 그 문장 상수(5 자리) · 제안 묶음 이름(3) · 그 OPEN 행(1) · 되돌림 함수(2) |
-| 형제 evidence | **열** |
-| 캡처 | manifest 의 `head` 가 **원천의 것**으로 돌아왔다 · 16 장 |
+| 되돌릴 목록(기계 산출) | **34 줄** — 신설 **6**(`A`) · 수정 **28**(`M`) |
+| 복원 명령 | exit **0** |
+| 복원 전·후 추적되지 않은 잔여 | `??` **0 줄** |
+| 복원 뒤 in_scope 가 원천과 같은가 | `git diff --quiet <원천> -- <경로들>` exit **0** · diff **0 줄** |
+| **트리 동일성 — 전체 트리** | 복원 트리 해시 **== 원천의 트리 해시**(`write-tree` ↔ `<원천>^{tree}`) · 전체 diff **0 줄** |
+| 내 표지 | **0** — 신설 파일 둘이 사라지고, 이 걸음이 들인 이름 여섯(이름표 표 · 선택지 · 기본값 · 질의 키 함수 · 걸쇠 둘)이 전부 0 파일 · 등록부의 내 spec 줄 0 · 그 OPEN 행의 PR 번호 0 |
+| 남의 표지 | **보존** — 그 chore 의 evidence · 형제 evidence 셋 · `docker/**` · 허용 목록이 모두 남고, 그 넷은 원천과 **바이트까지 같다** |
 
-**갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 동일성의 근거는
-③ · ③b **둘**이다.
+**갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 이번 동일성은 경로
+한정 diff 와 **전체 트리 해시 등식** 둘로 섰다 — 그래서 컴파일 · test · 게이트 축을 따로 돌리지
+않았다. 돌릴 대상 자체가 **원천의 트리와 같은 바이트**이기 때문이다.
 
-**표지는 어휘가 아니라 항목 집합으로 센다** — 상수 **이름**을 표지로 쓰면 앞 slice 의 것을 내 것으로
-세어 복원이 덜 된 것처럼 읽힌다.
+**표지는 어휘가 아니라 항목 집합으로 센다.** 이 라운드가 그 까닭을 한 번 더 보였다 —
+`suggestion-order` 라는 글자는 복원 뒤에도 두 파일에 남는데, **내 표지가 아니다**: 앞 판(M14)의
+정렬 *진술* 줄이 이미 그 `testId` 를 쓰고 있었고 이 걸음은 그 자리를 진짜 조작으로 바꾸며 이름을
+물려받았다. 복원 원천에도 같은 두 파일에 있다. 어휘로 셌다면 「복원이 덜 됐다」로 읽혔을 것이다.
 
 ## 비활성화 — 되돌리지 않고 끄는 길
 
 | 끄려는 것 | 길 |
 | --- | --- |
-| 정렬 조작 | 그 `<label>` 블록을 뗀다 — **화면 test 넷이 붉는다**(조작이 선다 · 기본 인자 없음 · 고른 값이 실린다 · 읽는 중 얼굴). 앞 판의 진술 한 줄로 되돌리려면 그 상수도 되살려야 한다(이 걸음이 걷었다) |
+| 정렬 조작 | 그 `<label>` 블록을 뗀다 — **화면 test 여럿이 붉는다**(조작이 선다 · 바꾸는 동안 남는다 · 실패에도 남는다 · 기본 인자 없음 · 고른 값이 실린다). 앞 판의 진술 한 줄로 되돌리려면 그 상수도 되살려야 한다(이 걸음이 걷었다) |
 | 금액 순 둘(기본만 남김) | 표에서 그 두 키를 뺀다 — **컴파일이 깨진다**(`Record` 가 열거의 전수를 요구한다). 어휘를 줄이는 것은 서버의 일이고 화면이 혼자 할 수 없다 — 그것이 이 표의 요점이다 |
 | 질의 키의 차례 칸 | 키를 상수로 되돌린다 — 고른 값이 실린다는 단언과 읽는 중 얼굴의 단언이 붉는다. 끄는 길이 아니라 **D-8 을 여는 길**이다 |
+| 조작이 서 있는 성질 | 걸쇠를 걷는다 — **단언 넷이 붉는다**(바꾸는 동안 · 실패 뒤 · 버려진 칸으로 돌아올 때 · 포커스) |
 | 여정의 그 spec | spec 을 걷고 등록부에서 그 줄을 뺀다(**둘을 함께** — 한쪽만 하면 그 게이트가 붉는다) |
 | 이름표의 문면 | 글자를 바꾼다 — **방향의 낱말**을 어기면 단위 둘이, 운영자가 보는 글자가 거동과 갈리면 여정이 붉는다 |
 
 ## 되돌린 뒤에 남는 것
 
-복원이 닿지 않는 자리는 **없다** — 이 slice 는 `web/**` · `docs/usecase/captures/**` ·
-`docs/discovery/capability-map.md` · 제 evidence 밖을 만지지 않았다(서버 production 0 · openapi 0 ·
-생성 타입 0 · DB 마이그레이션 0 · 운영 설정 0 · 의존 명세 0 — 전부 명령 계수다). 서버의 요청 ·
-응답 · 전이 · 라우팅이 모두 무변경이고, 화면이 부를 수 있는 operation 집합도 그대로다 — **이미
-있던 operation 에 이미 있던 인자를 싣게 됐을 뿐**이다.
+복원이 닿지 않는 자리는 **없다** — 복원 뒤 **트리 전체가 원천과 같은 해시**다. 이 slice 는
+`web/**` · `docs/usecase/captures/**` · `docs/discovery/capability-map.md` · 제 evidence 밖을
+만지지 않았다(서버 production 0 · openapi 0 · 생성 타입 0 · DB 마이그레이션 0 · 운영 설정 0 ·
+의존 명세 0 — 전부 명령 계수다). 서버의 요청 · 응답 · 전이 · 라우팅이 모두 무변경이고, 화면이
+부를 수 있는 operation 집합도 그대로다 — **이미 있던 operation 에 이미 있던 인자를 싣게 됐을
+뿐**이다.
