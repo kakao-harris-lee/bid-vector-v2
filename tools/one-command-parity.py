@@ -194,7 +194,7 @@ CONDITION_CASES: tuple[tuple[str, str, int, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 8
+NEGATIVE_CONTROLS = 9
 CONDITION_CASE_COUNT = 9
 S20_COMMAND = "./tools/one-command-check.sh"
 
@@ -362,6 +362,11 @@ class CiSide:
         self.condition_run: str | None = None
         self.condition_env: Any = None
         self.s20_steps: list[dict[str, Any]] = []
+        # **차례**(D-15) — 조건 step 의 자리와 그 출력을 읽는 step 들의 자리. Actions 의 `steps` 문맥은
+        # **이미 돈 step 만** 담으므로, 조건 step 이 뒤로 가면 네 조건식이 빈 문자열을 읽어 거짓이 되고
+        # **모든 이벤트에서** S-20 과 전제 셋이 조용히 건너뛰어진다(verifier R2-2 — 옮기기만 하면 됐다).
+        self.condition_index: int | None = None
+        self.reader_indices: list[int] = []
 
         # 뿌리의 키 집합은 지금 있는 것과 같아야 한다 — 워크플로 수준 `defaults` 가 생기면 모르는
         # 키로 선다(앞 판은 그 자리의 셸만 보았다).
@@ -392,10 +397,14 @@ class CiSide:
             step_id = step.get("id")
             if step_id is not None and not isinstance(step_id, str):
                 raise Unmeasurable(f"{where}: id 가 문자열이 아니다: {step_id!r}")
-            # `if: false` 는 YAML 의 참거짓이라 문자열이 아니다 — 그래도 **그 키가 있다는 것**이
-            # ⓔ 가 막는 것이다(꼴이 아니라 자리). 든 조건식은 글자가 같을 때만 센다.
+            # `if: false` 는 YAML 의 참거짓이라 문자열이 아니다 — 그래도 **그 키가 있다는 것**을
+            # 받는 키의 집합(D-8)이 막는다(꼴이 아니라 자리). 든 조건식은 글자가 같을 때만 센다.
             if step.get("if") == CONDITION_IF:
                 self.if_uses += 1
+                if job_name == CONDITION_JOB:
+                    self.reader_indices.append(index)
+            if job_name == CONDITION_JOB and step_id == CONDITION_STEP_ID:
+                self.condition_index = index
             is_ci_only = bool(step_id) and step_id.startswith(CI_ONLY_PREFIX)
             if is_ci_only:
                 ci_only.add(step_id)
@@ -499,6 +508,15 @@ def _condition_violations(ci: CiSide) -> list[str]:
             lines.append(
                 f"  조건 step 의 env 가 든 것과 다르다 — 찾음 {ci.condition_env!r} · 듦 {CONDITION_ENV!r}"
             )
+    # **차례**(D-15) — 조건 step 은 그 출력을 읽는 step 넷 **모두의 앞**이다. 뒤로 옮기기만 하면 네
+    # 조건식이 아직 돌지 않은 step 을 가리켜 빈 문자열이 되고, 모든 이벤트에서 S-20 이 사라진다.
+    if ci.condition_index is not None and ci.reader_indices:
+        late = [index for index in ci.reader_indices if index < ci.condition_index]
+        if late:
+            lines.append(
+                f"  조건 step 의 자리({ci.condition_index})가 그 출력을 읽는 step {late} 보다 뒤다 — "
+                "아직 돌지 않은 step 의 출력은 빈 문자열이라 조건이 거짓이 된다"
+            )
     if ci.if_uses != CONDITION_IF_USES:
         lines.append(
             f"  조건식을 든 step 이 {ci.if_uses} 개다 — {CONDITION_IF_USES} 이어야 한다({CONDITION_IF})"
@@ -598,35 +616,43 @@ def _negative_control(workflow: Path, script: Path) -> int:
     _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
     plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None))
 
-    # ③ S-20 의 조건을 「언제나 거짓」으로 바꾼다 → 조건식 등식이 붉어야 한다.
-    doc = _load()
-    _s20(doc)["if"] = "${{ false }}"
-    plants.append(("언제나 거짓으로 바꾼 S-20 조건", doc, None))
+    def _condition(doc: dict[str, Any]) -> dict[str, Any]:
+        return _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
 
-    # ④⑤⑥ 조건 step 과 S-20 호출 step 을 **건너뛰거나 삼키게** 만든다 — 받는 키의 집합이 받는다.
-    #     ④⑤ 는 출력이 빈 채로 넘어가 main 의 push 에서도 S-20 이 사라지는 길이고,
-    #     ⑥ 은 전건이 붉어도 job 이 초록인 길이다(= 안 돌린 게이트).
-    doc = _load()
-    _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)["if"] = "${{ false }}"
-    plants.append(("건너뛰게 만든 조건 step", doc, None))
-
-    doc = _load()
-    _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)["continue-on-error"] = True
-    plants.append(("실패를 삼키게 만든 조건 step", doc, None))
-
-    doc = _load()
-    _s20(doc)["continue-on-error"] = True
-    plants.append(("실패를 삼키게 만든 S-20 호출", doc, None))
+    # ③~⑥ **같은 꼴 넷은 표로 접는다** — (이름, 고를 step, 키, 값). 조건 step 과 S-20 호출 step 을
+    #     건너뛰거나 삼키게 만드는 길이고, 받는 키의 집합이 받는다. 앞 둘·셋째는 출력이 빈 채로 넘어가
+    #     main 의 push 에서도 S-20 이 사라지는 길이고, 넷째는 전건이 붉어도 job 이 초록인 길이다
+    #     (= 안 돌린 게이트).
+    for name, pick, key, value in (
+        ("언제나 거짓으로 바꾼 S-20 조건", _s20, "if", "${{ false }}"),
+        ("건너뛰게 만든 조건 step", _condition, "if", "${{ false }}"),
+        ("실패를 삼키게 만든 조건 step", _condition, "continue-on-error", True),
+        ("실패를 삼키게 만든 S-20 호출", _s20, "continue-on-error", True),
+    ):
+        doc = _load()
+        pick(doc)[key] = value
+        plants.append((name, doc, None))
 
     # ⑦ 조건 step 의 `run` 에 가지를 하나 끼운다(첫 매치가 이기므로 경로 셋이 영원히 안 맞는다).
     doc = _load()
-    condition = _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
+    condition = _condition(doc)
     condition["run"] = str(condition["run"]).replace(
         '  case "$path" in\n', '  case "$path" in\n    *) ;;\n', 1
     )
     plants.append(("경로 셋을 영원히 비키는 가지", doc, None))
 
-    # ⑧ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
+    # ⑧ 조건 step 을 그 출력을 읽는 step **뒤로 옮긴다**(D-15) — 옮기기만 하면 네 조건식이 아직 돌지
+    #    않은 step 을 가리켜 빈 문자열이 되고, 모든 이벤트에서 S-20 이 조용히 사라지던 길이다.
+    doc = _load()
+    steps = doc["jobs"][CONDITION_JOB]["steps"]
+    moved = [s for s in steps if s.get("id") == CONDITION_STEP_ID]
+    if len(moved) != 1:
+        raise Unmeasurable(f"음성 대조 — 조건 step 이 {len(moved)} 개다")
+    steps.remove(moved[0])
+    steps.append(moved[0])
+    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None))
+
+    # ⑨ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
     text = script.read_text(encoding="utf-8")
     planted_text = text.replace('\n_step "', '\n_step "심은 줄"; exit 0\n_step "', 1)
     if planted_text == text:
