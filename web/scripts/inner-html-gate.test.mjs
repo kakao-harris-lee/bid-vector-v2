@@ -110,6 +110,19 @@ const HTML_SINK_NAMES = [
  * `beforeHTMLUnsafe` · `replaceWithHTMLUnsafe` **다섯은 이 저장소가 쓰는 판의 그 선언 파일에
  * 없다** — 근거가 MDN 하나뿐이라는 뜻이다. 이 게이트는 타입이 아니라 **구문 트리의 이름**을 보므로
  * 선언이 없어도 돌고, 선언이 들어오기 전에 먼저 서 있는 쪽이 늦는 쪽보다 낫다.
+ *
+ * **막지 않는 것 — 대문자로 적은 맨 식별자 키.** 속성 이름을 **문자열**로 적는 자리는 접어서
+ * 견주므로(대소문자를 가리지 않는 HTML 의 규칙) 문자열 키도 계산된 키도 걸린다. 걸리지 않는 것은
+ * 객체 글자의 **맨 식별자 키**다 — 실측으로 가른 꼴은 이렇다.
+ *
+ *  · `{ SRCDOC: s }`(맨 식별자 키) → **빈 집합**. 이 자리가 그 구멍이다.
+ *  · `{ [K]: s }`(계산된 키에 그 글자를 담은 상수) · `{ ["SRCDOC"]: s }` · `{ "SRCDOC": s }` →
+ *    **걸린다**(계산된 키는 그 안의 글자를 보고, 문자열 키는 접어서 견준다).
+ *  · `{ srcdoc: s }`(맨 식별자 키지만 이름이 그대로) → 걸린다(이름 축의 정확 일치).
+ *
+ * 식별자 가지를 접는 것은 **술어를 한 번 더 바꾸는 일**이고(프로퍼티 이름은 대소문자를 가리므로
+ * 접으면 없는 프로퍼티까지 싱크로 센다), 그 값은 이 자리가 드는 값보다 크다. 그래서 막지 않고
+ * **적어 둔다** — 리뷰가 볼 자리다.
  */
 const SINK_SET_SOURCE = 'MDN Trusted Types API — Injection sink interfaces (TrustedHTML) · 2026-12-12';
 
@@ -134,6 +147,35 @@ const isTestFile = (fileName) => /\.test\.tsx?$/u.test(fileName);
  * 고유하지 않은 자리의 다른 축**이다.
  */
 const DOCUMENT_SINK_NAMES = ['write', 'writeln'];
+
+/**
+ * **속성 이름은 대소문자를 가리지 않는다**(M18 후속 묶음 · 계약 D-15′ — #255 R2-L2).
+ *
+ * `n.srcdoc = s` 의 **프로퍼티** 이름은 가리지만, `setAttribute('SRCDOC', s)` 의 **속성** 이름은
+ * 가리지 않는다 — HTML 이 그렇다. 앞 판은 둘을 똑같이 가려 비교해 대문자로 적은 글자가
+ * 지나갔다. 그래서 **문자열로 적힌 자리에서만** 접어서 견준다(식별자 쪽을 접으면 `innerHtml`
+ * 같은 **없는 프로퍼티**를 싱크로 세는 오탐이 된다).
+ *
+ * **접힘은 ASCII 로만** 한다. 유니코드 접기를 쓰면 켈빈 기호(K) 같은 글자가 `k` 로 접혀 **속성
+ * 이름이 아닌 글자**가 집합에 들어온다 — 같은 함정을 이 저장소가 한 번 겪었다.
+ */
+const foldAscii = (text) => text.replace(/[A-Z]/gu, (one) => one.toLowerCase());
+
+/** 그 노드가 **문자열로 적힌** 이름인가 — 접어서 견줄 자리를 가른다. */
+const isAttributeNameText = (node) =>
+  ts.isStringLiteral(node) || ts.isNoSubstitutionTemplateLiteral(node);
+
+/**
+ * 집합의 멤버인 싱크 이름을 돌려준다(아니면 `null`). 문자열로 적힌 자리는 접어서 견주고,
+ * 돌려주는 것은 **집합에 든 정본 이름**이라 표지가 흔들리지 않는다.
+ */
+const sinkNameOf = (text, folded) => {
+  const exact = HTML_SINK_NAMES.find((one) => one === text);
+  if (exact !== undefined) {
+    return exact;
+  }
+  return folded ? (HTML_SINK_NAMES.find((one) => foldAscii(one) === foldAscii(text)) ?? null) : null;
+};
 
 const nameTextOf = (node) => {
   if (node === undefined || node === null) {
@@ -220,8 +262,9 @@ export function innerHtmlSites(sourceText, fileName = 'anonymous.tsx') {
       바로 아래에서 **그 객체를 받는 멤버 접근**으로만 센다.
     */
     const standing = nameTextOf(node);
-    if (standing !== null && HTML_SINK_NAMES.includes(standing)) {
-      sites.push(`${standing} 이름`);
+    const standingSink = standing === null ? null : sinkNameOf(standing, isAttributeNameText(node));
+    if (standingSink !== null) {
+      sites.push(`${standingSink} 이름`);
     } else if (standing !== null && DETACHED_PARSE_NAMES.includes(standing) && !isTestFile(fileName)) {
       // **떼어낸 해석기는 test 파일에만 선다**(계약 D-33). 제품 코드에서만 센다 — 금지가 아니라
       // 자리를 가르는 축이므로, 같은 글자가 test 파일이면 지나간다.
@@ -393,9 +436,36 @@ describe('계약 갱신 ⑥ 의 새 가지 (D-32~D-36)', () => {
     { 꼴: '틀의 속성(React)', 글자: 'export const A = () => <iframe srcDoc={s} />;', 표지: 'srcDoc 이름' },
     { 꼴: 'DOM 속성 대입', 글자: 'export const f = (n: HTMLIFrameElement, s: string) => { n.srcdoc = s; };', 표지: 'srcdoc 이름' },
     { 꼴: '속성 이름 문자열', 글자: "export const f = (n: Element, s: string) => n.setAttribute('srcdoc', s);", 표지: 'srcdoc 이름' },
+    // **속성 이름은 대소문자를 가리지 않는다**(M18 후속 묶음 — #255 R2-L2). 앞 판은 이 꼴이
+    // 지나갔다. 표지는 **집합의 정본 이름**이라 적힌 글자가 어떻든 흔들리지 않는다.
+    { 꼴: '속성 이름 문자열(대문자)', 글자: "export const f = (n: Element, s: string) => n.setAttribute('SRCDOC', s);", 표지: 'srcdoc 이름' },
+    { 꼴: '속성 이름 문자열(섞인 대소문자)', 글자: "export const f = (n: Element, s: string) => n.setAttribute('SrcDoc', s);", 표지: 'srcdoc 이름' },
     { 꼴: 'execCommand', 글자: "export const f = (s: string) => { document.execCommand('insertHTML', false, s); };", 표지: 'execCommand 이름' },
   ])('D-32 살아 있는 싱크가 다 걸린다 — $꼴', ({ 글자, 표지 }) => {
     expect(asProduct(`${글자}\n`)).toContain(표지);
+  });
+
+  /**
+   * **접힘은 ASCII 로만**(계약 D-15′). 유니코드 접기를 쓰면 켈빈 기호 같은 글자가 라틴 글자로
+   * 접혀 **속성 이름이 아닌 글자**가 집합에 들어온다. 이 음성 대조가 그 과잉을 막는다.
+   */
+  it.each([
+    { 꼴: '켈빈 기호', 이름: 'sr\u212Adoc' },
+    { 꼴: '전각', 이름: 'ｓｒｃｄｏｃ' },
+  ])('속성 이름의 접힘이 ASCII 밖으로 번지지 않는다 — $꼴', ({ 이름 }) => {
+    const body = `export const f = (n: Element, s: string) => n.setAttribute('${이름}', s);\n`;
+
+    expect(asProduct(body)).toStrictEqual([]);
+  });
+
+  /**
+   * **프로퍼티 이름은 접지 않는다** — JS 의 프로퍼티는 대소문자를 가린다. 접으면 `innerHtml`
+   * 처럼 **없는 프로퍼티**에 쓰는 코드가 싱크로 세어져 오탐이 된다.
+   */
+  it('식별자 꼴은 접지 않는다 — 대소문자가 다른 프로퍼티는 싱크가 아니다', () => {
+    const body = 'export const f = (n: Element, s: string) => { (n as never as { innerHtml: string }).innerHtml = s; };\n';
+
+    expect(asProduct(body)).toStrictEqual([]);
   });
 
   /**
@@ -413,13 +483,18 @@ describe('계약 갱신 ⑥ 의 새 가지 (D-32~D-36)', () => {
     expect(asProduct(`export const f = (n: Element, s: string) => { n.${이름}(s); };\n`)).toContain(`${이름} 이름`);
   });
 
-  /** **D-33** — 떼어낸 문서로 해석하는 셋은 **test 파일에만** 선다. */
+  /**
+   * **D-33** — 떼어낸 문서로 해석하는 셋은 **test 파일에만** 선다.
+   *
+   * **계수가 아니라 표지로 센다**(M18 후속 묶음 · 계약 D-15′ — #255 R2-L4). 계수만 보면 **다른
+   * 사유로 선 표지**가 같은 수를 채워도 초록이다 — 이 slice 가 복합 대입에서 이미 걷은 꼴이다.
+   */
   it.each([
-    { 꼴: 'parseFromString', 글자: "new DOMParser().parseFromString(s, 'text/html')" },
-    { 꼴: 'createContextualFragment', 글자: 'r.createContextualFragment(s)' },
-    { 꼴: 'parseHTMLUnsafe', 글자: 'Document.parseHTMLUnsafe(s)' },
-  ])('D-33 제품 코드에서는 걸린다 — $꼴', ({ 글자 }) => {
-    expect(asProduct(`export const f = (s: string, r: Range) => ${글자};\n`).length).toBeGreaterThan(0);
+    { 꼴: 'parseFromString', 글자: "new DOMParser().parseFromString(s, 'text/html')", 이름: 'parseFromString' },
+    { 꼴: 'createContextualFragment', 글자: 'r.createContextualFragment(s)', 이름: 'createContextualFragment' },
+    { 꼴: 'parseHTMLUnsafe', 글자: 'Document.parseHTMLUnsafe(s)', 이름: 'parseHTMLUnsafe' },
+  ])('D-33 제품 코드에서는 걸린다 — $꼴', ({ 글자, 이름 }) => {
+    expect(asProduct(`export const f = (s: string, r: Range) => ${글자};\n`)).toContain(`${이름} 이름(제품 코드)`);
   });
 
   it.each([
@@ -432,13 +507,14 @@ describe('계약 갱신 ⑥ 의 새 가지 (D-32~D-36)', () => {
 
   /** **D-34** — `document` 축은 수신자의 **끝 이름**으로 센다. */
   it.each([
-    { 꼴: '문자열 원소 접근 멤버', 글자: "document['write'](s)" },
-    { 꼴: 'window 를 거친다', 글자: 'window.document.write(s)' },
-    { 꼴: 'globalThis 를 거친다', 글자: 'globalThis.document.writeln(s)' },
-    { 꼴: '괄호', 글자: '(document).write(s)' },
-    { 꼴: '양쪽 다 문자열 원소 접근', 글자: "window['document']['write'](s)" },
-  ])('D-34 수신자의 꼴을 바꿔도 걸린다 — $꼴', ({ 글자 }) => {
-    expect(asProduct(`export const f = (s: string) => { ${글자}; };\n`).length).toBeGreaterThan(0);
+    { 꼴: '문자열 원소 접근 멤버', 글자: "document['write'](s)", 표지: 'document.write' },
+    { 꼴: 'window 를 거친다', 글자: 'window.document.write(s)', 표지: 'document.write' },
+    { 꼴: 'globalThis 를 거친다', 글자: 'globalThis.document.writeln(s)', 표지: 'document.writeln' },
+    { 꼴: '괄호', 글자: '(document).write(s)', 표지: 'document.write' },
+    { 꼴: '양쪽 다 문자열 원소 접근', 글자: "window['document']['write'](s)", 표지: 'document.write' },
+  ])('D-34 수신자의 꼴을 바꿔도 걸린다 — $꼴', ({ 글자, 표지 }) => {
+    // **계수가 아니라 표지로**(계약 D-15′) — 다른 사유로 선 표지가 같은 수를 채워도 초록이던 자리다.
+    expect(asProduct(`export const f = (s: string) => { ${글자}; };\n`)).toContain(표지);
   });
 
   it.each([

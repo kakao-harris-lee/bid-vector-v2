@@ -526,6 +526,27 @@ for (const { sourceFile, name } of inSrcFiles) {
           '— tsc 를 지나고 파일 종류 술어를 비켜 가는 입구다(v M-4)',
       );
     }
+    /*
+      **제품 파일이 `.test.` 모듈을 들여오지 않는다**(M18 후속 묶음 · 계약 D-15′ — #255 R2-L3).
+
+      이 저장소는 「떼어낸 해석기는 test 파일에만 선다」를 **파일 이름**으로 가른다. 그래서 제품
+      코드가 `*.test.ts` 모듈의 함수를 들여오면 그 가름을 **돌아 나간다** — 이름이 test 라서
+      그 축이 지나가고, 실제로는 제품이 그 능력을 쓴다. 그 모듈에 빈 test 하나만 두면 vitest 도
+      지나간다(일부러 피해 가는 꼴이고, 리뷰가 볼 자리다).
+
+      기존 걷기에 **간선 한 종류**를 더하는 것으로 닫힌다 — 이 루프가 이미 모든 src 파일의 모든
+      지정자를 돌고 있다. 해석한 **실제 경로**로 가르므로 지정자의 글자를 바꿔도 빠져나가지 못한다.
+    */
+    if (!isTestFile(name)) {
+      const importedReal = resolveSpecifierReal(imported.fileName, sourceFile.fileName);
+      if (importedReal !== undefined && isTestFile(importedReal)) {
+        fail(
+          `제품 파일이 test 모듈을 들여온다: ${name} → ${imported.fileName} ` +
+            '— 파일 이름으로 가르는 축을 돌아 나가는 길이다(계약 D-15′)',
+        );
+      }
+    }
+
     const verdict = classifyApiSpecifier(imported.fileName, sourceFile.fileName);
     if (verdict === 'client') {
       apiImporters.add(name);
@@ -1198,7 +1219,7 @@ if (finishIfFailed()) return;
 console.log(
   `컴파일 경계 전제 성립: src 는 web/ 안의 실디렉터리 · rootDir=src · include=["src"] · exclude 없음 · allowJs 꺼짐 · ` +
     `paths 없음 · resolveJsonModule=false 명시 · types == ${JSON.stringify(EXPECTED_TYPES)} · src 안 타입 참조 지시 0 · src 안 파일 참조 지시가 src 밖을 가리키지 않음 · src 안 lib 참조 지시 0 · web/ 심볼릭 링크 0(설치본·빌드·실행 산출물 제외) · src 안 파일 종류 == {ts,tsx,css} · 프로그램 파일 ${programFiles.length}(src 안 ${inSrcFiles.length}) 전부 ` +
-    `src·node_modules 안 · **이 프로그램 안에서** ${API_CLIENT_PACKAGE} import 집합 == {${API_CALL_SITE}}(TS 프로그램 한정 — 전수는 번들 층이 센다) · 호출 능력 간선(import·재수출·동적) 집합 == {src/api/queries.ts} · 그 능력의 심볼 참조가 그 밖에서 0 · 재수출 0 · 호출 자리에서 **TS 가 client 로 해석한** import 는 이름 지정 하나 · 그 자리의 export **선언 종류**가 전부 허용 집합 {FunctionDeclaration, TypeAlias, Interface} 안(TypeChecker — 모르는 종류는 기본 위반) · 비리터럴 동적 import 0 · src 안 쿼리 접미 import 0 · src 안 import.meta 멤버 == {env} · src 안 DOM 스타일 읽기(getComputedStyle·getPropertyValue) 0 · css custom property 값이 토큰 모양 · **Vite 가 해석한** publicDir == ${publicDirVerdict}(단축 속성·문자열·계산식이 한 값으로 접힌다) · web/public 없음 · ` +
+    `src·node_modules 안 · **이 프로그램 안에서** ${API_CLIENT_PACKAGE} import 집합 == {${API_CALL_SITE}}(TS 프로그램 한정 — 전수는 번들 층이 센다) · 호출 능력 간선(import·재수출·동적) 집합 == {src/api/queries.ts} · 그 능력의 심볼 참조가 그 밖에서 0 · 재수출 0 · 호출 자리에서 **TS 가 client 로 해석한** import 는 이름 지정 하나 · 그 자리의 export **선언 종류**가 전부 허용 집합 {FunctionDeclaration, TypeAlias, Interface} 안(TypeChecker — 모르는 종류는 기본 위반) · 비리터럴 동적 import 0 · src 안 쿼리 접미 import 0 · **제품 파일 → test 모듈** import 간선 0 · src 안 import.meta 멤버 == {env} · src 안 DOM 스타일 읽기(getComputedStyle·getPropertyValue) 0 · css custom property 값이 토큰 모양 · **Vite 가 해석한** publicDir == ${publicDirVerdict}(단축 속성·문자열·계산식이 한 값으로 접힌다) · web/public 없음 · ` +
     `번들 그래프 경계 플러그인이 plugins·worker.plugins 두 자리에 원소로 등재됨(활성은 카나리 W-8 이 잰다).`,
 );
 }

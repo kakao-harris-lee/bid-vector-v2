@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { removedCasesQueryKey } from '../api/queryKeys';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
-import { restoredNoticeTextOf } from '../display/bidBoxDisplay';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
@@ -2825,6 +2826,36 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
     );
   });
 
+  /**
+   * **첫 담기의 답도 응답의 상태가 정한다**(M18 후속 묶음 · 계약 D-7′ ⓒ).
+   *
+   * 앞 판은 다시 담는 가지만 응답을 읽고 **첫 담기 가지는 고정 문장**이었다. 담기의 문이 새로
+   * 담은 건도 마감 판정을 지나게 하므로 그 문장은 참이 아닐 수 있다. 글자는 표시층에서 온다.
+   */
+  it('처음 담은 건이 「관심」이 아니면 그 상태의 이름이 알림에 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'DEADLINE_PASSED_UNRECORDED' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-add-case'));
+
+    const toast = await screen.findByTestId('toast');
+    expect(
+      within(toast).getByText(addedNoticeTextOf('added', 'DEADLINE_PASSED_UNRECORDED')),
+    ).toBeTruthy();
+  });
+
+  it('처음 담은 건이 「관심」이면 앞 판과 같은 한 줄이다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'WATCHING' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-add-case'));
+
+    const toast = await screen.findByTestId('toast');
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'WATCHING'))).toBeTruthy();
+  });
+
   it('담기가 실패하면 그 사실이 뜨고 다시 시도가 있다', async () => {
     mocked.listBidCases.mockResolvedValue([]);
     mocked.addBidCase.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
@@ -3062,14 +3093,37 @@ describe('화면 C — 건을 내려놓는다', () => {
    * 가지가 먼저 받으므로, 배경 재조회가 돌아도 그 얼굴이 적재 얼굴로 덮이지 않는다 — 분기의
    * 차례가 그 성질이다(「뺀 건인가」가 「돌고 있는가」보다 앞이다).
    */
-  it('뺀 건이 읽혔으면 적재 얼굴이 서지 않는다', async () => {
+  it('뺀 건이 읽혔으면 적재 얼굴이 서지 않는다 — 재조회가 도는 동안에도', async () => {
     mocked.listBidCases.mockResolvedValue([]);
-    mocked.listRemovedBidCases.mockResolvedValue([{ ...CASE, state: 'REMOVED_FROM_BID_BOX' }]);
-    renderScreen();
+    const removed = [{ ...CASE, state: 'REMOVED_FROM_BID_BOX' as const }];
+    mocked.listRemovedBidCases.mockResolvedValue(removed);
+    const { client } = renderScreen();
 
     await screen.findByTestId('worksheet-removed-note');
     expect(screen.queryByTestId('worksheet-removed-loading'), '뺀 건의 얼굴이 적재 얼굴로 덮였다').toBeNull();
     expect(screen.queryByTestId('worksheet-restore-case')).not.toBeNull();
+
+    /*
+      **이름이 말하는 것을 본문이 잰다**(M18 후속 묶음 · 계약 D-8). 앞 판은 「배경 재조회가 돌아도
+      덮이지 않는다」를 잠근다고 적었지만 **재조회를 한 번도 일으키지 않았다** — 적재 얼굴을 뺀 건
+      가지보다 앞에 두는 바꿔치우기가 그대로 초록이었다.
+
+      여기서 **끝나지 않는 재조회**를 건다. 그 사이 `isFetching` 이 참이고 장은 그대로이므로,
+      분기의 차례가 뒤집히면(「돌고 있는가」가 「뺀 건인가」보다 앞) 적재 얼굴이 선다.
+    */
+    mocked.listRemovedBidCases.mockReturnValue(new Promise(() => undefined));
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: removedCasesQueryKey('REAL') });
+    });
+
+    await waitFor(() => {
+      expect(
+        client.isFetching({ queryKey: removedCasesQueryKey('REAL') }),
+        '재조회가 돌지 않아 이 단언이 공허하다',
+      ).toBeGreaterThan(0);
+    });
+    expect(screen.queryByTestId('worksheet-removed-loading'), '재조회 중에 적재 얼굴이 섰다').toBeNull();
+    expect(screen.queryByTestId('worksheet-restore-case'), '재조회 중에 뺀 건의 자리가 사라졌다').not.toBeNull();
   });
 
   /**
@@ -3715,13 +3769,42 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
     expect(link.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
   });
 
-  it('공고 쪽 사유에서는 그 링크가 서지 않는다', async () => {
-    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' });
+  /**
+   * **사유 전수로 가른다**(M18 후속 묶음 · 계약 D-14).
+   *
+   * 앞 판은 **그 값 하나 + 아닌 값 하나**만 쟀다 — 입력으로 풀리는 사유가 **둘이 되는 날** 그
+   * 링크가 서지 않아도 전건이 초록이다. 사유의 목록을 손으로 적지 않고 **표의 키**에서 뽑아,
+   * 풀리는 사유가 늘면 이 단언이 먼저 붉게 한다.
+   */
+  it.each(
+    (Object.keys(LICENSE_UNCERTAIN_REASON_DISPLAY) as readonly (keyof typeof LICENSE_UNCERTAIN_REASON_DISPLAY)[]).map(
+      (reason) => ({ reason }),
+    ),
+  )('$reason — 링크는 입력으로 풀리는 사유에만 선다', async ({ reason }) => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: reason });
     renderScreen();
     await askPrice();
-
     await screen.findByTestId('qualification');
-    expect(screen.queryByTestId('license-input-link')).toBeNull();
+
+    const link = screen.queryByTestId('license-input-link');
+    if (reason === LICENSE_REASON_SOLVED_BY_INPUT) {
+      expect(link, `${reason}: 입력으로 풀리는데 링크가 없다`).not.toBeNull();
+      expect(link?.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
+    } else {
+      expect(link, `${reason}: 입력으로 풀리지 않는데 링크가 섰다`).toBeNull();
+    }
+  });
+
+  /**
+   * **사유 다섯의 문면이 서로 다르다**(계약 D-14) — 같은 글자가 둘이면 운영자는 **무엇이
+   * 막혔는지** 가릴 수 없고, 한 사유의 문면을 고치다 다른 사유의 뜻을 바꿔도 조용하다.
+   */
+  it('사유마다 문면이 서로 다르다', () => {
+    const reasons = Object.values(LICENSE_UNCERTAIN_REASON_DISPLAY);
+    const whys = reasons.map((one) => one.why);
+
+    expect(reasons.length, '사유가 비면 아래 등식이 공허하다').toBeGreaterThan(1);
+    expect(new Set(whys).size, '같은 문면을 쓰는 사유가 있다').toBe(whys.length);
   });
 });
 
@@ -3968,7 +4051,7 @@ describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => 
 
     await waitFor(() =>
       expect((screen.getByTestId('toast').textContent ?? '')).toContain(
-        restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED'),
+        addedNoticeTextOf('restored', 'DEADLINE_PASSED_UNRECORDED'),
       ),
     );
   });

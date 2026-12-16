@@ -15,7 +15,7 @@ import {
   exitStateLossOf,
   REMOVED_FROM_BID_BOX_TEXT,
   RESTORE_TO_BID_BOX_LABEL,
-  restoredNoticeTextOf,
+  addedNoticeTextOf,
   STATE_TAB,
   tabOf,
   type BidBoxActionKind,
@@ -1538,7 +1538,7 @@ describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
 
     await waitFor(() =>
       expect((screen.getByTestId('toast').textContent ?? '')).toContain(
-        restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED'),
+        addedNoticeTextOf('restored', 'DEADLINE_PASSED_UNRECORDED'),
       ),
     );
   });

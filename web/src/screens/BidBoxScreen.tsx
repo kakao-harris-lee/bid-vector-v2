@@ -33,7 +33,7 @@ import {
   isBidBoxSelection,
   REMOVED_FROM_BID_BOX_TEXT,
   RESTORE_TO_BID_BOX_LABEL,
-  restoredNoticeTextOf,
+  addedNoticeTextOf,
   selectionShows,
   stateMeaningsOf,
   tabOf,
@@ -311,7 +311,7 @@ export function BidBoxScreen() {
       addBidCase({ noticeNumber: row.noticeNumber, noticeRound: row.noticeRound, bidKind: row.bidKind }),
     onSuccess: async (updated) => {
       // **응답의 상태가 답을 정한다**(D-12 ⓑ) — 빼 둔 사이에 마감이 지났으면 「관심」이 아니다.
-      show({ text: restoredNoticeTextOf(updated.state) });
+      show({ text: addedNoticeTextOf('restored', updated.state) });
       await queryClient.invalidateQueries({ queryKey });
       await queryClient.invalidateQueries({ queryKey: ['timeline'] });
     },

@@ -16,6 +16,7 @@ import { nameSourcesInPage } from './touchMeasure';
 import {
   ABSENT_NOT_ENTERED,
   assertOnlyAllowedOperations,
+  cancelEditSessionQuietly,
   journeyContext,
   signIn,
   UNJUDGED_LABEL,
@@ -190,10 +191,7 @@ async function clearWatchCondition(page: Page): Promise<string | null> {
   });
   if (!confirmed.ok()) {
     // 적용이 안 됐으면 **세션을 닫아** 다음 실행의 `begin` 을 막지 않는다.
-    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
-      headers,
-      data: { commandId: `teardown-cancel-${stamp}` },
-    });
+    await cancelEditSessionQuietly(page, sessionId, headers, `teardown-cancel-${stamp}`);
     return `되돌림 적용이 거부됐다(confirm ${confirmed.status()})`;
   }
   return null;

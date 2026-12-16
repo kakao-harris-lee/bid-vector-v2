@@ -1,9 +1,17 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
+import { SUGGESTION_ORDER_CONTROL_LABEL, SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
 import type { SuggestionOrder } from '../../src/api/queries';
-import { clearStrategyTerms, signIn, type NoticeRow } from './shared';
+import {
+  cancelEditSessionQuietly,
+  clearStrategyTerms,
+  expectNoHorizontalOverflow,
+  signIn,
+  type NoticeRow,
+} from './shared';
 import { teardownMessage, teardownStep } from './teardown';
+import { TEXT_RATIO } from '../../scripts/contrast.mjs';
+import { measureContrastInPage } from './contrastMeasure';
 import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
 
 /**
@@ -20,6 +28,9 @@ import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
  * 래칫의 web 축(한도 0)에 걸리고, 무엇보다 **이 여정의 과녁이 아니다**. 그래서 조건은 그 화면이
  * 부르는 같은 operation 으로 세우고, 재는 것은 **정렬 조작** 하나로 둔다.
  */
+/** 이 조작의 표지 — 네 자리가 같은 글자를 적지 않게 한 자리에 둔다. */
+const ORDER_CONTROL_TEST_ID = 'suggestion-order';
+
 const KEYWORD_FIELD = 'REQUIRED_KEYWORD';
 const WATCH_TERM = '합성';
 
@@ -62,11 +73,8 @@ async function watchFor(page: Page, term: string): Promise<readonly string[]> {
     });
     expect(applied.ok(), `감시 조건을 적용하지 못했다(${applied.status()})`).toBe(true);
   } catch (thrown) {
-    // **연 세션을 닫고 원래 실패를 다시 던진다** — 치우느라 진단을 덮지 않는다.
-    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
-      headers,
-      data: { commandId: `order-cancel-${stamp}` },
-    });
+    // **연 세션을 닫고 원래 실패를 다시 던진다** — 치우느라 진단을 덮지 않는다(그 도우미가 삼킨다).
+    await cancelEditSessionQuietly(page, sessionId, headers, `order-cancel-${stamp}`);
     throw thrown;
   }
   return before;
@@ -84,7 +92,7 @@ async function pick(page: Page, value: SuggestionOrder): Promise<Listing> {
   );
   // **이름표로 고른다** — 운영자가 보는 글자에서 출발해야 「그 이름표가 그 거동을 낸다」가 선다
   // (값으로 고르면 이름표가 엇바뀌어도 이 여정이 초록이다).
-  await page.getByTestId('suggestion-order').selectOption({ label: SUGGESTION_ORDER_LABEL[value] });
+  await page.getByTestId(ORDER_CONTROL_TEST_ID).selectOption({ label: SUGGESTION_ORDER_LABEL[value] });
   const response = await read;
   return {
     rows: (await response.json()) as readonly NoticeRow[],
@@ -149,7 +157,7 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   await page.reload();
 
   // 전제 — 제안이 서야 조작이 선다(계약 D-5).
-  const control = page.getByTestId('suggestion-order');
+  const control = page.getByTestId(ORDER_CONTROL_TEST_ID);
   await expect(control, '감시 조건을 세웠는데 제안이 서지 않았다').toBeVisible();
 
   /*
@@ -163,12 +171,59 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   */
   await page.setViewportSize({ width: 390, height: 844 });
   const measured = await page.evaluate(measureInPage);
-  const box = measured.targets.find((one) => one.testId === 'suggestion-order');
+  const box = measured.targets.find((one) => one.testId === ORDER_CONTROL_TEST_ID);
 
   expect(box, '좁은 폭에서 정렬 조작을 재지 못했다 — 서 있지 않거나 표지가 바뀌었다').toBeDefined();
   expect(Math.min(box!.width, box!.height), `정렬 조작의 변이 ${MIN_TOUCH_PX}px 하한에 못 미친다`).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
   expect(measured.offscreen, '좁은 폭에서 뷰포트 밖으로 나간 타깃이 있다').toStrictEqual([]);
-  expect(measured.overflow, '좁은 폭에서 가로로 넘친다').toBe(0);
+  expectNoHorizontalOverflow(measured.overflow, '정렬 조작이 선 좁은 폭의 홈');
+
+  /*
+    **어두운 판에서도 이 조작의 대비를 잰다**(M18 후속 묶음 · 계약 D-6′).
+
+    그 화면의 대비 게이트는 **감시 조건이 없는 계정**으로 돌아 제안이 비고, 그러면 이 조작이
+    서지 않아 **아무것도 재지 못한다**(터치에서 겪은 것과 같은 자리다). 그 게이트의 상태 표에 새
+    상태를 세우는 값은 크다 — 두 레인이 그 표를 함께 읽고, 전역 상태를 되돌릴 자리가 없다.
+    그래서 조작이 **실제로 서는** 이 spec 이 그 게이트의 **재는 함수와 문턱을 들여와** 잰다
+    (수와 식을 다시 적지 않는다).
+
+    두 판 모두 돈다 — 한 판에서만 못 미치는 색이 실제로 있었다(그 게이트가 두 판을 도는 까닭).
+  */
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    const contrast = await page.evaluate(measureContrastInPage);
+    /*
+      **이름표도 범위다**(계약 D-21). 조작의 글자만 추리면 그 **이름표**가 빠진다 — 그 글자는
+      `<label>` 안의 형제라 표지 사슬에 조작의 `testId` 가 없다. 둘은 같은 묶음으로 서므로 한쪽만
+      재면 다른 쪽이 어두운 판에서 무너져도 조용하다. 이름표는 **표시층의 그 상수**로 집는다
+      (글자를 다시 적지 않는다).
+    */
+    const mine = contrast.texts.filter(
+      (one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`) || one.text === SUGGESTION_ORDER_CONTROL_LABEL,
+    );
+
+    /*
+      **비공허를 둘로 나눠 센다**(계약 D-25). 합쳐 세면 **이름표 하나가 그 가드를 채운다** —
+      값 글자를 집는 선택자가 빗나가도 조용히 통과했다(실측: 필터의 조작 표지를 다른 이름으로
+      바꾸니 그대로 지나갔다. 이름표를 범위에 넣기 전에는 같은 변이가 붉었다). 두 축을 각각
+      **비교 앞에** 세운다.
+    */
+    expect(
+      mine.some((one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`)),
+      `${mode}: 조작의 값 글자를 재지 못했다`,
+    ).toBe(true);
+    expect(
+      mine.some((one) => one.text === SUGGESTION_ORDER_CONTROL_LABEL),
+      `${mode}: 조작의 이름표를 재지 못했다`,
+    ).toBe(true);
+    expect(
+      mine
+        .filter((one) => one.ratio < TEXT_RATIO)
+        .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`),
+      `${mode}: 정렬 조작의 글자가 ${TEXT_RATIO}:1 에 못 미친다`,
+    ).toStrictEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 
   const high = await pick(page, 'BASE_AMOUNT_DESC');
 

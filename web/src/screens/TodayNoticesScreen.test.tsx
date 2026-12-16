@@ -5,6 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
+import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
 import { suggestionsQueryKey } from '../api/queryKeys';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
@@ -516,19 +518,48 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
    * 부재 값으로 그리면 「이번 답에 빠졌다」로 읽히는데, 그 빈 칸은 원문에 없었거나 있었으나 버려진
    * 것이라 줄 단위로 가를 수 없다. 갈래 칸이 아니라 **값의 유무**로 가른다.
    */
-  it('현장 지역이 있으면 받은 글자 그대로 금액 위에 선다', async () => {
-    const region = '강원특별자치도 평창군';
-    mocked.searchNotices.mockResolvedValue(
-      {
-        rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED', constructionSiteRegion: region }],
-        total: 1,
-        resultState: 'MATCHED',
+  /**
+   * **두 카드가 같은 줄을 그린다**(M18 후속 묶음 · 계약 D-13).
+   *
+   * 앞 판은 **검색 카드만** 쟀다 — 제안 카드의 같은 줄은 단언이 0 이었고, 거기서만 줄을 걷어도
+   * 전건이 초록이었다. 같은 몸을 두 번 적는 대신 **카드 종류를 표로 돌린다**(종류가 느는 날
+   * 행 하나가 는다).
+   */
+  it.each([
+    {
+      kind: '검색 카드',
+      stub: (region: string) => {
+        mocked.searchNotices.mockResolvedValue({
+          rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED' as const, constructionSiteRegion: region }],
+          total: 1,
+          resultState: 'MATCHED' as const,
+        });
       },
-    );
+      enter: async () => {
+        await searchFor('SYN-7E1');
+      },
+      cardTestId: `notice-card-${NOTICE.noticeNumber}`,
+    },
+    {
+      kind: '제안 카드',
+      stub: (region: string) => {
+        mocked.listSuggestions.mockResolvedValue({
+          computedAt: COMPUTED_AT,
+          rows: [{ ...SUGGESTION, noticeFactsState: 'OBSERVED' as const, constructionSiteRegion: region }],
+          total: 1,
+          resultState: 'MATCHED' as const,
+        });
+      },
+      enter: async () => undefined,
+      cardTestId: `suggestion-card-${SUGGESTION.noticeNumber}`,
+    },
+  ])('$kind — 현장 지역이 있으면 받은 글자 그대로 금액 위에 선다', async ({ stub, enter, cardTestId }) => {
+    const region = '강원특별자치도 평창군';
+    stub(region);
     renderScreen();
-    await searchFor('SYN-7E1');
+    await enter();
 
-    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const card = await screen.findByTestId(cardTestId);
     const line = within(card).getByTestId('notice-site-region');
 
     // **보이는 글자는 값뿐이고 이름은 보조기기에만 남는다**(계약 D-27 · 카드의 사실 줄 관례).
@@ -1131,8 +1162,50 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
     fireEvent.click(within(card).getByRole('button', { name: /담기/u }));
 
     const toast = await screen.findByTestId('toast');
-    expect(toast.textContent).toContain('입찰함에 담았습니다');
+    // **「관심」이면 앞 판과 같은 한 줄이다**(D-7′) — 꼬리가 붙지 않는다. `getByText` 는 기본이
+    // 정확 일치라 꼬리가 붙는 날 이 자리가 먼저 붉는다(알림의 닫기 버튼은 제 글자를 따로 든다).
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'WATCHING'))).toBeTruthy();
     expect(within(toast).queryByRole('button', { name: '실행 취소' })).toBeNull();
+  });
+
+  /**
+   * **담기의 답은 응답의 상태가 정한다**(M18 후속 묶음 · 계약 D-7′).
+   *
+   * 담기의 문은 **새로 담은 건도 마감 판정을 지나게** 한다 — 이미 마감이 지난 공고를 담으면
+   * 응답이 곧 「마감 지남」이다. 앞 판은 고정 문장이라 그 사실을 말하지 않았다. 글자는 표시층의
+   * 그 함수에서 오고 이 자리가 지어내지 않는다.
+   */
+  it('담긴 건이 「관심」이 아니면 그 상태의 이름이 알림에 선다', async () => {
+    mocked.addBidCase.mockResolvedValue({
+      caseId: 7,
+      noticeNumber: NOTICE.noticeNumber,
+      noticeRound: NOTICE.noticeRound,
+      bidKind: 'REAL',
+      state: 'DEADLINE_PASSED_UNRECORDED',
+      caseVersion: 0,
+      nextCheckpointKind: 'DEADLINE',
+      nextCheckpointAt: NOTICE.deadlineAt,
+      overdue: false,
+      reconciliationCandidate: false,
+      // M14/14E — 공고 읽기 투영. 이 고정물은 그 축을 모델링하지 않으므로
+      // 「공고 행이 없다」를 둔다(새 문면을 들이지 않는다). 카드가 그 칸을
+      // 쓰기 시작하면 그 slice 가 값을 세운다.
+      noticeKnown: false,
+      noticeTitle: null,
+      demandAgencyName: null,
+      noticeAgencyName: null,
+    });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    fireEvent.click(within(card).getByRole('button', { name: /담기/u }));
+
+    const toast = await screen.findByTestId('toast');
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'DEADLINE_PASSED_UNRECORDED'))).toBeTruthy();
+    expect(toast.textContent, '상태의 이름이 서지 않았다').toContain(
+      BID_CASE_STATE_DISPLAY.DEADLINE_PASSED_UNRECORDED.label,
+    );
   });
 
   /** 제안 카드에서도 담긴다(§6.2 B 「같은 카드·같은 버튼」) — 검색 결과만의 능력이 아니다. */
@@ -1548,9 +1621,10 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
   /**
    * **바꾸는 동안 앞 차례의 목록이 새 차례인 것처럼 보이지 않는다**(계약 D-8).
    *
-   * 차례가 **질의 키의 한 칸**이라 키가 갈리면 그 칸에 캐시된 장이 없고, 그래서 읽는 중 얼굴이
-   * 그 사이를 든다 — 새 꼴을 짓지 않고 그 성질을 여기서 잠근다. 응답을 쥐고 있는 동안 **목록이
-   * 사라지고** 읽는 중 얼굴이 서는 것을 본다.
+   * 차례가 **질의 키의 한 칸**이라 **처음 가는** 차례에는 그 칸에 장이 없고, 그래서 읽는 중 얼굴이
+   * 그 사이를 든다(그 사실의 자리는 `suggestionsQueryKey` 의 문단이다 — 되돌아가는 길은 다르다).
+   * 새 꼴을 짓지 않고 그 성질을 여기서 잠근다: 응답을 쥐고 있는 동안 **목록이 사라지고** 읽는 중
+   * 얼굴이 서는 것을 본다.
    */
   it('차례를 바꾸면 읽는 중 얼굴이 서고 앞 목록이 남지 않는다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
@@ -1716,6 +1790,31 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
     expect(screen.queryByTestId('suggestion-order'), '버려진 칸으로 돌아오자 조작이 사라졌다').not.toBeNull();
     release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+  });
+
+  /**
+   * **고른 뒤의 빈 결과에는 조작이 남는다 — 뜻한 거동이다**(M18 후속 묶음 · 계약 D-4).
+   *
+   * 「제안이 정말 없는 빈 얼굴에는 서지 않는다」는 **고르지 않은** 방문의 규칙이다. 한 번 고른
+   * 사람에게서 조작을 걷으면 그 차례가 빈 순간 **다른 차례로 돌아갈 길이 사라진다** — 화면을
+   * 떠났다 와야 한다. 그래서 빈 얼굴은 조작 **아래**에 선다.
+   */
+  it('고른 차례의 결과가 비어도 조작이 서고 빈 얼굴이 그 아래에 선다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'MATCHED' });
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+
+    const empty = await screen.findByTestId('suggestions-empty');
+    const control = screen.getByTestId('suggestion-order');
+    expect(control, '고른 뒤 빈 결과에서 조작이 사라졌다').not.toBeNull();
+    // **차례가 뒤가 아니라 앞이다** — 빈 얼굴 위에 서야 다른 차례로 갈 수 있다.
+    expect(
+      control.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING,
+      '빈 얼굴이 조작보다 앞에 섰다',
+    ).toBeTruthy();
   });
 
   /** **첫 읽기가 끝나기 전에는 서지 않는다**(계약 D-13 ⓒ — 빈 목록으로 끝나면 깜빡인다). */
