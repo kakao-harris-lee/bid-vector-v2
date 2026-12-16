@@ -64,17 +64,23 @@ base 빔 · base 를 못 읽음 → **붉음**. PR 갈래에는 「바뀐 경로
 
 ## acceptance
 
-| 명령 | 종료 코드 | 핵심 결과 |
-|---|---|---|
-| `./tools/one-command-check.sh` 통째로 (빌드 래퍼로) | **0** | `완료 — Kotlin 전건 + Python 전건 + web 전건 통과`. Kotlin `BUILD SUCCESSFUL in 18m 9s` · `qualityBaseline` · pytest `1762 passed` · wheel `1 passed` · vitest `2853 passed` · 여정 `통과 56 · flaky 0 · 건너뜀 0 · 중단 0 · spec 16/16` |
-| 같은 명령의 **앞 실행** | 1 | `:app:test` 의 `SnapshotExtractionE2ETest` 둘이 FAILED(`1371 tests completed, 2 failed`). **내 변경과 무관하다** — 그 실행은 다른 레인의 전건이 함께 돌 때 시작됐고, 호스트가 빈 뒤 같은 HEAD 에서 그 클래스를 표적 재실행하니 `tests 10 · failures 0`(캐시 적중이 아니라 실제 실행 · 73.9s)이었다. 이 slice 의 diff 는 Kotlin·fixture 를 하나도 만지지 않고, 병합이 들여온 main 의 변경도 그 경로 밖이다 |
-| job `ml-engine` 의 명령 전부 | 0 | 위 스크립트의 Python 절이 곧 그 열이다(등식을 게이트가 든다). 새 게이트의 출력: `… 45 줄 · CI 전용 id 6 · 조건식을 든 step 4 · 음성 대조 8 전부 붉음 · 조건 step 의 든 글자를 9 입력으로 돌려 전부 기대대로` |
-| 중복 래칫의 네 축(스크립트를 만졌으므로) | 0 | 셸 축 `5 / 허용 5` — 짝이 늘지 않았다. 다른 세 축도 한도 그대로 |
-| `./tools/workflow-step-refs-check.sh .github/workflows` (S-20z) | 0 | `job 6 · id 21 · steps.<id> 참조 22 · 매달린 참조 0` — **조건 step 의 자리를 옮긴 뒤에도 수가 그대로다**(그 수는 이제 그 스크립트 머리 주석에도 적혀 있다) |
-| `./tools/pulse-workflow-check.sh` (S-20z3) | 0 | 정본 구조 등식 · 변이 음성 대조 40 전부 붉음 |
-| `./tools/pulse-check-guard.sh` (S-20z4) | 0 | 경우 44 전부 (종료 코드, 사유 표지) 등식 |
-| `./tools/workflow-action-pins-check.sh .github/workflows` (S-20z2) | 0 | `uses 25 건(핀 25)` · 기대 파일과 집합 등식 — 이 slice 는 `uses` 를 더하지 않았다 |
-| `./gradlew --no-daemon leakPatternGate` (evidence 스테이징 뒤) | 0 | 추적 전엔 게이트에 눈이 없다 — `git add` 뒤 커밋 전에 쟀다 |
+**전건 안에서 돈 것과 따로 잰 것을 가른다.** 전건 스크립트가 도는 것은 세 절(= `check`·`ml-engine`·
+`web` job 의 명령)뿐이다 — **새 게이트 줄은 그 안에서 돌았다**(Python 절의 `one-command 전건 등식`
+단계가 로그에 있고 그 출력이 통과 문면이다). `container` 의 워크플로를 읽는 넷은 **그 스크립트에
+없으므로**(그 이름 참조 0) 따로 쟀고, 게이트를 인자 둘로 직접 돌린 것도 따로 잰 쪽이다.
+
+| 명령 | 잰 자리 | 종료 코드 | 핵심 결과 |
+|---|---|---|---|
+| `./tools/one-command-check.sh` 통째로 (빌드 래퍼로) | 전건 | **0** | `완료 — Kotlin 전건 + Python 전건 + web 전건 통과`. Kotlin `BUILD SUCCESSFUL in 18m 9s` · `qualityBaseline` · pytest `1762 passed` · wheel `1 passed` · vitest `2853 passed` · 여정 `통과 56 · flaky 0 · 건너뜀 0 · 중단 0 · spec 16/16` |
+| 같은 명령의 **앞 실행** | 전건 | 1 | `:app:test` 의 `SnapshotExtractionE2ETest` 둘이 FAILED(`1371 tests completed, 2 failed`). **내 변경과 무관하다** — 그 실행은 다른 레인의 전건이 함께 돌 때 시작됐고, 호스트가 빈 뒤 같은 HEAD 에서 그 클래스를 표적 재실행하니 `tests 10 · failures 0`(캐시 적중이 아니라 실제 실행 · 73.9s)이었다. 이 slice 의 diff 는 Kotlin·fixture 를 하나도 만지지 않고, 병합이 들여온 main 의 변경도 그 경로 밖이다 |
+| job `ml-engine` 의 명령 전부 | **전건 안**(Python 절) | 0 | 위 스크립트의 Python 절이 곧 그 열이다(등식을 게이트가 든다). 새 게이트의 출력: `… 45 줄 · CI 전용 id 6 · 조건식을 든 step 4 · 음성 대조 8 전부 붉음 · 조건 step 의 든 글자를 9 입력으로 돌려 전부 기대대로` |
+| 등식 게이트를 인자 둘로 직접 | 따로 | 0 | 판정 SHA 에서 한 번 더 — 전건 안에서는 `uv` 환경의 파이썬이, 여기서는 러너 밖의 `python3` 가 같은 글자를 돌린다(두 자리 모두 통과) |
+| 중복 래칫의 네 축(스크립트를 만졌으므로) | **전건 안**(Kotlin 절) | 0 | 셸 축 `5 / 허용 5` — 짝이 늘지 않았다. 다른 세 축도 한도 그대로 |
+| `./tools/workflow-step-refs-check.sh .github/workflows` (S-20z) | 따로 | 0 | `job 6 · id 21 · steps.<id> 참조 22 · 매달린 참조 0` — **조건 step 의 자리를 옮긴 뒤에도 수가 그대로다**(그 수는 이제 그 스크립트 머리 주석에도 적혀 있다) |
+| `./tools/pulse-workflow-check.sh` (S-20z3) | 따로 | 0 | 정본 구조 등식 · 변이 음성 대조 40 전부 붉음 |
+| `./tools/pulse-check-guard.sh` (S-20z4) | 따로 | 0 | 경우 44 전부 (종료 코드, 사유 표지) 등식 |
+| `./tools/workflow-action-pins-check.sh .github/workflows` (S-20z2) | 따로 | 0 | `uses 25 건(핀 25)` · 기대 파일과 집합 등식 — 이 slice 는 `uses` 를 더하지 않았다 |
+| `./gradlew --no-daemon leakPatternGate` (evidence 스테이징 뒤) | 따로 | 0 | 추적 전엔 게이트에 눈이 없다 — `git add` 뒤 커밋 전에 쟀다 |
 
 `check` · `web` · `container` · `mutation` job 의 판정은 **PR 의 CI 가 정본**이다(필수는 그 가운데
 `check`·`container`·`ml-engine` 셋이다 — 아래 알려진 제한 ①). 이 PR 은 스스로의 규칙으로 S-20 을
