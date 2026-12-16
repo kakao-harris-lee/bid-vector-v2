@@ -293,7 +293,8 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
 
         val card = get().body?.single() ?: error("본문이 비었다")
 
-        NoticeFactsSample.assertFactsIn(card)
+        // 사실 아닌 키는 **이 카드의 키 전수에서 사실 칸을 뺀 것**이다 — 목록을 복사하지 않는다.
+        NoticeFactsSample.assertFactsIn(card, SUGGESTED_NOTICE_KEYS - NoticeFactsSample.FACT_FIELDS)
     }
 
     @Test
@@ -416,32 +417,21 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
  */
 private const val BAD_REQUEST_HANDLER = "badRequest"
 
-/**
- * 제안 카드의 키 전수 — 요약 18 + 면허 축 3. **고의로 손 목록**이다(같은 파일의 미판정 축 줄과 같은
- * 사유 — 구현과 같은 출처에서 뽑으면 칸이 바뀌어도 늘 초록이다). M18/18D 가 공고 사실 다섯과 관측
- * 갈래 하나를 더했다.
- */
-private val SUGGESTED_NOTICE_KEYS =
+/** 제안 카드**만** 싣는 키 — 면허 축 셋. 손 목록이다. */
+private val SUGGESTION_ONLY_KEYS =
     setOf(
-        "noticeNumber",
-        "noticeRound",
-        "status",
-        "title",
-        "demandAgencyName",
-        "noticeAgencyName",
-        "baseAmountWon",
-        "baseAmountCurrency",
-        "baseAmountBasis",
-        "baseAmountVatTreatment",
-        "baseAmountProvenance",
-        "deadlineAt",
-        "constructionSiteRegion",
-        "awardMethodName",
-        "briefingAt",
-        "briefingPlace",
-        "noticeDetailUrl",
-        "noticeFactsState",
         "licenseVerdict",
         "licenseUncertainReason",
         "unjudgedAxes",
     )
+
+/**
+ * 제안 카드의 키 전수 — **세 손 목록을 짜서** 만든다(M18/18D 화면 걸음 · 계약 D-24).
+ *
+ * 구현과 같은 출처에서 뽑지 않는다는 점은 그대로다(뽑으면 칸이 바뀌어도 늘 초록이다). 달라진 것은
+ * **열두 줄을 여기 다시 적지 않는다**는 것이다 — 공고 요약 카드의 그 목록을 두 끝점 test 가 함께
+ * 쓰고(중복 래칫 `app` 축이 꽉 차 있다), 이 카드만의 셋을 더한다. 어느 목록에도 없는 키가 응답에
+ * 서면 이 전수 등식이 붉는다.
+ */
+private val SUGGESTED_NOTICE_KEYS =
+    NoticeFactsSample.SUMMARY_NOT_FACT_KEYS + NoticeFactsSample.FACT_FIELDS + SUGGESTION_ONLY_KEYS

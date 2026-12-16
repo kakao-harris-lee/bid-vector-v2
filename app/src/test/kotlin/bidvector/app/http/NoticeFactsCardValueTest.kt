@@ -50,6 +50,29 @@ internal object NoticeFactsSample {
             "noticeFactsState",
         )
 
+    /**
+     * 공고 요약 카드의 **사실이 아닌 키 전수** — 고의로 손 목록이다(위 [FACT_FIELDS] 와 같은 사유).
+     *
+     * **한 자리에 둔다**(계약 D-24 · 중복 래칫 `app` 축): 제안 카드의 키 전수가 이 목록 + 사실 칸 +
+     * 그 카드만의 셋으로 **짜이므로**, 두 끝점 test 에 같은 열두 줄이 서지 않는다. 처음에 호출부에
+     * 손으로 적었더니 그 축이 127 에서 128 로 늘었다.
+     */
+    val SUMMARY_NOT_FACT_KEYS =
+        setOf(
+            "noticeNumber",
+            "noticeRound",
+            "status",
+            "title",
+            "demandAgencyName",
+            "noticeAgencyName",
+            "baseAmountWon",
+            "baseAmountCurrency",
+            "baseAmountBasis",
+            "baseAmountVatTreatment",
+            "baseAmountProvenance",
+            "deadlineAt",
+        )
+
     /** 관측된 표본의 **칸 이름 → 응답에 실릴 값**. 키 집합이 위와 같은지는 쓰는 자리가 단언한다. */
     val observedFactsBody: Map<String, Any?> =
         mapOf(
@@ -83,9 +106,22 @@ internal object NoticeFactsSample {
      * 키 집합 등식이 **먼저** 선다 — 칸이 느는 날 표에 키를 더하지 않으면 여기서 붉고, 더하면
      * 그 값을 적어야 한다.
      */
-    fun assertFactsIn(card: Map<String, Any?>) {
+    fun assertFactsIn(
+        card: Map<String, Any?>,
+        notFacts: Set<String>,
+    ) {
         withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
             observedFactsBody.keys shouldBe FACT_FIELDS
+        }
+        // **등식이 응답을 읽는다**(계약 D-24 · verifier F3 · cr C-5). 앞 판은 test 상수 둘을 견줘
+        // **항등식**이었다 — 응답에 칸이 늘어도 둘 다 그대로라 아무 말을 하지 않았다. 이제 **그
+        // 카드의 본문이 실제로 낸 키**에서 「사실이 아닌 키」를 빼 사실 칸의 집합과 견준다.
+        //
+        // 응답에 칸이 느는 날 그 키는 **둘 중 하나로 분류돼야** 지나간다 — 사실 칸이면 위 표가
+        // 함께 붉고(값을 적어야 한다), 아니면 호출부의 손 목록에 적어야 한다. 어느 쪽도 하지
+        // 않으면 이 등식이 붉는다.
+        withClue("응답의 키에서 사실 아닌 키를 뺀 것이 사실 칸의 집합과 다르다") {
+            card.keys - notFacts shouldBe FACT_FIELDS
         }
         for ((field, value) in observedFactsBody) {
             withClue(field) { card[field] shouldBe value }
