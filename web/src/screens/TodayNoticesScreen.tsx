@@ -496,7 +496,9 @@ function FilterChipPanel({
  *
  * 화면은 `/api/notices`·`/api/suggestions`·`/api/bid-cases` 만 부른다(계약의 operation 목록).
  * 빈 결과의 뜻·제안 목록이 빈 이유는 **서버 상태 값**에서 오고 화면이 추론하지 않는다(D-7E-4).
- * **정렬도 서버가 준 차례 그대로**다 — 제안에는 정렬·쪽 파라미터가 없다(승인 경계).
+ * **정렬은 요청의 인자로만 바뀌고 화면은 받은 차례 그대로 그린다**(M18/18C 화면 걸음) — 제안에
+ * 쪽 파라미터는 없고 정렬 인자는 18C 가 세웠다. 받은 뒤 다시 줄 세우지 않는 까닭은 서버의
+ * 정렬이 **표시 상한 앞**에서 돌기 때문이다(상한 안에서 다시 세우면 「전체에서 큰 것」이 아니다).
  */
 export function TodayNoticesScreen() {
   const queryClient = useQueryClient();
@@ -559,6 +561,19 @@ export function TodayNoticesScreen() {
     queryFn: () => listSuggestions(order === SUGGESTION_ORDER_DEFAULT ? undefined : order),
     enabled: !searching,
   });
+  const sawSuggestions = order !== SUGGESTION_ORDER_DEFAULT || (suggestions.data?.rows.length ?? 0) > 0;
+
+  /**
+   * **표에 없는 글자는 요청에 실리지 않는다**(계약 D-14). 조작의 값은 글자라 타입 단언으로
+   * 넘기면 어휘 밖 글자가 그대로 질의 키와 요청에 닿는다 — **표의 키에서 찾아** 좁히고, 없으면
+   * **아무 일도 하지 않는다**(조용히 기본으로 바꾸지 않는다 — 그 폴백이 곧 어휘를 지어내는 길이다).
+   */
+  const chooseOrder = (raw: string): void => {
+    const found = SUGGESTION_ORDER_CHOICES.find((choice) => choice === raw);
+    if (found !== undefined) {
+      setOrder(found);
+    }
+  };
   /**
    * 카드들이 **공통으로** 든 미판정 축(M18/18B D-6′) — 목록 머리가 드는 집합이다.
    *
@@ -852,6 +867,46 @@ export function TodayNoticesScreen() {
       ) : (
         <div className="flex flex-col gap-3">
           <h3 className="text-sm font-bold">{SUGGESTIONS_SET_NAME}</h3>
+          {/*
+            **차례를 고른다**(M18/18C 화면 걸음 · 계약 D-4). 앞 판의 이 자리는 「마감이 가까운
+            공고부터 보입니다」라는 **진술 한 줄**이었다 — 그때는 그 operation 이 정렬 인자를
+            받지 않아 고를 수 있는 것이 없었고, 18A 가 드롭다운 표지를 걷어 평범한 줄로 두었다.
+            18C 가 서버에 그 인자를 세웠고, 이제 **진짜 조작**이 그 자리에 선다.
+
+            꼴은 **저장소의 고르는 조작 그대로**다(새 컴포넌트를 짓지 않는다) — `<label>` 이
+            이름표를 묶어 보조기기에 닿는다. **터치 크기와 좁은 폭의 넘침은 이 걸음의 여정이
+            잰다**(계약 D-12): 그 화면의 기존 터치 게이트들은 감시 조건이 없는 계정으로 돌아
+            제안이 비고, 그러면 이 조작이 서지 않아 **아무것도 재지 못한다**(조작을 손톱만 하게
+            줄여도 그 게이트들이 전부 초록이었다).
+
+            **한 번 서면 이 방문 동안 남는다**(계약 D-13). 앞 판은 목록의 가지 안에 있어 차례를
+            바꾸는 순간 사라졌다 — 키보드로 고르던 사람의 포커스가 떨어지고, 새 차례의 읽기가
+            실패하면 **조작 없는 실패 얼굴**만 남아 다른 차례로 돌아갈 길이 없었다. 그래서 얼굴들
+            **위**에 서고, 읽는 중 · 실패의 얼굴이 그 아래에 선다.
+
+            **서지 않는 자리는 그대로다**: 검색 결과(고를 수 없다) · 제안이 **정말 없는** 빈 얼굴 ·
+            **첫 읽기가 끝나기 전**(빈 목록으로 끝나면 깜빡인다). 그 셋을 [sawSuggestions] 가 가른다.
+
+            선택지의 이름은 **표**에서 온다(어휘의 출처는 생성 타입 한 자리 · 손 목록 금지).
+          */}
+          {sawSuggestions ? (
+            <label className="flex flex-col gap-1 self-start">
+              <span className="text-xs text-ink-soft">{SUGGESTION_ORDER_CONTROL_LABEL}</span>
+              <select
+                data-testid="suggestion-order"
+                name="suggestionOrder"
+                value={order}
+                onChange={(event) => chooseOrder(event.target.value)}
+                className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
+              >
+                {SUGGESTION_ORDER_CHOICES.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {SUGGESTION_ORDER_LABEL[choice]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {suggestions.isPending ? <Skeleton testId="suggestions-loading" rows={2} /> : null}
           {suggestions.isError ? (
             <ErrorFace testId="suggestions-error" onRetry={() => void suggestions.refetch()} />
@@ -877,34 +932,6 @@ export function TodayNoticesScreen() {
                   <LinkButton to="/settings">설정에서 표시 상한 넓히기</LinkButton>
                 </div>
               ) : null}
-              {/*
-                **차례를 고른다**(M18/18C 화면 걸음 · 계약 D-4). 앞 판의 이 자리는 「마감이 가까운
-                공고부터 보입니다」라는 **진술 한 줄**이었다 — 그 operation 에 정렬 인자가 없어
-                고를 수 있는 것이 없었고, 18A 가 드롭다운 표지를 걷어 평범한 줄로 두었다. 이제
-                서버가 그 차례를 받으므로 **진짜 조작**이 그 자리에 선다.
-
-                꼴은 **저장소의 고르는 조작 그대로**다(새 컴포넌트를 짓지 않는다) — `<label>` 이
-                이름표를 묶어 보조기기에 닿고 `min-h-11` 이 터치 크기를 준다. **지금 고른 값은
-                조작 자체에서 읽히므로** 같은 사실을 말하는 문장을 곁에 두지 않는다.
-
-                선택지의 이름은 **표**에서 온다(어휘의 출처는 생성 타입 한 자리 · 손 목록 금지).
-              */}
-              <label className="flex flex-col gap-1 self-start">
-                <span className="text-xs text-ink-soft">{SUGGESTION_ORDER_CONTROL_LABEL}</span>
-                <select
-                  data-testid="suggestion-order"
-                  name="suggestionOrder"
-                  value={order}
-                  onChange={(event) => setOrder(event.target.value as SuggestionOrder)}
-                  className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
-                >
-                  {SUGGESTION_ORDER_CHOICES.map((choice) => (
-                    <option key={choice} value={choice}>
-                      {SUGGESTION_ORDER_LABEL[choice]}
-                    </option>
-                  ))}
-                </select>
-              </label>
               {/*
                 **되풀이되던 줄을 머리 하나로**(M18/18B D-6′). 계약은 그 목록을 카드마다 싣고
                 오늘의 서버는 공고의 값과 무관한 상수에서 내므로 **구조상 카드마다 같다**.
