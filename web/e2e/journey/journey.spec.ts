@@ -12,6 +12,7 @@ import {
   CASE_STATE_LABEL,
   CASE_TAB_LABEL,
   CHECKPOINT_LABEL,
+  EXIT_ACTION_LABEL,
   driveToRecorded,
   ensureInBidBox,
   expectedKstText,
@@ -48,12 +49,24 @@ import {
 const MIN_TOUCH_PX = 44;
 
 /**
- * 내려놓기 둘의 **기대 어휘**와 그 차례(되돌릴 수 있는 것이 먼저다).
+ * 그 자리에 선 내려놓기의 **기대 이름** — 그려진 **표지**에서 종류를 읽어 이 레인의 표로 옮긴다
+ * (M18/18E 화면 걸음 D-7).
  *
- * 출하 표를 들여오지 않는다 — 같은 출처를 자기와 비교하면 아무것도 재지 않는다. 이 spec 의
- * 다른 문면 단언과 같은 규율이다.
+ * 앞 판은 이름의 배열을 손으로 적었다(`['나중에','건너뜀']`) — 종류가 느는 날 그 줄이 **조용히
+ * 좁은 기대**가 된다(실측: 셋째가 서자 깊은 등식이 붉었다. 한 줄 더하면 다음에 또 같은 자리다).
+ * 지금은 **화면이 그린 종류마다** 그 종류의 기대 글자를 맞댄다: 종류의 출처는 DOM(표지)이고 글자의
+ * 출처는 **이 레인의 표**다 — 출하 표를 자기와 비교하지 않는다. 차례는 DOM 차례 그대로다.
+ *
+ * 그 표가 낡는 자리(종류가 늘었는데 표에 없다)는 게이트가 **키 등식**으로 막는다.
  */
-const EXIT_LABELS = ['나중에', '건너뜀'];
+function expectedExitNames(targets: readonly { readonly testId: string }[]): readonly string[] {
+  return targets.map((one) => {
+    const kind = one.testId.slice(WORKSHEET_EXIT_TESTID_PREFIX.length);
+    const label = EXIT_ACTION_LABEL[kind];
+    expect(label, `${kind}: 여정의 내려놓기 라벨 표에 그 종류의 글자가 없다`).toBeDefined();
+    return label!;
+  });
+}
 
 /** 워크시트의 내려놓기 두 자리가 쓰는 testId 꼴 — 입찰함 카드의 꼴(`exit-<행동>-<건>`)과 다르다. */
 const WORKSHEET_EXIT_TESTID_PREFIX = 'worksheet-exit-';
@@ -219,7 +232,18 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
   // 앞 판은 **상수 배열을 자기와 비교**했다(v low) — 무엇도 재지 않는 줄이었다. 재는 것은
   // **화면이 실제로 낸 이름**이고, 기대 어휘는 이 spec 이 적는다(출하 표를 들여오면 같은 출처를
   // 자기와 비교하게 된다 — 이 레인의 다른 문면 단언과 같은 규율이다).
-  expect(exitTargets.map((one) => one.name)).toStrictEqual(EXIT_LABELS);
+  /*
+    **수와 차례도 함께 잠근다**(cr N-2). 이름 등식은 양쪽을 같은 `exitTargets` 에서 길어 올리므로
+    그 축이 「하나라도 그려졌다」까지로 줄었다 — 앞 판의 손 배열은 글자뿐 아니라 **수와 차례**도
+    들고 있었다. 종류의 기대는 **이 레인의 것**이다(출하 표를 들여오면 같은 출처를 자기와
+    비교하게 된다). 이 자리의 건은 담은 직후의 「관심」이고, 그 상태에서 열리는 셋이 아래다.
+  */
+  expect(exitTargets.map((one) => one.testId.slice(WORKSHEET_EXIT_TESTID_PREFIX.length))).toStrictEqual([
+    'DEFER',
+    'REMOVE_FROM_BID_BOX',
+    'SKIP',
+  ]);
+  expect(exitTargets.map((one) => one.name)).toStrictEqual(expectedExitNames(exitTargets));
   // 높이는 **게이트와 같은 함수**로 잰다(조상이 자르면 그만큼만 센다 — 맨 상자보다 보수적이다).
   expect(exitTargets.filter((one) => one.height < MIN_TOUCH_PX)).toStrictEqual([]);
 

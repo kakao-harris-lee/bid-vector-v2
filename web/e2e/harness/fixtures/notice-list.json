@@ -355,7 +355,7 @@
         "presmptPrce": "1100000000",
         "sucsfbidLwltRate": "87.745",
         "sucsfbidMthdNm": "적격심사제-추정가격 2억원 미만인 용역",
-        "cnstrtsiteRgnNm": "강원특별자치도 평창군 대관령면 횡계리 산 1-1 일원 (국도대체우회도로 건설공사 제2공구 현장)",
+        "cnstrtsiteRgnNm": "강원특별자치도 평창군 대관령면 횡계리 산 1-1 일원 (국도대체우회도로 건설공사 제2공구 현장) GANGWONPYEONGCHANGDAEGWALLYEONGHOENGGYERI00000011",
         "dcmtgOprtnDt": "2026-12-18 10:30:00",
         "dcmtgOprtnPlce": "평창군청 별관 2층 소회의실",
         "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE028_02/single/?bidPbancNo=SYN-18D-FACTS-FULL&bidPbancOrd=000&src=detail"
@@ -381,6 +381,26 @@
         "cnstrtsiteRgnNm": "강원특별자치도 평창군",
         "dcmtgOprtnDt": "2026-12-18 10:30:00",
         "dcmtgOprtnPlce": "평창군청 별관 2층 소회의실"
+      }
+    },
+    {
+      "operation": "getBidPblancListInfoCnstwk02",
+      "deadlineOffsetDays": 9,
+      "openingOffsetDays": 10,
+      "fields": {
+        "bidNtceNo": "SYN-18E-REMOVE",
+        "bidNtceOrd": "000",
+        "bidNtceNm": "합성 공고 — 입찰함에서 빼고 다시 담는 여정의 건",
+        "bsnsDivNm": "공사",
+        "ntceInsttNm": "합성 공고기관",
+        "dminsttNm": "합성 수요기관",
+        "ntceInsttCd": "1234567",
+        "dminsttCd": "7654321",
+        "bssamt": "1500000000",
+        "presmptPrce": "1400000000",
+        "sucsfbidLwltRate": "87.745",
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-18E-REMOVE&bidPbancOrd=000"
       }
     }
   ]

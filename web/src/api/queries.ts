@@ -312,6 +312,23 @@ export async function listBidCases(kind: BidCase['bidKind']): Promise<readonly B
   return requiredData({ data, error, response });
 }
 
+/**
+ * **뺀 건만** 읽는다(M18/18E 화면 걸음 D-11).
+ *
+ * 위의 기본 읽기는 **입찰함 안의 건 전부**이고 뺀 건은 그 밖이라 서지 않는다(서버가 그렇게 둔다 —
+ * 「자기 기록이므로 숨기지 않는다」가 그 다음 문장이고, 그래서 상태를 **명시로** 고르면 낸다).
+ *
+ * 쓰는 자리는 **하나**다: 공고의 워크시트가 기본 읽기에서 그 건을 못 찾았을 때. 담은 건의
+ * 워크시트에는 이 질의가 돌지 않는다(비용 0). 상태를 인자로 열지 않은 것은 이 slice 가 여는
+ * 축이 그 하나뿐이기 때문이다 — 전수를 여는 것은 그 축을 쓰는 slice 의 일이다.
+ */
+export async function listRemovedBidCases(kind: BidCase['bidKind']): Promise<readonly BidCase[]> {
+  const { data, error, response } = await apiClient.GET('/api/bid-cases', {
+    params: { query: { kind, state: 'REMOVED_FROM_BID_BOX' } },
+  });
+  return requiredData({ data, error, response });
+}
+
 export async function addBidCase(body: components['schemas']['AddBidCaseRequest']): Promise<BidCase> {
   const { data, error, response } = await apiClient.POST('/api/bid-cases', { body });
   return requiredData({ data, error, response });
@@ -451,6 +468,23 @@ export async function deferCase(
 export async function resumeCase(caseId: number): Promise<BidCase> {
   // 되돌림 전이는 **본문이 없다**(계약에 requestBody 가 없다) — 빈 object 를 보내면 415·400 이다.
   const { data, error, response } = await apiClient.POST('/api/bid-cases/{caseId}/resume', {
+    params: { path: { caseId: pathCaseId(caseId) } },
+  });
+  return requiredData({ data, error, response });
+}
+
+/**
+ * **입찰함에서 빼기**(M18/18E 화면 걸음) — 잘못 담은 건을 치운다. **삭제가 아니다**: 건의 행과
+ * 타임라인이 남고 상태가 「뺀 건」이 된다.
+ *
+ * 본문이 **없다**(계약에 `requestBody` 가 없다 — 사유를 묻지 않는다). 빈 object 를 보내면
+ * 415·400 이므로 「다시 보기」와 **같은 꼴**로 부른다.
+ *
+ * 되돌리는 길은 **담기의 그 문**이다(이 slice 가 새 조작을 만들지 않는다 — 같은 공고를 다시
+ * 담으면 서버가 그 건을 되살린다). 그래서 역전이를 직접 부르는 함수가 없다.
+ */
+export async function removeCaseFromBidBox(caseId: number): Promise<BidCase> {
+  const { data, error, response } = await apiClient.POST('/api/bid-cases/{caseId}/removal', {
     params: { path: { caseId: pathCaseId(caseId) } },
   });
   return requiredData({ data, error, response });

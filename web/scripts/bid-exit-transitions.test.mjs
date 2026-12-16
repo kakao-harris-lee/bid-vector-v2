@@ -202,7 +202,23 @@ function transitionRowOf(clean, command) {
     }
     rows.push({
       group,
-      from: membersOf(parts[0], clean, 'BidStateTag', `${what}의 출발`),
+      /**
+       * 출발 집합 — **여기서 푼다**(D-21). 읽는 길이 둘이고 **식의 글자가** 어느 쪽인지 정한다:
+       * 열거(또는 이름으로 가리킨 열거)면 그대로, 이 게이트가 아는 **계산식**이면 다시 센다.
+       *
+       * **미루지 않는다**: 이 층의 성질은 「읽지 못하는 조각에 **그 자리에서** 던진다」이고, 푸는
+       * 것을 뒤로 미루면 술어 자신의 음성 대조가 그 순간을 놓친다(실측 — 미뤘더니 그 대조 셋이
+       * 조용히 초록이었다).
+       *
+       * 명령 이름으로 가르지 않는 것은 손 목록을 하나 더 만들지 않기 위해서다 — 커널이 다른
+       * 명령을 계산식으로 바꾸는 날 그 목록이 낡는다.
+       */
+      from:
+        COMPUTED_SET_FORMULAS[parts[0].trim()] === undefined
+          ? membersOf(parts[0], clean, 'BidStateTag', `${what}의 출발`)
+          : computedSetOf(clean, parts[0].trim()).computed,
+      // **도착**도 읽는다 — 계산된 집합 하나를 다시 세는 데 쓴다(D-21 ⓑ). 읽는 길은 출발과 같다.
+      targets: membersOf(parts[2], clean, 'BidStateTag', `${what}의 도착`),
       actors: membersOf(parts[3], clean, 'ActorKind', `${what}의 주체`),
     });
   }
@@ -214,6 +230,144 @@ function transitionRowOf(clean, command) {
 
 /** 정본에서 읽는다 — 원문은 **넘긴 함수의 매개변수**로만 들어온다. */
 const contractRowOf = (command) => withKotlinSource('bidTransitions', transitionRowOf, command);
+
+/**
+ * 이 게이트가 아는 **계산식 하나** — 「마감 전 상태에서 초안과 기록을 낳는 전이의 도착을 뺀 것」.
+ *
+ * 공백을 고른 글자가 이것과 **정확히 같을 때만** 지난다. 그 밖의 꼴은 [membersOf] 가 그렇듯
+ * 넓히지 않고 던진다 — 추출기의 성질(「그 꼴이 생기는 날 RED 로 사람을 부른다」)은 그대로다.
+ * 배운 꼴을 **하나**로 적어 두는 것이 그 성질을 지키는 방법이다: 공식이 한 글자라도 바뀌면
+ * 이 대조가 먼저 멈추고, 게이트가 조용히 낡지 않는다.
+ */
+const COMPUTED_SET_FORMULAS = {
+  REMOVABLE_FROM: {
+    formula: 'PRE_SUBMISSION - (DRAFT_ROWS + RECORD_ROWS).values.flatMap { it.allowedTargets }.toSet()',
+    /** 그 식이 이름하는 밑 — 이 게이트가 **이미 읽는** 경로로 푼다(손 목록이 아니다). */
+    base: 'PRE_SUBMISSION',
+  },
+};
+
+/** 여는 괄호 자리에서 **균형 괄호**의 끝(닫는 괄호 다음) 자리를 돌려준다. */
+function spanEndAt(text, openIndex, what) {
+  let depth = 0;
+  for (let index = openIndex; index < text.length; index += 1) {
+    if (text[index] === '(') {
+      depth += 1;
+    } else if (text[index] === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        return index + 1;
+      }
+    }
+  }
+  throw new Error(`${what}: 괄호가 닫히지 않았다 — 꼴이 바뀌었다`);
+}
+
+/**
+ * `private val NAME =` 의 **본문**(M18/18E 화면 걸음 D-36).
+ *
+ * 끝을 **줄 모양으로 자르지 않는다**: 앞 판은 「빈 줄 또는 들여쓰기 없는 줄」까지였고, 그러면
+ * 0 열에서 `.` 로 이어지는 사슬(`.filter { … }`)이 본문 **밖**에 남아 글자 대조를 지난다(검증자의
+ * 우회 G10 — 게이트가 27/27 초록이었다). 끝은 **다음 선언 앵커**이고, 그 앵커 앞에 `.` 로 이어지는
+ * 줄이 있으면 본문에 들어와 대조가 먼저 멈춘다. 사슬임을 알아보는 자리도 따로 둔다.
+ */
+function declarationBodyOf(clean, name) {
+  const declarations = [...clean.matchAll(new RegExp(String.raw`private\s+val\s+${name}\s*(:[^=]*)?=`, 'gu'))];
+  if (declarations.length !== 1) {
+    throw new Error(`${name}: 선언이 ${declarations.length} 번이다 — 정본을 가리지 못한다`);
+  }
+  const rest = clean.slice(declarations[0].index + declarations[0][0].length);
+  const anchorAt = rest.search(/\n(?:private|internal|public|val|fun|object|class|enum|@|\/\*)/u);
+  const body = anchorAt < 0 ? rest : rest.slice(0, anchorAt);
+  if (/\n\s*\./u.test(body)) {
+    throw new Error(`${name}: 선언이 '.' 로 이어진다 — 이 게이트가 읽는 꼴이 아니다`);
+  }
+  return body.trim().replace(/\s+/gu, ' ');
+}
+
+/**
+ * 묶음 하나가 **실제로 든 행들의 도착**(M18/18E 화면 걸음 D-36).
+ *
+ * 앞 판은 빼는 항을 **명령 이름**으로 다시 셌다 — 커널이 한 행을 그 묶음으로 **옮기면** 실제 출발
+ * 집합이 바뀌는데 게이트는 조용했다(검증자의 우회 G9). 공식이 이름하는 것은 명령이 아니라
+ * **묶음**이므로 그 선언을 읽는다.
+ *
+ * 본문은 `rows(…)` 호출들의 합이어야 한다 — 그 밖의 꼴은 넓히지 않고 던진다(이 층의 성질).
+ */
+function groupTargetsOf(clean, group) {
+  if (!assembledGroups(clean).has(group)) {
+    throw new Error(`${group}: 조립에 없는 묶음이다 — 서버는 그 행들을 받지 않는다`);
+  }
+  const body = declarationBodyOf(clean, group);
+  const targets = [];
+  let at = 0;
+  for (const match of body.matchAll(/\brows\s*\(/gu)) {
+    const between = body.slice(at, match.index);
+    if (!/^\s*\+?\s*$/u.test(between)) {
+      throw new Error(`${group}: 행 생성 호출 사이에 「${between.trim().slice(0, 32)}」가 있다 — 읽는 꼴이 아니다`);
+    }
+    const open = match.index + match[0].length - 1;
+    const parts = argsAt(body, open, `${group} 의 행 생성 호출`);
+    if (parts.length !== 4) {
+      throw new Error(`${group}: 행 생성 호출의 인자가 ${parts.length} 개다 — 꼴이 바뀌었다`);
+    }
+    targets.push(...membersOf(parts[2], clean, 'BidStateTag', `${group} 의 도착`));
+    at = spanEndAt(body, open, `${group} 의 행 생성 호출`);
+  }
+  if (targets.length === 0) {
+    throw new Error(`${group}: 행 생성 호출을 하나도 읽지 못했다`);
+  }
+  if (!/^\s*$/u.test(body.slice(at))) {
+    throw new Error(`${group}: 마지막 호출 뒤에 「${body.slice(at).trim().slice(0, 32)}」가 있다 — 읽는 꼴이 아니다`);
+  }
+  return targets;
+}
+
+/**
+ * 계산된 집합을 **다시 센다**(M18/18E 화면 걸음 D-21).
+ *
+ * ⓐ 선언의 식을 글자로 대조하고(다르면 던진다) ⓑ 게이트가 읽을 수 있는 부분에서 같은 계산을
+ * 다시 하고 ⓒ 그 결과를 돌려준다. 빼는 항의 **도착**은 명령의 행에서 오므로, 커널이 그 도착을
+ * 바꾸면 여기서 센 집합이 **따라 움직인다**(증인 ④).
+ *
+ * 묶음 이름(`DRAFT_ROWS`)이 아니라 **명령**으로 빼는 항을 가리키는 것은 이 파일의 추출이 명령을
+ * anchor 로 쓰기 때문이다 — 묶음 이름으로 가리키면 추출 경로가 하나 더 생긴다.
+ */
+function computedSetOf(clean, name) {
+  const known = COMPUTED_SET_FORMULAS[name];
+  if (known === undefined) {
+    throw new Error(`${name}: 이 게이트가 아는 계산식이 아니다`);
+  }
+  const body = declarationBodyOf(clean, name);
+  if (body !== known.formula) {
+    throw new Error(`${name}: 공식이 바뀌었다 — 읽은 것은 「${body.slice(0, 96)}」`);
+  }
+  const base = namedMembersOf(clean, known.base, 'BidStateTag');
+  /*
+    **빼는 항은 공식의 글자가 이름한다**(D-36) — 손 목록이 아니다. 그 이름은 묶음이고, 묶음이 든
+    행들의 도착을 그 선언에서 읽는다(앞 판은 명령 이름으로 다시 세어, 행이 묶음 사이를 옮기면
+    조용했다).
+  */
+  const groups = [...known.formula.matchAll(/\b([A-Z][A-Z0-9_]*_ROWS)\b/gu)].map((one) => one[1]);
+  if (groups.length === 0) {
+    throw new Error(`${name}: 공식이 묶음을 하나도 이름하지 않는다 — 읽는 꼴이 아니다`);
+  }
+  const removed = new Set(groups.flatMap((group) => groupTargetsOf(clean, group)));
+  const computed = base.filter((one) => !removed.has(one));
+  if (computed.length === 0) {
+    throw new Error(`${name}: 다시 센 집합이 비었다`);
+  }
+  if (computed.length >= base.length) {
+    throw new Error(`${name}: 뺀 것이 없다 — 진부분집합이 아니다`);
+  }
+  return { computed, base, removed: [...removed] };
+}
+
+/** 정본에서 계산된 집합을 읽는다 — 원문은 넘긴 함수의 매개변수로만 들어온다. */
+const contractComputedSetOf = (name) => withKotlinSource('bidTransitions', computedSetOf, name);
+
+/** 그 명령의 **출발 집합** — 읽는 길의 갈림은 [transitionRowOf] 안에서 끝난다(D-21). */
+const contractStartSetOf = (command) => contractRowOf(command).from;
 
 /* ── 화면·계약 쪽 읽기(AST·앵커) ──────────────────────────────────────────── */
 
@@ -264,6 +418,93 @@ function propertyOf(objectLiteral, key, what) {
     throw new Error(`${what}: ${key} 속성이 ${hits.length} 개다`);
   }
   return hits[0].initializer;
+}
+
+/**
+ * 그 표의 **키 집합** — 값의 꼴을 보지 않는다(표마다 값이 다르다).
+ *
+ * 속성 대입이 아닌 조각이 있으면 **던진다**: 전개(`...`)로 키를 섞으면 이 추출이 조용히 좁아지고
+ * 그 위에 선 등식이 공허해진다.
+ */
+function screenTableKeys(name) {
+  return objectLiteralOf(readWeb(EXIT_MODULE), EXIT_MODULE, name).properties.map((property) => {
+    if (!ts.isPropertyAssignment(property)) {
+      throw new Error(`${name}: 속성 대입이 아닌 조각이 있다 — 꼴이 바뀌었다`);
+    }
+    const key = nameText(property.name);
+    if (key === null) {
+      throw new Error(`${name}: 이름을 읽을 수 없는 속성이 있다`);
+    }
+    return key;
+  });
+}
+
+/**
+ * 그 표의 **값 집합** — 값이 문자열 리터럴인 표(상태→탭)에만 쓴다. 꼴이 다르면 던진다.
+ */
+function screenTableValues(name) {
+  return objectLiteralOf(readWeb(EXIT_MODULE), EXIT_MODULE, name).properties.map((property) => {
+    if (!ts.isPropertyAssignment(property)) {
+      throw new Error(`${name}: 속성 대입이 아닌 조각이 있다 — 꼴이 바뀌었다`);
+    }
+    const value = unwrap(property.initializer);
+    if (value === undefined || !ts.isStringLiteralLike(value)) {
+      throw new Error(`${name}: ${nameText(property.name) ?? '(이름 없음)'} 의 값이 문자열 리터럴이 아니다`);
+    }
+    return value.text;
+  });
+}
+
+/**
+ * 그 **배열 리터럴** 안의 객체마다 한 속성을 읽는다 — 탭 줄(`[{ id, label }, …]`)이 그 꼴이다.
+ *
+ * 객체가 아니거나 그 키가 없으면 **던진다**(조용히 건너뛰면 집합이 좁아지고 등식이 공허해진다).
+ */
+function arrayObjectField(sourceText, fileName, name, field) {
+  const source = parse(sourceText, fileName);
+  const found = [];
+  const visit = (node) => {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.name.text === name) {
+      const initializer = unwrap(node.initializer);
+      if (initializer !== undefined && ts.isArrayLiteralExpression(initializer)) {
+        found.push(initializer);
+      }
+    }
+    ts.forEachChild(node, visit);
+  };
+  visit(source);
+  if (found.length !== 1) {
+    throw new Error(`${fileName}: ${name} 의 배열 리터럴이 ${found.length} 개다 — 꼴이 바뀌었다`);
+  }
+  return found[0].elements.map((element) => {
+    const object = unwrap(element);
+    if (object === undefined || !ts.isObjectLiteralExpression(object)) {
+      throw new Error(`${name}: 객체 리터럴이 아닌 원소가 있다`);
+    }
+    const value = unwrap(propertyOf(object, field, name));
+    if (value === undefined || !ts.isStringLiteralLike(value)) {
+      throw new Error(`${name}: ${field} 가 문자열 리터럴이 아니다`);
+    }
+    return value.text;
+  });
+}
+
+/**
+ * **아래 축들이 도는 명령의 범위** — 화면이 든 내려놓기 종류에서 유도한다(D-16 ⓐ).
+ *
+ * 앞 판은 `['DEFER','SKIP']` 을 **세 자리에 박았다**. 종류가 늘면 키 등식 하나만 붉고 주체 축과
+ * 어휘 축은 옛 둘만 조용히 돌았다 — 「새 명령이 그 표들에서 빠지면 붉게 한다」가 그 둘에서는
+ * 서지 않았다. 유도로 바꾸면 새 종류가 세 축에 **저절로** 든다.
+ *
+ * 수집 시점: `it.each` 가 수집 단계에서 이 값을 읽는다. 그래서 이 함수는 **부수효과 없이**
+ * 원문만 읽고, 읽지 못하는 꼴에는 던진다(수집이 조용히 0 개 test 를 내지 않는다).
+ */
+function exitCommands() {
+  const kinds = Object.keys(screenExitFromStates());
+  if (kinds.length === 0) {
+    throw new Error(`${EXIT_MODULE}: 화면이 든 내려놓기가 0 이다`);
+  }
+  return kinds;
 }
 
 /** 화면이 든 내려놓기 출발 집합 — 키마다 문자열 배열이다. */
@@ -388,33 +629,63 @@ function contractSkipMaxLength(yamlText = contractText()) {
 const sorted = (values) => [...values].sort();
 
 describe('내려놓기 둘의 출발 집합 — 화면 표 == 계약 전이표', () => {
-  it('「나중에」의 출발 상태가 정본과 같다', () => {
-    const contract = contractRowOf('DEFER');
+  /**
+   * 종류마다 **정본의 출발 집합과 등식**이다 — 범위가 화면의 종류에서 유도되므로 새 종류가
+   * 저절로 이 축에 든다(D-16 ⓐ). 셋 다 다른 꼴로 적혀 있어 추출이 같은 길을 쓴다: 그 자리의
+   * 열거 · 이름으로 가리킨 선언 · 뺀 집합.
+   */
+  it.each(exitCommands().map((command) => ({ command })))('$command 의 출발 상태가 정본과 같다', ({ command }) => {
+    const from = contractStartSetOf(command);
     const screen = screenExitFromStates();
 
-    expect(contract.from.length, '정본의 출발 집합이 비었다 — 등식이 공허해진다').toBeGreaterThan(0);
-    expect(sorted(screen.DEFER)).toStrictEqual(sorted(contract.from));
+    expect(from.length, `${command}: 정본의 출발 집합이 비었다 — 등식이 공허해진다`).toBeGreaterThan(0);
+    expect(sorted(screen[command])).toStrictEqual(sorted(from));
   });
 
-  it('「건너뜀」의 출발 상태가 정본과 같다 — 이름으로 가리킨 선언을 거쳐 푼다', () => {
-    const contract = contractRowOf('SKIP');
+  /**
+   * **계산된 집합 하나는 다시 세어 맞댄다**(M18/18E 화면 걸음 D-21).
+   *
+   * 그 명령의 출발은 커널에서 **열거가 아니라 계산식**이다(마감 전 상태에서 초안·기록을 낳는
+   * 전이의 도착을 뺀 것). 위 등식은 그 이름을 열거로 풀려다 **던진다** — 그것이 추출기의 성질이고,
+   * 그 꼴 하나를 배운 자리가 여기다: 식을 글자로 대조한 뒤 **게이트가 이미 읽는 경로**로 같은
+   * 계산을 다시 한다.
+   */
+  it('계산식으로 선 출발 집합이 다시 센 것과 같다', () => {
+    const { computed, base, removed } = contractComputedSetOf('REMOVABLE_FROM');
     const screen = screenExitFromStates();
 
-    expect(contract.from.length, '정본의 출발 집합이 비었다 — 등식이 공허해진다').toBeGreaterThan(0);
-    expect(sorted(screen.SKIP)).toStrictEqual(sorted(contract.from));
+    // 비공허 — 얻은 집합이 비지 않았고 **마감 전 상태의 진부분집합**이다.
+    expect(computed.length, '다시 센 집합이 비었다').toBeGreaterThan(0);
+    expect(base.length, '빼기 전 집합이 비었다').toBeGreaterThan(computed.length);
+    expect(removed.length, '뺀 도착이 하나도 없다 — 계산이 공허하다').toBeGreaterThan(0);
+    expect(computed.every((one) => base.includes(one)), '다시 센 집합이 원래 집합 밖으로 나갔다').toBe(true);
+
+    expect(sorted(screen.REMOVE_FROM_BID_BOX)).toStrictEqual(sorted(computed));
   });
 
-  /** 화면이 든 키가 정본에서 읽은 명령과 **짝이 맞는가** — 표에 없는 키를 화면이 들면 붉는다. */
-  it('화면 표의 키가 내려놓기 둘뿐이다', () => {
-    expect(sorted(Object.keys(screenExitFromStates()))).toStrictEqual(['DEFER', 'SKIP']);
+  /**
+   * 화면이 든 **내려놓기 표 셋의 키가 같은가** — 앞 판은 이 자리가 `['DEFER','SKIP']` 손 목록
+   * 이었다(M18/18E 화면 걸음 D-16 ⓐ).
+   *
+   * 손 목록을 걷은 대신 **표끼리의 등식**을 둔다: 출발 집합 · 버튼 문면 · 되돌림 문면 셋이 같은
+   * 종류를 들어야 한다. `tsc` 도 그 셋을 `satisfies Record<ExitActionKind, …>` 로 묶지만, 이
+   * 게이트는 **원문을 읽는 독립 패스**라 그 묶음이 풀리는 날(한 표가 그 제약을 잃는 날)을 따로
+   * 본다. 아래 축 셋의 **범위도 이 키 집합에서 유도된다** — 종류가 늘면 세 축이 저절로 든다.
+   */
+  it('화면의 내려놓기 표 셋이 같은 종류를 든다', () => {
+    const kinds = sorted(exitCommands());
+
+    expect(kinds.length, '화면이 든 내려놓기가 0 이다 — 아래 축 셋이 공허해진다').toBeGreaterThan(0);
+    expect(sorted(screenTableKeys('EXIT_ACTION')), '버튼 문면 표가 다른 종류를 든다').toStrictEqual(kinds);
+    expect(sorted(screenTableKeys('EXIT_REVERSIBILITY')), '되돌림 문면 표가 다른 종류를 든다').toStrictEqual(kinds);
   });
 
   /**
    * **주체 축**(설계 검토 우회 ⑧) — 상태가 맞아도 그 전이가 시스템 전용이면 운영자의 요청은
    * 전부 거부된다. 같은 호출의 넷째 인자라 기계가 같다.
    */
-  it('내려놓기 둘을 사용자가 낼 수 있다', () => {
-    for (const command of ['DEFER', 'SKIP']) {
+  it('내려놓기 전수를 사용자가 낼 수 있다', () => {
+    for (const command of exitCommands()) {
       const { actors } = contractRowOf(command);
 
       expect(actors.length, `${command}: 주체 집합이 비었다`).toBeGreaterThan(0);
@@ -428,9 +699,10 @@ describe('어휘 축 — 읽은 상태가 계약이 아는 상태인가', () => 
     const vocabulary = new Set(contractStateVocabulary());
 
     expect(vocabulary.size, '계약 어휘 추출이 비었다').toBeGreaterThan(0);
-    for (const command of ['DEFER', 'SKIP']) {
-      const { from } = contractRowOf(command);
+    for (const command of exitCommands()) {
+      const from = contractStartSetOf(command);
 
+      expect(from.length, `${command}: 출발 집합이 비었다`).toBeGreaterThan(0);
       expect(from.filter((one) => !vocabulary.has(one)), `${command}: 계약이 모르는 상태다`).toStrictEqual([]);
     }
   });
@@ -445,7 +717,63 @@ describe('어휘 축 — 읽은 상태가 계약이 아는 상태인가', () => 
   });
 });
 
+describe('탭의 라벨 표 — 탭 식별자의 집합과 등식 (D-16 ⓑ)', () => {
+  /**
+   * **탭 줄과 상태→탭 표가 같은 식별자를 든다**(M18/18E 화면 걸음 D-16 ⓑ).
+   *
+   * `satisfies Record<BidCaseState, BidBoxTabId>` 가 「모든 상태가 **선언된** 탭으로 간다」를
+   * 묶지만, 반대쪽 — **아무 상태도 가리키지 않는 탭** — 은 타입이 보지 못한다. 그 탭은 운영자에게
+   * 영원히 빈 묶음이고 라벨만 선다. 두 집합의 등식이 그 자리를 닫는다.
+   *
+   * 「전체」는 상태 탭이 아니라 고르기의 다른 축이라 이 표에 없다(그 사실은 그 선언의 주석이
+   * 든다) — 그래서 탭 줄의 식별자만 센다.
+   */
+  it('상태→탭 표의 값 집합이 탭 줄의 식별자와 같다', () => {
+    const declared = arrayObjectField(readWeb(EXIT_MODULE), EXIT_MODULE, 'BID_BOX_TABS', 'id');
+    const used = screenTableValues('STATE_TAB');
+
+    expect(declared.length, '탭 줄이 비었다 — 아래 등식이 공허해진다').toBeGreaterThan(0);
+    expect(sorted([...new Set(used)])).toStrictEqual(sorted([...new Set(declared)]));
+  });
+
+  /** 탭 줄에 **같은 식별자가 둘** 있으면 위 등식은 집합이라 잡지 못한다 — 계수로 따로 본다. */
+  it('탭 줄의 식별자가 서로 다르다', () => {
+    const declared = arrayObjectField(readWeb(EXIT_MODULE), EXIT_MODULE, 'BID_BOX_TABS', 'id');
+
+    expect(new Set(declared).size).toBe(declared.length);
+  });
+
+  /*
+    **라벨 축은 이 게이트가 읽지 못한다** — 탭 하나의 글자가 공유 이름 사전의 상수에서 온다
+    (17A 의 결정: 한 건이 화면마다 다른 이름으로 불리지 않는다). 식별자를 풀려면 import 를 따라가야
+    하고, 그 자리를 **조용히 건너뛰면** 집합이 좁아져 등식이 공허해진다(이 파일의 규율). 그래서
+    라벨의 서로 다름은 여기서 재지 않고 식별자 축만 닫는다 — 그 사전의 이름이 서로 다르다는 것은
+    그 사전의 자기 게이트가 든다.
+  */
+});
+
 describe('여정 라벨 표의 전수 — 폴백이 숨긴 자리', () => {
+  /**
+   * **여정의 내려놓기 라벨 표도 화면의 종류와 등식**이다(M18/18E 화면 걸음 D-7).
+   *
+   * 그 표는 여정 레인의 **자기 사본**이다(출하 표를 들여오면 같은 출처를 자기와 비교한다). 사본인
+   * 만큼 낡을 수 있고, 낡으면 그 spec 의 기대가 **조용히 좁아진다** — 앞 판은 그 자리가 이름의 손
+   * 배열이라 종류가 느는 날 깊은 등식이 붉었다(붉는 것은 옳지만, 한 줄 더하면 다음에 또 같은
+   * 자리다). 키를 화면의 종류와 묶으면 **다음 종류가 느는 날 이 게이트가 먼저** 부른다.
+   */
+  it('여정의 내려놓기 라벨 표가 화면의 종류와 같은 키를 든다', () => {
+    const table = objectLiteralOf(readWeb(JOURNEY_LABEL_MODULE), JOURNEY_LABEL_MODULE, 'EXIT_ACTION_LABEL');
+    const keys = table.properties.map((one) => {
+      if (!ts.isPropertyAssignment(one)) {
+        throw new Error('여정 내려놓기 라벨 표에 속성 대입이 아닌 조각이 있다');
+      }
+      return nameText(one.name);
+    });
+
+    expect(keys.length, '여정의 내려놓기 라벨 표가 비었다').toBeGreaterThan(0);
+    expect(sorted(keys)).toStrictEqual(sorted(exitCommands()));
+  });
+
   /**
    * 여정 spec 들은 상태 문면을 **자기 표**에서 꺼내 화면과 대조한다(화면의 표를 끌어오면 표가
    * 틀려도 초록이므로 일부러 복제한 자리다). 그 표에 상태가 **빠지면** 호출부의 폴백이 기대값을
@@ -541,6 +869,133 @@ private val A_ROWS = rows(PRE - BidStateTag.DEFERRED, BidCommandTag.DEFER, setOf
 ${syntheticTable('A_ROWS')}`;
 
     expect(() => transitionRowOf(clean, 'DEFER')).toThrow(/다룰 수 없는 꼴/u);
+  });
+
+  /**
+   * **배운 계산식은 글자가 지킨다**(M18/18E 화면 걸음 D-21 ⓐ).
+   *
+   * 이 층의 성질(「그 밖의 꼴은 넓히지 않고 던진다」)은 꼴 하나를 배운 뒤에도 참이어야 한다 —
+   * 그래서 배운 것은 **그 공식 그대로**이고, 한 글자라도 다르면 던진다.
+   */
+  const computedFixture = (formula) => `${SYNTHETIC_HEAD}
+private val PRE_SUBMISSION = listOf(BidStateTag.WATCHING, BidStateTag.DEFERRED, BidStateTag.PRICE_RECEIVED)
+private val DRAFT_ROWS = rows(PRE_SUBMISSION, BidCommandTag.DRAFT_BID, setOf(BidStateTag.DEFERRED), USER_ONLY)
+private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)
+private val REMOVABLE_FROM: List<BidStateTag> =
+    ${formula}
+${syntheticTable('DRAFT_ROWS + RECORD_ROWS')}`;
+
+  const SOUND_FORMULA = 'PRE_SUBMISSION - (DRAFT_ROWS + RECORD_ROWS).values.flatMap { it.allowedTargets }.toSet()';
+
+  it('공식이 같으면 지나고 다시 센다 — 아래 음성 대조의 양성 짝', () => {
+    const { computed, base, removed } = computedSetOf(computedFixture(SOUND_FORMULA), 'REMOVABLE_FROM');
+
+    // 뺀 둘을 빼고 **남은 하나**가 나온다 — 다시 세는 길이 실제로 돌았다는 증인이다.
+    expect(computed).toStrictEqual(['PRICE_RECEIVED']);
+    expect(base).toHaveLength(3);
+    expect(sorted(removed)).toStrictEqual(['DEFERRED', 'WATCHING']);
+  });
+
+  it('배운 계산식의 글자가 한 자라도 다르면 던진다', () => {
+    // 항 하나를 뺀 꼴.
+    expect(() =>
+      computedSetOf(
+        computedFixture('PRE_SUBMISSION - (DRAFT_ROWS).values.flatMap { it.allowedTargets }.toSet()'),
+        'REMOVABLE_FROM',
+      ),
+    ).toThrow(/공식이 바뀌었다/u);
+
+    // 연산 하나를 바꾼 꼴.
+    expect(() =>
+      computedSetOf(
+        computedFixture('PRE_SUBMISSION + (DRAFT_ROWS + RECORD_ROWS).values.flatMap { it.allowedTargets }.toSet()'),
+        'REMOVABLE_FROM',
+      ),
+    ).toThrow(/공식이 바뀌었다/u);
+
+    // 모르는 이름 — 배운 목록 밖이다.
+    expect(() => computedSetOf(computedFixture(SOUND_FORMULA), 'SOMETHING_ELSE')).toThrow(/아는 계산식이 아니다/u);
+  });
+
+  /**
+   * **빼는 항은 묶음의 구성까지 읽는다**(M18/18E 화면 걸음 D-36 · verifier G9).
+   *
+   * 앞 판은 빼는 항을 **명령 이름**으로 다시 셌다 — 그래서 커널이 한 행을 그 묶음으로 **옮기면**
+   * 실제 출발 집합이 바뀌는데 게이트가 조용했다. 묶음이 든 행 **전부**의 도착을 세는지 잰다.
+   */
+  it('묶음에 다른 명령의 행이 들어오면 그 도착도 빠진다', () => {
+    const moved = computedFixture(SOUND_FORMULA).replace(
+      'private val DRAFT_ROWS = rows(PRE_SUBMISSION, BidCommandTag.DRAFT_BID, setOf(BidStateTag.DEFERRED), USER_ONLY)',
+      'private val DRAFT_ROWS = rows(PRE_SUBMISSION, BidCommandTag.DRAFT_BID, setOf(BidStateTag.DEFERRED), USER_ONLY) +\n' +
+        '    rows(listOf(BidStateTag.DEFERRED), BidCommandTag.RESUME, setOf(BidStateTag.PRICE_RECEIVED), USER_ONLY)',
+    );
+
+    // 양성 짝(위)에서는 `PRICE_RECEIVED` 가 **남는** 하나였다 — 옮겨 온 행의 도착이 그것을 뺀다.
+    expect(() => computedSetOf(moved, 'REMOVABLE_FROM')).toThrow(/비었다/u);
+  });
+
+  /**
+   * **선언의 끝을 줄 모양으로 자르지 않는다**(D-36 · verifier G10). 0 열에서 `.` 로 이어지는 사슬은
+   * 앞 판의 자르기에서 **본문 밖**이었고, 그래서 글자 대조가 그대로 지났다.
+   */
+  it('선언이 0 열의 사슬로 이어지면 던진다', () => {
+    const chained = computedFixture(SOUND_FORMULA).replace(
+      SOUND_FORMULA,
+      `${SOUND_FORMULA}\n.filter { it != BidStateTag.PRICE_RECEIVED }`,
+    );
+
+    expect(() => computedSetOf(chained, 'REMOVABLE_FROM')).toThrow(/'\.' 로 이어진다/u);
+  });
+
+  /**
+   * **그 가드 둘이 각각 막는 길**(M18/18E 화면 걸음 D-40 · verifier R2-L1). 묶음 본문을 읽는
+   * 가지에는 가드가 둘이다 — 호출 **사이**의 글자와 **마지막 호출 뒤**의 글자. 하나씩 꺼도 전건이
+   * 초록이었으므로(검증자 실측) 각자의 음성 대조를 세운다.
+   */
+  it('마지막 호출 뒤에 다른 식이 붙으면 던진다', () => {
+    const tail = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY) + RESUME_ROW',
+    );
+
+    expect(() => computedSetOf(tail, 'REMOVABLE_FROM')).toThrow(/마지막 호출 뒤에/u);
+  });
+
+  it('행 생성 호출 사이에 다른 식이 끼면 던진다', () => {
+    const between = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = RESUME_ROW + rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+    );
+
+    expect(() => computedSetOf(between, 'REMOVABLE_FROM')).toThrow(/행 생성 호출 사이에/u);
+  });
+
+  /** 묶음의 본문이 `rows(…)` 들의 합이 아니면 던진다 — 넓히지 않는다. */
+  it('묶음이 읽을 수 없는 꼴이면 던진다', () => {
+    const odd = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = somethingElse(PRE_SUBMISSION).let { rows(it, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY) }',
+    );
+
+    expect(() => computedSetOf(odd, 'REMOVABLE_FROM')).toThrow(/읽는 꼴이 아니다/u);
+  });
+
+  /** 다시 센 집합이 **비거나 진부분집합이 아니면** 던진다 — 조용히 빈 등식을 내지 않는다. */
+  it('다시 센 집합이 비거나 진부분집합이 아니면 던진다', () => {
+    const base = computedFixture(SOUND_FORMULA);
+
+    // 마감 전 상태를 **전부** 빼는 꼴 — 남는 것이 없다.
+    const empty = base.replace(
+      'private val PRE_SUBMISSION = listOf(BidStateTag.WATCHING, BidStateTag.DEFERRED, BidStateTag.PRICE_RECEIVED)',
+      'private val PRE_SUBMISSION = listOf(BidStateTag.WATCHING, BidStateTag.DEFERRED)',
+    );
+    expect(() => computedSetOf(empty, 'REMOVABLE_FROM')).toThrow(/비었다/u);
+
+    // 아무것도 빼지 않는 꼴 — 진부분집합이 아니다.
+    const nothing = base
+      .replace('setOf(BidStateTag.DEFERRED), USER_ONLY)', 'setOf(BidStateTag.BID_PLANNED), USER_ONLY)')
+      .replace('setOf(BidStateTag.WATCHING), USER_ONLY)', 'setOf(BidStateTag.BID_RECORDED), USER_ONLY)');
+    expect(() => computedSetOf(nothing, 'REMOVABLE_FROM')).toThrow(/진부분집합이 아니다/u);
   });
 
   it('우회 ⑧ — 주체가 시스템 전용이면 그 사실을 그대로 낸다(단언이 그것을 붉힌다)', () => {

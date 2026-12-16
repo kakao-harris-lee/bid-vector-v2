@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router';
 
 import {
+  addBidCase,
   awaitOpening,
   deferCase,
   enterQualificationReview,
@@ -10,6 +11,7 @@ import {
   readMyBidResults,
   recordOpening,
   recordOutcome,
+  removeCaseFromBidBox,
   resumeCase,
   skipCase,
   type BidCase,
@@ -29,6 +31,9 @@ import {
   BID_BOX_SELECTIONS,
   checkpointRowsOf,
   isBidBoxSelection,
+  REMOVED_FROM_BID_BOX_TEXT,
+  RESTORE_TO_BID_BOX_LABEL,
+  restoredNoticeTextOf,
   selectionShows,
   stateMeaningsOf,
   tabOf,
@@ -110,6 +115,9 @@ function send({ caseId, payload }: Sent): Promise<BidCase> {
       return deferCase(caseId, { remindAt: instantOrRefuse(payload.value) });
     case 'RESUME':
       return resumeCase(caseId);
+    case 'REMOVE_FROM_BID_BOX':
+      // 본문이 **없다**(사유를 묻지 않는다 — 계약에 `requestBody` 가 없다).
+      return removeCaseFromBidBox(caseId);
     case 'SKIP':
       // 사유는 **적힌 그대로** 싣는다 — 다듬으면 기록에 남는 말이 운영자가 본 말과 달라진다.
       // 빈 값·상한 초과는 카드가 보내기 전에 거른다(표시 층의 판정).
@@ -230,35 +238,35 @@ export function BidBoxScreen() {
        */
       sending.current = false;
       /*
-       * 실행 취소는 **되돌림 전이가 있는 곳에만** 둔다(D-7E-5) — 없는 자리에 두면 그 버튼이
-       * 거짓말이 된다. 계약에서 되돌림 전이가 있는 쌍은 **하나**다: 「나중에」의 역전이가
-       * 「다시 보기」이고 그 둘이 서로의 역이다. 그래서 분기도 하나다(표로 펼칠 갈래가 없다).
+       * 되돌리는 자리는 **되돌릴 길이 있는 곳에만** 둔다(D-7E-5) — 없는 자리에 두면 그 버튼이
+       * 거짓말이 된다. 되돌릴 길이 있는 쌍은 **둘**이다(M18/18E 화면 걸음 D-14 — 앞 판의 이
+       * 주석은 「하나」라 적었고 그것이 이 걸음에서 거짓이 됐다):
+       *  · 「나중에」 ↔ 「다시 보기」 — 서로의 **역전이**다. 그래서 「실행 취소」다.
+       *  · 「입찰함에서 빼기」 ↔ **다시 담기** — 역전이를 직접 부르는 조작이 아니라 **담기의 그
+       *    문**이다(18E D-12 가 되살림에 자기 표면을 두지 않았다). 그래서 낱말도 「다시 담기」이고,
+       *    돌아온 뒤의 상태를 미리 약속하지 않는다(응답이 정한다 — D-12 ⓑ).
        *
-       * 「건너뜀」은 유일한 종단이라 실행 취소가 **없고**, 그 대신 카드가 보내기 전에 한 번 더
+       * 「건너뜀」은 유일한 종단이라 되돌리는 자리가 **없고**, 그 대신 카드가 보내기 전에 한 번 더
        * 묻는다(입력 꼴 표의 `confirm`).
        *
-       * 되돌릴 건의 식별자는 **서버가 준 응답**에서 온다 — 화면이 쥔 값이 아니다.
+       * 되돌릴 건의 식별자와 공고 키는 **서버가 준 응답**에서 온다 — 화면이 쥔 값이 아니다.
        */
-      undoable.current = sent.payload.kind === 'DEFER';
-      show(
-        sent.payload.kind === 'DEFER'
-          ? {
-              text: '나중에 보기로 했습니다.',
-              undo: {
-                label: '실행 취소',
-                run: () => {
-                  submit(updated.caseId, { kind: 'RESUME', value: 'instant' });
-                },
-              },
-            }
-          : { text: '보냈습니다.' },
-      );
+      undoable.current = sent.payload.kind === 'DEFER' || sent.payload.kind === 'REMOVE_FROM_BID_BOX';
+      show(toastFor(sent.payload.kind, updated));
       await queryClient.invalidateQueries({ queryKey });
       // 전이는 타임라인에도 사건을 남긴다 — C 의 쓰기와 **같은 관례**로 그 질의도 무효화한다
       // (CR r1 L-6: 두 화면의 관례가 갈리면 C 로 돌아갔을 때 낡은 목록을 볼 수 있다).
       await queryClient.invalidateQueries({ queryKey: ['timeline'] });
-      // 상태가 바뀌었으면 그 건이 있는 탭으로 따라간다 — 보낸 뒤 빈 탭을 보지 않게 한다.
-      setTab(tabOf(updated.state));
+      /*
+       * 상태가 바뀌었으면 그 건이 있는 탭으로 따라간다 — 보낸 뒤 빈 탭을 보지 않게 한다.
+       *
+       * **뺀 건은 예외다**(M18/18E 화면 걸음 D-14): 그 상태의 탭은 「종료」인데 기본 읽기가 뺀 건을
+       * 내지 않으므로 **거기에 그 건이 없다**. 따라가면 운영자는 뺀 건도 없고 자기가 보던 묶음도
+       * 아닌 자리에 선다. 그래서 **보던 묶음에 그대로** 둔다 — 사라진 것은 알림이 말한다.
+       */
+      if (sent.payload.kind !== 'REMOVE_FROM_BID_BOX') {
+        setTab(tabOf(updated.state));
+      }
     },
     // 실패는 **서버 상태를 다시 읽고** 얼굴을 낸다 — 카드가 옛 버튼을 계속 보이면 운영자가
     // 다시 누르고, 그 사이 실제로 전이됐는지는 아무도 모른다.
@@ -276,9 +284,82 @@ export function BidBoxScreen() {
       if (!undoable.current) {
         dismiss();
       }
+      /*
+       * **거절의 얼굴은 형제들과 같다**(M18/18E 화면 걸음 D-15). 그 표면의 409 는 전이 거절과
+       * 경합을 가르지 않지만(응답에 사유 칸이 없다) 운영자가 할 일은 어느 쪽이든 같고, 이 화면의
+       * **쓰기 실패 얼굴**이 이미 그 말을 한다(「지금 상태를 다시 읽었습니다 … 다시 시도해
+       * 주세요」). 거기에 토스트를 더하면 같은 실패가 **두 자리**에서 말해져 무엇이 성공이고
+       * 무엇이 실패인지 흐려진다 — 이 파일이 위에서 경계하는 바로 그 자리다.
+       *
+       * 그 문장이 말한 「다시 읽었다」를 **실제로** 하는 것이 아래 한 줄이다.
+       */
       await queryClient.invalidateQueries({ queryKey });
     },
   });
+
+  /**
+   * **다시 담기** — 뺀 건을 되살리는 길이다(M18/18E 화면 걸음 D-4 · D-14).
+   *
+   * 부르는 것은 **담기의 그 문**이고 새 조작이 아니다: 같은 공고를 다시 담으면 서버가 그 건을
+   * 되살린다(18E D-12 — 되살림에 자기 표면이 없다). 그래서 위의 전이 묶음과 **다른 mutation**
+   * 이다(그쪽은 건의 전이를 부른다).
+   *
+   * 공고 키는 **뺀 응답**에서 온다 — 화면이 쥔 값이 아니다.
+   */
+  const restore = useMutation({
+    mutationFn: (row: BidCase) =>
+      addBidCase({ noticeNumber: row.noticeNumber, noticeRound: row.noticeRound, bidKind: row.bidKind }),
+    onSuccess: async (updated) => {
+      // **응답의 상태가 답을 정한다**(D-12 ⓑ) — 빼 둔 사이에 마감이 지났으면 「관심」이 아니다.
+      show({ text: restoredNoticeTextOf(updated.state) });
+      await queryClient.invalidateQueries({ queryKey });
+      await queryClient.invalidateQueries({ queryKey: ['timeline'] });
+    },
+    onError: async () => {
+      dismiss();
+      await queryClient.invalidateQueries({ queryKey });
+    },
+    // 성공·실패 둘 다에서 가드를 푼다 — 형제(`transition`)와 같은 자리다.
+    onSettled: () => {
+      sending.current = false;
+    },
+  });
+
+  /**
+   * **다시 담기도 그 한 입구를 지난다**(M18/18E 화면 걸음 D-34 · cr L-5). 앞 판은 이 쓰기만
+   * `mutate` 를 직접 불러 **입구가 둘**이었다 — 바로 위 `submit` 의 주석이 「입구가 둘이면 가드가
+   * 하나여도 소용이 없다」를 적는데 그 말이 이 걸음에서 거짓이 됐다.
+   */
+  function submitRestore(row: BidCase): void {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    restore.mutate(row);
+  }
+
+  /**
+   * 보낸 뒤의 알림 — **되돌릴 길이 있는 둘만** 그 자리를 든다(위 `undoable` 의 사유 참조).
+   *
+   * 한 표가 아니라 분기인 것은 되돌리는 **방법이 다르기 때문**이다: 「나중에」는 역전이를 부르고
+   * (같은 입구를 지난다) 빼기는 담기를 부른다(다른 mutation). 표로 펼치면 그 둘을 한 모양으로
+   * 접어야 하고, 접는 자리가 곧 「무엇을 부르는지」를 숨기는 자리가 된다.
+   */
+  function toastFor(kind: ActionPayload['kind'], updated: BidCase): Parameters<typeof show>[0] {
+    if (kind === 'DEFER') {
+      return {
+        text: '나중에 보기로 했습니다.',
+        undo: { label: '실행 취소', run: () => submit(updated.caseId, { kind: 'RESUME', value: 'instant' }) },
+      };
+    }
+    if (kind === 'REMOVE_FROM_BID_BOX') {
+      return {
+        text: REMOVED_FROM_BID_BOX_TEXT,
+        undo: { label: RESTORE_TO_BID_BOX_LABEL, run: () => submitRestore(updated) },
+      };
+    }
+    return { text: '보냈습니다.' };
+  }
 
   /**
    * 쓰기로 가는 **한 입구** — 카드의 버튼도, 토스트의 실행 취소도, 쓰기 실패 얼굴의 다시
@@ -407,6 +488,21 @@ export function BidBoxScreen() {
                 onRetry={() => {
                   if (transition.variables !== undefined) {
                     submit(transition.variables.caseId, transition.variables.payload);
+                  }
+                }}
+              />
+            ) : null}
+
+            {/* **다시 담기의 실패도 말한다**(M18/18E 화면 걸음 D-34). 알림은 누르는 순간 닫히므로
+                여기에 얼굴이 없으면 **실패와 무응답이 같은 화면**이다. 낱말은 형제의 것 그대로다
+                (담기를 부르는 다른 두 화면이 쓰는 그 글자 — 새 문장 0). */}
+            {restore.isError ? (
+              <WriteFailureFace
+                what="입찰함에 담지"
+                error={restore.error}
+                onRetry={() => {
+                  if (restore.variables !== undefined) {
+                    submitRestore(restore.variables);
                   }
                 }}
               />

@@ -7,12 +7,14 @@ import {
   deferCase,
   draftBid,
   listBidCases,
+  listRemovedBidCases,
   readBidDraft,
   readBidRecord,
   readLatestBidPrice,
   readNotice,
   readTimeline,
   recordBid,
+  removeCaseFromBidBox,
   requestBidPrice,
   resumeCase,
   skipCase,
@@ -20,7 +22,7 @@ import {
   type BidCase,
   type BidPriceRequestResponse,
 } from '../api/queries';
-import { bidCasesQueryKey } from '../api/queryKeys';
+import { bidCasesQueryKey, removedCasesQueryKey } from '../api/queryKeys';
 import { AbsentValue } from '../components/AbsentValue';
 import { Button, LinkButton } from '../components/Button';
 import { cardClass } from '../components/Card';
@@ -31,8 +33,21 @@ import { KeyValueRow } from '../components/KeyValueRow';
 import { ToastHost, useToast } from '../components/Toast';
 import { TwoColumn } from '../components/TwoColumn';
 import { isUnauthorized, SignedOutFace, WriteFailureFace } from '../components/WriteFailure';
-import { exitReversibilityOf, exitsOf, type BidBoxAction, type ExitActionKind } from '../display/bidBoxDisplay';
-import { NEXT_CHECKPOINT_DISPLAY, nextActionOf, type NextActionKind } from '../display/caseDisplay';
+import {
+  exitReversibilityOf,
+  exitsOf,
+  REMOVED_FROM_BID_BOX_TEXT,
+  RESTORE_TO_BID_BOX_LABEL,
+  restoredNoticeTextOf,
+  type BidBoxAction,
+  type ExitActionKind,
+} from '../display/bidBoxDisplay';
+import {
+  BID_CASE_STATE_DISPLAY,
+  NEXT_CHECKPOINT_DISPLAY,
+  nextActionOf,
+  type NextActionKind,
+} from '../display/caseDisplay';
 import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
 import { BASE_AMOUNT_TERM_HINT, koreanAmountTextOf } from '../display/moneyDisplay';
@@ -47,7 +62,7 @@ import {
 } from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
-import { ActionForm, type ActionPayload } from './BidBoxCard';
+import { ActionForm, opensForm, type ActionPayload } from './BidBoxCard';
 import { InstantText } from './InstantText';
 import { WorksheetGrounds, WorksheetQualification } from './WorksheetGrounds';
 import { WorksheetNoticeSummary } from './WorksheetNoticeSummary';
@@ -85,6 +100,9 @@ function sendExit(caseId: number, payload: { readonly kind: ExitActionKind; read
       }
       return deferCase(caseId, { remindAt: iso });
     }
+    case 'REMOVE_FROM_BID_BOX':
+      // 본문이 **없다**(사유를 묻지 않는다 — 계약에 `requestBody` 가 없다).
+      return removeCaseFromBidBox(caseId);
     case 'SKIP':
       // 사유는 **적힌 그대로** 싣는다 — 다듬으면 기록에 남는 말이 운영자가 본 말과 달라진다.
       // 빈 값·상한 초과는 폼이 보내기 전에 거른다(13D 의 표시 층 판정).
@@ -279,8 +297,25 @@ const ENTERED_AMOUNT_INEXACT =
 /** 내려놓기의 자리 표지 — 화면 D 의 카드와 **다른 이름**이다(한 여정이 두 화면을 지난다). */
 const EXIT_TEST_ID = {
   DEFER: 'worksheet-exit-DEFER',
+  REMOVE_FROM_BID_BOX: 'worksheet-exit-REMOVE_FROM_BID_BOX',
   SKIP: 'worksheet-exit-SKIP',
 } as const satisfies Record<ExitActionKind, string>;
+
+/**
+ * 그 종류의 **곁줄이 서는 자리의 id**(M18/18E 화면 걸음 D-39) — 그 줄과 그 버튼이 같은 글자를
+ * 쓴다. 이 화면은 건 하나를 그리므로 종류만으로 유일하다.
+ */
+const exitWhyId = (kind: ExitActionKind): string => `worksheet-exit-why-${kind}`;
+
+/**
+ * 그 행동이 **내려놓기인가** — 집합을 손으로 적지 않고 위 표에서 유도한다(M18/18E 화면 걸음).
+ *
+ * 이 술어가 거르는 것은 쓰기의 입구다. 손 목록이면 종류가 늘 때 새 종류가 조용히 거절되고,
+ * 화면에는 버튼이 선 채 **눌러도 아무 일이 없다**(타입이 보지 못하는 자리다).
+ */
+function isExitActionKind(kind: string): kind is ExitActionKind {
+  return Object.hasOwn(EXIT_TEST_ID, kind);
+}
 
 /**
  * **보내기 전 확인**(§6.2 C 3 — 「안을 고르면 확인이 뜨고, 확인하면 초안이 만들어진다」).
@@ -388,9 +423,35 @@ export function WorksheetScreen() {
   const suggestion = useQuery({ queryKey: ['active-bids-suggestion'], queryFn: suggestActiveBids });
 
   const notice = notices.data ?? undefined;
-  const bidCase = (cases.data ?? []).find(
+  const inBidBox = (cases.data ?? []).find(
     (row) => row.noticeNumber === noticeNumber && row.noticeRound === noticeRound,
   );
+  /**
+   * **뺀 건은 기본 읽기에 없다 — 없을 때만 한 번 더 묻는다**(M18/18E 화면 걸음 D-11).
+   *
+   * 서버의 기본 읽기는 「입찰함 안의 건 전부」이고 뺀 건은 그 밖이라 서지 않는다. 그래서 앞 판의
+   * 이 화면은 뺀 건에 「이 공고는 **아직** 입찰함에 없습니다」라고 말했다 — 담은 적이 있으니
+   * 거짓이다. 상태를 명시로 고르면 서버가 그 건을 낸다(「자기 기록이므로 숨기지 않는다」).
+   *
+   * **담은 건의 워크시트에는 이 질의가 돌지 않는다**(`skipToken`) — 비용이 0 이다.
+   */
+  const removed = useQuery({
+    queryKey: removedCasesQueryKey(BID_KIND),
+    queryFn: inBidBox !== undefined || !cases.isSuccess ? skipToken : () => listRemovedBidCases(BID_KIND),
+  });
+  const removedCase = (removed.data ?? []).find(
+    (row) => row.noticeNumber === noticeNumber && row.noticeRound === noticeRound,
+  );
+  /**
+   * 이 화면이 아는 건 — 입찰함 안이면 그것, 아니면 뺀 건이다.
+   *
+   * 뺀 건에서 열리는 조작은 **「다시 담기」 하나**다(투찰로 가는 길을 세우지 않는다 — 그 표의
+   * 「다음 행동 없음」과 「카드의 행동 없음」이 이미 그렇게 적혀 있고, 내려놓기 표도 그 상태를
+   * 들지 않는다). 그래서 이 값을 그대로 아래에 흘려도 조작이 늘지 않는다.
+   */
+  const bidCase = inBidBox ?? removedCase;
+  /** 지금 보고 있는 것이 **뺀 건**인가 — 담기의 답을 가르는 값이다(D-12 ⓑ). */
+  const wasRemoved = inBidBox === undefined && removedCase !== undefined;
 
   // CR L-5 — 가짜 id(`?? 0`)를 인코딩하지 않는다. 건이 정해진 분기에서 **그 값을 잡아** 넘기면
   // 「0번 건을 조회하는」 자리가 아예 없다(`enabled` 를 훗날 건드려도 그렇다).
@@ -454,6 +515,9 @@ export function WorksheetScreen() {
       queryClient.invalidateQueries({ queryKey: ['bid-draft'] }),
       queryClient.invalidateQueries({ queryKey: ['bid-record'] }),
       queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) }),
+      // 뺀 건의 둘째 읽기도 **다시 읽을 것**이다(cr L-4) — 오늘은 질의가 꺼졌다 켜질 때 스스로
+      // 다시 읽어 해가 없지만, 이 자리가 「전부」라고 적은 목록이라 빠지면 그 말이 거짓이 된다.
+      queryClient.invalidateQueries({ queryKey: removedCasesQueryKey(BID_KIND) }),
       queryClient.invalidateQueries({ queryKey: ['timeline'] }),
     ]);
   }
@@ -684,18 +748,12 @@ export function WorksheetScreen() {
        * 유도되므로 「실행 취소를 붙였는데 기억은 안 바꿨다」가 설 자리가 없다 — 앞 판은 그
        * 둘을 손으로 맞췄고, 그래서 **뒤에 오는 다른 토스트**가 기억을 묵은 참으로 남겼다.
        */
-      show(
-        sent.kind === 'DEFER'
-          ? {
-              text: '나중에 보기로 했습니다.',
-              undo: {
-                label: '실행 취소',
-                // 되돌릴 건과 버전은 **서버가 준 응답**에서 온다 — 화면이 쥔 값이 아니다.
-                run: () => resume.mutate({ caseId: updated.caseId, fromVersion: updated.caseVersion }),
-              },
-            }
-          : { text: '건너뛰었습니다.' },
-      );
+      /*
+        되돌리는 자리는 **되돌릴 길이 있는 둘**이 든다(M18/18E 화면 걸음 D-14). 그 길이 서로 다르다:
+        「나중에」는 **역전이**(이 화면이 이미 가진 `resume`), 「입찰함에서 빼기」는 **담기의 그 문**
+        (이 화면이 이미 가진 `addCase` — 새 조작을 만들지 않는다 · D-4). 「건너뜀」은 종단이라 없다.
+      */
+      show(exitToastFor(sent.kind, updated));
       await refreshCase();
     },
     onSettled: () => {
@@ -720,11 +778,42 @@ export function WorksheetScreen() {
    * 입구**이고(ToastHost 가 그 자리에서 토스트를 걷는다), 그래서 같은 틱의 둘째 누름이 닿을
    * 요소가 없다. 되돌림 전이는 서버가 409 로 막는 쪽이기도 하다.
    */
+  /**
+   * 내려놓기 뒤의 알림 — **되돌릴 길이 있는 둘만** 그 자리를 든다(D-14).
+   *
+   * 분기인 것은 되돌리는 **방법이 다르기 때문**이다(역전이 ↔ 담기). 표로 접으면 「무엇을 부르는지」가
+   * 그 접힘 뒤로 숨는다.
+   */
+  function exitToastFor(kind: ExitActionKind, updated: BidCase): Parameters<typeof show>[0] {
+    if (kind === 'DEFER') {
+      return {
+        text: '나중에 보기로 했습니다.',
+        // 되돌릴 건과 버전은 **서버가 준 응답**에서 온다 — 화면이 쥔 값이 아니다.
+        undo: {
+          label: '실행 취소',
+          run: () => resume.mutate({ caseId: updated.caseId, fromVersion: updated.caseVersion }),
+        },
+      };
+    }
+    if (kind === 'REMOVE_FROM_BID_BOX') {
+      return {
+        text: REMOVED_FROM_BID_BOX_TEXT,
+        undo: { label: RESTORE_TO_BID_BOX_LABEL, run: () => addCase.mutate() },
+      };
+    }
+    return { text: '건너뛰었습니다.' };
+  }
+
   function submitExit(caseId: number, fromVersion: number, payload: ActionPayload): void {
     if (exitSending.current) {
       return;
     }
-    if (payload.kind !== 'DEFER' && payload.kind !== 'SKIP') {
+    /*
+      **내려놓기 종류만 이 입구를 지난다** — 그 집합은 표에서 유도한다(M18/18E 화면 걸음).
+      앞 판은 둘을 손으로 적었고, 종류가 늘면 새 종류가 조용히 **거절**됐다(버튼은 서는데 눌러도
+      아무 일이 없는 꼴 — 타입은 그 자리를 보지 못한다).
+    */
+    if (!isExitActionKind(payload.kind)) {
       return;
     }
     exitSending.current = true;
@@ -741,8 +830,14 @@ export function WorksheetScreen() {
    */
   const addCase = useMutation({
     mutationFn: () => addBidCase({ noticeNumber, noticeRound, bidKind: BID_KIND }),
-    onSuccess: async () => {
-      show({ text: '입찰함에 담았습니다.' });
+    onSuccess: async (updated) => {
+      /*
+        **담기가 뺀 건을 되살리는 문이기도 하다**(M18/18E D-12) — 그래서 답이 둘이다: 처음 담은
+        것이면 담았다는 한 줄, 되살린 것이면 **응답의 상태**가 말을 정한다(빼 둔 사이에 마감이
+        지났으면 「관심」이 아니다 — D-12 ⓑ). 가르는 값은 **화면이 쥔 것이 아니라** 그 전에 이
+        화면이 알고 있던 건의 상태다.
+      */
+      show({ text: wasRemoved ? restoredNoticeTextOf(updated.state) : '입찰함에 담았습니다.' });
       await refreshCase();
     },
     onError: async () => {
@@ -903,7 +998,12 @@ export function WorksheetScreen() {
   // CR r2 L-6 — 마운트 시점의 `signedIn` 뿐 아니라 **읽기 401**(떠 있는 화면에서 세션이
   // 끝난 경우)도 같은 답이다. 그 재시도는 영원히 실패한다.
   // `??` 연쇄는 **첫 오류 하나**만 봤다(CR r3 L-2). 둘 가운데 하나라도 401 이면 그 답이다.
-  if (signedIn === false || [notices.error, cases.error, restored.error, suggestion.error].some(isUnauthorized)) {
+  if (
+    signedIn === false ||
+    // 둘째 읽기(뺀 건)의 401 도 같은 답이다(M18/18E 화면 걸음 D-35 · cr L-3) — 그 읽기만 만료되면
+    // 앞 판은 **다시 시도 버튼이 달린 일시 장애 얼굴**을 냈고, 그 재시도는 영원히 실패한다.
+    [notices.error, cases.error, restored.error, suggestion.error, removed.error].some(isUnauthorized)
+  ) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <SignedOutFace />
@@ -1233,7 +1333,12 @@ export function WorksheetScreen() {
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <StateBadge display={noticeStatusDisplayOf(notice.status)} testId="worksheet-notice-status" />
-            {bidCase === undefined ? null : <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />}
+            {/* **뺀 건의 얼굴은 사유를 한 번만 말한다**(계약 D-24) — 그 얼굴이 같은 문장을 「다시
+                담기」 곁에 보이게 세우므로 배지는 그 아래층을 들지 않는다. 그 밖의 상태에서는
+                보이게 세우는 줄이 없어 배지가 그 사실을 말하는 **유일한** 자리다. */}
+            {bidCase === undefined ? null : (
+              <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" whyShownElsewhere={wasRemoved} />
+            )}
             <span data-testid="worksheet-number" className="text-xs text-ink-soft">
               공고번호 {notice.noticeNumber} · 차수 {notice.noticeRound}
             </span>
@@ -1294,24 +1399,70 @@ export function WorksheetScreen() {
           </span>
         </div>
       </div>
-      {bidCase === undefined ? (
-        /* **다음 걸음을 그 자리에 둔다**(계약 받는 항목 7) — 앞 판은 다른 화면으로 돌려보냈다. */
+      {wasRemoved ? (
+        /*
+          **뺀 건의 자리**(M18/18E 화면 걸음 D-11). 앞 판은 이 건을 아예 보지 못해 「아직 입찰함에
+          없습니다」라고 말했다 — 담은 적이 있으니 거짓이다. 사유는 **표시 사전의 그 문장**이고
+          (상태 배지는 머리에 이미 선다) 조작은 **「다시 담기」 하나**다: 투찰로 가는 길을 세우지
+          않는다(그 상태의 「다음 행동」과 「카드의 행동」이 둘 다 없음이고 내려놓기도 열리지 않는다).
+
+          그 버튼이 부르는 것은 **담기의 그 문**이다(D-4 — 새 조작을 만들지 않는다). 위 담기와 같은
+          mutation 이고, 답만 응답의 상태로 갈린다.
+        */
         <div className="flex flex-col gap-2">
-          <p className="text-xs text-ink-soft">
-            이 공고는 아직 입찰함에 없습니다 — 담으면 {GROUNDS_CHECK_VERB_STEM}하고 투찰을 기록할 수 있습니다.
+          <p data-testid="worksheet-removed-note" className="text-xs text-ink-soft">
+            {BID_CASE_STATE_DISPLAY.REMOVED_FROM_BID_BOX.why}
           </p>
           <div>
             <Button
               tone="primary"
               size="lg"
-              testId="worksheet-add-case"
+              testId="worksheet-restore-case"
               onClick={() => addCase.mutate()}
               disabled={addCase.isPending}
             >
-              입찰함에 담기
+              {RESTORE_TO_BID_BOX_LABEL}
             </Button>
           </div>
         </div>
+      ) : bidCase === undefined ? (
+        /* **다음 걸음을 그 자리에 둔다**(계약 받는 항목 7) — 앞 판은 다른 화면으로 돌려보냈다.
+
+           **「없다」고 단정하려면 둘째 읽기가 끝나야 한다**(D-11): 뺀 건은 기본 읽기에 없으므로,
+           그 읽기가 실패한 채로 이 문장을 그리면 뺀 건에 「아직 없다」고 말하게 된다. 그래서 그
+           자리에는 **읽지 못했다는 얼굴**을 세운다(이 화면이 이미 쓰는 그 얼굴이다). */
+        removed.isError ? (
+          <ErrorFace testId="worksheet-removed-error" onRetry={() => void removed.refetch()} />
+        ) : removed.isFetching ? (
+          /* **돌고 있는 동안에는 단정하지 않는다**(M18/18E 화면 걸음 D-35 · D-38). 그 읽기가 도는
+             동안 「아직 없다」를 그리면 뺀 건에 거짓이 서고(워크시트에서 빼는 순간마다 생기는
+             창이다) 그 자리에서 담으면 되살림인데 알림은 새로 담은 것처럼 말한다.
+
+             술어는 **「돌고 있는가」 하나**다. 앞 판은 `isPending` 과 and 로 묶어 사실상 **첫
+             적재**만 받았다 — 캐시에 앞서 받은 빈 결과가 있으면 `status` 가 `'success'` 로 남아
+             재조회 중에는 거짓이고, 한 방문 안에서 담았다 빼면 바로 그 갈래다. 질의가 꺼져
+             있으면 `'idle'` 이라 거짓이므로 「영원한 적재 얼굴」은 그 한 조건이 이미 막는다.
+
+             **이미 읽힌 뺀 건을 덮지 않는다**: 그 건의 가지가 이 분기보다 앞이다. */
+          <Skeleton testId="worksheet-removed-loading" />
+        ) : (
+          <div className="flex flex-col gap-2">
+            <p className="text-xs text-ink-soft">
+              이 공고는 아직 입찰함에 없습니다 — 담으면 {GROUNDS_CHECK_VERB_STEM}하고 투찰을 기록할 수 있습니다.
+            </p>
+            <div>
+              <Button
+                tone="primary"
+                size="lg"
+                testId="worksheet-add-case"
+                onClick={() => addCase.mutate()}
+                disabled={addCase.isPending}
+              >
+                입찰함에 담기
+              </Button>
+            </div>
+          </div>
+        )
       ) : action === null ? (
         /* **개발 어휘를 쓰지 않는다**(v L-3). 그리고 「끝났다」로도 적지 않는다 — 이 자리의
            상태 집합에는 개찰 대기처럼 **끝나지 않은** 건이 들어 있고, 그 건에 「끝났다」는
@@ -1596,15 +1747,39 @@ export function WorksheetScreen() {
             않는다(표시층의 그 함수가 고른다).
           */
           <div className="flex flex-col gap-2">
-            <p data-testid="worksheet-exit-reversibility" className="text-xs text-ink-soft">
-              {exitReversibilityOf(bidCase.state).join(' · ')}
-            </p>
+            {/*
+              **한 문장이 한 줄이다**(M18/18E 화면 걸음 D-13). 앞 판은 토막을 가운뎃점으로 이었고,
+              종류가 셋이 되면서 좁은 폭에서 세 문장이 한 덩어리로 읽힌다. 표지는 그대로 한 자리에
+              두고(그 id 로 집는 증인이 있다) 문장마다 제 줄로 그린다.
+            */}
+            <div data-testid="worksheet-exit-reversibility" className="flex flex-col gap-1 text-xs text-ink-soft">
+              {exitReversibilityOf(bidCase.state).map((line) => (
+                /* 줄마다 **제 조작의 id** 를 든다(M18/18E 화면 걸음 D-39) — 아래 버튼이 그것을
+                   설명으로 가리킨다. 차례로 짝을 맞추지 않는다(표시층이 종류를 함께 낸다). */
+                <p key={line.kind} id={exitWhyId(line.kind)}>
+                  {line.text}
+                </p>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-2">
               {exits.map((one) => (
                 <Button
                   key={one.kind}
                   testId={EXIT_TEST_ID[one.kind]}
-                  onClick={() => setExiting(one)}
+                  /* **잃는 것을 그 조작의 설명으로**(D-39): 곁줄이 눈과 연속 낭독에는 차례로
+                     들어오지만, 컨트롤 단위로 옮겨 다니면 버튼 이름만 들린다. */
+                  describedBy={exitWhyId(one.kind)}
+                  /*
+                    **입력이 없는 내려놓기는 폼을 열지 않는다**(M18/18E 화면 걸음 D-14) — 카드의
+                    같은 줄과 **같은 판정**을 쓴다. 앞 판의 둘은 둘 다 입력을 받아(시각 · 사유) 이
+                    줄이 늘 폼을 열었고, 입력 없는 종류가 생기자 **눌러도 아무 일이 없었다**(여정이
+                    그 자리를 잡았다 — 요청이 한 번도 나가지 않았다).
+                  */
+                  onClick={() =>
+                    opensForm(one.kind)
+                      ? setExiting(one)
+                      : submitExit(bidCase.caseId, bidCase.caseVersion, { kind: one.kind, value: 'instant' })
+                  }
                   disabled={exit.isPending || resume.isPending}
                 >
                   {one.label}

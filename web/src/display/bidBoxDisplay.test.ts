@@ -16,6 +16,7 @@ import {
   BID_BOX_TABS,
   EXIT_FROM_STATES,
   EXIT_REVERSIBILITY,
+  restoredNoticeTextOf,
   exitReversibilityOf,
   STATE_TAB,
   bidBoxActionOf,
@@ -390,17 +391,34 @@ describe('D 내 입찰함의 다음 행동 표', () => {
    출발 집합이 계약 전이표와 같은지는 `scripts/bid-exit-transitions.test.mjs` 가 정본을 읽어
    잰다. 여기서 재는 것은 **그 표를 화면이 어떻게 쓰는가**다. */
 
+/**
+ * **내려놓기 종류의 전수** — 표의 키에서 돈다(M18/18E 화면 걸음).
+ *
+ * 아래 루프들이 종류를 손으로 적으면 새 종류가 조용히 그 모집단 밖에 선다. 키 집합이 타입과
+ * 같다는 것은 `satisfies` 가 들고, 그 키가 정본과 같다는 것은 게이트가 든다 — 여기서는 그 둘을
+ * 믿고 **모집단만** 가져온다.
+ */
+const EXIT_KINDS = Object.keys(EXIT_FROM_STATES) as readonly ExitActionKind[];
+
+/**
+ * 빼기 버튼의 **보이는 글자** — 그 줄이 이 이름을 든다. 손으로 적지 않고 `exitsOf` 가 낸 것에서
+ * 가져온다(이름이 바뀌면 아래 단언이 함께 움직인다 · 공허해지지 않는다).
+ */
+const EXIT_ACTION_LABEL_REMOVE =
+  exitsOf('WATCHING').find((one) => one.kind === 'REMOVE_FROM_BID_BOX')?.label ?? '';
+
 describe('내려놓기의 출발 집합과 유도', () => {
   it('상태 전수에서 내려놓기가 표의 멤버십과 정확히 같다', () => {
     expect(CONTRACT_STATES.length, '상태 전수가 비면 아래 루프가 공허해진다').toBeGreaterThan(0);
 
     for (const state of CONTRACT_STATES) {
       const kinds = exitsOf(state).map((one) => one.kind);
-      const expected = (['DEFER', 'SKIP'] as const).filter((kind) =>
-        (EXIT_FROM_STATES[kind] as readonly string[]).includes(state),
-      );
+      // **종류를 손으로 적지 않는다**(M18/18E 화면 걸음) — 표의 키에서 돈다. 앞 판은 둘을 적었고
+      // 종류가 늘면 이 루프가 새 종류를 **빼고도** 초록이었다.
+      const expected = EXIT_KINDS.filter((kind) => (EXIT_FROM_STATES[kind] as readonly string[]).includes(state));
 
-      expect(kinds, `${state}: 유도가 표와 다르다`).toStrictEqual(expected);
+      // **멤버십 축이다** — 차례(되돌릴 수 있는 것이 먼저)는 아래 제 test 가 따로 든다.
+      expect([...kinds].sort(), `${state}: 유도가 표와 다르다`).toStrictEqual([...expected].sort());
     }
   });
 
@@ -410,8 +428,9 @@ describe('내려놓기의 출발 집합과 유도', () => {
       const row = bidBoxActionOf(state);
       const next = [row.primary, row.secondary].filter((one) => one !== null).map((one) => one.kind);
 
-      expect(next, `${state}: 다음 행동 자리에 내려놓기가 있다`).not.toContain('DEFER');
-      expect(next, `${state}: 다음 행동 자리에 내려놓기가 있다`).not.toContain('SKIP');
+      for (const kind of EXIT_KINDS) {
+        expect(next, `${state}: 다음 행동 자리에 내려놓기(${kind})가 있다`).not.toContain(kind);
+      }
     }
   });
 
@@ -429,11 +448,23 @@ describe('내려놓기의 출발 집합과 유도', () => {
    * 센다 — 그러면 계약이 간선을 바꿀 때 이 문면이 함께 움직인다.
    */
   describe('되돌림 문면 — 열린 내려놓기에서 유도한다 (D-3′)', () => {
+    /**
+     * 문면이 **열린 종류와 꼭 짝이다** — 수와 차례가 같고, 줄마다 그 버튼의 이름을 든다.
+     *
+     * 글자 자체를 표에서 떠 와 맞대지 않는 이유: 상태별로 문면을 **덮어쓰는 짝**이 생겼으므로
+     * (D-13 의 손실 경고) 그 비교는 조회를 두 번 하는 동어반복이 된다. 재는 것은 「열린 버튼마다
+     * 그 버튼을 말하는 줄이 하나씩 있다」이고, 그 줄이 **무엇을 말하는가**는 아래 묶음이 든다.
+     */
     it('상태 전수에서 문면이 열린 종류와 꼭 짝이다', () => {
       for (const state of CONTRACT_STATES) {
-        const expected = exitsOf(state).map((one) => EXIT_REVERSIBILITY[one.kind as ExitActionKind]);
+        const opened = exitsOf(state);
+        const lines = exitReversibilityOf(state);
 
-        expect(exitReversibilityOf(state), `${state}: 문면이 열린 종류와 다르다`).toStrictEqual(expected);
+        expect(lines, `${state}: 줄 수가 열린 종류와 다르다`).toHaveLength(opened.length);
+        opened.forEach((one, index) => {
+          expect(lines[index]?.kind, `${state}: 줄의 차례가 열린 종류와 어긋난다`).toBe(one.kind);
+          expect(lines[index]?.text, `${state}: ${one.kind} 의 줄이 그 버튼을 말하지 않는다`).toContain(one.label);
+        });
       }
     });
 
@@ -442,19 +473,96 @@ describe('내려놓기의 출발 집합과 유도', () => {
       const lines = exitReversibilityOf('BID_PLANNED');
 
       expect(exitsOf('BID_PLANNED').map((one) => one.kind)).toStrictEqual(['SKIP']);
-      expect(lines).toStrictEqual([EXIT_REVERSIBILITY.SKIP]);
-      expect(lines.join(' ')).not.toContain('나중에');
+      expect(lines.map((one) => one.text)).toStrictEqual([EXIT_REVERSIBILITY.SKIP]);
+      expect(lines.map((one) => one.text).join(' ')).not.toContain('나중에');
     });
 
-    it('둘 다 열린 상태는 둘을 되돌릴 수 있는 것부터 말한다', () => {
-      expect(exitReversibilityOf('WATCHING')).toStrictEqual([
+    /** 차례는 **되돌릴 수 있는 것이 먼저**다 — 그 차례가 표(`EXIT_ORDER`)의 것이다. */
+    it('전부 열린 상태는 되돌릴 수 있는 것부터 말한다', () => {
+      expect(exitReversibilityOf('WATCHING').map((one) => one.text)).toStrictEqual([
         EXIT_REVERSIBILITY.DEFER,
+        EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX,
         EXIT_REVERSIBILITY.SKIP,
       ]);
     });
 
     it('내려놓기가 없는 상태는 할 말이 없다', () => {
       expect(exitReversibilityOf('SKIPPED')).toStrictEqual([]);
+    });
+
+    /**
+     * **선행 상태마다 참인 말인가**(M18/18E 화면 걸음 D-13) — 빼기가 열리는 상태 전수를 돈다.
+     *
+     * 「나중에」에서 빼면 **미뤄 둔 날짜가 사라지고 다시 담아도 돌아오지 않는다**(되살림의 도착이
+     * 「관심」이다). 그 손실은 뺀 뒤의 「다시 담기」로 복구되지 **않으므로** 「되돌릴 수 있습니다」
+     * 라고만 적으면 그 상태에서 **덜 말한 것**이다. 18B 가 같은 꼴의 자리에서 손실의 경고를 한 번
+     * 잃었고(상태만 말하는 문장으로 바꾸면서), 그래서 이 자리를 상태 전수로 돈다.
+     */
+    describe('빼기의 곁줄 — 선행 상태마다 참이다 (D-13)', () => {
+      const REMOVABLE = EXIT_FROM_STATES.REMOVE_FROM_BID_BOX;
+
+      it('빼기가 열리는 상태가 셋이다 — 아래 루프의 모집단', () => {
+        // 투찰 예정은 **초안이 있어** 빠진다(정본의 모양 — 게이트가 그 등식을 든다).
+        expect([...REMOVABLE].sort()).toStrictEqual(['DEFERRED', 'PRICE_RECEIVED', 'WATCHING']);
+      });
+
+      it.each([...REMOVABLE].map((state) => ({ state })))('$state 에서 빼기의 줄이 선다', ({ state }) => {
+        const line = exitReversibilityOf(state).find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
+
+        expect(line, `${state}: 빼기가 열렸는데 그 줄이 없다`).toBeDefined();
+        // 되돌릴 길이 **담기**라는 것을 어느 상태에서도 말한다.
+        expect(line).toContain('다시 담아');
+      });
+
+      /** 손실이 있는 상태에서 **「되돌릴 수 있다」로 끝나지 않는다**. */
+      it('「나중에」의 줄은 미뤄 둔 날짜가 돌아오지 않는다고 말한다', () => {
+        const line = exitReversibilityOf('DEFERRED').find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text ?? '';
+
+        expect(line).toContain('미뤄 둔 날짜');
+        expect(line).not.toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
+      });
+
+      /** 손실이 **없는** 두 상태는 기본 문면 그대로다 — 없는 손실을 경고하지 않는다. */
+      it.each([{ state: 'WATCHING' as const }, { state: 'PRICE_RECEIVED' as const }])(
+        '$state 의 줄은 기본 문면이고 손실을 말하지 않는다',
+        ({ state }) => {
+          const line = exitReversibilityOf(state).find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
+
+          expect(line).toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
+          expect(line).not.toContain('미뤄 둔 날짜');
+        },
+      );
+    });
+
+    /**
+     * **다시 담은 답은 응답의 상태가 정한다**(D-12 ⓑ).
+     *
+     * 빼 둔 사이에 공고의 마감이 지났으면 그 건은 되살아난 **뒤** 곧 「마감 지남」이 된다 —
+     * 응답의 상태가 「관심」이 아니다. 그 갈래에서 「관심으로 돌아왔다」고 말하면 거짓이다.
+     */
+    describe('다시 담은 뒤의 답 — 응답의 상태가 정한다 (D-12 ⓑ)', () => {
+      it('「관심」이면 다시 담았다는 한 줄이다', () => {
+        expect(restoredNoticeTextOf('WATCHING')).toBe('다시 담았습니다.');
+      });
+
+      it('그 밖이면 지금의 상태를 사전의 이름으로 말한다', () => {
+        const text = restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED');
+
+        expect(text).toContain('다시 담았습니다.');
+        expect(text).toContain(BID_CASE_STATE_DISPLAY.DEADLINE_PASSED_UNRECORDED.label);
+      });
+
+      /** 상태마다 **새 문장을 짓지 않는다** — 이름은 사전의 그 행에서 온다(전수로 센다). */
+      it('상태 전수에서 이름을 사전에서 가져온다', () => {
+        for (const state of CONTRACT_STATES) {
+          const text = restoredNoticeTextOf(state);
+
+          expect(text, `${state}: 다시 담았다는 말이 없다`).toContain('다시 담았습니다.');
+          if (state !== 'WATCHING') {
+            expect(text, `${state}: 사전의 이름을 쓰지 않는다`).toContain(BID_CASE_STATE_DISPLAY[state].label);
+          }
+        }
+      });
     });
 
     /**
@@ -478,6 +586,19 @@ describe('내려놓기의 출발 집합과 유도', () => {
     expect(ACTION_INPUT.SKIP.confirm).toBeDefined();
     // 「다시 보기」가 그 역전이다 — 그것이 있어 실행 취소가 거짓말이 되지 않는다.
     expect(ACTION_OPERATION.RESUME).toContain('/resume');
+  });
+
+  /**
+   * **빼기는 입력이 없고 확인도 없다**(M18/18E 화면 걸음 D-13 · D-14).
+   *
+   * 확인 칸의 규약은 「**되돌림 전이가 없는 전이**에만 둔다」이고 빼기에는 되돌릴 길이 있다 —
+   * 그 길이 담기라는 것은 아래 다시 담기 문면이 든다. 잃는 것은 확인이 아니라 **곁줄**이 말한다.
+   */
+  it('빼기는 폼을 열지 않고 확인도 묻지 않는다', () => {
+    expect(ACTION_INPUT.REMOVE_FROM_BID_BOX.shape).toBe('INSTANT');
+    expect(ACTION_INPUT.REMOVE_FROM_BID_BOX.confirm).toBeUndefined();
+    expect(ACTION_INPUT.REMOVE_FROM_BID_BOX.label).toBeUndefined();
+    expect(ACTION_OPERATION.REMOVE_FROM_BID_BOX).toContain('/removal');
   });
 
   it('건너뜀만 자유 텍스트이고 상한을 든다', () => {

@@ -256,6 +256,23 @@ export const CASE_STATE_LABEL: Readonly<Record<string, string>> = {
 };
 
 /**
+ * 내려놓기 종류 → **버튼의 보이는 글자**(M18/18E 화면 걸음 D-7 · D-19).
+ *
+ * spec 이 **자기 몫을 적는다** — 출하 표를 들여오면 같은 출처를 자기와 비교하게 된다(이 파일의
+ * 다른 라벨 표와 같은 규율).
+ *
+ * 사본인 만큼 **낡을 수 있다**: 종류가 늘었는데 여기 빠지면 기대가 조용히 좁아진다. 그래서
+ * `scripts/bid-exit-transitions.test.mjs` 가 이 표의 **키 집합을 화면의 종류와 등식**으로 묶는다 —
+ * 다음에 종류가 느는 날 그 게이트가 먼저 붉는다(앞 판은 여정 한 줄이 손 목록이라 조용히 지나갈
+ * 뻔했다).
+ */
+export const EXIT_ACTION_LABEL: Readonly<Record<string, string>> = {
+  DEFER: '나중에',
+  REMOVE_FROM_BID_BOX: '입찰함에서 빼기',
+  SKIP: '건너뜀',
+};
+
+/**
  * 상태 → **화면 D 의 탭 문면**(M7/7E-2). 화면의 표를 import 하지 않고 spec 이 자기 몫을
  * 적는다 — 같은 출처에서 양쪽을 끌어오면 표가 틀려도 대조가 초록이다(`CASE_STATE_LABEL` 과
  * 같은 이유).

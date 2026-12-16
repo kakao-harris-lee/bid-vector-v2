@@ -56,6 +56,20 @@ export function WorksheetTimeline({ entries }: { readonly entries: readonly BidT
 }
 
 /** 상태 하나의 배지 — 머리와 타임라인이 같은 표를 쓴다. */
-export function CaseStateBadge({ state, testId }: { readonly state: BidCaseState; readonly testId?: string }) {
-  return <StateBadge display={displayOrUnknown(BID_CASE_STATE_DISPLAY, state)} testId={testId} />;
+export function CaseStateBadge({
+  state,
+  testId,
+  whyShownElsewhere = false,
+}: {
+  readonly state: BidCaseState;
+  readonly testId?: string;
+  readonly whyShownElsewhere?: boolean;
+}) {
+  return (
+    <StateBadge
+      display={displayOrUnknown(BID_CASE_STATE_DISPLAY, state)}
+      testId={testId}
+      whyShownElsewhere={whyShownElsewhere}
+    />
+  );
 }

@@ -104,7 +104,9 @@ describe('카드가 내려놓기 표를 따른다 — 상태 전수', () => {
   });
 
   it('표가 든 상태에서만 그 버튼이 보인다 — 표의 멤버십을 그대로 되비춘다', () => {
-    for (const kind of ['DEFER', 'SKIP'] as const) {
+    // **종류를 손으로 적지 않는다**(M18/18E 화면 걸음) — 표의 키에서 돈다. 앞 판은 둘을 적었고
+    // 종류가 늘면 새 종류의 상태들이 이 루프 **밖**에 섰다.
+    for (const kind of Object.keys(EXIT_FROM_STATES) as readonly (keyof typeof EXIT_FROM_STATES)[]) {
       for (const state of EXIT_FROM_STATES[kind]) {
         cleanup();
         renderCard(state);

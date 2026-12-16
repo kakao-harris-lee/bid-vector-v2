@@ -270,6 +270,7 @@ export type BidBoxActionKind =
   | 'DEFER'
   | 'RESUME'
   | 'SKIP'
+  | 'REMOVE_FROM_BID_BOX'
   | 'AWAIT_OPENING'
   | 'RECORD_OPENING'
   | 'ENTER_QUALIFICATION_REVIEW'
@@ -286,6 +287,7 @@ export const ACTION_OPERATION = {
   DEFER: 'POST /api/bid-cases/{caseId}/defer',
   RESUME: 'POST /api/bid-cases/{caseId}/resume',
   SKIP: 'POST /api/bid-cases/{caseId}/skip',
+  REMOVE_FROM_BID_BOX: 'POST /api/bid-cases/{caseId}/removal',
   AWAIT_OPENING: 'POST /api/bid-cases/{caseId}/await-opening',
   RECORD_OPENING: 'POST /api/bid-cases/{caseId}/opening',
   ENTER_QUALIFICATION_REVIEW: 'POST /api/bid-cases/{caseId}/qualification-review',
@@ -355,7 +357,7 @@ export function bidBoxActionOf(state: BidCaseState): BidBoxActionRow {
    그 가운데 무엇이 다음 걸음인지 화면이 말하지 못한다. */
 
 /** 내려놓기의 종류 — 전체 종류에서 **뽑아 쓴다**(목록을 두 번 적지 않는다). */
-export type ExitActionKind = Extract<BidBoxActionKind, 'DEFER' | 'SKIP'>;
+export type ExitActionKind = Extract<BidBoxActionKind, 'DEFER' | 'SKIP' | 'REMOVE_FROM_BID_BOX'>;
 
 /**
  * 내려놓기의 **출발 상태 집합** — 계약 전이표(`BID_TRANSITIONS`)의 사본이다.
@@ -371,13 +373,20 @@ export type ExitActionKind = Extract<BidBoxActionKind, 'DEFER' | 'SKIP'>;
 export const EXIT_FROM_STATES = {
   DEFER: ['WATCHING', 'PRICE_RECEIVED'],
   SKIP: ['WATCHING', 'DEFERRED', 'PRICE_RECEIVED', 'BID_PLANNED'],
+  // M18/18E 화면 걸음 — **투찰 예정이 빠진다**(초안이 있는 건이다). 정본은 「마감 전 넷에서 초안·기록
+  // 명령의 도착을 뺀 것」이고 이 사본은 그 결과다 — 위 게이트가 그 등식을 든다.
+  REMOVE_FROM_BID_BOX: ['WATCHING', 'DEFERRED', 'PRICE_RECEIVED'],
 } as const satisfies Record<ExitActionKind, readonly BidCaseState[]>;
 
 /** 카드에 서는 차례 — **되돌릴 수 있는 것이 먼저**다. */
-const EXIT_ORDER = ['DEFER', 'SKIP'] as const satisfies readonly ExitActionKind[];
+const EXIT_ORDER = ['DEFER', 'REMOVE_FROM_BID_BOX', 'SKIP'] as const satisfies readonly ExitActionKind[];
 
 const EXIT_ACTION = {
   DEFER: { label: '나중에', kind: 'DEFER' },
+  // **「입찰함에서 빼기」**(M18/18E 화면 걸음 D-14) — 카드와 워크시트 **두 자리**가 이 한 표를 쓰므로
+  // 둘 다에서 읽히는 낱말이어야 한다. 워크시트에서는 문맥이 멀어 「빼기」만으로는 무엇에서 빼는지
+  // 모른다. 「입찰함에 담기」와 짝이 되는 것이 그 다음 이유다.
+  REMOVE_FROM_BID_BOX: { label: '입찰함에서 빼기', kind: 'REMOVE_FROM_BID_BOX' },
   SKIP: { label: '건너뜀', kind: 'SKIP' },
 } as const satisfies Record<ExitActionKind, BidBoxAction>;
 
@@ -431,12 +440,88 @@ const SKIP_IRREVERSIBLE_NOTE = '되돌릴 수 없고 사유가 기록에 남습�
  */
 export const EXIT_REVERSIBILITY = {
   DEFER: '「나중에」는 되돌릴 수 있습니다',
+  // M18/18E 화면 걸음 — 되돌리는 길이 **담기**다(되돌림 전이를 직접 부르는 조작이 아니다).
+  REMOVE_FROM_BID_BOX: '「입찰함에서 빼기」는 다시 담아 되돌릴 수 있습니다',
   SKIP: `「건너뜀」은 ${SKIP_IRREVERSIBLE_NOTE}`,
 } as const satisfies Record<ExitActionKind, string>;
 
-/** 열린 내려놓기의 되돌림 문면 — 화면이 상태를 보고 글자를 고르지 않는다. */
-export function exitReversibilityOf(state: BidCaseState): readonly string[] {
-  return openExitKindsOf(state).map((kind) => EXIT_REVERSIBILITY[kind]);
+/**
+ * **선행 상태가 그 문면을 바꾸는 자리**(M18/18E 화면 걸음 D-13).
+ *
+ * 「나중에」로 미뤄 둔 건을 빼면 **미뤄 둔 날짜가 사라지고 다시 담아도 돌아오지 않는다** —
+ * 되살림의 도착이 「관심」이기 때문이다(정본 전이표). 그 손실은 뺀 뒤의 「다시 담기」로 복구되지
+ * **않으므로** 누르기 전에 서야 한다.
+ *
+ * 그래서 이 표는 **(종류, 출발 상태)** 에서 문면을 고른다. 종류만 보는 [EXIT_REVERSIBILITY] 가
+ * 기본값이고, 이 표에 행이 있는 짝만 그 글자를 대신 쓴다 — 상태마다 새 문장을 짓지 않는다.
+ * 18B 가 같은 꼴의 자리에서 손실의 경고를 한 번 잃었다(상태만 말하는 문장으로 바꾸면서).
+ */
+const EXIT_REVERSIBILITY_BY_STATE: Partial<Record<ExitActionKind, Partial<Record<BidCaseState, string>>>> = {
+  REMOVE_FROM_BID_BOX: {
+    DEFERRED: '「입찰함에서 빼기」는 다시 담아 되돌릴 수 있지만, 미뤄 둔 날짜는 돌아오지 않습니다',
+  },
+};
+
+/**
+ * **상태가 잃는 것을 바꾸는 짝의 곁줄**(M18/18E 화면 걸음 D-33) — 그 짝이 아니면 `null` 이다.
+ *
+ * 목록의 카드는 줄이 늘면 바로 빽빽해진다. 그래서 카드가 그리는 것은 **상태가 잃는 것을 바꾸는
+ * 짝**뿐이고(지금은 「나중에」 × 빼기 하나), 잃는 것이 없는 상태의 되돌림은 **뺀 뒤의 알림과 그
+ * 자리의 「다시 담기」**가 말한다(D-14). 워크시트는 열린 종류 전부의 줄을 그대로 그린다.
+ *
+ * **「그 짝인가」를 표가 정한다**: 화면이 상태 이름을 보고 가르면 표에 행이 느는 날 그 화면이
+ * 조용히 낡는다. 이 함수가 그 물음의 한 자리다.
+ */
+export function exitStateLossOf(kind: ExitActionKind, state: BidCaseState): string | null {
+  return EXIT_REVERSIBILITY_BY_STATE[kind]?.[state] ?? null;
+}
+
+/**
+ * 열린 내려놓기의 되돌림 문면 — 화면이 상태를 보고 글자를 고르지 않는다.
+ *
+ * **한 문장이 한 줄이다**(D-13): 토막을 가운뎃점으로 이으면 좁은 폭에서 세 문장이 한 덩어리로
+ * 읽힌다. 그려는 쪽이 줄마다 그린다.
+ *
+ * **종류를 글자와 함께 낸다**(M18/18E 화면 걸음 D-39): 그 줄을 그 조작의 **설명**으로 이으려면
+ * 그리는 쪽이 「이 줄이 어느 조작의 것인가」를 알아야 한다. 차례로 짝을 맞추는 길은 두 목록이
+ * 같은 순서라는 전제를 화면에 숨기므로 두지 않는다.
+ */
+export function exitReversibilityOf(
+  state: BidCaseState,
+): readonly { readonly kind: ExitActionKind; readonly text: string }[] {
+  return openExitKindsOf(state).map((kind) => ({
+    kind,
+    text: EXIT_REVERSIBILITY_BY_STATE[kind]?.[state] ?? EXIT_REVERSIBILITY[kind],
+  }));
+}
+
+/**
+ * **뺀 뒤의 알림**(M18/18E 화면 걸음 D-14) — 그 자리가 보조기기에 닿는다(`role="status"`).
+ */
+export const REMOVED_FROM_BID_BOX_TEXT = '입찰함에서 뺐습니다.';
+
+/**
+ * 그 알림 곁의 되돌림 — **「실행 취소」가 아니다**(D-14).
+ *
+ * 그 조작이 부르는 것은 역전이가 아니라 **담기**다(같은 공고를 다시 담으면 서버가 그 건을
+ * 되살린다 — 18E D-12). 「실행 취소」라 적으면 되돌림 전이를 부르는 형제들과 같은 말이 되는데,
+ * 이쪽은 **돌아온 뒤의 상태가 다를 수 있다**(아래 [restoredNoticeTextOf]).
+ */
+export const RESTORE_TO_BID_BOX_LABEL = '다시 담기';
+
+/**
+ * **다시 담은 답은 응답의 상태가 정한다**(D-12 ⓑ).
+ *
+ * 되살림은 담기의 문 안에서 걸리고 **마감 판정보다 먼저** 돈다(18E D-12). 그래서 빼 둔 사이에
+ * 공고의 마감이 지났으면 그 건은 되살아난 **뒤** 곧 「마감 지남」이 된다 — 응답의 상태가
+ * 「관심」이 아니다. 「관심으로 돌아옵니다」라고 미리 약속하지 않고 **받은 상태를 말한다**.
+ *
+ * 상태마다 새 문장을 짓지 않는다 — 이름은 [BID_CASE_STATE_DISPLAY] 의 그 행에서 온다.
+ */
+export function restoredNoticeTextOf(state: BidCaseState): string {
+  return state === 'WATCHING'
+    ? '다시 담았습니다.'
+    : `다시 담았습니다. 지금 상태는 「${BID_CASE_STATE_DISPLAY[state].label}」입니다.`;
 }
 
 /**
@@ -553,6 +638,10 @@ export const ACTION_INPUT: Record<BidBoxActionKind, ActionInput> = {
     // 사실을 각자 적으면 한쪽만 고쳐지는 날이 온다.
     confirm: `이 건을 건너뜁니다. ${SKIP_IRREVERSIBLE_NOTE}.`,
   },
+  // M18/18E 화면 걸음 — **입력이 없다**(본문 없는 POST · 사유를 묻지 않는다 · D-14). 「다시 보기」와
+  // 같은 「즉시」 갈래라 폼을 열지 않고 바로 보낸다. `confirm` 을 두지 않는 것은 이 표의 규약
+  // 그대로다 — 그 칸은 **되돌림 전이가 없는 전이**의 것이고 빼기에는 되돌림이 있다(D-13).
+  REMOVE_FROM_BID_BOX: { shape: 'INSTANT' },
   AWAIT_OPENING: { shape: 'DATETIME', label: '개찰 일시' },
   RECORD_OPENING: { shape: 'CHOICE', label: '개찰 결과', choices: OPENING_CHOICES },
   ENTER_QUALIFICATION_REVIEW: { shape: 'DATETIME', label: '서류 기한' },

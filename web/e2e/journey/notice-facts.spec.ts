@@ -60,26 +60,49 @@ test('다섯 칸이 다 실린 공고 — 카드와 요약과 링크가 서버�
   );
 
   /*
-    **좁은 폭에서 그 줄이 넘치지 않는다**(계약 D-27 · verifier F5 · cr C-4). 앞 판은 「레일 spec 이
-    잰다」고 적고 **재지 않았다** — 그 spec 은 이 표본을 열지 않는다. 표본의 지역 값을 길게 싣고
-    (새 항목을 더하지 않았다) 여기서 직접 잰다.
+    **좁은 폭에서 그 줄이 넘치지 않는다**(M18/18E 화면 걸음 계약 D-27 · 그 걸음의 D-27 · verifier
+    F5 · cr C-4). 두 판이 이 자리에서 빗나갔다. 첫 판은 「레일 spec 이 잰다」고 적고 재지 않았고,
+    둘째 판은 **블록 상자의 오른쪽 끝**을 재서 — 그 끝은 부모의 가로에 걸려 있으므로 — 글자가
+    안쪽으로 넘쳐도 붉지 않았다(검증자 실측: 글자가 725px 넘쳐도 단언 값은 −16).
 
-    재는 것은 **뷰포트 가로 밖으로 나간 픽셀**이다(레일 spec 과 같은 꼴). 글자 수나 줄 수가 아니라
-    「보이는가」가 이 단언의 뜻이다.
+    재는 것은 **그 줄의 안쪽 넘침**이다: 내용 폭이 보이는 폭을 넘지 않는가. 그리고 값에 **끊을 수
+    없는 긴 토막**이 없으면 이 단언은 공허하다 — 한글은 글자마다 끊기므로 줄바꿈 선언을 걷어도
+    감긴다. 그래서 표본의 지역 값에 공백 없는 긴 토막을 실었다(그 칸은 길이 상한도 분류도 없다 —
+    값 타입은 공백 절삭뿐이고 열은 TEXT + 비공백 한 자 CHECK다).
+
+    **비공허를 두 축으로 잰다**: ⓐ 가장 긴 토막이 30 자를 넘고 ⓑ 그 토막을 끊지 않고 그렸을 때의
+    폭이 보이는 폭보다 넓다(같은 글꼴로 재서 견준다). ⓑ 가 참이어야 「넘치지 않는다」가 **줄바꿈
+    선언이 서 있다는 뜻**이 된다 — 그 선언을 걷는 바꿔치우기에 이 단언이 붉는다.
   */
   await page.setViewportSize({ width: 390, height: 844 });
-  const clipped = await page.getByTestId('notice-site-region').evaluate((line) => {
-    const box = line.getBoundingClientRect();
+  const overflow = await page.getByTestId('notice-site-region').evaluate((line) => {
+    const longest = (line.textContent ?? '')
+      .trim()
+      .split(/\s+/u)
+      .reduce((at, one) => (one.length > at.length ? one : at), '');
+    const ruler = document.createElement('span');
+    ruler.textContent = longest;
+    // `max-content` 가 없으면 **담는 상자에 잘려** 이 자가 하한만 잰다(앞 판 실측: 408 == 408).
+    ruler.style.cssText = 'position:absolute;visibility:hidden;white-space:pre;width:max-content;';
+    ruler.style.font = getComputedStyle(line).font;
+    line.append(ruler);
+    const unbrokenWidth = Math.round(ruler.getBoundingClientRect().width);
+    ruler.remove();
     return {
-      clippedRight: Math.round(box.right - document.documentElement.clientWidth),
-      chars: (line.textContent ?? '').trim().length,
-      lines: Math.round(box.height / Number.parseFloat(getComputedStyle(line).lineHeight)),
+      inner: line.scrollWidth - line.clientWidth,
+      visibleWidth: line.clientWidth,
+      longestRun: longest.length,
+      unbrokenWidth,
     };
   });
-  // **비공허** — 짧은 값이었다면 이 단언이 아무것도 재지 않는다(한 줄에 드는 값은 넘칠 수 없다).
-  expect(clipped.chars, '표본의 지역 값이 짧아 이 단언이 공허하다').toBeGreaterThan(30);
-  expect(clipped.lines, '좁은 폭에서 그 줄이 감기지 않았다 — 넘침을 잴 수 없다').toBeGreaterThan(1);
-  expect(clipped.clippedRight, '좁은 폭에서 현장 지역 줄이 가로로 넘친다').toBeLessThanOrEqual(0);
+  // **비공허 ⓐ** — 끊을 수 없는 긴 토막이 실렸는가(짧은 값은 넘칠 수 없다).
+  expect(overflow.longestRun, '표본의 지역 값에 끊을 수 없는 긴 토막이 없다').toBeGreaterThan(30);
+  /* **ⓑ 는 비공허이자 「상자가 커졌다」의 축**이다. 그 줄이 넘치지 않는 길은 둘이다 — 글자가
+     감기거나, **상자가 토막만큼 커지거나**. 뒤쪽이면 안쪽 넘침은 0 이라 아래 단언이 초록이고
+     화면은 가로로 넘친다(실측: 트랙 하한을 걷으면 보이는 폭 408 == 토막 폭 408 · 문서 458).
+     그래서 「토막이 보이는 폭보다 넓다」를 먼저 세운다 — 그 뒤에야 아래 단언이 「감겼다」는 뜻이다. */
+  expect(overflow.unbrokenWidth, '그 토막이 보이는 폭에 그냥 든다').toBeGreaterThan(overflow.visibleWidth);
+  expect(overflow.inner, '좁은 폭에서 현장 지역 줄의 안쪽이 넘친다').toBeLessThanOrEqual(0);
 
   await openWorksheet(page, FULL);
   const summary = page.getByTestId('worksheet-notice-summary');

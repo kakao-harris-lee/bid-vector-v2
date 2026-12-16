@@ -14,6 +14,16 @@ export function bidCasesQueryKey(kind: BidKind): readonly [string, BidKind] {
 }
 
 /**
+ * 뺀 건만 모아 읽는 둘째 질의(M18/18E 화면 걸음 D-11) — **그 자리와 무효화가 같은 키를 쓴다**.
+ *
+ * 형제와 같은 사유로 여기 둔다: 리터럴을 두 자리에 두면 쓰기 뒤의 무효화가 읽는 자리에 닿지
+ * 않는 꼴이 생긴다(D-35 · cr L-4 가 그 목록에서 이 키를 빠뜨린 자리를 잡았다).
+ */
+export function removedCasesQueryKey(kind: BidKind): readonly [string, BidKind] {
+  return ['bid-cases-removed', kind];
+}
+
+/**
  * 공고 하나의 개찰 결과(M7/7E-3a). 키가 **번호와 차수 둘 다**인 이유는 공고의 신원이 그
  * 쌍이기 때문이다 — 번호만 키로 두면 차수가 다른 공고의 답이 서로를 덮는다.
  */
