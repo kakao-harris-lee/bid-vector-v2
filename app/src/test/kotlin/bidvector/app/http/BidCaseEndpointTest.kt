@@ -326,16 +326,35 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         val id = idOf(opened.body.orEmpty())
 
         // ① 담겨 있는 건 — 대조. 다음 확인 시점은 공고 마감이고 밀린 건이 아니다.
-        fieldsOf(opened.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 0, deadline = deadline)
+        fieldsOf(opened.body.orEmpty()) shouldBe
+            caseFields(id, state = "WATCHING", version = 0, checkpointAt = deadline)
 
         // ② 뺀 건 — 다음 확인 시점은 「없음」의 **이름**이고 시각은 비며 밀린 건이 아니다. 판은 하나 오른다.
         val removed = session.post("${AccountScopedRoutes.BID_CASES}/$id/removal", null)
         fieldsOf(removed.body.orEmpty()) shouldBe
-            caseFields(id, state = "REMOVED_FROM_BID_BOX", version = 1, deadline = null)
+            caseFields(id, state = "REMOVED_FROM_BID_BOX", version = 1, checkpointAt = null)
 
         // ③ 다시 담은 건 — 같은 건 식별자로 돌아오고 판이 하나 더 오른다. 공고의 칸은 그대로다.
         val restored = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
-        fieldsOf(restored.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 2, deadline = deadline)
+        fieldsOf(restored.body.orEmpty()) shouldBe
+            caseFields(id, state = "WATCHING", version = 2, checkpointAt = deadline)
+
+        // ④ **불리언 둘이 서로 다른 값인 표본**(후속 묶음 S-3′ · #259 verifier L-1). 앞의 셋에서는
+        //    둘 다 거짓이라 **맞바꿔도 조용했다**. 지난 시각으로 해제하면 다음 확인 시점이 그 시각의
+        //    알림이라 **밀림은 참**이고, 대사 후보는 상태가 「투찰 기록됨」일 때만 참이라 **거짓**이다.
+        //    (마감을 지나게 하는 길로는 갈리지 않는다 — 그 상태의 확인 시점은 「없음」이고 밀림이
+        //    거짓이 된다. 실측으로 확인했다.)
+        val remind = clock.now().minusSeconds(1)
+        val deferred = session.post("${AccountScopedRoutes.BID_CASES}/$id/defer", """{"remindAt":"$remind"}""")
+        fieldsOf(deferred.body.orEmpty()) shouldBe
+            caseFields(
+                id,
+                state = "DEFERRED",
+                version = 3,
+                checkpointAt = remind,
+                checkpointKind = "REMINDER",
+                overdue = true,
+            )
     }
 
     /** 응답의 칸을 **전부** 읽는다 — 키 집합이 기대와 같은지를 등식이 본다. */
@@ -348,14 +367,18 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
     }
 
     /**
-     * 기대 칸 — 표본과 계약 문면에서 적는다. `deadline` 이 `null` 이면 「다음 확인 시점 없음」이다.
+     * 기대 칸 — 표본과 계약 문면에서 적는다. [checkpointAt] 은 **`nextCheckpointAt` 에 실릴 값**이고
+     * (공고 마감일 수도, 해제의 알림 시각일 수도 있다 — 후속 묶음 S-10 · code-review L-4 가 그 이름을
+     * 실체로 고쳤다), 그것이 `null` 이고 [checkpointKind] 를 주지 않으면 「다음 확인 시점 없음」이다.
      * 공고 칸 셋은 공고 이중체의 기본값이고 **서로 구별되는 값**이라 뒤바뀌면 붉는다.
      */
     private fun caseFields(
         id: Long,
         state: String,
         version: Int,
-        deadline: java.time.Instant?,
+        checkpointAt: java.time.Instant?,
+        checkpointKind: String? = null,
+        overdue: Boolean = false,
     ): Map<String, String?> =
         mapOf(
             "caseId" to id.toString(),
@@ -364,9 +387,9 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             "bidKind" to "REAL",
             "state" to state,
             "caseVersion" to version.toString(),
-            "nextCheckpointKind" to if (deadline == null) "NONE" else "DEADLINE",
-            "nextCheckpointAt" to deadline?.toString(),
-            "overdue" to "false",
+            "nextCheckpointKind" to (checkpointKind ?: if (checkpointAt == null) "NONE" else "DEADLINE"),
+            "nextCheckpointAt" to checkpointAt?.toString(),
+            "overdue" to overdue.toString(),
             "reconciliationCandidate" to "false",
             "noticeKnown" to "true",
             "noticeTitle" to "세종 청사 공조설비 교체",

@@ -209,8 +209,9 @@ RUN set -eu; \
 # 12-10 의 `bsdutils` 처럼 스캐너 쪽만 빠진 경우와는 다르다) 그대로 옮겨 적으면 맞다. 그래도 하한의
 # 출처는 스캐너의 칸이 아니라 `dpkg-query` 가 내는 문자열이라는 규율은 같다.
 #
-# 이 둘은 **upstream 판 성분이 바뀐다**(`4.13` → `4.13.1`). 앞 여섯 회차는 전부 debian revision
-# (`+debNuM`)만 올랐으므로, 이 회차는 「같은 upstream 에 보안 패치만」이 아니라 상류 점판이 들어온다 —
+# 이 둘은 **upstream 판 성분이 바뀐다**(`4.13` → `4.13.1`). 앞 회차들은 **대부분** debian revision
+# (`+debNuM`)만 올랐다 — 11-05 의 `apt` 2.6.1 → 2.6.2 는 upstream 성분이 움직인 앞선 예다(그 판에는
+# debian revision 이 아예 없다). 그래서 이 회차도 「같은 upstream 에 보안 패치만」이 아니라 상류 점판이 들어온다 —
 # 거동 축은 그래서 스모크에만 기대지 않고 이미지 안에서 그 둘의 판을 직접 뽑아 적는다.
 # 실측은 `reports/evidence/chore/cve-go-stdlib-xnet-shadow-20261216/`.
 #
