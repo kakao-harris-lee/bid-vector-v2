@@ -229,6 +229,49 @@ StrictLoader.add_constructor(
 )
 
 
+TRIM = " \t"  # 줄 끝을 다듬는 것은 공백과 탭뿐이다(D-14 ⓒ).
+
+
+def read_lines_as_bash(path: Path, where: str) -> list[str]:
+    """**게이트가 읽는 줄 = bash 가 읽는 줄**(D-14).
+
+    파이썬의 universal newlines 와 `str.splitlines()` 는 `\\r` · `\\v` · `\\f` · `\\x1c`~`\\x1e` ·
+    `\\x85` · U+2028 · U+2029 에서도 줄을 나눈다. bash 는 **줄바꿈 하나**에서만 나누고 그 글자들을
+    보통 낱말 글자로 읽는다. 그 틈으로 스크립트 쪽 명령 숨김(`_step "…"<구분자># ; exit 0`)과 job 쪽
+    명령 무력화(`run: "#<구분자>uv run …"`)가 **양방향으로** 지나갔다 — 아홉 꼴이 exit 0 이었고
+    스텁 실행에서 외부 호출이 37 에서 11 로 줄었다.
+
+    그래서 ⓐ 줄바꿈 번역 없이 읽고 ⓑ `"\\n"` 하나로만 자르며 ⓒ 받는 글자의 꼴을 단언한다.
+    """
+    try:
+        with open(path, encoding="utf-8", newline="") as handle:
+            text = handle.read()
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unmeasurable(f"{where}: 파일을 읽지 못한다: {exc}") from exc
+    check_chars(text, where)
+    return text.split("\n")
+
+
+def check_chars(text: str, where: str) -> None:
+    """받는 글자의 꼴 — 줄바꿈 · 탭 · **찍히는 글자**뿐이다(D-14 ⓑ).
+
+    파이썬의 그 술어는 ASCII 공백은 들이고 그 밖의 공백 · 구분자 · 제어 글자는 들이지 않는다. 금지
+    글자를 세는 것이 아니라 **받는 꼴**이다 — 세는 쪽은 다음 구분자가 생기면 다시 열린다. 워크플로의
+    **날 글자**에도 거는 까닭: 이 게이트의 YAML 파서와 Actions 의 파서가 줄을 달리 자를 수 있다.
+    """
+    line = 1
+    for ch in text:
+        if ch == "\n":
+            line += 1
+            continue
+        if ch == "\t" or ch.isprintable():
+            continue
+        raise Unmeasurable(
+            f"{where}:{line}: 게이트와 bash 가 줄을 달리 자를 글자가 있다 "
+            f"(U+{ord(ch):04X}) — 받는 글자는 줄바꿈 · 탭 · 찍히는 글자뿐이다"
+        )
+
+
 def _key_names(node: Any, where: str) -> set[str]:
     """매핑의 키 이름 집합. YAML 1.1 이 참거짓으로 읽는 `on` 만 글자로 되돌린다."""
     if not isinstance(node, dict):
@@ -271,12 +314,13 @@ def _defaults_violations(where: str, node: Any) -> list[str]:
     )
 
 
-def _run_lines(text: str) -> list[str]:
-    """명령 줄만 남긴다 — 빈 줄과 주석은 명령이 아니다."""
+def _run_lines(text: str, where: str) -> list[str]:
+    """명령 줄만 남긴다 — 빈 줄과 주석은 명령이 아니다. 자르는 자리는 줄바꿈 하나뿐이다(D-14)."""
+    check_chars(text, where)
     lines = []
-    for raw in text.splitlines():
-        line = raw.rstrip()
-        if not line.strip() or line.strip().startswith("#"):
+    for raw in text.split("\n"):
+        line = raw.rstrip(TRIM)
+        if not line.strip(TRIM) or line.strip(TRIM).startswith("#"):
             continue
         lines.append(line)
     return lines
@@ -287,6 +331,7 @@ def _workdir(value: Any, where: str) -> str:
         return "."
     if not isinstance(value, str):
         raise Unmeasurable(f"{where}: working-directory 가 문자열이 아니다: {value!r}")
+    check_chars(value, f"{where} 의 working-directory")
     if "${{" in value:
         raise Unmeasurable(f"{where}: working-directory 가 식이다 — 파서가 풀지 못한다: {value}")
     if value.startswith("/"):
@@ -301,9 +346,11 @@ class CiSide:
     """`ci.yml` 에서 읽은 것 — 열 · 찾은 CI 전용 id · 조건의 자리."""
 
     def __init__(self, path: Path) -> None:
+        # 날 글자를 먼저 본다 — 파서에 넘기기 전에 받는 꼴을 단언한다(D-14).
+        raw = "\n".join(read_lines_as_bash(path, str(path)))
         try:
-            doc = yaml.load(path.read_text(encoding="utf-8"), Loader=StrictLoader)
-        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            doc = yaml.load(raw, Loader=StrictLoader)
+        except yaml.YAMLError as exc:
             raise Unmeasurable(f"{path}: 워크플로를 읽지 못한다: {exc}") from exc
         if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
             raise Unmeasurable(f"{path}: jobs 매핑이 없다")
@@ -367,22 +414,22 @@ class CiSide:
             run = step["run"]
             if not isinstance(run, str):
                 raise Unmeasurable(f"{where}: run 이 문자열이 아니다")
-            if run.strip() == S20_COMMAND:
+            # **풀어낸 값에도 같은 꼴을 건다**(D-14 ⓑ) — 날 글자가 `\r` 같은 YAML 이스케이프면 파일은
+            # 찍히는 글자뿐인데 푼 값이 아니다. 견주지 않는 CI 전용 step 의 `run` 도 함께 본다.
+            check_chars(run, f"{where} 의 run")
+            if run.strip(TRIM) == S20_COMMAND:
                 self.s20_steps.append(step)
             if is_ci_only:
                 continue
             self.violations += _key_violations(where, step, COMPARED_STEP_KEYS, exact=False)
             workdir = _workdir(step.get("working-directory", job_wd), where)
-            column += [(workdir, line) for line in _run_lines(run)]
+            column += [(workdir, line) for line in _run_lines(run, f"{where} 의 run")]
         self.columns[job_name] = column
         self.ci_only[job_name] = ci_only
 
 
 def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
-    try:
-        text = path.read_text(encoding="utf-8")
-    except (OSError, UnicodeDecodeError) as exc:
-        raise Unmeasurable(f"{path}: 스크립트를 읽지 못한다: {exc}") from exc
+    raw_lines = read_lines_as_bash(path, str(path))
 
     heads = {head: name for name, head in SECTION_HEADS}
     order = [name for name, _head in SECTION_HEADS]
@@ -392,9 +439,9 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
     section: str | None = None
     workdir = "."
 
-    for number, raw in enumerate(text.splitlines(), start=1):
-        line = raw.rstrip()
-        body = line.strip()
+    for number, raw in enumerate(raw_lines, start=1):
+        line = raw.rstrip(TRIM)
+        body = line.strip(TRIM)
         if body in heads:
             section = heads[body]
             seen.append(section)
@@ -445,7 +492,7 @@ def _condition_violations(ci: CiSide) -> list[str]:
             lines.append(
                 "  조건 step 의 run 이 이 게이트가 든 글자와 다르다:\n"
                 + "\n".join(
-                    difflib.ndiff(CONDITION_RUN.splitlines(), ci.condition_run.splitlines())
+                    difflib.ndiff(CONDITION_RUN.split("\n"), ci.condition_run.split("\n"))
                 )
             )
         if ci.condition_env != CONDITION_ENV:
@@ -680,7 +727,7 @@ def condition_behaviour() -> int:
             )
             wrote = [
                 line.split("=", 1)[1]
-                for line in output.read_text(encoding="utf-8").splitlines()
+                for line in output.read_text(encoding="utf-8").split("\n")
                 if line.startswith("full=")
             ]
             full = wrote[-1] if wrote else ""
