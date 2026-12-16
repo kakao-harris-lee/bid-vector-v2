@@ -374,8 +374,10 @@ export function BidBoxCard({
   /** 이 상태에서 열린 내려놓기 — **표에서 유도된다**(카드가 상태를 보고 고르지 않는다). */
   const exits = exitsOf(bidCase.state);
   const losses = exits
-    .map((action) => exitStateLossOf(action.kind, bidCase.state))
-    .filter((line) => line !== null);
+    .map((action) => ({ kind: action.kind, text: exitStateLossOf(action.kind, bidCase.state) }))
+    .filter((one) => one.text !== null);
+  /** 그 종류의 곁줄이 선 자리 — 건마다 다른 카드가 서므로 건의 식별자까지 든다(D-39). */
+  const lossId = (kind: BidBoxActionKind): string => `case-loss-${bidCase.caseId}-${kind}`;
   /** 카드마다 하나 — 폼과 그것을 여는 버튼을 묶는 자리다. */
   const formId = `${useId()}-exit-form`;
 
@@ -491,7 +493,9 @@ export function BidBoxCard({
           className="mt-2 flex flex-col gap-1 text-xs text-ink-soft"
         >
           {losses.map((line) => (
-            <p key={line}>{line}</p>
+            <p key={line.kind} id={lossId(line.kind)}>
+              {line.text}
+            </p>
           ))}
         </div>
       )}
@@ -517,6 +521,12 @@ export function BidBoxCard({
                 본문이 없으므로 **바로 보낸다** — 「즉시」 갈래의 꼴 그대로이고, 그 판정은 입력 꼴
                 표에서 한 번만 유도한다(클릭 분기와 보조기기 배선이 같은 값을 쓴다).
               */
+              /* **잃는 것을 그 조작의 설명으로**(M18/18E 화면 걸음 D-39) — 곁줄이 눈에는 차례로
+                 들어오지만 컨트롤 단위로 옮겨 다니면 버튼 이름만 들린다. 그 줄이 없는 상태에는
+                 주지 않는다(없는 노드를 가리키면 설명이 조용히 사라진다). */
+              aria-describedby={
+                losses.some((one) => one.kind === action.kind) ? lossId(action.kind) : undefined
+              }
               aria-expanded={opensForm(action.kind) ? open?.kind === action.kind : undefined}
               aria-controls={opensForm(action.kind) && open?.kind === action.kind ? formId : undefined}
               onClick={() => {

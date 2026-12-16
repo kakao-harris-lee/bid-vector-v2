@@ -302,6 +302,12 @@ const EXIT_TEST_ID = {
 } as const satisfies Record<ExitActionKind, string>;
 
 /**
+ * 그 종류의 **곁줄이 서는 자리의 id**(M18/18E 화면 걸음 D-39) — 그 줄과 그 버튼이 같은 글자를
+ * 쓴다. 이 화면은 건 하나를 그리므로 종류만으로 유일하다.
+ */
+const exitWhyId = (kind: ExitActionKind): string => `worksheet-exit-why-${kind}`;
+
+/**
  * 그 행동이 **내려놓기인가** — 집합을 손으로 적지 않고 위 표에서 유도한다(M18/18E 화면 걸음).
  *
  * 이 술어가 거르는 것은 쓰기의 입구다. 손 목록이면 종류가 늘 때 새 종류가 조용히 거절되고,
@@ -1748,7 +1754,11 @@ export function WorksheetScreen() {
             */}
             <div data-testid="worksheet-exit-reversibility" className="flex flex-col gap-1 text-xs text-ink-soft">
               {exitReversibilityOf(bidCase.state).map((line) => (
-                <p key={line}>{line}</p>
+                /* 줄마다 **제 조작의 id** 를 든다(M18/18E 화면 걸음 D-39) — 아래 버튼이 그것을
+                   설명으로 가리킨다. 차례로 짝을 맞추지 않는다(표시층이 종류를 함께 낸다). */
+                <p key={line.kind} id={exitWhyId(line.kind)}>
+                  {line.text}
+                </p>
               ))}
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1756,6 +1766,9 @@ export function WorksheetScreen() {
                 <Button
                   key={one.kind}
                   testId={EXIT_TEST_ID[one.kind]}
+                  /* **잃는 것을 그 조작의 설명으로**(D-39): 곁줄이 눈과 연속 낭독에는 차례로
+                     들어오지만, 컨트롤 단위로 옮겨 다니면 버튼 이름만 들린다. */
+                  describedBy={exitWhyId(one.kind)}
                   /*
                     **입력이 없는 내려놓기는 폼을 열지 않는다**(M18/18E 화면 걸음 D-14) — 카드의
                     같은 줄과 **같은 판정**을 쓴다. 앞 판의 둘은 둘 다 입력을 받아(시각 · 사유) 이

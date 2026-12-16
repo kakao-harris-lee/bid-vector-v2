@@ -462,7 +462,8 @@ describe('내려놓기의 출발 집합과 유도', () => {
 
         expect(lines, `${state}: 줄 수가 열린 종류와 다르다`).toHaveLength(opened.length);
         opened.forEach((one, index) => {
-          expect(lines[index], `${state}: ${one.kind} 의 줄이 그 버튼을 말하지 않는다`).toContain(one.label);
+          expect(lines[index]?.kind, `${state}: 줄의 차례가 열린 종류와 어긋난다`).toBe(one.kind);
+          expect(lines[index]?.text, `${state}: ${one.kind} 의 줄이 그 버튼을 말하지 않는다`).toContain(one.label);
         });
       }
     });
@@ -472,13 +473,13 @@ describe('내려놓기의 출발 집합과 유도', () => {
       const lines = exitReversibilityOf('BID_PLANNED');
 
       expect(exitsOf('BID_PLANNED').map((one) => one.kind)).toStrictEqual(['SKIP']);
-      expect(lines).toStrictEqual([EXIT_REVERSIBILITY.SKIP]);
-      expect(lines.join(' ')).not.toContain('나중에');
+      expect(lines.map((one) => one.text)).toStrictEqual([EXIT_REVERSIBILITY.SKIP]);
+      expect(lines.map((one) => one.text).join(' ')).not.toContain('나중에');
     });
 
     /** 차례는 **되돌릴 수 있는 것이 먼저**다 — 그 차례가 표(`EXIT_ORDER`)의 것이다. */
     it('전부 열린 상태는 되돌릴 수 있는 것부터 말한다', () => {
-      expect(exitReversibilityOf('WATCHING')).toStrictEqual([
+      expect(exitReversibilityOf('WATCHING').map((one) => one.text)).toStrictEqual([
         EXIT_REVERSIBILITY.DEFER,
         EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX,
         EXIT_REVERSIBILITY.SKIP,
@@ -506,7 +507,7 @@ describe('내려놓기의 출발 집합과 유도', () => {
       });
 
       it.each([...REMOVABLE].map((state) => ({ state })))('$state 에서 빼기의 줄이 선다', ({ state }) => {
-        const line = exitReversibilityOf(state).find((one) => one.includes(EXIT_ACTION_LABEL_REMOVE));
+        const line = exitReversibilityOf(state).find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
 
         expect(line, `${state}: 빼기가 열렸는데 그 줄이 없다`).toBeDefined();
         // 되돌릴 길이 **담기**라는 것을 어느 상태에서도 말한다.
@@ -515,7 +516,7 @@ describe('내려놓기의 출발 집합과 유도', () => {
 
       /** 손실이 있는 상태에서 **「되돌릴 수 있다」로 끝나지 않는다**. */
       it('「나중에」의 줄은 미뤄 둔 날짜가 돌아오지 않는다고 말한다', () => {
-        const line = exitReversibilityOf('DEFERRED').find((one) => one.includes(EXIT_ACTION_LABEL_REMOVE)) ?? '';
+        const line = exitReversibilityOf('DEFERRED').find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text ?? '';
 
         expect(line).toContain('미뤄 둔 날짜');
         expect(line).not.toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
@@ -525,7 +526,7 @@ describe('내려놓기의 출발 집합과 유도', () => {
       it.each([{ state: 'WATCHING' as const }, { state: 'PRICE_RECEIVED' as const }])(
         '$state 의 줄은 기본 문면이고 손실을 말하지 않는다',
         ({ state }) => {
-          const line = exitReversibilityOf(state).find((one) => one.includes(EXIT_ACTION_LABEL_REMOVE));
+          const line = exitReversibilityOf(state).find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
 
           expect(line).toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
           expect(line).not.toContain('미뤄 둔 날짜');

@@ -3073,6 +3073,28 @@ describe('화면 C — 건을 내려놓는다', () => {
   });
 
   /**
+   * **이 화면에서도 그 줄이 그 조작의 설명이다**(계약 D-39 · cr M-3). 여기는 줄이 **종류마다**
+   * 서므로 각 버튼이 **제 종류의 줄**을 가리킨다 — 차례로 짝을 맞추지 않는다(표시층이 종류를
+   * 함께 낸다).
+   */
+  it('내려놓기 버튼마다 제 종류의 줄이 설명으로 걸린다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'DEFERRED' }]);
+    renderScreen();
+    await screen.findByTestId('worksheet-case-state');
+
+    const lines = exitReversibilityOf('DEFERRED');
+    expect(lines.length, '모집단이 비었다').toBeGreaterThan(0);
+
+    for (const line of lines) {
+      const button = screen.getByTestId(`worksheet-exit-${line.kind}`);
+      const described = button.getAttribute('aria-describedby');
+
+      expect(described, `${line.kind}: 설명이 걸리지 않았다`).not.toBeNull();
+      expect(document.getElementById(described ?? '')?.textContent, `${line.kind}`).toBe(line.text);
+    }
+  });
+
+  /**
    * **상태가 잃는 것을 바꾸는 짝은 이 화면에서도 그 문장으로 선다**(계약 D-33 의 짝 축).
    *
    * 위의 전수는 「표시층이 내는 줄 집합과 같다」까지다 — 표의 그 행이 사라지면 **기본 문면으로
@@ -3129,7 +3151,9 @@ describe('화면 C — 건을 내려놓는다', () => {
         이은 한 글자였고 이 단언도 그 합을 맞댔다. 종류가 셋이 되면서 좁은 폭에서 세 문장이 한
         덩어리로 읽히므로 줄마다 그린다 — 그래서 **줄 집합**을 맞댄다(합이 아니라).
       */
-      expect([...(line?.querySelectorAll('p') ?? [])].map((one) => one.textContent)).toStrictEqual([...expected]);
+      expect([...(line?.querySelectorAll('p') ?? [])].map((one) => one.textContent)).toStrictEqual(
+        expected.map((one) => one.text),
+      );
       expect(line?.className, `${state}: 되돌림 문면을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
     },
   );

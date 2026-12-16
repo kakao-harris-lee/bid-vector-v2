@@ -1381,6 +1381,30 @@ describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
     }
   });
 
+  /**
+   * **그 문장이 그 조작의 설명이다**(계약 D-39 · cr M-3). 곁줄은 눈으로 읽는 사람과 연속 낭독에는
+   * 차례로 들어오지만, **컨트롤 단위로 옮겨 다니는** 보조기기에는 버튼 이름만 들린다 — D-33 의
+   * 사유가 「누른 뒤의 알림은 이미 늦다」인데 그 사용자에게는 **누르기 전에도 없다**.
+   *
+   * 줄이 없는 상태에는 그 속성을 주지 않는다 — 없는 노드를 가리키면 설명이 조용히 사라진다.
+   */
+  it.each(EXIT_FROM_STATES.REMOVE_FROM_BID_BOX)('%s 카드 — 그 줄이 빼기 버튼의 설명이다', async (state) => {
+    const row = bidCase({ state });
+    mocked.listBidCases.mockResolvedValue([row]);
+    renderScreen();
+
+    const button = await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`);
+    const described = button.getAttribute('aria-describedby');
+    const expected = exitStateLossOf('REMOVE_FROM_BID_BOX', state);
+
+    if (expected === null) {
+      expect(described, `${state}: 줄이 없는데 설명을 가리킨다`).toBeNull();
+      return;
+    }
+    expect(described, `${state}: 설명이 걸리지 않았다`).not.toBeNull();
+    expect(document.getElementById(described ?? '')?.textContent).toBe(expected);
+  });
+
   /** **비공허** — 모집단 가운데 적어도 하나는 그 줄을 세운다(전부 `null` 이면 위 등식이 공허하다). */
   it('그 표에 행이 있는 짝이 적어도 하나다', () => {
     const rows = EXIT_FROM_STATES.REMOVE_FROM_BID_BOX.filter(

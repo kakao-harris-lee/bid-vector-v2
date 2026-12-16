@@ -93,6 +93,12 @@ interface SharedProps {
   readonly testId?: string;
   /** 글자가 짧아 뜻이 모자란 자리에만 — 보이는 글자가 있으면 **주지 않는다**(낭독이 갈린다). */
   readonly ariaLabel?: string;
+  /**
+   * 그 조작을 **설명하는 자리의 id**(M18/18E 화면 걸음 D-39) — 누르기 전에 알아야 할 것이 버튼
+   * 곁에 글자로 서 있을 때, 컨트롤 단위로 옮겨 다니는 보조기기에 그 글자가 닿는 유일한 길이다.
+   * 그 자리가 없으면 **주지 않는다**(없는 노드를 가리키면 설명이 조용히 사라진다).
+   */
+  readonly describedBy?: string;
   readonly title?: string;
   /** 모바일에서 한 줄을 다 쓰는 주 행동. 기본은 내용 폭이다. */
   readonly fullWidth?: boolean;
@@ -109,6 +115,7 @@ export function Button({
   children,
   testId,
   ariaLabel,
+  describedBy,
   title,
   fullWidth,
 }: SharedProps & {
@@ -124,6 +131,7 @@ export function Button({
       disabled={disabled}
       data-testid={testId}
       aria-label={ariaLabel}
+      aria-describedby={describedBy}
       title={title}
       className={`${controlClass(tone, size)}${widthClass(fullWidth)}`}
     >

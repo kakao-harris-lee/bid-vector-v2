@@ -481,11 +481,18 @@ export function exitStateLossOf(kind: ExitActionKind, state: BidCaseState): stri
  *
  * **한 문장이 한 줄이다**(D-13): 토막을 가운뎃점으로 이으면 좁은 폭에서 세 문장이 한 덩어리로
  * 읽힌다. 그려는 쪽이 줄마다 그린다.
+ *
+ * **종류를 글자와 함께 낸다**(M18/18E 화면 걸음 D-39): 그 줄을 그 조작의 **설명**으로 이으려면
+ * 그리는 쪽이 「이 줄이 어느 조작의 것인가」를 알아야 한다. 차례로 짝을 맞추는 길은 두 목록이
+ * 같은 순서라는 전제를 화면에 숨기므로 두지 않는다.
  */
-export function exitReversibilityOf(state: BidCaseState): readonly string[] {
-  return openExitKindsOf(state).map(
-    (kind) => EXIT_REVERSIBILITY_BY_STATE[kind]?.[state] ?? EXIT_REVERSIBILITY[kind],
-  );
+export function exitReversibilityOf(
+  state: BidCaseState,
+): readonly { readonly kind: ExitActionKind; readonly text: string }[] {
+  return openExitKindsOf(state).map((kind) => ({
+    kind,
+    text: EXIT_REVERSIBILITY_BY_STATE[kind]?.[state] ?? EXIT_REVERSIBILITY[kind],
+  }));
 }
 
 /**
