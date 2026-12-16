@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider, useQuery, type UseQueryResult } from '@tanstack/react-query';
+import { noticeLinkOf } from '../display/noticeDisplay';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -47,6 +48,7 @@ import { StrategyEditPanel, StrategyFieldRow, type StrategyEditSession } from '.
 import { cannotAskHere } from './WorksheetScreen';
 import { WorksheetGrounds } from './WorksheetGrounds';
 import { KonepsHandoff, SavedBidView } from './WorksheetRecord';
+import { WorksheetNoticeSummary } from './WorksheetNoticeSummary';
 import { WorksheetTimeline } from './WorksheetTimeline';
 
 /**
@@ -739,16 +741,38 @@ function renderAll() {
         글자를 **손으로 적지 않는다**(r2 cr LOW): 사본을 두면 화면의 사유가 바뀌어도 이 층은 옛
         글자를 본다. 조립자를 화면에서 받아 같은 글자를 먹인다.
       */}
+      {/*
+        **M18/18D 화면 걸음 — 공고 요약 카드.** 받은 상태로 한 번, 아직 받지 못한 상태로 한 번
+        마운트한다: 두 갈래가 **서로 다른 문장**을 그리므로 한쪽만 그리면 나머지 문면이 이 층의
+        모집단 밖이다(같은 카드를 사유 쪽으로 한 번 더 마운트하는 위 선례와 같은 꼴).
+      */}
+      <WorksheetNoticeSummary
+        notice={{
+          ...noticeRow(0),
+          noticeFactsState: 'OBSERVED',
+          awardMethodName: '적격심사제-추정가격 2억원 미만인 용역',
+          briefingAt: '2026-12-18T01:30:00Z',
+          briefingPlace: '평창군청 별관 2층 소회의실',
+          noticeDetailUrl: null,
+        }}
+      />
+      <WorksheetNoticeSummary notice={{ ...noticeRow(0), noticeFactsState: 'NOT_OBSERVED' }} />
       <KonepsHandoff
-        noticeNumber={TITLELESS_NUMBER}
-        noticeRound="000"
+        link={noticeLinkOf({
+          noticeNumber: TITLELESS_NUMBER,
+          noticeRound: '000',
+          noticeFactsState: 'NOT_OBSERVED',
+        })}
         entered={{ kind: 'entered', value: 1_100_000_000 }}
         margin={HANDOFF_MARGIN}
         marginAbsence={null}
       />
       <KonepsHandoff
-        noticeNumber={TITLELESS_NUMBER}
-        noticeRound="000"
+        link={noticeLinkOf({
+          noticeNumber: TITLELESS_NUMBER,
+          noticeRound: '000',
+          noticeFactsState: 'NOT_OBSERVED',
+        })}
         entered={{ kind: 'not-a-number' }}
         margin={null}
         marginAbsence={cannotAskHere('하한 대비 여유를 잴 수 없습니다')}

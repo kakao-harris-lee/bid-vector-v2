@@ -26,7 +26,13 @@ import {
 } from '../components/twoColumnShape';
 
 import { SECTION_SUMMARY_CLASS } from './WorksheetGrounds';
-import { konepsNoticeDetailUrl } from './WorksheetRecord';
+import {
+  KONEPS_ORIGIN,
+  NOTICE_SUMMARY_ELSEWHERE_TEXT,
+  NOTICE_SUMMARY_NOT_RECEIVED_TEXT,
+  NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
+  konepsNoticeDetailUrl,
+} from '../display/noticeDisplay';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
 import { ACTION_INPUT, exitReversibilityOf, exitsOf } from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
@@ -3665,3 +3671,183 @@ describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)
     expect(output.tagName).toBe('OUTPUT');
   });
 });
+
+/**
+ * **공고 요약 — 선행 상태 넷을 표가 돈다**(계약 D-12 ⓑ · D-13).
+ *
+ * 넷은 「아직 받지 못함 / 받음·값 있음 / 받음·전부 빔 / 받음·주소만 없음」이다. 한 상태에서만
+ * 참인 문장을 세우지 않는 것이 이 표의 몫이다 — 조작 곁의 문구가 상태에 따라 거짓이 되던 자리를
+ * 되풀이하지 않는다.
+ */
+describe('워크시트 — 공고 요약', () => {
+  // **조립이 낼 글자와 다르다**(계약 D-22) — 같으면 이동 카드에 조립 링크를 먹여도 초록이다.
+  const REGION_URL = `${KONEPS_ORIGIN}/link/PNPE028_02/single/?bidPbancNo=SUMMARY&bidPbancOrd=000&src=detail`;
+  const observed: queries.NoticeSummary = {
+    ...NOTICE,
+    noticeFactsState: 'OBSERVED',
+    awardMethodName: '적격심사제-추정가격 2억원 미만인 용역',
+    briefingAt: '2026-12-18T01:30:00Z',
+    briefingPlace: '평창군청 별관 2층 소회의실',
+    noticeDetailUrl: REGION_URL,
+  };
+
+  it('받은 공고는 값이 있는 줄과 받은 주소의 링크를 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(observed);
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(within(card).getByTestId('notice-summary-award-method').textContent).toBe(observed.awardMethodName);
+    expect(within(card).getByTestId('notice-summary-briefing-place').textContent).toBe(observed.briefingPlace);
+    // 절대 꼴이고 **기대값은 리터럴**이다(계약 D-28) — 산출물을 되읽으면 그 함수가 바뀌어도 늘
+    // 참이다. 표본의 순간은 그 시간대에서 아래 글자다.
+    expect(within(card).getByTestId('notice-summary-briefing-at').textContent).toBe('2026-12-18 10:30');
+    // 받은 주소를 **글자 그대로** 쓴다.
+    expect(within(card).getByTestId('notice-summary-link').getAttribute('href')).toBe(REGION_URL);
+    expect(within(card).getByTestId('notice-summary-elsewhere').textContent).toBe(NOTICE_SUMMARY_ELSEWHERE_TEXT);
+  });
+
+  it('아직 받지 못한 공고는 그 한 줄과 조립 링크만 보인다', async () => {
+    mocked.readNotice.mockResolvedValue(NOTICE);
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(within(card).getByTestId('notice-summary-not-received').textContent).toBe(
+      NOTICE_SUMMARY_NOT_RECEIVED_TEXT,
+    );
+    // 문장이 원문을 가리키므로 **갈 길이 그 자리에 있다**(조립 링크 그대로).
+    expect(within(card).getByTestId('notice-summary-link').getAttribute('href')).toBe(
+      konepsNoticeDetailUrl(NOTICE.noticeNumber, NOTICE.noticeRound),
+    );
+    // 사실 줄은 하나도 서지 않는다.
+    expect(within(card).queryByTestId('notice-summary-award-method')).toBeNull();
+    expect(within(card).queryByTestId('notice-summary-briefing-at')).toBeNull();
+    expect(within(card).queryByTestId('notice-summary-briefing-place')).toBeNull();
+  });
+
+  it('받았으나 전부 비면 사실 줄이 없고 안내만 선다 — 「없음」이라 말하지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue({
+      ...NOTICE,
+      noticeFactsState: 'OBSERVED',
+      awardMethodName: null,
+      briefingAt: null,
+      briefingPlace: null,
+      noticeDetailUrl: null,
+    });
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(within(card).queryByTestId('notice-summary-award-method')).toBeNull();
+    expect(within(card).queryByTestId('notice-summary-briefing-at')).toBeNull();
+    expect(within(card).queryByTestId('notice-summary-briefing-place')).toBeNull();
+    expect(within(card).getByTestId('notice-summary-elsewhere').textContent).toBe(NOTICE_SUMMARY_ELSEWHERE_TEXT);
+    expect(within(card).getByTestId('notice-summary-link-absent').textContent).toBe(
+      NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
+    );
+    // **조립으로 메우지 않는다** — 링크 요소가 0 이다.
+    expect(within(card).queryByTestId('notice-summary-link')).toBeNull();
+    // **그 거짓이 생길 수 있는 상태가 바로 여기다**(계약 D-23) — 값이 다 있는 상태에서만 재던
+    // 단언을 이 자리에도 건다.
+    expect(card.textContent).not.toContain('없음');
+  });
+
+  /**
+   * **일부만 빈 상태에도 건다**(계약 D-23 · verifier F2). 「전부 빔」과 「전부 있음」 사이가
+   * 비어 있었다 — 일시가 비면 「현장설명 없음」을 그리는 변이가 그 틈으로 지나갔다.
+   */
+  it('받았으나 일부만 비어도 「없음」이라 말하지 않는다 — 있는 줄은 선다', async () => {
+    mocked.readNotice.mockResolvedValue({ ...observed, briefingAt: null, briefingPlace: null });
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(card.textContent).not.toContain('없음');
+    expect(within(card).queryByTestId('notice-summary-briefing-at')).toBeNull();
+    expect(within(card).queryByTestId('notice-summary-briefing-place')).toBeNull();
+    // **양성 축** — 빈 줄만 사라졌지 절이 통째로 빈 것이 아니다.
+    expect(within(card).getByTestId('notice-summary-award-method').textContent).toBe(observed.awardMethodName);
+  });
+
+  it('받았으나 주소만 없으면 다른 줄은 서고 사유 한 줄이 선다', async () => {
+    mocked.readNotice.mockResolvedValue({ ...observed, noticeDetailUrl: null });
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(within(card).getByTestId('notice-summary-award-method').textContent).toBe(observed.awardMethodName);
+    expect(within(card).queryByTestId('notice-summary-link')).toBeNull();
+    expect(within(card).getByTestId('notice-summary-link-absent').textContent).toBe(
+      NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
+    );
+  });
+
+  it('받은 주소의 출처가 그 하나가 아니면 사유 한 줄로 떨어진다 — 조립으로 메우지 않는다', async () => {
+    mocked.readNotice.mockResolvedValue({ ...observed, noticeDetailUrl: 'https://example.test/link/' });
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(within(card).queryByTestId('notice-summary-link')).toBeNull();
+    expect(within(card).getByTestId('notice-summary-link-absent').textContent).toBe(
+      NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
+    );
+  });
+
+  /**
+   * **이동 카드의 세 갈래를 화면이 잰다**(계약 D-22 · verifier F1 · cr C-1).
+   *
+   * 앞 판은 「두 자리가 한 값을 쓰는 것은 단위가 잠근다」는 전제 위에서 여정의 이동 카드 단언을
+   * 걷었는데 **그 전제가 거짓이었다** — 이동 카드에 조립 링크를 먹여도 전건이 초록이었고, 「쓸 수
+   * 없음」 표지를 단언하는 자리가 **하나도 없었다**. 건이 있는 워크시트에서 두 갈래를 잰다.
+   */
+  it('받음 · 주소 없음 — 이동 카드의 링크가 0 이고 사유가 서며 금액 복사 줄은 그대로다', async () => {
+    mocked.readNotice.mockResolvedValue({ ...observed, noticeDetailUrl: null });
+    renderScreen();
+
+    await screen.findByTestId('worksheet-notice-summary');
+
+    expect(screen.queryByTestId('koneps-deeplink')).toBeNull();
+    expect(screen.getByTestId('koneps-deeplink-absent').textContent).toBe(NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT);
+    // **금액 복사 줄은 링크의 유무와 무관하게 그대로 선다**(계약 D-4) — 이 카드의 상한은 「이동 +
+    // 복사」이고 복사 쪽은 주소를 모르는 공고에서도 선다.
+    expect(screen.getByTestId('handoff-amount')).not.toBeNull();
+  });
+
+  it('받음 · 주소 있음 — 이동 카드의 주소 == 받은 글자 == 요약 카드의 주소', async () => {
+    mocked.readNotice.mockResolvedValue(observed);
+    renderScreen();
+
+    const summary = await screen.findByTestId('worksheet-notice-summary');
+    const handoff = screen.getByTestId('koneps-deeplink');
+
+    // **받은 글자 그대로** — 그리고 그 글자는 조립이 낼 것과 **다르다**(아래 단언이 그 가름이다).
+    expect(handoff.getAttribute('href')).toBe(observed.noticeDetailUrl);
+    expect(within(summary).getByTestId('notice-summary-link').getAttribute('href')).toBe(observed.noticeDetailUrl);
+    expect(screen.queryByTestId('koneps-deeplink-absent')).toBeNull();
+    // 이 단언이 없으면 이동 카드에 **조립 링크를 먹여도** 위 둘이 초록이다(그 변이가 이 자리를 뚫었다).
+    expect(observed.noticeDetailUrl).not.toBe(
+      konepsNoticeDetailUrl(observed.noticeNumber, observed.noticeRound),
+    );
+  });
+
+  /**
+   * **「없음」이 그 절의 보이는 글자에 서지 않는다**(계약 D-13 끝). 사정권은 **이 절 안**이다 —
+   * 저장소에는 부재를 말하는 정당한 자리가 여럿 있고(부재 어휘의 표 · 게시 하한율 없음 배지)
+   * 전역에 걸면 그 방어들이 붉는다.
+   *
+   * **양성 축을 같은 test 가 함께 잰다** — 음성만 두면 「절을 아예 안 그렸다」가 초록으로 읽힌다.
+   */
+  it('요약 절의 보이는 글자에 「없음」이 서지 않는다 — 값이 있는 줄은 실제로 선다', async () => {
+    mocked.readNotice.mockResolvedValue(observed);
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(card.textContent).not.toContain('없음');
+    expect(card.textContent).toContain(observed.awardMethodName as string);
+    expect(card.textContent).toContain(observed.briefingPlace as string);
+  });
+});
+

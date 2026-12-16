@@ -171,6 +171,12 @@ export function noticeStatusDisplayOf(status: string): StateDisplay {
  */
 export const NOTICE_AGENCY_LABEL = '발주기관';
 
+/**
+ * 현장 지역의 이름 — 카드의 **사실 줄 관례**대로 값만 보이고 이 이름은 보조기기에만 남는다
+ * (발주기관 줄과 같은 꼴). 운영자 리뷰가 지역을 「1차 필터」라 불렀고, 그래서 금액보다 **위**다.
+ */
+export const NOTICE_SITE_REGION_LABEL = '현장 지역';
+
 /** 기초금액은 **금액과 provenance 가 한 값**이다(DEC-01) — 숫자만 떼어 보여 주지 않는다. */
 export interface AmountDisplay {
   readonly present: boolean;
@@ -215,3 +221,132 @@ export function amountDisplayOf(fields: AmountFields): AmountDisplay {
 
 // `daysUntil` 은 **`timeDisplay` 로 옮겼다**(M9 D-1·D-2) — 시각 축의 절대·상대 표기가 한
 // 모듈을 지난다. 이 파일에 남기면 서식 자리가 둘이 된다.
+
+/**
+ * 나라장터의 **출처 하나** — 이 화면이 아는 바깥 출처는 이것뿐이다.
+ *
+ * **한 상수를 둘이 쓴다**(M18/18D 화면 걸음 · 계약 D-14): 아래 조립 함수가 주소를 지을 때와,
+ * 서버가 준 주소의 출처를 볼 때 같은 값을 본다. 새 출처를 적지 않는 것이 요점이다 — 출하물의
+ * 바깥 출처 집합 등식 게이트가 **이 리터럴을 이미 잠그고** 있어서, 여기를 늘리면 그 게이트가
+ * 같은 PR 에서 함께 움직여야 한다.
+ */
+export const KONEPS_ORIGIN = 'https://www.g2b.go.kr';
+
+/** 그 출처의 스킴 — 출처 등식과 **따로** 본다(위 [noticeLinkOf] 의 그 줄이 사유를 든다). */
+const KONEPS_SCHEME = 'https:';
+
+/**
+ * 나라장터 입찰공고 상세 — **이동만** 한다(자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
+ *
+ * **꼴을 지어내지 않는다**(M17/17H D-1). 조달청 입찰공고 응답은 공고마다 자기 딥링크를 싣고 그
+ * 값이 이 경로와 두 칸이다. 옛 꼴이 공고 자리로 가지 않는 것과 이 경로가 가는 것의 실측은
+ * `reports/evidence/m17/17h/` 와 `docs/runbook/m17-17h-handoff-link-check.md` 가 든다.
+ *
+ * **차수는 관측된 값이 전부 초차다**. 계약의 차수가 제로패딩 세 자리라 변환 없이 싣지만, 포털이
+ * 차수가 더 큰 자리에서 같은 패딩을 요구하는지는 **재지 않았다**(그 runbook 의 그 절).
+ *
+ * **이 자리는 포털이 꼴을 바꾸면 낡고, 그때 붉어지는 게이트가 없다.** 이제 서버가 원천 주소를
+ * 나르므로 **받은 공고는 이 조립을 쓰지 않는다**(아래 [noticeLinkOf] 의 첫 갈래) — 남는 자리는
+ * 아직 받지 못한 옛 공고뿐이고, 그 갈래가 닫히는 길은 그 행들의 재수집이다.
+ *
+ * **호출부가 적은데 `export` 인 사유**: 리터럴 등식 test 가 이 함수를 직접 부른다 — 화면을 거치면
+ * 기대값과 산출물이 같은 조립 경로를 타서 꼴 변이가 양쪽을 함께 옮긴다. 정리 라운드가 접지 않는다.
+ */
+export function konepsNoticeDetailUrl(noticeNumber: string, noticeRound: string): string {
+  const query = new URLSearchParams({ bidPbancNo: noticeNumber, bidPbancOrd: noticeRound });
+  return `${KONEPS_ORIGIN}/link/PNPE027_01/single/?${query.toString()}`;
+}
+
+/**
+ * 공고 원문으로 가는 길 — **세 갈래**이고 소비하는 자리가 셋을 소진해야 한다(계약 D-15).
+ *
+ *  · `received` — 서버가 준 주소를 **글자 그대로** 쓴다(고치거나 덧붙이지 않는다).
+ *  · `assembled` — 아직 받지 못한 공고의 조립 주소. 걷으면 지금 되는 넘김이 사라진다.
+ *  · `unavailable` — 링크를 그리지 않고 사유 한 줄을 세운다. **조립으로 메우지 않는다** — 메우면
+ *    포털이 꼴을 바꾼 사실을 화면이 감춘다.
+ */
+export type NoticeLink =
+  | { readonly kind: 'received'; readonly href: string }
+  | { readonly kind: 'assembled'; readonly href: string }
+  | { readonly kind: 'unavailable' };
+
+/**
+ * 받은 주소의 **출처를 한 번 본다**(계약 D-14).
+ *
+ * 서버가 그 값을 닫힌 꼴과 허용 호스트로 이미 검증한다 — 이 술어는 그 규칙의 **사본이 아니라 더
+ * 약한 상계**다. 표준 해석기로 풀어 **출처(스킴 · 호스트 · 포트)**가 [KONEPS_ORIGIN] 과 같을
+ * 때만 받은 주소로 쓰고, 닫힌 꼴 · 경로 · 길이는 **다시 재지 않는다**(그것은 서버의 일이다).
+ *
+ * **왜 화면에도 두는가**: 받은 주소의 호스트를 보는 web 쪽 게이트가 **하나도 없다**(정적 축은
+ * 런타임 값을 모집단 밖에 두고, 적재 때의 외부 요청 감시는 **링크를 누르기 전에는 부르지 않으니**
+ * 보지 못한다). 서버의 검증을 지나지 않고 그 칸에 값이 닿는 길(직접 쓰기 · 앞으로의 다른 끝점)에서
+ * 화면이 사용자를 임의의 주소로 보내고, 스킴에 따라서는 우리 출처에서 코드가 돈다.
+ *
+ * `URL` 이 던지는 경우(풀리지 않는 글자 · 상대 주소)도 **같은 갈래로 떨어뜨린다** — 모르면 쓰지
+ * 않는다. 사용자 정보로 호스트를 속인 꼴(`https://www.g2b.go.kr@example.test/`)은 해석기가
+ * 호스트를 `example.test` 로 풀어 이 등식이 걸러낸다.
+ */
+function isFromKoneps(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    // **스킴을 따로 본다**(계약 D-26). 해석기의 출처는 `blob:https://…` 를 **안쪽 주소의 출처**로
+    // 풀어, 출처만 견주면 그 꼴이 지나간다(실측: 그 입력의 출처가 이 상수와 같다). 계약의 문면은
+    // 스킴 · 호스트 · 포트 셋이므로 스킴을 명시로 요구한다.
+    return parsed.protocol === KONEPS_SCHEME && parsed.origin === KONEPS_ORIGIN;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * **갈래를 가르는 술어는 한 자리다**(계약 D-26). 앞 판은 링크 쪽이 `=== 'NOT_OBSERVED'` 로,
+ * 요약 카드가 `=== 'OBSERVED'` 로 **반대쪽 값**을 보며 갈랐다 — 갈래 이름이 늘면 두 자리가 서로
+ * 다른 쪽으로 기울고, 그 어긋남은 컴파일이 말해 주지 않는다.
+ */
+export const noticeFactsReceived = (notice: { readonly noticeFactsState: NoticeFactsState }): boolean =>
+  notice.noticeFactsState === 'OBSERVED';
+
+export type NoticeFactsState = 'NOT_OBSERVED' | 'OBSERVED';
+
+export function noticeLinkOf(notice: {
+  readonly noticeNumber: string;
+  readonly noticeRound: string;
+  readonly noticeDetailUrl?: string | null;
+  readonly noticeFactsState: NoticeFactsState;
+}): NoticeLink {
+  if (!noticeFactsReceived(notice)) {
+    return { kind: 'assembled', href: konepsNoticeDetailUrl(notice.noticeNumber, notice.noticeRound) };
+  }
+  const received = notice.noticeDetailUrl;
+  if (received === undefined || received === null || !isFromKoneps(received)) {
+    return { kind: 'unavailable' };
+  }
+  return { kind: 'received', href: received };
+}
+
+/**
+ * 「공고 요약」의 문구 — **선행 상태 넷에서 모두 참인 낱말**만 쓴다(계약 D-13).
+ *
+ * 상태는 넷이다: 아직 받지 못함 / 받음·값 있음 / 받음·전부 빔 / 받음·주소만 없음.
+ *
+ *  · [NOTICE_SUMMARY_NOT_RECEIVED_TEXT] — 문구 지침의 틀(「아직 받지 못했습니다」)을 쓰되
+ *    **「기다리면 된다」를 붙이지 않는다**: 그 공고가 수집의 창 밖이면 오지 않는다. 뒤 문장이
+ *    지금 할 수 있는 일을 주므로 지침이 말하는 「뒤에 붙는 것」 자리가 비지 않는다.
+ *  · [NOTICE_SUMMARY_ELSEWHERE_TEXT] — 받은 공고에서 **늘** 선다. 전부 있어도 전부 비어도 참이다
+ *    (「보이지 않는 항목」이 공집합이어도 거짓이 아니다). **「없음」이라 말하지 않는** 자리가
+ *    여기다 — 빈 칸은 원문에 없었거나 있었으나 버려진 것이고 줄 단위로는 가를 수 없다.
+ *  · [NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT] — 없었다 · 버려졌다 · 출처 확인을 지나지 못했다,
+ *    **셋 모두에서 참**이다. 「이 공고에는 주소가 없습니다」는 버려진 경우 거짓이 된다.
+ *
+ * 화면 글자에 관측 · 갈래 같은 낱말을 쓰지 않는다(문구 지침의 그 줄).
+ */
+export const NOTICE_SUMMARY_TITLE = '공고 요약';
+export const NOTICE_SUMMARY_NOT_RECEIVED_TEXT =
+  '이 공고의 요약 정보는 아직 받지 못했습니다. 공고 원문에서 확인해 주세요.';
+export const NOTICE_SUMMARY_ELSEWHERE_TEXT = '여기에 보이지 않는 항목은 공고 원문에서 확인해 주세요.';
+export const NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT =
+  '원문 주소를 확인하지 못했습니다. 나라장터에서 공고번호로 찾아 주세요.';
+export const NOTICE_SUMMARY_LINK_TEXT = '공고 원문 열기';
+export const AWARD_METHOD_LABEL = '낙찰 방식';
+export const BRIEFING_AT_LABEL = '현장설명';
+export const BRIEFING_PLACE_LABEL = '현장설명 장소';

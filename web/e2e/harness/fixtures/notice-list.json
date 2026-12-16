@@ -55,7 +55,8 @@
         "bssamt": "1200000000",
         "presmptPrce": "1100000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-7E1-FLOOR-USABLE&bidPbancOrd=000"
       }
     },
     {
@@ -73,7 +74,8 @@
         "dminsttCd": "7654321",
         "bssamt": "980000000",
         "presmptPrce": "900000000",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-7E1-FLOOR-ABSENT&bidPbancOrd=000"
       }
     },
     {
@@ -92,7 +94,8 @@
         "bssamt": "1500000000",
         "presmptPrce": "1400000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-7E2-BIDBOX&bidPbancOrd=000"
       }
     },
     {
@@ -111,7 +114,8 @@
         "bssamt": "1500000000",
         "presmptPrce": "1400000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-7E3-RESULT&bidPbancOrd=000"
       }
     },
     {
@@ -130,7 +134,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-OPENED&bidPbancOrd=000"
       }
     },
     {
@@ -149,7 +154,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-FAILED-BID&bidPbancOrd=000"
       }
     },
     {
@@ -168,7 +174,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-REBID&bidPbancOrd=000"
       }
     },
     {
@@ -187,7 +194,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-PROGRESS-UNKNOWN&bidPbancOrd=000"
       }
     },
     {
@@ -206,7 +214,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-PROGRESS-NONE&bidPbancOrd=000"
       }
     },
     {
@@ -225,7 +234,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-NOT-OPENED&bidPbancOrd=000"
       }
     },
     {
@@ -244,7 +254,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-NOT-COLLECTED&bidPbancOrd=000"
       }
     },
     {
@@ -263,7 +274,8 @@
         "bssamt": "1234567890",
         "presmptPrce": "1200000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-M9-OPEN-UNPROMOTED&bidPbancOrd=000"
       }
     },
     {
@@ -282,7 +294,8 @@
         "bssamt": "1500000000",
         "presmptPrce": "1400000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-13D-EXITS&bidPbancOrd=000"
       }
     },
     {
@@ -301,7 +314,8 @@
         "bssamt": "1500000000",
         "presmptPrce": "1400000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-17D-RESUME&bidPbancOrd=000"
       }
     },
     {
@@ -320,7 +334,53 @@
         "bssamt": "1200000000",
         "presmptPrce": "1100000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-18R-STICKY&bidPbancOrd=000"
+      }
+    },
+    {
+      "operation": "getBidPblancListInfoCnstwk02",
+      "deadlineOffsetDays": 2,
+      "openingOffsetDays": 3,
+      "fields": {
+        "bidNtceNo": "SYN-18D-FACTS-FULL",
+        "bidNtceOrd": "000",
+        "bidNtceNm": "합성 공고 — 공고 사실 다섯이 다 실린 건",
+        "bsnsDivNm": "공사",
+        "ntceInsttNm": "합성 공고기관",
+        "dminsttNm": "합성 수요기관",
+        "ntceInsttCd": "1234567",
+        "dminsttCd": "7654321",
+        "bssamt": "1200000000",
+        "presmptPrce": "1100000000",
+        "sucsfbidLwltRate": "87.745",
+        "sucsfbidMthdNm": "적격심사제-추정가격 2억원 미만인 용역",
+        "cnstrtsiteRgnNm": "강원특별자치도 평창군 대관령면 횡계리 산 1-1 일원 (국도대체우회도로 건설공사 제2공구 현장)",
+        "dcmtgOprtnDt": "2026-12-18 10:30:00",
+        "dcmtgOprtnPlce": "평창군청 별관 2층 소회의실",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE028_02/single/?bidPbancNo=SYN-18D-FACTS-FULL&bidPbancOrd=000&src=detail"
+      }
+    },
+    {
+      "operation": "getBidPblancListInfoCnstwk02",
+      "deadlineOffsetDays": 2,
+      "openingOffsetDays": 3,
+      "fields": {
+        "bidNtceNo": "SYN-18D-FACTS-NO-URL",
+        "bidNtceOrd": "000",
+        "bidNtceNm": "합성 공고 — 원문 주소만 없는 건",
+        "bsnsDivNm": "공사",
+        "ntceInsttNm": "합성 공고기관",
+        "dminsttNm": "합성 수요기관",
+        "ntceInsttCd": "1234567",
+        "dminsttCd": "7654321",
+        "bssamt": "1200000000",
+        "presmptPrce": "1100000000",
+        "sucsfbidLwltRate": "87.745",
+        "sucsfbidMthdNm": "적격심사제-추정가격 2억원 미만인 용역",
+        "cnstrtsiteRgnNm": "강원특별자치도 평창군",
+        "dcmtgOprtnDt": "2026-12-18 10:30:00",
+        "dcmtgOprtnPlce": "평창군청 별관 2층 소회의실"
       }
     }
   ]

@@ -68,3 +68,4 @@ withdrawal.spec.ts
 # 전경과 불투명도가 만든 색이고, 사후 리뷰의 H-6·M-13 이 그 구멍으로 CI 를 지나갔다.
 # 음성 대조 둘(떨어뜨린 쌍 · 불투명도 사슬)과 글자 크기 축이 같은 훑기를 쓴다.
 contrast.spec.ts
+notice-facts.spec.ts

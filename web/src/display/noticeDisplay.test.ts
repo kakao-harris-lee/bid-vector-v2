@@ -10,7 +10,10 @@ import {
   SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY,
   SUGGESTION_LICENSE_VERDICT_DISPLAY,
   amountDisplayOf,
+  KONEPS_ORIGIN,
   commonUnjudgedAxesOf,
+  konepsNoticeDetailUrl,
+  noticeLinkOf,
   noticeStatusDisplayOf,
   unjudgedAxesBeyond,
 } from './noticeDisplay';
@@ -220,5 +223,111 @@ describe('미판정 축 — 공통과 그 밖 (D-6′)', () => {
         [...one.unjudgedAxes].sort(),
       );
     }
+  });
+});
+
+describe('공고 원문으로 가는 길 — 세 갈래 (D-14 · D-15)', () => {
+  const observed = {
+    noticeNumber: 'R26BK01662455',
+    noticeRound: '000',
+    noticeFactsState: 'OBSERVED',
+  } as const;
+  const received = `${KONEPS_ORIGIN}/link/PNPE027_01/single/?bidPbancNo=R26BK01662455&bidPbancOrd=000`;
+
+  it('받은 공고의 주소는 글자 그대로 쓴다 — 고치거나 덧붙이지 않는다', () => {
+    const link = noticeLinkOf({ ...observed, noticeDetailUrl: received });
+
+    expect(link).toStrictEqual({ kind: 'received', href: received });
+  });
+
+  it('받은 주소가 조립 주소와 달라도 받은 쪽을 쓴다 — 화면이 조립하지 않는다', () => {
+    const other = `${KONEPS_ORIGIN}/link/OTHER_01/single/?x=1`;
+
+    const link = noticeLinkOf({ ...observed, noticeDetailUrl: other });
+
+    expect(link).toStrictEqual({ kind: 'received', href: other });
+    // 같은 공고의 조립 주소와 **다르다** — 이 단언이 없으면 「조립과 같은 값」이어도 초록이다.
+    expect(other).not.toBe(konepsNoticeDetailUrl(observed.noticeNumber, observed.noticeRound));
+  });
+
+  it('아직 받지 못한 공고는 조립 주소 그대로다 — 걷으면 지금 되는 넘김이 사라진다', () => {
+    const link = noticeLinkOf({
+      noticeNumber: 'OLD-1',
+      noticeRound: '000',
+      noticeFactsState: 'NOT_OBSERVED',
+      noticeDetailUrl: null,
+    });
+
+    expect(link).toStrictEqual({ kind: 'assembled', href: konepsNoticeDetailUrl('OLD-1', '000') });
+  });
+
+  it('아직 받지 못한 공고는 주소가 실려 있어도 조립을 쓴다 — 갈래가 먼저다', () => {
+    const link = noticeLinkOf({
+      noticeNumber: 'OLD-2',
+      noticeRound: '000',
+      noticeFactsState: 'NOT_OBSERVED',
+      noticeDetailUrl: received,
+    });
+
+    expect(link.kind).toBe('assembled');
+  });
+
+  it.each([
+    { 꼴: '주소 없음(null)', url: null },
+    { 꼴: '주소 없음(undefined)', url: undefined },
+  ])('받은 공고에 주소가 없으면 쓸 수 없음이다 — $꼴', ({ url }) => {
+    expect(noticeLinkOf({ ...observed, noticeDetailUrl: url })).toStrictEqual({ kind: 'unavailable' });
+  });
+
+  /**
+   * **출처가 다른 주소는 쓰지 않는다**(계약 D-14 의 탐침). 서버의 검증을 지나지 않고 그 칸에 값이
+   * 닿는 길에서 화면이 사용자를 임의의 주소로 보내지 않게 하는 자리다.
+   *
+   * 사용자 정보 꼴(`…@example.test`)이 이 표의 요점이다 — 글자만 보면 우리 출처로 **시작**하지만
+   * 해석기는 호스트를 `example.test` 로 푼다. 글자 비교였다면 지나갔을 자리다.
+   */
+  it.each([
+    { 꼴: '다른 스킴', url: 'javascript:alert(1)' },
+    { 꼴: '다른 호스트', url: 'https://example.test/link/PNPE027_01/single/' },
+    { 꼴: '사용자 정보로 호스트를 속인 꼴', url: `${KONEPS_ORIGIN}@example.test/link/` },
+    { 꼴: '끝 점이 붙은 호스트', url: 'https://www.g2b.go.kr./link/' },
+    { 꼴: '포트가 붙었다', url: 'https://www.g2b.go.kr:8443/link/' },
+    { 꼴: '스킴이 http', url: 'http://www.g2b.go.kr/link/' },
+    { 꼴: '상대 주소', url: '/link/PNPE027_01/single/' },
+    { 꼴: '빈 글자', url: '' },
+    { 꼴: '풀리지 않는 글자', url: 'https://[not-a-host' },
+    // **해석기의 출처는 `blob:` 을 안쪽 주소의 출처로 푼다**(계약 D-26 · verifier F6) — 출처만
+    // 견주면 이 꼴이 지나간다(그 입력의 출처가 그 상수와 **같다**). 스킴을 따로 보는 축의 증인이다.
+    { 꼴: 'blob 꼴', url: `blob:${KONEPS_ORIGIN}/9f1c-ab20` },
+  ])('출처가 그 하나가 아니면 쓸 수 없음이다 — $꼴', ({ url }) => {
+    expect(noticeLinkOf({ ...observed, noticeDetailUrl: url })).toStrictEqual({ kind: 'unavailable' });
+  });
+
+  /** **양성 대조** — 위 표의 초록이 「전부 쓸 수 없음으로 떨어뜨린다」가 아님을 잰다. */
+  it('같은 출처의 다른 경로는 지난다', () => {
+    expect(noticeLinkOf({ ...observed, noticeDetailUrl: `${KONEPS_ORIGIN}/` }).kind).toBe('received');
+  });
+
+  /**
+   * **「받은 글자 그대로」는 정규형이 아닌 입력으로 잰다**(계약 D-26 · verifier F7).
+   *
+   * 앞 판의 표본은 이미 정규형이라 `href` 를 싣게 바꿔도 **같은 글자**가 나왔다 — 그래서 그 단언이
+   * 「그대로」를 재지 못했다. 해석기가 **고쳐 쓰는** 입력 둘로 잰다: 기본 포트를 명시한 꼴과
+   * 대문자 호스트. 둘 다 해석기를 지나면 `:443` 이 사라지고 호스트가 소문자가 된다.
+   */
+  it.each([
+    { 꼴: '기본 포트를 명시', url: 'https://www.g2b.go.kr:443/link/PNPE027_01/single/?x=1' },
+    { 꼴: '대문자 호스트', url: 'https://WWW.G2B.GO.KR/link/PNPE027_01/single/?x=1' },
+  ])('받은 글자를 고치지 않는다 — $꼴', ({ url }) => {
+    const link = noticeLinkOf({ ...observed, noticeDetailUrl: url });
+
+    expect(link).toStrictEqual({ kind: 'received', href: url });
+    // 해석기를 지난 글자와 **다르다** — 이 줄이 없으면 위 단언이 정규형 입력에서 늘 참이다.
+    expect(new URL(url).href).not.toBe(url);
+  });
+
+  /** 조립 함수가 그 한 출처를 쓴다 — 출처가 둘이 되지 않는다. */
+  it('조립 주소도 같은 출처에서 난다', () => {
+    expect(konepsNoticeDetailUrl('A', '000').startsWith(`${KONEPS_ORIGIN}/`)).toBe(true);
   });
 });
