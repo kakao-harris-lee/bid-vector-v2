@@ -1053,6 +1053,25 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
     expect(within(rail as HTMLElement).getByTestId('onboarding-preview')).toBeTruthy();
   });
 
+  /**
+   * **미리보기는 차례를 고르지 않는다 — 기본 차례의 칸을 읽는다**(M18/18C 화면 걸음 · 계약 D-16).
+   *
+   * 이 화면은 조작이 없다. 그런데 같은 질의를 쓰므로 **인자를 실으면** 오늘 화면이 기본으로 둔 칸과
+   * 다른 칸을 읽게 되고, 두 화면이 같은 목록을 서로 다른 캐시에서 보게 된다.
+   */
+  it('미리보기는 인자 없이 제안을 부른다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'MATCHED' });
+    renderScreen();
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalled();
+    });
+
+    for (const call of mocked.listSuggestions.mock.calls) {
+      expect(call, '미리보기가 차례를 실어 불렀다').toStrictEqual([]);
+    }
+  });
+
   it('제안을 받으면 그 줄이 압축 금액과 D-day 로 선다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT,
       rows: [suggestion('SYN-PREVIEW-1', 420_000_000)],
