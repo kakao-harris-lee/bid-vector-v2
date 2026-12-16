@@ -1,9 +1,9 @@
 # rollback — chore/ci-check-job-dedup-20261216
 
-실측 HEAD: 9268b409cf9e51b1a2e46ca48305227bc69f0cea
+실측 HEAD: c5815effb73361319ebaa9916e05625b5d5cbbbe
 
-복원 원천: **`f348defbd928f91157e19bac3f85aed40857d890`**(main, PR #267 머지 커밋). 착수 base
-`fa1c27fb604cf72b194a5e75d70915de609464d5` 에서 **한 번 옮겼다** — 이 브랜치가 main 의 지금 판을 품도록
+복원 원천: **`713a4c5c0a31cbf46437b534013f45824bf5c45d`**(main, PR #268 머지 커밋). 착수 base
+`fa1c27fb604cf72b194a5e75d70915de609464d5` 에서 **두 번 옮겼다** — 이 브랜치가 main 의 지금 판을 품도록
 그 고정 SHA 를 병합했기 때문이다(움직이는 `origin/main` 이 아니다). `scope.md` yaml 의 `rollback:` 줄은
 착수 기록이라 그대로 두고, 지금 실행할 원천은 이 문서가 든다.
 
@@ -16,7 +16,7 @@
 |---|---|---|
 | 1 | 새 원천이 HEAD 의 조상 (`merge-base --is-ancestor`) | 참 |
 | 2 | 새 원천이 **첫 산출물 커밋**을 담지 않음 | 안 담는다 |
-| 3 | 복원 대상(`M` 넷)의 blob 이 **착수 base ↔ 새 원천**에서 같은가 | **넷 다 같다** |
+| 3 | 복원 대상(`M` 넷)의 blob 이 **직전 원천 ↔ 새 원천**에서 같은가 | **넷 다 같다**(착수 base 와도 같다) |
 
 단언 3 이 넷 다 같으므로 복원 대상의 순변화가 0 이고, 원천을 옮겨도 되돌린 결과가 앞 기준 결과와
 같다. 그래도 아래 ①~⑥ 은 **새 원천 기준으로 새로 낸 실측**이고 앞 라운드 수치를 옮기지 않았다.
@@ -26,19 +26,19 @@
 ## 목록 (기계 산출 — 라운드마다 다시 돌린다)
 
 ```
-git diff --name-status f348defbd928f91157e19bac3f85aed40857d890..<실측 HEAD>
+git diff --name-status 713a4c5c0a31cbf46437b534013f45824bf5c45d..<실측 HEAD>
 ```
 
 `M` 넷은 원천으로 복원하고 `A` 넷은 지운다. 목록의 모든 경로를 아래 인자가 덮는다는 것은 **등식**으로
 쟀다 — 기계 산출 목록에서 인자가 덮는 집합(evidence 디렉터리는 접두로)을 뺀 `comm -23` 이 빈 출력이다.
 수정 라운드가 파일을 더하면 이 명령과 그 등식을 다시 돌려 아래 인자를 갱신한다(수정 라운드 1 이
-`tools/workflow-step-refs-check.sh` 를 더해 그렇게 했다).
+`tools/workflow-step-refs-check.sh` 를 더해 그렇게 했고, 라운드 2 는 목록이 그대로다).
 
 ## 절차
 
 ```
 # ① 원천으로 복원 (M)
-git restore --source=f348defbd928f91157e19bac3f85aed40857d890 --staged --worktree -- \
+git restore --source=713a4c5c0a31cbf46437b534013f45824bf5c45d --staged --worktree -- \
   .github/workflows/ci.yml \
   docs/harness/change-history.md \
   tools/one-command-check.sh \
@@ -52,8 +52,8 @@ git rm -r -- \
 
 하네스 경로(`CLAUDE.md` · `.claude/**`)는 **되돌리지 않는다** — 이 브랜치에 그 경로의 커밋이 없다.
 
-**`docs/harness/change-history.md` 는 공유 append-only 문서**이고 이 브랜치의 이력 한 행(팀장 커밋 ·
-수정 라운드에서 한 번 고쳐짐)이 거기 있다. 그래도 **커밋 해시별 hunk 역적용은 쓰지 않는다** — 이
+**`docs/harness/change-history.md` 는 공유 append-only 문서**이고 이 브랜치의 이력 **한 행**(팀장 커밋 ·
+수정 라운드마다 그 한 행을 고쳤다 — 행이 늘지 않았다)이 거기 있다. 그래도 **커밋 해시별 hunk 역적용은 쓰지 않는다** — 이
 범위에서 그 파일을 만진 커밋은 그 둘뿐이고 복원 원천이 main 커밋이라, 경로 한정 복원이 **내 행 하나만**
 걷고 앞의 행은 전부 남긴다(아래 계수로 쟀다). **머지 전에 main 이 그 문서에 행을 더하면** 원천을 그
 main 커밋으로 옮기고 ①~⑥ 과 단언 셋을 다시 내야 한다 — 착수 기준으로 복원하면 남의 새 행까지 걷힌다.
@@ -90,7 +90,7 @@ main 커밋으로 옮기고 ①~⑥ 과 단언 셋을 다시 내야 한다 — �
 | 이력 문서의 앞 행 표지(Codex 핀 행) | 남 | 원천 blob 의 수 | 같다 |
 | step 참조 검사의 **옛** 실측 수 문장 | 남 | 원천 blob 의 수 | 같다 |
 | 워크플로의 남의 워크플로 게이트 단계 표지 | 남 | 원천 blob 의 수 | 같다 |
-| main 이 들여온 다른 slice 의 evidence 파일 수 | 남 (#267) | 그대로 | 4 |
+| main 이 들여온 다른 slice 의 evidence 파일 수 | 남 (#268) | 그대로 | 4 |
 
 ②의 D 수는 evidence 파일이 늘면 함께 는다. 그러나 ④⑤⑥ 의 근거인 트리 동일성은 **뒤 커밋에서도 그대로**
 성립한다 — 이 브랜치는 in_scope 밖을 한 번도 만지지 않으므로 어느 커밋에서 복원해도 결과 트리가 원천
