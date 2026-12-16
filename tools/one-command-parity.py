@@ -222,6 +222,42 @@ SYNTAX_TIMEOUT_SECONDS = 10
 CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
 
+# **끝 증인**(chore 2026-12-17) — 그 스크립트의 0 이 「끝 단계까지 돌았다」를 뜻하는지 **돌려서** 잰다.
+# 든 머리말 뒤에 지어낸 본문과 끝 단계 줄을 붙여 임시 디렉터리에서 돌리고 종료 코드를 단언한다. 금지할
+# 줄을 세지 않는다 — 재는 것은 「마지막으로 돈 단계 머리가 끝 단계인가」 하나이고, 재는 자리가 그 셸의
+# **밖**이라 안에서 일어난 일의 종류에 매이지 않는다. 지어낸 본문은 이 게이트의 상수다 — PR 의 글자를
+# 돌리지 않는다. (이름, 지어낸 본문 또는 특수 입력, 기대 종료 코드). `!0` 은 「0 이 아님」이다.
+END_WITNESS_CASES: tuple[tuple[str, str, int | str], ...] = (
+    # **비공허 대조** — 이것이 0 이 아니면 아래 전부가 공허하다.
+    ("본문이 아무것도 안 함", ":", 0),
+    ("본문 중간의 종료(0)", "exit 0", 1),
+    ("프로세스 바꿔치기", "exec true", 1),
+    ("실행 끄기", "set -n", 1),
+    ("오류 덫이 0 으로 끝냄 + 실패", "trap 'exit 0' ERR\nfalse", 1),
+    ("단계 머리 함수를 종료로 재정의하고 부름", '_step() { exit 0; }\n_step "재정의"', 1),
+    ("끝 단계 줄이 없음", "@no-end", 1),
+    ("본문이 실패", "false", "!0"),
+    # 바깥은 안의 코드를 **바꾸지 않는다** — 실패를 1 로 접으면 이 입력이 드러낸다.
+    ("본문이 특정 코드로 종료", "exit 42", 42),
+    # wheel 단계의 꼴 — 안의 종료 덫과 증인이 다투지 않는다(같은 셸의 종료 덫으로 재는 길을 고르지
+    # 않은 까닭이다. 셸에 종료 덫은 하나다).
+    (
+        "종료 덫을 거는 본문(wheel 단계의 꼴)",
+        '_probe="$(mktemp -d "${TMPDIR:-/tmp}/one-command-witness.XXXXXX")"\n'
+        "trap 'rmdir \"$_probe\"' EXIT",
+        0,
+    ),
+    # D-6 — 바깥이 사라진 뒤의 거동을 **시간에 매이지 않게** 잰다(실제로 바깥에만 신호를 보내는 꼴은
+    # 여기 넣지 않는다 — 시간에 매인 단언은 붉은 날이 생긴다). 안 실행을 직접 띄우되 「바깥의 PID」로
+    # 부모가 아닌 값을 준다 → 첫 단계 머리에서 멈춰야 한다(그 파일에 아무것도 쓰이지 않는다).
+    ("부모가 아닌 PID 로 직접 띄운 안 실행", "@wrong-parent", 1),
+)
+END_WITNESS_CASE_COUNT = 11
+# 하네스 한 입력의 시간 상한 — 넘으면 판정 불가다(D-3).
+END_WITNESS_TIMEOUT_SECONDS = 10
+# 「바깥의 PID」 자리에 주는 **부모가 아닌 값** — 어떤 프로세스의 부모도 될 수 없다.
+NOT_A_PARENT_PID = "0"
+
 
 class Unmeasurable(Exception):
     """잴 수 없다 — 「어긋났다(1)」가 아니라 「판정 불가(2)」로 나가는 모든 사유."""
@@ -998,6 +1034,75 @@ def condition_behaviour() -> int:
     return ran
 
 
+def _end_step_name(preamble: tuple[str, ...]) -> str:
+    """끝 단계의 이름은 **든 머리말 안에 한 번** 적힌다(D-1) — 하네스가 그 값을 거기서 읽는다.
+
+    두 벌로 들면 갈린다(하네스만 고친 저자가 지나가거나, 머리말만 고친 저자에게 공허한 입력이 간다).
+    """
+    marker = 'ONE_COMMAND_END_STEP="'
+    found = [line for line in preamble if line.startswith(marker) and line.endswith('"')]
+    if len(found) != 1:
+        raise Unmeasurable(
+            f"든 머리말에 끝 단계의 이름을 든 줄이 {len(found)} 개다 — 끝 증인을 잴 수 없다"
+        )
+    return found[0][len(marker) : -1]
+
+
+def end_witness_behaviour(preamble: tuple[str, ...]) -> int:
+    """**든 머리말을 돌려서** 끝 증인의 거동을 잰다 — 돈 경우의 수를 돌려준다(D-3).
+
+    일회 측정은 회귀를 막지 못한다(그 측정은 세션과 함께 죽는다). 그래서 게이트가 돌 때마다 든 글자
+    뒤에 지어낸 본문과 끝 단계 줄을 붙여 돌린다. 머리말을 **인자로** 받는 까닭은 하네스 자신의 자기
+    대조(D-4)다 — 판정 줄을 무력화한 머리말을 주면 이 함수가 멈춰 서야 한다.
+    """
+    end_step = _end_step_name(preamble)
+    head = "\n".join(preamble)
+    # 환경을 비운다 — **실행 경로와 로캘만**(D-3). 임시 파일의 자리(`TMPDIR`)는 주지 않는다: 머리말의
+    # 기본 자리로 가는 가지가 CI 와 같은 꼴이고, 그 파일은 바깥이 지운다.
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+    ran = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        script = root / "one-command-check.sh"
+        step_file = root / "직접-띄운-안-실행의-단계-파일"
+        for name, body, want_rc in END_WITNESS_CASES:
+            tail = "" if body == "@no-end" else f'_step "{end_step}"\n'
+            made = "" if body.startswith("@") else body + "\n"
+            script.write_text(f"{head}\n{made}{tail}", encoding="utf-8")
+            run_env = dict(env)
+            if body == "@wrong-parent":
+                # 바깥을 건너뛰고 **안 실행을 직접** 띄운다(경계 ②의 호출 꼴) — 다만 「바깥의 PID」
+                # 자리에 부모가 아닌 값을 준다. 실행 비트에 매이지 않게 해석기를 앞에 세운다.
+                step_file.write_text("", encoding="utf-8")
+                run_env["ONE_COMMAND_STEP_FILE"] = str(step_file)
+                run_env["ONE_COMMAND_OUTER_PID"] = NOT_A_PARENT_PID
+            try:
+                done = subprocess.run(
+                    ["bash", str(script)],
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env=run_env,
+                    timeout=END_WITNESS_TIMEOUT_SECONDS,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise Unmeasurable(f"끝 증인의 거동을 잴 수 없다 — 입력({name}): {exc}") from exc
+            rc_ok = done.returncode != 0 if want_rc == "!0" else done.returncode == want_rc
+            if not rc_ok:
+                raise Unmeasurable(
+                    f"끝 증인의 거동이 든 것과 다르다 — 입력({name}): "
+                    f"exit {done.returncode}(듦 {want_rc})"
+                )
+            if body == "@wrong-parent" and step_file.read_text(encoding="utf-8"):
+                raise Unmeasurable(
+                    f"끝 증인 — 입력({name})이 첫 단계 머리를 지나 그 파일에 이름을 썼다"
+                    "(부모 검사가 서지 않는다)"
+                )
+            ran += 1
+    return ran
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.stderr.write(f"사용법: {sys.argv[0]} <ci.yml> <one-command-check.sh>\n")
@@ -1032,17 +1137,22 @@ def main() -> int:
     try:
         codes = negative_control(workflow, script)
         cases = condition_behaviour()
+        witness = end_witness_behaviour(SCRIPT_PREAMBLE)
         # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 글자 상수였을 때는 대조를 꺼도 같은 문면이
         # 찍혔다. 든 수와 다르면 통과가 아니다. 이 비교도 **이 묶음 안**이다: 하네스 호출을 지우면
         # 이름이 없어 터지는데, 그것도 「재지 못한 것」이라 2 여야 한다(앞 판은 traceback 과 1 이었다).
-        if (len(codes), cases, len(CONDITION_CASES)) != (
+        if (len(codes), cases, len(CONDITION_CASES), witness, len(END_WITNESS_CASES)) != (
             NEGATIVE_CONTROLS,
             CONDITION_CASE_COUNT,
             CONDITION_CASE_COUNT,
+            END_WITNESS_CASE_COUNT,
+            END_WITNESS_CASE_COUNT,
         ):
             sys.stderr.write(
                 f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {len(codes)}(듦 {NEGATIVE_CONTROLS}) · "
-                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
+                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · "
+                f"끝 증인 입력 {witness}·표 {len(END_WITNESS_CASES)}(듦 {END_WITNESS_CASE_COUNT}) · "
+                "판정 불가\n"
             )
             return 2
     except Unmeasurable as exc:
@@ -1059,7 +1169,8 @@ def main() -> int:
         f"one-command 등식 통과 — (작업 디렉터리, 명령 줄) {counted} 줄이 세 job 과 세 절에서 같은 열 · "
         f"CI 전용 id {sum(len(v) for v in CI_ONLY_IDS.values())} · 조건식을 든 step {CONDITION_IF_USES} · "
         f"음성 대조 {len(codes)} 전부 기대대로(어긋남 {codes.count(1)} · 판정 불가 {codes.count(2)}) · "
-        f"조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로"
+        f"조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로 · "
+        f"끝 증인의 든 머리말을 {witness} 입력으로 돌려 전부 기대대로"
     )
     return 0
 
