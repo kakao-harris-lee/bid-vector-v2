@@ -520,7 +520,8 @@ export function BidBoxCard({
               aria-expanded={opensForm(action.kind) ? open?.kind === action.kind : undefined}
               aria-controls={opensForm(action.kind) && open?.kind === action.kind ? formId : undefined}
               onClick={() => {
-                if (!sendsInstantly(action.kind)) {
+                // 한 요소 안에서 **같은 물음을 한 이름으로** 묻는다(cr N-1) — 위 배선과 같은 술어다.
+                if (opensForm(action.kind)) {
                   setOpen(action);
                   return;
                 }

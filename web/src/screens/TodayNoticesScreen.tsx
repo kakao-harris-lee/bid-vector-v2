@@ -44,7 +44,6 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
 import { OnboardingBanner } from './OnboardingScreen';
 
-/** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
 /**
  * 카드 목록의 격자 — **좁은 폭에서 트랙의 하한을 0 으로 둔다**(M18/18E 화면 걸음 D-31).
  *
@@ -59,6 +58,7 @@ import { OnboardingBanner } from './OnboardingScreen';
  */
 const CARD_GRID_CLASS = 'grid grid-cols-1 content-start gap-3 md:grid-cols-2';
 
+/** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
 const PAGE_SIZE = 20;
 
 /** 담기는 **실투찰 건**으로 연다 — 페이퍼는 별 화면이고 섞지 않는다(SET-03). */
