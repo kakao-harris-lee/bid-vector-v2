@@ -46,8 +46,10 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
 from __future__ import annotations
 
 import difflib
+import os
 import posixpath
 import re
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -135,21 +137,53 @@ CONDITION_STEP_ID = "ci-only-s20-condition"
 # 출력 이름(`full`)은 따로 들지 않는다 — 아래 조건식과 쓰기 줄의 글자 안에 들어 있다.
 CONDITION_IF = "${{ steps.ci-only-s20-condition.outputs.full == 'true' }}"
 CONDITION_IF_USES = 4  # S-20 과 **그것만을 위한 전제 셋**(Node 툴체인 · web 설치 · 브라우저 apt)
-# 조건 step 의 **판정 모양** — 어느 이벤트가 통째로 돌고, 어느 경로가 그것을 깨우는가. 저마다 그
-# 블록에 **한 번씩** 있어야 한다. 그 밖의 줄(사람에게 찍는 문면·git 배관)은 들지 않는다 — 셈이
-# 맞는지는 그 step 을 네 입력으로 돌려 재고(걸음 3), 틀리면 main 의 run 이 증인이다.
-CONDITION_HELD_LINES: tuple[str, ...] = (
-    'if [ "$EVENT_NAME" != pull_request ]; then',
-    "tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)",
+# **조건 step 의 `env` 와 `run` 을 글자로 든다**(D-9). 앞 판은 그 블록에서 두 줄과 쓰기 줄 집합만
+# 들었고, 그 밖은 열려 있었다 — `case` 바로 뒤에 `*) ;;` 한 가지를 끼우거나 `changed=""` 한 줄이면
+# **어떤 PR 도 전건을 돌지 않는데** exit 0 이었다(code-review M-1). 고칠 자리가 둘이 되는 것이 값이다.
+CONDITION_ENV: dict[str, str] = {
+    "EVENT_NAME": "${{ github.event_name }}",
+    "BASE_SHA": "${{ github.event.pull_request.base.sha }}",
+}
+CONDITION_RUN = """set -euo pipefail
+if [ "$EVENT_NAME" != pull_request ]; then
+  echo "full=true" >> "$GITHUB_OUTPUT"
+  echo "이벤트가 ${EVENT_NAME} 다 — S-20 을 통째로 돈다"
+  exit 0
+fi
+[ -n "${BASE_SHA:-}" ] \\
+  || { echo "PR 의 base SHA 가 비었다 — 바뀐 경로를 셈할 수 없다(판정 불가)" >&2; exit 1; }
+git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \\
+  || { echo "base 커밋을 읽지 못했다: ${BASE_SHA}(판정 불가)" >&2; exit 1; }
+changed="$(git diff --name-only --no-renames "${BASE_SHA}...HEAD" --)"
+full=false
+while IFS= read -r path; do
+  case "$path" in
+    tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)
+      full=true
+      ;;
+  esac
+done <<< "$changed"
+echo "full=${full}" >> "$GITHUB_OUTPUT"
+echo "S-20 통째로 돌기: ${full} (base ${BASE_SHA})"
+"""
+
+# 든 글자를 **돌려서** 재는 아홉 입력. 「그 step 을 한 번 손으로 재서 evidence 에 적는다」로는 회귀를
+# 막지 못하고(그 측정은 세션과 함께 죽는다), 「틀리면 main 의 run 이 증인」은 PR 갈래에 거짓이다 —
+# main 의 push 는 늘 통째로 도는 갈래만 지난다. 선례: 밖의 감시 술어를 fixture 로 재는 가드(S-20z4).
+# (이벤트, 바꾼 경로 또는 특수 입력, 기대 종료 코드, 기대 출력)
+CONDITION_CASES: tuple[tuple[str, str, int, str], ...] = (
+    ("push", "", 0, "true"),
+    ("schedule", "", 0, "true"),  # 모르는 이벤트 — 통째로 도는 쪽
+    ("pull_request", "README.md", 0, "false"),
+    ("pull_request", "tools/one-command-check.sh", 0, "true"),
+    ("pull_request", ".github/workflows/ci.yml", 0, "true"),
+    ("pull_request", "tools/one-command-parity.py", 0, "true"),
+    ("pull_request", "@rename:tools/one-command-parity.py", 0, "true"),
+    ("pull_request", "@no-base", 1, ""),
+    ("pull_request", "@bad-base", 1, ""),
 )
-# `$GITHUB_OUTPUT` 에 쓰는 줄의 **집합 등식**. 한 갈래만 거짓으로 바꾸는 편집(= main 의 push 가
-# 조용히 S-20 을 건너뛰는 길)을 「어디엔가 full=true 가 있다」로는 잡지 못한다 — 실측으로 열렸다.
-CONDITION_WRITE_LINES: frozenset[str] = frozenset(
-    {
-        'echo "full=true" >> "$GITHUB_OUTPUT"',
-        'echo "full=${full}" >> "$GITHUB_OUTPUT"',
-    }
-)
+# 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12).
+NEGATIVE_CONTROLS = 8
 S20_COMMAND = "./tools/one-command-check.sh"
 
 
@@ -395,17 +429,16 @@ def _condition_violations(ci: CiSide) -> list[str]:
     if ci.condition_run is None:
         lines.append(f"  job {CONDITION_JOB} 에 조건 step({CONDITION_STEP_ID})이 없다")
     else:
-        bodies = [line.strip() for line in _run_lines(ci.condition_run)]
-        for held in CONDITION_HELD_LINES:
-            if bodies.count(held) != 1:
-                lines.append(
-                    f"  조건 step 의 판정 모양이 든 것과 다르다({bodies.count(held)} 건): {held}"
-                )
-        writes = frozenset(line for line in bodies if '>> "$GITHUB_OUTPUT"' in line)
-        if writes != CONDITION_WRITE_LINES:
+        if ci.condition_run != CONDITION_RUN:
             lines.append(
-                f"  조건 step 의 $GITHUB_OUTPUT 쓰기 줄이 든 집합과 다르다 — 찾음 {sorted(writes)}"
-                f" · 듦 {sorted(CONDITION_WRITE_LINES)}"
+                "  조건 step 의 run 이 이 게이트가 든 글자와 다르다:\n"
+                + "\n".join(
+                    difflib.ndiff(CONDITION_RUN.splitlines(), ci.condition_run.splitlines())
+                )
+            )
+        if ci.condition_env != CONDITION_ENV:
+            lines.append(
+                f"  조건 step 의 env 가 든 것과 다르다 — 찾음 {ci.condition_env!r} · 듦 {CONDITION_ENV!r}"
             )
     if ci.if_uses != CONDITION_IF_USES:
         lines.append(
@@ -439,20 +472,39 @@ def compare(workflow: Path, script: Path) -> tuple[int, list[str], int]:
     return (1 if violations else 0, violations, counted)
 
 
-def _planted(doc: dict[str, Any], script: Path) -> int:
+def _planted(
+    workflow: Path,
+    script: Path,
+    doc: dict[str, Any] | None = None,
+    script_text: str | None = None,
+) -> int:
     with tempfile.TemporaryDirectory() as tmp:
-        planted = Path(tmp) / "ci.yml"
-        planted.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
-        return compare(planted, script)[0]
+        if doc is not None:
+            workflow = Path(tmp) / "ci.yml"
+            workflow.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+        if script_text is not None:
+            script = Path(tmp) / "one-command-check.sh"
+            script.write_text(script_text, encoding="utf-8")
+        return compare(workflow, script)[0]
 
 
-def negative_control(workflow: Path, script: Path) -> None:
+def negative_control(workflow: Path, script: Path) -> int:
     """**호출 자리까지** 받는 음성 대조 — 심은 입력을 본 판정과 **같은 `compare`** 에 준다.
 
     선례(`workflow-action-pins-parity.py`)의 교훈 그대로다: 비교 함수만 지키는 단언은 발화하지
-    않는다. 심기는 **파서가 푼 구조**에 한다 — step 이름·주석의 글자에 매이지 않는다.
+    않는다. 심기는 **파서가 푼 구조**에 한다 — step 이름·주석의 글자에 매이지 않는다. 돈 대조의
+    수를 돌려주고, 그 수가 든 수와 다르면 부르는 쪽이 멈춘다(D-12).
     """
+    try:
+        return _negative_control(workflow, script)
+    except Unmeasurable:
+        raise
+    except (KeyError, TypeError, AttributeError, IndexError, yaml.YAMLError, OSError) as exc:
+        # 깨진 입력은 **판정 불가(2)** 다 — 앞 판은 여기서 traceback 과 1 로 끝났다(verifier F-5).
+        raise Unmeasurable(f"음성 대조를 심을 수 없다: {exc!r}") from exc
 
+
+def _negative_control(workflow: Path, script: Path) -> int:
     def _load() -> dict[str, Any]:
         return yaml.safe_load(workflow.read_text(encoding="utf-8"))
 
@@ -462,29 +514,171 @@ def negative_control(workflow: Path, script: Path) -> None:
                 return step
         raise Unmeasurable(f"음성 대조 — {job} 에 견주는 step 이 없다")
 
-    plants = []
+    def _by_id(doc: dict[str, Any], job: str, step_id: str) -> dict[str, Any]:
+        for step in doc["jobs"][job]["steps"]:
+            if step.get("id") == step_id:
+                return step
+        raise Unmeasurable(f"음성 대조 — {job} 에 step {step_id} 가 없다")
+
+    def _s20(doc: dict[str, Any]) -> dict[str, Any]:
+        for step in doc["jobs"][CONDITION_JOB]["steps"]:
+            if isinstance(step.get("run"), str) and step["run"].strip() == S20_COMMAND:
+                return step
+        raise Unmeasurable("음성 대조 — S-20 을 부르는 step 이 없다")
+
+    plants: list[tuple[str, dict[str, Any] | None, str | None]] = []
 
     # ① job 에만 명령을 더한다 → 열이 달라야 한다.
     doc = _load()
     step = _first_compared(doc, "ml-engine")
     step["run"] = str(step["run"]).rstrip("\n") + "\n심은 줄\n"
-    plants.append(("job 에만 더한 명령", doc))
+    plants.append(("job 에만 더한 명령", doc, None))
 
     # ② 견주는 step 에 CI 전용 표지를 붙인다 → 열에서 빠지고 든 집합과도 달라야 한다.
     doc = _load()
     _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
-    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc))
+    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None))
 
     # ③ S-20 의 조건을 「언제나 거짓」으로 바꾼다 → 조건식 등식이 붉어야 한다.
     doc = _load()
-    for step in doc["jobs"][CONDITION_JOB]["steps"]:
-        if isinstance(step.get("run"), str) and step["run"].strip() == S20_COMMAND:
-            step["if"] = "${{ false }}"
-    plants.append(("언제나 거짓으로 바꾼 S-20 조건", doc))
+    _s20(doc)["if"] = "${{ false }}"
+    plants.append(("언제나 거짓으로 바꾼 S-20 조건", doc, None))
 
-    for what, planted in plants:
-        if _planted(planted, script) != 1:
+    # ④⑤⑥ 조건 step 과 S-20 호출 step 을 **건너뛰거나 삼키게** 만든다 — 받는 키의 집합이 받는다.
+    #     ④⑤ 는 출력이 빈 채로 넘어가 main 의 push 에서도 S-20 이 사라지는 길이고,
+    #     ⑥ 은 전건이 붉어도 job 이 초록인 길이다(= 안 돌린 게이트).
+    doc = _load()
+    _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)["if"] = "${{ false }}"
+    plants.append(("건너뛰게 만든 조건 step", doc, None))
+
+    doc = _load()
+    _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)["continue-on-error"] = True
+    plants.append(("실패를 삼키게 만든 조건 step", doc, None))
+
+    doc = _load()
+    _s20(doc)["continue-on-error"] = True
+    plants.append(("실패를 삼키게 만든 S-20 호출", doc, None))
+
+    # ⑦ 조건 step 의 `run` 에 가지를 하나 끼운다(첫 매치가 이기므로 경로 셋이 영원히 안 맞는다).
+    doc = _load()
+    condition = _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
+    condition["run"] = str(condition["run"]).replace(
+        '  case "$path" in\n', '  case "$path" in\n    *) ;;\n', 1
+    )
+    plants.append(("경로 셋을 영원히 비키는 가지", doc, None))
+
+    # ⑧ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
+    text = script.read_text(encoding="utf-8")
+    planted_text = text.replace('\n_step "', '\n_step "심은 줄"; exit 0\n_step "', 1)
+    if planted_text == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 심을 자리를 찾지 못했다")
+    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text))
+
+    for what, planted_doc, planted_script in plants:
+        if _planted(workflow, script, planted_doc, planted_script) != 1:
             raise Unmeasurable(f"음성 대조 실패 — 판정 경로가 어긋남을 내지 않는다: {what}")
+    return len(plants)
+
+
+def _git(repo: Path, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
+    done = subprocess.run(
+        [
+            "git",
+            "-c",
+            "user.email=gate@example.invalid",
+            "-c",
+            "user.name=gate",
+            "-c",
+            "init.defaultBranch=main",
+            "-C",
+            str(repo),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        check=False,
+        env=env,
+    )
+    if done.returncode != 0:
+        raise Unmeasurable(f"조건 step 의 거동을 잴 수 없다 — git {args[0]}: {done.stderr.strip()}")
+    return done
+
+
+def condition_behaviour() -> int:
+    """**든 글자를 돌려서** 잰다 — 임시 저장소에서 아홉 입력, 돈 경우의 수를 돌려준다 (D-9).
+
+    일회 측정을 evidence 에 적는 것으로는 회귀를 막지 못한다. 「틀리면 main 의 run 이 증인이다」도
+    PR 갈래에는 거짓이다(main 의 push 는 늘 통째로 도는 갈래만 지난다). 그래서 게이트가 돌 때마다
+    같은 글자를 같은 입력으로 돌린다. 선례: 밖의 감시 술어를 fixture 로 재는 가드.
+    """
+    seeds = (
+        "README.md",
+        "tools/one-command-check.sh",
+        ".github/workflows/ci.yml",
+        "tools/one-command-parity.py",
+    )
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        held = root / "cond.sh"
+        held.write_text(CONDITION_RUN, encoding="utf-8")
+        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(root)}
+        repo = root / "repo"
+        for rel in seeds:
+            seed = repo / rel
+            seed.parent.mkdir(parents=True, exist_ok=True)
+            seed.write_text("씨앗\n", encoding="utf-8")
+        _git(repo, "init", "-q", env=env)
+        _git(repo, "add", "-A", env=env)
+        _git(repo, "commit", "-qm", "base", env=env)
+        base = _git(repo, "rev-parse", "HEAD", env=env).stdout.strip()
+
+        ran = 0
+        for event, change, want_rc, want_full in CONDITION_CASES:
+            base_sha = base
+            if change == "@no-base":
+                base_sha = ""
+            elif change == "@bad-base":
+                base_sha = "0" * 40
+            elif change.startswith("@rename:"):
+                moved = change.split(":", 1)[1]
+                _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
+                _git(repo, "mv", moved, f"{moved}.moved", env=env)
+                _git(repo, "commit", "-qm", "rename", "--", moved, f"{moved}.moved", env=env)
+            elif change:
+                _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
+                (repo / change).write_text("바뀜\n", encoding="utf-8")
+                _git(repo, "add", "--", change, env=env)
+                _git(repo, "commit", "-qm", "edit", "--", change, env=env)
+            # **비공허 대조** — PR 갈래는 바뀐 경로가 실제로 있어야 무언가를 잰 것이다.
+            if event == "pull_request" and want_rc == 0:
+                names = _git(
+                    repo, "diff", "--name-only", "--no-renames", f"{base}...HEAD", "--", env=env
+                ).stdout.split()
+                if not names:
+                    raise Unmeasurable(f"조건 step 의 입력이 공허하다 — 바뀐 경로 0: {change}")
+            output = root / "github_output"
+            output.write_text("", encoding="utf-8")
+            done = subprocess.run(
+                ["bash", str(held)],
+                cwd=repo,
+                capture_output=True,
+                text=True,
+                check=False,
+                env={**env, "EVENT_NAME": event, "BASE_SHA": base_sha, "GITHUB_OUTPUT": str(output)},
+            )
+            wrote = [
+                line.split("=", 1)[1]
+                for line in output.read_text(encoding="utf-8").splitlines()
+                if line.startswith("full=")
+            ]
+            full = wrote[-1] if wrote else ""
+            if (done.returncode, full) != (want_rc, want_full):
+                raise Unmeasurable(
+                    f"조건 step 의 거동이 든 것과 다르다 — 입력({event} · {change or '없음'}): "
+                    f"exit {done.returncode}(듦 {want_rc}) · full={full or '없음'}(듦 {want_full or '없음'})"
+                )
+            ran += 1
+    return ran
 
 
 def main() -> int:
@@ -498,10 +692,22 @@ def main() -> int:
             return 2
 
     try:
-        negative_control(workflow, script)
+        # **본 판정을 먼저** 돌려 판정 불가(2)를 가른다 — 앞 판은 음성 대조가 먼저 돌아, 깨진 입력이
+        # 2 가 아니라 traceback 과 1 로 끝났다(verifier F-5 · code-review M-2).
         rc, violations, counted = compare(workflow, script)
+        controls = negative_control(workflow, script)
+        cases = condition_behaviour()
     except Unmeasurable as exc:
         sys.stderr.write(f"{exc} — 두 쪽을 견줄 수 없다(판정 불가)\n")
+        return 2
+
+    # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 앞 판은 글자 상수라 대조를 꺼도 같은 문면이
+    # 찍혔다. 든 수와 다르면 통과가 아니다.
+    if (controls, cases) != (NEGATIVE_CONTROLS, len(CONDITION_CASES)):
+        sys.stderr.write(
+            f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {controls}(듦 {NEGATIVE_CONTROLS}) · "
+            f"조건 step 입력 {cases}(듦 {len(CONDITION_CASES)}) · 판정 불가\n"
+        )
         return 2
 
     if rc != 0:
@@ -514,7 +720,7 @@ def main() -> int:
     print(
         f"one-command 등식 통과 — (작업 디렉터리, 명령 줄) {counted} 줄이 세 job 과 세 절에서 같은 열 · "
         f"CI 전용 id {sum(len(v) for v in CI_ONLY_IDS.values())} · 조건식을 든 step {CONDITION_IF_USES} · "
-        "음성 대조 셋 통과"
+        f"음성 대조 {controls} 전부 붉음 · 조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로"
     )
     return 0
 

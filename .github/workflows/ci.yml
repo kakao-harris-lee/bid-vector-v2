@@ -135,6 +135,14 @@ jobs:
       # 조건을 보는 자리는 **넷뿐이다** — 아래 Node 툴체인 · web 설치 · 브라우저 apt · S-20 자신.
       # 중복 래칫(위)은 Kotlin 절의 게이트라 조건 밖이고 지금처럼 늘 돈다. 그 수(넷)와 조건식의
       # 글자는 등식 게이트가 든다.
+      #
+      # **이 step 의 `run` 과 `env` 두 줄은 등식 게이트가 글자로 들고, 그 든 글자를 게이트가 돌 때마다
+      # 임시 저장소에서 아홉 입력으로 돌려 결과를 단언한다**(D-9 · code-review M-1). 일회 측정을
+      # evidence 에 적는 것으로는 회귀를 막지 못하고, 「틀리면 main 의 run 이 증인」은 PR 갈래에는
+      # 거짓이다 — main 의 push 는 늘 통째로 도는 갈래만 지난다. 선례는 밖의 감시 술어 검사(S-20z4)다.
+      #
+      # `--no-renames` — 이름 바꿈 추적이 켜져 있으면 경로 셋 가운데 하나를 **옮긴** PR 에서 옛 이름이
+      # 목록에 서지 않아 `full=false` 가 된다(닫힌 쪽이 아니다).
       - name: S-20 조건 계산 (CI 전용)
         id: ci-only-s20-condition
         env:
@@ -151,7 +159,7 @@ jobs:
             || { echo "PR 의 base SHA 가 비었다 — 바뀐 경로를 셈할 수 없다(판정 불가)" >&2; exit 1; }
           git cat-file -e "${BASE_SHA}^{commit}" 2>/dev/null \
             || { echo "base 커밋을 읽지 못했다: ${BASE_SHA}(판정 불가)" >&2; exit 1; }
-          changed="$(git diff --name-only "${BASE_SHA}...HEAD" --)"
+          changed="$(git diff --name-only --no-renames "${BASE_SHA}...HEAD" --)"
           full=false
           while IFS= read -r path; do
             case "$path" in
