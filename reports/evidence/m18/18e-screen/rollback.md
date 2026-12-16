@@ -20,15 +20,19 @@ git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktre
 `web/src` · `web/e2e` · `web/scripts` · `web/config` · `docs/usecase/captures`(16 장 + manifest) ·
 `docs/discovery/capability-map.md` 의 수정이다.
 
+**이 evidence 디렉터리는 파일이 아니라 디렉터리로 준다** — `reports/evidence/m18/18e-screen`.
+실측 뒤에 오는 장부 커밋이 그 안에 파일을 더하기 때문이다(파일 이름으로 주면 그 뒤에 생긴 파일이
+남는다). 원천에 그 디렉터리는 **파일 0** 이므로 디렉터리 인자 하나가 그 전부를 지운다.
+
 ## 실측
 
 **실측 HEAD `ba4ab6950619a357d37e8ca3ccd63be423755ac7`** — 이 걸음의 **마지막 산출물 커밋**이다
 (캡처). 이 문서 뒤의 커밋은 **이 evidence 디렉터리만** 만진다.
 
-판정 SHA 와의 거리: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <복원 목록>` 이 **빈 출력**이
-아닐 수 있다 — 이 evidence 디렉터리가 목록 안에 있기 때문이다. 그 경로들은 전부 **원천에 없는
-신설 파일**이다(원천의 `reports/evidence/m18/18e-screen` 는 파일 0). 그 밖의 경로는 움직이지
-않았고, `git rev-list --merges <실측 HEAD>..<판정 SHA>` 도 빈 출력이다.
+판정 SHA 와의 거리: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <복원 목록>` 은 **빈 출력이
+아니다** — 실측 뒤의 장부 커밋이 이 디렉터리에 파일을 더했다. 나온 경로는 **전부 원천에 없는 신설
+파일**이고(원천의 이 디렉터리는 파일 0) 그 밖의 복원 대상은 하나도 움직이지 않았다. 열거와 원천
+부재 확인은 verifier 가 한다. `git rev-list --merges <실측 HEAD>..<판정 SHA>` 는 빈 출력이다.
 
 버릴 clone 에서 ①~⑥ 을 실측했다(그 clone 은 측정 뒤 지웠다).
 
