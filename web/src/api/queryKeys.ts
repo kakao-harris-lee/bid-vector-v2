@@ -1,4 +1,5 @@
 import type { components } from './generated/operator-api';
+import type { SuggestionOrder } from './queries';
 
 type BidKind = components['schemas']['BidCase']['bidKind'];
 
@@ -35,6 +36,16 @@ export function openingResultQueryKey(
 }
 
 /** 알림함 한 페이지(M7/7E-3a) — 읽음 처리가 무효화하는 자리다. */
+/**
+ * 제안 목록 — **차례가 키의 한 칸**이다(M18/18C 화면 걸음 · 계약 D-3).
+ *
+ * 다른 차례의 응답이 같은 칸에 앉으면 화면이 옛 차례를 새 차례로 보인다. 키가 갈리면 그 칸에
+ * 캐시된 장이 없어 읽는 중 얼굴이 서고, 그것이 **D-8 의 답**이기도 하다.
+ */
+export function suggestionsQueryKey(order: SuggestionOrder): readonly [string, SuggestionOrder] {
+  return ['suggestions', order];
+}
+
 export const NOTIFICATIONS_QUERY_KEY: readonly [string] = ['notifications'];
 
 /**

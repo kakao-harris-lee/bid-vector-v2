@@ -5,13 +5,14 @@ import {
   addBidCase,
   listBidCases,
   listSuggestions,
+  type SuggestionOrder,
   readDataFreshness,
   searchNotices,
   type BidCase,
   type NoticeSearchQuery,
   type NoticeSummary,
 } from '../api/queries';
-import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY } from '../api/queryKeys';
+import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
 import { Button, LinkButton } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
@@ -26,7 +27,10 @@ import {
 import {
   commonUnjudgedAxesOf,
   NOTICES_RESULT_STATE_DISPLAY,
-  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTION_ORDER_CHOICES,
+  SUGGESTION_ORDER_CONTROL_LABEL,
+  SUGGESTION_ORDER_DEFAULT,
+  SUGGESTION_ORDER_LABEL,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
   SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
@@ -502,6 +506,13 @@ export function TodayNoticesScreen() {
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM);
   const [submitted, setSubmitted] = useState<SearchForm>(EMPTY_FORM);
   const [openChip, setOpenChip] = useState<string | null>(null);
+  /*
+    **고른 차례는 이 방문의 화면 상태다**(계약 D-6) — 계정에 저장하지 않고, 이 화면의 다른 조건
+    (검색 폼 · 열린 칩)이 사는 **같은 자리**에 둔다. 이 화면은 주소를 쓰지 않으므로(그 import 가
+    없다) 어휘 밖의 글자가 요청에 실릴 길이 주소에 없다 — 값은 조작의 선택지에서만 오고 그
+    선택지는 표에서 난다.
+  */
+  const [order, setOrder] = useState<SuggestionOrder>(SUGGESTION_ORDER_DEFAULT);
   // **한 번 읽고 내린다**(M9 D-1) — 카드마다 다시 읽으면 같은 목록의 두 카드가 서로 다른
   // 「지금」으로 남은 날을 센다. 벽시계를 읽는 자리는 `timeDisplay` 하나다.
   const [now] = useState(readClock);
@@ -533,7 +544,21 @@ export function TodayNoticesScreen() {
   const noticePages = notices.data?.pages;
   const noticeRows = noticePages?.flatMap((page) => page.rows);
   const noticeSummary = noticePages?.[0];
-  const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions, enabled: !searching });
+  /*
+    **차례는 질의 키에 든다**(계약 D-3) — 다른 차례의 응답이 같은 캐시 칸에 앉지 않는다. 그리고 그
+    덕에 **D-8 이 거저 선다**: 키가 바뀌면 그 키에 캐시된 장이 없어 `isPending` 이 참이 되고, 그래서
+    앞 차례의 목록이 새 차례인 것처럼 보이는 창이 **없다**(읽는 중 얼굴이 그 사이를 든다).
+
+    기본일 때는 인자를 싣지 않는다 — 키에는 기본값이 들지만 **요청은 앞 판과 같다**.
+
+    `queryFn` 을 **감싼다**: 참조를 그대로 넘기면 질의 라이브러리의 context 가 첫 인자로 들어와 그
+    객체가 `sort` 가 된다(18C 가 남긴 사실 — 그래서 인자 추가와 이 감싸기가 같은 커밋이다).
+  */
+  const suggestions = useQuery({
+    queryKey: suggestionsQueryKey(order),
+    queryFn: () => listSuggestions(order === SUGGESTION_ORDER_DEFAULT ? undefined : order),
+    enabled: !searching,
+  });
   /**
    * 카드들이 **공통으로** 든 미판정 축(M18/18B D-6′) — 목록 머리가 드는 집합이다.
    *
@@ -853,20 +878,33 @@ export function TodayNoticesScreen() {
                 </div>
               ) : null}
               {/*
-                **차례를 말한다**(cr M-4 · 와이어프레임 B 의 정렬 표시). 고르는 자리가 아니라
-                사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
-                없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
+                **차례를 고른다**(M18/18C 화면 걸음 · 계약 D-4). 앞 판의 이 자리는 「마감이 가까운
+                공고부터 보입니다」라는 **진술 한 줄**이었다 — 그 operation 에 정렬 인자가 없어
+                고를 수 있는 것이 없었고, 18A 가 드롭다운 표지를 걷어 평범한 줄로 두었다. 이제
+                서버가 그 차례를 받으므로 **진짜 조작**이 그 자리에 선다.
 
-                **M18/18A D-5 · D-16 — 「▾」와 상자 꼴을 걷었다.** 앞 판은 위 사유를 적어 두고도
-                드롭다운 표지를 달아, 눌리지 않는 자리를 고르는 자리로 보이게 했다. 글리프만 걷는
-                것으로는 모자랐다 — **테두리 + 둥근 모서리 + 카드 바탕**이 그 자체로 드롭다운의
-                표지이고, 역할을 재는 test 는 그것을 보지 못한다(사후 리뷰 M-9). 이제 평범한 한
-                줄이고, 그 사실을 이 화면의 test 가 **두 축**으로 든다: 글자가 사전의 문구와 같다 ·
-                이 노드에 테두리·둥근 모서리 클래스와 「▾」가 없다.
+                꼴은 **저장소의 고르는 조작 그대로**다(새 컴포넌트를 짓지 않는다) — `<label>` 이
+                이름표를 묶어 보조기기에 닿고 `min-h-11` 이 터치 크기를 준다. **지금 고른 값은
+                조작 자체에서 읽히므로** 같은 사실을 말하는 문장을 곁에 두지 않는다.
+
+                선택지의 이름은 **표**에서 온다(어휘의 출처는 생성 타입 한 자리 · 손 목록 금지).
               */}
-              <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT}
-              </p>
+              <label className="flex flex-col gap-1 self-start">
+                <span className="text-xs text-ink-soft">{SUGGESTION_ORDER_CONTROL_LABEL}</span>
+                <select
+                  data-testid="suggestion-order"
+                  name="suggestionOrder"
+                  value={order}
+                  onChange={(event) => setOrder(event.target.value as SuggestionOrder)}
+                  className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
+                >
+                  {SUGGESTION_ORDER_CHOICES.map((choice) => (
+                    <option key={choice} value={choice}>
+                      {SUGGESTION_ORDER_LABEL[choice]}
+                    </option>
+                  ))}
+                </select>
+              </label>
               {/*
                 **되풀이되던 줄을 머리 하나로**(M18/18B D-6′). 계약은 그 목록을 카드마다 싣고
                 오늘의 서버는 공고의 값과 무관한 상수에서 내므로 **구조상 카드마다 같다**.
