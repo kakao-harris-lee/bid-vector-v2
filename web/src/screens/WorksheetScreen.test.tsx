@@ -3805,6 +3805,29 @@ describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => 
     expect(document.getElementById(describedBy ?? '')?.textContent).toBe(stateDisplayOf(CASE.state).why);
   });
 
+  /**
+   * **상태와 그 한 조작이 먼저고 공고의 사실은 그 다음이다**(계약 D-25). 18D 화면 걸음의 계약은
+   * 「공고 요약」을 「머리 바로 아래」에 두는데, 이 얼굴과 「아직 입찰함에 없습니다」 얼굴에서는 그
+   * 자리가 **머리와 그 상태 얼굴 아래**다(이전부터 그랬다 — 이 걸음이 만든 차례가 아니다).
+   *
+   * **카드가 선 것을 먼저 단언한다**: 서지 않으면 「그보다 앞이다」가 공허해진다(카드를 아예 걷는
+   * 바꿔치우기가 초록이 된다).
+   */
+  it('요약 카드는 사유와 「다시 담기」 뒤에 온다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([REMOVED]);
+    renderScreen();
+
+    const restore = await screen.findByTestId('worksheet-restore-case');
+    const card = screen.getByTestId('worksheet-notice-summary');
+    const note = screen.getByTestId('worksheet-removed-note');
+    const after = (first: Element, second: Element): boolean =>
+      (first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+
+    expect(after(note, restore), '사유 줄이 「다시 담기」 뒤로 밀렸다').toBe(true);
+    expect(after(restore, card), '요약 카드가 「다시 담기」 앞으로 올라왔다').toBe(true);
+  });
+
   /** 조작은 **「다시 담기」 하나**다 — 투찰로 가는 길을 세우지 않는다. */
   it('뺀 건의 조작은 다시 담기 하나이고 담기의 그 문을 부른다', async () => {
     mocked.listBidCases.mockResolvedValue([]);
