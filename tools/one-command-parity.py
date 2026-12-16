@@ -1,0 +1,423 @@
+#!/usr/bin/env python3
+"""`tools/one-command-check.sh` 의 세 절 ↔ `ci.yml` 세 job 의 **명령 등식**을 잰다.
+
+왜 있는가: 완료 조건 1 의 스크립트가 도는 명령은 `check`·`ml-engine`·`web` 세 job 이 도는 명령
+**그대로**여야 한다(하네스 2026-09-12 「줄일 수 있는 단위는 게이트가 아니라 job」). 지금까지 그
+등식을 지킨 것은 주석과 리뷰뿐이었고 **어긋난 적이 두 번 있다**(F-6 의 `qualityBaseline`,
+cr-shell H-1 의 중복 래칫 — 둘 다 「job 에는 있는데 스크립트에는 없다」였고, 그동안 로컬
+acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이 그 스크립트를 **조건부로만**
+돌게 되면서 그 등식이 PR 마다 지는 무게가 커졌다 — 세 job 이 초록이면 「그 스크립트가 도는 명령은
+전부 이 PR 위에서 돌았다」가 서야 하기 때문이다. 그래서 주석에서 **게이트**로 올린다.
+
+**무엇을 견주는가**: (작업 디렉터리, 명령 줄)의 **열**이다 — 차례까지 같아야 한다.
+  · CI 쪽은 그 job 에서 `run` 을 가진 step 을 차례대로, **CI 전용 step 을 뺀** 나머지.
+    작업 디렉터리는 step 의 것, 없으면 job 의 기본, 없으면 저장소 뿌리.
+  · CI 전용의 표지는 step `id` 의 접두 `ci-only-` 다 — 이름의 글자가 아니다. 그 id 의 집합은 아래
+    `CI_ONLY_IDS` 가 **닫힌 집합으로 들고 등식으로** 잰다(빠진 것도 남는 것도 붉다). 새 step 을
+    CI 전용으로 돌리려면 워크플로와 이 파일 **두 자리**를 고쳐야 한다.
+  · 스크립트 쪽은 절 머리 주석으로 자르고 `cd` 를 따라간다. 빈 줄·주석·`_step` 머리 출력·`cd` 는
+    명령이 아니다. 머리말(절 머리 앞)은 `SCRIPT_PREAMBLE` 이 글자로 든다 — 거기에 `exit` 한 줄을
+    넣어 전건을 통째로 건너뛰는 길을 열에 기대지 않고 닫는다.
+  · 견주는 step 과 그 job 에 `if`·`continue-on-error` 가 있으면 붉다(명령은 같은데 돌지 않는 길).
+  · D-1 의 조건식·출력 이름·경로 셋은 글자 등식으로 든다 — S-20 의 조건을 「언제나 거짓」으로
+    바꾸거나 경로 셋을 줄이면 붉다.
+
+**막지 않는 것**(경계):
+  ① 이 파일 자신이나 든 집합을 고치는 저자 — 리뷰가 본다.
+  ② 두 쪽에서 **같이** 약하게 바꾼 명령 — 각 게이트가 받을 일이다.
+  ③ 명령은 같은데 **한 장비에서 차례로 돌 때만** 깨지는 일 — 스크립트를 통째로 도는 자리(main 의
+     push · 스크립트/워크플로/이 파일을 만진 PR)에서만 보인다.
+  ④ 조건 step 의 셸 **의미**(든 네 줄 밖) — 바뀐 경로를 어떻게 셈하는지는 그 step 을 네 입력으로
+     돌려 재고, 틀리면 main 의 run 이 증인이다.
+  ⑤ 셸 자체(`defaults.run.shell`) — 견주지 않는다. 생기면 **판정 불가**로 선다.
+
+**종료 코드는 선례와 같다 — `0 통과 · 1 어긋남 · 2 판정 불가`.** 「어긋났다」만 1 이다. 깨진 YAML ·
+없는 job·절 머리 · 모르는 `cd` 꼴 · 식으로 적은 작업 디렉터리 · 한쪽 열이 빔은 전부 2 다. 재지
+못한 것은 통과가 아니다.
+
+실행:
+
+    cd ml-engine && uv run --no-sync python ../tools/one-command-parity.py \
+      ../.github/workflows/ci.yml ../tools/one-command-check.sh
+"""
+
+from __future__ import annotations
+
+import difflib
+import posixpath
+import re
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+try:
+    import yaml
+except ImportError as exc:  # 러너에 파서가 없으면 **통과가 아니라 정지**다.
+    sys.stderr.write(f"PyYAML 을 import 하지 못했다 — 두 쪽을 견줄 수 없다(판정 불가): {exc}\n")
+    raise SystemExit(2) from exc
+
+Column = list[tuple[str, str]]
+
+# (job 이름, 스크립트의 절 머리 주석). 차례도 이 순서여야 한다.
+SECTION_HEADS: tuple[tuple[str, str], ...] = (
+    ("check", "# ---- Kotlin(check job) ----"),
+    ("ml-engine", "# ---- Python(ml-engine job, working-directory: ml-engine) ----"),
+    ("web", "# ---- web(web job, working-directory: web) ----"),
+)
+
+CI_ONLY_PREFIX = "ci-only-"
+
+# **닫힌 집합** — 찾은 집합과 등식으로 잰다. `run` 이 없는 step(체크아웃·툴체인·업로드)은 애초에
+# 열에 들지 않으므로 표지를 붙이지 않는다.
+CI_ONLY_IDS: dict[str, frozenset[str]] = {
+    "check": frozenset(
+        {
+            "ci-only-s20-condition",
+            "ci-only-install-buf",
+            "ci-only-web-install",
+            "ci-only-playwright-deps",
+            "ci-only-one-command-check",
+        }
+    ),
+    "ml-engine": frozenset(),
+    "web": frozenset({"ci-only-playwright-deps"}),
+}
+
+# 절 머리 앞의 줄(주석·빈 줄 뺀 전부). 글자로 든다.
+SCRIPT_PREAMBLE: tuple[str, ...] = (
+    "set -euo pipefail",
+    'REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"',
+    'cd "$REPO_ROOT"',
+    "_step() {",
+    '  echo ""',
+    '  echo "== one-command-check: $1 =="',
+    "}",
+)
+
+# 받는 `cd` 는 저장소 뿌리와 그 아래 한 단계뿐이다. 그 밖은 판정 불가.
+CD_TARGETS: dict[str, str] = {
+    'cd "$REPO_ROOT"': ".",
+    'cd "$REPO_ROOT/ml-engine"': "ml-engine",
+    'cd "$REPO_ROOT/web"': "web",
+}
+_CD_SHAPE = re.compile(r"(?:^|[(;&|]\s*)cd\s")
+
+# D-1 의 조건 — 글자로 든다.
+CONDITION_JOB = "check"
+CONDITION_STEP_ID = "ci-only-s20-condition"
+CONDITION_OUTPUT = "full"
+CONDITION_IF = "${{ steps.ci-only-s20-condition.outputs.full == 'true' }}"
+CONDITION_IF_USES = 4  # S-20 과 **그것만을 위한 전제 셋**(Node 툴체인 · web 설치 · 브라우저 apt)
+CONDITION_CASE_LINE = (
+    "tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)"
+)
+S20_COMMAND = "./tools/one-command-check.sh"
+
+
+class Unmeasurable(Exception):
+    """잴 수 없다 — 「어긋났다(1)」가 아니라 「판정 불가(2)」로 나가는 모든 사유."""
+
+
+def _default_shell(node: Any) -> bool:
+    return isinstance(node, dict) and "shell" in (node.get("run") or {})
+
+
+def _run_lines(text: str) -> list[str]:
+    """명령 줄만 남긴다 — 빈 줄과 주석은 명령이 아니다."""
+    lines = []
+    for raw in text.splitlines():
+        line = raw.rstrip()
+        if not line.strip() or line.strip().startswith("#"):
+            continue
+        lines.append(line)
+    return lines
+
+
+def _workdir(value: Any, where: str) -> str:
+    if value is None:
+        return "."
+    if not isinstance(value, str):
+        raise Unmeasurable(f"{where}: working-directory 가 문자열이 아니다: {value!r}")
+    if "${{" in value:
+        raise Unmeasurable(f"{where}: working-directory 가 식이다 — 파서가 풀지 못한다: {value}")
+    if value.startswith("/"):
+        raise Unmeasurable(f"{where}: working-directory 가 절대 경로다: {value}")
+    norm = posixpath.normpath(value)
+    if norm == ".." or norm.startswith("../"):
+        raise Unmeasurable(f"{where}: working-directory 가 저장소 밖이다: {value}")
+    return norm
+
+
+class CiSide:
+    """`ci.yml` 에서 읽은 것 — 열 · 찾은 CI 전용 id · 조건의 자리."""
+
+    def __init__(self, path: Path) -> None:
+        try:
+            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
+            raise Unmeasurable(f"{path}: 워크플로를 읽지 못한다: {exc}") from exc
+        if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
+            raise Unmeasurable(f"{path}: jobs 매핑이 없다")
+        if _default_shell(doc.get("defaults")):
+            raise Unmeasurable(f"{path}: 워크플로 수준 defaults.run.shell — 셸은 견주지 않는다")
+
+        self.columns: dict[str, Column] = {}
+        self.ci_only: dict[str, set[str]] = {}
+        self.violations: list[str] = []
+        self.if_uses = 0
+        self.condition_run: str | None = None
+        self.s20_steps: list[dict[str, Any]] = []
+
+        for job_name, _head in SECTION_HEADS:
+            job = doc["jobs"].get(job_name)
+            if not isinstance(job, dict):
+                raise Unmeasurable(f"{path}: job {job_name} 이 없다")
+            if _default_shell(job.get("defaults")):
+                raise Unmeasurable(f"{path}: job {job_name} 의 defaults.run.shell — 판정 불가")
+            for key in ("if", "continue-on-error"):
+                if key in job:
+                    self.violations.append(
+                        f"  job {job_name} 에 {key} 가 있다 — 명령은 같은데 돌지 않는 길이 열린다"
+                    )
+            steps = job.get("steps")
+            if not isinstance(steps, list) or not steps:
+                raise Unmeasurable(f"{path}: job {job_name} 의 steps 가 목록이 아니다")
+            self._read_job(path, job_name, job, steps)
+
+    def _read_job(
+        self, path: Path, job_name: str, job: dict[str, Any], steps: list[Any]
+    ) -> None:
+        job_wd = ((job.get("defaults") or {}).get("run") or {}).get("working-directory")
+        column: Column = []
+        ci_only: set[str] = set()
+        for index, step in enumerate(steps):
+            where = f"{path}: job {job_name} 의 step {index}"
+            if not isinstance(step, dict):
+                raise Unmeasurable(f"{where}: 매핑이 아니다")
+            step_id = step.get("id")
+            if step_id is not None and not isinstance(step_id, str):
+                raise Unmeasurable(f"{where}: id 가 문자열이 아니다: {step_id!r}")
+            condition = step.get("if")
+            if condition is not None:
+                if not isinstance(condition, str):
+                    raise Unmeasurable(f"{where}: if 가 문자열이 아니다: {condition!r}")
+                if condition == CONDITION_IF:
+                    self.if_uses += 1
+            is_ci_only = bool(step_id) and str(step_id).startswith(CI_ONLY_PREFIX)
+            if is_ci_only:
+                ci_only.add(str(step_id))
+            if step_id == CONDITION_STEP_ID:
+                run = step.get("run")
+                if not isinstance(run, str):
+                    raise Unmeasurable(f"{where}: 조건 step 에 run 이 없다")
+                self.condition_run = run
+            if "run" not in step:
+                continue
+            run = step["run"]
+            if not isinstance(run, str):
+                raise Unmeasurable(f"{where}: run 이 문자열이 아니다")
+            if run.strip() == S20_COMMAND:
+                self.s20_steps.append(step)
+            if is_ci_only:
+                continue
+            for key in ("if", "continue-on-error"):
+                if key in step:
+                    self.violations.append(
+                        f"  {where}: 견주는 step 에 {key} 가 있다 — 돌지 않는 길을 막는다"
+                    )
+            workdir = _workdir(step.get("working-directory", job_wd), where)
+            column += [(workdir, line) for line in _run_lines(run)]
+        self.columns[job_name] = column
+        self.ci_only[job_name] = ci_only
+
+
+def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
+    try:
+        text = path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError) as exc:
+        raise Unmeasurable(f"{path}: 스크립트를 읽지 못한다: {exc}") from exc
+
+    heads = {head: name for name, head in SECTION_HEADS}
+    order = [name for name, _head in SECTION_HEADS]
+    columns: dict[str, Column] = {name: [] for name in order}
+    preamble: list[str] = []
+    seen: list[str] = []
+    section: str | None = None
+    workdir = "."
+
+    for number, raw in enumerate(text.splitlines(), start=1):
+        line = raw.rstrip()
+        body = line.strip()
+        if body in heads:
+            section = heads[body]
+            seen.append(section)
+            continue
+        if not body or body.startswith("#"):
+            continue
+        if section is None:
+            preamble.append(body)
+            continue
+        if body in CD_TARGETS:
+            workdir = CD_TARGETS[body]
+            continue
+        if body.startswith("_step "):
+            continue
+        if _CD_SHAPE.search(body):
+            raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
+        columns[section].append((workdir, line))
+
+    if seen != order:
+        raise Unmeasurable(f"{path}: 절 머리가 {order} 차례로 한 번씩 있어야 한다 — 찾은 것: {seen}")
+    violations = []
+    if tuple(preamble) != SCRIPT_PREAMBLE:
+        violations.append(
+            "  스크립트 머리말이 이 게이트가 든 것과 다르다 — 절 밖의 줄은 어느 job 도 돌지 않는다:\n"
+            + "\n".join(difflib.ndiff(list(SCRIPT_PREAMBLE), preamble))
+        )
+    return columns, violations
+
+
+def _column_diff(name: str, ci: Column, script: Column) -> list[str]:
+    lines = []
+    matcher = difflib.SequenceMatcher(a=[repr(x) for x in ci], b=[repr(x) for x in script])
+    for tag, i1, i2, j1, j2 in matcher.get_opcodes():
+        if tag == "equal":
+            continue
+        lines += [f"  {name}: job 에만 {x}" for x in ci[i1:i2]]
+        lines += [f"  {name}: 스크립트에만 {x}" for x in script[j1:j2]]
+    return lines
+
+
+def _condition_violations(ci: CiSide) -> list[str]:
+    lines = []
+    if ci.condition_run is None:
+        lines.append(f"  job {CONDITION_JOB} 에 조건 step({CONDITION_STEP_ID})이 없다")
+    else:
+        bodies = [line.strip() for line in _run_lines(ci.condition_run)]
+        if f"{CONDITION_OUTPUT}=true" not in ci.condition_run:
+            lines.append(f"  조건 step 이 {CONDITION_OUTPUT}=true 를 내는 자리가 없다 — 언제나 거짓이다")
+        writes = [line for line in bodies if '>> "$GITHUB_OUTPUT"' in line]
+        if not writes:
+            lines.append("  조건 step 이 $GITHUB_OUTPUT 에 아무것도 쓰지 않는다")
+        for line in writes:
+            if f"{CONDITION_OUTPUT}=" not in line:
+                lines.append(f"  조건 step 이 {CONDITION_OUTPUT} 아닌 출력을 쓴다: {line}")
+        if bodies.count(CONDITION_CASE_LINE) != 1:
+            lines.append(
+                f"  조건 step 에 통째로 도는 경로 셋이 든 줄이 하나가 아니다(든 것: {CONDITION_CASE_LINE})"
+            )
+    if ci.if_uses != CONDITION_IF_USES:
+        lines.append(
+            f"  조건식을 든 step 이 {ci.if_uses} 개다 — {CONDITION_IF_USES} 이어야 한다({CONDITION_IF})"
+        )
+    if len(ci.s20_steps) != 1:
+        lines.append(f"  `{S20_COMMAND}` 를 부르는 step 이 {len(ci.s20_steps)} 개다 — 하나여야 한다")
+    elif ci.s20_steps[0].get("if") != CONDITION_IF:
+        lines.append(f"  S-20 을 부르는 step 의 if 가 든 조건식이 아니다: {ci.s20_steps[0].get('if')!r}")
+    return lines
+
+
+def compare(workflow: Path, script: Path) -> tuple[int, list[str], int]:
+    """**본 판정을 내는 단 하나의 경로.** 음성 대조도 이 함수를 지난다."""
+    ci = CiSide(workflow)
+    script_side, violations = script_columns(script)
+    violations += ci.violations
+    counted = 0
+    for name, _head in SECTION_HEADS:
+        left, right = ci.columns[name], script_side[name]
+        if not left or not right:
+            raise Unmeasurable(f"{name}: 한쪽 열이 비었다 — 등식이 공허하다")
+        counted += len(left)
+        violations += _column_diff(name, left, right)
+        if ci.ci_only[name] != CI_ONLY_IDS[name]:
+            violations.append(
+                f"  {name}: CI 전용 id 집합이 든 것과 다르다 — 찾음 {sorted(ci.ci_only[name])}"
+                f" · 듦 {sorted(CI_ONLY_IDS[name])}"
+            )
+    violations += _condition_violations(ci)
+    return (1 if violations else 0, violations, counted)
+
+
+def _planted(doc: dict[str, Any], script: Path) -> int:
+    with tempfile.TemporaryDirectory() as tmp:
+        planted = Path(tmp) / "ci.yml"
+        planted.write_text(yaml.safe_dump(doc, allow_unicode=True), encoding="utf-8")
+        return compare(planted, script)[0]
+
+
+def negative_control(workflow: Path, script: Path) -> None:
+    """**호출 자리까지** 받는 음성 대조 — 심은 입력을 본 판정과 **같은 `compare`** 에 준다.
+
+    선례(`workflow-action-pins-parity.py`)의 교훈 그대로다: 비교 함수만 지키는 단언은 발화하지
+    않는다. 심기는 **파서가 푼 구조**에 한다 — step 이름·주석의 글자에 매이지 않는다.
+    """
+
+    def _load() -> dict[str, Any]:
+        return yaml.safe_load(workflow.read_text(encoding="utf-8"))
+
+    def _first_compared(doc: dict[str, Any], job: str) -> dict[str, Any]:
+        for step in doc["jobs"][job]["steps"]:
+            if "run" in step and not str(step.get("id", "")).startswith(CI_ONLY_PREFIX):
+                return step
+        raise Unmeasurable(f"음성 대조 — {job} 에 견주는 step 이 없다")
+
+    plants = []
+
+    # ① job 에만 명령을 더한다 → 열이 달라야 한다.
+    doc = _load()
+    step = _first_compared(doc, "ml-engine")
+    step["run"] = str(step["run"]).rstrip("\n") + "\n심은 줄\n"
+    plants.append(("job 에만 더한 명령", doc))
+
+    # ② 견주는 step 에 CI 전용 표지를 붙인다 → 열에서 빠지고 든 집합과도 달라야 한다.
+    doc = _load()
+    _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
+    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc))
+
+    # ③ S-20 의 조건을 「언제나 거짓」으로 바꾼다 → 조건식 등식이 붉어야 한다.
+    doc = _load()
+    for step in doc["jobs"][CONDITION_JOB]["steps"]:
+        if isinstance(step.get("run"), str) and step["run"].strip() == S20_COMMAND:
+            step["if"] = "${{ false }}"
+    plants.append(("언제나 거짓으로 바꾼 S-20 조건", doc))
+
+    for what, planted in plants:
+        if _planted(planted, script) != 1:
+            raise Unmeasurable(f"음성 대조 실패 — 판정 경로가 어긋남을 내지 않는다: {what}")
+
+
+def main() -> int:
+    if len(sys.argv) != 3:
+        sys.stderr.write(f"사용법: {sys.argv[0]} <ci.yml> <one-command-check.sh>\n")
+        return 2
+    workflow, script = Path(sys.argv[1]), Path(sys.argv[2])
+    for path in (workflow, script):
+        if not path.is_file():
+            sys.stderr.write(f"파일이 없다: {path}\n")
+            return 2
+
+    try:
+        negative_control(workflow, script)
+        rc, violations, counted = compare(workflow, script)
+    except Unmeasurable as exc:
+        sys.stderr.write(f"{exc} — 두 쪽을 견줄 수 없다(판정 불가)\n")
+        return 2
+
+    if rc != 0:
+        sys.stderr.write(
+            "one-command 등식 위반 — 그 스크립트가 도는 명령이 세 job 의 명령과 다르다:\n"
+        )
+        sys.stderr.write("\n".join(violations) + "\n")
+        return 1
+
+    print(
+        f"one-command 등식 통과 — (작업 디렉터리, 명령 줄) {counted} 줄이 세 job 과 세 절에서 같은 열 · "
+        f"CI 전용 id {sum(len(v) for v in CI_ONLY_IDS.values())} · 조건식을 든 step {CONDITION_IF_USES} · "
+        "음성 대조 셋 통과"
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
