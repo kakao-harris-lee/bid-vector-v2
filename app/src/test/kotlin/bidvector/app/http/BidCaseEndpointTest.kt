@@ -336,6 +336,23 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         // ③ 다시 담은 건 — 같은 건 식별자로 돌아오고 판이 하나 더 오른다. 공고의 칸은 그대로다.
         val restored = session.post(AccountScopedRoutes.BID_CASES, openBody("R18E-FIELDS-1"))
         fieldsOf(restored.body.orEmpty()) shouldBe caseFields(id, state = "WATCHING", version = 2, deadline = deadline)
+
+        // ④ **불리언 둘이 서로 다른 값인 표본**(후속 묶음 S-3′ · #259 verifier L-1). 앞의 셋에서는
+        //    둘 다 거짓이라 **맞바꿔도 조용했다**. 지난 시각으로 해제하면 다음 확인 시점이 그 시각의
+        //    알림이라 **밀림은 참**이고, 대사 후보는 상태가 「투찰 기록됨」일 때만 참이라 **거짓**이다.
+        //    (마감을 지나게 하는 길로는 갈리지 않는다 — 그 상태의 확인 시점은 「없음」이고 밀림이
+        //    거짓이 된다. 실측으로 확인했다.)
+        val remind = clock.now().minusSeconds(1)
+        val deferred = session.post("${AccountScopedRoutes.BID_CASES}/$id/defer", """{"remindAt":"$remind"}""")
+        fieldsOf(deferred.body.orEmpty()) shouldBe
+            caseFields(
+                id,
+                state = "DEFERRED",
+                version = 3,
+                deadline = remind,
+                checkpointKind = "REMINDER",
+                overdue = true,
+            )
     }
 
     /** 응답의 칸을 **전부** 읽는다 — 키 집합이 기대와 같은지를 등식이 본다. */
@@ -356,6 +373,8 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         state: String,
         version: Int,
         deadline: java.time.Instant?,
+        checkpointKind: String? = null,
+        overdue: Boolean = false,
     ): Map<String, String?> =
         mapOf(
             "caseId" to id.toString(),
@@ -364,9 +383,9 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             "bidKind" to "REAL",
             "state" to state,
             "caseVersion" to version.toString(),
-            "nextCheckpointKind" to if (deadline == null) "NONE" else "DEADLINE",
+            "nextCheckpointKind" to (checkpointKind ?: if (deadline == null) "NONE" else "DEADLINE"),
             "nextCheckpointAt" to deadline?.toString(),
-            "overdue" to "false",
+            "overdue" to overdue.toString(),
             "reconciliationCandidate" to "false",
             "noticeKnown" to "true",
             "noticeTitle" to "세종 청사 공조설비 교체",
