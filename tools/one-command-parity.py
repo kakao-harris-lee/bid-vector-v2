@@ -18,8 +18,9 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
   · **받는 키의 집합으로 닫는다 — 금지할 키를 세지 않는다**: 뿌리 · 견주는 세 job · 견주는 step ·
     CI 전용 step(id 마다). 든 금지 키(`if`·`continue-on-error`)는 1, **모르는 키는 2** 다.
   · **조건 step 은 `env`·`run` 을 글자로 들고**(`CONDITION_ENV`·`CONDITION_RUN`), 게이트가 돌 때마다
-    그 든 글자를 임시 저장소에서 아홉 입력으로 **돌려** (종료 코드, 출력)을 단언한다. 한쪽만 고치면
-    글자 등식이, 두 자리를 같이 고치면 그 거동 하네스가 받는다.
+    그 든 글자를 임시 저장소에서 **열한 입력**으로 돌려 (종료 코드, 출력)을 단언한다. 한쪽만 고치면
+    글자 등식이 받고, 두 자리를 같이 고쳤을 때 거동 하네스가 받는 것은 **든 입력에서 거동이 달라지는
+    고침뿐이다** — 든 입력 밖에서만 갈리는 고침(러너의 환경 변수로 갈리는 가지)은 받지 못한다.
   · 스크립트 쪽은 절 머리 주석으로 자르고 `cd` 를 따라간다. **버리는 줄은 닫힌 꼴 전체 일치일
     때뿐이다** — 빈 줄 · 주석만인 줄 · 단계 머리 출력의 한 꼴(`_STEP_HEADER`) · `cd` 의 받는 두 꼴
     (`CD_TARGETS`). 그 밖은 전부 명령 줄로 열에 들어가고, 짝이 없으면 붉는다. 접두로 버리면 그 줄에
@@ -27,7 +28,7 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
     `SCRIPT_PREAMBLE` 이 글자로 든다 — 거기에 `exit` 한 줄을 넣어 전건을 통째로 건너뛰는 길도 닫는다.
   · D-1 의 조건식과 그 조건을 보는 step 의 수(넷)도 글자·수로 든다 — S-20 의 조건을 「언제나 거짓」
     으로 바꾸거나 그 자리를 늘리면 붉다.
-  · **자기 대조의 수를 든다**: 음성 대조 여덟 · 조건 step 입력 아홉. 통과 문면의 수는 **실제로 돈
+  · **자기 대조의 수를 든다**: 음성 대조 열 · 조건 step 입력 열하나. 통과 문면의 수는 **실제로 돈
     것**에서 오고, 든 수와 다르면 판정 불가다(글자 상수였을 때는 대조를 꺼도 같은 문면이 찍혔다).
 
 **막지 않는 것**(경계):
@@ -39,6 +40,9 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
      바꾸는 길(예: 셸 초기화 파일을 `$GITHUB_ENV` 로 내보내는 한 줄)은 이 게이트 밖이고, 그것은
      「한쪽만 고치는 일」이 아니라 워크플로를 일부러 고치는 저자다 — 리뷰가 본다.
   ⑤ `uses` step — `run` 이 없으면 열에 들지 않는다(로컬 액션은 핀 게이트가 잡는다).
+  ⑥ **든 입력 밖에서만 갈리는 조건 step 의 가지** — 하네스의 env 에 없는 값(`GITHUB_ACTIONS` 같은
+     러너 표지)으로 갈리게 고치면, 하네스에서는 든 거동이 나고 러너에서는 다르다. 든 입력을 늘리는
+     것으로는 끝이 없다 — 저자 모델 밖(게이트를 지나가려고 지어낸 꼴)이고 리뷰가 본다.
 
 **종료 코드는 선례와 같다 — `0 통과 · 1 어긋남 · 2 판정 불가`.** 「어긋났다」만 1 이다. 깨진 YAML ·
 없는 job · 절 머리 없음 · 모르는 `cd` 꼴 · 식으로 적은 작업 디렉터리 · **모르는 키** · 한쪽 열이 빔 ·
@@ -181,7 +185,7 @@ echo "S-20 통째로 돌기: ${full} (base ${BASE_SHA})"
 # 막지 못하고(그 측정은 세션과 함께 죽는다), 「틀리면 main 의 run 이 증인」은 PR 갈래에 거짓이다 —
 # main 의 push 는 늘 통째로 도는 갈래만 지난다. 선례: 밖의 감시 술어를 fixture 로 재는 가드(S-20z4).
 # (이벤트, 바꾼 경로 또는 특수 입력, 기대 종료 코드, 기대 출력)
-CONDITION_CASES: tuple[tuple[str, str, int, str], ...] = (
+CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
     ("push", "", 0, "true"),
     ("schedule", "", 0, "true"),  # 모르는 이벤트 — 통째로 도는 쪽
     ("pull_request", "README.md", 0, "false"),
@@ -191,12 +195,18 @@ CONDITION_CASES: tuple[tuple[str, str, int, str], ...] = (
     ("pull_request", "@rename:tools/one-command-parity.py", 0, "true"),
     ("pull_request", "@no-base", 1, ""),
     ("pull_request", "@bad-base", 1, ""),
+    # 실제 PR 체크아웃은 **병합 커밋**(첫 부모 = base)이다 — 위 입력들은 전부 선형 이력이라, 바뀐 경로를
+    # 그 꼴에서 달리 세는 고침(예: `diff-tree … HEAD`)이 선형에서만 맞고 지나갔다(verifier R2-3 J1).
+    ("pull_request", "@merge:tools/one-command-check.sh", 0, "true"),
+    # base 는 읽히는 커밋인데 HEAD 와 **공통 조상이 없다** — 바뀐 경로 셈의 실패를 삼키는 고침
+    # (`… || true`)이 이 입력에서 드러난다(J2). 종료 코드는 git 이 정하므로 「0 이 아님」으로 든다.
+    ("pull_request", "@no-merge-base", "!0", ""),
 )
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
 NEGATIVE_CONTROLS = 10
-CONDITION_CASE_COUNT = 9
+CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
 
 
@@ -714,7 +724,7 @@ def _git(repo: Path, *args: str, env: dict[str, str]) -> subprocess.CompletedPro
 
 
 def condition_behaviour() -> int:
-    """**든 글자를 돌려서** 잰다 — 임시 저장소에서 아홉 입력, 돈 경우의 수를 돌려준다 (D-9).
+    """**든 글자를 돌려서** 잰다 — 임시 저장소에서 열한 입력, 돈 경우의 수를 돌려준다 (D-9).
 
     일회 측정을 evidence 에 적는 것으로는 회귀를 막지 못한다. 「틀리면 main 의 run 이 증인이다」도
     PR 갈래에는 거짓이다(main 의 push 는 늘 통째로 도는 갈래만 지난다). 그래서 게이트가 돌 때마다
@@ -753,6 +763,22 @@ def condition_behaviour() -> int:
                 _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
                 _git(repo, "mv", moved, f"{moved}.moved", env=env)
                 _git(repo, "commit", "-qm", "rename", "--", moved, f"{moved}.moved", env=env)
+            elif change.startswith("@merge:"):
+                # **실제 PR 체크아웃의 꼴** — 첫 부모가 base 인 병합 커밋이다.
+                touched = change.split(":", 1)[1]
+                _git(repo, "checkout", "-q", "-B", "pr", base, env=env)
+                (repo / touched).write_text("PR 갈래\n", encoding="utf-8")
+                _git(repo, "add", "--", touched, env=env)
+                _git(repo, "commit", "-qm", "pr", "--", touched, env=env)
+                _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
+                _git(repo, "merge", "-q", "--no-ff", "-m", "merge", "pr", env=env)
+            elif change == "@no-merge-base":
+                # base 는 읽히는 커밋이지만 HEAD 와 **공통 조상이 없다**(고아 가지).
+                _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
+                _git(repo, "checkout", "-q", "--orphan", "orphan", env=env)
+                _git(repo, "commit", "-qm", "orphan", "--allow-empty", env=env)
+                base_sha = _git(repo, "rev-parse", "HEAD", env=env).stdout.strip()
+                _git(repo, "checkout", "-q", "probe", env=env)
             elif change:
                 _git(repo, "checkout", "-q", "-B", "probe", base, env=env)
                 (repo / change).write_text("바뀜\n", encoding="utf-8")
@@ -781,7 +807,8 @@ def condition_behaviour() -> int:
                 if line.startswith("full=")
             ]
             full = wrote[-1] if wrote else ""
-            if (done.returncode, full) != (want_rc, want_full):
+            rc_ok = done.returncode != 0 if want_rc == "!0" else done.returncode == want_rc
+            if not rc_ok or full != want_full:
                 raise Unmeasurable(
                     f"조건 step 의 거동이 든 것과 다르다 — 입력({event} · {change or '없음'}): "
                     f"exit {done.returncode}(듦 {want_rc}) · full={full or '없음'}(듦 {want_full or '없음'})"
