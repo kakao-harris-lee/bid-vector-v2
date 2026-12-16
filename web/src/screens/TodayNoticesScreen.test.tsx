@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { suggestionsQueryKey } from '../api/queryKeys';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
@@ -67,11 +68,11 @@ function renderScreen() {
     ],
     { initialEntries: ['/'] },
   );
-  return render(
+  return { client, ...render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
-  );
+  ) };
 }
 
 /**
@@ -1659,6 +1660,34 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
 
     expect(screen.getByTestId('suggestion-order'), '돌아오는 길에 조작이 사라졌다').toBe(order);
     expect(screen.queryByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`), '그 칸의 장이 먼저 그려지지 않았다').not.toBeNull();
+  });
+
+  /**
+   * **고른 사실이 캐시보다 오래간다**(계약 D-13 ⓐ).
+   *
+   * 「기본이 아닌 차례인가」로 조작을 세우면 **되돌아가는 길에 구멍**이 난다: 이 질의 라이브러리는
+   * 쓰지 않는 칸을 5 분 뒤 버리므로, 다른 차례로 그만큼을 넘긴 뒤 기본으로 돌아오면 그 칸이 비어
+   * 조작이 다시 사라진다. 여기서는 그 버려짐을 **직접 일으켜** 그 자리를 잰다(시계를 돌리지 않는다).
+   */
+  it('떠나 있던 칸이 버려진 뒤 기본으로 돌아와도 조작이 선다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    const { client } = renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+
+    client.removeQueries({ queryKey: suggestionsQueryKey(SUGGESTION_ORDER_DEFAULT) });
+    let release!: (value: Awaited<ReturnType<typeof queries.listSuggestions>>) => void;
+    mocked.listSuggestions.mockReturnValue(new Promise((done) => { release = done; }));
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: SUGGESTION_ORDER_DEFAULT } });
+
+    await screen.findByTestId('suggestions-loading');
+    expect(screen.queryByTestId('suggestion-order'), '버려진 칸으로 돌아오자 조작이 사라졌다').not.toBeNull();
+    release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
   });
 
   /** **첫 읽기가 끝나기 전에는 서지 않는다**(계약 D-13 ⓒ — 빈 목록으로 끝나면 깜빡인다). */

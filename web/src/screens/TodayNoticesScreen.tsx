@@ -561,7 +561,23 @@ export function TodayNoticesScreen() {
     queryFn: () => listSuggestions(order === SUGGESTION_ORDER_DEFAULT ? undefined : order),
     enabled: !searching,
   });
-  const sawSuggestions = order !== SUGGESTION_ORDER_DEFAULT || (suggestions.data?.rows.length ?? 0) > 0;
+  /**
+   * **한 번 선 조작은 이 방문 동안 남는다**(계약 D-13 ⓐ · verifier V-2 · cr L-3).
+   *
+   * 두 까닭 중 하나면 선다. **줄이 있거나**(첫 읽기가 제안을 받았다) — **이미 골랐거나**(사람이
+   * 이 방문에서 차례를 바꿨다). 뒤엣것을 **고르는 그 순간**에 기억하는 것이 요점이다: 차례는
+   * 질의 키의 칸이라 바꾸는 순간 그 칸에 장이 없고, 줄만 보고 세우면 그 사이 조작이 사라진다.
+   *
+   * 「기본이 아닌 차례인가」로 갈음해 봤지만 **되돌아가는 길에 구멍이 있었다**: 이 저장소의
+   * 질의 클라이언트는 쓰지 않는 칸을 5 분 뒤 버리므로(라이브러리 기본), 다른 차례로 5 분을
+   * 넘긴 뒤 기본으로 돌아오면 그 칸이 비어 조작이 다시 사라진다. 고른 사실 자체를 든다.
+   *
+   * 기억을 **조작의 손잡이**에 두는 까닭은 이 저장소의 lint 가 다른 두 꼴을 막기 때문이다 —
+   * 효과 안의 setState 도, 그릴 때의 ref 접근도. 손잡이에서의 setState 는 그 규칙 밖이고,
+   * 무엇보다 **그 자리가 사실이 생기는 자리**다(사람이 고른 순간).
+   */
+  const [choseOrder, setChoseOrder] = useState(false);
+  const sawSuggestions = choseOrder || (suggestions.data?.rows.length ?? 0) > 0;
 
   /**
    * **표에 없는 글자는 요청에 실리지 않는다**(계약 D-14). 조작의 값은 글자라 타입 단언으로
@@ -572,6 +588,7 @@ export function TodayNoticesScreen() {
     const found = SUGGESTION_ORDER_CHOICES.find((choice) => choice === raw);
     if (found !== undefined) {
       setOrder(found);
+      setChoseOrder(true);
     }
   };
   /**
