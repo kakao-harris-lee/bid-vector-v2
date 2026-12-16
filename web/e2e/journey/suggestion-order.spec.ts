@@ -10,6 +10,8 @@ import {
   type NoticeRow,
 } from './shared';
 import { teardownMessage, teardownStep } from './teardown';
+import { TEXT_RATIO } from '../../scripts/contrast.mjs';
+import { measureContrastInPage } from './contrastMeasure';
 import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
 
 /**
@@ -26,6 +28,9 @@ import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
  * 래칫의 web 축(한도 0)에 걸리고, 무엇보다 **이 여정의 과녁이 아니다**. 그래서 조건은 그 화면이
  * 부르는 같은 operation 으로 세우고, 재는 것은 **정렬 조작** 하나로 둔다.
  */
+/** 이 조작의 표지 — 네 자리가 같은 글자를 적지 않게 한 자리에 둔다. */
+const ORDER_CONTROL_TEST_ID = 'suggestion-order';
+
 const KEYWORD_FIELD = 'REQUIRED_KEYWORD';
 const WATCH_TERM = '합성';
 
@@ -87,7 +92,7 @@ async function pick(page: Page, value: SuggestionOrder): Promise<Listing> {
   );
   // **이름표로 고른다** — 운영자가 보는 글자에서 출발해야 「그 이름표가 그 거동을 낸다」가 선다
   // (값으로 고르면 이름표가 엇바뀌어도 이 여정이 초록이다).
-  await page.getByTestId('suggestion-order').selectOption({ label: SUGGESTION_ORDER_LABEL[value] });
+  await page.getByTestId(ORDER_CONTROL_TEST_ID).selectOption({ label: SUGGESTION_ORDER_LABEL[value] });
   const response = await read;
   return {
     rows: (await response.json()) as readonly NoticeRow[],
@@ -152,7 +157,7 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   await page.reload();
 
   // 전제 — 제안이 서야 조작이 선다(계약 D-5).
-  const control = page.getByTestId('suggestion-order');
+  const control = page.getByTestId(ORDER_CONTROL_TEST_ID);
   await expect(control, '감시 조건을 세웠는데 제안이 서지 않았다').toBeVisible();
 
   /*
@@ -166,12 +171,39 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   */
   await page.setViewportSize({ width: 390, height: 844 });
   const measured = await page.evaluate(measureInPage);
-  const box = measured.targets.find((one) => one.testId === 'suggestion-order');
+  const box = measured.targets.find((one) => one.testId === ORDER_CONTROL_TEST_ID);
 
   expect(box, '좁은 폭에서 정렬 조작을 재지 못했다 — 서 있지 않거나 표지가 바뀌었다').toBeDefined();
   expect(Math.min(box!.width, box!.height), `정렬 조작의 변이 ${MIN_TOUCH_PX}px 하한에 못 미친다`).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
   expect(measured.offscreen, '좁은 폭에서 뷰포트 밖으로 나간 타깃이 있다').toStrictEqual([]);
   expectNoHorizontalOverflow(measured.overflow, '정렬 조작이 선 좁은 폭의 홈');
+
+  /*
+    **어두운 판에서도 이 조작의 대비를 잰다**(M18 후속 묶음 · 계약 D-6′).
+
+    그 화면의 대비 게이트는 **감시 조건이 없는 계정**으로 돌아 제안이 비고, 그러면 이 조작이
+    서지 않아 **아무것도 재지 못한다**(터치에서 겪은 것과 같은 자리다). 그 게이트의 상태 표에 새
+    상태를 세우는 값은 크다 — 두 레인이 그 표를 함께 읽고, 전역 상태를 되돌릴 자리가 없다.
+    그래서 조작이 **실제로 서는** 이 spec 이 그 게이트의 **재는 함수와 문턱을 들여와** 잰다
+    (수와 식을 다시 적지 않는다).
+
+    두 판 모두 돈다 — 한 판에서만 못 미치는 색이 실제로 있었다(그 게이트가 두 판을 도는 까닭).
+  */
+  for (const mode of ['light', 'dark'] as const) {
+    await page.emulateMedia({ colorScheme: mode });
+    const contrast = await page.evaluate(measureContrastInPage);
+    const mine = contrast.texts.filter((one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`));
+
+    // **비공허가 비교 앞에 선다** — 필터가 비면 아래 전수 단언이 조용히 초록이 된다.
+    expect(mine.length, `${mode}: 정렬 조작의 글자를 하나도 재지 못했다`).toBeGreaterThan(0);
+    expect(
+      mine
+        .filter((one) => one.ratio < TEXT_RATIO)
+        .map((one) => `${one.where} "${one.text}" ${one.foreground}/${one.background} ${one.ratio}`),
+      `${mode}: 정렬 조작의 글자가 ${TEXT_RATIO}:1 에 못 미친다`,
+    ).toStrictEqual([]);
+  }
+  await page.emulateMedia({ colorScheme: 'light' });
 
   const high = await pick(page, 'BASE_AMOUNT_DESC');
 
