@@ -70,20 +70,39 @@ SECTION_HEADS: tuple[tuple[str, str], ...] = (
 
 CI_ONLY_PREFIX = "ci-only-"
 
-# **닫힌 집합** — 찾은 집합과 등식으로 잰다. `run` 이 없는 step(체크아웃·툴체인·업로드)은 애초에
-# 열에 들지 않으므로 표지를 붙이지 않는다.
+# **받는 키의 집합으로 닫는다 — 금지할 키를 세지 않는다**(D-8). 앞 판은 `if`·`continue-on-error` 만
+# 세었고, 세지 않은 키가 전부 열려 있었다: step 수준 `shell`(기본 셸의 `-e` 가 사라져 첫 줄이 붉어도
+# step 이 초록) · job 수준 `needs`·`strategy`(건너뛴 job 은 필수 check 에 Success 로 보고된다) ·
+# 조건 step 의 `continue-on-error`(닫힌 쪽 실패가 열린 쪽 실패가 된다) · step 수준 `env`.
+#
+# 종료 코드: **든 금지 키(`if`·`continue-on-error`)는 1**(어긋남), **모르는 키는 2**(게이트가 그 뜻을
+# 재지 못한다). 둘 다 초록이 아니다.
+BANNED_KEYS = frozenset({"if", "continue-on-error"})
+# YAML 1.1 은 따옴표 없는 `on` 을 참거짓으로 읽는다 — 그 한 자리만 글자로 되돌려 센다.
+WORKFLOW_ROOT_KEYS = frozenset({"name", "on", "permissions", "concurrency", "jobs"})
+JOB_KEYS = frozenset({"runs-on", "steps", "timeout-minutes", "defaults"})
+JOB_DEFAULTS_KEYS = frozenset({"run"})
+JOB_DEFAULTS_RUN_KEYS = frozenset({"working-directory"})  # 셸이 생기면 모르는 키 → 2
+COMPARED_STEP_KEYS = frozenset({"name", "id", "run", "working-directory"})
+
+# **CI 전용 step 은 id 마다 받는 꼴을 든다**(등식). 이 표가 CI 전용 id 집합의 **단일 출처**다 —
+# 두 벌로 두면 갈린다. `run` 이 없는 step(체크아웃·툴체인·업로드)은 애초에 열에 들지 않으므로
+# 표지를 붙이지 않는다.
+CI_ONLY_STEPS: dict[str, dict[str, frozenset[str]]] = {
+    "check": {
+        "ci-only-install-buf": frozenset({"name", "id", "run"}),
+        "ci-only-s20-condition": frozenset({"name", "id", "env", "run"}),
+        "ci-only-web-install": frozenset({"name", "id", "if", "run", "working-directory"}),
+        "ci-only-playwright-deps": frozenset({"name", "id", "if", "run", "working-directory"}),
+        "ci-only-one-command-check": frozenset({"name", "id", "if", "run"}),
+    },
+    "ml-engine": {},
+    "web": {
+        "ci-only-playwright-deps": frozenset({"name", "id", "run"}),
+    },
+}
 CI_ONLY_IDS: dict[str, frozenset[str]] = {
-    "check": frozenset(
-        {
-            "ci-only-s20-condition",
-            "ci-only-install-buf",
-            "ci-only-web-install",
-            "ci-only-playwright-deps",
-            "ci-only-one-command-check",
-        }
-    ),
-    "ml-engine": frozenset(),
-    "web": frozenset({"ci-only-playwright-deps"}),
+    job: frozenset(steps) for job, steps in CI_ONLY_STEPS.items()
 }
 
 # 절 머리 앞의 줄(주석·빈 줄 뺀 전부). 글자로 든다.
@@ -164,8 +183,46 @@ StrictLoader.add_constructor(
 )
 
 
-def _default_shell(node: Any) -> bool:
-    return isinstance(node, dict) and "shell" in (node.get("run") or {})
+def _key_names(node: Any, where: str) -> set[str]:
+    """매핑의 키 이름 집합. YAML 1.1 이 참거짓으로 읽는 `on` 만 글자로 되돌린다."""
+    if not isinstance(node, dict):
+        raise Unmeasurable(f"{where}: 매핑이 아니다 — 키를 셀 수 없다")
+    names = set()
+    for key in node:
+        if key is True:
+            names.add("on")
+        elif isinstance(key, str):
+            names.add(key)
+        else:
+            raise Unmeasurable(f"{where}: 키가 글자가 아니다: {key!r}")
+    return names
+
+
+def _key_violations(where: str, node: Any, allowed: frozenset[str], *, exact: bool) -> list[str]:
+    """**받는 꼴**과 견준다 — 든 금지 키는 어긋남(1), 모르는 키는 판정 불가(2)."""
+    found = _key_names(node, where)
+    extra = found - allowed
+    unknown = extra - BANNED_KEYS
+    if unknown:
+        raise Unmeasurable(
+            f"{where}: 이 게이트가 뜻을 재지 못하는 키 {sorted(unknown)} — 받는 꼴 밖이다"
+        )
+    out = []
+    if extra:
+        out.append(f"  {where}: 받는 꼴 밖의 키 {sorted(extra)} — 명령은 같은데 돌지 않는 길이 열린다")
+    if exact and (missing := allowed - found):
+        out.append(f"  {where}: 받는 꼴에서 빠진 키 {sorted(missing)}")
+    return out
+
+
+def _defaults_violations(where: str, node: Any) -> list[str]:
+    """job 의 `defaults` 는 작업 디렉터리 하나만 든다 — 셸이 생기면 모르는 키로 선다(판정 불가)."""
+    if node is None:
+        return []
+    out = _key_violations(f"{where} 의 defaults", node, JOB_DEFAULTS_KEYS, exact=True)
+    return out + _key_violations(
+        f"{where} 의 defaults.run", node.get("run"), JOB_DEFAULTS_RUN_KEYS, exact=True
+    )
 
 
 def _run_lines(text: str) -> list[str]:
@@ -204,27 +261,26 @@ class CiSide:
             raise Unmeasurable(f"{path}: 워크플로를 읽지 못한다: {exc}") from exc
         if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
             raise Unmeasurable(f"{path}: jobs 매핑이 없다")
-        if _default_shell(doc.get("defaults")):
-            raise Unmeasurable(f"{path}: 워크플로 수준 defaults.run.shell — 셸은 견주지 않는다")
 
         self.columns: dict[str, Column] = {}
         self.ci_only: dict[str, set[str]] = {}
         self.violations: list[str] = []
         self.if_uses = 0
         self.condition_run: str | None = None
+        self.condition_env: Any = None
         self.s20_steps: list[dict[str, Any]] = []
+
+        # 뿌리의 키 집합은 지금 있는 것과 같아야 한다 — 워크플로 수준 `defaults` 가 생기면 모르는
+        # 키로 선다(앞 판은 그 자리의 셸만 보았다).
+        self.violations += _key_violations(f"{path} 뿌리", doc, WORKFLOW_ROOT_KEYS, exact=True)
 
         for job_name, _head in SECTION_HEADS:
             job = doc["jobs"].get(job_name)
             if not isinstance(job, dict):
                 raise Unmeasurable(f"{path}: job {job_name} 이 없다")
-            if _default_shell(job.get("defaults")):
-                raise Unmeasurable(f"{path}: job {job_name} 의 defaults.run.shell — 판정 불가")
-            for key in ("if", "continue-on-error"):
-                if key in job:
-                    self.violations.append(
-                        f"  job {job_name} 에 {key} 가 있다 — 명령은 같은데 돌지 않는 길이 열린다"
-                    )
+            where = f"job {job_name}"
+            self.violations += _key_violations(where, job, JOB_KEYS, exact=False)
+            self.violations += _defaults_violations(where, job.get("defaults"))
             steps = job.get("steps")
             if not isinstance(steps, list) or not steps:
                 raise Unmeasurable(f"{path}: job {job_name} 의 steps 가 목록이 아니다")
@@ -247,14 +303,19 @@ class CiSide:
             # ⓔ 가 막는 것이다(꼴이 아니라 자리). 든 조건식은 글자가 같을 때만 센다.
             if step.get("if") == CONDITION_IF:
                 self.if_uses += 1
-            is_ci_only = bool(step_id) and str(step_id).startswith(CI_ONLY_PREFIX)
+            is_ci_only = bool(step_id) and step_id.startswith(CI_ONLY_PREFIX)
             if is_ci_only:
-                ci_only.add(str(step_id))
+                ci_only.add(step_id)
+                # **id 마다 받는 꼴**을 등식으로. 표에 없는 id 는 아래 집합 등식이 받는다.
+                held = CI_ONLY_STEPS[job_name].get(step_id)
+                if held is not None:
+                    self.violations += _key_violations(where, step, held, exact=True)
             if step_id == CONDITION_STEP_ID:
                 run = step.get("run")
                 if not isinstance(run, str):
                     raise Unmeasurable(f"{where}: 조건 step 에 run 이 없다")
                 self.condition_run = run
+                self.condition_env = step.get("env")
             if "run" not in step:
                 continue
             run = step["run"]
@@ -264,11 +325,7 @@ class CiSide:
                 self.s20_steps.append(step)
             if is_ci_only:
                 continue
-            for key in ("if", "continue-on-error"):
-                if key in step:
-                    self.violations.append(
-                        f"  {where}: 견주는 step 에 {key} 가 있다 — 돌지 않는 길을 막는다"
-                    )
+            self.violations += _key_violations(where, step, COMPARED_STEP_KEYS, exact=False)
             workdir = _workdir(step.get("working-directory", job_wd), where)
             column += [(workdir, line) for line in _run_lines(run)]
         self.columns[job_name] = column
