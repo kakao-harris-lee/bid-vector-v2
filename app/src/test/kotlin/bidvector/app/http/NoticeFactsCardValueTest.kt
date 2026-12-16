@@ -1,7 +1,6 @@
 package bidvector.app.http
 
 import bidvector.procurement.NoticeFacts
-import bidvector.procurement.NoticeFactsObservation
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -31,7 +30,7 @@ class NoticeFactsCardValueTest {
         card.briefingAt shouldBe NoticeFactsSample.BRIEFING_AT.toString()
         card.briefingPlace shouldBe NoticeFactsSample.PLACE
         card.noticeDetailUrl shouldBe NoticeFactsSample.URL
-        card.noticeFactsState shouldBe NoticeFactsObservation.OBSERVED.name
+        card.noticeFactsState shouldBe "OBSERVED"
     }
 
     /** 「아직 관측되지 않음」인 공고에서는 다섯 칸이 비고 갈래 칸이 **그 값**을 싣는다(D-10). */
@@ -44,6 +43,6 @@ class NoticeFactsCardValueTest {
         card.briefingAt.shouldBeNull()
         card.briefingPlace.shouldBeNull()
         card.noticeDetailUrl.shouldBeNull()
-        card.noticeFactsState shouldBe NoticeFactsObservation.NOT_OBSERVED.name
+        card.noticeFactsState shouldBe "NOT_OBSERVED"
     }
 }

@@ -87,7 +87,10 @@ internal object NoticeFactsSample {
             "briefingAt" to BRIEFING_AT.toString(),
             "briefingPlace" to PLACE,
             "noticeDetailUrl" to URL,
-            "noticeFactsState" to NoticeFactsObservation.OBSERVED.name,
+            // 기대값을 **축어 문자열**로 둔다(후속 묶음 S-3′ · #258 LOW-4) — 응답을 짓는 코드도
+            // `observation.name` 이라, 열거에서 받으면 상수 이름이 바뀔 때 두 쪽이 **함께**
+            // 움직여 그 칸이 wire 어휘라는 사실을 이 단언이 지키지 못한다.
+            "noticeFactsState" to "OBSERVED",
         )
 
     val observedFacts =

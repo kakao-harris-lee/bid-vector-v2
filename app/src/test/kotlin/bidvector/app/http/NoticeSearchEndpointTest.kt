@@ -5,7 +5,6 @@ import bidvector.procurement.AgencyCode
 import bidvector.procurement.AgencyName
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
-import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -204,7 +203,7 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
                 row[field] shouldBe null
             }
         }
-        row["noticeFactsState"] shouldBe NoticeFactsObservation.NOT_OBSERVED.name
+        row["noticeFactsState"] shouldBe "NOT_OBSERVED"
     }
 
     @Test
