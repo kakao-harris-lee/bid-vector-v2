@@ -21,9 +21,35 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ONE_COMMAND_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 cd "$REPO_ROOT"
 
+ONE_COMMAND_END_STEP="완료 — Kotlin 전건 + Python 전건 + web 전건 통과"
+if [ -z "${ONE_COMMAND_STEP_FILE:-}" ]; then
+  ONE_COMMAND_STEP_FILE="$(mktemp "${TMPDIR:-/tmp}/one-command-step.XXXXXX")"
+  export ONE_COMMAND_STEP_FILE
+  export ONE_COMMAND_OUTER_PID="$$"
+  _inner_rc=0
+  bash "$ONE_COMMAND_SELF" || _inner_rc=$?
+  _last_step="$(cat "$ONE_COMMAND_STEP_FILE" 2>/dev/null || true)"
+  rm -f "$ONE_COMMAND_STEP_FILE"
+  [ "$_inner_rc" = 0 ] || exit "$_inner_rc"
+  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then
+    echo "전건이 끝 단계에 닿지 못한 채 0 으로 끝났다 — 마지막으로 돈 단계: ${_last_step:-<없음>}" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 _step() {
+  if [ -n "${ONE_COMMAND_OUTER_PID:-}" ]; then
+    _now_parent="$(awk '$1 == "PPid:" { print $2 }' "/proc/$$/status" 2>/dev/null || true)"
+    if [ "$_now_parent" != "$ONE_COMMAND_OUTER_PID" ]; then
+      echo "바깥 실행(PID ${ONE_COMMAND_OUTER_PID})이 더 이상 내 부모가 아니다 — 지금의 부모: ${_now_parent:-<읽지 못함>}. 끝 증인이 설 수 없어 여기서 멈춘다" >&2
+      exit 1
+    fi
+  fi
+  printf '%s\n' "$1" > "$ONE_COMMAND_STEP_FILE"
   echo ""
   echo "== one-command-check: $1 =="
 }
