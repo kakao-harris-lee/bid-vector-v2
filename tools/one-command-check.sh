@@ -48,6 +48,9 @@ _step "Python — install (S-1)"
 uv sync --frozen --all-extras
 
 _step "Python — serving extras 분리 확인 (S-1b)"
+# 아래 `set -euo pipefail` 은 이미 서 있다(파일 머리) — job 쪽 블록의 **첫 줄과 글자를 맞춘다**.
+# 등식 게이트는 (작업 디렉터리, 명령 줄)을 견주므로, 「뜻은 같고 글자가 다른」 자리를 두지 않는다.
+set -euo pipefail
 uv sync --frozen --extra serving --no-dev
 for m in sqlalchemy psycopg requests httpx celery; do
   if uv run --no-sync python -c "import $m" >/dev/null 2>&1; then
@@ -74,6 +77,8 @@ _step "Python — 설계 래칫 (S-6)"
 uv run python tools/design_ratchet.py --check
 
 _step "Python — 재활용 출처 두 자리 대조 (S-7)"
+# S-1b 와 같은 사유로 job 쪽 블록의 첫 줄과 글자를 맞춘다(이미 서 있다).
+set -euo pipefail
 uv run python tools/reuse_provenance_check.py
 if uv run python tools/reuse_provenance_check.py --evidence tests/gates/fixtures/reuse-mismatch.md; then
   echo "양성 대조(어긋난 evidence)가 실패해야 하는데 통과했다" >&2
@@ -85,11 +90,12 @@ uv run python -c "import tomllib,pathlib; p=tomllib.load(open('pyproject.toml','
 
 _step "Python — wheel 빌드 + 설치본 재수출 확인 (S-11)"
 # reviewer LOW — 산출물이 스크립트 종료 후 `/tmp` 에 남아 로컬 반복 실행마다 쌓였다.
-# 이 스크립트 안에서만 쓰는 임시 디렉터리라 종료 시(성공·실패 무관) 지운다 — CI
-# `ml-engine` job 의 `/tmp/ml-engine-wheel`(이 diff 밖, 러너가 매 실행 폐기)과는 다른 자리.
-ONE_COMMAND_WHEEL_DIR="$(mktemp -d /tmp/ml-engine-wheel-one-command-check.XXXXXX)"
-trap 'rm -rf "$ONE_COMMAND_WHEEL_DIR"' EXIT
-uv build --wheel -o "$ONE_COMMAND_WHEEL_DIR"
+# 종료 시(성공·실패 무관) 지운다. chore 2026-12-16 — **CI `ml-engine` job 의 S-11 도 같은 세 줄**
+# 이다(앞 판은 거기서 `-o /tmp/ml-engine-wheel` 한 줄이었다). 이름을 두 자리가 함께 쓰므로
+# `one-command` 를 떼었다.
+WHEEL_DIR="$(mktemp -d /tmp/ml-engine-wheel.XXXXXX)"
+trap 'rm -rf "$WHEEL_DIR"' EXIT
+uv build --wheel -o "$WHEEL_DIR"
 uv run python -m pytest tests/gates/test_wheel_reexport.py -q
 
 _step "Python — 워크플로 액션 핀 수집 등식 (S-12)"
@@ -145,9 +151,13 @@ npm run test:e2e
 
 # M7/7E-1 — 여정 e2e 의 입력. ci.yml `web` job 의 W-12 와 **같은 명령**이고, 거기서 CI 전용인
 # 것은 setup-java·setup-gradle(툴체인 설치)뿐이다. 로컬에서는 위 Kotlin 절이 이미 컴파일했으므로
-# 이 명령은 보통 UP-TO-DATE 다.
+# 이 명령은 보통 UP-TO-DATE 다. chore 2026-12-16 — **서브셸이 아니라 `cd` 로 옮긴다**: job 쪽은 그
+# step 의 `working-directory` 로 뿌리를 가리키고, 등식 게이트는 (작업 디렉터리, 명령 줄)을
+# 견주므로 서브셸 꼴은 **판정 불가**다.
+cd "$REPO_ROOT"
 _step "web — 앱 배포물 빌드 (W-12)"
-(cd "$REPO_ROOT" && ./gradlew --no-daemon :app:bootJar)
+./gradlew --no-daemon :app:bootJar
+cd "$REPO_ROOT/web"
 
 # 여정 e2e — **docker 가 필요하다**(버릴 Postgres). 브라우저 시스템 패키지와 같은 부류의
 # 장비 전제이고 evidence 의 알려진 제한에 등재한다.
