@@ -232,6 +232,9 @@ export function amountDisplayOf(fields: AmountFields): AmountDisplay {
  */
 export const KONEPS_ORIGIN = 'https://www.g2b.go.kr';
 
+/** 그 출처의 스킴 — 출처 등식과 **따로** 본다(위 [noticeLinkOf] 의 그 줄이 사유를 든다). */
+const KONEPS_SCHEME = 'https:';
+
 /**
  * 나라장터 입찰공고 상세 — **이동만** 한다(자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
  *
@@ -285,19 +288,33 @@ export type NoticeLink =
  */
 function isFromKoneps(url: string): boolean {
   try {
-    return new URL(url).origin === KONEPS_ORIGIN;
+    const parsed = new URL(url);
+    // **스킴을 따로 본다**(계약 D-26). 해석기의 출처는 `blob:https://…` 를 **안쪽 주소의 출처**로
+    // 풀어, 출처만 견주면 그 꼴이 지나간다(실측: 그 입력의 출처가 이 상수와 같다). 계약의 문면은
+    // 스킴 · 호스트 · 포트 셋이므로 스킴을 명시로 요구한다.
+    return parsed.protocol === KONEPS_SCHEME && parsed.origin === KONEPS_ORIGIN;
   } catch {
     return false;
   }
 }
 
+/**
+ * **갈래를 가르는 술어는 한 자리다**(계약 D-26). 앞 판은 링크 쪽이 `=== 'NOT_OBSERVED'` 로,
+ * 요약 카드가 `=== 'OBSERVED'` 로 **반대쪽 값**을 보며 갈랐다 — 갈래 이름이 늘면 두 자리가 서로
+ * 다른 쪽으로 기울고, 그 어긋남은 컴파일이 말해 주지 않는다.
+ */
+export const noticeFactsReceived = (notice: { readonly noticeFactsState: NoticeFactsState }): boolean =>
+  notice.noticeFactsState === 'OBSERVED';
+
+export type NoticeFactsState = 'NOT_OBSERVED' | 'OBSERVED';
+
 export function noticeLinkOf(notice: {
   readonly noticeNumber: string;
   readonly noticeRound: string;
   readonly noticeDetailUrl?: string | null;
-  readonly noticeFactsState: 'NOT_OBSERVED' | 'OBSERVED';
+  readonly noticeFactsState: NoticeFactsState;
 }): NoticeLink {
-  if (notice.noticeFactsState === 'NOT_OBSERVED') {
+  if (!noticeFactsReceived(notice)) {
     return { kind: 'assembled', href: konepsNoticeDetailUrl(notice.noticeNumber, notice.noticeRound) };
   }
   const received = notice.noticeDetailUrl;

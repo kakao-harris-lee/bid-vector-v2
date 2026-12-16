@@ -10,6 +10,7 @@ import {
   NOTICE_SUMMARY_NOT_RECEIVED_TEXT,
   NOTICE_SUMMARY_TITLE,
   NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
+  noticeFactsReceived,
   noticeLinkOf,
   type NoticeLink,
 } from '../display/noticeDisplay';
@@ -78,7 +79,7 @@ function SummaryRow({ label, value, testId }: { readonly label: string; readonly
  */
 export function WorksheetNoticeSummary({ notice }: { readonly notice: NoticeSummary }) {
   const link = noticeLinkOf(notice);
-  const received = notice.noticeFactsState === 'OBSERVED';
+  const received = noticeFactsReceived(notice);
   const briefing = instantDisplayOf(notice.briefingAt);
 
   return (

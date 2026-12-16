@@ -62,6 +62,13 @@ export const OTHER_AXIS = 'OTHER_AXIS';
  */
 export const VOCABULARY_MODULE_EXCLUSIONS = [
   {
+    // M18/18D 화면 걸음 수정 라운드 1 — 「받았는가」 술어. 내는 것은 **참·거짓**이고 글자가
+    // 아니다. 두 자리가 반대쪽 값으로 가르던 것을 한 자리로 모은 함수다(계약 D-26).
+    key: 'display/noticeDisplay.ts#noticeFactsReceived',
+    kind: OTHER_AXIS,
+    why: '관측 갈래의 술어 — 참·거짓을 내고 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)를 그리지 않는다',
+  },
+  {
     // M18/18D 화면 걸음 — 공고 원문으로 가는 길. 내는 것은 **주소와 갈래**이고 화면 글자가
     // 아니다. 링크의 **글자**(「공고 원문 열기」)는 같은 모듈의 상수가 따로 들고, 쓸 수 없는
     // 갈래의 사유 줄도 상수다 — 이 함수는 그 글자를 하나도 짓지 않는다.

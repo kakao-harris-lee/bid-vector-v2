@@ -186,6 +186,41 @@ interface CopyAttempt {
  * 옮긴다. 그 길에서 나는 실수가 가이드 실측의 첫 두 줄이다 — 「0 을 하나 더/덜」과 「하한 미달
  * 즉시 실격」. 이 카드의 세 자리가 그 둘을 겨눈다.
  */
+/**
+ * 나라장터로 가는 자리 — **세 갈래를 소진한다**(M18/18D 화면 걸음 · 계약 D-25).
+ *
+ * 앞 판은 삼항이었다: 「쓸 수 없음인가 아닌가」로만 갈라, **갈래가 늘거나 줄어도 이 자리는
+ * 컴파일에서 조용했다.** 요약 카드와 같은 꼴(갈래별 가지 + `never` 받이)로 두면 갈래의 변경이
+ * **두 자리 모두에서** 컴파일을 깬다.
+ */
+function KonepsLink({ link }: { readonly link: NoticeLink }) {
+  switch (link.kind) {
+    case 'received':
+    case 'assembled':
+      return (
+        <a
+          data-testid="koneps-deeplink"
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`mt-3 ${controlClass('secondary', 'md')}`}
+        >
+          나라장터 열기
+        </a>
+      );
+    case 'unavailable':
+      return (
+        <p data-testid="koneps-deeplink-absent" className="mt-3 text-xs text-ink-soft">
+          {NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT}
+        </p>
+      );
+    default: {
+      const exhausted: never = link;
+      return exhausted;
+    }
+  }
+}
+
 export function KonepsHandoff({
   link,
   entered,
@@ -256,21 +291,7 @@ export function KonepsHandoff({
         **금액 복사 · 한글 병기 · 하한 대비 여유는 링크의 유무와 무관하게 그대로 선다**(계약 D-4) —
         이 카드가 하는 일의 상한은 「이동 + 복사」이고 복사 쪽은 주소를 모르는 공고에서도 선다.
       */}
-      {link.kind === 'unavailable' ? (
-        <p data-testid="koneps-deeplink-absent" className="mt-3 text-xs text-ink-soft">
-          {NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT}
-        </p>
-      ) : (
-        <a
-          data-testid="koneps-deeplink"
-          href={link.href}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`mt-3 ${controlClass('secondary', 'md')}`}
-        >
-          나라장터 열기
-        </a>
-      )}
+      <KonepsLink link={link} />
       <dl className="mt-3 flex flex-col gap-1 text-sm">
         <dt className="text-xs text-ink-soft">투찰 입력값(원 단위 정수)</dt>
         <dd data-testid="handoff-amount" className="font-numeric">
