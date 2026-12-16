@@ -1428,14 +1428,40 @@ describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
     mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
     renderScreen('/bids?tab=watching');
 
-    const before = (await screen.findAllByRole('tab')).find((one) => one.getAttribute('aria-selected') === 'true');
+    /*
+      **고른 묶음을 이름으로 못박는다**(변이 구동기가 부른 자리). 앞 판은 전·후의 「고른 탭」을
+      서로 비교했는데, 그 둘이 **둘 다 `undefined`** 여도 등식이 참이었다 — 보낸 뒤 상태가 아직
+      반영되지 않은 틈에 읽으면 그렇게 된다(따라가는 변이를 심어도 초록이었다 · 실측).
+      그래서 ⓐ 시작 값을 **그 이름으로** 단언하고 ⓑ 카드가 사라지기를 기다려 **반영된 뒤에** 읽고
+      ⓒ 그 이름이 그대로인지 본다.
+    */
+    const selectedTabId = (): string | undefined =>
+      screen
+        .getAllByRole('tab')
+        .find((one) => one.getAttribute('aria-selected') === 'true')
+        // 탭은 **`id`** 를 든다(`aria-controls`·`aria-labelledby` 가 가리키는 자리라 그렇다) —
+        // 앞 판은 `data-testid` 를 읽어 **늘 `undefined`** 였고 그래서 등식이 공허했다.
+        ?.getAttribute('id') ?? undefined;
+
+    await screen.findAllByRole('tab');
+    expect(selectedTabId(), '시작 묶음을 읽지 못했다 — 아래 등식이 공허해진다').toBe('bid-box-tab-watching');
+
     await act(async () => {
       (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
     });
     await waitFor(() => expect(mocked.removeCaseFromBidBox).toHaveBeenCalled());
+    /*
+      **보낸 뒤의 꼬리가 다 돌기를 기다린다** — 묶음을 따라가는 줄이 그 꼬리의 **맨 끝**이라,
+      그 전에 읽으면 따라가는 변이를 보지 못한다(실측: 앞 판이 그래서 초록이었다).
+      목록 고정물은 뺀 뒤에도 같은 행을 내주므로 카드의 사라짐은 신호가 되지 못한다. 그래서
+      ⓐ 알림이 섰는가(성공 꼬리가 시작됐다) ⓑ 목록을 다시 읽었는가(무효화가 돌았다) 둘을 본 뒤
+      ⓒ 남은 갱신을 흘려보낸다.
+    */
+    await screen.findByTestId('toast');
+    await waitFor(() => expect(mocked.listBidCases.mock.calls.length).toBeGreaterThan(1));
+    await act(async () => {});
 
-    const after = screen.getAllByRole('tab').find((one) => one.getAttribute('aria-selected') === 'true');
-    expect(after?.getAttribute('data-testid')).toBe(before?.getAttribute('data-testid'));
+    expect(selectedTabId(), '뺀 뒤 보던 묶음이 바뀌었다').toBe('bid-box-tab-watching');
   });
 
   /**
