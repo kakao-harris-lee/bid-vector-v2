@@ -111,17 +111,6 @@ internal object NoticeFactsSample {
         )
 
     /**
-     * 두 손 목록이 **겹치지 않는다**(후속 묶음 S-2′ · #262 verifier R2-6). 겹치면 위 두 등식이
-     * 서로를 가린다 — 사실 칸을 「사실 아닌 키」에도 적으면 뺄셈 쪽이 그 키를 지워 제안 카드의
-     * 전수가 초록으로 지나간다. 한 줄로 그 가능성을 닫는다.
-     */
-    fun assertKeyListsDisjoint(notFacts: Set<String>) {
-        withClue("「사실 아닌 키」와 사실 칸이 겹친다 — 한 키는 한 분류에만 든다") {
-            notFacts intersect FACT_FIELDS shouldBe emptySet()
-        }
-    }
-
-    /**
      * **두 카드가 나눠 쓰는 값 단언의 몸**(계약 D-16 ⓑ · 중복 래칫 app 축).
      *
      * 앞 판은 이 여덟 줄이 두 끝점 test 에 **축어로 둘** 있었다 — 래칫의 그 축이 127 에서 128 로
@@ -135,7 +124,7 @@ internal object NoticeFactsSample {
      */
     fun assertFactsIn(
         card: Map<String, Any?>,
-        notFacts: Set<String>,
+        keysWithoutFacts: Set<String>,
     ) {
         withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
             observedFactsBody.keys shouldBe FACT_FIELDS
@@ -147,15 +136,20 @@ internal object NoticeFactsSample {
         // 응답에 칸이 느는 날 그 키는 **둘 중 하나로 분류돼야** 지나간다 — 사실 칸이면 위 표가
         // 함께 붉고(값을 적어야 한다), 아니면 호출부의 손 목록에 적어야 한다. 어느 쪽도 하지
         // 않으면 이 등식이 붉는다.
-        withClue("응답의 키에서 사실 아닌 키를 뺀 것이 사실 칸의 집합과 다르다") {
-            card.keys - notFacts shouldBe FACT_FIELDS
+        withClue("응답의 키에서 「그 카드의 사실 아닌 키」를 뺀 것이 사실 칸의 집합과 다르다") {
+            card.keys - keysWithoutFacts shouldBe FACT_FIELDS
         }
+        // **두 등식이 겹침 0 을 함의한다**(후속 묶음 S-10 · code-review L-1). 아래 전수를 `keys = N ∪ F`
+        // 로, 위 뺄셈을 `keys \ N = F` 로 적으면 둘을 합쳐 `F ∩ N = ∅` 이 나온다 — 그래서 겹침을 따로
+        // 부르는 가드를 두지 않는다(호출부가 기억해서 불러야 하는 가드는 셋째 자리에서 빠진다).
+        // 그 축이 R2-6 이고, 이 쌍이 닫는다.
+        //
         // **전수는 양방향이어야 한다**(후속 묶음 S-2′ · #262 code-review R-6). 위 등식은
         // `notFacts ⊆ card.keys` 를 요구하지 않아 **더해진 키는 잡고 빠진 키는 못 잡는다** —
         // 응답에서 사실 아닌 키(예: 제목)가 사라져도 초록이었다. 제안 카드는 `row.keys shouldBe
         // SUGGESTED_NOTICE_KEYS` 로 양방향을 잡으므로, 요약 카드도 같은 꼴을 여기서 든다.
-        withClue("응답의 키 전수가 「사실 아닌 키 + 사실 칸」과 다르다") {
-            card.keys shouldBe notFacts + FACT_FIELDS
+        withClue("응답의 키 전수가 「그 카드의 사실 아닌 키 + 사실 칸」과 다르다") {
+            card.keys shouldBe keysWithoutFacts + FACT_FIELDS
         }
         for ((field, value) in observedFactsBody) {
             withClue(field) { card[field] shouldBe value }

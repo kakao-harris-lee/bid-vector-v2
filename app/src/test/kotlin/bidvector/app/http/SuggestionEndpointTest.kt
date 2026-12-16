@@ -293,8 +293,6 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
 
         val card = get().body?.single() ?: error("본문이 비었다")
 
-        // 사실 아닌 키는 **이 카드의 키 전수에서 사실 칸을 뺀 것**이다 — 목록을 복사하지 않는다.
-        NoticeFactsSample.assertKeyListsDisjoint(NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS + SUGGESTION_ONLY_KEYS)
         NoticeFactsSample.assertFactsIn(
             card,
             // **합쳤다가 다시 빼지 않는다**(후속 묶음 S-2′ · #262 N-6) — 그 전수가 바로 셋의

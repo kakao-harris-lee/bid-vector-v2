@@ -186,7 +186,6 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
 
         val row = get("").body?.single() ?: error("본문이 비었다")
 
-        NoticeFactsSample.assertKeyListsDisjoint(NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS)
         NoticeFactsSample.assertFactsIn(row, NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS)
     }
 
