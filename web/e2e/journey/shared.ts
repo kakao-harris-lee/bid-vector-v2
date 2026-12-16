@@ -593,6 +593,43 @@ export async function signOutThroughConfirm(page: Page): Promise<void> {
 }
 
 /**
+ * **가로로 넘치지 않는다** — 재는 식과 비교를 한 자리에(M18 후속 묶음 · 계약 D-1).
+ *
+ * 비교가 `<= 0` 인 것이 요점이다. 이 값은 **음수가 될 수 있다** — 스크롤바가 자리를 차지하면
+ * 문서의 폭이 뷰포트보다 좁게 잡힌다. `=== 0` 으로 적은 자리는 그 판에서 거짓으로 붉는다.
+ *
+ * **비교까지** 공유하는 까닭: 재는 함수만 나누고 비교를 각자 적으면 한쪽이 조용히 다른 뜻이
+ * 된다 — 실제로 그렇게 갈려 있었다(한 자리는 `=== 0`, 다른 자리는 `<= 0`).
+ */
+export function expectNoHorizontalOverflow(overflow: number, where: string): void {
+  expect(overflow, `${where}: 가로로 ${overflow}px 넘친다`).toBeLessThanOrEqual(0);
+}
+
+/**
+ * 연 편집 세션을 **조용히** 닫는다 — 다음 실행의 `begin` 을 막지 않으려는 치움이다.
+ *
+ * **치우다 던지지 않는다**(M18 후속 묶음 · 계약 D-5). 이 호출이 실패하는 자리는 이미 무언가
+ * 잘못된 뒤다 — 거기서 던지면 **원래 실패가 이 실패로 덮인다**(진단이 한 칸 밀린다). 그래서
+ * 결과를 보지 않고 삼킨다. 닫히지 않은 세션은 다음 실행의 `begin` 이 드러낸다.
+ *
+ * 네 자리가 같은 몸을 적고 있었다(어휘 되돌림 · 설정 · 시작하기 · 정렬). 중복 래칫은 **이 자리를
+ * 보지 않는다** — 그 web 축은 `web/src/**` 의 비-test 파일만 센다. 사본이 늘어도 게이트가 아니라
+ * 읽는 사람이 잡는 자리다.
+ */
+export async function cancelEditSessionQuietly(
+  page: Page,
+  sessionId: string,
+  headers: Record<string, string>,
+  commandId: string,
+): Promise<void> {
+  try {
+    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, { headers, data: { commandId } });
+  } catch {
+    // 삼킨다 — 위 문단의 까닭이다.
+  }
+}
+
+/**
  * 전략의 어휘 칸 하나를 **비운다** — 여정이 남긴 전역 상태를 되돌리는 자리다(M7/7E-2b).
  *
  * 화면이 아니라 **출하 API 로** 되돌린다: 실패 뒤 페이지가 어디에 있는지 알 수 없고, 되돌림은
@@ -639,13 +676,9 @@ export async function clearStrategyTerms(
     return { kind: 'blocked', why: '편집 세션 응답에 sessionId 가 없어 되돌릴 수 없었다' };
   }
   const stamp = Date.now();
-  const close = async (): Promise<void> => {
-    // 적용이 안 됐으면 **세션을 닫아** 다음 실행의 `begin` 을 막지 않는다.
-    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
-      headers,
-      data: { commandId: `teardown-cancel-${stamp}` },
-    });
-  };
+  // 적용이 안 됐으면 **세션을 닫아** 다음 실행의 `begin` 을 막지 않는다.
+  const close = async (): Promise<void> =>
+    cancelEditSessionQuietly(page, sessionId, headers, `teardown-cancel-${stamp}`);
   // **값 단계의 응답을 본다**(CR r1 LOW): 안 보면 그 거절이 다음 단계의
   // `INVALID_TRANSITION` 으로 나타나 「어느 단계가 막혔는가」가 한 칸 밀린다.
   const valued = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/value`, {

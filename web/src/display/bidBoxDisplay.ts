@@ -459,6 +459,8 @@ export const EXIT_REVERSIBILITY = {
 const EXIT_REVERSIBILITY_BY_STATE: Partial<Record<ExitActionKind, Partial<Record<BidCaseState, string>>>> = {
   REMOVE_FROM_BID_BOX: {
     DEFERRED: '「입찰함에서 빼기」는 다시 담아 되돌릴 수 있지만, 미뤄 둔 날짜는 돌아오지 않습니다',
+    // 상태의 이름은 **사전에서** 온다 — 같은 낱말이 두 곳에 살지 않는다.
+    PRICE_RECEIVED: `「입찰함에서 빼기」는 다시 담아 되돌릴 수 있지만, 「${BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label}」 상태는 돌아오지 않습니다`,
   },
 };
 
@@ -505,23 +507,39 @@ export const REMOVED_FROM_BID_BOX_TEXT = '입찰함에서 뺐습니다.';
  *
  * 그 조작이 부르는 것은 역전이가 아니라 **담기**다(같은 공고를 다시 담으면 서버가 그 건을
  * 되살린다 — 18E D-12). 「실행 취소」라 적으면 되돌림 전이를 부르는 형제들과 같은 말이 되는데,
- * 이쪽은 **돌아온 뒤의 상태가 다를 수 있다**(아래 [restoredNoticeTextOf]).
+ * 이쪽은 **돌아온 뒤의 상태가 다를 수 있다**(아래 [addedNoticeTextOf]).
  */
 export const RESTORE_TO_BID_BOX_LABEL = '다시 담기';
 
+/** 머리말의 종류 — **밖으로 나가지 않는다**(부르는 쪽은 글자 둘 가운데 하나를 고를 뿐이다). */
+type AddedNoticeOpening = 'added' | 'restored';
+
+const ADDED_NOTICE_OPENING: Readonly<Record<AddedNoticeOpening, string>> = {
+  added: '입찰함에 담았습니다.',
+  restored: '다시 담았습니다.',
+};
+
 /**
- * **다시 담은 답은 응답의 상태가 정한다**(D-12 ⓑ).
+ * **담은 뒤의 답은 응답의 상태가 정한다**(18E D-12 ⓑ · M18 후속 묶음 D-7′).
  *
  * 되살림은 담기의 문 안에서 걸리고 **마감 판정보다 먼저** 돈다(18E D-12). 그래서 빼 둔 사이에
  * 공고의 마감이 지났으면 그 건은 되살아난 **뒤** 곧 「마감 지남」이 된다 — 응답의 상태가
- * 「관심」이 아니다. 「관심으로 돌아옵니다」라고 미리 약속하지 않고 **받은 상태를 말한다**.
+ * 「관심」이 아니다. **처음 담는 것도 같다**: 이미 마감이 지난 공고를 담으면 응답이 곧 「마감
+ * 지남」이다(담기의 문이 그렇게 적는다 — 새로 담은 건도 그 판정을 지난다). 「관심으로
+ * 돌아옵니다」라고 미리 약속하지 않고 **받은 상태를 말한다**.
+ *
+ * **머리말은 둘, 꼬리는 하나다.** 처음 담는 자리와 다시 담는 자리는 **다른 말을 해야 한다** —
+ * 부르는 쪽이 **어느 걸음인지**를 안다(오늘 화면의 카드는 담기를, 입찰함의 그 자리는 되살림을
+ * 부른다). 응답만으로는 가르지 못한다 — 서버는 상태 코드로 새것과 이미 있던 것을 가르는데 web 의
+ * 질의 함수가 그 코드를 버린다(`OPEN-18FU-ADD-RESPONSE-NEW-VS-EXISTING`). 그런데
+ * 꼬리(상태를 말하는 문장)는 **같아야** 한다. 그래서 꼬리는 이 모듈 안에 숨고 밖으로 나가지
+ * 않는다 — 부르는 쪽은 **어느 머리말인지만** 고른다.
  *
  * 상태마다 새 문장을 짓지 않는다 — 이름은 [BID_CASE_STATE_DISPLAY] 의 그 행에서 온다.
  */
-export function restoredNoticeTextOf(state: BidCaseState): string {
-  return state === 'WATCHING'
-    ? '다시 담았습니다.'
-    : `다시 담았습니다. 지금 상태는 「${BID_CASE_STATE_DISPLAY[state].label}」입니다.`;
+export function addedNoticeTextOf(opening: AddedNoticeOpening, state: BidCaseState): string {
+  const head = ADDED_NOTICE_OPENING[opening];
+  return state === 'WATCHING' ? head : `${head} 지금 상태는 「${BID_CASE_STATE_DISPLAY[state].label}」입니다.`;
 }
 
 /**

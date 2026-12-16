@@ -1,7 +1,11 @@
 import { expect, test, type Page, type Request } from '@playwright/test';
 
 import { assertNoPrivateValues } from './privateValues';
-import { exitTargetsOf, measureInPage } from './touchMeasure';
+import {
+  exitTargetsOf,
+  measureInPage,
+  MIN_TOUCH_PX,
+} from './touchMeasure';
 
 import {
   ABSENT,
@@ -44,9 +48,6 @@ import {
  *
  * 하네스가 적어 준 실행 맥락은 **Playwright 산출물 밖**이다(D-7E-6).
  */
-
-/** 손가락이 닿아야 하는 최소 변(§6.5) — 터치 타깃 게이트와 같은 수다. */
-const MIN_TOUCH_PX = 44;
 
 /**
  * 그 자리에 선 내려놓기의 **기대 이름** — 그려진 **표지**에서 종류를 읽어 이 레인의 표로 옮긴다

@@ -13,7 +13,9 @@ import {
   type NoticeSummary,
 } from '../api/queries';
 import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
 import { Button, LinkButton } from '../components/Button';
+import { CARD_GRID_CLASS } from '../components/twoColumnShape';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { ToastHost, useToast } from '../components/Toast';
@@ -47,20 +49,6 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
 import { OnboardingBanner } from './OnboardingScreen';
-
-/**
- * 카드 목록의 격자 — **좁은 폭에서 트랙의 하한을 0 으로 둔다**(M18/18E 화면 걸음 D-31).
- *
- * 한 열일 때 `grid-template-columns` 가 없으면 트랙이 항목의 **min-content** 로 커진다. 카드는
- * `min-width: auto` 인 격자 항목이고 `overflow-wrap: break-word`(`break-words`)는 **보이는 줄만
- * 끊고 min-content 를 줄이지 않는다** — 그래서 상류 원문에 끊을 수 없는 긴 토막이 섞이면 카드가
- * 보이는 폭보다 넓어지고 문서 전체가 가로로 넘친다(실측: 390 폭에서 카드 440 · 문서 458 · 터치
- * 타깃 20 개가 뷰포트 밖). 하한을 0 으로 두면 트랙이 보이는 폭에 머물고 그 줄이 비로소 감긴다.
- *
- * 넓은 폭의 두 열은 **이미** 하한이 0 이라 무변동이다(`grid-cols-2` 가 `repeat(2, minmax(0,1fr))`).
- * 한 자리에 두는 까닭은 두 목록이 같은 선언을 쓰기 때문이다 — 사본 둘이면 한쪽만 고쳐진다.
- */
-const CARD_GRID_CLASS = 'grid grid-cols-1 content-start gap-3 md:grid-cols-2';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
 const PAGE_SIZE = 20;
@@ -548,8 +536,9 @@ export function TodayNoticesScreen() {
   const noticeSummary = noticePages?.[0];
   /*
     **차례는 질의 키에 든다**(계약 D-3) — 다른 차례의 응답이 같은 캐시 칸에 앉지 않는다. 그리고 그
-    덕에 **D-8 이 거저 선다**: 키가 바뀌면 그 키에 캐시된 장이 없어 `isPending` 이 참이 되고, 그래서
-    앞 차례의 목록이 새 차례인 것처럼 보이는 창이 **없다**(읽는 중 얼굴이 그 사이를 든다).
+    덕에 **D-8 이 거저 선다**: 앞 차례의 목록이 새 차례인 것처럼 보이는 창이 **없다**. 키와 캐시의
+    관계는 그 키를 짓는 자리가 말한다(`suggestionsQueryKey` 의 문단) — **처음 가는 길과 되돌아가는
+    길이 다르고**, 같은 주장을 길게 두 번 적지 않는다.
 
     기본일 때는 인자를 싣지 않는다 — 키에는 기본값이 들지만 **요청은 앞 판과 같다**.
 
@@ -609,9 +598,13 @@ export function TodayNoticesScreen() {
   const add = useMutation({
     mutationFn: (notice: NoticeSummary) =>
       addBidCase({ noticeNumber: notice.noticeNumber, noticeRound: notice.noticeRound, bidKind: BID_KIND }),
-    onSuccess: async () => {
+    onSuccess: async (opened) => {
       // 담기의 **역전이는 계약에 없다** — 그래서 토스트에 실행 취소를 두지 않는다(D-7E-5).
-      show({ text: '입찰함에 담았습니다.' });
+      //
+      // **답은 응답의 상태가 정한다**(M18 후속 묶음 D-7′). 앞 판은 고정 문장이라, 이미 마감이
+      // 지난 공고를 담으면 「담았습니다」만 서고 그 건이 곧 「마감 지남」인 것을 말하지 않았다 —
+      // 담기의 문이 **새로 담은 건도 그 판정을 지나게** 하므로 첫 담기에도 생긴다.
+      show({ text: addedNoticeTextOf('added', opened.state) });
       await queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) });
     },
     // 실패는 **서버 상태를 다시 읽고** 얼굴을 낸다(CR H-2) — 카드가 계속 「담기」를 보이면

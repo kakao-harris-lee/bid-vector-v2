@@ -129,6 +129,22 @@ describe('요소의 신원', () => {
   });
 
   /**
+   * **받은 설명을 버리지 않는다**(M18 후속 묶음 · 계약 D-9).
+   *
+   * 앞 판은 이 꼴이 `describedBy` 를 props 로 **받고 쓰지 않아**, 부르는 쪽은 설명을 걸었다고
+   * 믿는데 보조기기에는 닿지 않았다 — 타입이 받으므로 컴파일도 조용했다. 두 꼴을 **같은 줄로**
+   * 재서 한쪽만 거는 날 붉게 한다.
+   */
+  it.each([
+    ['버튼', <Button testId="probe" describedBy="why-1">누르기</Button>],
+    ['링크', <LinkButton to="/bids" testId="probe" describedBy="why-1">입찰함으로</LinkButton>],
+  ])('%s 이 받은 설명을 그대로 건다', (_name, node) => {
+    renderWithRouter(node);
+
+    expect(screen.getByTestId('probe').getAttribute('aria-describedby')).toBe('why-1');
+  });
+
+  /**
    * 둘이 **같은 표**를 쓴다. 사본이 생기면 버튼만 고치고 링크가 남는 꼴이 되고, 터치 타깃
    * 게이트는 그것을 한참 뒤(390px 실행)에야 말한다.
    */

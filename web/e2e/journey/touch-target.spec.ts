@@ -4,7 +4,11 @@ import { expect, test, type Page } from '@playwright/test';
 import { BUTTON_TONES, controlClass } from '../../src/components/Button';
 
 import { JOURNEY_SCREENS, statesOf } from './screens';
-import { journeyContext, signIn } from './shared';
+import {
+  expectNoHorizontalOverflow,
+  journeyContext,
+  signIn,
+} from './shared';
 import { computeBorderColorsInPage, measureControlBordersInPage } from './controlBorderMeasure';
 import { measureInPage, MIN_TOUCH_PX, type Measurement } from './touchMeasure';
 
@@ -91,8 +95,6 @@ const measure = async (page: Page): Promise<Measurement> => page.evaluate(measur
 const VIEWPORT = { width: 390, height: 844 } as const;
 
 test.use({ viewport: { ...VIEWPORT } });
-
-
 
 /**
  * **낮은 하한을 받는 자리 — 접두사가 아니라 열거된 testId 다**(M18/18R-2 · 계약 D-1 · 사후 리뷰 M-11).
@@ -458,7 +460,7 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
        */
       expect(offscreen, `${where}: 타깃이 뷰포트 밖으로 나간다`).toStrictEqual([]);
       expect(partiallyClipped, `${where}: 타깃에 부분 잘라내기가 걸려 상자로 잴 수 없다`).toStrictEqual([]);
-      expect(overflow, `${where}: 가로로 ${overflow}px 넘친다`).toBeLessThanOrEqual(0);
+      expectNoHorizontalOverflow(overflow, where);
       /**
        * ④ **이름 없는 컨트롤 0**(M14/14F r1 · cr M② · r2 v G2).
        *

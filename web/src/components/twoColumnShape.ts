@@ -1,5 +1,9 @@
 /**
- * 두 단 배치의 **모양 한 자리**(M14/14A) — 표지 이름과 클래스.
+ * 화면 **배치의 모양을 담는 한 자리**(M14/14A · M18 후속 묶음 D-12′) — 표지 이름과 클래스.
+ *
+ * 처음에는 두 단 배치만 들었고 지금은 **카드 목록의 격자 선언**도 든다(세 목록이 그것을 쓴다).
+ * 둘의 공통점은 「여러 화면이 같아야 하는 배치 글자」이고, 글자가 한 자리에 있어야 한쪽만
+ * 고치는 날이 오지 않는다.
  *
  * `TwoColumn.tsx` 와 **배치 게이트**가 이 모듈을 함께 읽는다. React 를 들이지 않는 이유가
  * 그것이다: 게이트는 Playwright 안에서 도므로 컴포넌트를 import 하면 JSX 런타임이 그 레인으로
@@ -35,3 +39,17 @@ export const TWO_COLUMN_RAIL_SLOT = 'rail';
 export const TWO_COLUMN_CONTAINER_CLASS = 'flex flex-col gap-4 md:flex-row md:items-start md:gap-6';
 export const TWO_COLUMN_BODY_CLASS = 'flex min-w-0 flex-1 flex-col gap-4';
 export const TWO_COLUMN_RAIL_CLASS = 'flex w-full min-w-0 flex-col gap-4 md:w-[300px] md:shrink-0';
+
+/**
+ * **카드 목록의 격자 — 한 자리**(M18 후속 묶음 · 계약 D-12′).
+ *
+ * `grid-cols-1` 이 요점이고 장식이 아니다. Tailwind 의 그 클래스는 `repeat(1, minmax(0, 1fr))`
+ * 이라 **한 열의 트랙 하한을 0** 으로 만든다. 그것이 없으면 좁은 폭의 암묵 열은 하한이
+ * `min-content` 이고, 끊을 수 없는 긴 토막 하나가 **문서를 가로로 넓힌다** — 줄바꿈 선언으로는
+ * 막지 못한다(`overflow-wrap` 은 보이는 줄만 끊고 min-content 를 줄이지 않는다).
+ *
+ * 오늘 화면의 두 목록이 이 선언을 들고 결과 화면의 목록은 들지 않아, **같은 꼴의 카드 목록이
+ * 한쪽에서만 안전**했다. 글자를 세 자리에 적는 대신 여기 한 자리에 둔다 — 그 트랙 선언을
+ * 여기서 걷으면 오늘 화면의 긴 토막 여정이 붉는다(뜻의 증인).
+ */
+export const CARD_GRID_CLASS = 'grid grid-cols-1 content-start gap-3 md:grid-cols-2';

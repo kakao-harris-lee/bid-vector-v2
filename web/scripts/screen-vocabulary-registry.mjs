@@ -175,12 +175,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '(종류, 상태) → 잃는 것을 말하는 줄 또는 없음. 표의 상수를 고르고 금액·시각·명령 글자를 만들지 않는다',
   },
-  // M18/18E 화면 걸음 D-12 ⓑ — 다시 담은 답. 상태의 **이름**을 사전에서 꺼내 한 문장에 끼우고,
+  // M18/18E 화면 걸음 D-12 ⓑ · M18 후속 묶음 D-7′ — 담은 뒤의 답. 머리말 둘(처음 담기 · 다시 담기)
+  // 가운데 하나를 고르고, 「관심」이 아니면 상태의 **이름**을 사전에서 꺼내 꼬리에 끼운다.
   // 금액·시각 원문을 만들지 않는다.
   {
-    key: 'display/bidBoxDisplay.ts#restoredNoticeTextOf',
+    key: 'display/bidBoxDisplay.ts#addedNoticeTextOf',
     kind: OTHER_AXIS,
-    why: '다시 담은 뒤 응답의 상태 → 알림 문면. 상태 이름을 사전에서 고르고 금액·시각·명령 글자를 만들지 않는다',
+    why: '담은 뒤 응답의 상태 → 알림 문면. 머리말을 표에서 고르고 상태 이름을 사전에서 고른다. 금액·시각·명령 글자를 만들지 않는다',
   },
   {
     key: 'display/bidBoxDisplay.ts#blankToServer',
