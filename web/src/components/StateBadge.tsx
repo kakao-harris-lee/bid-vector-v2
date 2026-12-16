@@ -39,9 +39,16 @@ import { StatusPill, pillClass } from './StatusPill';
 export function StateBadge({
   display,
   testId,
+  whyShownElsewhere = false,
 }: {
   readonly display: StateDisplay | undefined;
   readonly testId?: string;
+  /**
+   * **그 얼굴이 같은 문장을 이미 보이게 세웠다**(M18/18E 화면 걸음 D-24). 그러면 이 배지는 아래층을
+   * 들지 않는다 — 한 사실을 두 노드가 말하면 보조기기는 **설명과 본문에서 두 번** 받고, 펼침은 그
+   * 사본을 눈에도 보인다. 기본값이 거짓이라 부르는 다른 자리는 그대로다.
+   */
+  readonly whyShownElsewhere?: boolean;
 }) {
   // `useId` 를 쓴다 — 모듈 전역 카운터를 렌더 중에 올리는 것은 부수효과이고 리렌더 시점에
   // 따라 값이 달라진다(react-hooks 규칙이 그 자리를 잡았다).
@@ -50,8 +57,9 @@ export function StateBadge({
   const shown = display ?? unknownStateDisplay('표에 없음');
 
   // **아래층이 없으면 펼칠 것이 없다** — 빈 펼침 버튼을 두면 운영자가 눌러 보고 아무 일도
-  // 일어나지 않는다(가짜 affordance). 그 배지는 앞 판 그대로 글자다.
-  if (shown.why === undefined) {
+  // 일어나지 않는다(가짜 affordance). 그 배지는 앞 판 그대로 글자다. 그 얼굴이 같은 문장을 이미
+  // 보이게 세웠을 때도 같다 — 들 아래층이 **남의 자리에** 있다.
+  if (shown.why === undefined || whyShownElsewhere) {
     return (
       <StatusPill
         tone={shown.tone}

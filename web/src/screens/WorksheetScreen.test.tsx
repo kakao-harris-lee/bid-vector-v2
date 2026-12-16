@@ -3756,6 +3756,49 @@ describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => 
     expect(document.body.textContent).not.toContain('아직 입찰함에 없습니다');
   });
 
+  /**
+   * **한 사실은 한 번만 말한다**(계약 D-24). 상태 배지는 자기 사유를 **접근성 트리의 설명**으로
+   * 늘 나르고(접히면 시각 은폐 · 펼치면 보이는 글자), 이 얼굴은 그 **같은 문장**을 「다시 담기」
+   * 곁에 눈으로 보이게 세운다 — 그래서 보조기기는 두 번 듣고 배지를 펼치면 두 번 보인다.
+   *
+   * 증인은 **그 문장을 가진 노드의 수**다(「배지가 설명을 걷었다」가 아니다 — 계약이 허락한 다른
+   * 길, 배지의 설명이 보이는 그 줄을 가리키는 쪽도 같은 수를 낸다). 잎 노드만 센다: 조상은 그
+   * 문장을 **품을** 뿐이고, 그 차이를 세면 묶음을 하나 더 감싸는 것만으로 수가 는다.
+   *
+   * 이 얼굴의 다른 자리는 그 문장을 나르지 않는다 — 타임라인의 배지는 **행위자·명령**의 표를
+   * 쓰고(상태 표가 아니다) 요약 카드는 공고의 사실만 든다. 그래서 문서 전체를 세도 된다.
+   */
+  it('사유를 한 번만 말한다 — 그 문장을 가진 노드가 하나다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([REMOVED]);
+    renderScreen();
+
+    const note = await screen.findByTestId('worksheet-removed-note');
+    const sentence = stateDisplayOf('REMOVED_FROM_BID_BOX').why;
+    const carriers = [...document.querySelectorAll('*')].filter(
+      (one) => one.children.length === 0 && one.textContent === sentence,
+    );
+
+    // **비공허**: 그 문장이 서 있고(0 이 아니다) 그 자리가 **조작 없이 보이는** 줄이다.
+    expect(carriers, '그 문장을 가진 노드가 하나가 아니다').toStrictEqual([note]);
+    expect(note.className, '보이는 줄이 시각 은폐로 서 있다').not.toContain('sr-only');
+  });
+
+  /**
+   * **걷는 것은 이 얼굴뿐이다**(D-24 「다른 화면의 배지는 건드리지 않는다」). 담은 건의 머리에서는
+   * 배지가 그대로 2층 라벨이고 — 그 얼굴에는 사유를 보이게 세우는 줄이 없으므로 — 설명을 걷으면
+   * 그 사실을 말하는 자리가 **아예 사라진다**.
+   */
+  it('담은 건의 배지는 자기 설명을 그대로 든다', async () => {
+    mocked.listBidCases.mockResolvedValue([CASE]);
+    renderScreen();
+
+    const badge = await screen.findByTestId('worksheet-case-state');
+    const describedBy = badge.getAttribute('aria-describedby');
+    expect(describedBy, '담은 건의 배지에서 설명이 사라졌다').not.toBeNull();
+    expect(document.getElementById(describedBy ?? '')?.textContent).toBe(stateDisplayOf(CASE.state).why);
+  });
+
   /** 조작은 **「다시 담기」 하나**다 — 투찰로 가는 길을 세우지 않는다. */
   it('뺀 건의 조작은 다시 담기 하나이고 담기의 그 문을 부른다', async () => {
     mocked.listBidCases.mockResolvedValue([]);

@@ -1318,7 +1318,12 @@ export function WorksheetScreen() {
         <div className="flex min-w-0 flex-1 flex-col gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <StateBadge display={noticeStatusDisplayOf(notice.status)} testId="worksheet-notice-status" />
-            {bidCase === undefined ? null : <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" />}
+            {/* **뺀 건의 얼굴은 사유를 한 번만 말한다**(계약 D-24) — 그 얼굴이 같은 문장을 「다시
+                담기」 곁에 보이게 세우므로 배지는 그 아래층을 들지 않는다. 그 밖의 상태에서는
+                보이게 세우는 줄이 없어 배지가 그 사실을 말하는 **유일한** 자리다. */}
+            {bidCase === undefined ? null : (
+              <CaseStateBadge state={bidCase.state} testId="worksheet-case-state" whyShownElsewhere={wasRemoved} />
+            )}
             <span data-testid="worksheet-number" className="text-xs text-ink-soft">
               공고번호 {notice.noticeNumber} · 차수 {notice.noticeRound}
             </span>
