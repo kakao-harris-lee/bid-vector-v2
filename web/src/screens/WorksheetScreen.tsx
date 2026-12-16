@@ -1427,13 +1427,17 @@ export function WorksheetScreen() {
            자리에는 **읽지 못했다는 얼굴**을 세운다(이 화면이 이미 쓰는 그 얼굴이다). */
         removed.isError ? (
           <ErrorFace testId="worksheet-removed-error" onRetry={() => void removed.refetch()} />
-        ) : removed.isPending && removed.fetchStatus !== 'idle' ? (
-          /* **끝나기 전에는 단정하지 않는다**(M18/18E 화면 걸음 D-35). 그 읽기가 **도는 동안**
-             「아직 없다」를 그리면 뺀 건에 거짓이 서고(워크시트에서 빼는 순간마다 생기는 창이다)
-             그 자리에서 담으면 되살림인데 알림은 새로 담은 것처럼 말한다.
+        ) : removed.isFetching ? (
+          /* **돌고 있는 동안에는 단정하지 않는다**(M18/18E 화면 걸음 D-35 · D-38). 그 읽기가 도는
+             동안 「아직 없다」를 그리면 뺀 건에 거짓이 서고(워크시트에서 빼는 순간마다 생기는
+             창이다) 그 자리에서 담으면 되살림인데 알림은 새로 담은 것처럼 말한다.
 
-             `isPending` 만으로는 가르지 못한다 — 질의가 꺼져 있어도(`skipToken`) 참이다. 그래서
-             **그 읽기가 실제로 돌고 있는가**(`fetchStatus`)를 함께 본다. */
+             술어는 **「돌고 있는가」 하나**다. 앞 판은 `isPending` 과 and 로 묶어 사실상 **첫
+             적재**만 받았다 — 캐시에 앞서 받은 빈 결과가 있으면 `status` 가 `'success'` 로 남아
+             재조회 중에는 거짓이고, 한 방문 안에서 담았다 빼면 바로 그 갈래다. 질의가 꺼져
+             있으면 `'idle'` 이라 거짓이므로 「영원한 적재 얼굴」은 그 한 조건이 이미 막는다.
+
+             **이미 읽힌 뺀 건을 덮지 않는다**: 그 건의 가지가 이 분기보다 앞이다. */
           <Skeleton testId="worksheet-removed-loading" />
         ) : (
           <div className="flex flex-col gap-2">

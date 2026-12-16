@@ -3024,6 +3024,55 @@ describe('화면 C — 건을 내려놓는다', () => {
   );
 
   /**
+   * **그 읽기가 돌고 있는 동안에는 단정하지 않는다 — 다시 읽을 때도**(계약 D-38 · vr R2-M1 ·
+   * cr M-1′). 앞 판의 술어(`isPending && fetchStatus !== 'idle'`)는 사실상 **첫 적재**였다:
+   * 캐시에 앞서 받은 빈 결과가 있으면 `status` 가 `'success'` 로 남아 재조회 중에는 거짓이다.
+   *
+   * 그 갈래가 **한 방문 안에서** 실제로 선다 — 입찰함에 없는 공고를 열고(둘째 읽기가 `[]` 를
+   * 남긴다) 담았다가(질의가 꺼진다) 빼면, 질의가 다시 켜지며 **낡은 `[]` 위에서** 재조회가 돈다.
+   * 그 창에 「아직 입찰함에 없습니다」와 「입찰함에 담기」가 다시 서고, 그때 누르면 되살림인데
+   * 답은 새로 담은 것처럼 말한다.
+   */
+  it('담았다 뺀 뒤 다시 읽는 동안에도 「아직 없다」고 하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValueOnce([]);
+    mocked.listRemovedBidCases.mockResolvedValueOnce([]);
+    mocked.addBidCase.mockResolvedValue(CASE);
+    mocked.removeCaseFromBidBox.mockResolvedValue({ ...CASE, state: 'REMOVED_FROM_BID_BOX' });
+    renderScreen();
+
+    // ⓐ 없는 건의 얼굴 — 여기서 둘째 읽기가 `[]` 를 캐시에 남긴다.
+    fireEvent.click(await screen.findByTestId('worksheet-add-case'));
+
+    // ⓑ 담긴 뒤에는 그 질의가 꺼진다(기본 읽기에 건이 있다).
+    mocked.listBidCases.mockResolvedValue([CASE]);
+    await screen.findByTestId('worksheet-exit-REMOVE_FROM_BID_BOX');
+
+    // ⓒ 빼면 질의가 다시 켜지는데, 이번 읽기는 **끝나지 않는다**.
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockReturnValue(new Promise(() => undefined));
+    fireEvent.click(screen.getByTestId('worksheet-exit-REMOVE_FROM_BID_BOX'));
+
+    await screen.findByTestId('worksheet-removed-loading');
+    expect(document.body.textContent, '다시 읽는 동안 「없다」고 단정했다').not.toContain('아직 입찰함에 없습니다');
+    expect(screen.queryByTestId('worksheet-add-case'), '다시 읽는 동안 담기 버튼이 섰다').toBeNull();
+  });
+
+  /**
+   * **적재 얼굴은 단정할 데이터가 없을 때만 선다**(D-38 의 경계). 뺀 건이 **읽혀 있으면** 그
+   * 가지가 먼저 받으므로, 배경 재조회가 돌아도 그 얼굴이 적재 얼굴로 덮이지 않는다 — 분기의
+   * 차례가 그 성질이다(「뺀 건인가」가 「돌고 있는가」보다 앞이다).
+   */
+  it('뺀 건이 읽혔으면 적재 얼굴이 서지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([{ ...CASE, state: 'REMOVED_FROM_BID_BOX' }]);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-removed-note');
+    expect(screen.queryByTestId('worksheet-removed-loading'), '뺀 건의 얼굴이 적재 얼굴로 덮였다').toBeNull();
+    expect(screen.queryByTestId('worksheet-restore-case')).not.toBeNull();
+  });
+
+  /**
    * **상태가 잃는 것을 바꾸는 짝은 이 화면에서도 그 문장으로 선다**(계약 D-33 의 짝 축).
    *
    * 위의 전수는 「표시층이 내는 줄 집합과 같다」까지다 — 표의 그 행이 사라지면 **기본 문면으로
