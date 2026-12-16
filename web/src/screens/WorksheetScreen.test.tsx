@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { removedCasesQueryKey } from '../api/queryKeys';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
 import { addedNoticeTextOf } from '../display/bidBoxDisplay';
@@ -3092,14 +3093,37 @@ describe('화면 C — 건을 내려놓는다', () => {
    * 가지가 먼저 받으므로, 배경 재조회가 돌아도 그 얼굴이 적재 얼굴로 덮이지 않는다 — 분기의
    * 차례가 그 성질이다(「뺀 건인가」가 「돌고 있는가」보다 앞이다).
    */
-  it('뺀 건이 읽혔으면 적재 얼굴이 서지 않는다', async () => {
+  it('뺀 건이 읽혔으면 적재 얼굴이 서지 않는다 — 재조회가 도는 동안에도', async () => {
     mocked.listBidCases.mockResolvedValue([]);
-    mocked.listRemovedBidCases.mockResolvedValue([{ ...CASE, state: 'REMOVED_FROM_BID_BOX' }]);
-    renderScreen();
+    const removed = [{ ...CASE, state: 'REMOVED_FROM_BID_BOX' as const }];
+    mocked.listRemovedBidCases.mockResolvedValue(removed);
+    const { client } = renderScreen();
 
     await screen.findByTestId('worksheet-removed-note');
     expect(screen.queryByTestId('worksheet-removed-loading'), '뺀 건의 얼굴이 적재 얼굴로 덮였다').toBeNull();
     expect(screen.queryByTestId('worksheet-restore-case')).not.toBeNull();
+
+    /*
+      **이름이 말하는 것을 본문이 잰다**(M18 후속 묶음 · 계약 D-8). 앞 판은 「배경 재조회가 돌아도
+      덮이지 않는다」를 잠근다고 적었지만 **재조회를 한 번도 일으키지 않았다** — 적재 얼굴을 뺀 건
+      가지보다 앞에 두는 바꿔치우기가 그대로 초록이었다.
+
+      여기서 **끝나지 않는 재조회**를 건다. 그 사이 `isFetching` 이 참이고 장은 그대로이므로,
+      분기의 차례가 뒤집히면(「돌고 있는가」가 「뺀 건인가」보다 앞) 적재 얼굴이 선다.
+    */
+    mocked.listRemovedBidCases.mockReturnValue(new Promise(() => undefined));
+    await act(async () => {
+      void client.invalidateQueries({ queryKey: removedCasesQueryKey('REAL') });
+    });
+
+    await waitFor(() => {
+      expect(
+        client.isFetching({ queryKey: removedCasesQueryKey('REAL') }),
+        '재조회가 돌지 않아 이 단언이 공허하다',
+      ).toBeGreaterThan(0);
+    });
+    expect(screen.queryByTestId('worksheet-removed-loading'), '재조회 중에 적재 얼굴이 섰다').toBeNull();
+    expect(screen.queryByTestId('worksheet-restore-case'), '재조회 중에 뺀 건의 자리가 사라졌다').not.toBeNull();
   });
 
   /**

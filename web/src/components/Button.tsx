@@ -151,6 +151,7 @@ export function LinkButton({
   children,
   testId,
   ariaLabel,
+  describedBy,
   title,
   fullWidth,
 }: SharedProps & { readonly to: string }) {
@@ -159,6 +160,13 @@ export function LinkButton({
       to={to}
       data-testid={testId}
       aria-label={ariaLabel}
+      /*
+        **받아 놓고 버리지 않는다**(M18 후속 묶음 · 계약 D-9). 앞 판은 이 꼴이 `describedBy` 를
+        **props 로 받고 쓰지 않아**, 부르는 쪽은 설명을 걸었다고 믿는데 보조기기에는 닿지 않았다.
+        설명이 필요한 조작이 이동인 자리는 실제로 있다(「그 항목으로 간다」 류) — 받지 않게 좁히는
+        대신 **거는 쪽**을 골랐다. 링크에도 이 속성은 그대로 유효하다.
+      */
+      aria-describedby={describedBy}
       title={title}
       className={`${controlClass(tone, size)}${widthClass(fullWidth)}`}
     >
