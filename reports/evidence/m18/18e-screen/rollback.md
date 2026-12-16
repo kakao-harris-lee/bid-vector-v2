@@ -1,0 +1,60 @@
+# M18 / 18E 화면 걸음 — 되돌림
+
+## 원천과 전제
+
+복원 원천은 **main `d678b76fcf6329456e7d541605902beb2c157f17`** 이다(이 걸음이 병합한 고정 SHA —
+움직이는 `origin/main` 이 아니다).
+
+전제: **그 SHA 에 이 걸음이 없다.** 기계로 쟀다 — 이 걸음의 첫 산출물 커밋(`98a18b195`)이 그
+SHA 의 조상이 아니다(`merge-base --is-ancestor` 가 거짓).
+
+## 복원 명령
+
+```
+git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktree -- <아래 목록>
+```
+
+목록은 **기계 산출**이다(`git diff --name-status <원천>..<마지막 산출물 커밋>` 을 in_scope 경로로
+좁힌 것) — 손으로 적지 않는다. **42 경로**이고 그 가운데 둘이 신설(`A`)이다:
+`web/e2e/journey/case-removal.spec.ts` · `reports/evidence/m18/18e-screen/scope.md`. 나머지 40 은
+`web/src` · `web/e2e` · `web/scripts` · `web/config` · `docs/usecase/captures`(16 장 + manifest) ·
+`docs/discovery/capability-map.md` 의 수정이다.
+
+## 실측
+
+**실측 HEAD `ba4ab6950619a357d37e8ca3ccd63be423755ac7`** — 이 걸음의 **마지막 산출물 커밋**이다
+(캡처). 이 문서 뒤의 커밋은 **이 evidence 디렉터리만** 만진다.
+
+판정 SHA 와의 거리: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <복원 목록>` 이 **빈 출력**이
+아닐 수 있다 — 이 evidence 디렉터리가 목록 안에 있기 때문이다. 그 경로들은 전부 **원천에 없는
+신설 파일**이다(원천의 `reports/evidence/m18/18e-screen` 는 파일 0). 그 밖의 경로는 움직이지
+않았고, `git rev-list --merges <실측 HEAD>..<판정 SHA>` 도 빈 출력이다.
+
+버릴 clone 에서 ①~⑥ 을 실측했다(그 clone 은 측정 뒤 지웠다).
+
+| 걸음 | 결과 |
+| --- | --- |
+| ① 복원 명령 | exit 0 |
+| ② 상태 계수 | `D` 2 · `M` 40 (= 신설 둘 + 수정 마흔) |
+| ③ 원천과의 diff | **빈 출력**(트리 동일성 — 복원 대상 전수) |
+| ④ 컴파일 | `tsc` 둘 통과 |
+| ⑤ test | vitest **84 파일 / 2,773 통과** |
+| ⑥ 게이트 | `lint` · `gate:src-tree` · `api:types:check` · `gate:tests` 전부 exit 0 · 중복 래칫 web 축 0 / 허용 0 |
+
+## 표지 — 집합으로 센다
+
+어휘 grep 이 아니라 **항목 집합**으로 센다(상류가 같은 낱말을 쓰면 어휘 grep 은 조용히 공허해진다).
+
+**내 표지 0**(복원 뒤 전부 사라졌다): 여정 등록부의 이 걸음 spec · 그 spec 파일 · 표시 사전의
+빼기 종류 · 승인 조작 표의 빼기 경로 · 배지의 새 prop · 목록 격자 상수 · 이동 카드 표지 · 뺀 건
+사유 줄 표지 · 이 걸음이 세운 OPEN 행 · 이 evidence 디렉터리.
+
+**남의 표지 보존**(복원 뒤 그대로 선다): 18D 화면 걸음의 여정 등록 줄과 그 spec 파일 · 요약 카드
+컴포넌트와 그 링크 표지 · 그 걸음의 OPEN 행 · 그 걸음의 evidence 디렉터리. 수집 이중체는 항목
+**17**(이 걸음의 합성 공고만 빠지고 그쪽 표본 둘은 남는다) · 캡처 manifest 의 `head` 는 원천의
+것으로 돌아간다.
+
+## 지우는 범위
+
+이 걸음의 evidence 디렉터리(`reports/evidence/m18/18e-screen/`)뿐이다. 형제 아홉(같은 마일스톤의
+다른 걸음들 · `18d-screen` 포함)은 건드리지 않는다.
