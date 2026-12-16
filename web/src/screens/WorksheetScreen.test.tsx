@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
+import { EXIT_FROM_STATES, restoredNoticeTextOf } from '../display/bidBoxDisplay';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
@@ -190,6 +191,12 @@ beforeEach(() => {
   // M17/17D ③ — 워크시트는 **키로 공고 하나**를 읽는다(검색을 100건 불러 찾아내지 않는다).
   mocked.readNotice.mockResolvedValue(NOTICE);
   mocked.listBidCases.mockResolvedValue([CASE]);
+  /*
+    **뺀 건은 기본이 「없다」**(M18/18E 화면 걸음 D-11). 그 둘째 읽기는 기본 읽기에 그 공고의 건이
+    **없을 때만** 도는데, 이 파일에는 그 갈래를 만드는 test 가 여럿이다(담기 안내 · 걷어 낸 문구).
+    기본을 「없다」로 두면 그 자리들의 뜻이 그대로다 — 뺀 건을 재는 test 가 자기 자리에서 값을 세운다.
+  */
+  mocked.listRemovedBidCases.mockResolvedValue([]);
   /**
    * M17/17D — 되살림 셋의 **기본값은 「없다」**다. 기본을 「있다」로 두면 이 파일의 2천 개
    * 단언이 전부 복원된 화면을 보게 되고, 「요청 전에는 근거가 없다」를 재는 자리들이 조용히
@@ -2940,7 +2947,22 @@ describe('화면 C — 규칙 판본은 시행일로 보인다', () => {
  * 이미 가진 `resumeCase` 다. 새 사본을 만들지 않는 것이 이 자리의 요점이다.
  */
 describe('화면 C — 건을 내려놓는다', () => {
-  const EXIT_TEST_ID = { DEFER: 'worksheet-exit-DEFER', SKIP: 'worksheet-exit-SKIP' } as const;
+  /**
+   * 표지의 **자기 사본** — 화면의 표를 들여오면 그 표가 틀려도 대조가 초록이다(이 레인의 관례).
+   *
+   * 사본인 만큼 **낡을 수 있다**: 종류가 늘었는데 여기 빠지면 아래 루프의 모집단이 조용히 좁아지고
+   * 「그려진 집합이 표와 같다」가 새 종류를 **빼고도** 맞는다. 그래서 바로 아래에서 키 집합을
+   * 화면의 표와 맞댄다(M18/18E 화면 걸음).
+   */
+  const EXIT_TEST_ID = {
+    DEFER: 'worksheet-exit-DEFER',
+    REMOVE_FROM_BID_BOX: 'worksheet-exit-REMOVE_FROM_BID_BOX',
+    SKIP: 'worksheet-exit-SKIP',
+  } as const;
+
+  it('표지 사본의 키가 화면의 내려놓기 종류와 같다 — 사본이 낡으면 아래가 좁아진다', () => {
+    expect([...Object.keys(EXIT_TEST_ID)].sort()).toStrictEqual([...Object.keys(EXIT_FROM_STATES)].sort());
+  });
 
   /** 상태 전수 — 표가 정한 집합과 **화면이 그린 집합**이 같은지 본다(화면이 상태를 보고 고르지 않는다). */
   it.each(Object.keys(BID_CASE_STATE_DISPLAY) as readonly queries.BidCase['state'][])(
@@ -2951,7 +2973,8 @@ describe('화면 C — 건을 내려놓는다', () => {
       await screen.findByTestId('worksheet-case-state');
 
       const expected = exitsOf(state).map((one) => one.kind);
-      const drawn = (['DEFER', 'SKIP'] as const).filter(
+      // **종류를 손으로 적지 않는다**(M18/18E 화면 걸음) — 표지 표의 키에서 돈다.
+      const drawn = (Object.keys(EXIT_TEST_ID) as readonly (keyof typeof EXIT_TEST_ID)[]).filter(
         (kind) => screen.queryByTestId(EXIT_TEST_ID[kind]) !== null,
       );
 
@@ -2984,7 +3007,12 @@ describe('화면 C — 건을 내려놓는다', () => {
         return;
       }
       expect(line, `${state}: 되돌림 문면이 없다`).not.toBeNull();
-      expect(line?.textContent).toBe(expected.join(' · '));
+      /*
+        **한 문장이 한 줄이다**(M18/18E 화면 걸음 D-13 — 의도한 변화). 앞 판은 토막을 가운뎃점으로
+        이은 한 글자였고 이 단언도 그 합을 맞댔다. 종류가 셋이 되면서 좁은 폭에서 세 문장이 한
+        덩어리로 읽히므로 줄마다 그린다 — 그래서 **줄 집합**을 맞댄다(합이 아니라).
+      */
+      expect([...(line?.querySelectorAll('p') ?? [])].map((one) => one.textContent)).toStrictEqual([...expected]);
       expect(line?.className, `${state}: 되돌림 문면을 시각 은폐로 내렸다`).not.toMatch(/\bsr-only\b/u);
     },
   );
@@ -3663,5 +3691,102 @@ describe('화면 C — 걷어 낸 문구가 화면에 없다 (17A D-1 · r1 M-1)
     expect(text).not.toContain('서버가');
     expect(text).not.toContain('(선언)');
     expect(output.tagName).toBe('OUTPUT');
+  });
+});
+
+/**
+ * **뺀 건의 워크시트**(M18/18E 화면 걸음 D-11).
+ *
+ * 서버의 기본 읽기는 뺀 건을 내지 않는다 — 그래서 앞 판의 이 화면은 그 건에 「이 공고는 **아직**
+ * 입찰함에 없습니다」라고 말했다(담은 적이 있으니 거짓이다). 기본 읽기에 그 공고의 건이 **없을
+ * 때만** 뺀 상태로 한 번 더 읽는다.
+ */
+describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => {
+  const REMOVED: queries.BidCase = { ...CASE, state: 'REMOVED_FROM_BID_BOX' };
+
+  it('담은 건의 워크시트에서는 그 둘째 읽기가 돌지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([CASE]);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-case-state');
+    expect(mocked.listRemovedBidCases, '담은 건에서 둘째 읽기가 돌았다 — 비용이 0 이 아니다').not.toHaveBeenCalled();
+  });
+
+  it('뺀 건이면 그 상태와 사유를 말하고 「아직 없다」고 하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([REMOVED]);
+    renderScreen();
+
+    expect((await screen.findByTestId('worksheet-case-state')).textContent).toContain(
+      stateDisplayOf('REMOVED_FROM_BID_BOX').label,
+    );
+    const note = await screen.findByTestId('worksheet-removed-note');
+    expect(note.textContent).toBe(stateDisplayOf('REMOVED_FROM_BID_BOX').why);
+    // 앞 판의 거짓말이 돌아오지 않는다.
+    expect(screen.queryByTestId('worksheet-add-case'), '뺀 건에 「아직 없다」 자리가 섰다').toBeNull();
+    expect(document.body.textContent).not.toContain('아직 입찰함에 없습니다');
+  });
+
+  /** 조작은 **「다시 담기」 하나**다 — 투찰로 가는 길을 세우지 않는다. */
+  it('뺀 건의 조작은 다시 담기 하나이고 담기의 그 문을 부른다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([REMOVED]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'WATCHING' });
+    renderScreen();
+
+    const restore = await screen.findByTestId('worksheet-restore-case');
+    // 내려놓기도 투찰로 가는 조작도 서지 않는다(그 상태의 표가 둘 다 없음이다).
+    expect(screen.queryByTestId('worksheet-exit-REMOVE_FROM_BID_BOX')).toBeNull();
+    expect(screen.queryByTestId('worksheet-exit-SKIP')).toBeNull();
+
+    fireEvent.click(restore);
+
+    await waitFor(() =>
+      expect(mocked.addBidCase).toHaveBeenCalledWith({
+        noticeNumber: NOTICE.noticeNumber,
+        noticeRound: NOTICE.noticeRound,
+        bidKind: 'REAL',
+      }),
+    );
+  });
+
+  /** **응답의 상태가 답을 정한다**(D-12 ⓑ) — 빼 둔 사이에 마감이 지난 갈래. */
+  it('다시 담은 답이 응답의 상태를 말한다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([REMOVED]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'DEADLINE_PASSED_UNRECORDED' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-restore-case'));
+
+    await waitFor(() =>
+      expect((screen.getByTestId('toast').textContent ?? '')).toContain(
+        restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED'),
+      ),
+    );
+  });
+
+  /**
+   * **둘째 읽기가 실패하면 「아직 없다」고 단정하지 않는다**(D-11 의 마지막 문장). 그 자리에는
+   * 읽지 못했다는 얼굴을 세운다 — 뺀 건인지 아닌지를 **모르는** 상태이기 때문이다.
+   */
+  it('둘째 읽기가 실패하면 없다고 단정하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
+    renderScreen();
+
+    await screen.findByTestId('worksheet-removed-error');
+    expect(document.body.textContent).not.toContain('아직 입찰함에 없습니다');
+    expect(screen.queryByTestId('worksheet-add-case')).toBeNull();
+  });
+
+  /** 뺀 건도 아니면 그때야 「아직 없다」가 참이다 — 그 자리는 그대로 선다. */
+  it('뺀 건도 아니면 「아직 없다」와 담기가 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockResolvedValue([]);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-add-case');
+    expect(document.body.textContent).toContain('아직 입찰함에 없습니다');
   });
 });
