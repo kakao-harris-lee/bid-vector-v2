@@ -199,6 +199,21 @@ RUN set -eu; \
 # 거짓이 된다. 위 `libgomp1` 블록의 ⓑ 가 말한 「엉뚱한 사유로 끊긴다」는 **dpkg 가 이름조차 모르는**
 # 패키지의 경우(exit 1)이고, 이쪽은 끊기는 자리가 다르다(둘 다 실측). 방향은 둘 다 fail-closed 다.
 #
+# chore(2026-12-16) — `CVE-2026-150246`(HIGH, shadow 계열 둘 `login`·`passwd` 1:4.13+dfsg1-1+deb12u2)이
+# **일곱째로** 같은 자리를 붉혔다. 앞 회차들과 같은 처방이다 — 수정판 **1:4.13.1+dfsg1-0+deb12u1** 이
+# `bookworm-security` 에 있으므로(고정 베이스에서 `apt-cache policy` 의 Candidate 로 둘 다 실측) 상향
+# 목록과 하한 행을 각각 둘 늘린다. 둘 다 이 베이스에 **이미 깔려 있다**(실측) — `--only-upgrade` 가
+# 새로 까는 것은 0 이다.
+#
+# 하한에 epoch `1:` 이 붙는다 — 설치판·수정판 **양쪽에** 붙어 있어서(위 ④ 의 `zlib1g` 와 같은 꼴이고,
+# 12-10 의 `bsdutils` 처럼 스캐너 쪽만 빠진 경우와는 다르다) 그대로 옮겨 적으면 맞다. 그래도 하한의
+# 출처는 스캐너의 칸이 아니라 `dpkg-query` 가 내는 문자열이라는 규율은 같다.
+#
+# 이 둘은 **upstream 판 성분이 바뀐다**(`4.13` → `4.13.1`). 앞 여섯 회차는 전부 debian revision
+# (`+debNuM`)만 올랐으므로, 이 회차는 「같은 upstream 에 보안 패치만」이 아니라 상류 점판이 들어온다 —
+# 거동 축은 그래서 스모크에만 기대지 않고 이미지 안에서 그 둘의 판을 직접 뽑아 적는다.
+# 실측은 `reports/evidence/chore/cve-go-stdlib-xnet-shadow-20261216/`.
+#
 # **하한은 설치 인자가 아니라 `dpkg --compare-versions` 로 닫는다.** `apt-get install` 에는 apk 의
 # `'curl>=8.23.0-r0'` 같은 하한 문법이 없고 `pkg=<판>` 정확 고정뿐인데, 정확 고정은 security pocket
 # 이 다음 판으로 갈아치우는 날 **모든 빌드를 붉힌다**(web·proxy 가 apk 하한을 고른 것과 같은 사유).
@@ -232,7 +247,7 @@ RUN set -eu; \
 #    내려 적거나 상류 버전 성분만 비교한다.
 RUN set -eu; \
     apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra; \
+    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0 libpam0g libpam-modules libpam-modules-bin libpam-runtime libzstd1 zlib1g libc6 libc-bin bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra login passwd; \
     for floor in 'apt 2.6.2 CVE-2026-109518' 'libapt-pkg6.0 2.6.2 CVE-2026-109518' \
                  'libpam0g 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-modules 1.5.2-6+deb12u3 CVE-2025-6020' \
                  'libpam-modules-bin 1.5.2-6+deb12u3 CVE-2025-6020' 'libpam-runtime 1.5.2-6+deb12u3 CVE-2025-6020' \
@@ -242,7 +257,8 @@ RUN set -eu; \
                  'bsdutils 1:2.38.1-5+deb12u4 CVE-2026-53613' 'libblkid1 2.38.1-5+deb12u4 CVE-2026-53613' \
                  'libmount1 2.38.1-5+deb12u4 CVE-2026-53613' 'libsmartcols1 2.38.1-5+deb12u4 CVE-2026-53613' \
                  'libuuid1 2.38.1-5+deb12u4 CVE-2026-53613' 'mount 2.38.1-5+deb12u4 CVE-2026-53613' \
-                 'util-linux 2.38.1-5+deb12u4 CVE-2026-53613' 'util-linux-extra 2.38.1-5+deb12u4 CVE-2026-53613'; do \
+                 'util-linux 2.38.1-5+deb12u4 CVE-2026-53613' 'util-linux-extra 2.38.1-5+deb12u4 CVE-2026-53613' \
+                 'login 1:4.13.1+dfsg1-0+deb12u1 CVE-2026-150246' 'passwd 1:4.13.1+dfsg1-0+deb12u1 CVE-2026-150246'; do \
         set -- $floor; \
         cur="$(dpkg-query -f '${Version}' -W "$1")"; \
         dpkg --compare-versions "$cur" ge "$2" \
