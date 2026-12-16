@@ -106,17 +106,55 @@ _CD_SHAPE = re.compile(r"(?:^|[(;&|]\s*)cd\s")
 # D-1 의 조건 — 글자로 든다.
 CONDITION_JOB = "check"
 CONDITION_STEP_ID = "ci-only-s20-condition"
-CONDITION_OUTPUT = "full"
+# 출력 이름(`full`)은 따로 들지 않는다 — 아래 조건식과 쓰기 줄의 글자 안에 들어 있다.
 CONDITION_IF = "${{ steps.ci-only-s20-condition.outputs.full == 'true' }}"
 CONDITION_IF_USES = 4  # S-20 과 **그것만을 위한 전제 셋**(Node 툴체인 · web 설치 · 브라우저 apt)
-CONDITION_CASE_LINE = (
-    "tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)"
+# 조건 step 의 **판정 모양** — 어느 이벤트가 통째로 돌고, 어느 경로가 그것을 깨우는가. 저마다 그
+# 블록에 **한 번씩** 있어야 한다. 그 밖의 줄(사람에게 찍는 문면·git 배관)은 들지 않는다 — 셈이
+# 맞는지는 그 step 을 네 입력으로 돌려 재고(걸음 3), 틀리면 main 의 run 이 증인이다.
+CONDITION_HELD_LINES: tuple[str, ...] = (
+    'if [ "$EVENT_NAME" != pull_request ]; then',
+    "tools/one-command-check.sh | .github/workflows/ci.yml | tools/one-command-parity.py)",
+)
+# `$GITHUB_OUTPUT` 에 쓰는 줄의 **집합 등식**. 한 갈래만 거짓으로 바꾸는 편집(= main 의 push 가
+# 조용히 S-20 을 건너뛰는 길)을 「어디엔가 full=true 가 있다」로는 잡지 못한다 — 실측으로 열렸다.
+CONDITION_WRITE_LINES: frozenset[str] = frozenset(
+    {
+        'echo "full=true" >> "$GITHUB_OUTPUT"',
+        'echo "full=${full}" >> "$GITHUB_OUTPUT"',
+    }
 )
 S20_COMMAND = "./tools/one-command-check.sh"
 
 
 class Unmeasurable(Exception):
     """잴 수 없다 — 「어긋났다(1)」가 아니라 「판정 불가(2)」로 나가는 모든 사유."""
+
+
+class StrictLoader(yaml.SafeLoader):
+    """**중복 키를 받지 않는다.** PyYAML 은 같은 키가 둘이면 조용히 마지막을 고르는데, Actions 가
+    고르는 값은 그렇지 않을 수 있다 — 그 순간 「파서가 푼 구조가 곧 사실」이라는 이 게이트의 전제가
+    깨진다(실측에서 열린 자리: job 에 `defaults:` 를 한 번 더 두면 뒤의 것만 남았다)."""
+
+
+def _no_duplicate_keys(loader: yaml.SafeLoader, node: yaml.MappingNode, deep: bool = False) -> Any:
+    seen = set()
+    for key_node, _value in node.value:
+        key = loader.construct_object(key_node, deep=deep)
+        try:
+            duplicate = key in seen
+        except TypeError as exc:  # 해시할 수 없는 키 — 읽지 못하는 표기다
+            raise Unmeasurable(f"매핑 키를 읽지 못한다: {key!r}") from exc
+        if duplicate:
+            raise Unmeasurable(f"같은 매핑에 키 {key!r} 가 둘이다 — 어느 값이 서는지 정해지지 않는다")
+        seen.add(key)
+    return yaml.SafeLoader.construct_mapping(loader, node, deep=deep)
+
+
+StrictLoader.add_constructor(
+    yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG,
+    lambda loader, node: _no_duplicate_keys(loader, node),
+)
 
 
 def _default_shell(node: Any) -> bool:
@@ -154,7 +192,7 @@ class CiSide:
 
     def __init__(self, path: Path) -> None:
         try:
-            doc = yaml.safe_load(path.read_text(encoding="utf-8"))
+            doc = yaml.load(path.read_text(encoding="utf-8"), Loader=StrictLoader)
         except (OSError, UnicodeDecodeError, yaml.YAMLError) as exc:
             raise Unmeasurable(f"{path}: 워크플로를 읽지 못한다: {exc}") from exc
         if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), dict):
@@ -198,12 +236,10 @@ class CiSide:
             step_id = step.get("id")
             if step_id is not None and not isinstance(step_id, str):
                 raise Unmeasurable(f"{where}: id 가 문자열이 아니다: {step_id!r}")
-            condition = step.get("if")
-            if condition is not None:
-                if not isinstance(condition, str):
-                    raise Unmeasurable(f"{where}: if 가 문자열이 아니다: {condition!r}")
-                if condition == CONDITION_IF:
-                    self.if_uses += 1
+            # `if: false` 는 YAML 의 참거짓이라 문자열이 아니다 — 그래도 **그 키가 있다는 것**이
+            # ⓔ 가 막는 것이다(꼴이 아니라 자리). 든 조건식은 글자가 같을 때만 센다.
+            if step.get("if") == CONDITION_IF:
+                self.if_uses += 1
             is_ci_only = bool(step_id) and str(step_id).startswith(CI_ONLY_PREFIX)
             if is_ci_only:
                 ci_only.add(str(step_id))
@@ -296,17 +332,16 @@ def _condition_violations(ci: CiSide) -> list[str]:
         lines.append(f"  job {CONDITION_JOB} 에 조건 step({CONDITION_STEP_ID})이 없다")
     else:
         bodies = [line.strip() for line in _run_lines(ci.condition_run)]
-        if f"{CONDITION_OUTPUT}=true" not in ci.condition_run:
-            lines.append(f"  조건 step 이 {CONDITION_OUTPUT}=true 를 내는 자리가 없다 — 언제나 거짓이다")
-        writes = [line for line in bodies if '>> "$GITHUB_OUTPUT"' in line]
-        if not writes:
-            lines.append("  조건 step 이 $GITHUB_OUTPUT 에 아무것도 쓰지 않는다")
-        for line in writes:
-            if f"{CONDITION_OUTPUT}=" not in line:
-                lines.append(f"  조건 step 이 {CONDITION_OUTPUT} 아닌 출력을 쓴다: {line}")
-        if bodies.count(CONDITION_CASE_LINE) != 1:
+        for held in CONDITION_HELD_LINES:
+            if bodies.count(held) != 1:
+                lines.append(
+                    f"  조건 step 의 판정 모양이 든 것과 다르다({bodies.count(held)} 건): {held}"
+                )
+        writes = frozenset(line for line in bodies if '>> "$GITHUB_OUTPUT"' in line)
+        if writes != CONDITION_WRITE_LINES:
             lines.append(
-                f"  조건 step 에 통째로 도는 경로 셋이 든 줄이 하나가 아니다(든 것: {CONDITION_CASE_LINE})"
+                f"  조건 step 의 $GITHUB_OUTPUT 쓰기 줄이 든 집합과 다르다 — 찾음 {sorted(writes)}"
+                f" · 듦 {sorted(CONDITION_WRITE_LINES)}"
             )
     if ci.if_uses != CONDITION_IF_USES:
         lines.append(
