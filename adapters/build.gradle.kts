@@ -163,6 +163,12 @@ tasks.test {
     val readonlyRoleFootprintSql = layout.settingsDirectory.file("tools/census/readonly-role-footprint.sql")
     inputs.file(readonlyRoleFootprintSql).withPropertyName("readonlyRoleFootprintSql")
     systemProperty("bidvector.census.footprintSql", readonlyRoleFootprintSql.asFile.absolutePath)
+    // M18 후속 묶음 S-1′ — 유효 차수 조사 질의도 같은 꼴로 건다. `CandidateCensusParityTest` 가 그
+    // 파일에서 「뒤」를 세는 줄을 뽑아 돌려 출하 포트의 `scanned` 와 맞댄다. **선언 입력이 요점이다**:
+    // 걸지 않으면 질의만 고친 변경에서 이 task 가 UP-TO-DATE 로 건너뛰어 그 변경을 아무도 보지 못한다.
+    val effectiveRoundCensusSql = layout.settingsDirectory.file("tools/census/effective-round-cancel-census.sql")
+    inputs.file(effectiveRoundCensusSql).withPropertyName("effectiveRoundCensusSql")
+    systemProperty("bidvector.census.effectiveRoundSql", effectiveRoundCensusSql.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
