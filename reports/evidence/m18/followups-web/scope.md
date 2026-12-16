@@ -8,7 +8,7 @@
 ```yaml
 milestone: M18
 slice: followups-web
-base_sha: 09e27bb24263207eb86ccd548a9bf539e30e8962   # main — 18C 화면 걸음(#264) 머지 커밋
+base_sha: fa1c27fb604cf72b194a5e75d70915de609464d5   # main — M18 종결 PR(#266) 머지 커밋. 착수 base 는 09e27bb24 였고 걸음 3 앞에서 한 번 병합해 원천을 이 커밋으로 옮겼다
 head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다>
 in_scope:
   - web/src/                      # 오늘 화면 · 결과 화면 · 표시층 · 공용 버튼 · 그 test

@@ -527,7 +527,8 @@ export const RESTORE_TO_BID_BOX_LABEL = '다시 담기';
  *
  * 상태마다 새 문장을 짓지 않는다 — 이름은 [BID_CASE_STATE_DISPLAY] 의 그 행에서 온다.
  */
-export type AddedNoticeOpening = 'added' | 'restored';
+/** 머리말의 종류 — **밖으로 나가지 않는다**(부르는 쪽은 글자 둘 가운데 하나를 고를 뿐이다). */
+type AddedNoticeOpening = 'added' | 'restored';
 
 const ADDED_NOTICE_OPENING: Readonly<Record<AddedNoticeOpening, string>> = {
   added: '입찰함에 담았습니다.',
