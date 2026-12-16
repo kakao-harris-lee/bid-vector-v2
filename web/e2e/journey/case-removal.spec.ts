@@ -182,11 +182,29 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   expect(final.state, '되살림이 「나중에」로 돌아갔다 — 곁줄의 문면이 거짓이 된다').not.toBe(deferredRow.state);
   expect(final.state).toBe(restored.state);
 
-  /* ⑧ 타임라인이 그 걸음들을 든다 — 담음·뺌·다시 담음이 줄로 남는다(삭제가 아니다). */
-  const timeline = page.getByTestId('worksheet-timeline');
-  await expect(timeline).toBeVisible();
-  const rows = await timeline.getByRole('listitem').count();
-  expect(rows, '타임라인이 걸음들을 담지 않았다').toBeGreaterThanOrEqual(3);
+  /*
+    ⑧ **타임라인이 그 걸음들을 든다** — 빼기는 삭제가 아니므로 줄이 남는다.
+
+    그 화면을 다시 열어 **같은 실행의 응답**을 받고 그린 줄 수와 맞댄다(이 레인의 규율 — 기대 수를
+    spec 에 적지 않는다). 담음 · 뺌 · 다시 담음 · 나중에 · 뺌 · 다시 담음이 쌓였으므로 그 수는
+    걸음을 따라 자란다.
+  */
+  const listed = page.waitForResponse(
+    (one) => one.url().includes('/timeline') && one.request().method() === 'GET' && one.status() === 200,
+  );
+  await page.goto(`/notices/${encodeURIComponent(OWN_NOTICE)}/000`);
+  // 응답은 **줄의 배열 그대로**다(봉투가 없다 — 그 끝점의 계약이 그렇다).
+  const entries = (await (await listed).json()) as readonly { readonly toState: string }[];
+  const timeline = page.getByTestId('timeline');
+
+  await expect(timeline.getByRole('listitem')).toHaveCount(entries.length);
+  expect(entries.length, '타임라인이 걸음들을 담지 않았다').toBeGreaterThanOrEqual(3);
+  // **뺀 걸음이 기록에 남아 있다**(삭제가 아니다) — 그 상태로 센다.
+  expect(
+    entries.filter((one) => one.toState === removed.state).length,
+    '뺀 걸음이 타임라인에 없다',
+  ).toBeGreaterThan(0);
+  await expect(timeline).toContainText(stateLabel(removed.state));
 
   /*
     ⑨ **전역 상태를 되돌린다** — 내 건을 **빼 둔 채로** 끝낸다.
@@ -205,7 +223,21 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   const cleared = ((await (await clearing).json()) as BidCaseRow).state;
   expect(cleared, '마지막 빼기의 상태가 앞의 것과 다르다').toBe(removed.state);
 
-  const after = await openBidBox(page);
+  /*
+    **화면이 먼저 따라오기를 기다린 뒤 수를 읽는다.** 입찰함으로 가며 집은 첫 목록 응답은 그 전에
+    떠난 조회일 수 있다 — 빼기의 무효화가 워크시트에서도 재조회를 내므로 둘이 겹친다(실측: 그
+    응답이 뺀 건을 아직 담고 있었다). 카드의 사라짐은 자동 대기가 받고, 수는 **다시 불러온**
+    목록에서 읽는다.
+  */
+  await openBidBox(page);
+  await expect(page.getByTestId(`bid-case-${opened.caseId}`), '뺀 건의 카드가 남아 있다').toHaveCount(0);
+
+  const fresh = page.waitForResponse(
+    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
+  );
+  await page.reload();
+  const after = (await (await fresh).json()) as BidCaseRow[];
+
   expect(after.map((one) => one.caseId), '뺀 건이 입찰함에 남아 있다').not.toContain(opened.caseId);
   // **시작 값으로 돌아왔다** — 남의 여정이 기대는 수가 그대로다.
   expect(after.length, '입찰함 안의 건 수가 시작 값으로 돌아오지 않았다').toBe(started);
