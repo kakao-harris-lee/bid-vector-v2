@@ -8,7 +8,7 @@
 ```yaml
 milestone: M18
 slice: followups-web
-base_sha: fa1c27fb604cf72b194a5e75d70915de609464d5   # main — M18 종결 PR(#266) 머지 커밋. 착수 base 는 09e27bb24 였고 걸음 3 앞에서 한 번 병합해 원천을 이 커밋으로 옮겼다
+base_sha: f348defbd928f91157e19bac3f85aed40857d890   # main — 형제 묶음(#267) 머지 커밋. 착수 base 는 09e27bb24 였고 main 을 두 번 병합했다(#266 뒤 fa1c27fb6 · #267 뒤 이 커밋). 복원 원천도 이 커밋이다
 head_sha: <판정 SHA 는 PR 의 리뷰·조치 코멘트가 든다>
 in_scope:
   - web/src/                      # 오늘 화면 · 결과 화면 · 표시층 · 공용 버튼 · 그 test
