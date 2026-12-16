@@ -6,32 +6,36 @@
 
 ```
 $ git rev-parse HEAD
-91e2c4a22f930629ac58f9fba7a97714a30d1320
-$ git cat-file -t 91e2c4a22f930629ac58f9fba7a97714a30d1320
+367b2106a9f267551e4340b437b7e91cb6dd1ec9
+$ git cat-file -t 367b2106a9f267551e4340b437b7e91cb6dd1ec9
 commit
-$ git cat-file -t fa1c27fb604cf72b194a5e75d70915de609464d5
+$ git cat-file -t f348defbd928f91157e19bac3f85aed40857d890
 commit
 ```
 
 - **실측 HEAD**: 위 첫 줄 — **복원 대상을 마지막으로 만진 커밋**이다(`git log -1 -- <복원 경로들>`
   이 낸 커밋). 장부·캡처를 만지는 커밋은 전부 이 앞에 있다.
-- **복원 원천**: 위 셋째 줄 — 걸음 3 앞에서 main 을 한 번 병합하며 원천을 그 커밋으로 옮겼다.
-  움직이는 `origin/main` 이 아니라 고정 SHA 다.
+- **복원 원천**: 위 셋째 줄 — main 을 **두 번** 병합하며 원천을 그때마다 옮겼다(아래). 움직이는
+  `origin/main` 이 아니라 고정 SHA 다.
 
 ## 원천을 옮겼으므로 단언 셋
 
 ```
-$ git merge-base --is-ancestor 152b5fe79 fa1c27fb6
+$ git merge-base --is-ancestor 152b5fe79 f348defbd
 exit=1                     ① 원천에 이 묶음의 첫 산출물 커밋이 없다
-$ git ls-tree -r --name-only fa1c27fb6 -- reports/evidence/m18/followups-web | grep -c ''
+$ git ls-tree -r --name-only f348defbd -- reports/evidence/m18/followups-web | grep -c ''
 0                          ② 원천에 이 묶음의 evidence 디렉터리가 없다
-$ git diff --name-only 09e27bb24 fa1c27fb6 -- <in_scope 경로들>
-docs/discovery/capability-map.md     ③ **비지 않는다**
+$ git diff --name-only fa1c27fb6 f348defbd -- <in_scope 경로들>
+                           ③ **빈 출력** — 이번 이동은 복원 대상을 건드리지 않았다
 ```
 
-**③ 이 비지 않았다 — 그래서 아래 전부를 새 원천 기준으로 다시 셌다.** 그 종결 PR 이 장부를
-만졌다(다른 행 셋). 복원 대상 하나의 blob 이 착수 base 와 새 원천에서 다르므로, 착수 때 센
-목록과 실측을 그대로 쓸 수 없다. 다시 센 결과가 이 문서의 수다.
+**원천을 두 번 옮겼다.** 착수 base 는 `09e27bb24` 였고, main 보호가 strict 라 형제 PR 이 머지될
+때마다 그 main 을 품었다 — `fa1c27fb6`(M18 종결 #266) 다음에 `f348defbd`(형제 묶음 #267).
+
+**③ 은 두 번 다르게 나왔고 둘 다 사실대로 따랐다.** 첫 이동에서는 `capability-map.md` 가 움직여
+(그 종결 PR 이 다른 행 셋을 만졌다) **새 원천 기준으로 전부 다시 셌다**. 두 번째 이동에서는 그
+묶음이 서버 test · 품질 설정 · 다른 slice 의 evidence 만 만져 **빈 출력**이고, 그래서 기준이 그대로
+선다 — 실측만 새 HEAD 에서 다시 했다. 겹침도 `comm -12` 로 0 이었다.
 
 원천의 `reports/evidence/m18/` 아래에 **형제 evidence 열하나**(18a · 18b · 18c · 18c-screen ·
 18d · 18d-screen · 18e · 18e-screen · 18r1 · 18r2 · 18r3)가 있고, 그 밖에 `reports/evidence/chore/`
@@ -46,13 +50,13 @@ evidence 디렉터리 아래**이고, 복원 원천에 그 디렉터리는 없�
 신설 파일**이다. **전칭식만** 여기 적는다(열거를 적으면 장부를 한 번 더 고치는 커밋이 그 열거를
 거짓으로 만든다). 열거와 원천 부재 확인은 verifier 가 한다.
 
-병합도 **실측 HEAD 앞**에 있어야 한다 — 이 묶음은 main 을 한 번 병합했고 그 커밋은 실측 HEAD
-**이전**이다. `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인지 함께 본다.
+병합도 **실측 HEAD 앞**에 있어야 한다 — 이 묶음은 main 을 **두 번** 병합했고 두 커밋 다 실측
+HEAD **이전**이다. `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인지 함께 본다.
 
 ## 되돌리는 명령
 
 ```
-git restore --source=fa1c27fb604cf72b194a5e75d70915de609464d5 --staged --worktree -- \
+git restore --source=f348defbd928f91157e19bac3f85aed40857d890 --staged --worktree -- \
   web/src web/e2e web/scripts web/config \
   docs/discovery/capability-map.md docs/usecase/copy-guide.md \
   reports/evidence/m18/followups-web
@@ -71,13 +75,13 @@ git restore --source=fa1c27fb604cf72b194a5e75d70915de609464d5 --staged --worktre
 
 | 축 | 결과 |
 | --- | --- |
-| 되돌릴 목록(기계 산출) | **29 줄** — 신설 **2**(`A`) · 수정 **27**(`M`) |
+| 되돌릴 목록(기계 산출) | **32 줄** — 신설 **5**(`A`) · 수정 **27**(`M`) |
 | 복원 명령 | exit **0** |
 | 복원 전·후 추적되지 않은 잔여 | `??` **0 줄** |
 | 복원 뒤 in_scope 가 원천과 같은가 | `git diff --quiet <원천> -- <경로들>` exit **0** |
-| **트리 동일성 — 전체 트리** | `git diff --quiet <원천>` exit **0** · 복원 트리 해시 **== 원천의 트리 해시**(`write-tree` ↔ `<원천>^{tree}`) |
+| **트리 동일성 — 전체 트리** | `git diff --quiet <원천>` exit **0** · 복원 트리 해시 **== 원천의 트리 해시**(`write-tree` ↔ `<원천>^{tree}` — 둘 다 `48210cde2…`) |
 | 내 표지 | **0** — 이 묶음이 들인 이름 여섯(넘침 단언 도우미 · 치움 도우미 · 담은 뒤 알림 함수 · 조작 표지 상수 · 접힘 함수 · 싱크 이름 판정)이 전부 0 파일 · 내가 닫은 OPEN 행의 취소선 0 · 옛 이름이 7 파일로 돌아왔다 |
-| 남의 표지 | **보존** — `OPEN-18` 24 행(원천의 수) · 그 종결 PR 의 새 행 1 · 형제 evidence 셋 · `milestone-18.md` |
+| 남의 표지 | **보존** — `OPEN-18` **24 행**(원천의 수 · 이 묶음이 더한 한 행이 빠진 수다) · 그 종결 PR 의 새 행 1 · 형제 evidence 셋 · `milestone-18.md` |
 
 **갈음은 트리 동일성으로만** 한다(「HEAD 가 초록이다」로 갈음하지 않는다). 이번 동일성은 경로
 한정 diff 와 **전체 트리 해시 등식** 둘로 섰다 — 그래서 컴파일 · test · 게이트 축을 따로 돌리지
