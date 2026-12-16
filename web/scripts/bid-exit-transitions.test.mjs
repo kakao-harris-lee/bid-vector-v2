@@ -754,14 +754,6 @@ describe('탭의 라벨 표 — 탭 식별자의 집합과 등식 (D-16 ⓑ)', (
 
 describe('여정 라벨 표의 전수 — 폴백이 숨긴 자리', () => {
   /**
-   * 여정 spec 들은 상태 문면을 **자기 표**에서 꺼내 화면과 대조한다(화면의 표를 끌어오면 표가
-   * 틀려도 초록이므로 일부러 복제한 자리다). 그 표에 상태가 **빠지면** 호출부의 폴백이 기대값을
-   * wire 토큰으로 만들고, 그 단언은 **화면이 틀렸을 때만** 맞는다 — 실측으로 밟았다(이 slice 가
-   * 「나중에」를 처음 만들었고 그 상태가 표에 없었다).
-   *
-   * 폴백을 쓰는 호출부가 남아 있어도 이 등식이 그 자리를 **구조로** 닫는다.
-   */
-  /**
    * **여정의 내려놓기 라벨 표도 화면의 종류와 등식**이다(M18/18E 화면 걸음 D-7).
    *
    * 그 표는 여정 레인의 **자기 사본**이다(출하 표를 들여오면 같은 출처를 자기와 비교한다). 사본인
@@ -782,6 +774,14 @@ describe('여정 라벨 표의 전수 — 폴백이 숨긴 자리', () => {
     expect(sorted(keys)).toStrictEqual(sorted(exitCommands()));
   });
 
+  /**
+   * 여정 spec 들은 상태 문면을 **자기 표**에서 꺼내 화면과 대조한다(화면의 표를 끌어오면 표가
+   * 틀려도 초록이므로 일부러 복제한 자리다). 그 표에 상태가 **빠지면** 호출부의 폴백이 기대값을
+   * wire 토큰으로 만들고, 그 단언은 **화면이 틀렸을 때만** 맞는다 — 실측으로 밟았다(이 slice 가
+   * 「나중에」를 처음 만들었고 그 상태가 표에 없었다).
+   *
+   * 폴백을 쓰는 호출부가 남아 있어도 이 등식이 그 자리를 **구조로** 닫는다.
+   */
   it('여정 라벨 표의 키 집합이 계약 어휘와 같다', () => {
     const table = objectLiteralOf(readWeb(JOURNEY_LABEL_MODULE), JOURNEY_LABEL_MODULE, 'CASE_STATE_LABEL');
     const keys = table.properties.map((one) => {
@@ -945,6 +945,29 @@ ${syntheticTable('DRAFT_ROWS + RECORD_ROWS')}`;
     );
 
     expect(() => computedSetOf(chained, 'REMOVABLE_FROM')).toThrow(/'\.' 로 이어진다/u);
+  });
+
+  /**
+   * **그 가드 둘이 각각 막는 길**(M18/18E 화면 걸음 D-40 · verifier R2-L1). 묶음 본문을 읽는
+   * 가지에는 가드가 둘이다 — 호출 **사이**의 글자와 **마지막 호출 뒤**의 글자. 하나씩 꺼도 전건이
+   * 초록이었으므로(검증자 실측) 각자의 음성 대조를 세운다.
+   */
+  it('마지막 호출 뒤에 다른 식이 붙으면 던진다', () => {
+    const tail = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY) + RESUME_ROW',
+    );
+
+    expect(() => computedSetOf(tail, 'REMOVABLE_FROM')).toThrow(/마지막 호출 뒤에/u);
+  });
+
+  it('행 생성 호출 사이에 다른 식이 끼면 던진다', () => {
+    const between = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = RESUME_ROW + rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+    );
+
+    expect(() => computedSetOf(between, 'REMOVABLE_FROM')).toThrow(/행 생성 호출 사이에/u);
   });
 
   /** 묶음의 본문이 `rows(…)` 들의 합이 아니면 던진다 — 넓히지 않는다. */
