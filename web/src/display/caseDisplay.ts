@@ -34,10 +34,15 @@ export const BID_CASE_STATE_DISPLAY = {
   FAILED_OR_REBID: { label: '유찰·재공고', tone: 'neutral' },
   SKIPPED: { label: '건너뜀', why: '건너뛴 사유를 적어 두었습니다', tone: 'neutral' },
   // M18/18E — **되돌릴 수 있는 행동의 결과**라 어조가 중립이다(위험 색이 아니다). 건너뜀과 가르는
-  // 것이 이 `why` 다: 사유가 없고 다시 담으면 돌아온다.
+  // 것이 이 `why` 다: 사유가 없고 다시 담을 수 있다.
+  //
+  // **돌아온 뒤의 상태를 약속하지 않는다**(화면 걸음 D-12 ⓐ). 앞 판은 「다시 담으면 **관심으로**
+  // 돌아옵니다」였는데, 빼 둔 사이에 공고의 마감이 지났으면 그 건은 되살아난 **뒤** 곧 「마감
+  // 지남」이 된다(되살림이 마감 판정보다 먼저다) — 그 갈래에서 거짓이었다. 받은 상태를 말하는
+  // 것은 조작의 답 쪽이다(`restoredNoticeTextOf`).
   REMOVED_FROM_BID_BOX: {
     label: '뺀 건',
-    why: '입찰함에서 뺐습니다. 다시 담으면 관심으로 돌아옵니다.',
+    why: '입찰함에서 뺐습니다. 다시 담을 수 있습니다.',
     tone: 'neutral',
   },
   DEADLINE_PASSED_UNRECORDED: {

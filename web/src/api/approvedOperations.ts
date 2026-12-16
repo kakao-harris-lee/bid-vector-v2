@@ -85,6 +85,14 @@ export const APPROVED_OPERATIONS = [
   { method: 'POST', path: '/api/bid-cases/{caseId}/defer' },
   { method: 'POST', path: '/api/bid-cases/{caseId}/skip' },
 
+  // M18/18E 화면 걸음 — **입찰함에서 빼기**. 잘못 담은 건을 치우는 길이고 삭제가 아니다(건의 행과
+  // 타임라인이 남는다). 되살림에는 **자기 operation 이 없다** — 같은 공고를 다시 담으면 서버가 그
+  // 건을 되살리므로 그 자리는 이미 목록에 있는 담기다(계약 D-4 가 새 조작을 금한 사유).
+  //
+  // 뺀 건을 읽는 길도 새 operation 이 아니다: 건 목록의 **상태 칸**을 명시로 고른다(그 칸은 이미
+  // 승인된 읽기의 질의 인자다).
+  { method: 'POST', path: '/api/bid-cases/{caseId}/removal' },
+
   // 설정 — 전략(D-7E2-2). 쓰기는 **편집 세션을 지나는 길 하나**다(계약에 전략을 직접 쓰는
   // operation 이 없다). 세션 조회(GET)를 쓰는 이유: 만료를 `expiresAt < now` 로 화면이
   // 판정하면 상태를 클라이언트가 추론하는 것이다 — 계약이 「접근 시점에 만료를 먼저 접는다」로

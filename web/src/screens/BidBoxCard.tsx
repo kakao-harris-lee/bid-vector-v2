@@ -41,6 +41,25 @@ export type ActionPayload =
   | { readonly kind: 'RECORD_OUTCOME'; readonly value: string; readonly outcome: Outcome };
 
 /**
+ * 그 행동이 **폼을 여는가** — 두 자리(다음 행동 버튼 · 내려놓기 줄)가 **같은 판정**을 쓴다.
+ *
+ * 앞 판은 이 식이 `ActionButton` 안에만 있었고 내려놓기 줄은 늘 폼을 열었다(그 둘이 다 입력을
+ * 받았으므로 같은 값이었다). 입력 없는 내려놓기가 생기면서 그 둘이 갈린다 — 판정을 꺼내 **한
+ * 번만** 유도한다(두 자리에 적으면 클릭 분기와 보조기기 배선이 갈릴 자리가 둘이 된다).
+ *
+ * 결과 기록은 표에서 `CHOICE` 라 이 술어의 참이고, 표가 바뀌어 「즉시」가 되더라도 **결과 없는
+ * 요청을 보내지 않고** 폼을 연다(타입이 그 요청을 만들 수 없게 돼 있다).
+ */
+function sendsInstantly(kind: BidBoxActionKind): kind is Exclude<BidBoxActionKind, 'RECORD_OUTCOME'> {
+  return ACTION_INPUT[kind].shape === 'INSTANT' && kind !== 'RECORD_OUTCOME';
+}
+
+/** 그 반대 — 읽는 자리에서 부정을 세지 않게 이름을 준다. */
+function opensForm(kind: BidBoxActionKind): boolean {
+  return !sendsInstantly(kind);
+}
+
+/**
  * 그 선택지 값이 결과 enum 인가 — **선택지 표에서 파생한다**(CR r2 L2R-6). 앞 판은 결과 셋을
  * 손으로 **두 번째** 적었고, 계약이 결과를 늘리면 `Outcome` 은 넓어지는데 이 술어만 새 값을
  * 거부했다. 표를 출처로 쓰면 그 갈림이 생기지 않는다(L-9 의 소재지 처방과 같은 꼴).
@@ -301,7 +320,6 @@ function ActionButton({
    * 결과 기록은 표에서 `CHOICE` 라 이 자리에 오지 않는다. 표가 바뀌어 오더라도 **결과 없는
    * 요청을 보내지 않고** 폼을 연다(타입이 그 요청을 만들 수 없게 돼 있다).
    */
-  const opensForm = shape !== 'INSTANT' || action.kind === 'RECORD_OUTCOME';
   /*
     폼을 여는 버튼은 자기 ARIA 배선을 쥐므로 공유 `Button` 이 아니라 **같은 표**를 쓰고 요소만
     여기서 그린다(내려놓기 버튼과 같은 사유). `aria-controls` 는 **열렸을 때만** 건다.
@@ -310,10 +328,10 @@ function ActionButton({
     <button
       type="button"
       disabled={pending}
-      aria-expanded={opensForm ? expanded : undefined}
-      aria-controls={opensForm && expanded ? formId : undefined}
+      aria-expanded={opensForm(action.kind) ? expanded : undefined}
+      aria-controls={opensForm(action.kind) && expanded ? formId : undefined}
       onClick={() => {
-        if (opensForm) {
+        if (!sendsInstantly(action.kind)) {
           onOpen(action);
           return;
         }
@@ -470,9 +488,21 @@ export function BidBoxCard({
               type="button"
               data-testid={`exit-${action.kind}-${bidCase.caseId}`}
               disabled={pending}
-              aria-expanded={open?.kind === action.kind}
-              aria-controls={open?.kind === action.kind ? formId : undefined}
-              onClick={() => setOpen(action)}
+              /*
+                **입력이 없는 내려놓기는 폼을 열지 않는다**(M18/18E 화면 걸음 D-14). 앞 판의 둘은
+                둘 다 입력을 받아(시각 · 사유) 이 줄의 모든 버튼이 폼을 열었다. 「입찰함에서 빼기」는
+                본문이 없으므로 **바로 보낸다** — 「즉시」 갈래의 꼴 그대로이고, 그 판정은 입력 꼴
+                표에서 한 번만 유도한다(클릭 분기와 보조기기 배선이 같은 값을 쓴다).
+              */
+              aria-expanded={opensForm(action.kind) ? open?.kind === action.kind : undefined}
+              aria-controls={opensForm(action.kind) && open?.kind === action.kind ? formId : undefined}
+              onClick={() => {
+                if (!sendsInstantly(action.kind)) {
+                  setOpen(action);
+                  return;
+                }
+                onSend(bidCase.caseId, { kind: action.kind, value: 'instant' });
+              }}
               className={controlClass('secondary', 'md')}
             >
               {action.label}

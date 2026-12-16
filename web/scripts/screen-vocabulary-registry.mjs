@@ -148,6 +148,13 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     kind: OTHER_AXIS,
     why: '상태 → 열린 내려놓기의 되돌림 문면. 표의 상수를 고르고 금액·시각·명령 글자를 만들지 않는다',
   },
+  // M18/18E 화면 걸음 D-12 ⓑ — 다시 담은 답. 상태의 **이름**을 사전에서 꺼내 한 문장에 끼우고,
+  // 금액·시각 원문을 만들지 않는다.
+  {
+    key: 'display/bidBoxDisplay.ts#restoredNoticeTextOf',
+    kind: OTHER_AXIS,
+    why: '다시 담은 뒤 응답의 상태 → 알림 문면. 상태 이름을 사전에서 고르고 금액·시각·명령 글자를 만들지 않는다',
+  },
   {
     key: 'display/bidBoxDisplay.ts#blankToServer',
     kind: OTHER_AXIS,

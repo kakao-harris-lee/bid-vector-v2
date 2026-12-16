@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,7 +8,16 @@ import { ApiError } from '../api/apiError';
 import { controlClass } from '../components/Button';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
-import { ACTION_OPERATION, BID_BOX_TABS, STATE_TAB, tabOf, type BidBoxActionKind } from '../display/bidBoxDisplay';
+import {
+  ACTION_OPERATION,
+  BID_BOX_TABS,
+  REMOVED_FROM_BID_BOX_TEXT,
+  RESTORE_TO_BID_BOX_LABEL,
+  restoredNoticeTextOf,
+  STATE_TAB,
+  tabOf,
+  type BidBoxActionKind,
+} from '../display/bidBoxDisplay';
 import { BID_CASE_STATE_DISPLAY, NEXT_CHECKPOINT_DISPLAY, type BidCaseState } from '../display/caseDisplay';
 import { branchFreshnessTextOf, OPENING_FRESHNESS_UNKNOWN_TEXT, openingBranchOf } from '../display/freshnessDisplay';
 
@@ -919,14 +928,29 @@ describe('실행 취소는 되돌림 전이가 있는 하나에만 선다 — �
     { kind: 'RECORD_OUTCOME', state: 'OPENED_OUT_OF_RANK', openName: /결과 기록/u, fill: pickFirstChoice },
   ];
 
+  /**
+   * **되돌릴 길을 토스트에 두는 종류** — 이 묶음(「성공 토스트에 실행 취소가 없다」)의 모집단 **밖**이다.
+   *
+   * 둘이고 되돌리는 방법이 다르다: 「나중에」는 역전이, 「입찰함에서 빼기」는 **담기**(M18/18E 화면
+   * 걸음 D-14). 그 둘이 실제로 그 자리를 드는지는 **다른 묶음**이 든다 — 여기서는 모집단에서만 뺀다.
+   */
+  const UNDOABLE: readonly BidBoxActionKind[] = ['DEFER', 'REMOVE_FROM_BID_BOX'];
+
   /** 보낼 수 있는 종류 전수 — 화면 이동은 서버를 부르지 않으므로 빠진다. */
   const SENDABLE = (Object.keys(ACTION_OPERATION) as BidBoxActionKind[]).filter(
-    (kind) => ACTION_OPERATION[kind] !== null && kind !== 'DEFER',
+    (kind) => ACTION_OPERATION[kind] !== null && !UNDOABLE.includes(kind),
   );
 
   it('이 표가 보낼 수 있는 종류 전수를 덮는다 — 빠지면 루프가 공허해진다', () => {
     expect(SENDABLE.length, '보낼 수 있는 종류가 없다').toBeGreaterThan(0);
     expect([...DRIVES.map((one) => one.kind)].sort()).toStrictEqual([...SENDABLE].sort());
+  });
+
+  /** 뺀 모집단이 **비지 않았다** — 비면 위 등식이 「전수」라는 이름을 잃는다. */
+  it('되돌릴 길을 두는 종류가 전부 보낼 수 있는 종류다', () => {
+    for (const kind of UNDOABLE) {
+      expect(ACTION_OPERATION[kind], `${kind}: 서버를 부르지 않는 종류를 모집단에서 뺐다`).not.toBeNull();
+    }
   });
 
   for (const drive of DRIVES) {
@@ -1314,5 +1338,126 @@ describe('화면 D — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
     renderScreen();
 
     expect((await screen.findByTestId('bid-box-freshness')).textContent).toBe('');
+  });
+});
+
+/**
+ * **입찰함에서 빼기**(M18/18E 화면 걸음 D-14) — 입력이 없는 첫 내려놓기다.
+ *
+ * 세 축이 앞의 둘과 다르다: 폼을 열지 않고 **바로 보낸다** · 되돌리는 길이 역전이가 아니라
+ * **담기**다 · 보낸 뒤 **보던 묶음에 그대로** 선다(그 상태의 탭에는 그 건이 없다).
+ */
+describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
+  it('관심 카드에 그 버튼이 서고, 누르면 폼 없이 바로 보낸다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    renderScreen();
+
+    const button = await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`);
+    // **폼을 여는 버튼이 아니다** — 그 배선이 없다(보조기기가 없는 패널을 듣지 않는다).
+    expect(button.getAttribute('aria-expanded'), '폼을 여는 꼴로 서 있다').toBeNull();
+
+    await act(async () => {
+      button.click();
+    });
+
+    await waitFor(() => expect(mocked.removeCaseFromBidBox).toHaveBeenCalledWith(row.caseId));
+    // 입력을 묻는 폼이 서지 않았다.
+    expect(screen.queryByTestId('action-send'), '입력 폼이 열렸다').toBeNull();
+  });
+
+  it('뺀 뒤 알림이 서고 그 자리가 「다시 담기」다 — 담기의 그 문을 부른다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    mocked.addBidCase.mockResolvedValue(bidCase({ state: 'WATCHING' }));
+    renderScreen();
+
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+
+    const toast = await screen.findByTestId('toast');
+    expect(toast.textContent).toContain(REMOVED_FROM_BID_BOX_TEXT);
+
+    const undo = screen.getByRole('button', { name: RESTORE_TO_BID_BOX_LABEL });
+    await act(async () => {
+      undo.click();
+    });
+
+    // **담기의 그 문**이다 — 되살림에 자기 표면이 없다(새 operation 을 부르지 않는다).
+    await waitFor(() =>
+      expect(mocked.addBidCase).toHaveBeenCalledWith({
+        noticeNumber: row.noticeNumber,
+        noticeRound: row.noticeRound,
+        bidKind: row.bidKind,
+      }),
+    );
+  });
+
+  /** **응답의 상태가 답을 정한다**(D-12 ⓑ) — 빼 둔 사이에 마감이 지나면 「관심」이 아니다. */
+  it('다시 담은 답이 응답의 상태를 말한다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    mocked.addBidCase.mockResolvedValue(bidCase({ state: 'DEADLINE_PASSED_UNRECORDED' }));
+    renderScreen();
+
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: RESTORE_TO_BID_BOX_LABEL }).click();
+    });
+
+    await waitFor(() =>
+      expect((screen.getByTestId('toast').textContent ?? '')).toContain(
+        restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED'),
+      ),
+    );
+  });
+
+  /**
+   * **보던 묶음에 그대로 선다**(D-14). 뺀 건의 상태가 가리키는 탭은 「종료」인데 기본 읽기가 그
+   * 건을 내지 않으므로 거기에 그 건이 없다 — 따라가면 운영자가 빈 자리에 선다.
+   */
+  it('뺀 뒤 보던 묶음이 바뀌지 않는다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    renderScreen('/bids?tab=watching');
+
+    const before = (await screen.findAllByRole('tab')).find((one) => one.getAttribute('aria-selected') === 'true');
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+    await waitFor(() => expect(mocked.removeCaseFromBidBox).toHaveBeenCalled());
+
+    const after = screen.getAllByRole('tab').find((one) => one.getAttribute('aria-selected') === 'true');
+    expect(after?.getAttribute('data-testid')).toBe(before?.getAttribute('data-testid'));
+  });
+
+  /**
+   * **거절의 얼굴은 형제들과 같다**(D-15). 그 표면의 409 는 전이 거절과 경합을 가르지 않지만
+   * 운영자가 할 일은 같고, 이 화면의 쓰기 실패 얼굴이 이미 그 말을 한다 — 토스트를 더하면 같은
+   * 실패가 두 자리에서 말해진다. 그래서 재는 것은 **그 얼굴이 서는가**와 **실제로 다시 읽는가**다.
+   */
+  it('409 는 형제들과 같은 얼굴로 서고 목록을 다시 읽는다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockRejectedValue(new ApiError(409, null));
+    renderScreen();
+
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+
+    const failure = await screen.findByTestId('write-failure');
+    expect(failure.textContent).toContain('다시 읽었습니다');
+    // 그 문장이 말한 「다시 읽었다」가 말로만 서지 않는다 — 읽기가 실제로 한 번 더 돈다.
+    await waitFor(() => expect(mocked.listBidCases.mock.calls.length).toBeGreaterThan(1));
+    // 같은 실패를 두 자리에서 말하지 않는다 — 실행 취소 없는 토스트는 걷힌다.
+    expect(screen.queryByTestId('toast'), '실패 얼굴 옆에 토스트가 남았다').toBeNull();
   });
 });
