@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
+import { SUGGESTION_ORDER_CONTROL_LABEL, SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
 import type { SuggestionOrder } from '../../src/api/queries';
 import {
   cancelEditSessionQuietly,
@@ -192,10 +192,23 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
   for (const mode of ['light', 'dark'] as const) {
     await page.emulateMedia({ colorScheme: mode });
     const contrast = await page.evaluate(measureContrastInPage);
-    const mine = contrast.texts.filter((one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`));
+    /*
+      **이름표도 범위다**(계약 D-21). 조작의 글자만 추리면 그 **이름표**가 빠진다 — 그 글자는
+      `<label>` 안의 형제라 표지 사슬에 조작의 `testId` 가 없다. 둘은 같은 묶음으로 서므로 한쪽만
+      재면 다른 쪽이 어두운 판에서 무너져도 조용하다. 이름표는 **표시층의 그 상수**로 집는다
+      (글자를 다시 적지 않는다).
+    */
+    const mine = contrast.texts.filter(
+      (one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`) || one.text === SUGGESTION_ORDER_CONTROL_LABEL,
+    );
 
-    // **비공허가 비교 앞에 선다** — 필터가 비면 아래 전수 단언이 조용히 초록이 된다.
+    // **비공허가 비교 앞에 선다** — 필터가 비면 아래 전수 단언이 조용히 초록이 된다. 둘이
+    // 들어왔는지도 센다(한쪽만 집히면 이름표 축이 조용히 빠진다).
     expect(mine.length, `${mode}: 정렬 조작의 글자를 하나도 재지 못했다`).toBeGreaterThan(0);
+    expect(
+      mine.some((one) => one.text === SUGGESTION_ORDER_CONTROL_LABEL),
+      `${mode}: 조작의 이름표를 재지 못했다`,
+    ).toBe(true);
     expect(
       mine
         .filter((one) => one.ratio < TEXT_RATIO)
