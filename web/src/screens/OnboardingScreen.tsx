@@ -222,7 +222,8 @@ const STEP_STRATEGY_FIELDS: Readonly<Record<'BUDGET' | 'WATCH', readonly Strateg
 
 /**
  * 레일 미리보기가 보이는 줄 수 — **곁다리의 크기**이고 질의 인자가 아니다(제안 operation 에는
- * 쪽·정렬 인자가 없다 · 승인 경계). 더 있으면 그 사실을 말하고 오늘의 공고로 보낸다.
+ * 쪽 인자가 없다 · 승인 경계). 더 있으면 그 사실을 말하고 오늘의 공고로 보낸다. **이 미리보기는
+ * 차례를 고르지 않는다** — 기본 차례의 칸을 인자 없이 읽는다(M18/18C 화면 걸음).
  */
 const PREVIEW_ROWS = 3;
 
