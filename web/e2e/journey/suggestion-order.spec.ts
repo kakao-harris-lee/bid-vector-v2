@@ -3,6 +3,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
 import type { SuggestionOrder } from '../../src/api/queries';
 import { clearStrategyTerms, signIn, type NoticeRow } from './shared';
+import { teardownMessage, teardownStep } from './teardown';
+import { measureInPage, MIN_TOUCH_PX } from './touchMeasure';
 
 /**
  * **제안 목록의 차례를 화면에서 고른다**(M18/18C 화면 걸음 · 계약 D-9).
@@ -26,24 +28,48 @@ interface Listing {
   readonly sort: string | null;
 }
 
-/** 감시 조건을 세운다 — 이 여정의 **앞 조건**이고 과녁이 아니다. */
-async function watchFor(page: Page, term: string): Promise<void> {
+/**
+ * 감시 조건을 세운다 — 이 여정의 **앞 조건**이고 과녁이 아니다.
+ *
+ * **어느 단계에서 실패해도 연 세션을 닫는다**(계약 D-15 ⓐ). 남으면 뒤 spec 의 편집이 막힌다 —
+ * 그 자리는 서버의 「버려진 세션」 소관이라 이 레인이 치워야 한다. 값 단계의 응답도 본다(앞 판은
+ * 보지 않아, 값이 서지 않은 채 확인으로 넘어가면 조용히 지나갔다).
+ *
+ * **시작 값을 돌려준다** — 뒷정리가 「빈 값으로 지운다」가 아니라 **그 값으로 되돌리게** 하려는
+ * 것이다(둘은 같지 않다 · 계약 D-15 ⓒ).
+ */
+async function watchFor(page: Page, term: string): Promise<readonly string[]> {
   const csrf = ((await (await page.request.get('/api/session')).json()) as { readonly csrf: string }).csrf;
   const headers = { 'X-Operator-Csrf': csrf };
-  const strategy = (await (await page.request.get('/api/strategy')).json()) as { readonly revision: number };
+  const strategy = (await (await page.request.get('/api/strategy')).json()) as {
+    readonly revision: number;
+    readonly requiredKeywordTerms?: readonly string[];
+  };
+  const before = strategy.requiredKeywordTerms ?? [];
   const opened = await page.request.post('/api/strategy/edit-sessions', { headers, data: { field: KEYWORD_FIELD } });
   expect(opened.ok(), '편집 세션을 열지 못했다 — 남은 세션이 있는지 보라').toBe(true);
   const { sessionId } = (await opened.json()) as { readonly sessionId: string };
   const stamp = Date.now();
-  await page.request.post(`/api/strategy/edit-sessions/${sessionId}/value`, {
-    headers,
-    data: { commandId: `order-value-${stamp}`, field: KEYWORD_FIELD, terms: [term] },
-  });
-  const applied = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/confirm`, {
-    headers,
-    data: { commandId: `order-confirm-${stamp}`, seenRevision: strategy.revision },
-  });
-  expect(applied.ok(), '감시 조건을 적용하지 못했다').toBe(true);
+  try {
+    const valued = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/value`, {
+      headers,
+      data: { commandId: `order-value-${stamp}`, field: KEYWORD_FIELD, terms: [term] },
+    });
+    expect(valued.ok(), `감시 조건의 값을 보내지 못했다(${valued.status()})`).toBe(true);
+    const applied = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/confirm`, {
+      headers,
+      data: { commandId: `order-confirm-${stamp}`, seenRevision: strategy.revision },
+    });
+    expect(applied.ok(), `감시 조건을 적용하지 못했다(${applied.status()})`).toBe(true);
+  } catch (thrown) {
+    // **연 세션을 닫고 원래 실패를 다시 던진다** — 치우느라 진단을 덮지 않는다.
+    await page.request.post(`/api/strategy/edit-sessions/${sessionId}/cancel`, {
+      headers,
+      data: { commandId: `order-cancel-${stamp}` },
+    });
+    throw thrown;
+  }
+  return before;
 }
 
 /**
@@ -94,23 +120,55 @@ test.describe.configure({ mode: 'serial' });
  * 본문이 아니라 teardown 인 까닭: 본문 어느 단언이 깨져도 되돌림이 돌아야 한다.
  */
 test.afterEach(async ({ page }) => {
-  const reverted = await clearStrategyTerms(
-    page,
-    KEYWORD_FIELD,
-    (strategy) => (strategy.requiredKeywordTerms as readonly string[] | undefined) ?? [],
+  const reverted = await teardownStep('이 여정의 전역 감시 조건을 되돌리다', () =>
+    clearStrategyTerms(
+      page,
+      KEYWORD_FIELD,
+      (strategy) => (strategy.requiredKeywordTerms as readonly string[] | undefined) ?? [],
+    ),
   );
 
-  expect(reverted.kind, `감시 조건을 되돌리지 못했다: ${'why' in reverted ? reverted.why : ''}`).toBe('reverted');
+  // **던진 것이 먼저 선다** — 던졌으면 아래 갈래가 전부 거짓이 되고 진단이 「남겼다」로 옮겨 간다.
+  expect(reverted.failure, teardownMessage('되돌림이 던졌다', reverted)).toBeNull();
+  // **세션이 없어 되돌릴 것이 없는 경우는 실패가 아니다**(계약 D-15 ⓑ) — 로그인 전에 죽은 실행이다.
+  expect(
+    reverted.value?.kind === 'reverted' || reverted.value?.kind === 'no-session',
+    `감시 조건을 되돌리지 못했다: ${reverted.value !== null && 'why' in reverted.value ? reverted.value.why : ''}`,
+  ).toBe(true);
 });
 
 test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가 응답의 차례와 같다', async ({ page }) => {
   await signIn(page);
-  await watchFor(page, WATCH_TERM);
+  const before = await watchFor(page, WATCH_TERM);
+  /*
+    **시작 값이 비어 있었다는 전제를 단언한다**(계약 D-15 ⓒ). 뒷정리는 그 조건을 **지운다** —
+    비어 있지 않았다면 지우는 것이 「되돌리기」가 아니라 **남의 값을 버리는 일**이 된다. 이 하네스의
+    계정은 감시 조건 없이 시작하므로 그 전제가 참이고, 참이 아니게 되는 날 여기가 먼저 말한다.
+  */
+  expect(before, '시작 값이 비어 있지 않다 — 뒷정리의 「지운다」가 되돌리기가 아니게 된다').toStrictEqual([]);
   await page.reload();
 
   // 전제 — 제안이 서야 조작이 선다(계약 D-5).
   const control = page.getByTestId('suggestion-order');
   await expect(control, '감시 조건을 세웠는데 제안이 서지 않았다').toBeVisible();
+
+  /*
+    **이 조작의 터치 크기와 넘침은 여기서 잰다**(계약 D-12 · verifier V-1 · cr M-2).
+
+    그 화면의 기존 터치 게이트들은 **감시 조건이 없는 계정**으로 돌아 제안이 비고, 그러면 이
+    조작이 서지 않는다 — 조작을 손톱만 하게 줄여도 그 게이트 열셋이 전부 초록이었다(검증자의
+    실측). 조작이 **실제로 서는** 자리는 이 여정뿐이므로 여기가 그 자리다.
+
+    하한과 재는 식은 **그 게이트에서 들여온다**(수를 다시 적지 않는다 — 한쪽만 느슨해지는 길).
+  */
+  await page.setViewportSize({ width: 390, height: 844 });
+  const measured = await page.evaluate(measureInPage);
+  const box = measured.targets.find((one) => one.testId === 'suggestion-order');
+
+  expect(box, '좁은 폭에서 정렬 조작을 재지 못했다 — 서 있지 않거나 표지가 바뀌었다').toBeDefined();
+  expect(Math.min(box!.width, box!.height), `정렬 조작의 변이 ${MIN_TOUCH_PX}px 하한에 못 미친다`).toBeGreaterThanOrEqual(MIN_TOUCH_PX);
+  expect(measured.offscreen, '좁은 폭에서 뷰포트 밖으로 나간 타깃이 있다').toStrictEqual([]);
+  expect(measured.overflow, '좁은 폭에서 가로로 넘친다').toBe(0);
 
   const high = await pick(page, 'BASE_AMOUNT_DESC');
 
