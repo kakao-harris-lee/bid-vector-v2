@@ -319,7 +319,24 @@ export function BidBoxScreen() {
       dismiss();
       await queryClient.invalidateQueries({ queryKey });
     },
+    // 성공·실패 둘 다에서 가드를 푼다 — 형제(`transition`)와 같은 자리다.
+    onSettled: () => {
+      sending.current = false;
+    },
   });
+
+  /**
+   * **다시 담기도 그 한 입구를 지난다**(M18/18E 화면 걸음 D-34 · cr L-5). 앞 판은 이 쓰기만
+   * `mutate` 를 직접 불러 **입구가 둘**이었다 — 바로 위 `submit` 의 주석이 「입구가 둘이면 가드가
+   * 하나여도 소용이 없다」를 적는데 그 말이 이 걸음에서 거짓이 됐다.
+   */
+  function submitRestore(row: BidCase): void {
+    if (sending.current) {
+      return;
+    }
+    sending.current = true;
+    restore.mutate(row);
+  }
 
   /**
    * 보낸 뒤의 알림 — **되돌릴 길이 있는 둘만** 그 자리를 든다(위 `undoable` 의 사유 참조).
@@ -338,7 +355,7 @@ export function BidBoxScreen() {
     if (kind === 'REMOVE_FROM_BID_BOX') {
       return {
         text: REMOVED_FROM_BID_BOX_TEXT,
-        undo: { label: RESTORE_TO_BID_BOX_LABEL, run: () => restore.mutate(updated) },
+        undo: { label: RESTORE_TO_BID_BOX_LABEL, run: () => submitRestore(updated) },
       };
     }
     return { text: '보냈습니다.' };
@@ -471,6 +488,21 @@ export function BidBoxScreen() {
                 onRetry={() => {
                   if (transition.variables !== undefined) {
                     submit(transition.variables.caseId, transition.variables.payload);
+                  }
+                }}
+              />
+            ) : null}
+
+            {/* **다시 담기의 실패도 말한다**(M18/18E 화면 걸음 D-34). 알림은 누르는 순간 닫히므로
+                여기에 얼굴이 없으면 **실패와 무응답이 같은 화면**이다. 낱말은 형제의 것 그대로다
+                (담기를 부르는 다른 두 화면이 쓰는 그 글자 — 새 문장 0). */}
+            {restore.isError ? (
+              <WriteFailureFace
+                what="입찰함에 담지"
+                error={restore.error}
+                onRetry={() => {
+                  if (restore.variables !== undefined) {
+                    submitRestore(restore.variables);
                   }
                 }}
               />

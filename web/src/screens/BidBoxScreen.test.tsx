@@ -1438,6 +1438,65 @@ describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
     );
   });
 
+  /**
+   * **다시 담기가 실패하면 그 사실이 선다**(계약 D-34 · vr M-1). 알림은 누르는 순간 닫히므로,
+   * 실패에 아무 얼굴도 서지 않으면 **실패와 무응답이 같은 화면**이다(같은 조작의 워크시트 자리는
+   * 실패 얼굴을 세운다 — 두 자리가 어긋나 있었다).
+   *
+   * **새 문장을 짓지 않는다**: 형제가 쓰는 그 쓰기 실패 얼굴을 같은 낱말로 쓴다.
+   */
+  it('다시 담기가 실패하면 쓰기 실패 얼굴이 서고 다시 시도가 같은 문을 부른다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    mocked.addBidCase.mockRejectedValue(new Error('500'));
+    renderScreen();
+
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+    await act(async () => {
+      screen.getByRole('button', { name: RESTORE_TO_BID_BOX_LABEL }).click();
+    });
+
+    const face = await screen.findByTestId('write-failure');
+    expect(face.textContent, '실패 얼굴이 형제의 낱말을 쓰지 않는다').toContain('입찰함에 담지');
+
+    mocked.addBidCase.mockResolvedValue(bidCase({ state: 'WATCHING' }));
+    await act(async () => {
+      within(face).getByRole('button', { name: /다시 시도/u }).click();
+    });
+
+    // **실제로 다시 보낸다** — 얼굴만 사라지면 운영자가 그것을 성공으로 읽는다.
+    await waitFor(() => expect(mocked.addBidCase).toHaveBeenCalledTimes(2));
+  });
+
+  /**
+   * **쓰기의 입구는 하나다**(계약 D-34 · cr L-5). 이 파일의 가드 주석이 「입구가 둘이면 가드가
+   * 하나여도 소용이 없다 — 실측: 다시 시도 연타가 가드 밖에서 요청 넷을 냈다」를 적는다. 다시
+   * 담기는 그 가드 밖에 있었다.
+   */
+  it('다시 담기 연타에 요청이 하나다', async () => {
+    const row = bidCase();
+    mocked.listBidCases.mockResolvedValue([row]);
+    mocked.removeCaseFromBidBox.mockResolvedValue(bidCase({ state: 'REMOVED_FROM_BID_BOX' }));
+    mocked.addBidCase.mockResolvedValue(bidCase({ state: 'WATCHING' }));
+    renderScreen();
+
+    await act(async () => {
+      (await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`)).click();
+    });
+
+    const undo = screen.getByRole('button', { name: RESTORE_TO_BID_BOX_LABEL });
+    // **한 틱 안에 두 번** — 손가락·더블클릭이 한 프레임 안에 두 번 닿는 것은 평범하다.
+    await act(async () => {
+      undo.click();
+      undo.click();
+    });
+
+    await waitFor(() => expect(mocked.addBidCase).toHaveBeenCalledTimes(1));
+  });
+
   /** **응답의 상태가 답을 정한다**(D-12 ⓑ) — 빼 둔 사이에 마감이 지나면 「관심」이 아니다. */
   it('다시 담은 답이 응답의 상태를 말한다', async () => {
     const row = bidCase();

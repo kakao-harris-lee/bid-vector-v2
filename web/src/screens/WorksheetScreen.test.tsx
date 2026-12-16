@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
-import { EXIT_FROM_STATES, restoredNoticeTextOf } from '../display/bidBoxDisplay';
+import { restoredNoticeTextOf } from '../display/bidBoxDisplay';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
