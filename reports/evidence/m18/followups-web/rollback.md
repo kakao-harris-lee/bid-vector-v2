@@ -6,8 +6,8 @@
 
 ```
 $ git rev-parse HEAD
-367b2106a9f267551e4340b437b7e91cb6dd1ec9
-$ git cat-file -t 367b2106a9f267551e4340b437b7e91cb6dd1ec9
+c67dffe9401c349a769d72cc5f607a131d5ead13
+$ git cat-file -t c67dffe9401c349a769d72cc5f607a131d5ead13
 commit
 $ git cat-file -t f348defbd928f91157e19bac3f85aed40857d890
 commit
