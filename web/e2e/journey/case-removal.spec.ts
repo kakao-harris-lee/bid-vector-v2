@@ -74,6 +74,15 @@ async function remove(page: Page, card: Locator, caseId: number): Promise<BidCas
 test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시트 · 「나중에」의 손실', async ({ page }) => {
   await signIn(page);
 
+  /*
+    ⓪ **전역 상태의 시작 값**(D-19 의 「여정이 남의 건수를 움직이지 않는다」).
+
+    입찰함의 기본 읽기는 **뺀 건을 내지 않으므로** 그 행 수가 곧 「입찰함 안의 건」이고, 여력을
+    세는 축도 그 안의 건이다(뺀 건은 여력을 차지하지 않는다 — 커널의 그 집합). 그래서 이 수가
+    시작 값으로 돌아오면 남의 여정이 기대는 수도 돌아온다 — 끝에서 그것을 단언한다.
+  */
+  const started = (await openBidBox(page)).length;
+
   /* ① 담기 → 입찰함에 선다. 상태는 **응답이 말한 것**으로 대조한다. */
   const opened = await addFromNotices(page);
   const inBox = await openBidBox(page);
@@ -90,7 +99,9 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   const removed = await remove(page, card, opened.caseId);
   expect(removed.caseId, '빼기가 다른 건을 건드렸다').toBe(opened.caseId);
   await expect(page.getByTestId(`bid-case-${opened.caseId}`), '뺀 건이 목록에 남아 있다').toHaveCount(0);
-  await expect(page.getByRole('status')).toBeVisible();
+  // **자기 알림을 표지로 집는다** — 역할 하나로 화면 전체를 훑으면 남의 live region(신선도 줄
+  // 같은 자리)을 함께 집어 strict 가 죽는다(실측: 둘로 풀렸다).
+  await expect(page.getByTestId('toast')).toBeVisible();
   expect(
     await page.getByRole('tab', { selected: true }).getAttribute('data-testid'),
     '뺀 뒤 보던 묶음이 바뀌었다',
@@ -159,9 +170,25 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   const rows = await timeline.getByRole('listitem').count();
   expect(rows, '타임라인이 걸음들을 담지 않았다').toBeGreaterThanOrEqual(3);
 
-  /* ⑨ **전역 상태를 되돌린다** — 관심으로 끝난다(뒤 여정이 내가 남긴 상태를 보지 않는다). */
+  /*
+    ⑨ **전역 상태를 되돌린다** — 내 건을 **빼 둔 채로** 끝낸다.
+
+    앞 판은 「관심」으로 끝냈고, 그 건이 입찰함에 남아 **여력의 진행 중 수**를 하나 올렸다 — 뒤
+    여정 하나가 그 수를 박아 두고 있어 15 초를 기다리다 죽었다(실측). 뺀 건은 입찰함 밖이라 그
+    수를 차지하지 않으므로, 빼 두는 것이 이 여정이 전역에 남기는 것을 **0 으로** 만든다.
+
+    기록은 지워지지 않는다(삭제가 아니다) — 타임라인은 위에서 이미 보았다.
+  */
+  const clearing = page.waitForResponse(
+    (one) => one.url().includes('/removal') && one.request().method() === 'POST',
+  );
+  // 이 걸음의 자리는 **워크시트**다(위 ⑧ 이 그 화면에서 끝난다) — 그 화면의 표지를 쓴다.
+  await page.getByTestId('worksheet-exit-REMOVE_FROM_BID_BOX').click();
+  const cleared = ((await (await clearing).json()) as BidCaseRow).state;
+  expect(cleared, '마지막 빼기의 상태가 앞의 것과 다르다').toBe(removed.state);
+
   const after = await openBidBox(page);
-  const mine = after.find((one) => one.caseId === opened.caseId);
-  expect(mine, '되돌린 건이 입찰함에 없다').toBeDefined();
-  expect(mine!.state).toBe(restored.state);
+  expect(after.map((one) => one.caseId), '뺀 건이 입찰함에 남아 있다').not.toContain(opened.caseId);
+  // **시작 값으로 돌아왔다** — 남의 여정이 기대는 수가 그대로다.
+  expect(after.length, '입찰함 안의 건 수가 시작 값으로 돌아오지 않았다').toBe(started);
 });

@@ -682,6 +682,27 @@ describe('여정 라벨 표의 전수 — 폴백이 숨긴 자리', () => {
    *
    * 폴백을 쓰는 호출부가 남아 있어도 이 등식이 그 자리를 **구조로** 닫는다.
    */
+  /**
+   * **여정의 내려놓기 라벨 표도 화면의 종류와 등식**이다(M18/18E 화면 걸음 D-7).
+   *
+   * 그 표는 여정 레인의 **자기 사본**이다(출하 표를 들여오면 같은 출처를 자기와 비교한다). 사본인
+   * 만큼 낡을 수 있고, 낡으면 그 spec 의 기대가 **조용히 좁아진다** — 앞 판은 그 자리가 이름의 손
+   * 배열이라 종류가 느는 날 깊은 등식이 붉었다(붉는 것은 옳지만, 한 줄 더하면 다음에 또 같은
+   * 자리다). 키를 화면의 종류와 묶으면 **다음 종류가 느는 날 이 게이트가 먼저** 부른다.
+   */
+  it('여정의 내려놓기 라벨 표가 화면의 종류와 같은 키를 든다', () => {
+    const table = objectLiteralOf(readWeb(JOURNEY_LABEL_MODULE), JOURNEY_LABEL_MODULE, 'EXIT_ACTION_LABEL');
+    const keys = table.properties.map((one) => {
+      if (!ts.isPropertyAssignment(one)) {
+        throw new Error('여정 내려놓기 라벨 표에 속성 대입이 아닌 조각이 있다');
+      }
+      return nameText(one.name);
+    });
+
+    expect(keys.length, '여정의 내려놓기 라벨 표가 비었다').toBeGreaterThan(0);
+    expect(sorted(keys)).toStrictEqual(sorted(exitCommands()));
+  });
+
   it('여정 라벨 표의 키 집합이 계약 어휘와 같다', () => {
     const table = objectLiteralOf(readWeb(JOURNEY_LABEL_MODULE), JOURNEY_LABEL_MODULE, 'CASE_STATE_LABEL');
     const keys = table.properties.map((one) => {
