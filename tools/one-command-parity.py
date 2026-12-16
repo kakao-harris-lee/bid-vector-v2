@@ -26,6 +26,10 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
     (`CD_TARGETS`). 그 밖은 전부 명령 줄로 열에 들어가고, 짝이 없으면 붉는다. 접두로 버리면 그 줄에
     세미콜론으로 붙인 무엇이든 지나간다(실측으로 열렸던 자리). 머리말(절 머리 앞)은
     `SCRIPT_PREAMBLE` 이 글자로 든다 — 거기에 `exit` 한 줄을 넣어 전건을 통째로 건너뛰는 길도 닫는다.
+  · **버리거나 따라가는 줄은 맨 위 층의 명령 자리에 선다** — 단계 머리 줄과 `cd` 줄마다 **그 앞이
+    bash 가 보기에 끝난 프로그램인가**를 묻고, 견주는 step 의 `run` 도 저마다 끝난 프로그램이어야
+    한다(실행하지 않는 구문 검사). 앞 판은 줄 끝의 연산자를 **글자로** 셌고, 연산자 뒤에 주석 하나를
+    붙이면 그 술어를 지나갔다 — 술어는 문자열이 아니라 구조로 닫는다.
   · D-1 의 조건식과 그 조건을 보는 step 의 수(넷)도 글자·수로 든다 — S-20 의 조건을 「언제나 거짓」
     으로 바꾸거나 그 자리를 늘리면 붉다.
   · **자기 대조의 수를 든다**(`NEGATIVE_CONTROLS` · `CONDITION_CASE_COUNT` — 수는 그 상수 한 자리에만
@@ -207,7 +211,7 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 13
+NEGATIVE_CONTROLS = 16
 CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
 
@@ -245,12 +249,14 @@ StrictLoader.add_constructor(
 # **줄을 다듬지 않는다**(D-20) — 견주는 줄은 글자 그대로 견준다. 이 글자들은 **분류에만** 쓴다
 # (빈 줄 · 주석 · 단계 머리 · `cd` 를 가리는 자리의 앞 들여쓰기). 줄 끝에 이 글자가 있으면 판정 불가다.
 TRIM = " \t"
-# 「한 줄이 한 명령」이라는 전제를 **받는 꼴로** 든다(D-21). 게이트가 줄을 버리는 일(빈 줄 · 주석 ·
-# 단계 머리 · `cd`)은 그 줄이 **혼자 선 명령**일 때만 뜻이 같다. 이어지는 줄이 있으면 버린 줄이 앞
-# 명령의 일부가 되거나 뒤 명령을 삼킨다. 견주는 줄에만 건다 — CI 전용 step 의 `run` 은 견주지 않는다
-# (조건 step 은 글자 등식이 든다). 뒤에 여러 줄 명령이 필요해지면 **이 결정을 고치는 것**이지 게이트를
-# 돌아가는 것이 아니다 — 한 줄로 적어라.
-_LINE_JOINERS = ("&&", "||", "|")
+# **게이트가 버리거나 따라가는 줄은 맨 위 층의 명령 자리에 선다**(D-25). 단계 머리 줄(스크립트에만
+# 있다)과 `cd` 줄(작업 디렉터리를 옮긴다)을 버리고 따라가도 되는 것은, 앞줄이 명령을 열어 둔 채 끝나지
+# 않았고 묶음 · 관 · 반복의 안이 아닐 때뿐이다. 그 전제를 **글자로 세지 않고 bash 에게 묻는다** —
+# 앞 판은 줄 끝의 연산자를 글자로 셌고, 연산자 뒤에 주석 하나를 붙이면 술어를 지나갔다(실측: 게이트는
+# 초록인데 job 쪽 ruff 는 돌지 않았다). 술어는 문자열이 아니라 구조로 닫는다.
+#
+# 아래 두 글자 술어만 남긴다 — 둘 다 **넓게 잡는 쪽으로만** 틀린다(그 글자가 있으면 무조건 2):
+# 역슬래시로 끝나는 줄과 here-doc 표지. 구문 검사는 입력 끝의 줄 이음을 끝난 것으로 보기 때문이다.
 
 
 def read_text_as_bash(path: Path, where: str) -> str:
@@ -273,6 +279,22 @@ def read_text_as_bash(path: Path, where: str) -> str:
     return text
 
 
+def check_line_ends(text: str, where: str) -> None:
+    """**줄 끝에 공백 · 탭이 없다**(D-20). 받는 자리는 **스크립트의 줄과 견주는 step 의 `run` 줄**뿐이다
+    (D-27) — 워크플로의 그 밖(다른 job · 주석 · CI 전용 step)은 이 게이트가 견주지 않는 글자다.
+
+    bash 에서 줄 끝의 그 글자는 역슬래시 줄 이음을 가른다(`\\` + 줄바꿈은 이음이고 `\\` + 공백 +
+    줄바꿈은 이스케이프한 공백 인자다). 다듬은 뒤 견주면 게이트는 그 둘을 같은 줄이라 하고 한쪽에서만
+    다음 명령이 삼켜진다 — 다듬기가 바로 「같다고 치는 표」였다.
+    """
+    for number, raw in enumerate(text.split("\n"), start=1):
+        if raw.endswith((" ", "\t")):
+            raise Unmeasurable(
+                f"{where}:{number}: 줄이 공백·탭으로 끝난다 — bash 에서 그 글자는 역슬래시 줄 이음을"
+                " 가른다(다듬어 견주면 게이트가 다른 줄을 같다고 한다)"
+            )
+
+
 def check_chars(text: str, where: str) -> None:
     r"""받는 글자의 꼴 — 줄바꿈 · 탭 · **찍히는 글자**뿐이고, **줄 끝에 공백 · 탭이 없다**(D-14 · D-20).
 
@@ -287,12 +309,6 @@ def check_chars(text: str, where: str) -> None:
     워크플로의 **날 글자**에도 거는 까닭: 이 게이트의 YAML 파서와 Actions 의 파서가 줄을 달리 자를 수
     있다.
     """
-    for number, raw in enumerate(text.split("\n"), start=1):
-        if raw.endswith((" ", "\t")):
-            raise Unmeasurable(
-                f"{where}:{number}: 줄이 공백·탭으로 끝난다 — bash 에서 그 글자는 역슬래시 줄 이음을"
-                " 가른다(다듬어 견주면 게이트가 다른 줄을 같다고 한다)"
-            )
     line = 1
     for ch in text:
         if ch == "\n":
@@ -362,14 +378,37 @@ def _run_lines(text: str, where: str) -> list[str]:
 
 
 def check_one_command(line: str, where: str) -> None:
-    """**한 줄이 한 명령**이라는 전제를 받는 꼴로 든다(D-21)."""
+    """넓게 잡는 쪽으로만 틀리는 두 글자 술어(D-25 ⓒ) — 나머지는 구문 검사가 든다."""
     body = line.strip(TRIM)
     if body.endswith("\\"):
-        raise Unmeasurable(f"{where}: 견주는 줄이 역슬래시로 끝난다 — 한 줄로 적어라: {body}")
+        raise Unmeasurable(f"{where}: 견주는 줄이 역슬래시로 끝난다 — 줄 이음 없이 적어라: {body}")
     if "<<" in body:
-        raise Unmeasurable(f"{where}: 견주는 줄에 here-doc 표지가 있다 — 한 줄로 적어라: {body}")
-    if body.endswith(_LINE_JOINERS):
-        raise Unmeasurable(f"{where}: 견주는 줄이 이어지는 연산자로 끝난다 — 한 줄로 적어라: {body}")
+        raise Unmeasurable(f"{where}: 견주는 줄에 here-doc 표지가 있다 — 그 꼴은 받지 않는다: {body}")
+
+
+def check_syntax(text: str, where: str) -> None:
+    """**bash 가 보기에 끝난 프로그램인가**를 묻는다(D-25) — 실행하지 않는 구문 검사다.
+
+    돌리지 않는다: `-n` 은 읽고 문법만 본다. 환경을 비우고(실행 경로와 로캘만) 입력을 **표준 입력**으로
+    넘긴다 — 임시 파일도, 셸 문면에 끼워 넣기도 하지 않는다. bash 를 띄울 수 없으면 **판정 불가**다
+    (재지 못한 것은 통과가 아니다).
+    """
+    try:
+        done = subprocess.run(
+            ["bash", "-n"],
+            input=text,
+            capture_output=True,
+            text=True,
+            check=False,
+            env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"},
+        )
+    except OSError as exc:
+        raise Unmeasurable(f"{where}: bash 를 띄우지 못해 구문을 재지 못했다: {exc}") from exc
+    if done.returncode != 0 or done.stderr:
+        first = (done.stderr.strip().split("\n") or [""])[0]
+        raise Unmeasurable(
+            f"{where}: bash 가 보기에 끝나지 않은 프로그램이다(구문 검사 {done.returncode}) — {first}"
+        )
 
 
 def _workdir(value: Any, where: str) -> str:
@@ -479,6 +518,9 @@ class CiSide:
             if is_ci_only:
                 continue
             self.violations += _key_violations(where, step, COMPARED_STEP_KEYS, exact=False)
+            # 견주는 step 의 `run` 에만 거는 둘(D-25 ⓑ · D-27): 줄 끝 공백·탭과 **끝난 프로그램인가**.
+            check_line_ends(run, f"{where} 의 run")
+            check_syntax(run, f"{where} 의 run")
             workdir = _workdir(step.get("working-directory", job_wd), where)
             column += [(workdir, line) for line in _run_lines(run, f"{where} 의 run")]
         self.columns[job_name] = column
@@ -486,7 +528,9 @@ class CiSide:
 
 
 def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
-    raw_lines = read_text_as_bash(path, str(path)).split("\n")
+    text = read_text_as_bash(path, str(path))
+    check_line_ends(text, str(path))
+    raw_lines = text.split("\n")
 
     heads = {head: name for name, head in SECTION_HEADS}
     order = [name for name, _head in SECTION_HEADS]
@@ -510,9 +554,14 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
             preamble.append(line)
             continue
         if body in CD_TARGETS:
+            # **앞이 끝난 프로그램일 때만** 작업 디렉터리를 따라간다(D-25 ⓐ) — 앞줄이 명령을 열어 둔
+            # 채 끝나지 않았거나 묶음·관·반복의 안이면 bash 에서 이 줄의 뜻이 다르다.
+            check_syntax("\n".join(raw_lines[: number - 1]), f"{path}:{number} 앞")
             workdir = CD_TARGETS[body]
             continue
         if _STEP_HEADER.fullmatch(body):
+            # 같은 사유로, 버리기 전에 **앞이 끝난 프로그램인가**를 묻는다(D-25 ⓐ).
+            check_syntax("\n".join(raw_lines[: number - 1]), f"{path}:{number} 앞")
             continue
         if _CD_SHAPE.search(body):
             raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
@@ -726,15 +775,12 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     steps.insert(steps.index(twin) + 1, {**twin, "run": 'echo 심은 줄'})
     plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, 2))
 
-    # ⑪ **한쪽 줄만 공백으로 끝난다**(D-20) — job 쪽 `true \` 와 스크립트 쪽 `true \ `. 다듬은 뒤
-    #    견주면 같은 줄이라 초록이었고, bash 에서는 한쪽만 다음 명령을 삼켰다.
-    doc = _load()
-    ruff = _first_compared(doc, "ml-engine")
-    ruff["run"] = "true \\\n" + str(ruff["run"])
-    joined_script = text.replace("\nuv run ruff check .\n", "\ntrue \\ \nuv run ruff check .\n", 1)
-    if joined_script == text:
-        raise Unmeasurable("음성 대조 — 스크립트에 줄 이음을 심을 자리를 찾지 못했다")
-    plants.append(("한쪽 줄만 공백으로 끝남", doc, joined_script, 2))
+    # ⑪ **줄 끝 공백**(D-20) — 역슬래시 **없는** 줄에 공백 하나. 앞 판의 대조는 줄 이음과 겹쳐 있어
+    #    역슬래시 단언이 먼저 2 를 냈고 이 단언을 재지 않았다(verifier R4-2).
+    blank_tail = text.replace("\nuv run lint-imports\n", "\nuv run lint-imports \n", 1)
+    if blank_tail == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 줄 끝 공백을 심을 자리를 찾지 못했다")
+    plants.append(("줄 끝 공백 하나", None, blank_tail, 2))
 
     # ⑫ **두 쪽에 같은 줄 이음**을 넣고 그 뒤에 버리는 줄(단계 머리)을 둔다(D-21) — 열은 같은데
     #    bash 에서는 그 버린 줄이 앞 명령의 인자가 된다. 앞 판에서 0 이던 자리다.
@@ -756,6 +802,29 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     if raw_planted == text:
         raise Unmeasurable("음성 대조 — 스크립트에 날 글자를 심을 자리를 찾지 못했다")
     plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, 2))
+
+    # ⑭ **here-doc 표지**(D-25 ⓒ) — 구문으로는 끝난 프로그램이라 그 글자 술어만 잰다.
+    heredoc = text.replace(
+        "\nuv run lint-imports\n", "\ncat <<EOF\n심은 줄\nEOF\n", 1
+    )
+    if heredoc == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 here-doc 를 심을 자리를 찾지 못했다")
+    plants.append(("here-doc 표지", None, heredoc, 2))
+
+    # ⑮ **앞이 끝나지 않았다**(D-25 ⓐ) — 연산자 뒤에 주석을 붙이면 글자 술어는 지나가고 bash 는 다음
+    #    줄을 같은 목록의 오른쪽으로 읽는다. 버리는 줄(단계 머리) 앞에 그 꼴을 둔다.
+    unfinished = text.replace(
+        '\n_step "Python — ruff (S-2)"', '\nfalse && # 심은 주석\n_step "Python — ruff (S-2)"', 1
+    )
+    if unfinished == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 끝나지 않은 앞을 심을 자리를 찾지 못했다")
+    plants.append(("버리는 줄 앞이 끝나지 않음", None, unfinished, 2))
+
+    # ⑯ **끝나지 않은 step**(D-25 ⓑ) — 견주는 step 의 `run` 이 같은 꼴로 열려 있다.
+    doc = _load()
+    opened = _first_compared(doc, "ml-engine")
+    opened["run"] = str(opened["run"]).rstrip("\n") + "\nfalse && # 심은 주석\n"
+    plants.append(("끝나지 않은 견주는 step", doc, None, 2))
 
     codes = []
     for what, planted_doc, planted_script, want in plants:
