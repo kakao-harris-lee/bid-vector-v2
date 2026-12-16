@@ -3946,6 +3946,35 @@ describe('워크시트 — 공고 요약', () => {
     expect(within(card).queryByTestId('notice-summary-briefing-place')).toBeNull();
   });
 
+  /**
+   * **「값이 있는 줄만 그린다」를 구조로 닫는다**(계약 D-29). 낱말 하나의 음성 단언(「없음」이 서지
+   * 않는다)은 **이름만 있고 값이 빈 줄**과 동의어를 놓친다 — 빈 `dd` 를 그려도 그 글자는 안 선다.
+   * 그래서 **이름 줄의 수 == 값이 있는 칸의 수**를 잰다.
+   *
+   * 기대 수는 **표의 리터럴**이다(산출물을 되읽지 않는다 — 표시 함수로 기대를 뽑으면 그 함수가
+   * 바뀌어도 늘 참이다). 읽히지 않는 일시는 **값이 있는 칸**이다: 그 자리는 「읽지 못했다」는
+   * 사실을 그대로 보이는 줄을 세운다(부재와 다른 축이다).
+   *
+   * 모집단에 **0 이 아닌 행**을 둔다 — 전부 0 이면 등식이 공허하다.
+   */
+  it.each([
+    ['전부 빔', { awardMethodName: null, briefingAt: null, briefingPlace: null }, 0],
+    ['낙찰 방식만', { awardMethodName: '적격심사', briefingAt: null, briefingPlace: null }, 1],
+    ['일시만', { awardMethodName: null, briefingAt: '2026-12-18T01:30:00Z', briefingPlace: null }, 1],
+    ['장소만', { awardMethodName: null, briefingAt: null, briefingPlace: '평창군청' }, 1],
+    ['읽히지 않는 일시', { awardMethodName: null, briefingAt: '언젠가', briefingPlace: null }, 1],
+    ['장소와 일시', { awardMethodName: null, briefingAt: '2026-12-18T01:30:00Z', briefingPlace: '평창군청' }, 2],
+    ['전부 있음', { awardMethodName: '적격심사', briefingAt: '2026-12-18T01:30:00Z', briefingPlace: '평창군청' }, 3],
+  ])('받음 · %s — 이름 줄의 수가 값이 있는 칸의 수와 같다', async (_label, fields, rows) => {
+    mocked.readNotice.mockResolvedValue({ ...observed, ...fields });
+    renderScreen();
+
+    const card = await screen.findByTestId('worksheet-notice-summary');
+
+    expect(card.querySelectorAll('dt'), '이름 줄의 수').toHaveLength(rows);
+    expect(card.querySelectorAll('dd'), '값 칸의 수').toHaveLength(rows);
+  });
+
   it('받았으나 전부 비면 사실 줄이 없고 안내만 선다 — 「없음」이라 말하지 않는다', async () => {
     mocked.readNotice.mockResolvedValue({
       ...NOTICE,
