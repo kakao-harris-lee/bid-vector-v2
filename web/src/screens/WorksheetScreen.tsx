@@ -22,7 +22,7 @@ import {
   type BidCase,
   type BidPriceRequestResponse,
 } from '../api/queries';
-import { bidCasesQueryKey } from '../api/queryKeys';
+import { bidCasesQueryKey, removedCasesQueryKey } from '../api/queryKeys';
 import { AbsentValue } from '../components/AbsentValue';
 import { Button, LinkButton } from '../components/Button';
 import { cardClass } from '../components/Card';
@@ -430,7 +430,7 @@ export function WorksheetScreen() {
    * **담은 건의 워크시트에는 이 질의가 돌지 않는다**(`skipToken`) — 비용이 0 이다.
    */
   const removed = useQuery({
-    queryKey: ['bid-cases-removed', BID_KIND],
+    queryKey: removedCasesQueryKey(BID_KIND),
     queryFn: inBidBox !== undefined || !cases.isSuccess ? skipToken : () => listRemovedBidCases(BID_KIND),
   });
   const removedCase = (removed.data ?? []).find(
@@ -509,6 +509,9 @@ export function WorksheetScreen() {
       queryClient.invalidateQueries({ queryKey: ['bid-draft'] }),
       queryClient.invalidateQueries({ queryKey: ['bid-record'] }),
       queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) }),
+      // 뺀 건의 둘째 읽기도 **다시 읽을 것**이다(cr L-4) — 오늘은 질의가 꺼졌다 켜질 때 스스로
+      // 다시 읽어 해가 없지만, 이 자리가 「전부」라고 적은 목록이라 빠지면 그 말이 거짓이 된다.
+      queryClient.invalidateQueries({ queryKey: removedCasesQueryKey(BID_KIND) }),
       queryClient.invalidateQueries({ queryKey: ['timeline'] }),
     ]);
   }
@@ -989,7 +992,12 @@ export function WorksheetScreen() {
   // CR r2 L-6 — 마운트 시점의 `signedIn` 뿐 아니라 **읽기 401**(떠 있는 화면에서 세션이
   // 끝난 경우)도 같은 답이다. 그 재시도는 영원히 실패한다.
   // `??` 연쇄는 **첫 오류 하나**만 봤다(CR r3 L-2). 둘 가운데 하나라도 401 이면 그 답이다.
-  if (signedIn === false || [notices.error, cases.error, restored.error, suggestion.error].some(isUnauthorized)) {
+  if (
+    signedIn === false ||
+    // 둘째 읽기(뺀 건)의 401 도 같은 답이다(M18/18E 화면 걸음 D-35 · cr L-3) — 그 읽기만 만료되면
+    // 앞 판은 **다시 시도 버튼이 달린 일시 장애 얼굴**을 냈고, 그 재시도는 영원히 실패한다.
+    [notices.error, cases.error, restored.error, suggestion.error, removed.error].some(isUnauthorized)
+  ) {
     return (
       <section data-testid="screen-worksheet" className="mx-auto max-w-3xl p-4">
         <SignedOutFace />
@@ -1419,6 +1427,14 @@ export function WorksheetScreen() {
            자리에는 **읽지 못했다는 얼굴**을 세운다(이 화면이 이미 쓰는 그 얼굴이다). */
         removed.isError ? (
           <ErrorFace testId="worksheet-removed-error" onRetry={() => void removed.refetch()} />
+        ) : removed.isPending && removed.fetchStatus !== 'idle' ? (
+          /* **끝나기 전에는 단정하지 않는다**(M18/18E 화면 걸음 D-35). 그 읽기가 **도는 동안**
+             「아직 없다」를 그리면 뺀 건에 거짓이 서고(워크시트에서 빼는 순간마다 생기는 창이다)
+             그 자리에서 담으면 되살림인데 알림은 새로 담은 것처럼 말한다.
+
+             `isPending` 만으로는 가르지 못한다 — 질의가 꺼져 있어도(`skipToken`) 참이다. 그래서
+             **그 읽기가 실제로 돌고 있는가**(`fetchStatus`)를 함께 본다. */
+          <Skeleton testId="worksheet-removed-loading" />
         ) : (
           <div className="flex flex-col gap-2">
             <p className="text-xs text-ink-soft">

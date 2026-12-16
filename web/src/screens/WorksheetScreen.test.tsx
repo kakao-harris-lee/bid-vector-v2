@@ -3914,6 +3914,42 @@ describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => 
     expect(screen.queryByTestId('worksheet-add-case')).toBeNull();
   });
 
+  /**
+   * **끝나기 전에는 단정하지 않는다**(계약 D-35 · vr M-2 · cr M-1). 앞 판은 **실패만** 갈랐다 —
+   * 그래서 둘째 읽기가 도는 한 왕복 동안 뺀 건에 「아직 입찰함에 없습니다」와 「입찰함에 담기」가
+   * 섰다(워크시트에서 빼는 순간마다 생기는 창이다). 그 창에서 담으면 되살림인데 알림은 새로 담은
+   * 것처럼 말한다 — D-12 ⓑ 의 상태별 답이 건너뛰어진다.
+   *
+   * 끝나지 않는 응답으로 그 창을 **멈춰 세워** 잰다.
+   */
+  it('둘째 읽기가 도는 동안에는 「아직 없다」고 하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockReturnValue(new Promise(() => undefined));
+    renderScreen();
+
+    // **그 창의 얼굴을 기다린다** — 첫 적재 화면을 집으면 이 단언이 공허해진다(그 순간에는 어느
+    // 화면에도 그 문장이 없다). 이 표지는 **그 가지에만** 선다.
+    await screen.findByTestId('worksheet-removed-loading');
+    expect(document.body.textContent, '끝나기 전에 「없다」고 단정했다').not.toContain('아직 입찰함에 없습니다');
+    expect(screen.queryByTestId('worksheet-add-case'), '끝나기 전에 담기 버튼이 섰다').toBeNull();
+    // 머리는 이미 섰다 — 「읽는 중」이 화면 전체의 적재가 아니라 **그 자리의** 얼굴이다.
+    expect(screen.queryByTestId('worksheet-title'), '머리가 아직 서지 않았다 — 첫 적재를 집었다').not.toBeNull();
+  });
+
+  /**
+   * **그 읽기의 401 도 같은 답이다**(계약 D-35 · cr L-3). 바로 그 분기의 주석이 「그 재시도는
+   * 영원히 실패한다」를 사유로 적는데, 새 읽기만 401 이면 이 화면은 **다시 시도 버튼이 달린 일시
+   * 장애 얼굴**을 냈다.
+   */
+  it('둘째 읽기만 401 이어도 세션 없음 얼굴이다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.listRemovedBidCases.mockRejectedValue(new ApiError(401, '세션이 없습니다'));
+    renderScreen();
+
+    await screen.findByTestId('signed-out');
+    expect(screen.queryByTestId('worksheet-removed-error'), '일시 장애 얼굴이 섰다').toBeNull();
+  });
+
   /** 뺀 건도 아니면 그때야 「아직 없다」가 참이다 — 그 자리는 그대로 선다. */
   it('뺀 건도 아니면 「아직 없다」와 담기가 선다', async () => {
     mocked.listBidCases.mockResolvedValue([]);
