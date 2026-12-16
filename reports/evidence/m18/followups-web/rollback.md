@@ -33,8 +33,10 @@ docs/discovery/capability-map.md     ③ **비지 않는다**
 만졌다(다른 행 셋). 복원 대상 하나의 blob 이 착수 base 와 새 원천에서 다르므로, 착수 때 센
 목록과 실측을 그대로 쓸 수 없다. 다시 센 결과가 이 문서의 수다.
 
-원천에 **형제 evidence 열둘**(18a · 18b · 18c · 18c-screen · 18d · 18d-screen · 18e ·
-18e-screen · 18r1 · 18r2 · 18r3 · chore)이 있고 되돌린 뒤 그 열이 그대로 선다.
+원천의 `reports/evidence/m18/` 아래에 **형제 evidence 열하나**(18a · 18b · 18c · 18c-screen ·
+18d · 18d-screen · 18e · 18e-screen · 18r1 · 18r2 · 18r3)가 있고, 그 밖에 `reports/evidence/chore/`
+가 따로 선다. 되돌린 뒤 그 열이 그대로 남는다(수는 `ls` 로 다시 셌다 — 앞 판의 「열둘」은 chore 를
+그 아래로 셈한 수였다).
 
 ## 실측 HEAD 와 판정 SHA 사이
 
