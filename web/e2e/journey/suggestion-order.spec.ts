@@ -202,9 +202,16 @@ test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가
       (one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`) || one.text === SUGGESTION_ORDER_CONTROL_LABEL,
     );
 
-    // **비공허가 비교 앞에 선다** — 필터가 비면 아래 전수 단언이 조용히 초록이 된다. 둘이
-    // 들어왔는지도 센다(한쪽만 집히면 이름표 축이 조용히 빠진다).
-    expect(mine.length, `${mode}: 정렬 조작의 글자를 하나도 재지 못했다`).toBeGreaterThan(0);
+    /*
+      **비공허를 둘로 나눠 센다**(계약 D-25). 합쳐 세면 **이름표 하나가 그 가드를 채운다** —
+      값 글자를 집는 선택자가 빗나가도 조용히 통과했다(실측: 필터의 조작 표지를 다른 이름으로
+      바꾸니 그대로 지나갔다. 이름표를 범위에 넣기 전에는 같은 변이가 붉었다). 두 축을 각각
+      **비교 앞에** 세운다.
+    */
+    expect(
+      mine.some((one) => one.where.includes(`#${ORDER_CONTROL_TEST_ID}`)),
+      `${mode}: 조작의 값 글자를 재지 못했다`,
+    ).toBe(true);
     expect(
       mine.some((one) => one.text === SUGGESTION_ORDER_CONTROL_LABEL),
       `${mode}: 조작의 이름표를 재지 못했다`,
