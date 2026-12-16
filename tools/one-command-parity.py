@@ -256,7 +256,8 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         if not body or body.startswith("#"):
             continue
         if section is None:
-            preamble.append(body)
+            # 들여쓰기까지 든다 — 열의 명령 줄과 같은 꼴로 비교한다.
+            preamble.append(line)
             continue
         if body in CD_TARGETS:
             workdir = CD_TARGETS[body]
