@@ -16,3 +16,7 @@ kotlin-read-guard.spec.ts
 layout.spec.ts
 shell.spec.ts
 touch-measure.spec.ts
+
+# M18 후속 묶음(web) — **여정 도우미를 합성 입력으로** 잰다(계약 D-1 · D-5). 두 성질이 여정이
+# 지나지 않는 자리에 있어(넘침이 음수인 판 · 뒷정리의 실패 경로) 여정으로는 증인이 서지 않는다.
+journey-helpers.spec.ts
