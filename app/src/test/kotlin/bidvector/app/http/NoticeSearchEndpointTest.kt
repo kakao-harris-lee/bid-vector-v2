@@ -5,7 +5,6 @@ import bidvector.procurement.AgencyCode
 import bidvector.procurement.AgencyName
 import bidvector.procurement.Notice
 import bidvector.procurement.NoticeCollected
-import bidvector.procurement.NoticeFactsObservation
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
 import bidvector.procurement.NoticeTitle
@@ -187,7 +186,7 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
 
         val row = get("").body?.single() ?: error("본문이 비었다")
 
-        NoticeFactsSample.assertFactsIn(row, NoticeFactsSample.SUMMARY_NOT_FACT_KEYS)
+        NoticeFactsSample.assertFactsIn(row, NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS)
     }
 
     /** 아직 받지 못한 공고는 다섯 칸이 비고 갈래 칸이 **그 값**을 싣는다 — 키는 지우지 않는다. */
@@ -203,7 +202,7 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
                 row[field] shouldBe null
             }
         }
-        row["noticeFactsState"] shouldBe NoticeFactsObservation.NOT_OBSERVED.name
+        row["noticeFactsState"] shouldBe "NOT_OBSERVED"
     }
 
     @Test

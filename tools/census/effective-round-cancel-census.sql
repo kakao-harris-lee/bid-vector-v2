@@ -237,7 +237,9 @@ SELECT 'A.asof' AS k,
        '질의 실행 시각(KST)' AS w
 UNION ALL SELECT 'A.notice_rows', count(*)::text, '공고×차수 행 전수' FROM notice
 UNION ALL SELECT 'A.notice_numbers', count(DISTINCT notice_number)::text, '' FROM notice
-UNION ALL SELECT 'A.candidates', count(*)::text, '열린 후보 행 = 출하 후보 질의가 내는 행 수' FROM cand
+UNION ALL SELECT 'A.candidates', count(*)::text,
+                 '18C 앞의 술어(상태·마감만)로 센 후보 행 — 앞 판과의 비교가 이 줄에 달려 있다. 출하가 내는 수는 B.candidates_after 다'
+            FROM cand
 UNION ALL SELECT 'A.candidate_numbers', count(DISTINCT notice_number)::text, '' FROM cand
 UNION ALL SELECT 'A.status.' || status, count(*)::text,
                  count(*) FILTER (WHERE deadline_at > (SELECT at FROM asof))::text || ' 마감 전'
@@ -268,7 +270,8 @@ UNION ALL SELECT 'B.numbers_emptied', count(*)::text,
 UNION ALL SELECT 'B.emptied_reason.' || status || '.' || deadline_axis, cnt::text,
                  '사라지는 번호의 최고 차수 행이 후보가 아닌 사유(상태 × 마감 축)'
             FROM emptied_reason
-UNION ALL SELECT 'B.candidates_after', count(*)::text, 'D-2 를 적용한 뒤 남는 후보 행 수'
+UNION ALL SELECT 'B.candidates_after', count(*)::text,
+                 'D-2 를 적용한 뒤 남는 후보 행 수 = 평가 마침 줄의 scanned 와 같은 뜻(출하 술어의 셋째 성질)'
             FROM cand_flagged WHERE is_top_collected
 UNION ALL SELECT 'B.round_distinct', count(DISTINCT notice_round)::text, '`notice` 의 서로 다른 차수 값 수' FROM notice
 UNION ALL SELECT 'B.round_max', max(notice_round), '가장 높은 차수 값(세 자리 고정 폭)' FROM notice
