@@ -101,6 +101,12 @@ uv run python -m pytest tests/gates/test_wheel_reexport.py -q
 _step "Python — 워크플로 액션 핀 수집 등식 (S-12)"
 uv run --no-sync python ../tools/workflow-action-pins-parity.py ../.github/workflows
 
+# chore 2026-12-16(D-4) — ci.yml `ml-engine` job 의 「one-command 전건 등식」 step 과 **같은 명령
+# 줄**이다. 이 게이트가 견주는 열에는 **자기 이 줄도 들어 있다** — 한쪽에만 더하면 그 자리에서
+# 붉는다. 단계 번호를 붙이지 않는 사유는 그 job 의 주석이 적는다(M6 의 `S-n` 등록부).
+_step "Python — one-command 전건 등식 (스크립트 세 절 ↔ 세 job)"
+uv run --no-sync python ../tools/one-command-parity.py ../.github/workflows/ci.yml ../tools/one-command-check.sh
+
 # ---- web(web job, working-directory: web) ----
 # M7/7A — ci.yml `web` job 의 명령을 순서까지 그대로 둔다. 뺀 CI 전용 step 은 둘이다:
 # 체크아웃·setup-node(툴체인 설치)와 `npx playwright install-deps chromium`(브라우저가 쓰는
