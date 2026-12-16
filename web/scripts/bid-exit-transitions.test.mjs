@@ -242,11 +242,86 @@ const contractRowOf = (command) => withKotlinSource('bidTransitions', transition
 const COMPUTED_SET_FORMULAS = {
   REMOVABLE_FROM: {
     formula: 'PRE_SUBMISSION - (DRAFT_ROWS + RECORD_ROWS).values.flatMap { it.allowedTargets }.toSet()',
-    /** 그 식이 이름하는 부분 — 전부 이 게이트가 **이미 읽는** 경로로 푼다(손 목록이 아니다). */
+    /** 그 식이 이름하는 밑 — 이 게이트가 **이미 읽는** 경로로 푼다(손 목록이 아니다). */
     base: 'PRE_SUBMISSION',
-    subtractCommands: ['DRAFT_BID', 'RECORD_BID'],
   },
 };
+
+/** 여는 괄호 자리에서 **균형 괄호**의 끝(닫는 괄호 다음) 자리를 돌려준다. */
+function spanEndAt(text, openIndex, what) {
+  let depth = 0;
+  for (let index = openIndex; index < text.length; index += 1) {
+    if (text[index] === '(') {
+      depth += 1;
+    } else if (text[index] === ')') {
+      depth -= 1;
+      if (depth === 0) {
+        return index + 1;
+      }
+    }
+  }
+  throw new Error(`${what}: 괄호가 닫히지 않았다 — 꼴이 바뀌었다`);
+}
+
+/**
+ * `private val NAME =` 의 **본문**(M18/18E 화면 걸음 D-36).
+ *
+ * 끝을 **줄 모양으로 자르지 않는다**: 앞 판은 「빈 줄 또는 들여쓰기 없는 줄」까지였고, 그러면
+ * 0 열에서 `.` 로 이어지는 사슬(`.filter { … }`)이 본문 **밖**에 남아 글자 대조를 지난다(검증자의
+ * 우회 G10 — 게이트가 27/27 초록이었다). 끝은 **다음 선언 앵커**이고, 그 앵커 앞에 `.` 로 이어지는
+ * 줄이 있으면 본문에 들어와 대조가 먼저 멈춘다. 사슬임을 알아보는 자리도 따로 둔다.
+ */
+function declarationBodyOf(clean, name) {
+  const declarations = [...clean.matchAll(new RegExp(String.raw`private\s+val\s+${name}\s*(:[^=]*)?=`, 'gu'))];
+  if (declarations.length !== 1) {
+    throw new Error(`${name}: 선언이 ${declarations.length} 번이다 — 정본을 가리지 못한다`);
+  }
+  const rest = clean.slice(declarations[0].index + declarations[0][0].length);
+  const anchorAt = rest.search(/\n(?:private|internal|public|val|fun|object|class|enum|@|\/\*)/u);
+  const body = anchorAt < 0 ? rest : rest.slice(0, anchorAt);
+  if (/\n\s*\./u.test(body)) {
+    throw new Error(`${name}: 선언이 '.' 로 이어진다 — 이 게이트가 읽는 꼴이 아니다`);
+  }
+  return body.trim().replace(/\s+/gu, ' ');
+}
+
+/**
+ * 묶음 하나가 **실제로 든 행들의 도착**(M18/18E 화면 걸음 D-36).
+ *
+ * 앞 판은 빼는 항을 **명령 이름**으로 다시 셌다 — 커널이 한 행을 그 묶음으로 **옮기면** 실제 출발
+ * 집합이 바뀌는데 게이트는 조용했다(검증자의 우회 G9). 공식이 이름하는 것은 명령이 아니라
+ * **묶음**이므로 그 선언을 읽는다.
+ *
+ * 본문은 `rows(…)` 호출들의 합이어야 한다 — 그 밖의 꼴은 넓히지 않고 던진다(이 층의 성질).
+ */
+function groupTargetsOf(clean, group) {
+  if (!assembledGroups(clean).has(group)) {
+    throw new Error(`${group}: 조립에 없는 묶음이다 — 서버는 그 행들을 받지 않는다`);
+  }
+  const body = declarationBodyOf(clean, group);
+  const targets = [];
+  let at = 0;
+  for (const match of body.matchAll(/\brows\s*\(/gu)) {
+    const between = body.slice(at, match.index);
+    if (!/^\s*\+?\s*$/u.test(between)) {
+      throw new Error(`${group}: 행 생성 호출 사이에 「${between.trim().slice(0, 32)}」가 있다 — 읽는 꼴이 아니다`);
+    }
+    const open = match.index + match[0].length - 1;
+    const parts = argsAt(body, open, `${group} 의 행 생성 호출`);
+    if (parts.length !== 4) {
+      throw new Error(`${group}: 행 생성 호출의 인자가 ${parts.length} 개다 — 꼴이 바뀌었다`);
+    }
+    targets.push(...membersOf(parts[2], clean, 'BidStateTag', `${group} 의 도착`));
+    at = spanEndAt(body, open, `${group} 의 행 생성 호출`);
+  }
+  if (targets.length === 0) {
+    throw new Error(`${group}: 행 생성 호출을 하나도 읽지 못했다`);
+  }
+  if (!/^\s*$/u.test(body.slice(at))) {
+    throw new Error(`${group}: 마지막 호출 뒤에 「${body.slice(at).trim().slice(0, 32)}」가 있다 — 읽는 꼴이 아니다`);
+  }
+  return targets;
+}
 
 /**
  * 계산된 집합을 **다시 센다**(M18/18E 화면 걸음 D-21).
@@ -263,17 +338,21 @@ function computedSetOf(clean, name) {
   if (known === undefined) {
     throw new Error(`${name}: 이 게이트가 아는 계산식이 아니다`);
   }
-  const declarations = [...clean.matchAll(new RegExp(String.raw`private\s+val\s+${name}\s*(:[^=]*)?=`, 'gu'))];
-  if (declarations.length !== 1) {
-    throw new Error(`${name}: 선언이 ${declarations.length} 번이다 — 정본을 가리지 못한다`);
-  }
-  const rest = clean.slice(declarations[0].index + declarations[0][0].length);
-  const body = rest.slice(0, rest.search(/\n\s*\n|\n\S/u)).trim().replace(/\s+/gu, ' ');
+  const body = declarationBodyOf(clean, name);
   if (body !== known.formula) {
     throw new Error(`${name}: 공식이 바뀌었다 — 읽은 것은 「${body.slice(0, 96)}」`);
   }
   const base = namedMembersOf(clean, known.base, 'BidStateTag');
-  const removed = new Set(known.subtractCommands.flatMap((command) => transitionRowOf(clean, command).targets));
+  /*
+    **빼는 항은 공식의 글자가 이름한다**(D-36) — 손 목록이 아니다. 그 이름은 묶음이고, 묶음이 든
+    행들의 도착을 그 선언에서 읽는다(앞 판은 명령 이름으로 다시 세어, 행이 묶음 사이를 옮기면
+    조용했다).
+  */
+  const groups = [...known.formula.matchAll(/\b([A-Z][A-Z0-9_]*_ROWS)\b/gu)].map((one) => one[1]);
+  if (groups.length === 0) {
+    throw new Error(`${name}: 공식이 묶음을 하나도 이름하지 않는다 — 읽는 꼴이 아니다`);
+  }
+  const removed = new Set(groups.flatMap((group) => groupTargetsOf(clean, group)));
   const computed = base.filter((one) => !removed.has(one));
   if (computed.length === 0) {
     throw new Error(`${name}: 다시 센 집합이 비었다`);
@@ -796,13 +875,6 @@ ${syntheticTable('A_ROWS')}`;
    * **배운 계산식은 글자가 지킨다**(M18/18E 화면 걸음 D-21 ⓐ).
    *
    * 이 층의 성질(「그 밖의 꼴은 넓히지 않고 던진다」)은 꼴 하나를 배운 뒤에도 참이어야 한다 —
-   * 그래서 배운 것은 **그 공식 그대로**이고, 한 글자라도 다르면 던진다. 아래 셋이 그 경계다:
-   * 공식이 바뀐 꼴 · 이름은 같은데 식이 다른 꼴 · 아예 모르는 이름.
-   */
-  /**
-   * **배운 계산식은 글자가 지킨다**(M18/18E 화면 걸음 D-21 ⓐ).
-   *
-   * 이 층의 성질(「그 밖의 꼴은 넓히지 않고 던진다」)은 꼴 하나를 배운 뒤에도 참이어야 한다 —
    * 그래서 배운 것은 **그 공식 그대로**이고, 한 글자라도 다르면 던진다.
    */
   const computedFixture = (formula) => `${SYNTHETIC_HEAD}
@@ -843,6 +915,46 @@ ${syntheticTable('DRAFT_ROWS + RECORD_ROWS')}`;
 
     // 모르는 이름 — 배운 목록 밖이다.
     expect(() => computedSetOf(computedFixture(SOUND_FORMULA), 'SOMETHING_ELSE')).toThrow(/아는 계산식이 아니다/u);
+  });
+
+  /**
+   * **빼는 항은 묶음의 구성까지 읽는다**(M18/18E 화면 걸음 D-36 · verifier G9).
+   *
+   * 앞 판은 빼는 항을 **명령 이름**으로 다시 셌다 — 그래서 커널이 한 행을 그 묶음으로 **옮기면**
+   * 실제 출발 집합이 바뀌는데 게이트가 조용했다. 묶음이 든 행 **전부**의 도착을 세는지 잰다.
+   */
+  it('묶음에 다른 명령의 행이 들어오면 그 도착도 빠진다', () => {
+    const moved = computedFixture(SOUND_FORMULA).replace(
+      'private val DRAFT_ROWS = rows(PRE_SUBMISSION, BidCommandTag.DRAFT_BID, setOf(BidStateTag.DEFERRED), USER_ONLY)',
+      'private val DRAFT_ROWS = rows(PRE_SUBMISSION, BidCommandTag.DRAFT_BID, setOf(BidStateTag.DEFERRED), USER_ONLY) +\n' +
+        '    rows(listOf(BidStateTag.DEFERRED), BidCommandTag.RESUME, setOf(BidStateTag.PRICE_RECEIVED), USER_ONLY)',
+    );
+
+    // 양성 짝(위)에서는 `PRICE_RECEIVED` 가 **남는** 하나였다 — 옮겨 온 행의 도착이 그것을 뺀다.
+    expect(() => computedSetOf(moved, 'REMOVABLE_FROM')).toThrow(/비었다/u);
+  });
+
+  /**
+   * **선언의 끝을 줄 모양으로 자르지 않는다**(D-36 · verifier G10). 0 열에서 `.` 로 이어지는 사슬은
+   * 앞 판의 자르기에서 **본문 밖**이었고, 그래서 글자 대조가 그대로 지났다.
+   */
+  it('선언이 0 열의 사슬로 이어지면 던진다', () => {
+    const chained = computedFixture(SOUND_FORMULA).replace(
+      SOUND_FORMULA,
+      `${SOUND_FORMULA}\n.filter { it != BidStateTag.PRICE_RECEIVED }`,
+    );
+
+    expect(() => computedSetOf(chained, 'REMOVABLE_FROM')).toThrow(/'\.' 로 이어진다/u);
+  });
+
+  /** 묶음의 본문이 `rows(…)` 들의 합이 아니면 던진다 — 넓히지 않는다. */
+  it('묶음이 읽을 수 없는 꼴이면 던진다', () => {
+    const odd = computedFixture(SOUND_FORMULA).replace(
+      'private val RECORD_ROWS = rows(PRE_SUBMISSION, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY)',
+      'private val RECORD_ROWS = somethingElse(PRE_SUBMISSION).let { rows(it, BidCommandTag.RECORD_BID, setOf(BidStateTag.WATCHING), USER_ONLY) }',
+    );
+
+    expect(() => computedSetOf(odd, 'REMOVABLE_FROM')).toThrow(/읽는 꼴이 아니다/u);
   });
 
   /** 다시 센 집합이 **비거나 진부분집합이 아니면** 던진다 — 조용히 빈 등식을 내지 않는다. */
