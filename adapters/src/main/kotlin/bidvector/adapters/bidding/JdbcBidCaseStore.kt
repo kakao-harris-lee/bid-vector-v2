@@ -104,6 +104,7 @@ class JdbcBidCaseStore(
         account: AccountId,
         kind: BidKind,
         state: BidStateTag?,
+        excluded: Set<BidStateTag>,
     ): List<BidCase> =
         connections.withConnection { connection ->
             connection.prepareStatement(BiddingSql.SELECT_CASES).use { statement ->
@@ -112,7 +113,9 @@ class JdbcBidCaseStore(
                 statement.setString(index++, kind.name)
                 // 같은 값을 두 번 바인딩한다 — `?::text IS NULL OR state = ?::text` 의 두 자리다.
                 statement.setString(index++, state?.name)
-                statement.setString(index, state?.name)
+                statement.setString(index++, state?.name)
+                val names = excluded.map { it.name }.toTypedArray()
+                statement.setArray(index, connection.createArrayOf("text", names))
                 statement.executeQuery().use { rs ->
                     buildList { while (rs.next()) add(BidCaseRow.toCase(rs)) }
                 }

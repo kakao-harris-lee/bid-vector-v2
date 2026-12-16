@@ -357,6 +357,8 @@ class BidCaseNotificationTest {
                 BidState.Lost,
                 BidState.FailedOrRebid,
                 BidState.Skipped(SkipReason("다른 건에 집중")),
+                // M18/18E — 되비출 사실이 없다(사용자가 방금 스스로 뺀 것이고 입찰함 밖이다).
+                BidState.RemovedFromBidBox,
                 BidState.DeadlinePassedUnrecorded,
             )
     }

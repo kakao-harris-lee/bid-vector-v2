@@ -3,6 +3,7 @@ package bidvector.workflow.bidding
 import bidvector.bidding.BidKind
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NoticeKey
+import bidvector.bidding.OUT_OF_BID_BOX_STATES
 import bidvector.sharedkernel.AccountId
 import bidvector.workflow.notificationinbox.NotificationFact
 import bidvector.workflow.notificationinbox.NotificationGroupKey
@@ -176,13 +177,23 @@ private fun documentFactOf(
 /**
  * 공고 개정 축(COL-01) — 개정 시각을 돌려주고, 알릴 것이 없으면 `null`.
  *
- * 조건 넷이 **전부** 필요하다: ① canonical 공고 행이 있고 ② 개정이 첫 적재 이후이며
+ * 조건 **다섯**이 전부 필요하다: ① canonical 공고 행이 있고 ② 개정이 첫 적재 이후이며
  * ③ 그 개정이 **건을 담은 뒤**에 일어났고(담기 전의 개정은 담을 때 이미 본 값이다)
- * ④ 유효 마감이 아직 지나지 않았다(지난 공고의 개정은 할 일을 바꾸지 않는다).
+ * ④ 유효 마감이 아직 지나지 않았고(지난 공고의 개정은 할 일을 바꾸지 않는다)
+ * ⑤ **그 건이 입찰함 안에 있다**(M18/18E 계약 갱신 ① D-13 ②).
  *
  * **무엇이 바뀌었는지는 말하지 않는다** — 우리가 아는 것은 canonical 행의 개정 번호가 올랐다는
  * 사실뿐이고, 이전 값은 `notice_audit` 에 남는다. 관련성은 「이 계정이 그 건을 담았다」가 진다
  * (7C③ 이 보류한 사유가 그 관련성의 부재였고, 7B 머지로 `bid_case` 가 그 자리를 채웠다).
+ *
+ * ⑤ 가 그 관련성의 **반대쪽**이다: 뺀 건은 담기를 취소한 건이라 그 사실이 없다. 집합을 손으로 적지
+ * 않고 전이표에서 유도한 [OUT_OF_BID_BOX_STATES] 를 쓴다 — 빼기의 도착이 늘면 이 술어도 함께
+ * 넓어진다(마감 축이 [DEADLINE_JUDGED_STATES] 를 쓰는 것과 같은 관례).
+ *
+ * **「건너뜀」은 그 집합에 없어 지금처럼 알린다.** 건너뛴 건은 여전히 입찰함의 기록이고(보고 판단해
+ * 접었다), 그 알림이 결함인지 의도인지는 이 slice 가 정할 일이 아니었다 —
+ * `OPEN-18E-SKIPPED-NOTICE-REVISION-ALERT` 가 그 자리이고 `NotificationSweepTest` 의 증인 하나가
+ * 지금 거동을 잡아 둔다(어느 쪽으로 정하든 그 단언이 먼저 붉는다).
  */
 private fun noticeRevisedAt(
     case: NotificationSweepCase,
@@ -190,8 +201,9 @@ private fun noticeRevisedAt(
 ): Instant? {
     val everRevised = (case.noticeRevision ?: FIRST_NOTICE_REVISION) > FIRST_NOTICE_REVISION
     val stillOpen = case.deadlineAt?.isAfter(now) == true
+    val inBidBox = case.state !in OUT_OF_BID_BOX_STATES
     // 담기 **전**의 개정은 담을 때 이미 본 값이다 — 새 소식이 아니다.
-    return case.noticeUpdatedAt?.takeIf { everRevised && stillOpen && it.isAfter(case.openedAt) }
+    return case.noticeUpdatedAt?.takeIf { everRevised && stillOpen && inBidBox && it.isAfter(case.openedAt) }
 }
 
 /**

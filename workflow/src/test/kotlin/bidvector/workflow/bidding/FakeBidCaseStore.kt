@@ -84,10 +84,12 @@ internal class FakeBidCaseStore : BidCaseStorePort {
         account: AccountId,
         kind: BidKind,
         state: BidStateTag?,
+        excluded: Set<BidStateTag>,
     ): List<BidCase> =
         rows.values
             .filter { it.account.value == account.value && it.case.kind == kind }
             .filter { state == null || it.case.state.tag == state }
+            .filter { it.case.state.tag !in excluded }
             .map { it.case }
 
     override fun timeline(

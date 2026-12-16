@@ -17,6 +17,7 @@ import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.Provenance
 import bidvector.sharedkernel.Resolution
 import bidvector.sharedkernel.VatTreatment
+import bidvector.workflow.bidding.BidCaseStorePort
 import bidvector.workflow.bidding.BidCaseWorkflow
 import bidvector.workflow.bidding.EvidenceRetentionPolicyData
 import java.math.BigDecimal
@@ -40,10 +41,16 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
      *
      * 알림 포트도 **출하 어댑터 그대로**다(M7/7C③-b) — 이중체로 바꾸면 되비춤이 실 DB 의 제약
      * (계정 FK · 종류 CHECK · 중복 억제 PK)을 지나는지 이 자리에서 보이지 않는다.
+     *
+     * [cases] 를 열어 둔 것은 **경합을 강제하는 test** 때문이다 — 실 저장소를 감싼 장식자로 쓰기
+     * 직전에 둘을 만나게 한다([BarrierBidCaseStore]). 기본값은 출하와 같다.
      */
-    protected fun workflow(source: DataSource = dataSource()): BidCaseWorkflow =
+    protected fun workflow(
+        source: DataSource = dataSource(),
+        cases: BidCaseStorePort = JdbcBidCaseStore(source),
+    ): BidCaseWorkflow =
         BidCaseWorkflow(
-            cases = JdbcBidCaseStore(source),
+            cases = cases,
             deadlines = JdbcNoticeDeadlineQuery(source),
             noticeProjections = JdbcNoticeProjectionQuery(source),
             snapshots = JdbcNoticeSnapshotQuery(source),
@@ -175,6 +182,29 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
         dataSource().connection.use { connection -> connection.createStatement().use { it.execute(sql) } }
     }
 
+    /**
+     * 건의 자식 행 수(M18/18E 우회 2) — 「초안 · 기록이 있으면 그 건은 입찰함 밖이 아니다」를 재는
+     * 자리다. 그 둘은 append-only 라 고아가 되면 되돌릴 길이 없다.
+     *
+     * 표 이름이 문장에 들어가므로 **열거로 좁힌다** — 이 자리에 닿는 값은 test 가 고른 상수뿐이지만
+     * 그 사실이 서명에 없으므로 가드를 둔다.
+     */
+    protected fun childRowCountOf(
+        table: String,
+        caseId: Long,
+    ): Int {
+        require(table in CHILD_TABLES) { "건의 자식 표가 아니다: $table" }
+        return dataSource().connection.use { connection ->
+            connection.prepareStatement("SELECT count(*) FROM $table WHERE case_id = ?").use { statement ->
+                statement.setLong(1, caseId)
+                statement.executeQuery().use { rs ->
+                    check(rs.next()) { "계수가 비었다: $table" }
+                    rs.getInt(1)
+                }
+            }
+        }
+    }
+
     private fun insertObservation(
         connection: Connection,
         observationKey: String,
@@ -194,6 +224,13 @@ abstract class BidCaseDbFixture : PersistenceTestSupport() {
 }
 
 private val CHECK_LITERAL = Regex("""'([A-Z_]+)'::text""")
+
+/**
+ * `childRowCountOf` 가 받는 표 — V21 의 자식 셋 가운데 **둘**이다(타임라인은 전이마다 늘어 이 축이
+ * 아니다). 오늘 호출부가 넘기는 것은 초안 하나이고, 기록도 남겨 두는 이유는 그 불변식이 「초안 **과
+ * 기록**」 둘을 말하기 때문이다 — 기록 쪽을 재는 호출부가 서는 날 이 집합을 다시 고치지 않는다.
+ */
+private val CHILD_TABLES = setOf("bid_draft", "bid_record")
 
 /** 커넥션을 빌려줄 때마다 역할을 바꾼다 — 비풀링이라 반납 뒤 역할이 남지 않는다. */
 private class RoleDataSource(
