@@ -3769,13 +3769,42 @@ describe('화면 C — 참가 자격은 본문의 첫 카드다 (v L-2)', () => 
     expect(link.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
   });
 
-  it('공고 쪽 사유에서는 그 링크가 서지 않는다', async () => {
-    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: 'REQUIREMENT_DATA_ABSENT' });
+  /**
+   * **사유 전수로 가른다**(M18 후속 묶음 · 계약 D-14).
+   *
+   * 앞 판은 **그 값 하나 + 아닌 값 하나**만 쟀다 — 입력으로 풀리는 사유가 **둘이 되는 날** 그
+   * 링크가 서지 않아도 전건이 초록이다. 사유의 목록을 손으로 적지 않고 **표의 키**에서 뽑아,
+   * 풀리는 사유가 늘면 이 단언이 먼저 붉게 한다.
+   */
+  it.each(
+    (Object.keys(LICENSE_UNCERTAIN_REASON_DISPLAY) as readonly (keyof typeof LICENSE_UNCERTAIN_REASON_DISPLAY)[]).map(
+      (reason) => ({ reason }),
+    ),
+  )('$reason — 링크는 입력으로 풀리는 사유에만 선다', async ({ reason }) => {
+    mocked.requestBidPrice.mockResolvedValue({ ...PRICE, licenseUncertainReason: reason });
     renderScreen();
     await askPrice();
-
     await screen.findByTestId('qualification');
-    expect(screen.queryByTestId('license-input-link')).toBeNull();
+
+    const link = screen.queryByTestId('license-input-link');
+    if (reason === LICENSE_REASON_SOLVED_BY_INPUT) {
+      expect(link, `${reason}: 입력으로 풀리는데 링크가 없다`).not.toBeNull();
+      expect(link?.getAttribute('href')).toBe(onboardingItemPath('LICENSES'));
+    } else {
+      expect(link, `${reason}: 입력으로 풀리지 않는데 링크가 섰다`).toBeNull();
+    }
+  });
+
+  /**
+   * **사유 다섯의 문면이 서로 다르다**(계약 D-14) — 같은 글자가 둘이면 운영자는 **무엇이
+   * 막혔는지** 가릴 수 없고, 한 사유의 문면을 고치다 다른 사유의 뜻을 바꿔도 조용하다.
+   */
+  it('사유마다 문면이 서로 다르다', () => {
+    const reasons = Object.values(LICENSE_UNCERTAIN_REASON_DISPLAY);
+    const whys = reasons.map((one) => one.why);
+
+    expect(reasons.length, '사유가 비면 아래 등식이 공허하다').toBeGreaterThan(1);
+    expect(new Set(whys).size, '같은 문면을 쓰는 사유가 있다').toBe(whys.length);
   });
 });
 

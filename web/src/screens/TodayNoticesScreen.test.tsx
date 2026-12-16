@@ -518,19 +518,48 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
    * 부재 값으로 그리면 「이번 답에 빠졌다」로 읽히는데, 그 빈 칸은 원문에 없었거나 있었으나 버려진
    * 것이라 줄 단위로 가를 수 없다. 갈래 칸이 아니라 **값의 유무**로 가른다.
    */
-  it('현장 지역이 있으면 받은 글자 그대로 금액 위에 선다', async () => {
-    const region = '강원특별자치도 평창군';
-    mocked.searchNotices.mockResolvedValue(
-      {
-        rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED', constructionSiteRegion: region }],
-        total: 1,
-        resultState: 'MATCHED',
+  /**
+   * **두 카드가 같은 줄을 그린다**(M18 후속 묶음 · 계약 D-13).
+   *
+   * 앞 판은 **검색 카드만** 쟀다 — 제안 카드의 같은 줄은 단언이 0 이었고, 거기서만 줄을 걷어도
+   * 전건이 초록이었다. 같은 몸을 두 번 적는 대신 **카드 종류를 표로 돌린다**(종류가 느는 날
+   * 행 하나가 는다).
+   */
+  it.each([
+    {
+      kind: '검색 카드',
+      stub: (region: string) => {
+        mocked.searchNotices.mockResolvedValue({
+          rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED' as const, constructionSiteRegion: region }],
+          total: 1,
+          resultState: 'MATCHED' as const,
+        });
       },
-    );
+      enter: async () => {
+        await searchFor('SYN-7E1');
+      },
+      cardTestId: `notice-card-${NOTICE.noticeNumber}`,
+    },
+    {
+      kind: '제안 카드',
+      stub: (region: string) => {
+        mocked.listSuggestions.mockResolvedValue({
+          computedAt: COMPUTED_AT,
+          rows: [{ ...SUGGESTION, noticeFactsState: 'OBSERVED' as const, constructionSiteRegion: region }],
+          total: 1,
+          resultState: 'MATCHED' as const,
+        });
+      },
+      enter: async () => undefined,
+      cardTestId: `suggestion-card-${SUGGESTION.noticeNumber}`,
+    },
+  ])('$kind — 현장 지역이 있으면 받은 글자 그대로 금액 위에 선다', async ({ stub, enter, cardTestId }) => {
+    const region = '강원특별자치도 평창군';
+    stub(region);
     renderScreen();
-    await searchFor('SYN-7E1');
+    await enter();
 
-    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    const card = await screen.findByTestId(cardTestId);
     const line = within(card).getByTestId('notice-site-region');
 
     // **보이는 글자는 값뿐이고 이름은 보조기기에만 남는다**(계약 D-27 · 카드의 사실 줄 관례).
