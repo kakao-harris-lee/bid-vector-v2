@@ -24,8 +24,8 @@ git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktre
   "${PATHS[@]}" reports/evidence/m18/18e-screen
 ```
 
-목록은 **기계 산출**이다(위 명령의 `git diff --name-only`) — 손으로 적지 않는다. 수정 라운드 1
-뒤의 그 목록은 **42 경로**(evidence 디렉터리는 따로 준다)이고 그 가운데 신설은 여정 spec
+목록은 **기계 산출**이다(위 명령의 `git diff --name-only`) — 손으로 적지 않는다. 수정 라운드 2
+뒤의 그 목록은 **43 경로**(evidence 디렉터리는 따로 준다)이고 그 가운데 신설은 여정 spec
 하나다. 나머지는 `web/src` · `web/e2e` · `web/scripts` · `web/config` · `docs/usecase/captures`
 (16 장 + manifest) · `docs/discovery/capability-map.md` 의 수정이다.
 
@@ -35,8 +35,8 @@ git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktre
 
 ## 실측
 
-**실측 HEAD `3f9ed80f9eaa5dbb578e0376105796e1bc88e037`** — 수정 라운드 1 뒤 이 걸음의 **마지막
-산출물 커밋**이다(여정의 두 계수를 직접 읽게 한 커밋 — 그 뒤로 복원 대상이 움직이지 않았다). 이 문서 뒤의 커밋은 **이 evidence 디렉터리만** 만진다.
+**실측 HEAD `a09ea6c2d0116afcda8c6d75b495fa585fd87dff`** — 수정 라운드 2 뒤 이 걸음의 **마지막
+산출물 커밋**이다(여정 주석 — 그 뒤 커밋은 이 evidence 디렉터리만 만진다). 이 문서 뒤의 커밋은 **이 evidence 디렉터리만** 만진다.
 
 판정 SHA 와의 거리: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <복원 목록>` 은 **빈 출력이
 아니다** — 실측 뒤의 장부 커밋이 이 디렉터리에 파일을 더했다. 나온 경로는 **전부 원천에 없는 신설
@@ -48,7 +48,7 @@ git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktre
 | 걸음 | 결과 |
 | --- | --- |
 | ① 복원 명령 | exit 0 |
-| ② 상태 계수 | `D` 5 · `M` 41 (= 신설 하나 + 이 디렉터리의 장부 넷 + 수정 마흔하나) |
+| ② 상태 계수 | `D` 5 · `M` 42 (= 신설 하나 + 이 디렉터리의 장부 넷 + 수정 마흔둘) |
 | ③ 원천과의 diff | **빈 출력**(트리 동일성 — 복원 대상 전수) |
 | ④ 컴파일 | `tsc` 둘 통과 |
 | ⑤ test | vitest **84 파일 / 2,773 통과**(원천의 수) |
