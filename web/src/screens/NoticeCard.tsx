@@ -80,11 +80,15 @@ function DeadlineStamp({ notice, now }: { readonly notice: NoticeSummary; readon
  * 받았는가(갈래 칸)와 무관하게 **값의 유무**만 본다: 갈래가 「아직 받지 못함」이면 값도 없다.
  *
  * 값은 **받은 글자 그대로**다(낱말을 다듬거나 지역 이름으로 바꾸지 않는다). 긴 값이 좁은 폭에서
- * 넘치지 않는 것은 사실 줄의 `break-words` 가 든다 — 레일 spec 이 그것을 잰다.
+ * 넘치지 않는 것은 사실 줄의 `break-words` 가 들고, 자기 표본이 긴 값을 실어 그것을 잰다.
+ *
+ * **빈 글자는 가드하지 않는다**(계약 D-28): 서버의 값 객체가 앞뒤 공백을 걷고 **빈 것을 `null` 로**
+ * 만들어, 공백뿐인 값이 응답의 그 칸에 서지 못한다(그 함수를 코드에서 확인했다). 여기서 또 보면
+ * 같은 규칙이 두 자리가 되고, 그 가드를 지키는 test 행은 **서버가 낼 수 없는 입력**을 잰다.
  */
 function SiteRegion({ notice }: { readonly notice: NoticeSummary }) {
   const region = notice.constructionSiteRegion;
-  if (region === null || region === undefined || region === '') {
+  if (region === null || region === undefined) {
     return null;
   }
   return (

@@ -526,32 +526,38 @@ describe('화면 B — 카드가 보이는 값은 API 응답의 값이다', () =
     const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     const line = within(card).getByTestId('notice-site-region');
 
+    // **보이는 글자는 값뿐이고 이름은 보조기기에만 남는다**(계약 D-27 · 카드의 사실 줄 관례).
+    // `textContent` 는 `sr-only` 까지 읽으므로 둘을 갈라 단언한다 — 이름을 보이게 하는 변이가
+    // 여기서 붉는다.
     expect(line.textContent).toBe(`${NOTICE_SITE_REGION_LABEL} ${region}`);
+    expect(line.querySelector('.sr-only')?.textContent?.trim()).toBe(NOTICE_SITE_REGION_LABEL);
+    expect(line.lastChild?.textContent).toBe(region);
     // **금액 위**다(1차 필터가 금액보다 먼저 걸러진다) — 차례를 DOM 으로 잠근다.
     const facts = within(card).getByTestId('notice-facts');
     expect(facts.firstElementChild).toBe(line);
   });
 
-  it.each([
-    { 꼴: '빈 글자', region: '' },
-    { 꼴: '실리지 않음(null)', region: null },
-  ])('현장 지역이 없으면 그 줄을 그리지 않는다 — $꼴', async ({ region }) => {
-    mocked.searchNotices.mockResolvedValue(
+  /** 서버가 공백뿐인 값을 `null` 로 만들므로 「빈 글자」 행은 두지 않는다(계약 D-28). */
+  it.each([{ 꼴: '실리지 않음(null)', region: null }])(
+      '현장 지역이 없으면 그 줄을 그리지 않는다 — $꼴',
+      async ({ region }) => {
+      mocked.searchNotices.mockResolvedValue(
       {
         rows: [{ ...NOTICE, noticeFactsState: 'OBSERVED', constructionSiteRegion: region }],
         total: 1,
         resultState: 'MATCHED',
       },
-    );
-    renderScreen();
-    await searchFor('SYN-7E1');
+      );
+      renderScreen();
+      await searchFor('SYN-7E1');
 
-    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+      const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
 
-    expect(within(card).queryByTestId('notice-site-region')).toBeNull();
-    // **음성 대조** — 「카드가 통째로 비었다」가 아니다.
-    expect(within(card).getByTestId('notice-amount').textContent).toContain('1,200,000,000원');
-  });
+      expect(within(card).queryByTestId('notice-site-region')).toBeNull();
+      // **음성 대조** — 「카드가 통째로 비었다」가 아니다.
+      expect(within(card).getByTestId('notice-amount').textContent).toContain('1,200,000,000원');
+    },
+  );
 
   /** 금액은 **provenance 와 한 값**이다(DEC-01) — 숫자만 떼어 보여 주지 않는다. */
   it('기초금액에는 basis·과세·provenance 가 함께 붙는다', async () => {
