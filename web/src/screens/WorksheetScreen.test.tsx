@@ -35,7 +35,13 @@ import {
   konepsNoticeDetailUrl,
 } from '../display/noticeDisplay';
 import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
-import { ACTION_INPUT, exitReversibilityOf, exitsOf } from '../display/bidBoxDisplay';
+import {
+  ACTION_INPUT,
+  EXIT_FROM_STATES,
+  exitReversibilityOf,
+  exitStateLossOf,
+  exitsOf,
+} from '../display/bidBoxDisplay';
 import { nextActionOf } from '../display/caseDisplay';
 import { WorksheetScreen } from './WorksheetScreen';
 
@@ -3016,6 +3022,33 @@ describe('화면 C — 건을 내려놓는다', () => {
       expect(drawn).toStrictEqual(expected);
     },
   );
+
+  /**
+   * **상태가 잃는 것을 바꾸는 짝은 이 화면에서도 그 문장으로 선다**(계약 D-33 의 짝 축).
+   *
+   * 위의 전수는 「표시층이 내는 줄 집합과 같다」까지다 — 표의 그 행이 사라지면 **기본 문면으로
+   * 조용히 내려앉고** 그 등식은 그대로 참이다(이 slice 가 그 꼴을 카드에서 한 번 겪었다).
+   * 그래서 **행이 있는 짝**을 모집단으로 잡고 그 글자가 실제로 섰는지 따로 잰다 — 비공허 축을
+   * 같은 test 가 함께 든다(모집단이 비면 붉다).
+   */
+  it('잃는 것을 바꾸는 짝에서 그 문장이 선다 — 모집단이 비지 않았다', async () => {
+    const pairs = EXIT_FROM_STATES.REMOVE_FROM_BID_BOX.map((state) => ({
+      state,
+      loss: exitStateLossOf('REMOVE_FROM_BID_BOX', state),
+    })).filter((one) => one.loss !== null);
+
+    expect(pairs.length, '잃는 것을 바꾸는 짝이 하나도 없다').toBeGreaterThan(0);
+
+    for (const { state, loss } of pairs) {
+      cleanup();
+      mocked.listBidCases.mockResolvedValue([{ ...CASE, state }]);
+      renderScreen();
+      await screen.findByTestId('worksheet-case-state');
+
+      const line = await screen.findByTestId('worksheet-exit-reversibility');
+      expect([...line.querySelectorAll('p')].map((one) => one.textContent), `${state}`).toContain(loss);
+    }
+  });
 
   /**
    * **되돌림이 누르기 전에 보인다**(M18/18B D-3′).

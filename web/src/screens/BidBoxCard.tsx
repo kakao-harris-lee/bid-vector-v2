@@ -20,6 +20,7 @@ import {
   OVERDUE_DISPLAY,
   bidBoxActionOf,
   blankToServer,
+  exitStateLossOf,
   exitsOf,
   type BidBoxAction,
   type BidBoxActionKind,
@@ -372,6 +373,9 @@ export function BidBoxCard({
   const row = bidBoxActionOf(bidCase.state);
   /** 이 상태에서 열린 내려놓기 — **표에서 유도된다**(카드가 상태를 보고 고르지 않는다). */
   const exits = exitsOf(bidCase.state);
+  const losses = exits
+    .map((action) => exitStateLossOf(action.kind, bidCase.state))
+    .filter((line) => line !== null);
   /** 카드마다 하나 — 폼과 그것을 여는 버튼을 묶는 자리다. */
   const formId = `${useId()}-exit-form`;
 
@@ -472,6 +476,25 @@ export function BidBoxCard({
 
           testId 를 **종류마다** 단다: 카드 안 버튼을 전부 집는 술어로는 내려놓기 집합을 셀 수
           없다(배지가 버튼이 되면 그 집합에 함께 든다 — 13E). 상태 전수 루프가 이 testId 를 쓴다. */}
+      {/* **잃는 것은 누르기 전에 말한다**(M18/18E 화면 걸음 D-33 · D-13 이 카드에서 서지 않았다).
+          이 줄의 빼기는 폼도 확인도 없이 **한 번에** 나간다 — 미뤄 둔 건에서 그것은 날짜를 함께
+          지우는 일이고, 누른 뒤의 알림은 이미 늦다.
+
+          **목록의 카드마다 줄을 더하지 않는다**: 상태가 잃는 것을 **바꾸는** 짝에서만 선다. 그
+          판정은 표시층의 한 자리가 하고(화면이 상태 이름을 보고 가르지 않는다) 그 줄은 조작보다
+          **앞**에 둔다. 잃는 것이 없는 상태의 되돌림은 뺀 뒤의 알림과 「다시 담기」가 말한다. */}
+      {losses.length === 0 ? null : (
+        /* 표지가 **`exit-` 로 시작하지 않는다**: 카드의 내려놓기 전수는 그 접두사로 집합을 세고,
+           이 줄이 그 접두사를 쓰면 전수에 가짜 종류가 하나 끼어든다(실측으로 걸렸다). */
+        <div
+          data-testid={`case-loss-${bidCase.caseId}`}
+          className="mt-2 flex flex-col gap-1 text-xs text-ink-soft"
+        >
+          {losses.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
+      )}
       {exits.length === 0 ? null : (
         <div className="mt-2 flex flex-wrap gap-2">
           {exits.map((action) => (

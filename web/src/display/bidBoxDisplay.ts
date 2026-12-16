@@ -463,6 +463,20 @@ const EXIT_REVERSIBILITY_BY_STATE: Partial<Record<ExitActionKind, Partial<Record
 };
 
 /**
+ * **상태가 잃는 것을 바꾸는 짝의 곁줄**(M18/18E 화면 걸음 D-33) — 그 짝이 아니면 `null` 이다.
+ *
+ * 목록의 카드는 줄이 늘면 바로 빽빽해진다. 그래서 카드가 그리는 것은 **상태가 잃는 것을 바꾸는
+ * 짝**뿐이고(지금은 「나중에」 × 빼기 하나), 잃는 것이 없는 상태의 되돌림은 **뺀 뒤의 알림과 그
+ * 자리의 「다시 담기」**가 말한다(D-14). 워크시트는 열린 종류 전부의 줄을 그대로 그린다.
+ *
+ * **「그 짝인가」를 표가 정한다**: 화면이 상태 이름을 보고 가르면 표에 행이 느는 날 그 화면이
+ * 조용히 낡는다. 이 함수가 그 물음의 한 자리다.
+ */
+export function exitStateLossOf(kind: ExitActionKind, state: BidCaseState): string | null {
+  return EXIT_REVERSIBILITY_BY_STATE[kind]?.[state] ?? null;
+}
+
+/**
  * 열린 내려놓기의 되돌림 문면 — 화면이 상태를 보고 글자를 고르지 않는다.
  *
  * **한 문장이 한 줄이다**(D-13): 토막을 가운뎃점으로 이으면 좁은 폭에서 세 문장이 한 덩어리로

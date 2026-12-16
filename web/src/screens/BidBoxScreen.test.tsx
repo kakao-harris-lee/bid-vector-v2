@@ -11,6 +11,8 @@ import { absenceTextOf } from '../display/absence';
 import {
   ACTION_OPERATION,
   BID_BOX_TABS,
+  EXIT_FROM_STATES,
+  exitStateLossOf,
   REMOVED_FROM_BID_BOX_TEXT,
   RESTORE_TO_BID_BOX_LABEL,
   restoredNoticeTextOf,
@@ -1348,6 +1350,46 @@ describe('화면 D — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
  * **담기**다 · 보낸 뒤 **보던 묶음에 그대로** 선다(그 상태의 탭에는 그 건이 없다).
  */
 describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
+  /**
+   * **카드도 잃는 것을 누르기 전에 말한다**(계약 D-33 — D-13 이 카드에서 서지 않았다).
+   *
+   * 앞 판은 곁줄을 **워크시트에서만** 그렸다. 그런데 「나중에」로 미뤄 둔 건의 카드에서도 빼기는
+   * 폼도 확인도 없이 **한 번에** 나간다 — 미뤄 둔 날짜가 사라진다는 말이 어디에도 없었다.
+   *
+   * 목록의 카드마다 줄을 더하지는 않는다. **상태가 잃는 것을 바꾸는 짝**에서만 선다(지금은 「나중에」
+   * × 빼기 하나). 「그 짝인가」는 **표가 정한다** — 화면이 상태 이름을 보고 가르지 않는다.
+   *
+   * 모집단은 **빼기가 열리는 상태 전부**이고 기대는 표에서 길어 온다(손으로 고른 둘이 아니다).
+   * 그 줄이 **조작보다 앞**이어야 누르기 전에 읽힌다.
+   */
+  it.each(EXIT_FROM_STATES.REMOVE_FROM_BID_BOX)('%s 카드 — 표에 행이 있는 짝에서만 곁줄이 선다', async (state) => {
+    const row = bidCase({ state });
+    mocked.listBidCases.mockResolvedValue([row]);
+    renderScreen();
+
+    const button = await screen.findByTestId(`exit-REMOVE_FROM_BID_BOX-${row.caseId}`);
+    const expected = exitStateLossOf('REMOVE_FROM_BID_BOX', state);
+    const line = screen.queryByTestId(`case-loss-${row.caseId}`);
+
+    expect(line === null, `표의 행과 그린 줄이 어긋난다(${state})`).toBe(expected === null);
+    if (expected !== null) {
+      expect(line?.textContent).toContain(expected);
+      expect(
+        (line as Element).compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING,
+        '곁줄이 조작보다 뒤에 섰다',
+      ).not.toBe(0);
+    }
+  });
+
+  /** **비공허** — 모집단 가운데 적어도 하나는 그 줄을 세운다(전부 `null` 이면 위 등식이 공허하다). */
+  it('그 표에 행이 있는 짝이 적어도 하나다', () => {
+    const rows = EXIT_FROM_STATES.REMOVE_FROM_BID_BOX.filter(
+      (state) => exitStateLossOf('REMOVE_FROM_BID_BOX', state) !== null,
+    );
+
+    expect(rows.length, '잃는 것을 말하는 짝이 하나도 없다').toBeGreaterThan(0);
+  });
+
   it('관심 카드에 그 버튼이 서고, 누르면 폼 없이 바로 보낸다', async () => {
     const row = bidCase();
     mocked.listBidCases.mockResolvedValue([row]);
