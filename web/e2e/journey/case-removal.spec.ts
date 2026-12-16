@@ -200,12 +200,17 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
     spec 에 적지 않는다). 담음 · 뺌 · 다시 담음 · 나중에 · 뺌 · 다시 담음이 쌓였으므로 그 수는
     걸음을 따라 자란다.
   */
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/timeline') && one.request().method() === 'GET' && one.status() === 200,
-  );
   await page.goto(`/notices/${encodeURIComponent(OWN_NOTICE)}/000`);
+  /*
+    **화면이 낸 응답을 가로채지 않는다**(CI 가 잡은 경합의 부류). `waitForResponse` 를 걸어 둔 채
+    문서를 갈아 치우면(새로고침·주소 이동) 먼저 도착한 **옛 문서의 응답**이 잡힐 수 있고, 그 본문은
+    문서가 바뀐 뒤라 읽히지 않는다(`No resource with given identifier found`). 같은 세션으로
+    **직접 읽는다** — 쿠키를 같이 쓰고 탐색과 무관하며 서버의 지금 값이다.
+  */
   // 응답은 **줄의 배열 그대로**다(봉투가 없다 — 그 끝점의 계약이 그렇다).
-  const entries = (await (await listed).json()) as readonly { readonly toState: string }[];
+  const entries = (await (
+    await page.request.get(`/api/bid-cases/${opened.caseId}/timeline`)
+  ).json()) as readonly { readonly toState: string }[];
   const timeline = page.getByTestId('timeline');
 
   await expect(timeline.getByRole('listitem')).toHaveCount(entries.length);
@@ -244,13 +249,14 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   await expect(page.getByTestId(`bid-case-${opened.caseId}`), '뺀 건의 카드가 남아 있다').toHaveCount(0);
 
   /*
-    수는 **다시 불러온 목록**에서 읽는다. 다시 부르는 길은 **셸의 링크**다 — 앞 판은 여기서
-    `reload()` 를 썼고, 그 앞에 걸어 둔 기다림이 **그 전에 떠난 조회**(빼기의 무효화가 낸 것)에
-    걸리면 새로고침이 그 응답을 지워 본문을 읽지 못했다(실측: `No resource with given identifier`).
-    들어가는 자리가 그 응답을 **받자마자** 읽으므로 그 틈이 없다.
+    수는 **같은 세션으로 직접 읽는다** — 화면이 낸 응답을 가로채면 그 응답이 **언제 떠난 조회인가**에
+    답이 걸린다(CI 에서 그 경합이 실제로 났다: 걸어 둔 기다림이 빼기의 무효화가 낸 옛 문서의
+    조회를 잡았고, 새로고침이 그 본문을 지웠다). 화면이 따라왔다는 사실은 **위의 사라짐**이 이미
+    받았고, 수는 서버의 지금 값으로 센다.
   */
-  await openNotices(page);
-  const after = await openBidBox(page);
+  const after = (await (
+    await page.request.get('/api/bid-cases', { params: { kind: 'REAL' } })
+  ).json()) as BidCaseRow[];
 
   expect(after.map((one) => one.caseId), '뺀 건이 입찰함에 남아 있다').not.toContain(opened.caseId);
   // **시작 값으로 돌아왔다** — 남의 여정이 기대는 수가 그대로다.
