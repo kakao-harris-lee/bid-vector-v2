@@ -6,7 +6,9 @@ import {
   NOTICE_STATUS_DISPLAY,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
   SEARCH_LICENSE_NOT_JUDGED_TEXT,
-  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTION_ORDER_CHOICES,
+  SUGGESTION_ORDER_DEFAULT,
+  SUGGESTION_ORDER_LABEL,
   SUGGESTION_LICENSE_UNCERTAIN_REASON_DISPLAY,
   SUGGESTION_LICENSE_VERDICT_DISPLAY,
   amountDisplayOf,
@@ -60,12 +62,49 @@ describe('화면 B 상태 표시 표 — 계약 enum 전수', () => {
   });
 
   /**
-   * **D-5 · D-16 — 고를 수 없는 자리에 고르는 표지를 두지 않는다.** 이 상수는 차례를 말하는
-   * 문장이고, 드롭다운 표지(「▾」)가 붙지 않는다. 화면 쪽 등식은 `TodayNoticesScreen.test` 가 든다.
+   * **어휘의 출처는 한 자리이고 표가 그 전수에 이름을 준다**(M18/18C 화면 걸음 · 계약 D-2).
+   *
+   * 이 등식이 잠그는 것은 **둘째 손 목록이 생기지 않는다**는 사실이다: 선택지는 표의 키에서 나고,
+   * 표는 생성 타입의 열거를 키로 받는다(값이 늘면 컴파일이 깨진다 — 타입 축은 test 가 아니라
+   * 컴파일이 든다). 비공허 가드가 비교 앞에 선다 — 둘이 함께 비면 등식이 참이 된다.
    */
-  it('정렬 안내가 문장이고 드롭다운 표지를 달지 않는다', () => {
-    expect(SUGGESTIONS_ORDER_TEXT).toBe('마감이 가까운 공고부터 보입니다');
-    expect(SUGGESTIONS_ORDER_TEXT).not.toContain('▾');
+  it('선택지가 표의 키 전수와 같다', () => {
+    expect(SUGGESTION_ORDER_CHOICES.length, '선택지가 비면 아래 등식이 공허하다').toBeGreaterThan(1);
+    expect([...SUGGESTION_ORDER_CHOICES].sort()).toStrictEqual(Object.keys(SUGGESTION_ORDER_LABEL).sort());
+  });
+
+  /**
+   * **이름표가 그 값의 방향을 말한다**(계약 D-7 · 변이 ⑥).
+   *
+   * 앞 판은 이름표가 **서로 다르고 비지 않는다**까지만 봤다 — 그래서 두 이름표를 **엇바꿔도**
+   * 전건이 초록이었다(실측). 값마다 그 방향의 낱말을 못박는다. 이 표가 서버의 어휘에 이름을 주는
+   * 자리이므로, 여기서 어긋나면 운영자가 고른 것과 받는 것이 반대가 된다.
+   *
+   * **끝에서 끝까지의 증인은 여정이 따로 든다** — 그 spec 은 조작을 **이름표로** 골라 응답이 그
+   * 방향으로 단조인지 본다(이 단언은 글자를, 그 단언은 거동을 잡는다).
+   *
+   * 이름표가 금액의 **방향만** 말하고 「금액 없는 건은 …」을 덧붙이지 않는 것도 여기에 걸린다
+   * (계약 D-7 — 그 정렬의 코드에서 읽었다): 금액이 없는 건은 **양방향 모두 뒤**라 두 이름표가
+   * 다 참이고, 꼬리를 문장으로 약속하면 서버의 그 규칙과 갈릴 자리가 생긴다.
+   */
+  it.each([
+    { 값: 'BASE_AMOUNT_DESC' as const, 방향: '높은', 반대: '낮은' },
+    { 값: 'BASE_AMOUNT_ASC' as const, 방향: '낮은', 반대: '높은' },
+  ])('이름표가 그 값의 방향을 말한다 — $값', ({ 값, 방향, 반대 }) => {
+    expect(SUGGESTION_ORDER_LABEL[값]).toContain(방향);
+    expect(SUGGESTION_ORDER_LABEL[값]).not.toContain(반대);
+  });
+
+  it('이름표가 방향만 말하고 값마다 다르다', () => {
+    const labels = Object.values(SUGGESTION_ORDER_LABEL);
+
+    expect(new Set(labels).size, '두 값이 같은 이름을 쓴다').toBe(labels.length);
+    for (const label of labels) {
+      expect(label, label).not.toContain('없');
+      expect(label.trim(), '빈 이름표').not.toBe('');
+    }
+    // 기본 값의 이름이 마감 축을 말한다(그 차례가 원천의 순서 그대로라는 서버의 사실).
+    expect(SUGGESTION_ORDER_LABEL[SUGGESTION_ORDER_DEFAULT]).toContain('마감');
   });
 
   /**

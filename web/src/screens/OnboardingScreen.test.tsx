@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { suggestionsQueryKey } from '../api/queryKeys';
 import * as queries from '../api/queries';
 import {
   ITEM_STATE_DISPLAY,
@@ -14,6 +15,7 @@ import {
   ONBOARDING_ITEM_STEP,
   ONBOARDING_STEPS,
 } from '../display/onboardingDisplay';
+import { SUGGESTION_ORDER_DEFAULT } from '../display/noticeDisplay';
 import { BUSINESS_REGISTRATION_NUMBER_TEST_ID } from '../display/profileDisplay';
 
 import { ONBOARDING_QUERY_KEY, OnboardingBanner, OnboardingScreen } from './OnboardingScreen';
@@ -93,11 +95,16 @@ function renderScreen(entry = '/start') {
     ],
     { initialEntries: [entry] },
   );
-  return render(
+  /*
+    **질의 캐시를 함께 돌려준다** — 「미리보기가 **어느 칸**을 읽는가」는 화면의 문면으로는 보이지
+    않는다(계약 D-16 · verifier V-4 의 변이 M9). 그 칸을 바꿔도 부르는 인자는 그대로라, 캐시의
+    키를 직접 보지 않으면 그 변이가 초록이다.
+  */
+  return { client, ...render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
-  );
+  ) };
 }
 
 const mocked = vi.mocked(queries);
@@ -1051,6 +1058,34 @@ describe('시작하기 — 레일 미리보기 (M14/14B)', () => {
 
     expect(rail, '레일 칸을 찾지 못했다').not.toBeNull();
     expect(within(rail as HTMLElement).getByTestId('onboarding-preview')).toBeTruthy();
+  });
+
+  /**
+   * **미리보기는 차례를 고르지 않는다 — 기본 차례의 칸을 읽는다**(M18/18C 화면 걸음 · 계약 D-16).
+   *
+   * 이 화면은 조작이 없다. 그런데 같은 질의를 쓰므로 **인자를 실으면** 오늘 화면이 기본으로 둔 칸과
+   * 다른 칸을 읽게 되고, 두 화면이 같은 목록을 서로 다른 캐시에서 보게 된다.
+   */
+  it('미리보기는 기본 차례의 칸을 인자 없이 읽는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'MATCHED' });
+    const { client } = renderScreen();
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalled();
+    });
+
+    for (const call of mocked.listSuggestions.mock.calls) {
+      expect(call, '미리보기가 차례를 실어 불렀다').toStrictEqual([]);
+    }
+    const suggestionKeys = client
+      .getQueryCache()
+      .getAll()
+      .map((query) => query.queryKey)
+      .filter((key) => Array.isArray(key) && key[0] === 'suggestions');
+
+    expect(suggestionKeys, '미리보기가 제안의 칸을 읽지 않았다').toStrictEqual([
+      suggestionsQueryKey(SUGGESTION_ORDER_DEFAULT),
+    ]);
   });
 
   it('제안을 받으면 그 줄이 압축 금액과 D-day 로 선다', async () => {

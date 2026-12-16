@@ -5,13 +5,14 @@ import {
   addBidCase,
   listBidCases,
   listSuggestions,
+  type SuggestionOrder,
   readDataFreshness,
   searchNotices,
   type BidCase,
   type NoticeSearchQuery,
   type NoticeSummary,
 } from '../api/queries';
-import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY } from '../api/queryKeys';
+import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
 import { Button, LinkButton } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
@@ -26,7 +27,10 @@ import {
 import {
   commonUnjudgedAxesOf,
   NOTICES_RESULT_STATE_DISPLAY,
-  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTION_ORDER_CHOICES,
+  SUGGESTION_ORDER_CONTROL_LABEL,
+  SUGGESTION_ORDER_DEFAULT,
+  SUGGESTION_ORDER_LABEL,
   SUGGESTIONS_RESULT_STATE_DISPLAY,
   SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
@@ -492,7 +496,9 @@ function FilterChipPanel({
  *
  * 화면은 `/api/notices`·`/api/suggestions`·`/api/bid-cases` 만 부른다(계약의 operation 목록).
  * 빈 결과의 뜻·제안 목록이 빈 이유는 **서버 상태 값**에서 오고 화면이 추론하지 않는다(D-7E-4).
- * **정렬도 서버가 준 차례 그대로**다 — 제안에는 정렬·쪽 파라미터가 없다(승인 경계).
+ * **정렬은 요청의 인자로만 바뀌고 화면은 받은 차례 그대로 그린다**(M18/18C 화면 걸음) — 제안에
+ * 쪽 파라미터는 없고 정렬 인자는 18C 가 세웠다. 받은 뒤 다시 줄 세우지 않는 까닭은 서버의
+ * 정렬이 **표시 상한 앞**에서 돌기 때문이다(상한 안에서 다시 세우면 「전체에서 큰 것」이 아니다).
  */
 export function TodayNoticesScreen() {
   const queryClient = useQueryClient();
@@ -502,6 +508,13 @@ export function TodayNoticesScreen() {
   const [form, setForm] = useState<SearchForm>(EMPTY_FORM);
   const [submitted, setSubmitted] = useState<SearchForm>(EMPTY_FORM);
   const [openChip, setOpenChip] = useState<string | null>(null);
+  /*
+    **고른 차례는 이 방문의 화면 상태다**(계약 D-6) — 계정에 저장하지 않고, 이 화면의 다른 조건
+    (검색 폼 · 열린 칩)이 사는 **같은 자리**에 둔다. 이 화면은 주소를 쓰지 않으므로(그 import 가
+    없다) 어휘 밖의 글자가 요청에 실릴 길이 주소에 없다 — 값은 조작의 선택지에서만 오고 그
+    선택지는 표에서 난다.
+  */
+  const [order, setOrder] = useState<SuggestionOrder>(SUGGESTION_ORDER_DEFAULT);
   // **한 번 읽고 내린다**(M9 D-1) — 카드마다 다시 읽으면 같은 목록의 두 카드가 서로 다른
   // 「지금」으로 남은 날을 센다. 벽시계를 읽는 자리는 `timeDisplay` 하나다.
   const [now] = useState(readClock);
@@ -533,7 +546,51 @@ export function TodayNoticesScreen() {
   const noticePages = notices.data?.pages;
   const noticeRows = noticePages?.flatMap((page) => page.rows);
   const noticeSummary = noticePages?.[0];
-  const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions, enabled: !searching });
+  /*
+    **차례는 질의 키에 든다**(계약 D-3) — 다른 차례의 응답이 같은 캐시 칸에 앉지 않는다. 그리고 그
+    덕에 **D-8 이 거저 선다**: 키가 바뀌면 그 키에 캐시된 장이 없어 `isPending` 이 참이 되고, 그래서
+    앞 차례의 목록이 새 차례인 것처럼 보이는 창이 **없다**(읽는 중 얼굴이 그 사이를 든다).
+
+    기본일 때는 인자를 싣지 않는다 — 키에는 기본값이 들지만 **요청은 앞 판과 같다**.
+
+    `queryFn` 을 **감싼다**: 참조를 그대로 넘기면 질의 라이브러리의 context 가 첫 인자로 들어와 그
+    객체가 `sort` 가 된다(18C 가 남긴 사실 — 그래서 인자 추가와 이 감싸기가 같은 커밋이다).
+  */
+  const suggestions = useQuery({
+    queryKey: suggestionsQueryKey(order),
+    queryFn: () => listSuggestions(order === SUGGESTION_ORDER_DEFAULT ? undefined : order),
+    enabled: !searching,
+  });
+  /**
+   * **한 번 선 조작은 이 방문 동안 남는다**(계약 D-13 ⓐ · verifier V-2 · cr L-3).
+   *
+   * 두 까닭 중 하나면 선다. **줄이 있거나**(첫 읽기가 제안을 받았다) — **이미 골랐거나**(사람이
+   * 이 방문에서 차례를 바꿨다). 뒤엣것을 **고르는 그 순간**에 기억하는 것이 요점이다: 차례는
+   * 질의 키의 칸이라 바꾸는 순간 그 칸에 장이 없고, 줄만 보고 세우면 그 사이 조작이 사라진다.
+   *
+   * 「기본이 아닌 차례인가」로 갈음해 봤지만 **되돌아가는 길에 구멍이 있었다**: 이 저장소의
+   * 질의 클라이언트는 쓰지 않는 칸을 5 분 뒤 버리므로(라이브러리 기본), 다른 차례로 5 분을
+   * 넘긴 뒤 기본으로 돌아오면 그 칸이 비어 조작이 다시 사라진다. 고른 사실 자체를 든다.
+   *
+   * 기억을 **조작의 손잡이**에 두는 까닭은 이 저장소의 lint 가 다른 두 꼴을 막기 때문이다 —
+   * 효과 안의 setState 도, 그릴 때의 ref 접근도. 손잡이에서의 setState 는 그 규칙 밖이고,
+   * 무엇보다 **그 자리가 사실이 생기는 자리**다(사람이 고른 순간).
+   */
+  const [choseOrder, setChoseOrder] = useState(false);
+  const sawSuggestions = choseOrder || (suggestions.data?.rows.length ?? 0) > 0;
+
+  /**
+   * **표에 없는 글자는 요청에 실리지 않는다**(계약 D-14). 조작의 값은 글자라 타입 단언으로
+   * 넘기면 어휘 밖 글자가 그대로 질의 키와 요청에 닿는다 — **표의 키에서 찾아** 좁히고, 없으면
+   * **아무 일도 하지 않는다**(조용히 기본으로 바꾸지 않는다 — 그 폴백이 곧 어휘를 지어내는 길이다).
+   */
+  const chooseOrder = (raw: string): void => {
+    const found = SUGGESTION_ORDER_CHOICES.find((choice) => choice === raw);
+    if (found !== undefined) {
+      setOrder(found);
+      setChoseOrder(true);
+    }
+  };
   /**
    * 카드들이 **공통으로** 든 미판정 축(M18/18B D-6′) — 목록 머리가 드는 집합이다.
    *
@@ -827,6 +884,46 @@ export function TodayNoticesScreen() {
       ) : (
         <div className="flex flex-col gap-3">
           <h3 className="text-sm font-bold">{SUGGESTIONS_SET_NAME}</h3>
+          {/*
+            **차례를 고른다**(M18/18C 화면 걸음 · 계약 D-4). 앞 판의 이 자리는 「마감이 가까운
+            공고부터 보입니다」라는 **진술 한 줄**이었다 — 그때는 그 operation 이 정렬 인자를
+            받지 않아 고를 수 있는 것이 없었고, 18A 가 드롭다운 표지를 걷어 평범한 줄로 두었다.
+            18C 가 서버에 그 인자를 세웠고, 이제 **진짜 조작**이 그 자리에 선다.
+
+            꼴은 **저장소의 고르는 조작 그대로**다(새 컴포넌트를 짓지 않는다) — `<label>` 이
+            이름표를 묶어 보조기기에 닿는다. **터치 크기와 좁은 폭의 넘침은 이 걸음의 여정이
+            잰다**(계약 D-12): 그 화면의 기존 터치 게이트들은 감시 조건이 없는 계정으로 돌아
+            제안이 비고, 그러면 이 조작이 서지 않아 **아무것도 재지 못한다**(조작을 손톱만 하게
+            줄여도 그 게이트들이 전부 초록이었다).
+
+            **한 번 서면 이 방문 동안 남는다**(계약 D-13). 앞 판은 목록의 가지 안에 있어 차례를
+            바꾸는 순간 사라졌다 — 키보드로 고르던 사람의 포커스가 떨어지고, 새 차례의 읽기가
+            실패하면 **조작 없는 실패 얼굴**만 남아 다른 차례로 돌아갈 길이 없었다. 그래서 얼굴들
+            **위**에 서고, 읽는 중 · 실패의 얼굴이 그 아래에 선다.
+
+            **서지 않는 자리는 그대로다**: 검색 결과(고를 수 없다) · 제안이 **정말 없는** 빈 얼굴 ·
+            **첫 읽기가 끝나기 전**(빈 목록으로 끝나면 깜빡인다). 그 셋을 [sawSuggestions] 가 가른다.
+
+            선택지의 이름은 **표**에서 온다(어휘의 출처는 생성 타입 한 자리 · 손 목록 금지).
+          */}
+          {sawSuggestions ? (
+            <label className="flex flex-col gap-1 self-start">
+              <span className="text-xs text-ink-soft">{SUGGESTION_ORDER_CONTROL_LABEL}</span>
+              <select
+                data-testid="suggestion-order"
+                name="suggestionOrder"
+                value={order}
+                onChange={(event) => chooseOrder(event.target.value)}
+                className="min-h-11 rounded-md border border-control-line bg-card px-3 text-sm"
+              >
+                {SUGGESTION_ORDER_CHOICES.map((choice) => (
+                  <option key={choice} value={choice}>
+                    {SUGGESTION_ORDER_LABEL[choice]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : null}
           {suggestions.isPending ? <Skeleton testId="suggestions-loading" rows={2} /> : null}
           {suggestions.isError ? (
             <ErrorFace testId="suggestions-error" onRetry={() => void suggestions.refetch()} />
@@ -852,21 +949,6 @@ export function TodayNoticesScreen() {
                   <LinkButton to="/settings">설정에서 표시 상한 넓히기</LinkButton>
                 </div>
               ) : null}
-              {/*
-                **차례를 말한다**(cr M-4 · 와이어프레임 B 의 정렬 표시). 고르는 자리가 아니라
-                사실의 진술이다 — 그 operation 에 정렬 인자가 없어 화면이 고를 수 있는 것이
-                없고, 고르는 꼴을 그리면 가짜 affordance 가 된다.
-
-                **M18/18A D-5 · D-16 — 「▾」와 상자 꼴을 걷었다.** 앞 판은 위 사유를 적어 두고도
-                드롭다운 표지를 달아, 눌리지 않는 자리를 고르는 자리로 보이게 했다. 글리프만 걷는
-                것으로는 모자랐다 — **테두리 + 둥근 모서리 + 카드 바탕**이 그 자체로 드롭다운의
-                표지이고, 역할을 재는 test 는 그것을 보지 못한다(사후 리뷰 M-9). 이제 평범한 한
-                줄이고, 그 사실을 이 화면의 test 가 **두 축**으로 든다: 글자가 사전의 문구와 같다 ·
-                이 노드에 테두리·둥근 모서리 클래스와 「▾」가 없다.
-              */}
-              <p data-testid="suggestion-order" className="self-start text-xs text-ink-soft">
-                {SUGGESTIONS_ORDER_TEXT}
-              </p>
               {/*
                 **되풀이되던 줄을 머리 하나로**(M18/18B D-6′). 계약은 그 목록을 카드마다 싣고
                 오늘의 서버는 공고의 값과 무관한 상수에서 내므로 **구조상 카드마다 같다**.

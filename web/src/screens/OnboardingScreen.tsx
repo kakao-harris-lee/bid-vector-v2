@@ -12,7 +12,7 @@ import {
   type StrategyReadResponse,
   type SuggestedNotice,
 } from '../api/queries';
-import { PROFILE_QUERY_KEY } from '../api/queryKeys';
+import { PROFILE_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { controlClass, LinkButton } from '../components/Button';
 import { cardClass } from '../components/Card';
@@ -23,7 +23,7 @@ import { TwoColumn } from '../components/TwoColumn';
 import { isUnauthorized, SignedOutFace } from '../components/WriteFailure';
 import type { StrategyField } from '../display/editSessionDisplay';
 import { compactAmountTextOf } from '../display/moneyDisplay';
-import { SUGGESTIONS_RESULT_STATE_DISPLAY } from '../display/noticeDisplay';
+import { SUGGESTIONS_RESULT_STATE_DISPLAY, SUGGESTION_ORDER_DEFAULT } from '../display/noticeDisplay';
 import {
   BUSINESS_REGISTRATION_NUMBER_STATE_DISPLAY,
   businessRegistrationNumberStateOf,
@@ -222,7 +222,8 @@ const STEP_STRATEGY_FIELDS: Readonly<Record<'BUDGET' | 'WATCH', readonly Strateg
 
 /**
  * 레일 미리보기가 보이는 줄 수 — **곁다리의 크기**이고 질의 인자가 아니다(제안 operation 에는
- * 쪽·정렬 인자가 없다 · 승인 경계). 더 있으면 그 사실을 말하고 오늘의 공고로 보낸다.
+ * 쪽 인자가 없다 · 승인 경계). 더 있으면 그 사실을 말하고 오늘의 공고로 보낸다. **이 미리보기는
+ * 차례를 고르지 않는다** — 기본 차례의 칸을 인자 없이 읽는다(M18/18C 화면 걸음).
  */
 const PREVIEW_ROWS = 3;
 
@@ -588,7 +589,15 @@ function SectionCard({
  * 추론하지 않는다 — 어느 입력이 좁혔는지는 아직 아무도 모르고, 그 사실이 절 5 의 사유다.
  */
 function SuggestionPreview() {
-  const suggestions = useQuery({ queryKey: ['suggestions'], queryFn: listSuggestions });
+  /*
+    **이 미리보기는 차례를 고르지 않는다** — 기본 차례의 칸을 읽는다(M18/18C 화면 걸음). 키를 홈과
+    같은 자리에서 받아 두 화면이 같은 칸을 쓰고, `queryFn` 은 **감싼다**(참조를 그대로 넘기면 질의
+    라이브러리의 context 가 첫 인자로 들어온다).
+  */
+  const suggestions = useQuery({
+    queryKey: suggestionsQueryKey(SUGGESTION_ORDER_DEFAULT),
+    queryFn: () => listSuggestions(),
+  });
   // **한 번 읽고 내린다**(M9 D-1) — 줄마다 다시 읽으면 같은 목록의 두 줄이 서로 다른 「지금」으로
   // 남은 날을 센다.
   const [now] = useState(readClock);

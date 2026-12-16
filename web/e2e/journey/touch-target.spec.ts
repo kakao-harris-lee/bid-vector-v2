@@ -6,7 +6,7 @@ import { BUTTON_TONES, controlClass } from '../../src/components/Button';
 import { JOURNEY_SCREENS, statesOf } from './screens';
 import { journeyContext, signIn } from './shared';
 import { computeBorderColorsInPage, measureControlBordersInPage } from './controlBorderMeasure';
-import { measureInPage, type Measurement } from './touchMeasure';
+import { measureInPage, MIN_TOUCH_PX, type Measurement } from './touchMeasure';
 
 /**
  * **이름이 서지 않는 역할 줄**(r2 v G2) — 판정은 **브라우저의 접근성 트리**가 한다.
@@ -92,8 +92,7 @@ const VIEWPORT = { width: 390, height: 844 } as const;
 
 test.use({ viewport: { ...VIEWPORT } });
 
-/** 손가락이 닿아야 하는 최소 변(§6.5 — 모바일 우선). */
-const MIN_TOUCH_PX = 44;
+
 
 /**
  * **낮은 하한을 받는 자리 — 접두사가 아니라 열거된 testId 다**(M18/18R-2 · 계약 D-1 · 사후 리뷰 M-11).

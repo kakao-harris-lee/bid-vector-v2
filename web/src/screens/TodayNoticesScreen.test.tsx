@@ -5,12 +5,18 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { suggestionsQueryKey } from '../api/queryKeys';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
 import {
+  NOTICE_AGENCY_LABEL,
+  NOTICE_SITE_REGION_LABEL,
   SEARCH_LICENSE_NOT_JUDGED_TEXT,
-  SUGGESTIONS_ORDER_TEXT,
+  SUGGESTION_ORDER_CHOICES,
+  SUGGESTION_ORDER_CONTROL_LABEL,
+  SUGGESTION_ORDER_DEFAULT,
+  SUGGESTION_ORDER_LABEL,
   SUGGESTIONS_SET_NAME,
 } from '../display/noticeDisplay';
 import {
@@ -20,7 +26,6 @@ import {
 import { localInputToIso } from '../display/timeDisplay';
 
 import { PILL_TONE_CLASS } from '../components/StatusPill';
-import { NOTICE_AGENCY_LABEL, NOTICE_SITE_REGION_LABEL } from '../display/noticeDisplay';
 import {
   DEADLINE_ABSENT_TEXT,
   DEADLINE_PAST_TEXT,
@@ -63,11 +68,11 @@ function renderScreen() {
     ],
     { initialEntries: ['/'] },
   );
-  return render(
+  return { client, ...render(
     <QueryClientProvider client={client}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
-  );
+  ) };
 }
 
 /**
@@ -1479,73 +1484,276 @@ describe('화면 B — 머리 요약 (M14/14B)', () => {
  * KST 날 경계 셈을 화면이 다시 짓는다(13E 가 적은 사유).
  */
 /**
- * **정렬 표시**(M14/14B 수정 라운드 1 · cr M-4 · 와이어프레임 B 의 「정렬: 마감 임박순」).
+ * **정렬 조작**(M18/18C 화면 걸음 — 앞 판은 M14/14B 의 「정렬 표시」였다).
  *
- * 사실의 진술이고 컨트롤이 아니다 — 그 operation 에 정렬 인자가 없다(승인 경계). 문면은
- * 표시층 상수 하나에서 오고, 화면이 자기 자리에서 지어내지 않는다.
+ * **M18/18C 화면 걸음이 이 자리를 진짜 조작으로 바꿨다** — 그 operation 이 정렬 인자를 받게 됐다.
+ * 아래 묶음이 그 조작을 잰다: 선택지는 표의 전수이고, 고른 값이 요청에 실리며, 고를 수 없는
+ * 자리(검색 결과 · 빈 목록 · 첫 읽기 전)에는 서지 않는다.
  */
-describe('화면 B — 정렬 표시 (M14/14B)', () => {
+describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
   /**
-   * 문면을 **축어로** 박는다(v L1). 상수와 맞대면 동어반복이라, 그 상수를 「정렬: 공고일
-   * 최신순」으로 바꿔도 초록이다 — 서버가 주는 차례와 **어긋난 말**이 그대로 선다.
-   */
-  it('제안 목록이 서면 그 차례를 말한다', async () => {
-    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
-    renderScreen();
-
-    const order = await screen.findByTestId('suggestion-order');
-
-    expect(order.textContent).toBe('마감이 가까운 공고부터 보입니다');
-    /**
-     * **D-16 — 사전의 문구와 같다.** 뒤에 붙는 글자가 없다는 것이 이 단언의 몫이다: 앞 판은
-     * 「▾」를 달아 고를 수 없는 자리를 고르는 자리로 보이게 했다(D-5). 축어 한 줄은 그대로
-     * 둔다 — 상수와의 등식만 두면 상수를 어긋난 말로 바꿔도 초록이다.
-     */
-    expect(order.textContent).toBe(SUGGESTIONS_ORDER_TEXT);
-    expect(order.textContent).not.toContain('▾');
-  });
-
-  /**
-   * **모양 단언**(M18/18A · 사후 리뷰 M-9). 글리프만 걷는 것으로는 모자랐다 — 테두리 + 둥근
-   * 모서리 + 카드 바탕이 그 자체로 드롭다운의 교과서적 표지이고, 역할을 재는 test 는 그것을
-   * 보지 못한다(여전히 `button`·`combobox` 가 아니므로 통과한다). **눈으로 보는 사람만 속는다.**
+   * **차례를 고르는 진짜 조작이다**(M18/18C 화면 걸음 · 계약 D-4 · D-10).
    *
-   * 역할 축과 함께 둔다: 고를 수 없는 자리는 **역할도 모양도** 고르는 자리가 아니다.
+   * 앞 판의 이 자리는 진술 한 줄이었고 그 test 는 **「가짜 조작이 아니다」**를 두 축(역할 · 모양)으로
+   * 단언했다 — 고를 수 있는 것이 없었기 때문이다. 이제 서버가 차례를 받으므로 그 단언은 **걷고**,
+   * 같은 규칙의 다른 증인으로 갈아 세운다: **고를 수 없는 자리에는 여전히 고르는 꼴이 없다**
+   * (아래 「검색 결과에는 조작이 서지 않는다」).
    */
-  it('정렬 줄이 고르는 자리의 모양을 갖지 않는다', async () => {
+  it('제안 목록이 서면 차례를 고르는 조작이 선다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
     const order = await screen.findByTestId('suggestion-order');
 
-    // 역할 — 누를 수 있는 것이 아니다.
-    expect(order.tagName).toBe('P');
-    expect(order.getAttribute('role')).toBeNull();
-    // 모양 — 상자 꼴의 세 표지가 없다.
-    const shapeClasses = ['border', 'rounded', 'bg-card'];
-    expect(shapeClasses.filter((one) => order.className.includes(one)), order.className).toEqual([]);
-    // 비공허 짝: 클래스 글자가 비면 위 단언이 거저 참이다.
-    expect(order.className.trim()).not.toBe('');
+    expect(order.tagName).toBe('SELECT');
+    // 이름표가 **묶여** 보조기기에 닿는다 — `aria-label` 을 따로 달지 않는다.
+    expect(order.closest('label')?.textContent).toContain(SUGGESTION_ORDER_CONTROL_LABEL);
+    // 선택지는 **표의 전수**다(손 목록이 아니다).
+    expect([...order.querySelectorAll('option')].map((one) => one.getAttribute('value'))).toStrictEqual([
+      ...SUGGESTION_ORDER_CHOICES,
+    ]);
+    expect([...order.querySelectorAll('option')].map((one) => one.textContent)).toStrictEqual(
+      SUGGESTION_ORDER_CHOICES.map((choice) => SUGGESTION_ORDER_LABEL[choice]),
+    );
+    // 기본은 마감 임박이고, **곁에 같은 사실을 말하는 문장을 두지 않는다**.
+    expect((order as HTMLSelectElement).value).toBe(SUGGESTION_ORDER_DEFAULT);
+    expect(screen.queryByText('마감이 가까운 공고부터 보입니다')).toBeNull();
   });
 
-  /** **고르는 자리를 그리지 않는다** — 고를 수 있는 것이 없는 컨트롤은 가짜 affordance 다. */
-  it('정렬 표시에 컨트롤이 없다', async () => {
+  /**
+   * **기본일 때의 요청은 앞 판과 같다**(계약 D-3) — 인자를 싣지 않는다. 서버의 기본이 정본이고,
+   * 화면이 같은 값을 다시 적으면 기본을 고르는 자리가 둘이 된다.
+   */
+  it('고르지 않은 화면은 인자를 싣지 않는다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     renderScreen();
 
-    const order = await screen.findByTestId('suggestion-order');
+    await screen.findByTestId('suggestion-order');
 
-    expect(within(order).queryAllByRole('button')).toStrictEqual([]);
-    expect(within(order).queryAllByRole('link')).toStrictEqual([]);
-    expect(within(order).queryAllByRole('combobox')).toStrictEqual([]);
+    expect(mocked.listSuggestions).toHaveBeenCalledWith(undefined);
   });
 
-  /** 목록이 없으면 차례도 없다 — 빈 자리에 「무엇의 차례」를 말하지 않는다(음성 대조). */
-  it('제안이 비면 정렬 표시도 없다', async () => {
+  it('금액 순을 고르면 그 값을 인자로 싣는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+  });
+
+  /**
+   * **바꾸는 동안 앞 차례의 목록이 새 차례인 것처럼 보이지 않는다**(계약 D-8).
+   *
+   * 차례가 **질의 키의 한 칸**이라 키가 갈리면 그 칸에 캐시된 장이 없고, 그래서 읽는 중 얼굴이
+   * 그 사이를 든다 — 새 꼴을 짓지 않고 그 성질을 여기서 잠근다. 응답을 쥐고 있는 동안 **목록이
+   * 사라지고** 읽는 중 얼굴이 서는 것을 본다.
+   */
+  it('차례를 바꾸면 읽는 중 얼굴이 서고 앞 목록이 남지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+    let release!: (value: Awaited<ReturnType<typeof queries.listSuggestions>>) => void;
+    mocked.listSuggestions.mockReturnValue(
+      new Promise((done) => {
+        release = done;
+      }),
+    );
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_ASC' } });
+
+    await screen.findByTestId('suggestions-loading');
+    expect(screen.queryByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`)).toBeNull();
+    release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+  });
+
+  /**
+   * **화면은 받은 차례를 그대로 그린다**(계약 D-1). 목록은 표시 상한에서 잘리므로 받은 장들을 다시
+   * 줄 세우면 「상한 안의 것을 줄 세운 것」이 된다 — 서버의 정렬은 상한 **앞**에서 돈다.
+   *
+   * 응답을 **금액 차례가 아닌 꼴**로 주고 그 차례가 그대로 그려지는지 본다. 화면이 다시 줄 세우면
+   * 이 단언이 붉는다.
+   */
+  it('받은 차례를 다시 줄 세우지 않는다', async () => {
+    const low = { ...SUGGESTION, noticeNumber: 'SORT-LOW', baseAmountWon: 1_000 };
+    const high = { ...SUGGESTION, noticeNumber: 'SORT-HIGH', baseAmountWon: 9_000_000_000 };
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [low, high], total: 2, resultState: 'MATCHED' });
+    renderScreen();
+
+    await screen.findByTestId('suggestion-card-SORT-LOW');
+    const drawn = [...document.querySelectorAll('[data-testid^="suggestion-card-"]')].map((one) =>
+      one.getAttribute('data-testid'),
+    );
+
+    expect(drawn).toStrictEqual(['suggestion-card-SORT-LOW', 'suggestion-card-SORT-HIGH']);
+  });
+
+  /**
+   * **한 번 선 조작은 차례를 바꾸는 동안에도 남는다**(계약 D-13 ⓐ · verifier V-2).
+   *
+   * 앞 판은 조작이 목록의 가지 안에 있어 바꾸는 순간 **사라졌다** — 키보드로 고르던 사람의
+   * 포커스가 떨어졌다. 같은 노드로 남는지는 **포커스**로 잰다(노드가 다시 만들어지면 포커스가
+   * 문서로 떨어진다).
+   */
+  it('차례를 바꿔도 조작이 같은 노드로 남고 포커스를 잃지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    order.focus();
+    let release!: (value: Awaited<ReturnType<typeof queries.listSuggestions>>) => void;
+    mocked.listSuggestions.mockReturnValue(new Promise((done) => { release = done; }));
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+
+    await screen.findByTestId('suggestions-loading');
+    expect(screen.getByTestId('suggestion-order'), '조작이 다시 만들어졌다').toBe(order);
+    expect(document.activeElement, '포커스가 조작에서 떨어졌다').toBe(order);
+    release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+  });
+
+  /**
+   * **읽기가 실패해도 조작이 서고 다른 차례로 갈 수 있다**(계약 D-13 ⓑ).
+   *
+   * 조작이 목록 곁에 있으면 실패했을 때 **조작 없는 실패 얼굴**만 남아 돌아갈 길이 없다.
+   */
+  it('새 차례의 읽기가 실패해도 조작이 서고 다른 값을 고르면 그 차례를 부른다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    mocked.listSuggestions.mockRejectedValue(new Error('읽기 실패'));
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+
+    await screen.findByTestId('suggestions-error');
+    expect(screen.getByTestId('suggestion-order')).not.toBeNull();
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: 'BASE_AMOUNT_ASC' } });
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_ASC');
+    });
+  });
+
+  /**
+   * **기본으로 돌아와도 조작이 남는다**(계약 D-13 ⓐ · D-17 의 그 사실).
+   *
+   * 기본 칸은 첫 읽기가 이미 채웠으므로, 돌아올 때 **그 칸의 장이 먼저 그려진다** — 그리고 그것은
+   * **그 차례의 것**이라 D-8 을 깨지 않는다. 이 단언이 없으면 「돌아오는 길」만 조용히 빌 수 있다.
+   */
+  it('기본으로 돌아와도 조작이 서고 그 칸의 장이 먼저 그려진다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: SUGGESTION_ORDER_DEFAULT } });
+
+    expect(screen.getByTestId('suggestion-order'), '돌아오는 길에 조작이 사라졌다').toBe(order);
+    expect(screen.queryByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`), '그 칸의 장이 먼저 그려지지 않았다').not.toBeNull();
+  });
+
+  /**
+   * **표에 없는 글자는 아무 일도 일으키지 않는다**(계약 D-14 · verifier V-6).
+   *
+   * 조작의 값은 글자다 — 개발자 도구로 `option` 의 값을 고치면 어휘 밖 글자가 그대로 질의 키와
+   * 요청에 닿는다(서버 400 → 실패 얼굴). 이 단언이 없으면 좁히기를 **타입 단언으로 되돌려도**
+   * 전건이 초록이다(실측: 120 통과).
+   *
+   * 「아무 일도」는 둘이다 — 고른 값이 그대로이고(이름표가 안 바뀐다), **새 요청이 나가지 않는다**.
+   * 조용히 기본으로 되돌리는 폴백도 이 단언을 깬다(그 폴백이 곧 어휘를 지어내는 길이다).
+   */
+  it('어휘 밖 값을 고르면 차례가 그대로이고 새 요청이 없다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+    const callsBefore = mocked.listSuggestions.mock.calls.length;
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: 'TOTALLY_NOT_AN_ORDER' } });
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions.mock.calls.length, '어휘 밖 값이 새 요청을 냈다').toBe(callsBefore);
+    });
+    expect((screen.getByTestId('suggestion-order') as HTMLSelectElement).value, '어휘 밖 값이 조작에 앉았다').toBe('BASE_AMOUNT_DESC');
+  });
+
+  /**
+   * **고른 사실이 캐시보다 오래간다**(계약 D-13 ⓐ).
+   *
+   * 「기본이 아닌 차례인가」로 조작을 세우면 **되돌아가는 길에 구멍**이 난다: 이 질의 라이브러리는
+   * 쓰지 않는 칸을 5 분 뒤 버리므로, 다른 차례로 그만큼을 넘긴 뒤 기본으로 돌아오면 그 칸이 비어
+   * 조작이 다시 사라진다. 여기서는 그 버려짐을 **직접 일으켜** 그 자리를 잰다(시계를 돌리지 않는다).
+   */
+  it('떠나 있던 칸이 버려진 뒤 기본으로 돌아와도 조작이 선다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    const { client } = renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+
+    client.removeQueries({ queryKey: suggestionsQueryKey(SUGGESTION_ORDER_DEFAULT) });
+    let release!: (value: Awaited<ReturnType<typeof queries.listSuggestions>>) => void;
+    mocked.listSuggestions.mockReturnValue(new Promise((done) => { release = done; }));
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: SUGGESTION_ORDER_DEFAULT } });
+
+    await screen.findByTestId('suggestions-loading');
+    expect(screen.queryByTestId('suggestion-order'), '버려진 칸으로 돌아오자 조작이 사라졌다').not.toBeNull();
+    release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+  });
+
+  /** **첫 읽기가 끝나기 전에는 서지 않는다**(계약 D-13 ⓒ — 빈 목록으로 끝나면 깜빡인다). */
+  it('첫 읽기가 끝나기 전에는 조작이 서지 않는다', async () => {
+    let release!: (value: Awaited<ReturnType<typeof queries.listSuggestions>>) => void;
+    mocked.listSuggestions.mockReturnValue(new Promise((done) => { release = done; }));
+    renderScreen();
+
+    await screen.findByTestId('suggestions-loading');
+
+    expect(screen.queryByTestId('suggestion-order')).toBeNull();
+    release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    await screen.findByTestId('suggestion-order');
+  });
+
+  /** 목록이 없으면 고를 것도 없다 — 빈 자리에 고르는 조작을 세우지 않는다(계약 D-5 · 음성 대조). */
+  it('제안이 비면 정렬 조작도 없다', async () => {
     renderScreen();
 
     await screen.findByTestId('suggestions-empty');
 
+    expect(screen.queryByTestId('suggestion-order')).toBeNull();
+  });
+
+  /**
+   * **고를 수 없는 자리에 고르는 꼴이 없다**(계약 D-5 · D-10 — 18A 의 그 규칙을 잇는 증인).
+   *
+   * 검색 결과의 operation 은 차례를 받지 않는다. 그래서 검색으로 넘어간 화면에는 그 조작이 서지
+   * 않는다 — 걷은 「가짜 조작이 아니다」 단언이 지키던 규칙을 이 자리가 대신 든다.
+   */
+  it('검색 결과에는 정렬 조작이 서지 않는다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    await screen.findByTestId('suggestion-order');
+
+    await searchFor('SYN-7E1');
+
+    await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
     expect(screen.queryByTestId('suggestion-order')).toBeNull();
   });
 });

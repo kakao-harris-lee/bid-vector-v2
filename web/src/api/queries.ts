@@ -57,6 +57,14 @@ export interface NotificationPage {
 
 type NoticesResultState = operations['searchNotices']['responses']['200']['headers']['X-Result-State'];
 type SuggestionsResultState = operations['listSuggestions']['responses']['200']['headers']['X-Result-State'];
+/**
+ * 제안 목록의 **차례** — 어휘의 출처는 생성 타입 **한 자리**다(M18/18C 화면 걸음 · 계약 D-2).
+ *
+ * 손으로 적은 값의 목록을 둘째 자리에 두지 않는다. 서버가 값을 더하면 이 타입이 넓어지고, 그
+ * 값에 이름을 주지 않은 표가 **컴파일에서** 깨진다.
+ */
+export type SuggestionOrder = NonNullable<NonNullable<operations['listSuggestions']['parameters']['query']>['sort']>;
+
 export type NoticeSearchQuery = NonNullable<operations['searchNotices']['parameters']['query']>;
 /** 공고 키 질의 — **생성 타입에서 유도한다**(두 표면이 같은 두 칸을 받는다). */
 export type NoticeKeyQuery = NonNullable<operations['readNotice']['parameters']['query']>;
@@ -291,8 +299,18 @@ export async function searchNotices(query: NoticeSearchQuery): Promise<Listed<No
  * 「내 제안 평가 시각」이다(리뷰 §7.4). 계약이 required 로 선언한 헤더라 없으면 지어내지 않고
  * 던진다 — 다른 두 헤더와 같은 규율이다([headerState]).
  */
-export async function listSuggestions(): Promise<SuggestionListing> {
-  const { data, error, response } = await apiClient.GET('/api/suggestions');
+export async function listSuggestions(sort?: SuggestionOrder): Promise<SuggestionListing> {
+  /*
+    **기본일 때의 요청은 앞 판과 같다**(계약 D-3) — 인자를 싣지 않는다. 서버의 기본이 정본이고,
+    화면이 같은 값을 다시 적으면 기본을 고르는 자리가 둘이 된다.
+
+    호출부는 이 함수를 **감싸서** 부른다(`() => listSuggestions(order)`). 참조를 그대로 넘기면
+    질의 라이브러리의 context 가 첫 인자로 들어와 그 객체가 `sort` 가 된다 — 18C 가 남긴 사실이고,
+    그래서 인자 추가와 감싸기가 **같은 커밋**이다.
+  */
+  const { data, error, response } = await apiClient.GET('/api/suggestions', {
+    params: { query: sort === undefined ? {} : { sort } },
+  });
   return {
     rows: requiredData({ data, error, response }),
     total: headerNumber(response, 'X-Total-Count'),
