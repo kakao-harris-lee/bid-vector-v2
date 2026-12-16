@@ -1663,6 +1663,34 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
   });
 
   /**
+   * **표에 없는 글자는 아무 일도 일으키지 않는다**(계약 D-14 · verifier V-6).
+   *
+   * 조작의 값은 글자다 — 개발자 도구로 `option` 의 값을 고치면 어휘 밖 글자가 그대로 질의 키와
+   * 요청에 닿는다(서버 400 → 실패 얼굴). 이 단언이 없으면 좁히기를 **타입 단언으로 되돌려도**
+   * 전건이 초록이다(실측: 120 통과).
+   *
+   * 「아무 일도」는 둘이다 — 고른 값이 그대로이고(이름표가 안 바뀐다), **새 요청이 나가지 않는다**.
+   * 조용히 기본으로 되돌리는 폴백도 이 단언을 깬다(그 폴백이 곧 어휘를 지어내는 길이다).
+   */
+  it('어휘 밖 값을 고르면 차례가 그대로이고 새 요청이 없다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+    await waitFor(() => {
+      expect(mocked.listSuggestions).toHaveBeenCalledWith('BASE_AMOUNT_DESC');
+    });
+    const callsBefore = mocked.listSuggestions.mock.calls.length;
+
+    fireEvent.change(screen.getByTestId('suggestion-order'), { target: { value: 'TOTALLY_NOT_AN_ORDER' } });
+
+    await waitFor(() => {
+      expect(mocked.listSuggestions.mock.calls.length, '어휘 밖 값이 새 요청을 냈다').toBe(callsBefore);
+    });
+    expect((screen.getByTestId('suggestion-order') as HTMLSelectElement).value, '어휘 밖 값이 조작에 앉았다').toBe('BASE_AMOUNT_DESC');
+  });
+
+  /**
    * **고른 사실이 캐시보다 오래간다**(계약 D-13 ⓐ).
    *
    * 「기본이 아닌 차례인가」로 조작을 세우면 **되돌아가는 길에 구멍**이 난다: 이 질의 라이브러리는
