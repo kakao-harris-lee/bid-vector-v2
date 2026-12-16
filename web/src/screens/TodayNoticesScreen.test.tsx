@@ -1548,9 +1548,10 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
   /**
    * **바꾸는 동안 앞 차례의 목록이 새 차례인 것처럼 보이지 않는다**(계약 D-8).
    *
-   * 차례가 **질의 키의 한 칸**이라 키가 갈리면 그 칸에 캐시된 장이 없고, 그래서 읽는 중 얼굴이
-   * 그 사이를 든다 — 새 꼴을 짓지 않고 그 성질을 여기서 잠근다. 응답을 쥐고 있는 동안 **목록이
-   * 사라지고** 읽는 중 얼굴이 서는 것을 본다.
+   * 차례가 **질의 키의 한 칸**이라 **처음 가는** 차례에는 그 칸에 장이 없고, 그래서 읽는 중 얼굴이
+   * 그 사이를 든다(그 사실의 자리는 `suggestionsQueryKey` 의 문단이다 — 되돌아가는 길은 다르다).
+   * 새 꼴을 짓지 않고 그 성질을 여기서 잠근다: 응답을 쥐고 있는 동안 **목록이 사라지고** 읽는 중
+   * 얼굴이 서는 것을 본다.
    */
   it('차례를 바꾸면 읽는 중 얼굴이 서고 앞 목록이 남지 않는다', async () => {
     mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
@@ -1716,6 +1717,31 @@ describe('화면 B — 정렬 조작 (M18/18C 화면 걸음)', () => {
     expect(screen.queryByTestId('suggestion-order'), '버려진 칸으로 돌아오자 조작이 사라졌다').not.toBeNull();
     release({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
     await screen.findByTestId(`suggestion-card-${SUGGESTION.noticeNumber}`);
+  });
+
+  /**
+   * **고른 뒤의 빈 결과에는 조작이 남는다 — 뜻한 거동이다**(M18 후속 묶음 · 계약 D-4).
+   *
+   * 「제안이 정말 없는 빈 얼굴에는 서지 않는다」는 **고르지 않은** 방문의 규칙이다. 한 번 고른
+   * 사람에게서 조작을 걷으면 그 차례가 빈 순간 **다른 차례로 돌아갈 길이 사라진다** — 화면을
+   * 떠났다 와야 한다. 그래서 빈 얼굴은 조작 **아래**에 선다.
+   */
+  it('고른 차례의 결과가 비어도 조작이 서고 빈 얼굴이 그 아래에 선다', async () => {
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [SUGGESTION], total: 1, resultState: 'MATCHED' });
+    renderScreen();
+    const order = await screen.findByTestId('suggestion-order');
+    mocked.listSuggestions.mockResolvedValue({ computedAt: COMPUTED_AT, rows: [], total: 0, resultState: 'MATCHED' });
+
+    fireEvent.change(order, { target: { value: 'BASE_AMOUNT_DESC' } });
+
+    const empty = await screen.findByTestId('suggestions-empty');
+    const control = screen.getByTestId('suggestion-order');
+    expect(control, '고른 뒤 빈 결과에서 조작이 사라졌다').not.toBeNull();
+    // **차례가 뒤가 아니라 앞이다** — 빈 얼굴 위에 서야 다른 차례로 갈 수 있다.
+    expect(
+      control.compareDocumentPosition(empty) & Node.DOCUMENT_POSITION_FOLLOWING,
+      '빈 얼굴이 조작보다 앞에 섰다',
+    ).toBeTruthy();
   });
 
   /** **첫 읽기가 끝나기 전에는 서지 않는다**(계약 D-13 ⓒ — 빈 목록으로 끝나면 깜빡인다). */
