@@ -51,7 +51,7 @@ import {
 import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
 import { floorMarginOf, type FloorMargin } from '../display/floorMargin';
 import { BASE_AMOUNT_TERM_HINT, koreanAmountTextOf } from '../display/moneyDisplay';
-import { amountDisplayOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
+import { amountDisplayOf, noticeLinkOf, noticeStatusDisplayOf } from '../display/noticeDisplay';
 import { displayOrUnknown } from '../display/stateDisplay';
 import {
   DEADLINE_AT_LABEL,
@@ -65,6 +65,7 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 import { ActionForm, opensForm, type ActionPayload } from './BidBoxCard';
 import { InstantText } from './InstantText';
 import { WorksheetGrounds, WorksheetQualification } from './WorksheetGrounds';
+import { WorksheetNoticeSummary } from './WorksheetNoticeSummary';
 import {
   ActiveBidsDeclaration,
   BidAmountFields,
@@ -1662,8 +1663,7 @@ export function WorksheetScreen() {
           {action === null ? null : (
             <>
           <KonepsHandoff
-            noticeNumber={notice.noticeNumber}
-            noticeRound={notice.noticeRound}
+            link={noticeLinkOf(notice)}
             entered={enteredAmount}
             margin={margin}
             marginAbsence={marginAbsence}
@@ -1774,6 +1774,9 @@ export function WorksheetScreen() {
   return (
     <section data-testid="screen-worksheet" className="mx-auto flex max-w-5xl flex-col gap-4 p-4">
       {head}
+      {/* **공고 요약은 머리 바로 아래 · 판단 카드들 위**다(계약 D-12 ⓑ) — 판단 재료가 판단보다
+          먼저 온다. 머리의 용어 격자에 끼우지 않는 까닭은 그 블록의 주석이 든다(격자 하나 규율). */}
+      <WorksheetNoticeSummary notice={notice} />
       {/* **레일에 담을 것이 없으면 두 단을 쓰지 않는다**(`TwoColumn` 의 규율): 빈 레일은 배치
           게이트가 「표지는 있는데 잴 것이 없는」 자리로 보게 되는 입구다. */}
       {rail === null ? <div className="flex flex-col gap-4">{body}</div> : <TwoColumn body={body} rail={rail} />}

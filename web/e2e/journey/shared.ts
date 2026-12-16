@@ -168,6 +168,13 @@ export interface NoticeRow {
   readonly baseAmountWon: number | null;
   readonly baseAmountBasis: string | null;
   readonly baseAmountProvenance: string | null;
+  /** 18D 가 실은 공고 사실 — 여정이 **서버가 준 값**과 그린 글자를 맞대는 데 쓴다. */
+  readonly constructionSiteRegion: string | null;
+  readonly awardMethodName: string | null;
+  readonly briefingAt: string | null;
+  readonly briefingPlace: string | null;
+  readonly noticeDetailUrl: string | null;
+  readonly noticeFactsState: 'NOT_OBSERVED' | 'OBSERVED';
 }
 
 export interface BidCaseRow {

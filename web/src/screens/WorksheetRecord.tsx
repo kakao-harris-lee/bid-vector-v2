@@ -17,30 +17,8 @@ import {
   vatTreatmentDisplayOf,
   type VatTreatment,
 } from '../display/moneyDisplay';
+import { NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT, type NoticeLink } from '../display/noticeDisplay';
 import { ACTIVE_BIDS_COUNT_NOTE } from '../display/worksheetDisplay';
-
-/**
- * 나라장터 입찰공고 상세 — **이동만** 한다(D-UX-2: 자동 제출은 범위 밖이고 상한이 「이동 + 복사」다).
- *
- * **꼴을 지어내지 않는다**(M17/17H D-1). 조달청 입찰공고 응답은 공고마다 자기 딥링크를
- * `bidNtceDtlUrl`(= `bidNtceUrl`)로 싣고, 그 값이 이 경로와 두 칸이다. **옛 꼴(`index.jsp` +
- * 공고번호)이 공고 자리로 가지 않는 것**과 이 경로가 가는 것의 실측은 `reports/evidence/m17/17h/`
- * 와 `docs/runbook/m17-17h-handoff-link-check.md` 가 든다 — 이 주석은 그 자리를 가리킨다.
- *
- * **차수는 관측된 값이 전부 `000`(초차)이다**(cr M-4). 계약의 `noticeRound` 가 제로패딩 세 자리라
- * 변환 없이 싣지만, 포털이 차수 ≥ `001` 에서 같은 패딩을 요구하는지는 **재지 않았다**(runbook §4).
- *
- * **이 자리는 포털이 꼴을 바꾸면 낡고, 그때 붉어지는 게이트가 없다**(`OPEN-17H-HANDOFF-URL-SOURCE`).
- * 원천 값은 수집 payload 안에 있으나 계약·저장·응답 어느 층도 나르지 않아 화면이 조립한다(D-2).
- *
- * **호출부가 하나인데 export 인 사유**(cr L-9): 리터럴 등식 test 가 이 함수를 직접 부른다 —
- * 화면을 거치면 기대값과 산출물이 같은 조립 경로를 타서 꼴 변이가 양쪽을 함께 옮긴다.
- * 다음 정리 라운드가 호출부로 접지 않는다.
- */
-export function konepsNoticeDetailUrl(noticeNumber: string, noticeRound: string): string {
-  const query = new URLSearchParams({ bidPbancNo: noticeNumber, bidPbancOrd: noticeRound });
-  return `https://www.g2b.go.kr/link/PNPE027_01/single/?${query.toString()}`;
-}
 
 export type { VatTreatment };
 
@@ -208,16 +186,55 @@ interface CopyAttempt {
  * 옮긴다. 그 길에서 나는 실수가 가이드 실측의 첫 두 줄이다 — 「0 을 하나 더/덜」과 「하한 미달
  * 즉시 실격」. 이 카드의 세 자리가 그 둘을 겨눈다.
  */
+/**
+ * 나라장터로 가는 자리 — **세 갈래를 소진한다**(M18/18D 화면 걸음 · 계약 D-25).
+ *
+ * 앞 판은 삼항이었다: 「쓸 수 없음인가 아닌가」로만 갈라, **갈래가 늘거나 줄어도 이 자리는
+ * 컴파일에서 조용했다.** 요약 카드와 같은 꼴(갈래별 가지 + `never` 받이)로 두면 갈래의 변경이
+ * **두 자리 모두에서** 컴파일을 깬다.
+ */
+function KonepsLink({ link }: { readonly link: NoticeLink }) {
+  switch (link.kind) {
+    case 'received':
+    case 'assembled':
+      return (
+        <a
+          data-testid="koneps-deeplink"
+          href={link.href}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={`mt-3 ${controlClass('secondary', 'md')}`}
+        >
+          나라장터 열기
+        </a>
+      );
+    case 'unavailable':
+      return (
+        <p data-testid="koneps-deeplink-absent" className="mt-3 text-xs text-ink-soft">
+          {NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT}
+        </p>
+      );
+    default: {
+      const exhausted: never = link;
+      return exhausted;
+    }
+  }
+}
+
 export function KonepsHandoff({
-  noticeNumber,
-  noticeRound,
+  link,
   entered,
   margin,
   marginAbsence,
 }: {
-  readonly noticeNumber: string;
-  /** 공고 차수(제로패딩 세 자리) — 딥링크의 절반이다(D-3). 기본값을 두지 않는다. */
-  readonly noticeRound: string;
+  /**
+   * 공고 원문으로 가는 길 — **갈래 판정은 이 카드의 일이 아니다**(M18/18D 화면 걸음 · 계약 D-4).
+   *
+   * 앞 판은 공고번호와 차수를 받아 **스스로 주소를 조립했다**. 이제 서버가 원천 주소를 나르고,
+   * 받은 주소 / 조립한 주소 / 쓸 수 없음 의 가름은 표시층의 한 자리가 한다 — 요약 카드와 이
+   * 카드가 **같은 값**을 쓴다. 두 자리가 각자 판정하면 같은 공고에서 서로 다른 주소를 낼 수 있다.
+   */
+  readonly link: NoticeLink;
   /**
    * 입력칸의 금액 — **세 값 그대로** 받는다(codex r3 R2). 「적지 않았다」와 「이 화면이 그 수에
    * 닿지 못한다」를 `null` 하나로 접으면, 21자리를 적은 운영자에게 이 카드가 **「적지 않았다」**
@@ -270,15 +287,11 @@ export function KonepsHandoff({
     <section className={cardClass()}>
       <h3 className="text-sm font-semibold">나라장터에서 투찰하기</h3>
       <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출해 주세요.</p>
-      <a
-        data-testid="koneps-deeplink"
-        href={konepsNoticeDetailUrl(noticeNumber, noticeRound)}
-        target="_blank"
-        rel="noopener noreferrer"
-        className={`mt-3 ${controlClass('secondary', 'md')}`}
-      >
-        나라장터 열기
-      </a>
+      {/*
+        **금액 복사 · 한글 병기 · 하한 대비 여유는 링크의 유무와 무관하게 그대로 선다**(계약 D-4) —
+        이 카드가 하는 일의 상한은 「이동 + 복사」이고 복사 쪽은 주소를 모르는 공고에서도 선다.
+      */}
+      <KonepsLink link={link} />
       <dl className="mt-3 flex flex-col gap-1 text-sm">
         <dt className="text-xs text-ink-soft">투찰 입력값(원 단위 정수)</dt>
         <dd data-testid="handoff-amount" className="font-numeric">
