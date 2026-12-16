@@ -339,7 +339,8 @@
         "bssamt": "1500000000",
         "presmptPrce": "1400000000",
         "sucsfbidLwltRate": "87.745",
-        "sucsfbidMthdNm": "적격심사"
+        "sucsfbidMthdNm": "적격심사",
+        "bidNtceDtlUrl": "https://www.g2b.go.kr/link/PNPE027_01/single/?bidPbancNo=SYN-18E-REMOVE&bidPbancOrd=000"
       }
     }
   ]
