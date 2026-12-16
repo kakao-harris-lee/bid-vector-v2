@@ -322,6 +322,25 @@
         "sucsfbidLwltRate": "87.745",
         "sucsfbidMthdNm": "적격심사"
       }
+    },
+    {
+      "operation": "getBidPblancListInfoCnstwk02",
+      "deadlineOffsetDays": 9,
+      "openingOffsetDays": 10,
+      "fields": {
+        "bidNtceNo": "SYN-18E-REMOVE",
+        "bidNtceOrd": "000",
+        "bidNtceNm": "합성 공고 — 입찰함에서 빼고 다시 담는 여정의 건",
+        "bsnsDivNm": "공사",
+        "ntceInsttNm": "합성 공고기관",
+        "dminsttNm": "합성 수요기관",
+        "ntceInsttCd": "1234567",
+        "dminsttCd": "7654321",
+        "bssamt": "1500000000",
+        "presmptPrce": "1400000000",
+        "sucsfbidLwltRate": "87.745",
+        "sucsfbidMthdNm": "적격심사"
+      }
     }
   ]
 }
