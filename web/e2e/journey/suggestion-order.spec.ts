@@ -1,0 +1,122 @@
+import { expect, test, type Page } from '@playwright/test';
+
+import { signIn, type NoticeRow } from './shared';
+
+/**
+ * **제안 목록의 차례를 화면에서 고른다**(M18/18C 화면 걸음 · 계약 D-9).
+ *
+ * **왜 여정인가.** 재는 것이 「고른 값이 **요청에 실려** 서버의 차례를 바꾸는가」다. 단위의 이중체는
+ * 그 질문에 답할 수 없다 — 인자를 받는 쪽이 이중체이기 때문이다. 이 여정은 고른 값에서 출발해
+ * 실 서버의 정렬을 지나 **그려진 카드의 차례**까지 한 줄로 잇고, 기대값을 **그 실행의 응답**에서
+ * 읽는다(spec 에 적지 않는다).
+ *
+ * **감시 조건을 API 로 세우는 까닭.** 이 계정은 기본적으로 감시 조건이 없어 제안이 비고, 그러면
+ * 조작 자체가 서지 않는다(계약 D-5). 그 조건을 **화면으로** 세우는 걸음은 편집 세션의 네 단계
+ * (열기 · 값 · 확인 화면 · 적용)이고 그 자리는 설정 여정이 이미 든다 — 여기 옮겨 적으면 중복
+ * 래칫의 web 축(한도 0)에 걸리고, 무엇보다 **이 여정의 과녁이 아니다**. 그래서 조건은 그 화면이
+ * 부르는 같은 operation 으로 세우고, 재는 것은 **정렬 조작** 하나로 둔다.
+ */
+const KEYWORD_FIELD = 'REQUIRED_KEYWORD';
+const WATCH_TERM = '합성';
+
+interface Listing {
+  readonly rows: readonly NoticeRow[];
+  readonly sort: string | null;
+}
+
+/** 감시 조건을 세운다 — 이 여정의 **앞 조건**이고 과녁이 아니다. */
+async function watchFor(page: Page, term: string): Promise<void> {
+  const csrf = ((await (await page.request.get('/api/session')).json()) as { readonly csrf: string }).csrf;
+  const headers = { 'X-Operator-Csrf': csrf };
+  const strategy = (await (await page.request.get('/api/strategy')).json()) as { readonly revision: number };
+  const opened = await page.request.post('/api/strategy/edit-sessions', { headers, data: { field: KEYWORD_FIELD } });
+  expect(opened.ok(), '편집 세션을 열지 못했다 — 남은 세션이 있는지 보라').toBe(true);
+  const { sessionId } = (await opened.json()) as { readonly sessionId: string };
+  const stamp = Date.now();
+  await page.request.post(`/api/strategy/edit-sessions/${sessionId}/value`, {
+    headers,
+    data: { commandId: `order-value-${stamp}`, field: KEYWORD_FIELD, terms: [term] },
+  });
+  const applied = await page.request.post(`/api/strategy/edit-sessions/${sessionId}/confirm`, {
+    headers,
+    data: { commandId: `order-confirm-${stamp}`, seenRevision: strategy.revision },
+  });
+  expect(applied.ok(), '감시 조건을 적용하지 못했다').toBe(true);
+}
+
+/**
+ * 조작을 바꾸고 **그 바꿈이 낳은 응답**을 받는다.
+ *
+ * 약속을 **바꾸기 전에** 건다 — 바꾼 뒤에 걸면 그 사이의 응답을 놓친다. 문서를 갈아 치우는 걸음은
+ * 이 사이에 없다(같은 화면의 질의 하나가 다시 도는 것뿐이다).
+ */
+async function pick(page: Page, value: string): Promise<Listing> {
+  const read = page.waitForResponse(
+    (one) => one.url().includes('/api/suggestions') && one.request().method() === 'GET' && one.status() === 200,
+  );
+  await page.getByTestId('suggestion-order').selectOption(value);
+  const response = await read;
+  return {
+    rows: (await response.json()) as readonly NoticeRow[],
+    sort: new URL(response.url()).searchParams.get('sort'),
+  };
+}
+
+/** 그려진 제안 카드의 차례 — 표지로 읽는다(조상 탐색을 하지 않는다). */
+async function drawnOrder(page: Page): Promise<readonly string[]> {
+  return page.evaluate(() =>
+    [...document.querySelectorAll('[data-testid^="suggestion-card-"]')].map((one) =>
+      (one as HTMLElement).dataset.testid!.replace('suggestion-card-', ''),
+    ),
+  );
+}
+
+/** 원이고 금액이 있는 건들의 금액 — 정렬 키가 그 집합에서만 뜻을 가진다(서버의 그 비교자). */
+const sortableAmountsOf = (rows: readonly NoticeRow[]): readonly number[] =>
+  rows
+    .filter((one) => one.baseAmountWon !== null && one.baseAmountCurrency === 'KRW')
+    .map((one) => one.baseAmountWon!);
+
+test.describe.configure({ mode: 'serial' });
+
+test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가 응답의 차례와 같다', async ({ page }) => {
+  await signIn(page);
+  await watchFor(page, WATCH_TERM);
+  await page.reload();
+
+  // 전제 — 제안이 서야 조작이 선다(계약 D-5).
+  const control = page.getByTestId('suggestion-order');
+  await expect(control, '감시 조건을 세웠는데 제안이 서지 않았다').toBeVisible();
+
+  const high = await pick(page, 'BASE_AMOUNT_DESC');
+
+  // ⓐ **그 요청이 인자를 싣는다**.
+  expect(high.sort, '금액 순을 골랐는데 요청에 그 인자가 없다').toBe('BASE_AMOUNT_DESC');
+  expect(high.rows.length, '제안이 비어 아래 단언이 공허하다').toBeGreaterThan(1);
+
+  // ⓑ **그려진 차례 == 그 실행의 응답의 차례**(기대값을 spec 에 적지 않는다).
+  await expect
+    .poll(async () => (await drawnOrder(page)).join(','))
+    .toBe(high.rows.map((one) => one.noticeNumber).join(','));
+
+  // ⓒ **그 응답의 금액이 그 방향으로 단조**다. 금액이 없거나 원이 아닌 건은 서버가 **뒤로** 보내므로
+  //    단조는 정렬 키를 가진 건들 위에서만 말한다.
+  const descending = sortableAmountsOf(high.rows);
+  expect(descending.length, '정렬 키를 가진 건이 둘 미만이라 단조를 말할 수 없다').toBeGreaterThan(1);
+  expect([...descending].sort((left, right) => right - left)).toStrictEqual([...descending]);
+
+  const low = await pick(page, 'BASE_AMOUNT_ASC');
+
+  expect(low.sort).toBe('BASE_AMOUNT_ASC');
+  const ascending = sortableAmountsOf(low.rows);
+  expect([...ascending].sort((left, right) => left - right)).toStrictEqual([...ascending]);
+  // **차례를 바꿨는데 건수가 변하면 그것은 정렬이 아니다**(서버의 그 사실).
+  expect(low.rows.length).toBe(high.rows.length);
+  // 두 차례가 **실제로 다르다** — 같으면 위 단조가 둘 다 참이어도 아무것도 재지 못한다.
+  expect(low.rows.map((one) => one.noticeNumber)).not.toStrictEqual(high.rows.map((one) => one.noticeNumber));
+
+  // **기본으로 돌아온다** — 고른 값은 이 방문의 화면 상태라 전역에 남기는 것이 없다(계약 D-9).
+  const back = await pick(page, 'DEADLINE_SOON');
+
+  expect(back.sort, '기본으로 돌아왔는데 요청이 인자를 싣는다').toBeNull();
+});

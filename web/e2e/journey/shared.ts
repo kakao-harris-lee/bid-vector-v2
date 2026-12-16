@@ -167,6 +167,8 @@ export interface NoticeRow {
   readonly noticeAgencyName: string | null;
   readonly baseAmountWon: number | null;
   readonly baseAmountBasis: string | null;
+  /** 통화 — 정렬 키는 **원인 건에 한해** 금액이다(서버의 그 비교자). 단조를 말할 집합을 이 칸이 가른다. */
+  readonly baseAmountCurrency: string | null;
   readonly baseAmountProvenance: string | null;
   /** 18D 가 실은 공고 사실 — 여정이 **서버가 준 값**과 그린 글자를 맞대는 데 쓴다. */
   readonly constructionSiteRegion: string | null;

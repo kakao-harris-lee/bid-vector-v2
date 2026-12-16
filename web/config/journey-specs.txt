@@ -75,3 +75,4 @@ withdrawal.spec.ts
 # 음성 대조 둘(떨어뜨린 쌍 · 불투명도 사슬)과 글자 크기 축이 같은 훑기를 쓴다.
 contrast.spec.ts
 notice-facts.spec.ts
+suggestion-order.spec.ts
