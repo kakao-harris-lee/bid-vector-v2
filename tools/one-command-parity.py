@@ -45,7 +45,12 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
      바꾸는 길(예: 셸 초기화 파일을 `$GITHUB_ENV` 로 내보내는 한 줄)은 이 게이트 밖이고, 그것은
      「한쪽만 고치는 일」이 아니라 워크플로를 일부러 고치는 저자다 — 리뷰가 본다.
   ⑤ `uses` step — `run` 이 없으면 열에 들지 않는다(로컬 액션은 핀 게이트가 잡는다).
-  ⑥ **든 입력 밖에서만 갈리는 조건 step 의 가지** — 하네스의 env 에 없는 값(`GITHUB_ACTIONS` 같은
+  ⑥ **조용히 덜 도는 꼴** — step 경계의 실행 상태와 흐름. 두 쪽에 **같은** 줄을 두어도 job 은 step 마다
+     새 셸이라 전부 돌고, 스크립트는 한 셸이라 거기서 조용히 끝난다(끝 표지가 없으면 **0 으로 끝난다**).
+     열은 같으므로 이 게이트는 보지 못하고, **스크립트를 통째로 도는 자리에서도 보이지 않는다**. 이
+     게이트가 만든 꼴이 아니라 계약이 처음부터 뺀 부류이고(게이트가 없던 때도 같다), 닫는 길은 금지를
+     세는 쪽이 아니라 **스크립트가 「끝까지 갔다」는 양성 증인을 스스로 드는 쪽**이다(후속으로 넘겼다).
+  ⑦ **든 입력 밖에서만 갈리는 조건 step 의 가지** — 하네스의 env 에 없는 값(`GITHUB_ACTIONS` 같은
      러너 표지)으로 갈리게 고치면, 하네스에서는 든 거동이 나고 러너에서는 다르다. 든 입력을 늘리는
      것으로는 끝이 없다 — 저자 모델 밖(게이트를 지나가려고 지어낸 꼴)이고 리뷰가 본다.
 
@@ -211,7 +216,9 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 16
+NEGATIVE_CONTROLS = 17
+# 구문 검사의 시간 상한 — 넘으면 판정 불가다(D-29).
+SYNTAX_TIMEOUT_SECONDS = 10
 CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
 
@@ -390,8 +397,12 @@ def check_syntax(text: str, where: str) -> None:
     """**bash 가 보기에 끝난 프로그램인가**를 묻는다(D-25) — 실행하지 않는 구문 검사다.
 
     돌리지 않는다: `-n` 은 읽고 문법만 본다. 환경을 비우고(실행 경로와 로캘만) 입력을 **표준 입력**으로
-    넘긴다 — 임시 파일도, 셸 문면에 끼워 넣기도 하지 않는다. bash 를 띄울 수 없으면 **판정 불가**다
-    (재지 못한 것은 통과가 아니다).
+    넘긴다 — 임시 파일도, 셸 문면에 끼워 넣기도 하지 않는다. bash 를 띄울 수 없거나 시간 상한을 넘으면
+    **판정 불가**다(재지 못한 것은 통과가 아니다).
+
+    「표준 오류가 비지 않으면 2」는 **겹친 방어**이고 자기 대조가 없다(그 조건만 지우면 통과한다 —
+    verifier F-C). 그 조건만 서는 입력(종료 코드는 0 인데 경고가 찍히는 꼴)은 here-doc 의 글자 술어가
+    먼저 받으므로 고치지 않고 사실로 적는다.
     """
     try:
         done = subprocess.run(
@@ -401,11 +412,19 @@ def check_syntax(text: str, where: str) -> None:
             text=True,
             check=False,
             env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"},
+            # `bash -n` 은 읽고 문법만 보고 `input=` 이 표준 입력을 닫으므로 막힐 까닭이 없다. 그래도
+            # 상한을 둔다 — **실행 경로에 선 것이 그 bash 라는 보장이 게이트에 없다**(PATH 는 부르는
+            # 쪽의 것이다). 넘으면 판정 불가다(매달린 게이트는 초록도 붉음도 아니다).
+            timeout=SYNTAX_TIMEOUT_SECONDS,
         )
+    except subprocess.TimeoutExpired as exc:
+        raise Unmeasurable(
+            f"{where}: 구문 검사가 {SYNTAX_TIMEOUT_SECONDS} 초 안에 끝나지 않았다 — 재지 못했다"
+        ) from exc
     except OSError as exc:
         raise Unmeasurable(f"{where}: bash 를 띄우지 못해 구문을 재지 못했다: {exc}") from exc
     if done.returncode != 0 or done.stderr:
-        first = (done.stderr.strip().split("\n") or [""])[0]
+        first = done.stderr.strip().split("\n")[0]
         raise Unmeasurable(
             f"{where}: bash 가 보기에 끝나지 않은 프로그램이다(구문 검사 {done.returncode}) — {first}"
         )
@@ -587,6 +606,12 @@ def _column_diff(name: str, ci: Column, script: Column) -> list[str]:
             continue
         lines += [f"  {name}: job 에만 {x}" for x in ci[i1:i2]]
         lines += [f"  {name}: 스크립트에만 {x}" for x in script[j1:j2]]
+    if lines:
+        # 이 게이트는 「job 에만 있는 줄」을 붉혀 **스크립트에 같은 줄을 넣도록 유도한다**. 그 유도가
+        # 조용히 덜 도는 꼴을 만들 수 있다(아래 「막지 않는 것」 ⑦) — 그래서 물음을 함께 찍는다.
+        lines.append(
+            "  두 쪽에 같은 줄을 넣기 전에: 그 줄이 스크립트를 거기서 끝내거나 뒤 명령의 거동을 바꾸는가"
+        )
     return lines
 
 
@@ -825,6 +850,15 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     opened = _first_compared(doc, "ml-engine")
     opened["run"] = str(opened["run"]).rstrip("\n") + "\nfalse && # 심은 주석\n"
     plants.append(("끝나지 않은 견주는 step", doc, None, 2))
+
+    # ⑰ **`cd` 줄 앞이 끝나지 않았다**(D-29) — 단계 머리 앞을 재는 가지와 `cd` 앞을 재는 가지는 자리가
+    #    다르다. 그 한 줄만 지워도 통과 문면이 그대로였다(verifier F-B).
+    before_cd = text.replace(
+        '\ncd "$REPO_ROOT/web"', '\nfalse && # 심은 주석\ncd "$REPO_ROOT/web"', 1
+    )
+    if before_cd == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 `cd` 앞 끝나지 않음을 심을 자리를 찾지 못했다")
+    plants.append(("`cd` 줄 앞이 끝나지 않음", None, before_cd, 2))
 
     codes = []
     for what, planted_doc, planted_script, want in plants:
