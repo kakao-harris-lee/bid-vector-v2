@@ -91,35 +91,6 @@ jobs:
       # 요구한다(MIT 아님). Node 24 는 v5 에서 이미 충족되므로 라이선스 변경을 딸려 들이지 않는다.
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c  # v5.0.2
 
-      # check 가 게이트 전부를 든다 — 컴파일 · ktlint · detekt · sizeGate ·
-      # domainDependencyGate · architecture test · compatibilitySmoke.
-      - run: ./gradlew --no-daemon check
-
-      # OPEN-ADR-06 의 입력. 게이트가 아니라 측정이라 실패시키지 않는다.
-      - run: ./gradlew --no-daemon qualityBaseline
-
-      # R2-2(D-6C-10 ④, verifier r2 HIGH) — one-command-check.sh(완료 조건 1)를 CI 에서
-      # 직접 잰다. `container` job(그 전제가 없다 — buf 미설치·얕은 checkout)이 아니라
-      # **이 job**에 둔다: 이 스크립트의 첫 명령이 `./gradlew --no-daemon check`이고 그
-      # 안의 `contractGate`가 `buf`와 전체 이력·태그를 요구하는데, 그 둘을 이미 갖춘 job이
-      # 여기뿐이다(verifier r2 실측 — 다른 job 에 그대로 두면 S-20 이 반드시 실패하고,
-      # step 순서상 뒤따르는 6C 게이트 축 전체가 CI 에서 한 번도 실행되지 않았다).
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
-        with:
-          python-version-file: ml-engine/.python-version
-
-      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
-        with:
-          version: "0.9.22"
-
-      # cr-shell M-5 — 앞 `./gradlew --no-daemon check` 가 남긴 `*/build/reports/cpd/*-observed.xml`
-      # 을 Kotlin test CPD 축의 입력으로 읽는다. 그래서 **그 step 뒤여야 하고 같은 job 이어야**
-      # 한다 — 앞 step 이 사라지면 `reports=[]` 로 exit 2 가 되는데(fail-closed) 문면이
-      # 「리포트 모듈이 설정과 다르다」라서 원인을 가리키지 않는다. `python3` 는 바로 위
-      # setup-python 이 깐다. 같은 명령이 `one-command-check.sh` 의 같은 순서 자리에도 있다.
-      - name: 다언어 중복 증가 방지
-        run: python3 tools/duplication-ratchet.py
-
       # chore 2026-12-16(D-1) — **S-20 은 조건이 설 때만 돈다.** 그 step 하나가 중앙 16분 05초를 쓰는데,
       # 그 안의 Python 전건과 web 전건은 같은 run 의 `ml-engine`·`web` job 이 **이미 병렬로 돌린 것**
       # 이다(CI run 95 회 실측, 2026-12-08~16). 완료 조건 1(「새 checkout 에서 한 명령으로 build·test」)은
@@ -170,6 +141,35 @@ jobs:
           done <<< "$changed"
           echo "full=${full}" >> "$GITHUB_OUTPUT"
           echo "S-20 통째로 돌기: ${full} (base ${BASE_SHA})"
+
+      # check 가 게이트 전부를 든다 — 컴파일 · ktlint · detekt · sizeGate ·
+      # domainDependencyGate · architecture test · compatibilitySmoke.
+      - run: ./gradlew --no-daemon check
+
+      # OPEN-ADR-06 의 입력. 게이트가 아니라 측정이라 실패시키지 않는다.
+      - run: ./gradlew --no-daemon qualityBaseline
+
+      # R2-2(D-6C-10 ④, verifier r2 HIGH) — one-command-check.sh(완료 조건 1)를 CI 에서
+      # 직접 잰다. `container` job(그 전제가 없다 — buf 미설치·얕은 checkout)이 아니라
+      # **이 job**에 둔다: 이 스크립트의 첫 명령이 `./gradlew --no-daemon check`이고 그
+      # 안의 `contractGate`가 `buf`와 전체 이력·태그를 요구하는데, 그 둘을 이미 갖춘 job이
+      # 여기뿐이다(verifier r2 실측 — 다른 job 에 그대로 두면 S-20 이 반드시 실패하고,
+      # step 순서상 뒤따르는 6C 게이트 축 전체가 CI 에서 한 번도 실행되지 않았다).
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6.3.0
+        with:
+          python-version-file: ml-engine/.python-version
+
+      - uses: astral-sh/setup-uv@37802adc94f370d6bfd71619e3f0bf239e1f3b78  # v7.6.0
+        with:
+          version: "0.9.22"
+
+      # cr-shell M-5 — 앞 `./gradlew --no-daemon check` 가 남긴 `*/build/reports/cpd/*-observed.xml`
+      # 을 Kotlin test CPD 축의 입력으로 읽는다. 그래서 **그 step 뒤여야 하고 같은 job 이어야**
+      # 한다 — 앞 step 이 사라지면 `reports=[]` 로 exit 2 가 되는데(fail-closed) 문면이
+      # 「리포트 모듈이 설정과 다르다」라서 원인을 가리키지 않는다. `python3` 는 바로 위
+      # setup-python 이 깐다. 같은 명령이 `one-command-check.sh` 의 같은 순서 자리에도 있다.
+      - name: 다언어 중복 증가 방지
+        run: python3 tools/duplication-ratchet.py
 
       # M7/7A(code-review r1 F-3) — S-20 이 이제 web 레인 전건(`npm ci` → … → Playwright
       # 스모크)까지 돈다. 그 job 에 Node 툴체인이 없으면 러너 이미지의 Node 로 돌아 **같은

@@ -17,11 +17,12 @@ in_scope:
   - tools/one-command-parity.py              # 새 게이트(이름은 조사 뒤 굳힌다)
   - 그 게이트의 test 와 fixture               # 자리는 저장소의 선례를 따른다(걸음 1 이 짚는다)
   - docs/harness/change-history.md           # 하네스 변경의 이력 한 항목(팀장이 쓴다)
+  - tools/workflow-step-refs-check.sh        # 머리 주석의 낡은 실측 수 한 줄(계약 갱신 ① D-13 · 거동 0)
   - reports/evidence/chore/ci-check-job-dedup-20261216/
 out_of_scope:
   - 게이트 명령의 뜻(무엇을 재는가) — 한 글자도 바꾸지 않는다. 바꾸는 것은 **어느 job 이 언제 그 스크립트를 통째로 도는가**뿐이다
   - `container` · `mutation` job · 이미지 취약점 게이트(개선안 C) · Kotlin test 의 시간(개선안 B) · 리뷰 경로(개선안 D)
-  - main 보호 규칙과 필수 check 의 집합 — 다섯 그대로다
+  - main 보호 규칙과 필수 check 의 집합 — **셋**(`check` · `container` · `ml-engine`) 그대로다. 「다섯」은 틀린 셈이었다(계약 갱신 ① · 그 오차가 가린 것은 D-7)
   - 로컬 acceptance — 레인이 도는 명령은 그대로다
 acceptance_commands:   # CI job 의 명령 그대로. 줄일 수 있는 단위는 job 뿐이다
   - job `ml-engine` 의 명령 전부               # 새 게이트와 그 test 가 여기서 돈다
@@ -124,7 +125,9 @@ step 이 조건으로 쓸 수 있게 되는 것이 새 권한이다 — 쓰는 �
 ## 하네스 레인 변경
 
 이 slice 자체가 하네스 변경이다. `.claude/` 와 `CLAUDE.md` 는 건드리지 않는다 — 「acceptance 는 CI job 의 명령
-그대로」는 그대로 참이다(job 의 명령은 바뀌지 않는다).
+그대로」는 그대로 참이다. **job 의 명령의 뜻은 바뀌지 않았고, 글자를 맞춘 자리는 둘이다**(`ml-engine` S-11 의
+산출물 디렉터리 · `web` W-12 의 작업 디렉터리 표기). 그 둘이 바로 D-2 ⓓ 가 「두 쪽의 글자를 맞춘다」로 연 자리다.
+조건 step 과 새 게이트 step 은 그 세 job 이 **더** 도는 명령이고, 전건 스크립트가 도는 열은 그대로다.
 
 ## 계약 갱신 ① — 판정 둘을 받고 (수정 라운드 1 · 2026-12-17)
 
