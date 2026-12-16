@@ -15,9 +15,11 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
   · CI 전용의 표지는 step `id` 의 접두 `ci-only-` 다 — 이름의 글자가 아니다. 그 id 의 집합은 아래
     `CI_ONLY_IDS` 가 **닫힌 집합으로 들고 등식으로** 잰다(빠진 것도 남는 것도 붉다). 새 step 을
     CI 전용으로 돌리려면 워크플로와 이 파일 **두 자리**를 고쳐야 한다.
-  · 스크립트 쪽은 절 머리 주석으로 자르고 `cd` 를 따라간다. 빈 줄·주석·`_step` 머리 출력·`cd` 는
-    명령이 아니다. 머리말(절 머리 앞)은 `SCRIPT_PREAMBLE` 이 글자로 든다 — 거기에 `exit` 한 줄을
-    넣어 전건을 통째로 건너뛰는 길을 열에 기대지 않고 닫는다.
+  · 스크립트 쪽은 절 머리 주석으로 자르고 `cd` 를 따라간다. **버리는 줄은 닫힌 꼴 전체 일치일
+    때뿐이다** — 빈 줄 · 주석만인 줄 · 단계 머리 출력의 한 꼴(`_STEP_HEADER`) · `cd` 의 받는 두 꼴
+    (`CD_TARGETS`). 그 밖은 전부 명령 줄로 열에 들어가고, 짝이 없으면 붉는다. 접두로 버리면 그 줄에
+    세미콜론으로 붙인 무엇이든 지나간다(실측으로 열렸던 자리). 머리말(절 머리 앞)은
+    `SCRIPT_PREAMBLE` 이 글자로 든다 — 거기에 `exit` 한 줄을 넣어 전건을 통째로 건너뛰는 길도 닫는다.
   · 견주는 step 과 그 job 에 `if`·`continue-on-error` 가 있으면 붉다(명령은 같은데 돌지 않는 길).
   · D-1 의 조건식·출력 이름·경로 셋은 글자 등식으로 든다 — S-20 의 조건을 「언제나 거짓」으로
     바꾸거나 경로 셋을 줄이면 붉다.
@@ -102,6 +104,11 @@ CD_TARGETS: dict[str, str] = {
     'cd "$REPO_ROOT/web"': "web",
 }
 _CD_SHAPE = re.compile(r"(?:^|[(;&|]\s*)cd\s")
+# 단계 머리 출력의 **닫힌 꼴 전체 일치**. 앞 판은 접두(`_step ` 으로 시작)로 버렸고, 그래서 그 줄에
+# 세미콜론으로 붙인 무엇(`exit 0` · `trap` · `set +e` · `cd` · 스크립트에만 있는 명령)과 그 함수의
+# 재정의가 전부 지나갔다(verifier F-1 — 여섯 꼴이 전부 exit 0 이었고 스텁 실행에서 거동까지 갈렸다).
+# 치환 · 역따옴표 · 역슬래시 · 세미콜론이 설 자리가 없는 리터럴 하나만 받는다.
+_STEP_HEADER = re.compile(r'^_step "[^"$`\\;]*"$')
 
 # D-1 의 조건 — 글자로 든다.
 CONDITION_JOB = "check"
@@ -298,7 +305,7 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         if body in CD_TARGETS:
             workdir = CD_TARGETS[body]
             continue
-        if body.startswith("_step "):
+        if _STEP_HEADER.fullmatch(body):
             continue
         if _CD_SHAPE.search(body):
             raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
