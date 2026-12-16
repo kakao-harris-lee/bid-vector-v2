@@ -3966,8 +3966,9 @@ describe('워크시트 — 공고 요약', () => {
     expect(within(card).getByTestId('notice-summary-link-absent').textContent).toBe(
       NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT,
     );
-    // **조립으로 메우지 않는다** — 링크 요소가 0 이다.
-    expect(within(card).queryByTestId('notice-summary-link')).toBeNull();
+    // **「조립으로 메우지 않는다」는 링크를 센다**(계약 D-28): 표지의 부재는 **표지 없는 링크**를
+    // 놓친다 — 그 가지에 `<a>` 를 하나 더해도 앞 판의 단언은 조용했다. 그 절 안의 링크 수를 센다.
+    expect(card.querySelectorAll('a'), '요약 카드의 「쓸 수 없음」 가지에 링크가 섰다').toHaveLength(0);
     // **그 거짓이 생길 수 있는 상태가 바로 여기다**(계약 D-23) — 값이 다 있는 상태에서만 재던
     // 단언을 이 자리에도 건다.
     expect(card.textContent).not.toContain('없음');
@@ -4028,7 +4029,8 @@ describe('워크시트 — 공고 요약', () => {
 
     await screen.findByTestId('worksheet-notice-summary');
 
-    expect(screen.queryByTestId('koneps-deeplink')).toBeNull();
+    // 같은 축을 **이 카드에서도 센다**(계약 D-28) — 두 자리가 같은 값을 쓰지만 가지는 둘이다.
+    expect(screen.getByTestId('koneps-handoff').querySelectorAll('a'), '이동 카드의 「쓸 수 없음」 가지에 링크가 섰다').toHaveLength(0);
     expect(screen.getByTestId('koneps-deeplink-absent').textContent).toBe(NOTICE_SUMMARY_URL_UNAVAILABLE_TEXT);
     // **금액 복사 줄은 링크의 유무와 무관하게 그대로 선다**(계약 D-4) — 이 카드의 상한은 「이동 +
     // 복사」이고 복사 쪽은 주소를 모르는 공고에서도 선다.

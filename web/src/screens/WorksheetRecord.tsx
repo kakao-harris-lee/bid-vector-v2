@@ -284,7 +284,9 @@ export function KonepsHandoff({
   }
 
   return (
-    <section className={cardClass()}>
+    /* 표지는 **이 카드의 테두리**다 — 「쓸 수 없음 가지에 링크가 0 이다」를 세려면 셀 범위가
+       있어야 하고(계약 D-28), 조상 탐색으로 범위를 짚으면 구조 한 겹에 깨진다. */
+    <section data-testid="koneps-handoff" className={cardClass()}>
       <h3 className="text-sm font-semibold">나라장터에서 투찰하기</h3>
       <p className="mt-1 text-xs text-ink-soft">이 화면은 대신 제출하지 않습니다. 아래 금액을 복사해 직접 제출해 주세요.</p>
       {/*
