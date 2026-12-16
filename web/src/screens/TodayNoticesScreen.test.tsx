@@ -5,6 +5,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
+import { BID_CASE_STATE_DISPLAY } from '../display/caseDisplay';
 import { suggestionsQueryKey } from '../api/queryKeys';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
@@ -1131,8 +1133,50 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
     fireEvent.click(within(card).getByRole('button', { name: /담기/u }));
 
     const toast = await screen.findByTestId('toast');
-    expect(toast.textContent).toContain('입찰함에 담았습니다');
+    // **「관심」이면 앞 판과 같은 한 줄이다**(D-7′) — 꼬리가 붙지 않는다. `getByText` 는 기본이
+    // 정확 일치라 꼬리가 붙는 날 이 자리가 먼저 붉는다(알림의 닫기 버튼은 제 글자를 따로 든다).
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'WATCHING'))).toBeTruthy();
     expect(within(toast).queryByRole('button', { name: '실행 취소' })).toBeNull();
+  });
+
+  /**
+   * **담기의 답은 응답의 상태가 정한다**(M18 후속 묶음 · 계약 D-7′).
+   *
+   * 담기의 문은 **새로 담은 건도 마감 판정을 지나게** 한다 — 이미 마감이 지난 공고를 담으면
+   * 응답이 곧 「마감 지남」이다. 앞 판은 고정 문장이라 그 사실을 말하지 않았다. 글자는 표시층의
+   * 그 함수에서 오고 이 자리가 지어내지 않는다.
+   */
+  it('담긴 건이 「관심」이 아니면 그 상태의 이름이 알림에 선다', async () => {
+    mocked.addBidCase.mockResolvedValue({
+      caseId: 7,
+      noticeNumber: NOTICE.noticeNumber,
+      noticeRound: NOTICE.noticeRound,
+      bidKind: 'REAL',
+      state: 'DEADLINE_PASSED_UNRECORDED',
+      caseVersion: 0,
+      nextCheckpointKind: 'DEADLINE',
+      nextCheckpointAt: NOTICE.deadlineAt,
+      overdue: false,
+      reconciliationCandidate: false,
+      // M14/14E — 공고 읽기 투영. 이 고정물은 그 축을 모델링하지 않으므로
+      // 「공고 행이 없다」를 둔다(새 문면을 들이지 않는다). 카드가 그 칸을
+      // 쓰기 시작하면 그 slice 가 값을 세운다.
+      noticeKnown: false,
+      noticeTitle: null,
+      demandAgencyName: null,
+      noticeAgencyName: null,
+    });
+    renderScreen();
+    await searchFor('SYN-7E1');
+
+    const card = await screen.findByTestId(`notice-card-${NOTICE.noticeNumber}`);
+    fireEvent.click(within(card).getByRole('button', { name: /담기/u }));
+
+    const toast = await screen.findByTestId('toast');
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'DEADLINE_PASSED_UNRECORDED'))).toBeTruthy();
+    expect(toast.textContent, '상태의 이름이 서지 않았다').toContain(
+      BID_CASE_STATE_DISPLAY.DEADLINE_PASSED_UNRECORDED.label,
+    );
   });
 
   /** 제안 카드에서도 담긴다(§6.2 B 「같은 카드·같은 버튼」) — 검색 결과만의 능력이 아니다. */

@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../api/apiError';
 import { absenceTextOf } from '../display/absence';
 import * as queries from '../api/queries';
-import { restoredNoticeTextOf } from '../display/bidBoxDisplay';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
 import { stateDisplayOf } from '../display/caseDisplay';
 import { GROUNDS_CHECK_NAME, GROUNDS_CHECK_VERB_STEM, RETIRED_COPY } from '../display/featureNames';
 import { BASE_AMOUNT_TERM_HINT } from '../display/moneyDisplay';
@@ -2825,6 +2825,36 @@ describe('화면 C — 담기와 빈 화면의 다음 걸음', () => {
     );
   });
 
+  /**
+   * **첫 담기의 답도 응답의 상태가 정한다**(M18 후속 묶음 · 계약 D-7′ ⓒ).
+   *
+   * 앞 판은 다시 담는 가지만 응답을 읽고 **첫 담기 가지는 고정 문장**이었다. 담기의 문이 새로
+   * 담은 건도 마감 판정을 지나게 하므로 그 문장은 참이 아닐 수 있다. 글자는 표시층에서 온다.
+   */
+  it('처음 담은 건이 「관심」이 아니면 그 상태의 이름이 알림에 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'DEADLINE_PASSED_UNRECORDED' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-add-case'));
+
+    const toast = await screen.findByTestId('toast');
+    expect(
+      within(toast).getByText(addedNoticeTextOf('added', 'DEADLINE_PASSED_UNRECORDED')),
+    ).toBeTruthy();
+  });
+
+  it('처음 담은 건이 「관심」이면 앞 판과 같은 한 줄이다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    mocked.addBidCase.mockResolvedValue({ ...CASE, state: 'WATCHING' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-add-case'));
+
+    const toast = await screen.findByTestId('toast');
+    expect(within(toast).getByText(addedNoticeTextOf('added', 'WATCHING'))).toBeTruthy();
+  });
+
   it('담기가 실패하면 그 사실이 뜨고 다시 시도가 있다', async () => {
     mocked.listBidCases.mockResolvedValue([]);
     mocked.addBidCase.mockRejectedValue(new ApiError(500, 'INTERNAL_ERROR'));
@@ -3968,7 +3998,7 @@ describe('화면 C — 뺀 건의 워크시트 (18E 화면 걸음 D-11)', () => 
 
     await waitFor(() =>
       expect((screen.getByTestId('toast').textContent ?? '')).toContain(
-        restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED'),
+        addedNoticeTextOf('restored', 'DEADLINE_PASSED_UNRECORDED'),
       ),
     );
   });

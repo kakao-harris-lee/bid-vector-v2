@@ -38,7 +38,7 @@ import {
   exitsOf,
   REMOVED_FROM_BID_BOX_TEXT,
   RESTORE_TO_BID_BOX_LABEL,
-  restoredNoticeTextOf,
+  addedNoticeTextOf,
   type BidBoxAction,
   type ExitActionKind,
 } from '../display/bidBoxDisplay';
@@ -837,7 +837,9 @@ export function WorksheetScreen() {
         지났으면 「관심」이 아니다 — D-12 ⓑ). 가르는 값은 **화면이 쥔 것이 아니라** 그 전에 이
         화면이 알고 있던 건의 상태다.
       */
-      show({ text: wasRemoved ? restoredNoticeTextOf(updated.state) : '입찰함에 담았습니다.' });
+      // **첫 담기도 상태를 말한다**(M18 후속 묶음 D-7′ ⓒ) — 앞 판은 이 가지만 고정 문장이라,
+      // 이미 마감이 지난 공고를 담으면 「담았습니다」가 참이 아닌 채로 섰다.
+      show({ text: addedNoticeTextOf(wasRemoved ? 'restored' : 'added', updated.state) });
       await refreshCase();
     },
     onError: async () => {

@@ -13,6 +13,7 @@ import {
   type NoticeSummary,
 } from '../api/queries';
 import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
+import { addedNoticeTextOf } from '../display/bidBoxDisplay';
 import { Button, LinkButton } from '../components/Button';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
@@ -610,9 +611,13 @@ export function TodayNoticesScreen() {
   const add = useMutation({
     mutationFn: (notice: NoticeSummary) =>
       addBidCase({ noticeNumber: notice.noticeNumber, noticeRound: notice.noticeRound, bidKind: BID_KIND }),
-    onSuccess: async () => {
+    onSuccess: async (opened) => {
       // 담기의 **역전이는 계약에 없다** — 그래서 토스트에 실행 취소를 두지 않는다(D-7E-5).
-      show({ text: '입찰함에 담았습니다.' });
+      //
+      // **답은 응답의 상태가 정한다**(M18 후속 묶음 D-7′). 앞 판은 고정 문장이라, 이미 마감이
+      // 지난 공고를 담으면 「담았습니다」만 서고 그 건이 곧 「마감 지남」인 것을 말하지 않았다 —
+      // 담기의 문이 **새로 담은 건도 그 판정을 지나게** 하므로 첫 담기에도 생긴다.
+      show({ text: addedNoticeTextOf('added', opened.state) });
       await queryClient.invalidateQueries({ queryKey: bidCasesQueryKey(BID_KIND) });
     },
     // 실패는 **서버 상태를 다시 읽고** 얼굴을 낸다(CR H-2) — 카드가 계속 「담기」를 보이면

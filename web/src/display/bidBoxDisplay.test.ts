@@ -16,7 +16,7 @@ import {
   BID_BOX_TABS,
   EXIT_FROM_STATES,
   EXIT_REVERSIBILITY,
-  restoredNoticeTextOf,
+  addedNoticeTextOf,
   exitReversibilityOf,
   STATE_TAB,
   bidBoxActionOf,
@@ -542,11 +542,11 @@ describe('내려놓기의 출발 집합과 유도', () => {
      */
     describe('다시 담은 뒤의 답 — 응답의 상태가 정한다 (D-12 ⓑ)', () => {
       it('「관심」이면 다시 담았다는 한 줄이다', () => {
-        expect(restoredNoticeTextOf('WATCHING')).toBe('다시 담았습니다.');
+        expect(addedNoticeTextOf('restored', 'WATCHING')).toBe('다시 담았습니다.');
       });
 
       it('그 밖이면 지금의 상태를 사전의 이름으로 말한다', () => {
-        const text = restoredNoticeTextOf('DEADLINE_PASSED_UNRECORDED');
+        const text = addedNoticeTextOf('restored', 'DEADLINE_PASSED_UNRECORDED');
 
         expect(text).toContain('다시 담았습니다.');
         expect(text).toContain(BID_CASE_STATE_DISPLAY.DEADLINE_PASSED_UNRECORDED.label);
@@ -555,12 +555,66 @@ describe('내려놓기의 출발 집합과 유도', () => {
       /** 상태마다 **새 문장을 짓지 않는다** — 이름은 사전의 그 행에서 온다(전수로 센다). */
       it('상태 전수에서 이름을 사전에서 가져온다', () => {
         for (const state of CONTRACT_STATES) {
-          const text = restoredNoticeTextOf(state);
+          const text = addedNoticeTextOf('restored', state);
 
           expect(text, `${state}: 다시 담았다는 말이 없다`).toContain('다시 담았습니다.');
           if (state !== 'WATCHING') {
             expect(text, `${state}: 사전의 이름을 쓰지 않는다`).toContain(BID_CASE_STATE_DISPLAY[state].label);
           }
+        }
+      });
+    });
+
+    /**
+     * **처음 담는 자리도 같은 꼬리를 쓴다**(M18 후속 묶음 · 계약 D-7′).
+     *
+     * 담기의 문은 **새로 담은 건도 마감 판정을 지나게** 한다 — 이미 마감이 지난 공고를 담으면
+     * 응답이 곧 「마감 지남」이다. 그래서 첫 담기의 고정 문장은 참이 아닐 수 있었다.
+     *
+     * 머리말이 둘인 까닭: 처음 담는 카드는 자기가 **다시** 담는 것이 아님을 안다 — 거기에
+     * 「다시 담았습니다」를 쓰면 거짓이다. 꼬리는 하나여야 한다.
+     */
+    describe('처음 담은 뒤의 답 — 머리말만 다르다 (D-7′)', () => {
+      it('「관심」이면 앞 판과 같은 한 줄이다', () => {
+        expect(addedNoticeTextOf('added', 'WATCHING')).toBe('입찰함에 담았습니다.');
+      });
+
+      it('그 밖이면 지금의 상태를 사전의 이름으로 말한다', () => {
+        const text = addedNoticeTextOf('added', 'DEADLINE_PASSED_UNRECORDED');
+
+        expect(text).toContain('입찰함에 담았습니다.');
+        expect(text).toContain(BID_CASE_STATE_DISPLAY.DEADLINE_PASSED_UNRECORDED.label);
+      });
+
+      /**
+       * **꼬리는 한 자리다** — 머리말을 떼면 두 답이 **같은 글자**로 끝난다. 이 등식이 깨지는 날은
+       * 누군가 꼬리를 한쪽에서만 고친 날이고, 그때 두 화면이 같은 사실을 다르게 말하게 된다.
+       */
+      it('두 머리말의 꼬리가 글자까지 같다', () => {
+        for (const state of CONTRACT_STATES) {
+          const added = addedNoticeTextOf('added', state);
+          const restored = addedNoticeTextOf('restored', state);
+          const tailOf = (text: string, head: string): string => {
+            expect(text.startsWith(head), `${state}: 머리말로 시작하지 않는다`).toBe(true);
+            return text.slice(head.length);
+          };
+
+          expect(tailOf(added, '입찰함에 담았습니다.'), `${state}: 꼬리가 갈렸다`).toBe(
+            tailOf(restored, '다시 담았습니다.'),
+          );
+        }
+      });
+
+      /** 「관심」이 아닌 상태에서 **꼬리가 비어 있지 않다** — 위 등식이 공허해지지 않게. */
+      it('「관심」이 아니면 꼬리가 비지 않는다', () => {
+        const nonWatching = CONTRACT_STATES.filter((state) => state !== 'WATCHING');
+
+        expect(nonWatching.length, '전수가 「관심」뿐이면 등식이 공허하다').toBeGreaterThan(0);
+        for (const state of nonWatching) {
+          expect(
+            addedNoticeTextOf('added', state).slice('입찰함에 담았습니다.'.length).trim(),
+            `${state}: 꼬리가 비었다`,
+          ).not.toBe('');
         }
       });
     });
