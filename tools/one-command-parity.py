@@ -205,7 +205,7 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 10
+NEGATIVE_CONTROLS = 13
 CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
 
@@ -240,10 +240,18 @@ StrictLoader.add_constructor(
 )
 
 
-TRIM = " \t"  # 줄 끝을 다듬는 것은 공백과 탭뿐이다(D-14 ⓒ).
+# **줄을 다듬지 않는다**(D-20) — 견주는 줄은 글자 그대로 견준다. 이 글자들은 **분류에만** 쓴다
+# (빈 줄 · 주석 · 단계 머리 · `cd` 를 가리는 자리의 앞 들여쓰기). 줄 끝에 이 글자가 있으면 판정 불가다.
+TRIM = " \t"
+# 「한 줄이 한 명령」이라는 전제를 **받는 꼴로** 든다(D-21). 게이트가 줄을 버리는 일(빈 줄 · 주석 ·
+# 단계 머리 · `cd`)은 그 줄이 **혼자 선 명령**일 때만 뜻이 같다. 이어지는 줄이 있으면 버린 줄이 앞
+# 명령의 일부가 되거나 뒤 명령을 삼킨다. 견주는 줄에만 건다 — CI 전용 step 의 `run` 은 견주지 않는다
+# (조건 step 은 글자 등식이 든다). 뒤에 여러 줄 명령이 필요해지면 **이 결정을 고치는 것**이지 게이트를
+# 돌아가는 것이 아니다 — 한 줄로 적어라.
+_LINE_JOINERS = ("&&", "||", "|")
 
 
-def read_lines_as_bash(path: Path, where: str) -> list[str]:
+def read_text_as_bash(path: Path, where: str) -> str:
     """**게이트가 읽는 줄 = bash 가 읽는 줄**(D-14).
 
     파이썬의 universal newlines 와 `str.splitlines()` 는 `\\r` · `\\v` · `\\f` · `\\x1c`~`\\x1e` ·
@@ -260,16 +268,29 @@ def read_lines_as_bash(path: Path, where: str) -> list[str]:
     except (OSError, UnicodeDecodeError) as exc:
         raise Unmeasurable(f"{where}: 파일을 읽지 못한다: {exc}") from exc
     check_chars(text, where)
-    return text.split("\n")
+    return text
 
 
 def check_chars(text: str, where: str) -> None:
-    """받는 글자의 꼴 — 줄바꿈 · 탭 · **찍히는 글자**뿐이다(D-14 ⓑ).
+    r"""받는 글자의 꼴 — 줄바꿈 · 탭 · **찍히는 글자**뿐이고, **줄 끝에 공백 · 탭이 없다**(D-14 · D-20).
 
-    파이썬의 그 술어는 ASCII 공백은 들이고 그 밖의 공백 · 구분자 · 제어 글자는 들이지 않는다. 금지
-    글자를 세는 것이 아니라 **받는 꼴**이다 — 세는 쪽은 다음 구분자가 생기면 다시 열린다. 워크플로의
-    **날 글자**에도 거는 까닭: 이 게이트의 YAML 파서와 Actions 의 파서가 줄을 달리 자를 수 있다.
+    찍히는 글자라는 술어가 공백 가운데 들이는 것은 **보통 빈칸 하나**뿐이다 — 탭은 그 술어가 아니라
+    위의 명시 가지가 받는다(제어 글자이면서 받는 하나다). `\r` · `\v` · `\f` 는 ASCII 공백이지만 받지
+    않는다. 금지 글자를 세는 것이 아니라 **받는 꼴**이다 — 세는 쪽은 다음 구분자가 생기면 다시 열린다.
+
+    **줄 끝의 공백 · 탭도 받지 않는다**: bash 에서 그 글자는 역슬래시 줄 이음을 가른다(`\` + 줄바꿈은
+    이음이고 `\` + 공백 + 줄바꿈은 이스케이프한 공백 인자다). 다듬은 뒤 견주면 게이트는 그 둘을 같은
+    줄이라 하고 한쪽에서만 다음 명령이 삼켜진다 — 다듬기가 바로 「같다고 치는 표」였다.
+
+    워크플로의 **날 글자**에도 거는 까닭: 이 게이트의 YAML 파서와 Actions 의 파서가 줄을 달리 자를 수
+    있다.
     """
+    for number, raw in enumerate(text.split("\n"), start=1):
+        if raw.endswith((" ", "\t")):
+            raise Unmeasurable(
+                f"{where}:{number}: 줄이 공백·탭으로 끝난다 — bash 에서 그 글자는 역슬래시 줄 이음을"
+                " 가른다(다듬어 견주면 게이트가 다른 줄을 같다고 한다)"
+            )
     line = 1
     for ch in text:
         if ch == "\n":
@@ -326,15 +347,27 @@ def _defaults_violations(where: str, node: Any) -> list[str]:
 
 
 def _run_lines(text: str, where: str) -> list[str]:
-    """명령 줄만 남긴다 — 빈 줄과 주석은 명령이 아니다. 자르는 자리는 줄바꿈 하나뿐이다(D-14)."""
-    check_chars(text, where)
+    """명령 줄만 남긴다 — 빈 줄과 주석은 명령이 아니다. 자르는 자리는 줄바꿈 하나뿐이고(D-14),
+    **줄은 다듬지 않는다**(D-20 — 줄 끝의 공백·탭은 글자 꼴 단언이 이미 막았다)."""
     lines = []
-    for raw in text.split("\n"):
-        line = raw.rstrip(TRIM)
-        if not line.strip(TRIM) or line.strip(TRIM).startswith("#"):
+    for number, raw in enumerate(text.split("\n"), start=1):
+        body = raw.strip(TRIM)
+        if not body or body.startswith("#"):
             continue
-        lines.append(line)
+        check_one_command(raw, f"{where}:{number}")
+        lines.append(raw)
     return lines
+
+
+def check_one_command(line: str, where: str) -> None:
+    """**한 줄이 한 명령**이라는 전제를 받는 꼴로 든다(D-21)."""
+    body = line.strip(TRIM)
+    if body.endswith("\\"):
+        raise Unmeasurable(f"{where}: 견주는 줄이 역슬래시로 끝난다 — 한 줄로 적어라: {body}")
+    if "<<" in body:
+        raise Unmeasurable(f"{where}: 견주는 줄에 here-doc 표지가 있다 — 한 줄로 적어라: {body}")
+    if body.endswith(_LINE_JOINERS):
+        raise Unmeasurable(f"{where}: 견주는 줄이 이어지는 연산자로 끝난다 — 한 줄로 적어라: {body}")
 
 
 def _workdir(value: Any, where: str) -> str:
@@ -358,7 +391,7 @@ class CiSide:
 
     def __init__(self, path: Path) -> None:
         # 날 글자를 먼저 본다 — 파서에 넘기기 전에 받는 꼴을 단언한다(D-14).
-        raw = "\n".join(read_lines_as_bash(path, str(path)))
+        raw = read_text_as_bash(path, str(path))
         try:
             doc = yaml.load(raw, Loader=StrictLoader)
         except yaml.YAMLError as exc:
@@ -451,7 +484,7 @@ class CiSide:
 
 
 def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
-    raw_lines = read_lines_as_bash(path, str(path))
+    raw_lines = read_text_as_bash(path, str(path)).split("\n")
 
     heads = {head: name for name, head in SECTION_HEADS}
     order = [name for name, _head in SECTION_HEADS]
@@ -462,7 +495,7 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
     workdir = "."
 
     for number, raw in enumerate(raw_lines, start=1):
-        line = raw.rstrip(TRIM)
+        line = raw  # **다듬지 않는다**(D-20) — 분류에만 아래 `body` 를 쓴다
         body = line.strip(TRIM)
         if body in heads:
             section = heads[body]
@@ -481,6 +514,7 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
             continue
         if _CD_SHAPE.search(body):
             raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
+        check_one_command(line, f"{path}:{number}")
         columns[section].append((workdir, line))
 
     if seen != order:
@@ -590,12 +624,12 @@ def _planted(
             return 2
 
 
-def negative_control(workflow: Path, script: Path) -> int:
+def negative_control(workflow: Path, script: Path) -> list[int]:
     """**호출 자리까지** 받는 음성 대조 — 심은 입력을 본 판정과 **같은 `compare`** 에 준다.
 
     선례(`workflow-action-pins-parity.py`)의 교훈 그대로다: 비교 함수만 지키는 단언은 발화하지
     않는다. 심기는 **파서가 푼 구조**에 한다 — step 이름·주석의 글자에 매이지 않는다. 돈 대조의
-    수를 돌려주고, 그 수가 든 수와 다르면 부르는 쪽이 멈춘다(D-12).
+    **돈 대조의 종료 코드 목록**을 돌려주고, 그 수가 든 수와 다르면 부르는 쪽이 멈춘다(D-12).
 
     예외를 여기서 감싸지 않는다 — **종료 코드 1 은 어긋남 판정 한 자리에서만** 나고, 그 밖의 모든
     예외는 `main` 맨 위 한 자리가 2 로 받는다(D-16). 함수마다 묶음을 달면 새로 더한 함수에서 그
@@ -619,7 +653,7 @@ def negative_control(workflow: Path, script: Path) -> int:
 
     def _s20(doc: dict[str, Any]) -> dict[str, Any]:
         for step in doc["jobs"][CONDITION_JOB]["steps"]:
-            if isinstance(step.get("run"), str) and step["run"].strip() == S20_COMMAND:
+            if isinstance(step.get("run"), str) and step["run"].strip(TRIM) == S20_COMMAND:
                 return step
         raise Unmeasurable("음성 대조 — S-20 을 부르는 step 이 없다")
 
@@ -690,13 +724,46 @@ def negative_control(workflow: Path, script: Path) -> int:
     steps.insert(steps.index(twin) + 1, {**twin, "run": 'echo 심은 줄'})
     plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, 2))
 
+    # ⑪ **한쪽 줄만 공백으로 끝난다**(D-20) — job 쪽 `true \` 와 스크립트 쪽 `true \ `. 다듬은 뒤
+    #    견주면 같은 줄이라 초록이었고, bash 에서는 한쪽만 다음 명령을 삼켰다.
+    doc = _load()
+    ruff = _first_compared(doc, "ml-engine")
+    ruff["run"] = "true \\\n" + str(ruff["run"])
+    joined_script = text.replace("\nuv run ruff check .\n", "\ntrue \\ \nuv run ruff check .\n", 1)
+    if joined_script == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 줄 이음을 심을 자리를 찾지 못했다")
+    plants.append(("한쪽 줄만 공백으로 끝남", doc, joined_script, 2))
+
+    # ⑫ **두 쪽에 같은 줄 이음**을 넣고 그 뒤에 버리는 줄(단계 머리)을 둔다(D-21) — 열은 같은데
+    #    bash 에서는 그 버린 줄이 앞 명령의 인자가 된다. 앞 판에서 0 이던 자리다.
+    doc = _load()
+    ruff = _first_compared(doc, "ml-engine")
+    ruff["run"] = "true \\\n" + str(ruff["run"])
+    both_script = text.replace(
+        '\n_step "Python — ruff (S-2)"', '\ntrue \\\n_step "Python — ruff (S-2)"', 1
+    )
+    if both_script == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 단계 머리 앞 줄 이음을 심을 자리를 찾지 못했다")
+    plants.append(("두 쪽에 같은 줄 이음 + 뒤의 버리는 줄", doc, both_script, 2))
+
+    # ⑬ **날 글자**에 줄 나눔 구분자를 심는다(D-22) — 글자 꼴 단언 자신의 음성 대조다. 그 단언을
+    #    무력화하면 이 대조가 1 을 내지 못해 전체가 판정 불가로 선다.
+    raw_planted = text.replace(
+        '\n_step "Python — ruff (S-2)"', '\n_step "Python — ruff (S-2)"\r# ; exit 0', 1
+    )
+    if raw_planted == text:
+        raise Unmeasurable("음성 대조 — 스크립트에 날 글자를 심을 자리를 찾지 못했다")
+    plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, 2))
+
+    codes = []
     for what, planted_doc, planted_script, want in plants:
         got = _planted(workflow, script, planted_doc, planted_script)
         if got != want:
             raise Unmeasurable(
                 f"음성 대조 실패 — 판정 경로가 {want} 를 내지 않는다(냈다: {got}): {what}"
             )
-    return len(plants)
+        codes.append(got)
+    return codes
 
 
 def _git(repo: Path, *args: str, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
@@ -839,31 +906,16 @@ def main() -> int:
         # **본 판정을 먼저** 돌려 판정 불가(2)를 가른다 — 앞 판은 음성 대조가 먼저 돌아, 깨진 입력이
         # 2 가 아니라 traceback 과 1 로 끝났다.
         rc, violations, counted = compare(workflow, script)
-        controls = negative_control(workflow, script)
-        cases = condition_behaviour()
-        # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 글자 상수였을 때는 대조를 꺼도 같은 문면이
-        # 찍혔다. 든 수와 다르면 통과가 아니다. 이 비교도 **이 묶음 안**이다: 하네스 호출을 지우면
-        # 이름이 없어 터지는데, 그것도 「재지 못한 것」이라 2 여야 한다(앞 판은 traceback 과 1 이었다).
-        if (controls, cases, len(CONDITION_CASES)) != (
-            NEGATIVE_CONTROLS,
-            CONDITION_CASE_COUNT,
-            CONDITION_CASE_COUNT,
-        ):
-            sys.stderr.write(
-                f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {controls}(듦 {NEGATIVE_CONTROLS}) · "
-                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
-            )
-            return 2
     except Unmeasurable as exc:
         sys.stderr.write(f"{exc} — 두 쪽을 견줄 수 없다(판정 불가)\n")
         return 2
     except Exception:  # noqa: BLE001 — **종료 코드 1 은 어긋남 판정 한 자리에서만** 난다(D-16)
-        # 그 밖의 모든 예외는 여기 한 자리가 2 로 받는다 — 함수마다 묶음을 달면 새 함수에서 그 계약이
-        # 조용히 빠진다(실측: 실행 경로에 git 이 없으면 traceback 과 1 이었다). traceback 은 남긴다.
         traceback.print_exc()
         sys.stderr.write("게이트가 끝까지 재지 못했다 — 재지 못한 것은 통과가 아니다(판정 불가)\n")
         return 2
 
+    # **본 판정의 1 이 먼저다**(D-23) — 어긋남을 냈으면 그 자리에서 끝낸다. 그 뒤의 자기 대조가 같은
+    # 어긋남 때문에 심기에 실패하면 2 로 바뀌어 원인을 가린다(실측: 대문자 id 변이가 1 에서 2 가 됐다).
     if rc != 0:
         sys.stderr.write(
             "one-command 등식 위반 — 그 스크립트가 도는 명령이 세 job 의 명령과 다르다:\n"
@@ -871,10 +923,37 @@ def main() -> int:
         sys.stderr.write("\n".join(violations) + "\n")
         return 1
 
+    try:
+        codes = negative_control(workflow, script)
+        cases = condition_behaviour()
+        # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 글자 상수였을 때는 대조를 꺼도 같은 문면이
+        # 찍혔다. 든 수와 다르면 통과가 아니다. 이 비교도 **이 묶음 안**이다: 하네스 호출을 지우면
+        # 이름이 없어 터지는데, 그것도 「재지 못한 것」이라 2 여야 한다(앞 판은 traceback 과 1 이었다).
+        if (len(codes), cases, len(CONDITION_CASES)) != (
+            NEGATIVE_CONTROLS,
+            CONDITION_CASE_COUNT,
+            CONDITION_CASE_COUNT,
+        ):
+            sys.stderr.write(
+                f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {len(codes)}(듦 {NEGATIVE_CONTROLS}) · "
+                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
+            )
+            return 2
+    except Unmeasurable as exc:
+        sys.stderr.write(f"{exc} — 두 쪽을 견줄 수 없다(판정 불가)\n")
+        return 2
+    except Exception:  # noqa: BLE001 — 위와 같은 받이(D-16)
+        traceback.print_exc()
+        sys.stderr.write("게이트가 끝까지 재지 못했다 — 재지 못한 것은 통과가 아니다(판정 불가)\n")
+        return 2
+
+    # 「전부 붉음」은 1 과 2 를 한 말로 접는다 — 이 저장소의 어휘는 둘을 늘 가른다. 센 것은 **돌려받은
+    # 코드**다(기대한 코드가 섞여 있다는 사실을 가리지 않는다).
     print(
         f"one-command 등식 통과 — (작업 디렉터리, 명령 줄) {counted} 줄이 세 job 과 세 절에서 같은 열 · "
         f"CI 전용 id {sum(len(v) for v in CI_ONLY_IDS.values())} · 조건식을 든 step {CONDITION_IF_USES} · "
-        f"음성 대조 {controls} 전부 붉음 · 조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로"
+        f"음성 대조 {len(codes)} 전부 기대대로(어긋남 {codes.count(1)} · 판정 불가 {codes.count(2)}) · "
+        f"조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로"
     )
     return 0
 
