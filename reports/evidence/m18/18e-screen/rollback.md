@@ -10,8 +10,18 @@ SHA 의 조상이 아니다(`merge-base --is-ancestor` 가 거짓).
 
 ## 복원 명령
 
+목록은 **그 자리에서 산출해 그대로 넘긴다** — 문서의 열거를 손으로 옮겨 적지 않는다.
+
 ```
-git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktree -- <아래 목록>
+cd <worktree>
+mapfile -t PATHS < <(
+  git diff --name-only d678b76fcf6329456e7d541605902beb2c157f17..<마지막 산출물 커밋> \
+    -- web/src web/e2e web/scripts web/config docs/usecase/captures \
+       docs/discovery/capability-map.md docs/usecase/copy-guide.md \
+  | grep -v '^reports/evidence/m18/18e-screen/'
+)
+git restore --source=d678b76fcf6329456e7d541605902beb2c157f17 --staged --worktree -- \
+  "${PATHS[@]}" reports/evidence/m18/18e-screen
 ```
 
 목록은 **기계 산출**이다(`git diff --name-status <원천>..<마지막 산출물 커밋>` 을 in_scope 경로로
