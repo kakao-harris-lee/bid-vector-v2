@@ -41,15 +41,20 @@ test('세션 치움은 요청이 던져도 다시 던지지 않는다 (D-5)', as
   const throwingPage = {
     request: {
       /*
-        **한 틱 뒤에 끝나고 던진다**(M18 후속 묶음 · 계약 D-20). 실제 요청은 약속을 돌려주고
-        **나중에** 거부한다 — 가짜도 그 모양이어야 「기다렸는가」를 잴 수 있다.
+        **다음 매크로태스크에 끝나고 거부한다**(M18 후속 묶음 · 계약 D-20).
+        마이크로태스크로 세운 앞 판은 **기다림을 가르지 못했다**(실측): `await 도우미(…)` 가
+        마이크로태스크 큐를 비우는 동안 그 계속이 **같은 드레인에서** 돌아, 도우미가 기다리지
+        않아도 표지가 참이 됐다. 실제 요청은 네트워크를 지나므로 그 꼴이 아니다 — 가짜도
+        **한 드레인으로는 닿지 못하는 자리**에 끝을 둬야 그 자리를 잰다.
       */
-      post: async () => {
-        called += 1;
-        await Promise.resolve();
-        settled = true;
-        throw new Error('연결이 끊겼다');
-      },
+      post: () =>
+        new Promise((_resolve, reject) => {
+          called += 1;
+          setTimeout(() => {
+            settled = true;
+            reject(new Error('연결이 끊겼다'));
+          }, 0);
+        }),
     },
   } as unknown as Page;
 
