@@ -42,8 +42,20 @@ async function openBidBox(page: Page): Promise<readonly BidCaseRow[]> {
   return (await (await listed).json()) as BidCaseRow[];
 }
 
+/** 제안·검색 화면으로 간다 — **셸의 자리 표가 만든 링크**로(주소를 손으로 적지 않는다). */
+async function openNotices(page: Page): Promise<void> {
+  const toNotices = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '오늘', exact: true });
+  await expect(toNotices, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
+  await toNotices.click();
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+}
+
 /** 제안·검색 화면에서 그 공고를 담고 **그 응답**을 받는다 — 되살림도 이 문을 지난다. */
 async function addFromNotices(page: Page): Promise<BidCaseRow> {
+  // **그 화면에 서 있는지 먼저 본다** — 이 여정은 중간에 입찰함·워크시트를 지나므로, 부르는
+  // 자리가 어디였든 검색 칸이 있는 화면으로 온다(앞 판은 시작 값을 재러 입찰함에 간 뒤 그대로
+  // 검색을 걸어 120 초를 기다렸다 — 실측).
+  await openNotices(page);
   const rows = await search(page, OWN_NOTICE);
   expect(rows.map((one) => one.noticeNumber), `검색이 ${OWN_NOTICE} 를 내지 않았다`).toContain(OWN_NOTICE);
 
@@ -107,7 +119,13 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
     '뺀 뒤 보던 묶음이 바뀌었다',
   ).toBe(tabBefore);
 
-  /* ④ **뺀 건의 워크시트** — 「아직 없다」가 아니라 그 상태와 다시 담는 길을 말한다(D-11). */
+  /*
+    ④ **뺀 건의 워크시트** — 「아직 없다」가 아니라 그 상태와 다시 담는 길을 말한다(D-11).
+
+    **여기서는 주소로 간다**(이 레인의 다른 자리는 셸의 링크를 쓴다): 뺀 건은 입찰함 목록에서
+    사라지므로 **그 화면으로 가는 링크가 없다**. 운영자가 그 자리에 닿는 길이 주소와 지난 알림
+    둘뿐이고, 그 둘이 닿는 화면이 같다 — D-11 이 재라고 한 자리가 바로 그것이다.
+  */
   await page.goto(`/notices/${encodeURIComponent(OWN_NOTICE)}/000`);
   await expect(page.getByTestId('screen-worksheet')).toBeVisible();
   await expect(page.getByTestId('worksheet-case-state')).toHaveText(stateLabel(removed.state));

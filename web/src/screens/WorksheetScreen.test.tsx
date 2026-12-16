@@ -2960,6 +2960,35 @@ describe('화면 C — 건을 내려놓는다', () => {
     SKIP: 'worksheet-exit-SKIP',
   } as const;
 
+  /**
+   * **입력이 없는 내려놓기는 폼을 열지 않고 바로 보낸다**(M18/18E 화면 걸음 D-14).
+   *
+   * 앞 판은 이 줄의 버튼이 **전부** 폼을 열었다(둘 다 입력을 받았으므로 같은 값이었다). 입력 없는
+   * 종류가 생기자 **눌러도 아무 일이 없었다** — 여정이 그 자리를 잡았고(요청이 한 번도 나가지
+   * 않았다) 그 자리를 단위에서도 잰다.
+   */
+  it('빼기는 폼을 열지 않고 바로 보낸다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WATCHING' }]);
+    mocked.removeCaseFromBidBox.mockResolvedValue({ ...CASE, state: 'REMOVED_FROM_BID_BOX' });
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-exit-REMOVE_FROM_BID_BOX'));
+
+    await waitFor(() => expect(mocked.removeCaseFromBidBox).toHaveBeenCalledWith(CASE.caseId));
+    // 입력을 묻는 폼이 서지 않았다.
+    expect(screen.queryByTestId('action-send'), '입력 폼이 열렸다').toBeNull();
+  });
+
+  /** 입력을 받는 둘은 **그대로 폼을 연다** — 위 분기가 그 둘을 삼키지 않는다. */
+  it('나중에와 건너뜀은 그대로 폼을 연다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, state: 'WATCHING' }]);
+    renderScreen();
+
+    fireEvent.click(await screen.findByTestId('worksheet-exit-DEFER'));
+    expect(screen.queryByTestId('action-send'), '「나중에」가 폼을 열지 않았다').not.toBeNull();
+    expect(mocked.deferCase, '폼을 열기 전에 보냈다').not.toHaveBeenCalled();
+  });
+
   it('표지 사본의 키가 화면의 내려놓기 종류와 같다 — 사본이 낡으면 아래가 좁아진다', () => {
     expect([...Object.keys(EXIT_TEST_ID)].sort()).toStrictEqual([...Object.keys(EXIT_FROM_STATES)].sort());
   });

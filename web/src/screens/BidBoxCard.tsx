@@ -55,7 +55,7 @@ function sendsInstantly(kind: BidBoxActionKind): kind is Exclude<BidBoxActionKin
 }
 
 /** 그 반대 — 읽는 자리에서 부정을 세지 않게 이름을 준다. */
-function opensForm(kind: BidBoxActionKind): boolean {
+export function opensForm(kind: BidBoxActionKind): boolean {
   return !sendsInstantly(kind);
 }
 

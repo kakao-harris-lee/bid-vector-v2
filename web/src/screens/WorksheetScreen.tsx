@@ -62,7 +62,7 @@ import {
 } from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
-import { ActionForm, type ActionPayload } from './BidBoxCard';
+import { ActionForm, opensForm, type ActionPayload } from './BidBoxCard';
 import { InstantText } from './InstantText';
 import { WorksheetGrounds, WorksheetQualification } from './WorksheetGrounds';
 import {
@@ -1731,7 +1731,17 @@ export function WorksheetScreen() {
                 <Button
                   key={one.kind}
                   testId={EXIT_TEST_ID[one.kind]}
-                  onClick={() => setExiting(one)}
+                  /*
+                    **입력이 없는 내려놓기는 폼을 열지 않는다**(M18/18E 화면 걸음 D-14) — 카드의
+                    같은 줄과 **같은 판정**을 쓴다. 앞 판의 둘은 둘 다 입력을 받아(시각 · 사유) 이
+                    줄이 늘 폼을 열었고, 입력 없는 종류가 생기자 **눌러도 아무 일이 없었다**(여정이
+                    그 자리를 잡았다 — 요청이 한 번도 나가지 않았다).
+                  */
+                  onClick={() =>
+                    opensForm(one.kind)
+                      ? setExiting(one)
+                      : submitExit(bidCase.caseId, bidCase.caseVersion, { kind: one.kind, value: 'instant' })
+                  }
                   disabled={exit.isPending || resume.isPending}
                 >
                   {one.label}
