@@ -293,13 +293,7 @@ class SuggestionEndpointTest : HttpIntegrationTestBase() {
 
         val card = get().body?.single() ?: error("본문이 비었다")
 
-        val expected = NoticeFactsSample.observedFactsBody
-        withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
-            expected.keys shouldBe NoticeFactsSample.FACT_FIELDS
-        }
-        for ((field, value) in expected) {
-            withClue(field) { card[field] shouldBe value }
-        }
+        NoticeFactsSample.assertFactsIn(card)
     }
 
     @Test

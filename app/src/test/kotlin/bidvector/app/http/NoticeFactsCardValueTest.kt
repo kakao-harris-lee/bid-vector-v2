@@ -16,6 +16,7 @@ import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.NoticeRound
+import io.kotest.assertions.withClue
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -69,6 +70,27 @@ internal object NoticeFactsSample {
             noticeDetailUrl = NoticeDetailUrl.restore(URL, TEST_NOTICE_URL_HOSTS),
             observation = NoticeFactsObservation.OBSERVED,
         )
+
+    /**
+     * **두 카드가 나눠 쓰는 값 단언의 몸**(계약 D-16 ⓑ · 중복 래칫 app 축).
+     *
+     * 앞 판은 이 여덟 줄이 두 끝점 test 에 **축어로 둘** 있었다 — 래칫의 그 축이 127 에서 128 로
+     * 늘었고, 한도를 올리는 대신 짝을 한 자리로 옮긴다(한쪽만 고치면 짝이 남는다).
+     *
+     * **단언의 뜻은 그대로다**: 카드마다 **자기 HTTP 본문**을 받아 자기 자리에서 잰다 — 이 함수가
+     * 본문을 가져오지 않고 **받는다**. 그래서 두 끝점이 같은 응답을 쓰게 되는 접힘이 없다.
+     *
+     * 키 집합 등식이 **먼저** 선다 — 칸이 느는 날 표에 키를 더하지 않으면 여기서 붉고, 더하면
+     * 그 값을 적어야 한다.
+     */
+    fun assertFactsIn(card: Map<String, Any?>) {
+        withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
+            observedFactsBody.keys shouldBe FACT_FIELDS
+        }
+        for ((field, value) in observedFactsBody) {
+            withClue(field) { card[field] shouldBe value }
+        }
+    }
 
     fun notice(
         number: String,

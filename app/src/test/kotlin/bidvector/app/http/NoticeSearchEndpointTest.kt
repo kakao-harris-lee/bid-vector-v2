@@ -187,13 +187,7 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
 
         val row = get("").body?.single() ?: error("본문이 비었다")
 
-        val expected = NoticeFactsSample.observedFactsBody
-        withClue("기대값 표의 키가 사실 칸의 집합과 다르다 — 칸이 늘었으면 값도 적는다") {
-            expected.keys shouldBe NoticeFactsSample.FACT_FIELDS
-        }
-        for ((field, value) in expected) {
-            withClue(field) { row[field] shouldBe value }
-        }
+        NoticeFactsSample.assertFactsIn(row)
     }
 
     /** 아직 받지 못한 공고는 다섯 칸이 비고 갈래 칸이 **그 값**을 싣는다 — 키는 지우지 않는다. */
