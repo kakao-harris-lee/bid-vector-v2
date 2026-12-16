@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import { SUGGESTION_ORDER_LABEL } from '../../src/display/noticeDisplay';
+import type { SuggestionOrder } from '../../src/api/queries';
 import { clearStrategyTerms, signIn, type NoticeRow } from './shared';
 
 /**
@@ -50,11 +52,13 @@ async function watchFor(page: Page, term: string): Promise<void> {
  * 약속을 **바꾸기 전에** 건다 — 바꾼 뒤에 걸면 그 사이의 응답을 놓친다. 문서를 갈아 치우는 걸음은
  * 이 사이에 없다(같은 화면의 질의 하나가 다시 도는 것뿐이다).
  */
-async function pick(page: Page, value: string): Promise<Listing> {
+async function pick(page: Page, value: SuggestionOrder): Promise<Listing> {
   const read = page.waitForResponse(
     (one) => one.url().includes('/api/suggestions') && one.request().method() === 'GET' && one.status() === 200,
   );
-  await page.getByTestId('suggestion-order').selectOption(value);
+  // **이름표로 고른다** — 운영자가 보는 글자에서 출발해야 「그 이름표가 그 거동을 낸다」가 선다
+  // (값으로 고르면 이름표가 엇바뀌어도 이 여정이 초록이다).
+  await page.getByTestId('suggestion-order').selectOption({ label: SUGGESTION_ORDER_LABEL[value] });
   const response = await read;
   return {
     rows: (await response.json()) as readonly NoticeRow[],
