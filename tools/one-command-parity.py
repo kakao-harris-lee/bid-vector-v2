@@ -61,6 +61,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import traceback
 from pathlib import Path
 from typing import Any
 
@@ -194,7 +195,7 @@ CONDITION_CASES: tuple[tuple[str, str, int, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 9
+NEGATIVE_CONTROLS = 10
 CONDITION_CASE_COUNT = 9
 S20_COMMAND = "./tools/one-command-check.sh"
 
@@ -356,7 +357,9 @@ class CiSide:
             raise Unmeasurable(f"{path}: jobs 매핑이 없다")
 
         self.columns: dict[str, Column] = {}
-        self.ci_only: dict[str, set[str]] = {}
+        # **목록으로** 모은다(D-17) — 집합으로 모으면 한 job 안의 같은 id 둘이 접혀 보이지 않고,
+        # 그것이 게이트를 고치지 않고 임의의 CI 전용 `run` step 하나를 들이는 길이었다.
+        self.ci_only: dict[str, list[str]] = {}
         self.violations: list[str] = []
         self.if_uses = 0
         self.condition_run: str | None = None
@@ -389,7 +392,7 @@ class CiSide:
     ) -> None:
         job_wd = ((job.get("defaults") or {}).get("run") or {}).get("working-directory")
         column: Column = []
-        ci_only: set[str] = set()
+        ci_only: list[str] = []
         for index, step in enumerate(steps):
             where = f"{path}: job {job_name} 의 step {index}"
             if not isinstance(step, dict):
@@ -407,7 +410,7 @@ class CiSide:
                 self.condition_index = index
             is_ci_only = bool(step_id) and step_id.startswith(CI_ONLY_PREFIX)
             if is_ci_only:
-                ci_only.add(step_id)
+                ci_only.append(step_id)
                 # **id 마다 받는 꼴**을 등식으로. 표에 없는 id 는 아래 집합 등식이 받는다.
                 held = CI_ONLY_STEPS[job_name].get(step_id)
                 if held is not None:
@@ -540,9 +543,15 @@ def compare(workflow: Path, script: Path) -> tuple[int, list[str], int]:
             raise Unmeasurable(f"{name}: 한쪽 열이 비었다 — 등식이 공허하다")
         counted += len(left)
         violations += _column_diff(name, left, right)
-        if ci.ci_only[name] != CI_ONLY_IDS[name]:
+        found = ci.ci_only[name]
+        if len(found) != len(set(found)):
+            raise Unmeasurable(
+                f"{name}: 한 job 에 같은 CI 전용 id 가 둘이다 — {sorted(found)}"
+                "(든 꼴이 어느 step 의 것인지 정해지지 않는다)"
+            )
+        if sorted(found) != sorted(CI_ONLY_IDS[name]):
             violations.append(
-                f"  {name}: CI 전용 id 집합이 든 것과 다르다 — 찾음 {sorted(ci.ci_only[name])}"
+                f"  {name}: CI 전용 id 집합이 든 것과 다르다 — 찾음 {sorted(found)}"
                 f" · 듦 {sorted(CI_ONLY_IDS[name])}"
             )
     violations += _condition_violations(ci)
@@ -562,7 +571,13 @@ def _planted(
         if script_text is not None:
             script = Path(tmp) / "one-command-check.sh"
             script.write_text(script_text, encoding="utf-8")
-        return compare(workflow, script)[0]
+        try:
+            return compare(workflow, script)[0]
+        except Unmeasurable:
+            # 심은 입력에 대해서는 **판정 불가도 기대할 수 있는 결과**다(받는 꼴 자체가 정해지지 않는
+            # 심기). 그래서 맨 위가 낼 코드로 옮겨 심는 쪽의 기대와 견준다 — 종료 코드 계약(D-16)을
+            # 바꾸는 자리가 아니다.
+            return 2
 
 
 def negative_control(workflow: Path, script: Path) -> int:
@@ -571,17 +586,12 @@ def negative_control(workflow: Path, script: Path) -> int:
     선례(`workflow-action-pins-parity.py`)의 교훈 그대로다: 비교 함수만 지키는 단언은 발화하지
     않는다. 심기는 **파서가 푼 구조**에 한다 — step 이름·주석의 글자에 매이지 않는다. 돈 대조의
     수를 돌려주고, 그 수가 든 수와 다르면 부르는 쪽이 멈춘다(D-12).
+
+    예외를 여기서 감싸지 않는다 — **종료 코드 1 은 어긋남 판정 한 자리에서만** 나고, 그 밖의 모든
+    예외는 `main` 맨 위 한 자리가 2 로 받는다(D-16). 함수마다 묶음을 달면 새로 더한 함수에서 그
+    계약이 조용히 빠진다(실측: 거동 하네스는 git 이 없으면 traceback 과 1 이었다).
     """
-    try:
-        return _negative_control(workflow, script)
-    except Unmeasurable:
-        raise
-    except (KeyError, TypeError, AttributeError, IndexError, yaml.YAMLError, OSError) as exc:
-        # 깨진 입력은 **판정 불가(2)** 다 — 앞 판은 여기서 traceback 과 1 로 끝났다(verifier F-5).
-        raise Unmeasurable(f"음성 대조를 심을 수 없다: {exc!r}") from exc
 
-
-def _negative_control(workflow: Path, script: Path) -> int:
     def _load() -> dict[str, Any]:
         return yaml.safe_load(workflow.read_text(encoding="utf-8"))
 
@@ -603,18 +613,20 @@ def _negative_control(workflow: Path, script: Path) -> int:
                 return step
         raise Unmeasurable("음성 대조 — S-20 을 부르는 step 이 없다")
 
-    plants: list[tuple[str, dict[str, Any] | None, str | None]] = []
+    # (이름, 심은 워크플로, 심은 스크립트, 기대 코드). 대부분 1(어긋남)이고, 받는 꼴 자체가
+    # 정해지지 않는 심기는 2(판정 불가)다.
+    plants: list[tuple[str, dict[str, Any] | None, str | None, int]] = []
 
     # ① job 에만 명령을 더한다 → 열이 달라야 한다.
     doc = _load()
     step = _first_compared(doc, "ml-engine")
     step["run"] = str(step["run"]).rstrip("\n") + "\n심은 줄\n"
-    plants.append(("job 에만 더한 명령", doc, None))
+    plants.append(("job 에만 더한 명령", doc, None, 1))
 
     # ② 견주는 step 에 CI 전용 표지를 붙인다 → 열에서 빠지고 든 집합과도 달라야 한다.
     doc = _load()
     _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
-    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None))
+    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None, 1))
 
     def _condition(doc: dict[str, Any]) -> dict[str, Any]:
         return _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
@@ -631,7 +643,7 @@ def _negative_control(workflow: Path, script: Path) -> int:
     ):
         doc = _load()
         pick(doc)[key] = value
-        plants.append((name, doc, None))
+        plants.append((name, doc, None, 1))
 
     # ⑦ 조건 step 의 `run` 에 가지를 하나 끼운다(첫 매치가 이기므로 경로 셋이 영원히 안 맞는다).
     doc = _load()
@@ -639,7 +651,7 @@ def _negative_control(workflow: Path, script: Path) -> int:
     condition["run"] = str(condition["run"]).replace(
         '  case "$path" in\n', '  case "$path" in\n    *) ;;\n', 1
     )
-    plants.append(("경로 셋을 영원히 비키는 가지", doc, None))
+    plants.append(("경로 셋을 영원히 비키는 가지", doc, None, 1))
 
     # ⑧ 조건 step 을 그 출력을 읽는 step **뒤로 옮긴다**(D-15) — 옮기기만 하면 네 조건식이 아직 돌지
     #    않은 step 을 가리켜 빈 문자열이 되고, 모든 이벤트에서 S-20 이 조용히 사라지던 길이다.
@@ -650,18 +662,30 @@ def _negative_control(workflow: Path, script: Path) -> int:
         raise Unmeasurable(f"음성 대조 — 조건 step 이 {len(moved)} 개다")
     steps.remove(moved[0])
     steps.append(moved[0])
-    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None))
+    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None, 1))
 
     # ⑨ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
     text = script.read_text(encoding="utf-8")
     planted_text = text.replace('\n_step "', '\n_step "심은 줄"; exit 0\n_step "', 1)
     if planted_text == text:
         raise Unmeasurable("음성 대조 — 스크립트에 심을 자리를 찾지 못했다")
-    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text))
+    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text, 1))
 
-    for what, planted_doc, planted_script in plants:
-        if _planted(workflow, script, planted_doc, planted_script) != 1:
-            raise Unmeasurable(f"음성 대조 실패 — 판정 경로가 어긋남을 내지 않는다: {what}")
+    # ⑩ 한 job 에 같은 CI 전용 id 를 둘 둔다(D-17) — 목록이 아니라 집합으로 모으면 접혀서
+    #    보이지 않고, 임의의 CI 전용 `run` step 하나가 들어온다. 받는 꼴이 어느 step 의
+    #    것인지 정해지지 않으므로 **판정 불가(2)** 다.
+    doc = _load()
+    steps = doc["jobs"]["web"]["steps"]
+    twin = _by_id(doc, "web", f"{CI_ONLY_PREFIX}playwright-deps")
+    steps.insert(steps.index(twin) + 1, {**twin, "run": 'echo 심은 줄'})
+    plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, 2))
+
+    for what, planted_doc, planted_script, want in plants:
+        got = _planted(workflow, script, planted_doc, planted_script)
+        if got != want:
+            raise Unmeasurable(
+                f"음성 대조 실패 — 판정 경로가 {want} 를 내지 않는다(냈다: {got}): {what}"
+            )
     return len(plants)
 
 
@@ -778,25 +802,31 @@ def main() -> int:
 
     try:
         # **본 판정을 먼저** 돌려 판정 불가(2)를 가른다 — 앞 판은 음성 대조가 먼저 돌아, 깨진 입력이
-        # 2 가 아니라 traceback 과 1 로 끝났다(verifier F-5 · code-review M-2).
+        # 2 가 아니라 traceback 과 1 로 끝났다.
         rc, violations, counted = compare(workflow, script)
         controls = negative_control(workflow, script)
         cases = condition_behaviour()
+        # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 글자 상수였을 때는 대조를 꺼도 같은 문면이
+        # 찍혔다. 든 수와 다르면 통과가 아니다. 이 비교도 **이 묶음 안**이다: 하네스 호출을 지우면
+        # 이름이 없어 터지는데, 그것도 「재지 못한 것」이라 2 여야 한다(앞 판은 traceback 과 1 이었다).
+        if (controls, cases, len(CONDITION_CASES)) != (
+            NEGATIVE_CONTROLS,
+            CONDITION_CASE_COUNT,
+            CONDITION_CASE_COUNT,
+        ):
+            sys.stderr.write(
+                f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {controls}(듦 {NEGATIVE_CONTROLS}) · "
+                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
+            )
+            return 2
     except Unmeasurable as exc:
         sys.stderr.write(f"{exc} — 두 쪽을 견줄 수 없다(판정 불가)\n")
         return 2
-
-    # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 앞 판은 글자 상수라 대조를 꺼도 같은 문면이
-    # 찍혔다. 든 수와 다르면 통과가 아니다.
-    if (controls, cases, len(CONDITION_CASES)) != (
-        NEGATIVE_CONTROLS,
-        CONDITION_CASE_COUNT,
-        CONDITION_CASE_COUNT,
-    ):
-        sys.stderr.write(
-            f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {controls}(듦 {NEGATIVE_CONTROLS}) · "
-            f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
-        )
+    except Exception:  # noqa: BLE001 — **종료 코드 1 은 어긋남 판정 한 자리에서만** 난다(D-16)
+        # 그 밖의 모든 예외는 여기 한 자리가 2 로 받는다 — 함수마다 묶음을 달면 새 함수에서 그 계약이
+        # 조용히 빠진다(실측: 실행 경로에 git 이 없으면 traceback 과 1 이었다). traceback 은 남긴다.
+        traceback.print_exc()
+        sys.stderr.write("게이트가 끝까지 재지 못했다 — 재지 못한 것은 통과가 아니다(판정 불가)\n")
         return 2
 
     if rc != 0:
