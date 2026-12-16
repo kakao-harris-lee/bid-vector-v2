@@ -76,7 +76,13 @@
 | `./tools/pulse-workflow-check.sh` (S-20z3) | 0 | 정본 구조 등식 · 변이 음성 대조 전부 붉음 |
 | `./tools/pulse-check-guard.sh` (S-20z4) | 0 | 경우 44 전부 (종료 코드, 사유) 등식 |
 | `./tools/workflow-action-pins-check.sh .github/workflows` (S-20z2) | 0 | `uses 25 건(핀 25)` · 기대 파일과 집합 등식 — 이 slice 는 `uses` 를 더하지 않았다 |
-| `./gradlew --no-daemon leakPatternGate` (evidence 커밋 뒤) | 0 | 이 문서와 `rollback.md` 를 커밋한 HEAD 에서 쟀다 |
+| `./gradlew --no-daemon leakPatternGate` (evidence 커밋 뒤) | 0 | 이 문서와 `rollback.md` 를 커밋한 HEAD 에서, **스테이징 뒤에** 쟀다(추적 전엔 게이트에 눈이 없다). 이력 행이 들어온 뒤 한 번 더 |
+
+**이력 문서 한 행이 위 실행들 뒤에 들어왔다**(팀장 커밋 · D-6). 그 커밋 때문에 acceptance 를 다시
+돌리지 않았다 — **그 문서를 읽는 명령이 acceptance 에 하나도 없다**: 워크플로를 읽는 `container` 의
+넷은 `.github/workflows/**` 와 자기 fixture 만 보고, 새 게이트는 인자로 받은 두 경로만 읽으며, 빌드
+입력(`tools/` · `config/` · `build-logic/` · 각 모듈 · 워크플로) 어디에도 그 문서 이름을 드는 줄이
+없다(참조 검색 **종료 코드 1** = 매치 0). 움직인 것은 **rollback 의 복원 대상**뿐이라 그 실측만 다시 냈다.
 
 `check` · `web` · `container` · `mutation` job 의 판정은 **PR 의 CI 가 정본**이다. 이 PR 은 스스로의
 규칙으로 S-20 을 통째로 돈다(D-3) — 고친 스크립트가 끝까지 도는지는 그 job 이 증인이다. 마지막 HEAD 의
