@@ -143,7 +143,7 @@ _CD_SHAPE = re.compile(r"(?:^|[(;&|]\s*)cd\s")
 # 세미콜론으로 붙인 무엇(`exit 0` · `trap` · `set +e` · `cd` · 스크립트에만 있는 명령)과 그 함수의
 # 재정의가 전부 지나갔다(verifier F-1 — 여섯 꼴이 전부 exit 0 이었고 스텁 실행에서 거동까지 갈렸다).
 # 치환 · 역따옴표 · 역슬래시 · 세미콜론이 설 자리가 없는 리터럴 하나만 받는다.
-_STEP_HEADER = re.compile(r'^_step "[^"$`\\;]*"$')
+_STEP_HEADER = re.compile(r'_step "[^"$`\\;]*"')  # `fullmatch` 로만 쓴다 — 앵커를 겹치지 않는다
 
 # D-1 의 조건 — 글자로 든다.
 CONDITION_JOB = "check"
@@ -740,7 +740,15 @@ def condition_behaviour() -> int:
         root = Path(tmp)
         held = root / "cond.sh"
         held.write_text(CONDITION_RUN, encoding="utf-8")
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(root)}
+        # git 설정을 **시스템·전역까지** 끊는다 — `HOME` 만 옮기면 `/etc/gitconfig` 의
+        # `init.templateDir`·`core.hooksPath` 가 임시 저장소에 따라붙는다(이 호스트에는 그 파일이
+        # 없어 지금은 공허한 축이지만, 공허한 격리는 격리가 아니다).
+        env = {
+            "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+            "HOME": str(root),
+            "GIT_CONFIG_SYSTEM": str(root / "없는-시스템-설정"),
+            "GIT_CONFIG_GLOBAL": str(root / "없는-전역-설정"),
+        }
         repo = root / "repo"
         for rel in seeds:
             seed = repo / rel
