@@ -146,3 +146,10 @@ S-7 의 그 문단을 뺀 나머지로 읽는다.
 
 **커밋 차례**: ① S-1′(질의의 설명 · 배선 · 새 test · 등재) ② S-2′ 묶음(+LOW-3) ③ LOW-4 ④ S-4′(주석 · chore 장부)
 ⑤ S-5′ · S-7 ⑥ 래칫 측정 → #259 L-1. 다른 slice 의 evidence 와 runbook 을 고치는 커밋은 rollback 실측 **앞**이다.
+
+## 계약 갱신 ② — main 따라잡기 (2026-12-16)
+
+- 종결 PR #266 이 머지돼 main 이 움직였다. 고정 SHA `fa1c27fb604cf72b194a5e75d70915de609464d5` 를 병합하고
+  **base 와 복원 원천을 그 SHA 로 옮긴다**. 그 PR 이 들인 세 경로(`milestone-18.md` · `milestone-17.md` ·
+  `docs/discovery/capability-map.md`)와 이 묶음의 경로는 겹치지 않는다 — 교집합이 `comm -12` 빈 출력이고
+  `container` 의 어느 명령도 그 셋을 읽지 않는다(둘 다 레인이 재서 적었다).
