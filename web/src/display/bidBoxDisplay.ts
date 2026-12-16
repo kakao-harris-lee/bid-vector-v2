@@ -459,6 +459,8 @@ export const EXIT_REVERSIBILITY = {
 const EXIT_REVERSIBILITY_BY_STATE: Partial<Record<ExitActionKind, Partial<Record<BidCaseState, string>>>> = {
   REMOVE_FROM_BID_BOX: {
     DEFERRED: '「입찰함에서 빼기」는 다시 담아 되돌릴 수 있지만, 미뤄 둔 날짜는 돌아오지 않습니다',
+    // 상태의 이름은 **사전에서** 온다 — 같은 낱말이 두 곳에 살지 않는다.
+    PRICE_RECEIVED: `「입찰함에서 빼기」는 다시 담아 되돌릴 수 있지만, 「${BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label}」 상태는 돌아오지 않습니다`,
   },
 };
 

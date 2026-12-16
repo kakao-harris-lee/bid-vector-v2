@@ -10,28 +10,29 @@ import {
 import {
   ACTION_INPUT,
   ACTION_OPERATION,
+  addedNoticeTextOf,
   ALL_SELECTION,
   BID_BOX_ACTION,
   BID_BOX_SELECTIONS,
   BID_BOX_TABS,
-  EXIT_FROM_STATES,
-  EXIT_REVERSIBILITY,
-  addedNoticeTextOf,
-  exitReversibilityOf,
-  STATE_TAB,
   bidBoxActionOf,
   blankToServer,
   checkpointRowsOf,
+  EXIT_FROM_STATES,
+  EXIT_REVERSIBILITY,
+  exitReversibilityOf,
   exitsOf,
-  type ExitActionKind,
+  exitStateLossOf,
   isBidBoxSelection,
   openCaseCountOf,
   selectionShows,
-  TERMINAL_TAB,
+  STATE_TAB,
   stateMeaningsOf,
   tabOf,
+  TERMINAL_TAB,
   type BidBoxActionKind,
   type BidBoxTabId,
+  type ExitActionKind,
 } from './bidBoxDisplay';
 
 /** 계약 enum 전수 — 이 집합이 표의 키 집합과 같은지가 아래 등식들의 기준이다. */
@@ -407,6 +408,49 @@ const EXIT_KINDS = Object.keys(EXIT_FROM_STATES) as readonly ExitActionKind[];
 const EXIT_ACTION_LABEL_REMOVE =
   exitsOf('WATCHING').find((one) => one.kind === 'REMOVE_FROM_BID_BOX')?.label ?? '';
 
+/**
+ * **잃는 것을 말하는 표가 빠짐없다**(M18 후속 묶음 · 계약 D-10′ ⓑ).
+ *
+ * 되살림의 도착은 **늘 「관심」**이다(정본 전이표). 그러므로 「관심」이 아닌 상태에서 빼면 **그
+ * 상태 자체가 돌아오지 않는다** — 「나중에」의 미뤄 둔 날짜가 그 한 경우였고, 그 자리에만 문장이
+ * 섰다. 다른 상태는 경고 없이 같은 손실을 낸다.
+ *
+ * **출발 상태를 손으로 적지 않는다** — 전이 게이트가 이미 읽는 그 표에서 온다. 뒷날 빼기의 출발
+ * 상태가 늘면 이 단언이 **먼저** 붉는다(그때 문면을 정하는 것이 사람의 일이다).
+ */
+describe('빼기의 손실 — 「관심」이 아닌 출발 상태는 모두 제 줄을 든다 (D-10′)', () => {
+  const removeFrom = EXIT_FROM_STATES.REMOVE_FROM_BID_BOX as readonly BidCaseState[];
+  const losesItsState = removeFrom.filter((state) => state !== 'WATCHING');
+
+  it('모집단이 비지 않는다', () => {
+    expect(losesItsState.length, '모집단이 비면 아래 단언이 공허하다').toBeGreaterThan(0);
+  });
+
+  it('그 상태들이 모두 제 줄을 든다', () => {
+    const missing = losesItsState.filter((state) => exitStateLossOf('REMOVE_FROM_BID_BOX', state) === null);
+
+    expect(missing, '잃는 것을 말하지 않는 출발 상태가 있다').toStrictEqual([]);
+  });
+
+  /** 「관심」은 **잃을 상태가 없다** — 되살림이 바로 그 자리로 돌아온다. 과잉으로 서지 않게 센다. */
+  it('「관심」에는 그 줄이 서지 않는다', () => {
+    expect(exitStateLossOf('REMOVE_FROM_BID_BOX', 'WATCHING')).toBeNull();
+  });
+
+  /** 줄마다 **그 상태의 이름**을 사전에서 가져다 쓴다(글자를 손으로 적지 않는다). */
+  it('줄이 그 상태의 이름을 든다', () => {
+    for (const state of losesItsState) {
+      const line = exitStateLossOf('REMOVE_FROM_BID_BOX', state) ?? '';
+
+      expect(line, `${state}: 줄이 비었다`).not.toBe('');
+      // 「나중에」는 잃는 것이 **상태가 아니라 값**(미뤄 둔 날짜)이라 이름 대신 그 값을 말한다.
+      if (state !== 'DEFERRED') {
+        expect(line, `${state}: 사전의 이름을 쓰지 않는다`).toContain(BID_CASE_STATE_DISPLAY[state].label);
+      }
+    }
+  });
+});
+
 describe('내려놓기의 출발 집합과 유도', () => {
   it('상태 전수에서 내려놓기가 표의 멤버십과 정확히 같다', () => {
     expect(CONTRACT_STATES.length, '상태 전수가 비면 아래 루프가 공허해진다').toBeGreaterThan(0);
@@ -522,16 +566,28 @@ describe('내려놓기의 출발 집합과 유도', () => {
         expect(line).not.toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
       });
 
-      /** 손실이 **없는** 두 상태는 기본 문면 그대로다 — 없는 손실을 경고하지 않는다. */
-      it.each([{ state: 'WATCHING' as const }, { state: 'PRICE_RECEIVED' as const }])(
-        '$state 의 줄은 기본 문면이고 손실을 말하지 않는다',
-        ({ state }) => {
-          const line = exitReversibilityOf(state).find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
+      /**
+       * 「근거 확인함」도 **잃는 것이 있다**(M18 후속 묶음 · 계약 D-10′).
+       *
+       * 앞 판은 이 상태를 「손실이 없는 둘」에 넣어 기본 문면을 기대했다 — 되살림의 도착이 늘
+       * 「관심」이므로 **그 상태 자체가 돌아오지 않는데도** 그랬다. 그 상태에 닿는 길이 오늘
+       * 없어서 아무도 보지 못했을 뿐이다. 잃는 것이 다르므로 「나중에」의 날짜를 말하지는 않는다.
+       */
+      it('「근거 확인함」의 줄은 그 상태가 돌아오지 않는다고 말한다', () => {
+        const line = exitReversibilityOf('PRICE_RECEIVED').find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text ?? '';
 
-          expect(line).toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
-          expect(line).not.toContain('미뤄 둔 날짜');
-        },
-      );
+        expect(line).toContain(BID_CASE_STATE_DISPLAY.PRICE_RECEIVED.label);
+        expect(line).not.toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
+        expect(line, '다른 상태의 손실을 말한다').not.toContain('미뤄 둔 날짜');
+      });
+
+      /** 「관심」은 **잃을 상태가 없다** — 되살림이 바로 그 자리로 돌아온다(기본 문면 그대로). */
+      it('「관심」의 줄은 기본 문면이고 손실을 말하지 않는다', () => {
+        const line = exitReversibilityOf('WATCHING').find((one) => one.text.includes(EXIT_ACTION_LABEL_REMOVE))?.text;
+
+        expect(line).toBe(EXIT_REVERSIBILITY.REMOVE_FROM_BID_BOX);
+        expect(line).not.toContain('미뤄 둔 날짜');
+      });
     });
 
     /**
