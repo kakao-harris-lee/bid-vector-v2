@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-import { signIn, type NoticeRow } from './shared';
+import { clearStrategyTerms, signIn, type NoticeRow } from './shared';
 
 /**
  * **제안 목록의 차례를 화면에서 고른다**(M18/18C 화면 걸음 · 계약 D-9).
@@ -78,6 +78,26 @@ const sortableAmountsOf = (rows: readonly NoticeRow[]): readonly number[] =>
     .map((one) => one.baseAmountWon!);
 
 test.describe.configure({ mode: 'serial' });
+
+/**
+ * **세운 감시 조건을 되돌린다 — teardown 에서**(공유 하네스의 전역 상태).
+ *
+ * 그 조건은 **전역 전략**이고 제안 목록의 빈 얼굴을 바꾼다. 남겨 두면 뒤 여정이 **남의 잔류로**
+ * 깨진다 — 실제로 그랬다: 이 spec 을 단독으로 셋 돌릴 때는 초록이었는데 전건에서 둘이 붉었다
+ * (홈의 「감시 조건이 없다」 빈 얼굴이 서지 않았고, 시작 화면의 미리보기가 목록을 그리며 작은
+ * 링크를 하나 더 내 터치 타깃 전수가 하한에 걸렸다). **단독 초록은 그 잔류를 보지 못한다.**
+ *
+ * 본문이 아니라 teardown 인 까닭: 본문 어느 단언이 깨져도 되돌림이 돌아야 한다.
+ */
+test.afterEach(async ({ page }) => {
+  const reverted = await clearStrategyTerms(
+    page,
+    KEYWORD_FIELD,
+    (strategy) => (strategy.requiredKeywordTerms as readonly string[] | undefined) ?? [],
+  );
+
+  expect(reverted.kind, `감시 조건을 되돌리지 못했다: ${'why' in reverted ? reverted.why : ''}`).toBe('reverted');
+});
 
 test('금액 순을 고르면 요청이 그 인자를 싣고 그려진 차례가 응답의 차례와 같다', async ({ page }) => {
   await signIn(page);
