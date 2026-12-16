@@ -243,11 +243,14 @@ test('여정 — 입찰함에서 빼고 다시 담는다 · 뺀 건의 워크시
   await openBidBox(page);
   await expect(page.getByTestId(`bid-case-${opened.caseId}`), '뺀 건의 카드가 남아 있다').toHaveCount(0);
 
-  const fresh = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
-  await page.reload();
-  const after = (await (await fresh).json()) as BidCaseRow[];
+  /*
+    수는 **다시 불러온 목록**에서 읽는다. 다시 부르는 길은 **셸의 링크**다 — 앞 판은 여기서
+    `reload()` 를 썼고, 그 앞에 걸어 둔 기다림이 **그 전에 떠난 조회**(빼기의 무효화가 낸 것)에
+    걸리면 새로고침이 그 응답을 지워 본문을 읽지 못했다(실측: `No resource with given identifier`).
+    들어가는 자리가 그 응답을 **받자마자** 읽으므로 그 틈이 없다.
+  */
+  await openNotices(page);
+  const after = await openBidBox(page);
 
   expect(after.map((one) => one.caseId), '뺀 건이 입찰함에 남아 있다').not.toContain(opened.caseId);
   // **시작 값으로 돌아왔다** — 남의 여정이 기대는 수가 그대로다.
