@@ -15,6 +15,7 @@ import {
 import { bidCasesQueryKey, DATA_FRESHNESS_QUERY_KEY, suggestionsQueryKey } from '../api/queryKeys';
 import { addedNoticeTextOf } from '../display/bidBoxDisplay';
 import { Button, LinkButton } from '../components/Button';
+import { CARD_GRID_CLASS } from '../components/twoColumnShape';
 import { PageHeader } from '../components/PageHeader';
 import { EmptyFace, ErrorFace, Skeleton } from '../components/ScreenFaces';
 import { ToastHost, useToast } from '../components/Toast';
@@ -49,19 +50,6 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
 import { OnboardingBanner } from './OnboardingScreen';
 
-/**
- * 카드 목록의 격자 — **좁은 폭에서 트랙의 하한을 0 으로 둔다**(M18/18E 화면 걸음 D-31).
- *
- * 한 열일 때 `grid-template-columns` 가 없으면 트랙이 항목의 **min-content** 로 커진다. 카드는
- * `min-width: auto` 인 격자 항목이고 `overflow-wrap: break-word`(`break-words`)는 **보이는 줄만
- * 끊고 min-content 를 줄이지 않는다** — 그래서 상류 원문에 끊을 수 없는 긴 토막이 섞이면 카드가
- * 보이는 폭보다 넓어지고 문서 전체가 가로로 넘친다(실측: 390 폭에서 카드 440 · 문서 458 · 터치
- * 타깃 20 개가 뷰포트 밖). 하한을 0 으로 두면 트랙이 보이는 폭에 머물고 그 줄이 비로소 감긴다.
- *
- * 넓은 폭의 두 열은 **이미** 하한이 0 이라 무변동이다(`grid-cols-2` 가 `repeat(2, minmax(0,1fr))`).
- * 한 자리에 두는 까닭은 두 목록이 같은 선언을 쓰기 때문이다 — 사본 둘이면 한쪽만 고쳐진다.
- */
-const CARD_GRID_CLASS = 'grid grid-cols-1 content-start gap-3 md:grid-cols-2';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
 const PAGE_SIZE = 20;

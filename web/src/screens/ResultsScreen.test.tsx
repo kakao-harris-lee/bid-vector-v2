@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../api/apiError';
+import { CARD_GRID_CLASS } from '../components/twoColumnShape';
 import * as queries from '../api/queries';
 import { absenceTextOf } from '../display/absence';
 import { tabOf } from '../display/bidBoxDisplay';
@@ -1320,6 +1321,26 @@ describe('화면 E — 결과 카드의 머리도 공고명이다 (14E 투영)',
 
     expect((await screen.findByTestId('result-notice-title-51')).textContent).toContain('합성 결과 공고명');
     expect(screen.getByTestId('result-demand-agency-51').textContent).toContain('합성 수요기관');
+  });
+
+  /**
+   * **이 목록이 공용 격자 선언을 든다**(M18 후속 묶음 · 계약 D-12′ ⓒ).
+   *
+   * 그 선언의 `grid-cols-1` 이 **한 열의 트랙 하한을 0** 으로 만든다 — 없으면 좁은 폭에서 끊을
+   * 수 없는 긴 토막 하나가 문서를 가로로 넓힌다. 앞 판은 오늘 화면의 두 목록만 그 선언을 들어
+   * **같은 꼴의 카드 목록이 한쪽에서만 안전**했다.
+   *
+   * 글자를 다시 적지 않고 **상수와 견준다** — 선언이 바뀌면 세 자리가 함께 움직인다. 뜻(넘치지
+   * 않는다)의 증인은 오늘 화면의 긴 토막 여정이 따로 든다.
+   */
+  it('결과 카드 목록이 공용 격자 선언을 든다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ caseId: 51, state: 'AWAITING_OPENING' })]);
+    mocked.readMyBidResults.mockResolvedValue(myBidResults());
+    renderScreen();
+
+    const list = await screen.findByTestId('results-card-list');
+
+    expect(list.getAttribute('class')).toBe(CARD_GRID_CLASS);
   });
 
   it('공고 행이 없을 때와 제목만 빈 때가 다른 문면이다', async () => {

@@ -35,3 +35,17 @@ export const TWO_COLUMN_RAIL_SLOT = 'rail';
 export const TWO_COLUMN_CONTAINER_CLASS = 'flex flex-col gap-4 md:flex-row md:items-start md:gap-6';
 export const TWO_COLUMN_BODY_CLASS = 'flex min-w-0 flex-1 flex-col gap-4';
 export const TWO_COLUMN_RAIL_CLASS = 'flex w-full min-w-0 flex-col gap-4 md:w-[300px] md:shrink-0';
+
+/**
+ * **카드 목록의 격자 — 한 자리**(M18 후속 묶음 · 계약 D-12′).
+ *
+ * `grid-cols-1` 이 요점이고 장식이 아니다. Tailwind 의 그 클래스는 `repeat(1, minmax(0, 1fr))`
+ * 이라 **한 열의 트랙 하한을 0** 으로 만든다. 그것이 없으면 좁은 폭의 암묵 열은 하한이
+ * `min-content` 이고, 끊을 수 없는 긴 토막 하나가 **문서를 가로로 넓힌다** — 줄바꿈 선언으로는
+ * 막지 못한다(`overflow-wrap` 은 보이는 줄만 끊고 min-content 를 줄이지 않는다).
+ *
+ * 오늘 화면의 두 목록이 이 선언을 들고 결과 화면의 목록은 들지 않아, **같은 꼴의 카드 목록이
+ * 한쪽에서만 안전**했다. 글자를 세 자리에 적는 대신 여기 한 자리에 둔다 — 그 트랙 선언을
+ * 여기서 걷으면 오늘 화면의 긴 토막 여정이 붉는다(뜻의 증인).
+ */
+export const CARD_GRID_CLASS = 'grid grid-cols-1 content-start gap-3 md:grid-cols-2';

@@ -10,6 +10,7 @@ import {
 } from '../api/queries';
 import { bidCasesQueryKey, MY_BID_RESULTS_QUERY_KEY, openingResultQueryKey } from '../api/queryKeys';
 import { AbsentValue } from '../components/AbsentValue';
+import { CARD_GRID_CLASS } from '../components/twoColumnShape';
 import { LinkButton } from '../components/Button';
 import { Card } from '../components/Card';
 import { PageHeader } from '../components/PageHeader';
@@ -341,7 +342,7 @@ export function ResultsScreen() {
       {sessionGone ? <SignedOutFace /> : null}
 
       {shown.length === 0 ? null : (
-        <ul className="grid content-start gap-3 md:grid-cols-2">
+        <ul data-testid="results-card-list" className={CARD_GRID_CLASS}>
           {shown.map((row, index) => (
             <ResultCard
               key={row.caseId}
