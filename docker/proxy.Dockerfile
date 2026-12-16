@@ -66,6 +66,15 @@
 # 것은 같은 minor 의 patch 로 이미 닫힌다(게이트의 고친 판 칸도 `1.26.12` 를 먼저 든다).
 # 실측은 `reports/evidence/chore/cve-go-stdlib-xnet-shadow-20261216/`.
 #
+# chore(2026-12-16, 같은 회차의 둘째 축) — `golang.org/x/net` 을 v0.62.0 → **v0.64.0** 으로 올렸다
+# (CVE-2026-97044 · -97047 HIGH). 이 둘은 위 stdlib 다섯 가운데 둘과 **같은 식별자**인데, 게이트의
+# 판정 단위가 `[식별자 + 꾸러미]` 라 `stdlib` 행과 `golang.org/x/net` 행이 **따로** 선다 — 그래서 한
+# 축만 닫으면 나머지 축의 행이 그대로 남는다(이 회차의 차단 후보 일곱 = stdlib 다섯 + x/net 둘).
+# 11-07 회차와 **같은 다섯**이 최소 판 요구로 따라 올라간다 — x/crypto v0.60.0 · x/sync v0.25.0 ·
+# x/sys v0.50.0 · x/term v0.48.0 · x/text v0.44.0. 모듈 **집합**은 그대로이고(require 수 유지) go.sum 의
+# 줄 수도 그대로다 — 판만 움직인다. 절차는 runbook §8.3 셋째 갈래의 모듈 쪽 그대로(위 빌더 이미지
+# 안에서 `go get golang.org/x/net@v0.64.0 && go mod tidy`, caddy 판은 그대로 v2.11.7).
+#
 # **이 stage 는 `docker/web.Dockerfile` 과 `docker/proxy.Dockerfile` 에 같은 글자로 있다.** 두 이미지의
 # 바이너리가 같은지는 글자가 아니라 산출물로 잠근다 — `tools/local-tls-build.sh` 가 두 이미지의
 # `/usr/bin/caddy` sha256 이 다르면 실패한다.
