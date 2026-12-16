@@ -243,7 +243,7 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 17
+NEGATIVE_CONTROLS = 18
 # 구문 검사의 시간 상한 — 넘으면 판정 불가다(D-29).
 SYNTAX_TIMEOUT_SECONDS = 10
 CONDITION_CASE_COUNT = 11
@@ -747,6 +747,7 @@ def _planted(
     script: Path,
     doc: dict[str, Any] | None = None,
     script_text: str | None = None,
+    preamble: tuple[str, ...] | None = None,
 ) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         if doc is not None:
@@ -756,6 +757,12 @@ def _planted(
             script = Path(tmp) / "one-command-check.sh"
             script.write_text(script_text, encoding="utf-8")
         try:
+            if preamble is not None:
+                # **머리말을 심는 대조는 등식이 아니라 거동 하네스를 지난다**(D-4) — 그 하네스가 멈춰
+                # 서야(판정 불가) 끝 증인의 입력 열이 공허하지 않다. 멈추지 않으면 0 이 돌아가 심는
+                # 쪽의 기대와 달라진다.
+                end_witness_behaviour(preamble)
+                return 0
             return compare(workflow, script)[0]
         except Unmeasurable:
             # 심은 입력에 대해서는 **판정 불가도 기대할 수 있는 결과**다(받는 꼴 자체가 정해지지 않는
@@ -797,20 +804,22 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
                 return step
         raise Unmeasurable("음성 대조 — S-20 을 부르는 step 이 없다")
 
-    # (이름, 심은 워크플로, 심은 스크립트, 기대 코드). 대부분 1(어긋남)이고, 받는 꼴 자체가
-    # 정해지지 않는 심기는 2(판정 불가)다.
-    plants: list[tuple[str, dict[str, Any] | None, str | None, int]] = []
+    # (이름, 심은 워크플로, 심은 스크립트, 심은 머리말, 기대 코드). 대부분 1(어긋남)이고, 받는 꼴
+    # 자체가 정해지지 않는 심기와 **거동 하네스를 지나는 심기**는 2(판정 불가)다.
+    plants: list[
+        tuple[str, dict[str, Any] | None, str | None, tuple[str, ...] | None, int]
+    ] = []
 
     # ① job 에만 명령을 더한다 → 열이 달라야 한다.
     doc = _load()
     step = _first_compared(doc, "ml-engine")
     step["run"] = str(step["run"]).rstrip("\n") + "\n심은 줄\n"
-    plants.append(("job 에만 더한 명령", doc, None, 1))
+    plants.append(("job 에만 더한 명령", doc, None, None, 1))
 
     # ② 견주는 step 에 CI 전용 표지를 붙인다 → 열에서 빠지고 든 집합과도 달라야 한다.
     doc = _load()
     _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
-    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None, 1))
+    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None, None, 1))
 
     def _condition(doc: dict[str, Any]) -> dict[str, Any]:
         return _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
@@ -827,7 +836,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     ):
         doc = _load()
         pick(doc)[key] = value
-        plants.append((name, doc, None, 1))
+        plants.append((name, doc, None, None, 1))
 
     # ⑦ 조건 step 의 `run` 에 가지를 하나 끼운다(첫 매치가 이기므로 경로 셋이 영원히 안 맞는다).
     doc = _load()
@@ -835,7 +844,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     condition["run"] = str(condition["run"]).replace(
         '  case "$path" in\n', '  case "$path" in\n    *) ;;\n', 1
     )
-    plants.append(("경로 셋을 영원히 비키는 가지", doc, None, 1))
+    plants.append(("경로 셋을 영원히 비키는 가지", doc, None, None, 1))
 
     # ⑧ 조건 step 을 그 출력을 읽는 step **뒤로 옮긴다**(D-15) — 옮기기만 하면 네 조건식이 아직 돌지
     #    않은 step 을 가리켜 빈 문자열이 되고, 모든 이벤트에서 S-20 이 조용히 사라지던 길이다.
@@ -846,14 +855,14 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
         raise Unmeasurable(f"음성 대조 — 조건 step 이 {len(moved)} 개다")
     steps.remove(moved[0])
     steps.append(moved[0])
-    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None, 1))
+    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None, None, 1))
 
     # ⑨ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
     text = script.read_text(encoding="utf-8")
     planted_text = text.replace('\n_step "', '\n_step "심은 줄"; exit 0\n_step "', 1)
     if planted_text == text:
         raise Unmeasurable("음성 대조 — 스크립트에 심을 자리를 찾지 못했다")
-    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text, 1))
+    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text, None, 1))
 
     # ⑩ 한 job 에 같은 CI 전용 id 를 둘 둔다(D-17) — 목록이 아니라 집합으로 모으면 접혀서
     #    보이지 않고, 임의의 CI 전용 `run` step 하나가 들어온다. 받는 꼴이 어느 step 의
@@ -862,14 +871,14 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     steps = doc["jobs"]["web"]["steps"]
     twin = _by_id(doc, "web", f"{CI_ONLY_PREFIX}playwright-deps")
     steps.insert(steps.index(twin) + 1, {**twin, "run": 'echo 심은 줄'})
-    plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, 2))
+    plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, None, 2))
 
     # ⑪ **줄 끝 공백**(D-20) — 역슬래시 **없는** 줄에 공백 하나. 앞 판의 대조는 줄 이음과 겹쳐 있어
     #    역슬래시 단언이 먼저 2 를 냈고 이 단언을 재지 않았다(verifier R4-2).
     blank_tail = text.replace("\nuv run lint-imports\n", "\nuv run lint-imports \n", 1)
     if blank_tail == text:
         raise Unmeasurable("음성 대조 — 스크립트에 줄 끝 공백을 심을 자리를 찾지 못했다")
-    plants.append(("줄 끝 공백 하나", None, blank_tail, 2))
+    plants.append(("줄 끝 공백 하나", None, blank_tail, None, 2))
 
     # ⑫ **두 쪽에 같은 줄 이음**을 넣고 그 뒤에 버리는 줄(단계 머리)을 둔다(D-21) — 열은 같은데
     #    bash 에서는 그 버린 줄이 앞 명령의 인자가 된다. 앞 판에서 0 이던 자리다.
@@ -881,7 +890,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if both_script == text:
         raise Unmeasurable("음성 대조 — 스크립트에 단계 머리 앞 줄 이음을 심을 자리를 찾지 못했다")
-    plants.append(("두 쪽에 같은 줄 이음 + 뒤의 버리는 줄", doc, both_script, 2))
+    plants.append(("두 쪽에 같은 줄 이음 + 뒤의 버리는 줄", doc, both_script, None, 2))
 
     # ⑬ **날 글자**에 줄 나눔 구분자를 심는다(D-22) — 글자 꼴 단언 자신의 음성 대조다. 그 단언을
     #    무력화하면 이 대조가 1 을 내지 못해 전체가 판정 불가로 선다.
@@ -890,7 +899,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if raw_planted == text:
         raise Unmeasurable("음성 대조 — 스크립트에 날 글자를 심을 자리를 찾지 못했다")
-    plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, 2))
+    plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, None, 2))
 
     # ⑭ **here-doc 표지**(D-25 ⓒ) — 구문으로는 끝난 프로그램이라 그 글자 술어만 잰다.
     heredoc = text.replace(
@@ -898,7 +907,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if heredoc == text:
         raise Unmeasurable("음성 대조 — 스크립트에 here-doc 를 심을 자리를 찾지 못했다")
-    plants.append(("here-doc 표지", None, heredoc, 2))
+    plants.append(("here-doc 표지", None, heredoc, None, 2))
 
     # ⑮ **앞이 끝나지 않았다**(D-25 ⓐ) — 연산자 뒤에 주석을 붙이면 글자 술어는 지나가고 bash 는 다음
     #    줄을 같은 목록의 오른쪽으로 읽는다. 버리는 줄(단계 머리) 앞에 그 꼴을 둔다.
@@ -907,13 +916,13 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if unfinished == text:
         raise Unmeasurable("음성 대조 — 스크립트에 끝나지 않은 앞을 심을 자리를 찾지 못했다")
-    plants.append(("버리는 줄 앞이 끝나지 않음", None, unfinished, 2))
+    plants.append(("버리는 줄 앞이 끝나지 않음", None, unfinished, None, 2))
 
     # ⑯ **끝나지 않은 step**(D-25 ⓑ) — 견주는 step 의 `run` 이 같은 꼴로 열려 있다.
     doc = _load()
     opened = _first_compared(doc, "ml-engine")
     opened["run"] = str(opened["run"]).rstrip("\n") + "\nfalse && # 심은 주석\n"
-    plants.append(("끝나지 않은 견주는 step", doc, None, 2))
+    plants.append(("끝나지 않은 견주는 step", doc, None, None, 2))
 
     # ⑰ **`cd` 줄 앞이 끝나지 않았다**(D-29) — 단계 머리 앞을 재는 가지와 `cd` 앞을 재는 가지는 자리가
     #    다르다. 그 한 줄만 지워도 통과 문면이 그대로였다(verifier F-B).
@@ -922,11 +931,23 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if before_cd == text:
         raise Unmeasurable("음성 대조 — 스크립트에 `cd` 앞 끝나지 않음을 심을 자리를 찾지 못했다")
-    plants.append(("`cd` 줄 앞이 끝나지 않음", None, before_cd, 2))
+    plants.append(("`cd` 줄 앞이 끝나지 않음", None, before_cd, None, 2))
+
+    # ⑱ **끝 증인 하네스 자신의 음성 대조**(D-4) — 든 머리말에서 **판정 줄**(안이 0 으로 끝났을 때
+    #    마지막으로 돈 단계의 이름을 끝 단계와 견주는 자리)을 무력화한 꼴을 그 하네스에 준다. 그러면
+    #    끝 증인의 입력 가운데 「0 으로 끝나지만 끝 단계에 닿지 않는」 꼴들이 전부 0 이 되어야 하고,
+    #    게이트는 통과 문면이 아니라 **판정 불가**로 선다. 이 행이 없으면 하네스가 공허해져도 조용하다.
+    verdict_line = '  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then'
+    if verdict_line not in SCRIPT_PREAMBLE:
+        raise Unmeasurable("음성 대조 — 든 머리말에서 끝 증인의 판정 줄을 찾지 못했다")
+    weakened = tuple(
+        "  if false; then" if line == verdict_line else line for line in SCRIPT_PREAMBLE
+    )
+    plants.append(("판정 줄을 무력화한 든 머리말", None, None, weakened, 2))
 
     codes = []
-    for what, planted_doc, planted_script, want in plants:
-        got = _planted(workflow, script, planted_doc, planted_script)
+    for what, planted_doc, planted_script, planted_preamble, want in plants:
+        got = _planted(workflow, script, planted_doc, planted_script, planted_preamble)
         if got != want:
             raise Unmeasurable(
                 f"음성 대조 실패 — 판정 경로가 {want} 를 내지 않는다(냈다: {got}): {what}"
