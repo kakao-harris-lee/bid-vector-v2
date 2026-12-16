@@ -13,10 +13,13 @@
 #
 # 무엇을 빌드하는가는 `docker/caddy/` 세 파일이 정한다: `main.go` 는 caddy v2.11.7 의 `cmd/caddy/main.go`
 # 그대로(표준 모듈만, 플러그인 0), `go.mod` 는 caddy v2.11.7 의 의존 그래프에서 **go-jose/v4 → v4.1.6 ·
-# golang.org/x/net → v0.62.0 둘을 지목해** 올린 것이다 — x/net 의 최소 판 요구로 x/* 다섯이 **따라**
-# 움직이므로 공식 바이너리와의 차이는 **일곱**이다(dep 147 = 147 · 실측은 아래 chore 주석이 가리키는 팩).
+# golang.org/x/net → v0.64.0 · klauspost/compress → v1.20.2 셋을 지목해** 올린 것이다. 지목한 상향이
+# 다른 모듈의 최소 판을 함께 끌어올리기도 한다 — 그 수는 회차마다 다르다(11-07 은 다섯, 12-11 은 0).
+# **공식 바이너리와의 차이가 몇인지는 여기에 적지 않는다**: 회차마다 바뀌는 값이라 적는 순간 낡는다
+# (앞 판이 실제로 그랬다 — 12-11 회차가 지목 목록을 늘렸는데 그 수와 「둘」이 그대로 남았다).
+# 각 회차의 실측은 아래 chore 주석이 가리키는 팩에 있다.
 # `go.sum` 이 모듈 체크섬을 고정한다(`-mod=readonly` 라 어긋나면 빌드가 멈춘다). 빌드 방식·플래그는 caddy v2.11.7 의 `.goreleaser.yml` 과 같다(`go mod init caddy` 한
-# 모듈에 `cmd/caddy/main.go`, `-trimpath`·`-ldflags='-s -w'`·CGO 끔·`-tags=nobadger,nomysql,nopgx`). `GOTOOLCHAIN=local` — go.mod 의 `go 1.26.11` 보다 낮은 toolchain 이면
+# 모듈에 `cmd/caddy/main.go`, `-trimpath`·`-ldflags='-s -w'`·CGO 끔·`-tags=nobadger,nomysql,nopgx`). `GOTOOLCHAIN=local` — go.mod 의 `go 1.26.12` 보다 낮은 toolchain 이면
 # 다른 toolchain 을 내려받지 않고 실패한다.
 #
 # chore(2026-11-07) — x/net 을 v0.60.0 → **v0.62.0** 으로 올렸다(CVE-2026-78661 HIGH, 취약점 게이트의 차단
@@ -45,10 +48,37 @@
 # `go get github.com/klauspost/compress@v1.20.2 && go mod tidy`, caddy 판은 그대로 v2.11.7).
 # 실측은 `reports/evidence/chore/cve-klauspost-compress-20261211/`.
 #
+# chore(2026-12-16) — Go toolchain 을 **1.26.11 → 1.26.12** 로 올렸다(`stdlib` 의 HIGH 다섯 —
+# CVE-2026-97044 · -97047 · -97048 · -97049 · -97053 — 이 취약점 게이트의 차단 후보였다. 등재가 아니라
+# 상향으로 닫는다). runbook §8.3 셋째 갈래 중 `stdlib` 쪽이고, 11-20 회차와 같은 꼴로 **빌더 다이제스트와
+# `go.mod` 의 `go` 줄** 둘이 움직인다. 게이트가 읽는 것은 Dockerfile 의 글자가 아니라 **바이너리의 빌드
+# 정보**이므로 산출 이미지에서 `go version -m` 으로 확인한다.
+#
+# **이 회차는 alpine 접미가 함께 움직인다** — `1.26.12-alpine3.23` 은 상류에 **없다**(실측: 그 태그는
+# 404 이고, 1.26.12 의 alpine 갈래는 `-alpine3.24` 와 `-alpine`[= 3.25] 뿐이다). 그래서 `-alpine3.24` 로
+# 간다. 고른 이유는 둘이다 — ⓐ alpine 의 minor 를 **명시**하는 지금의 꼴을 지킨다(`-alpine` 은 alpine
+# minor 를 따라 움직이는 별칭이라 핀의 뜻이 약해진다) ⓑ 이 stage 의 alpine 은 **출하 이미지에 들어가지
+# 않는다**: CGO 를 끄고 정적으로 굽고 아래 runtime stage 로 넘기는 것은 `/out/caddy` 한 파일뿐이며,
+# 그 stage 의 베이스는 따로 핀한 `alpine:3.23.7` 이다. 즉 이 접미는 **빌드 도구의 OS** 이고 스캔 대상이
+# 아니다(위생 게이트가 재는 base-layer 사슬도 runtime stage 의 것이다).
+#
+# `1.27` 갈래로는 가지 않는다 — Go minor 를 넘기면 caddy 판과의 궁합을 새로 재야 하고, 이 회차가 닫으려는
+# 것은 같은 minor 의 patch 로 이미 닫힌다(게이트의 고친 판 칸도 `1.26.12` 를 먼저 든다).
+# 실측은 `reports/evidence/chore/cve-go-stdlib-xnet-shadow-20261216/`.
+#
+# chore(2026-12-16, 같은 회차의 둘째 축) — `golang.org/x/net` 을 v0.62.0 → **v0.64.0** 으로 올렸다
+# (CVE-2026-97044 · -97047 HIGH). 이 둘은 위 stdlib 다섯 가운데 둘과 **같은 식별자**인데, 게이트의
+# 판정 단위가 `[식별자 + 꾸러미]` 라 `stdlib` 행과 `golang.org/x/net` 행이 **따로** 선다 — 그래서 한
+# 축만 닫으면 나머지 축의 행이 그대로 남는다(이 회차의 차단 후보 일곱 = stdlib 다섯 + x/net 둘).
+# 11-07 회차와 **같은 다섯**이 최소 판 요구로 따라 올라간다 — x/crypto v0.60.0 · x/sync v0.25.0 ·
+# x/sys v0.50.0 · x/term v0.48.0 · x/text v0.44.0. 모듈 **집합**은 그대로이고(require 수 유지) go.sum 의
+# 줄 수도 그대로다 — 판만 움직인다. 절차는 runbook §8.3 셋째 갈래의 모듈 쪽 그대로(위 빌더 이미지
+# 안에서 `go get golang.org/x/net@v0.64.0 && go mod tidy`, caddy 판은 그대로 v2.11.7).
+#
 # **이 stage 는 `docker/web.Dockerfile` 과 `docker/proxy.Dockerfile` 에 같은 글자로 있다.** 두 이미지의
 # 바이너리가 같은지는 글자가 아니라 산출물로 잠근다 — `tools/local-tls-build.sh` 가 두 이미지의
 # `/usr/bin/caddy` sha256 이 다르면 실패한다.
-FROM golang:1.26.11-alpine3.23@sha256:23f198931d4bd83b4f5a613bd75656257ae8bf832dcbc2db80e1050b5219ca2a AS caddy-build
+FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS caddy-build
 ENV CGO_ENABLED=0 GOTOOLCHAIN=local GOFLAGS=-mod=readonly
 WORKDIR /src/caddy
 COPY docker/caddy/go.mod docker/caddy/go.sum docker/caddy/main.go ./
