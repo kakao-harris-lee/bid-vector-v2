@@ -187,7 +187,8 @@ class NoticeSearchEndpointTest : HttpIntegrationTestBase() {
 
         val row = get("").body?.single() ?: error("본문이 비었다")
 
-        NoticeFactsSample.assertFactsIn(row, NoticeFactsSample.SUMMARY_NOT_FACT_KEYS)
+        NoticeFactsSample.assertKeyListsDisjoint(NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS)
+        NoticeFactsSample.assertFactsIn(row, NoticeFactsSample.SUMMARY_KEYS_WITHOUT_FACTS)
     }
 
     /** 아직 받지 못한 공고는 다섯 칸이 비고 갈래 칸이 **그 값**을 싣는다 — 키는 지우지 않는다. */
