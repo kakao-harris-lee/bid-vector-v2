@@ -500,3 +500,56 @@ describe('러너 계수 등식', () => {
     );
   });
 });
+
+/**
+ * **원문 주소 칸은 이중체의 전건에 선다 — 빠지는 자리는 그 표본 하나뿐**(M18/18D 화면 걸음 · 계약 D-19).
+ *
+ * 실 응답은 그 칸을 **전건**에 싣는다(18D 계약의 칸 표). 이중체가 그보다 낡으면 화면 걸음 뒤
+ * 기존 공고 전부가 「받음 · 주소 없음」이 되고, 주 여정이 **운영에 없을 꼴**을 재게 된다 — 실제로
+ * 그렇게 돼서 여정 하나가 붉었다.
+ *
+ * **집합 등식으로 잠근다**(수가 아니라 집합이다): 그 칸이 없는 항목은 「주소 없음」을 재는 표본
+ * **하나**여야 한다. 다음에 항목을 더하는 사람이 그 칸을 빠뜨리면 여기서 붉는다 — 여정이 아니라
+ * 이 자리에서 먼저 말한다(여정은 자리를 기다려야 하고 5 분이 든다).
+ */
+describe('수집 이중체의 원문 주소 칸 (D-19)', () => {
+  const fields = noticeList.items.map((one) => one.fields);
+  const withoutUrl = fields.filter((one) => one.bidNtceDtlUrl === undefined).map((one) => one.bidNtceNo);
+
+  it('모집단이 비지 않았다 — 아래 등식이 공허해지는 자리다', () => {
+    expect(fields.length).toBeGreaterThan(10);
+    expect(fields.filter((one) => one.bidNtceDtlUrl !== undefined).length).toBeGreaterThan(10);
+  });
+
+  it('그 칸이 없는 항목은 「주소 없음」 표본 하나다', () => {
+    expect(withoutUrl).toStrictEqual(['SYN-18D-FACTS-NO-URL']);
+  });
+
+  /**
+   * 값이 **서버의 닫힌 꼴**을 지난다 — 지나지 못하면 수집이 그 값을 버리고 화면은 주소를 모르는
+   * 것과 같아진다(그 거부는 조용하지 않지만 여정에서는 「링크 0」으로만 보인다).
+   */
+  it('실은 값이 전부 허용 호스트의 https 주소다', () => {
+    const urls = fields.map((one) => one.bidNtceDtlUrl).filter((one) => one !== undefined);
+
+    expect(urls.length).toBe(fields.length - 1);
+    for (const url of urls) {
+      expect(url, url).toMatch(/^https:\/\/www\.g2b\.go\.kr[/?#]/u);
+    }
+  });
+
+  /**
+   * **「받은 글자 그대로」의 증인**(계약 D-21): 그 표본의 주소가 조립이 낼 글자와 **달라야** 실
+   * 스택에서 둘을 가를 수 있다. 같으면 화면을 늘 조립하게 바꿔도 여정이 초록이다.
+   */
+  it('「주소 있음」 표본의 주소가 조립이 낼 글자와 다르다', () => {
+    const full = fields.find((one) => one.bidNtceNo === 'SYN-18D-FACTS-FULL');
+    const assembled =
+      `https://www.g2b.go.kr/link/PNPE027_01/single/` +
+      `?bidPbancNo=${full.bidNtceNo}&bidPbancOrd=${full.bidNtceOrd}`;
+
+    expect(full.bidNtceDtlUrl).not.toBe(assembled);
+    // 그런데 **같은 출처**다 — 화면의 출처 확인을 지나야 링크가 선다.
+    expect(full.bidNtceDtlUrl.startsWith('https://www.g2b.go.kr/')).toBe(true);
+  });
+});
