@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""취약점 스캔 워크플로의 D-4·D-8 구조 계약과 자기 음성 대조를 판정한다.
+"""취약점 스캔 워크플로의 D-4·D-8·D-10 구조 계약과 자기 음성 대조를 판정한다.
 
 종료 코드는 0 통과, 1 구조 위반, 2 판정 불가다. YAML 은 PyYAML 로 읽고,
 스캔 호출과 이미지 빌드 조리법은 파서가 준 문자열을 다듬지 않고 비교한다.
@@ -42,8 +42,11 @@ SCAN_RUNS = {
 }
 EXPECTED_SCANS = set(SCAN_RUNS.values())
 ROOT_KEYS = frozenset({"name", "on", "permissions", "jobs"})
+TRIGGER_KEYS = frozenset({"schedule", "push", "workflow_dispatch", "pull_request"})
+SCHEDULE_CRON = "13 */6 * * *"
 SCAN_JOB_KEYS = frozenset({"runs-on", "timeout-minutes", "steps"})
 SCAN_STEP_KEYS = frozenset({"name", "id", "run"})
+USES_STEP_KEYS = frozenset({"name", "id", "uses", "with"})
 BUILD_NAMES = (
     "이미지 빌드 (S-21)",
     "앱 배포물 빌드 (S-21a)",
@@ -62,7 +65,15 @@ SCAN_CONDITIONS = {
     "web": "${{ !cancelled() && steps.install_trivy.outcome == 'success' && steps.build_web_proxy.outcome == 'success' }}",
     "proxy": "${{ !cancelled() && steps.install_trivy.outcome == 'success' && steps.build_web_proxy.outcome == 'success' }}",
 }
-EXPECTED_NEGATIVE_CONTROLS = 32
+SBOM_NAME = "SBOM 보관 — CycloneDX, 이미지 넷 (S-22f)"
+SBOM_CONDITION = "${{ !cancelled() && steps.install_trivy.outcome == 'success' && (steps.scan_ml.outcome != 'skipped' || steps.scan_app.outcome != 'skipped' || steps.scan_web.outcome != 'skipped' || steps.scan_proxy.outcome != 'skipped') }}"
+ALLOWED_CONDITIONS = {
+    SCAN_NAMES["app"]: SCAN_CONDITIONS["app"],
+    SCAN_NAMES["web"]: SCAN_CONDITIONS["web"],
+    SCAN_NAMES["proxy"]: SCAN_CONDITIONS["proxy"],
+    SBOM_NAME: SBOM_CONDITION,
+}
+EXPECTED_NEGATIVE_CONTROLS = 43
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -145,22 +156,68 @@ def check_triggers(document: dict[str, Any], fails: list[str]) -> None:
     if not isinstance(on, dict):
         fail(fails, "ⓐ", "on 이 매핑이 아니다")
         return
+    if set(on) != TRIGGER_KEYS:
+        fail(
+            fails,
+            "ⓐ",
+            f"on 의 키 집합이 다르다 — 남는 키 {sorted(set(on) - TRIGGER_KEYS)} · "
+            f"빠진 키 {sorted(TRIGGER_KEYS - set(on))}",
+        )
+
     schedule = on.get("schedule")
-    if not isinstance(schedule, list) or not schedule or not all(
-        isinstance(item, dict) and isinstance(item.get("cron"), str) and item["cron"]
-        for item in schedule
-    ):
-        fail(fails, "ⓐ", "schedule 에 cron 이 하나 이상 있어야 한다")
+    if not isinstance(schedule, list) or len(schedule) != 1:
+        fail(fails, "ⓐ", "schedule 은 항목 하나인 목록이어야 한다")
+    else:
+        item = schedule[0]
+        if not isinstance(item, dict) or set(item) != {"cron"}:
+            fail(fails, "ⓐ", "schedule 항목의 키는 cron 하나여야 한다")
+        elif item["cron"] != SCHEDULE_CRON:
+            fail(fails, "ⓐ", f"schedule.cron 이 {SCHEDULE_CRON!r} 이 아니다")
+
     push = on.get("push")
-    branches = push.get("branches") if isinstance(push, dict) else None
-    if "main" not in ([branches] if isinstance(branches, str) else branches or []):
-        fail(fails, "ⓐ", "push.branches 에 main 이 없다")
-    if "workflow_dispatch" not in on:
-        fail(fails, "ⓐ", "workflow_dispatch 가 없다")
+    if not isinstance(push, dict):
+        fail(fails, "ⓐ", "push 가 매핑이 아니다")
+    else:
+        if set(push) != {"branches"}:
+            fail(fails, "ⓐ", "push 의 키는 branches 하나여야 한다")
+        if push.get("branches") != ["main"]:
+            fail(fails, "ⓐ", "push.branches 는 [main] 이어야 한다")
+
+    workflow_dispatch = on.get("workflow_dispatch")
+    if workflow_dispatch is not None and (
+        not isinstance(workflow_dispatch, dict) or workflow_dispatch
+    ):
+        fail(fails, "ⓐ", "workflow_dispatch 는 값이 없거나 빈 매핑이어야 한다")
+
     pull_request = on.get("pull_request")
-    paths = pull_request.get("paths") if isinstance(pull_request, dict) else None
-    if not isinstance(paths, list) or not paths:
-        fail(fails, "ⓐ", "pull_request.paths 가 비어 있다")
+    if not isinstance(pull_request, dict):
+        fail(fails, "ⓐ", "pull_request 가 매핑이 아니다")
+        return
+    if set(pull_request) != {"paths"}:
+        fail(fails, "ⓐ", "pull_request 의 키는 paths 하나여야 한다")
+    paths = pull_request.get("paths")
+    if not isinstance(paths, list) or not paths or not all(
+        isinstance(path, str) and path for path in paths
+    ):
+        fail(fails, "ⓐ", "pull_request.paths 는 비어 있지 않은 문자열 목록이어야 한다")
+
+
+def check_step_keys(steps: list[dict[str, Any]], fails: list[str]) -> None:
+    for index, step in enumerate(steps):
+        label = f"scan job 의 step {index + 1}({step.get('name')!r})"
+        has_run = "run" in step
+        has_uses = "uses" in step
+        if has_run == has_uses:
+            fail(fails, "ⓑ", f"{label} 은 run 과 uses 중 정확히 하나를 가져야 한다")
+            continue
+        expected_keys = SCAN_STEP_KEYS if has_run else USES_STEP_KEYS
+        expected_if = ALLOWED_CONDITIONS.get(step.get("name"))
+        allowed_keys = expected_keys | ({"if"} if expected_if is not None else set())
+        extra = set(step) - allowed_keys
+        if extra:
+            fail(fails, "ⓑ", f"{label} 에 받지 않는 키 {sorted(extra)} 가 있다")
+        if expected_if is not None and step.get("if") != expected_if:
+            fail(fails, "ⓑ", f"{label} 의 if 가 계약의 조건식과 글자 그대로 같지 않다")
 
 
 def check_scans(job: dict[str, Any], steps: list[dict[str, Any]], fails: list[str]) -> None:
@@ -254,6 +311,7 @@ def evaluate(vuln_path: pathlib.Path, ci_path: pathlib.Path) -> tuple[int, list[
     fails: list[str] = []
     check_allowed_keys("워크플로 뿌리", vuln, ROOT_KEYS, fails)
     check_triggers(vuln, fails)
+    check_step_keys(vuln_steps, fails)
     check_scans(scan_job, vuln_steps, fails)
     check_build_recipes(vuln_steps, ci_steps, fails)
     check_permissions(vuln, vuln_steps, fails)
@@ -342,6 +400,12 @@ def keep_checkout_credentials(document: dict[str, Any]) -> None:
     checkout["with"]["persist-credentials"] = True
 
 
+def edit_checkout_key(document: dict[str, Any], key: str, value: Any) -> None:
+    _job, steps = job_steps(document, "scan")
+    checkout = next(step for step in steps if "actions/checkout@" in str(step.get("uses", "")))
+    checkout[key] = value
+
+
 # 이름 · 심는 법 · 기대 코드 · 기대 단언 · 대상 · 변경 함수가 한 행이다.
 MUTATIONS = [
     ("① 스캔 step 하나를 지운다", 1, "ⓑ", "vuln", lambda d: delete_step(d, SCAN_NAMES["app"])),
@@ -360,6 +424,17 @@ MUTATIONS = [
     ("② 스캔 job 에 env 를 단다", 1, "ⓑ", "vuln", lambda d: edit_job_value(d, "env", {"TRIVY_IGNORE_UNFIXED": "true"})),
     ("② 뿌리에 defaults 를 단다", 1, "ⓑ", "vuln", lambda d: edit_root_value(d, "defaults", {"run": {"shell": "sh"}})),
     ("② 뿌리에 env 를 단다", 1, "ⓑ", "vuln", lambda d: edit_root_value(d, "env", {"TRIVY_IGNORE_UNFIXED": "true"})),
+    ("② 빌드 step 에 if 를 단다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step(d, BUILD_NAMES[2], "if", "${{ false }}")),
+    ("② 빌드 step 에 continue-on-error 를 단다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step(d, BUILD_NAMES[2], "continue-on-error", True)),
+    ("② trivy 설치 step 에 continue-on-error 를 단다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step(d, "install trivy", "continue-on-error", True)),
+    ("② checkout step 에 if 를 단다", 1, "ⓑ", "vuln", lambda d: edit_checkout_key(d, "if", "${{ false }}")),
+    ("② SBOM step 의 if 를 always 로 바꾼다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step(d, SBOM_NAME, "if", "${{ always() }}")),
+    ("ⓐ push 에 paths 를 단다", 1, "ⓐ", "vuln", lambda d: d["on"]["push"].update({"paths": ["docs/**"]})),
+    ("ⓐ push 의 가지를 다른 이름으로 바꾼다", 1, "ⓐ", "vuln", lambda d: d["on"]["push"].update({"branches": ["develop"]})),
+    ("ⓐ cron 을 바꾼다", 1, "ⓐ", "vuln", lambda d: d["on"]["schedule"][0].update({"cron": "0 0 1 * *"})),
+    ("ⓐ schedule 에 둘째 항목을 더한다", 1, "ⓐ", "vuln", lambda d: d["on"]["schedule"].append({"cron": "0 0 1 * *"})),
+    ("ⓐ on 에 workflow_run 을 더한다", 1, "ⓐ", "vuln", lambda d: d["on"].update({"workflow_run": None})),
+    ("ⓐ pull_request 에 paths-ignore 를 더한다", 1, "ⓐ", "vuln", lambda d: d["on"]["pull_request"].update({"paths-ignore": ["docs/**"]})),
     ("③ schedule 을 지운다", 1, "ⓐ", "vuln", lambda d: d["on"].pop("schedule")),
     ("③ main push 를 지운다", 1, "ⓐ", "vuln", lambda d: d["on"].pop("push")),
     ("ⓐ workflow_dispatch 를 지운다", 1, "ⓐ", "vuln", lambda d: d["on"].pop("workflow_dispatch")),
@@ -428,7 +503,8 @@ def main() -> int:
             return 1
         passed = negative_controls(vuln_path, ci_path)
         print(
-            "vuln-scan-workflow-check: OK — 트리거 · 받는 키 집합 · 스캔 집합과 그 조건식 · 시간 상한 · "
+            "vuln-scan-workflow-check: OK — 트리거 · 도는 때의 꼴 · 받는 키 집합 · 모든 step 의 키 · "
+            "스캔 집합과 그 조건식 · 시간 상한 · "
             f"빌드 조리법 · 최소 권한 · CI 분리 · 음성 대조 {passed}건 전부 기대 코드"
         )
         return 0
