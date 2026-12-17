@@ -771,6 +771,13 @@ code-reviewer(sonnet), Codex 없음. rollback 의 공유 파일 절차는 이 �
 > checklist 알려진 제한). `web` job 을 main 의 필수 status check 로 등록하는 것은 **보류**한다 — 필수 job `check` 의 S-20 이 같은
 > 명령을 돈다.
 >
+> **(운영자 결정 2026-12-17 로 바뀌었다 — `web` job 은 이제 main 의 필수 status check 다.)** 위 보류의 사유가 섰던 전제가
+> PR 에서는 더 이상 참이 아니다: PR 의 `check` job 은 S-20 을 통째로 돌지 않는다(PR #269 — 통째로 도는 자리는 main 의
+> push 와, 그 스크립트 · `ci.yml` · 등식 게이트 `tools/one-command-parity.py` 를 만지는 PR 이다). 그래서 평소 PR 에서 `web`
+> 전건이 도는 자리는 `web` job 하나이고, 그 job 을 필수로 올렸다. 필수 check 는 넷이다(`check` · `container` · `ml-engine` ·
+> `web`). 조건 1 을 재는 자리(main 의 push 가 S-20 을 통째로 돈다)는 그대로다. 사유와 실측은
+> `docs/harness/change-history.md` 의 2026-12-16 행.
+>
 > **조건 3(M0 필수 capability E2E).** `V2 필수` 61 을 7A 조정안(`reports/evidence/m7/7a/m6-condition3-adjustment-proposal.md`)의
 > 세 갈래로 가른다. 운영자 답: Q-1 구조 승인 · Q-2 (b) · Q-3 (b).
 > - **조건 3 의 판정 대상 = 성립 15 + G1 9.** 성립: ⓐ 13 · ⓑ 2. G1(M6 에서 닫는다): COL-02 · COL-03 · DEC-06 · OPS-01 ·
