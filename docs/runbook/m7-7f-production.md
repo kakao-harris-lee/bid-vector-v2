@@ -113,6 +113,18 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
   00:30~03:00 KST(수집 창)에는 하지 않는다.
 - release 태그는 다시 쓰지 않는다(이미 있으면 거부). `:local` 태그는 건드리지 않는다.
 - allowlist 의 가장 이른 만료가 14일 안이면 release 가 멈춘다 — 6E runbook §8.5 의 만료 처리 먼저.
+- release 는 이미지를 **캐시 없이** 짓는다. 2026-12-18 에는 러너는 캐시 없이 지었는데 release 가 낡은 OS
+  꾸러미 layer 를 꺼내 같은 커밋의 스캔이 초록인 채 release 게이트가 붉었다. 이 장비에서 넷 병렬 빌드는 73초로 실측했다.
+
+**release 가 실패했을 때.** 게이트가 멈추면 태그는 스크립트가 거두지만 **`<저장소>` 는 방금 당긴 새 커밋에 남는다**.
+주기 러너는 「HEAD == 현행 release 의 커밋」을 단언하므로 그대로 두면 다음 타이머부터 전제 실패(3)로 선다
+(2026-12-18 00:30 의 개찰 수집이 그렇게 한 번 빠졌다). 원인을 고친 release 를 바로 다시 만들 것이 아니면 되돌린다.
+스크립트의 실패 문면이 같은 명령을 커밋과 함께 보인다. **release 를 만들고 반입을 미룰 때도 같다** — 트리가 새
+커밋에 있는 동안은 그 사이의 타이머가 선다(성공한 release 는 이 안내를 내지 않는다).
+
+```bash
+git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/current).manifest")"
+```
 
 ## 3. 반입
 
@@ -191,8 +203,10 @@ _2026-11-22 사건: rel-99f2fb259890 과 rel-5a2f98ba7402 를 개발 checkout �
 감시 · §「주기 실행」의 실패 경보). 사본은 자동으로 따라오지 않는다.
 
 ```bash
-git diff --name-only "$(cat /var/lib/bidvector-v2/previous 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
+git diff --name-only "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/previous).manifest" 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
 ```
+
+`previous` 에 든 것은 release 이름이다 — 커밋은 그 manifest 가 든다(2026-12-18 반입에서 관측).
 
 **반입 뒤 — 이 release 가 표를 들였으면 조사 역할을 다시 친다**(§20.2). 새 표는 `bash
 tools/census/apply-readonly-role.sh --apply` 를 다시 칠 때까지 조사 질의에 읽히지 않는다. 안 쳐도

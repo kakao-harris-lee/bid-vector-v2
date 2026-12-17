@@ -20,7 +20,9 @@
 # trivy 가 있어야 한다 — 없으면 판정 불가로 멈추고, `--accept-no-vuln-scan` 일 때만 계속하며 manifest 에
 # `vuln=not-run` 을 적는다(반입 preflight 가 그 줄을 경고로 보인다). allowlist 만료가 14일 안이면 멈춘다
 # (7F-local vr F-5 — 만료가 오면 네 스캔이 모두 붉다).
-#
+# 실패하면 현행 release 의 커밋과 HEAD 가 다를 때만 되돌리는 명령을 stderr 로 안내한다.
+# 주기 러너의 전제 실패를 막을 `git checkout --detach <현행 release 의 git_sha>` 를 보인다.
+# 트리는 운영자가 옮기며, 이 안내의 실패는 원래 종료 코드를 바꾸지 않는다.
 # 종료 코드: 0 · 1 게이트·검증 실패 · 2 사용법·도구·판정 불가.
 set -euo pipefail
 
@@ -48,6 +50,33 @@ MIGRATION_DIR=adapters/src/main/resources/db/migration
 _die() { echo "prod-release: $1" >&2; exit "${2:-1}"; }
 _plan() { echo "  [계획] $*"; }
 
+_advise_tree_restore() {
+  local current manifest release_sha head
+  [ -n "${STATE:-}" ] && [ -r "$STATE/current" ] || return 0
+  current="$(cat "$STATE/current" 2>/dev/null)" || return 0
+  [ -n "$current" ] || return 0
+  manifest="$STATE/releases/$current.manifest"
+  [ -r "$manifest" ] || return 0
+  release_sha="$(sed -n 's/^git_sha=//p' "$manifest" 2>/dev/null)" || return 0
+  [[ "$release_sha" =~ ^[0-9a-f]{40}$ ]] || return 0
+  head="$(git rev-parse HEAD 2>/dev/null)" || return 0
+  [ "$release_sha" != "$head" ] || return 0
+  echo "prod-release: 현행 release 는 ${current} 이다." >&2
+  echo "prod-release: 이 트리(HEAD ${head:0:12})는 그 release 를 만든 커밋이 아니다 — 이대로 두면 주기 러너가 전제 실패로 선다." >&2
+  echo "prod-release: 고친 release 를 바로 다시 만들거나 곧 반입할 것이 아니면 되돌린다:" >&2
+  echo "  git checkout --detach ${release_sha}" >&2
+}
+_on_exit() {
+  local rc=$?
+  if [ "$RELEASE_TAGGED" -eq 1 ]; then
+    local svc
+    for svc in "${SERVICES[@]}"; do docker image rm "bidvector/${svc}:${TAG}" >/dev/null 2>&1 || true; done
+    echo "prod-release: 실패(exit ${rc}) — 이 실행이 붙인 release 태그 ${TAG} 를 거뒀다. 원인을 고친 뒤 **같은 태그로 다시** 돌릴 수 있다" >&2
+  fi
+  if [ "$rc" -ne 0 ]; then _advise_tree_restore || true; fi
+  return "$rc"
+}
+
 TAG="" STATE="" ENVF="" SOURCE_TAG="" ACCEPT_NO_VULN=0 APPLY=0
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -63,6 +92,8 @@ done
 [ -n "$TAG" ] && [ -n "$STATE" ] && [ -n "$ENVF" ] || _die "사용법: $0 --tag <release> --state-dir <dir> --env-file <운영 env> [--source-tag <tag>] [--accept-no-vuln-scan] [--apply]" 2
 [[ "$TAG" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || _die "release 태그 형식이 아니다(소문자·숫자·._-)" 2
 [ "$TAG" != "local" ] || _die "release 태그로 local 을 쓰지 않는다 — 개발 레인의 재생 태그다" 2
+RELEASE_TAGGED=0
+trap _on_exit EXIT
 for t in docker git jq; do command -v "$t" >/dev/null 2>&1 || _die "$t 가 필요하다" 2; done
 
 echo "== preflight"
@@ -148,7 +179,7 @@ if [ "$APPLY" -eq 0 ]; then
     for svc in "${SERVICES[@]}"; do _plan "docker tag bidvector/${svc}:${SOURCE_TAG} bidvector/${svc}:${TAG}"; done
   else
     _plan "./gradlew --no-daemon :app:bootJar"
-    _plan "BIDVECTOR_RELEASE_TAG=${TAG} ${BIDVECTOR_PROD_COMPOSE[*]} --env-file <운영 env> build ${SERVICES[*]}"
+    _plan "BIDVECTOR_RELEASE_TAG=${TAG} ${BIDVECTOR_PROD_COMPOSE[*]} --env-file <운영 env> build --no-cache ${SERVICES[*]}"
   fi
   for svc in "${SERVICES[@]}"; do _plan "위생 게이트 bidvector/${svc}:${TAG}"; done
   # `A && for …` 가 아니라 `if`다 — 이 꼴이 블록의 마지막 명령이 되면 `set -e` 아래에서 dry-run 이
@@ -164,15 +195,6 @@ fi
 # 태그를 붙인 뒤 게이트가 실패하면 **태그만 남고 manifest 가 없는 막다른 상태**가 됐다. preflight 의
 # 「이미 있다」가 같은 태그의 재시도를 막는데, runbook 의 태그 규칙은 커밋당 결정적이라 같은 커밋에서
 # 원인을 고친 뒤 쓸 이름이 없었다(CR M-3). 이 실행이 붙인 태그는 이 실행이 거둔다.
-RELEASE_TAGGED=0
-_cleanup_release_tags() {
-  local rc=$?
-  [ "$RELEASE_TAGGED" -eq 1 ] || return 0
-  local svc
-  for svc in "${SERVICES[@]}"; do docker image rm "bidvector/${svc}:${TAG}" >/dev/null 2>&1 || true; done
-  echo "prod-release: 실패(exit ${rc}) — 이 실행이 붙인 release 태그 ${TAG} 를 거뒀다. 원인을 고친 뒤 **같은 태그로 다시** 돌릴 수 있다" >&2
-}
-trap _cleanup_release_tags EXIT
 
 echo "== 이미지"
 if [ -n "$SOURCE_TAG" ]; then
@@ -185,7 +207,9 @@ else
   # M16/16E(D-1) — `--profile ml` 을 걷었다. ml-serving 이 기본 기동이 되며 그 플래그가 아무것도
   # 켜지 않게 됐고(빌드 대상은 `${SERVICES[@]}` 가 이름으로 든다), 남겨 두면 위 dry-run 이 운영자에게
   # 실재하지 않는 프로필을 계획으로 찍는다.
-  BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" build "${SERVICES[@]}"
+  # 2026-12-18: 러너는 캐시 없이 짓고 release 는 캐시의 낡은 OS 꾸러미 layer 를 꺼내, 같은 커밋의
+  # 스캔이 초록인데 release 게이트가 붉었다 — 캐시 없이 짓는 실측은 넷 병렬 73초다.
+  BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" build --no-cache "${SERVICES[@]}"
 fi
 
 echo "== 게이트"
