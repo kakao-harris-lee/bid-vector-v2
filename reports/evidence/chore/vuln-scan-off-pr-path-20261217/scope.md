@@ -10,6 +10,8 @@ in_scope:
   - .github/workflows/ci.yml                  # `container` job 에서 trivy 설치 · 스캔 넷 · SBOM 보관을 뺀다(그 밖의 step 은 그대로)
   - .github/workflows/vuln-scan.yml           # 신설 — 이미지 넷을 짓고 같은 스캔을 돈다
   - tools/vuln-scan-workflow-check.sh         # 신설 게이트 — 새 워크플로의 구조(와 그 음성 대조). `container` job 에서 돈다
+  - tools/vuln-scan-workflow-contract.py      # 신설 — 그 게이트의 판정 본문(구현이 만든 파일 · 계약 갱신 ② 에서 등재)
+  - tools/prod-release.sh                     # 주석 한 줄만(D-9) — 실행 줄은 out_of_scope 그대로
   - docs/runbook/m6-6e-operations.md          # §8 의 「어디서 도는가 · 붉을 때」를 사실로
   - docs/harness/change-history.md            # 이력 한 행(팀장)
   - reports/evidence/chore/vuln-scan-off-pr-path-20261217/
@@ -67,8 +69,8 @@ D-4 ⓑ 가 「스캔 step 에 `if` 가 없다」고 적었다. 틀렸다 — �
 ## 계약 갱신 ② — 게이트를 읽고 (2026-12-17 · 금지 열거를 받는 꼴로)
 
 게이트가 스캔 step 과 job 에서 **금지할 키를 센다**(`if` · `continue-on-error`). 세지 않은 키가 열려 있다 — 붉은 스캔을
-급히 끄려는 보통의 편집이 고르는 자리가 바로 거기다(step 이나 job 에 환경 값을 달아 trivy 를 느슨하게 · 셸을 바꿈).
-예외의 정본은 정책 파일 하나여야 한다(m6 runbook §8.3). 고친다:
+급히 끄려는 보통의 편집이 고르는 자리가 거기다(셸 · 작업 디렉터리 · 환경 값). 스캔 스크립트가 trivy 의 환경 값은 스스로
+거절하지만(판정 불가로 붉다 — m6 runbook §8.2) 그 밖의 키는 받는다. 면제의 자리는 allowlist 하나여야 한다. 고친다:
 
 - **D-8 받는 키 집합을 든다.** 워크플로의 뿌리 · 스캔 job · 스캔 step 넷의 키 집합이 든 집합과 **같다**(뿌리: 이름 ·
   도는 때 · 권한 · job · 스캔 job: 러너 · 시간 상한 · step · 스캔 step: 이름 · id · `run` + 조건을 지는 셋은 `if`).
