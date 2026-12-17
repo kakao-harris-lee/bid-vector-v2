@@ -1,0 +1,52 @@
+# chore — 이미지 취약점 스캔을 PR 의 필수 경로에서 떼어 예약 실행 + main push 로 옮긴다 (병목 개선 C)
+
+운영자 결정 2026-12-17 「C: 취약점 게이트 분리」. 실측(조사 `_workspace/chore-vuln-gate/01_survey.md`): 2026-12-08 ~ 12-16
+의 실패 run 18 가운데 `container` 실패가 12, 그 가운데 **취약점 step 실패가 11** — 새 CVE 공시로 그 PR 과 무관하게
+붉었다. 같은 게이트를 release 경로(`tools/prod-release.sh`)가 돌고 실패하면 release 가 멈춘다 — **그 자리는 그대로다.**
+
+```yaml
+base_sha: fdeebf0216addc49995c9a9dd0f4e7a78098baf9   # main
+in_scope:
+  - .github/workflows/ci.yml                  # `container` job 에서 trivy 설치 · 스캔 넷 · SBOM 보관을 뺀다(그 밖의 step 은 그대로)
+  - .github/workflows/vuln-scan.yml           # 신설 — 이미지 넷을 짓고 같은 스캔을 돈다
+  - tools/vuln-scan-workflow-check.sh         # 신설 게이트 — 새 워크플로의 구조(와 그 음성 대조). `container` job 에서 돈다
+  - docs/runbook/m6-6e-operations.md          # §8 의 「어디서 도는가 · 붉을 때」를 사실로
+  - docs/harness/change-history.md            # 이력 한 행(팀장)
+  - reports/evidence/chore/vuln-scan-off-pr-path-20261217/
+out_of_scope:
+  - tools/vuln-scan-check.sh · config/quality/vuln-*.properties · 스캔의 문턱과 allowlist 규칙 — 한 글자도 바꾸지 않는다
+  - tools/prod-release.sh · tools/prod-deploy.sh(release 의 같은 게이트) · main 의 필수 check 집합(넷 그대로)
+  - `container` job 의 나머지 step · 다른 job · tools/one-command-*(등식 게이트가 견주는 세 job 은 건드리지 않는다)
+acceptance_commands:
+  - job `container` 의 명령 가운데 워크플로를 읽는 것(step 참조 · 액션 핀 · 예약 감시 구조 · 새 게이트)
+  - job `ml-engine` 의 워크플로를 읽는 둘(액션 핀 수집 등식 · one-command 등식)
+  - ./gradlew --no-daemon check                # leakPatternGate 포함
+  - PR 의 CI 다섯 job + 새 워크플로의 PR 실행(이 PR 은 그 워크플로를 만지므로 돈다 — 스캔이 새 자리에서 끝까지 도는 증인)
+rollback: rollback.md
+```
+
+## 결정
+
+- **D-1 새 워크플로 `vuln-scan.yml`.** 도는 때: 예약(하루 여러 번 청한다) · main 의 push · 손 실행 · **이미지 입력을 만지는
+  PR**(경로 필터 — Dockerfile · 잠금 파일과 의존 선언 · 스캔 정책과 allowlist · 스캔 스크립트 · 이 워크플로 자신). 하는 일:
+  이미지 넷을 짓고(`container` job 의 그 네 step 과 **같은 명령**) trivy 를 정책의 핀으로 깔고 스캔 넷을 돈 뒤 SBOM 을
+  보관한다. 최소 권한(`contents: read`) · checkout 자격 미보존 · 액션은 지금 쓰는 것만(핀 집합 그대로).
+- **D-2 `container` job 에서 뺀다** — trivy 설치 · 스캔 넷 · SBOM 보관. 그 job 의 필수 지위와 나머지 step 은 그대로다.
+- **D-3 새 워크플로는 필수 check 가 아니다.** 붉으면 GitHub 의 실패 통지가 간다(예약은 저장소 주인 · push 는 민 사람 —
+  밖 감시와 같은 길). PR 에서 돌 때는 보이는 비필수 check 이고, 팀장의 머지 절차는 필수만이 아니라 **뜬 check 전부**를 본다.
+- **D-4 구조를 게이트가 든다**(`tools/vuln-scan-workflow-check.sh` — YAML 파서로): ⓐ 도는 때 넷이 다 있다 ⓑ 스캔 step 이
+  부르는 (이미지, kind) 의 집합이 넷과 **같다**(빠져도 남아도 붉다) · 그 step 과 그 job 에 `if` · `continue-on-error` 가 없다
+  ⓒ 이미지 짓는 step 넷의 `run` 값이 `ci.yml` `container` job 의 같은 이름 step 의 값과 **글자 그대로 같다**(다듬지 않는다 ·
+  두 자리의 조리법이 갈리면 붉다) ⓓ 권한 · checkout 자격 ⓔ `ci.yml` 에 스캔 호출이 남아 있지 않다. 자기 음성 대조를
+  표로 들고(단언마다 그 단언만 재는 행 · 든 수는 상수 한 자리) 깨진 입력은 판정 불가(2)다.
+- **D-5 문면.** m6 runbook §8 의 「저장소를 건드리지 않은 PR 이 새 CVE 공시로 붉어질 수 있다」 류를 사실로 — 이제 붉는
+  자리는 새 워크플로의 run 이고, **운영 반입 앞의 release 게이트는 그대로 멈춘다.** 예약의 실제 빈도는 약속하지 않는다
+  (밖 감시의 관측: 청한 것보다 훨씬 드물다) — 머지 뒤 한 주의 실행 수를 재서 PR 에 남긴다(팀장).
+
+## 경계 — 저자 모델을 먼저 적는다
+
+저자는 **보통의 편집을 하는 사람**이다: step 을 지우고 옮기고, 조건을 걸고, 이미지나 조리법을 한쪽만 고친다. 그 편집이
+스캔을 조용히 비우면 게이트가 붉어야 한다. **막지 않는 것**: ① 새 워크플로와 게이트를 함께 고치는 저자(리뷰가 본다)
+② GitHub 이 예약을 돌리지 않는 날(관측을 적는다 · main 의 push 와 release 게이트가 받친다) ③ 경로 필터가 놓친
+이미지 입력을 만진 PR(스캔은 머지 뒤 main 의 push 에서 돌고 release 가 멈춘다 — 알려진 제한) ④ 통지를 읽지 않는 일.
+설계 검토의 나머지(우회 · 값 획득 · 과잉과 미달)는 `_workspace/chore-vuln-gate/00_design-review.md`.
