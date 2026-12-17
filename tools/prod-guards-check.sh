@@ -5374,6 +5374,154 @@ FAKEDR
 chmod +x "$T/rc-tree/tools/db-restore.sh"
 BK_SH="$T/bk-tree/tools/prod-backup.sh"
 RC_SH="$T/rc-tree/tools/prod-restore-check.sh"
+
+echo "== release(prod-release.sh) — 캐시 없이 짓는가 · 실패한 뒤 트리를 되돌리는 길을 말하는가 (2026-12-18)"
+_mk_fake_tree "$T/release-tree" prod-release.sh
+# release 는 상태 잠금을 잡지 않으므로 prod-env.sh 도 잠금 자리를 바꾼 사본 대신 진짜 파일을 가리킨다.
+ln -sfn "$REPO_ROOT/tools/prod-env.sh" "$T/release-tree/tools/prod-env.sh"
+# 정책 파일은 진짜를 읽되 **allowlist 는 고정 fixture 로 가린다**(cr LOW) — preflight 가 「가장 이른 만료 14 일」을
+# 오늘 날짜로 재므로, 진짜 allowlist 에 등재가 들어오고 만료가 다가오는 날 이 절이 이 코드와 무관하게 붉는다.
+install -d -m 0755 "$T/release-tree/config/quality" "$T/release-bin"
+ln -sfn "$REPO_ROOT/config/quality/vuln-policy.properties" "$T/release-tree/config/quality/vuln-policy.properties"
+printf '# 등재 0 — release 거동 검사의 고정 fixture\n' > "$T/release-tree/config/quality/vuln-allowlist.properties"
+cat > "$T/release-bin/docker" <<'FAKERELEASEDOCKER'
+#!/usr/bin/env bash
+printf 'docker %s\n' "$*" >> "${SHIM_LOG:?}"
+if [ "${1:-}" = image ] && [ "${2:-}" = inspect ]; then
+  case " $* " in
+    *" --format "*) printf 'sha256:%s\n' "$(printf '%s' "${3:-}" | sha256sum | cut -d' ' -f1)" ;;
+    *) exit 1 ;;
+  esac
+fi
+exit 0
+FAKERELEASEDOCKER
+cat > "$T/release-bin/git" <<'FAKERELEASEGIT'
+#!/usr/bin/env bash
+printf 'git %s\n' "$*" >> "${SHIM_LOG:?}"
+case "${1:-}" in
+  status) ;;
+  rev-parse) [ -n "${SHIM_GIT_HEAD:-}" ] || exit 128; printf '%s\n' "$SHIM_GIT_HEAD" ;;
+  ls-tree) printf 'V1__init.sql\n' ;;
+  *) exit 99 ;;
+esac
+exit 0
+FAKERELEASEGIT
+for f in gradlew tools/image-hygiene-check.sh tools/vuln-scan-check.sh tools/prod-env-keys-check.sh; do
+  cat > "$T/release-tree/$f" <<'FAKERELEASEGATE'
+#!/usr/bin/env bash
+case "${0##*/}" in
+  gradlew) rc="${FAKE_RELEASE_GRADLEW_RC:-0}" ;;
+  image-hygiene-check.sh) rc="${FAKE_RELEASE_HYGIENE_RC:-0}" ;;
+  vuln-scan-check.sh) rc="${FAKE_RELEASE_VULN_RC:-0}" ;;
+  prod-env-keys-check.sh) rc="${FAKE_RELEASE_ENV_KEYS_RC:-0}" ;;
+  *) exit 99 ;;
+esac
+exit "$rc"
+FAKERELEASEGATE
+done
+chmod +x "$T/release-bin/docker" "$T/release-bin/git" "$T/release-tree/gradlew" \
+  "$T/release-tree/tools/image-hygiene-check.sh" "$T/release-tree/tools/vuln-scan-check.sh" \
+  "$T/release-tree/tools/prod-env-keys-check.sh"
+RELEASE_SH="$T/release-tree/tools/prod-release.sh"
+RELEASE_TAG=rel-release-new
+RELEASE_CURRENT=rel-release-current
+RELEASE_HEAD="$OTHER_SHA"
+RELEASE_STATE="$T/release-state"
+RELEASE_ARGS=(--tag "$RELEASE_TAG" --state-dir "$RELEASE_STATE" --env-file "$T/env/prod.env" --accept-no-vuln-scan)
+_release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
+  rm -rf "${RELEASE_STATE:?}"
+  install -d -m 0755 "$RELEASE_STATE/releases"
+  if [ "$1" != - ]; then
+    printf '%s\n' "$1" > "$RELEASE_STATE/current"
+    printf 'release=%s\ngit_sha=%s\n' "$1" "$2" > "$RELEASE_STATE/releases/$1.manifest"
+  fi
+}
+_release_run() {
+  PATH="$T/release-bin:$PATH" SHIM_GIT_HEAD="$RELEASE_HEAD" \
+  FAKE_RELEASE_HYGIENE_RC="${FAKE_RELEASE_HYGIENE_RC:-0}" FAKE_RELEASE_VULN_RC="${FAKE_RELEASE_VULN_RC:-0}" \
+  FAKE_RELEASE_ENV_KEYS_RC="${FAKE_RELEASE_ENV_KEYS_RC:-0}" FAKE_RELEASE_GRADLEW_RC="${FAKE_RELEASE_GRADLEW_RC:-0}" \
+    _run "$RELEASE_SH" "${RELEASE_ARGS[@]}" "$@"
+}
+_release_expect_advice() { # <현행 release 의 git_sha>
+  _expect_text "현행 release 는 ${RELEASE_CURRENT} 이다" "release — 실패 안내가 현행 release 이름을 보인다"
+  _expect_text "이 트리\(HEAD ${RELEASE_HEAD:0:12}\)는 .*주기 러너가 전제 실패" "release — 실패 안내가 HEAD 와 주기 러너 전제 실패를 보인다"
+  _expect_text "git checkout --detach $1" "release — 실패 안내가 현행 release 의 40자 커밋으로 되돌리는 명령을 보인다"
+  # 위 셋은 stdout 과 stderr 를 함께 읽는다 — 안내가 stdout 으로 새는 판은 여기서 잡는다(cr MEDIUM).
+  if command grep -qE 'prod-release: 현행 release 는|git checkout --detach' "$T/out"; then
+    _bad "release — 실패 안내가 stdout 으로 샜다(stderr 로만 가야 한다)"
+  else
+    _ok "release — 실패 안내는 stderr 로만 간다(stdout 에 0)"
+  fi
+}
+_release_expect_no_advice() {
+  _expect_no_text 'prod-release: 현행 release 는' "release — 이 갈래는 트리 되돌림 안내를 내지 않는다"
+}
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+_release_run --apply
+_expect_rc 0 "release apply 성공 — 종료 코드 0"
+_expect_log 'compose .* build --no-cache ' "release apply — compose 빌드가 --no-cache 를 싣는다"
+release_build_without_cache="$(awk '/compose .* build / && $0 !~ / build --no-cache / {n++} END {print n+0}' "$SHIM_LOG")"
+if [ "$release_build_without_cache" = 0 ]; then
+  _ok "release apply — --no-cache 없는 compose 빌드 호출이 0 이다"
+else
+  _bad "release apply — --no-cache 없는 compose 빌드 호출이 ${release_build_without_cache} 개다"
+fi
+_release_expect_no_advice
+# 성공한 release 의 태그는 남는다(vr M-1) — 합친 EXIT trap 이 끝에서 태그를 거두는 판은 여기서 붉다.
+_expect_no_text '거뒀다' "release apply 성공 — 「태그를 거뒀다」 문면이 없다"
+_expect_no_log '^docker image rm ' "release apply 성공 — docker image rm 호출이 0 이다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+_release_run
+_expect_rc 0 "release dry-run 성공 — 종료 코드 0"
+if command grep -qE '\[계획\].* build --no-cache app web proxy ml-serving$' "$T/out"; then
+  _ok "release dry-run — 계획 줄이 build --no-cache 를 싣는다"
+else
+  _bad "release dry-run — 계획 줄에 build --no-cache 가 없다"
+fi
+_release_expect_no_advice
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 — 위생 스텁의 종료 코드 1 을 그대로 낸다"
+release_tag_message="prod-release: 실패(exit 1) — 이 실행이 붙인 release 태그 ${RELEASE_TAG} 를 거뒀다. 원인을 고친 뒤 **같은 태그로 다시** 돌릴 수 있다"
+if command grep -qF -- "$release_tag_message" "$T/err"; then
+  _ok "release 게이트 실패 — 「태그를 거뒀다」 기존 문면을 한 글자도 바꾸지 않는다"
+else
+  _bad "release 게이트 실패 — 기존 태그 정리 문면이 없거나 달라졌다"
+fi
+_expect_log "^docker image rm bidvector/app:${RELEASE_TAG}\$" "release 게이트 실패 — 이 실행이 붙인 태그를 거둔다(위 성공 갈래의 0 이 공허하지 않다)"
+_release_expect_advice "$PREV_SHA"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+rm -f "$RELEASE_STATE/releases/$RELEASE_CURRENT.manifest"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + 현행 release 의 manifest 없음 — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+
+_release_fixture "$RELEASE_CURRENT" notasha
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + manifest 의 git_sha 가 40 자 커밋이 아님 — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+_expect_no_text 'git checkout --detach' "release — 읽지 못한 커밋으로는 되돌림 명령을 보이지 않는다"
+
+_release_fixture - -
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + current 없음 — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+
+_release_fixture "$RELEASE_CURRENT" "$RELEASE_HEAD"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + current 커밋 == HEAD — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+printf 'release=%s\ngit_sha=%s\n' "$RELEASE_TAG" "$RELEASE_HEAD" > "$RELEASE_STATE/releases/$RELEASE_TAG.manifest"
+_release_run
+_expect_rc 1 "release dry-run 의 중복 manifest 실패 — 종료 코드 1"
+_release_expect_advice "$PREV_SHA"
+
 # **가짜 git 의 기대 루트는 그 트리다** — 래퍼가 `git -C "$BIDVECTOR_PROD_REPO_ROOT"` 를 부르고 그
 # 값이 가짜 트리이므로, 기대 루트를 맞추지 않으면 그 호출이 exit 98 로 끝나 단언이 **다른 사유로**
 # 참이 된다(「거꾸로 단언 둘」의 설계 그대로다).
