@@ -40,7 +40,9 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
 머리말(바깥·안 실행 · 단계 머리 함수)은 위 `SCRIPT_PREAMBLE` 이 글자로 들고 있다. 그 **든 글자** 뒤에
 지어낸 본문과 끝 단계 줄을 붙여 임시 디렉터리에서 돌리고 종료 코드를 단언한다(`END_WITNESS_CASES`).
 재는 것은 「마지막으로 돈 단계 머리가 끝 단계인가」 하나이고, 재는 자리가 그 셸의 **밖**이라 안에서
-일어난 일의 종류에 매이지 않는다 — 금지할 줄을 세지 않는다.
+일어난 일의 종류에 매이지 않는다 — 금지할 줄을 세지 않는다. 그 **끝 이름은 한 자리다**(D-7): 스크립트의
+마지막 단계 머리 줄이 든 끝 이름과 다르거나 없으면 어긋남(1)이다. 그 줄은 버리는 꼴이라 견주는 열에 없고
+이름은 머리말 쪽에만 글자로 있어, 한 자리만 고친 저자가 그러지 않으면 전건의 **끝에서야** 붉음을 본다.
 
 **막지 않는 것**(경계):
   ① 이 파일 자신이나 든 집합·든 수를 고치는 저자 — 리뷰가 본다.
@@ -254,7 +256,7 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 18
+NEGATIVE_CONTROLS = 19
 # 구문 검사의 시간 상한 — 넘으면 판정 불가다(D-29).
 SYNTAX_TIMEOUT_SECONDS = 10
 CONDITION_CASE_COUNT = 11
@@ -632,6 +634,7 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
     seen: list[str] = []
     section: str | None = None
     workdir = "."
+    last_step: str | None = None  # **마지막으로 버린 단계 머리의 이름**(D-7)
 
     for number, raw in enumerate(raw_lines, start=1):
         line = raw  # **다듬지 않는다**(D-20) — 분류에만 아래 `body` 를 쓴다
@@ -655,6 +658,9 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         if _STEP_HEADER.fullmatch(body):
             # 같은 사유로, 버리기 전에 **앞이 끝난 프로그램인가**를 묻는다(D-25 ⓐ).
             check_syntax("\n".join(raw_lines[: number - 1]), f"{path}:{number} 앞")
+            # 버리기 전에 **이름을 든다**(D-7) — 끝 증인이 견주는 이름이 머리말 쪽에만 있으면, 이 줄을
+            # 한 자리만 고친 저자는 게이트의 초록을 보고 전건의 끝에서야 붉음을 본다.
+            last_step = body[len('_step "') : -1]
             continue
         if _CD_SHAPE.search(body):
             raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
@@ -668,6 +674,16 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         violations.append(
             "  스크립트 머리말이 이 게이트가 든 것과 다르다 — 절 밖의 줄은 어느 job 도 돌지 않는다:\n"
             + "\n".join(difflib.ndiff(list(SCRIPT_PREAMBLE), preamble))
+        )
+    # **끝 단계의 이름은 한 자리다**(D-7) — 그 이름은 머리말이 글자로 들고, 실행 때 증인이 견주는 것은
+    # **마지막으로 돈 단계 머리**다. 그래서 스크립트의 마지막 단계 머리 줄이 그 이름이어야 한다. 이 줄이
+    # 없거나 다르면 전건은 **끝에서** 1 로 끝난다(닫힌 쪽) — 그 붉음을 18 분 뒤가 아니라 여기서 낸다.
+    end_step = _end_step_name(SCRIPT_PREAMBLE)
+    if last_step != end_step:
+        violations.append(
+            "  스크립트의 마지막 단계 머리 줄이 머리말이 든 끝 단계의 이름이 아니다 — "
+            f"찾음 {last_step!r} · 듦 {end_step!r}"
+            "(그대로 두면 전건이 끝 단계에 닿지 못한 채 0 으로 끝났다며 1 로 끝난다)"
         )
     return columns, violations
 
@@ -952,11 +968,23 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     #    게이트는 통과 문면이 아니라 **판정 불가**로 선다. 이 행이 없으면 하네스가 공허해져도 조용하다.
     verdict_line = '  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then'
     if verdict_line not in SCRIPT_PREAMBLE:
-        raise Unmeasurable("음성 대조 — 든 머리말에서 끝 증인의 판정 줄을 찾지 못했다")
+        raise Unmeasurable(
+            "음성 대조 — 든 머리말에서 끝 증인의 판정 줄을 찾지 못했다"
+            "(머리말과 든 글자를 함께 고쳤으면 이 대조의 앵커도 같이 옮겨라)"
+        )
     weakened = tuple(
         "  if false; then" if line == verdict_line else line for line in SCRIPT_PREAMBLE
     )
     plants.append(("판정 줄을 무력화한 든 머리말", None, None, weakened, 2))
+
+    # ⑲ **끝 단계의 이름을 한 자리만 고친다**(D-7) — 그 줄은 버리는 꼴이라 열에 없고 이름은 머리말
+    #    쪽에만 글자로 있었다. 앞 판은 이 심기에 **exit 0** 이었고(code-review EW-M-1 실측) 전건은
+    #    18 분 뒤 끝에서 붉었다.
+    end_line = f'_step "{_end_step_name(SCRIPT_PREAMBLE)}"'
+    renamed = text.replace(f"\n{end_line}", '\n_step "심은 끝 이름"', 1)
+    if renamed == text:
+        raise Unmeasurable("음성 대조 — 스크립트에서 마지막 단계 머리 줄을 찾지 못했다")
+    plants.append(("이름을 바꾼 마지막 단계 머리 줄", None, renamed, None, 1))
 
     codes = []
     for what, planted_doc, planted_script, planted_preamble, want in plants:
