@@ -74,13 +74,25 @@ LABEL org.bidvector.baseimage="eclipse-temurin:21-jre-noble@sha256:cd35bb3385964
 # `locales` 는 **이 베이스에 설치돼 있다**(실측) — 그래서 상향 목록과 하한 행 양쪽에 든다. 자매
 # 이미지에는 설치돼 있지 않아 거기서는 양쪽에서 빠진다(그 파일의 같은 자리에 실측과 사유).
 #
+# chore(2026-12-17) — `CVE-2026-150246`(HIGH, shadow 계열 둘 `login`·`passwd`
+# 1:4.13+dfsg1-4ubuntu3.2)이 **세 번째로** 같은 자리를 붉혔다. 처음 본 자리는 PR 이 아니라
+# 스캔이 PR 의 필수 경로에서 제 워크플로로 옮겨 간 첫날(PR #274)의 **운영 release 걸음의
+# 취약점 게이트**다. 같은 식별자는 하루 앞선 2026-12-16 회차가 ml-serving 에서 닫았다.
+# **베이스 상향으로는 닫히지 않는다** — 같은 태그의 최신 index 는 `sha256:cd35bb33…`에서
+# `sha256:db4cf613…`으로 움직였지만 그 이미지의 둘도 1:4.13+dfsg1-4ubuntu3.2 이다(실측).
+# 수정판 **1:4.13+dfsg1-4ubuntu3.4** 은 `noble-updates`·`noble-security` 에 있고(고정 베이스에서
+# `apt-cache policy` 의 Candidate 로 둘 다 실측), 둘 다 이 베이스에 이미 깔려 있다. ubuntu 쪽은
+# upstream 성분 `4.13` 그대로 revision 만 오른다 — 자매 이미지의 `4.13` → `4.13.1` 과 다르다.
+# 아래 `groupadd`·`useradd` 가 이 꾸러미의 계정 도구를 쓰며 상향 **뒤**에 돈다.
+#
 # **이 stage 에만 둔다** — builder stage 는 jar 를 푸는 자리이고 그 layer 는 출하 이미지에 없다.
 RUN set -eu; \
     apt-get -o Acquire::Retries=3 update -qq; \
-    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0t64 libc6 libc-bin locales; \
+    apt-get -o Acquire::Retries=3 install --only-upgrade -y --no-remove --no-install-recommends apt libapt-pkg6.0t64 libc6 libc-bin locales login passwd; \
     for floor in 'apt 2.8.4ubuntu0.1 CVE-2026-109518' 'libapt-pkg6.0t64 2.8.4ubuntu0.1 CVE-2026-109518' \
                  'libc6 2.39-0ubuntu8.13 CVE-2026-136270' 'libc-bin 2.39-0ubuntu8.13 CVE-2026-136270' \
-                 'locales 2.39-0ubuntu8.13 CVE-2026-136270'; do \
+                 'locales 2.39-0ubuntu8.13 CVE-2026-136270' \
+                 'login 1:4.13+dfsg1-4ubuntu3.4 CVE-2026-150246' 'passwd 1:4.13+dfsg1-4ubuntu3.4 CVE-2026-150246'; do \
         set -- $floor; \
         cur="$(dpkg-query -f '${Version}' -W "$1")"; \
         dpkg --compare-versions "$cur" ge "$2" \
