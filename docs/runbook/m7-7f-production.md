@@ -416,8 +416,32 @@ sudo systemctl start bidvector-cert-check.service  # 한 번 즉시 돌려 결�
 > **이 어휘를 처음 든 release 가 빼는 조작까지 싣는다** — M18 은 한 번에 반입하기로 했으므로
 > (운영자 결정 2026-12-09) 서버 걸음과 화면 걸음이 같은 release 에 든다. 그러므로 **그 release 부터 곧바로**
 > 잔재가 생길 수 있다고 보고 ② 를 센다(앞 판은 「처음 든 release 에는 조작이 화면에 없다 · 잔재는 화면
-> 걸음이 든 release 부터」라 적었는데, 걸음을 나눠 반입하는 세계의 이야기였다). 세는 질의 둘과 실패하는
-> 읽기의 전수는 `reports/evidence/m18/18e/rollback.md` 가 든다.
+> 걸음이 든 release 부터」라 적었는데, 걸음을 나눠 반입하는 세계의 이야기였다). 세는 질의는 아래 소절이
+> 싣고, 실패하는 읽기의 전수는 `reports/evidence/m18/18e/rollback.md` 가 든다.
+
+**M18/18E 잔재를 세고 판정한다.** ① 은 `bid_case` 의 현 상태가 `REMOVED_FROM_BID_BOX` 인 건 수,
+② 는 `bid_case_transition` 에서 그 낱말이나 빼기·되살리기 명령이 든 전이 줄의 수다. `<저장소>` 가 현재
+release 커밋이고 이 SQL 파일이 HEAD 에 있는 release 커밋에서 다음 한 호출로 실행한다.
+
+```bash
+cd <저장소>
+bash tools/census/run-readonly.sh tools/census/bid-case-removal-rollback.sql
+```
+
+출력은 ① · ② 차례의 수 두 줄이다. **판정은 둘째 수 ② 하나다.** ② 가 0 이면 코드만 되돌려도 되고,
+0 이 아니면 그 어휘를 아는 판으로만 되돌린다. 첫째 수 ① 은 피해의 크기일 뿐 되돌림의 조건이 아니다.
+
+```sql
+-- ① 현 상태의 잔재 — **피해 범위를 가른다**. 사용자 조작으로 0 이 될 수 있다
+--    (그 건들을 입찰함으로 되살리면 된다). 되돌림의 조건이 아니다.
+SELECT count(*) FROM bid_case WHERE state = 'REMOVED_FROM_BID_BOX';
+
+-- ② 타임라인의 잔재 — **이것이 판정이다**. append-only 라 0 으로 만들 수 없다.
+--    되살려도 줄이 하나 더 늘 뿐이고, ① 을 0 으로 만드는 조치가 이 수를 더 올린다.
+SELECT count(*) FROM bid_case_transition
+ WHERE 'REMOVED_FROM_BID_BOX' IN (from_state, to_state)
+    OR command IN ('REMOVE_FROM_BID_BOX', 'RESTORE_TO_BID_BOX');
+```
 
 **M16/16E 보다 앞선 release 로 되돌릴 때는 선행 걸음이 하나 있다 — 아래 명령보다 먼저 한다.**
 그 release 의 compose 는 ml-serving 을 `profiles: ["ml"]` 뒤에 두므로 `up -d` 가 **떠 있는 그 컨테이너를
