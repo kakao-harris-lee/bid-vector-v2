@@ -1,5 +1,5 @@
 # 새 CVE 공시가 관계없는 PR 의 필수 check 를 붉이지 않게 취약점 스캔을 분리한다.
-# 예약 실패는 저장소 주인에게, push 실패는 민 사람에게 GitHub 실패 통지가 간다.
+# 예약 run 의 실패 통지는 그 cron 을 마지막으로 고친 사람에게(그 사람의 통지 설정에 매인다), push 의 것은 민 사람에게 간다.
 # 운영 반입 앞의 release 게이트는 같은 스캔을 그대로 돌고 실패하면 멈춘다.
 # 앞 스캔이 붉어도 나머지 스캔은 각자의 조건이 맞으면 돌고, 하나라도 붉으면 job 도 붉다.
 name: vuln-scan
@@ -12,8 +12,8 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
-      - 'Dockerfile'
       - '**/Dockerfile'
+      - '**/*.Dockerfile'
       - 'docker/**'
       - 'ml-engine/uv.lock'
       - 'ml-engine/pyproject.toml'

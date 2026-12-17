@@ -854,7 +854,8 @@ probe 가 **하지 않는 것**: 개찰 갈래를 켜지 않는다(축 다섯이
 
 별도 `vuln-scan` 워크플로가 이미지 넷을 만든 뒤 **취약점 게이트**를 돈다. 도는 때는 예약 ·
 main 의 push · 손 실행 · 이미지 입력과 스캔 설정을 만지는 PR 이다. PR 에서는 비필수 check 로 보이고,
-예약 실패는 저장소 주인에게, push 실패는 민 사람에게 GitHub 실패 통지가 간다. 예약 실행의 실제
+예약 run 의 실패 통지는 **그 cron 을 마지막으로 고친 사람**에게(그 사람의 Actions 통지 설정에 매인다),
+push 의 것은 민 사람에게 간다. 예약 실행의 실제
 빈도는 보장하지 않는다. CI `container` job 은 이미지 빌드와 위생 게이트를 그대로 지킨다.
 
 **대상은 넷이다** — 취약점 `S-22d`(ml-serving) · `S-22e`(앱) · `S-22e2`(web) ·
@@ -873,9 +874,11 @@ web·proxy 두 파일은 같은 갈래(`runtime.kind=caddy-site`)를 쓰고 **�
 
 첫 ml-serving 스캔은 조건이 없고, 나머지 셋은 취소되지 않았고 trivy 설치와 자기 이미지 빌드가
 성공했을 때 돈다. 앞 스캔이 붉어도 나머지 스캔은 각자의 조건이 맞으면 돌고, 하나라도 붉으면 run 도
-붉다. 그 조건식과 **스캔 step · job · 워크플로 뿌리가 지는 키의 집합**은
-`tools/vuln-scan-workflow-check.sh` 가 든 것과 같아야 한다 — 실패를 삼키는 키나 환경 값 · 셸을 달면
-CI `container` job 의 그 게이트가 붉다(면제의 자리는 §8.4 의 allowlist 하나다). job 에는 시간 상한이
+붉다. 그 조건식 · **job 의 step 열(차례까지)과 step 의 id** · **step · job · 워크플로 뿌리가 지는 키의
+집합**은 `tools/vuln-scan-workflow-check.sh` 가 든 것과 같아야 한다 — 실패를 삼키는 키나 환경 값 · 셸을
+달거나, step 을 옮기고 끼우고 지우면 CI `container` job 의 그 게이트가 붉다(조건을 진 스캔을 제 빌드
+앞으로 옮기면 그 스캔은 붉지 않고 **조용히 건너뛴다** — 차례를 드는 까닭이다. 면제의 자리는 §8.4 의
+allowlist 하나다). job 에는 시간 상한이
 있다(값의 정본은 워크플로다). 실행된 스캔이 하나라도 있으면 SBOM 보관 step 은 실패 뒤에도 돈다.
 
 SBOM 넷은 `S-22f` 가 artifact `sbom-cyclonedx` 로 올린다(보존 90일). **스캔이 막아도 올라가고,
@@ -1284,7 +1287,7 @@ docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml \
    `config/quality/image-hygiene-policy-web.properties`·`-proxy.properties` 와
    `config/quality/vuln-policy.properties` 의 kind 둘(`web`·`proxy`)이 그 자리다. 위생은 CI
    `container` job 의 `S-22b2`·`S-22b3` 가 매 PR 에 재고, 취약점은 `vuln-scan` 워크플로의
-   `S-22e2`·`S-22e3` 가 예약 · main push · 경로 필터에 걸린 PR 에서 잰다(§8.1). **남는 한 칸**: `apk`(패키지 관리자)는
+   `S-22e2`·`S-22e3` 가 예약 · main push · 손 실행 · 경로 필터에 걸린 PR 에서 잰다(§8.1). **남는 한 칸**: `apk`(패키지 관리자)는
    금지 목록에 **없다** — 런타임 사용자가 시스템 경로에 쓸 수 없고 `no-new-privileges` 가 걸려 설치가
    성립하지 않으며, 그 도구를 지우면 보통 패키지 DB 까지 지워져 **취약점 스캐너가 OS 패키지를
    열거하지 못한다**(그 상태의 「차단 0」은 맞춰 보지 않았다는 뜻이다). 사유는 두 정책 파일의 같은

@@ -55,8 +55,10 @@ else
   echo "워크플로 파일도 디렉터리도 아니다: $TARGET" >&2; exit 2
 fi
 
-# 양성 대조 하한 — **현 실측(2026-12-17, `ci.yml`): job 5 · step id 21 · `steps.<id>` 참조 22.**
-# 앞 실측은 2026-11-06 의 job 5 · id 15 · 참조 18 이었고, chore/ci-check-job-dedup 이 `check` job 의
+# 양성 대조 하한 — **현 실측(2026-12-17, 취약점 스캔 분리 뒤, `ci.yml`): job 5 · step id 16 · `steps.<id>` 참조 6.**
+# 이미지 취약점 스캔이 `vuln-scan.yml` 로 옮겨 가며 줄었다(그 파일: job 1 · step id 7 · 참조 11 · 합계: job 7 · id 23 · 참조 17).
+# 앞 실측은 같은 날 `ci.yml` 의 job 5 · step id 21 · `steps.<id>` 참조 22 였고, 그 앞은
+# 2026-11-06 의 job 5 · id 15 · 참조 18 이었다. chore/ci-check-job-dedup 이 `check` job 의
 # S-20 을 조건부로 돌리며 id 여섯(CI 전용 표지)과 조건식 참조 넷을 더했다. 그 앞은 2026-10-19 의
 # job 4 · id 14 · 참조 17 이고, M9/adr07-pitest 가 `mutation` job 을 더하며 셋이 하나씩 올랐다.
 # 하한은 **2026-10-19 실측의 절반(내림)이고 그대로 둔다** — 잡으려는 것은 「조금 줄었다」가 아니라

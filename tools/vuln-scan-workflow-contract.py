@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""취약점 스캔 워크플로의 D-4·D-8·D-10 구조 계약과 자기 음성 대조를 판정한다.
+"""취약점 스캔 워크플로의 D-4·D-8·D-10·D-11 구조 계약과 자기 음성 대조를 판정한다.
 
 종료 코드는 0 통과, 1 구조 위반, 2 판정 불가다. YAML 은 PyYAML 로 읽고,
 스캔 호출과 이미지 빌드 조리법은 파서가 준 문자열을 다듬지 않고 비교한다.
@@ -12,6 +12,7 @@ import shutil
 import sys
 import tempfile
 from collections.abc import Callable
+from itertools import zip_longest
 from typing import Any
 
 try:
@@ -67,13 +68,43 @@ SCAN_CONDITIONS = {
 }
 SBOM_NAME = "SBOM 보관 — CycloneDX, 이미지 넷 (S-22f)"
 SBOM_CONDITION = "${{ !cancelled() && steps.install_trivy.outcome == 'success' && (steps.scan_ml.outcome != 'skipped' || steps.scan_app.outcome != 'skipped' || steps.scan_web.outcome != 'skipped' || steps.scan_proxy.outcome != 'skipped') }}"
+CHECKOUT_ACTION = "actions/checkout"
+SETUP_JAVA_ACTION = "actions/setup-java"
+SETUP_GRADLE_ACTION = "gradle/actions/setup-gradle"
+UPLOAD_ARTIFACT_ACTION = "actions/upload-artifact"
+INSTALL_TRIVY_NAME = "install trivy"
+EXPECTED_STEP_MARKERS = (
+    CHECKOUT_ACTION,
+    SETUP_JAVA_ACTION,
+    SETUP_GRADLE_ACTION,
+    *BUILD_NAMES,
+    INSTALL_TRIVY_NAME,
+    *SCAN_NAMES.values(),
+    UPLOAD_ARTIFACT_ACTION,
+)
+EXPECTED_STEP_IDS = {
+    BUILD_NAMES[2]: "build_app",
+    BUILD_NAMES[3]: "build_web_proxy",
+    INSTALL_TRIVY_NAME: "install_trivy",
+    SCAN_NAMES["ml"]: "scan_ml",
+    SCAN_NAMES["app"]: "scan_app",
+    SCAN_NAMES["web"]: "scan_web",
+    SCAN_NAMES["proxy"]: "scan_proxy",
+}
+CHECKOUT_WITH = {"persist-credentials": False}
+SBOM_WITH = {
+    "name": "sbom-cyclonedx",
+    "path": "build/vuln-scan/*-sbom.cdx.json",
+    "retention-days": 90,
+    "if-no-files-found": "error",
+}
 ALLOWED_CONDITIONS = {
     SCAN_NAMES["app"]: SCAN_CONDITIONS["app"],
     SCAN_NAMES["web"]: SCAN_CONDITIONS["web"],
     SCAN_NAMES["proxy"]: SCAN_CONDITIONS["proxy"],
     SBOM_NAME: SBOM_CONDITION,
 }
-EXPECTED_NEGATIVE_CONTROLS = 43
+EXPECTED_NEGATIVE_CONTROLS = 51
 
 
 class StrictLoader(yaml.SafeLoader):
@@ -220,11 +251,62 @@ def check_step_keys(steps: list[dict[str, Any]], fails: list[str]) -> None:
             fail(fails, "ⓑ", f"{label} 의 if 가 계약의 조건식과 글자 그대로 같지 않다")
 
 
+def step_marker(step: dict[str, Any]) -> Any:
+    if "run" in step:
+        return step.get("name")
+    uses = step.get("uses")
+    if isinstance(uses, str):
+        return uses.split("@", 1)[0]
+    return None
+
+
+def check_step_contract(steps: list[dict[str, Any]], fails: list[str]) -> None:
+    markers = [step_marker(step) for step in steps]
+    missing = object()
+    for index, (expected, actual) in enumerate(
+        zip_longest(EXPECTED_STEP_MARKERS, markers, fillvalue=missing), start=1
+    ):
+        if expected != actual:
+            expected_text = "<없음>" if expected is missing else repr(expected)
+            actual_text = "<없음>" if actual is missing else repr(actual)
+            fail(
+                fails,
+                "ⓑ",
+                f"step 열이 든 열과 처음 갈리는 자리 — 색인 {index}(1 기준) · "
+                f"기대 {expected_text} · 실제 {actual_text}",
+            )
+            break
+
+    for index, (marker, step) in enumerate(zip(markers, steps), start=1):
+        expected_id = EXPECTED_STEP_IDS.get(marker) if isinstance(marker, str) else None
+        if (expected_id is None and "id" in step) or (
+            expected_id is not None and step.get("id") != expected_id
+        ):
+            expected_text = "<없음>" if expected_id is None else repr(expected_id)
+            actual_text = "<없음>" if "id" not in step else repr(step["id"])
+            fail(
+                fails,
+                "ⓑ",
+                f"step {index}({marker!r}) 의 id 가 다르다 — "
+                f"기대 {expected_text} · 실제 {actual_text}",
+            )
+
+    for marker, expected_with in (
+        (CHECKOUT_ACTION, CHECKOUT_WITH),
+        (UPLOAD_ARTIFACT_ACTION, SBOM_WITH),
+    ):
+        for step, actual_marker in zip(steps, markers):
+            if actual_marker == marker and step.get("with") != expected_with:
+                fail(
+                    fails,
+                    "ⓑ",
+                    f"{marker!r} step 의 with 가 다르다 — 기대 {expected_with!r} · "
+                    f"실제 {step.get('with')!r}",
+                )
+
+
 def check_scans(job: dict[str, Any], steps: list[dict[str, Any]], fails: list[str]) -> None:
     check_allowed_keys("스캔 job", job, SCAN_JOB_KEYS, fails)
-    for key in ("if", "continue-on-error"):
-        if key in job:
-            fail(fails, "ⓑ", f"스캔 job 에 {key} 가 있다")
     timeout = job.get("timeout-minutes")
     if type(timeout) is not int or timeout <= 0:
         fail(fails, "ⓑ", "스캔 job 의 timeout-minutes 가 양의 정수가 아니다")
@@ -237,17 +319,6 @@ def check_scans(job: dict[str, Any], steps: list[dict[str, Any]], fails: list[st
             fail(fails, "ⓑ", f"허용된 한 줄 전체 스캔 호출이 아니다: {run!r}")
             continue
         actual.add(SCAN_RUNS[run])
-        kind = SCAN_RUNS[run][1]
-        expected_if = SCAN_CONDITIONS[kind]
-        expected_keys = SCAN_STEP_KEYS if expected_if is None else SCAN_STEP_KEYS | {"if"}
-        check_allowed_keys(f"스캔 step {step.get('name')!r}", step, expected_keys, fails)
-        if expected_if is None:
-            if "if" in step:
-                fail(fails, "ⓑ", f"스캔 step {step.get('name')!r} 에 if 가 있다")
-        elif step.get("if") != expected_if:
-            fail(fails, "ⓑ", f"스캔 step {step.get('name')!r} 의 if 가 kind {kind!r} 의 계약과 다르다")
-        if "continue-on-error" in step:
-            fail(fails, "ⓑ", f"스캔 step {step.get('name')!r} 에 continue-on-error 가 있다")
     if actual != EXPECTED_SCANS:
         fail(
             fails,
@@ -271,20 +342,9 @@ def check_build_recipes(
             fail(fails, "ⓒ", f"{name} 의 run 값이 ci.yml container 와 글자 그대로 같지 않다")
 
 
-def check_permissions(document: dict[str, Any], steps: list[dict[str, Any]], fails: list[str]) -> None:
+def check_permissions(document: dict[str, Any], fails: list[str]) -> None:
     if document.get("permissions") != {"contents": "read"}:
         fail(fails, "ⓓ", "permissions 가 정확히 {contents: read} 가 아니다")
-    checkouts = [
-        step
-        for step in steps
-        if isinstance(step.get("uses"), str) and step["uses"].startswith("actions/checkout@")
-    ]
-    if not checkouts:
-        fail(fails, "ⓓ", "checkout step 이 없다")
-    for step in checkouts:
-        with_values = step.get("with")
-        if not isinstance(with_values, dict) or with_values.get("persist-credentials") is not False:
-            fail(fails, "ⓓ", "checkout 에 persist-credentials: false 가 없다")
 
 
 def check_ci_has_no_scan(document: dict[str, Any], fails: list[str]) -> None:
@@ -312,9 +372,10 @@ def evaluate(vuln_path: pathlib.Path, ci_path: pathlib.Path) -> tuple[int, list[
     check_allowed_keys("워크플로 뿌리", vuln, ROOT_KEYS, fails)
     check_triggers(vuln, fails)
     check_step_keys(vuln_steps, fails)
+    check_step_contract(vuln_steps, fails)
     check_scans(scan_job, vuln_steps, fails)
     check_build_recipes(vuln_steps, ci_steps, fails)
-    check_permissions(vuln, vuln_steps, fails)
+    check_permissions(vuln, fails)
     check_ci_has_no_scan(ci, fails)
     return (1 if fails else 0), fails
 
@@ -394,16 +455,58 @@ def widen_permissions(document: dict[str, Any]) -> None:
     document["permissions"]["issues"] = "write"
 
 
-def keep_checkout_credentials(document: dict[str, Any]) -> None:
+def checkout_step(document: dict[str, Any]) -> dict[str, Any]:
     _job, steps = job_steps(document, "scan")
-    checkout = next(step for step in steps if "actions/checkout@" in str(step.get("uses", "")))
-    checkout["with"]["persist-credentials"] = True
+    return next(step for step in steps if step_marker(step) == CHECKOUT_ACTION)
+
+
+def keep_checkout_credentials(document: dict[str, Any]) -> None:
+    checkout_step(document)["with"]["persist-credentials"] = True
 
 
 def edit_checkout_key(document: dict[str, Any], key: str, value: Any) -> None:
+    checkout_step(document)[key] = value
+
+
+def move_vuln_step(
+    document: dict[str, Any], name: str, target_name: str, *, after: bool = False
+) -> None:
     _job, steps = job_steps(document, "scan")
-    checkout = next(step for step in steps if "actions/checkout@" in str(step.get("uses", "")))
-    checkout[key] = value
+    step = named_step(steps, name)
+    steps.remove(step)
+    target = named_step(steps, target_name)
+    steps.insert(steps.index(target) + int(after), step)
+
+
+def insert_run_before(document: dict[str, Any], target_name: str) -> None:
+    _job, steps = job_steps(document, "scan")
+    target = named_step(steps, target_name)
+    steps.insert(steps.index(target), {"name": "끼워 넣은 step", "run": "true"})
+
+
+def swap_build_ids(document: dict[str, Any]) -> None:
+    _job, steps = job_steps(document, "scan")
+    app = named_step(steps, BUILD_NAMES[2])
+    web_proxy = named_step(steps, BUILD_NAMES[3])
+    app["id"], web_proxy["id"] = web_proxy["id"], app["id"]
+
+
+def move_build_app_id(document: dict[str, Any]) -> None:
+    _job, steps = job_steps(document, "scan")
+    app = named_step(steps, BUILD_NAMES[2])
+    boot_jar = named_step(steps, BUILD_NAMES[1])
+    boot_jar["id"] = app.pop("id")
+
+
+def edit_vuln_step_with(
+    document: dict[str, Any], name: str, key: str, value: Any
+) -> None:
+    _job, steps = job_steps(document, "scan")
+    named_step(steps, name)["with"][key] = value
+
+
+def edit_checkout_with(document: dict[str, Any], key: str, value: Any) -> None:
+    checkout_step(document)["with"][key] = value
 
 
 # 이름 · 심는 법 · 기대 코드 · 기대 단언 · 대상 · 변경 함수가 한 행이다.
@@ -446,11 +549,19 @@ MUTATIONS = [
     ("⑥ ci.yml 에 스캔 호출을 되살린다", 1, "ⓔ", "ci", restore_ci_scan),
     ("⑦ 스캔 호출에 인자를 더한다", 1, "ⓑ", "vuln", lambda d: edit_scan_run(d, SCAN_NAMES["ml"], " --debug")),
     ("⑦ 스캔 정책 경로를 바꾼다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step(d, SCAN_NAMES["ml"], "run", "./tools/vuln-scan-check.sh bidvector/ml-serving:local ml-serving config/quality/other.properties")),
+    ("⑪ 앱 스캔 step 을 앱 이미지 빌드 앞으로 옮긴다", 1, "ⓑ", "vuln", lambda d: move_vuln_step(d, SCAN_NAMES["app"], BUILD_NAMES[2])),
+    ("⑪ 앱 이미지 빌드를 스캔 넷 뒤로 옮긴다", 1, "ⓑ", "vuln", lambda d: move_vuln_step(d, BUILD_NAMES[2], SCAN_NAMES["proxy"], after=True)),
+    ("⑪ SBOM 보관 step 을 지운다", 1, "ⓑ", "vuln", lambda d: delete_step(d, SBOM_NAME)),
+    ("⑪ 빌드와 스캔 사이에 run step 하나를 끼운다", 1, "ⓑ", "vuln", lambda d: insert_run_before(d, SCAN_NAMES["ml"])),
+    ("⑪ 두 빌드 step 의 id 를 맞바꾼다", 1, "ⓑ", "vuln", swap_build_ids),
+    ("⑪ build_app id 를 bootJar step 으로 옮긴다", 1, "ⓑ", "vuln", move_build_app_id),
+    ("⑪ checkout 의 with 에 ref 를 더한다", 1, "ⓑ", "vuln", lambda d: edit_checkout_with(d, "ref", "436f6a16d")),
+    ("⑪ SBOM 의 if-no-files-found 를 ignore 로 바꾼다", 1, "ⓑ", "vuln", lambda d: edit_vuln_step_with(d, SBOM_NAME, "if-no-files-found", "ignore")),
     ("⑧ 새 워크플로를 지운다", 2, "", "delete", lambda d: None),
     ("⑨ 스캔 실패를 || true 로 삼킨다", 1, "ⓑ", "vuln", lambda d: edit_scan_run(d, SCAN_NAMES["ml"], " || true")),
     ("⑨ 스캔 호출을 여러 줄로 바꾼다", 1, "ⓑ", "vuln", lambda d: edit_scan_run(d, SCAN_NAMES["ml"], "\n")),
     ("⑩ permissions 를 넓힌다", 1, "ⓓ", "vuln", widen_permissions),
-    ("ⓓ checkout 자격을 보존한다", 1, "ⓓ", "vuln", keep_checkout_credentials),
+    ("ⓓ checkout 자격을 보존한다", 1, "ⓑ", "vuln", keep_checkout_credentials),
 ]
 
 
@@ -504,7 +615,7 @@ def main() -> int:
         passed = negative_controls(vuln_path, ci_path)
         print(
             "vuln-scan-workflow-check: OK — 트리거 · 도는 때의 꼴 · 받는 키 집합 · 모든 step 의 키 · "
-            "스캔 집합과 그 조건식 · 시간 상한 · "
+            "step 열과 id · checkout/SBOM with · 스캔 집합과 그 조건식 · 시간 상한 · "
             f"빌드 조리법 · 최소 권한 · CI 분리 · 음성 대조 {passed}건 전부 기대 코드"
         )
         return 0
