@@ -852,12 +852,17 @@ probe 가 **하지 않는 것**: 개찰 갈래를 켜지 않는다(축 다섯이
 
 ### 8.1 무엇이 어디서 도는가
 
-CI `container` job 이 이미지를 만든 뒤 위생 게이트에 이어 **취약점 게이트**를 돈다. **대상은 넷이다**
-(M7/7F-local D-7F-1 로 둘에서 늘었다) — 위생 `S-22a`(ml-serving) · `S-22b`(앱) · `S-22b2`(web) ·
-`S-22b3`(프록시), 취약점 `S-22d`(ml-serving) · `S-22e`(앱) · `S-22e2`(web) · `S-22e3`(프록시). 넷 다
-같은 스크립트 `tools/vuln-scan-check.sh` 에 이미지 참조 · 이미지 kind · 정책 파일
-`config/quality/vuln-policy.properties` 를 인자로 준다. 기본값은 없다 — **어느 정책으로 판정했는지가
-명령에 보인다**(위생 게이트와 같은 규율).
+별도 `vuln-scan` 워크플로가 이미지 넷을 만든 뒤 **취약점 게이트**를 돈다. 도는 때는 예약 ·
+main 의 push · 손 실행 · 이미지 입력과 스캔 설정을 만지는 PR 이다. PR 에서는 비필수 check 로 보이고,
+예약 run 의 실패 통지는 **그 cron 을 마지막으로 고친 사람**에게(그 사람의 Actions 통지 설정에 매인다),
+push 의 것은 민 사람에게 간다. 예약 실행의 실제
+빈도는 보장하지 않는다. CI `container` job 은 이미지 빌드와 위생 게이트를 그대로 지킨다.
+
+**대상은 넷이다** — 취약점 `S-22d`(ml-serving) · `S-22e`(앱) · `S-22e2`(web) ·
+`S-22e3`(프록시). 넷 다 같은 스크립트 `tools/vuln-scan-check.sh` 에 이미지 참조 · 이미지 kind ·
+정책 파일 `config/quality/vuln-policy.properties` 를 인자로 준다. 기본값은 없다 — **어느 정책으로
+판정했는지가 명령에 보인다**(위생 게이트와 같은 규율). 운영 반입 앞의 `tools/prod-release.sh` 도
+같은 스캔을 돌고 실패하면 release 를 멈춘다.
 
 **위생 쪽 정책 파일은 이미지마다 하나**다(`image-hygiene-policy{,-app,-web,-proxy}.properties`).
 web·proxy 두 파일은 같은 갈래(`runtime.kind=caddy-site`)를 쓰고 **값만** 다르다 — 판정 형태가 같은
@@ -867,9 +872,14 @@ web·proxy 두 파일은 같은 갈래(`runtime.kind=caddy-site`)를 쓰고 **�
 게이트는 이미지에서 CycloneDX SBOM 을 먼저 만들고, **그 SBOM 을 입력으로** 스캔한다. 이미지를 두 번
 읽지 않으므로 보관한 SBOM 과 판정 대상이 어긋날 자리가 없다.
 
-**스캔들은 서로를 막지 않는다** — ml-serving 이 막아도 앱 스캔은 돈다(앱 이미지 빌드가 성공했다면).
-한 회차에서 이미지들의 판정을 다 보기 위해서다. 그러지 않으면 수정 라운드가 쪼개진다. web·proxy 의
-조건은 **자기 빌드·자기 위생**만 본다(다른 이미지의 스캔을 보지 않는다 — 같은 사유의 더 좁은 형태).
+첫 ml-serving 스캔은 조건이 없고, 나머지 셋은 취소되지 않았고 trivy 설치와 자기 이미지 빌드가
+성공했을 때 돈다. 앞 스캔이 붉어도 나머지 스캔은 각자의 조건이 맞으면 돌고, 하나라도 붉으면 run 도
+붉다. 그 조건식 · **job 의 step 열(차례까지)과 step 의 id** · **step · job · 워크플로 뿌리가 지는 키의
+집합**은 `tools/vuln-scan-workflow-check.sh` 가 든 것과 같아야 한다 — 실패를 삼키는 키나 환경 값 · 셸을
+달거나, step 을 옮기고 끼우고 지우면 CI `container` job 의 그 게이트가 붉다(조건을 진 스캔을 제 빌드
+앞으로 옮기면 그 스캔은 붉지 않고 **조용히 건너뛴다** — 차례를 드는 까닭이다. 면제의 자리는 §8.4 의
+allowlist 하나다). job 에는 시간 상한이
+있다(값의 정본은 워크플로다). 실행된 스캔이 하나라도 있으면 SBOM 보관 step 은 실패 뒤에도 돈다.
 
 SBOM 넷은 `S-22f` 가 artifact `sbom-cyclonedx` 로 올린다(보존 90일). **스캔이 막아도 올라가고,
 스캔이 아예 돌지 않은 회차에는 올리지 않는다** — 뒷부분이 중요하다: 빌드가 실패해 스캔까지 가지도
@@ -1097,9 +1107,12 @@ trivy 는 공식 릴리스 바이너리를 직접 받는다 — 버전 · 자산
 **버전을 올릴 때**: 새 버전의 자산을 받아 공식 체크섬 목록과 대조한 값을 `tool.trivy.sha256` 에 적고,
 `tool.trivy.version`·`tool.trivy.asset` 을 함께 고친다. 셋 중 하나만 고치면 설치가 그 자리에서 실패한다.
 
-취약점 DB 는 **실행마다 받는다**. 그래서 저장소를 건드리지 않은 PR 이 새 CVE 공시로 붉어질 수 있다 —
-그것은 결함이 아니라 이 게이트의 목적이다. 처방은 §8.3 둘 중 하나이고, 어느 DB 로 판정했는지는 요약
-줄의 `vuln-db-updated-at` 이 남긴다.
+취약점 DB 는 **실행마다 받는다**. 새 CVE 공시가 있어도 저장소를 건드리지 않은 PR 의 필수 check 는
+그 까닭으로 붉지 않는다. 붉는 자리는 `vuln-scan` 워크플로의 run 이고 GitHub 실패 통지가 간다.
+경로 필터에 걸려 PR 에서도 실행됐다면 그 결과는 비필수 check 로 보인다 — **머지하는 쪽은 필수만이
+아니라 뜬 check 전부를 읽는다**(필수가 아니므로 붉어도 GitHub 은 머지를 막지 않는다).
+**운영 반입 앞의 release 게이트는 그대로 멈춘다.** 처방은 §8.3 둘 중 하나이고, 어느 DB 로
+판정했는지는 요약 줄의 `vuln-db-updated-at` 이 남긴다.
 
 ### 8.7 이 절이 약속하지 않는 것
 
@@ -1272,8 +1285,9 @@ docker compose -f docker/compose.yaml -f docker/compose.local-tls.yaml \
    — 그 축은 화면이 들어오는 7E 의 스모크 자리다.
 4. **위생·취약점 게이트는 이 두 이미지를 본다**(D-7F-1 로 닫혔다 — 앞 판의 제한이 아니다).
    `config/quality/image-hygiene-policy-web.properties`·`-proxy.properties` 와
-   `config/quality/vuln-policy.properties` 의 kind 둘(`web`·`proxy`)이 그 자리이고, CI 의 네 step
-   (`S-22b2`·`S-22b3`·`S-22e2`·`S-22e3`)이 매 PR 에 돈다(§8.1). **남는 한 칸**: `apk`(패키지 관리자)는
+   `config/quality/vuln-policy.properties` 의 kind 둘(`web`·`proxy`)이 그 자리다. 위생은 CI
+   `container` job 의 `S-22b2`·`S-22b3` 가 매 PR 에 재고, 취약점은 `vuln-scan` 워크플로의
+   `S-22e2`·`S-22e3` 가 예약 · main push · 손 실행 · 경로 필터에 걸린 PR 에서 잰다(§8.1). **남는 한 칸**: `apk`(패키지 관리자)는
    금지 목록에 **없다** — 런타임 사용자가 시스템 경로에 쓸 수 없고 `no-new-privileges` 가 걸려 설치가
    성립하지 않으며, 그 도구를 지우면 보통 패키지 DB 까지 지워져 **취약점 스캐너가 OS 패키지를
    열거하지 못한다**(그 상태의 「차단 0」은 맞춰 보지 않았다는 뜻이다). 사유는 두 정책 파일의 같은

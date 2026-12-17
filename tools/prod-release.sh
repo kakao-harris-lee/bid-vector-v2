@@ -30,7 +30,7 @@ cd "$REPO_ROOT"
 . "$REPO_ROOT/tools/prod-env.sh"
 
 SERVICES=("${BIDVECTOR_PROD_SERVICES[@]}")
-# 서비스 → (위생 정책 · 취약점 kind). CI container job 의 S-22a~b3 · S-22d~e3 와 같은 대응이다.
+# 서비스 → (위생 정책 · 취약점 kind). CI container job 의 S-22a~b3 · vuln-scan 워크플로의 S-22d~e3 와 같은 대응이다.
 declare -A HYGIENE_POLICY=(
   [app]=config/quality/image-hygiene-policy-app.properties
   [web]=config/quality/image-hygiene-policy-web.properties
