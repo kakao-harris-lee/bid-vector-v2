@@ -68,7 +68,7 @@
 | git -C <저장소> checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git checkout "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/${REL}.manifest")"
 | git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/current).manifest")"
-| git diff --name-only "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/previous).manifest" 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
+| git diff --name-only "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/previous 2>/dev/null).manifest" 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
 | install -m 600 /dev/null /var/tmp/bidvector-collection-step3.log && \
 | ls -1 /var/lib/bidvector-v2-run-state/opening-notice-list/2026-W41.complete # 선행이 COMPLETE 로 끝났을 때만 있다
 | ls -1 /var/lib/bidvector-v2-run-state/opening/*.award-promoted | wc -l

@@ -5379,8 +5379,11 @@ echo "== release(prod-release.sh) — 캐시 없이 짓는가 · 실패한 뒤 �
 _mk_fake_tree "$T/release-tree" prod-release.sh
 # release 는 상태 잠금을 잡지 않으므로 prod-env.sh 도 잠금 자리를 바꾼 사본 대신 진짜 파일을 가리킨다.
 ln -sfn "$REPO_ROOT/tools/prod-env.sh" "$T/release-tree/tools/prod-env.sh"
-ln -sfn "$REPO_ROOT/config" "$T/release-tree/config"
-install -d -m 0755 "$T/release-bin"
+# 정책 파일은 진짜를 읽되 **allowlist 는 고정 fixture 로 가린다**(cr LOW) — preflight 가 「가장 이른 만료 14 일」을
+# 오늘 날짜로 재므로, 진짜 allowlist 에 등재가 들어오고 만료가 다가오는 날 이 절이 이 코드와 무관하게 붉는다.
+install -d -m 0755 "$T/release-tree/config/quality" "$T/release-bin"
+ln -sfn "$REPO_ROOT/config/quality/vuln-policy.properties" "$T/release-tree/config/quality/vuln-policy.properties"
+printf '# 등재 0 — release 거동 검사의 고정 fixture\n' > "$T/release-tree/config/quality/vuln-allowlist.properties"
 cat > "$T/release-bin/docker" <<'FAKERELEASEDOCKER'
 #!/usr/bin/env bash
 printf 'docker %s\n' "$*" >> "${SHIM_LOG:?}"
@@ -5434,7 +5437,7 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
   fi
 }
 _release_run() {
-  PATH="$T/release-bin:$PATH" SHIM_GIT_EXPECT_C= SHIM_GIT_HEAD="$RELEASE_HEAD" SHIM_STATE="$RELEASE_STATE" \
+  PATH="$T/release-bin:$PATH" SHIM_GIT_HEAD="$RELEASE_HEAD" \
   FAKE_RELEASE_HYGIENE_RC="${FAKE_RELEASE_HYGIENE_RC:-0}" FAKE_RELEASE_VULN_RC="${FAKE_RELEASE_VULN_RC:-0}" \
   FAKE_RELEASE_ENV_KEYS_RC="${FAKE_RELEASE_ENV_KEYS_RC:-0}" FAKE_RELEASE_GRADLEW_RC="${FAKE_RELEASE_GRADLEW_RC:-0}" \
     _run "$RELEASE_SH" "${RELEASE_ARGS[@]}" "$@"
@@ -5443,6 +5446,12 @@ _release_expect_advice() { # <현행 release 의 git_sha>
   _expect_text "현행 release 는 ${RELEASE_CURRENT} 이다" "release — 실패 안내가 현행 release 이름을 보인다"
   _expect_text "이 트리\(HEAD ${RELEASE_HEAD:0:12}\)는 .*주기 러너가 전제 실패" "release — 실패 안내가 HEAD 와 주기 러너 전제 실패를 보인다"
   _expect_text "git checkout --detach $1" "release — 실패 안내가 현행 release 의 40자 커밋으로 되돌리는 명령을 보인다"
+  # 위 셋은 stdout 과 stderr 를 함께 읽는다 — 안내가 stdout 으로 새는 판은 여기서 잡는다(cr MEDIUM).
+  if command grep -qE 'prod-release: 현행 release 는|git checkout --detach' "$T/out"; then
+    _bad "release — 실패 안내가 stdout 으로 샜다(stderr 로만 가야 한다)"
+  else
+    _ok "release — 실패 안내는 stderr 로만 간다(stdout 에 0)"
+  fi
 }
 _release_expect_no_advice() {
   _expect_no_text 'prod-release: 현행 release 는' "release — 이 갈래는 트리 되돌림 안내를 내지 않는다"
@@ -5459,6 +5468,9 @@ else
   _bad "release apply — --no-cache 없는 compose 빌드 호출이 ${release_build_without_cache} 개다"
 fi
 _release_expect_no_advice
+# 성공한 release 의 태그는 남는다(vr M-1) — 합친 EXIT trap 이 끝에서 태그를 거두는 판은 여기서 붉다.
+_expect_no_text '거뒀다' "release apply 성공 — 「태그를 거뒀다」 문면이 없다"
+_expect_no_log '^docker image rm ' "release apply 성공 — docker image rm 호출이 0 이다"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 _release_run
@@ -5479,7 +5491,20 @@ if command grep -qF -- "$release_tag_message" "$T/err"; then
 else
   _bad "release 게이트 실패 — 기존 태그 정리 문면이 없거나 달라졌다"
 fi
+_expect_log "^docker image rm bidvector/app:${RELEASE_TAG}\$" "release 게이트 실패 — 이 실행이 붙인 태그를 거둔다(위 성공 갈래의 0 이 공허하지 않다)"
 _release_expect_advice "$PREV_SHA"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+rm -f "$RELEASE_STATE/releases/$RELEASE_CURRENT.manifest"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + 현행 release 의 manifest 없음 — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+
+_release_fixture "$RELEASE_CURRENT" notasha
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패 + manifest 의 git_sha 가 40 자 커밋이 아님 — 종료 코드 1 을 유지한다"
+_release_expect_no_advice
+_expect_no_text 'git checkout --detach' "release — 읽지 못한 커밋으로는 되돌림 명령을 보이지 않는다"
 
 _release_fixture - -
 FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply

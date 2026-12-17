@@ -208,7 +208,7 @@ else
   # 켜지 않게 됐고(빌드 대상은 `${SERVICES[@]}` 가 이름으로 든다), 남겨 두면 위 dry-run 이 운영자에게
   # 실재하지 않는 프로필을 계획으로 찍는다.
   # 2026-12-18: 러너는 캐시 없이 짓고 release 는 캐시의 낡은 OS 꾸러미 layer 를 꺼내, 같은 커밋의
-  # 스캔이 초록인데 release 게이트가 붉었다 — 캐시 없이 짓는 실측은 넷 병렬 73초다.
+  # 스캔이 초록인데 release 게이트가 붉었다 — 캐시 없이 짓는 값은 이 장비에서 70 초 남짓이다(실측).
   BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" build --no-cache "${SERVICES[@]}"
 fi
 

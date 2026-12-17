@@ -114,7 +114,8 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 - release 태그는 다시 쓰지 않는다(이미 있으면 거부). `:local` 태그는 건드리지 않는다.
 - allowlist 의 가장 이른 만료가 14일 안이면 release 가 멈춘다 — 6E runbook §8.5 의 만료 처리 먼저.
 - release 는 이미지를 **캐시 없이** 짓는다. 2026-12-18 에는 러너는 캐시 없이 지었는데 release 가 낡은 OS
-  꾸러미 layer 를 꺼내 같은 커밋의 스캔이 초록인 채 release 게이트가 붉었다. 이 장비에서 넷 병렬 빌드는 73초로 실측했다.
+  꾸러미 layer 를 꺼내 같은 커밋의 스캔이 초록인 채 release 게이트가 붉었다. 그 값은 이 장비에서 70 초 남짓이다
+  (2026-12-18 실측 — 캐시 없는 빌드 72 초 · bootJar 와 게이트 여덟까지 합 3 분 48 초).
 
 **release 가 실패했을 때.** 게이트가 멈추면 태그는 스크립트가 거두지만 **`<저장소>` 는 방금 당긴 새 커밋에 남는다**.
 주기 러너는 「HEAD == 현행 release 의 커밋」을 단언하므로 그대로 두면 다음 타이머부터 전제 실패(3)로 선다
@@ -203,10 +204,11 @@ _2026-11-22 사건: rel-99f2fb259890 과 rel-5a2f98ba7402 를 개발 checkout �
 감시 · §「주기 실행」의 실패 경보). 사본은 자동으로 따라오지 않는다.
 
 ```bash
-git diff --name-only "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/previous).manifest" 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
+git diff --name-only "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/previous 2>/dev/null).manifest" 2>/dev/null || echo HEAD)" HEAD -- tools/prod-cert-check.sh tools/prod-alert-telegram.sh
 ```
 
-`previous` 에 든 것은 release 이름이다 — 커밋은 그 manifest 가 든다(2026-12-18 반입에서 관측).
+`previous` 에 든 것은 release 이름이다 — 커밋은 그 manifest 가 든다(2026-12-18 반입에서 관측). `previous` 나 그
+manifest 가 없으면 `HEAD` 로 물러서 빈 출력이고, manifest 에 `git_sha` 줄이 없으면 git 이 붉게 선다(조용히 넘어가지 않는다).
 
 **반입 뒤 — 이 release 가 표를 들였으면 조사 역할을 다시 친다**(§20.2). 새 표는 `bash
 tools/census/apply-readonly-role.sh --apply` 를 다시 칠 때까지 조사 질의에 읽히지 않는다. 안 쳐도
