@@ -16,14 +16,54 @@
 # 같은 라운드에서 `check` job 의 S-20 은 **조건부**가 됐다: main 의 push 와 이 스크립트·그 워크플로·
 # 그 게이트를 만진 PR 에서만 이 스크립트가 통째로 돈다.
 #
+# **chore 2026-12-17 — 이 스크립트는 「끝까지 갔다」는 증인을 스스로 든다.** 머리말이 자기 자신을 한 번
+# 더 띄운다(바깥 → 안). 바깥은 임시 파일 하나를 만들어 그 경로와 **자기 PID** 를 환경으로 넘기고 안이
+# 끝나기를 앞쪽에서 기다린다. 안의 단계 머리 함수는 불릴 때마다 그 단계의 이름을 그 파일에 덮어쓴다.
+# 안이 0 이 아닌 코드로 끝나면 바깥은 그 코드를 **그대로** 내고, 0 인데 그 파일의 마지막 이름이 끝
+# 단계가 아니면 사유를 적고 1 로 끝난다 — **0 은 이제 「끝 단계까지 돌았다」를 뜻한다**.
+# 까닭: step 끝의 흐름·상태 줄(종료 따위)을 워크플로와 이 스크립트 두 쪽에 **같게** 두면 job 은 step
+# 마다 새 셸이라 전부 돌지만 이 스크립트는 한 셸이라 거기서 **조용히 0 으로 끝났다**(PR #269 verifier
+# 실측 — 외부 호출 37 → 13 인데 초록이었고, 등식 게이트는 열이 같아 보지 못한다). 금지할 줄을 세지
+# 않는다 — 재는 것은 「마지막으로 돈 단계 머리가 끝 단계인가」 하나이고, 재는 자리가 그 셸의 **밖**이다.
+# 단계 머리 함수가 쓰기 **앞에** 「지금의 부모가 그 PID 인가」를 보는 까닭은 바깥만 밖에서 죽은 경우다 —
+# 그때 판정할 바깥이 없으므로 안도 다음 단계 머리에서 멈춘다(한 프로세스이던 때와 같은 거동: 돌던 명령
+# 하나는 마치고 뒤 단계는 돌지 않는다). 그 거동은 `tools/one-command-parity.py` 가 **든 머리말을 매 실행
+# 돌려서** 잰다 — 머리말을 고치려면 두 자리를 고쳐야 한다.
+#
 # 각 단계 실패를 삼키지 않는다(우회 (5)) — `set -euo pipefail` + 파이프 미사용(각 명령을
 # 독립 스텝으로 실행, `PIPESTATUS` 확인이 필요한 파이프가 없다).
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ONE_COMMAND_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
 cd "$REPO_ROOT"
 
+ONE_COMMAND_END_STEP="완료 — Kotlin 전건 + Python 전건 + web 전건 통과"
+if [ -z "${ONE_COMMAND_STEP_FILE:-}" ]; then
+  ONE_COMMAND_STEP_FILE="$(mktemp "${TMPDIR:-/tmp}/one-command-step.XXXXXX")"
+  export ONE_COMMAND_STEP_FILE
+  export ONE_COMMAND_OUTER_PID="$$"
+  _inner_rc=0
+  bash "$ONE_COMMAND_SELF" || _inner_rc=$?
+  _last_step="$(cat "$ONE_COMMAND_STEP_FILE" 2>/dev/null || true)"
+  rm -f "$ONE_COMMAND_STEP_FILE"
+  [ "$_inner_rc" = 0 ] || exit "$_inner_rc"
+  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then
+    echo "전건이 끝 단계에 닿지 못한 채 0 으로 끝났다 — 마지막으로 돈 단계: ${_last_step:-<없음>}" >&2
+    exit 1
+  fi
+  exit 0
+fi
+
 _step() {
+  if [ -n "${ONE_COMMAND_OUTER_PID:-}" ]; then
+    _now_parent="$(awk '$1 == "PPid:" { print $2 }' "/proc/$$/status" 2>/dev/null || true)"
+    if [ "$_now_parent" != "$ONE_COMMAND_OUTER_PID" ]; then
+      echo "바깥 실행(PID ${ONE_COMMAND_OUTER_PID})이 더 이상 내 부모가 아니다 — 지금의 부모: ${_now_parent:-<읽지 못함>}. 끝 증인이 설 수 없어 여기서 멈춘다" >&2
+      exit 1
+    fi
+  fi
+  printf '%s\n' "$1" > "$ONE_COMMAND_STEP_FILE"
   echo ""
   echo "== one-command-check: $1 =="
 }

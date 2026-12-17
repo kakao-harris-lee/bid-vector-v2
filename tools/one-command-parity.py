@@ -36,6 +36,14 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
     적는다). 통과 문면의 수는 **실제로 돈 것**에서 오고, 든 수와 다르면 판정 불가다(글자 상수였을
     때는 대조를 꺼도 같은 문면이 찍혔다).
 
+**끝 증인도 매 실행 잰다**(chore 2026-12-17): 그 스크립트의 0 이 「끝 단계까지 돌았다」를 뜻하게 하는
+머리말(바깥·안 실행 · 단계 머리 함수)은 위 `SCRIPT_PREAMBLE` 이 글자로 들고 있다. 그 **든 글자** 뒤에
+지어낸 본문과 끝 단계 줄을 붙여 임시 디렉터리에서 돌리고 종료 코드를 단언한다(`END_WITNESS_CASES`).
+재는 것은 「마지막으로 돈 단계 머리가 끝 단계인가」 하나이고, 재는 자리가 그 셸의 **밖**이라 안에서
+일어난 일의 종류에 매이지 않는다 — 금지할 줄을 세지 않는다. 그 **끝 이름은 한 자리다**(D-7): 스크립트의
+마지막 단계 머리 줄이 든 끝 이름과 다르거나 없으면 어긋남(1)이다. 그 줄은 버리는 꼴이라 견주는 열에 없고
+이름은 머리말 쪽에만 글자로 있어, 한 자리만 고친 저자가 그러지 않으면 전건의 **끝에서야** 붉음을 본다.
+
 **막지 않는 것**(경계):
   ① 이 파일 자신이나 든 집합·든 수를 고치는 저자 — 리뷰가 본다.
   ② 두 쪽에서 **같이** 약하게 바꾼 명령 — 각 게이트가 받을 일이다.
@@ -46,17 +54,22 @@ acceptance 는 그 게이트를 한 번도 돌리지 않았다). `check` job 이
      「한쪽만 고치는 일」이 아니라 워크플로를 일부러 고치는 저자다 — 리뷰가 본다.
   ⑤ `uses` step — `run` 이 없으면 열에 들지 않는다(로컬 액션은 핀 게이트가 잡는다).
   ⑥ **조용히 덜 도는 꼴** — step 경계의 실행 상태와 흐름. 두 쪽에 **같은** 줄을 두어도 job 은 step 마다
-     새 셸이라 전부 돌고, 스크립트는 한 셸이라 거기서 조용히 끝난다(끝 표지가 없으면 **0 으로 끝난다**).
-     열은 같으므로 이 게이트는 보지 못하고, **스크립트를 통째로 도는 자리에서도 보이지 않는다**. 이
-     게이트가 만든 꼴이 아니라 계약이 처음부터 뺀 부류이고(게이트가 없던 때도 같다), 닫는 길은 금지를
-     세는 쪽이 아니라 **스크립트가 「끝까지 갔다」는 양성 증인을 스스로 드는 쪽**이다(후속으로 넘겼다).
+     새 셸이라 전부 돌고, 스크립트는 한 셸이라 거기서 조용히 끝난다. 열은 같으므로 이 게이트의 **등식**
+     은 보지 못한다. 그 가운데 **「0 으로 끝나면서 끝 단계에 닿지 못하는」 쪽은 닫혔다**(chore
+     2026-12-17 — 그 스크립트가 끝 증인을 스스로 들고, 이 게이트가 든 머리말을 매 실행 돌려 잰다. 위
+     「끝 증인도 매 실행 잰다」). 남는 것은 넷이다: ⓐ **끝까지 가면서 뒤 명령의 거동을 바꾸는 줄**
+     (오류를 삼키는 설정 따위 — 조용히 끝나는 것이 아니라 붉어야 할 것이 초록이 되는 꼴이고, 끝 증인이
+     재는 축이 아니다) ⓑ 증인을 **위조**하는 저자(끝 단계의 단계 머리를 일찍 부르는 것 · 그 임시 파일에
+     직접 쓰는 것) ⓒ 그 환경 값을 미리 넣어 **바깥 실행을 건너뛰는** 호출 ⓓ 머리말과 이 파일을 함께
+     고치는 저자(글자 등식이 들어 두 자리다 — 리뷰가 본다).
   ⑦ **든 입력 밖에서만 갈리는 조건 step 의 가지** — 하네스의 env 에 없는 값(`GITHUB_ACTIONS` 같은
      러너 표지)으로 갈리게 고치면, 하네스에서는 든 거동이 나고 러너에서는 다르다. 든 입력을 늘리는
      것으로는 끝이 없다 — 저자 모델 밖(게이트를 지나가려고 지어낸 꼴)이고 리뷰가 본다.
 
 **종료 코드는 선례와 같다 — `0 통과 · 1 어긋남 · 2 판정 불가`.** 「어긋났다」만 1 이다. 깨진 YAML ·
 없는 job · 절 머리 없음 · 모르는 `cd` 꼴 · 식으로 적은 작업 디렉터리 · **모르는 키** · 한쪽 열이 빔 ·
-조건 step 의 거동이 든 것과 다름 · 자기 대조가 든 수만큼 돌지 않음은 전부 2 다. **본 판정을 먼저
+조건 step 의 거동이 든 것과 다름 · **끝 증인의 거동이 든 것과 다름** · 자기 대조가 든 수만큼 돌지
+않음은 전부 2 다. **본 판정을 먼저
 돌려 그 2 를 가른 뒤** 음성 대조를 돈다 — 차례가 반대였을 때 깨진 입력이 traceback 과 1 로 끝났다.
 재지 못한 것은 통과가 아니다.
 
@@ -135,8 +148,35 @@ CI_ONLY_IDS: dict[str, frozenset[str]] = {
 SCRIPT_PREAMBLE: tuple[str, ...] = (
     "set -euo pipefail",
     'REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"',
+    'ONE_COMMAND_SELF="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"',
     'cd "$REPO_ROOT"',
+    'ONE_COMMAND_END_STEP="완료 — Kotlin 전건 + Python 전건 + web 전건 통과"',
+    'if [ -z "${ONE_COMMAND_STEP_FILE:-}" ]; then',
+    '  ONE_COMMAND_STEP_FILE="$(mktemp "${TMPDIR:-/tmp}/one-command-step.XXXXXX")"',
+    "  export ONE_COMMAND_STEP_FILE",
+    '  export ONE_COMMAND_OUTER_PID="$$"',
+    "  _inner_rc=0",
+    '  bash "$ONE_COMMAND_SELF" || _inner_rc=$?',
+    '  _last_step="$(cat "$ONE_COMMAND_STEP_FILE" 2>/dev/null || true)"',
+    '  rm -f "$ONE_COMMAND_STEP_FILE"',
+    '  [ "$_inner_rc" = 0 ] || exit "$_inner_rc"',
+    '  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then',
+    '    echo "전건이 끝 단계에 닿지 못한 채 0 으로 끝났다 — 마지막으로 돈 단계:'
+    ' ${_last_step:-<없음>}" >&2',
+    "    exit 1",
+    "  fi",
+    "  exit 0",
+    "fi",
     "_step() {",
+    '  if [ -n "${ONE_COMMAND_OUTER_PID:-}" ]; then',
+    '    _now_parent="$(awk \'$1 == "PPid:" { print $2 }\' "/proc/$$/status" 2>/dev/null || true)"',
+    '    if [ "$_now_parent" != "$ONE_COMMAND_OUTER_PID" ]; then',
+    '      echo "바깥 실행(PID ${ONE_COMMAND_OUTER_PID})이 더 이상 내 부모가 아니다 — 지금의 부모:'
+    ' ${_now_parent:-<읽지 못함>}. 끝 증인이 설 수 없어 여기서 멈춘다" >&2',
+    "      exit 1",
+    "    fi",
+    "  fi",
+    "  printf '%s\\n' \"$1\" > \"$ONE_COMMAND_STEP_FILE\"",
     '  echo ""',
     '  echo "== one-command-check: $1 =="',
     "}",
@@ -216,11 +256,47 @@ CONDITION_CASES: tuple[tuple[str, str, int | str, str], ...] = (
 # 자기 대조의 **든 수** — 줄이면 통과 문면이 아니라 판정 불가로 선다(D-12). 수를 **표의 길이로**
 # 재면 표를 줄일 때 같이 줄어 항진 단언이 된다(실측: 입력 하나를 지워도 exit 0 이었다) — 그래서
 # 글자로 든다. 이 수와 표를 같이 고치는 것은 게이트 자신의 저자이고, 그 자리는 리뷰가 본다.
-NEGATIVE_CONTROLS = 17
+NEGATIVE_CONTROLS = 19
 # 구문 검사의 시간 상한 — 넘으면 판정 불가다(D-29).
 SYNTAX_TIMEOUT_SECONDS = 10
 CONDITION_CASE_COUNT = 11
 S20_COMMAND = "./tools/one-command-check.sh"
+
+# **끝 증인**(chore 2026-12-17) — 그 스크립트의 0 이 「끝 단계까지 돌았다」를 뜻하는지 **돌려서** 잰다.
+# 든 머리말 뒤에 지어낸 본문과 끝 단계 줄을 붙여 임시 디렉터리에서 돌리고 종료 코드를 단언한다. 금지할
+# 줄을 세지 않는다 — 재는 것은 「마지막으로 돈 단계 머리가 끝 단계인가」 하나이고, 재는 자리가 그 셸의
+# **밖**이라 안에서 일어난 일의 종류에 매이지 않는다. 지어낸 본문은 이 게이트의 상수다 — PR 의 글자를
+# 돌리지 않는다. (이름, 지어낸 본문 또는 특수 입력, 기대 종료 코드). `!0` 은 「0 이 아님」이다.
+END_WITNESS_CASES: tuple[tuple[str, str, int | str], ...] = (
+    # **비공허 대조** — 이것이 0 이 아니면 아래 전부가 공허하다.
+    ("본문이 아무것도 안 함", ":", 0),
+    ("본문 중간의 종료(0)", "exit 0", 1),
+    ("프로세스 바꿔치기", "exec true", 1),
+    ("실행 끄기", "set -n", 1),
+    ("오류 덫이 0 으로 끝냄 + 실패", "trap 'exit 0' ERR\nfalse", 1),
+    ("단계 머리 함수를 종료로 재정의하고 부름", '_step() { exit 0; }\n_step "재정의"', 1),
+    ("끝 단계 줄이 없음", "@no-end", 1),
+    ("본문이 실패", "false", "!0"),
+    # 바깥은 안의 코드를 **바꾸지 않는다** — 실패를 1 로 접으면 이 입력이 드러낸다.
+    ("본문이 특정 코드로 종료", "exit 42", 42),
+    # wheel 단계의 꼴 — 안의 종료 덫과 증인이 다투지 않는다(같은 셸의 종료 덫으로 재는 길을 고르지
+    # 않은 까닭이다. 셸에 종료 덫은 하나다).
+    (
+        "종료 덫을 거는 본문(wheel 단계의 꼴)",
+        '_probe="$(mktemp -d "${TMPDIR:-/tmp}/one-command-witness.XXXXXX")"\n'
+        "trap 'rmdir \"$_probe\"' EXIT",
+        0,
+    ),
+    # D-6 — 바깥이 사라진 뒤의 거동을 **시간에 매이지 않게** 잰다(실제로 바깥에만 신호를 보내는 꼴은
+    # 여기 넣지 않는다 — 시간에 매인 단언은 붉은 날이 생긴다). 안 실행을 직접 띄우되 「바깥의 PID」로
+    # 부모가 아닌 값을 준다 → 첫 단계 머리에서 멈춰야 한다(그 파일에 아무것도 쓰이지 않는다).
+    ("부모가 아닌 PID 로 직접 띄운 안 실행", "@wrong-parent", 1),
+)
+END_WITNESS_CASE_COUNT = 11
+# 하네스 한 입력의 시간 상한 — 넘으면 판정 불가다(D-3).
+END_WITNESS_TIMEOUT_SECONDS = 10
+# 「바깥의 PID」 자리에 주는 **부모가 아닌 값** — 어떤 프로세스의 부모도 될 수 없다.
+NOT_A_PARENT_PID = "0"
 
 
 class Unmeasurable(Exception):
@@ -558,6 +634,7 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
     seen: list[str] = []
     section: str | None = None
     workdir = "."
+    last_step: str | None = None  # **마지막으로 버린 단계 머리의 이름**(D-7)
 
     for number, raw in enumerate(raw_lines, start=1):
         line = raw  # **다듬지 않는다**(D-20) — 분류에만 아래 `body` 를 쓴다
@@ -581,6 +658,9 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         if _STEP_HEADER.fullmatch(body):
             # 같은 사유로, 버리기 전에 **앞이 끝난 프로그램인가**를 묻는다(D-25 ⓐ).
             check_syntax("\n".join(raw_lines[: number - 1]), f"{path}:{number} 앞")
+            # 버리기 전에 **이름을 든다**(D-7) — 끝 증인이 견주는 이름이 머리말 쪽에만 있으면, 이 줄을
+            # 한 자리만 고친 저자는 게이트의 초록을 보고 전건의 끝에서야 붉음을 본다.
+            last_step = body[len('_step "') : -1]
             continue
         if _CD_SHAPE.search(body):
             raise Unmeasurable(f"{path}:{number}: 이 게이트가 읽지 못하는 cd 꼴 — {body}")
@@ -594,6 +674,16 @@ def script_columns(path: Path) -> tuple[dict[str, Column], list[str]]:
         violations.append(
             "  스크립트 머리말이 이 게이트가 든 것과 다르다 — 절 밖의 줄은 어느 job 도 돌지 않는다:\n"
             + "\n".join(difflib.ndiff(list(SCRIPT_PREAMBLE), preamble))
+        )
+    # **끝 단계의 이름은 한 자리다**(D-7) — 그 이름은 머리말이 글자로 들고, 실행 때 증인이 견주는 것은
+    # **마지막으로 돈 단계 머리**다. 그래서 스크립트의 마지막 단계 머리 줄이 그 이름이어야 한다. 이 줄이
+    # 없거나 다르면 전건은 **끝에서** 1 로 끝난다(닫힌 쪽) — 그 붉음을 18 분 뒤가 아니라 여기서 낸다.
+    end_step = _end_step_name(SCRIPT_PREAMBLE)
+    if last_step != end_step:
+        violations.append(
+            "  스크립트의 마지막 단계 머리 줄이 머리말이 든 끝 단계의 이름이 아니다 — "
+            f"찾음 {last_step!r} · 듦 {end_step!r}"
+            "(그대로 두면 전건이 끝 단계에 닿지 못한 채 0 으로 끝났다며 1 로 끝난다)"
         )
     return columns, violations
 
@@ -609,7 +699,9 @@ def _column_diff(name: str, ci: Column, script: Column) -> list[str]:
     if lines:
         # 이 게이트는 「job 에만 있는 줄」을 붉혀 **스크립트에 같은 줄을 넣도록 유도한다**. 그 유도가
         # 조용히 덜 도는 꼴을 만들 수 있다(머리말 「막지 않는 것」의 **그 항목** — 번호가 아니라
-        # 이름으로 가리킨다: 「조용히 덜 도는 꼴」) — 그래서 물음을 함께 찍는다.
+        # 이름으로 가리킨다: 「조용히 덜 도는 꼴」) — 그래서 물음을 함께 찍는다. 그 물음의 앞쪽(거기서
+        # 끝내는가)은 이제 끝 증인이 받지만 **뒤쪽(뒤 명령의 거동을 바꾸는가)은 여전히 받지 않는다** —
+        # 그래서 줄을 줄이지 않는다.
         lines.append(
             "  두 쪽에 같은 줄을 넣기 전에: 그 줄이 스크립트를 거기서 끝내거나 뒤 명령의 거동을 바꾸는가"
         )
@@ -684,6 +776,7 @@ def _planted(
     script: Path,
     doc: dict[str, Any] | None = None,
     script_text: str | None = None,
+    preamble: tuple[str, ...] | None = None,
 ) -> int:
     with tempfile.TemporaryDirectory() as tmp:
         if doc is not None:
@@ -693,6 +786,12 @@ def _planted(
             script = Path(tmp) / "one-command-check.sh"
             script.write_text(script_text, encoding="utf-8")
         try:
+            if preamble is not None:
+                # **머리말을 심는 대조는 등식이 아니라 거동 하네스를 지난다**(D-4) — 그 하네스가 멈춰
+                # 서야(판정 불가) 끝 증인의 입력 열이 공허하지 않다. 멈추지 않으면 0 이 돌아가 심는
+                # 쪽의 기대와 달라진다.
+                end_witness_behaviour(preamble)
+                return 0
             return compare(workflow, script)[0]
         except Unmeasurable:
             # 심은 입력에 대해서는 **판정 불가도 기대할 수 있는 결과**다(받는 꼴 자체가 정해지지 않는
@@ -734,20 +833,22 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
                 return step
         raise Unmeasurable("음성 대조 — S-20 을 부르는 step 이 없다")
 
-    # (이름, 심은 워크플로, 심은 스크립트, 기대 코드). 대부분 1(어긋남)이고, 받는 꼴 자체가
-    # 정해지지 않는 심기는 2(판정 불가)다.
-    plants: list[tuple[str, dict[str, Any] | None, str | None, int]] = []
+    # (이름, 심은 워크플로, 심은 스크립트, 심은 머리말, 기대 코드). 대부분 1(어긋남)이고, 받는 꼴
+    # 자체가 정해지지 않는 심기와 **거동 하네스를 지나는 심기**는 2(판정 불가)다.
+    plants: list[
+        tuple[str, dict[str, Any] | None, str | None, tuple[str, ...] | None, int]
+    ] = []
 
     # ① job 에만 명령을 더한다 → 열이 달라야 한다.
     doc = _load()
     step = _first_compared(doc, "ml-engine")
     step["run"] = str(step["run"]).rstrip("\n") + "\n심은 줄\n"
-    plants.append(("job 에만 더한 명령", doc, None, 1))
+    plants.append(("job 에만 더한 명령", doc, None, None, 1))
 
     # ② 견주는 step 에 CI 전용 표지를 붙인다 → 열에서 빠지고 든 집합과도 달라야 한다.
     doc = _load()
     _first_compared(doc, "web")["id"] = f"{CI_ONLY_PREFIX}심은표지"
-    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None, 1))
+    plants.append(("견주는 step 에 붙인 CI 전용 표지", doc, None, None, 1))
 
     def _condition(doc: dict[str, Any]) -> dict[str, Any]:
         return _by_id(doc, CONDITION_JOB, CONDITION_STEP_ID)
@@ -764,7 +865,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     ):
         doc = _load()
         pick(doc)[key] = value
-        plants.append((name, doc, None, 1))
+        plants.append((name, doc, None, None, 1))
 
     # ⑦ 조건 step 의 `run` 에 가지를 하나 끼운다(첫 매치가 이기므로 경로 셋이 영원히 안 맞는다).
     doc = _load()
@@ -772,7 +873,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     condition["run"] = str(condition["run"]).replace(
         '  case "$path" in\n', '  case "$path" in\n    *) ;;\n', 1
     )
-    plants.append(("경로 셋을 영원히 비키는 가지", doc, None, 1))
+    plants.append(("경로 셋을 영원히 비키는 가지", doc, None, None, 1))
 
     # ⑧ 조건 step 을 그 출력을 읽는 step **뒤로 옮긴다**(D-15) — 옮기기만 하면 네 조건식이 아직 돌지
     #    않은 step 을 가리켜 빈 문자열이 되고, 모든 이벤트에서 S-20 이 조용히 사라지던 길이다.
@@ -783,14 +884,14 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
         raise Unmeasurable(f"음성 대조 — 조건 step 이 {len(moved)} 개다")
     steps.remove(moved[0])
     steps.append(moved[0])
-    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None, 1))
+    plants.append(("출력을 읽는 step 뒤로 옮긴 조건 step", doc, None, None, 1))
 
     # ⑨ 스크립트의 단계 머리 출력 뒤에 세미콜론으로 명령을 붙인다(D-10 의 축).
     text = script.read_text(encoding="utf-8")
     planted_text = text.replace('\n_step "', '\n_step "심은 줄"; exit 0\n_step "', 1)
     if planted_text == text:
         raise Unmeasurable("음성 대조 — 스크립트에 심을 자리를 찾지 못했다")
-    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text, 1))
+    plants.append(("단계 머리 출력 뒤에 붙인 명령", None, planted_text, None, 1))
 
     # ⑩ 한 job 에 같은 CI 전용 id 를 둘 둔다(D-17) — 목록이 아니라 집합으로 모으면 접혀서
     #    보이지 않고, 임의의 CI 전용 `run` step 하나가 들어온다. 받는 꼴이 어느 step 의
@@ -799,14 +900,14 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     steps = doc["jobs"]["web"]["steps"]
     twin = _by_id(doc, "web", f"{CI_ONLY_PREFIX}playwright-deps")
     steps.insert(steps.index(twin) + 1, {**twin, "run": 'echo 심은 줄'})
-    plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, 2))
+    plants.append(("같은 job 에 둘이 된 CI 전용 id", doc, None, None, 2))
 
     # ⑪ **줄 끝 공백**(D-20) — 역슬래시 **없는** 줄에 공백 하나. 앞 판의 대조는 줄 이음과 겹쳐 있어
     #    역슬래시 단언이 먼저 2 를 냈고 이 단언을 재지 않았다(verifier R4-2).
     blank_tail = text.replace("\nuv run lint-imports\n", "\nuv run lint-imports \n", 1)
     if blank_tail == text:
         raise Unmeasurable("음성 대조 — 스크립트에 줄 끝 공백을 심을 자리를 찾지 못했다")
-    plants.append(("줄 끝 공백 하나", None, blank_tail, 2))
+    plants.append(("줄 끝 공백 하나", None, blank_tail, None, 2))
 
     # ⑫ **두 쪽에 같은 줄 이음**을 넣고 그 뒤에 버리는 줄(단계 머리)을 둔다(D-21) — 열은 같은데
     #    bash 에서는 그 버린 줄이 앞 명령의 인자가 된다. 앞 판에서 0 이던 자리다.
@@ -818,7 +919,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if both_script == text:
         raise Unmeasurable("음성 대조 — 스크립트에 단계 머리 앞 줄 이음을 심을 자리를 찾지 못했다")
-    plants.append(("두 쪽에 같은 줄 이음 + 뒤의 버리는 줄", doc, both_script, 2))
+    plants.append(("두 쪽에 같은 줄 이음 + 뒤의 버리는 줄", doc, both_script, None, 2))
 
     # ⑬ **날 글자**에 줄 나눔 구분자를 심는다(D-22) — 글자 꼴 단언 자신의 음성 대조다. 그 단언을
     #    무력화하면 이 대조가 1 을 내지 못해 전체가 판정 불가로 선다.
@@ -827,7 +928,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if raw_planted == text:
         raise Unmeasurable("음성 대조 — 스크립트에 날 글자를 심을 자리를 찾지 못했다")
-    plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, 2))
+    plants.append(("날 글자에 심은 줄 나눔 구분자", None, raw_planted, None, 2))
 
     # ⑭ **here-doc 표지**(D-25 ⓒ) — 구문으로는 끝난 프로그램이라 그 글자 술어만 잰다.
     heredoc = text.replace(
@@ -835,7 +936,7 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if heredoc == text:
         raise Unmeasurable("음성 대조 — 스크립트에 here-doc 를 심을 자리를 찾지 못했다")
-    plants.append(("here-doc 표지", None, heredoc, 2))
+    plants.append(("here-doc 표지", None, heredoc, None, 2))
 
     # ⑮ **앞이 끝나지 않았다**(D-25 ⓐ) — 연산자 뒤에 주석을 붙이면 글자 술어는 지나가고 bash 는 다음
     #    줄을 같은 목록의 오른쪽으로 읽는다. 버리는 줄(단계 머리) 앞에 그 꼴을 둔다.
@@ -844,13 +945,13 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if unfinished == text:
         raise Unmeasurable("음성 대조 — 스크립트에 끝나지 않은 앞을 심을 자리를 찾지 못했다")
-    plants.append(("버리는 줄 앞이 끝나지 않음", None, unfinished, 2))
+    plants.append(("버리는 줄 앞이 끝나지 않음", None, unfinished, None, 2))
 
     # ⑯ **끝나지 않은 step**(D-25 ⓑ) — 견주는 step 의 `run` 이 같은 꼴로 열려 있다.
     doc = _load()
     opened = _first_compared(doc, "ml-engine")
     opened["run"] = str(opened["run"]).rstrip("\n") + "\nfalse && # 심은 주석\n"
-    plants.append(("끝나지 않은 견주는 step", doc, None, 2))
+    plants.append(("끝나지 않은 견주는 step", doc, None, None, 2))
 
     # ⑰ **`cd` 줄 앞이 끝나지 않았다**(D-29) — 단계 머리 앞을 재는 가지와 `cd` 앞을 재는 가지는 자리가
     #    다르다. 그 한 줄만 지워도 통과 문면이 그대로였다(verifier F-B).
@@ -859,11 +960,35 @@ def negative_control(workflow: Path, script: Path) -> list[int]:
     )
     if before_cd == text:
         raise Unmeasurable("음성 대조 — 스크립트에 `cd` 앞 끝나지 않음을 심을 자리를 찾지 못했다")
-    plants.append(("`cd` 줄 앞이 끝나지 않음", None, before_cd, 2))
+    plants.append(("`cd` 줄 앞이 끝나지 않음", None, before_cd, None, 2))
+
+    # ⑱ **끝 증인 하네스 자신의 음성 대조**(D-4) — 든 머리말에서 **판정 줄**(안이 0 으로 끝났을 때
+    #    마지막으로 돈 단계의 이름을 끝 단계와 견주는 자리)을 무력화한 꼴을 그 하네스에 준다. 그러면
+    #    끝 증인의 입력 가운데 「0 으로 끝나지만 끝 단계에 닿지 않는」 꼴들이 전부 0 이 되어야 하고,
+    #    게이트는 통과 문면이 아니라 **판정 불가**로 선다. 이 행이 없으면 하네스가 공허해져도 조용하다.
+    verdict_line = '  if [ "$_last_step" != "$ONE_COMMAND_END_STEP" ]; then'
+    if verdict_line not in SCRIPT_PREAMBLE:
+        raise Unmeasurable(
+            "음성 대조 — 든 머리말에서 끝 증인의 판정 줄을 찾지 못했다"
+            "(머리말과 든 글자를 함께 고쳤으면 이 대조의 앵커도 같이 옮겨라)"
+        )
+    weakened = tuple(
+        "  if false; then" if line == verdict_line else line for line in SCRIPT_PREAMBLE
+    )
+    plants.append(("판정 줄을 무력화한 든 머리말", None, None, weakened, 2))
+
+    # ⑲ **끝 단계의 이름을 한 자리만 고친다**(D-7) — 그 줄은 버리는 꼴이라 열에 없고 이름은 머리말
+    #    쪽에만 글자로 있었다. 앞 판은 이 심기에 **exit 0** 이었고(code-review EW-M-1 실측) 전건은
+    #    18 분 뒤 끝에서 붉었다.
+    end_line = f'_step "{_end_step_name(SCRIPT_PREAMBLE)}"'
+    renamed = text.replace(f"\n{end_line}", '\n_step "심은 끝 이름"', 1)
+    if renamed == text:
+        raise Unmeasurable("음성 대조 — 스크립트에서 마지막 단계 머리 줄을 찾지 못했다")
+    plants.append(("이름을 바꾼 마지막 단계 머리 줄", None, renamed, None, 1))
 
     codes = []
-    for what, planted_doc, planted_script, want in plants:
-        got = _planted(workflow, script, planted_doc, planted_script)
+    for what, planted_doc, planted_script, planted_preamble, want in plants:
+        got = _planted(workflow, script, planted_doc, planted_script, planted_preamble)
         if got != want:
             raise Unmeasurable(
                 f"음성 대조 실패 — 판정 경로가 {want} 를 내지 않는다(냈다: {got}): {what}"
@@ -998,6 +1123,75 @@ def condition_behaviour() -> int:
     return ran
 
 
+def _end_step_name(preamble: tuple[str, ...]) -> str:
+    """끝 단계의 이름은 **든 머리말 안에 한 번** 적힌다(D-1) — 하네스가 그 값을 거기서 읽는다.
+
+    두 벌로 들면 갈린다(하네스만 고친 저자가 지나가거나, 머리말만 고친 저자에게 공허한 입력이 간다).
+    """
+    marker = 'ONE_COMMAND_END_STEP="'
+    found = [line for line in preamble if line.startswith(marker) and line.endswith('"')]
+    if len(found) != 1:
+        raise Unmeasurable(
+            f"든 머리말에 끝 단계의 이름을 든 줄이 {len(found)} 개다 — 끝 증인을 잴 수 없다"
+        )
+    return found[0][len(marker) : -1]
+
+
+def end_witness_behaviour(preamble: tuple[str, ...]) -> int:
+    """**든 머리말을 돌려서** 끝 증인의 거동을 잰다 — 돈 경우의 수를 돌려준다(D-3).
+
+    일회 측정은 회귀를 막지 못한다(그 측정은 세션과 함께 죽는다). 그래서 게이트가 돌 때마다 든 글자
+    뒤에 지어낸 본문과 끝 단계 줄을 붙여 돌린다. 머리말을 **인자로** 받는 까닭은 하네스 자신의 자기
+    대조(D-4)다 — 판정 줄을 무력화한 머리말을 주면 이 함수가 멈춰 서야 한다.
+    """
+    end_step = _end_step_name(preamble)
+    head = "\n".join(preamble)
+    # 환경을 비운다 — **실행 경로와 로캘만**(D-3). 임시 파일의 자리(`TMPDIR`)는 주지 않는다: 머리말의
+    # 기본 자리로 가는 가지가 CI 와 같은 꼴이고, 그 파일은 바깥이 지운다.
+    env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "LC_ALL": "C"}
+    ran = 0
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp)
+        script = root / "one-command-check.sh"
+        step_file = root / "직접-띄운-안-실행의-단계-파일"
+        for name, body, want_rc in END_WITNESS_CASES:
+            tail = "" if body == "@no-end" else f'_step "{end_step}"\n'
+            made = "" if body.startswith("@") else body + "\n"
+            script.write_text(f"{head}\n{made}{tail}", encoding="utf-8")
+            run_env = dict(env)
+            if body == "@wrong-parent":
+                # 바깥을 건너뛰고 **안 실행을 직접** 띄운다(경계 ②의 호출 꼴) — 다만 「바깥의 PID」
+                # 자리에 부모가 아닌 값을 준다. 실행 비트에 매이지 않게 해석기를 앞에 세운다.
+                step_file.write_text("", encoding="utf-8")
+                run_env["ONE_COMMAND_STEP_FILE"] = str(step_file)
+                run_env["ONE_COMMAND_OUTER_PID"] = NOT_A_PARENT_PID
+            try:
+                done = subprocess.run(
+                    ["bash", str(script)],
+                    cwd=tmp,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                    env=run_env,
+                    timeout=END_WITNESS_TIMEOUT_SECONDS,
+                )
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise Unmeasurable(f"끝 증인의 거동을 잴 수 없다 — 입력({name}): {exc}") from exc
+            rc_ok = done.returncode != 0 if want_rc == "!0" else done.returncode == want_rc
+            if not rc_ok:
+                raise Unmeasurable(
+                    f"끝 증인의 거동이 든 것과 다르다 — 입력({name}): "
+                    f"exit {done.returncode}(듦 {want_rc})"
+                )
+            if body == "@wrong-parent" and step_file.read_text(encoding="utf-8"):
+                raise Unmeasurable(
+                    f"끝 증인 — 입력({name})이 첫 단계 머리를 지나 그 파일에 이름을 썼다"
+                    "(부모 검사가 서지 않는다)"
+                )
+            ran += 1
+    return ran
+
+
 def main() -> int:
     if len(sys.argv) != 3:
         sys.stderr.write(f"사용법: {sys.argv[0]} <ci.yml> <one-command-check.sh>\n")
@@ -1032,17 +1226,22 @@ def main() -> int:
     try:
         codes = negative_control(workflow, script)
         cases = condition_behaviour()
+        witness = end_witness_behaviour(SCRIPT_PREAMBLE)
         # 통과 문면의 수는 **실제로 돈 것**에서 온다(D-12) — 글자 상수였을 때는 대조를 꺼도 같은 문면이
         # 찍혔다. 든 수와 다르면 통과가 아니다. 이 비교도 **이 묶음 안**이다: 하네스 호출을 지우면
         # 이름이 없어 터지는데, 그것도 「재지 못한 것」이라 2 여야 한다(앞 판은 traceback 과 1 이었다).
-        if (len(codes), cases, len(CONDITION_CASES)) != (
+        if (len(codes), cases, len(CONDITION_CASES), witness, len(END_WITNESS_CASES)) != (
             NEGATIVE_CONTROLS,
             CONDITION_CASE_COUNT,
             CONDITION_CASE_COUNT,
+            END_WITNESS_CASE_COUNT,
+            END_WITNESS_CASE_COUNT,
         ):
             sys.stderr.write(
                 f"자기 대조가 든 수만큼 돌지 않았다 — 음성 대조 {len(codes)}(듦 {NEGATIVE_CONTROLS}) · "
-                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · 판정 불가\n"
+                f"조건 step 입력 {cases}·표 {len(CONDITION_CASES)}(듦 {CONDITION_CASE_COUNT}) · "
+                f"끝 증인 입력 {witness}·표 {len(END_WITNESS_CASES)}(듦 {END_WITNESS_CASE_COUNT}) · "
+                "판정 불가\n"
             )
             return 2
     except Unmeasurable as exc:
@@ -1059,7 +1258,8 @@ def main() -> int:
         f"one-command 등식 통과 — (작업 디렉터리, 명령 줄) {counted} 줄이 세 job 과 세 절에서 같은 열 · "
         f"CI 전용 id {sum(len(v) for v in CI_ONLY_IDS.values())} · 조건식을 든 step {CONDITION_IF_USES} · "
         f"음성 대조 {len(codes)} 전부 기대대로(어긋남 {codes.count(1)} · 판정 불가 {codes.count(2)}) · "
-        f"조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로"
+        f"조건 step 의 든 글자를 {cases} 입력으로 돌려 전부 기대대로 · "
+        f"끝 증인의 든 머리말을 {witness} 입력으로 돌려 전부 기대대로"
     )
     return 0
 
