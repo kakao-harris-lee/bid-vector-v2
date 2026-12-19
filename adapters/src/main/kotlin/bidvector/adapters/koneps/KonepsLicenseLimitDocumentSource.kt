@@ -23,8 +23,8 @@ import java.net.URI
  * `bsnsDivNm`·`indstrytyMfrcFldList`)는 사업자·개인 식별자가 아니다 — P-10 (a) masking 은
  * 개찰 축(`opengCorpInfo`·`bidwinnrNm`·`bidwinnrBizno`)에만 해당한다. 그래서 이 port 는
  * [mapMaskedOpeningItem]이 아니라 3B 의 [mapRawItem](전체 원문 보존 + COL-07 unknownFields
- * 계수)을 그대로 재사용한다 — 이 오퍼레이션 전용 계약 행을 새로 만들지 않는다(과잉 금지,
- * 설계 검토 (3)).
+ * 계수)을 그대로 재사용한다 — 이 오퍼레이션 전용 **masking** 계약 행을 새로 만들지 않는다(과잉
+ * 금지, 설계 검토 (3)).
  *
  * 「제한 없음」(resultCode `00`+`totalCount=0`)은 3B 의 envelope·pagination 기계가 이미
  * 「성공 + 빈 항목」으로 낸다 — `bidNtceOrd` 누락(resultCode `08`)은 3A `resultCodeCategories`
@@ -68,14 +68,16 @@ class KonepsLicenseLimitDocumentSource(
 }
 
 /**
- * 요건 행의 **원문이 그대로 뜻이 되는 칸 넷** — 키를 축어로 적지 않고 개념으로 적는 이유는 그 이름이
- * 계약의 것이기 때문이다.
+ * 요건 행의 **원문이 그대로 뜻이 되는 칸 다섯** — 키를 축어로 적지 않고 개념으로 적는 이유는 그
+ * 이름이 계약의 것이기 때문이다.
  *
  * 앞 둘은 **내용**이다: 그 텍스트가 면허·업종 **이름**이 된다(P-17 · 운영자 승인 2026-12-04).
- * 뒤 둘은 **식별자**다(수정 라운드 5 · Codex r4 high): 그 텍스트가 그룹과 행의 **이름**이 된다 —
- * 그룹은 커널에서 OR 이라 가짜 그룹 하나가 분기를 더 열고(가짜 충족 쪽), 순번은 V13 행 키의 한
- * 성분이라 지어진 값이 행을 가리키게 된다. 네 칸의 허용 꼴이 같으므로(**문자열 또는 없음**) 표가
- * 하나다 — 두 표로 가르면 같은 규칙이 두 자리에서 갈린다.
+ * 다음 둘은 **식별자**다(수정 라운드 5 · Codex r4 high): 그 텍스트가 그룹과 행의 **이름**이 된다 —
+ * 그룹은 커널에서 OR 이라 가짜 그룹 하나가 분기를 더 열고(가짜 충족 쪽), 순번은 행 키·중복 판정의
+ * 한 성분이라 지어진 값이 행을 가리키게 된다. 마지막 하나는 **요건 행에 그대로 적히는 상세**다
+ * (M19/19A D-5 · D-6): 판정이 읽지 않아도 그 텍스트는 요건 표의 한 칸에 **영구히** 남으므로
+ * `{"field":"토목"}` 이 그 칸의 값이 되는 길을 열지 않는다. 다섯 칸의 허용 꼴이 같으므로
+ * (**문자열 또는 없음**) 표가 하나다 — 두 표로 가르면 같은 규칙이 두 자리에서 갈린다.
  */
 private val REQUIREMENT_STRING_CONCEPTS =
     listOf(
@@ -83,6 +85,7 @@ private val REQUIREMENT_STRING_CONCEPTS =
         FieldConcept.PERMITTED_INDUSTRY_LIST,
         FieldConcept.LICENSE_LIMIT_GROUP_NUMBER,
         FieldConcept.LICENSE_LIMIT_SEQUENCE_NUMBER,
+        FieldConcept.INDUSTRY_MAIN_FIELD_LIST,
     )
 
 /**

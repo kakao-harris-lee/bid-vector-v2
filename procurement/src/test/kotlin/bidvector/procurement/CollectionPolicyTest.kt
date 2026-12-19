@@ -64,6 +64,7 @@ private val EXPECTED_ADOPTED_FIELD_RAW_NAMES: Set<String> =
         // `indstrytyLmtYn`(§1.5)은 그 서브콜을 할지 말지를 정한다.
         "lcnsLmtNm",
         "permsnIndstrytyList",
+        "indstrytyMfrcFldList",
         "indstrytyLmtYn",
         // M18/18C D-9 — 공고종류명(§1.5). 수집이 취소를 관측하는 유일한 입력이다.
         "ntceKindNm",
@@ -142,7 +143,7 @@ class CollectionPolicyTest {
      * D-4 의 변환이 갖고 그 규칙은 방향을 조용히 접지 않는다).
      */
     @Test
-    fun `면허제한 축 셋의 presentIn 과 성분 구분자 — D-3b · P-17`() {
+    fun `면허제한 축 넷의 presentIn 과 성분 구분자 — D-3b · P-17 · M19-19A`() {
         val contracts = RESOLVED_POLICY.fieldContracts
         val licenseLimit = setOf(SourceEndpoint.LICENSE_LIMIT_DETAIL)
 
@@ -151,6 +152,9 @@ class CollectionPolicyTest {
         contracts.contractFor(RawKey("permsnIndstrytyList"))!!.presentIn shouldBe licenseLimit
         contracts.contractFor(RawKey("permsnIndstrytyList"))!!.scale shouldBe FieldScale.DELIMITED_LIST
         contracts.contractFor(RawKey("permsnIndstrytyList"))!!.listComponentSeparator shouldBe '/'
+        contracts.contractFor(RawKey("indstrytyMfrcFldList"))!!.presentIn shouldBe licenseLimit
+        contracts.contractFor(RawKey("indstrytyMfrcFldList"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
+        contracts.contractFor(RawKey("indstrytyMfrcFldList"))!!.nullability shouldBe FieldNullability.OPTIONAL
         contracts.contractFor(RawKey("indstrytyLmtYn"))!!.presentIn shouldBe setOf(SourceEndpoint.NOTICE_LIST)
         contracts.contractFor(RawKey("indstrytyLmtYn"))!!.scale shouldBe FieldScale.OPAQUE_TEXT
     }
@@ -214,12 +218,14 @@ class CollectionPolicyTest {
      * 커널의 `RequirementSourceField` 갈림(허용업종 전용 그룹 = 결합 규칙 미결)이 사라진다.
      */
     @Test
-    fun `면허제한 축 개념 셋은 각자 자기 키 하나만 갖는다 — D-3b`() {
+    fun `면허제한 축 개념 넷은 각자 자기 키 하나만 갖는다 — D-3b · M19-19A`() {
         val contracts = RESOLVED_POLICY.fieldContracts
         contracts.contractsFor(FieldConcept.LICENSE_LIMIT_NAME).map { it.rawName } shouldBe
             listOf(RawKey("lcnsLmtNm"))
         contracts.contractsFor(FieldConcept.PERMITTED_INDUSTRY_LIST).map { it.rawName } shouldBe
             listOf(RawKey("permsnIndstrytyList"))
+        contracts.contractsFor(FieldConcept.INDUSTRY_MAIN_FIELD_LIST).map { it.rawName } shouldBe
+            listOf(RawKey("indstrytyMfrcFldList"))
         contracts.contractsFor(FieldConcept.INDUSTRY_RESTRICTION_FLAG).map { it.rawName } shouldBe
             listOf(RawKey("indstrytyLmtYn"))
     }

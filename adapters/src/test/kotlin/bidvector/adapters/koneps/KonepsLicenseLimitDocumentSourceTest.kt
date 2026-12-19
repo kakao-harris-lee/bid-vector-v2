@@ -72,14 +72,14 @@ class KonepsLicenseLimitDocumentSourceTest {
     }
 
     @Test
-    fun `미등재 응답 키(indstrytyMfrcFldList)는 COL-07 대로 unknownFields 로 계수된다 — 전체 원문 보존(masking 없음)`() {
+    fun `미등재 응답 키(zzNotAKonepsKey)는 COL-07 대로 unknownFields 로 계수된다 — 전체 원문 보존(masking 없음)`() {
         val body =
             KonepsEnvelopeFixtures.success(
                 listOf(
                     mapOf(
                         "bidNtceNo" to NOTICE_ID.number.value,
                         "bidNtceOrd" to "000",
-                        "indstrytyMfrcFldList" to "SYN-주력업종",
+                        "zzNotAKonepsKey" to "SYN-상류-어휘-밖",
                     ),
                 ),
                 totalCount = 1,
@@ -273,9 +273,11 @@ class KonepsLicenseLimitDocumentSourceTest {
         licenseNameJson: String = """"토목공사업"""",
         groupNoJson: String = """"1"""",
         serialNoJson: String = """"000001"""",
+        mainFieldsJson: String? = null,
     ): String =
         """{"bidNtceNo":"${NOTICE_ID.number.value}","bidNtceOrd":"000","lmtGrpNo":$groupNoJson,""" +
-            """"lmtSno":$serialNoJson,"lcnsLmtNm":$licenseNameJson}"""
+            """"lmtSno":$serialNoJson,"lcnsLmtNm":$licenseNameJson""" +
+            (mainFieldsJson?.let { ""","indstrytyMfrcFldList":$it""" } ?: "") + "}"
 
     /**
      * **차수 칸이 없는 행은 collection 경계에서 떨어진다**(수정 라운드 3 · Codex r2 high). 요청↔응답
@@ -346,6 +348,24 @@ class KonepsLicenseLimitDocumentSourceTest {
             batch.accounting.dropReasons shouldBe
                 mapOf(CollectionDropReason.CollectionMissingNoticeNumber to 1)
         }
+    }
+
+    @Test
+    fun `주력분야가 문자열이 아니면 그 항목은 계약 위반으로 떨어진다`() {
+        val batch = fetchRawRows(rawRowJson(mainFieldsJson = """{"field":"토목"}"""))
+
+        batch.items.shouldBeEmpty()
+        batch.accounting.dropped shouldBe 1
+        batch.accounting.dropReasons shouldBe
+            mapOf(CollectionDropReason.CollectionContractViolation(ContractViolationAxis.SCALE) to 1)
+    }
+
+    @Test
+    fun `주력분야가 JSON null 이면 떨어뜨리지 않고 부재로 둔다`() {
+        val batch = fetchRawRows(rawRowJson(mainFieldsJson = "null"))
+
+        batch.items.size shouldBe 1
+        batch.accounting.dropped shouldBe 0
     }
 
     @Test
