@@ -119,6 +119,11 @@ test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다',
   const cancelledRows = await search(page, CANCELLED_NOTICE);
   const cancelled = cancelledRows.find((one) => one.noticeNumber === CANCELLED_NOTICE);
   expect(cancelled, `검색이 ${CANCELLED_NOTICE} 를 내지 않았다`).toBeDefined();
+  // **씨앗이 실제로 취소 상태를 낳았는가**(cr NIT) — `ntceKindNm` 이 수집에서 전이를 일으키지
+  // 못하면 아래가 전부 「열림」인 공고를 재게 되고, 그래도 라벨 대조는 초록이다.
+  expect(cancelled!.status, '씨앗의 취소공고가 취소 상태로 서지 않았다 — 수집이 그 키를 읽지 못했다').toBe(
+    'Cancelled',
+  );
   const expectedLabel = NOTICE_STATUS_LABEL[cancelled!.status];
   expect(expectedLabel, `${cancelled!.status}: 여정 라벨 표에 그 상태의 문면이 없다`).toBeDefined();
 

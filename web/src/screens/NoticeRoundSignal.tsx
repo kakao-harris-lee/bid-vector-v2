@@ -1,6 +1,8 @@
 import { LinkButton } from '../components/Button';
 import { HIGHER_NOTICE_ROUND_TEXT, higherNoticeRoundLinkTextOf } from '../display/caseDisplay';
 
+import { worksheetPathOf } from './NoticeCard';
+
 /**
  * 「이 공고의 새 차수가 있습니다」 줄(M19/19C) — **담은 건의 화면 셋이 같은 줄을 그린다**
  * (입찰함 카드 · 결과 카드 · 워크시트). 사본을 세 벌 두면 한 자리만 고쳐도 아무것도 붉지 않고,
@@ -22,10 +24,9 @@ export function NoticeRoundSignal({
   return (
     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
       <span data-testid={`${testIdPrefix}-text`}>{HIGHER_NOTICE_ROUND_TEXT}</span>
-      <LinkButton
-        testId={`${testIdPrefix}-link`}
-        to={`/notices/${encodeURIComponent(noticeNumber)}/${encodeURIComponent(round)}`}
-      >
+      {/* 주소를 손으로 짓지 않는다(cr LOW) — 워크시트 경로의 꼴은 `worksheetPathOf` 한 자리다.
+          여기 싣는 차수는 **새 차수**다(이 건의 차수가 아니다). */}
+      <LinkButton testId={`${testIdPrefix}-link`} to={worksheetPathOf({ noticeNumber, noticeRound: round })}>
         {higherNoticeRoundLinkTextOf(round)}
       </LinkButton>
     </p>
