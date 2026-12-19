@@ -203,7 +203,8 @@ internal fun NoticeProjectionQueryPort.projectionOf(notice: NoticeKey): NoticePr
 /**
  * 공고 행이 **있다**는 사실과 그 행의 표시 칸 셋. 칸이 전부 nullable 인 것은 저장 층에서 그
  * 세 열이 nullable 이기 때문이고(`notice_title`(V14) · `demand_agency_name` ·
- * `notice_agency_name`(V7)), 없는 값을 지어내지 않는다.
+ * `notice_agency_name`(V7)), 없는 값을 지어내지 않는다. [status] 와 [latestRound] 는 그 셋과
+ * 성질이 다르다 — 행이 있으면 **언제나** 값이 있다.
  *
  * **이 값이 `null` 인 것과 칸이 `null` 인 것은 다른 사실이다.** 포트 결과 map 에 키가 없으면
  * 공고 행이 없고(보존 파기 또는 미수집 — 저장소에 묘비가 없어 둘을 가르지 못한다), 키가
@@ -216,6 +217,18 @@ data class NoticeProjection(
     val title: String?,
     val demandAgencyName: String?,
     val noticeAgencyName: String?,
+    /**
+     * 그 공고 행의 **저장된 상태**(M19/19C). 어휘를 이 층에서 좁히지 않는다 — 알림함이 같은 값을
+     * 같은 꼴(원문 문자열)로 내보내고, 번들이 아직 모르는 값을 화면이 **보이게** 내는 규율이
+     * 거기 서 있다.
+     */
+    val status: String,
+    /**
+     * 같은 공고번호로 **수집된 가장 높은 차수**. 이 행 자신이 그 모집단에 들므로 값이 없을 수
+     * 없다. 「그 건의 차수보다 높은가」는 여기서 정하지 않는다 — 이 포트는 건을 모르고, 그
+     * 비교는 건을 쥔 자리 한 곳이 한다.
+     */
+    val latestRound: String,
 )
 
 /**

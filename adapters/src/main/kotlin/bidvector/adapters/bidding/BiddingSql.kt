@@ -157,9 +157,15 @@ internal object BiddingSql {
      *
      * 키 열 둘을 **함께 뽑는다** — 결과 map 의 키 유무가 「공고 행이 있는가」를 나르므로,
      * 값 셋만 뽑으면 세 칸이 전부 NULL 인 행과 없는 행이 같아진다.
+     *
+     * **같은 번호의 가장 높은 차수를 함께 뽑는다**(M19/19C). 상관 스칼라 부분질의라 **바인드는
+     * 그대로 둘**이고, 읽는 표도 이 표 하나다. 차수는 제로패딩 세 자리라(`NoticeRound`)
+     * 사전식 `max()` 가 곧 수치 최대다 — 문자열을 수로 접지 않는다.
      */
     const val SELECT_NOTICE_PROJECTION =
-        "SELECT notice_number, notice_round, notice_title, demand_agency_name, notice_agency_name " +
+        "SELECT notice_number, notice_round, notice_title, demand_agency_name, notice_agency_name, status, " +
+            "(SELECT max(sibling.notice_round) FROM notice sibling " +
+            "WHERE sibling.notice_number = notice.notice_number) AS latest_notice_round " +
             "FROM notice " +
             "WHERE (notice_number, notice_round) IN (SELECT * FROM unnest(?::text[], ?::text[]))"
 }

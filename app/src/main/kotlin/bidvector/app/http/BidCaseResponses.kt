@@ -17,10 +17,14 @@ import bidvector.workflow.bidding.TimelineEntry
  * [overdue] 도 서버가 판정해 싣는다(계약 산출물 2 「서버가 한 시각 기준으로」) — 화면이 각자의
  * 시계로 재면 사용자마다 다른 답이 나온다.
  *
- * **공고 칸 넷은 저장된 값이 아니라 읽을 때 합쳐 온 값이다**(M14/14E) — 건은 공고를 FK 로
+ * **공고 칸들은 저장된 값이 아니라 읽을 때 합쳐 온 값이다**(M14/14E) — 건은 공고를 FK 로
  * 참조하지 않으므로(V21 머리말) 그 행이 없을 수 있다. 응답이 평탄해야 해서 표시 칸이
  * 납작해지는데, 그러면 「행이 없다」와 「행은 있고 제목 칸이 비었다」가 같은 `null` 셋이 된다 —
  * [noticeKnown] 이 그 구분을 들고 간다(알림함 `NotificationItem` 과 같은 꼴).
+ *
+ * [noticeStatus] 와 [higherNoticeRound] 는 그 공고의 **사실**이지 이 건의 상태가 아니다(M19/19C).
+ * 공고 행이 없으면 둘 다 `null` 이고, 그 `null` 은 「취소가 아니다」·「새 차수가 없다」가 아니라
+ * **모른다**는 뜻이다.
  */
 data class BidCaseResponse(
     val caseId: Long,
@@ -37,6 +41,8 @@ data class BidCaseResponse(
     val noticeTitle: String?,
     val demandAgencyName: String?,
     val noticeAgencyName: String?,
+    val noticeStatus: String?,
+    val higherNoticeRound: String?,
 ) {
     companion object {
         /** 「없음」의 어휘 — 빈 문자열이 아니라 **이름**이다. */
@@ -68,8 +74,23 @@ data class BidCaseResponse(
                 noticeTitle = view.notice?.title,
                 demandAgencyName = view.notice?.demandAgencyName,
                 noticeAgencyName = view.notice?.noticeAgencyName,
+                noticeStatus = view.notice?.status,
+                higherNoticeRound = higherRoundOf(view),
             )
         }
+
+        /**
+         * 「수집된 가장 높은 차수가 **이 건의 차수보다 높은가**」를 재는 **한 자리**(M19/19C).
+         * 화면이 차수를 다시 견주면 그 비교가 화면마다 살고, 하나만 고쳐도 아무것도 붉지 않는다.
+         *
+         * 차수는 제로패딩 세 자리 문자열이라(`NoticeRound`) 글자 비교가 곧 수 비교다. **같은
+         * 차수는 더 높은 차수가 아니다** — 가장 높은 차수가 제 차수와 같은 건이 흔하고(새 차수가
+         * 아직 없다), 그 자리에 값을 실으면 모든 건이 「새 차수가 있다」고 말한다.
+         *
+         * 공고 행이 없으면 `null` 이다 — 「새 차수 없음」으로 접지 않는다.
+         */
+        private fun higherRoundOf(view: BidCaseView): String? =
+            view.notice?.latestRound?.takeIf { it > view.case.notice.noticeRound.value }
     }
 }
 
