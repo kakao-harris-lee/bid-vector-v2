@@ -191,6 +191,67 @@ class RawRequirementConversionShapeTest {
         collection shouldBe RequirementCollection.CollectionFailed
     }
 
+    /**
+     * **중복은 요건 행이 아니라 원문 항목에서 잰다 ①**(수정 라운드 1 · vr M-1). 키를 요건 행의
+     * (그룹, 순번, **출처**)로 옮기는 변이는 이 두 항목을 **서로 다른 행**으로 보아 받아들인다 —
+     * 그러면 한 이름에 두 사실이 담긴다. 변이가 살아남던 자리다.
+     */
+    @Test
+    fun `같은 그룹과 순번인데 출처 칸만 다른 항목 둘도 수집 실패다 — D-3`() {
+        val collection =
+            convert(
+                requirementRow(serialNo = "000090", groupNo = "001", licenseName = "토목공사업"),
+                requirementRow(serialNo = "000090", groupNo = "001", permittedIndustries = "토목시설물축조업"),
+            )
+
+        collection shouldBe RequirementCollection.CollectionFailed
+    }
+
+    /**
+     * **중복은 요건 행이 아니라 원문 항목에서 잰다 ②**(같은 라운드 · 같은 finding). 읽지 못한 행은
+     * **그룹을 잃으므로**(`Unparsable` 에는 그 칸이 없다) 행에서 재면 다른 그룹의 두 항목이 서로
+     * 충돌로 보인다 — D-3 이 「원문 항목에서 한다」고 적은 사유가 이 경우다.
+     */
+    @Test
+    fun `그룹만 다르고 순번이 같은 읽지 못한 항목 둘은 함께 수집된다 — D-3`() {
+        val collection =
+            convert(
+                requirementRow(serialNo = "000091", groupNo = "001", licenseName = "1253/전기공사업"),
+                requirementRow(serialNo = "000091", groupNo = "002", licenseName = "1254/정보통신공사업"),
+            )
+
+        collection shouldBe
+            RequirementCollection.Collected(
+                listOf(RequirementRow.Unparsable(LmtSno("000091")), RequirementRow.Unparsable(LmtSno("000091"))),
+            )
+    }
+
+    /**
+     * **두 칸이 다 있고 둘 다 못 읽히면 읽지 못한 행이 둘이다 — 접지 않는 것이 의도다**(수정 라운드 1 ·
+     * cr LOW). 계수는 쪽마다 센다: 두 쪽이 다 읽혔으면 행이 둘이고 둘 다 못 읽혔어도 둘이다. 접으면
+     * 같은 항목이 읽힘 여부에 따라 분모를 달리 세어 대응률이 **읽힐수록 나빠 보인다**.
+     * 덧붙임도 그 둘을 따라 둘이다(길이 등식은 행을 따른다).
+     */
+    @Test
+    fun `두 칸이 다 있고 둘 다 못 읽히면 읽지 못한 행이 둘이다 — D-2`() {
+        val result =
+            convertResult(
+                requirementRow(
+                    serialNo = "000092",
+                    groupNo = "001",
+                    licenseName = "1253/전기공사업",
+                    permittedIndustries = "1254/건설폐기물 중간처리업",
+                    mainFields = "[1^조경식재공사]",
+                ),
+            )
+
+        result.collection shouldBe
+            RequirementCollection.Collected(
+                listOf(RequirementRow.Unparsable(LmtSno("000092")), RequirementRow.Unparsable(LmtSno("000092"))),
+            )
+        result.mainFields.values shouldBe listOf("[1^조경식재공사]", "[1^조경식재공사]")
+    }
+
     @Test
     fun `주력분야는 원문 항목에서 나온 모든 행에 같은 차례로 실린다 — D-5`() {
         val result =
@@ -202,10 +263,17 @@ class RawRequirementConversionShapeTest {
                     permittedIndustries = "토목시설물축조업",
                     mainFields = "[1^조경식재공사]",
                 ),
-                requirementRow(serialNo = "000047", groupNo = "001", licenseName = "1253/전기공사업"),
+                // **읽지 못한 항목에도 값을 준다**(수정 라운드 1 · cr LOW) — 셋째 기대값이 `null` 이면
+                // 「읽지 못한 행에는 싣지 않는다」로 바꿔도 같은 값이 나와 D-5 를 가르지 못한다.
+                requirementRow(
+                    serialNo = "000047",
+                    groupNo = "001",
+                    licenseName = "1253/전기공사업",
+                    mainFields = "[2^토목]",
+                ),
             )
 
-        result.mainFields.values shouldBe listOf("[1^조경식재공사]", "[1^조경식재공사]", null)
+        result.mainFields.values shouldBe listOf("[1^조경식재공사]", "[1^조경식재공사]", "[2^토목]")
     }
 
     @Test
