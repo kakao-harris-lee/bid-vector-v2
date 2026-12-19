@@ -108,6 +108,27 @@ class CollectRequirementsUseCaseTest {
     }
 
     @Test
+    fun `주력분야 덧붙임은 계수하지 않고 받은 그대로 저장에 넘긴다`() {
+        val collection = RequirementCollection.Collected(listOf(parsedRow("000001"), parsedRow("000002")))
+        val mainFields = RequirementMainFields(listOf("[1^조경식재공사]", null))
+        val store = InMemoryRequirementStore()
+
+        val report =
+            runOf(
+                pages = listOf(listOf(candidate(1))),
+                source =
+                    ScriptedRequirementSource(
+                        mapOf(notice(1) to RequirementFetchOutcome.Answered(collection, mainFields)),
+                    ),
+                store = store,
+            )
+
+        store.savedMainFields shouldBe mapOf(notice(1) to mainFields)
+        report.parsedRows shouldBe 2
+        report.unparsableRows shouldBe 0
+    }
+
+    @Test
     fun `행 0 응답도 적는다 — 요건 없음은 모름이 아니다`() {
         val store = InMemoryRequirementStore()
 
@@ -406,13 +427,16 @@ private class ScriptedRequirementSource(
 
 private class InMemoryRequirementStore(
     val saved: MutableMap<NoticeId, RequirementCollection> = mutableMapOf(),
+    val savedMainFields: MutableMap<NoticeId, RequirementMainFields> = mutableMapOf(),
 ) : RequirementStorePort {
     override fun stored(noticeId: NoticeId): RequirementCollection = saved[noticeId] ?: RequirementCollection.DataAbsent
 
     override fun save(
         noticeId: NoticeId,
         collection: RequirementCollection,
+        mainFields: RequirementMainFields,
     ) {
         saved[noticeId] = collection
+        savedMainFields[noticeId] = mainFields
     }
 }

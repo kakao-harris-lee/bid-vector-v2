@@ -8,8 +8,10 @@ import bidvector.qualification.LmtSno
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
+import java.sql.SQLException
 import java.time.Instant
 
 /**
@@ -200,4 +202,144 @@ class JdbcRequirementStoreTest : PersistenceTestSupport() {
 
         store().find(idB) shouldBe RequirementCollection.DataAbsent
     }
+
+    /**
+     * **같은 순번의 행 셋이 함께 담기고 저장한 차례로 돌아온다**(M19/19A D-4). 앞 판의 행 키는
+     * 순번이라 둘째 insert 가 기본 키를 쳤다. 차례가 **순번 차례가 아닌 입력**을 쓰는 것이 요점이다 —
+     * 읽기가 `ORDER BY serial_no` 로 돌아가면 `01` 이 앞으로 와 이 단언이 붉는다.
+     */
+    @Test
+    fun `같은 순번의 행 셋이 저장한 차례 그대로 읽힌다`() {
+        val id = insertNotice("REQ-SAME-SERIAL-ORDER")
+        val rows =
+            listOf(
+                storedRow("09", RequirementSourceField.LcnsLmtNm),
+                storedRow("09", RequirementSourceField.PermsnIndstrytyList),
+                RequirementRow.Unparsable(LmtSno("09")),
+                storedRow("01", RequirementSourceField.PermsnIndstrytyList),
+            )
+
+        store().save(id, RequirementCollection.Collected(rows))
+
+        store().find(id) shouldBe RequirementCollection.Collected(rows)
+    }
+
+    @Test
+    fun `같은 공고를 다시 저장하면 자리 번호가 1 부터 다시 서고 옛 행이 남지 않는다`() {
+        val id = insertNotice("REQ-ORDINAL-RESTART")
+        store().save(
+            id,
+            RequirementCollection.Collected(
+                listOf(
+                    storedRow("03", RequirementSourceField.LcnsLmtNm),
+                    storedRow("02", RequirementSourceField.LcnsLmtNm),
+                    RequirementRow.Unparsable(LmtSno("01")),
+                ),
+            ),
+        )
+        ordinalsAndSerials(id) shouldBe listOf(1 to "03", 2 to "02", 3 to "01")
+
+        store().save(
+            id,
+            RequirementCollection.Collected(listOf(storedRow("09", RequirementSourceField.PermsnIndstrytyList))),
+        )
+
+        ordinalsAndSerials(id) shouldBe listOf(1 to "09")
+    }
+
+    @Test
+    fun `주력분야는 받은 글자와 부재를 자리 번호 차례로 열에 적는다`() {
+        val id = insertNotice("REQ-MAIN-FIELDS")
+        val rows =
+            listOf(
+                storedRow("01", RequirementSourceField.LcnsLmtNm),
+                RequirementRow.Unparsable(LmtSno("02")),
+            )
+
+        store().save(id, RequirementCollection.Collected(rows), listOf("[1^조경식재공사]", null))
+
+        storedRowColumns(id).map { (_, _, mainFields) -> mainFields } shouldBe listOf("[1^조경식재공사]", null)
+        // **읽기 경로는 그 값을 돌려주지 않는다**(D-5) — 복원된 요건은 덧붙임 없이도 같은 값이다.
+        store().find(id) shouldBe RequirementCollection.Collected(rows)
+    }
+
+    @Test
+    fun `요건 행과 주력분야 덧붙임의 길이가 어긋나면 저장을 거절한다`() {
+        val id = insertNotice("REQ-MAIN-FIELDS-LENGTH")
+        val collection =
+            RequirementCollection.Collected(
+                listOf(
+                    storedRow("01", RequirementSourceField.LcnsLmtNm),
+                    storedRow("02", RequirementSourceField.LcnsLmtNm),
+                ),
+            )
+
+        shouldThrow<IllegalArgumentException> { store().save(id, collection, listOf("[1^조경식재공사]")) }
+
+        store().find(id) shouldBe RequirementCollection.DataAbsent
+    }
+
+    /**
+     * 공백뿐인 글자는 **DB 가 막는다** — Kotlin 쪽 변환이 그 꼴을 이미 부재로 바꾸므로(`cell()` 이
+     * trim 뒤 빈 글자를 `null` 로 낸다) 이 심층 방어는 직접 INSERT 로만 잴 수 있다.
+     */
+    @Test
+    fun `공백뿐인 주력분야의 직접 INSERT 는 CHECK 가 거절한다`() {
+        val id = insertNotice("REQ-MAIN-FIELDS-BLANK")
+        store().save(id, RequirementCollection.Collected(emptyList()))
+
+        shouldThrow<SQLException> { insertRowWithMainFields(id, "\u00A0 \t ") }
+
+        // 통제군 — 같은 INSERT 가 비공백 글자에서는 선다(위 거절이 다른 칸 때문이 아니다).
+        insertRowWithMainFields(id, "[1^조경식재공사]")
+    }
+
+    private fun insertRowWithMainFields(
+        id: NoticeId,
+        mainFields: String,
+    ) = dataSource().connection.use { connection ->
+        connection.prepareStatement(
+            "INSERT INTO notice_requirement_row (" +
+                "notice_number, notice_round, row_ordinal, serial_no, kind, main_fields" +
+                ") VALUES (?, ?, 1, '01', 'UNPARSABLE', ?)",
+        ).use { statement ->
+            statement.setString(1, id.number.value)
+            statement.setString(2, id.round.value)
+            statement.setString(3, mainFields)
+            statement.executeUpdate()
+        }
+    }
+
+    private fun storedRow(
+        serialNo: String,
+        sourceField: RequirementSourceField,
+    ): RequirementRow.Parsed =
+        RequirementRow.Parsed(
+            groupNo = LmtGrpNo("001"),
+            serialNo = LmtSno(serialNo),
+            sourceField = sourceField,
+            licenseNames = listOf(LicenseName("전기공사업")),
+        )
+
+    private fun ordinalsAndSerials(id: NoticeId): List<Pair<Int, String>> =
+        storedRowColumns(id).map { (ordinal, serialNo, _) -> ordinal to serialNo }
+
+    /**
+     * 저장된 행을 **표에서 직접** 읽는다 — 자리 번호와 주력분야는 도메인 타입에 없으므로 복원 경로가
+     * 그 둘을 돌려주지 않는다(판정이 보지 못한다는 것이 D-5 의 요점이다).
+     */
+    private fun storedRowColumns(id: NoticeId): List<Triple<Int, String, String?>> =
+        dataSource().connection.use { connection ->
+            connection.createStatement().use { statement ->
+                statement.executeQuery(
+                    "SELECT row_ordinal, serial_no, main_fields FROM notice_requirement_row " +
+                        "WHERE notice_number = '${id.number.value}' AND notice_round = '${id.round.value}' " +
+                        "ORDER BY row_ordinal",
+                ).use { rows ->
+                    generateSequence {
+                        if (rows.next()) Triple(rows.getInt(1), rows.getString(2), rows.getString(3)) else null
+                    }.toList()
+                }
+            }
+        }
 }

@@ -83,6 +83,35 @@ class KonepsRequirementSourceTest {
             )
     }
 
+    @Test
+    fun `주력분야는 요건과 나란한 덧붙임으로 낸다 — 판정 컬렉션에는 싣지 않는다`() {
+        val outcome =
+            collect(
+                items =
+                    listOf(
+                        requirementRow(
+                            serialNo = "000001",
+                            groupNo = "001",
+                            licenseName = "토목공사업",
+                            permittedIndustries = "토목시설물축조업",
+                            mainFields = "[1^조경식재공사]",
+                        ),
+                    ),
+                sourceTotal = 1,
+            )
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.Answered>().mainFields.values shouldBe
+            listOf("[1^조경식재공사]", "[1^조경식재공사]")
+        outcome.answeredCollection().shouldBeInstanceOf<RequirementCollection.Collected>().rows shouldHaveSize 2
+    }
+
+    @Test
+    fun `수집 실패의 주력분야 덧붙임은 비어 있다`() {
+        val outcome = collect(items = emptyList(), sourceTotal = 1, dropped = 1)
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.Answered>().mainFields.values shouldBe emptyList()
+    }
+
     /**
      * **쪽이 남은 배치는 답이 아니다**(cr r2 N-4). 이 입력은 회계가 깨끗하다 — 거절 0 · 절단 없음 ·
      * 총수 = 받은 수. 결말을 가르는 것이 `next` 접속사 하나뿐이라, 그것이 죽은 코드가 아니라 **재는

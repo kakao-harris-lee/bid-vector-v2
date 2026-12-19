@@ -20,6 +20,7 @@ import bidvector.procurement.NoticeId
 import bidvector.qualification.RequirementCollection
 import bidvector.workflow.collection.CollectRequirementsUseCase
 import bidvector.workflow.collection.RequirementCandidatePort
+import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.notice.NoticeSearchPort
@@ -172,10 +173,13 @@ open class RequirementCollectionWiring {
         return object : RequirementStorePort {
             override fun stored(noticeId: NoticeId): RequirementCollection = store.find(noticeId)
 
+            // 덧붙임을 **푸는 유일한 자리**다(M19/19A D-5) — `adapters.qualification` 은 층 계약상
+            // `workflow` 를 이름으로 부르지 않으므로 포트 타입이 아니라 값만 넘긴다.
             override fun save(
                 noticeId: NoticeId,
                 collection: RequirementCollection,
-            ) = store.save(noticeId, collection)
+                mainFields: RequirementMainFields,
+            ) = store.save(noticeId, collection, mainFields.values)
         }
     }
 

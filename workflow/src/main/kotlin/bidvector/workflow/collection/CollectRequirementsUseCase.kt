@@ -41,9 +41,13 @@ sealed interface RequirementFetchOutcome {
      * 원천이 답했다. [collection] 은 [RequirementCollection.DataAbsent] 일 수 **없다** —
      * 「저장된 것이 없다」는 읽기 쪽 어휘이고, 답한 응답을 그 값으로 적으면 적은 것과 안 적은 것이
      * 같은 값이 된다. 행 0 의 답은 `Collected(emptyList())` 다.
+     *
+     * [mainFields] 는 요건과 **나란히 가는 둘째 짐**이다(M19/19A D-5) — 담을 수 없는 응답과 행 0 의
+     * 답은 실을 행이 없으므로 비어 있다(기본값).
      */
     data class Answered(
         val collection: RequirementCollection,
+        val mainFields: RequirementMainFields = RequirementMainFields.EMPTY,
     ) : RequirementFetchOutcome {
         init {
             require(collection != RequirementCollection.DataAbsent) {
@@ -79,6 +83,28 @@ sealed interface RequirementFetchOutcome {
      * ([RESPONSE_MISMATCH_FAILURE_THRESHOLD]), 그 판단은 run 이 끝난 뒤 종료 코드가 진다.
      */
     data object ResponseMismatched : RequirementFetchOutcome
+}
+
+/**
+ * 요건 행과 **나란히 가는 덧붙임** — 행마다 그 원문 항목이 싣고 온 주력분야다(없으면 `null`).
+ * M19/19A D-5 · 승인 장부 P-19.
+ *
+ * **판정이 읽는 값이 아니다.** 그래서 커널의 요건 타입(`RequirementCollection`·`RequirementRow`)에
+ * 칸을 더하지 않고 이 짐을 따로 세웠다 — 더하면 「판정에 쓰지 않는다」가 타입에서 깨지고 판정 봉투로
+ * 새는 길이 생긴다. 이 값이 닿는 자리는 **저장 하나**이고 읽기 경로([RequirementStorePort.stored])는
+ * 이 값을 돌려주지 않는다.
+ *
+ * 요건 행과 **같은 차례 · 같은 길이**다. 길이가 어긋난 덧붙임은 저장이 거절한다 — 어긋난 채로 적히면
+ * 한 항목의 주력분야가 다른 항목의 행에 붙고, 그 거짓은 요건 표에 영구히 남는다.
+ */
+@JvmInline
+value class RequirementMainFields(
+    val values: List<String?>,
+) {
+    companion object {
+        /** 실을 행이 없는 답의 덧붙임 — 「값이 없다」가 아니라 **행이 없다**는 뜻이다. */
+        val EMPTY = RequirementMainFields(emptyList())
+    }
 }
 
 /**
@@ -140,9 +166,15 @@ fun interface RequirementSourcePort {
 interface RequirementStorePort {
     fun stored(noticeId: NoticeId): RequirementCollection
 
+    /**
+     * [mainFields] 에 기본값을 두지 않는다 — 부르는 자리마다 **그 짐을 어떻게 할지 말하게** 한다.
+     * 기본값이 있으면 덧붙임을 잃은 호출이 조용히 통과하고, 그 손실은 공고마다 한 번뿐인 수집을
+     * 다시 돌려야 메워진다.
+     */
     fun save(
         noticeId: NoticeId,
         collection: RequirementCollection,
+        mainFields: RequirementMainFields,
     )
 }
 
@@ -240,7 +272,9 @@ class CollectRequirementsUseCase(
             }
 
             is RequirementFetchOutcome.Answered -> {
-                store.save(decision.noticeId, outcome.collection)
+                // 덧붙임은 **그대로 넘긴다** — 이 use case 는 그 값을 읽지도 세지도 않는다(계수는
+                // 요건 행의 것이다).
+                store.save(decision.noticeId, outcome.collection, outcome.mainFields)
                 tally.answered(outcome.collection)
             }
         }

@@ -51,6 +51,7 @@ internal fun requirementRow(
     groupNo: String?,
     licenseName: String? = null,
     permittedIndustries: String? = null,
+    mainFields: String? = null,
     noticeNumber: String = REQUIREMENT_NOTICE_NUMBER,
     noticeRound: String = REQUIREMENT_NOTICE_ROUND,
 ): RawNoticeObservation {
@@ -62,6 +63,7 @@ internal fun requirementRow(
             groupNo?.let { put(RawKey("lmtGrpNo"), it) }
             licenseName?.let { put(RawKey("lcnsLmtNm"), it) }
             permittedIndustries?.let { put(RawKey("permsnIndstrytyList"), it) }
+            mainFields?.let { put(RawKey("indstrytyMfrcFldList"), it) }
         }
     return RawNoticeObservation.of(fields, SourceEndpoint.LICENSE_LIMIT_DETAIL, REQUIREMENT_OBSERVED_AT)
 }

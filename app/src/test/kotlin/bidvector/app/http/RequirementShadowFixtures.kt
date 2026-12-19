@@ -82,7 +82,8 @@ internal fun storeRequirement(
             sourceField = RequirementSourceField.LcnsLmtNm,
             licenseNames = listOf(LicenseName(licenseName)),
         )
-    JdbcRequirementStore(dataSource).save(id, RequirementCollection.Collected(listOf(row)))
+    // 덧붙임은 행 하나에 「없음」 하나다 — 주력분야는 판정이 읽지 않으므로 이 하네스의 축이 아니다.
+    JdbcRequirementStore(dataSource).save(id, RequirementCollection.Collected(listOf(row)), listOf(null))
 }
 
 /**

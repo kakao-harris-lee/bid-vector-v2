@@ -327,7 +327,9 @@ class CleanMigrationColumnTest : PersistenceTestSupport() {
         listOf(
             ColumnSpec("notice_requirement_row", "notice_number", "text", false),
             ColumnSpec("notice_requirement_row", "notice_round", "text", false),
+            ColumnSpec("notice_requirement_row", "row_ordinal", "integer", false),
             ColumnSpec("notice_requirement_row", "serial_no", "text", false),
+            ColumnSpec("notice_requirement_row", "main_fields", "text", true),
             ColumnSpec("notice_requirement_row", "kind", "text", false),
             ColumnSpec("notice_requirement_row", "group_no", "text", true),
             ColumnSpec("notice_requirement_row", "source_field", "text", true),

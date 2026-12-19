@@ -32,6 +32,11 @@ class JdbcRequirementStore(
         }
 
     /**
+     * [mainFields]는 요건 행과 **나란히 가는 덧붙임**이다(M19/19A D-5) — 행마다 그 원문 항목의
+     * 주력분야이고 열 하나에 받은 글자 그대로 적힌다. **읽기([find])는 그 값을 돌려주지 않는다**:
+     * 판정이 부르는 경로에 그 값이 실리지 않는다는 것이 이 짐의 경계다. 길이가 요건 행 수와 다르면
+     * **적지 않고 거절한다**(아래 `require`).
+     *
      * `DataAbsent`는 헤더 행을 지운다(V13 `ON DELETE CASCADE`가 자식 행을 함께 지운다) — 그
      * 밖은 헤더를 upsert하고 행을 통째로 교체한다. [JdbcStrategyRepository][bidvector.adapters
      * .strategy.JdbcStrategyRepository]`.save`와 같은 관례로 `catch`를 두지 않는다 —
@@ -41,17 +46,23 @@ class JdbcRequirementStore(
     fun save(
         noticeId: NoticeId,
         collection: RequirementCollection,
+        mainFields: List<String?>,
     ) {
+        val stored = collection.toStoredForm()
+        val records = stored?.second.orEmpty()
+        // **길이가 어긋난 덧붙임은 적지 않는다**(M19/19A D-5). 어긋난 채로 적으면 한 원문 항목의
+        // 주력분야가 다른 항목의 행에 붙고, 그 거짓은 요건 표에 영구히 남는다(공고마다 한 번 받는다).
+        require(mainFields.size == records.size) {
+            "주력분야 덧붙임의 길이가 요건 행 수와 다르다: ${mainFields.size} != ${records.size}"
+        }
         dataSource.connection.use { connection ->
             connection.autoCommit = false
-            val stored = collection.toStoredForm()
             if (stored == null) {
                 connection.deleteHeader(noticeId)
             } else {
-                val (status, records) = stored
-                connection.upsertHeader(noticeId, status)
+                connection.upsertHeader(noticeId, stored.first)
                 connection.deleteRows(noticeId)
-                connection.insertRows(noticeId, records)
+                connection.insertRows(noticeId, records, mainFields)
             }
             connection.commit()
         }
@@ -101,16 +112,23 @@ class JdbcRequirementStore(
     private fun Connection.insertRows(
         noticeId: NoticeId,
         records: List<RequirementRowRecord>,
+        mainFields: List<String?>,
     ) {
         if (records.isEmpty()) return
         prepareStatement(RequirementSql.INSERT_REQUIREMENT_ROW).use { statement ->
-            for (record in records) {
+            // **자리 번호는 여기서 매긴다**(M19/19A D-4) — 목록에서의 자리(1 부터)이고 도메인 타입에
+            // 없다. 행의 이름이 순번이 아니라 자리라서 같은 순번의 행 둘이 함께 담기고, 읽기의
+            // `ORDER BY` 가 이 값을 보므로 **저장한 차례가 그대로 돌아온다**. 덧붙임도 같은 자리로
+            // 집는다 — 길이 등식은 [save] 가 먼저 세웠다.
+            records.forEachIndexed { position, record ->
                 var index = statement.bindNoticeId(1, noticeId)
+                statement.setInt(index++, position + 1)
                 statement.setString(index++, record.serialNo)
                 statement.setString(index++, record.kind.name)
                 statement.setNullableString(index++, record.groupNo)
                 statement.setNullableString(index++, record.sourceField?.name)
-                statement.setNullableTextArray(index, record.licenseNames)
+                statement.setNullableTextArray(index++, record.licenseNames)
+                statement.setNullableString(index, mainFields[position])
                 statement.addBatch()
             }
             statement.executeBatch()
