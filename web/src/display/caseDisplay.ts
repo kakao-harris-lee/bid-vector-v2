@@ -5,7 +5,7 @@ import {
   GROUNDS_CHECKED_STATE_NAME,
   GROUNDS_CHECKED_COMMAND_NAME,
 } from './featureNames';
-import { noticeStatusDisplayOf } from './noticeDisplay';
+import { CANCELLED_NOTICE_STATUS, noticeStatusDisplayOf } from './noticeDisplay';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
 type BidCase = components['schemas']['BidCase'];
@@ -109,12 +109,6 @@ export interface NoticeSignals {
 }
 
 /**
- * 취소 상태의 **코드**. 다른 종료 상태(마감 · 낙찰자 결정 · 유찰)는 취소가 아니다 — 판정을
- * 「열림이 아니면」으로 넓히면 정상 종료된 공고가 전부 취소로 그려진다.
- */
-const CANCELLED_NOTICE_STATUS = 'Cancelled';
-
-/**
  * 표시 판정 **한 자리**(M19/19C). 카드 둘과 워크시트가 이 함수 하나를 부른다 — 세 자리가 각자
  * 비교하면 한 자리만 고쳐도 아무것도 붉지 않는다.
  *
@@ -122,6 +116,8 @@ const CANCELLED_NOTICE_STATUS = 'Cancelled';
  * 뜻이고, 그 갈래에서 두 표시가 모두 서지 않는다.
  */
 export function noticeSignalsOf(bidCase: Pick<BidCase, 'noticeStatus' | 'higherNoticeRound'>): NoticeSignals {
+  // 다른 종료 상태(마감 · 낙찰자 결정 · 유찰)는 취소가 아니다 — 판정을 「열림이 아니면」으로
+  // 넓히면 정상 종료된 공고가 전부 취소로 그려진다(짝 test 가 공고 상태 전수로 그것을 든다).
   return {
     cancelledDisplay:
       bidCase.noticeStatus === CANCELLED_NOTICE_STATUS ? noticeStatusDisplayOf(bidCase.noticeStatus) : null,
