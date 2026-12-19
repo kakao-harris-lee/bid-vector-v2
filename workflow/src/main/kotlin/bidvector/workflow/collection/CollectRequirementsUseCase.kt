@@ -97,8 +97,7 @@ sealed interface RequirementFetchOutcome {
  * 요건 행과 **같은 차례 · 같은 길이**다. 길이가 어긋난 덧붙임은 저장이 거절한다 — 어긋난 채로 적히면
  * 한 항목의 주력분야가 다른 항목의 행에 붙고, 그 거짓은 요건 표에 영구히 남는다.
  */
-@JvmInline
-value class RequirementMainFields(
+data class RequirementMainFields(
     val values: List<String?>,
 ) {
     companion object {
