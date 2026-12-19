@@ -239,8 +239,13 @@ function bidCaseRow(): BidCase {
     noticeTitle: null,
     demandAgencyName: null,
     noticeAgencyName: null,
-    noticeStatus: 'Open',
-    higherNoticeRound: null,
+    /*
+      **두 갈래가 다 그려지게 둔다**(M19/19C 수정 라운드 1 · cr MEDIUM). `'Open'` · `null` 이면
+      취소 배지도 새 차수 줄도 **노드가 서지 않아** 이 게이트가 그 글자를 하나도 보지 못한다 —
+      고정물의 기본값이 곧 게이트의 모집단이다. 위 셋과 달리 이 둘은 값을 세운다.
+    */
+    noticeStatus: 'Cancelled',
+    higherNoticeRound: '001',
   };
 }
 
