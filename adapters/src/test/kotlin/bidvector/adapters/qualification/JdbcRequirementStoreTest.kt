@@ -298,11 +298,11 @@ class JdbcRequirementStoreTest : PersistenceTestSupport() {
         id: NoticeId,
         mainFields: String,
     ) = dataSource().connection.use { connection ->
-        connection.prepareStatement(
+        val sql =
             "INSERT INTO notice_requirement_row (" +
                 "notice_number, notice_round, row_ordinal, serial_no, kind, main_fields" +
-                ") VALUES (?, ?, 1, '01', 'UNPARSABLE', ?)",
-        ).use { statement ->
+                ") VALUES (?, ?, 1, '01', 'UNPARSABLE', ?)"
+        connection.prepareStatement(sql).use { statement ->
             statement.setString(1, id.number.value)
             statement.setString(2, id.round.value)
             statement.setString(3, mainFields)
@@ -330,12 +330,12 @@ class JdbcRequirementStoreTest : PersistenceTestSupport() {
      */
     private fun storedRowColumns(id: NoticeId): List<Triple<Int, String, String?>> =
         dataSource().connection.use { connection ->
+            val sql =
+                "SELECT row_ordinal, serial_no, main_fields FROM notice_requirement_row " +
+                    "WHERE notice_number = '${id.number.value}' AND notice_round = '${id.round.value}' " +
+                    "ORDER BY row_ordinal"
             connection.createStatement().use { statement ->
-                statement.executeQuery(
-                    "SELECT row_ordinal, serial_no, main_fields FROM notice_requirement_row " +
-                        "WHERE notice_number = '${id.number.value}' AND notice_round = '${id.round.value}' " +
-                        "ORDER BY row_ordinal",
-                ).use { rows ->
+                statement.executeQuery(sql).use { rows ->
                     generateSequence {
                         if (rows.next()) Triple(rows.getInt(1), rows.getString(2), rows.getString(3)) else null
                     }.toList()

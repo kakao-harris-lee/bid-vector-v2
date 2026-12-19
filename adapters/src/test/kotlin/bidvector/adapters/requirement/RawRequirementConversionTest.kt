@@ -232,37 +232,6 @@ class RawRequirementConversionTest {
     }
 
     @Test
-    fun `두 필드가 한 행에 오면 제한 면허와 허용업종 행 둘로 수집된다 — D-1`() {
-        val collection =
-            convert(
-                requirementRow(
-                    serialNo = "000007",
-                    groupNo = "001",
-                    licenseName = "종합공사업",
-                    permittedIndustries = "엔지니어링 협회 회원",
-                ),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow(
-                        serialNo = "000007",
-                        groupNo = "001",
-                        sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("종합공사업"),
-                    ),
-                    parsedRequirementRow(
-                        serialNo = "000007",
-                        groupNo = "001",
-                        sourceField = RequirementSourceField.PermsnIndstrytyList,
-                        licenseNames = listOf("엔지니어링 협회 회원"),
-                    ),
-                ),
-            )
-    }
-
-    @Test
     fun `순번이 없으면 가짜 순번을 지어내지 않고 수집 실패다`() {
         val collection = convert(requirementRow(serialNo = null, groupNo = "001", licenseName = "토목공사업"))
 
@@ -290,166 +259,6 @@ class RawRequirementConversionTest {
     @Test
     fun `행이 0 이면 요건 부재다 — 수집 실패와 다른 사유다`() {
         convert() shouldBe RequirementCollection.DataAbsent
-    }
-
-    @Test
-    fun `같은 순번이 두 그룹에 오면 함께 수집된다 — D-3`() {
-        // V36 부터는 저장 키가 자리 번호라 그룹만 다른 같은 순번을 함께 담는다.
-        val collection =
-            convert(
-                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
-                requirementRow(serialNo = "000001", groupNo = "002", licenseName = "건축공사업"),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow("000001", "001", RequirementSourceField.LcnsLmtNm, listOf("토목공사업")),
-                    parsedRequirementRow("000001", "002", RequirementSourceField.LcnsLmtNm, listOf("건축공사업")),
-                ),
-            )
-    }
-
-    @Test
-    fun `순번이 다르면 두 그룹의 행이 함께 수집된다 — 충돌 검출이 넓지 않다`() {
-        val collection =
-            convert(
-                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
-                requirementRow(serialNo = "000002", groupNo = "002", licenseName = "건축공사업"),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow(
-                        serialNo = "000001",
-                        groupNo = "001",
-                        sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("토목공사업"),
-                    ),
-                    parsedRequirementRow(
-                        serialNo = "000002",
-                        groupNo = "002",
-                        sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("건축공사업"),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    fun `두 칸이 같은 면허명을 실어도 행 둘로 수집된다 — D-1`() {
-        val collection =
-            convert(
-                requirementRow(
-                    serialNo = "000041",
-                    groupNo = "001",
-                    licenseName = "토목공사업",
-                    permittedIndustries = "토목공사업",
-                ),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow("000041", "001", RequirementSourceField.LcnsLmtNm, listOf("토목공사업")),
-                    parsedRequirementRow(
-                        "000041",
-                        "001",
-                        RequirementSourceField.PermsnIndstrytyList,
-                        listOf("토목공사업"),
-                    ),
-                ),
-            )
-    }
-
-    @Test
-    fun `그룹 칸이 없는 두 칸 공존은 두 행이 한 그룹으로 접힌다 — D-1`() {
-        val collection =
-            convert(
-                requirementRow(
-                    serialNo = "000042",
-                    groupNo = null,
-                    licenseName = "토목공사업",
-                    permittedIndustries = "토목시설물축조업",
-                ),
-            )
-
-        collection.shouldBeInstanceOf<RequirementCollection.Collected>().rows.map {
-            (it as RequirementRow.Parsed).groupNo
-        } shouldBe listOf(null, null)
-        judgeWith(collection, held = "토목공사업").verdict.shouldBeInstanceOf<LicenseVerdict.Eligible>()
-    }
-
-    @Test
-    fun `두 칸 공존의 한쪽만 못 읽으면 Parsed 와 Unparsable 이 따로 선다 — D-2`() {
-        val collection =
-            convert(
-                requirementRow(
-                    serialNo = "000043",
-                    groupNo = "001",
-                    licenseName = "토목공사업",
-                    permittedIndustries = "1253/건설폐기물 중간처리업",
-                ),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow("000043", "001", RequirementSourceField.LcnsLmtNm, listOf("토목공사업")),
-                    RequirementRow.Unparsable(LmtSno("000043")),
-                ),
-            )
-    }
-
-    @Test
-    fun `같은 그룹과 순번의 원문 항목이 셋이면 수집 실패다 — D-3`() {
-        val collection =
-            convert(
-                requirementRow(serialNo = "000044", groupNo = "001", licenseName = "토목공사업"),
-                requirementRow(serialNo = "000044", groupNo = "001", permittedIndustries = "건축공사업"),
-                requirementRow(serialNo = "000044", groupNo = "001", licenseName = "전기공사업"),
-            )
-
-        collection shouldBe RequirementCollection.CollectionFailed
-    }
-
-    @Test
-    fun `그룹이 없는 같은 순번 항목 둘도 수집 실패다 — D-3`() {
-        val collection =
-            convert(
-                requirementRow(serialNo = "000045", groupNo = null, licenseName = "토목공사업"),
-                requirementRow(serialNo = "000045", groupNo = null, licenseName = "건축공사업"),
-            )
-
-        collection shouldBe RequirementCollection.CollectionFailed
-    }
-
-    @Test
-    fun `주력분야는 원문 항목에서 나온 모든 행에 같은 차례로 실린다 — D-5`() {
-        val result =
-            convertResult(
-                requirementRow(
-                    serialNo = "000046",
-                    groupNo = "001",
-                    licenseName = "토목공사업",
-                    permittedIndustries = "토목시설물축조업",
-                    mainFields = "[1^조경식재공사]",
-                ),
-                requirementRow(serialNo = "000047", groupNo = "001", licenseName = "1253/전기공사업"),
-            )
-
-        result.mainFields.values shouldBe listOf("[1^조경식재공사]", "[1^조경식재공사]", null)
-    }
-
-    @Test
-    fun `공백뿐인 주력분야는 부재로 나른다 — D-5`() {
-        val result =
-            convertResult(
-                requirementRow(serialNo = "000048", groupNo = "001", licenseName = "토목공사업", mainFields = " \t "),
-            )
-
-        result.mainFields.values shouldBe listOf(null)
     }
 
     @Test
@@ -548,8 +357,13 @@ class RawRequirementConversionTest {
     }
 }
 
-/** 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(이 test 가 재는 축은 접미 규칙 하나다). */
-private fun judgeWith(
+/**
+ * 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(이 test 가 재는 축은 접미 규칙 하나다).
+ *
+ * 아래 셋이 `internal` 인 이유: 같은 패키지의 `RawRequirementConversionShapeTest` 가 같은 입구로 잰다
+ * (500 줄 한도로 꼴 축을 떼어냈다 — 사본을 두면 두 자리가 갈린다).
+ */
+internal fun judgeWith(
     collection: RequirementCollection,
     held: String,
 ): LicenseJudgement =
@@ -562,8 +376,8 @@ private fun judgeWith(
         ),
     )
 
-private fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
+internal fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
     convertResult(*observations).collection
 
-private fun convertResult(vararg observations: RawNoticeObservation): RequirementConversion =
+internal fun convertResult(vararg observations: RawNoticeObservation): RequirementConversion =
     toRequirementConversion(observations.toList(), REQUIREMENT_CONTRACTS)

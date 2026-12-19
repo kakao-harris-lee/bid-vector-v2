@@ -35,7 +35,8 @@ private val PARITY_REFERENCE_DATE: LocalDate = LocalDate.of(2026, 12, 18)
  * (`data-dictionary.md` §3.2.5)가 그 corpus 로만 지켜지기 때문이다. 이 등식이 그 사각을 닫는다.
  *
  * 두 입력은 **같은 fixture 행**에서 온다. 다른 것은 꼴뿐이다: corpus 는 `permsnIndstrytyList` 를
- * JSON 배열로 싣고 실 응답은 *"[이름1],[이름2]"* 한 칸으로 싣는다 — 이 test 가 그 둘을 맞댄다.
+ * JSON 배열로 싣고, 실 응답은 레코드마다 대괄호 울타리를 치고 쉼표로 이은 **한 칸**으로 싣는다 —
+ * 이 test 가 그 둘을 맞댄다.
  */
 class RequirementConversionCorpusParityTest {
     private val contracts = collectionPolicyAt(CollectionReferenceDate(PARITY_REFERENCE_DATE)).fieldContracts
@@ -43,7 +44,12 @@ class RequirementConversionCorpusParityTest {
     @Test
     fun `두 칸 공존 fixture 의 변환 결과는 corpus 실행기의 행과 같다 — license-010 · 011`() {
         BOTH_FIELD_CASES.forEach { path ->
-            val rowNodes = readFixtureJson(path).path("notice").path("licenseLimitRows").values().toList()
+            val rowNodes =
+                readFixtureJson(path)
+                    .path("notice")
+                    .path("licenseLimitRows")
+                    .values()
+                    .toList()
             val corpusRows = rowNodes.flatMap(::requirementRowsFrom)
 
             withClue(path) {

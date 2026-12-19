@@ -53,6 +53,13 @@ private const val DEADLINE_IN_SECONDS = 3L * 86_400L
 /** mock 이 한 공고에 내는 면허명 둘 — 저장된 행이 그 수와 같아야 한다. */
 private val LICENSE_NAMES = listOf("토목공사업/2/1253", "건축공사업/2/1254")
 
+/** 첫 test 의 응답 — 제한그룹 하나에 순번 둘(묶음이 사는지 보는 자리). */
+private val LICENSE_NAME_ITEMS: (String, String) -> List<Map<String, String>> = { number, round ->
+    LICENSE_NAMES.mapIndexed { index, name ->
+        licenseLimitItem(number, round, "%06d".format(index + 1), groupNo = "1", licenseName = name)
+    }
+}
+
 /** 주력분야 표본 — 12-18 실측이 본 꼴이다(`milestone-19.md` 「입력」 ①). 판정은 이 값을 읽지 않는다. */
 private const val MAIN_FIELDS_SAMPLE = "[1^조경식재공사]"
 
@@ -165,11 +172,7 @@ class RequirementCollectionE2ETest {
         seedNotice(id)
         val runStateDir = Files.createTempDirectory("m17-requirement-run-state")
 
-        MockRequirementKonepsHttp { number, round ->
-            LICENSE_NAMES.mapIndexed { index, name ->
-                licenseLimitItem(number, round, "%06d".format(index + 1), groupNo = "1", licenseName = name)
-            }
-        }.use { mock ->
+        MockRequirementKonepsHttp(LICENSE_NAME_ITEMS).use { mock ->
             val first = boot(mock.baseUrl, runStateDir)
 
             first shouldContainExactly listOf(0)
@@ -215,15 +218,6 @@ class RequirementCollectionE2ETest {
     }
 
     /**
-     * **부재 단언의 대상이 메시지보다 넓다는 대조**(수정 라운드 5 · Codex r4 medium). 앞 판의 단언은
-     * `formattedMessage` 하나였다 — 그 축에서는 인코딩된 키를 담은 요청 URI 가 **예외 원인**이나
-     * 표준 오류로만 나간 누출이 통과한다(Codex 가 그 꼴로 실측했다).
-     *
-     * 재는 것은 거동이 아니라 **판독기**다: 표식을 예외 cause 체인과 표준 오류에만 심고, 좁은 축에서는
-     * 보이지 않고 넓은 축에서는 보이는 것을 함께 단언한다. 즉 「누출이 그 꼴로 생기면 위 test 의 부재
-     * 단언이 붉는다」가 이 test 의 주장이다(심는 자리가 test 이므로 출하 거동을 주장하지 않는다).
-     */
-    /**
      * **12-18 표본의 꼴 넷을 한 run 에 먹인다**(M19/19A 완료 조건 3). 앞 판에서 ②③ 은 그 공고를
      * 「수집 실패」로 적었고(`unrepresentable`) ④ 의 값은 계약 밖 키라 읽히지 않았다.
      *
@@ -260,6 +254,15 @@ class RequirementCollectionE2ETest {
         }
     }
 
+    /**
+     * **부재 단언의 대상이 메시지보다 넓다는 대조**(수정 라운드 5 · Codex r4 medium). 앞 판의 단언은
+     * `formattedMessage` 하나였다 — 그 축에서는 인코딩된 키를 담은 요청 URI 가 **예외 원인**이나
+     * 표준 오류로만 나간 누출이 통과한다(Codex 가 그 꼴로 실측했다).
+     *
+     * 재는 것은 거동이 아니라 **판독기**다: 표식을 예외 cause 체인과 표준 오류에만 심고, 좁은 축에서는
+     * 보이지 않고 넓은 축에서는 보이는 것을 함께 단언한다. 즉 「누출이 그 꼴로 생기면 위 test 의 부재
+     * 단언이 붉는다」가 이 test 의 주장이다(심는 자리가 test 이므로 출하 거동을 주장하지 않는다).
+     */
     @Test
     @Order(3)
     fun `부재 단언의 대상은 예외 cause 체인과 표준 오류까지다 — 메시지만 보면 놓친다`() {
@@ -381,22 +384,26 @@ class RequirementCollectionE2ETest {
     private fun seedShapeNotice(
         nonce: String,
         shape: String,
-    ): NoticeId =
-        NoticeId(NoticeNumber.of("REQ-$nonce-$shape"), NoticeRound.of("000")).also(::seedNotice)
+    ): NoticeId {
+        val id = NoticeId(NoticeNumber.of("REQ-$nonce-$shape"), NoticeRound.of("000"))
+        seedNotice(id)
+        return id
+    }
 
     /**
      * 저장된 주력분야를 **열에서 직접** 읽는다(자리 번호 차례) — 읽기 경로는 그 값을 돌려주지 않으므로
      * (M19/19A D-5) 이것이 「wire 의 글자가 그 칸에 닿았다」의 유일한 증인이다.
      */
+    private fun mainFieldsSql(id: NoticeId): String =
+        "SELECT main_fields FROM notice_requirement_row " +
+            "WHERE notice_number = '${id.number.value}' ORDER BY row_ordinal"
+
     private fun storedMainFields(id: NoticeId): List<String?> =
         dataSource.connection.use { connection ->
             connection.createStatement().use { statement ->
-                statement.executeQuery(
-                    "SELECT main_fields FROM notice_requirement_row " +
-                        "WHERE notice_number = '${id.number.value}' ORDER BY row_ordinal",
-                    // `generateSequence` 를 쓰지 않는다 — `NULL` 칸이 `null` 로 와서 수열을 **끝낸다**
-                    // (빈 칸이 두 개인 꼴이 조용히 「행 0」으로 읽힌다).
-                ).use { rows ->
+                // `generateSequence` 를 쓰지 않는다 — `NULL` 칸이 `null` 로 와서 수열을 **끝낸다**
+                // (빈 칸이 두 개인 꼴이 조용히 「행 0」으로 읽힌다).
+                statement.executeQuery(mainFieldsSql(id)).use { rows ->
                     buildList { while (rows.next()) add(rows.getString(1)) }
                 }
             }

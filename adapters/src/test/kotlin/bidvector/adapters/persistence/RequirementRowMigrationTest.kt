@@ -21,12 +21,12 @@ class RequirementRowMigrationTest {
 
             migrateTo(source, "36")
 
+            val sql =
+                "SELECT notice_number, row_ordinal, serial_no FROM notice_requirement_row " +
+                    "ORDER BY notice_number, row_ordinal"
             source.connection.use { connection ->
                 connection.createStatement().use { statement ->
-                    statement.executeQuery(
-                        "SELECT notice_number, row_ordinal, serial_no FROM notice_requirement_row " +
-                            "ORDER BY notice_number, row_ordinal",
-                    ).use { rows ->
+                    statement.executeQuery(sql).use { rows ->
                         buildList {
                             while (rows.next()) add(Triple(rows.getString(1), rows.getInt(2), rows.getString(3)))
                         } shouldBe

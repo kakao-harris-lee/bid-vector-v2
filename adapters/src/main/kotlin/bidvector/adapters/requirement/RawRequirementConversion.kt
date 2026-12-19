@@ -45,16 +45,24 @@ fun toRequirementConversion(
     // 다른 그룹의 읽지 못한 두 행이 충돌로 보이고, 두 칸 공존 항목은 한 항목이 낸 행 둘이 서로
     // 충돌로 보인다.
     return when {
-        observations.isEmpty() -> RequirementConversion.of(RequirementCollection.DataAbsent)
-        read.size != items.size -> RequirementConversion.of(RequirementCollection.CollectionFailed)
-        read.distinctBy(ConvertedItem::key).size != read.size ->
-            RequirementConversion.of(RequirementCollection.CollectionFailed)
+        observations.isEmpty() -> {
+            RequirementConversion.of(RequirementCollection.DataAbsent)
+        }
 
-        else ->
+        read.size != items.size -> {
+            RequirementConversion.of(RequirementCollection.CollectionFailed)
+        }
+
+        read.distinctBy(ConvertedItem::key).size != read.size -> {
+            RequirementConversion.of(RequirementCollection.CollectionFailed)
+        }
+
+        else -> {
             RequirementConversion(
                 collection = RequirementCollection.Collected(read.flatMap(ConvertedItem::rows)),
                 mainFields = RequirementMainFields(read.flatMap(ConvertedItem::mainFieldsPerRow)),
             )
+        }
     }
 }
 
