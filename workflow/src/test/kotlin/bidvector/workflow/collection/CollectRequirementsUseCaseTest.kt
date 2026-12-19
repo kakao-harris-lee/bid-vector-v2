@@ -12,6 +12,7 @@ import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
 import bidvector.sharedkernel.NoticeRound
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -97,7 +98,10 @@ class CollectRequirementsUseCaseTest {
         val report =
             runOf(
                 pages = listOf(listOf(candidate(1))),
-                source = ScriptedRequirementSource(mapOf(notice(1) to RequirementFetchOutcome.Answered(collection))),
+                source =
+                    ScriptedRequirementSource(
+                        mapOf(notice(1) to RequirementFetchOutcome.Answered(collection, absentMainFields(3))),
+                    ),
                 store = store,
             )
 
@@ -128,6 +132,36 @@ class CollectRequirementsUseCaseTest {
         report.unparsableRows shouldBe 0
     }
 
+    /**
+     * **받는 꼴을 결말 타입이 닫는다**(수정 라운드 1 · cr MEDIUM · 통합 L-2 · vr L-1). 길이 등식을
+     * 저장 한 자리에만 두면 **다른 저장 구현**이 그 불변을 잃는다 — 이 파일의 대역 저장소가 그
+     * 실물이고, 그러면 이 층의 test 가 「출하 저장이 거절할 상태」를 단언하면서 초록이 된다.
+     */
+    @Test
+    fun `행 수와 어긋난 덧붙임으로는 답을 지을 수 없다`() {
+        val collection = RequirementCollection.Collected(listOf(parsedRow("000001"), parsedRow("000002")))
+
+        shouldThrow<IllegalArgumentException> {
+            RequirementFetchOutcome.Answered(collection, RequirementMainFields(listOf("[1^조경식재공사]")))
+        }
+
+        // 통제군 — 같은 수집에 길이가 맞는 덧붙임은 선다(위 거절이 다른 불변 때문이 아니다).
+        RequirementFetchOutcome.Answered(collection, absentMainFields(2))
+    }
+
+    /** 담을 수 없는 답에는 실을 행이 없다 — 덧붙임이 비어 있지 않으면 그 짐은 **갈 곳이 없다**. */
+    @Test
+    fun `수집 실패에 덧붙임을 실으면 답을 지을 수 없다`() {
+        shouldThrow<IllegalArgumentException> {
+            RequirementFetchOutcome.Answered(
+                RequirementCollection.CollectionFailed,
+                RequirementMainFields(listOf("[1^조경식재공사]")),
+            )
+        }
+
+        RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed, RequirementMainFields.EMPTY)
+    }
+
     @Test
     fun `행 0 응답도 적는다 — 요건 없음은 모름이 아니다`() {
         val store = InMemoryRequirementStore()
@@ -138,7 +172,10 @@ class CollectRequirementsUseCaseTest {
                 ScriptedRequirementSource(
                     mapOf(
                         notice(1) to
-                            RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList())),
+                            RequirementFetchOutcome.Answered(
+                                RequirementCollection.Collected(emptyList()),
+                                RequirementMainFields.EMPTY,
+                            ),
                     ),
                 ),
             store = store,
@@ -156,7 +193,13 @@ class CollectRequirementsUseCaseTest {
                 pages = listOf(listOf(candidate(1))),
                 source =
                     ScriptedRequirementSource(
-                        mapOf(notice(1) to RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)),
+                        mapOf(
+                            notice(1) to
+                                RequirementFetchOutcome.Answered(
+                                    RequirementCollection.CollectionFailed,
+                                    RequirementMainFields.EMPTY,
+                                ),
+                        ),
                     ),
                 store = store,
             )
@@ -412,6 +455,12 @@ private fun parsedRow(serialNo: String): RequirementRow.Parsed =
         licenseNames = listOf(LicenseName("토목공사업")),
     )
 
+/**
+ * 주력분야가 **주제가 아닌** 자리의 덧붙임 — 행마다 「없음」이다. 길이를 여기서 맞추는 이유는
+ * `Answered` 가 그 등식을 **지을 때** 거절하기 때문이다(기본값이 없다).
+ */
+private fun absentMainFields(rows: Int): RequirementMainFields = RequirementMainFields(List(rows) { null })
+
 /** 응답 대역 — 적지 않은 공고는 **행 0 의 답**이다(원천이 답했고 요건이 없었다). */
 private class ScriptedRequirementSource(
     private val answers: Map<NoticeId, RequirementFetchOutcome> = emptyMap(),
@@ -421,7 +470,10 @@ private class ScriptedRequirementSource(
     override fun collect(evidence: bidvector.procurement.QualificationFetchDecision.Fetch): RequirementFetchOutcome {
         calls += evidence.noticeId
         return answers[evidence.noticeId]
-            ?: RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+            ?: RequirementFetchOutcome.Answered(
+                RequirementCollection.Collected(emptyList()),
+                RequirementMainFields.EMPTY,
+            )
     }
 }
 

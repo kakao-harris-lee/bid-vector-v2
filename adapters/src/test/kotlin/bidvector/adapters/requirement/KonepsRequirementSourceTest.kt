@@ -13,6 +13,7 @@ import bidvector.procurement.decideQualificationFetch
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementSourceField
 import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementMainFields
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -213,9 +214,12 @@ class KonepsRequirementSourceTest {
     @Test
     fun `등식은 Kotlin equals 로 잰다 — 중첩 sealed 타입 차이를 보는 비교다`() {
         val collected: RequirementFetchOutcome =
-            RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+            RequirementFetchOutcome.Answered(
+                RequirementCollection.Collected(emptyList()),
+                RequirementMainFields.EMPTY,
+            )
         val failed: RequirementFetchOutcome =
-            RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
+            RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed, RequirementMainFields.EMPTY)
 
         // 이 둘이 같다고 나는 비교(matcher 의 data class 경로)로는 이 class 의 단언이 **전부 공허하다**.
         (collected == failed) shouldBe false

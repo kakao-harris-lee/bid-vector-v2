@@ -12,6 +12,7 @@ import bidvector.procurement.SourceBatch
 import bidvector.qualification.RequirementCollection
 import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 
 /**
@@ -52,10 +53,25 @@ class KonepsRequirementSource(
     override fun collect(evidence: QualificationFetchDecision.Fetch): RequirementFetchOutcome {
         val batch = documents.fetchQualificationText(evidence)
         return when {
-            !batch.answered() -> RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
-            batch.items.any { !it.echoes(evidence.noticeId) } -> RequirementFetchOutcome.ResponseMismatched
-            batch.accounting.lostRows() -> RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
-            else -> answeredOf(batch.items)
+            !batch.answered() -> {
+                RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
+            }
+
+            batch.items.any { !it.echoes(evidence.noticeId) } -> {
+                RequirementFetchOutcome.ResponseMismatched
+            }
+
+            batch.accounting.lostRows() -> {
+                // 담을 수 없는 답에는 실을 행이 없다 — 덧붙임을 **값으로** 말한다(기본값이 없다).
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.CollectionFailed,
+                    RequirementMainFields.EMPTY,
+                )
+            }
+
+            else -> {
+                answeredOf(batch.items)
+            }
         }
     }
 
@@ -96,7 +112,10 @@ class KonepsRequirementSource(
         val conversion = toRequirementConversion(items, contracts)
         return when (conversion.collection) {
             RequirementCollection.DataAbsent -> {
-                RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.Collected(emptyList()),
+                    RequirementMainFields.EMPTY,
+                )
             }
 
             else -> {

@@ -43,15 +43,28 @@ sealed interface RequirementFetchOutcome {
      * 같은 값이 된다. 행 0 의 답은 `Collected(emptyList())` 다.
      *
      * [mainFields] 는 요건과 **나란히 가는 둘째 짐**이다(M19/19A D-5) — 담을 수 없는 응답과 행 0 의
-     * 답은 실을 행이 없으므로 비어 있다(기본값).
+     * 답은 실을 행이 없으므로 **비어 있어야 한다**(`RequirementMainFields.EMPTY`).
+     *
+     * **기본값을 두지 않는다**(수정 라운드 1 · cr MEDIUM · 통합 L-2 · vr L-1) — 짓는 자리마다 그 짐을
+     * 어떻게 할지 말하게 한다(저장 포트의 같은 사유). 기본값이 있으면 덧붙임을 잊은 원천이 **컴파일을
+     * 지나** 저장 어댑터에 닿아서야 소리를 내고, 그때는 그 run 이 마침 줄 없이 죽는다.
      */
     data class Answered(
         val collection: RequirementCollection,
-        val mainFields: RequirementMainFields = RequirementMainFields.EMPTY,
+        val mainFields: RequirementMainFields,
     ) : RequirementFetchOutcome {
         init {
             require(collection != RequirementCollection.DataAbsent) {
                 "답한 응답을 DataAbsent 로 적을 수 없다 — 행 0 은 Collected(emptyList()) 다"
+            }
+            // **받는 꼴을 닫는다** — 길이 등식을 저장 한 자리에만 두면 다른 저장 구현이 그 불변을
+            // 잃고(대역 저장소가 실물이다), workflow 층의 test 가 **출하 저장이 거절할 상태**를
+            // 단언하면서 초록이 된다. 담을 수 없는 답에는 실을 행이 없으므로 덧붙임도 비어야 한다 —
+            // 한 술어가 그 둘을 함께 닫는다. 저장의 `require` 는 심층 방어로 남는다(포트는 use case
+            // 밖에서도 불린다).
+            require(mainFields.values.size == answeredRowCount(collection)) {
+                "덧붙임은 요건 행과 같은 길이여야 한다 — 행 ${answeredRowCount(collection)} · " +
+                    "덧붙임 ${mainFields.values.size}"
             }
         }
     }
@@ -86,6 +99,16 @@ sealed interface RequirementFetchOutcome {
 }
 
 /**
+ * 답이 싣는 **요건 행 수** — 담을 수 없는 답(`CollectionFailed`)에는 실을 행이 없다. 소진 `when` 이라
+ * 새 갈래가 생기면 컴파일이 이 자리를 가리킨다(「0 이 맞는가」를 그때 사람이 답한다).
+ */
+private fun answeredRowCount(collection: RequirementCollection): Int =
+    when (collection) {
+        is RequirementCollection.Collected -> collection.rows.size
+        RequirementCollection.CollectionFailed, RequirementCollection.DataAbsent -> 0
+    }
+
+/**
  * 요건 행과 **나란히 가는 덧붙임** — 행마다 그 원문 항목이 싣고 온 주력분야다(없으면 `null`).
  * M19/19A D-5 · 승인 장부 P-19.
  *
@@ -94,8 +117,12 @@ sealed interface RequirementFetchOutcome {
  * 새는 길이 생긴다. 이 값이 닿는 자리는 **저장 하나**이고 읽기 경로([RequirementStorePort.stored])는
  * 이 값을 돌려주지 않는다.
  *
- * 요건 행과 **같은 차례 · 같은 길이**다. 길이가 어긋난 덧붙임은 저장이 거절한다 — 어긋난 채로 적히면
- * 한 항목의 주력분야가 다른 항목의 행에 붙고, 그 거짓은 요건 표에 영구히 남는다.
+ * 요건 행과 **같은 차례 · 같은 길이**다. 그 등식은 [RequirementFetchOutcome.Answered] 가 지을 때
+ * 거절하고 저장이 한 번 더 거절한다 — 어긋난 채로 적히면 한 항목의 주력분야가 다른 항목의 행에 붙고,
+ * 그 거짓은 요건 표에 영구히 남는다.
+ *
+ * **이 타입을 로그·예외 문면에 찍지 않는다**(통합 N-3). `data class` 의 기본 문자열 표현이 상류 자유
+ * 문자열을 **전부** 낸다 — 계수만 적거나 값을 꺼내 쓰는 자리를 따로 둔다.
  */
 data class RequirementMainFields(
     val values: List<String?>,
@@ -190,6 +217,12 @@ data class RequirementCollectionReport(
     val sourceUnavailable: Int,
     val noticesAnswered: Int,
     val parsedRows: Int,
+    /**
+     * 읽지 못한 **행** 수 — 항목 수가 아니다(M19/19A). 한 원문 항목이 면허제한명과 허용업종목록을
+     * 함께 싣고 **둘 다** 못 읽히면 이 수가 그 항목에 **2** 로 선다. 두 쪽이 다 읽혔을 때 행이 둘인
+     * 것과 같은 셈법이다 — 쪽마다 센다. 그래서 대응률(이 수와 [parsedRows] 의 비)은 **쪽 단위**이고,
+     * 항목 단위로 읽으면 두 칸 공존이 많은 창에서 분모가 부푼 것처럼 보인다.
+     */
     val unparsableRows: Int,
     val unrepresentable: Int,
     /** 응답이 **요청한 공고의 것이 아니었던** 공고 수 — 적히지 않았고 다음 run 의 후보로 남는다. */

@@ -203,7 +203,10 @@ class RequirementCollectionRunTest {
 
         val answeredEmpty =
             RequirementSourcePort {
-                RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.Collected(emptyList()),
+                    RequirementMainFields.EMPTY,
+                )
             }
 
         CollectRequirementsUseCase(
