@@ -251,6 +251,10 @@ class RequirementCollectionE2ETest {
             // **주력분야는 그 꼴의 공고에만, 받은 글자 그대로** — 다른 꼴의 행은 그 칸이 비어 있다.
             storedMainFields(ids.getValue("MAINFIELD")) shouldContainExactly listOf(MAIN_FIELDS_SAMPLE)
             storedMainFields(ids.getValue("BOTHFIELD")) shouldContainExactly listOf(null, null)
+            // **「열에만」의 뒷쪽**(수정 라운드 1 · vr L-2) — 그 글자가 출력에는 없다. 앞 두 줄이
+            // 비공허 증인이다: 같은 글자가 wire 로 와서 열에 닿았는데도 로그 메시지·예외 cause
+            // 체인·표준 출력 어디에도 없다(대상은 서비스 키 부재 단언과 같은 넓은 축이다).
+            capturedEverything() shouldNotContain MAIN_FIELDS_SAMPLE
         }
     }
 
