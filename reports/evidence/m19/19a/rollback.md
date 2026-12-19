@@ -3,8 +3,8 @@
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 이 브랜치가 마지막으로
 따라잡은 **main 의 고정 커밋** `c7474217eeeedd980d57799b54c2671d77ef7de2` 다(#282 머지 — 움직이는 `origin/main` 이 아니다).
 
-**실측 HEAD: `ed9f848dbe83207d117d2ef6a9821d9c98f14e27`** — 마지막 산출물 커밋 **뒤에 온 main 병합 커밋**이다(실측 자리는 그 병합 커밋이다). 그 뒤의 커밋은
-`reports/evidence/m19/19a/` 아래뿐이고 그 디렉터리는 **원천에 없는 신설**이다(원천의 `ls-tree` 가 빈 출력).
+**실측 HEAD: `f99964c86fc88300d3fd8c64f8264e2d8e28557f`** — 마지막 산출물 커밋이다(main 병합 뒤에 왔다). 그 뒤의 커밋은 `reports/evidence/m19/19a/` 아래뿐이고 그
+디렉터리는 **원천에 없는 신설**이다(원천의 `ls-tree -- reports/evidence/m19/19a/` 가 빈 출력).
 
 - **ⓐ 원천에 이 slice 가 없다** — 첫 커밋으로 `git merge-base --is-ancestor <첫 커밋> <원천>` 이 exit **1**.
 - **ⓑ 원천이 실측 HEAD 의 조상이다** — 같은 명령이 exit **0**.

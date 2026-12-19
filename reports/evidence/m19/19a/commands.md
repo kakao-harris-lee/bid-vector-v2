@@ -12,14 +12,12 @@ Gradle 을 거치는 것은 빌드 래퍼를 지났다. 판정은 **종료 코�
 
 | 명령 | 잰 트리 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- | --- |
-| `./gradlew --no-daemon check --continue` | 병합 앞의 마지막 산출물 커밋 | **0** | `BUILD SUCCESSFUL in 19m 20s` · 424 actionable — **88 실행** · 335 up-to-date · 붉은 줄 0. `adapters` · `app` · `workflow` · `build-logic` 의 test task 는 **실행**됐다 |
-| `./tools/prod-guards-check.sh`(전경) | 병합 앞의 마지막 산출물 커밋 | **0** | 끝줄 「통과 2019 · 어긋남 0」 |
-| `python3 tools/duplication-ratchet.py`(관측 CPD 리포트를 강제로 다시 만든 뒤) | 병합 앞의 마지막 산출물 커밋 | **0** | 축 열셋 전부 한도와 같다(증가 0) — adapters 148 / 148 · app 127 / 127 · workflow 37 / 37 |
+| `./gradlew --no-daemon check --continue` | 실측 HEAD | **0** | `BUILD SUCCESSFUL in 19m 47s` · 424 actionable — **85 실행** · 339 up-to-date · 붉은 줄 0. `adapters` · `app` · `workflow` · `build-logic` 의 test task 는 **실행**됐다 |
+| `./tools/prod-guards-check.sh`(전경) | 실측 HEAD | **0** | 끝줄 「통과 2019 · 어긋남 0」 |
+| `python3 tools/duplication-ratchet.py`(관측 CPD 리포트를 강제로 다시 만든 뒤) | 실측 HEAD | **0** | 축 열셋 전부 한도와 같다(증가 0) — adapters 148 / 148 · app 127 / 127 · workflow 37 / 37 |
 
-**잰 트리와 실측 HEAD 의 차이**: 위 셋은 main 병합 **앞**의 마지막 산출물 커밋에서 쟀다. 실측 HEAD(그 뒤의 병합 커밋)가
-더한 것은 main 이 들고 온 다른 slice(19C — 담은 건의 화면)의 파일들이고 충돌은 없었다. 그 병합 트리의 `check` 는 **PR 의
-CI** 가 판정이고 로컬 재실측의 결과는 PR 의 조치 코멘트가 든다. job `container` 의 이미지 · compose 축 · `ml-engine` · `web` ·
-`mutation` 은 로컬에서 돌리지 않았다 — 같은 CI 가 돌려서 판정한다.
+job `container` 의 이미지 · compose 축 · `ml-engine` · `web` · `mutation` 은 로컬에서 돌리지 않았다 — PR 의 CI 가 돌려서
+판정한다.
 
 **표적 실행이 보지 못하는 자리 둘**(전건만 본다 — 이 slice 가 그 둘에 닿았다): workflow 의 바깥 참조 게이트(기본 거부 —
 `:app:test` 의 구조 게이트)와 보존 · 마스킹 test 가 함께 쓰는 fixture 의 요건 행 INSERT(새 NOT NULL 열). 둘 다 위 전건에서
