@@ -89,6 +89,9 @@ const FIXTURE_NAMES = ['notice-list.json', 'opening-axis.json'];
 
 const canonicalJson = (text) => `${JSON.stringify(JSON.parse(text), null, 2)}\n`;
 
+/** 공고 항목의 신원 — 번호와 차수의 쌍이다(저장 층의 PK 와 같은 꼴). */
+const noticeKeyOf = (item) => `${item.fields.bidNtceNo}/${item.fields.bidNtceOrd}`;
+
 describe('ⓐ 설계 집합 == 계약 열거 아홉', () => {
   it('하네스가 낳기로 설계한 상태 집합이 계약 열거와 같다', () => {
     const contract = contractStates();
@@ -365,13 +368,33 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
     }
   });
 
-  it('공고 축 fixture 의 항목 수 == 서로 다른 공고번호 수 — 복제된 항목이 멈춘다', () => {
-    const numbers = noticeList.items.map((item) => item.fields.bidNtceNo);
+  /**
+   * 항목의 신원은 **번호와 차수의 쌍**이다 — 저장 층의 PK 가 그 쌍이고(`notice` 의
+   * `PRIMARY KEY (notice_number, notice_round)`), 같은 번호의 다른 차수는 **다른 행**이다.
+   *
+   * **M19/19C 가 번호에서 쌍으로 넓혔다.** 그때까지 fixture 의 공고는 전부 차수 하나였고 번호가
+   * 곧 신원이었는데, 19C 가 「같은 번호에 더 높은 차수가 수집돼 있다」를 세우려고 차수 둘을
+   * 들였다. 넓힌 뒤에도 **복제된 항목은 그대로 멈춘다**(복사한 항목은 쌍까지 같다) — 그 사실은
+   * 아래 자기 측정이 심은 복제로 잰다. 넓힘이 공허하지 않다는 것은 그 아래 witness 가 잰다.
+   */
+  it('공고 축 fixture 의 항목 수 == 서로 다른 공고 키 수 — 복제된 항목이 멈춘다', () => {
+    const keys = noticeList.items.map(noticeKeyOf);
 
-    expect(numbers.length, '공고 축 fixture 가 비었다').toBeGreaterThan(0);
-    expect(new Set(numbers).size, `같은 공고가 두 항목으로 있다: ${numbers.join(', ')}`).toBe(
-      numbers.length,
-    );
+    expect(keys.length, '공고 축 fixture 가 비었다').toBeGreaterThan(0);
+    expect(new Set(keys).size, `같은 공고 키가 두 항목으로 있다: ${keys.join(', ')}`).toBe(keys.length);
+  });
+
+  /** 넓힌 술어가 **실제로 그 쌍을 받고 있는가** — 차수 둘인 공고가 없으면 위 넓힘이 공허하다. */
+  it('같은 번호의 차수 둘이 실제로 있다 — 넓힌 술어가 공허하지 않다', () => {
+    const rounds = new Map();
+    for (const item of noticeList.items) {
+      const seen = rounds.get(item.fields.bidNtceNo) ?? new Set();
+      seen.add(item.fields.bidNtceOrd);
+      rounds.set(item.fields.bidNtceNo, seen);
+    }
+    const multiRound = [...rounds.entries()].filter(([, seen]) => seen.size > 1);
+
+    expect(multiRound.length, '차수가 둘인 공고가 없다 — 번호 하나로 좁혀도 같은 답이다').toBeGreaterThan(0);
   });
 
   it('왕복 등식과 계수 등식이 **서로 다른 변이**를 잡는다(술어 자신의 측정)', () => {
@@ -386,8 +409,8 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
     duplicated.items.push(duplicated.items[0]);
     const dupItem = `${JSON.stringify(duplicated, null, 2)}\n`;
     expect(canonicalJson(dupItem), '배열 중복은 파싱에서 살아남으므로 왕복은 통과해야 한다').toBe(dupItem);
-    const numbers = duplicated.items.map((item) => item.fields.bidNtceNo);
-    expect(new Set(numbers).size, '항목 복제인데 계수가 같다').not.toBe(numbers.length);
+    const keys = duplicated.items.map(noticeKeyOf);
+    expect(new Set(keys).size, '항목 복제인데 계수가 같다').not.toBe(keys.length);
   });
 });
 
