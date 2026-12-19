@@ -318,9 +318,13 @@ def test_verdict_carries_the_policy_checksum_and_snapshot_coordinates(
     assert isinstance(loaded, StrategyBacktestPolicy)
     assert payload["policy_version"] == "strategy-backtest-v2"
     assert len(payload["policy_checksum"]) == 64
-    assert payload["snapshot"]["snapshot_id"] == "m6-6g-synthetic-v1"
-    assert len(payload["snapshot"]["rows_sha256"]) == 64
-    assert len(payload["snapshot"]["sample_list_sha256"]) == 64
+    # M16/16F-1 D-7 — 닻이 **스냅숏마다 한 항목인 목록**이다. 스냅숏 하나를 넣은 이 판은
+    # 항목이 하나이고, 그 항목이 앞 판의 낱개 키 셋과 같은 값을 든다(+ 행 수).
+    anchors = payload["snapshot"]["snapshots"]
+    assert [anchor["snapshot_id"] for anchor in anchors] == ["m6-6g-synthetic-v1"]
+    assert len(anchors[0]["rows_sha256"]) == 64
+    assert len(anchors[0]["sample_list_sha256"]) == 64
+    assert anchors[0]["row_count"] == payload["sampling"]["row_count"]
 
 
 def test_changing_one_policy_value_changes_the_verdict(tmp_path: Path) -> None:

@@ -15,6 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ml_engine.evaluation.backtest.combine import ScoringSnapshot, combine_snapshots
+from ml_engine.evaluation.backtest.observations import LoadedSnapshot
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
 from ml_engine.evaluation.backtest.sample_list import BUSINESS_DIVISIONS
 from ml_engine.evaluation.backtest.strategies import (
@@ -311,6 +313,15 @@ def _default_scope(listing: bytes, rows: bytes) -> set[str]:
         if category in BUSINESS_DIVISIONS:
             divisions.add(category)
     return divisions or {"SERVICE"}
+
+
+def scoring_snapshot(*snapshots: LoadedSnapshot) -> ScoringSnapshot:
+    """판독된 스냅숏들을 채점 입력으로 — 겹치면 단언에서 선다(M16/16F-1 D-3).
+
+    채점은 합친 값만 받으므로 test 도 그 자리를 지난다. 스냅숏이 하나여도 같다."""
+    combined = combine_snapshots(*snapshots)
+    assert isinstance(combined, ScoringSnapshot), combined
+    return combined
 
 
 def write_snapshot_dir(

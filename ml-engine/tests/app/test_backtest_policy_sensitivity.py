@@ -55,6 +55,7 @@ from ml_engine.app.backtest_job import (
     build_strategies,
     run_backtest_job,
 )
+from ml_engine.evaluation.backtest.combine import ScoringSnapshot
 from ml_engine.evaluation.backtest.exclusions import AdmittedNotice, admit_rows
 from ml_engine.evaluation.backtest.fit import _reference_sample, check_institutional_fit
 from ml_engine.evaluation.backtest.mcnemar import DiscordantCounts
@@ -103,6 +104,7 @@ from tests.evaluation._backtest_support import (
     rows_bytes,
     sample_list_bytes,
     scan_source_for_uses,
+    scoring_snapshot,
 )
 
 _POLICY_DIR = Path(__file__).resolve().parents[2] / "policy"
@@ -397,15 +399,16 @@ def _perturb(key: str, raw: str) -> str:
 # ── 판 ────────────────────────────────────────────────────────────────────────
 
 
-def _snapshot_of(payloads: list[dict[str, Any]]) -> LoadedSnapshot:
+def _snapshot_of(payloads: list[dict[str, Any]]) -> ScoringSnapshot:
+    """판독한 뒤 **합치는 자리를 지나** 돌려준다 — 채점은 합친 값만 받는다(M16/16F-1 D-3)."""
     rows = rows_bytes(payloads)
     listing = sample_list_bytes(rows)
     loaded = load_snapshot(manifest_bytes(rows, sample_list=listing), rows, listing)
     assert isinstance(loaded, LoadedSnapshot), loaded
-    return loaded
+    return scoring_snapshot(loaded)
 
 
-def _small_snapshot() -> LoadedSnapshot:
+def _small_snapshot() -> ScoringSnapshot:
     """판정이 서는 가장 작은 판 — `build_rows()` 를 등간격으로 솎는다."""
     return _snapshot_of(
         [row for index, row in enumerate(build_rows()) if index % _ROW_STRIDE == 0]
@@ -419,7 +422,7 @@ class _Board:
     `overrides` 는 **그 판이 서기 위한** 값이고 민감도의 대상에서 빠지지 않는다(흔들기는
     override 를 적용한 값 위에서 다시 민다)."""
 
-    snapshot: LoadedSnapshot
+    snapshot: ScoringSnapshot
     baseline: Any
     candidates: tuple[Any, ...]
     primary_names: tuple[str, ...] = ()
@@ -462,7 +465,7 @@ def _planned_board(
     )
 
 
-def _shipped_board(snapshot: LoadedSnapshot, inference: InferencePolicy) -> _Board:
+def _shipped_board(snapshot: ScoringSnapshot, inference: InferencePolicy) -> _Board:
     baseline, candidates = build_strategies(inference)
     return _Board(
         snapshot=snapshot,
@@ -965,7 +968,7 @@ def harness(_inference: InferencePolicy) -> _Harness:
 
 
 def _verdict_bytes(
-    snapshot: LoadedSnapshot,
+    snapshot: ScoringSnapshot,
     strategies: tuple[Any, tuple[Any, ...]],
     policy: StrategyBacktestPolicy,
 ) -> bytes:
