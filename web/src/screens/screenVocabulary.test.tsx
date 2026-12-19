@@ -239,6 +239,8 @@ function bidCaseRow(): BidCase {
     noticeTitle: null,
     demandAgencyName: null,
     noticeAgencyName: null,
+    noticeStatus: 'Open',
+    higherNoticeRound: null,
   };
 }
 

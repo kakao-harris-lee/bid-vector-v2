@@ -5,6 +5,7 @@ import {
   GROUNDS_CHECKED_STATE_NAME,
   GROUNDS_CHECKED_COMMAND_NAME,
 } from './featureNames';
+import { noticeStatusDisplayOf } from './noticeDisplay';
 import { displayOrUnknown, type StateDisplay } from './stateDisplay';
 
 type BidCase = components['schemas']['BidCase'];
@@ -91,6 +92,54 @@ export function shownText(value: string | null | undefined): string | undefined 
  * 알림함과 입찰함이 같은 사실을 말하므로 글자가 **한 자리**에 산다.
  */
 export const NOTICE_ROW_ABSENT_TEXT = '공고를 모름 — 파기됐거나 아직 수집되지 않았습니다';
+
+/**
+ * 담은 건이 **그 공고에 대해** 보이는 것(M19/19C) — 건의 상태와 **다른 축**이다. 받는 타입이
+ * `state` 를 담지 않는 것이 그 사실의 구조적 자리다: 이 판정이 건의 상태를 읽게 하려면 서명부터
+ * 넓혀야 한다. 상태가 답을 바꾸지 않는다는 **거동**은 짝 test 의 상태 전수 루프가 잰다.
+ */
+export interface NoticeSignals {
+  /**
+   * 취소 배지의 문면 — 세울 자리가 없으면 `null`. 문면을 이 slice 가 **짓지 않는다**: 공고 상태
+   * 표의 글자를 그대로 가져오고, 그래서 공고 카드와 워크시트가 말하는 것과 한 글자다.
+   */
+  readonly cancelledDisplay: StateDisplay | null;
+  /** 더 높은 차수가 **있을 때만** 그 차수 — 비교는 서버가 했고 화면이 다시 견주지 않는다. */
+  readonly higherRound: string | null;
+}
+
+/**
+ * 취소 상태의 **코드**. 다른 종료 상태(마감 · 낙찰자 결정 · 유찰)는 취소가 아니다 — 판정을
+ * 「열림이 아니면」으로 넓히면 정상 종료된 공고가 전부 취소로 그려진다.
+ */
+const CANCELLED_NOTICE_STATUS = 'Cancelled';
+
+/**
+ * 표시 판정 **한 자리**(M19/19C). 카드 둘과 워크시트가 이 함수 하나를 부른다 — 세 자리가 각자
+ * 비교하면 한 자리만 고쳐도 아무것도 붉지 않는다.
+ *
+ * 두 칸이 `null` 인 것은 「취소가 아니다」·「새 차수가 없다」가 아니라 **그 공고를 모른다**는
+ * 뜻이고, 그 갈래에서 두 표시가 모두 서지 않는다.
+ */
+export function noticeSignalsOf(bidCase: Pick<BidCase, 'noticeStatus' | 'higherNoticeRound'>): NoticeSignals {
+  return {
+    cancelledDisplay:
+      bidCase.noticeStatus === CANCELLED_NOTICE_STATUS ? noticeStatusDisplayOf(bidCase.noticeStatus) : null,
+    higherRound: bidCase.higherNoticeRound,
+  };
+}
+
+/**
+ * 더 높은 차수가 수집됐다는 **사실 한 문장**(M19/19C). 「정정 공고」라고 부르지 않는다 — 차수가
+ * 오른 사유(정정인지 재공고인지)를 이 slice 는 가르지 않는다. 사용자가 무엇을 해야 하는지도
+ * 말하지 않는다: 그 문장은 선행 상태마다 참·거짓이 갈린다.
+ */
+export const HIGHER_NOTICE_ROUND_TEXT = '이 공고의 새 차수가 있습니다.';
+
+/** 그 차수의 워크시트로 가는 길의 글자 — 어느 차수로 가는지를 **글자가** 말한다. */
+export function higherNoticeRoundLinkTextOf(round: string): string {
+  return `차수 ${round} 보기`;
+}
 
 /**
  * 다음 확인 시점 — **「없음」은 빈 값이 아니라 답이다**(§6.1). 시각 하나로 접으면 화면이

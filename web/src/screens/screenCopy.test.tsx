@@ -609,6 +609,8 @@ const bidCaseRow = (): BidCase => ({
   noticeTitle: null,
   demandAgencyName: null,
   noticeAgencyName: null,
+  noticeStatus: 'Open',
+  higherNoticeRound: null,
 });
 
 const timelineRows = (): readonly BidTimelineEntry[] => [
