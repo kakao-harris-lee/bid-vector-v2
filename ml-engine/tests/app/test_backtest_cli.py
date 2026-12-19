@@ -72,10 +72,18 @@ def _argv(
     backtest_policy: Path,
     output_dir: Path,
     inference_policy: Path = _INFERENCE_POLICY,
+    more_snapshots: Sequence[str] = (),
 ) -> list[str]:
+    """M16/16F-1 D-1 — `--snapshot-uri` 는 여러 번 올 수 있다. 기본은 하나다(이 파일의
+    판 대부분이 스냅숏 하나의 자리를 잰다 — 여럿인 자리는
+    `tests/app/test_backtest_multi_snapshot.py` 가 든다)."""
+    repeated: list[str] = []
+    for uri in more_snapshots:
+        repeated += ["--snapshot-uri", uri]
     return [
         "--snapshot-uri",
         snapshot,
+        *repeated,
         "--backtest-policy",
         str(backtest_policy),
         "--inference-policy",
@@ -182,7 +190,19 @@ def _hypothesis_count_mismatch(tmp_path: Path) -> list[str]:
     )
 
 
+def _overlapping_sample_lists(tmp_path: Path) -> list[str]:
+    """M16/16F-1 D-4 — 같은 스냅숏을 두 번 준 판. 표본 목록의 키가 전부 겹친다."""
+    snapshot = _snapshot_path(tmp_path)
+    return _argv(
+        snapshot=snapshot.as_uri(),
+        more_snapshots=(snapshot.as_uri(),),
+        backtest_policy=_derived_policy(tmp_path / "policy"),
+        output_dir=tmp_path / "out",
+    )
+
+
 _FAILURE_INPUTS = {
+    JobFailureReason.SNAPSHOT_SAMPLE_OVERLAP: _overlapping_sample_lists,
     JobFailureReason.SNAPSHOT_UNREADABLE: _unreadable,
     JobFailureReason.SNAPSHOT_REJECTED: _rejected_snapshot,
     JobFailureReason.BACKTEST_POLICY_REJECTED: _rejected_backtest_policy,

@@ -161,7 +161,7 @@ def _main_variant(payload_bytes: bytes) -> dict[str, Any]:
 
 def _run(snapshot_uri: str, policy_path: Path) -> JobCompleted:
     outcome = run_backtest_job(
-        snapshot_uri=snapshot_uri,
+        snapshot_uris=(snapshot_uri,),
         backtest_policy_path=policy_path,
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -376,7 +376,7 @@ def test_verdict_carries_no_notice_identifier(tmp_path: Path) -> None:
 
 def test_unreadable_snapshot_is_a_result_not_an_exception(tmp_path: Path) -> None:
     outcome = run_backtest_job(
-        snapshot_uri="s3://nope",
+        snapshot_uris=("s3://nope",),
         backtest_policy_path=_derived_policy(tmp_path),
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -388,7 +388,7 @@ def test_rejected_policy_is_a_result_not_an_exception(tmp_path: Path) -> None:
     broken = tmp_path / "broken.yaml"
     broken.write_text("verdict.alpha: [unclosed\n", encoding="utf-8")
     outcome = run_backtest_job(
-        snapshot_uri=_snapshot_dir(tmp_path),
+        snapshot_uris=(_snapshot_dir(tmp_path),),
         backtest_policy_path=broken,
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -401,7 +401,7 @@ def test_bonferroni_denominator_matches_the_number_of_primary_hypotheses(
 ) -> None:
     """주 가설 수와 Bonferroni 분모가 갈리면 job 이 시작도 하지 않는다(우회 ⑥)."""
     outcome = run_backtest_job(
-        snapshot_uri=_snapshot_dir(tmp_path),
+        snapshot_uris=(_snapshot_dir(tmp_path),),
         backtest_policy_path=_derived_policy(
             tmp_path, {"verdict.primary_hypothesis_count": "2"}
         ),
