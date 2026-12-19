@@ -2436,7 +2436,7 @@ def test_primary_hypothesis_count_is_read_at_both_sites(
         {**values, "verdict.primary_hypothesis_count": "4"},
     )
     outcome = run_backtest_job(
-        snapshot_uri=str(tmp_path / "missing-snapshot"),
+        snapshot_uris=(str(tmp_path / "missing-snapshot"),),
         backtest_policy_path=mismatched,
         inference_policy_path=_SHIPPED_INFERENCE_POLICY,
     )
