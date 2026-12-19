@@ -1028,6 +1028,8 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
       noticeTitle: null,
       demandAgencyName: null,
       noticeAgencyName: null,
+      noticeStatus: 'Open',
+      higherNoticeRound: null,
     });
     renderScreen();
     await searchFor('SYN-7E1');
@@ -1154,6 +1156,8 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
       noticeTitle: null,
       demandAgencyName: null,
       noticeAgencyName: null,
+      noticeStatus: 'Open',
+      higherNoticeRound: null,
     });
     renderScreen();
     await searchFor('SYN-7E1');
@@ -1194,6 +1198,8 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
       noticeTitle: null,
       demandAgencyName: null,
       noticeAgencyName: null,
+      noticeStatus: 'Open',
+      higherNoticeRound: null,
     });
     renderScreen();
     await searchFor('SYN-7E1');
@@ -1229,6 +1235,8 @@ describe('화면 B — 담기(여정 ②의 마지막 걸음)', () => {
       noticeTitle: null,
       demandAgencyName: null,
       noticeAgencyName: null,
+      noticeStatus: 'Open',
+      higherNoticeRound: null,
     });
     renderScreen();
 

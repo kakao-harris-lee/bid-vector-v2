@@ -1154,6 +1154,17 @@ export interface components {
             demandAgencyName: string | null;
             /** @description 공고기관명. 저장 층에서 nullable 이라 없는 값을 지어내지 않는다. */
             noticeAgencyName: string | null;
+            /**
+             * @description 그 공고 행에 **저장된 상태**(M19/19C) — 건의 `state` 와 다른 축이다. 어휘는 알림함 `NotificationItem.noticeStatus` 와 같고, `NoticeSummary.status` 처럼 열거로 닫지 않는다.
+             *     `noticeKnown` 이 `false` 면 `null` 이다. 그 `null` 은 「취소가 아니다」가 **아니라** 「그 공고를 모른다」는 뜻이다.
+             *     이 칸은 **저장된 상태가 취소를 반영했을 때만** 취소를 말한다 — M18/18C 반입 전에 「열림」으로 수집된 취소 차수는 다시 걷히기 전까지 `Open` 으로 선다.
+             */
+            noticeStatus: string | null;
+            /**
+             * @description 같은 공고번호로 수집된 가장 높은 차수가 **이 건의 차수보다 높을 때만** 그 차수다 (M19/19C). 높지 않거나 `noticeKnown` 이 `false` 면 `null` 이다 — 비교는 **서버가** 하고 화면은 차수를 다시 견주지 않는다.
+             *     차수가 오른 **사유**(정정인지 재공고인지)와 그 차수의 **상태**는 이 칸이 말하지 않는다. 새 차수가 이미 취소됐거나 마감이 지났어도 값은 선다.
+             */
+            higherNoticeRound: string | null;
         };
         BidTimelineEntry: {
             caseVersion: number;

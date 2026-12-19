@@ -67,6 +67,8 @@ function bidCase(overrides: Partial<BidCase> = {}): BidCase {
     noticeTitle: null,
     demandAgencyName: null,
     noticeAgencyName: null,
+    noticeStatus: 'Open',
+    higherNoticeRound: null,
     ...overrides,
   };
 }
@@ -1431,5 +1433,33 @@ describe('화면 E — 개찰 수집 신선도 한 줄 (18B D-2′)', () => {
 
     const line = await screen.findByTestId('results-freshness');
     await waitFor(() => expect(line.textContent).toBe(OPENING_FRESHNESS_UNKNOWN_TEXT));
+  });
+});
+
+/**
+ * M19/19C — 결과 카드도 **같은 줄**을 그린다(입찰함 카드와 한 컴포넌트). 결과 단계의 건은
+ * 옛 차수의 마감이 지난 자리라 「새 차수」가 가장 자주 서는 곳이다.
+ */
+describe('화면 E — 그 공고의 취소와 더 높은 차수 (M19/19C)', () => {
+  it('취소 배지가 서고 새 차수의 워크시트로 가는 길이 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([
+      bidCase({ noticeKnown: true, noticeStatus: 'Cancelled', higherNoticeRound: '001' }),
+    ]);
+    renderScreen();
+
+    expect((await screen.findByTestId('result-notice-cancelled-51')).textContent).toContain('취소된 공고');
+    const link = screen.getByTestId('result-higher-round-51-link');
+
+    expect(link.textContent).toBe('차수 001 보기');
+    expect(link.getAttribute('href')).toBe('/notices/SYN-7E3-RESULT/001');
+  });
+
+  it('두 칸이 비면 두 표시가 모두 없다', async () => {
+    mocked.listBidCases.mockResolvedValue([bidCase({ noticeStatus: null, higherNoticeRound: null })]);
+    renderScreen();
+    await screen.findByTestId('result-case-51');
+
+    expect(screen.queryByTestId('result-notice-cancelled-51')).toBeNull();
+    expect(screen.queryByTestId('result-higher-round-51-text')).toBeNull();
   });
 });

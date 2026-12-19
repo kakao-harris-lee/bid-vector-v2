@@ -209,6 +209,52 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
         missing shouldContain "\"noticeAgencyName\":null"
     }
 
+    /**
+     * M19/19C — 공고의 두 사실이 wire 에 선다. **「더 높은가」는 서버가 재고** 화면은 차수를 다시
+     * 견주지 않는다. 한 test 에서 네 갈래를 나란히 재는 이유는 위 test 와 같다: 따로 재면 「언제나
+     * null 을 내는」 구현과 「언제나 값을 내는」 구현이 각자 절반을 지나간다.
+     *
+     * ⓐ 가장 높은 차수가 제 차수와 **같다** → 새 차수가 아니다(`null`).
+     * ⓑ 더 높은 차수가 수집됐다 → **그 차수**가 실린다.
+     * ⓒ 상태는 **글자 그대로** 실린다 — 취소도 다른 상태와 같은 칸이고 서버가 접지 않는다.
+     * ⓓ 공고 행이 없다 → 둘 다 `null` 이다(「취소 아님」·「새 차수 없음」으로 접히지 않는다).
+     */
+    @Test
+    fun `공고의 저장된 상태와 더 높은 차수가 응답에 실린다`() {
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, openBody("R19C-ENDPOINT-1")).body.orEmpty())
+
+        val same = session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty()
+        same shouldContain "\"noticeStatus\":\"Open\""
+        same shouldContain "\"higherNoticeRound\":null"
+
+        projections.latestRound = "002"
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"higherNoticeRound\":\"002\""
+
+        projections.status = "Cancelled"
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"noticeStatus\":\"Cancelled\""
+
+        projections.rowPresent = false
+        val unknown = session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty()
+        unknown shouldContain "\"noticeStatus\":null"
+        unknown shouldContain "\"higherNoticeRound\":null"
+    }
+
+    /**
+     * 제 차수보다 **낮은** 차수만 더 있는 건 — 비교를 뒤집거나(작다) 「다르면」으로 넓히면 이 줄이
+     * 「차수 001 보기」를 내놓는다. 옛 차수로 가는 길은 새 차수가 아니다.
+     */
+    @Test
+    fun `제 차수보다 낮은 차수는 더 높은 차수가 아니다`() {
+        val body = openBody("R19C-ENDPOINT-2", "003")
+        val id = idOf(session.post(AccountScopedRoutes.BID_CASES, body).body.orEmpty())
+        projections.latestRound = "001"
+
+        session.get("${AccountScopedRoutes.BID_CASES}/$id").body.orEmpty() shouldContain
+            "\"higherNoticeRound\":null"
+    }
+
     /** 목록과 전이 응답도 같은 칸을 싣는다 — 카드가 전이 직후 제목을 잃지 않는다. */
     @Test
     fun `목록과 전이 응답에도 공고 투영이 실린다`() {
@@ -395,12 +441,17 @@ class BidCaseEndpointTest : HttpIntegrationTestBase() {
             "noticeTitle" to "세종 청사 공조설비 교체",
             "demandAgencyName" to "행정중심복합도시건설청",
             "noticeAgencyName" to "조달청",
+            // M19/19C — 공고의 사실 둘. 이중체의 기본 갈래는 「열림이고 새 차수가 없다」다.
+            "noticeStatus" to "Open",
+            "higherNoticeRound" to null,
         )
 
     private fun commandsOf(body: String): List<String> = COMMAND.findAll(body).map { it.groupValues[1] }.toList()
 
-    private fun openBody(noticeNumber: String): String =
-        """{"noticeNumber":"$noticeNumber","noticeRound":"000","bidKind":"REAL"}"""
+    private fun openBody(
+        noticeNumber: String,
+        noticeRound: String = "000",
+    ): String = """{"noticeNumber":"$noticeNumber","noticeRound":"$noticeRound","bidKind":"REAL"}"""
 
     private fun idOf(body: String): Long =
         requireNotNull(ID.find(body)?.groupValues?.get(1)) { "응답에 caseId 가 없다: $body" }.toLong()

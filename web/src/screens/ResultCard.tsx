@@ -12,6 +12,7 @@ import {
   BID_CASE_STATE_DISPLAY,
   NEXT_CHECKPOINT_DISPLAY,
   NOTICE_ROW_ABSENT_TEXT,
+  noticeSignalsOf,
   shownText,
 } from '../display/caseDisplay';
 import {
@@ -40,6 +41,7 @@ import { displayOrUnknown } from '../display/stateDisplay';
 import { instantDisplayOf } from '../display/timeDisplay';
 
 import { InstantText } from './InstantText';
+import { NoticeRoundSignal } from './NoticeRoundSignal';
 
 /** 원 단위 정수를 자릿점과 함께. **단위·통화는 이 함수가 붙이지 않는다** — 부르는 자리가 칸으로 싣는다. */
 function amountText(amountWon: number): string {
@@ -378,6 +380,9 @@ export function ResultCard({
    */
   readonly result: CaseResult;
 }) {
+  /** 공고의 두 사실 — **건의 상태와 무관**하고 판정은 표시층 한 자리가 한다(M19/19C). */
+  const noticeSignals = noticeSignalsOf(bidCase);
+
   return (
     <Card as="li" testId={`result-case-${bidCase.caseId}`}>
       {/* 머리는 **제목 + 상태 알약**이다(M14/14D · 와이어프레임 E · D 카드와 같은 문법).
@@ -391,10 +396,19 @@ export function ResultCard({
             <span className="text-xs font-normal text-absent-ink">{NOTICE_ROW_ABSENT_TEXT}</span>
           )}
         </h3>
-        <StateBadge
-          display={displayOrUnknown(BID_CASE_STATE_DISPLAY, bidCase.state)}
-          testId={`result-state-${bidCase.caseId}`}
-        />
+        <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <StateBadge
+            display={displayOrUnknown(BID_CASE_STATE_DISPLAY, bidCase.state)}
+            testId={`result-state-${bidCase.caseId}`}
+          />
+          {/* 공고가 취소됐다는 **공고의 사실** — 건의 상태 배지와 다른 축이라 나란히 선다. */}
+          {noticeSignals.cancelledDisplay === null ? null : (
+            <StateBadge
+              display={noticeSignals.cancelledDisplay}
+              testId={`result-notice-cancelled-${bidCase.caseId}`}
+            />
+          )}
+        </div>
       </div>
       <div className="mt-1 flex flex-wrap items-baseline gap-x-2 text-xs text-ink-soft">
         {shownText(bidCase.demandAgencyName) === undefined ? null : (
@@ -403,6 +417,15 @@ export function ResultCard({
         <span className="font-numeric">{bidCase.noticeNumber}</span>
         <span>차수 {bidCase.noticeRound}</span>
       </div>
+
+      {/* 식별 줄 **곁**이다 — 입찰함 카드와 같은 자리에 같은 줄이 선다. */}
+      {noticeSignals.higherRound === null ? null : (
+        <NoticeRoundSignal
+          round={noticeSignals.higherRound}
+          noticeNumber={bidCase.noticeNumber}
+          testIdPrefix={`result-higher-round-${bidCase.caseId}`}
+        />
+      )}
 
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <ResultField label="다음 확인 시점">

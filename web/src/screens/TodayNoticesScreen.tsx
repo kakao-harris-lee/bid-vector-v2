@@ -27,6 +27,7 @@ import {
   suggestionsEmptyDisplayOf,
 } from '../display/freshnessDisplay';
 import {
+  CANCELLED_NOTICE_STATUS,
   commonUnjudgedAxesOf,
   NOTICES_RESULT_STATE_DISPLAY,
   SUGGESTION_ORDER_CHOICES,
@@ -656,7 +657,7 @@ export function TodayNoticesScreen() {
 
       되돌리거나 사유를 말하게 하는 것은 **할 수 있는 일을 바꾸는 결정**이라 운영자가 정한다.
     */
-    if (notice.status === 'Cancelled') {
+    if (notice.status === CANCELLED_NOTICE_STATUS) {
       return null;
     }
     if (inBox.has(`${notice.noticeNumber}\u0000${notice.noticeRound}`)) {

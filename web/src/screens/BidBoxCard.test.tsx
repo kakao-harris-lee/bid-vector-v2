@@ -47,6 +47,8 @@ function bidCase(state: BidCaseState): BidCase {
     noticeTitle: null,
     demandAgencyName: null,
     noticeAgencyName: null,
+    noticeStatus: 'Open',
+    higherNoticeRound: null,
   };
 }
 
@@ -366,5 +368,68 @@ describe('다음 행동 버튼의 배선', () => {
     renderCard('WATCHING');
 
     expect(screen.getByRole('link', { name: '공고 워크시트' }).getAttribute('aria-expanded')).toBeNull();
+  });
+});
+
+/**
+ * M19/19C — 카드가 **공고의 두 사실**을 보인다. 설계 검토 「2」의 ①·③·⑦ 이 여기 선다
+ * (①·③·④ 의 판정 축은 표시층 짝 test 가 전수로 들고, 여기서는 **그려지는가**를 잰다).
+ */
+describe('담은 건이 보이는 공고의 취소와 더 높은 차수', () => {
+  function renderSignals(signals: Pick<BidCase, 'noticeStatus' | 'higherNoticeRound'>, noticeNumber?: string): void {
+    cleanup();
+    const row: BidCase = { ...bidCase('WATCHING'), ...signals, noticeKnown: true };
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/bids',
+          element: (
+            <BidBoxCard
+              bidCase={noticeNumber === undefined ? row : { ...row, noticeNumber }}
+              pending={false}
+              onSend={vi.fn()}
+            />
+          ),
+        },
+        { path: '/notices/:noticeNumber/:noticeRound', element: <p>워크시트 자리</p> },
+      ],
+      { initialEntries: ['/bids'] },
+    );
+    render(<RouterProvider router={router} />);
+  }
+
+  it('두 칸이 비면 두 표시가 모두 없다', () => {
+    renderSignals({ noticeStatus: null, higherNoticeRound: null });
+
+    expect(screen.queryByTestId(`notice-cancelled-${CASE_ID}`)).toBeNull();
+    expect(screen.queryByTestId(`higher-round-${CASE_ID}-text`)).toBeNull();
+  });
+
+  it('취소는 배지로 서고 다른 종료 상태는 그 자리에 오지 않는다', () => {
+    renderSignals({ noticeStatus: 'Cancelled', higherNoticeRound: null });
+    expect(screen.getByTestId(`notice-cancelled-${CASE_ID}`).textContent).toContain('취소된 공고');
+
+    renderSignals({ noticeStatus: 'Closed', higherNoticeRound: null });
+    expect(screen.queryByTestId(`notice-cancelled-${CASE_ID}`)).toBeNull();
+  });
+
+  /** 링크는 **새** 차수로 간다 — 옛 차수로 가면 지금 보고 있는 그 공고를 다시 연다. */
+  it('새 차수 줄의 링크가 번호와 새 차수를 싣는다', () => {
+    renderSignals({ noticeStatus: 'Open', higherNoticeRound: '001' });
+
+    expect(screen.getByTestId(`higher-round-${CASE_ID}-text`).textContent).toBe('이 공고의 새 차수가 있습니다.');
+    const link = screen.getByTestId(`higher-round-${CASE_ID}-link`);
+    expect(link.textContent).toBe('차수 001 보기');
+    expect(link.getAttribute('href')).toBe('/notices/SYN-13D-CASE/001');
+    // 이 건의 차수(`000`)로 가는 길이 아니다.
+    expect(link.getAttribute('href')).not.toContain('/000');
+  });
+
+  it('주소의 공고번호가 인코딩된다', () => {
+    renderSignals({ noticeStatus: 'Open', higherNoticeRound: '002' }, 'SYN-19C/ROUNDS');
+
+    expect(screen.getByTestId(`higher-round-${CASE_ID}-link`).getAttribute('href')).toBe(
+      '/notices/SYN-19C%2FROUNDS/002',
+    );
   });
 });

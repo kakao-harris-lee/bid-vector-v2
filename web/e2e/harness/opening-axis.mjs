@@ -73,7 +73,12 @@ export const OPENING_PROGRESS_LABELS = {
 const PROGRESS_DIVISION_KEY = 'progrsDivCdNm';
 /** canonical 이 없을 때 조회가 내는 잠정 축 상태 — 그 자리를 한 이름으로 둔다. */
 const NOT_OBSERVED = 'NOT_OBSERVED';
-const NOTICE_ROUND = '000';
+/**
+ * 개찰 축 설계가 쓰는 **차수 하나**. 이 축은 번호로만 갈래를 설계하고 차수는 고정이다 —
+ * 공고 목록 fixture 와의 교차 등식이 (번호, 차수) 쌍으로 조회하므로 그 쪽도 이 값을 읽는다
+ * (사본을 두면 한쪽만 움직이는 날 조회가 조용히 빈다).
+ */
+export const NOTICE_ROUND = '000';
 
 /**
  * 출하 속성 파일 → 개찰 축 경로 표. [OPENING_AXIS_OPERATIONS] 와 **같은 모양**을 내므로 등식이

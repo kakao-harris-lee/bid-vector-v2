@@ -254,7 +254,7 @@ class OpenApiBidCaseContractTest {
          * 건 응답의 칸 전수 — **축어**다. 이 집합이 DTO 에서 유도되면 등식의 두 변이 같은
          * 자리에서 와서 공허해진다(한쪽은 손으로 적어야 「둘 다 바꾸는」 편집이 눈에 띈다).
          *
-         * 뒤 넷은 저장된 값이 아니라 읽을 때 합쳐 온 공고 칸이다(M14/14E).
+         * 뒤쪽은 저장된 값이 아니라 읽을 때 합쳐 온 공고 칸이다(M14/14E · M19/19C 가 둘을 더했다).
          */
         val CASE_KEYS =
             setOf(
@@ -272,6 +272,10 @@ class OpenApiBidCaseContractTest {
                 "noticeTitle",
                 "demandAgencyName",
                 "noticeAgencyName",
+                // M19/19C — 공고의 **사실** 둘이다(건의 상태가 아니다). nullable 이지만 required 다 —
+                // `noticeTitle` 의 선례이고, `nextCheckpointAt` 의 예외를 늘리지 않는다.
+                "noticeStatus",
+                "higherNoticeRound",
             )
     }
 }
