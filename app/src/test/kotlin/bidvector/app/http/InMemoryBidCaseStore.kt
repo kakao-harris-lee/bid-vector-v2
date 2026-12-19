@@ -260,24 +260,46 @@ class MovableNoticeProjections : NoticeProjectionQueryPort {
     @Volatile
     var noticeAgencyName: String? = DEFAULT_NOTICE_AGENCY
 
+    /** 저장된 공고 상태(M19/19C) — 행이 있으면 언제나 값이 있다. */
+    @Volatile
+    var status: String = DEFAULT_STATUS
+
+    /**
+     * 그 번호로 수집된 가장 높은 차수(M19/19C). `null` 이면 **그 건 자신의 차수**다 — 새 차수가
+     * 없는 평범한 갈래이고, 이중체는 그 갈래를 기본으로 둔다.
+     */
+    @Volatile
+    var latestRound: String? = null
+
     fun reset() {
         rowPresent = true
         title = DEFAULT_TITLE
         demandAgencyName = DEFAULT_DEMAND_AGENCY
         noticeAgencyName = DEFAULT_NOTICE_AGENCY
+        status = DEFAULT_STATUS
+        latestRound = null
     }
 
     override fun projections(notices: Set<NoticeKey>): Map<NoticeKey, NoticeProjection> =
         if (!rowPresent) {
             emptyMap()
         } else {
-            notices.associateWith { NoticeProjection(title, demandAgencyName, noticeAgencyName) }
+            notices.associateWith {
+                NoticeProjection(
+                    title,
+                    demandAgencyName,
+                    noticeAgencyName,
+                    status,
+                    latestRound ?: it.noticeRound.value,
+                )
+            }
         }
 
     private companion object {
         const val DEFAULT_TITLE = "세종 청사 공조설비 교체"
         const val DEFAULT_DEMAND_AGENCY = "행정중심복합도시건설청"
         const val DEFAULT_NOTICE_AGENCY = "조달청"
+        const val DEFAULT_STATUS = "Open"
     }
 }
 

@@ -43,6 +43,9 @@ class BidCaseWorkflowTest {
     private val notice = NoticeKey("R00TEST0000001", NoticeRound.of("000"))
     private val deadline = now.plusSeconds(1800)
 
+    /** 투영이 함께 나르는 공고 사실 둘(M19/19C)의 평범한 값 — 이 test 가 재는 축은 표시 칸 셋이다. */
+    private val openStatus = "Open"
+
     /**
      * 공고 표시 칸의 이중체(M14/14E) — **키가 없으면 공고 행이 없다**는 포트의 약속을 그대로
      * 쓴다. 호출마다 받은 키 집합을 [calls] 에 쌓아 「목록이 건마다 묻지 않는가」를 잴 수 있게
@@ -343,8 +346,8 @@ class BidCaseWorkflowTest {
         val withoutTitle = store.seed(mine, untitled, BidKind.REAL, BidState.Watching)
         val rows =
             mapOf(
-                titled to NoticeProjection("세종시 도로 보수", "세종특별자치시", "조달청"),
-                untitled to NoticeProjection(null, "행정안전부", null),
+                titled to NoticeProjection("세종시 도로 보수", "세종특별자치시", "조달청", openStatus, "000"),
+                untitled to NoticeProjection(null, "행정안전부", null, openStatus, "000"),
             )
 
         val flow = workflow(store, RecordingProjections(rows))
@@ -353,7 +356,7 @@ class BidCaseWorkflowTest {
         flow.read(mine, missing.id)?.notice shouldBe null
         // 행이 있고 칸이 차 있다.
         flow.read(mine, withTitle.id)?.notice shouldBe
-            NoticeProjection("세종시 도로 보수", "세종특별자치시", "조달청")
+            NoticeProjection("세종시 도로 보수", "세종특별자치시", "조달청", openStatus, "000")
         // 행은 있고 제목 칸이 비었다 — **값은 있고** 칸만 null 이다.
         val blank = flow.read(mine, withoutTitle.id)?.notice
         requireNotNull(blank)
@@ -375,7 +378,7 @@ class BidCaseWorkflowTest {
         store.seed(mine, second, BidKind.REAL, BidState.Watching)
         store.seed(mine, third, BidKind.REAL, BidState.Watching)
         val projections =
-            RecordingProjections(mapOf(second to NoticeProjection("둘째 공고", null, null)))
+            RecordingProjections(mapOf(second to NoticeProjection("둘째 공고", null, null, openStatus, "000")))
 
         val listed = workflow(store, projections).list(mine, BidKind.REAL, null)
 
@@ -383,7 +386,7 @@ class BidCaseWorkflowTest {
         projections.calls.size shouldBe 1
         projections.calls.single() shouldBe setOf(notice, second, third)
         listed.single { it.case.notice == second }.notice shouldBe
-            NoticeProjection("둘째 공고", null, null)
+            NoticeProjection("둘째 공고", null, null, openStatus, "000")
         listed.filter { it.notice == null }.map { it.case.notice }.toSet() shouldBe setOf(notice, third)
     }
 
@@ -392,10 +395,10 @@ class BidCaseWorkflowTest {
     fun `담기 응답에도 공고 표시 칸이 실린다`() {
         val store = FakeBidCaseStore()
         val projections =
-            RecordingProjections(mapOf(notice to NoticeProjection("담은 공고", "수요기관", "공고기관")))
+            RecordingProjections(mapOf(notice to NoticeProjection("담은 공고", "수요기관", "공고기관", openStatus, "000")))
 
         workflow(store, projections).open(mine, notice, BidKind.REAL).view.notice shouldBe
-            NoticeProjection("담은 공고", "수요기관", "공고기관")
+            NoticeProjection("담은 공고", "수요기관", "공고기관", openStatus, "000")
     }
 
     @Test
