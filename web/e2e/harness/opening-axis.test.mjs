@@ -8,6 +8,7 @@ import {
   assertRunnerCounts,
   OPENING_AXIS_OPERATIONS,
   OPENING_PROGRESS_LABELS,
+  NOTICE_ROUND,
   noticeCollectionCategories,
   openingAxisDesign,
   openingAxisRouteTable,
@@ -88,6 +89,27 @@ const noticeList = JSON.parse(readFileSync(resolve(here, 'fixtures', 'notice-lis
 const FIXTURE_NAMES = ['notice-list.json', 'opening-axis.json'];
 
 const canonicalJson = (text) => `${JSON.stringify(JSON.parse(text), null, 2)}\n`;
+
+/**
+ * 차수가 **받는 꼴**(vr F-1) — 저장 층의 CHECK 와 같은 식이다
+ * (`notice_round TEXT CHECK (notice_round ~ '^[0-9]{3}$')`).
+ *
+ * 키를 짓기 **전에** 이것을 재는 이유: 신원을 쌍으로 넓히면 「서로 다른 쌍」은 차수 글자가
+ * 달라도 성립한다 — `"0"` · `"000 "`(끝 공백) 같은 꼴이 들어와도 쌍 계수 등식은 초록이고
+ * 수집이 그 행을 세우지 못하는 것은 여정에 가서야 드러난다. 받는 꼴을 여기서 닫으면 그
+ * 거리가 사라진다. **꼴을 닫지 열거를 더하지 않는다** — 허용 차수를 세면 그 목록이 곧 우회 축이다.
+ */
+const NOTICE_ROUND_SHAPE = /^\d{3}$/u;
+
+/** 공고 항목의 신원 — 번호와 차수의 쌍이다(저장 층의 PK 와 같은 꼴). */
+const noticeKeyOf = (item) => {
+  const round = item.fields.bidNtceOrd;
+  expect(
+    NOTICE_ROUND_SHAPE.test(round),
+    `${item.fields.bidNtceNo}: 차수가 제로패딩 세 자리가 아니다(${JSON.stringify(round)}) — 저장 층 CHECK 가 그 행을 거부한다`,
+  ).toBe(true);
+  return `${item.fields.bidNtceNo}/${round}`;
+};
 
 describe('ⓐ 설계 집합 == 계약 열거 아홉', () => {
   it('하네스가 낳기로 설계한 상태 집합이 계약 열거와 같다', () => {
@@ -263,16 +285,21 @@ describe('ⓒ 진행구분 어휘 == 출하 정책', () => {
 });
 
 describe('ⓓ fixture 둘의 교차 등식', () => {
-  /** 공고 목록 fixture 가 내는 (공고번호 → 업무 오퍼레이션). */
-  const collected = new Map(
-    noticeList.items.map((item) => [item.fields.bidNtceNo, item.operation]),
-  );
+  /**
+   * 공고 목록 fixture 가 내는 (**공고 키** → 업무 오퍼레이션).
+   *
+   * **번호가 아니라 쌍으로 쥔다**(cr LOW): 같은 번호의 차수 둘이 들어오면 번호 키의 `Map` 은
+   * 뒤 항목으로 **조용히 덮이고**, 그 둘의 `operation` 이 다른 날 이 등식이 엉뚱한 쪽을
+   * 비교한다. 개찰 축 설계는 차수를 [NOTICE_ROUND] 하나로 고정하므로 조회도 그 값을 읽는다.
+   */
+  const collected = new Map(noticeList.items.map((item) => [noticeKeyOf(item), item.operation]));
+  const designKeyOf = (notice) => `${notice.noticeNumber}/${NOTICE_ROUND}`;
 
   it('개찰 축을 받는 공고는 공고 목록에도 있고 **같은 업무**의 오퍼레이션으로 들어온다', () => {
     for (const notice of design.withAxis) {
-      const operation = collected.get(notice.noticeNumber);
-      expect(operation, `${notice.noticeNumber} 가 공고 목록 fixture 에 없다 — NOTICE_ABSENT 가 된다`).toBeDefined();
-      expect(operation, `${notice.noticeNumber} 의 업무가 개찰 축 설계와 갈린다`).toBe(
+      const operation = collected.get(designKeyOf(notice));
+      expect(operation, `${designKeyOf(notice)} 가 공고 목록 fixture 에 없다 — NOTICE_ABSENT 가 된다`).toBeDefined();
+      expect(operation, `${designKeyOf(notice)} 의 업무가 개찰 축 설계와 갈린다`).toBe(
         notice.noticeListOperation,
       );
     }
@@ -280,7 +307,7 @@ describe('ⓓ fixture 둘의 교차 등식', () => {
 
   it('개찰 축 **없이** 서는 갈래의 공고는 공고 목록에만 있다', () => {
     for (const notice of design.noticeAxisOnly) {
-      expect(collected.has(notice.noticeNumber), `${notice.noticeNumber} 가 공고 목록 fixture 에 없다`).toBe(
+      expect(collected.has(designKeyOf(notice)), `${designKeyOf(notice)} 가 공고 목록 fixture 에 없다`).toBe(
         true,
       );
       expect(
@@ -365,13 +392,65 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
     }
   });
 
-  it('공고 축 fixture 의 항목 수 == 서로 다른 공고번호 수 — 복제된 항목이 멈춘다', () => {
-    const numbers = noticeList.items.map((item) => item.fields.bidNtceNo);
+  /**
+   * 항목의 신원은 **번호와 차수의 쌍**이다 — 저장 층의 PK 가 그 쌍이고(`notice` 의
+   * `PRIMARY KEY (notice_number, notice_round)`), 같은 번호의 다른 차수는 **다른 행**이다.
+   *
+   * **M19/19C 가 번호에서 쌍으로 넓혔다.** 그때까지 fixture 의 공고는 전부 차수 하나였고 번호가
+   * 곧 신원이었는데, 19C 가 「같은 번호에 더 높은 차수가 수집돼 있다」를 세우려고 차수 둘을
+   * 들였다. 넓힌 뒤에도 **복제된 항목은 그대로 멈춘다**(복사한 항목은 쌍까지 같다) — 그 사실은
+   * 아래 자기 측정이 심은 복제로 잰다. 넓힘이 공허하지 않다는 것은 그 아래 witness 가 잰다.
+   */
+  it('공고 축 fixture 의 항목 수 == 서로 다른 공고 키 수 — 복제된 항목이 멈춘다', () => {
+    const keys = noticeList.items.map(noticeKeyOf);
 
-    expect(numbers.length, '공고 축 fixture 가 비었다').toBeGreaterThan(0);
-    expect(new Set(numbers).size, `같은 공고가 두 항목으로 있다: ${numbers.join(', ')}`).toBe(
-      numbers.length,
-    );
+    expect(keys.length, '공고 축 fixture 가 비었다').toBeGreaterThan(0);
+    expect(new Set(keys).size, `같은 공고 키가 두 항목으로 있다: ${keys.join(', ')}`).toBe(keys.length);
+  });
+
+  /**
+   * **차수 꼴 술어가 계수 등식이 못 보는 것을 잡는다**(vr F-1 · 술어 자신의 측정).
+   *
+   * 쌍 계수 등식은 차수 **글자**를 읽지 않는다 — `"0"`·`"000 "`(끝 공백)을 심어도 쌍이 늘어
+   * 계수는 그대로 같다(실측: 21/21 → 22/22 초록). 그 꼴은 저장 층 CHECK 가 거부하므로 수집이
+   * 그 행을 세우지 못하고, 그 사실은 여정에 가서야 드러난다. 두 열로 적어 **각 술어가 무엇을
+   * 보는지**를 못박는다: 왼쪽이 초록인데 오른쪽이 붉어야 이 열이 뜻을 가진다.
+   */
+  it('차수 꼴 술어가 계수 등식이 못 보는 두 꼴을 잡는다', () => {
+    const sample = noticeList.items[0];
+    expect(sample, '공고 축 fixture 가 비었다 — 아래 심기가 공허하다').toBeDefined();
+
+    for (const malformed of ['0', '000 ']) {
+      const planted = { ...sample, fields: { ...sample.fields, bidNtceOrd: malformed } };
+      const pairs = [...noticeList.items, planted].map(
+        (item) => `${item.fields.bidNtceNo}/${item.fields.bidNtceOrd}`,
+      );
+
+      // ① 계수 등식은 **이 꼴을 보지 못한다** — 이 줄이 붉어지면 아래 단언이 공허해진다.
+      expect(
+        new Set(pairs).size,
+        `${JSON.stringify(malformed)}: 계수 등식이 이 꼴을 잡았다 — 두 열이 같은 것을 보고 있다`,
+      ).toBe(pairs.length);
+
+      // ② 꼴 술어가 잡는다 — **게이트가 실제로 쓰는 함수**를 부른다(사본으로 재지 않는다).
+      expect(() => noticeKeyOf(planted), `${JSON.stringify(malformed)}: 꼴 술어가 이 차수를 받았다`).toThrow();
+    }
+
+    // 음성 대조 — 멀쩡한 차수는 그대로 지난다(전부를 거부하는 술어가 아니다).
+    expect(noticeKeyOf(sample)).toBe(`${sample.fields.bidNtceNo}/${sample.fields.bidNtceOrd}`);
+  });
+
+  /** 넓힌 술어가 **실제로 그 쌍을 받고 있는가** — 차수 둘인 공고가 없으면 위 넓힘이 공허하다. */
+  it('같은 번호의 차수 둘이 실제로 있다 — 넓힌 술어가 공허하지 않다', () => {
+    const rounds = new Map();
+    for (const item of noticeList.items) {
+      const seen = rounds.get(item.fields.bidNtceNo) ?? new Set();
+      seen.add(item.fields.bidNtceOrd);
+      rounds.set(item.fields.bidNtceNo, seen);
+    }
+    const multiRound = [...rounds.entries()].filter(([, seen]) => seen.size > 1);
+
+    expect(multiRound.length, '차수가 둘인 공고가 없다 — 번호 하나로 좁혀도 같은 답이다').toBeGreaterThan(0);
   });
 
   it('왕복 등식과 계수 등식이 **서로 다른 변이**를 잡는다(술어 자신의 측정)', () => {
@@ -386,8 +465,8 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
     duplicated.items.push(duplicated.items[0]);
     const dupItem = `${JSON.stringify(duplicated, null, 2)}\n`;
     expect(canonicalJson(dupItem), '배열 중복은 파싱에서 살아남으므로 왕복은 통과해야 한다').toBe(dupItem);
-    const numbers = duplicated.items.map((item) => item.fields.bidNtceNo);
-    expect(new Set(numbers).size, '항목 복제인데 계수가 같다').not.toBe(numbers.length);
+    const keys = duplicated.items.map(noticeKeyOf);
+    expect(new Set(keys).size, '항목 복제인데 계수가 같다').not.toBe(keys.length);
   });
 });
 

@@ -82,6 +82,19 @@ export const VOCABULARY_MODULE_EXCLUSIONS = [
     why: '공고번호와 차수로 짓는 넘김 주소. 위 갈래 함수의 속이고 화면이 직접 부르지 않는다 — 리터럴 등식 test 만 직접 부른다(화면을 거치면 꼴 변이가 기대값과 산출물을 함께 옮긴다)',
   },
   {
+    // M19/19C — 담은 건이 보이는 공고의 두 사실. 내는 것은 **참·거짓과 차수 글자**이고, 취소
+    // 배지의 문면은 공고 상태 표에서 그대로 가져온다(이 함수가 짓지 않는다).
+    key: 'display/caseDisplay.ts#noticeSignalsOf',
+    kind: OTHER_AXIS,
+    why: '공고 신호 축 — 취소 배지의 문면(공고 상태 표에서 온 것)과 더 높은 차수를 내고, 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)를 그리지 않는다',
+  },
+  {
+    // M19/19C — 그 차수로 가는 링크의 글자. 차수는 **공고번호의 둘째 열**이지 금액도 시각도 아니다.
+    key: 'display/caseDisplay.ts#higherNoticeRoundLinkTextOf',
+    kind: OTHER_AXIS,
+    why: '차수 링크의 글자 축 — 공고 차수 하나를 문장에 끼우고, 이 게이트가 금지하는 어휘(금액 토큰·명령 토큰·시각 원문)를 그리지 않는다',
+  },
+  {
     key: 'display/moneyDisplay.ts#currencyUnitOf',
     kind: INTERNAL_ASSEMBLER,
     why: '통화 코드 → 단위 글자. 표시층이 금액 글자를 조립할 때 쓰는 속이고 화면이 직접 부르지 않는다(그 사실만 구조로 잰다)',

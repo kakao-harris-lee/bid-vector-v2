@@ -8,9 +8,13 @@ import {
   BID_KIND_DISPLAY,
   NEXT_CHECKPOINT_DISPLAY,
   TIMELINE_ACTOR_DISPLAY,
+  HIGHER_NOTICE_ROUND_TEXT,
   commandDisplayOf,
+  higherNoticeRoundLinkTextOf,
   nextActionOf,
+  noticeSignalsOf,
   stateDisplayOf,
+  type BidCaseState,
   type BidCommandToken,
 } from './caseDisplay';
 import {
@@ -18,6 +22,7 @@ import {
   GROUNDS_CHECKED_STATE_NAME,
   GROUNDS_CHECKED_COMMAND_NAME,
 } from './featureNames';
+import { NOTICE_STATUS_DISPLAY, noticeStatusDisplayOf } from './noticeDisplay';
 import { displayOrUnknown } from './stateDisplay';
 
 describe('입찰 건 상태 표시 표 — 계약 enum 전수', () => {
@@ -353,5 +358,93 @@ describe('다음 행동 하나', () => {
     for (const state of Object.keys(BID_CASE_STATE_DISPLAY)) {
       expect(() => nextActionOf(state as keyof typeof BID_CASE_STATE_DISPLAY)).not.toThrow();
     }
+  });
+});
+
+/**
+ * M19/19C — 담은 건이 **그 공고에 대해** 말하는 두 사실. 설계 검토 「2」의 ①·③·④ 가 여기 선다.
+ *
+ * 이 판정이 건의 `state` 를 읽지 않는다는 것은 **서명이 이미 든다**(받는 타입에 그 칸이 없다).
+ * 아래 전수 루프는 그 위에 **거동**을 더한다 — 서명이 넓어지는 날 이 루프가 먼저 붉어진다.
+ */
+type NoticeSignalInput = Pick<components['schemas']['BidCase'], 'noticeStatus' | 'higherNoticeRound'>;
+
+describe('담은 건이 보이는 공고의 두 사실 (M19/19C D-3)', () => {
+  /** 상태 전수의 출처는 표 하나다 — 손 목록은 상태가 늘 때 조용히 뒤처진다. */
+  const CASE_STATES = Object.keys(BID_CASE_STATE_DISPLAY) as readonly BidCaseState[];
+  /** 공고 상태 어휘 전수 — 표시 표의 키가 정본이다(계약이 이 축을 `string` 으로 둔다). */
+  const NOTICE_STATUSES = Object.keys(NOTICE_STATUS_DISPLAY);
+  const CANCELLED = 'Cancelled';
+
+  it('모집단 둘이 비지 않는다', () => {
+    expect(CASE_STATES.length, '건 상태 전수가 비면 아래 루프가 공허하다').toBeGreaterThan(0);
+    expect(NOTICE_STATUSES.length, '공고 상태 전수가 비면 아래 루프가 공허하다').toBeGreaterThan(0);
+    expect(NOTICE_STATUSES, '취소가 어휘에 없으면 아래 단언이 뜻을 잃는다').toContain(CANCELLED);
+  });
+
+  it('공고 행을 모르면 두 표시가 모두 서지 않는다 — 「취소 아님」으로 접지 않는다', () => {
+    expect(noticeSignalsOf({ noticeStatus: null, higherNoticeRound: null })).toStrictEqual({
+      cancelledDisplay: null,
+      higherRound: null,
+    });
+  });
+
+  it('취소 배지는 「취소」에서만 서고 나머지 상태에서는 서지 않는다', () => {
+    const raised = NOTICE_STATUSES.filter(
+      (status) => noticeSignalsOf({ noticeStatus: status, higherNoticeRound: null }).cancelledDisplay !== null,
+    );
+
+    // 판정을 「열림이 아니면」으로 넓히면 마감·낙찰자 결정·유찰·재공고가 함께 선다.
+    expect(raised).toStrictEqual([CANCELLED]);
+  });
+
+  /** 문면을 **짓지 않는다** — 공고 상태 표의 글자를 그대로 가져온다(공고 카드와 한 글자다). */
+  it('취소 배지의 문면은 공고 상태 표에서 온다', () => {
+    expect(noticeSignalsOf({ noticeStatus: CANCELLED, higherNoticeRound: null }).cancelledDisplay).toStrictEqual(
+      noticeStatusDisplayOf(CANCELLED),
+    );
+  });
+
+  it('더 높은 차수는 서버가 실은 값 그대로다 — 화면이 다시 견주지 않는다', () => {
+    expect(noticeSignalsOf({ noticeStatus: 'Open', higherNoticeRound: '002' }).higherRound).toBe('002');
+    expect(noticeSignalsOf({ noticeStatus: 'Open', higherNoticeRound: null }).higherRound).toBeNull();
+  });
+
+  /**
+   * 설계 검토 ④ — **같은 입력이면 건의 상태와 무관하게 같은 답**이다.
+   *
+   * **오늘 이 루프는 거동을 재지 않는다**(cr LOW): 서명이 건의 상태를 받지 않아 판정이 그 칸을
+   * 볼 길이 없고, 그래서 지금은 **구조가 이미 든 사실의 되풀이**다. 지우지 않고 두는 까닭은
+   * 그 자리가 **서명이 넓어지는 날의 그물**이기 때문이다 — 누군가 `noticeSignalsOf` 가 건 전체를
+   * 받게 고치면 그 순간부터 이 루프가 거동을 재고, 상태를 섞어 읽는 구현에서 먼저 붉는다.
+   * 이름이 그 역할을 말하게 둔다(「같은 답을 낸다」는 오늘의 동어반복을 거동 단언처럼 읽힌다).
+   */
+  it('서명이 건의 상태로 넓어지면 이 루프가 먼저 붉는다 — 상태 전수에서 답이 같다', () => {
+    const input = { noticeStatus: CANCELLED, higherNoticeRound: '003' };
+    const expected = noticeSignalsOf(input);
+    /*
+      상태를 **실어서** 넘긴다 — 판정이 그 칸을 보려면 서명부터 넓어져야 하고, 넓어진 날 이
+      루프가 거동을 잰다. 지금은 서명이 그 칸을 받지 않으므로 타입에도 적어 둔다.
+    */
+    const probes: readonly (NoticeSignalInput & { readonly state: BidCaseState })[] = CASE_STATES.map((state) => ({
+      ...input,
+      state,
+    }));
+
+    for (const probe of probes) {
+      expect(noticeSignalsOf(probe), `${probe.state}: 건의 상태가 답을 바꿨다`).toStrictEqual(expected);
+    }
+  });
+});
+
+describe('새 차수 줄의 문구 (M19/19C D-4)', () => {
+  it('차수가 오른 사유를 짓지 않는다 — 「정정 공고」라고 부르지 않는다', () => {
+    expect(HIGHER_NOTICE_ROUND_TEXT).not.toContain('정정');
+    expect(HIGHER_NOTICE_ROUND_TEXT).not.toContain('재공고');
+  });
+
+  it('링크의 글자가 **그 차수**를 든다', () => {
+    expect(higherNoticeRoundLinkTextOf('001')).toContain('001');
+    expect(higherNoticeRoundLinkTextOf('012')).toContain('012');
   });
 });

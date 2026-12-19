@@ -30,6 +30,8 @@ class JdbcNoticeProjectionQuery(
                 title = rs.getString("notice_title"),
                 demandAgencyName = rs.getString("demand_agency_name"),
                 noticeAgencyName = rs.getString("notice_agency_name"),
+                status = rs.getString("status"),
+                latestRound = rs.getString("latest_notice_round"),
             )
         }
 }
