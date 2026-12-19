@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from enum import StrEnum
@@ -125,6 +126,31 @@ class SnapshotRow:
     outcome: OpeningOutcome
 
 
+def notice_observed(*, sample_size: int, sampled_without_notice: int) -> int:
+    """`has_*` 채움률의 분모(M-8) — 표본에서 **공고 canonical 이 없던 것만** 뺀다.
+
+    상세(개찰 결과)를 못 받아 행이 되지 못한 표본은 남는다: 공고 축은 관측됐다. 행 수로
+    세면 「상세를 받은 공고만」의 비율이 되어 실제보다 높게 나온다. v5 의 `incomplete_axis`
+    도 **분모에 남는다** — 축이 반쪽이라 행이 되지 못했을 뿐 공고 축은 관측됐다.
+
+    판독된 스냅숏 하나와 합친 채점 입력이 **같은 식**을 쓴다(M16/16F-1) — 두 자리에 적으면
+    합친 판에서만 분모가 달라지는 길이 생긴다."""
+    return sample_size - sampled_without_notice
+
+
+def count_rows_by_division(
+    rows: Sequence[SnapshotRow], scope: Sequence[str]
+) -> tuple[tuple[str, int], ...]:
+    """**확정 범위의** 업무마다 행이 몇 개 왔는가(v5, D-6G-66).
+
+    범위에서 세므로 행이 0 인 업무가 목록에서 사라지지 않는다 — 그 업무가 통째로 빠진
+    사실이 판정문에 남고, 문턱은 그대로다. 0 인 업무를 판정이 따로 공시한다."""
+    # `Counter` 는 없는 키에 0 을 돌려준다 — 기본값 리터럴을 적지 않는다(D-6G-63 이
+    # 리터럴 게이트를 넓히지 말라고 정했으므로, 수를 안 쓰는 쪽으로 짓는다).
+    counted = Counter(str(row.notice.category) for row in rows)
+    return tuple((division, counted[division]) for division in scope)
+
+
 @dataclass(frozen=True)
 class LoadedSnapshot:
     """판독된 스냅숏 — 행은 `notice_key_hash` 오름차순으로 고정한다(입력 파일의 줄
@@ -165,26 +191,21 @@ class LoadedSnapshot:
 
     rows: tuple[SnapshotRow, ...]
 
+    sample_keys: tuple[str, ...]
+    """확정 표본 목록 파일의 키 전부(M16/16F-1 D-4). 행이 되지 못한 표본의 키도 든다 —
+    **행 키의 상위집합**이다.
+
+    스냅숏 사이의 겹침을 재는 축이 이 값이다. 행의 키로 재면 「양쪽 다 행이 되지 못한
+    표본」이 겹친 판이 지나간다 — 회계 항등식을 지는 것은 행이 아니라 표본 목록이다.
+    판정 JSON 은 이 값을 싣지 않는다(집계만 나간다, D-6G-9)."""
+
     @property
     def notice_observed_count(self) -> int:
-        """`has_*` 채움률의 분모(M-8) — 표본에서 **공고 canonical 이 없던 것만** 뺀다.
-
-        상세(개찰 결과)를 못 받아 행이 되지 못한 표본은 남는다: 공고 축은 관측됐다.
-        행 수로 세면 「상세를 받은 공고만」의 비율이 되어 실제보다 높게 나온다.
-
-        v5 의 `incomplete_axis` 도 **분모에 남는다** — 축이 반쪽이라 행이 되지 못했을
-        뿐 공고 축은 관측됐기 때문이다(그래서 `sampled_without_notice` 가 아니다)."""
-        return self.sample_size - self.sampled_without_notice
+        return notice_observed(
+            sample_size=self.sample_size,
+            sampled_without_notice=self.sampled_without_notice,
+        )
 
     @property
     def division_row_counts(self) -> tuple[tuple[str, int], ...]:
-        """**확정 범위의** 업무마다 행이 몇 개 왔는가(v5, D-6G-66).
-
-        범위에서 세므로 행이 0 인 업무가 목록에서 사라지지 않는다 — 그 업무가 통째로
-        빠진 사실이 판정문에 남고, 문턱은 그대로다. 0 인 업무를 판정이 따로 공시한다."""
-        # `Counter` 는 없는 키에 0 을 돌려준다 — 기본값 리터럴을 적지 않는다(D-6G-63
-        # 이 리터럴 게이트를 넓히지 말라고 정했으므로, 수를 안 쓰는 쪽으로 짓는다).
-        counted = Counter(str(row.notice.category) for row in self.rows)
-        return tuple(
-            (division, counted[division]) for division in self.sample_scope_divisions
-        )
+        return count_rows_by_division(self.rows, self.sample_scope_divisions)

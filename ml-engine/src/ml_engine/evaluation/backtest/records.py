@@ -14,11 +14,9 @@ from datetime import date
 from enum import StrEnum
 from typing import Final
 
+from ml_engine.evaluation.backtest.combine import ScoringSnapshot, SnapshotAnchor
 from ml_engine.evaluation.backtest.exclusions import StandardMarketPriceScope
 from ml_engine.evaluation.backtest.fit import FitResult
-from ml_engine.evaluation.backtest.observations import (
-    LoadedSnapshot,
-)
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
 from ml_engine.evaluation.backtest.reasons import (
     DivisionCoverage,
@@ -75,9 +73,12 @@ KNOWN_LIMITATIONS: Final[tuple[str, ...]] = (
 
 @dataclass(frozen=True)
 class BacktestRequest:
-    """실험 한 번의 입력. `baseline` 이 S0 이고 `candidates` 가 나머지 전략이다."""
+    """실험 한 번의 입력. `baseline` 이 S0 이고 `candidates` 가 나머지 전략이다.
 
-    snapshot: LoadedSnapshot
+    `snapshot` 은 **합친 채점 입력**이다(M16/16F-1 D-3) — 판독 결과를 그대로 받지
+    않으므로 스냅숏이 하나여도 합치는 자리를 지난 값만 여기 올 수 있다."""
+
+    snapshot: ScoringSnapshot
     baseline: StrategyLike
     candidates: tuple[StrategyLike, ...]
     primary_names: tuple[str, ...]
@@ -124,9 +125,11 @@ class DivisionCoverageRecord:
 class SnapshotRecord:
     """판정 JSON 이 싣는 입력 좌표 — 같은 값이면 같은 판정이 나와야 한다."""
 
-    snapshot_id: str
-    rows_sha256: str
-    sample_list_sha256: str
+    sources: tuple[SnapshotAnchor, ...]
+    """채점에 들어간 스냅숏마다 한 항목(M16/16F-1 D-7). 닻이 하나가 아니라 목록이 되는
+    것은 **형식 변경**이라 판정 JSON 의 형식 version 을 함께 올린다. 아래 합친 사실들은
+    이 목록 전체에 대한 값이다 — 한 스냅숏의 값이 아니다."""
+
     sample_size: int
     sampled_without_detail: int
     sampled_without_notice: int
