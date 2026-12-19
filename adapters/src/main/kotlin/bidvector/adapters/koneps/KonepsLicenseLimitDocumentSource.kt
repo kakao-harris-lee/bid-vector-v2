@@ -111,6 +111,16 @@ private val REQUIREMENT_STRING_CONCEPTS =
  * 떨어진 행은 `dropped` 로 서고, 잃은 행이 있는 배치는 그 공고를 **수집 실패**로 적는다 —
  * `parsedRows` 가 늘지 않고 요건 표에 가짜 이름이 남지 않는다. 축은 `SCALE` 이다(계약이 이 칸을
  * `OPAQUE_TEXT` 로 선언한다).
+ *
+ * **다섯째 칸(주력분야)의 값은 비대칭이다 — 알고 치르는 값이다**(수정 라운드 1 · 통합 M-2). 앞 넷은
+ * 막는 해악과 치르는 값이 같은 축이다(가짜 이름이 판정에 들어가는 것을 막고 그 공고를 잃는다).
+ * 다섯째는 다르다: 판정이 그 값을 **볼 길이 없는데도** 그 칸 하나의 꼴 때문에 항목이 떨어지고, 잃은
+ * 행이 있는 배치라 그 공고가 수집 실패로 적히며, 적힌 실패 헤더 때문에 그 공고는 다음 run 의
+ * 후보에서도 빠진다(회복은 요건 표를 비우는 운영자 걸음뿐이다). 그래도 지금 꼴을 유지하는 이유는
+ * **조용하지 않기** 때문이다 — 마침 줄의 `unrepresentable` 과 종료 코드 `2` 가 그 수를 세고
+ * runbook §19.2 의 go/no-go 가 그 축을 읽는다(12-18 표본 16 항목에서 비문자열 0). 부재로 접는 길은
+ * 그 선택을 세는 계수가 함께 서야 하므로 이 slice 밖이다 — `OPEN-19A-MAIN-FIELD-NON-STRING` 이 그
+ * 자리이고, 뿌리인 「실패 헤더의 영구성」은 19B 의 설계 안건이다.
  */
 private fun JsonValue.JsonObject.hasNonStringRequirementCell(policy: KonepsCollectionPolicyData): Boolean =
     REQUIREMENT_STRING_CONCEPTS.any { concept ->

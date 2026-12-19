@@ -18,8 +18,9 @@ import javax.sql.DataSource
  *
  * **[save]는 매번 헤더를 upsert하고 행을 통째로 교체한다**(delete-then-insert, UPDATE
  * 없음) — 부분 갱신을 두지 않는다(6F-1 `opening_rank_one` 교훈과 같은 방향: 축 전체를 한
- * 번에 갈아 끼운다). **쓰기는 6F-5-b가 소비한다** — 이 slice는 자리만 만든다(scope.md
- * in_scope 목록, D-6F5-1).
+ * 번에 갈아 끼운다). **쓰기는 요건 수집 run 이 소비한다**(M17/17I 가 그 경로를 세웠고 M19/19A 가
+ * 자리 번호 키와 주력분야 열로 넓혔다) — 6F-5-a 가 적었던 「자리만 만든다 · 6F-5-b 가 소비한다」는
+ * 그 slice 가 열리지 않아 거짓이 됐다(`OPEN-6F5-EXTRACTION-FILL`).
  */
 class JdbcRequirementStore(
     private val dataSource: DataSource,
