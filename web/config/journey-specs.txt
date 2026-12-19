@@ -75,4 +75,9 @@ withdrawal.spec.ts
 # 음성 대조 둘(떨어뜨린 쌍 · 불투명도 사슬)과 글자 크기 축이 같은 훑기를 쓴다.
 contrast.spec.ts
 notice-facts.spec.ts
+# M19/19C — **담은 건이 그 공고의 새 차수와 취소를 말한다**. 브라우저에서만 설 수 있는 둘을 든다:
+# 옛 차수를 담는 길이 **공고 검색에 실제로 서는가**(제안 쪽은 유효 차수 규칙이 그 차수를 뺀다)와
+# 카드가 낸 링크가 **새 차수의 워크시트를 여는가**. 자기 공고 둘(`SYN-19C-ROUNDS` 의 차수 둘 ·
+# `SYN-19C-CANCELLED`)을 쓰고 담은 건 둘을 **빼 두고** 끝난다 — 여력의 진행 중 수에 0 을 남긴다.
+notice-rounds.spec.ts
 suggestion-order.spec.ts

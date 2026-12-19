@@ -1,0 +1,157 @@
+import { expect, test, type Locator, type Page } from '@playwright/test';
+
+import { NOTICE_STATUS_LABEL, ensureInBidBox, search, signIn, type BidCaseRow } from './shared';
+
+/**
+ * **담은 건이 그 공고의 새 차수와 취소를 말한다**(M19/19C D-6).
+ *
+ * 브라우저에서만 설 수 있는 것을 든다: 「옛 차수를 담는 길이 **실제로 서는가**」와 「카드가 낸
+ * 링크가 **새 차수의 워크시트를 여는가**」다. 둘 다 수집이 같은 번호로 차수 둘을 세워야 성립하고
+ * (vitest 는 응답을 짓는다), 링크가 여는 화면은 라우터가 정한다.
+ *
+ * **자기 공고 둘을 쓴다**(`SYN-19C-ROUNDS` · `SYN-19C-CANCELLED`) — 다른 여정의 공고는 전부 차수
+ * 하나뿐이고, 남의 공고를 담으면 그 여정이 자기 출발 상태를 잃는다.
+ *
+ * 단언의 규율은 이 레인의 것 그대로다: **DOM 에서 읽은 값을 같은 실행의 API 응답과 대조한다.**
+ *
+ * **전역에 남기는 것을 0 으로** 끝낸다 — 담은 건 둘을 입찰함에서 빼고 끝낸다(뺀 건은 여력의
+ * 진행 중 수를 차지하지 않는다 — `case-removal.spec.ts` 가 같은 판단에 닿았다).
+ */
+const ROUNDS_NOTICE = 'SYN-19C-ROUNDS';
+const OLD_ROUND = '000';
+const NEW_ROUND = '001';
+const CANCELLED_NOTICE = 'SYN-19C-CANCELLED';
+
+/** 제안·검색 화면으로 — **셸의 자리 표가 만든 링크**로 간다(주소를 손으로 적지 않는다). */
+async function openNotices(page: Page): Promise<void> {
+  const toNotices = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: '오늘', exact: true });
+  await expect(toNotices, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
+  await toNotices.click();
+  await expect(page.getByTestId('screen-home')).toBeVisible();
+}
+
+/** 입찰함으로 가서 **그 응답**을 받는다. */
+async function openBidBox(page: Page): Promise<readonly BidCaseRow[]> {
+  const toBidBox = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /입찰함/u });
+  await expect(toBidBox, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
+  const listed = page.waitForResponse(
+    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
+  );
+  await toBidBox.click();
+  await expect(page.getByTestId('screen-bid-box')).toBeVisible();
+  return (await (await listed).json()) as BidCaseRow[];
+}
+
+/** 그 카드에서 담고 **그 응답**을 받는다. */
+async function addFrom(page: Page, card: Locator): Promise<BidCaseRow> {
+  const sent = page.waitForResponse((one) => one.url().endsWith('/api/bid-cases') && one.request().method() === 'POST');
+  const added = await ensureInBidBox(page, card);
+  expect(added, '카드가 담기를 보이지 않았다 — 이미 입찰함에 있다').toBe(true);
+  const response = await sent;
+
+  expect(response.status(), '담기가 200·201 이 아니다').toBeLessThan(300);
+  return (await response.json()) as BidCaseRow;
+}
+
+/** 입찰함 카드에서 빼서 전역 상태를 되돌린다. */
+async function removeFromBidBox(page: Page, caseId: number): Promise<void> {
+  const sent = page.waitForResponse((one) => one.url().includes('/removal') && one.request().method() === 'POST');
+  await page.getByTestId(`bid-case-${caseId}`).getByTestId(`exit-REMOVE_FROM_BID_BOX-${caseId}`).click();
+
+  expect((await sent).status(), '빼기가 200 이 아니다').toBe(200);
+}
+
+test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다', async ({ page }) => {
+  await signIn(page);
+
+  /*
+    ① **검색이 차수마다 카드를 낸다** — 옛 차수를 담는 길이 거기 있다. 제안 목록 쪽은 아니다:
+    유효 차수 규칙(M18/18C)이 더 높은 차수가 있는 옛 차수를 제안에서 뺀다.
+
+    카드의 표지는 **공고번호뿐**이라 차수 둘이 같은 표지로 선다(계약의 out_of_scope 「공고 검색의
+    차수 중복」). 그래서 **그 차수의 워크시트로 가는 링크**로 옛 차수의 카드를 가린다 — 차례에
+    기대면 마감 정렬이 바뀌는 날 조용히 다른 차수를 담는다.
+  */
+  const rows = await search(page, ROUNDS_NOTICE);
+  const served = rows.filter((one) => one.noticeNumber === ROUNDS_NOTICE).map((one) => one.noticeRound);
+  expect([...served].sort(), `검색이 ${ROUNDS_NOTICE} 의 차수 둘을 내지 않았다`).toStrictEqual([OLD_ROUND, NEW_ROUND]);
+
+  const oldCard = page
+    .getByTestId(`notice-card-${ROUNDS_NOTICE}`)
+    .filter({ has: page.locator(`a[href="/notices/${ROUNDS_NOTICE}/${OLD_ROUND}"]`) });
+  await expect(oldCard, '옛 차수의 카드가 하나로 풀리지 않는다').toHaveCount(1);
+
+  const opened = await addFrom(page, oldCard);
+  expect(opened.noticeRound, '담긴 것이 옛 차수가 아니다').toBe(OLD_ROUND);
+
+  /* ② 입찰함 카드가 **새 차수를 말한다** — 비교는 서버가 했고 그 값이 응답에 실려 왔다. */
+  const inBox = await openBidBox(page);
+  expect(inBox.map((one) => one.caseId), '담은 건이 입찰함에 없다').toContain(opened.caseId);
+  const card = page.getByTestId(`bid-case-${opened.caseId}`);
+  const line = card.getByTestId(`higher-round-${opened.caseId}-text`);
+  await expect(line, '옛 차수를 담았는데 카드가 새 차수를 말하지 않는다').toBeVisible();
+  expect((await line.textContent()) ?? '', '새 차수 줄이 비었다').not.toBe('');
+
+  /*
+    ③ **그 링크가 새 차수의 워크시트를 연다** — 옛 차수로 돌아가면 지금 보던 그 공고를 다시 연다.
+    열린 화면이 **새 차수의 것**인지는 그 화면이 보이는 식별 줄로 본다.
+  */
+  const link = card.getByTestId(`higher-round-${opened.caseId}-link`);
+  await expect(link).toHaveAttribute('href', `/notices/${ROUNDS_NOTICE}/${NEW_ROUND}`);
+  await link.click();
+  await expect(page.getByTestId('screen-worksheet')).toBeVisible();
+  const identity = (await page.getByTestId('worksheet-number').textContent()) ?? '';
+  expect(identity, '열린 워크시트가 새 차수의 것이 아니다').toContain(NEW_ROUND);
+  expect(identity, '열린 워크시트가 그 공고의 것이 아니다').toContain(ROUNDS_NOTICE);
+
+  /*
+    ④ **취소공고를 담는 길은 검색 카드가 아니라 워크시트다.**
+
+    검색 목록은 상태로 거르지 않아 취소된 공고도 거기 선다. 그런데 **그 카드에는 다음 행동이
+    없다** — 리디자인(M18/18R-2 사후 리뷰 M-23)이 취소 공고의 행동 노드를 비워 두었고 이 slice 는
+    그 결정을 되돌리지 않는다. 그 자리의 주석이 「오늘 fixture 에 취소 공고가 없어 드러나지
+    않는다」고 적어 둔 갈래를 이 여정이 처음 밟는다 — 그래서 **없다는 것을 단언**하고, 담는 길은
+    그 카드의 제목이 가리키는 워크시트에서 연다(서버는 막지 않는다).
+
+    기대 문면은 **응답이 준 상태**에서 표로 찾는다(spec 이 글자를 지어내지 않는다).
+  */
+  await openNotices(page);
+  const cancelledRows = await search(page, CANCELLED_NOTICE);
+  const cancelled = cancelledRows.find((one) => one.noticeNumber === CANCELLED_NOTICE);
+  expect(cancelled, `검색이 ${CANCELLED_NOTICE} 를 내지 않았다`).toBeDefined();
+  const expectedLabel = NOTICE_STATUS_LABEL[cancelled!.status];
+  expect(expectedLabel, `${cancelled!.status}: 여정 라벨 표에 그 상태의 문면이 없다`).toBeDefined();
+
+  const cancelledCard = page.getByTestId(`notice-card-${CANCELLED_NOTICE}`);
+  await expect(cancelledCard.getByTestId('notice-status')).toHaveText(expectedLabel!);
+  await expect(
+    cancelledCard.getByRole('button', { name: /담기/u }),
+    '취소 공고의 검색 카드에 담기가 섰다 — 18R-2 의 결정이 바뀌었다',
+  ).toHaveCount(0);
+
+  const opening = page.waitForResponse(
+    (one) => one.url().endsWith('/api/bid-cases') && one.request().method() === 'POST',
+  );
+  await cancelledCard.getByTestId('notice-title').click();
+  await expect(page.getByTestId('screen-worksheet')).toBeVisible();
+  await page.getByTestId('worksheet-add-case').click();
+  const cancelledCase = (await (await opening).json()) as BidCaseRow;
+  expect(cancelledCase.noticeNumber, '담긴 것이 그 취소 공고가 아니다').toBe(CANCELLED_NOTICE);
+
+  await openBidBox(page);
+  const cancelledInBox = page.getByTestId(`bid-case-${cancelledCase.caseId}`);
+  await expect(
+    cancelledInBox.getByTestId(`notice-cancelled-${cancelledCase.caseId}`),
+    '취소된 공고를 담았는데 카드가 그 사실을 말하지 않는다',
+  ).toHaveText(expectedLabel!);
+  // 그 공고에는 더 높은 차수가 없다 — 과잉으로 서지 않는 것도 함께 센다.
+  await expect(cancelledInBox.getByTestId(`higher-round-${cancelledCase.caseId}-text`)).toHaveCount(0);
+
+  /* ⑤ **전역 상태를 되돌린다** — 담은 건 둘을 빼고 끝낸다(여력의 진행 중 수에 0 을 남긴다). */
+  await removeFromBidBox(page, cancelledCase.caseId);
+  await removeFromBidBox(page, opened.caseId);
+  const cleared = await openBidBox(page);
+  const left = cleared.map((one) => one.caseId);
+  expect(left, '취소 공고의 건이 입찰함에 남았다').not.toContain(cancelledCase.caseId);
+  expect(left, '옛 차수의 건이 입찰함에 남았다').not.toContain(opened.caseId);
+});
