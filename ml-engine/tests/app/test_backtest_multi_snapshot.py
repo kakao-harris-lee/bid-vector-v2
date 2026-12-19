@@ -305,6 +305,23 @@ def test_a_wider_business_scope_raises_the_minimum_sample_threshold(
     assert variant["stopped"] == "SAMPLE_SIZE_BELOW_MINIMUM"
 
 
+def test_the_cli_refuses_to_run_without_a_snapshot(tmp_path: Path) -> None:
+    """D-1 — **하나 이상이 필수**다. 합치는 자리의 서명이 빈 입력을 받지 않으므로, 그
+    전제를 세우는 자리가 여기다(argparse 가 먼저 선다, 종료 코드 2)."""
+    result = _cli(
+        "--backtest-policy",
+        str(_derived_policy(tmp_path / "policy")),
+        "--inference-policy",
+        str(_INFERENCE_POLICY),
+        "--output-dir",
+        str(tmp_path / "out"),
+        cwd=tmp_path,
+    )
+    assert result.returncode == 2, (result.stdout, result.stderr)
+    assert "--snapshot-uri" in result.stderr, result.stderr
+    assert not (tmp_path / "out").exists()
+
+
 def test_the_cli_takes_the_flag_more_than_once_and_the_order_does_not_reach_the_file(
     tmp_path: Path,
 ) -> None:
