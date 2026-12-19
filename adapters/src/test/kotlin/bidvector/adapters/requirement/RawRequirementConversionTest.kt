@@ -1,21 +1,11 @@
 package bidvector.adapters.requirement
 
 import bidvector.procurement.FieldConcept
-import bidvector.procurement.RawNoticeObservation
-import bidvector.qualification.LicenseAliasTable
-import bidvector.qualification.LicenseEligibility
-import bidvector.qualification.LicenseJudgement
-import bidvector.qualification.LicenseName
-import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.LmtSno
-import bidvector.qualification.OperatorLicenses
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
-import bidvector.sharedkernel.EffectiveFrom
-import bidvector.sharedkernel.PolicyVersion
-import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.shouldFail
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -356,28 +346,3 @@ class RawRequirementConversionTest {
             )
     }
 }
-
-/**
- * 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(이 test 가 재는 축은 접미 규칙 하나다).
- *
- * 아래 셋이 `internal` 인 이유: 같은 패키지의 `RawRequirementConversionShapeTest` 가 같은 입구로 잰다
- * (500 줄 한도로 꼴 축을 떼어냈다 — 사본을 두면 두 자리가 갈린다).
- */
-internal fun judgeWith(
-    collection: RequirementCollection,
-    held: String,
-): LicenseJudgement =
-    LicenseEligibility.judge(
-        collection,
-        OperatorLicenses.Declared(listOf(LicenseName(held))),
-        Resolution.Resolved(
-            LicenseQualificationPolicyData(LicenseAliasTable(emptyList()), emptyList()),
-            PolicyVersion(EffectiveFrom.Initial, "17i-접미-왕복"),
-        ),
-    )
-
-internal fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
-    convertResult(*observations).collection
-
-internal fun convertResult(vararg observations: RawNoticeObservation): RequirementConversion =
-    toRequirementConversion(observations.toList(), REQUIREMENT_CONTRACTS)

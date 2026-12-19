@@ -7,12 +7,20 @@ import bidvector.procurement.NoticeNumber
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
+import bidvector.qualification.LicenseAliasTable
+import bidvector.qualification.LicenseEligibility
+import bidvector.qualification.LicenseJudgement
 import bidvector.qualification.LicenseName
+import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.qualification.LmtGrpNo
 import bidvector.qualification.LmtSno
+import bidvector.qualification.OperatorLicenses
+import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
+import bidvector.sharedkernel.EffectiveFrom
 import bidvector.sharedkernel.NoticeRound
+import bidvector.sharedkernel.PolicyVersion
 import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.withClue
 import io.kotest.matchers.shouldBe
@@ -103,3 +111,29 @@ internal fun parsedRequirementRow(
         sourceField = sourceField,
         licenseNames = licenseNames.map(::LicenseName),
     )
+
+/**
+ * 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(부르는 test 가 재는 축은 접미 규칙 하나다).
+ *
+ * 아래 셋은 변환 갈래 test 둘(`RawRequirementConversionTest` · `…ShapeTest`)의 **공용 입구**다.
+ * 한 test 파일 바닥이 아니라 이 자리에 사는 이유는 이 파일의 머리 KDoc 과 같다 — 공용 입구가 두
+ * 자리로 갈리면 다음에 그 파일을 쪼개거나 지울 때 또 이사한다.
+ */
+internal fun judgeWith(
+    collection: RequirementCollection,
+    held: String,
+): LicenseJudgement =
+    LicenseEligibility.judge(
+        collection,
+        OperatorLicenses.Declared(listOf(LicenseName(held))),
+        Resolution.Resolved(
+            LicenseQualificationPolicyData(LicenseAliasTable(emptyList()), emptyList()),
+            PolicyVersion(EffectiveFrom.Initial, "17i-접미-왕복"),
+        ),
+    )
+
+internal fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
+    convertResult(*observations).collection
+
+internal fun convertResult(vararg observations: RawNoticeObservation): RequirementConversion =
+    toRequirementConversion(observations.toList(), REQUIREMENT_CONTRACTS)
