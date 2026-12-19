@@ -101,6 +101,9 @@ sealed interface RequirementFetchOutcome {
 /**
  * 답이 싣는 **요건 행 수** — 담을 수 없는 답(`CollectionFailed`)에는 실을 행이 없다. 소진 `when` 이라
  * 새 갈래가 생기면 컴파일이 이 자리를 가리킨다(「0 이 맞는가」를 그때 사람이 답한다).
+ *
+ * `DataAbsent` 가지는 **소진을 위해서만 있다** — 답한 결말이 그 값일 수 없다는 것은 위 `init` 의 첫
+ * 술어가 이미 거부한다(이 함수는 그 뒤에 불린다).
  */
 private fun answeredRowCount(collection: RequirementCollection): Int =
     when (collection) {

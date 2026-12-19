@@ -113,10 +113,9 @@ private class ConvertedItem(
  * 그대로 선다 — 읽은 쪽을 함께 버리면 그 요건이 그룹의 AND 집합에서 사라져 「충족」 쪽으로 틀린다.
  *
  * **두 칸이 다 있고 둘 다 못 읽히면 읽지 못한 행이 둘이다 — 접지 않는 것이 의도다**(수정 라운드 1 ·
- * cr LOW). 계수는 **쪽마다** 센다: 두 쪽이 다 읽혔으면 행이 둘이고, 둘 다 못 읽혔어도 둘이다. 접으면
- * 같은 항목이 읽힘 여부에 따라 분모를 달리 세어 대응률이 **읽힐수록 나빠 보인다**. 두 행은 순번도
- * 꼴도 같고 그룹·출처가 비어 **자리 번호로만** 구별되는데, 그 구별이 저장 키라 담기는 데 문제가 없다
- * ([RequirementCollectionReport.unparsableRows] 의 KDoc 이 그 셈법을 든다).
+ * cr LOW). 그 셈법의 정본은
+ * [bidvector.workflow.collection.RequirementCollectionReport.unparsableRows] 의 KDoc 이다. 두 행은 순번도
+ * 꼴도 같고 그룹·출처가 비어 **자리 번호로만** 구별되는데, 그 구별이 저장 키라 담기는 데 문제가 없다.
  */
 private fun itemOf(
     observation: RawNoticeObservation,
