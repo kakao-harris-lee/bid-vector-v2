@@ -53,12 +53,13 @@ async function addFrom(page: Page, card: Locator): Promise<BidCaseRow> {
   return (await response.json()) as BidCaseRow;
 }
 
-/** 입찰함 카드에서 빼서 전역 상태를 되돌린다. */
+/** 입찰함 카드에서 빼서 전역 상태를 되돌린다 — 그 카드가 목록에서 사라지는 것까지 본다. */
 async function removeFromBidBox(page: Page, caseId: number): Promise<void> {
   const sent = page.waitForResponse((one) => one.url().includes('/removal') && one.request().method() === 'POST');
   await page.getByTestId(`bid-case-${caseId}`).getByTestId(`exit-REMOVE_FROM_BID_BOX-${caseId}`).click();
 
   expect((await sent).status(), '빼기가 200 이 아니다').toBe(200);
+  await expect(page.getByTestId(`bid-case-${caseId}`), '뺀 건이 목록에 남아 있다').toHaveCount(0);
 }
 
 test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다', async ({ page }) => {
@@ -152,10 +153,16 @@ test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다',
   // 그 공고에는 더 높은 차수가 없다 — 과잉으로 서지 않는 것도 함께 센다.
   await expect(cancelledInBox.getByTestId(`higher-round-${cancelledCase.caseId}-text`)).toHaveCount(0);
 
-  /* ⑤ **전역 상태를 되돌린다** — 담은 건 둘을 빼고 끝낸다(여력의 진행 중 수에 0 을 남긴다). */
+  /*
+    ⑤ **전역 상태를 되돌린다** — 담은 건 둘을 빼고 끝낸다(여력의 진행 중 수에 0 을 남긴다).
+
+    **서버의 지금 값을 같은 세션으로 직접 읽는다**(case-removal 의 타임라인과 같은 처방). 여기서
+    화면을 다시 열어 그 응답을 가로채려 들면, 이미 서 있는 그 화면으로의 이동이 **요청을 만들지
+    않아** 기다림이 영원하다 — 앞 실행이 그 자리에서 120 초를 기다리다 죽었다(실측).
+  */
   await removeFromBidBox(page, cancelledCase.caseId);
   await removeFromBidBox(page, opened.caseId);
-  const cleared = await openBidBox(page);
+  const cleared = (await (await page.request.get('/api/bid-cases?kind=REAL')).json()) as readonly BidCaseRow[];
   const left = cleared.map((one) => one.caseId);
   expect(left, '취소 공고의 건이 입찰함에 남았다').not.toContain(cancelledCase.caseId);
   expect(left, '옛 차수의 건이 입찰함에 남았다').not.toContain(opened.caseId);
