@@ -82,6 +82,8 @@ const CASE: queries.BidCase = {
   noticeTitle: null,
   demandAgencyName: null,
   noticeAgencyName: null,
+  noticeStatus: 'Open',
+  higherNoticeRound: null,
 };
 
 /** 출하 조립이 실제로 내는 모양(Phase 1 실측) — 세 가격 축이 전부 「아직」이다. */
@@ -4324,5 +4326,49 @@ describe('워크시트 — 공고 요약', () => {
     expect(card.textContent).not.toContain('없음');
     expect(card.textContent).toContain(observed.awardMethodName as string);
     expect(card.textContent).toContain(observed.briefingPlace as string);
+  });
+});
+
+/**
+ * M19/19C — 워크시트의 새 차수 줄. 값은 **건 응답**이 나르므로(공고 요약은 그 칸을 모른다)
+ * 담은 건이 없는 워크시트는 이 줄을 세우지 않는다 — 계약의 「알려진 제한」이 그 자리다.
+ *
+ * 취소 배지는 이 화면이 공고에서 바로 읽어 **이미** 서 있다(이 slice 가 새로 세우지 않는다) —
+ * 그 사실을 함께 못박아, 담은 건의 카드와 워크시트가 같은 글자를 말하는지를 잰다.
+ */
+describe('화면 C — 그 공고의 새 차수 (M19/19C)', () => {
+  it('담은 건이 더 높은 차수를 나르면 그 차수의 워크시트로 가는 길이 선다', async () => {
+    mocked.listBidCases.mockResolvedValue([{ ...CASE, higherNoticeRound: '001' }]);
+    renderScreen();
+
+    expect((await screen.findByTestId('worksheet-higher-round-text')).textContent).toBe('이 공고의 새 차수가 있습니다.');
+    const link = screen.getByTestId('worksheet-higher-round-link');
+
+    expect(link.textContent).toBe('차수 001 보기');
+    expect(link.getAttribute('href')).toBe(`/notices/${NOTICE.noticeNumber}/001`);
+  });
+
+  it('건이 그 칸을 나르지 않으면 줄이 서지 않는다', async () => {
+    renderScreen();
+    await screen.findByTestId('worksheet-notice-status');
+
+    expect(screen.queryByTestId('worksheet-higher-round-text')).toBeNull();
+  });
+
+  /** 담은 건이 없는 워크시트 — 그 값이 건 응답에만 있으므로 말할 수 없다(알려진 제한). */
+  it('담은 건이 없으면 새 차수를 말하지 않는다', async () => {
+    mocked.listBidCases.mockResolvedValue([]);
+    renderScreen();
+    await screen.findByTestId('worksheet-notice-status');
+
+    expect(screen.queryByTestId('worksheet-higher-round-text')).toBeNull();
+  });
+
+  /** 취소 배지는 **공고 상태 표**에서 오고, 담은 건의 카드가 쓰는 글자와 같다. */
+  it('공고가 취소면 상태 배지가 그 문면을 든다', async () => {
+    mocked.readNotice.mockResolvedValue({ ...NOTICE, status: 'Cancelled' });
+    renderScreen();
+
+    expect((await screen.findByTestId('worksheet-notice-status')).textContent).toContain('취소된 공고');
   });
 });

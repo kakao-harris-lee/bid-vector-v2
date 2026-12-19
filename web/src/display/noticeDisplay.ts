@@ -192,6 +192,18 @@ export const NOTICE_STATUS_DISPLAY: Readonly<Record<string, StateDisplay>> = {
 };
 
 /**
+ * **취소 상태의 코드 한 자리**(M19/19C 수정 라운드 1 · cr LOW). 화면 넷이 각자 이 글자를 적고
+ * 있었다 — 담은 건의 표시 판정 · 공고 카드의 가라앉힘 둘 · 공고 카드 본문 · 검색 카드의 담기
+ * 분기. 어휘의 출처는 서버(`NoticeStatus`)이고 계약이 그 축을 `type: string` 으로 두어
+ * **`tsc` 가 전수를 보장하지 못한다** — 그래서 글자가 흩어지면 한 자리만 고쳐도 아무것도 붉지
+ * 않는다. 그 표가 사는 이 파일에 둔다.
+ *
+ * 이 상수를 쓰는 자리마다 **뜻이 다르다**(가라앉힘 · 배지 · 담기 분기) — 그 판단을 여기로
+ * 모으지 않는다. 모으는 것은 **글자 하나**다.
+ */
+export const CANCELLED_NOTICE_STATUS = 'Cancelled';
+
+/**
  * v r2 L-8 — 모르는 코드를 **중립 배지**로 내면 아는 라벨처럼 보인다. 미지 상태의 관례를
  * `unknownStateDisplay` 하나로 모은다(계약이 `type: string` 인 축이라 가장 자주 밟는 자리다).
  */

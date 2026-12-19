@@ -12,6 +12,7 @@ import {
   BID_CASE_STATE_DISPLAY,
   NEXT_CHECKPOINT_DISPLAY,
   NOTICE_ROW_ABSENT_TEXT,
+  noticeSignalsOf,
   shownText,
 } from '../display/caseDisplay';
 import {
@@ -29,6 +30,7 @@ import { displayOrUnknown } from '../display/stateDisplay';
 import { instantDisplayOf } from '../display/timeDisplay';
 
 import { InstantText } from './InstantText';
+import { NoticeRoundSignal } from './NoticeRoundSignal';
 
 /**
  * 운영자가 적은 것 — 전이 하나를 보낼 때 실리는 값이다.
@@ -380,6 +382,8 @@ export function BidBoxCard({
   const lossId = (kind: BidBoxActionKind): string => `case-loss-${bidCase.caseId}-${kind}`;
   /** 카드마다 하나 — 폼과 그것을 여는 버튼을 묶는 자리다. */
   const formId = `${useId()}-exit-form`;
+  /** 공고의 두 사실 — **건의 상태와 무관**하고 판정은 표시층 한 자리가 한다(M19/19C). */
+  const noticeSignals = noticeSignalsOf(bidCase);
 
   return (
     <Card as="li" testId={`bid-case-${bidCase.caseId}`}>
@@ -404,6 +408,10 @@ export function BidBoxCard({
           />
           {/* 경고는 **서버의 판정 하나**에서만 뜬다 — 시각 비교가 이 자리에 없다. */}
           {bidCase.overdue ? <StateBadge display={OVERDUE_DISPLAY} testId={`overdue-${bidCase.caseId}`} /> : null}
+          {/* 공고가 취소됐다는 **공고의 사실** — 건의 상태 배지와 다른 축이라 나란히 선다. */}
+          {noticeSignals.cancelledDisplay === null ? null : (
+            <StateBadge display={noticeSignals.cancelledDisplay} testId={`notice-cancelled-${bidCase.caseId}`} />
+          )}
         </div>
       </div>
 
@@ -423,6 +431,15 @@ export function BidBoxCard({
         <span className="font-numeric">{bidCase.noticeNumber}</span>
         <span>차수 {bidCase.noticeRound}</span>
       </div>
+
+      {/* 식별 줄 **곁**이다 — 「이 건의 차수」 다음에 「그 공고의 새 차수」가 와야 둘이 견줘진다. */}
+      {noticeSignals.higherRound === null ? null : (
+        <NoticeRoundSignal
+          round={noticeSignals.higherRound}
+          noticeNumber={bidCase.noticeNumber}
+          testIdPrefix={`higher-round-${bidCase.caseId}`}
+        />
+      )}
 
       <dl className="mt-3 grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-0.5">

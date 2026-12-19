@@ -10,6 +10,7 @@ import { shownText } from '../display/caseDisplay';
 import { BASE_AMOUNT_TERM_HINT, compactAmountTextOf } from '../display/moneyDisplay';
 import {
   amountDisplayOf,
+  CANCELLED_NOTICE_STATUS,
   NOTICE_AGENCY_LABEL,
   NOTICE_SITE_REGION_LABEL,
   noticeStatusDisplayOf,
@@ -154,7 +155,7 @@ function NoticeCardBody({
   readonly verdict: ReactNode;
   readonly footer?: ReactNode;
 }) {
-  const cancelled = notice.status === 'Cancelled';
+  const cancelled = notice.status === CANCELLED_NOTICE_STATUS;
   const agency = shownText(notice.demandAgencyName) ?? shownText(notice.noticeAgencyName);
   const status = noticeStatusDisplayOf(notice.status);
   return (
@@ -210,7 +211,7 @@ export function NoticeCard({
   readonly action: ReactNode;
 }) {
   return (
-    <Card as="li" testId={`notice-card-${notice.noticeNumber}`} muted={notice.status === 'Cancelled'}>
+    <Card as="li" testId={`notice-card-${notice.noticeNumber}`} muted={notice.status === CANCELLED_NOTICE_STATUS}>
       <NoticeCardBody
         notice={notice}
         now={now}
@@ -290,7 +291,7 @@ export function SuggestionCard({
   readonly commonUnjudgedAxes: readonly string[];
 }) {
   return (
-    <Card as="li" testId={`suggestion-card-${suggestion.noticeNumber}`} muted={suggestion.status === 'Cancelled'}>
+    <Card as="li" testId={`suggestion-card-${suggestion.noticeNumber}`} muted={suggestion.status === CANCELLED_NOTICE_STATUS}>
       <NoticeCardBody
         notice={suggestion}
         now={now}

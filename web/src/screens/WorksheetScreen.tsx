@@ -46,6 +46,7 @@ import {
   BID_CASE_STATE_DISPLAY,
   NEXT_CHECKPOINT_DISPLAY,
   nextActionOf,
+  noticeSignalsOf,
   type NextActionKind,
 } from '../display/caseDisplay';
 import { GROUNDS_CHECK_VERB_STEM } from '../display/featureNames';
@@ -64,6 +65,7 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { ActionForm, opensForm, type ActionPayload } from './BidBoxCard';
 import { InstantText } from './InstantText';
+import { NoticeRoundSignal } from './NoticeRoundSignal';
 import { WorksheetGrounds, WorksheetQualification } from './WorksheetGrounds';
 import { WorksheetNoticeSummary } from './WorksheetNoticeSummary';
 import {
@@ -452,6 +454,11 @@ export function WorksheetScreen() {
   const bidCase = inBidBox ?? removedCase;
   /** 지금 보고 있는 것이 **뺀 건**인가 — 담기의 답을 가르는 값이다(D-12 ⓑ). */
   const wasRemoved = inBidBox === undefined && removedCase !== undefined;
+  /**
+   * 더 높은 차수(M19/19C) — **건 응답이 나르는 값**이다. 담은 건이 없으면 이 화면은 그 사실을
+   * 말하지 않는다(계약의 알려진 제한).
+   */
+  const higherRound = bidCase === undefined ? null : noticeSignalsOf(bidCase).higherRound;
 
   // CR L-5 — 가짜 id(`?? 0`)를 인코딩하지 않는다. 건이 정해진 분기에서 **그 값을 잡아** 넘기면
   // 「0번 건을 조회하는」 자리가 아예 없다(`enabled` 를 훗날 건드려도 그렇다).
@@ -1345,6 +1352,15 @@ export function WorksheetScreen() {
               공고번호 {notice.noticeNumber} · 차수 {notice.noticeRound}
             </span>
           </div>
+          {/* 새 차수는 **담은 건이 있을 때만** 선다 — 그 값은 건 응답에 실린다(M19/19C). 취소
+              배지는 이 화면이 공고에서 바로 읽어 이미 서 있다. */}
+          {higherRound === null ? null : (
+            <NoticeRoundSignal
+              round={higherRound}
+              noticeNumber={notice.noticeNumber}
+              testIdPrefix="worksheet-higher-round"
+            />
+          )}
           <PageHeader
             testId="worksheet"
             title={notice.title ?? notice.noticeNumber}

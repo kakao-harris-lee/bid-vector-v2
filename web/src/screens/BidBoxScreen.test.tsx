@@ -49,6 +49,8 @@ function bidCase(overrides: Partial<BidCase> = {}): BidCase {
     noticeTitle: null,
     demandAgencyName: null,
     noticeAgencyName: null,
+    noticeStatus: 'Open',
+    higherNoticeRound: null,
     ...overrides,
   };
 }
