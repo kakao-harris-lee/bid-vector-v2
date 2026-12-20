@@ -25,6 +25,9 @@ export const NOTIFICATION_KIND_DISPLAY = {
   OPENING_COMPLETED: { label: '개찰 완료', tone: 'neutral' },
   AWARD_DECIDED: { label: '낙찰 여부 확정', tone: 'neutral' },
   NOTICE_REVISED: { label: '공고 변경', why: '정정공고가 떴습니다', tone: 'neutral' },
+  // **정정과 다른 사실이다**(M19/19D) — 앞은 할 일이 바뀐 것이고 이것은 할 일이 사라진 것이다.
+  // 한 얼굴로 접으면 운영자가 「바뀌었다」로 읽고 그 건의 작업을 이어 간다.
+  NOTICE_CANCELLED: { label: '공고 취소', why: '담아 둔 공고가 취소됐습니다', tone: 'bad' },
   // 이름은 **사전에서 온다**(M17/17A D-1·D-3) — 버튼과 알림이 같은 기능을 다른 이름으로
   // 부르면 운영자가 알림함에서 자기가 누른 것을 찾지 못한다.
   BID_PRICE_REQUEST_RECORDED: { label: `${GROUNDS_CHECK_NAME} 기록`, tone: 'neutral' },
