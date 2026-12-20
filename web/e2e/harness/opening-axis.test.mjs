@@ -98,17 +98,28 @@ const canonicalJson = (text) => `${JSON.stringify(JSON.parse(text), null, 2)}\n`
  * 달라도 성립한다 — `"0"` · `"000 "`(끝 공백) 같은 꼴이 들어와도 쌍 계수 등식은 초록이고
  * 수집이 그 행을 세우지 못하는 것은 여정에 가서야 드러난다. 받는 꼴을 여기서 닫으면 그
  * 거리가 사라진다. **꼴을 닫지 열거를 더하지 않는다** — 허용 차수를 세면 그 목록이 곧 우회 축이다.
+ *
+ * **문자열인지도 묻는다**(M19 후속 — W-1). `RegExp.test` 는 인자를 문자열로 바꾸므로 JSON 수
+ * `100` 이 그대로 지나갔다(실측). 저장 층이 받는 것은 TEXT 이고, **JSON 수에는 앞 0 이 없어**
+ * 이 칸을 수로 적는 순간 `001` 을 적을 길 자체가 사라진다 — 꼴만 재면 그 축이 닫히지 않는다.
  */
 const NOTICE_ROUND_SHAPE = /^\d{3}$/u;
+
+/**
+ * 꼴을 **묻지 않는** 순수 키(M19 후속 — W-2). `describe` 본문처럼 **수집 시점에** 도는 자리가
+ * 이것을 쓴다 — 거기서 던지면 그 파일의 test 가 전부 「수집 실패」 하나로 뭉개져, 꼴이 틀린
+ * fixture 하나가 **다른 등식 전부의 판정을 지운다**. 꼴 규칙은 `it` 안의 두 test 가 그대로 든다.
+ */
+const rawKeyOf = (item) => `${item.fields.bidNtceNo}/${item.fields.bidNtceOrd}`;
 
 /** 공고 항목의 신원 — 번호와 차수의 쌍이다(저장 층의 PK 와 같은 꼴). */
 const noticeKeyOf = (item) => {
   const round = item.fields.bidNtceOrd;
   expect(
-    NOTICE_ROUND_SHAPE.test(round),
-    `${item.fields.bidNtceNo}: 차수가 제로패딩 세 자리가 아니다(${JSON.stringify(round)}) — 저장 층 CHECK 가 그 행을 거부한다`,
+    typeof round === 'string' && NOTICE_ROUND_SHAPE.test(round),
+    `${item.fields.bidNtceNo}: 차수가 제로패딩 세 자리의 **문자열**이 아니다(${JSON.stringify(round)}) — 저장 층 CHECK 가 그 행을 거부한다`,
   ).toBe(true);
-  return `${item.fields.bidNtceNo}/${round}`;
+  return rawKeyOf(item);
 };
 
 describe('ⓐ 설계 집합 == 계약 열거 아홉', () => {
@@ -291,8 +302,10 @@ describe('ⓓ fixture 둘의 교차 등식', () => {
    * **번호가 아니라 쌍으로 쥔다**(cr LOW): 같은 번호의 차수 둘이 들어오면 번호 키의 `Map` 은
    * 뒤 항목으로 **조용히 덮이고**, 그 둘의 `operation` 이 다른 날 이 등식이 엉뚱한 쪽을
    * 비교한다. 개찰 축 설계는 차수를 [NOTICE_ROUND] 하나로 고정하므로 조회도 그 값을 읽는다.
+   *
+   * 키는 **꼴을 묻지 않는** [rawKeyOf] 로 짓는다 — 이 줄은 `describe` 본문이라 수집 시점에 돈다.
    */
-  const collected = new Map(noticeList.items.map((item) => [noticeKeyOf(item), item.operation]));
+  const collected = new Map(noticeList.items.map((item) => [rawKeyOf(item), item.operation]));
   const designKeyOf = (notice) => `${notice.noticeNumber}/${NOTICE_ROUND}`;
 
   it('개찰 축을 받는 공고는 공고 목록에도 있고 **같은 업무**의 오퍼레이션으로 들어온다', () => {
@@ -356,11 +369,18 @@ describe('ⓓ fixture 둘의 교차 등식', () => {
     ).toThrow(/등재 밖 오퍼레이션/u);
   });
 
+  /**
+   * **차수와 무관한 번호 술어로 본다**(M19 후속 — W-3). 이 갈래는 「공고 행 자체가 없다」이므로
+   * 신원이 쌍으로 넓어진 뒤에도 묻는 것은 **번호**다. 앞 판은 쌍 키의 `Map` 에 번호를 물어
+   * (`collected.has('SYN-M9-OPEN-NEVER')`) 언제나 거짓이었다 — 그 공고를 공고 목록 fixture 에
+   * 심어도 초록이었다(실측). 쌍으로 물으면 차수를 달리한 항목이 지나가므로 쌍으로 좁히지도 않는다.
+   */
   it('수집되지 않는 갈래의 공고는 **어느 fixture 에도** 없다', () => {
     for (const notice of design.uncollected) {
-      expect(collected.has(notice.noticeNumber), `${notice.noticeNumber} 가 수집되면 그 갈래가 사라진다`).toBe(
-        false,
-      );
+      expect(
+        noticeList.items.some((item) => item.fields.bidNtceNo === notice.noticeNumber),
+        `${notice.noticeNumber} 가 수집되면 그 갈래가 사라진다`,
+      ).toBe(false);
       expect(design.withAxis.some((one) => one.noticeNumber === notice.noticeNumber)).toBe(false);
     }
   });
@@ -415,16 +435,19 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
    * 계수는 그대로 같다(실측: 21/21 → 22/22 초록). 그 꼴은 저장 층 CHECK 가 거부하므로 수집이
    * 그 행을 세우지 못하고, 그 사실은 여정에 가서야 드러난다. 두 열로 적어 **각 술어가 무엇을
    * 보는지**를 못박는다: 왼쪽이 초록인데 오른쪽이 붉어야 이 열이 뜻을 가진다.
+   *
+   * **셋째 꼴은 JSON 수 `100` 이다**(M19 후속 — W-1). 꼴 검사만 걸려 있던 판에서 그 수는 **두
+   * 열을 모두** 지나갔다(실측) — `RegExp.test` 가 인자를 문자열로 바꾸기 때문이다. 왼쪽 열은
+   * 지금도 그 심기에서 초록이므로 두 열의 뜻은 그대로다.
    */
-  it('차수 꼴 술어가 계수 등식이 못 보는 두 꼴을 잡는다', () => {
+  it('차수 꼴 술어가 계수 등식이 못 보는 세 꼴을 잡는다', () => {
     const sample = noticeList.items[0];
     expect(sample, '공고 축 fixture 가 비었다 — 아래 심기가 공허하다').toBeDefined();
 
-    for (const malformed of ['0', '000 ']) {
+    for (const malformed of ['0', '000 ', 100]) {
       const planted = { ...sample, fields: { ...sample.fields, bidNtceOrd: malformed } };
-      const pairs = [...noticeList.items, planted].map(
-        (item) => `${item.fields.bidNtceNo}/${item.fields.bidNtceOrd}`,
-      );
+      // 왼쪽 열도 **꼴을 묻지 않는 같은 함수**로 짓는다(W-2) — 손으로 베낀 키 꼴이 여기 있었다.
+      const pairs = [...noticeList.items, planted].map(rawKeyOf);
 
       // ① 계수 등식은 **이 꼴을 보지 못한다** — 이 줄이 붉어지면 아래 단언이 공허해진다.
       expect(
