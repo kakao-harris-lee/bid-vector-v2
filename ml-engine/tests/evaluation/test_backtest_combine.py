@@ -258,10 +258,16 @@ def test_the_closed_identity_holds_on_the_combined_value() -> None:
 
 
 def test_disjoint_snapshots_are_accepted() -> None:
-    """음성 대조 — 겹치지 않으면 받는다(거절 술어가 전부를 막고 있지 않다)."""
+    """음성 대조 — 겹치지 않고 id 도 다르면 받는다.
+
+    **거절 술어 둘의 공통 음성 대조다**(cr r2 R2-N-1): 표본이 서로소이고 id 가 다른 판을
+    받는다는 것이 `_first_overlap` 과 `_duplicate_id` 어느 쪽도 서로소인 입력 전부를
+    막고 있지 않음을 든다. 둘을 따로 재는 음성 대조를 두면 같은 입력 부류를 두 번 재게
+    된다."""
     left = _loaded(["a-1"], snapshot_id="left")
     right = _loaded(["b-1"], snapshot_id="right")
     assert not _keys(left) & _keys(right)
+    assert left.snapshot_id != right.snapshot_id
     assert isinstance(combine_snapshots(left, right), ScoringSnapshot)
 
 
@@ -293,11 +299,28 @@ def test_the_same_snapshot_id_on_disjoint_samples_is_refused() -> None:
     assert combine_snapshots(right, left) == repeated
 
 
-def test_snapshots_that_differ_only_by_id_are_accepted() -> None:
-    """음성 대조 — id 만 다르면 받는다(새 술어가 서로소인 판 전부를 막고 있지 않다)."""
-    left = _loaded(["a-1", "a-2"], snapshot_id="week-a")
-    right = _loaded(["b-1", "b-2"], snapshot_id="week-b")
-    assert isinstance(combine_snapshots(left, right), ScoringSnapshot)
+def test_a_duplicate_id_that_is_not_the_smallest_is_refused() -> None:
+    """vr r2 R-2 — 되풀이되는 id 가 **가장 작은 id 가 아닌** 판.
+
+    앞 판의 fixture 는 중복이 곧 가장 작은 id 라, 검사를 「첫 id 와 같은가」로 좁히는
+    변이가 살아남았다(동치가 아니라 방어 부재). 여기서는 `a-first` 가 가장 작고 되풀이는
+    `zz` 다 — 좁힌 술어는 이 판을 받아 버린다.
+
+    같은 입력을 **첫째와 셋째**가 같은 차례로도 준다: 되풀이의 탐지가 인자 차례와
+    무관함을 그 등식이 든다."""
+    first = _loaded(["a-1", "a-2"], snapshot_id="a-first")
+    early = _loaded(["b-1", "b-2"], snapshot_id="zz")
+    late = _loaded(["c-1", "c-2"], snapshot_id="zz")
+
+    repeated = combine_snapshots(first, early, late)
+    assert isinstance(repeated, DuplicateSnapshotId), repeated
+    assert repeated.snapshot_id == "zz"
+    assert repeated.count == 2
+    assert min(("a-first", "zz")) != repeated.snapshot_id, (
+        "되풀이가 가장 작은 id 면 이 판이 겨눈 자리를 못 본다"
+    )
+    # 인자 차례에서 **첫째와 셋째**만 같은 판 — 값이 같다.
+    assert combine_snapshots(early, first, late) == repeated
 
 
 def test_a_copy_with_fewer_rows_is_refused_by_the_sample_keys() -> None:
