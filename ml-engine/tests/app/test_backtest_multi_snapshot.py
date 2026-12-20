@@ -50,8 +50,6 @@ from tests.evaluation._backtest_support import (
 )
 
 _MODULE = "ml_engine.app.backtest_cli"
-_DERIVED_WINDOW_ROWS = 10
-_DERIVED_WINDOW_COUNT = 3
 
 
 def _write_snapshot(
@@ -105,6 +103,14 @@ def _fixture_halves(tmp_path: Path) -> tuple[str, str]:
         tmp_path / "part-b", rows[half:], snapshot_id="m6-6g-part-b"
     )
     return first, second
+
+
+def _loaded_policy(policy_path: Path) -> StrategyBacktestPolicy:
+    """창 규칙의 값은 **그 판이 쓰는 정책에서** 읽는다 — 다른 모듈의 override 를 상수로
+    베껴 오면 그 사본이 조용히 낡는다(cr r1 L-5)."""
+    policy = load_strategy_backtest_policy(policy_path)
+    assert isinstance(policy, StrategyBacktestPolicy), policy
+    return policy
 
 
 def _run(
@@ -176,6 +182,7 @@ def test_two_snapshots_score_as_one_sample_that_neither_reaches_alone(
     「혼자서는 못 간다」가 이 slice 의 존재 이유다 — 합치기가 거동을 실제로 바꾼다는
     것을 수가 아니라 결과로 보인다."""
     policy_path = _derived_policy(tmp_path / "policy")
+    policy = _loaded_policy(policy_path)
     first, second = _fixture_halves(tmp_path)
 
     for alone in (first, second):
@@ -187,7 +194,7 @@ def test_two_snapshots_score_as_one_sample_that_neither_reaches_alone(
     main = variants[0]
     assert "stopped" not in main, main.get("stopped")
     assert main["distribution_fit"]["accepted"] is True
-    assert len(main["selected_windows"]) >= _DERIVED_WINDOW_COUNT
+    assert len(main["selected_windows"]) >= policy.verdict.min_window_count
 
     expected = sorted(
         (_manifest_anchor(first), _manifest_anchor(second)),
@@ -295,8 +302,7 @@ def test_a_wider_business_scope_raises_the_minimum_sample_threshold(
     """우회 ⑧ 최소 미달 축 — 업무 범위가 다른 둘을 합치면 문턱이 **합집합의 업무 수**로
     선다(알려진 제한). 한쪽 범위에서 세면 통과할 행 수에서 멈춘다."""
     policy_path = _derived_policy(tmp_path / "policy")
-    policy = load_strategy_backtest_policy(policy_path)
-    assert isinstance(policy, StrategyBacktestPolicy), policy
+    policy = _loaded_policy(policy_path)
     first = _small_snapshot(tmp_path / "a", snapshot_id="scope-a", prefix="sa")
     second = _small_snapshot(
         tmp_path / "b",
@@ -308,8 +314,8 @@ def test_a_wider_business_scope_raises_the_minimum_sample_threshold(
 
     def _minimum(category_count: int) -> int:
         return policy.sampling.minimum_required_sample(
-            rows_per_window=_DERIVED_WINDOW_ROWS,
-            window_count=_DERIVED_WINDOW_COUNT,
+            rows_per_window=policy.verdict.min_window_rows,
+            window_count=policy.verdict.min_window_count,
             category_count=category_count,
         )
 

@@ -133,8 +133,10 @@ def notice_observed(*, sample_size: int, sampled_without_notice: int) -> int:
     세면 「상세를 받은 공고만」의 비율이 되어 실제보다 높게 나온다. v5 의 `incomplete_axis`
     도 **분모에 남는다** — 축이 반쪽이라 행이 되지 못했을 뿐 공고 축은 관측됐다.
 
-    판독된 스냅숏 하나와 합친 채점 입력이 **같은 식**을 쓴다(M16/16F-1) — 두 자리에 적으면
-    합친 판에서만 분모가 달라지는 길이 생긴다."""
+    **모듈 함수이지 `LoadedSnapshot` 의 property 가 아니다**(cr r1 L-3). 채점은 합친 값
+    (`ScoringSnapshot`)에서만 이 수를 읽으므로 판독 결과에 같은 이름의 property 를 두면
+    「판독 결과로도 채점 수치를 뽑을 수 있다」는 잘못된 신호가 남는다 — 이 slice 가 타입으로
+    막으려던 바로 그것이다. 두 자리에 식을 적지 않는 목적은 그대로다."""
     return sample_size - sampled_without_notice
 
 
@@ -198,14 +200,3 @@ class LoadedSnapshot:
     스냅숏 사이의 겹침을 재는 축이 이 값이다. 행의 키로 재면 「양쪽 다 행이 되지 못한
     표본」이 겹친 판이 지나간다 — 회계 항등식을 지는 것은 행이 아니라 표본 목록이다.
     판정 JSON 은 이 값을 싣지 않는다(집계만 나간다, D-6G-9)."""
-
-    @property
-    def notice_observed_count(self) -> int:
-        return notice_observed(
-            sample_size=self.sample_size,
-            sampled_without_notice=self.sampled_without_notice,
-        )
-
-    @property
-    def division_row_counts(self) -> tuple[tuple[str, int], ...]:
-        return count_rows_by_division(self.rows, self.sample_scope_divisions)
