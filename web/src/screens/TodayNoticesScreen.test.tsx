@@ -2297,6 +2297,57 @@ describe('화면 B — 되돌아간 자리', () => {
     expect(axis.getAttribute('aria-pressed')).toBe('true');
   });
 
+  /**
+   * **취소 공고에는 담기 자리가 없다 — 그 사실을 이 층이 든다**(M19 후속 — W-5).
+   *
+   * 지금까지 이 갈래를 지키는 것은 여정 한 줄뿐이었다(검색 카드의 담기 0). 담기를 막는 자리는
+   * **둘**이고(화면의 `actionFor` 분기 · 카드 본문의 `notice-aside` 분기) 이 slice 는 그 둘을
+   * **한 자리로 줄이지 않는다** — 줄이는 것은 할 수 있는 일을 바꾸는 결정이라 운영자 몫이다.
+   *
+   * **음성 대조가 같은 고정물 안에 있다**: 같은 목록의 열린 공고에는 그 자리와 버튼이 **선다**.
+   * 없으면 「카드를 못 찾아 0」과 「막혀서 0」이 구별되지 않는다. 검색 결과와 제안 **양쪽**으로
+   * 그리는 까닭은 두 카드가 서로 다른 컴포넌트이면서 같은 본문을 지나기 때문이다.
+   */
+  it('취소 공고의 카드에는 담기 자리가 없고 같은 목록의 열린 공고에는 있다', async () => {
+    const cancelledRow: queries.NoticeSummary = { ...NOTICE, noticeNumber: cancelled.noticeNumber, status: 'Cancelled' };
+    mocked.listSuggestions.mockResolvedValue({
+      computedAt: COMPUTED_AT,
+      rows: [cancelled, SUGGESTION],
+      total: 2,
+      resultState: 'MATCHED',
+    });
+    mocked.searchNotices.mockResolvedValue({ rows: [cancelledRow, NOTICE], total: 2, resultState: 'MATCHED' });
+    renderScreen();
+
+    /** 담기로 가는 **자리와 조작** 둘을 센다 — 자리만 세면 빈 자리를 남기는 변이가 지나간다. */
+    const addSlotsIn = (testId: string): Readonly<Record<string, number>> => {
+      const card = screen.getByTestId(testId);
+      return {
+        aside: within(card).queryAllByTestId('notice-aside').length,
+        button: within(card).queryAllByRole('button', { name: /입찰함에 담기$/u }).length,
+      };
+    };
+
+    await screen.findByTestId(`suggestion-card-${cancelled.noticeNumber}`);
+    expect(addSlotsIn(`suggestion-card-${cancelled.noticeNumber}`), '취소 공고의 제안 카드에 담기가 섰다').toStrictEqual(
+      { aside: 0, button: 0 },
+    );
+    expect(addSlotsIn(`suggestion-card-${SUGGESTION.noticeNumber}`), '열린 공고의 제안 카드에도 담기가 없다').toStrictEqual(
+      { aside: 1, button: 1 },
+    );
+
+    await searchFor(cancelled.noticeNumber);
+    await screen.findByTestId(`notice-card-${cancelled.noticeNumber}`);
+    expect(addSlotsIn(`notice-card-${cancelled.noticeNumber}`), '취소 공고의 검색 카드에 담기가 섰다').toStrictEqual({
+      aside: 0,
+      button: 0,
+    });
+    expect(addSlotsIn(`notice-card-${NOTICE.noticeNumber}`), '열린 공고의 검색 카드에도 담기가 없다').toStrictEqual({
+      aside: 1,
+      button: 1,
+    });
+  });
+
   it('발주기관 값에 보조기기 라벨이 붙는다', async () => {
     mocked.searchNotices.mockResolvedValue({ rows: [NOTICE], total: 1, resultState: 'MATCHED' });
     renderScreen();
