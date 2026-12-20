@@ -48,8 +48,17 @@ internal object NotificationSweepSql {
      * `LEFT JOIN` 이라 공고 행이 없으면 비교가 NULL 이고, `COALESCE` 가 그것을 **거짓**으로
      * 접는다 — 모르는 것은 취소가 아니다.
      *
-     * 매개변수 여섯: ① 취소 상태(투영) ② 마감 하한(now) ③ 마감 상한(horizon) ④ 서류 하한(now)
-     * ⑤ 서류 상한(horizon) ⑥ 개정 축의 마감 하한(now — 지난 공고의 개정은 할 일을 바꾸지 않는다).
+     * **넷째 갈래가 취소 축이다**(M19/19D · D-5). 앞의 셋은 전부 시각 창이고 개정 축에는 「마감
+     * 미경과」가 붙어 있어, **마감이 지난 취소 공고의 건은 어느 갈래에도 걸리지 않는다** — 순수
+     * 커널의 취소 술어가 아무리 옳아도 그 건에서는 영영 거짓이고 순수 test 는 그래도 초록이다.
+     * 그 갈래를 지키는 것은 실 DB test 뿐이라, 거기서 음성 대조와 함께 잰다.
+     *
+     * 같은 상태 글자가 **두 번 바인드된다**(투영과 이 갈래) — 한 자리에서 접으려면 부분질의나
+     * CTE 가 필요하고, 그 대가가 읽는 사람이 질의 모양을 한 번 더 풀어야 하는 것보다 크다.
+     *
+     * 매개변수 일곱: ① 취소 상태(투영) ② 마감 하한(now) ③ 마감 상한(horizon) ④ 서류 하한(now)
+     * ⑤ 서류 상한(horizon) ⑥ 개정 축의 마감 하한(now — 지난 공고의 개정은 할 일을 바꾸지 않는다)
+     * ⑦ 취소 상태(넷째 갈래).
      */
     const val SELECT_SWEEP_CANDIDATES =
         "SELECT c.account_id, c.notice_number, c.notice_round, c.bid_kind, c.state, c.created_at, " +
@@ -62,6 +71,7 @@ internal object NotificationSweepSql {
             "WHERE btrim(c.notice_number) <> '' AND (" +
             "$EFFECTIVE_DEADLINE BETWEEN ? AND ? " +
             "OR c.document_due_at BETWEEN ? AND ? " +
-            "OR (n.revision > 1 AND n.updated_at > c.created_at AND $EFFECTIVE_DEADLINE >= ?)" +
+            "OR (n.revision > 1 AND n.updated_at > c.created_at AND $EFFECTIVE_DEADLINE >= ?) " +
+            "OR (n.status = ? AND n.updated_at > c.created_at)" +
             ") ORDER BY c.account_id, c.id"
 }

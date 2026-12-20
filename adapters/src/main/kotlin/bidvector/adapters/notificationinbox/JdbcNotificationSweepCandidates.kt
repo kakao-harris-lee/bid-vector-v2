@@ -45,7 +45,8 @@ class JdbcNotificationSweepCandidates(
                 statement.setTimestamp(index++, to)
                 statement.setTimestamp(index++, from)
                 statement.setTimestamp(index++, to)
-                statement.setTimestamp(index, from)
+                statement.setTimestamp(index++, from)
+                statement.setString(index, CANCELLED_NOTICE_STATUS)
                 statement.executeQuery().use { rows ->
                     buildList {
                         while (rows.next()) {
