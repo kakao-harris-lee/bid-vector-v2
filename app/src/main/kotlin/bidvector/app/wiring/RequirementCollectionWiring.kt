@@ -160,10 +160,9 @@ open class RequirementCollectionWiring {
     ): RequirementCandidatePort {
         val window = JdbcOpenCandidateWindow(dataSource)
         return RequirementCollectionCandidates(
-            window =
-                RequirementCollectionCandidates.Window { from, toInclusive, page, size ->
-                    window.noticeIds(from, toInclusive, page, size)
-                },
+            // 서명이 정확히 같아 메서드 참조 하나다 — 람다로 감싸면 창의 두 끝을 부르는 이름이 사는
+            // 자리가 하나 더 생긴다(cr r1 NIT).
+            window = RequirementCollectionCandidates.Window(window::noticeIds),
             clock = clock,
             deadlineWindow = Duration.ofDays(properties.deadlineWindowDays),
             pageSize = properties.pageSize,

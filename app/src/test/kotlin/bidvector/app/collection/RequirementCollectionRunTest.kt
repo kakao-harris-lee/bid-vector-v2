@@ -175,7 +175,7 @@ class RequirementCollectionRunTest {
         candidates.candidatePage(2) shouldBe emptyList()
 
         val call = window.calls.single()
-        call.from shouldBe NOW
+        call.asOf shouldBe NOW
         call.toInclusive shouldBe NOW.plus(Duration.ofDays(7))
         call.page shouldBe 2
         call.size shouldBe 50
@@ -212,7 +212,7 @@ class RequirementCollectionRunTest {
         ).collect(callBudget = 5)
 
         window.calls shouldHaveSize 3
-        window.calls.map { it.from }.distinct() shouldHaveSize 1
+        window.calls.map { it.asOf }.distinct() shouldHaveSize 1
         window.calls.map { it.toInclusive }.distinct() shouldHaveSize 1
     }
 
@@ -270,18 +270,18 @@ private class CapturingWindow(
     val calls = mutableListOf<WindowCall>()
 
     override fun noticeIds(
-        from: Instant,
+        asOf: Instant,
         toInclusive: Instant,
         page: Int,
         size: Int,
     ): List<NoticeId> {
-        calls += WindowCall(from, toInclusive, page, size)
+        calls += WindowCall(asOf, toInclusive, page, size)
         return pages.getOrElse(calls.size - 1) { emptyList() }
     }
 }
 
 private data class WindowCall(
-    val from: Instant,
+    val asOf: Instant,
     val toInclusive: Instant,
     val page: Int,
     val size: Int,

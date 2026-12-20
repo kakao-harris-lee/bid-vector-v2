@@ -12,6 +12,7 @@ import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.notice.NoticeSearchParameters
 import bidvector.workflow.notice.NoticeSearchRequest
 import bidvector.workflow.notice.parseNoticeSearchParameters
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
@@ -44,17 +45,39 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
     /** 양쪽 지금의 차이보다 한참 큰 간격으로 표본을 놓는다 — 가장 가까운 마감이 하루 뒤다. */
     private val now: Instant = Instant.now()
 
-    private val upperBound: Instant get() = now.plus(Duration.ofDays(censusWindowDays().toLong()))
+    private val upperBound: Instant = now.plus(Duration.ofDays(censusWindowDays().toLong()))
 
     @Test
     fun `조사 질의의 창 일수가 운영 래퍼에 넘기는 값과 같다`() {
-        val operational = operationalWindowDays()
+        val operational = requirementWindowDaysIn(prodPathLinesPath.readText())
 
         operational.shouldNotBeEmpty()
         withClue("운영 argv 의 창 일수가 둘 이상으로 갈려 있다: $operational") {
             operational.size shouldBe 1
         }
         censusWindowDays() shouldBe operational.single()
+    }
+
+    /**
+     * **창 일수는 요건 갈래 줄에서만 뽑는다**(cr r1 LOW). 등록부를 전수로 훑으면 다른 갈래가 같은
+     * 플래그를 쓰는 날 조용히 섞인다 — 값이 같으면 주장이 넓어지고(「요건 갈래의 값」이 아니라
+     * 「저장소 전체의 값」) 다르면 조사 질의와 무관한 실패로 읽는 사람을 엉뚱한 데로 보낸다.
+     *
+     * 뽑은 줄이 **0 이면 던진다** — 등록부에서 그 래퍼 줄이 사라지는 날 빈 집합이 조용히 돌아오면
+     * 위 등식이 `shouldNotBeEmpty` 로만 걸리고 그 실패가 사유를 말하지 않는다.
+     */
+    @Test
+    fun `창 일수는 요건 갈래 줄에서만 뽑는다`() {
+        val synthetic =
+            """
+            | ./tools/prod-opening-collection.sh --deadline-window-days 99 --state-dir /x
+            | ./tools/prod-requirement-collection.sh --calls-per-day 10 --deadline-window-days 30 --state-dir /y
+            """.trimIndent()
+
+        requirementWindowDaysIn(synthetic) shouldBe setOf(30)
+        shouldThrow<IllegalStateException> {
+            requirementWindowDaysIn("| ./tools/prod-opening-collection.sh --deadline-window-days 99")
+        }
     }
 
     /**
@@ -219,6 +242,9 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
 
         private val WINDOW_ARGV = Regex("""--deadline-window-days (\d+)""")
 
+        /** 갈래 앵커 — 이 래퍼를 부르는 줄만 이 test 의 모집단이다. */
+        private const val REQUIREMENT_WRAPPER = "prod-requirement-collection.sh"
+
         private val censusSqlPath: Path =
             Path.of(
                 requireNotNull(System.getProperty("bidvector.census.requirementCandidateSql")) {
@@ -228,8 +254,8 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
 
         private val prodPathLinesPath: Path =
             Path.of(
-                requireNotNull(System.getProperty("bidvector.census.runbookProdPathLines")) {
-                    "bidvector.census.runbookProdPathLines 가 없다 — adapters/build.gradle.kts 가 선언 입력으로 넘긴다"
+                requireNotNull(System.getProperty("bidvector.runbook.prodPathLines")) {
+                    "bidvector.runbook.prodPathLines 가 없다 — adapters/build.gradle.kts 가 선언 입력으로 넘긴다"
                 },
             )
 
@@ -254,12 +280,17 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
             return found.single().toInt()
         }
 
-        /** 운영 argv 의 창 일수 — 등록부의 요건 갈래 줄들에서 뽑는다(래퍼는 그 값을 갖고 있지 않다). */
-        private fun operationalWindowDays(): Set<Int> =
-            WINDOW_ARGV
-                .findAll(prodPathLinesPath.readText())
-                .map { it.groupValues[1].toInt() }
+        /**
+         * 운영 argv 의 창 일수 — **요건 수집 래퍼를 담은 줄로 먼저 거른 뒤** 뽑는다(래퍼 자신은 그
+         * 값을 갖고 있지 않다 — 인자로 받는다). 거른 줄이 0 이면 던진다.
+         */
+        private fun requirementWindowDaysIn(registry: String): Set<Int> {
+            val branchLines = registry.lines().filter { it.contains(REQUIREMENT_WRAPPER) }
+            check(branchLines.isNotEmpty()) { "등록부에서 `$REQUIREMENT_WRAPPER` 를 담은 줄을 찾지 못했다" }
+            return branchLines
+                .flatMap { line -> WINDOW_ARGV.findAll(line).map { it.groupValues[1].toInt() } }
                 .toSet()
+        }
 
         private fun censusCandidateStatuses(): Set<String> {
             val lines = censusSqlPath.readText().lines()

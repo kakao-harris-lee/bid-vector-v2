@@ -179,7 +179,7 @@ tasks.test {
     // 인자로 받을 뿐 갖고 있지 않으므로, 운영이 실제로 넘기는 수가 사는 자리가 이 등록부다.
     val runbookProdPathLines = layout.settingsDirectory.file("config/quality/runbook-prod-path-lines.txt")
     inputs.file(runbookProdPathLines).withPropertyName("runbookProdPathLines")
-    systemProperty("bidvector.census.runbookProdPathLines", runbookProdPathLines.asFile.absolutePath)
+    systemProperty("bidvector.runbook.prodPathLines", runbookProdPathLines.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라

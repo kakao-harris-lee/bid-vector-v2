@@ -36,12 +36,18 @@ class RequirementCollectionCandidates(
      * 창 쪽을 읽는 **이음매**(D-6) — 배선이 `adapters.evaluation` 의 읽기 클래스를 꽂는다.
      *
      * 이음매를 두는 이유는 측정이다: 「한 run 의 쪽들은 같은 창을 본다」를 **DB 없이** 재려면 창의
-     * 두 끝이 이 경계를 지나야 한다. 창은 끝을 **포함한다**([toInclusive]) — 하한의 반개구간은
-     * 질의 쪽 모집단 술어의 성질이라 이 서명에 나타나지 않는다.
+     * 두 끝이 이 경계를 지나야 한다.
+     *
+     * **두 끝은 같은 말을 하지 않는다**(cr r1 LOW). 상한은 끝을 **포함하고**([toInclusive]) 하한은
+     * **포함하지 않는다** — 그래서 아래쪽을 `from` 이 아니라 어댑터와 같은 말([asOf])로 부른다.
+     * 한쪽에만 `Inclusive` 를 붙이면 표시 없는 끝이 「당연히 포함」으로 읽히고, 그렇게 읽은 둘째
+     * 구현은 `deadline_at >= asOf` 로 **D-4 가 일부러 뺀 한 점**(마감이 기준 시각과 정확히 같은
+     * 공고 — 입찰할 수 없다)을 조용히 되살린다. 그 한 점을 잠그는 단언은 구체 클래스를 재므로
+     * 이음매에서는 이름이 유일한 방어다.
      */
     fun interface Window {
         fun noticeIds(
-            from: Instant,
+            asOf: Instant,
             toInclusive: Instant,
             page: Int,
             size: Int,
