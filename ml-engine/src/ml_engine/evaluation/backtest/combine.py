@@ -25,6 +25,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -109,12 +110,9 @@ def combine_snapshots(
 ) -> ScoringSnapshot | SnapshotOverlap | DuplicateSnapshotId:
     """판독을 지난 스냅숏들 -> 채점 입력 하나. 거절 둘은 값으로 돌려준다.
 
-    **받은 차례가 값에 닿지 않는다**: 첫 걸음이 닻의 세 칸(id · 행 해시 · 표본 목록
-    해시)으로 세우는 것이라 닻 목록의 차례도, 거절의 문면도 차례와 무관하다. 세 칸이
-    전부 같은 둘은 닻으로도 구별되지 않으므로 어느 쪽을 먼저 놓아도 값이 같다 — 그래서
-    차례의 결정성이 **이 함수 안에서** 선다(cr r1 N-3: 앞 판은 그 증명이 판독기의
-    checksum 대조 · 빈 스냅숏 거부 · 겹침 거절 셋에 걸쳐 있었다). 행은 이어 붙인 뒤
-    공고 키 해시 오름차순으로 다시 세운다(판독 하나가 세우던 차례와 같은 차례).
+    **받은 차례가 값에 닿지 않는다**: 첫 걸음이 **닻 전부**로 세우는 것이라 닻 목록의
+    차례도, 거절의 문면도 차례와 무관하다(`_order_key`). 행은 이어 붙인 뒤 공고 키 해시
+    오름차순으로 다시 세운다(판독 하나가 세우던 차례와 같은 차례).
 
     거절의 **순서가 계약이다**: 겹침이 먼저다. 같은 디렉터리를 두 번 준 입력은 id 중복
     이기도 하지만 더 가까운 사유가 겹침이고, 그 차례를 test 가 고정한다.
@@ -131,10 +129,13 @@ def combine_snapshots(
     return _assemble(ordered)
 
 
-def _order_key(snapshot: LoadedSnapshot) -> tuple[str, str, str]:
-    """닻의 세 칸. 이 셋이 전부 같은 둘은 **닻으로도 구별되지 않으므로** 어느 쪽을 먼저
-    놓아도 합친 값이 같다 — 차례의 결정성이 여기서 닫힌다(cr r1 N-3)."""
-    return (snapshot.snapshot_id, snapshot.rows_sha256, snapshot.sample_list_sha256)
+def _order_key(snapshot: LoadedSnapshot) -> tuple[str | int, ...]:
+    """**닻 전부.** 닻이 같은 둘은 판정 JSON 에서도 구별되지 않으므로 어느 쪽을 먼저
+    놓아도 합친 값이 같다 — 차례의 결정성이 여기서 닫힌다(cr r1 N-3 · r2 R2-L-1).
+
+    닻에서 **유도**한다: 앞 판은 네 칸 가운데 셋만 적어 「행 수도 같다」를 판독기의
+    checksum 대조에 기대고 있었고, 닻에 칸이 느는 날 그 간극이 조용히 넓어진다."""
+    return dataclasses.astuple(_anchor(snapshot))
 
 
 def _assemble(ordered: Sequence[LoadedSnapshot]) -> ScoringSnapshot:
