@@ -41,14 +41,22 @@ internal object NotificationSweepSql {
      * 들어올 수 없는 모양이지만(HTTP 가 공백을 거부한다) 판독은 적재 경로를 신뢰하지 않는다 —
      * 원문 판독이 `ofOrNull` 로 같은 자리를 막는 것과 같은 규율이다.
      *
-     * 매개변수 다섯: ① 마감 하한(now) ② 마감 상한(horizon) ③ 서류 하한(now) ④ 서류 상한(horizon)
-     * ⑤ 개정 축의 마감 하한(now — 지난 공고의 개정은 할 일을 바꾸지 않는다).
+     * **「취소인가」는 여기서 불리언으로 접는다**(M19/19D · D-6). 상태 글자를 실어 보내면 받는
+     * 쪽이 그 어휘를 열거로 되살리게 되는데 그 열에는 닫힌 어휘의 CHECK 가 없다(V1:
+     * `status <> ''`) — 낯선 글자 한 행이 훑기 run 전체를 멈춘다. 상태 글자는 **바인드**이고
+     * 이 문장에 축어로 적히지 않는다(정본은 공고 상태를 저장하는 자리의 enum 하나다).
+     * `LEFT JOIN` 이라 공고 행이 없으면 비교가 NULL 이고, `COALESCE` 가 그것을 **거짓**으로
+     * 접는다 — 모르는 것은 취소가 아니다.
+     *
+     * 매개변수 여섯: ① 취소 상태(투영) ② 마감 하한(now) ③ 마감 상한(horizon) ④ 서류 하한(now)
+     * ⑤ 서류 상한(horizon) ⑥ 개정 축의 마감 하한(now — 지난 공고의 개정은 할 일을 바꾸지 않는다).
      */
     const val SELECT_SWEEP_CANDIDATES =
         "SELECT c.account_id, c.notice_number, c.notice_round, c.bid_kind, c.state, c.created_at, " +
             "c.document_due_at, " +
             "$EFFECTIVE_DEADLINE AS effective_deadline_at, n.revision AS notice_revision, " +
-            "n.updated_at AS notice_updated_at " +
+            "n.updated_at AS notice_updated_at, " +
+            "COALESCE(n.status = ?, FALSE) AS notice_cancelled " +
             "FROM bid_case c LEFT JOIN notice n " +
             "ON n.notice_number = c.notice_number AND n.notice_round = c.notice_round " +
             "WHERE btrim(c.notice_number) <> '' AND (" +
