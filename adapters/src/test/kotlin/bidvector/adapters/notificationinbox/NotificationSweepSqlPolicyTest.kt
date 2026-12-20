@@ -16,9 +16,14 @@ import java.lang.reflect.Modifier
  * 사본이 지금 값과 같은 동안 전부 초록이다 — 잃는 것은 거동이 아니라 「어휘가 움직이면 함께
  * 움직인다」는 성질이고, 그것은 평상 거동으로 보이지 않는다.
  *
- * **하중은 이 진단이 아니다.** 상태 축의 거동은 `NotificationSweepCandidatesTest` 의 「공고 상태
+ * **하중은 이 진단이 아니다.** 상태 축의 거동은 `NoticeCancelSweepCandidatesTest` 의 「공고 상태
  * 전수 가운데 취소에서만 취소 사실이 선다」가 진다(도메인 열거 전수 × 실 DB). 여기서 이름 붙이는
  * 것은 축어를 적는 **가장 흔한 꼴** 하나다 — 그래서 양성·음성 대조를 같은 자리에 둔다.
+ *
+ * 쪼개 이어 붙인 리터럴(`'Cancel' || 'led'`)이나 `LIKE` 꼴은 이 진단을 **지나간다**(검증 레인 실측).
+ * 그것이 결함이 아닌 이유는 그 꼴도 **거동**을 바꾸지 못하기 때문이다 — 바꾸면 위 전수 test 가
+ * 붉는다. 문자열 꼴을 더 열거하는 쪽으로 진단을 넓히지 않는 것은 그 열거가 다음 꼴에서 다시
+ * 열리기 때문이다(형제 class 가 같은 사유로 축을 거동으로 옮겼다).
  */
 internal class NotificationSweepSqlPolicyTest {
     private val statements: Map<String, String> =
