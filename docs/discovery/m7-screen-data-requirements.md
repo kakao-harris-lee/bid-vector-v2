@@ -163,6 +163,7 @@
 | 트리거: 1순위 서류 기한 D-2 | | BID-01 | `GET /api/notifications` 에 `DOCUMENT_DEADLINE_IMMINENT` | ⓐ | **7C③-b 가 세웠다** — 계약 표면은 닫혔고 **cron 미등록이라 배포에서 아직 발화하지 않는다**(7F) |
 | 트리거: 낙찰/패찰 확정 | | SET-01 · NOTI-04 | 운영자가 기록한 전이의 **되비춤**만 — 낙찰자 상호가 없어 자동 대사가 서지 않는다 | ⓑ | 7C ③ — **선행: `OPEN-SET01-AWARD-NAME-INGEST`** |
 | 트리거: 공고 변경(정정공고) | | COL-01 | `GET /api/notifications` 에 `NOTICE_REVISED`(담은 건의 공고가 개정되면) | ⓐ | **7C③-b 가 세웠다** — 계약 표면은 닫혔고 **cron 미등록이라 배포에서 아직 발화하지 않는다**(7F) |
+| 트리거: 공고 취소 | | COL-01 | `GET /api/notifications` 에 `NOTICE_CANCELLED`(담은 건의 공고가 취소되면) | ⓐ | **M19/19D 가 세웠다**(2026-12-20) — 정정과 **다른 종류**이고 그 축만 마감 조건이 없다(투찰을 마친 건에 가장 무겁다) |
 | 클릭 → 그 건의 워크시트 | | (클라이언트) | 항목이 공고 ID 를 실으면 닫힘 | ⓐ | 7E(7C ③ 의존) |
 | 채널 복제(텔레그램·메일) | | NOTI-01 · NOTI-03 | outbox → relay 는 있으나 채널 발송은 R-4 밖 | ─ | `OPEN-STR-12` 결정 뒤 |
 
@@ -176,7 +177,8 @@
 **트리거 배선은 M7/7C③-b 가 세웠다**(2026-10-31, `OPEN-7E3A-NOTIFICATION-TRIGGER-WIRING` 종결). 쓰기 포트의
 빈이 출하 조립에 서고(`NotificationInboxWiring` 한 자리) 발화하는 경로가 **셋**이다: ① 투찰가 요청이 그 요청을
 적는다(`BID_PRICE_REQUEST_RECORDED`) ② 운영자가 기록한 개찰·결과 전이를 **되비춘다** ③ 일회 러너
-(`bidvector.notification-sweep.mode=once`, 외부 cron)가 마감 D-1/D-0 · 서류 기한 D-2 · 공고 개정을 훑는다.
+(`bidvector.notification-sweep.mode=once`, 외부 cron)가 마감 D-1/D-0 · 서류 기한 D-2 · 공고 개정 · **공고 취소**
+(M19/19D, 2026-12-20)를 훑는다.
 여정 ⑤ 가 그 사실을 잰다 — 앞선 여정들이 실제로 한 일이 알림함의 항목이 되고, 화면이 보이는 개수·종류가
 같은 실행의 `GET /api/notifications` 응답과 같다(우회 fixture 로 심은 항목은 0 이다).
 

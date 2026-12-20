@@ -22,6 +22,10 @@ import java.time.LocalDate
  * 공고 축 둘([noticeRevision] · [noticeUpdatedAt])은 **canonical 공고 행의 값**이고 행이 없으면
  * `null` 이다(6B-3 파기 또는 미수집). 둘을 어댑터에서 「개정됐는가」 한 불리언으로 접지 않는
  * 이유는 그 판정이 [openedAt] 과의 비교를 포함하기 때문이다 — 접으면 그 규칙이 SQL 에 숨는다.
+ *
+ * **[noticeCancelled] 는 반대로 불리언이다** — 그 축에서 접히는 것은 규칙이 아니라 **어휘**이고
+ * (「상태가 취소다」 한 비교), 어휘를 이 쪽으로 들이면 닫히지 않은 열의 낯선 글자가 훑기를
+ * 멈춘다. 담은 뒤인지의 비교는 여기서도 [openedAt] 과 [noticeUpdatedAt] 으로 한다.
  */
 data class NotificationSweepCase(
     val account: AccountId,
@@ -40,12 +44,27 @@ data class NotificationSweepCase(
     val openedAt: Instant,
     val noticeRevision: Long?,
     val noticeUpdatedAt: Instant?,
+    /**
+     * canonical 공고가 **취소됐는가**(M19/19D · D-6) — 상태 어휘가 아니라 사실 하나다.
+     *
+     * 상태 글자를 그대로 실어 오면 이 쪽이 그 어휘를 열거로 되살리게 되는데, 그 열에는 닫힌
+     * 어휘의 CHECK 가 **없다**(V1: `status <> ''`). 그러면 어휘 밖 글자 한 행이 복원에서 던져
+     * **훑기 run 전체를 멈춘다**. 가를 것이 하나뿐인 자리에 어휘를 들이지 않는다.
+     *
+     * 공고 행이 없으면 `false` 다 — 모르는 것은 취소가 아니다.
+     *
+     * **기본값을 두지 않는다**: 두면 이 포트의 이중체가 그 칸을 묵시로 「취소 아님」으로 접고,
+     * 그 접기는 거동 test 에서 보이지 않는다(새 칸을 안 실어도 전부 초록이다).
+     */
+    val noticeCancelled: Boolean,
 )
 
 /**
  * 훑기의 후보 포트 — **상위집합을 돌려줘도 된다**([BidCaseStorePort.settleCandidates] 와 같은
  * 규율). 판정은 [sweepNotificationsFor] 가 건마다 다시 하므로, 이 질의가 하는 일은 「전 계정의
- * 전 건」을 훑지 않도록 시간 축으로 좁히는 것뿐이다.
+ * 전 건」을 훑지 않도록 **시간 축과 공고 상태 축**으로 좁히는 것뿐이다. 상태 축(취소)에는 시간
+ * 상한이 **없다** — 그 종류의 알림에 마감 조건이 없기 때문이고(D-3), 그래서 취소 공고를 담았던
+ * 건은 그 공고 행이 사라질 때까지 모집단에 남는다.
  *
  * **주체를 인자로 받지 않는 유일한 건 질의다.** 훑기는 한 계정의 요청이 아니라 체계의 일이라
  * 모집단이 전 계정이다 — 그래서 [BidCaseStorePort] 를 넓히지 않고 **별 포트**로 둔다(그 포트의
@@ -60,7 +79,7 @@ fun interface NotificationSweepCandidatePort {
 }
 
 /**
- * 훑기 한 번의 계수. **거짓 항등식을 만들지 않는다** — 건 하나가 알림 0~2 개를 낳으므로
+ * 훑기 한 번의 계수. **거짓 항등식을 만들지 않는다** — 건 하나가 알림 0~3 개를 낳으므로
  * `casesRead` 는 아래 세 계수의 합이 아니다. 각 계수가 자기 모집단을 말한다.
  */
 data class NotificationSweepReport(
@@ -72,8 +91,9 @@ data class NotificationSweepReport(
 )
 
 /**
- * 시간이 지나서 생기는 알림을 한 번 훑는다(M7/7C③-b · D-7C3B-8) — 마감 D-1 · 마감 D-0 ·
- * 서류 기한 D-2 · 공고 개정 넷이다.
+ * 담아 둔 건에 **나중에 생기는** 알림을 한 번 훑는다(M7/7C③-b · D-7C3B-8) — 마감 D-1 · 마감 D-0 ·
+ * 서류 기한 D-2 · 공고 개정 · 공고 취소 다섯이다. 앞 넷은 시간이 지나서 생기고 **취소는 공고의
+ * 상태가 바뀌어서** 생긴다(M19/19D — 그 축만 마감 조건이 없다).
  *
  * **상주 스케줄러가 아니다.** 이 저장소에는 상주 스케줄러가 없고(`OPEN-6F10-SCHEDULER`) 주기는
  * 외부 cron 이 진다 — 이 클래스는 한 번 돌고 끝나는 일회 러너의 알맹이다(보존 파기 `PurgeExpiredData`
@@ -111,30 +131,38 @@ class SweepNotifications(
 }
 
 /**
- * 건 하나가 **지금** 낳는 알림 전부(순수). 0~2 개이고, 둘이 되는 조합은 시간 기반 하나 + 공고
- * 개정 하나다(마감 축과 서류 기한 축은 상태가 서로 배타라 함께 설 수 없다).
+ * 건 하나가 **지금** 낳는 알림 전부(순수). 0~3 개이고, 셋이 되는 조합은 시간 기반 하나 + 공고
+ * 축 둘이다(마감 축과 서류 기한 축은 상태가 서로 배타라 함께 설 수 없고, 공고 개정과 공고 취소는
+ * 서로를 가리지 않는다 — 종류가 둘이라 알림함의 키도 둘이다).
  */
 fun sweepNotificationsFor(
     case: NotificationSweepCase,
     now: Instant,
     policy: NotificationWindowPolicyData,
 ): List<NotificationInboxRecord> {
-    // **묶음은 건의 공고와 건의 투찰 종류다**(M9/paper-bid) — 한 자리에서 지어 세 기록이 같은
+    // **묶음은 건의 공고와 건의 투찰 종류다**(M9/paper-bid) — 한 자리에서 지어 모든 기록이 같은
     // 묶음을 가리킨다. 축을 기록마다 따로 적으면 한 갈래에서만 빠뜨리는 꼴이 생긴다.
     val group =
         NotificationGroupKey(case.notice.asNotificationNoticeId(), case.bidKind.asNotificationBidKind())
+
+    fun recordOf(
+        fact: NotificationFact,
+        occurredAt: Instant,
+    ) = NotificationInboxRecord(case.account, group, fact, occurredAt)
+
     val timed =
         listOfNotNull(
             deadlineFactOf(case, now, policy),
             documentFactOf(case, now, policy),
-        ).map { fact -> NotificationInboxRecord(case.account, group, fact, calendarDayStart(now)) }
-    val revised =
-        noticeRevisedAt(case, now)?.let { changedAt ->
-            // **사실의 시각은 개정 시각이다**(훑은 시각이 아니다) — 호출자의 시계가 정하는 것은
-            // 「언제 일어났나」이고, 공고 개정은 훑기보다 먼저 일어났다.
-            NotificationInboxRecord(case.account, group, NotificationFact.NoticeRevised, changedAt)
-        }
-    return timed + listOfNotNull(revised)
+        ).map { fact -> recordOf(fact, calendarDayStart(now)) }
+    // 공고 축 둘의 **사실 시각은 공고 행의 갱신 시각이다**(훑은 시각이 아니다) — 호출자의 시계가
+    // 정하는 것은 「언제 일어났나」이고, 공고의 변화는 훑기보다 먼저 일어났다.
+    val noticeChanges =
+        listOfNotNull(
+            noticeRevisedAt(case, now)?.let { changedAt -> recordOf(NotificationFact.NoticeRevised, changedAt) },
+            noticeCancelledAt(case)?.let { changedAt -> recordOf(NotificationFact.NoticeCancelled, changedAt) },
+        )
+    return timed + noticeChanges
 }
 
 /**
@@ -204,6 +232,28 @@ private fun noticeRevisedAt(
     val inBidBox = case.state !in OUT_OF_BID_BOX_STATES
     // 담기 **전**의 개정은 담을 때 이미 본 값이다 — 새 소식이 아니다.
     return case.noticeUpdatedAt?.takeIf { everRevised && stillOpen && inBidBox && it.isAfter(case.openedAt) }
+}
+
+/**
+ * 공고 취소 축(M19/19D · D-3) — 취소 시각을 돌려주고, 알릴 것이 없으면 `null`.
+ *
+ * 조건 **넷**이 전부 필요하다: ① canonical 공고 행이 있고([NotificationSweepCase.noticeUpdatedAt]
+ * 이 그 행의 값이다) ② 저장된 상태가 **취소**이며 ③ 그 행의 갱신이 **건을 담은 뒤**에 일어났고
+ * ④ 그 건이 **입찰함 안**에 있다(18E 가 개정 축에 세운 축 그대로 — 뺀 건은 담기를 취소한 건이라
+ * 「이 계정이 그 건을 담았다」가 없다).
+ *
+ * **마감 조건이 없다** — 개정 축의 다섯째(「마감 미경과」)에 해당하는 것이 여기에는 없다. 정정은
+ * 할 일을 바꾸는 소식이라 마감이 지나면 바꿀 할 일이 없지만, 취소는 **할 일이 사라진** 소식이고
+ * 투찰을 마친 건에 가장 무겁다(그 건은 환불·일정 재조정의 대상이다). 그래서 이 축은 마감 창
+ * 셋 밖의 건도 알리며, 그 건이 모집단에 들어오게 하는 것은 후보 질의의 넷째 갈래다.
+ *
+ * **③ 이 「담을 때 이미 취소였다」를 가른다.** 가르는 값은 취소 시각이 아니라 공고 행의 갱신
+ * 시각이다 — 그 행에 「언제 취소됐나」 칸이 없다(알려진 제한: 취소 뒤에 그 행이 다른 축으로
+ * 갱신되면 사실의 시각이 따라 올라간다). 반개구간이라 **같은 시각은 「뒤」가 아니다**.
+ */
+private fun noticeCancelledAt(case: NotificationSweepCase): Instant? {
+    val inBidBox = case.state !in OUT_OF_BID_BOX_STATES
+    return case.noticeUpdatedAt?.takeIf { case.noticeCancelled && inBidBox && it.isAfter(case.openedAt) }
 }
 
 /**

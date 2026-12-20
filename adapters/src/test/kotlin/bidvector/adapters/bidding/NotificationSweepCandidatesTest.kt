@@ -1,49 +1,24 @@
 package bidvector.adapters.bidding
 
-import bidvector.adapters.notificationinbox.JdbcNotificationInbox
-import bidvector.adapters.notificationinbox.JdbcNotificationInboxStore
-import bidvector.adapters.notificationinbox.JdbcNotificationSweepCandidates
 import bidvector.bidding.BidKind
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NoticeKey
 import bidvector.sharedkernel.AccountId
-import bidvector.sharedkernel.Resolution
-import bidvector.workflow.bidding.NOTIFICATION_WINDOW_POLICY
-import bidvector.workflow.bidding.NotificationWindowPolicyData
-import bidvector.workflow.bidding.SweepNotifications
 import bidvector.workflow.notificationinbox.NotificationBidKind
-import bidvector.workflow.notificationinbox.NotificationInboxItem
 import bidvector.workflow.notificationinbox.NotificationKind
-import bidvector.workflow.notificationinbox.NotificationPageRequest
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneOffset
 
 /**
  * 훑기 후보 질의의 실 DB 축(M7/7C③-b · D-7C3B-8) — 창 판정은 순수 test 가 재고, 여기서 재는 것은
- * **질의가 무엇을 읽어 오는가**다: 전 계정 · 실투찰만 · 유효 마감의 정의 · 공고 개정 축.
- *
- * `bidvector.adapters.bidding` 에 두는 이유는 모집단이 `bid_case` 이고 [BidCaseDbFixture] 의 출하
- * 조립(건 저장소 · 마감 질의 · use case)을 그대로 쓰기 때문이다 — 어댑터 클래스의 패키지가 아니라
- * **읽는 표**를 따라간다.
+ * **질의가 무엇을 읽어 오는가**다: 전 계정 · 실투찰만 · 유효 마감의 정의 · 공고 개정 축. 공고의
+ * 취소가 집는 모집단은 축이 달라 `NoticeCancelSweepCandidatesTest` 가 든다(공용 하네스는
+ * [SweepCandidatesFixture]).
  */
-internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
-    private val policy: NotificationWindowPolicyData =
-        (NOTIFICATION_WINDOW_POLICY.resolve(LocalDate.ofInstant(now, ZoneOffset.UTC)) as Resolution.Resolved).value
-
-    /** 마감이 KST 로 내일인 시각 — 출하 창(D-1)의 한가운데다. */
-    private val tomorrow: Instant = Instant.parse("2026-10-22T05:00:00Z")
-    private val farFuture: Instant = Instant.parse("2026-12-01T05:00:00Z")
-
-    private fun candidates(horizon: Instant = now.plus(Duration.ofDays(policy.horizonDays + 1))) =
-        JdbcNotificationSweepCandidates(dataSource()).candidates(now, horizon)
-
+internal class NotificationSweepCandidatesTest : SweepCandidatesFixture() {
     /**
      * 같은 공고에 **서면 건과 실투찰 건을 각각** 담는다 — 공고는 한 번만 심는다([seedNotice] 가
      * 원문 관측도 함께 넣으므로 같은 키로 두 번 부르면 그 표의 PK 에서 걸린다).
@@ -56,19 +31,6 @@ internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
         val flow = workflow()
         flow.open(account, key, BidKind.PAPER)
         flow.open(account, key, BidKind.REAL)
-    }
-
-    /** 건 하나를 담는다 — 공고를 먼저 심어 유효 마감이 **공고 행의 값**이 되게 한다. */
-    private fun openCase(
-        account: AccountId,
-        key: NoticeKey,
-        deadline: Instant,
-        kind: BidKind = BidKind.REAL,
-    ): Long {
-        seedNotice(key, deadline)
-        return workflow()
-            .open(account, key, kind)
-            .view.case.id.value
     }
 
     @Test
@@ -185,14 +147,8 @@ internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
         val account = account("sweep-e2e")
         openCase(account, notice("SWEEP-X"), tomorrow)
 
-        val sweep =
-            SweepNotifications(
-                JdbcNotificationSweepCandidates(dataSource()),
-                JdbcNotificationInbox(dataSource()),
-                { now },
-                policy,
-            )
-        val first = sweep.run()
+        val runner = sweep()
+        val first = runner.run()
 
         first.casesRead shouldBe 1
         first.created shouldBe 1
@@ -201,7 +157,7 @@ internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
         itemsOf(account).map { it.group.bidKind } shouldContainExactly listOf(NotificationBidKind.REAL)
 
         // **멱등하다** — 두 번째 실행은 같은 키를 갱신할 뿐 항목을 늘리지 않는다(NOTI-10 의 PK).
-        val second = sweep.run()
+        val second = runner.run()
         second.created shouldBe 0
         second.updated shouldBe 1
         itemsOf(account).size shouldBe 1
@@ -218,13 +174,7 @@ internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
         val shared = notice("SWEEP-B2")
         openTwoKindsOn(account, shared)
 
-        val report =
-            SweepNotifications(
-                JdbcNotificationSweepCandidates(dataSource()),
-                JdbcNotificationInbox(dataSource()),
-                { now },
-                policy,
-            ).run()
+        val report = sweep().run()
 
         report.casesRead shouldBe 2
         report.created shouldBe 2
@@ -234,9 +184,4 @@ internal class NotificationSweepCandidatesTest : BidCaseDbFixture() {
         // 묶음 계수가 두 축을 합치지 않는다 — 합치면 둘 다 2 다.
         items.forEach { it.groupCounts.itemCount shouldBe 1 }
     }
-
-    private fun itemsOf(account: AccountId): List<NotificationInboxItem> =
-        JdbcNotificationInboxStore(dataSource())
-            .list(account, NotificationPageRequest(page = 0, size = 20, unreadOnly = false))
-            .items
 }

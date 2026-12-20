@@ -161,6 +161,22 @@ class NotificationFactTest {
             NotificationKind.entries.filterNot { it == NotificationKind.NOTICE_REVISED }
     }
 
+    /**
+     * **공고 취소를 이름으로 든다**(M19/19D D-2). 위 두 등식은 「공고 변경 하나」와 「나머지 전부」
+     * 로 쓰여 있어 새 종류가 **어느 쪽에 들어갔는지 묻지 않고** 지나간다 — 뒤 등식의 기대값이
+     * 어휘에서 유도되기 때문이다. 그래서 두 축을 그 이름으로 한 번 더 못박는다.
+     *
+     * 취소에는 **세부가 없다**(`WithoutDetail`). 그래서 `ON_DETAIL_CHANGE` 는 이 종류에서
+     * 「재기록이 영영 읽음을 풀지 않는다」로 읽힌다 — 같은 취소를 훑기마다 다시 적어도 운영자가
+     * 읽은 표시는 그대로다. `ON_NEWER_FACT` 로 두면 공고 행이 갱신될 때마다 읽음이 풀린다.
+     */
+    @Test
+    fun `공고 취소는 건 축이고 세부 변화로만 읽음을 해제한다`() {
+        NotificationKind.NOTICE_CANCELLED.bidKindAxis shouldBe BidKindAxis.PER_BID_CASE
+        NotificationKind.NOTICE_CANCELLED.readResetPolicy shouldBe ReadResetPolicy.ON_DETAIL_CHANGE
+        NotificationFact.NoticeCancelled.detail.shouldBeNull()
+    }
+
     // --- 투찰 종류 축의 파티션 (D-M9P-1) ---------------------------------------
 
     /**
@@ -193,6 +209,7 @@ class NotificationFactTest {
                 NotificationKind.OPENING_COMPLETED,
                 NotificationKind.AWARD_DECIDED,
                 NotificationKind.NOTICE_REVISED,
+                NotificationKind.NOTICE_CANCELLED,
             )
     }
 
@@ -261,6 +278,7 @@ class NotificationFactTest {
                 NotificationKind.BID_DEADLINE_TODAY -> NotificationFact.BidDeadlineToday
                 NotificationKind.DOCUMENT_DEADLINE_IMMINENT -> NotificationFact.DocumentDeadlineImminent
                 NotificationKind.NOTICE_REVISED -> NotificationFact.NoticeRevised
+                NotificationKind.NOTICE_CANCELLED -> NotificationFact.NoticeCancelled
                 NotificationKind.BID_PRICE_REQUEST_RECORDED -> NotificationFact.BidPriceRequestRecorded
                 NotificationKind.OPENING_COMPLETED -> NotificationFact.OpeningCompleted(provisionallyFirst = true)
                 NotificationKind.AWARD_DECIDED -> NotificationFact.AwardDecided(AwardResult.AWARDED)
@@ -283,6 +301,7 @@ class NotificationFactTest {
                 NotificationFact.BidDeadlineToday,
                 NotificationFact.DocumentDeadlineImminent,
                 NotificationFact.NoticeRevised,
+                NotificationFact.NoticeCancelled,
                 NotificationFact.BidPriceRequestRecorded,
                 NotificationFact.OpeningCompleted(provisionallyFirst = true),
                 NotificationFact.AwardDecided(AwardResult.AWARDED),

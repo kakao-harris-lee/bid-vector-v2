@@ -1,22 +1,10 @@
 package bidvector.app.collection
 
-import bidvector.adapters.persistence.JdbcNoticeRepository
-import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
-import bidvector.app.TEST_NOTICE_URL_HOSTS
 import bidvector.app.wiring.E2E_FIXED_NOW
-import bidvector.app.wiring.PersistenceWiring
-import bidvector.procurement.COLLECTION_BUDGET_ZONE
-import bidvector.procurement.KONEPS_COLLECTION_POLICY
-import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
-import bidvector.procurement.NOTICE_ROUND_RAW_KEY
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.NoticeRound
-import bidvector.sharedkernel.Resolution
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.kotest.matchers.collections.shouldContainExactly
@@ -29,14 +17,11 @@ import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestMethodOrder
 import org.slf4j.LoggerFactory
-import org.testcontainers.postgresql.PostgreSQLContainer
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
-import java.time.LocalDate
-import java.time.YearMonth
 import javax.sql.DataSource
 
 private const val TEST_CREDENTIAL_VALUE = "requirement-e2e-test-fixture-credential"
@@ -49,6 +34,9 @@ private val REQUIREMENT_E2E_SEED_RELEASE = ReleaseIdentifier("requirement-e2e")
 
 /** 심는 공고의 마감 — 창(30일) **안**이다. 창 밖 공고는 후보가 아니다(그 축은 단위 test 의 것이다). */
 private const val DEADLINE_IN_SECONDS = 3L * 86_400L
+
+/** 운영 래퍼가 넘기는 쪽 크기 — 이 class 의 표본은 그보다 한참 적어 쪽이 하나다. */
+private const val OPERATIONAL_PAGE_SIZE = 100
 
 /** mock 이 한 공고에 내는 면허명 둘 — 저장된 행이 그 수와 같아야 한다. */
 private val LICENSE_NAMES = listOf("토목공사업/2/1253", "건축공사업/2/1254")
@@ -131,20 +119,14 @@ private val EXPECTED_ROWS_BY_SHAPE = mapOf("RESTRICTED" to 1, "BOTHFIELD" to 2, 
 @TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class RequirementCollectionE2ETest {
     companion object {
-        private val postgres: PostgreSQLContainer = e2ePostgres("bidvector_requirement_e2e_test")
+        private val database = E2EDatabase("bidvector_requirement_e2e_test")
 
-        private val dataSource: DataSource = e2eDataSource(postgres)
-
-        init {
-            // **출하 마이그레이션 구성 그대로** — 심기가 기동보다 앞서므로 표가 먼저 있어야 한다
-            // (test 가 자기 사본으로 Flyway 를 세우면 출하 쪽 변화가 여기 비친다).
-            PersistenceWiring.ownerMigration(dataSource).migrate()
-        }
+        private val dataSource: DataSource get() = database.dataSource
 
         @AfterAll
         @JvmStatic
         fun stop() {
-            postgres.stop()
+            database.stop()
         }
     }
 
@@ -294,32 +276,18 @@ class RequirementCollectionE2ETest {
         capturedEverything() shouldContain stdioMarker
     }
 
-    /** 후보가 되려면 공고 행이 있어야 한다 — 후보 질의는 마감 창만 본다(상태 조건이 없다). */
-    private fun seedNotice(id: NoticeId) {
-        val today = LocalDate.now()
-        val policy = (KONEPS_COLLECTION_POLICY.resolve(today) as Resolution.Resolved).value
-        val rawStore = JdbcRawObservationStore(dataSource, policy.fieldContracts, REQUIREMENT_E2E_SEED_RELEASE)
-        val observation =
-            RawNoticeObservation.of(
-                mapOf(NOTICE_NUMBER_RAW_KEY to id.number.value, NOTICE_ROUND_RAW_KEY to id.round.value),
-                SourceEndpoint.NOTICE_LIST,
-                Instant.now(),
-            )
-        JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS).persist(
-            NoticeCollected(
-                id = id,
-                businessCategory = null,
-                baseAmount = null,
-                estimatedAmount = null,
-                allocatedBudget = null,
-                floorRate = null,
-                deadlineAt = Instant.now().plusSeconds(DEADLINE_IN_SECONDS),
-                openingScheduledAt = null,
-                raw = observation,
-            ),
-            rawStore.append(observation),
+    /**
+     * 후보가 되려면 공고 행이 있어야 한다. 심는 행은 **쓰기 경로가 내는 `Open`** 이고 차수가 하나이며
+     * 마감이 창 안이다 — 셋 다 후보 질의의 술어가 보는 축이다(M19/19B 가 상태·유효 차수를 더했다).
+     * 그 가운데 하나라도 어긋나면 이 class 의 `candidates` 단언이 먼저 붉는다.
+     */
+    private fun seedNotice(id: NoticeId) =
+        seedRequirementCandidateNotice(
+            dataSource = dataSource,
+            id = id,
+            release = REQUIREMENT_E2E_SEED_RELEASE,
+            deadlineAt = Instant.now().plusSeconds(DEADLINE_IN_SECONDS),
         )
-    }
 
     private fun boot(
         baseUrl: String,
@@ -330,41 +298,13 @@ class RequirementCollectionE2ETest {
         // 표준 출력·오류도 **이 실행 동안** 잡는다 — 부재 단언이 그 채널까지 본다(공용 자리의 KDoc 에
         // 기동을 블록 안에 두는 사유가 있다).
         return capturingStdio({ lastStdio = it }) {
-            bootCollectionOnce(logs, baseProperties() + requirementProperties(baseUrl, runStateDir))
+            bootCollectionOnce(
+                logs,
+                collectionE2EBaseProperties(database, TEST_CREDENTIAL_VALUE, REQUIREMENT_E2E_RELEASE_SHA) +
+                    requirementRunProperties(baseUrl, runStateDir, SERVICE_KEY, OPERATIONAL_PAGE_SIZE),
+            )
         }
     }
-
-    private fun baseProperties(): Map<String, String> =
-        mapOf(
-            "server.port" to "0",
-            "spring.profiles.active" to "collection-e2e",
-            "bidvector.persistence.jdbc-url" to postgres.jdbcUrl,
-            "bidvector.persistence.username" to postgres.username,
-            "bidvector.persistence.credential" to postgres.password,
-            "operator.credential.value" to TEST_CREDENTIAL_VALUE,
-            "bidvector.evaluation.candidate-cap" to "1000",
-            "bidvector.release.sha" to REQUIREMENT_E2E_RELEASE_SHA,
-        )
-
-    /** 운영 래퍼가 주는 그 묶음이다 — 상한·창·쪽 크기·실행 상태에 기본값이 없다. */
-    private fun requirementProperties(
-        baseUrl: String,
-        runStateDir: Path,
-    ): Map<String, String> =
-        mapOf(
-            "bidvector.requirement-collection.mode" to "once",
-            "bidvector.requirement-collection.calls-per-day" to "10",
-            "bidvector.requirement-collection.calls-total" to "10",
-            "bidvector.requirement-collection.deadline-window-days" to "30",
-            "bidvector.requirement-collection.page-size" to "100",
-            "bidvector.requirement-collection.run-state-dir" to runStateDir.toString(),
-            // 래퍼가 하는 일과 **같은 규칙**으로 짓는다(`date +%Y-%m`, KST) — 이 값은 단언이 아니라
-            // 입력이다. 기동 대조는 붙은 달과 기동 날짜의 달이 같을 때 선다.
-            "bidvector.requirement-collection.accounting-period" to
-                YearMonth.now(COLLECTION_BUDGET_ZONE).toString(),
-            "bidvector.koneps.service-key" to SERVICE_KEY,
-            "bidvector.koneps.base-url" to baseUrl,
-        )
 
     private fun headerRows(id: NoticeId): Int =
         queryOne(

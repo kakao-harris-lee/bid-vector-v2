@@ -25,10 +25,11 @@ import java.time.Instant
  * 알림함 항목의 **종류**(M7/7C③ · NOTI-10) — 중복 억제의 한 축이다. 「한 계정 · 한 공고 ·
  * 한 종류」에 한 항목이고, 그 셋이 저장 층의 PRIMARY KEY 다.
  *
- * **여덟 전부를 지금 둔다**(D-7C3-1 ③) — 오늘 이 어휘를 부르는 원천이 없는 값도 있다. 나중에
- * CHECK 어휘를 늘리는 둘째 마이그레이션을 피하는 것이 목적이고, 7B 가 `PRICE_RECEIVED` 전이
- * 어휘에 쓴 것과 같은 선례다. 어휘가 이 enum 과 DB CHECK 양쪽에 **같이** 있다는 것은
- * 어휘 등식 test 가 잠근다(한쪽만 늘리면 붉다).
+ * **처음 여덟을 한 번에 두었다**(D-7C3-1 ③) — 오늘 이 어휘를 부르는 원천이 없는 값도 있었고,
+ * CHECK 어휘를 늘리는 둘째 마이그레이션을 피하는 것이 목적이었다(7B 가 `PRICE_RECEIVED` 전이
+ * 어휘에 쓴 것과 같은 선례). **M19/19D 가 아홉째를 더하며 그 전제가 깨졌다** — 미리 둘 수 없던
+ * 종류였다(공고의 상태 축은 그때 훑기에 없었다). 어휘가 이 enum 과 DB CHECK 양쪽에 **같이**
+ * 있다는 것은 어휘 등식 test 가 잠근다(한쪽만 늘리면 붉다).
  *
  * **마감 D-1 과 D-0 을 한 종류 + detail 로 접지 않는다.** 접으면 D-1 항목이 D-0 으로 갱신되며
  * 하나로 수렴해 「어제 D-1 을 봤다」는 사실이 사라진다. 두 종류면 두 항목이고 각각 읽음
@@ -55,6 +56,13 @@ enum class NotificationKind {
 
     /** 공고 변경(정정공고). 원천 판정은 관련성이 서는 slice 몫이다(D-7C3-1 ②). */
     NOTICE_REVISED,
+
+    /**
+     * 담은 공고의 **취소**(M19/19D · D-1). 정정은 할 일이 바뀐 것이고 취소는 할 일이 사라진
+     * 것이라 [NOTICE_REVISED] 와 **다른 종류**다 — 한 종류에 접으면 두 소식이 한 항목을
+     * 덮어쓰고 운영자가 「바뀌었다」를 보고 작업을 이어 간다.
+     */
+    NOTICE_CANCELLED,
 
     /** 투찰가 요청 결과 기록 — R-4 의 「알림함 기록까지」가 끝나는 자리(7C②). */
     BID_PRICE_REQUEST_RECORDED,
@@ -110,11 +118,12 @@ enum class BidKindAxis {
  * 짝 CHECK 가 같은 파티션을 한 겹 더 진다(실 DB 전수 교차가 그 둘이 같은 집합임을 잰다).
  *
  * `PER_NOTICE` 가 둘인 이유: 투찰가 요청 기록은 운영자가 **공고 하나**에 대해 요청한 사실이고
- * (7C② — 그 경로에 건이 없다), 새 후보는 건이 생기기 **전**의 소식이다. 나머지 여섯은 원천이
- * 건이다 — 되비춤 둘(개찰·낙찰)과 훑기 넷(마감 D-1 · D-0 · 서류 D-2 · 공고 변경).
+ * (7C② — 그 경로에 건이 없다), 새 후보는 건이 생기기 **전**의 소식이다. 나머지 일곱은 원천이
+ * 건이다 — 되비춤 둘(개찰·낙찰)과 훑기 다섯(마감 D-1 · D-0 · 서류 D-2 · 공고 변경 · 공고 취소).
  *
- * **공고 변경이 `PER_BID_CASE` 인 이유**: 그 알림의 관련성은 「이 계정이 **그 건을** 담았다」가
- * 지고(원천이 훑기의 건 질의다), 서면 연습의 건과 실투찰 건은 각자 그 소식을 받아야 한다.
+ * **공고 축의 소식 둘이 `PER_BID_CASE` 인 이유**: 그 알림의 관련성은 「이 계정이 **그 건을**
+ * 담았다」가 지고(원천이 훑기의 건 질의다), 서면 연습의 건과 실투찰 건은 각자 그 소식을 받아야
+ * 한다. 사실의 주어가 공고라는 것과 **알림의 주어가 건이라는 것은 다르다** — 뒤가 이 축이다.
  */
 val NotificationKind.bidKindAxis: BidKindAxis
     get() =
@@ -129,6 +138,7 @@ val NotificationKind.bidKindAxis: BidKindAxis
             NotificationKind.OPENING_COMPLETED,
             NotificationKind.AWARD_DECIDED,
             NotificationKind.NOTICE_REVISED,
+            NotificationKind.NOTICE_CANCELLED,
             -> BidKindAxis.PER_BID_CASE
         }
 
@@ -203,6 +213,11 @@ enum class ReadResetPolicy {
  * (`notice.updated_at`)이고, V2 의 트리거가 `revision` 과 그 열을 **함께** 올리므로(그리고 내용이
  * 같으면 UPDATE 자체가 돌지 않는다) 시각의 전진은 **새 개정과 동치**다. 시간 기반 종류들은
  * 사실 시각이 달력일 시작이라 전진이 「같은 판정의 다음 날」을 뜻하고, 그것은 새 소식이 아니다.
+ *
+ * **공고 취소는 같은 시각 축을 쓰면서 정책이 다르다**(M19/19D D-2) — 그 열의 전진이 개정에서는
+ * 「또 바뀌었다」이지만 취소에서는 **아무것도 말하지 않는다**: 취소는 종단 상태라 다시 일어나지
+ * 않고, 그 뒤의 공고 행 갱신은 취소와 무관한 다른 칸의 관측이다. 전진으로 풀면 운영자가 이미
+ * 읽은 「취소됐다」가 그런 갱신마다 안읽음으로 돌아온다.
  */
 val NotificationKind.readResetPolicy: ReadResetPolicy
     get() =
@@ -215,6 +230,7 @@ val NotificationKind.readResetPolicy: ReadResetPolicy
             NotificationKind.DOCUMENT_DEADLINE_IMMINENT,
             NotificationKind.OPENING_COMPLETED,
             NotificationKind.AWARD_DECIDED,
+            NotificationKind.NOTICE_CANCELLED,
             NotificationKind.BID_PRICE_REQUEST_RECORDED,
             -> ReadResetPolicy.ON_DETAIL_CHANGE
         }
@@ -254,6 +270,11 @@ sealed interface NotificationFact {
 
     data object NoticeRevised : WithoutDetail {
         override val kind: NotificationKind get() = NotificationKind.NOTICE_REVISED
+    }
+
+    /** 담은 공고가 취소됐다 — **상태가 종단이라 실을 부가 사실이 없다**(M19/19D). */
+    data object NoticeCancelled : WithoutDetail {
+        override val kind: NotificationKind get() = NotificationKind.NOTICE_CANCELLED
     }
 
     data object BidPriceRequestRecorded : WithoutDetail {
@@ -317,6 +338,7 @@ fun notificationFactOf(
         NotificationKind.BID_DEADLINE_TODAY -> NotificationFact.BidDeadlineToday.withoutDetail(detail)
         NotificationKind.DOCUMENT_DEADLINE_IMMINENT -> NotificationFact.DocumentDeadlineImminent.withoutDetail(detail)
         NotificationKind.NOTICE_REVISED -> NotificationFact.NoticeRevised.withoutDetail(detail)
+        NotificationKind.NOTICE_CANCELLED -> NotificationFact.NoticeCancelled.withoutDetail(detail)
         NotificationKind.BID_PRICE_REQUEST_RECORDED -> NotificationFact.BidPriceRequestRecorded.withoutDetail(detail)
         NotificationKind.OPENING_COMPLETED -> NotificationFact.OpeningCompleted(detail.isProvisionalFirst(kind))
         NotificationKind.AWARD_DECIDED -> NotificationFact.AwardDecided(detail.asAwardResult(kind))

@@ -1032,12 +1032,12 @@ export interface components {
     schemas: {
         NotificationItem: {
             /**
-             * @description 알림 종류. 여덟 어휘이고 저장 층의 CHECK 와 **같은 집합**이다(한쪽만 늘면 빌드가 붉다).
+             * @description 알림 종류. 아홉 어휘이고 저장 층의 CHECK 와 **같은 집합**이다(한쪽만 늘면 빌드가 붉다). `NOTICE_REVISED`(정정공고)와 `NOTICE_CANCELLED`(공고 취소)는 **다른 종류**다 — 앞은 할 일이 바뀐 것이고 뒤는 할 일이 사라진 것이다.
              * @enum {string}
              */
-            kind: "NEW_CANDIDATE" | "BID_DEADLINE_IMMINENT" | "BID_DEADLINE_TODAY" | "DOCUMENT_DEADLINE_IMMINENT" | "OPENING_COMPLETED" | "AWARD_DECIDED" | "NOTICE_REVISED" | "BID_PRICE_REQUEST_RECORDED";
+            kind: "NEW_CANDIDATE" | "BID_DEADLINE_IMMINENT" | "BID_DEADLINE_TODAY" | "DOCUMENT_DEADLINE_IMMINENT" | "OPENING_COMPLETED" | "AWARD_DECIDED" | "NOTICE_REVISED" | "NOTICE_CANCELLED" | "BID_PRICE_REQUEST_RECORDED";
             /**
-             * @description 종류가 싣는 부가 사실. **`OPENING_COMPLETED` 와 `AWARD_DECIDED` 만** 값을 갖고 나머지 여섯은 `null` 이다(짝은 저장 층의 CHECK 가 함께 진다). `FAILED_OR_REBID`(유찰·재입찰)은 `AWARD_DECIDED` 의 셋째 값이고 `NOT_AWARDED`(패찰)와 **다른 사실**이다 — 「내가 졌다」와 「아무도 못 땄다」를 한 값으로 접지 않는다.
+             * @description 종류가 싣는 부가 사실. **`OPENING_COMPLETED` 와 `AWARD_DECIDED` 만** 값을 갖고 나머지 일곱은 `null` 이다(짝은 저장 층의 CHECK 가 함께 진다). `FAILED_OR_REBID`(유찰·재입찰)은 `AWARD_DECIDED` 의 셋째 값이고 `NOT_AWARDED`(패찰)와 **다른 사실**이다 — 「내가 졌다」와 「아무도 못 땄다」를 한 값으로 접지 않는다.
              * @enum {string|null}
              */
             detail: "PROVISIONAL_FIRST" | "NOT_PROVISIONAL_FIRST" | "AWARDED" | "NOT_AWARDED" | "FAILED_OR_REBID" | null;
@@ -1047,7 +1047,7 @@ export interface components {
             noticeRound: string;
             /**
              * @description **투찰 종류 축**(M9 — 중복 억제 키의 한 열). 「한 계정 · 한 공고 · **한 투찰 종류** · 한 알림 종류」에 항목이 하나다. 같은 공고에 서면(페이퍼) 건과 실투찰 건이 함께 있으면 **항목이 둘**이고 서로를 덮지 않는다 — 가상 연습의 소식이 실제 소식을 가리지 않는다.
-             *     `NONE` 은 **건이 아니라 공고에 붙은 소식**이다(`BID_PRICE_REQUEST_RECORDED` · `NEW_CANDIDATE` — 후자는 건이 생기기 전의 소식이다). 어느 종류가 어느 값을 갖는지는 저장 층의 짝 CHECK 가 함께 진다: 그 둘은 **반드시** `NONE` 이고 나머지 여섯은 **반드시** `REAL` 또는 `PAPER` 다.
+             *     `NONE` 은 **건이 아니라 공고에 붙은 소식**이다(`BID_PRICE_REQUEST_RECORDED` · `NEW_CANDIDATE` — 후자는 건이 생기기 전의 소식이다). 어느 종류가 어느 값을 갖는지는 저장 층의 짝 CHECK 가 함께 진다: 그 둘은 **반드시** `NONE` 이고 나머지 일곱은 **반드시** `REAL` 또는 `PAPER` 다.
              *     **묶음의 키 절반이다** — `noticeNumber`+`noticeRound`+`bidKind` 가 한 묶음이고 `noticeItemCount`·`noticeUnreadCount` 가 그 묶음의 계수다. 정렬이 묶음을 연속시킨다.
              * @enum {string}
              */
@@ -1091,7 +1091,7 @@ export interface components {
              * @description 알림 종류. 어휘 밖이면 400 이다.
              * @enum {string}
              */
-            kind: "NEW_CANDIDATE" | "BID_DEADLINE_IMMINENT" | "BID_DEADLINE_TODAY" | "DOCUMENT_DEADLINE_IMMINENT" | "OPENING_COMPLETED" | "AWARD_DECIDED" | "NOTICE_REVISED" | "BID_PRICE_REQUEST_RECORDED";
+            kind: "NEW_CANDIDATE" | "BID_DEADLINE_IMMINENT" | "BID_DEADLINE_TODAY" | "DOCUMENT_DEADLINE_IMMINENT" | "OPENING_COMPLETED" | "AWARD_DECIDED" | "NOTICE_REVISED" | "NOTICE_CANCELLED" | "BID_PRICE_REQUEST_RECORDED";
             noticeNumber: string;
             noticeRound: string;
             /**

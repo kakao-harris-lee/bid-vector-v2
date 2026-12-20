@@ -136,4 +136,5 @@ private fun sweepCaseDueTomorrow(now: Instant): NotificationSweepCase =
         openedAt = now.minusSeconds(86_400),
         noticeRevision = null,
         noticeUpdatedAt = null,
+        noticeCancelled = false,
     )

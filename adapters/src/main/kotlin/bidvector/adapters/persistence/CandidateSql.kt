@@ -22,11 +22,13 @@ internal object CandidateSql {
      * 받는 `bidvector.sharedkernel.NoticeRound` 다 — 고정 폭이면 사전순이 수치순이다. `::int`
      * 변환은 쓰지 않는다(CHECK 밖 값에서 질의가 서는 실패를 만들지 않는다).
      *
-     * 바깥 참조가 `notice.notice_number` 인 것은 **두 보간 자리 모두 별칭 없는 `notice`** 이기
-     * 때문이다. 운영에서 잰 실행 계획은 **목록 꼴의 것**이고 PK 의 `Index Only Scan` 을 쓰는 anti join 이다
+     * 바깥 참조가 `notice.notice_number` 인 것은 **보간 자리가 모두 별칭 없는 `notice`** 이기
+     * 때문이다(오늘 셋 — [selectOpenCandidates] 의 계수 쪽·목록 쪽과 [SELECT_OPEN_CANDIDATE_WINDOW]).
+     * 운영에서 잰 실행 계획은 **목록 꼴의 것**이고 PK 의 `Index Only Scan` 을 쓰는 anti join 이다
      * (18C C0 §G-1). 계수 꼴(§G-2)의 운영 계획은 재지 않았다 — 다음 census 가 낸다.
      *
-     * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 가 든다(cr L-4).
+     * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 와
+     * [SELECT_OPEN_CANDIDATE_WINDOW] 가 각자 든다(cr L-4).
      */
     const val OPEN_CANDIDATE_PREDICATE =
         """
@@ -36,6 +38,33 @@ internal object CandidateSql {
             WHERE higher.notice_number = notice.notice_number
               AND higher.notice_round > notice.notice_round
         )
+        """
+
+    /**
+     * **마감 창 안의 후보 식별자 한 쪽**(M19/19B D-2 · D-4 · D-5) — 요건 수집이 이 질의로 후보를
+     * 읽는다. 모집단 술어는 [OPEN_CANDIDATE_PREDICATE] 를 **그대로 한 번 더 보간한** 것이고,
+     * 이 질의가 거기 더하는 것은 **마감 상한 하나**다. 상태 글자도 유효 차수 부분질의도 여기
+     * 다시 적지 않는다 — 평가 후보와 같은 성질을 쓰는 것이 이 slice 의 중심 주장이라, 문면이 둘이
+     * 되는 순간 그 주장이 지켜질 자리가 사라진다.
+     *
+     * 창의 두 끝이 **다르다**: 하한은 그 상수의 `deadline_at > ?` 라 **반개구간**이고(마감이 기준
+     * 시각과 정확히 같은 공고는 입찰할 수 없다 — `isBiddable` 이 그렇게 말한다), 상한은
+     * `deadline_at <= ?` 라 **끝을 포함한다**. 상한만 이 질의의 성질이다.
+     *
+     * 뽑는 것은 **식별자 둘뿐**이다 — 이 갈래는 공고의 칸을 읽지 않는다(복원 경로를 지나지
+     * 않으므로 허용 호스트 같은 복원 입력도 들지 않는다).
+     *
+     * 정렬은 결정적이고 **마감이 가까운 쪽부터**다(D-5) — 하루 몫이 마감이 임박한 공고에 먼저
+     * 쓰인다. 동률은 공고번호·차수가 깨므로 쪽 경계가 같은 마감의 행 가운데를 지나도 겹침·빈틈이
+     * 없다. 쪽은 `LIMIT`·`OFFSET` 이다.
+     */
+    const val SELECT_OPEN_CANDIDATE_WINDOW =
+        """
+        SELECT notice_number, notice_round
+        FROM notice
+        WHERE $OPEN_CANDIDATE_PREDICATE AND deadline_at <= ?
+        ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
+        LIMIT ? OFFSET ?
         """
 
     /**

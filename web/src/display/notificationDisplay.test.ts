@@ -22,6 +22,7 @@ const CONTRACT_KINDS: readonly NotificationKind[] = [
   'OPENING_COMPLETED',
   'AWARD_DECIDED',
   'NOTICE_REVISED',
+  'NOTICE_CANCELLED',
   'BID_PRICE_REQUEST_RECORDED',
 ];
 
@@ -57,11 +58,11 @@ function item(overrides: Partial<NotificationItem> = {}): NotificationItem {
 }
 
 describe('알림 종류·부가 사실의 표', () => {
-  it('종류 표의 키 집합이 계약 전수 여덟과 같다', () => {
+  it('종류 표의 키 집합이 계약 전수 아홉과 같다', () => {
     expect(Object.keys(NOTIFICATION_KIND_DISPLAY).sort()).toStrictEqual([...CONTRACT_KINDS].sort());
   });
 
-  it('여덟의 라벨이 서로 다르다 — 종류가 한 얼굴로 접히지 않는다', () => {
+  it('아홉의 라벨이 서로 다르다 — 종류가 한 얼굴로 접히지 않는다', () => {
     const labels = CONTRACT_KINDS.map((kind) => NOTIFICATION_KIND_DISPLAY[kind].label);
 
     expect(new Set(labels).size, `접힌 라벨: ${labels.join(' · ')}`).toBe(CONTRACT_KINDS.length);
