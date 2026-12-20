@@ -58,14 +58,20 @@ def canonical_without_version_and_anchors(
 
     `anchor_keys` 는 **그 문서가 실을 닻의 꼴**이다. 그 키가 없으면 `KeyError` 로 서고,
     뺀 뒤에 다른 꼴의 닻이 남아 있어도 선다 — 두 방향을 다 닫아야 「덜 뺐다」와
-    「엉뚱한 것을 뺐다」가 조용히 통과하지 않는다."""
+    「엉뚱한 것을 뺐다」가 조용히 통과하지 않는다.
+
+    **가드는 돌려줄 바이트를 다시 읽은 것에 건다**(vr r2 L-2). 직렬화 앞의 객체에 걸면
+    가드와 `json.dumps` 사이에 끼어든 줄이 그 가드를 지나 결과에만 실린다 — 재는 자리와
+    돌려주는 자리가 같아야 그 틈이 없다. `sort_keys` canonical 의 왕복은 같은 값이라
+    고정본과의 바이트 등식은 그대로다."""
     original: Any = json.loads(document)
     payload: Any = json.loads(document)
     _drop_version_and_anchors(payload, anchor_keys)
-    _only_the_declared_keys_went(original, payload, anchor_keys)
-    return json.dumps(
+    result = json.dumps(
         payload, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
+    _only_the_declared_keys_went(original, json.loads(result), anchor_keys)
+    return result
 
 
 def _drop_version_and_anchors(payload: Any, anchor_keys: tuple[str, ...]) -> None:

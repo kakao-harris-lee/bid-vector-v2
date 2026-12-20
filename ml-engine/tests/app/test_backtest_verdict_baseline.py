@@ -15,6 +15,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import pytest
+
 from ml_engine.app.backtest_job import JobCompleted, run_backtest_job
 from ml_engine.evaluation.backtest.records import SampleVariant
 from ml_engine.evaluation.backtest.report import VERDICT_SCHEMA_VERSION
@@ -24,6 +26,7 @@ from tests.app._verdict_baseline import (
     BASELINE_VERDICT,
     CURRENT_ANCHOR_KEYS,
     PRIOR_ANCHOR_KEYS,
+    _only_the_declared_keys_went,
     canonical_without_version_and_anchors,
 )
 from tests.evaluation._backtest_fixture import fixture_dir
@@ -45,6 +48,18 @@ def _mutated_baseline() -> bytes:
     variant = payload["variants"][0]
     variant["scored_notice_count"] = variant["scored_notice_count"] + 1
     return json.dumps(payload, sort_keys=True, separators=(",", ":")).encode("utf-8")
+
+
+def _baseline_and_its_filtered_form() -> tuple[Any, Any]:
+    """고정본과 **그 필터 결과** — 아래 두 test 가 결과 쪽을 손으로 망가뜨려 가드에 넣는다.
+
+    결과를 필터의 공개 출구에서 받는다(내부 빼기 함수를 다시 부르지 않는다) — 그래야 가드가
+    받는 것이 **실제로 돌려지는 문서**와 같은 꼴이다."""
+    document = BASELINE_VERDICT.read_bytes()
+    filtered: Any = json.loads(
+        canonical_without_version_and_anchors(document, anchor_keys=PRIOR_ANCHOR_KEYS)
+    )
+    return json.loads(document), filtered
 
 
 def test_the_pinned_baseline_is_three_verdicts_not_three_stops() -> None:
@@ -100,6 +115,32 @@ def test_the_filter_still_sees_a_changed_verdict_value() -> None:
         _mutated_baseline(), anchor_keys=PRIOR_ANCHOR_KEYS
     )
     assert changed != kept
+
+
+def test_the_guard_reddens_when_a_declared_key_stayed() -> None:
+    """가드 ⑴ 의 자기 측정 — **덜 뺀** 결과를 그 가드가 지나치지 않는다(vr r2 L-1).
+
+    앞선 test 들은 전부 가드를 **지나는** 문서만 먹였다. 가드가 통째로 죽어도 그 test 들은
+    초록이므로, 가드 자신이 서 있는지는 망가뜨린 결과를 넣어야만 보인다."""
+    original, filtered = _baseline_and_its_filtered_form()
+    filtered["variants"][0]["schema_version"] = original["variants"][0][
+        "schema_version"
+    ]
+
+    with pytest.raises(AssertionError, match="빠지지 않았다"):
+        _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
+
+
+def test_the_guard_reddens_when_a_deep_value_changed() -> None:
+    """가드 ⑵ 의 자기 측정 — **더 빼거나 바꾼** 결과를 그 가드가 지나치지 않는다(vr r2 L-1).
+
+    고른 자리(`strategies`)는 선언 키가 아니고 **한 단 깊다** — 자리마다 키 집합만 견주는
+    가드가 지나갔던 바로 그 모양이다(cr r2 R2-M-1)."""
+    original, filtered = _baseline_and_its_filtered_form()
+    filtered["variants"][0]["strategies"] = []
+
+    with pytest.raises(AssertionError, match="도로 꽂아도"):
+        _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
 
 
 def test_the_format_version_was_raised_and_is_declared_in_one_place() -> None:
