@@ -11,7 +11,6 @@ import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import java.time.Instant
 
 /**
  * 훑기 후보 질의의 실 DB 축(M7/7C③-b · D-7C3B-8) — 창 판정은 순수 test 가 재고, 여기서 재는 것은
