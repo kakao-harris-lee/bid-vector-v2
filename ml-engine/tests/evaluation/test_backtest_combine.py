@@ -23,6 +23,7 @@ from datetime import date
 from typing import Any, get_type_hints
 
 from ml_engine.evaluation.backtest.combine import (
+    DuplicateSnapshotId,
     ScoringSnapshot,
     SnapshotAnchor,
     SnapshotOverlap,
@@ -264,13 +265,39 @@ def test_disjoint_snapshots_are_accepted() -> None:
     assert isinstance(combine_snapshots(left, right), ScoringSnapshot)
 
 
-def test_the_same_snapshot_twice_is_refused() -> None:
-    """우회 ① — 같은 디렉터리를 두 번 주는 것은 표본 전체가 겹친다."""
+def test_the_same_snapshot_twice_is_refused_as_an_overlap_not_a_duplicate_id() -> None:
+    """우회 ① — 같은 디렉터리를 두 번 주는 것은 표본 전체가 겹친다.
+
+    그 입력은 **id 중복이기도 하다**. 거절의 차례를 여기서 고정한다: 더 가까운 사유가
+    겹침이다(vr r1 F-4 를 받으며 생긴 두 사유의 순서)."""
     loaded = _loaded(["a-1", "a-2"], snapshot_id="twice")
     overlap = combine_snapshots(loaded, loaded)
     assert isinstance(overlap, SnapshotOverlap), overlap
     assert overlap.shared_key_count == len(_keys(loaded))
     assert (overlap.left, overlap.right) == ("twice", "twice")
+
+
+def test_the_same_snapshot_id_on_disjoint_samples_is_refused() -> None:
+    """vr r1 F-4 — 표본이 서로소여도 **id 가 같으면** 거절한다.
+
+    닻은 id 로 읽힌다: 판정 보고가 닻 목록과 추출 래퍼의 목록을 id 로 견준다. 같은 id 가
+    둘 실리면 「어느 주가 들어갔는가」가 그 대조에서 갈리지 않는다."""
+    left = _loaded(["a-1", "a-2"], snapshot_id="same-id")
+    right = _loaded(["b-1", "b-2"], snapshot_id="same-id")
+    assert not _keys(left) & _keys(right), "표본이 겹치면 이 판이 겨눈 자리를 못 본다"
+
+    repeated = combine_snapshots(left, right)
+    assert isinstance(repeated, DuplicateSnapshotId), repeated
+    assert repeated.snapshot_id == "same-id"
+    assert repeated.count == 2
+    assert combine_snapshots(right, left) == repeated
+
+
+def test_snapshots_that_differ_only_by_id_are_accepted() -> None:
+    """음성 대조 — id 만 다르면 받는다(새 술어가 서로소인 판 전부를 막고 있지 않다)."""
+    left = _loaded(["a-1", "a-2"], snapshot_id="week-a")
+    right = _loaded(["b-1", "b-2"], snapshot_id="week-b")
+    assert isinstance(combine_snapshots(left, right), ScoringSnapshot)
 
 
 def test_a_copy_with_fewer_rows_is_refused_by_the_sample_keys() -> None:

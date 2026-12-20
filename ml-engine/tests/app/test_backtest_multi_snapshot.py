@@ -227,6 +227,25 @@ def test_overlapping_sample_lists_are_refused_without_a_verdict(
     assert "20" in outcome.detail, outcome.detail
 
 
+def test_the_same_snapshot_id_on_disjoint_samples_is_refused_without_a_verdict(
+    tmp_path: Path,
+) -> None:
+    """vr r1 F-4 — 표본이 서로소여도 **스냅숏 id 가 같으면** 거절한다.
+
+    닻 목록에 같은 id 가 둘 실리면 판정 보고가 추출 래퍼의 목록과 id 로 견줄 때 모호해진다
+    — 그래서 받지 않는다."""
+    first = _small_snapshot(tmp_path / "a", snapshot_id="same-id", prefix="ia")
+    second = _small_snapshot(tmp_path / "b", snapshot_id="same-id", prefix="ib")
+    outcome = run_backtest_job(
+        snapshot_uris=(first, second),
+        backtest_policy_path=_derived_policy(tmp_path / "policy"),
+        inference_policy_path=_INFERENCE_POLICY,
+    )
+    assert isinstance(outcome, JobFailed), outcome
+    assert outcome.reason is JobFailureReason.SNAPSHOT_ID_DUPLICATE
+    assert "same-id" in outcome.detail, outcome.detail
+
+
 def test_a_snapshot_that_cannot_be_read_names_its_place_among_the_arguments(
     tmp_path: Path,
 ) -> None:

@@ -143,6 +143,10 @@ cd ml-engine && uv run python -m ml_engine.app.backtest_cli \
   같은 디렉터리를 두 번 주는 것과 사본을 함께 주는 것이 이 하나의 술어에 걸린다(행의
   겹침은 그 부분집합이라 함께 막힌다). 어느 주를 넣을지는 채점이 모른다 — 모집단과의
   대조는 추출 래퍼의 목록과 판정 보고의 일이다(16F-2 · 16F-3).
+- **스냅숏 id 가 같은 둘도 거절한다** — 표본이 서로소여도 받지 않는다. 닻은 id 로 읽히므로
+  (판정 보고가 닻 목록과 추출 래퍼의 목록을 id 로 견준다) 같은 id 가 둘 실리면 그 대조가
+  모호해진다. 사유는 `SNAPSHOT_ID_DUPLICATE` 다. 같은 디렉터리를 두 번 준 입력은 id 도
+  같지만 **겹침이 먼저** 선다.
 - `--output-dir` 은 **어느 스냅숏 디렉터리 안도 아니어야** 한다(안이면 거부 — 스냅숏은 불변 입력이고
   그 sha256 이 evidence 의 닻이다). 없으면 만든다. 산출은 그 디렉터리의 `verdict.json`
   하나이고 마지막 줄이 `verdict <경로> sha256 <hex> bytes <수>` 다 — 그 sha256·바이트 수를
@@ -150,8 +154,8 @@ cd ml-engine && uv run python -m ml_engine.app.backtest_cli \
 - 종료 코드: `0` 성공 · `1` 실패(사유 문면이 stderr 로 나온다 — 판정은 쓰이지 않는다).
 - `verdict.json` 한 파일이 **세 판**(주·민감도 a·b)을 하나의 canonical 바이트열로 담는다. 요약 한 장은 `reports/evidence/m6/6g/verdict.md`(공고 식별자 없이 집계만 — 제외 사유 계수 · 세 판의 부호 · 필요 표본 수 · `MAX_PAGES` 확정 수 · 코드 SHA · 스냅숏 닻 목록 · 정책 version·checksum).
 - **판정 JSON 의 형식 version 은 `strategy-backtest-verdict-v2`** 다(M16/16F-1 D-7). v1 과 다른 자리는 하나 — 판마다의 `snapshot` 블록이 `snapshot_id`·`rows_sha256`·`sample_list_sha256` 낱개 키 셋 대신 **`snapshots` 목록**을 싣고, 항목이 스냅숏마다 `snapshot_id`·`row_count`·`rows_sha256`·`sample_list_sha256` 넷이다. 그 목록의 차례는 스냅숏 id 순이고, **멈춘 판도 같은 목록을 싣는다**. 합친 사실(표본 크기·결측 셋·업무·기간)은 키 이름도 값의 뜻도 v1 그대로이고 **합친 값**이다.
-- 합친 행 수가 표본 결정식을 넘으면 지금처럼 **판정 대신 멈춘다**(호출 예산 초과 `SAMPLING_BUDGET_EXCEEDED` · 최소 미달 `SAMPLE_SIZE_BELOW_MINIMUM`). 식과 값은 사전 등록의 중단 조건이라 바꾸지 않는다 — 올리는 것은 사전 등록의 개정이다(16F 계약 F-3). 업무 범위가 다른 스냅숏을 섞으면 최소 문턱이 **합집합의 업무 수**로 올라간다.
-- `JobFailed` 사유: `SNAPSHOT_UNREADABLE`(먼저 URI 가 `file://` 절대 경로인지, 디렉터리에 세 파일이 있는지 본다) · `SNAPSHOT_REJECTED`(판독 거부 — 추출 쪽 결함, 6G-2d 가 닫은 부류) · `SNAPSHOT_SAMPLE_OVERLAP`(위의 표본 키 겹침) · `*_POLICY_REJECTED` · `PRIMARY_HYPOTHESIS_COUNT_MISMATCH`. 앞의 둘은 문면이 `snapshot[<차례>]` 로 **어느 인자인지**를 말한다(차례는 0 부터 — 경로를 싣지 않는다). 설정 오류가 아니면 고치지 말고 보고.
+- 합친 행 수가 표본 결정식을 넘으면 지금처럼 **판정 대신 멈춘다**(호출 예산 초과 `SAMPLING_BUDGET_EXCEEDED` · 최소 미달 `SAMPLE_SIZE_BELOW_MINIMUM`). **앞의 식이 재는 것은 이번 실행의 호출이 아니다** — 주 캠페인의 호출은 주마다 각자의 상한 안에서 이미 끝났고, 이 식은 「한 캠페인의 예산으로 모을 수 있었던 표본의 크기」라는 옛 뜻을 들고 있을 뿐이다(F-3). 그래서 이 멈춤을 조달청 호출 승인으로 풀지 않는다. 식과 값은 사전 등록의 중단 조건이라 바꾸지 않는다 — 올리는 것은 사전 등록의 개정이다(16F 계약 F-3). 업무 범위가 다른 스냅숏을 섞으면 최소 문턱이 **합집합의 업무 수**로 올라간다.
+- `JobFailed` 사유: `SNAPSHOT_UNREADABLE`(먼저 URI 가 `file://` 절대 경로인지, 디렉터리에 세 파일이 있는지 본다) · `SNAPSHOT_REJECTED`(판독 거부 — 추출 쪽 결함, 6G-2d 가 닫은 부류) · `SNAPSHOT_SAMPLE_OVERLAP`(위의 표본 키 겹침) · `SNAPSHOT_ID_DUPLICATE`(위의 id 중복) · `*_POLICY_REJECTED` · `PRIMARY_HYPOTHESIS_COUNT_MISMATCH`. 앞의 둘은 문면이 `snapshot[<차례>]` 로 **어느 인자인지**를 말한다(차례는 0 부터 — 경로를 싣지 않는다). 설정 오류가 아니면 고치지 말고 보고.
 
 ## 3. 일일 보고 (수집 시작 때 일정을 세운다 — 사용자 지시 2026-09-30)
 

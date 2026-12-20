@@ -16,6 +16,11 @@
 **겹침은 확정 표본 목록의 키로 잰다.** 행의 키로 재면 양쪽 다 행이 되지 못한 표본이
 겹친 판을 놓친다(행 키 ⊊ 표본 키). 거절은 값으로 돌려주고 사유 문면은 조립 근이 짓는다 —
 이 층은 어느 사유 어휘에도 매이지 않는다.
+
+**스냅숏 id 가 같은 둘도 거절한다**(vr r1 F-4). 표본이 서로소여도 거절하는 이유는 닻이
+**id 로 읽히기** 때문이다 — 판정 보고가 닻 목록과 추출 래퍼의 목록을 id 로 견주는데,
+목록에 같은 id 가 둘 실리면 그 대조가 모호해진다. 겹침 검사가 **먼저** 선다: 같은
+디렉터리를 두 번 준 입력은 id 중복이기도 하지만 더 가까운 사유가 겹침이다.
 """
 
 from __future__ import annotations
@@ -59,6 +64,17 @@ class SnapshotOverlap:
 
 
 @dataclass(frozen=True)
+class DuplicateSnapshotId:
+    """스냅숏 id 가 같은 둘 이상이 왔다 — 표본이 서로소여도 합칠 수 없다(vr r1 F-4).
+
+    닻은 id 로 읽힌다: 판정 보고가 닻 목록과 추출 래퍼의 목록을 id 로 견준다. 같은 id 가
+    둘 실리면 「어느 주가 들어갔는가」가 그 대조에서 갈리지 않는다."""
+
+    snapshot_id: str
+    count: int
+
+
+@dataclass(frozen=True)
 class ScoringSnapshot:
     """채점 한 번이 받는 **합친 표본**. 만드는 자리는 `combine_snapshots` 하나다.
 
@@ -90,21 +106,35 @@ class ScoringSnapshot:
 
 def combine_snapshots(
     first: LoadedSnapshot, *rest: LoadedSnapshot
-) -> ScoringSnapshot | SnapshotOverlap:
-    """판독을 지난 스냅숏들 -> 채점 입력 하나. 겹치면 `SnapshotOverlap`.
+) -> ScoringSnapshot | SnapshotOverlap | DuplicateSnapshotId:
+    """판독을 지난 스냅숏들 -> 채점 입력 하나. 거절 둘은 값으로 돌려준다.
 
-    **받은 차례가 값에 닿지 않는다**: 첫 걸음이 id 로 세우는 것이라 닻 목록의 차례도,
-    겹침 거절의 문면도 차례와 무관하다. 행은 이어 붙인 뒤 공고 키 해시 오름차순으로
-    다시 세운다(판독 하나가 세우던 차례와 같은 차례).
+    **받은 차례가 값에 닿지 않는다**: 첫 걸음이 닻의 세 칸(id · 행 해시 · 표본 목록
+    해시)으로 세우는 것이라 닻 목록의 차례도, 거절의 문면도 차례와 무관하다. 세 칸이
+    전부 같은 둘은 닻으로도 구별되지 않으므로 어느 쪽을 먼저 놓아도 값이 같다 — 그래서
+    차례의 결정성이 **이 함수 안에서** 선다(cr r1 N-3: 앞 판은 그 증명이 판독기의
+    checksum 대조 · 빈 스냅숏 거부 · 겹침 거절 셋에 걸쳐 있었다). 행은 이어 붙인 뒤
+    공고 키 해시 오름차순으로 다시 세운다(판독 하나가 세우던 차례와 같은 차례).
+
+    거절의 **순서가 계약이다**: 겹침이 먼저다. 같은 디렉터리를 두 번 준 입력은 id 중복
+    이기도 하지만 더 가까운 사유가 겹침이고, 그 차례를 test 가 고정한다.
 
     서명이 「하나와 나머지」인 이유: 빈 입력이 타입에서 막힌다 — 빈 목록을 받아 놓고
     기간의 최소·최대를 짓는 갈래가 생기지 않는다."""
     ordered = sorted(
-        (first, *rest), key=lambda item: (item.snapshot_id, item.rows_sha256)
+        (first, *rest),
+        key=lambda item: (
+            item.snapshot_id,
+            item.rows_sha256,
+            item.sample_list_sha256,
+        ),
     )
     overlap = _first_overlap(ordered)
     if overlap is not None:
         return overlap
+    repeated = _duplicate_id(ordered)
+    if repeated is not None:
+        return repeated
     sampled = {key for snapshot in ordered for key in snapshot.sample_keys}
     return ScoringSnapshot(
         anchors=tuple(_anchor(snapshot) for snapshot in ordered),
@@ -140,6 +170,20 @@ def _first_overlap(snapshots: Sequence[LoadedSnapshot]) -> SnapshotOverlap | Non
                 shared_key_count=len(shared),
             )
         owner.update(dict.fromkeys(snapshot.sample_keys, snapshot.snapshot_id))
+    return None
+
+
+def _duplicate_id(snapshots: Sequence[LoadedSnapshot]) -> DuplicateSnapshotId | None:
+    """스냅숏 id 가 되풀이되는 첫 자리(vr r1 F-4). 겹침을 지난 뒤에만 부른다 — 표본이
+    서로소인데 id 만 같은 판이 이 술어의 몫이다."""
+    identifiers = [snapshot.snapshot_id for snapshot in snapshots]
+    seen: set[str] = set()
+    for identifier in identifiers:
+        if identifier in seen:
+            return DuplicateSnapshotId(
+                snapshot_id=identifier, count=identifiers.count(identifier)
+            )
+        seen.add(identifier)
     return None
 
 

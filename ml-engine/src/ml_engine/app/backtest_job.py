@@ -34,7 +34,9 @@ from ml_engine.app.backtest_distribution import (
     distribution_strategies,
 )
 from ml_engine.evaluation.backtest.combine import (
+    DuplicateSnapshotId,
     ScoringSnapshot,
+    SnapshotOverlap,
     combine_snapshots,
 )
 from ml_engine.evaluation.backtest.observations import (
@@ -65,6 +67,7 @@ class JobFailureReason(StrEnum):
     SNAPSHOT_UNREADABLE = "SNAPSHOT_UNREADABLE"
     SNAPSHOT_REJECTED = "SNAPSHOT_REJECTED"
     SNAPSHOT_SAMPLE_OVERLAP = "SNAPSHOT_SAMPLE_OVERLAP"
+    SNAPSHOT_ID_DUPLICATE = "SNAPSHOT_ID_DUPLICATE"
     BACKTEST_POLICY_REJECTED = "BACKTEST_POLICY_REJECTED"
     INFERENCE_POLICY_REJECTED = "INFERENCE_POLICY_REJECTED"
     PRIMARY_HYPOTHESIS_COUNT_MISMATCH = "PRIMARY_HYPOTHESIS_COUNT_MISMATCH"
@@ -157,11 +160,16 @@ def _scoring_snapshot(
             return snapshot
         loaded.append(snapshot)
     combined = combine_snapshots(*loaded)
-    if not isinstance(combined, ScoringSnapshot):
+    if isinstance(combined, SnapshotOverlap):
         return JobFailed(
             JobFailureReason.SNAPSHOT_SAMPLE_OVERLAP,
-            f"확정 표본 키 {combined.shared_key_count}건이 겹친다: "
-            f"{combined.left} <-> {combined.right}",
+            f"{combined.right} 의 표본 가운데 앞선 스냅숏들이 이미 가진 확정 표본 키 "
+            f"{combined.shared_key_count}건(가장 이른 자리: {combined.left})",
+        )
+    if isinstance(combined, DuplicateSnapshotId):
+        return JobFailed(
+            JobFailureReason.SNAPSHOT_ID_DUPLICATE,
+            f"같은 스냅숏 id 가 {combined.count}번 왔다: {combined.snapshot_id}",
         )
     return combined
 

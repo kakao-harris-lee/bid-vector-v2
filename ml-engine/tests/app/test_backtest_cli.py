@@ -5,7 +5,7 @@ runbook 2-4 는 `uv run python - <<PY` heredoc 으로 job 을 불렀다 — 그 
 
 1. `python -m ml_engine.app.backtest_cli` 가 판정 바이트를 `verdict.json` 으로 쓰고
    sha256·바이트 수를 내고 **0** 으로 끝난다.
-2. `JobFailed` 사유 다섯이 전부 출력에 사유 어휘로 나오고 **1** 로 끝난다.
+2. `JobFailed` 사유가 **전부** 출력에 사유 어휘로 나오고 **1** 로 끝난다.
 3. 출력 디렉터리가 스냅숏 **안**이면 거부된다 — 스냅숏은 불변 증거 닻이다(그 sha256 이
    evidence 의 기준). 거부 뒤 스냅숏 디렉터리가 바이트까지 그대로다.
 4. 맨 경로(절대·상대)는 **절대 `file://` URI 로 변환**되고 그 변환이 출력에 남는다.
@@ -47,6 +47,7 @@ from ml_engine.app.backtest_job import JobFailureReason
 # 파생 정책(판정식 축은 출하값, 표본 크기·계산량만 낮춘다)과 합성 스냅숏은 **재사용한다** —
 # 두 벌을 만들면 CLI 판과 job 판이 조용히 갈린다. 허용 완화 축의 등식은 그 모듈이 잠근다.
 from tests.app.test_backtest_job import _derived_policy, _snapshot_dir
+from tests.app.test_backtest_multi_snapshot import _small_snapshot
 
 _ML_ENGINE_ROOT = Path(__file__).resolve().parents[2]
 _LINT_IMPORTS_BIN = Path(sys.executable).parent / "lint-imports"
@@ -201,8 +202,25 @@ def _overlapping_sample_lists(tmp_path: Path) -> list[str]:
     )
 
 
+def _duplicate_snapshot_ids(tmp_path: Path) -> list[str]:
+    """M16/16F-1 수정 r1(vr F-4) — 표본은 서로소인데 스냅숏 id 가 같은 둘."""
+    first = _small_snapshot(
+        tmp_path / "dup-a", snapshot_id="same-id", prefix="da", count=2
+    )
+    second = _small_snapshot(
+        tmp_path / "dup-b", snapshot_id="same-id", prefix="db", count=2
+    )
+    return _argv(
+        snapshot=first,
+        more_snapshots=(second,),
+        backtest_policy=_derived_policy(tmp_path / "policy"),
+        output_dir=tmp_path / "out",
+    )
+
+
 _FAILURE_INPUTS = {
     JobFailureReason.SNAPSHOT_SAMPLE_OVERLAP: _overlapping_sample_lists,
+    JobFailureReason.SNAPSHOT_ID_DUPLICATE: _duplicate_snapshot_ids,
     JobFailureReason.SNAPSHOT_UNREADABLE: _unreadable,
     JobFailureReason.SNAPSHOT_REJECTED: _rejected_snapshot,
     JobFailureReason.BACKTEST_POLICY_REJECTED: _rejected_backtest_policy,
@@ -220,7 +238,9 @@ def test_the_failure_reasons_are_covered_exhaustively() -> None:
 def test_each_failure_reason_is_reported_and_exits_one(
     reason: JobFailureReason, tmp_path: Path
 ) -> None:
-    """② 사유 다섯 — 사유 어휘가 출력에 있고 프로세스가 1 로 끝나며 산출물은 없다."""
+    """② 사유 전부 — 사유 어휘가 출력에 있고 프로세스가 1 로 끝나며 산출물은 없다.
+
+    수를 적지 않는다(사유가 는다) — 전수성은 위 등식 test 가 든다."""
     result = _cli(*_FAILURE_INPUTS[reason](tmp_path), cwd=tmp_path)
     assert result.returncode == 1, (result.stdout, result.stderr)
     assert str(reason) in result.stdout + result.stderr, (result.stdout, result.stderr)
