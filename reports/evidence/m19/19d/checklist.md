@@ -16,7 +16,7 @@
 | **D-10** 외부 통로 없음 | `commands.md` 「외부 통로의 경계」 — diff 0 |
 | **D-11** 18E 가 넘긴 물음 | OPEN 세 행을 닫지 않고 새 종류가 같은 꼴로 든다고 적었다 |
 | **D-12** 되돌림의 판정 | 세는 질의 하나(`tools/census/`) · runbook 되돌림 절의 소절(질의 전문은 파일 하나가 든다) · `rollback.md` 「스키마를 넘는 되돌림」 |
-| **D-13** OPEN | `OPEN-18C-BID-CASE-CANCEL-ALERT` — 알림함의 몫이 섰고 외부 통로의 몫이 남는다(닫지 않았다) |
+| **D-13** OPEN | `OPEN-18C-BID-CASE-CANCEL-ALERT` — 알림함의 몫이 섰고 외부 통로의 몫이 남는다(닫지 않았다). 신설 하나 — `OPEN-19D-CANCELLED-CASE-SWEEP-POPULATION`(취소 건이 훑기의 읽기 모집단에 남는다) |
 
 ## 리뷰 요청 조건
 

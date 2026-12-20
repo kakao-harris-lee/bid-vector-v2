@@ -16,8 +16,9 @@
 | `./tools/prod-guards-check.sh`(전경) | **0** | 끝줄 `prod-guards-check: 통과 2019 · 어긋남 0` |
 | web job 의 명령 열 — `lint` · `typecheck` · `gate:src-tree` · `api:types:check` · `test` · `gate:tests` · `build` · `gate:boundary-canary` · `test:e2e` · `test:e2e:journey` | **0**(열 전부) | 생성 타입의 바이트 등식 성립 · 단위 · 스모크 · 여정 전건 통과 |
 
-**잰 트리**: Kotlin 전건 · 래칫 · 운영 가드는 **실측 HEAD** 에서 쟀다. web 명령 열은 구현 레인이 자기 동결 커밋에서 쟀다 — 그 커밋과
-실측 HEAD 사이에 `web/` · `openapi/` 의 차이는 없다(`git diff --name-only <그 커밋> <실측 HEAD> -- web openapi` 빈 출력). 종말
+**잰 트리**: Kotlin 전건 · 래칫 · 운영 가드는 **실측 HEAD(병합 커밋)** 에서 쟀다. web 명령 열은 구현 레인이 커밋 `32880cdd9` 에서
+쟀다 — 그 커밋과 실측 HEAD 사이에 `web/` · `openapi/` 의 차이는 없다(`git diff --name-only 32880cdd9 <실측 HEAD> -- web openapi`
+빈 출력). 종말
 판정은 PR 의 CI 다(job 다섯을 돌려서 판정한다).
 
 ## 외부 통로의 경계 (D-10)
