@@ -12,7 +12,7 @@
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `./tools/prod-guards-check.sh`(전경) | **0** | 끝줄 「통과 2253 · 어긋남 0」 |
+| `./tools/prod-guards-check.sh`(전경) | **0** | 끝줄 「통과 2270 · 어긋남 0」 |
 | `python3 tools/duplication-ratchet.py`(아래 전건 뒤 — Kotlin 축은 그 전건이 남긴 관측 리포트를 읽는다) | **0** | 셸 축 5 / 한도 5 · 그 밖의 축도 한도와 같다(증가 0) |
 | `./gradlew --no-daemon check --continue` | **0** | `BUILD SUCCESSFUL` · 붉은 줄 0(Kotlin 변경 0 — 이 job 이 닿는 축은 중복 래칫의 입력과 이 evidence 를 훑는 누출 게이트다) |
 
