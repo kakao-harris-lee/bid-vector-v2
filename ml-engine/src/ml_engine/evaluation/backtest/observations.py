@@ -139,7 +139,7 @@ def notice_observed(*, sample_size: int, sampled_without_notice: int) -> int:
 
 
 def count_rows_by_division(
-    rows: Sequence[SnapshotRow], scope: Sequence[str]
+    rows: Sequence[SnapshotRow], scope: tuple[str, ...]
 ) -> tuple[tuple[str, int], ...]:
     """**확정 범위의** 업무마다 행이 몇 개 왔는가(v5, D-6G-66).
 

@@ -23,7 +23,6 @@ privacy r1 LOW-2). 판독을 다 지난 뒤 `combine_snapshots` 가 한 번 돌�
 from __future__ import annotations
 
 import hashlib
-from collections.abc import Sequence
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -150,7 +149,7 @@ def _load_snapshot(snapshot_uri: str, place: str) -> LoadedSnapshot | JobFailed:
 
 
 def _scoring_snapshot(
-    snapshot_uris: Sequence[str],
+    snapshot_uris: tuple[str, ...],
 ) -> ScoringSnapshot | JobFailed:
     """URI 마다 판독을 지나고 **한 자리에서** 합친다 — 수로 가르는 갈래가 없다."""
     loaded: list[LoadedSnapshot] = []
@@ -176,15 +175,19 @@ def _scoring_snapshot(
 
 def run_backtest_job(
     *,
-    snapshot_uris: Sequence[str],
+    snapshot_uris: tuple[str, ...],
     backtest_policy_path: Path,
     inference_policy_path: Path,
 ) -> JobCompleted | JobFailed:
     """스냅숏 하나 이상과 정책 둘 -> 판정 JSON. 실패는 전부 `JobFailed`(예외 없음).
 
-    `snapshot_uris` 는 **비어 있지 않아야 한다** — 합치는 자리의 서명이 그것을 요구하고,
-    유일한 호출자인 CLI 가 `--snapshot-uri` 를 필수로 받아 그 전제를 세운다(인자 없이
-    부르면 argparse 가 먼저 선다)."""
+    `snapshot_uris` 가 `Sequence[str]` 이 아니라 **튜플**인 이유(cr r1 M-1): `str` 자신이
+    `Sequence[str]` 이라 맨 문자열 하나가 타입 검사를 지나고, 그러면 글자마다 스냅숏을
+    판독하려 들어 「첫 스냅숏을 못 읽었다」는 거짓 문면이 나온다. `str` 은 `tuple[str, ...]`
+    이 아니므로 그 오용이 `mypy --strict` 에서 선다.
+
+    비어 있지 않아야 한다 — 합치는 자리의 서명이 그것을 요구하고, 유일한 호출자인 CLI 가
+    `--snapshot-uri` 를 필수로 받아 그 전제를 세운다(인자 없이 부르면 argparse 가 먼저 선다)."""
     policies = _load_policies(backtest_policy_path, inference_policy_path)
     if isinstance(policies, JobFailed):
         return policies

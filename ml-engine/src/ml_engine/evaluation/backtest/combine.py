@@ -196,7 +196,7 @@ def _anchor(snapshot: LoadedSnapshot) -> SnapshotAnchor:
     )
 
 
-def _union(groups: Iterable[Sequence[str]]) -> tuple[str, ...]:
+def _union(groups: Iterable[tuple[str, ...]]) -> tuple[str, ...]:
     """업무 축의 합집합 — 정렬되고 중복이 없다(판독이 스냅숏마다 세우던 불변식을
     합치는 쪽이 다시 세운다)."""
     return tuple(sorted({value for group in groups for value in group}))
