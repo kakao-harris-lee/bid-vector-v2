@@ -38,8 +38,8 @@ internal val COMPANY_IDENTITY_CONCEPTS: Set<FieldConcept> =
  * allow-list 반전이 함께 진다.
  *
  * **이 분류가 보지 않는 것 둘**(알려진 제한으로 등재 — runbook 17·18).
- * ① **값의 내용**: 아래 자유텍스트 개념 여섯(공고명·적용기준내용·시공능력요건·업무분류라벨 ·
- * **면허제한명·허용업종목록**)은 상류가 쓰는 자유 문자열이다. 「그 키가 담기로 한 것」은 사람 이름도 상호도 아니지만 담겨 **들어오면**
+ * ① **값의 내용**: 아래 자유텍스트 개념(공고명·적용기준내용·시공능력요건·업무분류라벨 ·
+ * **면허제한명·허용업종목록·주력분야**)은 상류가 쓰는 자유 문자열이다. 「그 키가 담기로 한 것」은 사람 이름도 상호도 아니지만 담겨 **들어오면**
  * 그 문자열은 영구히 남는다(`raw_observation` 은 파기 대상이 아니고 마스킹은 키로 고른다) — 측정이
  * 아니라 **가정**이고 `OPEN-6B3-FREE-TEXT-PII-AXIS` 가 운영 첫 실행 전 재확인을 건다.
  * ② **rawName 단위**: 분할은 개념 단위라, 업체 식별을 나르는 새 키가 **기존 비PII 개념 아래로**
@@ -97,6 +97,9 @@ internal val NON_PII_CONCEPTS: Set<FieldConcept> =
         FieldConcept.LICENSE_LIMIT_NAME,
         FieldConcept.PERMITTED_INDUSTRY_LIST,
         FieldConcept.INDUSTRY_RESTRICTION_FLAG,
+        // M19/19A — 주력분야도 **공고가 건 제한**이지 그 제한을 만족하는 업체의 이름이 아니다. 같은
+        // 사유로 비식별이고, 상류 자유 문자열이라 위 둘과 같이 제한 ① 의 목록에 든다.
+        FieldConcept.INDUSTRY_MAIN_FIELD_LIST,
         // 금액·율 축
         FieldConcept.BASE_AMOUNT,
         FieldConcept.ESTIMATED_AMOUNT,

@@ -296,7 +296,7 @@ private val LICENSE_RESOLVED_POLICY: Resolution.Resolved<LicenseQualificationPol
  * `groupNo`, `sourceField=PermsnIndstrytyList`)를 만든다. 배열이 아니거나 빈 배열이면
  * 이 corpus 가 다루지 않는 형태이니 지어내지 않고 멈춘다.
  */
-private fun requirementRowsFrom(rowNode: JsonNode): List<RequirementRow.Parsed> {
+internal fun requirementRowsFrom(rowNode: JsonNode): List<RequirementRow.Parsed> {
     val groupNoNode = rowNode.path("lmtGrpNo")
     val groupNo = if (groupNoNode.isMissingNode || groupNoNode.isNull) null else LmtGrpNo(groupNoNode.asString())
     val serialNo = LmtSno(rowNode.path("lmtSno").asString())

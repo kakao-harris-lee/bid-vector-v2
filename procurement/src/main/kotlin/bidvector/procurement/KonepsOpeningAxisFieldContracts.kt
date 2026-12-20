@@ -210,4 +210,16 @@ internal val KONEPS_OPENING_FIELD_ROWS: List<FieldContractRow> =
             listComponentSeparator = '/',
             presentIn = setOf(SourceEndpoint.LICENSE_LIMIT_DETAIL),
         ),
+        // M19/19A D-6(P-19 · 운영자 답 2026-12-18) — 주력분야. 성분 구분자를 두지 않는 이유는
+        // `lcnsLmtNm` 과 같다: 받은 글자를 쪼개지 않고 그대로 나른다(판정이 읽지 않는 값이다).
+        FieldContractRow(
+            rawName = RawKey("indstrytyMfrcFldList"),
+            concept = FieldConcept.INDUSTRY_MAIN_FIELD_LIST,
+            basis = null,
+            scale = FieldScale.OPAQUE_TEXT,
+            nullability = FieldNullability.OPTIONAL,
+            vatTreatment = VatTreatment.UNKNOWN,
+            provenanceTemplate = FieldProvenanceTemplate.NOT_APPLICABLE,
+            presentIn = setOf(SourceEndpoint.LICENSE_LIMIT_DETAIL),
+        ),
     )

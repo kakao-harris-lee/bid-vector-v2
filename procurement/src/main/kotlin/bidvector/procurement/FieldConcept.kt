@@ -73,6 +73,17 @@ enum class FieldConcept {
     PERMITTED_INDUSTRY_LIST,
 
     /**
+     * 주력업종분야목록(`indstrytyMfrcFldList`, §1.9.5, 항목크기 4000) — 문면의 결합 표기(*"와"* 는
+     * `^`, *"또는"* 은 대괄호)를 그대로 싣는 한 칸이다.
+     *
+     * **요건이 아니라 그 요건의 상세다**(P-19 · 운영자 답 2026-12-18 「등재 + 요건 행에 저장」).
+     * 변환은 이 값을 읽어 요건 행 옆에 실어 저장까지만 나르고 판정은 그 값을 볼 길이 없다. 쪼개지
+     * 않는 이유가 그것이다 — 뜻을 읽지 않으므로 쪼갤 자리가 없다(`OPAQUE_TEXT`). 요건으로 읽는
+     * 결정은 `OPEN-19A-MAIN-FIELD-RESTRICTION` 이 받는다.
+     */
+    INDUSTRY_MAIN_FIELD_LIST,
+
+    /**
      * 업종제한여부(`indstrytyLmtYn`, §1.5) — *"해당 공고 입찰 시 업종(면허)제한을 두는지의 여부"*.
      * **값이 아니라 술어**이고 원문(`Y`/`N`)을 그대로 나른다(`A_QUALITY_MANAGEMENT_COST_APPLICABLE`
      * 과 같은 축). 이 필드가 **공고 목록**에 오기 때문에 서브콜 0회 판단이 목록 응답만으로 선다

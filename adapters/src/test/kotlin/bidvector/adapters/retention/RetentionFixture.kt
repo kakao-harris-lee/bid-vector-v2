@@ -132,8 +132,8 @@ internal class RetentionFixture(
             )
             statement.execute(
                 "INSERT INTO notice_requirement_row " +
-                    "(notice_number, notice_round, serial_no, kind, created_at) " +
-                    "VALUES ('RET-cascade', '000', '1', 'UNPARSABLE', '$childAt')",
+                    "(notice_number, notice_round, row_ordinal, serial_no, kind, created_at) " +
+                    "VALUES ('RET-cascade', '000', 1, '1', 'UNPARSABLE', '$childAt')",
             )
         }
     }
@@ -324,8 +324,8 @@ internal val RETENTION_SEEDS: List<TableSeed> =
         TableSeed("notice_requirement_row") { tag, at ->
             listOf(
                 "INSERT INTO notice_requirement_row " +
-                    "(notice_number, notice_round, serial_no, kind, created_at) " +
-                    "VALUES ('RET-$tag', '000', '1', 'UNPARSABLE', '$at')",
+                    "(notice_number, notice_round, row_ordinal, serial_no, kind, created_at) " +
+                    "VALUES ('RET-$tag', '000', 1, '1', 'UNPARSABLE', '$at')",
             )
         },
         TableSeed("api_request_audit") { tag, at ->

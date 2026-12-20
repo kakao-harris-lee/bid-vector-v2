@@ -152,9 +152,9 @@ class CleanMigrationTest : PersistenceTestSupport() {
             "operator_strategy" to setOf("account_id"),
             "operator_strategy_revision" to setOf("account_id", "revision"),
             "operator_profile" to setOf("account_id"),
-            // 헤더는 공고 복합키, 행은 그 위에 자연 키(serialNo)를 더한다(D-6F5-4).
+            // M19/19A(V36) — 행은 저장이 매긴 자리 번호로 같은 순번의 행 둘을 구별한다.
             "notice_requirement" to setOf("notice_number", "notice_round"),
-            "notice_requirement_row" to setOf("notice_number", "notice_round", "serial_no"),
+            "notice_requirement_row" to setOf("notice_number", "notice_round", "row_ordinal"),
             // 애플리케이션이 발급하지 않는다(GENERATED ALWAYS AS IDENTITY, D-6A1-7).
             "api_request_audit" to setOf("id"),
             // M7/7D — 계정은 IDENTITY, 세션은 **쿠키 값의 해시**가 키다(평문을 담는 열이 없다).

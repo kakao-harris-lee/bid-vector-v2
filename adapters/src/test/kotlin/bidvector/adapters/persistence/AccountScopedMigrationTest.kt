@@ -115,8 +115,13 @@ class AccountScopedMigrationTest {
     }
 }
 
-/** 컨테이너 하나를 띄워 [version] 까지 적용한 DB 를 [body] 에 넘긴다 — 갈래마다 새 컨테이너다. */
-private fun withDatabaseAt(
+/**
+ * 컨테이너 하나를 띄워 [version] 까지 적용한 DB 를 [body] 에 넘긴다 — 갈래마다 새 컨테이너다.
+ *
+ * `internal` 인 이유: 같은 꼴(앞 판 스키마에 행을 심고 다음 판을 올린다)을 재는 둘째 자리가 생겼다
+ * (`RequirementRowMigrationTest`, M19/19A). 사본을 두면 같은 하네스가 두 자리에서 갈린다.
+ */
+internal fun withDatabaseAt(
     version: String,
     body: (DataSource) -> Unit,
 ) {
@@ -137,7 +142,7 @@ private fun withDatabaseAt(
         }
 }
 
-private fun migrateTo(
+internal fun migrateTo(
     source: DataSource,
     version: String,
 ) {

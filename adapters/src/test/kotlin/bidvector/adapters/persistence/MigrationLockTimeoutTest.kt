@@ -77,7 +77,7 @@ private const val CONVENTION_FROM_VERSION = 18
  * 그 표 위에 인덱스·트리거를 만들면 이 집합이 늘고, 그때 이 줄을 고치게 된다 — 상한 선언을
  * **사람이 보는 자리**에 둔다(면제 계수 래칫과 같은 관용구).
  */
-private val VERSIONS_TOUCHING_EXISTING_TABLES = setOf(18, 19, 24, 25, 26, 27, 28, 29, 30, 33, 34, 35)
+private val VERSIONS_TOUCHING_EXISTING_TABLES = setOf(18, 19, 24, 25, 26, 27, 28, 29, 30, 33, 34, 35, 36)
 
 /**
  * 건드리지 않는데 **상한을 선언한** 자리 — V23 하나다. 그 파일은 새 표를 만들면서 `account` 에 FK
@@ -261,6 +261,10 @@ class MigrationLockTimeoutTest {
      * 같은 `ACCESS EXCLUSIVE` 라 이 test 가 재는 성질이 같다. 다른 것은 **얻은 뒤의 비용**(어휘 CHECK
      * 재선언은 전 행 검증 스캔을 한다)인데, 이 test 가 재는 것은 「얻기까지 기다리지 않는가」이고 그
      * 축은 같다 — 스캔 시간은 상한이 묶지 않는다(V35 머리 주석이 그 사실을 적는다).
+     *
+     * **V36 도 같은 선택이다**(M19/19A): 첫 문장이 `ALTER TABLE … ADD COLUMN` 이고 잠금 모드가 같다.
+     * 얻은 뒤의 비용은 더 크지만(NOT NULL 검증 스캔 · 기본 키 재생성) 그 축은 이 test 가 재는 것이
+     * 아니고, 그 표의 운영 행 수는 0 이다.
      */
     @Test
     @Timeout(value = 4, unit = TimeUnit.MINUTES)
