@@ -30,6 +30,7 @@ from ml_engine.evaluation.backtest.observations import (
     BusinessCategory,
     LoadedSnapshot,
     SnapshotRejected,
+    notice_observed,
 )
 from ml_engine.evaluation.backtest.reasons import ProducerExclusionReason
 from ml_engine.evaluation.backtest.sample_list import (
@@ -524,7 +525,13 @@ def test_notice_observed_count_keeps_samples_that_lost_only_their_detail() -> No
     assert isinstance(loaded, LoadedSnapshot), loaded
     assert loaded.sample_size == 3
     # 행 1 + 상세 없음 1 = 2. 공고 없음 1 만 빠진다.
-    assert loaded.notice_observed_count == 2
+    assert (
+        notice_observed(
+            sample_size=loaded.sample_size,
+            sampled_without_notice=loaded.sampled_without_notice,
+        )
+        == 2
+    )
 
 
 def test_reader_cannot_distinguish_a_post_hoc_shrink_of_the_sample_list() -> None:
