@@ -3,9 +3,7 @@ package bidvector.workflow.bidding
 import bidvector.bidding.BidKind
 import bidvector.bidding.BidStateTag
 import bidvector.bidding.NoticeKey
-import bidvector.sharedkernel.AccountId
 import bidvector.sharedkernel.NoticeRound
-import bidvector.sharedkernel.Resolution
 import bidvector.workflow.notificationinbox.NotificationBidKind
 import bidvector.workflow.notificationinbox.NotificationFact
 import bidvector.workflow.notificationinbox.NotificationInboxOutcome
@@ -17,68 +15,13 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
 import java.time.Instant
-import java.time.LocalDate
-import java.time.LocalTime
-import java.time.ZoneId
 
 /**
  * 시간 기반 트리거의 훑기(M7/7C③-b · D-7C3B-8) — **창 판정 전수가 DB 없이 돈다**(어댑터는
- * 「무엇을 읽었는가」만 나른다).
- *
- * 날짜 경계는 **KST 달력일**이다. 그래서 이 파일의 시각은 전부 KST 로 짓는다 — UTC 로 지으면
- * 「내일」이 테스트가 도는 시각에 따라 흔들린다.
+ * 「무엇을 읽었는가」만 나른다). 공고의 변화가 낳는 알림은 축이 달라 `NoticeChangeSweepTest` 가
+ * 든다(공용 하네스는 [NotificationSweepFixture]).
  */
-class NotificationSweepTest {
-    private val zone = ZoneId.of("Asia/Seoul")
-    private val mine = AccountId(1L)
-    private val notice = NoticeKey("R00SWEEP000001", NoticeRound.of("000"))
-
-    /** KST 기준 「오늘 15시」 — 자정 경계에서 멀어 창 판정이 하루 단위로만 움직인다. */
-    private val now = kst(2026, 10, 31, 15, 0)
-
-    /** 출하 정책 그대로 — 창 값을 test 가 다시 적으면 정책 표와 갈린다. */
-    private val policy = resolvedOrFail(NOTIFICATION_WINDOW_POLICY.resolve(LocalDate.of(2026, 10, 31)))
-
-    private fun kst(
-        year: Int,
-        month: Int,
-        day: Int,
-        hour: Int,
-        minute: Int,
-    ): Instant =
-        LocalDate
-            .of(year, month, day)
-            .atTime(LocalTime.of(hour, minute))
-            .atZone(zone)
-            .toInstant()
-
-    private fun case(
-        state: BidStateTag = BidStateTag.WATCHING,
-        deadlineAt: Instant? = null,
-        documentDueAt: Instant? = null,
-        openedAt: Instant = now.minusSeconds(86_400),
-        noticeRevision: Long? = null,
-        noticeUpdatedAt: Instant? = null,
-        notice: NoticeKey = this.notice,
-        bidKind: BidKind = BidKind.REAL,
-    ) = NotificationSweepCase(
-        account = mine,
-        notice = notice,
-        bidKind = bidKind,
-        state = state,
-        deadlineAt = deadlineAt,
-        documentDueAt = documentDueAt,
-        openedAt = openedAt,
-        noticeRevision = noticeRevision,
-        noticeUpdatedAt = noticeUpdatedAt,
-    )
-
-    private fun factsOf(case: NotificationSweepCase): List<NotificationFact> =
-        sweepNotificationsFor(case, now, policy).map { it.fact }
-
-    private fun resolvedOrFail(resolution: Resolution<NotificationWindowPolicyData>): NotificationWindowPolicyData =
-        (resolution as Resolution.Resolved).value
-
+class NotificationSweepTest : NotificationSweepFixture() {
     // --- 창 정책 ---------------------------------------------------------------
 
     /** 출하 창 셋 — 요구표의 「마감 D-1/D-0 · 서류 기한 D-2」가 이 값이다. */
@@ -225,83 +168,6 @@ class NotificationSweepTest {
         factsOf(
             case(state = BidStateTag.BID_RECORDED, documentDueAt = kst(2026, 11, 1, 11, 0)),
         ).shouldBeEmpty()
-    }
-
-    // --- 공고 개정 축 -----------------------------------------------------------
-
-    private fun revised(
-        revision: Long? = 2L,
-        updatedAt: Instant? = now.minusSeconds(3_600),
-        openedAt: Instant = now.minusSeconds(86_400),
-        deadlineAt: Instant? = kst(2026, 11, 5, 11, 0),
-        state: BidStateTag = BidStateTag.WATCHING,
-    ) = case(
-        state = state,
-        deadlineAt = deadlineAt,
-        openedAt = openedAt,
-        noticeRevision = revision,
-        noticeUpdatedAt = updatedAt,
-    )
-
-    @Test
-    fun `담은 뒤에 개정된 공고는 알린다`() {
-        factsOf(revised()) shouldBe listOf(NotificationFact.NoticeRevised)
-    }
-
-    /** **사실의 시각은 개정 시각**이다 — 훑은 시각이 아니다. */
-    @Test
-    fun `공고 개정 알림의 시각은 개정이 일어난 시각이다`() {
-        val changedAt = now.minusSeconds(7_200)
-        sweepNotificationsFor(revised(updatedAt = changedAt), now, policy).single().occurredAt shouldBe changedAt
-    }
-
-    @Test
-    fun `첫 적재뿐인 공고는 개정이 아니다`() {
-        factsOf(revised(revision = 1L)).shouldBeEmpty()
-    }
-
-    @Test
-    fun `담기 전의 개정은 알리지 않는다`() {
-        factsOf(revised(openedAt = now.minusSeconds(60))).shouldBeEmpty()
-    }
-
-    @Test
-    fun `공고 행이 없으면 개정을 알 수 없다`() {
-        factsOf(revised(revision = null)).shouldBeEmpty()
-        factsOf(revised(updatedAt = null)).shouldBeEmpty()
-    }
-
-    @Test
-    fun `마감이 지난 공고의 개정은 할 일을 바꾸지 않는다`() {
-        factsOf(revised(deadlineAt = now.minusSeconds(60))).shouldBeEmpty()
-    }
-
-    /**
-     * D-13 ② — **뺀 건은 입찰함 밖**이라 공고 개정 알림이 서지 않는다. 그 알림의 관련성은 「이
-     * 계정이 그 건을 담았다」가 지는데 뺀 건에는 그것이 없다. 술어의 상태 축은 **전이표에서 유도한
-     * 집합**이고(빼는 명령의 도착) 손으로 적은 목록이 아니다.
-     */
-    @Test
-    fun `뺀 건의 공고 개정은 알리지 않는다`() {
-        factsOf(revised(state = BidStateTag.REMOVED_FROM_BID_BOX)).shouldBeEmpty()
-    }
-
-    /**
-     * **거동을 넓히지 않았다는 증인**(D-13 · D-20 ①) — 건너뛴 건은 **지금처럼** 개정 알림을 받는다.
-     * 건너뜀은 여전히 입찰함의 기록이고, 그 알림이 결함인지 의도인지는 18E 가 정할 일이 아니었다
-     * (`OPEN-18E-SKIPPED-NOTICE-REVISION-ALERT`). 어느 쪽으로 정하든 이 단언이 먼저 붉는다 —
-     * 그래서 이 줄은 「아직 고치지 않았다」가 아니라 **무엇을 고치지 않았는가의 기록**이다.
-     */
-    @Test
-    fun `건너뛴 건의 공고 개정은 지금처럼 알린다 — 넓히지 않은 자리의 증인`() {
-        factsOf(revised(state = BidStateTag.SKIPPED)) shouldBe listOf(NotificationFact.NoticeRevised)
-    }
-
-    /** 시간 기반 하나 + 개정 하나는 **함께 선다** — 서로 다른 종류라 항목도 둘이다. */
-    @Test
-    fun `마감 임박과 공고 개정은 한 건에서 함께 설 수 있다`() {
-        factsOf(revised(deadlineAt = kst(2026, 11, 1, 11, 0))) shouldBe
-            listOf(NotificationFact.BidDeadlineImminent, NotificationFact.NoticeRevised)
     }
 
     // --- 키 -----------------------------------------------------------------

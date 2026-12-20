@@ -115,6 +115,23 @@ describe('알림함 — 받은편지함 하나', () => {
     const row = within(await screen.findByTestId('notification-OPENING_COMPLETED-SYN-7E3-RESULT-000-REAL'));
     expect(row.getByRole('link').getAttribute('href')).toBe('/notices/SYN-7E3-RESULT/000');
   });
+
+  /**
+   * M19/19D D-1·D-9 — **새 종류가 화면에서 실제로 그려진다.** 표에 줄을 더하고 `satisfies` 가
+   * 초록인 것만으로는 그 줄이 화면에 닿는지 아무 단언도 묻지 않는다(19C 에서 고정물이 새 갈래를
+   * 안 그려 게이트가 공허했던 자리와 같은 꼴). 목적지도 함께 본다 — 종류마다 다른 링크를 만들지
+   * 않았다는 것이 D-9 이고, 그것은 분기가 **없다**는 성질이라 거동으로만 보인다.
+   */
+  it('공고 취소 항목이 그 문면으로 서고 목적지는 지금처럼 그 공고의 워크시트다', async () => {
+    mocked.listNotifications.mockResolvedValue(
+      page([item({ kind: 'NOTICE_CANCELLED', noticeStatus: 'Cancelled' })], 1),
+    );
+    renderScreen();
+
+    const row = await screen.findByTestId('notification-NOTICE_CANCELLED-SYN-7E3-RESULT-000-REAL');
+    expect(row.textContent ?? '').toContain(NOTIFICATION_KIND_DISPLAY.NOTICE_CANCELLED.label);
+    expect(within(row).getByRole('link').getAttribute('href')).toBe('/notices/SYN-7E3-RESULT/000');
+  });
 });
 
 describe('안읽음 배지는 헤더 값에서만 온다 (D-7E3a-6)', () => {

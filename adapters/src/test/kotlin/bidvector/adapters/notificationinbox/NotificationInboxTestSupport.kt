@@ -174,6 +174,7 @@ internal abstract class NotificationInboxTestSupport : PersistenceTestSupport() 
             NotificationKind.BID_DEADLINE_TODAY -> NotificationFact.BidDeadlineToday
             NotificationKind.DOCUMENT_DEADLINE_IMMINENT -> NotificationFact.DocumentDeadlineImminent
             NotificationKind.NOTICE_REVISED -> NotificationFact.NoticeRevised
+            NotificationKind.NOTICE_CANCELLED -> NotificationFact.NoticeCancelled
             NotificationKind.BID_PRICE_REQUEST_RECORDED -> NotificationFact.BidPriceRequestRecorded
             NotificationKind.OPENING_COMPLETED -> NotificationFact.OpeningCompleted(provisionallyFirst = true)
             NotificationKind.AWARD_DECIDED -> NotificationFact.AwardDecided(AwardResult.AWARDED)
