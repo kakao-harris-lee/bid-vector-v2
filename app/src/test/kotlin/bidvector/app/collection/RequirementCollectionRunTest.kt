@@ -2,13 +2,8 @@ package bidvector.app.collection
 
 import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
-import bidvector.procurement.Notice
-import bidvector.procurement.NoticeCollected
 import bidvector.procurement.NoticeId
 import bidvector.procurement.NoticeNumber
-import bidvector.procurement.RawKey
-import bidvector.procurement.RawNoticeObservation
-import bidvector.procurement.SourceEndpoint
 import bidvector.procurement.TruncationCause
 import bidvector.qualification.RequirementCollection
 import bidvector.sharedkernel.NoticeRound
@@ -20,10 +15,6 @@ import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.collection.responseMismatchBeyondThreshold
-import bidvector.workflow.notice.NoticeSearchCriteria
-import bidvector.workflow.notice.NoticeSearchPage
-import bidvector.workflow.notice.NoticeSearchPort
-import bidvector.workflow.notice.NoticeSearchState
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldHaveSize
@@ -162,12 +153,20 @@ class RequirementCollectionRunTest {
         line shouldContain "exit=0"
     }
 
+    /**
+     * **이 갈래가 넘기는 것은 창의 두 끝과 쪽뿐이다**(M19/19B D-6 — 앞 판의 주장을 바꿨다).
+     *
+     * 앞 판은 검색 조건의 낱말·기관·금액이 `null` 임을 단언했다 — 이 갈래가 검색 포트를 떠나면서
+     * 그 주장은 **주장할 것이 없어졌다**(조건을 짓는 자리가 사라졌다). 남은 사실은 이음매의
+     * 서명이다: 창의 두 끝과 쪽 번호·쪽 크기 넷뿐이라 이 층이 후보를 다른 축으로 좁힐 길이 없고,
+     * 그 네 값이 설정에서 그대로 온다.
+     */
     @Test
-    fun `후보 조건은 지금부터 창 끝까지의 마감이고 쪽 크기를 그대로 쓴다`() {
-        val notices = CapturingSearch()
+    fun `이 갈래가 넘기는 것은 창의 두 끝과 쪽뿐이다`() {
+        val window = CapturingWindow()
         val candidates =
             RequirementCollectionCandidates(
-                notices = notices,
+                window = window,
                 clock = Clock { NOW },
                 deadlineWindow = Duration.ofDays(7),
                 pageSize = 50,
@@ -175,15 +174,11 @@ class RequirementCollectionRunTest {
 
         candidates.candidatePage(2) shouldBe emptyList()
 
-        val criteria = requireNotNull(notices.last) { "검색이 불리지 않았다" }
-        criteria.deadlineFrom shouldBe NOW
-        criteria.deadlineTo shouldBe NOW.plus(Duration.ofDays(7))
-        criteria.page shouldBe 2
-        criteria.size shouldBe 50
-        // 창 밖 축을 조건에 넣지 않는다 — 낱말·기관·금액으로 후보를 좁히면 요건이 빈 공고가 생긴다.
-        criteria.text shouldBe null
-        criteria.agencyText shouldBe null
-        criteria.amount shouldBe null
+        val call = window.calls.single()
+        call.from shouldBe NOW
+        call.toInclusive shouldBe NOW.plus(Duration.ofDays(7))
+        call.page shouldBe 2
+        call.size shouldBe 50
     }
 
     @Test
@@ -192,10 +187,11 @@ class RequirementCollectionRunTest {
         // **뒷쪽이 앞으로 밀린다** — OFFSET 은 그대로이므로 그 run 에서 아예 안 보이는 후보가
         // 생기고, run 은 「창을 끝까지 걸었다」로 0 을 낸다.
         val ticks = mutableListOf(NOW, NOW.plus(Duration.ofMinutes(30)), NOW.plus(Duration.ofHours(2)))
-        val notices = CapturingSearch(pages = listOf(listOf(openNotice()), emptyList()))
+        val window =
+            CapturingWindow(pages = listOf(listOf(noticeIdOf("000")), listOf(noticeIdOf("001")), emptyList()))
         val candidates =
             RequirementCollectionCandidates(
-                notices = notices,
+                window = window,
                 clock = Clock { ticks.removeFirst() },
                 deadlineWindow = Duration.ofDays(7),
                 pageSize = 1,
@@ -215,21 +211,21 @@ class RequirementCollectionRunTest {
             store = AbsentRequirementStore,
         ).collect(callBudget = 5)
 
-        notices.all shouldHaveSize 2
-        notices.all.map { it.deadlineFrom }.distinct() shouldHaveSize 1
-        notices.all.map { it.deadlineTo }.distinct() shouldHaveSize 1
+        window.calls shouldHaveSize 3
+        window.calls.map { it.from }.distinct() shouldHaveSize 1
+        window.calls.map { it.toInclusive }.distinct() shouldHaveSize 1
     }
 
     @Test
     fun `후보의 업종제한 선언은 묻지 않았다다 — 그래서 전부 조회 쪽으로 간다`() {
-        val notice = openNotice()
-        val notices = CapturingSearch(listOf(notice))
+        val id = noticeIdOf("000")
+        val window = CapturingWindow(pages = listOf(listOf(id)))
         val candidates =
-            RequirementCollectionCandidates(notices, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
+            RequirementCollectionCandidates(window, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
 
         val page = candidates.candidatePage(0)
 
-        page.map { it.noticeId } shouldBe listOf(notice.id)
+        page.map { it.noticeId } shouldBe listOf(id)
         // **값이 하나다** — 그 칸은 이 slice 가 계약에 처음 등재했고 이미 저장된 공고의 투영에 없다.
         // 「값이 없다」(NoFlag)로 적으면 원천 품질 문제로 보이고, 「제한 없음」으로 적으면 조회를
         // 생략해 요건이 영영 비어 있다.
@@ -264,47 +260,35 @@ private fun reportOf(
         halted = halted,
     )
 
-private class CapturingSearch(
-    private val page: List<Notice> = emptyList(),
-    private val pages: List<List<Notice>>? = null,
-) : NoticeSearchPort {
-    val all = mutableListOf<NoticeSearchCriteria>()
+/**
+ * 창 쪽을 읽는 이음매의 이중체 — **창의 두 끝이 이 경계를 지나는 것이 이음매를 둔 이유다**
+ * (M19/19B D-6). 호출마다 인자를 통째로 적어 두므로 「쪽마다 시계를 다시 읽는다」가 값으로 보인다.
+ */
+private class CapturingWindow(
+    private val pages: List<List<NoticeId>> = emptyList(),
+) : RequirementCollectionCandidates.Window {
+    val calls = mutableListOf<WindowCall>()
 
-    val last: NoticeSearchCriteria? get() = all.lastOrNull()
-
-    override fun search(criteria: NoticeSearchCriteria): NoticeSearchPage {
-        all += criteria
-        val answer = pages?.getOrElse(all.size - 1) { emptyList() } ?: page
-        return if (answer.isEmpty()) {
-            NoticeSearchPage(emptyList(), 0L, NoticeSearchState.NO_MATCH)
-        } else {
-            NoticeSearchPage(answer, answer.size.toLong(), NoticeSearchState.MATCHED)
-        }
+    override fun noticeIds(
+        from: Instant,
+        toInclusive: Instant,
+        page: Int,
+        size: Int,
+    ): List<NoticeId> {
+        calls += WindowCall(from, toInclusive, page, size)
+        return pages.getOrElse(calls.size - 1) { emptyList() }
     }
 }
 
-/** 마감이 남은 공고 하나 — 후보의 모양만 필요하므로 칸은 식별자뿐이다. */
-private fun openNotice(): Notice {
-    val number = "20261204001"
-    return Notice.collected(
-        NoticeCollected(
-            id = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
-            businessCategory = null,
-            baseAmount = null,
-            estimatedAmount = null,
-            allocatedBudget = null,
-            floorRate = null,
-            deadlineAt = NOW.plus(Duration.ofHours(12)),
-            openingScheduledAt = null,
-            raw =
-                RawNoticeObservation.of(
-                    mapOf(RawKey("bidNtceNo") to number, RawKey("bidNtceOrd") to "000"),
-                    SourceEndpoint.NOTICE_LIST,
-                    NOW,
-                ),
-        ),
-    )
-}
+private data class WindowCall(
+    val from: Instant,
+    val toInclusive: Instant,
+    val page: Int,
+    val size: Int,
+)
+
+/** 후보 식별자 하나 — 이 층이 쥐는 것은 식별자이고 공고의 칸이 아니다. */
+private fun noticeIdOf(round: String): NoticeId = NoticeId(NoticeNumber.of("20261204001"), NoticeRound.of(round))
 
 /** 요건 표가 빈 상태 — 이 test 들이 재는 것은 후보·창·계수이고 저장이 아니다. */
 private object AbsentRequirementStore : RequirementStorePort {

@@ -169,6 +169,17 @@ tasks.test {
     val effectiveRoundCensusSql = layout.settingsDirectory.file("tools/census/effective-round-cancel-census.sql")
     inputs.file(effectiveRoundCensusSql).withPropertyName("effectiveRoundCensusSql")
     systemProperty("bidvector.census.effectiveRoundSql", effectiveRoundCensusSql.asFile.absolutePath)
+    // M19/19B D-11 — 요건 후보 조사 질의도 같은 꼴로 건다. `RequirementCandidateCensusParityTest` 가
+    // 그 파일에서 질의를 뽑아 돌려 출하 둘(검색 포트의 총수 · 창 읽기 클래스의 전 쪽)과 맞댄다.
+    val requirementCandidateCensusSql =
+        layout.settingsDirectory.file("tools/census/requirement-candidate-census.sql")
+    inputs.file(requirementCandidateCensusSql).withPropertyName("requirementCandidateCensusSql")
+    systemProperty("bidvector.census.requirementCandidateSql", requirementCandidateCensusSql.asFile.absolutePath)
+    // 같은 test 가 **운영 argv 의 정본**에서 창 일수를 뽑아 질의의 리터럴과 맞댄다 — 래퍼는 그 값을
+    // 인자로 받을 뿐 갖고 있지 않으므로, 운영이 실제로 넘기는 수가 사는 자리가 이 등록부다.
+    val runbookProdPathLines = layout.settingsDirectory.file("config/quality/runbook-prod-path-lines.txt")
+    inputs.file(runbookProdPathLines).withPropertyName("runbookProdPathLines")
+    systemProperty("bidvector.census.runbookProdPathLines", runbookProdPathLines.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
