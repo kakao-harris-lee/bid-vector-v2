@@ -28,7 +28,6 @@ from ml_engine.evaluation.backtest.combine import (
     SnapshotOverlap,
     combine_snapshots,
 )
-
 from ml_engine.evaluation.backtest.observations import LoadedSnapshot
 from ml_engine.evaluation.backtest.records import BacktestRequest
 from ml_engine.evaluation.backtest.snapshot import load_snapshot
