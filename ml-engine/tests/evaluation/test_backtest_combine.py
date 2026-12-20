@@ -190,6 +190,40 @@ def test_counts_ranges_and_divisions_are_the_sum_the_envelope_and_the_union() ->
     assert dict(combined.division_row_counts) == {"GOODS": 5, "SERVICE": 4}
 
 
+def test_the_period_envelope_comes_from_whichever_snapshot_holds_it() -> None:
+    """D-5 — 기간은 **시작의 최소와 끝의 최대**다. 닻 차례(id 순)의 처음도 끝도 아닌
+    스냅숏이 양끝을 **둘 다** 쥔 판으로 잰다.
+
+    위 판에서는 id 가 가장 작은 스냅숏이 시작일도 가장 일러, 「첫 것의 시작일을 그대로
+    쓴다」는 변이가 살아남았다(vr r1 F-3 — 동치가 아니라 **방어 부재**였다). 여기서는
+    차례의 첫·끝 어느 쪽에서 베껴도 네 값이 전부 달라진다."""
+    inside_first = _loaded(
+        ["a-1", "a-2"], snapshot_id="a-inside", opened=("2026-06-12", "2026-06-18")
+    )
+    holder = _loaded(
+        ["b-1", "b-2"], snapshot_id="b-envelope", opened=("2026-06-10", "2026-06-25")
+    )
+    inside_last = _loaded(
+        ["c-1", "c-2"], snapshot_id="c-inside", opened=("2026-06-14", "2026-06-20")
+    )
+    combined = _combined(inside_last, inside_first, holder)
+
+    assert [anchor.snapshot_id for anchor in combined.anchors] == [
+        "a-inside",
+        "b-envelope",
+        "c-inside",
+    ]
+    assert (combined.period_start, combined.period_end) == (
+        date(2026, 6, 10),
+        date(2026, 6, 25),
+    )
+    # 차례의 **첫·끝 어느 쪽에서 베껴도** 네 값이 다르다 — 그래서 이 단언이 「최소·최대」를
+    # 재는 것이지 「첫 것을 쓴다」를 재는 것이 아니다.
+    for edge in (inside_first, inside_last):
+        assert edge.period_start != combined.period_start
+        assert edge.period_end != combined.period_end
+
+
 def test_the_closed_identity_holds_on_the_combined_value() -> None:
     """D-5 — 행 수 + 결측 셋 = 표본 크기. 표본 하나하나가 행이 되었거나 사유로 계수된다."""
     left = _loaded(

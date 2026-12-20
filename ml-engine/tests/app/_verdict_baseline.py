@@ -3,10 +3,15 @@
 16F-1 이 일부러 바꾸는 축은 둘이다 — 형식 version 과 닻 자리. 그 둘을 뺀 canonical
 바이트가 같은지로 「스냅숏 하나를 넣은 채점의 판정값이 앞 판과 같다」를 잰다.
 
-**빼는 일은 이 함수 하나가 하고, 뺀 자리의 수를 스스로 단언한다.** 더 많이 빼고 같다고
-하지 못하게 하는 자리다: 판마다의 version 과 뿌리 version 을 합쳐 넷, 닻 자리는 판마다
-하나라 셋. 부르는 쪽이 **어느 꼴의 닻을 뺄지 선언**하고, 선언과 다른 꼴이 오면 `KeyError`
-로 선다 — 앞 판의 세 키를 새 판의 목록 키로 착각해 「뺄 것이 없으니 통과」가 되는 길이 없다.
+**더 많이 빼고 같다고 하지 못한다.** 그것을 세는 것으로 지지 않는다(계수는 빼는 코드와
+같은 자리에서 늘어 항등식이 된다 — vr r1 F-2 실측: 판정 본문을 통째로 걷는 한 줄을 더해도
+계수 단언이 전부 초록이었다). 대신 **원문을 한 벌 더 읽어 두고 자리마다 「뺀 뒤의 키 집합이
+원래 키 집합에서 선언한 키만 빠진 것과 같은가」** 를 잰다 — 빼는 줄이 어디에 더해지든 그
+등식이 깨진다.
+
+자리는 넷 + 셋이다: version 은 뿌리 하나와 판 셋, 닻은 판마다 하나. 부르는 쪽이 **어느
+꼴의 닻을 뺄지 선언**하고, 선언과 다른 꼴이 오면 `KeyError` 로 선다 — 앞 판의 세 키를 새
+판의 목록 키로 착각해 「뺄 것이 없으니 통과」가 되는 길이 없다.
 """
 
 from __future__ import annotations
@@ -32,7 +37,9 @@ _VERSION_KEY = "schema_version"
 _VARIANTS_KEY = "variants"
 _ANCHOR_SITE_KEY = "snapshot"
 _ANCHOR_SITES = len(SampleVariant)
-_VERSION_SITES = _ANCHOR_SITES + len(("뿌리",))
+# version 은 판마다 하나에 **뿌리 하나**를 더한 자리에 실린다. `tests/` 는 숫자 리터럴
+# 게이트의 대상이 아니므로 그냥 `+ 1` 로 적는다(cr r1 N-1).
+_VERSION_SITES = _ANCHOR_SITES + 1
 _EVERY_ANCHOR_KEY = frozenset(PRIOR_ANCHOR_KEYS) | frozenset(CURRENT_ANCHOR_KEYS)
 
 
@@ -45,27 +52,60 @@ def canonical_without_version_and_anchors(
     뺀 뒤에 다른 꼴의 닻이 남아 있어도 선다 — 두 방향을 다 닫아야 「덜 뺐다」와
     「엉뚱한 것을 뺐다」가 조용히 통과하지 않는다."""
     payload: Any = json.loads(document)
-    versions = [payload.pop(_VERSION_KEY)]
-    removed_keys = 0
-    sites = 0
-    for variant in payload[_VARIANTS_KEY]:
-        versions.append(variant.pop(_VERSION_KEY))
-        anchored = variant[_ANCHOR_SITE_KEY]
-        for key in anchor_keys:
-            anchored.pop(key)
-            removed_keys += 1
-        leftover = sorted(_EVERY_ANCHOR_KEY & set(anchored))
-        if leftover:
-            raise AssertionError(f"닻이 남았다 — 선언한 꼴 밖의 키: {leftover}")
-        sites += 1
-    if len(versions) != _VERSION_SITES:
-        raise AssertionError(
-            f"뺀 version 자리가 {_VERSION_SITES} 이 아니다: {versions}"
-        )
-    if sites != _ANCHOR_SITES:
-        raise AssertionError(f"뺀 닻 자리가 {_ANCHOR_SITES} 이 아니다: {sites}")
-    if removed_keys != sites * len(anchor_keys):
-        raise AssertionError(f"뺀 닻 키 수가 자리당 선언 수와 다르다: {removed_keys}")
+    _drop_version_and_anchors(payload, anchor_keys)
+    _only_the_declared_keys_went(json.loads(document), payload, anchor_keys)
     return json.dumps(
         payload, sort_keys=True, separators=(",", ":"), allow_nan=False
     ).encode("utf-8")
+
+
+def _drop_version_and_anchors(payload: Any, anchor_keys: tuple[str, ...]) -> None:
+    payload.pop(_VERSION_KEY)
+    for variant in payload[_VARIANTS_KEY]:
+        variant.pop(_VERSION_KEY)
+        anchored = variant[_ANCHOR_SITE_KEY]
+        for key in anchor_keys:
+            anchored.pop(key)
+
+
+def _only_the_declared_keys_went(
+    original: Any, filtered: Any, anchor_keys: tuple[str, ...]
+) -> None:
+    """원문과 결과를 **자리마다** 견준다 — 선언한 키 말고는 아무것도 움직이지 않았다."""
+    _keys_minus(filtered, original, {_VERSION_KEY}, "뿌리")
+    variants = original[_VARIANTS_KEY]
+    if len(variants) != _ANCHOR_SITES:
+        raise AssertionError(f"판이 {_ANCHOR_SITES} 이 아니다: {len(variants)}")
+    pairs = list(zip(variants, filtered[_VARIANTS_KEY], strict=True))
+    for index, (before, after) in enumerate(pairs):
+        _keys_minus(after, before, {_VERSION_KEY}, f"판 {index}")
+        _keys_minus(
+            after[_ANCHOR_SITE_KEY],
+            before[_ANCHOR_SITE_KEY],
+            set(anchor_keys),
+            f"판 {index} 의 닻 자리",
+        )
+    dropped = sum(
+        _VERSION_KEY in before and _VERSION_KEY not in after
+        for before, after in [(original, filtered), *pairs]
+    )
+    if dropped != _VERSION_SITES:
+        raise AssertionError(
+            f"version 이 빠진 자리가 {_VERSION_SITES} 이 아니다: {dropped}"
+        )
+    leftover = sorted(
+        key
+        for variant in filtered[_VARIANTS_KEY]
+        for key in _EVERY_ANCHOR_KEY & set(variant[_ANCHOR_SITE_KEY])
+    )
+    if leftover:
+        raise AssertionError(f"닻이 남았다 — 선언한 꼴 밖의 키: {leftover}")
+
+
+def _keys_minus(after: Any, before: Any, removed: set[str], where: str) -> None:
+    expected = set(before) - removed
+    if set(after) != expected:
+        raise AssertionError(
+            f"{where} 에서 선언 밖의 키가 움직였다 — 더 빠진 것 "
+            f"{sorted(expected - set(after))} · 더 생긴 것 {sorted(set(after) - expected)}"
+        )
