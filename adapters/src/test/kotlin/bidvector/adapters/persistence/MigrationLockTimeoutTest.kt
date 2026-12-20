@@ -2,6 +2,7 @@ package bidvector.adapters.persistence
 
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.flywaydb.core.Flyway
 import org.flywaydb.core.api.FlywayException
@@ -94,6 +95,10 @@ private val VERSIONS_TOUCHING_EXISTING_TABLES = setOf(18, 19, 24, 25, 26, 27, 28
 private val VERSIONS_DECLARING_WITHOUT_TOUCHING = setOf(23, 31, 32)
 
 private val SQL_LINE_COMMENT = Regex("--[^\n]*")
+
+/** 금지 꼴 — 한 문장(`;` 앞) 안의 `DROP … IF EXISTS`. 아래 상수는 그 음성 대조(오늘 다섯 파일의 주석)다. */
+private val DROP_IF_EXISTS = Regex("""\bDROP\b[^;]*?\bIF\s+EXISTS\b""", RegexOption.IGNORE_CASE)
+private const val CONVENTION_MENTION = "-- DROP CONSTRAINT IF EXISTS 는 붙이지 않는다"
 private val CREATE_TABLE_TARGET =
     Regex("""CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)""", RegexOption.IGNORE_CASE)
 private val ALTER_TABLE_TARGET =
@@ -348,6 +353,31 @@ class MigrationLockTimeoutTest {
         // ④ 관례 경계가 사실인가 — 그 아래에도 건드린 파일이 있고(여덟), 선언은 0 이다.
         touching.filterNot(inConvention).size shouldBe 8
         declaring.filterNot(inConvention) shouldBe emptyList()
+    }
+
+    /**
+     * **`DROP … IF EXISTS` 를 쓰지 않는다 — 관례 lint**(M19/19D vr L-3). 이름이 틀린 채 그 꼴로 지난
+     * `DROP` 은 아무 일도 하지 않고 **성공해** 옛 제약이 남은 판을 만든다. 규약은 지금까지 주석뿐이었다.
+     *
+     * **잡는 것은 「규약을 잊은 저자」다** — 텍스트 술어라 일부러 피하는 저자(동적 SQL 로 글자를 잇는다 ·
+     * 블록 주석 뒤에 숨긴다)는 지나가고, 그 저자는 이 test 도 고칠 수 있다. 이름이 틀린 채 지난 제약은
+     * 뒤의 행동 test(표마다의 CHECK 수 · 기본 키 중복 선언)가 잡는다. Kotlin 의 `IGNORE_CASE` 는
+     * **유니코드 접기**라 ASCII 밖 글자까지 받는다 — 금지 쪽이라 넓은 편이 안전하다.
+     * `CREATE … IF NOT EXISTS` 로는 넓히지 않는다(오늘 0 건이고, 저장 절차 본문의 `IF EXISTS (SELECT …)`
+     * 오탐을 먼저 걷어야 한다).
+     */
+    @Test
+    fun `마이그레이션 전수에 DROP 의 IF EXISTS 가 없다 — 관례 lint`() {
+        val sources = migrationSources()
+
+        sources.filter { DROP_IF_EXISTS.containsMatchIn(it.statements) }.map { it.version } shouldBe emptyList()
+        // 비공허 — 전수에 `DROP` 문이 있다(모집단이 비면 위 등식이 아무것도 말하지 않는다).
+        sources.count { it.statements.contains("DROP", ignoreCase = true) } shouldBeGreaterThan 0
+        // 양성 대조 — 술어가 그 꼴을 실제로 지난다(공백이 여럿이어도).
+        DROP_IF_EXISTS.containsMatchIn("ALTER TABLE t DROP CONSTRAINT IF  EXISTS c;") shouldBe true
+        // 음성 대조 — 그 꼴이 아닌 `DROP`, 그리고 줄 주석을 걷은 뒤의 규약 언급은 잡지 않는다.
+        DROP_IF_EXISTS.containsMatchIn("ALTER TABLE t DROP CONSTRAINT c;") shouldBe false
+        DROP_IF_EXISTS.containsMatchIn(SQL_LINE_COMMENT.replace(CONVENTION_MENTION, "")) shouldBe false
     }
 
     /** `V26__…sql` 의 번호 — 파일 이름이 정본이고 Flyway 가 읽는 규칙과 같다. */
