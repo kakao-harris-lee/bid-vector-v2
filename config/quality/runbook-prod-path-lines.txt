@@ -38,6 +38,7 @@
 | ./tools/prod-opening-promote.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --first-week 2026-W41 --maturity-lag 28 --promote-mem 4g --heap 3g --repromote --award-cover-weeks 5
 | ./tools/prod-release.sh --tag "$REL" --state-dir /var/lib/bidvector-v2 --env-file /etc/bidvector-v2/prod.env # dry-run
 | ./tools/prod-sample-gauge.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2
+| ./tools/prod-snapshot-extract.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 --run-state-root /var/lib/bidvector-v2-run-state --output-root /var/lib/bidvector-v2-snapshots --first-week 2026-W41 --extract-mem 14g --heap 12g
 | ./tools/prod-release.sh --tag "$REL" --state-dir /var/lib/bidvector-v2 --env-file /etc/bidvector-v2/prod.env --apply # 빌드 + 게이트 + manifest
 | ./tools/prod-restore-check.sh --backup-dir /var/lib/bidvector-v2/backups/<백업 디렉터리>
 | ./tools/prod-rollback.sh --env-file /etc/bidvector-v2/prod.env --state-dir /var/lib/bidvector-v2 # dry-run
@@ -96,6 +97,7 @@
 | sudo chown "$USER" /etc/bidvector-v2/prod.env
 | sudo chown "$USER:$USER" /etc/bidvector-v2/relay.env
 | sudo install -d -m 2700 -o "$USER" -g 10001 /var/lib/bidvector-v2-run-state
+| sudo install -d -m 2700 -o "$USER" -g 10001 /var/lib/bidvector-v2-snapshots
 | sudo install -d -m 700 -o "$USER" /etc/bidvector-v2
 | sudo test -e /etc/bidvector-v2/koneps.env || sudo install -m 600 -o "$USER" -g "$USER" /dev/null /etc/bidvector-v2/koneps.env
 | sudo test -e /etc/bidvector-v2/prod.env || sudo install -m 600 -o "$USER" docker/prod.env.template /etc/bidvector-v2/prod.env

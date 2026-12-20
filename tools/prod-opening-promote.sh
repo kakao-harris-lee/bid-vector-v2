@@ -124,24 +124,11 @@ _usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root
 [ -n "$ENVF" ] && [ -n "$STATE" ] && [ -n "$RUN_STATE_ROOT" ] && [ -n "$FIRST_WEEK" ] \
   && [ -n "$MATURITY_LAG" ] && [ -n "$PROMOTE_MEM" ] && [ -n "$HEAP" ] || _die "$_usage" 3
 
-# `<수>g`·`<수>m` 을 MB 로 — host 문턱을 상수로 두지 않기 위해서다(16A0 선례와 같은 사유).
-# **두 값의 꼴을 같은 자리에서 묶는다**: 한쪽만 묶으면 다른 쪽의 오타가 JVM 의 불투명한 기동 실패가 된다.
-_mem_mb() {
-  local v="$1"
-  case "$v" in
-    *g | *G) [[ "${v%[gG]}" =~ ^[1-9][0-9]{0,3}$ ]] || return 1; echo $(( ${v%[gG]} * 1024 )) ;;
-    *m | *M) [[ "${v%[mM]}" =~ ^[1-9][0-9]{0,6}$ ]] || return 1; echo "${v%[mM]}" ;;
-    *) return 1 ;;
-  esac
-}
-PROMOTE_MEM_MB="$(_mem_mb "$PROMOTE_MEM")" \
-  || _die "--promote-mem 의 꼴을 모른다(<수>g 또는 <수>m): ${PROMOTE_MEM}" 3
-HEAP_MB="$(_mem_mb "$HEAP")" || _die "--heap 의 꼴을 모른다(<수>g 또는 <수>m): ${HEAP}" 3
-# **한도는 힙보다 커야 한다**(16A0 실측): `-Xmx` 를 올려도 cgroup 이 그 한도에서 **커널 SIGKILL** 로
-# 죽이며 그것은 Java `OutOfMemoryError` 가 아니라 137 이다(위 머리말 ④ 와 다른 축이다).
-# 값은 힙 + JVM 부대 비용(메타스페이스·코드 캐시·GC·스택·네이티브 버퍼)이다.
-[ "$PROMOTE_MEM_MB" -gt "$HEAP_MB" ] \
-  || _die "--promote-mem(${PROMOTE_MEM} = ${PROMOTE_MEM_MB}MB) 가 --heap(${HEAP} = ${HEAP_MB}MB) 보다 크지 않다 — cgroup 한도가 힙보다 작거나 같으면 JVM 이 OutOfMemoryError 가 아니라 커널 SIGKILL(137)로 죽고 그 종료는 러너의 어느 코드도 아니다(runbook §15)" 3
+# 크기 표기의 꼴(둘을 같은 자리에서)과 **한도 > 힙** 은 `tools/prod-env.sh` 의 공유 술어다(M16/16F-2 가
+# 뽑았다 — 추출 래퍼가 셋째 사용처이고, 축어 사본은 셸 중복 래칫이 센다). 갈리는 글자는 한도 플래그의
+# 이름과 runbook 자리뿐이고 문면·종료 갈래는 앞 판 그대로다.
+_prod_mem_pair --promote-mem "$PROMOTE_MEM" "$HEAP" "runbook §15" || _die "$_PROD_MEM_ERR" 3
+PROMOTE_MEM_MB="$_PROD_MEM_LIMIT_MB"
 
 [[ "$MATURITY_LAG" =~ ^[0-9]{1,3}$ ]] || _die "--maturity-lag 는 정수(일)다: ${MATURITY_LAG}" 3
 [ "$MATURITY_LAG" -ge "$OPENING_MATURITY_LAG_MIN" ] \
@@ -168,28 +155,10 @@ if [ "$REPROMOTE" = yes ]; then
 fi
 
 # ── 주 표기와 날짜 — 수집 래퍼와 **같은 유도**다 ──────────────────────────────
-# 1월 4일이 언제나 ISO 1주라는 성질 + 왕복 검증(`%G-W%V`). 사유는 수집 래퍼의 같은 절에 있다.
-_week_shape_ok() { [[ "$1" =~ ^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$ ]]; }
-
-_week_monday() {
-  local week="$1" year="${1%%-W*}" num="${1##*-W}" jan4 w1 mon
-  jan4="$(TZ=Asia/Seoul date -d "${year}-01-04" +%F 2>/dev/null)" || return 0
-  [ -n "$jan4" ] || return 0
-  w1="$(TZ=Asia/Seoul date -d "${jan4} -$(( $(TZ=Asia/Seoul date -d "$jan4" +%u) - 1 )) days" +%F 2>/dev/null)" || return 0
-  mon="$(TZ=Asia/Seoul date -d "${w1} +$(( (10#${num} - 1) * 7 )) days" +%F 2>/dev/null)" || return 0
-  [ "$(TZ=Asia/Seoul date -d "$mon" '+%G-W%V' 2>/dev/null)" = "$week" ] || return 0
-  printf '%s' "$mon"
-}
-
-_week_next() {
-  local mon
-  mon="$(_week_monday "$1")"
-  [ -n "$mon" ] || return 1
-  TZ=Asia/Seoul date -d "${mon} +7 days" '+%G-W%V'
-}
-
-_week_shape_ok "$FIRST_WEEK" || _die "--first-week 는 ISO 주 표기다(예: 2026-W41): ${FIRST_WEEK}" 3
-FIRST_MONDAY="$(_week_monday "$FIRST_WEEK")"
+# 1월 4일이 언제나 ISO 1주라는 성질 + 왕복 검증(`%G-W%V`). 사유는 수집 래퍼의 같은 절에 있고, 유도
+# 자신은 `tools/prod-env.sh` 의 공유 술어 셋이다(M16/16F-2 가 뽑았다 — 추출 래퍼가 셋째 사용처다).
+_prod_week_shape_ok "$FIRST_WEEK" || _die "--first-week 는 ISO 주 표기다(예: 2026-W41): ${FIRST_WEEK}" 3
+FIRST_MONDAY="$(_prod_week_monday "$FIRST_WEEK")"
 [ -n "$FIRST_MONDAY" ] || _die "--first-week 가 그 해에 없는 주다(${FIRST_WEEK})" 3
 [[ "$FIRST_MONDAY" > "$OPENING_FIRST_ALLOWED_MONDAY" || "$FIRST_MONDAY" = "$OPENING_FIRST_ALLOWED_MONDAY" ]] \
   || _die "--first-week 가 6G 창과 겹친다(${FIRST_WEEK} 월요일 ${FIRST_MONDAY} < ${OPENING_FIRST_ALLOWED_MONDAY}) — 수집 래퍼와 같은 거부다(OPEN-16A-6G-WINDOW-TOPUP)" 3
@@ -222,7 +191,7 @@ _repromote_select_week() {
   local week="$FIRST_WEEK" scanned=0 mon cover missing last
   while [ "$scanned" -lt "$OPENING_WEEK_SCAN_MAX" ]; do
     scanned=$(( scanned + 1 ))
-    mon="$(_week_monday "$week")"
+    mon="$(_prod_week_monday "$week")"
     [ -n "$mon" ] || _die "주 표기에서 월요일을 구하지 못했다: ${week}" 3
     # **평시를 앞서지 않는다** — 주는 시간 순이고 평시 표식은 앞가지이므로 여기서 멈추면 뒤의 주도 전부
     # 미마감이다.
@@ -231,7 +200,7 @@ _repromote_select_week() {
       exit 0
     fi
     if [ -e "$(_award_promoted_marker "$week")" ]; then
-      week="$(_week_next "$week")" || _die "다음 주 표기를 구하지 못했다(${week} 뒤)" 3
+      week="$(_prod_week_next "$week")" || _die "다음 주 표기를 구하지 못했다(${week} 뒤)" 3
       continue
     fi
     # 덮는 낙찰 주 `W..W+k` 가 전부 완결인가 — 하나라도 미완이면 고르지 않는다(덜 덮은 채 한 번만 올리면
@@ -242,7 +211,7 @@ _repromote_select_week() {
     for _ in $(seq 0 "$AWARD_COVER_WEEKS"); do
       if [ ! -e "$(_award_complete_marker "$cover")" ]; then missing="$cover"; break; fi
       last="$cover"
-      cover="$(_week_next "$cover")" || _die "다음 주 표기를 구하지 못했다(${cover} 뒤)" 3
+      cover="$(_prod_week_next "$cover")" || _die "다음 주 표기를 구하지 못했다(${cover} 뒤)" 3
     done
     if [ -n "$missing" ]; then
       echo "opening-promote: 재승격할 주가 없다 — 주 ${week} 를 덮는 낙찰 주 가운데 ${missing} 가 아직 미완이다(k=${AWARD_COVER_WEEKS} · 그 주의 낙찰 완결 표식이 없다). 낙찰 수집이 그 주에 닿으면 선다. 아무것도 쓰지 않았다"
@@ -267,7 +236,7 @@ SELECTED=""
 _scanned=0
 while [ "$_scanned" -lt "$OPENING_WEEK_SCAN_MAX" ]; do
   _scanned=$(( _scanned + 1 ))
-  _mon="$(_week_monday "$WEEK")"
+  _mon="$(_prod_week_monday "$WEEK")"
   [ -n "$_mon" ] || _die "주 표기에서 월요일을 구하지 못했다: ${WEEK}" 3
   _sun="$(TZ=Asia/Seoul date -d "${_mon} +6 days" +%F)" || _die "주의 일요일을 구하지 못했다: ${WEEK}" 3
   _ripe="$(TZ=Asia/Seoul date -d "${_sun} +${MATURITY_LAG} days" +%F)" || _die "성숙 기준일을 구하지 못했다: ${WEEK}" 3
@@ -276,7 +245,7 @@ while [ "$_scanned" -lt "$OPENING_WEEK_SCAN_MAX" ]; do
     exit 0
   fi
   if [ -e "$(_week_promoted_marker "$WEEK")" ]; then
-    WEEK="$(_week_next "$WEEK")" || _die "다음 주 표기를 구하지 못했다(${WEEK} 뒤)" 3
+    WEEK="$(_prod_week_next "$WEEK")" || _die "다음 주 표기를 구하지 못했다(${WEEK} 뒤)" 3
     continue
   fi
   SELECTED="$WEEK"
