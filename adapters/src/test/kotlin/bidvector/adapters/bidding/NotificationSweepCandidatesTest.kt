@@ -147,9 +147,8 @@ internal class NotificationSweepCandidatesTest : SweepCandidatesFixture() {
         val account = account("sweep-e2e")
         openCase(account, notice("SWEEP-X"), tomorrow)
 
-        val sweep =
-            sweep()
-        val first = sweep.run()
+        val runner = sweep()
+        val first = runner.run()
 
         first.casesRead shouldBe 1
         first.created shouldBe 1
@@ -158,7 +157,7 @@ internal class NotificationSweepCandidatesTest : SweepCandidatesFixture() {
         itemsOf(account).map { it.group.bidKind } shouldContainExactly listOf(NotificationBidKind.REAL)
 
         // **멱등하다** — 두 번째 실행은 같은 키를 갱신할 뿐 항목을 늘리지 않는다(NOTI-10 의 PK).
-        val second = sweep.run()
+        val second = runner.run()
         second.created shouldBe 0
         second.updated shouldBe 1
         itemsOf(account).size shouldBe 1
@@ -175,8 +174,7 @@ internal class NotificationSweepCandidatesTest : SweepCandidatesFixture() {
         val shared = notice("SWEEP-B2")
         openTwoKindsOn(account, shared)
 
-        val report =
-            sweep().run()
+        val report = sweep().run()
 
         report.casesRead shouldBe 2
         report.created shouldBe 2

@@ -4,6 +4,7 @@ import bidvector.bidding.BidStateTag
 import bidvector.workflow.notificationinbox.NotificationFact
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import java.time.Instant
 
@@ -188,11 +189,14 @@ class NoticeChangeSweepTest : NotificationSweepFixture() {
     fun `공고 취소 알림의 시각은 공고 행의 갱신 시각이다`() {
         val changedAt = kst(2026, 10, 30, 9, 30)
         val case = cancelled(updatedAt = changedAt, openedAt = kst(2026, 10, 20, 0, 0))
+        val laterSweep = kst(2026, 11, 1, 22, 0)
 
         sweepNotificationsFor(case, now, policy).single().occurredAt shouldBe changedAt
-        sweepNotificationsFor(case, kst(2026, 11, 1, 22, 0), policy).single().occurredAt shouldBe changedAt
-        // 음성 대조 — 달력일의 시작이었다면 두 값이 서로 달랐다.
-        (kst(2026, 10, 31, 0, 0) == kst(2026, 11, 1, 0, 0)) shouldBe false
+        sweepNotificationsFor(case, laterSweep, policy).single().occurredAt shouldBe changedAt
+        // 음성 대조 — 위 두 단언이 「달력일 시작」 가설을 가르려면 **두 훑기가 서로 다른 KST
+        // 달력일**이어야 한다. 그 전제를 **쓰는 두 순간에서 직접** 뽑는다: 손으로 적은 날짜 쌍은
+        // 둘째 훑기 시각을 같은 날로 옮기는 편집을 따라오지 못하고 그대로 초록이다.
+        kstDayOf(now) shouldNotBe kstDayOf(laterSweep)
     }
 
     /**

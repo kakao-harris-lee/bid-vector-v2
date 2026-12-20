@@ -46,6 +46,18 @@ abstract class NotificationSweepFixture {
             .atZone(zone)
             .toInstant()
 
+    /** 그 순간이 속한 **KST 달력일** — 창 판정의 단위다. 영역을 두 자리에 적지 않으려고 여기 둔다. */
+    protected fun kstDayOf(at: Instant): LocalDate = LocalDate.ofInstant(at, zone)
+
+    /**
+     * 건 하나.
+     *
+     * **[NotificationSweepCase.noticeCancelled] 의 기본값은 이 하네스에만 있다** — 데이터 클래스에는
+     * 없고, 그 KDoc 이 사유를 적는다(기본값을 두면 포트의 이중체가 그 칸을 묵시로 「취소 아님」으로
+     * 접는다). 여기서는 그 접기가 안전하다: 취소 축을 재는 test 는 값을 **명시로** 싣고, 생산
+     * 어댑터와 러너 test 의 손 생성자는 기본값이 없어 컴파일이 막는다. **공고 축이 하나 더 늘면
+     * 이 자리를 먼저 본다** — 그때는 순수 test 전부가 새 칸을 묵시로 접은 채 초록일 수 있다.
+     */
     protected fun case(
         state: BidStateTag = BidStateTag.WATCHING,
         deadlineAt: Instant? = null,

@@ -35,9 +35,6 @@ internal abstract class SweepCandidatesFixture : BidCaseDbFixture() {
     protected val tomorrow: Instant = Instant.parse("2026-10-22T05:00:00Z")
     protected val farFuture: Instant = Instant.parse("2026-12-01T05:00:00Z")
 
-    /** 이미 지난 마감 — 시간 창 셋과 개정 축의 「마감 미경과」가 모두 닫히는 자리다(M19/19D). */
-    protected val pastDeadline: Instant = Instant.parse("2026-10-20T05:00:00Z")
-
     protected fun candidates(horizon: Instant = now.plus(Duration.ofDays(policy.horizonDays + 1))) =
         JdbcNotificationSweepCandidates(dataSource()).candidates(now, horizon)
 

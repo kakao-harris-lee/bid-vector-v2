@@ -27,6 +27,13 @@ import java.time.Instant
  */
 internal class NoticeCancelSweepCandidatesTest : SweepCandidatesFixture() {
     /**
+     * 이미 지난 마감 — **시간 창 셋과 개정 축의 「마감 미경과」가 모두 닫히는 자리**다. 공용
+     * 하네스가 아니라 이 class 가 드는 이유는 그 성질이 취소 축에서만 쓰이기 때문이다(시간 창을
+     * 재는 쪽은 창 **안**의 마감이 필요하다).
+     */
+    private val pastDeadline: Instant = Instant.parse("2026-10-20T05:00:00Z")
+
+    /**
      * 재수집이 새 상태를 관측한 꼴 — 상태 축 변경은 **새 관측을 동반해야 한다**(V2 의 신선도
      * 가드). 손으로 `status` 만 바꾸는 `UPDATE` 는 거부되므로 이 하네스가 production 과 같은
      * 모양을 만든다. 그 `UPDATE` 가 트리거로 `revision` 과 `updated_at` 을 함께 올린다.
