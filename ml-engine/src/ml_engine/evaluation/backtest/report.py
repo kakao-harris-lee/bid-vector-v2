@@ -4,8 +4,9 @@
 구분자 `(",", ":")` · `allow_nan=False`. 같은 스냅숏·같은 정책 version·같은 seed 면
 **바이트 동일**한 JSON 이 나와야 한다(위협 모델 ③ 재현).
 
-싣는 것: 정책 version 과 checksum · 스냅숏 id 와 sha256 · 표본 목록 sha256 · P-4 적합도
-실측 · 제외 사유별 계수(0건 포함) · 창별 결과와 제외된 창 · 전략별 판정과 필요 표본 수.
+싣는 것: 정책 version 과 checksum · **스냅숏마다의 닻 목록**(id · 행 수 · 행 해시 · 표본
+목록 해시) · P-4 적합도 실측 · 제외 사유별 계수(0건 포함) · 창별 결과와 제외된 창 ·
+전략별 판정과 필요 표본 수.
 **싣지 않는 것**: 공고 식별자(집계만 나간다, D-6G-9).
 """
 
@@ -15,6 +16,7 @@ import hashlib
 import json
 from collections.abc import Sequence
 
+from ml_engine.evaluation.backtest.combine import SnapshotAnchor
 from ml_engine.evaluation.backtest.fit import FitResult
 from ml_engine.evaluation.backtest.reasons import ProducerExclusionReason
 from ml_engine.evaluation.backtest.records import (
@@ -33,14 +35,26 @@ from ml_engine.evaluation.backtest.verdict import (
 from ml_engine.evaluation.backtest.windows import WindowExclusion
 from ml_engine.registry.artifact import JsonValue
 
-VERDICT_SCHEMA_VERSION = "strategy-backtest-verdict-v1"
+VERDICT_SCHEMA_VERSION = "strategy-backtest-verdict-v2"
+"""v2(M16/16F-1 D-7) — 스냅숏 닻이 **목록**이 됐다. 채점이 스냅숏 여럿을 받으므로
+`snapshot_id`·`rows_sha256`·`sample_list_sha256` 낱개 키 셋이 `snapshots` 한 키의
+항목들로 바뀐다. 나머지 키는 이름도 값의 뜻도 v1 그대로다."""
+
+
+def _anchor(anchor: SnapshotAnchor) -> dict[str, JsonValue]:
+    return {
+        "snapshot_id": anchor.snapshot_id,
+        "row_count": anchor.row_count,
+        "rows_sha256": anchor.rows_sha256,
+        "sample_list_sha256": anchor.sample_list_sha256,
+    }
 
 
 def _snapshot(record: SnapshotRecord) -> dict[str, JsonValue]:
     return {
-        "snapshot_id": record.snapshot_id,
-        "rows_sha256": record.rows_sha256,
-        "sample_list_sha256": record.sample_list_sha256,
+        # 채점에 들어간 스냅숏마다 한 항목(D-7). 차례는 합치는 자리가 id 로 정하므로
+        # 인자 차례가 이 바이트에 닿지 않는다.
+        "snapshots": [_anchor(anchor) for anchor in record.sources],
         "sample_size": record.sample_size,
         "sample_divisions": list(record.sample_divisions),
         # D-6G-66 — 문턱의 출처(확정 범위)와, 그 범위에서 **행이 오지 않은** 업무.
