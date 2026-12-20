@@ -768,6 +768,97 @@ _prod_host_headroom() {
   return 0
 }
 
+# ---------------------------------------------------------------------------
+# M16/16F-2 — **메모리 짝과 ISO 주 유도**. 둘 다 일회 러너 래퍼들이 **축어로** 들고 있던 블록이고
+# (셸 중복 래칫이 그 반복을 짝의 수로 센다 — 한도를 올리지 않는 길은 뽑는 것 하나다) 새 추출 래퍼가
+# 셋째 사용처다. 옮기면서 거동은 바꾸지 않는다: 문면도 갈래도 호출자가 쓰던 그대로이고, 래퍼마다
+# 갈리는 글자(한도 플래그 이름 · runbook 참조)만 **인자로** 받는다.
+#
+# 전제: 이 파일을 `source` 한 bash 셸이다(`[[ … =~ … ]]` 를 쓴다). 실패는 `_die` 가 아니라 `return 1`
+# 과 사유 변수이고, 끊는 자리는 호출자다(이 파일의 관례).
+# ---------------------------------------------------------------------------
+
+# <없을 때의 쓰임> <깨졌을 때의 꼬리> → `jq` 가 **있고 도는가**. 실패는 1 과 `_PROD_JQ_ERR`.
+#
+# **도구가 깨진 것을 「그 파일이 깨졌다」로 읽으면 운영자가 엉뚱한 파일을 들여다본다** — cr R-1 이
+# `_prod_second_env_ok` 에 세운 문턱이고, M16/16F-2 cr M-1 이 추출 래퍼에서 같은 부류를 다시 들었다
+# (그쪽은 완결된 주의 표본 범위 기록을 `jq` 로 판정한다). 그래서 `jq` 로 **무엇을 판정하든** 그 판정
+# **앞**에 이 두 줄이 선다. 갈리는 것은 문면 두 조각뿐이라 인자로 받는다 — 사본을 두면 한쪽만
+# 고쳐지는 날이 온다.
+_prod_jq_usable() {
+  _PROD_JQ_ERR=""
+  command -v jq >/dev/null 2>&1 || {
+    _PROD_JQ_ERR="jq 가 필요하다 — $1"
+    return 1
+  }
+  printf '{}' | jq -e . >/dev/null 2>&1 || {
+    _PROD_JQ_ERR="jq 가 가장 단순한 JSON 도 읽지 못한다 — 도구가 깨졌다($2)"
+    return 1
+  }
+  return 0
+}
+
+# <크기 표기> → MB 를 표준 출력으로. `<수>g`·`<수>m` 만 받는다(그 밖은 1). host 문턱을 상수로 두지
+# 않기 위해서다(16A0 선례).
+_prod_mem_mb() {
+  local v="$1"
+  case "$v" in
+    *g | *G) [[ "${v%[gG]}" =~ ^[1-9][0-9]{0,3}$ ]] || return 1; echo $(( ${v%[gG]} * 1024 )) ;;
+    *m | *M) [[ "${v%[mM]}" =~ ^[1-9][0-9]{0,6}$ ]] || return 1; echo "${v%[mM]}" ;;
+    *) return 1 ;;
+  esac
+}
+
+# <한도 플래그 이름> <한도 값> <힙 값> <runbook 참조> → `_PROD_MEM_LIMIT_MB`. 실패는 1 과 `_PROD_MEM_ERR`.
+# 힙의 MB 는 **이 함수 안에서만** 쓴다(세 문면과 비교 하나) — 호출자 둘 다 읽지 않으므로 전역으로
+# 내보내지 않는다(cr N-2: 아무도 읽지 않는 출력은 다음 사람에게 계약처럼 읽힌다).
+#
+# **두 값의 꼴을 같은 자리에서 묶는다**: 한쪽만 묶으면 다른 쪽의 오타가 JVM 의 불투명한 기동 실패가
+# 된다. **한도는 힙보다 커야 한다**(16A0 실측): `-Xmx` 를 올려도 cgroup 이 그 한도에서 **커널 SIGKILL**
+# 로 죽이며 그것은 Java `OutOfMemoryError` 가 아니라 137 이다. 값은 힙 + JVM 부대 비용(메타스페이스·
+# 코드 캐시·GC·스택·네이티브 버퍼)이다.
+_prod_mem_pair() {
+  local flag="$1" limit="$2" heap="$3" runbook="$4" heap_mb
+  _PROD_MEM_ERR=""
+  if ! _PROD_MEM_LIMIT_MB="$(_prod_mem_mb "$limit")"; then
+    _PROD_MEM_ERR="${flag} 의 꼴을 모른다(<수>g 또는 <수>m): ${limit}"
+    return 1
+  fi
+  if ! heap_mb="$(_prod_mem_mb "$heap")"; then
+    _PROD_MEM_ERR="--heap 의 꼴을 모른다(<수>g 또는 <수>m): ${heap}"
+    return 1
+  fi
+  if [ "$_PROD_MEM_LIMIT_MB" -le "$heap_mb" ]; then
+    _PROD_MEM_ERR="${flag}(${limit} = ${_PROD_MEM_LIMIT_MB}MB) 가 --heap(${heap} = ${heap_mb}MB) 보다 크지 않다 — cgroup 한도가 힙보다 작거나 같으면 JVM 이 OutOfMemoryError 가 아니라 커널 SIGKILL(137)로 죽고 그 종료는 러너의 어느 코드도 아니다(${runbook})"
+    return 1
+  fi
+  return 0
+}
+
+# <주 표기> → ISO 주 표기의 **꼴**인가. 열거가 아니라 모양이고, 달력 왕복은 아래가 진다.
+_prod_week_shape_ok() { [[ "$1" =~ ^[0-9]{4}-W(0[1-9]|[1-4][0-9]|5[0-3])$ ]]; }
+
+# <주 표기> → 그 주의 월요일(`YYYY-MM-DD`). **그 해에 없는 주면 빈 출력**이다(호출자가 그 빈 값을
+# 거절로 읽는다 — 꼴 정규식은 `2027-W53` 을 통과시키므로 달력을 읽는 자리는 이 왕복 하나다).
+# 1월 4일이 언제나 ISO 1주라는 성질 + `%G-W%V` 왕복 검증.
+_prod_week_monday() {
+  local week="$1" year="${1%%-W*}" num="${1##*-W}" jan4 w1 mon
+  jan4="$(TZ=Asia/Seoul date -d "${year}-01-04" +%F 2>/dev/null)" || return 0
+  [ -n "$jan4" ] || return 0
+  w1="$(TZ=Asia/Seoul date -d "${jan4} -$(( $(TZ=Asia/Seoul date -d "$jan4" +%u) - 1 )) days" +%F 2>/dev/null)" || return 0
+  mon="$(TZ=Asia/Seoul date -d "${w1} +$(( (10#${num} - 1) * 7 )) days" +%F 2>/dev/null)" || return 0
+  [ "$(TZ=Asia/Seoul date -d "$mon" '+%G-W%V' 2>/dev/null)" = "$week" ] || return 0
+  printf '%s' "$mon"
+}
+
+# <주 표기> → 다음 주의 표기. 월요일을 구하지 못하면 1(호출자가 끊는다).
+_prod_week_next() {
+  local mon
+  mon="$(_prod_week_monday "$1")"
+  [ -n "$mon" ] || return 1
+  TZ=Asia/Seoul date -d "${mon} +7 days" '+%G-W%V'
+}
+
 # **잠금의 자리는 환경에서 오지 않는다 — 고정 절대 경로다.** 앞 판은 `${TMPDIR:-/tmp}` 였고, `TMPDIR`
 # 이 서로 다른 두 셸은 **다른 파일을 잠갔다** — 같은 프로젝트의 동시 반입이 환경 문자열 하나로 다시
 # 열렸다(v V4-1). systemd unit 의 `PrivateTmp=yes` 도 같은 꼴이다. 그 설정이 가리는 것은 `/tmp` 와
@@ -1032,12 +1123,8 @@ _prod_second_env_ok() {
   esac
   # **`jq` 도 같은 문턱을 받는다**(cr R-1). 아래 키 집합 조회는 compose 와 `jq` 두 도구를 지나는데,
   # `jq` 가 깨진 것을 「그 파일이 깨졌다」로 읽으면 운영자가 엉뚱한 파일을 들여다본다.
-  command -v jq >/dev/null 2>&1 || {
-    _PROD_SECOND_ENV_ERR="jq 가 필요하다 — ${label} 의 키 집합을 compose 출력에서 뽑는 데 쓴다"
-    return 1
-  }
-  printf '{}' | jq -e . >/dev/null 2>&1 || {
-    _PROD_SECOND_ENV_ERR="jq 가 가장 단순한 JSON 도 읽지 못한다 — 도구가 깨졌다(${label} 의 일이 아니다)"
+  _prod_jq_usable "${label} 의 키 집합을 compose 출력에서 뽑는 데 쓴다" "${label} 의 일이 아니다" || {
+    _PROD_SECOND_ENV_ERR="$_PROD_JQ_ERR"
     return 1
   }
   # **경로에도 `$` 를 쓰지 않는다**(v M-1). 경로는 stub YAML 의 **값**으로 들어가고 compose 는 그 값을
@@ -1124,6 +1211,11 @@ _prod_second_env_ok() {
 # 것은 호출자다 — 래퍼마다 전제 실패의 수가 자기 표에서 온다.
 _PROD_RUN_STATE_BRANCH_LABEL="실행 상태 갈래 디렉터리"
 _PROD_RUN_STATE_LEAF_LABEL="잎 디렉터리"
+# **root 의 이름과 그 인자의 플래그도 호출자가 고친다**(M16/16F-2). 추출 래퍼는 같은 모양의 뿌리를
+# **둘** 쓴다(실행 상태 · 출력) — 술어를 사본으로 두지 않고 뿌리만 바꿔 두 번 부르므로, 거절 문면이
+# 어느 뿌리의 것인지 이 둘이 말한다. 기본값은 옮기기 전의 축어 그대로다(형제 래퍼의 거동 0).
+_PROD_RUN_STATE_ROOT_LABEL="실행 상태 root"
+_PROD_RUN_STATE_ROOT_FLAG="--run-state-root"
 # 처방 문면이 가리키는 runbook 자리 — 선행 단계(소유·권한을 세우는 한 번)와 인자 축이 다른 절이다.
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §14.1"
 _PROD_RUN_STATE_RUNBOOK_ARG="runbook §14 ①"
@@ -1179,7 +1271,7 @@ _prod_run_state_gid_matches_root() {
   g="$(stat -c '%g' "$1" 2>/dev/null || true)"
   [ -n "$g" ] || { _PROD_RUN_STATE_ERR="${2}의 group 을 읽지 못했다: ${1}"; return 1; }
   [ "$g" = "$_PROD_RUN_STATE_GID" ] || {
-    _PROD_RUN_STATE_ERR="${2}의 group 이 실행 상태 root 의 group 과 다르다(${1} gid=${g} ≠ root gid=${_PROD_RUN_STATE_GID}) — 컨테이너는 그 group 으로 원장에 쓴다. 틀린 group 으로 이미 만들어진 자리는 **비트를 다시 세워도 고쳐지지 않는다**(러너가 기동에서 죽고 종료는 1 이다). 'sudo chgrp -R ${_PROD_RUN_STATE_GID} ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    _PROD_RUN_STATE_ERR="${2}의 group 이 ${_PROD_RUN_STATE_ROOT_LABEL} 의 group 과 다르다(${1} gid=${g} ≠ root gid=${_PROD_RUN_STATE_GID}) — 컨테이너는 그 group 으로 원장에 쓴다. 틀린 group 으로 이미 만들어진 자리는 **비트를 다시 세워도 고쳐지지 않는다**(러너가 기동에서 죽고 종료는 1 이다). 'sudo chgrp -R ${_PROD_RUN_STATE_GID} ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
     return 1
   }
   return 0
@@ -1194,25 +1286,25 @@ _prod_run_state_root_ok() {
   local raw="$1" mode
   case "$raw" in
     /*) ;;
-    *) _PROD_RUN_STATE_ERR="--run-state-root 는 절대 경로다(상대 경로는 부른 자리에 따라 다른 자리를 가리킨다): ${raw}"; return 1 ;;
+    *) _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_FLAG} 는 절대 경로다(상대 경로는 부른 자리에 따라 다른 자리를 가리킨다): ${raw}"; return 1 ;;
   esac
   # **`:` 는 붙임 문법이다** — root 에 그 글자가 있으면 `-v` 인자가 둘째 붙임이나 `:ro` 같은 옵션을
   # 실어 붙임의 **뜻**을 바꿀 수 있다. `_prod_config_surface_ok` 는 `config` 출력을 보므로 이 자리를
   # 보지 못한다(그 사실이 이 거절의 사유다 — 「경계로 처리」가 아니라 여기서 닫는다).
   case "$raw" in
-    *:*) _PROD_RUN_STATE_ERR="--run-state-root 에 ':' 가 있다 — 그 글자는 docker 의 붙임 문법이라 둘째 붙임·옵션을 만들 수 있다. ':' 없는 자리에 둔다: ${raw}"; return 1 ;;
+    *:*) _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_FLAG} 에 ':' 가 있다 — 그 글자는 docker 의 붙임 문법이라 둘째 붙임·옵션을 만들 수 있다. ':' 없는 자리에 둔다: ${raw}"; return 1 ;;
   esac
   # **만들지 않는다** — 경로를 잘못 대면 상한 회계가 0 에서 다시 서고(러너도 같은 사유로 디렉터리를
   # 만들지 않는다) 운영자는 그것을 알 길이 없다. 소유·권한을 세우는 것은 운영자의 한 번이다.
   [ -d "$raw" ] || {
-    _PROD_RUN_STATE_ERR="실행 상태 root 가 없거나 디렉터리가 아니다: ${raw} — 만들지 않는다(경로를 잘못 대면 상한 회계가 0 에서 다시 선다). ${_PROD_RUN_STATE_RUNBOOK_ARG} 이 그 자리를 만든다"
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 가 없거나 디렉터리가 아니다: ${raw} — 만들지 않는다(경로를 잘못 대면 상한 회계가 0 에서 다시 선다). ${_PROD_RUN_STATE_RUNBOOK_ARG} 이 그 자리를 만든다"
     return 1
   }
   _PROD_RUN_STATE_ABS="$(readlink -f "$raw" 2>/dev/null || true)"
-  [ -n "$_PROD_RUN_STATE_ABS" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 절대 경로를 구하지 못했다: ${raw}"; return 1; }
-  _prod_run_state_outside_repository "$_PROD_RUN_STATE_ABS" "실행 상태 root" "${raw}" || return 1
+  [ -n "$_PROD_RUN_STATE_ABS" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 의 절대 경로를 구하지 못했다: ${raw}"; return 1; }
+  _prod_run_state_outside_repository "$_PROD_RUN_STATE_ABS" "$_PROD_RUN_STATE_ROOT_LABEL" "${raw}" || return 1
   case "$_PROD_RUN_STATE_ABS" in
-    *:*) _PROD_RUN_STATE_ERR="실행 상태 root 의 실경로에 ':' 가 있다 — 붙임 문법이라 받지 않는다: ${_PROD_RUN_STATE_ABS}"; return 1 ;;
+    *:*) _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 의 실경로에 ':' 가 있다 — 붙임 문법이라 받지 않는다: ${_PROD_RUN_STATE_ABS}"; return 1 ;;
   esac
   # **root 도 술어 안이다**(M15/15V D-15V-1 · cr M-1 · vr L-h). 앞 판은 root 에 대해 `-d`·실경로·`:`·
   # 저장소 포함만 보고 **mode 를 한 번도 읽지 않았다.** 그런데 한 층 아래에는 같은 비트 셋을 재고 그
@@ -1226,24 +1318,24 @@ _prod_run_state_root_ok() {
   # **「정확히 2700」으로 조이지 않는다**(과잉 금지) — 필요한 것은 비트 **셋**이고, 운영자가 group
   # 읽기를 여는 것까지 막을 근거가 없다.
   mode="$(_prod_run_state_mode "$_PROD_RUN_STATE_ABS")"
-  [ -n "$mode" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 권한을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
+  [ -n "$mode" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 의 권한을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
   [ "$(( 8#${mode} & 8#2000 ))" -eq $(( 8#2000 )) ] || {
-    _PROD_RUN_STATE_ERR="실행 상태 root 에 setgid 가 없다(${raw} mode=${mode}) — 그 비트가 group 을 아래 두 층으로 잇는다. 없으면 두 층이 이 래퍼의 group 으로 생겨 컨테이너가 원장에 쓰지 못하고 러너가 기동에서 죽는다(종료 1 — 전제 실패와 섞인다). ${_PROD_RUN_STATE_RUNBOOK_SETUP} 의 'sudo install -d -m 2700 -o \"\$USER\" -g <이미지 gid>' 로 다시 만든다"
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 에 setgid 가 없다(${raw} mode=${mode}) — 그 비트가 group 을 아래 두 층으로 잇는다. 없으면 두 층이 이 래퍼의 group 으로 생겨 컨테이너가 원장에 쓰지 못하고 러너가 기동에서 죽는다(종료 1 — 전제 실패와 섞인다). ${_PROD_RUN_STATE_RUNBOOK_SETUP} 의 'sudo install -d -m 2700 -o \"\$USER\" -g <이미지 gid>' 로 다시 만든다"
     return 1
   }
   [ "$(( 8#${mode: -3} & 8#020 ))" -eq 0 ] || {
-    _PROD_RUN_STATE_ERR="실행 상태 root 에 group 쓰기가 열려 있다(${raw} mode=${mode}) — 이 자리에 쓸 수 있으면 갈래 디렉터리를 **바꿔칠 수 있고** 그 순간 호출 상한 회계가 0 에서 다시 선다. group 쓰기가 필요한 자리는 **${_PROD_RUN_STATE_LEAF_LABEL} 하나**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 에 group 쓰기가 열려 있다(${raw} mode=${mode}) — 이 자리에 쓸 수 있으면 갈래 디렉터리를 **바꿔칠 수 있고** 그 순간 호출 상한 회계가 0 에서 다시 선다. group 쓰기가 필요한 자리는 **${_PROD_RUN_STATE_LEAF_LABEL} 하나**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
     return 1
   }
   [ "$(( 8#${mode: -3} & 8#002 ))" -eq 0 ] || {
-    _PROD_RUN_STATE_ERR="실행 상태 root 에 other 쓰기가 열려 있다(${raw} mode=${mode}) — 위와 같은 바꿔치기를 누구에게나 허락한다. 'sudo chmod 2700 ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+    _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 에 other 쓰기가 열려 있다(${raw} mode=${mode}) — 위와 같은 바꿔치기를 누구에게나 허락한다. 'sudo chmod 2700 ${_PROD_RUN_STATE_ABS}' 뒤에 다시(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
     return 1
   }
   # **root 의 gid 는 아래 두 층의 기대값이다**(D-15V-3). 운영자가 선행 단계에서 정한 값이고 `stat` 으로
   # 권한 없이 읽힌다 — 그 값과 두 층의 gid 가 같은지를 생성 뒤에 **등식으로** 잰다(비트의 유무가 아니라
   # 결과를 본다). 「그 gid 가 app 이미지의 gid 인가」는 이미지 조회가 필요해 OPEN 으로 남는다.
   _PROD_RUN_STATE_GID="$(stat -c '%g' "$_PROD_RUN_STATE_ABS" 2>/dev/null || true)"
-  [ -n "$_PROD_RUN_STATE_GID" ] || { _PROD_RUN_STATE_ERR="실행 상태 root 의 group 을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
+  [ -n "$_PROD_RUN_STATE_GID" ] || { _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_LABEL} 의 group 을 읽지 못했다: ${_PROD_RUN_STATE_ABS}"; return 1; }
   return 0
 }
 
@@ -1332,7 +1424,7 @@ _prod_run_state_prepare() {
   case "$real/" in
     "$_PROD_RUN_STATE_ABS"/*) ;;
     *)
-      _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 실경로가 실행 상태 root 밖이다(${leaf} → ${real} · root ${_PROD_RUN_STATE_ABS}) — 심링크로 붙임의 원천을 root 밖으로 옮긴 자리다. 그 심링크를 걷은 뒤 다시"
+      _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_LEAF_LABEL}의 실경로가 ${_PROD_RUN_STATE_ROOT_LABEL} 밖이다(${leaf} → ${real} · root ${_PROD_RUN_STATE_ABS}) — 심링크로 붙임의 원천을 root 밖으로 옮긴 자리다. 그 심링크를 걷은 뒤 다시"
       return 1 ;;
   esac
   # **붙이는 것은 실경로다** — 재는 자리와 붙는 자리가 같아야 한다(둘째 env 파일의 경로 축과 같은 규율).
@@ -1371,7 +1463,7 @@ _prod_run_state_root_not_branch() { # <원문 root> <해소된 실경로> → 0/
     for cand in "$(basename -- "${raw%/}")" "${real:+$(basename -- "$real")}"; do
       [ -n "$cand" ] || continue
       if [ "$cand" = "$b" ]; then
-        _PROD_RUN_STATE_ERR="--run-state-root 가 갈래 디렉터리를 가리킨다(${raw}$([ -n "$real" ] && [ "$real" != "$raw" ] && printf ' → %s' "$real")) — 그 아래에 또 갈래를 만들면 한 층 밀린 자리가 생겨 조상의 모드·gid 전제가 다른 디렉터리를 가리키고, 표식이 없는 그 자리에서 캠페인이 시작 주부터 다시 걷는다. root 는 갈래들의 **부모**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
+        _PROD_RUN_STATE_ERR="${_PROD_RUN_STATE_ROOT_FLAG} 가 갈래 디렉터리를 가리킨다(${raw}$([ -n "$real" ] && [ "$real" != "$raw" ] && printf ' → %s' "$real")) — 그 아래에 또 갈래를 만들면 한 층 밀린 자리가 생겨 조상의 모드·gid 전제가 다른 디렉터리를 가리키고, 표식이 없는 그 자리에서 캠페인이 시작 주부터 다시 걷는다. root 는 갈래들의 **부모**다(${_PROD_RUN_STATE_RUNBOOK_SETUP})"
         return 1
       fi
     done
