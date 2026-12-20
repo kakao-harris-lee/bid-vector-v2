@@ -778,6 +778,26 @@ _prod_host_headroom() {
 # 과 사유 변수이고, 끊는 자리는 호출자다(이 파일의 관례).
 # ---------------------------------------------------------------------------
 
+# <없을 때의 쓰임> <깨졌을 때의 꼬리> → `jq` 가 **있고 도는가**. 실패는 1 과 `_PROD_JQ_ERR`.
+#
+# **도구가 깨진 것을 「그 파일이 깨졌다」로 읽으면 운영자가 엉뚱한 파일을 들여다본다** — cr R-1 이
+# `_prod_second_env_ok` 에 세운 문턱이고, M16/16F-2 cr M-1 이 추출 래퍼에서 같은 부류를 다시 들었다
+# (그쪽은 완결된 주의 표본 범위 기록을 `jq` 로 판정한다). 그래서 `jq` 로 **무엇을 판정하든** 그 판정
+# **앞**에 이 두 줄이 선다. 갈리는 것은 문면 두 조각뿐이라 인자로 받는다 — 사본을 두면 한쪽만
+# 고쳐지는 날이 온다.
+_prod_jq_usable() {
+  _PROD_JQ_ERR=""
+  command -v jq >/dev/null 2>&1 || {
+    _PROD_JQ_ERR="jq 가 필요하다 — $1"
+    return 1
+  }
+  printf '{}' | jq -e . >/dev/null 2>&1 || {
+    _PROD_JQ_ERR="jq 가 가장 단순한 JSON 도 읽지 못한다 — 도구가 깨졌다($2)"
+    return 1
+  }
+  return 0
+}
+
 # <크기 표기> → MB 를 표준 출력으로. `<수>g`·`<수>m` 만 받는다(그 밖은 1). host 문턱을 상수로 두지
 # 않기 위해서다(16A0 선례).
 _prod_mem_mb() {
@@ -789,26 +809,27 @@ _prod_mem_mb() {
   esac
 }
 
-# <한도 플래그 이름> <한도 값> <힙 값> <runbook 참조> → `_PROD_MEM_LIMIT_MB`·`_PROD_MEM_HEAP_MB`.
-# 실패는 1 과 `_PROD_MEM_ERR`.
+# <한도 플래그 이름> <한도 값> <힙 값> <runbook 참조> → `_PROD_MEM_LIMIT_MB`. 실패는 1 과 `_PROD_MEM_ERR`.
+# 힙의 MB 는 **이 함수 안에서만** 쓴다(세 문면과 비교 하나) — 호출자 둘 다 읽지 않으므로 전역으로
+# 내보내지 않는다(cr N-2: 아무도 읽지 않는 출력은 다음 사람에게 계약처럼 읽힌다).
 #
 # **두 값의 꼴을 같은 자리에서 묶는다**: 한쪽만 묶으면 다른 쪽의 오타가 JVM 의 불투명한 기동 실패가
 # 된다. **한도는 힙보다 커야 한다**(16A0 실측): `-Xmx` 를 올려도 cgroup 이 그 한도에서 **커널 SIGKILL**
 # 로 죽이며 그것은 Java `OutOfMemoryError` 가 아니라 137 이다. 값은 힙 + JVM 부대 비용(메타스페이스·
 # 코드 캐시·GC·스택·네이티브 버퍼)이다.
 _prod_mem_pair() {
-  local flag="$1" limit="$2" heap="$3" runbook="$4"
+  local flag="$1" limit="$2" heap="$3" runbook="$4" heap_mb
   _PROD_MEM_ERR=""
   if ! _PROD_MEM_LIMIT_MB="$(_prod_mem_mb "$limit")"; then
     _PROD_MEM_ERR="${flag} 의 꼴을 모른다(<수>g 또는 <수>m): ${limit}"
     return 1
   fi
-  if ! _PROD_MEM_HEAP_MB="$(_prod_mem_mb "$heap")"; then
+  if ! heap_mb="$(_prod_mem_mb "$heap")"; then
     _PROD_MEM_ERR="--heap 의 꼴을 모른다(<수>g 또는 <수>m): ${heap}"
     return 1
   fi
-  if [ "$_PROD_MEM_LIMIT_MB" -le "$_PROD_MEM_HEAP_MB" ]; then
-    _PROD_MEM_ERR="${flag}(${limit} = ${_PROD_MEM_LIMIT_MB}MB) 가 --heap(${heap} = ${_PROD_MEM_HEAP_MB}MB) 보다 크지 않다 — cgroup 한도가 힙보다 작거나 같으면 JVM 이 OutOfMemoryError 가 아니라 커널 SIGKILL(137)로 죽고 그 종료는 러너의 어느 코드도 아니다(${runbook})"
+  if [ "$_PROD_MEM_LIMIT_MB" -le "$heap_mb" ]; then
+    _PROD_MEM_ERR="${flag}(${limit} = ${_PROD_MEM_LIMIT_MB}MB) 가 --heap(${heap} = ${heap_mb}MB) 보다 크지 않다 — cgroup 한도가 힙보다 작거나 같으면 JVM 이 OutOfMemoryError 가 아니라 커널 SIGKILL(137)로 죽고 그 종료는 러너의 어느 코드도 아니다(${runbook})"
     return 1
   fi
   return 0
@@ -1102,12 +1123,8 @@ _prod_second_env_ok() {
   esac
   # **`jq` 도 같은 문턱을 받는다**(cr R-1). 아래 키 집합 조회는 compose 와 `jq` 두 도구를 지나는데,
   # `jq` 가 깨진 것을 「그 파일이 깨졌다」로 읽으면 운영자가 엉뚱한 파일을 들여다본다.
-  command -v jq >/dev/null 2>&1 || {
-    _PROD_SECOND_ENV_ERR="jq 가 필요하다 — ${label} 의 키 집합을 compose 출력에서 뽑는 데 쓴다"
-    return 1
-  }
-  printf '{}' | jq -e . >/dev/null 2>&1 || {
-    _PROD_SECOND_ENV_ERR="jq 가 가장 단순한 JSON 도 읽지 못한다 — 도구가 깨졌다(${label} 의 일이 아니다)"
+  _prod_jq_usable "${label} 의 키 집합을 compose 출력에서 뽑는 데 쓴다" "${label} 의 일이 아니다" || {
+    _PROD_SECOND_ENV_ERR="$_PROD_JQ_ERR"
     return 1
   }
   # **경로에도 `$` 를 쓰지 않는다**(v M-1). 경로는 stub YAML 의 **값**으로 들어가고 compose 는 그 값을

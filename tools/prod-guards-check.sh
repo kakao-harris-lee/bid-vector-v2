@@ -4502,10 +4502,11 @@ _op_argv_seq_check '요건수집' "$(_rq_expect_run "$RQ_MONTH")"
 # ── ⑤ 갈래 등록부 ↔ 래퍼 상수 **집합 등식** ──────────────────────────────────
 # 양쪽을 **기계로** 뽑는다(손 목록이면 등록부만 늘려도 초록이다). 래퍼 쪽은 상수 선언 줄에서,
 # 등록부 쪽은 `tools/prod-env.sh` 가 내는 배열에서 — 이 파일이 그 배열을 source 로 갖는다.
+# **대상은 글롭이다**(M16/16F-2 cr N-3). 앞 판은 수집 래퍼 **넷**을 손으로 열거했는데 그 상수를
+# 선언하는 래퍼는 이미 여섯이고(승격 · 추출), 다음에 **새 갈래**를 쓰는 래퍼가 그 목록 밖이면
+# 등식이 조용히 통과한다 — 열거는 세지 않은 꼴을 연다.
 _rq_wrapper_branches="$(
-  sed -n 's/^[A-Z_]*BRANCH_DIR=\([a-z0-9-]*\)$/\1/p' \
-    tools/prod-collection.sh tools/prod-opening-collection.sh \
-    tools/prod-award-collection.sh tools/prod-requirement-collection.sh | sort -u
+  sed -n 's/^[A-Z_]*BRANCH_DIR=\([a-z0-9-]*\)$/\1/p' tools/prod-*.sh | sort -u
 )"
 _rq_registry_branches="$(printf '%s\n' "${BIDVECTOR_RUN_STATE_BRANCH_DIRS[@]}" | sort -u)"
 # **하한은 「추출이 비지 않았다」의 뜻만 진다**(cr r2 N-8). 앞 판은 `-lt 5` 라 **오늘의 갈래 수**를
@@ -5321,7 +5322,14 @@ echo "== M16/16F-2 운영 추출 래퍼(prod-snapshot-extract.sh) — 모집단 
 # **주는 오늘(KST)에서 거꾸로 센다.** 상수로 두면 그 주가 과거로 밀릴수록 걷는 주가 늘어 계수 단언이
 # 시간과 함께 낡는다 — 여기서는 걷는 주가 **언제나 일곱**이고 상태별 수도 고정이다. 주의 월요일은
 # 래퍼의 유도(1월 4일 + 주 번호 + `%G-W%V` 왕복)를 다시 부르지 않고 **다른 길**(`%u` 되돌리기)로 구한다.
-_ex_week_at() { TZ=Asia/Seoul date -d "${KST_TODAY} $1 days" '+%G-W%V'; }
+# **날짜를 이 절에서 다시 읽는다**(cr M-2). fixture 의 주는 파일 앞쪽에서 한 번 잰 `KST_TODAY` 에서
+# 유도되는데 래퍼는 **실행 시점에** `date` 를 직접 읽는다 — 전건 가드가 그 사이 KST 자정을 넘기면
+# (특히 일→월) 래퍼의 오늘이 한 주 전진해 `EX_WFUT` 가 걷기 안으로 들어오고 요약 수도 어긋난다.
+# 창을 이 절의 수십 초로 줄이고, 절 끝에서 그 날짜가 그대로인지 다시 재서 달라졌으면 이 파일의
+# 관례대로 **판정 불가(2)** 로 낸다 — 거짓 BAD 와 진짜 결함을 가르는 자리가 그것이다.
+EX_TODAY="$(TZ=Asia/Seoul date +%F)"
+[ -n "$EX_TODAY" ] || _die "추출 절의 오늘(KST)을 읽지 못했다 — 판정 불가" 2
+_ex_week_at() { TZ=Asia/Seoul date -d "${EX_TODAY} $1 days" '+%G-W%V'; }
 _ex_monday_of() { TZ=Asia/Seoul date -d "$1 -$(( $(TZ=Asia/Seoul date -d "$1" +%u) - 1 )) days" +%F; }
 EX_WA="$(_ex_week_at -42)"    # 완결 ∧ 전수 ∧ **뽑음**
 EX_WB="$(_ex_week_at -35)"    # 완결인데 **표집** — 모집단에서 뺀다
@@ -5329,7 +5337,7 @@ EX_WC="$(_ex_week_at -28)"    # 고를 주
 EX_WD="$(_ex_week_at -21)"    # 같은 조건인데 더 늦다 — `pending`
 EX_WE="$(_ex_week_at -14)"    # 완결 표식이 없다
 EX_WFUT="$(_ex_week_at +7)"   # **오늘 뒤** — 표식이 있어도 걷지 않는다
-EX_WC_FROM="$(_ex_monday_of "$(TZ=Asia/Seoul date -d "${KST_TODAY} -28 days" +%F)")"
+EX_WC_FROM="$(_ex_monday_of "$(TZ=Asia/Seoul date -d "${EX_TODAY} -28 days" +%F)")"
 EX_WC_TO="$(TZ=Asia/Seoul date -d "${EX_WC_FROM} +6 days" +%F)"
 EX_RSROOT="$T/ex-runstate"
 EX_OUTROOT="$T/ex-out"
@@ -5363,9 +5371,12 @@ _ex_scope_census() {
 _ex_scope_sampled() {
   _ex_scope "$1" "{\"from\":\"${EX_WC_FROM}\",\"to\":\"${EX_WC_TO}\",\"divisions\":[\"CONSTRUCTION\",\"SERVICE\"],\"requested\":12000,\"strata\":[{\"division\":\"CONSTRUCTION\",\"week\":\"$1\",\"target\":12000,\"available\":1905,\"taken\":1905},{\"division\":\"SERVICE\",\"week\":\"$1\",\"target\":12000,\"available\":9000,\"taken\":5000}]}"
 }
+# 러너가 쓰는 **셋을 다** 세운다 — 표식과 짝을 이루는 것이 그 셋이다(cr L-6).
 _ex_extracted() {
   install -d -m 2770 "$EX_OUT_BRANCH/$1"
+  : > "$EX_OUT_BRANCH/$1/rows.jsonl"
   : > "$EX_OUT_BRANCH/$1/manifest.json"
+  : > "$EX_OUT_BRANCH/$1/sample-list.tsv"
   ( umask 077 && : > "$EX_OUT_BRANCH/$1.extracted" )
 }
 _ex_ready_week() { _ex_week_dir "$1"; _ex_scope_census "$1"; _ex_complete "$1"; }
@@ -5376,7 +5387,12 @@ _ex_fixture() {
   _ex_week_dir "$EX_WB"; _ex_scope_sampled "$EX_WB"; _ex_complete "$EX_WB"
   _ex_ready_week "$EX_WC"
   _ex_ready_week "$EX_WD"
-  _ex_week_dir "$EX_WE"
+  # **진행 중인 주의 실제 모양**(vr M-1): 수집의 첫 run 이 확정 목록과 **범위 기록을 함께** 굳히고
+  # (`SampleListFile.confirm`) 완결 표식은 `COMPLETE` 뒤에만 선다 — 그래서 운영에서 도는 주는 언제나
+  # 「범위 기록 있음(전수) · 완결 표식 없음」이다. 앞 판의 fixture 는 주 디렉터리만 있어, 완결 판정을
+  # 「표식 **또는** 범위 기록」으로 넓히는 변이가 초록이었다(그 변이는 덜 끝난 주를 뽑고 표식을 세워
+  # 다시는 뽑히지 않게 만든다).
+  _ex_week_dir "$EX_WE"; _ex_scope_census "$EX_WE"
   _ex_extracted "$EX_WFUT"
 }
 
@@ -5501,13 +5517,117 @@ _ex_scope_reject '층이 0 개다' '{"requested":12000,"strata":[]}'
 _ex_scope_reject '수가 문자열이다' '{"requested":12000,"strata":[{"division":"CONSTRUCTION","available":"1905","taken":"1905"}]}'
 _ex_scope_reject '한 칸이 없다' '{"requested":12000,"strata":[{"division":"CONSTRUCTION","available":1905}]}'
 
-# ── ③ 표식만 있고 manifest 가 없다(우회 5) ────────────────────────────────────
+# ── ③ 표식은 있는데 **산출물 셋이 다 서 있지 않다**(우회 5 · cr L-6) ──────────
+# 러너는 `rows.jsonl` → `manifest.json` → `sample-list.tsv` 를 그 순서로 쓴다. manifest 하나만 보면
+# **마지막 파일에서 죽은 디렉터리**가 통과하는데, 그 파일은 판독이 manifest 해시를 대조하는 바로 그
+# 바이트라 채점이 거기서 선다. 그래서 셋 각각을 따로 민다 — 세 꼴이 다 붉어야 「셋을 본다」가 선다.
+_ex_output_reject() { # <라벨> <지울 산출물|ALL>
+  _ex_fixture
+  if [ "$2" = ALL ]; then rm -rf "${EX_OUT_BRANCH:?}/${EX_WA:?}"; else rm -f "${EX_OUT_BRANCH:?}/${EX_WA:?}/$2"; fi
+  _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
+  _expect_rc 3 "스냅숏추출 — 표식↔산출물 ${1}: 전제 실패(3)다(표식만으로 「뽑았다」를 읽지 않는다)"
+  _expect_text '산출물 셋이 다 서 있지 않다' "스냅숏추출 — 표식↔산출물 ${1}: 그 문면이 어긋난 자리를 말한다"
+  _expect_text "없는 것: ${2#ALL}" "스냅숏추출 — 표식↔산출물 ${1}: 그 문면이 **무엇이 없는지** 말한다"
+  _expect_no_log ' run --rm' "스냅숏추출 — 표식↔산출물 ${1}: 그 거절이 compose run 앞에서 끝난다"
+}
+_ex_output_reject '주 디렉터리가 통째로 없다' ALL
+_ex_output_reject 'rows.jsonl 만 없다' rows.jsonl
+_ex_output_reject 'manifest.json 만 없다' manifest.json
+# **마지막 파일**이 이 지적의 자리다 — 앞 판(manifest 하나만 보는 술어)에서 이 꼴이 초록이었다.
+_ex_output_reject 'sample-list.tsv 만 없다' sample-list.tsv
+
+# ── `jq` 문턱 — 도구가 깨진 것을 「그 기록이 깨졌다」로 읽지 않는다(cr M-1) ────
+# **가짜 `jq` 는 이 절에서만 PATH 앞에 꽂는다**(`$T/bin` 의 가짜들과 달리 평상 경로를 건드리지 않는다).
+install -d "$T/ex-brokenjq"
+printf '#!/bin/sh\nexit 1\n' > "$T/ex-brokenjq/jq"
+chmod +x "$T/ex-brokenjq/jq"
 _ex_fixture
-rm -rf "${EX_OUT_BRANCH:?}/${EX_WA:?}"
+PATH="$T/ex-brokenjq:$PATH" _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
+_expect_rc 3 "스냅숏추출 — jq 가 깨졌으면 전제 실패(3)다"
+_expect_text '도구가 깨졌다' "스냅숏추출 — 그 문면이 **도구** 축의 것이다(그 주의 기록이 깨졌다고 말하지 않는다)"
+_expect_no_text '표본 범위 기록을 전수인지 판정할 수 없다' "스냅숏추출 — jq 가 깨졌을 때 **기록 축의 문면이 나오지 않는다** — 운영자가 멀쩡한 sample-scope.json 을 들여다보게 만들지 않는다"
+_expect_no_text 'population week=' "스냅숏추출 — 그 문턱이 **모집단 걷기보다 앞**이다(표가 한 줄도 나오지 않는다)"
+_expect_no_log ' run --rm' "스냅숏추출 — 그 거절이 compose run 앞에서 끝난다(jq 축)"
+# **`jq` 가 아예 없는 갈래** — 그 축을 재려면 PATH 에서 `jq` 만 빼야 한다. 필요한 명령만 심볼릭 링크로
+# 모은 자리를 짓고(가짜 docker·git 등이 사는 `$T/bin` 은 그대로 앞에 둔다) 그 PATH 로 한 번 돌린다.
+install -d "$T/ex-nojq"
+for _exc in bash sh env dirname basename cat sed awk tr sort comm head tail cut wc printf id ls rm mkdir install chmod mktemp seq grep expr; do
+  _exp="$(command -v "$_exc" 2>/dev/null)" || continue
+  ln -sf "$_exp" "$T/ex-nojq/$_exc"
+done
+unset _exc _exp
+_ex_fixture
+PATH="$T/bin:$T/ex-nojq" _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
+_expect_rc 3 "스냅숏추출 — jq 가 PATH 에 없으면 전제 실패(3)다"
+_expect_text 'jq 가 필요하다' "스냅숏추출 — 그 문면이 **없다** 축의 것이다(깨졌다와 다른 자리를 가리킨다)"
+_expect_no_text 'population week=' "스냅숏추출 — 그 거절도 모집단 걷기보다 앞이다"
+
+# ── `--first-week` 보다 이른 완결 주 — 모집단이 말없이 줄지 않는다(vr M-3) ────
+# 하한 상수가 캠페인 첫 주의 월요일과 같아서, 받아들여지는 값 가운데 첫 주가 아닌 것은 전부 앞 주를
+# 빠뜨린다. 빠진 주는 표에 **줄이 아예 나지 않으므로** 증인이 운영자의 입력부터 시작하는 꼴이 된다.
+_ex_fixture
+_run ./tools/prod-snapshot-extract.sh "${EX_BASE[@]}" --run-state-root "$EX_RSROOT" \
+  --output-root "$EX_OUTROOT" --first-week "$EX_WC" --extract-mem 4g --heap "$EX_HEAP"
+_expect_rc 3 "스냅숏추출 — --first-week 보다 이른 완결 주가 있으면 전제 실패(3)다(그 인자는 모집단을 고르는 인자가 아니다)"
+_expect_text "이른 완결 주가 있다: ${EX_WA} ${EX_WB}" "스냅숏추출 — 그 문면이 빠질 뻔한 주를 **전부** 든다"
+_expect_no_log ' run --rm' "스냅숏추출 — 그 거절이 compose run 앞에서 끝난다(이른 완결 주 축)"
+# **양성** — 첫 주부터 걸으면 그 거절이 서지 않는다(같은 fixture · 인자 하나만 다르다).
+_ex_fixture
 _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
-_expect_rc 3 "스냅숏추출 — 추출 표식은 있는데 manifest 가 없으면 전제 실패(3)다(표식만으로 「뽑았다」를 읽지 않는다)"
-_expect_text 'manifest 가 없다' "스냅숏추출 — 그 문면이 어긋난 자리를 말한다"
-_expect_no_log ' run --rm' "스냅숏추출 — 그 거절이 compose run 앞에서 끝난다(표식 축)"
+_expect_rc 0 "스냅숏추출 — 캠페인의 첫 주부터 걸으면 그 거절이 서지 않는다"
+_expect_no_text '이른 완결 주가 있다' "스냅숏추출 — 그 run 에는 이른 완결 주 문면이 없다(음성 대조)"
+# **하한보다 이른 완결 주는 세지 않는다** — 6G 창의 주는 애초에 모집단 밖이다.
+_ex_fixture
+_ex_week_dir 2026-W39; _ex_scope_census 2026-W39; _ex_complete 2026-W39
+_run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
+_expect_rc 0 "스냅숏추출 — 하한(6G 창)보다 이른 완결 주는 모집단 밖이라 거절을 세우지 않는다"
+_expect_no_text '이른 완결 주가 있다' "스냅숏추출 — 그 주는 문면에 들지 않는다"
+
+# ── 두 뿌리가 **이름만 다른 같은 자리**다(vr L-3) ─────────────────────────────
+# 같은 리터럴 둘만 재면 `[ "$RUN_STATE_ROOT" != "$OUTPUT_ROOT" ]` 처럼 **원문**을 비교하는 변이가
+# 초록이다 — 심링크로 이름을 달리 붙인 같은 자리가 그 변이를 지나간다.
+_ex_fixture
+ln -sfn "$EX_RSROOT" "$T/ex-same-place"
+_ex_reject '두 뿌리가 심링크로 이름만 다른 같은 자리다' "${EX_BASE[@]}" --run-state-root "$EX_RSROOT" \
+  --output-root "$T/ex-same-place" --first-week "$EX_WA" --extract-mem 4g --heap "$EX_HEAP"
+_expect_text '같은 자리다' "스냅숏추출 — 그 비교가 **실경로**로 선다(원문 비교 변이가 여기서 붉는다)"
+rm -f "$T/ex-same-place"
+
+# ── `--first-week` 가 하한과 **같은 값**일 때 통과한다(vr L-4) ────────────────
+# runbook 과 등재본이 든 실제 값이 `2026-W41`(= 하한의 그 주)이다. 하한 비교에서 `=` 가지를 지우는
+# 변이는 그 운영 줄을 `exit 3` 으로 막는데, fixture 의 시작 주가 늘 하한보다 뒤라 아무 단언도 붉지 않았다.
+_ex_reset
+_run ./tools/prod-snapshot-extract.sh "${EX_BASE[@]}" --run-state-root "$EX_RSROOT" \
+  --output-root "$EX_OUTROOT" --first-week 2026-W41 --extract-mem 4g --heap "$EX_HEAP"
+_expect_rc 0 "스냅숏추출 — 하한과 **같은 값**의 시작 주(2026-W41 · runbook 의 그 값)는 통과한다"
+_expect_no_text '6G 창과 겹친다' "스냅숏추출 — 그 값에 6G 거절이 붙지 않는다(하한 비교의 「=」 가지)"
+
+# ── 파일 이름 상수 ↔ Kotlin(cr L-5) ───────────────────────────────────────────
+# 종료 코드는 집합 등식으로 묶었는데 이 이름들은 산문 대조뿐이었다. Kotlin 쪽이 바뀌면 래퍼는 모든
+# 완결 주를 「전수 판정 불가」로 끊는다(fail-closed · 시끄럽다) — 그래도 사유는 끝까지 틀린 자리를
+# 가리킨다. **추출이 비면 판정 불가**(2)로 선다(등식이 공허하게 참이 되지 않게).
+EX_KT_SCOPE="$(sed -n 's/^internal const val SAMPLE_SCOPE_NAME = "\([^"]*\)".*/\1/p' \
+  adapters/src/main/kotlin/bidvector/adapters/snapshot/SampleListFile.kt | head -n1)"
+EX_SH_SCOPE="$(sed -n 's/^EXTRACT_SCOPE_NAME=\(.*\)$/\1/p' tools/prod-snapshot-extract.sh | head -n1)"
+[ -n "$EX_KT_SCOPE" ] && [ -n "$EX_SH_SCOPE" ] \
+  || _die "표본 범위 기록 이름의 추출이 비었다(Kotlin '${EX_KT_SCOPE}' · 래퍼 '${EX_SH_SCOPE}') — 등식이 공허하다. 판정 불가" 2
+if [ "$EX_KT_SCOPE" = "$EX_SH_SCOPE" ]; then
+  _ok "스냅숏추출 — 표본 범위 기록 이름이 Kotlin 상수와 같다(${EX_SH_SCOPE})"
+else
+  _bad "스냅숏추출 — 표본 범위 기록 이름이 어긋난다: Kotlin ${EX_KT_SCOPE} ≠ 래퍼 ${EX_SH_SCOPE} — 래퍼가 모든 완결 주를 「전수 판정 불가」로 끊는다"
+fi
+EX_KT_OUT="$(sed -n 's/.*directory\.resolve("\([^"]*\)").*/\1/p' \
+  app/src/main/kotlin/bidvector/app/collection/SnapshotExtractionRunner.kt | LC_ALL=C sort -u | tr '\n' ' ')"
+EX_SH_OUT="$(sed -n 's/^EXTRACT_OUTPUT_NAMES=(\(.*\))$/\1/p' tools/prod-snapshot-extract.sh \
+  | tr ' ' '\n' | sed '/^$/d' | LC_ALL=C sort -u | tr '\n' ' ')"
+[ -n "${EX_KT_OUT// /}" ] && [ -n "${EX_SH_OUT// /}" ] \
+  || _die "산출물 이름의 추출이 비었다(Kotlin [${EX_KT_OUT}] · 래퍼 [${EX_SH_OUT}]) — 등식이 공허하다. 판정 불가" 2
+if [ "$EX_KT_OUT" = "$EX_SH_OUT" ]; then
+  _ok "스냅숏추출 — 산출물 셋의 이름이 러너가 쓰는 이름과 같다(${EX_SH_OUT})"
+else
+  _bad "스냅숏추출 — 산출물 이름이 어긋난다: 러너 [${EX_KT_OUT}] ≠ 래퍼 [${EX_SH_OUT}] — 래퍼가 멀쩡한 주를 「산출물이 없다」로 끊는다"
+fi
+unset EX_KT_SCOPE EX_SH_SCOPE EX_KT_OUT EX_SH_OUT
 
 # ── 잠금 — 미룸(4) ↔ 전제 실패(3)(우회 7) ─────────────────────────────────────
 _ex_fixture
@@ -5555,7 +5675,7 @@ _expect_text "population week=${EX_WC} state=selected" "스냅숏추출 — 모�
 _expect_text "population week=${EX_WD} state=pending" "스냅숏추출 — 모집단 표: 같은 조건의 뒤 주는 pending 이다(한 번의 실행은 주 하나다)"
 _expect_text "population week=${EX_WE} state=not-complete" "스냅숏추출 — 모집단 표: 완결 표식이 없는 주는 모집단이 아니다"
 _expect_no_text "week=${EX_WFUT}" "스냅숏추출 — **오늘 뒤의 주는 걷지 않는다** — 그 자리에 표식이 있어도 줄이 나지 않는다(시계가 틀렸거나 손으로 세운 표식이다)"
-_expect_text '모집단 — 걸은 주 7 · 뽑음 1 · 뺌 1 · 남음 2' "스냅숏추출 — 요약 줄이 모집단의 수를 센다(판정 보고가 쓰는 증인이다)"
+_expect_text '모집단 — 걸은 주 7 · 뽑음 1 · 뺌 1 · 남음 2 · 미완결 3 · 판정 불가 0' "스냅숏추출 — 요약 줄이 모집단의 수를 센다(판정 보고가 쓰는 증인이다) — 상태 여섯의 수를 더하면 걸은 주다(1+1+2+3+0=7)"
 _expect_log 'bidvector.snapshot-extract.mode=once' "스냅숏추출 — 러너를 일회 모드로 켠다"
 _expect_log "bidvector.snapshot-extract.from=${EX_WC_FROM}" "스냅숏추출 — 범위의 시작이 **그 주의 월요일**이다"
 _expect_log "bidvector.snapshot-extract.to=${EX_WC_TO}" "스냅숏추출 — 범위의 끝이 그 주의 일요일이다"
@@ -5615,7 +5735,7 @@ _ex_extracted "$EX_WC"; _ex_extracted "$EX_WD"
 _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
 _expect_rc 0 "스냅숏추출 — 모집단의 주를 다 뽑았으면 **exit 0** 이다"
 _expect_text '뽑을 주가 없다' "스냅숏추출 — 그 결말이 사유를 한 줄로 말한다"
-_expect_text '모집단 — 걸은 주 7 · 뽑음 3 · 뺌 1 · 남음 0' "스냅숏추출 — 그 run 의 요약 줄이 「다 뽑았다」를 수로 말한다"
+_expect_text '모집단 — 걸은 주 7 · 뽑음 3 · 뺌 1 · 남음 0 · 미완결 3 · 판정 불가 0' "스냅숏추출 — 그 run 의 요약 줄이 「다 뽑았다」를 수로 말한다(3+1+0+3+0=7)"
 _expect_no_log ' run --rm' "스냅숏추출 — 뽑을 주가 없으면 호출 0 이다"
 _ex_reset
 _run ./tools/prod-snapshot-extract.sh "${EX_ARGS[@]}"
@@ -5677,9 +5797,41 @@ if [ ! -e "$EX_OUT_BRANCH/${EX_WC}.extracted" ]; then
 else
   _bad "스냅숏추출 — TERM 으로 끊긴 run 이 추출 표식을 세웠다 — 반쯤 쓴 산출물이 「뽑았다」로 읽힌다"
 fi
+# **HUP 뒤에도 표식이 서지 않는다**(vr M-2). 이 래퍼는 **손 실행**이라(runbook §21.2 · §21.6) 터미널이
+# 끊길 때 오는 HUP 이 가장 그럴듯한 신호다. 앞 판은 TERM 뒤에만 표식 부재를 보아, **HUP trap 만**
+# 표식을 세우는 변이가 초록이었다.
 _ex_fixture
 _signal_case HUP 129
+if [ ! -e "$EX_OUT_BRANCH/${EX_WC}.extracted" ]; then
+  _ok "스냅숏추출 — HUP 으로 끊긴 run 은 추출 표식을 세우지 않는다(손 실행에서 가장 그럴듯한 신호다)"
+else
+  _bad "스냅숏추출 — HUP 으로 끊긴 run 이 추출 표식을 세웠다 — 반쯤 쓴 산출물이 「뽑았다」로 읽힌다"
+fi
+# **INT 의 거동은 이 하네스로 잴 수 없다**(vr L-2 를 여기까지 밀어 본 실측). `_signal_case` 는 대상을
+# `&` 로 띄우는데, 비대화 셸이 **비동기로 띄운 명령**은 SIGINT·SIGQUIT 를 `SIG_IGN` 으로 물려받고
+# (POSIX) **들어올 때 무시로 잡힌 신호는 bash 가 trap 으로 되돌리지 못한다**. 실측: `_signal_case INT 130`
+# 은 run 이 끊기지 않고 **0 으로 끝나** 네 단언이 모두 붉고 표식까지 섰다 — 그 run 은 신호를 아예 받지
+# 않았다는 뜻이지 trap 이 틀렸다는 뜻이 아니다(운영의 손 실행은 **전경**이라 그 무시가 없다). 형제
+# 래퍼 전부가 TERM·HUP 만 재는 사유도 같다.
+#
+# 그래서 **구조로** 닫는다: 신호 셋이 걸린 자리와 그 셋이 **같은 함수**를 부른다는 집합 등식이다.
+# 거동 축은 위 TERM·HUP 둘이 들고, 이 등식이 잡는 것은 「셋 가운데 하나만 다른 자리로 가는」 꼴이다.
+_ex_traps="$(sed -n "s/^trap '\\(_extract_on_signal [A-Z]*\\)' \\([A-Z]*\\)\$/\\2 \\1/p" \
+  tools/prod-snapshot-extract.sh | LC_ALL=C sort)"
+_ex_traps_want="$(printf 'HUP _extract_on_signal HUP\nINT _extract_on_signal INT\nTERM _extract_on_signal TERM\n' | LC_ALL=C sort)"
+if [ -n "$_ex_traps" ] && [ "$_ex_traps" = "$_ex_traps_want" ]; then
+  _ok "스냅숏추출 — 신호 셋(TERM · INT · HUP)이 **한 함수**에 걸린다 — INT 는 이 하네스로 거동을 잴 수 없어(비동기 명령의 SIG_IGN) 이 등식이 그 자리를 닫는다"
+else
+  _bad "스냅숏추출 — 신호 trap 집합이 기대와 다르다: 받은 것 [$(printf '%s' "$_ex_traps" | tr '\n' '/')] · 기대 [$(printf '%s' "$_ex_traps_want" | tr '\n' '/')] — 셋 가운데 하나가 다른 자리로 가면 그 신호의 결말만 갈린다"
+fi
+unset _ex_traps _ex_traps_want
 _ex_reset
+
+# **절 끝에서 날짜를 다시 잰다**(cr M-2) — 이 절이 KST 자정을 걸쳤으면 위 fixture 의 주와 래퍼가 읽은
+# 오늘이 갈려 거짓 BAD 가 난다. 그 둘을 가르는 자리가 여기다.
+if [ "$(TZ=Asia/Seoul date +%F)" != "$EX_TODAY" ]; then
+  _die "추출 절이 KST 자정을 걸쳤다(${EX_TODAY} → $(TZ=Asia/Seoul date +%F)) — fixture 의 주와 래퍼가 읽은 오늘이 갈린다. 거짓 BAD 와 진짜 결함을 가를 수 없다. 다시 돌린다(판정 불가)" 2
+fi
 
 echo "== M17/17J 정기 백업 래퍼 — 인자 · 전제 · 종료 코드 · 뜬 것 읽기 · 보관 정리"
 # 이 절이 재는 것은 **지우는 코드**가 중심이다. 보관 정리의 실측은 전부 `$T` 아래 **가짜 벌**로 하고

@@ -5,9 +5,12 @@
 #         --run-state-root <host 절대 경로> --output-root <host 절대 경로> \
 #         --first-week <YYYY-Www> --extract-mem <크기> --heap <크기> [--project <이름>]
 #
-# 추출은 **승격이 canonical 로 올린 행을 읽어** 채점이 받는 스냅숏 세 바이트(`rows.jsonl` ·
-# `manifest.json` · `sample-list.tsv`)를 저장소 밖에 쓴다 — 조달청을 부르지 않고(서비스 키 env 를
-# 요구하지 않는다) canonical 에 쓰지 않는다. 실행 상태 디렉터리는 **읽기 전용이 아니다**: 자물쇠를
+# 추출은 **개찰 축 원문(`raw_observation`)과 공고 목록 갈래의 canonical `notice` 를 이어** 채점이 받는
+# 스냅숏 세 바이트(`rows.jsonl` · `manifest.json` · `sample-list.tsv`)를 저장소 밖에 쓴다 —
+# **승격 산출(`opening_result`)을 읽지 않는다**(vr L-1 이 고친 자리다: 앞 문장은 「승격이 전제다」로
+# 읽혔다). 예비가격 상세·개찰완료·기초금액·A값은 이 갈래가 canonical 승격을 하지 않아 **원문에만**
+# 있고, 업무 대분류·낙찰하한율·마감일시는 **공고 쪽에만** 있다 — `JdbcSnapshotSource` 의 머리 KDoc 이
+# 그 둘을 적는다. 조달청을 부르지 않고(서비스 키 env 를 요구하지 않는다) DB 에 쓰지 않는다. 실행 상태 디렉터리는 **읽기 전용이 아니다**: 자물쇠를
 # 잡고, 원장이 장부보다 앞서 있으면 `state.json` 을 재동기한다. 모양은 `tools/prod-opening-promote.sh`
 # 와 같다 — 같은 compose 파일 셋 · 같은 잠금 둘 · manifest 이미지 ID · 반입 트리 · 설정 통로 ·
 # 잔존·이름 충돌 · 신호 trap · 메모리 덮기 · 실행 상태 술어(`tools/prod-env.sh`).
@@ -36,9 +39,22 @@
 #
 # ④ **뽑았다는 표식은 러너의 성공을 본 래퍼만 세운다**(D-5). 주 디렉터리 **밖** · 갈래 디렉터리 안의
 #    빈 파일(`<주>.extracted`)이고, 러너가 0 이 아닌 값으로 끝나거나 신호로 끊기면 서지 않는다 —
-#    다시 걸면 그 주를 다시 뽑는다(러너가 같은 이름의 파일을 덮어쓴다). **표식은 섰는데
-#    `manifest.json` 이 없으면 전제 거절**이다: 그 자리는 운영자 소유의 닫힌 디렉터리이고 표식을 손으로
-#    세울 수 있으므로, 표식 하나만으로 「뽑았다」를 읽지 않는다.
+#    다시 걸면 그 주를 다시 뽑는다(러너가 같은 이름의 파일을 덮어쓴다). **표식은 섰는데 산출물 셋이
+#    다 서 있지 않으면 전제 거절**이다: 그 자리는 운영자 소유의 닫힌 디렉터리이고 표식을 손으로 세울
+#    수 있으므로, 표식 하나만으로 「뽑았다」를 읽지 않는다. **셋을 다 보는** 사유는 러너가
+#    `rows.jsonl` → `manifest.json` → `sample-list.tsv` 를 **그 순서로** 쓰기 때문이다(cr L-6) —
+#    마지막 파일에서 죽은 디렉터리는 manifest 만 보면 통과하는데, 그 파일은 **판독이 manifest 해시를
+#    대조하는 바로 그 바이트**라 채점이 거기서 선다.
+#
+# ⑤ **전제 — 완결 표식은 표본 확정이 굳은 뒤에만 선다**(cr L-4). 모집단 걷기는 **잠금 앞**이고 그래도
+#    괜찮은 것이 그 순서 덕이다: 수집의 첫 run 이 확정 목록과 표본 범위 기록을 **함께** 굳히고
+#    (`SampleListFile.confirm`), 러너가 `COMPLETE` 로 끝난 **뒤에야** 수집 래퍼가 `<주>.complete` 를
+#    세운다. 그래서 표식이 선 주의 기록은 더 이상 움직이지 않는다 — 걷기가 읽는 두 값(표식 · 기록)이
+#    잠금 없이도 안정이다. 그 순서가 깨지는 날에는 이 래퍼의 걷기도 잠금 안으로 들어가야 한다.
+#
+# ⑥ **거절은 모아서 한 번에 한다**(cr L-3). 전수 판정 불가 · 표식↔산출물 어긋남 · `--first-week` 보다
+#    이른 완결 주는 **표를 끝까지 찍은 뒤** 마지막에 한 번 끊는다(종료 3 · 러너 호출 0). 첫 어긋남에서
+#    죽으면 뒤의 어긋남이 다음 라운드로 밀리고, 증인 표가 가장 필요한 순간에 가장 짧다.
 #
 # `-XX:+ExitOnOutOfMemoryError` 를 주지 않는 사유는 승격 래퍼의 머리말 ④ 와 같다 — 그 플래그가 켜진
 # JVM 은 OOM 에서 **종료 3** 으로 죽고 3 은 러너의 `ALREADY_RUNNING` 자리라, 아래 번역이 그것을 `5`
@@ -51,7 +67,8 @@
 #     **cgroup 밖 OOM 도 여기 온다**
 #   2 `INCOMPLETE` — 러너의 열거에는 있지만 추출 경로에는 내는 자리가 없다. 러너에 그 자리가 생기는
 #     날 이 가지가 받는다(열거의 값 다섯을 전부 이름으로 받는 것이 그 대비다)
-#   3 이 스크립트의 전제 실패
+#   3 이 스크립트의 전제 실패(인자 · 뿌리 · 모집단 판정 · 트리 · 잔존 · 여력). **추출 표식을 세우지
+#     못한 run 도 여기 온다** — 그 run 의 산출물은 섰고 다음 run 이 그 주를 다시 뽑는다
 #   4 **미뤘다**(잠금 경합 — 수집·승격·반입이 도는 동안은 여기로 온다. 설계된 정상)
 #   5 러너 `ALREADY_RUNNING`(옛 3) — 래퍼를 거치지 않은 실행이 그 디렉터리를 쥐었다
 #   6 러너 `UNLOCKABLE`(옛 4) — 자물쇠를 걸 수 없다
@@ -77,7 +94,9 @@ EXTRACT_BRANCH_DIR=opening
 EXTRACT_FIRST_ALLOWED_MONDAY=2026-10-05
 EXTRACT_WEEK_SCAN_MAX=520
 EXTRACT_SCOPE_NAME=sample-scope.json
-EXTRACT_MANIFEST_NAME=manifest.json
+# 러너가 **그 순서로** 쓰는 산출물 셋. 표식과 짝을 이루는 것은 이 셋 **전부**다(cr L-6). 이 이름들과
+# 위 기록 이름은 Kotlin 쪽 상수·리터럴과 같아야 한다 — 가드가 그 등식을 잰다(cr L-5).
+EXTRACT_OUTPUT_NAMES=(rows.jsonl manifest.json sample-list.tsv)
 # host 여력 문턱의 여유분 — 문턱은 상수가 아니라 **이 run 이 요구하는 한도의 함수**다(승격과 같은 식).
 # 이 host 는 earlyoom 이 java 를 먼저 죽인 기록이 있다.
 EXTRACT_HOST_HEADROOM_MB=2048
@@ -105,6 +124,12 @@ _usage="사용법: $0 --env-file <운영 env> --state-dir <dir> --run-state-root
 # 크기 두 값의 꼴과 **한도 > 힙** 은 공유 술어가 진다(`tools/prod-env.sh`).
 _prod_mem_pair --extract-mem "$EXTRACT_MEM" "$HEAP" "runbook §21" || _die "$_PROD_MEM_ERR" 3
 EXTRACT_MEM_MB="$_PROD_MEM_LIMIT_MB"
+# **`jq` 문턱은 모집단 걷기보다 앞이다**(cr M-1). 아래 전수 판정이 `jq` 를 지나는데, 도구가 깨진 것을
+# 「그 주의 기록이 깨졌다」로 읽으면 운영자가 **멀쩡한 `sample-scope.json`** 을 들여다본다. 문면을
+# 기록 축과 **다르게** 적는 것이 이 문턱이 하는 일이고, 종료는 같은 3 이다. 두 줄의 자리는
+# `tools/prod-env.sh` 하나다(둘째 env 술어와 같은 술어를 부른다).
+_prod_jq_usable "완결된 주의 표본 범위 기록이 전수인지 판정하는 데 쓴다(runbook §21.5)" "이 래퍼가 읽는 기록의 일이 아니다" \
+  || _die "$_PROD_JQ_ERR" 3
 [ -r "$ENVF" ] || _die "운영 env 파일을 읽지 못했다: $ENVF" 3
 
 # ── 주 표기와 날짜 — 형제 래퍼와 **같은 유도**다(공유 술어) ────────────────────
@@ -121,8 +146,8 @@ TODAY_MONDAY="$(_prod_week_monday "$TODAY_WEEK")"
 
 # ── 뿌리 둘 — **같은 술어를 뿌리만 바꿔 두 번** 부른다(사본을 두지 않는다) ──────
 # 거절 문면이 어느 뿌리의 것인지 말하도록 이름과 플래그를 그때그때 세운다(`tools/prod-env.sh` 의
-# 라벨 전역 — 기본값은 실행 상태 쪽이다).
-_PROD_RUN_STATE_LEAF_LABEL="주 디렉터리"
+# 라벨 전역). 네 라벨을 세우는 자리는 아래 두 함수 **뿐**이다 — 바로 뒤에 덮이는 대입을 위에 두면
+# 그 값이 기본값처럼 읽힌다(cr N-1).
 _PROD_RUN_STATE_RUNBOOK_SETUP="runbook §21.1"
 _PROD_RUN_STATE_RUNBOOK_ARG="runbook §21 ①"
 _rs_labels() {
@@ -161,7 +186,14 @@ OUT_BRANCH_ABS="${OUT_ABS}/${EXTRACT_BRANCH_DIR}"
 _week_complete_marker() { printf '%s/%s.complete' "$RS_BRANCH_ABS" "$1"; }
 _week_scope_file() { printf '%s/%s/%s' "$RS_BRANCH_ABS" "$1" "$EXTRACT_SCOPE_NAME"; }
 _week_extracted_marker() { printf '%s/%s.extracted' "$OUT_BRANCH_ABS" "$1"; }
-_week_manifest_file() { printf '%s/%s/%s' "$OUT_BRANCH_ABS" "$1" "$EXTRACT_MANIFEST_NAME"; }
+# <주> → 그 주의 출력 디렉터리에서 **빠진 산출물**의 이름들(전부 있으면 빈 출력).
+_week_outputs_missing() {
+  local week="$1" name missing=""
+  for name in "${EXTRACT_OUTPUT_NAMES[@]}"; do
+    [ -e "${OUT_BRANCH_ABS}/${week}/${name}" ] || missing="${missing}${missing:+ }${name}"
+  done
+  printf '%s' "$missing"
+}
 
 # <주> → 0 전수 · 1 표집 · 2 판정 불가(+ `_CENSUS_ERR`). 판정은 `jq` 가 한 번에 한다 — 셸로 층을 돌면
 # 「키가 없다」와 「수가 아니다」와 「0 이다」가 빈 문자열 하나로 뭉개진다.
@@ -190,11 +222,48 @@ _week_census() {
   esac
 }
 
+# ── 어긋난 주는 **모아서** 표 뒤에 한 번에 끊는다(cr L-3) ─────────────────────
+# 첫 어긋남에서 죽으면 뒤의 어긋남이 다음 라운드로 밀린다 — 증인 표가 가장 필요한 순간에 가장 짧은
+# 꼴이다. 첫 문면은 그대로 두고 둘째부터 줄을 이어 붙인다.
+_FAULT_N=0
+_FAULT_TEXT=""
+_fault() {
+  _FAULT_N=$(( _FAULT_N + 1 ))
+  if [ "$_FAULT_N" = 1 ]; then
+    _FAULT_TEXT="$1"
+  else
+    _FAULT_TEXT="${_FAULT_TEXT}
+  · $1"
+  fi
+}
+
+# **`--first-week` 보다 이른 완결 주가 있으면 멈춘다**(vr M-3). 그 인자는 걷기의 시작점일 뿐 **모집단을
+# 고르는 인자가 아니다** — 오타 하나(`2026-W42`)로 앞 주가 빠지면 그 주는 표에 **줄이 아예 나지 않고**,
+# 증인이 운영자의 입력부터 시작하는 꼴이 된다. D-3 이 판정 불가 기록을 건너뛰지 않는 것과 같은 사유다.
+# 하한(6G 창)보다 이른 주는 애초에 모집단 밖이라 세지 않는다. 글롭은 사전순이고 주 표기는 그 순서가
+# 곧 시간 순이다.
+_early=""
+for _f in "$RS_BRANCH_ABS"/*.complete; do
+  [ -e "$_f" ] || continue
+  _w="${_f##*/}"
+  _w="${_w%.complete}"
+  _prod_week_shape_ok "$_w" || continue
+  _m="$(_prod_week_monday "$_w")"
+  [ -n "$_m" ] || continue
+  if [[ "$_m" < "$EXTRACT_FIRST_ALLOWED_MONDAY" ]]; then continue; fi
+  if [[ "$_m" < "$FIRST_MONDAY" ]]; then _early="${_early}${_early:+ }${_w}"; fi
+done
+if [ -n "$_early" ]; then
+  _fault "--first-week(${FIRST_WEEK} · 월요일 ${FIRST_MONDAY})보다 이른 완결 주가 있다: ${_early} — 그 주들도 모집단인데 이 run 의 표에는 줄이 나지 않는다. --first-week 는 걷기의 시작점일 뿐 모집단을 고르는 인자가 아니다 — 캠페인의 첫 주로 되돌린다(runbook §21.2)"
+fi
+unset _f _w _m _early
+
 # ── 모집단 — 첫 주부터 **오늘(KST)이 든 주까지** 걸으며 주마다 상태를 하나로 ────
 SELECTED=""
-_pop_weeks=0 _pop_extracted=0 _pop_excluded=0 _pop_remaining=0
+_pop_weeks=0 _pop_extracted=0 _pop_excluded=0 _pop_remaining=0 _pop_notcomplete=0 _pop_undecidable=0
 _week="$FIRST_WEEK"
 _scanned=0
+_reached=no
 while [ "$_scanned" -lt "$EXTRACT_WEEK_SCAN_MAX" ]; do
   _scanned=$(( _scanned + 1 ))
   _mon="$(_prod_week_monday "$_week")"
@@ -202,20 +271,30 @@ while [ "$_scanned" -lt "$EXTRACT_WEEK_SCAN_MAX" ]; do
   # **오늘이 든 주 뒤는 걷지 않는다** — 그 자리에 표식이 있어도(시계가 틀렸거나 손으로 세웠거나)
   # 모집단이 아니다. `[ … ] && break` 로 쓰지 않는다: 조건이 거짓인 순간 `set -e` 아래에서 스크립트가
   # 그 자리에서 조용히 죽는다(가장 흔한 경로가 가장 조용히 깨지는 꼴이다).
-  if [[ "$_mon" > "$TODAY_MONDAY" ]]; then break; fi
+  # **닿았다는 사실을 표식으로 남긴다**(cr L-7) — 상한 검사를 `_scanned` 으로 하면 **정확히** 상한인
+  # 걸음에서 오늘에 닿은 성공을 실패로 읽는다.
+  if [[ "$_mon" > "$TODAY_MONDAY" ]]; then _reached=yes; break; fi
   _pop_weeks=$(( _pop_weeks + 1 ))
   if [ ! -e "$(_week_complete_marker "$_week")" ]; then
     _state=not-complete
+    _pop_notcomplete=$(( _pop_notcomplete + 1 ))
   else
     _census=0
     _week_census "$_week" || _census=$?
-    [ "$_census" != 2 ] \
-      || _die "${_CENSUS_ERR} — **건너뛰지 않는다**: 판정할 수 없는 주를 조용히 빼면 모집단이 말없이 줄고 그 결손은 판정 보고의 어느 수에도 드러나지 않는다. 그 기록을 보고 고친다(runbook §21.5)" 3
-    if [ -e "$(_week_extracted_marker "$_week")" ]; then
-      [ -e "$(_week_manifest_file "$_week")" ] \
-        || _die "주 ${_week} 에 추출 표식은 있는데 manifest 가 없다($(_week_manifest_file "$_week")) — 표식만으로 「뽑았다」를 읽지 않는다(그 자리는 운영자 소유의 디렉터리이고 표식을 손으로 세울 수 있다). 반쯤 쓴 주 디렉터리면 그 자리와 표식을 함께 치운 뒤 다시 건다(runbook §21.5)" 3
-      _state=extracted
-      _pop_extracted=$(( _pop_extracted + 1 ))
+    if [ "$_census" = 2 ]; then
+      _state=undecidable
+      _pop_undecidable=$(( _pop_undecidable + 1 ))
+      _fault "$_CENSUS_ERR"
+    elif [ -e "$(_week_extracted_marker "$_week")" ]; then
+      _missing="$(_week_outputs_missing "$_week")"
+      if [ -n "$_missing" ]; then
+        _state=undecidable
+        _pop_undecidable=$(( _pop_undecidable + 1 ))
+        _fault "주 ${_week} 에 추출 표식은 있는데 산출물 셋이 다 서 있지 않다(${OUT_BRANCH_ABS}/${_week} — 없는 것: ${_missing}) — 표식만으로 「뽑았다」를 읽지 않는다(그 자리는 운영자 소유의 디렉터리이고 표식을 손으로 세울 수 있다). 반쯤 쓴 주 디렉터리면 그 자리와 표식을 함께 치운 뒤 다시 건다(runbook §21.5)"
+      else
+        _state=extracted
+        _pop_extracted=$(( _pop_extracted + 1 ))
+      fi
     elif [ "$_census" = 1 ]; then
       _state=excluded-sampled
       _pop_excluded=$(( _pop_excluded + 1 ))
@@ -227,10 +306,16 @@ while [ "$_scanned" -lt "$EXTRACT_WEEK_SCAN_MAX" ]; do
   _say "population week=${_week} state=${_state}"
   _week="$(_prod_week_next "$_week")" || _die "다음 주 표기를 구하지 못했다(${_week} 뒤)" 3
 done
-[ "$_scanned" -lt "$EXTRACT_WEEK_SCAN_MAX" ] \
+[ "$_reached" = yes ] \
   || _die "주를 ${EXTRACT_WEEK_SCAN_MAX} 개 훑고도 오늘(${TODAY})에 닿지 못했다(시작 ${FIRST_WEEK}) — 시작 주가 맞는지 본다" 3
-_say "모집단 — 걸은 주 ${_pop_weeks} · 뽑음 ${_pop_extracted} · 뺌 ${_pop_excluded} · 남음 ${_pop_remaining}"
-unset _mon _state _census _week _scanned
+# **요약은 표 안에서 닫힌다**(cr L-2) — 상태 여섯의 수를 더하면 걸은 주다. 판정 보고(16F-3)가 표의
+# 줄 수와 이 줄을 **덧셈으로** 대조할 수 있어야 증인이 자기 안에서 선다.
+_say "모집단 — 걸은 주 ${_pop_weeks} · 뽑음 ${_pop_extracted} · 뺌 ${_pop_excluded} · 남음 ${_pop_remaining} · 미완결 ${_pop_notcomplete} · 판정 불가 ${_pop_undecidable}"
+unset _mon _state _census _missing _week _scanned _reached
+if [ "$_FAULT_N" -gt 0 ]; then
+  _die "${_FAULT_TEXT}
+— 어긋난 주가 ${_FAULT_N} 군데다(위 줄들). **건너뛰지 않는다**: 판정할 수 없는 주를 조용히 빼면 모집단이 말없이 줄고 그 결손은 판정 보고의 어느 수에도 드러나지 않는다. 표는 끝까지 찍었고 **뽑기는 시작하지 않았다**(러너 호출 0 · 아무것도 쓰지 않았다). 전부 고친 뒤 다시 건다(runbook §21.5)" 3
+fi
 if [ -z "$SELECTED" ]; then
   _say "뽑을 주가 없다 — 모집단(완결 ∧ 전수)의 주를 다 뽑았거나 아직 완결된 주가 없다. 아무것도 쓰지 않았다"
   exit 0
