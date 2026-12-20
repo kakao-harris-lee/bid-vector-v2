@@ -34,6 +34,7 @@ from _backtest_support import (
     row_payload,
     rows_bytes,
     sample_list_bytes,
+    scoring_snapshot,
 )
 
 from ml_engine.evaluation.backtest.observations import (
@@ -126,7 +127,7 @@ def _verdict_payload(snapshot: LoadedSnapshot) -> dict[str, Any]:
     policy = _policy()
     outcome = run_strategy_backtest(
         BacktestRequest(
-            snapshot=snapshot,
+            snapshot=scoring_snapshot(snapshot),
             baseline=UniformBandStrategy(),
             candidates=(),
             primary_names=(),
@@ -321,14 +322,17 @@ def test_threshold_holds_and_the_empty_division_is_disclosed_absent() -> None:
 def test_the_verdict_schema_version_is_held_across_the_vocabulary_change() -> None:
     """PR #59 D — 어휘가 둘에서 셋이 됐는데 **version 을 올리지 않은 것은 결정**이다.
 
-    `division_coverage.status` 의 닫힌 셋이 `ABSENT` 를 얻었지만 `schema_version` 은 그대로다.
-    근거 둘: ⑴ 이 어휘는 **판정 JSON** 의 것이고 스냅숏 형식 축 밖이다(D-6G2c-18·31) ⑵ 이
-    표지를 읽는 소비자가 없다(공시 전용 — 판정 경로에 소비자가 0).
+    `division_coverage.status` 의 닫힌 셋이 `ABSENT` 를 얻었지만 그때 `schema_version` 은
+    그대로였다. 근거 둘: ⑴ 이 어휘는 **판정 JSON** 의 것이고 스냅숏 형식 축 밖이다
+    (D-6G2c-18·31) ⑵ 이 표지를 읽는 소비자가 없다(공시 전용 — 판정 경로에 소비자가 0).
 
-    그래서 version 을 멈춰 둔 것이고, 그 결정이 **코드에 자리를 갖는다**: 어휘를 또 바꾸는
-    사람이 이 단언에서 멈춰 「version 을 올릴 것인가」를 한 번 묻게 된다. 소비자가 생기면
-    그때는 올려야 한다."""
-    assert VERDICT_SCHEMA_VERSION == "strategy-backtest-verdict-v1"
+    그 결정이 **코드에 자리를 갖는다**: 어휘를 또 바꾸는 사람이 이 단언에서 멈춰
+    「version 을 올릴 것인가」를 한 번 묻게 된다.
+
+    **M16/16F-1 에서 v2 로 올랐다 — 이 어휘 때문이 아니다.** 채점이 스냅숏 여럿을 받으면서
+    판마다의 닻이 낱개 키 셋에서 목록 하나로 바뀌었고(D-7), 그것은 읽는 쪽이 보는 **꼴**이
+    달라지는 변경이라 공시한다. 위 두 근거는 `division_coverage` 축에 그대로 남는다."""
+    assert VERDICT_SCHEMA_VERSION == "strategy-backtest-verdict-v2"
     payload = _verdict_payload(
         _loaded(_rows({"n-1": "SERVICE"}), listing_division="SERVICE")
     )
@@ -432,7 +436,7 @@ def test_the_division_label_does_not_change_the_window_verdict(tmp_path: Path) -
     assert isinstance(policy, StrategyBacktestPolicy), policy
     outcome = run_strategy_backtest(
         BacktestRequest(
-            snapshot=snapshot,
+            snapshot=scoring_snapshot(snapshot),
             baseline=PlannedBidStrategy("S0-planned", board.baseline_plan),
             candidates=(PlannedBidStrategy("C-planned", board.candidate_plan),),
             primary_names=(),

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from ml_engine.evaluation.backtest.combine import ScoringSnapshot
 from ml_engine.evaluation.backtest.exclusions import (
     AdmissionResult,
     AdmittedNotice,
@@ -33,9 +34,6 @@ from ml_engine.evaluation.backtest.metrics import (
     StrategyScores,
     score_strategy,
     scored_notice_keys,
-)
-from ml_engine.evaluation.backtest.observations import (
-    LoadedSnapshot,
 )
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
 from ml_engine.evaluation.backtest.reasons import DivisionCoverage, ExclusionReason
@@ -91,7 +89,7 @@ def _division_coverage(row_count: int, required_rows: int) -> DivisionCoverage:
 
 
 def _division_coverage_records(
-    snapshot: LoadedSnapshot, policy: StrategyBacktestPolicy
+    snapshot: ScoringSnapshot, policy: StrategyBacktestPolicy
 ) -> tuple[DivisionCoverageRecord, ...]:
     required_rows = policy.verdict.min_window_rows
     return tuple(
@@ -109,9 +107,7 @@ def _snapshot_record(request: BacktestRequest) -> SnapshotRecord:
     스냅숏만 받으면 그 문턱을 직렬화 시점에 다시 지어야 하고, 그 자리는 정책을 모른다."""
     snapshot = request.snapshot
     return SnapshotRecord(
-        snapshot_id=snapshot.snapshot_id,
-        rows_sha256=snapshot.rows_sha256,
-        sample_list_sha256=snapshot.sample_list_sha256,
+        sources=snapshot.anchors,
         sample_size=snapshot.sample_size,
         sampled_without_detail=snapshot.sampled_without_detail,
         sampled_without_notice=snapshot.sampled_without_notice,

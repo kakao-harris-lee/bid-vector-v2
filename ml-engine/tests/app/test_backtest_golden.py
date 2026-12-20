@@ -31,6 +31,8 @@ from ml_engine.adapters.snapshot_files import SnapshotFiles, read_snapshot_files
 from ml_engine.evaluation.backtest.exclusions import admit_rows, exclusion_counts
 from ml_engine.evaluation.backtest.observations import (
     LoadedSnapshot,
+    count_rows_by_division,
+    notice_observed,
 )
 from ml_engine.evaluation.backtest.policy import (
     StrategyBacktestPolicy,
@@ -235,7 +237,10 @@ def test_golden_actually_exercises_the_missing_sample_paths() -> None:
         "golden 의 축 미완 계수가 0 이다 — v5 의 넷째 항이 왕복에서 헛돈다"
     )
     # 분모가 행 수와 **다른** 판이어야 M-8 의 분모 선택이 왕복에서 의미를 갖는다.
-    assert snapshot.notice_observed_count != len(snapshot.rows)
+    assert notice_observed(
+        sample_size=snapshot.sample_size,
+        sampled_without_notice=snapshot.sampled_without_notice,
+    ) != len(snapshot.rows)
 
 
 def test_golden_carries_the_sample_scope_the_threshold_is_built_from() -> None:
@@ -247,7 +252,9 @@ def test_golden_carries_the_sample_scope_the_threshold_is_built_from() -> None:
     snapshot = _golden_snapshot()
     assert snapshot.sample_scope_divisions, "golden manifest 에 확정 범위가 비었다"
     assert set(snapshot.sample_divisions) <= set(snapshot.sample_scope_divisions)
-    covered = dict(snapshot.division_row_counts)
+    covered = dict(
+        count_rows_by_division(snapshot.rows, snapshot.sample_scope_divisions)
+    )
     assert set(covered) == set(snapshot.sample_scope_divisions), (
         "업무 대표 공시가 범위 전체를 덮지 않는다 — 빠진 업무가 목록에서 사라진다"
     )

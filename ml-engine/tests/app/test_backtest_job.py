@@ -161,7 +161,7 @@ def _main_variant(payload_bytes: bytes) -> dict[str, Any]:
 
 def _run(snapshot_uri: str, policy_path: Path) -> JobCompleted:
     outcome = run_backtest_job(
-        snapshot_uri=snapshot_uri,
+        snapshot_uris=(snapshot_uri,),
         backtest_policy_path=policy_path,
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -318,9 +318,13 @@ def test_verdict_carries_the_policy_checksum_and_snapshot_coordinates(
     assert isinstance(loaded, StrategyBacktestPolicy)
     assert payload["policy_version"] == "strategy-backtest-v2"
     assert len(payload["policy_checksum"]) == 64
-    assert payload["snapshot"]["snapshot_id"] == "m6-6g-synthetic-v1"
-    assert len(payload["snapshot"]["rows_sha256"]) == 64
-    assert len(payload["snapshot"]["sample_list_sha256"]) == 64
+    # M16/16F-1 D-7 — 닻이 **스냅숏마다 한 항목인 목록**이다. 스냅숏 하나를 넣은 이 판은
+    # 항목이 하나이고, 그 항목이 앞 판의 낱개 키 셋과 같은 값을 든다(+ 행 수).
+    anchors = payload["snapshot"]["snapshots"]
+    assert [anchor["snapshot_id"] for anchor in anchors] == ["m6-6g-synthetic-v1"]
+    assert len(anchors[0]["rows_sha256"]) == 64
+    assert len(anchors[0]["sample_list_sha256"]) == 64
+    assert anchors[0]["row_count"] == payload["sampling"]["row_count"]
 
 
 def test_changing_one_policy_value_changes_the_verdict(tmp_path: Path) -> None:
@@ -376,7 +380,7 @@ def test_verdict_carries_no_notice_identifier(tmp_path: Path) -> None:
 
 def test_unreadable_snapshot_is_a_result_not_an_exception(tmp_path: Path) -> None:
     outcome = run_backtest_job(
-        snapshot_uri="s3://nope",
+        snapshot_uris=("s3://nope",),
         backtest_policy_path=_derived_policy(tmp_path),
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -388,7 +392,7 @@ def test_rejected_policy_is_a_result_not_an_exception(tmp_path: Path) -> None:
     broken = tmp_path / "broken.yaml"
     broken.write_text("verdict.alpha: [unclosed\n", encoding="utf-8")
     outcome = run_backtest_job(
-        snapshot_uri=_snapshot_dir(tmp_path),
+        snapshot_uris=(_snapshot_dir(tmp_path),),
         backtest_policy_path=broken,
         inference_policy_path=_INFERENCE_POLICY,
     )
@@ -401,7 +405,7 @@ def test_bonferroni_denominator_matches_the_number_of_primary_hypotheses(
 ) -> None:
     """주 가설 수와 Bonferroni 분모가 갈리면 job 이 시작도 하지 않는다(우회 ⑥)."""
     outcome = run_backtest_job(
-        snapshot_uri=_snapshot_dir(tmp_path),
+        snapshot_uris=(_snapshot_dir(tmp_path),),
         backtest_policy_path=_derived_policy(
             tmp_path, {"verdict.primary_hypothesis_count": "2"}
         ),
