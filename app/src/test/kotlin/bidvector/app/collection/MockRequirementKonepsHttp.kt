@@ -15,8 +15,12 @@ import java.util.concurrent.CopyOnWriteArrayList
  * (저장 행 수가 늘지 않는 것은 **적재를 건너뛴 것**과 **호출하고 버린 것**을 가르지 못한다).
  */
 internal class MockRequirementKonepsHttp(
-    /** 한 공고가 내는 면허제한 행 — 제한그룹 하나에 순번 둘(묶음이 사는지 보는 자리). */
-    private val licenseNames: List<String>,
+    /**
+     * 요청한 공고가 내는 응답 항목들 — **함수**다. 공고마다 다른 꼴을 먹일 수 있어야 하기 때문이다
+     * (M19/19A: 12-18 표본의 꼴 넷을 한 run 에 함께 먹인다). 공고 키를 받는 이유는 응답이 그 두 칸을
+     * **에코**해야 하기 때문이고, 그 사유는 아래 클래스 KDoc 에 있다.
+     */
+    private val itemsOf: (number: String, round: String) -> List<Map<String, String>>,
 ) : AutoCloseable {
     private val server = MockLoopbackJsonServer { exchange -> respond(exchange) }
 
@@ -44,19 +48,33 @@ internal class MockRequirementKonepsHttp(
         val number = requireNotNull(mockQueryParam(query, "bidNtceNo")) { "요청에 공고번호가 없다" }
         val round = requireNotNull(mockQueryParam(query, "bidNtceOrd")) { "요청에 차수가 없다" }
         requestedNotices += "$number|$round"
-        val items =
-            licenseNames.mapIndexed { index, name ->
-                mapOf(
-                    "bidNtceNo" to number,
-                    "bidNtceOrd" to round,
-                    "lmtGrpNo" to "1",
-                    "lmtSno" to "%06d".format(index + 1),
-                    "lcnsLmtNm" to name,
-                )
-            }
+        val items = itemsOf(number, round)
         exchange.respondJson(mockKonepsEnvelope(items, items.size, page = 1, rows = MOCK_DEFAULT_PAGE_ROWS))
     }
 }
+
+/**
+ * 면허제한 응답 항목 하나 — 값이 **없는 칸은 키 자체를 싣지 않는다**(부재 = 없음. 빈 문자열을 넣으면
+ * 「있는데 못 읽었다」가 되어 다른 거동을 탄다).
+ */
+internal fun licenseLimitItem(
+    number: String,
+    round: String,
+    serialNo: String,
+    groupNo: String? = null,
+    licenseName: String? = null,
+    permittedIndustries: String? = null,
+    mainFields: String? = null,
+): Map<String, String> =
+    listOfNotNull(
+        "bidNtceNo" to number,
+        "bidNtceOrd" to round,
+        "lmtSno" to serialNo,
+        groupNo?.let { "lmtGrpNo" to it },
+        licenseName?.let { "lcnsLmtNm" to it },
+        permittedIndustries?.let { "permsnIndstrytyList" to it },
+        mainFields?.let { "indstrytyMfrcFldList" to it },
+    ).toMap()
 
 /**
  * mock 이 받는 오퍼레이션 이름 — **출하 기본값과 같아야 한다**(`RequirementCollectionProperties`

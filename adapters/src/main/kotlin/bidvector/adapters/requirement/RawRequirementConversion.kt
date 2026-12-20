@@ -11,6 +11,7 @@ import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
 import bidvector.qualification.hasComparableLicenseKey
 import bidvector.qualification.stripLicenseCodeSuffix
+import bidvector.workflow.collection.RequirementMainFields
 
 /**
  * **구조화 응답 → 요건 수집**(M17/17I D-4). license-limit 서브콜의 행 관측을 1C 의
@@ -21,69 +22,123 @@ import bidvector.qualification.stripLicenseCodeSuffix
  * `procurement` 와 `qualification` 은 서로를 참조하지 않으므로(ADR 0006 D-4) 이 변환은 둘을
  * 모두 보는 어댑터 층에만 설 수 있다.
  *
+ * **그릇이 둘이 된 것이 아니다**(M19/19A D-5): 요건은 그대로 `RequirementCollection` 이고, 주력분야는
+ * 그 커널 타입에 들어가지 않고 [RequirementConversion.mainFields] 로 **나란히** 나간다. 커널 타입에
+ * 칸을 더하면 「판정에 쓰지 않는다」가 타입에서 깨지고 판정 봉투로 새는 길이 생긴다.
+ *
  * **값은 계약을 거쳐서만 읽는다** — [KonepsFieldContractRegistry.contractsFor] 로 개념의 계약을
  * 얻고 [RawNoticeObservation.valueOf] 에 넘긴다. raw 키 문자열이 이 파일에 없다(계약 행이
  * 유일한 자리다). 계약이 없으면 값이 `null` 이고, 그것이 「등재되지 않은 키는 소비될 수 없다」는
  * 게이트의 실물이다.
  */
-fun toRequirementCollection(
+fun toRequirementConversion(
     observations: List<RawNoticeObservation>,
     contracts: KonepsFieldContractRegistry,
-): RequirementCollection {
-    val rows = observations.map { rowOf(it, contracts) }
-    val parsed = rows.filterNotNull()
-    // 둘째·셋째 갈래가 **담을 수 없음**이다. 셋째의 사유: V13 `notice_requirement_row` 의 행 키는
-    // (공고번호, 차수, `serial_no`) 이고 **그룹은 키가 아니다**(D-4b · Codex r1 high). 같은 순번이
-    // 두 그룹에 오면 둘째 insert 가 PK 를 치고 그 공고의 저장이 **run 전체를 깨뜨린다**(재실행도
-    // 같은 후보에서 막힌다). 마이그레이션 0 이 계약이므로(D-7) 그 짝을 담을 자리를 만들 수 없다 —
-    // D-4a 와 같은 결말이다(그 공고는 `unrepresentable` 로 세고 다음 run 이 다시 받지 않는다).
+): RequirementConversion {
+    val items = observations.map { itemOf(it, contracts) }
+    val read = items.filterNotNull()
+    // 둘째·셋째 갈래가 **담을 수 없음**이다. 셋째는 **한 이름에 두 사실**이다(M19/19A D-3): 같은
+    // (그룹 칸, 순번 칸)의 원문 항목이 둘 이상이면 어느 쪽을 적어도 틀린다. 그룹만 다른 같은 순번은
+    // 담긴다 — 저장 키가 자리 번호라 그 짝을 담을 자리가 있다(V36).
+    //
+    // **재는 자리가 요건 행이 아니라 원문 항목이다**: `Unparsable` 행은 그룹을 잃으므로 행에서 재면
+    // 다른 그룹의 읽지 못한 두 행이 충돌로 보이고, 두 칸 공존 항목은 한 항목이 낸 행 둘이 서로
+    // 충돌로 보인다.
     return when {
-        observations.isEmpty() -> RequirementCollection.DataAbsent
-        parsed.size != rows.size -> RequirementCollection.CollectionFailed
-        parsed.distinctBy(::serialNoOf).size != parsed.size -> RequirementCollection.CollectionFailed
-        else -> RequirementCollection.Collected(parsed)
+        observations.isEmpty() -> {
+            RequirementConversion.of(RequirementCollection.DataAbsent)
+        }
+
+        read.size != items.size -> {
+            RequirementConversion.of(RequirementCollection.CollectionFailed)
+        }
+
+        read.distinctBy(ConvertedItem::key).size != read.size -> {
+            RequirementConversion.of(RequirementCollection.CollectionFailed)
+        }
+
+        else -> {
+            RequirementConversion(
+                collection = RequirementCollection.Collected(read.flatMap(ConvertedItem::rows)),
+                mainFields = RequirementMainFields(read.flatMap(ConvertedItem::mainFieldsPerRow)),
+            )
+        }
     }
 }
 
 /**
- * 한 행의 변환 — `null` 은 **그 공고의 수집을 실패로 돌린다**(아래 두 자리).
+ * 변환의 결말 — 요건 수집과 **그와 나란히 가는** 주력분야 덧붙임(M19/19A D-5).
+ *
+ * [mainFields] 는 [collection] 이 [RequirementCollection.Collected] 일 때만 차 있고, 그때 행과
+ * **같은 차례 · 같은 길이**다. 담을 수 없는 응답에는 실을 행이 없으므로 덧붙임도 비어 있다.
+ *
+ * 공개인 이유는 변환을 부르는 자리가 모듈 밖에 하나 더 있기 때문이다 — app 의 conformance 가
+ * 「변환이 내는 행 == corpus 실행기가 커널에 먹이는 행」을 잰다(M19/19A D-1의 증인).
+ */
+data class RequirementConversion(
+    val collection: RequirementCollection,
+    val mainFields: RequirementMainFields,
+) {
+    companion object {
+        fun of(collection: RequirementCollection): RequirementConversion =
+            RequirementConversion(collection, RequirementMainFields.EMPTY)
+    }
+}
+
+/**
+ * 한 **원문 항목**에서 읽은 것 — 그 항목이 낸 요건 행들과, 그 항목이 싣고 온 주력분야다.
+ *
+ * 중복 판정의 이름이 [key] 이고 그것이 원문 항목의 (그룹 칸, 순번 칸)이다 — 요건 행의 이름이 아니다.
+ */
+private class ConvertedItem(
+    val key: Pair<String?, String>,
+    val rows: List<RequirementRow>,
+    private val mainFields: String?,
+) {
+    /**
+     * 한 항목에서 나온 행은 **전부 같은 값**을 싣는다 — 두 칸 공존이면 두 행 다, 읽지 못한 행도
+     * 싣는다(그 값은 이름 파싱의 성패와 무관하게 그 항목에 있던 값이다).
+     */
+    fun mainFieldsPerRow(): List<String?> = List(rows.size) { mainFields }
+}
+
+/**
+ * 한 원문 항목의 변환 — `null` 은 **그 공고의 수집을 실패로 돌린다**.
  *
  * `serialNo` 가 없으면 그 행을 가리킬 이름이 없다. [RequirementRow.Unparsable] 도 순번을
  * 요구하므로 **가짜 `LmtSno` 를 지어내지 않고** 수집 실패로 낸다.
+ *
+ * **두 칸이 함께 오면 행 둘이다**(M19/19A D-1 — 제한 면허가 먼저). 2026-12-18 실 응답의 보통 꼴이고,
+ * 접으면 그 공고가 통째로 비어 남는다. **두 쪽은 따로 읽는다**(D-2): 한쪽을 못 읽어도 다른 쪽은
+ * 그대로 선다 — 읽은 쪽을 함께 버리면 그 요건이 그룹의 AND 집합에서 사라져 「충족」 쪽으로 틀린다.
+ *
+ * **두 칸이 다 있고 둘 다 못 읽히면 읽지 못한 행이 둘이다 — 접지 않는 것이 의도다**(수정 라운드 1 ·
+ * cr LOW). 그 셈법의 정본은
+ * [bidvector.workflow.collection.RequirementCollectionReport.unparsableRows] 의 KDoc 이다. 두 행은 순번도
+ * 꼴도 같고 그룹·출처가 비어 **자리 번호로만** 구별되는데, 그 구별이 저장 키라 담기는 데 문제가 없다.
  */
-private fun rowOf(
+private fun itemOf(
     observation: RawNoticeObservation,
     contracts: KonepsFieldContractRegistry,
-): RequirementRow? {
+): ConvertedItem? {
     val serialNo = observation.cell(contracts, FieldConcept.LICENSE_LIMIT_SEQUENCE_NUMBER) ?: return null
     val restricted = observation.cell(contracts, FieldConcept.LICENSE_LIMIT_NAME)
     val permitted = observation.cell(contracts, FieldConcept.PERMITTED_INDUSTRY_LIST)
-    return when {
-        // D-4a — V13 요건 행의 PK 가 순번 하나에 행 하나라 두 축을 함께 담을 자리가 없다.
-        // 허용업종을 버리면 커널에서 혼합 그룹이 제한 전용 그룹이 되어 **미결이 Ineligible 로
-        // 바뀐다**(U-5 위반). 순번을 지어내는 것도 금지라 그 공고는 수집 실패다.
-        restricted != null && permitted != null -> {
-            null
-        }
-
-        restricted != null -> {
-            parsedRow(observation, contracts, serialNo, RequirementSourceField.LcnsLmtNm, listOf(restricted))
-        }
-
-        permitted != null -> {
-            parsedRow(
-                observation,
-                contracts,
-                serialNo,
-                RequirementSourceField.PermsnIndstrytyList,
-                recordsOf(permitted),
-            )
-        }
-
-        else -> {
-            RequirementRow.Unparsable(LmtSno(serialNo))
-        }
-    }
+    val rows =
+        listOfNotNull(
+            restricted?.let {
+                parsedRow(observation, contracts, serialNo, RequirementSourceField.LcnsLmtNm, listOf(it))
+            },
+            permitted?.let {
+                parsedRow(observation, contracts, serialNo, RequirementSourceField.PermsnIndstrytyList, recordsOf(it))
+            },
+            // 두 칸이 다 비면 그 항목은 **행 하나**다 — 읽을 이름이 없다는 사실도 행으로 적힌다.
+        ).ifEmpty { listOf(RequirementRow.Unparsable(LmtSno(serialNo))) }
+    return ConvertedItem(
+        key = observation.cell(contracts, FieldConcept.LICENSE_LIMIT_GROUP_NUMBER) to serialNo,
+        rows = rows,
+        mainFields = observation.cell(contracts, FieldConcept.INDUSTRY_MAIN_FIELD_LIST),
+    )
 }
 
 /**
@@ -184,13 +239,6 @@ private fun nameOf(cell: String): String? {
             !hasComparableLicenseKey(cell)
     return if (unreadable) null else cell.trim()
 }
-
-/** 행의 순번 — 두 꼴 모두 갖는다(충돌 검출이 `Parsed` 만 보지 않는다). */
-private fun serialNoOf(row: RequirementRow): LmtSno =
-    when (row) {
-        is RequirementRow.Parsed -> row.serialNo
-        is RequirementRow.Unparsable -> row.serialNo
-    }
 
 /**
  * 성분 구분자 — 문면 둘이 같은 글자를 쓴다(*"면허제한코드/면허제한명"* ·

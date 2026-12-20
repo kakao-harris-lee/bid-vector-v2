@@ -77,7 +77,8 @@ class CleanMigrationIndexTest : PersistenceTestSupport() {
             IndexSpec(
                 "notice_requirement_row",
                 "notice_requirement_row_pkey",
-                "USING btree (notice_number, notice_round, serial_no)",
+                // M19/19A(V36) — 행의 이름이 상류 순번이 아니라 **저장이 매긴 자리 번호**다.
+                "USING btree (notice_number, notice_round, row_ordinal)",
             ),
             IndexSpec("flyway_schema_history", "flyway_schema_history_pk", "USING btree (installed_rank)"),
             // Flyway 자신이 만드는 보조 인덱스 — 우리 마이그레이션이 만들지 않지만 카탈로그에 있다

@@ -133,7 +133,8 @@ internal abstract class PipelineE2ESupport : PersistenceTestSupport() {
                 sourceField = RequirementSourceField.LcnsLmtNm,
                 licenseNames = listOf(LicenseName(licenseName)),
             )
-        requirementStore().save(noticeId, RequirementCollection.Collected(listOf(row)))
+        // 덧붙임은 행 하나에 「없음」 하나다 — 주력분야는 이 하네스가 재는 축이 아니다(M19/19A D-5).
+        requirementStore().save(noticeId, RequirementCollection.Collected(listOf(row)), listOf(null))
     }
 
     /**

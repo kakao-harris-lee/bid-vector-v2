@@ -828,9 +828,18 @@ legacy에는 reason code가 **없다.** 판정 근거가 한국어 완성 문장
 
 | 자리 | 정의 |
 | --- | --- |
-| **입력** | 공고의 요건 원문(`Notice`가 소유): 면허 요건 행 집합(`lcnsLmtNm` · `lmtGrpNo` · `lmtSno` · `permsnIndstrytyList`) + 운영자 보유 면허 선언 |
+| **입력** | 공고의 요건 원문(`Notice`가 소유): 면허 요건 행 집합(`lcnsLmtNm` · `lmtGrpNo` · `lmtSno` · `permsnIndstrytyList`) + 운영자 보유 면허 선언. **주력분야(`indstrytyMfrcFldList`)는 이 집합 밖이다** — 수집이 같은 원문 항목에서 읽어 요건 행에 받은 글자 그대로 담지만 판정은 그 값을 볼 길이 없다(M19/19A D-5 · 승인 장부 P-19 · 요건으로 읽는 결정은 `OPEN-19A-MAIN-FIELD-RESTRICTION`) |
 | **출력** | `LicenseVerdict = sealed { Eligible(satisfiedGroups), Ineligible(missingByGroup), Uncertain(reason: UncertainReason) }` — **정정 2026-09-06(M1/1C 착수, decision 24)**: `satisfiedGroup` 단수 → **`satisfiedGroups` 복수**. 그룹 간 OR 이라 둘 이상이 동시에 충족될 수 있고 단수는 그 정보를 버린다(QUAL-01 「무엇만 더 갖추면」 관점은 충족 집합 전체를 전제). authoritative fixture(license-*) 어휘도 복수다. **`lmtGrpNo` 결측 행을 폴딩한 단일 그룹의 식별자는 번호가 아니다** — 그룹 id 는 `sealed { Numbered(lmtGrpNo), Ungrouped }` 이고 직렬화 표기는 `__ungrouped__`(fixture 어휘) |
 | **동반 산출** | 요구 면허 전체 집합, 그룹별 미충족 집합, **파싱 실패 행 수**, 판정에 쓰인 요건 소스 집합 |
+
+**행의 정체 — 원문은 (그룹, 순번) · 저장은 자리 번호**(M19/19A D-1·D-3·D-4). 한 원문 항목이 면허제한명과
+허용업종목록을 **함께** 실을 수 있고, 그때 그 항목은 요건 행 **둘**이 된다(같은 그룹 · 같은 순번이고 출처
+필드만 다르다 — 제한 면허 행이 먼저다). 그래서 행을 가리키는 이름이 순번 하나가 아니다. **중복 판정**은 요건
+행이 아니라 **원문 항목의 (그룹 칸, 순번 칸)** 으로 한다 — 같은 짝의 항목이 둘 이상이면 한 이름에 두 사실이라
+어느 쪽을 적어도 틀리고, 그 공고는 수집 실패다. 그룹 칸이 없는 항목들은 (없음, 순번)으로 서로 견준다.
+**저장 키**는 그 짝이 아니라 저장이 매긴 **자리 번호**(그 공고의 요건 목록에서의 자리, 1 부터)다: 읽지 못한
+행은 그룹과 출처가 비어(`Unparsable`은 그 필드 자체가 없다) 키 열이 될 수 없다. 읽기는 자리 번호 차례라
+**저장한 차례가 그대로 돌아온다**.
 
 legacy의 출력은 `verdict: str` + 표시용 튜플들이라 사유가 구조화돼 있지 않다
 (`app/services/license_eligibility.py:225-237`).

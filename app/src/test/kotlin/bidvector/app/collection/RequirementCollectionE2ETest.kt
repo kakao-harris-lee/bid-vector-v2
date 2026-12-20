@@ -24,7 +24,10 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.MethodOrderer
+import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.TestMethodOrder
 import org.slf4j.LoggerFactory
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.net.URLEncoder
@@ -50,6 +53,64 @@ private const val DEADLINE_IN_SECONDS = 3L * 86_400L
 /** mock 이 한 공고에 내는 면허명 둘 — 저장된 행이 그 수와 같아야 한다. */
 private val LICENSE_NAMES = listOf("토목공사업/2/1253", "건축공사업/2/1254")
 
+/** 첫 test 의 응답 — 제한그룹 하나에 순번 둘(묶음이 사는지 보는 자리). */
+private val LICENSE_NAME_ITEMS: (String, String) -> List<Map<String, String>> = { number, round ->
+    LICENSE_NAMES.mapIndexed { index, name ->
+        licenseLimitItem(number, round, "%06d".format(index + 1), groupNo = "1", licenseName = name)
+    }
+}
+
+/** 주력분야 표본 — 12-18 실측이 본 꼴이다(`milestone-19.md` 「입력」 ①). 판정은 이 값을 읽지 않는다. */
+private const val MAIN_FIELDS_SAMPLE = "[1^조경식재공사]"
+
+/**
+ * **12-18 표본이 보인 꼴 넷** — 공고 하나가 한 꼴이다(M19/19A). 공고번호의 꼬리가 꼴의 이름이고
+ * mock 이 그것으로 응답을 고른다. 면허명은 이 파일이 이미 쓰는 이름이다(실 응답 본문은 싣지 않는다).
+ */
+private val REQUIREMENT_SHAPES: Map<String, (String, String) -> List<Map<String, String>>> =
+    mapOf(
+        // ① 제한 면허만 — 앞 판도 받던 꼴이다(통제군).
+        "RESTRICTED" to { number: String, round: String ->
+            listOf(licenseLimitItem(number, round, "000001", groupNo = "1", licenseName = LICENSE_NAMES[0]))
+        },
+        // ② 두 칸 공존 — 앞 판은 그 공고를 통째로 「수집 실패」로 적었다.
+        "BOTHFIELD" to { number: String, round: String ->
+            listOf(
+                licenseLimitItem(
+                    number,
+                    round,
+                    "000001",
+                    groupNo = "1",
+                    licenseName = LICENSE_NAMES[0],
+                    permittedIndustries = "[토목시설물축조업]",
+                ),
+            )
+        },
+        // ③ 그룹 둘에 같은 순번 — 앞 판은 행 키에 그룹이 없어 같은 결말이었다.
+        "SAMESERIAL" to { number: String, round: String ->
+            listOf(
+                licenseLimitItem(number, round, "000001", groupNo = "1", licenseName = LICENSE_NAMES[0]),
+                licenseLimitItem(number, round, "000001", groupNo = "2", licenseName = LICENSE_NAMES[1]),
+            )
+        },
+        // ④ 주력분야가 찬 항목 — 앞 판은 계약 밖 키라 읽지 않았다.
+        "MAINFIELD" to { number: String, round: String ->
+            listOf(
+                licenseLimitItem(
+                    number,
+                    round,
+                    "000001",
+                    groupNo = "1",
+                    licenseName = LICENSE_NAMES[0],
+                    mainFields = MAIN_FIELDS_SAMPLE,
+                ),
+            )
+        },
+    )
+
+/** 꼴마다 그 공고에 서야 하는 요건 행 수 — 합이 마침 줄의 `parsedRows` 다. */
+private val EXPECTED_ROWS_BY_SHAPE = mapOf("RESTRICTED" to 1, "BOTHFIELD" to 2, "SAMESERIAL" to 2, "MAINFIELD" to 1)
+
 /**
  * **출하 `mode=once` 러너가 적재와 건너뜀을 지나는가**(M17/17I 수정 라운드 3 · Codex r2 medium).
  *
@@ -62,7 +123,12 @@ private val LICENSE_NAMES = listOf("토목공사업/2/1253", "건축공사업/2/
  * **실제 러너 빈**을 켜고, 합성 조달청 응답(loopback mock)과 **격리된 DB**(Testcontainers)를 붙인다.
  * 두 번째 run 의 「호출 0 회」는 mock 이 받은 요청 목록으로 선다 — 저장 행 수가 늘지 않는 것만으로는
  * 「적재를 건너뛴 것」과 「호출하고 버린 것」이 갈리지 않는다.
+ *
+ * **차례를 선언한다**(M19/19A): 이 class 는 컨테이너 하나를 공유하므로 앞 test 가 심은 공고가 뒤
+ * test 의 **후보 수**에 든다. 첫 test 는 `candidates=1` 을 단언하므로 그것이 먼저 돌아야 하고, 둘째
+ * test 는 그 공고를 받아들이도록 후보 계수를 단언하지 않는다.
  */
+@TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class RequirementCollectionE2ETest {
     companion object {
         private val postgres: PostgreSQLContainer = e2ePostgres("bidvector_requirement_e2e_test")
@@ -99,13 +165,14 @@ class RequirementCollectionE2ETest {
     private fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     @Test
+    @Order(1)
     fun `출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다`() {
         val nonce = newE2ENonce()
         val id = NoticeId(NoticeNumber.of("REQ-$nonce-001"), NoticeRound.of("000"))
         seedNotice(id)
         val runStateDir = Files.createTempDirectory("m17-requirement-run-state")
 
-        MockRequirementKonepsHttp(LICENSE_NAMES).use { mock ->
+        MockRequirementKonepsHttp(LICENSE_NAME_ITEMS).use { mock ->
             val first = boot(mock.baseUrl, runStateDir)
 
             first shouldContainExactly listOf(0)
@@ -151,6 +218,47 @@ class RequirementCollectionE2ETest {
     }
 
     /**
+     * **12-18 표본의 꼴 넷을 한 run 에 먹인다**(M19/19A 완료 조건 3). 앞 판에서 ②③ 은 그 공고를
+     * 「수집 실패」로 적었고(`unrepresentable`) ④ 의 값은 계약 밖 키라 읽히지 않았다.
+     *
+     * **계수 가운데 `candidates`·`alreadyStored` 는 단언하지 않는다** — 이 class 는 DB 하나를 공유하고
+     * 앞 test 가 심은 공고가 후보 수에 든다. 재는 것은 **이 run 이 받은 것**이다: 네 공고를 다 적었고
+     * (`collected=4`) 담지 못한 응답이 없다(`unrepresentable=0`). 행 수는 꼴마다 다르고 그 합이
+     * `parsedRows` 다 — 한 꼴이 조용히 한 행으로 접히면 그 수가 먼저 붉는다.
+     */
+    @Test
+    @Order(2)
+    fun `12-18 표본의 꼴 넷이 모두 적힌다 — 표현 불가 0 · 주력분야는 열에만 남는다`() {
+        val nonce = newE2ENonce()
+        val ids = REQUIREMENT_SHAPES.keys.associateWith { shape -> seedShapeNotice(nonce, shape) }
+        val runStateDir = Files.createTempDirectory("m19-requirement-shapes-run-state")
+
+        MockRequirementKonepsHttp { number, round ->
+            REQUIREMENT_SHAPES.getValue(number.substringAfterLast('-')).invoke(number, round)
+        }.use { mock ->
+            val exits = boot(mock.baseUrl, runStateDir)
+
+            exits shouldContainExactly listOf(0)
+            mock.requestedNotices.size shouldBe ids.size
+            val finished = capturedLog()
+            finished shouldContain "fetched=${ids.size}"
+            finished shouldContain "collected=${ids.size}"
+            finished shouldContain "parsedRows=${EXPECTED_ROWS_BY_SHAPE.values.sum()}"
+            finished shouldContain "unparsableRows=0"
+            finished shouldContain "unrepresentable=0"
+            finished shouldContain "exit=0"
+            ids.forEach { (shape, id) -> licenseRows(id) shouldBe EXPECTED_ROWS_BY_SHAPE.getValue(shape) }
+            // **주력분야는 그 꼴의 공고에만, 받은 글자 그대로** — 다른 꼴의 행은 그 칸이 비어 있다.
+            storedMainFields(ids.getValue("MAINFIELD")) shouldContainExactly listOf(MAIN_FIELDS_SAMPLE)
+            storedMainFields(ids.getValue("BOTHFIELD")) shouldContainExactly listOf(null, null)
+            // **「열에만」의 뒷쪽**(수정 라운드 1 · vr L-2) — 그 글자가 출력에는 없다. 앞 두 줄이
+            // 비공허 증인이다: 같은 글자가 wire 로 와서 열에 닿았는데도 로그 메시지·예외 cause
+            // 체인·표준 출력 어디에도 없다(대상은 서비스 키 부재 단언과 같은 넓은 축이다).
+            capturedEverything() shouldNotContain MAIN_FIELDS_SAMPLE
+        }
+    }
+
+    /**
      * **부재 단언의 대상이 메시지보다 넓다는 대조**(수정 라운드 5 · Codex r4 medium). 앞 판의 단언은
      * `formattedMessage` 하나였다 — 그 축에서는 인코딩된 키를 담은 요청 URI 가 **예외 원인**이나
      * 표준 오류로만 나간 누출이 통과한다(Codex 가 그 꼴로 실측했다).
@@ -160,6 +268,7 @@ class RequirementCollectionE2ETest {
      * 단언이 붉는다」가 이 test 의 주장이다(심는 자리가 test 이므로 출하 거동을 주장하지 않는다).
      */
     @Test
+    @Order(3)
     fun `부재 단언의 대상은 예외 cause 체인과 표준 오류까지다 — 메시지만 보면 놓친다`() {
         attachRootLogCapture(logs)
         logs.list.clear()
@@ -274,6 +383,35 @@ class RequirementCollectionE2ETest {
             dataSource,
             "SELECT count(*) FROM notice_requirement_row WHERE notice_number = '${id.number.value}'",
         ) { it.getInt(1) }
+
+    /** 꼴 하나를 지목하는 공고 — 꼬리가 꼴의 이름이고 mock 이 그것으로 응답을 고른다. */
+    private fun seedShapeNotice(
+        nonce: String,
+        shape: String,
+    ): NoticeId {
+        val id = NoticeId(NoticeNumber.of("REQ-$nonce-$shape"), NoticeRound.of("000"))
+        seedNotice(id)
+        return id
+    }
+
+    /**
+     * 저장된 주력분야를 **열에서 직접** 읽는다(자리 번호 차례) — 읽기 경로는 그 값을 돌려주지 않으므로
+     * (M19/19A D-5) 이것이 「wire 의 글자가 그 칸에 닿았다」의 유일한 증인이다.
+     */
+    private fun mainFieldsSql(id: NoticeId): String =
+        "SELECT main_fields FROM notice_requirement_row " +
+            "WHERE notice_number = '${id.number.value}' ORDER BY row_ordinal"
+
+    private fun storedMainFields(id: NoticeId): List<String?> =
+        dataSource.connection.use { connection ->
+            connection.createStatement().use { statement ->
+                // `generateSequence` 를 쓰지 않는다 — `NULL` 칸이 `null` 로 와서 수열을 **끝낸다**
+                // (빈 칸이 두 개인 꼴이 조용히 「행 0」으로 읽힌다).
+                statement.executeQuery(mainFieldsSql(id)).use { rows ->
+                    buildList { while (rows.next()) add(rows.getString(1)) }
+                }
+            }
+        }
 
     private fun storedLicenseNames(id: NoticeId): Set<String> =
         queryOne(

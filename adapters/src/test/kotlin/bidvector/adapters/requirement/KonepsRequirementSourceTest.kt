@@ -13,6 +13,7 @@ import bidvector.procurement.decideQualificationFetch
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementSourceField
 import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementMainFields
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -81,6 +82,35 @@ class KonepsRequirementSourceTest {
                     ),
                 ),
             )
+    }
+
+    @Test
+    fun `주력분야는 요건과 나란한 덧붙임으로 낸다 — 판정 컬렉션에는 싣지 않는다`() {
+        val outcome =
+            collect(
+                items =
+                    listOf(
+                        requirementRow(
+                            serialNo = "000001",
+                            groupNo = "001",
+                            licenseName = "토목공사업",
+                            permittedIndustries = "토목시설물축조업",
+                            mainFields = "[1^조경식재공사]",
+                        ),
+                    ),
+                sourceTotal = 1,
+            )
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.Answered>().mainFields.values shouldBe
+            listOf("[1^조경식재공사]", "[1^조경식재공사]")
+        outcome.answeredCollection().shouldBeInstanceOf<RequirementCollection.Collected>().rows shouldHaveSize 2
+    }
+
+    @Test
+    fun `수집 실패의 주력분야 덧붙임은 비어 있다`() {
+        val outcome = collect(items = emptyList(), sourceTotal = 1, dropped = 1)
+
+        outcome.shouldBeInstanceOf<RequirementFetchOutcome.Answered>().mainFields.values shouldBe emptyList()
     }
 
     /**
@@ -184,9 +214,12 @@ class KonepsRequirementSourceTest {
     @Test
     fun `등식은 Kotlin equals 로 잰다 — 중첩 sealed 타입 차이를 보는 비교다`() {
         val collected: RequirementFetchOutcome =
-            RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+            RequirementFetchOutcome.Answered(
+                RequirementCollection.Collected(emptyList()),
+                RequirementMainFields.EMPTY,
+            )
         val failed: RequirementFetchOutcome =
-            RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
+            RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed, RequirementMainFields.EMPTY)
 
         // 이 둘이 같다고 나는 비교(matcher 의 data class 경로)로는 이 class 의 단언이 **전부 공허하다**.
         (collected == failed) shouldBe false
