@@ -144,12 +144,8 @@ class CandidateCensusParityTest : PersistenceTestSupport() {
 
         private const val UNION_PREFIX = "UNION ALL "
 
-        private const val STATUS_IN_MARKER = "status IN ("
-
         /** 후보 CTE 의 머리에서 이 줄 수 안에 상태 줄이 있다 — 그 블록은 네 줄짜리다. */
         private const val CANDIDATE_CTE_SCAN = 8
-
-        private val QUOTED = Regex("'([^']*)'")
 
         private val censusSqlPath: Path =
             Path.of(
@@ -171,12 +167,9 @@ class CandidateCensusParityTest : PersistenceTestSupport() {
             check(candAt >= 0) { "질의에서 후보 CTE 의 머리를 찾지 못했다: $CANDIDATE_CTE_MARKER" }
             check(lines.count { it.startsWith(CANDIDATE_CTE_MARKER) } == 1) { "그 표지가 둘 이상이다" }
             val statusLine =
-                lines.drop(candAt).take(CANDIDATE_CTE_SCAN).singleOrNull { it.contains(STATUS_IN_MARKER) }
-            check(statusLine != null) { "후보 CTE 에서 `$STATUS_IN_MARKER` 줄을 한 번 찾지 못했다" }
-            val inside = statusLine.substringAfter(STATUS_IN_MARKER).substringBefore(')')
-            val statuses = QUOTED.findAll(inside).map { it.groupValues[1] }.toSet()
-            check(statuses.isNotEmpty()) { "그 줄에서 상태 글자를 뽑지 못했다: $statusLine" }
-            return statuses
+                lines.drop(candAt).take(CANDIDATE_CTE_SCAN).singleOrNull { it.contains(CENSUS_STATUS_IN_MARKER) }
+            check(statusLine != null) { "후보 CTE 에서 `$CENSUS_STATUS_IN_MARKER` 줄을 한 번 찾지 못했다" }
+            return censusStatusLiterals(statusLine)
         }
 
         /**

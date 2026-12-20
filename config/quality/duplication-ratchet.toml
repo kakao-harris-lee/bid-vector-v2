@@ -68,8 +68,13 @@
 #   그 수는 base head 의 CI `check` 가 같은 래칫으로 찍은 수와 같다.
 #   측정 절차: `cpdCheck --rerun` + `cpdCheckObserved --rerun` 뒤 `python3 tools/duplication-ratchet.py`
 #   의 출력 그대로 적는다(리포트가 소스보다 낡으면 presence 게이트가 먼저 붉는다).
+# M19/19B — `app` 127 → **126**. 요건 수집 E2E 가 둘이 되면서 하네스 조각 넷(격리 DB · 적재 · 기동
+# 인자 둘)이 복제될 자리였다 — 사본을 두는 대신 `E2EDatabase`·`RequirementE2EFixtures` 로 옮겼고,
+# 그 김에 형제 갈래(개찰)와 요건 갈래가 **이미** 공유하던 기동 인자 짝이 사라져 하나가 줄었다.
+# `adapters` 는 148 로 제자리다: 새 parity test 가 상태 글자 뽑기에서 형제와 겹쳤고 그 한 걸음을
+# `censusStatusLiterals` 로 옮겼다.
 adapters = 148
-app = 127
+app = 126
 bidding = 0
 decision = 12
 procurement = 10

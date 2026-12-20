@@ -1,5 +1,6 @@
 package bidvector.app.wiring
 
+import bidvector.adapters.evaluation.JdbcOpenCandidateWindow
 import bidvector.adapters.koneps.KonepsLicenseLimitDocumentSource
 import bidvector.adapters.koneps.KonepsSourceConfig
 import bidvector.adapters.qualification.JdbcRequirementStore
@@ -23,7 +24,6 @@ import bidvector.workflow.collection.RequirementCandidatePort
 import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
-import bidvector.workflow.notice.NoticeSearchPort
 import bidvector.workflow.strategy.Clock
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
@@ -145,21 +145,29 @@ open class RequirementCollectionWiring {
     }
 
     /**
-     * 후보 — 검색 포트를 **그대로** 쓴다(이 갈래 전용 질의를 새로 쓰지 않는다). 그 포트는 이미
-     * 배선된 빈이고, 조건의 유일한 생산 경로가 검색 계약의 파서다.
+     * 후보 — **평가 후보의 술어를 쓰는 창 질의**를 꽂는다(M19/19B D-6). 공고 **검색** 포트는 이
+     * 갈래를 더는 지나지 않는다: 검색의 계약(「감시 조건과 무관하게 조회」)을 고치지 않고 후보만
+     * 좁히는 길이 그것이다.
+     *
+     * 꽂는 자리가 배선인 것은 층 계약 때문이다 — 읽기 클래스는 `adapters.evaluation` 에 살고 그
+     * 패키지는 `workflow.collection` 을 이름으로 부르지 못한다. 둘을 함께 보는 층이 여기다.
      */
     @Bean
     open fun requirementCandidatePort(
         properties: RequirementCollectionProperties,
-        notices: NoticeSearchPort,
+        dataSource: DataSource,
         clock: Clock,
-    ): RequirementCandidatePort =
-        RequirementCollectionCandidates(
-            notices = notices,
+    ): RequirementCandidatePort {
+        val window = JdbcOpenCandidateWindow(dataSource)
+        return RequirementCollectionCandidates(
+            // 서명이 정확히 같아 메서드 참조 하나다 — 람다로 감싸면 창의 두 끝을 부르는 이름이 사는
+            // 자리가 하나 더 생긴다(cr r1 NIT).
+            window = RequirementCollectionCandidates.Window(window::noticeIds),
             clock = clock,
             deadlineWindow = Duration.ofDays(properties.deadlineWindowDays),
             pageSize = properties.pageSize,
         )
+    }
 
     /**
      * 요건 표 port — 구체 저장소를 **읽기·쓰기 두 함수로만** 노출한다. `JdbcRequirementStore` 는
