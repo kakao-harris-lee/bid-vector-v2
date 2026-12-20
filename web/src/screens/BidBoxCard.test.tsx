@@ -423,6 +423,12 @@ describe('담은 건이 보이는 공고의 취소와 더 높은 차수', () => 
     expect(link.getAttribute('href')).toBe('/notices/SYN-13D-CASE/001');
     // 이 건의 차수(`000`)로 가는 길이 아니다.
     expect(link.getAttribute('href')).not.toContain('/000');
+    /*
+      **접근 이름은 공고번호를 앞세우고 보이는 글자를 그대로 담는다**(M19 후속 — W-6). 목록에
+      이 링크가 여럿 서면 이름이 전부 「차수 001 보기」라, 링크만 훑는 사람에게는 어느 공고의
+      차수인지가 없다. 기대값의 뒷절을 **보이는 글자에서 읽어** label-in-name 을 함께 잰다.
+    */
+    expect(link.getAttribute('aria-label')).toBe(`SYN-13D-CASE ${link.textContent}`);
   });
 
   it('주소의 공고번호가 인코딩된다', () => {
