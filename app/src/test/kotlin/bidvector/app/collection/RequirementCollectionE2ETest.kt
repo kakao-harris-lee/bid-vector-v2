@@ -12,10 +12,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.MethodOrderer
-import org.junit.jupiter.api.Order
 import org.junit.jupiter.api.Test
-import org.junit.jupiter.api.TestMethodOrder
 import org.slf4j.LoggerFactory
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -100,6 +97,19 @@ private val REQUIREMENT_SHAPES: Map<String, (String, String) -> List<Map<String,
 private val EXPECTED_ROWS_BY_SHAPE = mapOf("RESTRICTED" to 1, "BOTHFIELD" to 2, "SAMESERIAL" to 2, "MAINFIELD" to 1)
 
 /**
+ * 마침 줄의 계수 하나를 **수로** 뽑는다(S-4) — 글자 포함(`shouldContain "fetched=1"`)은 `fetched=10`
+ * 에도 맞아 **상대** 등식을 적을 수 없다. 값이 하나가 아니면 어느 줄의 것인지 모르므로 던진다.
+ */
+private fun counterIn(
+    log: String,
+    name: String,
+): Int {
+    val values = Regex("""\b$name=(\d+)\b""").findAll(log).map { it.groupValues[1].toInt() }.toList()
+    check(values.size == 1) { "로그에서 $name 을 정확히 하나 뽑지 못했다: $values" }
+    return values.single()
+}
+
+/**
  * **출하 `mode=once` 러너가 적재와 건너뜀을 지나는가**(M17/17I 수정 라운드 3 · Codex r2 medium).
  *
  * 앞 라운드의 시험들은 각자 조각만 봤다 — 쓰기 경로 시험은 use case 를 직접 지어 `save` 가 아무것도
@@ -112,11 +122,12 @@ private val EXPECTED_ROWS_BY_SHAPE = mapOf("RESTRICTED" to 1, "BOTHFIELD" to 2, 
  * 두 번째 run 의 「호출 0 회」는 mock 이 받은 요청 목록으로 선다 — 저장 행 수가 늘지 않는 것만으로는
  * 「적재를 건너뛴 것」과 「호출하고 버린 것」이 갈리지 않는다.
  *
- * **차례를 선언한다**(M19/19A): 이 class 는 컨테이너 하나를 공유하므로 앞 test 가 심은 공고가 뒤
- * test 의 **후보 수**에 든다. 첫 test 는 `candidates=1` 을 단언하므로 그것이 먼저 돌아야 하고, 둘째
- * test 는 그 공고를 받아들이도록 후보 계수를 단언하지 않는다.
+ * **차례를 선언하지 않는다**(M19 후속 S-4 · cr r1 NIT). 이 class 는 컨테이너 하나를 공유하므로 앞
+ * test 가 심은 공고가 뒤 test 의 **후보 수**에 든다 — 그 사실에 맞춰 차례를 고정하면 단언이 「이
+ * 하네스가 무엇을 했는가」가 아니라 「무엇이 먼저 돌았는가」를 재게 된다. 그래서 어느 test 도
+ * `candidates`·`alreadyStored` 같은 **누적 계수를 단언하지 않고**, 재는 것은 전부 **이 run 이 부른
+ * 것·적은 것**이다(mock 이 받은 요청 목록과 그 run 의 로그 계수를 서로 묶는다).
  */
-@TestMethodOrder(MethodOrderer.OrderAnnotation::class)
 class RequirementCollectionE2ETest {
     companion object {
         private val database = E2EDatabase("bidvector_requirement_e2e_test")
@@ -147,7 +158,6 @@ class RequirementCollectionE2ETest {
     private fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
     @Test
-    @Order(1)
     fun `출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다`() {
         val nonce = newE2ENonce()
         val id = NoticeId(NoticeNumber.of("REQ-$nonce-001"), NoticeRound.of("000"))
@@ -158,7 +168,7 @@ class RequirementCollectionE2ETest {
             val first = boot(mock.baseUrl, runStateDir)
 
             first shouldContainExactly listOf(0)
-            // 호출은 **그 공고 하나**다(후보가 하나이므로) — 수와 대상이 함께 선다.
+            // 이 run 이 부른 집합은 **그 공고 하나**다 — mock 은 이 test 의 것이라 차례에 안 기댄다.
             mock.requestedNotices shouldContainExactly listOf("${id.number.value}|${id.round.value}")
             headerRows(id) shouldBe 1
             storedStatus(id) shouldBe "COLLECTED"
@@ -167,9 +177,9 @@ class RequirementCollectionE2ETest {
             storedLicenseNames(id) shouldBe LICENSE_NAMES.toSet()
             val finished = capturedLog()
             finished shouldContain "requirement-collection finished"
-            finished shouldContain "candidates=1"
-            finished shouldContain "fetched=1"
-            finished shouldContain "collected=1"
+            // 로그 계수를 **mock 이 받은 요청 수에 묶는다** — `candidates`·`alreadyStored` 는 앞 test 의 공고까지 센다.
+            counterIn(finished, "fetched") shouldBe mock.requestedNotices.size
+            counterIn(finished, "collected") shouldBe mock.requestedNotices.size
             finished shouldContain "parsedRows=${LICENSE_NAMES.size}"
             finished shouldContain "unparsableRows=0"
             finished shouldContain "mismatched=0 halted=NONE"
@@ -184,17 +194,16 @@ class RequirementCollectionE2ETest {
             mock.queries.isNotEmpty() shouldBe true
             mock.queries.all { it.contains("serviceKey=" + ENCODED_SERVICE_KEY) } shouldBe true
 
-            // **같은 차수로 다시** — 이미 적힌 공고는 후보에서 걸러지므로 호출이 늘지 않는다.
+            // **같은 차수로 다시** — 증인은 절대 수가 아니라 **늘지 않은 호출 수**다.
+            val requestedAfterFirst = mock.requestedNotices.size
             val second = boot(mock.baseUrl, runStateDir)
 
             second shouldContainExactly listOf(0)
-            mock.requestedNotices.size shouldBe 1
+            mock.requestedNotices.size shouldBe requestedAfterFirst
             headerRows(id) shouldBe 1
             licenseRows(id) shouldBe LICENSE_NAMES.size
             val skipped = capturedLog()
-            skipped shouldContain "candidates=1"
-            skipped shouldContain "alreadyStored=1"
-            skipped shouldContain "fetched=0"
+            counterIn(skipped, "fetched") shouldBe 0
             skipped shouldContain "exit=0"
         }
     }
@@ -209,7 +218,6 @@ class RequirementCollectionE2ETest {
      * `parsedRows` 다 — 한 꼴이 조용히 한 행으로 접히면 그 수가 먼저 붉는다.
      */
     @Test
-    @Order(2)
     fun `12-18 표본의 꼴 넷이 모두 적힌다 — 표현 불가 0 · 주력분야는 열에만 남는다`() {
         val nonce = newE2ENonce()
         val ids = REQUIREMENT_SHAPES.keys.associateWith { shape -> seedShapeNotice(nonce, shape) }
@@ -250,7 +258,6 @@ class RequirementCollectionE2ETest {
      * 단언이 붉는다」가 이 test 의 주장이다(심는 자리가 test 이므로 출하 거동을 주장하지 않는다).
      */
     @Test
-    @Order(3)
     fun `부재 단언의 대상은 예외 cause 체인과 표준 오류까지다 — 메시지만 보면 놓친다`() {
         attachRootLogCapture(logs)
         logs.list.clear()
@@ -337,17 +344,21 @@ class RequirementCollectionE2ETest {
     /**
      * 저장된 주력분야를 **열에서 직접** 읽는다(자리 번호 차례) — 읽기 경로는 그 값을 돌려주지 않으므로
      * (M19/19A D-5) 이것이 「wire 의 글자가 그 칸에 닿았다」의 유일한 증인이다.
+     *
+     * 공고 키 **둘 다** 거르고 둘 다 바인드다(cr r1 NIT) — 번호의 nonce 가 오늘 유일성을 주지만
+     * 그 성질에 기대면 차수가 느는 날 이 증인이 남의 행을 센다.
      */
-    private fun mainFieldsSql(id: NoticeId): String =
-        "SELECT main_fields FROM notice_requirement_row " +
-            "WHERE notice_number = '${id.number.value}' ORDER BY row_ordinal"
-
     private fun storedMainFields(id: NoticeId): List<String?> =
         dataSource.connection.use { connection ->
-            connection.createStatement().use { statement ->
+            val sql =
+                "SELECT main_fields FROM notice_requirement_row " +
+                    "WHERE notice_number = ? AND notice_round = ? ORDER BY row_ordinal"
+            connection.prepareStatement(sql).use { statement ->
+                statement.setString(1, id.number.value)
+                statement.setString(2, id.round.value)
                 // `generateSequence` 를 쓰지 않는다 — `NULL` 칸이 `null` 로 와서 수열을 **끝낸다**
                 // (빈 칸이 두 개인 꼴이 조용히 「행 0」으로 읽힌다).
-                statement.executeQuery(mainFieldsSql(id)).use { rows ->
+                statement.executeQuery().use { rows ->
                     buildList { while (rows.next()) add(rows.getString(1)) }
                 }
             }
