@@ -21,10 +21,8 @@
 | Python 버전 두 자리 대조 · wheel 빌드 + 재수출 test | **0** | — |
 | `workflow-action-pins-parity.py` · `one-command-parity.py` | **0** | 등식 성립 |
 
-**잰 트리**: sync · ruff 둘 · mypy · lint-imports · pytest · 설계 래칫 · 재사용 출처 검사는 **실측 HEAD(병합 커밋)** 에서 쟀다.
-serving extras 분리 확인 · 출처 검사의 양성 대조 · Python 버전 대조 · wheel 재수출 test · 두 parity 도구는 그 앞의 **마지막 산출물
-커밋**에서 쟀다 — 두 커밋 사이에 `ml-engine/` · `.github/` · `tools/` 아래의 차이는 없다(`git diff --name-only <마지막 산출물
-커밋> <실측 HEAD> -- ml-engine .github tools` 빈 출력). 병합 트리 전체의 판정은 **PR 의 CI** 다(job 다섯을 돌려서 판정한다).
+**잰 트리**: 표의 명령은 전부 **실측 HEAD** 에서 쟀다(main 병합 뒤의 마지막 산출물 커밋이다). 트리 전체의 판정은 **PR 의 CI** 다
+(job 다섯을 돌려서 판정한다).
 
 Kotlin `check` 는 이 레인에서 돌리지 않았다 — 그 job 이 이 slice 에 닿는 축은 이 evidence 를 훑는 누출 게이트 하나이고
 (Kotlin · 셸 · web 변경 0), 같은 패턴 파일로 네 파일을 잰 계수는 0 이다. 종말 판정은 같은 CI 다.

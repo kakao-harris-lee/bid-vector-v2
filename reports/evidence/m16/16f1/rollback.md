@@ -3,7 +3,7 @@
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 이 브랜치가 마지막으로
 따라잡은 **main 의 고정 커밋** `2a6c7502e9a6cebec3927077a0807f5ba6cf83cf` 다(#283 머지 — 움직이는 `origin/main` 이 아니다).
 
-**실측 HEAD: `d26629252a31c89be0d58cba647aba276e791333`** — 마지막 산출물 커밋 **뒤에 온 main 병합 커밋**이다(실측 자리는 그 병합 커밋이다). 그 뒤의 커밋은
+**실측 HEAD: `d804a2419eb4cffdaeb4f10fc7024ae07ff1f54b`** — 마지막 산출물 커밋이다(main 병합 뒤에 왔다). 그 뒤의 커밋은
 `reports/evidence/m16/16f1/` 아래뿐이고 그 디렉터리는 **원천에 없는 신설**이다(원천의
 `ls-tree -- reports/evidence/m16/16f1/` 가 빈 출력).
 
