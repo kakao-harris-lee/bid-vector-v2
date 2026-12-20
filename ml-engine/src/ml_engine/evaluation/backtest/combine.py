@@ -121,26 +121,30 @@ def combine_snapshots(
 
     서명이 「하나와 나머지」인 이유: 빈 입력이 타입에서 막힌다 — 빈 목록을 받아 놓고
     기간의 최소·최대를 짓는 갈래가 생기지 않는다."""
-    ordered = sorted(
-        (first, *rest),
-        key=lambda item: (
-            item.snapshot_id,
-            item.rows_sha256,
-            item.sample_list_sha256,
-        ),
-    )
+    ordered = sorted((first, *rest), key=_order_key)
     overlap = _first_overlap(ordered)
     if overlap is not None:
         return overlap
     repeated = _duplicate_id(ordered)
     if repeated is not None:
         return repeated
+    return _assemble(ordered)
+
+
+def _order_key(snapshot: LoadedSnapshot) -> tuple[str, str, str]:
+    """닻의 세 칸. 이 셋이 전부 같은 둘은 **닻으로도 구별되지 않으므로** 어느 쪽을 먼저
+    놓아도 합친 값이 같다 — 차례의 결정성이 여기서 닫힌다(cr r1 N-3)."""
+    return (snapshot.snapshot_id, snapshot.rows_sha256, snapshot.sample_list_sha256)
+
+
+def _assemble(ordered: Sequence[LoadedSnapshot]) -> ScoringSnapshot:
+    """합친 값 — 거절 둘을 지난 뒤에만 부른다."""
     sampled = {key for snapshot in ordered for key in snapshot.sample_keys}
     return ScoringSnapshot(
         anchors=tuple(_anchor(snapshot) for snapshot in ordered),
         period_start=min(snapshot.period_start for snapshot in ordered),
         period_end=max(snapshot.period_end for snapshot in ordered),
-        # 키가 서로소임을 위에서 확인했으므로 합집합의 크기가 곧 표본 크기의 합이고,
+        # 키가 서로소임을 부르는 쪽이 확인했으므로 합집합의 크기가 곧 표본 크기의 합이고,
         # 닫힌 항등식(행 + 결측 셋 = 표본)이 그 값 위에 다시 선다.
         sample_size=len(sampled),
         sampled_without_detail=sum(item.sampled_without_detail for item in ordered),
