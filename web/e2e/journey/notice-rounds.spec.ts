@@ -144,7 +144,8 @@ test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다',
   const cancelledCase = (await (await opening).json()) as BidCaseRow;
   expect(cancelledCase.noticeNumber, '담긴 것이 그 취소 공고가 아니다').toBe(CANCELLED_NOTICE);
 
-  await openBidBox(page);
+  // 아래 ⑤ 의 수 등식이 이 값에서 난다 — 담은 건 둘이 **모두 든** 지금의 입찰함이다.
+  const boxed = await openBidBox(page);
   const cancelledInBox = page.getByTestId(`bid-case-${cancelledCase.caseId}`);
   await expect(
     cancelledInBox.getByTestId(`notice-cancelled-${cancelledCase.caseId}`),
@@ -159,11 +160,19 @@ test('여정 — 담은 건이 그 공고의 새 차수와 취소를 말한다',
     **서버의 지금 값을 같은 세션으로 직접 읽는다**(case-removal 의 타임라인과 같은 처방). 여기서
     화면을 다시 열어 그 응답을 가로채려 들면, 이미 서 있는 그 화면으로의 이동이 **요청을 만들지
     않아** 기다림이 영원하다 — 앞 실행이 그 자리에서 120 초를 기다리다 죽었다(실측).
+
+    **「없다」 둘만으로는 공허하다**(M19 후속 — W-4): 그 읽기가 200 빈 배열이면 두 단언이 그대로
+    참이다. 상태와 **수 등식**을 함께 둔다 — ④ 에서 읽은 입찰함에서 정확히 둘이 줄었다(선례
+    `case-removal.spec.ts` 의 「시작 값으로 돌아왔다」). 여정은 `workers: 1 · fullyParallel: false`
+    라 그 수를 다른 여정이 흔들지 않는다.
   */
   await removeFromBidBox(page, cancelledCase.caseId);
   await removeFromBidBox(page, opened.caseId);
-  const cleared = (await (await page.request.get('/api/bid-cases?kind=REAL')).json()) as readonly BidCaseRow[];
+  const response = await page.request.get('/api/bid-cases', { params: { kind: 'REAL' } });
+  expect(response.status(), '입찰함 읽기가 200 이 아니다 — 아래 단언이 빈 몸으로 참이 된다').toBe(200);
+  const cleared = (await response.json()) as readonly BidCaseRow[];
   const left = cleared.map((one) => one.caseId);
   expect(left, '취소 공고의 건이 입찰함에 남았다').not.toContain(cancelledCase.caseId);
   expect(left, '옛 차수의 건이 입찰함에 남았다').not.toContain(opened.caseId);
+  expect(cleared.length, '뺀 둘만큼 줄지 않았다 — 읽기가 빈 배열이거나 다른 건이 함께 움직였다').toBe(boxed.length - 2);
 });
