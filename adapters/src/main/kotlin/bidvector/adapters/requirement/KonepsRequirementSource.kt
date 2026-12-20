@@ -12,6 +12,7 @@ import bidvector.procurement.SourceBatch
 import bidvector.qualification.RequirementCollection
 import bidvector.sharedkernel.NoticeRound
 import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 
 /**
@@ -52,10 +53,25 @@ class KonepsRequirementSource(
     override fun collect(evidence: QualificationFetchDecision.Fetch): RequirementFetchOutcome {
         val batch = documents.fetchQualificationText(evidence)
         return when {
-            !batch.answered() -> RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
-            batch.items.any { !it.echoes(evidence.noticeId) } -> RequirementFetchOutcome.ResponseMismatched
-            batch.accounting.lostRows() -> RequirementFetchOutcome.Answered(RequirementCollection.CollectionFailed)
-            else -> RequirementFetchOutcome.Answered(collectionOf(batch.items))
+            !batch.answered() -> {
+                RequirementFetchOutcome.SourceUnavailable(batch.accounting.truncationCause)
+            }
+
+            batch.items.any { !it.echoes(evidence.noticeId) } -> {
+                RequirementFetchOutcome.ResponseMismatched
+            }
+
+            batch.accounting.lostRows() -> {
+                // 담을 수 없는 답에는 실을 행이 없다 — 덧붙임을 **값으로** 말한다(기본값이 없다).
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.CollectionFailed,
+                    RequirementMainFields.EMPTY,
+                )
+            }
+
+            else -> {
+                answeredOf(batch.items)
+            }
         }
     }
 
@@ -88,12 +104,25 @@ class KonepsRequirementSource(
      * 「성공 + 항목 0」은 **요건 없음**이다([RequirementCollection.Collected] 의 빈 행) — 판독기의
      * `DataAbsent` 는 「저장된 것이 없다」는 읽기 쪽 어휘라 쓰기 경로가 쓸 수 없다. 이 자리가 그
      * 두 어휘를 가르는 유일한 지점이고, use case 는 `DataAbsent` 를 받으면 생성자에서 거부한다.
+     *
+     * 주력분야 덧붙임은 변환이 낸 것을 **그대로** 싣는다(M19/19A D-5) — 이 어댑터는 그 값을 읽지
+     * 않는다. 항목 0 의 답에는 실을 행이 없으므로 덧붙임도 비어 있다.
      */
-    private fun collectionOf(items: List<RawNoticeObservation>): RequirementCollection =
-        when (val collection = toRequirementCollection(items, contracts)) {
-            RequirementCollection.DataAbsent -> RequirementCollection.Collected(emptyList())
-            else -> collection
+    private fun answeredOf(items: List<RawNoticeObservation>): RequirementFetchOutcome.Answered {
+        val conversion = toRequirementConversion(items, contracts)
+        return when (conversion.collection) {
+            RequirementCollection.DataAbsent -> {
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.Collected(emptyList()),
+                    RequirementMainFields.EMPTY,
+                )
+            }
+
+            else -> {
+                RequirementFetchOutcome.Answered(conversion.collection, conversion.mainFields)
+            }
         }
+    }
 }
 
 /**

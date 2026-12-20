@@ -233,7 +233,7 @@ private fun toManifestCase(raw: Map<String, Any?>): ManifestCase =
 private fun targetCases(): List<ManifestCase> =
     allCases().filter { it.domain in TARGET_DOMAINS && it.classification == "authoritative" }
 
-private fun readFixtureJson(manifestRelativePath: String): JsonNode {
+internal fun readFixtureJson(manifestRelativePath: String): JsonNode {
     val fixturesRoot = System.getProperty(FIXTURES_ROOT_PROPERTY) ?: error("시스템 속성 '$FIXTURES_ROOT_PROPERTY' 가 없다")
     val file = File(fixturesRoot, manifestRelativePath.removePrefix("fixtures/"))
     return MAPPER.readTree(file)

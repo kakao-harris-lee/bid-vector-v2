@@ -1,21 +1,11 @@
 package bidvector.adapters.requirement
 
 import bidvector.procurement.FieldConcept
-import bidvector.procurement.RawNoticeObservation
-import bidvector.qualification.LicenseAliasTable
-import bidvector.qualification.LicenseEligibility
-import bidvector.qualification.LicenseJudgement
-import bidvector.qualification.LicenseName
-import bidvector.qualification.LicenseQualificationPolicyData
 import bidvector.qualification.LicenseVerdict
 import bidvector.qualification.LmtSno
-import bidvector.qualification.OperatorLicenses
 import bidvector.qualification.RequirementCollection
 import bidvector.qualification.RequirementRow
 import bidvector.qualification.RequirementSourceField
-import bidvector.sharedkernel.EffectiveFrom
-import bidvector.sharedkernel.PolicyVersion
-import bidvector.sharedkernel.Resolution
 import io.kotest.assertions.shouldFail
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -30,8 +20,8 @@ import org.junit.jupiter.api.Test
  * - **슬래시 방향 둘**(`명/코드` vs `코드/명`) — 어느 쪽도 조용히 접지 않는다. 문서 방향은
  *   `Unparsable` 로 **계수**되고, 그 수가 첫 실 run 의 방향 판별이다. 뒤를 이름으로 집는 변형은
  *   「조달청 문서가 맞았다」를 **가정**하는 것이고, 틀렸을 때 **코드를 면허 이름으로** 저장한다.
- * - **두 필드가 한 행에 온 꼴** — `CollectionFailed`(D-4a). 행 단위 `Unparsable` 로 떨어뜨리는
- *   변형은 그룹의 AND 요구를 느슨하게 해 **가짜 `Eligible`** 을 만든다.
+ * - **두 필드가 한 행에 온 꼴** — 제한 면허 행과 허용업종 행 둘로 나른다(M19/19A D-1).
+ *   한쪽만 읽지 못하면 다른 쪽까지 버리지 않는다(D-2).
  * - **부분 채택 금지** — 레코드 하나가 안 읽히면 그 행 전체가 `Unparsable` 이다.
  * - **성분 구분자 등식** — 변환의 상수와 계약의 `listComponentSeparator` 가 **같은 글자**여야
  *   한다. 갈라지면 허용업종 레코드의 코드 접미가 이름에 섞인다.
@@ -232,21 +222,6 @@ class RawRequirementConversionTest {
     }
 
     @Test
-    fun `두 필드가 한 행에 오면 그 공고의 수집은 실패다 — D-4a`() {
-        val collection =
-            convert(
-                requirementRow(
-                    serialNo = "000007",
-                    groupNo = "001",
-                    licenseName = "종합공사업",
-                    permittedIndustries = "엔지니어링 협회 회원",
-                ),
-            )
-
-        collection shouldBe RequirementCollection.CollectionFailed
-    }
-
-    @Test
     fun `순번이 없으면 가짜 순번을 지어내지 않고 수집 실패다`() {
         val collection = convert(requirementRow(serialNo = null, groupNo = "001", licenseName = "토목공사업"))
 
@@ -274,47 +249,6 @@ class RawRequirementConversionTest {
     @Test
     fun `행이 0 이면 요건 부재다 — 수집 실패와 다른 사유다`() {
         convert() shouldBe RequirementCollection.DataAbsent
-    }
-
-    @Test
-    fun `같은 순번이 두 그룹에 오면 그 공고의 수집은 실패다 — 표 키에 그 짝을 담을 자리가 없다`() {
-        // V13 `notice_requirement_row` 의 PK 는 (공고번호, 차수, serial_no) 다 — 그룹은 키가 아니다.
-        // 두 행을 그대로 내면 둘째 insert 가 PK 를 치고 **run 전체가 실패**하며, 재실행도 같은 후보에서
-        // 막힌다(마이그레이션 없이 고칠 수 있는 자리가 여기뿐이다 — D-4a 와 같은 결말로 보낸다).
-        val collection =
-            convert(
-                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
-                requirementRow(serialNo = "000001", groupNo = "002", licenseName = "건축공사업"),
-            )
-
-        collection shouldBe RequirementCollection.CollectionFailed
-    }
-
-    @Test
-    fun `순번이 다르면 두 그룹의 행이 함께 수집된다 — 충돌 검출이 넓지 않다`() {
-        val collection =
-            convert(
-                requirementRow(serialNo = "000001", groupNo = "001", licenseName = "토목공사업"),
-                requirementRow(serialNo = "000002", groupNo = "002", licenseName = "건축공사업"),
-            )
-
-        collection shouldBe
-            RequirementCollection.Collected(
-                listOf(
-                    parsedRequirementRow(
-                        serialNo = "000001",
-                        groupNo = "001",
-                        sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("토목공사업"),
-                    ),
-                    parsedRequirementRow(
-                        serialNo = "000002",
-                        groupNo = "002",
-                        sourceField = RequirementSourceField.LcnsLmtNm,
-                        licenseNames = listOf("건축공사업"),
-                    ),
-                ),
-            )
     }
 
     @Test
@@ -412,20 +346,3 @@ class RawRequirementConversionTest {
             )
     }
 }
-
-/** 적힌 요건으로 판정을 돌린다 — 별칭 표는 비운다(이 test 가 재는 축은 접미 규칙 하나다). */
-private fun judgeWith(
-    collection: RequirementCollection,
-    held: String,
-): LicenseJudgement =
-    LicenseEligibility.judge(
-        collection,
-        OperatorLicenses.Declared(listOf(LicenseName(held))),
-        Resolution.Resolved(
-            LicenseQualificationPolicyData(LicenseAliasTable(emptyList()), emptyList()),
-            PolicyVersion(EffectiveFrom.Initial, "17i-접미-왕복"),
-        ),
-    )
-
-private fun convert(vararg observations: RawNoticeObservation): RequirementCollection =
-    toRequirementCollection(observations.toList(), REQUIREMENT_CONTRACTS)

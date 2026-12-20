@@ -80,8 +80,8 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
             // notice_requirement_row: kind enum(컬럼 인라인) + source_field enum(컬럼 인라인)
             // + (kind='PARSED')=(source_field IS NOT NULL) + (kind='PARSED')=(license_names
             // IS NOT NULL) + (kind='PARSED' OR group_no IS NULL) + license_names 비어있지
-            // 않음 = 6.
-            "notice_requirement_row" to 6,
+            // 않음 = 6. M19/19A(V36) — 자리 번호 하한 1 + 주력분야 공백류 거부 1 = 8.
+            "notice_requirement_row" to 8,
             // 신규(추가만, D-6A1-7). V15__api_audit.sql: status_code 범위 1 +
             // duration_ms>=0 1 = 2.
             "api_request_audit" to 2,
@@ -364,6 +364,10 @@ class CleanMigrationCheckTest : PersistenceTestSupport() {
                 "CHECK (((kind = 'PARSED'::text) = (license_names IS NOT NULL)))",
                 "CHECK (((kind = 'PARSED'::text) OR (group_no IS NULL)))",
                 "CHECK (((license_names IS NULL) OR (cardinality(license_names) > 0)))",
+                "CHECK ((row_ordinal >= 1))",
+                "CHECK (((main_fields IS NULL) OR (main_fields ~ " +
+                    "'[^\\u0009-\\u000D\\u001C-\\u001F\\u0020\\u00A0\\u1680\\u2000-\\u200A\\u2028\\u2029\\u202F" +
+                    "\\u205F\\u3000]'::text)))",
             )
         queryCheckBodiesForTable("notice_requirement_row").toSet() shouldBe expectedCheckBodies
     }

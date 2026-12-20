@@ -15,12 +15,19 @@ internal object RequirementSql {
     const val SELECT_REQUIREMENT_STATUS =
         "SELECT status FROM notice_requirement WHERE notice_number = ? AND notice_round = ?"
 
+    /**
+     * M19/19A D-4 — 차례는 **저장이 매긴 자리 번호**다. `serial_no` 로 정렬하면 같은 순번의 행 둘
+     * (두 칸 공존 · 그룹만 다른 같은 순번)의 차례가 저장한 것과 달라진다.
+     *
+     * `main_fields` 를 **고르지 않는다**(D-5): 이 질의가 판정이 부르는 읽기 경로이고, 그 값이 여기
+     * 실리면 「판정이 볼 길이 없다」가 깨진다.
+     */
     const val SELECT_REQUIREMENT_ROWS =
         """
         SELECT serial_no, kind, group_no, source_field, license_names
         FROM notice_requirement_row
         WHERE notice_number = ? AND notice_round = ?
-        ORDER BY serial_no
+        ORDER BY row_ordinal
         """
 
     const val UPSERT_REQUIREMENT_HEADER =
@@ -43,7 +50,8 @@ internal object RequirementSql {
     const val INSERT_REQUIREMENT_ROW =
         """
         INSERT INTO notice_requirement_row
-            (notice_number, notice_round, serial_no, kind, group_no, source_field, license_names)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+            (notice_number, notice_round, row_ordinal, serial_no, kind, group_no, source_field,
+             license_names, main_fields)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """
 }

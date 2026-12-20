@@ -16,6 +16,7 @@ import bidvector.workflow.collection.CollectRequirementsUseCase
 import bidvector.workflow.collection.RequirementCollectionHalt
 import bidvector.workflow.collection.RequirementCollectionReport
 import bidvector.workflow.collection.RequirementFetchOutcome
+import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.collection.responseMismatchBeyondThreshold
@@ -202,7 +203,10 @@ class RequirementCollectionRunTest {
 
         val answeredEmpty =
             RequirementSourcePort {
-                RequirementFetchOutcome.Answered(RequirementCollection.Collected(emptyList()))
+                RequirementFetchOutcome.Answered(
+                    RequirementCollection.Collected(emptyList()),
+                    RequirementMainFields.EMPTY,
+                )
             }
 
         CollectRequirementsUseCase(
@@ -309,5 +313,6 @@ private object AbsentRequirementStore : RequirementStorePort {
     override fun save(
         noticeId: NoticeId,
         collection: RequirementCollection,
+        mainFields: RequirementMainFields,
     ) = Unit
 }
