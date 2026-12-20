@@ -13,7 +13,7 @@
 | `OPEN-6G-REVIEW-FOLLOWUPS` ★ 셋 | ✓ 6G-2e 가 셋을 닫는다(2026-10-02) — 찢어진 조각만 남은 꼬리 라운드는 의도 줄로 되살아나 재호출 상한에 하나로 셈(D-6G2e-3) · `incompleteAValues` 는 A 축 행 자체가 가름(D-6G2e-4) · 자리 대조가 복구보다 앞서고 기동 첫 걸음 전부가 잠금 가드 안(D-6G2e-5). **이 slice 가 머지된 뒤** 참이다 | 6G-2d D-6G2d-53 · 6G-2e |
 | 운영계정 서비스 키 | ✓ **개발에서 쓰는 키와 같다**(사용자 2026-10-02) — legacy `../bid-vector/.env` 의 **원문형** 변수 `KONEPS_OPENAPI_SERVICE_KEY`(인코딩형 `KONEPS_OPENAPI_ENCODED_SERVICE_KEY` 는 쓰지 않는다, 6F-8 실측: 이중 인코딩 → `resultCode 30`). 값은 어디에도 적지 않는다 | 사용자 2026-10-02 · 6F-8 checklist 6항 |
 | 개찰 갈래의 수집 범위 상한이 A-1 의 최대 16주 창을 받는가 | ✓ 6G-2e 가 갈래별 정책으로 나눴다(2026-10-02) — 개찰 갈래 **120일**(`OPENING_COLLECTION_RANGE_POLICY`, A-1 승인), 공고 목록 갈래는 31일 그대로(6F-8 D-6F8-3). 창을 쪼개 돌리는 길은 여전히 없다(확정 표본이 from/to 를 고정한다 — D-6G2e-2). **이 slice 가 머지된 뒤** 참이다 | PR #52 `/code-review` 2026-10-01 · 6G-2e D-6G2e-1 |
-| 백테스트 CLI | ✓ 있음 — `python -m ml_engine.app.backtest_cli`(2-4). `OPEN-6G-BACKTEST-CLI` 닫힘 | 6G-2e D-6G2e-6 |
+| 백테스트 CLI | ✓ 있음 — `python -m ml_engine.app.backtest_cli`(2-4). `OPEN-6G-BACKTEST-CLI` 닫힘. 스냅숏 **여럿**을 받는다(M16/16F-1) | 6G-2e D-6G2e-6 · M16/16F-1 D-1 |
 | DEC-03 지자체 판별 | ✓ 현행 유지(판정 불가 계수 + 민감도 두 판) | 운영자 2026-09-30 |
 
 ## 1. 호스트·DB 준비 (키 없이 할 수 있는 것)
@@ -112,7 +112,7 @@ DB 자격(`BIDVECTOR_PERSISTENCE_CREDENTIAL`)과 운영자 토큰(`OPERATOR_CRED
 ### 2-4. 백테스트 — Python, 저장소 밖 입력·출력
 
 `ml_engine.app.backtest_cli` 가 진입점이다(6G-2e D-6G2e-6 — 앞 판의 heredoc 스크립트를
-대신한다; `run_backtest_job(*, snapshot_uri, backtest_policy_path, inference_policy_path)
+대신한다; `run_backtest_job(*, snapshot_uris, backtest_policy_path, inference_policy_path)
 -> JobCompleted | JobFailed`, 예외 없이 결과 타입). 정책 둘(판정 정책
 `strategy-backtest-v2.yaml` · 분포 엔진 정책 `inference-v1.yaml`)은 **출하 파일 그대로**이고
 CLI 로 완화할 수 없다 — 임계를 받는 인자가 없다.
@@ -123,17 +123,39 @@ cd ml-engine && uv run python -m ml_engine.app.backtest_cli \
     --inference-policy policy/inference-v1.yaml \
     --output-dir $HOME/.local/bid-vector-verdicts/m6-6g-<YYYYMMDD>
 ```
+스냅숏이 여럿이면 **`--snapshot-uri` 를 그 수만큼 반복**한다(M16/16F-1 D-1 — 주 캠페인은
+주마다 한 디렉터리이고 한 주 치로는 창 최소 수가 서지 않는다). 나머지 인자는 그대로다.
+```
+cd ml-engine && uv run python -m ml_engine.app.backtest_cli \
+    --snapshot-uri $HOME/.local/bid-vector-snapshots/m16-2026-W41 \
+    --snapshot-uri $HOME/.local/bid-vector-snapshots/m16-2026-W42 \
+    --backtest-policy policy/strategy-backtest-v2.yaml \
+    --inference-policy policy/inference-v1.yaml \
+    --output-dir $HOME/.local/bid-vector-verdicts/m16-<YYYYMMDD>
+```
 - `--snapshot-uri` 는 `file://` URI 또는 **맨 경로**다 — 맨 경로는 절대 `file://` URI 로
   바뀌고 그 변환이 출력에 남는다(상대 경로는 부른 자리의 cwd 로 풀리므로, 어느 디렉터리를
   읽었는지 출력에 남아야 판정과 스냅숏을 사후에 맞출 수 있다). `file://` 이 아닌 scheme 은
-  CLI 가 거부하고, `file://<host>/…` 는 판독기가 거부한다.
-- `--output-dir` 은 **스냅숏 디렉터리 밖**이어야 한다(안이면 거부 — 스냅숏은 불변 입력이고
+  CLI 가 거부하고, `file://<host>/…` 는 판독기가 거부한다. **값마다 같은 검사를 지난다.**
+- **준 차례는 판정에 닿지 않는다** — 합치는 자리가 스냅숏 id 로 차례를 정하므로, 같은
+  스냅숏들을 다른 차례로 주면 `verdict.json` 의 바이트가 같다.
+- **확정 표본 목록의 키가 스냅숏 사이에 하나라도 겹치면 거절한다** — 판정을 내지 않는다.
+  같은 디렉터리를 두 번 주는 것과 사본을 함께 주는 것이 이 하나의 술어에 걸린다(행의
+  겹침은 그 부분집합이라 함께 막힌다). 어느 주를 넣을지는 채점이 모른다 — 모집단과의
+  대조는 추출 래퍼의 목록과 판정 보고의 일이다(16F-2 · 16F-3).
+- **스냅숏 id 가 같은 둘도 거절한다** — 표본이 서로소여도 받지 않는다. 닻은 id 로 읽히므로
+  (판정 보고가 닻 목록과 추출 래퍼의 목록을 id 로 견준다) 같은 id 가 둘 실리면 그 대조가
+  모호해진다. 사유는 `SNAPSHOT_ID_DUPLICATE` 다. 같은 디렉터리를 두 번 준 입력은 id 도
+  같지만 **겹침이 먼저** 선다.
+- `--output-dir` 은 **어느 스냅숏 디렉터리 안도 아니어야** 한다(안이면 거부 — 스냅숏은 불변 입력이고
   그 sha256 이 evidence 의 닻이다). 없으면 만든다. 산출은 그 디렉터리의 `verdict.json`
   하나이고 마지막 줄이 `verdict <경로> sha256 <hex> bytes <수>` 다 — 그 sha256·바이트 수를
   evidence 에 적는다.
 - 종료 코드: `0` 성공 · `1` 실패(사유 문면이 stderr 로 나온다 — 판정은 쓰이지 않는다).
-- `verdict.json` 한 파일이 **세 판**(주·민감도 a·b)을 하나의 canonical 바이트열로 담는다. 요약 한 장은 `reports/evidence/m6/6g/verdict.md`(공고 식별자 없이 집계만 — 제외 사유 계수 · 세 판의 부호 · 필요 표본 수 · `MAX_PAGES` 확정 수 · 코드 SHA · 스냅숏 id·sha256 · 정책 version·checksum).
-- `JobFailed` 사유: `SNAPSHOT_UNREADABLE`(먼저 URI 가 `file://` 절대 경로인지, 디렉터리에 세 파일이 있는지 본다) · `SNAPSHOT_REJECTED`(판독 거부 — 추출 쪽 결함, 6G-2d 가 닫은 부류) · `*_POLICY_REJECTED` · `PRIMARY_HYPOTHESIS_COUNT_MISMATCH`. 설정 오류가 아니면 고치지 말고 보고.
+- `verdict.json` 한 파일이 **세 판**(주·민감도 a·b)을 하나의 canonical 바이트열로 담는다. 요약 한 장은 `reports/evidence/m6/6g/verdict.md`(공고 식별자 없이 집계만 — 제외 사유 계수 · 세 판의 부호 · 필요 표본 수 · `MAX_PAGES` 확정 수 · 코드 SHA · 스냅숏 닻 목록 · 정책 version·checksum).
+- **판정 JSON 의 형식 version 은 `strategy-backtest-verdict-v2`** 다(M16/16F-1 D-7). v1 과 다른 자리는 하나 — 판마다의 `snapshot` 블록이 `snapshot_id`·`rows_sha256`·`sample_list_sha256` 낱개 키 셋 대신 **`snapshots` 목록**을 싣고, 항목이 스냅숏마다 `snapshot_id`·`row_count`·`rows_sha256`·`sample_list_sha256` 넷이다. 그 목록의 차례는 스냅숏 id 순이고, **멈춘 판도 같은 목록을 싣는다**. 합친 사실(표본 크기·결측 셋·업무·기간)은 키 이름도 값의 뜻도 v1 그대로이고 **합친 값**이다.
+- 합친 행 수가 표본 결정식을 넘으면 지금처럼 **판정 대신 멈춘다**(호출 예산 초과 `SAMPLING_BUDGET_EXCEEDED` · 최소 미달 `SAMPLE_SIZE_BELOW_MINIMUM`). **앞의 식이 재는 것은 이번 실행의 호출이 아니다** — 주 캠페인의 호출은 주마다 각자의 상한 안에서 이미 끝났고, 이 식은 「한 캠페인의 예산으로 모을 수 있었던 표본의 크기」라는 옛 뜻을 들고 있을 뿐이다(F-3). 그래서 이 멈춤을 조달청 호출 승인으로 풀지 않는다. 식과 값은 사전 등록의 중단 조건이라 바꾸지 않는다 — 올리는 것은 사전 등록의 개정이다(16F 계약 F-3). 업무 범위가 다른 스냅숏을 섞으면 최소 문턱이 **합집합의 업무 수**로 올라간다.
+- `JobFailed` 사유: `SNAPSHOT_UNREADABLE`(먼저 URI 가 `file://` 절대 경로인지, 디렉터리에 세 파일이 있는지 본다) · `SNAPSHOT_REJECTED`(판독 거부 — 추출 쪽 결함, 6G-2d 가 닫은 부류) · `SNAPSHOT_SAMPLE_OVERLAP`(위의 표본 키 겹침) · `SNAPSHOT_ID_DUPLICATE`(위의 id 중복) · `*_POLICY_REJECTED` · `PRIMARY_HYPOTHESIS_COUNT_MISMATCH`. 앞의 둘은 문면이 `snapshot[<차례>]` 로 **어느 인자인지**를 말한다(차례는 0 부터 — 경로를 싣지 않는다). 설정 오류가 아니면 고치지 말고 보고.
 
 ## 3. 일일 보고 (수집 시작 때 일정을 세운다 — 사용자 지시 2026-09-30)
 

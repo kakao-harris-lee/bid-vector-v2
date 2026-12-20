@@ -34,6 +34,7 @@ from _backtest_support import (
     row_payload,
     rows_bytes,
     sample_list_bytes,
+    scoring_snapshot,
 )
 
 from ml_engine.evaluation.backtest.exclusions import admit_rows
@@ -171,7 +172,7 @@ def test_seed_instability_is_detected_when_the_sign_flips() -> None:
     """seed 마다 부호가 갈리면 「이 창이 방향조차 재지 못했다」는 뜻이다. 계산이
     `return True` 로 바뀌면 이 test 가 붉어진다(변이 V5)."""
     request = BacktestRequest(
-        snapshot=_snapshot([row_payload("n-1")]),
+        snapshot=scoring_snapshot(_snapshot([row_payload("n-1")])),
         baseline=UniformBandStrategy(),
         candidates=(),
         primary_names=("S2b",),

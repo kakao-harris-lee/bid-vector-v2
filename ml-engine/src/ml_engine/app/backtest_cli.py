@@ -78,7 +78,7 @@ def _refuse(reason: _Refusal, detail: str) -> NoReturn:
 
 @dataclass(frozen=True)
 class _Arguments:
-    snapshot_uri: str
+    snapshot_uris: tuple[str, ...]
     backtest_policy: Path
     inference_policy: Path
     output_dir: Path
@@ -88,14 +88,18 @@ def _arguments(argv: Sequence[str] | None) -> _Arguments:
     parser = argparse.ArgumentParser(
         prog="python -m ml_engine.app.backtest_cli",
         description=(
-            "스냅숏 하나와 정책 둘로 판정 JSON 을 낸다. 정책은 출하 파일 그대로 쓴다 — "
-            "임계를 인자로 완화할 수 없다."
+            "스냅숏 하나 이상과 정책 둘로 판정 JSON 을 낸다. 정책은 출하 파일 그대로 "
+            "쓴다 — 임계를 인자로 완화할 수 없다."
         ),
     )
     parser.add_argument(
         "--snapshot-uri",
         required=True,
-        help="file:// URI, 또는 맨 경로(절대 file:// URI 로 변환하고 그 변환을 낸다)",
+        action="append",
+        help=(
+            "file:// URI, 또는 맨 경로(절대 file:// URI 로 변환하고 그 변환을 낸다). "
+            "**여러 번 줄 수 있다** — 확정 표본이 겹치면 job 이 거절한다"
+        ),
     )
     parser.add_argument(
         "--backtest-policy", required=True, type=Path, help="판정 정책 YAML"
@@ -111,7 +115,7 @@ def _arguments(argv: Sequence[str] | None) -> _Arguments:
     )
     parsed = parser.parse_args(argv)
     return _Arguments(
-        snapshot_uri=str(parsed.snapshot_uri),
+        snapshot_uris=tuple(str(value) for value in parsed.snapshot_uri),
         backtest_policy=Path(parsed.backtest_policy),
         inference_policy=Path(parsed.inference_policy),
         output_dir=Path(parsed.output_dir),
@@ -229,11 +233,17 @@ def _make_output_dir(directory: Path) -> None:
 
 def main(argv: Sequence[str] | None = None) -> None:
     arguments = _arguments(argv)
-    snapshot_uri, snapshot_dirs = _snapshot_dirs(arguments.snapshot_uri)
+    # 값마다 지금의 검사를 그대로 지나고, 포함 검사는 **그 전부**를 본다(M16/16F-1 D-1).
+    # 앞 판은 디렉터리 하나만 봤으므로 스냅숏 여럿 가운데 하나라도 빠지면 판정이 불변
+    # 입력 안에 쓰이는 길이 열린다.
+    resolved = tuple(_snapshot_dirs(raw) for raw in arguments.snapshot_uris)
+    snapshot_dirs = tuple(
+        directory for _, directories in resolved for directory in directories
+    )
     verdict_path = _verdict_path(arguments.output_dir, snapshot_dirs)
     _make_output_dir(verdict_path.parent)
     outcome = run_backtest_job(
-        snapshot_uri=snapshot_uri,
+        snapshot_uris=tuple(uri for uri, _ in resolved),
         backtest_policy_path=arguments.backtest_policy,
         inference_policy_path=arguments.inference_policy,
     )

@@ -421,6 +421,9 @@ def _assemble(
         sample_divisions=listing.divisions,
         sample_scope_divisions=manifest.sample_scope_divisions,
         rows=rows,
+        # M16/16F-1 D-4 — 표본 목록의 키를 **버리지 않고** 싣는다. 스냅숏 사이의 겹침은
+        # 이 축으로만 잴 수 있다(행 키는 이 집합의 부분집합이다).
+        sample_keys=listing.keys,
     )
 
 
