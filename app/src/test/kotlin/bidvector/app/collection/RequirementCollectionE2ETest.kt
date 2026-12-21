@@ -160,7 +160,8 @@ class RequirementCollectionE2ETest {
 
     /**
      * **자격이 어디에도 실리지 않았다 — 그리고 그 부재가 공허하지 않다.** 한 주장이라 한 이름으로 묶는다
-     * (호출자가 하나인 것은 이 단언이 첫 test 의 것이기 때문이고, 쪼갠 이유는 크기가 아니다).
+     * (호출자가 하나인 것은 이 단언이 첫 test 의 것이기 때문이다). anti-slop ② 의 「단일 호출 래퍼 인라인」을
+     * 여기에 적용하지 마라 — **함수 줄 수 게이트도 이 분할을 요구한다**: 되돌려 넣으면 그 test 가 한도를 넘는다.
      *
      * **원문과 URL 인코딩 양쪽**을 본다(수정 라운드 4 · Codex r3 medium) — 전송은 `serviceKey.urlEncoded`
      * 를 쓰므로 원문만 보는 단언은 **실제로 실린 꼴**을 놓친다. 합성 키의 `+`·`/`·`=` 가 인코딩에서 전부
@@ -298,8 +299,8 @@ class RequirementCollectionE2ETest {
     /**
      * 후보가 되려면 공고 행이 있어야 한다. 심는 행은 **쓰기 경로가 내는 `Open`** 이고 차수가 하나이며
      * 마감이 창 안이다 — 셋 다 후보 질의의 술어가 보는 축이다(M19/19B 가 상태·유효 차수를 더했다).
-     * 그 가운데 하나라도 어긋나면 첫 test 의 `mock.requestedNotices` 등식이 먼저 붉는다(그 공고가
-     * 후보에서 빠져 호출이 0 이 된다).
+     * 그 가운데 하나라도 어긋나면 첫 test 의 `mock.requestedNotices` 등식이 붉는다(그 공고가 후보에서
+     * 빠져 호출이 0 이 된다) — 둘째 test 의 같은 축(`requestedNotices.size`)도 함께 붉는다.
      */
     private fun seedNotice(id: NoticeId) =
         seedRequirementCandidateNotice(

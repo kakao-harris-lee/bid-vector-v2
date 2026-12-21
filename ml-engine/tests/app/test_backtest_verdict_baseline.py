@@ -131,17 +131,6 @@ def test_the_guard_reddens_when_a_declared_key_stayed() -> None:
         _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
 
 
-def test_the_public_exit_still_satisfies_the_guard() -> None:
-    """가드를 **함수 밖에서 한 번 더** 건다 — 돌려받은 바이트가 그 가드를 그대로 만족한다(vr r2 L-1).
-
-    필터 안의 가드는 `json.dumps` **뒤**에 서지만 `return` **앞**이라, 그 사이에서 반환값을 고치는
-    줄은 함수 안에서 여전히 지나간다. 여기서 재는 것은 **호출자가 실제로 받는 바이트**이므로 그
-    부류가 이 자리에서 선다."""
-    original, filtered = _baseline_and_its_filtered_form()
-
-    _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
-
-
 def test_the_guard_reddens_when_a_deep_value_changed() -> None:
     """가드 ⑵ 의 자기 측정 — **더 빼거나 바꾼** 결과를 그 가드가 지나치지 않는다(vr r2 L-1).
 
@@ -152,6 +141,17 @@ def test_the_guard_reddens_when_a_deep_value_changed() -> None:
 
     with pytest.raises(AssertionError, match="도로 꽂아도"):
         _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
+
+
+def test_the_public_exit_still_satisfies_the_guard() -> None:
+    """가드를 **함수 밖에서 한 번 더** 건다 — 돌려받은 바이트가 그 가드를 그대로 만족한다(vr r2 L-1).
+
+    필터 안의 가드는 `json.dumps` **뒤**에 서지만 `return` **앞**이라, 그 사이에서 반환값을 고치는
+    줄은 함수 안에서 여전히 지나간다. 여기서 재는 것은 **호출자가 실제로 받는 바이트**이므로 그
+    부류가 이 자리에서 선다."""
+    original, filtered = _baseline_and_its_filtered_form()
+
+    _only_the_declared_keys_went(original, filtered, PRIOR_ANCHOR_KEYS)
 
 
 def test_the_format_version_was_raised_and_is_declared_in_one_place() -> None:
