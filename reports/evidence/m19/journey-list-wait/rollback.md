@@ -3,7 +3,7 @@
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 이 브랜치가 따라잡은 **main 의 고정 커밋**
 `5bcecc7db78bf2baf4822d497dd13ae9c0f9fa5d` 다(#291 머지 — 움직이는 `origin/main` 이 아니다).
 
-**실측 HEAD: `d2c026b7c1ac3a0028523ca6e2185c6976d19344`** — 마지막 산출물 커밋이다(main 병합은 그 앞에 있다). 그 뒤의
+**실측 HEAD: `4edb498020b78432e3aa5d0f8453a3fe04052dd1`** — 마지막 산출물 커밋이다(main 병합은 그 앞에 있다). 그 뒤의
 커밋은 `reports/evidence/m19/journey-list-wait/` 아래뿐이고 그 디렉터리는 **원천에 없는 신설**이다.
 
 - **ⓐ 원천에 이 slice 가 없다** — 첫 커밋으로 `git merge-base --is-ancestor <첫 커밋> <원천>` 이 exit **1**.
