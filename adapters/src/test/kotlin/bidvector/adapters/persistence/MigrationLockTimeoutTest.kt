@@ -96,9 +96,9 @@ private val VERSIONS_DECLARING_WITHOUT_TOUCHING = setOf(23, 31, 32)
 
 private val SQL_LINE_COMMENT = Regex("--[^\n]*")
 
-/** 금지 꼴 — 한 문장(`;` 앞) 안의 `DROP … IF EXISTS`. 아래 상수는 그 음성 대조(오늘 다섯 파일의 주석)다. */
+/** 금지 꼴 — 한 문장(`;` 앞) 안의 `DROP … IF EXISTS`. 아래는 **V24 의 규약 주석 줄 그대로**(음성 대조). */
 private val DROP_IF_EXISTS = Regex("""\bDROP\b[^;]*?\bIF\s+EXISTS\b""", RegexOption.IGNORE_CASE)
-private const val CONVENTION_MENTION = "-- DROP CONSTRAINT IF EXISTS 는 붙이지 않는다"
+private const val CONVENTION_MENTION = "-- **`DROP CONSTRAINT` 에 `IF EXISTS` 를 붙이지 않는다.** 이름 추측이 틀렸다면 그 자리에서"
 private val CREATE_TABLE_TARGET =
     Regex("""CREATE\s+TABLE\s+(?:IF\s+NOT\s+EXISTS\s+)?([a-z_][a-z0-9_]*)""", RegexOption.IGNORE_CASE)
 private val ALTER_TABLE_TARGET =
@@ -359,23 +359,23 @@ class MigrationLockTimeoutTest {
      * **`DROP … IF EXISTS` 를 쓰지 않는다 — 관례 lint**(M19/19D vr L-3). 이름이 틀린 채 그 꼴로 지난
      * `DROP` 은 아무 일도 하지 않고 **성공해** 옛 제약이 남은 판을 만든다. 규약은 지금까지 주석뿐이었다.
      *
-     * **잡는 것은 「규약을 잊은 저자」다** — 텍스트 술어라 일부러 피하는 저자(동적 SQL 로 글자를 잇는다 ·
-     * 블록 주석 뒤에 숨긴다)는 지나가고, 그 저자는 이 test 도 고칠 수 있다. 이름이 틀린 채 지난 제약은
-     * 뒤의 행동 test(표마다의 CHECK 수 · 기본 키 중복 선언)가 잡는다. Kotlin 의 `IGNORE_CASE` 는
-     * **유니코드 접기**라 ASCII 밖 글자까지 받는다 — 금지 쪽이라 넓은 편이 안전하다.
-     * `CREATE … IF NOT EXISTS` 로는 넓히지 않는다(오늘 0 건이고, 저장 절차 본문의 `IF EXISTS (SELECT …)`
-     * 오탐을 먼저 걷어야 한다).
+     * **잡는 것은 「규약을 잊은 저자」다** — 텍스트 술어라 일부러 피하는 저자(동적 SQL 이음 · 블록 주석
+     * 뒤 숨기기)는 지나가고 그 저자는 이 test 도 고친다. 이름이 틀린 채 지난 제약은 행동 test(표마다의
+     * CHECK 수 · 기본 키 중복 선언)가 잡는다. `IGNORE_CASE` 는 Kotlin 에서 **유니코드 접기**다.
+     *
+     * **오탐 쪽은 넓게 둔다**(「받는 꼴을 닫는다」 · 오늘 전수에 둘 다 0 건) — `;` 로만 끊기므로 한 문장
+     * 안의 `DROP` + `IF EXISTS (SELECT …)`(저장 절차 본문)가 걸리고, [SQL_LINE_COMMENT] 가 걷지 않는
+     * **블록** 주석 속 언급도 걸린다. 그래서 아래 음성 대조는 **줄** 주석 하나다.
      */
     @Test
     fun `마이그레이션 전수에 DROP 의 IF EXISTS 가 없다 — 관례 lint`() {
         val sources = migrationSources()
-
         sources.filter { DROP_IF_EXISTS.containsMatchIn(it.statements) }.map { it.version } shouldBe emptyList()
         // 비공허 — 전수에 `DROP` 문이 있다(모집단이 비면 위 등식이 아무것도 말하지 않는다).
         sources.count { it.statements.contains("DROP", ignoreCase = true) } shouldBeGreaterThan 0
         // 양성 대조 — 술어가 그 꼴을 실제로 지난다(공백이 여럿이어도).
         DROP_IF_EXISTS.containsMatchIn("ALTER TABLE t DROP CONSTRAINT IF  EXISTS c;") shouldBe true
-        // 음성 대조 — 그 꼴이 아닌 `DROP`, 그리고 줄 주석을 걷은 뒤의 규약 언급은 잡지 않는다.
+        // 음성 대조 — 그 꼴이 아닌 `DROP`, 그리고 **줄** 주석을 걷은 뒤의 V24 규약 줄은 잡지 않는다.
         DROP_IF_EXISTS.containsMatchIn("ALTER TABLE t DROP CONSTRAINT c;") shouldBe false
         DROP_IF_EXISTS.containsMatchIn(SQL_LINE_COMMENT.replace(CONVENTION_MENTION, "")) shouldBe false
     }
