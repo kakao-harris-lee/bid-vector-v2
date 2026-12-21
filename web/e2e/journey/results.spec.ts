@@ -14,6 +14,7 @@ import {
   CHECKPOINT_LABEL,
   driveToRecorded,
   expectedKstText,
+  isBidBoxListResponse,
   isBidCaseListRead,
   journeyContext,
   localDateTimeInput,
@@ -263,9 +264,7 @@ test('여정 ⑤ — 제출함 → 개찰 대기 → 개찰 → 심사 → 확�
   // 목록 응답을 **내가 연 화면의 것으로** 집는다(7E-2b r3 교훈). 그 근거는
   // `transitionInBidBox` 가 자기 전이의 다시 읽기를 **거두고 돌아온다**는 것이다 — 그래서 이
   // 포착이 걸 수 있는 진행 중인 건 목록 읽기가 없다.
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const listed = page.waitForResponse(isBidBoxListResponse);
   const openingRead = page.waitForResponse(
     (one) =>
       one.url().includes('/api/opening-results') &&
@@ -421,9 +420,7 @@ test('여정 ⑤ — 제출함 → 개찰 대기 → 개찰 → 심사 → 확�
 
   // 확정 뒤 화면 E — 상태와 「없음」이 그 응답의 값이다. 확정 전이가 낳은 건 목록 다시 읽기는
   // `transitionInBidBox` 가 거뒀으므로 이 포착은 **이 클릭이 낳은** 응답을 집는다.
-  const relisted = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const relisted = page.waitForResponse(isBidBoxListResponse);
   /**
    * 대사·집계의 출처(M7/7E-3b). 이 화면은 질의가 **신선도 0** 이라 들를 때마다 다시 부른다 —
    * 이 클릭이 낳는 응답을 집는다. 앞 방문의 응답은 이미 끝났으므로 여기 걸리지 않는다.

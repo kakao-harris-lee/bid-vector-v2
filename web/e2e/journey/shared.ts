@@ -4,6 +4,7 @@ import { resolve } from 'node:path';
 
 import { expect, type Locator, type Page, type Request, type Response } from '@playwright/test';
 
+import { isBidBoxListUrl } from '../../scripts/bid-box-list-url.mjs';
 import { APPROVED_OPERATIONS } from '../../src/api/approvedOperations';
 
 /**
@@ -537,9 +538,30 @@ export function readsAfterWrite(page: Page, isRead: (one: Request) => boolean): 
   };
 }
 
-/** 건 목록 조회인가 — 포착 술어가 한 자리다(요청 장부와 응답 포착이 같은 것을 센다). */
+/**
+ * 건 목록 조회인가 — **읽기 갈래를 가리지 않는다**(계약 D-3).
+ *
+ * 요청 장부가 세는 것은 「쓰기 뒤에 뜬 **건 목록 읽기 전부**」다: 거두지 않고 떠나면 그 가운데
+ * 어느 것이든 뒤 걸음의 포착에 걸리므로 장부는 갈래를 좁히지 않는 쪽이 맞다. 입찰함 **안**의
+ * 목록인지를 묻는 자리는 [isBidBoxListResponse] 다 — 둘은 서로 다른 것을 센다.
+ */
 export function isBidCaseListRead(one: Request): boolean {
   return one.url().includes('/api/bid-cases?') && one.method() === 'GET';
+}
+
+/**
+ * **입찰함 안의 건 목록 응답인가**(M19 후속 · 계약 D-1) — 그 응답을 입찰함으로 읽는 자리 전부가
+ * 이것을 쓴다. 사본을 두면 한쪽만 고쳐지는 날이 온다(이 파일 머리의 승인 목록 선례).
+ *
+ * 가르는 축은 `scripts/bid-box-list-url.mjs` 가 든다 — 주소 문자열 하나로 답이 정해지는 순수
+ * 술어이고, 그 모듈의 단위 증인이 세 꼴(상태 없음 · 상태 있음 · 건 목록 아님)에서 답이 갈리는
+ * 것을 잰다. 여기서는 그 위에 **읽기의 꼴**(GET · 200)만 얹는다.
+ *
+ * 화면이 이 읽기를 내지 않게 되는 날에는 기다림이 **시한으로** 붉는다(계약 D-5) — 조용히 다른
+ * 갈래의 응답을 읽지 않는다.
+ */
+export function isBidBoxListResponse(one: Response): boolean {
+  return one.request().method() === 'GET' && one.status() === 200 && isBidBoxListUrl(one.url());
 }
 
 /**
@@ -805,9 +827,7 @@ export async function driveToRecorded(page: Page, noticeNumber: string): Promise
     const card = page.getByTestId(`notice-card-${target.noticeNumber}`);
     await ensureInBidBox(page, card);
 
-    const cases = page.waitForResponse(
-      (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-    );
+    const cases = page.waitForResponse(isBidBoxListResponse);
     await card.getByTestId('notice-title').click();
     await expect(page.getByTestId('screen-worksheet')).toBeVisible();
     const caseRows = (await (await cases).json()) as BidCaseRow[];

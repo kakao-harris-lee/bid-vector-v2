@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { NOTICE_STATUS_LABEL, ensureInBidBox, search, signIn, type BidCaseRow } from './shared';
+import { NOTICE_STATUS_LABEL, ensureInBidBox, isBidBoxListResponse, search, signIn, type BidCaseRow } from './shared';
 
 /**
  * **담은 건이 그 공고의 새 차수와 취소를 말한다**(M19/19C D-6).
@@ -34,9 +34,7 @@ async function openNotices(page: Page): Promise<void> {
 async function openBidBox(page: Page): Promise<readonly BidCaseRow[]> {
   const toBidBox = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /입찰함/u });
   await expect(toBidBox, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const listed = page.waitForResponse(isBidBoxListResponse);
   await toBidBox.click();
   await expect(page.getByTestId('screen-bid-box')).toBeVisible();
   return (await (await listed).json()) as BidCaseRow[];
@@ -56,10 +54,11 @@ async function addFrom(page: Page, card: Locator): Promise<BidCaseRow> {
 /**
  * 건 목록을 같은 세션으로 **직접** 읽는다(M19 후속 — W-4).
  *
- * **화면이 낸 응답을 가로채지 않는다.** [openBidBox] 의 기다림은 `/api/bid-cases?` 를 담은 GET 을
- * 모두 받으므로 워크시트가 함께 내는 **뺀 건 목록**을 집을 수 있다 — 실측에서 그 응답(1 행)이
- * 잡혀 수 등식이 `-1` 을 기대했다. 수를 세는 자리는 질의를 **스스로** 짓는다. 상태도 함께 본다:
- * 200 이 아니면 아래 단언들이 빈 몸으로 참이 된다.
+ * **화면이 낸 응답을 가로채지 않는다.** 앞 판의 [openBidBox] 는 `/api/bid-cases?` 를 담은 GET 을
+ * 모두 받아 워크시트가 함께 내는 **뺀 건 목록**을 집었고, 실측에서 그 응답(1 행)이 잡혀 수 등식이
+ * `-1` 을 기대했다. 그 포착은 이제 `isBidBoxListResponse` 로 갈래를 가리지만(M19 후속 — 계약 D-1),
+ * **수를 세는 자리는 여전히 질의를 스스로 짓는다** — 어느 응답이 먼저 오느냐에 수가 걸리지 않는
+ * 쪽이 더 좁다. 상태도 함께 본다: 200 이 아니면 아래 단언들이 빈 몸으로 참이 된다.
  */
 async function bidCasesWhere(page: Page, where: { readonly state?: string }): Promise<readonly BidCaseRow[]> {
   const response = await page.request.get('/api/bid-cases', { params: { kind: 'REAL', ...where } });

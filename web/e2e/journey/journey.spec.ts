@@ -20,6 +20,7 @@ import {
   driveToRecorded,
   ensureInBidBox,
   expectedKstText,
+  isBidBoxListResponse,
   journeyContext,
   localDateTimeInput,
   NOTICE_STATUS_LABEL,
@@ -189,9 +190,7 @@ test('여정 ③ — 자격·하한 근거 확인 → 「아직 산출 안 함�
       one.status() === 200
     );
   });
-  const worksheetCases = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const worksheetCases = page.waitForResponse(isBidBoxListResponse);
   await card.getByTestId('notice-title').click();
   await expect(page.getByTestId('screen-worksheet')).toBeVisible();
   const notice = (await (await worksheetNotice).json()) as NoticeRow;
@@ -461,9 +460,7 @@ test('여정 ④ — 내 입찰함: 상태 탭 · 다음 확인 시점 · 개찰
   // 다시 읽기를 **거두고 돌아온다**는 것이다(그 함수의 「거둔다」 자리). 거두지 않으면 그
   // 워크시트의 다시 읽기가 여기 걸리고, 그러면 아래 `kind` 단언이 **내 입찰함의 질의가 아니라
   // 워크시트의 질의**를 서술한다 — 내용이 같아 붉어지지 않으면서 주장이 한 단 약해지는 자리다.
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const listed = page.waitForResponse(isBidBoxListResponse);
   // **탐색 landmark 안에서 고른다**(M14/14A). 사이드바의 입찰함 자리가 **개수 배지**를 달면서
   // 그 링크의 접근 이름이 「내 입찰함 <수>」가 됐다 — 축어 이름으로 고르던 앞 판은 배지가 서는
   // 순간 아무것도 집지 못한다(실측: 이 자리에서 timeout). 알림함 자리가 이미 쓰던 꼴을 따른다.
