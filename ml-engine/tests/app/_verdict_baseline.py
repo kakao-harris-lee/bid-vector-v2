@@ -61,9 +61,12 @@ def canonical_without_version_and_anchors(
     「엉뚱한 것을 뺐다」가 조용히 통과하지 않는다.
 
     **가드는 돌려줄 바이트를 다시 읽은 것에 건다**(vr r2 L-2). 직렬화 앞의 객체에 걸면
-    가드와 `json.dumps` 사이에 끼어든 줄이 그 가드를 지나 결과에만 실린다 — 재는 자리와
-    돌려주는 자리가 같아야 그 틈이 없다. `sort_keys` canonical 의 왕복은 같은 값이라
-    고정본과의 바이트 등식은 그대로다."""
+    가드와 `json.dumps` 사이에 끼어든 줄이 그 가드를 지나 결과에만 실린다. `sort_keys`
+    canonical 의 왕복은 같은 값이라 고정본과의 바이트 등식은 그대로다.
+
+    **그래도 틈이 아주 사라지지는 않는다**(vr r2 L-1) — 가드와 `return` **사이**에서 반환값을
+    고치는 줄은 이 함수 안에서 여전히 지나간다. 그 부류는 함수 **밖**에서 든다:
+    `test_the_public_exit_still_satisfies_the_guard` 가 돌려받은 바이트에 같은 가드를 다시 건다."""
     original: Any = json.loads(document)
     payload: Any = json.loads(document)
     _drop_version_and_anchors(payload, anchor_keys)
