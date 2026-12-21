@@ -25,8 +25,17 @@ export function NoticeRoundSignal({
     <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-ink-soft">
       <span data-testid={`${testIdPrefix}-text`}>{HIGHER_NOTICE_ROUND_TEXT}</span>
       {/* 주소를 손으로 짓지 않는다(cr LOW) — 워크시트 경로의 꼴은 `worksheetPathOf` 한 자리다.
-          여기 싣는 차수는 **새 차수**다(이 건의 차수가 아니다). */}
-      <LinkButton testId={`${testIdPrefix}-link`} to={worksheetPathOf({ noticeNumber, noticeRound: round })}>
+          여기 싣는 차수는 **새 차수**다(이 건의 차수가 아니다).
+
+          **접근 이름에 공고번호를 앞세운다**(M19 후속 — W-6). 목록에 이 줄이 여럿 서면 링크의
+          이름이 전부 「차수 001 보기」라, 링크만 훑는 사람에게는 어느 공고의 차수인지가 없다.
+          보이는 글자는 이름 안에 **그대로** 담는다(label-in-name) — 담기 버튼이 같은 꼴이다.
+          새 표시 함수로 빼지 않는다: 여기 더하는 것은 번호 하나이고 어휘 등재가 따라온다. */}
+      <LinkButton
+        testId={`${testIdPrefix}-link`}
+        to={worksheetPathOf({ noticeNumber, noticeRound: round })}
+        ariaLabel={`${noticeNumber} ${higherNoticeRoundLinkTextOf(round)}`}
+      >
         {higherNoticeRoundLinkTextOf(round)}
       </LinkButton>
     </p>
