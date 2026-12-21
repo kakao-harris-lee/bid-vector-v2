@@ -106,11 +106,18 @@ const canonicalJson = (text) => `${JSON.stringify(JSON.parse(text), null, 2)}\n`
 const NOTICE_ROUND_SHAPE = /^\d{3}$/u;
 
 /**
+ * 공고 키의 **꼴이 사는 한 자리**(M19 후속 r1 — cr N-3). 번호와 차수를 잇는 구분자를 손으로
+ * 베끼면 한쪽만 바뀌는 날이 온다 — fixture 쪽([rawKeyOf])과 설계 쪽(`designKeyOf`)이 같은 꼴을
+ * 써야 교차 등식이 선다.
+ */
+const pairKey = (number, round) => `${number}/${round}`;
+
+/**
  * 꼴을 **묻지 않는** 순수 키(M19 후속 — W-2). `describe` 본문처럼 **수집 시점에** 도는 자리가
  * 이것을 쓴다 — 거기서 던지면 그 파일의 test 가 전부 「수집 실패」 하나로 뭉개져, 꼴이 틀린
  * fixture 하나가 **다른 등식 전부의 판정을 지운다**. 꼴 규칙은 `it` 안의 두 test 가 그대로 든다.
  */
-const rawKeyOf = (item) => `${item.fields.bidNtceNo}/${item.fields.bidNtceOrd}`;
+const rawKeyOf = (item) => pairKey(item.fields.bidNtceNo, item.fields.bidNtceOrd);
 
 /** 공고 항목의 신원 — 번호와 차수의 쌍이다(저장 층의 PK 와 같은 꼴). */
 const noticeKeyOf = (item) => {
@@ -306,7 +313,7 @@ describe('ⓓ fixture 둘의 교차 등식', () => {
    * 키는 **꼴을 묻지 않는** [rawKeyOf] 로 짓는다 — 이 줄은 `describe` 본문이라 수집 시점에 돈다.
    */
   const collected = new Map(noticeList.items.map((item) => [rawKeyOf(item), item.operation]));
-  const designKeyOf = (notice) => `${notice.noticeNumber}/${NOTICE_ROUND}`;
+  const designKeyOf = (notice) => pairKey(notice.noticeNumber, NOTICE_ROUND);
 
   it('개찰 축을 받는 공고는 공고 목록에도 있고 **같은 업무**의 오퍼레이션으로 들어온다', () => {
     for (const notice of design.withAxis) {
@@ -374,14 +381,31 @@ describe('ⓓ fixture 둘의 교차 등식', () => {
    * 신원이 쌍으로 넓어진 뒤에도 묻는 것은 **번호**다. 앞 판은 쌍 키의 `Map` 에 번호를 물어
    * (`collected.has('SYN-M9-OPEN-NEVER')`) 언제나 거짓이었다 — 그 공고를 공고 목록 fixture 에
    * 심어도 초록이었다(실측). 쌍으로 물으면 차수를 달리한 항목이 지나가므로 쌍으로 좁히지도 않는다.
+   *
+   * **모집단 둘을 먼저 센다**(M19 후속 r1 — cr L-2). `uncollected` 가 비면 `for` 가 한 번도 돌지
+   * 않아 이 단언이 **다시 공허해진다** — 19C 에서 죽은 사유와 같은 꼴이다. 공고 목록 쪽도 같다:
+   * 비면 「없다」가 거저 참이다. 두 수를 지역에서 세어 그 자리를 막는다(형제 test 들의 관례다).
+   *
+   * **견주는 자리는 둘**이다(cr N-1 — 이름을 본문에 맞췄다): 공고 목록 fixture 와, 개찰 축이
+   * 붙는 갈래 · 공고 축만 서는 갈래. `design.all` 로 넓히지 않는 것은 그 집합이 **이 갈래 자신**을
+   * 담아 술어가 늘 참이 되기 때문이다.
    */
-  it('수집되지 않는 갈래의 공고는 **어느 fixture 에도** 없다', () => {
+  it('수집되지 않는 갈래의 공고는 공고 목록 fixture 에도 다른 갈래에도 없다', () => {
+    const elsewhere = [...design.withAxis, ...design.noticeAxisOnly];
+
+    expect(design.uncollected.length, '수집되지 않는 갈래가 비었다 — 아래가 공허하다').toBeGreaterThan(0);
+    expect(noticeList.items.length, '공고 목록 fixture 가 비었다 — 아래 「없다」가 거저 참이다').toBeGreaterThan(0);
+    expect(elsewhere.length, '견줄 갈래가 없다 — 아래 「없다」가 거저 참이다').toBeGreaterThan(0);
+
     for (const notice of design.uncollected) {
       expect(
         noticeList.items.some((item) => item.fields.bidNtceNo === notice.noticeNumber),
         `${notice.noticeNumber} 가 수집되면 그 갈래가 사라진다`,
       ).toBe(false);
-      expect(design.withAxis.some((one) => one.noticeNumber === notice.noticeNumber)).toBe(false);
+      expect(
+        elsewhere.some((one) => one.noticeNumber === notice.noticeNumber),
+        `${notice.noticeNumber} 가 다른 갈래에도 서면 그 갈래가 사라진다`,
+      ).toBe(false);
     }
   });
 });
@@ -436,9 +460,9 @@ describe('ⓔ fixture 의 모양 — 병합 합집합이 접은 본문을 잡는
    * 그 행을 세우지 못하고, 그 사실은 여정에 가서야 드러난다. 두 열로 적어 **각 술어가 무엇을
    * 보는지**를 못박는다: 왼쪽이 초록인데 오른쪽이 붉어야 이 열이 뜻을 가진다.
    *
-   * **셋째 꼴은 JSON 수 `100` 이다**(M19 후속 — W-1). 꼴 검사만 걸려 있던 판에서 그 수는 **두
-   * 열을 모두** 지나갔다(실측) — `RegExp.test` 가 인자를 문자열로 바꾸기 때문이다. 왼쪽 열은
-   * 지금도 그 심기에서 초록이므로 두 열의 뜻은 그대로다.
+   * **JSON 수가 셋째 꼴로 선 사유**(M19 후속 — W-1): `RegExp.test` 가 인자를 문자열로 바꾸므로
+   * 꼴 검사만 걸려 있던 판에서 그 수는 **두 열을 모두** 지나갔다(실측). 왼쪽 열은 지금도 그
+   * 심기에서 초록이므로 두 열의 뜻은 그대로다.
    */
   it('차수 꼴 술어가 계수 등식이 못 보는 세 꼴을 잡는다', () => {
     const sample = noticeList.items[0];
