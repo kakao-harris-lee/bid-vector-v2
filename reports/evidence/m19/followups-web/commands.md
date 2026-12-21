@@ -12,12 +12,14 @@
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
 | web job 의 명령 열 — `lint` · `typecheck` · `gate:src-tree` · `api:types:check` · `test` · `gate:tests` · `build` · `gate:boundary-canary` · `test:e2e` · `test:e2e:journey` | **0**(열 전부) | 생성 타입의 바이트 등식 성립 · 단위 · 스모크 · 여정 전건 통과(여정은 flaky 0) |
+| 중복 래칫의 web 축 | **0** | 0 / 한도 0 |
 | `./gradlew --no-daemon check --continue` | **0** | `BUILD SUCCESSFUL` · 붉은 줄 0(Kotlin 변경 0 — 이 job 이 닿는 축은 중복 래칫의 입력과 이 evidence 를 훑는 누출 게이트다) |
-| `python3 tools/duplication-ratchet.py`(위 전건 뒤) | **0** | web 축 0 / 한도 0 · 그 밖의 축도 한도 이하(올린 한도 0) |
+| `python3 tools/duplication-ratchet.py`(위 전건 뒤) | **0** | 모든 축이 한도 이하(올린 한도 0) |
 
-**잰 트리**: Kotlin 전건과 래칫은 **실측 HEAD(병합 커밋)** 에서 쟀다. web 명령 열은 구현 레인이 커밋 `0a04912d3` 에서 쟀다 —
-그 커밋과 실측 HEAD 사이에 `web/` · `openapi/` 의 차이는 없다(`git diff --name-only 0a04912d3 <실측 HEAD> -- web openapi` 빈
-출력 — 병합이 들고 온 것은 다른 slice 의 운영 래퍼와 그 문서다). 종말 판정은 PR 의 CI 다(job 다섯을 돌려서 판정한다).
+**잰 트리**: web 명령 열과 web 축의 래칫은 **실측 HEAD** 에서 쟀다. Kotlin 전건과 래칫 전체는 main 을 따라잡은 병합 커밋
+(`scope.md` 「하네스 레인 변경」)에서 쟀다 — 그 커밋과 실측 HEAD 사이에 바뀐 것은 `web/` 과 이 evidence 뿐이다
+(`git diff --name-only <병합 커밋> <실측 HEAD> -- . ':!web' ':!reports/evidence/m19/followups-web'` 빈 출력). 종말 판정은 PR 의
+CI 다(job 다섯을 돌려서 판정한다).
 
 ## 고치기 전 판이 놓치던 것 — 먼저 쟀다
 
@@ -26,6 +28,9 @@
 - **W-1**: 자기 측정의 목록에 JSON 수를 더하면 고치기 전 판의 꼴 술어가 그것을 받았다(그 test 가 붉다).
 - **W-2**: 꼴이 틀린 항목 하나가 고치기 전 판에서는 그 파일 전체를 「test 없음」으로 뭉갰다. 고친 판은 그 꼴을 묻는 `it` 들만
   붉다.
+- **W-4**: 끝 걸음의 읽기를 빈 배열로 바꾸면, 수 등식만 든 판은 그 spec 을 **혼자** 돌릴 때 초록이다(입찰함이 원래 비어
+  등식이 빈 응답에서도 참이다). 뺀 건 질의의 증인을 든 판은 같은 변이에서 붉다. 담는 걸음이 건을 하나 더 여는 변이는
+  「빼기 직전 − 2」 식에서 초록이고 「시작 + 2」 식에서 붉다.
 - **W-6**: 접근성 이름의 단언은 고치기 전 판에서 붉다.
 
 ## 안 잰 것
