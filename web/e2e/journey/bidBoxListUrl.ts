@@ -12,8 +12,10 @@ import type { operations, paths } from '../../src/api/generated/operator-api';
 // **앞 판이 열어 둔 축은 상태 키 하나였다**(cr M-1 — 앞 판 술어를 꼴마다 직접 돌려 실측했다).
 // 글자 포함은 질의 키의 **차례와 추가 키에는 흔들리지 않았고**(두 판의 답이 같다), 하위 경로
 // (`/api/bid-cases/{caseId}/…`)와 접두를 공유하는 경로는 리터럴에 붙은 `?` 가 **이미 닫고
-// 있었다**. 경로를 **같은가**로 묻는 것은 그 닫힘을 **구조로 옮겨 두는** 몫이다 — 질의가 없는 꼴 ·
-// 하위 경로 · 접두 공유 경로가 리터럴의 우연이 아니라 한 술어 안에서 닫힌다.
+// 있었다**. 경로를 **같은가**로 묻는 것은 그 닫힘을 **구조로 옮겨 두는** 몫이다 — 하위 경로와
+// 접두 공유 경로가 리터럴의 우연이 아니라 한 술어 안에서 닫힌다. 두 판의 답이 **갈리는** 꼴은
+// 상태 키 말고 하나 더 있다: **질의가 없는** `/api/bid-cases`(앞 판은 거짓 · 이 판은 참)다 —
+// 주소 축은 그것을 참으로 **두고**, 가르는 일은 아래 [isBidBoxListRead] 의 GET 조건이 한다.
 //
 // **상태 값의 글자를 적지 않는다**(D-2). 「어느 상태를 고르는가」가 아니라 「고르는가」만 보므로,
 // 상태를 고르는 읽기가 늘어도 이 술어는 그대로 선다.
@@ -37,8 +39,13 @@ const BID_CASES_PATH = '/api/bid-cases' satisfies keyof paths;
  */
 const CASE_STATE_QUERY_KEY = 'state' satisfies keyof operations['listBidCases']['parameters']['query'];
 
-/** 이 술어가 보는 읽기의 꼴 — 값 셋이 전부다(Playwright 의 `Response` 를 알지 않는다). */
-export interface BidCaseRead {
+/**
+ * 이 술어가 보는 읽기의 꼴 — 값 셋이 전부다(Playwright 의 `Response` 를 알지 않는다).
+ *
+ * **수출하지 않는다**(cr r2 N-3): 부르는 두 자리(`shared.ts` 의 접합 · 단위 증인)는 객체 리터럴을
+ * 넘기므로 구조 타이핑으로 족하고 이름이 필요 없다. 이름은 아래 서명의 가독을 위해서만 둔다.
+ */
+interface BidCaseRead {
   readonly method: string;
   readonly status: number;
   readonly url: string;
