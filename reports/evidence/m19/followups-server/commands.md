@@ -14,7 +14,7 @@
 | `./gradlew --no-daemon check --continue` | **0** | `BUILD SUCCESSFUL` · 붉은 줄 0 |
 | `python3 tools/duplication-ratchet.py`(위 전건 뒤) | **0** | 전 축 한도 이하 — 올린 한도 0 |
 | `./tools/prod-guards-check.sh`(전경) | **0** | 끝줄 「통과 2270 · 어긋남 0」 — 원천(main)의 수와 같다: runbook 의 펜스 줄을 건드리지 않았다 |
-| CI job `ml-engine` 의 명령 열(`ml-engine/` 에서 — ruff 둘은 `--no-cache`) | **0**(열 전부) | ruff · mypy · import 계약 · pytest 전건 · 설계 래칫 통과 |
+| `ml-engine` job 의 ruff 둘(`--no-cache`) · mypy · import 계약 · pytest 전건 · 설계 래칫 · 재활용 출처 대조 | **0**(열 전부) | 그 job 의 나머지 걸음(extras 분리 · wheel · 액션 핀)은 PR 의 CI 가 돈다 |
 
 종말 판정은 PR 의 CI 다(job 다섯을 돌려서 판정한다).
 

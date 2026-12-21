@@ -1,9 +1,9 @@
 # M19 / followups-server — rollback
 
 되돌림은 **range revert 가 아니라 in_scope 경로 한정 복원**이다. 복원 원천은 이 브랜치가 마지막으로
-따라잡은 **main 의 고정 커밋** `4bf5e716a171e9a4e3d6bb54e0effaa7e2d802f9` 다(#285 머지 — 움직이는 `origin/main` 이 아니다).
+따라잡은 **main 의 고정 커밋** `93a84e6a1d43fde3238779b013f075d6262dc75a` 다(#288 머지 — 움직이는 `origin/main` 이 아니다).
 
-**실측 HEAD: `1fb2b1cec45e0a128cf98774cfcdd9365df8210e`** — 마지막 산출물 커밋이다(main 병합은 그 앞에 있다). 그 뒤의 커밋은
+**실측 HEAD: `2da5cc287f288943e928705c08bb99d51f2a8839`** — 마지막 산출물 커밋 **뒤에 온 main 병합 커밋**이다(실측 자리는 그 병합 커밋이다). 그 뒤의 커밋은
 `reports/evidence/m19/followups-server/` 아래뿐이고 그 디렉터리는 **원천에 없는 신설**이다(원천의
 `ls-tree -- reports/evidence/m19/followups-server/` 가 빈 출력).
 
@@ -21,7 +21,7 @@
 ## 복원 — 고친 파일 10
 
 ```bash
-git restore --source=4bf5e716a171e9a4e3d6bb54e0effaa7e2d802f9 --staged --worktree -- \
+git restore --source=93a84e6a1d43fde3238779b013f075d6262dc75a --staged --worktree -- \
   adapters/src/main/kotlin/bidvector/adapters/bidding/BiddingSql.kt \
   adapters/src/test/kotlin/bidvector/adapters/bidding/NoticeProjectionQueryTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementCandidateCensusParityTest.kt \
@@ -48,7 +48,7 @@ git rm -r -q -- \
 | ① 복원 · 삭제 명령 | 둘 다 exit **0** |
 | ② 건드린 수 | 고친 파일 **10** 복원 · 신설 디렉터리 삭제(문서 **4**) |
 | ③ 원천과의 차이 | `git diff --cached --name-only <원천>` **빈 출력** · 추적 밖 잔여 **0** |
-| ④ ~ ⑥ compile · test · 게이트 | **트리 동일성으로 갈음한다** — 되돌린 뒤의 `git write-tree` 가 원천의 트리 해시와 **같다**(`a967e6adbb2218ab57eed8a3a036b964016647e0`). 그 트리는 main 의 그 커밋이고 그 커밋의 CI 가 판정이다 |
+| ④ ~ ⑥ compile · test · 게이트 | **트리 동일성으로 갈음한다** — 되돌린 뒤의 `git write-tree` 가 원천의 트리 해시와 **같다**(`d3e8a8f3869b99c34acbc221c2a58c6a00151348`). 그 트리는 main 의 그 커밋이고 그 커밋의 CI 가 판정이다 |
 
 verifier 가 볼 것: `git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 복원·삭제 경로>` 에 나오는 경로가 **전부
 `reports/evidence/m19/followups-server/` 아래의 — 원천에 없는 — 파일**인가 · `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인가.
