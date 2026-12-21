@@ -61,7 +61,7 @@ async function addFrom(page: Page, card: Locator): Promise<BidCaseRow> {
  * 잡혀 수 등식이 `-1` 을 기대했다. 수를 세는 자리는 질의를 **스스로** 짓는다. 상태도 함께 본다:
  * 200 이 아니면 아래 단언들이 빈 몸으로 참이 된다.
  */
-async function bidCasesWhere(page: Page, where: Record<string, string>): Promise<readonly BidCaseRow[]> {
+async function bidCasesWhere(page: Page, where: { readonly state?: string }): Promise<readonly BidCaseRow[]> {
   const response = await page.request.get('/api/bid-cases', { params: { kind: 'REAL', ...where } });
 
   expect(response.status(), `건 목록 읽기(${JSON.stringify(where)})가 200 이 아니다`).toBe(200);
