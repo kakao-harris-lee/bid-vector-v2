@@ -104,7 +104,8 @@ private fun counterIn(
     log: String,
     name: String,
 ): Int {
-    val values = Regex("""\b$name=(\d+)\b""").findAll(log).map { it.groupValues[1].toInt() }.toList()
+    val pattern = Regex("""\b${Regex.escape(name)}=(\d+)\b""")
+    val values = pattern.findAll(log).map { it.groupValues[1].toInt() }.toList()
     check(values.size == 1) { "로그에서 $name 을 정확히 하나 뽑지 못했다: $values" }
     return values.single()
 }
@@ -157,6 +158,22 @@ class RequirementCollectionE2ETest {
      */
     private fun capturedEverything(): String = capturedEverythingOf(logs, lastStdio)
 
+    /**
+     * **자격이 어디에도 실리지 않았다 — 그리고 그 부재가 공허하지 않다.** 한 주장이라 한 이름으로 묶는다
+     * (호출자가 하나인 것은 이 단언이 첫 test 의 것이기 때문이고, 쪼갠 이유는 크기가 아니다).
+     *
+     * **원문과 URL 인코딩 양쪽**을 본다(수정 라운드 4 · Codex r3 medium) — 전송은 `serviceKey.urlEncoded`
+     * 를 쓰므로 원문만 보는 단언은 **실제로 실린 꼴**을 놓친다. 합성 키의 `+`·`/`·`=` 가 인코딩에서 전부
+     * 바뀌어 원문 표식이 질의에 남지 않는다(실측). 대상의 넓이는 [capturedEverything] 의 KDoc 이 든다.
+     */
+    private fun noCredentialAnywhere(mock: MockRequirementKonepsHttp) {
+        capturedEverything() shouldNotContain SERVICE_KEY
+        capturedEverything() shouldNotContain ENCODED_SERVICE_KEY
+        // 비공허 증인 — 키는 **wire 에 실제로 실렸고** 그 꼴이 인코딩이다.
+        mock.queries.isNotEmpty() shouldBe true
+        mock.queries.all { it.contains("serviceKey=" + ENCODED_SERVICE_KEY) } shouldBe true
+    }
+
     @Test
     fun `출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다`() {
         val nonce = newE2ENonce()
@@ -184,17 +201,11 @@ class RequirementCollectionE2ETest {
             finished shouldContain "unparsableRows=0"
             finished shouldContain "mismatched=0 halted=NONE"
             finished shouldContain "exit=0"
-            // **원문과 URL 인코딩 양쪽**이 없어야 한다(수정 라운드 4 · Codex r3 medium) — 전송은
-            // `serviceKey.urlEncoded` 를 쓰므로 원문만 보는 단언은 **실제로 실린 꼴**을 놓친다.
-            // 합성 키의 `+`·`/`·`=` 가 인코딩에서 전부 바뀌어 원문 표식이 질의에 남지 않는다(실측).
-            // 대상은 메시지가 아니라 **메시지 + 예외 cause 체인 + 표준 출력·오류**다(라운드 5).
-            capturedEverything() shouldNotContain SERVICE_KEY
-            capturedEverything() shouldNotContain ENCODED_SERVICE_KEY
-            // 그 부재가 공허하지 않다는 증인 — 키는 **wire 에 실제로 실렸고** 그 꼴이 인코딩이다.
-            mock.queries.isNotEmpty() shouldBe true
-            mock.queries.all { it.contains("serviceKey=" + ENCODED_SERVICE_KEY) } shouldBe true
+            noCredentialAnywhere(mock)
 
-            // **같은 차수로 다시** — 증인은 절대 수가 아니라 **늘지 않은 호출 수**다.
+            // **같은 차수로 다시.** 증인 둘 다 절대 수가 아니다 — 호출 수는 **늘지 않고**, 「**이미
+            // 적혀서** 걸러졌다」는 두 run 의 `alreadyStored` **차이**다(그 사이에 이 test 가 새로 적은
+            // 공고는 하나다). 차이를 쓰므로 앞 test 가 심은 공고가 몇이든 선다.
             val requestedAfterFirst = mock.requestedNotices.size
             val second = boot(mock.baseUrl, runStateDir)
 
@@ -204,6 +215,7 @@ class RequirementCollectionE2ETest {
             licenseRows(id) shouldBe LICENSE_NAMES.size
             val skipped = capturedLog()
             counterIn(skipped, "fetched") shouldBe 0
+            counterIn(skipped, "alreadyStored") - counterIn(finished, "alreadyStored") shouldBe 1
             skipped shouldContain "exit=0"
         }
     }
@@ -286,7 +298,8 @@ class RequirementCollectionE2ETest {
     /**
      * 후보가 되려면 공고 행이 있어야 한다. 심는 행은 **쓰기 경로가 내는 `Open`** 이고 차수가 하나이며
      * 마감이 창 안이다 — 셋 다 후보 질의의 술어가 보는 축이다(M19/19B 가 상태·유효 차수를 더했다).
-     * 그 가운데 하나라도 어긋나면 이 class 의 `candidates` 단언이 먼저 붉는다.
+     * 그 가운데 하나라도 어긋나면 첫 test 의 `mock.requestedNotices` 등식이 먼저 붉는다(그 공고가
+     * 후보에서 빠져 호출이 0 이 된다).
      */
     private fun seedNotice(id: NoticeId) =
         seedRequirementCandidateNotice(

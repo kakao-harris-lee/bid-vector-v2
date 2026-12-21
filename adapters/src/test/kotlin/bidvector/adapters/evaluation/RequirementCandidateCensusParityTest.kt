@@ -17,6 +17,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import java.time.Duration
@@ -78,18 +79,20 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
             """.trimIndent()
 
         requirementWindowDaysIn(synthetic) shouldBe setOf(30)
+        // **메시지까지 본다**(cr NIT) — 어느 `check` 가 섰는지 못박지 않으면 술어가 옮겨 가는 날
+        // 던지는 자리가 바뀌어도 이 셋이 조용히 따라간다.
         shouldThrow<IllegalStateException> {
             requirementWindowDaysIn("| ./tools/prod-opening-collection.sh --deadline-window-days 99")
-        }
+        }.message shouldContain "담은 줄을 찾지 못했다"
         // 값을 뽑지 못한 요건 줄은 **형제 요건 줄의 값에 가려진다** — 그 줄이 조용히 빠지면 집합이
         // `{30}` 하나로 서서 초록이다(vr L-3). 공백 둘과 플래그 부재가 그 꼴이다.
         val valued = "| ./tools/prod-requirement-collection.sh --deadline-window-days 30\n"
         shouldThrow<IllegalStateException> {
             requirementWindowDaysIn(valued + "| ./tools/prod-requirement-collection.sh --deadline-window-days  31")
-        }
+        }.message shouldContain "정확히 하나"
         shouldThrow<IllegalStateException> {
             requirementWindowDaysIn(valued + "| ./tools/prod-requirement-collection.sh --calls-per-day 10")
-        }
+        }.message shouldContain "정확히 하나"
     }
 
     /**
