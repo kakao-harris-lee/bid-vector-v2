@@ -4,6 +4,7 @@ import {
   assertOnlyAllowedOperations,
   CASE_STATE_LABEL,
   ensureInBidBox,
+  isBidBoxListResponse,
   localDateTimeInput,
   search,
   signIn,
@@ -48,9 +49,7 @@ async function openOwnCase(page: Page): Promise<{ readonly row: BidCaseRow; read
   const toBidBox = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /입찰함/u });
   await expect(toBidBox, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
 
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const listed = page.waitForResponse(isBidBoxListResponse);
   await toBidBox.click();
   await expect(page.getByTestId('screen-bid-box')).toBeVisible();
 

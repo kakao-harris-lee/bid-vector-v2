@@ -1,6 +1,14 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 
-import { CASE_STATE_LABEL, ensureInBidBox, localDateTimeInput, search, signIn, type BidCaseRow } from './shared';
+import {
+  CASE_STATE_LABEL,
+  ensureInBidBox,
+  isBidBoxListResponse,
+  localDateTimeInput,
+  search,
+  signIn,
+  type BidCaseRow,
+} from './shared';
 
 /**
  * **입찰함에서 빼고 다시 담는 여정**(M18/18E 화면 걸음 D-19) — 되살림이 **실 DB 에 처음 쓰이는
@@ -34,9 +42,7 @@ async function openBidBox(page: Page): Promise<readonly BidCaseRow[]> {
   const toBidBox = page.getByRole('navigation', { name: '화면' }).getByRole('link', { name: /입찰함/u });
   await expect(toBidBox, '탐색 링크가 하나로 풀리지 않는다 — 라벨 문면이 바뀌었는지 보라').toHaveCount(1);
 
-  const listed = page.waitForResponse(
-    (one) => one.url().includes('/api/bid-cases?') && one.request().method() === 'GET' && one.status() === 200,
-  );
+  const listed = page.waitForResponse(isBidBoxListResponse);
   await toBidBox.click();
   await expect(page.getByTestId('screen-bid-box')).toBeVisible();
   return (await (await listed).json()) as BidCaseRow[];

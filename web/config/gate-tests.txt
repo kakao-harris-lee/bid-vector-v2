@@ -308,3 +308,8 @@ scripts/third-party-notices.test.mjs
 # 그대로**를 본다 — 둘 다 보지 못하는 길이다. 글자가 아니라 구조로 세어 속성 꼴과 객체의 키 꼴을
 # 함께 닫고, 양성 대조가 같은 파일에 있다(lint 규칙을 더하지 않는다).
 scripts/inner-html-gate.test.mjs
+# M19 후속 (여정의 기다림 경합) — 여정 하네스가 「입찰함 안의 건 목록」을 집는 술어의 증인. 건 목록
+# operation 은 읽기가 둘이고(상태를 고르지 않은 입찰함 · 상태를 고른 뺀 건) 앞 판의 술어가 상태 키를
+# 보지 않아 여정 하나가 빈 목록을 입찰함으로 읽었다(main `ddafd9a8e` 의 `check` job). 술어는 값 셋
+# (메서드 · 상태 코드 · 주소)으로만 판정되는 순수 함수이고, 이 test 가 꼴마다 답이 갈리는 것을 든다.
+e2e/harness/bid-box-list-url.test.mjs
