@@ -419,16 +419,22 @@ describe('담은 건이 보이는 공고의 취소와 더 높은 차수', () => 
 
     expect(screen.getByTestId(`higher-round-${CASE_ID}-text`).textContent).toBe('이 공고의 새 차수가 있습니다.');
     const link = screen.getByTestId(`higher-round-${CASE_ID}-link`);
-    expect(link.textContent).toBe('차수 001 보기');
+    /*
+      **보이는 글자와 접근 이름을 같은 상수로 잰다**(M19 후속 r1 — cr N-2). 앞 판은 이름의 기대값
+      뒷절을 피검체(`link.textContent`)에서 읽었다 — 바로 위 줄이 그 값을 못박아 공허하지는
+      않았지만, 그 줄이 지워지면 이 단언이 조용히 「이름이 보이는 글자로 끝난다」만 재게 된다.
+    */
+    const visible = '차수 001 보기';
+    expect(link.textContent).toBe(visible);
     expect(link.getAttribute('href')).toBe('/notices/SYN-13D-CASE/001');
     // 이 건의 차수(`000`)로 가는 길이 아니다.
     expect(link.getAttribute('href')).not.toContain('/000');
     /*
       **접근 이름은 공고번호를 앞세우고 보이는 글자를 그대로 담는다**(M19 후속 — W-6). 목록에
       이 링크가 여럿 서면 이름이 전부 「차수 001 보기」라, 링크만 훑는 사람에게는 어느 공고의
-      차수인지가 없다. 기대값의 뒷절을 **보이는 글자에서 읽어** label-in-name 을 함께 잰다.
+      차수인지가 없다(label-in-name — 보이는 글자가 이름 안에 축어로 든다).
     */
-    expect(link.getAttribute('aria-label')).toBe(`SYN-13D-CASE ${link.textContent}`);
+    expect(link.getAttribute('aria-label')).toBe(`SYN-13D-CASE ${visible}`);
   });
 
   it('주소의 공고번호가 인코딩된다', () => {
