@@ -4311,6 +4311,39 @@ describe('워크시트 — 공고 요약', () => {
   });
 
   /**
+   * **기능을 누를 때의 재로그인 안내**(17H 계약 D-4 · D-5). 운영자 기기 확인에서 상세는 떴지만
+   * 그 안의 기능을 누르자 포털이 로그인을 다시 요구했다 — 상세 도달이 섰으므로 링크 결함이
+   * 아니고, 화면의 대응은 안내 한 줄이다.
+   *
+   * 문면을 **리터럴로** 단언한다 — 산출물의 상수를 가져와 비교하면 그 상수를 비워도 초록이다.
+   * 링크의 갈래와 **무관하게** 서야 하므로 **세 갈래 모두**에서 센다(주소가 없는 공고에서도 운영자는
+   * 포털에서 같은 요구를 만난다 · 조립 갈래는 재수집되지 않은 옛 행이 실제로 타는 길이다). 받은 주소와
+   * 조립한 주소는 표지가 같으므로 행이 가리키는 갈래를 **링크의 글자로** 가른다 — 세 행이 같은 갈래로
+   * 접히는 공허한 등식을 그 단언이 막는다.
+   */
+  it.each([
+    ['받은 주소', { ...observed, noticeDetailUrl: REGION_URL }, REGION_URL],
+    ['조립한 주소', NOTICE, konepsNoticeDetailUrl(NOTICE.noticeNumber, NOTICE.noticeRound)],
+    ['쓸 수 없음', { ...observed, noticeDetailUrl: null }, null],
+  ])('%s — 이동 카드가 「로그인을 한 번 더」 안내를 든다', async (_label, notice, href) => {
+    mocked.readNotice.mockResolvedValue(notice);
+    renderScreen();
+
+    await screen.findByTestId('worksheet-notice-summary');
+    const handoff = screen.getByTestId('koneps-handoff');
+    const link = within(handoff).queryByTestId('koneps-deeplink');
+
+    expect(link === null ? null : link.getAttribute('href'), '행 이름이 가리키는 갈래가 아니다').toBe(href);
+    expect(
+      within(handoff).queryByTestId('koneps-deeplink-absent') !== null,
+      '사유 줄은 링크가 없는 갈래에서만 선다',
+    ).toBe(href === null);
+    expect(within(handoff).getByTestId('koneps-reauth-note').textContent).toBe(
+      '나라장터에서 담기·제출 같은 기능을 누르면 로그인을 한 번 더 요구할 수 있습니다.',
+    );
+  });
+
+  /**
    * **「없음」이 그 절의 보이는 글자에 서지 않는다**(계약 D-13 끝). 사정권은 **이 절 안**이다 —
    * 저장소에는 부재를 말하는 정당한 자리가 여럿 있고(부재 어휘의 표 · 게시 하한율 없음 배지)
    * 전역에 걸면 그 방어들이 붉는다.
