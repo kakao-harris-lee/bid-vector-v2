@@ -4311,6 +4311,32 @@ describe('워크시트 — 공고 요약', () => {
   });
 
   /**
+   * **기능을 누를 때의 재로그인 안내**(17H 계약 D-4 · D-5). 운영자 기기 확인에서 상세는 떴지만
+   * 그 안의 기능을 누르자 포털이 로그인을 다시 요구했다 — 상세 도달이 섰으므로 링크 결함이
+   * 아니고, 화면의 대응은 안내 한 줄이다.
+   *
+   * 문면을 **리터럴로** 단언한다 — 산출물의 상수를 가져와 비교하면 그 상수를 비워도 초록이다.
+   * 링크의 갈래와 **무관하게** 서야 하므로 두 가지 모두에서 센다(주소가 없는 공고에서도 운영자는
+   * 포털에서 같은 요구를 만난다). 행 이름이 실제로 그 가지인지를 **같은 test 가 함께 재서**,
+   * 두 행이 같은 가지로 접히는 공허한 등식을 막는다.
+   */
+  it.each([
+    ['주소 있음', REGION_URL, 'koneps-deeplink'],
+    ['주소 없음', null, 'koneps-deeplink-absent'],
+  ])('받음 · %s — 이동 카드가 「로그인을 한 번 더」 안내를 든다', async (_label, url, branchTestId) => {
+    mocked.readNotice.mockResolvedValue({ ...observed, noticeDetailUrl: url });
+    renderScreen();
+
+    await screen.findByTestId('worksheet-notice-summary');
+    const handoff = screen.getByTestId('koneps-handoff');
+
+    expect(within(handoff).getByTestId(branchTestId), '행 이름이 가리키는 가지가 아니다').not.toBeNull();
+    expect(within(handoff).getByTestId('koneps-reauth-note').textContent).toBe(
+      '나라장터에서 담기·제출 같은 기능을 누르면 로그인을 한 번 더 요구할 수 있습니다.',
+    );
+  });
+
+  /**
    * **「없음」이 그 절의 보이는 글자에 서지 않는다**(계약 D-13 끝). 사정권은 **이 절 안**이다 —
    * 저장소에는 부재를 말하는 정당한 자리가 여럿 있고(부재 어휘의 표 · 게시 하한율 없음 배지)
    * 전역에 걸면 그 방어들이 붉는다.

@@ -395,6 +395,9 @@ export function KonepsHandoff({
       )}
       <ul className="mt-3 flex list-inside list-disc flex-col gap-1 text-xs text-ink-soft">
         <li>인증서 두 종(서명용·암호용)을 준비해 주세요.</li>
+        {/* 기기 확인(2026-12-22 · runbook `docs/runbook/m17-17h-handoff-link-check.md`)에서 상세 안의
+            기능을 누르자 포털이 로그인을 다시 요구했다. 한 기기 · 하루의 관측이라 「요구할 수 있습니다」다. */}
+        <li data-testid="koneps-reauth-note">나라장터에서 담기·제출 같은 기능을 누르면 로그인을 한 번 더 요구할 수 있습니다.</li>
         <li>추첨번호 두 개를 메모해 주세요.</li>
         <li>제출확인서를 저장해 주세요.</li>
         <li>마감 한 시간 전에 제출을 끝내 주세요.</li>
