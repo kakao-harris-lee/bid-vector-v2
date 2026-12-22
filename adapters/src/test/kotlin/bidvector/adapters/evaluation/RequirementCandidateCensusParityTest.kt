@@ -148,7 +148,7 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
         decomposed shouldBe census.getValue("B.before") - census.getValue("B.after")
     }
 
-    /** 남은 몫의 두 칸이 좁힌 뒤를 가른다 — 하루 몫이 며칠 치인가의 분자가 그 둘째다. */
+    /** 남은 몫의 두 칸이 좁힌 뒤를 가른다 — 날을 두고 다시 셀 때 창 전체의 진도가 이 둘로 선다. */
     @Test
     fun `좁힌 뒤가 저장된 몫과 남은 몫으로 갈린다`() {
         seedSamples()
