@@ -26,7 +26,7 @@ acceptance_commands:
   - .github/workflows/ci.yml 의 check job 이 돌리는 run 단계 전부를 그 순서로(첫 명령 ./gradlew --no-daemon check) — 로컬은 ~/.local/bin/bv-build.sh 로 감싼다
   - 전후 이미지 스캔(같은 장비 · 같은 DB · 전용 태그 하나) — :app:bootJar → docker build -f docker/app.Dockerfile → ./tools/vuln-scan-check.sh … app config/quality/vuln-policy.properties (레시피는 reports/evidence/chore/cve-tomcat-embed-20261222/commands.md) · 수정 라운드에서 BOOT-INF/lib 의 jar 이름 집합이 앞 스캔 때와 같으면 다시 스캔하지 않고 그 동일성을 적는다
   - container · mutation · web · ml-engine job 과 vuln-scan 워크플로는 CI 가 정본이다
-rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --source=<base> --staged --worktree -- 로 · 머지 뒤 — 그 PR 의 머지 커밋 revert · 운영 되돌림은 앞 release 로의 반입(runbook m7-7f §3)
+rollback: 머지 전 — in_scope 산출물 경로를 복원 원천(rollback.md 가 든 고정 SHA · main 을 병합한 뒤에는 그 main 커밋)에서 git restore --source=<원천> --staged --worktree -- 로 · 머지 뒤 — 그 PR 의 머지 커밋 revert · 운영 되돌림은 앞 release 로의 반입(runbook m7-7f §3)
 ```
 
 ## 왜
@@ -96,9 +96,14 @@ BOM 에서 같고, 값이 다른 `*.version` 속성은 67 개다(`grpc-java.vers
   이긴다(`platform()` 은 제약이다 · 4.1.1 의 BOM 은 1.83.1 이라 보이지 않았다). `:app` · `:adapters` 는 1.84.1 이고
   `ml-contract` 와 코드 생성 플러그인 · 계약 도구 핀은 1.84.0 이다. 이 slice 는 그 사실을 문면에 적기만 한다 — 판을 맞추는
   일과 실린 판을 카탈로그와 견주는 게이트는 계약 도구를 움직이므로 별도 slice 후보다. 해석된 grpc 판을 보는 게이트는 없다.
-- jackson test 가 안 재는 것 — 가족 **전체**가 함께 움직임(하향 · `-1` 꼬리) · 선언하지 않은 major 의 사본이 `core` ·
-  `databind` 짝으로 더해짐 · 한 major 에서 `databind` 만 빠짐 · 대상 밖 원소. tomcat 도 셋이 함께 움직이면 초록이다. 앞 판의
+- jackson test 가 안 재는 것 — 가족 **전체**가 함께 움직임(하향 · `-1` 꼬리) · 선언하지 않은 major 의 사본이 `core`
+  단독으로, 또는 `databind` 와 짝으로 더해짐 · 한 major 에서 `databind` 만 빠짐 · 대상 밖 원소. tomcat 도 셋이 함께 움직이면 초록이다. 앞 판의
   하한 등식은 이 가운데 앞의 둘을 잡았고, 지금은 취약점 게이트가 진다(verifier 실측: 가족째 하향 이미지의 스캔 exit 1).
+- **정당한 배포물이 붉는 자리가 둘 있다**(오늘 배포물에는 없고, 붉으면 문면이 jar 이름을 댄다). 상류가 `databind` 나 가족
+  원소 하나만 네 토막 수정판(`2.13.4.2` 꼴의 선례)으로 내면 붉다 — 술어를 느슨하게 하면 한쪽만 옮기는 편집이 되살아나므로
+  그날 이 test 를 함께 고친다. 이름이 `jackson-` 으로 시작하는 가족 밖 jar 가 실린 `core` 와 같은 major 의 세 토막 판이면
+  그 `core` 와 판이 달라 붉다. 거꾸로 견준 원소의 수는 단언하지 않는다(오늘은 `jackson-dataformat-yaml` 하나다) — 가족 원소를 걷는 정당한 의존
+  정리가 그 수를 0 으로 만든다. 대상 밖 판정을 넓히는 편집은 test 자체의 수정이라 경계 밖이다.
 - 그 취약점 게이트(`vuln-scan` 의 `scan`)는 main 의 **필수 check 가 아니다**(필수는 `check` · `container` · `ml-engine` ·
   `web`). 붉어도 머지를 기계로 막지 않고, release 단계의 이미지 스캔이 막는다.
 - 넷째 tomcat-embed 좌표가 생기면 tomcat test 는 그것을 보지 못한다(이름 열거). 「major 마다 판 하나」 가지가 막는 것은
@@ -113,11 +118,23 @@ BOM 에서 같고, 값이 다른 `*.version` 속성은 67 개다(`grpc-java.vers
 - **in_scope 추가**: `GrpcKotlinStackSmokeTest.kt` — KDoc 과 test 이름이 「grpc-java 1.84.0 위에서」라고 말하는데 실제로는
   1.84.1 위에서 돈다. 판 숫자를 이름에서 걷고 사실대로 적는다(단언은 고치지 않는다).
 - **D-3 보정 — 가족 원소의 대조를 `major.minor.` 라인에서 같은 major 로 넓힌다.** 앞 꼴은 `core` · `databind` 만, 또는 가족
-  원소 하나만 다른 minor 로 옮기면 「라인 밖」이 되어 초록이었다(앞의 것은 base 의 하한 등식이 잡던 꼴이다). 수정판이 다음
-  minor 에만 있는 날 두 좌표에만 하한을 얹는 편집이 바로 그 꼴이다.
+  원소 하나만 다른 minor 로 옮기면 「라인 밖」이 되어 초록이었다(앞의 것은 base 의 하한 등식이 잡던 꼴이다). 가족을 가르는 것은
+  **내리는** 편집이다 — 두 좌표에만 다음 minor 하한을 얹으면 가족이 함께 올라가 정렬된 채 초록이다(verifier 실측).
 - **D-5 grpc 문면**: 카탈로그의 「이 버전으로 강제 정렬」 · guava 블록의 「(현재)」 · `gate-tests.properties` 의 「1.84.0
   정렬 아래서」 · `app/build.gradle.kts` 의 BOM 을 거는 사유를 지금의 사실로 고친다. 판은 움직이지 않는다.
 - 요약 문장(runbook 21 번 · `gate-tests.properties` · 클래스 KDoc)의 「부분 편집은 붉다」는 위 「안 재는 것」만큼 좁힌다.
+
+## 계약 갱신 ② (2026-12-24 · 판정 SHA `d923245d7` 의 등재 지적 일괄)
+
+두 판정(`ready-for-review` · `approve`)이 등재한 지적을 한 묶음으로 닫는다. **술어와 값은 움직이지 않는다** — 주석 · KDoc ·
+실패 문면 · evidence 만 고친다.
+
+- **main `23284351d`(#298)을 병합했다** — 필수 check 가 최신 base 를 요구한다. 겹치는 경로는 없고 복원 대상 여덟 경로의
+  blob 은 착수 base 와 그 main 에서 같다. 복원 원천을 그 SHA 로 옮기고 실측을 마지막 산출물 커밋에서 다시 낸다.
+- **D-5 보정**: `:app` · `:adapters` 에는 grpc-bom 이 둘 걸린다(카탈로그의 것 · Boot BOM 이 import 하는 것). 높은 쪽이 가족
+  전체를 정렬하고 지금은 Boot BOM 쪽이다 — 카탈로그의 것은 그 아래의 하한으로 남고, 정렬을 지는 자리는 `ml-contract` 다.
+  스모크가 재는 것은 인스턴스화 · 재구성이지 가족이 한 판인지가 아니다(verifier 실측: `grpc-stub` 만 내려도 초록).
+- jackson test 의 `databind` ⊆ `core` 실패 문면에 「상류가 한쪽만 수정판을 냈으면 이 test 를 함께 고친다」를 넣는다.
 
 ## 하네스 레인 변경
 
