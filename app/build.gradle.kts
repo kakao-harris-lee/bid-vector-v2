@@ -84,10 +84,9 @@ dependencies {
     implementation(libs.spring.boot.jdbc)
 }
 
-// **보안 하한**. 이 모듈은 `io.spring.dependency-management` 를 적용하지 않으므로
-// `extra["tomcat.version"]` 같은 Boot 3 관례가 **무효**이고(실측), 전이로만 들어오는 좌표를 올릴
-// 지렛대는 `constraints` 뿐이다. 값은 카탈로그에 있고 아래 `BootJarSecurityFloorTest` 가
-// **배포물에서** 그 효과를 잰다.
+// **보안 하한**. 남은 좌표는 guava 하나이고 그것은 Boot BOM 이 아니라 grpc 가 전이로 끌어온다 —
+// BOM 판을 바꾸는 어떤 손잡이도 닿지 않아 지렛대가 `constraints` 뿐이다. 값은 카탈로그에 있고 아래
+// `BootJarSecurityFloorTest` 가 **배포물에서** 그 효과를 잰다.
 dependencies {
     constraints {
         // chore(2026-10-28) — guava 는 BOM 이 아니라 grpc 가 전이로 끌어온다. 최신 grpc 도 같은
@@ -332,6 +331,11 @@ tasks.named("check") {
 // 움직이지 않고 **배포물에만** 더해진다. **BOM 을 함께 거는 이유**(r1 cr A-L5): 이 좌표는 카탈로그에
 // 버전 없이 등재돼 있어 앞 판은 **출하 이미지에 들어가는 전송 구현의 버전이 다른 모듈의 선언**에 달려
 // 있었다. `platform` 은 제약만 더하고 클래스를 들이지 않으므로 위 설계와 어긋나지 않는다.
+//
+// **그 BOM 이 판을 정하는 것은 아니다**(chore 2026-12-24 실측): `platform` 은 제약이라 더 높은 쪽이
+// 이기고, Boot 4.1.4 의 BOM 이 grpc 1.84.1 을 들어 이 모듈의 해석은 1.84.1 이다. 이 블록이 여전히 사는
+// 이유는 **가족이 한 판으로 모이는 것**과 하한 보장이지 판 고정이 아니다. 해석된 판을 카탈로그와 견주는
+// 게이트는 없다(scope.md 알려진 제한 — 별도 slice).
 //
 // 블록을 가른 이유는 위 두 블록과 같다 — sizeGate 의 함수 50 줄 축이 `.kts` 람다도 잰다.
 dependencies {

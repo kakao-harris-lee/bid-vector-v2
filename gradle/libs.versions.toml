@@ -22,9 +22,11 @@ coroutines = "1.10.2"
 # `grpc-util` 의 POM 이 `33.6.0-android` 를 선언하고, Gradle 변이체 선택이 그 모듈에서 `-jre` jar 를
 # 고른다. 그래서 캐시 디렉터리 이름과 jar 이름이 다르고, 스캐너가 읽는 쪽은 jar 이름이다).
 #
-# **소유 의존을 올려도 닫히지 않는다**(2026-10-28 실측, 처방을 가른 자리): 1.84.0(현재)·1.84.3·
-# **1.85.1(최신)** 이 모두 같은 `33.6.0-android` 를 선언한다. 그래서 BOM·전이 선언 위에 `app` 의
-# `constraints` 로 하한을 얹는다 — 지렛대가 그것뿐이다.
+# **소유 의존을 올려도 닫히지 않는다**(2026-10-28 실측, 처방을 가른 자리): **그날의** grpc 판 셋
+# (1.84.0 · 1.84.3 · 그때의 최신 1.85.1)이 모두 같은 `33.6.0-android` 를 선언했다. 그래서 BOM·전이 선언
+# 위에 `app` 의 `constraints` 로 하한을 얹는다 — 지렛대가 그것뿐이다. 그 뒤로 실린 grpc 판이 움직였어도
+# (지금 `:app` 은 1.84.1) 처방은 그대로다: 하한을 걷으면 배포물이 `33.6.0-jre` 로 내려간다는 것을 이
+# slice 의 변이 행이 실측했다.
 #
 # 접미가 `-jre` 인 이유: guava 는 판마다 `-jre`/`-android` 둘로 갈리고 우리가 출하하는 jar 는 `-jre`
 # 쪽이다. 스캐너의 수정판 표기(`33.7.2`)는 그 정규화다.
@@ -67,8 +69,14 @@ pitest-junit5-plugin = "1.2.3"
 # `ml-contract/` included build 전용 — 어느 domain 모듈에도 적용하지 않는다
 # (`architecture-policy.properties` `group.forbidden=io.grpc,com.google.protobuf`).
 grpc-kotlin = "1.5.0"
-# grpc-kotlin-stub:1.5.0 의 POM 은 grpc-stub:1.62.2 를 선언한다(22 마이너 차) — grpc-bom 이
-# io.grpc:* 좌표를 이 버전으로 강제 정렬한다. §4b 스모크가 이 정렬의 컴파일·런타임을 확인한다.
+# grpc-kotlin-stub:1.5.0 의 POM 은 grpc-stub:1.62.2 를 선언한다(22 마이너 차) — grpc-bom 이 그 가족을
+# **한 판으로** 끌어올려 정렬한다. §4b 스모크가 이 정렬의 컴파일·런타임을 확인한다.
+#
+# **이 값이 정하는 판은 `ml-contract` 뿐이다**(chore 2026-12-24 실측). `platform()` 은 강제가 아니라
+# 제약이라 더 높은 쪽이 이기는데, Boot 4.1.4 의 BOM 이 `grpc-java.version` 을 1.84.1 로 든다 — 그래서
+# `:app` · `:adapters` 는 **1.84.1** 로 해석되고 included build 인 `ml-contract` 와 코드 생성 플러그인 ·
+# 계약 도구 핀만 이 값(1.84.0)을 쓴다. Boot 4.1.1 의 BOM 은 1.83.1 이라 이 핀이 이겨 어긋남이 보이지
+# 않았다. 판을 맞추는 일은 계약 도구 핀과 코드 생성을 움직이므로 별도 slice 다(scope.md 알려진 제한).
 grpc-java = "1.84.0"
 protobuf-runtime = "3.25.9"
 protobuf-gradle-plugin = "0.10.0"
