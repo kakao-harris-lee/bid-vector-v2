@@ -9,14 +9,9 @@
 // 덮어쓰기) 그 자리까지 가지 못하면 파일이 **없고**, 게이트의 「없는 것은 통과가 아니다」가 받는다.
 import { existsSync, rmSync } from 'node:fs';
 
-import { VOLUME_VERDICT_PATH } from '../e2e/harness/container-volume.mjs';
 import { REPORT_PATH } from './journey-report-path.mjs';
 
-// 볼륨 거둠 판정도 같은 사유로 지운다 — 그 자리는 `test-results/` **밖**이라(기동 뒤 오는
-// Playwright 의 비우기가 지우지 못하게) 아무도 치우지 않으면 지난 실행의 초록이 남는다.
-for (const path of [REPORT_PATH, VOLUME_VERDICT_PATH]) {
-  if (existsSync(path)) {
-    rmSync(path, { force: true });
-  }
+if (existsSync(REPORT_PATH)) {
+  rmSync(REPORT_PATH, { force: true });
 }
-process.stdout.write('여정 레인: 지난 판정 리포트와 볼륨 거둠 판정을 지웠다 — 이 실행이 낸 것만 읽는다\n');
+process.stdout.write('여정 레인: 지난 판정 리포트를 지웠다 — 이 실행이 낸 것만 읽는다\n');

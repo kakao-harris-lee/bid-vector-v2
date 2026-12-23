@@ -12,7 +12,6 @@ in_scope:
   - web/e2e/harness/container-marker.mjs
   - web/e2e/harness/container-marker.test.mjs
   - web/scripts/check-journey-results.mjs
-  - web/scripts/journey-run-begin.mjs
   - web/config/gate-tests.txt
   - reports/evidence/chore/journey-volume-leak-20261223/
 out_of_scope:
@@ -71,9 +70,10 @@ rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --
 - `check-journey-results.mjs` — **Playwright 는 webServer 의 종료 코드를 보지 않는다**(1.64 실측:
   teardown 은 `close` 만 기다리고 코드를 읽지 않는다). 종료 걸음의 판정이 여정 run 의 종료 코드에
   닿는 자리는 이 게이트뿐이다(그 체인의 마지막 명령).
-- `journey-run-begin.mjs` — 지난 실행의 판정이 남으면 확인이 사라진 라운드가 그것으로 초록이 된다.
-  같은 파일이 이미 판정 리포트에 그 일을 한다.
 - `config/gate-tests.txt` — 새 게이트 test 의 등재(그 등재가 없으면 W-7 이 그 파일을 요구하지 않는다).
+- `journey-run-begin.mjs` 는 **base 로 되돌려 목록에서 뺐다**(수정 라운드 1): D-6 을 시각으로 닫으면
+  — 게이트가 이 실행 리포트의 시작 시각보다 앞서 쓰인 판정을 거부한다 — 지난 실행의 판정을 지우는
+  걸음이 필요 없다. 지우기에만 기대면 그 한 줄이 사라질 때 지난 실행의 초록이 이 실행의 것이 된다.
 
 ## 계약 갱신 ① (2026-12-24 · 리뷰 뒤)
 
