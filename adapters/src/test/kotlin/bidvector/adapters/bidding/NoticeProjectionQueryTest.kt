@@ -67,14 +67,13 @@ class NoticeProjectionQueryTest : BidCaseDbFixture() {
      */
     @Test
     fun `저장된 상태를 글자 그대로 낸다 — 어휘 여섯 전수`() {
+        // 키를 짓는 자리와 심는 자리를 가른다 — 키 함수의 부수효과로 심으면 「무엇이 DB 에
+        // 들어갔는가」를 키 함수 안에서 찾아야 한다(cr r1 NIT).
         val seeded =
-            NOTICE_STATUS_VOCABULARY.associateBy { status ->
-                NoticeKey("R19C-STATUS-$status", NoticeRound.of("000")).also { key ->
-                    seedNoticeWithStatus(key, status)
-                }
-            }
+            NOTICE_STATUS_VOCABULARY.associateBy { status -> NoticeKey("R19C-STATUS-$status", NoticeRound.of("000")) }
         // 모집단이 비면 아래 전수 루프가 아무것도 재지 않는다.
         seeded.keys.shouldNotBeEmpty()
+        seeded.forEach { (key, status) -> seedNoticeWithStatus(key, status) }
 
         val found = query.projections(seeded.keys)
 

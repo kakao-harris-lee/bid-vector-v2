@@ -161,11 +161,15 @@ internal object BiddingSql {
      * **같은 번호의 가장 높은 차수를 함께 뽑는다**(M19/19C). 상관 스칼라 부분질의라 **바인드는
      * 그대로 둘**이고, 읽는 표도 이 표 하나다. 차수는 제로패딩 세 자리라(`NoticeRound`)
      * 사전식 `max()` 가 곧 수치 최대다 — 문자열을 수로 접지 않는다.
+     *
+     * 같은 표가 두 자리에 서므로 **양쪽 다 별칭을 받는다**(cr r1 NIT) — 상관 조건이 맨 표 이름으로
+     * 바깥을 가리키면 어느 쪽인지가 이름만으로는 서지 않는다. 뽑는 열 이름은 그대로다
+     * (`JdbcNoticeProjectionQuery` 가 이름으로 읽는다).
      */
     const val SELECT_NOTICE_PROJECTION =
         "SELECT notice_number, notice_round, notice_title, demand_agency_name, notice_agency_name, status, " +
             "(SELECT max(sibling.notice_round) FROM notice sibling " +
-            "WHERE sibling.notice_number = notice.notice_number) AS latest_notice_round " +
-            "FROM notice " +
+            "WHERE sibling.notice_number = requested.notice_number) AS latest_notice_round " +
+            "FROM notice requested " +
             "WHERE (notice_number, notice_round) IN (SELECT * FROM unnest(?::text[], ?::text[]))"
 }

@@ -17,6 +17,7 @@ import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import java.nio.file.Path
 import java.time.Duration
@@ -65,6 +66,9 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
      *
      * 뽑은 줄이 **0 이면 던진다** — 등록부에서 그 래퍼 줄이 사라지는 날 빈 집합이 조용히 돌아오면
      * 위 등식이 `shouldNotBeEmpty` 로만 걸리고 그 실패가 사유를 말하지 않는다.
+     *
+     * **거른 줄에서 값이 하나가 아니어도 던진다**(vr L-3). 그 꼴은 `shouldNotBeEmpty` 가 보지
+     * 못한다 — 형제 요건 줄이 값을 하나 내면 집합이 비지 않기 때문이다.
      */
     @Test
     fun `창 일수는 요건 갈래 줄에서만 뽑는다`() {
@@ -75,9 +79,20 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
             """.trimIndent()
 
         requirementWindowDaysIn(synthetic) shouldBe setOf(30)
+        // **메시지까지 본다**(cr NIT) — 어느 `check` 가 섰는지 못박지 않으면 술어가 옮겨 가는 날
+        // 던지는 자리가 바뀌어도 이 셋이 조용히 따라간다.
         shouldThrow<IllegalStateException> {
             requirementWindowDaysIn("| ./tools/prod-opening-collection.sh --deadline-window-days 99")
-        }
+        }.message shouldContain "담은 줄을 찾지 못했다"
+        // 값을 뽑지 못한 요건 줄은 **형제 요건 줄의 값에 가려진다** — 그 줄이 조용히 빠지면 집합이
+        // `{30}` 하나로 서서 초록이다(vr L-3). 공백 둘과 플래그 부재가 그 꼴이다.
+        val valued = "| ./tools/prod-requirement-collection.sh --deadline-window-days 30\n"
+        shouldThrow<IllegalStateException> {
+            requirementWindowDaysIn(valued + "| ./tools/prod-requirement-collection.sh --deadline-window-days  31")
+        }.message shouldContain "정확히 하나"
+        shouldThrow<IllegalStateException> {
+            requirementWindowDaysIn(valued + "| ./tools/prod-requirement-collection.sh --calls-per-day 10")
+        }.message shouldContain "정확히 하나"
     }
 
     /**
@@ -133,7 +148,7 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
         decomposed shouldBe census.getValue("B.before") - census.getValue("B.after")
     }
 
-    /** 남은 몫의 두 칸이 좁힌 뒤를 가른다 — 하루 몫이 며칠 치인가의 분자가 그 둘째다. */
+    /** 남은 몫의 두 칸이 좁힌 뒤를 가른다 — 날을 두고 다시 셀 때 창 전체의 진도가 이 둘로 선다. */
     @Test
     fun `좁힌 뒤가 저장된 몫과 남은 몫으로 갈린다`() {
         seedSamples()
@@ -283,13 +298,21 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
         /**
          * 운영 argv 의 창 일수 — **요건 수집 래퍼를 담은 줄로 먼저 거른 뒤** 뽑는다(래퍼 자신은 그
          * 값을 갖고 있지 않다 — 인자로 받는다). 거른 줄이 0 이면 던진다.
+         *
+         * **거른 줄마다 값이 정확히 하나여야 한다**(vr L-3). 한 줄에서 아무것도 뽑지 못하면 그 줄이
+         * 집합에서 조용히 빠지고, 형제 요건 줄이 하나라도 값을 내면 등식이 그 값으로 선다 — 그때
+         * 「운영이 넘기는 값」이라는 주장이 **재지 않은 줄을 포함하지 않는다**. 정규식을 `\s+` 로
+         * 넓혀 받지 않는다: 래퍼가 받지 않는 꼴은 여기서도 통과시키지 않는다.
          */
         private fun requirementWindowDaysIn(registry: String): Set<Int> {
             val branchLines = registry.lines().filter { it.contains(REQUIREMENT_WRAPPER) }
             check(branchLines.isNotEmpty()) { "등록부에서 `$REQUIREMENT_WRAPPER` 를 담은 줄을 찾지 못했다" }
             return branchLines
-                .flatMap { line -> WINDOW_ARGV.findAll(line).map { it.groupValues[1].toInt() } }
-                .toSet()
+                .map { line ->
+                    val values = WINDOW_ARGV.findAll(line).map { it.groupValues[1].toInt() }.toList()
+                    check(values.size == 1) { "요건 줄에서 창 일수를 정확히 하나 뽑지 못했다: $line" }
+                    values.single()
+                }.toSet()
         }
 
         private fun censusCandidateStatuses(): Set<String> {

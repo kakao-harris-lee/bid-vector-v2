@@ -332,10 +332,12 @@ class JdbcRequirementStoreTest : PersistenceTestSupport() {
         dataSource().connection.use { connection ->
             val sql =
                 "SELECT row_ordinal, serial_no, main_fields FROM notice_requirement_row " +
-                    "WHERE notice_number = '${id.number.value}' AND notice_round = '${id.round.value}' " +
+                    "WHERE notice_number = ? AND notice_round = ? " +
                     "ORDER BY row_ordinal"
-            connection.createStatement().use { statement ->
-                statement.executeQuery(sql).use { rows ->
+            connection.prepareStatement(sql).use { statement ->
+                statement.setString(1, id.number.value)
+                statement.setString(2, id.round.value)
+                statement.executeQuery().use { rows ->
                     generateSequence {
                         if (rows.next()) Triple(rows.getInt(1), rows.getString(2), rows.getString(3)) else null
                     }.toList()
