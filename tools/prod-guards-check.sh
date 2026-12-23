@@ -6175,6 +6175,11 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
 # (그래서 `3<>` 가 필요하다). 대조가 없으면 재지정이 조용히 성한 stderr 가 된 판(`/dev/full` 이
 # `/dev/null` 로 바뀌거나 `mkfifo` 가 실패해 보통 파일이 된 판)과 구별되지 않는다.
 #
+# **처분을 세우는 그 토막 자신도 단언이 문다**(vr R3-1 · cr r3 MEDIUM · 계약 갱신 3). 래퍼가
+# `trap "" PIPE` **앞**에서 처분을 **관측해** 실행 로그에 적고(그 자리의 `trap -p PIPE` 는 기본이면
+# 빈 출력, 무시면 그 줄을 낸다 — 실측), FIFO run 둘이 그 줄을 단언한다. 이 관측이 없으면 처방을
+# 걷는 변이가 **두 환경 모두 조용하다** — 나머지 단언은 무시 환경에서도 같은 값을 내기 때문이다.
+#
 # **FIFO 꼴은 띄우는 자리가 SIGPIPE 의 처분을 기본으로 세운다**(vr R2-1 · 계약 갱신 3). bash 는
 # **시작할 때 이미 무시된 신호를 `trap - PIPE` 로 되돌리지 못한다**(실측: `SigIgn` 에 PIPE 비트가
 # 남는다 · `env --default-signal=PIPE` 로는 0 이 된다). SIGPIPE 를 무시한 채 하네스를 띄운 환경
@@ -6189,6 +6194,7 @@ RELEASE_WRAP_FULL=(bash -c 'set -e
 RELEASE_WRAP_EPIPE=(env --default-signal=PIPE bash -c 'set -e
   rm -f "$1"; mkfifo "$1"; [ -p "$1" ]
   exec 3<>"$1"; exec 2>"$1"; exec 3>&-
+  if [ -z "$(trap -p PIPE)" ]; then printf "epipe-disposition-default\n" >> "${SHIM_LOG:?}"; fi
   trap "" PIPE
   if printf "probe\n" >&2; then printf "epipe-probe-wrote\n" >> "${SHIM_LOG:?}"
   else printf "epipe-probe-failed\n" >> "${SHIM_LOG:?}"; fi
@@ -6487,6 +6493,7 @@ _release_expect_prune_after_rm "release 게이트 실패 + 죽은 stderr"
 # 단언이라 등식 그대로 둔다(PIPE 무시를 걷는 변이는 그 자리를 141 로 만들어 붉는다).
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr epipe --apply
+_expect_log '^epipe-disposition-default$' "release 빌드 실패 + FIFO — 아이가 SIGPIPE 를 **기본 처분**으로 받는다(띄우는 자리가 세운 것을 관측한다)"
 _expect_log '^epipe-probe-failed$' "release 빌드 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다(양성 대조 — 보통 파일이 된 판과 가른다)"
 _expect_rc 7 "release 빌드 실패 + SIGPIPE — compose 빌드의 종료 코드를 그대로 낸다(trap 이 신호로 끊기면 141 이다)"
 _release_expect_prune_n 1 "release 빌드 실패 + SIGPIPE — trap 이 PIPE 를 무시하고 끝까지 돌아 한 번 거둔다"
@@ -6494,6 +6501,7 @@ _release_expect_prune_after_rm "release 빌드 실패 + SIGPIPE"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr epipe --apply
+_expect_log '^epipe-disposition-default$' "release 게이트 실패 + FIFO — 아이가 SIGPIPE 를 **기본 처분**으로 받는다(그 처분이 무시면 이 run 은 다른 뜻이 된다)"
 _expect_log '^epipe-probe-failed$' "release 게이트 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다"
 _release_expect_signalled_rc "release 게이트 실패 + SIGPIPE — trap **앞**의 안내에서 셸이 죽는다"
 _release_expect_prune_n 2 "release 게이트 실패 + SIGPIPE — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번(trap 은 끝까지 돈다)"
