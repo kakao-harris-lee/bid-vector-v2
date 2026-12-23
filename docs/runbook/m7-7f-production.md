@@ -159,16 +159,28 @@ git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases
 확인한 뒤다.
 
 끊긴 뒤의 셸에는 §2 첫 블록의 태그 변수가 없다. 그래서 이 블록이 커밋을 **다시 읽고**, 읽지 못하면 쓰는 자리마다
-멈춘다 — 빈 이름으로는 필터가 `ancestor=bidvector/app:` 가 되어 「넷 다 빈 출력」 확인이 공허하게 참이 된다.
+멈춘다 — 빈 이름으로는 필터가 `ancestor=bidvector/app:` 가 되어 「쓰는 컨테이너 없음」 확인이 공허하게 참이 된다.
 트리를 되돌리기 **전에** 쳐야 한다(이 자리에서는 HEAD 가 아직 끊긴 release 의 커밋이다). 멈춤 가드를 커밋 값에
 거는 것이 요점이다 — 태그 변수에 걸면 `rel-` 만 남은 값이 「비어 있지 않다」로 읽히고, 앞 release 의 값이 그
-셸에 남아 있으면 **남의 태그를 지운다**.
+셸에 남아 있으면 **남의 태그를 지운다**(같은 까닭으로 가드는 쓰는 자리마다 선다. 중간 변수에 한 번만 걸면
+대화형 셸에서 그 대입이 거절될 때 **앞의 값이 그대로 남아** 쓰인다).
+**확인과 삭제가 한 덩어리인 것도 요점이다** — 따로면 트리를 이미 되돌린 뒤에 블록을 통째로 붙여 넣은 실행에서
+확인 줄이 컨테이너 이름을 내도 다음 줄이 멈추지 않는다(cr R-2 · vr R5).
 
 ```bash
 REL_SHA="$(git rev-parse --short=12 HEAD)"   # 새 셸이다 — 트리를 되돌리기 전에 읽는다
-for s in app web proxy ml-serving; do docker ps -a --filter "ancestor=bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}" --format '{{.Names}}'; done  # 넷 다 빈 출력이어야 한다
-for s in app web proxy ml-serving; do docker image rm "bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다}"; done
+USED="$(for s in app web proxy ml-serving; do
+  docker ps -a --filter "ancestor=bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}" \
+    --format '{{.Names}}'; done)"
+if [ -n "$USED" ]; then echo "지우지 않는다 — 그 태그를 쓰는 컨테이너가 있다: $USED"; else
+  for s in app web proxy ml-serving; do
+    docker image rm "bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}"; done
+fi
 ```
+
+**이미 현행 release 의 커밋으로 되돌린 뒤라면** HEAD 가 현행 release 를 가리켜 이 블록은 운영 중인 태그를 확인하고
+(컨테이너 이름이 나와) 지우지 않고 멈춘다. 그때는 첫 줄 대신 **끊긴 release 의 커밋**(그때 당겼던 `main` 의 것)
+12 자를 `REL_SHA=` 에 손으로 넣고 둘째 줄부터 친다.
 
 그리고 실패 때와 같이 트리를 현행 release 의 커밋으로 되돌린다(바로 위 `git checkout --detach` 명령).
 
