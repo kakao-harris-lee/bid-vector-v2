@@ -6007,9 +6007,19 @@ printf 'docker %s\n' "$*" >> "${SHIM_LOG:?}"
 if [ "${1:-}" = image ] && [ "${2:-}" = inspect ]; then
   case " $* " in
     *" --format "*) printf 'sha256:%s\n' "$(printf '%s' "${3:-}" | sha256sum | cut -d' ' -f1)" ;;
-    *) exit 1 ;;
+    # 「그 참조가 있는가」는 **그 run 이 정한 태그 하나**만 있다고 답한다 — 기본은 아무것도 없다.
+    # `--source-tag` 갈래는 원본 넷이 **있고** release 태그 넷이 **없어야** 전제를 지난다.
+    *) case "${3:-}" in
+         *":${FAKE_RELEASE_PRESENT_TAG:-__none__}") exit 0 ;;
+         *) exit 1 ;;
+       esac ;;
   esac
 fi
+# 빌드 실패와 거두기 실패의 손잡이(2026-12-22 사고가 만든 두 갈래).
+if [ "${1:-}" = compose ]; then
+  case " $* " in *" build "*) exit "${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" ;; esac
+fi
+if [ "${1:-}" = builder ] && [ "${2:-}" = prune ]; then exit "${FAKE_RELEASE_PRUNE_RC:-0}"; fi
 exit 0
 FAKERELEASEDOCKER
 cat > "$T/release-bin/git" <<'FAKERELEASEGIT'
@@ -6039,6 +6049,41 @@ done
 chmod +x "$T/release-bin/docker" "$T/release-bin/git" "$T/release-tree/gradlew" \
   "$T/release-tree/tools/image-hygiene-check.sh" "$T/release-tree/tools/vuln-scan-check.sh" \
   "$T/release-tree/tools/prod-env-keys-check.sh"
+# ── 디스크 여력 가드의 가짜 `df` 와 고정 mountinfo (2026-12-22 사고) ───────────────
+# 이 장비의 **진짜** `/mnt/c` 여유는 문턱 아래다(2026-12-23 에 4.4GB). 그래서 fixture 를 받지 못한
+# 실행은 전부 거절로 끝난다 — 그것이 「이 절의 모든 실행이 고정 mountinfo 를 받는다」의 음성 대조이고,
+# 절 끝의 **df 호출 대상 집합 등식**이 그것을 잰다.
+RELEASE_DF_LOG="$T/release-df.log"
+: > "$RELEASE_DF_LOG"
+cat > "$T/release-bin/df" <<'FAKERELEASEDF'
+#!/usr/bin/env bash
+# 가짜 df — 마지막 인자가 마운트다. 그 호출을 run 별 로그와 **누적** 로그 둘에 적는다
+# (run 별 로그는 `_run` 이 되감으므로 절 전체의 대상 집합은 누적 로그에만 남는다).
+_t="${!#}"
+printf 'df %s\n' "$_t" >> "${SHIM_LOG:?}"
+printf '%s\n' "$_t" >> "${RELEASE_DF_LOG:?}"
+_a="${FAKE_DF_AVAIL:-999999}"
+case " ${FAKE_DF_LOW_TARGETS:-} " in *" $_t "*) _a="${FAKE_DF_LOW:-0}" ;; esac
+printf '%s\n' "Filesystem 1048576-blocks Used Available Capacity Mounted on" \
+  "fake 975645 1 ${_a} 100% ${_t}"
+FAKERELEASEDF
+chmod +x "$T/release-bin/df"
+# mountinfo fixture — 마운트 경로는 이 장비에 **없는** 이름이다(실제 볼륨이 판정에 들어오면 바로 보인다).
+# 음성 표본 둘: 같은 장비의 `aname=drivers` 9p(드라이브가 아니다) · 9p 가 아닌 뿌리.
+# 줄의 꼴은 이 장비의 `/mnt/c` 줄 그대로이고 마운트 경로만 fixture 전용 이름이다(2026-12-23 실측).
+RELEASE_MI_TWO="$T/release-mountinfo-two"
+cat > "$RELEASE_MI_TWO" <<'FAKEMOUNTINFO'
+25 1 8:32 / / rw,relatime - ext4 /dev/sdc rw,discard,errors=remount-ro,data=ordered
+129 80 0:67 / /mnt/fixc rw,noatime - 9p C:\134 rw,aname=drvfs;path=C:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+130 80 0:68 / /mnt/fixd rw,noatime - 9p D:\134 rw,aname=drvfs;path=D:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+131 80 0:69 / /usr/lib/wsl/drivers ro,nosuid,nodev,noatime - 9p drivers ro,dirsync,aname=drivers;symlinkroot=/mnt/,mmap,access=client,msize=65536,trans=fd,rfd=5,wfd=5
+FAKEMOUNTINFO
+# 드라이브 마운트 0 인 fixture — 위에서 `aname=drvfs` 줄 둘만 뺀다. 남는 것은 9p 가 아닌 뿌리와
+# **`aname=drivers` 9p** 라, 이 fixture 가 0 을 내는 것이 곧 「그 9p 를 드라이브로 세지 않는다」다.
+RELEASE_MI_NONE="$T/release-mountinfo-none"
+command grep -v 'aname=drvfs' "$RELEASE_MI_TWO" > "$RELEASE_MI_NONE" \
+  || _die "드라이브 0 fixture 를 만들지 못했다 — 판정 불가" 2
+RELEASE_MI_MISSING="$T/no-such-mountinfo"
 RELEASE_SH="$T/release-tree/tools/prod-release.sh"
 RELEASE_TAG=rel-release-new
 RELEASE_CURRENT=rel-release-current
@@ -6055,9 +6100,22 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
 }
 _release_run() {
   PATH="$T/release-bin:$PATH" SHIM_GIT_HEAD="$RELEASE_HEAD" \
+  BIDVECTOR_MOUNTINFO="${BIDVECTOR_MOUNTINFO:-$RELEASE_MI_TWO}" RELEASE_DF_LOG="$RELEASE_DF_LOG" \
+  FAKE_DF_AVAIL="${FAKE_DF_AVAIL:-999999}" FAKE_DF_LOW="${FAKE_DF_LOW:-0}" \
+  FAKE_DF_LOW_TARGETS="${FAKE_DF_LOW_TARGETS:-}" FAKE_RELEASE_PRESENT_TAG="${FAKE_RELEASE_PRESENT_TAG:-__none__}" \
+  FAKE_RELEASE_COMPOSE_BUILD_RC="${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" FAKE_RELEASE_PRUNE_RC="${FAKE_RELEASE_PRUNE_RC:-0}" \
   FAKE_RELEASE_HYGIENE_RC="${FAKE_RELEASE_HYGIENE_RC:-0}" FAKE_RELEASE_VULN_RC="${FAKE_RELEASE_VULN_RC:-0}" \
   FAKE_RELEASE_ENV_KEYS_RC="${FAKE_RELEASE_ENV_KEYS_RC:-0}" FAKE_RELEASE_GRADLEW_RC="${FAKE_RELEASE_GRADLEW_RC:-0}" \
     _run "$RELEASE_SH" "${RELEASE_ARGS[@]}" "$@"
+}
+# 이 run 의 거두기 호출 수. 「없음」과 「못 셌음」이 같은 값이 되지 않게 `n+0` 으로 낸다.
+_release_prune_n() { awk '/^docker builder prune / {n++} END {print n+0}' "$SHIM_LOG"; }
+_release_first_line() { awk -v re="$1" '$0 ~ re {print NR; exit}' "$SHIM_LOG"; }
+_release_last_line() { awk -v re="$1" '$0 ~ re {n = NR} END {print n+0}' "$SHIM_LOG"; }
+_release_expect_prune_n() { # <기대 수> <이름>
+  local got
+  got="$(_release_prune_n)"
+  if [ "$got" = "$1" ]; then _ok "$2 (거두기 ${got} 회)"; else _bad "$2 — 거두기가 ${got} 회다($1 이어야)"; fi
 }
 _release_expect_advice() { # <현행 release 의 git_sha>
   _expect_text "현행 release 는 ${RELEASE_CURRENT} 이다" "release — 실패 안내가 현행 release 이름을 보인다"
@@ -6138,6 +6196,149 @@ printf 'release=%s\ngit_sha=%s\n' "$RELEASE_TAG" "$RELEASE_HEAD" > "$RELEASE_STA
 _release_run
 _expect_rc 1 "release dry-run 의 중복 manifest 실패 — 종료 코드 1"
 _release_expect_advice "$PREV_SHA"
+
+# ── 지은 뒤 거둔다 · 짓기 전에 그 볼륨의 여유를 본다 (2026-12-22 22:05 사고) ───────
+# 그날 release 가 이미지 넷을 다 지은 직후 가상 디스크가 놓인 Windows 볼륨이 가득 차 WSL 이 통째로
+# 끊겼고 운영이 47 분 섰다. 캐시 없는 빌드 한 번이 빌드 캐시에 2.76GB 를 쓰고 그 가운데 이미지가
+# 참조하지 않는 2.33GB 가 남는데, 이 장비의 자동 정리는 가상 디스크 크기(1TB)에서 문턱이 나와 돈 적이
+# 없다(쌓인 것 57.4GB). 두 거동을 **호출의 수와 차례**로 잰다 — 문면이 아니다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+_release_run --apply
+_expect_rc 0 "release apply 성공(거두기 포함) — 종료 코드 0"
+_release_expect_prune_n 1 "release apply 성공 — 빌드 캐시를 **한 번** 거둔다"
+release_b="$(_release_first_line '^docker compose .* build ')"
+release_p="$(_release_first_line '^docker builder prune ')"
+release_f="$(_release_first_line '^docker image inspect .* --format ')"
+if [ -n "$release_b" ] && [ -n "$release_p" ] && [ -n "$release_f" ] \
+   && [ "$release_b" -lt "$release_p" ] && [ "$release_p" -lt "$release_f" ]; then
+  _ok "release apply 성공 — 거두기가 compose 빌드 **뒤** · manifest 의 image inspect --format **앞**이다(로그 줄 ${release_b} < ${release_p} < ${release_f})"
+else
+  _bad "release apply 성공 — 거두기의 자리가 틀렸다(compose 빌드 ${release_b:-없음} · 거두기 ${release_p:-없음} · manifest inspect ${release_f:-없음})"
+fi
+# **거두는 범위를 글자로 닫는다.** `--all` 은 이미지가 참조하는 층까지 거두고, `system`·`image`·`volume`
+# prune 은 release 가 방금 만든 것과 운영 컨테이너의 볼륨에 닿는다 — 어느 것도 이 slice 의 처방이 아니다.
+_expect_no_log '^docker builder prune .*(--all| -a( |$))' "release apply 성공 — 거두기에 --all/-a 가 없다(이미지가 참조하는 층은 남는다)"
+_expect_no_log '^docker (system|image|volume|network|container) prune' "release apply 성공 — 거두는 것이 빌드 캐시뿐이다(이미지·볼륨·시스템 정리를 부르지 않는다)"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+_release_run
+_expect_rc 0 "release dry-run(거두기 계획 포함) — 종료 코드 0"
+_release_expect_prune_n 0 "release dry-run — 계획만 찍고 거두지 않는다"
+release_plan_b="$(awk '/^  \[계획\] BIDVECTOR_RELEASE_TAG=.* build --no-cache /{print NR; exit}' "$T/out")"
+release_plan_p="$(awk '/^  \[계획\] docker builder prune --force$/{print NR; exit}' "$T/out")"
+if [ -n "$release_plan_b" ] && [ -n "$release_plan_p" ] && [ "$release_plan_p" = "$((release_plan_b + 1))" ]; then
+  _ok "release dry-run — 거두는 명령이 빌드 줄 **바로 뒤**에 축어로 선다(계획 줄 ${release_plan_b} → ${release_plan_p})"
+else
+  _bad "release dry-run — 계획에 'docker builder prune --force' 가 빌드 줄 바로 뒤로 서지 않았다(빌드 ${release_plan_b:-없음} · 거두기 ${release_plan_p:-없음})"
+fi
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
+_expect_rc 1 "release 게이트 실패(거두기 포함) — 종료 코드 1"
+_release_expect_prune_n 2 "release 게이트 실패 — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
+release_rm_last="$(_release_last_line '^docker image rm ')"
+release_prune_last="$(_release_last_line '^docker builder prune ')"
+if [ "$release_rm_last" -gt 0 ] && [ "$release_prune_last" -gt "$release_rm_last" ]; then
+  _ok "release 게이트 실패 — 둘째 거두기가 **마지막 태그 거둠 뒤**다(태그가 사라져야 그 층이 거둘 수 있는 것이 된다 — 로그 줄 ${release_rm_last} < ${release_prune_last})"
+else
+  _bad "release 게이트 실패 — 둘째 거두기가 태그 거둠보다 앞이거나 없다(마지막 image rm ${release_rm_last} · 마지막 거두기 ${release_prune_last})"
+fi
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run --apply
+_expect_rc 7 "release 빌드 실패 — compose 빌드의 종료 코드를 그대로 낸다"
+_expect_text "실패\(exit 7\) — 이 실행이 붙인 release 태그 ${RELEASE_TAG} 를 거뒀다" "release 빌드 실패 — 태그를 거두는 기존 거동이 그대로다"
+_release_expect_prune_n 1 "release 빌드 실패 — 쓴 것이 있으므로 한 번 거둔다"
+release_rm_last="$(_release_last_line '^docker image rm ')"
+release_prune_last="$(_release_last_line '^docker builder prune ')"
+if [ "$release_rm_last" -gt 0 ] && [ "$release_prune_last" -gt "$release_rm_last" ]; then
+  _ok "release 빌드 실패 — 거두기가 태그 거둠 뒤다(로그 줄 ${release_rm_last} < ${release_prune_last})"
+else
+  _bad "release 빌드 실패 — 거두기가 태그 거둠보다 앞이거나 없다(마지막 image rm ${release_rm_last} · 마지막 거두기 ${release_prune_last})"
+fi
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_PRUNE_RC=1 _release_run --apply
+_expect_rc 0 "release 거두기 실패 — release 의 판정과 종료 코드를 바꾸지 않는다"
+if command grep -qF 'prod-release: 빌드 캐시를 거두지 못했다' "$T/err"; then
+  _ok "release 거두기 실패 — 경고가 stderr 로 간다"
+else
+  _bad "release 거두기 실패 — stderr 에 그 경고가 없다"
+fi
+_expect_text 'docker builder prune --force' "release 거두기 실패 — 손으로 칠 명령을 보인다"
+if [ -r "$RELEASE_STATE/releases/$RELEASE_TAG.manifest" ]; then
+  _ok "release 거두기 실패 — manifest 는 그대로 놓인다(거두기는 release 의 산출물이 아니다)"
+else
+  _bad "release 거두기 실패 — manifest 가 놓이지 않았다"
+fi
+_expect_no_log '^docker image rm ' "release 거두기 실패 — 그 실패가 태그를 거두게 하지 않는다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_PRESENT_TAG=rel-release-src _release_run --apply --source-tag rel-release-src
+_expect_rc 0 "release --source-tag apply — 종료 코드 0"
+_expect_log "^docker tag bidvector/app:rel-release-src bidvector/app:${RELEASE_TAG}$" "release --source-tag apply — 원본 태그를 더한다(이 갈래가 실제로 돌았다 — 위아래 0 들이 공허하지 않다)"
+_release_expect_prune_n 0 "release --source-tag apply — 짓지 않았으므로 거두지 않는다"
+_expect_no_log '^df ' "release --source-tag apply — 디스크 여력을 보지 않는다(짓지 않는다)"
+
+# ── 짓기 전의 여력 가드 — 경계를 **글자로** 든다 ─────────────────────────────────
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_AVAIL=12288 _release_run --apply
+_expect_rc 0 "release 디스크 가드 — 여유 12288MB 는 통과한다(경계의 위쪽)"
+_expect_text 'Windows 볼륨 /mnt/fixc · 여유 12288MB · 문턱 12288MB' "release 디스크 가드 — 통과도 볼륨 · 여유 · 문턱을 한 줄로 찍는다"
+_expect_text 'Windows 볼륨 /mnt/fixd · 여유 12288MB · 문턱 12288MB' "release 디스크 가드 — 붙어 있는 볼륨 **각각**을 찍는다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_AVAIL=12287 _release_run --apply
+_expect_rc 1 "release 디스크 가드 — 여유 12287MB 는 거절한다(경계의 아래쪽)"
+_expect_text '여유가 12287MB 로 문턱 12288MB 아래다' "release 디스크 가드 — 거절 사유가 잰 값과 문턱을 든다"
+# **거절은 아무것도 바꾸기 전**이다 — 네 축으로 잰다.
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 거절한 run 은 compose 빌드를 부르지 않는다"
+_expect_no_log '^docker tag ' "release 디스크 가드 — 거절한 run 은 태그를 붙이지 않는다"
+_release_expect_prune_n 0 "release 디스크 가드 — 거절한 run 은 거둘 것이 없다"
+if [ ! -e "$RELEASE_STATE/releases/$RELEASE_TAG.manifest" ]; then
+  _ok "release 디스크 가드 — 거절한 run 은 manifest 를 놓지 않는다"
+else
+  _bad "release 디스크 가드 — 거절한 run 이 manifest 를 놓았다"
+fi
+_expect_no_text '거뒀다' "release 디스크 가드 — 거절한 run 은 거둘 태그가 없다(태그 앞에서 섰다)"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_AVAIL=12287 _release_run
+_expect_rc 1 "release 디스크 가드 — dry-run 도 같은 판정을 낸다(계획을 찍고 넘어가지 않는다)"
+_expect_no_text 'dry-run OK' "release 디스크 가드 — 거절한 dry-run 은 OK 를 찍지 않는다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_LOW_TARGETS=/mnt/fixd FAKE_DF_LOW=1 _release_run --apply
+_expect_rc 1 "release 디스크 가드 — 붙어 있는 볼륨 둘 가운데 하나만 낮아도 멈춘다"
+_expect_text '/mnt/fixd 의 여유가 1MB' "release 디스크 가드 — 멈춘 사유가 **그 볼륨**을 이름으로 든다"
+_expect_no_text '/mnt/fixc 의 여유가' "release 디스크 가드 — 성한 볼륨을 사유로 들지 않는다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_AVAIL=- _release_run --apply
+_expect_rc 2 "release 디스크 가드 — 여유를 수로 읽지 못하면 판정 불가(2)다"
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 그 판정 불가도 빌드 앞에서 끝난다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+BIDVECTOR_MOUNTINFO="$RELEASE_MI_MISSING" _release_run --apply
+_expect_rc 2 "release 디스크 가드 — 마운트 정보를 읽지 못하면 판정 불가(2)다"
+_expect_text '마운트 정보를 읽지 못했다' "release 디스크 가드 — 그 사유를 읽는 파일과 함께 말한다"
+_expect_no_log '^df ' "release 디스크 가드 — 읽지 못한 마운트 정보로는 df 를 부르지 않는다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+BIDVECTOR_MOUNTINFO="$RELEASE_MI_NONE" _release_run --apply
+_expect_rc 0 "release 디스크 가드 — 드라이브 마운트가 0 이면 멈추지 않는다"
+_expect_text 'Windows 볼륨 마운트 0' "release 디스크 가드 — 9p 라도 aname=drivers 는 드라이브로 세지 않는다(그 줄만 남은 fixture 가 0 을 내고 한 줄로 말한다)"
+_expect_no_log '^df ' "release 디스크 가드 — 그 갈래는 df 를 부르지 않는다"
+_expect_log 'compose .* build --no-cache ' "release 디스크 가드 — 그 갈래는 빌드까지 간다(건너뜀이 멈춤이 아니다)"
+
+# **이 절의 df 호출 대상이 fixture 볼륨뿐인가** — 하나라도 실제 마운트가 들어오면 이 장비의 여유
+# (2026-12-23 에 4.4GB)가 판정에 들어와 위 단언들이 **다른 사유로** 참·거짓이 된다.
+release_df_targets="$(LC_ALL=C sort -u "$RELEASE_DF_LOG" | tr '\n' ' ')"
+if [ "$release_df_targets" = "/mnt/fixc /mnt/fixd " ]; then
+  _ok "release — 이 절의 df 호출 대상이 fixture 볼륨 둘뿐이다(이 장비의 실제 볼륨은 판정에 들어오지 않았다)"
+else
+  _bad "release — df 호출 대상 집합이 {${release_df_targets}} 다(fixture 둘이어야) — 실제 마운트가 판정에 들어왔다"
+fi
 
 # **가짜 git 의 기대 루트는 그 트리다** — 래퍼가 `git -C "$BIDVECTOR_PROD_REPO_ROOT"` 를 부르고 그
 # 값이 가짜 트리이므로, 기대 루트를 맞추지 않으면 그 호출이 exit 98 로 끝나 단언이 **다른 사유로**
