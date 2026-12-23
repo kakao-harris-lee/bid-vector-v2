@@ -11,6 +11,7 @@ import {
   readOwnVolumeNames,
   removeContainerArgs,
   verdictPathFor,
+  VOLUME_VERDICT_PATH,
   volumeResidue,
   writeVolumeVerdict,
 } from './container-volume.mjs';
@@ -26,6 +27,9 @@ import {
  * 선례: 같은 디렉터리의 `container-marker.test.mjs` 가 파괴적 경로의 술어를 같은 방식으로 잠근다.
  */
 const VOLUME_NAME = '230b647803be5928543d874f05724344e52b5e384c2b94f191d4430dc83a9447';
+
+/** 게이트가 넘기는 것은 리포트 객체 하나다 — 이 실행의 시작 시각은 판정 함수가 거기서 꺼낸다. */
+const runStartedAt = (epochMs) => ({ report: { stats: { startTime: new Date(epochMs).toISOString() } } });
 const MOUNTS = JSON.stringify([
   {
     Type: 'volume',
@@ -152,6 +156,26 @@ describe('거둔 뒤의 잔존 — 사라짐 · 남음 · 세지 못함', () => 
     expect(residue.undecided).toContain('묻지 못했다');
   });
 
+  /**
+   * **상한을 넘긴 질의는 답이 아니다**(D-5 보정). SIGTERM 을 무시하다 0 으로 끝나는 docker 를 주면
+   * 종료 코드만 보는 판정은 그 run 의 볼륨을 **전부 사라진 것으로** 센다 — `spawnSync` 가 함께
+   * 돌려주는 `error` 가 그 꼴의 유일한 표지다. 아래 꼴은 그런 docker 를 실제로 물려 실측한 것이다
+   * (`status` 0 · `signal` 없음 · `error` 가 `ETIMEDOUT` · `stdout` 은 끝까지 간 목록이 아니다).
+   */
+  it('상한을 넘기면 종료 코드가 0 이어도 「세지 못했다」다', () => {
+    const run = () => ({
+      status: 0,
+      signal: null,
+      stdout: '',
+      stderr: '',
+      error: new Error('spawnSync docker ETIMEDOUT'),
+    });
+    const residue = volumeResidue([VOLUME_NAME], { run });
+
+    expect(residue.remaining).toBeNull();
+    expect(residue.undecided).toContain('ETIMEDOUT');
+  });
+
   it('docker 를 실행하지도 못하면(status null) 같은 답이다', () => {
     const run = () => ({ status: null, stdout: null, stderr: null, error: new Error('ENOENT') });
     expect(volumeResidue([VOLUME_NAME], { run }).remaining).toBeNull();
@@ -171,6 +195,11 @@ describe('판정 자리는 checkout 마다 다르다', () => {
     expect(verdictPathFor('/home/a/web/e2e/harness', '/tmp')).toMatch(
       /^\/tmp\/bidvector-7e1-journey-volume-verdict-[0-9a-f]{12}\.json$/u,
     );
+  });
+
+  // 쓰는 쪽과 읽는 쪽이 함께 보는 상수도 그 꼴이어야 한다 — 고정 이름으로 되돌리면 붉는다.
+  it('기본 판정 자리가 그 꼴이다', () => {
+    expect(VOLUME_VERDICT_PATH).toMatch(/-[0-9a-f]{12}\.json$/u);
   });
 });
 
@@ -196,7 +225,7 @@ describe('판정 쓰기 ↔ 게이트 읽기의 왕복', () => {
       { path },
     );
 
-    const judged = judgeVolumeVerdict(readFileSync(path, 'utf8'), { runStartedAt: Date.now() - 60_000 });
+    const judged = judgeVolumeVerdict(readFileSync(path, 'utf8'), runStartedAt(Date.now() - 60_000));
     expect(judged.problem).toBeNull();
     expect(judged.summary).toBe('거둔 볼륨 1 · 남은 것 0');
   });
@@ -212,7 +241,7 @@ describe('판정 쓰기 ↔ 게이트 읽기의 왕복', () => {
       { path },
     );
 
-    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), { runStartedAt: 0 }).problem).toContain(
+    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), runStartedAt(0)).problem).toContain(
       '세지 못했다',
     );
   });
@@ -223,14 +252,14 @@ describe('판정 쓰기 ↔ 게이트 읽기의 왕복', () => {
       { path, now: () => 1_000 },
     );
 
-    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), { runStartedAt: 2_000 }).problem).toContain(
+    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), runStartedAt(2_000)).problem).toContain(
       '앞서 쓰였다',
     );
   });
 
   it('칸을 빠뜨린 파일은 꼴이 아니다 — 읽는 쪽이 쓰는 쪽을 믿지 않는다', () => {
     writeFileSync(path, `${JSON.stringify({ container: 'c', volumes: [VOLUME_NAME] })}\n`);
-    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), { runStartedAt: 0 }).problem).toContain(
+    expect(judgeVolumeVerdict(readFileSync(path, 'utf8'), runStartedAt(0)).problem).toContain(
       '꼴이 아니다',
     );
   });
@@ -240,7 +269,7 @@ describe('여정 레인 게이트가 읽는 거둠 판정', () => {
   const NOW = 1_700_000_000_000;
   const verdict = (fields) =>
     JSON.stringify({ container: 'bidvector-7e1-journey-0b2b919e', writtenAt: NOW, ...fields });
-  const judge = (raw) => judgeVolumeVerdict(raw, { runStartedAt: NOW - 1_000 });
+  const judge = (raw) => judgeVolumeVerdict(raw, runStartedAt(NOW - 1_000));
 
   it('판정이 없으면 통과가 아니다', () => {
     expect(judge(null).problem).toContain('남기지 않았다');
@@ -269,17 +298,25 @@ describe('여정 레인 게이트가 읽는 거둠 판정', () => {
    * **이 실행의 시작 시각을 모르면 판정하지 않는다**(D-6). 리포트에서 그 칸이 사라지면 비교가
    * 늘 참이 되는 쪽으로 기울 수 있으므로, 모르는 것을 통과로 세지 않는다.
    */
-  it('시작 시각을 읽지 못하면 통과가 아니다', () => {
+  it('리포트에 통계 칸이 없으면 통과가 아니다', () => {
     const judged = judgeVolumeVerdict(verdict({ volumes: [VOLUME_NAME], remaining: [], undecided: null }), {
-      runStartedAt: Number.NaN,
+      report: {},
+    });
+    expect(judged.problem).toContain('시작 시각을 읽지 못해');
+  });
+
+  it('시작 시각이 시각이 아니면 통과가 아니다', () => {
+    const judged = judgeVolumeVerdict(verdict({ volumes: [VOLUME_NAME], remaining: [], undecided: null }), {
+      report: { stats: { startTime: '어제쯤' } },
     });
     expect(judged.problem).toContain('시작 시각을 읽지 못해');
   });
 
   it('이 실행보다 앞서 쓰인 판정은 지난 실행의 것이다', () => {
-    const judged = judgeVolumeVerdict(verdict({ volumes: [VOLUME_NAME], remaining: [], undecided: null }), {
-      runStartedAt: NOW + 1,
-    });
+    const judged = judgeVolumeVerdict(
+      verdict({ volumes: [VOLUME_NAME], remaining: [], undecided: null }),
+      runStartedAt(NOW + 1),
+    );
     expect(judged.problem).toContain('앞서 쓰였다');
   });
 

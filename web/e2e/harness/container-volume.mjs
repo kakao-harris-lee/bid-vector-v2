@@ -70,12 +70,22 @@ export function readOwnVolumeNames(container, { run = spawnSync } = {}) {
  * 종료 순간에 docker 가 답하지 않으면 남은 볼륨이 **전부 사라진 것으로** 세어졌다(실측).
  * 그래서 묻는 꼴을 바꾼다: 성공해야만 답이 되는 목록 질의 하나를 받아 **이름의 정확 일치**로
  * 센다. 세지 못한 것은 셋째 답으로 남아 게이트가 붉는다.
+ *
+ * 종료 코드만으로는 모자란다: 상한을 넘겨 `spawnSync` 가 끊은 호출도 **0 으로 끝날 수 있다**
+ * (SIGTERM 을 받고도 0 을 내는 docker). 그 호출의 `stdout` 은 끝까지 간 목록이 아니므로
+ * `error` 가 있으면 세지 못한 것이다.
  */
 export function volumeResidue(names, { run = spawnSync } = {}) {
   const listed = run('docker', ['volume', 'ls', '--format', '{{.Name}}'], {
     encoding: 'utf8',
     timeout: DOCKER_CALL_TIMEOUT_MS,
   });
+  if (listed.error) {
+    return {
+      remaining: null,
+      undecided: `볼륨 목록을 묻다 멈췄다(${listed.error.message}, signal=${listed.signal})`,
+    };
+  }
   if (listed.status !== 0) {
     return {
       remaining: null,
@@ -114,9 +124,13 @@ export function writeVolumeVerdict(verdict, { path = VOLUME_VERDICT_PATH, now = 
 /**
  * 게이트의 판정 — **없는 것도, 지난 실행의 것도 통과가 아니다**(D-6). 문제가 없으면 `problem`
  * 이 `null` 이고 `summary` 가 **센 수**를 말한다(상수 문면이면 공허한 판정과 구별되지 않는다).
+ *
+ * 기준 시각을 **리포트에서 꺼내는 일까지 여기서 한다**: 게이트 스크립트가 그 값을 계산하면 그
+ * 계산은 어느 test 도 보지 않는 자리에 남는다(`0` 으로 되돌려도 unit 이 전부 초록이었다 — 실측).
  */
-export function judgeVolumeVerdict(raw, { runStartedAt }) {
+export function judgeVolumeVerdict(raw, { report }) {
   const fail = (problem) => ({ problem, summary: null });
+  const runStartedAt = Date.parse(report?.stats?.startTime);
   if (!Number.isFinite(runStartedAt)) {
     return fail(`이 실행의 시작 시각을 읽지 못해 판정이 이 실행의 것인지 가를 수 없다(${runStartedAt})`);
   }

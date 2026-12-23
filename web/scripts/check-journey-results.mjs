@@ -70,7 +70,7 @@ if (!ok) {
 // 쓰인 것도 통과가 아니다**(D-6) — 그 기준이 이 리포트의 시작 시각이다.
 const volume = judgeVolumeVerdict(
   existsSync(VOLUME_VERDICT_PATH) ? readFileSync(VOLUME_VERDICT_PATH, 'utf8') : null,
-  { runStartedAt: Date.parse(report?.stats?.startTime) },
+  { report },
 );
 if (volume.problem !== null) {
   process.stderr.write(`여정 하네스가 버릴 볼륨을 거두지 못했다:\n  - ${volume.problem}\n`);
