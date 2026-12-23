@@ -24,7 +24,7 @@ out_of_scope:
   - docker/ · web/ · ml-engine/ · contracts/
 acceptance_commands:
   - .github/workflows/ci.yml 의 check job 이 돌리는 run 단계 전부를 그 순서로(첫 명령 ./gradlew --no-daemon check) — 로컬은 ~/.local/bin/bv-build.sh 로 감싼다
-  - 전후 이미지 스캔(같은 장비 · 같은 DB · 전용 태그 하나) — :app:bootJar → docker build -f docker/app.Dockerfile → ./tools/vuln-scan-check.sh … app config/quality/vuln-policy.properties (레시피는 reports/evidence/chore/cve-tomcat-embed-20261222/commands.md)
+  - 전후 이미지 스캔(같은 장비 · 같은 DB · 전용 태그 하나) — :app:bootJar → docker build -f docker/app.Dockerfile → ./tools/vuln-scan-check.sh … app config/quality/vuln-policy.properties (레시피는 reports/evidence/chore/cve-tomcat-embed-20261222/commands.md) · 수정 라운드에서 BOOT-INF/lib 의 jar 이름 집합이 앞 스캔 때와 같으면 다시 스캔하지 않고 그 동일성을 적는다
   - container · mutation · web · ml-engine job 과 vuln-scan 워크플로는 CI 가 정본이다
 rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --source=<base> --staged --worktree -- 로 · 머지 뒤 — 그 PR 의 머지 커밋 revert · 운영 되돌림은 앞 release 로의 반입(runbook m7-7f §3)
 ```
@@ -54,8 +54,8 @@ BOM 에서 같고, 값이 다른 `*.version` 속성은 67 개다(`grpc-java.vers
   - tomcat: 세 좌표 각각의 판 집합이 원소 하나이고 셋이 같다.
   - jackson: `jackson-core` · `jackson-databind` 는 major 마다 판이 하나이고 `databind` 의 판 집합 ⊆ `core` 의 판 집합이다
     (둘 다 없으면 RED — 기준 없는 「어긋남 0」은 공허하다). 그 밖의 가족 원소는 **같은 major 의 실린 `jackson-core` 판과
-    같아야 한다**(계약 갱신 ①). 대상 밖은 둘뿐이고 출력에 나열한다 — 그 major 의 `core` 가 실리지 않은 원소 · 판이 두
-    토막(`major.minor`)인 원소(BOM 이 `jackson-annotations` 를 독자 체계로 핀한다).
+    같아야 한다**(계약 갱신 ①). 대상 밖은 둘뿐이고 출력에 나열한다 — 그 major 의 `core` 가 실리지 않은 원소 · 판이 세
+    토막 미만(`major.minor` 꼴)인 원소(BOM 이 `jackson-annotations` 를 독자 체계로 핀한다 — 가르는 것은 토막 수다).
   - 판독 실패 부재 · 빈 배포물 대조 · jar 이름 분해는 그대로 둔다. guava test 의 단언은 고치지 않는다.
   - 클래스 이름과 `gate-tests.properties` 의 등재는 그대로다(guava 하한이 남는다). 그 파일의 주석 블록만 새 축으로 고친다.
 - **D-4 문서**: runbook m6-6e 의 21 번 항목과 `milestone-6.md` 에 `OPEN-6E2C-BOOT-FLOOR-SUNSET` 의 닫힘을 적는다. 두
@@ -102,7 +102,8 @@ BOM 에서 같고, 값이 다른 `*.version` 속성은 67 개다(`grpc-java.vers
 - 그 취약점 게이트(`vuln-scan` 의 `scan`)는 main 의 **필수 check 가 아니다**(필수는 `check` · `container` · `ml-engine` ·
   `web`). 붉어도 머지를 기계로 막지 않고, release 단계의 이미지 스캔이 막는다.
 - 넷째 tomcat-embed 좌표가 생기면 tomcat test 는 그것을 보지 못한다(이름 열거). 「major 마다 판 하나」 가지가 막는 것은
-  Gradle 해석으로는 만들어지지 않는 꼴(한 모듈에 판 둘)이다 — 손으로 넣은 사본의 자리.
+  Gradle 해석으로는 만들어지지 않는 꼴(한 모듈에 판 둘)이다 — 손으로 넣은 사본의 자리이고, `files()` 사본으로 그 가지의
+  붉음을 실측했다(`commands.md` 변이 표).
 - 새 판의 미등재 차단 후보가 스캔에 나오면 등재하지 않고 멈춘다(운영자 결정).
 
 ## 계약 갱신 ① (2026-12-24 · 리뷰 뒤)
