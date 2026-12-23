@@ -41,8 +41,8 @@ git restore --source=23284351d623a8d0b8d66f71d24a36ff691ffd3e --staged --worktre
 | ③ `git diff <원천> -- <경로들>` | **0 줄**(빈 출력) |
 | ④⑤⑥ compile · test · 게이트 | `./gradlew --no-daemon check` exit **0** · `BUILD SUCCESSFUL in 19m 25s` · 433 actionable(278 실행 · 155 from cache) · `FAILED`/`FAILURE` 줄 **0**; `cpdCheckObserved --rerun` exit **0** → `python3 tools/duplication-ratchet.py` exit **0**(셸·web 축은 Gradle 묶음 밖이라 따로 센다) |
 
-④⑤⑥ 을 트리 동일성으로 갈음하지 않고 실제로 돌렸다 — 복원 뒤 트리는 원천과 `scope.md` 한 파일만큼 다르다
-(evidence 디렉터리를 목록에서 뺐기 때문이다). 그래서 동일성 주장이 서지 않는다.
+④⑤⑥ 을 트리 동일성으로 갈음하지 않고 실제로 돌렸다 — 복원 뒤 트리는 원천과 이 slice 의 evidence 디렉터리만큼 다르다
+(그 디렉터리의 파일 셋을 목록에서 뺐기 때문이다). 그래서 동일성 주장이 서지 않는다.
 
 ## 완료 계수 — 「내 표지 0 · 남의 표지 정확히 1」
 
