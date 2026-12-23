@@ -116,6 +116,26 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 - release 는 이미지를 **캐시 없이** 짓는다. 2026-12-18 에는 러너는 캐시 없이 지었는데 release 가 낡은 OS
   꾸러미 layer 를 꺼내 같은 커밋의 스캔이 초록인 채 release 게이트가 붉었다. 그 값은 이 장비에서 70 초 남짓이다
   (2026-12-18 실측 — 캐시 없는 빌드 72 초 · bootJar 와 게이트 여덟까지 합 3 분 48 초).
+- **지은 뒤 거둔다** — release 는 `docker builder prune --force` 로 죽은 빌드 캐시를 거둔다(빌드를 시작한 실행만.
+  실패로 끝나도 이 실행이 붙인 태그를 거둔 **뒤** 한 번 더 거둔다 — 태그가 사라져야 그 층이 거둘 수 있는 것이 된다).
+  캐시 없는 빌드 한 번은 레코드 47 개 · 2.76GB 를 쓰고 그 가운데 이미지가 참조하지 않는 2.33GB 가 다시 쓰이지
+  않은 채 남는다(2026-12-21 과 12-22 두 번 같은 값 · 가장 큰 것은 proxy 의 `go build` 단계 1.62GB). docker 의 자동
+  정리는 문턱이 가상 디스크 크기(1TB)에서 나와 이 장비에서는 **돈 적이 없고**, 2026-12-23 에 쌓여 있던 것이
+  57.4GB · 1208 레코드였다.
+  - **거두는 범위는 이 빌드의 것만이 아니다** — 그 장비의 쓰이지 않는 빌드 캐시 전부다(이 빌드의 레코드만 고르는
+    필터가 없다). 그래서 다른 작업의 다음 이미지 빌드가 한 번 느려진다. `--all` 은 붙이지 않으므로 이미지가
+    참조하는 층은 남는다(2026-12-23 에 그 명령을 돌린 뒤 남은 3.38GB 가 전부 그런 공유 층이었고 이미지 목록은
+    그대로였다). 자동 정리 문턱을 이 장비에 맞게 내리는 길(docker daemon 설정의 `builder.gc`)은 daemon 재시작이
+    따르는 **운영자 선택지**다.
+  - 거두기가 실패해도 release 의 판정과 종료 코드는 바뀌지 않는다 — stderr 에 손으로 칠 명령이 한 줄 뜬다.
+- **짓기 전에 그 볼륨의 여유를 본다** — 붙어 있는 Windows 볼륨 각각의 여유가 **12288MB 아래면 아무것도 바꾸기
+  전에 멈춘다**(exit 1). dry-run 도 같은 판정을 내고, `--source-tag` 갈래는 짓지 않으므로 보지 않는다. 재는 대상은
+  mountinfo 의 9p 마운트 가운데 super 옵션에 `aname=drvfs` 를 든 것이고(같은 장비의 `aname=drivers` 9p 는 드라이브가
+  아니라 세지 않는다), 그런 마운트가 0 이면 한 줄로 말하고 건너뛴다. 읽는 파일은 환경 변수 `BIDVECTOR_MOUNTINFO`
+  (기본 `/proc/self/mountinfo`)가 정한다. 문턱과 대상을 넘기는 플래그는 없다.
+  - **멈추면 그 볼륨을 Windows 쪽에서 비운다.** WSL 안에서 파일을 지워도 그 볼륨의 여유는 늘지 않는다 —
+    2026-12-23 에는 오히려 줄었다(51GB 를 지우는 동안 1.35GB). 가상 디스크를 줄이는 것(`wsl --shutdown` 뒤 압축)은
+    **운영 정지가 따르는 운영자 작업**이다.
 
 **release 가 실패했을 때.** 게이트가 멈추면 태그는 스크립트가 거두지만 **`<저장소>` 는 방금 당긴 새 커밋에 남는다**.
 주기 러너는 「HEAD == 현행 release 의 커밋」을 단언하므로 그대로 두면 다음 타이머부터 전제 실패(3)로 선다
@@ -126,6 +146,20 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
 ```bash
 git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases/$(cat /var/lib/bidvector-v2/current).manifest")"
 ```
+
+**장비가 release 도중 끊겼을 때.** 2026-12-22 22:04 에 시작한 release 가 이미지 넷을 다 지은 직후 게이트 도중
+22:05:42 에 WSL 이 통째로 끊겼다 — 가상 디스크가 놓인 Windows 볼륨의 여유가 약 4GB 일 때 Windows 가 쓰기 실패로
+그 디스크를 떼어 냈다. 운영이 약 47 분 섰다(22:05 ~ 22:53). 그렇게 끊기면 **release 태그 넷이 남고 manifest 는
+없다**(EXIT trap 이 돌 틈이 없다). 같은 태그의 재시도는 preflight 의 「이미 있다」가 막으므로 태그를 먼저 거둔다 —
+그 태그의 manifest 가 상태 디렉터리에 **없음**(위 명령이 읽는 같은 자리다)과 그 태그를 쓰는 컨테이너가 **없음**을
+확인한 뒤다.
+
+```bash
+for s in app web proxy ml-serving; do docker ps -a --filter "ancestor=bidvector/$s:$REL" --format '{{.Names}}'; done  # 넷 다 빈 출력이어야 한다
+for s in app web proxy ml-serving; do docker image rm "bidvector/$s:$REL"; done
+```
+
+그리고 실패 때와 같이 트리를 현행 release 의 커밋으로 되돌린다(바로 위 `git checkout --detach` 명령).
 
 ## 3. 반입
 
