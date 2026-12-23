@@ -6094,7 +6094,10 @@ FAKERELEASEDF
 chmod +x "$T/release-bin/df"
 # 가짜 docker 와 가짜 게이트가 함께 쓰는 한 함수 — **`source` 로 읽는다.** 별도 프로세스로 부르면
 # `$PPID` 가 조부모가 되어 엉뚱한 것을 죽인다.
-FAKE_SIGNAL_LIB="$T/release-bin/_fake-signal.sh"
+# 자리는 **PATH 밖**이다(cr R-5) — `$T/release-bin` 은 가짜 **명령**이 사는 자리이고, `source` 전용
+# 파일을 거기 섞으면 다음 저자가 실행 권한을 붙일 틈이 남는다.
+install -d -m 0755 "$T/release-lib"
+FAKE_SIGNAL_LIB="$T/release-lib/_fake-signal.sh"
 cat > "$FAKE_SIGNAL_LIB" <<'FAKESIGNAL'
 _fake_signal_release() {
   # **부모가 정말 그 스크립트일 때만 보낸다** — 아니면 하네스 자신을 죽인다. `/proc/<pid>/cmdline`
@@ -6102,7 +6105,10 @@ _fake_signal_release() {
   local cl
   cl="$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null || true)"
   case "$cl" in
-    *prod-release.sh*) kill -TERM "$PPID" ;;
+    # **보냈다는 것을 실행 로그에 적는다**(cr R-3). 아래 `exit 9` 탈출구로 빠져도 끊긴 실행의 나머지
+    # 단언(0 아닌 종료 코드 · 태그 거둠 · 거두기 수 · 차례)이 **전부 같은 답**을 내므로, 신호 전달
+    # 여부를 가르는 것은 이 줄뿐이다. `kill` **앞**에 적는다 — 뒤에 적으면 부모가 먼저 끝나 경합한다.
+    *prod-release.sh*) printf 'signal TERM %s\n' "$PPID" >> "${SHIM_LOG:?}"; kill -TERM "$PPID" ;;
     *) echo "fake: 부모가 prod-release.sh 가 아니다 — 신호를 보내지 않는다: [${cl}]" >&2; exit 9 ;;
   esac
 }
@@ -6154,6 +6160,31 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
     printf 'release=%s\ngit_sha=%s\n' "$1" "$2" > "$RELEASE_STATE/releases/$1.manifest"
   fi
 }
+# ── stderr 가 죽은 실행 (vr R1 · R2) ──────────────────────────────────────────────
+# 터미널이 닫히거나 파이프의 읽는 쪽이 사라진 실행에서는 **쓰기 자체가 실패한다.** 두 꼴은 실패하는
+# 방식이 달라 각각 다른 자리를 잠근다 — 둘 다 배경 프로세스도 sleep 도 없이 **순차적으로** 만든다.
+#   full  — `/dev/full` 은 ENOSPC 로 거절한다(신호가 없다). `echo` 가 비영을 돌려주므로 `set -e` 아래의
+#           trap 은 거기서 끊기고, `_on_exit` 의 `set +e` 가 그것을 연다. 종료 코드까지 갈린다(실측:
+#           끊긴 trap 은 원래 코드 대신 1 을 낸다).
+#   epipe — 읽는 쪽이 **없는** FIFO 다. 같은 셸에서 `3<>` 로 읽는 쪽을 쥔 채 stderr 를 열고 그 fd 를
+#           닫으면 읽는 쪽이 사라진다 — 경합이 없다(`3<>` 는 막히지 않는다). 첫 쓰기가 SIGPIPE 를
+#           받아 셸이 141 로 죽고, `_on_exit` 의 `trap '' PIPE` 만이 trap 을 끝까지 돌게 한다.
+RELEASE_WRAP=()
+RELEASE_WRAP_FULL=(bash -c 'exec "$@" 2>/dev/full' _)
+RELEASE_WRAP_EPIPE=(bash -c 'set -e; rm -f "$1"; mkfifo "$1"; [ -p "$1" ]; exec 3<>"$1"; exec 2>"$1"; exec 3>&-; shift; exec "$@"' _ "$T/release-epipe.fifo")
+_release_run_deadstderr() { # <full|epipe> <release 인자…>
+  local mode="$1"
+  shift
+  case "$mode" in
+    full) RELEASE_WRAP=("${RELEASE_WRAP_FULL[@]}") ;;
+    epipe) RELEASE_WRAP=("${RELEASE_WRAP_EPIPE[@]}") ;;
+    *) _die "죽은 stderr 의 꼴을 모른다: ${mode}" 2 ;;
+  esac
+  _release_run "$@"
+  # **되돌리는 자리가 함수 안이다** — 호출부에 맡기면 한 run 을 빠뜨려도 조용하다(그 run 의 문면
+  # 단언이 빈 `$T/err` 를 읽어 붉지만, 문면 단언이 없는 run 이면 그조차 없다).
+  RELEASE_WRAP=()
+}
 _release_run() {
   PATH="$T/release-bin:$PATH" SHIM_GIT_HEAD="$RELEASE_HEAD" \
   BIDVECTOR_MOUNTINFO="${BIDVECTOR_MOUNTINFO:-$RELEASE_MI_TWO}" RELEASE_DF_LOG="$RELEASE_DF_LOG" \
@@ -6165,7 +6196,7 @@ _release_run() {
   FAKE_RELEASE_COMPOSE_BUILD_RC="${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" FAKE_RELEASE_PRUNE_RC="${FAKE_RELEASE_PRUNE_RC:-0}" \
   FAKE_RELEASE_HYGIENE_RC="${FAKE_RELEASE_HYGIENE_RC:-0}" FAKE_RELEASE_VULN_RC="${FAKE_RELEASE_VULN_RC:-0}" \
   FAKE_RELEASE_ENV_KEYS_RC="${FAKE_RELEASE_ENV_KEYS_RC:-0}" FAKE_RELEASE_GRADLEW_RC="${FAKE_RELEASE_GRADLEW_RC:-0}" \
-    _run "$RELEASE_SH" "${RELEASE_ARGS[@]}" "$@"
+    _run "${RELEASE_WRAP[@]}" "$RELEASE_SH" "${RELEASE_ARGS[@]}" "$@"
 }
 # 이 run 의 거두기 호출 수. 「없음」과 「못 셌음」이 같은 값이 되지 않게 `n+0` 으로 낸다.
 _release_prune_n() { awk '/^docker builder prune / {n++} END {print n+0}' "$SHIM_LOG"; }
@@ -6355,6 +6386,7 @@ _release_expect_signalled_rc() { # <이름>
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_SIGNAL_AT=build _release_run --apply
 _release_expect_signalled_rc "release 빌드 중 끊김"
+_expect_log '^signal TERM [0-9]+$' "release 빌드 중 끊김 — 가짜가 신호를 **실제로 보냈다**(부모 확인 탈출구로 빠지면 나머지 단언이 전부 같은 답을 낸다)"
 _expect_text "이 실행이 붙인 release 태그 ${RELEASE_TAG} 를 거뒀다" "release 빌드 중 끊김 — 태그를 거둔다"
 _release_expect_prune_n 1 "release 빌드 중 끊김 — 빌드를 시작했으므로 한 번 거둔다(종료 코드가 0 이어도)"
 _release_expect_prune_after_rm "release 빌드 중 끊김"
@@ -6362,6 +6394,7 @@ _release_expect_prune_after_rm "release 빌드 중 끊김"
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_SIGNAL_AT=gate _release_run --apply
 _release_expect_signalled_rc "release 게이트 중 끊김"
+_expect_log '^signal TERM [0-9]+$' "release 게이트 중 끊김 — 가짜가 신호를 **실제로 보냈다**"
 _release_expect_prune_n 2 "release 게이트 중 끊김 — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
 _release_expect_prune_after_rm "release 게이트 중 끊김"
 if [ ! -e "$RELEASE_STATE/releases/$RELEASE_TAG.manifest" ]; then
@@ -6386,12 +6419,71 @@ else
 fi
 _expect_no_log '^docker image rm ' "release 거두기 실패 — 그 실패가 태그를 거두게 하지 않는다"
 
+# ── stderr 가 죽은 실행 (vr R1 · R2) ──────────────────────────────────────────────
+# 이 네 run 의 `$T/err` 는 **비어 있다**(재지정이 `_run` 의 것을 덮는다) — 그래서 판정은 종료 코드 ·
+# manifest · 실행 로그로만 한다.
+#
+# **거두기 함수의 실패 삼킴**(vr R1). `docker … || echo … >&2` 에서 `echo` 는 AND-OR 목록의 **마지막
+# 명령**이라 errexit 의 면제 대상이 아니다 — 그것이 실패하면 함수 끝의 `return 0` 에 닿기 전에 셸이
+# 끊긴다. 앞 판은 그래서 거두기 실패 + 죽은 stderr 가 **exit 1 · 태그 넷 거둠 · manifest 없음**이었다
+# (D-2 의 「거두기의 실패는 release 의 판정을 바꾸지 않는다」 위반).
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_PRUNE_RC=1 _release_run_deadstderr full --apply
+_expect_rc 0 "release 거두기 실패 + 죽은 stderr — 경고 줄을 쓰지 못해도 release 의 판정을 바꾸지 않는다"
+_release_expect_prune_n 1 "release 거두기 실패 + 죽은 stderr — 거두기를 한 번 불렀다(위 0 이 「부르지 않았다」가 아니다)"
+_expect_no_log '^docker image rm ' "release 거두기 실패 + 죽은 stderr — 태그를 거두지 않는다(실패로 끝나지 않았다)"
+if [ -r "$RELEASE_STATE/releases/$RELEASE_TAG.manifest" ]; then
+  _ok "release 거두기 실패 + 죽은 stderr — manifest 가 놓인다"
+else
+  _bad "release 거두기 실패 + 죽은 stderr — manifest 가 놓이지 않았다"
+fi
+
+# **trap 은 자기 안의 쓰기 실패에 끊기지 않는다**(vr R2). 거두기 **앞**의 「태그를 거뒀다」 안내가
+# 쓰기에 실패하면 앞 판의 trap 은 거기서 끝나 거두기가 돌지 않았다(빌드 중 0 · 게이트 중 1). 종료
+# 코드도 갈린다 — 끊긴 trap 은 원래 코드 대신 1 을 낸다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr full --apply
+_expect_rc 7 "release 빌드 실패 + 죽은 stderr — compose 빌드의 종료 코드를 그대로 낸다(trap 이 끊기면 1 이 된다)"
+_release_expect_prune_n 1 "release 빌드 실패 + 죽은 stderr — 쓴 것이 있으므로 한 번 거둔다"
+_release_expect_prune_after_rm "release 빌드 실패 + 죽은 stderr"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr full --apply
+_expect_rc 1 "release 게이트 실패 + 죽은 stderr — 게이트의 종료 코드 1 을 그대로 낸다"
+_release_expect_prune_n 2 "release 게이트 실패 + 죽은 stderr — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
+_release_expect_prune_after_rm "release 게이트 실패 + 죽은 stderr"
+
+# **읽는 쪽이 없는 FIFO** — 위 둘과 달리 쓰기가 **신호**로 거절된다(SIGPIPE). trap 의 `trap '' PIPE`
+# 만이 이 갈래를 끝까지 돌게 한다(`set +e` 는 EPIPE 를 돌려받은 뒤의 일이고, 신호는 그 앞에서
+# 셸을 죽인다). 첫 쓰기에서 죽으므로 **종료 코드 141 자체가 「stderr 가 정말 죽었다」의 양성 대조**다 —
+# 살아 있었다면 아래 빌드 실패는 7 로 끝난다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr epipe --apply
+_expect_rc 141 "release 빌드 실패 + 읽는 쪽 없는 FIFO — 첫 stderr 쓰기가 SIGPIPE 로 끝났다(양성 대조: 살아 있었다면 7 이다)"
+_release_expect_prune_n 1 "release 빌드 실패 + SIGPIPE — trap 이 PIPE 를 무시하고 끝까지 돌아 한 번 거둔다"
+_release_expect_prune_after_rm "release 빌드 실패 + SIGPIPE"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr epipe --apply
+_expect_rc 141 "release 게이트 실패 + 읽는 쪽 없는 FIFO — 실패 문면의 첫 쓰기가 SIGPIPE 로 끝났다"
+_release_expect_prune_n 2 "release 게이트 실패 + SIGPIPE — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
+
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_PRESENT_TAG=rel-release-src _release_run --apply --source-tag rel-release-src
 _expect_rc 0 "release --source-tag apply — 종료 코드 0"
 _expect_log "^docker tag bidvector/app:rel-release-src bidvector/app:${RELEASE_TAG}$" "release --source-tag apply — 원본 태그를 더한다(이 갈래가 실제로 돌았다 — 위아래 0 들이 공허하지 않다)"
 _release_expect_prune_n 0 "release --source-tag apply — 짓지 않았으므로 거두지 않는다"
 _expect_no_log '^df ' "release --source-tag apply — 디스크 여력을 보지 않는다(짓지 않는다)"
+
+# **`--source-tag` 의 게이트 실패도 거두지 않는다**(vr R3 — 이 run 이 없어 trap 의 표시를
+# `RELEASE_TAGGED` 로 바꾸는 변이가 초록이었다). 태그를 붙였으니 trap 이 그것을 거두지만, 빌드 캐시에
+# 쓴 것은 없으므로 거두기는 0 이다. 두 표시가 **다른 집합**이라는 것을 재는 유일한 자리다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_PRESENT_TAG=rel-release-src FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply --source-tag rel-release-src
+_expect_rc 1 "release --source-tag 게이트 실패 — 종료 코드 1"
+_expect_text "위생 게이트 실패: bidvector/app:${RELEASE_TAG}" "release --source-tag 게이트 실패 — 그 run 이 게이트에 **실제로 닿았다**(아래 0 이 공허하지 않다)"
+_expect_log "^docker image rm bidvector/app:${RELEASE_TAG}\$" "release --source-tag 게이트 실패 — 붙인 태그는 거둔다(태그 표시는 1 이다)"
+_release_expect_prune_n 0 "release --source-tag 게이트 실패 — 빌드 캐시에 쓴 것이 없으므로 거두지 않는다(빌드 표시는 0 이다)"
 
 # ── 짓기 전의 여력 가드 — 경계를 **글자로** 든다 ─────────────────────────────────
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6482,6 +6574,31 @@ _expect_rc 0 "release 디스크 가드 — 드라이브 마운트가 0 이면 �
 _expect_text 'Windows 볼륨 마운트 0' "release 디스크 가드 — 9p 라도 aname=drivers 는 드라이브로 세지 않는다(그 줄만 남은 fixture 가 0 을 내고 한 줄로 말한다)"
 _expect_no_log '^df ' "release 디스크 가드 — 그 갈래는 df 를 부르지 않는다"
 _expect_log 'compose .* build --no-cache ' "release 디스크 가드 — 그 갈래는 빌드까지 간다(건너뜀이 멈춤이 아니다)"
+
+# ── 가드가 들여온 도구가 **아예 없는** 갈래 (vr R4) ───────────────────────────────
+# 도구 전수에서 `awk`·`df` 를 빼는 변이가 초록이었다. 그 축을 재려면 PATH 에서 그 하나만 빼야 한다 —
+# 스냅숏추출 절의 「`jq` 가 아예 없는 갈래」와 같은 틀이다. 가짜 `df` 가 `$T/release-bin` 에 살므로
+# 가짜 `docker`·`git`·`df` 도 **이 자리에서 골라** 링크한다(앞에 `release-bin` 을 두면 `df` 가 돌아온다).
+# 목록은 「도구 전수까지 가는 길」이 쓰는 바이너리다(`prod-env.sh` 의 source 와 인자 파싱). 그 길이
+# 하나를 더 쓰게 되면 이 단언이 **다른** 사유로 붉는다 — 문면까지 재므로 거짓 초록은 아니다.
+_release_mk_toolpath() { # <뺄 도구> → 그 도구만 없는 PATH 디렉터리
+  local skip="$1" d="$T/release-tools-no-$1" t p
+  install -d -m 0755 "$d"
+  for t in docker git df; do [ "$t" = "$skip" ] || ln -sf "$T/release-bin/$t" "$d/$t"; done
+  for t in bash sh env dirname basename cat sed awk tr sort comm head tail cut wc printf grep jq date; do
+    [ "$t" = "$skip" ] || { p="$(command -v "$t" 2>/dev/null)" || continue; ln -sf "$p" "$d/$t"; }
+  done
+  printf '%s\n' "$d"
+}
+for _rel_missing in awk df; do
+  _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+  PATH="$(_release_mk_toolpath "$_rel_missing")" BIDVECTOR_MOUNTINFO="$RELEASE_MI_TWO" \
+    _run "$RELEASE_SH" "${RELEASE_ARGS[@]}" --apply
+  _expect_rc 2 "release 도구 전수 — ${_rel_missing} 가 PATH 에 없으면 판정 불가(2)다"
+  _expect_text "^prod-release: ${_rel_missing} 가 필요하다\$" "release 도구 전수 — 그 문면이 **없는 도구의 이름**을 든다(목록에서 빠지면 뒤의 가드가 다른 문면으로 닫는다)"
+  _expect_no_log 'compose .* build ' "release 도구 전수 — ${_rel_missing} 가 없으면 빌드 앞에서 끝난다"
+done
+unset _rel_missing
 
 # **이 절의 df 호출 대상이 fixture 볼륨뿐인가** — 하나라도 실제 마운트가 들어오면 이 장비의 여유가
 # 판정에 들어와 위 단언들이 **다른 사유로** 참·거짓이 된다.
