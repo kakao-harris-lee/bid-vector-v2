@@ -6050,9 +6050,11 @@ chmod +x "$T/release-bin/docker" "$T/release-bin/git" "$T/release-tree/gradlew" 
   "$T/release-tree/tools/image-hygiene-check.sh" "$T/release-tree/tools/vuln-scan-check.sh" \
   "$T/release-tree/tools/prod-env-keys-check.sh"
 # ── 디스크 여력 가드의 가짜 `df` 와 고정 mountinfo (2026-12-22 사고) ───────────────
-# 이 장비의 **진짜** `/mnt/c` 여유는 문턱 아래다(2026-12-23 에 4.4GB). 그래서 fixture 를 받지 못한
-# 실행은 전부 거절로 끝난다 — 그것이 「이 절의 모든 실행이 고정 mountinfo 를 받는다」의 음성 대조이고,
-# 절 끝의 **df 호출 대상 집합 등식**이 그것을 잰다.
+# 이 장비의 **진짜** `/mnt/c` 여유는 문턱 아래다(2026-12-23 에 4.4GB). 그러나 `df` 도 가짜라 fixture 를
+# 받지 못한 실행이 **거절로 끝나지는 않는다** — 가짜가 성한 값을 내므로 조용히 통과한다(실측: 아래
+# `_release_run` 에서 `BIDVECTOR_MOUNTINFO` 를 걷은 변이가 어긋남 5 였고 그 가운데 넷은 볼륨 이름을
+# 글자로 든 단언이었다). 그래서 「이 절의 모든 실행이 고정 mountinfo 를 받는다」를 지는 것은 거절이
+# 아니라 절 끝의 **df 호출 대상 집합 등식**이다(그 변이에서 그 집합이 `/mnt/c` 로 나왔다).
 RELEASE_DF_LOG="$T/release-df.log"
 : > "$RELEASE_DF_LOG"
 cat > "$T/release-bin/df" <<'FAKERELEASEDF'
