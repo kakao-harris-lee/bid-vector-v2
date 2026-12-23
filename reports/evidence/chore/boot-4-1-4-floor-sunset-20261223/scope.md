@@ -45,7 +45,8 @@ rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --
   단언하고 jar 내용 게이트가 배포물에서 그 이름을 찾는다). **고치기 전의 붉음을 먼저 본다.**
 - **D-2 걷는 것**: 카탈로그의 `tomcat` · `jackson2` · `jackson3` 판과 좌표 다섯(`jackson2-bom` · `jackson3-bom` ·
   `tomcat-embed-core` · `-el` · `-websocket`) · `app/build.gradle.kts` 의 `platform()` 둘 · `constraints` 의 tomcat 세 줄 ·
-  `systemProperty` 셋. `guava` 는 판 · 좌표 · constraint · systemProperty · test 를 그대로 둔다. `compatibilitySmoke` 의
+  `systemProperty` 셋. `guava` 는 판 · 좌표 · constraint · systemProperty · test 의 단언을 그대로 둔다(걷히는 tomcat 블록에
+  기대던 주석 문장 — 「위 tomcat 블록과 같다」 꼴 — 만 자립하게 고친다). `compatibilitySmoke` 의
   등재(tomcat 셋 · jackson 둘)는 남긴다 — 하한이 없어도 해석된 판이 리포트에 남아야 한다(주석만 고친다).
 - **D-3 test 는 지우지 않고 주장을 바꾼다**: `BootJarSecurityFloorTest` 의 tomcat · jackson test 가 잰 것은 둘이다 —
   「선언한 하한이 배포물에 닿았는가」와 「가족이 한 판으로 정렬됐는가」. 앞의 것은 선언과 함께 사라진다. 뒤의 것은 BOM 이
@@ -55,7 +56,7 @@ rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --
   - jackson: `jackson-core` · `jackson-databind` 는 major 마다 판이 하나이고 `databind` 의 판 집합 ⊆ `core` 의 판 집합이다.
     그 밖의 가족 원소는 실린 `jackson-core` 판과 같은 `major.minor.` 라인 위면 그 판과 같다. 라인 밖 원소는 지금처럼
     출력에 나열한다.
-  - 판독 실패 부재 · 빈 배포물 대조 · jar 이름 분해는 그대로 둔다. guava test 는 고치지 않는다.
+  - 판독 실패 부재 · 빈 배포물 대조 · jar 이름 분해는 그대로 둔다. guava test 의 단언은 고치지 않는다.
   - 클래스 이름과 `gate-tests.properties` 의 등재는 그대로다(guava 하한이 남는다). 그 파일의 주석 블록만 새 축으로 고친다.
 - **D-4 문서**: runbook m6-6e 의 21 번 항목과 `milestone-6.md` 에 `OPEN-6E2C-BOOT-FLOOR-SUNSET` 의 닫힘을 적는다. 두
   파일에서 하한 셋을 현재형 · 미래형으로 말하는 문장을 먼저 전수하고 거짓이 되는 것만 고친다. 카탈로그와
