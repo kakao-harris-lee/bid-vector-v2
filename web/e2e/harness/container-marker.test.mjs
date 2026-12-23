@@ -67,7 +67,8 @@ describe('묵은 컨테이너 수거', () => {
     expect(listArgs).toContain(`name=^${marker}$`);
     // 앵커 없는 필터는 접두가 같은 **다른 실행**까지 고른다 — 그 꼴이 아님을 못박는다.
     expect(listArgs).not.toContain(`name=${marker}`);
-    expect(run.mock.calls[1]?.[1]).toStrictEqual(['rm', '-f', 'c0ffee123456']);
+    // 묵은 컨테이너의 익명 볼륨도 함께 걷는다 — 인자는 `container-volume.mjs` 한 자리가 든다.
+    expect(run.mock.calls[1]?.[1]).toStrictEqual(['rm', '-f', '-v', 'c0ffee123456']);
   });
 
   it('고를 것이 없으면 rm 을 부르지 않는다', () => {

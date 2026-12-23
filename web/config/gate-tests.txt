@@ -25,6 +25,9 @@ scripts/screen-operations.test.mjs
 # 생존 판정(CR r3 M-1 · r4 M-2 의 EPERM 축), 그리고 락 **획득의 원자적 배타**(CR r4 M-3 ·
 # v r4 L-1·L-2 — 실제 파일시스템에서 둘째 획득이 실패하는 것을 잰다).
 e2e/harness/container-marker.test.mjs
+# chore/journey-volume-leak — 버릴 컨테이너를 거두는 인자(`-v`)와 그 컨테이너에 붙어 있던
+# 익명 볼륨이 사라졌는지의 판정. 빈 목록을 「볼륨 없음」으로 넘기면 그 판정이 늘 초록이 된다.
+e2e/harness/container-volume.test.mjs
 # v r4 M-2 · CR r4 L-5 — 여정이 받아 줄 자산의 **모양**. 허용 집합을 산출물에서 그냥 읽으면
 # 자산이 늘 때 양쪽이 함께 늘어 증가를 못 잡는다. 그 술어를 잠근다.
 e2e/harness/bundle-shape.test.mjs
