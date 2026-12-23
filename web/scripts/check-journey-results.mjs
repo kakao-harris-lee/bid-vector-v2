@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { VOLUME_VERDICT_PATH, volumeVerdictProblem } from '../e2e/harness/container-volume.mjs';
 import { REPORT_PATH as REPORT } from './journey-report-path.mjs';
 import { parseSpecRegistry, verdictOf } from './journey-results.mjs';
 
@@ -63,7 +64,19 @@ if (!ok) {
   process.exit(1);
 }
 
+// **하네스가 버릴 컨테이너의 익명 볼륨까지 거뒀는가**(chore/journey-volume-leak D-2). Playwright 는
+// webServer 의 종료 코드를 보지 않으므로(1.64 실측 — teardown 은 `close` 만 기다린다) 종료 걸음의
+// 판정은 이 자리에서만 run 의 종료 코드에 닿는다. 없는 것은 통과가 아니다 — 지난 실행의 것은
+// `journey-run-begin.mjs` 가 지웠으므로 여기 있는 파일은 이 실행이 낸 것이다.
+const volumeProblem = volumeVerdictProblem(
+  existsSync(VOLUME_VERDICT_PATH) ? readFileSync(VOLUME_VERDICT_PATH, 'utf8') : null,
+);
+if (volumeProblem !== null) {
+  process.stderr.write(`여정 하네스가 버릴 볼륨을 거두지 못했다:\n  - ${volumeProblem}\n`);
+  process.exit(1);
+}
+
 process.stdout.write(
   `여정 레인: 통과 ${counts.expected} · flaky ${counts.flaky} · 건너뜀 0 · 중단 0 · ` +
-    `spec ${specFiles.size}/${registry.size}(등록부와 같다)\n`,
+    `spec ${specFiles.size}/${registry.size}(등록부와 같다) · 남은 버릴 볼륨 0\n`,
 );

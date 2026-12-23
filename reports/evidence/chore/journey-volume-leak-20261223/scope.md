@@ -7,7 +7,13 @@ base_sha: 985574552af9a9776af1f241f25061ff4d5dc9e4
 head_sha: 정본은 PR 의 head(리뷰 요청 때 판정 SHA 로 고정)
 in_scope:
   - web/e2e/harness/journey-up.mjs
-  - web/e2e/harness/(이 fix 가 만드는 작은 모듈 하나와 그 test — 만들면 같은 커밋에서 이 목록에 이름으로 더한다)
+  - web/e2e/harness/container-volume.mjs
+  - web/e2e/harness/container-volume.test.mjs
+  - web/e2e/harness/container-marker.mjs
+  - web/e2e/harness/container-marker.test.mjs
+  - web/scripts/check-journey-results.mjs
+  - web/scripts/journey-run-begin.mjs
+  - web/config/gate-tests.txt
   - reports/evidence/chore/journey-volume-leak-20261223/
 out_of_scope:
   - 이미 남아 있는 볼륨의 정리(2026-12-23 에 운영자 승인으로 따로 했다)
@@ -55,6 +61,19 @@ rollback: 머지 전 — in_scope 산출물 경로를 base 에서 git restore --
 - 하네스가 `SIGKILL` 로 죽으면 종료 걸음이 돌지 않아 컨테이너와 볼륨이 남는다. 남은 컨테이너를 거두라고 하네스나
   문서가 안내하는 명령이 있으면 그 문면도 `-v` 를 갖게 같은 커밋에서 고친다(있는지는 구현 레인이 전수한다).
 - 다른 프로젝트나 손으로 띄운 컨테이너가 남긴 볼륨은 이 fix 의 범위가 아니다.
+
+## in_scope 갱신 사유 (구현 라운드)
+
+- `container-volume.mjs`·`container-volume.test.mjs` — D-1 이 말한 「한 함수」와 D-3 의 읽기·판정.
+- `container-marker.mjs`·`container-marker.test.mjs` — **묵은 락 수거가 셋째 거두는 자리**다(죽은
+  소유자의 컨테이너를 같은 `rm -f` 로 걷는다 — 「알려진 제한」의 SIGKILL 잔존 경로가 바로 그것이다).
+  같은 누수이므로 같은 함수를 부르게 하고, 인자 등식 test 를 그 꼴로 고쳤다.
+- `check-journey-results.mjs` — **Playwright 는 webServer 의 종료 코드를 보지 않는다**(1.64 실측:
+  teardown 은 `close` 만 기다리고 코드를 읽지 않는다). 종료 걸음의 판정이 여정 run 의 종료 코드에
+  닿는 자리는 이 게이트뿐이다(그 체인의 마지막 명령).
+- `journey-run-begin.mjs` — 지난 실행의 판정이 남으면 확인이 사라진 라운드가 그것으로 초록이 된다.
+  같은 파일이 이미 판정 리포트에 그 일을 한다.
+- `config/gate-tests.txt` — 새 게이트 test 의 등재(그 등재가 없으면 W-7 이 그 파일을 요구하지 않는다).
 
 ## 하네스 레인 변경
 

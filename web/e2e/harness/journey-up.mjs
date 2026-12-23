@@ -33,6 +33,12 @@ import {
   processStartToken,
 } from './container-marker.mjs';
 import {
+  readOwnVolumeNames,
+  remainingVolumeNames,
+  removeContainerArgs,
+  writeVolumeVerdict,
+} from './container-volume.mjs';
+import {
   FAKE_KONEPS_IDENTITY_HEADER,
   FAKE_KONEPS_SERVED_HEADER,
 } from './fake-koneps.mjs';
@@ -157,6 +163,8 @@ const OPENING_CALL_BUDGET = 400;
 
 const children = [];
 let runStateDir = null;
+/** 버릴 컨테이너에 붙은 익명 볼륨 — 띄운 직후에 읽어 둔다(거둔 뒤에는 읽을 자리가 없다). */
+let ownVolumes = null;
 let shuttingDown = false;
 
 function log(line) {
@@ -230,7 +238,18 @@ async function shutdown(code) {
       child.kill('SIGTERM');
     }
   }
-  spawnSync('docker', ['rm', '-f', CONTAINER], { stdio: 'ignore' });
+  spawnSync('docker', removeContainerArgs([CONTAINER]), { stdio: 'ignore' });
+  // **거둠이 완전했는가**(계약 D-2) — 인자 등식만으로는 호출부 하나가 옛 꼴로 돌아가는 것을
+  // 막지 못한다. 판정을 남기고 여정 레인 게이트(`scripts/check-journey-results.mjs`)가 읽는다.
+  let volumeResidue = 0;
+  if (ownVolumes !== null) {
+    const remaining = remainingVolumeNames(ownVolumes);
+    volumeResidue = remaining.length;
+    writeVolumeVerdict({ container: CONTAINER, volumes: ownVolumes, remaining });
+    if (remaining.length > 0) {
+      log(`거둔 뒤에도 볼륨 ${remaining.length}개가 남았다(${remaining.join(', ')}) — 여정 레인 판정이 깨진다`);
+    }
+  }
   if (runStateDir !== null && existsSync(runStateDir)) {
     rmSync(runStateDir, { recursive: true, force: true });
   }
@@ -241,7 +260,7 @@ async function shutdown(code) {
     rmSync(CONTEXT_PATH, { force: true });
     rmSync(LOCK_PATH, { force: true });
   }
-  process.exit(code);
+  process.exit(volumeResidue > 0 ? 1 : code);
 }
 
 async function main() {
@@ -275,6 +294,7 @@ async function main() {
   if (run.status !== 0) {
     throw new Error('postgres 기동 실패');
   }
+  ownVolumes = readOwnVolumeNames(CONTAINER);
   await waitFor(
     'postgres',
     () =>
@@ -633,7 +653,7 @@ process.on('SIGTERM', () => void shutdown(0));
 process.on('SIGINT', () => void shutdown(0));
 /** 정상 종료·미처리 예외에서도 컨테이너를 거둔다 — `exit` 핸들러는 동기 호출만 쓸 수 있다. */
 process.on('exit', () => {
-  spawnSync('docker', ['rm', '-f', CONTAINER], { stdio: 'ignore' });
+  spawnSync('docker', removeContainerArgs([CONTAINER]), { stdio: 'ignore' });
 });
 
 main().catch(async (failure) => {
