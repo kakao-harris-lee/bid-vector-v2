@@ -6167,11 +6167,23 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
 #           trap 은 거기서 끊기고, `_on_exit` 의 `set +e` 가 그것을 연다. 종료 코드까지 갈린다(실측:
 #           끊긴 trap 은 원래 코드 대신 1 을 낸다).
 #   epipe — 읽는 쪽이 **없는** FIFO 다. 같은 셸에서 `3<>` 로 읽는 쪽을 쥔 채 stderr 를 열고 그 fd 를
-#           닫으면 읽는 쪽이 사라진다 — 경합이 없다(`3<>` 는 막히지 않는다). 첫 쓰기가 SIGPIPE 를
-#           받아 셸이 141 로 죽고, `_on_exit` 의 `trap '' PIPE` 만이 trap 을 끝까지 돌게 한다.
+#           닫으면 읽는 쪽이 사라진다 — 경합이 없다(`3<>` 는 막히지 않는다). 쓰기가 SIGPIPE 를 받으므로
+#           `_on_exit` 의 `trap '' PIPE` 만이 trap 을 끝까지 돌게 한다.
+#
+# **읽는 쪽이 정말 없는지는 쓰기로 확인해 실행 로그에 적는다**(양성 대조). 뒤 확인은 할 수 없다 —
+# 읽는 쪽이 없는 FIFO 를 쓰기로 **여는** 것은 EPIPE 가 아니라 **막힘**이다(그래서 위 `3<>` 가 필요하다).
+# 확인 자체는 PIPE 를 무시한 채 하고 아이에게는 **기본 처리**로 넘긴다 — 끊긴 터미널의 release 가
+# 그 상태다. 이 대조가 없으면 `mkfifo` 가 조용히 실패해 stderr 가 보통 파일이 된 판과 구별되지 않는다.
 RELEASE_WRAP=()
 RELEASE_WRAP_FULL=(bash -c 'exec "$@" 2>/dev/full' _)
-RELEASE_WRAP_EPIPE=(bash -c 'set -e; rm -f "$1"; mkfifo "$1"; [ -p "$1" ]; exec 3<>"$1"; exec 2>"$1"; exec 3>&-; shift; exec "$@"' _ "$T/release-epipe.fifo")
+RELEASE_WRAP_EPIPE=(bash -c 'set -e
+  rm -f "$1"; mkfifo "$1"; [ -p "$1" ]
+  exec 3<>"$1"; exec 2>"$1"; exec 3>&-
+  trap "" PIPE
+  if printf "probe\n" >&2; then printf "epipe-probe-wrote\n" >> "${SHIM_LOG:?}"
+  else printf "epipe-probe-failed\n" >> "${SHIM_LOG:?}"; fi
+  trap - PIPE
+  shift; exec "$@"' _ "$T/release-epipe.fifo")
 _release_run_deadstderr() { # <full|epipe> <release 인자…>
   local mode="$1"
   shift
@@ -6454,19 +6466,22 @@ _release_expect_prune_n 2 "release 게이트 실패 + 죽은 stderr — 빌드 �
 _release_expect_prune_after_rm "release 게이트 실패 + 죽은 stderr"
 
 # **읽는 쪽이 없는 FIFO** — 위 둘과 달리 쓰기가 **신호**로 거절된다(SIGPIPE). trap 의 `trap '' PIPE`
-# 만이 이 갈래를 끝까지 돌게 한다(`set +e` 는 EPIPE 를 돌려받은 뒤의 일이고, 신호는 그 앞에서
-# 셸을 죽인다). 첫 쓰기에서 죽으므로 **종료 코드 141 자체가 「stderr 가 정말 죽었다」의 양성 대조**다 —
-# 살아 있었다면 아래 빌드 실패는 7 로 끝난다.
+# 만이 이 갈래를 끝까지 돌게 한다(`set +e` 는 EPIPE 를 돌려받은 뒤의 일이고, 신호는 그 앞에서 셸을
+# 죽인다). 두 run 의 **종료 코드가 갈리는 것이 그 차이를 그대로 보인다**: 빌드 실패는 첫 stderr 쓰기가
+# trap 안이라 고친 뒤 7 로 끝나고(고치기 전에는 141 이었다 — 실측), 게이트 실패는 `_die` 의 안내가
+# trap **앞**이라 셸이 거기서 SIGPIPE 로 죽어 141 로 끝난다(고치기 전과 같다 · stderr 가 살아 있었다면 1).
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr epipe --apply
-_expect_rc 141 "release 빌드 실패 + 읽는 쪽 없는 FIFO — 첫 stderr 쓰기가 SIGPIPE 로 끝났다(양성 대조: 살아 있었다면 7 이다)"
+_expect_log '^epipe-probe-failed$' "release 빌드 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다(양성 대조 — 보통 파일이 된 판과 가른다)"
+_expect_rc 7 "release 빌드 실패 + SIGPIPE — compose 빌드의 종료 코드를 그대로 낸다(trap 이 신호로 끊기면 141 이다)"
 _release_expect_prune_n 1 "release 빌드 실패 + SIGPIPE — trap 이 PIPE 를 무시하고 끝까지 돌아 한 번 거둔다"
 _release_expect_prune_after_rm "release 빌드 실패 + SIGPIPE"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr epipe --apply
-_expect_rc 141 "release 게이트 실패 + 읽는 쪽 없는 FIFO — 실패 문면의 첫 쓰기가 SIGPIPE 로 끝났다"
-_release_expect_prune_n 2 "release 게이트 실패 + SIGPIPE — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
+_expect_log '^epipe-probe-failed$' "release 게이트 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다"
+_expect_rc 141 "release 게이트 실패 + SIGPIPE — trap **앞**의 안내에서 셸이 죽는다(stderr 가 살아 있었다면 1 이다)"
+_release_expect_prune_n 2 "release 게이트 실패 + SIGPIPE — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번(trap 은 끝까지 돈다)"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_PRESENT_TAG=rel-release-src _release_run --apply --source-tag rel-release-src

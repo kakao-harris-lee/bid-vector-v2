@@ -67,14 +67,15 @@ _plan() { echo "  [계획] $*"; }
 # **`--all` 을 붙이지 않는다** — 이미지가 참조하는 층은 남긴다(2026-12-23 이 장비에서 이 명령을 돌린 뒤
 # 남은 3.38GB 가 전부 공유 층이었고 이미지 목록은 그대로였다).
 # 부르는 자리가 둘(빌드 성공 직후 · 실패 trap 의 태그 거둠 뒤)이라 함수다.
-# **끝의 `return 0` 가 계약이다**(cr L-2). 안내 줄의 `echo` 가 실패하면(닫힌 fd · EPIPE) 이 함수가 1 을
-# 돌려주고, 본문 자리에서는 `set -e` 가 release 를 **거두기 실패 때문에** 멈추며(D-2 위반) trap 자리에서는
-# trap 이 끊겨 `return "$rc"` 와 트리 복원 안내에 닿지 못한다. 형제 `_advise_tree_restore || true` 와 같은 뜻을
-# 호출 둘 대신 함수 안에서 한 줄로 낸다.
+# **실패를 삼키는 자리는 사슬의 끝이다**(cr R-1 · vr R1). 앞 판은 함수 끝에 `return 0` 를 두었는데 그
+# 자리에 **닿지 않았다** — `A || B` 에서 `B` 는 AND-OR 목록의 **마지막 명령**이라 errexit 의 면제 대상이
+# 아니고, 안내 줄의 `echo` 가 실패하면(닫힌 fd · ENOSPC · EPIPE) 거기서 함수가 끊긴다. 그러면 본문
+# 자리에서는 `set -e` 가 release 를 **거두기 실패 때문에** 멈추고(D-2 위반 — 실측: exit 1 · 태그 넷
+# 거둠 · manifest 없음), trap 자리에서는 trap 이 끊겨 `return "$rc"` 와 트리 복원 안내에 닿지 못했다.
 _prune_build_cache() {
   docker builder prune --force \
-    || echo "prod-release: 빌드 캐시를 거두지 못했다 — release 의 판정과 종료 코드는 그대로다. 손으로: docker builder prune --force" >&2
-  return 0
+    || echo "prod-release: 빌드 캐시를 거두지 못했다 — release 의 판정과 종료 코드는 그대로다. 손으로: docker builder prune --force" >&2 \
+    || true
 }
 
 _advise_tree_restore() {
@@ -95,6 +96,13 @@ _advise_tree_restore() {
 }
 _on_exit() {
   local rc=$?
+  # **trap 은 자기 안의 쓰기 실패에 끊기지 않는다**(vr R2). 터미널이 닫히거나 파이프의 읽는 쪽이
+  # 사라진 실행에서는 아래 안내 줄이 쓰기에 실패하는데, 그 줄이 거두기 **앞**이라 거두기가 돌지
+  # 않았다(실측: 빌드 중 0 · 게이트 중 1 · 종료 코드도 원래 값 대신 1). 둘이 필요하다 — `set +e` 는
+  # ENOSPC·EPIPE 를 **돌려받은 뒤**를 열고, `trap '' PIPE` 는 그 앞에서 셸을 죽이는 SIGPIPE 를 막는다.
+  # 아래의 기존 `|| true` 들과 겹쳐도 달라지는 것이 없다(그 자리들은 이미 실패를 삼킨다).
+  set +e
+  trap '' PIPE
   if [ "$RELEASE_TAGGED" -eq 1 ]; then
     local svc
     for svc in "${SERVICES[@]}"; do docker image rm "bidvector/${svc}:${TAG}" >/dev/null 2>&1 || true; done
