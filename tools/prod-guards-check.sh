@@ -6015,9 +6015,13 @@ if [ "${1:-}" = image ] && [ "${2:-}" = inspect ]; then
        esac ;;
   esac
 fi
-# 빌드 실패와 거두기 실패의 손잡이(2026-12-22 사고가 만든 두 갈래).
+# 빌드 실패와 거두기 실패의 손잡이(2026-12-22 사고가 만든 두 갈래) · 빌드 중 신호로 끊김.
 if [ "${1:-}" = compose ]; then
-  case " $* " in *" build "*) exit "${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" ;; esac
+  case " $* " in
+    *" build "*)
+      if [ "${FAKE_RELEASE_SIGNAL_AT:-}" = build ]; then . "${FAKE_SIGNAL_LIB:?}"; _fake_signal_release; fi
+      exit "${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" ;;
+  esac
 fi
 if [ "${1:-}" = builder ] && [ "${2:-}" = prune ]; then exit "${FAKE_RELEASE_PRUNE_RC:-0}"; fi
 exit 0
@@ -6043,6 +6047,10 @@ case "${0##*/}" in
   prod-env-keys-check.sh) rc="${FAKE_RELEASE_ENV_KEYS_RC:-0}" ;;
   *) exit 99 ;;
 esac
+# 게이트 중 신호로 끊김 — 위생 게이트 자리 하나로 족하다(그 뒤 자리는 같은 trap 을 지난다).
+if [ "${FAKE_RELEASE_SIGNAL_AT:-}" = gate ] && [ "${0##*/}" = image-hygiene-check.sh ]; then
+  . "${FAKE_SIGNAL_LIB:?}"; _fake_signal_release
+fi
 exit "$rc"
 FAKERELEASEGATE
 done
@@ -6056,20 +6064,49 @@ chmod +x "$T/release-bin/docker" "$T/release-bin/git" "$T/release-tree/gradlew" 
 # 글자로 든 단언이었다). 그래서 「이 절의 모든 실행이 고정 mountinfo 를 받는다」를 지는 것은 거절이
 # 아니라 절 끝의 **df 호출 대상 집합 등식**이다(그 변이에서 그 집합이 `/mnt/c` 로 나왔다).
 RELEASE_DF_LOG="$T/release-df.log"
+RELEASE_DF_REJECT_LOG="$T/release-df-reject.log"
 : > "$RELEASE_DF_LOG"
+: > "$RELEASE_DF_REJECT_LOG"
 cat > "$T/release-bin/df" <<'FAKERELEASEDF'
 #!/usr/bin/env bash
-# 가짜 df — 마지막 인자가 마운트다. 그 호출을 run 별 로그와 **누적** 로그 둘에 적는다
-# (run 별 로그는 `_run` 이 되감으므로 절 전체의 대상 집합은 누적 로그에만 남는다).
-_t="${!#}"
+# 가짜 df — **argv 의 꼴부터 본다**(vr F-3). 단위 플래그가 바뀌면 여유가 1024 배로 읽혀 가드가
+# 사실상 꺼지는데, 마지막 인자만 보던 앞 판에서는 `-Pm` → `-Pk` 변이가 초록이었다.
+if [ "$#" -ne 3 ] || [ "$1" != -Pm ] || [ "$2" != -- ]; then
+  printf 'df-rejected %s\n' "$*" >> "${SHIM_LOG:?}"
+  printf '%s\n' "$*" >> "${RELEASE_DF_REJECT_LOG:?}"
+  echo "fake df: '-Pm -- <마운트>' 가 아닌 argv 는 받지 않는다: $*" >&2
+  exit 64
+fi
+_t="$3"
+# 그 호출을 run 별 로그와 **누적** 로그 둘에 적는다(run 별 로그는 `_run` 이 되감으므로 절 전체의
+# 대상 집합은 누적 로그에만 남는다).
 printf 'df %s\n' "$_t" >> "${SHIM_LOG:?}"
 printf '%s\n' "$_t" >> "${RELEASE_DF_LOG:?}"
+[ "${FAKE_DF_RC:-0}" = 0 ] || exit "$FAKE_DF_RC"
 _a="${FAKE_DF_AVAIL:-999999}"
 case " ${FAKE_DF_LOW_TARGETS:-} " in *" $_t "*) _a="${FAKE_DF_LOW:-0}" ;; esac
+# Used 를 **큰 값**으로 둔다(이 장비의 실제 출력 꼴 그대로). 여유를 앞에서 넷째 칸으로 읽는 판은
+# 볼륨 이름에 공백이 있을 때 이 값을 여유로 읽어 문턱을 넘기므로, 그 어긋남이 조용히 통과한다
+# (vr F-6 실측: 여유 100MB 가 77777MB 로 읽혔다).
 printf '%s\n' "Filesystem 1048576-blocks Used Available Capacity Mounted on" \
-  "fake 975645 1 ${_a} 100% ${_t}"
+  "${FAKE_DF_SOURCE:-fake} 975645 964535 ${_a} 99% ${_t}"
 FAKERELEASEDF
 chmod +x "$T/release-bin/df"
+# 가짜 docker 와 가짜 게이트가 함께 쓰는 한 함수 — **`source` 로 읽는다.** 별도 프로세스로 부르면
+# `$PPID` 가 조부모가 되어 엉뚱한 것을 죽인다.
+FAKE_SIGNAL_LIB="$T/release-bin/_fake-signal.sh"
+cat > "$FAKE_SIGNAL_LIB" <<'FAKESIGNAL'
+_fake_signal_release() {
+  # **부모가 정말 그 스크립트일 때만 보낸다** — 아니면 하네스 자신을 죽인다. `/proc/<pid>/cmdline`
+  # 은 NUL 로 이어져 있어 첫 토막(`argv[0]` = `bash`)만 읽으면 어떤 부모와도 어긋난다(실측).
+  local cl
+  cl="$(tr '\0' ' ' < "/proc/$PPID/cmdline" 2>/dev/null || true)"
+  case "$cl" in
+    *prod-release.sh*) kill -TERM "$PPID" ;;
+    *) echo "fake: 부모가 prod-release.sh 가 아니다 — 신호를 보내지 않는다: [${cl}]" >&2; exit 9 ;;
+  esac
+}
+FAKESIGNAL
 # mountinfo fixture — 마운트 경로는 이 장비에 **없는** 이름이다(실제 볼륨이 판정에 들어오면 바로 보인다).
 # 음성 표본 둘: 같은 장비의 `aname=drivers` 9p(드라이브가 아니다) · 9p 가 아닌 뿌리.
 # 줄의 꼴은 이 장비의 `/mnt/c` 줄 그대로이고 마운트 경로만 fixture 전용 이름이다(2026-12-23 실측).
@@ -6086,6 +6123,23 @@ RELEASE_MI_NONE="$T/release-mountinfo-none"
 command grep -v 'aname=drvfs' "$RELEASE_MI_TWO" > "$RELEASE_MI_NONE" \
   || _die "드라이브 0 fixture 를 만들지 못했다 — 판정 불가" 2
 RELEASE_MI_MISSING="$T/no-such-mountinfo"
+# **파서의 표본 셋**(vr F-9 — 아래 셋을 재는 단언이 없어 파서를 무르게 하는 변이 넷이 초록이었다).
+# ① 선택 필드(`shared:N` · `master:N`)를 든 드라이브 줄은 **센다** — 구분자 자리를 고정하는 판은
+# 이 줄에서 `shared:1` 을 fstype 으로 읽고 떨군다. ② `aname=drvfs2` 는 세지 않는다(토큰 등식이지
+# 부분 문자열이 아니다). ③ fstype 이 `9p` 가 아닌데 그 옵션을 든 줄도 세지 않는다.
+RELEASE_MI_SAMPLES="$T/release-mountinfo-samples"
+cat > "$RELEASE_MI_SAMPLES" <<'FAKEMOUNTINFOSAMPLES'
+25 1 8:32 / / rw,relatime - ext4 /dev/sdc rw,discard,errors=remount-ro,data=ordered
+140 80 0:70 / /mnt/fixopt rw,noatime shared:1 master:2 - 9p E:\134 rw,aname=drvfs;path=E:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=5,access=client,msize=65536,trans=fd,rfd=6,wfd=6
+141 80 0:71 / /mnt/fixsub rw,noatime - 9p F:\134 rw,aname=drvfs2;path=F:\;uid=1000;gid=1000;symlinkroot=/mnt/,cache=5
+142 80 0:72 / /mnt/fixext rw,noatime - ext4 /dev/sdd rw,aname=drvfs;data=ordered
+FAKEMOUNTINFOSAMPLES
+# 읽은 줄이 0 인 둘 — 빈 파일과 **디렉터리**. `-r` 은 둘 다 지나고, 프로세스 치환은 awk 의 종료
+# 코드를 버린다 — 앞 판은 그래서 둘 다 「마운트 0」으로 읽고 빌드로 넘어갔다(vr F-5 · cr M-1).
+RELEASE_MI_EMPTY="$T/release-mountinfo-empty"
+: > "$RELEASE_MI_EMPTY"
+RELEASE_MI_DIR="$T/release-mountinfo-dir"
+install -d -m 0755 "$RELEASE_MI_DIR" || _die "디렉터리 mountinfo fixture 를 만들지 못했다 — 판정 불가" 2
 RELEASE_SH="$T/release-tree/tools/prod-release.sh"
 RELEASE_TAG=rel-release-new
 RELEASE_CURRENT=rel-release-current
@@ -6103,7 +6157,10 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
 _release_run() {
   PATH="$T/release-bin:$PATH" SHIM_GIT_HEAD="$RELEASE_HEAD" \
   BIDVECTOR_MOUNTINFO="${BIDVECTOR_MOUNTINFO:-$RELEASE_MI_TWO}" RELEASE_DF_LOG="$RELEASE_DF_LOG" \
+  RELEASE_DF_REJECT_LOG="$RELEASE_DF_REJECT_LOG" FAKE_SIGNAL_LIB="$FAKE_SIGNAL_LIB" \
   FAKE_DF_AVAIL="${FAKE_DF_AVAIL:-999999}" FAKE_DF_LOW="${FAKE_DF_LOW:-0}" \
+  FAKE_DF_RC="${FAKE_DF_RC:-0}" FAKE_DF_SOURCE="${FAKE_DF_SOURCE:-fake}" \
+  FAKE_RELEASE_SIGNAL_AT="${FAKE_RELEASE_SIGNAL_AT:-}" \
   FAKE_DF_LOW_TARGETS="${FAKE_DF_LOW_TARGETS:-}" FAKE_RELEASE_PRESENT_TAG="${FAKE_RELEASE_PRESENT_TAG:-__none__}" \
   FAKE_RELEASE_COMPOSE_BUILD_RC="${FAKE_RELEASE_COMPOSE_BUILD_RC:-0}" FAKE_RELEASE_PRUNE_RC="${FAKE_RELEASE_PRUNE_RC:-0}" \
   FAKE_RELEASE_HYGIENE_RC="${FAKE_RELEASE_HYGIENE_RC:-0}" FAKE_RELEASE_VULN_RC="${FAKE_RELEASE_VULN_RC:-0}" \
@@ -6118,6 +6175,30 @@ _release_expect_prune_n() { # <기대 수> <이름>
   local got
   got="$(_release_prune_n)"
   if [ "$got" = "$1" ]; then _ok "$2 (거두기 ${got} 회)"; else _bad "$2 — 거두기가 ${got} 회다($1 이어야)"; fi
+}
+# **금지 열거가 아니라 등식이다**(vr F-2 · cr L-1). 앞 판의 `--all| -a( |$)` 는 `-af` 처럼 묶인 꼴과
+# `--force --filter until=24h` 를 놓쳤고(둘 다 초록이었다), 열거를 늘리는 쪽은 다음 꼴에서 다시 열린다.
+# D-2 가 요구하는 것은 「그 글자 그대로」이므로 **그 run 의 거두기 줄 전부가 한 글자까지 같은가**를 본다.
+# 1 줄 이상을 함께 요구해 공허하게 참이 되지 않게 한다.
+_release_expect_prune_verbatim() { # <이름>
+  local n other
+  n="$(_release_prune_n)"
+  other="$(awk '/^docker builder prune / && $0 != "docker builder prune --force" {n++} END {print n+0}' "$SHIM_LOG")"
+  if [ "$n" -ge 1 ] && [ "$other" = 0 ]; then
+    _ok "$1 (거두기 ${n} 줄이 전부 'docker builder prune --force' 와 글자가 같다)"
+  else
+    _bad "$1 — 거두기 ${n} 줄 가운데 ${other} 줄이 그 글자와 다르다(1 줄 이상이고 전부 같아야)"
+  fi
+}
+_release_expect_prune_after_rm() { # <이름> — 태그가 사라져야 그 층이 거둘 수 있는 것이 된다
+  local rm_last prune_last
+  rm_last="$(_release_last_line '^docker image rm ')"
+  prune_last="$(_release_last_line '^docker builder prune ')"
+  if [ "$rm_last" -gt 0 ] && [ "$prune_last" -gt "$rm_last" ]; then
+    _ok "$1 — 마지막 거두기가 **마지막 태그 거둠 뒤**다(로그 줄 ${rm_last} < ${prune_last})"
+  else
+    _bad "$1 — 마지막 거두기가 태그 거둠보다 앞이거나 없다(마지막 image rm ${rm_last} · 마지막 거두기 ${prune_last})"
+  fi
 }
 _release_expect_advice() { # <현행 release 의 git_sha>
   _expect_text "현행 release 는 ${RELEASE_CURRENT} 이다" "release — 실패 안내가 현행 release 이름을 보인다"
@@ -6219,7 +6300,7 @@ else
 fi
 # **거두는 범위를 글자로 닫는다.** `--all` 은 이미지가 참조하는 층까지 거두고, `system`·`image`·`volume`
 # prune 은 release 가 방금 만든 것과 운영 컨테이너의 볼륨에 닿는다 — 어느 것도 이 slice 의 처방이 아니다.
-_expect_no_log '^docker builder prune .*(--all| -a( |$))' "release apply 성공 — 거두기에 --all/-a 가 없다(이미지가 참조하는 층은 남는다)"
+_release_expect_prune_verbatim "release apply 성공 — 거두기가 D-2 의 글자 그대로다(플래그가 붙거나 바뀌면 붉다)"
 _expect_no_log '^docker (system|image|volume|network|container) prune' "release apply 성공 — 거두는 것이 빌드 캐시뿐이다(이미지·볼륨·시스템 정리를 부르지 않는다)"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6238,25 +6319,55 @@ _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_HYGIENE_RC=1 _release_run --apply
 _expect_rc 1 "release 게이트 실패(거두기 포함) — 종료 코드 1"
 _release_expect_prune_n 2 "release 게이트 실패 — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
-release_rm_last="$(_release_last_line '^docker image rm ')"
-release_prune_last="$(_release_last_line '^docker builder prune ')"
-if [ "$release_rm_last" -gt 0 ] && [ "$release_prune_last" -gt "$release_rm_last" ]; then
-  _ok "release 게이트 실패 — 둘째 거두기가 **마지막 태그 거둠 뒤**다(태그가 사라져야 그 층이 거둘 수 있는 것이 된다 — 로그 줄 ${release_rm_last} < ${release_prune_last})"
-else
-  _bad "release 게이트 실패 — 둘째 거두기가 태그 거둠보다 앞이거나 없다(마지막 image rm ${release_rm_last} · 마지막 거두기 ${release_prune_last})"
-fi
+_release_expect_prune_after_rm "release 게이트 실패"
+_release_expect_prune_verbatim "release 게이트 실패 — 거두기 둘 다 D-2 의 글자 그대로다"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run --apply
 _expect_rc 7 "release 빌드 실패 — compose 빌드의 종료 코드를 그대로 낸다"
 _expect_text "실패\(exit 7\) — 이 실행이 붙인 release 태그 ${RELEASE_TAG} 를 거뒀다" "release 빌드 실패 — 태그를 거두는 기존 거동이 그대로다"
 _release_expect_prune_n 1 "release 빌드 실패 — 쓴 것이 있으므로 한 번 거둔다"
-release_rm_last="$(_release_last_line '^docker image rm ')"
-release_prune_last="$(_release_last_line '^docker builder prune ')"
-if [ "$release_rm_last" -gt 0 ] && [ "$release_prune_last" -gt "$release_rm_last" ]; then
-  _ok "release 빌드 실패 — 거두기가 태그 거둠 뒤다(로그 줄 ${release_rm_last} < ${release_prune_last})"
+_release_expect_prune_after_rm "release 빌드 실패"
+
+# **bootJar 실패는 거두지 않는다**(cr L-3 · vr F-8 — 그 주장을 재는 run 이 없어 표시를 `./gradlew`
+# 앞으로 옮기는 변이가 초록이었다). `:app:bootJar` 은 빌드 캐시에 쓰지 않는다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_GRADLEW_RC=1 _release_run --apply
+_expect_rc 1 "release bootJar 실패 — gradlew 스텁의 종료 코드 1 을 그대로 낸다"
+_release_expect_prune_n 0 "release bootJar 실패 — 빌드 캐시에 쓴 것이 없으므로 거두지 않는다"
+_expect_no_log 'compose .* build ' "release bootJar 실패 — compose 빌드에 닿지 않았다(위 0 이 공허하지 않다)"
+
+# ── 신호로 끊긴 실행도 거둔다 (vr F-1) ───────────────────────────────────────────
+# 앞 판의 trap 술어는 종료 코드였는데, bash 가 **자기만** TERM 을 받으면 EXIT trap 의 `$?` 가 0 이다
+# (실측: 그 자리에서 `TRAP rc=0` · 셸은 143 으로 끝난다). 그래서 끊긴 release 가 거두지 않았다 —
+# 빌드 중 끊김 0 회 · 게이트 중 끊김 1 회. 지금 술어는 **표시**이므로 종료 코드와 무관하다.
+#
+# 신호는 가짜가 `/proc/$PPID/cmdline` 으로 **부모가 그 스크립트인지 확인한 뒤**에만 보낸다 — 아니면
+# 하네스 자신을 죽인다. 긴 sleep 도 남는 프로세스도 없고(실측: 잔존 0) 값이 결정적이라 CI 에서도 같다.
+# 종료 코드 자체는 이 slice 가 고치지 않기로 등재한 것(계약 갱신 절)이라 **0 이 아님만** 잰다.
+_release_expect_signalled_rc() { # <이름>
+  if [ "$RUN_RC" -ne 0 ]; then
+    _ok "$1 — 끊긴 실행이 0 이 아닌 종료 코드로 끝났다(관측 ${RUN_RC} · 그 값 자체는 계약이 등재만 한 것이다)"
+  else
+    _bad "$1 — 끊긴 실행이 0 으로 끝났다(가짜가 신호를 보내지 못했거나 부모 확인이 어긋났다)"
+  fi
+}
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_SIGNAL_AT=build _release_run --apply
+_release_expect_signalled_rc "release 빌드 중 끊김"
+_expect_text "이 실행이 붙인 release 태그 ${RELEASE_TAG} 를 거뒀다" "release 빌드 중 끊김 — 태그를 거둔다"
+_release_expect_prune_n 1 "release 빌드 중 끊김 — 빌드를 시작했으므로 한 번 거둔다(종료 코드가 0 이어도)"
+_release_expect_prune_after_rm "release 빌드 중 끊김"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_RELEASE_SIGNAL_AT=gate _release_run --apply
+_release_expect_signalled_rc "release 게이트 중 끊김"
+_release_expect_prune_n 2 "release 게이트 중 끊김 — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
+_release_expect_prune_after_rm "release 게이트 중 끊김"
+if [ ! -e "$RELEASE_STATE/releases/$RELEASE_TAG.manifest" ]; then
+  _ok "release 게이트 중 끊김 — manifest 가 없다(태그만 남는 막다른 상태를 trap 이 거둔 그 갈래다)"
 else
-  _bad "release 빌드 실패 — 거두기가 태그 거둠보다 앞이거나 없다(마지막 image rm ${release_rm_last} · 마지막 거두기 ${release_prune_last})"
+  _bad "release 게이트 중 끊김 — manifest 가 놓였다"
 fi
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6315,9 +6426,25 @@ _expect_rc 1 "release 디스크 가드 — 붙어 있는 볼륨 둘 가운데 �
 _expect_text '/mnt/fixd 의 여유가 1MB' "release 디스크 가드 — 멈춘 사유가 **그 볼륨**을 이름으로 든다"
 _expect_no_text '/mnt/fixc 의 여유가' "release 디스크 가드 — 성한 볼륨을 사유로 들지 않는다"
 
+# **공백 든 볼륨 이름**(vr F-6). 실제 `df -Pm` 은 source 이름의 공백을 그대로 찍어 열을 민다 — 여유를
+# 앞에서 넷째 칸으로 읽으면 Used(여기서는 964535)를 여유로 읽어 문턱을 넘긴다. 낮은 여유가 **거절**되는
+# 것으로 잰다(통과를 재면 그 변이가 같은 답을 낸다).
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_SOURCE='my share' FAKE_DF_AVAIL=100 _release_run --apply
+_expect_rc 1 "release 디스크 가드 — 볼륨 이름에 공백이 있어도 여유를 바르게 읽어 거절한다"
+_expect_text '여유가 100MB 로 문턱 12288MB 아래다' "release 디스크 가드 — 그 거절이 **여유** 칸의 값을 든다(Used 를 읽는 판은 통과한다)"
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 그 거절도 빌드 앞에서 끝난다"
+
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_DF_AVAIL=- _release_run --apply
 _expect_rc 2 "release 디스크 가드 — 여유를 수로 읽지 못하면 판정 불가(2)다"
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 그 판정 불가도 빌드 앞에서 끝난다"
+
+# **`df` 가 비영으로 끝나는 갈래**(vr F-9 — 이것이 없어 `|| true` 를 걷는 변이가 초록이었다).
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+FAKE_DF_RC=1 _release_run --apply
+_expect_rc 2 "release 디스크 가드 — df 가 비영으로 끝나면 판정 불가(2)다"
+_expect_log '^df /mnt/fixc$' "release 디스크 가드 — 그 갈래도 df 를 실제로 불렀다(위 2 가 다른 사유가 아니다)"
 _expect_no_log 'compose .* build ' "release 디스크 가드 — 그 판정 불가도 빌드 앞에서 끝난다"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6326,6 +6453,29 @@ _expect_rc 2 "release 디스크 가드 — 마운트 정보를 읽지 못하면 
 _expect_text '마운트 정보를 읽지 못했다' "release 디스크 가드 — 그 사유를 읽는 파일과 함께 말한다"
 _expect_no_log '^df ' "release 디스크 가드 — 읽지 못한 마운트 정보로는 df 를 부르지 않는다"
 
+# **읽은 줄 0 은 「그런 마운트가 없다」가 아니다**(vr F-5 · cr M-1). `-r` 은 빈 파일도 디렉터리도
+# 지나므로, 읽은 줄을 세지 않으면 둘 다 「마운트 0 — 건너뛴다」가 되어 가드가 말없이 꺼진다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+BIDVECTOR_MOUNTINFO="$RELEASE_MI_EMPTY" _release_run --apply
+_expect_rc 2 "release 디스크 가드 — 빈 mountinfo 는 판정 불가(2)다(「마운트 0」으로 건너뛰지 않는다)"
+_expect_no_text 'Windows 볼륨 마운트 0' "release 디스크 가드 — 빈 파일을 「그런 마운트가 없다」로 읽지 않는다"
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 그 판정 불가도 빌드 앞에서 끝난다"
+
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+BIDVECTOR_MOUNTINFO="$RELEASE_MI_DIR" _release_run --apply
+_expect_rc 2 "release 디스크 가드 — mountinfo 자리가 디렉터리면 판정 불가(2)다"
+_expect_no_text 'Windows 볼륨 마운트 0' "release 디스크 가드 — 디렉터리를 「그런 마운트가 없다」로 읽지 않는다"
+_expect_no_log 'compose .* build ' "release 디스크 가드 — 그 판정 불가도 빌드 앞에서 끝난다"
+
+# **파서 표본 셋**(vr F-9). 선택 필드를 든 드라이브 줄은 **센다** · `aname=drvfs2` 와 9p 가 아닌 줄은
+# 세지 않는다. 판정은 df 를 **어느 경로에 불렀는가**로 — 문면이 아니다.
+_release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
+BIDVECTOR_MOUNTINFO="$RELEASE_MI_SAMPLES" _release_run --apply
+_expect_rc 0 "release 디스크 가드 — 표본 fixture 의 드라이브 하나로 통과한다"
+_expect_log '^df /mnt/fixopt$' "release 디스크 가드 — 선택 필드(shared:N · master:N)를 든 드라이브 줄을 **센다**(구분자 자리를 고정하는 판은 떨군다)"
+_expect_no_log '^df /mnt/fixsub$' "release 디스크 가드 — aname=drvfs2 는 세지 않는다(토큰 등식이지 부분 문자열이 아니다)"
+_expect_no_log '^df /mnt/fixext$' "release 디스크 가드 — fstype 이 9p 가 아니면 그 옵션을 들어도 세지 않는다"
+
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 BIDVECTOR_MOUNTINFO="$RELEASE_MI_NONE" _release_run --apply
 _expect_rc 0 "release 디스크 가드 — 드라이브 마운트가 0 이면 멈추지 않는다"
@@ -6333,13 +6483,22 @@ _expect_text 'Windows 볼륨 마운트 0' "release 디스크 가드 — 9p 라�
 _expect_no_log '^df ' "release 디스크 가드 — 그 갈래는 df 를 부르지 않는다"
 _expect_log 'compose .* build --no-cache ' "release 디스크 가드 — 그 갈래는 빌드까지 간다(건너뜀이 멈춤이 아니다)"
 
-# **이 절의 df 호출 대상이 fixture 볼륨뿐인가** — 하나라도 실제 마운트가 들어오면 이 장비의 여유
-# (2026-12-23 에 4.4GB)가 판정에 들어와 위 단언들이 **다른 사유로** 참·거짓이 된다.
+# **이 절의 df 호출 대상이 fixture 볼륨뿐인가** — 하나라도 실제 마운트가 들어오면 이 장비의 여유가
+# 판정에 들어와 위 단언들이 **다른 사유로** 참·거짓이 된다.
 release_df_targets="$(LC_ALL=C sort -u "$RELEASE_DF_LOG" | tr '\n' ' ')"
-if [ "$release_df_targets" = "/mnt/fixc /mnt/fixd " ]; then
-  _ok "release — 이 절의 df 호출 대상이 fixture 볼륨 둘뿐이다(이 장비의 실제 볼륨은 판정에 들어오지 않았다)"
+if [ "$release_df_targets" = "/mnt/fixc /mnt/fixd /mnt/fixopt " ]; then
+  _ok "release — 이 절의 df 호출 대상이 fixture 볼륨 셋뿐이다(이 장비의 실제 볼륨은 판정에 들어오지 않았다)"
 else
-  _bad "release — df 호출 대상 집합이 {${release_df_targets}} 다(fixture 둘이어야) — 실제 마운트가 판정에 들어왔다"
+  _bad "release — df 호출 대상 집합이 {${release_df_targets}} 다(fixture 셋이어야) — 실제 마운트가 판정에 들어왔다"
+fi
+# **가짜 df 가 거절한 호출이 있었는가.** 0 이어야 한다 — 하나라도 있으면 스크립트가 `-Pm -- <마운트>`
+# 가 아닌 꼴로 부른 것이고, 그 run 의 판정은 여유가 아니라 argv 때문에 갈린 것이다. 위 집합 등식이
+# 이 계수의 **양성 대조**다(거절만 했다면 집합이 비었을 것이다).
+release_df_rejected="$(command grep -c '' "$RELEASE_DF_REJECT_LOG" || true)"
+if [ "$release_df_rejected" = 0 ]; then
+  _ok "release — 가짜 df 가 거절한 호출이 0 이다(스크립트가 단위 플래그를 바꾸면 여기서 선다)"
+else
+  _bad "release — 가짜 df 가 ${release_df_rejected} 번 argv 를 거절했다: $(head -n1 "$RELEASE_DF_REJECT_LOG")"
 fi
 
 # **가짜 git 의 기대 루트는 그 트리다** — 래퍼가 `git -C "$BIDVECTOR_PROD_REPO_ROOT"` 를 부르고 그
