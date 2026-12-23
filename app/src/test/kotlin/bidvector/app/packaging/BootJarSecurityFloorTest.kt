@@ -2,6 +2,7 @@ package bidvector.app.packaging
 
 import io.kotest.assertions.withClue
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
@@ -9,19 +10,19 @@ import java.io.File
 import java.util.jar.JarFile
 
 /**
- * **보안 하한이 배포물에서 실제 효과를 냈는가**(M6/6E-2c D-6E2C-3, `OPEN-6E2B-DEPENDENCY-BUMP`).
+ * **배포물의 판이 선언과 맞는가**(D-6E2C-3).
  *
- * Boot 4.1.1 BOM 이 관리하는 tomcat·jackson 판에 수정판 있는 HIGH/CRITICAL 이 걸려 있고 Boot 4.1.x 는
- * 4.1.1 이 최신이라, 하한을 `platform()`·`constraints` 로 BOM 위에 얹었다. 그 선언이 **효과를 냈는지**는
- * 선언 자체가 말해 주지 않는다 — 이 모듈은 `io.spring.dependency-management` 를 적용하지 않아 Boot 3 의
- * `extra["tomcat.version"]` 관례가 무효인 것이 그 예다(형태는 멀쩡한데 아무것도 바뀌지 않는다).
+ * 주장이 두 종류이고 둘 다 **출하되는 바이트**(`bootJar` 의 `BOOT-INF/lib`)에서 읽는다 — 선언은
+ * 자기가 해석에 효과를 냈는지 말해 주지 않는다. 이 모듈이 `io.spring.dependency-management` 를
+ * 적용하지 않아 Boot 3 의 `extra["tomcat.version"]` 관례가 무효인 것이 그 예다(형태는 멀쩡한데
+ * 아무것도 바뀌지 않는다).
  *
- * 그래서 **출하되는 바이트**(`bootJar` 의 `BOOT-INF/lib`)에서 판을 읽는다. 기대값은 카탈로그가 빌드
- * 스크립트를 통해 넘기므로 값이 두 자리에 살지 않는다.
- *
- * **이 test 가 재는 것과 재지 않는 것**(알려진 제한 5): 재는 것은 「선언이 해석에 효과를 냈는가」 하나다.
- * 카탈로그 값을 내리면 기대값도 함께 내려가 여기는 초록이고, 그때 붉어지는 것은 **취약점 게이트**다
- * (그 CVE 가 되살아난다). 두 게이트가 짝으로만 닫힌다.
+ * ⓐ **하한의 효과** — guava 는 선언한 자리가 없어 `constraints` 하한이 유일한 지렛대다. 기대값은
+ *    카탈로그가 빌드 스크립트를 통해 넘기므로 값이 두 자리에 살지 않는다.
+ * ⓑ **가족의 정렬** — tomcat·jackson 의 판은 Boot BOM 이 관리한다. 기대값의 출처가 **배포물 자신**
+ *    이라 이 축이 막는 것은 **빌드 선언의 부분 편집이 만든 어긋난 가족**이다(한 좌표에만 하한을
+ *    얹거나 한 좌표만 빼는 편집). 취약한 판이 가족째 실리는 것은 막지 않는다 — 그 축은 취약점
+ *    게이트의 몫이고, 두 게이트가 **짝으로만** 닫힌다.
  */
 class BootJarSecurityFloorTest {
     private val bootJar =
@@ -50,13 +51,13 @@ class BootJarSecurityFloorTest {
      *
      * **이름을 정규식으로 쪼개지 않고, 대상 접두로 고른 뒤 나머지를 판으로 읽는다.** 탐욕 정규식으로
      * 쪼개면 `jackson-core-2.21.5-1.jar` 가 좌표 `jackson-core-2.21.5`·판 `1` 로 **분해에 성공**해 버려서,
-     * 대상과 좌표가 다르다는 이유로 조용히 빠진다 — 하한 미만 사본인데 초록이다. 접두로 고르면 그 이름은
+     * 대상과 좌표가 다르다는 이유로 조용히 빠진다 — 어긋난 사본인데 초록이다. 접두로 고르면 그 이름은
      * 판 `2.21.5-1` 로 읽혀 비교 집합에 들어온다.
      *
      * 나머지가 **숫자로 시작하지 않으면** 그것은 이 좌표의 판이 아니라 **다른 좌표**다
      * (`jackson-core-utils-1.0.jar` → `utils-1.0`). 그런 이름은 대상이 아니므로 버린다 — 오탐을 만들지
      * 않는다. 숫자로 시작하는데 판 모양을 벗어나는 이름만 **판독 실패**로 끊는다(조용히 버리면 아래
-     * 「하한 미만 사본 부재」가 그 이름 위에서 거짓이 된다).
+     * 단언들이 그 이름 위에서 거짓이 된다).
      */
     private fun versionsOf(
         artifact: String,
@@ -80,15 +81,27 @@ class BootJarSecurityFloorTest {
             .toSet()
     }
 
+    /**
+     * **셋이 한 판으로 정렬돼 있는가**. 기대값을 카탈로그가 아니라 배포물에서 가져오므로 가족째
+     * 올라가고 내려가는 것은 통과하고(그 축은 취약점 게이트가 진다) **갈라지는 것만** 붉는다.
+     *
+     * 좌표마다 판이 **정확히 하나**여야 한다 — 원소 0 은 그 좌표가 통째로 빠졌다는 뜻이고, 서블릿
+     * 컨테이너의 세 조각 가운데 하나가 사라지는 해석은 정렬이 아니라 배선이 깨진 신호다.
+     */
     @Test
-    fun `배포물의 tomcat-embed 세 좌표가 보안 하한 판이다`() {
+    fun `배포물의 tomcat-embed 세 좌표가 한 판으로 정렬돼 있다`() {
         val names = bundledJarNames()
         withClue("배포물의 BOOT-INF/lib 가 비어 있다 — 빈 목록 위의 '위반 0' 은 공허하다") {
             names.shouldNotBeEmpty()
         }
-        val expected = setOf(floor("tomcat"))
-        listOf("tomcat-embed-core", "tomcat-embed-el", "tomcat-embed-websocket").forEach { artifact ->
-            withClue(artifact) { versionsOf(artifact, names) shouldBe expected }
+        val perArtifact =
+            listOf("tomcat-embed-core", "tomcat-embed-el", "tomcat-embed-websocket")
+                .associateWith { versionsOf(it, names) }
+        perArtifact.forEach { (artifact, versions) ->
+            withClue("$artifact: 실린 판이 정확히 하나가 아니다 — $versions") { versions shouldHaveSize 1 }
+        }
+        withClue("tomcat-embed 세 좌표의 판이 갈렸다 — $perArtifact") {
+            perArtifact.values.toSet() shouldHaveSize 1
         }
     }
 
@@ -97,10 +110,9 @@ class BootJarSecurityFloorTest {
      *
      * grpc 가 전이로 끌어오고(`grpc-api`·`grpc-core`·`grpc-util` 이 `33.6.0-android` 를 선언 → Gradle
      * 변이체 선택이 그 모듈에서 `-jre` jar 를 고른다) **최신 grpc 도 같은 판을 선언**하므로 상향
-     * 지렛대가 `constraints` 하한뿐이다. 그 선언이 해석에 효과를 냈는지는 위 tomcat 과 같은 이유로
-     * 선언 자체가 말해 주지 않는다 — 배포물에서 읽는다.
+     * 지렛대가 `constraints` 하한뿐이다.
      *
-     * **기대는 집합 등식이다**(tomcat 과 같은 형태 — jackson 의 부분집합이 아니다). 좌표가 통째로
+     * **기대는 카탈로그 값과의 집합 등식이다** — 여기만 기대값이 배포물 밖에서 온다. 좌표가 통째로
      * 빠지면 RED 다: guava 는 grpc 가 요구하므로 사라지는 해석은 상향이 아니라 배선이 깨진 신호다.
      * 하한보다 **높은** 판이 실리는 것도 RED 이고, 그때 할 일은 이 하한을 치우는 것이다 — 조용히
      * 통과시키면 무력해진 선언이 남는다.
@@ -115,50 +127,55 @@ class BootJarSecurityFloorTest {
     }
 
     /**
-     * **jackson 은 두 축으로 잰다**(D-6E2C-8).
+     * **jackson 은 세 축으로 잰다**(D-6E2C-8).
      *
-     * ⓐ **카탈로그가 하한을 선언한 좌표**(`jackson-core`·`jackson-databind`)는 **접두와 무관하게 항상
-     *    대상**이다. 실린 판 집합이 **{jackson2 하한, jackson3 하한} 의 부분집합**이어야 한다 —
-     *    `jackson-databind-2.20.3.jar` 처럼 **minor 가 낮은 사본**은 `2.21.` 접두를 갖지 않으므로, 라인
-     *    접두만으로 대상을 고르면 조용히 빠진다(하한 미만인데 초록). 부분집합이라 **좌표가 통째로
-     *    빠지는 것은 허용**하고(Jackson 3 수렴은 바람직한 변화다) 하한 집합 밖의 판은 major 가 무엇이든
-     *    RED 다(`4.0.0` 처럼 하한을 선언하지 않은 major 도 포함).
-     * ⓑ **그 밖의 가족 원소**(`jackson-dataformat-yaml` 등)는 같은 `major.minor.` 라인 위에 있으면
-     *    하한과 같아야 한다. 라인 밖은 BOM 이 **독자 판**으로 핀하는 좌표라(실측: 2.21.7 BOM 이
-     *    `jackson-annotations` 를 `2.21` 로 핀한다) 카탈로그 하한과 비교할 대상이 아니다.
-     * ⓒ **대상 밖 원소는 통과할 때도 출력에 나열한다** — 실패 문면에만 적으면 초록인 회차에서 조용히
-     *    사라지고, 「무엇을 안 쟀는가」가 보이지 않는다.
+     * ⓐ **major 마다 판이 하나**다(`jackson-core`·`jackson-databind`). `jackson-databind-2.20.3.jar`
+     *    처럼 minor 가 낮은 사본이 같은 major 에 하나 더 실리면 그 자리에서 붉는다. 어느 major 가
+     *    실리는지는 묶지 않는다 — Jackson 3 수렴은 바람직한 변화다.
+     * ⓑ **`databind` 의 판 집합 ⊆ `core` 의 판 집합**이다. 둘은 `core` 의 API 로 묶여 있어 한쪽만
+     *    움직이는 편집이 어긋남의 전형이다. 부분집합이라 `databind` 가 통째로 빠지는 것은 허용하고
+     *    (`core` 만 남는 해석), `core` 가 없는데 `databind` 가 있으면 ⊄ 로 붉는다.
+     * ⓒ **그 밖의 가족 원소**(`jackson-dataformat-yaml` 등)는 실린 `core` 판과 같은 `major.minor.`
+     *    라인 위면 그 판과 같아야 한다. 라인 밖은 BOM 이 **독자 판**으로 핀하는 좌표라(실측: 2.21.x
+     *    BOM 이 `jackson-annotations` 를 `2.21` 로 핀한다) 비교할 대상이 아니다. **대상 밖 원소는
+     *    통과할 때도 출력에 나열한다** — 실패 문면에만 적으면 초록인 회차에서 조용히 사라지고
+     *    「무엇을 안 쟀는가」가 보이지 않는다.
      *
      * 안 재는 것(알려진 제한): core·databind **밖** 원소의 낮은 minor 사본과 독자 라인(annotations).
      * 그 축은 취약점 게이트가 진다 — 그 jar 에 CVE 가 나면 스캔이 붉어진다.
      */
     @Test
-    fun `배포물의 jackson 가족이 보안 하한 판이다`() {
+    fun `배포물의 jackson 가족이 한 판으로 정렬돼 있다`() {
         val names = bundledJarNames()
         withClue("배포물의 BOOT-INF/lib 가 비어 있다 — 빈 목록 위의 '위반 0' 은 공허하다") {
             names.shouldNotBeEmpty()
         }
-        val floors = mapOf("2" to floor("jackson2"), "3" to floor("jackson3"))
-        val declared = listOf("jackson-core", "jackson-databind")
+        val core = versionsOf("jackson-core", names)
+        val databind = versionsOf("jackson-databind", names)
+        withClue("jackson-core·jackson-databind 가 둘 다 없다 — 정렬의 기준이 없으면 '어긋남 0' 은 공허하다") {
+            (core + databind).shouldNotBeEmpty()
+        }
 
-        declared.forEach { artifact ->
-            val offFloor = versionsOf(artifact, names) - floors.values.toSet()
-            withClue("$artifact: 하한 집합 ${floors.values} 밖의 사본이 실렸다(좌표가 빠지는 것은 허용, 어긋나는 것은 아니다): $offFloor") {
-                offFloor.shouldBeEmpty()
+        mapOf("jackson-core" to core, "jackson-databind" to databind).forEach { (artifact, versions) ->
+            versions.groupBy { it.substringBefore('.') }.forEach { (major, perMajor) ->
+                withClue("$artifact: major $major 에 판이 둘 이상 실렸다 — $perMajor") { perMajor shouldHaveSize 1 }
             }
+        }
+        withClue("jackson-databind 의 판이 jackson-core 와 갈렸다 — core $core · databind $databind") {
+            (databind - core).shouldBeEmpty()
         }
 
         val offTarget = mutableListOf<String>()
         names
             .filter { it.startsWith("jackson-") }
             .mapNotNull { name -> splitArtifactVersion(name)?.let { name to it } }
-            .filterNot { (_, split) -> split.first in declared }
+            .filterNot { (_, split) -> split.first == "jackson-core" || split.first == "jackson-databind" }
             .forEach { (name, split) ->
-                val onLine = floors.values.firstOrNull { split.second.startsWith(it.substringBeforeLast('.') + ".") }
+                val onLine = core.firstOrNull { split.second.startsWith(it.substringBeforeLast('.') + ".") }
                 if (onLine == null) {
                     offTarget += name
                 } else {
-                    withClue("$name: 하한 $onLine 라인 위인데 하한과 다르다") { split.second shouldBe onLine }
+                    withClue("$name: jackson-core $onLine 와 같은 라인인데 판이 다르다") { split.second shouldBe onLine }
                 }
             }
         println("[BootJarSecurityFloorTest] 대상 밖 jackson 가족 원소(이 test 가 재지 않는다 — 취약점 게이트가 진다): $offTarget")

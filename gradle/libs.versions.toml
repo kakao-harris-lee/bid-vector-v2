@@ -1,7 +1,7 @@
 [versions]
 # 툴체인 — 고정 근거는 reports/evidence/m1/1a/scope.md 「D-1. 툴체인 고정」
 kotlin = "2.4.10"
-spring-boot = "4.1.1"
+spring-boot = "4.1.4"
 detekt = "2.0.0-alpha.6"
 ktlint = "1.8.0"
 ktlint-gradle = "14.2.0"
@@ -15,31 +15,7 @@ junit = "6.1.3"
 kotest = "6.2.4"
 coroutines = "1.10.2"
 
-# M6/6E-2c D-6E2C-3 — **보안 하한**(`OPEN-6E2B-DEPENDENCY-BUMP`). Boot 4.1.1 BOM 이 관리하는 판
-# (tomcat 11.0.24 · jackson2 2.21.5 · jackson3 3.1.5)에 **수정판이 나와 있는** HIGH/CRITICAL 이
-# 걸려 있는데 **Boot 4.1.x 는 4.1.1 이 최신**이라 BOM 판 올림으로는 닫히지 않는다. Boot 판을
-# 올리는 것(4.2.0-M2)은 이 slice 의 범위 밖이므로, BOM 위에 **하한 셋**을 얹는다.
-#
-# **여기를 내리면 무엇이 붉어지는가** — `app/src/test` 의 `BootJarSecurityFloorTest` 는 **아니다**.
-# 그 test 의 기대값이 바로 이 값이라 함께 내려가 초록이다(실측). 붉어지는 것은 **취약점 게이트**다:
-# 그 판에 걸린 HIGH/CRITICAL 이 되살아나 차단 후보로 돌아온다. test 가 지는 것은 「선언이 해석에
-# 효과를 냈는가」 하나이고, 두 게이트가 **짝으로만** 닫힌다(checklist 알려진 제한 5).
-#
-# chore(2026-12-22) — `CVE-2026-118028`(CRITICAL · `tomcat-embed-core` · 수정판 `11.0.29`)로
-# `11.0.26` → `11.0.30`. **이 블록 첫 문단의 두 전제는 낡았다**(그날 Maven Central 에서 확인):
-# 「4.1.1 이 최신」은 4.1.2 가 나온 2026-10-22 부터 아니고 지금 4.1.x 의 최신은 4.1.4 다 ·
-# 「(4.2.0-M2)」의 4.2 는 안정판이 됐다(4.2.1). 4.1.4 와 4.2.1 의 BOM 은 둘 다 tomcat `11.0.30` ·
-# jackson `2.21.9`/`3.1.9` 를 든다.
-# `11.0.30` 을 고른 사유는 **정렬**이다. 해석은 높은 쪽을 고르므로 낮은 하한이 Boot 판 올림을 막지는
-# 않는다 — 붉어지는 것은 `BootJarSecurityFloorTest` 의 집합 등식이다(BOM 이 하한을 넘는 날 기대와 실린
-# 판이 갈린다 · 실측: Boot 4.1.4 + 하한 `11.0.29` → 실린 판 `11.0.30` · 그 test 붉음). jackson 둘은
-# 이미 그 BOM 아래다 — Boot 판 올림과 하한 셋 걷기는 별도 slice 다(`OPEN-6E2C-BOOT-FLOOR-SUNSET` ·
-# 표적 판은 열린 결정).
-tomcat = "11.0.30"
-jackson2 = "2.21.7"
-jackson3 = "3.1.7"
-
-# chore(2026-10-28) — **보안 하한의 넷째 좌표**(guava). 취약점 DB 갱신(2026-10-27T19:17Z)으로
+# chore(2026-10-28) — **보안 하한의 유일한 좌표**(guava). 취약점 DB 갱신(2026-10-27T19:17Z)으로
 # `CVE-2026-102554`(HIGH, 수정판 33.7.2)가 앱 이미지 bootJar 의 `guava-33.6.0-jre.jar` 에 잡혔다.
 #
 # 이 좌표는 **선언한 자리가 없다** — grpc 가 전이로 끌어온다(`io.grpc:grpc-api`·`grpc-core`·
@@ -47,14 +23,16 @@ jackson3 = "3.1.7"
 # 고른다. 그래서 캐시 디렉터리 이름과 jar 이름이 다르고, 스캐너가 읽는 쪽은 jar 이름이다).
 #
 # **소유 의존을 올려도 닫히지 않는다**(2026-10-28 실측, 처방을 가른 자리): 1.84.0(현재)·1.84.3·
-# **1.85.1(최신)** 이 모두 같은 `33.6.0-android` 를 선언한다. 그래서 위 tomcat 과 **같은 형태**로
-# BOM·전이 선언 위에 하한을 얹는다 — 지렛대가 그것뿐이다.
+# **1.85.1(최신)** 이 모두 같은 `33.6.0-android` 를 선언한다. 그래서 BOM·전이 선언 위에 `app` 의
+# `constraints` 로 하한을 얹는다 — 지렛대가 그것뿐이다.
 #
 # 접미가 `-jre` 인 이유: guava 는 판마다 `-jre`/`-android` 둘로 갈리고 우리가 출하하는 jar 는 `-jre`
 # 쪽이다. 스캐너의 수정판 표기(`33.7.2`)는 그 정규화다.
 #
-# **여기를 내리면 무엇이 붉어지는가** — 위 tomcat 블록과 같다: `BootJarSecurityFloorTest` 는 기대값이
-# 이 값이라 함께 내려가 초록이고, 붉어지는 것은 취약점 게이트다. 두 게이트가 **짝으로만** 닫힌다.
+# **여기를 내리면 무엇이 붉어지는가** — `app/src/test` 의 `BootJarSecurityFloorTest` 는 **아니다**.
+# 그 test 의 기대값이 바로 이 값이라 함께 내려가 초록이다(실측). 붉어지는 것은 **취약점 게이트**다:
+# 그 판에 걸린 HIGH 가 되살아나 차단 후보로 돌아온다. test 가 지는 것은 「선언이 해석에 효과를
+# 냈는가」 하나이고, 두 게이트가 **짝으로만** 닫힌다.
 guava = "33.7.2-jre"
 
 # ADR 0005 가 채택한 운영 라이브러리
@@ -151,18 +129,9 @@ spring-boot-jdbc = { module = "org.springframework.boot:spring-boot-jdbc" }
 # 관리한다. 이 좌표는 `compatibilitySmoke.expectedModules` 에도 등재돼야 해석·컴파일·로드가
 # 실제로 재진다(app/build.gradle.kts).
 hikaricp = { module = "com.zaxxer:HikariCP" }
-# M6/6E-2c D-6E2C-3 — 보안 하한의 좌표. jackson 은 **가족 전체**를 한 선언으로 정렬해야 해
-# (core·databind·annotations·dataformat 이 각자 버전을 갖는다) BOM 을 `platform()` 으로 얹고,
-# tomcat 은 세 좌표뿐이라 `constraints` 로 하한만 건다. 둘 다 Boot BOM 을 **대체하지 않는다** —
-# Gradle 이 제약 가운데 높은 판을 고르므로 그 밖의 좌표는 Boot 가 관리하던 그대로다.
-jackson2-bom = { module = "com.fasterxml.jackson:jackson-bom", version.ref = "jackson2" }
-jackson3-bom = { module = "tools.jackson:jackson-bom", version.ref = "jackson3" }
 # chore(2026-10-28) — 선언한 자리가 없는 전이 좌표에 하한만 거는 자리(위 `guava` 블록에 사유).
 # 어느 모듈도 이것을 `implementation` 으로 끌어오지 않는다 — `app` 의 `constraints` 전용이다.
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
-tomcat-embed-core = { module = "org.apache.tomcat.embed:tomcat-embed-core", version.ref = "tomcat" }
-tomcat-embed-el = { module = "org.apache.tomcat.embed:tomcat-embed-el", version.ref = "tomcat" }
-tomcat-embed-websocket = { module = "org.apache.tomcat.embed:tomcat-embed-websocket", version.ref = "tomcat" }
 spring-boot-test = { module = "org.springframework.boot:spring-boot-test" }
 # Boot 4.1 모듈 재편(실측, 2026-09-19) — `TestRestTemplate`이 `spring-boot-test`에서
 # 이 좌표(`org.springframework.boot.resttestclient.TestRestTemplate`)로 옮겼다. 위
@@ -179,7 +148,7 @@ flyway-core = { module = "org.flywaydb:flyway-core" }
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 micrometer-core = { module = "io.micrometer:micrometer-core" }
 # Testcontainers 2.x 가 좌표를 바꿨다 — 1.x 의 `org.testcontainers:postgresql` 은 1.21.4 에서 멈췄고
-# Boot 4.1.1 BOM 이 끌어오는 testcontainers-bom 2.0.5 는 `testcontainers-postgresql` 을 관리한다.
+# Boot 4.1.4 BOM 이 끌어오는 testcontainers-bom 2.0.5 는 `testcontainers-postgresql` 을 관리한다.
 testcontainers-postgresql = { module = "org.testcontainers:testcontainers-postgresql" }
 # M3/3D — JUnit 5 확장(`@Testcontainers`/`@Container`) 좌표. `testcontainers-postgresql` 은
 # 컨테이너 정의만 주고 JUnit 라이프사이클 통합은 이 모듈이 따로 갖는다. Testcontainers 2.x 는
@@ -206,7 +175,7 @@ grpc-api = { module = "io.grpc:grpc-api" }
 protobuf-java = { module = "com.google.protobuf:protobuf-java" }
 
 # M1/1B-c ④ corpus 소비 테스트(app/src/test)가 `fixtures/manifest.yaml` 을 읽는다. 버전을 적지
-# 않는다 — Boot 4.1.1 BOM 이 관리하고(`org.yaml:snakeyaml:2.6`, 실측 2026-09-05) app 의 test
+# 않는다 — Boot 4.1.4 BOM 이 관리하고(`org.yaml:snakeyaml:2.6`, 실측 2026-09-05) app 의 test
 # classpath 에 이미 transitively 해석돼 있다(Boot 의 `application.yml` 지원 경로). domain
 # 모듈이 아니라 `moduleDependencyGate` 의 `group.forbidden` 대상도 아니다.
 snakeyaml = { module = "org.yaml:snakeyaml" }
