@@ -14,15 +14,15 @@ import java.util.jar.JarFile
  *
  * 주장이 두 종류이고 둘 다 **출하되는 바이트**(`bootJar` 의 `BOOT-INF/lib`)에서 읽는다 — 선언은
  * 자기가 해석에 효과를 냈는지 말해 주지 않는다. 이 모듈이 `io.spring.dependency-management` 를
- * 적용하지 않아 Boot 3 의 `extra["tomcat.version"]` 관례가 무효인 것이 그 예다(형태는 멀쩡한데
- * 아무것도 바뀌지 않는다).
+ * 적용하지 않아 Boot 3 의 BOM 속성 덮어쓰기 관례가 통째로 무효인 것이 그 예다(실측 — 형태는
+ * 멀쩡한데 아무것도 바뀌지 않는다).
  *
  * ⓐ **하한의 효과** — guava 는 선언한 자리가 없어 `constraints` 하한이 유일한 지렛대다. 기대값은
  *    카탈로그가 빌드 스크립트를 통해 넘기므로 값이 두 자리에 살지 않는다.
  * ⓑ **가족의 정렬** — tomcat·jackson 의 판은 Boot BOM 이 관리한다. 기대값의 출처가 **배포물 자신**
- *    이라 이 축이 막는 것은 **빌드 선언의 부분 편집이 만든 어긋난 가족**이다(한 좌표에만 하한을
- *    얹거나 한 좌표만 빼는 편집). 취약한 판이 가족째 실리는 것은 막지 않는다 — 그 축은 취약점
- *    게이트의 몫이고, 두 게이트가 **짝으로만** 닫힌다.
+ *    이라 이 축이 막는 것은 **빌드 선언의 부분 편집이 만든 어긋난 가족**이다. 가족**째** 움직이는
+ *    편집은 막지 않고, 부분 편집 가운데도 막지 못하는 꼴이 있다 — 어느 것이 그 꼴인지는 각 test 의
+ *    「안 재는 것」이 든다. 그 축은 취약점 게이트의 몫이고, 두 게이트가 **짝으로만** 닫힌다.
  */
 class BootJarSecurityFloorTest {
     private val bootJar =
@@ -86,7 +86,10 @@ class BootJarSecurityFloorTest {
      * 올라가고 내려가는 것은 통과하고(그 축은 취약점 게이트가 진다) **갈라지는 것만** 붉는다.
      *
      * 좌표마다 판이 **정확히 하나**여야 한다 — 원소 0 은 그 좌표가 통째로 빠졌다는 뜻이고, 서블릿
-     * 컨테이너의 세 조각 가운데 하나가 사라지는 해석은 정렬이 아니라 배선이 깨진 신호다.
+     * 컨테이너의 세 조각 가운데 하나가 사라지는 해석은 정렬이 아니라 배선이 깨진 신호다. 그 가지가
+     * 없으면 셋이 **모두** 빠진 배포물이 「집합 하나」로 통과한다.
+     *
+     * 안 재는 것(알려진 제한): 셋이 **함께** 움직임 · 넷째 `tomcat-embed-*` 좌표가 생기는 것(이름 열거).
      */
     @Test
     fun `배포물의 tomcat-embed 세 좌표가 한 판으로 정렬돼 있다`() {
@@ -127,21 +130,28 @@ class BootJarSecurityFloorTest {
     }
 
     /**
-     * **jackson 은 세 축으로 잰다**(D-6E2C-8).
+     * **jackson 은 세 축으로 잰다**(D-6E2C-8 · 계약 갱신 ①). 기호는 이 메서드 안에서만 쓴다 —
+     * 클래스 KDoc 의 ⓐⓑ 는 다른 갈래(하한 ↔ 정렬)다.
      *
-     * ⓐ **major 마다 판이 하나**다(`jackson-core`·`jackson-databind`). `jackson-databind-2.20.3.jar`
-     *    처럼 minor 가 낮은 사본이 같은 major 에 하나 더 실리면 그 자리에서 붉는다. 어느 major 가
-     *    실리는지는 묶지 않는다 — Jackson 3 수렴은 바람직한 변화다.
-     * ⓑ **`databind` 의 판 집합 ⊆ `core` 의 판 집합**이다. 둘은 `core` 의 API 로 묶여 있어 한쪽만
+     * ① **major 마다 판이 하나**다(`jackson-core`·`jackson-databind`). 어느 major 가 실리는지는 묶지
+     *    않는다 — Jackson 3 수렴은 바람직한 변화다.
+     * ② **`databind` 의 판 집합 ⊆ `core` 의 판 집합**이다. 둘은 `core` 의 API 로 묶여 있어 한쪽만
      *    움직이는 편집이 어긋남의 전형이다. 부분집합이라 `databind` 가 통째로 빠지는 것은 허용하고
-     *    (`core` 만 남는 해석), `core` 가 없는데 `databind` 가 있으면 ⊄ 로 붉는다.
-     * ⓒ **그 밖의 가족 원소**(`jackson-dataformat-yaml` 등)는 실린 `core` 판과 같은 `major.minor.`
-     *    라인 위면 그 판과 같아야 한다. 라인 밖은 BOM 이 **독자 판**으로 핀하는 좌표라(실측: 2.21.x
-     *    BOM 이 `jackson-annotations` 를 `2.21` 로 핀한다) 비교할 대상이 아니다. **대상 밖 원소는
-     *    통과할 때도 출력에 나열한다** — 실패 문면에만 적으면 초록인 회차에서 조용히 사라지고
-     *    「무엇을 안 쟀는가」가 보이지 않는다.
+     *    (`core` 만 남는 해석), `core` 가 없는데 `databind` 가 있으면 ⊄ 로 붉는다. 둘 다 없어도
+     *    붉는다 — 기준 없는 「어긋남 0」은 공허하다.
+     * ③ **그 밖의 가족 원소**(`jackson-dataformat-yaml` 등)는 **같은 major 의 실린 `core` 판과 같아야
+     *    한다**. 대조를 `major.minor.` 라인으로 좁히면 minor 를 옮기는 편집이 「라인 밖」으로 빠져나가
+     *    초록이었다 — 수정판이 다음 minor 에만 있는 날 두 좌표에만 하한을 얹는 편집이 그 꼴이다.
      *
-     * 안 재는 것(알려진 제한): core·databind **밖** 원소의 낮은 minor 사본과 독자 라인(annotations).
+     * **대상 밖은 둘뿐이고 통과 회차에도 출력에 나열한다**(실패 문면에만 적으면 초록인 회차에서 조용히
+     * 사라져 「무엇을 안 쟀는가」가 보이지 않는다).
+     *  - 그 major 의 `core` 가 실리지 않은 원소 — 견줄 기준이 없다.
+     *  - **판이 두 토막**인 원소. BOM 이 `jackson-annotations` 를 `2.21` 처럼 독자 체계로 핀한다(실측).
+     *    가르는 것은 **토막 수**이지 문자열 접두가 아니다 — `2.21` 은 `2.21.9` 의 접두라 접두로는 둘이
+     *    갈리지 않는다.
+     *
+     * 안 재는 것(알려진 제한): 가족 **전체**가 함께 움직임(하향·`-1` 꼬리) · 선언하지 않은 major 의
+     * 사본이 `core`·`databind` **짝으로** 더해짐 · 한 major 에서 `databind` 만 빠짐 · 위 대상 밖 둘.
      * 그 축은 취약점 게이트가 진다 — 그 jar 에 CVE 가 나면 스캔이 붉어진다.
      */
     @Test
@@ -157,7 +167,7 @@ class BootJarSecurityFloorTest {
         }
 
         mapOf("jackson-core" to core, "jackson-databind" to databind).forEach { (artifact, versions) ->
-            versions.groupBy { it.substringBefore('.') }.forEach { (major, perMajor) ->
+            versions.groupBy(::majorOf).forEach { (major, perMajor) ->
                 withClue("$artifact: major $major 에 판이 둘 이상 실렸다 — $perMajor") { perMajor shouldHaveSize 1 }
             }
         }
@@ -165,21 +175,28 @@ class BootJarSecurityFloorTest {
             (databind - core).shouldBeEmpty()
         }
 
+        val coreByMajor = core.associateBy(::majorOf)
         val offTarget = mutableListOf<String>()
         names
             .filter { it.startsWith("jackson-") }
             .mapNotNull { name -> splitArtifactVersion(name)?.let { name to it } }
             .filterNot { (_, split) -> split.first == "jackson-core" || split.first == "jackson-databind" }
             .forEach { (name, split) ->
-                val onLine = core.firstOrNull { split.second.startsWith(it.substringBeforeLast('.') + ".") }
-                if (onLine == null) {
+                val expected = coreByMajor[majorOf(split.second)]
+                if (expected == null || segmentCount(split.second) < 3) {
                     offTarget += name
                 } else {
-                    withClue("$name: jackson-core $onLine 와 같은 라인인데 판이 다르다") { split.second shouldBe onLine }
+                    withClue("$name: 같은 major 의 jackson-core 는 $expected 다") { split.second shouldBe expected }
                 }
             }
         println("[BootJarSecurityFloorTest] 대상 밖 jackson 가족 원소(이 test 가 재지 않는다 — 취약점 게이트가 진다): $offTarget")
     }
+
+    /** `2.21.9` → `2`. */
+    private fun majorOf(version: String): String = version.substringBefore('.')
+
+    /** `.` 으로 센 토막 수 — `2.21` 은 둘, `2.21.9` 와 `2.21.9-1` 은 셋이다. */
+    private fun segmentCount(version: String): Int = version.split('.').size
 
     /**
      * `jackson-dataformat-yaml-2.21.7.jar` → (`jackson-dataformat-yaml`, `2.21.7`).
