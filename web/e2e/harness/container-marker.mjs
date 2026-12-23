@@ -5,6 +5,8 @@
 import { spawnSync } from 'node:child_process';
 import { linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
+import { removeContainerArgs } from './container-volume.mjs';
+
 export const CONTAINER_PREFIX = 'bidvector-7e1-journey-';
 
 /** 이름 규약(접두 + 16진 여덟 자)에 **정확히** 맞는가. 빈 값·공백·남이 쓴 내용은 표지가 아니다. */
@@ -104,7 +106,7 @@ export function reapStaleContainer(marker, { dryRun = false, run = spawnSync, lo
     .map((one) => one.trim())
     .filter((one) => one !== '');
   if (ids.length > 0 && !dryRun) {
-    run('docker', ['rm', '-f', ...ids], { stdio: 'ignore' });
+    run('docker', removeContainerArgs(ids), { stdio: 'ignore' });
   }
   return ids;
 }
