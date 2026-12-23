@@ -6096,7 +6096,7 @@ chmod +x "$T/release-bin/df"
 # `$PPID` 가 조부모가 되어 엉뚱한 것을 죽인다.
 # 자리는 **PATH 밖**이다(cr R-5) — `$T/release-bin` 은 가짜 **명령**이 사는 자리이고, `source` 전용
 # 파일을 거기 섞으면 다음 저자가 실행 권한을 붙일 틈이 남는다.
-install -d -m 0755 "$T/release-lib"
+install -d -m 0755 "$T/release-lib" || _die "가짜 함수 자리를 만들지 못했다 — 판정 불가" 2
 FAKE_SIGNAL_LIB="$T/release-lib/_fake-signal.sh"
 cat > "$FAKE_SIGNAL_LIB" <<'FAKESIGNAL'
 _fake_signal_release() {
@@ -6170,13 +6170,23 @@ _release_fixture() { # <current release|-> <그 manifest 의 git_sha|->
 #           닫으면 읽는 쪽이 사라진다 — 경합이 없다(`3<>` 는 막히지 않는다). 쓰기가 SIGPIPE 를 받으므로
 #           `_on_exit` 의 `trap '' PIPE` 만이 trap 을 끝까지 돌게 한다.
 #
-# **읽는 쪽이 정말 없는지는 쓰기로 확인해 실행 로그에 적는다**(양성 대조). 뒤 확인은 할 수 없다 —
-# 읽는 쪽이 없는 FIFO 를 쓰기로 **여는** 것은 EPIPE 가 아니라 **막힘**이다(그래서 위 `3<>` 가 필요하다).
-# 확인 자체는 PIPE 를 무시한 채 하고 아이에게는 **기본 처리**로 넘긴다 — 끊긴 터미널의 release 가
-# 그 상태다. 이 대조가 없으면 `mkfifo` 가 조용히 실패해 stderr 가 보통 파일이 된 판과 구별되지 않는다.
+# **두 꼴 다 「쓰기가 정말 거절되는가」를 쓰기로 확인해 실행 로그에 적는다**(양성 대조 · vr R2-2 · R2-1).
+# 뒤 확인은 할 수 없다 — 읽는 쪽이 없는 FIFO 를 쓰기로 **여는** 것은 EPIPE 가 아니라 **막힘**이다
+# (그래서 `3<>` 가 필요하다). 대조가 없으면 재지정이 조용히 성한 stderr 가 된 판(`/dev/full` 이
+# `/dev/null` 로 바뀌거나 `mkfifo` 가 실패해 보통 파일이 된 판)과 구별되지 않는다.
+#
+# **FIFO 꼴은 띄우는 자리가 SIGPIPE 의 처분을 기본으로 세운다**(vr R2-1 · 계약 갱신 3). bash 는
+# **시작할 때 이미 무시된 신호를 `trap - PIPE` 로 되돌리지 못한다**(실측: `SigIgn` 에 PIPE 비트가
+# 남는다 · `env --default-signal=PIPE` 로는 0 이 된다). SIGPIPE 를 무시한 채 하네스를 띄운 환경
+# (CI 러너가 그랬다)에서는 그래서 이 run 이 다른 종료 코드로 끝났고, 그 환경에서는 `trap '' PIPE` 를
+# 걷은 변이도 그 한 단언만 붉어 **잠금이 느슨해진다**. 처분을 여기서 세우면 두 환경이 같아진다.
 RELEASE_WRAP=()
-RELEASE_WRAP_FULL=(bash -c 'exec "$@" 2>/dev/full' _)
-RELEASE_WRAP_EPIPE=(bash -c 'set -e
+RELEASE_WRAP_FULL=(bash -c 'set -e
+  exec 2>/dev/full
+  if printf "probe\n" >&2; then printf "full-probe-wrote\n" >> "${SHIM_LOG:?}"
+  else printf "full-probe-failed\n" >> "${SHIM_LOG:?}"; fi
+  exec "$@"' _)
+RELEASE_WRAP_EPIPE=(env --default-signal=PIPE bash -c 'set -e
   rm -f "$1"; mkfifo "$1"; [ -p "$1" ]
   exec 3<>"$1"; exec 2>"$1"; exec 3>&-
   trap "" PIPE
@@ -6392,7 +6402,7 @@ _release_expect_signalled_rc() { # <이름>
   if [ "$RUN_RC" -ne 0 ]; then
     _ok "$1 — 끊긴 실행이 0 이 아닌 종료 코드로 끝났다(관측 ${RUN_RC} · 그 값 자체는 계약이 등재만 한 것이다)"
   else
-    _bad "$1 — 끊긴 실행이 0 으로 끝났다(가짜가 신호를 보내지 못했거나 부모 확인이 어긋났다)"
+    _bad "$1 — 끊긴 실행이 0 으로 끝났다(신호 run 이면 가짜가 보내지 못했거나 부모 확인이 어긋났다)"
   fi
 }
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6441,6 +6451,7 @@ _expect_no_log '^docker image rm ' "release 거두기 실패 — 그 실패가 �
 # (D-2 의 「거두기의 실패는 release 의 판정을 바꾸지 않는다」 위반).
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_PRUNE_RC=1 _release_run_deadstderr full --apply
+_expect_log '^full-probe-failed$' "release 거두기 실패 + 죽은 stderr — stderr 쓰기가 정말 거절된다(양성 대조 — 재지정이 조용히 성한 자리가 된 판과 가른다)"
 _expect_rc 0 "release 거두기 실패 + 죽은 stderr — 경고 줄을 쓰지 못해도 release 의 판정을 바꾸지 않는다"
 _release_expect_prune_n 1 "release 거두기 실패 + 죽은 stderr — 거두기를 한 번 불렀다(위 0 이 「부르지 않았다」가 아니다)"
 _expect_no_log '^docker image rm ' "release 거두기 실패 + 죽은 stderr — 태그를 거두지 않는다(실패로 끝나지 않았다)"
@@ -6455,21 +6466,25 @@ fi
 # 코드도 갈린다 — 끊긴 trap 은 원래 코드 대신 1 을 낸다.
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr full --apply
+_expect_log '^full-probe-failed$' "release 빌드 실패 + 죽은 stderr — stderr 쓰기가 정말 거절된다"
 _expect_rc 7 "release 빌드 실패 + 죽은 stderr — compose 빌드의 종료 코드를 그대로 낸다(trap 이 끊기면 1 이 된다)"
 _release_expect_prune_n 1 "release 빌드 실패 + 죽은 stderr — 쓴 것이 있으므로 한 번 거둔다"
 _release_expect_prune_after_rm "release 빌드 실패 + 죽은 stderr"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr full --apply
+_expect_log '^full-probe-failed$' "release 게이트 실패 + 죽은 stderr — stderr 쓰기가 정말 거절된다"
 _expect_rc 1 "release 게이트 실패 + 죽은 stderr — 게이트의 종료 코드 1 을 그대로 낸다"
 _release_expect_prune_n 2 "release 게이트 실패 + 죽은 stderr — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번"
 _release_expect_prune_after_rm "release 게이트 실패 + 죽은 stderr"
 
 # **읽는 쪽이 없는 FIFO** — 위 둘과 달리 쓰기가 **신호**로 거절된다(SIGPIPE). trap 의 `trap '' PIPE`
 # 만이 이 갈래를 끝까지 돌게 한다(`set +e` 는 EPIPE 를 돌려받은 뒤의 일이고, 신호는 그 앞에서 셸을
-# 죽인다). 두 run 의 **종료 코드가 갈리는 것이 그 차이를 그대로 보인다**: 빌드 실패는 첫 stderr 쓰기가
-# trap 안이라 고친 뒤 7 로 끝나고(고치기 전에는 141 이었다 — 실측), 게이트 실패는 `_die` 의 안내가
-# trap **앞**이라 셸이 거기서 SIGPIPE 로 죽어 141 로 끝난다(고치기 전과 같다 · stderr 가 살아 있었다면 1).
+# 죽인다). 빌드 실패는 첫 stderr 쓰기가 trap 안이라 고친 뒤 **빌드의 종료 코드로** 끝나고(고치기 전에는
+# 141 이었다 — 실측), 게이트 실패는 `_die` 의 안내가 trap **앞**이라 셸이 거기서 SIGPIPE 로 죽는다.
+# **끊긴 실행의 종료 코드 값 자체는 등식으로 박지 않는다**(계약 갱신 3 — 계약이 등재만 한 값이다).
+# 그 자리의 잠금은 거두기 수와 차례이고, 빌드 자리의 「빌드의 종료 코드」는 끊김이 아니라 **통과**의
+# 단언이라 등식 그대로 둔다(PIPE 무시를 걷는 변이는 그 자리를 141 로 만들어 붉는다).
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_COMPOSE_BUILD_RC=7 _release_run_deadstderr epipe --apply
 _expect_log '^epipe-probe-failed$' "release 빌드 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다(양성 대조 — 보통 파일이 된 판과 가른다)"
@@ -6480,7 +6495,7 @@ _release_expect_prune_after_rm "release 빌드 실패 + SIGPIPE"
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
 FAKE_RELEASE_HYGIENE_RC=1 _release_run_deadstderr epipe --apply
 _expect_log '^epipe-probe-failed$' "release 게이트 실패 + 읽는 쪽 없는 FIFO — stderr 쓰기가 정말 거절된다"
-_expect_rc 141 "release 게이트 실패 + SIGPIPE — trap **앞**의 안내에서 셸이 죽는다(stderr 가 살아 있었다면 1 이다)"
+_release_expect_signalled_rc "release 게이트 실패 + SIGPIPE — trap **앞**의 안내에서 셸이 죽는다"
 _release_expect_prune_n 2 "release 게이트 실패 + SIGPIPE — 빌드 직후 한 번 · 태그를 거둔 뒤 한 번(trap 은 끝까지 돈다)"
 
 _release_fixture "$RELEASE_CURRENT" "$PREV_SHA"
@@ -6594,13 +6609,14 @@ _expect_log 'compose .* build --no-cache ' "release 디스크 가드 — 그 갈
 # 도구 전수에서 `awk`·`df` 를 빼는 변이가 초록이었다. 그 축을 재려면 PATH 에서 그 하나만 빼야 한다 —
 # 스냅숏추출 절의 「`jq` 가 아예 없는 갈래」와 같은 틀이다. 가짜 `df` 가 `$T/release-bin` 에 살므로
 # 가짜 `docker`·`git`·`df` 도 **이 자리에서 골라** 링크한다(앞에 `release-bin` 을 두면 `df` 가 돌아온다).
-# 목록은 「도구 전수까지 가는 길」이 쓰는 바이너리다(`prod-env.sh` 의 source 와 인자 파싱). 그 길이
-# 하나를 더 쓰게 되면 이 단언이 **다른** 사유로 붉는다 — 문면까지 재므로 거짓 초록은 아니다.
+# 목록은 「도구 전수까지 가는 길」이 쓰는 바이너리다(`prod-env.sh` 의 source 와 인자 파싱 — `readlink`
+# 도 그 source 시점 최상위에서 돈다, cr N-2). 그 길이 하나를 더 쓰게 되면 이 단언이 **다른** 사유로
+# 붉는다 — 문면까지 재므로 거짓 초록은 아니다.
 _release_mk_toolpath() { # <뺄 도구> → 그 도구만 없는 PATH 디렉터리
   local skip="$1" d="$T/release-tools-no-$1" t p
-  install -d -m 0755 "$d"
+  install -d -m 0755 "$d" || _die "도구 PATH fixture 를 만들지 못했다: ${d} — 판정 불가" 2
   for t in docker git df; do [ "$t" = "$skip" ] || ln -sf "$T/release-bin/$t" "$d/$t"; done
-  for t in bash sh env dirname basename cat sed awk tr sort comm head tail cut wc printf grep jq date; do
+  for t in bash sh env dirname basename cat sed awk tr sort comm head tail cut wc printf grep jq date readlink; do
     [ "$t" = "$skip" ] || { p="$(command -v "$t" 2>/dev/null)" || continue; ln -sf "$p" "$d/$t"; }
   done
   printf '%s\n' "$d"
