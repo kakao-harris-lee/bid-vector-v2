@@ -165,22 +165,26 @@ git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases
 셸에 남아 있으면 **남의 태그를 지운다**(같은 까닭으로 가드는 쓰는 자리마다 선다. 중간 변수에 한 번만 걸면
 대화형 셸에서 그 대입이 거절될 때 **앞의 값이 그대로 남아** 쓰인다).
 **확인과 삭제가 한 덩어리인 것도 요점이다** — 따로면 트리를 이미 되돌린 뒤에 블록을 통째로 붙여 넣은 실행에서
-확인 줄이 컨테이너 이름을 내도 다음 줄이 멈추지 않는다(cr R-2 · vr R5).
+확인 줄이 컨테이너 이름을 내도 다음 줄이 멈추지 않는다(cr R-2 · vr R5). 같은 까닭으로 **확인 명령이 실패해도
+지우지 않는다** — 실패한 확인의 **빈 출력**이 「쓰는 컨테이너 없음」으로 읽혀 삭제가 돌았다(vr R2-3). 그래서
+`|| echo` 가 그 자리를 채우고, 안내 줄은 「있다」와 「확인이 실패했다」를 가르지 않고 **둘 다 멈춤 사유로** 읽는다.
 
 ```bash
 REL_SHA="$(git rev-parse --short=12 HEAD)"   # 새 셸이다 — 트리를 되돌리기 전에 읽는다
 USED="$(for s in app web proxy ml-serving; do
   docker ps -a --filter "ancestor=bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}" \
-    --format '{{.Names}}'; done)"
-if [ -n "$USED" ]; then echo "지우지 않는다 — 그 태그를 쓰는 컨테이너가 있다: $USED"; else
+    --format '{{.Names}}' || echo "확인 실패: $s"; done)"
+if [ -n "$USED" ]; then echo "지우지 않는다 — 확인이 비지 않았다(그 태그를 쓰는 컨테이너가 있거나 확인이 실패했다): $USED"; else
   for s in app web proxy ml-serving; do
     docker image rm "bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}"; done
 fi
 ```
 
 **이미 현행 release 의 커밋으로 되돌린 뒤라면** HEAD 가 현행 release 를 가리켜 이 블록은 운영 중인 태그를 확인하고
-(컨테이너 이름이 나와) 지우지 않고 멈춘다. 그때는 첫 줄 대신 **끊긴 release 의 커밋**(그때 당겼던 `main` 의 것)
-12 자를 `REL_SHA=` 에 손으로 넣고 둘째 줄부터 친다.
+(컨테이너 이름이 나와) 지우지 않고 멈춘다. **그 멈춤은 그 태그를 쓰는 컨테이너가 남아 있을 때만이다**(cr N-1) —
+복구 중에 `compose down` 을 했거나 컨테이너를 지웠으면 확인이 비어 블록이 **현행 release 의 태그 넷을 지우고**,
+그러면 반입·되돌림이 manifest 의 이미지 ID 를 대조하다 선다. 그러므로 **되돌린 뒤라면 반드시** 첫 줄 대신
+**끊긴 release 의 커밋**(그때 당겼던 `main` 의 것) 12 자를 `REL_SHA=` 에 손으로 넣고 둘째 줄부터 친다.
 
 그리고 실패 때와 같이 트리를 현행 release 의 커밋으로 되돌린다(바로 위 `git checkout --detach` 명령).
 
