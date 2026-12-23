@@ -1,4 +1,4 @@
-실측 HEAD: 55b0382bb4d72de83796648c9fdcf0b8bbfbecf7
+실측 HEAD: ff8b68133a415f62f9b64e0fa0f8791693915353
 
 # rollback — chore journey-volume-leak
 
@@ -17,8 +17,7 @@ git restore --source=985574552af9a9776af1f241f25061ff4d5dc9e4 --staged --worktre
   web/e2e/harness/container-volume.mjs \
   web/e2e/harness/container-volume.test.mjs \
   web/e2e/harness/journey-up.mjs \
-  web/scripts/check-journey-results.mjs \
-  web/scripts/journey-run-begin.mjs
+  web/scripts/check-journey-results.mjs
 ```
 
 머지 뒤라면 그 PR 의 머지 커밋을 revert 한다.
@@ -41,11 +40,11 @@ git restore --source=985574552af9a9776af1f241f25061ff4d5dc9e4 --staged --worktre
 | 확인 | 결과 |
 |---|---|
 | ① 복원 명령 | exit 0 |
-| ② 복원이 바꾼 것 | `D 2 · M 6` — 새 모듈 둘이 사라지고 고친 여섯이 base 로 |
+| ② 복원이 바꾼 것 | `D 2 · M 5` — 새 모듈 둘이 사라지고 고친 다섯이 base 로 |
 | ③ `git diff <base> -- <경로들>` | **0 바이트**(빈 출력) |
 | ③b 복원 목록 등식 | `comm -23`·`comm -13` 둘 다 빈 출력 |
 | ④ 되돌린 트리의 하네스 unit test — `npx vitest run e2e/harness` | `6 files / 119 passed`, exit 0 |
-| 트리 동일성 | 고친 여섯은 blob 해시가 base 와 같고, 새 둘은 **base 에도 되돌린 트리에도 없다**(②의 `D` 와 ③의 빈 출력이 같은 사실을 두 축으로 낸다) |
+| 트리 동일성 | 고친 다섯은 blob 해시가 base 와 같고, 새 둘은 **base 에도 되돌린 트리에도 없다**(②의 `D` 와 ③의 빈 출력이 같은 사실을 두 축으로 낸다) |
 
 `node_modules` 는 이 worktree 의 것을 `cp -al` 로 걸어 썼다(clone 에 `npm ci` 를 다시 돌리지 않는다).
 clone 은 측정 뒤 지웠다.
@@ -54,5 +53,5 @@ clone 은 측정 뒤 지웠다.
 
 실측 HEAD 는 이 slice 의 **마지막 산출물 커밋**이고, 그 뒤 커밋은 이 evidence 디렉터리뿐이다.
 판정 SHA 와의 유효성은 verifier 가 다음 둘로 본다:
-`git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 여덟 경로>` 가 빈 출력인가와
+`git diff --name-only <실측 HEAD>..<판정 SHA> -- <위 일곱 경로>` 가 빈 출력인가와
 `git rev-list --merges <실측 HEAD>..<판정 SHA>` 가 빈 출력인가.
