@@ -136,6 +136,10 @@ REL="rel-$(git rev-parse --short=12 HEAD)"
   - **멈추면 그 볼륨을 Windows 쪽에서 비운다.** WSL 안에서 파일을 지워도 그 볼륨의 여유는 늘지 않는다 —
     2026-12-23 에는 오히려 줄었다(51GB 를 지우는 동안 1.35GB). 가상 디스크를 줄이는 것(`wsl --shutdown` 뒤 압축)은
     **운영 정지가 따르는 운영자 작업**이다.
+  - **걸린 볼륨이 가상 디스크의 것이 아닐 수 있다** — 가드는 붙어 있는 볼륨 각각을 **대신** 잴 뿐이고 어느 것이
+    가상 디스크를 담았는지 알지 못한다(멈춤 문면도 그것을 단언하지 않는다). 드라이브가 둘 이상 붙어 있고 가상
+    디스크와 무관한 쪽이 걸렸으면, 그 볼륨을 비우거나 WSL 에서 떼어 낸 뒤 다시 돌린다. 문턱과 대상을 넘기는
+    플래그는 없다.
 
 **release 가 실패했을 때.** 게이트가 멈추면 태그는 스크립트가 거두지만 **`<저장소>` 는 방금 당긴 새 커밋에 남는다**.
 주기 러너는 「HEAD == 현행 release 의 커밋」을 단언하므로 그대로 두면 다음 타이머부터 전제 실패(3)로 선다
@@ -154,9 +158,16 @@ git checkout --detach "$(sed -n 's/^git_sha=//p' "/var/lib/bidvector-v2/releases
 그 태그의 manifest 가 상태 디렉터리에 **없음**(위 명령이 읽는 같은 자리다)과 그 태그를 쓰는 컨테이너가 **없음**을
 확인한 뒤다.
 
+끊긴 뒤의 셸에는 §2 첫 블록의 태그 변수가 없다. 그래서 이 블록이 커밋을 **다시 읽고**, 읽지 못하면 쓰는 자리마다
+멈춘다 — 빈 이름으로는 필터가 `ancestor=bidvector/app:` 가 되어 「넷 다 빈 출력」 확인이 공허하게 참이 된다.
+트리를 되돌리기 **전에** 쳐야 한다(이 자리에서는 HEAD 가 아직 끊긴 release 의 커밋이다). 멈춤 가드를 커밋 값에
+거는 것이 요점이다 — 태그 변수에 걸면 `rel-` 만 남은 값이 「비어 있지 않다」로 읽히고, 앞 release 의 값이 그
+셸에 남아 있으면 **남의 태그를 지운다**.
+
 ```bash
-for s in app web proxy ml-serving; do docker ps -a --filter "ancestor=bidvector/$s:$REL" --format '{{.Names}}'; done  # 넷 다 빈 출력이어야 한다
-for s in app web proxy ml-serving; do docker image rm "bidvector/$s:$REL"; done
+REL_SHA="$(git rev-parse --short=12 HEAD)"   # 새 셸이다 — 트리를 되돌리기 전에 읽는다
+for s in app web proxy ml-serving; do docker ps -a --filter "ancestor=bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다 — 끊긴 release 의 커밋 위인지 본다}" --format '{{.Names}}'; done  # 넷 다 빈 출력이어야 한다
+for s in app web proxy ml-serving; do docker image rm "bidvector/$s:rel-${REL_SHA:?HEAD 를 읽지 못했다}"; done
 ```
 
 그리고 실패 때와 같이 트리를 현행 release 의 커밋으로 되돌린다(바로 위 `git checkout --detach` 명령).
