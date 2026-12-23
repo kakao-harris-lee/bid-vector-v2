@@ -20,6 +20,11 @@
 # trivy 가 있어야 한다 — 없으면 판정 불가로 멈추고, `--accept-no-vuln-scan` 일 때만 계속하며 manifest 에
 # `vuln=not-run` 을 적는다(반입 preflight 가 그 줄을 경고로 보인다). allowlist 만료가 14일 안이면 멈춘다
 # (7F-local vr F-5 — 만료가 오면 네 스캔이 모두 붉다).
+# 디스크: 빌드 갈래는 **짓기 전에** 붙어 있는 Windows 볼륨(9p · `aname=drvfs`)의 여유를 재고 문턱
+# 아래면 아무것도 바꾸기 전에 멈춘다(2026-12-22 에 그 볼륨이 차서 WSL 이 통째로 끊겼다 — 운영 47분
+# 정지). 읽는 자리는 `BIDVECTOR_MOUNTINFO`(기본 `/proc/self/mountinfo`)이고 멈추면 할 일은 그 볼륨을
+# **Windows 쪽에서** 비우는 것이다(runbook §2). 지은 뒤에는 `docker builder prune --force` 로 죽은 빌드
+# 캐시를 거둔다 — 거두기의 실패는 release 의 판정과 종료 코드를 바꾸지 않는다.
 # 실패하면 현행 release 의 커밋과 HEAD 가 다를 때만 되돌리는 명령을 stderr 로 안내한다.
 # 주기 러너의 전제 실패를 막을 `git checkout --detach <현행 release 의 git_sha>` 를 보인다.
 # 트리는 운영자가 옮기며, 이 안내의 실패는 원래 종료 코드를 바꾸지 않는다.
@@ -42,6 +47,10 @@ declare -A HYGIENE_POLICY=(
 declare -A VULN_KIND=([app]=app [web]=web [proxy]=proxy [ml-serving]=ml-serving)
 VULN_POLICY=config/quality/vuln-policy.properties
 ALLOWLIST_MIN_DAYS=14
+# 끊긴 자리 약 4GB + 캐시 없는 빌드 한 번의 쓰기 2.76GB 의 **두 배** + 같은 장비의 다른 쓰기 몫 2GB.
+# 두 배인 까닭은 WSL 안의 쓰기와 그 볼륨이 줄어드는 양의 관계를 확인하지 못했기 때문이다 — WSL 안에서
+# **지울 때도** 그 볼륨이 줄었다(2026-12-23: 51GB 를 지우는 동안 여유가 1.35GB 더 줄었다).
+DISK_FLOOR_MB=12288
 MIGRATION_DIR=adapters/src/main/resources/db/migration
 # 이 스크립트는 반입·되돌림의 상태 잠금을 **잡지 않는다** — 쓰는 것이 `releases/<태그>.manifest`
 # 하나뿐이고 그 이름은 실행마다 다르며 `mv` 로 원자적으로 놓인다(같은 태그의 중복은 preflight 가
@@ -49,6 +58,18 @@ MIGRATION_DIR=adapters/src/main/resources/db/migration
 
 _die() { echo "prod-release: $1" >&2; exit "${2:-1}"; }
 _plan() { echo "  [계획] $*"; }
+
+# 캐시 없는 빌드 한 번이 빌드 캐시에 레코드 47 개 · 2.76GB 를 쓰고 그 가운데 이미지가 참조하지 않는
+# 2.33GB 가 다시 쓰이지 않은 채 남는다(2026-12-21·22 두 번 같은 값 — 가장 큰 것은 proxy 의 `go build`
+# 단계 1.62GB). 그것을 거두는 docker 의 자동 정리는 문턱이 가상 디스크 크기(1TB)에서 나와 이 장비에서는
+# 돈 적이 없고 57.4GB · 1208 레코드가 쌓여 있었다.
+# **`--all` 을 붙이지 않는다** — 이미지가 참조하는 층은 남긴다(2026-12-23 이 장비에서 이 명령을 돌린 뒤
+# 남은 3.38GB 가 전부 공유 층이었고 이미지 목록은 그대로였다).
+# 부르는 자리가 둘(빌드 성공 직후 · 실패 trap 의 태그 거둠 뒤)이라 함수다.
+_prune_build_cache() {
+  docker builder prune --force \
+    || echo "prod-release: 빌드 캐시를 거두지 못했다 — release 의 판정과 종료 코드는 그대로다. 손으로: docker builder prune --force" >&2
+}
 
 _advise_tree_restore() {
   local current manifest release_sha head
@@ -73,6 +94,9 @@ _on_exit() {
     for svc in "${SERVICES[@]}"; do docker image rm "bidvector/${svc}:${TAG}" >/dev/null 2>&1 || true; done
     echo "prod-release: 실패(exit ${rc}) — 이 실행이 붙인 release 태그 ${TAG} 를 거뒀다. 원인을 고친 뒤 **같은 태그로 다시** 돌릴 수 있다" >&2
   fi
+  # **태그를 거둔 뒤**라야 그 이미지의 층이 「쓰이지 않는 것」이 되어 함께 거둬진다. 짓지 않은 실행
+  # (`--source-tag` · dry-run · preflight 에서 멈춘 것)은 거둘 것이 없으므로 부르지 않는다.
+  if [ "$rc" -ne 0 ] && [ "$BUILD_STARTED" -eq 1 ]; then _prune_build_cache; fi
   if [ "$rc" -ne 0 ]; then _advise_tree_restore || true; fi
   return "$rc"
 }
@@ -93,6 +117,7 @@ done
 [[ "$TAG" =~ ^[a-z0-9][a-z0-9._-]{0,62}$ ]] || _die "release 태그 형식이 아니다(소문자·숫자·._-)" 2
 [ "$TAG" != "local" ] || _die "release 태그로 local 을 쓰지 않는다 — 개발 레인의 재생 태그다" 2
 RELEASE_TAGGED=0
+BUILD_STARTED=0
 trap _on_exit EXIT
 for t in docker git jq; do command -v "$t" >/dev/null 2>&1 || _die "$t 가 필요하다" 2; done
 
@@ -167,6 +192,38 @@ mapfile -t MIGRATIONS < <(git ls-tree --name-only "HEAD:${MIGRATION_DIR}" | grep
 [ "${#MIGRATIONS[@]}" -gt 0 ] || _die "마이그레이션 목록이 비었다 — 경로가 틀렸다(판정 불가)" 2
 echo "  커밋 ${GIT_SHA:0:12} · 마이그레이션 ${#MIGRATIONS[@]}개 · 출처 $([ -n "$SOURCE_TAG" ] && echo "source-tag:${SOURCE_TAG}" || echo build)"
 
+# 가상 디스크가 놓인 볼륨의 여유 — **빌드 갈래만**이고 무거운 쓰기 **앞**이다(dry-run 도 같은 판정을
+# 낸다: 그 판정이 「지금 지어도 되는가」의 답이다).
+#
+# 그 볼륨의 여유는 WSL 안에서 보이지 않으므로 **붙어 있는 Windows 볼륨 마운트**의 여유로 대신 잰다.
+# 판정은 **줄 전체 정규식이 아니라 필드**로 한다 — mountinfo 는 구분자 `-` 뒤 첫 필드가 fstype 이고
+# 셋째가 super 옵션이다. 토큰 등식이라 같은 장비의 `aname=drivers` 9p(드라이브가 아니라 WSL 드라이버
+# 마운트다)는 세지 않는다. 읽는 자리가 인자가 아니라 환경인 것은 `BIDVECTOR_MEMINFO` 와 같은 까닭이다 —
+# 가드의 거절 갈래를 재려면 판정이 그 장비의 상태에 기대지 않아야 한다.
+if [ -z "$SOURCE_TAG" ]; then
+  MOUNTINFO="${BIDVECTOR_MOUNTINFO:-/proc/self/mountinfo}"
+  [ -r "$MOUNTINFO" ] || _die "마운트 정보를 읽지 못했다: ${MOUNTINFO} — 가상 디스크가 놓인 볼륨의 여유를 판정할 수 없다" 2
+  mapfile -t WIN_MOUNTS < <(awk '
+    { sep = 0
+      for (i = 7; i <= NF; i++) if ($i == "-") { sep = i; break }
+      if (sep == 0 || sep + 3 > NF) next
+      if ($(sep + 1) != "9p") next
+      n = split($(sep + 3), o, /[,;]/)
+      for (j = 1; j <= n; j++) if (o[j] == "aname=drvfs") { print $5; next }
+    }' "$MOUNTINFO")
+  if [ "${#WIN_MOUNTS[@]}" -eq 0 ]; then
+    echo "  Windows 볼륨 마운트 0 — 디스크 여력 검사를 건너뛴다(WSL 이 아니거나 볼륨이 붙어 있지 않다)"
+  else
+    for m in "${WIN_MOUNTS[@]}"; do
+      free_mb="$(df -Pm -- "$m" 2>/dev/null | awk 'NR == 2 { print $4 }' || true)"
+      [[ "$free_mb" =~ ^[0-9]+$ ]] || _die "${m} 의 여유 용량을 수로 읽지 못했다('${free_mb}') — 판정 불가" 2
+      [ "$free_mb" -ge "$DISK_FLOOR_MB" ] \
+        || _die "${m} 의 여유가 ${free_mb}MB 로 문턱 ${DISK_FLOOR_MB}MB 아래다 — 이 볼륨이 차면 WSL 이 통째로 끊긴다(2026-12-22). 그 볼륨을 **Windows 쪽에서** 비운 뒤 다시(runbook §2)" 1
+      echo "  Windows 볼륨 ${m} · 여유 ${free_mb}MB · 문턱 ${DISK_FLOOR_MB}MB"
+    done
+  fi
+fi
+
 if [ -n "$SOURCE_TAG" ]; then
   for svc in "${SERVICES[@]}"; do
     docker image inspect "bidvector/${svc}:${SOURCE_TAG}" >/dev/null 2>&1 || _die "원본 이미지가 없다: bidvector/${svc}:${SOURCE_TAG}" 2
@@ -180,6 +237,7 @@ if [ "$APPLY" -eq 0 ]; then
   else
     _plan "./gradlew --no-daemon :app:bootJar"
     _plan "BIDVECTOR_RELEASE_TAG=${TAG} ${BIDVECTOR_PROD_COMPOSE[*]} --env-file <운영 env> build --no-cache ${SERVICES[*]}"
+    _plan "docker builder prune --force"
   fi
   for svc in "${SERVICES[@]}"; do _plan "위생 게이트 bidvector/${svc}:${TAG}"; done
   # `A && for …` 가 아니라 `if`다 — 이 꼴이 블록의 마지막 명령이 되면 `set -e` 아래에서 dry-run 이
@@ -209,7 +267,11 @@ else
   # 실재하지 않는 프로필을 계획으로 찍는다.
   # 2026-12-18: 러너는 캐시 없이 짓고 release 는 캐시의 낡은 OS 꾸러미 layer 를 꺼내, 같은 커밋의
   # 스캔이 초록인데 release 게이트가 붉었다 — 캐시 없이 짓는 값은 이 장비에서 70 초 남짓이다(실측).
+  # 빌드가 **시작되면** 거둘 것이 생긴다 — 그 명령이 실패로 끝나도 그렇다. 그래서 표시는 앞에 선다
+  # (`:app:bootJar` 은 빌드 캐시에 쓰지 않으므로 그 실패는 여기에 닿지 않는다).
+  BUILD_STARTED=1
   BIDVECTOR_RELEASE_TAG="$TAG" "${BIDVECTOR_PROD_COMPOSE[@]}" --env-file "$ENVF" build --no-cache "${SERVICES[@]}"
+  _prune_build_cache
 fi
 
 echo "== 게이트"
