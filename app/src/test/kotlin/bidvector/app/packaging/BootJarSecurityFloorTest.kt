@@ -141,7 +141,8 @@ class BootJarSecurityFloorTest {
      *    붉는다 — 기준 없는 「어긋남 0」은 공허하다.
      * ③ **그 밖의 가족 원소**(`jackson-dataformat-yaml` 등)는 **같은 major 의 실린 `core` 판과 같아야
      *    한다**. 대조를 `major.minor.` 라인으로 좁히면 minor 를 옮기는 편집이 「라인 밖」으로 빠져나가
-     *    초록이었다 — 수정판이 다음 minor 에만 있는 날 두 좌표에만 하한을 얹는 편집이 그 꼴이다.
+     *    초록이었다. 가족을 가르는 것은 **일부만 낮은 판으로 묶는** 편집이다 — 하한을 얹어 **올리는**
+     *    편집은 가족이 함께 올라가 정렬된 채 초록이다(실측).
      *
      * **대상 밖은 둘뿐이고 통과 회차에도 출력에 나열한다**(실패 문면에만 적으면 초록인 회차에서 조용히
      * 사라져 「무엇을 안 쟀는가」가 보이지 않는다).
@@ -151,8 +152,11 @@ class BootJarSecurityFloorTest {
      *    갈리지 않는다.
      *
      * 안 재는 것(알려진 제한): 가족 **전체**가 함께 움직임(하향·`-1` 꼬리) · 선언하지 않은 major 의
-     * 사본이 `core`·`databind` **짝으로** 더해짐 · 한 major 에서 `databind` 만 빠짐 · 위 대상 밖 둘.
-     * 그 축은 취약점 게이트가 진다 — 그 jar 에 CVE 가 나면 스캔이 붉어진다.
+     * 사본이 `core` **단독으로, 또는 `databind` 와 짝으로** 더해짐 · 한 major 에서 `databind` 만 빠짐 ·
+     * 위 대상 밖 둘. 그 축은 취약점 게이트가 진다 — 그 jar 에 CVE 가 나면 스캔이 붉어진다.
+     *
+     * 거꾸로 **정당한 배포물이 붉는 자리도 있다**(오늘 배포물에는 없다 — 상류의 네 토막 수정판 등).
+     * 열거와 그날 할 일은 scope.md 「알려진 제한」이 든다.
      */
     @Test
     fun `배포물의 jackson 가족이 한 판으로 정렬돼 있다`() {
@@ -171,7 +175,10 @@ class BootJarSecurityFloorTest {
                 withClue("$artifact: major $major 에 판이 둘 이상 실렸다 — $perMajor") { perMajor shouldHaveSize 1 }
             }
         }
-        withClue("jackson-databind 의 판이 jackson-core 와 갈렸다 — core $core · databind $databind") {
+        withClue(
+            "jackson-databind 의 판이 jackson-core 와 갈렸다 — core $core · databind $databind. " +
+                "상류가 한쪽만 수정판(네 토막)을 냈으면 이 test 를 함께 고친다",
+        ) {
             (databind - core).shouldBeEmpty()
         }
 
