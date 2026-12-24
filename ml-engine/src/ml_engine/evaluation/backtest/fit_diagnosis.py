@@ -317,24 +317,38 @@ def _groups(
             )
         )
     if folded:
-        reports.append(_folded_report(folded, folded_pairs))
+        reports.append(
+            _counts_only(
+                GroupKind.OTHER_RANGE_PAIRS, folded, folded_pair_count=folded_pairs
+            )
+        )
     return tuple(reports)
 
 
-def _folded_report(folded: Sequence[AdmittedNotice], pair_count: int) -> GroupReport:
-    """하한에 못 미쳐 접힌 쌍들 — 계수만 남긴다(값을 내면 건별 값이 된다)."""
+def _counts_only(
+    kind: GroupKind,
+    notices: Sequence[AdmittedNotice],
+    *,
+    begin_rate: float | None = None,
+    end_rate: float | None = None,
+    folded_pair_count: int | None = None,
+) -> GroupReport:
+    """하한에 못 미치는 군 — **계수만** 남긴다(값을 내면 건별 값이 된다, H-2).
+
+    G-6 의 불일치는 계수이므로 여기서도 낸다(cr r1 L-4) — 계약 G-6 의 「값이 다른 공고의
+    수를 군마다 내고」는 접힌 군에도 걸린다. 비는 것은 분모를 바꾼 **요약** 쪽이다."""
     return GroupReport(
-        kind=GroupKind.OTHER_RANGE_PAIRS,
-        begin_rate=None,
-        end_rate=None,
-        folded_pair_count=pair_count,
-        notice_count=len(folded),
-        agency_variety=_agency_variety(folded),
+        kind=kind,
+        begin_rate=begin_rate,
+        end_rate=end_rate,
+        folded_pair_count=folded_pair_count,
+        notice_count=len(notices),
+        agency_variety=_agency_variety(notices),
         positions=None,
         placement=None,
         draws=None,
         uniformity=None,
-        denominator=None,
+        denominator=DenominatorSummary(_mismatch(notices), None),
         references=None,
         axes=(),
     )
@@ -348,7 +362,10 @@ def _report(
     begin_rate: float | None = None,
     end_rate: float | None = None,
 ) -> GroupReport:
-    measured = len(notices) >= context.constants.min_sample_count
+    if len(notices) < context.constants.min_sample_count:
+        # 하한은 **값 칸 전부**에 걸린다(계약 갱신 ②) — 앞 판은 기준 대조만 껐고 평균 ·
+        # 구간 비율 · 분위수는 그대로 나갔다(건수가 한둘인 군에서 그것은 건별 값이다).
+        return _counts_only(kind, notices, begin_rate=begin_rate, end_rate=end_rate)
     values = _positions(notices)
     prices = diagnose_prices(
         notices,
@@ -363,13 +380,13 @@ def _report(
         folded_pair_count=None,
         notice_count=len(notices),
         agency_variety=_agency_variety(notices),
-        positions=_summary(values, context, measured=measured),
+        positions=_summary(values, context),
         placement=prices.placement,
         draws=prices.draws,
         uniformity=prices.uniformity,
-        denominator=_denominator(notices, context, kind=kind, measured=measured),
-        references=_references(values, context, measured=measured),
-        axes=_axes(notices, context) if measured else (),
+        denominator=_denominator(notices, context, kind=kind),
+        references=_references(values, context),
+        axes=_axes(notices, context),
     )
 
 
@@ -378,45 +395,45 @@ def _positions(notices: Sequence[AdmittedNotice]) -> np.ndarray | None:
     return None if isinstance(values, FitRejectionReason) else values
 
 
-def _summary(
-    values: np.ndarray | None, context: _Context, *, measured: bool
-) -> PositionSummary | None:
+def _summary(values: np.ndarray | None, context: _Context) -> PositionSummary | None:
+    """요약은 **하한을 넘은 군에서만** 불린다 — 기준 대조를 끄는 갈래가 없다(계약 갱신 ②
+    뒤로 하한 아래의 군은 요약 자체를 내지 않는다)."""
     if values is None:
         return None
     return summarize_positions(
         values,
-        context.stratified if measured else None,
+        context.stratified,
         bin_count=context.constants.reserve_price_count,
     )
 
 
 def _references(
-    values: np.ndarray | None, context: _Context, *, measured: bool
+    values: np.ndarray | None, context: _Context
 ) -> ReferenceComparison | None:
-    if values is None or not measured:
+    if values is None:
         return None
     return compare_references(
         values, stratified=context.stratified, unstratified=context.unstratified
     )
 
 
+def _mismatch(notices: Sequence[AdmittedNotice]) -> int:
+    """두 출처의 기초금액이 다른 공고 수 — **계수**라 접힌 군에도 낸다(계약 G-6)."""
+    return sum(not item.base_amount_matches for item in notices)
+
+
 def _denominator(
-    notices: Sequence[AdmittedNotice],
-    context: _Context,
-    *,
-    kind: GroupKind,
-    measured: bool,
+    notices: Sequence[AdmittedNotice], context: _Context, *, kind: GroupKind
 ) -> DenominatorSummary:
     """분모를 **투찰 시점** 기초금액으로 바꾼 사본에 같은 정규화 함수를 다시 건다 —
     식을 두 번 적지 않는다. 바꾼 요약은 좁은 군·넓은 군에만 낸다(계약 G-6)."""
-    mismatch = sum(not item.base_amount_matches for item in notices)
     if kind not in (GroupKind.NARROW, GroupKind.WIDE):
-        return DenominatorSummary(mismatch, None)
+        return DenominatorSummary(_mismatch(notices), None)
     replaced = tuple(
         replace(item, opening_base_amount=item.base_amount) for item in notices
     )
     return DenominatorSummary(
-        mismatch, _summary(_positions(replaced), context, measured=measured)
+        _mismatch(notices), _summary(_positions(replaced), context)
     )
 
 
@@ -447,7 +464,7 @@ def _axis(
 def _bucket(
     value: str, members: Sequence[AdmittedNotice], context: _Context
 ) -> AxisBucket:
-    summary = _summary(_positions(members), context, measured=True)
+    summary = _summary(_positions(members), context)
     return AxisBucket(
         value=value,
         notice_count=len(members),

@@ -66,6 +66,8 @@ _MIN_SAMPLE_COUNT = 30
 출하 값(200)을 쓰면 합성 모집단이 전부 「그 밖」으로 접혀 아무것도 재지 못한다."""
 
 _POPULATION = 60
+_QUARTILE_POINTS = (0.25, 0.5, 0.75)
+"""분위수의 점 셋 — 「분위수가 있다」를 길이로도 보기 위해 test 쪽에 따로 적는다."""
 _OPENED_DAYS = ("2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19")
 
 
@@ -525,6 +527,21 @@ def test_the_other_bucket_floor_folds_the_groups_below_it(
     assert folded[0].notice_count == _POPULATION * 2
     assert folded[0].folded_pair_count == 2
     assert folded[0].positions is None
+    assert folded[0].denominator.mismatch_count == 0
+    assert folded[0].denominator.bid_time_positions is None
+    assert _group(diagnosis, GroupKind.ALL).positions is not None, (
+        "전체 군(120건)은 하한 61 위다 — 접기가 과하면 이 단언이 먼저 붉어진다"
+    )
+    for kind in (GroupKind.NARROW, GroupKind.WIDE):
+        # 하한 아래의 군은 **값 칸 전부**가 빈다(cr r1 M-1 · vr r1 H-1 ②) — 앞 판은 이 셋에
+        # 접기를 걸지 않아 건수 60 짜리 군이 평균 · 구간 비율 · 분위수를 그대로 냈다.
+        group = _group(diagnosis, kind)
+        assert group.positions is None, kind
+        assert group.placement is None, kind
+        assert group.draws is None, kind
+        assert group.uniformity is None, kind
+        assert group.references is None, kind
+        assert group.axes == (), kind
 
 
 # ── G-9 — 다른 축 × 범위 군 ──────────────────────────────────────────────────
@@ -580,6 +597,114 @@ def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(
         stdev(expected), rel=1e-12
     )
     assert bucket.ks_statistic != pytest.approx(bucket.position_mean, rel=1e-6)
+
+
+_MATCHED = 40
+_UNMATCHED = 20
+"""한 군 안의 두 모집단 — 맞은 공고와 맞지 않은 공고. 군의 건수(60)와 둘 다 다르게 둬서
+하한이 **어느 모집단에** 걸리는지가 갈린다."""
+
+
+def _mixed_rows(label: str) -> list[dict[str, Any]]:
+    """같은 군(반폭 0.02) 안에서 맞은 공고와 맞지 않은 공고를 섞는다."""
+    return _rows(
+        f"{label}-matched",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MATCHED,
+    ) + _rows(
+        f"{label}-unmatched",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_UNMATCHED,
+        planned_shift=5000.0,
+    )
+
+
+@pytest.mark.parametrize("offset", (0, 1))
+def test_the_draw_difference_quartiles_need_their_own_population(
+    offset: int, policy: StrategyBacktestPolicy
+) -> None:
+    """G-5 — 차의 분위수는 **맞지 않은 공고**가 하한 이상일 때만 낸다(vr r1 H-1 ①).
+
+    한 건이면 그 「분위수」 셋이 모두 그 공고의 원 단위 차다(H-2). 경계 양쪽을 함께 재서
+    부등호의 방향을 잠근다 — 군(60건)은 두 경우 모두 하한 위다."""
+    group = _group(
+        _diagnosis(
+            _mixed_rows(f"g5-{offset}"), policy, min_sample_count=_UNMATCHED + offset
+        ),
+        GroupKind.ALL,
+    )
+    assert group.draws.notice_count == _MATCHED + _UNMATCHED
+    assert group.draws.matched_rate is not None
+    if offset == 0:
+        assert group.draws.difference_quartiles is not None
+        assert len(group.draws.difference_quartiles) == len(_QUARTILE_POINTS)
+        return
+    assert group.draws.difference_quartiles is None
+
+
+@pytest.mark.parametrize("offset", (0, 1))
+def test_the_uniformity_needs_the_matched_population(
+    offset: int, policy: StrategyBacktestPolicy
+) -> None:
+    """G-7 — 순위의 분포는 **맞은 공고**가 하한 이상일 때만 낸다(계약 갱신 ②).
+
+    G-7 의 모집단은 G-5 가 맞다고 센 공고다 — 그 수가 작으면 KS 통계량과 십분위 비율이
+    건별 값에 가깝다."""
+    group = _group(
+        _diagnosis(
+            _mixed_rows(f"g7-{offset}"), policy, min_sample_count=_MATCHED + offset
+        ),
+        GroupKind.ALL,
+    )
+    assert group.uniformity.notice_count == _MATCHED
+    assert group.uniformity.unmatched_count == _UNMATCHED
+    if offset == 0:
+        assert group.uniformity.ks_statistic is not None
+        assert group.uniformity.decile_proportions is not None
+        return
+    assert group.uniformity.ks_statistic is None
+    assert group.uniformity.decile_proportions is None
+
+
+def _value_cells(record: Any) -> list[tuple[str, str, Any]]:
+    """레코드 트리의 **값 칸** 전수 `(타입, 칸, 값)` — 이름을 열거하지 않고 타입에서 만든다.
+
+    값 칸은 「없을 수 있다고 선언된 칸」(`| None`)과 「수의 tuple」이다. 계수(`_count` 로
+    끝나는 칸)와 표지는 뺀다 — 접힌 군도 계수는 낸다(계약 G-6 · cr r1 L-4)."""
+    cells: list[tuple[str, str, Any]] = []
+    for info in dataclasses.fields(record):
+        value = getattr(record, info.name)
+        if dataclasses.is_dataclass(value):
+            cells.extend(_value_cells(value))
+            continue
+        if isinstance(value, tuple) and value and dataclasses.is_dataclass(value[0]):
+            for item in value:
+                cells.extend(_value_cells(item))
+            continue
+        annotation = str(info.type)
+        if info.name.endswith("_count"):
+            continue
+        if "None" in annotation or "tuple[float" in annotation:
+            cells.append((type(record).__name__, info.name, value))
+    return cells
+
+
+def test_no_group_record_below_the_floor_carries_a_value(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """하한 아래에서는 **출력 전체**에 값 칸이 없다 — 칸 목록은 타입 트리에서 생성한다.
+
+    하한을 모집단보다 크게 둬서 군 · 범위 쌍 · 축 묶음 · 가격 축 · 추첨 축이 모두 아래로
+    간다. 열거로 적으면 칸을 더하는 라운드가 그 칸을 빠뜨린다(이 slice 가 두 번 겪은 자리다)."""
+    diagnosis = _diagnosis(
+        _mixed_rows("floor-all"), policy, min_sample_count=_POPULATION * 10
+    )
+    cells = [cell for group in diagnosis.groups for cell in _value_cells(group)]
+    assert cells, "값 칸을 하나도 찾지 못했다 — 전수가 헛돈다"
+    filled = [cell for cell in cells if cell[2] not in (None, ())]
+    assert not filled, filled
 
 
 # ── G-10 — 창의 크기 ─────────────────────────────────────────────────────────
