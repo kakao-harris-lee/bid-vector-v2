@@ -84,19 +84,11 @@ dependencies {
     implementation(libs.spring.boot.jdbc)
 }
 
-// M6/6E-2c D-6E2C-3 — **보안 하한**(`OPEN-6E2B-DEPENDENCY-BUMP`). Boot 4.1.1 BOM 이 관리하는
-// tomcat 11.0.24 · jackson 2.21.5 / 3.1.5 에 수정판 있는 HIGH/CRITICAL 이 걸려 있고 **Boot 4.1.x 는
-// 4.1.1 이 최신**이라 BOM 판 올림으로는 닫히지 않는다. 지렛대는 둘뿐이다 — 이 모듈은
-// `io.spring.dependency-management` 를 적용하지 않으므로 `extra["tomcat.version"]` 같은 Boot 3 관례가
-// **무효**다(실측). jackson 은 가족 전체를 BOM 으로 정렬하고, tomcat 은 세 좌표에 하한만 건다.
-// 값은 전부 카탈로그에 있고 아래 `BootJarSecurityFloorTest` 가 **배포물에서** 그 효과를 잰다.
+// **보안 하한**. 남은 좌표는 guava 하나이고 그것은 Boot BOM 이 아니라 grpc 가 전이로 끌어온다 —
+// BOM 판을 바꾸는 어떤 손잡이도 닿지 않아 지렛대가 `constraints` 뿐이다. 값은 카탈로그에 있고 아래
+// `BootJarSecurityFloorTest` 가 **배포물에서** 그 효과를 잰다.
 dependencies {
-    implementation(platform(libs.jackson2.bom))
-    implementation(platform(libs.jackson3.bom))
     constraints {
-        implementation(libs.tomcat.embed.core)
-        implementation(libs.tomcat.embed.el)
-        implementation(libs.tomcat.embed.websocket)
         // chore(2026-10-28) — guava 는 BOM 이 아니라 grpc 가 전이로 끌어온다. 최신 grpc 도 같은
         // 판을 선언하므로 상향 지렛대가 이 하한뿐이다(카탈로그 `guava` 블록에 실측).
         implementation(libs.guava)
@@ -243,9 +235,6 @@ tasks.test {
 // 실제 값은 배포물 `BOOT-INF/lib` 에서 온다 — 선언이 효과를 냈는지가 그 둘의 일치다. `tasks.test`
 // 를 따로 여는 것은 위 블록의 50줄 축을 건드리지 않기 위해서다(이 파일의 기존 관례).
 tasks.test {
-    systemProperty("bidvector.security.floor.tomcat", libs.versions.tomcat.get())
-    systemProperty("bidvector.security.floor.jackson2", libs.versions.jackson2.get())
-    systemProperty("bidvector.security.floor.jackson3", libs.versions.jackson3.get())
     systemProperty("bidvector.security.floor.guava", libs.versions.guava.get())
 }
 
@@ -309,10 +298,10 @@ val compatibilitySmoke =
                 "at.favre.lib:bcrypt",
                 "org.testcontainers:testcontainers-postgresql",
                 "com.tngtech.archunit:archunit-junit6",
-                // M6/6E-2c D-6E2C-3 — 보안 하한의 좌표. 등재하지 않으면 그 해석을 아무도 재지
-                // 않고, 리포트에도 해석된 판이 남지 않는다. **tomcat 은 셋 다 등재한다**(D-6E2C-8) —
-                // 하한을 세 좌표에 걸어 놓고 `core` 하나만 등재하면 나머지 둘의 해석은 이 축에서
-                // 빠진다(배포물 test 가 재긴 하지만, 그 둘은 다른 층이다).
+                // 보안 하한이 섰던 자리다. 하한을 걷은 뒤에도 등재는 남는다 — 지금 이 판들을
+                // 정하는 것은 Boot BOM 이고, 등재하지 않으면 그 해석을 아무도 재지 않으며 리포트에도
+                // 해석된 판이 남지 않는다. **tomcat 은 셋 다 등재한다**(D-6E2C-8) — `core` 하나만
+                // 등재하면 나머지 둘의 해석이 이 축에서 빠진다.
                 "org.apache.tomcat.embed:tomcat-embed-core",
                 "org.apache.tomcat.embed:tomcat-embed-el",
                 "org.apache.tomcat.embed:tomcat-embed-websocket",
@@ -321,7 +310,7 @@ val compatibilitySmoke =
                 // chore(2026-10-28) — 같은 이유로 guava 하한도 등재한다. 이 좌표는 **선언한 자리가
                 // 없어**(grpc 전이) 등재하지 않으면 해석이 이 축에서 통째로 빠진다.
                 "com.google.guava:guava",
-                // 카탈로그가 BOM 을 이기는지 — Boot 4.1.1 BOM 은 kotlin 2.3.21 / jupiter 6.0.3 을 관리한다.
+                // 카탈로그가 BOM 을 이기는지 — Boot 4.1.4 BOM 은 kotlin 2.3.21 / jupiter 6.0.3 을 관리한다.
                 "org.jetbrains.kotlin:kotlin-stdlib",
                 "org.junit.jupiter:junit-jupiter",
             )
@@ -342,6 +331,12 @@ tasks.named("check") {
 // 움직이지 않고 **배포물에만** 더해진다. **BOM 을 함께 거는 이유**(r1 cr A-L5): 이 좌표는 카탈로그에
 // 버전 없이 등재돼 있어 앞 판은 **출하 이미지에 들어가는 전송 구현의 버전이 다른 모듈의 선언**에 달려
 // 있었다. `platform` 은 제약만 더하고 클래스를 들이지 않으므로 위 설계와 어긋나지 않는다.
+//
+// **그 BOM 이 판을 정하는 것은 아니다**(chore 2026-12-24 실측): 여기에는 같은 grpc-bom 이 **둘** 걸린다 —
+// 이 블록의 것(카탈로그 1.84.0)과, Boot 의 BOM 이 `grpc-java.version` 으로 `import` 하는 것(4.1.4 에서
+// 1.84.1). `platform` 은 제약이라 **높은 쪽이 가족 전체를 정렬하고** 지금은 Boot 쪽이라, 이 블록이 사는
+// 이유는 그 아래의 **하한**이다(Boot 의 판이 1.84.0 밑으로 내려가면 다시 이쪽이 이긴다). 해석된 판을
+// 카탈로그와 견주는 게이트는 없다(scope.md 알려진 제한 — 별도 slice).
 //
 // 블록을 가른 이유는 위 두 블록과 같다 — sizeGate 의 함수 50 줄 축이 `.kts` 람다도 잰다.
 dependencies {
