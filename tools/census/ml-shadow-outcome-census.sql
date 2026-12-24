@@ -1,4 +1,4 @@
--- chore/census-eval-overlap — **ML shadow 기록의 결말**(계약 D-2). 재는 것 넷:
+-- chore/census-eval-overlap — **ML shadow 기록의 결말**(계약 D-2). 재는 것 다섯:
 --
 --   ㉠ 전체 행 수 · run 수 · 가장 이른 기록과 가장 늦은 기록의 시각(§A).
 --   ㉡ **결말 × 사유별 수**(§B) — run 마침 줄은 서빙이 측정 불가로 답한 것까지만 말하고 사유의
@@ -6,6 +6,9 @@
 --   ㉢ 최근 **이레**의 날짜 × 결말별 수(§C).
 --   ㉣ **업무구분 × 결말별 수**(§D) — 기록의 공고 키로 공고 표에 이어 붙인다. 이어 붙지 않는 행은
 --      따로 센다(`E.not_joined`).
+--   ㉤ **결말 × 표본 수의 꼴별 수**(§F) — 사유의 이름까지만 답하는 ㉡ 의 다음 물음이다. 사유가
+--      표본 부족이면 「0 건인가 조금 모자란가」가 남고, 꼴 셋(조회 안 함 · 0 건 · 1 건 이상)이
+--      그것을 가른다. 1 건 이상인 행은 결말별로 최소 · 중앙 · 최대까지 낸다.
 --
 -- 쓰기 0. 조달청 호출 0. **식별 정보 0** — 공고번호 · 공고명 · 기관명 · 상호 · 계정 id 는 한 칸도
 -- 결과에 나오지 않는다. 내보내는 것은 수와 시각, 그리고 닫힌 어휘(결말 · 사유 · 업무구분)뿐이다.
@@ -27,6 +30,16 @@
 --     뺐다 — 공고는 보존 기한에 파기되고 이 기록은 그 뒤에도 「그때 무엇을 예측했는가」로 남는다.
 --   * **계정 K 개가 같은 공고를 평가하면 행도 K 개다**(V31 머리말 — 가격 경로는 계정과 무관하다).
 --     이 질의는 그 중복을 접지 않는다: 여기 수는 **기록 행의 수**이고, 접는 술어는 읽는 쪽의 결정이다.
+--   * **표본 수의 꼴 셋은 V31 이 가른 그대로다.** 그 칸의 NULL 은 「조회를 하지 않았다」(기초금액
+--     부재 · 표본 공급 실패)이고 0 은 「조회했고 0 건이었다」다 — 이 질의는 그 둘을 다른 꼴로 세고
+--     **새 문턱을 만들지 않는다**(「적다」의 경계를 정하는 것은 이 질의가 답할 물음이 아니다).
+--   * **중앙값은 `percentile_disc` 다** — 관측된 값 하나를 낸다. `percentile_cont` 는 짝수 개에서 두
+--     가운데 값을 보간하므로 **어느 행도 갖지 않은 수**가 나오고, 그 수는 「요청에 실린 표본의 수」로
+--     읽을 수 없다(0.5 건짜리 요청은 없다).
+--   * **표본 수를 담는 결말이 결말마다 다르다.** 출하 매퍼는 `SAMPLES_UNAVAILABLE` 과
+--     `BASE_AMOUNT_ABSENT` 에 계수를 싣지 않는다(조회가 서지 않은 갈래다) — 그 둘은 꼴이 늘
+--     「조회 안 함」이고, §F 의 최소 · 중앙 · 최대 모집단에 애초에 들지 않는다. 그 사실은 이
+--     질의의 발견이 아니라 쓰기 경로의 성질이다.
 --
 -- 출력은 `|` 로 가른 줄이고 첫 칸이 절 표지다. 산출물 문서의 수는 이 출력 그대로이고 손으로 옮겨
 -- 적지 않는다.
@@ -40,13 +53,28 @@ WITH
 asof AS (SELECT now() AS at),
 
 -- 기록 한 행마다 **집계에 쓰는 칸만** 든다. 공고는 바깥 조인이고 이어 붙었는지를 칸 하나가 든다.
+-- 표본 수의 꼴도 여기서 한 번만 판정한다 — §F 의 두 절이 같은 칸을 읽으므로 「1 건 이상」의 경계가
+-- 두 자리에서 어긋날 수 없다.
 rec AS MATERIALIZED (
-  SELECT s.run_id, s.outcome, s.reason, s.created_at,
+  SELECT s.run_id, s.outcome, s.reason, s.created_at, s.sample_count,
+         CASE WHEN s.sample_count IS NULL THEN '0_조회안함'
+              WHEN s.sample_count = 0 THEN '1_영건'
+              ELSE '2_한건이상' END AS sample_shape,
          n.business_division,
          (n.notice_number IS NOT NULL) AS notice_joined
     FROM ml_shadow_prediction s
     LEFT JOIN notice n
       ON n.notice_number = s.notice_number AND n.notice_round = s.notice_round
+),
+
+-- 표본이 1 건 이상인 행만의 결말별 셋. 꼴 칸으로 거르므로 위 `CASE` 가 유일한 경계다.
+spread AS MATERIALIZED (
+  SELECT outcome,
+         min(sample_count) AS lo,
+         percentile_disc(0.5) WITHIN GROUP (ORDER BY sample_count) AS mid,
+         max(sample_count) AS hi
+    FROM rec WHERE sample_shape = '2_한건이상'
+   GROUP BY outcome
 )
 
 -- ── A. 전수와 run — ㉠ ────────────────────────────────────────────────────────
@@ -85,6 +113,17 @@ UNION ALL SELECT 'D.division_outcome.' || coalesce(business_division, '(없음)'
 UNION ALL SELECT 'E.not_joined', count(*)::text,
                  '공고 표에 이어 붙지 않는 기록 행 — §D 의 모집단 밖이다(공고가 파기됐거나 없다)'
             FROM rec WHERE NOT notice_joined
+
+-- ── F. 결말 × 표본 수의 꼴 — ㉤ ───────────────────────────────────────────────
+UNION ALL SELECT 'F.sample_shape.' || outcome || '.' || sample_shape, count(*)::text,
+                 '결말 × 표본 수의 꼴별 수 — NULL 은 조회를 하지 않았다, 0 은 조회했고 0 건이었다'
+            FROM rec GROUP BY 1
+
+-- 표본이 1 건 이상인 행의 결말별 셋 — 세 수가 한 자리에서 나온다(같은 모집단을 세 번 세지 않는다).
+UNION ALL SELECT 'F.sample_spread.' || outcome || '.' || stat, num::text,
+                 '표본이 1 건 이상인 행의 결말별 표본 수(중앙값은 관측된 값 하나다)'
+            FROM spread
+      CROSS JOIN LATERAL (VALUES ('1_최소', lo), ('2_중앙', mid), ('3_최대', hi)) AS t (stat, num)
 ORDER BY 1;
 
 COMMIT;

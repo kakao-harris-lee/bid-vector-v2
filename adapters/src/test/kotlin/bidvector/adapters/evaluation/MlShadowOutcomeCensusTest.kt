@@ -26,7 +26,7 @@ import java.time.Instant
 
 /**
  * chore/census-eval-overlap (계약 D-2 · D-5) — **ML shadow 기록의 결말** 조사 질의를 이주가 끝난 실
- * DB 에서 **읽기 역할로** 돌려, 결말·사유·업무구분별 수가 심은 표본과 같은지 잰다.
+ * DB 에서 **읽기 역할로** 돌려, 결말·사유·업무구분별 수와 **표본 수의 꼴**이 심은 표본과 같은지 잰다.
  *
  * 기록은 **출하 쓰기 경로**(`JdbcMlShadowRecordStore`)로 심는다 — 결말과 사유의 글자가 그 매퍼에서
  * 나와야 「질의가 세는 어휘」가 출하가 적는 어휘와 같다.
@@ -48,7 +48,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         seedSamples()
         val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
 
-        census.censusCount("A.rows") shouldBe 7L
+        census.censusCount("A.rows") shouldBe 13L
         census.censusCount("A.runs") shouldBe 2L
         // 값을 못박지 않고 **꼴**과 「둘이 다르다」만 잰다 — 뒤로 심은 행이 있어야 둘이 갈린다.
         MINUTE_STAMP.matches(census.getValue("A.first_recorded")) shouldBe true
@@ -68,8 +68,8 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         census.filterKeys { it.startsWith(OUTCOME_PREFIX) }.mapValues { it.value.toLong() } shouldBe
             mapOf(
                 "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 4L,
-                "${OUTCOME_PREFIX}UNMEASURABLE.INSUFFICIENT_SAMPLES" to 1L,
-                "${OUTCOME_PREFIX}UNAVAILABLE.CIRCUIT_OPEN" to 1L,
+                "${OUTCOME_PREFIX}UNMEASURABLE.INSUFFICIENT_SAMPLES" to 4L,
+                "${OUTCOME_PREFIX}UNAVAILABLE.CIRCUIT_OPEN" to 4L,
                 "${OUTCOME_PREFIX}SAMPLES_UNAVAILABLE.TRANSPORT_FAILED" to 1L,
             )
     }
@@ -110,16 +110,60 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
                 "${DIVISION_PREFIX}${BusinessDivision.SERVICE.label}.UNMEASURABLE" to 1L,
                 "${DIVISION_PREFIX}(없음).UNAVAILABLE" to 1L,
             )
-        census.censusCount("E.not_joined") shouldBe 4L
+        census.censusCount("E.not_joined") shouldBe 10L
         joined.values.sum() + census.censusCount("E.not_joined") shouldBe census.censusCount("A.rows")
     }
 
     /**
-     * 표본 — 기록 일곱.
+     * ㉤ — 결말 × 표본 수의 꼴, 그리고 1 건 이상인 행의 결말별 최소 · 중앙 · 최대. 칸 전수를 등식으로
+     * 맞대므로 **꼴 판정을 바꿔치우는 변이**(`IS NULL` ↔ `= 0`)가 여기서 붉는다.
+     *
+     * 심은 값이 세 가지를 함께 가른다.
+     *
+     *  * **꼴 셋의 경계** — `BASE_AMOUNT_ABSENT` · `SAMPLES_UNAVAILABLE` 은 늘 「조회 안 함」(NULL),
+     *    `UNMEASURABLE` 에 0 건이 하나, 나머지는 1 건 이상이다.
+     *  * **0 건이 셋 모집단에서 빠지는가** — `UNMEASURABLE` 의 표본은 `{0, 4, 5, 9}` 이고 셋은
+     *    `{4, 5, 9}` 에서 나온다. 0 이 새면 최소가 0, 중앙이 4 가 되어 둘이 함께 붉는다.
+     *  * **중앙값이 관측된 값인가** — `UNAVAILABLE` 의 표본은 **짝수 개** `{1, 3, 4, 10}` 이라
+     *    `percentile_disc` 는 3 을, `percentile_cont` 는 어느 행도 갖지 않은 3.5 를 낸다.
+     *    `UNMEASURABLE` 쪽은 홀수 개라 둘이 같은 5 를 낸다 — 가르는 것은 짝수 쪽이다.
+     */
+    @Test
+    fun `표본 수의 꼴 셋과 결말별 최소 · 중앙 · 최대가 심은 표본과 같다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census.filterKeys { it.startsWith(SHAPE_PREFIX) }.mapValues { it.value.toLong() } shouldBe
+            mapOf(
+                "${SHAPE_PREFIX}BASE_AMOUNT_ABSENT.0_조회안함" to 4L,
+                "${SHAPE_PREFIX}SAMPLES_UNAVAILABLE.0_조회안함" to 1L,
+                "${SHAPE_PREFIX}UNMEASURABLE.1_영건" to 1L,
+                "${SHAPE_PREFIX}UNMEASURABLE.2_한건이상" to 3L,
+                "${SHAPE_PREFIX}UNAVAILABLE.2_한건이상" to 4L,
+            )
+        census.filterKeys { it.startsWith(SPREAD_PREFIX) } shouldBe
+            mapOf(
+                "${SPREAD_PREFIX}UNMEASURABLE.1_최소" to "4",
+                "${SPREAD_PREFIX}UNMEASURABLE.2_중앙" to "5",
+                "${SPREAD_PREFIX}UNMEASURABLE.3_최대" to "9",
+                "${SPREAD_PREFIX}UNAVAILABLE.1_최소" to "1",
+                "${SPREAD_PREFIX}UNAVAILABLE.2_중앙" to "3",
+                "${SPREAD_PREFIX}UNAVAILABLE.3_최대" to "10",
+            )
+    }
+
+    /**
+     * 표본 — 기록 열셋.
      *
      * 다섯은 출하 쓰기 경로로 심는다: 공고가 이어 붙는 셋(공사 · 용역 · 업무구분이 빈 공고)과 공고
      * 행이 없는 둘(그 가운데 하나는 **다른 run** 이다 — `A.runs` 가 행 수와 다른 축임을 세운다).
-     * 나머지 둘은 창의 경계를 가르려고 적재 시각을 지정해 심는다(클래스 KDoc).
+     * 둘은 창의 경계를 가르려고 적재 시각을 지정해 심고(클래스 KDoc), 여섯은 표본 수의 꼴과 셋을
+     * 가르려고 계수만 달리해 심는다(그 값이 재는 것은 ㉤ test 의 KDoc).
+     *
+     * **표본 수를 담는 결말이 둘뿐이다.** 출하 매퍼는 `SAMPLES_UNAVAILABLE` 과 `BASE_AMOUNT_ABSENT`
+     * 에 계수를 싣지 않고(`bindTally(null)`), `PREDICTED` 는 V31 의 짝 CHECK 가 율 · 불확실성 ·
+     * release · 금액을 **전부** 요구한다. 꼴의 「0 건」과 「1 건 이상」을 출하 경로로 심을 수 있는
+     * 갈래는 `UNMEASURABLE` 과 `UNAVAILABLE` 이고, 그래서 셋의 모집단이 그 둘이다.
      */
     private fun seedSamples() {
         val account = testAccount()
@@ -159,6 +203,24 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         seedBackdated(account, "SHD-WINDOW-IN", "6 days 23 hours")
         seedBackdated(account, "SHD-WINDOW-OUT", "7 days 1 hour")
+
+        seedSpread(store, account, "UNMEASURABLE", UNMEASURABLE_EXTRA_COUNTS) {
+            PricePathOutcome.Unmeasurable(UnmeasurableReason.InsufficientSamples, it)
+        }
+        seedSpread(store, account, "UNAVAILABLE", UNAVAILABLE_EXTRA_COUNTS) {
+            PricePathOutcome.PredictionUnavailable(MlUnavailableReason.CircuitOpen, it)
+        }
+    }
+
+    /** 계수만 달리한 행들 — 공고를 심지 않으므로 §D 의 모집단 밖이고 `E.not_joined` 에 든다. */
+    private fun seedSpread(
+        store: JdbcMlShadowRecordStore,
+        account: AccountId,
+        label: String,
+        counts: List<Int>,
+        outcomeOf: (SampleTally) -> PricePathOutcome,
+    ) = counts.forEach { count ->
+        store.record(recordOf(account, RUN_A, "SHD-$label-$count", outcomeOf(tally(count))))
     }
 
     /**
@@ -209,6 +271,17 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         private const val DIVISION_PREFIX = "D.division_outcome."
 
+        private const val SHAPE_PREFIX = "F.sample_shape."
+
+        private const val SPREAD_PREFIX = "F.sample_spread."
+
+        /** 공고가 이어 붙는 두 행의 표본 수 — `UNMEASURABLE` 과 `UNAVAILABLE` 의 셋에 **함께** 든다. */
+        private const val JOINED_SAMPLE_COUNT = 4
+
+        private val UNMEASURABLE_EXTRA_COUNTS = listOf(0, 5, 9)
+
+        private val UNAVAILABLE_EXTRA_COUNTS = listOf(1, 3, 10)
+
         private val DAY_OUTCOME_LABEL = Regex("""^C\.day_outcome\.\d{4}-\d{2}-\d{2}\.[A-Z_]+$""")
 
         private val MINUTE_STAMP = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""")
@@ -219,6 +292,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
                 "outcome, elapsed_millis, created_at) " +
                 "VALUES (?, ?, ?, '000', ?, 'BASE_AMOUNT_ABSENT', 0, now() - ?::interval)"
 
-        private fun tally() = SampleTally(count = 4, excluded = mapOf(SampleExclusionReason.RANK_ONE_RATE_MISSING to 3))
+        private fun tally(count: Int = JOINED_SAMPLE_COUNT) =
+            SampleTally(count = count, excluded = mapOf(SampleExclusionReason.RANK_ONE_RATE_MISSING to 3))
     }
 }
