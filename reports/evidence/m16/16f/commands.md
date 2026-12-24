@@ -32,8 +32,8 @@
 
 주마다 `행 + 상세 없음 + 축 미완 = 확정 표본` 이 닫힌다. 마침 줄의 나머지 계수 가운데 `skippedWithoutNotice` ·
 `unusableRawRows` · `blankNoticeNumber` · `malformedRound` · `unknownEndpoint` · `incompleteAValues` 는 일곱 주 다 0 이다.
-메모리는 `docker stats` 를 약 6 초 간격으로(읽고 5 초 쉬기를 되풀이) 읽은 표본의 최대다(표본 사이의 봉우리는 보지 못한다). 한도와 힙은 runbook 의 기본
-짝을 그대로 썼다 — 낮춘 짝은 돌리지 않았다.
+메모리는 `docker stats` 를 약 6 초 간격으로(읽고 5 초 쉬기를 되풀이) 읽은 표본의 최대다(표본 사이의 봉우리는 보지
+못한다). 한도와 힙은 runbook 의 기본 짝을 그대로 썼다 — 낮춘 짝은 돌리지 않았다.
 
 ## 채점 전 확인 — 11:16
 
@@ -52,6 +52,7 @@
 
 - 판정 JSON 의 닻 목록은 세 판이 같은 일곱이고 증인 표의 「뽑음」 주와 스냅숏 id 로 같다.
 - 닻의 `rows_sha256` · `sample_list_sha256` 은 추출이 남긴 두 파일의 바이트에서 다시 계산한 값과 일곱 다 같다.
+- 일곱 manifest 의 개찰일 구간(`period_start` ~ `period_end`)을 읽었다 — 공고주 하나의 구간은 25 ~ 36 일이다.
 
 ## 정책 canonical checksum — 11:46 (로더만 · 채점은 돌리지 않았다)
 
@@ -60,6 +61,12 @@
 - exit: 0
 - 핵심 결과: 두 로더가 정책 객체를 돌려줬다(version `strategy-backtest-v2` · `inference-v1`). canonical checksum 은
   `verdict.md` 「판정 입력 고정」. 앞뒤로 채점 트리의 추적 변경 0.
+
+## 주 수집 타이머 — 11:57 (읽기)
+
+- cmd: `systemctl list-timers --all --no-pager`
+- exit: 0
+- 핵심 결과: 개찰 수집 · 승격 타이머가 다음 실행(2026-12-25 00:30 · 05:30)을 걸고 있다.
 
 ## 문서 PR 의 게이트
 
