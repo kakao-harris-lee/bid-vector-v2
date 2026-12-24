@@ -47,6 +47,7 @@ from ml_engine.evaluation.backtest.policy import (
     load_strategy_backtest_policy,
 )
 from ml_engine.evaluation.backtest.snapshot import load_snapshot
+from ml_engine.evaluation.backtest.variants import SampleVariant
 from ml_engine.evaluation.backtest.windows import plan_backtest_windows
 from tests.evaluation._backtest_support import (
     SHIPPED_BACKTEST_POLICY_PATH,
@@ -124,6 +125,7 @@ def _rows(
     planned_shift: float = 0.0,
     procurement_class: str | None = None,
     drawn: Sequence[int] | None = None,
+    agency_codes: Sequence[str] = ("A0001",),
 ) -> list[dict[str, Any]]:
     """합성 행 묶음 하나. `placement` 가 가격을 놓는 방식이고 `declared_half_width` 가
     공고가 **선언한** 예가 범위 반폭이다 — 둘을 따로 두는 것이 ㉰(범위 칸이 실제와 다름)를
@@ -149,6 +151,7 @@ def _rows(
             row_payload(
                 f"{label}-{index}",
                 notice_procurement_class_code=procurement_class,
+                notice_demand_agency_code=agency_codes[index % len(agency_codes)],
                 notice_reserve_range_begin_rate=-declared_half_width,
                 notice_reserve_range_end_rate=declared_half_width,
                 outcome_opened_on=opened_days[index % len(opened_days)],
@@ -545,7 +548,194 @@ def test_the_other_bucket_floor_folds_the_groups_below_it(
         assert group.axes == (), kind
 
 
-# ── G-9 — 다른 축과 범위 군 ──────────────────────────────────────────────────
+# ── 지표의 방향 — 틀리게 바꾸면 붉어야 하는 자리(vr r1 H-3) ──────────────────
+
+_MATCHED = 40
+_UNMATCHED = 20
+_UNMATCHED_SHIFT = 5000.0
+"""한 군 안의 두 모집단 — 맞은 공고와 맞지 않은 공고. 군의 건수(60)와 둘 다 다르게 둬서
+하한이 **어느 모집단에** 걸리는지가 갈린다."""
+
+
+def _mixed_rows(label: str) -> list[dict[str, Any]]:
+    """같은 군(반폭 0.02) 안에서 맞은 공고와 맞지 않은 공고를 섞는다."""
+    return _rows(
+        f"{label}-matched",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MATCHED,
+    ) + _rows(
+        f"{label}-unmatched",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_UNMATCHED,
+        planned_shift=_UNMATCHED_SHIFT,
+    )
+
+
+_MIDPOINT = 0.5
+"""기준 분포의 중앙 — 관측이 어느 쪽에 몰렸는지를 이 값으로 가른다(제도 분포는 범위
+안에서 대칭이라 평균이 0.5 다)."""
+
+_OUTSIDE_SHIFT = 30_000_000.0
+"""예정가격을 선언 범위 **밖**으로 미는 금액 — 반폭 0.02 의 범위는 기초금액 ±2천만 원이다."""
+
+_BELOW_COUNT = 3
+_ABOVE_COUNT = 7
+"""아래로 벗어난 공고와 위로 벗어난 공고의 수를 **다르게** 둔다 — 같으면 두 방향을
+맞바꿔도 단언이 참이다(vr 변이 0 이 그래서 초록이었다)."""
+
+
+def test_the_two_out_of_range_directions_are_counted_separately(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-3 — `u < 0` 과 `u > 1` 을 따로 센다. 비대칭 모집단으로 방향을 잠근다."""
+    payloads = _rows(
+        "direction-inside",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MIN_SAMPLE_COUNT,
+    )
+    payloads += _rows(
+        "direction-below",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_BELOW_COUNT,
+        planned_shift=-_OUTSIDE_SHIFT,
+    )
+    payloads += _rows(
+        "direction-above",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_ABOVE_COUNT,
+        planned_shift=_OUTSIDE_SHIFT,
+    )
+    expected = _expected_positions(payloads)
+    total = len(expected)
+    below = sum(value < 0.0 for value in expected) / total
+    above = sum(value > 1.0 for value in expected) / total
+    assert below != above, (below, above)
+    group = _group(_diagnosis(payloads, policy), GroupKind.ALL)
+    assert group.positions.below_range_rate == below
+    assert group.positions.above_range_rate == above
+
+
+@pytest.mark.parametrize("crowding", ("low", "high"))
+def test_the_max_deviation_sign_follows_the_crowding(
+    crowding: str, policy: StrategyBacktestPolicy
+) -> None:
+    """G-3 — 최대 편차의 **부호**는 관측이 기준의 어느 쪽에 몰렸는가를 말한다.
+
+    아래쪽에 몰리면 관측의 누적이 기준보다 앞서므로 양수다. 두 방향을 함께 재서 부호를
+    잠근다 — 한 방향만 재면 반전 변이가 그 한 자리에서만 거짓이 되고도 초록일 수 있다
+    (vr 변이 1)."""
+    shift = -_OUTSIDE_SHIFT / 2.0 if crowding == "low" else _OUTSIDE_SHIFT / 2.0
+    payloads = _rows(
+        f"crowd-{crowding}",
+        placement="stratified",
+        declared_half_width=0.02,
+        planned_shift=shift,
+    )
+    expected = _expected_positions(payloads)
+    assert (fmean(expected) < _MIDPOINT) == (crowding == "low"), fmean(expected)
+    group = _group(_diagnosis(payloads, policy), GroupKind.ALL)
+    signed = group.positions.max_deviation_signed
+    assert (signed > 0.0) == (crowding == "low"), signed
+
+
+def test_the_difference_quartiles_come_from_the_unmatched_notices(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-5 — 분위수는 **맞지 않은** 공고의 차다(맞은 쪽에서 뽑으면 1 원 아래가 된다).
+
+    기대값은 합성이 심은 차 그대로다 — 원문의 예정가격이 원 단위 정수라 1 원 안에서
+    흔들린다(vr 변이 4)."""
+    group = _group(
+        _diagnosis(_mixed_rows("quartile-source"), policy, min_sample_count=_UNMATCHED),
+        GroupKind.ALL,
+    )
+    assert group.draws.matched_rate == pytest.approx(_MATCHED / (_MATCHED + _UNMATCHED))
+    for value in group.draws.difference_quartiles:
+        assert value == pytest.approx(_UNMATCHED_SHIFT, abs=1.0)
+
+
+def test_the_min_and_max_position_quartiles_are_not_swapped(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-4 — 공고별 **최소** 위치와 **최대** 위치의 분위수.
+
+    가격 둘을 범위의 양 끝에 정확히 놓은 모집단이라 최소는 0, 최대는 1 이다(닫힌 값) —
+    두 칸을 맞바꾸면 바로 붉어진다(vr 변이 5)."""
+    group = _group(
+        _diagnosis(
+            _edge_rows(
+                "quartile-order",
+                base_amount=_BASE_AMOUNT,
+                half_width=0.02,
+                overshoot_won=0,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    )
+    assert group.placement.min_position_quartiles == (0.0, 0.0, 0.0)
+    assert group.placement.max_position_quartiles == (1.0, 1.0, 1.0)
+
+
+@pytest.mark.parametrize("picked", ("lowest", "highest"))
+def test_the_rank_position_follows_the_drawn_numbers(
+    picked: str, policy: StrategyBacktestPolicy
+) -> None:
+    """G-7 — 예정가격이 조합 평균들 가운데 **어디에** 놓이는가.
+
+    가장 작은 넷을 뽑으면 그 평균은 조합 전부에서 최소라 순위가 0 쪽이고, 가장 큰 넷이면
+    1 쪽이다. 십분위의 양 끝이 닫힌 값(1.0)이라 방향 반전이 바로 붉어진다(vr 변이 7)."""
+    numbers = (
+        tuple(range(1, _DRAW_COUNT + 1))
+        if picked == "lowest"
+        else tuple(range(_BIN_COUNT - _DRAW_COUNT + 1, _BIN_COUNT + 1))
+    )
+    group = _group(
+        _diagnosis(
+            _rows(
+                f"rank-{picked}",
+                placement="stratified",
+                declared_half_width=0.02,
+                drawn=numbers,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    )
+    assert group.uniformity.notice_count == _POPULATION
+    deciles = group.uniformity.decile_proportions
+    assert deciles[0 if picked == "lowest" else -1] == 1.0, deciles
+
+
+def test_the_agency_variety_counts_the_agencies_not_the_notices(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """H-2 — 수요기관은 **가짓수**만 낸다(코드 자체는 싣지 않는다).
+
+    가짓수를 건수와 다르게 둬서 두 수를 맞바꾸는 변이가 붉어지게 한다(vr 변이 13)."""
+    codes = ("A0001", "A0002", "A0003")
+    group = _group(
+        _diagnosis(
+            _rows(
+                "agency",
+                placement="stratified",
+                declared_half_width=0.02,
+                agency_codes=codes,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    )
+    assert group.notice_count == _POPULATION
+    assert group.agency_variety == len(codes)
+
+
+# ── G-9 — 다른 축과 범위 군──────────────────────────────────────────────────
 
 
 def _expected_positions(payloads: Sequence[dict[str, Any]]) -> list[float]:
@@ -609,28 +799,6 @@ def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(
         stdev(expected), rel=1e-12
     )
     assert bucket.ks_statistic != pytest.approx(bucket.position_mean, rel=1e-6)
-
-
-_MATCHED = 40
-_UNMATCHED = 20
-"""한 군 안의 두 모집단 — 맞은 공고와 맞지 않은 공고. 군의 건수(60)와 둘 다 다르게 둬서
-하한이 **어느 모집단에** 걸리는지가 갈린다."""
-
-
-def _mixed_rows(label: str) -> list[dict[str, Any]]:
-    """같은 군(반폭 0.02) 안에서 맞은 공고와 맞지 않은 공고를 섞는다."""
-    return _rows(
-        f"{label}-matched",
-        placement="stratified",
-        declared_half_width=0.02,
-        count=_MATCHED,
-    ) + _rows(
-        f"{label}-unmatched",
-        placement="stratified",
-        declared_half_width=0.02,
-        count=_UNMATCHED,
-        planned_shift=5000.0,
-    )
 
 
 @pytest.mark.parametrize("offset", (0, 1))
@@ -725,26 +893,50 @@ def test_no_group_record_below_the_floor_carries_a_value(
 def test_the_window_rows_equal_the_window_plan(
     policy: StrategyBacktestPolicy,
 ) -> None:
-    """G-10 — 창별 행 수가 `plan_backtest_windows` 가 본 것과 같다(배제 사유 포함)."""
+    """G-10 — 창별 행 수가 `plan_backtest_windows` 가 본 것과 같다(배제 사유 포함).
+
+    두 판을 **각자의 표본으로** 재는지도 함께 본다: 넓은 공고를 다른 달에 개찰시켜 두 판의
+    창 구성이 달라지게 뒀다 — 민감도 a 판을 주 판으로 바꿔치는 변이가 붉어진다(vr 변이 12)."""
     payloads = _rows(
         "windows",
         placement="stratified",
         declared_half_width=0.02,
         opened_days=("2026-06-15", "2026-06-22", "2026-07-06"),
     )
+    payloads += _rows(
+        "windows-wide",
+        placement="stratified",
+        declared_half_width=0.03,
+        count=_MIN_SAMPLE_COUNT,
+        opened_days=("2026-08-10", "2026-08-17"),
+    )
     diagnosis = _diagnosis(payloads, policy)
     admitted = _admitted(payloads, policy)
-    plan = plan_backtest_windows(admitted, policy)
-    board = [item for item in diagnosis.windows if item.board == "MAIN"]
-    assert len(board) == 1
-    measured = {item.index: item.notice_count for item in board[0].windows}
-    expected = {
-        assignment.window.index: len(assignment.notices) for assignment in plan.selected
-    } | {exclusion.window.index: exclusion.row_count for exclusion in plan.excluded}
-    assert measured == expected
-    reasons = {item.index: item.reason for item in board[0].windows}
-    for exclusion in plan.excluded:
-        assert reasons[exclusion.window.index] == str(exclusion.reason)
+    limit = policy.sensitivity.wide_reserve_half_width
+    narrow = tuple(item for item in admitted if is_narrow_reserve_range(item, limit))
+    assert len(narrow) < len(admitted), "두 판의 표본이 달라야 이 test 가 둘을 가른다"
+    expected_by_board = {
+        str(SampleVariant.MAIN): plan_backtest_windows(admitted, policy),
+        str(SampleVariant.EXCLUDE_WIDE_RESERVE_RANGE): plan_backtest_windows(
+            narrow, policy
+        ),
+    }
+    measured_by_board = {}
+    for name, plan in expected_by_board.items():
+        board = [item for item in diagnosis.windows if item.board == name]
+        assert len(board) == 1
+        measured = {item.index: item.notice_count for item in board[0].windows}
+        expected = {
+            assignment.window.index: len(assignment.notices)
+            for assignment in plan.selected
+        } | {exclusion.window.index: exclusion.row_count for exclusion in plan.excluded}
+        assert measured == expected, name
+        measured_by_board[name] = measured
+        reasons = {item.index: item.reason for item in board[0].windows}
+        for exclusion in plan.excluded:
+            assert reasons[exclusion.window.index] == str(exclusion.reason)
+    shapes = [tuple(sorted(item.items())) for item in measured_by_board.values()]
+    assert len(set(shapes)) == len(shapes), measured_by_board
 
 
 # ── H-2 — 출력에 식별 칸이 없다 ──────────────────────────────────────────────
