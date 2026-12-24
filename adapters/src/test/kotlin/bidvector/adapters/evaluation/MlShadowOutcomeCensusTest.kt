@@ -66,7 +66,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         seedSamples()
         val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
 
-        census.censusCount("A.rows") shouldBe 15L
+        census.censusCount("A.rows") shouldBe 16L
         census.censusCount("A.runs") shouldBe 2L
         census.getValue("A.first_recorded") shouldBe censusMinuteLabel(windowOutside)
         MINUTE_STAMP.matches(census.getValue("A.last_recorded")) shouldBe true
@@ -84,7 +84,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         census.filterKeys { it.startsWith(OUTCOME_PREFIX) }.mapValues { it.value.toLong() } shouldBe
             mapOf(
-                "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 6L,
+                "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 7L,
                 "${OUTCOME_PREFIX}UNMEASURABLE.INSUFFICIENT_SAMPLES" to 4L,
                 "${OUTCOME_PREFIX}UNAVAILABLE.CIRCUIT_OPEN" to 4L,
                 "${OUTCOME_PREFIX}SAMPLES_UNAVAILABLE.TRANSPORT_FAILED" to 1L,
@@ -119,12 +119,18 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
     }
 
     /**
-     * ㉣ — 업무구분 × 결말과, 이어 붙지 않는 행. 넷이 함께 공허하지 않아야 한다: 업무구분이 있는
-     * 공고 · 업무구분이 빈 공고 · **공고 행이 아예 없는 기록** · **차수가 다른 공고 행만 있는 기록**.
+     * ㉣ — 업무구분 × 결말과, 이어 붙지 않는 행. 다섯이 함께 공허하지 않아야 한다: 업무구분이 있는
+     * 공고 · 업무구분이 빈 공고 · **공고 행이 아예 없는 기록** · 차수가 **높은** 공고 행만 있는
+     * 기록 · 차수가 같은 행과 **낮은** 행이 함께 있는 기록.
      *
-     * 마지막 것이 차수 축을 잠근다(r1 vr H-1): `SHD-ROUND` 의 공고 행은 차수 `001` 뿐이고 기록은
-     * `000` 이라 이어 붙지 **않아야** 한다. 조인의 차수 키를 느슨하게 하면 그 기록이 §D 에 물품 칸을
-     * 더하고 `E.not_joined` 가 하나 줄어 두 단언이 함께 붉는다.
+     * 뒤의 둘이 조인의 차수 키를 **양쪽 방향으로** 잠근다 — 업무구분을 서로 다르게 둬 어느 쪽이
+     * 새는지가 라벨로 드러난다.
+     *
+     *  * `SHD-ROUND` — 공고는 `001`, 기록은 `000`. 이어 붙지 **않아야** 한다. 키가 `>=` 로 느슨해지면
+     *    §D 에 **물품** 칸이 생기고 `E.not_joined` 가 하나 준다(r1 vr H-1).
+     *  * `SHD-LOWROUND` — 공고는 `000`(외자)·`001`(용역), 기록은 `001`. **용역**에만 붙어야 한다.
+     *    키가 `<=` 로 느슨해지면 그 기록이 두 행에 붙어 §D 에 **외자** 칸이 생기고 `A.rows` 자체가
+     *    하나 는다(r2 vr M-2).
      */
     @Test
     fun `업무구분 × 결말과 이어 붙지 않는 행이 전수를 덮는다`() {
@@ -137,6 +143,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
                 "${DIVISION_PREFIX}${BusinessDivision.CONSTRUCTION.label}.BASE_AMOUNT_ABSENT" to 1L,
                 "${DIVISION_PREFIX}${BusinessDivision.SERVICE.label}.UNMEASURABLE" to 1L,
                 "${DIVISION_PREFIX}(없음).UNAVAILABLE" to 1L,
+                "${DIVISION_PREFIX}${BusinessDivision.SERVICE.label}.BASE_AMOUNT_ABSENT" to 1L,
             )
         census.censusCount("E.not_joined") shouldBe 12L
         joined.values.sum() + census.censusCount("E.not_joined") shouldBe census.censusCount("A.rows")
@@ -163,7 +170,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         census.filterKeys { it.startsWith(SHAPE_PREFIX) }.mapValues { it.value.toLong() } shouldBe
             mapOf(
-                "${SHAPE_PREFIX}BASE_AMOUNT_ABSENT.0_조회안함" to 6L,
+                "${SHAPE_PREFIX}BASE_AMOUNT_ABSENT.0_조회안함" to 7L,
                 "${SHAPE_PREFIX}SAMPLES_UNAVAILABLE.0_조회안함" to 1L,
                 "${SHAPE_PREFIX}UNMEASURABLE.1_영건" to 1L,
                 "${SHAPE_PREFIX}UNMEASURABLE.2_한건이상" to 3L,
@@ -181,7 +188,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
     }
 
     /**
-     * 표본 — 기록 열다섯.
+     * 표본 — 기록 열여섯.
      *
      * 여섯은 출하 쓰기 경로로 심는다: 공고가 이어 붙는 셋(공사 · 용역 · 업무구분이 빈 공고) · 공고
      * 행이 없는 둘(그 가운데 하나는 **다른 run** 이다 — `A.runs` 가 행 수와 다른 축임을 세운다) ·
@@ -202,7 +209,11 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         seedSampleCountAxis(store, account)
     }
 
-    /** 공고 조인 축 — 업무구분 있는 둘 · 빈 하나 · 공고 행 없는 둘 · **차수가 다른** 하나. */
+    /**
+     * 공고 조인 축 — 업무구분 있는 둘 · 빈 하나 · 공고 행 없는 둘 · **차수가 어긋나는 둘**(기록보다
+     * 높은 차수만 있는 `SHD-ROUND` · 기록과 같은 차수와 **낮은** 차수가 함께 있는 `SHD-LOWROUND`).
+     * 뒤의 둘이 조인의 차수 키를 양쪽 방향으로 잠근다.
+     */
     private fun seedJoinAxis(
         store: JdbcMlShadowRecordStore,
         account: AccountId,
@@ -212,6 +223,10 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         seedNotice("SHD-NO-DIVISION", observedAt = now)
         // 공고 행은 차수 `001` 뿐이다 — 기록의 차수(`000`)와 다르므로 이어 붙지 않아야 한다.
         seedNotice("SHD-ROUND", observedAt = now, round = "001", businessDivision = BusinessDivision.GOODS)
+        // 기록은 차수 `001` 이고 공고 행은 `000` 과 `001` 둘 다 — 업무구분을 달리 둬 느슨한 조인이
+        // **낮은** 차수를 집어 가면 §D 에 외자 칸이 더 생긴다(r2 vr M-2 의 반대 방향).
+        seedNotice("SHD-LOWROUND", observedAt = now, businessDivision = BusinessDivision.FOREIGN)
+        seedNotice("SHD-LOWROUND", observedAt = now, round = "001", businessDivision = BusinessDivision.SERVICE)
 
         store.record(recordOf(account, RUN_A, "SHD-CONSTRUCTION", PricePathOutcome.BaseAmountAbsent))
         store.record(
@@ -242,6 +257,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         )
         store.record(recordOf(account, RUN_B, "SHD-SECOND-RUN", PricePathOutcome.BaseAmountAbsent))
         store.record(recordOf(account, RUN_A, "SHD-ROUND", PricePathOutcome.BaseAmountAbsent))
+        store.record(recordOf(account, RUN_A, "SHD-LOWROUND", PricePathOutcome.BaseAmountAbsent, round = "001"))
     }
 
     /** 시각 축 — 창 경계의 양쪽과, 날 라벨의 띠를 가르는 KST 00:30. */
@@ -304,10 +320,11 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         runId: String,
         number: String,
         outcome: PricePathOutcome,
+        round: String = "000",
     ) = MlShadowRecord(
         runId = MlShadowRunId(runId),
         account = account,
-        noticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
+        noticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of(round)),
         correlationId = CorrelationId("corr-$number"),
         outcome = outcome,
         elapsed = Duration.ofMillis(7),

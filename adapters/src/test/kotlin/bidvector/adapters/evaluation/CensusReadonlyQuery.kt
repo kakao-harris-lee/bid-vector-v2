@@ -40,14 +40,15 @@ private const val BODY_TAIL = "ORDER BY 1;"
 /**
  * 본문 **밖**의 문장 꼴과 **수**(r1 cr LOW). JDBC 로는 본문만 보내므로 머리·꼬리는 어느 단언도
  * 지나지 않았고, 그래서 `ORDER BY 1;` 뒤에 둘째 문장을 더해도 test 가 전부 초록이었다 — 그 문장은
- * **운영에서만** 돈다. 값(초 수)은 못박지 않고 꼴과 순서와 개수만 잰다: 구멍은 「남는 문장이 끼어
- * 든다」이지 「시간 제한이 180 초다」가 아니다.
+ * **운영에서만** 돈다. 구멍은 「남는 문장이 끼어든다」이지 「시간 제한이 180 초다」가 아니므로 초 수를
+ * 못박지 않는다. **다만 `0` 은 거절한다**(r2 vr L-2) — PostgreSQL 에서 `'0s'` 는 「제한 없음」이고,
+ * 그 값이 들어오면 상한이 있다는 이 테두리의 주장이 거짓이 된다(값을 안 보던 앞 판은 통과시켰다).
  */
 private val TRANSACTION_HEAD_SHAPE =
     listOf(
         Regex("""^BEGIN READ ONLY;$"""),
-        Regex("""^SET LOCAL statement_timeout = '\d+s';$"""),
-        Regex("""^SET LOCAL idle_in_transaction_session_timeout = '\d+s';$"""),
+        Regex("""^SET LOCAL statement_timeout = '[1-9]\d*s';$"""),
+        Regex("""^SET LOCAL idle_in_transaction_session_timeout = '[1-9]\d*s';$"""),
     )
 
 private val TRANSACTION_TAIL_SHAPE = listOf(Regex("""^COMMIT;$"""))
