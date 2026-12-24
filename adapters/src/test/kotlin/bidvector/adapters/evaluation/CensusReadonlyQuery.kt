@@ -190,7 +190,7 @@ private fun checkTransactionFrame(
 ) {
     val statements = lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("--") }
     check(statements.size == shape.size && statements.zip(shape).all { (line, form) -> form.matches(line) }) {
-        "본문 $side 의 문장이 트랜잭션 테두리와 다르다(${statements.size} 개): $statements ($path)"
+        "본문 ${side}의 문장이 트랜잭션 테두리와 다르다(${statements.size} 개): $statements ($path)"
     }
 }
 
