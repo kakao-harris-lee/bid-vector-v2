@@ -1,0 +1,405 @@
+"""RED — M16/16G-1 진단 CLI 와 **G-1 관문**.
+
+관문의 양쪽을 다 잰다: 같은 스냅숏·같은 정책으로 채점한 판정 JSON 과는 네 칸이 같고(통과),
+그 JSON 의 값 하나를 바꾸면 비교 결과만 내고 0 이 아닌 코드로 멈춘다(차단). 채점은
+**합성 fixture** 에서만 돈다 — 실 스냅숏을 읽지 않는다.
+
+H-1(진단이 채점 조율·전략·판정 조립을 모른다)과 「정책을 읽는 자리는 CLI 하나」도 여기서
+잰다 — 둘 다 **CLI 를 포함한 진단 표면 전수**에 대한 등식이라, 계산 모듈만으로는 말할 수
+없다.
+"""
+
+from __future__ import annotations
+
+import ast
+import json
+import tomllib
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Final
+
+import pytest
+
+import ml_engine.app.fit_diagnosis_cli as cli_module
+import ml_engine.evaluation.backtest.fit_diagnosis as diagnosis_module
+from ml_engine.app.backtest_job import JobCompleted, run_backtest_job
+from ml_engine.app.fit_diagnosis_cli import main
+from ml_engine.evaluation.backtest.policy import (
+    StrategyBacktestPolicy,
+    load_strategy_backtest_policy,
+)
+from tests.evaluation._backtest_fixture import BoardSpec, BoardWindow, build_board_rows
+from tests.evaluation._backtest_support import (
+    SHIPPED_BACKTEST_POLICY_PATH,
+    scan_source_for_uses,
+    write_snapshot_dir,
+)
+
+_INFERENCE_POLICY: Final[Path] = (
+    SHIPPED_BACKTEST_POLICY_PATH.parent / "inference-v1.yaml"
+)
+_DIAGNOSIS_FILE_NAME: Final[str] = "fit-diagnosis.json"
+
+_TEST_OVERRIDES: Final[dict[str, str]] = {
+    "verdict.min_window_rows": "10",
+    "verdict.min_window_count": "3",
+    "strategy.s4_iteration_count": "100",
+    "strategy.s4_min_competitor_samples": "30",
+    "fit.min_sample_count": "50",
+    "fit.max_bin_ratio_deviation": "0.20",
+}
+"""출하 파일에서 낮추는 값 — 전부 표본 크기·계산량 축이다(D-6G-25 허용 목록). 판정식 축은
+출하값 그대로다. 진단은 정책을 **읽기만** 하므로 이 완화가 진단의 판단을 바꾸지 않는다 —
+바꾸는 것은 채점이 판정에 이르는가와 적합도를 재는 하한이다."""
+
+_SPEC: Final[BoardSpec] = BoardSpec(
+    windows=(BoardWindow(candidate_only=4, baseline_only=2, both=3, neither=3),) * 3,
+    history=20,
+    pad=30,
+    wide_reserve_pad=30,
+)
+"""예가 범위가 넓은 공고 30건을 섞는다 — 주 판과 민감도 a 판의 표본이 **달라야** G-1 이
+두 판을 따로 재는지 갈린다(판 하나만 재고 둘 다 맞다고 말하는 구현이 초록이 되지 않는다)."""
+
+
+def _policy_file(tmp_path: Path) -> Path:
+    lines = []
+    for line in SHIPPED_BACKTEST_POLICY_PATH.read_text(encoding="utf-8").splitlines():
+        key = line.split(":", 1)[0]
+        lines.append(
+            f"{key}: {_TEST_OVERRIDES[key]}" if key in _TEST_OVERRIDES else line
+        )
+    path = tmp_path / "strategy-backtest-test.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _snapshot(tmp_path: Path) -> Path:
+    rows = build_board_rows(_SPEC)
+    return write_snapshot_dir(tmp_path / "snapshot", list(rows.payloads))
+
+
+def _verdict_bytes(snapshot: Path, policy: Path) -> bytes:
+    outcome = run_backtest_job(
+        snapshot_uris=(snapshot.as_uri(),),
+        backtest_policy_path=policy,
+        inference_policy_path=_INFERENCE_POLICY,
+    )
+    assert isinstance(outcome, JobCompleted), outcome
+    return outcome.verdict_bytes
+
+
+def _arguments(snapshot: Path, policy: Path, verdict: Path, output: Path) -> list[str]:
+    return [
+        "--snapshot-dir",
+        str(snapshot),
+        "--backtest-policy",
+        str(policy),
+        "--verdict",
+        str(verdict),
+        "--output-dir",
+        str(output),
+    ]
+
+
+@dataclass(frozen=True)
+class _Scored:
+    """채점 한 번의 산출물 — **module 단위로 한 번만** 돈다. test 마다 돌리면 같은 판을
+    아홉 번 채점한다(판정 바이트는 같은 입력에서 같다)."""
+
+    policy: Path
+    snapshot: Path
+    verdict_bytes: bytes
+
+
+@pytest.fixture(scope="module")
+def scored(tmp_path_factory: pytest.TempPathFactory) -> _Scored:
+    root = tmp_path_factory.mktemp("scored")
+    policy = _policy_file(root)
+    snapshot = _snapshot(root)
+    return _Scored(policy, snapshot, _verdict_bytes(snapshot, policy))
+
+
+@pytest.fixture
+def board(scored: _Scored, tmp_path: Path) -> dict[str, Path]:
+    """test 마다 **자기** 판정 JSON 사본과 산출 자리를 받는다 — 값을 바꾸는 test 가
+    옆 test 의 입력을 건드리지 않는다."""
+    verdict = tmp_path / "verdict.json"
+    verdict.write_bytes(scored.verdict_bytes)
+    output = tmp_path / "out"
+    output.mkdir()
+    return {
+        "policy": scored.policy,
+        "snapshot": scored.snapshot,
+        "verdict": verdict,
+        "output": output,
+    }
+
+
+def _run(board: dict[str, Path]) -> None:
+    main(
+        _arguments(
+            board["snapshot"], board["policy"], board["verdict"], board["output"]
+        )
+    )
+
+
+def _document(board: dict[str, Path]) -> Any:
+    return json.loads((board["output"] / _DIAGNOSIS_FILE_NAME).read_bytes())
+
+
+def test_the_gate_passes_when_the_recomputed_fit_equals_the_verdict(
+    board: dict[str, Path],
+) -> None:
+    """G-1 통과 — 판 둘의 네 칸이 판정 JSON 과 같다. 허용 오차는 없다."""
+    _run(board)
+    payload = _document(board)
+    assert payload["reproduction"]["matches"] is True
+    boards = payload["reproduction"]["boards"]
+    assert [item["variant"] for item in boards] == [
+        "MAIN",
+        "EXCLUDE_WIDE_RESERVE_RANGE",
+    ]
+    for item in boards:
+        assert item["issue"] is None
+        assert item["recorded"] == item["recomputed"]
+    assert boards[0]["recomputed"] != boards[1]["recomputed"], (
+        "두 판의 적합도가 같다 — 민감도 a 의 표본이 걸러지지 않았다(이 판은 넓은 공고를 섞었다)"
+    )
+
+
+def test_the_gate_stops_when_one_recorded_value_differs(
+    board: dict[str, Path], capsys: pytest.CaptureFixture[str]
+) -> None:
+    """G-1 차단 — 값 **하나**를 바꾸면 집계를 내지 않고 비교 결과만 낸다."""
+    document = json.loads(board["verdict"].read_bytes())
+    fit = document["variants"][0]["distribution_fit"]
+    fit["ks_statistic"] = fit["ks_statistic"] + 0.01
+    board["verdict"].write_bytes(json.dumps(document).encode("utf-8"))
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "REPRODUCTION_MISMATCH" in str(raised.value)
+    assert raised.value.code != 0
+    printed = json.loads(capsys.readouterr().out)
+    assert printed["matches"] is False
+    assert [item["issue"] for item in printed["boards"]] == ["VALUE_MISMATCH", None]
+    assert not (board["output"] / _DIAGNOSIS_FILE_NAME).exists(), (
+        "관문이 막혔는데 집계가 나왔다"
+    )
+
+
+def test_the_gate_stops_when_the_verdict_has_no_fit(board: dict[str, Path]) -> None:
+    """적합도 칸이 없는 문서(멈춤 산출물)도 통과가 아니다 — 「없음」은 「같음」이 아니다."""
+    document = json.loads(board["verdict"].read_bytes())
+    for entry in document["variants"]:
+        entry["distribution_fit"] = None
+    board["verdict"].write_bytes(json.dumps(document).encode("utf-8"))
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "REPRODUCTION_MISMATCH" in str(raised.value)
+
+
+def test_the_gate_stops_when_the_board_is_absent(board: dict[str, Path]) -> None:
+    document = json.loads(board["verdict"].read_bytes())
+    document["variants"] = document["variants"][1:]
+    board["verdict"].write_bytes(json.dumps(document).encode("utf-8"))
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "REPRODUCTION_MISMATCH" in str(raised.value)
+
+
+def test_the_output_is_refused_inside_the_snapshot(board: dict[str, Path]) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(
+            _arguments(
+                board["snapshot"],
+                board["policy"],
+                board["verdict"],
+                board["snapshot"],
+            )
+        )
+    assert "OUTPUT_INSIDE_SNAPSHOT" in str(raised.value)
+
+
+def test_an_existing_diagnosis_is_not_overwritten(board: dict[str, Path]) -> None:
+    _run(board)
+    first = (board["output"] / _DIAGNOSIS_FILE_NAME).read_bytes()
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "DIAGNOSIS_EXISTS" in str(raised.value)
+    assert (board["output"] / _DIAGNOSIS_FILE_NAME).read_bytes() == first
+
+
+def test_a_malformed_verdict_is_refused(board: dict[str, Path]) -> None:
+    board["verdict"].write_bytes(b"{")
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "VERDICT_MALFORMED" in str(raised.value)
+
+
+def test_a_missing_snapshot_directory_is_refused(board: dict[str, Path]) -> None:
+    with pytest.raises(SystemExit) as raised:
+        main(
+            _arguments(
+                board["snapshot"].parent / "absent",
+                board["policy"],
+                board["verdict"],
+                board["output"],
+            )
+        )
+    assert "SNAPSHOT_NOT_A_DIRECTORY" in str(raised.value)
+
+
+def test_the_diagnosis_counts_the_boards_and_the_windows(
+    board: dict[str, Path],
+) -> None:
+    """산출물의 뼈대 — 판 둘의 창 목록이 있고, 넓은 공고를 뺀 판의 건수가 더 적다."""
+    _run(board)
+    payload = _document(board)
+    assert payload["schema_version"]
+    windows = {item["board"]: item["windows"] for item in payload["windows"]}
+    assert set(windows) == {"MAIN", "EXCLUDE_WIDE_RESERVE_RANGE"}
+    assert windows["MAIN"], "주 판의 창이 하나도 없다"
+    groups = {item["kind"]: item for item in payload["groups"]}
+    assert groups["NARROW"]["notice_count"] < groups["ALL"]["notice_count"]
+    assert groups["WIDE"]["notice_count"] > 0
+
+
+# ── H-1 — 진단은 채점 조율·전략·판정 조립을 모른다 ──────────────────────────
+
+
+@dataclass(frozen=True)
+class _ImportSite:
+    module: str
+    name: str
+
+
+def _imported(path: Path) -> list[_ImportSite]:
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    sites: list[_ImportSite] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            sites.extend(_ImportSite(alias.name, alias.name) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            root = node.module or ""
+            sites.extend(_ImportSite(root, alias.name) for alias in node.names)
+    return sites
+
+
+_CONTRACT_NAME: Final[str] = "적합도 진단은 채점 조율·전략·판정 조립을 모른다"
+_RECORDS_MODULE: Final[str] = "ml_engine.evaluation.backtest.records"
+_RECORDS_ALLOWED: Final[frozenset[str]] = frozenset({"SampleVariant"})
+"""`records` 는 **판 이름 어휘** 하나를 위해 열려 있다 — 그 어휘를 두 벌 두면 판 이름이
+갈리는 날 G-1 이 조용히 다른 판을 견준다. 계약은 직접 import 만 막으므로(`records` 가
+판정 조립을 끌어온다) 어휘 밖 이름은 이 층이 막는다."""
+
+
+def _contract() -> dict[str, Any]:
+    """금지·대상 목록의 유일 출처는 import 계약이다 — 여기에 다시 적으면 두 벌이 된다."""
+    root = Path(cli_module.__file__).resolve().parents[3]
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    found = [
+        item
+        for item in data["tool"]["importlinter"]["contracts"]
+        if item["name"] == _CONTRACT_NAME
+    ]
+    assert len(found) == 1, [item["name"] for item in data["tool"]["importlinter"]]
+    return found[0]
+
+
+def _diagnosis_sources() -> tuple[Path, ...]:
+    root = Path(diagnosis_module.__file__).resolve().parent
+    return (
+        *sorted(root.glob("fit_diagnosis*.py")),
+        Path(cli_module.__file__).resolve(),
+    )
+
+
+def _module_name(path: Path) -> str:
+    parts = path.resolve().parts
+    index = len(parts) - 1 - parts[::-1].index("ml_engine")
+    return ".".join((*parts[index:-1], path.stem))
+
+
+def test_the_import_contract_lists_every_diagnosis_module() -> None:
+    """계약의 대상 목록 == 실제 진단 모듈 전수. 모듈을 더하면 계약도 같은 커밋에서 큰다
+    (등재를 잊은 새 모듈은 계약 밖에서 무엇이든 import 할 수 있다)."""
+    assert set(_contract()["source_modules"]) == {
+        _module_name(path) for path in _diagnosis_sources()
+    }
+
+
+def test_the_diagnosis_does_not_import_the_scoring_assembly() -> None:
+    """H-1 — 진단 모듈은 조율·전략·판정 조립을 import 하지 않는다. **구조로** 닫는 자리다
+    (문자열 grep 이 아니라 import 문의 AST)."""
+    forbidden = set(_contract()["forbidden_modules"])
+    offenders: list[str] = []
+    for path in _diagnosis_sources():
+        for site in _imported(path):
+            if site.module in forbidden:
+                offenders.append(f"{path.name} -> {site.module}.{site.name}")
+            if site.module == _RECORDS_MODULE and site.name not in _RECORDS_ALLOWED:
+                offenders.append(f"{path.name} -> {site.module}.{site.name}")
+    assert not offenders, offenders
+    assert len(_diagnosis_sources()) > 1, "진단 모듈을 하나도 찾지 못했다"
+
+
+def test_the_import_sweep_actually_sees_a_scoring_import(tmp_path: Path) -> None:
+    """양성 대조 — 위 단언이 헛돌지 않는다. 금지 import 한 줄을 지어 넣으면 잡힌다."""
+    forbidden = sorted(_contract()["forbidden_modules"])
+    probe = tmp_path / "probe.py"
+    probe.write_text(f"from {forbidden[0]} import something\n", encoding="utf-8")
+    assert [site.module for site in _imported(probe)] == [forbidden[0]]
+
+
+def test_the_records_vocabulary_sweep_actually_sees_another_name(
+    tmp_path: Path,
+) -> None:
+    """양성 대조 — 어휘 밖 이름을 `records` 에서 가져오면 잡힌다(계약은 못 막는 축)."""
+    probe = tmp_path / "records_probe.py"
+    probe.write_text(
+        f"from {_RECORDS_MODULE} import BacktestVerdict\n", encoding="utf-8"
+    )
+    sites = _imported(probe)
+    assert [site.name for site in sites] == ["BacktestVerdict"]
+    assert sites[0].name not in _RECORDS_ALLOWED
+
+
+# ── 정책 값은 CLI 가 풀어 넘긴다 ─────────────────────────────────────────────
+
+
+_DECLARED_POLICY_KEYS: Final[frozenset[str]] = frozenset(
+    {
+        "version",
+        "institution.reserve_price_count",
+        "institution.draw_count",
+        "fit.min_sample_count",
+        "stability_seeds.0",
+    }
+)
+"""진단 CLI 가 정책에서 **직접 읽는** 값 전수.
+
+판정 경로의 정책 쓰임 명단(`tests/app/test_backtest_policy_sensitivity.py`)은 판정 경로만
+재고 진단은 그 범위 밖이다 — 그래서 진단 쪽의 같은 사실을 여기서 **같은 기계**로 잰다
+(`scan_source_for_uses`). 계산 모듈은 하나도 읽지 않고(아래 단언), 읽는 자리는 CLI 하나뿐
+이며 그 집합이 이 선언과 등식이다."""
+
+
+def _source(module: Any) -> str:
+    return Path(module.__file__).resolve().read_text(encoding="utf-8")
+
+
+def test_the_diagnosis_cli_reads_exactly_the_declared_policy_values(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    uses = scan_source_for_uses(policy, _source(cli_module), module="fit_diagnosis_cli")
+    assert {use.key for use in uses} == _DECLARED_POLICY_KEYS, sorted(
+        {use.key for use in uses}
+    )
+
+
+@pytest.fixture(scope="module")
+def policy() -> StrategyBacktestPolicy:
+    loaded = load_strategy_backtest_policy(SHIPPED_BACKTEST_POLICY_PATH)
+    assert isinstance(loaded, StrategyBacktestPolicy), loaded
+    return loaded
