@@ -1242,8 +1242,8 @@ _USE_COVERAGE: Final[dict[tuple[str, str, str], str]] = {
     ("sampling.max_total_calls", "run._sampling_record", "compare"): "CLASS",
     (
         "sensitivity.wide_reserve_half_width",
-        "exclusions.is_narrow_reserve_range",
-        "compare",
+        "run._variant_record",
+        "is_narrow_reserve_range",
     ): "CLASS",
     ("stability_seeds.0", "run._assemble_verdict", "BacktestVerdict(seeds)"): "ECHO",
     (
@@ -1493,6 +1493,16 @@ _USE_COVERAGE: Final[dict[tuple[str, str, str], str]] = {
         "SamplingRecord(total_calls)",
     ): "DERIVED",
     ("sampling.list_call_count", "run._sampling_record", "compare"): "DERIVED",
+    (
+        "sensitivity.wide_reserve_half_width",
+        "run._variant_record",
+        "len",
+    ): "DERIVED",
+    (
+        "sensitivity.wide_reserve_half_width",
+        "run._variant_record",
+        "return",
+    ): "DERIVED",
     (
         "stability_seeds.0",
         "run.run_strategy_backtest",

@@ -14,7 +14,7 @@ from __future__ import annotations
 import ast
 import json
 import tomllib
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from pathlib import Path
 from typing import Any, Final
 
@@ -24,6 +24,7 @@ import ml_engine.app.fit_diagnosis_cli as cli_module
 import ml_engine.evaluation.backtest.fit_diagnosis as diagnosis_module
 from ml_engine.app.backtest_job import JobCompleted, run_backtest_job
 from ml_engine.app.fit_diagnosis_cli import main
+from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants
 from ml_engine.evaluation.backtest.policy import (
     StrategyBacktestPolicy,
     load_strategy_backtest_policy,
@@ -31,6 +32,7 @@ from ml_engine.evaluation.backtest.policy import (
 from tests.evaluation._backtest_fixture import BoardSpec, BoardWindow, build_board_rows
 from tests.evaluation._backtest_support import (
     SHIPPED_BACKTEST_POLICY_PATH,
+    policy_value,
     scan_source_for_uses,
     write_snapshot_dir,
 )
@@ -368,14 +370,21 @@ def test_the_records_vocabulary_sweep_actually_sees_another_name(
 # ── 정책 값은 CLI 가 풀어 넘긴다 ─────────────────────────────────────────────
 
 
+_CONSTANT_KEYS: Final[dict[str, str]] = {
+    "reserve_price_count": "institution.reserve_price_count",
+    "draw_count": "institution.draw_count",
+    "min_sample_count": "fit.min_sample_count",
+    "fit_seed": "stability_seeds.0",
+    "wide_reserve_half_width": "sensitivity.wide_reserve_half_width",
+}
+"""`DiagnosisConstants` 의 칸 -> 그 칸에 들어가야 하는 정책 키.
+
+칸마다의 등식을 재는 자리다(cr r1 M-3). 키 **집합**만 재면 두 칸이 뒤바뀐 꼴이 지나간다 —
+`reserve_price_count` 만 정책과 다른 값이 되는 경우가 조용한 꼴이고, 그때 G-8 의 두 기준이
+「층화 여부」 말고 가격 수에서도 갈린다."""
+
 _DECLARED_POLICY_KEYS: Final[frozenset[str]] = frozenset(
-    {
-        "version",
-        "institution.reserve_price_count",
-        "institution.draw_count",
-        "fit.min_sample_count",
-        "stability_seeds.0",
-    }
+    {"version", *_CONSTANT_KEYS.values()}
 )
 """진단 CLI 가 정책에서 **직접 읽는** 값 전수.
 
@@ -396,6 +405,20 @@ def test_the_diagnosis_cli_reads_exactly_the_declared_policy_values(
     assert {use.key for use in uses} == _DECLARED_POLICY_KEYS, sorted(
         {use.key for use in uses}
     )
+
+
+def test_every_diagnosis_constant_equals_the_policy_value_it_claims(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """cr r1 M-3 — **칸마다** 「CLI 가 만든 상수 == 정책에서 읽은 값」.
+
+    칸 목록은 타입에서 생성한다 — 칸을 더하고 대응을 적지 않으면 여기서 붉어진다(키
+    집합 등식은 그 자리를 보지 못한다)."""
+    constants = cli_module._constants(policy)
+    names = {info.name for info in fields(DiagnosisConstants)}
+    assert names == set(_CONSTANT_KEYS), sorted(names ^ set(_CONSTANT_KEYS))
+    for name, key in _CONSTANT_KEYS.items():
+        assert getattr(constants, name) == policy_value(policy, key), name
 
 
 @pytest.fixture(scope="module")

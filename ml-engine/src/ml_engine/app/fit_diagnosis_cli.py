@@ -81,12 +81,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         DiagnosisRequest(
             snapshot=snapshot,
             policy=policy,
-            constants=DiagnosisConstants(
-                reserve_price_count=policy.institution.reserve_price_count,
-                draw_count=policy.institution.draw_count,
-                min_sample_count=policy.fit.min_sample_count,
-                fit_seed=policy.stability_seeds[0],
-            ),
+            constants=_constants(policy),
             policy_version=policy.version,
             policy_checksum=strategy_backtest_policy_checksum(policy),
             verdict_document=document,
@@ -101,6 +96,20 @@ def main(argv: Sequence[str] | None = None) -> None:
     with target.open("xb") as handle:
         handle.write(payload)
     print(f"{_DIAGNOSIS_FILE_NAME} {len(payload)}")
+
+
+def _constants(policy: StrategyBacktestPolicy) -> DiagnosisConstants:
+    """정책에서 읽는 값 전부가 여기 모인다 — 계산 모듈은 하나도 읽지 않는다.
+
+    어느 값이 어느 칸에 들어갔는지는 칸별 등식 test 가 잰다(cr r1 M-3): 키 집합만 재면
+    `reserve_price_count` 와 `draw_count` 가 뒤바뀐 꼴을 보지 못한다."""
+    return DiagnosisConstants(
+        reserve_price_count=policy.institution.reserve_price_count,
+        draw_count=policy.institution.draw_count,
+        min_sample_count=policy.fit.min_sample_count,
+        fit_seed=policy.stability_seeds[0],
+        wide_reserve_half_width=policy.sensitivity.wide_reserve_half_width,
+    )
 
 
 def _parse(argv: Sequence[str] | None) -> argparse.Namespace:

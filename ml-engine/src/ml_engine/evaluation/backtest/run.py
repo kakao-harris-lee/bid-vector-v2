@@ -328,9 +328,8 @@ def _variant_record(
 ) -> tuple[tuple[AdmittedNotice, ...], VariantRecord]:
     """판별 표본 걸러내기(D-6G-21). 뺀 수와 「추정이 가능했는가」를 함께 낸다."""
     if request.variant is SampleVariant.EXCLUDE_WIDE_RESERVE_RANGE:
-        kept = tuple(
-            item for item in admitted if is_narrow_reserve_range(item, request.policy)
-        )
+        limit = request.policy.sensitivity.wide_reserve_half_width
+        kept = tuple(item for item in admitted if is_narrow_reserve_range(item, limit))
         available = True
     elif request.variant is SampleVariant.EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT:
         kept = tuple(

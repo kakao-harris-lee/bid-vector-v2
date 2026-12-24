@@ -102,6 +102,10 @@ class DiagnosisConstants:
     draw_count: int
     min_sample_count: int
     fit_seed: int
+    wide_reserve_half_width: float
+    """민감도 a 의 판 술어가 쓰는 한도 — 채점이 쓰는 값과 같아야 G-1 이 선다(다르면 판
+    둘의 표본이 갈려 재현 대조가 멈춘다). CLI 가 정책에서 읽어 넘긴 값과 같은지는
+    `tests/app/test_fit_diagnosis_cli.py` 의 칸별 등식 test 가 잠근다."""
 
 
 @dataclass(frozen=True)
@@ -204,12 +208,9 @@ def diagnose(request: DiagnosisRequest) -> Diagnosis:
     """진단 한 번. 승인 → 판 가르기 → G-1 관문 → 군마다 집계 → 창."""
     admission = admit_rows(request.snapshot.rows, request.policy)
     admitted = admission.admitted
-    narrow = tuple(
-        item for item in admitted if is_narrow_reserve_range(item, request.policy)
-    )
-    wide = tuple(
-        item for item in admitted if not is_narrow_reserve_range(item, request.policy)
-    )
+    limit = request.constants.wide_reserve_half_width
+    narrow = tuple(item for item in admitted if is_narrow_reserve_range(item, limit))
+    wide = tuple(item for item in admitted if not is_narrow_reserve_range(item, limit))
     context = _context(request)
     return Diagnosis(
         schema_version=DIAGNOSIS_SCHEMA_VERSION,

@@ -74,12 +74,17 @@ def policy() -> StrategyBacktestPolicy:
     return loaded
 
 
-def _constants(*, min_sample_count: int = _MIN_SAMPLE_COUNT) -> DiagnosisConstants:
+def _constants(
+    policy: StrategyBacktestPolicy, *, min_sample_count: int = _MIN_SAMPLE_COUNT
+) -> DiagnosisConstants:
+    """판 술어의 한도는 **정책에서** 가져온다 — test 에 적으면 출하값이 움직일 때
+    좁은 군·넓은 군의 경계가 조용히 어긋난다(합성 행은 그 값 양쪽에 놓인다)."""
     return DiagnosisConstants(
         reserve_price_count=_BIN_COUNT,
         draw_count=_DRAW_COUNT,
         min_sample_count=min_sample_count,
         fit_seed=_SEED,
+        wide_reserve_half_width=policy.sensitivity.wide_reserve_half_width,
     )
 
 
@@ -158,7 +163,7 @@ def _diagnosis(
         DiagnosisRequest(
             snapshot=scoring_snapshot(_snapshot(payloads)),
             policy=policy,
-            constants=_constants(min_sample_count=min_sample_count),
+            constants=_constants(policy, min_sample_count=min_sample_count),
             policy_version=policy.version,
             policy_checksum="checksum-is-provenance-only",
             verdict_document=None,
@@ -206,8 +211,8 @@ def test_the_variant_predicate_is_narrow_at_the_limit_and_wide_above(
             policy,
         )[0],
     )
-    assert is_narrow_reserve_range(at_limit, policy)
-    assert not is_narrow_reserve_range(above, policy)
+    assert is_narrow_reserve_range(at_limit, limit)
+    assert not is_narrow_reserve_range(above, limit)
 
 
 def test_the_scoring_path_and_the_diagnosis_call_the_same_predicate() -> None:
