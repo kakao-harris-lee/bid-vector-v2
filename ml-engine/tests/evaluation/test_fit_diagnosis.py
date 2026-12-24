@@ -38,6 +38,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis import (
     canonical_diagnosis_bytes,
     diagnose,
 )
+from ml_engine.evaluation.backtest.fit_diagnosis_prices import diagnose_prices
 from ml_engine.evaluation.backtest.observations import (
     LoadedSnapshot,
     NoticeObservation,
@@ -127,6 +128,7 @@ def _rows(
     procurement_class: str | None = None,
     drawn: Sequence[int] | None = None,
     agency_codes: Sequence[str] = ("A0001",),
+    ordinal: int = 0,
 ) -> list[dict[str, Any]]:
     """합성 행 묶음 하나. `placement` 가 가격을 놓는 방식이고 `declared_half_width` 가
     공고가 **선언한** 예가 범위 반폭이다 — 둘을 따로 두는 것이 ㉰(범위 칸이 실제와 다름)를
@@ -153,6 +155,7 @@ def _rows(
                 f"{label}-{index}",
                 notice_procurement_class_code=procurement_class,
                 notice_demand_agency_code=agency_codes[index % len(agency_codes)],
+                notice_notice_ordinal=ordinal,
                 notice_reserve_range_begin_rate=-declared_half_width,
                 notice_reserve_range_end_rate=declared_half_width,
                 outcome_opened_on=opened_days[index % len(opened_days)],
@@ -192,6 +195,12 @@ def _diagnosis(
 def _group(diagnosis: Any, kind: GroupKind) -> Any:
     found = [item for item in diagnosis.groups if item.kind is kind]
     assert len(found) == 1, [item.kind for item in diagnosis.groups]
+    return found[0]
+
+
+def _axis(group: Any, name: AxisName) -> Any:
+    found = [item for item in group.axes if item.axis is name]
+    assert len(found) == 1, [item.axis for item in group.axes]
     return found[0]
 
 
@@ -549,6 +558,231 @@ def test_the_other_bucket_floor_folds_the_groups_below_it(
         assert group.axes == (), kind
 
 
+# ── 값의 방향 둘째 묶음 — 한쪽만 세는 변이를 가른다(vr r2 M-1) ───────────────
+
+_SIDE_COUNTS: Final[dict[str, int]] = {
+    "inside": 20,
+    "below": 3,
+    "above": 7,
+    "touch_low": 4,
+    "touch_high": 5,
+}
+"""한 모집단 안의 다섯 갈래 — 아래로 벗어남 3 ≠ 위로 벗어남 7, 아래 끝에 닿음 4 ≠ 위 끝에
+닿음 5. **네 수가 서로 다르므로** 한쪽을 세지 않거나 두 쪽을 맞바꾸는 변이가 전부 갈린다."""
+
+_SIDE_OVERSHOOT_WON: Final[int] = 2
+"""허용폭(1 원)보다 **큰** 밀어내기 — 「끝에 닿음」이 아니라 「범위 밖」이 되는 거리다."""
+
+
+def _sided_rows(label: str) -> list[dict[str, Any]]:
+    """가격 하나를 갈래마다 다른 자리에 놓은 모집단.
+
+    나머지 열넷은 제 구간 가운데에 둔다 — 끝에 닿거나 벗어나는 것은 **갈래가 지정한 하나**
+    뿐이다. 기초금액과 반폭은 원 단위로 떨어지는 값이라 2 원이 뜻을 갖는다."""
+    low = float(_BASE_AMOUNT) * (1.0 - 0.02)
+    high = float(_BASE_AMOUNT) * (1.0 + 0.02)
+    step = (high - low) / _BIN_COUNT
+    payloads: list[dict[str, Any]] = []
+    for kind, count in _SIDE_COUNTS.items():
+        prices = [low + step * (index + 0.5) for index in range(_BIN_COUNT)]
+        if kind == "below":
+            prices[0] = low - _SIDE_OVERSHOOT_WON
+        elif kind == "above":
+            prices[-1] = high + _SIDE_OVERSHOOT_WON
+        elif kind == "touch_low":
+            prices[0] = low
+        elif kind == "touch_high":
+            prices[-1] = high
+        payloads.extend(
+            row_payload(
+                f"{label}-{kind}-{index}",
+                notice_base_amount=_BASE_AMOUNT,
+                notice_reserve_range_begin_rate=-0.02,
+                notice_reserve_range_end_rate=0.02,
+                outcome_opening_base_amount=_BASE_AMOUNT,
+                outcome_prices=list(prices),
+            )
+            for index in range(count)
+        )
+    return payloads
+
+
+def test_both_sides_of_the_range_are_counted(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-4 — 위로 벗어난 가격과 아래 끝에 닿은 가격도 센다.
+
+    두 방향의 수를 다르게 둬서, 한쪽만 세거나(vr 변이 B · N) 두 쪽을 맞바꾸는 변이가
+    등식에서 갈리게 한다. 기대값은 합성이 심은 수 그대로다."""
+    total = sum(_SIDE_COUNTS.values())
+    outside = _SIDE_COUNTS["below"] + _SIDE_COUNTS["above"]
+    touching = _SIDE_COUNTS["touch_low"] + _SIDE_COUNTS["touch_high"]
+    assert _SIDE_COUNTS["below"] != _SIDE_COUNTS["above"], "두 방향이 달라야 갈린다"
+    assert _SIDE_COUNTS["touch_low"] != _SIDE_COUNTS["touch_high"]
+    group = _group(_diagnosis(_sided_rows("sides"), policy), GroupKind.ALL)
+    assert group.placement.notice_count == total
+    assert group.placement.outside_range_rate == outside / total
+    assert group.placement.edge_touching_count == touching
+
+
+def test_the_p_value_cell_is_not_the_statistic(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-3 — p 값 칸과 통계량 칸은 **반대 방향으로** 움직인다.
+
+    전제대로 지은 모집단은 통계량이 작고 p 가 크며, 한쪽에 몰아 놓은 모집단은 그 반대다.
+    두 칸을 맞바꾸면 두 부등식이 동시에 거짓이 된다(vr 변이 H) — 두 모집단을 함께 재는
+    까닭이다(한 모집단에서는 어느 칸이 어느 칸인지 수만으로 알 수 없다)."""
+    premise = _group(
+        _diagnosis(
+            _rows("p-premise", placement="stratified", declared_half_width=0.02), policy
+        ),
+        GroupKind.ALL,
+    ).positions
+    crowded = _group(
+        _diagnosis(
+            _rows(
+                "p-crowded",
+                placement="stratified",
+                declared_half_width=0.02,
+                planned_shift=-_OUTSIDE_SHIFT / 2.0,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    ).positions
+    assert premise.ks_statistic < crowded.ks_statistic
+    assert premise.ks_p_value > crowded.ks_p_value
+    assert premise.ks_statistic != premise.ks_p_value
+    assert crowded.ks_statistic != crowded.ks_p_value
+
+
+def test_the_opening_week_axis_reads_the_opening_date(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-9 — 개찰 주 축은 **개찰일**의 ISO 주다(공고일이 아니다 · vr 변이 I).
+
+    합성 행의 공고일은 개찰일과 다른 주에 있다 — 그 주가 축에 나타나면 틀린 칸을 읽은
+    것이다. 기대값은 stdlib 의 `date.isocalendar()` 로 짓는다."""
+    days = ("2026-06-15", "2026-06-22")
+    expected = {
+        f"{date.fromisoformat(day).isocalendar().year}"
+        f"-W{date.fromisoformat(day).isocalendar().week:02d}"
+        for day in days
+    }
+    noticed = date.fromisoformat("2026-06-01").isocalendar()
+    notice_week = f"{noticed.year}-W{noticed.week:02d}"
+    assert notice_week not in expected, (notice_week, expected)
+    axis = _axis(
+        _group(
+            _diagnosis(
+                _rows(
+                    "weeks",
+                    placement="stratified",
+                    declared_half_width=0.02,
+                    opened_days=days,
+                ),
+                policy,
+            ),
+            GroupKind.ALL,
+        ),
+        AxisName.OPENING_WEEK,
+    )
+    assert {bucket.value for bucket in axis.buckets} == expected
+    assert axis.folded_bucket_count == 0
+
+
+def test_the_price_decision_axis_reads_its_own_field(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-9 — 결정 방식 축과 분류 코드 축은 **서로 다른 칸**을 읽는다(vr 변이 J).
+
+    분류 코드에 다른 값을 넣은 모집단이라, 결정 방식 축이 분류 코드를 읽으면 묶음 이름이
+    바뀐다. 결정 방식 쪽 기대값은 합성 행에서 **직접 읽는다** — 승인 규칙이 복수예가가
+    아닌 행을 먼저 거르므로(실측: 그런 모집단은 승인 0 건) 이 축의 값은 바꿀 수 없다."""
+    procurement = "공사"
+    payloads = _rows(
+        "axis-fields",
+        placement="stratified",
+        declared_half_width=0.02,
+        procurement_class=procurement,
+    )
+    method = payloads[0]["notice"]["prearranged_price_decision_method"]
+    assert method != procurement
+    group = _group(_diagnosis(payloads, policy), GroupKind.ALL)
+    assert {
+        bucket.value for bucket in _axis(group, AxisName.PRICE_DECISION_METHOD).buckets
+    } == {method}
+    assert {
+        bucket.value for bucket in _axis(group, AxisName.PROCUREMENT_CLASS).buckets
+    } == {procurement}
+
+
+def test_the_excluded_count_is_not_the_admitted_count(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """머리의 두 계수는 **다른 집합**을 센다(vr 변이 L).
+
+    재공고 표지를 단 행은 승인 규칙이 먼저 거른다 — 그 수를 승인 수와 다르게 둬서 한쪽을
+    다른 쪽으로 바꾸는 변이가 갈리게 한다."""
+    admitted_rows = 40
+    excluded_rows = 15
+    assert admitted_rows != excluded_rows
+    payloads = _rows(
+        "count-admitted",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=admitted_rows,
+    )
+    payloads += _rows(
+        "count-excluded",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=excluded_rows,
+        ordinal=1,
+    )
+    diagnosis = _diagnosis(payloads, policy)
+    assert diagnosis.admitted_count == admitted_rows
+    assert diagnosis.excluded_count == excluded_rows
+    assert diagnosis.admitted_count + diagnosis.excluded_count == len(payloads)
+
+
+def test_the_price_axis_floors_hold_at_the_function_boundary(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """가격 축과 추첨 축의 하한은 **공개 함수 수준**에서도 선다(vr 변이 F · G).
+
+    지금 배선에서는 군의 하한이 먼저 걸려 이 가지에 닿지 않지만, 하한은 이 함수의 인자이고
+    다른 호출자가 그 값을 따로 줄 수 있다 — 죽은 가지가 아니라 **호출 경계의 계약**이다.
+    경계(하한 = 건수 · 하한 = 건수 + 1)에서 값 칸이 켜지고 꺼지는지 본다."""
+    notices = _admitted(
+        _rows("floor-boundary", placement="stratified", declared_half_width=0.02),
+        policy,
+    )
+    count = len(notices)
+    at_floor = diagnose_prices(
+        notices,
+        reserve_price_count=_BIN_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=count,
+    )
+    below_floor = diagnose_prices(
+        notices,
+        reserve_price_count=_BIN_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=count + 1,
+    )
+    assert at_floor.placement.outside_range_rate is not None
+    assert at_floor.draws.matched_rate is not None
+    assert below_floor.placement.outside_range_rate is None
+    assert below_floor.placement.one_per_bin_rate is None
+    assert below_floor.placement.min_position_quartiles is None
+    assert below_floor.draws.matched_rate is None
+    assert (
+        below_floor.placement.notice_count == at_floor.placement.notice_count == count
+    )
+
+
 # ── 지표의 방향 — 틀리게 바꾸면 붉어야 하는 자리(vr r1 H-3) ──────────────────
 
 _MATCHED = 40
@@ -642,6 +876,10 @@ def test_the_max_deviation_sign_follows_the_crowding(
     group = _group(_diagnosis(payloads, policy), GroupKind.ALL)
     signed = group.positions.max_deviation_signed
     assert (signed > 0.0) == (crowding == "low"), signed
+    # 관측의 위 끝을 넘어서면 관측의 누적은 1 이고 기준의 누적은 오르기만 하므로 편차의
+    # 크기가 줄어든다 — 최대가 서는 자리는 **관측의 위 끝 이하**다. 격자의 끝(기준 표본의
+    # 위 끝)으로 바꾸는 변이가 여기서 갈린다(vr 변이 A).
+    assert group.positions.max_deviation_position <= max(expected) * (1.0 + 1e-9)
 
 
 def test_the_difference_quartiles_come_from_the_unmatched_notices(
@@ -788,7 +1026,7 @@ def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(
         procurement_class="CLASS-FOLDED",
     )
     group = _group(_diagnosis(measured + folded, policy), GroupKind.ALL)
-    axis = next(item for item in group.axes if item.axis is AxisName.PROCUREMENT_CLASS)
+    axis = _axis(group, AxisName.PROCUREMENT_CLASS)
     assert [bucket.value for bucket in axis.buckets] == ["CLASS-MEASURED"]
     assert axis.folded_bucket_count == 1
     assert axis.folded_notice_count == _MIN_SAMPLE_COUNT - 1
