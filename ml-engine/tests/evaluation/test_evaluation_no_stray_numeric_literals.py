@@ -416,7 +416,7 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/mcnemar.py",
         64,
     ),  # _BACK_SCAN_PAIRS — 계단 역주행 폭(구조 상수)
-    ("evaluation/backtest/run.py", 2.0),  # 반폭 = (end - begin) / 2 — 반폭의 정의
+    ("evaluation/backtest/exclusions.py", 2.0),  # 반폭 = (end - begin) / 2 — 반폭의 정의
     ("evaluation/backtest/metrics.py", 0),  # 빈 표본 비율
     ("evaluation/backtest/metrics.py", 0.0),  # 빈 표본 비율 fallback
     ("evaluation/backtest/metrics.py", 0.25),  # 사분위 하 — 지표 정의

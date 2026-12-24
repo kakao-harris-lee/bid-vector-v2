@@ -103,6 +103,19 @@ class AdmittedNotice:
         return self.base_amount == self.opening_base_amount
 
 
+def is_narrow_reserve_range(
+    notice: AdmittedNotice, policy: StrategyBacktestPolicy
+) -> bool:
+    """예가 범위가 **좁은** 공고인가 — 민감도 a 가 남기는 쪽이다.
+
+    반폭은 `(종료률 - 시작률) / 2` 이고 정책의 한도 **이하**면 좁다. 비교를 한 방향으로만
+    적어 경계값이 한쪽에만 속하게 한다 — 「넓다」는 이 술어의 부정이다. 술어가 한 자리인
+    이유는 채점과 진단이 **같은 표본**을 갈라야 하기 때문이다(16G H-1): 두 자리에 적으면
+    진단이 다른 군을 보고도 같은 군이라고 말한다."""
+    half_width = (notice.reserve_range_end_rate - notice.reserve_range_begin_rate) / 2.0
+    return half_width <= policy.sensitivity.wide_reserve_half_width
+
+
 @dataclass(frozen=True)
 class AdmissionResult:
     admitted: tuple[AdmittedNotice, ...]
