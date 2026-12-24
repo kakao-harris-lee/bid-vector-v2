@@ -18,11 +18,13 @@ import bidvector.workflow.event.CorrelationId
 import bidvector.workflow.prediction.UnmeasurableReason
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.comparables.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
+import java.time.ZoneOffset
 
 /**
  * chore/census-eval-overlap (계약 D-2 · D-5) — **ML shadow 기록의 결말** 조사 질의를 이주가 끝난 실
@@ -36,24 +38,39 @@ import java.time.Instant
  * 창의 **경계 양쪽**을 재려면 그 칸을 지정해 심는 길밖에 없고, 그 길은 소유자뿐이다 —
  * `PersistenceTestSupport.updateNoticeColumn` 이 「옛 행 꼴」을 재현하는 것과 같은 성질의 예외다.
  *
- * **시각은 `now()` 기준 상대값이다.** 창의 끝(이레)에서 한 시간씩 떨어진 두 행이 경계를 가르고,
- * 날 라벨은 **값을 못박지 않는다**(자정을 걸치면 둘로 갈린다 — 꼴과 합으로 잠근다).
+ * **시각은 `now()` 기준 상대값이다.** 창의 끝(이레)에서 한 시간씩 떨어진 두 행이 경계를 가른다.
+ * **오늘의 날 라벨은 값을 못박지 않는다**(자정을 걸치면 둘로 갈린다 — 꼴과 합으로 잠근다). 대신
+ * KST 00:30 에 적재한 행 하나가 날 라벨의 **띠**를 가르고(r1 vr M-1), 가장 이른 기록은 그 시각을
+ * 이 하네스가 정했으므로 값까지 못박는다. 시계는 [now] 를 **한 번만** 읽어 파생한다.
  */
 class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
     private val now: Instant = Instant.now()
 
-    /** ㉠ — 전수 · run 수 · 양 끝의 시각. 두 run 을 심어 「run 수」가 행 수와 다른 축임을 세운다. */
+    /** 창 안쪽·바깥쪽 — 이레 경계에서 한 시간씩. 바깥쪽이 **가장 이른 기록**이기도 하다. */
+    private val windowInside: Instant = now.minus(Duration.ofHours(WINDOW_HOURS - 1))
+
+    private val windowOutside: Instant = now.minus(Duration.ofHours(WINDOW_HOURS + 1))
+
+    /** 날 라벨의 띠를 가르는 시각 — KST 00:30 이라 UTC 로는 전날이고, 창 안쪽이다. */
+    private val craftedDayAt: Instant = censusKstEarlyMorning(now, daysBack = 2)
+
+    /**
+     * ㉠ — 전수 · run 수 · 양 끝의 시각. 두 run 을 심어 「run 수」가 행 수와 다른 축임을 세운다.
+     *
+     * **가장 이른 기록은 값까지 못박는다**(r1 vr M-1): 그 행의 적재 시각은 이 하네스가 정했으므로
+     * 자정·분 경계에 걸리지 않는다. 가장 늦은 기록은 DB 의 `now()` 라 값을 정할 수 없어 꼴과 **순서**
+     * 로 잠근다 — 둘을 맞바꾸는 변이는 그 순서에서 붉는다.
+     */
     @Test
     fun `전수와 run 수와 양 끝의 시각이 심은 표본과 같다`() {
         seedSamples()
         val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
 
-        census.censusCount("A.rows") shouldBe 13L
+        census.censusCount("A.rows") shouldBe 15L
         census.censusCount("A.runs") shouldBe 2L
-        // 값을 못박지 않고 **꼴**과 「둘이 다르다」만 잰다 — 뒤로 심은 행이 있어야 둘이 갈린다.
-        MINUTE_STAMP.matches(census.getValue("A.first_recorded")) shouldBe true
+        census.getValue("A.first_recorded") shouldBe censusMinuteLabel(windowOutside)
         MINUTE_STAMP.matches(census.getValue("A.last_recorded")) shouldBe true
-        census.getValue("A.first_recorded") shouldNotBe census.getValue("A.last_recorded")
+        census.getValue("A.first_recorded") shouldBeLessThan census.getValue("A.last_recorded")
     }
 
     /**
@@ -67,7 +84,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         census.filterKeys { it.startsWith(OUTCOME_PREFIX) }.mapValues { it.value.toLong() } shouldBe
             mapOf(
-                "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 4L,
+                "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 6L,
                 "${OUTCOME_PREFIX}UNMEASURABLE.INSUFFICIENT_SAMPLES" to 4L,
                 "${OUTCOME_PREFIX}UNAVAILABLE.CIRCUIT_OPEN" to 4L,
                 "${OUTCOME_PREFIX}SAMPLES_UNAVAILABLE.TRANSPORT_FAILED" to 1L,
@@ -78,8 +95,9 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
      * ㉢ — 최근 이레의 날 × 결말. **창의 경계 양쪽**을 잰다: 이레에서 한 시간 안쪽으로 심은 행은
      * 들고, 한 시간 바깥으로 심은 행은 들지 않는다(그래서 합이 전수보다 하나 적다).
      *
-     * 날짜 **값**은 못박지 않는다 — 라벨의 꼴과 결말 축의 집합만 잰다. 날 축이 라벨에서 빠지면 꼴이,
-     * 결말 축이 다른 칸으로 바뀌면 집합이 붉는다.
+     * **오늘의 날짜 값은 못박지 않는다**(자정을 걸치면 둘로 갈린다) — 라벨의 꼴과 결말 축의 집합과
+     * 합으로 잠근다. 그 위에 **KST 00:30 에 적재한 행 하나**가 띠를 가른다(r1 vr M-1): 라벨이 UTC 로
+     * 서면 그 행의 라벨이 전날로 가고, 그 전날에는 다른 씨앗이 없으므로 둘째 단언이 공허하지 않다.
      */
     @Test
     fun `최근 이레 창이 경계 양쪽을 가르고 날 × 결말로 갈린다`() {
@@ -92,11 +110,21 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
         recent.keys.map { it.substringAfterLast('.') }.toSet() shouldBe
             setOf("BASE_AMOUNT_ABSENT", "UNMEASURABLE", "UNAVAILABLE", "SAMPLES_UNAVAILABLE")
         recent.values.sumOf { it.toLong() } shouldBe census.censusCount("A.rows") - 1L
+
+        val kstDay = censusDayLabel(craftedDayAt, CENSUS_LABEL_ZONE)
+        val utcDay = censusDayLabel(craftedDayAt, ZoneOffset.UTC)
+        kstDay shouldNotBe utcDay
+        census.censusCount("$DAY_PREFIX$kstDay.BASE_AMOUNT_ABSENT") shouldBe 1L
+        recent.keys.filter { it.startsWith("$DAY_PREFIX$utcDay.") }.shouldBeEmpty()
     }
 
     /**
-     * ㉣ — 업무구분 × 결말과, 이어 붙지 않는 행. 셋이 함께 공허하지 않아야 한다: 업무구분이 있는
-     * 공고 · 업무구분이 빈 공고 · **공고 행이 아예 없는 기록**.
+     * ㉣ — 업무구분 × 결말과, 이어 붙지 않는 행. 넷이 함께 공허하지 않아야 한다: 업무구분이 있는
+     * 공고 · 업무구분이 빈 공고 · **공고 행이 아예 없는 기록** · **차수가 다른 공고 행만 있는 기록**.
+     *
+     * 마지막 것이 차수 축을 잠근다(r1 vr H-1): `SHD-ROUND` 의 공고 행은 차수 `001` 뿐이고 기록은
+     * `000` 이라 이어 붙지 **않아야** 한다. 조인의 차수 키를 느슨하게 하면 그 기록이 §D 에 물품 칸을
+     * 더하고 `E.not_joined` 가 하나 줄어 두 단언이 함께 붉는다.
      */
     @Test
     fun `업무구분 × 결말과 이어 붙지 않는 행이 전수를 덮는다`() {
@@ -110,7 +138,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
                 "${DIVISION_PREFIX}${BusinessDivision.SERVICE.label}.UNMEASURABLE" to 1L,
                 "${DIVISION_PREFIX}(없음).UNAVAILABLE" to 1L,
             )
-        census.censusCount("E.not_joined") shouldBe 10L
+        census.censusCount("E.not_joined") shouldBe 12L
         joined.values.sum() + census.censusCount("E.not_joined") shouldBe census.censusCount("A.rows")
     }
 
@@ -135,7 +163,7 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         census.filterKeys { it.startsWith(SHAPE_PREFIX) }.mapValues { it.value.toLong() } shouldBe
             mapOf(
-                "${SHAPE_PREFIX}BASE_AMOUNT_ABSENT.0_조회안함" to 4L,
+                "${SHAPE_PREFIX}BASE_AMOUNT_ABSENT.0_조회안함" to 6L,
                 "${SHAPE_PREFIX}SAMPLES_UNAVAILABLE.0_조회안함" to 1L,
                 "${SHAPE_PREFIX}UNMEASURABLE.1_영건" to 1L,
                 "${SHAPE_PREFIX}UNMEASURABLE.2_한건이상" to 3L,
@@ -153,12 +181,13 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
     }
 
     /**
-     * 표본 — 기록 열셋.
+     * 표본 — 기록 열다섯.
      *
-     * 다섯은 출하 쓰기 경로로 심는다: 공고가 이어 붙는 셋(공사 · 용역 · 업무구분이 빈 공고)과 공고
-     * 행이 없는 둘(그 가운데 하나는 **다른 run** 이다 — `A.runs` 가 행 수와 다른 축임을 세운다).
-     * 둘은 창의 경계를 가르려고 적재 시각을 지정해 심고(클래스 KDoc), 여섯은 표본 수의 꼴과 셋을
-     * 가르려고 계수만 달리해 심는다(그 값이 재는 것은 ㉤ test 의 KDoc).
+     * 여섯은 출하 쓰기 경로로 심는다: 공고가 이어 붙는 셋(공사 · 용역 · 업무구분이 빈 공고) · 공고
+     * 행이 없는 둘(그 가운데 하나는 **다른 run** 이다 — `A.runs` 가 행 수와 다른 축임을 세운다) ·
+     * **차수가 다른 공고 행만 있는 하나**(`SHD-ROUND` — 공고는 `001`, 기록은 `000`). 셋은 적재 시각을
+     * 지정해 심고(창의 경계 둘 + 날 라벨의 띠 하나), 여섯은 표본 수의 꼴과 셋을 가르려고 계수만
+     * 달리해 심는다(그 값이 재는 것은 ㉤ test 의 KDoc).
      *
      * **표본 수를 담는 결말이 둘뿐이다.** 출하 매퍼는 `SAMPLES_UNAVAILABLE` 과 `BASE_AMOUNT_ABSENT`
      * 에 계수를 싣지 않고(`bindTally(null)`), `PREDICTED` 는 V31 의 짝 CHECK 가 율 · 불확실성 ·
@@ -167,11 +196,23 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
      */
     private fun seedSamples() {
         val account = testAccount()
+        val store = JdbcMlShadowRecordStore(dataSource())
+        seedJoinAxis(store, account)
+        seedStampAxis(account)
+        seedSampleCountAxis(store, account)
+    }
+
+    /** 공고 조인 축 — 업무구분 있는 둘 · 빈 하나 · 공고 행 없는 둘 · **차수가 다른** 하나. */
+    private fun seedJoinAxis(
+        store: JdbcMlShadowRecordStore,
+        account: AccountId,
+    ) {
         seedNotice("SHD-CONSTRUCTION", observedAt = now, businessDivision = BusinessDivision.CONSTRUCTION)
         seedNotice("SHD-SERVICE", observedAt = now, businessDivision = BusinessDivision.SERVICE)
         seedNotice("SHD-NO-DIVISION", observedAt = now)
+        // 공고 행은 차수 `001` 뿐이다 — 기록의 차수(`000`)와 다르므로 이어 붙지 않아야 한다.
+        seedNotice("SHD-ROUND", observedAt = now, round = "001", businessDivision = BusinessDivision.GOODS)
 
-        val store = JdbcMlShadowRecordStore(dataSource())
         store.record(recordOf(account, RUN_A, "SHD-CONSTRUCTION", PricePathOutcome.BaseAmountAbsent))
         store.record(
             recordOf(
@@ -200,10 +241,21 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
             ),
         )
         store.record(recordOf(account, RUN_B, "SHD-SECOND-RUN", PricePathOutcome.BaseAmountAbsent))
+        store.record(recordOf(account, RUN_A, "SHD-ROUND", PricePathOutcome.BaseAmountAbsent))
+    }
 
-        seedBackdated(account, "SHD-WINDOW-IN", "6 days 23 hours")
-        seedBackdated(account, "SHD-WINDOW-OUT", "7 days 1 hour")
+    /** 시각 축 — 창 경계의 양쪽과, 날 라벨의 띠를 가르는 KST 00:30. */
+    private fun seedStampAxis(account: AccountId) {
+        seedAt(account, "SHD-WINDOW-IN", windowInside)
+        seedAt(account, "SHD-WINDOW-OUT", windowOutside)
+        seedAt(account, "SHD-DAY-KST", craftedDayAt)
+    }
 
+    /** 표본 수 축 — 계수만 달리한 여섯. 어느 값이 무엇을 가르는지는 ㉤ test 의 KDoc 이 든다. */
+    private fun seedSampleCountAxis(
+        store: JdbcMlShadowRecordStore,
+        account: AccountId,
+    ) {
         seedSpread(store, account, "UNMEASURABLE", UNMEASURABLE_EXTRA_COUNTS) {
             PricePathOutcome.Unmeasurable(UnmeasurableReason.InsufficientSamples, it)
         }
@@ -225,20 +277,23 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
     /**
      * 적재 시각을 지정해 한 행을 심는다 — 결말은 사유도 값 칸도 없는 갈래 하나로 고정한다(V31 의 짝
-     * CHECK 가 나머지를 전부 NULL 로 요구한다). 재는 축은 **창의 경계**이지 결말이 아니다.
+     * CHECK 가 나머지를 전부 NULL 로 요구한다). 재는 축은 **시각**이지 결말이 아니다.
+     *
+     * **시각은 이 하네스가 정한다**(DB 의 `now() - interval` 이 아니라) — 기댓값을 같은 `Instant` 에서
+     * 뽑아야 자정·분 경계에서 두 번째 시계 읽기가 생기지 않는다.
      */
-    private fun seedBackdated(
+    private fun seedAt(
         account: AccountId,
         number: String,
-        age: String,
+        createdAt: Instant,
     ) {
         dataSource().connection.use { connection ->
-            connection.prepareStatement(BACKDATED_INSERT).use { statement ->
+            connection.prepareStatement(STAMPED_INSERT).use { statement ->
                 statement.setString(1, RUN_A)
                 statement.setLong(2, account.value)
                 statement.setString(3, number)
                 statement.setString(4, "corr-$number")
-                statement.setString(5, age)
+                statement.setObject(5, createdAt.atOffset(ZoneOffset.UTC))
                 check(statement.executeUpdate() == 1) { "적재된 행이 하나가 아니다: $number" }
             }
         }
@@ -286,11 +341,14 @@ class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
 
         private val MINUTE_STAMP = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""")
 
-        private const val BACKDATED_INSERT =
+        /** 최근 창의 길이 — 질의의 `interval '7 days'` 와 같은 길이이고, 경계 씨앗이 이 값에서 선다. */
+        private const val WINDOW_HOURS = 24L * 7
+
+        private const val STAMPED_INSERT =
             "INSERT INTO ml_shadow_prediction " +
                 "(run_id, account_id, notice_number, notice_round, correlation_id, " +
                 "outcome, elapsed_millis, created_at) " +
-                "VALUES (?, ?, ?, '000', ?, 'BASE_AMOUNT_ABSENT', 0, now() - ?::interval)"
+                "VALUES (?, ?, ?, '000', ?, 'BASE_AMOUNT_ABSENT', 0, ?)"
 
         private fun tally(count: Int = JOINED_SAMPLE_COUNT) =
             SampleTally(count = count, excluded = mapOf(SampleExclusionReason.RANK_ONE_RATE_MISSING to 3))
