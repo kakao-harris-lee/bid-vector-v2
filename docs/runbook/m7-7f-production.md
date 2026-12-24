@@ -4871,8 +4871,9 @@ sudo systemctl disable --now bidvector-sample-gauge.timer
 줄은 그 수를 내지 않는다: `candidates` 는 그 run 이 **질의한 쪽들의 후보 수 합**이라 상한에서 멈춘 run 에서는 모집단이
 아니고(§19.6), `alreadyStored` 는 마감이 지나 창을 나간 행만큼 줄기도 한다. 마침 줄에서 읽을 수 있는
 것은 **끝까지 걸었다는 표지**다 — `budgetExhausted=false` 이면서 `halted=NONE` 인 run 이 그 날 창을
-끝까지 걸었다. 전략 통과 집합과의 **겹침은 한 단면 말고는 미측정**이다(2026-12-24 16:44 의 단면에서 평가 모집단 ∩ 저장된 요건이 0 이었다 — `reports/evidence/chore/census-eval-overlap-20261224/commands.md`): `candidates`·`fetched` 두 계수에는 전략
-통과 여부가 없어 둘이 같아도 교집합은 0 부터 전건까지 가능하다.
+끝까지 걸었다. 전략 통과 집합과의 **겹침은 한 단면 말고는 미측정**이다(2026-12-24 16:44 의 단면에서 평가 모집단 ∩
+저장된 요건이 0 이었다 — `reports/evidence/chore/census-eval-overlap-20261224/commands.md`): `candidates`·`fetched` 두
+계수에는 전략 통과 여부가 없어 둘이 같아도 교집합은 0 부터 전건까지 가능하다.
 
 **세는 법은 한 줄이다**(§14.5 ④-b 와 **같은 통로** — 조사 전용 읽기 역할이고 보내는 바이트는 커밋된
 blob 이다). 첫 실 run 전에 한 번 셌고(위의 수) 타이머를 켠 뒤 다시 셀 때도 같은 줄이다 — 반입된 트리에서:
