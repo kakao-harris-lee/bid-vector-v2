@@ -27,6 +27,7 @@ from ml_engine.evaluation.backtest.exclusions import AdmittedNotice
 from ml_engine.evaluation.backtest.institution import (
     bin_proportions,
     sample_assessment_ratios,
+    sample_unstratified_assessment_ratios,
 )
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
 
@@ -145,6 +146,23 @@ def institutional_reference_sample(
         end_rate=_REFERENCE_END_RATE,
         reserve_price_count=policy.institution.reserve_price_count,
         draw_count=policy.institution.draw_count,
+    )
+
+
+def normalized_unstratified_sample(
+    seed: int, *, count: int, reserve_price_count: int, draw_count: int
+) -> np.ndarray:
+    """정규화 축 위의 **층화 없는** 대조 표본(16G G-8 ㉡) — 축은 기준 표본과 같다.
+
+    정책이 아니라 값을 받는다: 이 표본은 판정에 들어가지 않는 대조군이라, 판정 경로의
+    정책 쓰임 명단에 자리를 만들지 않는다(16G H-1)."""
+    return sample_unstratified_assessment_ratios(
+        np.random.default_rng(seed),
+        count=count,
+        begin_rate=_REFERENCE_BEGIN_RATE,
+        end_rate=_REFERENCE_END_RATE,
+        reserve_price_count=reserve_price_count,
+        draw_count=draw_count,
     )
 
 

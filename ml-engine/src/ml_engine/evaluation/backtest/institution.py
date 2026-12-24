@@ -42,6 +42,29 @@ def sample_assessment_ratios(
     return np.asarray(picked.mean(axis=1), dtype=np.float64)
 
 
+def sample_unstratified_assessment_ratios(
+    rng: np.random.Generator,
+    *,
+    count: int,
+    begin_rate: float,
+    end_rate: float,
+    reserve_price_count: int,
+    draw_count: int,
+) -> np.ndarray:
+    """**층화 없이** 뽑은 사정률 표본 — 16G G-8 의 대안 기준 ㉡.
+
+    위 표본기와 다른 것은 가격을 놓는 방식 하나다: 구간마다 하나가 아니라 범위 전체에서
+    `reserve_price_count` 개를 독립 균등으로 뽑는다. 추첨은 같다(번호를 무작위로 고른다).
+    현행 기준(㉠)과 견줘 어느 쪽이 관측에 가까운지를 보는 데만 쓰고, 위 표본기의 거동은
+    바꾸지 않는다."""
+    low = 1.0 + begin_rate
+    span = end_rate - begin_rate
+    prices = low + rng.random((count, reserve_price_count)) * span
+    order = np.argsort(rng.random((count, reserve_price_count)), axis=1)
+    picked = np.take_along_axis(prices, order[:, :draw_count], axis=1)
+    return np.asarray(picked.mean(axis=1), dtype=np.float64)
+
+
 def bin_proportions(
     values: np.ndarray, *, begin_rate: float, end_rate: float, bin_count: int
 ) -> np.ndarray:

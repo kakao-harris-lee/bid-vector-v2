@@ -417,6 +417,31 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         64,
     ),  # _BACK_SCAN_PAIRS — 계단 역주행 폭(구조 상수)
     ("evaluation/backtest/exclusions.py", 2.0),  # 반폭 = (end - begin) / 2 — 반폭의 정의
+    ("evaluation/backtest/fit_diagnosis.py", 0),  # 접힌 쌍·건수 계수 시작
+    ("evaluation/backtest/fit_diagnosis.py", 1),  # 계수 증가
+    ("evaluation/backtest/fit_diagnosis_positions.py", 0),  # 빈 묶음 계수
+    ("evaluation/backtest/fit_diagnosis_positions.py", 0.0),  # 정규화 축의 아래 끝
+    ("evaluation/backtest/fit_diagnosis_positions.py", 1),  # 표준편차 자유도·계수 시작
+    ("evaluation/backtest/fit_diagnosis_positions.py", 1.0),  # 정규화 축의 위 끝
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0),  # 빈 묶음 계수·축 0
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.0),  # 정규화 축의 아래 끝
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.25),  # 사분위 하 — 지표 정의
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.5),  # 중앙값 · 순위 칸의 중점
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.75),  # 사분위 상 — 지표 정의
+    ("evaluation/backtest/fit_diagnosis_prices.py", 1),  # 1-기반 순번 보정·구간 상계
+    ("evaluation/backtest/fit_diagnosis_prices.py", 1.0),  # 정규화 축의 위 끝
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        11,
+    ),  # _DECILE_EDGE_COUNT — 십분위의 경계 수(구간 수 + 1)
+    ("evaluation/backtest/fit_diagnosis_prices.py", 2),  # 조합 축(행·조합·추첨의 셋째)
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        512,
+    ),  # _RANK_CHUNK_ROWS — 메모리 상한(구조 상수)
+    ("evaluation/backtest/fit_diagnosis_reproduction.py", 0),  # 비율 셋의 첫 칸
+    ("evaluation/backtest/fit_diagnosis_reproduction.py", 1),  # 비율 셋의 둘째 칸
+    ("evaluation/backtest/fit_diagnosis_reproduction.py", 2),  # 비율 셋의 셋째 칸
     ("evaluation/backtest/metrics.py", 0),  # 빈 표본 비율
     ("evaluation/backtest/metrics.py", 0.0),  # 빈 표본 비율 fallback
     ("evaluation/backtest/metrics.py", 0.25),  # 사분위 하 — 지표 정의

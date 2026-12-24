@@ -1,0 +1,469 @@
+"""`ml_engine.evaluation.backtest.fit_diagnosis` — 제도 분포 적합도가 거부한 **까닭**을
+재는 진단(M16/16G, 계약 G-1 ~ G-10).
+
+판정하지 않는다. 적합도의 네 칸을 다시 계산해 판정 JSON 과 같은지 확인하고(G-1 관문),
+같으면 거부의 까닭 후보를 가르는 집계를 낸다 — 판 · 예가 범위 쌍 · 다른 축 · 창마다.
+
+**읽기 쪽만 부른다**(16G H-1): 판독 · 합치기 · 승인(`admit_rows`) · 판 술어 · 적합도 ·
+창 계획이 전부다. 채점 조율(`run`) · 전략(`strategies`) · 판정 조립(`verdict`)을 import
+하지 않고, 그 사실은 import 계약과 AST test 가 잠근다.
+
+**정책 값을 읽지 않는다**: 구간 수 · 추첨 수 · 「그 밖」 하한 · seed 는 CLI 가 풀어
+넘긴다. 판정 경로의 정책 쓰임 명단은 판정 경로만 재야 하고, 진단이 그 명단에 자리를
+만들면 명단이 재는 것이 흐려진다.
+
+출력은 집계뿐이다(16G H-2) — 공고 키 해시 · 수요기관 코드 · 금액 · 건별 값을 담을 칸이
+타입에 없다. 수요기관은 군마다 **가짓수**만 낸다. 건수가 하한에 못 미치는 묶음은
+「그 밖」으로 접고 계수만 남긴다.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass, replace
+from datetime import date
+from enum import StrEnum
+from json import dumps
+from typing import Final
+
+import numpy as np
+
+from ml_engine.evaluation.backtest.combine import ScoringSnapshot, SnapshotAnchor
+from ml_engine.evaluation.backtest.exclusions import (
+    AdmittedNotice,
+    admit_rows,
+    is_narrow_reserve_range,
+)
+from ml_engine.evaluation.backtest.fit import (
+    FitRejectionReason,
+    FitResult,
+    check_institutional_fit,
+    institutional_reference_sample,
+    normalized_assessment_ratios,
+    normalized_unstratified_sample,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_positions import (
+    PositionSummary,
+    ReferenceComparison,
+    compare_references,
+    summarize_positions,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
+    DrawSummary,
+    PlacementSummary,
+    UniformitySummary,
+    diagnose_prices,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_reproduction import (
+    BoardReproduction,
+    FitValues,
+    Reproduction,
+    reproduce,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_windows import (
+    BoardWindows,
+    WindowReport,
+    window_boards,
+)
+from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
+from ml_engine.evaluation.backtest.records import SampleVariant
+from ml_engine.registry.artifact import JsonValue
+
+DIAGNOSIS_SCHEMA_VERSION: Final[str] = "fit-diagnosis-v1"
+
+
+class GroupKind(StrEnum):
+    """군의 종류 — 범위 쌍은 값(시작률·종료률)을 함께 싣고, 하한에 못 미쳐 접힌 쌍들은
+    `OTHER_RANGE_PAIRS` 하나로 모아 계수만 남긴다."""
+
+    ALL = "ALL"
+    NARROW = "NARROW"
+    WIDE = "WIDE"
+    RANGE_PAIR = "RANGE_PAIR"
+    OTHER_RANGE_PAIRS = "OTHER_RANGE_PAIRS"
+
+
+class AxisName(StrEnum):
+    BUSINESS_DIVISION = "BUSINESS_DIVISION"
+    PROCUREMENT_CLASS = "PROCUREMENT_CLASS"
+    PRICE_DECISION_METHOD = "PRICE_DECISION_METHOD"
+    OPENING_WEEK = "OPENING_WEEK"
+
+
+_ABSENT_AXIS_VALUE: Final[str] = "ABSENT"
+"""축 값이 없는 공고의 자리 — 없는 것을 조용히 버리지 않고 한 묶음으로 센다."""
+
+
+@dataclass(frozen=True)
+class DiagnosisConstants:
+    """채점이 정책에서 읽는 값 가운데 진단이 **값으로** 받는 것들."""
+
+    reserve_price_count: int
+    draw_count: int
+    min_sample_count: int
+    fit_seed: int
+
+
+@dataclass(frozen=True)
+class DiagnosisRequest:
+    snapshot: ScoringSnapshot
+    policy: StrategyBacktestPolicy
+    constants: DiagnosisConstants
+    policy_version: str
+    policy_checksum: str
+    verdict_document: JsonValue
+
+
+@dataclass(frozen=True)
+class AxisBucket:
+    value: str
+    notice_count: int
+    position_mean: float | None
+    ks_statistic: float | None
+
+
+@dataclass(frozen=True)
+class AxisReport:
+    axis: AxisName
+    buckets: tuple[AxisBucket, ...]
+    folded_bucket_count: int
+    folded_notice_count: int
+
+
+@dataclass(frozen=True)
+class DenominatorSummary:
+    """G-6 — 두 출처의 기초금액이 다른 공고 수와, 분모를 투찰 시점 값으로 바꾼 요약."""
+
+    mismatch_count: int
+    bid_time_positions: PositionSummary | None
+
+
+@dataclass(frozen=True)
+class GroupReport:
+    kind: GroupKind
+    begin_rate: float | None
+    end_rate: float | None
+    folded_pair_count: int | None
+    notice_count: int
+    agency_variety: int
+    positions: PositionSummary | None
+    placement: PlacementSummary | None
+    draws: DrawSummary | None
+    uniformity: UniformitySummary | None
+    denominator: DenominatorSummary | None
+    references: ReferenceComparison | None
+    axes: tuple[AxisReport, ...]
+
+
+@dataclass(frozen=True)
+class Diagnosis:
+    schema_version: str
+    policy_version: str
+    policy_checksum: str
+    snapshots: tuple[SnapshotAnchor, ...]
+    period_start: str
+    period_end: str
+    admitted_count: int
+    excluded_count: int
+    reproduction: Reproduction
+    groups: tuple[GroupReport, ...]
+    windows: tuple[BoardWindows, ...]
+
+
+RECORD_TYPES: Final[tuple[type, ...]] = (
+    Diagnosis,
+    Reproduction,
+    BoardReproduction,
+    FitValues,
+    SnapshotAnchor,
+    GroupReport,
+    PositionSummary,
+    PlacementSummary,
+    DrawSummary,
+    UniformitySummary,
+    DenominatorSummary,
+    ReferenceComparison,
+    AxisReport,
+    AxisBucket,
+    BoardWindows,
+    WindowReport,
+)
+"""출력 레코드 전부 — 「식별 칸이 없다」를 **타입 트리 전수**로 재는 test 의 모집단이다
+(열거가 아니라 이 상수가 유일 출처이므로, 레코드를 더하면 여기에도 더해야 한다)."""
+
+
+@dataclass(frozen=True)
+class _Context:
+    policy: StrategyBacktestPolicy
+    constants: DiagnosisConstants
+    stratified: np.ndarray
+    unstratified: np.ndarray
+
+
+def diagnose(request: DiagnosisRequest) -> Diagnosis:
+    """진단 한 번. 승인 → 판 가르기 → G-1 관문 → 군마다 집계 → 창."""
+    admission = admit_rows(request.snapshot.rows, request.policy)
+    admitted = admission.admitted
+    narrow = tuple(
+        item for item in admitted if is_narrow_reserve_range(item, request.policy)
+    )
+    wide = tuple(
+        item for item in admitted if not is_narrow_reserve_range(item, request.policy)
+    )
+    context = _context(request)
+    return Diagnosis(
+        schema_version=DIAGNOSIS_SCHEMA_VERSION,
+        policy_version=request.policy_version,
+        policy_checksum=request.policy_checksum,
+        snapshots=request.snapshot.anchors,
+        period_start=request.snapshot.period_start.isoformat(),
+        period_end=request.snapshot.period_end.isoformat(),
+        admitted_count=len(admitted),
+        excluded_count=len(admission.excluded),
+        reproduction=reproduce(
+            request.verdict_document, _boards(admitted, narrow, context)
+        ),
+        groups=_groups(admitted, narrow, wide, context),
+        windows=window_boards(admitted, narrow, request.policy),
+    )
+
+
+def canonical_diagnosis_bytes(diagnosis: Diagnosis) -> bytes:
+    """키 정렬 · 구분자 고정 · `allow_nan=False` — 같은 입력이면 같은 바이트다.
+
+    출력 JSON 은 레코드를 그대로 직렬화한 것이라, 타입에 없는 칸은 JSON 에도 없다."""
+    return dumps(
+        asdict(diagnosis), sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+def canonical_reproduction_bytes(reproduction: Reproduction) -> bytes:
+    """G-1 관문이 멈출 때 내는 비교 결과 — 같은 규칙으로 직렬화한다."""
+    return dumps(
+        asdict(reproduction), sort_keys=True, separators=(",", ":"), allow_nan=False
+    ).encode("utf-8")
+
+
+def _context(request: DiagnosisRequest) -> _Context:
+    constants = request.constants
+    stratified = institutional_reference_sample(request.policy, constants.fit_seed)
+    return _Context(
+        policy=request.policy,
+        constants=constants,
+        stratified=stratified,
+        # 두 기준의 **분해능이 같아야** KS 비교가 기준 표본 크기 차이를 보지 않는다.
+        unstratified=normalized_unstratified_sample(
+            constants.fit_seed,
+            count=int(stratified.size),
+            reserve_price_count=constants.reserve_price_count,
+            draw_count=constants.draw_count,
+        ),
+    )
+
+
+def _boards(
+    admitted: Sequence[AdmittedNotice],
+    narrow: Sequence[AdmittedNotice],
+    context: _Context,
+) -> tuple[tuple[str, FitResult], ...]:
+    seed = context.constants.fit_seed
+    return (
+        (
+            str(SampleVariant.MAIN),
+            check_institutional_fit(admitted, context.policy, seed=seed),
+        ),
+        (
+            str(SampleVariant.EXCLUDE_WIDE_RESERVE_RANGE),
+            check_institutional_fit(narrow, context.policy, seed=seed),
+        ),
+    )
+
+
+def _groups(
+    admitted: Sequence[AdmittedNotice],
+    narrow: Sequence[AdmittedNotice],
+    wide: Sequence[AdmittedNotice],
+    context: _Context,
+) -> tuple[GroupReport, ...]:
+    reports = [
+        _report(GroupKind.ALL, admitted, context),
+        _report(GroupKind.NARROW, narrow, context),
+        _report(GroupKind.WIDE, wide, context),
+    ]
+    pairs: dict[tuple[float, float], list[AdmittedNotice]] = {}
+    for item in admitted:
+        key = (item.reserve_range_begin_rate, item.reserve_range_end_rate)
+        pairs.setdefault(key, []).append(item)
+    folded: list[AdmittedNotice] = []
+    folded_pairs = 0
+    for (begin, end), members in sorted(pairs.items()):
+        if len(members) < context.constants.min_sample_count:
+            folded.extend(members)
+            folded_pairs += 1
+            continue
+        reports.append(
+            _report(
+                GroupKind.RANGE_PAIR, members, context, begin_rate=begin, end_rate=end
+            )
+        )
+    if folded:
+        reports.append(_folded_report(folded, folded_pairs))
+    return tuple(reports)
+
+
+def _folded_report(folded: Sequence[AdmittedNotice], pair_count: int) -> GroupReport:
+    """하한에 못 미쳐 접힌 쌍들 — 계수만 남긴다(값을 내면 건별 값이 된다)."""
+    return GroupReport(
+        kind=GroupKind.OTHER_RANGE_PAIRS,
+        begin_rate=None,
+        end_rate=None,
+        folded_pair_count=pair_count,
+        notice_count=len(folded),
+        agency_variety=_agency_variety(folded),
+        positions=None,
+        placement=None,
+        draws=None,
+        uniformity=None,
+        denominator=None,
+        references=None,
+        axes=(),
+    )
+
+
+def _report(
+    kind: GroupKind,
+    notices: Sequence[AdmittedNotice],
+    context: _Context,
+    *,
+    begin_rate: float | None = None,
+    end_rate: float | None = None,
+) -> GroupReport:
+    measured = len(notices) >= context.constants.min_sample_count
+    values = _positions(notices)
+    prices = diagnose_prices(
+        notices,
+        reserve_price_count=context.constants.reserve_price_count,
+        draw_count=context.constants.draw_count,
+    )
+    return GroupReport(
+        kind=kind,
+        begin_rate=begin_rate,
+        end_rate=end_rate,
+        folded_pair_count=None,
+        notice_count=len(notices),
+        agency_variety=_agency_variety(notices),
+        positions=_summary(values, context, measured=measured),
+        placement=prices.placement,
+        draws=prices.draws,
+        uniformity=prices.uniformity,
+        denominator=_denominator(notices, context, kind=kind, measured=measured),
+        references=_references(values, context, measured=measured),
+        axes=_axes(notices, context) if measured else (),
+    )
+
+
+def _positions(notices: Sequence[AdmittedNotice]) -> np.ndarray | None:
+    values = normalized_assessment_ratios(notices)
+    return None if isinstance(values, FitRejectionReason) else values
+
+
+def _summary(
+    values: np.ndarray | None, context: _Context, *, measured: bool
+) -> PositionSummary | None:
+    if values is None:
+        return None
+    return summarize_positions(
+        values,
+        context.stratified if measured else None,
+        bin_count=context.constants.reserve_price_count,
+    )
+
+
+def _references(
+    values: np.ndarray | None, context: _Context, *, measured: bool
+) -> ReferenceComparison | None:
+    if values is None or not measured:
+        return None
+    return compare_references(
+        values, stratified=context.stratified, unstratified=context.unstratified
+    )
+
+
+def _denominator(
+    notices: Sequence[AdmittedNotice],
+    context: _Context,
+    *,
+    kind: GroupKind,
+    measured: bool,
+) -> DenominatorSummary:
+    """분모를 **투찰 시점** 기초금액으로 바꾼 사본에 같은 정규화 함수를 다시 건다 —
+    식을 두 번 적지 않는다. 바꾼 요약은 좁은 군·넓은 군에만 낸다(계약 G-6)."""
+    mismatch = sum(not item.base_amount_matches for item in notices)
+    if kind not in (GroupKind.NARROW, GroupKind.WIDE):
+        return DenominatorSummary(mismatch, None)
+    replaced = tuple(
+        replace(item, opening_base_amount=item.base_amount) for item in notices
+    )
+    return DenominatorSummary(
+        mismatch, _summary(_positions(replaced), context, measured=measured)
+    )
+
+
+def _axes(
+    notices: Sequence[AdmittedNotice], context: _Context
+) -> tuple[AxisReport, ...]:
+    return tuple(_axis(name, notices, context) for name in AxisName)
+
+
+def _axis(
+    name: AxisName, notices: Sequence[AdmittedNotice], context: _Context
+) -> AxisReport:
+    buckets: dict[str, list[AdmittedNotice]] = {}
+    for item in notices:
+        buckets.setdefault(_axis_value(name, item), []).append(item)
+    reports: list[AxisBucket] = []
+    folded_buckets = 0
+    folded_notices = 0
+    for value, members in sorted(buckets.items()):
+        if len(members) < context.constants.min_sample_count:
+            folded_buckets += 1
+            folded_notices += len(members)
+            continue
+        reports.append(_bucket(value, members, context))
+    return AxisReport(name, tuple(reports), folded_buckets, folded_notices)
+
+
+def _bucket(
+    value: str, members: Sequence[AdmittedNotice], context: _Context
+) -> AxisBucket:
+    summary = _summary(_positions(members), context, measured=True)
+    return AxisBucket(
+        value=value,
+        notice_count=len(members),
+        position_mean=None if summary is None else summary.mean,
+        ks_statistic=None if summary is None else summary.ks_statistic,
+    )
+
+
+def _axis_value(name: AxisName, item: AdmittedNotice) -> str:
+    if name is AxisName.BUSINESS_DIVISION:
+        return str(item.row.notice.category)
+    if name is AxisName.PROCUREMENT_CLASS:
+        return _or_absent(item.row.notice.procurement_class_code)
+    if name is AxisName.PRICE_DECISION_METHOD:
+        return _or_absent(item.row.notice.prearranged_price_decision_method)
+    return _opening_week(item.opened_on)
+
+
+def _or_absent(value: str | None) -> str:
+    return _ABSENT_AXIS_VALUE if value is None else value
+
+
+def _opening_week(value: date) -> str:
+    calendar = value.isocalendar()
+    return f"{calendar.year}-W{calendar.week}"
+
+
+def _agency_variety(notices: Sequence[AdmittedNotice]) -> int:
+    """수요기관의 **가짓수**만 센다 — 코드 자체는 출력에 싣지 않는다(16G H-2)."""
+    return len({item.row.notice.demand_agency_code for item in notices})
