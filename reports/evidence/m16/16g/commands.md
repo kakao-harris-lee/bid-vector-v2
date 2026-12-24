@@ -1,12 +1,26 @@
 # M16 / 16G-1 — acceptance 실행
 
-실측 HEAD: `3e3f515a7` (산출물 마지막 커밋). 명령은 CI 의 Python `ml-engine` job 이 도는 것 그대로이고, 차례도
-같다. 작업 디렉터리는 `ml-engine/`.
+실측 HEAD: `3e3f515a7`. 명령은 CI 의 Python `ml-engine` job 이 도는 것 그대로이고, 차례도 같다. 작업 디렉터리는
+`ml-engine/`. 이 slice 의 마지막 커밋은 main 을 병합한 `9952f4faf` 이고, 그 커밋에서 이 job 의 **입력이 바이트
+등식**이라 아래 표가 그대로 선다(바로 아래 절).
 
 Kotlin `check` 는 이 레인에서 돌리지 않았다 — 이 호스트는 같은 시각 운영 release 빌드를 돌리므로 Gradle 을 띄우지
 않는다(레인 지시). 그 job 의 증인은 PR 의 CI 다. evidence 를 쓰는 slice 라 `leakPatternGate` 가 걸리므로, base 대비
 바뀐 파일 전수에 참조형 스캔(`command grep -cniE -f config/quality/leak-patterns.txt` 의 주석 제거 꼴)을 돌려 전부
 0 인 것을 먼저 확인했다.
+
+## 병합 커밋에서 이 job 을 다시 돌리지 않은 근거 (트리 동일성)
+
+`ml-engine` job 의 입력을 두 커밋(`3e3f515a7` · `9952f4faf`)에서 견줬다. 같으면 같은 명령이 같은 결과를 낸다.
+
+| 확인 | 명령 | 결과 |
+| --- | --- | --- |
+| `ml-engine/` 트리 | `git rev-parse <sha>:ml-engine` | 두 커밋에서 같은 트리(`5ea37a2496…`) |
+| job 이 그 밖에서 읽는 입력 전수 | 워크플로의 이 job 단계를 읽어 뽑은 14 경로를 `git rev-parse <sha>:<경로>` 로 | **전부 같다** — `contracts/`(stub 생성의 단일 출처) · `.github/workflows/`(S-12) · `tools/one-command-parity.py` · `tools/one-command-check.sh` · `tools/workflow-action-pins-parity.py` · `config/quality` 의 셋 · `docs/adr` 하나 · `fixtures/` · 루트 `pyproject.toml` · `reports/evidence/m6/6g/snapshot-schema.md` · `reports/evidence/m5/`(S-7 의 기록과 승인 장부) |
+| 두 커밋의 **전체** 차이 | `git diff --name-status` | 12 경로뿐이고 위 입력과 겹침 0(Kotlin test 넷 · 게이트 등록부 · census 의 SQL 둘과 evidence 둘 · 이 slice 의 evidence 셋) |
+| 그 12 경로를 Python 쪽이 읽는가 | 소스·test 전수 grep | 0 — 걸린 두 줄은 경로가 아니라 함수 이름(`policy_use_census`)이다. 같은 술어가 실제 경로 문자열(`snapshot-schema` · `award-method-corpus`)은 잡는다(음성 대조) |
+
+병합은 첫 병합이고 손 해소 줄이 없다(`git diff-tree --cc` 빈 출력 · 부모 둘). 그 커밋의 Kotlin 쪽 증인은 PR 의 CI 다.
 
 | 단계 | 명령 | exit | 핵심 결과 |
 | --- | --- | --- | --- |
