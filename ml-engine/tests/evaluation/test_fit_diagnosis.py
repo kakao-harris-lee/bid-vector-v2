@@ -388,7 +388,7 @@ def test_a_price_within_a_won_of_the_declared_edge_is_not_outside_the_range(
 
     정규화한 위치로 가르면 끝에 정확히 놓인 가격이 부동소수 오차로 밖이 되고
     「구간마다 하나」까지 함께 거짓이 된다 — 「범위 칸이 실제와 다르다」로 잘못 읽히는 길이다
-    (vr r1 M-1: 기초금액 셋 × 반폭 둘의 여섯 경우 전부에서 재현됐다)."""
+    (vr r1 M-1: 기초금액 둘과 반폭 둘의 네 경우 전부에서 재현됐다)."""
     group = _group(
         _diagnosis(
             _edge_rows(
@@ -544,7 +544,7 @@ def test_the_other_bucket_floor_folds_the_groups_below_it(
         assert group.axes == (), kind
 
 
-# ── G-9 — 다른 축 × 범위 군 ──────────────────────────────────────────────────
+# ── G-9 — 다른 축과 범위 군 ──────────────────────────────────────────────────
 
 
 def _expected_positions(payloads: Sequence[dict[str, Any]]) -> list[float]:

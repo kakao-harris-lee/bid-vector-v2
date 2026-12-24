@@ -91,6 +91,18 @@ class AxisName(StrEnum):
     OPENING_WEEK = "OPENING_WEEK"
 
 
+_MIRRORED_BOARDS: Final[tuple[tuple[str, str], ...]] = (
+    (
+        str(SampleVariant.EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT),
+        str(SampleVariant.MAIN),
+    ),
+)
+"""`(판, 견줄 판)` — 다시 계산하지 않고 **기록끼리** 견주는 판(16G 계약 갱신 ②).
+
+셋째 판(민감도 b)은 지자체 추정 접두 목록이 **비어 있어** 주 판과 같은 표본이다
+(`records.ESTIMATED_LOCAL_AGENCY_PREFIXES`, D-6G-21). 그 전제를 계약 문면이 아니라 이
+등식이 든다 — 목록이 채워지는 날(`OPEN-DEC-09`) 두 기록이 갈려 G-1 이 멈춘다."""
+
 _ABSENT_AXIS_VALUE: Final[str] = "ABSENT"
 """축 값이 없는 공고의 자리 — 없는 것을 조용히 버리지 않고 한 묶음으로 센다."""
 
@@ -231,7 +243,9 @@ def diagnose(request: DiagnosisRequest) -> Diagnosis:
         excluded_count=len(admission.excluded),
         match_tolerance_won=MATCH_TOLERANCE_WON,
         reproduction=reproduce(
-            request.verdict_document, _boards(admitted, narrow, context)
+            request.verdict_document,
+            _boards(admitted, narrow, context),
+            _MIRRORED_BOARDS,
         ),
         groups=_groups(admitted, narrow, wide, context),
         windows=window_boards(admitted, narrow, request.policy),

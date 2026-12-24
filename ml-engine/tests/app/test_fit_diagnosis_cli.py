@@ -67,13 +67,20 @@ _SPEC: Final[BoardSpec] = BoardSpec(
 두 판을 따로 재는지 갈린다(판 하나만 재고 둘 다 맞다고 말하는 구현이 초록이 되지 않는다)."""
 
 
-def _policy_file(tmp_path: Path) -> Path:
+_REJECTING_OVERRIDES: Final[dict[str, str]] = {
+    **_TEST_OVERRIDES,
+    "fit.max_bin_ratio_deviation": "0.000001",
+}
+"""적합도가 **거부**하게 만드는 판 — 16F-3 이 실제로 읽을 문서의 꼴을 짓는다(판 셋이 모두
+멈춤 · `variant` 가 문자열 · `distribution_fit` 은 있다). 거부 문턱만 낮추므로 적합도의 네
+칸은 그대로이고, 달라지는 것은 `accepted` 와 `rejection` 이다."""
+
+
+def _policy_file(tmp_path: Path, overrides: dict[str, str] = _TEST_OVERRIDES) -> Path:
     lines = []
     for line in SHIPPED_BACKTEST_POLICY_PATH.read_text(encoding="utf-8").splitlines():
         key = line.split(":", 1)[0]
-        lines.append(
-            f"{key}: {_TEST_OVERRIDES[key]}" if key in _TEST_OVERRIDES else line
-        )
+        lines.append(f"{key}: {overrides[key]}" if key in overrides else line)
     path = tmp_path / "strategy-backtest-test.yaml"
     path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     return path
@@ -125,6 +132,18 @@ def scored(tmp_path_factory: pytest.TempPathFactory) -> _Scored:
     return _Scored(policy, snapshot, _verdict_bytes(snapshot, policy))
 
 
+@pytest.fixture(scope="module")
+def stopped(tmp_path_factory: pytest.TempPathFactory) -> _Scored:
+    """**멈춤 꼴** 문서 한 벌 — 같은 스냅숏을 거부 문턱으로 다시 채점한다(cr r1 M-4).
+
+    16F-3 의 판 셋은 모두 멈췄으므로 16G-2 가 읽을 문서는 이 꼴이다. 손으로 지은 문서로
+    대신하면 「내가 생각한 꼴」을 재게 되므로 실제 직렬화를 지난다."""
+    root = tmp_path_factory.mktemp("stopped")
+    policy = _policy_file(root, _REJECTING_OVERRIDES)
+    snapshot = _snapshot(root)
+    return _Scored(policy, snapshot, _verdict_bytes(snapshot, policy))
+
+
 @pytest.fixture
 def board(scored: _Scored, tmp_path: Path) -> dict[str, Path]:
     """test 마다 **자기** 판정 JSON 사본과 산출 자리를 받는다 — 값을 바꾸는 test 가
@@ -136,6 +155,20 @@ def board(scored: _Scored, tmp_path: Path) -> dict[str, Path]:
     return {
         "policy": scored.policy,
         "snapshot": scored.snapshot,
+        "verdict": verdict,
+        "output": output,
+    }
+
+
+@pytest.fixture
+def stopped_board(stopped: _Scored, tmp_path: Path) -> dict[str, Path]:
+    verdict = tmp_path / "stopped-verdict.json"
+    verdict.write_bytes(stopped.verdict_bytes)
+    output = tmp_path / "stopped-out"
+    output.mkdir()
+    return {
+        "policy": stopped.policy,
+        "snapshot": stopped.snapshot,
         "verdict": verdict,
         "output": output,
     }
@@ -161,10 +194,7 @@ def test_the_gate_passes_when_the_recomputed_fit_equals_the_verdict(
     payload = _document(board)
     assert payload["reproduction"]["matches"] is True
     boards = payload["reproduction"]["boards"]
-    assert [item["variant"] for item in boards] == [
-        "MAIN",
-        "EXCLUDE_WIDE_RESERVE_RANGE",
-    ]
+    assert [item["variant"] for item in boards] == [str(name) for name in SampleVariant]
     for item in boards:
         assert item["issue"] is None
         assert item["recorded"] == item["recomputed"]
@@ -187,7 +217,12 @@ def test_the_gate_stops_when_one_recorded_value_differs(
     assert raised.value.code != 0
     printed = json.loads(capsys.readouterr().out)
     assert printed["matches"] is False
-    assert [item["issue"] for item in printed["boards"]] == ["VALUE_MISMATCH", None]
+    assert [item["issue"] for item in printed["boards"]] == [
+        "VALUE_MISMATCH",
+        None,
+        # 셋째 판은 주 판의 **기록과** 견주므로 주 판을 건드리면 함께 멈춘다.
+        "VALUE_MISMATCH",
+    ]
     assert not (board["output"] / _DIAGNOSIS_FILE_NAME).exists(), (
         "관문이 막혔는데 집계가 나왔다"
     )
@@ -268,6 +303,111 @@ def test_the_diagnosis_counts_the_boards_and_the_windows(
     groups = {item["kind"]: item for item in payload["groups"]}
     assert groups["NARROW"]["notice_count"] < groups["ALL"]["notice_count"]
     assert groups["WIDE"]["notice_count"] > 0
+
+
+# ── 멈춤 꼴 문서 — 16G-2 가 실제로 읽을 꼴(cr r1 M-4) ────────────────────────
+
+
+def _stopped_document(board: dict[str, Path]) -> Any:
+    return json.loads(board["verdict"].read_bytes())
+
+
+def _write(board: dict[str, Path], document: Any) -> None:
+    board["verdict"].write_bytes(json.dumps(document).encode("utf-8"))
+
+
+def _expect_stop(board: dict[str, Path]) -> None:
+    with pytest.raises(SystemExit) as raised:
+        _run(board)
+    assert "REPRODUCTION_MISMATCH" in str(raised.value)
+    assert not (board["output"] / _DIAGNOSIS_FILE_NAME).exists()
+
+
+def test_the_gate_passes_on_the_stopped_shape(stopped_board: dict[str, Path]) -> None:
+    """멈춤 꼴에서도 관문이 선다 — `variant` 가 **문자열**이고 적합도 칸은 있다.
+
+    꼴 판독의 결함은 「틀렸다」가 아니라 「판이 없다」로 나타나고, 그 멈춤 문구는 「다른
+    모집단을 읽었다」를 뜻하므로 운영자에게 틀린 결론이 간다."""
+    document = _stopped_document(stopped_board)
+    variants = document["variants"]
+    assert [item["variant"] for item in variants] == [
+        str(name) for name in SampleVariant
+    ]
+    assert all(item["stopped"] for item in variants)
+    assert all(item["distribution_fit"]["rejection"] for item in variants)
+    _run(stopped_board)
+    payload = json.loads((stopped_board["output"] / _DIAGNOSIS_FILE_NAME).read_bytes())
+    assert payload["reproduction"]["matches"] is True
+    boards = payload["reproduction"]["boards"]
+    assert [item["variant"] for item in boards] == [str(name) for name in SampleVariant]
+    assert boards[0]["recorded"]["rejection"] == boards[0]["recomputed"]["rejection"]
+
+
+def test_the_gate_stops_when_only_the_rejection_reason_differs(
+    stopped_board: dict[str, Path],
+) -> None:
+    """vr r1 L-2 — 값 넷이 같아도 **거부 사유**가 다르면 다른 판정이다."""
+    document = _stopped_document(stopped_board)
+    fit = document["variants"][0]["distribution_fit"]
+    fit["rejection"] = f"NOT-{fit['rejection']}"
+    _write(stopped_board, document)
+    _expect_stop(stopped_board)
+
+
+def test_the_gate_stops_when_the_third_board_differs(
+    stopped_board: dict[str, Path],
+) -> None:
+    """셋째 판(민감도 b)은 다시 계산하지 않고 주 판의 **기록과** 견준다(계약 갱신 ②).
+
+    접두 목록이 비어 같은 표본이라는 전제가 깨지면 멈춘다 — 조용히 건너뛰지 않는다."""
+    document = _stopped_document(stopped_board)
+    fit = document["variants"][-1]["distribution_fit"]
+    fit["sample_count"] = fit["sample_count"] + 1
+    _write(stopped_board, document)
+    _expect_stop(stopped_board)
+
+
+def test_the_gate_stops_when_a_board_appears_twice(
+    stopped_board: dict[str, Path],
+) -> None:
+    """vr r1 L-4 — 같은 판이 두 번 든 문서는 첫 항목만 보면 뒤의 틀린 사본이 지나간다."""
+    document = _stopped_document(stopped_board)
+    duplicate = json.loads(json.dumps(document["variants"][0]))
+    duplicate["distribution_fit"]["ks_statistic"] += 0.01
+    document["variants"].append(duplicate)
+    _write(stopped_board, document)
+    _expect_stop(stopped_board)
+
+
+def test_the_gate_reads_both_variant_shapes_in_one_document(
+    stopped_board: dict[str, Path],
+) -> None:
+    """한 문서 안에 **객체 꼴**과 문자열 꼴이 섞여도 판을 찾는다.
+
+    판정까지 간 판은 `variant` 가 객체이고 멈춘 판은 문자열이다 — 섞인 문서는 판마다
+    결말이 다를 때 실제로 난다."""
+    document = _stopped_document(stopped_board)
+    entry = document["variants"][0]
+    entry["variant"] = {
+        "variant": str(SampleVariant.MAIN),
+        "notice_count": entry["snapshot"]["sample_size"],
+        "removed_count": 0,
+        "estimate_available": True,
+    }
+    _write(stopped_board, document)
+    _run(stopped_board)
+    payload = json.loads((stopped_board["output"] / _DIAGNOSIS_FILE_NAME).read_bytes())
+    assert payload["reproduction"]["matches"] is True
+
+
+def test_the_gate_stops_when_the_fit_shape_is_foreign(
+    stopped_board: dict[str, Path],
+) -> None:
+    """칸이 아예 없는 꼴은 「거부하지 않았다」로 읽지 않는다(조용한 폴백 금지)."""
+    document = _stopped_document(stopped_board)
+    del document["variants"][0]["distribution_fit"]["rejection"]
+    _write(stopped_board, document)
+    _expect_stop(stopped_board)
 
 
 # ── H-1 — 진단은 채점 조율·전략·판정 조립을 모른다 ──────────────────────────
