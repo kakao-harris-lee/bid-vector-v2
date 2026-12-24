@@ -1,13 +1,13 @@
 # M16 / 16G-1 — rollback
 
-실측 HEAD: `9952f4faf` (main 을 병합한 커밋 · 이 slice 의 마지막 산출물 커밋). 복원 원천: **`fc10ffe7a`** (병합한
+실측 HEAD: `425bbc251` (이 slice 의 **마지막 산출물 커밋** · main 병합 뒤). 복원 원천: **`fc10ffe7a`** (병합한
 main 커밋 · 고정 SHA — 움직이는 `origin/main` 을 쓰지 않는다).
 
 되돌림은 range revert 가 아니라 **in_scope 경로 한정 복원**이다. 복원 목록은 손으로 적지 않고 기계로 산출하고,
 양끝을 함께 옮긴다.
 
 ```
-git diff --name-only fc10ffe7a..9952f4faf
+git diff --name-only fc10ffe7a..425bbc251
 git restore --source=fc10ffe7a --staged --worktree -- <그 목록의 경로들을 개별 인자로>
 ```
 
@@ -67,7 +67,8 @@ M  ml-engine/tests/evaluation/test_evaluation_no_stray_numeric_literals.py
 
 갈음은 「HEAD 가 초록이다」가 아니라 **트리가 같다**로만 한다. 같지 않았다면 갈음하지 않고 남은 차이를 적었을 것이다.
 
-병합은 **첫 병합**이고 손 해소 줄이 없다 — `git diff-tree --cc 9952f4faf` 가 빈 출력(커밋 줄만)이고 부모는 둘이다.
+이력 가운데 병합은 **하나뿐**이고 손 해소 줄이 없다 — `git diff-tree --cc 9952f4faf` 가 빈 출력(커밋 줄만)이고
+부모는 둘이다.
 「병합 커밋의 충돌 해소 줄이 `--no-merges` 목록 밖에 남는」 함정이 이 자리에는 없다.
 
 ## 전제와 예외
