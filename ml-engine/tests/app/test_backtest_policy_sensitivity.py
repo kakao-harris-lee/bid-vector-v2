@@ -57,7 +57,10 @@ from ml_engine.app.backtest_job import (
 )
 from ml_engine.evaluation.backtest.combine import ScoringSnapshot
 from ml_engine.evaluation.backtest.exclusions import AdmittedNotice, admit_rows
-from ml_engine.evaluation.backtest.fit import _reference_sample, check_institutional_fit
+from ml_engine.evaluation.backtest.fit import (
+    check_institutional_fit,
+    institutional_reference_sample,
+)
 from ml_engine.evaluation.backtest.mcnemar import DiscordantCounts
 from ml_engine.evaluation.backtest.metrics import NoticeScore, StrategyScores
 from ml_engine.evaluation.backtest.observations import BusinessCategory, LoadedSnapshot
@@ -1152,7 +1155,7 @@ _USE_COVERAGE: Final[dict[tuple[str, str, str], str]] = {
     ): "PASS:contains",
     (
         "institution.draw_count",
-        "fit._reference_sample",
+        "fit.institutional_reference_sample",
         "sample_assessment_ratios(draw_count)",
     ): "PROBE:fit-direct",
     (
@@ -1167,13 +1170,13 @@ _USE_COVERAGE: Final[dict[tuple[str, str, str], str]] = {
     ): "PROBE:s4-institution",
     (
         "institution.reserve_price_count",
-        "fit._reference_sample",
+        "fit.institutional_reference_sample",
         "sample_assessment_ratios(reserve_price_count)",
     ): "PROBE:fit-direct",
     (
         "institution.reserve_price_count",
         "fit.check_institutional_fit",
-        "bin_proportions(bin_count)",
+        "normalized_bin_proportions(bin_count)",
     ): "PROBE:fit-bin-count",
     (
         "institution.reserve_price_count",
@@ -1237,7 +1240,11 @@ _USE_COVERAGE: Final[dict[tuple[str, str, str], str]] = {
         "SamplingRecord(max_total_calls)",
     ): "ECHO",
     ("sampling.max_total_calls", "run._sampling_record", "compare"): "CLASS",
-    ("sensitivity.wide_reserve_half_width", "run._variant_record", "compare"): "CLASS",
+    (
+        "sensitivity.wide_reserve_half_width",
+        "run._variant_record",
+        "is_narrow_reserve_range",
+    ): "CLASS",
     ("stability_seeds.0", "run._assemble_verdict", "BacktestVerdict(seeds)"): "ECHO",
     (
         "stability_seeds.0",
@@ -2139,7 +2146,7 @@ def test_the_fit_bin_count_site_follows_the_reserve_price_count(
     shipped = harness.policy("mixed", "bins-base")
     admission = admit_rows(board.snapshot.rows, shipped)
     assert admission.admitted, admission.excluded
-    pinned = _reference_sample(shipped, shipped.stability_seeds[0])
+    pinned = institutional_reference_sample(shipped, shipped.stability_seeds[0])
     # **패치가 실제로 불렸는지 센다**(code-review r2 M-5). 이름이 사라지면 `setattr` 가 터져
     # RED 지만, 적합도가 모듈 전역 조회를 그만두면(지역 별칭·다른 모듈로 이동) 패치는 **무음
     # no-op** 이 되고 기준 표본이 다시 정책을 따라 움직인다 — 그러면 두 값이 달라져 아래 단언이
@@ -2152,7 +2159,8 @@ def test_the_fit_bin_count_site_follows_the_reserve_price_count(
         return pinned
 
     monkeypatch.setattr(
-        "ml_engine.evaluation.backtest.fit._reference_sample", _pinned_reference
+        "ml_engine.evaluation.backtest.fit.institutional_reference_sample",
+        _pinned_reference,
     )
     measured = {
         value: check_institutional_fit(

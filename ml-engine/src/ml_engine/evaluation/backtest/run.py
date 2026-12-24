@@ -27,6 +27,7 @@ from ml_engine.evaluation.backtest.exclusions import (
     admit_rows,
     exclusion_counts,
     fill_rates,
+    is_narrow_reserve_range,
     standard_market_price_scope,
 )
 from ml_engine.evaluation.backtest.fit import FitResult, check_institutional_fit
@@ -328,12 +329,7 @@ def _variant_record(
     """판별 표본 걸러내기(D-6G-21). 뺀 수와 「추정이 가능했는가」를 함께 낸다."""
     if request.variant is SampleVariant.EXCLUDE_WIDE_RESERVE_RANGE:
         limit = request.policy.sensitivity.wide_reserve_half_width
-        kept = tuple(
-            item
-            for item in admitted
-            if (item.reserve_range_end_rate - item.reserve_range_begin_rate) / 2.0
-            <= limit
-        )
+        kept = tuple(item for item in admitted if is_narrow_reserve_range(item, limit))
         available = True
     elif request.variant is SampleVariant.EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT:
         kept = tuple(

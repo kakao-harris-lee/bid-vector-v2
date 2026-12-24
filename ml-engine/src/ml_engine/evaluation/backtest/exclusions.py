@@ -103,6 +103,26 @@ class AdmittedNotice:
         return self.base_amount == self.opening_base_amount
 
 
+def is_narrow_reserve_range(notice: AdmittedNotice, half_width_limit: float) -> bool:
+    """예가 범위가 **좁은** 공고인가 — 민감도 a 가 남기는 쪽이다.
+
+    반폭은 `(종료률 - 시작률) / 2` 이고 한도 **이하**면 좁다. 비교를 한 방향으로만 적어
+    경계값이 한쪽에만 속하게 한다 — 「넓다」는 이 술어의 부정이다. 술어가 한 자리인 이유는
+    채점과 진단이 **같은 표본**을 갈라야 하기 때문이다(16G H-1): 두 자리에 적으면 진단이
+    다른 군을 보고도 같은 군이라고 말한다.
+
+    한도를 **값으로** 받는다(16G 계약 갱신 ②). 정책 객체를 받으면 그 읽기가 승인 모듈로
+    옮겨 가고, 판정 경로의 쓰임 명단에서 **걸러진 표본의 소비자**(`run._variant_record` 의
+    `len` · `return`)가 사라진다 — 그 명단은 함수 안에서만 추적하므로 읽기를 옮기는 것이
+    곧 감시를 줄이는 것이었다. 그래서 읽기는 채점 자리에 남기고 값만 건넨다.
+
+    값을 받으면 호출자가 서로 다른 한도를 넘길 수 있다. 그 축은 두 자리가 든다 — 진단
+    상수가 정책 값과 같다는 등식 test, 그리고 한도가 다르면 민감도 a 의 표본 수가 달라져
+    G-1 재현 대조가 멈춘다는 것."""
+    half_width = (notice.reserve_range_end_rate - notice.reserve_range_begin_rate) / 2.0
+    return half_width <= half_width_limit
+
+
 @dataclass(frozen=True)
 class AdmissionResult:
     admitted: tuple[AdmittedNotice, ...]

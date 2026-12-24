@@ -27,6 +27,7 @@ from ml_engine.evaluation.backtest.exclusions import AdmittedNotice
 from ml_engine.evaluation.backtest.institution import (
     bin_proportions,
     sample_assessment_ratios,
+    sample_unstratified_assessment_ratios,
 )
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
 
@@ -76,8 +77,14 @@ def kolmogorov_tail(value: float) -> float:
     return float(min(1.0, max(0.0, 2.0 * total)))
 
 
-def two_sample_ks(observed: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
-    """두 표본 KS 통계량과 점근 p 값. 경험 CDF 를 정렬 + `searchsorted` 로 만든다."""
+def empirical_cdf_difference(
+    observed: np.ndarray, reference: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    """두 표본의 경험 CDF 차와 그 차를 잰 격자. 정렬 + `searchsorted` 로 만든다.
+
+    KS 통계량(`two_sample_ks`)과 **편차가 선 위치·부호**가 같은 값에서 나오게 하는
+    자리다 — 통계량만 돌려주면 「어느 쪽으로 몰렸는가」를 보려는 쪽이 같은 계산을 한 번
+    더 적게 된다(16G G-3)."""
     grid = np.sort(np.concatenate((observed, reference)))
     observed_cdf = np.searchsorted(np.sort(observed), grid, side="right") / float(
         observed.size
@@ -85,7 +92,13 @@ def two_sample_ks(observed: np.ndarray, reference: np.ndarray) -> tuple[float, f
     reference_cdf = np.searchsorted(np.sort(reference), grid, side="right") / float(
         reference.size
     )
-    statistic = float(np.abs(observed_cdf - reference_cdf).max())
+    return grid, observed_cdf - reference_cdf
+
+
+def two_sample_ks(observed: np.ndarray, reference: np.ndarray) -> tuple[float, float]:
+    """두 표본 KS 통계량과 점근 p 값."""
+    _, difference = empirical_cdf_difference(observed, reference)
+    statistic = float(np.abs(difference).max())
     effective = np.sqrt(
         observed.size * reference.size / float(observed.size + reference.size)
     )
@@ -108,7 +121,24 @@ def normalized_assessment_ratios(
     return np.asarray(values, dtype=np.float64)
 
 
-def _reference_sample(policy: StrategyBacktestPolicy, seed: int) -> np.ndarray:
+def normalized_bin_proportions(values: np.ndarray, *, bin_count: int) -> np.ndarray:
+    """정규화 축 `[0, 1]` 위의 구간 비율 — 축을 표본기 인자로 옮기는 자리를 하나로 둔다.
+
+    적합도와 진단이 **같은 축·같은 구간 경계**를 보게 하는 자리다(16G G-3)."""
+    return bin_proportions(
+        values,
+        begin_rate=_REFERENCE_BEGIN_RATE,
+        end_rate=_REFERENCE_END_RATE,
+        bin_count=bin_count,
+    )
+
+
+def institutional_reference_sample(
+    policy: StrategyBacktestPolicy, seed: int
+) -> np.ndarray:
+    """제도 분포의 기준 표본 — 적합도와 진단이 **같은 함수**로 얻는다(16G H-1).
+
+    두 벌이 되면 진단이 「다른 기준」과 견주고도 같은 값을 말한다."""
     return sample_assessment_ratios(
         np.random.default_rng(seed),
         count=_REFERENCE_SAMPLE_COUNT,
@@ -116,6 +146,23 @@ def _reference_sample(policy: StrategyBacktestPolicy, seed: int) -> np.ndarray:
         end_rate=_REFERENCE_END_RATE,
         reserve_price_count=policy.institution.reserve_price_count,
         draw_count=policy.institution.draw_count,
+    )
+
+
+def normalized_unstratified_sample(
+    seed: int, *, count: int, reserve_price_count: int, draw_count: int
+) -> np.ndarray:
+    """정규화 축 위의 **층화 없는** 대조 표본(16G G-8 ㉡) — 축은 기준 표본과 같다.
+
+    정책이 아니라 값을 받는다: 이 표본은 판정에 들어가지 않는 대조군이라, 판정 경로의
+    정책 쓰임 명단에 자리를 만들지 않는다(16G H-1)."""
+    return sample_unstratified_assessment_ratios(
+        np.random.default_rng(seed),
+        count=count,
+        begin_rate=_REFERENCE_BEGIN_RATE,
+        end_rate=_REFERENCE_END_RATE,
+        reserve_price_count=reserve_price_count,
+        draw_count=draw_count,
     )
 
 
@@ -134,23 +181,13 @@ def check_institutional_fit(
             0.0,
             FitRejectionReason.INSUFFICIENT_SAMPLES,
         )
-    reference = _reference_sample(policy, seed)
+    reference = institutional_reference_sample(policy, seed)
     statistic, p_value = two_sample_ks(observed, reference)
     bins = policy.institution.reserve_price_count
     deviation = float(
         np.abs(
-            bin_proportions(
-                observed,
-                begin_rate=_REFERENCE_BEGIN_RATE,
-                end_rate=_REFERENCE_END_RATE,
-                bin_count=bins,
-            )
-            - bin_proportions(
-                reference,
-                begin_rate=_REFERENCE_BEGIN_RATE,
-                end_rate=_REFERENCE_END_RATE,
-                bin_count=bins,
-            )
+            normalized_bin_proportions(observed, bin_count=bins)
+            - normalized_bin_proportions(reference, bin_count=bins)
         ).max()
     )
     rejection = _fit_rejection(p_value, deviation, policy)

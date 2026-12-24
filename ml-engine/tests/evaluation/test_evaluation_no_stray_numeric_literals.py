@@ -416,7 +416,76 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/mcnemar.py",
         64,
     ),  # _BACK_SCAN_PAIRS — 계단 역주행 폭(구조 상수)
-    ("evaluation/backtest/run.py", 2.0),  # 반폭 = (end - begin) / 2 — 반폭의 정의
+    (
+        "evaluation/backtest/exclusions.py",
+        2.0,
+    ),  # 반폭 = (end - begin) / 2 — 반폭의 정의
+    # M16/16G 진단 — 주석은 그 (파일, 값) 키로 **통과하는 쓰임 전부**를 적는다(cr r1 L-5).
+    # 키가 (파일, 값)이라 한 줄이 여러 자리를 함께 통과시키고, 그 가운데 뜻이 무거운 것이
+    # 주석에 없으면 다음 독자가 「구조 상수뿐」으로 읽는다. 게이트의 키를 더 좁힐 수 없으므로
+    # 주석이 유일한 기록이다.
+    ("app/fit_diagnosis_cli.py", 0),  # 첫 안정 seed 색인 — 정책의 seed 목록 머리
+    (
+        "evaluation/backtest/fit_diagnosis.py",
+        0,
+    ),  # 계수 시작 셋 — 접힌 쌍 · 접힌 묶음 · 접힌 건수
+    (
+        "evaluation/backtest/fit_diagnosis.py",
+        1,
+    ),  # 계수 증가 둘 — 접힌 쌍 · 접힌 묶음
+    (
+        "evaluation/backtest/fit_diagnosis_axes.py",
+        2,
+    ),  # _WEEK_LABEL_DIGITS — 개찰 주 표지의 자릿수(0 채움)
+    (
+        "evaluation/backtest/fit_diagnosis_positions.py",
+        0,
+    ),  # 빈 묶음 판정과 그 요약의 계수 · 두 표본 KS 결과의 첫 칸(통계량) · 최대 편차 쌍의
+    # 첫 칸(편차가 선 위치)
+    (
+        "evaluation/backtest/fit_diagnosis_positions.py",
+        0.0,
+    ),  # 정규화 축의 아래 끝 — `u < 0` 이 범위 밖(아래)이다
+    (
+        "evaluation/backtest/fit_diagnosis_positions.py",
+        1,
+    ),  # 표준편차의 자유도(ddof) · 「표본이 하나보다 많은가」 · 단일표본 KS 계단의 시작 ·
+    # 두 표본 KS 결과와 최대 편차 쌍의 둘째 칸(p 값 · 편차의 부호)
+    (
+        "evaluation/backtest/fit_diagnosis_positions.py",
+        1.0,
+    ),  # 정규화 축의 위 끝(`u > 1` 이 범위 밖) · 단일표본 KS 계단 높이의 분자
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        0,
+    ),  # 빈 행렬 판정과 계수 시작 · 구간 색인의 하한(`clip`) · 청크 시작 · 행렬의 첫 축
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        0.0,
+    ),  # 십분위 경계의 아래 끝(`linspace`)
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.25),  # 사분위 하 — 지표 정의
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.5),  # 중앙값 · 순위 칸의 중점
+    ("evaluation/backtest/fit_diagnosis_prices.py", 0.75),  # 사분위 상 — 지표 정의
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        1,
+    ),  # 1-기반 순번 보정 · 번호 범위의 하한 · 구간 색인의 상계(`bin_count - 1`) ·
+    # numpy 의 열 축(`axis=1`) · **「구간마다 정확히 하나」라는 구조 술어(`per_bin == 1`)**
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        1.0,
+    ),  # 범위 끝 금액의 비율 환산(`1 + 시작률` · `1 + 종료률`) · 십분위 경계의 위 끝 ·
+    # **`MATCH_TOLERANCE_WON` — 원 단위 허용 폭(G-5 의 「맞음」 · G-4 의 「끝에 닿음」, 그래서
+    # G-7 의 모집단까지 정하는 실 문턱이다). 값은 계약이 정한 금액의 최소 단위다**
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        11,
+    ),  # _DECILE_EDGE_COUNT — 십분위의 경계 수(구간 수 + 1)
+    ("evaluation/backtest/fit_diagnosis_prices.py", 2),  # 조합 축(행·조합·추첨의 셋째)
+    (
+        "evaluation/backtest/fit_diagnosis_prices.py",
+        512,
+    ),  # _RANK_CHUNK_ROWS — 메모리 상한(구조 상수)
     ("evaluation/backtest/metrics.py", 0),  # 빈 표본 비율
     ("evaluation/backtest/metrics.py", 0.0),  # 빈 표본 비율 fallback
     ("evaluation/backtest/metrics.py", 0.25),  # 사분위 하 — 지표 정의
