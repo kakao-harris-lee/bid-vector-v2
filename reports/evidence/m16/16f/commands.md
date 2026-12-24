@@ -32,7 +32,7 @@
 
 주마다 `행 + 상세 없음 + 축 미완 = 확정 표본` 이 닫힌다. 마침 줄의 나머지 계수 가운데 `skippedWithoutNotice` ·
 `unusableRawRows` · `blankNoticeNumber` · `malformedRound` · `unknownEndpoint` · `incompleteAValues` 는 일곱 주 다 0 이다.
-메모리는 `docker stats` 를 5 초마다 읽은 표본의 최대다(표본 사이의 봉우리는 보지 못한다). 한도와 힙은 runbook 의 기본
+메모리는 `docker stats` 를 약 6 초 간격으로(읽고 5 초 쉬기를 되풀이) 읽은 표본의 최대다(표본 사이의 봉우리는 보지 못한다). 한도와 힙은 runbook 의 기본
 짝을 그대로 썼다 — 낮춘 짝은 돌리지 않았다.
 
 ## 채점 전 확인 — 11:16
@@ -46,11 +46,20 @@
 - exit: 0(12.3 초 · 최대 RSS 757 MB)
 - 핵심 결과: `verdict.json` sha256 `5e714e7e20171232c3260c21f08cba4502c9a35e36cdb672ed41c4b92da39d8a` · 9,963 바이트. 세 판 모두
   `stopped` — 주 판과 민감도 b 는 `DISTRIBUTION_FIT_REJECTED`, 민감도 a 는 `INSUFFICIENT_WINDOWS`. 수는 `verdict.md`.
+  정책 로더는 두 파일을 거부 없이 받았다(거부면 채점이 표본을 읽기 전에 실패로 끝난다).
 
 ## 채점 뒤 대조
 
 - 판정 JSON 의 닻 목록은 세 판이 같은 일곱이고 증인 표의 「뽑음」 주와 스냅숏 id 로 같다.
 - 닻의 `rows_sha256` · `sample_list_sha256` 은 추출이 남긴 두 파일의 바이트에서 다시 계산한 값과 일곱 다 같다.
+
+## 정책 canonical checksum — 11:46 (로더만 · 채점은 돌리지 않았다)
+
+- cmd: 채점 트리의 `ml-engine` 에서 `.venv/bin/python -c` 로 `load_strategy_backtest_policy` · `load_inference_policy` ·
+  `strategy_backtest_policy_checksum` 을 부른다(인자는 채점과 같은 두 정책 파일)
+- exit: 0
+- 핵심 결과: 두 로더가 정책 객체를 돌려줬다(version `strategy-backtest-v2` · `inference-v1`). canonical checksum 은
+  `verdict.md` 「판정 입력 고정」. 앞뒤로 채점 트리의 추적 변경 0.
 
 ## 문서 PR 의 게이트
 
