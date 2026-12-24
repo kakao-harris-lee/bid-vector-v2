@@ -22,6 +22,8 @@ import pytest
 
 import ml_engine.app.fit_diagnosis_cli as cli_module
 import ml_engine.evaluation.backtest.fit_diagnosis as diagnosis_module
+import ml_engine.evaluation.backtest.records as records_module
+import ml_engine.evaluation.backtest.variants as variants_module
 from ml_engine.app.backtest_job import JobCompleted, run_backtest_job
 from ml_engine.app.fit_diagnosis_cli import main
 from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants
@@ -29,6 +31,7 @@ from ml_engine.evaluation.backtest.policy import (
     StrategyBacktestPolicy,
     load_strategy_backtest_policy,
 )
+from ml_engine.evaluation.backtest.variants import SampleVariant
 from tests.evaluation._backtest_fixture import BoardSpec, BoardWindow, build_board_rows
 from tests.evaluation._backtest_support import (
     SHIPPED_BACKTEST_POLICY_PATH,
@@ -289,11 +292,6 @@ def _imported(path: Path) -> list[_ImportSite]:
 
 
 _CONTRACT_NAME: Final[str] = "적합도 진단은 채점 조율·전략·판정 조립을 모른다"
-_RECORDS_MODULE: Final[str] = "ml_engine.evaluation.backtest.records"
-_RECORDS_ALLOWED: Final[frozenset[str]] = frozenset({"SampleVariant"})
-"""`records` 는 **판 이름 어휘** 하나를 위해 열려 있다 — 그 어휘를 두 벌 두면 판 이름이
-갈리는 날 G-1 이 조용히 다른 판을 견준다. 계약은 직접 import 만 막으므로(`records` 가
-판정 조립을 끌어온다) 어휘 밖 이름은 이 층이 막는다."""
 
 
 def _contract() -> dict[str, Any]:
@@ -332,16 +330,18 @@ def test_the_import_contract_lists_every_diagnosis_module() -> None:
 
 
 def test_the_diagnosis_does_not_import_the_scoring_assembly() -> None:
-    """H-1 — 진단 모듈은 조율·전략·판정 조립을 import 하지 않는다. **구조로** 닫는 자리다
-    (문자열 grep 이 아니라 import 문의 AST)."""
+    """H-1 — 진단 모듈은 조율·전략·판정 조립을 import 하지 않는다.
+
+    정본은 import 계약이다(`lint-imports` 가 **간접까지** 센다, 계약 갱신 ②). 이 층은 같은
+    사실을 직접 import 에 대해 한 번 더 보는 것이고, 계약의 금지 목록을 읽어 자기 범위를
+    만든다 — 두 벌의 규칙이 되지 않는다."""
     forbidden = set(_contract()["forbidden_modules"])
-    offenders: list[str] = []
-    for path in _diagnosis_sources():
-        for site in _imported(path):
-            if site.module in forbidden:
-                offenders.append(f"{path.name} -> {site.module}.{site.name}")
-            if site.module == _RECORDS_MODULE and site.name not in _RECORDS_ALLOWED:
-                offenders.append(f"{path.name} -> {site.module}.{site.name}")
+    offenders = [
+        f"{path.name} -> {site.module}.{site.name}"
+        for path in _diagnosis_sources()
+        for site in _imported(path)
+        if site.module in forbidden
+    ]
     assert not offenders, offenders
     assert len(_diagnosis_sources()) > 1, "진단 모듈을 하나도 찾지 못했다"
 
@@ -354,17 +354,16 @@ def test_the_import_sweep_actually_sees_a_scoring_import(tmp_path: Path) -> None
     assert [site.module for site in _imported(probe)] == [forbidden[0]]
 
 
-def test_the_records_vocabulary_sweep_actually_sees_another_name(
-    tmp_path: Path,
-) -> None:
-    """양성 대조 — 어휘 밖 이름을 `records` 에서 가져오면 잡힌다(계약은 못 막는 축)."""
-    probe = tmp_path / "records_probe.py"
-    probe.write_text(
-        f"from {_RECORDS_MODULE} import BacktestVerdict\n", encoding="utf-8"
-    )
-    sites = _imported(probe)
-    assert [site.name for site in sites] == ["BacktestVerdict"]
-    assert sites[0].name not in _RECORDS_ALLOWED
+def test_the_variant_vocabulary_lives_outside_the_verdict_assembly() -> None:
+    """판 이름 어휘는 **한 벌**이고, 그 자리는 판정 조립을 끌어오지 않는 모듈이다.
+
+    `records` 가 같은 이름을 다시 내보내므로 채점 쪽 호출부는 그대로다 — 두 벌이면 판 이름이
+    갈리는 날 G-1 이 조용히 다른 판을 견준다. 등식으로 재서 「사본을 하나 더 만들어 금지를
+    피하는」 길을 막는다."""
+    assert records_module.SampleVariant is SampleVariant
+    assert set(SampleVariant) == set(records_module.SampleVariant)
+    imported = {site.module for site in _imported(Path(variants_module.__file__))}
+    assert not {name for name in imported if name.startswith("ml_engine.")}, imported
 
 
 # ── 정책 값은 CLI 가 풀어 넘긴다 ─────────────────────────────────────────────

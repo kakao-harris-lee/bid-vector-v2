@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from ml_engine.evaluation.backtest.exclusions import AdmittedNotice
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
-from ml_engine.evaluation.backtest.records import SampleVariant
+from ml_engine.evaluation.backtest.variants import SampleVariant
 from ml_engine.evaluation.backtest.windows import WindowPlan, plan_backtest_windows
 
 

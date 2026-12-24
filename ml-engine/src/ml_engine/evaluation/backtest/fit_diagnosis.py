@@ -66,7 +66,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_windows import (
     window_boards,
 )
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
-from ml_engine.evaluation.backtest.records import SampleVariant
+from ml_engine.evaluation.backtest.variants import SampleVariant
 from ml_engine.registry.artifact import JsonValue
 
 DIAGNOSIS_SCHEMA_VERSION: Final[str] = "fit-diagnosis-v1"

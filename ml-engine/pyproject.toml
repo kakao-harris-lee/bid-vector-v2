@@ -323,11 +323,15 @@ ignore_imports = ["ml_engine.registry.policy -> yaml"]
 # 창 계획). 채점 조율·전략·판정 조립을 import 할 수 있으면 「까닭 조사」가 조용히 두 번째
 # 채점이 되고, 16F-3 의 「채점은 한 번」이 코드 차원에서 열린다.
 #
-# 판 이름 어휘(`records.SampleVariant`)는 열어 둔다 — 두 벌을 두면 판 이름이 갈리는 날 G-1 이
-# 다른 판을 견준다. `records` 가 판정 조립을 끌어오므로 간접까지 세면 그 어휘를 빌리는 길이
-# 함께 닫힌다: **직접 import 만** 막고, 어휘 밖 이름을 `records` 에서 가져오는 것은
-# `tests/evaluation/test_fit_diagnosis.py` 의 AST 스윕이 막는다. 그 스윕과 아래 두 목록은
-# 같은 자리에서 나온다 — 스윕이 이 계약을 읽는다.
+# **간접 import 까지 센다**(16G 계약 갱신 ②, vr r1 M-3). 앞 판은 `allow_indirect_imports`
+# 로 직접 import 만 막았다 — 새 중계 모듈 하나를 거치면 판정 조립에 닿았고, 그 구멍을 메우던
+# 것은 test 의 AST 스윕(`records` 에서 가져오는 이름의 열거)이라 보상 통제가 열거였다.
+# 판 이름 어휘를 판정 조립을 끌어오지 않는 `variants` 로 옮겨(그 어휘를 두 벌 두면 판 이름이
+# 갈리는 날 G-1 이 다른 판을 견준다) `records` 자체를 금지에 넣었다 — 이제 우회하려면 이
+# 계약을 고쳐야 한다. 남는 제한은 동적 import(`importlib`)뿐이고 grimp 도 AST 도 보지 못한다.
+#
+# 대상 목록이 진단 모듈 전수와 같다는 것은 `tests/app/test_fit_diagnosis_cli.py` 가 잰다 —
+# 그 test 가 이 계약을 읽어 자기 범위를 만든다(목록은 이 한 자리다).
 name = "적합도 진단은 채점 조율·전략·판정 조립을 모른다"
 type = "forbidden"
 source_modules = [
@@ -343,12 +347,12 @@ forbidden_modules = [
     "ml_engine.evaluation.backtest.strategies",
     "ml_engine.evaluation.backtest.verdict",
     "ml_engine.evaluation.backtest.metrics",
+    "ml_engine.evaluation.backtest.records",
     "ml_engine.evaluation.backtest.report",
     "ml_engine.app.backtest_job",
     "ml_engine.app.backtest_cli",
     "ml_engine.app.backtest_distribution",
 ]
-allow_indirect_imports = true
 
 [tool.design-ratchet]
 # ML-11.2 승인값 — 바꾸려면 이 값과 `tests/gates/test_design_ratchet.py` 단언을 함께

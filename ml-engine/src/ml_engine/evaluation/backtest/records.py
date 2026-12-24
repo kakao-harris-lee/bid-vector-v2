@@ -24,8 +24,15 @@ from ml_engine.evaluation.backtest.reasons import (
     UndecidableAxis,
 )
 from ml_engine.evaluation.backtest.strategies import StrategyLike
+from ml_engine.evaluation.backtest.variants import SampleVariant as SampleVariant
 from ml_engine.evaluation.backtest.verdict import StrategyVerdict
 from ml_engine.evaluation.backtest.windows import WindowExclusion
+
+# 판 이름 어휘는 `variants` 가 들고 이 모듈이 **다시 내보낸다**(16G 계약 갱신 ②) —
+# 채점 쪽 호출부(`run` · `app.backtest_job` · test)는 그대로 `records` 에서 가져온다.
+# 어휘가 여기 있으면 진단이 판정 조립(`verdict` · `strategies`)을 간접으로 끌어오지 않고는
+# 같은 이름을 쓸 수 없어서, 「진단은 판정을 내지 않는다」를 간접 import 까지 잠글 수 없었다.
+# `as` 를 적은 것은 재수출을 **명시**하기 위해서다(`mypy --strict` 는 암묵 재수출을 막는다).
 
 
 class StopReason(StrEnum):
@@ -38,15 +45,6 @@ class StopReason(StrEnum):
     INSUFFICIENT_WINDOWS = "INSUFFICIENT_WINDOWS"
     WINDOW_OVERLAP = "WINDOW_OVERLAP"
     STRATEGY_SAMPLE_MISMATCH = "STRATEGY_SAMPLE_MISMATCH"
-
-
-class SampleVariant(StrEnum):
-    """표본 판 셋(D-6G-21). 주 판정은 지자체를 **가르지 못한 채로** 내고, 보조 민감도
-    둘을 함께 낸다 — 세 판의 판정 부호가 다르면 판정문에 그대로 적는다."""
-
-    MAIN = "MAIN"
-    EXCLUDE_WIDE_RESERVE_RANGE = "EXCLUDE_WIDE_RESERVE_RANGE"
-    EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT = "EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT"
 
 
 # 기관 코드에서 지자체를 **추정**하는 접두 목록 — **비어 있다.** authoritative 대응을
