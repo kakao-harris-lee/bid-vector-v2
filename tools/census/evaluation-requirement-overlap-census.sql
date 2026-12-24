@@ -33,7 +33,8 @@
 --     그래서 헤더가 있고 공고 행이 없는 세계가 가능하고 그 행의 마감은 이 질의가 모른다 — §D 의
 --     `6_공고행없음` 칸이 그 자리다.
 --   * **요건 행 수는 수집 결과이지 판정이 아니다.** 행이 하나 이상이어도 그 판정이 요건 부재
---     기준선과 같을 수 있다 — 그 물음은 이 질의의 범위 밖이다(계약 「알려진 제한」).
+--     기준선과 **같거나 불확실**할 수 있다 — 행이 전부 판독 불가면 판정은 불확실이고(판정 커널의
+--     수집 갈래), 기준선과 같은지는 이 질의의 범위 밖이다(계약 「알려진 제한」).
 --
 -- 출력은 `|` 로 가른 줄이고 첫 칸이 절 표지다. 산출물 문서의 수는 이 출력 그대로이고 손으로 옮겨
 -- 적지 않는다.
@@ -83,8 +84,7 @@ hdr_rows AS MATERIALIZED (
 
 -- 겹침 — 모집단의 행마다 헤더 유무 · 헤더 상태 · 요건 행 수를 붙인다.
 overlap AS MATERIALIZED (
-  SELECT s.notice_number,
-         h.status AS header_status,
+  SELECT h.status AS header_status,
          (h.notice_number IS NOT NULL) AS header_present,
          coalesce(x.row_count, 0) AS row_count
     FROM scanned s
@@ -129,7 +129,7 @@ UNION ALL SELECT 'C.scanned_with_header', count(*)::text,
                  '모집단 가운데 요건 헤더가 저장된 행(수집 · 실패 둘 다)'
             FROM overlap WHERE header_present
 UNION ALL SELECT 'C.scanned_with_rows', count(*)::text,
-                 '그 가운데 요건 행이 **하나 이상**인 행 — 저장된 요건으로 판정이 설 수 있는 모집단'
+                 '그 가운데 요건 행이 **하나 이상**인 행(행이 있어도 판정이 기준선과 같거나 불확실할 수 있다)'
             FROM overlap WHERE header_present AND row_count > 0
 UNION ALL SELECT 'C.scanned_without_header', count(*)::text,
                  '모집단 가운데 헤더가 없는 행 — 요건 수집이 아직 닿지 않았다'
