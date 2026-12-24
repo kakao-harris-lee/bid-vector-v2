@@ -1,0 +1,224 @@
+package bidvector.adapters.evaluation
+
+import bidvector.adapters.ml.JdbcMlShadowRecordStore
+import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.decision.MlUnavailableReason
+import bidvector.procurement.BusinessDivision
+import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeNumber
+import bidvector.sharedkernel.AccountId
+import bidvector.sharedkernel.NoticeRound
+import bidvector.workflow.evaluation.CompetitionSampleSupply
+import bidvector.workflow.evaluation.MlShadowRecord
+import bidvector.workflow.evaluation.MlShadowRunId
+import bidvector.workflow.evaluation.PricePathOutcome
+import bidvector.workflow.evaluation.SampleExclusionReason
+import bidvector.workflow.evaluation.SampleTally
+import bidvector.workflow.event.CorrelationId
+import bidvector.workflow.prediction.UnmeasurableReason
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import org.junit.jupiter.api.Test
+import java.time.Duration
+import java.time.Instant
+
+/**
+ * chore/census-eval-overlap (계약 D-2 · D-5) — **ML shadow 기록의 결말** 조사 질의를 이주가 끝난 실
+ * DB 에서 **읽기 역할로** 돌려, 결말·사유·업무구분별 수가 심은 표본과 같은지 잰다.
+ *
+ * 기록은 **출하 쓰기 경로**(`JdbcMlShadowRecordStore`)로 심는다 — 결말과 사유의 글자가 그 매퍼에서
+ * 나와야 「질의가 세는 어휘」가 출하가 적는 어휘와 같다.
+ *
+ * **적재 시각만 소유자 접속으로 심는다.** V31 은 `created_at` 을 DB 가 찍게 두고 앱 역할의 INSERT
+ * 열 집합에서 그 칸을 뺐다(보존 cutoff 를 영영 지나지 않는 행을 막는 자리다). 그래서 「최근 이레」
+ * 창의 **경계 양쪽**을 재려면 그 칸을 지정해 심는 길밖에 없고, 그 길은 소유자뿐이다 —
+ * `PersistenceTestSupport.updateNoticeColumn` 이 「옛 행 꼴」을 재현하는 것과 같은 성질의 예외다.
+ *
+ * **시각은 `now()` 기준 상대값이다.** 창의 끝(이레)에서 한 시간씩 떨어진 두 행이 경계를 가르고,
+ * 날 라벨은 **값을 못박지 않는다**(자정을 걸치면 둘로 갈린다 — 꼴과 합으로 잠근다).
+ */
+class MlShadowOutcomeCensusTest : PersistenceTestSupport() {
+    private val now: Instant = Instant.now()
+
+    /** ㉠ — 전수 · run 수 · 양 끝의 시각. 두 run 을 심어 「run 수」가 행 수와 다른 축임을 세운다. */
+    @Test
+    fun `전수와 run 수와 양 끝의 시각이 심은 표본과 같다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census.censusCount("A.rows") shouldBe 7L
+        census.censusCount("A.runs") shouldBe 2L
+        // 값을 못박지 않고 **꼴**과 「둘이 다르다」만 잰다 — 뒤로 심은 행이 있어야 둘이 갈린다.
+        MINUTE_STAMP.matches(census.getValue("A.first_recorded")) shouldBe true
+        MINUTE_STAMP.matches(census.getValue("A.last_recorded")) shouldBe true
+        census.getValue("A.first_recorded") shouldNotBe census.getValue("A.last_recorded")
+    }
+
+    /**
+     * ㉡ — 결말 × 사유. 칸 전수를 등식으로 맞대므로 **그룹 칸을 바꿔치우는 변이**가 여기서 붉는다.
+     * 사유가 없는 결말(`BASE_AMOUNT_ABSENT`)이 `(없음)` 으로 묶이는 것도 이 등식이 든다.
+     */
+    @Test
+    fun `결말 × 사유 칸 전수가 심은 표본과 같다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census.filterKeys { it.startsWith(OUTCOME_PREFIX) }.mapValues { it.value.toLong() } shouldBe
+            mapOf(
+                "${OUTCOME_PREFIX}BASE_AMOUNT_ABSENT.(없음)" to 4L,
+                "${OUTCOME_PREFIX}UNMEASURABLE.INSUFFICIENT_SAMPLES" to 1L,
+                "${OUTCOME_PREFIX}UNAVAILABLE.CIRCUIT_OPEN" to 1L,
+                "${OUTCOME_PREFIX}SAMPLES_UNAVAILABLE.TRANSPORT_FAILED" to 1L,
+            )
+    }
+
+    /**
+     * ㉢ — 최근 이레의 날 × 결말. **창의 경계 양쪽**을 잰다: 이레에서 한 시간 안쪽으로 심은 행은
+     * 들고, 한 시간 바깥으로 심은 행은 들지 않는다(그래서 합이 전수보다 하나 적다).
+     *
+     * 날짜 **값**은 못박지 않는다 — 라벨의 꼴과 결말 축의 집합만 잰다. 날 축이 라벨에서 빠지면 꼴이,
+     * 결말 축이 다른 칸으로 바뀌면 집합이 붉는다.
+     */
+    @Test
+    fun `최근 이레 창이 경계 양쪽을 가르고 날 × 결말로 갈린다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        val recent = census.filterKeys { it.startsWith(DAY_PREFIX) }
+        recent.keys.shouldNotBeEmpty()
+        recent.keys.filterNot { DAY_OUTCOME_LABEL.matches(it) }.shouldBeEmpty()
+        recent.keys.map { it.substringAfterLast('.') }.toSet() shouldBe
+            setOf("BASE_AMOUNT_ABSENT", "UNMEASURABLE", "UNAVAILABLE", "SAMPLES_UNAVAILABLE")
+        recent.values.sumOf { it.toLong() } shouldBe census.censusCount("A.rows") - 1L
+    }
+
+    /**
+     * ㉣ — 업무구분 × 결말과, 이어 붙지 않는 행. 셋이 함께 공허하지 않아야 한다: 업무구분이 있는
+     * 공고 · 업무구분이 빈 공고 · **공고 행이 아예 없는 기록**.
+     */
+    @Test
+    fun `업무구분 × 결말과 이어 붙지 않는 행이 전수를 덮는다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        val joined = census.filterKeys { it.startsWith(DIVISION_PREFIX) }.mapValues { it.value.toLong() }
+        joined shouldBe
+            mapOf(
+                "${DIVISION_PREFIX}${BusinessDivision.CONSTRUCTION.label}.BASE_AMOUNT_ABSENT" to 1L,
+                "${DIVISION_PREFIX}${BusinessDivision.SERVICE.label}.UNMEASURABLE" to 1L,
+                "${DIVISION_PREFIX}(없음).UNAVAILABLE" to 1L,
+            )
+        census.censusCount("E.not_joined") shouldBe 4L
+        joined.values.sum() + census.censusCount("E.not_joined") shouldBe census.censusCount("A.rows")
+    }
+
+    /**
+     * 표본 — 기록 일곱.
+     *
+     * 다섯은 출하 쓰기 경로로 심는다: 공고가 이어 붙는 셋(공사 · 용역 · 업무구분이 빈 공고)과 공고
+     * 행이 없는 둘(그 가운데 하나는 **다른 run** 이다 — `A.runs` 가 행 수와 다른 축임을 세운다).
+     * 나머지 둘은 창의 경계를 가르려고 적재 시각을 지정해 심는다(클래스 KDoc).
+     */
+    private fun seedSamples() {
+        val account = testAccount()
+        seedNotice("SHD-CONSTRUCTION", observedAt = now, businessDivision = BusinessDivision.CONSTRUCTION)
+        seedNotice("SHD-SERVICE", observedAt = now, businessDivision = BusinessDivision.SERVICE)
+        seedNotice("SHD-NO-DIVISION", observedAt = now)
+
+        val store = JdbcMlShadowRecordStore(dataSource())
+        store.record(recordOf(account, RUN_A, "SHD-CONSTRUCTION", PricePathOutcome.BaseAmountAbsent))
+        store.record(
+            recordOf(
+                account,
+                RUN_A,
+                "SHD-SERVICE",
+                PricePathOutcome.Unmeasurable(UnmeasurableReason.InsufficientSamples, tally()),
+            ),
+        )
+        store.record(
+            recordOf(
+                account,
+                RUN_A,
+                "SHD-NO-DIVISION",
+                PricePathOutcome.PredictionUnavailable(MlUnavailableReason.CircuitOpen, tally()),
+            ),
+        )
+        store.record(
+            recordOf(
+                account,
+                RUN_A,
+                "SHD-GHOST",
+                PricePathOutcome.SamplesUnavailable(
+                    CompetitionSampleSupply.Unavailable(MlUnavailableReason.TransportFailed),
+                ),
+            ),
+        )
+        store.record(recordOf(account, RUN_B, "SHD-SECOND-RUN", PricePathOutcome.BaseAmountAbsent))
+
+        seedBackdated(account, "SHD-WINDOW-IN", "6 days 23 hours")
+        seedBackdated(account, "SHD-WINDOW-OUT", "7 days 1 hour")
+    }
+
+    /**
+     * 적재 시각을 지정해 한 행을 심는다 — 결말은 사유도 값 칸도 없는 갈래 하나로 고정한다(V31 의 짝
+     * CHECK 가 나머지를 전부 NULL 로 요구한다). 재는 축은 **창의 경계**이지 결말이 아니다.
+     */
+    private fun seedBackdated(
+        account: AccountId,
+        number: String,
+        age: String,
+    ) {
+        dataSource().connection.use { connection ->
+            connection.prepareStatement(BACKDATED_INSERT).use { statement ->
+                statement.setString(1, RUN_A)
+                statement.setLong(2, account.value)
+                statement.setString(3, number)
+                statement.setString(4, "corr-$number")
+                statement.setString(5, age)
+                check(statement.executeUpdate() == 1) { "적재된 행이 하나가 아니다: $number" }
+            }
+        }
+    }
+
+    private fun recordOf(
+        account: AccountId,
+        runId: String,
+        number: String,
+        outcome: PricePathOutcome,
+    ) = MlShadowRecord(
+        runId = MlShadowRunId(runId),
+        account = account,
+        noticeId = NoticeId(NoticeNumber.of(number), NoticeRound.of("000")),
+        correlationId = CorrelationId("corr-$number"),
+        outcome = outcome,
+        elapsed = Duration.ofMillis(7),
+    )
+
+    private companion object {
+        private const val CENSUS_SQL_PROPERTY = "bidvector.census.mlShadowOutcomeSql"
+
+        private const val RUN_A = "census-run-a"
+
+        private const val RUN_B = "census-run-b"
+
+        private const val OUTCOME_PREFIX = "B.outcome_reason."
+
+        private const val DAY_PREFIX = "C.day_outcome."
+
+        private const val DIVISION_PREFIX = "D.division_outcome."
+
+        private val DAY_OUTCOME_LABEL = Regex("""^C\.day_outcome\.\d{4}-\d{2}-\d{2}\.[A-Z_]+$""")
+
+        private val MINUTE_STAMP = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""")
+
+        private const val BACKDATED_INSERT =
+            "INSERT INTO ml_shadow_prediction " +
+                "(run_id, account_id, notice_number, notice_round, correlation_id, " +
+                "outcome, elapsed_millis, created_at) " +
+                "VALUES (?, ?, ?, '000', ?, 'BASE_AMOUNT_ABSENT', 0, now() - ?::interval)"
+
+        private fun tally() = SampleTally(count = 4, excluded = mapOf(SampleExclusionReason.RANK_ONE_RATE_MISSING to 3))
+    }
+}
