@@ -120,9 +120,12 @@ class DiagnosisRequest:
 
 @dataclass(frozen=True)
 class AxisBucket:
+    """G-9 의 묶음 하나 — 계약이 적은 값 셋(`u` 의 평균 · 표준편차 · KS 통계량)을 낸다."""
+
     value: str
     notice_count: int
     position_mean: float | None
+    position_standard_deviation: float | None
     ks_statistic: float | None
 
 
@@ -442,6 +445,9 @@ def _bucket(
         value=value,
         notice_count=len(members),
         position_mean=None if summary is None else summary.mean,
+        position_standard_deviation=(
+            None if summary is None else summary.standard_deviation
+        ),
         ks_statistic=None if summary is None else summary.ks_statistic,
     )
 

@@ -17,6 +17,7 @@ import json
 from collections.abc import Sequence
 from pathlib import Path
 from random import Random
+from statistics import fmean, stdev
 from typing import Any, Final
 
 import pytest
@@ -28,6 +29,7 @@ from ml_engine.evaluation.backtest.exclusions import (
     is_narrow_reserve_range,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis import (
+    AxisName,
     DiagnosisConstants,
     DiagnosisRequest,
     GroupKind,
@@ -117,6 +119,7 @@ def _rows(
     count: int = _POPULATION,
     opened_days: Sequence[str] = _OPENED_DAYS,
     planned_shift: float = 0.0,
+    procurement_class: str | None = None,
 ) -> list[dict[str, Any]]:
     """합성 행 묶음 하나. `placement` 가 가격을 놓는 방식이고 `declared_half_width` 가
     공고가 **선언한** 예가 범위 반폭이다 — 둘을 따로 두는 것이 ㉰(범위 칸이 실제와 다름)를
@@ -135,6 +138,7 @@ def _rows(
         payloads.append(
             row_payload(
                 f"{label}-{index}",
+                notice_procurement_class_code=procurement_class,
                 notice_reserve_range_begin_rate=-declared_half_width,
                 notice_reserve_range_end_rate=declared_half_width,
                 outcome_opened_on=opened_days[index % len(opened_days)],
@@ -395,6 +399,61 @@ def test_the_other_bucket_floor_folds_the_groups_below_it(
     assert folded[0].notice_count == _POPULATION * 2
     assert folded[0].folded_pair_count == 2
     assert folded[0].positions is None
+
+
+# ── G-9 — 다른 축 × 범위 군 ──────────────────────────────────────────────────
+
+
+def _expected_positions(payloads: Sequence[dict[str, Any]]) -> list[float]:
+    """행에서 **직접** 계산한 정규화 위치 — 도구의 함수를 부르지 않는다.
+
+    식은 계약이 적은 것이다(`u = (사정률 - (1 + 시작률)) / (종료률 - 시작률)`, 사정률은
+    `예정가격 ÷ 개찰 출처 기초금액`). 기대값을 도구 출력에서 역산하면 지표를 틀리게 바꿔도
+    단언이 함께 틀려 초록이 된다(vr H-3)."""
+    values: list[float] = []
+    for payload in payloads:
+        notice, outcome = payload["notice"], payload["outcome"]
+        begin = notice["reserve_range_begin_rate"]
+        end = notice["reserve_range_end_rate"]
+        ratio = outcome["planned_price"] / outcome["opening_base_amount"]
+        values.append((ratio - (1.0 + begin)) / (end - begin))
+    return values
+
+
+def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-9 — 하한 이상인 묶음에 `u` 의 평균 · **표준편차** · KS 통계량이 붙는다(cr r1 H-1).
+
+    세 칸이 서로 다른 수라는 것까지 본다 — 평균 칸에 KS 를, 표준편차 칸에 평균을 넣어도
+    「칸이 있다」는 단언만으로는 초록이다(vr 변이 11)."""
+    measured = _rows(
+        "axis-measured",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MIN_SAMPLE_COUNT + 10,
+        procurement_class="CLASS-MEASURED",
+    )
+    folded = _rows(
+        "axis-folded",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MIN_SAMPLE_COUNT - 1,
+        procurement_class="CLASS-FOLDED",
+    )
+    group = _group(_diagnosis(measured + folded, policy), GroupKind.ALL)
+    axis = next(item for item in group.axes if item.axis is AxisName.PROCUREMENT_CLASS)
+    assert [bucket.value for bucket in axis.buckets] == ["CLASS-MEASURED"]
+    assert axis.folded_bucket_count == 1
+    assert axis.folded_notice_count == _MIN_SAMPLE_COUNT - 1
+    expected = _expected_positions(measured)
+    bucket = axis.buckets[0]
+    assert bucket.notice_count == len(expected)
+    assert bucket.position_mean == pytest.approx(fmean(expected), rel=1e-12)
+    assert bucket.position_standard_deviation == pytest.approx(
+        stdev(expected), rel=1e-12
+    )
+    assert bucket.ks_statistic != pytest.approx(bucket.position_mean, rel=1e-6)
 
 
 # ── G-10 — 창의 크기 ─────────────────────────────────────────────────────────
