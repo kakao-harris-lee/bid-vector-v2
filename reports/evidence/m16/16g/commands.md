@@ -119,7 +119,7 @@ p3 만 더하기다 — 「없던 import 를 넣는다」는 변이에 바꿔치
 
 ## 다음 걸음이 쓸 명령
 
-16G-2 는 이 커밋에서 다음 한 줄을 손으로 돌린다(스냅숏 일곱 · 판정 JSON · 산출 자리는 저장소 밖).
+16G-2 는 머지된 커밋에서 다음 한 줄을 손으로 돌린다(스냅숏 일곱 · 판정 JSON · 산출 자리는 저장소 밖).
 
 ```
 uv run python -m ml_engine.app.fit_diagnosis_cli \
@@ -127,3 +127,16 @@ uv run python -m ml_engine.app.fit_diagnosis_cli \
   --backtest-policy policy/strategy-backtest-v2.yaml \
   --verdict <판정 JSON> --output-dir <저장소 밖 자리>
 ```
+
+## 16G-2 의 실행 (2026-12-24)
+
+- 실행 전 손 확인(H-4): `sha256sum ml-engine/policy/strategy-backtest-v2.yaml` · 판정 JSON 의 `sha256sum` ·
+  `git diff --name-only <채점 트리>..HEAD -- ml-engine/policy` · `git diff --name-only <16G 의 base>..HEAD --
+  reports/evidence/m16/16f` — 지문 둘은 판정 보고의 값과 같고 두 diff 는 빈 출력이다. 값은 `findings.md` 「실행과 입력
+  고정」에 있다.
+- cmd: 위 「다음 걸음이 쓸 명령」 그대로 — `ml-engine/` 에서, 스냅숏 `opening-week-2026-W41` ~ `W47` 일곱과 16F-3 의
+  판정 JSON 으로. 실행 자리는 머지 커밋의 깨끗한 체크아웃이다.
+- exit: 0
+- 핵심 결과: 표준 출력 한 줄(`fit-diagnosis.json 25687`) · 표준 오류 0 바이트 · 약 11 초. 재현 대조가 서서 산출물이
+  쓰였다. 한 번 돌았고 다시 돌리지 않았다.
+- 문서 커밋의 게이트 결과(Kotlin `check`)는 PR 의 CI 와 조치 코멘트가 정본이다.
