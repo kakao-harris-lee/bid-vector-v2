@@ -120,6 +120,7 @@ def _rows(
     opened_days: Sequence[str] = _OPENED_DAYS,
     planned_shift: float = 0.0,
     procurement_class: str | None = None,
+    drawn: Sequence[int] | None = None,
 ) -> list[dict[str, Any]]:
     """합성 행 묶음 하나. `placement` 가 가격을 놓는 방식이고 `declared_half_width` 가
     공고가 **선언한** 예가 범위 반폭이다 — 둘을 따로 두는 것이 ㉰(범위 칸이 실제와 다름)를
@@ -133,8 +134,14 @@ def _rows(
             if placement == "stratified"
             else _unstratified_prices(rng, actual)
         )
-        drawn = sorted(rng.sample(range(1, _BIN_COUNT + 1), _DRAW_COUNT))
-        planned = sum(prices[number - 1] for number in drawn) / _DRAW_COUNT
+        numbers = (
+            sorted(rng.sample(range(1, _BIN_COUNT + 1), _DRAW_COUNT))
+            if drawn is None
+            else list(drawn)
+        )
+        planned = sum(prices[min(number, _BIN_COUNT) - 1] for number in numbers) / len(
+            numbers
+        )
         payloads.append(
             row_payload(
                 f"{label}-{index}",
@@ -143,7 +150,7 @@ def _rows(
                 notice_reserve_range_end_rate=declared_half_width,
                 outcome_opened_on=opened_days[index % len(opened_days)],
                 outcome_prices=prices,
-                outcome_drawn=drawn,
+                outcome_drawn=numbers,
                 outcome_planned_price=planned + planned_shift,
             )
         )
@@ -330,6 +337,125 @@ def test_a_shifted_planned_price_is_counted_as_a_draw_mismatch(
     assert shifted.draws.matched_rate == 0.0
     assert shifted.uniformity.unmatched_count == shifted.notice_count
     assert shifted.draws.difference_quartiles is not None
+
+
+def _edge_rows(
+    label: str,
+    *,
+    base_amount: int,
+    half_width: float,
+    overshoot_won: int,
+    count: int = _MIN_SAMPLE_COUNT,
+) -> list[dict[str, Any]]:
+    """가격 둘을 선언 범위의 **끝에 정확히** 놓고, 거기서 `overshoot_won` 원 밖으로 민다.
+
+    금액과 반폭을 원 단위로 떨어지게 골랐다 — 1 원이 뜻을 가져야 하는 자리다. 나머지
+    열셋은 제 구간의 가운데에 둔다(끝 둘이 각자 제 구간에 남으므로 「구간마다 하나」가
+    참이어야 한다)."""
+    low = base_amount * (1.0 - half_width)
+    high = base_amount * (1.0 + half_width)
+    step = (high - low) / _BIN_COUNT
+    prices = [
+        low - overshoot_won,
+        *(low + step * (index + 0.5) for index in range(1, _BIN_COUNT - 1)),
+        high + overshoot_won,
+    ]
+    return [
+        row_payload(
+            f"{label}-{index}",
+            notice_base_amount=base_amount,
+            notice_reserve_range_begin_rate=-half_width,
+            notice_reserve_range_end_rate=half_width,
+            outcome_opening_base_amount=base_amount,
+            outcome_prices=prices,
+        )
+        for index in range(count)
+    ]
+
+
+@pytest.mark.parametrize("base_amount", (_BASE_AMOUNT, _BASE_AMOUNT * 2))
+@pytest.mark.parametrize("half_width", (0.02, 0.03))
+@pytest.mark.parametrize("overshoot_won", (0, 1))
+def test_a_price_within_a_won_of_the_declared_edge_is_not_outside_the_range(
+    base_amount: int,
+    half_width: float,
+    overshoot_won: int,
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-4 — 끝에서 1 원 안의 가격은 범위 밖이 아니고, 끝 구간에 배정된다(계약 갱신 ②).
+
+    정규화한 위치로 가르면 끝에 정확히 놓인 가격이 부동소수 오차로 밖이 되고
+    「구간마다 하나」까지 함께 거짓이 된다 — 「범위 칸이 실제와 다르다」로 잘못 읽히는 길이다
+    (vr r1 M-1: 기초금액 셋 × 반폭 둘의 여섯 경우 전부에서 재현됐다)."""
+    group = _group(
+        _diagnosis(
+            _edge_rows(
+                f"edge-{base_amount}-{half_width}-{overshoot_won}",
+                base_amount=base_amount,
+                half_width=half_width,
+                overshoot_won=overshoot_won,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    )
+    assert group.placement.outside_range_rate == 0.0
+    assert group.placement.one_per_bin_rate == 1.0
+    assert group.placement.edge_touching_count == group.placement.notice_count
+
+
+@pytest.mark.parametrize("base_amount", (_BASE_AMOUNT, _BASE_AMOUNT * 2))
+@pytest.mark.parametrize("half_width", (0.02, 0.03))
+def test_a_price_two_won_outside_the_declared_edge_is_outside_the_range(
+    base_amount: int, half_width: float, policy: StrategyBacktestPolicy
+) -> None:
+    """같은 자리의 반대쪽 — 2 원 밖은 범위 밖이다(허용 폭이 모든 것을 삼키지 않는다)."""
+    group = _group(
+        _diagnosis(
+            _edge_rows(
+                f"outside-{base_amount}-{half_width}",
+                base_amount=base_amount,
+                half_width=half_width,
+                overshoot_won=2,
+            ),
+            policy,
+        ),
+        GroupKind.ALL,
+    )
+    assert group.placement.outside_range_rate == 1.0
+    assert group.placement.one_per_bin_rate == 0.0
+
+
+def test_the_draw_defects_do_not_shrink_the_price_axis(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """G-4 의 모집단은 **가격이 온전한 행 전부**다(계약 갱신 ②).
+
+    추첨 번호의 결함(같은 번호가 두 번 · 범위 밖)은 가격 배치의 분모를 줄이지 않는다 —
+    가격 배치는 추첨 번호를 필요로 하지 않는다. 사유마다의 계수는 추첨 쪽 레코드에 선다."""
+    good = _rows("draw-good", placement="stratified", declared_half_width=0.02)
+    repeated = _rows(
+        "draw-repeated",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MIN_SAMPLE_COUNT,
+        drawn=(1, 1, 4, 8),
+    )
+    unresolved = _rows(
+        "draw-unresolved",
+        placement="stratified",
+        declared_half_width=0.02,
+        count=_MIN_SAMPLE_COUNT,
+        drawn=(1, 4, 8, _BIN_COUNT + 1),
+    )
+    group = _group(_diagnosis(good + repeated + unresolved, policy), GroupKind.ALL)
+    assert group.notice_count == _POPULATION + _MIN_SAMPLE_COUNT * 2
+    assert group.placement.notice_count == group.notice_count
+    assert group.placement.one_per_bin_rate == 1.0
+    assert group.draws.notice_count == _POPULATION
+    assert group.draws.repeated_serial_count == _MIN_SAMPLE_COUNT
+    assert group.draws.unresolved_count == _MIN_SAMPLE_COUNT
+    assert group.draws.draw_count_mismatch_count == 0
 
 
 def test_the_price_count_and_draw_count_mismatches_are_counted_at_zero(

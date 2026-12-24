@@ -136,4 +136,5 @@ def _recorded(entry: JsonValue) -> FitValues | ReproductionIssue:
         if isinstance(value, bool) or not isinstance(value, int | float):
             return ReproductionIssue.FIT_MALFORMED
         numbers.append(float(value))
-    return FitValues(count, numbers[0], numbers[1], numbers[2])
+    statistic, probability, deviation = numbers
+    return FitValues(count, statistic, probability, deviation)

@@ -49,6 +49,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_positions import (
     summarize_positions,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
+    MATCH_TOLERANCE_WON,
     DrawSummary,
     PlacementSummary,
     UniformitySummary,
@@ -172,6 +173,10 @@ class Diagnosis:
     period_end: str
     admitted_count: int
     excluded_count: int
+    match_tolerance_won: float
+    """원 단위 판정의 허용 폭(원) — G-5 의 「맞음」과 G-4 의 「끝에 닿음」이 이 값으로
+    갈리고, 그래서 G-7 의 모집단도 이 값이 정한다(cr r1 M-5). 읽는 쪽이 문서만 보고 그
+    뜻을 알아야 하므로 집계와 같은 자리에 싣는다."""
     reproduction: Reproduction
     groups: tuple[GroupReport, ...]
     windows: tuple[BoardWindows, ...]
@@ -224,6 +229,7 @@ def diagnose(request: DiagnosisRequest) -> Diagnosis:
         period_end=request.snapshot.period_end.isoformat(),
         admitted_count=len(admitted),
         excluded_count=len(admission.excluded),
+        match_tolerance_won=MATCH_TOLERANCE_WON,
         reproduction=reproduce(
             request.verdict_document, _boards(admitted, narrow, context)
         ),
@@ -348,6 +354,7 @@ def _report(
         notices,
         reserve_price_count=context.constants.reserve_price_count,
         draw_count=context.constants.draw_count,
+        min_sample_count=context.constants.min_sample_count,
     )
     return GroupReport(
         kind=kind,
