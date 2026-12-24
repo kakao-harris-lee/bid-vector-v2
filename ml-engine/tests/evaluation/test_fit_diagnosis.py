@@ -73,6 +73,9 @@ _POPULATION = 60
 _QUARTILE_POINTS = (0.25, 0.5, 0.75)
 """분위수의 점 셋 — 「분위수가 있다」를 길이로도 보기 위해 test 쪽에 따로 적는다."""
 _OPENED_DAYS = ("2026-06-15", "2026-06-16", "2026-06-17", "2026-06-18", "2026-06-19")
+_DEFAULT_AGENCY_CODES: Final[tuple[str, ...]] = ("A0001",)
+"""합성 행의 기본 기관 코드. 식별 금지 test 가 **이 값에서** 표지를 뽑는다 — 축어로 적으면
+표지가 늘 때 그 test 만 옛 값을 보고 초록으로 남는다(cr r2 NIT)."""
 
 
 @pytest.fixture(scope="module")
@@ -127,7 +130,7 @@ def _rows(
     planned_shift: float = 0.0,
     procurement_class: str | None = None,
     drawn: Sequence[int] | None = None,
-    agency_codes: Sequence[str] = ("A0001",),
+    agency_codes: Sequence[str] = _DEFAULT_AGENCY_CODES,
     ordinal: int = 0,
 ) -> list[dict[str, Any]]:
     """합성 행 묶음 하나. `placement` 가 가격을 놓는 방식이고 `declared_half_width` 가
@@ -1002,6 +1005,12 @@ def test_the_opening_week_label_is_zero_padded_and_sorts_by_time() -> None:
     late = axes_module.opening_week(date(2026, 10, 8))
     assert (early, late) == ("2026-W06", "2026-W41")
     assert early < late
+    # ISO 해는 달력 해와 **다를 수 있다** — 1 월 1 일이 앞 해의 마지막 주에 들고, 12 월
+    # 끝의 며칠이 다음 해 첫 주에 든다. 위의 두 날은 두 해가 같아 달력 해를 적는 변이가
+    # 초록이다(cr r2 LOW-2). 아래 두 날은 그 변이에서 서로 다른 주가 한 표지로 접히거나
+    # 한 주가 둘로 갈린다. 기대값은 stdlib 의 `date.isocalendar()` 로 확인했다.
+    assert axes_module.opening_week(date(2027, 1, 1)) == "2026-W53"
+    assert axes_module.opening_week(date(2025, 12, 29)) == "2026-W01"
 
 
 def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(
@@ -1228,7 +1237,8 @@ def test_the_output_json_carries_no_synthetic_identifier(
     document = canonical_diagnosis_bytes(_diagnosis(payloads, policy)).decode("utf-8")
     for payload in payloads:
         assert payload["notice"]["notice_key_hash"] not in document
-    assert "A0001" not in document
+    for code in _DEFAULT_AGENCY_CODES:
+        assert code not in document
     assert str(_BASE_AMOUNT) not in document
 
 

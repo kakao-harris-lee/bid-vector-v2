@@ -63,7 +63,8 @@ class PlacementSummary:
     """G-4 — 가격이 구간마다 하나씩 놓였는가, 선언한 범위 안인가.
 
     모집단은 **가격이 온전한 행 전부**다. 이 레코드 하나로 분모가 닫힌다 —
-    `notice_count` 에 아래 두 계수를 더하면 군의 건수다. 그 둘은 **구조상 0 이다**:
+    `notice_count` 에 `absent_count` 와 `price_count_mismatch_count` 를 더하면 군의
+    건수다. 그 둘은 **구조상 0 이다**:
     승인 규칙 ⑤(`RESERVE_DRAW_INCOMPLETE`)가 예비가격이 없거나 수가 정책 값과 다른 행을
     먼저 뺀다 — 관측이 아니라 그 귀결로 읽어야 한다.
 
@@ -91,6 +92,9 @@ class DrawSummary:
     아니다) · 번호가 `[1, reserve_price_count]` 밖 · 같은 번호가 두 번. 마지막 것은 같은
     가격을 두 번 집어 차가 벌어지므로, 세지 않으면 자료의 결함이 「정규화의 전제가 다르다」
     로 둔갑한다.
+
+    `draw_count_mismatch_count` 는 **구조상 0 이다** — 승인 규칙 ⑤ 가 번호 수가 정책 값과
+    다른 행(번호가 아예 없는 행도 여기다)을 먼저 뺀다. 관측이 아니라 그 귀결로 읽어야 한다.
 
     `difference_quartiles` 는 **맞지 않은 공고**의 차(원)이고, 그 수가 하한에 못 미치면
     내지 않는다 — 한 건이면 그 분위수가 그 공고의 금액 차다(H-2)."""
@@ -291,15 +295,15 @@ def _placement(
 ) -> PlacementSummary:
     inside, touching = _range_judgement(arrays)
     count = int(arrays.positions.shape[0]) if arrays.positions.size else 0
-    counts = {
-        "notice_count": count,
-        "absent_count": arrays.absent_count,
-        "price_count_mismatch_count": arrays.price_count_mismatch_count,
-        "edge_touching_count": int(touching.sum()),
-    }
+    absent_count = arrays.absent_count
+    price_count_mismatch_count = arrays.price_count_mismatch_count
+    edge_touching_count = int(touching.sum())
     if count < min_sample_count or count == 0:
         return PlacementSummary(
-            **counts,
+            notice_count=count,
+            absent_count=absent_count,
+            price_count_mismatch_count=price_count_mismatch_count,
+            edge_touching_count=edge_touching_count,
             outside_range_rate=None,
             one_per_bin_rate=None,
             min_position_quartiles=None,
@@ -308,7 +312,10 @@ def _placement(
     index = np.clip((arrays.positions * bin_count).astype(np.int64), 0, bin_count - 1)
     per_bin = (index[:, :, None] == np.arange(bin_count)).sum(axis=1)
     return PlacementSummary(
-        **counts,
+        notice_count=count,
+        absent_count=absent_count,
+        price_count_mismatch_count=price_count_mismatch_count,
+        edge_touching_count=edge_touching_count,
         outside_range_rate=float((~inside).mean()),
         one_per_bin_rate=float((inside & (per_bin == 1).all(axis=1)).mean()),
         min_position_quartiles=_quartiles(arrays.positions.min(axis=1)),
@@ -332,9 +339,7 @@ def _draws(
         repeated_serial_count=arrays.repeated_serial_count,
         matched_rate=_rate(matched, count=count, min_sample_count=min_sample_count),
         difference_quartiles=(
-            _quartiles(difference[~matched])
-            if unmatched and unmatched >= min_sample_count
-            else None
+            _quartiles(difference[~matched]) if unmatched >= min_sample_count else None
         ),
     )
 

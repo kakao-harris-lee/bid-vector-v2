@@ -50,12 +50,25 @@ class FitValues:
     문서로 실측했다). 사유가 다르면 다른 판정이므로 함께 견준다."""
 
 
+class ReproductionBasis(StrEnum):
+    """그 행의 `recomputed` 가 **어디서 왔는가**. 산출물 JSON 에 실리는 표지다(cr r2 LOW-1).
+
+    `RECOMPUTED` 는 도구가 같은 입력으로 다시 계산한 값이고, `MIRRORED` 는 다시 계산하지
+    않고 **다른 판의 기록**을 가져온 값이다. 이 칸이 없으면 JSON 만 읽는 쪽에서 셋째 판도
+    다시 계산해 같았다고 읽힌다 — 계약이 하지 않겠다고 적은 바로 그 주장이다."""
+
+    RECOMPUTED = "RECOMPUTED"
+    MIRRORED = "MIRRORED"
+
+
 @dataclass(frozen=True)
 class BoardReproduction:
     """판 하나의 대조. `recomputed` 는 도구가 다시 계산한 값이고, **기록끼리 견주는 판**
-    (`mirrors`)에서는 견줄 쪽의 기록이다 — 그 쪽이 없으면 `None` 이다."""
+    (`mirrors`)에서는 견줄 쪽의 기록이다 — 그 쪽이 없으면 `None` 이다. 어느 쪽인지는
+    `basis` 가 말한다."""
 
     variant: str
+    basis: ReproductionBasis
     recomputed: FitValues | None
     recorded: FitValues | None
     issue: ReproductionIssue | None
@@ -104,9 +117,13 @@ def _board(
 ) -> BoardReproduction:
     recorded = _recorded_of(variant, entries)
     if isinstance(recorded, ReproductionIssue):
-        return BoardReproduction(variant, recomputed, None, recorded)
+        return BoardReproduction(
+            variant, ReproductionBasis.RECOMPUTED, recomputed, None, recorded
+        )
     issue = None if recorded == recomputed else ReproductionIssue.VALUE_MISMATCH
-    return BoardReproduction(variant, recomputed, recorded, issue)
+    return BoardReproduction(
+        variant, ReproductionBasis.RECOMPUTED, recomputed, recorded, issue
+    )
 
 
 def _mirror(
@@ -118,12 +135,18 @@ def _mirror(
     갈리고, 그러면 조용히 건너뛰는 대신 멈춘다."""
     expected = _recorded_of(source, entries)
     if isinstance(expected, ReproductionIssue):
-        return BoardReproduction(variant, None, None, expected)
+        return BoardReproduction(
+            variant, ReproductionBasis.MIRRORED, None, None, expected
+        )
     recorded = _recorded_of(variant, entries)
     if isinstance(recorded, ReproductionIssue):
-        return BoardReproduction(variant, expected, None, recorded)
+        return BoardReproduction(
+            variant, ReproductionBasis.MIRRORED, expected, None, recorded
+        )
     issue = None if recorded == expected else ReproductionIssue.VALUE_MISMATCH
-    return BoardReproduction(variant, expected, recorded, issue)
+    return BoardReproduction(
+        variant, ReproductionBasis.MIRRORED, expected, recorded, issue
+    )
 
 
 def _entries(document: JsonValue) -> tuple[JsonValue, ...]:

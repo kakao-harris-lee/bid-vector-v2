@@ -198,6 +198,13 @@ def test_the_gate_passes_when_the_recomputed_fit_equals_the_verdict(
     for item in boards:
         assert item["issue"] is None
         assert item["recorded"] == item["recomputed"]
+    assert {item["variant"]: item["basis"] for item in boards} == {
+        str(SampleVariant.MAIN): "RECOMPUTED",
+        str(SampleVariant.EXCLUDE_WIDE_RESERVE_RANGE): "RECOMPUTED",
+        str(SampleVariant.EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT): "MIRRORED",
+    }, (
+        "셋째 판 행의 `recomputed` 는 다시 계산한 값이 아니라 주 판의 기록이다(cr r2 LOW-1)"
+    )
     assert boards[0]["recomputed"] != boards[1]["recomputed"], (
         "두 판의 적합도가 같다 — 민감도 a 의 표본이 걸러지지 않았다(이 판은 넓은 공고를 섞었다)"
     )
@@ -448,17 +455,28 @@ def _contract() -> dict[str, Any]:
 
 
 def _diagnosis_sources() -> tuple[Path, ...]:
+    """진단 모듈 전수 — 두 자리의 `fit_diagnosis*` 파일과 **그 이름의 하위 패키지 전부**다.
+
+    앞 판은 커널 쪽 파일과 CLI **한 파일**만 셌다. 그래서 아무도 부르지 않는 새 모듈(`app/`
+    의 둘째 CLI · `fit_diagnosis_*/` 하위 패키지)은 계약 밖에서 무엇이든 import 할 수
+    있었다(vr r2 L-2). 남는 제한: **접두가 다른 이름**은 여전히 이 술어 밖이다."""
     root = Path(diagnosis_module.__file__).resolve().parent
+    app_root = Path(cli_module.__file__).resolve().parent
     return (
         *sorted(root.glob("fit_diagnosis*.py")),
-        Path(cli_module.__file__).resolve(),
+        *sorted(root.glob("fit_diagnosis*/**/*.py")),
+        *sorted(app_root.glob("fit_diagnosis*.py")),
+        *sorted(app_root.glob("fit_diagnosis*/**/*.py")),
     )
 
 
 def _module_name(path: Path) -> str:
     parts = path.resolve().parts
     index = len(parts) - 1 - parts[::-1].index("ml_engine")
-    return ".".join((*parts[index:-1], path.stem))
+    # 패키지의 `__init__.py` 는 **그 패키지 이름**이다 — import 계약이 받는 꼴이고,
+    # 하위 모듈과 겹치지도 않는다.
+    stem = () if path.stem == "__init__" else (path.stem,)
+    return ".".join((*parts[index:-1], *stem))
 
 
 def test_the_import_contract_lists_every_diagnosis_module() -> None:
