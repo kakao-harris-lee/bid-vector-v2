@@ -24,6 +24,7 @@ from typing import Any, Final
 import pytest
 
 import ml_engine.evaluation.backtest.fit_diagnosis as diagnosis_module
+import ml_engine.evaluation.backtest.fit_diagnosis_axes as axes_module
 from ml_engine.evaluation.backtest.exclusions import (
     AdmittedNotice,
     admit_rows,
@@ -759,8 +760,8 @@ def test_the_opening_week_label_is_zero_padded_and_sorts_by_time() -> None:
 
     0 을 채우지 않으면 `2026-W6` 이 `2026-W41` 뒤로 가고, 묶음을 문자열로 정렬하는 축에서
     주 순서가 뒤집힌다(cr r1 L-2). 지금 모집단은 W41 ~ W47 이라 드러나지 않는 자리다."""
-    early = diagnosis_module._opening_week(date(2026, 2, 2))
-    late = diagnosis_module._opening_week(date(2026, 10, 8))
+    early = axes_module.opening_week(date(2026, 2, 2))
+    late = axes_module.opening_week(date(2026, 10, 8))
     assert (early, late) == ("2026-W06", "2026-W41")
     assert early < late
 

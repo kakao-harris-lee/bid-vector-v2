@@ -22,7 +22,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass, replace
-from datetime import date
 from enum import StrEnum
 from json import dumps
 from typing import Final
@@ -42,6 +41,19 @@ from ml_engine.evaluation.backtest.fit import (
     institutional_reference_sample,
     normalized_assessment_ratios,
     normalized_unstratified_sample,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_axes import (
+    AxisBucket as AxisBucket,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_axes import (
+    AxisName as AxisName,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_axes import (
+    AxisReport as AxisReport,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_axes import (
+    agency_variety,
+    axis_value,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_positions import (
     PositionSummary,
@@ -85,13 +97,6 @@ class GroupKind(StrEnum):
     OTHER_RANGE_PAIRS = "OTHER_RANGE_PAIRS"
 
 
-class AxisName(StrEnum):
-    BUSINESS_DIVISION = "BUSINESS_DIVISION"
-    PROCUREMENT_CLASS = "PROCUREMENT_CLASS"
-    PRICE_DECISION_METHOD = "PRICE_DECISION_METHOD"
-    OPENING_WEEK = "OPENING_WEEK"
-
-
 _MIRRORED_BOARDS: Final[tuple[tuple[str, str], ...]] = (
     (
         str(SampleVariant.EXCLUDE_ESTIMATED_LOCAL_GOVERNMENT),
@@ -103,12 +108,6 @@ _MIRRORED_BOARDS: Final[tuple[tuple[str, str], ...]] = (
 셋째 판(민감도 b)은 지자체 추정 접두 목록이 **비어 있어** 주 판과 같은 표본이다
 (`records.ESTIMATED_LOCAL_AGENCY_PREFIXES`, D-6G-21). 그 전제를 계약 문면이 아니라 이
 등식이 든다 — 목록이 채워지는 날(`OPEN-DEC-09`) 두 기록이 갈려 G-1 이 멈춘다."""
-
-_WEEK_LABEL_DIGITS: Final[int] = 2
-"""개찰 주 표지의 자릿수 — `2026-W05` 처럼 0 을 채운다(운영 어휘와 같은 꼴 · 문자열 정렬)."""
-
-_ABSENT_AXIS_VALUE: Final[str] = "ABSENT"
-"""축 값이 없는 공고의 자리 — 없는 것을 조용히 버리지 않고 한 묶음으로 센다."""
 
 
 @dataclass(frozen=True)
@@ -133,25 +132,6 @@ class DiagnosisRequest:
     policy_version: str
     policy_checksum: str
     verdict_document: JsonValue
-
-
-@dataclass(frozen=True)
-class AxisBucket:
-    """G-9 의 묶음 하나 — 계약이 적은 값 셋(`u` 의 평균 · 표준편차 · KS 통계량)을 낸다."""
-
-    value: str
-    notice_count: int
-    position_mean: float | None
-    position_standard_deviation: float | None
-    ks_statistic: float | None
-
-
-@dataclass(frozen=True)
-class AxisReport:
-    axis: AxisName
-    buckets: tuple[AxisBucket, ...]
-    folded_bucket_count: int
-    folded_notice_count: int
 
 
 @dataclass(frozen=True)
@@ -364,7 +344,7 @@ def _counts_only(
         end_rate=end_rate,
         folded_pair_count=folded_pair_count,
         notice_count=len(notices),
-        agency_variety=_agency_variety(notices),
+        agency_variety=agency_variety(notices),
         positions=None,
         placement=None,
         draws=None,
@@ -400,7 +380,7 @@ def _report(
         end_rate=end_rate,
         folded_pair_count=None,
         notice_count=len(notices),
-        agency_variety=_agency_variety(notices),
+        agency_variety=agency_variety(notices),
         positions=_summary(values, context),
         placement=prices.placement,
         draws=prices.draws,
@@ -469,7 +449,7 @@ def _axis(
 ) -> AxisReport:
     buckets: dict[str, list[AdmittedNotice]] = {}
     for item in notices:
-        buckets.setdefault(_axis_value(name, item), []).append(item)
+        buckets.setdefault(axis_value(name, item), []).append(item)
     reports: list[AxisBucket] = []
     folded_buckets = 0
     folded_notices = 0
@@ -495,31 +475,3 @@ def _bucket(
         ),
         ks_statistic=None if summary is None else summary.ks_statistic,
     )
-
-
-def _axis_value(name: AxisName, item: AdmittedNotice) -> str:
-    if name is AxisName.BUSINESS_DIVISION:
-        return str(item.row.notice.category)
-    if name is AxisName.PROCUREMENT_CLASS:
-        return _or_absent(item.row.notice.procurement_class_code)
-    if name is AxisName.PRICE_DECISION_METHOD:
-        return _or_absent(item.row.notice.prearranged_price_decision_method)
-    return _opening_week(item.opened_on)
-
-
-def _or_absent(value: str | None) -> str:
-    return _ABSENT_AXIS_VALUE if value is None else value
-
-
-def _opening_week(value: date) -> str:
-    """`2026-W41` 꼴 — 주 번호는 **두 자리로 0 을 채운다**(cr r1 L-2).
-
-    운영 어휘(`--first-week 2026-W41` · 스냅숏 이름 `m16-2026-W41`)와 같은 꼴이어야 하고,
-    묶음을 문자열로 정렬하므로 채우지 않으면 `2026-W5` 가 `2026-W41` 뒤로 간다."""
-    calendar = value.isocalendar()
-    return f"{calendar.year}-W{str(calendar.week).zfill(_WEEK_LABEL_DIGITS)}"
-
-
-def _agency_variety(notices: Sequence[AdmittedNotice]) -> int:
-    """수요기관의 **가짓수**만 센다 — 코드 자체는 출력에 싣지 않는다(16G H-2)."""
-    return len({item.row.notice.demand_agency_code for item in notices})

@@ -434,7 +434,7 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         1,
     ),  # 계수 증가 둘 — 접힌 쌍 · 접힌 묶음
     (
-        "evaluation/backtest/fit_diagnosis.py",
+        "evaluation/backtest/fit_diagnosis_axes.py",
         2,
     ),  # _WEEK_LABEL_DIGITS — 개찰 주 표지의 자릿수(0 채움)
     (

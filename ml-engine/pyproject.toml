@@ -336,6 +336,7 @@ name = "적합도 진단은 채점 조율·전략·판정 조립을 모른다"
 type = "forbidden"
 source_modules = [
     "ml_engine.evaluation.backtest.fit_diagnosis",
+    "ml_engine.evaluation.backtest.fit_diagnosis_axes",
     "ml_engine.evaluation.backtest.fit_diagnosis_positions",
     "ml_engine.evaluation.backtest.fit_diagnosis_prices",
     "ml_engine.evaluation.backtest.fit_diagnosis_reproduction",
