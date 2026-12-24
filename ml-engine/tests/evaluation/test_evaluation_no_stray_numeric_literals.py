@@ -416,7 +416,10 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/mcnemar.py",
         64,
     ),  # _BACK_SCAN_PAIRS — 계단 역주행 폭(구조 상수)
-    ("evaluation/backtest/exclusions.py", 2.0),  # 반폭 = (end - begin) / 2 — 반폭의 정의
+    (
+        "evaluation/backtest/exclusions.py",
+        2.0,
+    ),  # 반폭 = (end - begin) / 2 — 반폭의 정의
     ("app/fit_diagnosis_cli.py", 0),  # 첫 안정 seed 색인 — 정책의 seed 목록 머리
     ("evaluation/backtest/fit_diagnosis.py", 0),  # 접힌 쌍·건수 계수 시작
     ("evaluation/backtest/fit_diagnosis.py", 1),  # 계수 증가
