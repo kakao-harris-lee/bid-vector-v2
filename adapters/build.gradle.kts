@@ -182,6 +182,20 @@ tasks.test {
     systemProperty("bidvector.runbook.prodPathLines", runbookProdPathLines.asFile.absolutePath)
 }
 
+// chore/census-eval-overlap — 조사 질의도 같은 꼴로 건다. `EvaluationRequirementOverlapCensusTest` 가
+// 그 파일에서 본문을 뽑아 **읽기 역할로** 돌려 심은 표본과 수를 맞댄다. 같은 사유·같은 형태의
+// **선언 입력**이다 — 걸지 않으면 질의만 고친 실행에서 이 task 가 UP-TO-DATE 로 건너뛰어 그 변경을
+// 아무도 보지 못한다. 역할 SQL 의 경로는 위 블록이 이미 넘긴다(사본을 두지 않는다).
+tasks.test {
+    val evaluationRequirementOverlapSql =
+        layout.settingsDirectory.file("tools/census/evaluation-requirement-overlap-census.sql")
+    inputs.file(evaluationRequirementOverlapSql).withPropertyName("evaluationRequirementOverlapSql")
+    systemProperty(
+        "bidvector.census.evaluationRequirementOverlapSql",
+        evaluationRequirementOverlapSql.asFile.absolutePath,
+    )
+}
+
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
 // 돈다(로컬 실측 1회, D-2D-3 (a)). 같은 test 소스셋을 재사용하되 이 class 하나만 포함한다.
 // **실측** — Gradle 은 `Test` 타입 task 를 `group`·이름과 무관하게 `check`의
