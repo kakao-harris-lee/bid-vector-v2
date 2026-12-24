@@ -15,6 +15,7 @@ import ast
 import dataclasses
 import json
 from collections.abc import Sequence
+from datetime import date
 from pathlib import Path
 from random import Random
 from statistics import fmean, stdev
@@ -561,6 +562,17 @@ def _expected_positions(payloads: Sequence[dict[str, Any]]) -> list[float]:
         ratio = outcome["planned_price"] / outcome["opening_base_amount"]
         values.append((ratio - (1.0 + begin)) / (end - begin))
     return values
+
+
+def test_the_opening_week_label_is_zero_padded_and_sorts_by_time() -> None:
+    """G-9 의 개찰 주 표지 — 운영 어휘(`2026-W41`)와 같은 꼴이고 **시간 순으로 정렬된다**.
+
+    0 을 채우지 않으면 `2026-W6` 이 `2026-W41` 뒤로 가고, 묶음을 문자열로 정렬하는 축에서
+    주 순서가 뒤집힌다(cr r1 L-2). 지금 모집단은 W41 ~ W47 이라 드러나지 않는 자리다."""
+    early = diagnosis_module._opening_week(date(2026, 2, 2))
+    late = diagnosis_module._opening_week(date(2026, 10, 8))
+    assert (early, late) == ("2026-W06", "2026-W41")
+    assert early < late
 
 
 def test_the_axis_bucket_carries_the_mean_and_the_standard_deviation(

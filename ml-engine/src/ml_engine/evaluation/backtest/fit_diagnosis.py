@@ -8,9 +8,10 @@
 창 계획이 전부다. 채점 조율(`run`) · 전략(`strategies`) · 판정 조립(`verdict`)을 import
 하지 않고, 그 사실은 import 계약과 AST test 가 잠근다.
 
-**정책 값을 읽지 않는다**: 구간 수 · 추첨 수 · 「그 밖」 하한 · seed 는 CLI 가 풀어
-넘긴다. 판정 경로의 정책 쓰임 명단은 판정 경로만 재야 하고, 진단이 그 명단에 자리를
-만들면 명단이 재는 것이 흐려진다.
+**정책 값을 읽지 않는다** — 뜻은 「정책 객체의 **속성 접근**이 없다」이다(cr r1). 구간 수 ·
+추첨 수 · 「그 밖」 하한 · seed · 판 술어의 한도는 CLI 가 풀어 넘기고, 정책 **객체 자체**는
+승인 · 적합도 · 창 계획에 그대로 건네진다(그 함수들이 자기 값을 읽는다). 판정 경로의 정책
+쓰임 명단은 판정 경로만 재야 하고, 진단이 그 명단에 자리를 만들면 명단이 재는 것이 흐려진다.
 
 출력은 집계뿐이다(16G H-2) — 공고 키 해시 · 수요기관 코드 · 금액 · 건별 값을 담을 칸이
 타입에 없다. 수요기관은 군마다 **가짓수**만 낸다. 건수가 하한에 못 미치는 묶음은
@@ -102,6 +103,9 @@ _MIRRORED_BOARDS: Final[tuple[tuple[str, str], ...]] = (
 셋째 판(민감도 b)은 지자체 추정 접두 목록이 **비어 있어** 주 판과 같은 표본이다
 (`records.ESTIMATED_LOCAL_AGENCY_PREFIXES`, D-6G-21). 그 전제를 계약 문면이 아니라 이
 등식이 든다 — 목록이 채워지는 날(`OPEN-DEC-09`) 두 기록이 갈려 G-1 이 멈춘다."""
+
+_WEEK_LABEL_DIGITS: Final[int] = 2
+"""개찰 주 표지의 자릿수 — `2026-W05` 처럼 0 을 채운다(운영 어휘와 같은 꼴 · 문자열 정렬)."""
 
 _ABSENT_AXIS_VALUE: Final[str] = "ABSENT"
 """축 값이 없는 공고의 자리 — 없는 것을 조용히 버리지 않고 한 묶음으로 센다."""
@@ -276,6 +280,9 @@ def _context(request: DiagnosisRequest) -> _Context:
         constants=constants,
         stratified=stratified,
         # 두 기준의 **분해능이 같아야** KS 비교가 기준 표본 크기 차이를 보지 않는다.
+        # 같은 seed 를 주므로 둘은 같은 균등 난수에서 나온 **결합된** 표본이다(독립 표본이
+        # 아니다 — 각각의 주변 분포는 옳고, 둘의 차를 볼 때는 공통 난수라 분산이 줄어드는
+        # 쪽이다). 보고가 두 통계량을 나란히 낼 때 그 사실을 함께 적는다.
         unstratified=normalized_unstratified_sample(
             constants.fit_seed,
             count=int(stratified.size),
@@ -505,8 +512,12 @@ def _or_absent(value: str | None) -> str:
 
 
 def _opening_week(value: date) -> str:
+    """`2026-W41` 꼴 — 주 번호는 **두 자리로 0 을 채운다**(cr r1 L-2).
+
+    운영 어휘(`--first-week 2026-W41` · 스냅숏 이름 `m16-2026-W41`)와 같은 꼴이어야 하고,
+    묶음을 문자열로 정렬하므로 채우지 않으면 `2026-W5` 가 `2026-W41` 뒤로 간다."""
     calendar = value.isocalendar()
-    return f"{calendar.year}-W{calendar.week}"
+    return f"{calendar.year}-W{str(calendar.week).zfill(_WEEK_LABEL_DIGITS)}"
 
 
 def _agency_variety(notices: Sequence[AdmittedNotice]) -> int:
