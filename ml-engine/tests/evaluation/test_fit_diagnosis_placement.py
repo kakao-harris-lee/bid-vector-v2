@@ -602,6 +602,19 @@ def test_fewer_than_ten_qualifying_agencies_yields_no_splits(
     assert spread.notice_count is None
 
 
+def test_an_agency_below_the_notice_floor_is_not_counted() -> None:
+    """L-24 — 공고 수 문턱에 못 미치는 기관은 세지 않는다.
+
+    위 두 판은 기관마다 **꼭 문턱만큼**을 두어 문턱을 0 으로 내려도 같은 수가 나오고, 코드가
+    없는 판은 문턱 앞에서 걸러진다 — 재검증이 그 틈으로 문턱을 0 으로 내리고 초록을 받았다.
+    이 판은 문턱 미만인 기관을 하나 더 두어 그 기관이 세어지지 않는 것을 잰다."""
+    codes = ["A0000"] * AGENCY_NOTICE_FLOOR + ["A0001"] * (AGENCY_NOTICE_FLOOR - 1)
+    assert len(set(codes)) == 2, "기관이 둘이 아니면 이 판은 문턱을 재지 않는다"
+    matches = np.ones((len(CANDIDATE_GRIDS), len(codes)), dtype=bool)
+    spread = agency_spread(codes, matches=matches)
+    assert spread.qualifying_agency_count == 1
+
+
 def test_the_agency_bands_are_the_rates_the_contract_fixed() -> None:
     """위 두 단언이 읽는 띠가 계약의 수다 — 0.9 위가 높음, 0.1 아래가 낮음."""
     assert (AGENCY_HIGH_RATE, AGENCY_LOW_RATE) == (0.9, 0.1)
