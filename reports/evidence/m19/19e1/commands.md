@@ -13,9 +13,9 @@ journal 읽기 **0**.
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `./gradlew --no-daemon check --continue` (산출물 커밋 하나 앞) | **0** | `BUILD SUCCESSFUL in 19m 28s` · `424 actionable tasks: 60 executed, 364 up-to-date` — 알려진 빨강이 없는데 `--continue` 를 붙인 것은 **남은 빨강을 한 번에 보려던 것**이고, 이 run 에서 test·게이트가 전부 **실행**됐다 |
-| `./gradlew --no-daemon check` (마지막 산출물 커밋) | **0** | `BUILD SUCCESSFUL in 16s` · `34 executed, 390 up-to-date` — 앞 run 과의 트리 차이는 `milestone-19.md` **하나**이고 그 파일을 선언 입력으로 든 task 가 없어 390 이 그대로 최신이다(실행된 34 는 집계 `check` · CPD 리포트 존재 게이트 · `koverVerify` · `contractGate`). **이 수가 「게이트를 돌렸다」의 근거는 앞 줄의 run 이다** |
-| `python3 tools/duplication-ratchet.py` | **0** | 모든 축이 허용치와 **같다**(한도를 올리지 않았다 — 셸 축 5/5 · web 축 0/0 포함) |
+| `./gradlew --no-daemon check --continue` (실측 HEAD = main 병합 커밋) | **0** | `BUILD SUCCESSFUL in 19m 36s` · `433 actionable tasks: 157 executed, 3 from cache, 273 up-to-date` · 실패 task **0** · 실패 test **0** — 알려진 빨강이 없는데 `--continue` 를 붙인 것은 **남은 빨강을 한 번에 보려던 것**이고, 이 run 에서 test·게이트가 전부 **실행**됐다 |
+| `./gradlew --no-daemon cpdCheckObserved --rerun` (같은 커밋, 전건 앞) | **0** | 중복 래칫이 읽는 **관찰** 리포트를 병합 트리에서 다시 냈다(낡은 리포트 위에서 래칫을 재지 않는다) |
+| `python3 -I tools/duplication-ratchet.py` | **0** | 모든 축이 허용치와 **같다**(한도를 올리지 않았다 — 셸 축 5/5 · web 축 0/0 포함). 병합이 같은 모듈에 test 둘을 가져왔는데도 adapters 축이 그대로다 |
 
 종말 판정은 PR 의 CI 다(`container` job 을 포함한 job 다섯을 돌려서 판정한다 — 이 레인은 그 job 을 돌리지 않았다).
 
@@ -61,7 +61,10 @@ javap -v -p adapters/build/classes/kotlin/main/bidvector/adapters/koneps/KonepsO
 
 ## 변이 — 바꿔치운 것과 붉어진 test
 
-버릴 clone 에서만 돌린다(판정 worktree 가 아니다). 각 변이는 **바꿔치우기**이고 넣은 직후
+버릴 clone 에서만 돌린다(판정 worktree 가 아니다). **두 번 쟀다** — 수정 라운드 1 의 마지막 산출물
+커밋에서 한 번, main 병합 뒤 실측 HEAD 에서 한 번(병합이 이 slice 의 in_scope 아래에 다른 작업의 test
+둘과 등재 한 줄을 가져왔기 때문이다). 두 판의 종료 코드와 붉어진 test 가 **같다**. 각 변이는
+**바꿔치우기**이고 넣은 직후
 `git diff --numstat` 으로 줄이 실제로 바뀐 것을 확인한 뒤 돌렸으며, 라운드 사이에 되돌렸다. 실행은
 전부 `--rerun` 이고(캐시 적중은 실행이 아니다) 표적마다 **변이 없는 통제군**을 같은 명령으로 돌려
 초록을 확인했다. 아래 표는 **수를 적지 않는다** — 적는 것은 바꿔치운 것의 이름과 붉어진 test 의 이름이다.
