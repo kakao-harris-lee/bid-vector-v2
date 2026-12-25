@@ -667,17 +667,25 @@ M19 의 번호를 잇되 종결 판정 밖이다 — M19 의 종결은 다시 �
 | 9 | 업무구분 코드 칸의 비-ASCII 가드가 요건 수집 쪽에서 빠진다 | 2 와 같다 — 같은 조각이라 가드가 함께 온다 |
 | 10 | 단건 평가 요청 — 감시 관문 앞에서 요건을 읽는다(`LicenseJudgementPort`). 공고는 사용자가 고른다 | 막지 않는다 — 경계 ㉱ · E-11. 요건을 읽는 자리가 더 생기는 것은 E-7 ⓗ 가 드러낸다 |
 
-**(2b) 값 획득 축 — 설계 단계의 예상이다. 구현이 내놓는 public 표면은 그때 전수해 이 표를 갱신한다.**
+**(2b) 값 획득 축 — 19E-1 구현이 내놓은 public 표면의 전수다**(앞 판은 설계 단계의 예상이었다 · 표면은
+컴파일된 class 에서 `javap -p` 로 셌다 · Kotlin `internal` 은 JVM 에서 public 이거나 이름이 바뀐 채 남으므로
+**Kotlin 가시성과 JVM 사실을 나눠 적는다**).
 
 | 표면 | 밖에 허락하는 것 | 처분 |
 | --- | --- | --- |
-| 새 창 읽기 클래스의 생성자(`adapters.evaluation` · `app` 배선이 짓는다) — `DataSource` · 전략 읽기 포트 · 청중 포트 | 그 셋을 가진 주체는 이미 계정 전수와 각 전략을 직접 읽는다 — 더해지는 권한이 없다 | 닫는다 — 반환은 공고 식별자의 쪽뿐이다. 낱말 · 전략 · 계정 키 · 계정별 가름을 내는 public 멤버를 두지 않는다 |
-| 그 반환이 요건 수집을 지나 조달청 호출이 된다 | 조달청이 물은 공고번호의 집합을 본다 — 경계 ㉰ | 경계로 처리 — 실측할 것: 요청에 실리는 것이 공고번호와 차수뿐인가(후보 타입이 싣는 것은 식별자와 업종제한 축이다 — 구현 뒤 요청을 짓는 자리에서 다시 본다) |
-| 조각을 잇는 함수 | SQL 조각과 바인드 — 낱말이 값으로 든다 | 닫는다 — `internal` 그대로 |
+| `adapters.evaluation.NarrowedOpenCandidateWindow` — public class · public 생성자(`DataSource` · `StrategyReader` · `NotificationAudiencePort`) · `open(): OpenedCandidateWindow` | 그 셋을 가진 주체는 이미 계정 전수와 각 전략을 직접 읽는다 — 더해지는 권한이 없다 | 닫는다 — 이 타입이 내는 것은 연 창 하나뿐이다(낱말 · 전략 · 계정 키를 내는 멤버가 없다) |
+| `adapters.evaluation.OpenedCandidateWindow` — public class · **Kotlin `internal` 생성자**(JVM 에서는 public 이고 이름도 그대로다 — Kotlin 밖에서 부르는 코드가 이 저장소에 없다) · `noticeIds(Instant, Instant, Int, Int)` · `getAccountsRead`·`getNarrowedAccounts`·`getFullScanAccounts`·`getAdmitsNothingAccounts` | 공고 식별자의 쪽과 **수 넷** | 닫는다 — 짓는 길이 `open()` 하나라 「좁히지 않고 창을 읽는」 경로가 없다(`JdbcOpenCandidateWindow.noticeIds` 를 `internal` 로 좁혀 JVM 이름이 `noticeIds$bid_vector_adapters` 가 됐다 — **표면이 줄었다**) |
+| `adapters.evaluation.CandidateAudienceUnavailableException` — public class · public 생성자(인자 없음) | 「계정 전수를 읽지 못했다」는 사실 하나 | 닫는다 — 메시지가 상수이고 원 예외를 잇지 않는다(행 값 · SQLState 가 실리지 않는다) |
+| 그 반환이 요건 수집을 지나 조달청 호출이 된다 | 조달청이 물은 공고번호의 집합을 본다 — 경계 ㉰ | **경계로 처리 · 실측했다** — 요청을 짓는 자리가 싣는 것은 공고번호와 차수뿐이다(측정과 그 명령은 `reports/evidence/m19/19e1/commands.md`) |
+| `CandidatePrefilterSql.anyOf` · `shapeOf` · `PrefilterShape` — Kotlin `internal`(JVM public, 모듈 밖 Kotlin 에서 부를 수 없다) | SQL 조각과 바인드 — 낱말이 값으로 든다 | 닫는다 — `internal` 그대로이고 모듈 밖으로 나가는 멤버를 두지 않았다 |
+| `CandidateSql.selectOpenCandidateWindow(String)` — Kotlin `internal` object 의 함수(앞 판은 `const val` 이었다) | 창 질의의 문면 · 끼워 넣는 식 한 자리 | 닫는다 — object 가 `internal` 이라 모듈 밖에 열리지 않는다. 식을 끼우게 바꾼 사유는 조각이 **한 자리**에서 들어가게 하려는 것이다 |
 | 꼴 줄의 계수(E-9) | journal 을 읽는 주체가 감시 조건을 둔 계정의 수를 안다 | 연다 — 평가 마침 줄(`accounts` · `skipped`)이 같은 급의 수를 이미 낸다 |
-| 그 계수를 러너에 건네는 자리(E-9 — 후보 이음매를 넓히든 둘째 자리를 두든 `app` 쪽에 선다) | 계정 수와 갈래마다의 수 | 닫는다 — 싣는 것은 수 넷뿐이다. 거르기 · 낱말 · 계정 키를 싣는 값으로 넓히지 않는다 |
+| `app.collection.CandidateNarrowingOpener`(public `fun interface` · `open(): CandidateNarrowingShape`)와 `CandidateNarrowingShape`(public class · public 생성자 · `Int` 넷의 getter) — **둘째 이음매로 정했다**(후보 포트를 넓히지 않았다: use case 가 부르지 않는 멤버가 `workflow` 의 포트에 서지 않게) | 계정 수와 갈래마다의 수 | 닫는다 — 싣는 것은 수 넷뿐이고 **`data` 를 뺐다**(`copy`·`componentN`·구조 분해를 두지 않는다 — 그 셋은 이 값을 조각내 다른 꼴로 나르는 길이다) |
+| `RequirementCollectionCandidates` — `CandidateNarrowingOpener` 를 함께 구현한다 · public `open()` · 중첩 `Window`/`Window.Opened`(public interface · `getShape()` · `noticeIds`) | 배선이 꽂는 이음매의 꼴 | 닫는다 — 쪽을 청하는 길이 `open()` 뒤에만 있다(열기 전 `candidatePage` 는 거절한다 · test 가 그 차례를 값으로 잰다) |
+| `RequirementCollectionRunner` 의 생성자 — 매개변수 하나가 늘었다(`CandidateNarrowingOpener`) | 러너를 짓는 주체가 여는 걸음을 꽂는다 | 그대로 — 조립만 짓는다(`@ConditionalOnProperty` 뒤의 배선 하나) |
+| `requirementShapeLine` — Kotlin `internal`(JVM 에서 `RequirementCollectionRunnerKt` 의 public 정적 함수) | 줄의 문면 | 닫는다 — `internal` 이고 시작 줄 · 마침 줄의 문면은 **한 글자도 바뀌지 않았다** |
 | `candidatePrefilterFor` 의 새 호출 자리 | 이미 public 이다 — 거르기의 생성자는 여전히 `internal` 이다 | 그대로 |
-| `object` 커널에 꽂는 자리 | 없다 — 세어야 할 것(전략을 읽은 횟수)은 이미 포트다 | 해당 없음 |
+| `object` 커널에 꽂는 자리 | 없다 — 세어야 할 것(전략을 읽은 횟수)은 이미 포트다 | 해당 없음 — 구현에도 `object` 싱글턴에 상태를 꽂은 자리가 없다 |
 
 **(3) 과잉과 미달.** 마이그레이션 · 새 표 · 새 설정 키 · unit 과 timer 의 변경이 없다. 좁히기를 끄는 스위치를 두지 않는다 — 기록
 전용이고 되돌림은 release 다. 미달로 본 것은 초안에 없던 E-8 과 E-9 이고 위에 더했다. 재검증이 더한 미달은 둘이다 — 요건을
