@@ -41,8 +41,10 @@ class InputRefusal(StrEnum):
     POLICY_REJECTED = "POLICY_REJECTED"
 
 
-def refuse(reason: str, detail: str) -> NoReturn:
-    """`REFUSED <사유> <덧말>` 로 멈춘다 — 두 CLI 가 자기 어휘로도 이 함수를 쓴다."""
+def refuse(reason: StrEnum, detail: str) -> NoReturn:
+    """`REFUSED <사유> <덧말>` 로 멈춘다 — 두 CLI 가 자기 어휘로도 이 함수를 쓴다.
+
+    사유는 **닫힌 어휘**만 받는다(`str` 로 넓히면 날 문자열 오타가 타입 검사를 지난다)."""
     raise SystemExit(f"REFUSED {reason} {detail}")
 
 

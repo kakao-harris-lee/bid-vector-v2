@@ -67,6 +67,9 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
     HALF_SHARE,
     MISFIT_FAR_FRACTION,
     MISFIT_NEAR_FRACTION,
+    MISFIT_RANK_BANDS,
+    MIXTURE_MAJOR_SHARE,
+    MIXTURE_MINOR_SHARE,
     PUBLISHED_DIGITS,
     RANK_QUANTILE_POINTS,
     TIE_WEIGHT,
@@ -345,10 +348,14 @@ def test_neighbour_overlap_is_one_when_every_notice_has_one_price_per_cell() -> 
 def test_neighbour_overlap_is_small_without_stratification() -> None:
     """J-4 ② 뒤쪽 — 층화가 없으면 이웃 순위가 자주 뒤집힌다. 눈금은 「1 보다 작다」가
     아니라 **순수한 격자와의 거리**다(계약 「읽는 법」: 크기는 대조로 읽는다)."""
-    positions = _placed(None, count=60, rng=_rng("overlap-unstratified"))
-    values = neighbour_overlap(positions)
+    values = neighbour_overlap(
+        _placed(None, count=60, rng=_rng("overlap-unstratified"))
+    )
+    pure = neighbour_overlap(
+        _placed(CandidateName.UNIFORM, count=60, rng=_rng("overlap-pure"))
+    )
     assert max(values) < 1.0
-    assert sum(values) / len(values) < 0.9
+    assert sum(values) / len(values) < sum(pure) / len(pure)
 
 
 def test_neighbour_overlap_equals_the_brute_force_pair_count() -> None:
@@ -602,12 +609,11 @@ def test_the_agency_bands_are_the_rates_the_contract_fixed() -> None:
 
 def test_the_agency_measure_ignores_notices_without_an_agency_code() -> None:
     """코드가 없는 공고를 한 묶음으로 모으면 서로 다른 기관이 한 기관이 되어 공고 수
-    문턱을 거짓으로 넘는다 — 세지 않는 쪽을 단언한다."""
-    from ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets import (
-        agency_spread,
-    )
+    문턱을 거짓으로 넘는다 — 세지 않는 쪽을 단언한다.
 
-    matches = np.ones((AGENCY_NOTICE_FLOOR, len(CANDIDATE_GRIDS)), dtype=bool)
+    `matches` 는 **(후보, 공고)** 다(`candidate_matches`: 행이 후보). 뒤집어 적으면 지금은
+    문턱 가지가 먼저 돌아 지나가지만, 가지가 바뀌는 날 이 판은 다른 것을 센다."""
+    matches = np.ones((len(CANDIDATE_GRIDS), AGENCY_NOTICE_FLOOR), dtype=bool)
     spread = agency_spread([None] * AGENCY_NOTICE_FLOOR, matches=matches)
     assert spread.qualifying_agency_count == 0
 
@@ -928,7 +934,9 @@ def test_the_rank_positions_carry_the_quantile_points_the_contract_fixed() -> No
     assert len(reports) == _RESERVE_PRICE_COUNT
     assert [item.rank for item in reports] == list(range(1, _RESERVE_PRICE_COUNT + 1))
     assert all(len(item.quantiles) == len(RANK_QUANTILE_POINTS) for item in reports)
-    assert RANK_QUANTILE_POINTS == (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
+    assert RANK_QUANTILE_POINTS == (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99), (
+        "산식으로 적은 두 점이 리터럴과 다른 수가 됐다 — 상수 모듈이 든 까닭이 그 등식이다"
+    )
     assert all(item.mean == published(item.mean) for item in reports)
 
 
@@ -1240,6 +1248,40 @@ def test_the_narrow_group_carries_misfit_counts_only(
     )
     assert sum(distances) > 0
     assert MISFIT_NEAR_FRACTION < MISFIT_FAR_FRACTION
+
+
+def test_an_out_of_range_notice_is_a_misfit_with_no_stray_rank(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """Q-9 — 띠 셋의 합이 건수보다 **작을 수 있다**(`MisfitSummary` 의 머리 문단).
+
+    선언 범위 밖으로 나간 가격은 끝 칸으로 절단되어 제 칸이 되므로, 벗어난 순위가 하나도 없는
+    채로 모집단에 든다(Q-1 의 정의가 범위 **안**인 것을 요구한다). 그 차이가 「범위 칸이 실제와
+    다른 공고」다 — 위 test 의 판은 범위 안뿐이라 그 틈을 밟지 않는다."""
+    edges = candidate_cell_edges(
+        _grid_of(CandidateName.UNIFORM), bin_count=_RESERVE_PRICE_COUNT
+    )
+    centres = [
+        (float(edges[rank]) + float(edges[rank + 1])) / 2.0
+        for rank in range(_RESERVE_PRICE_COUNT)
+    ]
+    positions = np.asarray([centres] * 9)
+    positions[:, -1] = 1.1
+    placement = _placement(
+        _payloads("out-of-range", positions, half_width=_NARROW_HALF_WIDTH),
+        policy,
+        kind=GroupKind.NARROW,
+    )
+    misfits = placement.misfits
+    assert misfits is not None
+    assert misfits.notice_count == len(positions)
+    bands = (
+        misfits.one_stray_rank_count,
+        misfits.two_stray_rank_count,
+        misfits.many_stray_rank_count,
+    )
+    assert sum(bands) < misfits.notice_count
+    assert bands == (0, 0, 0)
 
 
 def test_the_reference_reason_fills_exactly_when_the_distances_are_absent(
@@ -2244,6 +2286,10 @@ def test_the_contract_numbers_are_the_values_the_contract_fixed() -> None:
     assert MISFIT_NEAR_FRACTION == 0.001
     assert MISFIT_FAR_FRACTION == 0.01
     assert TIE_WEIGHT == 0.5
+    assert MIXTURE_MAJOR_SHARE == 0.94
+    assert MIXTURE_MINOR_SHARE == 0.06
+    assert HALF_SHARE == 0.5
+    assert MISFIT_RANK_BANDS == (1, 2)
     assert DISCOVERY_LAST_NOTICE_DAY.isoformat() == "2026-11-01"
 
 
@@ -2315,11 +2361,12 @@ _FORBIDDEN_PATH_PARTS: Final[tuple[tuple[str, str], ...]] = (
     ("/srv", "/"),
 )
 """금지어를 **두 토막으로** 적는다 — 한 조각으로 적으면 이 파일 자신이 걸려, 전수에서 자기를
-빼야 하고 그러면 test 가 자기 자신은 못 보게 된다(자기 검사 하네스의 사각)."""
-"""하드 경계의 금지어는 **호스트 경로의 뿌리**다 — 운영 스냅숏 · 판정 산출물 · 실행 기록이
-사는 자리를 측정 코드가 알면 안 된다. 산출물 **이름**(인자로 받는 파일)은 금지어가 아니다:
-이름을 금지하면 CLI 가 자기 인자를 설명할 수 없고, 경계가 막으려는 것은 이름이 아니라
-「코드가 그 자리를 스스로 찾아간다」는 것이다."""
+빼야 하고 그러면 test 가 자기 자신은 못 보게 된다(자기 검사 하네스의 사각).
+
+금지어는 **호스트 경로의 뿌리**다 — 운영 스냅숏 · 판정 산출물 · 실행 기록이 사는 자리를 측정
+코드가 알면 안 된다. 산출물 **이름**(인자로 받는 파일)은 금지어가 아니다: 이름을 금지하면
+CLI 가 자기 인자를 설명할 수 없고, 경계가 막으려는 것은 이름이 아니라 「코드가 그 자리를
+스스로 찾아간다」는 것이다."""
 
 
 def import_contract() -> dict[str, Any]:
