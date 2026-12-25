@@ -70,6 +70,24 @@ TimeZone 을 따르는데 이 장비의 세션 TZ 가 KST 라(`date +%Z`) 그 �
 - 핵심 결과: adapters 전건 test **1,796**(파일 265 · 실패 0 · 건너뜀 4) · 등재 리포트 `population=266`
   `excluded=2` 위반 0 · `leakPatternGate` 초록(지원 파일은 추상 클래스라 등재 모집단에 들지 않는다)
 
+## 2026-12-25T13:55Z — 비밀값 어휘 · clean tree
+
+- cmd: `command grep -cniE -f <(command grep -vE '^\s*(#|$)' config/quality/leak-patterns.txt) <질의 · test 둘 · evidence 둘>`
+- exit: 1(일치 0)
+- 핵심 결과: 다섯 파일 모두 0
+
+- cmd: `git status --porcelain -- <in_scope 개별 인자>`
+- exit: 0
+- 핵심 결과: 빈 출력. **양성 대조 1회** — 질의 끝의 `COMMIT;` 한 줄을 비파괴로 잘라낸 상태에서 같은
+  명령이 그 경로 한 줄(` M`)을 냈고, 되돌린 뒤 다시 빈 출력이다(이 절을 담는 커밋은 그 실측 뒤에
+  오므로 마지막 HEAD 의 정본은 verifier 와 PR 조치 코멘트다)
+
+## 2026-12-25T13:50Z — rollback 실측(버릴 clone · 실측 HEAD 에서)
+
+- cmd: `git -C <clone> restore --source=<원천> --staged --worktree -- <in_scope 개별 인자>` 와 ②~⑥
+- exit: 0
+- 핵심 결과: 축별 수는 `rollback.md` 의 실측 표가 정본이다
+
 ## 알려진 제한
 
 - 전건 Kotlin `check`(CI job)는 로컬에서 돌리지 않았다 — 위 게이트가 adapters 전건 test 까지 덮지만
