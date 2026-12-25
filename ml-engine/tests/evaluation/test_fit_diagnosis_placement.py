@@ -15,6 +15,7 @@ import dataclasses
 import json
 from collections.abc import Sequence
 from datetime import date, timedelta
+from math import ceil
 from pathlib import Path
 from typing import Any, Final
 
@@ -70,6 +71,8 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_grids import (
     candidate_cell_edges,
     cell_hits,
+    position_frame,
+    won_frame,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_group import (
     GroupPlacement,
@@ -352,22 +355,81 @@ def test_candidate_rates_are_one_for_the_planted_grid(
             assert _rate(placement, grid.name) < 1.0
 
 
-def test_the_one_won_rule_admits_a_price_just_outside_the_cell_edge() -> None:
-    """Q-5 의 1 원 규칙 — 칸 경계에서 **원 단위로** 벗어난 가격은 그 칸 안으로 본다.
+def test_the_one_won_rule_admits_a_price_one_won_below_the_cell_edge() -> None:
+    """Q-5 의 1 원 규칙 — 칸 경계에서 **정확히 1 원** 아래인 가격도 그 칸 안이다.
 
-    규칙이 없으면 반올림 하나가 비율을 떨어뜨린다. 규칙이 **너무 넓지도** 않다는 것은 같은
-    단언의 둘째 줄이 진다(허용 폭의 열 배를 벗어나면 맞지 않는다)."""
+    규칙이 없으면 반올림 하나가 비율을 떨어뜨린다. **너무 넓지도** 않다는 것은 둘째 판이
+    진다(열 배를 벗어나면 맞지 않는다). 원 단위에서 재므로 경계값이 뒤집히지 않는다 —
+    위치 공간에서 재면 나눗셈의 오차 하나가 이 판을 뒤집는다(`CellFrame` 머리 문단)."""
+    low = _BASE_AMOUNT * (1.0 - _WIDE_HALF_WIDTH)
     span = _BASE_AMOUNT * 2.0 * _WIDE_HALF_WIDTH
     edges = candidate_cell_edges(
         _grid_of(CandidateName.UNIFORM), bin_count=_RESERVE_PRICE_COUNT
     )
-    tolerance = np.full((1, 1), MATCH_TOLERANCE_WON / span)
-    nudged = edges[:-1].copy()
-    nudged[1:] -= MATCH_TOLERANCE_WON / span
-    assert cell_hits(nudged[None, :], edges=edges, tolerance=tolerance).all()
-    far = edges[:-1].copy()
-    far[1:] -= 10.0 * MATCH_TOLERANCE_WON / span
-    assert not cell_hits(far[None, :], edges=edges, tolerance=tolerance).all()
+    cells = low + span * edges
+    for multiple, expected in ((1.0, True), (10.0, False)):
+        prices = cells[:-1].copy()
+        prices[1:] -= multiple * MATCH_TOLERANCE_WON
+        frame = won_frame(
+            prices[None, :],
+            low=np.full((1, 1), low),
+            high=np.full((1, 1), low + span),
+        )
+        assert bool(cell_hits(frame, edges=edges).all()) is expected, multiple
+
+
+def _edge_hugging_prices(*, half_width: float) -> list[int]:
+    """칸의 아래 끝에 **원 단위로 붙은** 가격 열다섯 — 1 원 규칙이 없으면 앞 칸으로 떨어진다.
+
+    순위 k 의 가격은 그 칸의 아래 경계보다 1 원 미만 **아래**다(첫 칸만 범위의 끝 그대로).
+    금액이 정수라 경계가 정수가 아닌 칸에서는 내림이 그 자리를 만들고, 경계가 정수인 칸
+    (k=3 · 6 · 9 · 12)에서는 정확히 1 원 아래가 되어 허용 폭의 **경계값**을 올라탄다."""
+    low = _BASE_AMOUNT * (1.0 - half_width)
+    span = _BASE_AMOUNT * 2.0 * half_width
+    edges = candidate_cell_edges(
+        _grid_of(CandidateName.UNIFORM), bin_count=_RESERVE_PRICE_COUNT
+    )
+    prices = [int(low)]
+    for position in range(1, _RESERVE_PRICE_COUNT):
+        exact = low + span * float(edges[position])
+        prices.append(ceil(exact) - 1)
+    return prices
+
+
+def test_the_one_won_rule_holds_the_real_reading_path(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """Q-5 의 1 원 규칙이 **실제 판독 경로**에서 선다.
+
+    `cell_hits` 만 재면 허용 폭을 어디서 받는지가 빠진다 — 공고별 허용 폭을 0 으로 바꾸면
+    `cell_hits` 의 단언은 그대로 초록이고 이 단언만 붉어진다(변이 M2 가 그 사각을 드러냈다)."""
+    prices = _edge_hugging_prices(half_width=_WIDE_HALF_WIDTH)
+    positions = np.asarray(
+        [
+            [
+                (value - _BASE_AMOUNT * (1.0 - _WIDE_HALF_WIDTH))
+                / (_BASE_AMOUNT * 2.0 * _WIDE_HALF_WIDTH)
+                for value in prices
+            ]
+        ]
+        * 12
+    )
+    payloads = _payloads("edge", positions, half_width=_WIDE_HALF_WIDTH)
+    for payload in payloads:
+        payload["outcome"]["reserve_prices"] = list(prices)
+    placement = _placement(payloads, policy)
+    assert _rate(placement, CandidateName.UNIFORM) == 1.0
+    group = _group(payloads, policy)
+    assert group.frame.tolerance == MATCH_TOLERANCE_WON, (
+        "허용 폭이 1 원이 아니면 이 판은 계약의 규칙을 재지 않는다"
+    )
+    without = cell_hits(
+        dataclasses.replace(group.frame, tolerance=0.0),
+        edges=candidate_cell_edges(
+            _grid_of(CandidateName.UNIFORM), bin_count=_RESERVE_PRICE_COUNT
+        ),
+    )
+    assert not without.all(), "허용 폭 없이도 전부 제 칸이면 경계에 붙지 않은 판이다"
 
 
 # ── J-4 ④ ⑤ 섞인 격자 ─────────────────────────────────────────────────────
@@ -1086,9 +1148,8 @@ def test_a_pure_population_matches_its_own_candidate(name: PopulationName) -> No
         draw_count=_DRAW_COUNT,
         seed=_SEED,
     )
-    tolerance = np.zeros((population.discovery.shape[0], 1))
     matches = candidate_matches(
-        population.discovery, tolerance=tolerance, bin_count=_RESERVE_PRICE_COUNT
+        position_frame(population.discovery), bin_count=_RESERVE_PRICE_COUNT
     )
     planted = next(
         grid.name for grid in CANDIDATE_GRIDS if grid.name.value in name.value
@@ -1273,9 +1334,7 @@ def test_the_candidate_partition_covers_every_notice() -> None:
         )
     )
     matches = candidate_matches(
-        positions,
-        tolerance=np.zeros((positions.shape[0], 1)),
-        bin_count=_RESERVE_PRICE_COUNT,
+        position_frame(positions), bin_count=_RESERVE_PRICE_COUNT
     )
     partition = candidate_partition(matches)
     assert (
@@ -1294,10 +1353,8 @@ def test_the_read_grid_publishes_boundaries_at_the_contract_digits() -> None:
     boundaries = cell_boundaries(discovery, bin_count=_RESERVE_PRICE_COUNT)
     grid = read_grid(
         boundaries=boundaries,
-        discovery=discovery,
-        confirmation=confirmation,
-        discovery_tolerance=np.zeros((discovery.shape[0], 1)),
-        confirmation_tolerance=np.zeros((confirmation.shape[0], 1)),
+        discovery=position_frame(discovery),
+        confirmation=position_frame(confirmation),
     )
     assert grid.boundaries == tuple(published(float(value)) for value in boundaries)
     assert len(grid.boundaries) == _RESERVE_PRICE_COUNT - 1

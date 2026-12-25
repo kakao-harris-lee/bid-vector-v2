@@ -19,6 +19,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
     published,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_grids import (
+    CellFrame,
     candidate_cell_edges,
     cell_hits,
     read_cell_edges,
@@ -64,17 +65,13 @@ class ReadGrid:
     confirmation_rate: float
 
 
-def candidate_matches(
-    positions: np.ndarray, *, tolerance: np.ndarray, bin_count: int
-) -> np.ndarray:
+def candidate_matches(frame: CellFrame, *, bin_count: int) -> np.ndarray:
     """후보마다 공고마다 「열다섯 순위 모두 제 칸」인가 — 행이 후보, 열이 공고다."""
     return np.asarray(
         [
-            cell_hits(
-                positions,
-                edges=candidate_cell_edges(grid, bin_count=bin_count),
-                tolerance=tolerance,
-            ).all(axis=1)
+            cell_hits(frame, edges=candidate_cell_edges(grid, bin_count=bin_count)).all(
+                axis=1
+            )
             for grid in CANDIDATE_GRIDS
         ]
     )
@@ -100,12 +97,7 @@ def candidate_partition(matches: np.ndarray) -> CandidatePartition:
 
 
 def read_grid(
-    *,
-    boundaries: np.ndarray,
-    discovery: np.ndarray,
-    confirmation: np.ndarray,
-    discovery_tolerance: np.ndarray,
-    confirmation_tolerance: np.ndarray,
+    *, boundaries: np.ndarray, discovery: CellFrame, confirmation: CellFrame
 ) -> ReadGrid:
     """Q-6 — 발견 묶음의 경계를 격자로 삼아 두 묶음의 비율을 낸다.
 
@@ -114,14 +106,8 @@ def read_grid(
     edges = read_cell_edges(boundaries)
     return ReadGrid(
         boundaries=tuple(published(float(value)) for value in boundaries),
-        discovery_rate=float(
-            cell_hits(discovery, edges=edges, tolerance=discovery_tolerance)
-            .all(axis=1)
-            .mean()
-        ),
+        discovery_rate=float(cell_hits(discovery, edges=edges).all(axis=1).mean()),
         confirmation_rate=float(
-            cell_hits(confirmation, edges=edges, tolerance=confirmation_tolerance)
-            .all(axis=1)
-            .mean()
+            cell_hits(confirmation, edges=edges).all(axis=1).mean()
         ),
     )

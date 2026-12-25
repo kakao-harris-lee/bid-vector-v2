@@ -552,8 +552,12 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
     ),  # ㉱ 의 아래 칸 수
     (
         "evaluation/backtest/fit_diagnosis_placement_grids.py",
+        0,
+    ),  # 합성 모집단 판정 꼴의 아래 끝과 허용 폭 — 원 단위가 없으므로 둘 다 0 이다(L-8)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_grids.py",
         0.0,
-    ),  # 위치 공간의 아래 끝 — 격자의 첫 경계
+    ),  # 위치 공간의 아래 끝 — 격자의 첫 경계 · 합성 판정 꼴의 허용 폭
     (
         "evaluation/backtest/fit_diagnosis_placement_grids.py",
         1,
@@ -567,10 +571,6 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/fit_diagnosis_placement_group.py",
         0,
     ),  # 후보 축의 전칭(`any(axis=0)`) · 행렬의 첫 축(건수) · 합성 묶음을 가르는 슬라이스의 시작
-    (
-        "evaluation/backtest/fit_diagnosis_placement_group.py",
-        0.0,
-    ),  # _SYNTHETIC_POSITION_TOLERANCE — 합성 모집단에는 1 원 규칙이 걸리지 않는다(L-8)
     (
         "evaluation/backtest/fit_diagnosis_placement_group.py",
         1,

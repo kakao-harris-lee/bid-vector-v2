@@ -13,7 +13,6 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Final
 
 import numpy as np
 
@@ -57,7 +56,9 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
     PopulationName,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_grids import (
-    position_tolerance,
+    CellFrame,
+    position_frame,
+    won_frame,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_metrics import (
     DensitySummary,
@@ -90,10 +91,6 @@ from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
     read_price_rows,
 )
 from ml_engine.evaluation.backtest.policy import StrategyBacktestPolicy
-
-_SYNTHETIC_POSITION_TOLERANCE: Final[float] = 0.0
-"""L-8 — 합성 모집단은 위치 공간에서 짓는다. 원 단위가 없으므로 1 원 규칙이 걸리지 않고,
-그 사실을 **값으로** 싣는다(눈금에는 실제 자료의 허용 폭이 없다)."""
 
 
 @dataclass(frozen=True)
@@ -152,7 +149,7 @@ class GroupInput:
     notice_count: int
     priced: tuple[AdmittedNotice, ...]
     positions: np.ndarray
-    tolerance: np.ndarray
+    frame: CellFrame
     discovery: np.ndarray
     inside_range: np.ndarray
     absent_count: int
@@ -173,7 +170,7 @@ def group_input(
         positions=np.sort(
             price_positions(rows.prices, low=rows.low, high=rows.high), axis=1
         ),
-        tolerance=position_tolerance(low=rows.low, high=rows.high),
+        frame=won_frame(rows.prices, low=rows.low, high=rows.high),
         discovery=np.asarray(
             [item.noticed_on <= DISCOVERY_LAST_NOTICE_DAY for item in priced],
             dtype=bool,
@@ -196,9 +193,7 @@ def group_placement(
     if group.notice_count < constants.min_sample_count:
         return _counts_only(group, discovery_count, confirmation_count)
     bins = constants.reserve_price_count
-    matches = candidate_matches(
-        group.positions, tolerance=group.tolerance, bin_count=bins
-    )
+    matches = candidate_matches(group.frame, bin_count=bins)
     split = min(discovery_count, confirmation_count) >= constants.min_sample_count
     return GroupPlacement(
         kind=group.kind,
@@ -253,10 +248,8 @@ def _read_grid(group: GroupInput, bins: int) -> ReadGrid:
     discovery = group.positions[group.discovery]
     return read_grid(
         boundaries=cell_boundaries(discovery, bin_count=bins),
-        discovery=discovery,
-        confirmation=group.positions[~group.discovery],
-        discovery_tolerance=group.tolerance[group.discovery],
-        confirmation_tolerance=group.tolerance[~group.discovery],
+        discovery=group.frame.rows(group.discovery),
+        confirmation=group.frame.rows(~group.discovery),
     )
 
 
@@ -419,22 +412,20 @@ def _calibrated(
 ) -> Calibration:
     bins = constants.reserve_price_count
     whole = np.concatenate((population.discovery, population.confirmation))
-    tolerance = np.full((whole.shape[0], 1), _SYNTHETIC_POSITION_TOLERANCE)
-    matches = candidate_matches(whole, tolerance=tolerance, bin_count=bins)
+    frame = position_frame(whole)
+    matches = candidate_matches(frame, bin_count=bins)
     return Calibration(
         population=population.name,
         discovery_count=int(population.discovery.shape[0]),
         confirmation_count=int(population.confirmation.shape[0]),
-        position_tolerance=_SYNTHETIC_POSITION_TOLERANCE,
+        position_tolerance=frame.tolerance,
         neighbour_overlap=neighbour_overlap(whole),
         candidate_rates=candidate_rates(matches),
         candidate_partition=candidate_partition(matches),
         read_grid=read_grid(
             boundaries=cell_boundaries(population.discovery, bin_count=bins),
-            discovery=population.discovery,
-            confirmation=population.confirmation,
-            discovery_tolerance=tolerance[: population.discovery.shape[0]],
-            confirmation_tolerance=tolerance[population.discovery.shape[0] :],
+            discovery=position_frame(population.discovery),
+            confirmation=position_frame(population.confirmation),
         ),
         combination_reference=reference_distance(
             population.confirmation_ratios,
