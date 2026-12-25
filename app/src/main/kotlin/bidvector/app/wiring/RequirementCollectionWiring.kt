@@ -258,9 +258,11 @@ open class RequirementCollectionWiring {
                     admitsNothing = opened.admitsNothingAccounts,
                 )
 
-            // 서명이 정확히 같아 메서드 참조로 족하지만, 창의 두 끝을 부르는 이름이 양쪽에서 같은지를
-            // 사람이 읽을 수 있도록 인자를 그대로 적는다(이음매 쪽은 `toInclusive`, 어댑터 쪽은
-            // `deadlineAtOrBefore` 로 같은 끝을 말한다).
+            // `Opened` 가 `shape` 를 함께 지므로 SAM 변환이 되지 않는다 — 메서드 참조 하나로 구현할
+            // 길이 없다(앞 판의 「메서드 참조 하나다」는 cr r1 NIT 의 결정이고, 그 이음매가
+            // `fun interface` 이던 동안의 말이다). 인자는 그대로 적어 창의 두 끝을 부르는 이름이
+            // 양쪽에서 같은 끝인지 보이게 둔다(이음매 쪽은 `toInclusive`, 어댑터 쪽은
+            // `deadlineAtOrBefore`).
             override fun noticeIds(
                 asOf: Instant,
                 toInclusive: Instant,

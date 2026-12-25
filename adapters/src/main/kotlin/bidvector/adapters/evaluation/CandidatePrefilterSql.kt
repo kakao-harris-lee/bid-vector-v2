@@ -92,28 +92,30 @@ internal object CandidatePrefilterSql {
      * 그대로 나와야 제안 목록이 「열린 공고가 없다」와 「감시 조건이 없다」를 가른다(E-6).
      */
     fun fragmentFor(prefilter: CandidatePrefilter): PrefilterSqlFragment =
-        when (shapeOf(prefilter)) {
-            PrefilterShape.FULL_SCAN -> {
+        when (prefilter) {
+            is CandidatePrefilter.FullScan -> {
                 PrefilterSqlFragment(ALWAYS, emptyList())
             }
 
-            PrefilterShape.ADMITS_NOTHING -> {
+            is CandidatePrefilter.AdmitsNothing -> {
                 PrefilterSqlFragment(NEVER, emptyList())
             }
 
-            PrefilterShape.NARROWED -> {
-                val clauses = (prefilter as CandidatePrefilter.Narrowed).clauses
+            is CandidatePrefilter.Narrowed -> {
                 PrefilterSqlFragment(
-                    expression = clauses.joinToString(separator = " AND ", transform = ::expressionOf),
-                    termArrays = clauses.map { it.terms },
+                    expression = prefilter.clauses.joinToString(separator = " AND ", transform = ::expressionOf),
+                    termArrays = prefilter.clauses.map { it.terms },
                 )
             }
         }
 
     /**
-     * 갈래 판정 — **소진 `when` 하나**다(M19/19E E-10). 갈래가 늘면 컴파일이 이 자리를 가리키고,
-     * 그 한 자리가 식을 짓는 쪽([fragmentFor])과 계정마다의 꼴을 세는 쪽(E-9)을 함께 멈춘다. 둘로
-     * 나누면 한쪽이 새 갈래를 조용히 다른 갈래로 접는다.
+     * 갈래 판정 — 계정마다의 꼴을 세는 쪽(E-9)이 봉인 타입을 다시 가르지 않도록 **값으로** 내준다.
+     *
+     * 갈래가 늘면 컴파일이 멈추는 자리는 **둘**이다 — 여기와 [fragmentFor] 가 각각 봉인 타입의 소진
+     * `when` 이다. 식을 짓는 쪽을 이 판정 위에 얹지 않는 것이 요점이다: 얹으면 새 갈래를 여기서
+     * 기존 갈래로 접는 순간 식을 짓는 쪽이 조용히 통과하고 내림 변환이 운영에서 터진다
+     * (리뷰 r1 L-1).
      */
     fun shapeOf(prefilter: CandidatePrefilter): PrefilterShape =
         when (prefilter) {

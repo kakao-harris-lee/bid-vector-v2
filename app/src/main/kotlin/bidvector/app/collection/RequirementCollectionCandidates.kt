@@ -96,6 +96,10 @@ class RequirementCollectionCandidates(
      * `CandidateNarrowingOpener { candidates.open() }` 로 꽂으므로 러너가 보는 표면은 같다.
      */
     fun open(): CandidateNarrowingShape {
+        // **두 번 열지 않는다**(리뷰 r1 L-3) — 두 번째 열기는 청중과 전략을 다시 읽어 거르기 조각을
+        // 바꾼다. 쪽을 걷는 도중에 그 일이 나면 뒤쪽 쪽이 다른 조건으로 질의돼 E-5 가 금한 밀림이
+        // 그대로 난다. 열지 않고 쪽을 청하는 반대 방향과 **같은 급으로** 값이 거절한다.
+        check(opened == null) { "좁히기를 두 번 열었다" }
         val window = this.window.open()
         opened = window
         return window.shape

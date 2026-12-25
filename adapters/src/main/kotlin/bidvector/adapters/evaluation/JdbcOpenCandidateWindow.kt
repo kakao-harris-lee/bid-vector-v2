@@ -30,8 +30,11 @@ import javax.sql.DataSource
  * `internal` 이다), 그 폐쇄가 곧 E-1 의 구조다: 좁히기를 **열지 않고** 창을 읽는 길이 이 저장소에
  * 없다 — 배선이 쥐는 것은 [NarrowedOpenCandidateWindow] 이고 그것은 청중과 전략을 읽어야만 쪽을
  * 내는 값을 돌려준다.
+ *
+ * **class 도 `internal` 이다**(리뷰 r1 L-2) — 읽는 멤버를 모듈 안으로 좁힌 뒤 밖에서 쓸 수 있는 것이
+ * 생성자뿐이었다. 창을 여는 길은 [NarrowedOpenCandidateWindow] 하나다.
  */
-class JdbcOpenCandidateWindow(
+internal class JdbcOpenCandidateWindow(
     private val dataSource: DataSource,
 ) {
     /**

@@ -96,5 +96,8 @@ class OpenedCandidateWindow internal constructor(
  * 사유를 값으로 나르지 않는다: 러너가 사유 코드로 쓰는 것은 예외의 **클래스 이름**이고, 청중 포트가
  * 쥔 예외 종류는 그 포트 자신의 표지가 이미 낸다. 메시지에 저장소 문면을 싣지 않는 것이 이 갈래의
  * 규율이다.
+ *
+ * **`internal` 이다**(리뷰 r1 L-2) — 던지는 자리도 받는 자리도 `adapters` 안이고, 러너는 사유 코드를
+ * 클래스 이름으로만 읽는다(타입을 이름으로 부르지 않는다).
  */
-class CandidateAudienceUnavailableException : RuntimeException("후보를 좁힐 계정 전수를 읽지 못했다 — 좁히지 않고 돌지 않는다")
+internal class CandidateAudienceUnavailableException : RuntimeException("후보를 좁힐 계정 전수를 읽지 못했다 — 좁히지 않고 돌지 않는다")
