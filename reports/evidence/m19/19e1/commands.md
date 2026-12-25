@@ -88,9 +88,14 @@ javap -v -p adapters/build/classes/kotlin/main/bidvector/adapters/koneps/KonepsO
 | production 에 **저장소의 상수를 빌려 읽는** class 를 심는다(같은 모듈) | 같은 test(상수 풀 축) |
 | production 에 **자기 SQL 로 요건 표를 읽는** class 를 심는다(다른 패키지) | 같은 test(상수 풀 축) |
 | production 에 **포트로 요건을 읽는** class 를 심는다(저장소 class 를 이름으로 부르지 않는다) | 같은 test(저장소 포트 축) |
+| 표 이름 축의 술어를 **대소문자 가림**으로 되돌린다 | `RequirementReadSiteGateTest > 심은 자리를 축마다 낸다 — 그리고 그 자리는 닫힌 목록 밖이다`(대문자로 적은 심은 자리를 놓친다) |
+| production 에 자기 SQL 을 **대문자 표 이름**으로 적어 읽는 class 를 심는다 | `RequirementReadSiteGateTest > 요건을 읽는 production 자리의 집합이 닫힌 목록과 같다` |
 
-마지막 셋은 꼴이 **더하기**다(게이트가 잡아야 하는 변화가 「자리가 하나 는다」이므로). 앞의 열둘은
-바꿔치우기이고 `numstat` 이 양쪽을 센다.
+**꼴을 세면 넷으로 갈린다** — 새 파일로 심은 것 **넷**(저장소 상수를 빌린 class · 자기 SQL 의 class ·
+포트로 읽는 class · 대문자 SQL 의 class), 기존 파일에 **줄만 더한** 것 **하나**(「넷째 자리를 production 에
+심는다」), **줄만 지운** 것 **하나**(「축 하나를 지운다」), 그리고 양쪽을 세는 바꿔치우기 **열하나**다.
+게이트가 잡아야 하는 변화가 「자리가 하나 는다」인 행은 더하기일 수밖에 없고, 그 행들의 음성 대조는 같은
+트리에서 변이 없이 돌린 통제군이 든다.
 
 ## 안 잰 것
 
