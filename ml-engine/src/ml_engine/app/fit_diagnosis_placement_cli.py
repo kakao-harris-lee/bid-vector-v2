@@ -168,10 +168,11 @@ def _constants(policy: StrategyBacktestPolicy) -> DiagnosisConstants:
     )
 
 
-def parser() -> argparse.ArgumentParser:
-    """인자 선언 한 자리 — 받는 인자의 **집합**을 test 가 등식으로 잰다(L-17).
+def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
+    """인자 선언 한 자리 — **해석 결과**의 칸 집합을 test 가 등식으로 잰다(L-22).
 
-    금지 이름을 열거하면 세지 않은 이름(`--judgement` 같은 것)으로 판정 산출물이 들어온다."""
+    금지 이름을 열거하면 세지 않은 이름(`--judgement` 같은 것)으로 판정 산출물이 들어온다.
+    선언한 선택 인자의 이름만 재면 위치 인자와 이 함수 안에서 더한 인자가 그 집합 밖에 선다."""
     built = argparse.ArgumentParser(
         prog="fit-diagnosis-placement", description="예비가격 배치 측정(M16/16H)"
     )
@@ -179,11 +180,7 @@ def parser() -> argparse.ArgumentParser:
     built.add_argument("--backtest-policy", required=True)
     built.add_argument("--diagnosis", required=True)
     built.add_argument("--output-dir", required=True)
-    return built
-
-
-def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
-    return parser().parse_args(argv)
+    return built.parse_args(argv)
 
 
 def _output_target(output: Path, directories: Sequence[Path]) -> Path:
