@@ -31,6 +31,12 @@ import kotlin.io.path.readText
  * **질의 문자열을 이 test 가 다시 적지 않는다** — 커밋된 파일에서 본문을 뽑아 그대로 돌린다
  * (`CensusReadonlyQuery.kt`). 경로는 Gradle 이 **선언 입력과 함께** 넘긴다: 걸지 않으면 질의만 고친
  * 실행에서 task 가 UP-TO-DATE 로 건너뛰어 그 변경을 아무도 보지 못한다.
+ *
+ * **세 칸을 모두 읽는다**(r1 vr H-1 · G-5). 앞 판은 두 칸만 읽고 「값이 설명 칸으로 가는 길은 리터럴
+ * 뿐이라 파일 검사가 닫는다」고 적었는데 **그 문장이 거짓이었다** — 설명을 식으로 이어 붙이면
+ * (`|| (SELECT string_agg(…))`) 심은 값은 파일 문면에 나타나지 않는다. 지금은 설명 칸의 값이 질의
+ * 파일에 적힌 작은따옴표 리터럴의 **집합에 들어야** 하므로, 식으로 만든 값은 그 집합 밖이라 붉고
+ * 리터럴로 적은 값은 파일 검사에 걸린다(두 검사가 두 길을 각각 닫는다).
  */
 class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
     /**
@@ -156,30 +162,80 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
     }
 
     /**
-     * **내지 않는 것**(K-7) — 금지 열거가 아니라 **받는 꼴을 닫는다**: 나온 줄 전부가 [OUTPUT_SHAPES]
-     * 에 들고, 그 꼴마다 실제로 든 줄이 있다(공허한 꼴을 두지 않는다). 값은 기준 시각 한 줄을 빼면
-     * 전부 수다 — 글자가 값 칸으로 새는 길을 그 등식이 닫는다.
+     * **내지 않는 것**(K-7) — 금지 열거가 아니라 **받는 꼴을 닫는다**. 세 칸 전부를 본다.
      *
-     * 심은 값(감시 낱말 · 공고번호 · 기관명 · 계정의 로그인 이름)은 **출력에도 질의 파일에도** 부분
-     * 문자열로 없다. 파일까지 보는 이유는 셋째(설명) 칸 때문이다 — 그 칸은 매 갈래가 축어 문자열이고
-     * 도우미는 두 칸만 읽으므로, 값이 그 칸으로 가는 길은 리터럴뿐이고 그것을 파일 검사가 닫는다.
+     * - 키: 나온 줄 전부가 [OUTPUT_SHAPES] 에 들고, 그 꼴마다 실제로 든 줄이 있다(공허한 꼴 금지).
+     * - 값: 기준 시각 한 줄은 분까지의 시각 꼴, 나머지는 전부 수다.
+     * - 설명: 질의 파일에 적힌 작은따옴표 리터럴의 **집합에 든다**. 식으로 이어 붙인 값은 그 집합
+     *   밖이고(파일에 그 문자열이 없다), 리터럴로 적은 값은 아래 파일 검사에 걸린다.
+     * - 서수: 계정 키가 아니다. 전략이 없는 계정을 **먼저** 심어 둘을 어긋나게 두었으므로, 서수를
+     *   계정 키로 바꾸면 서수 집합이 `1 ..` 연속이 아니게 되어 붉는다.
+     *
+     * 심은 값(감시 낱말 · 공고번호 · 기관명 · 계정의 로그인 이름)은 **세 칸 어디에도, 질의 파일에도**
+     * 부분 문자열로 없다.
      */
     @Test
-    fun `출력은 닫힌 꼴이고 심은 값이 한 칸도 실리지 않는다`() {
+    fun `출력 세 칸이 닫힌 꼴이고 심은 값이 한 칸도 실리지 않는다`() {
         seedIdentitySamples()
-        val census = runCensus()
+        val rows = runCensusRows()
 
-        census.keys.filterNot { key -> OUTPUT_SHAPES.any { it.matches(key) } }.shouldBeEmpty()
-        OUTPUT_SHAPES.filter { shape -> census.keys.none(shape::matches) }.shouldBeEmpty()
-        val counted = census.filterKeys { it != ASOF_KEY }.values
-        counted.filterNot(COUNT_SHAPE::matches).shouldBeEmpty()
+        rows.map { it.key }.filterNot { key -> OUTPUT_SHAPES.any { it.matches(key) } }.shouldBeEmpty()
+        OUTPUT_SHAPES.filter { shape -> rows.none { shape.matches(it.key) } }.shouldBeEmpty()
+        rows.single { it.key == ASOF_KEY }.value.let { MINUTE_SHAPE.matches(it) shouldBe true }
+        rows
+            .filter { it.key != ASOF_KEY }
+            .map { it.value }
+            .filterNot(COUNT_SHAPE::matches)
+            .shouldBeEmpty()
 
-        val printed = (census.keys + census.values).joinToString("\n")
         val queryText = censusSqlPath(CENSUS_SQL_PROPERTY).readText()
+        val literals = SINGLE_QUOTED.findAll(queryText).map { it.groupValues[1] }.toSet()
+        literals.shouldNotBeEmpty()
+        rows.map { it.note }.filterNot { it in literals }.shouldBeEmpty()
+
+        val ordinals = rows.mapNotNull { ordinalOf(it.key) }.distinct().sorted()
+        val strategyAccounts = rows.single { it.key == STRATEGY_ACCOUNTS_KEY }.value.toInt()
+        ordinals shouldBe (1..strategyAccounts).toList()
+
+        val printed = rows.flatMap { listOf(it.key, it.value, it.note) }.joinToString("\n")
         SEEDED_VALUES.filter { printed.contains(it) || queryText.contains(it) }.shouldBeEmpty()
     }
 
-    // ── 표본 ───────────────────────────────────────────────────────────────────
+    /**
+     * **접기 탐침**이 이 DB 에서 1 이다(G-4 · r1 cr MEDIUM). 「내릴 수 있는 꼴」의 판정은 출하에서 JVM 의
+     * 접기로, 질의에서 DB 의 `lower()` 로 내려가는데 그 함수는 collation 의 것이다 — `C`·`POSIX` 에서는
+     * 비-ASCII 를 한 글자도 내리지 않아 **근사가 출하보다 좁아진다**(절이 늘어 통과가 준다).
+     *
+     * 그 조건을 숨은 전제로 두지 않고 질의가 **값으로** 낸다. 이 test 는 그 값이 실제로 선다는 것을
+     * 못박는다 — 읽는 사람은 0 인 읽기의 E 절을 쓰지 않는다. 등식의 상대는 형제 갈래가 지므로
+     * ([RequirementPassSetStrategyParityTest] 의 접기 갈래) 여기서는 탐침 자체만 센다.
+     */
+    @Test
+    fun `접기 탐침이 이 DB 에서 비-ASCII 를 내린다`() {
+        runCensus().censusCount("A.fold_probe") shouldBe 1L
+    }
+
+    /**
+     * 질의가 든 **오후 평가 시각**이 등록부에서 유도된다(G-2 · r1 cr LOW). 창 일수는 형제 질의와 묶이고
+     * 상태 글자는 도메인 술어와 묶이는데 이 시각만 사본이었다 — 「실측값을 손으로 적지 마라」가 이
+     * 저장소에서 여러 라운드 어긋난 부류다.
+     *
+     * 등식은 **유도**다: 「요건 수집 시각 뒤의 첫 평가 시각」을 timer 집합에서 뽑아 맞댄다. 그래서 시각
+     * 하나가 아니라 이 지표가 선 **전제**(수집이 아침 평가 뒤 · 오후 평가 앞에 하루 한 번 돈다)까지
+     * 함께 잠긴다 — 수집이 평가보다 앞으로 옮겨지면 「첫 독자」가 아침 run 이 되어 이 등식이 붉는다.
+     */
+    @Test
+    fun `질의가 든 오후 평가 시각이 등록부의 첫 평가 시각과 같다`() {
+        val registry = censusSqlPath(GUARDS_SCRIPT_PROPERTY).readText()
+        val collections = timerMinutesOf(registry, "bidvector-requirement-collection")
+        val evaluations = timerMinutesOf(registry, "bidvector-evaluation-commit")
+
+        collections.size shouldBe 1
+        evaluations.shouldNotBeEmpty()
+        val firstAfterCollection = evaluations.filter { it > collections.single() }.minOrNull()
+        check(firstAfterCollection != null) { "요건 수집 시각 뒤에 도는 평가 시각이 등록부에 없다" }
+        afternoonEvalMinutesIn(censusSqlPath(CENSUS_SQL_PROPERTY)) shouldBe firstAfterCollection
+    }
 
     /** 모집단 둘의 차를 내는 씨앗 — 창 안 둘 · 창 밖 하나 · 마감 지남 하나 · 입찰 못 할 상태 하나. */
     private fun seedPopulationSamples() {
@@ -243,8 +299,15 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
         craftHeaderCreatedAt(ghost, kstAt(3, 8, 10))
     }
 
-    /** 절 전부가 나오도록 전략 · 공고 · 헤더를 하나씩 — 값은 전부 [SEEDED_VALUES] 의 것이다. */
+    /**
+     * 절 전부가 나오도록 전략 · 공고 · 헤더를 하나씩 — 값은 전부 [SEEDED_VALUES] 의 것이다.
+     *
+     * **전략이 없는 계정을 먼저 심는다** — 표를 비울 때 identity 가 1 부터 다시 매겨지므로, 그러지 않으면
+     * 계정 키와 서수가 언제나 같아 「서수를 계정 키로」 바꾼 변이가 초록으로 남는다(r1 vr H-1 재현 ③).
+     */
     private fun seedIdentitySamples() {
+        seedAccount("psk7-no-strategy-1")
+        seedAccount("psk7-no-strategy-2")
         seedStrategy(SEEDED_LOGIN, requiredKeywordTerms = listOf(SEEDED_TERM))
         val id =
             seedNotice(
@@ -271,7 +334,8 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
     private companion object {
         private const val SIBLING_SQL_PROPERTY = "bidvector.census.requirementCandidateSql"
 
-        private const val ASOF_KEY = "A.asof"
+        /** 운영 가드 검사의 timer 집합 — 오후 평가 시각과 요건 수집 시각의 정본이다. */
+        private const val GUARDS_SCRIPT_PROPERTY = "bidvector.census.prodGuardsScript"
 
         private const val SEEDED_TERM = "제라늄설계"
         private const val SEEDED_NUMBER = "PSK7-7731"
@@ -288,6 +352,22 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
 
         private val COUNT_SHAPE = Regex("""^\d+$""")
 
+        /** 기준 시각의 받는 꼴 — 값이 한 번도 단언되지 않던 유일한 줄이었다(r1 cr MEDIUM). */
+        private val MINUTE_SHAPE = Regex("""^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$""")
+
+        /** 설명 칸이 들어야 하는 집합을 뽑는 꼴 — 질의 파일의 작은따옴표 리터럴. */
+        private val SINGLE_QUOTED = Regex("""'([^']*)'""")
+
+        private const val STRATEGY_ACCOUNTS_KEY = "B.strategy_accounts"
+
+        /** 서수 표지 — 계정 키가 아니라 1 부터의 연속이어야 한다. */
+        private val ORDINAL_KEY = Regex("""^E\.ord\.(\d+)\.""")
+
+        private fun ordinalOf(key: String): Int? {
+            val found = ORDINAL_KEY.find(key) ?: return null
+            return found.groupValues[1].toInt()
+        }
+
         private const val DAY = """(\d{4}-\d{2}-\d{2}|오늘\(부분\))"""
 
         private const val BUCKET =
@@ -298,8 +378,8 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
         /** 받는 꼴 — 나온 줄은 전부 이 가운데 하나에 들고, 이 가운데 쓰이지 않는 꼴은 없다. */
         private val OUTPUT_SHAPES =
             listOf(
-                Regex("""^A\.(asof|window_days)$"""),
-                Regex("""^B\.(eval_pop|collect_pop|strategy_accounts|header_rows)$"""),
+                Regex("""^A\.(asof|window_days|fold_probe)$"""),
+                Regex("""^B\.(eval_pop|collect_pop|strategy_accounts|budget_run_accounts|header_rows)$"""),
                 Regex("""^C\.(arrived|slid|closed)\.$DAY$"""),
                 Regex("""^D\.bucket\.(all|\d{4}-\d{2}-\d{2})\.$BUCKET$"""),
                 Regex("""^D\.before_afternoon_eval$"""),
@@ -333,6 +413,27 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
         ): Int {
             val found = pattern.findAll(path.readText()).map { it.groupValues[1].toInt() }.toList()
             check(found.size == 1) { "창 간격 리터럴이 하나가 아니다($path): $found" }
+            return found.single()
+        }
+
+        /** timer 집합에서 한 unit 의 시각을 **자정으로부터의 분**으로 뽑는다(없으면 빈 목록). */
+        private fun timerMinutesOf(
+            registry: String,
+            unit: String,
+        ): List<Int> =
+            Regex("""'${Regex.escape(unit)}\|\*-\*-\* (\d{2}):(\d{2}) Asia/Seoul'""")
+                .findAll(registry)
+                .map { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
+                .toList()
+
+        /** 질의가 든 오후 평가 시각 — 「시 · 분」을 함께 든 간격은 그 자리 하나뿐이다. */
+        private fun afternoonEvalMinutesIn(path: Path): Int {
+            val found =
+                Regex("""interval '(\d+) hours (\d+) minutes'""")
+                    .findAll(path.readText())
+                    .map { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
+                    .toList()
+            check(found.size == 1) { "오후 평가 시각 간격이 하나가 아니다($path): $found" }
             return found.single()
         }
 

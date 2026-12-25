@@ -7,6 +7,7 @@ import bidvector.adapters.strategy.JdbcStrategyRepository
 import bidvector.procurement.NoticeId
 import bidvector.sharedkernel.AccountId
 import java.math.BigDecimal
+import java.sql.PreparedStatement
 import java.sql.Types
 import java.time.Duration
 import java.time.Instant
@@ -31,7 +32,25 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
     protected val strategies by lazy { JdbcStrategyRepository(dataSource(), testPolicy()) }
 
     /** 커밋된 질의 파일을 **읽기 역할로** 돌린다(경로는 Gradle 이 선언 입력과 함께 넘긴다). */
-    protected fun runCensus(): Map<String, String> = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+    protected fun runCensus(): Map<String, String> =
+        buildMap {
+            runCensusRows().forEach { put(it.key, it.value) }
+        }
+
+    /**
+     * 같은 실행의 세 칸 전부. **날을 먼저 맞댄다** — 하네스는 자기 [Instant.now] 로, 질의는 DB 의
+     * `now()` 로 날을 매기므로 그 둘이 `Asia/Seoul` 자정을 사이에 두면 날 표지가 하루 밀린다. 그때는
+     * 기대값 어긋남이 아니라 **사유를 든 실패**로 끝낸다(전건 `check` 가 하루 여러 번 도는 저장소다).
+     */
+    internal fun runCensusRows(): List<CensusRow> {
+        val rows = runCensusRowsAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+        val asof = rows.single { it.key == ASOF_KEY }.value
+        val day = censusDayLabel(now, CENSUS_LABEL_ZONE)
+        check(asof.startsWith(day)) {
+            "두 시계가 Asia/Seoul 자정을 사이에 뒀다 — 하네스의 날 $day · 질의의 기준 시각 $asof"
+        }
+        return rows
+    }
 
     /** KST 로 [daysBack] 일 전 자정 — 공유 하네스의 00:30 에서 30 분을 뺀다(띠 계산을 다시 적지 않는다). */
     protected fun kstMidnight(daysBack: Long): Instant =
@@ -83,17 +102,27 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
      * 행에서** 출하와 질의가 같은 집합을 얻는가이므로, 심기와 읽기가 같은 행 하나를 지나야 한다.
      *
      * 넘기지 않은 칸은 빈 배열과 `NULL` 이다 — 감시 규칙이 하나도 없는 전략(통과 0)이 그 꼴이다.
-     * [minBudgetWon] 은 **예산 한계만 있는 전략**을 세우는 자리다: 그 전략은 감시 규칙이 있으되 내릴
-     * 축은 하나도 없어 전건이 통과한다(예산은 칸 비교로 갈음되지 않는다). V9 가 그 한계의 다섯 칸을
-     * 함께 NULL 이거나 함께 값이게 묶으므로 원화 값과 나머지 셋을 같이 쓴다.
+     *
+     * **감시 축 다섯과 예산 한계 둘을 모두 받는다**(r1 vr M-1 · cr HIGH). 「감시 규칙이 비었다」의 판정은
+     * 그 일곱 칸의 AND 이므로, 어느 칸이든 **그 칸 하나만 가진 전략**을 세울 수 있어야 그 항을 빼는 변이가
+     * 붉는다. 그런 전략은 감시 규칙이 있으되 내릴 축은 없어 **전건이 통과한다**(제외 축은 방향이 뒤집혀,
+     * 예산은 칸 비교로 갈음되지 않아 내려가지 않는다). V9 가 한 한계의 다섯 칸을 함께 NULL 이거나 함께
+     * 값이게 묶으므로 원화 값과 나머지 셋을 같이 쓴다.
+     *
+     * [candidateLimit] 은 **분석 예산**이다 — 그 값이 있는 계정의 평가 run 은 좁히지 않고 훑으므로
+     * `B.budget_run_accounts` 가 그 수를 따로 센다(G-4). 유도된 거르기는 그 값을 묻지 않는다.
      */
+    @Suppress("LongParameterList")
     protected fun seedStrategy(
         login: String,
         focusCategories: List<String> = emptyList(),
         focusRegionTerms: List<String> = emptyList(),
+        excludeRegionTerms: List<String> = emptyList(),
         requiredKeywordTerms: List<String> = emptyList(),
         excludeKeywordTerms: List<String> = emptyList(),
         minBudgetWon: Long? = null,
+        maxBudgetWon: Long? = null,
+        candidateLimit: Int? = null,
     ): AccountId {
         val account = seedAccount(login)
         dataSource().connection.use { connection ->
@@ -101,21 +130,35 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
                 statement.setLong(1, account.value)
                 statement.setTextArray(2, focusCategories)
                 statement.setTextArray(3, focusRegionTerms)
-                statement.setTextArray(4, emptyList())
+                statement.setTextArray(4, excludeRegionTerms)
                 statement.setTextArray(5, requiredKeywordTerms)
                 statement.setTextArray(6, excludeKeywordTerms)
-                if (minBudgetWon == null) {
-                    statement.setNull(7, Types.NUMERIC)
+                statement.bindBudget(7, minBudgetWon)
+                statement.bindBudget(11, maxBudgetWon)
+                if (candidateLimit == null) {
+                    statement.setNull(15, Types.INTEGER)
                 } else {
-                    statement.setBigDecimal(7, BigDecimal.valueOf(minBudgetWon))
+                    statement.setInt(15, candidateLimit)
                 }
-                statement.setString(8, minBudgetWon?.let { BUDGET_CURRENCY })
-                statement.setString(9, minBudgetWon?.let { BUDGET_VAT })
-                statement.setString(10, minBudgetWon?.let { BUDGET_PROVENANCE })
                 check(statement.executeUpdate() == 1) { "전략 행이 하나 심기지 않았다" }
             }
         }
         return account
+    }
+
+    /** 한 예산 한계의 묶인 네 칸 — V9 가 함께 NULL 이거나 함께 값이게 묶는다. */
+    private fun PreparedStatement.bindBudget(
+        index: Int,
+        won: Long?,
+    ) {
+        if (won == null) {
+            setNull(index, Types.NUMERIC)
+        } else {
+            setBigDecimal(index, BigDecimal.valueOf(won))
+        }
+        setString(index + 1, won?.let { BUDGET_CURRENCY })
+        setString(index + 2, won?.let { BUDGET_VAT })
+        setString(index + 3, won?.let { BUDGET_PROVENANCE })
     }
 
     protected companion object {
@@ -130,11 +173,16 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
         private const val CRAFT_HEADER_CREATED_AT =
             "UPDATE notice_requirement SET created_at = ? WHERE notice_number = ? AND notice_round = ?"
 
+        /** 기준 시각의 절 표지 — 날을 먼저 맞대는 자리와 꼴 검사가 함께 쓴다. */
+        const val ASOF_KEY = "A.asof"
+
         private const val INSERT_STRATEGY =
             "INSERT INTO operator_strategy (account_id, revision, focus_categories, focus_region_terms, " +
-                "exclude_region_terms, required_keyword_terms, exclude_keyword_terms, min_budget_won, " +
-                "min_budget_currency, min_budget_vat, min_budget_provenance) " +
-                "VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+                "exclude_region_terms, required_keyword_terms, exclude_keyword_terms, " +
+                "min_budget_won, min_budget_currency, min_budget_vat, min_budget_provenance, " +
+                "max_budget_won, max_budget_currency, max_budget_vat, max_budget_provenance, " +
+                "candidate_limit) " +
+                "VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 
         private const val BUDGET_CURRENCY = "KRW"
 

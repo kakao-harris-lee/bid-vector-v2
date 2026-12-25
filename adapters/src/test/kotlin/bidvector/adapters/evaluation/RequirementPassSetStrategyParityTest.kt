@@ -37,10 +37,14 @@ import java.time.Instant
  * 행**을 되살려 ⓑ 유일한 유도 경로([candidatePrefilterFor])를 지나 ⓒ 출하 원천([JdbcCandidateSource])이
  * 낸 후보 수와 맞댄다. **등식이다** — 근사가 넓어도 좁아도 붉는다.
  *
- * 씨앗이 덮는 갈래(이름을 묻지 않고 **수**로 가른다 — 질의는 갈래 표지를 내지 않는다): 절 하나 · 깎기가
- * 필요한 낱말 · 절 셋 · 내릴 수 없는 낱말이 든 축(그 축의 절이 빠진다) · 절이 하나도 없는 전략(전건) ·
- * 감시 규칙이 없는 전략(0) · 접기가 갈릴 수 있는 글자가 든 낱말(전건) · 예산 한계만 있는 전략(전건).
- * 공고 쪽은 **칸마다 따로 맞는** 아홉 건이라 칸 하나가 빠지는 변이가 그 칸의 공고만 잃는다.
+ * 씨앗이 덮는 갈래(이름을 묻지 않고 **수**로 가른다 — 질의는 갈래 표지를 내지 않는다): 절 하나 ·
+ * 깎기가 필요한 낱말 · 절 셋 · 내릴 수 없는 낱말이 든 축(그 축의 절이 빠진다) · 감시 규칙이 없는
+ * 전략(0) · 접기가 갈릴 수 있는 글자가 든 낱말(전건) · 그리고 **내려가지 않는 축 넷**(제외 낱말 ·
+ * 제외 지역 · 예산 하한 · 예산 상한)마다 **그 칸 하나만** 가진 전략(전건) · 관심 지역만 가진 전략.
+ *
+ * 공고 쪽은 **칸마다 따로 맞는** 아홉 건이라, 축과 칸의 짝 열둘 가운데 어느 하나를 빼도 그 짝으로만
+ * 맞던 공고가 빠져 수가 준다 — 관심 지역 축의 다섯 칸은 「관심 지역만」 갈래가, 관심 업종 축의 네 칸과
+ * 필수 낱말 축의 세 칸은 그 축만 가진 갈래가 각각 센다.
  */
 class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
     /**
@@ -51,26 +55,31 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
     @Test
     fun `서수마다의 근사 통과 수가 출하 평가 후보 포트와 같다`() {
         seedColumnSamples()
-        val accounts = seedBranchStrategies()
+        val branches = seedBranchStrategies()
         val census = runCensus()
 
-        census.censusCount("B.strategy_accounts") shouldBe accounts.size.toLong()
+        census.censusCount("B.strategy_accounts") shouldBe branches.size.toLong()
+        // 분석 예산이 든 전략은 그 가운데 하나뿐이다 — 두 수가 갈려야 그 절이 전략 수의 사본이 아니다.
+        census.censusCount("B.budget_run_accounts") shouldBe 1L
         val evalPop = census.censusCount("B.eval_pop")
-        evalPop shouldBe shippingScan(accounts.last()).scanned.toLong()
+        evalPop shouldBe shippingScan(branches.first().account).scanned.toLong()
 
-        val counts =
-            accounts.mapIndexed { index, account ->
-                val ordinal = index + 1
-                val fromCensus = census.censusCount("E.ord.$ordinal.eval_pass")
-                withClue("서수 $ordinal") { fromCensus shouldBe shippingPass(account).size.toLong() }
-                fromCensus
+        val counted =
+            branches.mapIndexed { index, branch ->
+                val fromCensus = census.censusCount("E.ord.${index + 1}.eval_pass")
+                withClue(branch.label) { fromCensus shouldBe shippingPass(branch.account).size.toLong() }
+                branch.label to fromCensus
             }
-        counts shouldContain 0L
-        counts shouldContain evalPop
-        counts.filter { it in 1L until evalPop }.shouldNotBeEmpty()
-        // 예산 한계만 있는 전략(마지막 서수)은 **전건**이다. 위의 등식은 양쪽이 함께 0 이면 공허해지므로
-        // 그 갈래만 따로 못박는다 — 출하가 그 전략을 「통과 0」으로 바꾸면 질의의 뜻이 조용히 달라진다.
-        counts.last() shouldBe evalPop
+        val counts = counted.toMap()
+        counts.values shouldContain 0L
+        counts.values shouldContain evalPop
+        counts.values.filter { it in 1L until evalPop }.shouldNotBeEmpty()
+        // **갈래마다 따로 못박는다**(차례가 아니라 이름으로). 위의 등식은 양쪽이 함께 0 이 되는 변이에서
+        // 공허해지므로, 전건이어야 하는 갈래와 0 이어야 하는 갈래를 여기서 수로 고정한다.
+        FULL_SCAN_BRANCHES.forEach { label -> withClue(label) { counts.getValue(label) shouldBe evalPop } }
+        counts.getValue(NO_RULE_BRANCH) shouldBe 0L
+        // 관심 지역 축의 **다섯 칸이 전부 결정적**이다 — 칸 하나를 빼면 이 수가 준다(r1 vr H-2).
+        counts.getValue(REGION_ONLY_BRANCH) shouldBe REGION_ONLY_PASS
     }
 
     /**
@@ -94,6 +103,29 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         union shouldBe (shippingPass(first) + shippingPass(second)).size.toLong()
         union shouldBeLessThan perOrdinal.sum()
         union shouldBe 3L
+    }
+
+    /**
+     * 전략 축의 **모집단 술어**를 따로 잠근다(G-6 · r1 vr H-3). 그 술어는 `B.*` 와 **다른 자리**에 적혀
+     * 있어서, 창의 상한을 `B.collect_pop` 에서 빼면 붉지만 `E.*` 쪽에서 빼면 앞 판은 초록이었다.
+     *
+     * 통과하는 낱말을 가진 공고를 넷 심는다 — 창 안 둘(헤더 있는 하나 · 없는 하나) · **창 밖** 하나
+     * (마감이 창의 상한 뒤) · **마감 뒤** 하나. 그래서 상한을 빼면 창 밖이 수집에 들고, 하한을 빼면 마감
+     * 뒤가 들며, 평가 술어를 참으로 바꾸면 마감 뒤가 평가에 든다 — 셋이 각각 다른 수를 움직인다.
+     */
+    @Test
+    fun `전략 축의 평가와 수집 모집단이 창의 두 끝과 마감으로 갈린다`() {
+        seedWindowSamples()
+        seedStrategy("pss-w1", requiredKeywordTerms = listOf(LAMP))
+        val census = runCensus()
+
+        census.censusCount("E.ord.1.eval_pass") shouldBe 3L
+        census.censusCount("E.ord.1.collect_pass") shouldBe 2L
+        census.censusCount("E.ord.1.collect_stored") shouldBe 1L
+        census.censusCount("E.ord.1.collect_remaining") shouldBe 1L
+        // 모집단 쪽 수와 나란히 선다 — 통과 집합이 그 모집단의 부분집합이라는 것까지 읽힌다.
+        census.censusCount("B.eval_pop") shouldBe 4L
+        census.censusCount("B.collect_pop") shouldBe 3L
     }
 
     /** 통과 집합이 요건 헤더의 유무로 갈린다 — 두 칸이 모두 공허하지 않아야 합이 뜻을 갖는다. */
@@ -137,16 +169,12 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         census.censusCount("C.arrived.${dayLabel(3)}") shouldBe 2L
     }
 
-    // ── 출하 쪽 ────────────────────────────────────────────────────────────────
-
     /** 출하 원천 — 상한은 표본보다 한참 크게 둔다(절삭은 이 test 의 축이 아니다). */
     private fun shippingScan(account: AccountId): CandidateScan =
         JdbcCandidateSource(dataSource(), Clock { now }, CAP, TEST_NOTICE_URL_HOSTS)
             .openCandidates(candidatePrefilterFor(strategies.load(account)))
 
     private fun shippingPass(account: AccountId): Set<NoticeId> = shippingScan(account).candidates.map { it.id }.toSet()
-
-    // ── 표본 ───────────────────────────────────────────────────────────────────
 
     /**
      * 칸마다 하나씩 — 각 공고는 표지를 **정확히 한 칸**에만 담는다. 어떤 칸이 거르기에서 빠지면 그 칸의
@@ -204,30 +232,76 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         updateNoticeColumn(id, "business_category_code", "041\u212A", now.plusSeconds(1))
     }
 
-    /** 갈래 일곱 — 서수는 계정 키의 오름차순이고 [seedAccount] 가 그 순서로 심는다. */
-    private fun seedBranchStrategies(): List<AccountId> =
+    /**
+     * 갈래 전부 — 서수는 계정 키의 오름차순이고 [seedAccount] 가 그 순서로 심는다.
+     *
+     * **감시 규칙의 일곱 칸마다 그 칸 하나만 가진 전략이 있다**(G-6). 「비었다」의 판정은 그 일곱의 AND
+     * 이므로, 어느 항을 빼도 그 칸만 가진 전략이 전건에서 0 으로 떨어져 붉는다. 내려가지 않는 축 넷
+     * (제외 둘 · 예산 둘)은 그래서 각자 한 줄씩 든다.
+     */
+    private fun seedBranchStrategies(): List<Branch> =
         listOf(
-            seedStrategy("pss-a1", requiredKeywordTerms = listOf(KEYWORD)),
+            // 분석 예산이 든 전략은 이 하나다 — 유도된 거르기는 그 값을 묻지 않으므로 갈래는 「절 하나」다.
+            Branch("필수 낱말만", seedStrategy("pss-a1", requiredKeywordTerms = listOf(KEYWORD), candidateLimit = 5)),
             // 깎기가 필요한 낱말 — 도메인이 비교 전에 깎으므로 깎은 꼴이 내려간다.
-            seedStrategy("pss-a2", focusCategories = listOf("  용역  ", "0411")),
-            seedStrategy(
-                "pss-a3",
-                focusCategories = listOf("용역", "0411"),
-                focusRegionTerms = listOf(KEYWORD),
-                requiredKeywordTerms = listOf(KEYWORD),
+            Branch("관심 업종만(깎기)", seedStrategy("pss-a2", focusCategories = listOf("  용역  ", "0411"))),
+            Branch(
+                "절 셋",
+                seedStrategy(
+                    "pss-a3",
+                    focusCategories = listOf("용역", "0411"),
+                    focusRegionTerms = listOf(KEYWORD),
+                    requiredKeywordTerms = listOf(KEYWORD),
+                ),
             ),
             // 내릴 수 없는 낱말(조립 구분자를 담는다)이 든 축은 절을 만들지 않는다 — 남는 절은 키워드뿐이다.
-            seedStrategy("pss-a4", focusRegionTerms = listOf("서울 특별시"), requiredKeywordTerms = listOf(KEYWORD)),
-            // 제외 축은 방향이 뒤집혀 내려가지 않는다 — 감시 규칙은 있고 절은 없다(전건).
-            seedStrategy("pss-a5", excludeKeywordTerms = listOf("어떤-공고에도-없는-낱말")),
+            Branch(
+                "내릴 수 없는 지역 낱말",
+                seedStrategy("pss-a4", focusRegionTerms = listOf("서울 특별시"), requiredKeywordTerms = listOf(KEYWORD)),
+            ),
+            // 제외 축 둘은 방향이 뒤집혀 내려가지 않는다 — 감시 규칙은 있고 절은 없다(전건).
+            Branch(FULL_SCAN_EXCLUDE_KEYWORD, seedStrategy("pss-a5", excludeKeywordTerms = listOf(ABSENT_TERM))),
+            Branch(FULL_SCAN_EXCLUDE_REGION, seedStrategy("pss-a6", excludeRegionTerms = listOf(ABSENT_TERM))),
             // 감시 규칙이 하나도 없다 — 도메인이 어떤 공고도 통과시키지 않는다.
-            seedStrategy("pss-a6"),
+            Branch(NO_RULE_BRANCH, seedStrategy("pss-a7")),
             // 접기가 갈릴 수 있는 글자(켈빈 기호)가 든 낱말 — 그 축의 절이 빠져 전건이다.
-            seedStrategy("pss-a7", requiredKeywordTerms = listOf("설계\u212A")),
-            // 예산 한계만 있는 전략 — 감시 규칙은 **있고**(통과 0 이 아니다) 내릴 축은 없다(전건).
-            // 이 갈래를 빠뜨리면 근사가 출하보다 좁아진다(0 으로 센다).
-            seedStrategy("pss-a8", minBudgetWon = 1_000_000L),
+            Branch(FULL_SCAN_UNFOLDABLE, seedStrategy("pss-a8", requiredKeywordTerms = listOf("설계\u212A"))),
+            // 예산 한계 둘 — 감시 규칙은 **있고** 칸 비교로 갈음되지 않아 내려가지 않는다(전건).
+            Branch(FULL_SCAN_MIN_BUDGET, seedStrategy("pss-a9", minBudgetWon = 1_000_000L)),
+            Branch(FULL_SCAN_MAX_BUDGET, seedStrategy("pss-b1", maxBudgetWon = 50_000_000L)),
+            // 관심 지역만 — 그 축의 **다섯 칸이 전부 결정적**이 되는 유일한 갈래다.
+            Branch(REGION_ONLY_BRANCH, seedStrategy("pss-b2", focusRegionTerms = listOf(KEYWORD))),
         )
+
+    /**
+     * 모집단의 두 끝 — 창 안 둘 · 창 밖 하나 · 마감 뒤 하나 · 통과하지 않는 하나. 마감 뒤의 공고도
+     * 날 축의 사건을 가지므로 질의가 보는 범위 안에 있다(그래서 술어를 빼면 수가 움직인다).
+     */
+    private fun seedWindowSamples() {
+        val inWindow =
+            seedNotice("PSW-IN", observedAt = now, deadlineAt = soon, title = NoticeTitle.of("$LAMP 공사"))
+        seedNotice(
+            "PSW-IN2",
+            observedAt = now,
+            deadlineAt = now.plus(Duration.ofDays(6)),
+            title = NoticeTitle.of("$LAMP 보수"),
+        )
+        seedNotice(
+            "PSW-BEYOND",
+            observedAt = now,
+            deadlineAt = now.plus(Duration.ofDays(31)),
+            title = NoticeTitle.of("$LAMP 교체"),
+        )
+        seedNotice(
+            "PSW-PAST",
+            observedAt = now,
+            deadlineAt = now.minus(Duration.ofDays(1)),
+            title = NoticeTitle.of("$LAMP 철거"),
+        )
+        seedNotice("PSW-OTHER", observedAt = now, deadlineAt = soon, title = NoticeTitle.of("$WATER 공사"))
+        JdbcRequirementStore(dataSource())
+            .save(inWindow, RequirementCollection.Collected(emptyList()), emptyList())
+    }
 
     /** 겹침 — 한쪽만 맞는 둘과 **둘 다 맞는** 하나. */
     private fun seedOverlapSamples() {
@@ -264,6 +338,12 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
 
     private fun idOf(number: String) = NoticeId(NoticeNumber.of(number), NoticeRound.of("000"))
 
+    /** 갈래 하나 — 단언이 **차례가 아니라 이름**으로 그 갈래를 집는다(씨앗이 늘어도 단언이 안 밀린다). */
+    private data class Branch(
+        val label: String,
+        val account: AccountId,
+    )
+
     private data class DaySeed(
         val number: String,
         val createdAt: Instant,
@@ -275,6 +355,36 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         private const val CAP = 1_000
 
         private const val KEYWORD = "설계용역"
+
+        /** 어느 공고에도 없는 낱말 — 제외 축의 전략이 통과 집합을 바꾸지 않게 둔다. */
+        private const val ABSENT_TERM = "어떤-공고에도-없는-낱말"
+
+        private const val NO_RULE_BRANCH = "감시 규칙 없음"
+
+        private const val REGION_ONLY_BRANCH = "관심 지역만"
+
+        private const val FULL_SCAN_EXCLUDE_KEYWORD = "제외 낱말만"
+
+        private const val FULL_SCAN_EXCLUDE_REGION = "제외 지역만"
+
+        private const val FULL_SCAN_UNFOLDABLE = "접기가 갈리는 낱말"
+
+        private const val FULL_SCAN_MIN_BUDGET = "예산 하한만"
+
+        private const val FULL_SCAN_MAX_BUDGET = "예산 상한만"
+
+        /** 전건이어야 하는 갈래 — 감시 규칙은 있고 내릴 수 있는 절은 하나도 없는 전략들이다. */
+        private val FULL_SCAN_BRANCHES =
+            listOf(
+                FULL_SCAN_EXCLUDE_KEYWORD,
+                FULL_SCAN_EXCLUDE_REGION,
+                FULL_SCAN_UNFOLDABLE,
+                FULL_SCAN_MIN_BUDGET,
+                FULL_SCAN_MAX_BUDGET,
+            )
+
+        /** 관심 지역 축의 칸 다섯에 **하나씩** 맞는 공고가 있다 — 칸이 빠지면 이 수가 준다. */
+        private const val REGION_ONLY_PASS = 5L
 
         private const val LAMP = "가로등"
 

@@ -203,6 +203,12 @@ tasks.test {
     val requirementPassSetSql = layout.settingsDirectory.file("tools/census/requirement-pass-set-census.sql")
     inputs.file(requirementPassSetSql).withPropertyName("requirementPassSetSql")
     systemProperty("bidvector.census.requirementPassSetSql", requirementPassSetSql.asFile.absolutePath)
+    // M19/19E-0 G-2 — 그 질의가 든 **오후 평가 시각**의 정본은 운영 가드 검사의 timer 집합이다.
+    // 「요건 수집 시각 뒤의 첫 평가 시각 == 질의가 든 시각」을 test 가 거기서 뽑아 맞대므로, 그 파일도
+    // 같은 꼴의 **선언 입력**이다(시각이 바뀌면 그 등식이 붉는다 — 사본이 조용히 낡지 않는다).
+    val prodGuardsScript = layout.settingsDirectory.file("tools/prod-guards-check.sh")
+    inputs.file(prodGuardsScript).withPropertyName("prodGuardsScript")
+    systemProperty("bidvector.census.prodGuardsScript", prodGuardsScript.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라

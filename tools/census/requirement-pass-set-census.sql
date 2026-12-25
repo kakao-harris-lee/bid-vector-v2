@@ -16,9 +16,15 @@
 --   * 상태 글자와 창 일수를 리터럴로 옮겼다(등식 test 가 잠근다).
 --   * 상태와 유효 차수는 지금 값이다 — 유입으로 센 뒤 취소된 공고는 그 날의 유입에서 빠진다.
 --   * 전략은 지금 행이다 — 지난 이레 동안 전략이 바뀌었으면 그 전의 통과 집합은 이 수가 아니다.
---   * 내릴 수 있는 꼴의 판정 가운데 「접기가 갈릴 수 있는 글자」는 DB 의 소문자화로 옮긴
---     근사다(출하는 JVM 의 것).
---   * 오후 평가 시각은 timer 값의 사본이다.
+--   * 「접기가 갈릴 수 있는 글자」의 판정이 **DB 의 `lower()`** 에 기댄다(출하는 JVM 의 것). 그 함수는
+--     collation 의 것이라 `C`·`POSIX` 에서는 비-ASCII 를 한 글자도 내리지 않고, 그러면 출하가 「내릴 수
+--     없다」고 본 낱말을 질의가 절로 세워 근사가 **출하보다 좁아진다**(절이 늘면 통과가 준다). 그 방향을
+--     읽는 사람이 가를 수 있도록 `A.fold_probe` 를 함께 낸다 — **그 줄이 0 인 읽기의 E 절은 쓰지 않는다.**
+--   * 오후 평가 시각은 timer 값의 사본이다. 「아침에 적힌 요건을 평가가 한 번도 읽지 못한다」는 읽기는
+--     **요건 수집이 아침 평가 뒤 · 오후 평가 앞에 하루 한 번 돈다**는 전제 위에서만 선다 — 손 실행이 낀
+--     날과 수집 시각이 바뀐 뒤에는 서지 않는다.
+--   * 요건 헤더는 `DataAbsent` 저장에서 **지워진다**(자식 행도 함께) — 지워진 뒤 다시 적히면 그 헤더의
+--     적힌 시각은 두 번째 쓰기의 시각이다.
 --   * 평가가 건너뛰는 계정을 가리지 못한다 — 전략 행이 있으면 근사 수를 낸다. 빈 낱말은
 --     도메인의 수집 단계를 따라 걷어내지만, 그런 행은 출하에서 읽기 자체가 서지 못한다.
 BEGIN READ ONLY;
@@ -304,6 +310,11 @@ SELECT 'A.window_days',
        (SELECT extract(day FROM span)::bigint FROM win)::text,
        '수집 창의 일수 — 리터럴로 옮긴 값'
 UNION ALL
+-- 접기 판정이 기대는 것 — 이 줄이 0 이면 비-ASCII 가 든 낱말의 축이 출하보다 좁게 선다.
+SELECT 'A.fold_probe',
+       (CASE WHEN lower(E'\u00C9\u212A') = E'\u00E9k' THEN 1 ELSE 0 END)::text,
+       'DB 의 소문자화가 비-ASCII 를 내리는가(1 · 0) — 0 이면 E 절을 쓰지 않는다'
+UNION ALL
 SELECT 'B.eval_pop',
        (SELECT count(*) FROM tracked t, asof WHERE t.deadline_at > asof.at)::text,
        '평가 모집단 — 창의 상한이 없는 열린 후보'
@@ -315,6 +326,11 @@ SELECT 'B.collect_pop',
 UNION ALL
 SELECT 'B.strategy_accounts', (SELECT count(*) FROM operator_strategy)::text,
        '전략 행이 있는 계정 수'
+UNION ALL
+-- 분석 예산이 든 계정의 평가 run 은 좁히지 않고 훑는다 — 마침 줄의 후보 수가 전건이다.
+SELECT 'B.budget_run_accounts',
+       (SELECT count(*) FROM operator_strategy WHERE candidate_limit IS NOT NULL)::text,
+       '분석 예산이 든 전략 행의 수 — 0 이 아니면 E 절을 평가 마침 줄과 나란히 읽지 않는다'
 UNION ALL
 SELECT 'B.header_rows', (SELECT count(*) FROM notice_requirement)::text,
        '저장된 요건 헤더 전수'
@@ -340,7 +356,7 @@ GROUP BY hb.written_day, hb.bucket
 UNION ALL
 SELECT 'D.before_afternoon_eval',
        (SELECT count(*) FROM hdr_bucket hb WHERE hb.before_afternoon)::text,
-       '적힌 날의 오후 평가 시각 전에 마감된 헤더 수'
+       '적힌 날의 오후 평가 시각 전에 마감된 헤더 수 — 적힐 때 이미 마감된 것도 센다(첫 구간과 겹친다)'
 UNION ALL
 SELECT 'E.' || s.subj || '.' || m.metric,
        count(*) FILTER (
@@ -360,7 +376,7 @@ GROUP BY s.subj, m.metric
 UNION ALL
 SELECT 'E.' || s.subj || '.' || m.metric || '.' || d.label,
        count(pe.subj)::text,
-       '통과 집합으로 좁힌 날마다의 유입과 마감'
+       '통과 집합으로 좁힌 날마다의 유입과 마감 — 그 날의 사건 기준이라 지금 모집단 밖인 공고도 든다'
 FROM subject s
 CROSS JOIN (VALUES ('inflow'), ('closed')) AS m(metric)
 CROSS JOIN days d
