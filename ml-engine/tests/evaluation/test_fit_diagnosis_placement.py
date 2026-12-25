@@ -938,6 +938,14 @@ def test_the_rank_positions_carry_the_quantile_points_the_contract_fixed() -> No
         "산식으로 적은 두 점이 리터럴과 다른 수가 됐다 — 상수 모듈이 든 까닭이 그 등식이다"
     )
     assert all(item.mean == published(item.mean) for item in reports)
+    column = positions[:, 0]
+    assert reports[0].quantiles == tuple(
+        published(float(value)) for value in np.quantile(column, RANK_QUANTILE_POINTS)
+    ), "J-1 — 분위수는 16G 와 같은 방식(선형 보간)이다"
+    assert not np.array_equal(
+        np.quantile(column, RANK_QUANTILE_POINTS),
+        np.quantile(column, RANK_QUANTILE_POINTS, method="lower"),
+    ), "이 표본에서 두 방식이 같으면 앞 단언은 방식을 재지 않는다"
 
 
 # ── Q-6 묶음 가르기 ────────────────────────────────────────────────────────

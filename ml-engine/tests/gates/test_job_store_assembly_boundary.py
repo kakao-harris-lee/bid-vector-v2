@@ -90,6 +90,10 @@ _FS_MUTATION_SITES = frozenset(
         _JOURNAL_FILE_SOURCE,
         # 선재 — backtest 산출물 디렉터리 생성(저널과 무관). 자리가 늘면 이 집합이 붉어진다.
         "app/backtest_cli.py",
+        # 16H 측정 CLI — 제 산출물을 형제 임시 이름에 쓰고 `os.replace` 로 옮긴다(잘린 파일을
+        # 남기지 않으려고). 저널을 모른다 — job store 를 import 하지 않고 자리는 명령줄로 받은
+        # 출력 디렉터리뿐이며, 배타 생성(`xb`)으로 **그 자리를 먼저 차지한 뒤에만** 쓴다.
+        "app/fit_diagnosis_placement_cli.py",
     }
 )
 
