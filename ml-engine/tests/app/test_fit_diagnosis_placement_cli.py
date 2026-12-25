@@ -431,10 +431,16 @@ def test_the_write_itself_does_not_overwrite_an_existing_measurement(
     test 는 초록이다 — 쓰기 함수를 바로 불러 그 자리를 잰다."""
     target = tmp_path / _MEASUREMENT_FILE_NAME
     target.write_bytes(b"{}")
+    sibling = target.with_name(target.name + cli_module._PARTIAL_SUFFIX)
+    sibling.write_bytes(b"not mine")
     with pytest.raises(SystemExit) as excinfo:
         cli_module._write(target, b'{"a":1}')
     assert "MEASUREMENT_EXISTS" in _refusal(excinfo)
     assert target.read_bytes() == b"{}"
+    assert sibling.read_bytes() == b"not mine", (
+        "L-27 — 이 가지는 자리를 잡지 못했으므로 거둘 제 것이 없다"
+        " · 형제 이름은 남의 것이다"
+    )
 
 
 def test_the_write_leaves_no_sibling_behind(tmp_path: Path) -> None:

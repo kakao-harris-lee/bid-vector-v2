@@ -617,6 +617,26 @@ def test_an_agency_below_the_notice_floor_is_not_counted() -> None:
     assert spread.qualifying_agency_count == 1
 
 
+def test_the_agency_notice_count_counts_only_the_qualifying_agencies() -> None:
+    """L-27 — 기관 가름의 공고 수는 **기준에 든 기관의 것만** 센다.
+
+    산출물에 실리는 수다. 문턱 미만 기관의 공고까지 더하면 그 수에서 기준 밖 기관의 건수가
+    빠져 나온다 — 기준에 든 기관 수와 함께 읽으면 그렇다."""
+    short = AGENCY_NOTICE_FLOOR - 1
+    codes = [
+        f"A{index:04d}"
+        for index in range(AGENCY_COUNT_FLOOR)
+        for _ in range(AGENCY_NOTICE_FLOOR)
+    ] + ["B0000"] * short
+    matches = np.ones((len(CANDIDATE_GRIDS), len(codes)), dtype=bool)
+    spread = agency_spread(codes, matches=matches)
+    assert spread.qualifying_agency_count == AGENCY_COUNT_FLOOR
+    assert spread.notice_count == AGENCY_COUNT_FLOOR * AGENCY_NOTICE_FLOOR
+    assert len(codes) > AGENCY_COUNT_FLOOR * AGENCY_NOTICE_FLOOR, (
+        "기준 밖 공고가 없으면 이 판은 세는 자리를 가르지 못한다"
+    )
+
+
 def test_the_agency_bands_are_the_rates_the_contract_fixed() -> None:
     """위 두 단언이 읽는 띠가 계약의 수다 — 0.9 위가 높음, 0.1 아래가 낮음."""
     assert (AGENCY_HIGH_RATE, AGENCY_LOW_RATE) == (0.9, 0.1)
@@ -1684,9 +1704,17 @@ def test_a_mostly_population_carries_the_contract_share(
     """L-24 · J-3 — 「거의」는 계약의 몫(94%)이다. 몫을 바꾸면 이 눈금이 다른 섞임을 말한다.
 
     건수를 몫이 정수로 떨어지는 50 으로 잡아 비율이 몫과 **글자까지** 같다 — 그래야 몫을
-    옮기는 변이가 어림 안에 숨지 않는다."""
-    rates = _grid_rates(_built(name, count=50).discovery)
-    assert rates[major] == MIXTURE_MAJOR_SHARE, (name, rates)
+    옮기는 변이가 어림 안에 숨지 않는다.
+
+    **두 묶음을 다** 본다(L-27) — 발견 쪽만 보면 확인 쪽의 몫만 바꾸는 변이가 초록이고, 그때
+    Q-6 · Q-7 의 눈금이 다른 섞임을 말한다."""
+    population = _built(name, count=50)
+    for side, positions in (
+        (BundleSide.DISCOVERY, population.discovery),
+        (BundleSide.CONFIRMATION, population.confirmation),
+    ):
+        rates = _grid_rates(positions)
+        assert rates[major] == MIXTURE_MAJOR_SHARE, (name, side, rates)
 
 
 def test_the_calibration_reference_reads_the_discovery_bundle(
