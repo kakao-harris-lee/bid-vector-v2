@@ -112,6 +112,12 @@ class ArchitecturePolicy private constructor(
     val appAssemblyTier2Classes: List<String> get() = list("app.assembly.tier2-request-scoped-classes")
     val appAssemblyTier3Classes: List<String> get() = list("app.assembly.tier3-collection-classes")
 
+    /**
+     * M19/19E E-7 ⓗ — **요건을 읽는 production 자리**의 닫힌 집합. 항목은 `축->클래스` 쌍이고 축은
+     * `RequirementReadAxis` 의 이름이다(쌍이라 등재된 자리가 **새 축을 더 쥐는** 것도 붉어진다).
+     */
+    val requirementReadSites: List<Pair<String, String>> get() = pairs("app.requirement-read.sites")
+
     /** 면제 전체 — 대상 집합 등식의 다른 한쪽(세 층의 합). */
     val appAssemblyExemptClasses: List<String>
         get() = appAssemblyTier1Classes + appAssemblyTier2Classes + appAssemblyTier3Classes
