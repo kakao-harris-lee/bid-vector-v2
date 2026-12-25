@@ -162,3 +162,17 @@ G1 ~ G11 은 붉은 자리가 **그 축을 위해 세운 판**이다 — 인자 
 
 `one_price_per_bin` 을 16G 쪽으로 옮긴 뒤 같은 합성 스냅숏에서 진단 CLI 를 다시 돌렸다. 착수 base 와 마지막
 산출물 커밋의 `fit-diagnosis.json` 이 **`cmp` 로 같다**(11,533 바이트 · sha256 앞자리 `f23f6cd5`).
+
+## 16H-2 의 실행 (2026-12-25)
+
+- 실행 전 손 확인(J-5): `sha256sum ml-engine/policy/strategy-backtest-v2.yaml` · 16G 산출물의 `sha256sum` ·
+  `git diff --name-only <채점 트리>..HEAD -- ml-engine/policy` · `git diff --name-only <16H 의 base>..HEAD --
+  reports/evidence/m16/16f reports/evidence/m16/16g` — 지문 둘은 판정 보고와 16G 보고의 값과 같고 두 diff 는 빈
+  출력이다. 값은 `findings.md` 「실행과 입력 고정」에 있다. 호스트 점검(돌고 있는 빌드 0 · 메모리 · swap 여유)도 먼저 봤다.
+- cmd: `uv run python -m ml_engine.app.fit_diagnosis_placement_cli --snapshot-dir <주1> … --snapshot-dir <주7>
+  --backtest-policy policy/strategy-backtest-v2.yaml --diagnosis <16G 산출물> --output-dir <새 빈 디렉터리>` —
+  `ml-engine/` 에서, 스냅숏 `opening-week-2026-W41` ~ `W47` 일곱으로. 실행 자리는 머지 커밋의 깨끗한 체크아웃이다.
+- exit: 0
+- 핵심 결과: 표준 출력 한 줄(산출물 이름과 바이트 수). 재현 대조가 서서 산출물이 쓰였다. 한 번 돌았고 다시 돌리지 않았다.
+- 산출물 걷기: `document_mismatches(<산출물의 JSON>, PlacementMeasurement)` 한 번 — 어긋남 0 · 들르지 못한 레코드 0.
+- 문서 커밋의 게이트 결과(Kotlin `check`)는 PR 의 CI 와 조치 코멘트가 정본이다.
