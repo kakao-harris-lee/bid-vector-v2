@@ -1061,6 +1061,80 @@ def test_the_week_axis_is_folded_per_bundle_side(
     assert all(bucket.side is not None for bucket in week.buckets)
 
 
+def test_a_bundle_side_below_the_floor_withholds_the_week_axis(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """L-12(vr M-1) — 한 쪽 전체가 0 보다 크면서 하한에 못 미치면 공고일 주 축을 싣지 않는다.
+
+    ② 의 되풀이는 그 쪽에 더 합칠 묶음이 없어 하한에 이르지 못한다. 주 축을 그대로 실으면
+    군 전체의 비율에 건수를 곱한 수에서 다른 쪽 주들의 같은 수를 빼 그 쪽 한 건의 후보별
+    일치가 남는다 — 검증 레인이 산출물만으로 되살린 꼴이다. 두 쪽의 건수와 사유는 싣는다.
+
+    통제군은 같은 판에서 확인 쪽만 하한 위로 올린 것이다 — 그때는 주 축이 두 쪽 다 실린다
+    (걷기가 늘 일어나면 이 단언은 아무것도 말하지 않는다)."""
+    floor = 8
+    weeks = [
+        DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7 * step) for step in (4, 3, 2, 1)
+    ]
+    short = _week_blocks(weeks, block=10, confirmation=1)
+    placement = _placement(
+        _payloads(
+            "short-side",
+            _placed(
+                CandidateName.HALF_SPLIT_UPPER_HEAVY,
+                count=len(short),
+                rng=_rng("short-side"),
+            ),
+            half_width=_WIDE_HALF_WIDTH,
+            days=short,
+        ),
+        policy,
+        min_sample_count=floor,
+    )
+    week = {axis.axis: axis for axis in placement.axes}[PlacementAxisName.NOTICE_WEEK]
+    assert week.withheld is AxisWithholdReason.BUNDLE_SIDE_BELOW_FLOOR
+    assert week.buckets == ()
+    assert (placement.discovery_count, placement.confirmation_count) == (40, 1)
+    assert all(
+        bucket.side is None for axis in placement.axes for bucket in axis.buckets
+    ), "쪽을 가진 묶음이 실리면 그 쪽의 값을 빼기로 낼 재료가 남는다"
+
+
+def test_both_bundle_sides_above_the_floor_keep_the_week_axis(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """위 단언의 통제군 — 확인 쪽이 하한을 넘으면 주 축이 두 쪽 다 실린다."""
+    floor = 8
+    weeks = [
+        DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7 * step) for step in (4, 3, 2, 1)
+    ]
+    whole = _week_blocks(weeks, block=10, confirmation=10)
+    placement = _placement(
+        _payloads(
+            "whole-side",
+            _placed(
+                CandidateName.HALF_SPLIT_UPPER_HEAVY,
+                count=len(whole),
+                rng=_rng("whole-side"),
+            ),
+            half_width=_WIDE_HALF_WIDTH,
+            days=whole,
+        ),
+        policy,
+        min_sample_count=floor,
+    )
+    week = {axis.axis: axis for axis in placement.axes}[PlacementAxisName.NOTICE_WEEK]
+    assert week.withheld is None
+    assert {bucket.side for bucket in week.buckets} == set(BundleSide)
+
+
+def _week_blocks(weeks: Sequence[date], *, block: int, confirmation: int) -> list[date]:
+    """주마다 `block` 건씩 발견 쪽에 두고 확인 쪽에 `confirmation` 건을 둔 공고일 목록."""
+    return [day for day in weeks for _ in range(block)] + [
+        _CONFIRMATION_DAY
+    ] * confirmation
+
+
 def test_axis_members_flattens_both_sides() -> None:
     """두 쪽을 접은 결과가 한 줄로 펴져야 분할표의 행·열이 선다."""
     first = fold_buckets(_members([30, 25]), min_sample_count=20)

@@ -48,13 +48,16 @@ OTHER_BUCKET_VALUE: Final[str] = "OTHER"
 
 
 class AxisWithholdReason(StrEnum):
-    """업무구분 축을 싣지 않은 사유 — 닫힌 어휘다.
+    """축 하나를 싣지 않은 사유 — 닫힌 어휘다.
 
-    `SYMMETRIC_DIFFERENCE` 는 ③ 이 걸린 것이고, `SUBSET_PAIR_LIMIT_EXCEEDED` 는 묶음이 많아
-    짝을 **전부** 셀 수 없어 멈춘 것이다(L-9: 줄이지 않는다)."""
+    `SYMMETRIC_DIFFERENCE` 는 ③ 이 걸려 업무구분 축을 걷은 것이고,
+    `SUBSET_PAIR_LIMIT_EXCEEDED` 는 묶음이 많아 짝을 **전부** 셀 수 없어 멈춘 것이다
+    (L-9: 줄이지 않는다). `BUNDLE_SIDE_BELOW_FLOOR` 는 발견 · 확인 한 쪽 전체가 0 보다
+    크면서 하한에 못 미쳐 **공고일 주 축**을 걷은 것이다(J-2 ② 의 2026-12-25 갱신)."""
 
     SYMMETRIC_DIFFERENCE = "SYMMETRIC_DIFFERENCE"
     SUBSET_PAIR_LIMIT_EXCEEDED = "SUBSET_PAIR_LIMIT_EXCEEDED"
+    BUNDLE_SIDE_BELOW_FLOOR = "BUNDLE_SIDE_BELOW_FLOOR"
 
 
 @dataclass(frozen=True)
@@ -123,8 +126,13 @@ def fold_buckets(
     """② — 하한에 못 미치는 묶음을 「그 밖」으로 모은다.
 
     「그 밖」이 0 보다 크면서 하한에 못 미치면 가장 작은 묶음을 더 합친다(같은 수면 이름이
-    앞선 쪽). 더 합칠 묶음이 없으면 멈춘다 — 그때 「그 밖」이 그 쪽 전체이고, 건수만 실리므로
-    차분의 재료가 되지 않는다. `members` 는 한 쪽의 묶음들이므로 「그 밖」의 쪽도 그 쪽이다."""
+    앞선 쪽). 더 합칠 묶음이 없으면 멈춘다 — 그때 「그 밖」이 그 쪽 전체다.
+
+    **그 꼴은 건수만 싣는 것으로 닫히지 않는다**: 군 전체의 비율이 함께 실리므로 다른 쪽의
+    묶음들을 빼면 그 쪽의 값이 남는다. 그래서 축을 싣는 쪽이 그 군의 공고일 주 축을 통째로
+    걷는다(J-2 ② 의 2026-12-25 갱신 · `AxisWithholdReason.BUNDLE_SIDE_BELOW_FLOOR`).
+
+    `members` 는 한 쪽의 묶음들이므로 「그 밖」의 쪽도 그 쪽이다."""
     kept = [item for item in members if len(item.rows) >= min_sample_count]
     folded = [item for item in members if len(item.rows) < min_sample_count]
     while folded and sum(len(item.rows) for item in folded) < min_sample_count and kept:

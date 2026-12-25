@@ -29,6 +29,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_axes import (
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets import (
     AgencySpread,
+    AxisWithholdReason,
     BucketMembers,
     PlacementAxis,
     agency_spread,
@@ -330,9 +331,23 @@ def _axes(
             weeks,
             positions=group.positions,
             matches=matches,
-            withheld=None,
+            withheld=_short_bundle_side(group, floor),
         ),
     )
+
+
+def _short_bundle_side(group: GroupInput, floor: int) -> AxisWithholdReason | None:
+    """J-2 ② 의 2026-12-25 갱신 — 한 쪽 전체가 0 보다 크면서 하한에 못 미치면 그 군의
+    공고일 주 축을 싣지 않는다.
+
+    그 쪽에는 「그 밖」에 더 합칠 묶음이 없어 ② 의 되풀이가 하한에 이르지 못한다. 그때
+    「그 밖」은 그 쪽 전체이고, 군 전체의 비율이 함께 실리므로 **다른 쪽의 주들을 빼면** 그
+    쪽의 후보별 일치가 남는다. 두 쪽의 건수와 이 사실은 그대로 싣는다(건수는
+    `GroupPlacement` 의 칸이고 사실은 이 사유다)."""
+    counts = (int(group.discovery.sum()), int((~group.discovery).sum()))
+    if any(0 < count < floor for count in counts):
+        return AxisWithholdReason.BUNDLE_SIDE_BELOW_FLOOR
+    return None
 
 
 def _division_members(group: GroupInput) -> tuple[BucketMembers, ...]:
