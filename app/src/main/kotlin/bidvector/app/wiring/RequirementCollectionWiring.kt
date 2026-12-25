@@ -1,11 +1,14 @@
 package bidvector.app.wiring
 
-import bidvector.adapters.evaluation.JdbcOpenCandidateWindow
+import bidvector.adapters.evaluation.NarrowedOpenCandidateWindow
+import bidvector.adapters.evaluation.OpenedCandidateWindow
 import bidvector.adapters.koneps.KonepsLicenseLimitDocumentSource
 import bidvector.adapters.koneps.KonepsSourceConfig
 import bidvector.adapters.qualification.JdbcRequirementStore
 import bidvector.adapters.requirement.KonepsRequirementSource
 import bidvector.adapters.snapshot.RunStateDirectory
+import bidvector.app.collection.CandidateNarrowingOpener
+import bidvector.app.collection.CandidateNarrowingShape
 import bidvector.app.collection.CollectionLog
 import bidvector.app.collection.CollectionTermination
 import bidvector.app.collection.KonepsCredentialProperties
@@ -24,7 +27,9 @@ import bidvector.workflow.collection.RequirementCandidatePort
 import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
+import bidvector.workflow.notificationinbox.NotificationAudiencePort
 import bidvector.workflow.strategy.Clock
+import bidvector.workflow.strategy.StrategyReader
 import org.slf4j.LoggerFactory
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty
 import org.springframework.boot.context.properties.EnableConfigurationProperties
@@ -34,6 +39,7 @@ import org.springframework.context.annotation.Import
 import java.net.URI
 import java.nio.file.Path
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
 import javax.sql.DataSource
@@ -151,18 +157,25 @@ open class RequirementCollectionWiring {
      *
      * 꽂는 자리가 배선인 것은 층 계약 때문이다 — 읽기 클래스는 `adapters.evaluation` 에 살고 그
      * 패키지는 `workflow.collection` 을 이름으로 부르지 못한다. 둘을 함께 보는 층이 여기다.
+     *
+     * **M19/19E — 전략 읽기 포트와 청중 포트를 그 클래스에 넘긴다**(E-3 · E-6). 여기서 그 둘을
+     * **부르지 않는다**: 읽는 일은 run 안에서 일어나야 하고(E-5) 이 메서드는 기동 시각에 돈다.
+     * 넘기는 두 빈은 평가 커밋 배선이 쥐는 그 빈들이고, 새 DB 권한이 아니다 — 이 프로세스는 오늘도
+     * 같은 접속으로 그 표들을 읽을 수 있다. 반환 타입이 구체 클래스인 것은 **한 instance 가 두
+     * 자리에 서기** 때문이다(걷기의 이음매와 여는 자리) — 둘을 다른 빈으로 두면 창을 두 번 열거나
+     * 열지 않은 창에서 쪽을 읽는 조립이 가능해진다.
      */
     @Bean
     open fun requirementCandidatePort(
         properties: RequirementCollectionProperties,
         dataSource: DataSource,
+        strategyReader: StrategyReader,
+        notificationAudiencePort: NotificationAudiencePort,
         clock: Clock,
-    ): RequirementCandidatePort {
-        val window = JdbcOpenCandidateWindow(dataSource)
+    ): RequirementCollectionCandidates {
+        val narrowed = NarrowedOpenCandidateWindow(dataSource, strategyReader, notificationAudiencePort)
         return RequirementCollectionCandidates(
-            // 서명이 정확히 같아 메서드 참조 하나다 — 람다로 감싸면 창의 두 끝을 부르는 이름이 사는
-            // 자리가 하나 더 생긴다(cr r1 NIT).
-            window = RequirementCollectionCandidates.Window(window::noticeIds),
+            window = { openedWindowOf(narrowed.open()) },
             clock = clock,
             deadlineWindow = Duration.ofDays(properties.deadlineWindowDays),
             pageSize = properties.pageSize,
@@ -206,6 +219,7 @@ open class RequirementCollectionWiring {
     @Bean
     open fun requirementCollectionRunner(
         useCase: CollectRequirementsUseCase,
+        narrowing: CandidateNarrowingOpener,
         properties: RequirementCollectionProperties,
         requirementRunState: RunStateDirectory,
         termination: CollectionTermination,
@@ -213,6 +227,7 @@ open class RequirementCollectionWiring {
         val logger = LoggerFactory.getLogger(RequirementCollectionRunner::class.java)
         return RequirementCollectionRunner(
             useCase,
+            narrowing,
             properties.callsPerDay,
             requirementRunState,
             CollectionLog { logger.info(it) },
@@ -220,6 +235,34 @@ open class RequirementCollectionWiring {
         )
     }
 }
+
+/**
+ * 열린 창을 걷기 이음매의 꼴로 옮긴다 — **수 넷과 쪽 읽기뿐**이다(M19/19E E-9 의 표면).
+ *
+ * 옮기는 자리가 여기인 것은 층이다: `adapters.evaluation` 은 `app.collection` 의 타입을 이름으로
+ * 부르지 못하고, `app.collection` 은 창을 읽는 구체 클래스를 쥐지 않는다. 둘을 함께 보는 층이 배선
+ * 하나이고, 그래서 그 경계를 지나는 값이 무엇인지가 이 함수 하나에 적힌다.
+ */
+private fun openedWindowOf(opened: OpenedCandidateWindow): RequirementCollectionCandidates.Window.Opened =
+    object : RequirementCollectionCandidates.Window.Opened {
+        override val shape =
+            CandidateNarrowingShape(
+                accounts = opened.accountsRead,
+                narrowed = opened.narrowedAccounts,
+                fullScan = opened.fullScanAccounts,
+                admitsNothing = opened.admitsNothingAccounts,
+            )
+
+        // 서명이 정확히 같아 메서드 참조로 족하지만, 창의 두 끝을 부르는 이름이 양쪽에서 같은지를
+        // 사람이 읽을 수 있도록 인자를 그대로 적는다(이음매 쪽은 `toInclusive`, 어댑터 쪽은
+        // `deadlineAtOrBefore` 로 같은 끝을 말한다).
+        override fun noticeIds(
+            asOf: Instant,
+            toInclusive: Instant,
+            page: Int,
+            size: Int,
+        ): List<NoticeId> = opened.noticeIds(asOf, toInclusive, page, size)
+    }
 
 /**
  * **붙은 달이 기동 날짜를 담지 않으면 기동을 거부한다**(M17/17I 라운드 4 · Codex r3 high).

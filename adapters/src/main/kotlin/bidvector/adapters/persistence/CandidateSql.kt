@@ -23,12 +23,12 @@ internal object CandidateSql {
      * 변환은 쓰지 않는다(CHECK 밖 값에서 질의가 서는 실패를 만들지 않는다).
      *
      * 바깥 참조가 `notice.notice_number` 인 것은 **보간 자리가 모두 별칭 없는 `notice`** 이기
-     * 때문이다(오늘 셋 — [selectOpenCandidates] 의 계수 쪽·목록 쪽과 [SELECT_OPEN_CANDIDATE_WINDOW]).
+     * 때문이다(오늘 셋 — [selectOpenCandidates] 의 계수 쪽·목록 쪽과 [selectOpenCandidateWindow]).
      * 운영에서 잰 실행 계획은 **목록 꼴의 것**이고 PK 의 `Index Only Scan` 을 쓰는 anti join 이다
      * (18C C0 §G-1). 계수 꼴(§G-2)의 운영 계획은 재지 않았다 — 다음 census 가 낸다.
      *
      * 상한·정렬은 이 상수의 성질이 **아니다** — [selectOpenCandidates] 와
-     * [SELECT_OPEN_CANDIDATE_WINDOW] 가 각자 든다(cr L-4).
+     * [selectOpenCandidateWindow] 가 각자 든다(cr L-4).
      */
     const val OPEN_CANDIDATE_PREDICATE =
         """
@@ -57,12 +57,18 @@ internal object CandidateSql {
      * 정렬은 결정적이고 **마감이 가까운 쪽부터**다(D-5) — 하루 몫이 마감이 임박한 공고에 먼저
      * 쓰인다. 동률은 공고번호·차수가 깨므로 쪽 경계가 같은 마감의 행 가운데를 지나도 겹침·빈틈이
      * 없다. 쪽은 `LIMIT`·`OFFSET` 이다.
+     *
+     * **M19/19E E-1 — [keptExpression] 이 더해진다.** 계정마다의 사전 거르기를 OR 로 이은 조각이고,
+     * 식을 짓는 자리는 평가 후보 질의가 쓰는 그 자리다(요건 수집용으로 다시 적지 않는다 — E-2 ·
+     * E-10). 거르기를 **질의에서** 하는 이유는 걷기의 끝 술어다: 쪽 안에서 거르면 통째로 걸러진
+     * 쪽 하나가 그 run 을 끊는다(E-4). 보간 자리는 `deadline_at <= ?` **뒤**다 — 바인드 차례가 곧
+     * 질의의 `?` 차례이므로 낱말 배열은 창의 두 끝 뒤, 쪽 인자 앞에 든다.
      */
-    const val SELECT_OPEN_CANDIDATE_WINDOW =
+    fun selectOpenCandidateWindow(keptExpression: String): String =
         """
         SELECT notice_number, notice_round
         FROM notice
-        WHERE $OPEN_CANDIDATE_PREDICATE AND deadline_at <= ?
+        WHERE $OPEN_CANDIDATE_PREDICATE AND deadline_at <= ? AND ($keptExpression)
         ORDER BY deadline_at ASC, notice_number ASC, notice_round ASC
         LIMIT ? OFFSET ?
         """

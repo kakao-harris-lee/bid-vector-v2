@@ -22,6 +22,7 @@ private const val REQUIREMENT_RUN_LABEL = "requirement-collection"
  */
 class RequirementCollectionRunner(
     private val useCase: CollectRequirementsUseCase,
+    private val narrowing: CandidateNarrowingOpener,
     private val callsPerRun: Int,
     private val runState: RunStateDirectory,
     private val log: CollectionLog,
@@ -38,9 +39,15 @@ class RequirementCollectionRunner(
         termination.terminate(exitCode.value)
     }
 
+    /**
+     * **여는 걸음이 이 구간 안에 있다**(M19/19E E-5 · E-8 · E-9). 청중과 전략의 읽기는 실패할 수
+     * 있으므로 그 실패가 아래 `catch` 를 지나야 닫힌 사유 어휘의 실패 줄이 서고, 그 run 은 호출 0 으로
+     * 끝난다. 꼴 줄은 **연 뒤에** 나가므로 읽기가 실패한 run 에는 시작 줄과 실패 줄만 남는다.
+     */
     @Suppress("TooGenericExceptionCaught")
     private fun sweepOrFail(): RequirementCollectionReport =
         try {
+            log.write(requirementShapeLine(narrowing.open()))
             useCase.collect(callsPerRun)
         } catch (failure: Exception) {
             // 원 예외를 잇지 않는다(형제 갈래와 같은 규율) — SQL 메시지에 행 값이, 전송 예외에 요청
@@ -52,6 +59,21 @@ class RequirementCollectionRunner(
 }
 
 internal fun requirementStartLine(callsPerRun: Int): String = "$REQUIREMENT_RUN_LABEL start callsPerRun=$callsPerRun"
+
+/**
+ * **꼴 줄**(M19/19E E-9) — 후보를 좁히는 재료의 모양을 run 머리에 수로 적는다.
+ *
+ * 시작 줄과 마침 줄을 바꾸지 않고 **제 줄**로 세운 이유는 둘 다 읽는 쪽이 있기 때문이다(운영 가드
+ * 검사가 시작 줄을 표본으로 들고, 운영 래퍼가 마침 줄을 읽는다). 이 줄이 싣는 것은
+ * [CandidateNarrowingShape] 의 **수 넷**뿐이다 — 낱말도 계정 키도 계정별 가름도 없고, 입력 타입이
+ * 그 셋을 아예 나르지 않으므로 여기서 새는 값은 구조적으로 없다.
+ *
+ * 쓰는 쪽이 러너인 것은 층이다 — 창을 읽는 클래스는 `adapters.evaluation` 에 살고 그 패키지는 이
+ * 층의 로그 타입을 이름으로 부르지 못한다.
+ */
+internal fun requirementShapeLine(shape: CandidateNarrowingShape): String =
+    "$REQUIREMENT_RUN_LABEL narrowing accounts=${shape.accounts} narrowed=${shape.narrowed} " +
+        "fullScan=${shape.fullScan} admitsNothing=${shape.admitsNothing}"
 
 /**
  * 마침 줄 — **이 줄이 대응률 측정이다**(D-8 · 첫 실 run). 계수는 전부

@@ -220,7 +220,7 @@ class RequirementCandidateCensusParityTest : PersistenceTestSupport() {
         val collected = mutableListOf<NoticeId>()
         var page = 0
         while (true) {
-            val read = window.noticeIds(now, upperBound, page, PAGE)
+            val read = window.noticeIds(now, upperBound, page, PAGE, unnarrowedWindowFragment())
             if (read.isEmpty()) return collected
             collected += read
             page += 1

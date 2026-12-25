@@ -12,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
 import org.slf4j.LoggerFactory
 import java.net.URLEncoder
@@ -134,6 +135,17 @@ class RequirementCollectionE2ETest {
         private val database = E2EDatabase("bidvector_requirement_e2e_test")
 
         private val dataSource: DataSource get() = database.dataSource
+
+        /**
+         * 좁히기가 읽는 계정 하나 — **전건 갈래**다(감시 규칙이 있으되 내릴 축이 없어 질의가 좁혀지지
+         * 않는다). 이 class 가 재는 것은 적재와 건너뜀이므로 후보 집합이 19B 의 것 그대로여야 한다
+         * (M19/19E E-7 ⓒ 의 E2E 쪽 — 좁히기가 이 하네스의 답을 바꾸지 않는다는 증인이기도 하다).
+         */
+        @BeforeAll
+        @JvmStatic
+        fun seedAudience() {
+            seedNarrowingAccount(dataSource, "requirement-e2e", excludeKeywordTerms = listOf(ABSENT_TERM))
+        }
 
         @AfterAll
         @JvmStatic
@@ -390,3 +402,6 @@ class RequirementCollectionE2ETest {
             .filter { it.isNotBlank() }
             .toSet()
 }
+
+/** 어느 공고에도 없는 낱말 — 제외 축만 가진 전략이 **전건 갈래**가 되는 것이 이 값의 전부다. */
+private const val ABSENT_TERM = "어떤-공고에도-없는-낱말"
