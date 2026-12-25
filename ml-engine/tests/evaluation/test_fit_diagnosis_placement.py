@@ -275,6 +275,26 @@ def test_the_read_grid_recovers_the_planted_cell_edges(name: CandidateName) -> N
     assert np.allclose(read, planted[1:-1], atol=0.01)
 
 
+def test_the_cell_boundaries_interpolate_between_order_statistics() -> None:
+    """J-1 — 분위수 방식은 16G 의 것(선형 보간)이다.
+
+    보간하지 않는 방식(`lower` 등)으로 바꾸면 경계가 **관측값 하나에 붙는다** — 그때 Q-6 이
+    싣는 경계가 어느 공고의 가격 그 자체가 되어, 집계만 싣는다는 규칙(J-2)이 경계 칸에서
+    깨진다. 그래서 이 축은 fidelity 가 아니라 출력 규칙의 문제이기도 하다.
+
+    네 값과 네 칸으로 잰다 — 두 방식의 답이 세 경계 가운데 둘에서 갈리는 가장 작은 판이다."""
+    positions = np.asarray([[0.0, 0.5, 0.5, 1.0]])
+    read = cell_boundaries(positions, bin_count=4)
+    assert read.tolist() == [0.375, 0.5, 0.625]
+    assert np.quantile(
+        positions.reshape(-1), [0.25, 0.5, 0.75], method="lower"
+    ).tolist() == [
+        0.0,
+        0.5,
+        0.5,
+    ], "통제군 — 두 방식이 갈리지 않는 판이면 이 단언은 방식을 재지 못한다"
+
+
 def test_the_read_grid_does_not_recover_a_grid_that_was_not_planted() -> None:
     """위 단언의 음성 대조 — 층화 없는 모집단의 분위수는 **고른 격자**이므로, 갈린 격자의
     경계와는 멀다(단언이 어느 격자에나 맞는 것이 아니다)."""
