@@ -18,7 +18,7 @@ from collections.abc import Sequence
 from datetime import date, timedelta
 from math import ceil
 from pathlib import Path
-from typing import Any, Final, get_args, get_origin, get_type_hints
+from typing import Any, Final, get_args, get_type_hints
 
 import numpy as np
 import pytest
@@ -2133,112 +2133,168 @@ def _reachable_records(root: type) -> set[type]:
     return seen
 
 
-def _shaped_fields(root: type) -> tuple[frozenset[_Field], frozenset[_Field]]:
-    """출력 트리의 칸을 **꼴**로 가른다 — 문자열을 나르는 칸과 묶음 칸.
+def _output_fields(root: type) -> frozenset[_Field]:
+    """출력 트리에 닿는 레코드의 `(레코드, 칸)` **전부**(L-21).
 
-    이름이 아니라 꼴로 닫는 사유(L-17): 같은 값을 다른 이름으로 실으면 금지 이름 집합을
-    지난다(`top_agency` · 공고마다 한 줄인 `member_rows` — 검증 레인이 둘 다 초록으로
-    통과시켰다). 꼴로 세면 **칸이 하나 생기는 순간** 아래 등식이 깨지고, 그 칸이 집계인지
-    건별 값인지 사람이 한 번 보게 된다."""
-    strings: set[_Field] = set()
-    sequences: set[_Field] = set()
-    for record in _reachable_records(root):
-        for name, annotation in get_type_hints(record).items():
-            parts = _flattened(annotation)
-            if any(isinstance(part, type) and issubclass(part, str) for part in parts):
-                strings.add((record.__name__, name))
-            if any(get_origin(part) is tuple for part in parts):
-                sequences.add((record.__name__, name))
-    return frozenset(strings), frozenset(sequences)
+    꼴을 열거하지 않는다. 앞 판은 문자열 칸과 묶음 칸 두 바구니였고, 그래서 금지 이름의
+    다수인 스칼라(금액 · 날)가 그 축의 눈 밖에 났다. 매핑 · 집합 · 느슨한 annotation 의 칸도
+    두 바구니 밖이었다. 전 칸을 닫힌 목록과 등식으로 맞대면 **칸이 하나 생기는 순간** 붉고,
+    그 칸이 집계인지 건별 값인지 사람이 한 번 보게 된다."""
+    return frozenset(
+        (record.__name__, name)
+        for record in _reachable_records(root)
+        for name in get_type_hints(record)
+    )
 
 
-_STRING_FIELDS: Final[frozenset[_Field]] = frozenset(
+_OUTPUT_FIELDS: Final[frozenset[_Field]] = frozenset(
     {
-        # 닫힌 어휘(StrEnum) — 값의 가짓수가 타입에 적혀 있다.
         ("AgencyCandidateSplit", "candidate"),
+        ("AgencyCandidateSplit", "high_count"),
+        ("AgencyCandidateSplit", "low_count"),
+        ("AgencyCandidateSplit", "middle_count"),
+        ("AgencySpread", "candidates"),
+        ("AgencySpread", "notice_count"),
+        ("AgencySpread", "qualifying_agency_count"),
+        ("Calibration", "candidate_partition"),
+        ("Calibration", "candidate_rates"),
+        ("Calibration", "combination_reference"),
+        ("Calibration", "confirmation_count"),
+        ("Calibration", "discovery_count"),
+        ("Calibration", "neighbour_overlap"),
         ("Calibration", "population"),
+        ("Calibration", "position_tolerance"),
+        ("Calibration", "read_grid"),
+        ("CandidatePartition", "multiple_match_count"),
+        ("CandidatePartition", "no_match_count"),
+        ("CandidatePartition", "single_match_counts"),
         ("CandidateRate", "candidate"),
+        ("CandidateRate", "rate"),
+        ("Comparison", "groups"),
+        ("Comparison", "matches"),
+        ("Comparison", "policy_checksum_matches"),
+        ("Comparison", "policy_version_matches"),
+        ("Comparison", "snapshot_anchors_match"),
+        ("DensitySummary", "bin_proportions"),
+        ("DensitySummary", "cell_boundaries"),
+        ("DensitySummary", "outside_range_price_count"),
+        ("DensitySummary", "price_count"),
         ("GroupComparison", "issue"),
         ("GroupComparison", "kind"),
+        ("GroupComparison", "measured"),
+        ("GroupComparison", "recorded"),
+        ("GroupPlacement", "absent_count"),
+        ("GroupPlacement", "agencies"),
+        ("GroupPlacement", "axes"),
+        ("GroupPlacement", "calibration"),
+        ("GroupPlacement", "candidate_partition"),
+        ("GroupPlacement", "candidate_rates"),
+        ("GroupPlacement", "confirmation_count"),
+        ("GroupPlacement", "density"),
+        ("GroupPlacement", "discovery_count"),
         ("GroupPlacement", "kind"),
+        ("GroupPlacement", "misfits"),
+        ("GroupPlacement", "neighbour_overlap"),
+        ("GroupPlacement", "notice_count"),
+        ("GroupPlacement", "price_count_mismatch_count"),
+        ("GroupPlacement", "rank_positions"),
+        ("GroupPlacement", "read_grid"),
+        ("GroupPlacement", "references"),
         ("GroupPlacement", "references_absent_reason"),
+        ("MisfitSummary", "distance_far_price_count"),
+        ("MisfitSummary", "distance_middle_price_count"),
+        ("MisfitSummary", "distance_near_price_count"),
+        ("MisfitSummary", "many_stray_rank_count"),
+        ("MisfitSummary", "notice_count"),
+        ("MisfitSummary", "one_stray_rank_count"),
+        ("MisfitSummary", "other_candidate_match_count"),
+        ("MisfitSummary", "two_stray_rank_count"),
+        ("MisfitSummary", "widened_match_count"),
         ("PlacementAxis", "axis"),
+        ("PlacementAxis", "buckets"),
         ("PlacementAxis", "withheld"),
+        ("PlacementBucket", "candidate_rates"),
+        ("PlacementBucket", "folded_bucket_count"),
+        ("PlacementBucket", "minimum_neighbour_overlap"),
+        ("PlacementBucket", "notice_count"),
         ("PlacementBucket", "side"),
-        ("ReferenceDistance", "candidate"),
-        ("ReferenceDistance", "reference"),
-        # 날 문자열 — 묶음의 축 값 하나와 실행의 지문이다. 공고 · 기관 · 상호 · 금액을 나르는
-        # 칸은 **없다**(묶음 값은 업무구분 코드이거나 주 표지이고, 실리는 묶음은 하한 이상이다).
         ("PlacementBucket", "value"),
+        ("PlacementMeasurement", "admitted_count"),
+        ("PlacementMeasurement", "comparison"),
         ("PlacementMeasurement", "discovery_last_notice_day"),
+        ("PlacementMeasurement", "excluded_count"),
+        ("PlacementMeasurement", "groups"),
+        ("PlacementMeasurement", "match_tolerance_won"),
         ("PlacementMeasurement", "period_end"),
         ("PlacementMeasurement", "period_start"),
         ("PlacementMeasurement", "policy_checksum"),
         ("PlacementMeasurement", "policy_version"),
         ("PlacementMeasurement", "schema_version"),
+        ("PlacementMeasurement", "snapshots"),
+        ("PlacementValues", "edge_touching_count"),
+        ("PlacementValues", "notice_count"),
+        ("PlacementValues", "one_per_bin_rate"),
+        ("RankPosition", "mean"),
+        ("RankPosition", "quantiles"),
+        ("RankPosition", "rank"),
+        ("RankPosition", "standard_deviation"),
+        ("ReadGrid", "boundaries"),
+        ("ReadGrid", "confirmation_rate"),
+        ("ReadGrid", "discovery_rate"),
+        ("ReferenceDistance", "candidate"),
+        ("ReferenceDistance", "ks_statistic"),
+        ("ReferenceDistance", "mean_difference"),
+        ("ReferenceDistance", "reference"),
+        ("SnapshotAnchor", "row_count"),
         ("SnapshotAnchor", "rows_sha256"),
         ("SnapshotAnchor", "sample_list_sha256"),
         ("SnapshotAnchor", "snapshot_id"),
     }
 )
-"""출력 트리에서 문자열을 나르는 칸 **전부**(L-10 · L-17)."""
+"""산출물 트리의 칸 **전부**. 이 목록이 L-10 · L-21 의 등식 한쪽이고, 금지 이름 축의 모집단도
+이것이다.
 
-_SEQUENCE_FIELDS: Final[frozenset[_Field]] = frozenset(
-    {
-        # 길이가 **계약 또는 정책의 수**에서 나오는 묶음 — 분위수 일곱 · 후보 넷 · 모집단
-        # 열셋 · 기준 여섯 · 등분 칸 · 구간 수와 그 하나 앞.
-        ("AgencySpread", "candidates"),
-        ("Calibration", "candidate_rates"),
-        ("Calibration", "neighbour_overlap"),
-        ("CandidatePartition", "single_match_counts"),
-        ("DensitySummary", "bin_proportions"),
-        ("DensitySummary", "cell_boundaries"),
-        ("GroupPlacement", "calibration"),
-        ("GroupPlacement", "candidate_rates"),
-        ("GroupPlacement", "neighbour_overlap"),
-        ("GroupPlacement", "rank_positions"),
-        ("GroupPlacement", "references"),
-        ("PlacementBucket", "candidate_rates"),
-        ("RankPosition", "quantiles"),
-        ("ReadGrid", "boundaries"),
-        # 길이가 **자료**에서 나오는 묶음 — 군 둘 · 스냅숏 수 · 축 둘 · 묶음 수. 어느 것도
-        # 공고 수가 아니다(공고마다 한 줄인 묶음이 있으면 그것이 건별 값이다).
-        ("Comparison", "groups"),
-        ("GroupPlacement", "axes"),
-        ("PlacementAxis", "buckets"),
-        ("PlacementMeasurement", "groups"),
-        ("PlacementMeasurement", "snapshots"),
-    }
-)
-"""출력 트리의 묶음 칸 **전부**(L-10 · L-17)."""
+세 가지가 이 목록을 읽으면 선다. 공고 키 해시 · 수요기관 코드 · 상호 · 금액 · 날을 나르는 칸이
+**없다**(문자열 칸은 닫힌 어휘이거나 실행의 지문이거나 묶음의 축 값이고, 축 값은 업무구분
+코드이거나 주 표지이며 실리는 묶음은 하한 이상이다). 묶음 칸의 길이는 계약 · 정책의 수(분위수
+일곱 · 후보 넷 · 모집단 열셋 · 기준 여섯 · 등분 칸)이거나 자료의 수(군 둘 · 스냅숏 · 축 둘 ·
+묶음 수)이고 공고 수가 아니다. 나머지는 수와 비율이며 넷째 자리로 싣는다."""
 
 
-def test_the_output_records_have_no_per_notice_field() -> None:
-    """L-10 — 금지 이름은 **열거가 아니라 생성**이다. 공고 하나를 나르는 타입의 칸 전부가
-    출력 레코드 트리에 없어야 한다."""
+def _per_notice_names() -> frozenset[str]:
+    """공고 하나를 나르는 타입의 칸 이름 **전부** — 금지 집합은 열거가 아니라 생성이다."""
     from ml_engine.evaluation.backtest.exclusions import AdmittedNotice
     from ml_engine.evaluation.backtest.observations import (
         NoticeObservation,
         OpeningOutcome,
     )
 
-    forbidden = (
+    return (
         frozenset(info.name for info in dataclasses.fields(AdmittedNotice))
         | frozenset(info.name for info in dataclasses.fields(NoticeObservation))
         | frozenset(info.name for info in dataclasses.fields(OpeningOutcome))
     ) - {"notice_count"}
-    names = {name for _, name in _shaped_fields(PlacementMeasurement)[0]} | {
-        name for _, name in _shaped_fields(PlacementMeasurement)[1]
-    }
+
+
+def test_the_output_records_have_no_per_notice_field() -> None:
+    """L-10 — 금지 이름은 **열거가 아니라 생성**이다. 공고 하나를 나르는 타입의 칸 전부가
+    출력 레코드 트리에 없어야 한다."""
+    forbidden = _per_notice_names()
+    names = {name for _, name in _output_fields(PlacementMeasurement)}
     assert names, "필드를 하나도 찾지 못했다 — 전수가 헛돈다"
     assert not (names & forbidden), sorted(names & forbidden)
+    assert "planned_price" in forbidden, (
+        "금지 집합이 금액 칸을 잃으면 아래 양성 대조가 공허해진다"
+    )
 
 
-def test_the_output_fields_are_the_shapes_the_contract_allows() -> None:
-    """L-17 — 문자열 칸과 묶음 칸이 닫힌 목록과 **같다**(들어 있는지가 아니라 같은지)."""
-    strings, sequences = _shaped_fields(PlacementMeasurement)
-    assert strings == _STRING_FIELDS, sorted(strings ^ _STRING_FIELDS)
-    assert sequences == _SEQUENCE_FIELDS, sorted(sequences ^ _SEQUENCE_FIELDS)
+def test_the_output_fields_are_the_fields_the_contract_allows() -> None:
+    """L-21 — 출력 트리의 칸 **전수**가 닫힌 목록과 같다(들어 있는지가 아니라 같은지).
+
+    꼴로 가르지 않는다 — 스칼라 · 매핑 · 집합 · 느슨한 annotation 의 칸도 같은 등식에
+    든다(cr H-1' · M-1')."""
+    fields = _output_fields(PlacementMeasurement)
+    assert fields == _OUTPUT_FIELDS, sorted(fields ^ _OUTPUT_FIELDS)
 
 
 def test_the_record_census_covers_every_output_dataclass() -> None:
@@ -2251,10 +2307,15 @@ def test_the_record_census_covers_every_output_dataclass() -> None:
 
 @dataclasses.dataclass(frozen=True)
 class _PlantedRecord:
-    """양성 대조용 — 등재되지 않은 레코드이고 건별 값을 나르는 꼴이다."""
+    """양성 대조용 — 등재되지 않은 레코드이고 건별 값을 네 꼴로 나른다.
+
+    꼴마다 다른 축이 잡아야 한다: 문자열 · 묶음은 앞 판도 보았고, **금지 이름의 스칼라**와
+    **매핑**이 앞 판의 눈 밖이던 둘이다(cr H-1' · M-1')."""
 
     top_agency: str
     member_rows: tuple[int, ...]
+    planned_price: float
+    member_rows_by_rank: dict[int, int]
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2264,17 +2325,27 @@ class _PlantedMeasurement:
     groups: tuple[_PlantedRecord, ...]
 
 
-def test_the_census_and_the_shape_lists_see_a_planted_record() -> None:
-    """양성 대조 — 트리에 붙었는데 등재되지 않은 레코드가 **보인다**(cr H-1 · M-4 · vr M-4).
+def test_the_census_sees_a_planted_record_on_every_axis() -> None:
+    """양성 대조 — 트리에 붙었는데 등재되지 않은 레코드와 그 네 칸이 **각 축에서** 보인다.
 
-    앞 판은 모집단이 등재 목록 자신이라 이 꼴이 통째로 초록이었다: 등재하지 않은 레코드는
-    찾아지지 않으므로 도달 집합이 그대로이고, 그 가지의 칸도 들여다보지 않았다."""
+    앞 판은 (ⓐ) 모집단이 등재 목록 자신이라 레코드 축이 통째로 초록이었고(cr H-1), 그 다음
+    판은 (ⓑ) 칸 축의 모집단이 두 꼴뿐이라 금액 이름의 스칼라와 매핑이 샜다(cr H-1' · M-1')."""
     planted = _reachable_records(_PlantedMeasurement)
     assert _PlantedRecord in planted
     assert planted - set(RECORD_TYPES) == {_PlantedMeasurement, _PlantedRecord}
-    strings, sequences = _shaped_fields(_PlantedMeasurement)
-    assert ("_PlantedRecord", "top_agency") in strings - _STRING_FIELDS
-    assert ("_PlantedRecord", "member_rows") in sequences - _SEQUENCE_FIELDS
+
+    fields = _output_fields(_PlantedMeasurement)
+    assert fields - _OUTPUT_FIELDS == {
+        ("_PlantedMeasurement", "groups"),
+        ("_PlantedRecord", "top_agency"),
+        ("_PlantedRecord", "member_rows"),
+        ("_PlantedRecord", "planned_price"),
+        ("_PlantedRecord", "member_rows_by_rank"),
+    }, "칸 축이 네 꼴 가운데 하나라도 놓치면 그 꼴이 등식을 지난다"
+
+    assert "planned_price" in _per_notice_names() & {name for _, name in fields}, (
+        "금지 이름 축의 모집단이 스칼라 칸을 보지 못하면 금액이 그 축 밖이다"
+    )
 
 
 def test_no_published_sequence_is_as_long_as_the_notice_count(
