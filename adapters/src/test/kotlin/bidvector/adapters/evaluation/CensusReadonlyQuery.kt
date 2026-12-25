@@ -3,6 +3,7 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.PersistenceTestSupport
 import java.nio.file.Path
 import java.sql.Connection
+import java.sql.ResultSet
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -112,20 +113,51 @@ internal fun censusSqlPath(property: String): Path =
     )
 
 /**
+ * 조사 질의가 내는 줄 하나 — 세 칸 전부(19E-0 G-5).
+ *
+ * 셋째 칸이 필요한 이유는 그 칸이 **단언 밖에 있으면 값이 새는 길**이기 때문이다: 설명을 식으로 이어
+ * 붙이면(감시 낱말 · 로그인 이름) 심은 값은 질의 파일 문면에 나타나지 않으므로 파일 검사로는 닫히지
+ * 않는다(r1 vr H-1 의 재현 둘).
+ */
+internal data class CensusRow(
+    val key: String,
+    val value: String,
+    val note: String,
+)
+
+/**
  * 커밋된 질의 파일을 **읽기 역할로** 돌려 `절표지 → 값` 으로 읽는다.
  *
  * 돌리기 전에 주체와 그물을 **그 접속에서 확인한다** — 이름만 「역할로」이고 실제로는 소유자로 도는
  * 자리가 형제 test 에서 한 번 있었다(`ReadonlyRoleTest.asRole` 의 KDoc).
  */
-internal fun runCensusAsReadonlyRole(path: Path): Map<String, String> {
+internal fun runCensusAsReadonlyRole(path: Path): Map<String, String> =
+    buildMap {
+        readCensusAsReadonlyRole(path) { rows -> put(rows.getString(1), rows.getString(2)) }
+    }
+
+/**
+ * 같은 실행의 **세 칸 전부**. 역할 전환 · 주체 확인 · 본문 뽑기는 위 함수와 **한 내부 함수**를 함께
+ * 쓴다 — 같은 절차의 사본을 두면 한쪽만 고쳐지는 날이 온다. 칸을 꺼내는 일만 호출부가 한다: 셋째 칸이
+ * 없는 형제 질의도 있으므로 모든 읽기를 세 칸으로 바꾸지 않는다.
+ */
+internal fun runCensusRowsAsReadonlyRole(path: Path): List<CensusRow> =
+    buildList {
+        readCensusAsReadonlyRole(path) { rows ->
+            add(CensusRow(rows.getString(1), rows.getString(2), rows.getString(3)))
+        }
+    }
+
+private fun readCensusAsReadonlyRole(
+    path: Path,
+    read: (ResultSet) -> Unit,
+) {
     readonlyRoleApplied
-    return PersistenceTestSupport.adminDataSource.connection.use { connection ->
+    PersistenceTestSupport.adminDataSource.connection.use { connection ->
         becomeReadonlyRole(connection)
         connection.createStatement().use { statement ->
             statement.executeQuery(censusQueryBody(path)).use { rows ->
-                buildMap {
-                    while (rows.next()) put(rows.getString(1), rows.getString(2))
-                }
+                while (rows.next()) read(rows)
             }
         }
     }
