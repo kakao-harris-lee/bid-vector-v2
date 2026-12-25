@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 from dataclasses import fields
 from pathlib import Path
@@ -24,6 +25,7 @@ from ml_engine.evaluation.backtest.exclusions import admit_rows
 from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants, GroupKind
 from ml_engine.evaluation.backtest.fit_diagnosis_placement import (
     PLACEMENT_SCHEMA_VERSION,
+    measure_placement,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
     CandidateName,
@@ -47,6 +49,7 @@ from tests.evaluation._backtest_support import (
 )
 from tests.evaluation.test_fit_diagnosis_placement import (
     _mixed_group_payloads,
+    _request,
     contract_module_paths,
     import_contract,
 )
@@ -240,6 +243,61 @@ def test_an_existing_measurement_is_not_overwritten(tmp_path: Path) -> None:
         main(argv)
     assert "MEASUREMENT_EXISTS" in _refusal(excinfo)
     assert (output / _MEASUREMENT_FILE_NAME).read_bytes() == b"{}"
+
+
+def test_the_write_itself_does_not_overwrite_an_existing_measurement(
+    tmp_path: Path,
+) -> None:
+    """L-14 — 「덮지 않는다」를 지는 것은 **마지막 쓰기**의 배타 생성이다.
+
+    위의 `main` 경로는 앞선 존재 확인에서 먼저 막히므로, 배타 생성을 덮어쓰기로 바꿔도 그
+    test 는 초록이다 — 쓰기 함수를 바로 불러 그 자리를 잰다."""
+    target = tmp_path / _MEASUREMENT_FILE_NAME
+    target.write_bytes(b"{}")
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._write(target, b'{"a":1}')
+    assert "MEASUREMENT_EXISTS" in _refusal(excinfo)
+    assert target.read_bytes() == b"{}"
+
+
+def test_the_write_leaves_no_sibling_behind(tmp_path: Path) -> None:
+    """L-14 — 산출 자리에 파일은 하나다(형제 임시 이름이 남지 않는다)."""
+    target = tmp_path / _MEASUREMENT_FILE_NAME
+    cli_module._write(target, b'{"a":1}')
+    assert target.read_bytes() == b'{"a":1}'
+    assert [item.name for item in tmp_path.iterdir()] == [_MEASUREMENT_FILE_NAME]
+
+
+def test_a_failed_write_refuses_with_a_closed_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L-14 — 쓰기가 실패하면 역추적이 아니라 닫힌 어휘로 멈춘다."""
+
+    def _fail(_source: Any, _destination: Any) -> None:
+        raise OSError("disk")
+
+    monkeypatch.setattr(cli_module.os, "replace", _fail)
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._write(tmp_path / _MEASUREMENT_FILE_NAME, b'{"a":1}')
+    assert "MEASUREMENT_WRITE_FAILED" in _refusal(excinfo)
+
+
+def test_a_non_finite_value_refuses_instead_of_raising(
+    shipped_policy: StrategyBacktestPolicy,
+) -> None:
+    """L-14 · cr L-1 — 비유한 값은 직렬화의 `ValueError` 가 아니라 닫힌 사유로 나온다.
+
+    리뷰가 든 「범위 폭 0 인 행이 승인을 지나면 이 값이 생긴다」는 전제가 틀렸다 — 승인이 그
+    행을 먼저 제외한다(`RESERVE_PRICE_RANGE_ABSENT`). 그래서 값을 **직접 심어** 직렬화의
+    거부가 사유로 바뀌는지만 잰다."""
+    measurement = measure_placement(
+        _request(_mixed_group_payloads("not-finite"), shipped_policy)
+    )
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._payload(
+            dataclasses.replace(measurement, match_tolerance_won=float("nan"))
+        )
+    assert "MEASUREMENT_NOT_FINITE" in _refusal(excinfo)
 
 
 def test_the_output_directory_may_not_be_inside_a_snapshot(tmp_path: Path) -> None:

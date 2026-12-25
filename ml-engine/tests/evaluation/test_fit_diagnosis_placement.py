@@ -86,6 +86,9 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_metrics import (
     price_density,
     rank_positions,
 )
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_references import (
+    ReferenceAbsenceReason,
+)
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_synthetic import (
     build_population,
     population_names,
@@ -1204,6 +1207,100 @@ def test_the_narrow_group_carries_misfit_counts_only(
     assert MISFIT_NEAR_FRACTION < MISFIT_FAR_FRACTION
 
 
+def test_the_reference_reason_fills_exactly_when_the_distances_are_absent(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """L-15 — 거리가 실리면 사유가 비고, 비면 사유가 찬다(둘 다 비는 칸이 없다).
+
+    산출물만 읽는 쪽이 「하한에 못 미쳐 내지 않음」과 「정규화가 서지 않음」을 가려야 한다
+    (완료 조건 2 의 「재지 못한 것은 사유와 함께」)."""
+    days = (_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY)
+    whole = _placement(
+        _payloads(
+            "reason-whole",
+            _placed(CandidateName.UNIFORM, count=20, rng=_rng("reason-whole")),
+            half_width=_WIDE_HALF_WIDTH,
+            days=days,
+        ),
+        policy,
+    )
+    assert whole.references is not None
+    assert whole.references_absent_reason is None
+    one_sided = _placement(
+        _payloads(
+            "reason-one-sided",
+            _placed(CandidateName.UNIFORM, count=20, rng=_rng("reason-one-sided")),
+            half_width=_WIDE_HALF_WIDTH,
+        ),
+        policy,
+    )
+    assert one_sided.references is None
+    assert (
+        one_sided.references_absent_reason
+        is ReferenceAbsenceReason.BUNDLE_SIDE_BELOW_FLOOR
+    )
+    below = _placement(
+        _payloads(
+            "reason-below",
+            _placed(CandidateName.UNIFORM, count=4, rng=_rng("reason-below")),
+            half_width=_WIDE_HALF_WIDTH,
+        ),
+        policy,
+    )
+    assert below.references is None
+    assert below.references_absent_reason is ReferenceAbsenceReason.GROUP_BELOW_FLOOR
+
+
+def test_a_degenerate_assessment_range_names_the_reason(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """L-15 — 사정률의 정규화가 서지 않으면 그 사유를 싣는다.
+
+    **승인이 그 꼴을 먼저 거른다**(`end <= begin` 이면 `RESERVE_PRICE_RANGE_ABSENT`) — 리뷰가
+    든 「범위 폭 0 인 행이 승인을 지나면」은 전제가 틀렸고 아래 첫 단언이 그것을 고정한다.
+    그래서 승인된 공고의 범위를 **직접 퇴화시켜** 재고, 사유 칸은 그 자리에 대한 방어로
+    남는다(거동이 아니라 어휘의 완결성이다)."""
+    flat = _payloads(
+        "degenerate-raw",
+        _placed(CandidateName.UNIFORM, count=4, rng=_rng("degenerate-raw")),
+        half_width=0.0,
+    )
+    assert not admit_rows(_loaded(flat).rows, policy).admitted, (
+        "승인이 퇴화한 범위를 들이면 이 test 의 전제가 바뀐다"
+    )
+    admitted = admit_rows(
+        _loaded(
+            _payloads(
+                "degenerate",
+                _placed(CandidateName.UNIFORM, count=20, rng=_rng("degenerate")),
+                half_width=_WIDE_HALF_WIDTH,
+                days=(_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY),
+            )
+        ).rows,
+        policy,
+    ).admitted
+    flattened = tuple(
+        dataclasses.replace(
+            item,
+            reserve_range_begin_rate=_WIDE_HALF_WIDTH,
+            reserve_range_end_rate=_WIDE_HALF_WIDTH,
+        )
+        for item in admitted
+    )
+    placement = group_placement(
+        group_input(
+            GroupKind.WIDE, flattened, reserve_price_count=_RESERVE_PRICE_COUNT
+        ),
+        policy=policy,
+        constants=_constants(),
+    )
+    assert placement.references is None
+    assert (
+        placement.references_absent_reason
+        is ReferenceAbsenceReason.DEGENERATE_ASSESSMENT_RANGE
+    )
+
+
 def test_the_wide_group_carries_no_misfit_summary(
     policy: StrategyBacktestPolicy,
 ) -> None:
@@ -1401,6 +1498,7 @@ _STRING_FIELDS: Final[frozenset[_Field]] = frozenset(
         ("GroupComparison", "issue"),
         ("GroupComparison", "kind"),
         ("GroupPlacement", "kind"),
+        ("GroupPlacement", "references_absent_reason"),
         ("PlacementAxis", "axis"),
         ("PlacementAxis", "withheld"),
         ("PlacementBucket", "side"),

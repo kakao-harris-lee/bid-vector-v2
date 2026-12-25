@@ -74,6 +74,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_misfits import (
     narrow_misfits,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_references import (
+    ReferenceAbsenceReason,
     ReferenceDistance,
     ReferenceKind,
     candidate_reference_sample,
@@ -133,6 +134,9 @@ class GroupPlacement:
     candidate_partition: CandidatePartition | None
     read_grid: ReadGrid | None
     references: tuple[ReferenceDistance, ...] | None
+    references_absent_reason: ReferenceAbsenceReason | None
+    """Q-7 을 내지 못한 사유 — `references` 가 비는 꼴 셋을 산출물만으로 가른다(L-15).
+    거리가 실리면 비어 있고, 비어 있으면 사유가 찬다(둘 가운데 하나는 늘 `None` 이다)."""
     axes: tuple[PlacementAxis, ...]
     agencies: AgencySpread | None
     misfits: MisfitSummary | None
@@ -196,6 +200,11 @@ def group_placement(
     bins = constants.reserve_price_count
     matches = candidate_matches(group.frame, bin_count=bins)
     split = min(discovery_count, confirmation_count) >= constants.min_sample_count
+    distances = (
+        _references(group, policy, constants)
+        if split
+        else ReferenceAbsenceReason.BUNDLE_SIDE_BELOW_FLOOR
+    )
     return GroupPlacement(
         kind=group.kind,
         notice_count=group.notice_count,
@@ -212,7 +221,10 @@ def group_placement(
         candidate_rates=candidate_rates(matches),
         candidate_partition=candidate_partition(matches),
         read_grid=_read_grid(group, bins) if split else None,
-        references=_references(group, policy, constants) if split else None,
+        references=None if isinstance(distances, ReferenceAbsenceReason) else distances,
+        references_absent_reason=(
+            distances if isinstance(distances, ReferenceAbsenceReason) else None
+        ),
         axes=_axes(group, matches, constants),
         agencies=_agencies(group, matches),
         misfits=_misfits(group, matches, bins),
@@ -238,6 +250,7 @@ def _counts_only(
         candidate_partition=None,
         read_grid=None,
         references=None,
+        references_absent_reason=ReferenceAbsenceReason.GROUP_BELOW_FLOOR,
         axes=(),
         agencies=None,
         misfits=None,
@@ -258,8 +271,11 @@ def _references(
     group: GroupInput,
     policy: StrategyBacktestPolicy,
     constants: DiagnosisConstants,
-) -> tuple[ReferenceDistance, ...] | None:
-    """Q-7 — 확인 묶음의 관측 `u` 를 기준 세 갈래(분포로는 여섯)와 견준다."""
+) -> tuple[ReferenceDistance, ...] | ReferenceAbsenceReason:
+    """Q-7 — 확인 묶음의 관측 `u` 를 기준 세 갈래(분포로는 여섯)와 견준다.
+
+    내지 못하면 **사유를 돌려준다**(L-15) — 산출물만 읽는 쪽이 「하한에 못 미쳐 내지 않음」과
+    구별해야 한다."""
     confirmation = tuple(
         item
         for item, flag in zip(group.priced, group.discovery, strict=True)
@@ -267,7 +283,8 @@ def _references(
     )
     observed = normalized_assessment_ratios(confirmation)
     if isinstance(observed, FitRejectionReason):
-        return None
+        # 그 함수가 내는 거부는 범위 폭 0 하나다 — 어휘가 늘면 여기서 갈라 적는다.
+        return ReferenceAbsenceReason.DEGENERATE_ASSESSMENT_RANGE
     current = institutional_reference_sample(policy, constants.fit_seed)
     distances = [
         reference_distance(

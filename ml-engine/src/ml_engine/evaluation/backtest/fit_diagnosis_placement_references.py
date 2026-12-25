@@ -45,6 +45,19 @@ class ReferenceKind(StrEnum):
     DISCOVERY_COMBINATIONS = "DISCOVERY_COMBINATIONS"
 
 
+class ReferenceAbsenceReason(StrEnum):
+    """Q-7 을 **내지 못한** 사유 — 닫힌 어휘다(계약 갱신 L-15 · 완료 조건 2).
+
+    거리 칸이 비는 꼴이 셋이고 산출물만 읽는 쪽이 셋을 구별해야 한다 — 보고서는 산출물을
+    읽는다. `GROUP_BELOW_FLOOR` 는 군이 하한에 못 미친 것, `BUNDLE_SIDE_BELOW_FLOOR` 는
+    발견 · 확인 한쪽이 못 미친 것(J-6), `DEGENERATE_ASSESSMENT_RANGE` 는 사정률의 정규화가
+    서지 않은 것이다(범위 폭 0)."""
+
+    GROUP_BELOW_FLOOR = "GROUP_BELOW_FLOOR"
+    BUNDLE_SIDE_BELOW_FLOOR = "BUNDLE_SIDE_BELOW_FLOOR"
+    DEGENERATE_ASSESSMENT_RANGE = "DEGENERATE_ASSESSMENT_RANGE"
+
+
 @dataclass(frozen=True)
 class ReferenceDistance:
     """확인 묶음의 관측 `u` 와 기준 하나 사이의 거리 — KS 통계량과 평균의 차다.

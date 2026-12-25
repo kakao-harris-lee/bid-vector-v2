@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
@@ -30,6 +31,7 @@ from ml_engine.app.fit_diagnosis_inputs import (
 )
 from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants
 from ml_engine.evaluation.backtest.fit_diagnosis_placement import (
+    PlacementMeasurement,
     PlacementRequest,
     canonical_comparison_bytes,
     canonical_placement_bytes,
@@ -51,6 +53,10 @@ from ml_engine.registry.artifact import JsonValue
 
 _MEASUREMENT_FILE_NAME: Final[str] = "placement-measurement.json"
 
+_PARTIAL_SUFFIX: Final[str] = ".partial"
+"""산출물을 다 쓰기 전에 쓰는 **형제 임시 이름**의 접미(L-14). 산출 자리에 바로 쓰면 쓰다
+말았을 때 잘린 JSON 이 남는다."""
+
 
 class _Refusal(StrEnum):
     """이 도구에만 있는 거절 — 스냅숏·정책 파일의 사유는 `InputRefusal` 이 든다."""
@@ -60,6 +66,8 @@ class _Refusal(StrEnum):
     OUTPUT_INSIDE_SNAPSHOT = "OUTPUT_INSIDE_SNAPSHOT"
     OUTPUT_NOT_A_DIRECTORY = "OUTPUT_NOT_A_DIRECTORY"
     MEASUREMENT_EXISTS = "MEASUREMENT_EXISTS"
+    MEASUREMENT_WRITE_FAILED = "MEASUREMENT_WRITE_FAILED"
+    MEASUREMENT_NOT_FINITE = "MEASUREMENT_NOT_FINITE"
     COMPARISON_MISMATCH = "COMPARISON_MISMATCH"
     SUBSET_PAIR_LIMIT_EXCEEDED = "SUBSET_PAIR_LIMIT_EXCEEDED"
 
@@ -88,10 +96,47 @@ def main(argv: Sequence[str] | None = None) -> None:
         print(canonical_comparison_bytes(measurement.comparison).decode("utf-8"))
         refuse(_Refusal.COMPARISON_MISMATCH, "16G 산출물의 값과 다르다")
     _check_bucket_pairs(measurement.groups)
-    payload = canonical_placement_bytes(measurement)
-    with target.open("xb") as handle:
-        handle.write(payload)
+    payload = _payload(measurement)
+    _write(target, payload)
     print(f"{_MEASUREMENT_FILE_NAME} {len(payload)}")
+
+
+def _payload(measurement: PlacementMeasurement) -> bytes:
+    """직렬화는 비유한 값을 거부한다(`allow_nan=False`) — 그 거부를 닫힌 사유로 바꾼다(L-14).
+
+    그대로 두면 측정이 다 돈 뒤에 역추적이 찍히고, 거절 어휘 밖이라 운영 로그에서 다른 실패와
+    같은 꼴로 읽히지 않는다. 범위 폭이 0 인 행이 승인을 지나면 위치의 나눗셈이 그 값을
+    만든다(16G 도 같은 노출이고 실제 표본에는 없다)."""
+    try:
+        return canonical_placement_bytes(measurement)
+    except ValueError:
+        refuse(_Refusal.MEASUREMENT_NOT_FINITE, "산출물에 유한하지 않은 값이 있다")
+
+
+def _write(target: Path, payload: bytes) -> None:
+    """**자리를 먼저 잡고**(배타 생성) 형제 임시 이름에 쓴 뒤 제자리로 옮긴다(L-14).
+
+    차례가 이 순서인 사유 둘. ① 배타 생성이 마지막 쓰기가 아니면 이미 있는 산출물을 덮을 수
+    있다 — 앞선 존재 확인은 긴 계산을 아끼는 것이지 그 틈을 닫지 않는다. ② 산출물 자리에 바로
+    쓰면 쓰다 말았을 때 **잘린 JSON** 이 남고, 다음 실행은 그 파일 때문에 「이미 있다」로
+    막힌다.
+
+    이 차례에서 중간에 끊기면 **빈 파일**이 남는다 — 잘린 문서가 아니라서 읽는 쪽이 속지
+    않고, 지우면 다시 돌릴 수 있다(알려진 제한). 임시 이름은 배타 생성을 걸지 않는다: 자리를
+    이미 잡았으므로 그 이름의 찌꺼기는 끊긴 실행의 것이고 덮어도 잃을 것이 없다."""
+    try:
+        with target.open("xb"):
+            pass
+    except FileExistsError:
+        refuse(_Refusal.MEASUREMENT_EXISTS, "산출물이 이미 있다")
+    except OSError:
+        refuse(_Refusal.MEASUREMENT_WRITE_FAILED, "산출 자리를 잡지 못했다")
+    partial = target.with_name(target.name + _PARTIAL_SUFFIX)
+    try:
+        partial.write_bytes(payload)
+        os.replace(partial, target)
+    except OSError:
+        refuse(_Refusal.MEASUREMENT_WRITE_FAILED, "산출물을 쓰지 못했다")
 
 
 def _check_bucket_pairs(groups: Sequence[GroupPlacement]) -> None:
@@ -142,7 +187,10 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def _output_target(output: Path, directories: Sequence[Path]) -> Path:
-    """산출 자리는 스냅숏 **밖**이어야 하고, 이미 있는 산출물을 덮지 않는다."""
+    """산출 자리는 스냅숏 **밖**이어야 하고, 이미 있는 산출물을 덮지 않는다.
+
+    여기의 존재 확인은 **긴 계산 앞에서 멈추려는 것**이다 — 덮지 않는다는 것을 지는 것은
+    `_write` 의 배타 생성이다(그 사이에 파일이 생기는 틈은 이 확인으로 닫히지 않는다)."""
     if any(output == item or output.is_relative_to(item) for item in directories):
         refuse(_Refusal.OUTPUT_INSIDE_SNAPSHOT, "산출 자리가 스냅숏 안이다")
     if not output.is_dir():
