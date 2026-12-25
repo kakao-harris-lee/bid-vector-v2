@@ -25,8 +25,16 @@ import javax.sql.DataSource
  *
  * 기준 시각을 **주입받는다**(시계를 쥐지 않는다). 「한 run 의 쪽들은 같은 창을 본다」는 호출자의
  * 불변이고, 그 불변을 DB 없이 재려면 창의 두 끝이 **인자**여야 한다.
+ *
+ * **M19/19E — 쪽 읽기는 모듈 `internal` 이다.** 거르기 조각을 인자로 받기 때문이고(그 타입이
+ * `internal` 이다), 그 폐쇄가 곧 E-1 의 구조다: 좁히기를 **열지 않고** 창을 읽는 길이 이 저장소에
+ * 없다 — 배선이 쥐는 것은 [NarrowedOpenCandidateWindow] 이고 그것은 청중과 전략을 읽어야만 쪽을
+ * 내는 값을 돌려준다.
+ *
+ * **class 도 `internal` 이다**(리뷰 r1 L-2) — 읽는 멤버를 모듈 안으로 좁힌 뒤 밖에서 쓸 수 있는 것이
+ * 생성자뿐이었다. 창을 여는 길은 [NarrowedOpenCandidateWindow] 하나다.
  */
-class JdbcOpenCandidateWindow(
+internal class JdbcOpenCandidateWindow(
     private val dataSource: DataSource,
 ) {
     /**
@@ -43,22 +51,26 @@ class JdbcOpenCandidateWindow(
      * 곱은 `Long` 이다 — 쪽 번호가 크면 `Int` 곱이 **음수로 감긴다**(그 자리는 `require` 가 보지
      * 못한다).
      */
-    fun noticeIds(
+    internal fun noticeIds(
         asOf: Instant,
         deadlineAtOrBefore: Instant,
         page: Int,
         size: Int,
+        kept: PrefilterSqlFragment,
     ): List<NoticeId> {
         require(page >= 0) { "쪽 번호는 0 이상이어야 한다: $page" }
         require(size >= 1) { "쪽 크기는 1 이상이어야 한다: $size" }
         return dataSource.connection.use { connection ->
-            connection.prepareStatement(CandidateSql.SELECT_OPEN_CANDIDATE_WINDOW).use { statement ->
+            connection.prepareStatement(CandidateSql.selectOpenCandidateWindow(kept.expression)).use { statement ->
                 // 모집단 술어가 **한 자리**다(평가 쪽의 두 자리와 다르다) — 바인드 차례가 곧 질의의
-                // `?` 차례이고, 수를 적지 않고 세어 올려 그 둘이 갈릴 자리를 없앤다.
+                // `?` 차례이고, 수를 적지 않고 세어 올려 그 둘이 갈릴 자리를 없앤다. 낱말 배열은
+                // 거르기 조각이 **식에 나타난 차례 그대로** 들고, 그 자리 수 등식은 그 값이 지어질 때
+                // 이미 섰다(`PrefilterSqlFragment` 의 `require`).
                 var index = 0
                 statement.setTextArray(++index, biddableStatuses().map { it.name })
                 statement.setTimestamp(++index, Timestamp.from(asOf))
                 statement.setTimestamp(++index, Timestamp.from(deadlineAtOrBefore))
+                kept.termArrays.forEach { terms -> statement.setTextArray(++index, terms) }
                 statement.setInt(++index, size)
                 statement.setLong(++index, page.toLong() * size)
                 statement.executeQuery().use { rows ->
