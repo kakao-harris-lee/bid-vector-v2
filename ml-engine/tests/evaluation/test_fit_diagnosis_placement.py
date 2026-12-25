@@ -1771,17 +1771,26 @@ def test_the_combination_reference_comes_from_the_discovery_bundle(
     ), "두 묶음의 조합 기준이 같다 — 이 판이 재료를 가르지 못한다"
 
 
-def test_the_candidate_reference_draws_more_than_one_combination() -> None:
-    """Q-7 ㉡ — 추첨이 **행마다** 돈다. 늘 앞 넷을 고르면 모든 행이 같은 평균이 되어 분포가
-    점 하나가 된다(그 꼴은 KS 통계량을 1 에 붙인다)."""
+def test_the_candidate_reference_draws_across_the_whole_grid() -> None:
+    """Q-7 ㉡ — 추첨은 칸 **전체**에서 번호를 뽑는다(앞 넷이 아니다).
+
+    행마다 칸 안의 가격이 따로 뽑히므로 「늘 앞 넷」도 행마다 다른 평균을 낸다 — 가짓수로는
+    가르지 못한다. 가르는 것은 **자리**다: 전체에서 뽑으면 평균이 격자의 복판에 서고, 앞 넷만
+    뽑으면 앞 넷의 복판에 선다. 문턱은 절대값이 아니라 그 두 자리의 거리로 든다."""
+    grid = _grid_of(CandidateName.UNIFORM)
     sample = candidate_reference_sample(
-        _grid_of(CandidateName.UNIFORM),
+        grid,
         bin_count=_RESERVE_PRICE_COUNT,
         draw_count=_DRAW_COUNT,
-        count=64,
+        count=256,
         seed=_SEED,
     )
-    assert np.unique(sample).size == sample.size
+    edges = candidate_cell_edges(grid, bin_count=_RESERVE_PRICE_COUNT)
+    centres = (edges[:-1] + edges[1:]) / 2.0
+    whole = float(centres.mean())
+    lowest = float(centres[:_DRAW_COUNT].mean())
+    assert abs(float(sample.mean()) - whole) < abs(lowest - whole) / 4.0
+    assert np.unique(sample).size == sample.size, "행마다 따로 뽑는다"
 
 
 def test_the_week_axis_is_labelled_by_the_notice_week(
@@ -1959,11 +1968,9 @@ def test_a_symmetric_difference_of_exactly_the_floor_keeps_the_axis() -> None:
 
 
 def test_the_misfit_distance_bands_split_at_the_contract_fractions() -> None:
-    """Q-9 — 거리 띠 셋은 계약의 두 몫으로 갈린다.
+    """Q-9 — 거리 띠 셋은 계약의 두 몫으로 갈린다. 띠마다 안쪽 값 하나로 가른다.
 
-    **경계값 자체는 잴 수 없다**: 거리는 `제 칸의 끝 빼기 위치` 이고 칸의 끝이 2 의 거듭제곱
-    분수가 아니라, 두 몫과 정확히 같은 거리를 내는 부동소수 위치가 없다(칸 0 의 끝 0 은 절단이
-    같은 칸을 돌려줘 벗어난 순위가 되지 않는다). 그래서 띠마다 안쪽 값 하나로 가른다."""
+    경계값 자체는 다음 test 가 잰다(이 칸 수에서는 거리가 두 몫과 정확히 같은 위치가 없다)."""
     own = np.arange(_RESERVE_PRICE_COUNT) / float(_RESERVE_PRICE_COUNT)
     positions = own + 0.5 / float(_RESERVE_PRICE_COUNT)
     for rank, distance in (
@@ -1986,6 +1993,34 @@ def test_the_misfit_distance_bands_split_at_the_contract_fractions() -> None:
         summary.distance_middle_price_count,
         summary.distance_far_price_count,
     ) == (1, 1, 1)
+
+
+def test_a_distance_exactly_at_the_near_edge_is_near() -> None:
+    """Q-9 — 가까운 띠는 몫 **이하**다(미만이 아니다).
+
+    거리는 「제 칸의 가까운 끝 빼기 위치」라 몫과 정확히 같은 거리를 내려면 그 뺄셈이 자리를
+    잃지 않아야 한다. 칸 125 의 순위 1 이 그런 자리다 — 측정이 쓰는 칸 수에서는 없어서, 이
+    경계만 다른 칸 수로 잰다(술어는 칸 수를 모른다)."""
+    bin_count = 125
+    own = np.arange(bin_count) / float(bin_count)
+    positions = own + 0.5 / float(bin_count)
+    positions[1] = own[1] - MISFIT_NEAR_FRACTION
+    assert own[1] - positions[1] == MISFIT_NEAR_FRACTION, (
+        "이 자리가 부동소수에서 정확하지 않으면 이 판은 경계를 재지 않는다"
+    )
+    summary = narrow_misfits(
+        positions[None, :],
+        fitted=np.zeros(1, dtype=bool),
+        widened_match=np.zeros(1, dtype=bool),
+        other_candidate_match=np.zeros(1, dtype=bool),
+        bin_count=bin_count,
+    )
+    assert summary.one_stray_rank_count == 1
+    assert (
+        summary.distance_near_price_count,
+        summary.distance_middle_price_count,
+        summary.distance_far_price_count,
+    ) == (1, 0, 0)
 
 
 def test_the_widened_and_other_candidate_counts_see_only_the_misfits() -> None:
