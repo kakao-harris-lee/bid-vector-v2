@@ -1927,6 +1927,21 @@ def test_a_bucket_of_exactly_the_floor_is_kept() -> None:
     assert folded.folded_bucket_count == 0
 
 
+def test_a_table_too_wide_to_count_withholds_the_axis() -> None:
+    """③ — 짝을 **전부** 셀 수 없으면 줄이지 않고 그 사실을 낸다(L-9 · 계약 갱신 L-13).
+
+    이 표본의 묶음 수로는 상한에 한참 못 미치므로(공고주 일곱 + 업무구분 둘) 상한이 걸리는
+    자리는 분할표를 직접 만들어 잰다. 산출물을 내지 않는 쪽은 CLI test 가 진다."""
+    wide = np.zeros((9, 9), dtype=np.int64)
+    assert (
+        subset_pair_verdict(wide, min_sample_count=8)
+        is AxisWithholdReason.SUBSET_PAIR_LIMIT_EXCEEDED
+    )
+    assert subset_pair_verdict(wide[:8, :8], min_sample_count=8) is None, (
+        "상한 바로 아래 꼴도 걷히면 이 판은 상한이 아니라 다른 것을 잰다"
+    )
+
+
 def test_a_symmetric_difference_of_exactly_the_floor_keeps_the_axis() -> None:
     """③ — 대칭차가 하한과 **같은 수**면 걷지 않는다(「하한보다 작은」 짝만 걷는다).
 
