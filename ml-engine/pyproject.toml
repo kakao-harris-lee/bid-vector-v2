@@ -337,11 +337,23 @@ type = "forbidden"
 source_modules = [
     "ml_engine.evaluation.backtest.fit_diagnosis",
     "ml_engine.evaluation.backtest.fit_diagnosis_axes",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_candidates",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_comparison",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_constants",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_grids",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_group",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_metrics",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_misfits",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_references",
+    "ml_engine.evaluation.backtest.fit_diagnosis_placement_synthetic",
     "ml_engine.evaluation.backtest.fit_diagnosis_positions",
     "ml_engine.evaluation.backtest.fit_diagnosis_prices",
     "ml_engine.evaluation.backtest.fit_diagnosis_reproduction",
     "ml_engine.evaluation.backtest.fit_diagnosis_windows",
     "ml_engine.app.fit_diagnosis_cli",
+    "ml_engine.app.fit_diagnosis_placement_cli",
 ]
 forbidden_modules = [
     "ml_engine.evaluation.backtest.run",
