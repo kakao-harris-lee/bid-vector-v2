@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 import ml_engine.app.fit_diagnosis_placement_cli as cli_module
+import ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets as buckets_module
 from ml_engine.app.fit_diagnosis_cli import main as diagnosis_main
 from ml_engine.app.fit_diagnosis_placement_cli import main
 from ml_engine.evaluation.backtest.exclusions import admit_rows
@@ -444,6 +445,21 @@ def test_a_non_finite_value_refuses_instead_of_raising(
             dataclasses.replace(measurement, match_tolerance_won=float("nan"))
         )
     assert "MEASUREMENT_NOT_FINITE" in _refusal(excinfo)
+
+
+def test_the_measurement_stops_when_the_bucket_pairs_cannot_all_be_counted(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """L-9 — 두 축의 부분집합 짝을 전부 세지 못하면 **산출물을 내지 않는다**.
+
+    ③ 이 걸려 축을 걷는 것은 계약이 정한 출력 규칙이지만, 짝을 세지 못한 것은 규칙을 적용하지
+    못한 것이다. 상한은 묶음 수에 따라 터지므로 이 판에서는 상한을 낮춰 그 자리를 만든다."""
+    monkeypatch.setattr(buckets_module, "SUBSET_PAIR_LIMIT", 1)
+    argv, output, _ = _laid_out(tmp_path)
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "SUBSET_PAIR_LIMIT_EXCEEDED" in _refusal(excinfo)
+    assert not (output / _MEASUREMENT_FILE_NAME).exists()
 
 
 def test_the_output_directory_may_not_be_inside_a_snapshot(tmp_path: Path) -> None:
