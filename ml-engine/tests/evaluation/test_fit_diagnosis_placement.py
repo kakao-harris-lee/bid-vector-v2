@@ -1,0 +1,1332 @@
+"""M16/16H — 예비가격 배치 측정의 test.
+
+**기대값은 계약과 합성 모집단에서 온다.** 16G 산출물이나 판정 JSON 의 값을 옮겨 적지 않고,
+운영 스냅숏을 읽지 않는다 — 이 파일의 모든 행렬은 seed 고정 난수로 여기서 만든다.
+
+J-4 의 양성 대조는 **심은 것을 되찾는가**를 묻는다. 그래서 같은 함수로 심고 같은 함수로
+되찾으면 헛돈다 — 격자를 심을 때는 `candidate_cell_edges` 를 쓰되, 되찾는 쪽은 관측 `u` 의
+**분위수**(`cell_boundaries`)이므로 두 길이 다르다. 격자가 어긋난 판(층화 없음 · 섞인 것)을
+같은 단언에 붙여 음성 대조로 둔다.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+from collections.abc import Sequence
+from datetime import date, timedelta
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import pytest
+
+from ml_engine.evaluation.backtest.exclusions import admit_rows
+from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants, GroupKind
+from ml_engine.evaluation.backtest.fit_diagnosis_axes import opening_week
+from ml_engine.evaluation.backtest.fit_diagnosis_placement import (
+    MEASURED_GROUPS,
+    RECORD_TYPES,
+    PlacementMeasurement,
+    PlacementRequest,
+    canonical_placement_bytes,
+    measure_placement,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets import (
+    OTHER_BUCKET_VALUE,
+    AxisWithholdReason,
+    BucketMembers,
+    axis_members,
+    contingency_table,
+    fold_buckets,
+    subset_pair_verdict,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_candidates import (
+    candidate_matches,
+    candidate_partition,
+    candidate_rates,
+    read_grid,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
+    AGENCY_COUNT_FLOOR,
+    AGENCY_HIGH_RATE,
+    AGENCY_LOW_RATE,
+    AGENCY_NOTICE_FLOOR,
+    CANDIDATE_GRIDS,
+    DENSITY_BIN_COUNT,
+    DISCOVERY_LAST_NOTICE_DAY,
+    MISFIT_FAR_FRACTION,
+    MISFIT_NEAR_FRACTION,
+    PUBLISHED_DIGITS,
+    RANK_QUANTILE_POINTS,
+    TIE_WEIGHT,
+    BundleSide,
+    CandidateGrid,
+    CandidateName,
+    PlacementAxisName,
+    PopulationName,
+    published,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_grids import (
+    candidate_cell_edges,
+    cell_hits,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_group import (
+    GroupPlacement,
+    group_input,
+    group_placement,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_metrics import (
+    cell_boundaries,
+    neighbour_overlap,
+    price_density,
+    rank_positions,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_synthetic import (
+    build_population,
+    population_names,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
+    MATCH_TOLERANCE_WON,
+    bin_index,
+    diagnose_prices,
+    price_positions,
+    read_price_rows,
+)
+from ml_engine.evaluation.backtest.observations import LoadedSnapshot
+from ml_engine.evaluation.backtest.policy import (
+    StrategyBacktestPolicy,
+    load_strategy_backtest_policy,
+    strategy_backtest_policy_checksum,
+)
+from ml_engine.evaluation.backtest.snapshot import load_snapshot
+from tests.evaluation._backtest_support import (
+    SHIPPED_BACKTEST_POLICY_PATH,
+    manifest_bytes,
+    row_payload,
+    rows_bytes,
+    sample_list_bytes,
+    scoring_snapshot,
+)
+
+_BASE_AMOUNT: Final[int] = 1_000_000_000
+_RESERVE_PRICE_COUNT: Final[int] = 15
+_DRAW_COUNT: Final[int] = 4
+_NARROW_HALF_WIDTH: Final[float] = 0.02
+_WIDE_HALF_WIDTH: Final[float] = 0.05
+_SEED: Final[int] = 20_260_812
+_POPULATION_COUNT: Final[int] = 240
+
+_DIVISIONS: Final[tuple[str, ...]] = ("SERVICE", "GOODS")
+"""업무구분 묶음을 가르는 데 쓰는 값 — 공사는 뺐다. 공사 공고는 A 값이 있어야 승인을 지나고,
+그 자리를 합성으로 채우면 이 test 가 재려는 축(묶음 가르기) 대신 승인 규칙을 재게 된다."""
+
+
+@pytest.fixture(scope="module")
+def policy() -> StrategyBacktestPolicy:
+    loaded = load_strategy_backtest_policy(SHIPPED_BACKTEST_POLICY_PATH)
+    assert isinstance(loaded, StrategyBacktestPolicy), loaded
+    return loaded
+
+
+def _constants(min_sample_count: int = 8) -> DiagnosisConstants:
+    """test 의 하한은 **출하 하한이 아니다** — 하한 자체를 재는 test 는 따로 있고, 배치의
+    산식을 재는 쪽은 작은 표본으로 돌려야 한다(16G test 와 같은 규율)."""
+    return DiagnosisConstants(
+        reserve_price_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=min_sample_count,
+        fit_seed=_SEED,
+        wide_reserve_half_width=0.025,
+    )
+
+
+# ── 합성 위치 행렬 ─────────────────────────────────────────────────────────
+
+
+def _grid_of(name: CandidateName) -> CandidateGrid:
+    return next(grid for grid in CANDIDATE_GRIDS if grid.name is name)
+
+
+def _placed(
+    name: CandidateName | None, *, count: int, rng: np.random.Generator
+) -> np.ndarray:
+    """격자 `name` 의 칸마다 하나씩 놓은 위치 행렬. `None` 이면 층화 없이 고르게 뽑는다."""
+    if name is None:
+        return np.sort(rng.random((count, _RESERVE_PRICE_COUNT)), axis=1)
+    edges = candidate_cell_edges(_grid_of(name), bin_count=_RESERVE_PRICE_COUNT)
+    widths = np.diff(edges)
+    return np.asarray(edges[:-1] + rng.random((count, _RESERVE_PRICE_COUNT)) * widths)
+
+
+def _rng(label: str) -> np.random.Generator:
+    return np.random.default_rng([_SEED, *label.encode("utf-8")])
+
+
+# ── 합성 공고 ──────────────────────────────────────────────────────────────
+
+
+def _prices(row: Sequence[float], *, half_width: float) -> list[int]:
+    low = _BASE_AMOUNT * (1.0 - half_width)
+    span = _BASE_AMOUNT * 2.0 * half_width
+    return [int(low + span * float(value)) for value in row]
+
+
+def _payloads(
+    label: str,
+    positions: np.ndarray,
+    *,
+    half_width: float,
+    divisions: Sequence[str] | None = None,
+    agencies: Sequence[str] | None = None,
+    days: Sequence[date] | None = None,
+) -> list[dict[str, Any]]:
+    payloads: list[dict[str, Any]] = []
+    for index, row in enumerate(positions):
+        day = _DEFAULT_NOTICE_DAY if days is None else days[index % len(days)]
+        payloads.append(
+            row_payload(
+                f"{label}-{index}",
+                notice_category=(
+                    _DIVISIONS[0] if divisions is None else divisions[index]
+                ),
+                notice_demand_agency_code=(
+                    "A0001" if agencies is None else agencies[index]
+                ),
+                notice_noticed_on=day.isoformat(),
+                notice_bid_close_at=f"{(day + timedelta(days=9)).isoformat()}T10:00:00+09:00",
+                notice_base_amount_disclosed_at=(
+                    f"{(day + timedelta(days=4)).isoformat()}T09:00:00+09:00"
+                ),
+                notice_reserve_range_begin_rate=-half_width,
+                notice_reserve_range_end_rate=half_width,
+                outcome_opened_on=(day + timedelta(days=14)).isoformat(),
+                outcome_prices=[
+                    float(value) for value in _prices(row, half_width=half_width)
+                ],
+            )
+        )
+    return payloads
+
+
+_DEFAULT_NOTICE_DAY: Final[date] = DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7)
+_CONFIRMATION_DAY: Final[date] = DISCOVERY_LAST_NOTICE_DAY + timedelta(days=7)
+
+
+def _loaded(payloads: Sequence[dict[str, Any]]) -> LoadedSnapshot:
+    rows = rows_bytes(list(payloads))
+    listing = sample_list_bytes(rows)
+    snapshot = load_snapshot(manifest_bytes(rows, sample_list=listing), rows, listing)
+    assert isinstance(snapshot, LoadedSnapshot), snapshot
+    return snapshot
+
+
+def _group(
+    payloads: Sequence[dict[str, Any]],
+    policy: StrategyBacktestPolicy,
+    *,
+    kind: GroupKind = GroupKind.WIDE,
+) -> Any:
+    admission = admit_rows(_loaded(payloads).rows, policy)
+    assert admission.admitted, admission.excluded
+    assert len(admission.admitted) == len(payloads), admission.excluded
+    return group_input(
+        kind, admission.admitted, reserve_price_count=_RESERVE_PRICE_COUNT
+    )
+
+
+def _placement(
+    payloads: Sequence[dict[str, Any]],
+    policy: StrategyBacktestPolicy,
+    *,
+    kind: GroupKind = GroupKind.WIDE,
+    min_sample_count: int = 8,
+) -> GroupPlacement:
+    return group_placement(
+        _group(payloads, policy, kind=kind),
+        policy=policy,
+        constants=_constants(min_sample_count),
+    )
+
+
+def _rate(placement: GroupPlacement, name: CandidateName) -> float:
+    assert placement.candidate_rates is not None
+    return next(
+        item.rate for item in placement.candidate_rates if item.candidate is name
+    )
+
+
+# ── J-4 ① 경계를 되찾는다 ──────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("name", [grid.name for grid in CANDIDATE_GRIDS])
+def test_the_read_grid_recovers_the_planted_cell_edges(name: CandidateName) -> None:
+    """J-4 ① — 관측 `u` 의 `j/15` 분위수가 심은 격자의 경계를 되찾는다.
+
+    심는 길(`candidate_cell_edges`)과 되찾는 길(분위수)이 달라야 단언이 선다. 칸 안에서
+    고르게 뽑으므로 분위수는 경계로 수렴한다 — 240 건이면 칸마다 평균 16 개다."""
+    planted = candidate_cell_edges(_grid_of(name), bin_count=_RESERVE_PRICE_COUNT)
+    positions = _placed(name, count=_POPULATION_COUNT, rng=_rng(f"edges-{name}"))
+    read = cell_boundaries(positions, bin_count=_RESERVE_PRICE_COUNT)
+    assert read.shape == (_RESERVE_PRICE_COUNT - 1,)
+    assert np.allclose(read, planted[1:-1], atol=0.01)
+
+
+def test_the_read_grid_does_not_recover_a_grid_that_was_not_planted() -> None:
+    """위 단언의 음성 대조 — 층화 없는 모집단의 분위수는 **고른 격자**이므로, 갈린 격자의
+    경계와는 멀다(단언이 어느 격자에나 맞는 것이 아니다)."""
+    positions = _placed(None, count=_POPULATION_COUNT, rng=_rng("edges-none"))
+    read = cell_boundaries(positions, bin_count=_RESERVE_PRICE_COUNT)
+    other = candidate_cell_edges(
+        _grid_of(CandidateName.UPPER_SPLIT_LOWER_HEAVY),
+        bin_count=_RESERVE_PRICE_COUNT,
+    )
+    assert not np.allclose(read, other[1:-1], atol=0.01)
+
+
+# ── J-4 ② 이웃 겹침 ────────────────────────────────────────────────────────
+
+
+def test_neighbour_overlap_is_one_when_every_notice_has_one_price_per_cell() -> None:
+    """J-4 ② 앞쪽 — 칸마다 하나면 어떤 두 공고를 보아도 k 번째가 k+1 번째보다 작다."""
+    positions = _placed(CandidateName.UNIFORM, count=60, rng=_rng("overlap-stratified"))
+    assert neighbour_overlap(positions) == (1.0,) * (_RESERVE_PRICE_COUNT - 1)
+
+
+def test_neighbour_overlap_is_small_without_stratification() -> None:
+    """J-4 ② 뒤쪽 — 층화가 없으면 이웃 순위가 자주 뒤집힌다. 눈금은 「1 보다 작다」가
+    아니라 **순수한 격자와의 거리**다(계약 「읽는 법」: 크기는 대조로 읽는다)."""
+    positions = _placed(None, count=60, rng=_rng("overlap-unstratified"))
+    values = neighbour_overlap(positions)
+    assert max(values) < 1.0
+    assert sum(values) / len(values) < 0.9
+
+
+def test_neighbour_overlap_equals_the_brute_force_pair_count() -> None:
+    """L-6 — 벡터 산식을 **짝을 다 세는 순진한 셈**과 맞댄다. 자기 자신과의 짝은 빼고,
+    같은 값은 반으로 센다."""
+    positions = np.sort(_rng("overlap-brute").random((24, 4)), axis=1)
+    expected: list[float] = []
+    for rank in range(positions.shape[1] - 1):
+        lower, upper = positions[:, rank], positions[:, rank + 1]
+        total = 0.0
+        for left in range(positions.shape[0]):
+            for right in range(positions.shape[0]):
+                if left == right:
+                    continue
+                if lower[left] < upper[right]:
+                    total += 1.0
+                elif lower[left] == upper[right]:
+                    total += TIE_WEIGHT
+        count = positions.shape[0]
+        expected.append(total / float(count * (count - 1)))
+    measured = neighbour_overlap(positions)
+    assert measured == tuple(expected)
+    assert any(value != published(value) for value in measured), (
+        "비율을 넷째 자리로 잘랐다 — J-2 ⑤ 가 자르는 것은 평균·분위수다"
+    )
+
+
+def test_neighbour_overlap_counts_ties_as_half_and_excludes_self_pairs() -> None:
+    """같은 값만으로 이루어진 판 — 자기 짝을 세면 1 이, 같은 값을 온전히 세면 1 이,
+    계약대로 세면 **반**이 나온다(세 답이 갈리는 자리다)."""
+    positions = np.full((4, 2), 0.5)
+    assert neighbour_overlap(positions) == (TIE_WEIGHT,)
+
+
+# ── J-4 ③ 후보별 비율 ──────────────────────────────────────────────────────
+
+
+@pytest.mark.parametrize("name", [grid.name for grid in CANDIDATE_GRIDS])
+def test_candidate_rates_are_one_for_the_planted_grid(
+    name: CandidateName, policy: StrategyBacktestPolicy
+) -> None:
+    """J-4 ③ — 심은 후보에서 1 이고 다른 후보에서는 그보다 낮다."""
+    positions = _placed(name, count=40, rng=_rng(f"rate-{name}"))
+    placement = _placement(
+        _payloads(f"rate-{name}", positions, half_width=_WIDE_HALF_WIDTH), policy
+    )
+    assert _rate(placement, name) == 1.0
+    for grid in CANDIDATE_GRIDS:
+        if grid.name is not name:
+            assert _rate(placement, grid.name) < 1.0
+
+
+def test_the_one_won_rule_admits_a_price_just_outside_the_cell_edge() -> None:
+    """Q-5 의 1 원 규칙 — 칸 경계에서 **원 단위로** 벗어난 가격은 그 칸 안으로 본다.
+
+    규칙이 없으면 반올림 하나가 비율을 떨어뜨린다. 규칙이 **너무 넓지도** 않다는 것은 같은
+    단언의 둘째 줄이 진다(허용 폭의 열 배를 벗어나면 맞지 않는다)."""
+    span = _BASE_AMOUNT * 2.0 * _WIDE_HALF_WIDTH
+    edges = candidate_cell_edges(
+        _grid_of(CandidateName.UNIFORM), bin_count=_RESERVE_PRICE_COUNT
+    )
+    tolerance = np.full((1, 1), MATCH_TOLERANCE_WON / span)
+    nudged = edges[:-1].copy()
+    nudged[1:] -= MATCH_TOLERANCE_WON / span
+    assert cell_hits(nudged[None, :], edges=edges, tolerance=tolerance).all()
+    far = edges[:-1].copy()
+    far[1:] -= 10.0 * MATCH_TOLERANCE_WON / span
+    assert not cell_hits(far[None, :], edges=edges, tolerance=tolerance).all()
+
+
+# ── J-4 ④ ⑤ 섞인 격자 ─────────────────────────────────────────────────────
+
+
+def _mixed(first: CandidateName, second: CandidateName, label: str) -> np.ndarray:
+    rng = _rng(label)
+    half = _POPULATION_COUNT // 2
+    return np.concatenate(
+        (_placed(first, count=half, rng=rng), _placed(second, count=half, rng=rng))
+    )
+
+
+def _minimum_overlap(positions: np.ndarray) -> float:
+    return min(neighbour_overlap(positions))
+
+
+_LOWER_HEAVY: Final[CandidateName] = CandidateName.HALF_SPLIT_LOWER_HEAVY
+
+
+def test_a_far_pair_lowers_the_minimum_overlap_below_a_pure_grid() -> None:
+    """J-4 ④ — 갈림점이 같고 무게가 반대인 두 격자(㉯ + ㉰)를 섞으면 어긋남이 가장 크다."""
+    pure = _placed(_LOWER_HEAVY, count=_POPULATION_COUNT, rng=_rng("pure-lower"))
+    far = _mixed(_LOWER_HEAVY, CandidateName.HALF_SPLIT_UPPER_HEAVY, "far-pair")
+    assert _minimum_overlap(pure) == 1.0
+    assert _minimum_overlap(far) < 1.0
+
+
+def test_a_near_pair_keeps_the_minimum_overlap_above_the_far_pair() -> None:
+    """J-4 ⑤ 앞쪽 — 갈림점이 가까운 두 격자(㉯ + ㉱)는 칸이 비슷해 덜 어긋난다."""
+    far = _mixed(_LOWER_HEAVY, CandidateName.HALF_SPLIT_UPPER_HEAVY, "far-pair")
+    near = _mixed(_LOWER_HEAVY, CandidateName.UPPER_SPLIT_LOWER_HEAVY, "near-pair")
+    assert _minimum_overlap(near) > _minimum_overlap(far)
+
+
+@pytest.mark.parametrize(
+    ("second", "label"),
+    [
+        (CandidateName.HALF_SPLIT_UPPER_HEAVY, "far-pair"),
+        (CandidateName.UPPER_SPLIT_LOWER_HEAVY, "near-pair"),
+    ],
+)
+def test_a_mixed_pair_splits_the_candidate_rates_and_lowers_the_read_rate(
+    second: CandidateName, label: str, policy: StrategyBacktestPolicy
+) -> None:
+    """J-4 ④ ⑤ 뒤쪽 — 섞인 판에서는 ㉯ 의 비율이 순수한 판의 1 보다 낮고, 발견 묶음에서
+    읽은 격자가 확인 묶음을 받아들이는 비율(Q-6)도 1 보다 낮다.
+
+    가까운 짝도 **갈린다**는 것이 ⑤ 의 요지다 — 이웃 겹침만 보면 가까운 짝은 순수한 판과
+    닮았는데, 후보별 비율과 읽은 격자는 그 둘을 가른다."""
+    positions = _mixed(_LOWER_HEAVY, second, label)
+    days = (_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY)
+    payloads = _payloads(label, positions, half_width=_WIDE_HALF_WIDTH, days=days)
+    placement = _placement(payloads, policy)
+    assert _rate(placement, _LOWER_HEAVY) < 1.0
+    assert placement.read_grid is not None
+    assert placement.read_grid.confirmation_rate < 1.0
+
+    pure = _placed(_LOWER_HEAVY, count=_POPULATION_COUNT, rng=_rng("pure-read"))
+    reference = _placement(
+        _payloads("pure-read", pure, half_width=_WIDE_HALF_WIDTH, days=days), policy
+    )
+    assert reference.read_grid is not None
+    assert reference.read_grid.confirmation_rate > (
+        placement.read_grid.confirmation_rate
+    )
+
+
+# ── J-4 ⑥ ⑩ 기관 가름 ─────────────────────────────────────────────────────
+
+
+def _agency_payloads(agency_count: int, label: str) -> list[dict[str, Any]]:
+    """기관마다 격자가 ㉯ 이거나 ㉰ 인 모집단 — 기관 안에서는 **한결같다**."""
+    rng = _rng(label)
+    rows: list[np.ndarray] = []
+    agencies: list[str] = []
+    for index in range(agency_count):
+        name = _LOWER_HEAVY if index % 2 == 0 else CandidateName.HALF_SPLIT_UPPER_HEAVY
+        rows.append(_placed(name, count=AGENCY_NOTICE_FLOOR, rng=rng))
+        agencies.extend([f"A{index:04d}"] * AGENCY_NOTICE_FLOOR)
+    return _payloads(
+        label,
+        np.concatenate(rows),
+        half_width=_WIDE_HALF_WIDTH,
+        agencies=agencies,
+    )
+
+
+def test_per_agency_grids_split_the_agency_bands_to_the_extremes(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-4 ⑥ — ㉯ 와 ㉰ 의 비율에서 기관이 양 끝으로 갈린다(㉱ 의 비율은 단언하지 않는다 —
+    ㉱ 는 ㉯ 와 칸이 겹쳐 어느 쪽으로도 설 수 있고, 계약도 그 칸을 비워 두었다)."""
+    placement = _placement(_agency_payloads(AGENCY_COUNT_FLOOR, "agency-split"), policy)
+    spread = placement.agencies
+    assert spread is not None
+    assert spread.qualifying_agency_count == AGENCY_COUNT_FLOOR
+    halves = AGENCY_COUNT_FLOOR // 2
+    splits = {item.candidate: item for item in spread.candidates}
+    for name in (_LOWER_HEAVY, CandidateName.HALF_SPLIT_UPPER_HEAVY):
+        assert splits[name].high_count == halves, name
+        assert splits[name].low_count == halves, name
+        assert splits[name].middle_count == 0, name
+
+
+def test_fewer_than_ten_qualifying_agencies_yields_no_splits(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-4 ⑩ — 기관이 문턱에 못 미치면 갈래의 수를 내지 않는다(기관 수만 남는다)."""
+    placement = _placement(
+        _agency_payloads(AGENCY_COUNT_FLOOR - 1, "agency-few"), policy
+    )
+    spread = placement.agencies
+    assert spread is not None
+    assert spread.qualifying_agency_count == AGENCY_COUNT_FLOOR - 1
+    assert spread.candidates == ()
+    assert spread.notice_count is None
+
+
+def test_the_agency_bands_are_the_rates_the_contract_fixed() -> None:
+    """위 두 단언이 읽는 띠가 계약의 수다 — 0.9 위가 높음, 0.1 아래가 낮음."""
+    assert (AGENCY_HIGH_RATE, AGENCY_LOW_RATE) == (0.9, 0.1)
+
+
+def test_the_agency_measure_ignores_notices_without_an_agency_code() -> None:
+    """코드가 없는 공고를 한 묶음으로 모으면 서로 다른 기관이 한 기관이 되어 공고 수
+    문턱을 거짓으로 넘는다 — 세지 않는 쪽을 단언한다."""
+    from ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets import (
+        agency_spread,
+    )
+
+    matches = np.ones((AGENCY_NOTICE_FLOOR, len(CANDIDATE_GRIDS)), dtype=bool)
+    spread = agency_spread([None] * AGENCY_NOTICE_FLOOR, matches=matches)
+    assert spread.qualifying_agency_count == 0
+
+
+# ── J-4 ⑦ Q-1 관문 ─────────────────────────────────────────────────────────
+
+
+def _document(
+    placement_rate: float | None,
+    *,
+    notice_count: int,
+    edge_touching_count: int,
+    policy: StrategyBacktestPolicy,
+    anchors: Sequence[tuple[str, int, str, str]],
+    narrow: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """16G 산출물을 **흉내 낸 문서** — 실제 산출물을 읽지 않는다(하드 경계)."""
+    groups = [
+        {
+            "kind": str(GroupKind.WIDE),
+            "notice_count": notice_count,
+            "placement": {
+                "one_per_bin_rate": placement_rate,
+                "edge_touching_count": edge_touching_count,
+            },
+        }
+    ]
+    if narrow is not None:
+        groups.append(narrow)
+    return {
+        "policy_version": policy.version,
+        "policy_checksum": strategy_backtest_policy_checksum(policy),
+        "snapshots": [
+            {
+                "snapshot_id": anchor[0],
+                "row_count": anchor[1],
+                "rows_sha256": anchor[2],
+                "sample_list_sha256": anchor[3],
+            }
+            for anchor in anchors
+        ],
+        "groups": groups,
+    }
+
+
+def _request(
+    payloads: Sequence[dict[str, Any]],
+    policy: StrategyBacktestPolicy,
+    *,
+    mutate: float | None = None,
+) -> PlacementRequest:
+    snapshot = scoring_snapshot(_loaded(payloads))
+    constants = _constants()
+    admission = admit_rows(snapshot.rows, policy)
+    wide = tuple(
+        item
+        for item in admission.admitted
+        if (item.reserve_range_end_rate - item.reserve_range_begin_rate) / 2.0
+        > constants.wide_reserve_half_width
+    )
+    narrow = tuple(item for item in admission.admitted if item not in wide)
+    placement = diagnose_prices(
+        wide,
+        reserve_price_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=constants.min_sample_count,
+    ).placement
+    narrow_placement = diagnose_prices(
+        narrow,
+        reserve_price_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=constants.min_sample_count,
+    ).placement
+    rate = placement.one_per_bin_rate if mutate is None else mutate
+    anchors = tuple(
+        (
+            anchor.snapshot_id,
+            anchor.row_count,
+            anchor.rows_sha256,
+            anchor.sample_list_sha256,
+        )
+        for anchor in snapshot.anchors
+    )
+    return PlacementRequest(
+        snapshot=snapshot,
+        policy=policy,
+        constants=constants,
+        policy_version=policy.version,
+        policy_checksum=strategy_backtest_policy_checksum(policy),
+        diagnosis_document=_document(
+            rate,
+            notice_count=len(wide),
+            edge_touching_count=placement.edge_touching_count,
+            policy=policy,
+            anchors=anchors,
+            narrow={
+                "kind": str(GroupKind.NARROW),
+                "notice_count": len(narrow),
+                "placement": {
+                    "one_per_bin_rate": narrow_placement.one_per_bin_rate,
+                    "edge_touching_count": narrow_placement.edge_touching_count,
+                },
+            },
+        ),
+    )
+
+
+def _mixed_group_payloads(label: str) -> list[dict[str, Any]]:
+    """군 둘이 다 서는 판 — 좁은 군과 넓은 군, 그리고 **두 묶음**(발견 · 확인)이 다 있다.
+
+    묶음이 한쪽뿐이면 Q-6 · Q-7 · J-3 이 통째로 비어, 관문이 초록이어도 측정이 아무것도
+    재지 않은 판이 된다."""
+    wide = _placed(_LOWER_HEAVY, count=20, rng=_rng(f"{label}-wide"))
+    narrow = _placed(CandidateName.UNIFORM, count=20, rng=_rng(f"{label}-narrow"))
+    days = (_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY)
+    return [
+        *_payloads(f"{label}-w", wide, half_width=_WIDE_HALF_WIDTH, days=days),
+        *_payloads(f"{label}-n", narrow, half_width=_NARROW_HALF_WIDTH, days=days),
+    ]
+
+
+def test_the_measurement_runs_when_the_recorded_values_match(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    measurement = measure_placement(_request(_mixed_group_payloads("gate"), policy))
+    assert measurement.comparison.matches
+    assert tuple(group.kind for group in measurement.groups) == MEASURED_GROUPS
+
+
+def test_a_recorded_value_mismatch_stops_the_measurement(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-4 ⑦ — 산출물의 값을 한 칸 흔들면 관문이 서고 **집계가 나오지 않는다**."""
+    measurement = measure_placement(
+        _request(_mixed_group_payloads("gate"), policy, mutate=0.5)
+    )
+    assert not measurement.comparison.matches
+    assert measurement.groups == ()
+
+
+def test_the_comparison_names_the_group_whose_value_differs(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """관문이 **무엇이 달랐는지** 말한다 — 「다르다」만 내면 재실행이 추측이 된다."""
+    measurement = measure_placement(
+        _request(_mixed_group_payloads("gate"), policy, mutate=0.5)
+    )
+    failing = [
+        group.kind for group in measurement.comparison.groups if group.issue is not None
+    ]
+    assert failing == [GroupKind.WIDE]
+
+
+def test_a_policy_fingerprint_mismatch_stops_the_measurement(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """Q-1 이 견주는 것은 값 셋만이 아니다 — 정책 지문이 다르면 같은 수라도 다른 판이다."""
+    request = _request(_mixed_group_payloads("gate"), policy)
+    document = dict(request.diagnosis_document)  # type: ignore[arg-type]
+    document["policy_checksum"] = "0" * len(str(document["policy_checksum"]))
+    measurement = measure_placement(
+        dataclasses.replace(request, diagnosis_document=document)
+    )
+    assert not measurement.comparison.policy_checksum_matches
+    assert not measurement.comparison.matches
+
+
+def test_a_snapshot_anchor_mismatch_stops_the_measurement(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """닻이 다르면 다른 스냅숏을 읽은 것이다 — 값이 우연히 같아도 멈춘다."""
+    request = _request(_mixed_group_payloads("gate"), policy)
+    document = dict(request.diagnosis_document)  # type: ignore[arg-type]
+    document["snapshots"] = []
+    measurement = measure_placement(
+        dataclasses.replace(request, diagnosis_document=document)
+    )
+    assert not measurement.comparison.snapshot_anchors_match
+    assert not measurement.comparison.matches
+
+
+def test_a_missing_group_entry_stops_the_measurement(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """산출물에 군이 없으면 「같다」가 아니라 **판정 불가**다 — 조용히 통과하지 않는다."""
+    request = _request(_mixed_group_payloads("gate"), policy)
+    document = dict(request.diagnosis_document)  # type: ignore[arg-type]
+    document["groups"] = []
+    measurement = measure_placement(
+        dataclasses.replace(request, diagnosis_document=document)
+    )
+    assert not measurement.comparison.matches
+    assert all(group.issue is not None for group in measurement.comparison.groups)
+
+
+# ── J-1 같은 길을 읽는다 ───────────────────────────────────────────────────
+
+
+def test_the_derived_cell_flags_reproduce_the_16g_placement_rate(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-1 — 16H 가 쓰는 위치·색인으로 센 「구간마다 하나」가 16G 가 낸 비율과 같다.
+
+    두 수가 어긋나면 같은 모집단을 다른 규칙으로 읽은 것이다."""
+    positions = _placed(CandidateName.UNIFORM, count=12, rng=_rng("equality-a"))
+    stray = _placed(None, count=12, rng=_rng("equality-b"))
+    payloads = [
+        *_payloads("equality-a", positions, half_width=_WIDE_HALF_WIDTH),
+        *_payloads("equality-b", stray, half_width=_WIDE_HALF_WIDTH),
+    ]
+    admission = admit_rows(_loaded(payloads).rows, policy)
+    rows = read_price_rows(admission.admitted, reserve_price_count=_RESERVE_PRICE_COUNT)
+    sorted_positions = np.sort(
+        price_positions(rows.prices, low=rows.low, high=rows.high), axis=1
+    )
+    one_per_bin = (
+        bin_index(sorted_positions, bin_count=_RESERVE_PRICE_COUNT)
+        == np.arange(_RESERVE_PRICE_COUNT)
+    ).all(axis=1)
+    expected = diagnose_prices(
+        admission.admitted,
+        reserve_price_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        min_sample_count=1,
+    ).placement.one_per_bin_rate
+    assert expected is not None
+    assert published(float(one_per_bin.mean())) == expected
+    assert 0.0 < expected < 1.0, "두 갈래를 섞었는데 비율이 끝에 붙었다 — 판이 헛돈다"
+
+
+# ── Q-3 칸 규칙 ────────────────────────────────────────────────────────────
+
+
+def test_the_density_bins_are_lower_closed_and_put_position_one_in_the_last_bin() -> (
+    None
+):
+    """Q-3 — 아래는 닫히고 위는 열린다. 위치 1 은 마지막 칸으로 센다(열린 위 끝 탓에
+    자기 칸이 없는 유일한 값이다)."""
+    boundaries = np.linspace(0.0, 1.0, _RESERVE_PRICE_COUNT + 1)[1:-1]
+    edge = 1.0 / DENSITY_BIN_COUNT
+    positions = np.asarray([[0.0, edge, 1.0]])
+    summary = price_density(positions, boundaries=boundaries)
+    assert summary.price_count == 3
+    assert summary.outside_range_price_count == 0
+    counts = np.asarray(summary.bin_proportions) * summary.price_count
+    assert counts[0] == 1.0, "아래 끝은 첫 칸에 닫혀 있다"
+    assert counts[1] == 1.0, "칸 경계는 위쪽 칸에 든다"
+    assert counts[-1] == 1.0, "위치 1 은 마지막 칸이다"
+
+
+def test_out_of_range_prices_land_in_the_end_bins_and_are_counted() -> None:
+    """Q-3 — 범위 밖 가격은 버리지 않고 첫 칸·마지막 칸으로 몰되 **따로도 센다**."""
+    boundaries = np.linspace(0.0, 1.0, _RESERVE_PRICE_COUNT + 1)[1:-1]
+    positions = np.asarray([[-0.5, 0.5, 1.5]])
+    summary = price_density(positions, boundaries=boundaries)
+    assert summary.outside_range_price_count == 2
+    counts = np.asarray(summary.bin_proportions) * summary.price_count
+    assert counts[0] == 1.0
+    assert counts[-1] == 1.0
+    assert sum(counts) == summary.price_count
+
+
+def test_the_density_proportions_are_not_rounded_to_the_published_digits() -> None:
+    """J-2 ⑤ 는 평균·분위수·경계·통계량만 자른다 — 240 칸의 비율을 넷째 자리로 자르면
+    칸 하나의 몫(약 0.0042)이 해상도를 잃는다."""
+    positions = _placed(None, count=_POPULATION_COUNT, rng=_rng("density"))
+    boundaries = cell_boundaries(positions, bin_count=_RESERVE_PRICE_COUNT)
+    summary = price_density(positions, boundaries=boundaries)
+    assert len(summary.bin_proportions) == DENSITY_BIN_COUNT
+    assert any(value != published(value) for value in summary.bin_proportions if value)
+    assert summary.cell_boundaries == tuple(
+        published(float(value)) for value in boundaries
+    )
+
+
+def test_the_rank_positions_carry_the_quantile_points_the_contract_fixed() -> None:
+    """Q-2 — 평균 · 표준편차 · 분위수 일곱."""
+    positions = _placed(None, count=40, rng=_rng("ranks"))
+    reports = rank_positions(positions)
+    assert len(reports) == _RESERVE_PRICE_COUNT
+    assert [item.rank for item in reports] == list(range(1, _RESERVE_PRICE_COUNT + 1))
+    assert all(len(item.quantiles) == len(RANK_QUANTILE_POINTS) for item in reports)
+    assert RANK_QUANTILE_POINTS == (0.01, 0.05, 0.25, 0.5, 0.75, 0.95, 0.99)
+    assert all(item.mean == published(item.mean) for item in reports)
+
+
+# ── Q-6 묶음 가르기 ────────────────────────────────────────────────────────
+
+
+def test_the_bundle_split_follows_the_notice_day_the_contract_fixed(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """Q-6 · J-6 — 발견과 확인을 가르는 것은 **공고일**이고 그 날은 고정이다."""
+    positions = _placed(CandidateName.UNIFORM, count=20, rng=_rng("split"))
+    days = (DISCOVERY_LAST_NOTICE_DAY, DISCOVERY_LAST_NOTICE_DAY + timedelta(days=1))
+    group = _group(
+        _payloads("split", positions, half_width=_WIDE_HALF_WIDTH, days=days), policy
+    )
+    assert int(group.discovery.sum()) == 10
+    assert int((~group.discovery).sum()) == 10
+    assert opening_week(DISCOVERY_LAST_NOTICE_DAY) != opening_week(
+        DISCOVERY_LAST_NOTICE_DAY + timedelta(days=1)
+    ), "계약이 고른 날이 주 경계 위에 있어야 주 단위 묶음이 쪼개지지 않는다"
+
+
+def test_a_group_below_the_floor_carries_counts_only(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """계약 머리 문단 — 하한 아래 군은 값 칸을 전부 비운다."""
+    positions = _placed(CandidateName.UNIFORM, count=4, rng=_rng("floor"))
+    placement = _placement(
+        _payloads("floor", positions, half_width=_WIDE_HALF_WIDTH),
+        policy,
+        min_sample_count=200,
+    )
+    assert placement.notice_count == 4
+    assert placement.rank_positions is None
+    assert placement.density is None
+    assert placement.candidate_rates is None
+    assert placement.axes == ()
+
+
+# ── J-2 ② 접기 ────────────────────────────────────────────────────────────
+
+
+def _members(sizes: Sequence[int]) -> list[BucketMembers]:
+    start = 0
+    members: list[BucketMembers] = []
+    for index, size in enumerate(sizes):
+        members.append(
+            BucketMembers(
+                value=f"V{index}", side=None, rows=tuple(range(start, start + size))
+            )
+        )
+        start += size
+    return members
+
+
+def test_folding_lifts_the_other_bucket_above_the_floor() -> None:
+    """J-4 ⑧ — 「그 밖」이 하한에 못 미치면 **가장 작은 묶음을 더 합친다**."""
+    folded = fold_buckets(_members([30, 9, 8, 7]), min_sample_count=20)
+    assert folded.other is not None
+    assert len(folded.other.rows) >= 20
+    assert [item.value for item in folded.kept] == ["V0"]
+    assert folded.folded_bucket_count == 3
+
+
+def test_folding_leaves_a_bucket_above_the_floor_alone() -> None:
+    """음성 대조 — 합칠 까닭이 없으면 합치지 않는다(언제나 합치는 것이 아니다)."""
+    folded = fold_buckets(_members([30, 25]), min_sample_count=20)
+    assert folded.other is None
+    assert [item.value for item in folded.kept] == ["V0", "V1"]
+    assert folded.folded_bucket_count == 0
+
+
+def test_folding_repeats_until_the_other_bucket_clears_the_floor() -> None:
+    """J-2 ② 는 「그 밖」이 하한 이상이 **될 때까지** 되풀이한다 — 작은 묶음들만으로 하한을
+    못 넘으면 큰 묶음까지 합쳐 축이 묶음 하나가 된다.
+
+    그 자리가 거친 것은 사실이나(업무구분 신호가 사라진다), 하한 아래 묶음을 싣는 것보다
+    거친 쪽을 고른 것이 계약의 선택이다. 그 선택을 test 로 고정해 둔다 — 「작은 것만 합친다」로
+    고치면 하한 아래 「그 밖」이 실린다."""
+    folded = fold_buckets(_members([30, 3, 2]), min_sample_count=20)
+    assert folded.other is not None
+    assert len(folded.other.rows) == 35
+    assert folded.kept == ()
+    assert folded.folded_bucket_count == 3
+
+
+def test_the_other_bucket_is_named_without_any_axis_value() -> None:
+    """접힌 묶음의 이름이 축 값을 나르면 작은 묶음의 정체가 실린다."""
+    folded = fold_buckets(_members([30, 9, 8, 7]), min_sample_count=20)
+    assert folded.other is not None
+    assert folded.other.value == OTHER_BUCKET_VALUE
+
+
+# ── J-2 ③ 두 축의 부분집합 ────────────────────────────────────────────────
+
+
+def test_a_nested_pair_withholds_the_division_axis() -> None:
+    """J-4 ⑨ 앞쪽 — 한 묶음이 다른 묶음에 한 건 차이로 들어 있으면 빼기로 그 한 건의 값이
+    드러난다. 축을 걷는다."""
+    rows = [BucketMembers("R0", None, tuple(range(21)))]
+    columns = [
+        BucketMembers("C0", None, tuple(range(20))),
+        BucketMembers("C1", None, (20,)),
+    ]
+    table = contingency_table(rows, columns)
+    assert subset_pair_verdict(table, min_sample_count=20) is (
+        AxisWithholdReason.SYMMETRIC_DIFFERENCE
+    )
+
+
+def test_a_mutually_one_off_pair_withholds_the_division_axis() -> None:
+    """J-4 ⑨ 뒤쪽 — 서로 한 건씩 어긋난 짝도 같다. 대칭차가 작으면 포갬이 아니어도
+    차분이 선다(`|A| + |B| - 2 * 교집합` 이 1 보다 크고 하한보다 작다)."""
+    rows = [BucketMembers("R0", None, tuple(range(20)))]
+    columns = [
+        BucketMembers("C0", None, (*range(19), 20)),
+        BucketMembers("C1", None, (19, 21)),
+    ]
+    table = contingency_table(rows, columns)
+    assert subset_pair_verdict(table, min_sample_count=20) is (
+        AxisWithholdReason.SYMMETRIC_DIFFERENCE
+    )
+
+
+def test_well_separated_buckets_keep_the_division_axis() -> None:
+    """음성 대조 — 서로 멀면 걷지 않는다(언제나 걷는 게이트가 아니다)."""
+    rows = [
+        BucketMembers("R0", None, tuple(range(40))),
+        BucketMembers("R1", None, tuple(range(40, 80))),
+    ]
+    columns = [
+        BucketMembers("C0", None, tuple(range(0, 80, 2))),
+        BucketMembers("C1", None, tuple(range(1, 80, 2))),
+    ]
+    table = contingency_table(rows, columns)
+    assert subset_pair_verdict(table, min_sample_count=20) is None
+
+
+def test_the_division_axis_is_withheld_in_the_measured_group(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """같은 사실을 군 전체에서 — 업무구분 묶음 하나가 주 묶음 하나와 한 건 차이로 포개지면
+    축이 **통째로** 빠진다(묶음만 빠지는 것이 아니다).
+
+    묶음은 둘 다 하한 이상이어야 한다 — 하한 아래면 ② 가 먼저 합쳐 포갬이 사라지고, 그러면
+    이 test 가 ③ 이 아니라 ② 를 재게 된다."""
+    floor = 8
+    positions = _placed(CandidateName.UNIFORM, count=20, rng=_rng("nested"))
+    divisions = [_DIVISIONS[0]] * 10 + [_DIVISIONS[1]] * 10
+    early = DISCOVERY_LAST_NOTICE_DAY - timedelta(days=14)
+    late = DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7)
+    days = [early] * 9 + [late] * 11
+    placement = _placement(
+        _payloads(
+            "nested",
+            positions,
+            half_width=_WIDE_HALF_WIDTH,
+            divisions=divisions,
+            days=days,
+        ),
+        policy,
+        min_sample_count=floor,
+    )
+    axes = {axis.axis: axis for axis in placement.axes}
+    division = axes[PlacementAxisName.BUSINESS_DIVISION]
+    assert division.withheld is AxisWithholdReason.SYMMETRIC_DIFFERENCE
+    assert division.buckets == ()
+    week = axes[PlacementAxisName.NOTICE_WEEK]
+    assert week.withheld is None, "걷는 것은 업무구분 축뿐이다(③)"
+    assert [bucket.notice_count for bucket in week.buckets] == [9, 11]
+
+
+def test_the_week_axis_is_folded_per_bundle_side(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-2 ① — 주 축은 **쪽마다** 접는다. 두 쪽의 주를 한 번에 접으면 묶음 하나가 발견과
+    확인에 걸쳐 Q-6 의 가름이 흐려진다."""
+    positions = _placed(CandidateName.UNIFORM, count=80, rng=_rng("weeks"))
+    days = (
+        DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7),
+        DISCOVERY_LAST_NOTICE_DAY,
+        DISCOVERY_LAST_NOTICE_DAY + timedelta(days=1),
+        DISCOVERY_LAST_NOTICE_DAY + timedelta(days=8),
+    )
+    placement = _placement(
+        _payloads("weeks", positions, half_width=_WIDE_HALF_WIDTH, days=days),
+        policy,
+        min_sample_count=8,
+    )
+    axes = {axis.axis: axis for axis in placement.axes}
+    week = axes[PlacementAxisName.NOTICE_WEEK]
+    sides = {bucket.side for bucket in week.buckets}
+    assert sides == {BundleSide.DISCOVERY, BundleSide.CONFIRMATION}
+    assert all(bucket.side is not None for bucket in week.buckets)
+
+
+def test_axis_members_flattens_both_sides() -> None:
+    """두 쪽을 접은 결과가 한 줄로 펴져야 분할표의 행·열이 선다."""
+    first = fold_buckets(_members([30, 25]), min_sample_count=20)
+    second = fold_buckets(_members([30, 25]), min_sample_count=20)
+    assert len(axis_members([first, second])) == 4
+
+
+# ── Q-9 좁은 군의 어긋남 ──────────────────────────────────────────────────
+
+
+def test_the_narrow_group_carries_misfit_counts_only(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """Q-9 — 좁은 군에서만 나고, 값이 아니라 **수**만 낸다."""
+    positions = np.concatenate(
+        (
+            _placed(CandidateName.UNIFORM, count=12, rng=_rng("misfit-a")),
+            _placed(None, count=12, rng=_rng("misfit-b")),
+        )
+    )
+    placement = _placement(
+        _payloads("misfit", positions, half_width=_NARROW_HALF_WIDTH),
+        policy,
+        kind=GroupKind.NARROW,
+    )
+    misfits = placement.misfits
+    assert misfits is not None
+    assert misfits.notice_count > 0
+    bands = (
+        misfits.one_stray_rank_count,
+        misfits.two_stray_rank_count,
+        misfits.many_stray_rank_count,
+    )
+    assert sum(bands) == misfits.notice_count
+    distances = (
+        misfits.distance_near_price_count,
+        misfits.distance_middle_price_count,
+        misfits.distance_far_price_count,
+    )
+    assert sum(distances) > 0
+    assert MISFIT_NEAR_FRACTION < MISFIT_FAR_FRACTION
+
+
+def test_the_wide_group_carries_no_misfit_summary(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """음성 대조 — 어긋남 요약은 넓은 군에 붙지 않는다(Q-9 는 좁은 군의 눈금이다)."""
+    positions = _placed(None, count=20, rng=_rng("misfit-wide"))
+    placement = _placement(
+        _payloads("misfit-wide", positions, half_width=_WIDE_HALF_WIDTH), policy
+    )
+    assert placement.misfits is None
+    assert placement.agencies is not None
+
+
+# ── J-3 합성 눈금 ─────────────────────────────────────────────────────────
+
+
+def test_the_synthetic_populations_are_the_thirteen_the_contract_named() -> None:
+    assert len(population_names()) == 13
+    assert set(population_names()) == set(PopulationName)
+
+
+def test_each_synthetic_population_draws_from_its_own_stream() -> None:
+    """L-8 — 같은 seed 로도 모집단마다 다른 흐름이다. 한 흐름을 이어 쓰면 앞 모집단의
+    건수를 바꾸는 것만으로 뒤 모집단이 전부 달라진다."""
+    def _built(names: Sequence[PopulationName]) -> dict[PopulationName, np.ndarray]:
+        return {
+            name: build_population(
+                name,
+                discovery_count=12,
+                confirmation_count=12,
+                bin_count=_RESERVE_PRICE_COUNT,
+                draw_count=_DRAW_COUNT,
+                seed=_SEED,
+            ).discovery
+            for name in names
+        }
+
+    forward = _built(population_names())
+    backward = _built(tuple(reversed(population_names())))
+    for name in population_names():
+        assert np.array_equal(forward[name], backward[name]), name
+    rows = [tuple(matrix.reshape(-1).tolist()) for matrix in forward.values()]
+    assert len(set(rows)) == len(rows), "두 모집단이 같은 행렬이다 — 흐름이 겹친다"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        PopulationName.PURE_UNIFORM,
+        PopulationName.PURE_HALF_SPLIT_LOWER_HEAVY,
+        PopulationName.PURE_HALF_SPLIT_UPPER_HEAVY,
+        PopulationName.PURE_UPPER_SPLIT_LOWER_HEAVY,
+    ],
+)
+def test_a_pure_population_matches_its_own_candidate(name: PopulationName) -> None:
+    """눈금이 눈금 노릇을 하는가 — 순수한 모집단은 제 격자에서 1 이다."""
+    population = build_population(
+        name,
+        discovery_count=40,
+        confirmation_count=40,
+        bin_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        seed=_SEED,
+    )
+    tolerance = np.zeros((population.discovery.shape[0], 1))
+    matches = candidate_matches(
+        population.discovery, tolerance=tolerance, bin_count=_RESERVE_PRICE_COUNT
+    )
+    planted = next(
+        grid.name for grid in CANDIDATE_GRIDS if grid.name.value in name.value
+    )
+    rates = {item.candidate: item.rate for item in candidate_rates(matches)}
+    assert rates[planted] == 1.0
+
+
+def test_the_measured_group_carries_a_calibration_row_for_every_population(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-3 — 산출물은 모집단 열셋을 **같은 자리에** 싣는다(크기를 읽는 눈금이다)."""
+    positions = _placed(CandidateName.UNIFORM, count=40, rng=_rng("calibration"))
+    days = (_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY)
+    placement = _placement(
+        _payloads("calibration", positions, half_width=_WIDE_HALF_WIDTH, days=days),
+        policy,
+    )
+    assert tuple(item.population for item in placement.calibration) == (
+        population_names()
+    )
+    assert all(item.position_tolerance == 0.0 for item in placement.calibration)
+
+
+def test_a_changed_population_reads_a_lower_confirmation_rate_than_a_pure_one(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """J-3 의 「바뀐 것」이 Q-6 의 눈금을 만든다 — 발견 묶음에서 읽은 격자가 확인 묶음을
+    덜 받아들인다."""
+    rows = {item.population: item for item in _calibration_of(policy, "changed")}
+    pure = rows[PopulationName.PURE_HALF_SPLIT_LOWER_HEAVY]
+    changed = rows[PopulationName.CHANGED_LOWER_HEAVY_TO_UPPER_HEAVY]
+    assert changed.read_grid.confirmation_rate < pure.read_grid.confirmation_rate
+    assert pure.read_grid.discovery_rate == 1.0, (
+        "발견 묶음은 자기 분위수로 읽은 격자에 들어야 한다 — 1 이 아니면 읽기가 헛돈다"
+    )
+
+
+def _calibration_of(policy: StrategyBacktestPolicy, label: str) -> Sequence[Any]:
+    positions = _placed(CandidateName.UNIFORM, count=40, rng=_rng(label))
+    days = (_DEFAULT_NOTICE_DAY, _CONFIRMATION_DAY)
+    placement = _placement(
+        _payloads(label, positions, half_width=_WIDE_HALF_WIDTH, days=days), policy
+    )
+    return placement.calibration
+
+
+# ── 출력의 모양 ───────────────────────────────────────────────────────────
+
+
+def _field_names(annotation: object, seen: set[type]) -> set[str]:
+    names: set[str] = set()
+    for info in dataclasses.fields(annotation):  # type: ignore[arg-type]
+        names.add(info.name)
+        for inner in _nested(info.type):
+            if inner in seen:
+                continue
+            seen.add(inner)
+            names |= _field_names(inner, seen)
+    return names
+
+
+def _nested(annotation: object) -> list[type]:
+    return [
+        candidate for candidate in RECORD_TYPES if candidate.__name__ in str(annotation)
+    ]
+
+
+def test_the_output_records_have_no_per_notice_field() -> None:
+    """L-10 — 금지 이름은 **열거가 아니라 생성**이다. 공고 하나를 나르는 타입의 칸 전부가
+    출력 레코드 트리에 없어야 한다."""
+    from ml_engine.evaluation.backtest.exclusions import AdmittedNotice
+    from ml_engine.evaluation.backtest.observations import (
+        NoticeObservation,
+        OpeningOutcome,
+    )
+
+    forbidden = (
+        frozenset(info.name for info in dataclasses.fields(AdmittedNotice))
+        | frozenset(info.name for info in dataclasses.fields(NoticeObservation))
+        | frozenset(info.name for info in dataclasses.fields(OpeningOutcome))
+    ) - {"notice_count"}
+    names = _field_names(PlacementMeasurement, set())
+    assert names, "필드를 하나도 찾지 못했다 — 전수가 헛돈다"
+    assert not (names & forbidden), sorted(names & forbidden)
+
+
+def test_the_record_census_covers_every_output_dataclass() -> None:
+    """`RECORD_TYPES` 가 레코드 전수인가 — 빠진 타입이 있으면 위 전수가 그 가지를 안 본다.
+
+    모집단은 측정 모듈의 dataclass 가운데 **출력 트리에 닿는 것**이다(입력 타입과 중간
+    표현은 제외하되, 그 제외도 열거가 아니라 트리 도달로 판정한다)."""
+    reachable = {PlacementMeasurement.__name__}
+    pending = [PlacementMeasurement]
+    while pending:
+        current = pending.pop()
+        for info in dataclasses.fields(current):
+            for inner in _nested(info.type):
+                if inner.__name__ not in reachable:
+                    reachable.add(inner.__name__)
+                    pending.append(inner)
+    assert reachable == {item.__name__ for item in RECORD_TYPES}
+
+
+def test_the_output_json_carries_no_synthetic_identifier(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """같은 사실을 **바이트에서** 본다 — 합성 행의 키 해시 · 기관 코드 · 금액이 나오지
+    않는다(타입 단언의 양성 대조 쪽)."""
+    payloads = _mixed_group_payloads("bytes")
+    measurement = measure_placement(_request(payloads, policy))
+    document = canonical_placement_bytes(measurement).decode("utf-8")
+    for payload in payloads:
+        assert payload["notice"]["notice_key_hash"] not in document
+    assert "A0001" not in document
+    assert str(_BASE_AMOUNT) not in document
+
+
+def test_the_output_is_byte_identical_for_the_same_input(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    payloads = _mixed_group_payloads("determinism")
+    first = canonical_placement_bytes(measure_placement(_request(payloads, policy)))
+    second = canonical_placement_bytes(measure_placement(_request(payloads, policy)))
+    assert first == second
+    assert json.loads(first)["schema_version"]
+
+
+def test_the_measurement_carries_the_tolerance_and_split_day_it_used() -> None:
+    """읽는 쪽이 문서만 보고 1 원 규칙과 묶음 가름을 알 수 있어야 한다."""
+    names = {info.name for info in dataclasses.fields(PlacementMeasurement)}
+    assert {"match_tolerance_won", "discovery_last_notice_day"} <= names
+
+
+# ── 계약의 수 ─────────────────────────────────────────────────────────────
+
+
+def test_the_contract_numbers_are_the_values_the_contract_fixed() -> None:
+    """L-3 — 상수 한 자리에 모인 값이 계약의 수와 같은가. 산식으로 적은 넷(1% · 5% ·
+    소수 넷째 자리 · 기관 열 곳)이 **뜻대로 풀리는지**가 요지다."""
+    assert DENSITY_BIN_COUNT == 240
+    assert AGENCY_NOTICE_FLOOR == 20
+    assert AGENCY_COUNT_FLOOR == 10
+    assert PUBLISHED_DIGITS == 4
+    assert MISFIT_NEAR_FRACTION == 0.001
+    assert MISFIT_FAR_FRACTION == 0.01
+    assert TIE_WEIGHT == 0.5
+    assert DISCOVERY_LAST_NOTICE_DAY.isoformat() == "2026-11-01"
+
+
+def test_the_candidate_grids_are_the_four_the_contract_fixed() -> None:
+    """Q-5 — 고정 후보 넷의 칸 수와 갈림점."""
+    shapes = {
+        grid.name: candidate_cell_edges(grid, bin_count=_RESERVE_PRICE_COUNT)
+        for grid in CANDIDATE_GRIDS
+    }
+    assert len(shapes) == 4
+    uniform = shapes[CandidateName.UNIFORM]
+    assert np.allclose(np.diff(uniform), 1.0 / _RESERVE_PRICE_COUNT)
+    lower = shapes[CandidateName.HALF_SPLIT_LOWER_HEAVY]
+    assert int(np.searchsorted(lower, 0.5)) == 8
+    upper = shapes[CandidateName.HALF_SPLIT_UPPER_HEAVY]
+    assert int(np.searchsorted(upper, 0.5)) == 7
+    split = shapes[CandidateName.UPPER_SPLIT_LOWER_HEAVY]
+    assert int(np.searchsorted(split, 0.5625)) == 9
+    for name, edges in shapes.items():
+        assert edges[0] == 0.0 and edges[-1] == 1.0, name
+        assert len(edges) == _RESERVE_PRICE_COUNT + 1, name
+
+
+def test_published_values_carry_the_digits_the_contract_fixed() -> None:
+    assert published(1 / 3) == 0.3333
+    assert published(0.123456) == 0.1235
+
+
+def test_the_candidate_partition_covers_every_notice() -> None:
+    """Q-5 의 가름 셋은 서로소이고 합치면 모집단이다 — 비는 칸이 없다."""
+    positions = np.concatenate(
+        (
+            _placed(CandidateName.UNIFORM, count=10, rng=_rng("partition-a")),
+            _placed(None, count=10, rng=_rng("partition-b")),
+        )
+    )
+    matches = candidate_matches(
+        positions,
+        tolerance=np.zeros((positions.shape[0], 1)),
+        bin_count=_RESERVE_PRICE_COUNT,
+    )
+    partition = candidate_partition(matches)
+    assert (
+        partition.no_match_count
+        + sum(partition.single_match_counts)
+        + partition.multiple_match_count
+        == positions.shape[0]
+    )
+    assert len(partition.single_match_counts) == len(CANDIDATE_GRIDS)
+
+
+def test_the_read_grid_publishes_boundaries_at_the_contract_digits() -> None:
+    """Q-6 — 발견 묶음에서 읽은 경계는 넷째 자리로 싣는다."""
+    discovery = _placed(CandidateName.UNIFORM, count=40, rng=_rng("read-a"))
+    confirmation = _placed(CandidateName.UNIFORM, count=40, rng=_rng("read-b"))
+    boundaries = cell_boundaries(discovery, bin_count=_RESERVE_PRICE_COUNT)
+    grid = read_grid(
+        boundaries=boundaries,
+        discovery=discovery,
+        confirmation=confirmation,
+        discovery_tolerance=np.zeros((discovery.shape[0], 1)),
+        confirmation_tolerance=np.zeros((confirmation.shape[0], 1)),
+    )
+    assert grid.boundaries == tuple(published(float(value)) for value in boundaries)
+    assert len(grid.boundaries) == _RESERVE_PRICE_COUNT - 1
+
+
+# ── 하드 경계 ─────────────────────────────────────────────────────────────
+
+_FORBIDDEN_PATH_PARTS: Final[tuple[tuple[str, str], ...]] = (
+    ("/var", "/lib/"),
+    ("/home", "/deploy/"),
+    ("/srv", "/"),
+)
+"""금지어를 **두 토막으로** 적는다 — 한 조각으로 적으면 이 파일 자신이 걸려, 전수에서 자기를
+빼야 하고 그러면 test 가 자기 자신은 못 보게 된다(자기 검사 하네스의 사각)."""
+"""하드 경계의 금지어는 **호스트 경로의 뿌리**다 — 운영 스냅숏 · 판정 산출물 · 실행 기록이
+사는 자리를 측정 코드가 알면 안 된다. 산출물 **이름**(인자로 받는 파일)은 금지어가 아니다:
+이름을 금지하면 CLI 가 자기 인자를 설명할 수 없고, 경계가 막으려는 것은 이름이 아니라
+「코드가 그 자리를 스스로 찾아간다」는 것이다."""
+
+
+def test_no_real_data_path_appears_in_the_measurement_modules() -> None:
+    """하드 경계 — 측정 모듈과 이 test 는 호스트의 자료 자리를 한 글자도 적지 않는다."""
+    root = Path(__file__).resolve().parents[2] / "src" / "ml_engine"
+    paths = [
+        *sorted((root / "evaluation" / "backtest").glob("fit_diagnosis_placement*.py")),
+        root / "app" / "fit_diagnosis_placement_cli.py",
+        Path(__file__).resolve(),
+    ]
+    assert len(paths) > 1
+    for path in paths:
+        source = path.read_text(encoding="utf-8")
+        for left, right in _FORBIDDEN_PATH_PARTS:
+            assert left + right not in source, (path.name, left + right)

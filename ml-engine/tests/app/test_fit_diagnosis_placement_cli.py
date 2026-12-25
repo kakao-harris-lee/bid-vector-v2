@@ -1,0 +1,445 @@
+"""M16/16H — 배치 측정 CLI 와 **Q-1 관문**.
+
+관문의 양쪽을 잰다: 같은 스냅숏 · 같은 정책으로 낸 16G 산출물과는 값이 같아 측정이 돌고(통과),
+그 산출물의 값 하나를 바꾸면 비교 결과만 내고 0 이 아닌 코드로 멈추며 **산출물을 쓰지
+않는다**(차단). 스냅숏은 합성 fixture 뿐이고 운영 자리를 읽지 않는다.
+
+「정책을 읽는 자리는 CLI 하나」(L-4)도 여기서 잰다 — CLI 를 포함한 측정 표면 **전수**에
+대한 등식이라 계산 모듈만으로는 말할 수 없다.
+"""
+
+from __future__ import annotations
+
+import json
+import tomllib
+from dataclasses import fields
+from pathlib import Path
+from typing import Any, Final
+
+import numpy as np
+import pytest
+
+import ml_engine.app.fit_diagnosis_placement_cli as cli_module
+from ml_engine.app.fit_diagnosis_placement_cli import main
+from ml_engine.evaluation.backtest.exclusions import admit_rows
+from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants, GroupKind
+from ml_engine.evaluation.backtest.fit_diagnosis_placement import (
+    PLACEMENT_SCHEMA_VERSION,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
+    CandidateName,
+)
+from ml_engine.evaluation.backtest.fit_diagnosis_prices import diagnose_prices
+from ml_engine.evaluation.backtest.observations import LoadedSnapshot
+from ml_engine.evaluation.backtest.policy import (
+    StrategyBacktestPolicy,
+    load_strategy_backtest_policy,
+    strategy_backtest_policy_checksum,
+)
+from ml_engine.evaluation.backtest.snapshot import load_snapshot
+from tests.evaluation._backtest_support import (
+    SHIPPED_BACKTEST_POLICY_PATH,
+    manifest_bytes,
+    policy_value,
+    rows_bytes,
+    sample_list_bytes,
+    scan_source_for_uses,
+    write_snapshot_dir,
+)
+from tests.evaluation.test_fit_diagnosis_placement import (
+    _mixed_group_payloads,
+)
+
+_MEASUREMENT_FILE_NAME: Final[str] = "placement-measurement.json"
+_DIAGNOSIS_FILE_NAME: Final[str] = "fit-diagnosis-stand-in.json"
+"""16G 산출물의 자리에 넣는 **합성 문서**의 이름. 실제 산출물을 읽지 않는다 — 이름을
+출하 이름과 다르게 두어, 이 test 가 어쩌다 실제 파일을 집는 일이 없게 한다."""
+
+_TEST_OVERRIDES: Final[dict[str, str]] = {"fit.min_sample_count": "8"}
+"""표본 크기 축 하나만 낮춘다(16G CLI test 와 같은 허용 목록). 측정은 정책을 **읽기만**
+하므로 이 완화가 측정의 산식을 바꾸지 않는다 — 바꾸는 것은 값 칸을 내는 하한뿐이다."""
+
+
+@pytest.fixture(scope="module")
+def shipped_policy() -> StrategyBacktestPolicy:
+    loaded = load_strategy_backtest_policy(SHIPPED_BACKTEST_POLICY_PATH)
+    assert isinstance(loaded, StrategyBacktestPolicy), loaded
+    return loaded
+
+
+def _policy_file(tmp_path: Path, overrides: dict[str, str] = _TEST_OVERRIDES) -> Path:
+    lines = []
+    for line in SHIPPED_BACKTEST_POLICY_PATH.read_text(encoding="utf-8").splitlines():
+        key = line.split(":", 1)[0]
+        lines.append(f"{key}: {overrides[key]}" if key in overrides else line)
+    path = tmp_path / "strategy-backtest-test.yaml"
+    path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    return path
+
+
+def _policy(tmp_path: Path) -> tuple[Path, StrategyBacktestPolicy]:
+    path = _policy_file(tmp_path)
+    loaded = load_strategy_backtest_policy(path)
+    assert isinstance(loaded, StrategyBacktestPolicy), loaded
+    return path, loaded
+
+
+def _payloads() -> list[dict[str, Any]]:
+    return _mixed_group_payloads("cli")
+
+
+def _diagnosis_document(
+    payloads: list[dict[str, Any]],
+    policy: StrategyBacktestPolicy,
+    *,
+    snapshot_dir: Path,
+    mutate: float | None = None,
+) -> dict[str, Any]:
+    """16G 산출물의 꼴을 **16G 의 레코드 정의에서** 따라 만든 합성 문서."""
+    rows = rows_bytes(payloads)
+    listing = sample_list_bytes(rows)
+    manifest = manifest_bytes(rows, sample_list=listing)
+    snapshot = load_snapshot(manifest, rows, listing)
+    assert isinstance(snapshot, LoadedSnapshot), snapshot
+    admission = admit_rows(snapshot.rows, policy)
+    limit = policy.sensitivity.wide_reserve_half_width
+    narrow = tuple(
+        item
+        for item in admission.admitted
+        if (item.reserve_range_end_rate - item.reserve_range_begin_rate) / 2.0 <= limit
+    )
+    wide = tuple(item for item in admission.admitted if item not in narrow)
+    groups = []
+    for kind, notices in ((GroupKind.NARROW, narrow), (GroupKind.WIDE, wide)):
+        placement = diagnose_prices(
+            notices,
+            reserve_price_count=policy.institution.reserve_price_count,
+            draw_count=policy.institution.draw_count,
+            min_sample_count=policy.fit.min_sample_count,
+        ).placement
+        rate = placement.one_per_bin_rate
+        if mutate is not None and kind is GroupKind.WIDE:
+            rate = mutate
+        groups.append(
+            {
+                "kind": str(kind),
+                "notice_count": len(notices),
+                "placement": {
+                    "one_per_bin_rate": rate,
+                    "edge_touching_count": placement.edge_touching_count,
+                },
+            }
+        )
+    del snapshot_dir
+    return {
+        "policy_version": policy.version,
+        "policy_checksum": strategy_backtest_policy_checksum(policy),
+        "snapshots": [
+            {
+                "snapshot_id": json.loads(manifest)["snapshot_id"],
+                "row_count": json.loads(manifest)["row_count"],
+                "rows_sha256": json.loads(manifest)["rows_sha256"],
+                "sample_list_sha256": json.loads(manifest)["sample_list_sha256"],
+            }
+        ],
+        "groups": groups,
+    }
+
+
+def _laid_out(
+    tmp_path: Path, *, mutate: float | None = None
+) -> tuple[list[str], Path, StrategyBacktestPolicy]:
+    policy_path, policy = _policy(tmp_path)
+    payloads = _payloads()
+    snapshot_dir = write_snapshot_dir(tmp_path / "snapshot", payloads)
+    diagnosis = tmp_path / _DIAGNOSIS_FILE_NAME
+    diagnosis.write_text(
+        json.dumps(
+            _diagnosis_document(
+                payloads, policy, snapshot_dir=snapshot_dir, mutate=mutate
+            )
+        ),
+        encoding="utf-8",
+    )
+    output = tmp_path / "out"
+    output.mkdir()
+    argv = [
+        "--snapshot-dir",
+        str(snapshot_dir),
+        "--backtest-policy",
+        str(policy_path),
+        "--diagnosis",
+        str(diagnosis),
+        "--output-dir",
+        str(output),
+    ]
+    return argv, output, policy
+
+
+def _refusal(excinfo: pytest.ExceptionInfo[SystemExit]) -> str:
+    message = str(excinfo.value)
+    assert message.startswith("REFUSED "), message
+    return message
+
+
+# ── 관문의 두 쪽 ──────────────────────────────────────────────────────────
+
+
+def test_the_cli_writes_the_measurement_when_the_recorded_values_match(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv, output, _ = _laid_out(tmp_path)
+    main(argv)
+    target = output / _MEASUREMENT_FILE_NAME
+    document = json.loads(target.read_bytes())
+    assert document["schema_version"] == PLACEMENT_SCHEMA_VERSION
+    assert document["comparison"]["matches"] is True
+    assert [group["kind"] for group in document["groups"]] == [
+        str(GroupKind.NARROW),
+        str(GroupKind.WIDE),
+    ]
+    assert _MEASUREMENT_FILE_NAME in capsys.readouterr().out
+
+
+def test_a_recorded_value_mismatch_exits_non_zero_and_writes_nothing(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """Q-1 · L-5 — 비교 결과만 내고 측정 산출물을 쓰지 않는다."""
+    argv, output, _ = _laid_out(tmp_path, mutate=0.5)
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "COMPARISON_MISMATCH" in _refusal(excinfo)
+    assert not (output / _MEASUREMENT_FILE_NAME).exists()
+    printed = json.loads(capsys.readouterr().out.strip())
+    assert printed["matches"] is False
+    assert "groups" in printed
+
+
+def test_the_comparison_printed_on_refusal_carries_no_notice_identifier(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """멈출 때 내는 비교 결과도 산출물과 같은 규칙을 지킨다 — 건별 값이 없다."""
+    argv, _, _ = _laid_out(tmp_path, mutate=0.5)
+    with pytest.raises(SystemExit):
+        main(argv)
+    printed = capsys.readouterr().out
+    for payload in _payloads():
+        assert payload["notice"]["notice_key_hash"] not in printed
+    assert "A0001" not in printed
+
+
+# ── 산출 자리 ─────────────────────────────────────────────────────────────
+
+
+def test_an_existing_measurement_is_not_overwritten(tmp_path: Path) -> None:
+    """배타 생성 — 한 번 낸 산출물을 덮지 않는다(J-5 의 「한 번」을 파일 수준에서 받친다)."""
+    argv, output, _ = _laid_out(tmp_path)
+    (output / _MEASUREMENT_FILE_NAME).write_bytes(b"{}")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "MEASUREMENT_EXISTS" in _refusal(excinfo)
+    assert (output / _MEASUREMENT_FILE_NAME).read_bytes() == b"{}"
+
+
+def test_the_output_directory_may_not_be_inside_a_snapshot(tmp_path: Path) -> None:
+    """스냅숏 안에 쓰면 다음 판독이 자기 산출물을 입력으로 본다."""
+    argv, _, _ = _laid_out(tmp_path)
+    inside = tmp_path / "snapshot" / "out"
+    inside.mkdir()
+    argv[-1] = str(inside)
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "OUTPUT_INSIDE_SNAPSHOT" in _refusal(excinfo)
+    assert not (inside / _MEASUREMENT_FILE_NAME).exists()
+
+
+def test_a_missing_output_directory_is_refused(tmp_path: Path) -> None:
+    argv, _, _ = _laid_out(tmp_path)
+    argv[-1] = str(tmp_path / "absent")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "OUTPUT_NOT_A_DIRECTORY" in _refusal(excinfo)
+
+
+# ── 입력의 거절 ───────────────────────────────────────────────────────────
+
+
+def test_a_missing_snapshot_directory_is_refused(tmp_path: Path) -> None:
+    argv, _, _ = _laid_out(tmp_path)
+    argv[1] = str(tmp_path / "absent")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "SNAPSHOT_NOT_A_DIRECTORY" in _refusal(excinfo)
+
+
+def test_a_malformed_diagnosis_document_is_refused(tmp_path: Path) -> None:
+    argv, output, _ = _laid_out(tmp_path)
+    Path(argv[5]).write_text("not json", encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "DIAGNOSIS_MALFORMED" in _refusal(excinfo)
+    assert not (output / _MEASUREMENT_FILE_NAME).exists()
+
+
+def test_a_non_finite_value_in_the_diagnosis_document_is_refused(
+    tmp_path: Path,
+) -> None:
+    """`NaN` 이 섞이면 비교가 조용히 거짓이 된다 — 판독기의 같은 거절을 쓴다."""
+    argv, _, _ = _laid_out(tmp_path)
+    Path(argv[5]).write_text('{"groups": NaN}', encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "DIAGNOSIS_MALFORMED" in _refusal(excinfo)
+
+
+def test_a_missing_diagnosis_document_is_refused(tmp_path: Path) -> None:
+    argv, _, _ = _laid_out(tmp_path)
+    Path(argv[5]).unlink()
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "DIAGNOSIS_UNREADABLE" in _refusal(excinfo)
+
+
+def test_a_rejected_policy_file_is_refused(tmp_path: Path) -> None:
+    argv, _, _ = _laid_out(tmp_path)
+    Path(argv[3]).write_text("institution.reserve_price_count: 0\n", encoding="utf-8")
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    assert "POLICY_REJECTED" in _refusal(excinfo)
+
+
+def test_no_refusal_message_carries_a_path(tmp_path: Path) -> None:
+    """닫힌 어휘 — 거절 문면에 경로가 들어가면 호스트의 디렉터리 구조가 로그로 샌다.
+
+    경로를 **만들어 넣고** 그 조각이 문면에 없음을 본다(어휘 열거가 아니라 값 대조)."""
+    marked = tmp_path / "a-telltale-directory-name"
+    marked.mkdir()
+    argv, _, _ = _laid_out(tmp_path)
+    argv[1] = str(marked)
+    with pytest.raises(SystemExit) as excinfo:
+        main(argv)
+    message = _refusal(excinfo)
+    assert "a-telltale-directory-name" not in message
+    assert str(tmp_path) not in message
+
+
+# ── 판정 JSON 을 읽지 않는다 ───────────────────────────────────────────────
+
+
+def test_the_cli_has_no_verdict_argument() -> None:
+    """L-5 — Q-1 이 견주는 것은 16G 산출물이다. 판정 산출물을 받는 자리가 **없다**."""
+    source = Path(cli_module.__file__).read_text(encoding="utf-8")
+    assert '"--diagnosis"' in source
+    for flag in ('"--verdict"', '"--scoring"', '"--records"'):
+        assert flag not in source, flag
+
+
+# ── 정책을 읽는 자리는 CLI 하나 ───────────────────────────────────────────
+
+_CONSTANT_KEYS: Final[dict[str, str]] = {
+    "reserve_price_count": "institution.reserve_price_count",
+    "draw_count": "institution.draw_count",
+    "min_sample_count": "fit.min_sample_count",
+    "fit_seed": "stability_seeds.0",
+    "wide_reserve_half_width": "sensitivity.wide_reserve_half_width",
+}
+"""`DiagnosisConstants` 의 칸 -> 그 칸에 들어가야 하는 정책 키.
+
+**칸마다** 재는 자리다 — 키 집합만 재면 두 칸이 뒤바뀐 꼴이 지나가고, 그때 Q-3 의 칸 수와
+Q-5 의 격자가 같은 값을 다른 뜻으로 받는다."""
+
+_DECLARED_POLICY_KEYS: Final[frozenset[str]] = frozenset(
+    {"version", *_CONSTANT_KEYS.values()}
+)
+"""L-4 — 측정 CLI 가 정책에서 **직접 읽는** 값 전수. 계산 모듈은 하나도 읽지 않는다 — 그
+전수는 16G 쪽 단언이 같은 기계로 진다(그 glob 이 `fit_diagnosis*` 이라 측정 모듈도 같은
+모집단이다)."""
+
+
+def test_the_cli_reads_exactly_the_declared_policy_values(
+    shipped_policy: StrategyBacktestPolicy,
+) -> None:
+    source = Path(cli_module.__file__).resolve().read_text(encoding="utf-8")
+    found = scan_source_for_uses(
+        shipped_policy, source, module="fit_diagnosis_placement_cli"
+    )
+    assert {use.key for use in found} == _DECLARED_POLICY_KEYS, sorted(
+        {use.key for use in found}
+    )
+
+
+def test_every_constant_equals_the_policy_value_it_claims(tmp_path: Path) -> None:
+    """공시 칸이 상수가 되지 않았는가 — 기대값을 적지 않고 **정책 객체에서** 뽑아 맞댄다.
+
+    칸 목록은 타입에서 생성한다 — 칸을 더하고 대응을 적지 않으면 여기서 붉어진다."""
+    _, policy = _policy(tmp_path)
+    constants = cli_module._constants(policy)
+    names = {info.name for info in fields(DiagnosisConstants)}
+    assert names == set(_CONSTANT_KEYS), sorted(names ^ set(_CONSTANT_KEYS))
+    for name, key in _CONSTANT_KEYS.items():
+        assert getattr(constants, name) == policy_value(policy, key), name
+
+
+# ── import 계약 ───────────────────────────────────────────────────────────
+
+
+def _contract() -> dict[str, Any]:
+    """계약은 `pyproject.toml` 이 단일 출처다 — test 에 다시 적지 않는다."""
+    root = Path(cli_module.__file__).resolve().parents[3]
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    contracts = data["tool"]["importlinter"]["contracts"]
+    found = [
+        item
+        for item in contracts
+        if "fit_diagnosis" in " ".join(item.get("source_modules", []))
+    ]
+    assert len(found) == 1, [item.get("name") for item in found]
+    return found[0]
+
+
+def test_the_import_contract_lists_the_measurement_modules() -> None:
+    """등재되지 않은 모듈은 계약 밖이다 — 전수 등식은 16G CLI test 가 지고, 여기서는
+    **이 slice 가 더한 모듈**이 그 목록에 있다는 것을 본다."""
+    listed = set(_contract()["source_modules"])
+    root = Path(cli_module.__file__).resolve().parents[1]
+    added = {
+        f"ml_engine.evaluation.backtest.{path.stem}"
+        for path in (root / "evaluation" / "backtest").glob(
+            "fit_diagnosis_placement*.py"
+        )
+    } | {"ml_engine.app.fit_diagnosis_placement_cli"}
+    assert added <= listed, sorted(added - listed)
+
+
+def test_the_measurement_modules_import_no_scoring_module() -> None:
+    """같은 사실을 **거동으로** — 금지 모듈 이름이 측정 표면의 import 에 없다."""
+    forbidden = set(_contract()["forbidden_modules"])
+    root = Path(cli_module.__file__).resolve().parents[1]
+    paths = [
+        *sorted((root / "evaluation" / "backtest").glob("fit_diagnosis_placement*.py")),
+        Path(cli_module.__file__),
+    ]
+    assert paths
+    for path in paths:
+        source = path.read_text(encoding="utf-8")
+        for name in forbidden:
+            assert f"import {name}" not in source, (path.name, name)
+
+
+# ── 합성 fixture 만 쓴다 ──────────────────────────────────────────────────
+
+
+def test_the_measurement_reaches_the_candidate_grids(tmp_path: Path) -> None:
+    """양성 대조 — 위의 거절 test 들이 전부 초록이어도 측정이 **아무것도 재지 않으면**
+    뜻이 없다. 산출물에 후보 넷의 비율이 실렸는지 본다."""
+    argv, output, _ = _laid_out(tmp_path)
+    main(argv)
+    document = json.loads((output / _MEASUREMENT_FILE_NAME).read_bytes())
+    wide = next(
+        group for group in document["groups"] if group["kind"] == str(GroupKind.WIDE)
+    )
+    rates = {item["candidate"] for item in wide["candidate_rates"]}
+    assert rates == {str(name) for name in CandidateName}
+    assert wide["density"]["price_count"] > 0
+    assert len(wide["calibration"]) == 13
+    assert np.isfinite([item["rate"] for item in wide["candidate_rates"]]).all()
