@@ -13,7 +13,10 @@
 값 칸은 **모집단이 하한 이상일 때만** 낸다(계약 「재는 것」 머리 문단) — 한둘짜리 모집단의
 비율·분위수는 건별 값이다(H-2). 하한 아래에서는 계수만 남는다.
 
-출력은 집계뿐이다(16G H-2). 건별 금액을 담은 행렬은 이 모듈 **안에서만** 산다.
+출력은 집계뿐이다(16G H-2) — 산출물 레코드에는 건별 값을 담을 칸이 없다. 건별 금액을 담은
+행렬은 **진단 안에서만** 산다: 16H 가 같은 판독 규칙으로 배치를 재므로 `read_price_rows` ·
+`price_positions` · `range_judgement` · `bin_index` 가 공개다(16H L-2 의 거동 0 추출). 그
+행렬을 받는 쪽도 집계만 싣는다는 것은 그쪽의 출력 타입 전수 test 가 진다.
 """
 
 from __future__ import annotations
@@ -127,19 +130,32 @@ class PriceDiagnosis:
     uniformity: UniformitySummary
 
 
+@dataclass(frozen=True)
+class PriceRows:
+    """가격이 온전한 행의 **원 단위 행렬**과 선언 범위의 끝 금액.
+
+    예비가격이 없거나 수가 정책 값과 다른 행은 빠지고 그 수만 남는다(승인 규칙 ⑤ 가 먼저
+    빼므로 둘은 구조상 0 이다). `kept` 는 **입력 차례의 색인**이라 부르는 쪽이 공고로 돌아갈
+    수 있다 — 가격을 묶는 축(공고일 · 업무구분 · 수요기관)이 필요한 자리의 길이다.
+
+    판독 규칙이 **이 한 자리**에 있어야 가격을 읽는 두 번째 벌이 생기지 않는다(16H J-1)."""
+
+    kept: tuple[int, ...]
+    prices: np.ndarray
+    low: np.ndarray
+    high: np.ndarray
+    absent_count: int
+    price_count_mismatch_count: int
+
+
 @dataclass
 class _Rows:
-    """적재 중인 행 묶음 — **가격이 온전한 행만** 들어온다(`drawn` 은 쓸 수 있는 행만)."""
+    """적재 중인 **추첨 축**의 행 묶음 — 가격이 온전한 행만 들어온다(`drawn` 은 쓸 수 있는
+    행만). 가격 쪽은 `PriceRows` 가 든다."""
 
-    prices: list[list[float]] = field(default_factory=list)
     planned: list[float] = field(default_factory=list)
     drawn: list[list[int]] = field(default_factory=list)
     usable: list[bool] = field(default_factory=list)
-    bases: list[float] = field(default_factory=list)
-    begins: list[float] = field(default_factory=list)
-    ends: list[float] = field(default_factory=list)
-    absent_count: int = 0
-    price_count_mismatch_count: int = 0
     defects: Counter[_DrawDefect] = field(default_factory=Counter)
 
 
@@ -193,28 +209,60 @@ def diagnose_prices(
     )
 
 
-def _collect(
-    notices: Sequence[AdmittedNotice], *, reserve_price_count: int, draw_count: int
-) -> _Rows:
-    rows = _Rows()
-    for item in notices:
+def read_price_rows(
+    notices: Sequence[AdmittedNotice], *, reserve_price_count: int
+) -> PriceRows:
+    """예비가격 행렬과 선언 범위의 끝 금액을 읽는다 — **원 단위**다.
+
+    끝 금액은 투찰 시점 기초금액에 시작률·종료률을 건 값이다(비율로 두 번 나누지 않는
+    `price_positions` 의 전제)."""
+    kept: list[int] = []
+    prices: list[list[float]] = []
+    bases: list[float] = []
+    begins: list[float] = []
+    ends: list[float] = []
+    absent = 0
+    mismatch = 0
+    for position, item in enumerate(notices):
         values = item.row.outcome.reserve_prices
         if values is None:
-            rows.absent_count += 1
+            absent += 1
             continue
         if len(values) != reserve_price_count:
-            rows.price_count_mismatch_count += 1
+            mismatch += 1
             continue
+        kept.append(position)
+        prices.append([float(value) for value in values])
+        bases.append(item.opening_base_amount)
+        begins.append(item.reserve_range_begin_rate)
+        ends.append(item.reserve_range_end_rate)
+    base = np.asarray(bases, dtype=np.float64)[:, None]
+    return PriceRows(
+        kept=tuple(kept),
+        prices=np.asarray(prices, dtype=np.float64),
+        low=base * (1.0 + np.asarray(begins, dtype=np.float64)[:, None]),
+        high=base * (1.0 + np.asarray(ends, dtype=np.float64)[:, None]),
+        absent_count=absent,
+        price_count_mismatch_count=mismatch,
+    )
+
+
+def _collect(
+    notices: Sequence[AdmittedNotice],
+    read: PriceRows,
+    *,
+    reserve_price_count: int,
+    draw_count: int,
+) -> _Rows:
+    rows = _Rows()
+    for position in read.kept:
+        item = notices[position]
         defect = _draw_defect(
             item.row.outcome.drawn_serial_numbers,
             reserve_price_count=reserve_price_count,
             draw_count=draw_count,
         )
-        rows.prices.append([float(value) for value in values])
         rows.planned.append(item.planned_price)
-        rows.bases.append(item.opening_base_amount)
-        rows.begins.append(item.reserve_range_begin_rate)
-        rows.ends.append(item.reserve_range_end_rate)
         rows.usable.append(defect is None)
         if defect is not None:
             rows.defects[defect] += 1
@@ -242,32 +290,35 @@ def _draw_defect(
 def _arrays(
     notices: Sequence[AdmittedNotice], *, reserve_price_count: int, draw_count: int
 ) -> _Arrays:
+    read = read_price_rows(notices, reserve_price_count=reserve_price_count)
     rows = _collect(
-        notices, reserve_price_count=reserve_price_count, draw_count=draw_count
+        notices,
+        read,
+        reserve_price_count=reserve_price_count,
+        draw_count=draw_count,
     )
-    frame = np.asarray(rows.prices, dtype=np.float64)
+    frame = read.prices
     usable = np.asarray(rows.usable, dtype=bool)
     planned = np.asarray(rows.planned, dtype=np.float64)
-    base = np.asarray(rows.bases, dtype=np.float64)[:, None]
-    low = base * (1.0 + np.asarray(rows.begins, dtype=np.float64)[:, None])
-    high = base * (1.0 + np.asarray(rows.ends, dtype=np.float64)[:, None])
     return _Arrays(
-        positions=_positions(frame, low=low, high=high),
+        positions=price_positions(frame, low=read.low, high=read.high),
         prices=frame,
-        low=low,
-        high=high,
+        low=read.low,
+        high=read.high,
         draw_prices=frame[usable] if frame.size else frame,
         draw_planned=planned[usable] if planned.size else planned,
         drawn=np.asarray(rows.drawn, dtype=np.int64),
-        absent_count=rows.absent_count,
-        price_count_mismatch_count=rows.price_count_mismatch_count,
+        absent_count=read.absent_count,
+        price_count_mismatch_count=read.price_count_mismatch_count,
         draw_count_mismatch_count=rows.defects[_DrawDefect.COUNT],
         unresolved_count=rows.defects[_DrawDefect.UNRESOLVED],
         repeated_serial_count=rows.defects[_DrawDefect.REPEATED],
     )
 
 
-def _positions(prices: np.ndarray, *, low: np.ndarray, high: np.ndarray) -> np.ndarray:
+def price_positions(
+    prices: np.ndarray, *, low: np.ndarray, high: np.ndarray
+) -> np.ndarray:
     """가격을 예가 범위 안 위치 `[0, 1]` 로 — 사정률과 같은 변환이다(분자만 가격이다).
 
     끝 금액으로 나눠 적는다(`(가격 - 하한) / (상한 - 하한)`) — 끝에 **정확히** 놓인 가격이
@@ -277,23 +328,34 @@ def _positions(prices: np.ndarray, *, low: np.ndarray, high: np.ndarray) -> np.n
     return np.asarray((prices - low) / (high - low))
 
 
-def _range_judgement(arrays: _Arrays) -> tuple[np.ndarray, np.ndarray]:
+def range_judgement(
+    prices: np.ndarray, *, low: np.ndarray, high: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
     """공고마다 「범위 안인가」와 「끝에 닿았는가」 — **원 단위**로 가른다."""
-    if arrays.prices.size == 0:
+    if prices.size == 0:
         empty = np.zeros(0, dtype=bool)
         return empty, empty
-    below = arrays.prices < arrays.low - MATCH_TOLERANCE_WON
-    above = arrays.prices > arrays.high + MATCH_TOLERANCE_WON
-    touching = (np.abs(arrays.prices - arrays.low) <= MATCH_TOLERANCE_WON) | (
-        np.abs(arrays.prices - arrays.high) <= MATCH_TOLERANCE_WON
+    below = prices < low - MATCH_TOLERANCE_WON
+    above = prices > high + MATCH_TOLERANCE_WON
+    touching = (np.abs(prices - low) <= MATCH_TOLERANCE_WON) | (
+        np.abs(prices - high) <= MATCH_TOLERANCE_WON
     )
     return ~(below | above).any(axis=1), touching.any(axis=1)
+
+
+def bin_index(positions: np.ndarray, *, bin_count: int) -> np.ndarray:
+    """위치를 균등 폭 구간의 **색인**으로 — G-4 가 쓰는 그 변환이다.
+
+    절단(아래 끝을 품고 위 끝을 품지 않는다)과 양 끝 `clip`(위치 1 은 마지막 구간) 둘이
+    여기 있고, 「구간마다 하나」도 이 색인에서 나온다 — 색인을 다시 만드는 쪽은 같은 이름으로
+    다른 것을 세게 된다."""
+    return np.clip((positions * bin_count).astype(np.int64), 0, bin_count - 1)
 
 
 def _placement(
     arrays: _Arrays, *, bin_count: int, min_sample_count: int
 ) -> PlacementSummary:
-    inside, touching = _range_judgement(arrays)
+    inside, touching = range_judgement(arrays.prices, low=arrays.low, high=arrays.high)
     count = int(arrays.positions.shape[0]) if arrays.positions.size else 0
     absent_count = arrays.absent_count
     price_count_mismatch_count = arrays.price_count_mismatch_count
@@ -309,7 +371,7 @@ def _placement(
             min_position_quartiles=None,
             max_position_quartiles=None,
         )
-    index = np.clip((arrays.positions * bin_count).astype(np.int64), 0, bin_count - 1)
+    index = bin_index(arrays.positions, bin_count=bin_count)
     per_bin = (index[:, :, None] == np.arange(bin_count)).sum(axis=1)
     return PlacementSummary(
         notice_count=count,
