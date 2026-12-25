@@ -299,7 +299,8 @@ class RequirementCollectionRunTest {
      */
     @Test
     fun `꼴 줄은 계정 수와 갈래 셋의 수만 싣는다`() {
-        val line = requirementShapeLine(CandidateNarrowingShape(accounts = 4, narrowed = 2, fullScan = 1, admitsNothing = 1))
+        val line =
+            requirementShapeLine(CandidateNarrowingShape(accounts = 4, narrowed = 2, fullScan = 1, admitsNothing = 1))
 
         line shouldBe "requirement-collection narrowing accounts=4 narrowed=2 fullScan=1 admitsNothing=1"
     }

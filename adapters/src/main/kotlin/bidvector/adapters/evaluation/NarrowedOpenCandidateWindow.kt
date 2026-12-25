@@ -49,14 +49,17 @@ class NarrowedOpenCandidateWindow(
                 is NotificationAudience.Unavailable -> throw CandidateAudienceUnavailableException()
             }
         val prefilters = accounts.map { account -> candidatePrefilterFor(strategies.load(account)) }
-        val byShape = prefilters.groupingBy(CandidatePrefilterSql::shapeOf).eachCount()
+        // `groupingBy` 를 쓰지 않는다 — 그 반환은 **합성 class** 라 jar 내용 게이트가 「게이트를 지나지 않은
+        // 소스(`_Collections.kt`)」로 센다(실측: `…$open$$inlined$groupingBy$1`). 갈래가 셋으로 닫혀 있어
+        // 세 번 세는 쪽이 같은 일을 하고 새 class 를 만들지 않는다.
+        val shapes = prefilters.map { CandidatePrefilterSql.shapeOf(it) }
         return OpenedCandidateWindow(
             window = JdbcOpenCandidateWindow(dataSource),
             kept = CandidatePrefilterSql.anyOf(prefilters),
             accountsRead = accounts.size,
-            narrowedAccounts = byShape[PrefilterShape.NARROWED] ?: 0,
-            fullScanAccounts = byShape[PrefilterShape.FULL_SCAN] ?: 0,
-            admitsNothingAccounts = byShape[PrefilterShape.ADMITS_NOTHING] ?: 0,
+            narrowedAccounts = shapes.count { it == PrefilterShape.NARROWED },
+            fullScanAccounts = shapes.count { it == PrefilterShape.FULL_SCAN },
+            admitsNothingAccounts = shapes.count { it == PrefilterShape.ADMITS_NOTHING },
         )
     }
 }

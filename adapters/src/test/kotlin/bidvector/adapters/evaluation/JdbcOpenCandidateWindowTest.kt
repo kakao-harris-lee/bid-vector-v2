@@ -166,8 +166,12 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
     fun `쪽 번호 음수와 쪽 크기 0 은 질의를 내기 전에 거절한다`() {
         val unreachable = JdbcOpenCandidateWindow(unreachableDataSource())
 
-        shouldThrow<IllegalArgumentException> { unreachable.noticeIds(now, upperBound, page = -1, size = 10, kept = unnarrowedWindowFragment()) }
-        shouldThrow<IllegalArgumentException> { unreachable.noticeIds(now, upperBound, page = 0, size = 0, kept = unnarrowedWindowFragment()) }
+        shouldThrow<IllegalArgumentException> {
+            unreachable.noticeIds(now, upperBound, page = -1, size = 10, kept = unnarrowedWindowFragment())
+        }
+        shouldThrow<IllegalArgumentException> {
+            unreachable.noticeIds(now, upperBound, page = 0, size = 0, kept = unnarrowedWindowFragment())
+        }
     }
 
     @Test

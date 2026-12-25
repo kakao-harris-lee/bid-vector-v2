@@ -135,14 +135,16 @@ internal object CandidatePrefilterSql {
      * (청중이 비었거나 전부 「아무 행도 없음」) 거짓이고 후보는 0 이다.
      */
     fun anyOf(prefilters: List<CandidatePrefilter>): PrefilterSqlFragment {
-        val byShape = prefilters.groupBy(::shapeOf)
-        if (PrefilterShape.FULL_SCAN in byShape) return PrefilterSqlFragment(ALWAYS, emptyList())
-        val narrowed = byShape[PrefilterShape.NARROWED].orEmpty().map(::fragmentFor)
-        if (narrowed.isEmpty()) return PrefilterSqlFragment(NEVER, emptyList())
-        return PrefilterSqlFragment(
-            expression = narrowed.joinToString(separator = " OR ") { "(${it.expression})" },
-            termArrays = narrowed.flatMap { it.termArrays },
-        )
+        val narrowed = prefilters.filter { shapeOf(it) == PrefilterShape.NARROWED }.map(::fragmentFor)
+        return when {
+            prefilters.any { shapeOf(it) == PrefilterShape.FULL_SCAN } -> PrefilterSqlFragment(ALWAYS, emptyList())
+            narrowed.isEmpty() -> PrefilterSqlFragment(NEVER, emptyList())
+            else ->
+                PrefilterSqlFragment(
+                    expression = narrowed.joinToString(separator = " OR ") { "(${it.expression})" },
+                    termArrays = narrowed.flatMap { it.termArrays },
+                )
+        }
     }
 
     /** 상수 식 둘 — 두 자리(갈래 하나의 식 · 이음의 귀결)가 같은 글자를 쓴다. */
