@@ -24,7 +24,7 @@ out_of_scope:
 acceptance_commands:
   - CI 의 Kotlin `check` job(전건의 증인은 CI 다)
   - 로컬 — 새 test 클래스의 표적 실행과 `leakPatternGate`
-rollback: 머지 전 — 신설 파일을 지우고 공유 파일 둘(`adapters/build.gradle.kts` · `config/quality/gate-tests.properties`)은 고정된 main 커밋 `40a7a7c03` 에서 복원한다(전제 — 그 커밋에 이 slice 가 없다). 머지 뒤 — 그 PR 의 머지 커밋 revert. 운영에는 되돌릴 것이 없다(읽기뿐)
+rollback: 머지 전 — 신설 파일을 지우고 공유 파일 둘(`adapters/build.gradle.kts` · `config/quality/gate-tests.properties`)은 고정된 main 커밋에서 복원한다 — 그 SHA 의 정본은 `rollback.md` 다(이 브랜치에 main 을 병합하면 병합한 그 커밋으로 옮긴다 · 전제 — 그 커밋에 이 slice 가 없다). 머지 뒤 — 그 PR 의 머지 커밋 revert. 운영에는 되돌릴 것이 없다(읽기뿐)
 ```
 
 ## 왜
