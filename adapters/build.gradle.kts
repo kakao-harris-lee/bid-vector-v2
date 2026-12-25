@@ -182,6 +182,9 @@ tasks.test {
     systemProperty("bidvector.runbook.prodPathLines", runbookProdPathLines.asFile.absolutePath)
 }
 
+/** M19/19E-0 G-9 — 착수 실측 질의가 든 시각을 유도하는 데 드는 timer unit 둘(그 줄만 선언 입력이다). */
+val censusTimerUnits = listOf("bidvector-evaluation-commit", "bidvector-requirement-collection")
+
 // chore/census-eval-overlap — 조사 질의 둘도 같은 꼴로 건다. `EvaluationRequirementOverlapCensusTest` ·
 // `MlShadowOutcomeCensusTest` 가 그 파일에서 본문을 뽑아 **읽기 역할로** 돌려 심은 표본과 수를 맞댄다.
 // 같은 사유·같은 형태의 **선언 입력**이다 — 걸지 않으면 질의만 고친 실행에서 이 task 가 UP-TO-DATE 로
@@ -203,12 +206,26 @@ tasks.test {
     val requirementPassSetSql = layout.settingsDirectory.file("tools/census/requirement-pass-set-census.sql")
     inputs.file(requirementPassSetSql).withPropertyName("requirementPassSetSql")
     systemProperty("bidvector.census.requirementPassSetSql", requirementPassSetSql.asFile.absolutePath)
-    // M19/19E-0 G-2 — 그 질의가 든 **오후 평가 시각**의 정본은 운영 가드 검사의 timer 집합이다.
-    // 「요건 수집 시각 뒤의 첫 평가 시각 == 질의가 든 시각」을 test 가 거기서 뽑아 맞대므로, 그 파일도
-    // 같은 꼴의 **선언 입력**이다(시각이 바뀌면 그 등식이 붉는다 — 사본이 조용히 낡지 않는다).
-    val prodGuardsScript = layout.settingsDirectory.file("tools/prod-guards-check.sh")
-    inputs.file(prodGuardsScript).withPropertyName("prodGuardsScript")
-    systemProperty("bidvector.census.prodGuardsScript", prodGuardsScript.asFile.absolutePath)
+    // M19/19E-0 G-2 · G-9 — 그 질의가 든 **오후 평가 시각**의 정본은 운영 가드 검사의 timer 집합이다.
+    // 「요건 수집 시각 뒤의 첫 평가 시각 == 질의가 든 시각」을 test 가 맞댄다.
+    //
+    // 선언 입력은 그 파일 **전체가 아니라 거기서 뽑은 두 unit 의 timer 줄**이다. 그 파일은 저장소에서
+    // 가장 자주 바뀌는 축에 들어, 전체를 걸면 무관한 한 글자 편집마다 Testcontainers 를 띄우는 이 모듈의
+    // test 가 통째로 다시 돈다. test 도 파일을 열지 않고 **넘겨받은 이 값에서** 유도한다 — 판정의 근거와
+    // 선언 입력이 같은 것이어야 한다.
+    val prodGuardsTimerLines =
+        providers
+            .fileContents(layout.settingsDirectory.file("tools/prod-guards-check.sh"))
+            .asText
+            .map { text ->
+                text
+                    .lineSequence()
+                    .map { it.trim() }
+                    .filter { line -> censusTimerUnits.any { line.startsWith("'$it|") } }
+                    .joinToString("\n")
+            }
+    inputs.property("prodGuardsTimerLines", prodGuardsTimerLines)
+    systemProperty("bidvector.census.prodGuardsTimerLines", prodGuardsTimerLines.get())
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라

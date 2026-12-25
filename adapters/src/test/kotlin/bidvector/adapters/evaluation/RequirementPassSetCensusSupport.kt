@@ -176,6 +176,9 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
         /** 기준 시각의 절 표지 — 날을 먼저 맞대는 자리와 꼴 검사가 함께 쓴다. */
         const val ASOF_KEY = "A.asof"
 
+        /** 형제 조사 질의 — 같은 술어를 두 번째로 적은 자리이고, 두 test 가 함께 맞댄다. */
+        const val SIBLING_SQL_PROPERTY = "bidvector.census.requirementCandidateSql"
+
         private const val INSERT_STRATEGY =
             "INSERT INTO operator_strategy (account_id, revision, focus_categories, focus_region_terms, " +
                 "exclude_region_terms, required_keyword_terms, exclude_keyword_terms, " +
