@@ -3,7 +3,6 @@ package bidvector.adapters.evaluation
 import bidvector.adapters.persistence.testPolicy
 import bidvector.adapters.strategy.JdbcStrategyRepository
 import bidvector.procurement.NoticeId
-import bidvector.sharedkernel.AccountId
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset

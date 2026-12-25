@@ -1,5 +1,6 @@
 package bidvector.app.collection
 
+import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
@@ -15,7 +16,6 @@ import bidvector.workflow.collection.RequirementMainFields
 import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.collection.responseMismatchBeyondThreshold
-import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.workflow.strategy.Clock
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue

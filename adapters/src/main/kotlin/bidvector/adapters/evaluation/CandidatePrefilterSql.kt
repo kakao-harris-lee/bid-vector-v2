@@ -137,13 +137,20 @@ internal object CandidatePrefilterSql {
     fun anyOf(prefilters: List<CandidatePrefilter>): PrefilterSqlFragment {
         val narrowed = prefilters.filter { shapeOf(it) == PrefilterShape.NARROWED }.map(::fragmentFor)
         return when {
-            prefilters.any { shapeOf(it) == PrefilterShape.FULL_SCAN } -> PrefilterSqlFragment(ALWAYS, emptyList())
-            narrowed.isEmpty() -> PrefilterSqlFragment(NEVER, emptyList())
-            else ->
+            prefilters.any { shapeOf(it) == PrefilterShape.FULL_SCAN } -> {
+                PrefilterSqlFragment(ALWAYS, emptyList())
+            }
+
+            narrowed.isEmpty() -> {
+                PrefilterSqlFragment(NEVER, emptyList())
+            }
+
+            else -> {
                 PrefilterSqlFragment(
                     expression = narrowed.joinToString(separator = " OR ") { "(${it.expression})" },
                     termArrays = narrowed.flatMap { it.termArrays },
                 )
+            }
         }
     }
 

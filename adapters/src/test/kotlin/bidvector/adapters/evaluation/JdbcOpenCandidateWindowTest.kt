@@ -153,8 +153,9 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
         }
         stitched shouldBe whole
         stitched.toSet() shouldHaveSize stitched.size
-        window().noticeIds(now, upperBound, page = whole.size, size = 1, kept = unnarrowedWindowFragment())
-            .shouldBeEmpty()
+        val beyondEnd =
+            window().noticeIds(now, upperBound, page = whole.size, size = 1, kept = unnarrowedWindowFragment())
+        beyondEnd.shouldBeEmpty()
     }
 
     /**
