@@ -10,6 +10,7 @@
 
 from __future__ import annotations
 
+import argparse
 import dataclasses
 import json
 from dataclasses import fields
@@ -594,8 +595,73 @@ _DECLARED_ARGUMENTS: Final[frozenset[str]] = frozenset(
 """측정 CLI 의 인자 해석이 돌려주는 칸 **전부**. `diagnosis` 는 16G 산출물이고 판정 산출물을
 받는 자리는 없다(L-5).
 
-**선언이 아니라 결과를 잰다**(계약 갱신 L-22). 선택 인자의 이름만 모으면 위치 인자와 해석
-함수 안에서 더한 인자가 집합 밖에 선다 — 검증 레인이 둘 다 통과시켰다."""
+**결과와 선언을 둘 다 잰다**(계약 갱신 L-22 · L-25). 결과만 재면 기본값을 숨긴 인자와 `dest`
+를 겹친 인자가 눈 밖에 나고, 선언만 재면 해석 함수 안에서 더한 인자가 밖에 선다. 둘을
+갈음하지 않는 사유다 — 검증 레인이 라운드마다 한쪽씩 통과시켰다."""
+
+
+_ARGV_FOR_PARSING: Final[tuple[str, ...]] = (
+    "--snapshot-dir",
+    "snapshot",
+    "--backtest-policy",
+    "policy.yaml",
+    "--diagnosis",
+    "fit-diagnosis.json",
+    "--output-dir",
+    "out",
+)
+"""해석만 재는 판이 넘기는 명령줄 — 경로는 열지 않는다(해석은 파일을 보지 않는다)."""
+
+
+_DECLARED_FLAGS: Final[frozenset[tuple[str, ...]]] = frozenset(
+    {
+        ("-h", "--help"),
+        ("--snapshot-dir",),
+        ("--backtest-policy",),
+        ("--diagnosis",),
+        ("--output-dir",),
+    }
+)
+"""인자 해석기에 **선언된** 인자 전수 — 한 줄이 `add_argument` 한 번이다. `-h/--help` 는
+`argparse` 가 스스로 단다.
+
+결과만 재면 기본값을 숨긴 선택 인자(`default=SUPPRESS`)와 `dest` 를 다른 칸에 겹친 선택
+인자가 눈 밖에 난다(계약 갱신 L-25). 그 둘은 결과의 칸을 늘리지 않으면서 **명령줄에서 값을
+받는다** — 판정 산출물이 들어오는 길이다. 위치 인자는 두 등식 모두에서 잡힌다."""
+
+
+def test_the_cli_declares_exactly_the_arguments_the_contract_fixes(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """L-25 — **선언**의 전수도 닫힌 목록과 같다(결과 등식과 짝이다).
+
+    해석기를 돌려주는 자리를 만들지 않고 `add_argument` 호출을 그 자리에서 받는다 — 공개
+    표면을 늘리지 않고 선언을 세는 길이다."""
+    declared: list[tuple[str, ...]] = []
+    real = argparse.ArgumentParser.add_argument
+
+    def _record(
+        parser: argparse.ArgumentParser, *names: Any, **options: Any
+    ) -> argparse.Action:
+        declared.append(tuple(str(name) for name in names))
+        return real(parser, *names, **options)
+
+    monkeypatch.setattr(argparse.ArgumentParser, "add_argument", _record)
+    cli_module._parse(_ARGV_FOR_PARSING)
+    assert frozenset(declared) == _DECLARED_FLAGS, sorted(
+        frozenset(declared) ^ _DECLARED_FLAGS
+    )
+    assert len(declared) == len(_DECLARED_FLAGS), "같은 인자를 두 번 선언했다"
+
+
+def test_an_argument_the_contract_does_not_declare_is_refused() -> None:
+    """L-25 — 모르는 인자는 **거절로 끝난다**(조용히 버려지지 않는다).
+
+    모르는 인자를 버리고 지나가는 해석은 두 등식을 모두 지난다 — 그때 판정 산출물의 경로가
+    명령줄에 서고도 아무 자리에서 붉지 않는다."""
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._parse([*_ARGV_FOR_PARSING, "--judgement", "verdict.json"])
+    assert excinfo.value.code == 2
 
 
 def test_the_cli_parses_exactly_the_declared_arguments() -> None:
@@ -603,18 +669,7 @@ def test_the_cli_parses_exactly_the_declared_arguments() -> None:
 
     금지 이름을 열거하면 세지 않은 이름으로 판정 산출물이 들어온다 — 검증 레인이
     `--judgement` 를 더해 통과시켰다(vr 변이 표)."""
-    parsed = cli_module._parse(
-        [
-            "--snapshot-dir",
-            "snapshot",
-            "--backtest-policy",
-            "policy.yaml",
-            "--diagnosis",
-            "fit-diagnosis.json",
-            "--output-dir",
-            "out",
-        ]
-    )
+    parsed = cli_module._parse(_ARGV_FOR_PARSING)
     fields = frozenset(vars(parsed))
     assert fields == _DECLARED_ARGUMENTS, sorted(fields ^ _DECLARED_ARGUMENTS)
     assert parsed.snapshot_dir == ["snapshot"], (
