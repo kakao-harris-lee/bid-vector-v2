@@ -415,18 +415,54 @@ def test_the_write_leaves_no_sibling_behind(tmp_path: Path) -> None:
     assert [item.name for item in tmp_path.iterdir()] == [_MEASUREMENT_FILE_NAME]
 
 
-def test_a_failed_write_refuses_with_a_closed_reason(
+def test_a_failed_move_refuses_and_leaves_nothing_behind(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """L-14 — 쓰기가 실패하면 역추적이 아니라 닫힌 어휘로 멈춘다."""
+    """L-14 · L-23 — 옮기기가 실패하면 닫힌 어휘로 멈추고 **제 것을 거둔다**.
 
-    def _fail(_source: Any, _destination: Any) -> None:
-        raise OSError("disk")
+    실패를 이 자리로 한정한다(cr L-3'): 진짜 `os.replace` 를 감싸 이 판의 산출 자리로 가는
+    호출만 실패시킨다. 전역을 통째로 바꾸면 그 동안 같은 프로세스의 모든 옮기기가 실패한다."""
+    real = cli_module.os.replace
+
+    def _fail(source: Any, destination: Any) -> None:
+        if Path(destination).parent == tmp_path:
+            raise OSError("disk")
+        real(source, destination)
 
     monkeypatch.setattr(cli_module.os, "replace", _fail)
     with pytest.raises(SystemExit) as excinfo:
         cli_module._write(tmp_path / _MEASUREMENT_FILE_NAME, b'{"a":1}')
     assert "MEASUREMENT_WRITE_FAILED" in _refusal(excinfo)
+    assert list(tmp_path.iterdir()) == [], "실패한 실행이 제가 만든 것을 남겼다"
+
+
+def test_a_failed_write_refuses_and_leaves_nothing_behind(tmp_path: Path) -> None:
+    """L-23 — 쓰다 실패한 판도 같다. monkeypatch 없이 형제 이름을 **디렉터리로** 만들어
+    `write_bytes` 가 실패하게 한다 — 그러면 그 이름은 거둘 수 없고 자리만 거둔다.
+
+    남는 것(형제 이름의 디렉터리)은 제가 만든 것이 아니다. 산출 자리에 빈 파일이 남지 않는
+    것이 이 판의 단언이다."""
+    target = tmp_path / _MEASUREMENT_FILE_NAME
+    blocker = target.with_name(target.name + cli_module._PARTIAL_SUFFIX)
+    blocker.mkdir()
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._write(target, b'{"a":1}')
+    assert "MEASUREMENT_WRITE_FAILED" in _refusal(excinfo)
+    assert [item.name for item in tmp_path.iterdir()] == [blocker.name]
+    assert blocker.is_dir()
+
+
+def test_a_claim_that_cannot_be_made_refuses(tmp_path: Path) -> None:
+    """L-23 — 산출 자리를 **잡지 못하는** 판도 닫힌 어휘로 멈춘다(검증 레인의 초록).
+
+    「이미 있다」와 **다른 가지**다. `main` 은 출력 디렉터리를 먼저 확인하므로 이 가지는 그
+    확인과 쓰기 사이에 자리가 사라진 판을 받는다 — 여기서는 없는 디렉터리 아래를 가리켜
+    배타 생성이 `FileExistsError` 가 아닌 `OSError` 로 서게 한다."""
+    target = tmp_path / "gone" / _MEASUREMENT_FILE_NAME
+    with pytest.raises(SystemExit) as excinfo:
+        cli_module._write(target, b'{"a":1}')
+    assert "MEASUREMENT_WRITE_FAILED" in _refusal(excinfo)
+    assert not target.parent.exists()
 
 
 def test_a_non_finite_value_refuses_instead_of_raising(

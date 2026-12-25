@@ -121,9 +121,10 @@ def _write(target: Path, payload: bytes) -> None:
     쓰면 쓰다 말았을 때 **잘린 JSON** 이 남고, 다음 실행은 그 파일 때문에 「이미 있다」로
     막힌다.
 
-    이 차례에서 중간에 끊기면 **빈 파일**이 남는다 — 잘린 문서가 아니라서 읽는 쪽이 속지
-    않고, 지우면 다시 돌릴 수 있다(알려진 제한). 임시 이름은 배타 생성을 걸지 않는다: 자리를
-    이미 잡았으므로 그 이름의 찌꺼기는 끊긴 실행의 것이고 덮어도 잃을 것이 없다."""
+    쓰기나 옮기기가 실패하면 **제가 만든 둘을 거둔다**(L-23) — 잡아 둔 빈 자리와 형제 임시
+    이름이다. 거두지 못하면(형제 이름이 디렉터리인 판 등) 그대로 거절한다: 그때 남는 것은
+    `scope.md` 의 「알려진 제한」에 있다. 임시 이름은 배타 생성을 걸지 않는다 — 자리를 이미
+    잡았으므로 그 이름의 찌꺼기는 끊긴 실행의 것이고 덮어도 잃을 것이 없다."""
     try:
         with target.open("xb"):
             pass
@@ -136,7 +137,20 @@ def _write(target: Path, payload: bytes) -> None:
         partial.write_bytes(payload)
         os.replace(partial, target)
     except OSError:
+        _discard(partial, target)
         refuse(_Refusal.MEASUREMENT_WRITE_FAILED, "산출물을 쓰지 못했다")
+
+
+def _discard(*paths: Path) -> None:
+    """실패한 쓰기가 남긴 제 것을 지운다 — 지우기의 실패는 삼킨다(L-23).
+
+    거절은 지우기의 성패와 무관하게 선다. 지우다 또 실패해서 역추적을 찍으면 거절 어휘가
+    가려진다."""
+    for path in paths:
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            continue
 
 
 def _check_bucket_pairs(groups: Sequence[GroupPlacement]) -> None:
