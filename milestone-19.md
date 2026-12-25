@@ -585,7 +585,9 @@ M19 의 번호를 잇되 종결 판정 밖이다 — M19 의 종결은 다시 �
   run 에 계정마다 한 번 읽힌다 — 쪽을 여럿 걸어도(E-5) ⓗ 요건을 읽는 생산 자리의 집합이 닫힌 목록과 같다.
   세는 축은 넷이다 — 요건 저장소의 읽기(`JdbcRequirementStore.find`)를 부르는 자리 · 저장소 포트의 읽기
   (`RequirementStorePort.stored`)를 부르는 자리 · 두 면허 포트의 메서드(`LicenseGatePort.verdictFor` ·
-  `LicenseJudgementPort.judgementFor`)를 부르는 자리 · 요건 표의 이름을 상수로 든 class(행 표의 이름도 그 글자를 품는다).
+  `LicenseJudgementPort.judgementFor`)를 부르는 자리 · 요건 표의 이름을 상수로 든 class(행 표의 이름도 그 글자를 품는다 ·
+  **대소문자를 가리지 않고 센다** — SQL 은 따옴표 없는 식별자의 대소문자를 접으므로 대문자로 적은 질의도 같은 표를 읽는다 ·
+  계약 갱신 2026-12-26).
   마지막 축은 처음에 「`RequirementSql` 을 참조하는 자리」였다 — 그 상수들은 `const val` 이라 쓰는 자리에 인라인되어 바이트코드에
   참조가 남지 않는다. SQL 문면은 쓰는 class 의 상수 풀에 남으므로 그것을 센다: 그 상수를 빌려 읽는 자리와 자기 SQL 로 읽는
   자리가 함께 잡힌다(검증 H-1 · 계약 갱신 2026-12-25). 저장소 포트의 읽기도 같은 판정에서 더했다 — 저장소 class 를 이름으로
