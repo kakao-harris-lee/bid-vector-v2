@@ -219,11 +219,14 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
             censusSqlPath(CENSUS_SQL_PROPERTY)
                 .readText()
                 .lines()
-                .dropWhile { !it.contains(FOLD_PROBE_KEY) }
-                .takeWhile { !it.contains(FOLD_PROBE_NOTE_MARKER) }
-                .joinToString("\n")
-        probeClause.contains(FOLD_PROBE_KEY) shouldBe true
-        probeClause.contains(LOWER_CALL) shouldBe true
+                .dropWhile { !it.contains(FOLD_PROBE_SELECT) }
+                .takeWhile { !it.contains(UNION_MARKER) }
+        // 집은 자리가 **그 줄의 절**임을 양끝으로 못박는다 — 머리글이 같은 표지를 산문으로 적으므로,
+        // 앞 끝만 보면 범위가 질의 거의 전부로 넓어져 어디서든 소문자화가 걸린다(이 변이가 그래서 한 번
+        // 초록이었다).
+        probeClause.firstOrNull()?.contains(FOLD_PROBE_SELECT) shouldBe true
+        probeClause.lastOrNull()?.contains(FOLD_PROBE_NOTE_MARKER) shouldBe true
+        probeClause.joinToString("\n").contains(LOWER_CALL) shouldBe true
     }
 
     /**
@@ -371,10 +374,13 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
 
         private const val STRATEGY_ACCOUNTS_KEY = "B.strategy_accounts"
 
-        private const val FOLD_PROBE_KEY = "A.fold_probe"
+        /** 탐침 절의 앞 끝 — **내는 줄**의 표지다(머리글은 같은 이름을 홑따옴표 없이 적는다). */
+        private const val FOLD_PROBE_SELECT = "SELECT 'A.fold_probe'"
 
-        /** 탐침 절의 끝 — 설명 칸이 시작되는 자리다(그 뒤는 다른 절이다). */
+        /** 탐침 절의 뒤 끝 — 그 줄의 설명 칸이다. */
         private const val FOLD_PROBE_NOTE_MARKER = "DB 의 소문자화가"
+
+        private const val UNION_MARKER = "UNION ALL"
 
         private const val LOWER_CALL = "lower("
 
