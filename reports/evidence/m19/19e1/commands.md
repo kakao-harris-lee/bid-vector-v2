@@ -13,7 +13,7 @@ journal 읽기 **0**.
 
 | 명령 | exit | 핵심 결과 한 줄 |
 | --- | --- | --- |
-| `./gradlew --no-daemon check --continue` (실측 HEAD + 이 evidence) | **0** | `BUILD SUCCESSFUL in 18m 32s` · `424 actionable tasks: 49 executed, 375 up-to-date` · 실패 task **0** · 실패 test **0**. 알려진 빨강이 없는데 `--continue` 를 붙인 것은 **남은 빨강을 한 번에 보려던 것**이다. `:app:test` 와 app 의 등재·실행 게이트가 **UP-TO-DATE 가 아니라 실행**됐다 — 게이트 술어를 고친 라운드의 근거는 표적 실행(`--tests` 필터)의 초록이 아니라 **필터 없는 이 run** 이다 |
+| `./gradlew --no-daemon check --continue` (실측 HEAD + 이 evidence) | **0** | `BUILD SUCCESSFUL in 19m 4s` · `433 actionable tasks: 130 executed, 303 up-to-date` · 실패 task **0** · 실패 test **0**. 알려진 빨강이 없는데 `--continue` 를 붙인 것은 **남은 빨강을 한 번에 보려던 것**이다. `:app:test` 와 app 의 등재·실행 게이트가 **UP-TO-DATE 가 아니라 실행**됐다 — 게이트 술어를 고친 라운드의 근거는 표적 실행(`--tests` 필터)의 초록이 아니라 **필터 없는 이 run** 이다 |
 | `./gradlew --no-daemon cpdCheckObserved --rerun` (같은 커밋, 전건 앞) | **0** | 중복 래칫이 읽는 **관찰** 리포트를 병합 트리에서 다시 냈다(낡은 리포트 위에서 래칫을 재지 않는다) |
 | `python3 -I tools/duplication-ratchet.py` | **0** | 모든 축이 허용치와 **같다**(한도를 올리지 않았다 — 셸 축 5/5 · web 축 0/0 포함). 병합이 같은 모듈에 test 둘을 가져왔는데도 adapters 축이 그대로다 |
 
