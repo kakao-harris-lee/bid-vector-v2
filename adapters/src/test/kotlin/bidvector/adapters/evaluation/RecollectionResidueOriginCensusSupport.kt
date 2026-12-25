@@ -71,6 +71,10 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
      * 형제에서 옮긴 거르기 넷이 여기서 갈린다 — `nov` 는 앞뒤 공백이 붙은 취소 라벨과 **열린 차수
      * 둘**을, `edge` 는 관측 시각이 같은 원문 둘(동률 규칙이 먼저 적재된 취소 원문을 고른다)을,
      * `once` 는 **다른 갈래**의 원문 하나(공고 목록이 아니므로 거르기가 보지 못한다)를 든다.
+     *
+     * 동률의 「먼저 적재」는 `inserted_at` 이 서버 기본값 `now()`(= **트랜잭션** 시각)여서 두 `append`
+     * 가 서로 다른 트랜잭션일 때만 승자를 가른다 — 씨앗을 한 트랜잭션으로 묶으면 두 값이 같아지고
+     * 승자는 다음 열쇠인 관측 키(내용 해시)로 갈려 조용히 흔들린다. 그 전제를 아래 단언이 잠근다.
      */
     private fun seedCancelPopulation() {
         val nov = seedLowerRoundCandidate(seedNumber("C-NOV"), CONSTRUCTION, W_NOV_20, higherRoundOpen = true)
@@ -80,6 +84,9 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
         val edge = seedLowerRoundCandidate(seedNumber("C-EDGE"), SERVICE, W_DEC_01)
         walk(edge, IMPORT_AT, CANCEL_LABEL)
         walk(edge, IMPORT_AT, OTHER_KIND_LABEL)
+        check(columnOf(SHARED_INSERTED_AT).single() == "0") {
+            "같은 트랜잭션에 적재된 원문이 있다 — 동률 승자가 적재 차례가 아니라 관측 키로 갈린다"
+        }
         craftFirstSeenAt(edge, W_DEC_01)
 
         val after = seedLowerRoundCandidate(seedNumber("C-AFTER"), CONSTRUCTION, W_DEC_02)
@@ -359,6 +366,11 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         private const val MASK_WALK =
             "UPDATE raw_observation SET pii_masked_at = now() WHERE observation_key = ?"
+
+        /** `inserted_at` 을 둘 이상이 나눠 가진 값의 수 — 적재가 `append` 마다 한 트랜잭션이면 0 이다. */
+        private const val SHARED_INSERTED_AT =
+            "SELECT count(*)::text FROM (SELECT inserted_at FROM raw_observation" +
+                " GROUP BY inserted_at HAVING count(*) > 1) shared"
 
         private const val MARK_FACTS_OBSERVED =
             "UPDATE notice SET notice_facts_observed = TRUE WHERE notice_number = ? AND notice_round = ?"

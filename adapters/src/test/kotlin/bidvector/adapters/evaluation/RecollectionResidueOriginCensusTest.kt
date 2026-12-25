@@ -2,7 +2,9 @@ package bidvector.adapters.evaluation
 
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
 import kotlin.io.path.readText
 
@@ -136,12 +138,11 @@ class RecollectionResidueOriginCensusTest : RecollectionResidueOriginCensusSuppo
 
         val names = columnOf(SEEDED_NAMES)
         names.shouldNotBeEmpty()
-        names.forEach { it?.contains(SEED_MARKER) shouldBe true }
+        names.forEach { it.shouldNotBeNull().shouldContain(SEED_MARKER) }
 
-        val identifiers = columnOf(SEEDED_IDENTIFIERS)
-        identifiers.filterNotNull().size shouldBe identifiers.size
+        val identifiers = columnOf(SEEDED_IDENTIFIERS).map { it.shouldNotBeNull() }
         val printed = rows.joinToString("\n") { "${it.key}|${it.value}|${it.note}" }
-        identifiers.filterNotNull().forEach { printed.contains(it) shouldBe false }
+        identifiers.forEach { printed.contains(it) shouldBe false }
         queryText.contains(SEED_MARKER) shouldBe false
     }
 }
