@@ -1,0 +1,123 @@
+package bidvector.adapters.evaluation
+
+import bidvector.adapters.persistence.PersistenceTestSupport
+import bidvector.adapters.persistence.setTextArray
+import bidvector.adapters.persistence.testPolicy
+import bidvector.adapters.strategy.JdbcStrategyRepository
+import bidvector.procurement.NoticeId
+import bidvector.sharedkernel.AccountId
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneOffset
+
+/**
+ * M19/19E-0 조사 질의(`tools/census/requirement-pass-set-census.sql`) test 둘의 공통 하네스.
+ *
+ * 나눈 축은 **무엇을 재는가**다 — [RequirementPassSetCensusTest] 는 모집단 · 날마다의 유입과 마감 ·
+ * 요건이 적힌 시각에서 마감까지(계약 K-1 ~ K-4 · K-7)를, [RequirementPassSetStrategyParityTest] 는
+ * 전략 축의 근사(K-5 · K-6)를 **출하 포트와의 등식**으로 잰다. 하네스를 복제하지 않고 여기 모은다:
+ * 날 좌표를 두 벌로 두면 두 test 가 서로 다른 날을 보고, 그 어긋남은 조용하다.
+ *
+ * **시계는 한 번만 읽는다** — KST 자정에 두 번째로 읽으면 하루가 갈린다(이 저장소를 여러 번 문 flake).
+ * 질의는 DB 의 `now()` 를 쓰고(읽기 통로가 인자를 받지 않는다) 이 하네스는 자기 [Instant.now] 를 쓰므로,
+ * 씨앗은 경계에서 **30 분 이상** 떨어뜨려 그 둘의 차이(밀리초)가 어느 행도 가르지 못하게 둔다.
+ */
+abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
+    protected val now: Instant = Instant.now()
+
+    /** 저장된 전략 행을 **출하 읽기 경로**로 되살린다 — 심은 draft 의 사본을 test 가 따로 들지 않는다. */
+    protected val strategies by lazy { JdbcStrategyRepository(dataSource(), testPolicy()) }
+
+    /** 커밋된 질의 파일을 **읽기 역할로** 돌린다(경로는 Gradle 이 선언 입력과 함께 넘긴다). */
+    protected fun runCensus(): Map<String, String> = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+    /** KST 로 [daysBack] 일 전 자정 — 공유 하네스의 00:30 에서 30 분을 뺀다(띠 계산을 다시 적지 않는다). */
+    protected fun kstMidnight(daysBack: Long): Instant =
+        censusKstEarlyMorning(now, daysBack).minus(Duration.ofMinutes(30))
+
+    protected fun kstAt(
+        daysBack: Long,
+        hours: Long,
+        minutes: Long,
+    ): Instant = kstMidnight(daysBack).plus(Duration.ofHours(hours)).plus(Duration.ofMinutes(minutes))
+
+    /** 질의가 그 날에 붙이는 라벨 — 기준 시각의 날은 라벨이 아니라 [TODAY_LABEL] 이다. */
+    protected fun dayLabel(daysBack: Long): String = censusDayLabel(kstMidnight(daysBack), CENSUS_LABEL_ZONE)
+
+    /**
+     * 공고 행이 **처음 적힌 시각**을 고친다 — 쓰기 경로는 그 칸을 열거하지 않으므로(서버 기본값) 이것이
+     * 지난 날의 유입을 재현하는 유일한 길이다. 이 칸은 V2 의 가드 셋이 보는 축이 아니라 새 관측 키를
+     * 요구하지 않는다(가드는 금액 · 하한율 · 상태 축만 본다).
+     */
+    protected fun craftNoticeCreatedAt(
+        id: NoticeId,
+        at: Instant,
+    ) = craftCreatedAt(CRAFT_NOTICE_CREATED_AT, id, at)
+
+    /** 요건 헤더가 **적힌 시각**을 고친다 — 헤더 upsert 는 `status`·`updated_at` 만 다시 쓴다. */
+    protected fun craftHeaderCreatedAt(
+        id: NoticeId,
+        at: Instant,
+    ) = craftCreatedAt(CRAFT_HEADER_CREATED_AT, id, at)
+
+    private fun craftCreatedAt(
+        sql: String,
+        id: NoticeId,
+        at: Instant,
+    ) {
+        dataSource().connection.use { connection ->
+            connection.prepareStatement(sql).use { statement ->
+                statement.setObject(1, at.atOffset(ZoneOffset.UTC))
+                statement.setString(2, id.number.value)
+                statement.setString(3, id.round.value)
+                check(statement.executeUpdate() == 1) { "적힌 시각을 고친 행이 하나가 아니다: $id" }
+            }
+        }
+    }
+
+    /**
+     * 계정 하나와 그 계정의 **현행 전략 행** 하나를 심는다. 행을 직접 적는 이유는 둘이다 — ⓐ 저장
+     * 경로(`AppliedStrategy`)는 `workflow` 모듈 밖에서 지을 수 없고 ⓑ 이 test 가 재는 것은 **저장된
+     * 행에서** 출하와 질의가 같은 집합을 얻는가이므로, 심기와 읽기가 같은 행 하나를 지나야 한다.
+     *
+     * 넘기지 않은 칸은 빈 배열과 `NULL` 이다 — 감시 규칙이 하나도 없는 전략(통과 0)이 그 꼴이다.
+     */
+    protected fun seedStrategy(
+        login: String,
+        focusCategories: List<String> = emptyList(),
+        focusRegionTerms: List<String> = emptyList(),
+        requiredKeywordTerms: List<String> = emptyList(),
+        excludeKeywordTerms: List<String> = emptyList(),
+    ): AccountId {
+        val account = seedAccount(login)
+        dataSource().connection.use { connection ->
+            connection.prepareStatement(INSERT_STRATEGY).use { statement ->
+                statement.setLong(1, account.value)
+                statement.setTextArray(2, focusCategories)
+                statement.setTextArray(3, focusRegionTerms)
+                statement.setTextArray(4, emptyList())
+                statement.setTextArray(5, requiredKeywordTerms)
+                statement.setTextArray(6, excludeKeywordTerms)
+                check(statement.executeUpdate() == 1) { "전략 행이 하나 심기지 않았다" }
+            }
+        }
+        return account
+    }
+
+    protected companion object {
+        const val CENSUS_SQL_PROPERTY = "bidvector.census.requirementPassSetSql"
+
+        /** 기준 시각의 날이 받는 닫힌 어휘 — 날짜가 아니다(그 날은 아직 끝나지 않았다). */
+        const val TODAY_LABEL = "오늘(부분)"
+
+        private const val CRAFT_NOTICE_CREATED_AT =
+            "UPDATE notice SET created_at = ? WHERE notice_number = ? AND notice_round = ?"
+
+        private const val CRAFT_HEADER_CREATED_AT =
+            "UPDATE notice_requirement SET created_at = ? WHERE notice_number = ? AND notice_round = ?"
+
+        private const val INSERT_STRATEGY =
+            "INSERT INTO operator_strategy (account_id, revision, focus_categories, focus_region_terms, " +
+                "exclude_region_terms, required_keyword_terms, exclude_keyword_terms) VALUES (?, 0, ?, ?, ?, ?, ?)"
+    }
+}

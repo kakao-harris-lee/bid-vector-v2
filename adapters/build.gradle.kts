@@ -197,6 +197,12 @@ tasks.test {
     val mlShadowOutcomeSql = layout.settingsDirectory.file("tools/census/ml-shadow-outcome-census.sql")
     inputs.file(mlShadowOutcomeSql).withPropertyName("mlShadowOutcomeSql")
     systemProperty("bidvector.census.mlShadowOutcomeSql", mlShadowOutcomeSql.asFile.absolutePath)
+    // M19/19E-0 — 착수 실측 질의도 같은 꼴로 건다. `RequirementPassSetCensusTest` ·
+    // `RequirementPassSetStrategyParityTest` 가 그 파일에서 본문을 뽑아 **읽기 역할로** 돌려, 심은 표본의
+    // 수와 **출하 평가 후보 포트가 낸 후보 수**에 맞댄다. 같은 사유·같은 형태의 **선언 입력**이다.
+    val requirementPassSetSql = layout.settingsDirectory.file("tools/census/requirement-pass-set-census.sql")
+    inputs.file(requirementPassSetSql).withPropertyName("requirementPassSetSql")
+    systemProperty("bidvector.census.requirementPassSetSql", requirementPassSetSql.asFile.absolutePath)
 }
 
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
