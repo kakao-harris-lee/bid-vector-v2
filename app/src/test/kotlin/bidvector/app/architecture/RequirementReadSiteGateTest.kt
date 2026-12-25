@@ -79,6 +79,9 @@ class RequirementReadSiteGateTest {
     /**
      * **축마다 자리가 있다** — 축 하나가 비면 그 축의 술어가 죽은 것이고, 그래도 등식은 초록이다
      * (등재 목록에서 그 축의 행을 함께 지우면 되므로). 그래서 축별 계수를 따로 센다.
+     *
+     * 이 열거는 enum 에서 파생되므로 **축 자체가 사라지는** 변화는 여기서 잡히지 않는다(지워진 축은
+     * 아예 돌지 않는다) — 그 자리는 아래의 값 등식이 진다.
      */
     @Test
     fun `축마다 production 자리를 낸다`() {
@@ -113,6 +116,20 @@ class RequirementReadSiteGateTest {
         }
     }
 
+    /**
+     * **축의 집합이 값으로 잠긴다**(리뷰 r2 L-3) — 축별 계수의 열거가 enum 에서 파생되므로, enum 에서
+     * 축을 지우고 등재 목록의 그 행까지 함께 지우면 **모든 test 가 초록**이 된다. 축 이름의 집합을 여기
+     * 값으로 적어 그 걸음이 이 값을 함께 고치는 **의도된** 변화가 되게 한다(같은 test 트리의 기대 계수
+     * 상수와 같은 꼴).
+     */
+    @Test
+    fun `게이트가 세는 축의 집합이 값과 같다`() {
+        REQUIREMENT_READ_AXIS_IDS.toSet() shouldBe EXPECTED_REQUIREMENT_READ_AXES
+        withClue("축 이름에 중복이 있다 — 집합 등식만으로는 가려진다") {
+            REQUIREMENT_READ_AXIS_IDS.size shouldBe EXPECTED_REQUIREMENT_READ_AXES.size
+        }
+    }
+
     /** 관측 — (축, 가장 바깥 class) 쌍의 집합. 축의 층이 둘이라 두 관측의 **합집합**이다. */
     private fun requirementReadSitesIn(classes: JavaClasses): Set<Pair<String, String>> =
         callSitesIn(classes) + tableNameSitesIn(classes)
@@ -134,7 +151,12 @@ class RequirementReadSiteGateTest {
             .toSet()
 
     private fun holdsRequirementTableName(javaClass: JavaClass): Boolean {
-        val uri = javaClass.source.orElse(null)?.uri ?: return false
+        // 원천을 못 열면 **게이트를 세운다**(검증 r2 L-1) — 「표 이름 없음」으로 접으면 새 class 하나가
+        // 조용히 빠진다. 전부 비는 꼴은 모집단 단언이 잡지만 **하나**는 아무 test 도 잡지 않는다.
+        val source =
+            javaClass.source.orElse(null)
+                ?: error("원천을 열 수 없는 production class 가 모집단에 있다: ${javaClass.name}")
+        val uri = source.uri
         val bytes = uri.toURL().openStream().use { it.readBytes() }
         // 상수 풀의 UTF8 항목은 ASCII 를 바이트로 그대로 담는다 — 표 이름도 ASCII 다.
         // **대소문자를 가리지 않는다** — SQL 은 따옴표 없는 식별자의 대소문자를 접으므로 `NOTICE_REQUIREMENT`
@@ -161,6 +183,9 @@ class RequirementReadSiteGateTest {
         private const val PLANTED_PACKAGE = "bidvector.app.architecture.plantedrequirement"
 
         private const val PLANTED_SITE = "$PLANTED_PACKAGE.PlantedRequirementReader"
+
+        private val EXPECTED_REQUIREMENT_READ_AXES =
+            setOf("STORED_ROWS", "STORE_PORT", "LICENSE_VERDICT", "LICENSE_JUDGEMENT", "TABLE_NAME")
     }
 }
 
