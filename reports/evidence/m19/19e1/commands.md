@@ -59,9 +59,36 @@ javap -v -p adapters/build/classes/kotlin/main/bidvector/adapters/koneps/KonepsO
 (이 오퍼레이션은 기간 창을 쓰지 않는다 — `requiresPeriodWindow` 가 거짓이고 `require` 가 그 등식을 잰다).
 후보 타입이 싣는 둘째 칸(업종제한 축)은 이 자리에 **인자로 들어가지 않는다** — 함수의 서명이 `NoticeId` 만 받는다.
 
+## 변이 — 바꿔치운 것과 붉어진 test
+
+버릴 clone 에서만 돌린다(판정 worktree 가 아니다). 각 변이는 **바꿔치우기**이고 넣은 직후
+`git diff --numstat` 으로 줄이 실제로 바뀐 것을 확인한 뒤 돌렸으며, 라운드 사이에 되돌렸다. 실행은
+전부 `--rerun` 이고(캐시 적중은 실행이 아니다) 표적마다 **변이 없는 통제군**을 같은 명령으로 돌려
+초록을 확인했다. 아래 표는 **수를 적지 않는다** — 적는 것은 바꿔치운 것의 이름과 붉어진 test 의 이름이다.
+
+| 바꿔치운 것 | 붉어진 test |
+| --- | --- |
+| 창을 여는 자리에서 이은 조각을 **참으로 접는다**(`anyOf` 의 자리에 상수 참) | `NarrowedOpenCandidateWindowTest` — `후보 집합이 계정 합집합의 통과 집합 가운데 창 안의 것과 같다` · `좁힌 후보가 19B 의 후보보다 작다` · `청중이 비었거나 전부 아무것도 통과시키지 않으면 후보가 0 이다` |
+| 이음에서 **낱말 배열을 버린다**(`termArrays` 를 빈 목록으로) | `CandidatePrefilterSqlFragmentTest` — `좁히는 갈래 둘을 이으면 자리와 배열이 절 수의 합이다` · `아무 행도 없음 갈래는 이음에서 빠진다`. `NarrowedOpenCandidateWindowTest` 넷도 함께 붉는다(자리 수 등식의 `require` 가 먼저 선다) |
+| **전략 읽기 실패를 삼키고 그 계정을 뺀다**(`mapNotNull` + `runCatching`) | `NarrowedOpenCandidateWindowTest > 계정 하나의 전략 읽기가 실패하면 좁히기를 열지 않는다` |
+| 창 질의의 **바깥 괄호를 벗긴다**(`AND (…)` → `AND …`) | `NarrowedOpenCandidateWindowTest` — `후보 집합이 …같다` · `좁힌 후보가 19B 의 후보보다 작다` |
+| **넓게 읽고 쪽 안에서 거른다**(조각을 질의에서 빼고 받은 쪽을 거른다) | `RequirementCandidateNarrowingE2ETest` **둘 다** — `걸러질 공고가 쪽을 통째로 채워도 마지막 후보까지 호출이 간다` · `이미 적힌 후보가 첫 쪽을 채워도 예산을 쓰지 않고 다음 쪽으로 간다`(E-7 ⓑ 의 요구) |
+| 꼴 줄을 **쓰지 않는다**(여는 걸음만 부른다) | `RequirementCollectionRunTest > 꼴 줄은 시작 줄 뒤 첫 쪽 앞에 선다` |
+| **여는 걸음의 실패를 삼킨다**(`runCatching … getOrElse { 0,0,0,0 }`) | `RequirementCollectionRunTest > 여는 걸음이 실패하면 꼴 줄 없이 실패 줄로 끝난다` |
+| **쪽마다 창을 다시 연다**(걷기 쪽의 거절을 열기로 바꿔치움) | `RequirementCollectionRunTest` — `좁히기를 열기 전에 쪽을 청하면 거절한다` · `한 run 의 쪽들은 같은 마감 창을 본다 — 걷는 사이에 시각이 전진해도` |
+| 꼴 **줄**에서 두 칸을 맞바꾼다(전건 ↔ 아무것도 통과 안 함) | `RequirementCollectionRunTest > 꼴 줄은 계정 수와 갈래 셋의 수만 싣는다` |
+| **배선이 꼴의 두 칸을 맞바꿔 담는다**(좁힘 ↔ 아무것도 통과 안 함) | `RequirementCollectionE2ETest > 출하 러너가 면허 요건을 V13 에 적재하고 같은 공고를 다시 부르지 않는다` |
+| 요건을 읽는 **넷째 자리**를 production 에 심는다(저장소의 읽기를 부른다) | `RequirementReadSiteGateTest > 요건을 읽는 production 자리의 집합이 닫힌 목록과 같다` |
+| 게이트의 **축 하나를 지운다**(면허 관문 축) | 같은 test. 「축마다 production 자리를 낸다」는 축 열거를 돌므로 지운 축에 대해 **공허해진다** — 축의 죽음을 잡는 것은 등식이다 |
+| production 에 **저장소의 상수를 빌려 읽는** class 를 심는다(같은 모듈) | 같은 test(상수 풀 축) |
+| production 에 **자기 SQL 로 요건 표를 읽는** class 를 심는다(다른 패키지) | 같은 test(상수 풀 축) |
+| production 에 **포트로 요건을 읽는** class 를 심는다(저장소 class 를 이름으로 부르지 않는다) | 같은 test(저장소 포트 축) |
+
+마지막 셋은 꼴이 **더하기**다(게이트가 잡아야 하는 변화가 「자리가 하나 는다」이므로). 앞의 열둘은
+바꿔치우기이고 `numstat` 이 양쪽을 센다.
+
 ## 안 잰 것
 
-- **변이** — 이 문서는 변이의 수를 적지 않는다. 실측의 정본은 PR 의 검증 판정 코멘트다.
 - **운영 규모의 실행 계획** — 좁힌 창 질의(계정마다의 조각을 OR 로 이은 꼴)의 운영 계획과 소요 시간. 씨앗 DB 의
   등식 test 는 거동을 재고 비용을 재지 않는다.
 - **겹침** — 요건이 채워지는 공고와 판정이 실제로 읽는 공고의 겹침. 반입 뒤의 관측창이 그 자리이고
