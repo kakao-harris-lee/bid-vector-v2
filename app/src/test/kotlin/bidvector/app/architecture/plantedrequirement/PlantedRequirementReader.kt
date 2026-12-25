@@ -46,6 +46,9 @@ class PlantedRequirementReader(
     /**
      * **자기 SQL 로 요건 표를 읽는 꼴** — 상수 풀 축의 대조다. 질의를 내지는 않는다: 그 축의 술어가
      * 보는 것은 실행이 아니라 **컴파일된 class 에 남은 문면**이다.
+     *
+     * 표 이름을 **대문자**로 적는다 — SQL 이 접는 쪽의 증인이다. 소문자 쪽의 증인은 production 자리의
+     * 등식이 든다(저장소와 그 SQL 객체가 소문자로 적는다).
      */
-    val tableRead: String = "SELECT collected_at FROM notice_requirement WHERE notice_number = ?"
+    val tableRead: String = "SELECT collected_at FROM NOTICE_REQUIREMENT WHERE notice_number = ?"
 }

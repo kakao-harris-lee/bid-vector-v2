@@ -137,7 +137,10 @@ class RequirementReadSiteGateTest {
         val uri = javaClass.source.orElse(null)?.uri ?: return false
         val bytes = uri.toURL().openStream().use { it.readBytes() }
         // 상수 풀의 UTF8 항목은 ASCII 를 바이트로 그대로 담는다 — 표 이름도 ASCII 다.
-        return String(bytes, Charsets.ISO_8859_1).contains(REQUIREMENT_TABLE_NAME)
+        // **대소문자를 가리지 않는다** — SQL 은 따옴표 없는 식별자의 대소문자를 접으므로 `NOTICE_REQUIREMENT`
+        // 도 같은 표를 읽는다. ISO-8859-1 로 읽은 바이트라 접힘이 ASCII 밖으로 넓어질 수 있지만 그 방향은
+        // 오탐이고, 오탐은 닫힌 목록의 등재가 닫는다(누락은 닫지 못한다).
+        return String(bytes, Charsets.ISO_8859_1).contains(REQUIREMENT_TABLE_NAME, ignoreCase = true)
     }
 
     /**
