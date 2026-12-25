@@ -4,6 +4,7 @@ import bidvector.adapters.persistence.JdbcNoticeRepository
 import bidvector.adapters.persistence.JdbcRawObservationStore
 import bidvector.adapters.persistence.ReleaseIdentifier
 import bidvector.app.TEST_NOTICE_URL_HOSTS
+import bidvector.procurement.BusinessCategory
 import bidvector.procurement.COLLECTION_BUDGET_ZONE
 import bidvector.procurement.KONEPS_COLLECTION_POLICY
 import bidvector.procurement.NOTICE_NUMBER_RAW_KEY
@@ -15,6 +16,7 @@ import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
 import bidvector.sharedkernel.Resolution
 import java.nio.file.Path
+import java.sql.Connection
 import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
@@ -34,6 +36,7 @@ internal fun seedRequirementCandidateNotice(
     release: ReleaseIdentifier,
     deadlineAt: Instant,
     noticeKind: NoticeKindObservation = NoticeKindObservation.NotPresent,
+    businessCategory: BusinessCategory? = null,
 ) {
     val policy = (KONEPS_COLLECTION_POLICY.resolve(LocalDate.now()) as Resolution.Resolved).value
     val rawStore = JdbcRawObservationStore(dataSource, policy.fieldContracts, release)
@@ -46,7 +49,7 @@ internal fun seedRequirementCandidateNotice(
     JdbcNoticeRepository(dataSource, TEST_NOTICE_URL_HOSTS).persist(
         NoticeCollected(
             id = id,
-            businessCategory = null,
+            businessCategory = businessCategory,
             baseAmount = null,
             estimatedAmount = null,
             allocatedBudget = null,
@@ -101,3 +104,61 @@ internal fun requirementRunProperties(
         "bidvector.koneps.service-key" to serviceKey,
         "bidvector.koneps.base-url" to baseUrl,
     )
+
+/**
+ * 좁히기가 읽는 **두 입력**을 심는다(M19/19E) — 열린 계정 한 행과 그 계정의 현행 전략 한 행.
+ *
+ * 전략 행이 없는 계정은 빈 초안으로 읽혀 **아무것도 통과시키지 않으므로**, 계정만 심으면 후보가
+ * 0 이다. 그래서 둘을 한 자리에서 심는다 — 하나만 심는 하네스가 조용히 0 을 내지 않게.
+ *
+ * 칸 이름을 목록으로 들고 그 차례대로 묶는다 — 자리 표시자와 바인드 번호를 손으로 맞추면 칸 하나가
+ * 늘 때 두 자리가 갈린다.
+ */
+internal fun seedNarrowingAccount(
+    dataSource: DataSource,
+    login: String,
+    focusCategories: List<String> = emptyList(),
+    excludeKeywordTerms: List<String> = emptyList(),
+): Long =
+    dataSource.connection.use { connection ->
+        val account = connection.insertOpenAccount(login)
+        val termsByColumn =
+            listOf(focusCategories, emptyList(), emptyList(), emptyList(), excludeKeywordTerms)
+        val columns = listOf("account_id", "revision") + STRATEGY_TERM_COLUMNS
+        val placeholders = columns.joinToString { "?" }
+        connection
+            .prepareStatement("INSERT INTO operator_strategy (${columns.joinToString()}) VALUES ($placeholders)")
+            .use { statement ->
+                statement.setLong(1, account)
+                statement.setInt(2, 0)
+                termsByColumn.forEachIndexed { index, terms ->
+                    statement.setArray(3 + index, connection.createArrayOf("text", terms.toTypedArray()))
+                }
+                check(statement.executeUpdate() == 1) { "전략 행이 하나 심기지 않았다" }
+            }
+        account
+    }
+
+/** 감시 낱말이 담기는 칸들 — [seedNarrowingAccount] 가 넘기는 목록의 **차례가 이것**이다. */
+private val STRATEGY_TERM_COLUMNS =
+    listOf(
+        "focus_categories",
+        "focus_region_terms",
+        "exclude_region_terms",
+        "required_keyword_terms",
+        "exclude_keyword_terms",
+    )
+
+/** 닫히지 않은 계정 한 행 — 알림이 갈 계정 전수(곧 좁히기의 모집단)가 이 축으로 읽힌다. */
+private fun Connection.insertOpenAccount(login: String): Long {
+    val columns = listOf("login_name", "passphrase_hash", "created_at", "updated_at", "failed_attempts")
+    val values = listOf("?", "'fixture-hash'", "now()", "now()", "0")
+    val sql = "INSERT INTO account (${columns.joinToString()}) VALUES (${values.joinToString()}) RETURNING id"
+    return prepareStatement(sql).use { statement ->
+        statement.setString(1, login)
+        statement.executeQuery().use { rows ->
+            check(rows.next()) { "계정 행이 심기지 않았다" }
+            rows.getLong("id")
+        }
+    }
+}

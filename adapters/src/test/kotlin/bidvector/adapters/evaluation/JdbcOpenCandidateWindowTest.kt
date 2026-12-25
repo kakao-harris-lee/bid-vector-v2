@@ -17,7 +17,6 @@ import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import org.junit.jupiter.api.Test
-import org.postgresql.ds.PGSimpleDataSource
 import java.time.Duration
 import java.time.Instant
 
@@ -145,7 +144,7 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
     fun `쪽 크기 1 로 이어 붙인 것이 한 번에 읽은 차례와 같다`() {
         seedShapes()
 
-        val whole = window().noticeIds(now, upperBound, page = 0, size = CAP)
+        val whole = window().noticeIds(now, upperBound, page = 0, size = CAP, kept = unnarrowedWindowFragment())
         val stitched = allPages(size = 1)
 
         whole.size shouldBeGreaterThan 1
@@ -154,7 +153,9 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
         }
         stitched shouldBe whole
         stitched.toSet() shouldHaveSize stitched.size
-        window().noticeIds(now, upperBound, page = whole.size, size = 1).shouldBeEmpty()
+        val beyondEnd =
+            window().noticeIds(now, upperBound, page = whole.size, size = 1, kept = unnarrowedWindowFragment())
+        beyondEnd.shouldBeEmpty()
     }
 
     /**
@@ -166,13 +167,17 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
     fun `쪽 번호 음수와 쪽 크기 0 은 질의를 내기 전에 거절한다`() {
         val unreachable = JdbcOpenCandidateWindow(unreachableDataSource())
 
-        shouldThrow<IllegalArgumentException> { unreachable.noticeIds(now, upperBound, page = -1, size = 10) }
-        shouldThrow<IllegalArgumentException> { unreachable.noticeIds(now, upperBound, page = 0, size = 0) }
+        shouldThrow<IllegalArgumentException> {
+            unreachable.noticeIds(now, upperBound, page = -1, size = 10, kept = unnarrowedWindowFragment())
+        }
+        shouldThrow<IllegalArgumentException> {
+            unreachable.noticeIds(now, upperBound, page = 0, size = 0, kept = unnarrowedWindowFragment())
+        }
     }
 
     @Test
     fun `후보가 없으면 첫 쪽이 빈 목록이다 — 예외가 아니다`() {
-        window().noticeIds(now, upperBound, page = 0, size = PAGE).shouldBeEmpty()
+        window().noticeIds(now, upperBound, page = 0, size = PAGE, kept = unnarrowedWindowFragment()).shouldBeEmpty()
     }
 
     private fun window() = JdbcOpenCandidateWindow(dataSource())
@@ -181,7 +186,7 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
         val collected = mutableListOf<NoticeId>()
         var page = 0
         while (true) {
-            val read = window().noticeIds(now, upperBound, page, size)
+            val read = window().noticeIds(now, upperBound, page, size, unnarrowedWindowFragment())
             if (read.isEmpty()) return collected
             collected += read
             page += 1
@@ -243,11 +248,5 @@ class JdbcOpenCandidateWindowTest : PersistenceTestSupport() {
         private const val PAGE = 7
 
         private const val PAGE_WALK_LIMIT = 1_000
-
-        private fun unreachableDataSource() =
-            PGSimpleDataSource().apply {
-                setUrl("jdbc:postgresql://127.0.0.1:1/absent")
-                connectTimeout = 1
-            }
     }
 }

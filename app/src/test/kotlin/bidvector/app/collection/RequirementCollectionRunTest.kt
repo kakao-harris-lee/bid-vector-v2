@@ -1,5 +1,6 @@
 package bidvector.app.collection
 
+import bidvector.adapters.snapshot.RunStateDirectory
 import bidvector.procurement.BudgetLimit
 import bidvector.procurement.IndustryRestrictionAxis
 import bidvector.procurement.NoticeId
@@ -16,12 +17,16 @@ import bidvector.workflow.collection.RequirementSourcePort
 import bidvector.workflow.collection.RequirementStorePort
 import bidvector.workflow.collection.responseMismatchBeyondThreshold
 import bidvector.workflow.strategy.Clock
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.junit.jupiter.api.Test
+import org.springframework.boot.DefaultApplicationArguments
+import java.nio.file.Files
 import java.time.Duration
 import java.time.Instant
 
@@ -172,6 +177,7 @@ class RequirementCollectionRunTest {
                 pageSize = 50,
             )
 
+        candidates.open()
         candidates.candidatePage(2) shouldBe emptyList()
 
         val call = window.calls.single()
@@ -205,6 +211,7 @@ class RequirementCollectionRunTest {
                 )
             }
 
+        candidates.open()
         CollectRequirementsUseCase(
             candidates = candidates,
             source = answeredEmpty,
@@ -214,6 +221,108 @@ class RequirementCollectionRunTest {
         window.calls shouldHaveSize 3
         window.calls.map { it.asOf }.distinct() shouldHaveSize 1
         window.calls.map { it.toInclusive }.distinct() shouldHaveSize 1
+        // **쪽을 여럿 걸어도 창은 한 번 열린다**(M19/19E E-5 · ⓖ) — 쪽마다 다시 열면 걷는 사이에
+        // 전략이 바뀌어 쪽이 밀린다. 그 수는 쪽 수(셋)와 갈려야 「쪽마다 연다」가 초록으로 남지 않는다.
+        window.opens shouldBe 1
+    }
+
+    /**
+     * **열지 않고는 쪽이 없다**(M19/19E E-9 의 차례) — 꼴 줄이 첫 쪽보다 먼저 선다는 것을 배선
+     * 관례가 아니라 값으로 잠근다. 질의가 나가지 않았다는 것도 함께 센다.
+     */
+    @Test
+    fun `좁히기를 열기 전에 쪽을 청하면 거절한다`() {
+        val window = CapturingWindow(pages = listOf(listOf(noticeIdOf("000"))))
+        val candidates =
+            RequirementCollectionCandidates(window, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
+
+        shouldThrow<IllegalStateException> { candidates.candidatePage(0) }
+
+        window.calls.shouldBeEmpty()
+    }
+
+    /**
+     * **두 번 열지 않는다**(리뷰 r1 L-3) — 두 번째 열기는 청중과 전략을 다시 읽어 거르기 조각을 바꾸고,
+     * 걷는 도중이라면 뒤쪽 쪽이 다른 조건으로 질의된다(E-5 가 금한 밀림). 열지 않고 쪽을 청하는 반대
+     * 방향과 **같은 급으로** 값이 거절한다 — 호출 그래프에 기대지 않는다.
+     */
+    @Test
+    fun `좁히기를 두 번 열면 거절한다`() {
+        val window = CapturingWindow(pages = listOf(listOf(noticeIdOf("000"))))
+        val candidates =
+            RequirementCollectionCandidates(window, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
+
+        candidates.open()
+
+        shouldThrow<IllegalStateException> { candidates.open() }
+        withClue("거절한 열기가 창을 다시 열었다") { window.opens shouldBe 1 }
+    }
+
+    /**
+     * **ⓕ 꼴 줄이 시작 줄 뒤 · 첫 쪽 앞에 선다**(M19/19E E-9) — 걷는 도중 실패로 끝난 run 에도 그
+     * 줄이 남는다는 것이 그 차례의 요점이다.
+     *
+     * 차례를 재려면 두 사건이 **한 줄기**에 있어야 한다 — 로그 줄과 쪽 요청을 같은 목록에 적어
+     * 그 순서를 값으로 본다.
+     */
+    @Test
+    fun `꼴 줄은 시작 줄 뒤 첫 쪽 앞에 선다`() {
+        val events = mutableListOf<String>()
+        val shape = CandidateNarrowingShape(accounts = 2, narrowed = 1, fullScan = 0, admitsNothing = 1)
+
+        runRequirementRunner(
+            events = events,
+            narrowing = { shape },
+            candidates = { page -> events += "page=$page" },
+        )
+
+        // 마지막 칸을 관측에서 뽑지 않는다 — 그 등식은 항진이다(리뷰 r1 L-7). 「마침 줄이 마지막이다」는
+        // 그 말대로 적는다.
+        events.dropLast(1) shouldBe
+            listOf(
+                requirementStartLine(RUNNER_CALL_BUDGET),
+                requirementShapeLine(shape),
+                "page=0",
+            )
+        events.last() shouldContain "requirement-collection finished"
+    }
+
+    /**
+     * **ⓔ 청중이나 전략을 읽지 못하면 호출 0 · 실패 줄이고 꼴 줄은 없다**(E-8). 「끝까지 걸었고
+     * 후보가 0」과 같은 줄로 끝나면 계정을 잃은 고장이 날마다 조용하다.
+     */
+    @Test
+    fun `여는 걸음이 실패하면 꼴 줄 없이 실패 줄로 끝난다`() {
+        val events = mutableListOf<String>()
+
+        shouldThrow<CollectionRunFailedException> {
+            runRequirementRunner(
+                events = events,
+                narrowing = { error("fixture: 청중을 읽지 못했다") },
+                candidates = { page -> events += "page=$page" },
+            )
+        }
+
+        events shouldBe
+            listOf(
+                requirementStartLine(RUNNER_CALL_BUDGET),
+                "requirement-collection failed cause=java.lang.IllegalStateException",
+            )
+        withClue("여는 걸음이 선 run 은 쪽을 청하지 않는다") { events.none { it.startsWith("page=") } shouldBe true }
+    }
+
+    /**
+     * 꼴 줄이 싣는 것은 **수 넷뿐**이다(E-9) — 문면을 통째로 고정해 계정 키·낱말·전략 행이 실리는
+     * 변이가 붉게 한다. 시작 줄과 마침 줄의 문면은 이 줄이 생겨도 움직이지 않는다(범위 밖).
+     */
+    @Test
+    fun `꼴 줄은 계정 수와 갈래 셋의 수만 싣는다`() {
+        // 네 수가 **모두 다르다** — 두 칸이 같으면 그 둘을 맞바꾼 변이에서 이 등식이 초록이다
+        // (검증 r1 M-2).
+        val line =
+            requirementShapeLine(CandidateNarrowingShape(accounts = 6, narrowed = 3, fullScan = 2, admitsNothing = 1))
+
+        line shouldBe "requirement-collection narrowing accounts=6 narrowed=3 fullScan=2 admitsNothing=1"
     }
 
     @Test
@@ -223,6 +332,7 @@ class RequirementCollectionRunTest {
         val candidates =
             RequirementCollectionCandidates(window, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
 
+        candidates.open()
         val page = candidates.candidatePage(0)
 
         page.map { it.noticeId } shouldBe listOf(id)
@@ -234,6 +344,41 @@ class RequirementCollectionRunTest {
 }
 
 private val NOW: Instant = Instant.parse("2026-12-04T09:00:00Z")
+
+/** 이 run 의 호출 예산 — 단언이 시작 줄의 문면을 같은 수로 짓는다(손으로 두 번 적지 않는다). */
+private const val RUNNER_CALL_BUDGET = 5
+
+/**
+ * 러너를 **그대로** 돌린다 — 잠금·시작 줄·여는 걸음·걷기·마침 줄의 **차례**가 이 함수의 측정
+ * 대상이다(M19/19E E-5 · E-8 · E-9). 로그 줄과 쪽 요청을 같은 [events] 에 적어 그 순서를 값으로
+ * 본다.
+ *
+ * 실행 상태 디렉터리는 임시 디렉터리다 — 이 test 는 잠금 축을 재지 않지만(형제 test 가 잰다) 러너가
+ * 잠금 안에서만 돌기 때문에 자리가 있어야 한다.
+ */
+private fun runRequirementRunner(
+    events: MutableList<String>,
+    narrowing: CandidateNarrowingOpener,
+    candidates: (Int) -> Unit,
+) {
+    val runStateDir = Files.createTempDirectory("m19-19e1-runner")
+    RequirementCollectionRunner(
+        useCase =
+            CollectRequirementsUseCase(
+                candidates = { page ->
+                    candidates(page)
+                    emptyList()
+                },
+                source = RequirementSourcePort { error("이 run 은 호출을 내지 않는다") },
+                store = AbsentRequirementStore,
+            ),
+        narrowing = narrowing,
+        callsPerRun = RUNNER_CALL_BUDGET,
+        runState = RunStateDirectory(runStateDir),
+        log = { events += it },
+        termination = { },
+    ).run(DefaultApplicationArguments())
+}
 
 private fun reportOf(
     budgetExhausted: Boolean = false,
@@ -266,17 +411,29 @@ private fun reportOf(
  */
 private class CapturingWindow(
     private val pages: List<List<NoticeId>> = emptyList(),
+    private val shape: CandidateNarrowingShape = CandidateNarrowingShape(1, 1, 0, 0),
 ) : RequirementCollectionCandidates.Window {
     val calls = mutableListOf<WindowCall>()
 
-    override fun noticeIds(
-        asOf: Instant,
-        toInclusive: Instant,
-        page: Int,
-        size: Int,
-    ): List<NoticeId> {
-        calls += WindowCall(asOf, toInclusive, page, size)
-        return pages.getOrElse(calls.size - 1) { emptyList() }
+    /** 연 횟수 — **run 당 한 번**이라는 사실을 쪽 수와 따로 센다(M19/19E E-5 · ⓖ). */
+    var opens = 0
+        private set
+
+    override fun open(): RequirementCollectionCandidates.Window.Opened {
+        opens += 1
+        return object : RequirementCollectionCandidates.Window.Opened {
+            override val shape = this@CapturingWindow.shape
+
+            override fun noticeIds(
+                asOf: Instant,
+                toInclusive: Instant,
+                page: Int,
+                size: Int,
+            ): List<NoticeId> {
+                calls += WindowCall(asOf, toInclusive, page, size)
+                return pages.getOrElse(calls.size - 1) { emptyList() }
+            }
+        }
     }
 }
 

@@ -94,11 +94,11 @@ internal object CandidatePrefilterSql {
     fun fragmentFor(prefilter: CandidatePrefilter): PrefilterSqlFragment =
         when (prefilter) {
             is CandidatePrefilter.FullScan -> {
-                PrefilterSqlFragment("true", emptyList())
+                PrefilterSqlFragment(ALWAYS, emptyList())
             }
 
             is CandidatePrefilter.AdmitsNothing -> {
-                PrefilterSqlFragment("false", emptyList())
+                PrefilterSqlFragment(NEVER, emptyList())
             }
 
             is CandidatePrefilter.Narrowed -> {
@@ -108,6 +108,69 @@ internal object CandidatePrefilterSql {
                 )
             }
         }
+
+    /**
+     * 갈래 판정 — 계정마다의 꼴을 세는 쪽(E-9)이 봉인 타입을 다시 가르지 않도록 **값으로** 내준다.
+     *
+     * 갈래가 늘면 컴파일이 멈추는 자리는 **둘**이다 — 여기와 [fragmentFor] 가 각각 봉인 타입의 소진
+     * `when` 이다. 식을 짓는 쪽을 이 판정 위에 얹지 않는 것이 요점이다: 얹으면 새 갈래를 여기서
+     * 기존 갈래로 접는 순간 식을 짓는 쪽이 조용히 통과하고 내림 변환이 운영에서 터진다
+     * (리뷰 r1 L-1).
+     */
+    fun shapeOf(prefilter: CandidatePrefilter): PrefilterShape =
+        when (prefilter) {
+            is CandidatePrefilter.FullScan -> PrefilterShape.FULL_SCAN
+            is CandidatePrefilter.AdmitsNothing -> PrefilterShape.ADMITS_NOTHING
+            is CandidatePrefilter.Narrowed -> PrefilterShape.NARROWED
+        }
+
+    /**
+     * 계정마다의 거르기를 **OR 로 잇는다**(M19/19E E-10) — 요건 수집의 후보 조건이 받는 조각이다.
+     *
+     * 잇는 자리가 **하나**인 것이 요점이다: 식과 바인드가 [PrefilterSqlFragment] 한 값으로 나오므로
+     * 자리 수 등식이 여기서도 그대로 서고(계정이 늘어도 센다), 요건 수집 쪽에 거르기를 적는 둘째
+     * 문면이 생기지 않는다(E-2).
+     *
+     * 세 갈래의 처분은 OR 의 대수 그대로다. [CandidatePrefilter.FullScan] 이 하나라도 들면 참이라
+     * 나머지를 묻지 않고(바인드 0), [CandidatePrefilter.AdmitsNothing] 은 항등원이라 **빠진다** —
+     * `false` 항으로 실으면 자리는 늘지 않는데 문면만 길어진다. 드는 갈래가 하나도 없으면
+     * (청중이 비었거나 전부 「아무 행도 없음」) 거짓이고 후보는 0 이다.
+     */
+    fun anyOf(prefilters: List<CandidatePrefilter>): PrefilterSqlFragment {
+        val narrowed = prefilters.filter { shapeOf(it) == PrefilterShape.NARROWED }.map(::fragmentFor)
+        return when {
+            prefilters.any { shapeOf(it) == PrefilterShape.FULL_SCAN } -> {
+                PrefilterSqlFragment(ALWAYS, emptyList())
+            }
+
+            narrowed.isEmpty() -> {
+                PrefilterSqlFragment(NEVER, emptyList())
+            }
+
+            else -> {
+                PrefilterSqlFragment(
+                    expression = narrowed.joinToString(separator = " OR ") { "(${it.expression})" },
+                    termArrays = narrowed.flatMap { it.termArrays },
+                )
+            }
+        }
+    }
+
+    /** 상수 식 둘 — 두 자리(갈래 하나의 식 · 이음의 귀결)가 같은 글자를 쓴다. */
+    private const val ALWAYS = "true"
+
+    private const val NEVER = "false"
+}
+
+/**
+ * 거르기의 **갈래** — 식을 짓는 판정과 계정마다의 꼴 계수(E-9)가 같은 어휘를 쓴다. 이름이 아니라
+ * 갈래를 값으로 드는 이유는 그 계수가 `app` 까지 가야 하기 때문이다(그쪽은 `workflow.evaluation`
+ * 의 봉인 타입을 다시 가르지 않는다).
+ */
+internal enum class PrefilterShape {
+    NARROWED,
+    FULL_SCAN,
+    ADMITS_NOTHING,
 }
 
 /**

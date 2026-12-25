@@ -486,5 +486,10 @@ class AppHttpDependencyGateTest {
  * `RequirementCollectionCandidates` · `RequirementCollectionRunner` · `RequirementCollectionRunnerKt`
  * — 뒤의 둘은 **파일 class** 다: 같은 파일의 최상위 함수가 모이는 자리라 class 하나로 센다).
  * M17/17C 의 하나까지 **여덟 다 조립·러너 층이고 HTTP 진입점은 0** 이다 — 위 단언 셋째가 그것을 잰다.
+ *
+ * M19/19E 는 **둘** — tier3 에 `CandidateNarrowingOpener` 와 `CandidateNarrowingShape`(요건 수집의
+ * **여는 이음매**: 러너가 좁히기를 열고 그 꼴의 수 넷을 받는 자리). 둘 다 조립·러너 층이고 HTTP
+ * 진입점이 아니다. 아래 수는 이 slice 에서도 **세 목록을 다시 센** 값이다(앞 문단들의 수를 더해
+ * 적지 않는다 — 그 수들은 그때의 사건 기록이고 지금의 집합이 아니다).
  */
-private const val EXPECTED_EXEMPT_COUNT = 119
+private const val EXPECTED_EXEMPT_COUNT = 121
