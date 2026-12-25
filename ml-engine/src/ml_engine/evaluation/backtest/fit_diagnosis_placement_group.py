@@ -86,7 +86,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_synthetic import (
     population_names,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
-    bin_index,
+    one_price_per_bin,
     price_positions,
     range_judgement,
     read_price_rows,
@@ -395,8 +395,7 @@ def _misfits(group: GroupInput, matches: np.ndarray, bins: int) -> MisfitSummary
     uniform = rows.pop(CandidateName.UNIFORM)
     return narrow_misfits(
         group.positions,
-        fitted=group.inside_range
-        & (bin_index(group.positions, bin_count=bins) == np.arange(bins)).all(axis=1),
+        fitted=group.inside_range & one_price_per_bin(group.positions, bin_count=bins),
         widened_match=uniform,
         other_candidate_match=np.asarray(list(rows.values())).any(axis=0),
         bin_count=bins,

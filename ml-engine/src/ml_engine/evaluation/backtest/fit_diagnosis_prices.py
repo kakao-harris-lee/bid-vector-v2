@@ -352,6 +352,18 @@ def bin_index(positions: np.ndarray, *, bin_count: int) -> np.ndarray:
     return np.clip((positions * bin_count).astype(np.int64), 0, bin_count - 1)
 
 
+def one_price_per_bin(positions: np.ndarray, *, bin_count: int) -> np.ndarray:
+    """공고마다 「구간마다 정확히 하나」인가 — G-4 가 쓰는 그 술어다.
+
+    색인은 `bin_index` 에서 나오고 **정렬을 전제하지 않는다**(칸마다 가격 수를 세는 꼴이다).
+    가격이 공고마다 오름차순이면 「`k` 번째 가격이 `k` 번 칸」과 서로를 함의하지만, 그 전제가
+    어긋나는 날 두 식은 다른 모집단을 센다 — Q-9 의 모집단이 「Q-1 의 정의로 구간마다 하나가
+    아닌 공고」이므로 두 자리가 **같은 함수**를 부른다(16H J-1 · L-18)."""
+    index = bin_index(positions, bin_count=bin_count)
+    per_bin = (index[:, :, None] == np.arange(bin_count)).sum(axis=1)
+    return np.asarray((per_bin == 1).all(axis=1))
+
+
 def _placement(
     arrays: _Arrays, *, bin_count: int, min_sample_count: int
 ) -> PlacementSummary:
@@ -371,15 +383,15 @@ def _placement(
             min_position_quartiles=None,
             max_position_quartiles=None,
         )
-    index = bin_index(arrays.positions, bin_count=bin_count)
-    per_bin = (index[:, :, None] == np.arange(bin_count)).sum(axis=1)
     return PlacementSummary(
         notice_count=count,
         absent_count=absent_count,
         price_count_mismatch_count=price_count_mismatch_count,
         edge_touching_count=edge_touching_count,
         outside_range_rate=float((~inside).mean()),
-        one_per_bin_rate=float((inside & (per_bin == 1).all(axis=1)).mean()),
+        one_per_bin_rate=float(
+            (inside & one_price_per_bin(arrays.positions, bin_count=bin_count)).mean()
+        ),
         min_position_quartiles=_quartiles(arrays.positions.min(axis=1)),
         max_position_quartiles=_quartiles(arrays.positions.max(axis=1)),
     )

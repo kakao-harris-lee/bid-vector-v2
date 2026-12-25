@@ -18,6 +18,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
     TIE_WEIGHT,
     published,
 )
+from ml_engine.evaluation.backtest.fit_diagnosis_prices import bin_index
 
 
 @dataclass(frozen=True)
@@ -72,12 +73,14 @@ def rank_positions(positions: np.ndarray) -> tuple[RankPosition, ...]:
 def price_density(positions: np.ndarray, *, boundaries: np.ndarray) -> DensitySummary:
     """Q-3 — 군의 가격 전부(공고마다 구간 수만큼)를 범위의 등분 칸에 센다.
 
+    칸 색인은 16G 의 `bin_index` 를 **부른다**(J-1 · L-18) — 절단과 양 끝 `clip` 이 그 함수에
+    있고, 색인을 다시 적는 쪽은 같은 이름으로 다른 것을 세게 된다. 칸 수만 다르다(Q-3 은
+    240 등분, G-4 는 구간 수).
+
     경계는 `cell_boundaries` 가 잰 값을 받는다 — Q-6 이 격자로 쓰는 것과 **같은 값**이어야
     하므로 두 번 재지 않는다."""
     pooled = positions.reshape(-1)
-    index = np.clip(
-        (pooled * DENSITY_BIN_COUNT).astype(np.int64), 0, DENSITY_BIN_COUNT - 1
-    )
+    index = bin_index(pooled, bin_count=DENSITY_BIN_COUNT)
     counts = np.bincount(index, minlength=DENSITY_BIN_COUNT).astype(np.float64)
     return DensitySummary(
         price_count=int(pooled.size),

@@ -574,11 +574,12 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
     (
         "evaluation/backtest/fit_diagnosis_placement_group.py",
         1,
-    ),  # 순위 축(공고마다 정렬 · 전칭) · 허용 폭 행렬의 열 수
+    ),  # 순위 축(공고마다 정렬) — 「구간마다 하나」의 전칭은 16G 의 그 함수를 부르면서
+    # 사라졌다(L-18)
     (
         "evaluation/backtest/fit_diagnosis_placement_metrics.py",
         0,
-    ),  # 칸 색인의 하한(`clip`) · 행렬의 첫 축(건수)
+    ),  # 행렬의 첫 축(건수) — 칸 색인의 `clip` 경계는 `bin_index` 를 부르면서 사라졌다(L-18)
     (
         "evaluation/backtest/fit_diagnosis_placement_metrics.py",
         0.0,
@@ -587,7 +588,7 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/fit_diagnosis_placement_metrics.py",
         1,
     ),  # 순위 축과 그 1-기반 표지 · 표준편차의 자유도와 「표본이 하나보다 많은가」 ·
-    # 행렬을 한 줄로 펴는 `reshape(-1)` · 칸 색인의 상계 · 분위수 점의 시작과 이웃 순위의 짝
+    # 행렬을 한 줄로 펴는 `reshape(-1)` · 분위수 점의 시작과 이웃 순위의 짝
     (
         "evaluation/backtest/fit_diagnosis_placement_metrics.py",
         1.0,

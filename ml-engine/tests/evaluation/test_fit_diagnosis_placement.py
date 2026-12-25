@@ -95,6 +95,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
     MATCH_TOLERANCE_WON,
     bin_index,
     diagnose_prices,
+    one_price_per_bin,
     price_positions,
     read_price_rows,
 )
@@ -785,17 +786,31 @@ def test_a_missing_group_entry_stops_the_measurement(
 # ── J-1 같은 길을 읽는다 ───────────────────────────────────────────────────
 
 
+@pytest.mark.parametrize(
+    ("fitted", "stray", "truncates"), [(12, 12, False), (17, 7, True)]
+)
 def test_the_derived_cell_flags_reproduce_the_16g_placement_rate(
-    policy: StrategyBacktestPolicy,
+    policy: StrategyBacktestPolicy, fitted: int, stray: int, truncates: bool
 ) -> None:
     """J-1 — 16H 가 쓰는 위치·색인으로 센 「구간마다 하나」가 16G 가 낸 비율과 같다.
 
-    두 수가 어긋나면 같은 모집단을 다른 규칙으로 읽은 것이다."""
-    positions = _placed(CandidateName.UNIFORM, count=12, rng=_rng("equality-a"))
-    stray = _placed(None, count=12, rng=_rng("equality-b"))
+    등식은 **자르지 않은 값**으로 맞댄다(cr M-2). 앞 판은 측정 쪽만 넷째 자리로 자르고 비율이
+    정확히 반인 판 하나만 보여, 5e-5 미만의 어긋남과 「자르기가 무동작인 판」을 함께 놓쳤다 —
+    그래서 비율이 반이 아닌 판을 하나 더 둔다.
+
+    test 는 「`k` 번째 가격이 `k` 번 칸」으로 적고 제품은 「칸마다 가격 하나」로 적는다 —
+    두 철자가 행마다 같은 답을 낸다는 것까지 함께 단언한다(정렬 전제가 그 등가를 만든다)."""
     payloads = [
-        *_payloads("equality-a", positions, half_width=_WIDE_HALF_WIDTH),
-        *_payloads("equality-b", stray, half_width=_WIDE_HALF_WIDTH),
+        *_payloads(
+            "equality-a",
+            _placed(CandidateName.UNIFORM, count=fitted, rng=_rng("equality-a")),
+            half_width=_WIDE_HALF_WIDTH,
+        ),
+        *_payloads(
+            "equality-b",
+            _placed(None, count=stray, rng=_rng("equality-b")),
+            half_width=_WIDE_HALF_WIDTH,
+        ),
     ]
     admission = admit_rows(_loaded(payloads).rows, policy)
     rows = read_price_rows(admission.admitted, reserve_price_count=_RESERVE_PRICE_COUNT)
@@ -806,6 +821,9 @@ def test_the_derived_cell_flags_reproduce_the_16g_placement_rate(
         bin_index(sorted_positions, bin_count=_RESERVE_PRICE_COUNT)
         == np.arange(_RESERVE_PRICE_COUNT)
     ).all(axis=1)
+    assert np.array_equal(
+        one_per_bin, one_price_per_bin(sorted_positions, bin_count=_RESERVE_PRICE_COUNT)
+    ), "두 철자가 다른 공고를 센다"
     expected = diagnose_prices(
         admission.admitted,
         reserve_price_count=_RESERVE_PRICE_COUNT,
@@ -813,8 +831,11 @@ def test_the_derived_cell_flags_reproduce_the_16g_placement_rate(
         min_sample_count=1,
     ).placement.one_per_bin_rate
     assert expected is not None
-    assert published(float(one_per_bin.mean())) == expected
+    assert float(one_per_bin.mean()) == expected
     assert 0.0 < expected < 1.0, "두 갈래를 섞었는데 비율이 끝에 붙었다 — 판이 헛돈다"
+    assert (published(expected) != expected) is truncates, (
+        "자르기가 무동작인 판만 있으면 자르지 않은 등식이 아무것도 말하지 않는다"
+    )
 
 
 # ── Q-3 칸 규칙 ────────────────────────────────────────────────────────────
