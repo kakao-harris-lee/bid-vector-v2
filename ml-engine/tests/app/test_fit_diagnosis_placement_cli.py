@@ -20,6 +20,7 @@ import numpy as np
 import pytest
 
 import ml_engine.app.fit_diagnosis_placement_cli as cli_module
+from ml_engine.app.fit_diagnosis_cli import main as diagnosis_main
 from ml_engine.app.fit_diagnosis_placement_cli import main
 from ml_engine.evaluation.backtest.exclusions import admit_rows
 from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants, GroupKind
@@ -38,6 +39,18 @@ from ml_engine.evaluation.backtest.policy import (
     strategy_backtest_policy_checksum,
 )
 from ml_engine.evaluation.backtest.snapshot import load_snapshot
+from tests.app.test_fit_diagnosis_cli import (
+    _TEST_OVERRIDES as _DIAGNOSIS_TEST_OVERRIDES,
+)
+from tests.app.test_fit_diagnosis_cli import (
+    _arguments as _diagnosis_arguments,
+)
+from tests.app.test_fit_diagnosis_cli import (
+    _snapshot as _board_snapshot,
+)
+from tests.app.test_fit_diagnosis_cli import (
+    _verdict_bytes,
+)
 from tests.evaluation._backtest_support import (
     SHIPPED_BACKTEST_POLICY_PATH,
     manifest_bytes,
@@ -98,6 +111,7 @@ def _diagnosis_document(
     *,
     snapshot_dir: Path,
     mutate: float | None = None,
+    extra_kinds: bool = False,
 ) -> dict[str, Any]:
     """16G 산출물의 꼴을 **16G 의 레코드 정의에서** 따라 만든 합성 문서."""
     rows = rows_bytes(payloads)
@@ -134,6 +148,8 @@ def _diagnosis_document(
                 },
             }
         )
+    if extra_kinds:
+        groups.extend(_other_kind_entries())
     del snapshot_dir
     return {
         "policy_version": policy.version,
@@ -150,8 +166,29 @@ def _diagnosis_document(
     }
 
 
+def _other_kind_entries() -> list[dict[str, Any]]:
+    """16G 산출물이 실제로 싣는 **다른 갈래** 군들(cr L-8).
+
+    관문이 읽는 것은 `NARROW` · `WIDE` 둘뿐이므로, 이름으로 집지 않고 차례로 집는 구현은 이
+    판에서 다른 군의 수를 비교하게 된다. 값은 관문이 통과하는 판의 값과 **어긋나게** 둔다 —
+    집는 자리가 틀리면 비교가 어긋나야 한다."""
+    return [
+        {
+            "kind": str(kind),
+            "notice_count": 1,
+            "placement": {"one_per_bin_rate": 0.125, "edge_touching_count": 7},
+        }
+        for kind in (
+            GroupKind.ALL,
+            GroupKind.RANGE_PAIR,
+            GroupKind.RANGE_PAIR,
+            GroupKind.OTHER_RANGE_PAIRS,
+        )
+    ]
+
+
 def _laid_out(
-    tmp_path: Path, *, mutate: float | None = None
+    tmp_path: Path, *, mutate: float | None = None, extra_kinds: bool = False
 ) -> tuple[list[str], Path, StrategyBacktestPolicy]:
     policy_path, policy = _policy(tmp_path)
     payloads = _payloads()
@@ -160,7 +197,11 @@ def _laid_out(
     diagnosis.write_text(
         json.dumps(
             _diagnosis_document(
-                payloads, policy, snapshot_dir=snapshot_dir, mutate=mutate
+                payloads,
+                policy,
+                snapshot_dir=snapshot_dir,
+                mutate=mutate,
+                extra_kinds=extra_kinds,
             )
         ),
         encoding="utf-8",
@@ -230,6 +271,111 @@ def test_the_comparison_printed_on_refusal_carries_no_notice_identifier(
     for payload in _payloads():
         assert payload["notice"]["notice_key_hash"] not in printed
     assert "A0001" not in printed
+
+
+def test_the_gate_reads_its_two_groups_among_the_other_kinds(
+    tmp_path: Path,
+) -> None:
+    """cr L-8 — 16G 산출물은 군 갈래 다섯을 싣는다. 관문이 읽는 둘을 **이름으로** 집는다.
+
+    차례로 집는 구현은 이 판에서 다른 갈래의 수를 비교해 어긋난다(다른 갈래의 값을 통과하는
+    판과 다르게 두었다)."""
+    argv, output, _ = _laid_out(tmp_path, extra_kinds=True)
+    main(argv)
+    document = json.loads((output / _MEASUREMENT_FILE_NAME).read_bytes())
+    assert document["comparison"]["matches"] is True
+    assert [group["kind"] for group in document["groups"]] == [
+        str(GroupKind.NARROW),
+        str(GroupKind.WIDE),
+    ]
+
+
+# ── 왕복: 16G 가 **실제로 낸** 문서를 읽는다 ──────────────────────────────
+
+
+_ROUND_TRIP_OVERRIDES: Final[dict[str, str]] = {
+    **_DIAGNOSIS_TEST_OVERRIDES,
+    "fit.min_sample_count": "8",
+}
+"""왕복 판의 정책 — 16G CLI test 의 허용 목록에 이 test 의 표본 하한을 얹는다.
+
+창 축(`verdict.min_window_*`)을 그 목록대로 낮춰야 채점이 **판정에 이르고** 판정 JSON 에
+적합도가 실린다(출하값으로는 적합도 칸이 비어 16G 의 G-1 관문이 먼저 멈춘다). 하한 8 은 두
+군이 값 칸을 내게 한다 — 50 이면 양쪽 비율이 `None` 이라 관문이 `None == None` 만 보고
+지난다."""
+
+
+@dataclasses.dataclass(frozen=True)
+class _RoundTrip:
+    """16G CLI 가 같은 스냅숏·같은 정책으로 낸 산출물 한 벌 — **module 단위로 한 번**
+    돈다(채점 한 번이 붙는다)."""
+
+    snapshot: Path
+    policy: Path
+    diagnosis: Path
+
+
+@pytest.fixture(scope="module")
+def round_trip(tmp_path_factory: pytest.TempPathFactory) -> _RoundTrip:
+    """L-16 · cr L-8 — 16G CLI 를 실제로 돌려 `fit-diagnosis.json` 을 만든다.
+
+    손으로 지은 대역 문서는 「내가 생각한 꼴」만 재므로, 한 판은 **16G 의 직렬화를 지난
+    문서**로 잰다(16G CLI test 가 멈춤 꼴에 같은 사유로 세운 판과 같은 규율이다)."""
+    root = tmp_path_factory.mktemp("round-trip")
+    policy_path = _policy_file(root, _ROUND_TRIP_OVERRIDES)
+    snapshot_dir = _board_snapshot(root)
+    verdict = root / "verdict.json"
+    verdict.write_bytes(_verdict_bytes(snapshot_dir, policy_path))
+    diagnosis_out = root / "diagnosis-out"
+    diagnosis_out.mkdir()
+    diagnosis_main(
+        _diagnosis_arguments(snapshot_dir, policy_path, verdict, diagnosis_out)
+    )
+    return _RoundTrip(snapshot_dir, policy_path, diagnosis_out / "fit-diagnosis.json")
+
+
+def test_the_measurement_reads_the_document_the_16g_cli_wrote(
+    round_trip: _RoundTrip, tmp_path: Path
+) -> None:
+    """L-16 — 왕복: 16G 산출물 → 관문 통과 → 측정 산출물.
+
+    대역 문서가 아닌 실제 산출물이라 군 갈래가 다섯(`ALL` · `NARROW` · `WIDE` ·
+    `RANGE_PAIR` 들 · `OTHER_RANGE_PAIRS`)이고, 관문이 읽는 둘을 그 가운데서 집어야 한다."""
+    output = tmp_path / "out"
+    output.mkdir()
+    main(
+        [
+            "--snapshot-dir",
+            str(round_trip.snapshot),
+            "--backtest-policy",
+            str(round_trip.policy),
+            "--diagnosis",
+            str(round_trip.diagnosis),
+            "--output-dir",
+            str(output),
+        ]
+    )
+    recorded = json.loads(round_trip.diagnosis.read_bytes())
+    assert {str(GroupKind.ALL), str(GroupKind.RANGE_PAIR)} <= {
+        group["kind"] for group in recorded["groups"]
+    }, "16G 산출물의 군 갈래가 둘뿐이면 이 판은 대역 문서와 다르지 않다"
+    compared = {
+        group["kind"]: group["placement"]["one_per_bin_rate"]
+        for group in recorded["groups"]
+        if group["kind"] in {str(GroupKind.NARROW), str(GroupKind.WIDE)}
+    }
+    assert all(rate is not None for rate in compared.values()), (
+        f"관문이 `None == None` 만 보고 지났다 — 표본 하한을 낮춰야 한다: {compared}"
+    )
+    document = json.loads((output / _MEASUREMENT_FILE_NAME).read_bytes())
+    assert document["comparison"]["matches"] is True
+    assert [group["kind"] for group in document["groups"]] == [
+        str(GroupKind.NARROW),
+        str(GroupKind.WIDE),
+    ]
+    assert all(group["rank_positions"] is not None for group in document["groups"]), (
+        "측정이 값 칸을 내지 못했다 — 왕복이 빈 산출물로 지난다"
+    )
 
 
 # ── 산출 자리 ─────────────────────────────────────────────────────────────
