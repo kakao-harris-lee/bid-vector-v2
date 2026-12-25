@@ -353,6 +353,7 @@ source_modules = [
     "ml_engine.evaluation.backtest.fit_diagnosis_reproduction",
     "ml_engine.evaluation.backtest.fit_diagnosis_windows",
     "ml_engine.app.fit_diagnosis_cli",
+    "ml_engine.app.fit_diagnosis_inputs",
     "ml_engine.app.fit_diagnosis_placement_cli",
 ]
 forbidden_modules = [
