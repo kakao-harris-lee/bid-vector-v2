@@ -9,6 +9,7 @@ import bidvector.procurement.BusinessCategory
 import bidvector.procurement.CategoryCode
 import bidvector.procurement.CategoryLabel
 import bidvector.procurement.NoticeId
+import bidvector.procurement.NoticeStatus
 import bidvector.procurement.NoticeTitle
 import bidvector.sharedkernel.AccountId
 import bidvector.strategy.OperatorStrategy
@@ -89,7 +90,12 @@ class NarrowedOpenCandidateWindowTest : StrategyRowSupport() {
         val narrowing = seedStrategy("nw-narrow", requiredKeywordTerms = listOf(LAMP))
         val fullScan = seedStrategy("nw-full", excludeKeywordTerms = listOf(ABSENT_TERM))
 
-        allPages(audienceOf(listOf(narrowing, fullScan))) shouldBe unnarrowedWindowIds()
+        val observed = allPages(audienceOf(listOf(narrowing, fullScan)))
+
+        // 자기 안의 비공허 단언 — 양변이 함께 빈 목록이 되는 변이에서 이 test 혼자서도 붉는다
+        // (형제 test 를 지우거나 단독 실행해도 공허가 아니다 · 리뷰 r1 L-6).
+        observed.shouldNotBeEmpty()
+        observed shouldBe unnarrowedWindowIds()
     }
 
     /** ⓓ 드는 계정이 없으면 후보가 0 이다 — 첫 쪽이 빈 목록이고 예외가 아니다. */
@@ -142,6 +148,31 @@ class NarrowedOpenCandidateWindowTest : StrategyRowSupport() {
 
         shouldThrow<CandidateAudienceUnavailableException> {
             NarrowedOpenCandidateWindow(unreachableDataSource(), strategies, unavailable).open()
+        }
+    }
+
+    /**
+     * ⓔ 의 나머지 절반 — **계정 하나의 전략 읽기가 실패하면** 그 계정을 빼고 돌지 않는다(E-8 · 위협
+     * 모델 ②). 삼키고 빼면 그 계정의 공고가 조용히 빠지고, run 은 「끝까지 걸었고 후보가 그만큼」인
+     * 줄로 끝난다 — 로그에 표지가 없다.
+     */
+    @Test
+    fun `계정 하나의 전략 읽기가 실패하면 좁히기를 열지 않는다`() {
+        seedNotices()
+        val accounts =
+            listOf(
+                seedStrategy("nw-f1", requiredKeywordTerms = listOf(LAMP)),
+                seedStrategy("nw-f2", requiredKeywordTerms = listOf(WATER)),
+            )
+
+        // 공허 대조 — 같은 씨앗·같은 계정에서 **성한** 읽기는 후보를 낸다(삼키는 변이가 빼는 것이 바로 그 공고다).
+        allPages(audienceOf(accounts)).shouldNotBeEmpty()
+        shouldThrow<FixtureStrategyReadFailure> {
+            NarrowedOpenCandidateWindow(
+                dataSource(),
+                FailingStrategyReader(strategies, failing = accounts.last()),
+                audienceOf(accounts),
+            ).open()
         }
     }
 
@@ -236,6 +267,25 @@ class NarrowedOpenCandidateWindowTest : StrategyRowSupport() {
             title = NoticeTitle.of("$LAMP 교체"),
             demandAgency = Agency(null, AgencyName.of("창밖청")),
         )
+        // 같은 꼴을 **마지막 계정의 낱말**로 하나 더 — 이음의 바깥 괄호가 벗겨지면
+        // (`… AND a OR b OR c`) 둘째 조각부터 창·상태·차수가 풀리므로, 첫 조각의 낱말만으로는
+        // 그 변이가 초록으로 남는다(검증 r1 M-1).
+        seedNotice(
+            "NW-BEYOND-LAST",
+            observedAt = now,
+            deadlineAt = upperBound.plus(Duration.ofDays(2)),
+            title = NoticeTitle.of("$WATER 교체"),
+            demandAgency = Agency(null, AgencyName.of("창밖청")),
+        )
+        // 상태 축의 같은 자리 — 창 **안**이고 마지막 계정의 낱말을 가졌으되 **취소**다.
+        val cancelled =
+            seedNotice(
+                "NW-CANCELLED-LAST",
+                observedAt = now,
+                deadlineAt = inWindow(8),
+                title = NoticeTitle.of("$WATER 보수"),
+            )
+        updateNoticeColumn(cancelled, "status", NoticeStatus.Cancelled.name, now.plusSeconds(1))
     }
 
     /**
@@ -269,6 +319,15 @@ class NarrowedOpenCandidateWindowTest : StrategyRowSupport() {
         }
     }
 
+    /** 한 계정에서 **던지는** 읽기 포트 — 던지는 까닭은 하네스의 것이고 저장소 문면이 아니다. */
+    private class FailingStrategyReader(
+        private val delegate: StrategyReader,
+        private val failing: AccountId,
+    ) : StrategyReader {
+        override fun load(account: AccountId): OperatorStrategy =
+            if (account == failing) throw FixtureStrategyReadFailure() else delegate.load(account)
+    }
+
     private companion object {
         /** 운영 기본값과 같은 창(runbook §19.4) — 창 밖 표본이 그 상한 뒤에 선다. */
         private val WINDOW: Duration = Duration.ofDays(30)
@@ -292,3 +351,6 @@ class NarrowedOpenCandidateWindowTest : StrategyRowSupport() {
         private const val ABSENT_TERM = "어떤-공고에도-없는-낱말"
     }
 }
+
+/** 하네스가 던지는 전략 읽기 실패 — 출하 예외를 흉내내지 않는다(러너가 읽는 것은 **클래스 이름**이다). */
+private class FixtureStrategyReadFailure : RuntimeException("fixture: 전략을 읽지 못했다")

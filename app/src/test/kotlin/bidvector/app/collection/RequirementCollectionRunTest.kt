@@ -242,6 +242,23 @@ class RequirementCollectionRunTest {
     }
 
     /**
+     * **두 번 열지 않는다**(리뷰 r1 L-3) — 두 번째 열기는 청중과 전략을 다시 읽어 거르기 조각을 바꾸고,
+     * 걷는 도중이라면 뒤쪽 쪽이 다른 조건으로 질의된다(E-5 가 금한 밀림). 열지 않고 쪽을 청하는 반대
+     * 방향과 **같은 급으로** 값이 거절한다 — 호출 그래프에 기대지 않는다.
+     */
+    @Test
+    fun `좁히기를 두 번 열면 거절한다`() {
+        val window = CapturingWindow(pages = listOf(listOf(noticeIdOf("000"))))
+        val candidates =
+            RequirementCollectionCandidates(window, Clock { NOW }, Duration.ofDays(1), pageSize = 1)
+
+        candidates.open()
+
+        shouldThrow<IllegalStateException> { candidates.open() }
+        withClue("거절한 열기가 창을 다시 열었다") { window.opens shouldBe 1 }
+    }
+
+    /**
      * **ⓕ 꼴 줄이 시작 줄 뒤 · 첫 쪽 앞에 선다**(M19/19E E-9) — 걷는 도중 실패로 끝난 run 에도 그
      * 줄이 남는다는 것이 그 차례의 요점이다.
      *
@@ -259,12 +276,13 @@ class RequirementCollectionRunTest {
             candidates = { page -> events += "page=$page" },
         )
 
-        events shouldBe
+        // 마지막 칸을 관측에서 뽑지 않는다 — 그 등식은 항진이다(리뷰 r1 L-7). 「마침 줄이 마지막이다」는
+        // 그 말대로 적는다.
+        events.dropLast(1) shouldBe
             listOf(
                 requirementStartLine(RUNNER_CALL_BUDGET),
                 requirementShapeLine(shape),
                 "page=0",
-                events.last(),
             )
         events.last() shouldContain "requirement-collection finished"
     }
@@ -299,10 +317,12 @@ class RequirementCollectionRunTest {
      */
     @Test
     fun `꼴 줄은 계정 수와 갈래 셋의 수만 싣는다`() {
+        // 네 수가 **모두 다르다** — 두 칸이 같으면 그 둘을 맞바꾼 변이에서 이 등식이 초록이다
+        // (검증 r1 M-2).
         val line =
-            requirementShapeLine(CandidateNarrowingShape(accounts = 4, narrowed = 2, fullScan = 1, admitsNothing = 1))
+            requirementShapeLine(CandidateNarrowingShape(accounts = 6, narrowed = 3, fullScan = 2, admitsNothing = 1))
 
-        line shouldBe "requirement-collection narrowing accounts=4 narrowed=2 fullScan=1 admitsNothing=1"
+        line shouldBe "requirement-collection narrowing accounts=6 narrowed=3 fullScan=2 admitsNothing=1"
     }
 
     @Test

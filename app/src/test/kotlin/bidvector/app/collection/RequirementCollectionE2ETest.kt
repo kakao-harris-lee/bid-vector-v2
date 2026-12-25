@@ -33,6 +33,12 @@ private val REQUIREMENT_E2E_SEED_RELEASE = ReleaseIdentifier("requirement-e2e")
 /** 심는 공고의 마감 — 창(30일) **안**이다. 창 밖 공고는 후보가 아니다(그 축은 단위 test 의 것이다). */
 private const val DEADLINE_IN_SECONDS = 3L * 86_400L
 
+/** 좁히기가 읽는 계정의 갈래별 수 — 넷이 **모두 다른 수**여야 칸을 맞바꾼 변이가 붉는다. */
+private const val NARROWED_ACCOUNTS = 3
+private const val FULL_SCAN_ACCOUNTS = 2
+private const val ADMITS_NOTHING_ACCOUNTS = 1
+private const val SEEDED_ACCOUNTS = NARROWED_ACCOUNTS + FULL_SCAN_ACCOUNTS + ADMITS_NOTHING_ACCOUNTS
+
 /** 운영 래퍼가 넘기는 쪽 크기 — 이 class 의 표본은 그보다 한참 적어 쪽이 하나다. */
 private const val OPERATIONAL_PAGE_SIZE = 100
 
@@ -137,14 +143,27 @@ class RequirementCollectionE2ETest {
         private val dataSource: DataSource get() = database.dataSource
 
         /**
-         * 좁히기가 읽는 계정 하나 — **전건 갈래**다(감시 규칙이 있으되 내릴 축이 없어 질의가 좁혀지지
-         * 않는다). 이 class 가 재는 것은 적재와 건너뜀이므로 후보 집합이 19B 의 것 그대로여야 한다
-         * (M19/19E E-7 ⓒ 의 E2E 쪽 — 좁히기가 이 하네스의 답을 바꾸지 않는다는 증인이기도 하다).
+         * 좁히기가 읽는 계정 **여섯** — 갈래 셋이 **서로 다른 수**로 든다(좁힘 3 · 전건 2 · 아무것도
+         * 통과 안 함 1). 전건 갈래가 하나라도 들면 이음이 참으로 접히므로 **후보 집합은 19B 의 것
+         * 그대로**이고(M19/19E E-7 ⓒ 의 E2E 쪽), 그 위에서 꼴 줄의 네 칸을 축어로 잴 수 있다
+         * (검증 r1 M-2 — 수가 겹치면 두 칸을 맞바꾼 변이가 초록이다).
          */
         @BeforeAll
         @JvmStatic
         fun seedAudience() {
-            seedNarrowingAccount(dataSource, "requirement-e2e", excludeKeywordTerms = listOf(ABSENT_TERM))
+            repeat(NARROWED_ACCOUNTS) { index ->
+                seedNarrowingAccount(dataSource, "requirement-e2e-narrow-$index", focusCategories = listOf("0411"))
+            }
+            repeat(FULL_SCAN_ACCOUNTS) { index ->
+                seedNarrowingAccount(
+                    dataSource,
+                    "requirement-e2e-full-$index",
+                    excludeKeywordTerms = listOf(ABSENT_TERM),
+                )
+            }
+            repeat(ADMITS_NOTHING_ACCOUNTS) { index ->
+                seedNarrowingAccount(dataSource, "requirement-e2e-none-$index")
+            }
         }
 
         @AfterAll
@@ -214,6 +233,11 @@ class RequirementCollectionE2ETest {
             finished shouldContain "unparsableRows=0"
             finished shouldContain "mismatched=0 halted=NONE"
             finished shouldContain "exit=0"
+            // **꼴 줄을 축어로** — 기대를 출하 함수로 짓지 않는다(짓는 쪽이 칸을 바꾸면 기대도 같이
+            // 바뀐다). 배선이 칸을 옮겨 담는 변이는 이 자리에서만 붉는다(검증 r1 M-2).
+            finished shouldContain
+                "requirement-collection narrowing accounts=$SEEDED_ACCOUNTS " +
+                "narrowed=$NARROWED_ACCOUNTS fullScan=$FULL_SCAN_ACCOUNTS admitsNothing=$ADMITS_NOTHING_ACCOUNTS"
             noCredentialAnywhere(mock)
 
             // **같은 차수로 다시.** 증인 둘 다 절대 수가 아니다 — 호출 수는 **늘지 않고**, 「**이미
