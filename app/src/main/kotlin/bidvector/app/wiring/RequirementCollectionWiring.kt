@@ -236,35 +236,39 @@ open class RequirementCollectionWiring {
             termination,
         )
     }
+
+    /**
+     * 열린 창을 걷기 이음매의 꼴로 옮긴다 — **수 넷과 쪽 읽기뿐**이다(M19/19E E-9 의 표면).
+     *
+     * 옮기는 자리가 여기인 것은 층이다: `adapters.evaluation` 은 `app.collection` 의 타입을 이름으로
+     * 부르지 못하고, `app.collection` 은 창을 읽는 구체 클래스를 쥐지 않는다. 둘을 함께 보는 층이 배선
+     * 하나이고, 그래서 그 경계를 지나는 값이 무엇인지가 이 함수 하나에 적힌다.
+     *
+     * **파일의 최상위가 아니라 이 class 의 멤버다** — 층 게이트는 파일 class(`…WiringKt`)를 배선
+     * 클래스와 **다른 자리로 센다**. 그 자리가 어댑터 타입을 참조하면 허용 목록 밖이 되고, 목록에
+     * 이름을 더하는 길은 배선 하나를 둘로 세는 것이라 좁지 않다.
+     */
+    private fun openedWindowOf(opened: OpenedCandidateWindow): RequirementCollectionCandidates.Window.Opened =
+        object : RequirementCollectionCandidates.Window.Opened {
+            override val shape =
+                CandidateNarrowingShape(
+                    accounts = opened.accountsRead,
+                    narrowed = opened.narrowedAccounts,
+                    fullScan = opened.fullScanAccounts,
+                    admitsNothing = opened.admitsNothingAccounts,
+                )
+
+            // 서명이 정확히 같아 메서드 참조로 족하지만, 창의 두 끝을 부르는 이름이 양쪽에서 같은지를
+            // 사람이 읽을 수 있도록 인자를 그대로 적는다(이음매 쪽은 `toInclusive`, 어댑터 쪽은
+            // `deadlineAtOrBefore` 로 같은 끝을 말한다).
+            override fun noticeIds(
+                asOf: Instant,
+                toInclusive: Instant,
+                page: Int,
+                size: Int,
+            ): List<NoticeId> = opened.noticeIds(asOf, toInclusive, page, size)
+        }
 }
-
-/**
- * 열린 창을 걷기 이음매의 꼴로 옮긴다 — **수 넷과 쪽 읽기뿐**이다(M19/19E E-9 의 표면).
- *
- * 옮기는 자리가 여기인 것은 층이다: `adapters.evaluation` 은 `app.collection` 의 타입을 이름으로
- * 부르지 못하고, `app.collection` 은 창을 읽는 구체 클래스를 쥐지 않는다. 둘을 함께 보는 층이 배선
- * 하나이고, 그래서 그 경계를 지나는 값이 무엇인지가 이 함수 하나에 적힌다.
- */
-private fun openedWindowOf(opened: OpenedCandidateWindow): RequirementCollectionCandidates.Window.Opened =
-    object : RequirementCollectionCandidates.Window.Opened {
-        override val shape =
-            CandidateNarrowingShape(
-                accounts = opened.accountsRead,
-                narrowed = opened.narrowedAccounts,
-                fullScan = opened.fullScanAccounts,
-                admitsNothing = opened.admitsNothingAccounts,
-            )
-
-        // 서명이 정확히 같아 메서드 참조로 족하지만, 창의 두 끝을 부르는 이름이 양쪽에서 같은지를
-        // 사람이 읽을 수 있도록 인자를 그대로 적는다(이음매 쪽은 `toInclusive`, 어댑터 쪽은
-        // `deadlineAtOrBefore` 로 같은 끝을 말한다).
-        override fun noticeIds(
-            asOf: Instant,
-            toInclusive: Instant,
-            page: Int,
-            size: Int,
-        ): List<NoticeId> = opened.noticeIds(asOf, toInclusive, page, size)
-    }
 
 /**
  * **붙은 달이 기동 날짜를 담지 않으면 기동을 거부한다**(M17/17I 라운드 4 · Codex r3 high).
