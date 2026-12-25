@@ -228,6 +228,20 @@ tasks.test {
     systemProperty("bidvector.census.prodGuardsTimerLines", prodGuardsTimerLines.get())
 }
 
+// chore/census-residue-origin — 재수집 잔여의 **출처** 조사 질의와 그 **형제**를 같은 꼴로 건다.
+// `RecollectionResidueOriginCensusTest` 가 둘을 **같은 씨앗 위에서** 돌려 모집단 행 수의 등식(계약 D-1)을
+// 잰다 — 형제 질의도 함께 걸지 않으면 그 파일만 고친 실행에서 이 task 가 UP-TO-DATE 로 건너뛰어, 두 질의가
+// 갈라진 사실을 아무도 보지 못한다.
+tasks.test {
+    val residueOriginSql =
+        layout.settingsDirectory.file("tools/census/recollection-residue-origin-census.sql")
+    inputs.file(residueOriginSql).withPropertyName("recollectionResidueOriginSql")
+    systemProperty("bidvector.census.recollectionResidueOriginSql", residueOriginSql.asFile.absolutePath)
+    val residueSql = layout.settingsDirectory.file("tools/census/recollection-residue-census.sql")
+    inputs.file(residueSql).withPropertyName("recollectionResidueSql")
+    systemProperty("bidvector.census.recollectionResidueSql", residueSql.asFile.absolutePath)
+}
+
 // S-6 — `tools/contract-crosslang-smoke.sh`가 Python 서버를 띄운 뒤 이 task 만 골라
 // 돈다(로컬 실측 1회, D-2D-3 (a)). 같은 test 소스셋을 재사용하되 이 class 하나만 포함한다.
 // **실측** — Gradle 은 `Test` 타입 task 를 `group`·이름과 무관하게 `check`의
