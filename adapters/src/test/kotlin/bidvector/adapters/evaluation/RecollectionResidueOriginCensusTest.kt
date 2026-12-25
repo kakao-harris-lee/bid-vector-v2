@@ -9,8 +9,9 @@ import org.junit.jupiter.api.Test
 import kotlin.io.path.readText
 
 /**
- * chore/census-residue-origin-20261225 (계약 D-1 ~ D-6) — **재수집 잔여의 출처** 조사 질의를 이주가
- * 끝난 실 DB 에서 **읽기 역할로** 돌려, 모집단 둘의 일곱 축이 심은 표본과 같은지 잰다. 심는 자리와
+ * chore/census-residue-origin-20261225 (계약 D-1 ~ D-6) · 날짜 축 둘은
+ * chore/census-residue-registered-20261226 (계약 D-1 ~ D-6) — **재수집 잔여의 출처** 조사 질의를 이주가
+ * 끝난 실 DB 에서 **읽기 역할로** 돌려, 모집단 둘의 아홉 축이 심은 표본과 같은지 잰다. 심는 자리와
  * 잠그는 축은 [RecollectionResidueOriginCensusSupport] 가 든다 — 여기는 **무엇을 재는가**만 든다.
  *
  * **질의 문자열을 이 test 가 다시 적지 않는다** — 커밋된 질의 파일에서 본문을 뽑아 그대로 돌린다
@@ -76,6 +77,74 @@ class RecollectionResidueOriginCensusTest : RecollectionResidueOriginCensusSuppo
         axisOf(census, STALE_POP, "g_division.") shouldBe
             mapOf(CONSTRUCTION_LABEL to 2L, SERVICE_LABEL to 1L, NO_DIVISION to 1L)
         axisOf(census, STALE_POP, "g_status.") shouldBe mapOf(OPEN to 3L, RENOTICED to 1L)
+    }
+
+    /**
+     * ㉠ 의 날짜 축 둘 — ⓗ 가 창의 **네 자리를 모두** 받고 ⓘ 는 같은 네 행에서 「값 없음」둘과
+     * 「꼴이 다름」하나를 받는다. 두 표가 서로 다른 것이 **두 키를 맞바꾼 질의**를 잡는 자리다.
+     *
+     * ⓗ 의 「값 없음」· 「꼴이 다름」이 **0 으로도 난다** — 그 줄이 사라지면 이 등식이 먼저 붉는다.
+     */
+    @Test
+    fun `취소공고 모집단의 날짜 축 둘이 심은 표본과 같다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        axisOf(census, CANCEL_POP, REGISTERED_AXIS) shouldBe
+            mapOf(
+                ABSENT_KEY to 0L,
+                MALFORMED_KEY to 0L,
+                windowKey(BEFORE_WINDOW) to 1L,
+                windowKey(INSIDE_WINDOW) to 1L,
+                windowKey(WINDOW_END_DAY) to 1L,
+                windowKey(AFTER_WINDOW) to 1L,
+                dayKey(D_BEFORE_WINDOW) to 1L,
+                dayKey(D_WINDOW_FIRST) to 1L,
+                dayKey(D_WINDOW_END_DAY) to 1L,
+                dayKey(D_AFTER_WINDOW) to 1L,
+            )
+        axisOf(census, CANCEL_POP, POSTED_AXIS) shouldBe
+            mapOf(
+                ABSENT_KEY to 2L,
+                MALFORMED_KEY to 1L,
+                windowKey(AFTER_WINDOW) to 1L,
+                dayKey(D_AFTER_WINDOW_MIDNIGHT) to 1L,
+            )
+    }
+
+    /**
+     * ㉡ 의 날짜 축 둘 — 「값 없음」의 갈래 셋(키 없음 · 객체가 아닌 원문 · 승자 원문 없음)이 세 행에
+     * 하나씩 서고, 남은 한 행이 ⓗ 에서는 창 안, ⓘ 에서는 달력에 없는 날이다.
+     *
+     * `S-AFTER` 의 **승자가 아닌** 원문에는 멀쩡한 날이 실려 있다 — 질의가 그 원문을 읽으면 「값 없음」
+     * 이 하나 줄고 날 줄이 하나 늘어 두 표가 함께 붉는다.
+     */
+    @Test
+    fun `옛 행 모집단의 날짜 축 둘이 심은 표본과 같다`() {
+        seedSamples()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        axisOf(census, STALE_POP, REGISTERED_AXIS) shouldBe
+            mapOf(
+                ABSENT_KEY to 3L,
+                MALFORMED_KEY to 0L,
+                windowKey(INSIDE_WINDOW) to 1L,
+                dayKey(D_WINDOW_LAST_INSIDE) to 1L,
+            )
+        axisOf(census, STALE_POP, POSTED_AXIS) shouldBe mapOf(ABSENT_KEY to 3L, MALFORMED_KEY to 1L)
+    }
+
+    /**
+     * 창의 두 끝이 **출력에 난다** — 그 리터럴을 하루 옮기면 ⓗ · ⓘ 의 자리가 통째로 움직이므로 값
+     * 자체를 못박는다(`R.import_boundary` 와 같은 축). 모집단이 비어도 나는 줄이라 씨앗을 밖에만 둔다.
+     */
+    @Test
+    fun `재수집이 물은 날들의 두 끝이 리터럴 그대로 난다`() {
+        seedOutsidePopulation()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census[WINDOW_OPENS_KEY] shouldBe WINDOW_OPENS_LABEL
+        census[WINDOW_LAST_DAY_KEY] shouldBe WINDOW_LAST_DAY_LABEL
     }
 
     /**
