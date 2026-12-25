@@ -1045,6 +1045,7 @@ def test_the_synthetic_populations_are_the_thirteen_the_contract_named() -> None
 def test_each_synthetic_population_draws_from_its_own_stream() -> None:
     """L-8 — 같은 seed 로도 모집단마다 다른 흐름이다. 한 흐름을 이어 쓰면 앞 모집단의
     건수를 바꾸는 것만으로 뒤 모집단이 전부 달라진다."""
+
     def _built(names: Sequence[PopulationName]) -> dict[PopulationName, np.ndarray]:
         return {
             name: build_population(
