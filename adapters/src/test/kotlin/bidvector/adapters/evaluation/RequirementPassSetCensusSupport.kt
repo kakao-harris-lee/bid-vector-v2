@@ -6,6 +6,8 @@ import bidvector.adapters.persistence.testPolicy
 import bidvector.adapters.strategy.JdbcStrategyRepository
 import bidvector.procurement.NoticeId
 import bidvector.sharedkernel.AccountId
+import java.math.BigDecimal
+import java.sql.Types
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -81,6 +83,9 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
      * 행에서** 출하와 질의가 같은 집합을 얻는가이므로, 심기와 읽기가 같은 행 하나를 지나야 한다.
      *
      * 넘기지 않은 칸은 빈 배열과 `NULL` 이다 — 감시 규칙이 하나도 없는 전략(통과 0)이 그 꼴이다.
+     * [minBudgetWon] 은 **예산 한계만 있는 전략**을 세우는 자리다: 그 전략은 감시 규칙이 있으되 내릴
+     * 축은 하나도 없어 전건이 통과한다(예산은 칸 비교로 갈음되지 않는다). V9 가 그 한계의 다섯 칸을
+     * 함께 NULL 이거나 함께 값이게 묶으므로 원화 값과 나머지 셋을 같이 쓴다.
      */
     protected fun seedStrategy(
         login: String,
@@ -88,6 +93,7 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
         focusRegionTerms: List<String> = emptyList(),
         requiredKeywordTerms: List<String> = emptyList(),
         excludeKeywordTerms: List<String> = emptyList(),
+        minBudgetWon: Long? = null,
     ): AccountId {
         val account = seedAccount(login)
         dataSource().connection.use { connection ->
@@ -98,6 +104,14 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
                 statement.setTextArray(4, emptyList())
                 statement.setTextArray(5, requiredKeywordTerms)
                 statement.setTextArray(6, excludeKeywordTerms)
+                if (minBudgetWon == null) {
+                    statement.setNull(7, Types.NUMERIC)
+                } else {
+                    statement.setBigDecimal(7, BigDecimal.valueOf(minBudgetWon))
+                }
+                statement.setString(8, minBudgetWon?.let { BUDGET_CURRENCY })
+                statement.setString(9, minBudgetWon?.let { BUDGET_VAT })
+                statement.setString(10, minBudgetWon?.let { BUDGET_PROVENANCE })
                 check(statement.executeUpdate() == 1) { "전략 행이 하나 심기지 않았다" }
             }
         }
@@ -118,6 +132,14 @@ abstract class RequirementPassSetCensusSupport : PersistenceTestSupport() {
 
         private const val INSERT_STRATEGY =
             "INSERT INTO operator_strategy (account_id, revision, focus_categories, focus_region_terms, " +
-                "exclude_region_terms, required_keyword_terms, exclude_keyword_terms) VALUES (?, 0, ?, ?, ?, ?, ?)"
+                "exclude_region_terms, required_keyword_terms, exclude_keyword_terms, min_budget_won, " +
+                "min_budget_currency, min_budget_vat, min_budget_provenance) " +
+                "VALUES (?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+
+        private const val BUDGET_CURRENCY = "KRW"
+
+        private const val BUDGET_VAT = "INCLUSIVE"
+
+        private const val BUDGET_PROVENANCE = "OPERATOR_DECLARED"
     }
 }

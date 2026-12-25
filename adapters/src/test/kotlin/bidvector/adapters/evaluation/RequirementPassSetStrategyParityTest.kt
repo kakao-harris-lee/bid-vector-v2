@@ -39,8 +39,8 @@ import java.time.Instant
  *
  * 씨앗이 덮는 갈래(이름을 묻지 않고 **수**로 가른다 — 질의는 갈래 표지를 내지 않는다): 절 하나 · 깎기가
  * 필요한 낱말 · 절 셋 · 내릴 수 없는 낱말이 든 축(그 축의 절이 빠진다) · 절이 하나도 없는 전략(전건) ·
- * 감시 규칙이 없는 전략(0) · 접기가 갈릴 수 있는 글자가 든 낱말(전건). 공고 쪽은 **칸마다 따로 맞는**
- * 아홉 건이라 칸 하나가 빠지는 변이가 그 칸의 공고만 잃는다.
+ * 감시 규칙이 없는 전략(0) · 접기가 갈릴 수 있는 글자가 든 낱말(전건) · 예산 한계만 있는 전략(전건).
+ * 공고 쪽은 **칸마다 따로 맞는** 아홉 건이라 칸 하나가 빠지는 변이가 그 칸의 공고만 잃는다.
  */
 class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
     /**
@@ -68,6 +68,9 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         counts shouldContain 0L
         counts shouldContain evalPop
         counts.filter { it in 1L until evalPop }.shouldNotBeEmpty()
+        // 예산 한계만 있는 전략(마지막 서수)은 **전건**이다. 위의 등식은 양쪽이 함께 0 이면 공허해지므로
+        // 그 갈래만 따로 못박는다 — 출하가 그 전략을 「통과 0」으로 바꾸면 질의의 뜻이 조용히 달라진다.
+        counts.last() shouldBe evalPop
     }
 
     /**
@@ -221,6 +224,9 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
             seedStrategy("pss-a6"),
             // 접기가 갈릴 수 있는 글자(켈빈 기호)가 든 낱말 — 그 축의 절이 빠져 전건이다.
             seedStrategy("pss-a7", requiredKeywordTerms = listOf("설계\u212A")),
+            // 예산 한계만 있는 전략 — 감시 규칙은 **있고**(통과 0 이 아니다) 내릴 축은 없다(전건).
+            // 이 갈래를 빠뜨리면 근사가 출하보다 좁아진다(0 으로 센다).
+            seedStrategy("pss-a8", minBudgetWon = 1_000_000L),
         )
 
     /** 겹침 — 한쪽만 맞는 둘과 **둘 다 맞는** 하나. */
