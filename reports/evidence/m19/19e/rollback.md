@@ -1,6 +1,6 @@
 # 19E-0 — 되돌리기
 
-실측 HEAD: `40de22a6a60c5662fe23ef61f78e2df2d4add096`
+실측 HEAD: `98fdb4da9e5ba0c7ab95f7303568a1392f0821ec`
 
 이 slice 는 **읽기 전용 조사 질의와 그 test** 만 더한다 — 출하 코드 · 배선 · 마이그레이션 · 운영 설정을 한 줄도
 바꾸지 않았으므로 되돌릴 flag · route · writer 가 없다. 되돌림은 **in_scope 경로를 착수 base 로 되돌리는 것**
@@ -30,9 +30,10 @@
 git diff --name-status 78358ddc5b3e05300bbe8886c577ac59b3504e10..<실측 HEAD> -- . ':!reports/evidence/m19/19e'
 ```
 
-- `A`(삭제 대상 4): `tools/census/requirement-pass-set-census.sql` ·
+- `A`(삭제 대상 5): `tools/census/requirement-pass-set-census.sql` ·
   `adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementPassSetCensusSupport.kt` ·
-  같은 디렉터리의 `RequirementPassSetCensusTest.kt` · `RequirementPassSetStrategyParityTest.kt`
+  같은 디렉터리의 `RequirementPassSetCensusTest.kt` · `RequirementPassSetStrategyParityTest.kt` ·
+  `RequirementPassSetTranscriptionTest.kt`
 - `M`(원천으로 복원 4): `adapters/build.gradle.kts` · 같은 디렉터리의 `CensusReadonlyQuery.kt` ·
   `config/quality/gate-tests.properties` · `milestone-19.md`
 
@@ -51,6 +52,7 @@ git restore --source=78358ddc5b3e05300bbe8886c577ac59b3504e10 --staged --worktre
   adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementPassSetCensusSupport.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementPassSetCensusTest.kt \
   adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementPassSetStrategyParityTest.kt \
+  adapters/src/test/kotlin/bidvector/adapters/evaluation/RequirementPassSetTranscriptionTest.kt \
   config/quality/gate-tests.properties \
   milestone-19.md \
   tools/census/requirement-pass-set-census.sql
@@ -63,14 +65,15 @@ git restore --source=78358ddc5b3e05300bbe8886c577ac59b3504e10 --staged --worktre
 | # | 잰 것 | 결과 |
 |---|---|---|
 | ① | 복원 명령의 종료 코드 | 0 |
-| ② | 복원 뒤 `git status --porcelain` 의 표지 수 | `D` 4 · `M` 4 (목록의 A 4 · M 4 와 같다) |
+| ② | 복원 뒤 `git status --porcelain` 의 표지 수 | `D` 5 · `M` 4 (목록의 A 5 · M 4 와 같다) |
 | ③ | `git diff <원천> -- <복원 목록 경로들>` | 빈 출력(0 줄) — 내 표지 0 · 남의 줄은 애초에 없다 |
 | ④ | 되돌린 트리의 `:adapters:compileTestKotlin` | 0 |
 | ⑤ | 되돌린 트리의 test | 0 (⑥ 와 같은 실행) |
 | ⑥ | 되돌린 트리의 게이트 | 0 |
 
 ⑤⑥ 은 CI 의 Kotlin job 과 같은 명령(`./gradlew --no-daemon check`) 한 번으로 쟀다 — 그 묶음이 test 와 게이트를
-모두 돌린다. 갈음이 아니라 **실제 실행**이다(약 19 분 · 되돌린 트리에서 test executor 가 돌았다).
+모두 돌린다. 갈음이 아니라 **실제 실행**이다(되돌린 트리에서 모듈 test task 들이 접미 없이 돌았다 — `FROM-CACHE`
+도 `UP-TO-DATE` 도 아니다).
 
 **되돌리지 않는 evidence 와 게이트.** 복원은 이 디렉터리를 지우지 않으므로 되돌린 트리에도 evidence 가 남고,
 누출 스캔 게이트는 그 경로를 본다. 위 ⑥ 은 **마지막 산출물 커밋 시점의 evidence** 로 쟀다. 그 뒤 evidence 커밋이
