@@ -213,6 +213,17 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
     @Test
     fun `접기 탐침이 이 DB 에서 비-ASCII 를 내린다`() {
         runCensus().censusCount("A.fold_probe") shouldBe 1L
+        // 값만 보면 **상수 1 과 진짜 탐침이 같아 보인다** — 그 줄이 소문자화를 실제로 묻는지는 값으로
+        // 가를 수 없으므로, 그 절이 적힌 자리에 그 호출이 있는지를 함께 본다(줄 번호가 아니라 표지로).
+        val probeClause =
+            censusSqlPath(CENSUS_SQL_PROPERTY)
+                .readText()
+                .lines()
+                .dropWhile { !it.contains(FOLD_PROBE_KEY) }
+                .takeWhile { !it.contains(FOLD_PROBE_NOTE_MARKER) }
+                .joinToString("\n")
+        probeClause.contains(FOLD_PROBE_KEY) shouldBe true
+        probeClause.contains(LOWER_CALL) shouldBe true
     }
 
     /**
@@ -359,6 +370,13 @@ class RequirementPassSetCensusTest : RequirementPassSetCensusSupport() {
         private val SINGLE_QUOTED = Regex("""'([^']*)'""")
 
         private const val STRATEGY_ACCOUNTS_KEY = "B.strategy_accounts"
+
+        private const val FOLD_PROBE_KEY = "A.fold_probe"
+
+        /** 탐침 절의 끝 — 설명 칸이 시작되는 자리다(그 뒤는 다른 절이다). */
+        private const val FOLD_PROBE_NOTE_MARKER = "DB 의 소문자화가"
+
+        private const val LOWER_CALL = "lower("
 
         /** 서수 표지 — 계정 키가 아니라 1 부터의 연속이어야 한다. */
         private val ORDINAL_KEY = Regex("""^E\.ord\.(\d+)\.""")
