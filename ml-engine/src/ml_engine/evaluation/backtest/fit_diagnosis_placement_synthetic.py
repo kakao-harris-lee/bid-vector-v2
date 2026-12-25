@@ -140,6 +140,15 @@ def population_names() -> tuple[PopulationName, ...]:
     return tuple(_POPULATION_PLAN)
 
 
+def population_stream(name: PopulationName, *, seed: int) -> np.random.Generator:
+    """모집단 하나의 난수 흐름 — seed 와 **이름의 바이트**에서 나온다(L-8).
+
+    차례 번호에서 뽑으면 모집단을 하나 더하는 것만으로 앞 모집단들의 행렬이 바뀐다(흐름을
+    정하는 것이 이름이 아니라 자리이기 때문이다). 재료를 이 함수 하나로 모아, 그것이
+    이름이라는 것을 test 가 바깥에서 잰다 — 차례를 뒤집는 판으로는 보이지 않는 축이다."""
+    return np.random.default_rng([seed, *name.encode("utf-8")])
+
+
 def build_population(
     name: PopulationName,
     *,
@@ -150,7 +159,7 @@ def build_population(
     seed: int,
 ) -> SyntheticPopulation:
     """모집단 하나를 짓는다. 난수 스트림은 seed 와 **이름**에서 나온다(L-8)."""
-    rng = np.random.default_rng([seed, *name.encode("utf-8")])
+    rng = population_stream(name, seed=seed)
     discovery_plan, confirmation_plan = _POPULATION_PLAN[name]
     discovery = _bundle(
         discovery_plan, count=discovery_count, bin_count=bin_count, rng=rng

@@ -11,7 +11,6 @@
 from __future__ import annotations
 
 import json
-import tomllib
 from dataclasses import fields
 from pathlib import Path
 from typing import Any, Final
@@ -48,6 +47,8 @@ from tests.evaluation._backtest_support import (
 )
 from tests.evaluation.test_fit_diagnosis_placement import (
     _mixed_group_payloads,
+    contract_module_paths,
+    import_contract,
 )
 
 _MEASUREMENT_FILE_NAME: Final[str] = "placement-measurement.json"
@@ -326,12 +327,31 @@ def test_no_refusal_message_carries_a_path(tmp_path: Path) -> None:
 # ── 판정 JSON 을 읽지 않는다 ───────────────────────────────────────────────
 
 
-def test_the_cli_has_no_verdict_argument() -> None:
-    """L-5 — Q-1 이 견주는 것은 16G 산출물이다. 판정 산출물을 받는 자리가 **없다**."""
-    source = Path(cli_module.__file__).read_text(encoding="utf-8")
-    assert '"--diagnosis"' in source
-    for flag in ('"--verdict"', '"--scoring"', '"--records"'):
-        assert flag not in source, flag
+_DECLARED_ARGUMENTS: Final[frozenset[str]] = frozenset(
+    {
+        "-h",
+        "--help",
+        "--snapshot-dir",
+        "--backtest-policy",
+        "--diagnosis",
+        "--output-dir",
+    }
+)
+"""측정 CLI 가 받는 인자 **전부**. `--diagnosis` 는 16G 산출물이고 판정 산출물을 받는 자리는
+없다(L-5)."""
+
+
+def test_the_cli_takes_exactly_the_declared_arguments() -> None:
+    """L-5 · L-17 — 받는 인자의 **집합**이 닫힌 목록과 같다.
+
+    금지 이름을 열거하면 세지 않은 이름으로 판정 산출물이 들어온다 — 검증 레인이
+    `--judgement` 를 더해 통과시켰다(vr 변이 표)."""
+    options = {
+        flag
+        for action in cli_module.parser()._actions
+        for flag in action.option_strings
+    }
+    assert options == _DECLARED_ARGUMENTS, sorted(options ^ _DECLARED_ARGUMENTS)
 
 
 # ── 정책을 읽는 자리는 CLI 하나 ───────────────────────────────────────────
@@ -383,42 +403,30 @@ def test_every_constant_equals_the_policy_value_it_claims(tmp_path: Path) -> Non
 # ── import 계약 ───────────────────────────────────────────────────────────
 
 
-def _contract() -> dict[str, Any]:
-    """계약은 `pyproject.toml` 이 단일 출처다 — test 에 다시 적지 않는다."""
-    root = Path(cli_module.__file__).resolve().parents[3]
-    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
-    contracts = data["tool"]["importlinter"]["contracts"]
-    found = [
-        item
-        for item in contracts
-        if "fit_diagnosis" in " ".join(item.get("source_modules", []))
-    ]
-    assert len(found) == 1, [item.get("name") for item in found]
-    return found[0]
-
-
 def test_the_import_contract_lists_the_measurement_modules() -> None:
     """등재되지 않은 모듈은 계약 밖이다 — 전수 등식은 16G CLI test 가 지고, 여기서는
     **이 slice 가 더한 모듈**이 그 목록에 있다는 것을 본다."""
-    listed = set(_contract()["source_modules"])
+    listed = set(import_contract()["source_modules"])
     root = Path(cli_module.__file__).resolve().parents[1]
     added = {
         f"ml_engine.evaluation.backtest.{path.stem}"
         for path in (root / "evaluation" / "backtest").glob(
             "fit_diagnosis_placement*.py"
         )
-    } | {"ml_engine.app.fit_diagnosis_placement_cli"}
+    } | {
+        "ml_engine.app.fit_diagnosis_placement_cli",
+        "ml_engine.app.fit_diagnosis_inputs",
+    }
     assert added <= listed, sorted(added - listed)
 
 
 def test_the_measurement_modules_import_no_scoring_module() -> None:
-    """같은 사실을 **거동으로** — 금지 모듈 이름이 측정 표면의 import 에 없다."""
-    forbidden = set(_contract()["forbidden_modules"])
-    root = Path(cli_module.__file__).resolve().parents[1]
-    paths = [
-        *sorted((root / "evaluation" / "backtest").glob("fit_diagnosis_placement*.py")),
-        Path(cli_module.__file__),
-    ]
+    """같은 사실을 **거동으로** — 금지 모듈 이름이 계약이 든 모듈 전부의 import 에 없다.
+
+    모집단은 계약의 목록에서 나온다(L-17) — glob 으로 모으면 입력을 여는 모듈이 빠진다
+    (cr M-5)."""
+    forbidden = set(import_contract()["forbidden_modules"])
+    paths = contract_module_paths()
     assert paths
     for path in paths:
         source = path.read_text(encoding="utf-8")

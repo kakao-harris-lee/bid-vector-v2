@@ -13,11 +13,12 @@ from __future__ import annotations
 
 import dataclasses
 import json
+import tomllib
 from collections.abc import Sequence
 from datetime import date, timedelta
 from math import ceil
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, get_args, get_origin, get_type_hints
 
 import numpy as np
 import pytest
@@ -88,6 +89,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_metrics import (
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_synthetic import (
     build_population,
     population_names,
+    population_stream,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_prices import (
     MATCH_TOLERANCE_WON,
@@ -119,6 +121,9 @@ _NARROW_HALF_WIDTH: Final[float] = 0.02
 _WIDE_HALF_WIDTH: Final[float] = 0.05
 _SEED: Final[int] = 20_260_812
 _POPULATION_COUNT: Final[int] = 240
+
+_Field = tuple[str, str]
+"""`(레코드 이름, 칸 이름)` — 출력 트리의 칸을 가리키는 키."""
 
 _DIVISIONS: Final[tuple[str, ...]] = ("SERVICE", "GOODS")
 """업무구분 묶음을 가르는 데 쓰는 값 — 공사는 뺐다. 공사 공고는 A 값이 있어야 승인을 지나고,
@@ -1223,6 +1228,24 @@ def test_each_synthetic_population_draws_from_its_own_stream() -> None:
     assert len(set(rows)) == len(rows), "두 모집단이 같은 행렬이다 — 흐름이 겹친다"
 
 
+def test_the_stream_is_named_by_the_population_not_by_its_position() -> None:
+    """L-8 — 흐름의 재료는 **이름의 바이트**다(차례 번호가 아니다).
+
+    차례에서 뽑으면 모집단을 하나 더하거나 차례를 고치는 것만으로 앞 모집단들의 행렬이 전부
+    바뀐다. 그 꼴은 위 test 로는 보이지 않는다 — 닫힌 어휘의 차례에서 뽑으면 부르는 차례를
+    뒤집어도 같은 번호가 나오고, 모집단마다 번호가 달라 서로 다른 행렬이 된다(vr M-4)."""
+    for name in population_names():
+        named = np.random.default_rng([_SEED, *name.encode("utf-8")])
+        assert population_stream(name, seed=_SEED).random(4).tolist() == (
+            named.random(4).tolist()
+        ), name
+    draws = {
+        tuple(population_stream(name, seed=_SEED).random(2).tolist())
+        for name in population_names()
+    }
+    assert len(draws) == len(population_names()), "이름이 달라도 같은 흐름이다"
+
+
 @pytest.mark.parametrize(
     "name",
     [
@@ -1294,22 +1317,118 @@ def _calibration_of(policy: StrategyBacktestPolicy, label: str) -> Sequence[Any]
 # ── 출력의 모양 ───────────────────────────────────────────────────────────
 
 
-def _field_names(annotation: object, seen: set[type]) -> set[str]:
-    names: set[str] = set()
-    for info in dataclasses.fields(annotation):  # type: ignore[arg-type]
-        names.add(info.name)
-        for inner in _nested(info.type):
-            if inner in seen:
-                continue
-            seen.add(inner)
-            names |= _field_names(inner, seen)
-    return names
+def _flattened(annotation: object) -> list[object]:
+    """annotation 과 그 안의 인자 전부 — `tuple[X, ...] | None` 같은 꼴을 풀어 놓는다."""
+    found = [annotation]
+    for argument in get_args(annotation):
+        found.extend(_flattened(argument))
+    return found
 
 
-def _nested(annotation: object) -> list[type]:
+def _nested_records(annotation: object) -> list[type]:
+    """annotation 에서 **실제 dataclass 타입**을 꺼낸다(L-17).
+
+    앞 판은 `RECORD_TYPES` 가운데 이름이 annotation 의 문자열에 든 것을 골랐다. 그래서 둘이
+    샜다 — 등재하지 않은 레코드는 애초에 찾아지지 않아 전수가 그 가지를 통째로 못 보고
+    (cr H-1), 이름이 서로의 부분문자열인 두 타입이 겹쳐 잡혔다(cr L-7). annotation 을 실제
+    타입으로 풀면 모집단이 등재 목록에서 **떨어져 나온다**."""
     return [
-        candidate for candidate in RECORD_TYPES if candidate.__name__ in str(annotation)
+        part
+        for part in _flattened(annotation)
+        if isinstance(part, type) and dataclasses.is_dataclass(part)
     ]
+
+
+def _reachable_records(root: type) -> set[type]:
+    """`root` 에서 칸을 타고 닿는 dataclass 전부."""
+    seen = {root}
+    pending = [root]
+    while pending:
+        for annotation in get_type_hints(pending.pop()).values():
+            for inner in _nested_records(annotation):
+                if inner not in seen:
+                    seen.add(inner)
+                    pending.append(inner)
+    return seen
+
+
+def _shaped_fields(root: type) -> tuple[frozenset[_Field], frozenset[_Field]]:
+    """출력 트리의 칸을 **꼴**로 가른다 — 문자열을 나르는 칸과 묶음 칸.
+
+    이름이 아니라 꼴로 닫는 사유(L-17): 같은 값을 다른 이름으로 실으면 금지 이름 집합을
+    지난다(`top_agency` · 공고마다 한 줄인 `member_rows` — 검증 레인이 둘 다 초록으로
+    통과시켰다). 꼴로 세면 **칸이 하나 생기는 순간** 아래 등식이 깨지고, 그 칸이 집계인지
+    건별 값인지 사람이 한 번 보게 된다."""
+    strings: set[_Field] = set()
+    sequences: set[_Field] = set()
+    for record in _reachable_records(root):
+        for name, annotation in get_type_hints(record).items():
+            parts = _flattened(annotation)
+            if any(isinstance(part, type) and issubclass(part, str) for part in parts):
+                strings.add((record.__name__, name))
+            if any(get_origin(part) is tuple for part in parts):
+                sequences.add((record.__name__, name))
+    return frozenset(strings), frozenset(sequences)
+
+
+_STRING_FIELDS: Final[frozenset[_Field]] = frozenset(
+    {
+        # 닫힌 어휘(StrEnum) — 값의 가짓수가 타입에 적혀 있다.
+        ("AgencyCandidateSplit", "candidate"),
+        ("Calibration", "population"),
+        ("CandidateRate", "candidate"),
+        ("GroupComparison", "issue"),
+        ("GroupComparison", "kind"),
+        ("GroupPlacement", "kind"),
+        ("PlacementAxis", "axis"),
+        ("PlacementAxis", "withheld"),
+        ("PlacementBucket", "side"),
+        ("ReferenceDistance", "candidate"),
+        ("ReferenceDistance", "reference"),
+        # 날 문자열 — 묶음의 축 값 하나와 실행의 지문이다. 공고 · 기관 · 상호 · 금액을 나르는
+        # 칸은 **없다**(묶음 값은 업무구분 코드이거나 주 표지이고, 실리는 묶음은 하한 이상이다).
+        ("PlacementBucket", "value"),
+        ("PlacementMeasurement", "discovery_last_notice_day"),
+        ("PlacementMeasurement", "period_end"),
+        ("PlacementMeasurement", "period_start"),
+        ("PlacementMeasurement", "policy_checksum"),
+        ("PlacementMeasurement", "policy_version"),
+        ("PlacementMeasurement", "schema_version"),
+        ("SnapshotAnchor", "rows_sha256"),
+        ("SnapshotAnchor", "sample_list_sha256"),
+        ("SnapshotAnchor", "snapshot_id"),
+    }
+)
+"""출력 트리에서 문자열을 나르는 칸 **전부**(L-10 · L-17)."""
+
+_SEQUENCE_FIELDS: Final[frozenset[_Field]] = frozenset(
+    {
+        # 길이가 **계약 또는 정책의 수**에서 나오는 묶음 — 분위수 일곱 · 후보 넷 · 모집단
+        # 열셋 · 기준 여섯 · 등분 칸 · 구간 수와 그 하나 앞.
+        ("AgencySpread", "candidates"),
+        ("Calibration", "candidate_rates"),
+        ("Calibration", "neighbour_overlap"),
+        ("CandidatePartition", "single_match_counts"),
+        ("DensitySummary", "bin_proportions"),
+        ("DensitySummary", "cell_boundaries"),
+        ("GroupPlacement", "calibration"),
+        ("GroupPlacement", "candidate_rates"),
+        ("GroupPlacement", "neighbour_overlap"),
+        ("GroupPlacement", "rank_positions"),
+        ("GroupPlacement", "references"),
+        ("PlacementBucket", "candidate_rates"),
+        ("RankPosition", "quantiles"),
+        ("ReadGrid", "boundaries"),
+        # 길이가 **자료**에서 나오는 묶음 — 군 둘 · 스냅숏 수 · 축 둘 · 묶음 수. 어느 것도
+        # 공고 수가 아니다(공고마다 한 줄인 묶음이 있으면 그것이 건별 값이다).
+        ("Comparison", "groups"),
+        ("GroupPlacement", "axes"),
+        ("PlacementAxis", "buckets"),
+        ("PlacementMeasurement", "groups"),
+        ("PlacementMeasurement", "snapshots"),
+    }
+)
+"""출력 트리의 묶음 칸 **전부**(L-10 · L-17)."""
 
 
 def test_the_output_records_have_no_per_notice_field() -> None:
@@ -1326,26 +1445,78 @@ def test_the_output_records_have_no_per_notice_field() -> None:
         | frozenset(info.name for info in dataclasses.fields(NoticeObservation))
         | frozenset(info.name for info in dataclasses.fields(OpeningOutcome))
     ) - {"notice_count"}
-    names = _field_names(PlacementMeasurement, set())
+    names = {name for _, name in _shaped_fields(PlacementMeasurement)[0]} | {
+        name for _, name in _shaped_fields(PlacementMeasurement)[1]
+    }
     assert names, "필드를 하나도 찾지 못했다 — 전수가 헛돈다"
     assert not (names & forbidden), sorted(names & forbidden)
+
+
+def test_the_output_fields_are_the_shapes_the_contract_allows() -> None:
+    """L-17 — 문자열 칸과 묶음 칸이 닫힌 목록과 **같다**(들어 있는지가 아니라 같은지)."""
+    strings, sequences = _shaped_fields(PlacementMeasurement)
+    assert strings == _STRING_FIELDS, sorted(strings ^ _STRING_FIELDS)
+    assert sequences == _SEQUENCE_FIELDS, sorted(sequences ^ _SEQUENCE_FIELDS)
 
 
 def test_the_record_census_covers_every_output_dataclass() -> None:
     """`RECORD_TYPES` 가 레코드 전수인가 — 빠진 타입이 있으면 위 전수가 그 가지를 안 본다.
 
-    모집단은 측정 모듈의 dataclass 가운데 **출력 트리에 닿는 것**이다(입력 타입과 중간
-    표현은 제외하되, 그 제외도 열거가 아니라 트리 도달로 판정한다)."""
-    reachable = {PlacementMeasurement.__name__}
-    pending = [PlacementMeasurement]
-    while pending:
-        current = pending.pop()
-        for info in dataclasses.fields(current):
-            for inner in _nested(info.type):
-                if inner.__name__ not in reachable:
-                    reachable.add(inner.__name__)
-                    pending.append(inner)
-    assert reachable == {item.__name__ for item in RECORD_TYPES}
+    모집단은 **출력 트리에 닿는 dataclass**이고(입력 타입과 중간 표현은 트리 도달로 빠진다),
+    등재 목록은 그 집합과 맞대는 쪽이지 모집단이 아니다(cr H-1)."""
+    assert _reachable_records(PlacementMeasurement) == set(RECORD_TYPES)
+
+
+@dataclasses.dataclass(frozen=True)
+class _PlantedRecord:
+    """양성 대조용 — 등재되지 않은 레코드이고 건별 값을 나르는 꼴이다."""
+
+    top_agency: str
+    member_rows: tuple[int, ...]
+
+
+@dataclasses.dataclass(frozen=True)
+class _PlantedMeasurement:
+    """위 레코드를 출력 트리에 붙인 꼴 — 산출물 타입은 건드리지 않는다."""
+
+    groups: tuple[_PlantedRecord, ...]
+
+
+def test_the_census_and_the_shape_lists_see_a_planted_record() -> None:
+    """양성 대조 — 트리에 붙었는데 등재되지 않은 레코드가 **보인다**(cr H-1 · M-4 · vr M-4).
+
+    앞 판은 모집단이 등재 목록 자신이라 이 꼴이 통째로 초록이었다: 등재하지 않은 레코드는
+    찾아지지 않으므로 도달 집합이 그대로이고, 그 가지의 칸도 들여다보지 않았다."""
+    planted = _reachable_records(_PlantedMeasurement)
+    assert _PlantedRecord in planted
+    assert planted - set(RECORD_TYPES) == {_PlantedMeasurement, _PlantedRecord}
+    strings, sequences = _shaped_fields(_PlantedMeasurement)
+    assert ("_PlantedRecord", "top_agency") in strings - _STRING_FIELDS
+    assert ("_PlantedRecord", "member_rows") in sequences - _SEQUENCE_FIELDS
+
+
+def test_no_published_sequence_is_as_long_as_the_notice_count(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """같은 사실을 **값에서** — 산출물의 어느 묶음도 그 군의 공고 수만큼 길지 않다.
+
+    꼴의 등식(위)은 칸이 생기는 것을 잡고, 이 단언은 이미 있는 칸이 공고마다 한 줄로 자라는
+    것을 잡는다."""
+    measurement = measure_placement(_request(_mixed_group_payloads("lengths"), policy))
+    document = json.loads(canonical_placement_bytes(measurement))
+    for group in document["groups"]:
+        lengths = _sequence_lengths(group)
+        assert lengths, "묶음을 하나도 찾지 못했다 — 단언이 헛돈다"
+        assert group["notice_count"] not in lengths, sorted(lengths)
+
+
+def _sequence_lengths(value: object) -> set[int]:
+    """문서 안의 모든 배열의 길이."""
+    if isinstance(value, list):
+        return {len(value)}.union(*(_sequence_lengths(item) for item in value), set())
+    if isinstance(value, dict):
+        return set().union(*(_sequence_lengths(item) for item in value.values()), set())
+    return set()
 
 
 def test_the_output_json_carries_no_synthetic_identifier(
@@ -1469,16 +1640,52 @@ _FORBIDDEN_PATH_PARTS: Final[tuple[tuple[str, str], ...]] = (
 「코드가 그 자리를 스스로 찾아간다」는 것이다."""
 
 
-def test_no_real_data_path_appears_in_the_measurement_modules() -> None:
-    """하드 경계 — 측정 모듈과 이 test 는 호스트의 자료 자리를 한 글자도 적지 않는다."""
-    root = Path(__file__).resolve().parents[2] / "src" / "ml_engine"
-    paths = [
-        *sorted((root / "evaluation" / "backtest").glob("fit_diagnosis_placement*.py")),
-        root / "app" / "fit_diagnosis_placement_cli.py",
-        Path(__file__).resolve(),
+def import_contract() -> dict[str, Any]:
+    """진단·측정 모듈의 import 계약 — `pyproject.toml` 이 단일 출처다(test 에 다시 적지 않는다).
+
+    계약의 목록이 진단 모듈 **전수**와 같다는 것은 16G 쪽 등식 test 가 진다. 그래서 이 목록을
+    모집단으로 쓰면 「새 모듈이 생겼는데 어느 전수에서 빠졌다」가 두 자리 모두에서 닫힌다."""
+    root = Path(__file__).resolve().parents[2]
+    data = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))
+    found = [
+        item
+        for item in data["tool"]["importlinter"]["contracts"]
+        if "fit_diagnosis" in " ".join(item.get("source_modules", []))
     ]
+    assert len(found) == 1, [item.get("name") for item in found]
+    return found[0]
+
+
+def contract_module_paths() -> tuple[Path, ...]:
+    """계약이 든 모듈의 소스 경로 전부 — 하드 경계와 import 전수의 **모집단**이다(L-17).
+
+    glob 으로 모으면 이름의 꼴이 다른 모듈이 조용히 빠진다: 이 slice 가 새로 만든
+    `app/fit_diagnosis_inputs.py` 가 바로 스냅숏 디렉터리와 정책 파일을 **실제로 여는**
+    자리인데 `fit_diagnosis_placement*` glob 밖이었다(cr M-5)."""
+    root = Path(__file__).resolve().parents[2] / "src"
+    return tuple(
+        root / Path(*name.split(".")).with_suffix(".py")
+        for name in import_contract()["source_modules"]
+    )
+
+
+def test_no_real_data_path_appears_in_the_measurement_modules() -> None:
+    """하드 경계 — 계약이 든 모듈 전부와 이 test 는 호스트의 자료 자리를 한 글자도 적지
+    않는다."""
+    paths = [*contract_module_paths(), Path(__file__).resolve()]
     assert len(paths) > 1
     for path in paths:
         source = path.read_text(encoding="utf-8")
         for left, right in _FORBIDDEN_PATH_PARTS:
             assert left + right not in source, (path.name, left + right)
+
+
+def test_the_module_census_covers_the_module_that_opens_the_inputs() -> None:
+    """모집단이 실제로 넓어졌는가 — 입력을 여는 모듈이 전수에 든다(cr M-5).
+
+    헛돌지 않는 확인이다: 위 test 가 초록인 것은 경로가 없어서일 수도, 그 파일을 안 봐서일
+    수도 있다."""
+    names = {path.name for path in contract_module_paths()}
+    assert {"fit_diagnosis_inputs.py", "fit_diagnosis_placement_cli.py"} <= names
+    for path in contract_module_paths():
+        assert path.is_file(), path
