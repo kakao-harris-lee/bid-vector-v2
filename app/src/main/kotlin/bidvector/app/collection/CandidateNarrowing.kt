@@ -21,8 +21,11 @@ fun interface CandidateNarrowingOpener {
  * 이 수가 없으면 마침 줄의 `candidates=0` 이 「감시 조건을 둔 계정이 없다」와 「그날 통과 집합이
  * 비었다」를 가르지 못하고, 전건 갈래의 계정 하나가 좁히기를 통째로 무르는 날도 예산 소진으로만
  * 보인다.
+ *
+ * **`data` 가 아니다** — 아무도 `copy`·`componentN`·구조 분해를 쓰지 않고, 그 셋은 이 값을 조각내
+ * 다른 꼴로 나르는 길을 밖에 연다. 값 획득 축을 좁게 두는 것이 이 타입의 처분이다.
  */
-data class CandidateNarrowingShape(
+class CandidateNarrowingShape(
     val accounts: Int,
     val narrowed: Int,
     val fullScan: Int,
