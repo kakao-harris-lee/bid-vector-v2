@@ -1208,6 +1208,67 @@ def test_both_bundle_sides_above_the_floor_keep_the_week_axis(
     assert {bucket.side for bucket in week.buckets} == set(BundleSide)
 
 
+def test_a_short_discovery_side_withholds_the_week_axis_too(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """L-24 — 걷기는 **두 쪽을 다** 본다. 확인 쪽만 보면 발견 쪽이 짧은 판이 그대로 실린다.
+
+    위 두 판은 확인 쪽이 짧았다. 차분의 재료는 쪽을 가리지 않는다 — 짧은 쪽이 발견이어도
+    다른 쪽의 주들을 빼면 그 쪽의 후보별 일치가 남는다."""
+    floor = 8
+    short = _week_blocks([DISCOVERY_LAST_NOTICE_DAY], block=1, confirmation=40)
+    placement = _placement(
+        _payloads(
+            "short-discovery",
+            _placed(
+                CandidateName.HALF_SPLIT_UPPER_HEAVY,
+                count=len(short),
+                rng=_rng("short-discovery"),
+            ),
+            half_width=_WIDE_HALF_WIDTH,
+            days=short,
+        ),
+        policy,
+        min_sample_count=floor,
+    )
+    week = {axis.axis: axis for axis in placement.axes}[PlacementAxisName.NOTICE_WEEK]
+    assert (placement.discovery_count, placement.confirmation_count) == (1, 40)
+    assert week.withheld is AxisWithholdReason.BUNDLE_SIDE_BELOW_FLOOR
+    assert week.buckets == ()
+
+
+def test_a_side_of_exactly_the_floor_keeps_the_week_axis(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """L-24 — 하한과 **꼭 같은** 쪽은 짧지 않다(② 의 되풀이가 그 쪽에서 이미 이뤘다).
+
+    등호를 걷는 쪽으로 옮기면 이 판의 축이 사라진다 — 하한 이상을 「값을 실어도 되는 크기」로
+    정한 계약과 어긋난다."""
+    floor = 8
+    weeks = [
+        DISCOVERY_LAST_NOTICE_DAY - timedelta(days=7 * step) for step in (4, 3, 2, 1)
+    ]
+    exact = _week_blocks(weeks, block=2, confirmation=10)
+    placement = _placement(
+        _payloads(
+            "exact-side",
+            _placed(
+                CandidateName.HALF_SPLIT_UPPER_HEAVY,
+                count=len(exact),
+                rng=_rng("exact-side"),
+            ),
+            half_width=_WIDE_HALF_WIDTH,
+            days=exact,
+        ),
+        policy,
+        min_sample_count=floor,
+    )
+    week = {axis.axis: axis for axis in placement.axes}[PlacementAxisName.NOTICE_WEEK]
+    assert (placement.discovery_count, placement.confirmation_count) == (floor, 10)
+    assert week.withheld is None
+    assert {bucket.side for bucket in week.buckets} == set(BundleSide)
+
+
 def _week_blocks(weeks: Sequence[date], *, block: int, confirmation: int) -> list[date]:
     """주마다 `block` 건씩 발견 쪽에 두고 확인 쪽에 `confirmation` 건을 둔 공고일 목록."""
     return [day for day in weeks for _ in range(block)] + [
@@ -1590,6 +1651,79 @@ def test_a_changed_population_changes_its_confirmation_bundle(
     assert confirmation[discovery_source] < 1.0, (
         "확인 묶음이 발견 쪽 격자에도 전부 맞는다 — 두 격자가 가까워 이 판이 바뀜을 못 가른다"
     )
+
+
+_MOSTLY_POPULATIONS: Final[dict[PopulationName, CandidateName]] = {
+    PopulationName.MOSTLY_UNIFORM_WITH_UNSTRATIFIED: CandidateName.UNIFORM,
+    PopulationName.MOSTLY_LOWER_HEAVY_WITH_UNSTRATIFIED: (
+        CandidateName.HALF_SPLIT_LOWER_HEAVY
+    ),
+}
+"""94% 가 한 격자이고 나머지가 층이 없는 모집단 — 이름이 말하는 그 격자다(J-3)."""
+
+
+@pytest.mark.parametrize(("name", "major"), sorted(_MOSTLY_POPULATIONS.items()))
+def test_a_mostly_population_carries_the_contract_share(
+    name: PopulationName, major: CandidateName
+) -> None:
+    """L-24 · J-3 — 「거의」는 계약의 몫(94%)이다. 몫을 바꾸면 이 눈금이 다른 섞임을 말한다.
+
+    건수를 몫이 정수로 떨어지는 50 으로 잡아 비율이 몫과 **글자까지** 같다 — 그래야 몫을
+    옮기는 변이가 어림 안에 숨지 않는다."""
+    rates = _grid_rates(_built(name, count=50).discovery)
+    assert rates[major] == MIXTURE_MAJOR_SHARE, (name, rates)
+
+
+def test_the_calibration_reference_reads_the_discovery_bundle(
+    wiring: tuple[GroupInput, GroupPlacement],
+) -> None:
+    """L-24 · J-3 ㉢ — 눈금의 조합 기준은 **발견 묶음**에서 나온다.
+
+    확인 묶음에서 내면 관측이 제 조합과 맞대어져 바뀜의 크기가 줄고, 보고서는 실제 군의
+    바뀜을 그 눈금으로 읽는다. 같은 판에서 두 기준이 다른 값을 낸다는 것을 함께 잰다."""
+    _, placement = wiring
+    name = PopulationName.CHANGED_LOWER_HEAVY_TO_UPPER_HEAVY
+    row = next(item for item in placement.calibration if item.population == name)
+    population = build_population(
+        name,
+        discovery_count=row.discovery_count,
+        confirmation_count=row.confirmation_count,
+        bin_count=_RESERVE_PRICE_COUNT,
+        draw_count=_DRAW_COUNT,
+        seed=_SEED,
+    )
+    from_discovery = reference_distance(
+        population.confirmation_ratios,
+        combination_reference_sample(population.discovery, draw_count=_DRAW_COUNT),
+        kind=ReferenceKind.DISCOVERY_COMBINATIONS,
+        candidate=None,
+    )
+    from_confirmation = reference_distance(
+        population.confirmation_ratios,
+        combination_reference_sample(population.confirmation, draw_count=_DRAW_COUNT),
+        kind=ReferenceKind.DISCOVERY_COMBINATIONS,
+        candidate=None,
+    )
+    assert row.combination_reference == from_discovery
+    assert from_discovery != from_confirmation, (
+        "두 묶음이 같은 값을 내면 이 판은 어느 묶음을 읽는지 가르지 못한다"
+    )
+
+
+def test_the_synthetic_draw_takes_ranks_from_the_whole_notice() -> None:
+    """L-24 · J-3 — 합성 모집단의 `u` 도 **칸 전체**에서 뽑는다(앞 넷이 아니다).
+
+    행마다 독립으로 뽑으므로 가짓수로는 가르지 못한다 — 가르는 것은 자리다. 순위가 오름차순
+    이라 앞 넷만 고르면 평균이 아래로 몰린다."""
+    population = _built(PopulationName.PURE_UNIFORM, count=40)
+    confirmation = population.confirmation
+    assert bool(np.all(np.diff(confirmation, axis=1) > 0)), (
+        "한 공고 안의 위치가 오름차순이 아니면 앞 넷이 가장 낮은 넷이 아니다"
+    )
+    whole = float(confirmation.mean())
+    lowest = float(confirmation[:, :_DRAW_COUNT].mean())
+    observed = float(population.confirmation_ratios.mean())
+    assert abs(observed - whole) < abs(lowest - whole) / 4.0
 
 
 def _calibration_of(policy: StrategyBacktestPolicy, label: str) -> Sequence[Any]:
@@ -2029,6 +2163,33 @@ def test_a_distance_exactly_at_the_near_edge_is_near() -> None:
         summary.distance_middle_price_count,
         summary.distance_far_price_count,
     ) == (1, 0, 0)
+
+
+def test_a_distance_exactly_at_the_far_edge_is_middle() -> None:
+    """L-24 · Q-9 — 가운데 띠는 먼 몫 **이하**다(가까운 띠와 같은 꼴이다).
+
+    칸 50 의 순위 1 이 그 뺄셈에서 자리를 잃지 않는 자리다 — 측정이 쓰는 칸 수에는 그런
+    자리가 없어 이 경계만 다른 칸 수로 잰다(술어는 칸 수를 모른다)."""
+    bin_count = 50
+    own = np.arange(bin_count) / float(bin_count)
+    positions = own + 0.5 / float(bin_count)
+    positions[1] = own[1] - MISFIT_FAR_FRACTION
+    assert own[1] - positions[1] == MISFIT_FAR_FRACTION, (
+        "이 자리가 부동소수에서 정확하지 않으면 이 판은 경계를 재지 않는다"
+    )
+    summary = narrow_misfits(
+        positions[None, :],
+        fitted=np.zeros(1, dtype=bool),
+        widened_match=np.zeros(1, dtype=bool),
+        other_candidate_match=np.zeros(1, dtype=bool),
+        bin_count=bin_count,
+    )
+    assert summary.one_stray_rank_count == 1
+    assert (
+        summary.distance_near_price_count,
+        summary.distance_middle_price_count,
+        summary.distance_far_price_count,
+    ) == (0, 1, 0)
 
 
 def test_the_widened_and_other_candidate_counts_see_only_the_misfits() -> None:
