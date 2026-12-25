@@ -219,7 +219,7 @@ open class RequirementCollectionWiring {
     @Bean
     open fun requirementCollectionRunner(
         useCase: CollectRequirementsUseCase,
-        narrowing: CandidateNarrowingOpener,
+        candidates: RequirementCollectionCandidates,
         properties: RequirementCollectionProperties,
         requirementRunState: RunStateDirectory,
         termination: CollectionTermination,
@@ -227,7 +227,9 @@ open class RequirementCollectionWiring {
         val logger = LoggerFactory.getLogger(RequirementCollectionRunner::class.java)
         return RequirementCollectionRunner(
             useCase,
-            narrowing,
+            // 여는 걸음의 이음매 — 후보 포트와 **같은 객체**를 지나야 한다(쪽을 청하는 쪽과 창을 연
+            // 쪽이 갈리면 「열지 않고 쪽을 청했다」로 선다). 그 객체가 bean 하나라 여기서 꽂는다.
+            CandidateNarrowingOpener { candidates.open() },
             properties.callsPerDay,
             requirementRunState,
             CollectionLog { logger.info(it) },

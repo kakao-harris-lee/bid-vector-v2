@@ -36,8 +36,7 @@ class RequirementCollectionCandidates(
     clock: Clock,
     deadlineWindow: Duration,
     private val pageSize: Int,
-) : RequirementCandidatePort,
-    CandidateNarrowingOpener {
+) : RequirementCandidatePort {
     /**
      * 창을 **여는** 이음매(D-6 · M19/19E E-5) — 배선이 `adapters.evaluation` 의 읽기 클래스를 꽂는다.
      *
@@ -88,7 +87,15 @@ class RequirementCollectionCandidates(
      */
     private var opened: Window.Opened? = null
 
-    override fun open(): CandidateNarrowingShape {
+    /**
+     * 좁히기를 열고 그 **꼴**을 돌려준다 — 러너가 run 머리에서 한 번 부른다([CandidateNarrowingOpener]
+     * 가 그 자리의 이음매이고, 배선이 이 함수를 그 이음매로 꽂는다).
+     *
+     * **그 interface 를 이 class 가 구현하지 않는다** — 타입 꼴 래칫이 「구현 인터페이스 1」을 묶고
+     * 있고(D-3 · `typeShapeGate`), 그 한도를 올리는 일은 ADR 개정이라 이 slice 밖이다. 배선이
+     * `CandidateNarrowingOpener { candidates.open() }` 로 꽂으므로 러너가 보는 표면은 같다.
+     */
+    fun open(): CandidateNarrowingShape {
         val window = this.window.open()
         opened = window
         return window.shape
