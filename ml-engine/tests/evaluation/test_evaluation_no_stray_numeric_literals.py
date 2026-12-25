@@ -437,6 +437,198 @@ _ALLOWED_ENTRIES: tuple[tuple[str, float], ...] = (
         "evaluation/backtest/fit_diagnosis_axes.py",
         2,
     ),  # _WEEK_LABEL_DIGITS — 개찰 주 표지의 자릿수(0 채움)
+    # M16/16H 배치 측정 — 주석은 그 (파일, 값) 키로 **통과하는 쓰임 전부**를 적는다(16G 와 같은
+    # 규율: 키가 (파일, 값)이라 한 줄이 여러 자리를 함께 통과시킨다). 계약이 정한 수는
+    # `fit_diagnosis_placement_constants.py` **한 자리**에 모이고(16H L-3), 나머지 측정 모듈에
+    # 남는 것은 구조 상수(색인 · 축 번호 · 메모리 상한)뿐이다.
+    (
+        "app/fit_diagnosis_placement_cli.py",
+        0,
+    ),  # 첫 안정 seed 색인 — 정책의 seed 목록 머리
+    (
+        "evaluation/backtest/fit_diagnosis_placement_buckets.py",
+        0,
+    ),  # 가장 작은 묶음을 꺼내는 색인 · 접힌 묶음 수의 시작 · 「그 밖」의 쪽을 읽는 색인 ·
+    # numpy 의 행 축 · 대칭차의 아래 경계(0 보다 큰 짝만 센다)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_buckets.py",
+        1,
+    ),  # 부분집합 수의 밑(`1 << 묶음 수`) · numpy 의 열 축 · 선택자의 비트 마스크
+    (
+        "evaluation/backtest/fit_diagnosis_placement_buckets.py",
+        2,
+    ),  # 대칭차 식의 교집합 계수(`|A| + |B| - 2 * 교집합`)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_candidates.py",
+        0,
+    ),  # 후보 축의 합(`axis=0`) · 「어느 후보에도 맞지 않음」의 경계
+    (
+        "evaluation/backtest/fit_diagnosis_placement_candidates.py",
+        1,
+    ),  # 순위 축의 전칭(`all(axis=1)`) · 「한 후보에만 맞음」과 「둘 이상」의 경계
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.001,
+    ),  # MISFIT_NEAR_FRACTION — Q-9 의 첫 띠(범위 폭의 1/1000)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.06,
+    ),  # MIXTURE_MINOR_SHARE — J-3 의 「어긋난 공고가 조금」 쪽 몫
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.1,
+    ),  # AGENCY_LOW_RATE — Q-8 의 기관 비율 아래 끝
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.25,
+    ),  # Q-2 의 분위수 25%
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.5,
+    ),  # Q-2 의 분위수 50% · TIE_WEIGHT(Q-4 에서 같은 값을 반으로 센다) · HALF_SHARE(J-3 의
+    # 반씩) · **㉯ 와 ㉰ 의 갈림점(가운데)** · 1% 를 적은 나눗셈의 분자(`0.5 / 50`, Q-2 와 Q-9)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.5625,
+    ),  # ㉱ 의 갈림점 — 계약이 고정한 후보 격자의 수
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.75,
+    ),  # Q-2 의 분위수 75%
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.9,
+    ),  # AGENCY_HIGH_RATE — Q-8 의 기관 비율 위 끝
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.94,
+    ),  # MIXTURE_MAJOR_SHARE — J-3 의 격자 쪽 몫
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.95,
+    ),  # Q-2 의 분위수 95%
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        0.99,
+    ),  # Q-2 의 분위수 99%
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        1,
+    ),  # MISFIT_RANK_BANDS 의 첫 띠 — 제 칸을 벗어난 순위가 **하나**인 공고(Q-9)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        1.0,
+    ),  # 5% 를 적은 나눗셈의 분자(`1.0 / 20`, Q-2)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        2,
+    ),  # MISFIT_RANK_BANDS 의 둘째 띠(순위 **둘**) · **AGENCY_COUNT_FLOOR 와 PUBLISHED_DIGITS
+    # 를 적은 산식의 항**(`8 + 2` = 기관 열 곳 · `2 + 2` = 소수 넷째 자리 — 두 수는 출하 임계와
+    # 수가 같아 리터럴로 적을 수 없다, 모듈 머리 문단)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        20,
+    ),  # AGENCY_NOTICE_FLOOR(Q-8 의 공고 스무 건) · 5% 를 적은 나눗셈의 분모
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        240,
+    ),  # DENSITY_BIN_COUNT — Q-3 의 등분 칸 수
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        50,
+    ),  # 1% 를 적은 나눗셈의 분모(`0.5 / 50`) — Q-2 의 분위수와 Q-9 의 둘째 띠
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        65536,
+    ),  # SUBSET_PAIR_LIMIT — 두 축의 부분집합 짝 상한(구조 상한, 계약의 수가 아니다)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        8,
+    ),  # ㉯ 의 아래 칸 수이자 ㉰ 의 위 칸 수(같은 갈림점의 거울상이다) · AGENCY_COUNT_FLOOR
+    # 산식의 첫 항
+    (
+        "evaluation/backtest/fit_diagnosis_placement_constants.py",
+        9,
+    ),  # ㉱ 의 아래 칸 수
+    (
+        "evaluation/backtest/fit_diagnosis_placement_grids.py",
+        0,
+    ),  # 합성 모집단 판정 꼴의 아래 끝과 허용 폭 — 원 단위가 없으므로 둘 다 0 이다(L-8)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_grids.py",
+        0.0,
+    ),  # 위치 공간의 아래 끝 — 격자의 첫 경계 · 합성 판정 꼴의 허용 폭
+    (
+        "evaluation/backtest/fit_diagnosis_placement_grids.py",
+        1,
+    ),  # 경계 수는 칸 수 + 1 · 갈린 쪽을 이을 때 겹치는 한 점을 버리는 슬라이스 · 칸의 아래
+    # 끝과 위 끝을 가르는 `edges[:-1]`·`edges[1:]`
+    (
+        "evaluation/backtest/fit_diagnosis_placement_grids.py",
+        1.0,
+    ),  # 위치 공간의 위 끝 — 격자의 마지막 경계
+    (
+        "evaluation/backtest/fit_diagnosis_placement_group.py",
+        0,
+    ),  # 후보 축의 전칭(`any(axis=0)`) · 행렬의 첫 축(건수) · 합성 묶음을 가르는 슬라이스의 시작
+    (
+        "evaluation/backtest/fit_diagnosis_placement_group.py",
+        1,
+    ),  # 순위 축(공고마다 정렬) — 「구간마다 하나」의 전칭은 16G 의 그 함수를 부르면서
+    # 사라졌다(L-18)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_metrics.py",
+        0,
+    ),  # 행렬의 첫 축(건수) — 칸 색인의 `clip` 경계는 `bin_index` 를 부르면서 사라졌다(L-18)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_metrics.py",
+        0.0,
+    ),  # 위치 공간의 아래 끝 — `u < 0` 이 범위 밖(아래)이다
+    (
+        "evaluation/backtest/fit_diagnosis_placement_metrics.py",
+        1,
+    ),  # 순위 축과 그 1-기반 표지 · 표준편차의 자유도와 「표본이 하나보다 많은가」 ·
+    # 행렬을 한 줄로 펴는 `reshape(-1)` · 분위수 점의 시작과 이웃 순위의 짝
+    (
+        "evaluation/backtest/fit_diagnosis_placement_metrics.py",
+        1.0,
+    ),  # 위치 공간의 위 끝 — `u > 1` 이 범위 밖(위)이다
+    (
+        "evaluation/backtest/fit_diagnosis_placement_metrics.py",
+        2,
+    ),  # 순서쌍이 서려면 공고가 둘 이상이어야 한다(Q-4)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_misfits.py",
+        1,
+    ),  # 순위 축의 합 · 제 칸의 위 끝(`(색인 + 1) / 구간 수`)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_references.py",
+        0,
+    ),  # 청크 시작 · 빈 기준 표본의 길이
+    (
+        "evaluation/backtest/fit_diagnosis_placement_references.py",
+        1,
+    ),  # 칸의 아래 끝(`edges[:-1]`) · numpy 의 열 축 · 조합 축의 길이를 펴는 `reshape(-1)`
+    (
+        "evaluation/backtest/fit_diagnosis_placement_references.py",
+        2,
+    ),  # 조합 축(행 · 조합 · 추첨의 셋째)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_references.py",
+        512,
+    ),  # _COMBINATION_CHUNK_ROWS — 메모리 상한(구조 상수)
+    (
+        "evaluation/backtest/fit_diagnosis_placement_synthetic.py",
+        0,
+    ),  # 빈 묶음 판정 · 빈 행렬의 건수 · 갈래의 건수가 0 인지 · 후보를 이름으로 찾은 첫 항목
+    (
+        "evaluation/backtest/fit_diagnosis_placement_synthetic.py",
+        1,
+    ),  # 마지막 갈래를 가르는 슬라이스 · 순위 축(정렬 · 추첨 · 평균) · 칸의 아래 끝
+    (
+        "evaluation/backtest/fit_diagnosis_placement_synthetic.py",
+        1.0,
+    ),  # _WHOLE_SHARE — 한 갈래만으로 이루어진 모집단의 몫
     (
         "evaluation/backtest/fit_diagnosis_positions.py",
         0,

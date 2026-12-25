@@ -22,14 +22,12 @@ import json
 from collections.abc import Sequence
 from enum import StrEnum
 from pathlib import Path
-from typing import Final, NoReturn
+from typing import Final
 
-from ml_engine.adapters.snapshot_files import SnapshotUnreadable, read_snapshot_files
-from ml_engine.evaluation.backtest.combine import (
-    DuplicateSnapshotId,
-    ScoringSnapshot,
-    SnapshotOverlap,
-    combine_snapshots,
+from ml_engine.app.fit_diagnosis_inputs import (
+    read_policy,
+    read_snapshots,
+    refuse,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis import (
     DiagnosisConstants,
@@ -42,25 +40,18 @@ from ml_engine.evaluation.backtest.jsonrow import (
     RowReadError,
     reject_non_finite_constant,
 )
-from ml_engine.evaluation.backtest.observations import LoadedSnapshot
 from ml_engine.evaluation.backtest.policy import (
     StrategyBacktestPolicy,
-    load_strategy_backtest_policy,
     strategy_backtest_policy_checksum,
 )
-from ml_engine.evaluation.backtest.snapshot import load_snapshot
 from ml_engine.registry.artifact import JsonValue
 
 _DIAGNOSIS_FILE_NAME: Final[str] = "fit-diagnosis.json"
 
 
 class _Refusal(StrEnum):
-    SNAPSHOT_NOT_A_DIRECTORY = "SNAPSHOT_NOT_A_DIRECTORY"
-    SNAPSHOT_UNREADABLE = "SNAPSHOT_UNREADABLE"
-    SNAPSHOT_REJECTED = "SNAPSHOT_REJECTED"
-    SNAPSHOT_SAMPLE_OVERLAP = "SNAPSHOT_SAMPLE_OVERLAP"
-    SNAPSHOT_ID_DUPLICATE = "SNAPSHOT_ID_DUPLICATE"
-    POLICY_REJECTED = "POLICY_REJECTED"
+    """이 도구에만 있는 거절 — 스냅숏·정책 파일의 사유는 `InputRefusal` 이 든다."""
+
     VERDICT_UNREADABLE = "VERDICT_UNREADABLE"
     VERDICT_MALFORMED = "VERDICT_MALFORMED"
     OUTPUT_INSIDE_SNAPSHOT = "OUTPUT_INSIDE_SNAPSHOT"
@@ -74,8 +65,8 @@ def main(argv: Sequence[str] | None = None) -> None:
     directories = tuple(Path(item).resolve() for item in arguments.snapshot_dir)
     output = Path(arguments.output_dir).resolve()
     target = _output_target(output, directories)
-    policy = _policy(Path(arguments.backtest_policy))
-    snapshot = _snapshot(directories)
+    policy = read_policy(Path(arguments.backtest_policy))
+    snapshot = read_snapshots(directories)
     document = _document(Path(arguments.verdict))
     diagnosis = diagnose(
         DiagnosisRequest(
@@ -91,7 +82,7 @@ def main(argv: Sequence[str] | None = None) -> None:
         # G-1 관문 — 집계를 내지 않는다. 적합도를 재현하지 못한 채로 낸 집계는
         # 「무엇의 까닭」인지 모르는 수다.
         print(canonical_reproduction_bytes(diagnosis.reproduction).decode("utf-8"))
-        _refuse(_Refusal.REPRODUCTION_MISMATCH, "판정 JSON 의 적합도와 다르다")
+        refuse(_Refusal.REPRODUCTION_MISMATCH, "판정 JSON 의 적합도와 다르다")
     payload = canonical_diagnosis_bytes(diagnosis)
     with target.open("xb") as handle:
         handle.write(payload)
@@ -123,64 +114,16 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def _refuse(reason: _Refusal, detail: str) -> NoReturn:
-    raise SystemExit(f"REFUSED {reason} {detail}")
-
-
 def _output_target(output: Path, directories: Sequence[Path]) -> Path:
     """산출 자리는 스냅숏 **밖**이어야 하고, 이미 있는 산출물을 덮지 않는다."""
     if any(output == item or output.is_relative_to(item) for item in directories):
-        _refuse(_Refusal.OUTPUT_INSIDE_SNAPSHOT, "산출 자리가 스냅숏 안이다")
+        refuse(_Refusal.OUTPUT_INSIDE_SNAPSHOT, "산출 자리가 스냅숏 안이다")
     if not output.is_dir():
-        _refuse(_Refusal.OUTPUT_NOT_A_DIRECTORY, "산출 자리가 디렉터리가 아니다")
+        refuse(_Refusal.OUTPUT_NOT_A_DIRECTORY, "산출 자리가 디렉터리가 아니다")
     target = output / _DIAGNOSIS_FILE_NAME
     if target.exists():
-        _refuse(_Refusal.DIAGNOSIS_EXISTS, "산출물이 이미 있다")
+        refuse(_Refusal.DIAGNOSIS_EXISTS, "산출물이 이미 있다")
     return target
-
-
-def _policy(path: Path) -> StrategyBacktestPolicy:
-    policy = load_strategy_backtest_policy(path)
-    if not isinstance(policy, StrategyBacktestPolicy):
-        # 로더의 `detail` 에는 파일 경로가 들어 있다 — 사유 어휘만 낸다.
-        _refuse(_Refusal.POLICY_REJECTED, str(policy.reason))
-    return policy
-
-
-def _snapshot(directories: Sequence[Path]) -> ScoringSnapshot:
-    loaded: list[LoadedSnapshot] = []
-    for position, directory in enumerate(directories):
-        place = f"snapshot[{position}]"
-        if not directory.is_dir():
-            _refuse(_Refusal.SNAPSHOT_NOT_A_DIRECTORY, place)
-        loaded.append(_loaded(directory, place))
-    return _combined(loaded)
-
-
-def _loaded(directory: Path, place: str) -> LoadedSnapshot:
-    """디렉터리 경로를 `file://` URI 로 바꿔 지금의 판독기를 그대로 지난다 — 실패 문면은
-    **인자 차례**로만 말한다(경로가 호스트의 디렉터리 구조를 나르지 않는다)."""
-    files = read_snapshot_files(directory.as_uri())
-    if isinstance(files, SnapshotUnreadable):
-        _refuse(_Refusal.SNAPSHOT_UNREADABLE, f"{place} {files.reason}")
-    snapshot = load_snapshot(
-        files.manifest_bytes, files.rows_bytes, files.sample_list_bytes
-    )
-    if not isinstance(snapshot, LoadedSnapshot):
-        _refuse(
-            _Refusal.SNAPSHOT_REJECTED,
-            f"{place} {snapshot.reason}: {snapshot.detail}",
-        )
-    return snapshot
-
-
-def _combined(loaded: Sequence[LoadedSnapshot]) -> ScoringSnapshot:
-    combined = combine_snapshots(*loaded)
-    if isinstance(combined, SnapshotOverlap):
-        _refuse(_Refusal.SNAPSHOT_SAMPLE_OVERLAP, str(combined.shared_key_count))
-    if isinstance(combined, DuplicateSnapshotId):
-        _refuse(_Refusal.SNAPSHOT_ID_DUPLICATE, str(combined.count))
-    return combined
 
 
 def _document(path: Path) -> JsonValue:
@@ -189,11 +132,11 @@ def _document(path: Path) -> JsonValue:
     try:
         raw = path.read_bytes()
     except OSError:
-        _refuse(_Refusal.VERDICT_UNREADABLE, "판정 JSON 을 읽지 못했다")
+        refuse(_Refusal.VERDICT_UNREADABLE, "판정 JSON 을 읽지 못했다")
     try:
         document: JsonValue = json.loads(raw, parse_constant=reject_non_finite_constant)
     except (ValueError, RowReadError):
-        _refuse(_Refusal.VERDICT_MALFORMED, "판정 JSON 이 JSON 이 아니다")
+        refuse(_Refusal.VERDICT_MALFORMED, "판정 JSON 이 JSON 이 아니다")
     return document
 
 
