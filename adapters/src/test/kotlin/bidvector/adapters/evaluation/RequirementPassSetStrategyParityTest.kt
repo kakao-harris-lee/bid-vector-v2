@@ -70,6 +70,8 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
                 withClue(branch.label) { fromCensus shouldBe shippingPass(branch.account).size.toLong() }
                 branch.label to fromCensus
             }
+        // 같은 이름을 쓴 갈래를 더하면 지도에서 하나가 조용히 사라지고, 아래 이름 단언이 한 갈래를 잃는다.
+        check(counted.distinctBy { it.first }.size == counted.size) { "갈래 이름이 겹친다: ${counted.map { it.first }}" }
         val counts = counted.toMap()
         counts.values shouldContain 0L
         counts.values shouldContain evalPop
@@ -109,9 +111,10 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
      * 전략 축의 **모집단 술어**를 따로 잠근다(G-6 · r1 vr H-3). 그 술어는 `B.*` 와 **다른 자리**에 적혀
      * 있어서, 창의 상한을 `B.collect_pop` 에서 빼면 붉지만 `E.*` 쪽에서 빼면 앞 판은 초록이었다.
      *
-     * 통과하는 낱말을 가진 공고를 넷 심는다 — 창 안 둘(헤더 있는 하나 · 없는 하나) · **창 밖** 하나
-     * (마감이 창의 상한 뒤) · **마감 뒤** 하나. 그래서 상한을 빼면 창 밖이 수집에 들고, 하한을 빼면 마감
-     * 뒤가 들며, 평가 술어를 참으로 바꾸면 마감 뒤가 평가에 든다 — 셋이 각각 다른 수를 움직인다.
+     * 통과하는 낱말을 가진 공고를 심는다 — 창 안 둘(헤더 있는 하나 · 없는 하나) · **창 밖** 하나(마감이
+     * 창의 상한 뒤) · **마감 뒤** 하나 · **낡은 차수에만 헤더가 있는** 하나. 그래서 상한을 빼면 창 밖이
+     * 수집에 들고, 하한을 빼면 마감 뒤가 들며, 평가 술어를 참으로 바꾸면 마감 뒤가 평가에 들고, `stored`
+     * 의 차수 조건을 빼면 적힌 몫과 남은 몫이 뒤바뀐다 — 넷이 각각 다른 수를 움직인다.
      */
     @Test
     fun `전략 축의 평가와 수집 모집단이 창의 두 끝과 마감으로 갈린다`() {
@@ -119,13 +122,14 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
         seedStrategy("pss-w1", requiredKeywordTerms = listOf(LAMP))
         val census = runCensus()
 
-        census.censusCount("E.ord.1.eval_pass") shouldBe 3L
-        census.censusCount("E.ord.1.collect_pass") shouldBe 2L
+        census.censusCount("E.ord.1.eval_pass") shouldBe 4L
+        census.censusCount("E.ord.1.collect_pass") shouldBe 3L
+        // 적힌 몫은 하나다 — 낡은 차수에만 붙은 헤더는 유효 차수의 것이 아니다.
         census.censusCount("E.ord.1.collect_stored") shouldBe 1L
-        census.censusCount("E.ord.1.collect_remaining") shouldBe 1L
+        census.censusCount("E.ord.1.collect_remaining") shouldBe 2L
         // 모집단 쪽 수와 나란히 선다 — 통과 집합이 그 모집단의 부분집합이라는 것까지 읽힌다.
-        census.censusCount("B.eval_pop") shouldBe 4L
-        census.censusCount("B.collect_pop") shouldBe 3L
+        census.censusCount("B.eval_pop") shouldBe 5L
+        census.censusCount("B.collect_pop") shouldBe 4L
     }
 
     /** 통과 집합이 요건 헤더의 유무로 갈린다 — 두 칸이 모두 공허하지 않아야 합이 뜻을 갖는다. */
@@ -162,6 +166,7 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
                 "E.ord.1.inflow.${dayLabel(3)}" to "1",
                 "E.ord.1.inflow.${dayLabel(2)}" to "1",
                 "E.ord.1.closed.${dayLabel(4)}" to "1",
+                "E.ord.1.closed.${dayLabel(2)}" to "1",
             )
         dayCells(census, "E.ord.1.") shouldBe expected
         dayCells(census, "E.union.") shouldBe expected.mapKeys { it.key.replace("E.ord.1.", "E.union.") }
@@ -241,10 +246,12 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
      */
     private fun seedBranchStrategies(): List<Branch> =
         listOf(
-            // 분석 예산이 든 전략은 이 하나다 — 유도된 거르기는 그 값을 묻지 않으므로 갈래는 「절 하나」다.
-            Branch("필수 낱말만", seedStrategy("pss-a1", requiredKeywordTerms = listOf(KEYWORD), candidateLimit = 5)),
+            Branch("필수 낱말만", seedStrategy("pss-a1", requiredKeywordTerms = listOf(KEYWORD))),
             // 깎기가 필요한 낱말 — 도메인이 비교 전에 깎으므로 깎은 꼴이 내려간다.
             Branch("관심 업종만(깎기)", seedStrategy("pss-a2", focusCategories = listOf("  용역  ", "0411"))),
+            // 분석 예산이 든 전략은 이 하나다 — 유도된 거르기는 그 값을 묻지 않으므로 갈래는 「절 셋」 그대로다.
+            // **첫 서수에 두지 않는다**: 계정 키가 마침 1 이면 「수를 계정 키로」 바꾼 변이가 초록으로
+            // 남는다(vr r2 L-3). 셋째 자리라 그 수(1)와 계정 키(3)가 갈린다.
             Branch(
                 "절 셋",
                 seedStrategy(
@@ -252,6 +259,7 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
                     focusCategories = listOf("용역", "0411"),
                     focusRegionTerms = listOf(KEYWORD),
                     requiredKeywordTerms = listOf(KEYWORD),
+                    candidateLimit = 5,
                 ),
             ),
             // 내릴 수 없는 낱말(조립 구분자를 담는다)이 든 축은 절을 만들지 않는다 — 남는 절은 키워드뿐이다.
@@ -299,8 +307,20 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
             title = NoticeTitle.of("$LAMP 철거"),
         )
         seedNotice("PSW-OTHER", observedAt = now, deadlineAt = soon, title = NoticeTitle.of("$WATER 공사"))
-        JdbcRequirementStore(dataSource())
-            .save(inWindow, RequirementCollection.Collected(emptyList()), emptyList())
+        // 낡은 차수에만 헤더가 있는 공고 — 유효 차수는 `001` 이고 헤더는 `000` 에 붙어 있다. `stored` 에서
+        // 차수 조건을 빼면 그 헤더가 유효 차수의 것으로 세어져 적힌 몫과 남은 몫이 뒤바뀐다(vr r2 L-5).
+        listOf("000", "001").forEach { round ->
+            seedNotice(
+                "PSW-OLDROUND",
+                observedAt = now,
+                round = round,
+                deadlineAt = now.plus(Duration.ofDays(4)),
+                title = NoticeTitle.of("$LAMP 보강"),
+            )
+        }
+        val store = JdbcRequirementStore(dataSource())
+        store.save(inWindow, RequirementCollection.Collected(emptyList()), emptyList())
+        store.save(idOf("PSW-OLDROUND"), RequirementCollection.Collected(emptyList()), emptyList())
     }
 
     /** 겹침 — 한쪽만 맞는 둘과 **둘 다 맞는** 하나. */
@@ -320,6 +340,9 @@ class RequirementPassSetStrategyParityTest : RequirementPassSetCensusSupport() {
                 DaySeed("PSD-IN-3", kstAt(3, 0, 30), kstAt(3, 0, 30).plus(Duration.ofDays(10)), LAMP),
                 DaySeed("PSD-SLID-2", kstAt(6, 0, 30), kstAt(2, 0, 30).plus(Duration.ofDays(30)), LAMP),
                 DaySeed("PSD-CLOSED-4", kstAt(5, 0, 30), kstAt(4, 0, 30), LAMP),
+                // 이레보다 **먼저** 수집되어 최근 이레에 마감된 공고 — 날 축에 드는 길이 마감 줄뿐이다.
+                // `scoped` 에서 그 줄을 빼면 이 칸이 사라진다(vr r2 M-1).
+                DaySeed("PSD-OLD-CLOSED-2", kstAt(10, 0, 30), kstAt(2, 0, 30), LAMP),
                 DaySeed("PSD-OTHER", kstAt(3, 0, 30), kstAt(3, 0, 30).plus(Duration.ofDays(10)), WATER),
             )
         seeds.forEach { seed ->
