@@ -28,6 +28,7 @@ from ml_engine.evaluation.backtest.exclusions import admit_rows
 from ml_engine.evaluation.backtest.fit_diagnosis import DiagnosisConstants, GroupKind
 from ml_engine.evaluation.backtest.fit_diagnosis_placement import (
     PLACEMENT_SCHEMA_VERSION,
+    PlacementMeasurement,
     measure_placement,
 )
 from ml_engine.evaluation.backtest.fit_diagnosis_placement_constants import (
@@ -66,6 +67,7 @@ from tests.evaluation.test_fit_diagnosis_placement import (
     _mixed_group_payloads,
     _request,
     contract_module_paths,
+    document_mismatches,
     import_contract,
 )
 
@@ -246,6 +248,33 @@ def test_the_cli_writes_the_measurement_when_the_recorded_values_match(
         str(GroupKind.WIDE),
     ]
     assert _MEASUREMENT_FILE_NAME in capsys.readouterr().out
+
+
+def test_the_written_bytes_carry_exactly_the_record_fields(tmp_path: Path) -> None:
+    """L-26 — **CLI 가 쓴 파일**을 레코드의 타입 트리와 나란히 걸어 어긋남 0.
+
+    칸 전수 등식(L-21)은 타입을 재고 바이트를 재지 않는다 — 직렬화가 더한 키와 CLI 가 바이트에
+    덧붙인 키는 그 등식을 지나고 이 판에서만 선다. 그래서 측정 객체가 아니라 **쓰인 파일**을
+    읽는다."""
+    argv, output, _ = _laid_out(tmp_path)
+    main(argv)
+    document = json.loads((output / _MEASUREMENT_FILE_NAME).read_bytes())
+    result = document_mismatches(document, PlacementMeasurement)
+    assert result.mismatches == []
+    assert result.records["GroupPlacement"] == 2, (
+        "군을 들르지 않았으면 이 걸음은 트리를 걸은 것이 아니다"
+    )
+
+    top_added = dict(document) | {"planned_price": 1.0}
+    assert document_mismatches(top_added, PlacementMeasurement).mismatches, (
+        "양성 대조 — 직렬화가 최상위에 키를 더한 꼴"
+    )
+
+    group_added = json.loads(json.dumps(document))
+    group_added["groups"][0]["member_rows"] = [3, 7]
+    assert document_mismatches(group_added, PlacementMeasurement).mismatches, (
+        "양성 대조 — 군마다 키가 더해진 꼴(CLI 가 바이트에 덧붙인 꼴도 같다)"
+    )
 
 
 def test_a_recorded_value_mismatch_exits_non_zero_and_writes_nothing(

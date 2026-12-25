@@ -16,9 +16,10 @@ import json
 import tomllib
 from collections.abc import Sequence
 from datetime import date, timedelta
+from enum import StrEnum
 from math import ceil
 from pathlib import Path
-from typing import Any, Final, get_args, get_type_hints
+from typing import Any, Final, get_args, get_origin, get_type_hints
 
 import numpy as np
 import pytest
@@ -44,6 +45,7 @@ from ml_engine.evaluation.backtest.fit_diagnosis_placement_buckets import (
     OTHER_BUCKET_VALUE,
     AxisWithholdReason,
     BucketMembers,
+    PlacementBucket,
     agency_spread,
     axis_members,
     contingency_table,
@@ -2520,6 +2522,172 @@ def test_the_census_sees_a_planted_record_on_every_axis() -> None:
     assert "planned_price" in _per_notice_names() & {name for _, name in fields}, (
         "금지 이름 축의 모집단이 스칼라 칸을 보지 못하면 금액이 그 축 밖이다"
     )
+
+
+_JSON_SCALARS: Final[tuple[type, ...]] = (bool, int, float, str)
+"""산출물의 잎이 될 수 있는 타입 **전부**. 매핑 · 집합 · 느슨한 annotation 은 잎이 아니다."""
+
+
+@dataclasses.dataclass
+class _WalkResult:
+    """걸은 결과 — 어긋남과 **들른 레코드의 수**(비공허 단언의 재료다)."""
+
+    mismatches: list[str] = dataclasses.field(default_factory=list)
+    records: dict[str, int] = dataclasses.field(default_factory=dict)
+
+
+def document_mismatches(
+    value: object,
+    annotation: object,
+    *,
+    path: str = "$",
+    result: _WalkResult | None = None,
+) -> _WalkResult:
+    """산출물 JSON 을 **레코드의 타입 트리와 나란히** 걸으며 어긋남을 모은다(L-26).
+
+    칸 전수 등식(L-21)은 타입을 재고 **바이트를 재지 않는다** — annotation 을 지키는 하위 타입의
+    값 · 직렬화가 더한 키 · CLI 가 바이트에 덧붙인 키 · 느슨한 annotation 뒤의 매핑이 그 등식을
+    지난다(재검증의 변이 넷). 그래서 객체마다 **키 집합 == 그 레코드의 칸 집합**을 재고, 잎은
+    닫힌 스칼라 타입만 받는다(그 밖의 annotation 은 그 자리에서 어긋남이다)."""
+    found = _WalkResult() if result is None else result
+    if dataclasses.is_dataclass(annotation) and isinstance(annotation, type):
+        name = annotation.__name__
+        found.records[name] = found.records.get(name, 0) + 1
+        if not isinstance(value, dict):
+            found.mismatches.append(f"{path}: {name} 자리에 객체가 아닌 것")
+            return found
+        hints = get_type_hints(annotation)
+        if set(value) != set(hints):
+            found.mismatches.append(
+                f"{path}: {name} 의 키 집합이 칸 집합과 다르다 "
+                f"{sorted(set(value) ^ set(hints))}"
+            )
+        for key, inner in hints.items():
+            if key in value:
+                document_mismatches(
+                    value[key], inner, path=f"{path}.{key}", result=found
+                )
+        return found
+    arguments = get_args(annotation)
+    if arguments and type(None) in arguments:
+        inner = tuple(item for item in arguments if item is not type(None))
+        if len(inner) != 1:
+            found.mismatches.append(f"{path}: 선택 칸의 갈래가 하나가 아니다")
+        elif value is not None:
+            document_mismatches(value, inner[0], path=path, result=found)
+        return found
+    if get_origin(annotation) is tuple:
+        if not isinstance(value, list):
+            found.mismatches.append(f"{path}: 묶음 자리에 목록이 아닌 것")
+            return found
+        for index, item in enumerate(value):
+            document_mismatches(
+                item, arguments[0], path=f"{path}[{index}]", result=found
+            )
+        return found
+    if isinstance(annotation, type) and issubclass(annotation, StrEnum):
+        if not isinstance(value, str) or value not in {
+            str(member) for member in annotation
+        }:
+            found.mismatches.append(f"{path}: 닫힌 어휘 밖의 값")
+        return found
+    if annotation is float:
+        if not isinstance(value, float):
+            found.mismatches.append(f"{path}: 수가 아닌 것")
+        return found
+    if annotation in _JSON_SCALARS:
+        if not isinstance(value, annotation) or (
+            annotation is int and isinstance(value, bool)
+        ):
+            found.mismatches.append(f"{path}: {annotation.__name__} 자리의 다른 꼴")
+        return found
+    found.mismatches.append(f"{path}: 닫힌 잎 밖의 annotation({annotation!r})")
+    return found
+
+
+@dataclasses.dataclass(frozen=True)
+class _PlantedBucket(PlacementBucket):
+    """양성 대조 ⓐ — annotation 을 지키는 **하위 타입**. 칸 하나를 더 나른다."""
+
+    member_rows: tuple[int, ...] = ()
+
+
+@dataclasses.dataclass(frozen=True)
+class _PlantedHolder:
+    """그 하위 타입을 declared annotation 자리에 담은 꼴."""
+
+    bucket: PlacementBucket
+
+
+@dataclasses.dataclass(frozen=True)
+class _LooseHolder:
+    """양성 대조 ⓓ — 느슨한 annotation 뒤에 매핑이 실린 꼴."""
+
+    value: object
+
+
+def test_the_walk_catches_a_subtype_value_under_a_declared_annotation() -> None:
+    """양성 대조 ⓐ — 타입 검사도 칸 전수 등식도 지나는 꼴이다(검증 레인의 초록).
+
+    `asdict` 는 **실제 인스턴스**의 칸을 쓰므로 하위 타입의 칸이 바이트에 실린다 — 걸으며
+    키 집합을 재는 쪽만 그것을 본다."""
+    planted = _PlantedHolder(
+        bucket=_PlantedBucket(
+            value="A",
+            side=None,
+            notice_count=1,
+            folded_bucket_count=0,
+            candidate_rates=None,
+            minimum_neighbour_overlap=None,
+            member_rows=(3, 7),
+        )
+    )
+    document = json.loads(json.dumps(dataclasses.asdict(planted)))
+    result = document_mismatches(document, _PlantedHolder)
+    assert len(result.mismatches) == 1, result.mismatches
+    assert "member_rows" in result.mismatches[0]
+
+    clean = _PlantedHolder(
+        bucket=PlacementBucket(
+            value="A",
+            side=None,
+            notice_count=1,
+            folded_bucket_count=0,
+            candidate_rates=None,
+            minimum_neighbour_overlap=None,
+        )
+    )
+    assert (
+        document_mismatches(
+            json.loads(json.dumps(dataclasses.asdict(clean))), _PlantedHolder
+        ).mismatches
+        == []
+    ), "통제군이 붉으면 위 단언은 어느 꼴에 대한 것인지 말하지 않는다"
+
+
+def test_the_walk_catches_a_mapping_behind_a_loose_annotation() -> None:
+    """양성 대조 ⓓ — 이미 있는 칸을 `object` 로 바꾸고 기관별 건수를 실은 꼴."""
+    result = document_mismatches({"value": {"A0001": 3}}, _LooseHolder)
+    assert len(result.mismatches) == 1, result.mismatches
+    assert "닫힌 잎 밖" in result.mismatches[0]
+
+
+def test_the_walk_covers_the_whole_output_tree(
+    policy: StrategyBacktestPolicy,
+) -> None:
+    """측정 산출물을 그대로 걸어 어긋남 0 — 그리고 **트리를 정말 걸었다**.
+
+    CLI 가 쓴 파일을 거는 판은 CLI test 쪽에 있다(그 쪽이 직렬화와 쓰기까지 지난다). 이 판은
+    같은 기계가 측정 산출물 전수를 덮는지 본다 — 들르지 못한 레코드가 **하나뿐**이고 그것이
+    기관 갈래라는 것까지 단언한다(이 표본의 기준에 드는 기관이 문턱보다 적어 그 묶음이 비고,
+    그 사실이 바뀌면 이 판이 붉어 사람이 한 번 본다)."""
+    measurement = measure_placement(_request(_mixed_group_payloads("walk"), policy))
+    document = json.loads(canonical_placement_bytes(measurement))
+    result = document_mismatches(document, PlacementMeasurement)
+    assert result.mismatches == []
+    missing = {record.__name__ for record in RECORD_TYPES} - set(result.records)
+    assert missing == {"AgencyCandidateSplit"}, sorted(missing)
+    assert result.records["GroupPlacement"] == 2
 
 
 def test_no_published_sequence_is_as_long_as_the_notice_count(
