@@ -4,6 +4,11 @@
 이 수는 병합된 트리의 것이다. 명령은 CI 의 Python `ml-engine` job 이 도는 것 그대로이고 차례도 같다. 작업
 디렉터리는 `ml-engine/`.
 
+그 뒤 main(`7f18ecafc`)을 한 번 더 병합했고(병합 커밋 `5a3c80a1c` · 충돌 0 · 부모 둘 · 결합 diff 빈 출력), 그 병합이
+가져온 것은 `milestone-19.md` 와 `reports/evidence/m19/19e/commands.md` 둘뿐이다 —
+`git diff --name-only 41b9d7b73..5a3c80a1c -- ml-engine` 이 **빈 출력**이다. `ml-engine` job 의 입력이 실측 HEAD 와
+한 바이트도 다르지 않으므로 위 수를 병합 트리에서 다시 재지 않았다. 병합 head 의 증인은 PR 의 CI 와 검증 레인이다.
+
 Kotlin `check` 전건은 이 레인에서 돌리지 않았다 — 그 job 의 증인은 PR 의 CI 다. evidence 를 쓰는 slice 라
 `leakPatternGate` 가 걸리므로, 병합한 main 커밋 대비 바뀐 파일 **전수 24 건**(= rollback 의 복원 목록)에 참조형 스캔
 (`command grep -cniE -f config/quality/leak-patterns.txt` 의 주석 제거 꼴)을 돌려 계수가 0 이 아닌 파일이
