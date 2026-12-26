@@ -1,0 +1,127 @@
+# commands — chore/census-residue-registered-20261226
+
+시각은 그 실행이 남긴 로그 파일 · 커밋의 것이다. **두 절은 시각을 적지 않는다** — 그 로그를 뒤 실행이
+덮어써서 잴 수 없다(차례만 아래 절들보다 앞이라고 적는다). 손으로 지어낸 시각을 두지 않는다.
+
+## RED 먼저(판정 worktree · 시각 측정 불가)
+
+- cmd: `~/.local/bin/bv-build.sh ./gradlew --no-daemon :adapters:test --rerun --tests 'bidvector.adapters.evaluation.RecollectionResidueOriginCensusTest'`
+- exit: 1
+- 핵심 결과: 9 중 **5 붉음** — 날짜 축 둘의 표가 빈 map 이고, 빈 모집단의 줄 집합에 축마다의 두 줄이
+  없고, 출력 꼴 전수가 새 꼴 다섯을 못 찾았다. **있던 ⓐ ~ ⓖ 의 세 test 와 상태 집합 test 는 초록**
+  이었다(씨앗이 그 일곱 축을 건드리지 않았다는 첫 증인).
+
+## lint · 중복 래칫의 **앞 판**(판정 worktree · 시각 측정 불가)
+
+- cmd: `~/.local/bin/bv-build.sh ./gradlew --no-daemon :adapters:ktlintCheck :adapters:detekt cpdCheckObserved --rerun`
+- exit: 1
+- 핵심 결과: `:adapters:detekt` 가 **6 건** — 날짜 씨앗 여섯이 `const val` 일 수 있다
+  (`MayBeConstant`). 그 여섯을 `const` 로 바꿨다.
+
+- cmd: `python3 -I tools/duplication-ratchet.py`
+- exit: 1
+- 핵심 결과: Kotlin test CPD **adapters 149 / 허용 148** — 새로 둔 `dateAxisOf` 가 있던 `axisOf` 와
+  **본문이 같은 쌍둥이 함수**였다(CPD 리포트가 그 두 자리를 짝으로 냈다). 새 함수를 지우고 있던
+  `axisOf` 를 그대로 불렀다 — 접두사 규칙이 날짜 축에도 그대로 맞는다. 한도는 올리지 않았다.
+
+## 2026-12-25T23:35Z — 표적 실행과 lint · 래칫(판정 worktree)
+
+- cmd: 위 표적 실행과 같은 명령
+- exit: 0
+- 핵심 결과: tests=9 skipped=0 failures=0 errors=0
+
+- cmd: 위 lint 묶음과 같은 명령
+- exit: 0
+- 핵심 결과: BUILD SUCCESSFUL
+
+- cmd: `python3 -I tools/duplication-ratchet.py`
+- exit: 0
+- 핵심 결과: Kotlin test CPD **adapters 148 / 허용 148** — 올린 축 0(셸 5/5 · web 0/0 · python 1/1)
+
+## 2026-12-25T23:36Z — 게이트가 끌고 오는 범위
+
+- cmd: `~/.local/bin/bv-build.sh ./gradlew --no-daemon :adapters:gateRegistrationGate leakPatternGate unusedImportGate --dry-run`
+- exit: 0
+- 핵심 결과: 모듈 한정이라 `:<모듈>:test SKIPPED` 는 **하나**(`:adapters:test`)뿐이다 —
+  `unusedImportGate` 는 열 모듈로 퍼지지만 test 를 끌고 오지 않는다
+
+## 2026-12-25T23:42Z — 게이트(같은 묶음에서 `--dry-run` 을 뺀 것)
+
+- exit: 0
+- 핵심 결과: adapters 전건 test **1,812**(파일 266 · 실패 0 · 건너뜀 4) · 등재 리포트
+  `population=267` `excluded=2` 위반 0 · `leakPatternGate` · `unusedImportGate` 초록
+
+## 2026-12-25T23:42Z — D-5 의 증인 둘(산출물 커밋 `8f315acd1`)
+
+- cmd: `git diff --numstat` · `git diff -U0 -- <질의> | command grep -c '^-[^-]'`
+- exit: 0 · 1(일치 0)
+- 핵심 결과: 질의는 **108 추가 · 10 삭제**이고 **삭제된 줄 가운데 주석이 아닌 줄은 0**이다. 그 삭제는
+  머리말의 **다섯 자리**에서만 났고(`git diff -U0` 의 hunk 여섯) 본문(CTE · 출력 절)에는 한 줄도
+  없다 — 여는 두 줄 · 「재는 것은 …」 · 「쓰기 0. 조달청 호출 0.」 · 「`created_at` 은 게시일이
+  아니라 …」 · 「달은 서울 시각으로 가른다」. 둘째 증인은 위 RED 절의 「있던 세 test 초록」이다.
+
+## 2026-12-25T23:44Z — 통제군(버릴 clone · `--rerun`)
+
+- cmd: 위 표적 실행과 같은 명령
+- exit: 0
+- 핵심 결과: tests=9 failures=0 — `> Task :adapters:test` 가 FROM-CACHE 가 아니라 **실행**됐다
+
+## 2026-12-25T23:45Z ~ 23:49Z — 변이 아홉(버릴 clone, 바꿔치우기)
+
+전부 같은 head 에서 쟀다. 변이마다 적용을 `git diff --numstat` 으로 확인했고(바뀐 줄 수를 괄호에
+적는다), 판정은 위 통제군과 **같은 명령의 종료 코드**이며 붉은 자리는 그 실행의 결과 XML 에서 읽었다.
+판정 worktree 에는 변이를 넣지 않았다. 붉어진 자리는 짧은 이름으로 적는다 — 취소공고 날짜 축 ·
+옛 행 날짜 축 · 창의 두 끝 · 빈 모집단 · 출력 세 칸.
+
+| 바꿔치운 것 (바뀐 줄) | exit | 붉어진 test |
+| --- | --- | --- |
+| 축 둘의 **원문 키를 맞바꿈** (2) | 1 | 취소공고 날짜 축 · 옛 행 날짜 축 |
+| 창의 첫날 리터럴을 **하루 뒤로** (1) | 1 | 취소공고 날짜 축 · 창의 두 끝 |
+| 승자 원문을 **등재분 투영**에서 읽음 (1) | 1 | 취소공고 날짜 축 · 옛 행 날짜 축 · 출력 세 칸 |
+| 19 자 **꼴 거르기 제거**(달력 판정만 남김) (1) | 1 | 취소공고 날짜 축 |
+| 공백 판정의 `btrim` 제거 (1) | 1 | 취소공고 날짜 축 |
+| 0 줄을 내는 두 자리의 `LEFT JOIN` → `JOIN` (2) | 1 | 빈 모집단(여덟 줄이 **사라진다**) |
+| 창의 끝날을 **창 안으로 접음**(부등호) (1) | 1 | 취소공고 날짜 축 |
+| 승자 대신 **그 차수의 원문 전부**를 읽음 (4) | 1 | 취소공고 날짜 축 · 옛 행 날짜 축 |
+| **음성 대조** — 객체 관문(`jsonb_typeof`) 제거 (1) | **0** | 없음 |
+
+마지막 줄은 초록인 변이이고 그대로 남긴다. `jsonb` 의 키 접근 연산자는 객체가 아닌 값에 **NULL 을
+내므로**(오류가 아니다) 이 씨앗들로는 그 관문을 떼도 거동이 같다 — 그 줄은 「객체가 아니면 값 없음」
+이라는 D-2 의 갈래를 문면으로 세우는 자리이고 같은 파일의 취소 판정 CTE 와 같은 꼴이며, `json`
+타입이었다면 오류가 날 자리를 막기도 한다. **거동으로는 잠기지 않는다**고 적어 둔다.
+
+셋째 줄의 변이는 「투영에서 읽기」를 **두 축 모두에서** 재현한다 — 심은 날짜 값은 어느 축도 투영에
+없다(투영이 담는 것은 계약 등재 키로 그 관측이 실은 값이고, 씨앗은 날짜를 원문 글자에만 싣는다).
+
+## 2026-12-25T23:50Z ~ 23:56Z — rollback 실측(버릴 clone · 실측 HEAD 에서)
+
+- cmd: `git -C <clone> restore --source=<원천> --staged --worktree -- <in_scope 개별 인자>` 와 ②~⑥
+- exit: 0
+- 핵심 결과: 축별 수는 `rollback.md` 의 실측 표가 정본이다
+
+## 2026-12-25T23:58Z — 비밀값 어휘 · clean tree(판정 worktree)
+
+- cmd: `command grep -cniE -f <(command grep -vE '^\s*(#|$)' config/quality/leak-patterns.txt) <질의 · test 둘>`
+- exit: 1(일치 0)
+- 핵심 결과: 세 파일 모두 0
+
+- cmd: `git status --porcelain -- <in_scope 개별 인자>`
+- exit: 0
+- 핵심 결과: 빈 출력. **양성 대조 1회** — 질의 끝의 `COMMIT;` 한 줄을 사본을 떠 두고 잘라낸 상태에서
+  같은 명령이 그 경로 한 줄(` M`)을 냈고, 사본을 되돌린 뒤(`cmp` 로 바이트 동일 확인) 다시 빈 출력
+  이다. `git checkout --` 은 쓰지 않았다
+
+## 알려진 제한
+
+- 전건 Kotlin `check`(CI job)는 로컬에서 돌리지 않았다 — 위 게이트가 adapters 전건 test 까지 덮지만
+  다른 아홉 모듈과 루트 게이트 전수의 증인은 CI 다.
+- **운영 원문에 등록일시가 실제로 차는지는 이 slice 가 재지 않았다**(계약 D-4) — 이 저장소의 표본
+  응답에 그 키가 없어 심은 값은 전부 하네스가 지은 것이다. 전부 「값 없음」이면 그것이 운영 읽기의
+  답이다.
+- ⓘ 의 원문 키가 출하 계약이 등재한 **그 이름**과 같은지는 test 가 재지 않는다(질의와 하네스가 같은
+  글자를 쓰므로 둘이 함께 틀리면 조용하다). 등재 사실은 계약 D-1 이 `command grep` 으로 확인한 것이다.
+- 객체 관문 한 줄은 거동으로 잠기지 않는다(위 음성 대조).
+- 이 slice 의 구현 레인은 운영 DB 를 읽지 않았다(계약 D-7) — 운영 실행은 머지 뒤 팀장이 **한 번**
+  돌린다.
+- evidence 를 담는 커밋은 산출물 커밋 뒤에 오므로 **그 마지막 HEAD 의 게이트 결과는 이 파일에 없다** —
+  정본은 verifier 와 PR 조치 코멘트다.
