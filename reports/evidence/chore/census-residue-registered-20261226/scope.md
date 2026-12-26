@@ -13,6 +13,7 @@ in_scope:
   - tools/census/recollection-residue-origin-census.sql       # 축 둘을 더한다 — 있던 CTE 와 출력 절의 줄은 바꾸지 않는다(D-5)
   - adapters/src/test/kotlin/bidvector/adapters/evaluation/RecollectionResidueOriginCensusTest.kt
   - adapters/src/test/kotlin/bidvector/adapters/evaluation/RecollectionResidueOriginCensusSupport.kt
+  - adapters/src/test/kotlin/bidvector/adapters/evaluation/RecollectionResidueOriginCensusDateAxisSupport.kt   # 수정 라운드 1 — 새 파일(아래 「계약 갱신」)
   - reports/evidence/chore/census-residue-registered-20261226/
 out_of_scope:
   - 출하 코드(`*/src/main/**`) — 한 줄도 고치지 않는다. 등록일시의 필드 계약을 등재하지 않는다(읽는 출하 코드가 없다)
@@ -22,7 +23,7 @@ out_of_scope:
   - 운영 DB 쓰기 · 조달청 호출 — 0. 운영 읽기도 이 slice 의 구현 레인은 하지 않는다(D-7)
 acceptance_commands:
   - CI 의 Kotlin `check` job(전건의 증인은 CI 다)
-  - 로컬 — 그 test 클래스의 표적 실행 · `leakPatternGate` · 중복 래칫(`python3 -I tools/duplication-ratchet.py`)
+  - 로컬 — 그 test 클래스의 표적 실행 · `:adapters:sizeGate` · `leakPatternGate` · 중복 래칫(`python3 -I tools/duplication-ratchet.py`)
 rollback: 머지 전 — in_scope 의 세 파일을 base(이 브랜치에 main 을 병합하면 병합한 그 커밋 — 정본은 `rollback.md`)에서 복원하고 이 디렉터리를 지운다. 머지 뒤 — 그 PR 의 머지 커밋 revert. 운영에는 되돌릴 것이 없다(읽기뿐)
 ```
 
@@ -66,7 +67,7 @@ rollback: 머지 전 — in_scope 의 세 파일을 base(이 브랜치에 main �
 - **D-4 근사는 근사라고 적는다(머리말에).**
   - 「그날을 물으면 등록일시가 그날인 공고가 온다」는 조달청 문서 문면의 읽기이고 이 저장소가 잰 적이 없다(등록일시를 읽는
     출하 코드가 없다). 질의는 **저장된 값을 낼 뿐**이고 「창 안이면 그 걷기가 받았어야 한다」를 판정하지 않는다.
-  - 운영 원문에 `rgstDt` 가 실제로 차는지는 재지 않았다(이 저장소의 표본 응답에 그 키가 없다) — 그래서 「값 없음」이 따로 난다.
+  - 운영 원문에 `rgstDt` 가 실제로 차는지는 재지 않았다(이 저장소의 `fixtures/` 표본 응답에 그 키가 없다 — `CanonicalizeBlankValuesTest` 의 「실수집이 낸 형태」 test 는 공고 항목에 그 키를 19 자 꼴로 싣지만, 실제 응답을 옮긴 것인지는 확인하지 않았다) — 그래서 「값 없음」이 따로 난다.
     전부 값 없음이면 그것이 이 읽기의 답이다(저장된 원문으로는 잴 수 없다).
   - 읽는 것은 **승자 원문 하나**다 — 같은 차수의 앞선 원문이 다른 값을 실었는지는 보지 않는다.
   - `창의 끝날` 은 날만으로 갈리지 않는 자리다. 창의 끝은 리터럴이다.
@@ -99,10 +100,30 @@ rollback: 머지 전 — in_scope 의 세 파일을 base(이 브랜치에 main �
 - **D-6 의 「두 모집단 모두에」는 문면대로 서지 않는다 — D-5 가 앞선다.** 있던 씨앗은 모집단마다 행이 넷이라 축 둘을 곱해도
   자리가 여덟이고, 열거한 경우는 열하나다. 행을 더하면 담기지만 있던 ⓐ ~ ⓖ 의 기대 줄이 움직여 D-5 의 둘째 증인이 깨진다.
   그래서 D-6 은 「열거한 경우가 **두 모집단과 두 축에 걸쳐 전부** 심기고, 두 축의 표가 모집단마다 서로 다르다」로 읽는다.
-  가르는 식은 모집단을 가리지 않는 한 자리(`judged`)에 있다 — 모집단마다 따로 심지 않아도 되는 까닭이고, 그 식이 한
-  자리라는 것은 verifier 의 표적이다.
+  가르는 식은 모집단을 가리지 않는다 — 값 없음과 날의 판정은 `judged` 에, 창과의 자리와 「꼴이 다름」의 조건은 출력 절에
+  각각 한 번 적힌다(2026-12-26 고침: 앞 문면은 전부 `judged` 한 자리라고 적었다 — verifier 가 출력 절의 그 두 자리에서
+  초록으로 남는 변이 셋을 냈다).
 - **객체 관문 한 줄은 남긴다.** D-2 의 「객체가 아니면 값 없음」을 문면으로 세우는 줄이고 같은 파일의 취소 판정과 꼴이 같다.
   그 줄을 떼어도 결과가 같다는 것(변이의 음성 대조)은 `commands.md` 가 든다 — 거동으로 잠긴 줄이 아니다.
 - **ⓘ 의 원문 키와 출하 등재 이름을 맞대는 test 는 이 slice 에 두지 않는다.** 질의와 하네스가 같은 글자를 쓰므로 둘이 함께
   틀리면 조용하다는 것이 알려진 제한이다. 창의 안팎을 가르는 축은 ⓗ 이고, ⓗ 의 키는 맞댈 등재가 없다(D-1).
+
+## 계약 갱신 (2026-12-26 — 수정 라운드 1 · 팀장)
+
+검증이 `not-ready`(하네스 파일 596 줄 — `:adapters:sizeGate` 의 500 줄 한도) · 리뷰가 `comment` 를 냈다. 아래를 한 라운드에 받는다.
+
+- **하네스 파일을 가른다.** 날짜 축의 씨앗 · 도우미는 새 파일(in_scope 에 더한 그 파일)로 옮긴다. 한도를 올리거나 예외로
+  등재하지 않는다. 새 test 클래스는 만들지 않는다(등재가 늘지 않는다). 복원 목록은 다시 기계 산출한다.
+- **D-8 승자 원문이 투영 그대로인 행의 수 — 모집단마다 한 줄 · 0 이어도 난다.** 저장 경로는 원문 글자가 없는 관측에 등재분
+  투영을 대신 싣는다(`JdbcRawObservationStore.append` 의 `sourceText ?: payloadFields`). 그런 행에는 미등재 키(`rgstDt`)가
+  **구조상 있을 수 없다.** 이 줄이 없으면 ⓗ 의 「값 없음」이 「응답에 그 키가 없었다」와 「그 행의 원문 칸이 투영이라 실릴 수
+  없었다」를 한 칸으로 접고, 두 축을 함께 내도 갈리지 않는다(ⓘ 의 키는 등재돼 투영에도 실린다). 세는 것은 승자 원문 글자가 JSON
+  으로 **그 관측의 등재분 투영과 같은** 행이다. 읽는 법: 이 수가 0 이면 「값 없음」은 응답에 그 키가 없었거나 비어 있었다는
+  뜻이고, 0 이 아니면 그만큼은 이 저장된 원문으로 잴 수 없는 행이다. 더하기만 한다(D-5) · 식별 정보 0(D-3).
+- **D-6 을 넓힌다 — 날짜 축 전용 씨앗 장면 하나(새 `@Test` 하나).** 있던 씨앗의 자리로는 다음이 잠기지 않았다: 새 줄의 수 칸이
+  전부 1 이다(세는 일) · ⓗ 에 꼴이 다른 값이 없다 · 창의 네 자리가 모집단 둘 × 축 둘에 다 심기지 않았다 · 꼴의 끝 앵커 · ASCII
+  밖 숫자. 있던 test 와 ⓐ ~ ⓖ 의 기대 줄은 그대로 두고(D-5 의 둘째 증인), 전용 장면이 자기 행을 심어 위 다섯과 D-8 을 잠근다.
+  잠기지 않고 남는 것은 `commands.md` 의 알려진 제한에 변이와 함께 적는다.
+- 머리말의 문장 셋을 고친다 — 「표본 응답에 그 키가 없다」는 `fixtures/` 로 좁힌다(D-4 도 고쳤다) · 조회 축의 근거에 공고 목록
+  오퍼레이션에 바로 닿는 문서(runbook §15 · `reports/evidence/m3/3h2/commands.md`)를 함께 든다 · 공백은 스페이스만 걷는다는 것.
 
