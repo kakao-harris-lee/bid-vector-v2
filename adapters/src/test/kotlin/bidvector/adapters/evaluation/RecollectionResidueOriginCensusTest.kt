@@ -11,8 +11,10 @@ import kotlin.io.path.readText
 /**
  * chore/census-residue-origin-20261225 (계약 D-1 ~ D-6) · 날짜 축 둘은
  * chore/census-residue-registered-20261226 (계약 D-1 ~ D-6) — **재수집 잔여의 출처** 조사 질의를 이주가
- * 끝난 실 DB 에서 **읽기 역할로** 돌려, 모집단 둘의 아홉 축이 심은 표본과 같은지 잰다. 심는 자리와
- * 잠그는 축은 [RecollectionResidueOriginCensusSupport] 가 든다 — 여기는 **무엇을 재는가**만 든다.
+ * 끝난 실 DB 에서 **읽기 역할로** 돌려, 모집단 둘의 열 축이 심은 표본과 같은지 잰다. 심는 자리와
+ * 잠그는 축은 [RecollectionResidueOriginCensusSupport] 가 들고, 날짜 축의 어휘 · 값 · 도우미는 같은
+ * 패키지의 `RecollectionResidueOriginCensusDateAxisSupport.kt` 가 든다 — 여기는 **무엇을 재는가**만
+ * 든다.
  *
  * **질의 문자열을 이 test 가 다시 적지 않는다** — 커밋된 질의 파일에서 본문을 뽑아 그대로 돌린다
  * (`CensusReadonlyQuery.kt`). 경로 둘(이 질의와 형제)은 Gradle 이 선언 입력과 함께 넘긴다.
@@ -132,6 +134,62 @@ class RecollectionResidueOriginCensusTest : RecollectionResidueOriginCensusSuppo
                 dayKey(D_WINDOW_LAST_INSIDE) to 1L,
             )
         axisOf(census, STALE_POP, POSTED_AXIS) shouldBe mapOf(ABSENT_KEY to 3L, MALFORMED_KEY to 1L)
+    }
+
+    /**
+     * **날짜 축 전용 장면** — 있던 씨앗의 자리로는 잠기지 않던 것을 자기 행으로 잠근다(계약 갱신 ·
+     * 수정 라운드 1). 있던 test 와 그 기대 줄은 그대로 두고 이 장면만 따로 심는다.
+     *
+     *  * **수 칸이 1 이 아닌 자리** — 같은 모집단 · 같은 축의 두 행이 한 날에 떨어진다. `_window.*` 와
+     *    `_day.*` 둘 다에서 **2** 가 난다. ㉠ ⓗ 는 **같은 리터럴** 둘이고(`dated` 에 `DISTINCT` 를
+     *    넣는 변이가 거기서 갈린다), ㉡ ⓘ 는 **다른 리터럴의 같은 날**이다(날 절삭이 그 자리다).
+     *  * **창의 네 자리가 모집단 둘 × 축 둘에 다 선다** — 한 자리를 한 축이나 한 모집단에서만 세는
+     *    변이가 열여섯 칸 가운데 어디선가 붉는다.
+     *  * **ⓗ 의 꼴이 다른 값** — 물음에 답하는 축이 ⓗ 다. 둘을 두고, 그 둘이 서로 다른 사유다:
+     *    **ASCII 밖 숫자**(전각 해)와 **탭뿐**(스페이스만 걷는 `btrim` 이라 「값 없음」이 아니다).
+     *  * **꼴의 끝 앵커** — ㉠ ⓘ 에 19 자 **뒤에 글자가 붙은** 값을 둔다. 앵커를 떼면 그 값이 창의
+     *    끝날로 세어진다.
+     *  * **ⓙ 가 0 인 자리와 0 이 아닌 자리** — ㉡ 의 마지막 행만 승자 원문이 등재분 투영 그대로다.
+     *
+     * 기대값은 **씨앗 리터럴에서** 뽑고(질의의 식을 되풀지 않는다) 줄 전체의 등식으로 단다. 모집단 행
+     * 수를 함께 못박는 까닭은 전용 행이 **엉뚱한 모집단으로 새는** 세계와 갈리기 위해서다. 모집단마다
+     * 나누어 단 것은 **함수 한도** 때문이고(한 장면 · 두 등식), 있던 날짜 축 test 둘과 같은 가름이다.
+     */
+    @Test
+    fun `전용 장면에서 취소공고 모집단의 날짜 축 둘이 창의 네 자리와 수 칸을 잠근다`() {
+        seedDateAxisScene()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census.censusCount("$CANCEL_POP.a_rows") shouldBe 5L
+        census.censusCount("$CANCEL_POP.$PROJECTION_KEY") shouldBe 0L
+        axisOf(census, CANCEL_POP, REGISTERED_AXIS) shouldBe
+            dateAxisSceneRows(absent = 0L, malformed = 0L, insideDay = D_WINDOW_FIRST, insideCount = 2L)
+        axisOf(census, CANCEL_POP, POSTED_AXIS) shouldBe
+            dateAxisSceneRows(absent = 0L, malformed = 1L, insideDay = D_WINDOW_LAST_INSIDE)
+    }
+
+    /**
+     * 같은 전용 장면의 ㉡ 쪽 — ⓗ 가 **꼴이 다른 값 둘**(ASCII 밖 숫자 · 탭뿐)과 「값 없음」 하나를
+     * 받고, ⓘ 가 창 뒤를 **다른 리터럴의 같은 날**로, 창 안을 **같은 리터럴**로 두 번 받는다. ⓙ 가
+     * 1 인 자리도 여기다 — 걷기를 더하지 않은 행의 승자가 등재분 투영 그대로다.
+     */
+    @Test
+    fun `전용 장면에서 옛 행 모집단의 날짜 축 둘이 꼴과 투영 그대로인 행을 잠근다`() {
+        seedDateAxisScene()
+        val census = runCensusAsReadonlyRole(censusSqlPath(CENSUS_SQL_PROPERTY))
+
+        census.censusCount("$STALE_POP.a_rows") shouldBe 7L
+        census.censusCount("$STALE_POP.$PROJECTION_KEY") shouldBe 1L
+        axisOf(census, STALE_POP, REGISTERED_AXIS) shouldBe
+            dateAxisSceneRows(absent = 1L, malformed = 2L, insideDay = D_WINDOW_LAST_INSIDE)
+        axisOf(census, STALE_POP, POSTED_AXIS) shouldBe
+            dateAxisSceneRows(
+                absent = 1L,
+                malformed = 0L,
+                insideDay = D_WINDOW_LAST_INSIDE,
+                insideCount = 2L,
+                afterCount = 2L,
+            )
     }
 
     /**

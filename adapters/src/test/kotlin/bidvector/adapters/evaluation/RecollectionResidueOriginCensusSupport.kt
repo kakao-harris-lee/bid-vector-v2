@@ -13,7 +13,6 @@ import bidvector.procurement.ObservationKey
 import bidvector.procurement.RawKey
 import bidvector.procurement.RawNoticeObservation
 import bidvector.procurement.SourceEndpoint
-import com.fasterxml.jackson.databind.ObjectMapper
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset
@@ -43,9 +42,9 @@ import kotlin.io.path.readText
  *  * **이름 칸의 표지** — 심은 행의 공고명과 기관명 둘에 표지를 싣는다. 그 칸이 비면 「출력에 식별
  *    정보가 없다」는 대조가 **공허해진다**(값이 NULL 이라 이어 붙여도 아무것도 늘지 않는다).
  *  * **날짜 축 둘**(ⓗ 등록일시 · ⓘ 입찰공고일시, chore/census-residue-registered-20261226) — 창의 네
- *    자리 · 경계의 날 다섯 · 「값 없음」의 갈래 넷 · 꼴이 다른 값 둘을 **두 축에 갈라** 싣는다. 한 행이
- *    두 축에 서로 다른 자리의 값을 실으므로 두 키를 맞바꾼 질의가 두 표에서 함께 붉는다. 값은 **승자
- *    원문의 원문 글자**에만 싣는다 — 등재분 투영에서 읽는 변이가 거기서 갈린다.
+ *    자리 · 경계의 날 다섯 · 「값 없음」의 갈래 넷 · 꼴이 다른 값 둘을 **두 축에 갈라** 싣는다. 그
+ *    어휘 · 값 · 도우미는 같은 패키지의 `RecollectionResidueOriginCensusDateAxisSupport.kt` 가 최상위
+ *    선언으로 들고(크기 한도로 갈랐다), 전용 장면 하나는 아래 [seedDateAxisScene] 가 심는다.
  *
  * **시각은 고정 리터럴이다.** 질의가 든 반입 경계가 리터럴이므로 걷기와 처음 선 때도 그 둘레의 고정
  * 시각으로 둔다 — 마감만 기준 시각에서 센 상대값이다(질의는 DB 의 `now()` 를, 이 하네스는 자기
@@ -151,6 +150,27 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         val cancelled = seedTopCandidate(seedNumber("X-CANCELLED"), CONSTRUCTION, W_DEC_14)
         updateNoticeColumn(cancelled, STATUS_COLUMN, NoticeStatus.Cancelled.name, W_AFTER_IMPORT)
+    }
+
+    /**
+     * **날짜 축 전용 장면** — 모집단 둘에 자기 행을 심는다(있던 씨앗과 그 기대 표는 건드리지 않는다).
+     * 있던 씨앗으로는 잠기지 않던 자리를 여기서 잠근다: 수 칸이 1 이 아닌 자리(같은 모집단 · 같은 축의
+     * 두 행이 한 날에) · 창의 네 자리가 **모집단 둘 × 축 둘**에 다 서는 것 · ⓗ 의 꼴이 다른 값 · 꼴의
+     * 끝 앵커 · ASCII 밖 숫자 · 탭뿐인 값 · D-8 이 0 인 자리와 0 이 아닌 자리.
+     *
+     * 자리의 값은 `RecollectionResidueOriginCensusDateAxisSupport.kt` 의 표 둘이 들고, 심는 길은 있던
+     * 함수 그대로다(같은 절차의 사본을 두지 않는다). 마지막 행은 **걷기를 더하지 않는다** — 공고 행을
+     * 심은 관측이 승자이고 그 원문 칸은 등재분 투영이라 D-8 이 그 행 하나를 센다.
+     */
+    protected fun seedDateAxisScene() {
+        CANCEL_SCENE_ROWS.forEach { (suffix, dates) ->
+            val id = seedLowerRoundCandidate(seedNumber(suffix), CONSTRUCTION, W_DEC_02)
+            walk(id, W_DEC_14, CANCEL_LABEL, dates = dates)
+        }
+        STALE_SCENE_ROWS.forEach { (suffix, dates) ->
+            walk(seedTopCandidate(seedNumber(suffix), CONSTRUCTION, W_DEC_02), W_DEC_14, dates = dates)
+        }
+        seedTopCandidate(seedNumber(PROJECTION_SCENE_ROW), CONSTRUCTION, W_DEC_02)
     }
 
     /** 유효 차수의 열린 후보 하나 — 차수를 하나만 두므로 그 행이 곧 수집된 최고 차수다. */
@@ -352,40 +372,6 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         const val OTHER_WALK = "다른 걷기에서"
 
-        /** ⓗ 등록일시 — 걷기가 묻는 축이고 **계약 미등재 키**라 등재분 투영에 없다(원문 글자에만 있다). */
-        private const val REGISTERED_RAW_KEY = "rgstDt"
-
-        /** ⓘ 입찰공고일시 — 등재된 키지만 두 축을 섞지 않으려고 ⓗ 와 **같은 한 자리**에서 읽는다. */
-        private const val POSTED_RAW_KEY = "bidNtceDt"
-
-        const val REGISTERED_AXIS = "h_registered_at"
-
-        const val POSTED_AXIS = "i_posted_at"
-
-        const val VALUE_ABSENT = "값 없음"
-
-        const val VALUE_MALFORMED = "꼴이 다름"
-
-        const val BEFORE_WINDOW = "창 앞"
-
-        const val INSIDE_WINDOW = "창 안"
-
-        const val WINDOW_END_DAY = "창의 끝날"
-
-        const val AFTER_WINDOW = "창 뒤"
-
-        /** 「값 없음」· 「꼴이 다름」 줄의 열쇠 — 어휘는 위 한 자리에서 온다. */
-        const val ABSENT_KEY = ".$VALUE_ABSENT"
-
-        const val MALFORMED_KEY = ".$VALUE_MALFORMED"
-
-        const val WINDOW_OPENS_KEY = "R.walk_window_opens"
-
-        const val WINDOW_LAST_DAY_KEY = "R.walk_window_last_day"
-
-        /** 19 자 값에서 **날**인 앞부분의 길이 — 질의의 `left(…, 10)` 과 같은 절삭이다. */
-        private const val DAY_LENGTH = 10
-
         /** 질의가 든 반입 경계의 라벨(KST) — 그 리터럴을 바꾸는 변이가 이 등식에서 붉는다. */
         const val IMPORT_BOUNDARY_LABEL = "2026-12-18 03:52"
 
@@ -417,45 +403,6 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         private val C_DEC_17: Instant = Instant.parse("2026-12-17T01:00:00Z")
 
-        /**
-         * 날짜 축 둘의 씨앗 값 — 전부 **원천의 지역 시각**(서울)으로 적은 19 자이고, 질의는 앞 열 자만
-         * 읽으며 시각대를 바꾸지 않는다. 창의 두 끝은 이 가운데 [D_WINDOW_FIRST] · [D_WINDOW_END_DAY]
-         * 의 날이고, 아래 라벨 둘이 그 날을 질의의 출력과 맞댄다.
-         */
-        const val D_BEFORE_WINDOW = "2026-11-17 23:59:59"
-
-        /** 창의 **첫날** — 부등호를 하루 옮기는 변이가 이 씨앗에서 `창 앞` 으로 넘어간다. */
-        const val D_WINDOW_FIRST = "2026-11-18 00:00:00"
-
-        /** 창 **안의 마지막 날** — 끝날을 따로 두는 가름이 이 씨앗과 아래 것 사이에 선다. */
-        const val D_WINDOW_LAST_INSIDE = "2026-12-17 23:59:00"
-
-        /** **창의 끝날** — 그날의 재수집이 아침에 돌아, 질의가 그 날을 따로 센다. */
-        const val D_WINDOW_END_DAY = "2026-12-18 05:40:00"
-
-        /** 창 **뒤** — 끝날의 다음 날. */
-        const val D_AFTER_WINDOW = "2026-12-19 18:00:00"
-
-        /** 같은 날의 자정 — 두 축이 **같은 날을 서로 다른 행에서** 받는 자리다. */
-        const val D_AFTER_WINDOW_MIDNIGHT = "2026-12-19 00:00:00"
-
-        /** 공백뿐 — 빈 글자 비교로 바꾸는 변이가 이 씨앗을 「꼴이 다름」으로 옮긴다. */
-        private const val D_BLANK = "   "
-
-        /** 19 자인데 **구분자가 다르다** — 꼴 거르기를 걷으면 이 씨앗이 창의 끝날로 센다. */
-        private const val D_BAD_SEPARATOR = "2026-12-18/09:00:00"
-
-        /** 꼴은 19 자인데 **달력에 없는 날** — 날 판정을 걷으면 질의가 형변환에서 선다. */
-        private const val D_NOT_A_CALENDAR_DAY = "2026-02-30 10:00:00"
-
-        /** JSON 이지만 **객체가 아닌** 원문 글자 — 질의의 객체 관문이 이 씨앗에서 갈린다. */
-        private const val NOT_AN_OBJECT = "[]"
-
-        /** 질의가 든 창의 두 끝(KST 날짜) — 그 리터럴을 옮기는 변이가 이 등식에서 붉는다. */
-        val WINDOW_OPENS_LABEL: String = D_WINDOW_FIRST.take(DAY_LENGTH)
-
-        val WINDOW_LAST_DAY_LABEL: String = D_WINDOW_END_DAY.take(DAY_LENGTH)
-
         private const val CRAFT_FIRST_SEEN_AT =
             "UPDATE notice SET created_at = ? WHERE notice_round = ? AND notice_number = ?"
 
@@ -485,13 +432,6 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         private const val MONTH_SHAPE = """\d{4}-\d{2}"""
 
-        private const val DAY_SHAPE = """\d{4}-\d{2}-\d{2}"""
-
-        /** 날짜 축 둘의 이름도 **한 자리에만** 둔다(모집단 이름과 같은 규율). */
-        private const val DATE_AXIS_SHAPE = "($REGISTERED_AXIS|$POSTED_AXIS)"
-
-        private const val WINDOW_PLACE_SHAPE = "($BEFORE_WINDOW|$INSIDE_WINDOW|$WINDOW_END_DAY|$AFTER_WINDOW)"
-
         /** 닫힌 어휘 둘은 **도메인에서** 뽑는다 — 라벨·상태가 느는 날 이 꼴도 함께 움직인다. */
         private val DIVISION_SHAPE =
             (BusinessDivision.entries.map { it.label } + Regex.escape(NO_DIVISION)).joinToString("|")
@@ -517,10 +457,8 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
                 Regex("""^$POP_SHAPE\.$DATE_AXIS_SHAPE\.($VALUE_ABSENT|$VALUE_MALFORMED)$"""),
                 Regex("""^$POP_SHAPE\.${DATE_AXIS_SHAPE}_window\.$WINDOW_PLACE_SHAPE$"""),
                 Regex("""^$POP_SHAPE\.${DATE_AXIS_SHAPE}_day\.$DAY_SHAPE$"""),
+                Regex("""^$POP_SHAPE\.\Q$PROJECTION_KEY\E$"""),
             )
-
-        /** 날짜 축 둘의 이름 — 줄을 **축마다** 세는 자리가 함께 쓴다. */
-        val DATE_AXES = listOf(REGISTERED_AXIS, POSTED_AXIS)
 
         /**
          * 모집단이 빌 때 나는 줄 **전수** — 머리말이 「0 이어도 언제나 난다」고 적은 것뿐이고 ⓑ ~ ⓖ 와
@@ -529,7 +467,7 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
         val EMPTY_POPULATION_KEYS =
             setOf(ASOF_KEY, BOUNDARY_KEY, WINDOW_OPENS_KEY, WINDOW_LAST_DAY_KEY) +
                 listOf(CANCEL_POP, STALE_POP).flatMap { pop ->
-                    listOf("$pop.a_rows", "$pop.c_without_raw") +
+                    listOf("$pop.a_rows", "$pop.c_without_raw", "$pop.$PROJECTION_KEY") +
                         DATE_AXES.flatMap { listOf("$pop.$it$ABSENT_KEY", "$pop.$it$MALFORMED_KEY") }
                 }
 
@@ -541,51 +479,6 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
 
         /** 심은 공고번호 — 접두사 하나를 공유한다(표지와 같은 글자다). */
         private fun seedNumber(suffix: String): String = "$SEED_MARKER-$suffix"
-
-        private val PAYLOAD_JSON = ObjectMapper()
-
-        /** 축 둘의 값 한 쌍 — **원문 키의 글자는 위 한 자리**에 있고 씨앗은 값만 고른다. */
-        private fun datesOf(
-            registeredAt: String?,
-            postedAt: String?,
-        ): List<Pair<String, String?>> = listOf(REGISTERED_RAW_KEY to registeredAt, POSTED_RAW_KEY to postedAt)
-
-        /**
-         * 승자 원문의 **원문 글자** — 적재가 이 글자를 재직렬화 없이 `raw_observation.payload` 에 그대로
-         * 싣는다(출하 `JdbcRawObservationStore.append`). 등재분 투영은 계약이 있는 키만 담으므로
-         * (`ObservationPayloadCodec.encode`) **미등재 키는 이 길로만** 실린다. 값이 `null` 이면 JSON
-         * null 이다. 직렬화는 이미 든 라이브러리가 하고 이스케이프를 손으로 짜지 않는다.
-         */
-        private fun payloadText(
-            fields: Map<RawKey, String>,
-            dates: List<Pair<String, String?>>,
-        ): String {
-            val named: Map<String, String?> = fields.mapKeys { (key, _) -> key.name }
-            return PAYLOAD_JSON.writeValueAsString(named + dates)
-        }
-
-        /** 창과의 자리 한 줄의 열쇠. */
-        fun windowKey(where: String): String = "_window.$where"
-
-        /** 날 한 줄의 열쇠 — 19 자 씨앗에서 **앞 열 자**를 떼어 만든다(질의와 같은 절삭). */
-        fun dayKey(value: String): String = "_day.${value.take(DAY_LENGTH)}"
-
-        /**
-         * 한 축의 줄 전수를 「어휘 → 수」로 — 접두사를 지운 나머지가 그 축의 어휘다. 날짜 축 둘은 그
-         * 나머지가 어휘 하나가 아니라 **그 줄이 무엇인가**다([ABSENT_KEY] · [MALFORMED_KEY] ·
-         * [windowKey] · [dayKey]) — 같은 등식이 네 가지를 한 번에 맞댄다.
-         */
-        fun axisOf(
-            census: Map<String, String>,
-            pop: String,
-            axis: String,
-        ): Map<String, Long> {
-            val prefix = "$pop.$axis"
-            return census
-                .filterKeys { it.startsWith(prefix) }
-                .mapKeys { it.key.removePrefix(prefix) }
-                .mapValues { it.value.toLong() }
-        }
 
         /** 질의가 상태 글자를 적은 **그 한 줄**에서 집합을 뽑는다(줄이 하나가 아니면 던진다). */
         fun censusStatuses(): Set<String> {
