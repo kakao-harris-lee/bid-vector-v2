@@ -156,21 +156,27 @@ abstract class RecollectionResidueOriginCensusSupport : PersistenceTestSupport()
      * **날짜 축 전용 장면** — 모집단 둘에 자기 행을 심는다(있던 씨앗과 그 기대 표는 건드리지 않는다).
      * 있던 씨앗으로는 잠기지 않던 자리를 여기서 잠근다: 수 칸이 1 이 아닌 자리(같은 모집단 · 같은 축의
      * 두 행이 한 날에) · 창의 네 자리가 **모집단 둘 × 축 둘**에 다 서는 것 · ⓗ 의 꼴이 다른 값 · 꼴의
-     * 끝 앵커 · ASCII 밖 숫자 · 탭뿐인 값 · D-8 이 0 인 자리와 0 이 아닌 자리.
+     * 끝 앵커 · ASCII 밖 숫자 · 탭뿐인 값 · **D-8 의 네 갈래**(투영 그대로 · 진짜 원문인데 ⓗ 의 키만
+     * 없음 · 판독되지 않음 · 같은 공고의 다른 차수).
      *
      * 자리의 값은 `RecollectionResidueOriginCensusDateAxisSupport.kt` 의 표 둘이 들고, 심는 길은 있던
-     * 함수 그대로다(같은 절차의 사본을 두지 않는다). 마지막 행은 **걷기를 더하지 않는다** — 공고 행을
-     * 심은 관측이 승자이고 그 원문 칸은 등재분 투영이라 D-8 이 그 행 하나를 센다.
+     * 함수 그대로다(같은 절차의 사본을 두지 않는다). 아래 세 행은 D-8 의 뜻을 가르는 자리다 —
+     * [PROJECTION_SCENE_ROW] 은 **걷기를 더하지 않아** 공고 행을 심은 관측이 승자이고 그 원문 칸이
+     * 등재분 투영이며, [UNREADABLE_SCENE_ROW] 의 승자 원문은 **판독되지 않고**,
+     * [OPEN_SIBLING_ROUND_SCENE_ROW] 은 같은 공고의 **열린 차수 둘** 가운데 위 차수만 투영이다.
      */
     protected fun seedDateAxisScene() {
         CANCEL_SCENE_ROWS.forEach { (suffix, dates) ->
-            val id = seedLowerRoundCandidate(seedNumber(suffix), CONSTRUCTION, W_DEC_02)
+            val open = suffix == OPEN_SIBLING_ROUND_SCENE_ROW
+            val id = seedLowerRoundCandidate(seedNumber(suffix), CONSTRUCTION, W_DEC_02, higherRoundOpen = open)
             walk(id, W_DEC_14, CANCEL_LABEL, dates = dates)
         }
         STALE_SCENE_ROWS.forEach { (suffix, dates) ->
             walk(seedTopCandidate(seedNumber(suffix), CONSTRUCTION, W_DEC_02), W_DEC_14, dates = dates)
         }
         seedTopCandidate(seedNumber(PROJECTION_SCENE_ROW), CONSTRUCTION, W_DEC_02)
+        val unreadable = seedTopCandidate(seedNumber(UNREADABLE_SCENE_ROW), CONSTRUCTION, W_DEC_02)
+        walk(unreadable, W_DEC_14, rawText = UNREADABLE_RAW)
     }
 
     /** 유효 차수의 열린 후보 하나 — 차수를 하나만 두므로 그 행이 곧 수집된 최고 차수다. */

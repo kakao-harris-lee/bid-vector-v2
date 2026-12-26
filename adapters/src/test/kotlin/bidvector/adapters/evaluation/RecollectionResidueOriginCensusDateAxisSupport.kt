@@ -21,11 +21,11 @@ import com.fasterxml.jackson.databind.ObjectMapper
  *
  * 아래 첫 둘은 그 **원문 키**다 — ⓗ 등록일시는 걷기가 묻는 축이고 **계약 미등재 키**라 등재분 투영에
  * 없다(원문 글자에만 있다). ⓘ 입찰공고일시는 등재된 키지만 두 축을 섞지 않으려고 **같은 한 자리**에서
- * 읽는다.
+ * 읽는다. 둘은 **이 파일 안에서만** 쓰인다(값을 고르는 자리가 [datesOf] 와 아래 장면 표뿐이다).
  */
-internal const val REGISTERED_RAW_KEY = "rgstDt"
+private const val REGISTERED_RAW_KEY = "rgstDt"
 
-internal const val POSTED_RAW_KEY = "bidNtceDt"
+private const val POSTED_RAW_KEY = "bidNtceDt"
 
 internal const val REGISTERED_AXIS = "h_registered_at"
 
@@ -92,6 +92,19 @@ internal const val D_NOT_A_CALENDAR_DAY = "2026-02-30 10:00:00"
 /** JSON 이지만 **객체가 아닌** 원문 글자 — 질의의 객체 관문이 이 씨앗에서 갈린다. */
 internal const val NOT_AN_OBJECT = "[]"
 
+/**
+ * **판독되지 않는** 원문 글자 — 닫히지 않은 객체라 `jsonb` 가 거부한다. ⓙ 의 판독 관문(`CASE WHEN
+ * pg_input_is_valid …`)을 걷는 변이가 이 씨앗에서 형변환에 선다.
+ */
+internal const val UNREADABLE_RAW = """{"bidNtceNo":"""
+
+/**
+ * 계약 **밖**의 일시 키 하나 — 「진짜 원문인데 ⓗ 의 키만 없는 행」이 이 키로 선다(투영이라면 있을 수
+ * 없는 키다). 계약 밖이라는 것은 출하의 `CanonicalizeBlankValuesTest` 가 계약 밖 일시 키로 든 일곱에
+ * 이 이름이 들어 있다는 뜻이고, 이 질의는 그 키를 읽지 않는다.
+ */
+private const val OTHER_UNREGISTERED_KEY = "chgDt"
+
 /** 19 자 **뒤에 글자가 더 붙은** 값 — 꼴의 끝 앵커를 떼면 창의 끝날로 센다. */
 private const val D_TRAILING_TEXT = "2026-12-18 05:40:00Z"
 
@@ -131,9 +144,13 @@ internal val CANCEL_SCENE_ROWS: Map<String, List<Pair<String, String?>>> =
     )
 
 /**
- * ㉡ 전용 장면의 행 여섯 — ⓗ 가 창의 네 자리와 **꼴이 다른 값 둘**(끝 앵커가 아니라 ASCII 밖 숫자 ·
+ * ㉡ 전용 장면의 행 일곱 — ⓗ 가 창의 네 자리와 **꼴이 다른 값 둘**(끝 앵커가 아니라 ASCII 밖 숫자 ·
  * 탭뿐)을 받고, ⓘ 가 창 뒤를 **서로 다른 리터럴의 같은 날**로 두 번, 창 안을 **같은 리터럴**로 두 번
  * 받는다. 앞엣것은 날 절삭을, 뒤엣것은 `dated` 에 `DISTINCT` 를 넣는 변이를 가른다.
+ *
+ * 마지막 `D-S8` 은 **진짜 원문인데 ⓗ 의 키만 없는 행**이다 — 계약 밖 키 하나를 실어 투영과 같지 않게
+ * 두었다. ⓗ 의 「값 없음」은 그만큼 늘고 ⓙ 는 **그대로**여야 한다: ⓙ 를 「그 키가 없는 행」으로 바꿔
+ * 치우는 변이가 그 둘을 접으면 여기서 붉는다.
  */
 internal val STALE_SCENE_ROWS: Map<String, List<Pair<String, String?>>> =
     mapOf(
@@ -143,10 +160,21 @@ internal val STALE_SCENE_ROWS: Map<String, List<Pair<String, String?>>> =
         "D-S4" to datesOf(D_AFTER_WINDOW, D_WINDOW_END_DAY),
         "D-S5" to datesOf(D_FULLWIDTH_DIGITS, D_AFTER_WINDOW_MIDNIGHT),
         "D-S6" to datesOf(D_TABS, D_WINDOW_LAST_INSIDE),
+        "D-S8" to listOf(POSTED_RAW_KEY to D_AFTER_WINDOW, OTHER_UNREGISTERED_KEY to D_WINDOW_FIRST),
     )
 
 /** 승자 원문이 **등재분 투영 그대로**인 행 하나 — 걷기를 더하지 않아 공고 행을 심은 관측이 승자다. */
 internal const val PROJECTION_SCENE_ROW = "D-S7"
+
+/** 승자 원문이 **판독되지 않는** 행 하나 — ⓗ · ⓘ 는 「값 없음」이고 ⓙ 는 그 행을 세지 않는다. */
+internal const val UNREADABLE_SCENE_ROW = "D-S9"
+
+/**
+ * ㉠ 장면에서 **위 차수도 열어 두는** 행 하나 — 그 차수는 걷기가 없어 승자가 등재분 투영이고(ⓙ 가 참인
+ * 행), 관측 표지를 세워 두므로 어느 모집단에도 들지 않는다. ⓙ 의 **차수 조건**(`q.ord = g.ord`)을 걷는
+ * 변이가 그 참을 이 모집단의 수로 끌어와 붉는다.
+ */
+internal const val OPEN_SIBLING_ROUND_SCENE_ROW = "D-C1"
 
 private val PAYLOAD_JSON = ObjectMapper()
 
