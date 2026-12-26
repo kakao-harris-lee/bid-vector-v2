@@ -181,3 +181,13 @@ rollback: 정본은 이 디렉터리의 `rollback.md` 다(계약 갱신 G-7) —
     수와 계정 키가 갈리는 자리에 · `A.window_days` 의 출력 값 · 갈래 이름의 중복.
   - 변이 표의 「적용된 줄 수」 열은 G-8 이 청한 꼴이라 둔다(적용되지 않은 변이의 초록을 가르는 열이다).
 
+## 계약 갱신 (2026-12-26 · 걸음 19E-2 의 문서)
+
+이 파일의 계약은 걸음 19E-0 의 것이다. 걸음 19E-2 는 코드 없이 문서만 만지고, 그 경계의 정본은 `milestone-19.md` 의 19E 절(걸음 3 ·
+완료 조건 4 ~ 6)이다. 여기에는 파일 경계와 되돌림만 적는다.
+
+- **G-10 (19E-2 가 만지는 파일).** `milestone-19.md` · 이 디렉터리의 `commands.md` 와 이 파일 · `reports/evidence/m19/19e1/scope.md` ·
+  `docs/runbook/m7-7f-production.md` 의 §19 · `docs/discovery/capability-map.md` 의 `OPEN-17I-CANDIDATE-NARROWING` 행이다. 위 in_scope 는
+  19E-0 의 것이라 runbook 과 capability-map 이 없다 — 완료 조건 6 이 그 둘을 이 걸음에 넣는다.
+- **되돌림.** 문서뿐이다. 머지 전에는 브랜치를 버리고, 머지 뒤에는 그 PR 의 머지 커밋을 revert 한다. 운영 반입의 되돌림은 문서가
+  아니라 앞 release 로 다시 반입하는 것이다(`commands.md` 의 「운영 반입」 절).
