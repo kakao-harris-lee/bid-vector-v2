@@ -205,7 +205,7 @@
 
 - cmd: 게이트 묶음 `--dry-run` · 그 묶음(`01:57Z`)
 - exit: 0 · 0
-- 핵심 결과: `:test SKIPPED` 는 여전히 `:adapters:test` 하나뿐 · 파일 **495 · 248 · 275 줄**(한도 500 —
+- 핵심 결과: `:test SKIPPED` 는 여전히 `:adapters:test` 하나뿐 · 파일 **495 · 248 · 283 줄**(한도 500 —
   하네스를 **다시 가르지 않았다**) · adapters 전건 test **1,814**(파일 266 · 실패 0 · 건너뜀 4) · 등재
   리포트 `population=267` `excluded=2`(그대로) · ktlint · detekt · 누출 · 미사용 import 초록
 
