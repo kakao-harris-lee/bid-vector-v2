@@ -91,7 +91,8 @@ rollback: 머지 전 — in_scope 의 세 파일을 base(이 브랜치에 main �
 
 ## 하네스 레인 변경
 
-없음(`git log --oneline 7daaf5b60..HEAD -- CLAUDE.md .claude/` 0 줄 — 리뷰 요청 때 다시 센다).
+없음(`git log --oneline 7daaf5b60..HEAD -- CLAUDE.md .claude/` 0 줄). main 병합 뒤 원천을 옮겨 다시
+세도 **0** 이다(`58cf36f3c..HEAD` 빈 출력) — 리뷰 요청 때 또 센다.
 
 ## 계약 갱신 (2026-12-26 — 구현 보고 뒤 · 팀장)
 

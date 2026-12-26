@@ -38,18 +38,14 @@
 - exit: 0
 - 핵심 결과: Kotlin test CPD **adapters 148 / 허용 148** — 올린 축 0(셸 5/5 · web 0/0 · python 1/1)
 
-## 2026-12-25T23:36Z — 게이트가 끌고 오는 범위
+## 2026-12-25T23:36Z ~ 23:42Z — 게이트(먼저 `--dry-run`, 그다음 같은 묶음 실행)
 
-- cmd: `~/.local/bin/bv-build.sh ./gradlew --no-daemon :adapters:gateRegistrationGate leakPatternGate unusedImportGate --dry-run`
-- exit: 0
-- 핵심 결과: 모듈 한정이라 `:<모듈>:test SKIPPED` 는 **하나**(`:adapters:test`)뿐이다 —
-  `unusedImportGate` 는 열 모듈로 퍼지지만 test 를 끌고 오지 않는다
-
-## 2026-12-25T23:42Z — 게이트(같은 묶음에서 `--dry-run` 을 뺀 것)
-
-- exit: 0
-- 핵심 결과: adapters 전건 test **1,812**(파일 266 · 실패 0 · 건너뜀 4) · 등재 리포트
-  `population=267` `excluded=2` 위반 0 · `leakPatternGate` · `unusedImportGate` 초록
+- cmd: `~/.local/bin/bv-build.sh ./gradlew --no-daemon :adapters:gateRegistrationGate leakPatternGate unusedImportGate --dry-run` · 같은 묶음에서 `--dry-run` 을 뺀 것
+- exit: 0 · 0
+- 핵심 결과: dry-run 은 모듈 한정이라 `:<모듈>:test SKIPPED` 가 **하나**(`:adapters:test`)뿐임을 보였고
+  (`unusedImportGate` 는 열 모듈로 퍼지지만 test 를 끌고 오지 않는다), 실행은 adapters 전건 test
+  **1,812**(파일 266 · 실패 0 · 건너뜀 4) · 등재 리포트 `population=267` `excluded=2` 위반 0 ·
+  `leakPatternGate` · `unusedImportGate` 초록
 
 ## 2026-12-25T23:42Z — D-5 의 증인 둘(산출물 커밋 `8f315acd1`)
 
@@ -86,18 +82,42 @@
 | **음성 대조** — 객체 관문(`jsonb_typeof`) 제거 (1) | **0** | 없음 |
 
 마지막 줄은 초록인 변이이고 그대로 남긴다. `jsonb` 의 키 접근 연산자는 객체가 아닌 값에 **NULL 을
-내므로**(오류가 아니다) 이 씨앗들로는 그 관문을 떼도 거동이 같다 — 그 줄은 「객체가 아니면 값 없음」
-이라는 D-2 의 갈래를 문면으로 세우는 자리이고 같은 파일의 취소 판정 CTE 와 같은 꼴이며, `json`
-타입이었다면 오류가 날 자리를 막기도 한다. **거동으로는 잠기지 않는다**고 적어 둔다.
+내므로**(오류가 아니다) 이 씨앗들로는 그 관문을 떼도 거동이 같다 — 그 줄은 D-2 의 「객체가 아니면 값
+없음」 갈래를 문면으로 세우고 같은 파일의 취소 판정 CTE 와 꼴이 같으며 `json` 타입이었다면 오류가 날
+자리를 막는다. **거동으로는 잠기지 않는다.** 셋째 줄의 변이는 「투영에서 읽기」를 **두 축 모두에서**
+재현한다 — 심은 날짜 값은 어느 축도 투영에 없다(투영은 계약 등재 키만 담고 씨앗은 날짜를 원문 글자
+에만 싣는다).
 
-셋째 줄의 변이는 「투영에서 읽기」를 **두 축 모두에서** 재현한다 — 심은 날짜 값은 어느 축도 투영에
-없다(투영이 담는 것은 계약 등재 키로 그 관측이 실은 값이고, 씨앗은 날짜를 원문 글자에만 싣는다).
+## 2026-12-25T23:50Z ~ 23:56Z — rollback 실측 **1 라운드**(버릴 clone · 그때의 실측 HEAD 에서)
 
-## 2026-12-25T23:50Z ~ 23:56Z — rollback 실측(버릴 clone · 실측 HEAD 에서)
+- 핵심 결과: ①~⑥ 을 전부 실제로 돌렸다(④ 컴파일 exit 0 · ⑤ adapters 전건 **1,809** · ⑥ 게이트 exit 0).
+  **아래 병합이 그 자리를 옮겼으므로 정본은 재실측**이고, 이 수들은 옮기지 않고 다시 쟀다
 
-- cmd: `git -C <clone> restore --source=<원천> --staged --worktree -- <in_scope 개별 인자>` 와 ②~⑥
+## 2026-12-26T00:06Z — main 병합(브랜치 보호가 strict 라 필요하다)
+
+- cmd: `git fetch origin main` · `git diff --name-only <착수 base>..58cf36f3c…` ·
+  `git merge --no-edit 58cf36f3cd986561fb3f71fd01b5c4cfbbbbfe1a`(움직이는 ref 가 아닌 고정 SHA ·
+  `stash` 를 쓰지 않았다)
+- exit: 0 · 0 · 0
+- 핵심 결과: main 쪽 차이는 **파일 하나**(이 저장소의 마일스톤 문서 · 산출물과 겹치지 않는다)이고 그
+  파일만 64 추가 · 13 삭제로 충돌 없이 들어왔다 · 병합 커밋의 **부모 둘** 확인 ·
+  `git merge-base --is-ancestor 58cf36f3c… HEAD` exit 0
+
+- cmd: `git diff --name-only <첫 산출물 커밋>..<병합 커밋> -- tools adapters`
 - exit: 0
-- 핵심 결과: 축별 수는 `rollback.md` 의 실측 표가 정본이다
+- 핵심 결과: **빈 출력** — 병합이 산출물을 한 글자도 움직이지 않았다. 그래서 이 라운드는 Gradle 을
+  다시 돌리지 않았고 ④⑤⑥ 은 트리 동일성으로 갈음했다
+
+## 2026-12-26T00:10Z — rollback 재실측(버릴 clone · **병합 커밋**에서)
+
+- cmd: 위 1 라운드와 같은 복원 명령(원천만 병합된 main 커밋으로 옮김)과 ①~③ · ②b · `git write-tree` ·
+  `git log --oneline <옮긴 원천>..HEAD -- CLAUDE.md .claude/` ·
+  `gh run list --branch main --limit 3 --json headSha,status,conclusion,name`
+- exit: 0
+- 핵심 결과: 단언 **셋**(옮긴 원천의 blob 등식 포함) 전부 통과 · 되돌린 트리 해시 = 원천의 트리 해시 ·
+  하네스 레인은 병합 뒤 값으로 다시 세도 **0**(빈 출력) · 갈음의 증인인 그 SHA 의 `ci` 는 **진행 중**,
+  `vuln-scan` 은 **success**(09:10 KST 관측 — 끝난 결과는 머지 전에 팀장이 확인한다). 축별 수는
+  `rollback.md` 의 실측 표가 정본이다
 
 ## 2026-12-25T23:58Z — 비밀값 어휘 · clean tree(판정 worktree)
 
