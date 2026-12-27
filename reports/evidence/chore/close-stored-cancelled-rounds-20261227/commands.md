@@ -6,7 +6,7 @@
 
 - cmd: `systemctl list-timers 'bidvector-*'` · 도는 unit 수 · 기본 체크아웃의 상태 · 보낼 질의의 blob
 - exit: 0
-- 핵심 결과: 다음 타이머까지 8 시간 · 도는 unit 0 · 체크아웃은 깨끗한 main `2a4dbabc3` · 실패로 남은 unit 1 은 그날 새벽의 개찰 수집이다(이 읽기와 닿지 않는다)
+- 핵심 결과: 다음 타이머까지 8 시간 · 도는 unit 0 · 체크아웃은 깨끗한 main `2a4dbabc3` · 실패로 남은 unit 1 은 그날 새벽의 개찰 수집이다(이 읽기와 닿지 않는다 — 그 실패는 `reports/evidence/m19/19e/commands.md` 의 「관측창 — 2026-12-27」 절이 적는다)
 
 ## 2026-12-27T07:09Z — 운영 읽기 한 번(읽기 통로)
 
