@@ -317,21 +317,28 @@ release 는 `rel-c06c2b0d6c78` 이다. 앞 release(`rel-428164a74412`)와의 사
 
 ## 관측창 — 2026-12-27 (걸음 19E-2 ㉡ · 완료 조건 4)
 
-journal 읽기뿐이다(운영 DB 읽기 0 · 조달청 호출 0). 줄에서 계수 칸만 프로그램으로 뽑았다 — 공고 식별자 · 계정 키 · 낱말은 그
-줄들에 없다(뽑은 줄이 「이름=값」 칸뿐인지 꼴로 단언했다).
+읽기뿐이다 — journal · unit 의 마지막 결과 · 개찰 수집의 그 주 시도 원장(운영 DB 읽기 0 · 조달청 호출 0 · 쓰기 0). 계수 칸만
+프로그램으로 뽑았다(뽑은 줄이 「이름=값」 칸뿐인지 꼴로 단언했다) — 공고 식별자 · 계정 키 · 낱말은 싣지 않는다.
 
 - cmd: `journalctl -u bidvector-requirement-collection.service --since '2026-12-27 08:00' --until '2026-12-27 08:30'` 에서 꼴 줄 · 마침 줄
   - exit: 0
-  - 핵심 결과: 정기 run 08:10 ~ 08:15 · unit 결과 success · 종료 0 · 꼴 줄 `accounts=2 narrowed=1 fullScan=0 admitsNothing=1` · 마침 줄 `candidates=323 pages=5 alreadyStored=40 skipped=0 fetched=283 unavailable=0 collected=283 parsedRows=497 unparsableRows=0 unrepresentable=0 mismatched=0 halted=NONE budgetExhausted=false` — **표지 넷이 섰다**
+  - 핵심 결과: 꼴 줄 `accounts=2 narrowed=1 fullScan=0 admitsNothing=1` · 마침 줄 `candidates=323 pages=5 alreadyStored=40 skipped=0 fetched=283 unavailable=0 collected=283 parsedRows=497 unparsableRows=0 unrepresentable=0 mismatched=0 halted=NONE budgetExhausted=false` — **표지 넷이 섰다**
 - cmd: `journalctl -u bidvector-evaluation-commit.service --since '2026-12-27 07:30' --until '2026-12-27 07:45'` 에서 마침 줄
   - exit: 0
   - 핵심 결과: 07:35 의 run · `scanned=5614` · `candidates=329` · 종료 0
-- 같은 아침의 다른 정기 run(새 release 의 첫 날 · unit 의 마지막 결과로 봤다): 표본 계기 · 공고 수집 · 알림 훑기 · 평가 · 알림 전달 ·
-  인증서 점검은 종료 0 이다. **개찰 수집(00:30)은 종료 1 이다** — 새 주의 첫 run 이고, 그 run 의 시도 원장에 개찰결과 목록 호출 24 회
-  가운데 시간 초과가 11 회다. runbook §15.9 의 「한 주의 첫 run 이 exit 1」 행의 꼴이다(자기 치유 · 쓰기 0 이라고 그 행이 적는다 ·
-  다음 run 이 다시 걷는다). 같은 꼴이 이 반입 앞에도 났다 — 12-20(그 주의 첫 run · `rel-ca535f53f5ae`)에 호출 23 회 가운데 시간
-  초과 10 회로 종료 1 이었고 다음 날의 run 이 이어 돌았다. 실패 경보는 나갔다. 그날의 개찰 승격(05:30)은 확정 표본이 없다는 줄로
-  끝났다(쓰기 0)
+- cmd: `systemctl show bidvector-<unit>.service -p Result -p ExecMainStatus -p ExecMainStartTimestamp` (그 아침의 정기 unit 아홉)
+  - exit: 0
+  - 핵심 결과: 요건 수집은 08:10 에 시작한 정기 run 이고 종료 0 이다. 표본 계기 · 공고 수집 · 알림 훑기 · 평가 · 알림 전달 · 인증서 점검도
+    종료 0. **개찰 수집(00:30)은 종료 1** · 개찰 승격(05:30)은 종료 2(그 unit 이 성공으로 받는 값이다)
+- cmd: 개찰 수집의 그 주 시도 원장(`attempts.jsonl`)을 그 run 의 시간대에서 종류 · 결과별로 센다
+  - exit: 0
+  - 핵심 결과: 새 주의 첫 run 이고 개찰결과 목록 호출 24 회 가운데 시간 초과가 11 회다. journal 의 실패 줄에는 예외의 종류만 남아, 첫
+    확정을 거부하는 두 전제 가운데 어느 것에서 섰는지는 재지 않았다. runbook §15.9 의 「한 주의 첫 run 이 exit 1」 행의 꼴이다(표본
+    미확정 · 다음 run 이 다시 걷는다). 이 반입 앞에도 났다 — 12-20(그 주의 첫 run · `rel-ca535f53f5ae`)에 23 회 가운데 10 회였고
+    다음 날의 run 이 이어 돌았다
+- cmd: `journalctl -u 'bidvector-alert@bidvector-opening-collection.service.service' --since '2026-12-27 00:42' --until '2026-12-27 00:45'`
+  - exit: 0
+  - 핵심 결과: 12-27 의 그 run 에 대한 실패 경보가 00:42:58 에 나갔다(보냈다는 줄 하나)
 
 ## 알려진 제한
 
