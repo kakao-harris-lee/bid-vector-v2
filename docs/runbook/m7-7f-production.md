@@ -4902,7 +4902,9 @@ sudo systemctl disable --now bidvector-sample-gauge.timer
 것이 312, 그 이레에서 하루 유입이 가장 많은 날이 109 였다. 같은 식으로 이틀 ~ 사흘이다. **반입하는
 날(2026-12-26)에 다시 쟀다** — 323 가운데 적히지 않은 것이 283, 그 이레에서 가장 많은 날이 77 이었고 같은 식으로
 이틀째다(두 단면 다 연말의 이레다 — 수는 `reports/evidence/m19/19e/commands.md` 의 「운영 읽기」 절 둘에 있고, 반입 뒤에
-무엇을 기다리는가는 `milestone-19.md` 의 19E 절 완료 조건 4 가 든다). **좁히기 전의 모집단이 며칠에 차는가는 재지 않은 채
+무엇을 기다리는가는 `milestone-19.md` 의 19E 절 완료 조건 4 가 든다). **반입 뒤 첫 정기 run(2026-12-27 08:10)이 후보를 끝까지 걸었다** — 후보 323 ·
+요건이 이미 있는 것 40 · 조회 283 · 적은 것 283 · `unavailable=0` · `budgetExhausted=false` · `halted=NONE` 이고 꼴 줄은
+`accounts=2 narrowed=1 fullScan=0 admitsNothing=1` 이었다(한 run 의 수다 — 그 뒤의 유입과 다음 run 들은 이 문장이 말하지 않는다). **좁히기 전의 모집단이 며칠에 차는가는 재지 않은 채
 끝났다** — 7,037 ÷ 300 은 유입을 빼고 센 수라 그 답이 아니다. 하루 사건은 통과 집합 조사 질의
 (`tools/census/requirement-pass-set-census.sql`)가 이레치를 날별로 낸다(2026-12-25 와 12-26 에 돌렸다) — 좁히지 않은 수의
 새로 수집 · 창으로 미끄러져 듦 · 마감과 통과 집합의 유입 · 마감이다(같은 evidence 절). 아래의 조사 질의는 그 앞의 것이다 — **날을 두고 다시
@@ -4945,7 +4947,7 @@ bash tools/census/run-readonly.sh tools/census/requirement-candidate-census.sql
 
 후보를 전략 통과 집합으로 좁히는 일 — 그래야 하루 몫이 **읽히는 공고**에 쓰인다 — 은 M19/19E 가
 받았다(**2026-12-26 에 반입됐다**: 위의 다섯째 성질과 꼴 줄은 그 뒤의 run 부터 운영에 선다 — 첫 정기 run 은 12-27 08:10
-이다). 남은 것은 반입 뒤의 관측창과 겹침의 뒤 단면이고, `OPEN-17I-CANDIDATE-NARROWING` 의 행이 그 둘을 든다.
+이었고 그 run 에서 「후보를 끝까지 걸었다」는 표지가 섰다 — 위 머리말). 남은 것은 겹침의 뒤 단면이고, `OPEN-17I-CANDIDATE-NARROWING` 의 행이 그것을 든다.
 
 ### 19.1 선행 — 실행 상태 자리 · 서비스 키 (한 번)
 

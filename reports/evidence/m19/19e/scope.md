@@ -189,5 +189,9 @@ rollback: 정본은 이 디렉터리의 `rollback.md` 다(계약 갱신 G-7) —
 - **G-10 (19E-2 가 만지는 파일).** `milestone-19.md` · 이 디렉터리의 `commands.md` 와 이 파일 · `reports/evidence/m19/19e1/scope.md` ·
   `docs/runbook/m7-7f-production.md` 의 §19 · `docs/discovery/capability-map.md` 의 `OPEN-17I-CANDIDATE-NARROWING` 행이다. 위 in_scope 는
   19E-0 의 것이라 runbook 과 capability-map 이 없다 — 완료 조건 6 이 그 둘을 이 걸음에 넣는다.
+- **G-11 (관측창의 기록 · 2026-12-27).** 완료 조건 4 의 관측은 journal 읽기뿐이다(운영 DB 읽기 · 조달청 호출 0). 만지는 것은
+  `milestone-19.md`(완료 조건 4 의 「관측창의 결과」와 그것을 가리키는 세 문장) · runbook §19 의 산문 두 자리 · `docs/discovery/capability-map.md` 의
+  그 행 · 이 디렉터리의 `commands.md` 와 이 파일이다. 코드 · 질의 · unit 은 한 줄도 고치지 않는다. 되돌림은 G-10 과 같다(머지 전에는
+  브랜치를 버리고 머지 뒤에는 그 PR 의 머지 커밋을 revert 한다).
 - **되돌림.** 문서뿐이다. 머지 전에는 브랜치를 버리고, 머지 뒤에는 그 PR 의 머지 커밋을 revert 한다. 운영 반입의 되돌림은 문서가
   아니라 앞 release 로 다시 반입하는 것이다(`commands.md` 의 「운영 반입」 절).
