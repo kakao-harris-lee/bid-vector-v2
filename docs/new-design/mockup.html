@@ -1,0 +1,283 @@
+<!DOCTYPE html>\n<html lang="ko"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>bid-vector 모바일 퍼스트 리디자인 v2</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<style>
+:root{
+ --paper:#FAF7F2; --card:#FFFFFF; --ink:#1C1A17; --ink2:#6B655C; --ink3:#A79E90;
+ --line:#E9E3D8; --line2:#F2EDE4;
+ --stamp:#D64533; --stamp-bg:#FBEBE8;
+ --ok:#3E7C4F; --ok-bg:#EBF3EC;
+ --hold:#A8741A; --hold-bg:#FAF1DE;
+ --nav-off:#B4AB9C;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+body{background:#EFEBE3;color:var(--ink);font-family:'Pretendard Variable',Pretendard,-apple-system,'Malgun Gothic',sans-serif;line-height:1.55;font-size:15px;-webkit-font-smoothing:antialiased}
+.doc{max-width:1240px;margin:0 auto;padding:48px 20px 120px}
+.kicker{font-size:12px;font-weight:700;letter-spacing:.14em;color:var(--stamp)}
+h1{font-size:30px;font-weight:800;margin:6px 0 10px;letter-spacing:-0.02em}
+.lede{color:var(--ink2);max-width:660px;font-size:15px}
+h2{font-size:20px;font-weight:800;margin:0 0 6px;letter-spacing:-0.01em}
+.sub{color:var(--ink2);font-size:14px;margin-bottom:18px;max-width:640px}
+section{margin-top:52px}
+.diff{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:18px}
+.diff .col{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px 20px}
+.diff .col h3{font-size:13px;font-weight:800;letter-spacing:.06em;margin-bottom:10px}
+.diff .col.old h3{color:var(--ink3)}
+.diff .col.new h3{color:var(--stamp)}
+.diff li{font-size:13.5px;color:var(--ink2);margin:6px 0 6px 16px}
+.diff li b{color:var(--ink)}
+.phones{display:flex;gap:20px;flex-wrap:wrap;align-items:flex-start}
+.ph-col{display:flex;flex-direction:column;gap:10px}
+.ph-cap{font-size:13px;font-weight:700;color:var(--ink2);text-align:center;max-width:358px}
+.ph-cap span{display:block;font-weight:400;font-size:12px;color:var(--ink3)}
+.phone{width:358px;height:780px;background:var(--paper);border:10px solid #161412;border-radius:44px;overflow:hidden;position:relative;box-shadow:0 18px 50px rgba(28,26,23,.18)}
+.screen{height:100%;overflow-y:auto;scrollbar-width:none;position:relative}
+.screen::-webkit-scrollbar{display:none}
+.appbar{position:sticky;top:0;background:rgba(250,247,242,.92);backdrop-filter:blur(10px);padding:14px 18px 10px;z-index:5;border-bottom:1px solid var(--line2)}
+.appbar .top{display:flex;justify-content:space-between;align-items:center}
+.logo{font-weight:800;font-size:16px;letter-spacing:-0.01em}
+.logo em{color:var(--stamp);font-style:normal}
+.bell{width:38px;height:38px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:flex;align-items:center;justify-content:center;position:relative}
+.bell .dot{position:absolute;top:8px;right:9px;width:7px;height:7px;background:var(--stamp);border-radius:50%}
+.greet{padding:14px 18px 4px}
+.greet .h{font-size:21px;font-weight:800;letter-spacing:-0.02em;line-height:1.35}
+.greet .h em{color:var(--stamp);font-style:normal}
+.greet .s{font-size:13px;color:var(--ink2);margin-top:4px}
+.obanner{margin:12px 18px 0;background:var(--ink);color:#fff;border-radius:14px;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.obanner .t{font-size:13.5px;font-weight:700;line-height:1.4}
+.obanner .t small{display:block;font-weight:400;color:#C9C2B6;font-size:11.5px;margin-top:2px}
+.obanner .go{flex:none;background:var(--stamp);color:#fff;font-size:12.5px;font-weight:800;padding:9px 13px;border-radius:9px}
+.obanner .track{height:4px;background:rgba(255,255,255,.18);border-radius:2px;margin-top:8px;overflow:hidden}
+.obanner .track i{display:block;height:100%;width:29%;background:var(--stamp)}
+.chips{display:flex;gap:7px;overflow-x:auto;padding:12px 18px;scrollbar-width:none}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:13px;color:var(--ink2);display:flex;align-items:center;gap:4px;font-weight:600}
+.chip.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.list{padding:4px 14px 90px}
+.mcard{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:12px;position:relative}
+.mcard .row1{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.mtitle{font-size:16.5px;font-weight:700;line-height:1.4;letter-spacing:-0.01em;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.mmeta{font-size:12.5px;color:var(--ink2);margin-top:5px}
+.mmeta b{color:var(--ink);font-weight:600}
+.mamt{margin-top:10px;display:flex;align-items:baseline;gap:8px}
+.mamt strong{font-size:21px;font-weight:800;letter-spacing:-0.01em;font-variant-numeric:tabular-nums}
+.mamt span{font-size:11.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.qline{display:flex;gap:10px;margin-top:10px;font-size:12.5px;font-weight:600}
+.qline .y{color:var(--ok)} .qline .q{color:var(--hold)} .qline .x{color:var(--ink3)}
+.mcta{margin-top:14px;display:flex;gap:8px}
+.btn{border:0;font-family:inherit;font-weight:700;cursor:pointer;border-radius:12px}
+.btn-fill{flex:1;height:48px;background:var(--ink);color:#fff;font-size:15px}
+.btn-fill.red{background:var(--stamp)}
+.btn-line{height:48px;padding:0 16px;background:transparent;border:1.5px solid var(--line);color:var(--ink2);font-size:14px}
+.ddstamp{flex:none;border:2px solid var(--stamp);color:var(--stamp);border-radius:8px;padding:5px 9px;text-align:center;font-weight:800;transform:rotate(-3deg);line-height:1.15;background:#FFF7F6}
+.ddstamp .d{font-size:15px;letter-spacing:-0.01em}
+.ddstamp .t{font-size:9.5px;font-weight:700}
+.ddstamp.calm{border-color:var(--ink3);color:var(--ink3);background:transparent;transform:rotate(-2deg)}
+.ddstamp.warn2{border-color:var(--hold);color:var(--hold);background:#FFFBF3}
+.qbadge{font-size:11px;font-weight:700;padding:3px 9px;border-radius:6px;display:inline-flex;align-items:center;gap:3px}
+.qbadge.ok{background:var(--ok-bg);color:var(--ok)}
+.qbadge.hold{background:var(--hold-bg);color:var(--hold)}
+.qbadge.off{background:#F0ECE4;color:var(--ink3)}
+.card-off{opacity:.6}
+.tabbar{position:absolute;left:0;right:0;bottom:0;background:rgba(255,255,255,.96);backdrop-filter:blur(12px);border-top:1px solid var(--line);display:flex;padding:6px 4px 18px;z-index:6}
+.tab{flex:1;display:flex;flex-direction:column;align-items:center;gap:3px;padding-top:6px;color:var(--nav-off);font-size:10px;font-weight:600;position:relative}
+.tab.on{color:var(--ink)}
+.tab .bdg{position:absolute;top:-4px;right:calc(50% - 18px);background:var(--stamp);color:#fff;font-size:9px;font-weight:800;min-width:16px;height:16px;border-radius:8px;display:flex;align-items:center;justify-content:center;padding:0 4px}
+.ws-hero{padding:18px}
+.ws-hero .qt{display:flex;gap:6px;margin-bottom:10px}
+.ws-title{font-size:19px;font-weight:800;line-height:1.4;letter-spacing:-0.01em}
+.count-box{margin:14px 18px 0;background:var(--stamp-bg);border:1.5px solid rgba(214,69,51,.35);border-radius:14px;padding:14px 16px;display:flex;justify-content:space-between;align-items:center}
+.count-box .l{font-size:12px;font-weight:700;color:var(--stamp)}
+.count-box .n{font-size:24px;font-weight:800;color:var(--stamp);font-variant-numeric:tabular-nums}
+.count-box .s{font-size:10.5px;color:var(--ink2);text-align:right}
+.opt3{margin:14px 18px 0}
+.opt3 .h{font-size:13px;font-weight:800;margin-bottom:8px}
+.opt3 .h small{font-weight:400;color:var(--ink3)}
+.optc{background:var(--card);border:1.5px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px;display:flex;align-items:center;gap:12px}
+.optc.rec{border-color:var(--stamp);box-shadow:0 0 0 3px rgba(214,69,51,.08)}
+.optc .nm{flex:1}
+.optc .nm .t{font-size:14px;font-weight:800}
+.optc .nm .t em{font-style:normal;font-size:10px;color:var(--stamp);font-weight:800;vertical-align:2px}
+.optc .nm .d{font-size:11.5px;color:var(--ink2);margin-top:2px}
+.optc .v{text-align:right}
+.optc .v .p{font-size:17px;font-weight:800;font-variant-numeric:tabular-nums}
+.optc .v .r{font-size:10.5px;color:var(--ink3);font-variant-numeric:tabular-nums}
+.ws-cta{position:absolute;left:0;right:0;bottom:0;padding:12px 18px 26px;background:linear-gradient(to top, var(--paper) 75%, transparent);z-index:6}
+.disc{padding:10px 18px 0;font-size:11px;color:var(--ink3)}
+.res-stamp{margin:26px auto 0;width:130px;height:130px;border:3.5px solid var(--stamp);border-radius:14px;transform:rotate(-6deg);display:flex;flex-direction:column;align-items:center;justify-content:center;color:var(--stamp);background:#FFF8F7}
+.res-stamp .b{font-size:34px;font-weight:800;letter-spacing:.1em}
+.res-stamp .s{font-size:11px;font-weight:700;margin-top:2px}
+.res-card{margin:20px 18px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px}
+.res-card .t{font-size:15px;font-weight:700}
+.res-grid{display:flex;margin-top:14px}
+.res-grid > div{flex:1;text-align:center}
+.res-grid .n{font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+.res-grid .l{font-size:11px;color:var(--ink2)}
+.res-grid .win{color:var(--stamp)}
+.tok{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
+.tk{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.tk i{display:block;height:48px}
+.tk div{padding:9px 12px;font-size:12px}
+.tk b{display:block;font-size:13px}
+.tk span{color:var(--ink3);font-variant-numeric:tabular-nums}
+.bp{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.bp .b{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-size:13px}
+.bp .b b{display:block;font-size:14px}
+.bp .b span{color:var(--ink2);font-size:12px}
+.note{font-size:12px;color:var(--ink3);margin-top:10px}
+</style>
+<link rel="icon" href="/favicon.ico"></head>
+<body>
+<div class="doc">
+
+<header>
+<div class="kicker">BID-VECTOR REDESIGN · V2 · MOBILE FIRST</div>
+<h1>모바일 퍼스트 리디자인 — 「낙찰 도장」 컨셉</h1>
+<p class="lede">소상공인 사장님은 현장에서 폰으로 봅니다. v1(다크+청록+카드)은 요즘 AI가 뽑는 관리자 대시보드의 전형이라 서비스 얼굴이 안 남습니다. v2는 “입찰 공고문과 낙찰 통지서”라는 도메인 자체를 시각 언어로 씁니다 — 종이색 배경, 잉크 타이포, 그리고 급한 공고에 찍히는 <b style="color:var(--stamp)">빨간 도장</b>.</p>
+</header>
+
+<section>
+<h2>왜 v1은 평범했고, v2는 무엇이 다른가</h2>
+<div class="diff">
+<div class="col old"><h3>V1 — GENERIC</h3>
+<li>다크 배경 + 청록 액센트 + 둥근 카드 = 어디서나 본 AI 대시보드 문법</li>
+<li>상태마다 다른 색 배지 5종 — 색이 많아 오히려 신호가 안 보임</li>
+<li>데스크톱 880px 컬럼 기준 — 모바일은 나중 문제</li>
+<li>D-day가 작은 텍스트 — 가장 급한 정보가 가장 약함</li>
+</div>
+<div class="col new"><h3>V2 — BID-VECTOR ONLY</h3>
+<li><b>종이 + 잉크 + 도장 3요소만</b> — 색은 빨강(긴급)·초록(적합)·먹(나머지) 3개로 절제</li>
+<li><b>도장 모티프</b> — 마감 임박·낙찰에 찍히는 빨간 인장이 곧 브랜드</li>
+<li><b>375px부터 설계</b> — 하단 탭바, 48px 버튼, 엄지 영역 CTA</li>
+<li><b>카드 = 한 장의 공고문</b> — 큰 금액, 두 줄 제목, 종이 위 먹글씨</li>
+</div>
+</div>
+</section>
+
+<section>
+<h2>핵심 화면 — 375px 실물 크기</h2>
+<p class="sub">각 프레임 안은 스크롤됩니다. 왼쪽부터 ① 오늘의 공고 ② 공고 워크시트(투찰가 3안) ③ 결과 확인(낙찰 도장).</p>
+<div class="phones">
+
+<div class="ph-col">
+<div class="phone"><div class="screen">
+<div class="appbar"><div class="top"><span class="logo">bid<em>-</em>vector</span><span class="bell"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#1C1A17" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg><span class="dot"></span></span></div></div>
+<div class="greet"><div class="h">오늘 마감 <em>3건</em>,<br>지금 볼 공고 28건</div><div class="s">12월 8일 월요일 · 09:35 기준</div></div>
+<div class="obanner"><div style="flex:1"><div class="t">자격 판정이 아직 꺼져 있어요<small>면허·시평액 2개만 입력하면 맞는 공고만 골라드려요</small><div class="track"><i></i></div></div></div><span class="go">2개 입력</span></div>
+<div class="chips"><span class="chip on">전체</span><span class="chip">서울·경기</span><span class="chip">5억 이하</span><span class="chip">오늘 마감</span><span class="chip">전기</span></div>
+<div class="list">
+<div class="mcard">
+<div class="row1"><div style="min-width:0"><span class="qbadge ok">✓ 자격 적합</span><div class="mtitle" style="margin-top:8px">영림초 수배전 및 환기개선 전기공사</div><div class="mmeta">서울남부교육지원청 · <b>서울</b></div></div><div class="ddstamp"><div class="d">오늘</div><div class="t">10:00 마감</div></div></div>
+<div class="mamt"><strong>1억 586만</strong><span>105,868,000원</span></div>
+<div class="qline"><span class="y">✓ 지역</span><span class="y">✓ 실적</span><span class="y">✓ 시평액</span></div>
+<div class="mcta"><button class="btn btn-fill red">입찰함에 담기</button></div>
+</div>
+<div class="mcard">
+<div class="row1"><div style="min-width:0"><span class="qbadge hold">? 판정 보류</span><div class="mtitle" style="margin-top:8px">초월고 고교학점제 운영을 위한 교실 공간 확충 공사</div><div class="mmeta">경기고양교육지원청 · <b>경기</b></div></div><div class="ddstamp warn2"><div class="d">D-2</div><div class="t">12-10 14:00</div></div></div>
+<div class="mamt"><strong>5억 1,267만</strong><span>512,673,000원</span></div>
+<div class="qline"><span class="y">✓ 지역</span><span class="q">? 실적</span><span class="q">? 시평액</span></div>
+<div class="mcta"><button class="btn btn-fill">담기</button><button class="btn btn-line">판정 조건</button></div>
+</div>
+<div class="mcard">
+<div class="row1"><div style="min-width:0"><span class="qbadge ok">✓ 자격 적합</span><div class="mtitle" style="margin-top:8px">2027년 가로등 정비공사(연간단가)</div><div class="mmeta">서울 금천구 · <b>서울</b></div></div><div class="ddstamp calm"><div class="d">D-5</div><div class="t">12-13 11:00</div></div></div>
+<div class="mamt"><strong>2억 6,466만</strong><span>264,664,000원</span></div>
+<div class="qline"><span class="y">✓ 지역</span><span class="y">✓ 실적</span><span class="y">✓ 시평액</span></div>
+<div class="mcta"><button class="btn btn-fill">담기</button></div>
+</div>
+<div class="mcard card-off">
+<div class="row1"><div style="min-width:0"><span class="qbadge off">취소된 공고</span><div class="mtitle" style="margin-top:8px;color:var(--ink2)">(취소공고) 새만금 스마트 수변도시 1공구 전기공사</div><div class="mmeta">새만금개발공사 · 전북</div></div></div>
+</div>
+</div>
+<div class="tabbar">
+<div class="tab on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M8 2v4M16 2v4M3 9h18"></path></svg>오늘</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>입찰함<span class="bdg">3</span></div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M7 14l4-4 4 3 5-6"></path></svg>결과</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>알림</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.6 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.6-1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1-.1a2 2 0 1 1 2.8 2.8h0a1.7 1.7 0 0 0 1.9.3h0a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5h0a1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9v0a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"></path></svg>설정</div>
+</div>
+</div></div>
+<div class="ph-cap">① 오늘의 공고<span>요약 인사 → 온보딩 배너 → 칩 필터 → 카드</span></div>
+</div>
+
+<div class="ph-col">
+<div class="phone"><div class="screen">
+<div class="appbar"><div class="top"><span style="font-size:15px;color:var(--ink2)">‹ 입찰함</span><span class="logo">공고 워크시트</span><span style="width:38px"></span></div></div>
+<div class="ws-hero">
+<div class="qt"><span class="qbadge ok">✓ 자격 적합</span><span class="qbadge off">R26BK01857300</span></div>
+<div class="ws-title">영림초 수배전 및 환기개선 전기공사</div>
+<div class="mmeta" style="margin-top:6px">서울남부교육지원청 · 기초금액 105,868,000원 · 하한율 87.745%</div>
+</div>
+<div class="count-box"><div><div class="l">투찰 마감까지</div><div class="n">2시간 14분</div></div><div class="s">2026-12-08<br>10:00 KST</div></div>
+<div class="opt3"><div class="h">추천 투찰가 3안 <small>· 참고값, 최종은 사장님이 확정</small></div>
+<div class="optc"><div class="nm"><div class="t">낙찰 우선</div><div class="d">하한 +0.02%p · 안전하게 따내는 값</div></div><div class="v"><div class="p">92,905,000</div><div class="r">87.77%</div></div></div>
+<div class="optc rec"><div class="nm"><div class="t">균형안 <em>추천</em></div><div class="d">하한 +0.31%p · 유사 공고 낙찰 하한 평균 반영</div></div><div class="v"><div class="p">93,210,000</div><div class="r">88.05%</div></div></div>
+<div class="optc"><div class="nm"><div class="t">이윤 우선</div><div class="d">하한 +0.76%p · 낙찰 확률은 낮아져요</div></div><div class="v"><div class="p">93,680,000</div><div class="r">88.50%</div></div></div>
+</div>
+<div class="disc">택 하면 금액이 복사됩니다. 나라장터에서 직접 제출하며, 이 앱이 대신 제출하지 않습니다.</div>
+<div style="height:90px"></div>
+<div class="ws-cta"><button class="btn btn-fill red" style="width:100%">균형안 93,210,000원 복사</button></div>
+</div></div>
+<div class="ph-cap">② 공고 워크시트<span>카운트다운 → 3안 선택 → 하단 고정 복사 CTA</span></div>
+</div>
+
+<div class="ph-col">
+<div class="phone"><div class="screen">
+<div class="appbar"><div class="top"><span class="logo">결과 확인</span><span style="font-size:12px;color:var(--ink2)">이번 달</span></div></div>
+<div class="res-stamp"><div class="b">낙 찰</div><div class="s">2026-12-05 · 성남초 전기공사</div></div>
+<div class="res-card"><div class="t">이번 달 성적</div>
+<div class="res-grid"><div><div class="n">5</div><div class="l">투찰</div></div><div><div class="n win">1</div><div class="l">낙찰</div></div><div><div class="n">3</div><div class="l">패찰</div></div><div><div class="n">1</div><div class="l">개찰 대기</div></div></div>
+<div style="margin-top:14px;border-top:1px dashed var(--line);padding-top:12px;font-size:12.5px;color:var(--ink2)">내 투찰가는 하한보다 평균 <b style="color:var(--ink)">+0.42%p</b> — 비슷한 공고 낙찰가는 평균 +0.35%p예요.</div>
+</div>
+<div class="list" style="padding-top:4px">
+<div class="mcard"><div class="row1"><div style="min-width:0"><span class="qbadge ok">낙찰</span><div class="mtitle" style="margin-top:8px">성남초 공간재구조화 전기공사</div><div class="mmeta">내 투찰가 92,905,000원 · 하한 +0.31%p</div></div><div class="ddstamp"><div class="d">낙찰</div><div class="t">12-05</div></div></div></div>
+<div class="mcard"><div class="row1"><div style="min-width:0"><span class="qbadge off">패찰</span><div class="mtitle" style="margin-top:8px">문남초 냉난방시설 개선 전기공사</div><div class="mmeta">내 투찰가 하한 +0.61%p · 낙찰가는 +0.28%p</div></div><div class="ddstamp calm"><div class="d">패찰</div><div class="t">12-03</div></div></div></div>
+</div>
+<div class="tabbar">
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"></rect><path d="M8 2v4M16 2v4M3 9h18"></path></svg>오늘</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path></svg>입찰함</div>
+<div class="tab on"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 3v18h18"></path><path d="M7 14l4-4 4 3 5-6"></path></svg>결과</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"></path><path d="M13.7 21a2 2 0 0 1-3.4 0"></path></svg>알림</div>
+<div class="tab"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1"></path></svg>설정</div>
+</div>
+</div></div>
+<div class="ph-cap">③ 결과 확인<span>낙찰 도장 → 한눈 성적 → 건별 히스토리</span></div>
+</div>
+
+</div>
+</section>
+
+<section>
+<h2>반응형 규칙 (현재 사이트는 미디어쿼리 0개)</h2>
+<div class="bp">
+<div class="b"><b>~ 767px · 폰</b><span>1열 카드 · 하단 탭바 · 칩 가로 스크롤 · CTA 48px</span></div>
+<div class="b"><b>768 ~ 1023px · 태블릿</b><span>카드 2열 · 탭바 유지 · 필터 펼침</span></div>
+<div class="b"><b>1024px ~ · 데스크톱</b><span>좌측 내비 + 카드 2열 그리드 · 워크시트는 2단(정보/3안)</span></div>
+</div>
+</section>
+
+<section>
+<h2>디자인 토큰</h2>
+<div class="tok">
+<div class="tk"><i style="background:#FAF7F2;border-bottom:1px solid var(--line)"></i><div><b>종이 · 배경</b><span>#FAF7F2</span></div></div>
+<div class="tk"><i style="background:#FFFFFF;border-bottom:1px solid var(--line)"></i><div><b>카드</b><span>#FFFFFF · border #E9E3D8</span></div></div>
+<div class="tk"><i style="background:#1C1A17"></i><div><b>잉크 · 본문/기본버튼</b><span>#1C1A17</span></div></div>
+<div class="tk"><i style="background:#D64533"></i><div><b>도장 · 긴급/낙찰/핵심CTA</b><span>#D64533</span></div></div>
+<div class="tk"><i style="background:#3E7C4F"></i><div><b>적합</b><span>#3E7C4F · bg #EBF3EC</span></div></div>
+<div class="tk"><i style="background:#A8741A"></i><div><b>보류</b><span>#A8741A · bg #FAF1DE</span></div></div>
+<div class="tk"><i style="background:#6B655C"></i><div><b>보조 텍스트</b><span>#6B655C (대비 5.9:1)</span></div></div>
+<div class="tk"><i style="background:#A79E90"></i><div><b>비활성</b><span>#A79E90 · 큰 텍스트 전용</span></div></div>
+</div>
+<p class="note">서체 Pretendard Variable · 인사 21/800 · 카드 제목 16.5/700 (2줄 클램프) · 금액 21/800 tabular-nums · 본문 14 · 캡션 11~12.5<br>
+터치: 버튼 48px · 칩 36px · 탭바 56px+safe-area · 카드 전체가 탭 영역 · 라이트 테마 기본, 색 대비 전부 AA(4.5:1) 이상 · 다크는 선택 테마로 후순위</p>
+</section>
+
+<section>
+<h2>이 컨셉이 작동하는 이유</h2>
+<p class="sub" style="max-width:700px">“도장”은 입찰 업계 사장님들이 매일 보는 기호입니다. 마감 임박 공고에 빨간 도장이 찍히고, 낙찰되면 결과 화면에 크게 「낙찰」 도장이 찍히는 순간이 이 서비스만의 기억점이 됩니다. 기능적 정직함(v1에서 지적한 강점)은 그대로 두고, 옷만 서비스의 것으로 갈아입히는 방향입니다.</p>
+</section>
+
+</div>
+
+<a href="blob:https://example.com/392196d9-a1df-4ad9-8e0a-5f51b6d10834" download="REDESIGN-PLAN.md"></a></body></html>
