@@ -31,11 +31,20 @@
 
 | # | 변이 | numstat | 명령 | exit | 붉은 자리 |
 | --- | --- | --- | --- | --- | --- |
-| ① | 결과 화면에서 배너를 뺀다 | 0/1 | 여정 `onboarding-banner.spec.ts` | 1 | `getByTestId('screen-results').getByTestId('onboarding-banner')` 기대 1 · 받음 0 |
-| ② | 설정 화면(주 탭 아님)에 배너를 넣는다 | 2/0 | 여정 `onboarding-banner.spec.ts` | 1 | `settings: 배너가 설 자리가 아니다` — 기대 0 |
+| ① | 결과 화면에서 배너를 뺀다 | 0/1 | 여정 `onboarding-banner.spec.ts` | 1 | `1280x720 results: 화면 안의 배너` — 기대 1 · 받음 0 |
+| ② | 설정 화면(주 탭 아님)에 배너를 넣는다 | 2/0 | 여정 `onboarding-banner.spec.ts` | 1 | `1280x720 settings: 배너가 설 자리가 아니다` — 기대 0 · 받음 1 |
 | ③ | 폭 목록에서 360 을 뺀다 | 0/1 | 여정 `touch-target` · `layout-rails` | 1 | 두 spec 의 「실제로 돈 폭」 등식이 함께 붉다 |
 | ④ | 「잠정 1위」의 둘째 행동을 `primary` 로 되돌린다 | 1/1 | `npx vitest run src/screens/BidBoxCard.test.tsx` | 1 | 채운 어조 수 `1` → `2` |
 | ⑤ | 행동 줄의 표지를 지운다 | 1/1 | `npx vitest run src/screens/BidBoxCard.test.tsx` | 1 | 2 failed — 행동 줄의 유무가 전수 「없음」이 되고, 비공허 탐침이 그 표지를 찾지 못한다 |
+| ⑥ | 배너를 **좁은 폭에서 숨긴다**(`hidden md:flex`) | 1/1 | 여정 `onboarding-banner.spec.ts` | 1 | `360x800 home: 배너가 DOM 에는 있으나 보이지 않는다` — `Received: hidden` |
+| ⑦ | 알림 · 결과에서만 숨긴다(상자로 감싼다) | 3/1 ×2 | 여정 `onboarding-banner.spec.ts` | 1 | `1280x720 results: … 보이지 않는다` |
+| ⑧ | 360 을 **세기만 하고 재지 않는다** | 1/0 | 여정 `touch-target.spec.ts` | 1 | `어떤 폭에서 화면을 하나도 재지 않았다` |
+| ⑨ | 한 폭에서 경계 컨트롤을 세지 않는다 | 1/1 | 여정 `touch-target.spec.ts` | 1 | `어떤 폭에서 … 거의 보지 못했다` — `+ "360x800: 0"` |
+
+⑥ ~ ⑨ 는 수정 라운드가 **술어를 바꾼 자리**의 양성 대조다(그 자리가 앞 판에서 비어 있었다는 것이
+판정 둘의 지적이었다 — 실측: ⑥ 은 앞 판의 여정 전건에서 58 passed 였다). ① ~ ③ 은 그 술어를
+고친 spec 에 걸리므로 **이 head 에서 다시 쟀다**(위 표가 다시 잰 판이다). ④ · ⑤ 는 단위 층이라
+그대로다.
 
 **② 는 첫 판이 초록이었다.** 넣은 자리가 설정 화면의 **로그아웃 얼굴 가지**(여정에서 서지 않는
 분기)여서, 줄은 바뀌었으나 그린 것이 없어 **거동이 0** 이었다. 실제 뿌리에 다시 넣어 붉은 것을
@@ -56,7 +65,7 @@
 | `npm run gate:boundary-canary` | 0 | |
 | `npm run test:e2e` | 0 | **41 passed** |
 | `~/.local/bin/bv-build.sh ./gradlew --no-daemon :app:bootJar` | 0 | BUILD SUCCESSFUL |
-| `npm run test:e2e:journey` | 0 | **58 passed**(전건 — 고른 spec 이 아니다) |
+| `npm run test:e2e:journey` | 0 | **58 passed**(전건 — 고른 spec 이 아니다) · 배너 spec 7.4초(폭 하나를 더 도는 값 ≈ +2.7초) |
 | `~/.local/bin/bv-build.sh ./gradlew --no-daemon cpdCheckObserved --rerun` | 0 | BUILD SUCCESSFUL |
 | `python3 tools/duplication-ratchet.py` | 0 | 세 축이 한도 안이다(web 축 한도 0 그대로) |
 
@@ -70,7 +79,18 @@
 화면 간격). 데스크톱은 결과 +96 · 알림 +17 이고, 뷰포트 높이로 잘리는 두 장은 그대로다. 홈이
 함께 자란 까닭과 둘째 행동이 이 열여섯 장에 찍히지 않는 까닭은 그 커밋의 메시지가 든다.
 
-## 5. evidence 커밋 뒤
+## 5. clean-tree 판정과 양성 대조
+
+마지막 산출물 커밋에서 쟀다. 절삭은 **비파괴**다(`head -n <원래 줄 수>`) — `git checkout --` 을
+쓰지 않는다(미커밋 산출물을 함께 지운다).
+
+| 걸음 | 명령 | 결과 |
+| --- | --- | --- |
+| ① 판정 | `git status --porcelain -- <in_scope 개별 인자>` | **빈 출력** |
+| ② 양성 대조 | in_scope 파일 하나 끝에 한 줄을 심는다 | ` M web/e2e/journey/screens.ts` — 잡힌다 |
+| ③ 되돌림 | `head -n 205` 로 절삭 | 다시 **빈 출력**(전수도 빈다) |
+
+## 6. evidence 커밋 뒤
 
 | 명령 | exit | 핵심 결과 |
 | --- | --- | --- |
