@@ -4,7 +4,8 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { BidCase } from '../api/queries';
-import { ACTION_INPUT, EXIT_FROM_STATES, exitsOf } from '../display/bidBoxDisplay';
+import { BUTTON_SIZES, BUTTON_TONES, controlClass, FILLED_TONE, type ButtonTone } from '../components/Button';
+import { ACTION_INPUT, BID_BOX_ACTION, bidBoxActionOf, EXIT_FROM_STATES, exitsOf } from '../display/bidBoxDisplay';
 import { BID_CASE_STATE_DISPLAY, type BidCaseState } from '../display/caseDisplay';
 
 import { BidBoxCard, type ActionPayload } from './BidBoxCard';
@@ -443,5 +444,107 @@ describe('담은 건이 보이는 공고의 취소와 더 높은 차수', () => 
     expect(screen.getByTestId(`higher-round-${CASE_ID}-link`).getAttribute('href')).toBe(
       '/notices/SYN-19C%2FROUNDS/002',
     );
+  });
+});
+
+/**
+ * **한 묶음에 채운 어조 하나**(M18/18R-4 · 계약 D-5 · E-5).
+ *
+ * 앞 판은 「잠정 1위」에서 두 행동이 **둘 다 채운 어조**로 섰다 — 무엇이 다음 걸음인지 카드가
+ * 말하지 못하는 자리다. 그 자리를 **상태 전수의 등식**으로 닫는다.
+ *
+ * 세 가지를 조심한다.
+ *
+ *  ⓐ **어조를 클래스 글자로 가르지 않는다** — 네 어조가 모두 바탕색을 쥐어(`bg-card` 도 바탕색이다)
+ *    포함으로는 갈리지 않는다. 컨트롤의 **클래스 토큰 집합**을 `controlClass` 가 내는 것과 등식으로
+ *    맞대 어조를 읽고, **어느 어조와도 맞지 않으면 붉다**(모르는 것을 0 으로 세지 않는다).
+ *  ⓑ **묶음은 표지로 집는다** — 자식 차례로 집으면 공고 차수 줄이 서는 건에서 한 칸 밀린다.
+ *  ⓒ **하한이 아니라 등식이다** — 「하나 이하」로 두면 0 도 지나가고, 행동이 통째로 사라진 카드가
+ *    초록이 된다.
+ *
+ * 상태 집합은 **행동 표의 키**에서 유도한다(손 목록이 아니다). 링크 꼴과 버튼 꼴이 같은 길로
+ * 어조를 낸다는 것은 착수 실측이 확인했다 — 둘 다 이 등식의 모집단에 든다.
+ */
+describe('행동 줄의 어조 (M18/18R-4 · D-5)', () => {
+  /** 어조·크기 한 쌍이 내는 토큰 집합 → 어조. `w-full` 은 폭이라 어조가 아니다. */
+  const TONE_BY_TOKENS = new Map<string, ButtonTone>(
+    BUTTON_TONES.flatMap((tone) =>
+      BUTTON_SIZES.flatMap((size) =>
+        [controlClass(tone, size), `${controlClass(tone, size)} w-full`].map(
+          (className) => [[...new Set(className.split(/\s+/u))].sort().join(' '), tone] as const,
+        ),
+      ),
+    ),
+  );
+
+  function toneOf(element: Element, where: string): ButtonTone {
+    const key = [...new Set((element.getAttribute('class') ?? '').split(/\s+/u).filter((one) => one !== ''))]
+      .sort()
+      .join(' ');
+    const tone = TONE_BY_TOKENS.get(key);
+    // **모르는 꼴은 붉다**: 어조 표를 거치지 않고 그린 컨트롤이 0 으로 세어지면 이 등식이 공허해진다.
+    expect(tone, `${where}: 어조 표의 어느 꼴과도 맞지 않는다 — class="${element.getAttribute('class') ?? ''}"`,
+    ).toBeDefined();
+    return tone!;
+  }
+
+  it('어조 표를 실제로 읽었다 — 빈 표는 아래 등식을 공허하게 만든다', () => {
+    expect(BUTTON_TONES.length).toBeGreaterThan(1);
+    expect(BUTTON_TONES.filter((tone) => FILLED_TONE[tone]).length).toBeGreaterThan(0);
+    expect(BUTTON_TONES.filter((tone) => !FILLED_TONE[tone]).length).toBeGreaterThan(0);
+    // 상태 전수가 비면 루프가 돌지 않는다.
+    expect(Object.keys(BID_BOX_ACTION).length).toBeGreaterThan(5);
+  });
+
+  it('상태 전수 — 행동 줄의 유무와 채운 어조의 수가 표와 등식이다', () => {
+    const rowPresence: string[] = [];
+    const expectedPresence: string[] = [];
+    const filledCount: string[] = [];
+    const expectedFilled: string[] = [];
+
+    for (const state of Object.keys(BID_BOX_ACTION) as readonly BidCaseState[]) {
+      const row = bidBoxActionOf(state);
+      renderCard(state);
+      const actions = screen.queryByTestId(`case-actions-${CASE_ID}`);
+
+      rowPresence.push(`${state}: ${actions === null ? '없음' : '있음'}`);
+      expectedPresence.push(`${state}: ${row.primary === null && row.secondary === null ? '없음' : '있음'}`);
+
+      const tones =
+        actions === null
+          ? []
+          : [...actions.querySelectorAll('button, a')].map((one) => toneOf(one, `${state} 의 행동 줄`));
+      filledCount.push(`${state}: ${tones.filter((tone) => FILLED_TONE[tone]).length}`);
+      expectedFilled.push(`${state}: ${row.primary === null ? 0 : 1}`);
+      cleanup();
+    }
+
+    expect(rowPresence, '행동 줄의 유무').toStrictEqual(expectedPresence);
+    expect(filledCount, '행동 줄의 채운 어조 수').toStrictEqual(expectedFilled);
+  });
+
+  it('잠정 1위 — 두 행동이 각각 눌려 제 일을 한다', () => {
+    renderCard('OPENED_PROVISIONAL_FIRST');
+    const row = bidBoxActionOf('OPENED_PROVISIONAL_FIRST');
+    const actions = screen.getByTestId(`case-actions-${CASE_ID}`);
+    expect([...actions.querySelectorAll('button, a')].map((one) => one.textContent)).toStrictEqual([
+      row.primary!.label,
+      row.secondary!.label,
+    ]);
+
+    /*
+      **어조가 바뀌어도 하는 일은 그대로다.** 이 상태의 두 행동은 둘 다 입력을 받으므로 제
+      폼을 연다. 증인은 **열린 폼이 자기 물음을 묻는가**이다 — 폼의 머리가 그 행동의 글자를
+      들고, 묻는 칸의 이름이 입력 표의 그 행동 것이다(둘째 버튼이 첫째의 폼을 열면 갈린다).
+      칸의 꼴이 상태마다 다르므로(날짜 칸은 `label`, 고르기는 `fieldset`) 이름으로 집는다.
+    */
+    for (const action of [row.primary!, row.secondary!]) {
+      const button = screen.getByRole('button', { name: action.label });
+      fireEvent.click(button);
+      const opened = document.getElementById(button.getAttribute('aria-controls') ?? '');
+      expect(opened, `${action.kind}: 그 버튼이 가리키는 폼이 없다`).not.toBeNull();
+      expect(opened!.querySelector('p')?.textContent, `${action.kind} 의 폼 머리`).toBe(action.label);
+      expect(opened!.textContent, `${action.kind} 의 폼이 묻는 것`).toContain(ACTION_INPUT[action.kind].label!);
+    }
   });
 });

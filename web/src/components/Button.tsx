@@ -62,6 +62,23 @@ const TONE_CLASS = {
 } as const satisfies Record<ButtonTone, string>;
 
 /**
+ * **채운 어조인가**(M18/18R-4 · 계약 E-5) — 「한 묶음에 채운 어조 하나」를 재는 자리가 읽는 표다.
+ *
+ * 클래스 **글자**로는 가를 수 없다: 네 어조가 모두 바탕색을 쥐고(`bg-card` 도 바탕색이다) 셋이
+ * 테두리도 쥔다. 그래서 가름은 **쓰임**이다 — 카드나 화면의 **다음 행동 하나**로 설 수 있는
+ * 어조가 채운 어조다. `secondary` 는 그 곁에 서는 테두리 어조이고, `danger` 는 되돌릴 수 없는
+ * 행동의 **확인 실행**에만 서는 자리라(위 짝 주석의 둘) 다음 행동으로 세지 않는다.
+ *
+ * `Record` 라 어조가 늘면 컴파일이 멈춘다 — 새 어조가 이 물음에 답하지 않고 들어오지 못한다.
+ */
+export const FILLED_TONE = {
+  primary: true,
+  secondary: false,
+  emphasis: true,
+  danger: false,
+} as const satisfies Record<ButtonTone, boolean>;
+
+/**
  * `min-h-12` 는 48px 이고 `min-h-13` 은 52px 다.
  * **상자 높이의 정본은 이 표**이고, 실제 크기는 터치 타깃 게이트가 390px 에서
  * 잰다(클래스 글자를 세는 단언은 그 축을 재지 못한다).

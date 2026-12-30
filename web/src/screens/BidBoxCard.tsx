@@ -5,7 +5,7 @@ import type { BidCase } from '../api/queries';
 
 type Outcome = components['schemas']['RecordOutcomeRequest']['outcome'];
 import { AbsentValue } from '../components/AbsentValue';
-import { Button, LinkButton, controlClass } from '../components/Button';
+import { Button, LinkButton, controlClass, type ButtonTone } from '../components/Button';
 import { Card } from '../components/Card';
 import { StateBadge } from '../components/StateBadge';
 import {
@@ -289,6 +289,7 @@ export function ActionForm({
 /** 행동 버튼 하나 — `LINK` 는 화면 이동이고 `INSTANT` 는 바로 보내며 나머지는 폼을 연다. */
 function ActionButton({
   action,
+  tone,
   bidCase,
   formId,
   expanded,
@@ -297,6 +298,12 @@ function ActionButton({
   onSend,
 }: {
   readonly action: BidBoxAction;
+  /**
+   * 어조는 **표의 자리**가 정한다(M18/18R-4 · 계약 D-5) — 채운 어조는 「다음 행동 하나」의
+   * 것이고 둘째 행동은 그 곁에 서는 테두리 어조다. 여기서 고르지 않고 받는 까닭은, 고르면
+   * 그 판정이 행을 읽는 자리와 갈리기 때문이다.
+   */
+  readonly tone: ButtonTone;
   readonly bidCase: BidCase;
   readonly formId: string;
   /** 이 버튼이 연 폼이 지금 떠 있는가 — 폼을 여는 버튼에만 뜻이 있다. */
@@ -309,7 +316,7 @@ function ActionButton({
   if (shape === 'LINK') {
     return (
       <LinkButton
-        tone="primary"
+        tone={tone}
         to={`/notices/${encodeURIComponent(bidCase.noticeNumber)}/${encodeURIComponent(bidCase.noticeRound)}`}
       >
         {action.label}
@@ -340,7 +347,7 @@ function ActionButton({
         }
         onSend({ kind: action.kind, value: 'instant' });
       }}
-      className={controlClass('primary', 'md')}
+      className={controlClass(tone, 'md')}
     >
       {action.label}
     </button>
@@ -470,14 +477,21 @@ export function BidBoxCard({
         </div>
       </dl>
 
+      {/* 행동 줄에 **표지**를 단다(M18/18R-4 · 계약 E-5). 카드 안 버튼을 전부 집는 술어로는 이
+          묶음을 셀 수 없고(상태 배지가 버튼이 된다 — 13E), 자식 차례로 집으면 공고 차수 줄이
+          서는 건과 아닌 건에서 한 칸 밀린다(착수 실측). 어조의 등식이 이 표지를 앵커로 쓴다. */}
       {row.primary === null && row.secondary === null ? null : (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {[row.primary, row.secondary]
-            .filter((action): action is BidBoxAction => action !== null)
-            .map((action) => (
+        <div data-testid={`case-actions-${bidCase.caseId}`} className="mt-3 flex flex-wrap gap-2">
+          {[
+            { action: row.primary, tone: 'primary' as const },
+            { action: row.secondary, tone: 'secondary' as const },
+          ]
+            .flatMap(({ action, tone }) => (action === null ? [] : [{ action, tone }]))
+            .map(({ action, tone }) => (
               <ActionButton
                 key={action.kind}
                 action={action}
+                tone={tone}
                 bidCase={bidCase}
                 formId={formId}
                 expanded={open?.kind === action.kind}
