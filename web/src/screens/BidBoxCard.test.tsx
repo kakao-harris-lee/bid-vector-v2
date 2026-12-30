@@ -544,7 +544,14 @@ describe('행동 줄의 어조 (M18/18R-4 · D-5)', () => {
       const opened = document.getElementById(button.getAttribute('aria-controls') ?? '');
       expect(opened, `${action.kind}: 그 버튼이 가리키는 폼이 없다`).not.toBeNull();
       expect(opened!.querySelector('p')?.textContent, `${action.kind} 의 폼 머리`).toBe(action.label);
-      expect(opened!.textContent, `${action.kind} 의 폼이 묻는 것`).toContain(ACTION_INPUT[action.kind].label!);
+      /*
+        라벨을 **먼저 단언하고** 쓴다. `!` 로 지우면 그 자리가 언젠가 `null` 이 되는 날
+        `toContain(null)` 이 되어 「폼의 글자에 "null" 이 들어 있는가」라는 **다른 물음**으로
+        조용히 바뀐다(문자열 `includes` 가 값을 글자로 접는다).
+      */
+      const asks = ACTION_INPUT[action.kind].label;
+      expect(asks, `${action.kind} 의 입력 표에 라벨이 없다`).not.toBeNull();
+      expect(opened!.textContent, `${action.kind} 의 폼이 묻는 것`).toContain(asks);
     }
   });
 });

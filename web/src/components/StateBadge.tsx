@@ -75,8 +75,8 @@ export function StateBadge({
     <span className="inline-flex flex-col items-start">
       {/*
         손가락이 닿는 것은 알약이 아니라 **상자**다(M13/13B 의 블록 타깃과 같은 축) — 알약의
-        모양은 그대로 두고 누르는 자리만 터치 타깃 하한까지 키운다. 실제 상자는 390px 여정의
-        터치 타깃 게이트가 전수로 잰다.
+        모양은 그대로 두고 누르는 자리만 터치 타깃 하한까지 키운다. 실제 상자는 여정의 터치
+        타깃 게이트가 좁은 폭 전수에서 잰다.
       */}
       <button
         type="button"

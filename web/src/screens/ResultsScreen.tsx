@@ -314,8 +314,6 @@ export function ResultsScreen() {
       */}
       <FreshnessLine testId="results-freshness" />
 
-      {/* 시작하기로 가는 **진입 하나**(M18/18R-4 · 계약 D-4) — 주 탭 화면마다 선다. 자리는
-          머리와 첫 내용 사이이고, 서버의 미완이 0 이면 뜨지 않는다. */}
       <OnboardingBanner />
 
       {/* 도장과 요약이 **같은 값**을 읽으므로 둘의 전제가 하나다 — 집계가 손에 있는가. 앞 판은
