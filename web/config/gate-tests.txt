@@ -56,6 +56,9 @@ src/routes.test.ts
 # 선행 대기·해당 없음이 들지 않는다」가 이 slice 의 게이트 술어다(D-7E2b-1).
 src/display/onboardingDisplay.test.ts
 src/screens/OnboardingScreen.test.tsx
+# M18/18R-4 — 진입 배너가 제 모듈로 나왔다(계약 E-1: 「결과」가 읽기 전용 선언을 지키려면 배너가
+# 쓰기를 수입하지 않는 자리에 살아야 한다). 그 모듈의 술어는 「서버의 미완이 0 이면 뜨지 않는다」다.
+src/screens/OnboardingBanner.test.tsx
 # 항목 어휘의 **선언 순서** — 타입은 유니온의 차례를 런타임에 남기지 않으므로 이 축은 생성 타입을
 # AST 로 읽는 이 게이트에서만 선다(D-7E2b-7).
 scripts/onboarding-vocabulary.test.mjs

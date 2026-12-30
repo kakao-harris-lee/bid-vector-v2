@@ -49,7 +49,7 @@ import { displayOrUnknown } from '../display/stateDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { NoticeCard, SuggestionCard, UnjudgedAxes } from './NoticeCard';
-import { OnboardingBanner } from './OnboardingScreen';
+import { OnboardingBanner } from './OnboardingBanner';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이다. 「더 보기」가 다음 쪽을 이어 붙인다(CR M-1). */
 const PAGE_SIZE = 20;
@@ -731,7 +731,9 @@ export function TodayNoticesScreen() {
         </p>
       )}
 
-      {/* 시작하기로 가는 **진입 하나**(M7/7E-2b, D-7E2b-4) — 서버의 미완이 0 이면 뜨지 않는다. */}
+      {/* 시작하기로 가는 **진입 하나**(M7/7E-2b, D-7E2b-4) — 서버의 미완이 0 이면 뜨지 않는다.
+          **이 화면만의 것이 아니다**(M18/18R-4 · 계약 D-4): 같은 배너가 주 탭 화면 넷에 같은
+          차례로 서고, 그 집합의 등식은 여정이 잰다. */}
       <OnboardingBanner />
 
       <form onSubmit={submit} className="flex flex-col gap-2">

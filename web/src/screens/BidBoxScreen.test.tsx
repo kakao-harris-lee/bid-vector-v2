@@ -1614,3 +1614,30 @@ describe('화면 D — 입찰함에서 빼기 (18E 화면 걸음)', () => {
     expect(screen.queryByTestId('toast'), '실패 얼굴 옆에 토스트가 남았다').toBeNull();
   });
 });
+
+/**
+ * **배너가 머리 아래, 첫 내용 앞에 선다**(M18/18R-4 · 계약 D-4 · E-2).
+ *
+ * 집합(어느 화면에 서는가)은 여정이 등식으로 재고, 여기서 재는 것은 **그 화면 안에서의 차례**다.
+ * 뿌리 상자의 **직계 자식 차례**로 보는 까닭은, 배너가 머리나 본문 **안으로** 들어가면 보이기는
+ * 하되 계약이 정한 자리가 아니기 때문이다(자손 단언은 그 꼴을 지나보낸다).
+ */
+describe('시작하기 배너의 자리 (M18/18R-4 · D-4)', () => {
+  it('머리 → 신선도 줄 → 배너 → 첫 내용', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue({
+      completed: ['TRADE_NAME'],
+      pending: ['BUDGET_RANGE', 'WATCH_CONDITIONS'],
+      awaiting: [],
+    });
+    renderScreen();
+
+    const banner = await screen.findByTestId('onboarding-banner');
+    const root = screen.getByTestId('screen-bid-box');
+    const order = [...root.children].map((one) => one.getAttribute('data-testid') ?? '(무표지)');
+
+    expect(order.slice(0, 3)).toStrictEqual(['bid-box-header', 'bid-box-freshness', 'onboarding-banner']);
+    // **첫 내용이 뒤에 있다** — 배너가 마지막이면 「첫 내용 앞」이 공허하다.
+    expect(order.length).toBeGreaterThan(3);
+    expect(banner.parentElement).toBe(root);
+  });
+});

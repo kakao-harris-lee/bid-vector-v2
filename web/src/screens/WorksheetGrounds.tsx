@@ -301,7 +301,8 @@ export function WorksheetQualification({ price }: { readonly price: BidPriceRequ
         않는다. 사유 값은 **사전의 상수**에서 온다 — 화면이 값을 손으로 적지 않는다.
 
         가는 곳은 시작하기가 「면허」 항목에 이미 쓰는 경로다(새 경로를 만들지 않는다 — D-9).
-        목록 쪽(제안 카드)에는 세우지 않는다: 카드마다 되풀이되고 목록 머리의 배너가 그 길이다.
+        목록 쪽(제안 카드)에는 세우지 않는다: 카드마다 되풀이되고 **주 탭 화면의 배너**가 그
+        길이다(M18/18R-4 · 계약 D-4 — 앞 판은 그 배너가 홈 하나에만 섰다).
       */}
       {reason === LICENSE_REASON_SOLVED_BY_INPUT ? (
         <p className="mt-2">

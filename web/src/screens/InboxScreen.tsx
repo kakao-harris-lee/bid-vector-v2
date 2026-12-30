@@ -29,6 +29,7 @@ import { displayOrUnknown } from '../display/stateDisplay';
 import { instantDisplayOf } from '../display/timeDisplay';
 import { useSessionCsrf } from '../session/useSessionCsrf';
 
+import { OnboardingBanner } from './OnboardingBanner';
 import { InstantText } from './InstantText';
 
 /** 한 쪽 크기 — 계약의 상한(100) 안이고 서버 기본값과 같다. 「더 보기」가 다음 쪽을 이어 붙인다. */
@@ -425,7 +426,9 @@ export function InboxScreen() {
 
   return (
     <section data-testid="screen-inbox" className="mx-auto flex max-w-3xl flex-col gap-4 p-4">
-      <div className="flex flex-wrap items-center gap-2">
+      {/* 이 화면만 `PageHeader` 를 쓰지 않는다(배지가 제목 곁에 선다). 표지는 그래서 여기 있고,
+          배너가 **머리 뒤**에 선다는 차례 단언이 그것을 앵커로 쓴다(M18/18R-4 · 계약 E-2). */}
+      <div data-testid="inbox-header" className="flex flex-wrap items-center gap-2">
         <h2 className="text-lg font-semibold">알림함</h2>
         {/* 숨기지 않는다 — 0 도 **답**이다(안 보이면 「모른다」로 읽힌다).
             **live region 이다**(r1 CR L-2 · §6.5 즉시 반응): 읽음 처리의 성공 신호가 이 숫자와
@@ -456,6 +459,10 @@ export function InboxScreen() {
           )}
         </span>
       </div>
+
+      {/* 시작하기로 가는 **진입 하나**(M18/18R-4 · 계약 D-4) — 주 탭 화면마다 선다. 자리는
+          머리와 첫 내용 사이이고, 서버의 미완이 0 이면 뜨지 않는다. */}
+      <OnboardingBanner />
 
       {read.isError ? (
         <div ref={failureFocus} tabIndex={-1} className="focus:outline focus:outline-2">

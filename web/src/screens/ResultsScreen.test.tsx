@@ -1463,3 +1463,27 @@ describe('화면 E — 그 공고의 취소와 더 높은 차수 (M19/19C)', () 
     expect(screen.queryByTestId('result-higher-round-51-text')).toBeNull();
   });
 });
+
+/**
+ * **배너가 머리 아래, 첫 내용 앞에 선다**(M18/18R-4 · 계약 D-4 · E-2) — 까닭은 입찰함 화면의
+ * 같은 단언이 든다. 결과 화면은 **읽기 전용 선언**을 쥔 자리라, 배너가 쓰기를 수입하지 않는
+ * 모듈에서 오는지는 쓰기 도달 게이트가 따로 잰다.
+ */
+describe('시작하기 배너의 자리 (M18/18R-4 · D-4)', () => {
+  it('머리 → 신선도 줄 → 배너 → 첫 내용', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue({
+      completed: ['TRADE_NAME'],
+      pending: ['BUDGET_RANGE'],
+      awaiting: [],
+    });
+    renderScreen();
+
+    const banner = await screen.findByTestId('onboarding-banner');
+    const root = screen.getByTestId('screen-results');
+    const order = [...root.children].map((one) => one.getAttribute('data-testid') ?? '(무표지)');
+
+    expect(order.slice(0, 3)).toStrictEqual(['results-header', 'results-freshness', 'onboarding-banner']);
+    expect(order.length).toBeGreaterThan(3);
+    expect(banner.parentElement).toBe(root);
+  });
+});
