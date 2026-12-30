@@ -111,9 +111,19 @@ describe('읽기의 비공허 — 표가 사라지면 던진다', () => {
   });
 
   it('표 밖의 두 자리가 사라지면 던진다', () => {
-    const text = "export const screenSlots = [{ id: 'home', path: '/' }];\n";
+    const text = "export const screenSlots = [{ id: 'home', path: '/', nav: 'primary' }];\n";
 
     expect(() => appScreenSlots(text)).toThrow(/loginRoute/u);
+  });
+
+  /**
+   * **`nav` 도 리터럴이어야 한다**(M18/18R-4 · 계약 E-3). 배너 집합의 기대가 이 칸에서 오므로,
+   * 값이 식이면 읽히지 않는 채로 「기대 밖」이 되어 그 화면이 집합에서 조용히 빠진다.
+   */
+  it('자리의 nav 가 문자열 리터럴이 아니면 던진다', () => {
+    const text = "const NAV = 'primary';\nexport const screenSlots = [{ id: 'home', path: '/', nav: NAV }];\n";
+
+    expect(() => appScreenSlots(text)).toThrow(/nav/u);
   });
 
   it('게이트 표가 없으면 던진다', () => {

@@ -45,6 +45,7 @@ import { useSessionCsrf } from '../session/useSessionCsrf';
 
 import { BidBoxCard, type ActionPayload } from './BidBoxCard';
 import { FreshnessLine } from './FreshnessLine';
+import { OnboardingBanner } from './OnboardingBanner';
 import { InstantText } from './InstantText';
 
 /**
@@ -414,6 +415,8 @@ export function BidBoxScreen() {
         개찰 대기로 넘긴 건이 그대로 있는 날, 그 까닭이 수집인지 내 건인지를 이 줄이 가른다.
       */}
       <FreshnessLine testId="bid-box-freshness" />
+
+      <OnboardingBanner />
 
       <TwoColumn
         testId="bid-box-layout"

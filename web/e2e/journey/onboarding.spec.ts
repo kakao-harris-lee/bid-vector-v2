@@ -407,7 +407,9 @@ test('여정 ① — 빈 계정 → 시작하기 마법사로 항목을 채우�
   page.on('console', (message) => consoleLines.push(message.text()));
   await signIn(page);
 
-  // ⓪ 홈에 **A 로 가는 진입 하나**가 떠 있다(서버의 미완이 비어 있지 않을 때만, D-7E2b-4).
+  // ⓪ 홈에 **A 로 가는 진입**이 떠 있다(서버의 미완이 비어 있지 않을 때만, D-7E2b-4). 그 진입이
+  // **주 탭 화면마다 하나씩** 선다는 집합의 등식은 다른 spec 의 것이다(M18/18R-4 · 계약 E-3) —
+  // 여기서 재는 것은 이 여정이 시작하는 자리에 그것이 있다는 사실이다.
   await expect(page.getByTestId('onboarding-banner')).toBeVisible();
 
   // ① 미완 목록이 **같은 실행의 응답**과 같다. 시평액은 **선행 대기**이고 그 선행을 함께 낸다.

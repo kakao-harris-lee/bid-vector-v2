@@ -909,3 +909,28 @@ describe('알림함 — 빈 화면의 다음 걸음', () => {
     expect(within(empty).getByRole('link', { name: /오늘의 공고/u }).getAttribute('href')).toBe('/');
   });
 });
+
+/**
+ * **배너가 머리 뒤, 첫 내용 앞에 선다**(M18/18R-4 · 계약 D-4 · E-2).
+ *
+ * 이 화면에는 **신선도 줄이 없다** — 계약의 「신선도 줄이 있으면 그 뒤」가 여기서는 머리 바로
+ * 뒤를 뜻한다. 그 사실을 단언이 그대로 든다(없는 노드를 기대하면 이 자리가 영영 붉다).
+ */
+describe('시작하기 배너의 자리 (M18/18R-4 · D-4)', () => {
+  it('머리 → 배너 → 첫 내용', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue({
+      completed: [],
+      pending: ['TRADE_NAME'],
+      awaiting: [],
+    });
+    renderScreen();
+
+    const banner = await screen.findByTestId('onboarding-banner');
+    const root = screen.getByTestId('screen-inbox');
+    const order = [...root.children].map((one) => one.getAttribute('data-testid') ?? '(무표지)');
+
+    expect(order.slice(0, 2)).toStrictEqual(['inbox-header', 'onboarding-banner']);
+    expect(order.length).toBeGreaterThan(2);
+    expect(banner.parentElement).toBe(root);
+  });
+});

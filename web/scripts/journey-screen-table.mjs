@@ -91,10 +91,18 @@ function arrayEntries(source, name, keys, where) {
  *
  * 표 밖의 둘을 **열거하지 않고** 읽는다: 그 둘도 `id` 를 든 라우트 선언이라 이름으로 찾아
  * 같은 자리에서 꺼낸다. 셋 가운데 하나라도 사라지면 여기서 던진다.
+ *
+ * 자리 표의 원소는 `nav` 도 든다(M18/18R-4 · 계약 E-3) — 주 탭에 서는 자리를 **표에서 유도**해야
+ * 배너 집합의 기대가 손 목록이 되지 않는다. 주 탭이 하나 늘면 그 기대가 저절로 넓어진다.
+ *
+ * **표 밖의 둘에서는 그 칸을 읽지 않는다.** 선언이 서로 다르기 때문이다 — 로그인 라우트에는 그
+ * 칸이 아예 없고 없는 주소 자리는 `'none'` 을 든다. 어느 쪽이든 탭 줄에 서지 않는데, 그것을
+ * 참으로 만드는 것은 그 값이 아니라 **셸이 자리 표에서만 링크를 만든다**는 사실이다(`AppShell`).
+ * 그래서 이 술어는 그 둘에 `nav` 를 주지 않고, 부르는 쪽이 **그 칸의 있고 없음**으로 기대를 가른다.
  */
 export function appScreenSlots(routesText) {
   const source = parse(routesText, 'routes.tsx');
-  const slots = arrayEntries(source, 'screenSlots', ['id', 'path'], 'routes.tsx');
+  const slots = arrayEntries(source, 'screenSlots', ['id', 'path', 'nav'], 'routes.tsx');
   const standalone = ['loginRoute', 'notFoundSlot'].map((name) => {
     const initializer = declarationInitializer(source, name);
     if (initializer === undefined || !ts.isObjectLiteralExpression(initializer)) {

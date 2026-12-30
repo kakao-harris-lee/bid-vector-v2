@@ -2400,3 +2400,27 @@ describe('화면 B — 집합의 이름이 한 자리에서 온다 (18B D-8′�
     expect(SUGGESTIONS_SET_NAME).not.toContain('자격');
   });
 });
+
+/**
+ * **배너의 자리는 그대로다**(M18/18R-4 · 계약 E-2 — 이 화면은 바뀌지 않는다). 다른 세 화면이
+ * 같은 차례로 배너를 들이는 라운드라, 이 화면의 그 차례도 단언으로 못박는다 — 그래야 「넷이
+ * 같은 자리」가 한 자리에서만 참인 말이 되지 않는다.
+ */
+describe('시작하기 배너의 자리 (M18/18R-4 · D-4)', () => {
+  it('머리 → 신선도 줄 → 배너 → 첫 내용', async () => {
+    mocked.readOnboardingChecklist.mockResolvedValue({
+      completed: [],
+      pending: ['BUDGET_RANGE'],
+      awaiting: [],
+    });
+    renderScreen();
+
+    const banner = await screen.findByTestId('onboarding-banner');
+    const root = screen.getByTestId('screen-home');
+    const order = [...root.children].map((one) => one.getAttribute('data-testid') ?? '(무표지)');
+
+    expect(order.slice(0, 3)).toStrictEqual(['home-header', 'data-freshness', 'onboarding-banner']);
+    expect(order.length).toBeGreaterThan(3);
+    expect(banner.parentElement).toBe(root);
+  });
+});

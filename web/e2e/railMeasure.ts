@@ -113,6 +113,12 @@ export interface ShippedAddress {
   /** 자리 이름 — 레일 의무를 **화면마다** 거는 쪽이 이 값으로 짝을 짓는다. */
   readonly id: string;
   readonly address: string;
+  /**
+   * 그 자리가 탐색의 어디에 서는가 — 자리 표의 칸 그대로다(M18/18R-4 · 계약 E-3). **표 밖의
+   * 자리에는 없다**(로그인 · 없는 주소는 탐색에 서지 않는다): 그 부재가 「주 탭이 아니다」를
+   * 말하므로, 주 탭 집합을 재는 쪽이 이 칸의 있고 없음으로 가른다.
+   */
+  readonly nav?: string;
 }
 
 /**
@@ -133,8 +139,9 @@ export function shippedAddresses(params: Readonly<Record<string, string>> = {}):
     'utf8',
   );
   const slots = appScreenSlots(routesText);
-  return slots.map((slot: { readonly id: string; readonly path: string }) => ({
+  return slots.map((slot: { readonly id: string; readonly path: string; readonly nav?: string }) => ({
     id: slot.id,
+    nav: slot.nav,
     address:
       slot.path === '*'
         ? CATCH_ALL_ADDRESS
