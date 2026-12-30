@@ -3,6 +3,20 @@ import type { Page } from '@playwright/test';
 import { search } from './shared';
 
 /**
+ * **좁은 폭의 목록** — 화면 전수를 도는 spec 둘이 함께 돈다(M18/18R-4 · 계약 E-6).
+ *
+ * 한 자리에 두는 까닭은 폭을 더하거나 빼는 일이 **두 레인에 같이** 걸리게 하려는 것이다. 다만
+ * 각 spec 의 단언은 이 상수를 다시 맞대지 않는다 — 그러면 목록에서 폭을 빼도 참인 항등식이 된다.
+ * 단언은 루프 안에서 **실제로 읽은 뷰포트**를 모아 그 자리에 글자로 적은 기대 집합과 맞댄다.
+ *
+ * 둘째 폭(360×800)은 **오늘 파는 가장 좁은 기기**의 자리다(계약 D-2). 있는 폭을 빼지 않는다.
+ */
+export const NARROW_VIEWPORTS = [
+  { width: 390, height: 844 },
+  { width: 360, height: 800 },
+] as const;
+
+/**
  * 여정 레인이 도는 **화면 전수와 화면별 하한** — 한 자리다(M18/18R-2).
  *
  * 앞 판은 이 표가 터치 타깃 spec 안에 살았다. 둘째 게이트(대비)가 같은 화면 전수를 돌아야 하는데
@@ -85,28 +99,33 @@ export const JOURNEY_SCREENS = [
   // M14/14D — 입찰함에 고르기 둘과 종류 전환 버튼이 늘고 두 화면을 와이어프레임 배치로 다시 짰다.
   // 계약 「겹치는 자리」가 이 하한을 **올리기만**으로 못박으므로 **실측한 계수로** 올렸다
   // (cr M-1 — 앞 판은 약속만 하고 올리지 않아, 더한 컨트롤을 되돌려도 게이트가 초록이었다).
+  // M18/18R-4 — 시작하기 배너가 이 화면에 선다(계약 D-4 · E-7). 배너가 내는 것은 **누르는 자리
+  // 하나와 글자 셋**이라(제목 · 사유 줄 · 링크) 두 하한을 그만큼 올린다. 실측은 그보다 높다
+  // (터치 15 · 대비 29) — 그 수를 박지 않는 것은 이 화면의 건 수에 매여 흔들리기 때문이다.
   {
     slotId: 'bid-box',
     path: '/bids?tab=closed',
     ready: 'screen-bid-box',
-    touchMinCount: 14,
-    contrastMinCount: 15,
+    touchMinCount: 15,
+    contrastMinCount: 18,
     inactiveTextCount: 0,
   },
+  // M18/18R-4 — 같은 배너(실측 터치 23 · 대비 73).
   {
     slotId: 'results',
     path: '/results',
     ready: 'screen-results',
-    touchMinCount: 21,
-    contrastMinCount: 40,
+    touchMinCount: 22,
+    contrastMinCount: 43,
     inactiveTextCount: 0,
   },
+  // M18/18R-4 — 같은 배너(실측 터치 22 · 대비 18).
   {
     slotId: 'inbox',
     path: '/inbox',
     ready: 'screen-inbox',
-    touchMinCount: 12,
-    contrastMinCount: 10,
+    touchMinCount: 13,
+    contrastMinCount: 13,
     inactiveTextCount: 0,
   },
   {

@@ -10,6 +10,7 @@ import {
   shippedAddresses,
 } from '../railMeasure';
 
+import { NARROW_VIEWPORTS } from './screens';
 import { search, signIn } from './shared';
 
 /**
@@ -40,7 +41,8 @@ import { search, signIn } from './shared';
  * (`touch-target.spec.ts` 의 씨앗과 같은 판단: 건은 전역 프로필과 달리 **공고별** 상태다).
  */
 const WIDE = { width: 1280, height: 900 } as const;
-const NARROW = { width: 390, height: 844 } as const;
+/** 이 파일의 **그 밖의 test** 가 쓰는 좁은 폭 하나 — 전수만 폭 목록을 돈다(계약 E-6). */
+const NARROW = NARROW_VIEWPORTS[0];
 
 /**
  * 이 spec **자기 공고** — 다른 여정 spec 이 쓰지 않는 하네스 공고다(이름 어휘가 아니라 **항목
@@ -106,11 +108,19 @@ test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제
     '의무 집합에 자리 표가 모르는 이름이 있다',
   ).toStrictEqual([]);
 
+  /**
+   * **폭 목록을 돈다**(M18/18R-4 · 계약 E-6) — 넓은 폭 하나와 좁은 폭 목록 전부다. `viewport` 는
+   * 폭의 **이름이 아니라 갈래**다(레일이 오른쪽인가 아래인가를 그 값이 고른다) — 좁은 폭이
+   * 여럿이어도 갈래는 하나다.
+   */
+  const readViewports = new Set<string>();
   for (const [viewport, size] of [
-    ['wide', WIDE],
-    ['narrow', NARROW],
-  ] as const) {
+    ['wide', WIDE] as const,
+    ...NARROW_VIEWPORTS.map((one) => ['narrow', one] as const),
+  ]) {
     await page.setViewportSize({ ...size });
+    const seen = page.viewportSize();
+    readViewports.add(`${seen?.width}x${seen?.height}`);
     /** 자리마다의 계수 — 합계가 아니라 **이름별**이다(합계는 한 자리의 소실을 가린다). */
     const bySlot = new Map<string, number>();
     for (const { id, address } of addresses) {
@@ -130,9 +140,16 @@ test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제
      */
     expect(
       RAIL_SLOT_IDS.filter((id) => (bySlot.get(id) ?? 0) < 1),
-      `${viewport}: 레일을 그려야 하는 자리가 레일을 내지 않았다`,
+      `${viewport} ${size.width}px: 레일을 그려야 하는 자리가 레일을 내지 않았다`,
     ).toStrictEqual([]);
   }
+
+  /**
+   * **돈 폭의 집합**. 기대를 글자로 적는다 — 목록 상수를 다시 맞대면 거기서 폭을 빼는 변이가
+   * 기대와 관측을 함께 줄여 참이 된다. 위 단언이 **폭마다** 자리 계수를 세므로 「돌기는 했으나
+   * 재지 않았다」는 이미 막혀 있다.
+   */
+  expect([...readViewports].sort(), '레일 전수가 실제로 돈 폭').toStrictEqual(['1280x900', '360x800', '390x844']);
 });
 
 /**

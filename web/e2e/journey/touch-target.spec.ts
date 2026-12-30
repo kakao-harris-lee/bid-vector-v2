@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 import { BUTTON_TONES, controlClass } from '../../src/components/Button';
 
-import { JOURNEY_SCREENS, statesOf } from './screens';
+import { JOURNEY_SCREENS, NARROW_VIEWPORTS, statesOf } from './screens';
 import {
   expectNoHorizontalOverflow,
   journeyContext,
@@ -92,9 +92,8 @@ const ALLOWED_BORDER_CLASSES = allowedBorderClasses();
 /** 측정은 **공용 자리**를 지난다(`touchMeasure.ts`) — 합성 대조가 같은 함수를 본다. */
 const measure = async (page: Page): Promise<Measurement> => page.evaluate(measureInPage);
 
-const VIEWPORT = { width: 390, height: 844 } as const;
 
-test.use({ viewport: { ...VIEWPORT } });
+test.use({ viewport: { ...NARROW_VIEWPORTS[0] } });
 
 /**
  * **낮은 하한을 받는 자리 — 접두사가 아니라 열거된 testId 다**(M18/18R-2 · 계약 D-1 · 사후 리뷰 M-11).
@@ -370,7 +369,8 @@ test.describe.configure({ mode: 'serial' });
 test('이 레인은 모바일 폭으로 돌고, 워크시트 자리가 이 spec 의 씨앗을 가리킨다', async ({ page }) => {
   await page.goto('/login');
 
-  expect(page.viewportSize()).toStrictEqual({ width: VIEWPORT.width, height: VIEWPORT.height });
+  // 기대값을 **글자로 적는다** — 목록 상수를 다시 맞대면 그 목록이 데스크톱 폭이 되어도 참이다.
+  expect(page.viewportSize(), '이 레인이 시작하는 폭').toStrictEqual({ width: 390, height: 844 });
   // 경로가 리터럴이라 씨앗과 갈릴 수 있다 — 그 한 자리를 여기서 묶는다(워크시트는 **그 건이
   // 있어야** 값이 선다).
   const worksheet = JOURNEY_SCREENS.find((one) => one.slotId === 'worksheet');
@@ -390,102 +390,128 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
    * 수는 화면을 한 번도 보지 않고도 선다 — 허용이 틀려도(색 꼴이 어긋나도) 알 수 없었다.
    */
   let matchedAllowed = new Set<string>();
-  for (const screen of JOURNEY_SCREENS) {
-    for (const state of statesOf(screen)) {
-      const where = `${screen.slotId}${state.id === '' ? '' : `/${state.id}`}`;
-      await page.goto(screen.path);
-      await expect(page.getByTestId(screen.ready)).toBeVisible();
-      await state.enter(page);
-      await page.waitForLoadState('networkidle');
+  /**
+   * **폭마다 돈다**(M18/18R-4 · 계약 E-6). 재는 것은 둘이다 — 실제로 읽은 폭의 집합이 기대와
+   * 같은가, 그리고 폭마다 **센 자리**가 0 이 아닌가. 뒤의 수가 없으면 「폭을 돌기는 했으나
+   * 아무것도 재지 않았다」가 초록이 된다.
+   *
+   * 폭을 **안쪽이 아니라 바깥쪽**에 두는 까닭은 화면 전환보다 뷰포트 전환이 싸기 때문이다.
+   */
+  const readViewports = new Set<string>();
+  const measuredAt = new Map<string, number>();
+  for (const size of NARROW_VIEWPORTS) {
+    await page.setViewportSize({ ...size });
+    const seen = page.viewportSize();
+    const atWidth = `${seen?.width}x${seen?.height}`;
+    readViewports.add(atWidth);
+    for (const screen of JOURNEY_SCREENS) {
+      for (const state of statesOf(screen)) {
+        const where = `${atWidth} ${screen.slotId}${state.id === '' ? '' : `/${state.id}`}`;
+        measuredAt.set(atWidth, (measuredAt.get(atWidth) ?? 0) + 1);
+        await page.goto(screen.path);
+        await expect(page.getByTestId(screen.ready)).toBeVisible();
+        await state.enter(page);
+        await page.waitForLoadState('networkidle');
 
-      const { targets, overflow, offscreen, partiallyClipped } = await measure(page);
+        const { targets, overflow, offscreen, partiallyClipped } = await measure(page);
 
-      /**
-       * **컨트롤의 경계가 그려진 색**(v M-1 · cr L-2). AST 축은 className **리터럴**만 보므로
-       * 클래스 글자가 상수나 헬퍼에 들어가면 아무 말도 하지 않는다 — 이 층은 브라우저가 실제로
-       * 그린 색을 본다. 허용 집합은 `index.css` 에서 **유도한다**(값을 여기 복사하지 않는다):
-       * 컨트롤 선이거나 어조 자신의 글자색이다. 카드 선은 그 집합에 없다.
-       */
-      // 허용 색은 **그 페이지에서** 계산한다 — 출하 CSS 와 같은 파서를 지난다(cr M-1).
-      const allowed = new Set([
-        ...(await page.evaluate(computeBorderColorsInPage, ALLOWED_BORDER_CLASSES)),
-        'rgba(0, 0, 0, 0)',
-        'transparent',
-      ]);
-      const borders = await page.evaluate(measureControlBordersInPage);
-      const drawn = borders.filter((one) => one.width > 0);
-      borderedControls += drawn.length;
-      matchedAllowed = new Set([...matchedAllowed, ...drawn.map((one) => one.color).filter((one) => allowed.has(one))]);
-      const wrong = drawn.filter((one) => !allowed.has(one.color));
-      expect(
-        wrong.map((one) => `${one.tag}[${one.testId}] ${one.color} "${one.name}"`),
-        `${where}: 컨트롤 경계가 허용 토큰 밖의 색이다(카드 선을 쓴 자리일 수 있다)`,
-      ).toStrictEqual([]);
+        /**
+         * **컨트롤의 경계가 그려진 색**(v M-1 · cr L-2). AST 축은 className **리터럴**만 보므로
+         * 클래스 글자가 상수나 헬퍼에 들어가면 아무 말도 하지 않는다 — 이 층은 브라우저가 실제로
+         * 그린 색을 본다. 허용 집합은 `index.css` 에서 **유도한다**(값을 여기 복사하지 않는다):
+         * 컨트롤 선이거나 어조 자신의 글자색이다. 카드 선은 그 집합에 없다.
+         */
+        // 허용 색은 **그 페이지에서** 계산한다 — 출하 CSS 와 같은 파서를 지난다(cr M-1).
+        const allowed = new Set([
+          ...(await page.evaluate(computeBorderColorsInPage, ALLOWED_BORDER_CLASSES)),
+          'rgba(0, 0, 0, 0)',
+          'transparent',
+        ]);
+        const borders = await page.evaluate(measureControlBordersInPage);
+        const drawn = borders.filter((one) => one.width > 0);
+        borderedControls += drawn.length;
+        matchedAllowed = new Set([...matchedAllowed, ...drawn.map((one) => one.color).filter((one) => allowed.has(one))]);
+        const wrong = drawn.filter((one) => !allowed.has(one.color));
+        expect(
+          wrong.map((one) => `${one.tag}[${one.testId}] ${one.color} "${one.name}"`),
+          `${where}: 컨트롤 경계가 허용 토큰 밖의 색이다(카드 선을 쓴 자리일 수 있다)`,
+        ).toStrictEqual([]);
 
-      // ① **비공허** — 보이는 것 필터가 집합을 비우면 아래 전수 단언이 조용히 초록이 된다.
-      expect(targets.length, `${where}: 보이는 타깃 ${targets.length} 이 하한 ${state.touchMinCount} 에 못 미친다`).toBeGreaterThanOrEqual(
-        state.touchMinCount,
-      );
-      /**
-       * ② 전수 — 이름으로 고르지 않는다.
-       *
-       * **두 변을 함께 잰다**(M14/14A — M13 잔여 §12.3 (w) ⓑ). 앞 판은 **세로만** 보았고, 측정
-       * 함수는 가로도 내는데 아무도 단언하지 않았다. 짧은 라벨의 알약 버튼은 세로만 키우면
-       * 44×40 꼴이 되어 손가락이 옆으로 빗나간다 — 하한은 「최소 **변**」이므로 두 변 모두다.
-       * 이 축을 더하는 것은 하한을 **올리는** 변경이다(계약 「올리기만」) — 그 뒤 리디자인이
-       * 조건 칩의 하한을 내렸고, 이 slice 는 그것을 되돌리지 않고 **게이트가 적용한 수를 말하게**
-       * 했다(계약 D-1 · 사후 리뷰 M-11). 칩을 되돌릴지는 생김새의 결정이다.
-       *
-       * **실패 문면이 적용된 하한을 말한다** — 앞 판은 36 으로 재고 44 라 보고했다(진단이 틀린 수를
-       * 말하는 자리였다).
-       */
-      for (const one of targets) {
-        seenTestIds.add(one.testId);
+        // ① **비공허** — 보이는 것 필터가 집합을 비우면 아래 전수 단언이 조용히 초록이 된다.
+        expect(targets.length, `${where}: 보이는 타깃 ${targets.length} 이 하한 ${state.touchMinCount} 에 못 미친다`).toBeGreaterThanOrEqual(
+          state.touchMinCount,
+        );
+        /**
+         * ② 전수 — 이름으로 고르지 않는다.
+         *
+         * **두 변을 함께 잰다**(M14/14A — M13 잔여 §12.3 (w) ⓑ). 앞 판은 **세로만** 보았고, 측정
+         * 함수는 가로도 내는데 아무도 단언하지 않았다. 짧은 라벨의 알약 버튼은 세로만 키우면
+         * 44×40 꼴이 되어 손가락이 옆으로 빗나간다 — 하한은 「최소 **변**」이므로 두 변 모두다.
+         * 이 축을 더하는 것은 하한을 **올리는** 변경이다(계약 「올리기만」) — 그 뒤 리디자인이
+         * 조건 칩의 하한을 내렸고, 이 slice 는 그것을 되돌리지 않고 **게이트가 적용한 수를 말하게**
+         * 했다(계약 D-1 · 사후 리뷰 M-11). 칩을 되돌릴지는 생김새의 결정이다.
+         *
+         * **실패 문면이 적용된 하한을 말한다** — 앞 판은 36 으로 재고 44 라 보고했다(진단이 틀린 수를
+         * 말하는 자리였다).
+         */
+        for (const one of targets) {
+          seenTestIds.add(one.testId);
+        }
+        const small = targets
+          .map((one) => ({ ...one, floor: touchFloorOf(one.testId) }))
+          .filter((one) => one.height < one.floor || one.width < one.floor);
+        expect(
+          small.map((one) => `${one.tag} ${one.width}x${one.height}px < ${one.floor}px "${one.name}"`),
+          `${where}: 터치 타깃의 변이 그 자리에 적용된 하한에 못 미친다(전수 하한 ${MIN_TOUCH_PX}px · ` +
+            `열거된 ${CHIP_TOUCH_TEST_IDS.length} 자리는 ${CHIP_TOUCH_PX}px · 보이는 전수 ${targets.length})`,
+        ).toStrictEqual([]);
+        /**
+         * ③ 가로 넘침 0 — 모바일에서 옆으로 밀리는 화면을 만들지 않는다.
+         *
+         * **문서 폭만으로는 모자란다**(cr L-8 대조에서 실측): 뷰포트보다 넓은 **고정 배치** 요소는
+         * 흐름 밖이라 `scrollWidth` 를 늘리지 않아, 500px 짜리 하단 탐색을 390px 에 심은 변이가
+         * 그대로 초록이었다. 그래서 **타깃 상자 자체가 뷰포트 밖으로 나가는지**를 함께 센다 — 그것이
+         * 이 게이트가 재려는 것(손가락이 상자 전체에 닿는가)에 더 가깝다.
+         */
+        expect(offscreen, `${where}: 타깃이 뷰포트 밖으로 나간다`).toStrictEqual([]);
+        expect(partiallyClipped, `${where}: 타깃에 부분 잘라내기가 걸려 상자로 잴 수 없다`).toStrictEqual([]);
+        expectNoHorizontalOverflow(overflow, where);
+        /**
+         * ④ **이름 없는 컨트롤 0**(M14/14F r1 · cr M② · r2 v G2).
+         *
+         * 이 축은 **선언만 있고 재는 자리가 없었다**: 14F 의 AST 술어가 자기 설계 검토에서 과잉
+         * (글자 없는 레이블이 감싼 컨트롤)을 **의도로** 선언하고 그 과잉을 받는 층으로 「여정
+         * 레인의 이름 없는 컨트롤 0」을 들었는데, 저장소에 그런 단언이 없었다. 그래서 술어의 말을
+         * 따라 `aria-label` 을 떼면 **이름 없는 컨트롤이 출하되고 CI 는 초록**이었다.
+         *
+         * **이름을 브라우저에게 묻는다**(r2 v G2). 첫 판은 DOM 문자열로 근사했고 — `aria-label` ·
+         * `textContent` · 몇 속성 — 그래서 `aria-hidden` 글리프만 든 아이콘 버튼(이름 없는 컨트롤의
+         * 가장 흔한 실제 꼴)과 숨은 라벨이 지나갔다. 근사를 넓히는 대신 **접근성 트리**를 본다:
+         * `ariaSnapshot` 의 줄은 `- <역할> "<이름>"` 이고, 이름이 서지 않으면 그 따옴표가 없다.
+         *
+         * **모집단이 함께 넓어진다**(cr MEDIUM 의 선택지 (c)): 스냅샷은 글자 입력(`textbox`)까지
+         * 역할 전수를 내므로, 터치 축의 모집단(누르는 자리)에 들지 않던 컨트롤도 이 단언이 든다.
+         */
+        const nameless = await namelessRolesOf(page);
+        expect(
+          nameless.lines,
+          `${where}: 접근 가능한 이름이 서지 않는 컨트롤이 있다(역할 줄 ${nameless.total})`,
+        ).toStrictEqual([]);
+        // **비공허** — 역할 줄을 하나도 못 찾으면 위 전수 단언이 공집합 위에서 참이다.
+        expect(nameless.total, `${where}: 접근성 트리에서 역할 줄을 하나도 찾지 못했다`).toBeGreaterThan(0);
       }
-      const small = targets
-        .map((one) => ({ ...one, floor: touchFloorOf(one.testId) }))
-        .filter((one) => one.height < one.floor || one.width < one.floor);
-      expect(
-        small.map((one) => `${one.tag} ${one.width}x${one.height}px < ${one.floor}px "${one.name}"`),
-        `${where}: 터치 타깃의 변이 그 자리에 적용된 하한에 못 미친다(전수 하한 ${MIN_TOUCH_PX}px · ` +
-          `열거된 ${CHIP_TOUCH_TEST_IDS.length} 자리는 ${CHIP_TOUCH_PX}px · 보이는 전수 ${targets.length})`,
-      ).toStrictEqual([]);
-      /**
-       * ③ 가로 넘침 0 — 모바일에서 옆으로 밀리는 화면을 만들지 않는다.
-       *
-       * **문서 폭만으로는 모자란다**(cr L-8 대조에서 실측): 뷰포트보다 넓은 **고정 배치** 요소는
-       * 흐름 밖이라 `scrollWidth` 를 늘리지 않아, 500px 짜리 하단 탐색을 390px 에 심은 변이가
-       * 그대로 초록이었다. 그래서 **타깃 상자 자체가 뷰포트 밖으로 나가는지**를 함께 센다 — 그것이
-       * 이 게이트가 재려는 것(손가락이 상자 전체에 닿는가)에 더 가깝다.
-       */
-      expect(offscreen, `${where}: 타깃이 뷰포트 밖으로 나간다`).toStrictEqual([]);
-      expect(partiallyClipped, `${where}: 타깃에 부분 잘라내기가 걸려 상자로 잴 수 없다`).toStrictEqual([]);
-      expectNoHorizontalOverflow(overflow, where);
-      /**
-       * ④ **이름 없는 컨트롤 0**(M14/14F r1 · cr M② · r2 v G2).
-       *
-       * 이 축은 **선언만 있고 재는 자리가 없었다**: 14F 의 AST 술어가 자기 설계 검토에서 과잉
-       * (글자 없는 레이블이 감싼 컨트롤)을 **의도로** 선언하고 그 과잉을 받는 층으로 「여정
-       * 레인의 이름 없는 컨트롤 0」을 들었는데, 저장소에 그런 단언이 없었다. 그래서 술어의 말을
-       * 따라 `aria-label` 을 떼면 **이름 없는 컨트롤이 출하되고 CI 는 초록**이었다.
-       *
-       * **이름을 브라우저에게 묻는다**(r2 v G2). 첫 판은 DOM 문자열로 근사했고 — `aria-label` ·
-       * `textContent` · 몇 속성 — 그래서 `aria-hidden` 글리프만 든 아이콘 버튼(이름 없는 컨트롤의
-       * 가장 흔한 실제 꼴)과 숨은 라벨이 지나갔다. 근사를 넓히는 대신 **접근성 트리**를 본다:
-       * `ariaSnapshot` 의 줄은 `- <역할> "<이름>"` 이고, 이름이 서지 않으면 그 따옴표가 없다.
-       *
-       * **모집단이 함께 넓어진다**(cr MEDIUM 의 선택지 (c)): 스냅샷은 글자 입력(`textbox`)까지
-       * 역할 전수를 내므로, 터치 축의 모집단(누르는 자리)에 들지 않던 컨트롤도 이 단언이 든다.
-       */
-      const nameless = await namelessRolesOf(page);
-      expect(
-        nameless.lines,
-        `${where}: 접근 가능한 이름이 서지 않는 컨트롤이 있다(역할 줄 ${nameless.total})`,
-      ).toStrictEqual([]);
-      // **비공허** — 역할 줄을 하나도 못 찾으면 위 전수 단언이 공집합 위에서 참이다.
-      expect(nameless.total, `${where}: 접근성 트리에서 역할 줄을 하나도 찾지 못했다`).toBeGreaterThan(0);
     }
   }
+
+  /**
+   * **돈 폭의 집합**. 기대를 글자로 적는 까닭은 목록에서 폭을 빼는 변이를 잡기 위해서다 —
+   * 목록 상수를 다시 맞대면 그 변이가 기대와 관측을 함께 줄여 참이 된다.
+   */
+  expect([...readViewports].sort(), '전수가 실제로 돈 폭').toStrictEqual(['360x800', '390x844']);
+  expect(
+    [...readViewports].filter((at) => (measuredAt.get(at) ?? 0) === 0),
+    '어떤 폭에서 화면을 하나도 재지 않았다',
+  ).toStrictEqual([]);
 
   /**
    * **비공허(v M-1)** — 경계 색 단언이 **무엇인가를 실제로 봤는가**. 모집단 전체로 센다:
