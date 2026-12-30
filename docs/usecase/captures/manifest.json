@@ -1,7 +1,7 @@
 {
-  "capturedAt": "2026-12-16T10:02:45.332Z",
-  "head": "a0b1e8b5898bdb810fe6f59f2a17b49f584f7ecb",
-  "totalBytes": 1961009,
+  "capturedAt": "2026-12-30T06:31:19.393Z",
+  "head": "3467a5c6741167d2e2ec60d65c2acf39791fbdd5",
+  "totalBytes": 2077258,
   "files": [
     {
       "path": "a-start-desktop.png",
@@ -11,8 +11,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1535,
-      "bytes": 177736,
-      "sha256": "72e61ae719a13c32e8cd6d25a87615e5991f00d7a278f3c60e365b44ddd3bb14"
+      "bytes": 177898,
+      "sha256": "11e272c23ea01c4f5501d50ad460cc6c3124b1207d25978b5273e6417251b747"
     },
     {
       "path": "b-notices-desktop.png",
@@ -22,8 +22,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 70866,
-      "sha256": "d18f0bf4aa4531a171110107d2b2b35db8ed95a6fd32c35fd1fd6ebcc0c2459c"
+      "bytes": 71153,
+      "sha256": "f3f41a7da1fac99142f0171d462ff7eec161965feeb3b43ef15a668bea7be7e6"
     },
     {
       "path": "b2-notices-default-desktop.png",
@@ -33,8 +33,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 2512,
-      "bytes": 224973,
-      "sha256": "e26c3f1bcd6e8d16cd72bc982c7d448ac492132dd9b2e82f9b4bbd9c11ae526f"
+      "bytes": 229948,
+      "sha256": "a0d8184dc7efeb73223152ac8e88cd7d811f0d07efe6e18442798f36f7062f81"
     },
     {
       "path": "c-worksheet-desktop.png",
@@ -44,8 +44,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 1248,
-      "bytes": 130281,
-      "sha256": "23f838c0411c977f7c233e7dbc46ddfe30e12e8b32f52dd0c6c0b6b361a95ae9"
+      "bytes": 131584,
+      "sha256": "94af8d03be64a61262af4eaec37188dd51ce76866520a332489c7ce7a5c6d289"
     },
     {
       "path": "d-bid-box-desktop.png",
@@ -55,8 +55,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 69563,
-      "sha256": "6bc82e06e82477861b4c788af6e60b05992357ed550aaa35c002c4b64f3b1338"
+      "bytes": 80876,
+      "sha256": "a353011dff2a204773df140f8873c172a6661064c7eec6f9f5bfa3a689a8da4a"
     },
     {
       "path": "d2-bid-box-watching-desktop.png",
@@ -66,8 +66,8 @@
       "viewportHeight": 800,
       "imageWidth": 1280,
       "imageHeight": 800,
-      "bytes": 75640,
-      "sha256": "7a754915b6d2802433367a663e9dd2680df9e7c69c4750cf5eb5a7ed41bc2272"
+      "bytes": 86608,
+      "sha256": "e5386355a94f333fe271ddf4bf66b628ebb52e8603499e7a9dc61ce6af5bd3f1"
     },
     {
       "path": "e-results-desktop.png",
@@ -76,9 +76,9 @@
       "viewportWidth": 1280,
       "viewportHeight": 800,
       "imageWidth": 1280,
-      "imageHeight": 1800,
-      "bytes": 168106,
-      "sha256": "6e87fa4cfcdc92a5afb8f4ed302d3fd160445d9cad34bbb28ebbb702a94219e1"
+      "imageHeight": 1896,
+      "bytes": 180339,
+      "sha256": "a67f74913206ab0fc02ccdeec2bde817ec5d9e854cdcef05198eb209d7cf607f"
     },
     {
       "path": "inbox-desktop.png",
@@ -87,9 +87,9 @@
       "viewportWidth": 1280,
       "viewportHeight": 800,
       "imageWidth": 1280,
-      "imageHeight": 800,
-      "bytes": 92029,
-      "sha256": "b36142d3a8980a5beb7c453030d15c59495f175470ce1e835fcce230028c102b"
+      "imageHeight": 817,
+      "bytes": 103443,
+      "sha256": "75e2a04ecff3212282b42b852e54aba6db291e7c0757f1d9e9cdf75c10a3ba59"
     },
     {
       "path": "a-start-mobile.png",
@@ -99,8 +99,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 2520,
-      "bytes": 164267,
-      "sha256": "0925eff5cae674bdbe20195b816c8afaaad9c94fa055806a83d0424e4edb19c9"
+      "bytes": 164441,
+      "sha256": "15ddc71102aac824d9f654e368c5746bfc29637c980b9ce365d2252f6a0e0b73"
     },
     {
       "path": "b-notices-mobile.png",
@@ -110,8 +110,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 905,
-      "bytes": 59717,
-      "sha256": "b416510dbe3a1a6c5360e745ce4fcc079dee2f3614c8acdfb61983f2443045d5"
+      "bytes": 60003,
+      "sha256": "cd05ce40db1b43a1e406aded023dd83b782595d2ab8091bac1826ebc39e9f382"
     },
     {
       "path": "b2-notices-default-mobile.png",
@@ -120,9 +120,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 4286,
-      "bytes": 261714,
-      "sha256": "55ddbac72b1ae70a9d5680a20f0112c65672d44ca380131c505f243c21d88948"
+      "imageHeight": 4594,
+      "bytes": 281045,
+      "sha256": "4f8f63cd4e3b51985504dcb12d6427ee224a80ddfc992183593c48f72f532895"
     },
     {
       "path": "c-worksheet-mobile.png",
@@ -132,8 +132,8 @@
       "viewportHeight": 844,
       "imageWidth": 390,
       "imageHeight": 2278,
-      "bytes": 115652,
-      "sha256": "f538ddd317e45084ab0ebd2e7f2b91a4f5fe6db2b68b0c82c72cf44c321a82b8"
+      "bytes": 116866,
+      "sha256": "ca157f0b9b70a9f04b67e3f55b7f7c6e92eaa0553ca4ae221990ac3c403254a5"
     },
     {
       "path": "d-bid-box-mobile.png",
@@ -142,9 +142,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 871,
-      "bytes": 54937,
-      "sha256": "a60aef414256b183120f8a5a796be38c0ee5898f4178e2d30c2ce61037dc1f79"
+      "imageHeight": 985,
+      "bytes": 62985,
+      "sha256": "e15d5d10bd82281144b0670bb9eb8b22732ccbca40ec87187aa54db2371faf08"
     },
     {
       "path": "d2-bid-box-watching-mobile.png",
@@ -153,9 +153,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 988,
-      "bytes": 58903,
-      "sha256": "26cec932bbe6e9d2a884b194871872dcc6d948f14d7945450faa08292920b6d1"
+      "imageHeight": 1102,
+      "bytes": 69188,
+      "sha256": "925eb9c628bc6438c97ced20091b1e13bfba3f04c321831891df3c7031478094"
     },
     {
       "path": "e-results-mobile.png",
@@ -164,9 +164,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 2895,
-      "bytes": 158721,
-      "sha256": "beed4b150ffe8de546f5aaec796f350c7aaf5eebd4a0ce8b05360ad7bf401d20"
+      "imageHeight": 3010,
+      "bytes": 171903,
+      "sha256": "a0ad276b859939cc032304f4bf1da61bf94093323884ed9a11da4ace2c3f20d2"
     },
     {
       "path": "inbox-mobile.png",
@@ -175,9 +175,9 @@
       "viewportWidth": 390,
       "viewportHeight": 844,
       "imageWidth": 390,
-      "imageHeight": 1269,
-      "bytes": 77904,
-      "sha256": "fadd9fe4b78684466021552c1e8f915ed5b0d3c4fc83d0b52ab683809a933d88"
+      "imageHeight": 1384,
+      "bytes": 88978,
+      "sha256": "623ae348e7464f3df08ce007e1e4c2c1fd40be024edcfdf35b228a4ab1c27372"
     }
   ]
 }
