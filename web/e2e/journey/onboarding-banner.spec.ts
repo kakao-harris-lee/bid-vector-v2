@@ -16,29 +16,44 @@ import { signIn } from './shared';
  * 하나 늘면 그 화면이 배너를 받을 때까지 이 등식이 붉다. 모집단은 **셸이 그리는 주소 전부**이고
  * 자리 표 밖의 둘(로그인 · 없는 주소)도 돈다 — 배너는 세션 밖에서도 서지 않아야 한다.
  *
+ * **세는 것은 보이는 배너다.** DOM 에 있기만 한 배너를 세면 좁은 폭에서 숨긴 변이가 초록이다
+ * (실측: `hidden md:flex` 로 바꿔도 여정 전건이 58 passed 였다). 그래서 기대 자리에서 보임을
+ * 단언하고, 모든 자리의 관측도 **보이는 수**로 모은다.
+ *
+ * **폭 둘을 돈다** — 프로젝트 기본 폭과 좁은 폭 하나다. 한 폭만 돌면 폭에 따라 숨는 배너를 가르지
+ * 못한다. 좁은 폭은 이 파일에 **글자로** 박는다(폭 목록 상수의 차례에 기대면 그 차례가 바뀌는 날
+ * 이 spec 이 조용히 다른 폭에서 돈다).
+ *
  * **가입 화면은 모집단 밖이다**(계약 E-4). 그 라우트의 경로가 상수라 자리 표를 AST 로 읽는 술어가
  * 주소를 내지 못하고, 그 자리를 들이면 같은 술어를 쓰는 전수 넷(화면 표 · 쓰기 도달 · 레일 · 터치)이
  * 모두 가입 화면을 재게 된다. 그 자리의 방어는 논증이다 — 셸이 자리 표에서만 링크를 만들고
  * 배너는 화면이 그리므로, 자리 표 밖의 화면이 배너를 그리려면 그 화면 파일이 그것을 수입해야 한다.
  */
 
-/** 그 자리가 **섰다**는 표지 — 여정 화면 표가 자리마다 적어 둔 값이다(여기서 이름 규약을 짓지 않는다). */
-function readyMarkerOf(slotId: string): string {
+/** 이 spec 이 도는 좁은 폭 — 계획서 §5 Phase 4 가 든 360px 이다. */
+const NARROW = { width: 360, height: 800 } as const;
+
+/** 프로젝트 기본 폭과 좁은 폭. `null` 은 「뷰포트를 건드리지 않는다」(= 기본 폭) 다. */
+const PASSES = [null, NARROW] as const;
+
+/**
+ * 그 자리의 **여정 행** — 표지와 주소를 한 번에 낸다.
+ *
+ * 둘을 따로 찾으면 짝이 없는 날 **먼저 불린 쪽**이 문면 없이 터진다(주소 쪽은 단언이 없었다).
+ * 행을 한 번 찾고 한 번 단언한다 — 짝이 없으면 그것은 **미측정**이다. 임의의 표지로 갈음하면
+ * 「화면이 서지 않았다」와 「배너가 없다」가 같은 값이 된다.
+ */
+function rowOf(slotId: string): { readonly ready: string; readonly path: string } {
   const row = JOURNEY_SCREENS.find((one) => one.slotId === slotId);
-  // 짝이 없으면 **미측정**이다 — 임의의 표지로 갈음하면 「서지 않았다」와 「배너가 없다」가 같은 값이 된다.
   expect(row, `여정 화면 표에 ${slotId} 가 없다 — 자리 표와 짝이 맞지 않는다`).toBeDefined();
-  return row!.ready;
+  return { ready: row!.ready, path: row!.path };
 }
 
-/** 그 자리에 **들어가는** 주소 — 상태를 가진 주소는 여정 화면 표가 든다(모집단은 자리 표가 든다). */
-function addressOf(slotId: string): string {
-  const row = JOURNEY_SCREENS.find((one) => one.slotId === slotId);
-  return row!.path;
-}
-
-async function standAt(page: Page, slotId: string): Promise<void> {
-  await page.goto(addressOf(slotId));
-  await expect(page.getByTestId(readyMarkerOf(slotId)), `${slotId}: 화면이 서지 않았다`).toBeVisible();
+async function standAt(page: Page, slotId: string): Promise<string> {
+  const { ready, path } = rowOf(slotId);
+  await page.goto(path);
+  await expect(page.getByTestId(ready), `${slotId}: 화면이 서지 않았다`).toBeVisible();
+  return ready;
 }
 
 test('배너가 서는 화면의 집합 == 자리 표에서 주 탭인 자리', async ({ page }) => {
@@ -66,31 +81,63 @@ test('배너가 서는 화면의 집합 == 자리 표에서 주 탭인 자리', 
     '자리 표와 여정 화면 표의 자리 집합',
   ).toStrictEqual([...JOURNEY_SCREENS].map((one) => one.slotId).sort());
 
-  const expected = slots.filter((one) => one.nav === 'primary').map((one) => one.id);
+  const expectedPrimary = slots.filter((one) => one.nav === 'primary').map((one) => one.id);
   // **기대가 비면 등식이 공허하다** — 자리 표를 못 읽었거나 `nav` 가 사라진 날이 그 자리다.
-  expect(expected.length, '주 탭인 자리가 하나도 없다').toBeGreaterThan(1);
+  expect(expectedPrimary.length, '주 탭인 자리가 둘 미만이다').toBeGreaterThan(1);
 
-  const stood: string[] = [];
-  for (const { id, nav } of slots) {
-    await standAt(page, id);
-    if (nav === 'primary') {
-      /*
-        **기다림이 판정이다**: 배너는 체크리스트 응답이 닿아야 그려지므로, 화면이 섰다는 것만으로
-        세면 「없다」가 응답 전의 참으로 읽힌다. 기대하는 자리에서는 **보일 때까지** 기다린다.
-      */
-      await expect(page.getByTestId(readyMarkerOf(id)).getByTestId('onboarding-banner')).toHaveCount(1);
-      // **화면 안이다**: 셸이나 포털에 그리면 위 계수는 1 이어도 이 계수가 둘이 된다.
-      await expect(page.getByTestId('onboarding-banner'), `${id}: 화면 밖에도 배너가 있다`).toHaveCount(1);
-      stood.push(id);
-      continue;
+  const readViewports = new Set<string>();
+  /** 관측만으로 만든 집합(아래) 과 자리 표에서 **유도한** 기대. 둘은 출처가 다르다. */
+  const seenBanners: string[] = [];
+  const expectedBanners: string[] = [];
+
+  for (const pass of PASSES) {
+    if (pass !== null) {
+      await page.setViewportSize({ ...pass });
     }
-    /*
-      기대하지 않는 자리에는 **기다릴 응답이 없다**(세션 밖 화면에는 그 읽기가 나가지도 않는다).
-      그래서 화면이 서고 **네트워크가 잦아든 뒤** 한 번 센다 — 여정의 기존 관례와 같은 꼴이다.
-    */
-    await page.waitForLoadState('networkidle');
-    await expect(page.getByTestId('onboarding-banner'), `${id}: 배너가 설 자리가 아니다`).toHaveCount(0);
+    for (const { id, nav } of slots) {
+      const ready = await standAt(page, id);
+      const size = page.viewportSize();
+      expect(size, `${id}: 뷰포트를 읽지 못했다`).not.toBeNull();
+      const at = `${size!.width}x${size!.height}`;
+      readViewports.add(at);
+
+      const banner = page.getByTestId('onboarding-banner');
+      if (nav === 'primary') {
+        /*
+          **기다림이 판정이다**: 배너는 체크리스트 응답이 닿아야 그려지므로, 화면이 섰다는 것만으로
+          세면 「없다」가 응답 전의 참으로 읽힌다. 기대하는 자리에서는 **보일 때까지** 기다리고,
+          있는 것과 **보이는 것**을 따로 단언한다 — 둘을 가르는 쪽이 숨긴 배너를 잡는다.
+        */
+        await expect(
+          page.getByTestId(ready).getByTestId('onboarding-banner'),
+          `${at} ${id}: 화면 안의 배너`,
+        ).toHaveCount(1);
+        await expect(
+          page.getByTestId(ready).getByTestId('onboarding-banner'),
+          `${at} ${id}: 배너가 DOM 에는 있으나 보이지 않는다`,
+        ).toBeVisible();
+        // **화면 안이다**: 셸이나 포털에 그리면 위 계수는 1 이어도 이 계수가 둘이 된다.
+        await expect(banner, `${at} ${id}: 화면 밖에도 배너가 있다`).toHaveCount(1);
+      } else {
+        /*
+          기대하지 않는 자리 다섯 가운데 **하나(`/start`)는 같은 읽기를 스스로 쏜다**(시작하기 화면이
+          제 체크리스트를 읽는다). 세션 밖 둘(로그인 · 없는 주소)에만 그 읽기가 나가지 않는다 —
+          그래서 「기다릴 것이 없다」가 아니라 **네트워크가 잦아든 뒤** 센다. 여정의 기존 관례와 같다.
+        */
+        await page.waitForLoadState('networkidle');
+        await expect(banner, `${at} ${id}: 배너가 설 자리가 아니다`).toHaveCount(0);
+      }
+
+      /*
+        **관측만으로 만드는 집합**: 위 단언들의 술어를 빌리지 않고, 자리마다 **보이는** 배너의 수를
+        그대로 적는다. 기대는 자리 표의 `nav` 에서 유도한다 — 출처가 둘이라 끝의 등식이 항등식이
+        아니다(앞 판은 기대와 관측이 같은 `nav` 술어에서 나와 언제나 참이었다).
+      */
+      seenBanners.push(`${at} ${id}: ${await banner.filter({ visible: true }).count()}`);
+      expectedBanners.push(`${at} ${id}: ${nav === 'primary' ? 1 : 0}`);
+    }
   }
 
-  expect(stood.sort(), '배너가 선 화면의 집합').toStrictEqual([...expected].sort());
+  expect([...readViewports].sort(), '전수가 실제로 돈 폭').toStrictEqual(['1280x720', '360x800']);
+  expect(seenBanners, '폭마다 자리마다 보이는 배너의 수').toStrictEqual(expectedBanners);
 });

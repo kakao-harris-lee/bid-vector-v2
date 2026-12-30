@@ -380,10 +380,11 @@ test('이 레인은 모바일 폭으로 돌고, 워크시트 자리가 이 spec 
 test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 넘침이 0 이다', async ({ page }) => {
   await prepare(page);
   /**
-   * 경계를 **그리는** 컨트롤의 전수(v M-1 의 비공허). 화면마다 세지 않는다 — 입찰함처럼
-   * 테두리 없는 버튼만 선 화면이 있어서 화면별 하한은 거짓으로 붉는다. 모집단 전체로 센다.
+   * 경계를 **그리는** 컨트롤의 수(v M-1 의 비공허). 화면마다 세지 않는다 — 입찰함처럼
+   * 테두리 없는 버튼만 선 화면이 있어서 화면별 하한은 거짓으로 붉는다. **폭마다** 센다:
+   * 폭이 둘인데 하나로 합쳐 세면 한 폭에서 아무것도 보지 못해도 다른 폭의 몫으로 문턱을 지난다.
    */
-  let borderedControls = 0;
+  const borderedControls = new Map<string, number>();
   const seenTestIds = new Set<string>();
   /**
    * **그려진 경계에 실제로 맞은 허용 색**(cr M-1). 앞 판은 「표에서 읽은 색 수」를 셌는데, 그
@@ -407,13 +408,14 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
     for (const screen of JOURNEY_SCREENS) {
       for (const state of statesOf(screen)) {
         const where = `${atWidth} ${screen.slotId}${state.id === '' ? '' : `/${state.id}`}`;
-        measuredAt.set(atWidth, (measuredAt.get(atWidth) ?? 0) + 1);
         await page.goto(screen.path);
         await expect(page.getByTestId(screen.ready)).toBeVisible();
         await state.enter(page);
         await page.waitForLoadState('networkidle');
 
         const { targets, overflow, offscreen, partiallyClipped } = await measure(page);
+        // **잰 뒤에** 센다 — 재기 전에 세면 「돌기는 했으나 아무것도 재지 않았다」가 그 수에 잡히지 않는다.
+        measuredAt.set(atWidth, (measuredAt.get(atWidth) ?? 0) + 1);
 
         /**
          * **컨트롤의 경계가 그려진 색**(v M-1 · cr L-2). AST 축은 className **리터럴**만 보므로
@@ -429,7 +431,7 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
         ]);
         const borders = await page.evaluate(measureControlBordersInPage);
         const drawn = borders.filter((one) => one.width > 0);
-        borderedControls += drawn.length;
+        borderedControls.set(atWidth, (borderedControls.get(atWidth) ?? 0) + drawn.length);
         matchedAllowed = new Set([...matchedAllowed, ...drawn.map((one) => one.color).filter((one) => allowed.has(one))]);
         const wrong = drawn.filter((one) => !allowed.has(one.color));
         expect(
@@ -520,7 +522,13 @@ test('화면마다 보이는 터치 타깃 전수가 44px 이상이고 가로 �
    */
   // 홈이 두 상태로 돌므로 그 화면 몫이 **두 번** 든다(cr L-11). 하한의 뜻(「경계를 그린 컨트롤을
   // 어디선가 보기는 했다」)은 그대로지만, 이 수는 화면 수와 더는 대응하지 않는다.
-  expect(borderedControls, '경계를 그리는 컨트롤을 하나도 보지 못했다 — 색 단언이 공허하다').toBeGreaterThan(10);
+  expect(
+    [...readViewports]
+      .sort()
+      .filter((at) => (borderedControls.get(at) ?? 0) <= 10)
+      .map((at) => `${at}: ${borderedControls.get(at) ?? 0}`),
+    '어떤 폭에서 경계를 그리는 컨트롤을 거의 보지 못했다 — 그 폭의 색 단언이 공허하다',
+  ).toStrictEqual([]);
   /**
    * **허용 색이 실제로 쓰였는가**(cr M-1). 이 수가 0 이면 허용 집합이 그려진 경계와 한 번도
    * 맞지 않았다는 뜻이고, 그때 위 전수 단언은 「전부 위반」이거나 「허용이 공허」 둘 중 하나다.

@@ -41,8 +41,13 @@ import { search, signIn } from './shared';
  * (`touch-target.spec.ts` 의 씨앗과 같은 판단: 건은 전역 프로필과 달리 **공고별** 상태다).
  */
 const WIDE = { width: 1280, height: 900 } as const;
-/** 이 파일의 **그 밖의 test** 가 쓰는 좁은 폭 하나 — 전수만 폭 목록을 돈다(계약 E-6). */
-const NARROW = NARROW_VIEWPORTS[0];
+/**
+ * 이 파일의 **그 밖의 test** 가 쓰는 좁은 폭 하나 — 폭 목록을 도는 것은 전수뿐이다(계약 D-2 · E-6).
+ *
+ * 목록의 0 번째를 빌리지 않고 **글자로 박는다**: 차례가 바뀌는 날 이 파일의 여섯 자리가 조용히
+ * 다른 폭에서 돌고, 그때 붉는 단언이 없다.
+ */
+const NARROW = { width: 390, height: 844 } as const;
 
 /**
  * 이 spec **자기 공고** — 다른 여정 spec 이 쓰지 않는 하네스 공고다(이름 어휘가 아니라 **항목
@@ -96,7 +101,7 @@ test('의무 집합을 소스에서 **실제로** 읽었다 — 빈 집합은 �
   expect([...RAIL_SLOT_IDS].sort()).toStrictEqual([...RAIL_SCREEN_FLOOR].sort());
 });
 
-test('레일을 그리는 자리마다 레일이 두 폭에서 하나 이상 제자리다', async ({ page }) => {
+test('레일을 그리는 자리마다 레일이 폭 전수에서 하나 이상 제자리다', async ({ page }) => {
   await signIn(page);
   const noticeRound = await seedOwnCase(page);
   const addresses = shippedAddresses({ noticeNumber: OWN_NOTICE, noticeRound });
