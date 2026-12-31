@@ -5,8 +5,9 @@
 누출 게이트)만 따로 재고, 그 job 의 나머지와 `container` · `mutation` · `ml-engine` 은 PR 의 CI 가
 잰다(로컬에서 재지 않았다).
 
-명령은 모두 `web/` 에서 돌았다(Gradle 세 줄만 저장소 뿌리에서). 빌드는 전부 래퍼로 돌렸고, 그
-앞의 확인 셋(도는 빌드 · `free -m` · RSS 상위)은 따로따로 먼저 돌려 결과를 보고 시작했다. 여정과
+§1 ~ §6 의 명령은 모두 `web/` 에서 돌았다(Gradle 세 줄만 저장소 뿌리에서 — §7 의 반입은 그 절이
+자리를 적는다). 빌드는 전부 래퍼로 돌렸고, 그 앞의 확인 셋(도는 빌드 · `free -m` · RSS 상위)은
+따로따로 먼저 돌려 결과를 보고 시작했다. 여정과
 캡처 앞에는 `pgrep -af 'node .*journey-up'` 으로 이 호스트의 하네스가 비었음을 확인했다.
 
 ## 1. 고치기 전 — 붉음을 본다
@@ -98,3 +99,30 @@
 
 스캔 어휘는 이 문서에 축어로 적지 않는다 — 정본은 `config/quality/leak-patterns.txt` 이고
 확인은 위 명령이 한다.
+
+## 7. 운영 반입 — 2026-12-31 10:11 ~ 10:19 KST
+
+운영자의 답은 「지금 반입」이다(2026-12-31 — `milestone-18.md` 의 그 절 「운영자의 답 · 반입」). 대상은 main
+`5a1bc86c7a7f47635d2a322260a0246b6084bd06`(#328 의 머지 커밋)이고 release 는 `rel-5a1bc86c7a7f` 다. 앞
+release(`rel-c06c2b0d6c78`)와의 사이에 출하물을 바꾼 것은 #328 의 web 소스뿐이다 — 마이그레이션 · 운영
+스크립트 · compose 의 diff 는 0 줄이다. 명령은 운영 자리의 체크아웃에서 돌았다.
+
+- 반입 전: 그 main 의 CI 와 취약점 스캔 run 이 초록 · 호스트 점검(도는 빌드 · 메모리 · RSS 상위 · Windows 볼륨
+  여유) · 가드 셋(원격 main 이 대상 · 도는 unit 0 · 다음 타이머까지 30 분 이상) · release 와 deploy 의 미리보기
+  실행 둘 다 exit 0
+- cmd: `tools/prod-release.sh --tag rel-5a1bc86c7a7f … --apply` (빌드 래퍼로)
+  - exit: 0
+  - 핵심 결과: 위생 게이트 넷 · 취약점 게이트 넷이 모두 OK · manifest 의 `vuln=pass` · `git_sha` 가 대상과 같다
+- cmd: `tools/prod-deploy.sh … --release rel-5a1bc86c7a7f --apply`
+  - exit: 0
+  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 컨테이너 넷이 새 태그로 healthy
+- cmd: `tools/prod-health.sh …` (반입 뒤 한 번 더)
+  - exit: 0
+  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다
+- 반입 뒤: 운영 자리 체크아웃의 HEAD 가 manifest 의 `git_sha` 와 같다 · 실패한 unit 0 · 앞 release 는 `previous` 로
+  남았다(되돌림은 그 release 로 다시 반입하는 것이다)
+- 새 화면이 실렸는가: web 컨테이너의 진입 문서가 가리키는 번들에 이 slice 의 표지 둘(행동 줄 · 알림 머리)이
+  하나씩 있고, 앞 release 의 이미지에서 같은 셈은 둘 다 0 이다
+
+**이 절은 반입까지다.** 기기에서의 모습은 여기서 재지 않았다 — 그 증인은 운영자의 뒤 확인이고 그 기록은
+`device-check.md` 에 선다(아직 없다).
