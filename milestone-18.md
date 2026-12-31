@@ -824,8 +824,9 @@ acceptance · rollback)은 착수할 때 그 디렉터리에 쓴다.
 ### 리뷰 경로 · rollback
 
 web 코드 slice 다 — verifier ∥ code-reviewer(sonnet). Codex 의 대상이 아니다(자격 · 암호화 · 마이그레이션 · 파기 · 계약 파일
-어느 것도 아니다). 되돌림은 in_scope 경로를 base 에서 복원하는 것이고 되돌릴 데이터가 없다. 반입 뒤라면 앞 release 로
-돌아간다(`docs/runbook/m7-7f-production.md` §7 「되돌림」).
+어느 것도 아니다). 되돌림은 머지 앞이라면 in_scope 경로를 base 에서 복원하는 것이고 되돌릴 데이터가 없다. 머지 뒤는 그 PR 의
+revert 다(`reports/evidence/m18/18r4/rollback.md` 의 머리). 반입 뒤라면 앞 release 로 돌아간다
+(`docs/runbook/m7-7f-production.md` §7 「되돌림」).
 
 ### 알려진 제한 — 재지 않은 것
 
