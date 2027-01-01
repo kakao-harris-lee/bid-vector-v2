@@ -1,7 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import type { BidCase } from '../src/api/queries';
-import { openCaseCountOf } from '../src/display/bidBoxDisplay';
 
 /**
  * **하단 탭의 수 배지가 아이콘의 오른쪽 위 모서리에 걸친다**(M18/18R-5 D-1 · D-3 · 계약 갱신 ①).
@@ -45,6 +44,20 @@ const RUNS = [
 const BADGE_PREFIX = 'nav-tab-';
 const UNREAD_BADGE = 'nav-tab-unread';
 const BID_BOX_BADGE = 'nav-tab-bid-box';
+
+/**
+ * **사이드바의 같은 배지 둘**(v M-1). 이 slice 가 자리를 표(`BADGE_PLACE_CLASS`)로 갈라서 표의 한
+ * 줄로 사이드바가 깨질 수 있게 됐는데, 그 자리를 재는 단언이 어디에도 없었다 — 사이드바 줄에 하단
+ * 탭의 값을 넣어도, 오른쪽 끝으로 미는 여백을 걷어도 전건이 초록이었다.
+ */
+const SIDEBAR_BADGE_PREFIX = 'nav-';
+const SIDEBAR_UNREAD_BADGE = 'nav-unread';
+const SIDEBAR_BID_BOX_BADGE = 'nav-bid-box';
+/** 사이드바가 서는 폭 하나(`md` = 768px 위) — 이 slice 가 바꾸지 않은 쪽의 대조다. */
+const WIDE_WIDTH = 1280;
+
+/** 배지가 선 탭이 **현재 탭일 때**(v L-3) — 스모크가 `/` 만 열면 그 둘은 늘 비활성이다. */
+const CURRENT_TAB_PATH = '/inbox';
 
 /** 아이콘을 덮어도 되는 몫 — 「모서리에 걸친다」가 뜻하는 것(계약 갱신 ① ⑥). */
 const MAX_ICON_COVER = 1 / 4;
@@ -121,15 +134,35 @@ interface Tab {
   readonly badgeText: string | null;
   /** 접근 가능한 이름의 **차례** — DOM 의 글자를 그대로 이은 값이다(라벨 다음에 수). */
   readonly linkText: string | null;
+  /** 그 칸이 **현재 자리**인가 — `aria-current` 가 선 칸이다(v L-3). */
+  readonly current: boolean;
+}
+
+/** 사이드바의 한 줄. 이 slice 는 이 자리를 바꾸지 않았고, **그대로인지**를 잰다(v M-1). */
+interface Row {
+  readonly box: Box;
+  /** 줄의 **안쪽** 오른끝 — 상자 오른끝에서 그 줄의 오른쪽 덧말을 뺀 자리다. */
+  readonly innerRight: number;
+  readonly badge: Box | null;
+  readonly badgeTestId: string | null;
+  readonly badgeText: string | null;
+  readonly labelText: string | null;
 }
 
 interface Sample {
   readonly innerWidth: number;
+  readonly innerHeight: number;
   readonly tabs: readonly Tab[];
+  readonly sidebar: readonly Row[];
 }
 
+/**
+ * 탭 줄과 사이드바를 **한 번에** 읽는다. 둘을 따로 읽으면 같은 상자 읽기가 두 벌이 되어 web 축의
+ * 중복 래칫(한도 0)에 걸린다 — 좁은 폭에서는 사이드바 줄이, 넓은 폭에서는 탭 칸이 크기 0 으로
+ * 돌아오므로 **읽는 쪽이 자기 자리만** 본다.
+ */
 async function measure(page: Page, prefix: string): Promise<Sample> {
-  return page.evaluate((badgePrefix) => {
+  return page.evaluate(([badgePrefix, sidePrefix]) => {
     const round = (one: number): number => Math.round(one * 100) / 100;
     const boxOf = (node: Element | null): Box | null => {
       if (node === null) {
@@ -145,14 +178,30 @@ async function measure(page: Page, prefix: string): Promise<Sample> {
         height: round(one.height),
       };
     };
+    const side = document.querySelector('nav[aria-label]:not(.bv-tabbar)');
+    const sidebar = [...(side?.querySelectorAll('a') ?? [])].map((row) => {
+      const badge = row.querySelector(`[data-testid^="${sidePrefix}"]`);
+      const box = boxOf(row)!;
+      return {
+        box,
+        innerRight: round(box.right - Number.parseFloat(getComputedStyle(row).paddingRight)),
+        badge: boxOf(badge),
+        badgeTestId: badge === null ? null : badge.getAttribute('data-testid'),
+        badgeText: badge === null ? null : badge.textContent,
+        // 사이드바의 라벨은 **맨 글자**라 상자가 없다 — 줄의 글자에서 수를 뺀 것이 라벨이다.
+        labelText: (row.textContent ?? '').replace(badge?.textContent ?? '', ''),
+      };
+    });
     const bar = document.querySelector('nav.bv-tabbar');
     if (bar === null) {
-      return { innerWidth: window.innerWidth, tabs: [] };
+      return { innerWidth: window.innerWidth, innerHeight: window.innerHeight, tabs: [], sidebar };
     }
     // 탭 줄의 칸만 — 펼침 패널(`#nav-more`)의 줄은 다른 자리다.
     const cells = [...bar.querySelectorAll('li')].filter((one) => one.closest('#nav-more') === null);
     return {
       innerWidth: window.innerWidth,
+      innerHeight: window.innerHeight,
+      sidebar,
       tabs: cells.map((cell) => {
         const link = cell.querySelector('a, button');
         const badge = cell.querySelector(`[data-testid^="${badgePrefix}"]`);
@@ -166,10 +215,11 @@ async function measure(page: Page, prefix: string): Promise<Sample> {
           badgeTestId: badge === null ? null : badge.getAttribute('data-testid'),
           badgeText: badge === null ? null : badge.textContent,
           linkText: link === null ? null : link.textContent,
+          current: link !== null && link.getAttribute('aria-current') !== null,
         };
       }),
     };
-  }, prefix);
+  }, [prefix, SIDEBAR_BADGE_PREFIX] as const);
 }
 
 const overlapWidth = (one: Box, other: Box): number => Math.min(one.right, other.right) - Math.max(one.left, other.left);
@@ -241,9 +291,48 @@ function violationsOf(where: string, tab: Tab, others: readonly Tab[]): readonly
   return out;
 }
 
-for (const width of WIDTHS) {
-  test(`하단 탭의 배지가 아이콘 오른쪽 위 모서리에 걸친다 — 폭 ${width}`, async ({ page }) => {
-    const live = await serveCounts(page);
+/**
+ * 오른끝이 자릿수에 대해 **자라는가**(계약 갱신 ① ⑦ · cr L-2). `strict` 면 반드시 커져야 하고,
+ * 아니면 줄지만 않으면 된다.
+ *
+ * 앞 판은 두 자리와 세 자리를 **각각 한 자리와** 견주었는데, 한 자리는 배지의 최소 폭(바닥)에
+ * 걸려 두 자리와 1.4px 밖에 차이가 나지 않는다 — 글꼴이 조금만 좁아지면 구조가 멀쩡한데 붉는다.
+ * 그래서 **반드시 커지는 자리는 한 자리 → 세 자리** 하나로 좁히고, 이웃한 판 사이에는 「줄지
+ * 않는다」만 건다. 둘을 함께 걸어야 「두 자리에서 되레 줄었다」가 빠져나가지 않는다.
+ */
+function notGrownOf(where: string, before: Sample, after: Sample, strict: boolean): readonly string[] {
+  return after.tabs.flatMap((one, at) => {
+    const was = before.tabs[at]?.badge?.right ?? null;
+    const now = one.badge?.right ?? null;
+    if (was === null || now === null || (strict ? now > was : now >= was)) {
+      return [];
+    }
+    return [`${where}: ${one.badgeTestId ?? ''} 의 오른끝이 ${was} → ${now} 다`];
+  });
+}
+
+/**
+ * **접근 가능한 이름에 수가 들어 있는가**(D-2 · v L-4). 글자를 이어 붙인 값(`textContent`)을 읽는
+ * 단언은 배지에 `aria-hidden="true"` 가 붙어 **이름에서 수가 빠진** 판을 지나간다 — 그래서 이름은
+ * 역할로 묻는다.
+ *
+ * 라벨과 수 사이를 `\s*` 로 두는 까닭은 이웃한 속 요소의 글자를 이을 때 사이를 띄울지가 엔진의
+ * 몫이기 때문이다. 계약이 잠그는 것은 **차례**(라벨 다음에 수)이지 그 틈이 아니다.
+ */
+async function expectNamedLink(page: Page, where: string, label: string, count: string): Promise<void> {
+  const quoted = label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  await expect(
+    page.getByRole('link', { name: new RegExp(`^${quoted}\\s*${count}$`, 'u') }),
+    `${where}: 「${label} ${count}」 로 읽히는 링크가 없다 — 이름에서 수가 빠졌다`,
+  ).toHaveCount(1);
+}
+
+test('하단 탭의 배지가 좁은 폭 셋에서 아이콘 오른쪽 위 모서리에 걸친다', async ({ page }) => {
+  const live = await serveCounts(page);
+  /** 실제로 **돈** 폭 — 목록 상수를 다시 맞대면 목록에서 폭을 빼는 변이가 초록이다(v L-5). */
+  const readViewports: string[] = [];
+
+  for (const width of WIDTHS) {
     await page.setViewportSize({ width, height: HEIGHT });
 
     const seen: { readonly run: string; readonly sample: Sample }[] = [];
@@ -251,8 +340,10 @@ for (const width of WIDTHS) {
       const at = `폭 ${width} · ${run.id}`;
       live.unread = run.unread;
       live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+      // 기대값은 **fixture 의 수 그대로**다(cr L-3). 출하 셈 함수를 거쳐 만들면 그 함수가 틀어질
+      // 때 기대값도 같이 틀어져 조용해진다 — `openCase()` 는 전부 비종단이라 수가 곧 길이다.
       const expected = [
-        { testId: BID_BOX_BADGE, text: String(openCaseCountOf(live.cases)) },
+        { testId: BID_BOX_BADGE, text: String(run.cases) },
         { testId: UNREAD_BADGE, text: String(run.unread) },
       ];
       // **비공허가 비교 앞에 선다** — 기대 자체가 0 이면 아래 전부가 공허하게 초록이다.
@@ -284,9 +375,13 @@ for (const width of WIDTHS) {
         badged.map((one) => one.linkText),
         `${at}: 탭 링크의 글자 차례가 라벨 → 수가 아니다`,
       ).toStrictEqual(badged.map((one) => `${one.labelText ?? ''}${one.badgeText ?? ''}`));
+      for (const one of badged) {
+        await expectNamedLink(page, at, one.labelText ?? '', one.badgeText ?? '');
+      }
 
       seen.push({ run: run.id, sample });
     }
+    expect(seen, `폭 ${width}: 돈 판의 수가 다르다`).toHaveLength(RUNS.length);
 
     /*
       **배지는 오른쪽으로 자란다**(계약 갱신 ① ⑦) — 자릿수가 달라도 아이콘 쪽 끝(왼끝)이 움직이지
@@ -295,19 +390,21 @@ for (const width of WIDTHS) {
       칸 폭은 자릿수에 달려 있지 않으므로(`flex-1` 의 기준이 0 이다) 이 등식은 **정확히** 선다 —
       허용 오차를 두지 않는다.
     */
-    const first = seen[0];
-    expect(first, '첫 판이 없다').toBeDefined();
-    for (const { run, sample } of seen.slice(1)) {
+    const first = seen[0]!;
+    const last = seen[seen.length - 1]!;
+    expect(last.run, '마지막 판이 가장 긴 수가 아니다 — 아래 「자란다」가 그 판을 가리킨다').toBe(RUNS[2].id);
+    const notGrown = [...notGrownOf(`폭 ${width}: 한 자리 → 세 자리`, first.sample, last.sample, true)];
+    for (const [no, { run, sample }] of seen.entries()) {
       expect(
         sample.tabs.map((one) => one.badge?.left ?? null),
         `폭 ${width}: ${run} 수에서 배지의 왼끝이 움직였다 — 왼쪽으로 자란다`,
-      ).toStrictEqual(first!.sample.tabs.map((one) => one.badge?.left ?? null));
-      // 같은 판에서 **오른끝은 움직였다** — 아니면 위 등식이 「배지 폭이 그대로다」와 구별되지 않는다.
-      expect(
-        sample.tabs.map((one) => one.badge?.right ?? null),
-        `폭 ${width}: ${run} 수에서 배지 폭이 자라지 않았다 — 자릿수가 상자에 닿지 않는다`,
-      ).not.toStrictEqual(first!.sample.tabs.map((one) => one.badge?.right ?? null));
+      ).toStrictEqual(first.sample.tabs.map((one) => one.badge?.left ?? null));
+      if (no > 0) {
+        notGrown.push(...notGrownOf(`폭 ${width}: ${run} 는 앞 판보다 좁다`, seen[no - 1]!.sample, sample, false));
+      }
     }
+    // 왼끝의 등식만으로는 「배지 폭이 그대로다」와 구별되지 않는다 — 오른끝이 **자란다**.
+    expect(notGrown, `폭 ${width}: 배지가 오른쪽으로 자라지 않는다`).toStrictEqual([]);
 
     /*
       **배지가 줄을 차지하지 않는다**(D-1) — 통제군은 **수를 0 으로 내린 판**이다.
@@ -319,6 +416,10 @@ for (const width of WIDTHS) {
     live.unread = 0;
     live.cases = [];
     await page.goto('/');
+    // **양성 기다림 닻**(cr L-1). 「배지가 없다」는 **빈 화면에서도 참**이라, 탭이 아직 서지 않은
+    // 순간에 재면 통제군이 비어 거짓 빨강이 난다 — 측정 판과 달리 기다릴 것이 없는 쪽이다.
+    const cells = page.locator('nav.bv-tabbar > ul > li');
+    await expect(cells, `폭 ${width}: 통제군에서 탭 줄이 서지 않았다`).toHaveCount(first.sample.tabs.length);
     await expect(page.getByTestId(UNREAD_BADGE), `폭 ${width}: 통제군에서 알림 배지가 섰다`).toHaveCount(0);
     const control = await measure(page, BADGE_PREFIX);
 
@@ -326,12 +427,101 @@ for (const width of WIDTHS) {
       control.tabs.filter((one) => one.badge !== null),
       `폭 ${width}: 통제군에 배지가 섰다 — 높이 등식이 공허하다`,
     ).toStrictEqual([]);
-    expect(control.tabs, `폭 ${width}: 통제군의 탭 수가 다르다`).toHaveLength(first!.sample.tabs.length);
+    expect(control.tabs, `폭 ${width}: 통제군의 탭 수가 다르다`).toHaveLength(first.sample.tabs.length);
     for (const { run, sample } of seen) {
       expect(
         sample.tabs.map((one) => one.cell.height),
         `폭 ${width}: ${run} 수의 배지가 탭 칸을 키웠다`,
       ).toStrictEqual(control.tabs.map((one) => one.cell.height));
     }
-  });
-}
+
+    readViewports.push(`${control.innerWidth}x${control.innerHeight}`);
+  }
+
+  /*
+    **돈 폭의 집합**(v L-5 · 터치 타깃 여정의 선례 꼴). 기대를 글자로 적는 까닭은 목록에서 폭을
+    빼는 변이를 잡기 위해서다 — 목록 상수를 다시 맞대면 그 목록이 한 폭으로 줄어도 참이다. 재는
+    것은 요청한 폭이 아니라 **브라우저가 연 폭**이다(`window` 가 돌려준 값).
+  */
+  expect([...readViewports].sort(), '전수가 실제로 돈 폭').toStrictEqual(['360x844', '390x844', '744x844']);
+});
+
+/**
+ * **배지가 선 탭이 현재 탭일 때**(v L-3). 스모크가 `/` 만 열면 배지가 서는 두 탭은 늘 비활성이라,
+ * 「현재 탭에서만 배지를 아래로 내린」 변이가 전건을 지나갔다. 지금 활성 어조는 글자 굵기와 색뿐
+ * 이라 결함은 아니지만, 자리를 선택 상태로 가르는 날 이 축이 선다.
+ */
+test('현재 탭에 선 배지도 아이콘 오른쪽 위 모서리에 걸친다', async ({ page }) => {
+  const live = await serveCounts(page);
+  await page.setViewportSize({ width: WIDTHS[1], height: HEIGHT });
+  const run = RUNS[1];
+  live.unread = run.unread;
+  live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+
+  await page.goto(CURRENT_TAB_PATH);
+  await expect(page.getByTestId(UNREAD_BADGE), '현재 탭의 알림 배지가 보이지 않는다').toBeVisible();
+  const sample = await measure(page, BADGE_PREFIX);
+
+  const current = sample.tabs.filter((one) => one.current);
+  // **비공허가 먼저다** — 현재 자리가 배지 선 탭이어야 이 판이 `/` 의 되풀이가 아니다.
+  expect(
+    current.map((one) => one.badgeTestId),
+    '현재 자리가 배지 선 탭이 아니다 — 이 판은 앞 test 의 되풀이다',
+  ).toStrictEqual([UNREAD_BADGE]);
+  expect(
+    current.flatMap((one) => violationsOf('현재 탭', one, sample.tabs.filter((other) => other !== one))),
+    '현재 탭에 선 배지의 자리',
+  ).toStrictEqual([]);
+});
+
+/**
+ * **사이드바의 배지는 줄의 오른쪽 끝 그대로다**(D-2 · PR 수용 기준 · v M-1).
+ *
+ * 이 slice 는 자리를 선언 하나에서 **표**(`BADGE_PLACE_CLASS`)로 갈랐다. 넓은 화면은 손대지
+ * 않았으나, 표의 `nav` 줄 하나로 깨질 수 있게 된 것은 이 slice 가 만든 자리다 — 그 줄에서 오른쪽
+ * 끝으로 미는 여백을 걷어도, 하단 탭의 값을 넣어도 전건이 초록이었다.
+ *
+ * 「오른쪽 끝」은 줄 상자의 오른끝이 아니라 **안쪽** 오른끝이다(줄이 양옆에 덧말을 둔다).
+ */
+test('넓은 폭의 사이드바 배지는 줄의 안쪽 오른쪽 끝에 붙는다', async ({ page }) => {
+  const live = await serveCounts(page);
+  await page.setViewportSize({ width: WIDE_WIDTH, height: HEIGHT });
+  const run = RUNS[1];
+  live.unread = run.unread;
+  live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+
+  await page.goto('/');
+  await expect(page.getByTestId(SIDEBAR_UNREAD_BADGE), '사이드바의 알림 배지가 보이지 않는다').toBeVisible();
+  const sample = await measure(page, BADGE_PREFIX);
+  expect(sample.innerWidth, '요청한 폭으로 서지 않았다').toBe(WIDE_WIDTH);
+
+  const badged = sample.sidebar.filter((one) => one.badge !== null);
+  expect(
+    badged.map((one) => ({ testId: one.badgeTestId, text: one.badgeText })),
+    '사이드바에 선 배지가 fixture 와 다르다',
+  ).toStrictEqual([
+    { testId: SIDEBAR_BID_BOX_BADGE, text: String(run.cases) },
+    { testId: SIDEBAR_UNREAD_BADGE, text: String(run.unread) },
+  ]);
+
+  expect(
+    badged.flatMap((row) => {
+      const badge = row.badge!;
+      const out: string[] = [];
+      const who = row.badgeTestId ?? '';
+      if (Math.abs(badge.right - row.innerRight) > 0.01) {
+        out.push(`${who}: 배지의 오른끝이 줄의 안쪽 오른끝과 다르다 (${badge.right} ≠ ${row.innerRight})`);
+      }
+      // 오른끝은 위 등식이 잡으므로 여기서는 나머지 세 변을 본다.
+      if (badge.left < row.box.left || badge.top < row.box.top || badge.bottom > row.box.bottom) {
+        out.push(`${who}: 배지가 줄의 상자 밖이다 (배지 ${json(badge)} · 줄 ${json(row.box)})`);
+      }
+      return out;
+    }),
+    '사이드바 배지의 자리',
+  ).toStrictEqual([]);
+
+  for (const row of badged) {
+    await expectNamedLink(page, '사이드바', (row.labelText ?? '').trim(), row.badgeText ?? '');
+  }
+});
