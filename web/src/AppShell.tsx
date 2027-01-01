@@ -162,10 +162,12 @@ function CountBadge({
   count,
   testId,
   tone,
+  placeClass,
 }: {
   readonly count: number;
   readonly testId: string;
   readonly tone: BadgeTone;
+  readonly placeClass: string;
 }) {
   if (count <= 0) {
     return null;
@@ -173,12 +175,39 @@ function CountBadge({
   return (
     <span
       data-testid={testId}
-      className={`ml-auto inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium ${BADGE_TONE_CLASS[tone]}`}
+      className={`${placeClass} inline-flex min-w-5 items-center justify-center rounded-full text-xs font-medium ${BADGE_TONE_CLASS[tone]}`}
     >
       {count}
     </span>
   );
 }
+
+/**
+ * 배지가 서는 **자리 셋**. 어휘를 닫는 이유는 로그아웃의 자리와 같다 — 자리를 늘리면 아래 표가
+ * `satisfies` 로 멈춰 그 자리의 배치를 함께 적게 된다.
+ */
+type BadgePlace = 'nav' | 'nav-tab' | 'nav-more';
+
+/**
+ * 자리별 배치(M18/18R-5). 한 단 목록(사이드바 · 펼침 패널)에서는 배지를 **오른쪽 끝**으로 밀고,
+ * 하단 탭에서는 흐름에서 빼 **아이콘의 오른쪽 위 모서리**에 건다(기하는 `redesign.css` 의
+ * `.bv-tab-badge`).
+ *
+ * **같은 클래스가 두 자리에서 다른 뜻이었다**: `ml-auto` 는 한 줄 묶음에서 「오른쪽 끝」이지만
+ * 세로 묶음에서는 교차축 끝, 곧 칸의 **오른쪽 아래 구석**을 뜻했다. 그래서 자리가 배치를 고른다.
+ *
+ * 좌우 안쪽 여백도 자리의 것이다. 하단 탭의 배지는 **칸 안에 들어가야 하고**(폭 360 이면 칸이
+ * 72px 다) 아이콘 오른끝에서 시작하므로, 세 자리 수가 칸을 넘지 않으려면 한 단 목록보다 좁아야
+ * 한다. 한 단 목록에는 그 제약이 없다 — 줄을 통째로 쓴다.
+ */
+const BADGE_PLACE_CLASS = {
+  nav: 'ml-auto px-1.5',
+  'nav-tab': 'bv-tab-badge px-1',
+  // 펼침 패널에는 **지금 배지가 서지 않는다**(cr L-7): 그 자리에 드는 것은 시작하기와 설정뿐이고
+  // 배지는 알림·입찰함에서만 난다. 어휘가 요구해 두는 값이라 한 번도 실측되지 않았다 — 그 자리에
+  // 배지가 서는 날 한 단 목록의 값이다.
+  'nav-more': 'ml-auto px-1.5',
+} as const satisfies Record<BadgePlace, string>;
 
 /** 자리 하나가 다는 배지 — 어느 자리가 무엇을 세는지는 **이 함수 하나**가 안다. */
 function SlotBadge({
@@ -191,13 +220,14 @@ function SlotBadge({
   readonly unread: number;
   readonly bidBox: number;
   /** 같은 자리가 두 탐색에 서므로 표지를 자리별로 가른다(여정의 strict mode). */
-  readonly place: string;
+  readonly place: BadgePlace;
 }) {
+  const placeClass = BADGE_PLACE_CLASS[place];
   if (slotId === INBOX_SLOT_ID) {
-    return <CountBadge count={unread} testId={`${place}-unread`} tone="alarm" />;
+    return <CountBadge count={unread} testId={`${place}-unread`} tone="alarm" placeClass={placeClass} />;
   }
   if (slotId === BID_BOX_SLOT_ID) {
-    return <CountBadge count={bidBox} testId={`${place}-bid-box`} tone="neutral" />;
+    return <CountBadge count={bidBox} testId={`${place}-bid-box`} tone="neutral" placeClass={placeClass} />;
   }
   return null;
 }
@@ -641,11 +671,15 @@ function ShellFrame() {
                     배지가 **같은 자리에서** 선다 — 넓은 화면에만 수가 보이면 좁은 화면의
                     운영자는 같은 사실을 알 길이 없다.
 
-                    **라벨 곁이 아니라 아래다**(v L-1 · cr D9). 390px / 다섯 칸이면 칸당 ≈78px
-                    인데 「내 입찰함」 다섯 자와 배지를 한 줄에 두면 「내 입찰 / 함」으로 꺾였다.
-                    배지가 그려지지 않는 화면에서는 꺾이지 않는 것이 그 **음성 대조**였다. 탭은
-                    이미 세로 묶음이라 안쪽 한 줄 묶음을 걷으면 둘이 쌓이고, 라벨 혼자는 그 폭에
-                    들어간다. 상자(`min-h-14`)와 타깃 수는 그대로다.
+                    **라벨 곁이 아니라 아이콘의 오른쪽 위다**(M18/18R-5). 라벨 곁에 두지 않는
+                    까닭은 그대로다: 390px / 다섯 칸이면 칸당 ≈78px 인데 「내 입찰함」 다섯 자와
+                    배지를 한 줄에 두면 「내 입찰 / 함」으로 꺾였고, 배지가 그려지지 않는 화면에서
+                    꺾이지 않는 것이 그 **음성 대조**였다(v L-1 · cr D9). 앞 판은 그래서 배지를
+                    **아래 줄**로 내렸는데, 그러자 배지가 칸의 오른쪽 아래 구석에 앉아 라벨과
+                    떨어지고 칸도 자랐다 — 이제 흐름에서 빼 아이콘에 건다(`.bv-tab-badge`).
+                    DOM 차례는 그대로라 링크의 이름은 **라벨 다음에 수**다. 그대로인 것은 **선언된
+                    최소 상자**(`min-h-12`)와 타깃 수이고, 그려지는 칸 높이는 배지가 차지하던 줄만큼
+                    내려가 이제 그 최소(48)에 붙는다.
                   */}
                   <ScreenIcon slotId={slot.id} />
                   <span>{slot.label}</span>
