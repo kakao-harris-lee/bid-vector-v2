@@ -203,6 +203,9 @@ type BadgePlace = 'nav' | 'nav-tab' | 'nav-more';
 const BADGE_PLACE_CLASS = {
   nav: 'ml-auto px-1.5',
   'nav-tab': 'bv-tab-badge px-1',
+  // 펼침 패널에는 **지금 배지가 서지 않는다**(cr L-7): 그 자리에 드는 것은 시작하기와 설정뿐이고
+  // 배지는 알림·입찰함에서만 난다. 어휘가 요구해 두는 값이라 한 번도 실측되지 않았다 — 그 자리에
+  // 배지가 서는 날 한 단 목록의 값이다.
   'nav-more': 'ml-auto px-1.5',
 } as const satisfies Record<BadgePlace, string>;
 
@@ -674,8 +677,9 @@ function ShellFrame() {
                     꺾이지 않는 것이 그 **음성 대조**였다(v L-1 · cr D9). 앞 판은 그래서 배지를
                     **아래 줄**로 내렸는데, 그러자 배지가 칸의 오른쪽 아래 구석에 앉아 라벨과
                     떨어지고 칸도 자랐다 — 이제 흐름에서 빼 아이콘에 건다(`.bv-tab-badge`).
-                    DOM 차례는 그대로라 링크의 이름은 **라벨 다음에 수**다. 상자와 타깃 수도
-                    그대로다.
+                    DOM 차례는 그대로라 링크의 이름은 **라벨 다음에 수**다. 그대로인 것은 **선언된
+                    최소 상자**(`min-h-12`)와 타깃 수이고, 그려지는 칸 높이는 배지가 차지하던 줄만큼
+                    내려가 이제 그 최소(48)에 붙는다.
                   */}
                   <ScreenIcon slotId={slot.id} />
                   <span>{slot.label}</span>
