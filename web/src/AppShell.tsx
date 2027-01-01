@@ -175,7 +175,7 @@ function CountBadge({
   return (
     <span
       data-testid={testId}
-      className={`${placeClass} inline-flex min-w-5 items-center justify-center rounded-full px-1.5 text-xs font-medium ${BADGE_TONE_CLASS[tone]}`}
+      className={`${placeClass} inline-flex min-w-5 items-center justify-center rounded-full text-xs font-medium ${BADGE_TONE_CLASS[tone]}`}
     >
       {count}
     </span>
@@ -195,11 +195,15 @@ type BadgePlace = 'nav' | 'nav-tab' | 'nav-more';
  *
  * **같은 클래스가 두 자리에서 다른 뜻이었다**: `ml-auto` 는 한 줄 묶음에서 「오른쪽 끝」이지만
  * 세로 묶음에서는 교차축 끝, 곧 칸의 **오른쪽 아래 구석**을 뜻했다. 그래서 자리가 배치를 고른다.
+ *
+ * 좌우 안쪽 여백도 자리의 것이다. 하단 탭의 배지는 **칸 안에 들어가야 하고**(폭 360 이면 칸이
+ * 72px 다) 아이콘 오른끝에서 시작하므로, 세 자리 수가 칸을 넘지 않으려면 한 단 목록보다 좁아야
+ * 한다. 한 단 목록에는 그 제약이 없다 — 줄을 통째로 쓴다.
  */
 const BADGE_PLACE_CLASS = {
-  nav: 'ml-auto',
-  'nav-tab': 'bv-tab-badge',
-  'nav-more': 'ml-auto',
+  nav: 'ml-auto px-1.5',
+  'nav-tab': 'bv-tab-badge px-1',
+  'nav-more': 'ml-auto px-1.5',
 } as const satisfies Record<BadgePlace, string>;
 
 /** 자리 하나가 다는 배지 — 어느 자리가 무엇을 세는지는 **이 함수 하나**가 안다. */
