@@ -189,7 +189,9 @@ async function measure(page: Page, prefix: string): Promise<Sample> {
         badgeTestId: badge === null ? null : badge.getAttribute('data-testid'),
         badgeText: badge === null ? null : badge.textContent,
         // 사이드바의 라벨은 **맨 글자**라 상자가 없다 — 줄의 글자에서 수를 뺀 것이 라벨이다.
-        labelText: (row.textContent ?? '').replace(badge?.textContent ?? '', ''),
+        // **끝에서 자른다**(cr r2 LOW-2): 첫 일치 치환은 라벨에 수가 드는 날 라벨 쪽을 잘라
+        // 먹고, 이름 단언이 **그 잘린 값으로** 정규식을 지어 조용히 통과한다.
+        labelText: (row.textContent ?? '').slice(0, (row.textContent ?? '').length - (badge?.textContent ?? '').length),
       };
     });
     const bar = document.querySelector('nav.bv-tabbar');
@@ -296,7 +298,8 @@ function violationsOf(where: string, tab: Tab, others: readonly Tab[]): readonly
  * 아니면 줄지만 않으면 된다.
  *
  * 앞 판은 두 자리와 세 자리를 **각각 한 자리와** 견주었는데, 한 자리는 배지의 최소 폭(바닥)에
- * 걸려 두 자리와 1.4px 밖에 차이가 나지 않는다 — 글꼴이 조금만 좁아지면 구조가 멀쩡한데 붉는다.
+ * 걸려 두 자리와 **1px**(20 · 21) 밖에 차이가 나지 않는다 — 글꼴이 조금만 좁아지면 구조가
+ * 멀쩡한데 붉는다.
  * 그래서 **반드시 커지는 자리는 한 자리 → 세 자리** 하나로 좁히고, 이웃한 판 사이에는 「줄지
  * 않는다」만 건다. 둘을 함께 걸어야 「두 자리에서 되레 줄었다」가 빠져나가지 않는다.
  */
@@ -320,14 +323,31 @@ function notGrownOf(where: string, before: Sample, after: Sample, strict: boolea
  * 몫이기 때문이다. 계약이 잠그는 것은 **차례**(라벨 다음에 수)이지 그 틈이 아니다.
  */
 async function expectNamedLink(page: Page, where: string, label: string, count: string): Promise<void> {
-  const quoted = label.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+  // 라벨과 **수를 같은 규율로** 막는다(cr r2 LOW-4) — 지금 수는 늘 숫자지만 한 함수 안에서
+  // 규율이 갈리면 읽는 사람이 그 까닭을 찾게 된다.
+  const quote = (one: string): string => one.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
   await expect(
-    page.getByRole('link', { name: new RegExp(`^${quoted}\\s*${count}$`, 'u') }),
+    page.getByRole('link', { name: new RegExp(`^${quote(label)}\\s*${quote(count)}$`, 'u') }),
     `${where}: 「${label} ${count}」 로 읽히는 링크가 없다 — 이름에서 수가 빠졌다`,
   ).toHaveCount(1);
 }
 
+/**
+ * 판 둘이 같은 준비를 쓴다(cr r2 LOW-6) — 수를 심고 폭을 세운다. 폭 셋을 도는 판은 **한 `live` 를
+ * 판마다 고쳐 쓰므로** 이 함수를 쓰지 않는다(여기서는 준비가 한 번이다).
+ */
+async function serveAt(page: Page, width: number, run: (typeof RUNS)[number]): Promise<void> {
+  const live = await serveCounts(page);
+  live.unread = run.unread;
+  live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+  await page.setViewportSize({ width, height: HEIGHT });
+}
+
 test('하단 탭의 배지가 좁은 폭 셋에서 아이콘 오른쪽 위 모서리에 걸친다', async ({ page }) => {
+  // 이 한 판이 이동 열두 번(폭 셋 × (판 셋 + 통제군))과 역할 질의 열여덟 번을 진다 — 예산
+  // 하나로는 빠듯하다(cr r2 LOW-1). 폭을 **한 test 로 모은 까닭**(돈 폭의 집합을 test 를 가로지른
+  // 공유 상태 없이 재는 것)은 그대로 두고 여유만 산다.
+  test.slow();
   const live = await serveCounts(page);
   /** 실제로 **돈** 폭 — 목록 상수를 다시 맞대면 목록에서 폭을 빼는 변이가 초록이다(v L-5). */
   const readViewports: string[] = [];
@@ -452,15 +472,14 @@ test('하단 탭의 배지가 좁은 폭 셋에서 아이콘 오른쪽 위 모�
  * 이라 결함은 아니지만, 자리를 선택 상태로 가르는 날 이 축이 선다.
  */
 test('현재 탭에 선 배지도 아이콘 오른쪽 위 모서리에 걸친다', async ({ page }) => {
-  const live = await serveCounts(page);
-  await page.setViewportSize({ width: WIDTHS[1], height: HEIGHT });
-  const run = RUNS[1];
-  live.unread = run.unread;
-  live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+  await serveAt(page, WIDTHS[1], RUNS[1]);
 
   await page.goto(CURRENT_TAB_PATH);
+  // 이 판이 읽는 배지는 **알림 하나**다(현재 자리가 그 탭이고, 나머지 칸에서 보는 것은 아이콘과
+  // 라벨의 상자다) — 그래서 입찰함 읽기를 기다리지 않는다.
   await expect(page.getByTestId(UNREAD_BADGE), '현재 탭의 알림 배지가 보이지 않는다').toBeVisible();
   const sample = await measure(page, BADGE_PREFIX);
+  expect(sample.innerWidth, '요청한 폭으로 서지 않았다').toBe(WIDTHS[1]);
 
   const current = sample.tabs.filter((one) => one.current);
   // **비공허가 먼저다** — 현재 자리가 배지 선 탭이어야 이 판이 `/` 의 되풀이가 아니다.
@@ -484,14 +503,15 @@ test('현재 탭에 선 배지도 아이콘 오른쪽 위 모서리에 걸친다
  * 「오른쪽 끝」은 줄 상자의 오른끝이 아니라 **안쪽** 오른끝이다(줄이 양옆에 덧말을 둔다).
  */
 test('넓은 폭의 사이드바 배지는 줄의 안쪽 오른쪽 끝에 붙는다', async ({ page }) => {
-  const live = await serveCounts(page);
-  await page.setViewportSize({ width: WIDE_WIDTH, height: HEIGHT });
   const run = RUNS[1];
-  live.unread = run.unread;
-  live.cases = Array.from({ length: run.cases }, (_, no) => openCase(no + 1));
+  await serveAt(page, WIDE_WIDTH, run);
 
   await page.goto('/');
+  // **배지 둘을 다 기다린다**(v r2 R2-L1). 이 판은 아래에서 배지 **둘**의 등식을 단언하는데 그
+  // 둘은 서로 다른 읽기에서 온다 — 한쪽만 기다리면 다른 쪽 응답이 늦은 날 「fixture 와 다르다」로
+  // 붉는다(입찰함 응답을 300ms 늦춘 판이 실제로 그랬다). 가려지는 결함이 아니라 거짓 빨강이다.
   await expect(page.getByTestId(SIDEBAR_UNREAD_BADGE), '사이드바의 알림 배지가 보이지 않는다').toBeVisible();
+  await expect(page.getByTestId(SIDEBAR_BID_BOX_BADGE), '사이드바의 입찰함 배지가 보이지 않는다').toBeVisible();
   const sample = await measure(page, BADGE_PREFIX);
   expect(sample.innerWidth, '요청한 폭으로 서지 않았다').toBe(WIDE_WIDTH);
 
