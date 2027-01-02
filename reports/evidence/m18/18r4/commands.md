@@ -115,10 +115,13 @@ release(`rel-c06c2b0d6c78`)와의 사이에 출하물을 바꾼 것은 #328 의 
   - 핵심 결과: 위생 게이트 넷 · 취약점 게이트 넷이 모두 OK · manifest 의 `vuln=pass` · `git_sha` 가 대상과 같다
 - cmd: `tools/prod-deploy.sh … --release rel-5a1bc86c7a7f --apply`
   - exit: 0
-  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 컨테이너 넷이 새 태그로 healthy
+  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 그 명령 안의 상태 확인이 **보고 한 줄**을 냈다 — 기록 축
+    컨테이너(ml-serving)가 그때 아직 시작 중이었다(그 동안 shadow 기록이 쉰다 — runbook §17)
 - cmd: `tools/prod-health.sh …` (반입 뒤 한 번 더)
   - exit: 0
-  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다
+  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다 · 보고 0 줄 · 컨테이너 넷이 새 태그로 healthy
+- (위 두 줄의 핵심 결과는 2027-01-02 에 고쳐 적었다 — 앞 문면은 「컨테이너 넷이 healthy」를 deploy 줄에 적어 그 명령의
+  보고를 가렸다. 그날의 로그를 다시 읽고 옮겼다 · 18R-5 의 기록 PR 에서 같은 꼴을 지적받았다)
 - 반입 뒤: 운영 자리 체크아웃의 HEAD 가 manifest 의 `git_sha` 와 같다 · 실패한 unit 0 · 앞 release 는 `previous` 로
   남았다(되돌림은 그 release 로 다시 반입하는 것이다)
 - 새 화면이 실렸는가: web 컨테이너의 진입 문서가 가리키는 번들에 이 slice 의 표지 둘(행동 줄 · 알림 머리)이

@@ -152,14 +152,16 @@ release(`rel-5a1bc86c7a7f`)와의 사이에 출하물을 바꾼 것은 #330 의 
   - 핵심 결과: 위생 게이트 넷 · 취약점 게이트 넷이 모두 OK · manifest 의 `vuln=pass` · `git_sha` 가 대상과 같다
 - cmd: `tools/prod-deploy.sh … --release rel-bb753b6b12cd --apply`
   - exit: 0
-  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 컨테이너 넷이 새 태그로 healthy
+  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 그 명령 안의 상태 확인이 **보고 한 줄**을 냈다 — 기록 축
+    컨테이너(ml-serving)가 그때 아직 시작 중이었다(그 동안 shadow 기록이 쉰다 — runbook §17)
 - cmd: `tools/prod-health.sh …` (반입 뒤 한 번 더)
   - exit: 0
-  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다
+  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다 · 보고 0 줄 · 컨테이너 넷이 새 태그로 healthy
 - 반입 뒤: 운영 자리 체크아웃의 HEAD 가 manifest 의 `git_sha` 와 같다 · 실패한 unit 0 · 앞 release 는 `previous` 로
   남았다(되돌림은 그 release 로 다시 반입하는 것이다)
-- 새 화면이 실렸는가: web 컨테이너의 진입 문서와 공개 주소의 진입 문서가 같은 번들 둘을 가리키고, 그 이름은 이
-  slice 의 마지막 로컬 빌드가 낸 이름과 같다 · 그 스타일시트와 스크립트에 배지 자리의 클래스가 하나씩 있다
+- 새 화면이 실렸는가: web 컨테이너의 진입 문서와 공개 주소의 진입 문서가 같은 번들 둘을 가리킨다 · 그 스타일시트와
+  스크립트에 배지 자리의 클래스가 하나씩 있고, 앞 release 의 web 이미지에서 같은 셈은 0 이다 · 머지 커밋의 트리는
+  판정이 본 마지막 head 의 트리와 같다(같은 `web/` 에서 지은 이미지다)
 
 **이 절은 반입까지다.** 기기에서의 모습은 여기서 재지 않았다.
 
