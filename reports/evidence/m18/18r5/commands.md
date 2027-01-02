@@ -137,6 +137,34 @@ CI `web` job 의 명령 그대로다. 모두 worktree `…-18r5` 에서 돌았�
 - 「설정」 펼침 패널이 열린 동안에도 배지의 상자가 그대로이고 가운데의 맨 위 요소가 그 배지다
   (잘리지도 가려지지도 않는다 — 폭 360 에서 쟀다. 단언으로 세우지는 않았다).
 
+## 운영 반입 — 2027-01-02 19:14 ~ 19:22 KST
+
+운영자의 답은 「오늘 밤 반입」이다(`milestone-18.md` 의 그 절 「운영자의 답 · 반입」 — 답이 온 날 저녁에 반입으로 읽었다).
+대상은 main `bb753b6b12cdc05d29fb2e5a20ccb55961a76189`(#330 의 머지 커밋)이고 release 는 `rel-bb753b6b12cd` 다. 앞
+release(`rel-5a1bc86c7a7f`)와의 사이에 출하물을 바꾼 것은 #330 의 web 소스 둘뿐이다 — web 밖의 코드 · 마이그레이션 ·
+운영 스크립트 · compose 의 diff 는 0 줄이다. 명령은 운영 자리의 체크아웃에서 돌았다.
+
+- 반입 전: 그 main 의 CI 와 취약점 스캔 run 이 초록 · 호스트 점검(도는 빌드 · 메모리 · RSS 상위 · Windows 볼륨
+  여유) · 가드 셋(원격 main 이 대상 · 도는 unit 0 · 다음 타이머까지 다섯 시간 넘게) · release 와 deploy 의 미리보기
+  실행 둘 다 exit 0
+- cmd: `tools/prod-release.sh --tag rel-bb753b6b12cd … --apply` (빌드 래퍼로)
+  - exit: 0
+  - 핵심 결과: 위생 게이트 넷 · 취약점 게이트 넷이 모두 OK · manifest 의 `vuln=pass` · `git_sha` 가 대상과 같다
+- cmd: `tools/prod-deploy.sh … --release rel-bb753b6b12cd --apply`
+  - exit: 0
+  - 핵심 결과: `prod-deploy: OK` · 반입 직전 백업을 떴다 · 그 명령 안의 상태 확인이 **보고 한 줄**을 냈다 — 기록 축
+    컨테이너(ml-serving)가 그때 아직 시작 중이었다(그 동안 shadow 기록이 쉰다 — runbook §17)
+- cmd: `tools/prod-health.sh …` (반입 뒤 한 번 더)
+  - exit: 0
+  - 핵심 결과: `prod-health: OK` — 루프백 proxy 를 본다 · 보고 0 줄 · 컨테이너 넷이 새 태그로 healthy
+- 반입 뒤: 운영 자리 체크아웃의 HEAD 가 manifest 의 `git_sha` 와 같다 · 실패한 unit 0 · 앞 release 는 `previous` 로
+  남았다(되돌림은 그 release 로 다시 반입하는 것이다)
+- 새 화면이 실렸는가: web 컨테이너의 진입 문서와 공개 주소의 진입 문서가 같은 번들 둘을 가리킨다 · 그 스타일시트와
+  스크립트에 배지 자리의 클래스가 하나씩 있고, 앞 release 의 web 이미지에서 같은 셈은 0 이다 · 머지 커밋의 트리는
+  판정이 본 마지막 head 의 트리와 같다(같은 `web/` 에서 지은 이미지다)
+
+**이 절은 반입까지다.** 기기에서의 모습은 여기서 재지 않았다.
+
 ## 알려진 제한
 
 - **네 자리 수는 단언하지 않는다**(계약 갱신 ①). 재니 폭 360 에서 그 배지가 칸 오른끝을 **5px**,
